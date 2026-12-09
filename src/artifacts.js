@@ -8,13 +8,14 @@ import { openPlan, isDrive, loose } from './openPlan.js'
 import { mediaKindOf } from './mediaKind.js'
 import { safeHref } from './safeMarkdown.js'
 import { openOnGoogle } from './sheetLink.js'
+import { zipOfCard } from './zipView.js'
 export { isDrive, mediaKindOf }
 
-export const kindOf = (n) => ({ hwp: 'hwp', hwpx: 'hwp', docx: 'doc', odt: 'doc', xlsx: 'xls', xlsm: 'xls', xls: 'xls', csv: 'xls', pptx: 'ppt', pdf: 'pdf', md: 'md', markdown: 'md', txt: 'txt', html: 'web', htm: 'web', xmind: 'map', dxf: 'cad', dwg: 'cad', svg: 'vec', vectorcraft: 'vec', psd: 'img', psb: 'img', pcraft: 'img', png: 'img', jpg: 'img', jpeg: 'img', webp: 'img', gif: 'img', avif: 'img', bmp: 'img', tif: 'img', tiff: 'img', wav: 'snd', mp3: 'snd', m4a: 'snd', aac: 'snd', opus: 'snd', oga: 'snd', flac: 'snd', ogg: 'snd', weba: 'snd', soundcraft: 'snd', scraftz: 'snd', mp4: 'vid', m4v: 'vid', mov: 'vid', webm: 'vid', fcproj: 'vid' })[String(n || '').split('.').pop().toLowerCase()] || 'etc'
+export const kindOf = (n) => ({ hwp: 'hwp', hwpx: 'hwp', docx: 'doc', odt: 'doc', xlsx: 'xls', xlsm: 'xls', xls: 'xls', csv: 'xls', pptx: 'ppt', pdf: 'pdf', md: 'md', markdown: 'md', txt: 'txt', html: 'web', htm: 'web', xmind: 'map', dxf: 'cad', dwg: 'cad', svg: 'vec', vectorcraft: 'vec', psd: 'img', psb: 'img', pcraft: 'img', png: 'img', jpg: 'img', jpeg: 'img', webp: 'img', gif: 'img', avif: 'img', bmp: 'img', tif: 'img', tiff: 'img', wav: 'snd', mp3: 'snd', m4a: 'snd', aac: 'snd', opus: 'snd', oga: 'snd', flac: 'snd', ogg: 'snd', weba: 'snd', soundcraft: 'snd', scraftz: 'snd', mp4: 'vid', m4v: 'vid', mov: 'vid', webm: 'vid', fcproj: 'vid', zip: 'zip' })[String(n || '').split('.').pop().toLowerCase()] || 'etc'
 // the badge of a file card {name, type}: by its name, else (a site's 「download」 stored as audio/mp4) by what it plays as
 const MEDIA_KIND = { image: 'img', audio: 'snd', video: 'vid' }
 export const cardKind = (c) => { const k = kindOf(c?.name); return k !== 'etc' ? k : MEDIA_KIND[mediaKindOf(c)] || 'etc' }
-export const kindLabel = { hwp: '한글', doc: 'DOC', xls: 'XLS', ppt: 'PPT', pdf: 'PDF', md: 'MD', txt: 'TXT', web: 'HTML', map: 'MAP', cad: 'CAD', vec: 'SVG', img: 'IMG', snd: 'AUD', vid: 'VID' }
+export const kindLabel = { hwp: '한글', doc: 'DOC', xls: 'XLS', ppt: 'PPT', pdf: 'PDF', md: 'MD', txt: 'TXT', web: 'HTML', map: 'MAP', cad: 'CAD', vec: 'SVG', img: 'IMG', snd: 'AUD', vid: 'VID', zip: 'ZIP' }
 
 // what the card says it does
 // (a private card — a mail's attachment, its edit: server lib/mailAttachments.js — has no address: it is opened by a signed one)
@@ -102,6 +103,13 @@ async function openCard(app, router, msg, { link, edit }) {
   // bound to a Google sheet: the sheet on Google (src/sheetLink.js)
   if (plan.how === 'google') return { ...plan, opened: link ? openOnGoogle(c.source) : false }
   if (plan.how === 'drive') return { ...plan, opened: await openDrive(app, c.url, c.name) }
+  // a ZIP: its list as a folder (ZipSheet.vue — the server opens the card with my access, as opening it does); a file of no card (an
+  // instance's output) keeps its link
+  if (plan.how === 'zip') {
+    if (msg?.id) { app.zipView = { from: zipOfCard(msg.id), name: c.name || '', size: Number(c.size) || 0 }; return { ...plan, opened: true } }
+    if (c.url && safeHref(c.url)) { if (link) window.open(c.url, '_blank', 'noopener'); return { how: 'link', url: c.url, opened: link } }
+    return { how: 'none', opened: false, reason: '파일을 열지 못했어요.' }
+  }
   if (plan.how === 'office') {
     // false: the open document could not be saved yet and stays (its sheet says so; a second try replaces it)
     const opened = await app.setOfficeDoc(officeDocOf(msg.id, c))

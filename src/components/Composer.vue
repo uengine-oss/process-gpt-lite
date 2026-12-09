@@ -480,7 +480,9 @@ defineExpose({ focus: () => ta.value?.focus() })
 .sendissue .said { color: var(--text-secondary); }
 .sendissue .acts { margin-left: auto; display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .sendissue button { flex: none; height: 24px; padding: 0 10px; border-radius: 9999px; font-size: 12px; color: var(--text-secondary); border: 1px solid var(--hairline); }
-.agentrow { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; margin: 0 6px 6px; }
+/* (its right end keeps left of the files' pile sitting right over the box on a phone or a narrow window — ChatColumn --pile-clear, src/artifactScope.js
+   pilePlace: the pill coming and going with a turn never moves the pile) */
+.agentrow { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; margin: 0 max(6px, var(--pile-clear, 0px)) 6px 6px; }
 /* (the left part of the row: the progress pill shares the row with the chip and shortens its words; dictation's words — a long
    reason why it stopped — may take a line of their own over the chip) */
 .lead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1 1 0; min-width: 0; max-width: 100%; margin-right: auto; }

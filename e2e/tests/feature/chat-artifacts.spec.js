@@ -192,7 +192,7 @@ test('F-AS-05 메신저를 오른쪽에 붙여 두면: 목록은 메신저 왼�
   expect(page.errors).toEqual([])
 })
 
-test('F-AS-06 중간 폭(1100px, Home 열림)은 입력창 옆 · 위의 더미 — 입력창 · 멈추기를 가리지 않고, 펼치면 열림', async ({ pageAs, db }) => {
+test('F-AS-06 중간 폭(1100px, Home 열림)은 입력 상자 바로 위의 더미 — 입력창 · 멈추기 · 진행 알약을 가리지 않고, 펼치면 열림', async ({ pageAs, db }) => {
   const page = await pageAs('as-user', { viewport: MEDIUM })
   await theme(page, 'dark')
   await seedConversations(db, page.user)
@@ -203,15 +203,21 @@ test('F-AS-06 중간 폭(1100px, Home 열림)은 입력창 옆 · 위의 더미 
   await expect(pile(page).locator('.count')).toHaveText('13')
   const pb = await pile(page).boundingBox(), cb = await composer(page).boundingBox()
   expect(overlap(pb, cb)).toBe(false)
-  expect(pb.y + pb.height).toBeLessThan(cb.y - 40)
-  // an answer being written: 「멈추기」 over the composer stays clear too
+  // right over the box (2026-12-09 change pile-lower-more-room: no notice's room kept while there is no notice)
+  expect(cb.y - (pb.y + pb.height)).toBeGreaterThanOrEqual(4)
+  expect(cb.y - (pb.y + pb.height)).toBeLessThanOrEqual(14)
+  // an answer being written: 「멈추기」 in the box stays clear, the pill's row over the box ends left of the pile, which does not move
   await page.evaluate(() => { const app = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('app'); app.drafts[app.activeId] = '' })
   await expect(page.locator('.foot .stop')).toBeVisible()
   expect(overlap(await pile(page).boundingBox(), await page.locator('.foot .stop').boundingBox())).toBe(false)
-  // a long message typed: the composer grows and the pile moves up with it
+  await expect(page.locator('.col > .foot [data-testid="chat-working"]')).toBeVisible()
+  expect(overlap(await pile(page).boundingBox(), await page.locator('.col > .foot [data-testid="chat-working"]').boundingBox())).toBe(false)
+  expect(Math.abs((await pile(page).boundingBox()).y - pb.y)).toBeLessThanOrEqual(1)
+  // a long message typed: the box grows and the pile moves up with it
+  const boxOf = () => page.locator('.col .foot .composer > .box').first().boundingBox()
   await page.locator('.composer textarea').first().fill('한 줄\n두 줄\n세 줄\n네 줄\n다섯 줄\n여섯 줄')
-  await expect.poll(async () => overlap(await pile(page).boundingBox(), await composer(page).boundingBox())).toBe(false)
-  await expect.poll(async () => (await pile(page).boundingBox()).y + (await pile(page).boundingBox()).height < (await composer(page).boundingBox()).y).toBe(true)
+  await expect.poll(async () => overlap(await pile(page).boundingBox(), await boxOf())).toBe(false)
+  await expect.poll(async () => (await pile(page).boundingBox()).y + (await pile(page).boundingBox()).height < (await boxOf()).y).toBe(true)
   await page.evaluate(() => { const app = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('app'); app.drafts[app.activeId] = null })
   await page.locator('.composer textarea').first().fill('')
   await shot(page, 'f-as-06a-medium-dark.png')

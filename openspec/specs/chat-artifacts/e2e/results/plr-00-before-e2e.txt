@@ -1,0 +1,283 @@
+
+Running 7 tests using 1 worker
+
+◇ injected env (0) from ../server/.env
+[pile-lower-ui] stack on BFF 8956 · web 5356 (before this change)
+[F-PLR-01] light BEFORE project room: {"composer":80,"box":80,"pileTop":215,"pileBottom":140,"gap":60,"listEnd":232,"convo":516}
+[F-PLR-01] light BEFORE chat: {"composer":80,"box":80,"pileTop":215,"pileBottom":140,"gap":60,"listEnd":232,"convo":516}
+  ✘  1 [feature] › tests/feature/pile-lower-more-room.spec.js:266:1 › F-PLR-01 휴대폰 390 프로젝트 방 · 채팅: 알림이 없으면 묶음은 입력 상자 바로 위 — 대화가 보이는 높이가 는다 (6.4s)
+◇ injected env (0) from ../server/.env
+[pile-lower-ui] stack on BFF 8956 · web 5356 (before this change)
+[F-PLR-02] BEFORE 360 project room: {"composer":80,"box":80,"pileTop":215,"pileBottom":140,"gap":60,"listEnd":232,"convo":452}
+[F-PLR-02] BEFORE 360 chat: {"composer":80,"box":80,"pileTop":215,"pileBottom":140,"gap":60,"listEnd":232,"convo":452}
+  ✘  2 [feature] › tests/feature/pile-lower-more-room.spec.js:327:1 › F-PLR-02 휴대폰 360 프로젝트 방 · 채팅: 같은 자리, 맨 아래 확인 카드의 「만들기」 · 「아니요」는 묶음 밑에 깔리지 않는다 (6.3s)
+◇ injected env (0) from ../server/.env
+[pile-lower-ui] stack on BFF 8956 · web 5356 (before this change)
+[F-PLR-03] BEFORE working: {"composer":116,"box":80,"pileTop":217,"pileBottom":140,"gap":60,"listEnd":232,"convo":516} pile {"x":318.78125,"y":637,"width":55.21875,"height":67,"top":628.7642822265625,"bottom":704} → {"x":318.78125,"y":637,"width":55.21875,"height":67,"top":627.211181640625,"bottom":704}
+  ✘  3 [feature] › tests/feature/pile-lower-more-room.spec.js:368:1 › F-PLR-03 휴대폰 390 답을 쓰는 동안: 진행 알약 줄이 생기고 없어져도 묶음은 그 자리 — 알약은 묶음 왼쪽에서 끝나고 ■ · 🎤 · 「+」 를 가리지 않는다 (6.0s)
+◇ injected env (0) from ../server/.env
+[pile-lower-ui] stack on BFF 8956 · web 5356 (before this change)
+[F-PLR-04] light BEFORE notice 61px: pile bottom 681 · notice top 691 (idle {"composer":80,"box":80,"pileTop":215,"pileBottom":140,"gap":60,"listEnd":232,"convo":516})
+  ✘  4 [feature] › tests/feature/pile-lower-more-room.spec.js:408:1 › F-PLR-04 휴대폰 390 알림: 뜨면 묶음이 알림 위로 비키고, 가면 입력 상자 바로 위로 돌아온다 (5.9s)
+◇ injected env (0) from ../server/.env
+[pile-lower-ui] stack on BFF 8956 · web 5356 (before this change)
+[F-PLR-05] BEFORE dictation: pile 637 → 637 → 635, reason 346×46
+  ✘  5 [feature] › tests/feature/pile-lower-more-room.spec.js:455:1 › F-PLR-05 휴대폰 390 받아쓰기: 「듣는 중…」 줄이 와도 묶음은 그 자리, 줄은 묶음 왼쪽 — 멈춘 까닭이 여러 줄이어도 (5.1s)
+◇ injected env (0) from ../server/.env
+[pile-lower-ui] stack on BFF 8956 · web 5356 (before this change)
+[F-PLR-06] BEFORE keyboard up: {"composer":80,"box":80,"pileTop":216,"pileBottom":140,"gap":60,"listEnd":130,"convo":294}
+  ✘  6 [feature] › tests/feature/pile-lower-more-room.spec.js:493:1 › F-PLR-06 휴대폰 390 자판이 올라온 때: 묶음은 입력 상자 바로 위, 목록이 묶음 몫으로 비우는 높이 0 — 자판이 내려가면 다시 (3.0s)
+◇ injected env (0) from ../server/.env
+[pile-lower-ui] stack on BFF 8956 · web 5356 (before this change)
+  ✘  7 [feature] › tests/feature/pile-lower-more-room.spec.js:518:1 › F-PLR-07 PC(회귀): 1280 프로젝트 방은 입력창 옆(beside) 그대로, 1600 은 오른쪽 목록, 1100 은 큰 묶음이 입력 상자 바로 위 — 밝은 · 밤 (2.3s)
+
+
+  1) [feature] › tests/feature/pile-lower-more-room.spec.js:266:1 › F-PLR-01 휴대폰 390 프로젝트 방 · 채팅: 알림이 없으면 묶음은 입력 상자 바로 위 — 대화가 보이는 높이가 는다 
+
+    Error: chat: the pile's stack is right over the box (gap 60px)
+
+    expect(received).toBeLessThanOrEqual(expected)
+
+    Expected: <= 14
+    Received:    60
+
+      247 | function rightOverBox(h, what) {
+      248 |   expect(h.gap, `${what}: the pile's stack is right over the box (gap ${h.gap}px)`).toBeGreaterThanOrEqual(4)
+    > 249 |   expect(h.gap, `${what}: the pile's stack is right over the box (gap ${h.gap}px)`).toBeLessThanOrEqual(14)
+          |                                                                                     ^
+      250 | }
+      251 | // the list at its bottom: its last card ends over the pile (and its badge) — no card's buttons under it (2026-11-28)
+      252 | async function lastClear(p) {
+        at rightOverBox (<origin/main 5804c1e 작업 트리>/e2e/tests/feature/pile-lower-more-room.spec.js:249:85)
+        at <origin/main 5804c1e 작업 트리>/e2e/tests/feature/pile-lower-more-room.spec.js:290:7
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/plr-before/artifacts/pile-lower-more-room-F-PLR-361ff-입력-상자-바로-위-—-대화가-보이는-높이가-는다-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/plr-before/artifacts/pile-lower-more-room-F-PLR-361ff-입력-상자-바로-위-—-대화가-보이는-높이가-는다-feature/error-context.md
+
+    Error Context: reports/plr-before/artifacts/pile-lower-more-room-F-PLR-361ff-입력-상자-바로-위-—-대화가-보이는-높이가-는다-feature/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/plr-before/artifacts/pile-lower-more-room-F-PLR-361ff-입력-상자-바로-위-—-대화가-보이는-높이가-는다-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/plr-before/artifacts/pile-lower-more-room-F-PLR-361ff-입력-상자-바로-위-—-대화가-보이는-높이가-는다-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [feature] › tests/feature/pile-lower-more-room.spec.js:327:1 › F-PLR-02 휴대폰 360 프로젝트 방 · 채팅: 같은 자리, 맨 아래 확인 카드의 「만들기」 · 「아니요」는 묶음 밑에 깔리지 않는다 
+
+    Error: 360 project room: the pile's stack is right over the box (gap 60px)
+
+    expect(received).toBeLessThanOrEqual(expected)
+
+    Expected: <= 14
+    Received:    60
+
+      247 | function rightOverBox(h, what) {
+      248 |   expect(h.gap, `${what}: the pile's stack is right over the box (gap ${h.gap}px)`).toBeGreaterThanOrEqual(4)
+    > 249 |   expect(h.gap, `${what}: the pile's stack is right over the box (gap ${h.gap}px)`).toBeLessThanOrEqual(14)
+          |                                                                                     ^
+      250 | }
+      251 | // the list at its bottom: its last card ends over the pile (and its badge) — no card's buttons under it (2026-11-28)
+      252 | async function lastClear(p) {
+        at rightOverBox (<origin/main 5804c1e 작업 트리>/e2e/tests/feature/pile-lower-more-room.spec.js:249:85)
+        at <origin/main 5804c1e 작업 트리>/e2e/tests/feature/pile-lower-more-room.spec.js:357:3
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/plr-before/artifacts/pile-lower-more-room-F-PLR-0b7d6-만들기」-·-「아니요」는-묶음-밑에-깔리지-않는다-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/plr-before/artifacts/pile-lower-more-room-F-PLR-0b7d6-만들기」-·-「아니요」는-묶음-밑에-깔리지-않는다-feature/error-context.md
+
+    Error Context: reports/plr-before/artifacts/pile-lower-more-room-F-PLR-0b7d6-만들기」-·-「아니요」는-묶음-밑에-깔리지-않는다-feature/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/plr-before/artifacts/pile-lower-more-room-F-PLR-0b7d6-만들기」-·-「아니요」는-묶음-밑에-깔리지-않는다-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/plr-before/artifacts/pile-lower-more-room-F-PLR-0b7d6-만들기」-·-「아니요」는-묶음-밑에-깔리지-않는다-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [feature] › tests/feature/pile-lower-more-room.spec.js:368:1 › F-PLR-03 휴대폰 390 답을 쓰는 동안: 진행 알약 줄이 생기고 없어져도 묶음은 그 자리 — 알약은 묶음 왼쪽에서 끝나고 ■ · 🎤 · 「+」 를 가리지 않는다 
+
+    Error: after the turn: the pile's stack is right over the box (gap 60px)
+
+    expect(received).toBeLessThanOrEqual(expected)
+
+    Expected: <= 14
+    Received:    60
+
+      247 | function rightOverBox(h, what) {
+      248 |   expect(h.gap, `${what}: the pile's stack is right over the box (gap ${h.gap}px)`).toBeGreaterThanOrEqual(4)
+    > 249 |   expect(h.gap, `${what}: the pile's stack is right over the box (gap ${h.gap}px)`).toBeLessThanOrEqual(14)
+          |                                                                                     ^
+      250 | }
+      251 | // the list at its bottom: its last card ends over the pile (and its badge) — no card's buttons under it (2026-11-28)
+      252 | async function lastClear(p) {
+        at rightOverBox (<origin/main 5804c1e 작업 트리>/e2e/tests/feature/pile-lower-more-room.spec.js:249:85)
+        at <origin/main 5804c1e 작업 트리>/e2e/tests/feature/pile-lower-more-room.spec.js:402:3
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/plr-before/artifacts/pile-lower-more-room-F-PLR-5e2a6--끝나고-■-·-🎤-·-「-」-를-가리지-않는다-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/plr-before/artifacts/pile-lower-more-room-F-PLR-5e2a6--끝나고-■-·-🎤-·-「-」-를-가리지-않는다-feature/error-context.md
+
+    Error Context: reports/plr-before/artifacts/pile-lower-more-room-F-PLR-5e2a6--끝나고-■-·-🎤-·-「-」-를-가리지-않는다-feature/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/plr-before/artifacts/pile-lower-more-room-F-PLR-5e2a6--끝나고-■-·-🎤-·-「-」-를-가리지-않는다-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/plr-before/artifacts/pile-lower-more-room-F-PLR-5e2a6--끝나고-■-·-🎤-·-「-」-를-가리지-않는다-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) [feature] › tests/feature/pile-lower-more-room.spec.js:408:1 › F-PLR-04 휴대폰 390 알림: 뜨면 묶음이 알림 위로 비키고, 가면 입력 상자 바로 위로 돌아온다 
+
+    Error: after the notice: the pile's stack is right over the box (gap 60px)
+
+    expect(received).toBeLessThanOrEqual(expected)
+
+    Expected: <= 14
+    Received:    60
+
+      247 | function rightOverBox(h, what) {
+      248 |   expect(h.gap, `${what}: the pile's stack is right over the box (gap ${h.gap}px)`).toBeGreaterThanOrEqual(4)
+    > 249 |   expect(h.gap, `${what}: the pile's stack is right over the box (gap ${h.gap}px)`).toBeLessThanOrEqual(14)
+          |                                                                                     ^
+      250 | }
+      251 | // the list at its bottom: its last card ends over the pile (and its badge) — no card's buttons under it (2026-11-28)
+      252 | async function lastClear(p) {
+        at rightOverBox (<origin/main 5804c1e 작업 트리>/e2e/tests/feature/pile-lower-more-room.spec.js:249:85)
+        at <origin/main 5804c1e 작업 트리>/e2e/tests/feature/pile-lower-more-room.spec.js:431:5
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/plr-before/artifacts/pile-lower-more-room-F-PLR-90cd1--위로-비키고-가면-입력-상자-바로-위로-돌아온다-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/plr-before/artifacts/pile-lower-more-room-F-PLR-90cd1--위로-비키고-가면-입력-상자-바로-위로-돌아온다-feature/error-context.md
+
+    Error Context: reports/plr-before/artifacts/pile-lower-more-room-F-PLR-90cd1--위로-비키고-가면-입력-상자-바로-위로-돌아온다-feature/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/plr-before/artifacts/pile-lower-more-room-F-PLR-90cd1--위로-비키고-가면-입력-상자-바로-위로-돌아온다-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/plr-before/artifacts/pile-lower-more-room-F-PLR-90cd1--위로-비키고-가면-입력-상자-바로-위로-돌아온다-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5) [feature] › tests/feature/pile-lower-more-room.spec.js:455:1 › F-PLR-05 휴대폰 390 받아쓰기: 「듣는 중…」 줄이 와도 묶음은 그 자리, 줄은 묶음 왼쪽 — 멈춘 까닭이 여러 줄이어도 
+
+    Error: the pile stays when the reason wraps
+
+    expect(received).toBeLessThanOrEqual(expected)
+
+    Expected: <= 1
+    Received:    2
+
+      476 |   console.log(`[F-PLR-05]${BEFORE ? ' BEFORE' : ''} dictation: pile ${Math.round(idle.y)} → ${Math.round(on.y)} → ${Math.round(err.y)}, reason ${Math.round(eb.width)}×${Math.round(eb.height)}`)
+      477 |   expect(eb.height).toBeGreaterThan(40)
+    > 478 |   expect(Math.abs(err.y - idle.y), 'the pile stays when the reason wraps').toBeLessThanOrEqual(1)
+          |                                                                            ^
+      479 |   expect(overlaps(eb, err)).toBe(false)
+      480 |   expect(eb.x + eb.width).toBeLessThanOrEqual(err.x - 4)
+      481 |   await shot(p, '05-phone-dictation-reason-light')
+        at <origin/main 5804c1e 작업 트리>/e2e/tests/feature/pile-lower-more-room.spec.js:478:76
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/plr-before/artifacts/pile-lower-more-room-F-PLR-e2937-리-줄은-묶음-왼쪽-—-멈춘-까닭이-여러-줄이어도-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/plr-before/artifacts/pile-lower-more-room-F-PLR-e2937-리-줄은-묶음-왼쪽-—-멈춘-까닭이-여러-줄이어도-feature/error-context.md
+
+    Error Context: reports/plr-before/artifacts/pile-lower-more-room-F-PLR-e2937-리-줄은-묶음-왼쪽-—-멈춘-까닭이-여러-줄이어도-feature/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/plr-before/artifacts/pile-lower-more-room-F-PLR-e2937-리-줄은-묶음-왼쪽-—-멈춘-까닭이-여러-줄이어도-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/plr-before/artifacts/pile-lower-more-room-F-PLR-e2937-리-줄은-묶음-왼쪽-—-멈춘-까닭이-여러-줄이어도-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  6) [feature] › tests/feature/pile-lower-more-room.spec.js:493:1 › F-PLR-06 휴대폰 390 자판이 올라온 때: 묶음은 입력 상자 바로 위, 목록이 묶음 몫으로 비우는 높이 0 — 자판이 내려가면 다시 
+
+    Error: keyboard up: the pile's stack is right over the box (gap 60px)
+
+    expect(received).toBeLessThanOrEqual(expected)
+
+    Expected: <= 14
+    Received:    60
+
+      247 | function rightOverBox(h, what) {
+      248 |   expect(h.gap, `${what}: the pile's stack is right over the box (gap ${h.gap}px)`).toBeGreaterThanOrEqual(4)
+    > 249 |   expect(h.gap, `${what}: the pile's stack is right over the box (gap ${h.gap}px)`).toBeLessThanOrEqual(14)
+          |                                                                                     ^
+      250 | }
+      251 | // the list at its bottom: its last card ends over the pile (and its badge) — no card's buttons under it (2026-11-28)
+      252 | async function lastClear(p) {
+        at rightOverBox (<origin/main 5804c1e 작업 트리>/e2e/tests/feature/pile-lower-more-room.spec.js:249:85)
+        at <origin/main 5804c1e 작업 트리>/e2e/tests/feature/pile-lower-more-room.spec.js:503:3
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/plr-before/artifacts/pile-lower-more-room-F-PLR-e5c13--몫으로-비우는-높이-0-—-자판이-내려가면-다시-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/plr-before/artifacts/pile-lower-more-room-F-PLR-e5c13--몫으로-비우는-높이-0-—-자판이-내려가면-다시-feature/error-context.md
+
+    Error Context: reports/plr-before/artifacts/pile-lower-more-room-F-PLR-e5c13--몫으로-비우는-높이-0-—-자판이-내려가면-다시-feature/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/plr-before/artifacts/pile-lower-more-room-F-PLR-e5c13--몫으로-비우는-높이-0-—-자판이-내려가면-다시-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/plr-before/artifacts/pile-lower-more-room-F-PLR-e5c13--몫으로-비우는-높이-0-—-자판이-내려가면-다시-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  7) [feature] › tests/feature/pile-lower-more-room.spec.js:518:1 › F-PLR-07 PC(회귀): 1280 프로젝트 방은 입력창 옆(beside) 그대로, 1600 은 오른쪽 목록, 1100 은 큰 묶음이 입력 상자 바로 위 — 밝은 · 밤 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "0px"
+    Received: ""
+
+      531 |     expect(await colGap(p)).toBe(30)
+      532 |     expect(await cssVar(p, '--aside-room')).toBe('0px')
+    > 533 |     expect(await cssVar(p, '--pile-clear')).toBe('0px')
+          |                                             ^
+      534 |     await shot(p, `07-desk-room-${theme}`)
+      535 |     if (theme === 'light') {
+      536 |       // 1600: the list in the right column — no pile
+        at <origin/main 5804c1e 작업 트리>/e2e/tests/feature/pile-lower-more-room.spec.js:533:45
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/plr-before/artifacts/pile-lower-more-room-F-PLR-4cc74-은-큰-묶음이-입력-상자-바로-위-—-밝은-·-밤-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/plr-before/artifacts/pile-lower-more-room-F-PLR-4cc74-은-큰-묶음이-입력-상자-바로-위-—-밝은-·-밤-feature/error-context.md
+
+    Error Context: reports/plr-before/artifacts/pile-lower-more-room-F-PLR-4cc74-은-큰-묶음이-입력-상자-바로-위-—-밝은-·-밤-feature/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/plr-before/artifacts/pile-lower-more-room-F-PLR-4cc74-은-큰-묶음이-입력-상자-바로-위-—-밝은-·-밤-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/plr-before/artifacts/pile-lower-more-room-F-PLR-4cc74-은-큰-묶음이-입력-상자-바로-위-—-밝은-·-밤-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  7 failed
+    [feature] › tests/feature/pile-lower-more-room.spec.js:266:1 › F-PLR-01 휴대폰 390 프로젝트 방 · 채팅: 알림이 없으면 묶음은 입력 상자 바로 위 — 대화가 보이는 높이가 는다 
+    [feature] › tests/feature/pile-lower-more-room.spec.js:327:1 › F-PLR-02 휴대폰 360 프로젝트 방 · 채팅: 같은 자리, 맨 아래 확인 카드의 「만들기」 · 「아니요」는 묶음 밑에 깔리지 않는다 
+    [feature] › tests/feature/pile-lower-more-room.spec.js:368:1 › F-PLR-03 휴대폰 390 답을 쓰는 동안: 진행 알약 줄이 생기고 없어져도 묶음은 그 자리 — 알약은 묶음 왼쪽에서 끝나고 ■ · 🎤 · 「+」 를 가리지 않는다 
+    [feature] › tests/feature/pile-lower-more-room.spec.js:408:1 › F-PLR-04 휴대폰 390 알림: 뜨면 묶음이 알림 위로 비키고, 가면 입력 상자 바로 위로 돌아온다 
+    [feature] › tests/feature/pile-lower-more-room.spec.js:455:1 › F-PLR-05 휴대폰 390 받아쓰기: 「듣는 중…」 줄이 와도 묶음은 그 자리, 줄은 묶음 왼쪽 — 멈춘 까닭이 여러 줄이어도 
+    [feature] › tests/feature/pile-lower-more-room.spec.js:493:1 › F-PLR-06 휴대폰 390 자판이 올라온 때: 묶음은 입력 상자 바로 위, 목록이 묶음 몫으로 비우는 높이 0 — 자판이 내려가면 다시 
+    [feature] › tests/feature/pile-lower-more-room.spec.js:518:1 › F-PLR-07 PC(회귀): 1280 프로젝트 방은 입력창 옆(beside) 그대로, 1600 은 오른쪽 목록, 1100 은 큰 묶음이 입력 상자 바로 위 — 밝은 · 밤 

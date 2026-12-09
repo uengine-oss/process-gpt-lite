@@ -21,9 +21,11 @@ import { answeredInline, shownFor } from '../inlineAnswer.js'
 
 // asideRoom: (foot) → how high over the bottom what the #aside slot shows floats over the list (the files' pile above the composer —
 // MainView, src/artifactScope.js pileRoom), or nothing
+// asideClear: (foot) → how far left of the composer's right edge the row over its box (dictation · the progress pill) ends, so it keeps clear of
+// what the #aside slot floats right over the box (the files' pile — src/artifactScope.js pilePlace clear), or nothing
 // readOnly: the view takes no words (a working copy's sub-room that was merged or discarded — src/projectForks.js): the placeholder says why,
 // in the composer's place
-const props = defineProps({ placeholder: String, emptyText: String, keepTop: Boolean, asideRoom: { type: Function, default: null }, readOnly: Boolean })
+const props = defineProps({ placeholder: String, emptyText: String, keepTop: Boolean, asideRoom: { type: Function, default: null }, asideClear: { type: Function, default: null }, readOnly: Boolean })
 const emit = defineEmits(['send', 'connect'])
 const app = useApp()
 const scroller = ref(null)
@@ -153,24 +155,26 @@ watch(() => [route.query.m, list.value.length], ([m]) => {
   }, 450)
 }, { immediate: true })
 // Where the composer is (the files' pile in the #aside slot keeps clear of it — src/artifactScope.js pilePlace): how far its top is
-// from the column's bottom (it grows with what is typed, and with the row over its box), how far its box's top is (without that row),
-// how much room is right of it, and how tall a notice over it is (0 when there is none)
+// from the column's bottom (it grows with what is typed, and with what shows over its box), how far its box's top is, how tall the row
+// right over the box is (dictation · the progress pill — 0 when it is not shown: from its top to the box's), how much room is right of it,
+// and how tall a notice over it is (0 when there is none)
 const colEl = ref(null)
 const footEl = ref(null)
 const noticeEl = ref(null)
-const foot = ref({ top: 84, box: 84, gutter: 0, notice: 0 })
+const foot = ref({ top: 84, box: 84, row: 0, gutter: 0, notice: 0 })
 let footObs
 let colH = 0
 function measureFoot() {
   const c = colEl.value?.getBoundingClientRect(), f = footEl.value?.getBoundingClientRect()
   if (!c || !f || !c.width) return
   const b = footEl.value.querySelector('.composer > .box')?.getBoundingClientRect()
-  const next = { top: Math.round(c.bottom - f.top), box: Math.round(c.bottom - (b?.top ?? f.top)), gutter: Math.round(c.right - f.right),
-    notice: app.notice && noticeEl.value ? noticeEl.value.offsetHeight : 0 }
+  const r = b && footEl.value.querySelector('.composer > .agentrow')?.getBoundingClientRect()
+  const next = { top: Math.round(c.bottom - f.top), box: Math.round(c.bottom - (b?.top ?? f.top)), row: r?.height ? Math.round(b.top - r.top) : 0,
+    gutter: Math.round(c.right - f.right), notice: app.notice && noticeEl.value ? noticeEl.value.offsetHeight : 0 }
   const resized = colH && Math.round(c.height) !== colH
   colH = Math.round(c.height)
   const moved = next.top !== foot.value.top
-  if (moved || ['box', 'gutter', 'notice'].some((k) => next[k] !== foot.value[k])) foot.value = next
+  if (moved || ['box', 'row', 'gutter', 'notice'].some((k) => next[k] !== foot.value[k])) foot.value = next
   // the list ends above the composer (its padding follows the foot — --foot-top): a list kept at the bottom stays there when the row over
   // the box comes, goes or folds for typing, and when a phone's keyboard makes the page shorter
   if (moved || resized) nextTick(() => { const el = scroller.value; if (el && stick && Date.now() - smoothAt >= 600) el.scrollTop = el.scrollHeight })
@@ -185,6 +189,8 @@ onBeforeUnmount(() => footObs?.disconnect())
 // the list ends above the files' pile too when it floats over the chat (2026-11-28: a phone's last card had its 「만들기」 under the pile) —
 // a list kept at the bottom stays there when the pile comes, goes or moves
 const asideRoom = computed(() => (props.asideRoom ? props.asideRoom(foot.value) || 0 : 0))
+// (the row over the box ends left of the pile right over the box — Composer.vue .agentrow reads --pile-clear)
+const asideClear = computed(() => (props.asideClear ? props.asideClear(foot.value) || 0 : 0))
 watch(asideRoom, () => nextTick(() => { const el = scroller.value; if (el && stick && Date.now() - smoothAt >= 600) el.scrollTop = el.scrollHeight }))
 // the chat narrowed to one conversation (/chat/c/:cid) or a project to one sub-topic (/projects/:id/t/:tid) — the store's thread getter
 // shows only its messages; null for the whole chat or room
@@ -216,7 +222,7 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
 </script>
 
 <template>
-  <section ref="colEl" class="col" :style="{ '--foot-top': `${foot.top}px`, '--notice-room': `${foot.notice ? foot.notice + 12 : 0}px`, '--aside-room': `${asideRoom}px` }">
+  <section ref="colEl" class="col" :style="{ '--foot-top': `${foot.top}px`, '--notice-room': `${foot.notice ? foot.notice + 12 : 0}px`, '--aside-room': `${asideRoom}px`, '--pile-clear': `${asideClear}px` }">
     <EdgeBlur side="top" />
     <div ref="scroller" class="scroll msgs" :class="{ dim: app.panelMode }" @scroll="onScroll">
       <div ref="inner" class="inner">

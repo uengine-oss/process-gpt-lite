@@ -5,7 +5,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { artifactScope, artifactItems, filterArtifacts, artifactLayout, sideWidth, pilePlace, pileRoom, readFolded, saveFolded, FOLD_KEY, LIST_W, RAIL_W, CHAT_MIN, CAPTION,
-  pilePlan, pileName, planSections } from '../../src/artifactScope.js'
+  pilePlan, pileName, planSections, PILE_GAP, ROW, PILE_AIR } from '../../src/artifactScope.js'
 
 const t0 = Date.parse('2026-11-24T10:00:00Z')
 const msg = (id, kind, name, sec) => ({ id, kind, content: kind === 'file' ? { name, url: `/f/${id}` } : { text: name }, created_at: new Date(t0 + sec * 1000).toISOString() })
@@ -72,41 +72,101 @@ test('AS-U-04 자리: 채팅 칸(512px + 양옆 40px)이 남으면 오른쪽 목
   assert.deepEqual([sideWidth('list'), sideWidth('rail'), sideWidth('pile'), sideWidth('none')], [LIST_W, RAIL_W, 0, 0])
 })
 
-test('AS-U-05 더미의 자리: 입력창 오른쪽에 넉넉하면 옆, 아니면 입력창(과 그 위 알약) 위 — 휴대폰은 작게', () => {
+test('AS-U-05 더미의 자리: 입력창 오른쪽에 넉넉하면 옆, 아니면 입력 상자 바로 위 — 휴대폰은 작게', () => {
   // 1280 with Home: the chat column 860 → 174px right of the composer
-  assert.deepEqual(pilePlace({ gutter: 174, footTop: 84 }), { mode: 'beside', size: 64, right: 55, bottom: 30 })
+  assert.deepEqual(pilePlace({ gutter: 174, footTop: 84 }), { mode: 'beside', size: 64, right: 55, bottom: 30, clear: 0 })
   assert.equal(pilePlace({ gutter: 112, footTop: 84 }).mode, 'beside')
-  // 1100 with Home: 84px — above the composer, its right edges in line, clear of 「멈추기」(12 + 38 over the composer)
-  assert.deepEqual(pilePlace({ gutter: 84, footTop: 84 }), { mode: 'above', size: 64, right: 84, bottom: 144 })
-  // a grown composer pushes it up
-  assert.equal(pilePlace({ gutter: 84, footTop: 230 }).bottom, 290)
+  // 1100 with Home: 84px — right over the box, its right edges in line; the row over the box ends 72px short of the composer's right edge
+  assert.deepEqual(pilePlace({ gutter: 84, footTop: 84 }), { mode: 'above', size: 64, right: 84, bottom: 94, clear: 72 })
+  // a grown composer (typed lines) pushes it up
+  assert.equal(pilePlace({ gutter: 84, footTop: 230 }).bottom, 240)
   // a phone: 16px from the edge, small
-  assert.deepEqual(pilePlace({ gutter: 16, footTop: 84, small: true }), { mode: 'above', size: 48, right: 16, bottom: 144 })
+  assert.deepEqual(pilePlace({ gutter: 16, footTop: 84, small: true }), { mode: 'above', size: 48, right: 16, bottom: 94, clear: 56 })
   assert.equal(pilePlace({ gutter: 400, small: true }).mode, 'above')
   assert.equal(pilePlace({ gutter: 0, footTop: 84 }).right, 16)
-  // a turn's row over the box (36px) comes and goes: the pile stays where it was (PR #119 review), clear of the row
-  assert.equal(pilePlace({ gutter: 84, footTop: 120, boxTop: 84 }).bottom, 144)
-  assert.equal(pilePlace({ gutter: 16, footTop: 120, boxTop: 84, small: true }).bottom, 144)
-  // a taller composer over a short box (a grown row): still 10px over the row
-  assert.equal(pilePlace({ gutter: 84, footTop: 200, boxTop: 84 }).bottom, 210)
+  // a turn's row over the box (36px) comes and goes: the pile stays where it was (PR #119 review) — the row keeps left of it
+  assert.equal(pilePlace({ gutter: 84, footTop: 120, boxTop: 84, rowH: 36 }).bottom, 94)
+  assert.equal(pilePlace({ gutter: 16, footTop: 120, boxTop: 84, rowH: 36, small: true }).bottom, 94)
+  // something else over the box (chips 116px tall): over it and over the row's place
+  assert.equal(pilePlace({ gutter: 84, footTop: 200, boxTop: 84 }).bottom, 200 + ROW + PILE_GAP)
   // a notice of two lines (62px, 12px over the composer): clear of it
   assert.equal(pilePlace({ gutter: 84, footTop: 84, boxTop: 84, noticeH: 62 }).bottom, 168)
 })
 
 // (2026-11-28 · PR #118 후속 회귀 F-CP-03: 390 휴대폰에서 확인 카드의 「만들기」가 더미 밑에 깔림) 더미가 채팅 위에 떠 있으면 목록 끝은 그 위까지 비운다
 test('AS-U-05b 더미가 채팅 위에 있으면(입력창 위) 목록이 비워 둘 높이 — 더미 · 이름 · 개수 배지 · 흔들림까지, 입력창 옆이면 0', () => {
-  // a phone: the small pile 144px over the bottom — 48 tall, its name under it (6 + 16), the count's badge (6) and the bob (4) over it
-  assert.equal(pileRoom(pilePlace({ gutter: 16, footTop: 84, small: true })), 144 + 48 + 32)
+  // a phone: the small pile 94px over the bottom — 48 tall, its name under it (6 + 16), the count's badge (6) and the bob (4) over it
+  assert.equal(pileRoom(pilePlace({ gutter: 16, footTop: 84, small: true })), 94 + 48 + 32)
   // a narrow window: the big pile above the composer
-  assert.equal(pileRoom(pilePlace({ gutter: 84, footTop: 84 })), 144 + 64 + 32)
+  assert.equal(pileRoom(pilePlace({ gutter: 84, footTop: 84 })), 94 + 64 + 32)
   // a composer grown by typing raises the pile, and the room with it
-  assert.equal(pileRoom(pilePlace({ gutter: 16, footTop: 230, small: true })), 290 + 48 + 32)
+  assert.equal(pileRoom(pilePlace({ gutter: 16, footTop: 230, small: true })), 240 + 48 + 32)
   // beside the composer (a desktop with a gutter): clear of the list — nothing changes there
   assert.equal(pileRoom(pilePlace({ gutter: 174, footTop: 84 })), 0)
   assert.equal(pileRoom(null), 0)
   // (PR #122 review) while the on-screen keyboard is up the chat is short: no room kept for the pile then
   assert.equal(pileRoom(pilePlace({ gutter: 16, footTop: 84, small: true }), { keyboard: true }), 0)
-  assert.equal(pileRoom(pilePlace({ gutter: 16, footTop: 84, small: true }), { keyboard: false }), 144 + 48 + 32)
+  assert.equal(pileRoom(pilePlace({ gutter: 16, footTop: 84, small: true }), { keyboard: false }), 94 + 48 + 32)
+})
+
+// 묶음을 입력 상자 바로 위로(2026-12-09 #249 검수 피드백 「산출물 다이얼도 좀 아래로 내려주면 산출물 보는 높이가 좀더 확보될거 같다」 —
+// change pile-lower-more-room). 휴대폰 390 · 360 의 입력 상자는 화면 아래 32px 에서 48px: 상자 윗변이 아래에서 80px.
+const PHONE_FOOT = { gutter: 16, footTop: 80, boxTop: 80, small: true }
+test('PLR-U-01 알림이 없으면 묶음은 입력 상자 바로 위(10px) — 알림 한 줄 자리(50px)를 늘 비우던 고치기 전보다 50px 낮고, 대화가 그만큼 길다', () => {
+  const p = pilePlace(PHONE_FOOT)
+  assert.equal(p.bottom, 80 + PILE_GAP)
+  // before: max(boxTop + 12 + 38 + 10, footTop + 10) = 140 — the list kept 140 + 48 + 32 = 220 under its last card
+  assert.equal(140 - p.bottom, 50)
+  assert.equal(pileRoom(p), 90 + 48 + 32)
+  assert.equal(220 - pileRoom(p), 50)
+  // 360 is the same composer: the same place
+  assert.deepEqual(pilePlace({ ...PHONE_FOOT }), p)
+})
+
+test('PLR-U-02 진행 알약 · 받아쓰기 줄(입력 상자 바로 위 한 줄)은 묶음을 움직이지 않는다 — 그 줄은 묶음 왼쪽에서 끝난다', () => {
+  const still = pilePlace(PHONE_FOOT)
+  // a turn starts: the pill's row (30 + 6) over the box; it ends: gone — the pile stays
+  assert.deepEqual(pilePlace({ ...PHONE_FOOT, footTop: 116, rowH: 36 }), still)
+  // dictation's reason on two lines (a taller row): still where it was, the reason wraps left of it
+  assert.deepEqual(pilePlace({ ...PHONE_FOOT, footTop: 140, rowH: 60 }), still)
+  // where the row ends: the pile (48) and 8px of air left of the composer's right edge — its name under it when that is wider
+  assert.equal(still.clear, 48 + PILE_AIR)
+  assert.equal(pilePlace({ ...PHONE_FOOT, width: 62 }).clear, 62 + PILE_AIR)
+  assert.equal(pilePlace({ ...PHONE_FOOT, width: 108 }).clear, 108 + PILE_AIR)
+  // a pile further in than the composer's edge (a gutter under 16px): the row ends past it all the same
+  assert.equal(pilePlace({ ...PHONE_FOOT, gutter: 0, width: 62 }).clear, 16 + 62 + PILE_AIR)
+})
+
+test('PLR-U-03 알림이 뜨면 그동안만 알림 위로 비키고, 알림이 가면 입력 상자 바로 위로 돌아온다 — 목록의 아래 여백도 따라간다', () => {
+  const one = pilePlace({ ...PHONE_FOOT, noticeH: 38 })
+  assert.equal(one.bottom, 80 + 12 + 38 + PILE_GAP)
+  assert.equal(pileRoom(one), 140 + 48 + 32)
+  const two = pilePlace({ ...PHONE_FOOT, noticeH: 62 })
+  assert.equal(two.bottom, 80 + 12 + 62 + PILE_GAP)
+  assert.deepEqual(pilePlace({ ...PHONE_FOOT, noticeH: 0 }), pilePlace(PHONE_FOOT))
+  // a notice while dictation's row shows (the progress pill gives its place to a notice): over the notice, over the row
+  assert.equal(pilePlace({ ...PHONE_FOOT, footTop: 116, rowH: 36, noticeH: 38 }).bottom, 116 + 12 + 38 + PILE_GAP)
+})
+
+test('PLR-U-04 입력 상자 위에 다른 것(첨부 칩 · 멘션 · 보내지 못한 글)이 있으면 그 위로, 줄 자리까지 — 턴이 와도 가도 그대로, 자판이 올라오면 여백 없음', () => {
+  // an attachment's chips (40px) over the box: over them and the row's place
+  const chips = pilePlace({ ...PHONE_FOOT, footTop: 120 })
+  assert.equal(chips.bottom, 120 + ROW + PILE_GAP)
+  // the turn's row comes under the chips (they move up 36px): the pile stays
+  assert.deepEqual(pilePlace({ ...PHONE_FOOT, footTop: 156, rowH: 36 }), chips)
+  // the box grown by typing (no row, nothing else): right over it
+  assert.equal(pilePlace({ ...PHONE_FOOT, footTop: 137, boxTop: 137 }).bottom, 137 + PILE_GAP)
+  assert.equal(pileRoom(pilePlace(PHONE_FOOT), { keyboard: true }), 0)
+})
+
+test('PLR-U-05 넓은 화면은 그대로 — 입력창 옆(beside)의 자리 · 목록 여백 0 · 줄 비움 0, 오른쪽 목록 칸이면 더미 없음', () => {
+  for (const foot of [{ gutter: 174, footTop: 84 }, { gutter: 174, footTop: 120, boxTop: 84, rowH: 36 }, { gutter: 174, footTop: 84, noticeH: 38 }]) {
+    const b = pilePlace(foot)
+    assert.deepEqual(b, { mode: 'beside', size: 64, right: 55, bottom: 30, clear: 0 })
+    assert.equal(pileRoom(b), 0)
+  }
+  assert.equal(artifactLayout({ pageW: 1280, leftW: 0, count: 3 }), 'list')
+  assert.equal(artifactLayout({ pageW: 1280, leftW: 0, room: true }), 'list')
 })
 
 test('AS-U-06 접은 채인지: 이 브라우저에 「rail」 · 「list」, 저장소가 막혀도 오류 없이 펼침', () => {

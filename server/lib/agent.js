@@ -30,7 +30,7 @@ import { listDefinitions, listInstances, myTodos, getDefinition } from './proces
 import { systemGuide } from './systems.js'
 import { listTeam, listAssignments, findMembers, candidateList } from './team.js'
 import { notifyMember } from './notify.js'
-import { craftAppsFor, displayName, documentFrom, documentsOfRun, editable, officeHint, parseToolOutput, publish } from './office.js'
+import { displayName, documentFrom, documentsOfRun, editable, officeHint, parseToolOutput, publish } from './office.js'
 import { UUID, keepName, roomFileNames } from './fileNames.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import * as llmKeys from './llmKeys.js'
@@ -45,6 +45,7 @@ import { browserSkill, browserSkills } from './browserSkills.js'
 import { judge } from './judge.js'
 import { isOutput, keepToolDoc, roomOf, workspaceHint, workspacePaths, textDoc, workFile, checkoutFile, dropScaffolding } from './provenance.js'
 import { activateCraft } from '../mcp/craft.js'
+import * as CI from './craftIntent.js'
 import { activateOffice } from '../mcp/office.js'
 import { liveOpen, liveHint, openDocOf, openForTurn, liveEditable, sameDocName } from './craftLive.js'
 import { capture, reviewTurn } from './review.js'
@@ -1106,6 +1107,11 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   const hist = toLlmHistory(rows, roomOf?.kind === 'project' ? { actor: userId, owner: roomOf.user_id, names: await roomNames(roomOf) } : {})
   if (context) hist[hist.length - 1] = { role: 'user', content: `${text}\n\n${context}` }
   const now = new Date().toLocaleString(locale(), { timeZone: 'Asia/Seoul' })
+  // Is it work for an ArtCraft app (lib/craftIntent.js)? Read once for the turn, beside the shortcuts below — the app the words name, else the
+  // model's judgment on the words, what is open on the page, the files and the last lines; the shortcut to the agent further down and
+  // delegate's tools and hints read the same one (change craft-intent-by-judge)
+  const craftOpen = liveOpen(userId) || doc
+  const craft = CI.begin(store, { text, open: openForTurn(doc, liveOpen(userId)), files, recent: CI.recentLines(rows.slice(0, -1)) })
 
   // Skill authoring belongs to deepagents' own skill-creator (its root prompt routes '스킬 만들어줘'
   // there); pass such requests through untouched instead of classifying them here.
@@ -1184,11 +1190,14 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   }
   // Making or editing a drawing, picture, sound or video: deepagents has the ArtCraft apps' tools
   // (mcp/craft.js); a router model reads "FilmCraft에서…" as a site to open in a browser.
-  // (only plain schedule words count here: "처음 3초에 자막" is a time inside the video, not a schedule)
-  // (an app open in the page — lib/craftLive.js — is the document a message like "제목을 노랗게" is about)
-  if ((craftAppsFor(text).length || liveOpen(userId) || doc) && !/매일|매주|매달|마다|정기|반복|every|daily|weekly|monthly/i.test(text)) {
+  // An app named, or something open on the page (lib/craftLive.js — the document a message like "제목을 노랗게" is about): here, with the
+  // turn's reading (lib/craftIntent.js toAgent — open, it goes on to the router only when the judgment says a web service or a schedule).
+  // Nothing open and no name: the judgment is read beside the router below — an ArtCraft app at the bar takes the turn from it.
+  if (craft.named.length || craftOpen) {
+    const c = await craft.read
+    console.log(`[craft] ${CI.logLine(c)}${craftOpen ? ' open' : ''} → ${CI.toAgent(c, { open: !!craftOpen }) ? 'agent' : 'router'} thread=${String(threadId).slice(0, 8)}`)
     // (the context carries what the person pointed at in the open document: @표 2, @이미지 1 …)
-    return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta })
+    if (CI.toAgent(c, { open: !!craftOpen })) return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta })
   }
   // "달빛커피 제안 프로세스 어디가 병목이야? 어떻게 줄여?" — a process with a history, asked about its speed:
   // the numbers come from the deterministic analysis (lib/improve), the model only explains them
@@ -1212,12 +1221,20 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // a message about the result just made goes to the agent that made it (lib/followups.js) — read beside the router, not before it
   // (design turnplan §5.1: it held the router up by up to its odds limit); once it is found, the router's call is aborted
   TP.stage(store?.turn, 'routing')
+  // (beside it too: the ArtCraft judgment of a message with nothing open and no app named — at the bar, the turn is the agent's)
+  const craftBeside = async () => {
+    if (craft.named.length || craftOpen) return null
+    const c = await craft.read
+    console.log(`[craft] ${CI.logLine(c)} → ${CI.toAgent(c) ? 'agent' : 'router'} thread=${String(threadId).slice(0, 8)}`)
+    return CI.toAgent(c) ? { craft: c } : null
+  }
   const { about, routed } = await TP.aboutOrRoute({
-    about: () => followsResult(threadId, said.id, text),
+    about: () => followsResult(threadId, said.id, text).catch(() => null).then((a) => a || craftBeside()),
     route: (signal) => TP.taskCards(threadId).then((tasks) => routeTurn({ user, session, hist, now, tasks, plan: planText, signal, attachments: files.length, inProject: project })),
     signal: store?.turn?.abort.signal,
   })
   checkpoint(store?.turn)
+  if (about?.craft) return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta })
   if (about) {
     if (about.conv) pinned.set(slot(userId, threadId), { conversationId: about.conv, title: about.title })
     // the same words about a new result are new work, not 「이미 한 요청」
@@ -2314,7 +2331,13 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // (which card the open document was opened from — the version on the person's screen: office_open takes it when the conversation has
   // several files of that name, the person's and the AI's new versions — lib/officeOpen.js findRoomFile; 2026-12-08)
   turn.openDoc = live?.app === 'ieumoffice' && live.msgId ? { file: String(live.file || ''), msgId: live.msgId } : null
-  activateCraft(user.id, narrow ? [] : [...craftAppsFor(text), ...(live ? [live.app] : [])])
+  // (the turn's own reading when this is the turn's run — lib/craftIntent.js begin; a run the server started (a schedule, a mail, a teammate's
+  // job) or a turn that came here before it was read is read now, once — a run under way is not asked about a schedule)
+  const turnRead = adopted && store?.craft?.said === asked
+  const craftRead = narrow ? null : turnRead ? await store.craft.read : await CI.readCraft({ text: asked, open: live, files: uploads, schedule: false })
+  const craftApps = craftRead?.apps || []
+  if (craftRead) console.log(`[craft] tools ${craftApps.join(',') || 'none'} (${turnRead ? 'the turn\'s reading' : 'read for this run'}: ${CI.logLine(craftRead)}) thread=${String(threadId).slice(0, 8)}`)
+  activateCraft(user.id, narrow ? [] : [...craftApps, ...(live ? [live.app] : [])])
   if (live?.app === 'ieumoffice') activateOffice(user.id)
   // (a room with a document of an office format — a card, or one attached now: the office tools from the start, so the agent that opens it
   // with office_open edits it in this turn — lib/officeOpen.js; a turn keeps the tools it started with)
@@ -2577,7 +2600,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         // English mode: the language instruction goes last, after what the person said and the hints
         // (no connector or market hints for a narrowed turn, nor for one given its own tools: those read the request's words and name tools
         // the turn may not have)
-        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow || sendHide ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv, { uploadsHere, readTool }) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + langInstruction({ said: asked }) + inputImages(sent), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
+        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow || sendHide ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl, craftApps) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv, { uploadsHere, readTool }) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + langInstruction({ said: asked }) + inputImages(sent), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
         files: chatFiles(sent),
         user_uid: user.id, user_email: user.email, user_name: user.name, user_jwt: session.access_token,
         conversation_id: conv, stream: true,

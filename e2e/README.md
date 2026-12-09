@@ -556,9 +556,9 @@ ProcessGPT 포털의 설정 › 테마 설정 「휴대폰 화면」에서 「�
 | 단계 | 파일 | 시험 수 |
 |---|---|---|
 | smoke | `tests/smoke/*.spec.js` (6개) | 74 |
-| feature | `tests/feature/*.spec.js` (148개) | 1059 (2026-12-09 `npx playwright test --list --project=feature`로 재집계 — 머리줄 탭 F-HTO-00~07의 8개 포함. 이전 1051: GitHub 가져오기 한도 F-FIS-01~03 병합 뒤)
+| feature | `tests/feature/*.spec.js` (152개) | 1083 (2026-12-09 `npx playwright test --list --project=feature`로 재집계 — BPMN 손가락 끌기 F-BTP-01~09의 9개와 그사이 병합된 입력창 「+」 F-CPL 포함. 그 앞 1059: 2026-12-09 `npx playwright test --list --project=feature`로 재집계 — 머리줄 탭 F-HTO-00~07의 8개 포함. 이전 1051: GitHub 가져오기 한도 F-FIS-01~03 병합 뒤)
 | agent | `tests/agent/*.spec.js` (14개) | 33 (회의 A-14, 후행 습관 A-FU-01) |
-| 합계 | | 1166 (2026-12-09 재집계: smoke 74 · feature 1059 · agent 33 — F-HTO-00~07 포함. 이전 1158: F-FIS-01~03 병합 뒤)
+| 합계 | | 1190 (2026-12-09 재집계: smoke 74 · feature 1083 · agent 33 — F-BTP-01~09 포함. 그 앞 1166: 2026-12-09 재집계: smoke 74 · feature 1059 · agent 33 — F-HTO-00~07 포함. 이전 1158: F-FIS-01~03 병합 뒤)
 | feature | `tests/feature/*.spec.js` (120개) | 865 (2026-12-04 등고선 같은 색 띠 F-PO-38의 1개를 더함. 그 앞 864는 2026-12-03 `npx playwright test --list`로 다시 집계. 사람이 시킨 일에 포함된 동작은 승인 생략 · 판정 결과가 오지 않은 동작 · 승인은 작업 카드 한 곳에서 F-AB-13 · 14 · 15 PC · 휴대폰, 에이전트가 시작한 작업의 「다시시도」는 에이전트에게 F-RA-01 · 02, 배포 재시작으로 끊긴 브라우저 작업의 「끊김 · 다시 하기」 F-BK-01…04, 메일 첨부 읽기 · 받기와 옛 Word(.doc) F-GA-01…03, 채팅에 붙인 녹음의 받아쓰기 — LiteLLM 모델 도구 서버 F-TA-01 · 02, 가로로 돌린 휴대폰의 BPMN 설정 F-PO-37 · 회전 · 화면 키보드 · 마우스로 쓰는 높이가 낮은 창 F-PO-37b, 오늘의 배경 단색 F-BG-12…15, 포털 앱 창 안의 Lite — Lite 앱 별도 설치 안내 F-IN-11…16, 기다림 판정 시 여러 칸으로 된 페이지 끝의 진행 표시 확인 F-AB-12 PC · 휴대폰, 프로젝트 계획의 도구 · 읽기만 하던 작업을 「다시해봐」로 이어 가기 F-AB-10 · 11 PC · 휴대폰, 같은 서비스의 범위 — 스킬의 두 호스트 F-AB-09 PC · 휴대폰, 사이트 읽기 결과가 오지 않을 때 앞단 모델 · 시작 전 카드 F-AB-08 PC 승인 · 휴대폰 취소, 메일 칩만 넣어도 첨부가 파일로 표시됨 F-MA-11, 서버 브라우저 선택 F-BW-01…05, 브라우저 에이전트 가드레일 F-GR-01…04, 산출물 더미의 계획 · 공유 메뉴 F-SPL-01…07의 10개, 브라우저 작업 카드의 「PC 화면을 받지 못하고 있어요」 F-LB-05, 방 규칙이 있는 방에 링크만 입력 F-AB-07 PC · 휴대폰, 「이 영상」 서버 시험 F-UT-09, 실행 카드 「전체 화면」 · 오래된 PC 앱 안내 F-CA-14 · 15, 채팅의 프로세스 시작 F-CPM-01 · 02, 내 PC CLI 「멈추기」 F-LV-11, 작업 기록 F-RJ-01…07, 정식 프로세스 F-PO-24…36과 검토 반영 F-PO-25b · 26b · 28a · 30b 17개, 내 PC CLI 시작 대기 F-LA-01…05, 「프로세스」 화면 제목 F-NAV-04 포함 · 프로세스 지도 F-PO-01…23, 방 규칙 F-RR-01…04, 후행 습관 F-FU-01…10, 서버 단위 시험 4묶음, 회의 F-MT-01…08, 팀 맥락 공유 F-TC-01…10, 포털에서 넘어온 휴대폰 F-PT-01…03, 대화 속 그림 · 소리 · 영상 F-MP-01…08, … 에이전트가 호출하는 내장 브라우저 F-AB-01…06의 8개 포함) |
 | agent | `tests/agent/*.spec.js` (14개) | 33 (회의 A-14, 후행 습관 A-FU-01) |
 | 합계 | | 972 (2026-12-04 F-PO-38의 1개를 더함: smoke 74 · feature 865 · agent 33. 그 앞 971은 2026-12-03에 `npx playwright test --list`로 다시 집계한 값: smoke 74 · feature 864 · agent 33. 같은 날 앞서 집계한 965에 F-AB-13…15(PC · 휴대폰)의 6개가 더해졌다. 그 965는 smoke 74 · feature 858 · agent 33이었고, 그보다 앞서 집계한 963에 F-RA-01 · 02의 2개가 더해졌다. 그 963은 smoke 74 · feature 856 · agent 33이었고, 같은 날 앞서 집계한 959에 F-BK-01…04의 4개가 더해졌다. 그 959는 smoke 74 · feature 852 · agent 33이었고, 그보다 앞서 집계한 956에 F-GA-01…03의 3개가 더해진 값이다. 그 956은 smoke 74 · feature 849 · agent 33이었다. 앞의 표 값 933에 F-TA-01 · 02의 2개를 더하면 935이지만, 목록에는 표에 아직 넣지 않은 시험 21개가 더 있었다. 이전 집계: 2026-11-28에 `npx playwright test --list`로 집계한 846에 2026-11-29 F-AB-06의 2개, F-PO-24…32 · 25b · 26b · 28a · 30b의 13개, F-LA-01…05의 5개, 2026-11-30 F-NAV-04의 1개 · F-PO-33 · 34 · 35의 3개, 2026-12-01 F-CA-13의 1개 · F-RS-05의 2개 · F-RS-06의 1개 · F-PO-36의 1개 · F-RJ-01…07의 7개 · F-LV-11의 1개 · F-CPM-01 · 02의 2개, 2026-12-02 F-CA-14 · 15의 2개 · F-AB-07의 2개 · F-UT-09의 1개 · F-LB-05의 1개 · F-SPL-01…07의 10개 · F-GR-01…04의 4개 · F-BW-01…05의 5개 · F-MA-11의 1개 · F-AB-08의 2개 · F-AB-09의 2개, 2026-12-03 F-AB-10의 2개 · F-AB-11의 2개 · F-AB-12의 2개 · F-IN-11…16의 6개 · F-BG-12…15의 4개 · F-PO-37 · 37b의 2개 · F-TA-01 · 02의 2개를 더한 값 — 데스크톱 단계의 LB-04는 이 표에서 세지 않음) |
@@ -4473,6 +4473,114 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run plus-menu -- env RT_WORKERS=1 npx 
 | 실제 휴대폰(안드로이드 Chrome · iOS Safari)의 파일 고르기 창 · 자판 | — | — | — | ✗ |
 
 12-09 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 CPL-U-01~06 6/6(인접 시험인 `chatAgentPick` · `i18n-dictionary` · `imeModel` · `homeDockPlace`와 함께 23/23) · F-CPL-01~07 7/7 · `npx vite build` 통과. 수정 전 코드(origin/main a8b9f232)에서는 F-CPL-01이 `locator('.agentrow') Expected: 0 Received: 1`로 실패한다. 수정한 기존 시험: compact-composer F-CC-01~04 · 06~11 10/10, F-CC-05는 앞부분의 실패(origin/main에서도 실패 — 「마지막 계획 카드가 입력창에 가려지지 않음」 기댓값 ≤ 728.5, 이번 실제 730.9, main 823.9)로 멈추며 이후의 휴대폰 홈 입력창 확인은 해당 줄만 soft로 바꾼 사본에서 통과, chat-agent-picker F-CA-01~09 · 13~15 11/11, chat-agent-desktop F-CA-09~12 4/4, pc-proposals F-PCP-01~05 5/5, voice-dictation F-VD-01 · 06과 messenger-file-mention F-FM-10 3/3(이 작업 트리의 스택에 `PGPT_URL` · `API_URL` 설정). 사진: `openspec/specs/chat-composer/e2e/results/cpl-*`(휴대폰 390 메뉴 열림 · 닫힘 · 목록 · 점, PC 1280, 밤 테마, 수정 전 `cpl-00-before-*`).
+
+### 154. 웹 서비스에 시키는 말은 브라우저 작업으로, ArtCraft 일은 ArtCraft 로 — 낱말이 아니라 모델 판정이 정하고, 앱 이름을 부른 말만 판정 없이 (스펙 `craft-apps` 「ArtCraft 로 보낼지는 모델 판정이 정하고, 앱 이름을 부른 말만 판정 없이 그 앱으로 간다」, 변경 `openspec/changes/craft-intent-by-judge`(ADR `design.md`))
+
+근거: 2026-12-09 오케스트레이터 보고(stall-card-after-10min 시험 중 발견)에 대한 사용자 승인 「모두 승인합니다」. 「NotebookLM 에서 이 노트북으로 오디오 오버뷰 만들어 줘」가 `server/lib/office.js` `craftAppsFor` 의 낱말 표(「오디오」 + 「만들어」) 때문에 SoundCraft 쪽 에이전트로 바로 넘어가 브라우저 작업이 시작되지 않았다. 시험에는 실제 NotebookLM 대신 지어낸 「노트 스튜디오」(이 시험 파일의 작은 서버)를 쓴다. 이 작업 트리의 BFF · Vite 와 서버의 진짜 Chromium(브라우저 작업)을 쓰고, 판정 · 모델 · deepagents 는 대역이다. 실제 모델의 판정은 평가 묶음(`server/eval/craftIntent`)으로 따로 잰다. 회사 · 사람은 지어낸 것이다(가나정밀 · 윤가람).
+
+```bash
+cd server && node --test test/craftIntent.test.js                                        # CIJ-U-01~08 (판정 대역, DB · 모델 없음)
+cd server && node --test test/craftIntent.integration.test.js                            # CIJ-I-01~06 (실제 DB 위 runTurn — 판정 · 라우터 모델 · deepagents 대역)
+cd server && CI_EVAL_ENV=<.env> node eval/craftIntent/measure.mjs --n 3                   # 실제 모델 26 사례 × 3 (키는 PRO_LLM_* 만 읽고 출력하지 않음)
+cd e2e && ~/.claude/tools/lite/reclock.sh run cij -- npx playwright test --project=feature tests/feature/craft-intent-by-judge.spec.js --workers=1   # F-CIJ-01~03 (자기 스택 9341~ · 5741~, 대역 9346~)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 웹 서비스에 시키는 말(「NotebookLM 에서 … 오디오 오버뷰 만들어 줘」) → 판정 web → 라우터 → 브라우저 작업 카드, 노트 스튜디오에서 생성이 끝나면 작업 끝 · 에이전트 · SoundCraft 안내 없음(PC 1280) | 사용자 12-09 | F-CIJ-01 · CIJ-I-01 · CIJ-U-03 | 단위 · 통합 · feature | ✅ |
+| ArtCraft 일(「분기 보고 발표에 깔 배경음 만들어 줘」) → 판정 soundcraft ≥ 0.7 → 에이전트에 SoundCraft 도구 · 안내, 브라우저 작업 없음 · 함께 묻던 라우터가 늦게 낸 브라우저 작업은 쓰지 않음(휴대폰 390) | proposal | F-CIJ-02 · CIJ-I-02 · CIJ-U-02 | 단위 · 통합 · feature | ✅ |
+| 앱 이름을 부른 말(「SoundCraft 로 …」 · 「포토크래프트로 …」) → 판정 · 라우터 없이 그 앱(휴대폰 390 · 밤) | proposal | F-CIJ-03 · CIJ-I-03 · CIJ-U-01 | 단위 · 통합 · feature | ✅ |
+| 판정이 늦거나 실패 · 문턱 미만 → 라우터(ArtCraft 도구 · 안내 없음), 열어 둔 것이 있으면 지금처럼 에이전트 | proposal | CIJ-I-06 · CIJ-U-04 | 단위 · 통합 | ✅ |
+| 반복(「매주 월요일 …」) → 라우터, 열어 둔 것이 있어도 · 예약이 실행될 때는 `schedule` 보기 없이 다시 판정 | 브리프 | CIJ-I-04 · CIJ-U-05 | 단위 · 통합 | ✅ |
+| 문서를 열어 둔 채 한 말 → 지금처럼 에이전트, 같은 문서를 두고 웹 서비스에 시키면 라우터 | design 결정 4 | CIJ-I-05 | 통합 | ✅ |
+| 판정이 읽는 것(말 · 열린 앱/문서 · 첨부 이름 · 최근 대화 4줄, 영어 화면은 영어) · 한 턴에 한 번 · `officeHint` 는 받은 앱으로만 | 브리프 | CIJ-U-06 · 07 · 08 | 단위 | ✅ |
+| 실제 모델(회사 게이트웨이 빠른 모델) 26 사례 × 3 — ArtCraft 12 · 웹 8 · 반복 3 · 그 밖 3 | 브리프 | 평가 C · W · S · O | 실제 모델 | ✅ 78/78 |
+| 기존 시험의 `craftAppsFor` 기대값 → 이름 · 판정 대역 | 브리프 | `en-fix.test.js` · `lang.test.js` | 단위 | ✅ |
+| 고치기 전 코드(origin/main af18f11c)에서 F-CIJ-01 실패 | 브리프 | `cij-before-1209.txt` · `cij-01-before-main-1280.png` | feature | ✅ |
+| 실제 NotebookLM · 운영 판정 서버(선택지 softmax)로 판정 | — | — (대역 사이트 · 빠른 모델로만) | — | ◐ |
+
+12-09 실행 결과(이 작업 트리, 자기 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 CIJ-U 8/8 · 통합 CIJ-I 6/6 · F-CIJ-01~03 3/3 · 실제 모델 78/78(중앙값 0.97초, 최대 2.2초 — `openspec/specs/craft-apps/e2e/results/cij-judge-1209.json`) · 이웃 회귀(`lib/agent.js` 를 부르는 시험 46개 — 새 판정 질문을 세던 판정 대역 4곳을 고침, 남은 실패는 origin/main 과 같음: `cij-regress.txt`) · `vite build` 통과. 고치기 전 코드에서 F-CIJ-01 은 「브라우저 작업 카드가 뜬다 … element(s) not found」로 실패했다(이 말이 SoundCraft 안내와 함께 대역 에이전트로 감). 영상(일부 공개): 데모 https://youtu.be/Y23P5sMp0go (1:03 — 고치기 전 서버는 SoundCraft 쪽 에이전트로, 고친 서버는 실제 모델이 web 0.95 로 판정해 브라우저 작업 카드, 배경음은 soundcraft 0.85 로 SoundCraft. 판정만 실제 모델, 라우터 · 에이전트 · 사이트는 대역) · 구현 설명 https://youtu.be/AmMFjdtAtSw (2:37). 데모 장면 `openspec/specs/craft-apps/e2e/results/craft-intent-demo-ko-frame-01~04.webp`. 사진(직접 열어 봄): `openspec/specs/craft-apps/e2e/results/cij-01-web-task-1280.png` · `cij-01-web-done-1280.png` · `cij-02-craft-390.png` · `cij-03-named-390-dark.png` · `cij-01-before-main-1280.png`.
+
+### 156. BPMN 그림을 손가락으로 끌어 옮긴다 — 보통 보기는 옆으로(위아래는 페이지 스크롤), 전체 화면은 모든 방향 + 두 손가락 확대 · 축소 (스펙 `process-map-formal` 「BPMN 그림은 손가락으로 끌어 옮기고, 전체 화면에서는 두 손가락으로 확대 · 축소한다」, 변경 `openspec/changes/bpmn-touch-pan`(ADR `design.md`))
+
+근거: 2026-12-09 태블릿 녹화(25초). 「여기에 이렇게 드래그를 해도 아래 위로는 스크롤이 되는데 여기 안쪽 내용이 왼쪽으로 안가는 문제가 있고, 확대를 해서 봐도 마찬가지 이쪽으로 지금 이동이 안됩니다.」 bpmn-js는 마우스 끌기 · 휠로만 캔버스를 옮겨, 손가락으로는 「프로세스」 탭 BPMN의 잘린 오른쪽 단계를 볼 수 없었다(「전체 화면」에서도). 손가락은 Chromium 터치 흉내(CDP `Input.dispatchTouchEvent` — 브라우저의 touch-action · 스크롤 판단을 그대로 거침)다. 이 작업 트리의 BFF · Vite를 자체 스택으로 띄우며(회사 `btp-e2e`, BFF 9161~ · 웹 5561~), 회사 그래프 · 모델은 대역이다. 회사 · 사람은 지어낸 것이다(가나정밀 「설계 변경 요청 처리」 — 레인 2 · 단계 9, 윤가람 · 정하윤).
+
+```bash
+cd server && node --test test/bpmn-touch.test.js                                                              # BTP-U-01~08 (화면 · DB 없음)
+cd e2e && NODE_PATH=<word-extractor 가 든 node_modules> ~/.claude/tools/lite/reclock.sh run btp -- npx playwright test --project=feature tests/feature/bpmn-touch.spec.js --workers=1   # F-BTP-01~09
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 손가락 판정: 8px 안은 누르기, 넘으면 끌기 · 보통 보기는 옆(그림) / 위아래(페이지) · 전체 화면은 모든 방향 · 넘는 순간 따라잡기 · 위아래로 시작한 끌기는 끝까지 페이지 | 사용자 12-09 | BTP-U-01~05 | 단위 | ✅ |
+| 두 손가락(전체 화면): 배율 = 처음 배율 × 지금 거리 ÷ 처음 거리(0.2~4) · 손가락 가운데 중심 · 가운데 이동만큼 옮김 · 한 손가락을 떼면 이어서 끌기 · 보통 보기의 두 손가락은 브라우저(페이지 확대) | 사용자 12-09 | BTP-U-06~08 | 단위 | ✅ |
+| 태블릿 1000: 잘린 넓은 그림을 옆으로 끌면 그림이 따라오고(위아래 · 배율 그대로, 페이지 그대로) 「고객 통보」까지 보임, 안내 「손가락으로 끌어 나머지를 봐요」 | 사용자 12-09 | F-BTP-01 | feature | ✅ |
+| 태블릿 1000 × 580: 그림 위에서 위아래로 끌면 그림은 그대로, 화면이 스크롤 | 위임 판단(proposal) | F-BTP-02 | feature | ✅ |
+| 휴대폰 390: 작은 그림도 옆으로 끌면 움직이고, 위아래로 밀면 레인 목록이 있는 탭이 스크롤 | brief | F-BTP-03 | feature | ✅ |
+| 전체 화면(태블릿 1000): 위아래 · 옆 끌기, 두 손가락 벌리기 1.8배 넘게 · 손가락 가운데의 그림 자리 그대로 · 오므리기 · 「맞춤」 전체, 페이지는 그대로 | 사용자 12-09 | F-BTP-04 | feature | ✅ |
+| 누르기는 그대로: 단계 → 단계 패널, 레인 머리 → 레인 시트(보통 보기 · 전체 화면), 단계에서 시작해 끈 것은 누른 것이 아님 | proposal | F-BTP-05 | feature | ✅ |
+| 휴대폰 390 전체 화면: 두 손가락 확대 뒤 위아래 · 옆 끌기, 화면은 그대로 | brief | F-BTP-06 | feature | ✅ |
+| 마우스(1280)는 그대로: 「끌거나 스크롤해서 나머지를 봐요」, 마우스로 끌면 모든 방향 | 회귀 방지 | F-BTP-07 | feature | ✅ |
+| 밤 테마(태블릿 1000)에서 끈 뒤의 화면 | brief | F-BTP-08 | feature | ✅ |
+| (확인만) 「지도」 탭 그림을 손가락으로 옆으로 밀면 움직이는지 | brief | F-BTP-09 | feature | ✅ |
+| 휴대폰 가로 전체 화면에서 그림 아래 레인 목록을 밀어 맨 아래 레인까지(F-PO-37 — 전체 화면의 그림은 이제 끌기를 그림이 받으므로 레인 목록을 민다) | 회귀 방지 | F-PO-37 | feature | ✅ |
+| 실제 태블릿 · 휴대폰(안드로이드 크롬 · iOS 사파리)의 손맛 | — | — (Chromium 터치 흉내만) | — | ✗ |
+| 진행 중 건의 머리 · 프로세스 카드 · 지도의 건 흐름도 등 같은 그림 부품을 쓰는 다른 곳의 손가락 끌기 | design 결정 6 | — | — | ✗ |
+
+12-09 실행 결과(이 작업 트리, 자체 스택): 단위 BTP-U 8/8 · F-BTP-01~09 9/9(45초) · 이웃 `process-formal.spec.js` F-PO-24~38 20/20(F-PO-37의 전체 화면 끌기를 그림 아래 레인 목록으로 — 스펙 문장대로) · `bpmn-arrowheads.spec.js` F-BA-01~04 4/4 · `vite build` 통과. 고치기 전 코드(origin/main af18f11c)에서는 F-BTP-01(태블릿 1000 — 320px 끈 뒤 viewbox −54 · −67 · 0.82 그대로) · F-BTP-03(휴대폰 390 — −30 · −512 · 0.177 그대로) · F-BTP-04(전체 화면 — −54 · −210 · 0.82 그대로)가 실패했다(`openspec/specs/process-map-formal/e2e/results/btp-e2e-before.txt`). 「지도」 탭(F-BTP-09)은 그림 칸이 브라우저 스크롤 상자라 이미 손가락으로 밀린다(260px 밀어 scrollLeft 0 → 245). 화면 증거: `openspec/specs/process-map-formal/e2e/results/btp-00-before-1000.png` · `btp-01-*` ~ `btp-09-*`.
+
+### 157. ZIP을 폴더처럼 — 메일 첨부 · 채팅에 올린 파일 · 공유 폴더의 ZIP 내부 목록을 보고, 안의 파일을 그 자리에서 연다 (스펙 `zip-folder`(신규), `mail-attachments` 「첨부를 누르면 알맞은 도구로 열린다」, `chat-media-preview` 「보여 줄 수 있는 파일에는 경고를 표시하지 않고 …」, 변경 `openspec/changes/zip-as-folder`(ADR `design.md`))
+
+근거: 2026-12-09 사용자의 휴대폰 화면 — Home 「검토」 카드의 메일 ZIP 첨부 아래에는 「앱 안에서 열지 않는 형식이에요 · 내려받기」만 표시되었다. 시험의 메일은 대역이다(가짜 Gmail이 반환하는 광고 알림 메일, 가상의 가나정밀 · 윤가람 · 정하윤). 이 작업 트리의 BFF와 Vite, 개발 DB · 저장소, 이음오피스 office-host를 사용하고, 모델 · deepagents는 호출하지 않는다. ZIP은 시험에서 바이트로 생성한다(`server/test/fixtures/zipMake.mjs` — CP949 이름 · 암호 플래그 · 경로 탈출 · 거짓 크기).
+
+```bash
+cd server && node --test test/zipRead.test.js test/zipFolder.test.js test/zipView.test.js test/openPlan.test.js   # ZIP-U-01~19 (DB · 브라우저 없음)
+cd server && node --test test/mailAttachments.integration.test.js                                                 # MA-Z1 · MA-Z2 (개발 DB · 저장소, 대역 Gmail)
+cd e2e && ~/.claude/tools/lite/reclock.sh run zip -- npx playwright test --project=feature tests/feature/zip-folder.spec.js --workers=1   # F-ZIP-01~07 (자체 스택 8960~ · 5360~, office-host — RT_OFFICE_HOST_DIR)
+cd e2e && RT_ZIP_BEFORE=1 npx playwright test --project=feature tests/feature/zip-folder.spec.js -g F-ZIP-00          # 고치기 전 코드의 작업 트리에서만
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 메일 시트의 ZIP 칩을 누르면 메일 시트 위에 폴더처럼 열린다 — 폴더 먼저(파일 수), 파일(종류 · 크기), 맥의 숨은 항목은 제외하고 수를 알림, 들어가기 · 경로로 나오기, Esc는 파일부터 닫기 · 닫으면 메일 시트로 복귀 | 사용자 12-09 | F-ZIP-01 · ZIP-U-16 | feature · 단위 | ✅ |
+| 휴대폰 390(밝은 · 밤 테마)에서는 화면 전체로 표시, 가로로 넘치지 않음 | 사용자 12-09 | F-ZIP-02 · 03 | feature | ✅ |
+| 안의 CSV는 표, 글은 코드 보기(UTF-8이 아니면 CP949), PDF는 이음오피스 읽기 전용(해당 사용자의 비공개 사본 서명 주소), 그 밖의 형식은 해당 파일만 내려받기(이름 그대로) | 사용자 12-09 | F-ZIP-01 · ZIP-U-18 · 19 | feature · 단위 | ✅ |
+| 채팅에 올린 ZIP 카드 · 메신저 공유에도 같은 보기 사용(안의 그림은 그 자리에서 표시, 토큰 없는 서명 주소) | 사용자 12-09 | F-ZIP-04 · ZIP-U-15 | feature · 단위 | ✅ |
+| 공유 폴더의 ZIP은 파일 미리보기 안에서 폴더처럼 표시 | 사용자 12-09 | F-ZIP-05 | feature | ✅ |
+| 목록은 중앙 디렉터리만 읽음(파일 데이터를 손상시켜도 목록 생성 가능), 파일은 연 것 하나만 풀고 다시 열면 캐시 사용, 20MB를 넘는 항목은 디스크에 두지 않음, 60분 · 1GB 기준으로 정리 | proposal · 위임 | ZIP-U-01 · 09 · 10 · 13 | 단위 | ✅ |
+| CP949 · 맥(표시 없는 UTF-8) · 유니코드 경로 필드의 이름 | proposal | ZIP-U-02 · F-ZIP-01 | 단위 · feature | ✅ |
+| 경로 탈출 · 절대 경로 · 제어 문자는 별도의 「열지 않는 항목」으로 표시, 링크 · 암호 · 지원하지 않는 방식 · 항목 크기 · 비율은 해당 항목만 차단하고 이유 안내, 항목 수 · 풀린 크기의 합 · 손상은 전체 거부, 압축을 풀 때 거짓 크기 · CRC 불일치가 확인되면 중단 | proposal | F-ZIP-06 · ZIP-U-03~08 · 10 | feature · 단위 | ✅ |
+| 볼 수 있는 사람은 원본과 같음: 메일 소유자 · 공유한 대화방 구성원(공유 철회 시 차단), 카드의 방 소유자, 폴더 구성원(제외되면 이미 받은 주소도 차단), 변경한 서명 주소는 403 | proposal | F-ZIP-07 · MA-Z1 · MA-Z2 · ZIP-U-11 · 12 | feature · 통합 · 단위 | ✅ |
+| 메일 시트의 ZIP ⋯ 「내려받기」는 「이 파일을 내려받아요」 표시(기존 F-MA-02 · 08 기대값 변경) | 회귀 | F-MA-02 · 08 | feature | ✅ |
+| 수정 전 코드에서는 「앱 안에서 열지 않는 형식이에요」만 표시 | 재현 | F-ZIP-00 | feature | ✅(기록) |
+| 실제 휴대폰 기기(Android Chrome · iOS Safari)에서 큰 ZIP · 영상 항목 구간 재생 | — | — | — | ✗ |
+| 운영 환경(여러 서버 파드 · emptyDir)에서 캐시 크기와 정리 | design | — | — | ✗ |
+
+12-09 실행 결과(이 작업 트리, 자체 스택): 단위 ZIP-U-01~19 19/19 · 통합 MA-Z1 · MA-Z2 2/2(`mailAttachments.integration` 16/17 — 나머지 하나인 「정리된 메일: 폴더의 사본 …」은 개발 DB에 남은 같은 이름의 폴더 때문에 origin/main에서도 실패) · Playwright F-ZIP-01~07 7/7 · 수정 전 코드(origin/main af18f11c)의 F-ZIP-00 1/1(「앱 안에서 열지 않는 형식이에요」만 표시) · 관련 기능 `mail-attachments` 15/15(F-MA-02 · 08 기대값 변경) · `file-download` 11/11 · `chat-media-preview` 8/11(F-MP-04 기대값 변경, F-MP-09는 알려진 실패 — 10 · 11은 직렬 실행이라 실행되지 않음) · `folder-open` 3/4(F-FO-02는 수정 전 코드에서도 같은 실패) · `vite build` 통과. 화면 증거: `openspec/specs/zip-folder/e2e/results/zip00-*` ~ `zip07-*`, 출력 `zip-e2e-1209.txt`. 영상: 데모 https://youtu.be/hV50-ZpCY6w · 구현 설명 https://youtu.be/Ypoe-uIddSo. 「단계별 시험 수」 표는 다음 집계 때 반영한다(이 묶음에서 feature 8개 · 통합 2개 · 단위 19개 신규 추가).
+
+### 158. 산출물 묶음은 입력 상자 바로 위 — 알림이 없으면 알림 공간을 남기지 않고, 진행 알약 · 받아쓰기 줄은 묶음 왼쪽에서 끝난다 (스펙 `chat-artifacts` 「좁으면 입력창을 가리지 않는 더미」, 변경 `openspec/changes/pile-lower-more-room`(ADR `design.md`))
+
+근거: 2026-12-09 #249 검수 피드백 「그래 그렇게 하고 산출물 다이얼도 좀 아래로 내려주면 산출물 보는 높이가 좀더 확보될거 같다.」 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB)에서 실행한다. 모델 · deepagents는 이 파일에서 띄우는 대역(앞 계획 · 길잡이에 고정 답을 하고, 할 일을 쓴 뒤 ■ 전까지 조용함)이며, 음성 인식은 가짜로 처리하고(F-PLR-05), 알림은 화면 상태(app.notice)로 띄운다(F-PLR-04). 방 · 메시지 · 파일 카드 · 확인 카드는 DB에 직접 넣는다. 사람 · 회사는 가상이다(윤가람, 가나정밀).
+
+```bash
+cd server && node --test test/chatArtifacts.test.js                                                                          # AS-U-05 · 05b · PLR-U-01~05 (화면 · DB 없음)
+cd e2e && ~/.claude/tools/lite/reclock.sh run pile-lower -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/pile-lower-more-room.spec.js   # F-PLR-01~07 (자체 스택 8956~ · 5356~)
+# 고치기 전 코드와 비교: origin/main 을 꺼낸 작업 트리에 같은 파일을 두고 PLR_BEFORE=1 PLR_SHOTS=<이 저장소>/openspec/specs/chat-artifacts/e2e/results — 사진 plr-00-before-* · 높이 plr-00-before-0{1,2}-heights.json
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 휴대폰 390 프로젝트 방(산출물 3) · 채팅(산출물 2): 알림이 없으면 묶음은 입력 상자 바로 위(간격 10px) — 대화가 보이는 높이 516 → 566px(+50), 맨 아래 카드는 묶음 위에서 끝남, 입력 상자 · 「+」 · 🎤를 가리지 않음 · 밝은 · 밤(고치기 전 코드에서는 실패 — 간격 60px) | 사용자 12-09 | F-PLR-01 · PLR-U-01 | feature · 단위 | ✅ |
+| 휴대폰 360 프로젝트 방 · 채팅: 같은 자리(452 → 502px), 옆으로 밀리지 않음, 맨 아래 확인 카드의 「만들기」 · 「아니요」는 왼쪽 · 가운데 · 오른쪽 어디를 눌러도 해당 단추가 눌림 | 2026-11-28 사례 | F-PLR-02 · F-CP-04 · AS-U-05b | feature · 단위 | ✅ |
+| 답을 쓰는 동안(진짜 턴 · 대역 deepagents): 진행 알약 줄이 생기거나 없어져도 묶음은 1px도 움직이지 않음, 알약은 묶음 왼쪽에서 끝남, ■ · 🎤 · 「+」가 눌림 | PR #119 검토 | F-PLR-03 · PLR-U-02 | feature · 단위 | ✅ |
+| 알림이 떠 있는 동안만 알림 위로 이동(겹치지 않음 · 마지막 카드도 묶음 위), 사라지면 입력 상자 바로 위로 돌아옴 · 밝은 · 밤 | 위임 판단 | F-PLR-04 · PLR-U-03 | feature · 단위 | ✅ |
+| 받아쓰기 「듣는 중…」 · 멈춘 까닭(여러 줄)이 표시되어도 묶음은 그대로, 해당 줄은 묶음 왼쪽에서 줄바꿈됨(고치기 전 코드에서는 묶음이 2px 올라감) | PR #119 검토 | F-PLR-05 · PLR-U-02 | feature · 단위 | ✅ |
+| 자판이 올라왔을 때: 묶음은 입력 상자 바로 위, 목록에서 묶음을 위해 비우는 높이 0(PR #122) — 보내기 · 🎤 · 「+」를 가리지 않음, 자판이 내려가면 원래대로 돌아옴 | PR #122 검토 | F-PLR-06 · PLR-U-04 | feature · 단위 | ✅ |
+| 상자 위에 다른 요소(첨부 칩 등)가 있으면 그 위로 이동, 한 줄 높이(36px)까지 — 턴이 시작되거나 끝나도 그대로 | 위임 판단 | PLR-U-04 | 단위 | ✅ |
+| PC: 1280 프로젝트 방은 입력창 옆(아래 30px) · 목록 여백 0 · 줄 비움 0 그대로, 1600은 오른쪽 목록, 1100은 큰 묶음이 입력 상자 바로 위 · 밝은 · 밤 | 범위 밖(그대로) | F-PLR-07 · F-AS-06 · PLR-U-05 | feature · 단위 | ✅ |
+| 실제 휴대폰(안드로이드 Chrome · iOS Safari)의 자판 · 받아쓰기 | — | — | — | ✗ |
+
+12-09 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 `chatArtifacts.test.js` 15/15(AS-U-05 · 05b 새 값, PLR-U-01~05) · F-PLR-01~07 7/7 · `vite build` 통과. 고치기 전 코드(origin/main 5804c1e)에서는 F-PLR-01~07이 모두 실패한다 — 01~04 · 06은 「묶음과 상자 사이 60px(≤ 14)」, 05는 「멈춘 까닭이 두 줄이 되자 묶음이 2px 올라감」, 07은 새 `--pile-clear`가 없음(입력창 옆 자리 · 여백 0은 같음). 관련 시험: composer-plus-menu F-CPL-01~07 7/7, chat-artifacts F-AS-01~08 8/8(F-AS-06은 새 자리에 맞게 수정 — 「상자 위 40px 넘게 떨어짐」 → 「상자 바로 위 4~14px · 진행 알약과 겹치지 않음 · 줄이 와도 그대로」), answer-share-project 13/13(F-CP-04 밝은 · 어두운 포함), compact-composer F-CC-01~04 · 06~11 10/10, stack-plan-share-menu F-SPL-01~03 · 05~07 9/9. 기존 실패: F-CC-05 「마지막 계획 카드가 입력창 위 줄에 가려지지 않음」(기댓값 ≤ 728.5, 이번 737.9, 고치기 전 코드 730.9 — 목록이 맨 아래에 있지 않을 때 측정하는 문제로 #249에도 있음, 이 줄만 soft로 바꾼 사본에서는 나머지 통과), F-SPL-04 · 08(영문 · 더미 이름표의 「· 사람」 — 기존). 사진: `openspec/specs/chat-artifacts/e2e/results/plr-*`(휴대폰 390 · 360 · 밤, 답 쓰는 중 · 알림 · 받아쓰기 · 자판, PC 1280 · 1600 · 1100, 비교한 안 `plr-01-alt-beside-box-light.png`, 고치기 전 `plr-00-before-*`), 높이 `plr-00-before-0{1,2}-heights.json` · `plr-0{1,2}-heights.json`, 출력 `plr-e2e.txt` · `plr-00-before-e2e.txt`.
 
 ### 159. 웹 조사 답에 근거 카드 추가 — 한눈에 보는 요약(답 글) · 항목 카드(화면 일부 사진 · 값 · 근거 한 줄 · 출처 링크) · 참고 자료(실제로 연 페이지), 범위 표시 「~」에는 취소선을 적용하지 않는다 (스펙 `web-answer-evidence` 「브라우저 작업은 조사하면서 답에 쓸 근거를 남긴다」 · 「조사형 답은 요약 · 항목 카드 · 참고 자료로 보인다」 · 「출처는 실제로 연 페이지만이다」, `markdown-rendering` 「물결표 하나는 범위 표시이고, 취소선은 물결표 두 개만이다」, 변경 `openspec/changes/web-answer-evidence`(ADR `design.md`))
 
