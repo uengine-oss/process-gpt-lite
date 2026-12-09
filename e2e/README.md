@@ -4704,3 +4704,27 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run slc -- npx playwright test --proje
 | 실제 사이트(NotebookLM)에서의 예약 실행 · 실제 2단계 인증 | — | — | — | ✗ |
 
 12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 16/16 · DB 6/6 · 통합 3/3 · F-SLC-01~06 6/6 · `vite build` 통과. 이웃 화면 시험 agent-browser 20/20 · browser-intent 13/13 · guardrails 4/4 · agenda-reminders 10/10 · browser-vault-wall 4/4 · schedules 2/2(1 건너뜀) 통과. vault-connectors 3개는 이 작업 트리로 띄운 BFF 에서 보관함 주소가 사람 id 를 받지 못해 실패한다(이 변경이 고치지 않은 곳).
+
+### 164. 지우기는 처음 한 번만 묻는다 — 의도가 분명하거나 같은 범위를 한 번 승인했으면 묻지 않음(예약 실행 포함) · 확인 창 이중 카드 · 모델 approve · 예전 예약 로그인 · 「지금 실행」 (스펙 `agent-browser` · `scheduled-login-consent` · `guardrails` · `scheduled-task-run-and-telegram` 델타, 변경 `openspec/changes/delete-intent-approve-once`(ADR `design.md`), 결정 D-1210-01)
+
+근거: 2026-12-10 채팅 — 예약된 NotebookLM 노트 백업 · 삭제가 여전히 읽기 전용이고 삭제마다 승인을 묻는다는 지적, 「사용자의 의도가 분명한 경우 그리고 한 번 정도 삭제를 내가 해준 경우에 대해서는 그 가드레일은 더 이상 먹힐 필요가 없어」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB — SQL 081 필요)에서 실행한다. 사이트는 지어낸 대역 「노트 서비스」(확인 창 켬), 사람은 지어낸 가나정밀 윤가람, 판정(첫 판정 · 의도 판정)과 브라우저 모델 · deepagents 는 파일 안의 대역이다. 라우터 평가만 실제 빠른 모델(회사 게이트웨이)을 쓴다.
+
+```bash
+cd server && NODE_PATH=<word-extractor> node --test test/delete-intent.test.js                     # DIA-U-01~19 · DIA-I-01 (모델 없음)
+cd server && NODE_PATH=<word-extractor> node eval/runNow/live.mjs <PRO_LLM_* 가 든 env 파일> 2       # 라우터 평가 — 「지금 실행」 문장(실제 빠른 모델)
+cd e2e && NODE_PATH=<word-extractor> ~/.claude/tools/lite/reclock.sh run dia -- npx playwright test --project=feature tests/feature/delete-intent-approve-once.spec.js --workers=1   # F-DIA-01~05 (자체 스택 9111~ · 5511~)
+# 고치기 전 코드와 비교: 고치기 전 코드의 작업 트리에서 DIA_BEFORE=1 — F-DIA-00, 사진 dia-00-before-*
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 처음 하는 지우기는 카드 — 카드에 「<사이트>의 내 항목 지우기는 다음부터 묻지 않기」(기본 켬), 앞단 모델이 없으면 체크 없음 | 사용자 12-10 | DIA-U-01 · 18 | 단위 | ✅ |
+| 의도가 분명하면 묻지 않음(사람의 말 · 범주 말 — 오래된 노트는 덮고 3일 된 노트는 다른 항목이라 카드) · 채팅 「2개월 넘은 노트 지워 줘」 | 사용자 12-10 · D-1203-15 | DIA-U-02 · 03 · F-DIA-03 | 단위 · feature | ⏳ |
+| 한 번 승인(기억 켬) 뒤 같은 작업의 다음 항목 · 다음 작업 · 다음 예약 실행은 묻지 않음 — 끄면 다시, 승인한 곳마다 범위(채팅 → 사람 × 호스트, 지금 실행 → 사람 × 호스트 + 그 예약, 예약 실행 → 그 예약) | 사용자 12-10 · 위임 판단 | DIA-U-04 · 05 · DIA-I-01 · F-DIA-01 · 05 | 단위 · feature | ⏳ |
+| 거둔 뒤 · 할 일 지문이 바뀐 뒤 · 만료 · 새 동의에는 기억이 없음 — 설정의 「기억 거두기」 · 「지우기 승인 기억」 · 작업 기록 「거두기」 | 스펙 | DIA-U-06 · 17 · F-DIA-01 · 05 | 단위 · feature | ⏳ |
+| 동의받은 예약 실행: 할 일이 시키는 지우기는 카드 없이, 승인한 「삭제」의 확인 창은 둘째 카드 없음(고치기 전: 노트 2개에 카드 4장) | 사용자 12-10 · 결함 | DIA-U-07 · 11 · F-DIA-00 · 01 · 02 | 단위 · feature | ⏳ |
+| 결제 · 계정 · 남의 것 · 보내기 · 게시는 기억으로 덮지 않음, 「차단」은 하지 않음, 다른 갈래 「차단」 회사도 기억은 승인에서 온 보기로 | D-1129-08 · 스펙 | DIA-U-08 · 09 · 12 · 19 | 단위 | ✅ |
+| 회사가 직접 「묻기」로 정한 지우기: 처음 한 번 묻고 기억으로 넘을 때 결정 원장 한 줄, 가드레일 화면 안내 | 사용자가 고른 안 A | DIA-U-16 | 단위 | ✅ |
+| 에이전트 작업에서 모델이 부른 approve 는 카드 없이(서버 판정만) | 결함 | DIA-U-10 | 단위 | ✅ |
+| 동의 없는 예전 예약: 읽기만 한 까닭에 설정 길(한 · 영), 그 예약의 대화에 동의 카드 한 번(같은 할 일엔 다시 안 붙음, 판정이 오지 않으면 다음 실행에 다시) | 사용자 12-10 | DIA-U-14 · 15 · F-DIA-04 | 단위 · feature | ⏳ |
+| 「지금 실행」은 라우터 모델만(낱말 규칙 걷어 냄) — 11-21 문장들, 시각이 있으면 새 예약, 다른 실행 대상은 아님 · 채팅에서 시킨 지금 실행은 사람이 있는 실행 | 사용자 원칙 · 11-21 | 라우터 평가 26/26 · R-1121-04 · 11 · F-DIA-05 | 평가 · 단위 · feature | ⏳ |

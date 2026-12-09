@@ -11,7 +11,10 @@
 //                   then whether its work is the person's own account's (a model — the skill schedule-login), then the outer cap → the card
 //   answer · grant · revoke · list — the card, Settings › 예약된 작업 (routes/scheduleLogins.js); the owner only, this company only
 //   consentFor    — a scheduled run's browser task (lib/agentBrowser.js startTask): may it work as the person on this task's site? → {use} or {why}
-//   planOf        — the schedule's sites as a plan (a 「지금 실행」 the person typed in chat — attended, confined to those sites)
+//   planOf        — the schedule's sites as a plan (a 「지금 실행」 the person typed in chat — attended, confined to those sites), and its work
+//   allowLines · rememberAllow · revokeAllow — the consent's remembered approvals (「다음부터 묻지 않기」 on a removal's card — lib/browser.js
+//                   effectGate; 2026-12-10 D-1210-01): kept on the consent itself, so a new consent (re-granted, the work changed, expired) has none
+//   askLater      — a schedule with no consent at all (made before consents existed): its next run asks once, as a new schedule does
 // Never by words: the sites are the model's reading, the account question the judge's; hosts and fingerprints are structure.
 import crypto from 'node:crypto'
 import { q } from './supa.js'
@@ -54,6 +57,11 @@ export function fingerprint(s) {
   return crypto.createHash('sha256').update(JSON.stringify(work)).digest('hex').slice(0, 16)
 }
 export const loginOf = (s) => (s?.state?.login && typeof s.state.login === 'object' ? s.state.login : null)
+// the schedule's work as its card shows it (the intent question's 「the schedule's work」 — lib/browser.js by_schedule): its words, or the person's
+// own words a skill schedule keeps with its inputs
+export const workOf = (s) => String(s?.prompt || s?.params?.request || '').replace(/\s+/g, ' ').trim().slice(0, 600)
+// the remembered approvals a consent keeps (the newest ALLOW_KEEP)
+export const ALLOW_KEEP = 6
 // → none · asked · granted · expired · declined · revoked · void
 export function statusOf(login, now = Date.now()) {
   if (!login?.status) return 'none'
@@ -123,8 +131,8 @@ export async function decideNeed({ text = '', name = '', prompt = '', sites = []
 // ---- the card ----
 const where = (login) => (login.labels || login.sites || []).map((l, i) => (l && l !== login.sites?.[i] ? `${l}(${login.sites[i]})` : login.sites?.[i] || l)).join(' · ')
 const dateText = (iso) => (iso ? new Date(iso).toLocaleDateString(L('ko-KR', 'en-US'), { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' }) : '')
-export const scopeText = () => L('읽기 · 내려받기 · 내 작업 공간에 저장은 저절로, 지우기 · 보내기 · 게시 · 결제는 그때마다 승인 카드로 물어요',
-  'Reading, downloading and saving in your own workspace go on by themselves; deleting, sending, publishing and paying ask on an approval card each time')
+export const scopeText = () => L('읽기 · 내려받기 · 내 작업 공간에 저장은 저절로, 지우기는 이 예약의 할 일이 시키거나 한 번 승인하면 저절로, 보내기 · 게시 · 결제는 그때마다 승인 카드로 물어요',
+  'Reading, downloading and saving in your own workspace go on by themselves; deleting goes on when this schedule\'s work asks for it or once you approved it; sending, publishing and paying ask on an approval card each time')
 export const policyText = () => L('회사 정책: 내 계정으로 하는 작업은 먼저 묻기 — 이 허락이 그 물음의 답이 되고, 관리자가 볼 수 있는 기록이 남아요',
   "Company policy: working as you asks first — this permission answers that question, and a line admins can see is kept")
 export function cardText(s, login, { again = '' } = {}) {
@@ -135,7 +143,7 @@ export function cardText(s, login, { again = '' } = {}) {
     `${lead}The schedule "${s.name}" needs to sign in to ${where(login)} as you. May its runs sign in?`)
 }
 const cardContent = (s, login, again = '') => ({ icon: 'key', text: cardText(s, login, { again }), scheduleId: s.id,
-  loginAsk: { id: login.id, state: 'pending', sites: login.sites, labels: login.labels || [], days: days(), until: untilFrom(), scope: scopeText(), ...(login.guard === 'ask' ? { guard: 'ask', policy: policyText() } : {}) } })
+  loginAsk: { id: login.id, state: 'pending', sites: login.sites, labels: login.labels || [], days: days(), until: untilFrom(), scope: scopeText(), ...(login.work ? { work: login.work } : {}), ...(login.guard === 'ask' ? { guard: 'ask', policy: policyText() } : {}) } })
 // a line instead of the card: this server's switch or the company's guardrail keeps scheduled runs from signing in
 export const cappedText = (capped) => (capped === 'off'
   ? L('이 서버의 설정으로 예약 실행은 내 계정으로 로그인하지 않아요. 공개 페이지만 읽어요. 내 계정이 필요한 일은 채팅에서 직접 맡겨 주세요(지켜보는 작업이라 로그인해요).',
@@ -159,7 +167,7 @@ export async function swap(userId, scheduleId, next, from = null, { query = q } 
   return s || null
 }
 const newLogin = (s, read, { status, guard = '', threadId = null }) => ({ id: crypto.randomUUID(), status, sites: read.sites, labels: read.labels || [], skills: read.skills || [],
-  signIns: read.signIns || [], fp: fingerprint(s), ...(guard ? { guard } : {}), askedAt: new Date().toISOString(), ...(threadId ? { threadId: String(threadId) } : {}) })
+  signIns: read.signIns || [], fp: fingerprint(s), work: workOf(s), ...(guard ? { guard } : {}), askedAt: new Date().toISOString(), ...(threadId ? { threadId: String(threadId) } : {}) })
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code })
 
 // the decision ledger's line for a grant (spec 「설치 설정과 회사 가드레일이 바깥 상한이다」): 묻기 — the person answered the company's question
@@ -173,20 +181,21 @@ async function ledger(userId, s, login, guard, { audit = null } = {}) {
 
 // Right after a plain prompt or skill schedule is made (lib/agent.js schedule_task — not awaited; a process's schedule and a company timer
 // never ask). deps (tests): read — readSites; decide — decideNeed; cap — capOf; add — addMessage
-export async function afterSchedule({ userId, threadId, s, text = '' }, { read = readSites, decide = decideNeed, cap = capOf, add = addMessage, update = updateMessage } = {}) {
+// aside: the conversation the card goes to is the schedule's own in the main chat (askLater — lib/ownConversations.js aside)
+export async function afterSchedule({ userId, threadId, s, text = '', aside = null }, { read = readSites, decide = decideNeed, cap = capOf, add = addMessage, update = updateMessage } = {}) {
   if (!s?.id || s.process_id || s.params?.onto_event) return { asked: false, why: 'not a schedule that works as the person' }
   const r = await read({ s, text })
-  if (!r.sites.length) { console.log(`[schedule-login] ${String(s.id).slice(0, 8)}: no site in its words${r.unread ? ' (no reading came)' : ''}`); return { asked: false, why: 'no site' } }
+  if (!r.sites.length) { console.log(`[schedule-login] ${String(s.id).slice(0, 8)}: no site in its words${r.unread ? ' (no reading came)' : ''}`); return { asked: false, why: 'no site', unread: !!r.unread } }
   const d = await decide({ text, name: s.name, prompt: s.prompt, sites: r.sites, labels: r.labels })
   if (!d.need) { console.log(`[schedule-login] ${String(s.id).slice(0, 8)}: not asked — ${d.via === 'judge' || d.via === 'fake' ? `public (${d.p.toFixed(2)})` : `no judgment (${d.via})`}`); return { asked: false, why: 'not needed', via: d.via } }
   const c = await cap(r.sites)
   if (c.capped) {
-    await add(userId, threadId, 'agent', 'chip', { icon: 'key', text: cappedText(c.capped), scheduleId: s.id, loginCapped: c.capped })
+    await add(userId, threadId, 'agent', 'chip', { icon: 'key', text: cappedText(c.capped), scheduleId: s.id, loginCapped: c.capped, ...(aside || {}) })
     return { asked: false, why: c.capped }
   }
   const login = newLogin(s, r, { status: 'asked', guard: c.guard === 'ask' ? 'ask' : '', threadId })
   if (!(await swap(userId, s.id, login, null))) return { asked: false, why: 'it has a consent already' }
-  const m = await add(userId, threadId, 'agent', 'chip', cardContent(s, login))
+  const m = await add(userId, threadId, 'agent', 'chip', { ...cardContent(s, login), ...(aside || {}) })
   if (m?.id) await swap(userId, s.id, { ...login, cardId: m.id }, { id: login.id, status: 'asked' }).catch(() => null)
   return { asked: true, login, card: m }
 }
@@ -264,7 +273,9 @@ export async function revoke(user, scheduleId, { stop = null } = {}) {
 export function publicOf(s, login, { capped = null, guard = null } = {}) {
   const st = statusOf(login)
   return { scheduleId: s.id, name: s.name, status: st, ...(login ? { id: login.id, sites: login.sites || [], labels: login.labels || [], until: login.until || null, answeredAt: login.answeredAt || null,
-    ...(login.guard ? { guard: login.guard } : {}), ...(login.via ? { via: login.via } : {}) } : { sites: [] }),
+    ...(login.guard ? { guard: login.guard } : {}), ...(login.via ? { via: login.via } : {}),
+    ...(st === 'granted' && Array.isArray(login.allow) && login.allow.length ? { allow: login.allow.slice(-ALLOW_KEEP).reverse().map((x) => ({ site: x.site, line: x.line, at: x.at })) } : {}) } : { sites: [] }),
+    work: (login && login.fp === fingerprint(s) && login.work) || workOf(s),
     ...(login && st !== 'none' && login.fp && login.fp !== fingerprint(s) ? { changed: true } : {}),
     scope: scopeText(), ...(capped ? { capped, cappedText: cappedText(capped) } : {}), ...(guard === 'ask' ? { policy: policyText() } : {}) }
 }
@@ -313,6 +324,8 @@ export async function consentFor({ userId, scheduleId, sk = null, startUrl = '' 
   const s = schedule || await ownSchedule(userId, scheduleId).catch(() => null)
   const login = loginOf(s)
   const st = statusOf(login)
+  // (no consent at all — a schedule made before consents existed: its run reads, and it is asked once, in the background — askLater)
+  if (s && !login) later(s)
   if (!s || !login || !['granted', 'expired'].includes(st)) return { why: WHY.none }
   if (st === 'expired') { await Promise.resolve(again(s, 'expired')).catch(() => null); return { why: WHY.expired } }
   if (login.fp !== fingerprint(s)) { await Promise.resolve(again(s, 'changed')).catch(() => null); return { why: WHY.changed } }
@@ -323,7 +336,69 @@ export async function consentFor({ userId, scheduleId, sk = null, startUrl = '' 
   if (c.capped === 'off') return { why: WHY.off }
   if (c.capped) return { why: WHY.guarded }
   if (c.guard === 'ask' && login.guard !== 'ask') { await Promise.resolve(again(s, 'policy')).catch(() => null); return { why: WHY.policy } }
-  return { use: { consentId: login.id, scheduleId: String(s.id), name: s.name, sites, signIns: login.signIns || [], until: login.until, approvalMs: approvalMs(), guard: c.guard } }
+  return { use: { consentId: login.id, scheduleId: String(s.id), name: s.name, sites, signIns: login.signIns || [], until: login.until, approvalMs: approvalMs(), guard: c.guard,
+    // (the schedule's work as its card showed it — fixed by the fingerprint checked above; an older consent kept none: the work now, the same)
+    work: login.work || workOf(s) } }
+}
+
+// ---- a schedule with no consent (made before consents existed — 2026-12-10: the NotebookLM backup-and-delete schedule only read) ----
+// Its run asks once, in the background (the run does not wait): the same reading as a new schedule's (afterSchedule) — sites, whether it is the
+// person's own account's work, the outer cap — and the card goes to the schedule's own conversation. Once for the same work: a mark with the
+// work's fingerprint (state.loginChecked) is set first, in one statement, so two servers do not both ask; a reading that did not come takes the
+// mark back (the next run tries again). deps (tests): after — afterSchedule; query
+export async function askLater(s, { after = afterSchedule, query = q, at = null } = {}) {
+  if (!s?.id || s.process_id || s.params?.onto_event || loginOf(s)) return { asked: false, why: 'not one to ask' }
+  const fp = fingerprint(s)
+  if (s.state?.loginChecked === fp) return { asked: false, why: 'asked for this work already' }
+  const [mark] = await query(`update pro_schedules set state = jsonb_set(coalesce(state,'{}'::jsonb), '{loginChecked}', to_jsonb($2::text))
+    where id::text=$1 and coalesce(state->>'loginChecked','') <> $2 and state->'login' is null returning id`, [String(s.id), fp])
+  if (!mark) return { asked: false, why: 'another run asks' }
+  const back = () => query(`update pro_schedules set state = state - 'loginChecked' where id::text=$1 and state->>'loginChecked' = $2`, [String(s.id), fp]).catch(() => null)
+  try {
+    const where = at || await (await import('./missions.js')).reportTo(s).catch(() => null)
+    if (!where?.threadId) { await back(); return { asked: false, why: 'no conversation' } }
+    const OC = await import('./ownConversations.js')
+    const r = await after({ userId: s.user_id, threadId: where.threadId, s, aside: where.own ? OC.aside(where.own) : null })
+    if (r.unread || r.via === 'error' || r.via === 'none') await back()
+    console.log(`[schedule-login] ${String(s.id).slice(0, 8)}: no consent — ${r.asked ? 'asked on its next run' : `not asked (${r.why})`}`)
+    return r
+  } catch (e) { await back(); throw e }
+}
+const later = (s) => { askLater(s).catch((e) => console.warn('[schedule-login] ask later', String(e?.message || e).slice(0, 80))) }
+
+// ---- the consent's remembered approvals (lib/browser.js effectGate — 2026-12-10 D-1210-01) ----
+// ref: {consentId?, scheduleId} — a consented run's consent, or the schedule of a 「지금 실행」 the person typed (its consent when it can be used)
+const usable = (s, login) => !!login && statusOf(login) === 'granted' && login.fp === fingerprint(s)
+// → [{site, line, at}] of this host — only while that consent can be used (granted, not expired, the same work) and is the one asked for
+export async function allowLines(userId, ref, host, { schedule = null } = {}) {
+  const s = schedule || await ownSchedule(userId, ref?.scheduleId).catch(() => null)
+  const login = loginOf(s)
+  if (!usable(s, login) || (ref?.consentId && login.id !== ref.consentId)) return []
+  const h = bareHost(host)
+  return (Array.isArray(login.allow) ? login.allow : []).filter((x) => bareHost(x.site) === h).slice(-ALLOW_KEEP).reverse().map((x) => ({ site: h, line: x.line, at: x.at }))
+}
+// one line more on that consent (a conditional update on its id and status: a consent replaced meanwhile gets none). → whether it was kept
+export async function rememberAllow(userId, ref, { site, line, at = new Date().toISOString(), by = '' } = {}, { query = q } = {}) {
+  const s = await ownSchedule(userId, ref?.scheduleId, { query }).catch(() => null)
+  const login = loginOf(s)
+  if (!usable(s, login) || (ref?.consentId && login.id !== ref.consentId)) return false
+  const allow = [...(Array.isArray(login.allow) ? login.allow : []), { site: bareHost(site), line: String(line || '').slice(0, 300), at, by: String(by || userId), cls: 'irreversible' }].slice(-ALLOW_KEEP)
+  const [row] = await query(`update pro_schedules set state = jsonb_set(state, '{login,allow}', $3::jsonb) where id::text=$1 and user_id::text=$2 and state->'login'->>'id' = $4 and state->'login'->>'status' = 'granted' returning id`,
+    [String(s.id), String(userId), JSON.stringify(allow), login.id])
+  if (row) emit(String(userId), 'mission', { scheduleId: s.id, login: true })
+  return !!row
+}
+// 「기억 거두기」 in Settings (POST /api/schedules/:id/login/allow/revoke): the consent stays, its remembered approvals go. → the consent
+export async function revokeAllow(user, scheduleId) {
+  const s = await ownSchedule(user.id, scheduleId)
+  if (!s) throw fail(404, 'not_found', 'no such schedule')
+  const login = loginOf(s)
+  if (!login?.allow?.length) return publicOf(s, login)
+  const [row] = await q(`update pro_schedules set state = state #- '{login,allow}' where id::text=$1 and user_id::text=$2 and state->'login'->>'id' = $3 returning *`, [String(s.id), String(user.id), login.id])
+  if (!row) throw fail(409, 'answered', L('그사이 바뀌었어요. 다시 열어 주세요.', 'It changed meanwhile. Open it again.'))
+  emit(String(user.id), 'mission', { scheduleId: s.id, login: true })
+  console.log(`[schedule-login] ${String(s.id).slice(0, 8)}: remembered approvals withdrawn`)
+  return publicOf(row, loginOf(row))
 }
 
 // The schedule's sites as a plan (lib/agentBrowser.js planSitesOf's shape — names · skills · sites · signIns): a 「지금 실행」 the person typed
@@ -336,5 +411,5 @@ export async function planOf(userId, scheduleId, { read = readSites, skillsOf = 
   const r = statusOf(login) === 'granted' && login.fp === fingerprint(s) ? login : await read({ s })
   const all = skillsOf() || []
   const names = (r.skills || []).filter((n) => all.some((k) => k.name === n))
-  return { names, skills: names.map((n) => all.find((k) => k.name === n)), sites: r.sites || [], signIns: r.signIns || [] }
+  return { names, skills: names.map((n) => all.find((k) => k.name === n)), sites: r.sites || [], signIns: r.signIns || [], work: workOf(s), scheduleId: String(s.id) }
 }

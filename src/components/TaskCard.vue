@@ -127,12 +127,15 @@ const inline = computed(() => inlineCard(app.messages[props.msg.thread_id] || []
 const pick = ref(null)
 const answering = ref(false)
 const answerErr = ref('')
-watch(() => inline.value?.id, () => { pick.value = null; answerErr.value = '' })
+// 「다음부터 묻지 않기」 — on by default, on a removal's approval card the server offered it on (content.remember: server lib/browser.js
+// effectGate, 2026-12-10 D-1210-01); the answer carries it, the server reads it only on such a card
+const remember = ref(true)
+watch(() => inline.value?.id, () => { pick.value = null; answerErr.value = ''; remember.value = true })
 async function answer(value) {
   if (!inline.value || answering.value) return
   answering.value = true
   answerErr.value = ''
-  try { await api(`/choices/${inline.value.id}`, { method: 'POST', body: { value } }) } catch (e) { answerErr.value = e.message } finally { answering.value = false }
+  try { await api(`/choices/${inline.value.id}`, { method: 'POST', body: { value, ...(inline.value.content?.remember ? { remember: remember.value } : {}) } }) } catch (e) { answerErr.value = e.message } finally { answering.value = false }
 }
 const askEl = ref(null)
 // 「승인 필요 · …」 on the screen: to the answer under it (the card is right there — no other screen to go to)
@@ -398,6 +401,7 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
     <!-- (a scheduled run by the sign-in permission the person gave that schedule — server lib/scheduleLogins.js: where it works as them) -->
     <p v-if="c.byAgent && !full && c.consent" class="heard sites" data-testid="task-sites" data-consent="1"><b>예약 허락으로 내 계정 사용</b><span data-no-i18n>{{ (c.consent.sites || c.sites || []).join(' · ') }}</span></p>
     <p v-else-if="c.byAgent && !full" class="heard sites" data-testid="task-sites"><b>{{ c.readOnly ? '이 작업은 공개 페이지를 읽기만 해요' : approvedOn ? '이 작업이 내 계정으로 일하는 곳' : c.sites?.length ? '이 작업이 할 수 있는 곳' : '이 작업은 보기만 해요' }}</b><span v-if="!c.readOnly && (approvedOn || c.sites?.length)" data-no-i18n>{{ (approvedOn ? c.confined : c.sites).join(' · ') }}</span></p>
+    <p v-if="c.byAgent && !full && c.readOnly && c.readOnlyHow" class="heard how" data-testid="task-readonly-how"><b>다음 실행부터 로그인하려면</b><span data-no-i18n>{{ c.readOnlyHow }}</span></p>
     <p v-if="heard && !full" class="heard" data-testid="task-heard"><b>{{ heard.kind }}</b><span data-no-i18n>{{ heard.text }}</span></p>
     <!-- signing in with the vault's login: which way it is going in (also in the full view) -->
     <div v-if="vaultIn && !stall" class="ask vaultin" :class="{ inFull: full }" data-testid="task-vault-signin" role="status">
@@ -410,6 +414,7 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
       <p v-if="why || inline.content.question" class="why" data-testid="task-reason">{{ why || inline.content.question }}</p>
       <!-- (a scheduled run's approval waits until its deadline: unanswered by then, that step is skipped) -->
       <p v-if="inline.content.until" class="hint" data-testid="task-deadline">{{ `${new Date(inline.content.until).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}까지 답하지 않으면 이 단계는 건너뛰어요` }}</p>
+      <label v-if="inline.content.approval && inline.content.remember" class="remember" data-testid="task-remember-label"><input v-model="remember" type="checkbox" data-testid="task-remember" /><span data-no-i18n>{{ inline.content.remember.label }}</span></label>
       <div v-if="inline.content.approval" class="acts" data-testid="task-inline">
         <button class="press go" data-testid="task-approve" :disabled="answering" @click="answer('승인')"><Icon name="check" :size="18" />승인</button>
         <button class="press sub" data-testid="task-decline" :disabled="answering" @click="answer('취소')">취소</button>
@@ -506,6 +511,8 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
 .ask.stall .secs { color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ask.stall .hint { margin: -4px 0 12px; font-size: 13.5px; line-height: 1.5; color: var(--text-secondary); word-break: keep-all; overflow-wrap: anywhere; }
 .acts button:disabled { opacity: .55; }
+.remember { display: flex; align-items: center; gap: 8px; margin: 2px 0 10px; font-size: 14px; color: var(--text-secondary); cursor: pointer; line-height: 1.4; }
+.remember input { width: 18px; height: 18px; flex: none; accent-color: var(--accent, #2f6fde); }
 /* a pick-one question answered on the card: its choices, then 확인 (an approval is two buttons) */
 .ask.inline.inFull { width: min(92vw, 1024px, 112vh); margin: 12px auto 0; }
 .opts { display: flex; flex-direction: column; gap: 8px; }

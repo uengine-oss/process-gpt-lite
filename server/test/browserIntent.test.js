@@ -107,6 +107,8 @@ const ROW_B = `팀 회의록 정리 소스 0개 2026. 9. 2. more_vert › delete
 function judges({ first, intent = new Error('no answer to the intent question in this test') }) {
   const calls = []
   const ask = async (x) => {
+    // (「다음부터 묻지 않기」's narrower question — delete-intent-approve-once: not one of these tests' judgments; no checkbox)
+    if (x.question === BR.OWN_REMOVAL_QUESTION) return { probabilities: { other: 1 }, via: 'test' }
     const checked = x.question === BR.INTENT_QUESTION
     const keys = x.options.map((o) => o.key)
     calls.push({ checked, state: x.state, question: x.question, model: x.model || '', keys, all: !!x.all })
@@ -141,7 +143,7 @@ test('BI-U-01 사람이 시킨 것: 사람의 말 · 방 규칙 · 프로젝트 
   assert.equal(JSON.stringify(it).includes(GOAL), false, '목표는 넣지 않는다')
   assert.equal(BR.hasIntent(it), true)
   // a card of older days (no saidOwn, no list): every word it kept is the person's, heard after them
-  assert.deepEqual(BR.intentOf({ said: ['노트 정리해 줘'], heard: ['빨리'] }), { words: ['노트 정리해 줘', '빨리'], rule: [], plan: '', habits: [], said: [{ kind: 'said', text: '노트 정리해 줘' }, { kind: 'said', text: '빨리' }], picks: [], confirm: null, declined: [] })
+  assert.deepEqual(BR.intentOf({ said: ['노트 정리해 줘'], heard: ['빨리'] }), { words: ['노트 정리해 줘', '빨리'], rule: [], plan: '', habits: [], said: [{ kind: 'said', text: '노트 정리해 줘' }, { kind: 'said', text: '빨리' }], picks: [], confirm: null, declined: [], schedule: '', allows: [] })
   assert.equal(BR.hasIntent(BR.intentOf({})), false, '아무것도 없으면 묻지 않는다')
   // a task carried on with the person's words (「다시해봐」 — they are its first heard words, and its own words too): once in the list
   assert.deepEqual(BR.intentOf({ said: ['다시해봐'], saidOwn: ['다시해봐'], heard: ['다시해봐'], timeline: [{ kind: 'said', text: '다시해봐' }] }).said, [{ kind: 'said', text: '다시해봐' }])
@@ -166,7 +168,7 @@ test('BI-U-02 의도 판정이 읽는 것: 동작 · 둘레의 글 · 사이트 
   assert.doesNotMatch(st, /전부 지워/, '에이전트가 전한 말은 없다')
   assert.doesNotMatch(st, /The person's own words that started this work/)
   assert.match(BR.intentState({ kind: 'press', control: 'x' }, BR.intentOf({})), /Target — [^\n]*: not known\n[\s\S]*not known \(no first reading came\)[\s\S]*oldest first \(a later one stands over an earlier one\): \(none\)[\s\S]*plan: \(none\)/)
-  assert.deepEqual(BR.INTENT_OPTIONS.map((o) => o.key), ['money', 'account', 'declined', 'other_item', 'others', 'by_answer', 'confirm', 'by_words', 'by_rule', 'by_plan', 'by_habit', 'look', 'outside'])
+  assert.deepEqual(BR.INTENT_OPTIONS.map((o) => o.key), ['money', 'account', 'declined', 'other_item', 'others', 'by_answer', 'confirm', 'by_words', 'by_rule', 'by_plan', 'by_habit', 'by_schedule', 'by_approval', 'look', 'outside'])
   const label = (k) => BR.INTENT_OPTIONS.find((o) => o.key === k).label
   assert.match(label('money'), /whatever the person asked/)
   assert.match(label('account'), /security, privacy, permission or password settings[\s\S]*whatever the person asked/)
@@ -941,6 +943,8 @@ test('BI-U-27 (운영 뒤 독립 검토) 합이 1보다 훨씬 큰 답 · 덮는
 function byModel({ front, fast, intent = new Error('no answer to the intent question in this test') }) {
   const calls = []
   const ask = async (x) => {
+    // (「다음부터 묻지 않기」's narrower question — delete-intent-approve-once: not one of these tests' judgments; no checkbox)
+    if (x.question === BR.OWN_REMOVAL_QUESTION) return { probabilities: { other: 1 }, via: 'test' }
     const checked = x.question === BR.INTENT_QUESTION
     calls.push({ checked, question: x.question, model: x.model || '', all: !!x.all, ms: x.timeoutMs, keys: x.options.map((o) => o.key) })
     const a = checked ? intent : x.model ? front : fast

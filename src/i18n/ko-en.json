@@ -4708,7 +4708,15 @@
   "거둠": "Withdrawn",
   "묻는 중": "Asking",
   "무효": "No longer valid",
-  "회사 프로세스 지도를 연결하면 반복 업무를 찾아 드려요.": "Connect the company process map and recurring work will be found for you."
+  "회사 프로세스 지도를 연결하면 반복 업무를 찾아 드려요.": "Connect the company process map and recurring work will be found for you.",
+  "지우기 승인 기억": "Remembered delete approvals",
+  "이 서버에는 아직 저장할 곳이 없어요 — 같은 작업 안에서만 기억해요": "This server has nowhere to keep it yet — it is remembered within the same task only",
+  "승인 카드에서 「다음부터 묻지 않기」로 승인한 사이트예요. 그 사이트의 내 항목 지우기는 다시 묻지 않아요. 예약의 것은 예약된 작업에서 봐요.": "Sites where you approved with \"Don't ask again\" on an approval card. Deleting your own items there is not asked again. A schedule's are under Scheduled tasks.",
+  "거뒀어요": "Taken back",
+  "다음 실행부터 로그인하려면": "To sign in from the next run",
+  "기억된 승인": "Remembered approval",
+  "기억 거두기": "Withdraw what was remembered",
+  "「묻기」는 처음 한 번만 물어요 — 사람이 「다음부터 묻지 않기」로 승인하면 그 범위는 다시 묻지 않아요. 매번 확인해야 한다면 「차단」을 골라 에이전트가 지우지 않게 하세요.": "\"Ask\" asks only the first time — once someone approves with \"Don't ask again\", that scope is not asked again. If every one must be checked, choose \"Block\" so the agent does not delete."
  },
  "patterns": [
   [
@@ -4826,6 +4834,10 @@
   [
    "흐름 {0} · {1}건",
    "{0} flows · {1} cases"
+  ],
+  [
+   "지우기 · {0}",
+   "Delete · {0}"
   ],
   [
    "「{0}」 메뉴",
