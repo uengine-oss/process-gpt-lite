@@ -1,11 +1,11 @@
-# F-MAP-01~05 on feat/mining-admin-project-cases d80aae49 + 3회차 검증 반영(빈 지도 · 셈하는 중의 추천 링크, 12-09 밤)
+# F-MAP-01~05 on feat/mining-admin-project-cases 40f58feb + 계획 승인 뒤 마무리(12-10)
 
 Running 5 tests using 1 worker
 ◇ injected env (0) from ../server/.env
 [mining-admin-project-cases] stack on BFF 9261 · web 5661
-  ✓  1 [feature] › tests/feature/mining-admin-project-cases.spec.js:230:1 › F-MAP-01 PC · 관리자: 지도 머리의 원천 필터(둘 다 켬 · 서버가 센 숫자), 프로젝트 흐름은 「새로 발견」 칩 — 고르면 지도에 그 흐름, 주인은 근거에 사람까지 (2.9s)
-  ✓  2 [feature] › tests/feature/mining-admin-project-cases.spec.js:264:1 › F-MAP-02 PC · 관리자: 「프로젝트」를 끄면 프로젝트에서만 나온 흐름이 빠지고(보던 흐름이면 전체 지도로) · 새로 고쳐도 그대로 · 마지막 하나는 켜 둠 · 다시 켜면 돌아옴 (3.5s)
-  ✓  3 [feature] › tests/feature/mining-admin-project-cases.spec.js:302:1 › F-MAP-03 휴대폰 390 · 밤 · 관리자: 원천 필터 · 칩 줄이 옆으로 넘치지 않는다 (1.7s)
-  ✓  4 [feature] › tests/feature/mining-admin-project-cases.spec.js:321:1 › F-MAP-04 구성원(관리자 아님): 같은 필터 · 숫자, 정하는 것은 없음 — 프로젝트 근거는 주인만, 메일 근거에 남의 고객 · 제목 없음 (6.0s)
-  ✓  5 [feature] › tests/feature/mining-admin-project-cases.spec.js:363:1 › F-MAP-05 「마이닝」은 따로 없다: 어디에도 「프로세스 마이닝」 문이 없고, 옛 주소는 지도의 알맞은 자리로(관리자의 추천 링크는 「새 프로세스」의 재료) (19.3s)
-  5 passed (38.5s)
+  ✓  1 [feature] › tests/feature/mining-admin-project-cases.spec.js:230:1 › F-MAP-01 PC · 관리자: 지도 머리의 원천 필터(둘 다 켬 · 서버가 센 숫자), 프로젝트 흐름은 「새로 발견」 칩 — 고르면 지도에 그 흐름, 주인은 근거에 사람까지 (2.8s)
+  ✓  2 [feature] › tests/feature/mining-admin-project-cases.spec.js:264:1 › F-MAP-02 PC · 관리자: 「프로젝트」를 끄면 프로젝트에서만 나온 흐름이 빠지고(보던 흐름이면 전체 지도로) · 새로 고쳐도 그대로 · 마지막 하나는 켜 둠 · 다시 켜면 돌아옴 (5.0s)
+  ✓  3 [feature] › tests/feature/mining-admin-project-cases.spec.js:311:1 › F-MAP-03 휴대폰 390 · 밤 · 관리자: 원천 필터 · 칩 줄이 옆으로 넘치지 않는다 (1.7s)
+  ✓  4 [feature] › tests/feature/mining-admin-project-cases.spec.js:330:1 › F-MAP-04 구성원(관리자 아님): 같은 필터 · 숫자, 정하는 것은 없음 — 프로젝트 근거는 주인만, 메일 근거에 남의 고객 · 제목 없음 (5.5s)
+  ✓  5 [feature] › tests/feature/mining-admin-project-cases.spec.js:372:1 › F-MAP-05 「마이닝」은 따로 없다: 어디에도 「프로세스 마이닝」 문이 없고, 옛 주소는 지도의 알맞은 자리로(관리자의 추천 링크는 「새 프로세스」의 재료) (20.3s)
+  5 passed (40.5s)

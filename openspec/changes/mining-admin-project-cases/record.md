@@ -75,3 +75,9 @@
   - 후속: 설치 문서(`install/README.md` · `install/.env.example` · `server/.env.example`)에 Ontological(`PRO_ONTOLOGY_BOLT_URL`)이 필수로 적혀 있지 않다 — 이 change 에서는 설치 문서를 크게 바꾸지 않고 남긴다.
 - 검증 · 2026-12-09 21:57 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 계획 검토로 멈춤(표시 줄 이미 있음) (verify.md)
 - 검증 · 2026-12-09 22:03 · 단계 A+B · 통과 (verify.md)
+
+## 승인
+
+- 2026-12-10T00:04:53+09:00 · proposal · PO · 검토자
+- 2026-12-10T00:04:53+09:00 · spec · 비즈니스 · 검토자
+- 2026-12-10T00:04:53+09:00 · design · 아키텍트 · 검토자

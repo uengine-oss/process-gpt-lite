@@ -33,6 +33,8 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --proj
 | 스펙 시나리오 | 시험 |
 |---|---|
 | 지도 머리의 원천 필터가 서버가 센 숫자를 보인다 | F-MAP-01(results/f-map-01-map-1280.png · f-map-01-flow-1280.png) · MAP-U-01~04 · MAP-I-01 |
+| 링크로 연 흐름은 원천을 꺼 두었어도 보인다 | F-MAP-02(results/f-map-02-linked-off-1280.png) |
+| 없어진 추천을 가리키는 링크는 빈 패널을 연다 | F-MAP-05 |
 | 「프로젝트」를 끄면 프로젝트에서만 나온 흐름이 빠진다 | F-MAP-02(results/f-map-02-project-off-1280.png · f-map-02-project-only-1280.png) · MAP-U-05 · 06 |
 | 숫자를 읽어도 새로 세지 않고, 숫자만 보낸다 | MAP-I-01~03 · MAP-U-07 |
 | 숫자를 읽지 못하거나 셀 것이 없으면 필터만 감춘다 | MAP-U-07 · MAP-I-01 |
