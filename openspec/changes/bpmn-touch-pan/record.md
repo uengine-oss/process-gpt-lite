@@ -77,3 +77,7 @@
 ## PR
 
 - 초안 PR [#255](https://github.com/uengine-oss/process-gpt-lite/pull/255) — 영상 · 기록을 push한 뒤 검수 요청
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-09 18:55
