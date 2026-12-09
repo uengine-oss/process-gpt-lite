@@ -1,49 +1,49 @@
-# 검증 — folder-as-skill (2026-12-09 21:51 · 단계 A+B)
+# 검증 — folder-as-skill (2026-12-10 00:19 · 단계 A+B)
 
 ## 요약
-proposal · 스펙 델타(`folder-skills`) · design · tasks · 지난 검증(verify.md 20:58)을 읽었습니다. 관련 기존 스펙(local-agents · champion-folders · variation-seats)과 바뀐 코드(`skillOffer.js` · `skillDeps.js` · `indexer.js` · `routes/folders.js` · `folders/skills.js`)도 다시 확인했습니다.
+이번에 읽은 것: proposal, 스펙 델타 `folder-skills`, design, tasks, 지난 검증(verify.md 00:14). 관련 기존 스펙(local-agents)과 열린 change(edge-step-condition)도 보고, 바뀐 코드(`server/lib/folders/skillOffer.js` · `skillDeps.js`)와 설정 문서도 확인했습니다.
 
-지난번 고칠 것 6개와 물을 것 2개는 코드와 문서에 모두 반영되었습니다. 반영된 것은 행 잠금 · 오류 문구 정규식 삭제 · 규칙 하나로 합치기 · 넘김 카드 · 한 번 더 확인 · 개선 후보입니다. 남은 지적은 모두 ⚠️ 입니다. 그중 중요한 것은 두 가지입니다.
-- 카드 닫기가 잠금 밖에서 일어납니다.
-- 모델 호출 상한을 앱 서버마다 메모리에서 셉니다. 이것은 「위임 판단」으로 적혀 있습니다.
+지난번 ⚠️ 가운데 다섯 개는 문서와 코드에 반영되었습니다: A1-2(만든 사람도 편집자일 때만 카드를 받음), A1-3(`SKILL.md` 판단 문구), A2-2(후보를 못 만들면 알리지 않음, 위임 판단), B3-3(스펙에서 파일 이름 제거), B4-2(tasks 시험 수).
+
+❌ 는 없습니다. 남은 것은 ⚠️ 세 가지입니다.
+- 모델 호출 상한을 앱 서버마다 메모리에서 셉니다.
+- 후보 알림이 두 번 갈 수 있는데, 아직 확인하지 못했습니다.
+- 후보 반영 요청의 「요청자」를 정할 때 편집 권한을 확인하지 않습니다.
 
 ## A. 요구사항
 | # | 항목 | 근거(파일 · 요구) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| A1-1 | 카드 한 장 규칙과 받는 사람 바꾸기 | 스펙 「폴더를 그냥 올려도…묻는다」: 같은 사람이면 갱신하고, 다른 사람이면 「다른 사람에게 넘김」으로 닫은 뒤 새 카드를 보냄(F-FSK-11 · FSK-I-04~10). design 결정 3, `skillOffer.cardFor`와 같음 | ✅ | — |
-| A1-2 | proposal · 스펙 · design의 ZIP 범위 | proposal: 「ZIP은 이 경로로만 받는다 · 서버 ZIP은 범위 밖(#252)」. 스펙 「＋ 스킬 추가」와 design Non-Goals도 같음 | ✅ | — |
-| A1-3 | 이 기능 전에 올린 폴더를 열 때 묻기 | proposal 범위 밖: 「작으면 넣고, 아니면 후속」. design Non-Goals와 결정 6은 「폴더 메뉴 ⋯ › 스킬로 등록」으로 정했고, tasks 7.1은 후속 | ⚠️ | proposal 문장을 「후속(7.1)」으로 확정해 적는다 |
-| A1-4 | 시나리오 ID 중복 | FSK-I-07(미리 보기)과 FSK-I-08(서버 재검사)로 나뉨 | ✅ | — |
-| A2-1 | 실패 · 빈 상태 · 권한 · 동시 · 두 번 | 공유 실패(FSK-I-09), SKILL.md 삭제(FSK-I-12), 휴지통 · 권한 없음 문구, 보기 권한 403(F-FSK-04 · FSK-I-07), 동시 요청(FSK-I-13), 같은 이름 동시 등록(유일성 → 409), 판단 실패 → 「확인 못 함」(FSK-U-03~05) | ✅ | — |
-| A2-2 | 10분 동안 묻지 않음 | 스펙 「올리기 전 미리 보기…」에 10분과, 실패했을 때 폴더 메뉴로 다시 등록하는 길이 적힘 | ✅ | — |
-| A3-1 | 모델 호출 상한이 앱 서버마다 적용됨 | 스펙 「다른 스킬을 부르는 스킬…」: 「(한 사람 20번 · 한 회사 200번, 앱 서버마다)」. `skillDeps.js` `windows = new Map()`. config.yaml은 상태를 DB · 캐시에 두라고 함. design 「여러 사용자 · 여러 서버」에 N배 한계와 Redis · DB로 옮기는 길(tasks 7.4)이 「위임 판단」으로 적힘 | ⚠️ | 앱 서버를 늘리는 배포 전에 7.4를 하도록 기록을 유지한다 |
-| A3-2 | 다른 사람의 비공개 스킬 이름이 띠 응답에 드러남 | 스펙 「같은 이름…」: 「내가 볼 수 있는 이름이면」 같은 이름이라고 알림. `offerView → takenOf`는 `SK.visibility(name)`로 모든 이름을 보며, 보기 권한만 있는 사람의 GET에도 `taken`이 담김. 다만 등록하면 409로 이름이 있다는 것은 어차피 알게 됨(F-FSK-05) | ⚠️ | 스펙 문구를 「누구의 이름이든 이미 있으면 알린다」로 맞추거나, GET에서 내가 볼 수 없는 이름은 `canReplace` 없이 「이미 있음」만 보인다 |
-| A3-3 | 설정 문서 · 다국어 · 휴대폰 · 밤 화면 | `PRO_SKILL_DEPS_TIMEOUT_MS`가 `server/.env.example:176`, `install/README.md:130`, `install/docker-compose.yml:406`에 기본값 20000과 함께 적힘. F-FSK-06 · 08은 390 · 밤 화면, 영어 사전 71개 | ✅ | — |
-| A3-4 | 공개 저장소 개인정보 | 시나리오 인물 · 회사(윤가람 · 정하윤 · 가나정밀)는 기존 스펙에도 쓰는 예시 인물임. 비밀값 · 실제 이메일은 찾지 못함 | ✅ | — |
-| A4-1 | local-agents와 「회사에 공유」 확인 | local-agents 「채팅에서 내 PC의 스킬 · 폴더 등록 제안」 · LA-PP-02(`company_confirm` · 실행 설정 문구)와 folder-skills 「선택한 하위 폴더만…」의 409 `company_confirm` · `runs_confirm`이 같음 | ✅ | — |
-| A4-2 | 스킬 한도 · 검사 | local-agents 같은 요구(맨 위 SKILL.md · 300개 · 8 MB · git 제어 파일 제외 · LA-PP-03 재검사)와 folder-skills 「올리는 스킬은 기존 검사를 그대로…」 · FSK-I-08이 같음 | ✅ | — |
-| A4-3 | champion-folders 에이전트 자산 · 프로젝트 폴더 | champion-folders 「찾은 에이전트 자산」(플랫폼 위치)과 이쪽(어느 위치든)은 범위가 다르다고 design 결정 1에 적힘. 프로젝트 폴더는 묻지 않음(`settings.project` 제외) | ✅ | — |
-| A4-4 | 변형 · 반영 요청 계약 | 후보는 기존 변형(반영 대기) + `resource_pull_requests`이고 main은 바꾸지 않음. variation-seats 「반영 · 버리기 · 인계는 작업본이 돌아온 뒤에」와 부딪치지 않음(작업본 없이 가지에만 커밋) | ✅ | — |
-| A4-5 | MODIFIED 델타 | ADDED만 있음. 「설정 › 스킬」을 정한 기존 스펙 없음 | ✅ | — |
-| A5-1 | 열린 change와 겹침 | edge-step-condition에는 스킬 · 폴더 관련 낱말이 없음(proposal Grep 0). zip-as-folder(#252)는 change가 아닌 PR이고, 겹치는 파일은 tasks 1.3 · record.md 「겹침」에 적힘 | ✅ | — |
+| A1-1 | 카드는 폴더마다 하나 · 넘김 | proposal 「질문 카드는 폴더마다 하나」 = 스펙 「폴더를 그냥 올려도…묻는다」(F-FSK-11 · FSK-I-04~10 · 13) = design 결정 3 | ✅ | — |
+| A1-2 | 질문 대상 대체 순서 | 스펙: 요청자 → 최근 커밋 작성자 → 만든 사람, 셋 다 「편집 권한이 있을 때」만 받고, 아무도 없으면 띠만 띄움. design 결정 2 · 코드 `skillOffer.js:133`(`editor(folder, created_by)`)도 같음 | ✅ | — |
+| A1-3 | `SKILL.md` 판단 · 거절 | 스펙은 이름(대소문자 · 끝 점 · 공백 무시)으로 찾아 모두 보여 주고, 형식이 틀리면 이유를 보인 뒤 400으로 거절함. design 결정 6 · FSK-I-08과 같음 | ✅ | — |
+| A1-4 | 미리 선택 = 다시 묻지 않음 | proposal 「이때는 올린 뒤 따로 묻지 않는다」, 스펙 「올리기 전 미리 보기…」의 10분 보류, design 결정 9 · Risks의 「10분간 질문 보류」가 모두 같은 말 | ✅ | — |
+| A1-5 | proposal ↔ 스펙: ZIP 범위 · 범위 밖 | 서버 ZIP(#252)과 「폴더를 처음 열 때 묻기」(7.1)가 proposal 범위 밖 · design Non-Goals · tasks 7에 같게 적혀 있음 | ✅ | — |
+| A2-1 | 실패 · 빈 상태 · 권한 · 두 번 · 동시 | 공유 실패(FSK-I-09), SKILL.md 없음(F-FSK-07), 질문 중 삭제(FSK-I-12), 휴지통 · 권한 없음 문구, 보기 권한 403 · 「묻는 중 아님」(F-FSK-04 · FSK-I-07), 같은 사람이 다시 올리면 갱신, 동시 요청(FSK-I-13), 같은 이름 동시 등록(유일성 → 409), 판단 실패(FSK-U-03~05) | ✅ | — |
+| A2-2 | 후보를 못 만들 때 알림 | 스펙 「등록한 뒤 원래 폴더가 바뀌면…」에 「따로 알리지 않는다(위임 판단)」와 까닭이 적혀 있음 | ⚠️ | 그대로 둔다(위임 판단) |
+| A3-1 | 모델 호출 상한이 앱 서버마다 | 스펙 「다른 스킬을 부르는 스킬…」에 「앱 서버마다」. `skillDeps.js:18` `windows = new Map()`. config 「상태는 DB · 캐시에」와 다름. design 「여러 사용자 · 여러 서버 환경」 · Risks에 N배 한계와 tasks 7.4가 적혀 있음 | ⚠️ | 앱 서버를 두 대 이상으로 늘리기 전에 7.4를 한다(위임 판단 유지) |
+| A3-2 | 상한에 걸려도 줄 세우지 않음 | config 「상한에 걸리면 줄 세우고 알린다」와 다름. design 결정 8의 「고르지 않은 안 (다)」에 까닭이 있고, 화면에는 「확인 못 함」으로 알림 | ⚠️ | 그대로 둔다(까닭이 적혀 있음) |
+| A3-3 | 설정 문서 | `PRO_SKILL_DEPS_TIMEOUT_MS`가 기본 20000과 함께 `server/.env.example:189` · `install/README.md:150` · `install/docker-compose.yml:415`에 있음 | ✅ | — |
+| A3-4 | 다른 사람의 비공개 스킬 이름 | 띠 · 카드에서는 감추고 등록할 때 409로만 드러남(FSK-I-14 · design 결정 10, 까닭 있음) | ✅ | — |
+| A3-5 | 다국어 · 휴대폰 · 밤 화면 · 공개 저장소 | F-FSK-06 · 08(390 · 밤 화면), 영어 사전 71개, 시나리오 인물은 예시 인물. 비밀값 · 실제 이메일은 찾지 못함 | ✅ | — |
+| A4-1 | local-agents와의 규칙 일치 | local-agents 「채팅에서 내 PC의 스킬…등록 제안」(409 `company_confirm`, 300개 · 8 MB, git 제어 파일은 제외, 서버 재검사)과 folder-skills 「선택한 하위 폴더만…」 · 「올리는 스킬은 기존 검사를…」이 같은 규칙 | ✅ | — |
+| A4-2 | champion-folders 「에이전트 자산」(kit) | 그쪽은 정해진 위치만, 이쪽은 어느 위치든 찾음. 판단 함수는 함께 씀(design 결정 1) | ✅ | — |
+| A4-3 | MODIFIED 델타 | ADDED만 있음. `openspec/specs/folder-skills/spec.md`는 아직 없고(새 capability), 「설정 › 스킬」을 정한 기존 스펙도 없어(Grep 0건) 옮길 요구가 없음 | ✅ | — |
+| A5-1 | 열린 change와 겹침 | edge-step-condition에는 「스킬 · 폴더 · skill · folder」가 0건. #252는 이미 병합되었고 겹친 파일은 tasks 1.3 · 9.1과 design Risks에 적혀 있음 | ✅ | — |
 
 ## B. 설계
 | # | 항목 | 근거(파일 · 모듈) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| B1-1 | 생성 · 검사 · 공유 · 변형 · 반영 요청 · 카드 재사용 | `SK.saveDraftPrivate` · `share` · `canMerge` · `visibility` · `requestMerge`, `pcTools.checkSkillFiles`, `kit.frontRuns` · `isSkillMd`, `S.createVariation`, `store.addMessage` | ✅ | — |
-| B1-2 | 규칙 사본 제거 | `skillOffer.js:25` `skillName`(`lib/skills.js:26`)를 가져다 씀, `skillDeps.js:11` `nameKey`, `indexer.js:18` `isSkillMd`. server/lib에 `skillName` · `nameKey` 사본이 없음(Grep) | ✅ | — |
-| B1-3 | 브라우저 ZIP 해제기 · 화면 쪽 규칙 사본 | design 결정 7 · 12: 화면은 서버 모듈을 가져올 수 없어 따로 구현함. FSK-U-02로 결과를 비교하고, #252 뒤 한도를 맞추는 일은 7.3 | ⚠️ | (위임 판단으로 적힘) 그대로 둔다 |
-| B2-1 | 질문 상태 동시성 | `withState`: `select … for update` 트랜잭션, 카드를 만들고 넘기는 일도 그 안에서 함(`noticeAdded → cardFor`). 후보는 `pg_advisory_lock`으로 하나씩 만듦 | ✅ | — |
-| B2-2 | 카드 닫기가 잠금 밖에서 일어남 | `registerFrom` · `dismiss` · `noticeChanged`는 `withState`가 커밋한 뒤 `closeCard(st)`를 따로 부름. 그 사이 같은 사람의 `noticeAdded`가 카드를 `ask`로 갱신하면, 오래된 `st`(pending 0) 기준으로 「등록함 · 나중에」로 닫혀 띠와 카드가 서로 다르게 보일 수 있음 | ⚠️ | `closeCard`를 `withState`의 change 안(행 잠금 안)으로 옮긴다 |
-| B2-3 | 후보 알림이 두 번 갈 수 있음 | `requestMerge`가 담당자에게 알리고(같은 url이라 `tellMergers`는 건너뜀), process-gpt 트리거가 있으면 작성자에게도 알림. `tellMergers`는 작성자에게 한 번 더 보냄. 스펙 「알림을 한 번 보낸다」 | ⚠️ | 확인 못 함 — 트리거가 있는 환경에서 작성자 알림이 하나인지 시험한다 |
-| B2-4 | 다른 사람이 원본을 고칠 때의 권한 경계 | 원본 편집자 ≠ 스킬 반영자. 후보는 변형 + 반영 요청이며 main을 바꾸지 않음(결정 5 · 「고르지 않은 안 (라) · (마)」) | ✅ | — |
-| B3-1 | 사람 말의 뜻을 코드로 읽는지 | `skillDeps`: 모델 JSON. 정규식은 `../x/SKILL.md` 경로(구조)와 front matter 경계(형식)만 봄. 오류 판단은 `e.status === 409` · `e.code === '23505'`(`skillOffer.js:325`). 스크립트 판단은 확장자 | ✅ | — |
-| B3-2 | design 형식 | ADR 머리말(D-1209-NN · PR #256), 결정마다 「고르지 않은 안」, classDiagram 1, sequenceDiagram 3(실패 · 다른 길 포함), 「배포 변경 없음」, 「여러 사용자 · 여러 서버 환경」, Risks, 결과 | ✅ | — |
-| B3-3 | 스펙에 구현 이름 · 경로 | 스펙 델타에서 `.js` · 함수 · `settings.` · `server/` Grep 결과 0 | ✅ | — |
-| B3-4 | 권한은 서버가 확인 | register · dismiss · expect · 폴더 deps는 `S.access(…,'editor')`, replace는 `canMerge` 아니면 403, 공유는 `companyOk` 아니면 409 | ✅ | — |
-| B3-5 | 무거운 일 · 작업 파드 | 스킬 하나(≤ 8 MB) 커밋과 모델 한 번(20초)은 요청 안에서 끝나므로 작업 파드가 필요 없다고 design에 근거와 함께 적힘 | ✅ | — |
-| B4-1 | 요구 ↔ 결정 ↔ API ↔ 시험 | 요구 10개가 결정 1~12, API 7개, FSK-U/I · F-FSK ID에 대응함. 개선 후보 요구 ↔ 결정 5 · 11 ↔ FSK-I-11 · F-FSK-12 | ✅ | — |
-| B4-2 | 「띠는 편집 권한이 있는 사람에게 보인다」 | GET `skill-offer`는 보기 권한으로도 `ask:true`를 돌려주고, 화면이 `canRegister`로 감추는 것으로 보임. 등록은 서버가 403으로 막음 | ⚠️ | 서버가 보기 권한만 있는 사람에게 `ask:false`를 돌려주게 하여 스펙 문장과 맞춘다 |
+| B1-1 | 생성 · 공유 · 검사 · 변형 · 반영 요청 · 카드를 다시 씀 | `saveDraftPrivate` · `share` · `canMerge`, `pcTools.checkSkillFiles`(내 PC 제안과 같은 검사), `createVariation`, 기존 `resource_pull_requests` · 대화 카드. 새 테이블 · 새 알림 체계는 없음(design 「배포」) | ✅ | — |
+| B1-2 | 규칙 사본 | 서버 쪽 `skillName` · `nameKey` · `isSkillMd`는 하나씩(결정 7, FSK-U-08). 화면 쪽 사본(`src/skillFind.js`)과 브라우저 ZIP 풀기는 결정 7 · 12에 까닭이 있고, FSK-U-02 비교와 후속 7.3이 있음 | ⚠️ | 그대로 둔다(위임 판단). #252 이후 7.3으로 한도를 맞춘다 |
+| B2-1 | 질문 상태 동시성 | `withState`(`for update`) 안에서 카드를 만들고 · 넘기고 · 닫음(결정 3 · 11). 후보는 `oneAtATime`이 전용 연결에서 세션 advisory lock을 잡고 `finally`에서 풂(`skillOffer.js:404-410`) | ✅ | — |
+| B2-2 | 후보 알림이 두 번 갈 수 있음 | 스펙 「알림을 한 번 보낸다」와 design Risks 「process-gpt 트리거가 있으면 두 번」(확인 못 함)이 어긋날 수 있음 | ⚠️ | 트리거가 있는 환경에서 시험한 뒤 스펙 문장이나 알림 대상을 맞춘다 |
+| B2-3 | 후보 반영 요청의 요청자 | 동기화로 요청자를 알 수 없으면 `personOf(folder.created_by)`를 편집 권한 확인 없이 씀(`skillOffer.js:426`). 결정 2의 「편집자일 때만」과 결이 다름. 표시용 요청자일 뿐이고 반영은 반영 권한자가 정함 | ⚠️ | 요청자 대체 규칙을 결정 5에 적거나, 결정 2처럼 편집자일 때만 쓰고 아니면 「원본 폴더」로 둔다 |
+| B2-4 | 원본 편집자 ≠ 스킬 반영자 | 후보는 변형 + 반영 요청이고 main은 그대로(결정 5 「고르지 않은 안 (라) · (마)」) | ✅ | — |
+| B3-1 | 사람 말의 뜻을 코드로 읽는지 | `skillDeps`는 모델 JSON을 씀. `skillOffer.js`의 정규식은 front matter 경계(`:49`, 형식 검사)뿐이고, `includes`는 경로의 `/` · 목록 포함 확인뿐. 오류는 상태 · 코드로 판단함(결정 10) | ✅ | — |
+| B3-2 | design 형식 | ADR 머리말, 결정마다 「고르지 않은 안」, classDiagram 1, sequenceDiagram 3(실패 · 다른 길 포함), 「배포 변경 없음」, 「여러 사용자 · 여러 서버 환경」, Risks, 결과가 모두 있음 | ✅ | — |
+| B3-3 | 권한은 서버가 확인 | register · dismiss · expect · 폴더 deps는 편집 권한, 보기 권한이면 `ask:false`, replace는 반영 권한이 없으면 403, 공유는 `companyOk`가 없으면 409(API 표 · 결정 4 · 10) | ✅ | — |
+| B3-4 | 무거운 일 · 테넌트 경계 | 스킬 하나(≤ 8 MB) 커밋과 모델 한 번(20초)은 요청 안에서 끝남(design 「부하가 큰 작업」). 질문 대상은 같은 회사 사용자로만 찾음(결정 2) | ✅ | — |
+| B4-1 | 요구 ↔ 결정 ↔ API ↔ 시험 | 요구 10개가 결정 1~12, API 7개, FSK-U-01~08 · FSK-I-01~14 · F-FSK-00~12에 대응함. tasks 4.2(FSK-I-01~14 13/13)도 최신 | ✅ | — |
 
 ## 고칠 것
 없음
@@ -53,4 +53,4 @@ proposal · 스펙 델타(`folder-skills`) · design · tasks · 지난 검증(v
 
 판정: 통과
 
-<!-- spec-check · 2026-12-09 21:51 · 단계 all · 모델 opus · 106초 · docs=3f2c01f30e967854 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
+<!-- spec-check · 2026-12-10 00:19 · 단계 all · 모델 opus · 68초 · docs=cbd3d0badf2a5aa4 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->

@@ -121,7 +121,7 @@ const personOf = async (id) => {
 }
 const editor = async (folder, id) => !!id && S.RANK[await S.roleOf(folder, { id: String(id) }).catch(() => null)] >= S.RANK.editor
 // who is asked: the person whose upload brought it (when the caller knows them and they may edit the folder), else the newest commit's
-// author when they are one of this company's editors (a computer's sync — GitHub's authors are whatever the commits say), else its maker
+// author when they are one of this company's editors (a computer's sync — GitHub's authors are whatever the commits say), else its maker (an editor too)
 async function askWhom(folder, rel, by) {
   if (by && await editor(folder, by)) return String(by)
   const email = (await G.git(folder.repo_path, ['log', '-1', '--format=%ae', folder.default_branch, '--', rel], { check: false }).catch(() => '')).trim()
@@ -129,7 +129,8 @@ async function askWhom(folder, rel, by) {
     const [u] = await q(`select id::text from users where tenant_id=$1 and lower(email)=lower($2) limit 1`, [T(), email]).catch(() => [])
     if (u && await editor(folder, u.id)) return u.id
   }
-  return folder.created_by ? String(folder.created_by) : null
+  // (its maker only while they may still edit it — one who left it would get a card they cannot open: then no card, the band is there for its editors)
+  return folder.created_by && await editor(folder, folder.created_by) ? String(folder.created_by) : null
 }
 
 // New SKILL.md files in main (indexer.reindex: paths that were not there before) → ask, unless the folder said 「이 폴더는 묻지 않기」, the
@@ -168,7 +169,8 @@ async function cardFor(folder, userId, st) {
   emit(String(userId), 'folders', { slug: folder.slug, skillOffer: true })
   return { card: made.id, by: String(userId) }
 }
-// the card says what came of it ('done' · 'later' · 'never' · 'gone') once nothing is asked any more
+// the card says what came of it ('done' · 'later' · 'never' · 'gone') once nothing is asked any more — called holding the folder's row
+// (inside withState's change, with the state about to be written), so a notice for the same card cannot slip in between
 async function closeCard(st, state, extra = {}) {
   if (!st?.card || (st.pending || []).length) return
   const [m] = await q(`select id, content from pro_messages where id=$1`, [st.card]).catch(() => [])
@@ -183,12 +185,15 @@ async function closeCard(st, state, extra = {}) {
 export async function noticeChanged(folder, changed, { by = null, present = null } = {}) {
   if (folder?.kind !== 'managed' || folder.settings?.project || !changed?.length) return
   const st0 = await stateOf(folder)
-  if ((st0.pending || []).length && present) {
-    const gone = (st0.pending || []).filter((d) => ![...present].some((p) => isSkillMd(p) && dirOf(p) === d))
-    if (gone.length) {
-      const st = await withState(folder, (s) => ({ ...s, pending: (s.pending || []).filter((d) => !gone.includes(d)) }))
-      await closeCard(st, 'gone')
-    }
+  const there = (d) => [...present].some((p) => isSkillMd(p) && dirOf(p) === d)
+  if ((st0.pending || []).length && present && (st0.pending || []).some((d) => !there(d))) {
+    await withState(folder, async (s) => {
+      const gone = (s.pending || []).filter((d) => !there(d))
+      if (!gone.length) return null
+      const next = { ...s, pending: (s.pending || []).filter((d) => !gone.includes(d)) }
+      await closeCard(next, 'gone')
+      return next
+    })
   }
   for (const [dir, name] of Object.entries(st0.registered || {})) {
     if (!changed.some((p) => under(dir, p))) continue
@@ -205,20 +210,29 @@ export async function offerView(folder, user, role, { all = false } = {}) {
   const every = await mainSkills(folder)
   const skills = []
   for (const s of every.filter((x) => all || pending.has(x.dir))) skills.push({ ...s, registered: (st.registered || {})[s.dir] || null, taken: s.name && !(st.registered || {})[s.dir] ? await takenOf(s.name, user) : null })
+  // only editors are asked (the band and the card): one who may only look gets ask:false — they cannot register (403) anyway
+  const canRegister = S.RANK[role] >= S.RANK.editor
   // here: the names of every skill in the folder (what the skills' calls are looked up among first — skillDeps)
-  return { folder: folder.slug, name: folder.name, ask: !all && !st.never && skills.length > 0, never: !!st.never, all, skills,
-    canRegister: S.RANK[role] >= S.RANK.editor, here: every.map((s) => s.name).filter(Boolean) }
+  return { folder: folder.slug, name: folder.name, ask: canRegister && !all && !st.never && skills.length > 0, never: !!st.never, all, skills,
+    canRegister, here: every.map((s) => s.name).filter(Boolean) }
 }
-// a name already a skill's: whether this person may put new content into it (its author, or the boss of an agent that uses it)
+// a name already a skill's that this person can see (a company skill, or their own private one — what 「설정 › 스킬」 lists for them):
+// whether they may put new content into it (its author, or the boss of an agent that uses it). Someone else's private skill is not told
+// here — registering it is still refused (409 name_taken) by createSkill.
 export async function takenOf(name, user) {
-  if (!(await SK.visibility(name))) return null
+  const v = await SK.visibility(name)
+  if (!v) return null
+  if (v.visibility === 'private' && String(v.author_id || '') !== String(user.id)) return null
   return { canReplace: await SK.canMerge({ settings: { skill_name: name } }, user) }
 }
 
 // 「나중에」 (the band and the card go; the folder menu's 「스킬로 등록」 still finds them) · 「이 폴더는 묻지 않기」 (kept in the folder's settings)
 export async function dismiss(folder, user, { never = false } = {}) {
-  const st = await withState(folder, (s) => ({ ...s, pending: [], ...(never ? { never: true, never_by: String(user.id), never_at: new Date().toISOString() } : {}) }))
-  await closeCard(st, never ? 'never' : 'later')
+  const st = await withState(folder, async (s) => {
+    const next = { ...s, pending: [], ...(never ? { never: true, never_by: String(user.id), never_at: new Date().toISOString() } : {}) }
+    await closeCard(next, never ? 'never' : 'later')
+    return next
+  })
   return { ok: true, never: !!st?.never }
 }
 // the preview's own 「스킬로 등록」: those sub-folders are registered by the page right after they go up — not asked about
@@ -254,8 +268,11 @@ export async function registerFrom(folder, user, { dir = '', name = null, share 
   if (!want) throw err(400, L('스킬 이름은 글자 · 숫자 · - · _ 로 64자까지예요.', 'A skill name is letters, digits, - and _, 64 at most.'), 'bad_name')
   if (s.problem && s.problem !== 'bad_name') throw err(400, problemText(s.problem), s.problem)
   const out = await createSkill(user, { files: await filesUnder(folder, d), name: want, share, companyOk, replace, jwt, needs, from: { slug: folder.slug, name: folder.name, dir: d } })
-  const st = await withState(folder, (x) => ({ ...x, pending: (x.pending || []).filter((p) => p !== d), registered: out.replaced ? x.registered || {} : { ...(x.registered || {}), [d]: want } }))
-  await closeCard(st, 'done', { registered: Object.values(st?.registered || {}) })
+  await withState(folder, async (x) => {
+    const next = { ...x, pending: (x.pending || []).filter((p) => p !== d), registered: out.replaced ? x.registered || {} : { ...(x.registered || {}), [d]: want } }
+    await closeCard(next, 'done', { registered: Object.values(next.registered || {}) })
+    return next
+  })
   return out
 }
 export const problemText = (p) => ({

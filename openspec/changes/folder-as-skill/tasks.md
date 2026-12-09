@@ -29,7 +29,7 @@
 ## 4. 시험
 
 - [x] 4.1 단위 `server/test/folderSkill.test.js` FSK-U-01~08 8/8
-- [x] 4.2 통합 `server/test/folderSkill.integration.test.js` FSK-I-01~13 12/12(개발 DB · git · 대역 deepagents, FSK-I-04 · 05는 한 시험으로 진행)
+- [x] 4.2 통합 `server/test/folderSkill.integration.test.js` FSK-I-01~14 13/13(개발 DB · git · 대역 deepagents, FSK-I-04 · 05는 하나의 시험으로 진행)
 - [x] 4.3 Playwright `e2e/tests/feature/folder-skill.spec.js` F-FSK-01~12 12/12 · F-FSK-00(수정 전) 1/1
 - [x] 4.4 관련 시험: 서버 145/146(FFO-L3은 `cfb` 개발 의존성 누락 — 이번 변경과 무관) · folder-drop 10/10 · champion-folders 7/7 · pc-proposals 5/5 · template-folders 7/7 · `npx vite build`
 - [x] 4.5 판단 평가 `server/eval/skillDeps`(16가지 × 3, 실제 모델) 44/48
@@ -72,3 +72,14 @@
 - [x] 8.12 (⚠️ A3-1) 호출하는 스킬 판단의 모델 호출 상한(한 사람 1분 20번 · 한 회사 1분 200번, 앱 서버마다) — FSK-U-07
 - [x] 8.13 (⚠️ A3-2) 질문 대상은 업로드 요청자를 우선하고, 커밋 작성자 이메일은 해당 사용자가 편집자일 때만 사용
 - [x] 8.14 (⚠️ A1-2 · B1-3 · B1-4 · B4-1) proposal의 ZIP 범위 축소, #252 뒤 ZIP 한도 조정은 후속 작업(7.3)으로 분류, kit 발견과의 관계와 10분간 질문 보류 시간을 design · 스펙에 기록
+
+## 9. 계획 승인(12-10) 뒤 마무리
+
+- [x] 9.1 origin/main 합치기(rebase 없이) — CHANGELOG · 시험 카탈로그 · 영어 사전에서 zip-as-folder(#252) 항목과 함께 유지
+- [x] 9.2 (B2-2) 결과에 따라 카드를 닫는 작업을 폴더 행 잠금 안으로 옮김 — FSK-I-13(같은 사람의 「나중에」와 새 알림이 동시에 와도 띠와 카드가 일치함)
+- [x] 9.3 (B4-2) 보기 권한만 있는 사람에게는 묻는 목록 조회에 「묻는 중 아님」 반환 — FSK-I-07 · F-FSK-04
+- [x] 9.4 (A3-2) 띠 · 카드 응답의 「같은 이름」에는 그 사람이 볼 수 있는 이름만 표시하고, 다른 사람의 비공개 이름은 등록할 때 409 응답으로만 알림 — FSK-I-14
+- [x] 9.5 (A1-3) proposal의 「폴더를 열 때 한 번 묻기」를 후속 작업 7.1로 확정
+- [x] 9.6 (A3-1 · B2-3) 모델 호출 상한의 서버별 집계와 후보 알림이 두 번 갈 가능성을 design Risks · record에 기록
+- [x] 9.7 (다시 검증 ⚠️ A1-2 · A1-3 · A2-2 · B3-3 · B4-2) 폴더를 만든 사람도 편집자일 때만 카드를 보내고, 해당하는 사람이 아무도 없으면 띠만 표시 · `SKILL.md` 판단 문구를 design과 맞춤 · 후보를 만들지 못하면 알리지 않음(위임 판단) · 스펙의 파일 이름 · 「origin/main」 문구 · tasks 시험 수
+- [ ] 9.8 영상 두 편 새로 찍기(두 번 확인 · 넘겨주기 · 자동 개선 후보), 이전 버전 표시

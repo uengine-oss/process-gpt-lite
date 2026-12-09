@@ -6,14 +6,15 @@
 //   FSK-I-04 일반 폴더로 올림 → SKILL.md 둘을 알아차림: 묻는 상태 · 올린 사람의 채팅에 「스킬이 포함된 폴더입니다」 카드 · 목록
 //   FSK-I-05 둘 골라 등록 → 각자 스킬 폴더, 원래 폴더는 그대로 · 묻는 것이 끝나면 카드는 「등록함」, 필요한 스킬은 스킬 목록에 「없음」으로
 //   FSK-I-06 「이 폴더는 묻지 않기」 → 새 SKILL.md 가 와도 묻지 않음 · 「나중에」는 그때뿐 — 동기화로 새 SKILL.md 가 오면 그것만 다시 물음
-//   FSK-I-07 미리 보기에서 고른 것(expect)은 묻지 않음 · 권한: 보기 권한자는 등록 못 함(403)
+//   FSK-I-07 미리 보기에서 고른 것(expect)은 묻지 않음 · 권한: 보기 권한자는 등록 못 함(403) · 묻지도 않음(ask:false) · 받을 편집자가 없으면 카드 없이 띠만
 //   FSK-I-08 서버가 다시 봄: 비밀 이름 · 열쇠 모양 · 폴더 밖 경로 · SKILL.md 없음 · description 없음 — 거절된 이름은 비어 있음
 //   FSK-I-09 회사에 공유가 실패함(설치가 거절됨) → 내 스킬(비공개)로 남고 까닭을 돌려줌 — 스킬 폴더에서 다시 공유할 수 있음
 //   FSK-I-10 같은 폴더에 다른 사람이 새로 올림 → 처음 카드는 「다른 사람에게 넘김」으로 닫히고 새로 올린 사람에게 카드 하나(열린 카드는 폴더마다 하나)
 //   FSK-I-11 등록한 뒤 원래 폴더의 SKILL.md 가 바뀜 → 그 스킬에 「새 내용으로 바꾸기」 후보(변형 + 반영 요청) · 반영 권한자에게 알림, 다시 바뀌면 같은
 //            후보를 갱신(열린 후보는 하나), 반영된 뒤 바뀌면 새 후보 · 같은 내용 · 원본 SKILL.md 가 지워지면 후보 없음
 //   FSK-I-12 묻는 중에 SKILL.md 가 지워짐 → 그 스킬은 묻는 목록에서 빠지고, 모두 빠지면 카드는 「빠짐」으로 닫힘
-//   FSK-I-13 여러 요청이 한꺼번에 묻는 상태를 바꿔도 하나도 잃지 않음(폴더 행을 잡고 바꿈)
+//   FSK-I-13 여러 요청이 한꺼번에 묻는 상태를 바꿔도 하나도 잃지 않음(폴더 행을 잡고 바꿈) · 카드를 닫는 것도 그 안에서 — 띠와 카드가 어긋나지 않음
+//   FSK-I-14 띠의 「같은 이름」은 내가 볼 수 있는 이름만(회사 스킬 · 내 비공개) — 남의 비공개 이름은 띠 응답에 없고, 등록하면 그래도 409
 // Run: node --test --test-concurrency=1 test/folderSkill.integration.test.js  (the local database; tenant "fsk-test")
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -255,8 +256,25 @@ test('FSK-I-07 미리 보기에서 고른 것 · 권한', { skip: !db }, async (
   await O.expect(f, ['견적서-쓰기'])
   await put(f, yoon, { '견적서-쓰기/SKILL.md': MD.quote.replace('견적서-쓰기', '견적-고름'), '다른/SKILL.md': MD.memo.replace('회의록-정리', '다른-것') })
   assert.deepEqual((await offerOf(f)).pending, ['다른'], 'the one chosen in the preview is not asked about')
-  // a viewer cannot register (the route asks for 'editor')
+  // a viewer cannot register (the route asks for 'editor') — and is not asked: the band's answer says ask:false to them
   assert.equal(await status(S.access(f.slug, kim, 'editor')), '403')
+  const g = await S.folderBySlug(f.slug)
+  const seen = await O.offerView(g, kim, 'viewer')
+  assert.equal(seen.ask, false)
+  assert.equal(seen.canRegister, false)
+  assert.equal((await O.offerView(g, yoon, 'owner')).ask, true)
+  // nobody to hand the card to (no uploader known, the commit's author is no one here, the folder's maker cannot edit it): no card —
+  // the band asks its editors
+  const h = await S.createFolder(yoon, { name: '받을 사람 없음' })
+  await q('update pro_folders set created_by=$2 where id=$1', [h.id, kim.id])
+  await fsp.mkdir(path.join(h.repo_path, 'x'), { recursive: true })
+  await fsp.writeFile(path.join(h.repo_path, 'x/SKILL.md'), MD.memo.replace('회의록-정리', '받을-사람-없음'))
+  await G.commitAll(h.repo_path, '동기화', { name: '바깥 사람', email: 'outside@fsk.test' })
+  await O.noticeAdded(await S.folderBySlug(h.slug), ['x/SKILL.md'])
+  const st = await offerOf(h)
+  assert.deepEqual(st.pending, ['x'])
+  assert.ok(!st.card, 'no card for one who cannot open it')
+  assert.equal((await cards(kim)).length, 0)
 }))
 
 test('FSK-I-08 서버가 다시 보는 것 — 비밀 · 열쇠 · 경로 · SKILL.md · description', { skip: !db }, async () => ko(async () => {
@@ -397,4 +415,42 @@ test('FSK-I-13 여러 요청이 한꺼번에 바꿔도 묻는 상태를 잃지 �
   const all = [...await cards(yoon), ...await cards(jung)].filter((c) => c.content.folder === f.slug)
   assert.equal(all.filter((c) => c.content.state === 'ask').length, 1)
   assert.deepEqual((await offerOf(f)).pending.sort(), ['p', 'q'])
+  // 「나중에」 and a new SKILL.md from the same person at once: the card is closed holding the row, so the band and the card agree —
+  // something still asked about ⇔ an open card (a guard: the window the old order left was too narrow to hit here on purpose)
+  const h = await S.createFolder(yoon, { name: '한꺼번에 닫기' })
+  await fsp.mkdir(path.join(h.repo_path, 'a'), { recursive: true })
+  await fsp.writeFile(path.join(h.repo_path, 'a/SKILL.md'), MD.memo.replace('회의록-정리', '닫기-하나'))
+  await fsp.mkdir(path.join(h.repo_path, 'b'), { recursive: true })
+  await fsp.writeFile(path.join(h.repo_path, 'b/SKILL.md'), MD.memo.replace('회의록-정리', '닫기-둘'))
+  await G.commitAll(h.repo_path, '둘', { name: yoon.name, email: yoon.email })
+  const k = await S.folderBySlug(h.slug)
+  await O.noticeAdded(k, ['a/SKILL.md'], { by: yoon.id })
+  for (let i = 0; i < 10; i++) {
+    await Promise.all([O.dismiss(k, yoon), O.noticeAdded(k, [i % 2 ? 'a/SKILL.md' : 'b/SKILL.md'], { by: yoon.id })])
+    const st = await offerOf(h)
+    const open = (await cards(yoon)).filter((c) => c.content.folder === h.slug && c.content.state === 'ask').length
+    assert.equal(open, (st.pending || []).length ? 1 : 0, `round ${i}: pending ${JSON.stringify(st.pending)} · open cards ${open}`)
+  }
+}))
+
+test('FSK-I-14 띠의 「같은 이름」은 내가 볼 수 있는 이름만 — 남의 비공개 이름은 알리지 않고, 등록하면 409', { skip: !db }, async () => ko(async () => {
+  const yoon = await person('윤가람')
+  const jung = await person('정하윤')
+  await O.importSkill(jung, { files: files({ 'SKILL.md': MD.memo.replace('회의록-정리', '숨은-이름') }) })
+  await O.importSkill(jung, { files: files({ 'SKILL.md': MD.memo.replace('회의록-정리', '회사-이름') }), share: true, companyOk: true, jwt: 'jwt' })
+  await O.importSkill(yoon, { files: files({ 'SKILL.md': MD.memo.replace('회의록-정리', '내-이름') }) })
+  const f = await folderWith(yoon, '이름 겹침', {
+    '숨은/SKILL.md': MD.memo.replace('회의록-정리', '숨은-이름'),
+    '회사/SKILL.md': MD.memo.replace('회의록-정리', '회사-이름'),
+    '내것/SKILL.md': MD.memo.replace('회의록-정리', '내-이름'),
+  }, { editor: jung })
+  const by = (v) => Object.fromEntries(v.skills.map((s) => [s.dir, s.taken]))
+  const mine = by(await O.offerView(f, yoon, 'owner'))
+  assert.equal(mine['숨은'], null, "someone else's private skill's name is not told")
+  assert.deepEqual(mine['회사'], { canReplace: false })
+  assert.deepEqual(mine['내것'], { canReplace: true })
+  // the one whose private skill it is sees it as theirs
+  assert.deepEqual(by(await O.offerView(f, jung, 'editor'))['숨은'], { canReplace: true })
+  // registering it is still refused — the name is taken, whoever's it is
+  assert.equal(await status(O.registerFrom(f, yoon, { dir: '숨은' })), '409 name_taken')
 }))

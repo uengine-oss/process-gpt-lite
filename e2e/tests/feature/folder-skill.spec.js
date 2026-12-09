@@ -501,6 +501,13 @@ test('F-FSK-04 「이 폴더는 묻지 않기」 · 새로 올린 SKILL.md 는 �
   // a viewer is never asked and cannot register
   await call(A, 'POST', `/folders/${f.slug}/members`, { type: 'user', id: B.id, role: 'viewer' })
   expect((await call(B, 'POST', `/folders/${f.slug}/skill-offer/register`, { dir: '스킬/세번째' })).status).toBe(403)
+  // …and where something is being asked about, the band's answer to a viewer says ask:false (an editor's says ask:true)
+  const g = (await call(A, 'POST', '/folders', { name: '보기만 하는 사람' })).body
+  await call(A, 'POST', `/folders/${g.slug}/members`, { type: 'user', id: B.id, role: 'viewer' })
+  await upload(A, g.slug, '스킬/회의록-정리/SKILL.md', MD.memo)
+  await expect.poll(async () => (await offerOf(g.slug)).pending || [], { timeout: 20_000 }).toEqual(['스킬/회의록-정리'])
+  expect((await call(B, 'GET', `/folders/${g.slug}/skill-offer`)).body.ask).toBe(false)
+  expect((await call(A, 'GET', `/folders/${g.slug}/skill-offer`)).body.ask).toBe(true)
   expect(p.errors).toEqual([])
   await p.context().close()
 })
