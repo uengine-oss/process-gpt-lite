@@ -1,0 +1,17 @@
+
+Running 7 tests using 1 worker
+
+◇ injected env (0) from ../server/.env
+[plus-menu-ui] stack on BFF 8936 · web 5336
+[F-CPL-01] light project room: {"composer":80,"pile":207,"listEnd":232,"convo":516,"chipRow":false}
+[F-CPL-01] light chat: {"composer":80,"pile":null,"listEnd":130,"convo":618,"chipRow":false}
+[F-CPL-01] dark project room: {"composer":80,"pile":207,"listEnd":232,"convo":516,"chipRow":false}
+  ✓  1 [feature] › tests/feature/composer-plus-menu.spec.js:154:1 › F-CPL-01 휴대폰 390 프로젝트 방: 입력창 위 에이전트 칩 줄과 클립이 없고 입력창 안 왼쪽에 「+」 하나 — 대화가 보이는 높이 (11.4s)
+  ✓  2 [feature] › tests/feature/composer-plus-menu.spec.js:203:1 › F-CPL-02 휴대폰 390 「+」 → 입력창 위 시트: 에이전트 변경 · 파일 첨부 · 폴더 붙이기 — 「+」를 가리지 않고 자판도 올리지 않음, 다시 누르기 · 바깥 · Esc 로 닫힘 (8.3s)
+  ✓  3 [feature] › tests/feature/composer-plus-menu.spec.js:255:1 › F-CPL-03 휴대폰 390 에이전트 변경 → 목록에서 「Claude Code · 내 PC」 → 「+」에 점과 이름 → 다시 기본이면 점 없음 (9.8s)
+  ✓  4 [feature] › tests/feature/composer-plus-menu.spec.js:307:1 › F-CPL-04 휴대폰 390 파일 첨부 → 파일 고르기 창 → 첨부 칩 · 폴더 붙이기 → 폴더 목록 (5.0s)
+  ✓  5 [feature] › tests/feature/composer-plus-menu.spec.js:333:1 › F-CPL-05 휴대폰 390 채팅: 「+」에 패널 등록까지 넷 → 누르면 새 패널 만들기 — 입력창의 「새 패널 만들기」 ＋ 단추는 따로 없다 (4.9s)
+  ✓  6 [feature] › tests/feature/composer-plus-menu.spec.js:356:1 › F-CPL-06 PC 1280: 입력창 안 칩 없이 같은 「+」, 「+」 위 작은 메뉴 — 키보드로 열고 고르고 닫음, 채팅의 패널 등록 (12.9s)
+  ✓  7 [feature] › tests/feature/composer-plus-menu.spec.js:428:1 › F-CPL-07 「+」는 자리를 옮기지 않는다 — 글을 쓰면 보내기는 「+」와 🎤 사이, 🎤 는 끝 그대로 (휴대폰 · PC) (5.3s)
+
+  7 passed (1.0m)

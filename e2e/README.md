@@ -556,9 +556,9 @@ ProcessGPT 포털의 설정 › 테마 설정 「휴대폰 화면」에서 「�
 | 단계 | 파일 | 시험 수 |
 |---|---|---|
 | smoke | `tests/smoke/*.spec.js` (6개) | 74 |
-| feature | `tests/feature/*.spec.js` (147개) | 1051 (2026-12-09 `npx playwright test --list --project=feature`로 재집계 — GitHub 가져오기 한도 F-FIS-01~03의 4개 포함. 이전 1047: 2026-12-09 F-PPF · F-LLT 병합 뒤)
+| feature | `tests/feature/*.spec.js` (148개) | 1058 (2026-12-09 입력창 「+」 F-CPL-01~07의 7개 추가. 직전 1051은 2026-12-09 `npx playwright test --list --project=feature`로 재집계 — GitHub 가져오기 한도 F-FIS-01~03의 4개 포함. 이전 1047: 2026-12-09 F-PPF · F-LLT 병합 후)
 | agent | `tests/agent/*.spec.js` (14개) | 33 (회의 A-14, 후행 습관 A-FU-01) |
-| 합계 | | 1158 (2026-12-09 재집계: smoke 74 · feature 1051 · agent 33 — F-FIS-01~03 포함. 이전 1154: 2026-12-09 F-PPF · F-LLT 병합 뒤)
+| 합계 | | 1165 (2026-12-09 F-CPL-01~07의 7개 추가: smoke 74 · feature 1058 · agent 33. 직전 1158은 2026-12-09 재집계: smoke 74 · feature 1051 · agent 33 — F-FIS-01~03 포함. 이전 1154: 2026-12-09 F-PPF · F-LLT 병합 후)
 | feature | `tests/feature/*.spec.js` (120개) | 865 (2026-12-04 등고선 같은 색 띠 F-PO-38의 1개를 더함. 그 앞 864는 2026-12-03 `npx playwright test --list`로 다시 집계. 사람이 시킨 일에 포함된 동작은 승인 생략 · 판정 결과가 오지 않은 동작 · 승인은 작업 카드 한 곳에서 F-AB-13 · 14 · 15 PC · 휴대폰, 에이전트가 시작한 작업의 「다시시도」는 에이전트에게 F-RA-01 · 02, 배포 재시작으로 끊긴 브라우저 작업의 「끊김 · 다시 하기」 F-BK-01…04, 메일 첨부 읽기 · 받기와 옛 Word(.doc) F-GA-01…03, 채팅에 붙인 녹음의 받아쓰기 — LiteLLM 모델 도구 서버 F-TA-01 · 02, 가로로 돌린 휴대폰의 BPMN 설정 F-PO-37 · 회전 · 화면 키보드 · 마우스로 쓰는 높이가 낮은 창 F-PO-37b, 오늘의 배경 단색 F-BG-12…15, 포털 앱 창 안의 Lite — Lite 앱 별도 설치 안내 F-IN-11…16, 기다림 판정 시 여러 칸으로 된 페이지 끝의 진행 표시 확인 F-AB-12 PC · 휴대폰, 프로젝트 계획의 도구 · 읽기만 하던 작업을 「다시해봐」로 이어 가기 F-AB-10 · 11 PC · 휴대폰, 같은 서비스의 범위 — 스킬의 두 호스트 F-AB-09 PC · 휴대폰, 사이트 읽기 결과가 오지 않을 때 앞단 모델 · 시작 전 카드 F-AB-08 PC 승인 · 휴대폰 취소, 메일 칩만 넣어도 첨부가 파일로 표시됨 F-MA-11, 서버 브라우저 선택 F-BW-01…05, 브라우저 에이전트 가드레일 F-GR-01…04, 산출물 더미의 계획 · 공유 메뉴 F-SPL-01…07의 10개, 브라우저 작업 카드의 「PC 화면을 받지 못하고 있어요」 F-LB-05, 방 규칙이 있는 방에 링크만 입력 F-AB-07 PC · 휴대폰, 「이 영상」 서버 시험 F-UT-09, 실행 카드 「전체 화면」 · 오래된 PC 앱 안내 F-CA-14 · 15, 채팅의 프로세스 시작 F-CPM-01 · 02, 내 PC CLI 「멈추기」 F-LV-11, 작업 기록 F-RJ-01…07, 정식 프로세스 F-PO-24…36과 검토 반영 F-PO-25b · 26b · 28a · 30b 17개, 내 PC CLI 시작 대기 F-LA-01…05, 「프로세스」 화면 제목 F-NAV-04 포함 · 프로세스 지도 F-PO-01…23, 방 규칙 F-RR-01…04, 후행 습관 F-FU-01…10, 서버 단위 시험 4묶음, 회의 F-MT-01…08, 팀 맥락 공유 F-TC-01…10, 포털에서 넘어온 휴대폰 F-PT-01…03, 대화 속 그림 · 소리 · 영상 F-MP-01…08, … 에이전트가 호출하는 내장 브라우저 F-AB-01…06의 8개 포함) |
 | agent | `tests/agent/*.spec.js` (14개) | 33 (회의 A-14, 후행 습관 A-FU-01) |
 | 합계 | | 972 (2026-12-04 F-PO-38의 1개를 더함: smoke 74 · feature 865 · agent 33. 그 앞 971은 2026-12-03에 `npx playwright test --list`로 다시 집계한 값: smoke 74 · feature 864 · agent 33. 같은 날 앞서 집계한 965에 F-AB-13…15(PC · 휴대폰)의 6개가 더해졌다. 그 965는 smoke 74 · feature 858 · agent 33이었고, 그보다 앞서 집계한 963에 F-RA-01 · 02의 2개가 더해졌다. 그 963은 smoke 74 · feature 856 · agent 33이었고, 같은 날 앞서 집계한 959에 F-BK-01…04의 4개가 더해졌다. 그 959는 smoke 74 · feature 852 · agent 33이었고, 그보다 앞서 집계한 956에 F-GA-01…03의 3개가 더해진 값이다. 그 956은 smoke 74 · feature 849 · agent 33이었다. 앞의 표 값 933에 F-TA-01 · 02의 2개를 더하면 935이지만, 목록에는 표에 아직 넣지 않은 시험 21개가 더 있었다. 이전 집계: 2026-11-28에 `npx playwright test --list`로 집계한 846에 2026-11-29 F-AB-06의 2개, F-PO-24…32 · 25b · 26b · 28a · 30b의 13개, F-LA-01…05의 5개, 2026-11-30 F-NAV-04의 1개 · F-PO-33 · 34 · 35의 3개, 2026-12-01 F-CA-13의 1개 · F-RS-05의 2개 · F-RS-06의 1개 · F-PO-36의 1개 · F-RJ-01…07의 7개 · F-LV-11의 1개 · F-CPM-01 · 02의 2개, 2026-12-02 F-CA-14 · 15의 2개 · F-AB-07의 2개 · F-UT-09의 1개 · F-LB-05의 1개 · F-SPL-01…07의 10개 · F-GR-01…04의 4개 · F-BW-01…05의 5개 · F-MA-11의 1개 · F-AB-08의 2개 · F-AB-09의 2개, 2026-12-03 F-AB-10의 2개 · F-AB-11의 2개 · F-AB-12의 2개 · F-IN-11…16의 6개 · F-BG-12…15의 4개 · F-PO-37 · 37b의 2개 · F-TA-01 · 02의 2개를 더한 값 — 데스크톱 단계의 LB-04는 이 표에서 세지 않음) |
@@ -4370,3 +4370,31 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run panel-files -- env RT_WORKERS=1 np
 | 패널 폭을 끌어 바꾸는 손잡이 | proposal 「범위 밖」 | — (써 본 뒤 사용자에게 물음) | — | ✗ |
 
 12-09 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH`로 `word-extractor`): 단위 `panelFolds.test.js` 7/7 · `i18n-dictionary` · `chatArtifacts`와 함께 20/20 · F-PPF-01~09 9/9 · `npx vite build` 통과. 산출물 줄 수는 1440×800 0 → 6, 1440×900 2 → 6, 1728×1117 6 → 10이다. 고치기 전 코드(origin/main 09ad5da1)에서는 F-PPF-01이 `1440x800 … Received: 0`으로 실패한다. 이웃 묶음 F-PM 9/9 · F-PFH 13/13 · F-PMS 10/10 · F-ME 7/7 · F-SPL-01~03 · 05~07 9/9. F-SPL-04 · 08은 이 변경 전부터 실패한다(묶음 단추 aria-label 끝의 「 · 사람」). 처음 실행에서 F-PPF-09는 5줄로 실패했다 — 사람이 펼친 마일스톤이 원칙 카드보다 높아 원칙을 접어도 6줄이 되지 않는 것이 규칙대로의 결과라, 기대값(둘 다 펼쳐 둘 때 4줄보다 많음)과 스펙 시나리오를 고쳤다. 사진과 기록은 `openspec/specs/chat-artifacts/e2e/results/`의 `f-ppf-*.png` · `project-panel-files-room-*.txt` · `project-panel-files-room-rows.json`. 로컬 Supabase가 멈춰 있던 동안 화면 대역 BFF로 먼저 잰 값(`ppf-standin-*.png`)도 같았다. 영상(일부 공개): 데모 https://youtu.be/JSyFOBvIj4E (1:04 — 서버 · 화면 · 개발 DB 는 실제, 모델 · 에이전트는 부르지 않고 방 · 파일은 미리 넣음) · 구현 설명 https://youtu.be/_E6y_vFTUuE (2:54). 데모 장면 `openspec/specs/chat-artifacts/e2e/results/panel-files-demo-ko-frame-01~05.webp`.
+
+### 153. 입력창 「+」 하나로 에이전트 변경 · 파일 첨부 · 패널 등록 — 휴대폰의 에이전트 칩 줄을 없앤다 (스펙 `chat-composer` 「입력창의 「+」 하나로 에이전트 변경 · 파일 첨부 · 패널 등록을 연다」 · `turn-plan` 「채팅 아래는 입력창과 그 위 한 줄이다」 · `local-agents` 「채팅에서 고르는 에이전트」, 변경 `openspec/changes/composer-plus-menu`(ADR `design.md`))
+
+근거: 2026-12-09 사용자(휴대폰 프로젝트 방 사진) 「에이전트 선택 칩이 화면의 높이를 다 잡아먹고 있구나. 지금 입력창 부분의 첨부 클립 아이콘을 그냥 + 버튼으로 바꾸고 에이전트 변경, 파일첨부, 패널등록이 나오게 바꾸자」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB)에서 실행하며, 모델 · 에이전트는 호출하지 않는다(방 · 메시지 · 파일 카드는 DB에 바로 넣음). 내 PC는 데스크톱 앱의 실행기와 시험용 가짜 Claude Code · Codex(`S.pc`)다. 사람 · 회사는 가상이다(윤가람, 가나정밀).
+
+```bash
+cd server && node --test test/composerPlus.test.js                                                                          # CPL-U-01~06 (화면 · DB 없음)
+cd e2e && ~/.claude/tools/lite/reclock.sh run plus-menu -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/composer-plus-menu.spec.js   # F-CPL-01~07 (자체 스택 8936~ · 5336~)
+# 고치기 전 코드와 비교: origin/main 을 꺼낸 작업 트리에 같은 파일을 두고 CPL_BEFORE=1 — 사진 cpl-00-before-* · 높이 cpl-00-before-01-heights.json
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 휴대폰 프로젝트 방(산출물 더미): 입력창 위 칩 줄 · 클립 없음, 입력창 안 왼쪽에 「+」 하나 · 🎤는 맨 끝 — 입력창 영역 116 → 80px(수정 전 코드에서는 실패) | 사용자 12-09 | F-CPL-01 | feature | ✅ |
+| 「+」 → 입력창 위에 입력창 폭의 시트(에이전트 변경 · 기본 · 파일 첨부 · 폴더 붙이기, 프로젝트이므로 패널 등록 없음) — 「+」를 가리지 않음, 더미 위에 표시, 자판이 올라오지 않음, 다시 누르기 · 바깥 누르기 · Esc로 닫힘 | 사용자 12-09 · 브리프 | F-CPL-02 | feature | ✅ |
+| 에이전트 변경 → 목록 시트 → Claude Code · 내 PC → 「+」에 초록 점 · 이름 「추가 메뉴 · 에이전트 Claude Code · 내 PC」 표시, 새로 고쳐도 유지, 기본이면 점 없음 | 위임 판단 | F-CPL-03 · CPL-U-05 · 06 | feature · 단위 | ✅ |
+| 파일 첨부 → 파일 고르기 창(여러 개) → 첨부 칩, 폴더 붙이기 → 폴더 목록 | 사용자 12-09 | F-CPL-04 | feature | ✅ |
+| 채팅: 「+」에 패널 등록까지 네 항목 → 새 패널 만들기, 입력창의 「새 패널 만들기」 ＋ 단추는 따로 없음 | 사용자 12-09 | F-CPL-05 | feature | ✅ |
+| PC 1280 · 밤: 같은 「+」, 「+」 위에 260px 메뉴, 키보드(↓ ↑ End Enter Esc Tab), 채팅의 패널 등록(입력창으로 포커스 이동) | 위임 판단 · 브리프 | F-CPL-06 | feature | ✅ |
+| 「+」는 움직이지 않음 — 보내기는 글 칸과 🎤 사이, 🎤는 맨 끝(휴대폰 · PC) | 사용자 결정(■ · 🎤 · 보내기) | F-CPL-07 · F-CC-03 · 07 · 09 | feature | ✅ |
+| 위치별 항목 = 수정 전 단추(열한 곳: 채팅 · 대화 하나 · 프로젝트 둘 · 새 프로젝트 · 인스턴스 둘 · 새 패널 만들기 중 · overlay · ■ 중 둘) | 브리프 | CPL-U-01~04 | 단위 | ✅ |
+| 작업 중에는 입력창 위 한 줄에 알약만 표시(칩 없음), ■가 사라진 뒤 그 자리에 단추가 오지 않고 「+」 메뉴에 패널 등록이 돌아옴 | 스펙 turn-plan(수정) | F-CC-01~04 · 06~11 | feature | ✅ |
+| 에이전트 선택 · 키보드 · PC 켜짐/꺼짐 · 좁은 입력창 — 「+」 › 에이전트 변경으로 접근 | 스펙 local-agents(수정) | F-CA-01~15 · F-PCP-01~05 | feature | ✅ |
+| 받아쓰기 · 놓은 파일의 칩과 「+」 · 보내기 · 🎤가 겹치지 않음 | 회귀 방지 | F-VD-01 · 06 · F-FM-10 | feature | ✅ |
+| 실제 휴대폰(안드로이드 Chrome · iOS Safari)의 파일 고르기 창 · 자판 | — | — | — | ✗ |
+
+12-09 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 CPL-U-01~06 6/6(인접 시험인 `chatAgentPick` · `i18n-dictionary` · `imeModel` · `homeDockPlace`와 함께 23/23) · F-CPL-01~07 7/7 · `npx vite build` 통과. 수정 전 코드(origin/main a8b9f232)에서는 F-CPL-01이 `locator('.agentrow') Expected: 0 Received: 1`로 실패한다. 수정한 기존 시험: compact-composer F-CC-01~04 · 06~11 10/10, F-CC-05는 앞부분의 실패(origin/main에서도 실패 — 「마지막 계획 카드가 입력창에 가려지지 않음」 기댓값 ≤ 728.5, 이번 실제 730.9, main 823.9)로 멈추며 이후의 휴대폰 홈 입력창 확인은 해당 줄만 soft로 바꾼 사본에서 통과, chat-agent-picker F-CA-01~09 · 13~15 11/11, chat-agent-desktop F-CA-09~12 4/4, pc-proposals F-PCP-01~05 5/5, voice-dictation F-VD-01 · 06과 messenger-file-mention F-FM-10 3/3(이 작업 트리의 스택에 `PGPT_URL` · `API_URL` 설정). 사진: `openspec/specs/chat-composer/e2e/results/cpl-*`(휴대폰 390 메뉴 열림 · 닫힘 · 목록 · 점, PC 1280, 밤 테마, 수정 전 `cpl-00-before-*`).
+

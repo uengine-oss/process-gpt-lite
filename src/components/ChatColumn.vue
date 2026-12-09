@@ -299,4 +299,7 @@ button.working { padding: 0 10px 0 14px; cursor: pointer; color: var(--text-seco
 .readonly { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 10px 18px; border-radius: 26px; font-size: 14px; color: var(--text-secondary);
   background: var(--composer-bg); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); box-shadow: 0 2px 10px rgba(0, 0, 0, .06); text-align: center; }
 .foot { position: absolute; z-index: 6; left: 50%; bottom: 32px; translate: -50% 0; width: 512px; max-width: calc(100% - 32px); }
+/* a menu of the composer open — the 「+」's menu, who answers (its list), the folders to attach: over the files' pile floating above the
+   composer (MainView's ArtifactStack, z-index 8), which otherwise lay over their right end on a phone */
+.foot:has(.pmenu, .ca .menu, [data-testid="folder-picker"]) { z-index: 9; }
 </style>
