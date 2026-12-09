@@ -7,7 +7,7 @@
 - **도구 · 안내**: `delegate` 는 그 턴의 판정 결과로 `activateCraft` 와 `officeHint(text, url, apps)` 를 정한다. 턴의 판정이 없는 실행(예약 실행 · 메일 · 팀원의 일, 판정 전에 에이전트로 간 턴)은 실행할 때 한 번 판정하고, 이때는 `schedule` 보기를 내지 않는다. `office.js` 의 낱말 표(`MAKE` · `CRAFT_ASKS` · `MAKE_EN` · `CRAFT_ASKS_EN`)와 `craftAppsFor` 는 지웠다.
 - 위임 판단: 문턱은 기존 관례 0.7 을 그대로 두었다(실제 모델 점수 0.92~0.98, 문턱 근처 사례 없음). 반복은 앱과 따로 묻지 않고 보기 하나로 묻는다(design 결정 5 — 브리프의 출력 꼴과 다른 점).
 
-바꾼 파일: `server/lib/craftIntent.js`(새로), `server/lib/agent.js`, `server/lib/office.js`, `server/mcp/craft.js`(주석), `e2e/tests/feature/stall-card-after-10min.spec.js`(주석), 시험 `server/test/craftIntent.test.js` · `server/test/craftIntent.integration.test.js`(새로) · `server/test/en-fix.test.js` · `server/test/lang.test.js` · `e2e/tests/feature/craft-intent-by-judge.spec.js`(새로), 평가 `server/eval/craftIntent/`(새로), `CHANGELOG.md`, `e2e/README.md` §154, `openspec/specs/craft-apps/e2e/README.md`.
+바꾼 파일: `server/lib/craftIntent.js`(새로), `server/lib/agent.js`, `server/lib/office.js`, `server/mcp/craft.js`(주석), `e2e/tests/feature/stall-card-after-10min.spec.js`(주석), 시험 `server/test/craftIntent.test.js` · `server/test/craftIntent.integration.test.js`(새로) · `server/test/en-fix.test.js` · `server/test/lang.test.js` · 판정 대역 `server/test/browser-replaces-turn.test.js` · `browser-queue-answers.test.js` · `agentBrowser.integration.test.js` · `projectPlan.integration.test.js` · `e2e/tests/feature/craft-intent-by-judge.spec.js`(새로), 평가 `server/eval/craftIntent/`(새로), `CHANGELOG.md`, `e2e/README.md` §154, `openspec/specs/craft-apps/e2e/README.md`.
 
 ## 시험 · 결과
 
@@ -18,7 +18,7 @@
 - 실제 모델 평가(`server/eval/craftIntent`, 회사 게이트웨이 frentis-ai-model, 판정 서버 없이): 사례 26개 × 3번 = 78/78, 중앙값 0.97초, 최대 2.2초(`cij-judge-1209.json` · `.txt`).
 - 화면 F-CIJ-01~03 3/3(자기 스택, 판정 · 모델 · deepagents · 사이트 대역)(`cij-e2e-1209.txt`). 사진은 직접 열어 확인했다. `cij-01-web-task-1280.png`(브라우저 작업 카드 · 「AI 오디오 오버뷰」 누르는 중), `cij-01-web-done-1280.png`(카드 완료 · 「… 오디오 오버뷰를 만들었어요」), `cij-02-craft-390.png`(휴대폰 — SoundCraft 도구 안내를 받은 대역 에이전트의 답, 작업 카드 없음), `cij-03-named-390-dark.png`(휴대폰 밤 — 앱 이름, 판정 없음).
 - 기존 시험 이동: `en-fix.test.js` · `lang.test.js` 의 `craftAppsFor` 기대값을 이름 · 판정 대역으로 옮겼다.
-- 이웃 회귀(`cij-regress.txt`): craft · en-fix · lang · office 단위와 agent.js 를 부르는 시험 묶음. `npx vite build` 통과, `openspec validate craft-intent-by-judge --strict` 통과, `check_mermaid` 2/2.
+- 이웃 회귀(`cij-regress.txt`): craft · en-fix · lang · office 단위 통과. `lib/agent.js` 를 부르는 단위 · 통합 시험 46개를 이 가지에서 파일 하나씩 돌렸다. 시험 4개의 판정 대역은 새 ArtCraft 질문을 자기 대본 답 · 호출 수로 세고 있었다(`browser-replaces-turn` · `browser-queue-answers` · `agentBrowser.integration` · `projectPlan.integration` PP-I-25). 그래서 그 질문에는 「그 밖」으로 답하고 세지 않게 고쳤다(`browser-replaces-turn` 8/8, PP-I-25 통과). 남은 실패는 origin/main `af18f11c` 에서도 시험 이름까지 같다. 공용 개발 DB 의 회사 가드레일(「내 계정으로 일하기」 묻기) 때문에 생기는 것(`agentBrowser.integration` 25 · `browser-queue-answers` 1 · `planSites` 1), 남은 폴더 이름(`mailAttachments.integration` 1), 원래 실패(`process-run-fixes` 1 · `agentTurn.integration` 1)다. `projectPlan.integration` 의 느린 시험(47~207초)은 90초 한도를 넘었고, 한도 없이 하나씩 돌리면 통과한다. `npx vite build` 통과, `openspec validate craft-intent-by-judge --strict` 통과, `check_mermaid` 2/2.
 - 시험하지 않은 것: 실제 NotebookLM(대역 사이트로 대신함), 운영의 판정 서버(`PRO_JUDGE_URL` — 선택지 softmax)로 하는 판정.
 
 ## 영상

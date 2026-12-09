@@ -1,0 +1,75 @@
+# 이웃 회귀 — lib/agent.js 를 부르는 단위 · 통합 시험 46개 (2026-12-09, 이 가지 · 파일 하나씩, 시험 하나 90초 한도)
+
+## 이 가지
+test/agentBrowser-room-rule.test.js pass 21 fail 0 cancelled 0 
+test/agentBrowser.integration.test.js pass 4 fail 25 cancelled 0 
+test/agentBrowser.test.js pass 46 fail 0 cancelled 0 
+test/agentTools.test.js pass 19 fail 0 cancelled 0 
+test/agentTurn.integration.test.js pass 10 fail 1 cancelled 0 
+test/askTeammate.integration.test.js pass 12 fail 0 cancelled 0 
+test/browser-queue-review.test.js pass 6 fail 0 cancelled 0 
+test/browser-replaces-turn.test.js pass 4 fail 0 cancelled 5 
+test/browser-restart.test.js pass 4 fail 0 cancelled 0 
+test/capture-fixes-2.test.js pass 7 fail 0 cancelled 0 
+test/capture-fixes.test.js pass 9 fail 0 cancelled 0 
+test/chatProcessMap.test.js pass 4 fail 0 cancelled 0 
+test/chatTranscribe.integration.test.js pass 4 fail 0 cancelled 0 
+test/conversationMove.integration.test.js pass 20 fail 0 cancelled 0 
+test/craftIntent.integration.test.js pass 6 fail 0 cancelled 0 
+test/guardrails.test.js pass 25 fail 0 cancelled 0 
+test/hitlResume.integration.test.js pass 12 fail 0 cancelled 0 
+test/instanceContext.test.js pass 3 fail 0 cancelled 0 
+test/keepFileName.integration.test.js pass 5 fail 0 cancelled 0 
+test/mailAttachments.integration.test.js pass 14 fail 1 cancelled 0 
+test/mailAttachments.test.js pass 16 fail 0 cancelled 0 
+test/mailFollow.integration.test.js pass 10 fail 0 cancelled 0 
+test/mailFollow.test.js pass 29 fail 0 cancelled 0 
+test/mailOut.integration.test.js pass 20 fail 0 cancelled 0 
+test/open-doc-request.test.js pass 5 fail 0 cancelled 0 
+test/ownConversations.integration.test.js pass 11 fail 0 cancelled 0 
+test/planSites.test.js pass 10 fail 1 cancelled 0 
+test/process-run-fixes.test.js pass 4 fail 1 cancelled 0 
+test/projectForks.integration.test.js pass 16 fail 0 cancelled 0 
+test/projectMembers.integration.test.js pass 22 fail 0 cancelled 0 
+test/projectMembers.test.js pass 8 fail 0 cancelled 0 
+test/projectMilestones.integration.test.js pass 10 fail 0 cancelled 0 
+test/projectMining.test.js pass 42 fail 0 cancelled 0 
+test/projectPlan.integration.test.js pass 31 fail 2 cancelled 5 
+test/pushHitl.integration.test.js pass 19 fail 0 cancelled 0 
+test/retryToAgent.test.js pass 7 fail 0 cancelled 0 
+test/routerFallback.test.js pass 9 fail 0 cancelled 0 
+test/rules-only-when-meant.test.js pass 6 fail 0 cancelled 0 
+test/speechFile.test.js pass 20 fail 0 cancelled 0 
+test/thisVideo.integration.test.js pass 7 fail 0 cancelled 0 
+test/turnPlan.integration.test.js pass 9 fail 0 cancelled 0 
+test/turnPlan.test.js pass 23 fail 0 cancelled 0 
+test/workFolder.integration.test.js pass 9 fail 0 cancelled 0 
+test/workFolder.test.js pass 16 fail 0 cancelled 0 
+
+## 판정 대역을 고친 시험 4개 — 새 ArtCraft 질문(보기에 soundcraft)을 그 시험의 대본 답 · 호출 수로 세던 것: 「그 밖」으로 답하고 세지 않음
+browser-replaces-turn.test.js (고친 뒤) pass 8 fail 0 cancelled 0 
+agentBrowser.integration.test.js (고친 뒤) pass 4 fail 25 cancelled 0 
+browser-queue-answers.test.js (고친 뒤) pass 20 fail 1 cancelled 2 
+projectPlan.integration.test.js — PP-I-25(서버가 만든 턴은 판정에 묻지 않는다 — 호출 수) 고친 뒤 홀로: 통과
+
+## origin/main af18f11c (같은 방식) — 실패한 파일만, 실패한 시험 이름까지 같음
+test/agentBrowser.integration.test.js pass 4 fail 25 cancelled 0 
+test/agentTurn.integration.test.js pass 10 fail 1 cancelled 0 
+test/browser-queue-answers.test.js pass 20 fail 1 cancelled 2 
+test/browser-replaces-turn.test.js pass 8 fail 0 cancelled 0 
+test/mailAttachments.integration.test.js pass 14 fail 1 cancelled 0 
+test/planSites.test.js pass 10 fail 1 cancelled 0 
+test/process-run-fixes.test.js pass 4 fail 1 cancelled 0 
+
+## 실패 까닭(이 가지 · origin/main 같음)
+- agentBrowser.integration 25 · browser-queue-answers 1(+2 cancelled) · planSites 1: 공용 개발 DB 의 회사 가드레일 browser-as-person(「내 계정으로 일하기」 묻기)로 작업이 waiting_for_person — 이 change 밖
+- mailAttachments.integration 1: 공용 DB 에 남은 같은 이름 폴더(409)
+- process-run-fixes 1 · agentTurn.integration 1(.skill-evals): origin/main 에서도 실패
+- projectPlan.integration: 이 가지에서 31/38(나머지 2 fail · 5 cancelled 는 90초 한도를 넘는 느린 시험) — 한도 없이 홀로 돌리면 통과:
+  ✔ PP-I-10 (94978 ms)
+  ✔ PP-I-25 (434 ms)
+  ✔ RW-I-01 (47210 ms)
+  ✔ PP-I-26 (96793 ms)
+  ✔ PP-I-30 (207394 ms)
+  ✔ PP-I-31 (94650 ms)
+  ✔ RW-I-02 (47415 ms)

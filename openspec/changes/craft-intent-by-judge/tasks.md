@@ -26,7 +26,7 @@
 - [x] 4.2 통합 `server/test/craftIntent.integration.test.js` CIJ-I-01~06(실제 DB 위 `runTurn`)
 - [x] 4.3 기존 시험 옮김 — `en-fix.test.js` · `lang.test.js` 의 `craftAppsFor` 기대값 → 이름 · 판정 대역, `officeHint` 앱 인자
 - [x] 4.4 Playwright F-CIJ-01~03(자기 스택, 판정 · 모델 · deepagents · 사이트 대역) — PC 1280 · 휴대폰 390 · 밤 390 사진 직접 확인, 고치기 전 코드에서 F-CIJ-01 실패 기록
-- [x] 4.5 이웃 회귀 — craft · en-fix · lang · office 단위, `vite build`
+- [x] 4.5 이웃 회귀 — craft · en-fix · lang · office 단위, agent.js 를 부르는 시험 46개(판정 대역 4곳이 새 질문을 세던 것 고침, 남은 실패는 origin/main 과 같음 — `cij-regress.txt`), `vite build`
 
 ## 5. 스펙 · 문서
 

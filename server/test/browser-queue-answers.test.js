@@ -44,6 +44,8 @@ const judgeServer = await new Promise((r) => {
     req.on('data', (c) => { raw += c })
     req.on('end', () => {
       const b = JSON.parse(raw)
+      // (the ArtCraft question every turn asks once — lib/craftIntent.js: not this test's — something else, not counted)
+      if (b.options.some((o) => o.key === 'soundcraft')) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ probabilities: { other: 1 }, model: 'scripted' })) }
       const kind = kindOf(b.options.map((o) => o.key))
       const call = { ...b, kind, at: Date.now() }
       judgeCalls.push(call)
