@@ -41,12 +41,18 @@ import { applyStepRules, clearMined, completeSplits, oppositesOf, flowOf, forSav
 import { branchCases, deriveSplit, materialsBefore, writeOpposite } from './branch.js'
 import { josa } from '../improve/focus.js'
 import { isProjectCase } from '../projectMining.js'
+import { ontologyEnabled } from '../ontology/store.js'
 
 const T = () => config.tenantId
 // unset: the local miner; set but empty (an install without the mining profile): no scans, no new
 // recommendations (registered processes still take matching mail)
 const MINER = (process.env.PRO_MINER_URL ?? 'http://127.0.0.1:8014').replace(/\/$/, '')
 export const minerEnabled = () => !!MINER
+// (2026-12-09 change mining-admin-project-cases · D-1209-03 — 사용자 「Lite 는 기본이 온톨로지칼 디비가 필수다. 물론, 이를 설정하지 않는 경우는
+// 어쩔 수 없이 Off」): the miner's recommendations are material of the company process map (its 「＋ 새 프로세스」) and its notices open the
+// map. An install without the map (no Ontological — PRO_ONTOLOGY_BOLT_URL unset) has nowhere to act on them, so the periodic search and
+// its notices are off there; flows registered before keep taking their mail (routeMail)
+export const scanOn = () => minerEnabled() && ontologyEnabled()
 const err = (status, message) => Object.assign(new Error(message), { status })
 
 // (errors from here carry .miner: the scan route tells the admin the search itself failed)
@@ -267,7 +273,7 @@ export async function scanNow() {
 }
 
 async function doScan() {
-  if (!MINER) return []
+  if (!scanOn()) return []
   await ensureCategories()
   const categories = Object.fromEntries((await q(
     'select case_id, category from pro_mining_cases where tenant_id=$1 and category is not null', [T()])).map((r) => [r.case_id, r.category]))
@@ -420,6 +426,9 @@ async function uniqueName(name) {
   return `${name} ${n}`
 }
 
+// (2026-12-09 change mining-admin-project-cases · D-1209-03 「마이닝을 지도에 흡수」: 따로 있던 「마이닝」 화면은 없어졌다 — 추천은 회사 프로세스
+// 지도의 「새 프로세스」 재료(「마이닝 추천」)로 열린다. 그래서 알림은 지도로 잇고, 지도에서 프로세스로 만들지 정하라고 말한다)
+export const suggestionUrl = (id) => `/process-map?suggestion=${encodeURIComponent(id)}`
 async function notifyAdmins(s) {
   const admins = await q(`select u.id::text as id from users u join pro_team_members m on m.user_id=u.id and m.tenant_id=u.tenant_id
                           where u.tenant_id=$1 and u.is_admin and not coalesce(u.is_agent,false)`, [T()])
@@ -429,28 +438,17 @@ async function notifyAdmins(s) {
     const en = (await langOf(a.id)) === 'en'
     await q(`insert into notifications (id, user_id, title, type, description, url, tenant_id) values (gen_random_uuid(),$1,$2,'mining',$3,$4,$5)`,
       [a.id, en ? `I found a recurring flow: ${s.name}` : `반복되는 흐름을 찾았어요: ${s.name}`,
-        en ? `The last ${n} mail jobs were handled in the same order (${s.pattern.main_variant.join(' → ')}). Decide whether to register it as a process.`
-          : `최근 ${n}건의 메일 업무가 같은 순서(${s.pattern.main_variant.join(' → ')})로 처리됐어요. 정식 프로세스로 등록할지 정해 주세요.`, `/mining/${s.id}`, T()])
+        en ? `The last ${n} mail jobs were handled in the same order (${s.pattern.main_variant.join(' → ')}). Decide on the company process map whether to make it a process.`
+          : `최근 ${n}건의 메일 업무가 같은 순서(${s.pattern.main_variant.join(' → ')})로 처리됐어요. 회사 프로세스 지도에서 프로세스로 만들지 정해 주세요.`, suggestionUrl(s.id), T()])
     emit(a.id, 'notifications', {})
     emit(a.id, 'mining', { id: s.id })
   }
 }
 
-// new cases of the same work for a recommendation the admin has seen: they decide whether they go in
-async function notifyProposal(s, prop) {
-  const admins = await q(`select u.id::text as id from users u join pro_team_members m on m.user_id=u.id and m.tenant_id=u.tenant_id
-                          where u.tenant_id=$1 and u.is_admin and not coalesce(u.is_agent,false)`, [T()])
-  await q(`update notifications set is_checked=true where tenant_id=$1 and url=$2 and type='mining' and not coalesce(is_checked,false)`, [T(), `/mining/${s.id}`])
-  for (const a of admins) {
-    const en = (await langOf(a.id)) === 'en'
-    await q(`insert into notifications (id, user_id, title, type, description, url, tenant_id) values (gen_random_uuid(),$1,$2,'mining',$3,$4,$5)`,
-      [a.id, en ? `New cases for ${s.name}` : `${s.name}에 같은 업무의 새 사례가 있어요`,
-        en ? `${prop.case_count} new case(s) look like the same work. The process stays as it is until you decide whether they go in.`
-          : `새 사례 ${prop.case_count}건이 같은 업무로 보여요. 넣을지 정하기 전에는 프로세스가 바뀌지 않아요.`, `/mining/${s.id}`, T()])
-    emit(a.id, 'notifications', {})
-    emit(a.id, 'mining', { id: s.id })
-  }
-}
+// new cases of the same work for a recommendation the admin has seen (kept on it as its proposal). Until 2026-12-09 the admin was told and
+// decided on the 「마이닝」 screen whether they go in; that screen is gone (D-1209-03 — the company map places its cases itself, 「바로잡기」),
+// so nobody is told any more
+async function notifyProposal() {}
 
 // ---------- 보기 ----------
 export async function list() {

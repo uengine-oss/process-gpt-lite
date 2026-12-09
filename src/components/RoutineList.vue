@@ -45,6 +45,9 @@ const go = (i) => router.push(routineTarget(i))
       <router-link v-if="mapOn" class="imp" to="/process-map" data-testid="routine-map-link">프로세스 지도 →</router-link>
       <router-link class="imp sub" :to="{ path: '/improve', query: { classic: '1' } }" data-testid="routine-classic-improve">{{ mapOn ? '클래식 개선 분석' : '개선 분석 →' }}</router-link>
     </div>
+    <!-- 회사 프로세스 지도(Ontological)가 없는 설치: 반복 업무 찾기는 꺼져 있다(D-1209-03 — 「Lite 는 기본이 온톨로지칼 디비가 필수다 … 설정하지 않는 경우는
+         어쩔 수 없이 Off」). 알림이 아닌 한 줄 안내 -->
+    <p v-if="!mapOn" class="mapoff" data-testid="routine-map-off">회사 프로세스 지도를 연결하면 반복 업무를 찾아 드려요.</p>
     <div v-if="kinds.lite && kinds.classic" class="kinds" role="group" aria-label="프로세스 종류" data-testid="routine-kinds">
       <button class="press" :class="{ on: kind === 'all' }" data-kind="all" @click="kind = 'all'">모두 <small>{{ kinds.lite + kinds.classic }}</small></button>
       <button class="press" :class="{ on: kind === 'lite' }" data-kind="lite" @click="kind = 'lite'">Lite <small>{{ kinds.lite }}</small></button>
@@ -78,6 +81,7 @@ const go = (i) => router.push(routineTarget(i))
 </template>
 
 <style scoped>
+.mapoff { margin: 4px 0 10px; font-size: 12.5px; color: var(--text-tertiary); }
 .rlist { position: absolute; z-index: 5; top: 0; bottom: 0; left: 0; width: 420px; padding: 100px 40px 60px; }
 .rlist.mobile { width: auto; right: 0; padding: 88px 24px 48px; }
 /* between a phone and a wide page (a tablet): a slimmer column beside the chat (views/MainView.vue · src/leftColumn.js SLIM_W) */
