@@ -53,6 +53,8 @@
 - 구현 설명: https://youtu.be/u53mWoi1hfQ (1:34, 일부 공개). 문제(녹화를 옮겨 그린 그림) · 원인(56% 상한) · 새 규칙과 녹화한 기기의 잰 값(4 · 5 · 6열) · 구성(바뀐 여섯 파일) · 정한 것과 독립 검토에서 고친 것 · 실제 화면(고치기 전 · 후) · 시험 · 시험하지 않은 것.
 - 스펙 증거: `openspec/specs/chat-artifacts/e2e/results/popup-taller-demo-frame-01~03.webp`(01 더미를 누른 직후 — 세 줄 · 스크롤 / 6열 21개, 02 머리줄을 누른 뒤 — 고친 뒤는 채팅 그대로, 03 40개 — 넘친 만큼 스크롤 · 위에 붙은 줄)
 - 데모 기록(rec/run.json): 고친 뒤 75699e72 · 고치기 전 294e3fc4 · 포트 9231(BFF) · 5631(고친 뒤 화면) · 5633(고치기 전 화면) · 고치기 전 342px · 21개 중 12개 · 스크롤, 고친 뒤 441px · 6열 · 21개 모두, Home 단추 뒤 `/chat` 그대로, 40개 위 끝 8px · 6열 · 스크롤, 페이지 오류 없음, 데모 계정 행 지움.
+- 제작 파일: 두 편 모두 올리고 링크(oEmbed 200)를 확인한 뒤 지웠다(video-brief 8번 — 드라이브로 옮기지 않음). `pgpt-pro/demo/product/popup-taller-demo-ko/` · `pgpt-pro/demo/product/popup-taller-explain-ko/` · `pgpt-pro/demo/explain/` 의 `narration/popup-taller-ko/` · `preview/popup-taller-ko/` · `diagrams/popup-taller-ko-*.html` · `extra/popup-taller-ko-*.png` · `out/00-popup-taller-ko.*` · `scripts/popup-taller-ko.json`, scratch 의 화면 빌드(`apt-video`), 녹화 · 비교용 작업 트리 두 개(origin/main dc8e519e · 바탕 294e3fc4 — `git worktree remove`).
+- 제작 파일 삭제 · 2026-12-10 05:13 · 11곳 · 873MB
 
 ## 승인
 
