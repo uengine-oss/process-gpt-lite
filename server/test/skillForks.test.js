@@ -242,6 +242,28 @@ test('SFL-U-05 메인이 바뀌면 fork 가 따라가고, 겹치면 알린다(�
   assert.deepEqual(c.behind.files, ['예시.md'], '후보에 「메인과 겹침」')
 })
 
+test('SFL-U-05b 작업본이 펼쳐진 동안(다듬기 실행 중)에는 메인을 합치지 않고, 실행이 끝나면 합친다 — 변형의 자리 · 임대 안에서', skipDb, async () => {
+  // (the overlap of SFL-U-05 settled first: 윤가람's fork takes main's 예시 so main can come in cleanly)
+  const t = await threadOf(윤가람)
+  const fix = await W.startChatWork({ user: 윤가람, folder, text: '예시 맞추기', threadId: t })
+  await fsp.writeFile(path.join(S.runCheckoutDir(fix.room, folder), '예시.md'), await main('예시.md'))
+  await W.finishChatWork({ user: 윤가람, folder, v: fix.v, threadId: t, room: fix.room, seeded: null, run: fix.run, fork: fix.fork })
+  await new Promise((r) => setTimeout(r, 300))
+  // a run holds the fork's working copy; main moves meanwhile
+  const run = await W.startChatWork({ user: 윤가람, folder, text: '다듬어', threadId: t })
+  await fsp.writeFile(path.join(folder.repo_path, '부록.md'), '부록 v1\n')
+  await S.commitMain(folder, { name: '한도윤', email: 한도윤.email }, '부록')
+  const fork = await S.variationById(run.v.id)
+  const head = await G.head(folder.repo_path, `refs/heads/${fork.branch}`)
+  const busy = await SF.syncMain(folder, { ...fork, worktree_path: null })
+  assert.equal(busy.skipped, 'busy', '펼쳐진 작업본 아래에서 가지를 옮기지 않는다(미리 읽은 행이 비어 있어도 자리를 다시 본다)')
+  assert.equal(await G.head(folder.repo_path, `refs/heads/${fork.branch}`), head)
+  // the run ends: main comes in after it
+  await W.finishChatWork({ user: 윤가람, folder, v: run.v, threadId: t, room: run.room, seeded: null, run: run.run, fork: run.fork })
+  await SF.syncMain(folder, await S.variationById(fork.id))
+  assert.equal(await onBranch(fork, '부록.md'), '부록 v1\n', '실행이 끝난 뒤 메인이 들어왔다')
+})
+
 test('SFL-U-06 옛 변형 · 원래 폴더에서 온 반영 요청도 같은 목록에', skipDb, async () => {
   const old = await S.createVariation(folder, { title: '옛 고침', kind: 'chat', holder: { type: 'user', id: 정하윤.id, name: '정하윤' }, createdBy: 정하윤.id, source: { label: '정하윤 님의 채팅 요청' } })
   const fromFolder = await S.createVariation(folder, { title: '원본 폴더 바뀜', kind: 'person', holder: { type: 'user', id: 한도윤.id, name: '한도윤' }, createdBy: 한도윤.id,

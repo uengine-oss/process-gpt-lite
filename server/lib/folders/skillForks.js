@@ -175,6 +175,23 @@ export async function syncMain(folder, v) {
     if (v.source?.behind) await q(`update pro_folder_variations set source = source - 'behind' where id=$1`, [v.id])
     return { merged: false, upToDate: true }
   }
+  // (under the variation's disk lease — folders/seats.js onDisk: the same lease a run takes to check its working copy out, held in the
+  // database across servers — and only while no place holds its working copy. It waits a moment behind other work on the variation (a run
+  // ending right now); still held: later — a run's end tries again)
+  const SE = await import('./seats.js')
+  return SE.onDisk(String(v.id), async () => {
+    const seat = await SE.seatOf(v.id).catch(() => null)
+    const now = await S.variationById(v.id)
+    if (seat || now?.worktree_path || !LIVE.includes(now?.status)) return { skipped: 'busy' }
+    return mergeMainIn(folder, now, main)
+  }, { wait: SYNC_WAIT_MS }).catch((e) => { if (e?.why === 'busy') return { skipped: 'busy' }; throw e })
+}
+const SYNC_WAIT_MS = 5000
+// (syncMain's work, under the variation's lease)
+async function mergeMainIn(folder, v, main) {
+  const repo = folder.repo_path
+  const head = await G.head(repo, `refs/heads/${v.branch}`)
+  if (!head) return { skipped: 'no-ref' }
   return S.serial(folder.id, async () => {
     let out = '', conflicted = false
     try { out = await G.git(repo, ['merge-tree', '--write-tree', '--name-only', '--no-messages', head, main]) } catch (e) {

@@ -85,7 +85,7 @@ fork 는 `kind 'person'` 인 변형이고, `source` 에 `{skill_fork: true, use:
 
 ### 4. 메인이 바뀌면 작업본 없이 git 에서 fork 에 메인을 합친다
 
-`skills.js` afterMerge(반영 뒤 한 번)와 fork 다듬기 시작 전에 `git merge-tree --write-tree <fork> <main>` 으로 합친 트리를 만든다. 겹침이 없으면 `commit-tree`(부모: fork 머리 · 메인 머리)와 조건부 `update-ref`(그사이 fork 가 움직였으면 이번 합치기를 그만둔다) 로 fork 가지를 옮긴다. 한 서버 안에서는 폴더의 직렬 잠금(`S.serial`, 프로세스 메모리) 안에서 한다. 서버 여러 대 사이의 안전은 두 가지가 지킨다. 하나는 조건부 `update-ref`(옛 fork 머리가 그대로일 때만 옮김)이고, 다른 하나는 조건부 DB 갱신이다. 겹치면 fork 는 그대로 두고, `source.behind.main` 이 이번 메인 머리와 다를 때만 `source.behind = {main, files, at}` 를 적는다. 그 갱신이 한 줄을 바꾼 서버만 작업자에게 알린다. 그래서 같은 메인 머리에 대한 알림은 여러 대에서도 한 번이다. fork 가 다듬기 실행에 자리를 내준 동안에는 합치지 않고, 그 실행의 끝(finishChatWork)에서 다시 시도한다.
+`skills.js` afterMerge(반영 뒤 한 번)와 fork 다듬기 시작 전에 `git merge-tree --write-tree <fork> <main>` 으로 합친 트리를 만든다. 겹침이 없으면 `commit-tree`(부모: fork 머리 · 메인 머리)와 조건부 `update-ref`(그사이 fork 가 움직였으면 이번 합치기를 그만둔다) 로 fork 가지를 옮긴다. 합치기는 그 변형의 디스크 임대(`seats.js` onDisk — 다듬기 실행이 작업본을 꺼낼 때 잡는 것과 같은, 데이터베이스에 둔 임대) 안에서, 임대를 쥔 채로 자리(`pro_variation_seats`)가 비어 있고 작업본이 없을 때만 한다. 작업본이 펼쳐져 있으면 합치지 않고 그 실행의 끝에서 다시 시도한다(시험 SFL-U-05b). 임대를 잠깐(5초) 기다려도 얻지 못하면 다음 기회로 미룬다. 한 서버 안의 같은 폴더 git 쓰기는 폴더의 직렬 잠금(`S.serial`) 안에서 한다. 여러 서버 사이에서는 임대와 함께 두 가지가 더 지킨다. 하나는 조건부 `update-ref`(옛 fork 머리가 그대로일 때만 옮김)이고, 다른 하나는 조건부 DB 갱신이다(구현 뒤 검증 B2-1). 겹치면 fork 는 그대로 두고, `source.behind.main` 이 이번 메인 머리와 다를 때만 `source.behind = {main, files, at}` 를 적는다. 그 갱신이 한 줄을 바꾼 서버만 작업자에게 알린다. 그래서 같은 메인 머리에 대한 알림은 여러 대에서도 한 번이다. fork 가 다듬기 실행에 자리를 내준 동안에는 합치지 않고, 그 실행의 끝(finishChatWork)에서 다시 시도한다.
 
 **선택하지 않은 안:** 통합용 작업 폴더(`merge.js` 의 `.integrate`)를 fork 마다 꺼내 합치기 — 사람 수만큼 디스크와 시간이 들고 작업본 자리와 엇갈린다.
 
@@ -343,7 +343,7 @@ sequenceDiagram
 - **소유와 동시성**:
   - 사람마다 스킬마다 fork 하나는 부분 유일 색인이 지킨다.
   - fork 작업본은 지금의 자리(`seats.js`, 회차 · 임대)가 한 곳만 허락한다.
-  - 메인 합치기의 폴더 직렬 잠금은 한 서버 안에서만 막는다. 여러 대에서는 조건부 `update-ref` 가 그사이 움직인 fork 를 덮지 않고, 겹침 알림은 조건부 DB 갱신으로 한 번만 보낸다.
+  - 메인 합치기는 변형의 디스크 임대(데이터베이스) 안에서, 작업본이 없을 때만 한다. 그래서 다른 서버가 작업본을 펼친 동안에는 가지를 옮기지 않는다. 조건부 `update-ref` 가 그사이 움직인 fork 를 덮지 않고, 겹침 알림은 조건부 DB 갱신으로 한 번만 보낸다. 폴더의 직렬 잠금(`S.serial`)은 한 서버 안의 git 쓰기 순서만 맞춘다.
   - 묻는 카드의 답 · 사용 표시 · 허락 · 요청은 각각 조건부 한 문장 갱신이다.
   - 일괄 반영은 지금처럼 폴더마다 하나다(진행 중이면 409).
   - 허락 · 사용 표시는 한 문장 갱신이다.
@@ -378,7 +378,7 @@ sequenceDiagram
 
 - **구현 위치**: 새 모듈은 `server/lib/folders/skillForks.js` · `server/lib/skillMention.js` · `server/lib/folders/pickCommit.js` · 스킬 팩 `skills/skill-refine-request` · SQL `080_skill_forks.sql` 이다. 고친 곳은 `work.js` · `merge.js` · `skills.js` · `templates.js`(공용 커밋 함수로) · `handover.js` · `routes/folders.js` · `mcp/folders.js` · `agent.js` 이다. 화면은 `src/components/skills/*` 4개와 `FolderDetail.vue` · `MergeSheet.vue` · `Message.vue` · `NotificationCard.vue` · 한영 사전이다.
 - **시험**:
-  - 단위 SFL-U-01~19: 26건 통과(`server/test/skillForks.test.js` 18 · `skillMention.test.js` 8)
+  - 단위 SFL-U-01~19 · 05b: 27건 통과(`server/test/skillForks.test.js` 19 · `skillMention.test.js` 8)
   - 통합 SFL-I-01: 1건 통과
   - Playwright F-SFL-01~07: 7건 통과
   - 이웃 단위 회귀: 35개 파일 402건 통과, 1건 실패(FFO-L3 — 알려진 기존 실패). 템플릿 「원본에 반영 요청」(templateFolders 27건)을 포함한다.
