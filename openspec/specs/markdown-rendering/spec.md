@@ -80,9 +80,6 @@ Lite 의 화면에는 사람이 직접 작성하지 않은 글이 많이 표시�
 - **WHEN** 에이전트가 해당 단계의 작업실에 `화면.xhtml`을 남기고, 윤하린이 해당 파일의 원본을 연다
 - **THEN** 응답에 `sandbox` 정책이 포함되고, 같은 작업실의 `.md` 응답에도 스크립트를 허용하지 않는 정책이 적용되어 그대로 표시되며, `.png` · `.mp4` · `.pdf` 응답에는 정책이 적용되지 않는다
 
-## 시험
-화면: `e2e/tests/feature/safe-html.spec.js`(F-SH-01~07, 자체 스택 — 테넌트 `safehtml-ui`, BFF 8971 · Vite 5371부터). F-SH-01 은 변환 모듈을 브라우저에서 직접 불러와 까다로운 입력 모음과 일반적인 Markdown 을 확인하고, F-SH-02~05 는 대화 · 「이미 한 요청」 · 스킬 시트 · 인스턴스 산출물 화면을 확인하며, F-SH-06 은 meta 정책과 실제 nginx(도커가 있을 때)의 헤더를, F-SH-07 은 작업실 파일 원본의 헤더를 확인한다. 명령과 증거는 `e2e/README.md` 63절과 `openspec/specs/markdown-rendering/e2e/README.md` 에 있다.
-
 ### Requirement: API 응답은 해당 주소에서 실행되는 페이지로 열리지 않는다
 시스템은 `/api` 아래의 모든 응답에 `X-Content-Type-Options: nosniff`를 추가하고, PDF · 그림(SVG 제외) · 소리 · 영상이 아니면서 경로에 별도 정책이 지정되지 않은 응답에는 스크립트 실행을 허용하지 않는 sandbox 정책(`Content-Security-Policy: sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'`)을 적용해야 한다(SHALL). 이에 따라 저장된 XML·SVG·HTML을 링크로 열어도 텍스트만 표시되는 문서로 열린다. PDF · 그림 · 소리 · 영상은 nosniff와 함께 해당 형식으로만 열려 스크립트가 실행되지 않으며, 새 탭에서 따로 열어도 표시되거나 재생된다. 화면에서 데이터를 가져오거나 이미지·동영상을 표시하는 동작은 이 정책의 영향을 받지 않고 그대로 유지된다. 에이전트가 생성한 파일 중 해당 회사의 프로세스 단계 결과에 이름이 기록된 실행의 동영상·이미지만 표시하며, 형식은 파일 이름을 기준으로 결정한다.
 
@@ -93,3 +90,6 @@ Lite 의 화면에는 사람이 직접 작성하지 않은 글이 많이 표시�
 #### Scenario: PDF · 그림 · 소리 · 영상과 경로별 정책
 - **WHEN** PDF · 그림 · 소리 · 영상 파일을 새 탭에서 따로 열거나, 작업실 원본처럼 경로에 별도 정책이 지정된 응답을 받는다
 - **THEN** PDF는 브라우저에서 열리고 영상과 소리는 재생되며, 경로에 지정된 정책은 그대로 적용된다
+
+## 시험
+화면: `e2e/tests/feature/safe-html.spec.js`(F-SH-01~07, 자체 스택 — 테넌트 `safehtml-ui`, BFF 8971 · Vite 5371부터). F-SH-01 은 변환 모듈을 브라우저에서 직접 불러와 까다로운 입력 모음과 일반적인 Markdown 을 확인하고, F-SH-02~05 는 대화 · 「이미 한 요청」 · 스킬 시트 · 인스턴스 산출물 화면을 확인하며, F-SH-06 은 meta 정책과 실제 nginx(도커가 있을 때)의 헤더를, F-SH-07 은 작업실 파일 원본의 헤더를 확인한다. 명령과 증거는 `e2e/README.md` 63절과 `openspec/specs/markdown-rendering/e2e/README.md` 에 있다.
