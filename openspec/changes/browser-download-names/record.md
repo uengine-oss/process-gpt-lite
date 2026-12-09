@@ -59,7 +59,8 @@ Playwright(Chromium)로 브라우저 자체 재생기의 ⋮ › 「다운로드
 
 ## stall-card-after-10min과 겹치는 곳
 
-- `server/lib/browser.js`: stall-card(작업 트리 `process-gpt-lite-stall-card-after-10min`, 아직 PR 없음 — 12-09 `gh pr list`)는 `WAIT` 뒤의 새 상수 · `drive`의 동작 분기 · `phase` · `waitForPage` · `vaultFirstOnWall` · `signInTurn` · `waitForUser`를 수정한다. 이번 변경은 import 두 줄, `TOOLS`의 `export` · click 줄 · required 목록, `keepDownload` · `keepDownloadFor`, `doAct`의 click(누르기 직전 한 줄), 작업 끝의 `downloadsKept` 대기만 수정한다. 수정한 줄이 맞닿는 곳은 없다(`WAIT` 뒤 삽입 부분과 `TOOLS` 사이에 변경되지 않은 줄 두 줄이 있음). 이번 변경은 `browserSteps.js` · `TaskCard.vue`를 수정하지 않는다.
+- `server/lib/browser.js`: stall-card(작업 트리 `process-gpt-lite-stall-card-after-10min`, 작업 중에는 PR이 없었고 지금은 #246)는 `WAIT` 뒤의 새 상수 · `drive`의 동작 분기 · `phase` · `waitForPage` · `vaultFirstOnWall` · `signInTurn` · `waitForUser`를 수정한다. 이번 변경은 import 두 줄, `TOOLS`의 `export` · click 줄 · required 목록, `keepDownload` · `keepDownloadFor`, `doAct`의 click(누르기 직전 한 줄), 작업 끝의 `downloadsKept` 대기만 수정한다. 수정한 줄이 맞닿는 곳은 없다(`WAIT` 뒤 삽입 부분과 `TOOLS` 사이에 변경되지 않은 줄 두 줄이 있음). 이번 변경은 `browserSteps.js` · `TaskCard.vue`를 수정하지 않는다.
+- 실제 병합 확인(12-09, `git merge-tree`): #246(stall-card)과는 `server/lib/browser.js`가 저절로 합쳐지고 `e2e/README.md`만 충돌한다. #245(header-tabs)와는 `CHANGELOG.md` · `e2e/README.md`가 충돌한다. 두 곳 모두 같은 자리에 더한 글이라 모두 남기면 된다.
 - `CHANGELOG.md` · `e2e/README.md`: §150 header-tabs · §151 stall-card · §152 이번 변경이 같은 위치(「### 수정」 맨 위, 카탈로그 끝, 「단계별 시험 수」)에 내용을 추가하므로 텍스트 충돌이 발생한다. 모두 유지하면 된다.
 
 ## 영상
