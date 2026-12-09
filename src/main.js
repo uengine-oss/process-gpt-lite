@@ -46,6 +46,8 @@ const routes = [
   { path: '/folders/:slug/v/:variation', component: () => import('./views/FoldersView.vue') },
   // 프로세스 마이닝 추천 (관리자): 반복되는 흐름 → 정식 등록
   { path: '/mining/:id?', component: () => import('./views/MiningView.vue') },
+  // 프로젝트에서 찾은 흐름(회사 프로세스 지도의 프로세스 — 위임 · 포크 · 병합 · 폴더 맡기기): 같은 화면의 프로젝트 원천
+  { path: '/mining/project/:key', component: () => import('./views/MiningView.vue') },
   // 프로세스 개선: 병목 · 가치 흐름 · 제약 · 크리티컬 패스 · 개선 실행(what-if → 새 버전) — 지도에 없는 정의 프로세스만(아래 넘기기)
   { path: '/improve/:defId?', component: () => import('./views/ImproveView.vue') },
   { path: '/process-map', component: () => import('./views/ProcessMapView.vue') },

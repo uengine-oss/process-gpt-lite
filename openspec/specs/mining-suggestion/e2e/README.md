@@ -21,3 +21,26 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/proje
 | 메인 대화에서는 보내기 도구를 제공하지 않는다 | MN-U-18 |
 
 프로젝트에서 한 일을 단계로 기록하는 부분(스펙 `handover-recording`)의 시험은 MN-U-01~06 · MN-U-14~17 · MN-U-20 · MN-I-01 · 02다.
+
+## 관리자 「마이닝」 화면의 프로젝트 건 · 원천 필터(2026-12-09 change `mining-admin-project-cases`, 승인 요청 A-1207-08)
+
+```bash
+cd server && node --test test/miningProjectFlows.test.js                                                                    # MAP-U-01~07(모델 · DB · 그래프 없음)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/miningProjectFlows.integration.test.js  # MAP-I-01~04(로컬 DB · 그래프 대역 · 실제 지도 셈)
+cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --project=feature tests/feature/mining-admin-project-cases.spec.js --workers=1   # F-MAP-01~04
+```
+
+| 스펙 시나리오 | 시험 |
+|---|---|
+| 메일 추천과 프로젝트 흐름이 한 목록에 원천 표시와 함께 보인다 | F-MAP-01(results/f-map-01-list-1280.png) · MAP-U-01~03 · 06 · MAP-I-01 |
+| 프로젝트 흐름을 열면 단계와 프로젝트 건이 보이고, 채택은 「프로세스」 탭으로 잇는다 | F-MAP-01(results/f-map-01-flow-1280.png · f-map-01-map-1280.png) · MAP-U-04 · MAP-I-01 |
+| 「프로젝트」를 끄면 예전 화면과 같다 | F-MAP-02(results/f-map-02-mail-only-1280.png) · MAP-U-06 |
+| 새로 고쳐도 필터가 그대로이고, 마지막 하나는 끌 수 없다 | F-MAP-02(results/f-map-02-reloaded-1280.png) · MAP-U-05 |
+| 「프로젝트」만 켜면 메일 쪽 「확인 필요」는 숨는다 | F-MAP-02(results/f-map-02-project-only-1280.png) · MAP-U-06 |
+| 화면을 열어도 새로 세지 않는다 | MAP-I-01 · MAP-U-07 |
+| 관리자가 아니다 | F-MAP-04(results/f-map-04-denied-1280.png) · MAP-I-02 |
+| 다른 회사의 프로젝트 건은 보이지 않는다 | MAP-I-03 |
+| 휴대폰에서 본다 | F-MAP-03(results/f-map-03-list-390-dark.png · f-map-03-flow-390-dark.png · f-map-03-cases-390-dark.png) |
+| 회사 그래프가 없다 | MAP-U-07 |
+
+고치기 전 코드(origin/main)에서 F-MAP-01은 프로젝트 흐름 줄이 없어 실패한다(results/f-map-00-before-main-1280.png · mapa-before.txt).

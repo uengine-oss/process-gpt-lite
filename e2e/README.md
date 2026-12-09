@@ -4446,3 +4446,29 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run bdn -- npx playwright test --proje
 | iOS Safari 실기기에서 `download=` 주소의 재생 · 「다운로드」를 확인한다. | — | — (Chromium 모바일 모사만) | — | ✗ |
 
 12-09 실행 결과(이 작업 트리, 자체 스택): 단위 BDN-U 11/11 · J-01~10 실제 모델 30/30(중앙값 1.2초, 최대 2.7초 — `openspec/specs/browser-handoff/e2e/results/bdn-judge-1209.json`) · F-BDN-01~05 5/5 · `vite build` 통과. 수정 전 코드(origin/main a8b9f232)에서는 5개 모두 실패했다. F-BDN-01 · 02의 카드 이름은 `["download.pdf", "가나정밀 공정 개선 노트 - 노트 스튜디오.m4a"]`였고, F-BDN-05의 재생기 「다운로드」로 받은 파일 이름은 `9555bc68-….m4a`였으며, F-BDN-04에서는 판정이 없었다(F-BDN-03은 01 · 02에서 생성한 카드에 의존하므로 단독 실행 시 앞선 카드가 없음 — `results/bdn-before-1209.txt`). 화면 증거: `openspec/specs/browser-handoff/e2e/results/bdn00-before-*` · `bdn01-*` · `bdn02-*` · `bdn03-*` · `bdn04-*`, `openspec/specs/file-download/e2e/results/bdn01-2-*` · `bdn01-3-*` · `bdn02-2-*` · `bdn05-*`.
+
+### 155. 관리자 「마이닝」 화면에도 프로젝트 건(위임 · 포크 · 병합) — 원천 필터(메일 · 프로젝트), 숫자는 켠 원천만, 프로젝트를 끄면 예전 화면 (스펙 `mining-suggestion` 「관리자 「마이닝」 화면은 프로젝트 건도 원천 표시와 함께 보이고, 원천 필터로 나눠 본다」, 변경 `openspec/changes/mining-admin-project-cases`(ADR `design.md`))
+
+근거: change 보드 승인 요청 A-1207-08 — 2026-12-09 PO 「승인」(B. 관리자 마이닝 화면에도 프로젝트 건을 원천별로 함께 보입니다). 12-07 결정 D-1207-24(관리자 화면은 메일 건만)를 넓힌다. 프로젝트 흐름은 「프로세스」 탭 지도가 이미 센 프로세스(「새로 발견」과 같은 데이터)이고, 건은 지도 셈이 읽은 사건 가운데 프로젝트 원천의 것이다. 이 화면은 새로 세거나 저장하지 않는다. 시험은 이 작업 트리의 BFF와 Vite(자기 스택, 회사 그래프는 메모리 대역), 실제 DB · 실제 지도 셈을 쓰고, 모델은 대역이다. 마이닝 서비스는 띄우지 않아 메일 추천 · 사례는 DB에 심는다. 프로젝트 기록은 서버의 `projectMining.rowOf` 그대로 심는다. 회사와 사람 이름은 가상이다(가나정밀 · 윤가람 · 정하윤).
+
+```bash
+cd server && node --test test/miningProjectFlows.test.js                                                                      # MAP-U-01~07 (모델 · DB · 그래프 없음)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/miningProjectFlows.integration.test.js    # MAP-I-01~04 (로컬 DB · 그래프 대역 · 실제 지도 셈 · 실제 경로)
+cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --project=feature tests/feature/mining-admin-project-cases.spec.js --workers=1   # F-MAP-01~04 (자기 스택 9261~ · 5661~)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 관리자 「마이닝」 목록에 메일 추천과 프로젝트 흐름이 한 목록으로(최신 순), 원천 「메일」 · 「프로젝트」 표시, 프로젝트 줄은 지도의 단계(제안 · 자동 · 관찰) · 「새로 발견」 · 가장 많은 순서 · 프로젝트 건 수 | A-1207-08 | F-MAP-01 · MAP-U-03 · 06 · MAP-I-01 | feature · 단위 · 통합 | ✅ |
+| 프로젝트 건 = 지도 셈의 사건 가운데 원천 project · project_handover, 단계의 60% 이상 · 두 단계 이상이 그 프로세스의 일이면 그 프로세스(「바로잡기」 규칙), 메일 건은 세지 않음 · 사라진 것 · 루틴은 빼고 | design | MAP-U-01 · 02 · 03 | 단위 | ✅ |
+| 프로젝트 흐름을 열면 단계 카드(사람 · 에이전트, 지도가 읽은 역할, 한 사람들, 몇 건) · 건마다 단계와 한 사람, 프로젝트 제목 · 맡긴 말은 없음, 「프로세스 탭에서 보기」 → 지도의 그 프로세스 | proposal | F-MAP-01 · MAP-U-04 · MAP-I-01 | feature · 단위 · 통합 | ✅ |
+| 원천 필터: 처음 둘 다 · 사람마다 기기에(`mining.sources.<id>`) · 새로 고쳐도 그대로 · 마지막 하나는 끌 수 없음 | proposal 위임 판단 | F-MAP-02 · MAP-U-05 | feature · 단위 | ✅ |
+| 숫자: 단추마다 원천의 흐름 · 사례 수, 옆에 켠 원천만 센 「보이는 흐름 N개 · 사례 M건」, 확인 필요(메일)는 메일이 켜졌을 때만 | proposal | F-MAP-01 · 02 · MAP-U-06 | feature · 단위 | ✅ |
+| 「프로젝트」를 끄면 예전 화면: 줄 · 순서 · 단계 · 건수가 메일 추천 목록(GET /mining/suggestions)과 같음 | proposal | F-MAP-02 · MAP-U-06 · MAP-I-04 | feature · 단위 · 통합 | ✅ |
+| 화면을 열어도 모델에 묻지 않고(`loadEvents({ ask: false })`) 그래프에 쓰지 않음, 지도가 세기 전에는 프로젝트 흐름 없음 | design | MAP-I-01 · MAP-U-07 | 통합 · 단위 | ✅ |
+| 관리자가 아니면 목록 · 프로젝트 흐름 모두 「관리자만 볼 수 있어요.」(API 403), 없는 열쇠는 404 | 지금 규칙 | F-MAP-04 · MAP-I-02 | feature · 통합 | ✅ |
+| 다른 회사의 같은 모양 프로젝트 건은 보이지 않음 | 지금 규칙 | MAP-I-03 | 통합 | ✅ |
+| 휴대폰 390 · 밤 테마에서 옆으로 넘치지 않음 | 화면 규칙 | F-MAP-03 | feature | ✅ |
+| 회사 그래프가 없으면 프로젝트 쪽은 비고 메일 쪽은 지금처럼 | design | MAP-U-07 | 단위 | ✅ |
+| 운영 규모(메일 기록이 많은 회사)에서 목록이 뜨는 시간 | design 「위험」 | — | — | ✗ |
+| 같은 일을 가리키는 메일 건 · 프로젝트 건을 한 흐름으로 묶기 | proposal 「기록만」 | — | — | ✗(범위 밖) |

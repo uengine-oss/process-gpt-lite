@@ -4587,7 +4587,16 @@
   "맡긴 사람에게 알려요 · 다시 아무도 맡지 않은 폴더가 돼요": "The person who handed it is told · the folder goes back to no one",
   "폴더 맡기기": "Folder handover",
   "새 판으로": "New version",
-  "AI 수정 중": "AI editing"
+  "AI 수정 중": "AI editing",
+  "원천": "Source",
+  "켠 원천에는 아직 반복되는 흐름이 없어요. 위에서 다른 원천도 켜 보세요.": "No recurring flows in the sources that are on yet. Turn on another source above.",
+  "프로젝트 건은 「프로세스」 탭의 회사 프로세스 지도가 찾은 흐름이에요. 프로젝트에서 맡기고(위임) · 가져가 하고(포크) · 병합한 일과 폴더 맡기기가 여러 프로젝트에서 되풀이되면 지도가 한 흐름으로 묶어요. 프로젝트 하나(또는 폴더 맡기기 하나)가 사례 하나이고, 채택은 「프로세스」 탭에서 해요.": "Project cases are flows the company process map on the Processes tab found. When work handed over (delegated), taken on (forked) and merged in projects, or folder handovers, repeat across several projects, the map groups them into one flow. One project (or one folder handover) is one case, and you adopt the flow on the Processes tab.",
+  "프로젝트에서 찾은 반복 흐름": "Recurring flow found in projects",
+  "개 단계 기록": "step records",
+  "단계마다 맡은 역할, 그 일을 한 사람, 몇 건에서 나왔는지": "Each step's role, who did it, and in how many cases it appeared",
+  "프로젝트 하나(또는 폴더 맡기기 하나)가 한 사례예요": "One project (or one folder handover) is one case",
+  "채택과 단계(관찰 · 제안 · 자동)는 「프로세스」 탭에서 정해요. 프로젝트 이름과 맡긴 말은 지도에 남지 않아 여기에도 보이지 않아요.": "Adoption and the stage (Watch · Proposal · Auto) are set on the Processes tab. Project names and the words of a request are not kept on the map, so they do not show here either.",
+  "프로세스 탭에서 보기": "Open on the Processes tab"
  },
  "patterns": [
   [
@@ -4615,12 +4624,20 @@
    "{0} file(s) changed outside the handed folder, so it can't be merged"
   ],
   [
+   "회사 프로세스 지도의 「{0}」 프로세스예요.",
+   "A 「{0}」 process on the company process map."
+  ],
+  [
    "맡은 폴더 밖의 변경 {0}개를 되돌렸어요",
    "Put back {0} change(s) outside the handed folder"
   ],
   [
    "앱에서 고친 내용이 아직 저장되지 않았어요 — {0}",
    "Changes in the app are not saved yet — {0}"
+  ],
+  [
+   "보이는 흐름 {0}개 · 사례 {1}건",
+   "Showing {0} flows · {1} cases"
   ],
   [
    "「{0}」 프로젝트를 지웠어요",
@@ -4649,6 +4666,10 @@
   [
    "{0} 폴더 메뉴 열기",
    "Open the {0} folder menu"
+  ],
+  [
+   "흐름 {0} · {1}건",
+   "{0} flows · {1} cases"
   ],
   [
    "「{0}」 메뉴",
@@ -10682,6 +10703,21 @@
    ".pms",
    "넣기",
    "Add"
+  ],
+  [
+   ".mining .src",
+   "프로젝트",
+   "Project"
+  ],
+  [
+   ".mining .srcchip",
+   "프로젝트",
+   "Project"
+  ],
+  [
+   ".mining .case .ch",
+   "프로젝트",
+   "Project"
   ]
  ],
  "따로 관리되는 폴더 · 링크 · git 제어 파일": "Folders managed on their own · links · git control files",

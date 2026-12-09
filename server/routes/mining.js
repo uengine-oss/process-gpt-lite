@@ -2,6 +2,7 @@
 import express from 'express'
 import * as M from '../lib/mining/service.js'
 import * as Talk from '../lib/mining/talk.js'
+import * as PF from '../lib/mining/projectFlows.js'
 import { q, eachTenant } from '../lib/supa.js'
 import { canSeeInstance, getInstance } from '../lib/processes.js'
 import { mainThread, addMessage } from '../lib/store.js'
@@ -49,6 +50,15 @@ export function miningRoutes(auth) {
   // a case id contains ':', so it is not a path segment)
   r.get('/mining/unclassified', auth, h(async (req) => { await admin(req); return M.unclassified() }))
   r.post('/mining/cases/category', auth, h((req) => M.setCategory(req.user, req.body?.case_id, req.body?.category)))
+  // the project side of the same screen (change mining-admin-project-cases): the company map's processes that project work fell under — what
+  // the 「프로세스」 tab's 「새로 발견」 reads, nothing counted anew (lib/mining/projectFlows.js). Admins only, as the rest of this screen
+  r.get('/mining/project-flows', auth, h(async (req) => { await admin(req); return PF.projectFlows() }))
+  r.get('/mining/project-flows/:key', auth, h(async (req) => {
+    await admin(req)
+    const f = await PF.projectFlow(req.params.key)
+    if (!f) throw Object.assign(new Error(L('프로젝트 흐름을 찾지 못했어요.', "I couldn't find that project flow.")), { status: 404 })
+    return f
+  }))
   r.get('/mining/suggestions/:id', auth, h(async (req) => {
     await admin(req)
     const s = await M.get(req.params.id)

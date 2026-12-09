@@ -1,8 +1,11 @@
 <script setup>
 // 프로세스 마이닝 추천 (관리자)
-//   /mining        반복되는 흐름 추천 목록
+//   /mining        반복되는 흐름 추천 목록 — 메일 건(마이닝 서비스의 추천)과 프로젝트 건(회사 프로세스 지도가 찾은 흐름: 위임 · 포크 · 병합 ·
+//                  폴더 맡기기, server lib/mining/projectFlows.js)을 한 목록에 원천 표시와 함께, 원천 필터로 나눠 본다(components/mining/sources.js —
+//                  기본 둘 다 켬, 사람마다 기억, 숫자는 켠 원천만. change mining-admin-project-cases)
 //   /mining/:id    찾은 흐름(단계·역할·도구·스킬·빈도·사례)과 결정(정식 등록 / 보류), 등록된 정의
 //                  단계마다 필수·옵션(빈도 초안 / 관리자 확정), 새 사례 제안, 관리자와의 대화(lib/mining/talk.js)
+//   /mining/project/:key  프로젝트에서 찾은 흐름: 단계 · 사례(건마다 단계와 그 일을 한 사람). 채택은 「프로세스」 탭에서
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { safeMarkdown } from '../safeMarkdown.js'
 import { useRoute, useRouter } from 'vue-router'
@@ -10,6 +13,7 @@ import TopBar from '../components/TopBar.vue'
 import Icon from '../components/Icon.vue'
 import BpmnView from '../components/BpmnView.vue'
 import FlowStep from '../components/mining/FlowStep.vue'
+import { SOURCES, readSources, saveSources, toggleSource, rowsOf, shownRows, totals } from '../components/mining/sources.js'
 import { useApp } from '../stores/app.js'
 import { api } from '../api.js'
 
@@ -17,7 +21,32 @@ const app = useApp()
 const route = useRoute()
 const router = useRouter()
 const id = computed(() => route.params.id || '')
+// a project flow's page: its key on the company map (process:… · said:…)
+const pkey = computed(() => route.params.key || '')
 const list = ref([])
+// 프로젝트 건: the company map's processes that project work fell under (GET /mining/project-flows) · one of them opened
+const pflows = ref([])
+const pf = ref(null)
+// 원천 필터: which sources are on — kept per person on this device (mining.sources.<user id>); both until the person changes it
+const uid = computed(() => app.me?.user?.id || '')
+const on = ref(new Set(SOURCES))
+const srcText = { mail: '메일', project: '프로젝트' }
+const rows = computed(() => rowsOf(list.value, pflows.value))
+const shown = computed(() => shownRows(rows.value, on.value))
+const n = computed(() => totals(rows.value, on.value))
+function flip(k) {
+  const next = toggleSource(on.value, k)
+  if (next.size === on.value.size && [...next].every((x) => on.value.has(x))) return
+  on.value = saveSources(localStorage, uid.value, next)
+}
+// the map's stages (ProcessMapView LADDER) as this list colours them: 제안 like a recommendation, 자동 like a registered one, 관찰 like one on hold
+const mapText = { suggested: '제안', adopted: '자동', paused: '관찰' }
+const mapClass = { suggested: 'suggested', adopted: 'registered', paused: 'held' }
+const stText = (x) => (x.source === 'project' ? mapText[x.status] || x.status : statusText[x.status])
+const stClass = (x) => (x.source === 'project' ? mapClass[x.status] || 'suggested' : x.status)
+// a project case's people, in the order they came in (the person, then their agent — as the map records them)
+const peopleOf = (c) => [...new Set((c.steps || []).map((e) => e.who).filter(Boolean))].join(' · ')
+const pfAuto = computed(() => (pf.value ? Math.round((pf.value.agent_share || 0) * 100) : 0))
 const s = ref(null)
 const def = ref(null)
 const busy = ref('')
@@ -59,18 +88,24 @@ const moreSteps = computed(() => {
 const statusText = { suggested: '추천', registered: '정식 등록됨', held: '보류' }
 const fmt = (d) => new Date(d).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' })
 const span = computed(() => s.value ? `${fmt(s.value.pattern.first_seen)} ~ ${fmt(s.value.pattern.last_seen)}` : '')
+const pfSpan = computed(() => pf.value ? `${fmt(pf.value.first_seen)} ~ ${fmt(pf.value.last_seen)}` : '')
+const dur = (m) => (m >= 60 ? `${Math.round(m / 6) / 10}시간` : `${m}분`)
 const auto = computed(() => s.value ? Math.round((s.value.pattern.automation_rate || 0) * 100) : 0)
 
 async function load() {
   err.value = ''
   try {
-    if (id.value) {
+    if (pkey.value) {
+      pf.value = await api(`/mining/project-flows/${encodeURIComponent(pkey.value)}`)
+    } else if (id.value) {
       s.value = await api(`/mining/suggestions/${id.value}`)
       talk.value = await api(`/mining/suggestions/${id.value}/talk`).catch(() => [])
       def.value = s.value.proc_def_id ? await api(`/processes/${encodeURIComponent(s.value.proc_def_id)}`).catch(() => null) : null
     } else {
       list.value = await api('/mining/suggestions')
       ask.value = await api('/mining/unclassified').catch(() => ({ cases: [], categories: [] }))
+      // (no company map — Ontological not connected — or it could not be read: the mail side alone, as before)
+      pflows.value = await api('/mining/project-flows').catch((e) => { if (e.status === 403) throw e; return [] })
     }
   // (the admin-only refusal is a 403, in whichever language its message is)
   } catch (e) { if (e.status === 403) denied.value = true; else err.value = e.message }
@@ -178,7 +213,9 @@ async function togglePreview() {
 const defSteps = computed(() => (def.value?.steps || []).filter((x) => x.kind === 'human' || x.kind === 'agent'))
 let timer
 watch(() => s.value?.status, (v) => { clearInterval(timer); if (v === 'registered') timer = setInterval(() => api(`/mining/suggestions/${id.value}`).then((r) => { s.value = r }).catch(() => {}), 6000) })
-watch(id, () => { previewOpen.value = false; previewToken.value = ''; load() })
+watch([id, pkey], () => { previewOpen.value = false; previewToken.value = ''; load() })
+// (the account is known before the choice is read: never a list kept under no one's name)
+watch(uid, (u) => { if (u) on.value = readSources(localStorage, u) }, { immediate: true })
 onMounted(async () => {
   app.mode = 'mining'
   if (!app.me) app.me = await api('/me').catch(() => null)
@@ -194,22 +231,30 @@ onMounted(async () => {
         <p v-if="denied" class="first glass">관리자만 볼 수 있어요.</p>
 
         <!-- 목록 -->
-        <template v-else-if="!id">
+        <template v-else-if="!id && !pkey">
           <div class="head">
             <h1>프로세스 마이닝</h1>
             <span class="sub">사람과 에이전트가 주고받은 인계 기록에서 반복되는 흐름을 찾아 정식 프로세스로 추천해요.</span>
             <span class="sp" />
             <button class="hbtn glass press" :disabled="busy === 'scan'" @click="rescan"><Icon name="refresh" :size="15" /> {{ busy === 'scan' ? '찾는 중…' : '지금 다시 찾기' }}</button>
           </div>
+          <!-- 원천 필터: 메일 · 프로젝트(기본 둘 다), 단추마다 그 원천의 흐름 · 사례 수, 오른쪽은 켠 원천만 센 수 -->
+          <div class="srcbar" role="group" aria-label="원천" data-testid="mining-sources">
+            <button v-for="k in SOURCES" :key="k" class="srcchip press" :class="[k, { on: on.has(k) }]" :aria-pressed="on.has(k)" :data-testid="`mining-source-${k}`" @click="flip(k)">
+              <Icon v-if="on.has(k)" name="check" :size="13" />{{ srcText[k] }}<small>흐름 {{ n[k].groups }} · {{ n[k].cases }}건</small>
+            </button>
+            <span class="tot" data-testid="mining-total">보이는 흐름 {{ n.shown.groups }}개 · 사례 {{ n.shown.cases }}건</span>
+          </div>
           <p v-if="err" class="err" role="alert">{{ err }}</p>
-          <p v-if="!list.length && !err" class="first glass">아직 반복되는 흐름이 없어요. 같은 일이 몇 번 더 쌓이면 여기에 추천이 나와요.</p>
-          <button v-for="x in list" :key="x.id" class="row glass press" @click="router.push(`/mining/${x.id}`)">
-            <span class="st" :class="x.status">{{ statusText[x.status] }}</span>
-            <b>{{ x.name }}</b>
-            <small>{{ (x.steps || []).join(' → ') }}</small>
+          <p v-if="!shown.length && !err" class="first glass">{{ rows.length ? '켠 원천에는 아직 반복되는 흐름이 없어요. 위에서 다른 원천도 켜 보세요.' : '아직 반복되는 흐름이 없어요. 같은 일이 몇 번 더 쌓이면 여기에 추천이 나와요.' }}</p>
+          <button v-for="x in shown" :key="`${x.source}:${x.id}`" class="row glass press" :class="x.source" data-testid="mining-row" :data-source="x.source" @click="router.push(x.to)">
+            <span class="st" :class="stClass(x)">{{ stText(x) }}</span>
+            <span class="src" :class="x.source">{{ srcText[x.source] }}</span>
+            <b><span class="nmt">{{ x.name }}</span><i v-if="x.fresh" class="newtag">새로 발견</i></b>
+            <small>{{ x.steps.join(' → ') }}</small>
             <span class="n">{{ x.case_count }}건<i v-if="x.proposal_count" class="newdot" :title="`새 사례 ${x.proposal_count}건이 제안으로 와 있어요`">+{{ x.proposal_count }}</i></span>
           </button>
-          <section v-if="ask.cases.length" class="askbox">
+          <section v-if="on.has('mail') && ask.cases.length" class="askbox">
             <h2>확인 필요 <small>어떤 업무인지 알려 주시면 다음 찾기부터 그 업무로 묶여요</small></h2>
             <div v-for="c in ask.cases" :key="c.case_id" class="arow glass">
               <b>{{ c.subject || c.case_id }}</b>
@@ -232,7 +277,56 @@ onMounted(async () => {
               단계 빈도는 필수·옵션의 초안이에요. 추천을 열어 대화로 근거를 묻고 필수·옵션과 사례의 소속을 고쳐 확정해요.
               한 번 보인 추천과 정식 등록·보류한 프로세스는 관리자가 정하기 전에는 바뀌지 않아요. 같은 업무의 새 사례는 제안으로 와요.
               팀 공유는 공유한 문서(평면도·제안서·견적서)로 검토 단계 이름이 정해지고, 문서가 없을 때만 받는 사람의 역할로 정해져요.</p>
+            <p v-if="on.has('project')">프로젝트 건은 「프로세스」 탭의 회사 프로세스 지도가 찾은 흐름이에요. 프로젝트에서 맡기고(위임) · 가져가 하고(포크) · 병합한 일과 폴더 맡기기가
+              여러 프로젝트에서 되풀이되면 지도가 한 흐름으로 묶어요. 프로젝트 하나(또는 폴더 맡기기 하나)가 사례 하나이고, 채택은 「프로세스」 탭에서 해요.</p>
           </details>
+        </template>
+
+        <!-- 프로젝트에서 찾은 흐름(회사 프로세스 지도의 제안): 단계 · 사례. 정식 등록 대신 「프로세스」 탭으로 -->
+        <template v-else-if="pkey && pf">
+          <button class="back press" @click="router.push('/mining')"><Icon name="back" :size="16" /> 프로세스 마이닝</button>
+          <div class="hero">
+            <span class="badge">프로젝트에서 찾은 반복 흐름</span>
+            <span class="st" :class="mapClass[pf.status] || 'suggested'">{{ mapText[pf.status] || pf.status }}</span>
+            <i v-if="pf.fresh" class="newtag">새로 발견</i>
+            <h1 class="serif">{{ pf.name }}</h1>
+            <p v-if="pf.summary" class="sum">{{ pf.summary }}</p>
+            <div class="stats">
+              <span><b>{{ pf.case_count }}</b>건 반복</span>
+              <span><b>{{ pf.step_count }}</b>개 단계 기록</span>
+              <span>에이전트 처리 <b>{{ pfAuto }}</b>%</span>
+              <span>{{ pfSpan }}</span>
+            </div>
+          </div>
+          <section>
+            <h2>찾은 흐름 <small>단계마다 맡은 역할, 그 일을 한 사람, 몇 건에서 나왔는지</small></h2>
+            <ol class="flow">
+              <template v-for="(c, k) in pf.cards" :key="c.activity">
+                <li v-if="k" class="arr" aria-hidden="true">›</li>
+                <li class="slot"><FlowStep :x="c" :no="k + 1" :total="pf.case_count" :i="k" /></li>
+              </template>
+            </ol>
+          </section>
+          <section>
+            <h2>실제 처리 사례 <small>프로젝트 하나(또는 폴더 맡기기 하나)가 한 사례예요</small></h2>
+            <div class="cases">
+              <div v-for="c in pf.cases" :key="c.case_id" class="case glass" data-testid="mining-project-case">
+                <div class="ch"><b>{{ c.kind === 'handover' ? '폴더 맡기기' : '프로젝트' }}</b><span class="when">{{ fmt(c.first) }} · {{ dur(c.minutes) }}</span></div>
+                <small class="subj">{{ peopleOf(c) }}</small>
+                <div class="trail">
+                  <span v-for="(e, k) in c.steps" :key="k" class="dot" :class="{ agent: e.agent }" :title="`${e.activity} · ${e.who}`">{{ e.activity }}</span>
+                </div>
+              </div>
+            </div>
+          </section>
+          <div class="decide pnote glass">
+            <div class="dt">
+              <b>회사 프로세스 지도의 「{{ mapText[pf.status] || pf.status }}」 프로세스예요.</b>
+              <small>채택과 단계(관찰 · 제안 · 자동)는 「프로세스」 탭에서 정해요. 프로젝트 이름과 맡긴 말은 지도에 남지 않아 여기에도 보이지 않아요.</small>
+            </div>
+            <button class="go press" data-testid="mining-open-map" @click="router.push(`/process-map?proc=${encodeURIComponent(pf.key)}`)">프로세스 탭에서 보기</button>
+          </div>
+          <p v-if="err" class="err">{{ err }}</p>
         </template>
 
         <!-- 한 추천 -->
@@ -416,7 +510,24 @@ h1 { margin: 0; font-size: 30px; font-weight: 500; letter-spacing: -0.02em; }
 .rule summary { cursor: pointer; }
 .rule p { margin: 8px 0 0; line-height: 1.6; }
 .first { border-radius: 22px; padding: 36px; text-align: center; color: var(--text-secondary); }
-.row { width: 100%; display: grid; grid-template-columns: 96px 220px 1fr 60px; gap: 14px; align-items: center; text-align: left; padding: 14px 18px; border-radius: 20px; margin-bottom: 8px; }
+.row { width: 100%; display: grid; grid-template-columns: 96px 76px 220px 1fr 60px; gap: 14px; align-items: center; text-align: left; padding: 14px 18px; border-radius: 20px; margin-bottom: 8px; }
+/* 이름은 말줄임, 「새로 발견」 표시는 늘 보이게 */
+.row > b { min-width: 0; display: flex; align-items: center; }
+.row > b .nmt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row > b .newtag { flex: none; }
+/* 프로젝트 흐름의 안내 줄: 정할 것이 없으니 붙어 다니지 않고, 휴대폰에서는 글 아래에 단추 */
+.decide.pnote { position: static; }
+@media (max-width: 720px) { .decide.pnote { flex-direction: column; align-items: stretch; padding: 16px; } .decide.pnote .go { width: 100%; } }
+/* 원천: 메일 · 프로젝트 — 목록의 표시와 필터 단추가 같은 색 */
+.src { display: inline-flex; align-items: center; justify-content: center; height: 22px; padding: 0 9px; border-radius: 11px; font-size: 12px; width: fit-content; border: 1px solid var(--hairline); color: var(--text-secondary); }
+.src.project { border-color: rgba(161 208 255 / .45); color: var(--color-info); }
+.newtag { font-style: normal; margin-left: 8px; font-size: 11.5px; padding: 1px 7px; border-radius: 8px; background: var(--color-attention); color: #fff; font-weight: 500; vertical-align: 2px; }
+.srcbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -6px 0 14px; }
+.srcchip { height: 36px; padding: 0 14px; border-radius: 18px; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--hairline); background: transparent; color: var(--text-secondary); }
+.srcchip small { font-size: 12.5px; color: var(--text-tertiary); }
+.srcchip.on { background: var(--ink); color: var(--ink-inverse); border-color: transparent; }
+.srcchip.on small { color: inherit; opacity: .75; }
+.srcbar .tot { margin-left: auto; font-size: 13px; color: var(--text-secondary); }
 .row small { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .n { text-align: right; color: var(--text-secondary); }
 /* 확인 필요: 어느 업무인지 가리지 못한 사례 — 관리자가 업무 범주를 정한다 */
@@ -496,9 +607,11 @@ code { font-size: 11.5px; padding: 1px 6px; border-radius: 6px; background: rgba
 .tr.th { border-top: 0; font-size: 12.5px; color: var(--text-tertiary); }
 /* 휴대폰: 목록은 상태·이름·건수 한 줄 + 단계 아랫줄, 제목은 낱말 단위로, 사례는 한 칸, 등록된 정의 표는 행마다 두 줄 */
 @media (max-width: 720px) {
-  .row { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'st nm n' 'fl fl fl'; gap: 6px 10px; padding: 12px 16px; }
+  .row { grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: 'st src nm n' 'fl fl fl fl'; gap: 6px 10px; padding: 12px 16px; }
   .row > .st { grid-area: st; }
-  .row > b { grid-area: nm; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row > .src { grid-area: src; }
+  .srcbar .tot { margin-left: 0; width: 100%; }
+  .row > b { grid-area: nm; }
   .row > small { grid-area: fl; }
   .row > .n { grid-area: n; white-space: nowrap; }
   .hero h1 { font-size: 28px; word-break: keep-all; overflow-wrap: anywhere; }
