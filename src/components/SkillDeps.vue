@@ -10,30 +10,31 @@ const props = defineProps({
   deps: { type: Object, default: null },        // {state: 'ok' | 'unknown', calls: [{name, why, state, where}]} · null while it reads
   checked: { type: Object, default: null },     // Set of the names checked beside it (a 'here' one shows whether it goes along)
 })
-const emit = defineEmits(['check'])
+// away: one of the ways was taken — the page goes elsewhere (a sheet holding this closes)
+const emit = defineEmits(['check', 'away'])
 const router = useRouter()
 const app = useApp()
 function fromPc(name) {
-  app.prefill = `내 PC 에 있는 「${name}」 스킬을 찾아서 Lite 에 등록해줘`
-  router.push('/chat')
+  emit('away')
+  router.push('/chat').then(() => { app.prefill = `내 PC 에 있는 「${name}」 스킬을 찾아서 Lite 에 등록해줘` })
 }
 function fromChat(name) {
-  app.prefill = `「${name}」 스킬 만들어줘 — 하는 일: `
-  router.push('/chat')
+  emit('away')
+  router.push('/chat').then(() => { app.prefill = `「${name}」 스킬 만들어줘 — 하는 일: ` })
 }
-const upload = () => router.push({ path: '/settings/skills', query: { add: '1' } })
+const upload = () => { emit('away'); router.push({ path: '/settings/skills', query: { add: '1' } }) }
 </script>
 
 <template>
   <div class="deps" data-test="skill-deps" :data-state="deps ? deps.state : 'reading'">
-    <small v-if="!deps" class="reading"><span class="spin" /> 다른 스킬을 부르는지 살피는 중…</small>
+    <small v-if="!deps" class="reading"><span class="spin" /> 다른 스킬을 부르는지 확인하고 있어요…</small>
     <template v-else>
       <small v-if="deps.state === 'unknown'" class="unk" data-test="skill-deps-unknown">다른 스킬을 부르는지 확인하지 못했어요 — 등록은 할 수 있어요</small>
       <small v-else-if="!deps.calls.length" class="none" data-test="skill-deps-none">다른 스킬을 부르지 않아요</small>
       <div v-for="c in deps.calls" :key="c.name" class="dep" :class="c.state" data-test="skill-dep" :data-dep="c.name" :data-dep-state="c.state">
         <span class="dn">부르는 스킬 <b data-no-i18n>{{ c.name }}</b></span>
         <span v-if="c.state === 'here'" class="tag here">
-          <label><input type="checkbox" :checked="checked?.has(c.name)" data-test="skill-dep-here" @change="emit('check', c.name, $event.target.checked)" /> 같은 폴더에 있어요 — 함께 등록</label>
+          <label><input type="checkbox" :checked="checked?.has(c.name)" data-test="skill-dep-here" @change="emit('check', c.name, $event.target.checked)" /> 같은 폴더에 있어요 — 함께 등록해요</label>
         </span>
         <span v-else-if="c.state === 'have'" class="tag have" data-test="skill-dep-have">이미 있어요 · {{ c.where === 'mine' ? '내 스킬' : '회사 스킬' }}</span>
         <template v-else>
@@ -46,7 +47,7 @@ const upload = () => router.push({ path: '/settings/skills', query: { add: '1' }
         </template>
         <small v-if="c.why" class="why" data-no-i18n>“{{ c.why }}”</small>
       </div>
-      <small v-if="deps.calls.some((c) => c.state === 'missing')" class="fine" data-test="skill-deps-missing-note">빠진 스킬이 있어도 등록할 수 있어요 — 스킬 목록에 「필요한 스킬 {{ deps.calls.filter((c) => c.state === 'missing').length }}개 없음」으로 남아요</small>
+      <small v-if="deps.calls.some((c) => c.state === 'missing')" class="fine" data-test="skill-deps-missing-note">빠진 스킬이 있어도 등록할 수 있어요 — 스킬 목록에 「필요한 스킬 {{ deps.calls.filter((c) => c.state === 'missing').length }}개 없음」으로 표시돼요</small>
     </template>
   </div>
 </template>

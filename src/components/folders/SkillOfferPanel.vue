@@ -62,7 +62,8 @@ const checkedNames = computed(() => new Set((view.value?.skills || []).filter((s
 const missingOf = (dir) => (deps.value[dir]?.calls || []).filter((c) => c.state === 'missing').map((c) => ({ name: c.name, why: c.why }))
 
 async function register(replaceDir = null) {
-  const list = (view.value?.skills || []).filter((s) => (replaceDir ? s.dir === replaceDir : checked.value.has(s.dir)) && can(s))
+  // (replaceDir: one skill's dir — '' is the folder's top, so it is told from null, never by truthiness)
+  const list = (view.value?.skills || []).filter((s) => (replaceDir !== null ? s.dir === replaceDir : checked.value.has(s.dir)) && can(s))
   if (!list.length || busy.value) return
   busy.value = 'register'
   const out = { ...results.value }
@@ -97,8 +98,8 @@ defineExpose({ load })
     <p v-if="err" class="bad" role="alert">{{ err }}</p>
     <p v-else-if="!view" class="fine">살피는 중…</p>
     <template v-else>
-      <p v-if="!view.skills.length" class="fine" data-test="skill-offer-none">이 폴더에는 SKILL.md 가 없어요 — SKILL.md 가 있어야 스킬이 돼요. 채팅에서 「○○ 스킬 만들어줘」로 만들 수 있어요.</p>
-      <p v-else class="fine">고른 폴더만 스킬이 돼요 · 처음에는 나만 쓰는 「내 스킬」이고, 원래 폴더는 그대로예요</p>
+      <p v-if="!view.skills.length" class="fine" data-test="skill-offer-none">이 폴더에는 SKILL.md 가 없어요 — SKILL.md 가 있어야 스킬이 돼요. 채팅에서 「○○ 스킬 만들어줘」라고 하면 만들 수 있어요.</p>
+      <p v-else class="fine">고른 폴더만 스킬이 돼요 · 처음에는 나만 쓰는 「내 스킬」로 등록되고, 원래 폴더는 그대로예요</p>
       <div v-for="s in view.skills" :key="s.dir" class="sk" :class="{ off: !can(s) }" data-test="skill-offer-item" :data-dir="s.dir" :data-name="s.name">
         <label class="top">
           <input type="checkbox" :checked="checked.has(s.dir)" :disabled="!can(s) || !!busy || !view.canRegister" data-test="skill-offer-check" @change="toggle(s, $event.target.checked)" />
@@ -108,7 +109,7 @@ defineExpose({ load })
         <p v-if="s.description" class="desc" data-no-i18n>{{ s.description }}</p>
         <small class="meta"><span>위치 <span data-no-i18n>{{ where(s) }}</span></span><span>파일 {{ s.files }}개 · {{ fmtSize(s.bytes) }}</span></small>
         <small v-if="s.scripts?.length" class="warn" data-test="skill-offer-scripts">스크립트 · 실행 파일 {{ s.scripts.length }}개 — <span data-no-i18n>{{ s.scripts.slice(0, 4).join(', ') }}</span>{{ s.scripts.length > 4 ? ' …' : '' }} · 이 스킬을 쓰는 에이전트가 실행할 수 있어요</small>
-        <small v-if="s.runs?.length" class="warn" data-test="skill-offer-runs">스스로 실행하는 설정(front matter) — <span data-no-i18n>{{ s.runs.join(', ') }}</span></small>
+        <small v-if="s.runs?.length" class="warn" data-test="skill-offer-runs">자동으로 실행하는 설정(front matter) — <span data-no-i18n>{{ s.runs.join(', ') }}</span></small>
         <small v-if="s.problem" class="bad" data-test="skill-offer-problem" :data-problem="s.problem">{{ PROBLEM[s.problem] || s.problem }}</small>
         <!-- a name that is taken (or one only the person can give): another name, or the new content into that skill -->
         <div v-if="!s.registered && !results[s.dir]?.ok && (s.taken || s.problem === 'bad_name' || results[s.dir]?.code === 'name_taken')" class="taken" data-test="skill-offer-taken">
@@ -125,7 +126,7 @@ defineExpose({ load })
         <SkillDeps v-if="checked.has(s.dir) && can(s)" :deps="deps[s.dir] || null" :checked="checkedNames" @check="checkByName" />
       </div>
       <div v-if="view.canRegister && left.length" class="ft">
-        <label class="share" data-test="skill-offer-share"><input v-model="share" type="checkbox" :disabled="!!busy" /> <span><b>회사에 공유</b><small>체크하면 회사 모든 사람의 에이전트가 이 스킬을 써요 · 바꾸기는 작성자와 담당자만 반영해요</small></span></label>
+        <label class="share" data-test="skill-offer-share"><input v-model="share" type="checkbox" :disabled="!!busy" /> <span><b>회사에 공유</b><small>체크하면 회사의 모든 에이전트가 이 스킬을 써요 · 변경 사항은 작성자와 담당자만 반영해요</small></span></label>
         <span class="sp" />
         <template v-if="!all">
           <button type="button" class="pill-btn" data-test="skill-offer-never" :disabled="!!busy" @click="dismiss(true)">이 폴더는 묻지 않기</button>
@@ -171,12 +172,15 @@ defineExpose({ load })
 .share small { font-size: 12px; color: var(--text-secondary); line-height: 1.45; word-break: keep-all; }
 .sp { flex: 1; }
 .ft > button { height: 38px; padding: 0 14px; white-space: nowrap; }
+/* (a chat card is narrower: 「회사에 공유」 on its own line, the buttons together under it) */
+.sop.card .share { flex-basis: 100%; }
 .dark-btn { background: var(--ink); color: var(--ink-inverse); }
 .dark-btn:disabled { opacity: .45; }
 :root[data-theme="dark"] .warn, :root[data-theme="dark"] .taken small { color: #ffb870; }
 :root[data-theme="dark"] .done { color: #7fd8a3; }
 @media (max-width: 760px) {
   .ft { flex-direction: column; align-items: stretch; }
+  .share { flex: none; }
   .ft .sp { display: none; }
   .ft > button { width: 100%; }
 }

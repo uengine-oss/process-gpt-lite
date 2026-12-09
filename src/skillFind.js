@@ -3,6 +3,7 @@
 // named SKILL.md is a skill, the files of its folder are its files, and its front matter's SHAPE says what it is called and whether an agent
 // can use it — nothing reads what the text means. Which other skills it calls is the model's reading (server lib/folders/skillDeps.js).
 // Plain functions: no page, no request (test/folderSkill.test.js).
+import { splitFrontMatter } from './frontMatter.js'
 
 // a skill's size — a run's proposal's (server lib/localAgents/pcTools.js SKILL_MAX_FILES · SKILL_MAX_BYTES)
 export const SKILL_MAX_FILES = 300
@@ -18,24 +19,14 @@ export function skillName(v) {
   const n = String(v ?? '').normalize('NFC').trim().replace(/\s+/g, '-').slice(0, 64)
   return /^[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(n) ? n : null
 }
-// one value of the front matter: on its line, or a YAML block (`key: >` · `key: |`) on the indented lines below it
-function frontValue(head, key) {
-  const lines = head.split('\n')
-  const i = lines.findIndex((l) => l.startsWith(`${key}:`))
-  if (i < 0) return ''
-  const first = lines[i].slice(key.length + 1).trim()
-  if (first && !/^[>|][-+]?$/.test(first)) return first.replace(/^["']|["']$/g, '')
-  const block = []
-  for (const l of lines.slice(i + 1)) { if (l.trim() && !/^\s/.test(l)) break; block.push(l.trim()) }
-  return block.join(' ').trim()
-}
-// → {name, description, problem: 'no_front' | 'no_description' | 'bad_name' | null} (the server's frontOf)
+// → {name, description, problem: 'no_front' | 'no_description' | 'bad_name' | null} (the server's frontOf) — the front matter read by the
+// page's own reader (src/frontMatter.js — the file view's: `---` on the first line, a closing line, top-level keys)
 export function frontOf(text, dirName = '') {
-  const md = String(text ?? '').replace(/^﻿/, '').replace(/\r\n?/g, '\n')
-  const m = /^---\n([\s\S]*?)\n---[ \t]*(\n|$)/.exec(md)
-  if (!m) return { name: skillName(dirName) || '', description: '', problem: 'no_front' }
-  const name = skillName(frontValue(m[1], 'name')) || skillName(dirName) || ''
-  const description = clip(frontValue(m[1], 'description'), 300)
+  const { meta } = splitFrontMatter(String(text ?? '').replace(/\r\n?/g, '\n'))
+  if (!meta) return { name: skillName(dirName) || '', description: '', problem: 'no_front' }
+  const get = (k) => String(meta.find(([key]) => key === k)?.[1] ?? '')
+  const name = skillName(get('name')) || skillName(dirName) || ''
+  const description = clip(get('description'), 300)
   return { name, description, problem: !description ? 'no_description' : !name ? 'bad_name' : null }
 }
 // keys of a front matter that make the skill run things by itself (hooks, tools approved without asking — server kit-places.json

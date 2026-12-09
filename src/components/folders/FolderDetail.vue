@@ -154,8 +154,8 @@ async function load() {
     if (pcBridge()?.list) refreshPcFolders()
     if (seatBridge()?.kept) pcKept.value = await seatBridge().kept(f.id).catch(() => [])
     if (f.kind === 'skill') skill.value = await F.skillInfo(props.slug).catch(() => null)
-    // (asked once per new SKILL.md — kept open while the person chose the menu's 「스킬로 등록」)
-    if (f.kind === 'managed' && !offer.value?.all && can('editor')) {
+    // (asked once per new SKILL.md; a band already open stays as it is — what was registered in it is said there)
+    if (f.kind === 'managed' && !offer.value && can('editor')) {
       const o = await F.skillOffer(props.slug).catch(() => null)
       offer.value = o?.ask ? { all: false, n: o.skills.length, key: o.skills.map((x) => x.dir).join('|') } : null
     }
@@ -466,7 +466,7 @@ const openTrash = () => { more.value = null; router.push({ path: '/folders', que
 const registerSkills = () => { more.value = null; offer.value = { all: true, key: String(Date.now()) } }
 function offerClosed(how) {
   offer.value = null
-  if (how === 'never') say('이 폴더는 다시 묻지 않아요 — ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요')
+  if (how === 'never') say('이 폴더는 등록할지 다시 묻지 않아요 — ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요')
   else if (how === 'later') say('나중에 — ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요')
   load()
 }

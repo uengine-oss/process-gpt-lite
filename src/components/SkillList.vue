@@ -83,7 +83,7 @@ async function pickedZip(e) {
   reading.value = 'ZIP 을 여는 중…'
   try { const r = await rulesNow(); sheetScan.value = { scan: await readZip(file), rules: r } } catch (x) { err.value = x.message } finally { reading.value = '' }
 }
-function fromChat() { addMenu.value = false; app.prefill = '스킬 만들어줘 — 하는 일: '; router.push('/chat') }
+function fromChat() { addMenu.value = false; router.push('/chat').then(() => { app.prefill = '스킬 만들어줘 — 하는 일: ' }) }
 function registered(r) {
   sheetScan.value = null
   note.value = `스킬로 등록했어요 — ${r.names.join(', ')}`
@@ -118,11 +118,11 @@ async function remove() {
 <template>
   <div v-if="!name">
     <div class="caprow">
-      <p class="cap" data-test="skill-list-cap">스킬 {{ count }}개 · 스킬 폴더나 ZIP 을 올리거나, 채팅에서 "○○ 스킬 만들어줘"로 추가해요.</p>
+      <p class="cap" data-test="skill-list-cap">스킬 {{ count }}개 · 스킬 폴더나 ZIP 을 올리거나, 채팅에서 "○○ 스킬 만들어줘"라고 해서 추가해요.</p>
       <div class="addwrap">
         <button class="add press" data-test="skill-add" :aria-expanded="addMenu" aria-haspopup="menu" @click="addMenu = !addMenu"><Icon name="plus" :size="15" /> 스킬 추가</button>
         <div v-if="addMenu" class="addmenu glass" role="menu" data-test="skill-add-menu">
-          <button v-if="canPickDir" class="mi press" role="menuitem" data-test="skill-add-folder" @click="choose(dirInput)"><b>폴더 고르기</b><small>SKILL.md 가 든 스킬 폴더(여러 스킬이 든 .claude/skills 도)</small></button>
+          <button v-if="canPickDir" class="mi press" role="menuitem" data-test="skill-add-folder" @click="choose(dirInput)"><b>폴더 고르기</b><small>SKILL.md 가 있는 스킬 폴더(여러 스킬이 있는 .claude/skills 도)</small></button>
           <button class="mi press" role="menuitem" data-test="skill-add-zip" @click="choose(zipInput)"><b>ZIP 고르기</b><small>스킬 폴더를 묶은 ZIP — 이 화면에서 풀어 확인해요</small></button>
           <button class="mi press" role="menuitem" data-test="skill-add-chat" @click="fromChat"><b>채팅으로 만들기</b><small>"○○ 스킬 만들어줘"라고 하면 초안을 만들어 드려요</small></button>
         </div>
@@ -211,9 +211,9 @@ async function remove() {
 .li { display: flex; align-items: center; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--hairline); text-align: left; }
 .li:last-child { border-bottom: 0; }
 .main { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.main b { font-weight: 450; display: flex; gap: 8px; align-items: center; word-break: break-all; }
+.main b { font-weight: 450; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; word-break: break-all; }
 .main small { color: var(--text-secondary); font-size: 13px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.tag { font-size: 11.5px; padding: 2px 8px; border-radius: 9999px; background: var(--field-bg); color: var(--text-secondary); font-weight: 400; margin-left: 6px; }
+.tag { font-size: 11.5px; padding: 2px 8px; border-radius: 9999px; background: var(--field-bg); color: var(--text-secondary); font-weight: 400; white-space: nowrap; word-break: keep-all; }
 h2 { font-size: 28px; font-weight: 400; margin: 0 0 6px; word-break: break-all; }
 .desc { margin: 0 0 10px; color: var(--text-secondary); font-size: 14.5px; line-height: 1.55; }
 .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 14px; }
@@ -226,6 +226,7 @@ h2 { font-size: 28px; font-weight: 400; margin: 0 0 6px; word-break: break-all; 
 .tools span { font: 11.5px ui-monospace, Menlo, monospace; padding: 3px 8px; border-radius: 9999px; background: var(--field-bg); color: var(--text-secondary); }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--hairline); font-size: 15px; text-align: left; }
 .row:last-child { border-bottom: 0; }
+.row .tag { margin-left: 6px; }
 .row small { color: var(--text-secondary); font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
 .none { margin: 14px 0; color: var(--text-secondary); font-size: 14px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }

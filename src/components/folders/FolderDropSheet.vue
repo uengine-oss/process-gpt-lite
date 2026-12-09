@@ -142,11 +142,12 @@ watch(pick, async (set) => {
 const missingOf = (dir) => (deps.value[dir]?.calls || []).filter((c) => c.state === 'missing').map((c) => ({ name: c.name, why: c.why }))
 const otherSkills = computed(() => found.value.filter((s) => !pick.value.has(s.dir)).length)
 // 「채팅으로 만들기」 (no SKILL.md here)
-function toChat() { app.prefill = '스킬 만들어줘 — 하는 일: '; emit('close'); router.push('/chat') }
+function toChat() { emit('close'); router.push('/chat').then(() => { app.prefill = '스킬 만들어줘 — 하는 일: ' }) }
 // the checked skills straight to the server (the skill sheet · a new folder that is the skill itself): one request each
 async function registerPicked(only = null, replace = false) {
   const out = { ...results.value }
-  for (const s of found.value.filter((x) => (only ? x.dir === only : pick.value.has(x.dir)) && canSkill(x))) {
+  // (only: one skill's dir — '' is the top's, so it is told from null, never by truthiness)
+  for (const s of found.value.filter((x) => (only !== null ? x.dir === only : pick.value.has(x.dir)) && canSkill(x))) {
     const files = filesOf(plan.value.up, s.dir)
     try {
       const r = await F.skillImport(files, { name: skillNames.value[s.dir] ?? null, share: shareSkill.value, replace, needs: missingOf(s.dir) })
@@ -173,9 +174,10 @@ async function goSkills(replaceDir = null) {
   err.value = ''
   busy.value = 'skill'
   try {
-    const out = await registerPicked(replaceDir, !!replaceDir)
+    const out = await registerPicked(replaceDir, replaceDir !== null)
     const failed = Object.values(out).filter((x) => !x.ok)
-    if (!failed.length) emit('skills', { results: out, names: skillWords(out) })
+    // (all registered: the sheet's work is done · a refusal, or new content made a variation to look at: it stays to say so)
+    if (!failed.length && !Object.values(out).some((x) => x.out?.replaced)) emit('skills', { results: out, names: skillWords(out) })
   } finally { busy.value = '' }
 }
 
@@ -257,10 +259,11 @@ function close() { if (busy.value) return stop(); emit('close') }
         <template v-if="skill || found.length">
           <div class="sec">스킬 <span v-if="found.length" class="cnt">{{ found.length }}</span></div>
           <div v-if="skill && !found.length" class="noskill" data-test="drop-skill-none" role="status">
-            <p><b>SKILL.md 가 있어야 스킬이 돼요</b> — 이 폴더에는 SKILL.md 가 없어요. 스킬 폴더의 맨 위(또는 하위 폴더마다)에 front matter(name · description)가 있는 SKILL.md 를 두어 주세요.</p>
+            <p><b>SKILL.md 가 있어야 스킬이 돼요</b> — 이 폴더에는 SKILL.md 가 없어요. 스킬 폴더의 맨 위(또는 하위 폴더마다)에 front matter(name · description)가 있는 SKILL.md 를 두세요.</p>
             <button type="button" class="tb press" data-test="drop-skill-chat" @click="toChat">채팅으로 만들기</button>
           </div>
-          <p v-else-if="!skill" class="fine" data-test="drop-skill-note">이 폴더에 스킬 {{ found.length }}개가 있어요 — 체크한 것은 올린 뒤 바로 스킬로 등록해요{{ otherSkills ? ` · 체크하지 않은 ${otherSkills}개는 올린 뒤 등록할지 물어볼게요` : '' }}{{ skillOnly ? ' · 이 폴더 자체가 스킬이라 일반 폴더는 따로 만들지 않아요' : '' }}</p>
+          <p v-else-if="!skill && skillOnly" class="fine" data-test="drop-skill-note">이 폴더 자체가 스킬이에요 — 「스킬로 등록」하면 스킬 폴더만 만들고, 일반 폴더는 따로 만들지 않아요</p>
+          <p v-else-if="!skill" class="fine" data-test="drop-skill-note">이 폴더에 스킬 {{ found.length }}개가 있어요 — 체크한 스킬은 올린 뒤 바로 등록해요{{ otherSkills ? ` · 체크하지 않은 ${otherSkills}개는 올린 뒤 등록할지 물어볼게요` : '' }}</p>
           <div v-for="s in found" :key="s.dir" class="skl" data-test="drop-skill" :data-dir="s.dir" :data-name="s.name">
             <label class="skt">
               <input type="checkbox" :checked="pick.has(s.dir)" :disabled="!!busy || !!results[s.dir]?.ok || (!!s.problem && s.problem !== 'bad_name')" data-test="drop-skill-check" @change="togglePick(s, $event.target.checked)" />
@@ -269,7 +272,7 @@ function close() { if (busy.value) return stop(); emit('close') }
             </label>
             <p v-if="s.description" class="skd" data-no-i18n>{{ s.description }}</p>
             <small v-if="s.scripts.length" class="skw" data-test="drop-skill-scripts">스크립트 · 실행 파일 {{ s.scripts.length }}개 — <span data-no-i18n>{{ s.scripts.slice(0, 4).join(', ') }}</span>{{ s.scripts.length > 4 ? ' …' : '' }} · 이 스킬을 쓰는 에이전트가 실행할 수 있어요</small>
-            <small v-if="s.runs.length" class="skw" data-test="drop-skill-runs">스스로 실행하는 설정(front matter) — <span data-no-i18n>{{ s.runs.join(', ') }}</span></small>
+            <small v-if="s.runs.length" class="skw" data-test="drop-skill-runs">자동으로 실행하는 설정(front matter) — <span data-no-i18n>{{ s.runs.join(', ') }}</span></small>
             <small v-if="s.problem" class="skb" data-test="drop-skill-problem" :data-problem="s.problem">{{ PROBLEM[s.problem] }}</small>
             <div v-if="!results[s.dir]?.ok && (isTaken(s) || s.problem === 'bad_name')" class="sktk" data-test="drop-skill-taken">
               <small v-if="isTaken(s)">같은 이름의 스킬이 이미 있어요 — 덮어쓰지 않아요</small>
@@ -278,11 +281,11 @@ function close() { if (busy.value) return stop(); emit('close') }
             </div>
             <small v-if="results[s.dir]?.error && results[s.dir]?.code !== 'name_taken'" class="skb" data-test="drop-skill-error">{{ results[s.dir].error }}</small>
             <button v-if="results[s.dir]?.ok && results[s.dir].out.replaced" type="button" class="link" data-test="drop-skill-variation" @click="emit('close'); router.push(`/folders/${results[s.dir].out.slug}/v/${results[s.dir].out.variation}`)">변형에서 보고 반영하기 →</button>
-            <SkillDeps v-if="pick.has(s.dir) && !results[s.dir]?.ok" :deps="deps[s.dir] || null" :checked="pickedNames" @check="pickByName" />
+            <SkillDeps v-if="pick.has(s.dir) && !results[s.dir]?.ok" :deps="deps[s.dir] || null" :checked="pickedNames" @check="pickByName" @away="emit('close')" />
           </div>
           <label v-if="found.length && pick.size" class="way share" :class="{ on: shareSkill }" data-test="drop-skill-share">
             <input v-model="shareSkill" type="checkbox" :disabled="!!busy" />
-            <span><b>회사에 공유</b><small>체크하지 않으면 「내 스킬」(나와 내 에이전트만)로 등록해요. 체크하면 회사 모든 사람의 에이전트가 써요 — 바꾸기는 작성자와 담당자만 반영해요.</small></span>
+            <span><b>회사에 공유</b><small>체크하지 않으면 「내 스킬」(나와 내 에이전트만)로 등록해요. 체크하면 회사 모든 사람의 에이전트가 써요 — 변경 사항은 작성자와 담당자만 반영해요.</small></span>
           </label>
         </template>
 
@@ -339,7 +342,7 @@ function close() { if (busy.value) return stop(); emit('close') }
       <footer class="ft">
         <small v-if="busy === 'skill'" data-test="drop-progress">스킬을 등록하는 중…</small>
         <small v-else-if="busy" data-test="drop-progress">올리는 중… {{ progress.done.toLocaleString() }} / {{ progress.total.toLocaleString() }}</small>
-        <small v-else-if="skill || skillOnly">고른 스킬만 올라가요 — 내 PC 의 폴더는 그대로예요</small>
+        <small v-else-if="skill || skillOnly">고른 스킬만 올라가요 — 내 PC의 폴더는 그대로예요</small>
         <small v-else-if="way === 'pc'">이어서 「내 PC 폴더 올리기」와 같은 미리 보기를 확인해요</small>
         <small v-else>한 번 올리고 끝나요 — 내 PC 의 폴더는 그대로예요</small>
         <span class="sp" />

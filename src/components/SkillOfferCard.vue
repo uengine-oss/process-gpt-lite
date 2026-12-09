@@ -18,7 +18,7 @@ const c = computed(() => props.msg.content || {})
     <template v-else>
       <b class="q">스킬이 포함된 폴더였어요</b>
       <p v-if="c.state === 'done'">{{ c.registered?.length ? `스킬로 등록했어요 — ${c.registered.join(', ')}` : '스킬로 등록했어요' }}</p>
-      <p v-else-if="c.state === 'never'">이 폴더는 다시 묻지 않아요 — 폴더의 ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요</p>
+      <p v-else-if="c.state === 'never'">이 폴더는 등록할지 다시 묻지 않아요 — 폴더의 ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요</p>
       <p v-else>나중에 — 폴더의 ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요</p>
     </template>
     <button class="link" data-test="skill-offer-card-open" @click="router.push(`/folders/${c.folder}`)">폴더 열기 →</button>
