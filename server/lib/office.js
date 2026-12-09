@@ -148,44 +148,9 @@ export async function documentsOfRun({ text, dirs, since, userId = null }) {
   return real
 }
 
-// ArtCraft apps (mcp/craft.js): which ones a message asks to make or edit something with. The
-// hints below and the per-user tool activation both go by this, so "summarise this YouTube video"
-// brings in neither the hint nor FilmCraft's tools.
-const MAKE = '(만들|그려|제작|편집|합성|디자인|자르|잘라|붙여|합쳐|이어|믹스|보정|바꿔|넣어|고쳐|내보내|작곡|녹음해|입혀|깔아)'
-const CRAFT_ASKS = {
-  cadcraft: /도면|캐드|\bcad\b|dxf|dwg|평면도|설계도|배치도/i,
-  vectorcraft: '(벡터|로고|아이콘|배너|일러스트|svg|도형 그림|포스터 디자인)',
-  photocraft: '(사진|이미지|psd|포토샵|썸네일|합성|레이어)',
-  soundcraft: '(오디오|음악|음원|효과음|배경음|알림음|멜로디|징글|bgm|사운드|녹음|wav|mp3|믹스)',
-  filmcraft: '(영상|동영상|비디오|클립|mp4|숏폼|쇼츠)',
-}
-// the same asks in English ("draw a floor plan", "make a logo", "trim the video") — whatever the mode,
-// since a person may write either way
-const MAKE_EN = '\\b(make|draw|create|design|edit|cut|trim|crop|merge|combine|join|mix|retouch|change|put|add|fix|export|compose|record|render|turn)'
-const CRAFT_ASKS_EN = {
-  cadcraft: /floor\s*plan|\bcad\b|\bdxf\b|\bdwg\b|blueprint|layout drawing|site plan|technical drawing/i,
-  vectorcraft: '\\b(vector|logo|icon|banner|illustration|svg|poster design)',
-  photocraft: '\\b(photo|image|picture|psd|photoshop|thumbnail|layers?)\\b',
-  soundcraft: '\\b(audio|music|track|sound effect|background music|jingle|melody|bgm|sound|wav|mp3|ringtone|chime)\\b',
-  filmcraft: '\\b(video|clip|mp4|footage|short-form|shorts|reel)\\b',
-}
-// naming the app is enough ("open it in PhotoCraft", "CADCraft로 그려 줘"): the names say what is wanted
-// in either language, without a verb from MAKE — VectorCraft already worked that way by its "vector"
-const CRAFT_NAMES = {
-  cadcraft: /cad\s*-?craft|캐드\s*크래프트/i,
-  vectorcraft: /vector\s*-?craft|벡터\s*크래프트/i,
-  photocraft: /photo\s*-?craft|포토\s*크래프트/i,
-  soundcraft: /sound\s*-?craft|사운드\s*크래프트/i,
-  filmcraft: /film\s*-?craft|필름\s*크래프트/i,
-}
-export function craftAppsFor(text) {
-  const t = String(text || '')
-  const asks = (table, make) => Object.entries(table).filter(([, what]) => what instanceof RegExp
-    ? what.test(t)
-    : new RegExp(`${what}[^.?!\n]{0,40}${make}|${make}[^.?!\n]{0,40}${what}`, 'i').test(t)).map(([app]) => app)
-  const named = Object.entries(CRAFT_NAMES).filter(([, re]) => re.test(t)).map(([app]) => app)
-  return [...new Set([...named, ...asks(CRAFT_ASKS, MAKE), ...asks(CRAFT_ASKS_EN, MAKE_EN)])]
-}
+// ArtCraft apps (mcp/craft.js): which ones a message is work for is read by the model, once per turn (lib/craftIntent.js — the app the
+// words name, else a judgment; change craft-intent-by-judge). The turn hands the apps to officeHint below, so "summarise this YouTube video"
+// or 「NotebookLM 에서 오디오 오버뷰 만들어 줘」 brings in neither the hint nor an app's tools.
 const CRAFT_HINTS = {
   cadcraft: '도면(CAD)은 CADCraft 도구(cadcraft_command_line·cadcraft_script·cadcraft_execute·cadcraft_inspect_drawing·cadcraft_render·cadcraft_save)로 그리세요. 단위는 미터(1 = 1m)로 하고, 치수를 넣기 전에 반드시 cadcraft_execute {"command":"dimstyle","params":{"name":"M","current":true,"DIMTXT":0.2,"DIMASZ":0.15,"DIMEXO":0.1,"DIMEXE":0.1,"DIMGAP":0.05,"DIMSCALE":1,"DIMDEC":2}} 로 치수 스타일을 만드세요(기본 스타일은 미터 도면에 글자가 너무 큽니다). 방 이름 글자 높이는 0.3, 문·창 표시는 0.2, 치수선은 벽에서 0.8m 바깥에 두세요. 그린 뒤 cadcraft_render 로 직접 보고 겹치는 글자·치수가 있으면 고친 다음, cadcraft_save 로 이 대화 전용 산출물 폴더(📁 섹션의 base, /workspace/.bpmn/<대화>/) 아래 .dxf 파일(예: <base>/평면도.dxf)에 저장하고 답에 그 경로를 적으세요.',
   vectorcraft: '벡터 그림(로고·배너·아이콘·SVG)은 VectorCraft 도구(vectorcraft_draw_shape·vectorcraft_add_text·vectorcraft_set_paint·vectorcraft_transform·vectorcraft_command_run·vectorcraft_render_preview·vectorcraft_save_file)로 만드세요. 글자는 웹 편집기에도 있는 NanumGothic 글꼴로 쓰고, 필요하면 vectorcraft_command_run 으로 대지 크기부터 맞추고, vectorcraft_render_preview 로 직접 본 뒤 vectorcraft_save_file 로 이 대화 전용 산출물 폴더(📁 섹션의 base, /workspace/.bpmn/<대화>/) 아래 .svg(예: <base>/배너.svg)에 저장하고 답에 그 경로를 적으세요.',
@@ -204,8 +169,9 @@ const CRAFT_HINTS_EN = {
 }
 
 // A hint for requests that ask for a document, so the agent reaches for the office tools.
-export function officeHint(text, templateUrl) {
-  if (isEn()) return officeHintEn(text, templateUrl)
+// apps: the ArtCraft apps this turn works with (lib/craftIntent.js) — each gets its hint
+export function officeHint(text, templateUrl, apps = []) {
+  if (isEn()) return officeHintEn(text, templateUrl, apps)
   const hints = []
   if (/한글|hwpx|\bhwp\b|아래아/i.test(text) && templateUrl) {
     const inSandbox = templateUrl.replace(/\/\/(127\.0\.0\.1|localhost)(?=[:/])/, '//host.docker.internal')
@@ -214,10 +180,10 @@ export function officeHint(text, templateUrl) {
   if (/워드|word|docx|파워\s*포인트|ppt|발표\s*자료|슬라이드|엑셀|excel|xlsx|스프레드시트|pdf/i.test(text)) {
     hints.push('Word·PowerPoint·Excel·PDF 문서는 해당 스킬(docx/pptx/xlsx/pdf)로 이 대화 전용 산출물 폴더(📁 섹션의 base, /workspace/.bpmn/<대화>/)에 파일을 만들고, 답에 그 파일 경로를 적으세요.')
   }
-  for (const app of craftAppsFor(text)) hints.push(CRAFT_HINTS[app])
+  for (const app of apps || []) if (CRAFT_HINTS[app]) hints.push(CRAFT_HINTS[app])
   return hints.length ? `\n\n(${hints.join(' ')})` : ''
 }
-function officeHintEn(text, templateUrl) {
+function officeHintEn(text, templateUrl, apps = []) {
   const hints = []
   if (/한글|hwpx|\bhwp\b|아래아|hangul/i.test(text) && templateUrl) {
     const inSandbox = templateUrl.replace(/\/\/(127\.0\.0\.1|localhost)(?=[:/])/, '//host.docker.internal')
@@ -226,7 +192,7 @@ function officeHintEn(text, templateUrl) {
   if (/워드|word|docx|파워\s*포인트|power\s*point|ppt|발표\s*자료|presentation|slides?|deck|슬라이드|엑셀|excel|xlsx|spreadsheet|스프레드시트|pdf|proposal|quote|quotation|estimate|report|document/i.test(text)) {
     hints.push('Make Word, PowerPoint, Excel and PDF documents with the matching skill (docx/pptx/xlsx/pdf) in this conversation\'s own output folder (the base in the 📁 section, /workspace/.bpmn/<conversation>/), with English file names and English text inside, and give the file path in your answer.')
   }
-  for (const app of craftAppsFor(text)) hints.push(CRAFT_HINTS_EN[app])
+  for (const app of apps || []) if (CRAFT_HINTS_EN[app]) hints.push(CRAFT_HINTS_EN[app])
   return hints.length ? `\n\n(${hints.join(' ')})` : ''
 }
 

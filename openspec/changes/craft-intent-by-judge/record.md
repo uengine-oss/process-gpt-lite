@@ -1,0 +1,26 @@
+# 기록 — craft-intent-by-judge
+
+## 바꾼 것
+
+- **판정 하나**(`server/lib/craftIntent.js`, 새 파일): 메시지를 ArtCraft 앱(CADCraft · VectorCraft · PhotoCraft · SoundCraft · FilmCraft)으로 바로 보낼지와 어느 앱의 도구 · 안내를 줄지는 이제 `lib/judge.js` 의 판정으로 정한다. 판정은 말, 화면에 열어 둔 앱이나 문서, 첨부 파일 이름, 최근 대화 4줄을 읽고, 다섯 앱 · `web`(다른 웹 서비스 · 사이트) · `schedule`(정해진 때마다) · `other` 가운데 하나를 고른다. 결과는 `{target, app, recurring, score}`이고, 문턱은 0.7, 제한 시간은 6초다. 앱 이름을 그대로 부른 말(이름 표 `craftNamed` — 남은 표는 이것 하나)은 판정 없이 그 앱으로 간다.
+- **길**(`server/lib/agent.js`): 최근 대화를 만든 직후 판정을 시작하므로(`CI.begin` — 한 턴에 한 번), 판정은 다른 지름길과 함께 돈다. 앱 이름이나 열린 것이 있으면 고치기 전 1186행 자리에서 `toAgent`로 정한다. 그 밖의 말은 라우터와 나란히 읽고(`aboutOrRoute`), ArtCraft 앱 점수가 문턱을 넘으면 라우터 호출을 끊고 에이전트로 보낸다. 웹 서비스 · 반복 · 그 밖의 말과 판정이 늦거나 실패한 말은 라우터가 정한다. 열어 둔 것이 있으면 지금처럼 에이전트로 가고, 판정이 web 이나 schedule 을 문턱 이상으로 고를 때만 라우터로 간다. 반복 낱말 정규식은 지웠다.
+- **도구 · 안내**: `delegate` 는 그 턴의 판정 결과로 `activateCraft` 와 `officeHint(text, url, apps)` 를 정한다. 턴의 판정이 없는 실행(예약 실행 · 메일 · 팀원의 일, 판정 전에 에이전트로 간 턴)은 실행할 때 한 번 판정하고, 이때는 `schedule` 보기를 내지 않는다. `office.js` 의 낱말 표(`MAKE` · `CRAFT_ASKS` · `MAKE_EN` · `CRAFT_ASKS_EN`)와 `craftAppsFor` 는 지웠다.
+- 위임 판단: 문턱은 기존 관례 0.7 을 그대로 두었다(실제 모델 점수 0.92~0.98, 문턱 근처 사례 없음). 반복은 앱과 따로 묻지 않고 보기 하나로 묻는다(design 결정 5 — 브리프의 출력 꼴과 다른 점).
+
+바꾼 파일: `server/lib/craftIntent.js`(새로), `server/lib/agent.js`, `server/lib/office.js`, `server/mcp/craft.js`(주석), `e2e/tests/feature/stall-card-after-10min.spec.js`(주석), 시험 `server/test/craftIntent.test.js` · `server/test/craftIntent.integration.test.js`(새로) · `server/test/en-fix.test.js` · `server/test/lang.test.js` · `e2e/tests/feature/craft-intent-by-judge.spec.js`(새로), 평가 `server/eval/craftIntent/`(새로), `CHANGELOG.md`, `e2e/README.md` §154, `openspec/specs/craft-apps/e2e/README.md`.
+
+## 시험 · 결과
+
+2026-12-09, 이 작업 트리에서 확인했다. 결과 파일과 사진은 `openspec/specs/craft-apps/e2e/results/` 에 있다.
+
+- 고치기 전 재현(`cij-before-1209.txt`): `craftAppsFor('NotebookLM 에서 이 노트북으로 오디오 오버뷰 만들어 줘')` → `["soundcraft"]`, 「캔바에서 포스터 디자인 만들어 줘」 → `["vectorcraft"]`, 「Make an audio overview of this notebook in NotebookLM」 → `["soundcraft"]`. 고치기 전 코드(origin/main `af18f11c`)에서 F-CIJ-01 은 「브라우저 작업 카드가 뜬다 … element(s) not found」로 실패했다. 이 말은 SoundCraft 도구 안내와 함께 대역 에이전트로 갔다(`cij-01-before-main-1280.png`).
+- 단위 `craftIntent.test.js` CIJ-U-01~08 8/8(판정 대역). 통합 `craftIntent.integration.test.js` CIJ-I-01~06 6/6(실제 DB 위 `runTurn`, 판정 · 라우터 모델 · deepagents 대역)(`cij-unit.txt`).
+- 실제 모델 평가(`server/eval/craftIntent`, 회사 게이트웨이 frentis-ai-model, 판정 서버 없이): 사례 26개 × 3번 = 78/78, 중앙값 0.97초, 최대 2.2초(`cij-judge-1209.json` · `.txt`).
+- 화면 F-CIJ-01~03 3/3(자기 스택, 판정 · 모델 · deepagents · 사이트 대역)(`cij-e2e-1209.txt`). 사진은 직접 열어 확인했다. `cij-01-web-task-1280.png`(브라우저 작업 카드 · 「AI 오디오 오버뷰」 누르는 중), `cij-01-web-done-1280.png`(카드 완료 · 「… 오디오 오버뷰를 만들었어요」), `cij-02-craft-390.png`(휴대폰 — SoundCraft 도구 안내를 받은 대역 에이전트의 답, 작업 카드 없음), `cij-03-named-390-dark.png`(휴대폰 밤 — 앱 이름, 판정 없음).
+- 기존 시험 이동: `en-fix.test.js` · `lang.test.js` 의 `craftAppsFor` 기대값을 이름 · 판정 대역으로 옮겼다.
+- 이웃 회귀(`cij-regress.txt`): craft · en-fix · lang · office 단위와 agent.js 를 부르는 시험 묶음. `npx vite build` 통과, `openspec validate craft-intent-by-judge --strict` 통과, `check_mermaid` 2/2.
+- 시험하지 않은 것: 실제 NotebookLM(대역 사이트로 대신함), 운영의 판정 서버(`PRO_JUDGE_URL` — 선택지 softmax)로 하는 판정.
+
+## 영상
+
+## 검수 요청

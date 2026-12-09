@@ -4446,3 +4446,30 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run bdn -- npx playwright test --proje
 | iOS Safari 실기기에서 `download=` 주소의 재생 · 「다운로드」를 확인한다. | — | — (Chromium 모바일 모사만) | — | ✗ |
 
 12-09 실행 결과(이 작업 트리, 자체 스택): 단위 BDN-U 11/11 · J-01~10 실제 모델 30/30(중앙값 1.2초, 최대 2.7초 — `openspec/specs/browser-handoff/e2e/results/bdn-judge-1209.json`) · F-BDN-01~05 5/5 · `vite build` 통과. 수정 전 코드(origin/main a8b9f232)에서는 5개 모두 실패했다. F-BDN-01 · 02의 카드 이름은 `["download.pdf", "가나정밀 공정 개선 노트 - 노트 스튜디오.m4a"]`였고, F-BDN-05의 재생기 「다운로드」로 받은 파일 이름은 `9555bc68-….m4a`였으며, F-BDN-04에서는 판정이 없었다(F-BDN-03은 01 · 02에서 생성한 카드에 의존하므로 단독 실행 시 앞선 카드가 없음 — `results/bdn-before-1209.txt`). 화면 증거: `openspec/specs/browser-handoff/e2e/results/bdn00-before-*` · `bdn01-*` · `bdn02-*` · `bdn03-*` · `bdn04-*`, `openspec/specs/file-download/e2e/results/bdn01-2-*` · `bdn01-3-*` · `bdn02-2-*` · `bdn05-*`.
+
+### 154. 웹 서비스에 시키는 말은 브라우저 작업으로, ArtCraft 일은 ArtCraft 로 — 낱말이 아니라 모델 판정이 정하고, 앱 이름을 부른 말만 판정 없이 (스펙 `craft-apps` 「ArtCraft 로 보낼지는 모델 판정이 정하고, 앱 이름을 부른 말만 판정 없이 그 앱으로 간다」, 변경 `openspec/changes/craft-intent-by-judge`(ADR `design.md`))
+
+근거: 2026-12-09 오케스트레이터 보고(stall-card-after-10min 시험 중 발견)에 대한 사용자 승인 「모두 승인합니다」. 「NotebookLM 에서 이 노트북으로 오디오 오버뷰 만들어 줘」가 `server/lib/office.js` `craftAppsFor` 의 낱말 표(「오디오」 + 「만들어」) 때문에 SoundCraft 쪽 에이전트로 바로 넘어가 브라우저 작업이 시작되지 않았다. 시험에는 실제 NotebookLM 대신 지어낸 「노트 스튜디오」(이 시험 파일의 작은 서버)를 쓴다. 이 작업 트리의 BFF · Vite 와 서버의 진짜 Chromium(브라우저 작업)을 쓰고, 판정 · 모델 · deepagents 는 대역이다. 실제 모델의 판정은 평가 묶음(`server/eval/craftIntent`)으로 따로 잰다. 회사 · 사람은 지어낸 것이다(가나정밀 · 윤가람).
+
+```bash
+cd server && node --test test/craftIntent.test.js                                        # CIJ-U-01~08 (판정 대역, DB · 모델 없음)
+cd server && node --test test/craftIntent.integration.test.js                            # CIJ-I-01~06 (실제 DB 위 runTurn — 판정 · 라우터 모델 · deepagents 대역)
+cd server && CI_EVAL_ENV=<.env> node eval/craftIntent/measure.mjs --n 3                   # 실제 모델 26 사례 × 3 (키는 PRO_LLM_* 만 읽고 출력하지 않음)
+cd e2e && ~/.claude/tools/lite/reclock.sh run cij -- npx playwright test --project=feature tests/feature/craft-intent-by-judge.spec.js --workers=1   # F-CIJ-01~03 (자기 스택 9341~ · 5741~, 대역 9346~)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 웹 서비스에 시키는 말(「NotebookLM 에서 … 오디오 오버뷰 만들어 줘」) → 판정 web → 라우터 → 브라우저 작업 카드, 노트 스튜디오에서 생성이 끝나면 작업 끝 · 에이전트 · SoundCraft 안내 없음(PC 1280) | 사용자 12-09 | F-CIJ-01 · CIJ-I-01 · CIJ-U-03 | 단위 · 통합 · feature | ✅ |
+| ArtCraft 일(「분기 보고 발표에 깔 배경음 만들어 줘」) → 판정 soundcraft ≥ 0.7 → 에이전트에 SoundCraft 도구 · 안내, 브라우저 작업 없음 · 함께 묻던 라우터가 늦게 낸 브라우저 작업은 쓰지 않음(휴대폰 390) | proposal | F-CIJ-02 · CIJ-I-02 · CIJ-U-02 | 단위 · 통합 · feature | ✅ |
+| 앱 이름을 부른 말(「SoundCraft 로 …」 · 「포토크래프트로 …」) → 판정 · 라우터 없이 그 앱(휴대폰 390 · 밤) | proposal | F-CIJ-03 · CIJ-I-03 · CIJ-U-01 | 단위 · 통합 · feature | ✅ |
+| 판정이 늦거나 실패 · 문턱 미만 → 라우터(ArtCraft 도구 · 안내 없음), 열어 둔 것이 있으면 지금처럼 에이전트 | proposal | CIJ-I-06 · CIJ-U-04 | 단위 · 통합 | ✅ |
+| 반복(「매주 월요일 …」) → 라우터, 열어 둔 것이 있어도 · 예약이 실행될 때는 `schedule` 보기 없이 다시 판정 | 브리프 | CIJ-I-04 · CIJ-U-05 | 단위 · 통합 | ✅ |
+| 문서를 열어 둔 채 한 말 → 지금처럼 에이전트, 같은 문서를 두고 웹 서비스에 시키면 라우터 | design 결정 4 | CIJ-I-05 | 통합 | ✅ |
+| 판정이 읽는 것(말 · 열린 앱/문서 · 첨부 이름 · 최근 대화 4줄, 영어 화면은 영어) · 한 턴에 한 번 · `officeHint` 는 받은 앱으로만 | 브리프 | CIJ-U-06 · 07 · 08 | 단위 | ✅ |
+| 실제 모델(회사 게이트웨이 빠른 모델) 26 사례 × 3 — ArtCraft 12 · 웹 8 · 반복 3 · 그 밖 3 | 브리프 | 평가 C · W · S · O | 실제 모델 | ✅ 78/78 |
+| 기존 시험의 `craftAppsFor` 기대값 → 이름 · 판정 대역 | 브리프 | `en-fix.test.js` · `lang.test.js` | 단위 | ✅ |
+| 고치기 전 코드(origin/main af18f11c)에서 F-CIJ-01 실패 | 브리프 | `cij-before-1209.txt` · `cij-01-before-main-1280.png` | feature | ✅ |
+| 실제 NotebookLM · 운영 판정 서버(선택지 softmax)로 판정 | — | — (대역 사이트 · 빠른 모델로만) | — | ◐ |
+
+12-09 실행 결과(이 작업 트리, 자기 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 CIJ-U 8/8 · 통합 CIJ-I 6/6 · F-CIJ-01~03 3/3 · 실제 모델 78/78(중앙값 0.97초, 최대 2.2초 — `openspec/specs/craft-apps/e2e/results/cij-judge-1209.json`) · `vite build` 통과. 고치기 전 코드에서 F-CIJ-01 은 「브라우저 작업 카드가 뜬다 … element(s) not found」로 실패했다(이 말이 SoundCraft 안내와 함께 대역 에이전트로 감). 사진(직접 열어 봄): `openspec/specs/craft-apps/e2e/results/cij-01-web-task-1280.png` · `cij-01-web-done-1280.png` · `cij-02-craft-390.png` · `cij-03-named-390-dark.png` · `cij-01-before-main-1280.png`.

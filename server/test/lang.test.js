@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { normLang, resolveLang, lang, isEn, L, locale, withLang, langInstruction, inLanguage, ENGLISH_NOTE } from '../lib/lang.js'
 import { inLanguageMessages } from '../lib/llm.js'
-import { craftAppsFor, officeHint } from '../lib/office.js'
+import { officeHint } from '../lib/office.js'
+import { readCraft } from '../lib/craftIntent.js'
 
 test('normLang reads the usual spellings and nothing else', () => {
   for (const v of ['en', 'EN', 'en-US', 'en_GB', ' en ']) assert.equal(normLang(v), 'en', v)
@@ -83,19 +84,31 @@ test('English mode: the agents get an [Instruction] line after the message, aski
   })
 })
 
-test('ArtCraft asks are found in English as in Korean', () => {
-  assert.deepEqual(craftAppsFor('Draw a floor plan for Moonlight Coffee Store #2'), ['cadcraft'])
-  assert.deepEqual(craftAppsFor('make a logo for the cafe'), ['vectorcraft'])
-  assert.deepEqual(craftAppsFor('trim the first 3 seconds of the video'), ['filmcraft'])
-  assert.deepEqual(craftAppsFor('평면도 그려줘'), ['cadcraft'])
-  assert.deepEqual(craftAppsFor('summarize this YouTube video'), [])
+test('ArtCraft asks are judged in English as in Korean (the judgment a stand-in: lib/craftIntent.js)', async () => {
+  // what the stand-in answers for each message (a test fixture — the real judgment is the model's: server/eval/craftIntent)
+  const answers = { 'Draw a floor plan for Moonlight Coffee Store #2': 'cadcraft', 'make a logo for the cafe': 'vectorcraft',
+    'trim the first 3 seconds of the video': 'filmcraft', '평면도 그려줘': 'cadcraft', 'summarize this YouTube video': 'web' }
+  const seen = []
+  const ask = async ({ state, question, options }) => {
+    seen.push({ state, question, labels: options.map((o) => o.label).join('\n') })
+    const said = Object.keys(answers).find((t) => state.endsWith(t))
+    return { probabilities: { [answers[said]]: 0.9 } }
+  }
+  const en = (t) => withLang('en', () => readCraft({ text: t, ask }))
+  assert.deepEqual((await en('Draw a floor plan for Moonlight Coffee Store #2')).apps, ['cadcraft'])
+  assert.deepEqual((await en('make a logo for the cafe')).apps, ['vectorcraft'])
+  assert.deepEqual((await en('trim the first 3 seconds of the video')).apps, ['filmcraft'])
+  assert.deepEqual((await en('summarize this YouTube video')).apps, [])
+  for (const s of seen) assert.ok(!/[가-힣]/.test(`${s.state}\n${s.question}\n${s.labels}`), 'asked in English')
+  assert.deepEqual((await readCraft({ text: '평면도 그려줘', ask })).apps, ['cadcraft'])
+  assert.match(seen.at(-1).question, /[가-힣]/, 'asked in Korean')
 })
 
 test('office hints: Korean unchanged, English names English example files', () => {
-  const ko = officeHint('평면도 그려줘', '')
+  const ko = officeHint('평면도 그려줘', '', ['cadcraft'])
   assert.match(ko, /<base>\/평면도\.dxf/)
   withLang('en', () => {
-    const en = officeHint('Draw a floor plan and write the proposal as a Word document', '')
+    const en = officeHint('Draw a floor plan and write the proposal as a Word document', '', ['cadcraft'])
     assert.match(en, /<base>\/floor-plan\.dxf/)
     assert.match(en, /English file names/)
     assert.ok(!/[가-힣]/.test(en), 'no Hangul in the English hint')
