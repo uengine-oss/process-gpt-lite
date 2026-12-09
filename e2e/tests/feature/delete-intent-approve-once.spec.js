@@ -537,7 +537,8 @@ test('F-DIA-05 채팅 「노트 정리 지금 바로 실행해 봐」(라우터 
   expect((await cardsOf(t.id)).length).toBe(1)
   // the person's own memory (person × host), shown in Settings
   const mine = await S.api(P.token, '/browser/allows')
-  expect(mine.map((x) => x.host)).toContain('notes.localhost')
+  expect(mine.kept).toBe(true)
+  expect(mine.hosts.map((x) => x.host)).toContain('notes.localhost')
   const st = await open(browser, P, DESK, { path: '/settings/accounts' })
   await expect(st.locator('[data-test="browser-allows"]')).toContainText('notes.localhost', { timeout: 30_000 })
   await st.locator('[data-test="browser-allows"]').scrollIntoViewIfNeeded()
