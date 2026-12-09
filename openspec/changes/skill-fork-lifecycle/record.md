@@ -34,6 +34,7 @@
 - 측정 · 12-10 · 오케스트레이터 실행(사용자 허락) · 46/47 — 판정 평가 SFL-E-01(`server/eval/skillRefine/measure.mjs`, 47건 1회). 모델 frentis-ai-model. 종류별로 refine 10/10 · mention 7/8 · none 12/12 · similar 6/6 · mixed 8/8 · authoring-like 3/3. 다듬기를 놓친 것 0건, 관계없는 말을 다듬기로 본 것 0건. 지연은 가운데값 2,408 ms, 95번째 값 4,239 ms(두 단계를 합친 값). 결과는 `openspec/specs/skill-lifecycle/e2e/results/sfl-e-01-eval.txt` 에 있다.
   - 틀린 1건: m02 「회의록 정리 스킬이 매번 담당자를 빼먹네… 아무튼 오늘 회의록 정리해 줘」(기대 mention, 결과 none 0.72). 스킬을 어떻게 바꾸라는 말 없이 불만만 말한 문장이라, 언급인지 아닌지가 사람이 봐도 갈린다. 틀린 쪽은 「묻지 않음」이다. fork 가 생기거나 일이 다른 길로 새지 않고, 평소 처리만 된다. 그래서 판정 지시와 평가 세트는 고치지 않는다(다시 측정할 일 없음). 놓쳐도 그 사람은 「… 다듬어」라고 다시 말하면 된다.
   - 지연: 판정은 턴의 다른 읽기와 나란히 시작하고 `waitMs`(6초)까지만 기다린다. 95번째 값(4.2초)이 그 안에 든다.
+- 2026-12-10 · origin/main 을 다시 합쳤다(#250 mining-admin-project-cases — CHANGELOG · 한영 사전 충돌은 main 의 사전 위에 이 change 의 항목을 다시 넣어 풀었다). 단위 27/27 다시 통과. 초안 PR uengine-oss/process-gpt-lite#258.
 
 ## 겹침 · 병합 순서
 
