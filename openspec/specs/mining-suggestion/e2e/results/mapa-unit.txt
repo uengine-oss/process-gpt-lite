@@ -1,29 +1,30 @@
-# mining-admin-project-cases — 단위 · 통합 (12-09, 2316435f + 지도에 흡수 작업)
+# mining-admin-project-cases — 단위 · 통합 (12-09 밤, 574bfe95(origin/main 병합) + 독립 검증 반영)
 $ node --test test/mapSources.test.js
 ◇ injected env (0) from .env
-✔ MAP-U-01 사건의 원천: 프로젝트 · 메일(지난 메일 · 메일 업무의 인계 기록) · 그 밖 (1.685709ms)
-✔ MAP-U-02 지도의 사건 → 건: 시간 순 · 잇단 같은 일은 한 단계 · 원천은 프로젝트 > 메일 > 그 밖 (1.0585ms)
-✔ MAP-U-03 건이 어느 프로세스인가: 60% 이상 · 두 단계 이상, 더 많이 겹치는 쪽, 같으면 건이 많은 쪽 (0.142083ms)
-✔ MAP-U-04 프로세스마다 원천별 건 수와 합: 사라진 것 · 루틴은 빼고, 들지 않는 건은 세지 않음 (0.191167ms)
-✔ MAP-U-05 원천 필터의 기억: 둘 다 · 사람마다 · 망가진 값은 둘 다 · 마지막 하나는 켜 둠 · 다시 읽어도 그대로 (0.263083ms)
-✔ MAP-U-06 보이는 흐름: 끈 원천의 건만 있는 흐름은 빠지고, 그 밖 · 건 없음 · 모르는 흐름은 늘 보임 · 숫자는 켠 원천만 (0.237167ms)
-✔ MAP-U-07 읽는 길: 지도의 프로세스와 지도 셈의 사건을 모델에 묻지 않고 읽고, 숫자만 내보낸다 (50.700958ms)
-✔ MAP-U-08 옛 「마이닝」 알림 · 링크는 지도로: 새 추천의 알림 주소 (497.9175ms)
-ℹ tests 8
+✔ MAP-U-01 사건의 원천: 프로젝트 · 메일(지난 메일 · 메일 업무의 인계 기록) · 그 밖 (1.262167ms)
+✔ MAP-U-02 지도의 사건 → 건: 시간 순 · 잇단 같은 일은 한 단계 · 원천은 프로젝트 > 메일 > 그 밖 (1.040916ms)
+✔ MAP-U-03 건이 어느 프로세스인가: 60% 이상 · 두 단계 이상, 더 많이 겹치는 쪽, 같으면 건이 많은 쪽 (0.3765ms)
+✔ MAP-U-04 프로세스마다 원천별 건 수와 합: 사라진 것 · 루틴은 빼고, 들지 않는 건은 세지 않음 (0.242083ms)
+✔ MAP-U-05 원천 필터의 기억: 둘 다 · 사람마다 · 망가진 값은 둘 다 · 마지막 하나는 켜 둠 · 다시 읽어도 그대로 (0.265875ms)
+✔ MAP-U-06 보이는 흐름: 끈 원천의 건만 있는 흐름은 빠지고, 그 밖 · 건 없음 · 모르는 흐름은 늘 보임 · 숫자는 켠 원천만 (0.249334ms)
+✔ MAP-U-07 읽는 길: 지도의 프로세스와 지도 셈의 사건을 모델에 묻지 않고 읽고, 숫자만 내보낸다 (2.053291ms)
+✔ MAP-U-08 옛 「마이닝」 알림 · 링크는 지도로: 새 추천의 알림 주소 (458.466375ms)
+✔ MAP-U-09 읽는 양: 회사마다 마지막 셈을 열쇠로 잠깐 둔다 — 같은 셈이면 다시 읽지 않고, 셈이 바뀌거나 시간이 지나면 다시, 실패는 두지 않는다 (27.1525ms)
+ℹ tests 9
 ℹ suites 0
-ℹ pass 8
+ℹ pass 9
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 694.031208
+ℹ duration_ms 667.151875
 
 $ node --test --test-concurrency=1 --experimental-test-module-mocks test/mapSources.integration.test.js
 ◇ injected env (0) from .env
-✔ MAP-I-01 위임 · 포크 · 병합 세 건과 메일 업무 네 건 → 「다시 셈하기」 → 지도의 원천 필터 숫자(프로젝트 흐름 1 · 3건, 메일 흐름 1 · 4건) (1529.6955ms)
-✔ MAP-I-02 구성원도 같은 숫자를 본다 — 숫자뿐, 건 id · 사람 · 제목 없음 (23.797459ms)
-✔ MAP-I-03 회사 범위: 다른 회사의 같은 모양 프로젝트 건은 세지 않는다 (24.722542ms)
-✔ MAP-I-04 「마이닝」 화면만 부르던 경로는 없다(404) · 지도가 쓰는 추천 목록은 관리자만(이 change 전과 같음) (20.215542ms)
+✔ MAP-I-01 위임 · 포크 · 병합 세 건과 메일 업무 네 건 → 「다시 셈하기」 → 지도의 원천 필터 숫자(프로젝트 흐름 1 · 3건, 메일 흐름 1 · 4건) (921.258334ms)
+✔ MAP-I-02 구성원도 같은 숫자를 본다 — 숫자뿐, 건 id · 사람 · 제목 없음 (3.011375ms)
+✔ MAP-I-03 회사 범위: 다른 회사의 같은 모양 프로젝트 건은 세지 않는다 (4.2255ms)
+✔ MAP-I-04 「마이닝」 화면만 부르던 경로는 없다(404) · 지도가 쓰는 추천 목록은 관리자만(이 change 전과 같음) (15.854834ms)
 ℹ tests 4
 ℹ suites 0
 ℹ pass 4
@@ -31,7 +32,7 @@ $ node --test --test-concurrency=1 --experimental-test-module-mocks test/mapSour
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 2180.3375
+ℹ duration_ms 1384.927
 
 # 이웃 회귀
 == test/lang-mining-improve.test.js
@@ -100,13 +101,13 @@ $ node --test --test-concurrency=1 --experimental-test-module-mocks test/mapSour
 ℹ fail 0
 ℹ skipped 0
 == test/process-run-fixes.test.js
-✖ 에이전트 연결: 일시 실패는 다시 시도하고, 다른 응답은 그대로, 원인은 안내에 붙는다 (0.366208ms)
+✖ 에이전트 연결: 일시 실패는 다시 시도하고, 다른 응답은 그대로, 원인은 안내에 붙는다 (0.389083ms)
 ℹ tests 5
 ℹ pass 4
 ℹ fail 1
 ℹ skipped 0
 ✖ failing tests:
-✖ 에이전트 연결: 일시 실패는 다시 시도하고, 다른 응답은 그대로, 원인은 안내에 붙는다 (0.366208ms)
+✖ 에이전트 연결: 일시 실패는 다시 시도하고, 다른 응답은 그대로, 원인은 안내에 붙는다 (0.389083ms)
 == test/capture-fixes.test.js
 ℹ tests 9
 ℹ pass 9
@@ -123,4 +124,4 @@ $ node --test --test-concurrency=1 --experimental-test-module-mocks test/mapSour
 ℹ fail 0
 ℹ skipped 0
 
-# 참고: test/process-run-fixes.test.js 의 「에이전트 연결 …」 1건 실패(TypeError: res.text is not a function)는 이 change 가 건드리지 않은 server/lib/agent.js · 그 시험 파일의 것이다(병합 355ea9f7 뒤 두 파일 모두 바뀌지 않음) — 이 change 와 무관
+# 참고: test/process-run-fixes.test.js 의 「에이전트 연결 …」 1건 실패(TypeError: res.text is not a function)는 이 change 가 건드리지 않은 server/lib/agent.js · 그 시험 파일의 것이다(origin/main 294e3fc4 에서도 같은 두 파일) — 이 change 와 무관

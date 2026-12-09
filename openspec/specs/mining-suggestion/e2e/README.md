@@ -25,7 +25,7 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/proje
 ## 「마이닝」을 회사 프로세스 지도에 흡수 · 원천 필터(2026-12-09 change `mining-admin-project-cases`, 승인 요청 A-1207-08 · PO 검수 피드백 두 번 — D-1209-03)
 
 ```bash
-cd server && node --test test/mapSources.test.js                                                                    # MAP-U-01~08(모델 · DB · 그래프 없음)
+cd server && node --test test/mapSources.test.js                                                                    # MAP-U-01~09(모델 · DB · 그래프 없음)
 cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/mapSources.integration.test.js  # MAP-I-01~04(로컬 DB · 그래프 대역 · 실제 지도 셈 · 실제 경로)
 cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --project=feature tests/feature/mining-admin-project-cases.spec.js --workers=1   # F-MAP-01~05
 ```
@@ -35,6 +35,8 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --proj
 | 지도 머리의 원천 필터가 서버가 센 숫자를 보인다 | F-MAP-01(results/f-map-01-map-1280.png · f-map-01-flow-1280.png) · MAP-U-01~04 · MAP-I-01 |
 | 「프로젝트」를 끄면 프로젝트에서만 나온 흐름이 빠진다 | F-MAP-02(results/f-map-02-project-off-1280.png · f-map-02-project-only-1280.png) · MAP-U-05 · 06 |
 | 숫자를 읽어도 새로 세지 않고, 숫자만 보낸다 | MAP-I-01~03 · MAP-U-07 |
+| 숫자를 읽지 못하거나 셀 것이 없으면 필터만 감춘다 | MAP-U-07 · MAP-I-01 |
+| 같은 셈 동안에는 다시 읽지 않는다 | MAP-U-09 |
 | 구성원은 같은 필터를 보고, 정하는 것과 남의 근거는 없다 | F-MAP-03(results/f-map-03-map-390-dark.png) · F-MAP-04(results/f-map-04-member-run-1280.png · f-map-04-member-project-1280.png · f-map-04-member-mail-1280.png · f-map-04-member-390-dark.png) · MAP-I-02 |
 | 「프로세스 마이닝」 문이 어디에도 없다 | F-MAP-05(results/f-map-05-no-entry-1280.png · f-map-05-no-entry-390.png) · F-MN-01b |
 | 옛 주소는 지도의 알맞은 자리로 간다 | F-MAP-05(results/f-map-05-old-link-1280.png) · MAP-U-08 · F-MN-01b |

@@ -194,6 +194,8 @@ test('MAP-I-01 위임 · 포크 · 병합 세 건과 메일 업무 네 건 → �
   assert.deepEqual(none.body, { processes: {}, totals: { mail: { flows: 0, cases: 0 }, project: { flows: 0, cases: 0 } } })
   const out = await B.rebuild({ actor: 'pro-mapsrc-admin', reason: '시험: 다시 셈하기' })
   assert.equal(out.sources.project, 3, JSON.stringify(out))
+  // (the job row 「다시 셈하기」 leaves when it ends — lib/ontology/service.js startBuild: the numbers follow the map's last count)
+  await q(`insert into pro_onto_jobs (tenant_id, user_id, kind, status, finished_at) values ($1,$2,'build','done',now())`, [TENANT, SEO.id])
   const g = JSON.parse(G.snapshot(TENANT))
   const proj = g.nodes.Process.find((x) => FLOW.every((t) => (x.tasks || []).includes(t)))
   const mail = g.nodes.Process.find((x) => MFLOW.every((t) => (x.tasks || []).includes(t)))

@@ -4,8 +4,9 @@
 // src/components/ontology/sourceFilter.js(켜고 끄기 · 기억 · 보이는 흐름 · 숫자). 모델 · DB · 그래프 없음(그래프 · 사건은 대역 함수).
 //   MAP-U-01 사건의 원천: 프로젝트(project · project_handover) · 메일(지난 메일 읽기 mail_history, 메일 업무의 인계 기록 mail:<…> — 덩어리에 이어진
 //            건도 원래 건으로) · 그 밖(채팅 인계 · 대화 기록)
-//   MAP-U-02 지도의 사건 → 건: 건마다 시간 순 · 잇단 같은 일은 한 단계 · 원천은 프로젝트 > 메일 > 그 밖
-//   MAP-U-03 건이 어느 프로세스인가: 단계의 60% 이상 · 두 단계 이상, 더 많이 겹치는 쪽, 같으면 건이 많은 쪽, 없으면 null
+//   MAP-U-02 지도의 사건 → 건: 「바로잡기」의 단계 읽기(conditions.js stepsOf) 그대로 — 시간 순 · 잇단 같은 일은 한 단계, 원천은 프로젝트 > 메일 > 그 밖
+//   MAP-U-03 건이 어느 프로세스인가: 「바로잡기」의 건 고르기(refine.js caseSequences — rules.refine.minInside 이상 · 두 단계 이상) 그대로, 더 많이
+//            겹치는 쪽, 같으면 건이 많은 쪽, 없으면 null · 문턱은 설정에서
 //   MAP-U-04 프로세스마다 원천별 건 수와 합(필터 단추의 흐름 · 건): 사라진 것 · 루틴은 빼고, 어느 프로세스에도 들지 않는 건은 세지 않음
 //   MAP-U-05 원천 필터의 기억: 처음엔 둘 다 · 사람마다 따로(map.sources.<id>) · 망가진 값 · 빈 값은 둘 다 · 마지막 하나는 끌 수 없음 · 다시 읽어도 그대로
 //   MAP-U-06 보이는 흐름: 끈 원천의 건만 있는 흐름은 빠지고, 그 밖의 원천이 있거나 · 건이 없거나(말로 그린 것) · 원천을 모르는 흐름은 늘 보임 ·
@@ -13,10 +14,13 @@
 //   MAP-U-07 읽는 길: 지도의 프로세스(그래프)와 지도 셈의 사건을 모델에 묻지 않고(ask: false) 읽고, 숫자만 내보낸다(건 id · 단계 · 사람 없음) ·
 //            회사 그래프가 없으면 빈 숫자
 //   MAP-U-08 옛 「마이닝」 알림 · 링크는 지도로: 새 추천의 알림 주소는 /process-map?suggestion=<id>
+//   MAP-U-09 읽는 양: 회사마다 마지막 셈을 열쇠로 잠깐 둔다 — 같은 셈이면 사건을 다시 읽지 않고(동시에 와도 한 번), 셈이 바뀌거나 시간이 지나면
+//            다시 읽는다, 실패는 두지 않는다
 // Run: cd server && node --test test/mapSources.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { SOURCES, sourceOf, casesOf, placeOf, sourcesOf, processSources } from '../lib/ontology/procSources.js'
+import { SOURCES, sourceOf, casesOf, placeOf, sourcesOf, processSources, CACHE_MS } from '../lib/ontology/procSources.js'
+import { stepsOf } from '../lib/ontology/conditions.js'
 import * as F from '../../src/components/ontology/sourceFilter.js'
 
 const PFLOW = ['작업 맡기기', '작업 가져가기', '도면 확인', '견적서 초안 작성', '병합 요청', '병합']
@@ -24,6 +28,8 @@ const MFLOW = ['견적 요청 메일 접수', '부품 도면 검토', '부품 �
 const t0 = Date.parse('2026-12-07T01:00:00Z')
 const at = (m) => new Date(t0 + m * 60_000).toISOString()
 const evs = (caseId, tasks, start, source, extra = {}) => tasks.map((task, k) => ({ case: caseId, task, at: at(start + k), who: 'u', role: '담당', source, ...extra }))
+// a case's steps as 「바로잡기」 reads them (conditions.js stepsOf)
+const S = (tasks) => tasks.map((task, k) => ({ task, recs: [{ ref: null, owner: null, at: at(k), said: '', role: '' }] }))
 const PROC = { key: 'process:proj', name: '견적 작업 맡기기 · 병합', status: 'suggested', kind: 'flow', tasks: PFLOW, cases: 3 }
 const MAILP = { key: 'process:mail', name: '견적 요청 메일 접수 흐름', status: 'suggested', kind: 'flow', tasks: MFLOW, cases: 5 }
 
@@ -51,29 +57,38 @@ test('MAP-U-02 지도의 사건 → 건: 시간 순 · 잇단 같은 일은 한 
   ])
   const by = Object.fromEntries(list.map((c) => [c.id, c]))
   assert.deepEqual(Object.keys(by).sort(), ['mail:m1', 'project:p1', 'project:p2', 'room-1'])
-  assert.deepEqual(by['project:p1'], { id: 'project:p1', source: 'project', steps: PFLOW })
-  assert.deepEqual(by['mail:m1'], { id: 'mail:m1', source: 'mail', steps: MFLOW })
+  assert.deepEqual(by['project:p1'].source, 'project')
+  assert.deepEqual(by['project:p1'].steps.map((x) => x.task), PFLOW)
+  assert.deepEqual(by['mail:m1'].source, 'mail')
+  assert.deepEqual(by['mail:m1'].steps.map((x) => x.task), MFLOW)
+  assert.equal(by['mail:m1'].steps[0].recs.length, 2, '잇단 같은 일은 한 단계(기록 둘)')
+  // the same steps 「바로잡기」 reads
+  const ev = [...evs('mail:m1', [MFLOW[0], MFLOW[0], ...MFLOW.slice(1)], 0, 'chat_handover')]
+  assert.deepEqual(casesOf(ev)[0].steps, stepsOf(ev).get('mail:m1'))
   assert.equal(by['project:p2'].source, 'project')
   assert.equal(by['room-1'].source, 'other')
 })
 
 test('MAP-U-03 건이 어느 프로세스인가: 60% 이상 · 두 단계 이상, 더 많이 겹치는 쪽, 같으면 건이 많은 쪽', () => {
-  assert.equal(placeOf(PFLOW, [MAILP, PROC]), PROC.key)
-  assert.equal(placeOf(MFLOW, [MAILP, PROC]), MAILP.key)
-  assert.equal(placeOf(['작업 맡기기', '병합', '딴 일'], [PROC]), PROC.key, '3 중 2 = 67%')
-  assert.equal(placeOf(['작업 맡기기', '딴 일', '또 딴 일'], [PROC]), null, '한 단계만')
-  assert.equal(placeOf(['작업 맡기기', '병합', '딴 일', '또 딴 일'], [PROC]), null, '50%')
+  assert.equal(placeOf(S(PFLOW), [MAILP, PROC]), PROC.key)
+  assert.equal(placeOf(S(MFLOW), [MAILP, PROC]), MAILP.key)
+  assert.equal(placeOf(S(['작업 맡기기', '병합', '딴 일']), [PROC]), PROC.key, '3 중 2 = 67%')
+  assert.equal(placeOf(S(['작업 맡기기', '딴 일', '또 딴 일']), [PROC]), null, '한 단계만')
+  assert.equal(placeOf(S(['작업 맡기기', '병합', '딴 일', '또 딴 일']), [PROC]), null, '50%')
+  assert.equal(placeOf(S(['작업 맡기기', '병합', '딴 일', '또 딴 일']), [PROC], { minInside: 0.5 }), PROC.key, '문턱은 설정(rules.refine.minInside)에서')
   assert.equal(placeOf([], [PROC]), null)
   const twin = { ...PROC, key: 'process:twin', cases: 9 }
-  assert.equal(placeOf(PFLOW, [PROC, twin]), 'process:twin', '같으면 건이 많은 쪽')
+  assert.equal(placeOf(S(PFLOW), [PROC, twin]), 'process:twin', '같으면 건이 많은 쪽')
+  const half = { key: 'process:half', status: 'suggested', kind: 'flow', tasks: PFLOW.slice(0, 4), cases: 99 }
+  assert.equal(placeOf(S(PFLOW), [half, PROC]), PROC.key, '더 많이 겹치는 쪽')
 })
 
 test('MAP-U-04 프로세스마다 원천별 건 수와 합: 사라진 것 · 루틴은 빼고, 들지 않는 건은 세지 않음', () => {
   const cases = [
-    ...[1, 2, 3].map((i) => ({ id: `project:p${i}`, source: 'project', steps: PFLOW })),
-    ...[1, 2, 3, 4, 5].map((i) => ({ id: `mail:m${i}`, source: 'mail', steps: MFLOW })),
-    { id: 'room-1', source: 'other', steps: MFLOW.slice(0, 3) },
-    { id: 'mail:lost', source: 'mail', steps: ['아무 일', '다른 일'] },
+    ...[1, 2, 3].map((i) => ({ id: `project:p${i}`, source: 'project', steps: S(PFLOW) })),
+    ...[1, 2, 3, 4, 5].map((i) => ({ id: `mail:m${i}`, source: 'mail', steps: S(MFLOW) })),
+    { id: 'room-1', source: 'other', steps: S(MFLOW.slice(0, 3)) },
+    { id: 'mail:lost', source: 'mail', steps: S(['아무 일', '다른 일']) },
   ]
   const gone = { ...PROC, key: 'process:gone', status: 'gone' }
   const routine = { ...MAILP, key: 'routine:1', kind: 'routine' }
@@ -131,7 +146,7 @@ test('MAP-U-07 읽는 길: 지도의 프로세스와 지도 셈의 사건을 모
         ...evs('mail:m1', MFLOW, 0, 'chat_handover', { actor: { name: '정하윤' }, said: '거래처 1 · 설비 부품 견적 요청 1' }), ...evs('mail:m2', MFLOW, 30, 'mail_history')]
     },
   }
-  const r = await processSources(deps)
+  const r = await processSources({ ...deps, rules: { minInside: 0.6 } })
   assert.deepEqual(calls.load, [{ ask: false }], '지도 셈의 사건을 — 이미 맞춘 이름만, 모델에 묻지 않고')
   assert.deepEqual(calls.read, ['MATCH (b:Process) RETURN b'])
   assert.deepEqual(r, { processes: { 'process:proj': { mail: 0, project: 2, other: 0 }, 'process:mail': { mail: 2, project: 0, other: 0 } },
@@ -150,4 +165,36 @@ test('MAP-U-08 옛 「마이닝」 알림 · 링크는 지도로: 새 추천의 
   const { suggestionUrl } = await import('../lib/mining/service.js')
   assert.equal(suggestionUrl('8b0f'), '/process-map?suggestion=8b0f')
   assert.equal(suggestionUrl('a b'), '/process-map?suggestion=a%20b')
+})
+
+test('MAP-U-09 읽는 양: 회사마다 마지막 셈을 열쇠로 잠깐 둔다 — 같은 셈이면 다시 읽지 않고, 셈이 바뀌거나 시간이 지나면 다시, 실패는 두지 않는다', async () => {
+  let loads = 0
+  let build = '2026-12-09T10:00:00.000Z'
+  let t = 1_000_000
+  let fail = false
+  const store = new Map()
+  const deps = {
+    store, now: () => t, rules: { minInside: 0.6 }, version: async () => build,
+    read: async () => [PROC].map((b) => ({ b })),
+    load: async () => { loads++; await new Promise((ok) => setTimeout(ok, 5)); if (fail) throw new Error('db down'); return evs('project:p1', PFLOW, 0, 'project') },
+  }
+  const [a, b] = await Promise.all([processSources(deps), processSources(deps)])
+  assert.equal(loads, 1, '동시에 와도 한 번만 읽는다')
+  assert.deepEqual(a, b)
+  assert.equal(a.totals.project.cases, 1)
+  await processSources(deps)
+  assert.equal(loads, 1, '같은 셈 동안은 다시 읽지 않는다')
+  build = '2026-12-09T11:00:00.000Z'
+  await processSources(deps)
+  assert.equal(loads, 2, '지도를 다시 세면 다시 읽는다')
+  t += CACHE_MS + 1
+  await processSources(deps)
+  assert.equal(loads, 3, '시간이 지나면 다시 읽는다')
+  build = '2026-12-09T12:00:00.000Z'
+  fail = true
+  await assert.rejects(processSources(deps), /db down/)
+  fail = false
+  await processSources(deps)
+  assert.equal(loads, 5, '실패는 두지 않는다 — 다음에 다시 읽는다')
+  assert.equal(store.size, 1, '회사마다 하나')
 })
