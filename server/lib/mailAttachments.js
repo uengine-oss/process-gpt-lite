@@ -72,6 +72,8 @@ export function kindOf({ name, type } = {}) {
   }
   return IMAGE.has(e) ? { kind: 'media', media: 'image' } : AUDIO.has(e) ? { kind: 'media', media: 'audio' } : VIDEO.has(e) ? { kind: 'media', media: 'video' } : { kind: 'file' }
 }
+// a ZIP (by its name, else its type): opened as a folder — the list and the files inside (lib/zipFolder.js, change zip-as-folder)
+export const isZip = ({ name, type } = {}) => ext(name) === 'zip' || /^application\/(x-)?zip(-compressed)?$/i.test(String(type || '').split(';')[0].trim())
 // the type a picture · sound · video is served with (one stored without its type still shows and plays), else what it was stored with
 export function rawType(name, stored) {
   const t = String(stored || '').split(';')[0].trim().toLowerCase()
@@ -296,6 +298,11 @@ export async function open(user, actionId, iRaw, { name, download = false } = {}
     }
     const copy = await ensureCopy(user.id, card, i, nm, deps)
     return { how: 'office', from: 'mail', editor: k.editor, url: await P.signedUrl(copy.key, OPEN_TTL_S), name: copy.name, edited: card.source?.att_edits?.[String(i)] || null }
+  }
+  // a ZIP: the page opens it as a folder (routes/zip.js — the same copy the raw route serves: the folder's, else the mail's, made now)
+  if (!download && isZip({ name: nm, type: known?.type })) {
+    await ensureCopy(user.id, card, i, nm, deps).catch((e) => { if (!fc) throw e })
+    return { how: 'zip', name: nm, size: known?.size || 0, from: { kind: 'mail', card: card.id, i }, ...(fc ? { fromFolder: true } : {}) }
   }
   // (the route serves the folder's copy when there is one, else the mail's — made now; the copy also tells the route the attachment's
   // name. With a folder copy a mailbox that cannot be read this time does not stop it: the route finds the name in the sheet's row)
@@ -693,6 +700,8 @@ export async function openRef(viewer, row, r, deps = {}) {
   if (!card) throw fail(404, L('첨부를 찾을 수 없어요.', "The attachment can't be found."))
   if (!attSharedWith(card, r.i, row.id)) throw fail(403, L('메일 주인이 이 첨부를 공유하지 않았어요. 「열기 요청」을 보내 보세요.', "The mail's owner hasn't shared this attachment. Ask to open it."), 'att_summary')
   const copy = await ensureCopy(card.user_id, card, r.i, r.name || '', deps)
+  // (a ZIP: opened as a folder, read only, through this room's share — lib/zipFolder.js checks the share again on every request)
+  if (isZip(copy)) return { type: 'mailatt', mine: false, plan: { how: 'zip', name: copy.name, size: copy.size || 0, from: { kind: 'mail', card: card.id, i: r.i, room: row.id } } }
   const k = kindOf({ name: copy.name, type: copy.type })
   if (k.kind === 'office') return { type: 'mailatt', mine: false, plan: { how: 'office', editor: k.editor, url: await P.signedUrl(copy.key, OPEN_TTL_S), name: copy.name, readOnly: true } }
   const media = k.kind === 'media'
