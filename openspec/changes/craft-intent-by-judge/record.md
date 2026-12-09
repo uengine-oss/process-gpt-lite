@@ -30,3 +30,5 @@
   - 지운 곳: 데모 폴더 `pgpt-pro/demo/product/craft-intent-demo-ko/` · 설명 업로드 폴더 `craft-intent-explain-ko/` · `demo/explain/` 의 craft-intent-ko 나레이션 · 미리보기 · 그림 HTML 5 · 그림 PNG 5 · 결과(mp4 · jpg · srt · json) · 대본, scratchpad 의 녹화용 빌드 · 사본(cij-video · vite-dist · 그림 조각), 고치기 전 코드용 작업 트리(`git worktree remove`). 두 영상은 업로드 뒤 oEmbed 로 열리는 것을 확인했다(check_youtube_ids 2/2).
 
 ## 검수 요청
+
+- 검수 요청 · 2026-12-09 17:06
