@@ -470,7 +470,7 @@ function showFiles() {
                   <button role="menuitem" class="press" data-test="att-download" @click="openAtt(a, i, { download: true })"><Icon name="down" :size="14" /> 내려받기</button>
                 </div>
                 <p v-if="attDl[i]" class="adl" data-test="mail-attachment-download">
-                  <span>{{ attKind(a) === 'FILE' || attKind(a) === 'ZIP' ? '앱 안에서 열지 않는 형식이에요' : '이 파일을 내려받아요' }}</span>
+                  <span>{{ attKind(a) === 'FILE' ? '앱 안에서 열지 않는 형식이에요' : '이 파일을 내려받아요' }}</span>
                   <a class="dl press" :href="attDl[i]" download><Icon name="down" :size="13" /> 내려받기</a>
                 </p>
                 <p v-if="attErr[i]" class="err" data-test="mail-attachment-error">{{ attErr[i] }}</p>

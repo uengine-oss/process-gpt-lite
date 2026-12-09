@@ -24,6 +24,8 @@ const MailReplySheet = defineAsyncComponent(() => import('./components/MailReply
 const Messenger = defineAsyncComponent(() => import('./components/team/Messenger.vue'))
 // a picture · sound · video opened from a conversation (artifacts.js viewMedia): over everything, the messenger included
 const MediaViewer = defineAsyncComponent(() => import('./components/MediaViewer.vue'))
+// a ZIP opened as a folder (a mail's attachment, a file card — src/zipView.js): over the page, the mail sheet and the messenger
+const ZipSheet = defineAsyncComponent(() => import('./components/ZipSheet.vue'))
 // an AI answer's 「공유」 (Message.vue · its message menu): to a room or a person, as a document, as a project (spec answer-share)
 const AnswerShareSheet = defineAsyncComponent(() => import('./components/AnswerShareSheet.vue'))
 // 프로젝트에 사람 초대 · 이 프로젝트의 사람들 (ProjectMembers.vue, the answer's 공유 sheet — server lib/projectMembers.js)
@@ -79,6 +81,7 @@ const later = () => { newVersion.value = false }
     <!-- a mail's card, from Home or 팀 메시지 › 대화 › 메일: the mail and its reply -->
     <MailReplySheet v-if="app.mailCard" :key="app.mailCard.id" :action="app.mailCard" @close="app.mailCard = null" />
     <Teleport to="body"><Transition name="fade"><Messenger v-if="team.open && teamHere" /></Transition></Teleport>
+    <ZipSheet v-if="app.zipView" :key="JSON.stringify(app.zipView.from)" />
     <MediaViewer v-if="app.media" />
     <AnswerShareSheet v-if="app.answerShare" :key="app.answerShare.msg.id" />
     <ProjectInviteSheet v-if="app.projectInvite" :key="`${app.projectInvite.threadId}:${app.projectInvite.step}`" />

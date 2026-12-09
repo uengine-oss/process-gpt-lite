@@ -393,6 +393,15 @@ services:
       # the run journal — what browser tasks and agent turns did, for a post-mortem (README 「운영 설정」; 0 days: kept, RUN_JOURNAL=0: none)
       PRO_RUN_JOURNAL: ${RUN_JOURNAL:-1}
       PRO_RUN_JOURNAL_DAYS: ${RUN_JOURNAL_DAYS:-14}
+      # a ZIP opened as a folder — limits and its temporary cache (README 「ZIP 을 폴더처럼 열기 — 한도와 임시 캐시」)
+      PRO_ZIP_MAX_ARCHIVE_MB: ${ZIP_MAX_ARCHIVE_MB:-200}
+      PRO_ZIP_MAX_ENTRIES: ${ZIP_MAX_ENTRIES:-10000}
+      PRO_ZIP_MAX_TOTAL_MB: ${ZIP_MAX_TOTAL_MB:-500}
+      PRO_ZIP_MAX_ENTRY_MB: ${ZIP_MAX_ENTRY_MB:-100}
+      PRO_ZIP_MAX_RATIO: ${ZIP_MAX_RATIO:-100}
+      PRO_ZIP_CACHE_MINUTES: ${ZIP_CACHE_MINUTES:-60}
+      PRO_ZIP_CACHE_MAX_MB: ${ZIP_CACHE_MAX_MB:-1024}
+      PRO_ZIP_CACHE_ENTRY_MB: ${ZIP_CACHE_ENTRY_MB:-20}
       # a project's working copies (포크하기) open at once — one person's, the whole project's (README 「프로젝트 작업본(포크) 상한」)
       PRO_FORKS_PER_PERSON: ${FORKS_PER_PERSON:-3}
       PRO_FORKS_PER_PROJECT: ${FORKS_PER_PROJECT:-20}

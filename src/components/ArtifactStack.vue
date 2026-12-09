@@ -37,6 +37,9 @@ import { useTeam } from '../stores/team.js'
 import { startDrag, cardItem, MAX } from '../fileDrag.js'
 
 const props = defineProps({ place: { type: Object, default: () => ({ mode: 'beside', size: 64, right: 28, bottom: 112 }) } })
+// width: how wide it stands — the pile, or its name under it when that is wider (「Outputs · Principles」): the row over the composer's box
+// keeps left of it (MainView → src/artifactScope.js pilePlace clear)
+const emit = defineEmits(['width'])
 const app = useApp()
 const team = useTeam()
 const router = useRouter()
@@ -114,6 +117,14 @@ const dragEnd = (e) => {
   if (r && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) open.value = false
   dragging.value = false
 }
+let wideObs = null
+watch(stackEl, (el, was) => {
+  if (was) wideObs?.unobserve(was)
+  if (!el) return emit('width', 0)
+  wideObs ||= new ResizeObserver(() => emit('width', stackEl.value?.offsetWidth || 0))
+  wideObs.observe(el)
+})
+onBeforeUnmount(() => wideObs?.disconnect())
 window.addEventListener('drop', dragOver, true)
 onBeforeUnmount(() => window.removeEventListener('drop', dragOver, true))
 // a folder link opened (MainView.vue app.folderJump): the box opens, its folder view at that folder (FolderView.vue takes the jump)

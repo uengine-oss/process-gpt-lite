@@ -1,0 +1,21 @@
+{
+ "viewport": "360x780",
+ "project": {
+  "composer": 80,
+  "box": 80,
+  "pileTop": 215,
+  "pileBottom": 140,
+  "gap": 60,
+  "listEnd": 232,
+  "convo": 452
+ },
+ "chat": {
+  "composer": 80,
+  "box": 80,
+  "pileTop": 215,
+  "pileBottom": 140,
+  "gap": 60,
+  "listEnd": 232,
+  "convo": 452
+ }
+}

@@ -1,6 +1,7 @@
 // English-mode polish (i18n/HANDOFF.md "Coordination"): the fixes found while capturing the English
 // tutorial, each with Korean left as it was — no database, no real model (a scripted one for llm.js).
-//   - Craft tools turn on by naming the app (CADCraft / PhotoCraft / SoundCraft / FilmCraft), as VectorCraft did
+//   - Craft tools turn on by naming the app (CADCraft / PhotoCraft / SoundCraft / FilmCraft), as VectorCraft did — with no judgment
+//     (lib/craftIntent.js; anything else is the model's to read: change craft-intent-by-judge)
 //   - the room helper finds a named teammate by English given name, family name or full name in any case
 //   - panel numbers: "2,450만 원" even when the model's key carries the field hint, "₩24.5M", "24,500,000"
 //   - panel design: a reasoning model's thinking no longer eats the token cap ("Unexpected end of JSON input")
@@ -31,7 +32,7 @@ process.env.PRO_LLM_BASE_URL = `http://127.0.0.1:${llm.address().port}`
 process.env.PRO_LLM_API_KEY = 'test'
 
 const { withLang } = await import('../lib/lang.js')
-const { craftAppsFor } = await import('../lib/office.js')
+const { readCraft, craftNamed } = await import('../lib/craftIntent.js')
 const { namedIn } = await import('../lib/team/assist.js')
 const X = await import('../lib/panelApps/sheet.js')
 const llmMod = await import('../lib/llm.js')
@@ -42,7 +43,7 @@ after(() => llm.close())
 
 const hangul = (v) => /[가-힣]/.test(v)
 
-test('Craft tools: naming the app turns it on, in English and Korean; a video summary does not', () => {
+test('Craft tools: naming the app turns it on, in English and Korean, with no judgment; a video summary is not a name', async () => {
   const cases = {
     'Open the floor plan in CADCraft': ['cadcraft'],
     'Recolor it in PhotoCraft': ['photocraft'],
@@ -52,8 +53,17 @@ test('Craft tools: naming the app turns it on, in English and Korean; a video su
     '포토크래프트로 열어 줘': ['photocraft'],
     'CADCraft로 평면도 그려 줘': ['cadcraft'],
   }
-  for (const [t, want] of Object.entries(cases)) assert.deepEqual(craftAppsFor(t), want, t)
-  for (const t of ['Summarise this YouTube video', '유튜브 영상 요약해 줘', 'Where is the craft fair?']) assert.deepEqual(craftAppsFor(t), [], t)
+  // (the judgment stand-in: never asked for a name)
+  const asked = []
+  const ask = async (x) => { asked.push(x); return { probabilities: { other: 1 } } }
+  for (const [t, want] of Object.entries(cases)) assert.deepEqual((await readCraft({ text: t, ask })).apps, want, t)
+  assert.equal(asked.length, 0)
+  // no name: the model's to read (here the stand-in says it is something else) — never a tool by the words
+  for (const t of ['Summarise this YouTube video', '유튜브 영상 요약해 줘', 'Where is the craft fair?']) {
+    assert.deepEqual(craftNamed(t), [], t)
+    assert.deepEqual((await readCraft({ text: t, ask })).apps, [], t)
+  }
+  assert.equal(asked.length, 3)
 })
 
 test('room helper: a teammate named by English given name, family name or full name (any case); Korean as before', () => {
