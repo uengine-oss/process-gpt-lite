@@ -16,5 +16,4 @@ Running 10 tests using 1 worker
 [8/10] [feature] › tests/feature/artifact-popup-taller.spec.js:526:1 › F-APT-08 프로젝트 원칙을 읽는 화면도 위로 — 머리 · 「고치기 · 바뀐 기록」 그대로, 본문만 스크롤, 같은 폭으로 돌아옴
 [9/10] [feature] › tests/feature/artifact-popup-taller.spec.js:555:1 › F-APT-09 설치한 앱 · 데스크톱 앱의 창 단추 — 걸치면 그 아래 8px · 「모두 공유」가 눌림 · 끌기 영역 아님, 왼쪽에만 있으면 맨 위까지, stack 꼴
 [10/10] [feature] › tests/feature/artifact-popup-taller.spec.js:595:1 › F-APT-10 휴대폰을 옆으로 든 844×390 은 그대로 — 머리줄 아래 · 4열 · 탭은 그 화면으로 · 원칙 읽기 F-SPL-07
-  10 passed (4.9m)
-exit=0
+  10 passed (4.1m)

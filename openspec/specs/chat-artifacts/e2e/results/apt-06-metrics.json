@@ -1,17 +1,17 @@
 {
   "recent": {
-    "top": 130,
+    "top": 13,
     "bottom": 586,
     "left": 558,
     "right": 978,
     "width": 420,
-    "height": 456,
+    "height": 573,
     "tiles": 12,
     "inside": 12,
     "cols": 4,
     "scrolls": false,
-    "scrollH": 456,
-    "clientH": 456,
+    "scrollH": 573,
+    "clientH": 573,
     "maxH": "578px",
     "cap": {
       "top": 220,
