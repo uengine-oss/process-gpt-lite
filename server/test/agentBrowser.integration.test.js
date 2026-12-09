@@ -414,7 +414,9 @@ test('AB-I-04 오래 걸리는 작업: running 으로 돌아오고, 말 전하�
   assert.equal(said.content.text, '브라우저 작업이 끝났어요. 에이전트가 결과를 읽고 남은 일을 이어서 해요.')
   const read = await mcp(aSession.access_token, CONV, 'browser_task_wait', { task_id: r.out.task_id, seconds: 5 })
   assert.match(read.out.summary, /^긴 오디오 보고서를 받았어요\./)
-  assert.match(read.out.files[0].name, /오디오 보고서\.pdf$/)
+  // (AB-I-01 already brought 「오디오 보고서.pdf」 into this room: the same name again is told apart — 「오디오 보고서 (2).pdf」, change
+  // browser-download-names)
+  assert.match(read.out.files[0].name, /오디오 보고서( \(\d+\))?\.pdf$/)
   answer(hb, '긴 오디오 보고서를 받았어요. 이어서 정리했어요.')
   await until(async () => (await msgs(mainA)).some((m) => m.role === 'agent' && m.kind === 'text' && /이어서 정리했어요/.test(m.content.text)))
   // never twice
