@@ -64,6 +64,7 @@
 
 - 열린 PR #248 · #249 · #250 · #251과 변경한 파일이 겹치지 않는다(`CHANGELOG.md` · `e2e/README.md`는 같은 위치에 글을 추가한 경우 — 충돌이 나면 모두 남기면 된다). 카탈로그 번호는 §157.
 - `src/i18n/ko-en.json`에 영어 단어를 추가했다(`scripts/i18n-add.py`).
+- 검수 요청의 archive 미리 보기에서 본 스펙 `chat-media-preview`의 기존 요구사항 「TIFF · 팩스 파일도 …」이 걸렸다. 첫 문단이 배경 설명이라 SHALL 이 그 문단에 없었다(본 스펙만 검증해도 걸리는 기존 문제). 이 change 의 `chat-media-preview` 델타에 그 요구사항을 MODIFIED 로 넣어 SHALL 문단을 앞으로 옮겼다. 내용과 시나리오는 그대로다.
 
 ## 사람이 확인할 사항
 
@@ -83,3 +84,7 @@
 - 데모 버전(rec/run.json): Lite fa30db1c(+ 미커밋 ZipSheet 배경 수정) · 포트 BFF 9301 · 화면 5701 · 이음오피스 5705 · 대역 Gmail 9306 · 테넌트 zip-folder-demo · 계정 pro-rt-zip-folder-a@uengine.org(윤가람) · PDF 사본은 비공개 서명 주소 · 읽기 전용 확인 · 휴대폰 시트 폭 390 · 가로 넘침 없음 · 페이지 오류 0 · 삭제 후 남은 행 · 저장소 파일 0
 - 녹화 중 발견한 사항(코드는 수정하지 않음): 휴대폰 390에서 ZIP 안의 PDF를 이음오피스로 열면 편집기의 「미리보기」(쪽 그림) 칸이 열린 상태여서 페이지가 28%로 작게 보인다. 데모에서는 「패널 접기」를 눌러 53%로 표시했다(편집기가 선택을 기억하므로 한 번 접으면 다음부터 접힌 상태로 열림).
 - 제작 파일 삭제 · 2026-12-09 18:36 · 11곳 · 83.9MB — 두 편 모두 업로드하고 oEmbed 200을 확인한 뒤 지웠다(드라이브로 옮기지 않음): `pgpt-pro/demo/product/zip-folder-demo-ko/` · `pgpt-pro/demo/product/zip-folder-explain-ko/` · `pgpt-pro/demo/explain/`의 `diagrams/zip-folder-ko-*.html` · `extra/zip-folder-ko-*.png` · `narration/zip-folder-ko/` · `preview/zip-folder-ko/` · `out/00-zip-folder-ko.*` · `scripts/zip-folder-ko.json`, 업로드 화면 사진 `chapters/capture/yt/product-zip-folder-*`, 이 영상의 슬라이드 캐시 5장, 녹화 · 빌드용 scratchpad(`zip-video/`). git이 추적하는 장면 사진 · 기록은 남겼다.
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-09 20:14
