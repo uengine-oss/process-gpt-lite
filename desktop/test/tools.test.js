@@ -64,11 +64,28 @@ test.after(() => {
 })
 
 // a stand-in for the server's API (what it was sent)
+// a batch body (the folder upload's form — "PGLB1\n" · u32 meta length · meta · per file u16 path length · path · u32 size · bytes) read back
+function unbatch(b) {
+  assert.equal(b.subarray(0, 6).toString(), 'PGLB1\n')
+  let at = 6
+  const ml = b.readUInt32BE(at); at += 4
+  const meta = JSON.parse(b.subarray(at, at + ml).toString('utf8')); at += ml
+  const files = []
+  for (let i = 0; i < meta.count; i++) {
+    const pl = b.readUInt16BE(at); at += 2
+    const p = b.subarray(at, at + pl).toString('utf8'); at += pl
+    const n = b.readUInt32BE(at); at += 4
+    files.push({ path: p, size: n, buf: b.subarray(at, at + n) }); at += n
+  }
+  assert.equal(at, b.length, 'nothing after the last file')
+  return { ...meta, files }
+}
 function server({ status = 200, answer = (p, body) => ({ id: crypto.randomUUID(), name: body?.name || '', state: 'pending', expiresInMinutes: 60 }) } = {}) {
   const calls = []
   const fetchImpl = async (url, opts = {}) => {
-    const body = opts.body ? JSON.parse(opts.body) : null
-    calls.push({ url, method: opts.method || 'GET', auth: opts.headers?.Authorization, body })
+    const batch = Buffer.isBuffer(opts.body)
+    const body = opts.body ? (batch ? unbatch(opts.body) : JSON.parse(opts.body)) : null
+    calls.push({ url, method: opts.method || 'GET', auth: opts.headers?.Authorization, type: opts.headers?.['Content-Type'] || null, batch, body })
     const p = new URL(url).pathname
     return { ok: status < 400, status, json: async () => (status < 400 ? answer(p, body) : { error: 'nope', code: 'x' }) }
   }
@@ -255,7 +272,7 @@ test('DT-03 여기서 읽는 스킬: 챔피언 폴더의 검사 그대로 — �
   assert.ok(k.skill, JSON.stringify(k))
   const paths = k.skill.files.map((f) => f.path).sort()
   assert.deepEqual(paths, ['SKILL.md', 'templates/표지.md'])
-  assert.equal(Buffer.from(k.skill.files.find((f) => f.path === 'templates/표지.md').data, 'base64').toString(), '# 표지\n')
+  assert.equal(k.skill.files.find((f) => f.path === 'templates/표지.md').buf.toString(), '# 표지\n')
   const groups = Object.fromEntries(k.skill.excluded.map((g) => [g.group, g.count]))
   assert.ok(groups.secret >= 2, '.env · id_rsa')
   assert.ok(groups.personal >= 1, 'settings.local.json')
@@ -272,11 +289,18 @@ test('DT-03 여기서 읽는 스킬: 챔피언 폴더의 검사 그대로 — �
   const plain = path.join(HOME, 'plain')
   put(path.join(plain, 'docs', 'SKILL.md'), SKILL('x', 'y'))
   assert.equal((await TL.packSkill(plain, { gitDir })).error, 'no_skill_md')
-  // too many files for a skill
+  // no limit of a skill's own (openspec/changes/skill-size-no-limit): 300 files and more go — over one upload's limits (the champion
+  // folders' — here made small) they do not; an older server (legacy: JSON) still gets its old 300 files · 8 MB
   const many = path.join(HOME, 'many')
   put(path.join(many, 'SKILL.md'), SKILL('many', 'm'))
-  for (let i = 0; i < TL.SKILL_MAX_FILES; i++) put(path.join(many, 'f', `${i}.md`), 'x')
-  assert.equal((await TL.packSkill(many, { gitDir })).error, 'too_many')
+  for (let i = 0; i < TL.LEGACY_SKILL_MAX_FILES; i++) put(path.join(many, 'f', `${i}.md`), 'x')
+  const all = await TL.packSkill(many, { gitDir })
+  assert.ok(all.skill, JSON.stringify(all.error))
+  assert.equal(all.skill.files.length, TL.LEGACY_SKILL_MAX_FILES + 1)
+  assert.equal((await TL.packSkill(many, { gitDir, legacy: true })).error, 'legacy_too_many')
+  const small = SY.compileRules()
+  small.limits = { ...small.limits, headMaxFiles: 100 }
+  assert.equal((await TL.packSkill(many, { gitDir, rules: small })).error, 'too_many')
 })
 
 // the stdio MCP server as an MCP client calls it → {call(method, params), notify, close}
@@ -583,4 +607,48 @@ test('DT-09 채팅 실행의 Claude Code 에는 ENABLE_TOOL_SEARCH=false(도구�
     assert.equal(C.cliEnv({}).ENABLE_TOOL_SEARCH, 'true', 'the person\'s own value reaches the CLI')
     assert.equal(C.cliEnv({ ENABLE_TOOL_SEARCH: 'false' }).ENABLE_TOOL_SEARCH, 'false', 'the run\'s value is the CLI\'s')
   } finally { if (was === undefined) delete process.env.ENABLE_TOOL_SEARCH; else process.env.ENABLE_TOOL_SEARCH = was }
+})
+
+test('DT-11 · LA-PP-12 14 MB 스킬: 서버가 skillBatch 를 말한 실행이면 묶음 하나로(폴더 올리기 형식), 아니면(이전 서버) JSON 과 이전 한도(8 MB)', async () => {
+  // a skill as a real one is: fonts and pictures that do not compress (지어낸 「가나정밀-발표-템플릿」, 25 files · 14 MB)
+  const dir = path.join(HOME, 'skills', '가나정밀-발표-템플릿')
+  put(path.join(dir, 'SKILL.md'), SKILL('가나정밀-발표-템플릿', '가나정밀 발표 자료를 회사 템플릿으로 만들어요'))
+  const each = Math.floor((14 * 1024 * 1024) / 24)
+  for (let i = 0; i < 24; i++) put(path.join(dir, i < 4 ? 'fonts' : 'assets', i < 4 ? `GanaSans-${i}.ttf` : `sample-${i}.png`), crypto.randomBytes(each))
+  const want = fs.readdirSync(dir, { recursive: true }).filter((p) => fs.statSync(path.join(dir, p)).isFile()).length
+  assert.equal(want, 25)
+  const token = 'plt1.the-run.token'
+  // a newer server: one batch
+  const open = await desk.open({ stateDir: path.join(DATA, 'sessions', 'job-11'), jobId: crypto.randomUUID(), cwd: WORK, lang: 'ko', env: ENV, token, skillBatch: true })
+  const c = mcp(open.file)
+  await c.call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } })
+  const r = await c.call('tools/call', { name: 'lite_propose_skill', arguments: { path: '~/skills/가나정밀-발표-템플릿' } })
+  assert.equal(r.result.isError, undefined, textOf(r))
+  assert.match(textOf(r), /파일 25개\(14\.0 MB\)/)
+  const sent = srv.calls.at(-1)
+  assert.equal(sent.batch, true)
+  assert.equal(sent.type, 'application/x-pgl-batch')
+  assert.equal(sent.body.name, '가나정밀-발표-템플릿')
+  assert.equal(sent.body.files.length, 25)
+  assert.equal(sent.body.summary.files, 25)
+  assert.equal(sent.body.files.find((f) => f.path === 'fonts/GanaSans-0.ttf').buf.equals(fs.readFileSync(path.join(dir, 'fonts', 'GanaSans-0.ttf'))), true, 'the bytes as they are')
+  assert.ok(!sent.body.files.some((f) => 'data' in f), 'no base64 in a batch')
+  // an older server (no skillBatch for the run): JSON, and its old 8 MB — said to the CLI, nothing sent
+  const n = srv.calls.length
+  const old = await desk.open({ stateDir: path.join(DATA, 'sessions', 'job-12'), jobId: crypto.randomUUID(), cwd: WORK, lang: 'ko', env: ENV, token })
+  const c2 = mcp(old.file)
+  await c2.call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } })
+  const x = await c2.call('tools/call', { name: 'lite_propose_skill', arguments: { path: '~/skills/가나정밀-발표-템플릿' } })
+  assert.equal(x.result.isError, true)
+  assert.match(textOf(x), /8 MB까지/)
+  assert.equal(srv.calls.length, n, 'nothing went to the server')
+  // the server's own refusal of the room left (pending_too_big) is what the CLI hears
+  const full = server({ status: 413 })
+  desk.fetch = full.fetchImpl
+  const y = await c.call('tools/call', { name: 'lite_propose_skill', arguments: { path: '~/skills/가나정밀-발표-템플릿' } })
+  assert.equal(y.result.isError, true)
+  desk.fetch = srv.fetchImpl
+  await c.close()
+  await c2.close()
+  fs.rmSync(dir, { recursive: true, force: true })
 })

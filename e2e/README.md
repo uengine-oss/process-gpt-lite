@@ -4676,3 +4676,38 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run slc -- npx playwright test --proje
 | 실제 사이트(NotebookLM)에서의 예약 실행 · 실제 2단계 인증 | — | — | — | ✗ |
 
 12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 16/16 · DB 6/6 · 통합 3/3 · F-SLC-01~06 6/6 · `vite build` 통과. 이웃 화면 시험 agent-browser 20/20 · browser-intent 13/13 · guardrails 4/4 · agenda-reminders 10/10 · browser-vault-wall 4/4 · schedules 2/2(1 건너뜀) 통과. vault-connectors 3개는 이 작업 트리로 띄운 BFF 에서 보관함 주소가 사람 id 를 받지 못해 실패한다(이 변경이 고치지 않은 곳).
+
+### 164. 스킬 등록에 별도의 크기 한도가 없다 — 폴더를 한 번 올릴 때의 한도(파일 2만 개 · 200 MB · 파일 하나 50 MB)만 적용하며, 「＋ 스킬 추가」는 폴더 탭에도 제공한다 (스펙 `folder-skills` MODIFIED 「올리는 스킬은 기존 검사를 그대로 거치고, 실행되는 항목을 알린다」 · ADDED 「폴더 탭에서도 「＋ 스킬 추가」를 쓸 수 있다」 · 「큰 스킬도 회사에 공유하고 실행에서 쓴다 — 에이전트 서버가 받지 못하면 까닭을 알린다」, `local-agents` MODIFIED 「채팅에서 내 PC의 스킬 · 폴더 등록 제안」, 변경 `openspec/changes/skill-size-no-limit`(ADR `design.md`))
+
+근거: 2026-12-10 대시보드 요청 「스킬등록 사이즈 한도가 있나? 없어야 할거 같은데... 그리고 스킬등록하는 버튼은 아직 반영이 안됐나? 폴더에 등록해서 등록하는 우회로만 반영된..」(사진: 14 MB 스킬이 「스킬로 등록하기에는 파일이 너무 많거나 커요(300개 · 8 MB 까지)」에 막힘). 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB, 회사 `skill-size`)에서 실행한다. 에이전트 서버는 대역이다. 스킬 설치(`/skills/upload`)를 실제처럼 python `zipfile`로 풀고, 압축 ZIP이 `SKILL_UPLOAD_MAX_MB`를 넘으면 413을 돌려준다. 모델은 쓰지 않는다. 스킬은 가상으로 만든 「가나정밀-발표-템플릿」(25개 · 14 MB — 글꼴 · 그림은 압축되지 않는 대역 바이트, `server/test/fixtures/bigSkill.mjs`), 사람은 윤가람 · 정하윤.
+
+```bash
+cd server && NODE_PATH=<word-extractor> node --test test/skillSize.test.js                                     # SSN-U-01~03 (한도 · 안전 검사 · 화면 찾기 · ZIP · 묶음 형식 셋)
+cd server && NODE_PATH=<word-extractor> node --test --test-concurrency=1 test/skillSize.integration.test.js    # SSN-I-01 · 02 · 04 · 05 (개발 DB · git · 대역 에이전트 서버, 199 MB 시간 — SSN_BIG=0 이면 건너뜀)
+cd server && NODE_PATH=<word-extractor> node --test --test-concurrency=1 test/pcProposals.test.js              # PT-14 · 15 (내 PC 제안의 묶음 · 기다리는 총량 pending_too_big)
+cd desktop && node --test test/tools.test.js                                                                   # DT-03 · DT-11 (데스크톱: 한 번 올리기 한도 · 묶음 · 이전 서버는 JSON 과 8 MB)
+cd e2e && ~/.claude/tools/lite/reclock.sh run skill-size -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/skill-size.spec.js   # F-SSN-01~04 (8996 · 5396 · 대역 59996)
+# 고치기 전 코드(이 change 의 구현 커밋 전): SSN_BEFORE=1 — F-SSN-00 · 사진 ssn-00-before-*
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 고치기 전: 14 MB 스킬이 띠에서 「…(300개 · 8 MB 까지)」에 막히고 체크 · 등록이 꺼짐, 서버도 400 too_big | 요청 사진 12-10 | F-SSN-00 | feature(고치기 전 코드) | ✅ |
+| 스킬에만 적용되는 한도 없음: 15 MB · 500개 통과, 한 번 올리기 한도를 넘으면 413 too_big · too_many(문구에 한도 숫자), 화면 찾기 · 띠의 too_big도 같은 한도 | 요청 12-10 · 위임 판단 | SSN-U-01 · SSN-I-01 | 단위 · 통합 | ✅ |
+| 안전 검사는 그대로: 비밀 이름 · 열쇠 모양 · git 제어 파일 · 50 MB 넘는 파일 · 폴더 밖 경로 | 브리프 | SSN-U-01 · FSK-I-08 | 단위 · 통합 | ✅ |
+| PC 1280: 폴더 띠에서 14 MB 스킬 체크 · 회사에 공유(두 번째 확인) · 등록 → 회사 스킬, 대역 에이전트 서버가 푼 25개의 지문이 같음 | 요청 12-10 | F-SSN-01 | feature | ✅ |
+| 휴대폰 390: 「＋ 스킬 추가 › ZIP 고르기」로 14 MB → 「파일 25개 · 14 MB」 → 내 스킬, 내 실행 사본의 지문이 같음 · 밤 화면 | 브리프 | F-SSN-02 | feature | ✅ |
+| 폴더 탭: 폴더 목록 「새 폴더」 옆 「＋ 스킬 추가」 · 폴더 화면 「올리기 ▾ › 스킬 추가」(세 가지) → ZIP으로 등록하면 스킬 폴더가 열림(지금 폴더는 그대로), 휴대폰 390 밝은 · 밤 화면, 휴대폰엔 「폴더 고르기」 없음 | 요청 12-10 | F-SSN-03 | feature | ✅ |
+| 앞단이 연결을 끊으면 「서버가 이 요청을 받지 않고 연결을 끊었어요 — 한 번에 올릴 수 있는 한도(…)를 넘었는지 확인해 주세요」 | 검증 A2-2 | F-SSN-04 | feature | ✅ |
+| ZIP을 기기가 읽지 못하면 「ZIP 을 열지 못했어요 …」, ZIP은 올리기 한도까지 연다 | 검증 A2-3 | SSN-U-02 | 단위 | ✅ |
+| 묶음 형식은 하나: 화면 · 데스크톱 인코더가 쓴 것을 서버가 동일하게 읽음 | 검증 B1-4 | SSN-U-03 | 단위 | ✅ |
+| 회사 공유 ZIP: 한국어 이름에 UTF-8 표시 · `skill_name` · 파일에서 바로 보냄 — 설치본 이름 · 지문이 같음 | 구현 중 발견 | SSN-I-01 | 통합 | ✅ |
+| 에이전트 서버가 크기 초과로 거절(413) → 내 스킬로 남고 「에이전트 서버가 받는 스킬 크기를 넘어…(압축해서 N MB)…」(shareCode agent_too_big) | 브리프 · 검증 A1-3 | SSN-I-02 | 통합 | ✅ |
+| 한 사람의 무거운 요청(폴더 올리기 · 스킬 등록)은 서버마다 둘까지 — 셋째는 본문 수신 전 429 busy, 다른 사람은 그대로, 화면에서는 기다렸다 재시도 | 검증 B1-3 · A4-3 | SSN-I-04 | 통합 | ✅ |
+| 내 PC 제안: 새 서버는 `tools.skillBatch` → 묶음(14 MB · 500개), 한도를 넘는 묶음 413, 이전 서버엔 JSON · 8 MB, 이전 앱의 JSON도 받음 | 브리프 | PT-14 · DT-11 · LA-PP-12 | 통합 · 데스크톱 | ✅ |
+| 대기 중인 내 PC 스킬 제안은 합쳐 한 번 올리기 한도까지 — 넘으면 본문 수신 전 413 pending_too_big, 정리하면 재시도, 동시에 들어온 둘은 차례대로 처리 | 검증 고칠 것 1 | PT-15 · LA-PP-13 | 통합 | ✅ |
+| 199 MB · 60개 등록 + 회사 공유 시간 | 검증 B3-5 | SSN-I-05 | 통합(측정) | ✅ 22.2 초 |
+| 운영 게이트웨이 · 인그레스가 200 MB짜리 요청 하나를 통과시키는지, 실제 deepagents의 설치, 실제 휴대폰에서 200 MB ZIP | — | — | — | ✗ |
+
+12-10 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor`): F-SSN-00(고치기 전 — 이 가지의 구현 커밋 전) 1/1 · 단위 SSN-U-01~03 · FSK-U-01~08 11/11 · 통합 SSN-I-01 · 02 · 04 · 05 4/4(199 MB · 60개 등록 + 공유 22.2초) · PT-01~15 15/15 · pcProposals.e2e 8/8 · 데스크톱 10/10 · F-SSN-01~04 4/4 · 이웃 Playwright F-FSK 13/13 · F-ZIP 7/7 · F-DR 10/10(F-DR-04 기대값에 「스킬 추가」) · F-PCP 5/5(긴 묶음 실행에서 간헐적으로 실패 — record.md) · 이웃 서버 204/207(원래 있던 FFO-L3) · `vite build` 통과. 사진: `openspec/specs/folder-skills/e2e/results/ssn-*`.
+

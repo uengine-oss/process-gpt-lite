@@ -27,6 +27,7 @@ import * as G from './git.js'
 import * as S from './service.js'
 import * as SK from './skills.js'
 import { frontRuns, isSkillMd } from './kit.js'
+import { skillLimits, overText } from './secrets.js'
 
 export { isSkillMd, skillName }
 const T = () => config.tenantId
@@ -74,10 +75,10 @@ export async function skillsOf(entries, read) {
   }
   return out
 }
-const LIMITS = async () => { const P = await import('../localAgents/pcTools.js'); return { files: P.SKILL_MAX_FILES, bytes: P.SKILL_MAX_BYTES } }
-// over a skill's size (300 files · 8 MB — the same as a run's proposal): said with the skill, it cannot be registered from here
-async function withLimits(skills) {
-  const max = await LIMITS()
+// over what one upload carries (no limit of a skill's own — secrets.js skillLimits, openspec/changes/skill-size-no-limit): said with the
+// skill, it cannot be registered from here
+function withLimits(skills) {
+  const max = skillLimits()
   return skills.map((s) => (s.problem || (s.files <= max.files && s.bytes <= max.bytes) ? s : { ...s, problem: 'too_big' }))
 }
 
@@ -213,8 +214,10 @@ export async function offerView(folder, user, role, { all = false } = {}) {
   // only editors are asked (the band and the card): one who may only look gets ask:false — they cannot register (403) anyway
   const canRegister = S.RANK[role] >= S.RANK.editor
   // here: the names of every skill in the folder (what the skills' calls are looked up among first — skillDeps)
+  // limits: what 'too_big' means here (the band says it with these numbers)
+  const max = skillLimits()
   return { folder: folder.slug, name: folder.name, ask: canRegister && !all && !st.never && skills.length > 0, never: !!st.never, all, skills,
-    canRegister, here: every.map((s) => s.name).filter(Boolean) }
+    canRegister, here: every.map((s) => s.name).filter(Boolean), limits: { files: max.files, bytes: max.bytes } }
 }
 // a name already a skill's that this person can see (a company skill, or their own private one — what 「설정 › 스킬」 lists for them):
 // whether they may put new content into it (its author, or the boss of an agent that uses it). Someone else's private skill is not told
@@ -249,12 +252,12 @@ export async function mdAt(folder, rel) {
 }
 
 // ---------- making the skill ----------
-// a sub-folder of main as a skill's files ([{path, buf}] — paths inside it), within a skill's size
+// a sub-folder of main as a skill's files ([{path, buf}] — paths inside it), within one upload's limits (read before any of it is)
 async function filesUnder(folder, dir) {
-  const max = await LIMITS()
+  const max = skillLimits()
   const all = (await G.lsTree(folder.repo_path, folder.default_branch)).filter((f) => (dir ? f.path.startsWith(`${dir}/`) : true))
-  if (all.length > max.files) throw err(413, L(`스킬로 등록하기에는 파일이 너무 많아요(${max.files}개까지).`, `Too many files for a skill (${max.files} at most).`), 'too_many')
-  if (all.reduce((a, f) => a + (Number(f.size) || 0), 0) > max.bytes) throw err(413, L('스킬로 등록하기에는 너무 커요(8 MB까지).', 'Too big for a skill (8 MB at most).'), 'too_big')
+  if (all.length > max.files) throw err(413, overText(max), 'too_many')
+  if (all.reduce((a, f) => a + (Number(f.size) || 0), 0) > max.bytes) throw err(413, overText(max), 'too_big')
   const out = []
   for (const f of all) out.push({ path: dir ? f.path.slice(dir.length + 1) : f.path, buf: await G.git(folder.repo_path, ['cat-file', 'blob', f.sha], { buffer: true }) })
   return out
@@ -266,7 +269,7 @@ export async function registerFrom(folder, user, { dir = '', name = null, share 
   if (!s) throw err(404, L('그 자리에서 SKILL.md 를 찾지 못했어요.', "I couldn't find a SKILL.md there."), 'no_skill')
   const want = name != null && String(name).trim() ? skillName(name) : s.name
   if (!want) throw err(400, L('스킬 이름은 글자 · 숫자 · - · _ 로 64자까지예요.', 'A skill name is letters, digits, - and _, 64 at most.'), 'bad_name')
-  if (s.problem && s.problem !== 'bad_name') throw err(400, problemText(s.problem), s.problem)
+  if (s.problem && s.problem !== 'bad_name') throw err(s.problem === 'too_big' ? 413 : 400, problemText(s.problem), s.problem)
   const out = await createSkill(user, { files: await filesUnder(folder, d), name: want, share, companyOk, replace, jwt, needs, from: { slug: folder.slug, name: folder.name, dir: d } })
   await withState(folder, async (x) => {
     const next = { ...x, pending: (x.pending || []).filter((p) => p !== d), registered: out.replaced ? x.registered || {} : { ...(x.registered || {}), [d]: want } }
@@ -279,7 +282,7 @@ export const problemText = (p) => ({
   no_front: L('SKILL.md 맨 위에 front matter(--- 로 둘러싼 name · description)가 없어요.', 'The SKILL.md has no front matter (name · description between --- lines) at its top.'),
   no_description: L('SKILL.md 의 front matter 에 description 이 없어요 — 에이전트가 언제 쓸지 알 수 없어요.', "The SKILL.md's front matter has no description — an agent would not know when to use it."),
   bad_name: L('스킬 이름으로 쓸 수 없는 이름이에요 — 다른 이름을 적어 주세요.', "That can't be a skill's name — enter another name."),
-  too_big: L('스킬로 등록하기에는 파일이 너무 많거나 커요(300개 · 8 MB까지).', 'Too many files or too big for a skill (300 files · 8 MB at most).'),
+  too_big: overText(),
 }[p] || p)
 
 // POST /folders/skills/import — a skill's files from the page (a folder or a ZIP opened in the page): {name, share, companyOk, replace}
@@ -346,12 +349,13 @@ async function createSkill(user, { files, name, share, companyOk, replace, jwt, 
   await q(`update pro_folders set settings = coalesce(settings, '{}'::jsonb) || $2::jsonb where id=$1`, [folder.id, JSON.stringify(keep)])
   let visibility = 'private'
   let shareError = null
+  let shareCode = null
   if (share) {
-    try { await SK.share(folder, user, jwt); visibility = 'tenant' } catch (e) { shareError = clip(e.message, 200); console.warn(`[skill-offer] share '${name}': ${e.message}`) }
+    try { await SK.share(folder, user, jwt); visibility = 'tenant' } catch (e) { shareError = clip(e.message, 240); shareCode = e.code || null; console.warn(`[skill-offer] share '${name}': ${e.message}`) }
   }
   emit(String(user.id), 'folders', { slug: folder.slug })
   console.log(`[skill-offer] skill '${name}' registered (${visibility}) user=${String(user.id).slice(0, 8)} files=${list.length}`)
-  return { slug: folder.slug, name, visibility, files: list.length, ...(shareError ? { shareError } : {}), ...(checked.dropped.length ? { dropped: checked.dropped } : {}) }
+  return { slug: folder.slug, name, visibility, files: list.length, ...(shareError ? { shareError, ...(shareCode ? { shareCode } : {}) } : {}), ...(checked.dropped.length ? { dropped: checked.dropped } : {}) }
 }
 
 // one commit of exactly these files on top of `parent`, in the skill folder's repository — built in a temporary index (no working copy of
