@@ -37,6 +37,8 @@ import { compileRules, entriesOf, walk, fromPicked } from '../../folderDrop.js'
 // owner) — asked first in the page (ConfirmSheet), 「되살리기」 right after, and 「휴지통」 opens this folder's trash
 import ConfirmSheet from './ConfirmSheet.vue'
 import { trash as TRASH } from './trashApi.js'
+// 스킬의 「개선 후보」 탭 (server lib/folders/skillForks.js — change skill-fork-lifecycle)
+import SkillCandidates from '../skills/SkillCandidates.vue'
 
 const props = defineProps({ slug: String })
 const emit = defineEmits(['preview'])
@@ -61,7 +63,8 @@ const closed = ref(new Set())
 const uploading = ref('')
 const dragging = ref(false)
 const cand = ref(null)
-const skill = ref(null)        // skill folders: author, visibility, agents & bosses, contributions, merge right
+const skill = ref(null)        // skill folders: author, visibility, agents & bosses, contributions, merge right, my fork
+const cands = ref(null)        // skill folders: the improvement candidates ({candidates, canMerge, forks})
 const sharing2 = ref(false)
 const fileInput = ref(null)
 const dirInput = ref(null)
@@ -149,7 +152,7 @@ async function load() {
     sources.value = f.settings?.champion ? await F.sources(props.slug).catch(() => []) : []
     if (pcBridge()?.list) refreshPcFolders()
     if (seatBridge()?.kept) pcKept.value = await seatBridge().kept(f.id).catch(() => [])
-    if (f.kind === 'skill') skill.value = await F.skillInfo(props.slug).catch(() => null)
+    if (f.kind === 'skill') [skill.value, cands.value] = await Promise.all([F.skillInfo(props.slug).catch(() => null), F.skillCandidates(props.slug).catch(() => null)])
     picked.value = picked.value.filter((id) => f.variations.some((v) => v.id === id && v.status === 'ready'))
     if (f.kind === 'linked' && !cand.value) cand.value = await F.candidates(props.slug).catch(() => null)
   } catch (e) { err.value = e.message }
@@ -463,10 +466,20 @@ async function importAll() {
   try { const out = await F.importBranches(props.slug, names); say(`변형 ${out.length}개를 가져왔어요 (저장소는 그대로예요)`); cand.value = await F.candidates(props.slug); load() } catch (e) { say(e.message) }
 }
 function merged(r) {
+  const chose = !!merging.value?.picks
   merging.value = null
   picked.value = []
   load()
-  if (r?.status === 'done') say('main 에 반영했어요')
+  if (r?.status === 'done') say(chose ? '고른 파일을 main 에 반영했어요 — 고르지 않은 파일은 후보로 남아요' : 'main 에 반영했어요')
+}
+// 「개선 후보」 opened from a notice (…?tab=candidates&c=<variation>) — the candidate it names is outlined
+const focusCand = computed(() => String(route.query.c || ''))
+watch(() => [route.query.tab, folder.value?.kind], ([t, k]) => { if (t === 'candidates' && k === 'skill') tab.value = 'candidates' }, { immediate: true })
+// 「메인으로 돌아가기」 · 「내 fork 다시 쓰기」 (my fork of this skill — the band)
+const forkBusy = ref(false)
+async function toggleFork() {
+  forkBusy.value = true
+  try { const r = await F.forkUse(props.slug, !skill.value.fork.use, skill.value.fork.id); skill.value = { ...skill.value, fork: { ...skill.value.fork, use: r.use } }; say(r.use ? '다음 실행부터 내 fork 를 써요' : '다음 실행부터 메인을 써요 — 내 fork 는 개선 후보로 남아요') } catch (e) { say(e.message) } finally { forkBusy.value = false }
 }
 const isSkill = computed(() => folder.value?.kind === 'skill')
 const canMerge = computed(() => (isSkill.value ? !!skill.value?.canMerge : can('editor')))
@@ -592,6 +605,12 @@ const ix = computed(() => folder.value?.index_state || {})
         <button class="dark-btn sm2" :disabled="sharing2" @click="shareSkill">{{ sharing2 ? '공유하는 중…' : '전사에 공유' }}</button>
         <button v-if="skill.askShare" class="tb press" @click="keepPrivate">나만 쓰기</button>
       </div>
+      <div v-if="isSkill && skill?.fork" class="banner fork glass" data-test="fork-band">
+        <FIcon name="branch" :size="18" />
+        <span><b>{{ skill.fork.use ? '내 fork 사용 중' : '메인 사용 중' }}</b> <span>{{ skill.fork.behind ? `바뀐 파일 ${skill.fork.files}개 · 메인과 겹침` : `바뀐 파일 ${skill.fork.files}개` }}</span><small>{{ skill.fork.use ? '내 fork 는 나만 쓰는 이 스킬의 고친 판이에요(프로젝트의 「포크하기」와 달라요). 내 실행은 반영 전까지 내 fork 를 따라요.' : '내 fork 는 나만 쓰는 이 스킬의 고친 판이에요(프로젝트의 「포크하기」와 달라요). 내 fork 는 개선 후보로 남아 있어요.' }}</small></span>
+        <span class="sp" />
+        <button class="tb press" :disabled="forkBusy" data-test="fork-band-use" @click="toggleFork">{{ skill.fork.use ? '메인으로 돌아가기' : '내 fork 다시 쓰기' }}</button>
+      </div>
       <div v-if="folder.kind === 'linked' && cand" class="banner glass">
         <FIcon name="branch" :size="18" />
         <span>이 저장소에 에이전트 브랜치 <b>{{ cand.branches.length }}개</b>와 작업 사본 <b>{{ cand.worktrees }}개</b>(디렉터리가 사라진 것 {{ cand.staleWorktrees }}개)가 있어요. 저장소는 건드리지 않고 목록만 보여 드려요.</span>
@@ -607,6 +626,7 @@ const ix = computed(() => folder.value?.index_state || {})
               <button :class="{ on: tab === 'history' }" @click="tab = 'history'">이력</button>
               <button :class="{ on: tab === 'index' }" @click="tab = 'index'">색인</button>
               <button v-if="isSkill" :class="{ on: tab === 'skill' }" @click="tab = 'skill'">스킬</button>
+              <button v-if="isSkill" :class="{ on: tab === 'candidates' }" data-test="candidates-tab" @click="tab = 'candidates'">개선 후보<span v-if="cands?.candidates?.length" class="tc">{{ cands.candidates.length }}</span></button>
               <button v-if="champion || kit.length" :class="{ on: tab === 'kit' }" data-test="folder-kit-tab" @click="tab = 'kit'">에이전트 자산<span v-if="kit.length" class="tc">{{ kit.length }}</span></button>
             </div>
             <span class="ref"><FIcon name="branch" :size="14" /> {{ folder.default_branch }} · <code>{{ folder.history[0]?.short }}</code></span>
@@ -674,6 +694,10 @@ const ix = computed(() => folder.value?.index_state || {})
           </div>
 
           <KitTab v-else-if="tab === 'kit'" :kit="kit" :sources="sources" :owner="folder.role === 'owner'" :busy="syncing" @open="openKit" @source="onSource" />
+
+          <div v-else-if="tab === 'candidates'" class="idx scroll">
+            <SkillCandidates :slug="folder.slug" :data="cands" :focus="focusCand" @reload="load" @merge="(m) => (merging = m)" />
+          </div>
 
           <div v-else-if="tab === 'skill'" class="idx scroll">
             <dl class="sk">
@@ -765,7 +789,7 @@ const ix = computed(() => folder.value?.index_state || {})
         </section>
       </div>
 
-      <MergeSheet v-if="merging" :folder="folder" :ids="merging.ids" :integration="merging.integration" @close="merging = null; load()" @done="merged" />
+      <MergeSheet v-if="merging" :folder="folder" :ids="merging.ids" :picks="merging.picks" :integration="merging.integration" @close="merging = null; load()" @done="merged" />
       <ShareSheet v-if="sharing" :folder="folder" :pick="pickShare" @close="sharing = false; pickShare = ''; load()" />
       <SeatSheet v-if="choosing" :slug="folder.slug" :folder-name="folder.name" @close="choosing = false; load()" />
       <FolderDropSheet v-if="dropSheet" :scan="dropSheet.scan" :rules="dropSheet.rules" mode="into" :folder="folder" @close="dropSheet = null" @done="dropDone" />
@@ -832,6 +856,8 @@ h1 .kb { flex: none; align-items: center; line-height: 1; }
 .fic.folder { background: #e2a93b; } .fic.folder.linked { background: #4a5f9a; }
 .fic.hwp { background: #1f6fd1; } .fic.doc { background: #2b579a; } .fic.xls { background: #217346; } .fic.ppt { background: #c43e1c; } .fic.pdf { background: #d93025; } .fic.cad { background: #0b6f88; } .fic.vec { background: #c2570c; } .fic.img { background: #7b3fbf; } .fic.snd { background: #0f8a5f; } .fic.vid { background: #b0223c; } .fic.md { background: #3d4f6b; } .fic.code { background: #2d333b; }
 .banner.ask { border: 1px solid rgba(123 92 214 / .45); }
+.banner.fork { border: 1px solid rgba(123 92 214 / .45); }
+.banner.fork small { display: block; color: var(--text-secondary); font-size: 12.5px; margin-top: 2px; }
 .sm2 { height: 36px; padding: 0 16px; font-size: 13.5px; }
 .kb { display: inline-flex; vertical-align: middle; height: 24px; padding: 0 10px; border-radius: 12px; font-size: 12px; font-weight: 500; background: rgba(150 240 176 / .2); color: var(--color-success); letter-spacing: 0; }
 .kb.private { background: rgba(255 160 60 / .18); color: #e08a2c; }

@@ -24,6 +24,7 @@ import { emit } from '../bus.js'
 import { L } from '../lang.js'
 import * as G from './git.js'
 import * as S from './service.js'
+import { commitEntries, entryOf, PLAIN } from './pickCommit.js'
 
 const T = () => config.tenantId
 const err = (status, message, code) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) })
@@ -178,16 +179,7 @@ export async function leftoversOf(folder, v, user) {
 }
 
 const blobOf = async (repo, rev, rel) => (await G.git(repo, ['rev-parse', '--verify', '-q', `${rev}:${rel}`], { check: false })).trim() || null
-// the path's mode and object at a rev (ls-tree -z: a name with a line break stays one entry) → {mode, type} | null
-async function entryOf(repo, rev, rel) {
-  // (--literal-pathspecs: the name as it is — `:(…)` or `*` in it are not pathspec magic)
-  const out = (await G.git(repo, ['--literal-pathspecs', 'ls-tree', '-z', rev, '--', rel], { check: false })).split('\0').find((e) => e && e.slice(e.indexOf('\t') + 1) === rel)
-  if (!out) return null
-  const [mode, type] = out.slice(0, out.indexOf('\t')).split(' ')
-  return { mode, type }
-}
-// only plain files travel: no link (120000), no submodule (160000), no folder
-const PLAIN = new Set(['100644', '100755'])
+// the path's mode and object at a rev, and that only plain files travel: folders/pickCommit.js (entryOf · PLAIN)
 const isBinary = (buf) => !!buf && buf.subarray(0, 8000).includes(0)
 // git merge-file: its exit status says it — 0 clean, 1..127 that many conflicts; anything else (a signal, git not found, an error status)
 // is a failure, never read as a merge → {status: 'clean'|'conflict', out}
@@ -250,19 +242,11 @@ export async function propose(folder, v, user, { paths, title, note } = {}) {
     if (clash.length) throw err(409, L(`템플릿에서도 그 사이 같은 곳이 바뀌었어요: ${clash.join(', ')} — 템플릿 주인과 먼저 맞춰 주세요.`, `The template changed the same place meanwhile: ${clash.join(', ')} — please settle it with the template's owner first.`), 'tpl_conflict')
     const changed = done.filter((x) => !x.same)
     if (!changed.length) throw err(409, L('템플릿에 이미 같은 내용이 있어요.', 'The template already has the same content.'), 'tpl_same')
-    // the commit: main's tree with these files as decided — built in a temporary index (no work tree, nothing else of the workspace)
-    const env = { GIT_INDEX_FILE: path.join(tmp, 'index') }
-    await G.git(repo, ['read-tree', main], { env })
-    // (-z: one NUL after each entry — a path may hold a line break)
-    const add = changed.filter((x) => x.blob).map((x) => `${x.mode} ${x.blob}\t${x.path}\0`)
-    if (add.length) await G.git(repo, ['update-index', '-z', '--index-info'], { env, input: add.join('') })
-    const gone = changed.filter((x) => !x.blob).map((x) => x.path)
-    if (gone.length) await G.git(repo, ['update-index', '--force-remove', '-z', '--stdin'], { env, input: `${gone.join('\0')}\0` })
-    const tree = (await G.git(repo, ['write-tree'], { env })).trim()
+    // the commit: main's tree with these files as decided — built in a temporary index (no work tree, nothing else of the workspace —
+    // folders/pickCommit.js, shared with a skill's 「고른 파일 반영」)
     const name = String(title || '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || L(`${v.title}에서 온 개선`, `Improvement from ${v.title}`)
     const msg = `${name}\n\n${L(`프로젝트 「${v.title}」에서 보낸 반영 요청`, `Sent from the project "${v.title}"`)}${note ? `\n\n${String(note).slice(0, 1000)}` : ''}`
-    const who = { GIT_AUTHOR_NAME: user.name || 'pgpt-pro', GIT_AUTHOR_EMAIL: user.email || 'folders@pgpt-pro.local', GIT_COMMITTER_NAME: user.name || 'pgpt-pro', GIT_COMMITTER_EMAIL: user.email || 'folders@pgpt-pro.local' }
-    const commit = (await G.git(repo, ['commit-tree', tree, '-p', main, '-m', msg], { env: who })).trim()
+    const commit = await commitEntries(repo, { parent: main, entries: changed.map((x) => ({ path: x.path, blob: x.blob || null, mode: x.mode })), message: msg, who: { name: user.name, email: user.email } })
     // an ordinary variation of the template (it shows in its 변형 list), from main, with that one commit
     // (a branch name never there before — never one to take over)
     let branch

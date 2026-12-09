@@ -7,6 +7,9 @@ import { api } from '../api.js'
 // (sandbox and host paths in an answer read as file names: src/paths.js)
 import { hidePaths } from '../paths.js'
 import SkillShareCard from './SkillShareCard.vue'
+// 스킬의 「내 fork」 카드 · 「내 fork 에 담을까요?」 (change skill-fork-lifecycle)
+import SkillForkCard from './skills/SkillForkCard.vue'
+import SkillForkAskCard from './skills/SkillForkAskCard.vue'
 import Icon from './Icon.vue'
 import TaskCard from './TaskCard.vue'
 import RunJournal from './RunJournal.vue'
@@ -548,6 +551,8 @@ onMounted(async () => {
     </div>
 
     <!-- an agent's change in a shared folder: a variation to review and merge (lib/folders/work.js) -->
+    <SkillForkCard v-else-if="msg.kind === 'folder_variation' && c.fork" :msg="msg" />
+    <SkillForkAskCard v-else-if="msg.kind === 'skill_fork_ask'" :msg="msg" />
     <button v-else-if="msg.kind === 'folder_variation'" class="fvar press" @click="router.push(c.url)">
       <span class="fvh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 4v10M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 10c0 4-6 3-12 6" /></svg>
         {{ c.skill ? `스킬 ${c.skill}` : c.folderName }} · 새 변형</span>
