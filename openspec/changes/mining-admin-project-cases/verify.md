@@ -1,48 +1,41 @@
-# 검증 — mining-admin-project-cases (2026-12-09 22:03 · 단계 A+B)
+# 검증 — mining-admin-project-cases (2026-12-10 00:09 · 단계 A+B)
 
 ## 요약
-proposal · 스펙 델타 3개 · design.md · tasks.md · 3회차 verify.md를 읽었습니다. 기존 스펙 `process-map-formal` 554행과 열린 change `edge-step-condition`과도 맞춰 보았습니다. 바뀐 코드 `ProcessMapView.vue:253-349,1009-1029` · `service.js:55,276` · `routes/mining.js:56-60`과 `e2e/.../mining-admin-project-cases.spec.js:404-421`도 확인했습니다.
+proposal · 스펙 델타 3개 · design.md · tasks.md · 4회차 verify.md를 읽고, 기존 스펙(`mining-suggestion` · `process-map-formal` · `project-room` 등 「마이닝」이 나오는 스펙 8개)과 열린 change `edge-step-condition`에 맞춰 보았다. 바뀐 코드(`procSources.js` · `sourceFilter.js` · `routes/mining.js` · `routes/ontology.js:119` · `service.js:55,431` · `main.js:50-51`)도 확인했다.
 
-3회차의 고칠 것 하나(지도가 비었거나 셈하는 중일 때의 추천 링크)는 반영되었습니다. 세 안 중 셋째 안을 골라 스펙 시나리오 · design 결정 3(고르지 않은 안 ① · ② 포함) · 시퀀스 · 코드(`keepMap`) · F-MAP-05에 똑같이 적었습니다.
-
-새로 찾은 ❌는 없습니다. 이전 회차의 ⚠️(「결정 9」 참조, 제목 불일치, 운영 문서 후속 등)는 그대로 남아 있습니다.
+계획 승인 뒤 고친 것들은 스펙에 반영되었다: RENAMED, 없어진 추천은 빈 패널, 링크로 연 흐름의 예외, CHANGELOG 업그레이드 안내. 새로 찾은 ❌는 없다. 남은 것은 ⚠️뿐이다: proposal · tasks가 아직 「결정 9」를 가리키는 것, 그리고 「후속」으로 미룬 엔진 합치기 · 캐시 · 상한.
 
 ## A. 요구사항
 | # | 항목 | 근거(파일 · 요구) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| A1-1 | 「알림은 패널을 연다(SHALL)」와 빈 지도 · 셈하는 중의 상태가 부딪치던 것이 해소됨. ADDED 본문 · 새 시나리오 · MODIFIED 「새 추천의 이름·설명과 알림」(「지도가 비었거나 셈하는 중이어도」)이 같은 말을 함 | 델타 `mining-suggestion` 11 · 79-84 · 142행, design 결정 3 · 83행 | ✅ | — |
-| A1-2 | proposal과 tasks가 아직 「design.md 결정 9」를 가리킴. design에는 결정 1~6과 「겹침」 표만 있음(이전 회차부터 남은 지적) | `proposal.md` 35 · 66행, `tasks.md` 7.2 | ⚠️ | 「겹침 표 · 결정 1」, 「후속」으로 고칩니다 |
-| A1-3 | MODIFIED 제목은 「…주기와 수동 실행」인데, 본문은 수동 실행이 없어졌다고 함 | 델타 `mining-suggestion` 102-103행 | ⚠️ | RENAMED로 제목을 맞춥니다 |
-| A1-4 | 옛 주소 · 알림 규칙이 proposal · ADDED · MODIFIED(process-map-formal) · design 결정 3 · 시퀀스에서 서로 같음 | 델타 3개 · design 247-256행 | ✅ | — |
-| A2-1 | 원천 필터와 옛 주소의 흐름(켜기 · 끄기 · 마지막 하나 · 실패 · 빈 상태 · 캐시 · 구성원 · 휴대폰 · 지도 없는 설치 · 빈 지도 / 셈하는 중)에 시나리오가 다 있음 | ADDED 시나리오 11개 | ✅ | — |
-| A2-2 | 없는 추천 id나 다른 회사의 추천 id(`?suggestion=`)로 열 때의 시나리오가 없음(코드는 조용히 뺌) | `OntoCreatePanel.vue` `initial` 처리 | ⚠️ | 「찾지 못하면 빈 패널」 한 줄을 더합니다 |
-| A2-3 | 지도로 들인 추천이 「마이닝 추천」 목록에 남아 두 번 들일 수 있음 | design Risks 「두 엔진」 | ⚠️ | 위임 판단으로 적거나 후속에서 다룹니다 |
-| A2-4 | 링크(`?proc=`)로 연 흐름은 그 원천을 꺼도 남음(`keepShown`). 스펙에는 「보던 흐름이 빠지면 전체 지도로」만 있음 | ADDED 「원천 필터」 7행 | ⚠️ | 예외를 한 줄 적습니다 |
-| A2-5 | 추천 링크로 빈 지도에 들어오면 이 방문 동안은 「처음 읽기」 화면 대신 빈 지도가 보임. 「메일 다시 읽기」 · 「다시 셈하기」는 머리에 있음 | design 결정 3(「이 길은 추천 링크에만」) · `ProcessMapView.vue:279,1012,1017` | ✅ | — |
-| A3-1 | 권한: 숫자 경로는 구성원에게 숫자만 보냄. 추천 목록과 패널 열기는 관리자만(서버 403, 화면은 `status.admin`) | `ProcessMapView.vue:286` · `routes/mining.js` · MODIFIED process-map-formal | ✅ | — |
-| A3-2 | 지도가 없는 설치에서 마이닝이 꺼진다는 점이 `.env.example` · 설치 문서 · CHANGELOG에 없음(CHANGELOG에서 「찾아 드려요」 · 「추천 알림」을 찾아도 0건). 「후속」 8.8에 까닭과 함께 미뤄 둠 | design 「후속」 첫 줄 · `tasks.md` 8.8 | ⚠️ | 업그레이드 안내 한 줄을 CHANGELOG에 적습니다 |
-| A3-3 | 결정 기록 D-1209-03과 튜토리얼 20장(한 · 영)을 아직 쓰지 않음 | `tasks.md` 7.6b | ⚠️ | 계획 승인 뒤, 병합 전에 마칩니다 |
-| A4-1 | `process-map-formal` MODIFIED가 원래 요구를 빠짐없이 옮기고, 「(마이닝 화면과 같다)」만 추천 목록 · 옛 링크 문장으로 바꿈 | `openspec/specs/process-map-formal/spec.md:554-561` | ✅ | — |
-| A4-2 | `project-room` · `mining-suggestion` MODIFIED가 원래 시나리오를 옮김. REMOVED 5개에는 Reason과 Migration이 있음 | 델타 · 3회차 A4-1 · A4-2 | ✅ | — |
-| A4-3 | 없어진 화면 「마이닝 대화」가 다른 스펙과 문서에 남아 있음 | `markdown-rendering` Purpose · `CHANGELOG.md:332` | ⚠️ | 다음 손질 때 지웁니다 |
-| A5-1 | `edge-step-condition`과 같은 스펙은 없지만 같은 파일(`refine.js` · `routes/ontology.js` · `ProcessMapView.vue`)을 고침. 이 change가 쓰는 `caseSequences`는 그 change 뒤에도 남음 | `edge-step-condition/design.md` · `procSources.js` | ⚠️ | 나중에 병합하는 쪽이 MAP-U · MAP-I · F-MAP을 다시 돌립니다 |
+| A1-1 | 옛 주소 · 알림 · 빈 지도 / 셈하는 중의 규칙이 다섯 곳에서 서로 같다: ADDED 「「마이닝」은 따로 된 화면 없이…」, MODIFIED 「새 추천의 이름·설명과 알림」, `process-map-formal` MODIFIED, design 결정 3, 시퀀스 | 델타 `mining-suggestion` 11 · 79-95 · 153행, `process-map-formal` 7행 | ✅ | — |
+| A1-2 | 제목과 본문이 어긋나던 것(「…주기와 수동 실행」)이 RENAMED 「반복 업무를 주기적으로 찾는다」로 풀렸다. MODIFIED도 새 제목을 쓴다 | 델타 `mining-suggestion` 113 · 284-287행 | ✅ | — |
+| A1-3 | proposal과 tasks가 아직 「design.md 결정 9」를 가리킨다. design에는 결정 1~6과 「겹침」 표만 있다(이전 회차부터 남음) | `proposal.md:35,66`, `tasks.md` 7.2 | ⚠️ | 「겹침 표 · 결정 1」과 「후속」으로 바꾼다 |
+| A2-1 | 필터의 흐름마다 시나리오가 있다: 켜기 · 끄기, 마지막 하나, 새로 고침, 실패 · 0, 캐시, 구성원, 휴대폰, 링크 예외, 없어진 추천, 지도 없는 설치, 지운 경로의 404 · 403 | ADDED 시나리오 13개 | ✅ | — |
+| A2-2 | 이미 지도로 들인 추천이 「마이닝 추천」 목록에 남아 다시 들일 수 있다 | design Risks 「두 엔진」 | ⚠️ | 후속의 엔진 합치기에서 다룬다(까닭은 적혀 있다) |
+| A3-1 | 권한은 서버가 확인한다. 숫자 경로는 `auth`만 요구하고 숫자만 보낸다(MAP-I-02). 추천 목록은 서버의 `admin()`이 403을 돌린다. 정하는 경로는 지도의 관리자 확인을 그대로 쓴다 | `routes/ontology.js:119`, `routes/mining.js:36,51` | ✅ | — |
+| A3-2 | 지도가 없는 설치는 주기 찾기를 끈다(`scanOn`). 이 사실이 CHANGELOG에 업그레이드 안내로 적혀 있다. `.env.example` · 설치 문서에 「Ontological 필수」를 적는 일은 「후속」 8.8로 미뤘다 | `CHANGELOG.md:10`, design 「후속」 | ⚠️ | 후속 change에서 설치 문서에 적는다 |
+| A3-3 | 결정 기록 D-1209-03과 튜토리얼 20장(한 · 영)을 아직 쓰지 않았다 | `tasks.md` 9.3 | ⚠️ | 병합 전에 마친다 |
+| A4-1 | MODIFIED 6개가 원래 본문 · 시나리오를 빠짐없이 옮겼다. 바꾼 것은 「식별 화면 · 지금 다시 찾기 · 확인 필요 · 대화」 문장뿐이다. REMOVED 5개에는 Reason과 Migration이 있다 | `openspec/specs/mining-suggestion/spec.md:6-293` 대 델타 | ✅ | — |
+| A4-2 | `process-map-formal`(554-561행의 「마이닝 화면과 같다」)과 `project-room`(1129행의 「`/mining`은 메일 건만」)을 델타가 고쳤다. 옛 화면을 가리키는 다른 스펙 요구는 남아 있지 않다. 그 밖의 스펙도 문제없다: `mail-work-folder`의 「마이닝으로 등록한 흐름」은 결정 4대로 계속 맞는 말이다 | Grep `/mining` · `식별 화면` · `마이닝 화면` | ✅ | — |
+| A4-3 | 없어진 「마이닝 대화」가 `markdown-rendering` Purpose와 46행에 남아 있다 | `openspec/specs/markdown-rendering/spec.md:4,46` | ⚠️ | 다음에 손볼 때 지운다 |
+| A5-1 | `edge-step-condition`과 같은 스펙은 없다. 다만 같은 파일(`refine.js` · `routes/ontology.js` · `ProcessMapView.vue`)을 고친다. 이 change가 쓰는 `caseSequences`는 그 change 뒤에도 남는다 | `edge-step-condition/design.md:74-83`, `procSources.js:20` | ⚠️ | 나중에 병합하는 쪽이 MAP-U · MAP-I · F-MAP을 다시 돌린다 |
 
 ## B. 설계
 | # | 항목 | 근거(파일 · 모듈) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| B1-1 | 숫자는 「바로잡기」의 `stepsOf` · `caseSequences`, `loadEvents({ask:false})`, `rules.refine.minInside`를 그대로 씀 | `procSources.js` · design 결정 2 | ✅ | — |
-| B1-2 | 추천을 지도로 들이는 일은 이미 있던 「＋ 새 프로세스」 패널(`initial`)로 함. 빈 지도 · 셈하는 중도 새 상태 없이 기존 `followMail` · `followJob` · `rebuilding`(「셈하는 중…」)을 다시 씀 | `ProcessMapView.vue:289-299,307-349,1020` | ✅ | — |
-| B1-3 | process-miner와 지도 셈이 같은 메일 흐름을 따로 찾음(두 엔진). 합치기는 「범위 밖」 · 「후속」에 까닭과 함께 적혀 있음 | proposal 「범위 밖」 · design 「엔진」 표 | ⚠️ | 후속 change로 꼭 잡습니다 |
-| B1-4 | 등록 · 보류 · 대화 함수가 부르는 경로 없이 남음 | design 결정 1 「남긴 것」 | ⚠️ | 까닭이 적혀 있음. 엔진을 합칠 때 지웁니다 |
-| B2-1 | 「건이 어느 프로세스인가」의 규칙이 둘이라, 필터 숫자와 칩의 「건 N」이 다를 수 있음 | ADDED 「숫자」 · design Risks | ⚠️ | 스펙에 적혀 있음. 후속에서 그래프에 씁니다 |
-| B2-2 | `keepMap`은 추천 링크(관리자 · 지금 시점)일 때만 켜짐. 다른 때의 빈 지도 「처음 읽기」 계약은 바뀌지 않음 | `ProcessMapView.vue:259,286-291` | ✅ | — |
-| B3-1 | design 형식: ADR 머리말 · Context · Goals/Non-Goals · 결정마다 고르지 않은 안 · classDiagram · sequenceDiagram(실패 · 캐시 · 옛 링크 · 빈 지도 opt · 지도 없음) · 「배포 변화 없음」 · 「여러 사용자 · 여러 대일 때」가 모두 있음 | `design.md` | ✅ | — |
-| B3-2 | 뜻을 정규식 · 낱말로 읽지 않음. 원천은 사건의 `source`와 건 id 머리로 가르고, 지도 상태는 job `status`로 가름(둘 다 구조) | `procSources.js` · `ProcessMapView.vue:287-288` | ✅ | — |
-| B3-3 | 숫자 캐시가 앱 서버 메모리에 있음(파생값 · 10분 · 500곳). N대면 N번 센다는 점과 옮길 방법이 적혀 있음 | design 「여러 대」 | ⚠️ | 앱 서버가 늘면 후속으로 옮깁니다 |
-| B3-4 | 숫자를 새로 셀 때 회사의 사건 전부를 앱 서버에서 읽고, 사건 수에 상한이 없음 | design 「읽는 양과 상한」 | ⚠️ | 큰 회사의 응답 시간을 시험하거나 상한을 정합니다 |
-| B3-5 | 공개 저장소에 쓴 이름은 시험용 가상 인물 · 회사이고, 비밀값은 없음 | 델타 · design · e2e | ✅ | — |
-| B4-1 | ADDED · MODIFIED 요구(필터 · 숫자 · 옛 주소 · 알림 · 빈 지도 / 셈하는 중 · 경로 삭제 · 구성원 · 지도 없는 설치)가 결정 1~6과 그림에 모두 있고, 설계가 요구에 없는 일을 하지 않음 | design 결정 1~6 · 클래스 · 시퀀스 247-257행 | ✅ | — |
-| B4-2 | 새 시나리오의 시험이 실제로 있음. 빈 지도 사진과 셈하는 중(`build running` 흉내 → `.busyl` 「셈하는 중」)을 확인함 | `e2e/tests/feature/mining-admin-project-cases.spec.js:404-421` | ✅ | — |
+| B1-1 | 숫자를 셀 때 이미 있는 것을 그대로 쓴다: 「바로잡기」의 `stepsOf` · `caseSequences`, `loadEvents({ask:false})`, `rules.refine.minInside`. 추천을 들이는 일은 기존 「＋ 새 프로세스」 패널이 한다 | `procSources.js:19-20,105,115`, design 결정 2 · 3 | ✅ | — |
+| B1-2 | process-miner와 지도 셈이 같은 메일 흐름을 따로 찾는다(두 엔진). 「범위 밖」 · 「후속」에 까닭과 함께 적혀 있다 | proposal 「범위 밖」, design 「엔진」 표 | ⚠️ | 후속 change로 꼭 잡는다 |
+| B1-3 | 등록 · 보류 · 대화 함수가 부르는 경로 없이 남는다 | design 결정 1 「남긴 것」 | ⚠️ | 까닭이 적혀 있다. 엔진을 합칠 때 지운다 |
+| B2-1 | 「건이 어느 프로세스인가」를 정하는 규칙이 둘(지도의 묶기와 바로잡기의 건 고르기)이라, 필터의 건 수와 칩의 「건 N」이 다를 수 있다 | ADDED 「숫자」, design Risks | ⚠️ | 스펙에 적혀 있다. 후속에서 그래프에 써 둔다 |
+| B2-2 | 옛 주소는 라우터의 redirect 한 곳에서만 처리한다. 알림 주소는 `suggestionUrl` 한 곳에서 만든다 | `main.js:50-51`, `service.js:431` | ✅ | — |
+| B3-1 | design 형식을 모두 갖췄다: ADR 머리, Context, Goals/Non-Goals, 결정마다 고르지 않은 안, classDiagram, sequenceDiagram(실패 · 캐시 · 옛 링크 · 빈 지도 · 지도 없음), 「배포 변화 없음」, 「여러 사용자 · 여러 대일 때」 | `design.md` | ✅ | — |
+| B3-2 | 사람 말의 뜻을 정규식이나 낱말로 읽지 않는다. 원천은 구조로 가른다: 사건의 `source` 값, 그리고 건 id 머리의 `mail:` | `procSources.js:29-33` | ✅ | — |
+| B3-3 | 숫자 캐시를 앱 서버 메모리에 둔다(파생값 · 10분 · 500곳 · 회사별 열쇠 · 실패는 두지 않음). 서버가 N대면 N번 센다는 점과 옮길 길이 적혀 있다 | `procSources.js:25-26,98-124`, design 「여러 대」 | ⚠️ | 앱 서버가 늘면 후속으로 옮긴다 |
+| B3-4 | 새로 셀 때 회사의 사건을 앱 서버에서 모두 읽고, 사건 수에 상한이 없다 | design 「읽는 양과 상한」 | ⚠️ | 큰 회사의 응답 시간을 시험하거나 상한을 정한다 |
+| B3-5 | 공개 저장소에 쓴 이름은 시험용 가상 인물 · 회사뿐이고, 비밀값은 없다 | 델타 · design · 시험 | ✅ | — |
+| B4-1 | ADDED · MODIFIED 요구가 결정 1~6과 그림에 모두 있고, 설계가 요구에 없는 일을 하지 않는다. 확인한 요구: 필터 · 숫자, 링크 예외, 옛 주소 · 알림, 빈 지도, 없어진 추천, 경로 삭제, 구성원, 지도 없는 설치 | design 결정 1~6 · 클래스 · 시퀀스 | ✅ | — |
+| B4-2 | 시나리오마다 시험 이름이 달려 있고, 실행 결과 F-MAP-01~05 · MAP-I-04가 통과했다 | `openspec/specs/mining-suggestion/e2e/results/mapa-e2e.txt` · `mapa-unit.txt` | ✅ | — |
 
 ## 고칠 것
 없음
@@ -52,4 +45,4 @@ proposal · 스펙 델타 3개 · design.md · tasks.md · 3회차 verify.md를 
 
 판정: 통과
 
-<!-- spec-check · 2026-12-09 22:03 · 단계 all · 모델 opus · 76초 · docs=9cabef9bab6f76f6 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
+<!-- spec-check · 2026-12-10 00:09 · 단계 all · 모델 opus · 72초 · docs=2d728a43cafc53de · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
