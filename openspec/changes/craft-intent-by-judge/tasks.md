@@ -39,4 +39,4 @@
 
 - [x] 6.1 데모 영상 https://youtu.be/Y23P5sMp0go (1:03, 일부 공개) — 고치기 전 SoundCraft 로 가는 장면 → 고친 뒤 브라우저 작업 카드, 「배경음 만들어」는 여전히 ArtCraft(판정은 실제 모델)
 - [x] 6.2 구현 설명 영상 https://youtu.be/AmMFjdtAtSw (2:37, 일부 공개)
-- [ ] 6.3 record.md 「## 영상」, 제작 파일 지우기, PR ready → review-request.sh
+- [x] 6.3 record.md 「## 영상」, 제작 파일 지우기(12곳 · 453 MB), PR ready → review-request.sh
