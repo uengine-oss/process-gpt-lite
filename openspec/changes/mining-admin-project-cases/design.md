@@ -26,6 +26,7 @@
 | 원천 필터 · 한 목록 · 숫자 | 없음 | **새로 만듦(작게)** — `src/components/mining/sources.js`(순수), `MiningView.vue`의 필터 줄 · 원천 표시 · 프로젝트 흐름 화면, 길 `/mining/project/:key` |
 | 단계 카드 | `components/mining/FlowStep.vue` | **그대로 씀**(프로젝트 카드도 같은 모양 — 도구 · 스킬은 비어 있음) |
 | 채택 · 단계(관찰 · 제안 · 자동) | 「프로세스」 탭 `ProcessMapView.vue`(`?proc=<키>`로 그 프로세스를 골라 엶) | **그대로 씀** — 이 화면은 「프로세스 탭에서 보기」로 잇기만 |
+| 관리자 「마이닝」 화면으로 들어가는 곳 | 마이닝 알림 카드의 「검토하기」(`NotificationCard.vue`)와 주소 `/mining`뿐 — 메뉴에는 없음 | **넓힘(12-09 피드백)** — 「프로세스」 탭 맨 위 줄: 지도 제목 아래 「프로세스 마이닝 ›」(`ProcessMapView.vue`), 지도가 없는 회사는 프로세스 목록 머리 「프로세스 마이닝 →」(`RoutineList.vue`), 관리자만. `/mining`에서는 위 탭의 「프로세스」가 켜짐(`TopBar.vue`) |
 
 새 테이블 · SQL · 저장 · 배경 작업은 없다.
 
@@ -74,7 +75,15 @@
 - 메일 추천의 「정식 등록」은 마이닝 서비스의 정의(BPMN)를 process-gpt에 저장하고, 다음 메일을 그 프로세스로 보낸다. 프로젝트 흐름은 지도의 프로세스이므로 채택 · 단계는 「프로세스」 탭이 정한다. 이 화면은 「프로세스 탭에서 보기」(`/process-map?proc=<키>`)로 잇기만 한다.
 - 프로젝트 제목 · 맡긴 말은 공용 기록에 없다(D-1207-23). 그래서 건은 「프로젝트」/「폴더 맡기기」 · 날짜 · 걸린 시간 · 단계 · 그 일을 한 사람으로만 보인다. 관리자라도 프로젝트에 참여하지 않았으면 제목을 보지 못하는 지금 규칙을 지킨다.
 
-### 6. 같은 일을 가리키는 메일 건 · 프로젝트 건은 묶지 않는다(기록만)
+### 6. 들어가는 곳은 「프로세스」 탭 맨 위 줄, 관리자만(12-09 피드백 · 위임 판단)
+
+- 피드백(검수 요청 뒤, change 보드): 「근데 이 마이닝 기능이 어디서 지금 볼 수 있는 거야」. 그때까지 `/mining`으로 가는 길은 마이닝 알림 카드의 「검토하기」와 주소를 직접 치는 것뿐이었다. 메뉴에는 들어가는 곳이 없었다.
+- 후보: ① 「프로세스」 탭 지도의 「운영 ▾」 › 관리자 칸(「타이머」 · 「다시 셈하기」 옆) ② 설정 › 시스템의 관리자 칸 ③ 「프로세스」 탭 맨 위 줄 — 지도 제목 아래 「진행 중인 프로세스 N ›」 · 「새로 발견 N ›」 옆.
+- **③을 골랐다.** 메뉴를 열지 않아도 늘 보이고, PC와 휴대폰에서 같은 자리라 한 번 누르면 된다. 바로 옆의 「새로 발견」과 같은 데이터(지도가 찾은 흐름)를 메일 추천과 함께 보는 화면이라, 사람이 「새로 발견」을 보다가 「프로세스 마이닝 ›」을 만나는 순서가 자연스럽다. ①은 「운영」을 열어야 보이고 휴대폰에서는 한 단계가 더 있다. ②는 일하는 화면에서 멀다.
+- 회사 지도(Ontological)가 없는 회사는 「프로세스」 탭이 프로세스 목록(`/routines`)이다. 그 머리 「프로세스 지도 →」 · 「개선 분석 →」 줄에 같은 문 「프로세스 마이닝 →」을 둔다. 메일 추천은 지도 없이도 생기기 때문이다. 두 곳은 「「프로세스」 탭 맨 위 줄」이라는 한 자리다.
+- 관리자만 본다. 지도는 `GET /ontology/status`의 `admin`, 목록은 `/me`의 `admin`을 읽는다. 둘 다 화면 `/mining`과 같은 `isAdmin`이다. `/mining`에 있는 동안 위 탭은 「프로세스」가 켜진다.
+
+### 7. 같은 일을 가리키는 메일 건 · 프로젝트 건은 묶지 않는다(기록만)
 
 - proposal 「확인할 것」: 같은 거래처 · 같은 일의 메일 건과 프로젝트 건을 한 흐름으로 보일지는 이번에 하지 않는다. 지금은 메일 줄과 프로젝트 줄이 따로 보인다. 같은 지도의 프로세스에 메일 건과 프로젝트 건이 섞여 있으면, 프로젝트 줄은 프로젝트 건만 센다.
 
@@ -128,6 +137,14 @@ classDiagram
   class pro_project_handover_events {
     handover:맡기기
   }
+  class ProcessMapView {
+    지도 제목 아래 프로세스 마이닝 링크 (관리자)
+  }
+  class RoutineList {
+    목록 머리 프로세스 마이닝 링크 (관리자, 지도 없는 회사)
+  }
+  ProcessMapView ..> MiningView : /mining
+  RoutineList ..> MiningView : /mining
   MiningView ..> sources_js
   MiningView ..> routes_mining : api
   routes_mining ..> projectFlows : 새
@@ -149,7 +166,7 @@ sequenceDiagram
   participant PF as projectFlows.js
   participant G as 회사 그래프
   participant B as build.js loadEvents
-  Admin->>View: /mining
+  Admin->>View: 「프로세스」 탭 → 지도 제목 아래 「프로세스 마이닝 ›」 → /mining
   View->>Src: readSources(localStorage, 사람 id)
   Src-->>View: 메일 · 프로젝트(처음엔 둘 다)
   View->>API: GET /mining/suggestions · /mining/unclassified
@@ -188,5 +205,5 @@ sequenceDiagram
 
 - 단위 `server/test/miningProjectFlows.test.js` MAP-U-01~07(모델 · DB · 그래프 없음).
 - 통합 `server/test/miningProjectFlows.integration.test.js` MAP-I-01~04: 실제 DB · 실제 지도 셈(`rebuild`, 그래프 대역) · 실제 경로 — 목록 · 하나 · 권한 · 회사 범위 · 메일 쪽 그대로, 화면을 열어도 모델 호출 · 그래프 쓰기 없음.
-- Playwright `e2e/tests/feature/mining-admin-project-cases.spec.js` F-MAP-01~04(PC 1280 · 휴대폰 390 밤 · 관리자 아님). 고치기 전 코드에서는 F-MAP-01이 프로젝트 흐름 줄이 없어 실패한다.
+- Playwright `e2e/tests/feature/mining-admin-project-cases.spec.js` F-MAP-01~05(PC 1280 · 휴대폰 390 밤 · 관리자 아님 · 「프로세스」 탭에서 들어가기). 고치기 전 코드에서는 F-MAP-01이 프로젝트 흐름 줄이 없어 실패한다.
 - 이웃: `projectMining` · `projectForkMining` · `mining` · F-PFV · F-PJM · F-MN.

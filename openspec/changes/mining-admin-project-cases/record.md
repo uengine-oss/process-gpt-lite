@@ -41,6 +41,8 @@
 - 제작 파일 삭제 · 2026-12-09 16:01 · 지운 곳 10곳 · 약 108MB
   - 지운 곳: `pgpt-pro/demo/product/mining-admin-demo-ko/`(녹화 · 편집 · 나레이션 · 최종본, 71MB) · `product/mining-admin-explain-ko/`(6.7MB) · `demo/explain/` 의 `narration/mining-admin-ko/`(14MB) · `preview/mining-admin-ko/` · `diagrams/mining-admin-ko-*.html` 7 · `extra/mining-admin-ko-*.png` 13 · `out/00-mining-admin-ko.*` 4 · `scripts/mining-admin-ko.json` · `chapters/capture/yt/product-mining-admin-*.png` 6(업로드 단계 사진) · scratchpad 의 고치기 전 코드 작업 트리 `mapa-main`(git worktree remove) · 확인용 프레임. 녹화용 빌드 `mapa-rec-dist`는 녹화 스크립트가 지웠다. git이 추적하는 시험 사진 · 결과 · 장면 사진은 남겼다.
 
-## 검수 요청
 
-- 검수 요청 · 2026-12-09 16:02
+
+## 피드백
+
+- 2026-12-09T16:13:08+09:00 — 근데 근데이 마이닝 기능이 어디서 지금 볼 수 있는 거야 어느

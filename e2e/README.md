@@ -4454,7 +4454,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run bdn -- npx playwright test --proje
 ```bash
 cd server && node --test test/miningProjectFlows.test.js                                                                      # MAP-U-01~07 (모델 · DB · 그래프 없음)
 cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/miningProjectFlows.integration.test.js    # MAP-I-01~04 (로컬 DB · 그래프 대역 · 실제 지도 셈 · 실제 경로)
-cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --project=feature tests/feature/mining-admin-project-cases.spec.js --workers=1   # F-MAP-01~04 (자기 스택 9261~ · 5661~)
+cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --project=feature tests/feature/mining-admin-project-cases.spec.js --workers=1   # F-MAP-01~05 (자기 스택 9261~ · 5661~)
 ```
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
@@ -4469,6 +4469,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --proj
 | 관리자가 아니면 목록 · 프로젝트 흐름 모두 「관리자만 볼 수 있어요.」(API 403), 없는 열쇠는 404 | 지금 규칙 | F-MAP-04 · MAP-I-02 | feature · 통합 | ✅ |
 | 다른 회사의 같은 모양 프로젝트 건은 보이지 않음 | 지금 규칙 | MAP-I-03 | 통합 | ✅ |
 | 휴대폰 390 · 밤 테마에서 옆으로 넘치지 않음 | 화면 규칙 | F-MAP-03 | feature | ✅ |
+| 들어가는 곳: 관리자만 「프로세스」 탭 지도 제목 아래 「프로세스 마이닝 ›」 · 프로세스 목록 머리 「프로세스 마이닝 →」(PC · 휴대폰 390), `/mining`에서 위 탭 「프로세스」가 켜짐, 관리자가 아니면 두 곳 모두 없음 | 12-09 피드백 | F-MAP-05 | feature | ✅ |
 | 회사 그래프가 없으면 프로젝트 쪽은 비고 메일 쪽은 지금처럼 | design | MAP-U-07 | 단위 | ✅ |
 | 운영 규모(메일 기록이 많은 회사)에서 목록이 뜨는 시간 | design 「위험」 | — | — | ✗ |
 | 같은 일을 가리키는 메일 건 · 프로젝트 건을 한 흐름으로 묶기 | proposal 「기록만」 | — | — | ✗(범위 밖) |

@@ -27,7 +27,7 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/proje
 ```bash
 cd server && node --test test/miningProjectFlows.test.js                                                                    # MAP-U-01~07(모델 · DB · 그래프 없음)
 cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/miningProjectFlows.integration.test.js  # MAP-I-01~04(로컬 DB · 그래프 대역 · 실제 지도 셈)
-cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --project=feature tests/feature/mining-admin-project-cases.spec.js --workers=1   # F-MAP-01~04
+cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --project=feature tests/feature/mining-admin-project-cases.spec.js --workers=1   # F-MAP-01~05
 ```
 
 | 스펙 시나리오 | 시험 |
@@ -38,6 +38,8 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --proj
 | 새로 고쳐도 필터가 그대로이고, 마지막 하나는 끌 수 없다 | F-MAP-02(results/f-map-02-reloaded-1280.png) · MAP-U-05 |
 | 「프로젝트」만 켜면 메일 쪽 「확인 필요」는 숨는다 | F-MAP-02(results/f-map-02-project-only-1280.png) · MAP-U-06 |
 | 화면을 열어도 새로 세지 않는다 | MAP-I-01 · MAP-U-07 |
+| 「프로세스」 탭에서 들어간다 | F-MAP-05(results/f-map-05-entry-1280.png · f-map-05-entered-1280.png · f-map-05-entry-390.png) |
+| 관리자가 아니면 문이 없다 | F-MAP-05(results/f-map-05-member-1280.png) |
 | 관리자가 아니다 | F-MAP-04(results/f-map-04-denied-1280.png) · MAP-I-02 |
 | 다른 회사의 프로젝트 건은 보이지 않는다 | MAP-I-03 |
 | 휴대폰에서 본다 | F-MAP-03(results/f-map-03-list-390-dark.png · f-map-03-flow-390-dark.png · f-map-03-cases-390-dark.png) |

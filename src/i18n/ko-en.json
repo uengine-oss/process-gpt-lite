@@ -4596,7 +4596,9 @@
   "단계마다 맡은 역할, 그 일을 한 사람, 몇 건에서 나왔는지": "Each step's role, who did it, and in how many cases it appeared",
   "프로젝트 하나(또는 폴더 맡기기 하나)가 한 사례예요": "One project (or one folder handover) is one case",
   "채택과 단계(관찰 · 제안 · 자동)는 「프로세스」 탭에서 정해요. 프로젝트 이름과 맡긴 말은 지도에 남지 않아 여기에도 보이지 않아요.": "Adoption and the stage (Watch · Proposal · Auto) are set on the Processes tab. Project names and the words of a request are not kept on the map, so they do not show here either.",
-  "프로세스 탭에서 보기": "Open on the Processes tab"
+  "프로세스 탭에서 보기": "Open on the Processes tab",
+  "프로세스 마이닝 ›": "Process mining ›",
+  "프로세스 마이닝 →": "Process mining →"
  },
  "patterns": [
   [

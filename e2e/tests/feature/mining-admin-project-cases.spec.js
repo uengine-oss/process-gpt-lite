@@ -8,6 +8,9 @@
 //            없음 · 「프로젝트」만 켜면 확인 필요(메일 건)는 숨고 숫자는 프로젝트만
 //   F-MAP-03 휴대폰 390 · 밤: 같은 목록 · 필터 · 흐름이 옆으로 넘치지 않는다
 //   F-MAP-04 관리자가 아니면 목록도 프로젝트 흐름도 「관리자만 볼 수 있어요.」(API 403)
+//   F-MAP-05 메뉴에서 들어가기(12-09 피드백 「이 마이닝 기능이 어디서 지금 볼 수 있는 거야」): 관리자는 「프로세스」 탭 → 지도 제목 아래
+//            「프로세스 마이닝 ›」 → 목록(「프로세스」 탭이 켜진 채), 휴대폰 390 에서도 같은 자리 · 한 번 눌러, 프로세스 목록 머리(지도가 없는
+//            회사의 「프로세스」 탭)에도 「프로세스 마이닝 →」. 관리자가 아니면 두 곳 모두 없다
 // 자기 스택(lib/localStack.js: 회사 mapa-ui 의 BFF + Vite — 9261~ · 5661~ 의 빈 곳, 회사 그래프는 메모리 대역 graph: true)을 띄우고 지운다. 모델은 이 파일이
 // 빈 포트에 띄우는 대역(일 이름은 글 그대로, 프로세스 이름은 정해 둔 것), 마이닝 서비스(메일 추천을 찾는 쪽)는 없음 — 메일 추천 · 사례는 DB 에 심는다.
 // 프로젝트 건의 기록은 서버가 쓰는 그대로(lib/projectMining.js rowOf — 포크 · 병합은 사람 단계, 작업본의 일은 그 사람의 에이전트 단계)를 심고, 지도는
@@ -328,6 +331,56 @@ test('F-MAP-03 휴대폰 390 · 밤: 목록 · 필터 · 프로젝트 흐름이 
   await shot(p, 'f-map-03-cases-390-dark')
   expect(p.errors).toEqual([])
   await p.context().close()
+})
+
+test('F-MAP-05 메뉴에서 들어가기: 관리자는 「프로세스」 탭 지도 제목 아래 「프로세스 마이닝 ›」(PC · 휴대폰)과 프로세스 목록 머리에서 — 관리자가 아니면 없다', async ({ browser }) => {
+  // PC: the 「프로세스」 tab → the map → 「프로세스 마이닝 ›」 → the list, the tab stays lit
+  const p = await open(browser, GARAM, DESK)
+  await p.goto('/chat')
+  await p.locator('[data-tab=routine]').first().click()
+  await expect(p).toHaveURL(/\/process-map/)
+  const link = p.getByTestId('onto-mining-link')
+  await expect(link).toBeVisible({ timeout: 60_000 })
+  await expect(link).toHaveText('프로세스 마이닝 ›')
+  await shot(p, 'f-map-05-entry-1280')
+  await link.click()
+  await expect(p).toHaveURL(/\/mining$/)
+  await expect(rows(p)).toHaveCount(3, { timeout: 60_000 })
+  await expect(p.locator('[data-tab=routine]').first()).toHaveClass(/\bon\b/)
+  await shot(p, 'f-map-05-entered-1280')
+  // the process list's head — the 「프로세스」 tab of a company without a map
+  await p.goto('/routines')
+  const rl = p.getByTestId('routine-mining-link')
+  await expect(rl).toBeVisible({ timeout: 60_000 })
+  await expect(rl).toHaveText('프로세스 마이닝 →')
+  await rl.click()
+  await expect(p).toHaveURL(/\/mining$/)
+  expect(p.errors).toEqual([])
+  await p.context().close()
+  // a phone: the same place under the map's title, one tap
+  const m = await open(browser, GARAM, PHONE)
+  await m.goto('/process-map')
+  const ml = m.getByTestId('onto-mining-link')
+  await expect(ml).toBeVisible({ timeout: 60_000 })
+  const box = await ml.boundingBox()
+  expect(box.x + box.width).toBeLessThanOrEqual(390)
+  await shot(m, 'f-map-05-entry-390')
+  await ml.tap()
+  await expect(m).toHaveURL(/\/mining$/)
+  await expect(rows(m)).toHaveCount(3, { timeout: 60_000 })
+  expect(m.errors).toEqual([])
+  await m.context().close()
+  // not an admin: neither door
+  const h = await open(browser, HAYUN, DESK)
+  await h.goto('/process-map')
+  await expect(h.locator('[data-testid=onto-proc-chip]').first()).toBeVisible({ timeout: 60_000 })
+  await expect(h.getByTestId('onto-mining-link')).toHaveCount(0)
+  await shot(h, 'f-map-05-member-1280')
+  await h.goto('/routines')
+  await expect(h.getByTestId('routine-list')).toBeVisible({ timeout: 60_000 })
+  await expect(h.getByTestId('routine-mining-link')).toHaveCount(0)
+  expect(h.errors).toEqual([])
+  await h.context().close()
 })
 
 test('F-MAP-04 관리자가 아니면 목록도 프로젝트 흐름도 「관리자만 볼 수 있어요.」', async ({ browser }) => {
