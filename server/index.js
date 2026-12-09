@@ -98,6 +98,8 @@ import { telegramRoutes } from './routes/telegram.js'
 import { mailReplyRoutes } from './routes/mailReply.js'
 import { mailOutRoutes } from './routes/mailOut.js'
 import { mailAttachmentRoutes } from './routes/mailAttachments.js'
+// a ZIP opened as a folder — a mail's attachment, a file card, a shared folder's file (routes/zip.js, lib/zipFolder.js)
+import { zipRoutes } from './routes/zip.js'
 import { savePrivateCard, saveKindOf } from './lib/mailAttachments.js'
 import { keepVersion, saveCardAs, savedCopyOk, startCopiesGc } from './lib/cardCopies.js'
 import { linkPreviewRoutes } from './routes/linkPreview.js'
@@ -615,6 +617,8 @@ app.use('/api', mailOutRoutes(auth))
 // a mail's attachments: opened where they belong (IeumOffice · the viewer · a download) from a private copy, never a public address
 // (routes/mailAttachments.js)
 app.use('/api', mailAttachmentRoutes(auth))
+// a ZIP as a folder: its list (the central directory only), one file inside opened where it belongs — the original's access, checked again
+app.use('/api', zipRoutes(auth))
 // link preview cards under messages with links, and the company switch (lib/linkPreview.js)
 app.use('/api', linkPreviewRoutes(auth))
 // the day's background photos on Home: candidates, the person's choice, the company switch and photo-site keys (lib/background)

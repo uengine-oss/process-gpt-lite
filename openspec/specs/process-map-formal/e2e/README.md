@@ -163,6 +163,23 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pf -- npx playwright test --projec
 | `1280-34-person-checkpoints.png` · `390-34-person-checkpoints.png` | 사람 단계의 할 일 카드 — 체크포인트(완료 기준) 세 줄, 초안이 채운 것은 체크, 에이전트가 채우지 못한 것 알림, 하나 남아 「체크포인트 1개를 아직 체크하지 않았어요」로 제출을 막음 |
 | `1280-35-map-simulation.png` · `1280-35-bpmn-fullscreen.png` | 지도 탭의 시뮬레이션(지도의 일 위에 지난 단계 · 현재 단계 · 남은 경로) · BPMN 탭의 전체 화면 |
 
+## 손가락으로 BPMN 끌기 (`e2e/tests/feature/bpmn-touch.spec.js` F-BTP-01~09 · `server/test/bpmn-touch.test.js` BTP-U-01~08 — change `bpmn-touch-pan`)
+
+자체 스택(회사 `btp-e2e` · 지어낸 가나정밀 「설계 변경 요청 처리」 레인 2 · 단계 9), 손가락은 Chromium 터치 흉내(CDP `Input.dispatchTouchEvent`). 출력: `btp-unit.txt` · `btp-e2e-after.txt`(9/9) · `btp-e2e-before.txt`(고치기 전 origin/main af18f11c — F-BTP-01 · 03 · 04 실패) · `btp-neighbours.txt`(F-PO-24~38 20/20 · F-BA-01~04 4/4) · `btp-09-map-tab-check.txt`.
+
+| 파일 | 내용 |
+|---|---|
+| `btp-00-before-1000.png` | 고치기 전 — 태블릿 1000, 「끌거나 스크롤해서 나머지를 봐요」, 옆으로 끌어도 그대로 |
+| `btp-01-1000-start.png` · `btp-01-1000-dragged.png` | 고친 뒤 — 「손가락으로 끌어 나머지를 봐요」 · 옆으로 끌어 「고객 통보」까지 |
+| `btp-02-1000-scrolled.png` | 1000×580 — 그림 위에서 위아래로 끌면 화면이 스크롤(그림 그대로) |
+| `btp-03-390-dragged.png` | 휴대폰 390 — 작은 그림을 옆으로 끈 뒤 |
+| `btp-04-1000-full-pinched.png` · `btp-04-1000-full-fit.png` | 전체 화면 — 두 손가락으로 확대 · 「맞춤」으로 흐름 전체 |
+| `btp-05-1000-step-tap.png` · `btp-05-1000-full-step-tap.png` | 누르기는 그대로 — 단계 패널(보통 보기 · 전체 화면) |
+| `btp-06-390-full-pinched.png` | 휴대폰 전체 화면 — 두 손가락으로 확대한 뒤 끈 화면 |
+| `btp-07-1280-mouse.png` | 마우스 1280 — 「끌거나 스크롤해서 나머지를 봐요」, 마우스로 끈 뒤 |
+| `btp-08-1000-dark-dragged.png` | 밤 테마 — 끈 뒤 |
+| `btp-09-1000-map-tab.png` | (확인만) 「지도」 탭 — 손가락으로 옆으로 민 뒤(scrollLeft 0 → 245) |
+
 ## 남은 것
 - BFF 두 대로는 시험하지 않았다. 작업 넘겨받기는 한 BFF 안에서 같은 작업 행으로 확인했다(CI-06 · CI-08).
 - 2회차에 더한 것 가운데 「이 요청의 결과만 · 밀려난 결과」, 「자동 프로세스에서 「사람」」, 「CLI 를 고르면 누가도 맞춤」, 「역할 없는 일의 레인」은 화면 시험이 없다(순수 함수 · 통합 시험만).

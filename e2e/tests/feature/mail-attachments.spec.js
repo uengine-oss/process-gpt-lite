@@ -3,7 +3,7 @@
 // 스펙 openspec/specs/mail-attachments, 서버 lib/mailAttachments.js · lib/privateStore.js, 화면 src/mailAttach.js.
 //   F-MA-01 시트의 xlsx 칩을 누르면 이음오피스가 그 파일을 연다(셀 값이 그대로) — 네트워크에 /object/public/ 주소가 하나도 없다,
 //           편집기의 「저장」은 내 채팅의 비공개 파일 카드(「편집본 · 나만 볼 수 있어요」), 그 카드를 누르면 다시 열림
-//   F-MA-02 그림 첨부 → 앱의 보기 화면(서명 주소, 토큰 없음) · zip → 차분한 「내려받기」 · 문서도 ⋯ 메뉴의 「내려받기」
+//   F-MA-02 그림 첨부 → 앱의 보기 화면(서명 주소, 토큰 없음) · zip → 폴더처럼(zip-as-folder, 빈 압축 파일) · ⋯ 「내려받기」 · 문서도 ⋯ 메뉴의 「내려받기」
 //   F-MA-03 칩의 ⋯ → 「이 첨부로 묻기」 → 입력창에 메일 칩 + 첨부 칩 → 「이 급여대장 총액 맞는지 봐줘」 → 가짜 에이전트가 첨부를 읽어 합계를 확인
 //   F-MA-04 「이 메일로」 줄의 「이 첨부로 묻기」 → 첨부 셋 모두 칩 · 칩을 AI 입력창에 끌어 놓아도 같은 칩
 //   F-MA-05 정리된 메일(「만들고 정리」 → 폴더에서 숫자를 고침) → 칩이 폴더의 사본을 연다(고친 값)
@@ -352,7 +352,7 @@ test('F-MA-01 시트의 xlsx 칩을 누르면 이음오피스가 그 파일을 �
   await p.context().close()
 })
 
-test('F-MA-02 그림 첨부 → 앱의 보기 화면(서명 주소, 토큰 없음) · zip → 차분한 「내려받기」 · 문서도 ⋯ 메뉴의 「내려받기」', async ({ browser }) => {
+test('F-MA-02 그림 첨부 → 앱의 보기 화면(서명 주소, 토큰 없음) · zip → 폴더처럼 · ⋯ 「내려받기」 · 문서도 ⋯ 메뉴의 「내려받기」', async ({ browser }) => {
   const a = await freshCard()
   const p = await page(browser, OW)
   await openSheet(p, a)
@@ -368,10 +368,16 @@ test('F-MA-02 그림 첨부 → 앱의 보기 화면(서명 주소, 토큰 없�
   await p.keyboard.press('Escape')
   await expect(v).toHaveCount(0)
   await expect(sheetOf(p)).toBeVisible()
-  // a zip: nothing opens by itself — a calm line and 「내려받기」
+  // a zip: opened as a folder over the sheet (change zip-as-folder — this one is empty); its ⋯ 「내려받기」 is still a calm download line
   await chipOf(p, 2).locator('[data-test="mail-attachment-open"]').click()
+  await expect(p.locator('[data-test="zip-sheet"] [data-test="zip-empty"]')).toHaveText('비어 있는 압축 파일이에요.', { timeout: 30_000 })
+  await p.keyboard.press('Escape')
+  await expect(p.locator('[data-test="zip-sheet"]')).toHaveCount(0)
+  await expect(sheetOf(p)).toBeVisible()
+  await chipOf(p, 2).locator('[data-test="mail-attachment-more"]').click()
+  await chipOf(p, 2).locator('[data-test="att-download"]').click()
   const dl = chipOf(p, 2).locator('[data-test="mail-attachment-download"]')
-  await expect(dl).toContainText('앱 안에서 열지 않는 형식이에요')
+  await expect(dl).toContainText('이 파일을 내려받아요')
   const href = await dl.locator('a').getAttribute('href')
   expect(href).toMatch(new RegExp(`^/api/mail/attachments/${a.id}/2/raw\\?u=`))
   expect(href).not.toMatch(/inline=1/)
@@ -639,7 +645,8 @@ for (const theme of ['light', 'dark']) {
     const mb = await menu.boundingBox()
     expect(mb.x).toBeGreaterThanOrEqual(0)
     expect(mb.x + mb.width).toBeLessThanOrEqual(390)
-    await chipOf(p, 2).locator('[data-test="mail-attachment-open"]').click()
+    await chipOf(p, 2).locator('[data-test="mail-attachment-more"]').click()
+    await chipOf(p, 2).locator('[data-test="att-download"]').click()
     await expect(chipOf(p, 2).locator('[data-test="mail-attachment-download"]')).toBeVisible()
     expect(await noOverflow(p)).toBe(true)
     await shot(p, `ma08-phone-${theme}`)

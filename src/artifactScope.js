@@ -117,24 +117,37 @@ export function artifactLayout({ pageW, leftW = 0, wide = true, docOpen = false,
 export const sideWidth = (layout) => (layout === 'list' ? LIST_W : layout === 'rail' ? RAIL_W : 0)
 
 // Where the pile sits, from the composer's box (ChatColumn measures it): beside the composer when the space right of it holds the
-// pile with air around it, else above the composer's right end — so it never covers what is typed. Above it means clear of the composer
-// and the row over its box (footTop + 10), and of a one-line notice over the box (boxTop + 12 + 38 + 10 — the progress pill once stood
-// there too), or of a taller notice (noticeH): the row coming with a turn and going with it (36px) does not move the pile (PR #119 review).
-// A phone's pile is smaller.
+// pile with air around it, else above the composer's right end — so it never covers what is typed. Above it means right over the box
+// (boxTop + 10). The row over the box — dictation, the turn's progress pill (rowH) — keeps left of the pile (clear, below), so a turn
+// starting or ending does not move it (PR #119 review). Anything else over the box (a file attached, a mention, a send that failed: the
+// composer's top without that row is over its box) spans the composer: the pile goes over it, and over the row's place (ROW) too, so the
+// row coming and going under it does not move it either. A notice over the composer (noticeH, 12px over it) moves it up while it shows,
+// and only then (2026-12-09 — the pile kept a one-line notice's room, 50px, at all times: 「산출물 다이얼도 좀 아래로 내려주면 산출물
+// 보는 높이가 좀더 확보될거 같다」). A phone's pile is smaller.
+// clear: how far left of the composer's right edge the row over its box ends — past the pile (or its name under it, when that is wider:
+// width — 「Outputs · Principles」 in English) and 8px of air; 0 beside the composer
 export const PILE = 64
 export const PILE_SMALL = 48
-export function pilePlace({ gutter = 0, footTop = 84, boxTop = footTop, noticeH = 0, small = false }) {
+export const PILE_GAP = 10
+export const ROW = 36
+export const PILE_AIR = 8
+export function pilePlace({ gutter = 0, footTop = 84, boxTop = footTop, rowH = 0, noticeH = 0, small = false, width = 0 }) {
   const size = small ? PILE_SMALL : PILE
-  if (!small && gutter >= size + 48) return { mode: 'beside', size, right: Math.round((gutter - size) / 2), bottom: 30 }
-  const bottom = Math.max(boxTop + 12 + 38 + 10, footTop + 10, noticeH ? footTop + 12 + noticeH + 10 : 0)
-  return { mode: 'above', size, right: Math.max(16, Math.round(gutter)), bottom: Math.round(bottom) }
+  if (!small && gutter >= size + 48) return { mode: 'beside', size, right: Math.round((gutter - size) / 2), bottom: 30, clear: 0 }
+  const right = Math.max(16, Math.round(gutter))
+  const rest = footTop - rowH
+  const over = rest > boxTop + 0.5 ? Math.max(rest + ROW, footTop) : boxTop
+  const bottom = Math.max(over + PILE_GAP, noticeH ? footTop + 12 + noticeH + PILE_GAP : 0)
+  const clear = right - Math.round(gutter) + Math.max(size, Math.round(width) || 0) + PILE_AIR
+  return { mode: 'above', size, right, bottom: Math.round(bottom), clear: Math.max(0, clear) }
 }
 
 // How high over the chat's bottom the pile reaches when it floats over the chat (above the composer — a phone, a narrow window): the list
 // leaves that much room under its last message, so no card's buttons end up under the pile (2026-11-28: on a phone the confirm card's
 // 「만들기」 lay half under 「MD 1 산출물」 — and the list could not be scrolled any further). The pile, its name under it (6 + 16), the count's
-// badge over it (6) and its bob (4). Beside the composer it is clear of the list: 0 — a wide page is as it was. While the on-screen keyboard is
-// up (src/viewport.js keyboardUp) the chat is short and the person is typing: no room kept then (PR #122 review).
+// badge over it (6) and its bob (4) — right over the box, a notice's room no longer kept (it follows the pile up while a notice shows). Beside
+// the composer it is clear of the list: 0 — a wide page is as it was. While the on-screen keyboard is up (src/viewport.js keyboardUp) the
+// chat is short and the person is typing: no room kept then (PR #122 review).
 export const PILE_EXTRA = 32
 export function pileRoom(place, { keyboard = false } = {}) {
   if (!place || place.mode !== 'above' || keyboard) return 0

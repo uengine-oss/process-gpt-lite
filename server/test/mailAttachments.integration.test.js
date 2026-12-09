@@ -68,7 +68,10 @@ async function xlsx(rows) {
 }
 const SHEET = await xlsx([['이름', '기본급', '공제', '실지급'], ['한지우', 3200000, 320000, 2880000], ['서민재', 2900000, 290000, 2610000], ['합계', 6100000, 610000, 5490000]])
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8cfc0f01f0005000201a5f6c5ad0000000049454e44ae426082', 'hex')
-const ZIP = Buffer.from('504b0506000000000000000000000000000000000000', 'hex')
+// (a ZIP with files in it — change zip-as-folder: opened as a folder, MA-Z1 · MA-Z2)
+const { makeZip, cp949Bytes } = await import('./fixtures/zipMake.mjs')
+const ZCSV = '이름,회사,연락처\n윤가람,가나정밀,010-0000-0000\n'
+const ZIP = makeZip([{ name: '가나정밀 리드 목록.csv', data: ZCSV }, { name: '견적/견적서.pdf', data: '%PDF-1.4 견적', method: 0 }, { name: 'x', nameBytes: cp949Bytes('도면/가나정밀 도면.txt'), data: '도면 메모' }])
 const NAMES = ['2026년 11월 테스트솔루션 정규직 급여대장.xlsx', '현장 사진.png', '증빙 묶음.zip']
 const RAW = await R.buildReply({
   from: { name: '오가람 세무', address: 'tax@ogaram-tax.example' }, to: [{ name: '한지우', address: 'jiwoo@lite.example' }],
@@ -224,6 +227,7 @@ async function call(u, method, p, body) {
       req.user = { ...me }; req.session = { access_token: 'test-token' }; next()
     }
     app.use('/api', mailAttachmentRoutes(auth))
+    app.use('/api', (await import('../routes/zip.js')).zipRoutes(auth))
     app.use('/api', teamRoutes(auth))
     app.use('/api', filingRoutes(auth))
     const s = await new Promise((ok) => { const x = app.listen(0, '127.0.0.1', () => ok(x)) })
@@ -300,8 +304,11 @@ test('그림 · zip: 이 서버 경로의 서명 주소(로그인 토큰 없음)
   assert.equal((await get(`${base}${r.body.url.replace('/1/raw', '/0/raw')}`)).status, 403)
   const old = MA.signAtt({ key: MA.linkKeyOf(config.serviceKey), tenant: config.tenantId, actionId: a.id, i: 1, userId: u.id, inline: true, exp: Math.floor(Date.now() / 1000) - 5 })
   assert.equal((await get(`${base}${MA.attPath(a.id, 1, old)}`)).status, 401)
-  // a zip: a download, not shown
-  const z = await call(u, 'POST', `/mail/attachments/${a.id}/2/open`, { name: NAMES[2] })
+  // a zip: opened as a folder (change zip-as-folder) — its 「내려받기」 is a download
+  const zo = await call(u, 'POST', `/mail/attachments/${a.id}/2/open`, { name: NAMES[2] })
+  assert.equal(zo.body.how, 'zip')
+  assert.deepEqual(zo.body.from, { kind: 'mail', card: a.id, i: 2 })
+  const z = await call(u, 'POST', `/mail/attachments/${a.id}/2/open`, { name: NAMES[2], download: true })
   assert.equal(z.body.how, 'download')
   assert.doesNotMatch(z.body.url, /inline=1/)
   const zg = await get(`${base}${z.body.url}`)
@@ -837,4 +844,65 @@ test('로그에 첨부 이름 · 바이트가 없다', { skip: !db }, () => {
   for (const n of [...NAMES, ...ODD]) assert.ok(!all.includes(n), `로그에 「${n}」`)
   assert.ok(!all.includes('급여대장.xlsx'))
   assert.ok(!all.includes(SHEET.subarray(0, 32).toString('base64')))
+})
+
+// ---------- a ZIP attachment opened as a folder (change zip-as-folder) ----------
+test('MA-Z1 메일 첨부 ZIP 을 폴더처럼 — 목록(CP949 이름 포함) · 항목 하나 · 서명 경로, 메일 주인이 아닌 사람은 목록 · 항목 모두 404', { skip: !db }, async () => {
+  const u = await person('윤가람', { gmail: true })
+  const other = await person('정하윤', { gmail: true })
+  const a = await card(u)
+  await sheet(u, a)
+  const o = await call(u, 'POST', `/mail/attachments/${a.id}/2/open`, { name: NAMES[2] })
+  assert.equal(o.body.how, 'zip', o.text)
+  const from = o.body.from
+  const l = await call(u, 'POST', '/zip/list', { from })
+  assert.equal(l.status, 200, l.text)
+  assert.equal(l.body.name, NAMES[2])
+  assert.deepEqual(l.body.entries.map((e) => e.path), ['가나정밀 리드 목록.csv', '견적/견적서.pdf', '도면/가나정밀 도면.txt'])
+  const k = await call(u, 'POST', '/zip/link', { from, path: '가나정밀 리드 목록.csv' })
+  assert.equal(k.status, 200, k.text)
+  assert.doesNotMatch(k.text, /token=|object\/public|eyJ/)
+  const g = await get(`${base}${k.body.url}`)
+  assert.equal(g.status, 200)
+  assert.equal(g.buf.toString('utf8'), ZCSV)
+  assert.equal(g.headers.get('x-content-type-options'), 'nosniff')
+  const d = await get(`${base}${k.body.download}`)
+  assert.match(d.headers.get('content-disposition'), /^attachment; filename="[^"]*\.csv"; filename\*=UTF-8''%EA%B0%80%EB%82%98%EC%A0%95%EB%B0%80/)
+  // someone else: nothing — the list, the file, an address signed for them
+  assert.equal((await call(other, 'POST', '/zip/list', { from })).status, 404)
+  assert.equal((await call(other, 'POST', '/zip/link', { from, path: '가나정밀 리드 목록.csv' })).status, 404)
+  const ZF = await import('../lib/zipFolder.js')
+  assert.equal((await get(`${base}${ZF.linkFor(from, '가나정밀 리드 목록.csv', other.id)}`)).status, 404)
+  // an altered address: 403
+  assert.equal((await get(`${base}${k.body.url.replace(/u=[^&]+/, `u=${other.id}`)}`)).status, 403)
+})
+
+test('MA-Z2 동료는 주인이 그 대화방에 ZIP 을 공유했을 때만 폴더처럼 열고, 공유를 거두면 다시 404', { skip: !db }, async () => {
+  const owner = await person('윤가람', { gmail: true })
+  const mate = await person('정하윤')
+  const a = await card(owner)
+  await sheet(owner, a)
+  const t = await call(owner, 'POST', '/team/threads', { members: [mate.id], title: '리드 자료' })
+  assert.equal(t.status, 200, t.text)
+  rooms.push(t.body.id)
+  const s = await call(owner, 'POST', `/team/threads/${t.body.id}/messages`, { text: '리드 묶음이에요', refs: [{ type: 'mailatt', actionId: a.id, i: 2, name: NAMES[2] }] })
+  assert.equal(s.status, 200, s.text)
+  const seen = (await call(mate, 'GET', `/team/threads/${t.body.id}/messages`)).body.messages.at(-1)
+  const roomFrom = { kind: 'mail', card: a.id, i: 2, room: t.body.id }
+  assert.equal((await call(mate, 'POST', '/zip/list', { from: roomFrom })).status, 404, '공유하기 전')
+  assert.equal((await call(owner, 'POST', '/team/refs/share', { messageId: s.body.id, index: 0, on: true })).status, 200)
+  const op = await call(mate, 'POST', '/team/refs/open', { messageId: seen.id, index: 0 })
+  assert.equal(op.status, 200, op.text)
+  assert.equal(op.body.plan.how, 'zip')
+  assert.deepEqual(op.body.plan.from, roomFrom)
+  const l = await call(mate, 'POST', '/zip/list', { from: roomFrom })
+  assert.equal(l.status, 200, l.text)
+  assert.equal(l.body.entries.length, 3)
+  const k = await call(mate, 'POST', '/zip/link', { from: roomFrom, path: '견적/견적서.pdf' })
+  assert.equal((await get(`${base}${k.body.url}`)).buf.toString('utf8'), '%PDF-1.4 견적')
+  // the room's address is the room's: without the room, the colleague is no one
+  assert.equal((await call(mate, 'POST', '/zip/list', { from: { kind: 'mail', card: a.id, i: 2 } })).status, 404)
+  assert.equal((await call(owner, 'POST', '/team/refs/share', { messageId: s.body.id, index: 0, on: false })).status, 200)
+  assert.equal((await call(mate, 'POST', '/zip/list', { from: roomFrom })).status, 404, '거둔 뒤')
+  assert.equal((await get(`${base}${k.body.url}`)).status, 404, '받아 둔 주소도')
 })

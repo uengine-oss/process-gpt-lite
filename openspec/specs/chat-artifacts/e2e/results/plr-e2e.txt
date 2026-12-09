@@ -1,0 +1,27 @@
+
+Running 7 tests using 1 worker
+
+◇ injected env (0) from ../server/.env
+[pile-lower-ui] stack on BFF 8956 · web 5356
+[F-PLR-01] light project room: {"composer":80,"box":80,"pileTop":165,"pileBottom":90,"gap":10,"listEnd":182,"convo":566}
+[F-PLR-01] light chat: {"composer":80,"box":80,"pileTop":165,"pileBottom":90,"gap":10,"listEnd":182,"convo":566}
+[F-PLR-01] the conversation's height, before → now: project 516 → 566 (+50), chat 516 → 566 (+50)
+[F-PLR-01] the words' room 270px (convo 566) — beside the box it would be 214px (convo 618)
+[F-PLR-01] dark project room: {"composer":80,"box":80,"pileTop":165,"pileBottom":90,"gap":10,"listEnd":182,"convo":566}
+  ✓  1 [feature] › tests/feature/pile-lower-more-room.spec.js:266:1 › F-PLR-01 휴대폰 390 프로젝트 방 · 채팅: 알림이 없으면 묶음은 입력 상자 바로 위 — 대화가 보이는 높이가 는다 (15.4s)
+[F-PLR-02] 360 project room: {"composer":80,"box":80,"pileTop":165,"pileBottom":90,"gap":10,"listEnd":182,"convo":502}
+[F-PLR-02] 360 chat: {"composer":80,"box":80,"pileTop":165,"pileBottom":90,"gap":10,"listEnd":182,"convo":502}
+  ✓  2 [feature] › tests/feature/pile-lower-more-room.spec.js:327:1 › F-PLR-02 휴대폰 360 프로젝트 방 · 채팅: 같은 자리, 맨 아래 확인 카드의 「만들기」 · 「아니요」는 묶음 밑에 깔리지 않는다 (7.2s)
+[F-PLR-03] working: {"composer":116,"box":80,"pileTop":167,"pileBottom":90,"gap":10,"listEnd":182,"convo":566} pile {"x":318.78125,"y":687,"width":55.21875,"height":67,"top":678.2779541015625,"bottom":754} → {"x":318.78125,"y":687,"width":55.21875,"height":67,"top":677.0682983398438,"bottom":754}
+  ✓  3 [feature] › tests/feature/pile-lower-more-room.spec.js:368:1 › F-PLR-03 휴대폰 390 답을 쓰는 동안: 진행 알약 줄이 생기고 없어져도 묶음은 그 자리 — 알약은 묶음 왼쪽에서 끝나고 ■ · 🎤 · 「+」 를 가리지 않는다 (6.9s)
+[F-PLR-04] light notice 61px: pile bottom 681 · notice top 691 (idle {"composer":80,"box":80,"pileTop":165,"pileBottom":90,"gap":10,"listEnd":182,"convo":566})
+[F-PLR-04] dark notice 61px: pile bottom 681 · notice top 691 (idle {"composer":80,"box":80,"pileTop":166,"pileBottom":90,"gap":10,"listEnd":182,"convo":566})
+  ✓  4 [feature] › tests/feature/pile-lower-more-room.spec.js:408:1 › F-PLR-04 휴대폰 390 알림: 뜨면 묶음이 알림 위로 비키고, 가면 입력 상자 바로 위로 돌아온다 (12.1s)
+[F-PLR-05] dictation: pile 687 → 687 → 687, reason 289×46
+  ✓  5 [feature] › tests/feature/pile-lower-more-room.spec.js:455:1 › F-PLR-05 휴대폰 390 받아쓰기: 「듣는 중…」 줄이 와도 묶음은 그 자리, 줄은 묶음 왼쪽 — 멈춘 까닭이 여러 줄이어도 (6.3s)
+[F-PLR-06] keyboard up: {"composer":80,"box":80,"pileTop":166,"pileBottom":90,"gap":10,"listEnd":130,"convo":294}
+  ✓  6 [feature] › tests/feature/pile-lower-more-room.spec.js:493:1 › F-PLR-06 휴대폰 390 자판이 올라온 때: 묶음은 입력 상자 바로 위, 목록이 묶음 몫으로 비우는 높이 0 — 자판이 내려가면 다시 (4.9s)
+[F-PLR-07] 1100 project room: {"composer":80,"box":80,"pileTop":182,"pileBottom":90,"gap":10,"listEnd":198,"convo":506}
+  ✓  7 [feature] › tests/feature/pile-lower-more-room.spec.js:518:1 › F-PLR-07 PC(회귀): 1280 프로젝트 방은 입력창 옆(beside) 그대로, 1600 은 오른쪽 목록, 1100 은 큰 묶음이 입력 상자 바로 위 — 밝은 · 밤 (18.9s)
+
+  7 passed (1.3m)

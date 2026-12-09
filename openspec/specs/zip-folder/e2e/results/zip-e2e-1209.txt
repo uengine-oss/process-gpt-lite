@@ -1,0 +1,38 @@
+zip-as-folder Playwright 2026-12-09 (자체 스택, office-host, 대역 Gmail)
+
+== F-ZIP-00 고치기 전 코드(origin/main af18f11c 작업 트리)
+  1 passed (11.8s)
+
+== F-ZIP-01~07 (feat/zip-as-folder)
+[1/8] [feature] › tests/feature/zip-folder.spec.js:196:1 › F-ZIP-00 (고치기 전 코드) 메일 ZIP 칩을 누르면 「앱 안에서 열지 않는 형식이에요 · 내려받기」뿐
+[2/8] [feature] › tests/feature/zip-folder.spec.js:211:1 › F-ZIP-01 PC: 메일 시트의 ZIP → 폴더처럼 목록 → CSV 표 · 하위 폴더의 PDF(이음오피스, 읽기 전용) · CP949 이름 · 못 여는 형식은 그 파일만 내려받기
+[3/8] [feature] › tests/feature/zip-folder.spec.js:276:3 › F-ZIP-02 휴대폰 390(밝은): 화면 전체의 ZIP 보기 — 들어가고 나오기 · CSV · 옆으로 넘치지 않음
+[4/8] [feature] › tests/feature/zip-folder.spec.js:276:3 › F-ZIP-03 휴대폰 390(밤): 화면 전체의 ZIP 보기 — 들어가고 나오기 · CSV · 옆으로 넘치지 않음
+[5/8] [feature] › tests/feature/zip-folder.spec.js:316:1 › F-ZIP-04 채팅에 올린 ZIP 카드 → 같은 보기 — 안의 그림은 그 자리에서, 메모는 글로 (PC 1280 · 휴대폰 390)
+[6/8] [feature] › tests/feature/zip-folder.spec.js:355:1 › F-ZIP-05 공유 폴더 안의 ZIP → 파일 미리보기 안에서 폴더처럼 → CSV (PC 1280 · 휴대폰 390)
+[7/8] [feature] › tests/feature/zip-folder.spec.js:375:1 › F-ZIP-06 안전: 암호 걸린 항목 알림 · 경로 탈출 항목은 따로 · 압축 폭탄 항목은 까닭 · 깨진 ZIP 은 까닭
+[8/8] [feature] › tests/feature/zip-folder.spec.js:407:1 › F-ZIP-07 권한: 원본을 볼 수 없는 사람은 목록 · 항목 모두 못 봄 — 메일 · 채팅 카드 · 공유 폴더, 폴더에서 빠지면 받아 둔 주소도
+  1 skipped
+  7 passed (45.8s)
+
+== 이웃 시험
+-- mail-attachments
+  15 passed (1.8m)
+-- file-download
+  11 passed (1.5m)
+-- chat-media-preview (F-MP-04 기대값을 고친 뒤)
+    reports/all/artifacts/chat-media-preview-F-MP-09-4dfa9--차분한-안내-·-해독기는-TIFF-가-나올-때만-feature/test-failed-1.png
+  1 failed
+  2 did not run
+  8 passed (1.0m)
+  1) [feature] › tests/feature/chat-media-preview.spec.js:534:1 › F-MP-09 팩스(TIFF): 메신저 미리보기는 첫 쪽 · 「2쪽」, 보기 화면 ‹ 1 / 2 
+-- folder-open (자체 스택)
+  1 failed
+  3 passed (58.5s)
+  1) [feature] › tests/feature/folder-open.spec.js:74:3 › 공유 폴더 파일을 채팅에서 바로 열기 › F-FO-02 말을 보내지 않은 화면(다른 기기)은 카드만 받고 편집기
+-- folder-open 고치기 전 코드(자체 스택)
+    Error: expect(locator).toBeVisible() failed
+    reports/all/artifacts/folder-open-공유-폴더-파일을-채팅에서-5674b--다른-기기-은-카드만-받고-편집기를-열지-않는다-feature/test-failed-1.png
+  1 failed
+  3 passed (36.6s)
+  1) [feature] › tests/feature/folder-open.spec.js:74:3 › 공유 폴더 파일을 채팅에서 바로 열기 › F-FO-02 말을 보내지 않은 화면(다른 기기)은 카드만 받고 편집기

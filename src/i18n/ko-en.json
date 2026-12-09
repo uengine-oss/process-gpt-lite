@@ -3893,6 +3893,7 @@
   "프로세스 목록 접기": "Hide the process list",
   "프로세스 목록 펼치기 · 문서를 보는 동안 접어 두었어요": "Show the process list · put away while a document is open",
   "끌거나 스크롤해서 나머지를 봐요": "Drag or scroll to see the rest",
+  "손가락으로 끌어 나머지를 봐요": "Drag with a finger to see the rest",
   "지도": "Map",
   "BPMN": "BPMN",
   "채택": "Adopt",
@@ -4611,7 +4612,22 @@
   "메일에서 나온 흐름을 빼고 봐요": "Hide the flows that came from mail",
   "메일에서 나온 흐름도 봐요": "Also show the flows that came from mail",
   "프로젝트에서 나온 흐름을 빼고 봐요": "Hide the flows that came from projects",
-  "프로젝트에서 나온 흐름도 봐요": "Also show the flows that came from projects"
+  "프로젝트에서 나온 흐름도 봐요": "Also show the flows that came from projects",
+  "압축 파일 안을 살펴보는 중…": "Looking inside the archive…",
+  "암호가 걸린 압축 파일이에요. 암호가 걸린 파일은 앱에서 열 수 없어요 — 내려받아 암호를 넣고 풀어 주세요.": "This archive is password-protected. Protected files can't be opened in the app — download it and unpack it with the password.",
+  "비어 있는 압축 파일이에요.": "The archive is empty.",
+  "빈 폴더예요.": "This folder is empty.",
+  "너무 커서 미리 보지 않아요": "Too large to preview",
+  "압축 파일 · 폴더처럼 보기": "Archive · shown as a folder",
+  "압축 파일 밖을 가리키는 경로라 열지 않아요": "Its path points outside the archive, so it is not opened",
+  "절대 경로로 든 파일이라 열지 않아요": "It is stored with an absolute path, so it is not opened",
+  "이름이 올바르지 않아 열지 않아요": "Its name isn't valid, so it is not opened",
+  "바로 가기(링크)라 열지 않아요": "It is a link, so it is not opened",
+  "암호가 걸려 있어 열 수 없어요": "It is password-protected and can't be opened",
+  "이 앱이 풀지 못하는 압축 방식이에요": "It is packed in a way this app can't unpack",
+  "너무 커서 열지 않아요": "Too large to open",
+  "풀면 지나치게 커지는 파일이라 열지 않아요": "It grows too much when unpacked, so it is not opened",
+  "깨진 파일이라 열 수 없어요": "It is damaged and can't be opened"
  },
  "patterns": [
   [
@@ -4655,6 +4671,10 @@
    "A 「{0}」 process on the company process map."
   ],
   [
+   "풀면 {0}MB 를 넘는 파일이라 열지 않아요",
+   "Unpacked it is over {0} MB, so it is not opened"
+  ],
+  [
    "맡은 폴더 밖의 변경 {0}개를 되돌렸어요",
    "Put back {0} change(s) outside the handed folder"
   ],
@@ -4665,6 +4685,10 @@
   [
    "보이는 흐름 {0}개 · 사례 {1}건",
    "Showing {0} flows · {1} cases"
+  ],
+  [
+   "맥이 넣은 숨은 파일 {0}개는 뺐어요",
+   "{0} hidden Mac files left out"
   ],
   [
    "「{0}」 프로젝트를 지웠어요",
@@ -4689,6 +4713,18 @@
   [
    "지난 일정 {0}개 보기",
    "Show {0} past"
+  ],
+  [
+   "열지 않는 항목 {0}개",
+   "{0} items not opened"
+  ],
+  [
+   "{0} 안 · 읽기 전용",
+   "In {0} · read only"
+  ],
+  [
+   "파일 {0}개 · 풀면 {1}",
+   "{0} files · {1} unpacked"
   ],
   [
    "{0} 폴더 메뉴 열기",
