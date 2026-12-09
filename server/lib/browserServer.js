@@ -28,6 +28,7 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { STEP, navigate, settleAfter, lookAll, throttledScreencast, releaseProfile, lockHolder, browserPidFor, pause,
   SECRET_SELECTOR, IS_SECRET_JS, DESCRIBE_JS, SIGN_IN_JS, PAGE_WORDS_JS } from './browserSteps.js'
+import { clipOf, PIC } from './webEvidence.js'
 // what a press at a point lands on: the nearest control holding the element there (PageDriver.pressedAt)
 const PRESS_AT = 'button,a[href],[role=button],[role=link],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=option],[role=tab],[role=checkbox],[role=radio],[role=switch],input,select,textarea,summary'
 
@@ -366,6 +367,24 @@ class PageDriver {
   // the model's picture: secret fields painted over
   async shot() {
     return this.page.screenshot({ type: 'jpeg', quality: 50, mask: [this.page.locator(SECRET_SELECTOR)], maskColor: '#1d1d1f', timeout: STEP.shotMs }).catch(() => null)
+  }
+  // A part of the screen as a small picture, for the evidence under an answer (lib/webEvidence.js — change web-answer-evidence): element
+  // i's box (scrolled into view first, as a press would), or box — fractions of the model's screenshot —, cut and capped by clipOf; secret
+  // fields painted over as in the model's picture → {jpeg, x, y, width, height}, or null (nothing on screen there, or too small)
+  async clipShot({ i = null, box = null, limits = PIC } = {}) {
+    let rect = null
+    if (i != null && i !== '') {
+      const loc = this.el(i)
+      await loc.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {})
+      rect = await within(loc.boundingBox({ timeout: 2000 }), 2500, null)
+      if (!rect) return null
+    }
+    const clip = clipOf({ rect, box: rect ? null : box, view: this.viewport(), limits })
+    if (!clip) return null
+    const take = (quality) => this.page.screenshot({ type: 'jpeg', quality, clip, mask: [this.page.locator(SECRET_SELECTOR)], maskColor: '#1d1d1f', timeout: STEP.shotMs }).catch(() => null)
+    let jpeg = await take(limits.quality)
+    if (jpeg && jpeg.length > limits.maxBytes) jpeg = await take(limits.lowQuality)
+    return jpeg && jpeg.length <= limits.maxBytes ? { jpeg, ...clip } : null
   }
   // the live view's picture now (base64), or null
   async frameShot() {

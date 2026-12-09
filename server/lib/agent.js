@@ -10,6 +10,7 @@ import { turnThread as getThread, membersNote } from './projectMembers.js'
 import { runBrowserTask, runningIn, waitingIn, activeIn, activeAllIn, answerWaiting, steer as steerBrowser } from './browser.js'
 import * as BQ from './browserQueue.js'
 import * as AB from './agentBrowser.js'
+import * as WE from './webEvidence.js'
 import { createSchedule, nextRun, cronAfter, dueAt, listSchedules } from './scheduler.js'
 import { createMission, createProcessSchedule, listSkills, workspaceHostPath, runMission } from './missions.js'
 import { wantsRunNow, telegramIntent, pickSchedule, recentScheduleIds, channelsOf } from './scheduleIntent.js'
@@ -497,8 +498,10 @@ export async function postBrowserResult(userId, threadId, r) {
   if (!text) return null
   // (a room the person can no longer reach — a shared project they are out of — gets nothing of their task's: lib/projectMembers.js)
   if (!(await getThread(userId, threadId).catch(() => null))) { console.warn(`[browser] result not posted: not a room of this person's thread=${String(threadId).slice(0, 8)}`); return null }
+  // (what it kept for the answer — cards under these words: lib/webEvidence.js, change web-answer-evidence)
+  const evidence = r?.state === 'done' ? WE.forAnswer([r]) : null
   return addMessage(userId, threadId, 'agent', 'text', { text, ...(r.taskId ? { taskId: r.taskId } : {}), ...(r.did?.length ? { did: r.did } : {}),
-    ...(r.detail ? { detail: r.detail } : {}), ...(r.refused?.length ? { refused: r.refused } : {}) })
+    ...(r.detail ? { detail: r.detail } : {}), ...(r.refused?.length ? { refused: r.refused } : {}), ...(evidence ? { evidence } : {}) })
 }
 // A browser task that ended, again: resume — the same task from where it stopped, with a fresh budget (and the person's instruction,
 // when they gave one); otherwise a new task that carries on from it with the instruction (its goal, inputs and page). → the run
@@ -2981,7 +2984,10 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // (by: whose turn asked — in a room several people share only that person's answer resumes it: lib/hitlResume.js)
   const resumeOf = hitl && !ended && asks ? HR.askResume(asks, { conv: turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : null,
     request: resume ? resume.request : asked, qa: resume ? HR.qaAfter(resume, turn.said) : [], by: user.id }) : {}
-  const msg = await addMessage(user.id, threadId, 'agent', kind, { text: body, silent, ...(asks ? { ask: { question: asks.question, options: asks.options, ...(asks.quick ? { quick: true } : {}), ...(asks.refusal ? { refusal: asks.refusal } : {}), ...resumeOf } } : {}), ...(work.length ? { work } : {}), ...(context ? { context } : {}), ...(convNow ? { conv: convNow } : {}), ...(refer?.refer_id ? { refer_id: refer.refer_id } : {}),
+  // what the browser tasks this turn read kept for the answer — cards under it (lib/agentBrowser.js evidenceOfTurn, change web-answer-evidence);
+  // not under a turn stopped, replaced or asking the person (there the words are not an answer of the research)
+  const evidence = !ended && !asks ? AB.evidenceOfTurn({ userId: user.id, turn, conv: convNow, since: started }) : null
+  const msg = await addMessage(user.id, threadId, 'agent', kind, { text: body, silent, ...(evidence ? { evidence } : {}), ...(asks ? { ask: { question: asks.question, options: asks.options, ...(asks.quick ? { quick: true } : {}), ...(asks.refusal ? { refusal: asks.refusal } : {}), ...resumeOf } } : {}), ...(work.length ? { work } : {}), ...(context ? { context } : {}), ...(convNow ? { conv: convNow } : {}), ...(refer?.refer_id ? { refer_id: refer.refer_id } : {}),
     // (the question this answer resumed — lib/hitlResume.js)
     ...(resume ? { resumes: resume.id } : {}),
     ...TP.saved(turn, offPlan || (hitl && !ended) ? 'asked' : ended ? 'stopped' : 'done', body, { guard: offPlan, checking }),
