@@ -44,7 +44,7 @@
 | 개선 후보 · 알림 · 기여 | 반영 요청(`resource_pull_requests`) · `skills.js` requestMerge · afterMerge · `skill_contributions` · `notifications` | fork 갱신 때 요청 제목 · 요약 고치기, 일부 반영 처리 |
 | 파일 단위 반영 · 충돌 | 일괄 반영(`merge.js` start · proceed · choose · resolveWithAgent), `MergeSheet.vue` | 고른 파일만 담은 커밋을 반영 단계로 넣기 |
 | 고른 파일 커밋 | 템플릿 「원본에 반영 요청」의 임시 인덱스 방식(read-tree · update-index · write-tree · commit-tree) | 그 방식을 공용 도움 함수로 빼서 템플릿과 같이 쓴다 |
-| 턴이 fork 파일을 읽기 | MCP `folder_read`(`server/mcp/folders.js` — 서버가 git 에서 읽어 준다) | 인자 `line: "my-fork"` — 부른 사람 자신의 fork 가지에서 읽기 |
+| 턴이 fork 파일을 읽기 | MCP `folder_read`(`server/mcp/folders.js` — 서버가 git 에서 읽어 준다, 본문 추출 · 길이 자르기), 폴더 찾기 `S.folderBySlug` · 권한 `S.roleOf`(스킬 폴더: 공유 스킬은 회사 누구나 runner) | 인자 `line: "my-fork"` — 구성원 폴더 목록(catalog)을 거치지 않고 slug 로 스킬 폴더를 찾아 runner 이상 · 부른 사람 자신의 fork 인지 확인한 뒤 fork 가지에서 읽기 |
 | 판정 | `server/lib/judge.js`(판정 서버 → LLM), 스킬 팩 `server/lib/skillPack.js`(회사가 고쳐 씀) | 스킬 팩 `skills/skill-refine-request` |
 | 결과물 파일 열기 | `server/lib/fileCards.js` openFileCard(카드 주인으로 열기) | 허락 · 검토자 · 그 후보의 실행에 든 카드인지 확인 |
 | 카드 · 알림 | `pro_messages` 카드 종류, `notifications` | 카드 종류 `skill_fork_ask`, fork 카드 표시 |
@@ -65,7 +65,13 @@ fork 는 `kind 'person'` 인 변형이고, `source` 에 `{skill_fork: true, use:
 
 ### 2. 그 사람의 턴은 fork 파일을 서버에서 읽는다 — 사본을 에이전트 디스크에 놓지 않는다
 
-`delegate`(서버 에이전트에게 맡기는 모든 턴, 공유 폴더 다듬기 실행 대화방은 빼고)는 그 사람의 사용 중 fork 목록을 읽는다(색인이 있는 한 번의 조회). 최근에 바뀐 것부터 `maxForksInTurn`(기본 10)개까지다. 있으면 턴 안내 끝에 fork 마다 이 한 줄을 붙인다: 「스킬 '<이름>' 을 쓸 때는 설치된 판 대신 내 fork 를 따르세요 — `folder_read` (folder `<스킬 폴더>`, line `my-fork`, path `SKILL.md`)로 읽으세요」. `folder_read` 는 `line: "my-fork"` 일 때 부른 사람 자신의 fork 가지에서 파일을 읽는다. 남의 fork 는 이 길로 닿지 않는다. 에이전트가 어느 파드에서 돌든 Lite 서버의 MCP 로 읽으므로 같은 내용을 받는다. 작성자 비공개 스킬의 안내(privateSkillFor)가 메인 사본을 가리키는 턴에서 그 스킬의 fork 가 사용 중이면, 안내의 경로를 fork 읽기로 바꾼다.
+`delegate`(서버 에이전트에게 맡기는 모든 턴, 공유 폴더 다듬기 실행 대화방은 빼고)는 그 사람의 사용 중 fork 목록을 읽는다(색인이 있는 한 번의 조회). 최근에 바뀐 것부터 `maxForksInTurn`(기본 10)개까지다. 있으면 턴 안내 끝에 fork 마다 이 한 줄을 붙인다: 「스킬 '<이름>' 을 쓸 때는 설치된 판 대신 내 fork 를 따르세요 — `folder_read` (folder `<스킬 폴더>`, line `my-fork`, path `SKILL.md`)로 읽으세요」. `folder_read` 는 `line: "my-fork"` 일 때 지금의 폴더 찾기(구성원 폴더 목록 `catalog` → `readableFolderIds`)를 거치지 않는다. 그 목록은 `pro_folder_members` 의 구성원인 폴더만 담아서, 회사 공유 스킬을 runner 로만 쓰는 작업자 · 담당자에게는 스킬 폴더가 보이지 않기 때문이다(2차 검증 B1-1). 대신 차례로 이렇게 한다.
+1. `folder` 인자를 slug 로 보고 `S.folderBySlug` 로 찾는다. 회사(tenant)가 같고 `kind = 'skill'` 이 아니면 「찾지 못했어요」다.
+2. `S.roleOf(폴더, 부른 사람)` 가 runner 이상인지 본다(공유 스킬은 회사 누구나 runner, 비공개 스킬은 작성자만). 아니면 「찾지 못했어요」다.
+3. 그 폴더에서 `holder_id` 가 부른 사람이고 `source.skill_fork` 가 참인 살아 있는 변형을 찾는다. 없으면 「내 fork 가 없어요 — 메인을 쓰세요」다.
+4. 그 변형의 가지에서 `path` 를 읽는다(`S.readBlob`, 경로는 `S.safeRel`). 본문 추출 · 30,000자 자르기는 지금 `folder_read` 와 같은 길을 쓴다.
+
+남의 fork 는 3번에서 걸러지므로 이 길로 닿지 않는다. `line` 이 없으면 지금의 `folder_read`(구성원 폴더의 main)와 똑같다. 에이전트가 어느 파드에서 돌든 Lite 서버의 MCP 로 읽으므로 같은 내용을 받는다. 작성자 비공개 스킬의 안내(privateSkillFor)가 메인 사본을 가리키는 턴에서 그 스킬의 fork 가 사용 중이면, 안내의 경로를 fork 읽기로 바꾼다.
 
 **선택하지 않은 안:** (a) `/workspace/.pro-skills/<사람>/…` 에 fork 사본 놓기(비공개 스킬 방식) — 운영에서는 에이전트 파드가 그 디스크를 보지 못한다. 동시 턴의 덮어쓰기 · 정리도 따로 다뤄야 한다. (b) 그 턴 대화방 폴더에 사본을 씨앗으로 넣기(`roomStore.js` pushRoomDir) — 새 대화는 대화 id 가 라우팅 뒤에 정해진다. 그러면 턴마다 저장소 업로드가 생긴다. (c) deepagents 에 사람별 스킬 설치 — 다른 저장소의 큰 변경이다. (d) 턴 안내에 `SKILL.md` 본문 통째 넣기 — 딸린 파일을 줄 수 없고, 스킬을 쓰지 않는 턴에도 글이 길어진다(프로그레시브 디스클로저와 어긋남).
 
@@ -200,6 +206,12 @@ classDiagram
     <<module>>
     folder_read(folder, path, line)
   }
+  class Service["lib/folders/service.js"] {
+    <<module>>
+    folderBySlug(slug)
+    roleOf(folder, user)
+    readBlob(folder, ref, path)
+  }
   class Variation["pro_folder_variations"] {
     <<table>>
     source.skill_fork
@@ -228,7 +240,8 @@ classDiagram
   Agent --> Work : 다듬기 턴
   Work --> Forks : fork 고르기 · 실행 뒤 합치기
   Agent --> Forks : 턴 안내 · 실행 기록
-  McpFolders --> Forks : line my-fork 읽기
+  McpFolders --> Forks : line my-fork 읽기(slug → roleOf runner → 내 fork 가지)
+  McpFolders --> Service : folderBySlug · roleOf · readBlob
   Forks --> Variation
   Forks --> Runs
   Forks --> Skills : 후보 = 반영 요청
@@ -264,8 +277,13 @@ sequenceDiagram
   end
   W->>L: 다음 견적 요청
   L->>D: 턴 + 「'견적서 쓰기' 는 내 fork 를 따르세요(folder_read line my-fork)」
-  D->>L: folder_read(line my-fork, SKILL.md)
-  L->>G: fork 가지에서 읽기
+  D->>L: folder_read(folder 스킬 slug, line my-fork, SKILL.md)
+  L->>L: slug 로 스킬 폴더 · roleOf runner 이상 · 부른 사람 자신의 fork 인지
+  alt 모두 맞음(작성자가 아닌 runner 도)
+    L->>G: fork 가지에서 읽기
+  else 권한 없음 · 내 fork 없음
+    L-->>D: 찾지 못했어요 · 내 fork 가 없어요 — 메인을 쓰세요
+  end
   D-->>L: 답 · 파일
   L->>L: fork 실행 기록(끝남/실패/멈춤)
   O->>L: 개선 후보 열기 · 결과물 보기 요청
