@@ -18,6 +18,9 @@ import { reindex, reindexSoon, search, changeCard, cardsSoon } from '../lib/fold
 import { handover } from '../lib/folders/handover.js'
 import { listTeam } from '../lib/team.js'
 import * as SK from '../lib/folders/skills.js'
+// 스킬이 든 폴더 — 알아차리고 묻기 · 「스킬로 등록」 · 다른 스킬을 부르는지(lib/folders/skillOffer.js · skillDeps.js)
+import * as OFFER from '../lib/folders/skillOffer.js'
+import * as DEPS from '../lib/folders/skillDeps.js'
 import { named } from '../lib/people.js'
 import * as KIT from '../lib/folders/kit.js'
 import * as SRC from '../lib/folders/sources.js'
@@ -125,6 +128,61 @@ export function folderRoutes(auth) {
     const vis = await SK.visibility(name)
     if (!vis || (vis.visibility === 'private' && String(vis.author_id) !== String(req.user.id))) throw Object.assign(new Error(L('이 스킬을 볼 수 없어요.', "You can't see this skill.")), { status: 404 })
     return { slug: (await SK.ensureSkillFolder(name)).slug }
+  }))
+  // ---------- 스킬로 등록 (lib/folders/skillOffer.js · skillDeps.js — openspec/changes/folder-as-skill) ----------
+  // (what a refusal carries for the page: its code, whether the name's skill may get the new content instead, the files refused)
+  const hs = (fn) => async (req, res) => {
+    try { const out = await fn(req, res); if (out !== undefined && !res.headersSent) res.json(out) } catch (e) {
+      const status = e.status || 500
+      if (status >= 500) console.warn('[skill-offer]', req.method, req.path, e.message)
+      // (a refusal before the whole body came — over a limit: the rest is not read, the connection ends)
+      if (!res.headersSent && !req.complete) { res.set('Connection', 'close'); res.on('finish', () => req.destroy()) }
+      if (!res.headersSent) res.status(status).json({ error: status >= 500 ? hidePaths(e.message) : e.message, ...(e.code && status < 500 ? { code: e.code } : {}),
+        ...(typeof e.canReplace === 'boolean' ? { canReplace: e.canReplace } : {}), ...(Array.isArray(e.paths) ? { paths: e.paths } : {}) })
+    }
+  }
+  // a skill's files from the page (설정 › 스킬 › ＋ 스킬 추가 — a folder or a ZIP of this computer; the preview of a dropped folder): one
+  // request in the folder upload's own form (src/folderDrop.js batchBody — meta {name, share, replace, needs}), within a skill's size
+  // (300 files · 8 MB — a run's proposal's); read as it comes, nothing over the limits is held
+  r.post('/folders/skills/import', auth, hs(async (req) => {
+    const P = await import('../lib/localAgents/pcTools.js')
+    const { meta, items } = await readBatch(req, { ...SECRETS.BATCH, files: P.SKILL_MAX_FILES, bytes: P.SKILL_MAX_BYTES, largeFileBytes: P.SKILL_MAX_BYTES })
+    return OFFER.importSkill(user(req), { files: items, name: typeof meta.name === 'string' ? meta.name : null, share: meta.share === true, replace: meta.replace === true,
+      needs: Array.isArray(meta.needs) ? meta.needs : null, jwt: req.session?.access_token || null })
+  }))
+  // which other skills a SKILL.md calls (the model's reading) and where each one is — before 「등록」 ({md, name, here: the names beside it})
+  r.post('/folders/skills/deps', auth, hs(async (req) => {
+    const b = req.body || {}
+    const here = (Array.isArray(b.here) ? b.here : []).map((x) => String(x || '').slice(0, 64)).filter(Boolean).slice(0, 100)
+    return DEPS.depsOf({ md: String(b.md || '').slice(0, 64 * 1024), self: String(b.name || '').slice(0, 64), here, have: await SK.listSkills(req.user) })
+  }))
+  // a plain folder's skills: the ones being asked about (all=1: every SKILL.md in main — the folder menu's 「스킬로 등록」)
+  r.get('/folders/:slug/skill-offer', auth, hs(async (req) => {
+    const { folder, role } = await S.access(req.params.slug, req.user)
+    return OFFER.offerView(folder, req.user, role, { all: req.query.all === '1' })
+  }))
+  r.post('/folders/:slug/skill-offer/deps', auth, hs(async (req) => {
+    const { folder, role } = await S.access(req.params.slug, req.user, 'editor')
+    const view = await OFFER.offerView(folder, req.user, role, { all: true })
+    const s = view.skills.find((x) => x.dir === String(req.body?.dir ?? ''))
+    if (!s) throw Object.assign(new Error(L('그 자리에서 SKILL.md 를 찾지 못했어요.', "I couldn't find a SKILL.md there.")), { status: 404, code: 'no_skill' })
+    return { dir: s.dir, ...(await DEPS.depsOf({ md: await OFFER.mdAt(folder, s.path), self: s.name, here: view.here, have: await SK.listSkills(req.user) })) }
+  }))
+  r.post('/folders/:slug/skill-offer/register', auth, hs(async (req) => {
+    const { folder } = await S.access(req.params.slug, req.user, 'editor')
+    const b = req.body || {}
+    return OFFER.registerFrom(folder, user(req), { dir: String(b.dir ?? ''), name: typeof b.name === 'string' ? b.name : null, share: b.share === true, replace: b.replace === true,
+      needs: Array.isArray(b.needs) ? b.needs : null, jwt: req.session?.access_token || null })
+  }))
+  // 「나중에」 · 「이 폴더는 묻지 않기」(never)
+  r.post('/folders/:slug/skill-offer/dismiss', auth, hs(async (req) => {
+    const { folder } = await S.access(req.params.slug, req.user, 'editor')
+    return OFFER.dismiss(folder, req.user, { never: req.body?.never === true })
+  }))
+  // the preview's own 「스킬로 등록」: these sub-folders are registered right after they go up — not asked about
+  r.post('/folders/:slug/skill-offer/expect', auth, hs(async (req) => {
+    const { folder } = await S.access(req.params.slug, req.user, 'editor')
+    return OFFER.expect(folder, req.body?.dirs)
   }))
   r.post('/folders/agents/:agentId/boss', auth, h(async (req) => {
     await SK.setBoss(req.user, req.params.agentId, req.body.owner || req.user.id)

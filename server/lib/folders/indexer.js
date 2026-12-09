@@ -148,6 +148,10 @@ export async function reindex(folder, { cards = true } = {}) {
   // the agent platforms' files in main (skills, instructions, rules, specs — kit.js, by where they are)
   // (before sql/059 is applied the table is missing: said once)
   await discoverKit(folder, files).catch((e) => { if (e.code !== '42P01' || !kitMissing++) console.warn('[folders] kit', folder.slug, e.message) })
+  // a SKILL.md that was not in main before (an upload, a computer's sync, GitHub): the folder's editors are asked whether to register it as
+  // a skill (skillOffer.js — by the file's name; what is in it is read there)
+  const skillsAdded = files.filter((f) => !old.has(f.path) && /(^|\/)skill\.md[. ]*$/i.test(f.path)).map((f) => f.path)
+  if (skillsAdded.length && folder.kind === 'managed') await import('./skillOffer.js').then((O) => O.noticeAdded(folder, skillsAdded)).catch((e) => console.warn('[skill-offer]', folder.slug, e.message))
   await updateState(folder)
   if (cards && folder.kind !== 'linked') cardQueue(folder)
   else if (cards && folder.kind === 'linked') cardQueue(folder, { only: (p) => /(^|\/)(README|readme)\.md$|^docs\/[^/]+\.md$/.test(p) })

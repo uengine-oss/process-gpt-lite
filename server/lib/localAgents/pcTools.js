@@ -196,18 +196,12 @@ async function noteCard(row) {
   if (m) emit(String(row.user_id), 'message', m)
 }
 
-// POST /api/local-agents/tools/skills/propose {name, description, scope, source:{where, label}, files:[{path, size, data}], summary}
-export async function proposeSkill(ctx, body = {}) { return oneAtATime(ctx.user.id, () => proposeSkillNow(ctx, body)) }
-async function proposeSkillNow(ctx, body) {
-  await limit(ctx)
-  const SK = await import('../folders/skills.js')
+// A skill's files as they come — a run's proposal (below), or the page's 「스킬로 등록」 (folders/skillOffer.js): [{path, buf}] →
+// {files: [{path, buf}], bytes, dropped}. A path that is not one or comes twice (any case), too many files, too many bytes → thrown; a
+// secret's name or a key of a sure shape → thrown with their paths (422 refused); git's own control files (.gitignore · .gitattributes ·
+// .gitmodules · .lfsconfig) are only left out — the skill's folder here is the server's own repository.
+export async function checkSkillFiles(list) {
   const SEC = await import('../folders/secrets.js')
-  const KIT = await import('../folders/kit.js')
-  const { RUN_SETTINGS } = await import('./chat.js')
-  const name = skillName(body.name)
-  if (!name) throw err(400, L('스킬 이름은 글자 · 숫자 · - · _ 로 64자까지 쓸 수 있어요 — 사용자에게 이름을 물어보고 name 에 넣어 다시 요청해 주세요.', 'A skill name is letters, digits, - and _, 64 at most — ask the person for a name and call again with name.'), 'bad_name')
-  if (await SK.visibility(name)) throw err(409, L(`「${name}」라는 스킬이 이미 있어요 — 사용자에게 다른 이름을 물어보고 name 에 넣어 다시 요청해 주세요.`, `A skill named "${name}" already exists — ask the person for another name and call again with name.`), 'name_taken')
-  const list = Array.isArray(body.files) ? body.files : []
   if (list.length > SKILL_MAX_FILES) throw err(413, L(`스킬로 올리기에는 파일이 너무 많아요(${SKILL_MAX_FILES}개까지).`, `Too many files for a skill (${SKILL_MAX_FILES} at most).`), 'too_many')
   const files = []
   const seen = new Set()
@@ -218,17 +212,35 @@ async function proposeSkillNow(ctx, body) {
     const rel = safeRel(f?.path)
     if (!rel || seen.has(rel.toLowerCase())) throw err(400, L('스킬 안의 파일 경로가 올바르지 않아요.', 'A file path in the skill is not valid.'), 'bad_path')
     seen.add(rel.toLowerCase())
-    const buf = Buffer.from(String(f?.data || ''), 'base64')
+    const buf = Buffer.isBuffer(f?.buf) ? f.buf : Buffer.alloc(0)
     bytes += buf.length
     if (bytes > SKILL_MAX_BYTES) throw err(413, L('스킬로 올리기에는 너무 커요(8 MB까지).', 'Too big for a skill (8 MB at most).'), 'too_big')
-    // (looked at again here: a secret's name, a key of a sure shape — the app should have left them out; git's own control files
-    // (.gitignore · .gitattributes · .gitmodules · .lfsconfig) are only left out — the skill's folder here is the server's own repository)
+    // (looked at again here: a secret's name, a key of a sure shape — the app or the page should have left them out)
     const why = SEC.refusalOf(rel, buf)
     if (why && CONTROL.includes(why.reason)) { dropped.push(rel); continue }
     if (why) { refused.push({ path: rel, ...why }); continue }
     files.push({ path: rel, buf })
   }
-  if (refused.length) throw err(422, L(`비밀 정보가 담겼거나 따로 관리하는 파일이 있어 받지 않았어요: ${refused.slice(0, 5).map((r) => r.path).join(', ')}`, `Not taken: it holds secret or control files — ${refused.slice(0, 5).map((r) => r.path).join(', ')}`), 'refused')
+  if (refused.length) {
+    throw Object.assign(err(422, L(`비밀 정보가 담겼거나 따로 관리하는 파일이 있어 받지 않았어요: ${refused.slice(0, 5).map((r) => r.path).join(', ')}`, `Not taken: it holds secret or control files — ${refused.slice(0, 5).map((r) => r.path).join(', ')}`), 'refused'),
+      { paths: refused.slice(0, 20) })
+  }
+  return { files, bytes, dropped }
+}
+
+// POST /api/local-agents/tools/skills/propose {name, description, scope, source:{where, label}, files:[{path, size, data}], summary}
+export async function proposeSkill(ctx, body = {}) { return oneAtATime(ctx.user.id, () => proposeSkillNow(ctx, body)) }
+async function proposeSkillNow(ctx, body) {
+  await limit(ctx)
+  const SK = await import('../folders/skills.js')
+  const KIT = await import('../folders/kit.js')
+  const { RUN_SETTINGS } = await import('./chat.js')
+  const name = skillName(body.name)
+  if (!name) throw err(400, L('스킬 이름은 글자 · 숫자 · - · _ 로 64자까지 쓸 수 있어요 — 사용자에게 이름을 물어보고 name 에 넣어 다시 요청해 주세요.', 'A skill name is letters, digits, - and _, 64 at most — ask the person for a name and call again with name.'), 'bad_name')
+  if (await SK.visibility(name)) throw err(409, L(`「${name}」라는 스킬이 이미 있어요 — 사용자에게 다른 이름을 물어보고 name 에 넣어 다시 요청해 주세요.`, `A skill named "${name}" already exists — ask the person for another name and call again with name.`), 'name_taken')
+  const list = Array.isArray(body.files) ? body.files : []
+  if (list.length > SKILL_MAX_FILES) throw err(413, L(`스킬로 올리기에는 파일이 너무 많아요(${SKILL_MAX_FILES}개까지).`, `Too many files for a skill (${SKILL_MAX_FILES} at most).`), 'too_many')
+  const { files, bytes, dropped } = await checkSkillFiles(list.map((f) => ({ path: f?.path, buf: Buffer.from(String(f?.data || ''), 'base64') })))
   const md = files.find((f) => f.path === 'SKILL.md')
   if (!md) throw err(400, L('맨 위에 SKILL.md 가 없어서 스킬이 아니에요.', 'There is no SKILL.md at the top, so it is not a skill.'), 'no_skill_md')
   // what would run on the computer of whoever uses it, and what the skill says it is — read here from its SKILL.md

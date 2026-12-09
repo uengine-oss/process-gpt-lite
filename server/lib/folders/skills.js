@@ -96,6 +96,8 @@ export async function ensureSkillFolder(name, { fromDir, author } = {}) {
   return f
 }
 
+// a skill's name as its folder name is matched (case, '-' '_' and spaces aside)
+const nameKey = (n) => String(n || '').normalize('NFC').toLowerCase().replace(/[\s_-]+/g, '-')
 // the skills a person can see in the folder screen: shared ones, and their own private ones
 export async function listSkills(user) {
   const names = new Set((await fs.readdir(path.dirname(installedDir('x'))).catch(() => [])).filter((n) => !n.startsWith('.')))
@@ -113,8 +115,12 @@ export async function listSkills(user) {
     const author = v?.author_id ? String(v.author_id) : owners.get(name) || null
     if (visibilityOf === 'private' && author !== String(user.id)) continue
     const f = folders.get(name)
-    out.push({ name, visibility: visibilityOf, author: author ? { id: author, name: users.get(author) || '' } : null, mine: author === String(user.id), folder: f ? { slug: f.slug, live: f.live, updated_at: f.updated_at, description: f.description } : null })
+    out.push({ name, visibility: visibilityOf, author: author ? { id: author, name: users.get(author) || '' } : null, mine: author === String(user.id), folder: f ? { slug: f.slug, live: f.live, updated_at: f.updated_at, description: f.description } : null,
+      // the skills it calls that were not there when it was registered (folders/skillOffer.js — 「필요한 스킬 N개 없음」): those still missing
+      needs: Array.isArray(f?.settings?.needs) ? f.settings.needs : [] })
   }
+  const seen = new Set(out.map((s) => nameKey(s.name)))
+  for (const s of out) s.needs = s.needs.filter((n) => n?.name && !seen.has(nameKey(n.name)))
   return out.sort((a, b) => (b.mine - a.mine) || String(b.folder?.updated_at || '').localeCompare(String(a.folder?.updated_at || '')) || a.name.localeCompare(b.name))
 }
 
