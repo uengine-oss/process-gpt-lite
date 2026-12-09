@@ -121,6 +121,7 @@ async function runAgent(body, res) {
     agent.reads.push({ user: body.user_uid, text: out.text || '', error: out.error || null })
     say({ type: 'tool_end', tool: 'folder_read', output: JSON.stringify(out) })
     if (first.includes(FAIL)) { say({ type: 'error', error: '단가표 서버에 닿지 못했어요' }); res.end(); return }
+    if (first.includes(MENTION)) { say({ type: 'token', content: '이번 견적서를 마무리했어요.' }); say({ type: 'done', content: '이번 견적서를 마무리했어요.' }); res.end(); return }
     const rule = /천 원 단위에서 올림/.test(out.text || '')
     const file = `/workspace/.bpmn/${conv}/가나정밀 견적서.md`
     const local = path.join(WORKSPACE, '.bpmn', conv)
@@ -179,7 +180,7 @@ test.beforeAll(async () => {
   for (const p of [A, B, C]) await S.join(p)
   FOLDER = await S.skill(SKILL, MAIN_MD)
   await S.q(`insert into pro_skill_visibility (tenant_id, skill_name, visibility, author_id, folder_id) values ($1,$2,'tenant',$3,$4) on conflict (tenant_id, skill_name) do update set author_id=$3, visibility='tenant'`, [TENANT, SKILL, A.id, FOLDER.id])
-  await S.q(`insert into pro_folder_members (folder_id, principal_type, principal_id, role, added_by) values ($1,'user',$2,'owner',$2) on conflict do nothing`, [FOLDER.id, A.id])
+  await S.q(`insert into pro_folder_members (folder_id, principal_type, principal_id, role, added_by) values ($1,'user',$2,'owner',$3) on conflict do nothing`, [FOLDER.id, String(A.id), A.id])
 })
 test.afterAll(async () => {
   for (const s of servers) await new Promise((ok) => s.close(ok))
@@ -249,7 +250,7 @@ test('F-SFL-02 다음 견적에서 내 fork 가 쓰인다(작성자도 구성원
   const p = await open(browser, B, DESK)
   await p.goto('/chat')
   await sendChat(p, NEXT)
-  await expect(p.locator('.row.r-agent').filter({ hasText: '천 원 단위 올림' }).last()).toBeVisible({ timeout: 120000 })
+  await expect(p.locator('.row.r-agent').filter({ hasText: '1,234,000원' }).last()).toBeVisible({ timeout: 120000 })
   const read = agent.reads.find((r) => /천 원 단위에서 올림/.test(r.text))
   expect(read, '에이전트가 fork 의 SKILL.md 를 읽었다').toBeTruthy()
   const fork = await forkOf(B)
@@ -368,6 +369,8 @@ test('F-SFL-07 휴대폰 390 · 밤 — 개선 후보 · 내 fork 띠 · 묻는 
   await noSideScroll(worker)
   await shot(worker, 'f-sfl-07-fork-band-390-dark')
   await worker.goto('/chat')
+  // (a phone opens on Home: the chat is its own tab)
+  await worker.getByRole('button', { name: '채팅', exact: true }).first().click()
   await expect(worker.locator('[data-test="skill-fork-ask"]').last()).toBeVisible({ timeout: 20000 })
   await worker.locator('[data-test="skill-fork-ask"]').last().scrollIntoViewIfNeeded()
   await shot(worker, 'f-sfl-07-chat-390-dark')

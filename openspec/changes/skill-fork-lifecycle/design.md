@@ -376,4 +376,15 @@ sequenceDiagram
 
 ## 결과
 
-(구현 뒤에 채운다 — 바꾼 파일, 시험 ID(SFL-U-01~10 · SFL-I-01 · F-SFL-01~06 · SFL-E-01), 판정 정확도 · 지연, 남은 후속.)
+- **구현 위치**: 새 모듈은 `server/lib/folders/skillForks.js` · `server/lib/skillMention.js` · `server/lib/folders/pickCommit.js` · 스킬 팩 `skills/skill-refine-request` · SQL `080_skill_forks.sql` 이다. 고친 곳은 `work.js` · `merge.js` · `skills.js` · `templates.js`(공용 커밋 함수로) · `handover.js` · `routes/folders.js` · `mcp/folders.js` · `agent.js` 이다. 화면은 `src/components/skills/*` 4개와 `FolderDetail.vue` · `MergeSheet.vue` · `Message.vue` · `NotificationCard.vue` · 한영 사전이다.
+- **시험**:
+  - 단위 SFL-U-01~19: 26건 통과(`server/test/skillForks.test.js` 18 · `skillMention.test.js` 8)
+  - 통합 SFL-I-01: 1건 통과
+  - Playwright F-SFL-01~07: 7건 통과
+  - 이웃 단위 회귀: 35개 파일 402건 통과, 1건 실패(FFO-L3 — 알려진 기존 실패). 템플릿 「원본에 반영 요청」(templateFolders 27건)을 포함한다.
+  - 이웃 Playwright: 23건 통과(template-folders · pc-proposals · variation-discard · work-folders).
+  - 사진 · 출력은 `openspec/specs/skill-lifecycle/e2e/results/` 에 있다.
+- **고치기 전 길**: fork 기능이 꺼진 서버의 동작(SFL-U-13)이 「실행마다 새 변형 · 다음 실행은 메인」을 그대로 보여 준다.
+- **판정 실제 측정(SFL-E-01)**: 평가 세트 47건과 측정 스크립트(`server/eval/skillRefine`)를 두었다. 실제 모델로 재는 일은 권한 결정을 기다린다(record.md).
+- **지켜볼 것**: 판정이 말마다 부르는 빠른 모델의 지연(턴은 `waitMs` 까지만 기다림), 에이전트가 안내대로 fork 를 읽는 비율(fork 실행 수와 안내가 간 턴 수의 비), 메인과 겹친 fork 의 수.
+- **후속 후보**: record.md 「후속 후보」 — 스킬을 지정한 예약 작업 · 내 PC 실행에 fork, 일반 폴더 판정을 모델로 바꾸고 두 판정 스킬을 하나로.

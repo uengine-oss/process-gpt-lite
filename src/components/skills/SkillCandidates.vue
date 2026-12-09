@@ -144,4 +144,6 @@ header { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: 
 .ft span { flex: 1; min-width: 160px; font-size: 14px; display: flex; flex-direction: column; }
 .ft small { font-size: 12px; color: var(--text-secondary); }
 .ft .dark-btn { height: 38px; padding: 0 16px; }
+/* (a phone: the pane is short — the bar goes right under the lead, in sight, instead of floating over the last candidate) */
+@media (max-width: 760px) { .lead { order: -2; } .ft { position: static; order: -1; } }
 </style>

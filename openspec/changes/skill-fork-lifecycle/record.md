@@ -22,6 +22,11 @@
 - 2026-12-10 · 구현: SQL 080 · skillForks.js · skillMention.js(+스킬 팩 skill-refine-request) · pickCommit.js(템플릿 원본에 반영 요청과 함께 씀) · work.js · merge.js · skills.js · handover.js · routes/folders.js · mcp/folders.js · agent.js · 화면(스킬 폴더 띠 · 개선 후보 탭 · 결과물 시트 · 채팅 카드 둘 · 한영 사전 98줄).
 - 2026-12-10 · 판정 실제 측정 — 권한 결정 대기. `server/eval/skillRefine/measure.mjs`(47건)를 회사 게이트웨이 키(pgpt-pro/server/.env 의 PRO_LLM_*)로 돌리려 했으나 auto mode 권한 검사가 거절했다(우회하지 않음). 오케스트레이터가 사용자에게 묻는 중이다.
 
+- 2026-12-10 · 고치기 전 길: fork 기능이 꺼진 서버(git 공급자 모드로 흉내 — SFL-U-13)에서 같은 사람이 스킬을 두 번 다듬으면 실행마다 새 변형(kind chat)이 생기고 그때마다 반영 요청이 가며, fork 안내가 없어 다음 실행은 메인을 쓴다. 이것이 이 변경 전의 동작이다.
+- 2026-12-10 · 시험: 단위 26/26(SFL-U-01~19) · 통합 1/1(SFL-I-01) · Playwright 7/7(F-SFL-01~07, 사진 13장) · 이웃 단위 회귀 35개 파일 402 통과 · 1 실패(FFO-L3 — 브리프의 알려진 기존 실패). 출력과 사진은 `openspec/specs/skill-lifecycle/e2e/results/`.
+- 2026-12-10 · 이웃 Playwright(자기 스택): 23/23 — template-folders 7 · pc-proposals 5 · variation-discard 2 · work-folders 9(`sfl-regress-e2e.txt`). 공용 개발 서버(:5180 · :8787)를 쓰는 skills · variation-seats · folders 스펙은 그 포트를 건드리지 않는 규칙 때문에 돌리지 않았다. 같은 범위는 단위 회귀(variationSeats 8개 파일 · pcProposals · seatsPc · templateFolders)로 덮었다. 다른 스펙의 결과 사진은 되돌렸다.
+- 2026-12-10 · Playwright 중 찾아 고친 것: 휴대폰에서 「개선 후보」의 「고른 파일 반영」 막대가 마지막 후보 위에 떠서 「결과물 보기 요청」을 가렸다 → 휴대폰에서는 안내 바로 아래로 옮겼다(f-sfl-07-candidates-390-dark).
+
 
 ## 겹침 · 병합 순서
 
@@ -45,3 +50,4 @@
 - 2026-12-10T00:10:29+09:00 · proposal · PO · 검토자
 - 2026-12-10T00:10:29+09:00 · spec · 비즈니스 · 검토자
 - 2026-12-10T00:10:29+09:00 · design · 아키텍트 · 검토자
+- 검증 · 2026-12-10 00:40 · 단계 A+B · 통과 (verify.md)

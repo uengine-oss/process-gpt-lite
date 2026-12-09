@@ -1,0 +1,8 @@
+[1/7] [feature] › tests/feature/skill-fork.spec.js:227:1 › F-SFL-01 작업 중에 「… 스킬 … 다듬어」 → 윤가람의 내 fork 가 생기고 「내 fork 에 담았어요」 · 메인은 그대로
+[2/7] [feature] › tests/feature/skill-fork.spec.js:248:1 › F-SFL-02 다음 견적에서 내 fork 가 쓰인다(작성자도 구성원도 아닌 runner) · 정하윤의 턴은 메인
+[3/7] [feature] › tests/feature/skill-fork.spec.js:273:1 › F-SFL-03 한도윤의 「개선 후보」 — 윤가람 · 내 fork · 바뀐 파일 · 실행 2 · 끝남 1 · 실패 1, 알림은 한 번
+[4/7] [feature] › tests/feature/skill-fork.spec.js:288:1 › F-SFL-04 결과물 보기 요청 → 「함께 보이기」 → 결과물이 보인다 → 거두면 403
+[5/7] [feature] › tests/feature/skill-fork.spec.js:318:1 › F-SFL-05 파일 하나만 골라 반영 → 메인에 그 파일만, 나머지는 후보, 윤가람에게 「반영됐어요(파일 1개)」
+[6/7] [feature] › tests/feature/skill-fork.spec.js:341:1 › F-SFL-06 지나가며 한 언급에는 묻는 카드 → 「담기」 → 내 fork 에 담김
+[7/7] [feature] › tests/feature/skill-fork.spec.js:360:1 › F-SFL-07 휴대폰 390 · 밤 — 개선 후보 · 내 fork 띠 · 묻는 카드가 넘치지 않는다
+  7 passed (33.9s)
