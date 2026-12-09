@@ -84,3 +84,7 @@
 - 데모 기록(rec/run.json): Lite a8b9f232 + 이 브랜치의 작업 트리 변경 사항 · 수정 전 a8b9f232 · 포트 9301(BFF) · 5701(수정 후 화면) · 5702(수정 전 화면) · 대역 9306 · 확인 사항 — 수정 전 칩 줄 1 · 입력창 영역 116px, 수정 후 칩 줄 0 · 입력창 영역 80px, 메뉴 「에이전트 변경 기본 · 파일 첨부 · 폴더 붙이기」, 채팅 메뉴의 패널 등록, 점 on · 페이지 오류 0 · 삭제 후 남은 행 0(사용자 · auth · 방 · PC · 저장소)
 - 제작 파일: 두 편 모두 업로드하고 링크(oEmbed 200)를 확인한 뒤 지웠다(video-brief 8번 — 드라이브로 옮기지 않음). `pgpt-pro/demo/product/plus-menu-demo-ko/` · `pgpt-pro/demo/product/plus-menu-explain-ko/` · `pgpt-pro/demo/explain/`의 `diagrams/plus-menu-ko-*.html` · `extra/plus-menu-ko-*.png` · `narration/plus-menu-ko/` · `preview/plus-menu-ko/` · `out/00-plus-menu-ko.*` · `scripts/plus-menu-ko.json`(합계 75MB), 녹화 · 렌더용 빌드와 사본(scratchpad `plus-video` · `cpm-build` · `mmd`, 30MB), 고치기 전 코드의 작업 트리(377MB, `git worktree remove`). git이 추적하는 시험 사진 · 장면 · 기록은 남겼다.
 - 제작 파일 삭제 · 2026-12-09 15:01 · 12곳 · 482MB
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-09 15:03
