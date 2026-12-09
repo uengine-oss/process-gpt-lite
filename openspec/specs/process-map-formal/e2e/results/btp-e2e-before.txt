@@ -1,0 +1,86 @@
+# bpmn-touch-pan — 고치기 전 코드(origin/main af18f11c 작업 트리 사본)에서 e2e/tests/feature/bpmn-touch.spec.js (2026-12-09)
+## F-BTP-01 (serial — 첫 실패 뒤 나머지는 실행 안 됨)
+
+Running 9 tests using 1 worker
+
+◇ injected env (0) from ../server/.env
+[bpmn-touch] BFF 9161 · web 5562
+  ✘  1 [feature] › tests/feature/bpmn-touch.spec.js:224:1 › F-BTP-01 태블릿 1000 — 잘린 넓은 그림을 손가락으로 옆으로 끌면 그림이 따라 움직여 뒷부분이 보이고, 안내는 「손가락으로 끌어 나머지를 봐요」 (4.9s)
+  -  2 [feature] › tests/feature/bpmn-touch.spec.js:249:1 › F-BTP-02 태블릿 1000 — 그림 위에서 위아래로 끌면 그림은 그대로이고 화면이 스크롤된다(보통 보기)
+  -  3 [feature] › tests/feature/bpmn-touch.spec.js:263:1 › F-BTP-03 휴대폰 390 — 작은 그림도 옆으로 끌면 움직이고, 위아래로 밀면 레인 목록이 있는 탭이 스크롤된다
+  -  4 [feature] › tests/feature/bpmn-touch.spec.js:284:1 › F-BTP-04 전체 화면(태블릿 1000) — 위아래 · 옆 모두 그림이 움직이고, 두 손가락으로 손가락 가운데를 중심으로 확대 · 축소, 「맞춤」은 전체
+  -  5 [feature] › tests/feature/bpmn-touch.spec.js:324:1 › F-BTP-05 누르기는 그대로 — 단계를 누르면 단계 패널, 레인을 누르면 레인 시트(보통 보기 · 전체 화면), 단계에서 시작해 끈 것은 누른 것이 아님
+  -  6 [feature] › tests/feature/bpmn-touch.spec.js:362:1 › F-BTP-06 휴대폰 390 전체 화면 — 두 손가락으로 확대한 뒤 위아래 · 옆으로 끌어 본다
+  -  7 [feature] › tests/feature/bpmn-touch.spec.js:385:1 › F-BTP-07 마우스(1280)는 그대로 — 안내는 「끌거나 스크롤해서 나머지를 봐요」, 마우스로 끌면 지금처럼 움직인다
+  -  8 [feature] › tests/feature/bpmn-touch.spec.js:403:1 › F-BTP-08 밤 테마(태블릿 1000) — 끈 뒤의 화면
+  -  9 [feature] › tests/feature/bpmn-touch.spec.js:413:1 › F-BTP-09 (확인만) 「지도」 탭 그림을 손가락으로 옆으로 밀면 움직이는지
+
+
+  1) [feature] › tests/feature/bpmn-touch.spec.js:224:1 › F-BTP-01 태블릿 1000 — 잘린 넓은 그림을 손가락으로 옆으로 끌면 그림이 따라 움직여 뒷부분이 보이고, 안내는 「손가락으로 끌어 나머지를 봐요」 
+
+    Error: 옆으로 끈 만큼 그림이 움직임 {"v0":{"x":-54,"y":-67,"scale":0.82},"v1":{"x":-54,"y":-67,"scale":0.82}}
+
+    expect(received).toBeGreaterThan(expected)
+
+    Expected: > 280
+    Received:   0
+
+      233 |   const v1 = await view(page)
+      234 |   // 손가락이 왼쪽으로 320px → 그림도 왼쪽으로 320px(화면 px = 그림 단위 × 배율), 위아래 · 배율은 그대로
+    > 235 |   expect(Math.round((v1.x - v0.x) * v1.scale), `옆으로 끈 만큼 그림이 움직임 ${JSON.stringify({ v0, v1 })}`).toBeGreaterThan(280)
+          |                                                                                                  ^
+      236 |   expect(v1.y, '보통 보기에서는 위아래로 움직이지 않음').toBe(v0.y)
+
+## --grep F-BTP-03
+
+Running 1 test using 1 worker
+
+◇ injected env (0) from ../server/.env
+[bpmn-touch] BFF 9161 · web 5561
+  ✘  1 [feature] › tests/feature/bpmn-touch.spec.js:265:1 › F-BTP-03 휴대폰 390 — 작은 그림도 옆으로 끌면 움직이고, 위아래로 밀면 레인 목록이 있는 탭이 스크롤된다 (3.5s)
+
+
+  1) [feature] › tests/feature/bpmn-touch.spec.js:265:1 › F-BTP-03 휴대폰 390 — 작은 그림도 옆으로 끌면 움직이고, 위아래로 밀면 레인 목록이 있는 탭이 스크롤된다 
+
+    Error: 옆으로 끈 만큼 그림이 움직임 {"v0":{"x":-30,"y":-512,"scale":0.177},"v1":{"x":-30,"y":-512,"scale":0.177}}
+
+    expect(received).toBeGreaterThan(expected)
+
+    Expected: > 130
+    Received:   0
+
+      271 |   await drag(page, { x: b.x + b.w * 0.8, y }, { x: b.x + b.w * 0.8 - 160, y })
+      272 |   const v1 = await view(page)
+    > 273 |   expect(Math.round((v1.x - v0.x) * v1.scale), `옆으로 끈 만큼 그림이 움직임 ${JSON.stringify({ v0, v1 })}`).toBeGreaterThan(130)
+          |                                                                                                  ^
+      274 |   expect(v1.y).toBe(v0.y)
+      275 |   expect(await scrolled(page), '옆으로 끌 때 화면은 그대로').toEqual(s0)
+      276 |   await shot(page, 'btp-03-390-dragged')
+        at <origin/main 사본>/e2e/tests/feature/bpmn-touch.spec.js:273:98
+
+## --grep F-BTP-04
+
+Running 1 test using 1 worker
+
+◇ injected env (0) from ../server/.env
+[bpmn-touch] BFF 9161 · web 5561
+  ✘  1 [feature] › tests/feature/bpmn-touch.spec.js:286:1 › F-BTP-04 전체 화면(태블릿 1000) — 위아래 · 옆 모두 그림이 움직이고, 두 손가락으로 손가락 가운데를 중심으로 확대 · 축소, 「맞춤」은 전체 (4.4s)
+
+
+  1) [feature] › tests/feature/bpmn-touch.spec.js:286:1 › F-BTP-04 전체 화면(태블릿 1000) — 위아래 · 옆 모두 그림이 움직이고, 두 손가락으로 손가락 가운데를 중심으로 확대 · 축소, 「맞춤」은 전체 
+
+    Error: 옆 {"v0":{"x":-54,"y":-210,"scale":0.82},"v1":{"x":-54,"y":-210,"scale":0.82}}
+
+    expect(received).toBeGreaterThan(expected)
+
+    Expected: > 200
+    Received:   0
+
+      296 |   await drag(page, at, { x: at.x - 240, y: at.y - 120 })
+      297 |   const v1 = await view(page)
+    > 298 |   expect(Math.round((v1.x - v0.x) * v1.scale), `옆 ${JSON.stringify({ v0, v1 })}`).toBeGreaterThan(200)
+          |                                                                                   ^
+      299 |   expect(Math.round((v1.y - v0.y) * v1.scale), `위아래 ${JSON.stringify({ v0, v1 })}`).toBeGreaterThan(90)
+      300 |   expect(await scrolled(page), '화면은 그대로').toEqual(s0)
+      301 |   // 두 손가락 벌리기: 배율이 커지고, 손가락 가운데의 그림 자리는 그대로
+        at <origin/main 사본>/e2e/tests/feature/bpmn-touch.spec.js:298:83

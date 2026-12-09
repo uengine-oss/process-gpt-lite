@@ -556,9 +556,9 @@ ProcessGPT 포털의 설정 › 테마 설정 「휴대폰 화면」에서 「�
 | 단계 | 파일 | 시험 수 |
 |---|---|---|
 | smoke | `tests/smoke/*.spec.js` (6개) | 74 |
-| feature | `tests/feature/*.spec.js` (148개) | 1059 (2026-12-09 `npx playwright test --list --project=feature`로 재집계 — 머리줄 탭 F-HTO-00~07의 8개 포함. 이전 1051: GitHub 가져오기 한도 F-FIS-01~03 병합 뒤)
+| feature | `tests/feature/*.spec.js` (152개) | 1083 (2026-12-09 `npx playwright test --list --project=feature`로 재집계 — BPMN 손가락 끌기 F-BTP-01~09의 9개와 그사이 병합된 입력창 「+」 F-CPL 포함. 그 앞 1059: 2026-12-09 `npx playwright test --list --project=feature`로 재집계 — 머리줄 탭 F-HTO-00~07의 8개 포함. 이전 1051: GitHub 가져오기 한도 F-FIS-01~03 병합 뒤)
 | agent | `tests/agent/*.spec.js` (14개) | 33 (회의 A-14, 후행 습관 A-FU-01) |
-| 합계 | | 1166 (2026-12-09 재집계: smoke 74 · feature 1059 · agent 33 — F-HTO-00~07 포함. 이전 1158: F-FIS-01~03 병합 뒤)
+| 합계 | | 1190 (2026-12-09 재집계: smoke 74 · feature 1083 · agent 33 — F-BTP-01~09 포함. 그 앞 1166: 2026-12-09 재집계: smoke 74 · feature 1059 · agent 33 — F-HTO-00~07 포함. 이전 1158: F-FIS-01~03 병합 뒤)
 | feature | `tests/feature/*.spec.js` (120개) | 865 (2026-12-04 등고선 같은 색 띠 F-PO-38의 1개를 더함. 그 앞 864는 2026-12-03 `npx playwright test --list`로 다시 집계. 사람이 시킨 일에 포함된 동작은 승인 생략 · 판정 결과가 오지 않은 동작 · 승인은 작업 카드 한 곳에서 F-AB-13 · 14 · 15 PC · 휴대폰, 에이전트가 시작한 작업의 「다시시도」는 에이전트에게 F-RA-01 · 02, 배포 재시작으로 끊긴 브라우저 작업의 「끊김 · 다시 하기」 F-BK-01…04, 메일 첨부 읽기 · 받기와 옛 Word(.doc) F-GA-01…03, 채팅에 붙인 녹음의 받아쓰기 — LiteLLM 모델 도구 서버 F-TA-01 · 02, 가로로 돌린 휴대폰의 BPMN 설정 F-PO-37 · 회전 · 화면 키보드 · 마우스로 쓰는 높이가 낮은 창 F-PO-37b, 오늘의 배경 단색 F-BG-12…15, 포털 앱 창 안의 Lite — Lite 앱 별도 설치 안내 F-IN-11…16, 기다림 판정 시 여러 칸으로 된 페이지 끝의 진행 표시 확인 F-AB-12 PC · 휴대폰, 프로젝트 계획의 도구 · 읽기만 하던 작업을 「다시해봐」로 이어 가기 F-AB-10 · 11 PC · 휴대폰, 같은 서비스의 범위 — 스킬의 두 호스트 F-AB-09 PC · 휴대폰, 사이트 읽기 결과가 오지 않을 때 앞단 모델 · 시작 전 카드 F-AB-08 PC 승인 · 휴대폰 취소, 메일 칩만 넣어도 첨부가 파일로 표시됨 F-MA-11, 서버 브라우저 선택 F-BW-01…05, 브라우저 에이전트 가드레일 F-GR-01…04, 산출물 더미의 계획 · 공유 메뉴 F-SPL-01…07의 10개, 브라우저 작업 카드의 「PC 화면을 받지 못하고 있어요」 F-LB-05, 방 규칙이 있는 방에 링크만 입력 F-AB-07 PC · 휴대폰, 「이 영상」 서버 시험 F-UT-09, 실행 카드 「전체 화면」 · 오래된 PC 앱 안내 F-CA-14 · 15, 채팅의 프로세스 시작 F-CPM-01 · 02, 내 PC CLI 「멈추기」 F-LV-11, 작업 기록 F-RJ-01…07, 정식 프로세스 F-PO-24…36과 검토 반영 F-PO-25b · 26b · 28a · 30b 17개, 내 PC CLI 시작 대기 F-LA-01…05, 「프로세스」 화면 제목 F-NAV-04 포함 · 프로세스 지도 F-PO-01…23, 방 규칙 F-RR-01…04, 후행 습관 F-FU-01…10, 서버 단위 시험 4묶음, 회의 F-MT-01…08, 팀 맥락 공유 F-TC-01…10, 포털에서 넘어온 휴대폰 F-PT-01…03, 대화 속 그림 · 소리 · 영상 F-MP-01…08, … 에이전트가 호출하는 내장 브라우저 F-AB-01…06의 8개 포함) |
 | agent | `tests/agent/*.spec.js` (14개) | 33 (회의 A-14, 후행 습관 A-FU-01) |
 | 합계 | | 972 (2026-12-04 F-PO-38의 1개를 더함: smoke 74 · feature 865 · agent 33. 그 앞 971은 2026-12-03에 `npx playwright test --list`로 다시 집계한 값: smoke 74 · feature 864 · agent 33. 같은 날 앞서 집계한 965에 F-AB-13…15(PC · 휴대폰)의 6개가 더해졌다. 그 965는 smoke 74 · feature 858 · agent 33이었고, 그보다 앞서 집계한 963에 F-RA-01 · 02의 2개가 더해졌다. 그 963은 smoke 74 · feature 856 · agent 33이었고, 같은 날 앞서 집계한 959에 F-BK-01…04의 4개가 더해졌다. 그 959는 smoke 74 · feature 852 · agent 33이었고, 그보다 앞서 집계한 956에 F-GA-01…03의 3개가 더해진 값이다. 그 956은 smoke 74 · feature 849 · agent 33이었다. 앞의 표 값 933에 F-TA-01 · 02의 2개를 더하면 935이지만, 목록에는 표에 아직 넣지 않은 시험 21개가 더 있었다. 이전 집계: 2026-11-28에 `npx playwright test --list`로 집계한 846에 2026-11-29 F-AB-06의 2개, F-PO-24…32 · 25b · 26b · 28a · 30b의 13개, F-LA-01…05의 5개, 2026-11-30 F-NAV-04의 1개 · F-PO-33 · 34 · 35의 3개, 2026-12-01 F-CA-13의 1개 · F-RS-05의 2개 · F-RS-06의 1개 · F-PO-36의 1개 · F-RJ-01…07의 7개 · F-LV-11의 1개 · F-CPM-01 · 02의 2개, 2026-12-02 F-CA-14 · 15의 2개 · F-AB-07의 2개 · F-UT-09의 1개 · F-LB-05의 1개 · F-SPL-01…07의 10개 · F-GR-01…04의 4개 · F-BW-01…05의 5개 · F-MA-11의 1개 · F-AB-08의 2개 · F-AB-09의 2개, 2026-12-03 F-AB-10의 2개 · F-AB-11의 2개 · F-AB-12의 2개 · F-IN-11…16의 6개 · F-BG-12…15의 4개 · F-PO-37 · 37b의 2개 · F-TA-01 · 02의 2개를 더한 값 — 데스크톱 단계의 LB-04는 이 표에서 세지 않음) |
@@ -4473,3 +4473,31 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run plus-menu -- env RT_WORKERS=1 npx 
 | 실제 휴대폰(안드로이드 Chrome · iOS Safari)의 파일 고르기 창 · 자판 | — | — | — | ✗ |
 
 12-09 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 CPL-U-01~06 6/6(인접 시험인 `chatAgentPick` · `i18n-dictionary` · `imeModel` · `homeDockPlace`와 함께 23/23) · F-CPL-01~07 7/7 · `npx vite build` 통과. 수정 전 코드(origin/main a8b9f232)에서는 F-CPL-01이 `locator('.agentrow') Expected: 0 Received: 1`로 실패한다. 수정한 기존 시험: compact-composer F-CC-01~04 · 06~11 10/10, F-CC-05는 앞부분의 실패(origin/main에서도 실패 — 「마지막 계획 카드가 입력창에 가려지지 않음」 기댓값 ≤ 728.5, 이번 실제 730.9, main 823.9)로 멈추며 이후의 휴대폰 홈 입력창 확인은 해당 줄만 soft로 바꾼 사본에서 통과, chat-agent-picker F-CA-01~09 · 13~15 11/11, chat-agent-desktop F-CA-09~12 4/4, pc-proposals F-PCP-01~05 5/5, voice-dictation F-VD-01 · 06과 messenger-file-mention F-FM-10 3/3(이 작업 트리의 스택에 `PGPT_URL` · `API_URL` 설정). 사진: `openspec/specs/chat-composer/e2e/results/cpl-*`(휴대폰 390 메뉴 열림 · 닫힘 · 목록 · 점, PC 1280, 밤 테마, 수정 전 `cpl-00-before-*`).
+
+### 156. BPMN 그림을 손가락으로 끌어 옮긴다 — 보통 보기는 옆으로(위아래는 페이지 스크롤), 전체 화면은 모든 방향 + 두 손가락 확대 · 축소 (스펙 `process-map-formal` 「BPMN 그림은 손가락으로 끌어 옮기고, 전체 화면에서는 두 손가락으로 확대 · 축소한다」, 변경 `openspec/changes/bpmn-touch-pan`(ADR `design.md`))
+
+근거: 2026-12-09 태블릿 녹화(25초). 「여기에 이렇게 드래그를 해도 아래 위로는 스크롤이 되는데 여기 안쪽 내용이 왼쪽으로 안가는 문제가 있고, 확대를 해서 봐도 마찬가지 이쪽으로 지금 이동이 안됩니다.」 bpmn-js는 마우스 끌기 · 휠로만 캔버스를 옮겨, 손가락으로는 「프로세스」 탭 BPMN의 잘린 오른쪽 단계를 볼 수 없었다(「전체 화면」에서도). 손가락은 Chromium 터치 흉내(CDP `Input.dispatchTouchEvent` — 브라우저의 touch-action · 스크롤 판단을 그대로 거침)다. 이 작업 트리의 BFF · Vite를 자체 스택으로 띄우며(회사 `btp-e2e`, BFF 9161~ · 웹 5561~), 회사 그래프 · 모델은 대역이다. 회사 · 사람은 지어낸 것이다(가나정밀 「설계 변경 요청 처리」 — 레인 2 · 단계 9, 윤가람 · 정하윤).
+
+```bash
+cd server && node --test test/bpmn-touch.test.js                                                              # BTP-U-01~08 (화면 · DB 없음)
+cd e2e && NODE_PATH=<word-extractor 가 든 node_modules> ~/.claude/tools/lite/reclock.sh run btp -- npx playwright test --project=feature tests/feature/bpmn-touch.spec.js --workers=1   # F-BTP-01~09
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 손가락 판정: 8px 안은 누르기, 넘으면 끌기 · 보통 보기는 옆(그림) / 위아래(페이지) · 전체 화면은 모든 방향 · 넘는 순간 따라잡기 · 위아래로 시작한 끌기는 끝까지 페이지 | 사용자 12-09 | BTP-U-01~05 | 단위 | ✅ |
+| 두 손가락(전체 화면): 배율 = 처음 배율 × 지금 거리 ÷ 처음 거리(0.2~4) · 손가락 가운데 중심 · 가운데 이동만큼 옮김 · 한 손가락을 떼면 이어서 끌기 · 보통 보기의 두 손가락은 브라우저(페이지 확대) | 사용자 12-09 | BTP-U-06~08 | 단위 | ✅ |
+| 태블릿 1000: 잘린 넓은 그림을 옆으로 끌면 그림이 따라오고(위아래 · 배율 그대로, 페이지 그대로) 「고객 통보」까지 보임, 안내 「손가락으로 끌어 나머지를 봐요」 | 사용자 12-09 | F-BTP-01 | feature | ✅ |
+| 태블릿 1000 × 580: 그림 위에서 위아래로 끌면 그림은 그대로, 화면이 스크롤 | 위임 판단(proposal) | F-BTP-02 | feature | ✅ |
+| 휴대폰 390: 작은 그림도 옆으로 끌면 움직이고, 위아래로 밀면 레인 목록이 있는 탭이 스크롤 | brief | F-BTP-03 | feature | ✅ |
+| 전체 화면(태블릿 1000): 위아래 · 옆 끌기, 두 손가락 벌리기 1.8배 넘게 · 손가락 가운데의 그림 자리 그대로 · 오므리기 · 「맞춤」 전체, 페이지는 그대로 | 사용자 12-09 | F-BTP-04 | feature | ✅ |
+| 누르기는 그대로: 단계 → 단계 패널, 레인 머리 → 레인 시트(보통 보기 · 전체 화면), 단계에서 시작해 끈 것은 누른 것이 아님 | proposal | F-BTP-05 | feature | ✅ |
+| 휴대폰 390 전체 화면: 두 손가락 확대 뒤 위아래 · 옆 끌기, 화면은 그대로 | brief | F-BTP-06 | feature | ✅ |
+| 마우스(1280)는 그대로: 「끌거나 스크롤해서 나머지를 봐요」, 마우스로 끌면 모든 방향 | 회귀 방지 | F-BTP-07 | feature | ✅ |
+| 밤 테마(태블릿 1000)에서 끈 뒤의 화면 | brief | F-BTP-08 | feature | ✅ |
+| (확인만) 「지도」 탭 그림을 손가락으로 옆으로 밀면 움직이는지 | brief | F-BTP-09 | feature | ✅ |
+| 휴대폰 가로 전체 화면에서 그림 아래 레인 목록을 밀어 맨 아래 레인까지(F-PO-37 — 전체 화면의 그림은 이제 끌기를 그림이 받으므로 레인 목록을 민다) | 회귀 방지 | F-PO-37 | feature | ✅ |
+| 실제 태블릿 · 휴대폰(안드로이드 크롬 · iOS 사파리)의 손맛 | — | — (Chromium 터치 흉내만) | — | ✗ |
+| 진행 중 건의 머리 · 프로세스 카드 · 지도의 건 흐름도 등 같은 그림 부품을 쓰는 다른 곳의 손가락 끌기 | design 결정 6 | — | — | ✗ |
+
+12-09 실행 결과(이 작업 트리, 자체 스택): 단위 BTP-U 8/8 · F-BTP-01~09 9/9(45초) · 이웃 `process-formal.spec.js` F-PO-24~38 20/20(F-PO-37의 전체 화면 끌기를 그림 아래 레인 목록으로 — 스펙 문장대로) · `bpmn-arrowheads.spec.js` F-BA-01~04 4/4 · `vite build` 통과. 고치기 전 코드(origin/main af18f11c)에서는 F-BTP-01(태블릿 1000 — 320px 끈 뒤 viewbox −54 · −67 · 0.82 그대로) · F-BTP-03(휴대폰 390 — −30 · −512 · 0.177 그대로) · F-BTP-04(전체 화면 — −54 · −210 · 0.82 그대로)가 실패했다(`openspec/specs/process-map-formal/e2e/results/btp-e2e-before.txt`). 「지도」 탭(F-BTP-09)은 그림 칸이 브라우저 스크롤 상자라 이미 손가락으로 밀린다(260px 밀어 scrollLeft 0 → 245). 화면 증거: `openspec/specs/process-map-formal/e2e/results/btp-00-before-1000.png` · `btp-01-*` ~ `btp-09-*`.
