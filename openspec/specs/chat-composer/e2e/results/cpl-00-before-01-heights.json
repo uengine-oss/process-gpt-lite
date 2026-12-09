@@ -1,0 +1,17 @@
+{
+ "viewport": "390x844",
+ "project": {
+  "composer": 116,
+  "pile": 207,
+  "listEnd": 232,
+  "convo": 516,
+  "chipRow": true
+ },
+ "chat": {
+  "composer": 116,
+  "pile": null,
+  "listEnd": 134,
+  "convo": 614,
+  "chipRow": true
+ }
+}
