@@ -168,6 +168,11 @@ test.afterAll(async () => {
   }
   await S.q('delete from pro_team_members where tenant_id=$1', [TENANT]).catch(() => {})
   await S.q('delete from users where tenant_id=$1', [TENANT]).catch(() => {})
+  // (a person signed in through the demo code is a users row of the login's own tenant, not this company's — and 윤가람 was made an admin
+  // there: the two accounts go by their ids, and their sign-in rows)
+  const ids = [GARAM, HAYUN].filter(Boolean).map((p) => p.id)
+  await S.q('delete from users where id::text = any($1)', [ids]).catch(() => {})
+  await S.q('delete from auth.users where id::text = any($1)', [ids]).catch(() => {})
   await S.stop()
 })
 
