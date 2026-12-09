@@ -88,7 +88,7 @@ const onPc = computed(() => where.value?.kind === 'local')
 const pcKept = computed(() => onPc.value && ended.value && c.value.pcKept === true)
 // (this server's, by the person's choice — their words for it, their default (설정 › 브라우저 작업 위치), 「서버에서 바로 시작」 in line: why)
 const whereText = computed(() => (onPc.value ? `내 PC · ${where.value.device || 'PC'}` : where.value?.from === 'local' ? '서버 브라우저에서 이어서'
-  : ['asked', 'person'].includes(where.value?.why) ? '서버 브라우저' : ''))
+  : ['asked', 'person'].includes(where.value?.why) ? '서버 브라우저' : where.value?.why === 'consent' ? '서버 브라우저 · 예약 허락' : ''))
 const pcErr = ref('')
 // a PC app older than the one whose live view keeps coming while its window there is minimized or covered (server lib/browser.js
 // liveUpdateOf — said only once that version is out): the screen that does not come says which version brings it
@@ -395,7 +395,9 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
     </div>
     <!-- what the person said to it in the chat, as received -->
     <!-- a task the agent started (server lib/agentBrowser.js): where it may make or change things — the sites the person's words name -->
-    <p v-if="c.byAgent && !full" class="heard sites" data-testid="task-sites"><b>{{ c.readOnly ? '이 작업은 공개 페이지를 읽기만 해요' : approvedOn ? '이 작업이 내 계정으로 일하는 곳' : c.sites?.length ? '이 작업이 할 수 있는 곳' : '이 작업은 보기만 해요' }}</b><span v-if="!c.readOnly && (approvedOn || c.sites?.length)" data-no-i18n>{{ (approvedOn ? c.confined : c.sites).join(' · ') }}</span></p>
+    <!-- (a scheduled run by the sign-in permission the person gave that schedule — server lib/scheduleLogins.js: where it works as them) -->
+    <p v-if="c.byAgent && !full && c.consent" class="heard sites" data-testid="task-sites" data-consent="1"><b>예약 허락으로 내 계정 사용</b><span data-no-i18n>{{ (c.consent.sites || c.sites || []).join(' · ') }}</span></p>
+    <p v-else-if="c.byAgent && !full" class="heard sites" data-testid="task-sites"><b>{{ c.readOnly ? '이 작업은 공개 페이지를 읽기만 해요' : approvedOn ? '이 작업이 내 계정으로 일하는 곳' : c.sites?.length ? '이 작업이 할 수 있는 곳' : '이 작업은 보기만 해요' }}</b><span v-if="!c.readOnly && (approvedOn || c.sites?.length)" data-no-i18n>{{ (approvedOn ? c.confined : c.sites).join(' · ') }}</span></p>
     <p v-if="heard && !full" class="heard" data-testid="task-heard"><b>{{ heard.kind }}</b><span data-no-i18n>{{ heard.text }}</span></p>
     <!-- signing in with the vault's login: which way it is going in (also in the full view) -->
     <div v-if="vaultIn && !stall" class="ask vaultin" :class="{ inFull: full }" data-testid="task-vault-signin" role="status">
@@ -406,6 +408,8 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
     <!-- (a pick-one question of the task — an approval, a choice, a file to upload: answered right here, also in the full view) -->
     <div v-if="inline" ref="askEl" class="ask urgent inline" :class="{ inFull: full }" data-testid="task-ask" :data-card="inline.id">
       <p v-if="why || inline.content.question" class="why" data-testid="task-reason">{{ why || inline.content.question }}</p>
+      <!-- (a scheduled run's approval waits until its deadline: unanswered by then, that step is skipped) -->
+      <p v-if="inline.content.until" class="hint" data-testid="task-deadline">{{ `${new Date(inline.content.until).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}까지 답하지 않으면 이 단계는 건너뛰어요` }}</p>
       <div v-if="inline.content.approval" class="acts" data-testid="task-inline">
         <button class="press go" data-testid="task-approve" :disabled="answering" @click="answer('승인')"><Icon name="check" :size="18" />승인</button>
         <button class="press sub" data-testid="task-decline" :disabled="answering" @click="answer('취소')">취소</button>

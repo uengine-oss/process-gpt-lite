@@ -1,0 +1,68 @@
+{
+  "evidence_on": true,
+  "answered_by": "agent",
+  "state": "done",
+  "ms": 100951,
+  "turns": 14,
+  "llm": 15,
+  "plan_ms": 2255,
+  "avg_ms": {
+    "act": 617,
+    "llm": 5856,
+    "shot": 28,
+    "snap": 9,
+    "judge": 533
+  },
+  "acts": [
+    "keep_evidence",
+    "keep_evidence",
+    "note",
+    "step_done",
+    "step_done",
+    "goto",
+    "goto",
+    "type",
+    "keep_evidence",
+    "note",
+    "step_done",
+    "step_done",
+    "step_done",
+    "finish"
+  ],
+  "kept": 2,
+  "pictures": 2,
+  "unseen": 0,
+  "sources": 4,
+  "evidence": [
+    {
+      "title": "경복궁 (Gyeongbokgung Palace)",
+      "values": [
+        "조선 태조 4년(1395)",
+        "경복궁(景福宮, 영어: Gyeongbokgung Palace)은 대한민국 서울특별시 종로구 사직로에 위치한 조선 왕조의 법궁(法宮, 정궁)이다.",
+        "1395년 태조 이성계의 한양 천도를 계기로 창건되었으며 1592년 임진왜란으로 인해 불탄 이후 법궁의 역할을 창덕궁에 넘겨주었다가 1865년(고종 2년)에 흥선대원군의 명으로 중건되었다."
+      ],
+      "source": "https://ko.wikipedia.org/wiki/%EA%B2%BD%EB%B3%B5%EA%B6%81",
+      "picture": true,
+      "size": "320×160"
+    },
+    {
+      "title": "창덕궁 (Changdeokgung Palace)",
+      "values": [
+        "창덕궁(昌德宮)은 대한민국 서울특별시의 북악산 왼쪽 봉우리인 응봉자락에 자리 잡고 있는 조선 시대 궁궐로 동쪽으로 창경궁과 맞닿아 있다.",
+        "창덕궁은 태종 5년(1405년) 경복궁에 이어 두 번째로 세워진 조선의 궁궐이다.",
+        "창덕궁은 1610년 광해군때 정궁으로 사용한 후 부터 1868년 고종이 경복궁을 중건할 때까지 258년 동안 역대 제왕이 정사를 보살펴 온 법궁이었다.",
+        "1997년에 유네스코가 지정한 세계문화유산으로 등록되었다."
+      ],
+      "source": "https://ko.wikipedia.org/wiki/%EC%B0%BD%EB%8D%95%EA%B6%81",
+      "picture": true,
+      "size": "320×160"
+    }
+  ],
+  "sources_list": [
+    "https://ko.wikipedia.org/wiki/%EA%B2%BD%EB%B3%B5%EA%B6%81",
+    "https://ko.wikipedia.org/wiki/%EC%B0%BD%EB%8D%95%EA%B6%81",
+    "https://ko.wikipedia.org/wiki/%EC%B0%BD%EB%93%9D%EA%B6%81",
+    "https://ko.wikipedia.org/wiki/%EC%B0%BD%EC%B9%B4%EA%B6%81"
+  ],
+  "answer": "# 경복궁과 창덕궁 비교\n경복궁은 1395년(태조 4년) 창건된 조선 왕조의 법궁(정궁)이고, 창덕궁은 1405년(태종 5년) 경복궁에 이어 두 번째로 세워진 궁궐로 1610~1868년 258년간 법궁 역할을 한 곳입니다.\n\n■ 경복궁 (서울 종로구 사직로 161, 사적 제117호)\n- 지은 시기: 1395년(태조 4년) — 태조 이성계의 한양 천도를 계기로 창건\n- 성격: 조선 왕조의 법궁(법궁, 정궁). 1592년 임진왜란으로 불탄 뒤 법궁 역할을 창덕궁에 넘겼다가, 1865년(고종 2년) 흥선대원군의 명으로 중건됨\n\n■ 창덕궁 (서울 종로구 율곡로 99, 사적 제122호)\n- 지은 시기: 1405년(태종 5년) — 경복궁에 이어 두 번째로 세워진 조선의 궁궐\n- 성격: 북악산 응봉자락에 지어진 궁궐로, 경복궁 동쪽에 있어 창경궁과 함께 '동궐'이라 불림. 임진왜란으로 경복궁이 소실된 뒤 1610년 광해군 때 정궁으로 사용되기 시작해 1868년 고종이 경복궁을 중건할 때까지 258년간 역대 제왕이 정사를 본 법궁. 1997년 유네스코 세계문화유산 등록\n\n■ 비교 요약\n- 지은 시기: 경복궁(1395)이 창덕궁(1405)보다 10년 빠름\n- 지위: 경복궁은"
+}

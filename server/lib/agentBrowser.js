@@ -44,6 +44,8 @@ import { config } from '../config.js'
 import * as J from './runJournal.js'
 import * as BA from './browserApprovals.js'
 import { strictestMode } from './policy/guardrails.js'
+import * as WE from './webEvidence.js'
+import * as SL from './scheduleLogins.js'
 
 // the agent's MCP call waits at most a few minutes for the answer (deepagents' streamable-HTTP read timeout is 5)
 export const WAIT_MS = () => Math.min(Number(process.env.PRO_BROWSER_TOOL_MS) || 240000, 240000)
@@ -79,7 +81,8 @@ export async function resolveCaller(userId, conv, { live = callingTurn, email = 
     // (two runs of this person on one conversation cannot be told apart: neither is taken as the caller — the thread is found below)
     try { hit = live(uid, conv) } catch { hit = null; two = true }
     if (hit?.agent) return { threadId: hit.threadId, turn: hit, how: 'turn' }
-    if (hit) return { threadId: hit.threadId, turn: null, how: 'run', why: 'a scheduled run' }
+    // (run: the registered run — a scheduled skill's, with its schedule: lib/mailOut.js asAgentRun)
+    if (hit) return { threadId: hit.threadId, turn: null, how: 'run', run: hit, why: 'a scheduled run' }
     // a thread of theirs it stands in: no turn of this server's answers there now — the person's request it may still be answering (Lite
     // started again while the agent's run went on in its own service), from the records; never one of two runs it cannot tell apart
     const inThread = async (threadId) => {
@@ -243,9 +246,16 @@ async function backgroundOf(userId, threadId, view) {
 // ---------- the tasks the agent asked for ----------
 
 const tasks = new Map() // task (card) id → record
+// the pictures of a result's evidence stay in this memory only until an answer takes them (evidenceOfTurn) — or EVIDENCE_PIC_MS after the
+// task ended, whichever comes first (the values and sources stay, for browser_task_wait): a few hundred records of 500 KB each are not kept
+export const EVIDENCE_PIC_MS = 15 * 60_000
+const withoutPics = (r) => { if (r?.evidence?.some((x) => x.pic)) r.evidence = r.evidence.map(({ pic, w, h, ...x }) => x) }
 function keep(rec) {
   tasks.set(rec.id, rec)
-  for (const [id, r] of tasks) if (r.endedAt && Date.now() - r.endedAt > KEEP_MS) tasks.delete(id)
+  for (const [id, r] of tasks) {
+    if (r.endedAt && Date.now() - r.endedAt > KEEP_MS) tasks.delete(id)
+    else if (r.endedAt && Date.now() - r.endedAt > EVIDENCE_PIC_MS) withoutPics(r.result)
+  }
   if (tasks.size > 500) tasks.delete(tasks.keys().next().value)
 }
 export const _tasks = tasks
@@ -255,6 +265,12 @@ const starting = new Map() // user → calls between the limit check and their t
 const underWay = (userId) => [...tasks.values()].filter((r) => r.userId === String(userId) && !r.result).length + (starting.get(String(userId)) || 0)
 // saved logins in a run nobody watches: off unless PRO_BROWSER_TOOL_LOGINS=unattended
 export const unattendedLogins = () => process.env.PRO_BROWSER_TOOL_LOGINS === 'unattended'
+
+// A scheduled run working as the person by the sign-in permission they gave that schedule (lib/scheduleLogins.js consentFor — spec
+// scheduled-login-consent): what its goal says to the browser's model (it is not 「read only」), and what the agent is told about it
+const consentGoalNote = (u) => L(`\n\n(예약 허락: 이 예약 실행은 사람이 이 예약에 허락한 사이트 ${u.sites.join(' · ')} 에서 그 사람의 계정으로 일한다. 읽기 · 내려받기 · 자기 작업 공간에 저장은 해도 된다. 지우기 · 보내기 · 게시 · 결제는 승인 카드에 사람의 답이 올 때까지 기다린다. 다른 사이트는 열지 않는다.)`,
+  `\n\n(Schedule permission: this scheduled run works as the person on ${u.sites.join(' · ')}, the sites they allowed for this schedule. Reading, downloading and saving in their own workspace are fine. Deleting, sending, publishing and paying wait for their answer on an approval card. Other sites are not opened.)`)
+const consentedNote = (rec) => `This scheduled run works as the person (their signed-in browser on this server) on ${(rec.sites || []).join(', ')}, by the sign-in permission they gave this schedule. Reading, downloading and saving in their own workspace go on by themselves; deleting, sending, publishing and paying wait for their approval on a card (for up to ${SL.approvalHours()} hours — not answered by then, that step is skipped and they are told). Other sites are not opened. If it waits, say in your answer that the step waits for their approval on the card.`
 
 // The label people know the work by: 「브라우저 · NotebookLM」
 export const browserLabel = (sk) => `${L('브라우저', 'Browser')}${sk ? ` · ${sk.label || sk.name}` : ''}`
@@ -274,7 +290,9 @@ export async function asPersonMode(sites = []) {
 // ruleOf — lib/roomRules.js ruleOf (the room's rule); guardOf — asPersonMode (the 「account」 guardrail at the task's sites)
 // planOf — planSkillsOf (the browser skills the project's plan lists as its tools); apiOf — apiToolsFor (the person's own account's tools for the
 // file); gaveOf — personGave (the person gave that file in their chat)
-export async function startTask({ user, conv = null, jwt = '', goal, startUrl = '', skill = '', files = [] }, { run = runBrowserTask, live, sitesOf = namedSites, cancel = null, room, filesOf = BF.namedFiles, ruleOf = roomRuleOf, guardOf = asPersonMode, skillsOf = browserSkills, planOf = planSkillsOf, apiOf = apiToolsFor, gaveOf = personGave } = {}) {
+// consentOf — lib/scheduleLogins.js consentFor (a scheduled run's sign-in permission); schedPlanOf — lib/scheduleLogins.js planOf (the schedule's
+// sites, for a 「지금 실행」 the person typed in chat)
+export async function startTask({ user, conv = null, jwt = '', goal, startUrl = '', skill = '', files = [] }, { run = runBrowserTask, live, sitesOf = namedSites, cancel = null, room, filesOf = BF.namedFiles, ruleOf = roomRuleOf, guardOf = asPersonMode, skillsOf = browserSkills, planOf = planSkillsOf, apiOf = apiToolsFor, gaveOf = personGave, consentOf = SL.consentFor, schedPlanOf = SL.planOf } = {}) {
   const sk = skill ? browserSkill(skill) : null
   if (skill && !sk) {
     throw Object.assign(new Error(`no browser skill named "${skill}" — use one of: ${browserSkills().map((s) => s.name).join(', ') || '(none)'}, or leave skill out`), { status: 400 })
@@ -290,13 +308,20 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   const classic = who.how === 'classic'
   const uid = String(user.id)
   if (underWay(uid) >= AGENT_TASKS()) {
-    throw Object.assign(new Error(L(`에이전트가 시작한 브라우저 작업이 이미 ${AGENT_TASKS()}개 진행 중이에요. 하나가 끝난 뒤(browser_task_wait) 다시 시작하세요.`,
-      `${AGENT_TASKS()} browser tasks the agent started are already under way. Start this one after one of them is over (browser_task_wait).`)), { status: 429, busy: true })
+    // (a task waiting on the person's approval card counts: a scheduled run's waits until its card's deadline — spec scheduled-login-consent)
+    throw Object.assign(new Error(L(`에이전트가 시작한 브라우저 작업이 이미 ${AGENT_TASKS()}개 진행 중이에요(사람의 승인을 기다리는 작업도 셉니다). 하나가 끝난 뒤(browser_task_wait) 다시 시작하세요.`,
+      `${AGENT_TASKS()} browser tasks the agent started are already under way (tasks waiting for the person's approval count too). Start this one after one of them is over (browser_task_wait).`)), { status: 429, busy: true })
   }
   const turn = who.turn && attendedBy(who.turn) ? who.turn : null
+  // A scheduled task's run (lib/missions.js — its turn, or a skill's registered run): sched {id, trigger, by?, aside?}. by: the message the person
+  // typed in their chat that the router model read as 「run that schedule now」 (lib/agent.js run_schedule_now — never the word-rule shortcut):
+  // that run is the person's own, as their request — for that run only (it is on the run; a restart loses it), never the 30 minutes or the
+  // answered lines of a request from the records (spec agent-browser 「사람이 있을 때만 그 사람의 작업으로 실행한다」)
+  const sched = classic ? null : (who.turn?.schedule || who.run?.schedule || null)
+  const byNow = sched?.by && String(sched.by.said || '').trim() ? { msgId: sched.by.msgId || null, said: String(sched.by.said) } : null
   // (no turn of this server's on that conversation — Lite started again while the agent's run went on: the person's own request it is still
   // answering, from the chat's records — resolveCaller request. Their words from that message are what it may do, as from a live turn's)
-  const request = !turn && !classic && who.request?.said ? who.request : null
+  const request = !turn && !classic ? (byNow || (who.request?.said ? who.request : null)) : null
   const person = !!turn || !!request
   const view = turn ? TP.viewOf(turn) : null
   const said = turn ? String(turn.said).trim() : request ? String(request.said).trim() : ''
@@ -322,7 +347,10 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   // or the room's judge did)
   // The project's plan (planSitesOf — a project room of the person's own): the sites of the browser skills its tools list count as named,
   // on every turn of the person's in that room, as the rule's do when the rule is this message's — standing words of theirs (2026-12-03).
-  const plan = person && !classic ? await planSitesOf(user.id, who.threadId, { planOf, skillsOf }) : NO_PLAN
+  // (a 「지금 실행」 the person typed: the schedule's sites — its consent's, else what its words name — are where the task works, as a plan's;
+  // the schedule's words never become the words the effect gate reads)
+  const plan = person && !classic ? (byNow ? await Promise.resolve(schedPlanOf(uid, sched.id)).then((x) => x || NO_PLAN, (e) => { console.warn('[agent-browser] schedule sites', String(e?.message || e).slice(0, 80)); return NO_PLAN })
+    : await planSitesOf(user.id, who.threadId, { planOf, skillsOf })) : NO_PLAN
   const { unread, again, fails, ruled, readSites, ruleSkill, ruleSites, ownSites, ruleOnly, planOnly, sites, forRule, confine, uncovered, words, linkConfine } =
     await siteDecision({ said, rule, ruleRun, sk, startUrl, plan, person }, { sitesOf, skillsOf })
   // (the turn was stopped meanwhile: nothing starts)
@@ -371,13 +399,18 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   const accountMode = wouldAct ? await Promise.resolve(guardOf(actSites)).catch(() => 'auto') : 'auto'
   const acting = wouldAct && accountMode !== 'deny'
   const confined = !acting ? null : confirm ? [...new Set([...askSites, ...signInOf(sk)])] : (confine || linkConfine)
+  // a scheduled run nobody watches: the schedule's sign-in permission, for this task's sites (lib/scheduleLogins.js consentFor) — a fixed reason
+  // when it cannot be used (no permission · expired · the work changed · the company now asks · another site · this server's switch · the guardrail)
+  const consent = !person && sched ? await Promise.resolve(consentOf({ userId: uid, scheduleId: sched.id, sk, startUrl }))
+    .catch((e) => { console.warn('[agent-browser] schedule consent', String(e?.message || e).slice(0, 80)); return { why: SL.WHY.none } }) : null
+  const consented = !!consent?.use
   // why a task only reads (kept on the task, its card and its address, and given in the tool's result — 2026-11-29 production: a task that
   // only read left no trace of why but a server log line)
-  const readOnlyWhy = acting ? '' : classic ? 'a Process GPT chat room (no chat in Lite)'
+  const readOnlyWhy = acting || consented ? '' : classic ? 'a Process GPT chat room (no chat in Lite)'
     : wouldAct ? "the company's guardrail does not let a task the agent started work as the person (their signed-in browser)"
       : person && unread && declinedHere ? 'the person did not approve working as them in this turn (asked on a card)'
       : person ? (unread ? `no reading of the person's words came${again ? ' (asked twice)' : ''}` : !forRule ? (planOnly ? "the project's plan names other sites than this task's, and the person's words name none" : "the room's rule names another site than this task's") : "the person's words name no site")
-        : who.turn ? notAttended(who.turn) : who.why || 'no live turn'
+        : sched && consent?.why ? consent.why : who.turn ? notAttended(who.turn) : who.why || 'no live turn'
   const askFirst = acting && confirm ? askFirstText(askSites) : acting && accountMode === 'ask' ? accountAskText(sites) : ''
   // A task that would only read — in a browser of its own, with no sign-in — on a site whose files the person's own connected account reads
   // through tools (the site's browser skill: metadata.api · api_tools — apiToolsFor): it would meet the sign-in page and bring nothing back.
@@ -435,6 +468,11 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
       ...(sharedHosts.length && workSites.some((h) => sharedHosts.includes(h)) ? { uploadSites: workSites.filter((h) => !sharedHosts.includes(h)) } : {}),
       ...(sharedHosts.length ? { sharedHosts } : {}),
       ...(confirm ? { confinedBy: 'approval', onAsked: (yes) => asked(yes) } : planOnly && confined ? { confinedBy: 'plan' } : {}) }
+    // a scheduled run with the schedule's sign-in permission (spec scheduled-login-consent): nobody watches, but it works as the person — in
+    // their profile on this server (never their PC, never a fresh browser), with the vault, on the permitted sites and their sign-in hosts only;
+    // no words of theirs go to the effect gate, and what cannot be undone waits on an approval card with a deadline (lib/browser.js)
+    : consented ? { userId: user.id, threadId: who.threadId, goal: `${goal}${consentGoalNote(consent.use)}`, startUrl, ...(sk ? { skill: sk.name } : {}), own: false, unattended: true, noVault: false,
+      consent: consent.use, sites: consent.use.sites, confined: [...new Set([...consent.use.sites, ...consent.use.signIns])], confinedBy: 'consent', said: [], saidOwn: [], where: 'server' }
     // nobody watching (a routine, a scheduled run, a composed turn, a message with no words, no live turn): it only reads — and uses no
     // saved login unless the company allows it (PRO_BROWSER_TOOL_LOGINS=unattended); Process GPT's own chat never uses one, nor a task the
     // company's 「account」 guardrail kept from working as the person (wouldAct — it would have acted but the item blocks it)
@@ -448,17 +486,18 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   let running
   // (conv: the conversation the agent's turn runs in — the card is that sub-topic's (lib/projectTopics.js taskRows), not that of a message
   // sent meanwhile: review #179-2)
-  try { running = Promise.resolve(run({ ...args, ...(conv ? { conv: String(conv) } : {}), byAgent: true, onCard: (id) => cardOf(id) })) } catch (e) { uncount(); throw e }
+  // (a scheduled run's task card goes where its run reports — the schedule's own conversation in the main chat: sched.aside)
+  try { running = Promise.resolve(run({ ...args, ...(sched?.aside?.conversationId ? { context: sched.aside } : {}), ...(conv ? { conv: String(conv) } : {}), byAgent: true, onCard: (id) => cardOf(id) })) } catch (e) { uncount(); throw e }
   // (tenant: the company the call came in for — the task's own address answers only there)
   // (from: what told it the person is there — their live turn, or their request in the records when no turn here knows of it)
-  const rec = { id: null, userId: String(user.id), tenant: config.tenantId, user, jwt, threadId: who.threadId, conv, how: who.how, attended: acting, noSite: person && !acting && !wouldAct, unread: person && !acting && unread, guarded: wouldAct && !acting,
+  const rec = { id: null, userId: String(user.id), tenant: config.tenantId, user, jwt, threadId: who.threadId, conv, how: who.how, attended: acting, consented, ...(sched ? { schedule: String(sched.id) } : {}), noSite: person && !acting && !wouldAct, unread: person && !acting && unread, guarded: wouldAct && !acting,
     otherSite: person && !acting && !unread && !forRule, byAgent: true, turn, said, goal,
     skill: sk?.name || '', label: browserLabel(sk), steps: (view?.plan?.steps || []).map((s) => s.text || String(s)), run: running, result: null,
-    delivered: false, seenSeq: 0, startedAt: Date.now(), endedAt: 0, handedBack: false, stopped: false, msgId: turn?.msgId || request?.msgId || null, sites: acting ? workSites : sites,
+    delivered: false, seenSeq: 0, startedAt: Date.now(), endedAt: 0, handedBack: false, stopped: false, msgId: turn?.msgId || request?.msgId || null, sites: acting ? workSites : consented ? consent.use.sites : sites,
     from: turn ? 'turn' : request ? 'request' : null, readOnlyWhy, rule: rule ? { id: rule.id, applied: ruled, byRoom: ruleRun } : null, confined, plan: plan.names,
     ...(acting && confirm ? { askedSites: 'no reading' } : {}), ...(person && !acting && unread && declinedHere ? { declined: true } : {}) }
   // (why a task only reads, in the log too: the caller found — how — and what it lacked)
-  console.log(`[agent-browser] start ${rec.attended ? `attended (${rec.from})${rec.askedSites ? ` — asks first (${rec.askedSites})` : ''}` : `read only: ${readOnlyWhy}`} via ${who.how} sites=${sites.length}${confirm && acting ? ` asks=${askSites.length}` : ''}${sitesRead ? ` read=${sitesRead}${fails.length ? ` (${fails.join(', ')})` : ''}` : ''}${ruleSaid ? ` rule=${ruled ? `applied${forRule ? '' : ' (another site)'}` : unread ? 'not known' : 'not this message'}${ruleRun ? ' (room)' : ''}` : ''} plan=${who.turn && TP.viewOf(who.turn) ? 'up' : '-'}${plan.sites.length ? ` project=${plan.names.join('+')}${planOnly ? ' (only)' : ''}` : ''} skill=${rec.skill || '-'} host=${hostOf(startUrl) || '-'} user=${rec.userId.slice(0, 8)} thread=${who.threadId ? String(who.threadId).slice(0, 8) : '-'}`)
+  console.log(`[agent-browser] start ${rec.attended ? `attended (${rec.from})${byNow ? ' — run now from the chat' : ''}${rec.askedSites ? ` — asks first (${rec.askedSites})` : ''}` : consented ? `by the schedule's permission (${consent.use.sites.join(',')})` : `read only: ${readOnlyWhy}`} via ${who.how} sites=${sites.length}${confirm && acting ? ` asks=${askSites.length}` : ''}${sitesRead ? ` read=${sitesRead}${fails.length ? ` (${fails.join(', ')})` : ''}` : ''}${ruleSaid ? ` rule=${ruled ? `applied${forRule ? '' : ' (another site)'}` : unread ? 'not known' : 'not this message'}${ruleRun ? ' (room)' : ''}` : ''} plan=${who.turn && TP.viewOf(who.turn) ? 'up' : '-'}${plan.sites.length ? ` project=${plan.names.join('+')}${planOnly ? ' (only)' : ''}` : ''} skill=${rec.skill || '-'} host=${hostOf(startUrl) || '-'} user=${rec.userId.slice(0, 8)} thread=${who.threadId ? String(who.threadId).slice(0, 8) : '-'}`)
   const settled = running.then((r) => r, (e) => ({ state: 'failed', need: 'other', summary: e.message, reason: e.message, notes: [] }))
   try { rec.id = await Promise.race([card, settled.then((r) => r?.taskId || null)]) } finally {
     if (!rec.id) rec.id = `failed-${Date.now()}`
@@ -469,13 +508,16 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
       data: { attended: !!rec.attended, ...(rec.from ? { from: rec.from } : {}), how: who.how || null, ...(readOnlyWhy ? { read_only_why: readOnlyWhy } : {}), sites: sites.length,
         ...(accountMode !== 'auto' ? { as_person: accountMode } : {}), ...(rec.askedSites ? { asks_first: rec.askedSites } : {}),
         ...(sitesRead ? { sites_read: sitesRead } : {}), ...(fails.length ? { sites_read_failed: fails.slice(0, 3) } : {}), ...(ruleSaid ? { room_rule: ruleSaid } : {}),
-        ...(plan.sites.length ? { plan_sites: plan.sites.length, ...(planOnly ? { sites_from: 'plan' } : {}) } : {}), skill: rec.skill || null, host: hostOf(startUrl) || null } })
+        ...(plan.sites.length ? { plan_sites: plan.sites.length, ...(planOnly ? { sites_from: byNow ? 'schedule' : 'plan' } : {}) } : {}), skill: rec.skill || null, host: hostOf(startUrl) || null,
+        ...(sched ? { schedule: String(sched.id).slice(0, 8), ...(byNow ? { run_now: true } : {}), ...(consent ? { consent: consented ? 'used' : consentKind(consent.why) } : {}) } : {}) } })
     uncount()
   }
   // what came of the files the agent named (givenShape — on the call's first answer)
   rec.given = { files: given.map((f) => f.name), missing: named.missing || [], ambiguous: named.ambiguous || [], dropped: named.dropped || [], readOnly: !acting }
   if (files?.length) console.log(`[agent-browser] ${rec.id}: files given ${given.length} · not found ${rec.given.missing.length} · ambiguous ${rec.given.ambiguous.length} · dropped ${rec.given.dropped.length}${acting ? '' : ' (read only)'}`)
   settled.then((r) => ended(rec, r))
+  // (a scheduled run working as the person by its permission, under a 「기록」 guardrail: a line every run)
+  if (consented && consent.use.guard === 'audit') BA.recordAudit({ userId: rec.userId, cls: 'account', host: consent.use.sites.join(' · '), what: L(`예약 「${consent.use.name}」의 허락으로 내 계정 사용`, `working as the person by the permission of the schedule "${consent.use.name}"`), taskId: rec.id }).catch(() => {})
   // (「기록」: the task works as the person, and the decision ledger keeps a line of it)
   if (acting && accountMode === 'audit' && !confirm) BA.recordAudit({ userId: rec.userId, cls: 'account', host: actSites.join(' · '), what: L('내 계정으로 일하는 작업', 'a task working as the person'), taskId: rec.id }).catch(() => {})
   // (stopped while its card went up: the task stops at once — 멈추기 found no record of it then)
@@ -533,6 +575,9 @@ export async function carrySites({ userId, threadId, said = [], words = [], skil
     ...(sharedHosts.length && workSites.some((h) => sharedHosts.includes(h)) ? { uploadSites: workSites.filter((h) => !sharedHosts.includes(h)) } : {}),
     ...(sharedHosts.length ? { sharedHosts } : {}) }
 }
+
+// the run journal's word for why a scheduled run's task could not use its permission (lib/scheduleLogins.js WHY)
+const consentKind = (why) => Object.entries(SL.WHY).find(([, v]) => v === why)?.[0] || 'none'
 
 // ---------- a retry of a task the agent started ----------
 
@@ -975,7 +1020,7 @@ export const isFinal = (out) => FINAL.has(out?.state) && !!out?.task_id && 'summ
 // what the agent is told about a task that only reads, the person there: no reading came · their words name no site; else nobody watches
 const readOnlyNote = (rec) => (rec.guarded ? GUIDE.guarded() : rec.declined ? GUIDE.declined() : rec.unread ? GUIDE.unread() : rec.otherSite ? GUIDE.otherSite() : rec.noSite ? GUIDE.noSite() : GUIDE.unattended())
 // why a task the agent started only reads (startTask readOnlyWhy), in what the agent gets: {read_only_why}
-const readOnlyOf = (rec) => (!rec.attended && !rec.fromCard && rec.readOnlyWhy ? { read_only_why: rec.readOnlyWhy } : {})
+const readOnlyOf = (rec) => (!rec.attended && !rec.consented && !rec.fromCard && rec.readOnlyWhy ? { read_only_why: rec.readOnlyWhy } : {})
 // a task under way → {state, task_id, progress, question?, options?, note}
 export function liveShape(rec, live) {
   const state = live?.state || 'running'
@@ -983,7 +1028,7 @@ export function liveShape(rec, live) {
   if (live?.step) out.step = live.step
   if (state === 'waiting_for_person') Object.assign(out, { question: live.question || '', ...(live.options?.length ? { options: live.options } : {}) })
   out.note = isClassic(rec) ? [state === 'queued' ? GUIDE.queued() : GUIDE.classicRunning(), GUIDE.classic()].join(' ')
-    : [GUIDE[state] ? GUIDE[state](live?.locked) : GUIDE.running(), rec.attended || rec.fromCard ? '' : readOnlyNote(rec)].filter(Boolean).join(' ')
+    : [GUIDE[state] ? GUIDE[state](live?.locked) : GUIDE.running(), rec.attended || rec.fromCard ? '' : rec.consented ? consentedNote(rec) : readOnlyNote(rec)].filter(Boolean).join(' ')
   return { ...out, ...readOnlyOf(rec) }
 }
 // the task is over → {state, task_id, summary, notes, url, page_text, files?}
@@ -994,10 +1039,27 @@ export function resultShape(rec) {
     ...(r.state !== 'done' && r.reason && r.reason !== r.summary ? { reason: String(r.reason) } : {}),
     notes: (r.notes || []).slice(-20).map((n) => String(n).slice(0, 400)), url: r.url || '', page_text: String(r.pageText || '').slice(0, 4000),
     ...(files.length ? { files, files_note: isClassic(rec) ? FILES_NOTE_CLASSIC : FILES_NOTE } : {}),
-    ...(rec.attended || rec.fromCard ? {} : { note: isClassic(rec) ? GUIDE.classic() : readOnlyNote(rec) }), ...readOnlyOf(rec) }
+    // what it kept for the answer (lib/webEvidence.js): the agent reads them without pictures — the person sees them as cards under its
+    // answer (evidenceOfTurn below · lib/agent.js). A task asked for from Process GPT's own chat has no Lite answer to show them under
+    ...(r.evidence?.length && !isClassic(rec) ? { evidence: WE.toAgent(r.evidence), sources: (r.sources || []).map((x) => ({ title: x.title, url: x.url })), evidence_note: WE.AGENT_NOTE() } : {}),
+    ...(rec.attended || rec.fromCard ? {} : { note: isClassic(rec) ? GUIDE.classic() : rec.consented ? consentedNote(rec) : readOnlyNote(rec) }), ...readOnlyOf(rec) }
+}
+// The evidence of the tasks whose result the agent got in this turn, for the answer it writes (lib/agent.js — the turn's own message): a
+// task this turn started, or one of this conversation whose result came back since the turn began (a handback, browser_task_wait in a
+// later turn). Each task's evidence goes under one answer only. → {items, sources} (lib/webEvidence.js forAnswer), or null
+export function evidenceOfTurn({ userId, turn = null, conv = null, since = 0 }) {
+  const recs = [...tasks.values()].filter((r) => r.userId === String(userId) && r.delivered && !r.evidenceShown && r.result?.evidence?.length
+    && (r.deliveredAt || 0) >= since && ((turn && r.turn === turn) || (conv && r.conv === conv)))
+    .sort((a, b) => (a.deliveredAt || 0) - (b.deliveredAt || 0))
+  if (!recs.length) return null
+  for (const r of recs) r.evidenceShown = true
+  const ev = WE.forAnswer(recs.map((r) => r.result))
+  // (in the answer now: this memory keeps no copy of the pictures)
+  for (const r of recs) withoutPics(r.result)
+  return ev
 }
 // the agent has the result (the call that returned it was answered — mcp/connectors/browser.js): no handback for it
-export function markDelivered(rec, out) { if (isFinal(out)) rec.delivered = true }
+export function markDelivered(rec, out) { if (isFinal(out)) { rec.delivered = true; rec.deliveredAt ||= Date.now() } }
 // what came of the files the agent named (browser_task files), on the call that started the task: the names the task has, the ones not
 // found, the ones that fit more than one file, and the ones not given (a task that only reads, past the ten a task takes). A name it did
 // not get is never a reason for a second task: this one is already running and finds a file it needs itself (pick_file)

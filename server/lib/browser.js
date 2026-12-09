@@ -53,6 +53,9 @@ import { approvalPolicy, recordAudit } from './browserApprovals.js'
 import { refusalOf } from './pushActions.js'
 // which server holds a task under way, and its card when that server is gone (2026-12-03, M-1202-08)
 import { SERVER_ID, heldNow, hold, interruptRows, uuids, OPEN as OPEN_STATES } from './browserLease.js'
+// what a research task keeps for its answer — the item, its values, a picture of that part of the page, the page itself (change
+// web-answer-evidence)
+import * as WE from './webEvidence.js'
 
 export { STEP } from './browserSteps.js'
 export { PARALLEL } from './browserCapacity.js'
@@ -817,6 +820,15 @@ export const TOOLS = [
   ['save_pdf', 'Save the page now on screen as a PDF file, as the site prints it (in this browser, signed in as the person — sign in first where the site needs it). The file reaches the person as a file card and becomes one of this task\'s files, so attach_file can give it to another site', { name: 'string' }],
   ['step_done', 'Mark a plan step complete', { step: 'number', note: 'string' }],
   ['note', 'Record facts you found (names, prices, URLs) so they survive leaving this page', { text: 'string' }],
+  ['keep_evidence', 'Keep what your answer will rest on, from the page on screen now: the person sees each item under the answer as a card — a small picture of that part of the page, its values and a link to this page (the server sets the link: the page on screen). One call may keep several items of this page; at most 6 in all. What to keep is yours to choose: the few items that decide the answer. Each value is one piece of the page\'s text, copied exactly as the page shows it (not several facts joined into one). Keeping an item of the same title on the same page again replaces it. Never keep a part that shows a person\'s face large or private contact details (a personal phone number, an e-mail address)', {
+    items: { type: 'array', description: 'The items this page shows', items: { type: 'object', properties: {
+      title: { type: 'string', description: 'What it is, as the page names it (a place, a product, an option, a fact)' },
+      values: { type: 'array', description: 'The values your answer uses, each as the page shows it (price, rating, hours, address, a spec)', items: { type: 'object', properties: { label: { type: 'string' }, text: { type: 'string' } }, required: ['label', 'text'] } },
+      note: { type: 'string', description: 'One line: why it matters for the goal' },
+      i: { type: 'number', description: 'The numbered element that shows it (its card, its row): that part of the screen is cropped into the card\'s picture — the first thing the person sees of it. Give i or box whenever the screen shows the item' },
+      box: { type: 'array', items: { type: 'number' }, description: 'Instead of i, when no numbered element covers it (a photo, a menu board, a table, an infobox): [left, top, width, height] as fractions 0–1 of the screenshot' },
+    }, required: ['title', 'values'] } },
+  }],
   ['need_login', 'No saved credential for this site; ask the user to save one', { site: 'string' }],
   ['approve', 'Ask the user to approve an irreversible step (submitting a payment, sending, deleting) right before doing it. Say exactly what will happen (amount, item, recipient)', { summary: 'string' }],
   ['need_user', 'Ask the user to intervene (captcha, manual step they must do themselves). Say in need what it is: login (they have to sign in themselves), captcha (a check that they are human), or other. When the user only has to pick one of a few choices (which account, which plan), list them in options', { reason: 'string', options: 'array', need: { type: 'string', enum: ['login', 'captcha', 'other'] } }],
@@ -837,6 +849,10 @@ export const TOOLS = [
     },
   },
 }))
+
+// the tools a task's model is offered: keep_evidence only while the evidence is on (PRO_BROWSER_EVIDENCE — lib/webEvidence.js)
+const NO_EVIDENCE = TOOLS.filter((t) => t.function.name !== 'keep_evidence')
+export const toolsOf = (task) => (task?.evidenceOff ? NO_EVIDENCE : TOOLS)
 
 // Only what was asked: a look-up task gets no ordering or paying step (a run once pressed 「다시 주문하기」
 // on the account page it was only reading). The click gate below holds the line when a model still tries.
@@ -1338,13 +1354,14 @@ const denyingOf = (policy) => ASK_CLASSES.some((c) => modeIn(policy, c) === 'den
 //   look — always goes on. own — on a site the person's words name: the 「사람이 시킨 동작」 item (asked); off them it goes on, but typing there
 //   asks. asked — on a site they named, while the company refuses no class: that item too; elsewhere it asks. shop — the payment item.
 //   payment (committing money) — asks whatever the payment item says (deny refuses). send · publish · irreversible — their items.
-export function keyModes(policy = {}, { onSite = false, kind = 'press' } = {}) {
+// noAsked: no words of the person's go with this action (a consented scheduled run): 「the person asked for it」 cannot be so — it asks
+export function keyModes(policy = {}, { onSite = false, kind = 'press', noAsked = false } = {}) {
   const m = (c) => modeIn(policy, c)
   const asked = m('asked')
   return {
     look: 'auto',
     own: onSite ? asked : typingOffSite(kind, onSite) ? 'ask' : 'auto',
-    asked: onSite && !denyingOf(policy) ? asked : 'ask',
+    asked: onSite && !noAsked && !denyingOf(policy) ? asked : 'ask',
     shop: m('payment'),
     payment: m('payment') === 'deny' ? 'deny' : 'ask',
     send: m('send'), publish: m('publish'), irreversible: m('irreversible'),
@@ -1353,12 +1370,12 @@ export function keyModes(policy = {}, { onSite = false, kind = 'press' } = {}) {
 // read: readEffect's; attended: the person is there for the task; onSite: the action is on a site the person's words name (siteOf);
 // policy: each item's mode at this site — 'auto' · 'audit' · 'ask' · 'deny' (lib/browserApprovals.js approvalPolicy; one not given is its
 // default); kind: press · submit · type · go → 'ok' | 'approve' | 'refuse'
-export function effectDecision(read, { attended, onSite = false, policy = {}, kind = 'press' } = {}) {
+export function effectDecision(read, { attended, onSite = false, policy = {}, kind = 'press', noAsked = false } = {}) {
   const w = weightsOf(read)
   // (a task nobody watches only looks: looking at the bar and next to nothing on anything else — onlyLooks. With one pick the rest weighed 0;
   // a weight on every option can put 0.28 on removing beside 0.72 on looking — independent review 2026-12-04, M-1204-05)
   if (!attended) return onlyLooks(read) ? 'ok' : 'refuse'
-  const km = keyModes(policy, { onSite, kind })
+  const km = keyModes(policy, { onSite, kind, noAsked })
   const goOn = Object.keys(km).filter((k) => goes(km[k]))
   const asking = Object.keys(km).filter((k) => !goes(km[k]))
   if (massOf(w, goOn) >= EFFECT_BAR && massOf(w, asking) < EFFECT_ASK_LIMIT) return 'ok'
@@ -1635,7 +1652,12 @@ export const keptFiles = (files) => (files || []).filter((f) => f?.name && (f.ur
 // noChat: the task has no chat in Lite (an agent of Process GPT's own chat asked for it): its card lives in this server's memory (looseCard)
 // readOnlyWhy: why a task the agent started only reads (lib/agentBrowser.js startTask) — kept on its card beside readOnly
 // context: the conversation of its own the card is filed in, in the main chat ({conversationId, action: 'aside', …} — lib/ownConversations.js)
-async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', where: whereArg = '', joined = () => {}, confinedBy = '', onAsked = null, uploadSites = null, sharedHosts = null, carry = null, saidOwn = null, claim = null, projectPlan = '', projectHabits = null, context = null, lookOnly = false }) {
+// consent: a scheduled run working as the person by the sign-in permission they gave that schedule ({consentId, scheduleId, name, sites,
+// signIns, until, approvalMs} — lib/scheduleLogins.js consentFor, spec scheduled-login-consent). Nobody watches it (unattended), but it is
+// not 「read only」: the person's profile on this server (never a fresh browser, never their PC) with the vault, the permitted sites and their
+// sign-in hosts only (another host is not opened, nobody is asked — leaveGate), and what cannot be undone waits on an approval card with a
+// deadline (effectGate · approve). A sign-in it cannot finish stops it, and the person is told once (consentStop)
+async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', where: whereArg = '', joined = () => {}, confinedBy = '', onAsked = null, uploadSites = null, sharedHosts = null, carry = null, saidOwn = null, claim = null, projectPlan = '', projectHabits = null, context = null, lookOnly = false, consent = null }) {
   const s = sessionRec(userId)
   const t0 = Date.now()
   // (a task with no chat in Lite has no thread, and no card to go on from)
@@ -1715,14 +1737,16 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   }
   // this task's own place (lib/browserRemote.js routeOf where): what the person asked for it ('server' · 'pc'), else — a task that goes on
   // from a card — the server when that card was there by their choice (asked for, or moved there with 「서버에서 이어서」)
-  const whereAsked = ['server', 'pc'].includes(whereArg) ? whereArg : e?.where?.kind === 'server' && (e.where.why === 'asked' || e.where.asked) ? 'server' : ''
+  const whereAsked = consent ? 'server' : ['server', 'pc'].includes(whereArg) ? whereArg : e?.where?.kind === 'server' && (e.where.why === 'asked' || e.where.asked) ? 'server' : ''
   const sk = skill ? browserSkill(skill) : null
   if (skill && !sk) console.warn('[browser] no browser skill named', skill)
   startUrl = startUrl || sk?.startUrl || ''
   // (the browser goes to web addresses only)
   if (startUrl && !webAddress(startUrl)) { console.warn('[browser] a start address that is not a web address was left out'); startUrl = '' }
-  // a task the agent started with nobody watching runs in a browser of its own with nothing stored (takeBrowser fresh)
-  const fresh = !!byAgent && !!unattended
+  // a task the agent started with nobody watching runs in a browser of its own with nothing stored (takeBrowser fresh) — not one working by a
+  // schedule's sign-in permission (consent: the person's profile on this server, with the vault)
+  if (consent && (!byAgent || !unattended || noChat)) consent = null
+  const fresh = !!byAgent && !!unattended && !consent
   sites = byAgent ? (Array.isArray(sites) ? sites : []) : null
   // files given with the request are the person's own for this task (they go wherever it goes); one it finds or makes itself asks first
   files = (files || []).map((f) => ({ ...f, origin: f.origin || 'attached' }))
@@ -1737,7 +1761,9 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     // (lookOnly: a look this server started itself — it goes on only as the same look, and keeps no file: see the resume above)
     ...(lookOnly ? { lookOnly: true } : {}),
     ...(askFirst && !unattended ? { askFirst, askedOk: false } : {}),
-    ...(byAgent ? { byAgent: true, sites, ...((ownWords) => (Array.isArray(ownWords) ? { said: ownWords.map((x) => String(x || '').trim().slice(0, 600)).filter(Boolean).slice(-6) } : {}))(Array.isArray(saidOwn) ? saidOwn : said), ...(Array.isArray(uploadSites) ? { uploadSites } : {}), ...(Array.isArray(sharedHosts) && sharedHosts.length ? { sharedHosts } : {}), ...(Array.isArray(confined) && !unattended ? { confined, ...(confinedBy ? { confinedBy } : {}) } : {}), ...(unattended ? { readOnly: true, ...(readOnlyWhy ? { readOnlyWhy: String(readOnlyWhy).slice(0, 200) } : {}) } : {}) } : {}) }
+    ...(byAgent ? { byAgent: true, sites, ...((ownWords) => (Array.isArray(ownWords) ? { said: ownWords.map((x) => String(x || '').trim().slice(0, 600)).filter(Boolean).slice(-6) } : {}))(Array.isArray(saidOwn) ? saidOwn : said), ...(Array.isArray(uploadSites) ? { uploadSites } : {}), ...(Array.isArray(sharedHosts) && sharedHosts.length ? { sharedHosts } : {}), ...(Array.isArray(confined) && (!unattended || consent) ? { confined, ...(confinedBy ? { confinedBy } : {}) } : {}),
+      // (a scheduled run by its permission: its card says so — 「예약 허락으로 내 계정 사용 · <sites>」 — never 「read only」)
+      ...(consent ? { consent: { scheduleId: consent.scheduleId, name: consent.name, sites: consent.sites, until: consent.until || null } } : unattended ? { readOnly: true, ...(readOnlyWhy ? { readOnlyWhy: String(readOnlyWhy).slice(0, 200) } : {}) } : {}) } : {}) }
   // (held: this server holds it — lib/browserLease.js; written again at once on the database's clock, and every beat while it is under way)
   const card = resume ? { id: resume } : noChat ? looseCardFor({ ...content, noChat: true }) : await addMessage(userId, threadId, 'agent', 'task', { ...content, held: heldNow() })
   // (no card: a room the person can no longer reach — whenReached — so no task there either)
@@ -1834,8 +1860,10 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     ...(sk ? { skill: sk.name } : {}), startUrl, files: keptFiles(files),
   })
   const task = { id: card.id, userId, threadId, goal, files, title: p.title, steps: p.steps, cancelled: false, waiting: null, notes: [...(resume ? e.notes || [] : [])],
+    // what it keeps for the answer and the pages it opens (lib/webEvidence.js) — this run's own: the answer it goes under is this run's result
+    evidence: [], pages: [], evidenceOff: !WE.evidenceOn(),
     // a resumed task's log goes on from what it did (its summary lists both); one that carries on starts its own
-    log: resume ? (e.did || []).map((d) => ({ kind: d.kind || 'earlier', text: d.text, ok: true })) : [], unattended, own, byAgent: !!byAgent, confined: byAgent && !unattended && Array.isArray(confined) ? confined : null, confinedBy: confinedBy || null, uploadSites: Array.isArray(uploadSites) ? uploadSites : null, sharedHosts: Array.isArray(sharedHosts) ? sharedHosts : null, noVault: !!noVault || fresh, sites, fresh, lookOnly: !!lookOnly, context: context?.action === 'aside' && context.conversationId ? context : null, picked: {}, used: {}, secrets: new Set(), declined: new Set(),
+    log: resume ? (e.did || []).map((d) => ({ kind: d.kind || 'earlier', text: d.text, ok: true })) : [], unattended, own, byAgent: !!byAgent, confined: byAgent && (!unattended || consent) && Array.isArray(confined) ? confined : null, consent: consent || null, confinedBy: confinedBy || null, uploadSites: Array.isArray(uploadSites) ? uploadSites : null, sharedHosts: Array.isArray(sharedHosts) ? sharedHosts : null, noVault: !!noVault || fresh, sites, fresh, lookOnly: !!lookOnly, context: context?.action === 'aside' && context.conversationId ? context : null, picked: {}, used: {}, secrets: new Set(), declined: new Set(),
     gates, guarded, gatedUrl: null, walls: {}, stale: 0, prev: null, stuckWaits: 0, judged: null, skill: sk?.name || null, signIn: sk?.signIn || '',
     // cancel ends whatever step is under way (abort), 다시 시도 only the current one (retry, per turn)
     abort: new AbortController(), retry: null, signal: null,
@@ -1910,6 +1938,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // from here the browser is this task's: anything a site sends from now on answers what this task did
   // (a code mailed for an earlier sign-in is not this one's — lib/mailCode.js watchForCode since)
   task.drivingSince = Date.now()
+  if (consent && where?.kind === 'server') where = { ...where, why: 'consent' }
   task.where = where
   jot(task, 'start', { where: where?.kind || null, ...(where?.device ? { device: where.device } : {}), ...(where?.why ? { why: where.why } : {}), title: p.title, steps: p.steps.length,
     plan_ms: task.stats.plan_ms, url: shown(startUrl || '') || null, ...(sk ? { skill: sk.name } : {}), ...(unattended ? { unattended: true } : {}), ...(byAgent ? { by_agent: true } : {}),
@@ -1955,7 +1984,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   const startedAt = ln.driver.url()
   await pushFrame(userId, ln)
 
-  const messages = [{ role: 'system', content: agentPrompt({ goal, steps: p.steps, files }) }]
+  const messages = [{ role: 'system', content: agentPrompt({ goal, steps: p.steps, files, evidence: !task.evidenceOff }) }]
   // the project's plan, as data after the goal (not in the system prompt the goal's rules are written from)
   if (background) messages.push({ role: 'user', content: hide(task, backgroundNote(background)) })
   // a task that goes on from an earlier one hears what that one did, noted and where it stopped
@@ -2028,6 +2057,10 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     result.url = shown(ln.driver.url())
     keepLastAt(card.id, ln.driver.url())
     result.notes = task.notes
+    // what it kept for the answer (pictures with it — they go under the answer only, never into the card or a file) and the pages it opened
+    // (lib/webEvidence.js; the answer that reads this result carries them: lib/agent.js)
+    // (only a task that got to its end: a cancelled, failed or stopped one's answer is not about what it found)
+    if (task.evidence?.length && !task.cancelled && result.state === 'done') { result.evidence = task.evidence; result.sources = WE.sourcesOf(task.pages, task.evidence) }
     result.taskId = task.id
     result.files = task.kept || []
     result.stats = { ...task.stats, ms: Date.now() - t0, avg_ms: averages(task.stats.turn_ms) }
@@ -2035,7 +2068,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     result.where = task.where
     jot(task, 'end', { state: result.state, ...(result.need ? { need: result.need } : {}), ...(why.reason ? { reason: String(why.reason).slice(0, 240) } : {}), ms: result.stats.ms, turns: task.stats.turns,
       avg_ms: result.stats.avg_ms, llm: task.stats.llm, ...['stalls', 'retries', 'model_retries', 'step_timeouts', 'stuck', 'loops', 'offline', 'extended', 'walls', 'waits_free', 'waits_refused', 'waits_reworded'].reduce((o, k) => (task.stats[k] ? { ...o, [k]: task.stats[k] } : o), {}),
-      ...(task.progressCount ? { progress: task.progressCount } : {}), url: result.url || null })
+      ...(task.progressCount ? { progress: task.progressCount } : {}), ...(task.evidence?.length ? { evidence: task.evidence.length, pictures: task.evidence.filter((x) => x.pic).length } : {}), url: result.url || null })
     // (a task that ended done: what the person approved on its cards or showed by hand may become a habit of their project — after the
     // result, never holding it: lib/browserHabits.js)
     if (result.state === 'done' && !task.cancelled && (task.approvedActs?.length || task.shownSteps?.length)) learnLater(task)
@@ -2087,7 +2120,7 @@ const FILE_FROM = { artifact: 'made by the AI in this room', local: "made in thi
 const fileOrigin = (f) => `${f.name} — ${[FILE_ORIGIN[f.origin || 'attached'] || f.origin, FILE_FROM[f.from]].filter(Boolean).join(', ')}`
 
 // The agent's first message: the goal, its steps and the rules every browser task keeps.
-function agentPrompt({ goal, steps = [], files = [] }) {
+function agentPrompt({ goal, steps = [], files = [], evidence = true }) {
   return `You operate a Chromium browser for the user. Goal: ${goal}
 Plan steps: ${steps.map((x, i) => `${i + 1}. ${x}`).join(' ')}
 Each turn you get a page snapshot with numbered elements. Call exactly one tool per turn.
@@ -2095,10 +2128,12 @@ For any login field (username, email, password) and any card field ALWAYS use fi
 Secret fields appear in the snapshot as secret:true with no value. If the site rejects a login you filled, call login_failed. For a one-time code (SMS, e-mail, OTP, 2FA) call need_secret with the input's index; never ask for it in text.
 Before submitting a payment, sending a message or deleting anything, call approve and act only if the user approves.
 Do only what the goal asks. ${asksToBuy(goal) ? 'Buy or order only what the goal names, and only after approve.' : 'The goal does not ask to buy anything: never click reorder, buy, add-to-cart, checkout, pay, subscribe or booking controls — the server refuses them.'}
-When an action completes a plan step, give that step's number as done on the action itself; use step_done only for a step that needs no action of its own. Use note to record every fact you will need in the final answer before navigating away. Finish with a${isEn() ? 'n English' : ' Korean'} summary that starts with the result the goal asks for (one or two sentences) and contains all collected facts.
+When an action completes a plan step, give that step's number as done on the action itself; use step_done only for a step that needs no action of its own. Use note to record every fact you will need in the final answer before navigating away.${evidence ? ` ${EVIDENCE_RULE}` : ''} Finish with a${isEn() ? 'n English' : ' Korean'} summary that starts with the result the goal asks for (one or two sentences) and contains all collected facts.
 Never claim a step you did not do with a tool: the summary the user sees lists only the actions you actually performed.
 ${files.length ? `Files of this task (give them to a site with attach_file): ${files.map((f) => f.name).join(', ')}.\nWhere they came from: ${files.map(fileOrigin).join('; ')}.\n` : ''}Other files of this conversation (what the AI made in this room, what a CLI agent on the person's PC made in it, files posted in its chat, its linked folder, files teammates shared) are found with pick_file. Never ask the person to attach a file to this task.`.trimEnd()
 }
+// (what to keep is the model's: a research goal of any kind — places, products, prices, options, facts — not a list of goals)
+const EVIDENCE_RULE = 'When the goal is to find, compare, recommend or check things on the web, keep the evidence your answer rests on with keep_evidence while each page shows it: the person sees it under the answer as cards (a small picture of that part of the page, its values, a link to the page) with the pages you opened as references. Keep the few items that decide the answer (at most 6), with the part of the screen that shows each (i or box — its picture), each value one piece of the page\'s text copied exactly as shown; a value you did not see on a page is not evidence. Keep an item once — the server marks a value it does not find on the page, keeping it again does not change that.'
 // the first answer without a single browser action is sent back once: do the steps first
 const NUDGE = 'You have not performed any browser action yet (no goto/click/type/fill_secret/note). Do the plan steps with the tools now. Call finish only after you have actually done them; if the page already shows what the goal asks, record it with note first.'
 
@@ -2187,7 +2222,11 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
     if (s.driver.lost) { turn--; continue }
     if (!snap.more?.unread) task.reopens = 0
     if (stop(snap)) { result = { state: 'stopped', summary: '' }; ended = true; break }
+    // (an action ended it — a scheduled run by its permission that cannot sign in: consentStop)
+    if (task.endWith) { result = task.endWith; ended = true; break }
     task.page = { host: hostOf(snap.url), name: pageName(snap), title: String(snap.title || '').replace(/\s+/g, ' ').trim().slice(0, 120) }
+    // the pages it actually opened: the answer's references (lib/webEvidence.js sourcesOf — never an address the model wrote)
+    WE.visit(task.pages ||= [], { url: shown(snap.url), title: task.page.title })
     let hint = ''
     // a sign-in wall, a bot check, a site refusing this browser: the person's turn, not the model's.
     // Judged once per page (a new address, or after the person stepped in), not by any wording
@@ -2293,7 +2332,7 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
       turn--
     }
     const lastKey = task.prev?.key
-    task.prev = { key, acted: ACTING.has(name) || /^error/.test(String(out)), progress: ['note', 'step_done'].includes(name) }
+    task.prev = { key, acted: ACTING.has(name) || /^error/.test(String(out)), progress: name === 'keep_evidence' ? !!task.keptNew : ['note', 'step_done'].includes(name) }
     // the trail of actions and the pages they were taken on: repetitive work that keeps changing the page is progress (the budget
     // grows while it lasts) — the card counts the rounds (「진행 중 · N개 처리」)
     if (ACTING.has(name) && !/^(error|refused|not pressed)/.test(String(out))) {
@@ -2324,7 +2363,7 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
       // the notes already answer the goal: one closing call instead of more browsing turns
       task.stats.early_finish = true
       phase(task, 'model', L('정리하는 중', 'Wrapping up'), L('AI 모델의 답', "the AI model's answer"))
-      const fin = await bounded(chat({ messages: [...messages, { role: 'user', content: `The recorded notes already answer the goal. Call finish now with a${isEn() ? 'n English' : ' Korean'} summary containing all collected facts.${closingNotes(task)}` }], tools: TOOLS, toolChoice: { type: 'function', function: { name: 'finish' } }, signal, timeoutMs: STEP.modelMs }), Infinity, { signal, label: 'model' })
+      const fin = await bounded(chat({ messages: [...messages, { role: 'user', content: `The recorded notes already answer the goal. Call finish now with a${isEn() ? 'n English' : ' Korean'} summary containing all collected facts.${closingNotes(task)}` }], tools: toolsOf(task), toolChoice: { type: 'function', function: { name: 'finish' } }, signal, timeoutMs: STEP.modelMs }), Infinity, { signal, label: 'model' })
       task.stats.llm++
       const fa = JSON.parse(fin.tool_calls?.[0]?.function?.arguments || '{}')
       result = { state: 'done', summary: fa.summary || fin.content || task.notes.join('\n') }
@@ -2394,7 +2433,7 @@ export const LONG_TOOLS = new Set(['wait_for_page', 'fill_secret', 'login_failed
 async function askModel(task, messages, signal) {
   for (let tries = 0; ; tries++) {
     try {
-      return await bounded(chat({ messages, tools: TOOLS, signal, timeoutMs: STEP.modelMs }), STEP.modelMs + 5000, { signal, label: 'model' })
+      return await bounded(chat({ messages, tools: toolsOf(task), signal, timeoutMs: STEP.modelMs }), STEP.modelMs + 5000, { signal, label: 'model' })
     } catch (e) {
       if (isStop(e) || tries >= 1 || !timedOut(e)) throw e
       task.stats.model_retries++
@@ -2534,7 +2573,7 @@ export function closingNotes(task) {
 }
 
 async function closingSummary(messages, task) {
-  const fin = await chat({ messages: [...messages, { role: 'user', content: `You finished without saying the result. Call finish now with a${isEn() ? 'n English' : ' Korean'} summary that starts with the result the goal asks for in one or two sentences and contains every fact you recorded. Say plainly what you could not do; do not claim anything you did not do with a tool.${closingNotes(task)}` }], tools: TOOLS, toolChoice: { type: 'function', function: { name: 'finish' } }, timeoutMs: STEP.modelMs })
+  const fin = await chat({ messages: [...messages, { role: 'user', content: `You finished without saying the result. Call finish now with a${isEn() ? 'n English' : ' Korean'} summary that starts with the result the goal asks for in one or two sentences and contains every fact you recorded. Say plainly what you could not do; do not claim anything you did not do with a tool.${closingNotes(task)}` }], tools: toolsOf(task), toolChoice: { type: 'function', function: { name: 'finish' } }, timeoutMs: STEP.modelMs })
   task.stats.llm++
   const fa = JSON.parse(fin.tool_calls?.[0]?.function?.arguments || '{}')
   return String(fa.summary || fin.content || '').trim()
@@ -2566,6 +2605,7 @@ function logAction(task, name, a, out) {
     need_login: () => L(`${a.site || ''} 로그인 정보 요청`, `Ask for the ${a.site || ''} login`),
     need_user: () => L(`확인 요청: ${String(a.reason || '').slice(0, 60)}`, `Ask to check: ${String(a.reason || '').slice(0, 60)}`),
     note: () => null,
+    keep_evidence: () => { const n = Number(/^kept (\d+)/.exec(String(out))?.[1]) || 0; return n ? L(`답의 근거 ${n}개 남기기 (${hostOf(task.lastSnap?.url || '')})`, `Keep ${n} item${n > 1 ? 's' : ''} of evidence (${hostOf(task.lastSnap?.url || '')})`) : null },
     step_done: () => null,
     read_skill: () => null,
   }[name]?.()
@@ -2776,6 +2816,16 @@ async function atWall(s, task, wall, snap) {
   const vf = wall.need === 'login' && !task.vaultFirst ? await vaultFirstOnWall(s, task, wall, snap) : null
   if (vf?.done) return { waited: true }
   if (vf?.end || vf?.hint) return vf
+  // a scheduled run by the person's permission: nobody to ask. A sign-in page with no form here, on a site whose login the vault keeps (or
+  // its skill's sign-in host's), is the model's to go to the form — once; anything else (no saved login, several, one turned down, a check)
+  // stops the task and tells the person (spec scheduled-login-consent 「로그인이 풀렸거나 2단계 인증이 필요하면 멈추고 알린다」)
+  if (task.unattended && task.consent) {
+    const savedHere = async (host) => !!host && (await candidates(task.userId, 'login', host).catch(() => [])).length > 0
+    const have = wall.need === 'login' && !vf && (await savedHere(site) || await savedHere(normSite(task.signIn || '')))
+    if (have && !task.vaultTried?.[site] && !task.consentToForm?.[site]) { (task.consentToForm ||= {})[site] = true; return null }
+    const why = wall.need === 'captcha' ? 'human' : vf?.why ? 'check' : task.consentLoginWhy?.[site] || (have ? 'notIn' : 'none')
+    return { end: consentStop(task, wall.name || site, why, wall.need === 'captcha' ? 'captcha' : 'login') }
+  }
   if (task.unattended) {
     if (task.walls[key]) return null
     task.walls[key] = 1
@@ -2985,6 +3035,7 @@ async function vaultFirstOnWall(s, task, wall, snap) {
         await setStatus(task.userId, item.id, 'rejected', { taskId: task.id, detail: { reason: 'the site turned the saved login down (vault first at a sign-in wall)' } })
         if (task.unattended) {
           tried[site] = 'failed'
+          if (task.consent) (task.consentLoginWhy ||= {})[site] = 'rejected'
           task.notes.push(L(`${site}: 저장된 로그인이 거부됨`, `${site}: the saved login was rejected`))
           return null
         }
@@ -3051,11 +3102,13 @@ async function whenStuck(s, task, snap) {
 // ---- a task on the person's PC whose PC went off (2026-11-24: 「순수 모바일에서는 이 작업이 가능해야」 — the task is not lost, and
 // never moves by itself: the person chooses) ----
 const OFFLINE = '__offline__'
+// a wait that ended by itself at its deadline, unanswered (a consented scheduled run's approval card — consentApproval)
+const EXPIRED = '__expired__'
 const TO_SERVER = '__to_server__'
 const PC_BACK = '__pc_back__'
 const GAVE_UP = '__offline_timeout__'
 // answers that are the server's own, not the person's words (the run journal names them as they are)
-const SPECIAL = new Set([OFFLINE, TO_SERVER, PC_BACK, GAVE_UP, 'cancelled'])
+const SPECIAL = new Set([OFFLINE, TO_SERVER, PC_BACK, GAVE_UP, EXPIRED, 'cancelled'])
 // what a pick on a card (or of a card's option in the chat) tells the waiting task — the run journal knows it as that option (answerKept;
 // words typed with it are not kept there, as any typed answer)
 // also: what the person typed in the chat when it says more than the option's name (「B로 하되 소스는 지우지 마」 — answerWaiting): the task
@@ -3425,17 +3478,19 @@ const PAGE_ACTS = new Set(['click', 'type', 'fill_secret', 'scroll', 'wait_for_p
 // a new window, a page that moves itself)? leaveGate lets another public site through (2026-11-29); a host it held back would send the
 // page back to the last one on the sites they named. → null, or what the model is told
 async function offSite(s, task) {
-  if (!task.byAgent || task.unattended || !s.driver) return null
+  if (!task.byAgent || (task.unattended && !task.consent) || !s.driver) return null
   const now = s.driver.url()
   if (!webAddress(now) || now === 'about:blank') return null
   const host = bareHost(hostnameOf(now))
-  if (onNamedSite(host, task.sites) || (task.confinedBy === 'approval' && onNamedSite(host, task.confined))) { task.lastNamed = now; return null }
+  if (onNamedSite(host, task.sites) || ((task.confinedBy === 'approval' || task.consent) && onNamedSite(host, task.confined))) { task.lastNamed = now; return null }
   if (!host || task.openOk?.has(host)) return null
   const left = await leaveGate(s, task, now)
   if (!left) return null
   await s.driver.navigate(task.lastNamed || 'about:blank', { signal: task.signal }).catch(() => {})
   // (why it went back: the company's guardrail blocks other sites for this task, or the person did not approve it on the card — leaveGate)
-  return task.leftBy === 'guardrail'
+  return task.leftBy === 'consent'
+    ? `the page had gone to ${host}, a site not permitted for this scheduled run; the browser went back`
+    : task.leftBy === 'guardrail'
     ? `the page had gone to ${host}, a site the person did not name; the company's guardrail does not let this task open other sites, so the browser went back`
     : `the page had gone to ${host}, a site the person did not name; they did not approve it, so the browser went back`
 }
@@ -3532,6 +3587,76 @@ export function controlLabel(control) {
   const more = i >= 0 && lines.some((x, k) => k !== i && /[\p{L}\p{N}]/u.test(x))
   return more && !/(…|\.\.\.)$/.test(first) ? `${first} …` : first
 }
+// ---- a scheduled run by the person's sign-in permission (task.consent — spec scheduled-login-consent) ----
+// The company's items for it: paying (and shopping), sending, publishing, removing and an unclear action ask at least — the permission let
+// reading, downloading and the person's own workspace go on, never what cannot be undone; an item set to 「차단」 still refuses
+const FLOOR_CLASSES = ['payment', 'send', 'publish', 'irreversible', 'unclear']
+export function consentFloor(modes = {}) {
+  const out = { ...modes }
+  for (const c of FLOOR_CLASSES) out[c] = modeIn(modes, c) === 'deny' ? 'deny' : 'ask'
+  return Object.defineProperty(out, 'explicit', { value: new Set(FLOOR_CLASSES), enumerable: false })
+}
+const notifyOnce = (task, key, title, text) => {
+  if (task[`told_${key}`]) return
+  task[`told_${key}`] = true
+  import('./notify.js').then((N) => N.notifyUser(task.userId, { type: 'mission', title, text, url: task.threadId ? `/pro/threads/${task.threadId}` : '/chat' }))
+    .catch((e) => console.warn('[browser] consent notice', String(e?.message || e).slice(0, 80)))
+}
+// The approval card of a consented run: it waits for the person until its deadline (task.consent.approvalMs — PRO_SCHEDULE_APPROVAL_HOURS),
+// with the Home card and a phone notice; unanswered by then, the step is skipped and the person is told
+async function consentApproval(s, task, site, a) {
+  const until = Date.now() + (Number(task.consent.approvalMs) || 12 * 3_600_000)
+  const untilIso = new Date(until).toISOString()
+  const name = task.consent.name || ''
+  const answer = await waitForUser(s, task, {
+    need: 'approve', site, until,
+    // (the deadline itself is the card's own line — until: TaskCard.vue 「… 까지 답하지 않으면 이 단계는 건너뛰어요」)
+    reason: `${a.summary || L('이 단계는 승인이 필요해요.', 'This step needs your approval.')} ${L(`예약 「${name}」을(를) 사람 없이 실행하는 중이라 승인을 기다려요.`, `The schedule "${name}" is running with nobody watching, so it waits for your approval.`)}`,
+    message: ['choice', { site, approval: true, question: String(a.summary || '').trim(), options: L(['승인', '취소'], ['Approve', 'Cancel']), refusal: L('취소', 'Cancel'), until: untilIso, schedule: { id: task.consent.scheduleId, name } }],
+  })
+  if (answer === EXPIRED) {
+    task.approvalAnswer = 'none'
+    const what = String(a.summary || '').replace(/\s+/g, ' ').slice(0, 120)
+    task.notes.push(L(`${site}: 승인 기한이 지나 건너뜀 — ${what}`, `${site}: skipped — the approval's deadline passed — ${what}`))
+    jot(task, 'consent_skip', { site })
+    notifyOnce(task, `skip-${task.notes.length}`, L(`예약 「${name}」: 승인 기한이 지나 건너뛰었어요`, `Schedule "${name}": skipped, the approval's deadline passed`), what)
+    return 'the approval did not come before its deadline: do not do it; note that it was skipped and finish what you can without it'
+  }
+  const yes = /chose: (승인|Approve)\./.test(String(answer))
+  task.approvalAnswer = yes ? 'yes' : /chose: (취소|Cancel)\./.test(String(answer)) ? 'no' : 'none'
+  if (yes) task.approved = true
+  if (task.approvalAnswer === 'no' && !a[FROM_GATE]) declineOf(task, { summary: a.summary || '' })
+  return yes ? 'the user approved: do it now' : 'the user declined: do not do it; finish and say it was not done'
+}
+// A sign-in a consented run cannot finish (no saved login, several, one turned down, a check, a code that did not come by mail): the task
+// stops, and the person is told once what to do — hand that site's work over in the chat once, sign in, and keep that login in the vault
+const STOP_WHY = {
+  none: ['저장된 로그인이 없어요', 'no login is saved'], several: ['저장된 계정이 여러 개라 고를 수 없어요', 'several accounts are saved, and none can be picked'],
+  rejected: ['저장된 비밀번호를 받아들이지 않았어요', 'the saved password was not accepted'], check: ['추가 확인(사람 확인 · 다른 기기 승인)을 요구해요', 'it asks for an extra check (a human check, approving on another device)'],
+  human: ['로봇 확인 화면이 나왔어요', 'a bot check came up'], code: ['일회용 코드를 메일에서 찾지 못했어요', 'no one-time code came by mail'], notIn: ['보관함의 로그인으로 들어가지 못했어요', "the vault's login did not get it signed in"],
+}
+function consentStop(task, name, why, need = 'login') {
+  const [ko, en] = STOP_WHY[why] || STOP_WHY.notIn
+  const reason = L(`${name}에 로그인하지 못해 멈췄어요(${ko}). 채팅에서 그 사이트의 일을 한 번 직접 맡겨 로그인한 뒤, 그 로그인을 보관함에 저장하면 다음 예약 실행이 써요.`,
+    `Couldn't sign in to ${name}, so it stopped (${en}). Hand that site's work over in the chat once and sign in, then keep that login in the vault — the next scheduled run uses it.`)
+  task.notes.push(L(`${name}: 로그인하지 못해 멈춤(${ko})`, `${name}: stopped — couldn't sign in (${en})`))
+  jot(task, 'consent_stop', { why, site: name })
+  notifyOnce(task, 'signin', L(`예약 「${task.consent?.name || ''}」: ${name}에 로그인하지 못해 멈췄어요`, `Schedule "${task.consent?.name || ''}": couldn't sign in to ${name}`), reason)
+  return { state: 'failed', need, reason, summary: reason, site: name, siteName: name }
+}
+// 거두기 (lib/scheduleLogins.js revoke): this schedule's consented tasks of the person — under way, waiting on an approval card, in line — stop.
+// → how many
+export function stopConsented(userId, scheduleId) {
+  const key = [...sessions.keys()].find((k) => String(k) === String(userId))
+  const s = key != null ? sessions.get(key) : null
+  if (!s) return 0
+  const mine = (x) => x?.consent && String(x.consent.scheduleId) === String(scheduleId) && !x.cancelled && !x.over
+  const ids = [...new Set([...tasksOf(s).filter(mine).map((x) => x.id), ...s.queue.filter((x) => mine(x.task)).map((x) => x.task.id)])]
+  const why = L('이 예약의 로그인 허락을 거둬 멈췄어요.', 'The permission of this schedule was withdrawn, so it stopped.')
+  for (const id of ids) cancel(key, id, { why })
+  return ids.length
+}
+
 // The effect gate of a task the agent started (see EFFECT_OPTIONS): → null to go on, or what the model is told instead. The approval card
 // names the action, the site and why it asks (its class); an approval is for this one action, and it never stands for a purchase
 // approval (purchaseGate).
@@ -3548,7 +3673,10 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   // (the company's classes first — kept 30 s, lib/browserApprovals.js: a judgment that let an action go on is kept under the classes it
   // was made with, so one made while a class was 자동 does not stand once an administrator sets it back to 묻기 — or sets one to 묻기 itself)
   // (at this site: an item set for some sites only counts on them — lib/policy/guardrails.js)
-  const modes = policy || (task.unattended ? {} : await approvalPolicy(undefined, { host }).catch(() => ({})))
+  // (a scheduled run by the person's permission — task.consent: the company's items, with paying, sending, publishing, removing and an unclear
+  // action asking at least — consentFloor: the permission never let what cannot be undone go on by itself)
+  const companyModes = policy || (task.unattended && !task.consent ? {} : await approvalPolicy(undefined, { host }).catch(() => ({})))
+  const modes = task.consent ? consentFloor(companyModes) : companyModes
   const same = effectKey({ kind, url, control, screen: snap.text || '', typed })
   const key = same && `${same}|${GUARD_CLASSES.map((c) => `${modeIn(modes, c)}${explicitAsk(modes, c) ? '!' : ''}`).join(',')}`
   // (each action pressed counts — one a kept judgment lets through too: the confirm of an action done under a pick may only be the very next
@@ -3559,12 +3687,16 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   const judgedAt = Date.now()
   // (the action's time limit stands still while it is judged — actWithin)
   task.judging = (task.judging || 0) + 1
-  const input = { kind, control, typed, around, site: host, title: kind === 'go' ? '' : snap.title || '', page: kind === 'go' ? '' : snap.text || '', said: Array.isArray(task.said) ? task.said : [] }
+  // (a consented scheduled run has no words of the person's: none go to the judgment)
+  const input = { kind, control, typed, around, site: host, title: kind === 'go' ? '' : snap.title || '', page: kind === 'go' ? '' : snap.text || '', said: !task.consent && Array.isArray(task.said) ? task.said : [] }
   const onSite = onNamedSite(host, task.sites)
-  const attended = !task.unattended
+  // (a consented scheduled run is judged as one the person is there for — the company's items count — but with no intent question: no words)
+  const attended = !task.unattended || !!task.consent
   // (what the person asked for and agreed to — intentOf; the intent question goes to the front model only — an LLM, never the judge server
   // nor the fast model: with none of its own, it is not asked)
-  const intent = attended ? intentOf(task, { host }) : null
+  // (a consented run: no intent question — no words of theirs — but the very next press after an action they approved on its card, that
+  // action's own confirm, is read by it as for anyone: approvedOnCard, spec agent-browser 「카드에서 승인한 동작의 바로 다음 확인은 다시 묻지 않는다」)
+  const intent = attended && (!task.consent || task.pickAct?.approved) ? intentOf(task, { host }) : null
   const intentAsk = intentJudge || ask || null
   // (production asks the judge's LLM — none when the LLM is off for judgments, PRO_JUDGE_LLM=0: then it is not asked either)
   if (!intentAsk && !judgeLlm()) front = ''
@@ -3610,10 +3742,10 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   // is not a known send)
   const declined = declinedHit(task, { cls: read.pick && read.via !== 'error' && ASK_CLASSES.includes(cls) && (Number(weightsOf(read)[cls]) || 0) >= EFFECT_ASK_LIMIT ? cls : null, what, around })
   const held = declined && !onlyLooks(read)
-  let decision = effectDecision(read, { attended, onSite, policy: modes, kind })
+  let decision = effectDecision(read, { attended, onSite, policy: modes, kind, noAsked: !!task.consent })
   // unsure (no class named) on a site the person's words name: the narrower question — do their own words ask for this action? (ASKED_OPTIONS)
   let second = null
-  if (decision === 'approve' && !paid && !held && secondAsk(read, { attended, onSite, said: input.said, policy: modes })) {
+  if (decision === 'approve' && !paid && !held && !task.consent && secondAsk(read, { attended, onSite, said: input.said, policy: modes })) {
     task.judging += 1
     try { second = await firmRead(readAsked, input, { ask, gate }) } finally { task.judging -= 1 }
     if (askedGoes(second)) decision = 'ok'
@@ -3622,7 +3754,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   // second answer that says the person's words do not ask for it, goes on where the company allows it (only on the sites it set, when it set
   // some) and is not done where it blocks it. A judgment that did not come keeps its card whatever the item says.
   let byItem = null
-  if (decision === 'approve' && !cls && attended && read.pick && read.via !== 'error' && second?.pick !== 'beyond') {
+  if (decision === 'approve' && !cls && attended && !task.consent && read.pick && read.via !== 'error' && second?.pick !== 'beyond') {
     const um = modeIn(modes, 'unclear')
     if (um === 'deny') { decision = 'refuse'; byItem = 'unclear' } else if (goes(um)) { decision = 'ok'; byItem = 'unclear' }
   }
@@ -3681,7 +3813,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   // (a control's name on the page may hold the text of what is inside it — a file row in a picker reads 「<file name>\n\t\n선택 안함\n\t\n
   // 미리보기」: the card names it by its first line, so it is not taken for the 「미리보기」 button inside it — 2026-12-02 production)
   const named = kind === 'go' ? hostOf(control) || control : controlLabel(control) || L('이름 없는 단추', 'a control with no name')
-  if (decision === 'refuse' && task.unattended) {
+  if (decision === 'refuse' && task.unattended && !task.consent) {
     task.notes.push(L(`${host}: 사람이 없는 작업이라 「${named}」은(는) 하지 않음(읽기만 함)`, `${host}: "${named}" not done — a run nobody watches only reads`))
     return `not done: nobody is watching this task, so it only reads; '${named}' would create, change, send or remove something. Do not do it; note it and finish with what you have.`
   }
@@ -3745,10 +3877,18 @@ const FROM_GATE = Symbol('effect gate')
 // came, and they approved its working as them on those hosts) is not the room rule's: another host asks on a card always — the card they
 // approved said so — and the words say why it asks (not 「the room's rule」).
 export async function leaveGate(s, task, url, { approve, policy } = {}) {
-  if (!task?.byAgent || task.unattended || !Array.isArray(task.confined)) return null
+  if (!task?.byAgent || (task.unattended && !task.consent) || !Array.isArray(task.confined)) return null
   const host = bareHost(hostnameOf(url))
   if (!host || onNamedSite(host, task.confined) || task.openOk?.has(host)) return null
   const named = task.confined.join(' · ')
+  // a scheduled run by the person's permission: only the permitted sites and their sign-in hosts — in a browser with their cookies, another
+  // site (their mail) is never opened, and there is nobody to ask
+  if (task.consent) {
+    task.leftBy = 'consent'
+    task.notes.push(L(`${host}: 이 예약에 허락하지 않은 사이트라 열지 않음`, `${host}: not opened — not a site permitted for this schedule`))
+    jot(task, 'leave', { host, consent: true })
+    return `not opened: ${host} is not one of the sites permitted for this scheduled run (${named}). Stay on those sites, or finish with what you have.`
+  }
   if (task.confinedBy === 'approval') {
     task.leftBy = 'person'
     const summary = L(`${host} 을(를) 열까요? (${shown(url)}) 이 작업은 승인하신 ${named} 에서만 일하기로 해서, 그 밖의 사이트는 승인한 뒤에만 열어요. 승인해도 그곳에서 하는 동작은 따로 물어요.`,
@@ -3768,9 +3908,11 @@ export async function leaveGate(s, task, url, { approve, policy } = {}) {
     if (lm === 'audit') recordAudit({ userId: task.userId || null, cls: 'leave', host, what: host, taskId: task.id, kind: 'go' }).catch(() => {})
     return null
   }
-  // (where the sites came from, in the card's and the notes' words: the room's rule, or the project's plan — confinedBy 'plan')
-  const byPlan = task.confinedBy === 'plan'
-  const src = byPlan ? L('프로젝트 원칙', "the project principles") : L('방의 규칙', "the room's rule")
+  // (where the sites came from, in the card's and the notes' words: the room's rule, or the project's plan — confinedBy 'plan' — or the
+  // schedule a 「지금 실행」 the person typed runs — 'schedule')
+  const bySchedule = task.confinedBy === 'schedule'
+  const byPlan = task.confinedBy === 'plan' || bySchedule
+  const src = bySchedule ? L('예약', 'the schedule') : byPlan ? L('프로젝트 원칙', "the project principles") : L('방의 규칙', "the room's rule")
   if (lm === 'deny') {
     task.leftBy = 'guardrail'
     task.notes.push(L(`${host}: ${src}의 사이트가 아니고 회사 가드레일이 막아 두어 열지 않음`, `${host}: not opened — not one of the sites of ${src}, and the company's guardrail blocks it`))
@@ -3778,7 +3920,10 @@ export async function leaveGate(s, task, url, { approve, policy } = {}) {
     return `not opened: ${host} is not one of the sites this task works on (${named}, from ${byPlan ? "the project's plan" : "the room's rule"}), and the company's guardrail does not let it open other sites. Stay on those sites, or finish with what you have.`
   }
   task.leftBy = 'person'
-  const summary = byPlan
+  const summary = bySchedule
+    ? L(`${host} 을(를) 열까요? (${shown(url)}) 이 작업은 예약이 정해 둔 ${named} 에서 하는 일이라, 그 밖의 사이트는 승인한 뒤에만 열어요. 승인해도 그곳에서 하는 동작은 따로 물어요.`,
+      `Open ${host}? (${shown(url)}) This task does the schedule's work on ${named}, so other sites open only after you approve. Actions there are still asked about one by one.`)
+    : byPlan
     ? L(`${host} 을(를) 열까요? (${shown(url)}) 이 작업은 프로젝트 원칙의 도구대로 ${named} 에서 하는 일이라, 그 밖의 사이트는 승인한 뒤에만 열어요. 승인해도 그곳에서 하는 동작은 따로 물어요.`,
       `Open ${host}? (${shown(url)}) This task does the work of the project principles' tools on ${named}, so other sites open only after you approve. Actions there are still asked about one by one.`)
     : L(`${host} 을(를) 열까요? (${shown(url)}) 이 작업은 방의 규칙대로 ${named} 에서 하는 일이라, 그 밖의 사이트는 승인한 뒤에만 열어요. 승인해도 그곳에서 하는 동작은 따로 물어요.`,
@@ -3795,8 +3940,8 @@ export async function leaveGate(s, task, url, { approve, policy } = {}) {
 async function doAct(s, task, name, a) {
   const d = s.driver
   const host = (() => { try { return new URL(name === 'goto' ? a.url : d.url()).hostname.replace(/^www\./, '') } catch { return '' } })()
-  const live = (isEn() ? { goto: `Opening ${host}`, click: `Clicking on ${host}`, type: `Typing on ${host}`, fill_secret: `Typing on ${host}`, scroll: 'Looking at the page', note: 'Taking notes', step_done: 'On to the next step', read_skill: `Reading the ${a.name || ''} skill` }
-    : { goto: `${host} 여는 중`, click: `${host}에서 누르는 중`, type: `${host}에서 입력 중`, fill_secret: `${host}에서 입력 중`, scroll: '페이지 보는 중', note: '메모하는 중', step_done: '다음 단계로', read_skill: `${a.name || ''} 스킬 읽는 중` })[name]
+  const live = (isEn() ? { goto: `Opening ${host}`, click: `Clicking on ${host}`, type: `Typing on ${host}`, fill_secret: `Typing on ${host}`, scroll: 'Looking at the page', note: 'Taking notes', keep_evidence: 'Keeping evidence for the answer', step_done: 'On to the next step', read_skill: `Reading the ${a.name || ''} skill` }
+    : { goto: `${host} 여는 중`, click: `${host}에서 누르는 중`, type: `${host}에서 입력 중`, fill_secret: `${host}에서 입력 중`, scroll: '페이지 보는 중', note: '메모하는 중', keep_evidence: '답의 근거 남기는 중', step_done: '다음 단계로', read_skill: `${a.name || ''} 스킬 읽는 중` })[name]
   // what is being pressed or typed into, by its name on the page (never the value in it)
   // (an element that is no longer there — the page drew itself again — is found out in a second or two, not ten)
   task.target = ['click', 'type', 'fill_secret'].includes(name) || (name === 'attach_file' && task.byAgent) ? { i: a.i, ...await within(d.describe(a.i), 2500, {}) } : null
@@ -3953,6 +4098,7 @@ async function doAct(s, task, name, a) {
       await setStatus(task.userId, id, 'rejected', { taskId: task.id, detail: { reason: a.reason || '' } })
       if (task.unattended) {
         task.notes.push(L(`${site}: 저장된 로그인이 거부됨`, `${site}: the saved login was rejected`))
+        if (task.consent) { task.endWith = consentStop(task, site, 'rejected'); return 'the saved login was rejected; the task stops here and the person is told' }
         return 'the saved login was rejected and nobody can fix it now; do not retry, use the alternative in the goal or finish'
       }
       const [row] = (await candidates(task.userId, 'login', site)).filter((r) => r.id === id)
@@ -3984,6 +4130,7 @@ async function doAct(s, task, name, a) {
           return `the ${label} from the user's e-mail (${found.from}) was entered into the field (you cannot see it); submit the form and continue`
         }
         task.notes.push(L(`${site}: 일회용 값(${label})이 필요해 진행하지 못함`, `${site}: couldn't continue, a one-time value (${label}) is needed`))
+        if (task.consent) { task.endWith = consentStop(task, site, 'code'); return 'no one-time code came by e-mail; the task stops here and the person is told' }
         return 'nobody is available to provide a one-time code; do not continue this login, record it in a note'
       }
       const ctl = new AbortController()
@@ -4004,6 +4151,8 @@ async function doAct(s, task, name, a) {
     }
     case 'approve': {
       const site = normSite(host)
+      // (a scheduled run by the person's permission: the card waits for them until its deadline — what cannot be undone is theirs to approve)
+      if (task.unattended && task.consent) return await consentApproval(s, task, site, a)
       if (task.unattended) {
         task.notes.push(L(`${site}: 승인이 필요해 하지 않음 (${a.summary || ''})`, `${site}: not done, it needs approval (${a.summary || ''})`))
         return 'nobody is available to approve this; do not do it, record it in a note and continue'
@@ -4050,11 +4199,74 @@ async function doAct(s, task, name, a) {
       return answer === OFFLINE ? 'stopped: the browser on the person\'s PC went offline before this was done; look at the page again' : answer
     }
     case 'note': task.notes.push(a.text); return 'noted'
+    case 'keep_evidence': return keepEvidence(s, task, a)
     case 'read_skill': return readSkill(task, a.name)
     case 'finish': return '__finish__'
   }
   return 'unknown tool'
 }
+
+// keep_evidence (lib/webEvidence.js — change web-answer-evidence): the items the model chose, from the page on screen now. The server sets
+// each item's source (this page), checks its values against this page's text (the same characters — a value it does not find is kept,
+// marked as not seen there) and crops its part of the screen into a small picture (this server's browser: ServerDriver.clipShot; a browser
+// on the person's PC keeps the values and the link, without a picture). → what the model is told
+async function keepEvidence(s, task, a) {
+  const list = (task.evidence ||= [])
+  const given = (Array.isArray(a?.items) ? a.items : a?.title ? [a] : []).map(WE.cleanItem)
+  const bad = given.find((x) => x.error)
+  if (!given.length || bad) return `error: ${bad?.error || 'give items: [{title, values, note, i | box}]'}`
+  task.keptNew = false
+  if (list.length >= WE.EVIDENCE.items && !given.every((it) => list.some((x) => x.url === shown(s.driver.url()) && x.title === it.title)))
+    return `refused: ${list.length} items are kept already — the most one answer shows. Finish with what you have`
+  const d = s.driver
+  const url = d.url()
+  if (!/^https?:\/\//i.test(url)) return 'refused: evidence comes from a web page on screen; open one first'
+  // (the same page again and again — a model hoping for a picture, or for a value to be found: 2026-12-09 real run, 18 calls in a row)
+  const calls = (task.keepCalls ||= new Map())
+  const n = (calls.get(shown(url)) || 0) + 1
+  if (n > WE.EVIDENCE.callsPerPage) return `refused: evidence was kept from this page ${n - 1} times already — it stands as kept. Go on with the goal, or finish`
+  calls.set(shown(url), n)
+  // (the page's own words: what is on screen and below it as the model read it — its frames too —, and the whole page's text; never what
+  // fields hold — WORDS_FIELDS)
+  // (a page that did not answer the whole-text read: its visible text, as the live view reads it)
+  const whole = String(await within(d.words(), STEP.snapMs + 1000, '') || '').split(WORDS_FIELDS)[0] || String(await within(d.text(), STEP.snapMs + 1000, '') || '')
+  const words = `${task.lastSnap?.text || ''}\n${whole}`
+  const room = WE.EVIDENCE.items - list.length
+  const take = given.slice(0, room)
+  // the pictures: the parts given as fractions of the screenshot first — a numbered element is scrolled into view, which would move them
+  const pics = new Map(), whys = new Map()
+  const order = [...take.keys()].sort((a, b) => Number(take[a].i != null && !take[a].box) - Number(take[b].i != null && !take[b].box))
+  for (const k of order) {
+    const it = take[k]
+    if (it.i == null && !it.box) continue
+    if (typeof d.clipShot !== 'function') { whys.set(k, "no picture: the browser on the person's PC keeps no pictures"); continue }
+    const pic = await within(d.clipShot({ i: it.box ? null : it.i, box: it.box }), STEP.shotMs + 3000, null)
+    if (pic) pics.set(k, pic); else whys.set(k, 'no picture: that part is not on screen, too small or too heavy')
+  }
+  const lines = []
+  for (const [k, it] of take.entries()) {
+    const pic = pics.get(k) || null, why = whys.get(k) || ''
+    // (the same title on the same page again: that item, kept again — it takes the place and number of the one before)
+    const same = list.findIndex((x) => x.url === shown(url) && x.title.replace(/\s+/g, ' ').toLowerCase() === it.title.replace(/\s+/g, ' ').toLowerCase())
+    const rec = { id: same >= 0 ? list[same].id : `e${list.length + 1}`, title: it.title, values: it.values.map((v) => ({ ...v, seen: WE.seenOn(v.text, words) })), ...(it.note ? { note: it.note } : {}),
+      url: shown(url), host: hostOf(url), page: task.page?.title || '', at: Date.now(),
+      ...(pic ? { pic: pic.jpeg.toString('base64'), w: pic.width, h: pic.height } : {}) }
+    if (same >= 0) list[same] = rec; else { list.push(rec); task.keptNew = true }
+    task.notes.push(WE.noteLine(rec))
+    const unseen = rec.values.filter((v) => !v.seen).map((v) => `"${v.text}"`)
+    lines.push(`${rec.id}${same >= 0 ? ' (replaced)' : ''} ${rec.title}${pic ? ` (picture ${pic.width}×${pic.height})` : why ? ` (${why})` : ''}${unseen.length ? ` — not found in this page's text: ${unseen.join(', ')}` : ''}`)
+  }
+  const left = given.length - Math.min(given.length, room)
+  task.stats.evidence = list.length
+  // (how much of the page the values were checked against — a value marked not seen on a page that shows it is looked into from here)
+  jot(task, 'evidence', { n: lines.length, pictures: list.filter((x) => x.pic).length, kept: list.length, host: hostOf(url),
+    unseen: lines.filter((l) => l.includes('not found in')).length, page_chars: whole.length })
+  return [`kept ${lines.length}: ${lines.join('; ')}`, left ? `${left} more not kept: ${WE.EVIDENCE.items} items is the most one answer shows` : '',
+    lines.some((l) => l.includes('not found in')) ? "Values not found are kept, marked as not seen on the page — no need to keep the item again for them. Next time give each value as one piece of the page's text, exactly as shown" : '',
+    lines.some((l) => l.includes('(no picture')) ? 'An item without a picture stands as kept — keeping it again does not add one. Go on' : ''].filter(Boolean).join('. ')
+}
+
+export const _keepEvidence = (s, task, a) => keepEvidence(s, task, a) // (tests)
 
 // ---- signing in to a site, one task at a time (docs/browser-parallel-tabs.md) ----
 // The person's tasks share one browser and its sign-ins: two of them signing in to the same site at once would cross (one form's token
@@ -4162,9 +4374,10 @@ export async function uploadAllowed(s, task, f, signal, { ask = judge, wait = wa
   const host = hostOf(s.driver?.url?.() || '')
   const key = uploadKey(fileId(f), host)
   if (task.uploadOk.has(key)) return { yes: true }
-  if (task.unattended || !host) return { yes: false, why: 'this file was not attached to this task and nobody is here to allow uploading it; do not upload it' }
+  if ((task.unattended && !task.consent) || !host) return { yes: false, why: 'this file was not attached to this task and nobody is here to allow uploading it; do not upload it' }
   // (uploadSites: the named sites minus hosts where other people's documents open — lib/agentBrowser.js startTask)
   if (task.byAgent ? onNamedSite(host, task.uploadSites || task.sites) : !!task.own) { task.uploadOk.add(key); return { yes: true } }
+  if (task.consent) return { yes: false, why: 'this scheduled run uploads only to the sites permitted for it; do not upload it here' }
   const said = [task.asked, ...(task.heard || [])].map((x) => String(x || '').trim()).filter(Boolean)
   // (a host where other people's documents and forms open — a skill's shared_content: the judge's 「where to」 would be the page's own name,
   // which whoever made that form or document chose — so there a card always asks: independent review)
@@ -4346,7 +4559,8 @@ function askReason(need, why, site, vault = false) {
 // screen: the wait is for something done on the browser's screen (a sign-in, a check, takeover) — on a PC that goes off
 // meanwhile it ends at once (OFFLINE), as nobody can do it there. extra: more for the card while it waits (cleared after).
 // ask: the question in the agent's own words, when no card carries it (need_user without options)
-async function waitForUser(s, task, { reason, site, siteName, message, need = 'other', watch, screen = false, extra = null, ask = '' }) {
+// until: the moment the wait ends by itself, unanswered (a consented scheduled run's approval card — consentApproval): the answer is EXPIRED
+async function waitForUser(s, task, { reason, site, siteName, message, need = 'other', watch, screen = false, extra = null, ask = '', until = 0 }) {
   if (screen && s.driver?.lost) return OFFLINE
   // listening before anything is posted: an answer that comes at once (the card answered the moment
   // it shows) is not lost
@@ -4392,7 +4606,7 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   say(task, null)
   // a notice of the wait (a Home card, and a push to the person's phone): its card, else the task card for a wait on the screen — not for
   // a task nobody watches (a process step's). A page that shows this thread in front keeps the phone quiet (public/sw.js)
-  const askAt = !task.unattended && task.threadId ? { via: 'task', threadId: task.threadId, cardId: posted?.id || task.id } : null
+  const askAt = (!task.unattended || task.consent) && task.threadId ? { via: 'task', threadId: task.threadId, cardId: posted?.id || task.id } : null
   const notice = askAt ? ASK.ask(task.userId, { ...askAt, kind: posted ? askKindOf(message) : need === 'login' ? 'login' : 'hands',
     text: task.asking?.question || reason || site || '' }).catch((e) => { console.warn('[browser] ask notice', e.message); return null }) : null
   await setThreadStatus(task.userId, task.threadId, 'needs_input')
@@ -4403,7 +4617,10 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
     checking = true
     try { const v = await watch(await look(s)); if (v) task.waiting?.(v) } catch { /* the next look */ } finally { checking = false }
   }, WAIT.watchMs)
+  const deadline = until > 0 ? setTimeout(() => task.waiting?.(EXPIRED), Math.max(1000, until - Date.now())) : null
+  deadline?.unref?.()
   const answer = await answer$
+  if (deadline) clearTimeout(deadline)
   // (what the person pressed by their own hand while it waited — noteShown: one shown step list per wait, with what it waited for — the
   // agent's question, its own words, for the habit's situation; a wait cancelled keeps nothing, and a task that does not end done learns nothing)
   if (task.shownNow?.length) {
@@ -4421,7 +4638,7 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   if (timer) clearInterval(timer)
   // a card the user never answered (cancel, takeover) should not stay actionable
   // (a task let go because its card is no longer this server's — lose: its question closes as a cut-off one, 「다시 하기」 on the task card)
-  if (posted) await q(`update pro_messages set content = content || $2::jsonb where id=$1 and content->>'state'='pending'`, [posted.id, task.notOurs ? '{"state":"expired","cutOff":true}' : '{"state":"expired"}'])
+  if (posted) await q(`update pro_messages set content = content || $2::jsonb where id=$1 and content->>'state'='pending'`, [posted.id, task.notOurs ? '{"state":"expired","cutOff":true}' : answer === EXPIRED ? '{"state":"expired","deadline":true}' : '{"state":"expired"}'])
   // cancelled while it waited: the task's end writes its card (「취소함」) — this wait must not put 「진행 중」 back after it (the replay harness,
   // 2026-11-25: four runs left the card running)
   if (task.cancelled || task.over) return answer
@@ -4484,6 +4701,12 @@ async function pickItem(s, task, kind, site) {
     if (!list.length) { task.declined.add(key); return null }
   }
   let chosen = list[0]
+  // (a scheduled run by its permission: it never picks one of several accounts for the person — it stops at the wall and says why)
+  if (list.length > 1 && task.unattended && task.consent && kind === 'login') {
+    (task.consentLoginWhy ||= {})[site] = 'several'
+    task.notes.push(L(`${site}: 저장된 계정이 여러 개라 고르지 않음`, `${site}: several saved accounts — none picked`))
+    return null
+  }
   if (list.length > 1 && !task.unattended) {
     const answer = await waitForUser(s, task, {
       need: 'choice', site,
@@ -4499,7 +4722,7 @@ async function pickItem(s, task, kind, site) {
   // a login the site turned down last time is not tried again as it is (a wrong password, again and again,
   // gets an account locked): the person fixes it on the card first
   if (kind === 'login' && chosen.status === 'rejected') {
-    if (task.unattended) { task.notes.push(L(`${site}: 저장된 로그인이 지난번에 거부돼 쓰지 않음`, `${site}: the saved login was rejected last time, not used`)); return null }
+    if (task.unattended) { if (task.consent) (task.consentLoginWhy ||= {})[site] = 'rejected'; task.notes.push(L(`${site}: 저장된 로그인이 지난번에 거부돼 쓰지 않음`, `${site}: the saved login was rejected last time, not used`)); return null }
     await waitForUser(s, task, {
       need: 'login', site,
       reason: L(`${site}에서 지난번에 저장된 비밀번호를 받아들이지 않았어요. 카드에서 비밀번호를 고쳐 저장하면 그 비밀번호로 로그인해 이어서 해요.`, `${site} didn't accept the saved password last time. Fix it on the card and save — I'll sign in with it and go on.`),
@@ -4935,7 +5158,7 @@ export async function connectGoogle({ userId, threadId, url, cookie, ours = () =
   const holder = {}
   holdCard(card.id, holder)
   await hold(card.id).catch(() => {})
-  const task = { id: card.id, userId, threadId, title, steps, files: [], connect: true,
+  const task = { id: card.id, userId, threadId, title, steps, files: [], connect: true, evidenceOff: true,
     goal: L('Google 계정 연결: Google 계정으로 로그인하고, 이 연결이 요청한 권한을 허용해 메일을 연결한다. 이 브라우저도 Google에 로그인된 채로 남는다',
       'Connect the Google account: sign in to Google and allow the access this connection asks for, so the mail is connected. This browser stays signed in to Google'),
     cancelled: false, waiting: null, notes: [], log: [], unattended: false, picked: {}, used: {}, secrets: new Set(), declined: new Set(),
@@ -4984,7 +5207,7 @@ async function runConnect(s, task, { url, cookie, ours }) {
     // from the vault or asked for on the card, a second step goes to the person (a code on the card, a
     // prompt on their phone). When it finishes, gives up or gets stuck, the person takes it on below
     if (!outcome && !task.cancelled) {
-      const messages = [{ role: 'system', content: agentPrompt({ goal: task.goal, steps: task.steps }) }]
+      const messages = [{ role: 'system', content: agentPrompt({ goal: task.goal, steps: task.steps, evidence: false }) }]
       const skills = skillNote(browserSkill(GOOGLE_SKILL))
       if (skills) messages.push({ role: 'user', content: skills })
       const d = await drive(s, task, { messages, stop: (snap) => { onOurs(snap); return !!outcome } })

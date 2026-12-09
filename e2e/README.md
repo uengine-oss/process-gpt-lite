@@ -4604,6 +4604,81 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pile-lower -- env RT_WORKERS=1 npx
 
 12-09 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 `chatArtifacts.test.js` 15/15(AS-U-05 · 05b 새 값, PLR-U-01~05) · F-PLR-01~07 7/7 · `vite build` 통과. 고치기 전 코드(origin/main 5804c1e)에서는 F-PLR-01~07이 모두 실패한다 — 01~04 · 06은 「묶음과 상자 사이 60px(≤ 14)」, 05는 「멈춘 까닭이 두 줄이 되자 묶음이 2px 올라감」, 07은 새 `--pile-clear`가 없음(입력창 옆 자리 · 여백 0은 같음). 관련 시험: composer-plus-menu F-CPL-01~07 7/7, chat-artifacts F-AS-01~08 8/8(F-AS-06은 새 자리에 맞게 수정 — 「상자 위 40px 넘게 떨어짐」 → 「상자 바로 위 4~14px · 진행 알약과 겹치지 않음 · 줄이 와도 그대로」), answer-share-project 13/13(F-CP-04 밝은 · 어두운 포함), compact-composer F-CC-01~04 · 06~11 10/10, stack-plan-share-menu F-SPL-01~03 · 05~07 9/9. 기존 실패: F-CC-05 「마지막 계획 카드가 입력창 위 줄에 가려지지 않음」(기댓값 ≤ 728.5, 이번 737.9, 고치기 전 코드 730.9 — 목록이 맨 아래에 있지 않을 때 측정하는 문제로 #249에도 있음, 이 줄만 soft로 바꾼 사본에서는 나머지 통과), F-SPL-04 · 08(영문 · 더미 이름표의 「· 사람」 — 기존). 사진: `openspec/specs/chat-artifacts/e2e/results/plr-*`(휴대폰 390 · 360 · 밤, 답 쓰는 중 · 알림 · 받아쓰기 · 자판, PC 1280 · 1600 · 1100, 비교한 안 `plr-01-alt-beside-box-light.png`, 고치기 전 `plr-00-before-*`), 높이 `plr-00-before-0{1,2}-heights.json` · `plr-0{1,2}-heights.json`, 출력 `plr-e2e.txt` · `plr-00-before-e2e.txt`.
 
+### 159. 웹 조사 답에 근거 카드 추가 — 한눈에 보는 요약(답 글) · 항목 카드(화면 일부 사진 · 값 · 근거 한 줄 · 출처 링크) · 참고 자료(실제로 연 페이지), 범위 표시 「~」에는 취소선을 적용하지 않는다 (스펙 `web-answer-evidence` 「브라우저 작업은 조사하면서 답에 쓸 근거를 남긴다」 · 「조사형 답은 요약 · 항목 카드 · 참고 자료로 보인다」 · 「출처는 실제로 연 페이지만이다」, `markdown-rendering` 「물결표 하나는 범위 표시이고, 취소선은 물결표 두 개만이다」, 변경 `openspec/changes/web-answer-evidence`(ADR `design.md`))
+
+근거: 2026-12-09 사용자 PC 녹화(39초) 「… 여기에서 스크랩한 이런 정보들, 메뉴들의 일부를 여기 좀 보여준다든지, 전체적으로 뭔가 요약을 하고 레퍼런스도 좀 있고 … 지금은 너무 평면적인 결과만 나왔거든.」 · 「일반화하여 작업해야함.」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB)에서 실행되며, 모델 · 판정과 에이전트(deepagents)는 대역이다 — 대역 에이전트는 실제 `/mcp/browser`를 사용자의 토큰과 대화 id로 호출하고, 브라우저 작업은 BFF의 실제 Chromium이 가상의 시험 사이트(`server/test/fixtures/places.mjs` — 가나지도 · 가나몰)에서 수행한다. 무엇을 근거로 남길지는 대역 모델이 미리 정한 순서대로 호출한다(실제 모델로 한 번 실행한 결과는 F-WAE-07). 사람 · 회사는 가상이다(윤가람, 가나정밀).
+
+```bash
+cd server && node --test test/webEvidence.test.js                                                                                          # WAE-U01~11 (진짜 Chromium 으로 자르기 포함)
+cd e2e && ~/.claude/tools/lite/reclock.sh run wae -- npx playwright test --project=feature tests/feature/web-answer-evidence.spec.js --workers=1   # F-WAE-01~06 (자체 스택 9181~ · 5581~)
+cd e2e && ~/.claude/tools/lite/reclock.sh run wae-live -- env RT_REAL_LLM=1 [RT_WAE_EVIDENCE=0] npx playwright test --project=feature tests/feature/web-answer-evidence-live.spec.js --workers=1   # F-WAE-07 실제 모델
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 점심 추천 답: 요약 아래 카드 4장(식당 3 · 메뉴판 1, 사진 · 값 · 근거 한 줄 · 새 탭으로 여는 출처 링크), 「근거 · 4개 · 1곳에서」, 참고 자료 2곳(근거가 나온 페이지 먼저) | 사용자 12-09 | F-WAE-01 | feature | ✅ |
+| 페이지 글에 없는 값은 남기되 「출처에 없음」으로 표시 | 위임 판단(design 결정 3) | F-WAE-01 · WAE-U04 | feature · 단위 | ✅ |
+| 에이전트는 근거를 그림 없이 받고(사용 방법 `evidence_note`), 그림은 답 메시지 안에만 포함 — 대화의 파일 카드 없음 | 위임 판단 | F-WAE-01 · WAE-U07 · U09 | feature · 단위 | ✅ |
+| 답 글의 「11~20시」 · 「4~5분」을 그대로 표시(수정 전 코드에서는 `<del>`) | 사용자 녹화 | F-WAE-01 · 03 · 06 · WAE-U10 | feature · 단위 | ✅ |
+| 카드 사진 → 앱의 사진 보기, Esc로 닫기 | 브리프 | F-WAE-02 | feature | ✅ |
+| 휴대폰 390(밤 · 밝은 테마): 카드 한 줄에 하나 · 옆으로 넘치지 않음 | 브리프 | F-WAE-03 | feature | ✅ |
+| 다른 유형(두 제품 비교)에도 같은 형식 적용 — 「일반화」 | 사용자 12-09 | F-WAE-04 | feature | ✅ |
+| 근거를 남기지 않은 조사는 지금처럼 글만 표시 | proposal | F-WAE-05 | feature | ✅ |
+| 채팅 답 · 문서 미리 보기 · 맥락 화면의 렌더러 모두 `~~`에만 취소선 적용 | 브리프 | F-WAE-06 | feature | ✅ |
+| 자를 영역(여백 · 화면 안 · 960×420 · 화면의 40%) · 실제 Chromium의 JPEG | 위임 판단 | WAE-U02 · 03 · 11 | 단위 | ✅ |
+| 연 페이지만 참고 자료로 표시 · 답 하나에 한 번 · 크기 상한 · 끄기 | 위임 판단 | WAE-U05 · 06 · 08 · 09 | 단위 | ✅ |
+| 실제 모델(회사 게이트웨이)이 공개 페이지(위키백과)에서 근거를 남긴다 · 켬/끔 상태의 시간 · 모델 호출 비교 | 브리프 | F-WAE-07 | feature(수동) | ✅ |
+| 운영 deepagents의 답 형식 · 실제 지도 사이트(카카오맵 등) · PC 브라우저(데스크톱 앱)의 그림 | — | — | — | ✗ |
+
+12-09 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor` 사용): 단위 WAE-U01~12 12/12 · F-WAE-01~06 6/6 · 실제 모델 F-WAE-07 근거 켬 6번 · 끔 3번 모두 끝까지(평균 켬 75.9초 · 모델 호출 11번, 끔 55.0초 · 9.7번 — `openspec/specs/web-answer-evidence/e2e/results/f-wae-07-measure.json`) · `vite build` 통과. 고치기 전 코드(origin/main 5804c1ee)에서는 F-WAE-01(답 글의 「11~20시 … 4~5분」 사이가 `<del>`) · F-WAE-04(카드 0개) · F-WAE-06(`<del>`)이 실패한다(`wae-before-1209.txt`). 브라우저 이웃 회귀: agent-browser 20/20 · browser-intent 13/13 · browser-download-names 5/5 · browser-restart 4/4 · safe-html 7/7, 이 작업 트리의 BFF · Vite 를 따로 띄워(`PGPT_URL` · `API_URL` · `PGPT_TENANT`) browser-dock 3/3 · browser-stall 4/4 · browser-vault-wall 4/4 · browser-where 5/5. browser-queue-answers 는 F-BQ-02 가 고치기 전 코드에서도 같은 출력으로 실패한다(1/8, 뒤 6개는 직렬이라 돌지 않음). 사진: `openspec/specs/web-answer-evidence/e2e/results/f-wae-*` · `wae-00-before-*` · 데모 장면 `web-evidence-demo-ko-frame-01~07.webp`. 영상: 데모 https://youtu.be/uF8gdlolY-0 · 구현 설명 https://youtu.be/05NBfjevtVw. 「단계별 시험 수」 표는 다음 집계 때 반영한다(이 묶음은 feature 6개 · 단위 12개가 새로, F-WAE-07 은 수동).
+
+### 160. 폴더를 그냥 올려도 스킬을 알아보고 묻는다 — 「스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?」 · 다른 스킬을 호출하면 해당 스킬도 확인하고, 「설정 › 스킬 › ＋ 스킬 추가」(폴더 · ZIP · 채팅) (스펙 `folder-skills`(새 capability) 「폴더를 그냥 올려도 스킬이 들어 있으면 알아차리고 묻는다」 · 「선택한 하위 폴더만 스킬 폴더가 되고 원래 폴더는 그대로 남는다」 · 「등록한 뒤 원래 폴더가 바뀌면 그 스킬에 개선 후보를 만든다」 · 「다른 스킬을 부르는 스킬은 해당 스킬도 가져오도록 안내한다」 · 「올리기 전 미리 보기에서 스킬을 선택할 수 있다」 · 「설정 › 스킬에 「＋ 스킬 추가」를 두고 폴더 · ZIP · 채팅으로 추가한다」 · 「같은 이름의 스킬은 덮어쓰지 않는다」 · 「올리는 스킬은 기존 검사를 그대로 거치고, 실행되는 항목을 알린다」 · 「SKILL.md가 없으면 …」 · 「등록한 스킬은 실행에서 쓰인다」 · 「밤 화면과 휴대폰에서도 동일하게 표시한다」, 변경 `openspec/changes/folder-as-skill`(ADR `design.md`))
+
+근거: 2026-12-09 사용자(채팅) 「스킬을 등록하는방법? 폴더 추가할때 스킬이라고명시해주면 스킬로 등록? 되면 되는거 아닐지.. 지금 어떻게 추가할 수 있는지.. UI 가 안보여...」 · 「폴더에 그냥 등록하면 분석해서 스킬이 포함된 경우 "스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요...?" 가 뜨면 어떨까나... ?? 그리고 스킬내에 다른 스킬을 언급한 스킬인 경우 해당 스킬을 가져오도록 유도해야 하지 않을까?」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB, 회사 `folder-skill`)에서 실행한다. 모델은 대역이다(「다른 스킬을 부르는지」는 정해 둔 답, 채팅 앞단은 template-folders와 같은 대역). deepagents도 대역이다(스킬 설치 · 목록, 채팅 실행은 지정한 스킬 문서 — 내 사본 `/workspace/.pro-skills/…` 또는 회사 설치본 — 를 실제로 읽고 문서의 견적 번호 규칙을 답에 사용한다). 판단 품질은 실제 모델로 따로 측정한다(`server/eval/skillDeps`). 사람 · 회사는 가상이다(윤가람 · 정하윤, 가나정밀).
+
+```bash
+cd server && node --test test/folderSkill.test.js                                                     # FSK-U-01~08 (찾기 · 서버=화면 · 판단 결과 · 확인 못 함 · 모델 입력 · ZIP · 호출 상한 · 같은 규칙 한 곳)
+cd server && node --test --test-concurrency=1 test/folderSkill.integration.test.js                    # FSK-I-01~13 (개발 DB · git · 대역 deepagents)
+cd e2e && ~/.claude/tools/lite/reclock.sh run folder-skill -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/folder-skill.spec.js   # F-FSK-01~13 (8988 · 5388 · 대역 59988)
+# 고치기 전 코드: origin/main 을 꺼낸 작업 트리에 같은 파일을 두고 FSK_BEFORE=1 — F-FSK-00 · 사진 fsk-00-before-*
+cd server && FSK_EVAL_ENV=<PRO_LLM_* 가 든 .env> node eval/skillDeps/measure.mjs --n 3     # 「다른 스킬을 부르는지」 실제 모델 평가(16가지 × 3)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 수정 전: 「설정 › 스킬」에 추가 단추가 없고 「채팅에서 "○○ 스킬 만들어줘"로 추가돼요」 한 줄뿐 | 사용자 12-09 | F-FSK-00 | feature(수정 전 코드) | ✅ |
+| 스킬 폴더를 폴더 목록에 끌어다 놓기 → 「스킬로 등록」이 켜져 있음(이름 · 설명 · 스크립트) → 스킬 폴더 하나만 생성(일반 폴더 없음, 비공개) → 설정 › 스킬에 「내 스킬 · 비공개」 · 「필요한 스킬 1개 없음」 → 채팅에서 해당 스킬 사용(내 사본) | 사용자 12-09 · 브리프 | F-FSK-01 · FSK-I-01 | feature · 통합 | ✅ |
+| 일반 폴더로 올림(.claude/skills 셋) → 띠 · 채팅 카드 「스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?」 → 둘을 선택해 등록(회사에 공유 + 한 번 더 확인) → 원래 폴더 유지, 남은 하나 「나중에」 → 카드 「나중에」 · 메뉴 ⋯ › 「스킬로 등록」에 셋 표시 | 사용자 12-09(추가 요청) | F-FSK-02 · FSK-I-04 · 05 | feature · 통합 | ✅ |
+| 부르는 스킬(모델 판단): 같은 폴더 → 「함께 등록해요」 미리 체크 · 회사에 있음 → 「이미 있어요 · 회사 스킬」 · 없음 → 「「○○」 스킬이 필요해요」 + 내 PC · 폴더 · ZIP · 채팅(입력창 · 설정 메뉴로 연결), 그대로 등록 가능하며 목록에 「필요한 스킬 N개 없음」 표시(해당 스킬이 생기면 사라짐) | 사용자 12-09(추가 요청) | F-FSK-03 · FSK-U-03 | feature · 단위 | ✅ |
+| 판단 실패 → 「확인 못 함」, 등록 가능 · 상대 경로 링크는 구조로 해석 | 브리프 | FSK-U-04 · 05 | 단위 | ✅ |
+| 「이 폴더는 묻지 않기」(폴더 설정에 저장) · 동기화로 새로 올린 SKILL.md만 다시 물음 · 수정한 SKILL.md는 묻지 않음 · 보기 권한만 있으면 403 | 위임 판단 · 브리프 | F-FSK-04 · FSK-I-06 | feature · 통합 | ✅ |
+| 같은 이름: 미리 알림 · 409 → 다른 이름 · 작성자 「새 내용으로 바꾸기」 → 변형(main 유지), 다른 사람 409(canReplace false) · 바꾸기 403 | 브리프 | F-FSK-05 · FSK-I-03 | feature · 통합 | ✅ |
+| 휴대폰 390: 「＋ 스킬 추가」(폴더 고르기 없음) › ZIP 고르기 → 이 화면에서 압축 해제(ZIP 밖 경로는 풀지 않고 「빠지는 것」에 표시) → 등록 | 브리프 | F-FSK-06 · FSK-U-06 | feature · 단위 | ✅ |
+| SKILL.md 없음 → 「SKILL.md 가 있어야 스킬이 돼요」 + 채팅으로 만들기(입력창), 서버도 400 no_skill_md 반환 | 위임 판단 | F-FSK-07 · FSK-I-08 | feature · 통합 | ✅ |
+| 밤 화면: 미리 보기 · 띠 · 카드 · 스킬 목록(PC · 휴대폰) | 브리프 | F-FSK-08 | feature | ✅ |
+| 회사에 공유한 스킬 → 다른 사람의 채팅 실행에서 사용(설치본) | 브리프 | F-FSK-09 · FSK-I-02 | feature · 통합 | ✅ |
+| 서버 재검사: 비밀 파일 이름 · 열쇠 형태 · 폴더 밖 경로 · SKILL.md 없음 · description 없음 | 브리프 | FSK-I-08 | 통합 | ✅ |
+| 미리 선택한 것은 올린 뒤 묻지 않음 · 보기 권한만 있으면 등록 시 403 반환 | 브리프 | FSK-I-07 | 통합 | ✅ |
+| 「회사에 공유」는 한 번 더 확인(실행 설정이 있으면 해당 문구 사용) — 확인 전에는 등록 단추 비활성화, 서버도 확인 표시가 없으면 409 `company_confirm` · `runs_confirm`(+runs) 반환 | 사용자 결정 12-09 | F-FSK-02 · 03 · 10 · FSK-I-02 | feature · 통합 | ✅ |
+| 공유 실패(설치 거절) → 내 스킬로 유지하고 이유 · 「스킬 폴더에서 다시 공유할 수 있어요」 안내 | 검증 A2-2 | FSK-I-09 | 통합 | ✅ |
+| 열린 카드는 폴더마다 하나 — 다른 사람이 새로 올리면 기존 카드 「다른 사람에게 넘김」 · 새로 올린 사람에게 카드 하나(질문 중인 스킬 전체) | 사용자 결정 12-09 | F-FSK-11 · FSK-I-10 | feature · 통합 | ✅ |
+| 등록 뒤 원래 폴더의 해당 위치 변경 → 스킬에 개선 후보(변형 「원본 폴더 「…」의 새 내용」 + 반영 요청 + 반영 권한자 알림) 생성, 열린 후보는 갱신 · 반영 뒤에는 새로 생성 · 위치 밖 변경 · SKILL.md 삭제 시 후보 없음 | 사용자 결정 12-09 | F-FSK-12 · FSK-I-11 | feature · 통합 | ✅ |
+| 질문 중이던 SKILL.md 삭제 → 목록에서 제외하고, 모두 제외되면 카드 「빠짐」 표시 | 검증 A2-3 | FSK-I-12 | 통합 | ✅ |
+| 각각 다른 연결의 동시 요청(사전 선택 12 · 두 사람의 알림) → 유실 없음 · 열린 카드 하나 | 검증 B2-1 | FSK-I-13 | 통합 | ✅ |
+| 호출하는 스킬 판단의 호출 상한(한 사람 1분 20번 · 한 회사 200번) → 초과 시 모델을 호출하지 않고 「확인 못 함」 처리 | 검증 A3-1 | FSK-U-07 | 단위 | ✅ |
+| 스킬 이름 · 이름 대조 · SKILL.md 판단은 한 곳에 통합(내 PC 에이전트와 같은 함수) | 검증 B1-2 | FSK-U-08 | 단위 | ✅ |
+| 보기 권한만 있으면 묻지 않음(ask:false) · 카드를 받을 편집자가 없으면 카드 없이 띠만 표시 · 띠의 「같은 이름」에는 내가 볼 수 있는 이름만 표시 · 카드 닫기도 잠금 안에서 처리 | 승인 뒤 검증 B4-2 · A1-2 · A3-2 · B2-2 | F-FSK-04 · FSK-I-07 · 13 · 14 | feature · 통합 | ✅ |
+| 높이가 낮은 화면 1280×720 — 스킬이 여러 개인 띠 내부를 스크롤해 한 번 더 확인하는 항목 · 「등록」에 접근 가능(녹화 중 발견) | 데모 녹화 12-10 | F-FSK-13 | feature | ✅ |
+| 서버와 화면의 스킬 판단 일치(이름 · front matter 형식 · 문제 · 스크립트 · 실행 설정) | 설계 결정 6 | FSK-U-01 · 02 | 단위 | ✅ |
+| 실제 모델의 판단 품질(부름 · 안 부름 · 이름만 비슷함 · 영어 · 한국어 혼용) | 브리프 | `eval/skillDeps` | 평가 | ✅ 44/48 |
+| 실제 deepagents · 실제 휴대폰의 ZIP 고르기 창 | — | — | — | ✗ |
+
+12-10 승인 뒤: 단위 8/8 · 통합 FSK-I-01~14 13/13 · F-FSK-01~13 13/13 · 이웃 서버 164/165(같은 FFO-L3) · 이웃 Playwright 36/36(zip-folder 포함).
+
+12-09 21:3x 독립 검증 반영 뒤: 단위 FSK-U-01~08 8/8 · 통합 FSK-I-01~13 12/12 · F-FSK-01~12 12/12(1.2분) · 관련 서버 시험 145/146(같은 FFO-L3) · 관련 Playwright 시험 29/29.
+
+12-09 첫 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 FSK-U-01~06 6/6 · 통합 FSK-I-01~07 7/7 · F-FSK-01~09 9/9(1.1분) · F-FSK-00(수정 전 origin/main 5ed2b6eb) 1/1 · `npx vite build` 통과. 관련 시험: 서버 `pcProposals` · `championFolders` · `folderDrop` · `folderDropUpload` · `folderTrash` · `templateFolders` · `i18n-dictionary`와 함께 137/138(`folderFindOpen` FFO-L3은 공용 node_modules에 개발 의존성 `cfb`가 없어 시작 전에 실패 — 이번 변경과 무관), Playwright folder-drop F-DR 10/10 · champion-folders F-CH 7/7 · pc-proposals F-PCP 5/5 · template-folders F-TF 7/7. 실제 모델 평가: 16가지 × 3 = 44/48(정밀도 0.89 · 재현율 1.00 · 중앙값 981 ms · p90 2.9초). 사진 · 출력: `openspec/specs/folder-skills/e2e/results/fsk-*`.
+
 ### 161. 스킬의 「내 fork」 — 일하면서 다듬으면 그 사람의 fork 에 쌓이고, 다음 실행은 fork 를 쓰고, 메인에는 개선 후보로 모여 파일 단위로 반영, 결과물은 허락할 때만 (스펙 `skill-lifecycle`, 변경 `openspec/changes/skill-fork-lifecycle`(ADR `design.md`))
 
 근거: 2026-12-09 사용자 요청(change 보드 folder-as-skill 피드백) 「작업자가 작업중에 스킬에 대하여 언급하면서 다듬는 작업을 시켰다면 해당스킬은 해당작업자 전용의 Fork 가 되고, 그것이 메인 스킬에서는 일종의 개선 후보로 (PR) 자동 수집되며, 그 후보들을 취사선택하여 개선해나갈 수 있다 … 허락하는 경우에 공유되어야 할것」. 그 전에는 채팅의 스킬 고치기가 실행마다 새 변형을 만들고 그 사람의 다음 실행은 메인을 썼으며(SFL-U-13 이 지금도 그 길 — fork 기능이 꺼진 서버), 다듬으라는 말을 낱말 목록으로 먼저 걸렀다. 가짜 모델 · 가짜 deepagents 는 이 시험 파일의 것이고, 가짜 deepagents 는 BFF 의 폴더 도구(/mcp/folders · `folder_read` 의 `line: my-fork`)를 실제로 부른다. 사람 · 회사는 지어낸 가나정밀의 윤가람(작업자) · 한도윤(작성자) · 정하윤.
@@ -4632,3 +4707,29 @@ cd server && SFL_EVAL_ENV=<PRO_LLM_* 가 든 .env> node eval/skillRefine/measure
 | 내 fork 는 인계하지 않는다(409) · 남의 fork 는 버릴 수 없다(403) · fork 기능이 꺼진 서버(git 공급자 · SQL 없음)는 지금 길 | 검증 | SFL-U-12 · 17 · 13 | 단위 | ✅ |
 | 휴대폰 390 · 밤: 개선 후보 · 내 fork 띠 · 묻는 카드가 넘치지 않는다 | brief | F-SFL-07 | feature | ✅ |
 | 실제 모델 판정의 정확도 · 지연(평가 세트 47건): 46/47 · 다듬기 놓침 0 · 무관을 다듬기로 0 · 가운데값 2,408 ms · 95번째 4,239 ms(12-10, frentis-ai-model) | 사용자 12-09 | SFL-E-01 | 측정 | ✅ |
+
+### 162. 예약 실행도 내 계정으로 — 예약마다 로그인 동의, 되돌릴 수 없는 일은 기한 있는 승인 카드, 채팅에서 시킨 「지금 실행」은 사람이 있는 실행 (스펙 `scheduled-login-consent` · `agent-browser` · `browser-handoff` 델타, 변경 `openspec/changes/scheduled-login-consent`(ADR `design.md`))
+
+근거: 2026-12-09 휴대폰 — 「매월 1일 … NotebookLM 에서 2개월 넘은 노트를 … 백업한 뒤 삭제」 예약을 「일단 지금 바로 한번 해봐」로 돌렸더니 로그인 전 소개 화면만 보고 「공개 페이지를 읽기만 해요」, 사용자 「왜 로그인이 자동으로 안되나. 나의 vault 에 이미 로그인 정보가 다 들어있을텐데」 → 「예약마다 동의(추천)」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB)에서 실행한다. 모델 · 판정 · deepagents 는 이 파일이 띄우는 대역이고, 사이트는 지어낸 대역 「노트 서비스」(`server/test/fixtures/noteService.mjs`), 사람은 지어낸 가나정밀 윤가람이다.
+
+```bash
+cd server && node --test test/scheduleLogins.test.js test/scheduleLogins.integration.test.js      # SLC-U-01~33 (모델 없음 · 개발 DB)
+cd server && node --test test/scheduleLogins.browser.e2e.mjs                                         # SLC-I-01~03 (실제 Chromium · 보관함)
+cd e2e && ~/.claude/tools/lite/reclock.sh run slc -- npx playwright test --project=feature tests/feature/scheduled-login-consent.spec.js --workers=1   # F-SLC-01~06 (자체 스택 9091~ · 5491~)
+# 고치기 전 코드와 비교: origin/main 코드에서 SLC_BEFORE=1 — F-SLC-00, 사진 slc-00-before-*
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 내 계정 사이트가 필요한 예약을 만들면 동의 카드(사이트 · 할 수 있는 일 · 「허락하면 90일 동안」) — 「허락」 · 「안 함」, 다른 기기 화면도 같이 바뀜, 1280 · 390 밤 · 영어 | 사용자 12-09 | F-SLC-01 · SLC-U-01 · 02 · 03 | feature · 단위 | ✅ |
+| 동의는 예약 하나에 하나(DB) — 만료 · 거두기 · 예약을 지우면 · 할 일이 바뀌면 다시 묻기, 남의 예약 · 다른 회사 404, 두 번 답하면 409 answered | 스펙 | SLC-U-04~09 · 29 | 단위(DB) | ✅ |
+| 채팅에서 시킨 「지금 실행」(라우터 모델이 고른 것)은 사람이 있는 실행 — 로그인한 채로 내려받고, 삭제는 승인 카드(고치기 전 코드에서는 읽기만) | 사용자 12-09 · 위임 판단 B3-3 | F-SLC-02 · SLC-U-22 · 23 · 28 · F-SLC-00 | feature · 단위 | ✅ |
+| 예약 시각의 실행 — 허락한 사이트에서만 서버 프로필 · 보관함 로그인(사람을 부르지 않음), 「예약 허락으로 내 계정 사용」 · 「서버 브라우저 · 예약 허락」, 동의 밖 사이트 · 다른 호스트는 열지 않음, PC 가 「모두」여도 서버 | 스펙 | F-SLC-03 · SLC-I-01 · SLC-U-10~13 · 24 | feature · 통합 · 단위 | ✅ |
+| 되돌릴 수 없는 일은 회사가 「허용」이어도 기한 있는 승인 카드(Home · 휴대폰 알림) — 승인하면 그 단계에서, 취소 · 기한 지남(건너뛰고 알림) · 거두면 멈춤 | 사용자 12-09 | F-SLC-03 · SLC-I-01 · 02 · SLC-U-14 · 15 · 16 · 32 | feature · 통합 · 단위 | ✅ |
+| 로그인을 끝내지 못하면 멈추고 한 번 알림 — 계정 둘 · 틀린 비밀번호 · 코드가 메일에 없음, 고르기 · 고침 · 코드 카드 없음, 안내는 「채팅에서 맡겨 로그인한 뒤 보관함에 저장」 | 스펙 | SLC-I-03 · SLC-U-17 · 18 · 27 · 30 | 통합 | ✅ |
+| 설치 설정 off · 회사 가드레일 차단이면 카드 없이 안내 칩, 설정에 「허락하기」 없음 · 409 capped | 스펙 | F-SLC-05 · SLC-U-19 · 20 | feature · 단위 | ✅ |
+| 「묻기」 회사 — 카드 · 설정에 정책 줄, 허락마다 결정 원장 한 줄(require_approval · approved), 나중에 「묻기」로 바뀌면 다시 묻기, 「기록」은 실행마다 한 줄 | 사용자 12-09 (다) | F-SLC-06 · SLC-U-21 · 25 · 26 · 33 | feature · 단위(DB) | ✅ |
+| 설정 › 예약된 작업의 「내 계정 로그인」 칸 · 거두기 뒤에는 읽기만, 1280 · 390 밤 | 스펙 | F-SLC-04 · SLC-U-05 | feature · 단위 | ✅ |
+| 실제 사이트(NotebookLM)에서의 예약 실행 · 실제 2단계 인증 | — | — | — | ✗ |
+
+12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 16/16 · DB 6/6 · 통합 3/3 · F-SLC-01~06 6/6 · `vite build` 통과. 이웃 화면 시험 agent-browser 20/20 · browser-intent 13/13 · guardrails 4/4 · agenda-reminders 10/10 · browser-vault-wall 4/4 · schedules 2/2(1 건너뜀) 통과. vault-connectors 3개는 이 작업 트리로 띄운 BFF 에서 보관함 주소가 사람 id 를 받지 못해 실패한다(이 변경이 고치지 않은 곳).

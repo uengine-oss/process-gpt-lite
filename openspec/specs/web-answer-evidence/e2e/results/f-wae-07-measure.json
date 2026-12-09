@@ -1,0 +1,113 @@
+{
+ "what": "F-WAE-07 — 한국어 위키백과 경복궁 · 창덕궁 비교, 브라우저 에이전트 · 판정은 회사 게이트웨이의 실제 모델, 2026-12-09. ms · turns · llm 은 작업 기록(pro_run_journal)의 end 줄(브라우저 에이전트의 모델 호출 수 — 계획 · 판정 호출 제외)",
+ "runs": [
+  {
+   "run": "on-1",
+   "version": "v1 처음 구현",
+   "ms": 84270,
+   "turns": 9,
+   "llm": 10,
+   "keep_calls": 4,
+   "kept": 4,
+   "pictures": 3,
+   "unseen_values": 9,
+   "sources": 2
+  },
+  {
+   "run": "on-2",
+   "version": "v2 + 같은 항목 바꾸기 · 작은 요소 키우기 · 값은 한 조각씩",
+   "ms": 68028,
+   "turns": 10,
+   "llm": 11,
+   "keep_calls": 3,
+   "kept": 4,
+   "pictures": 0,
+   "unseen_values": 0,
+   "sources": 3
+  },
+  {
+   "run": "on-3",
+   "version": "v3 + 그림 영역을 주라는 설명",
+   "ms": 160652,
+   "turns": 35,
+   "llm": 36,
+   "keep_calls": 19,
+   "kept": 2,
+   "pictures": 0,
+   "unseen_values": 0,
+   "sources": 3
+  },
+  {
+   "run": "on-4",
+   "version": "v3",
+   "ms": 107568,
+   "turns": 14,
+   "llm": 15,
+   "keep_calls": 4,
+   "kept": 6,
+   "pictures": 2,
+   "unseen_values": 0,
+   "sources": 3
+  },
+  {
+   "run": "on-5",
+   "version": "v4 + 한 페이지 세 번까지 · 새 항목만 진척 · 8px",
+   "ms": 50799,
+   "turns": 6,
+   "llm": 7,
+   "keep_calls": 2,
+   "kept": 6,
+   "pictures": 2,
+   "unseen_values": 6,
+   "sources": 2
+  },
+  {
+   "run": "on-6",
+   "version": "v4",
+   "ms": 100951,
+   "turns": 14,
+   "llm": 15,
+   "keep_calls": 3,
+   "kept": 2,
+   "pictures": 2,
+   "unseen_values": 0,
+   "sources": 4
+  },
+  {
+   "run": "off-1",
+   "version": "근거 끔(PRO_BROWSER_EVIDENCE=0)",
+   "ms": 48930,
+   "turns": 5,
+   "llm": 6,
+   "keep_calls": 0,
+   "kept": 0,
+   "pictures": 0,
+   "unseen_values": 0,
+   "sources": 0
+  },
+  {
+   "run": "off-2",
+   "version": "근거 끔(PRO_BROWSER_EVIDENCE=0)",
+   "ms": 75313,
+   "turns": 14,
+   "llm": 15,
+   "keep_calls": 0,
+   "kept": 0,
+   "pictures": 0,
+   "unseen_values": 0,
+   "sources": 0
+  },
+  {
+   "run": "off-3",
+   "version": "근거 끔(PRO_BROWSER_EVIDENCE=0)",
+   "ms": 40742,
+   "turns": 7,
+   "llm": 8,
+   "keep_calls": 0,
+   "kept": 0,
+   "pictures": 0,
+   "unseen_values": 0,
+   "sources": 0
+  }
+ ]
+}
