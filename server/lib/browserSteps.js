@@ -11,6 +11,14 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 
+// The stall bar (2026-12-09 「…오래 걸릴 때 나오는 요 팝업은 … 10분 이상 걸릴 때 그때 트리거 되도록 해주자」 — 20 s before):
+// PRO_BROWSER_STALL_MS, read once when the server starts; empty, not a number or under a second is the default, ten minutes
+export const STALL_DEFAULT_MS = 10 * 60_000
+export function stallMsOf(env = process.env) {
+  const n = Number(env?.PRO_BROWSER_STALL_MS)
+  return Number.isFinite(n) && n >= 1000 ? Math.round(n) : STALL_DEFAULT_MS
+}
+
 // The limits, in ms (tests shorten them). A step that runs over is stopped and reported, never waited on without end.
 export const STEP = {
   navMs: 20000, // a navigation, until the document is there (DOMContentLoaded) — never 'load' or 'networkidle'
@@ -20,7 +28,7 @@ export const STEP = {
   actMs: 15000, // one click, typing, scrolling (a navigation it starts has navMs of its own)
   modelMs: 90000, // one model turn (asked once more when it runs out)
   planMs: 30000, // the plan (the task goes on without one)
-  stallMs: 20000, // nothing moved for this long: the card says what it is waiting on and offers 다시 시도 · 그만두기
+  stallMs: stallMsOf(), // nothing moved for this long (PRO_BROWSER_STALL_MS, 10 minutes): the card says what it is waiting on and offers 다시 시도 · 그만두기
   launchMs: 30000, // starting Chromium
 }
 
@@ -323,7 +331,9 @@ export async function lookAll(page, { maxEls = 120, maxText = 3000, budgetMs = 1
 }
 
 // Nothing moved for stallMs: onStall({ what, kind, since }) once, onResume() when something moves again.
-//   beat(kind, what) — a new phase started (progress): the clock starts again
+//   beat(kind, what, at) — a new phase started (progress): the clock starts again. With `at`, the phase goes on from an earlier one
+//                    (the same words waited for again after a wait ran out its own limit: lib/browser.js waitForPage) — the clock
+//                    counts from `at`, and a stall already reported stays
 //   label(what)      — the same phase says more about itself (a wait counting up): the clock goes on
 //   hold() / go()    — waiting on the person is not a stall (its card asks them already)
 export function watchdog({ stallMs = STEP.stallMs, onStall, onResume, every = 1000, now = Date.now } = {}) {
@@ -339,7 +349,7 @@ export function watchdog({ stallMs = STEP.stallMs, onStall, onResume, every = 10
   const timer = every ? setInterval(check, every) : null
   timer?.unref?.()
   return {
-    beat(k, w = '') { kind = k; what = w; since = now(); resume() },
+    beat(k, w = '', at) { kind = k; what = w; if (at === undefined) { since = now(); resume() } else since = at },
     label(w) { what = w },
     hold() { held = true; resume() },
     go(k, w) { held = false; if (k) this.beat(k, w); else since = now() },

@@ -125,9 +125,9 @@ async function open(browser, opts, { theme = 'light', dock = null } = {}) {
 const LIST = { projects: 'aside.plist', routines: 'aside.rlist' }
 const list = (p, kind) => p.locator(LIST[kind])
 const tab = (p, id) => p.locator(`header.top nav.seg button[data-tab="${id}"]`)
-// a finger on a tab's visible part: on a tablet 768 · 800 the 「프로세스」 tab lies half under the 「메시지」 button (as before this change —
-// recorded out of scope, design.md); the person presses what shows, its left end
-const tapTab = (p, id) => tab(p, id).tap({ position: { x: 14, y: 22 } })
+// a finger on a tab's middle (on a tablet 768 · 800 「프로세스」 used to lie half under 「메시지」 and this pressed its left end — fixed by
+// header-tabs-no-overlap, header-tabs.spec.js)
+const tapTab = (p, id) => tab(p, id).tap()
 const homeBtn = (p) => p.locator('header.top button.home')
 const fold = (p) => p.locator('[data-testid="left-fold"]')
 const sheet = (p) => p.locator('[data-test="office-sheet"] .sheet')

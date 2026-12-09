@@ -1,0 +1,77 @@
+===== F-BDN-01 (origin/main a8b9f232)
+  ✘  1 [feature] › tests/feature/browser-download-names.spec.js:312:1 › F-BDN-01 PC: 사이트가 「download.pdf」 · 「download」로 넘겨도 카드는 화면에서 읽은 이름 — PDF 「내려받기」 · 재생기 「다운로드」도 그 이름 (4.5s)
+    Error: expect(received).toEqual(expected) // deep equality
+    - Expected  - 2
+    + Received  + 2
+    -   "가나정밀 공정 개선 노트 - 슬라이드 자료.pdf",
+    -   "가나정밀 공정 개선 노트 - 오디오 오버뷰.m4a",
+    +   "download.pdf",
+    +   "가나정밀 공정 개선 노트 - 노트 스튜디오.m4a",
+    > 322 |   expect(cards.map((c) => c.name)).toEqual([SLIDES(), AUDIO()])
+      323 |   expect(cards.map((c) => c.type)).toEqual(['application/pdf', 'audio/mp4'])
+      324 |   for (const c of cards) expect(c.fromTask?.title).toBeTruthy()
+    reports/bdn-before/artifacts/browser-download-names-F-B-92efe-F-「내려받기」-·-재생기-「다운로드」도-그-이름-feature/test-failed-1.png
+    Error Context: reports/bdn-before/artifacts/browser-download-names-F-B-92efe-F-「내려받기」-·-재생기-「다운로드」도-그-이름-feature/error-context.md
+    Error Context: reports/bdn-before/artifacts/browser-download-names-F-B-92efe-F-「내려받기」-·-재생기-「다운로드」도-그-이름-feature/error-context.md
+  1 failed
+===== F-BDN-02 (origin/main a8b9f232)
+  ✘  1 [feature] › tests/feature/browser-download-names.spec.js:355:1 › F-BDN-02 휴대폰 390(터치): 카드 이름 · 재생기 ⋮ › 「다운로드」(탭)로 받은 이름이 화면에서 읽은 이름, 옆으로 넘치지 않음 (4.8s)
+    Error: expect(received).toEqual(expected) // deep equality
+    - Expected  - 2
+    + Received  + 2
+    -   "가나정밀 공정 개선 노트 - 슬라이드 자료.pdf",
+    -   "가나정밀 공정 개선 노트 - 오디오 오버뷰.m4a",
+    +   "download.pdf",
+    +   "가나정밀 공정 개선 노트 - 노트 스튜디오.m4a",
+    > 363 |   expect((await cardsIn(tid)).map((c) => c.name)).toEqual([SLIDES(), AUDIO()])
+      364 |   await expect(card(p, SLIDES())).toBeVisible()
+      366 |   expect(await noOverflow(p)).toBe(true)
+    reports/bdn-before/artifacts/browser-download-names-F-B-4e78b-은-이름이-화면에서-읽은-이름-옆으로-넘치지-않음-feature/test-failed-1.png
+    Error Context: reports/bdn-before/artifacts/browser-download-names-F-B-4e78b-은-이름이-화면에서-읽은-이름-옆으로-넘치지-않음-feature/error-context.md
+    Error Context: reports/bdn-before/artifacts/browser-download-names-F-B-4e78b-은-이름이-화면에서-읽은-이름-옆으로-넘치지-않음-feature/error-context.md
+  1 failed
+===== F-BDN-03 (origin/main a8b9f232)
+  ✘  1 [feature] › tests/feature/browser-download-names.spec.js:376:1 › F-BDN-03 휴대폰 390(밤): 같은 방에서 한 번 더 받으면 「(2)」로 갈리고 앞서 받은 카드는 그대로 (102ms)
+    Error: expect(received).toEqual(expected) // deep equality
+    - Expected  - 4
+    + Received  + 1
+    - Array [
+    -   "가나정밀 공정 개선 노트 - 슬라이드 자료.pdf",
+    -   "가나정밀 공정 개선 노트 - 오디오 오버뷰.m4a",
+    - ]
+    + Array []
+    > 380 |   expect(before.map((c) => c.name)).toEqual([SLIDES(), AUDIO()])
+    Error Context: reports/bdn-before/artifacts/browser-download-names-F-B-a2a74-으면-「-2-」로-갈리고-앞서-받은-카드는-그대로-feature/error-context.md
+    Error Context: reports/bdn-before/artifacts/browser-download-names-F-B-a2a74-으면-「-2-」로-갈리고-앞서-받은-카드는-그대로-feature/error-context.md
+  1 failed
+===== F-BDN-04 (origin/main a8b9f232)
+  ✘  1 [feature] › tests/feature/browser-download-names.spec.js:408:1 › F-BDN-04 PC: 사이트가 그 파일만의 이름을 주면 판정이 그 이름을 골라 그대로 둔다 (3.5s)
+    Error: expect(received).toEqual(expected) // deep equality
+    - Expected  - 7
+    + Received  + 1
+    - Array [
+    -   Array [
+    -     "가나정밀_공정개선_슬라이드_v3.pdf",
+    -     "가나정밀 공정 개선 노트 - 슬라이드 자료.pdf",
+    -     "site",
+    -   ],
+    - ]
+    + Array []
+      416 |   expect((await cardsIn(tid)).map((c) => c.name)).toEqual([OWN_NAME])
+    > 417 |   expect(judged.map((j) => [j.site, j.agent, j.said])).toEqual([[OWN_NAME, SLIDES(), 'site']])
+      418 |   await expect(card(p, OWN_NAME)).toBeVisible()
+    reports/bdn-before/artifacts/browser-download-names-F-B-9df6f--이름을-주면-판정이-그-이름을-골라-그대로-둔다-feature/test-failed-1.png
+    Error Context: reports/bdn-before/artifacts/browser-download-names-F-B-9df6f--이름을-주면-판정이-그-이름을-골라-그대로-둔다-feature/error-context.md
+    Error Context: reports/bdn-before/artifacts/browser-download-names-F-B-9df6f--이름을-주면-판정이-그-이름을-골라-그대로-둔다-feature/error-context.md
+  1 failed
+===== F-BDN-05 (origin/main a8b9f232)
+  ✘  1 [feature] › tests/feature/browser-download-names.spec.js:426:1 › F-BDN-05 PC: 고치기 전에 들어온 카드는 이름 그대로 — 오디오 카드의 재생기 「다운로드」는 카드 이름으로 (2.9s)
+    Error: expect(received).toBe(expected) // Object.is equality
+    Expected: "가나정밀 공정 개선 노트 - 노트 스튜디오.m4a"
+    Received: "9555bc68-6ee2-45bb-a78d-3a2bdbf5f9e0.m4a"
+    > 450 |   expect(got.name).toBe(OLD_AUDIO)
+      451 |   expect(got.name).not.toMatch(/^[0-9a-f-]{36}\.m4a$/)
+    reports/bdn-before/artifacts/browser-download-names-F-B-5e0fb-오디오-카드의-재생기-「다운로드」는-카드-이름으로-feature/test-failed-1.png
+    Error Context: reports/bdn-before/artifacts/browser-download-names-F-B-5e0fb-오디오-카드의-재생기-「다운로드」는-카드-이름으로-feature/error-context.md
+    Error Context: reports/bdn-before/artifacts/browser-download-names-F-B-5e0fb-오디오-카드의-재생기-「다운로드」는-카드-이름으로-feature/error-context.md
+  1 failed

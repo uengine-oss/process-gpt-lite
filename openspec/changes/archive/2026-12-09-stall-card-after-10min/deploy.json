@@ -1,0 +1,10 @@
+{
+  "homepage": [
+    {
+      "branch": "publish/stall-card-after-10min"
+    }
+  ],
+  "deploy_check": {
+    "workflow": "process-gpt-lite-build-and-deploy"
+  }
+}

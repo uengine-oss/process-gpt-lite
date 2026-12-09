@@ -23,7 +23,8 @@ import { config } from '../config.js'
 import { L, isEn } from './lang.js'
 import * as mailCode from './mailCode.js'
 import { saveAttachment } from './attachments.js'
-import { nameByContent } from './fileSniff.js'
+import * as DN from './downloadNames.js'
+import { distinctName } from './fileNames.js'
 import { workspaceHostPath } from './missions.js'
 import * as TD from './tempDirs.js'
 import * as BP from './browserProfiles.js'
@@ -356,7 +357,8 @@ async function keepDownload(userId, ln, file) {
   if (!task) return
   // (a look that keeps no files — lookOnly: what a site sends is left where it is)
   if (task.lookOnly) { task.notes.push(L(`${file?.name || '파일'}: 이 작업은 파일을 받지 않아 두고 왔어요`, `${file?.name || 'a file'}: not kept — this look keeps no files`)); return }
-  const job = keepDownloadFor(userId, task, file)
+  // (the agent's word on the press this file came from, taken as it comes — the next press may name another: lib/downloadNames.js take)
+  const job = keepDownloadFor(userId, task, file, DN.take(task))
   ;(task.pending ||= new Set()).add(job)
   try { await job } finally { task.pending.delete(job) }
 }
@@ -371,11 +373,12 @@ export function titledName(name, title) {
   const t = String(title || '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).trim()
   return n.lastIndexOf('.') > 0 || !t ? n : t
 }
-// the downloads a task is still keeping, waited for at most ms
+// the downloads a task is still keeping, waited for at most ms (at the task's end: DOWNLOAD_END_MS — a name being read: lib/downloadNames.js)
+const DOWNLOAD_END_MS = 2000 + DN.JUDGE_MS
 const downloadsKept = (task, ms = 2000) => (task?.pending?.size ? within(Promise.allSettled([...task.pending]), ms, null) : null)
 // (the most a file card takes — lib/attachments.js saveAttachment)
 const DOWNLOAD_MAX = 50 * 1024 * 1024
-async function keepDownloadFor(userId, task, file) {
+async function keepDownloadFor(userId, task, file, named = null) {
   let name = file.name
   // the person was driving this task's screen when the file came (「직접 제어」 — a stuck task's last step done by hand): the card says so
   const held = sessions.get(userId)?.takeover
@@ -385,10 +388,18 @@ async function keepDownloadFor(userId, task, file) {
     const size = file.size ? await file.size().catch(() => 0) : 0
     if (size > DOWNLOAD_MAX) throw Object.assign(new Error('too large'), { status: 413 })
     const data = await file.read()
-    // a site that names nothing ("download"): the title of the page it came from (2026-12-01: NotebookLM's audio overview reached the
-    // chat as 「download.m4a」 and the person could not tell whether it was this notebook's), and the type its bytes show, so the card
-    // plays or opens it in place
-    name = await nameByContent(titledName(name, task.page?.title), data, (ext) => !!MEDIA[ext])
+    // the name the person gets it under (2026-12-09 「여기도 다 다운로드.pdf로 이렇게 남고 … 원래 여기에서 받았던 어떤 유니크한 명칭이
+    // 있을 거거든」): the agent's word on the press it came from (file_name) when the site's own name does not say what the file is — a
+    // model reads which does (lib/downloadNames.js) — and the type its bytes show, so the card plays or opens it in place. A press that named
+    // nothing: a site that names nothing ("download") gets the title of the page it came from (2026-12-01: NotebookLM's audio overview
+    // reached the chat as 「download.m4a」 and the person could not tell whether it was this notebook's)
+    const got = await DN.nameDownload({ site: name, named, title: task.page?.title, data, known: (ext) => !!MEDIA[ext], goal: task.goal, titled: titledName })
+    // (two files of one name in the conversation the card goes to are kept apart — 「… (2).pdf」; the ones there keep theirs)
+    const room = await privateRoomOf(userId, task.threadId).catch(() => task.threadId)
+    const there = room ? await q(`select content->>'name' as name from pro_messages where thread_id=$1 and kind='file' order by created_at desc limit 2000`, [room]).catch(() => []) : []
+    name = distinctName(got.name, [...there.map((r) => r.name), ...(task.dlNames || [])])
+    ;(task.dlNames ||= []).push(name)
+    if (named) jot(task, 'download_name', { by: got.by, ...(got.judged ? { judged: got.judged } : {}) })
     const type = mediaType(name)
     const saved = await saveAttachment({ id: userId }, name, type, data)
     // (which task brought it back, and how — a file that turns up late under a wrong answer is otherwise a stranger: 「이건 아마 다른 걸 거야」)
@@ -786,11 +797,14 @@ async function pushFrame(userId, s) {
 
 // Slow work on a page (a report, an audio file being made) is waited for here, without spending the model's turns.
 export const WAIT = { everyMs: 15000, maxMinutes: 30, taskMaxMinutes: 60, watchMs: 2000, settleMs: 500 }
+// Between two waits for the same words, the tools that touch neither the page nor the person: the stall card goes on counting from the
+// first wait (waitForPage). Anything else — a press, typing, an address, a question to the person — starts it again
+const WAIT_KEEPS = new Set(['wait_for_page', 'tell_user', 'note', 'step_done', 'read_skill'])
 
 const STEP_TOOLS = new Set(['goto', 'click', 'type', 'fill_secret', 'scroll', 'wait_for_page', 'attach_file', 'save_pdf', 'pick_file', 'note'])
-const TOOLS = [
+export const TOOLS = [
   ['goto', 'Open a URL', { url: 'string' }],
-  ['click', 'Click element by index', { i: 'number' }],
+  ['click', 'Click element by index', { i: 'number', file_name: { type: 'string', description: 'Only when this press downloads a file (a download button or menu item): what the file is, as this page names it — the title of the document or item and what kind of item it is (e.g. "<the notebook\'s title> - 슬라이드 자료"), in the page\'s language, without an extension. The site often hands a file over under a name that says nothing of it (download.pdf); the person then gets it under this one' } }],
   ['type', 'Type text into element by index (not for secrets)', { i: 'number', text: 'string', enter: 'boolean' }],
   ['fill_secret', 'Fill a saved vault credential into element (field: username|password|card_number|card_exp|card_cvv|card_name). If none is saved the server asks the user; if several are saved it asks which one', { i: 'number', field: 'string' }],
   ['login_failed', 'The site rejected the login you filled (wrong password / error after submitting). The server marks it rejected and asks the user for a corrected password', { reason: 'string' }],
@@ -819,7 +833,7 @@ const TOOLS = [
         // a step finished by this very action is marked with it: no turn spent on step_done alone
         ...(STEP_TOOLS.has(name) ? { done: { type: 'number', description: 'Number of the plan step this action completes, if it does' } } : {}),
       },
-      required: Object.keys(props).filter((k) => !['enter', 'note', 'options', 'until_text', 'gone_text', 'need'].includes(k) && !(k === 'name' && name !== 'read_skill') && !(k === 'i' && name === 'scroll')),
+      required: Object.keys(props).filter((k) => !['enter', 'note', 'options', 'until_text', 'gone_text', 'need', 'file_name'].includes(k) && !(k === 'name' && name !== 'read_skill') && !(k === 'i' && name === 'scroll')),
     },
   },
 }))
@@ -1954,8 +1968,8 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   let { result, ended } = task.cancelled ? { result: { state: 'cancelled', summary: '' }, ended: true } : await drive(ln, task, { messages, onAction })
   // (its turns are over: a move to this server is not taken any more — moveToServer)
   task.ending = true
-  // (a file the last action started to download is in the result's account: at most two seconds for it)
-  await downloadsKept(task)
+  // (a file the last action started to download is in the result's account: a few seconds for it — its name may be read by the judgment)
+  await downloadsKept(task, DOWNLOAD_END_MS)
   // its turns are over: words said from now on are not for it (they go the way of an ended task — lib/agent.js readResume)
   task.over = true
   // its card is no longer this server's (cut off — a sweep, this server's stop — or taken by another server's 「다시 하기」): it ends here
@@ -2243,6 +2257,8 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
     let out = 'ok'
     t = Date.now()
     const name = call.function.name
+    // (a wait for the same words goes on counting from the last one only with nothing but these in between — waitForPage)
+    if (!WAIT_KEEPS.has(name)) task.waitRun = null
     phase(task, 'act', undefined, L('동작', 'the action'))
     try {
       // one action has a limit (a navigation it starts has its own on top); the ones that wait — on the page, on the
@@ -2326,6 +2342,8 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
       }
       if (e.kind === 'cancel' || task.cancelled) break
       task.prev = null
+      // (다시 시도 — or words that steer it — between two waits for the same words: the next wait counts from now, the card goes)
+      task.waitRun = null
       turn--
       // the PC went off part way (hooksFor lost): the next turn pauses the task
       if (task.lostTurn) { task.lostTurn = false; continue }
@@ -2419,10 +2437,16 @@ function jot(task, kind, data = {}) {
   J.note({ userId: task.userId, threadId: task.threadId || null, taskId: task.id, source: 'browser', kind, data })
 }
 
-function phase(task, kind, line, what = line) {
+// (at: when the step began, if before now — a wait for the same words again goes on from the first: waitForPage)
+// Between a wait that ran out and the same wait again (task.waitRun), the turn's own steps — reading the page, the check, the picture, the
+// model, an action of WAIT_KEEPS — are still that wait to the person: the watchdog goes on with it (a card already up stays, rather than
+// going for a few seconds and coming back). An action that touches the page or the person clears task.waitRun first (the loop, a hold)
+function phase(task, kind, line, what = line, at = undefined) {
   if (line !== undefined) say(task, line)
-  task.dog?.beat(kind, what)
+  if (at === undefined && task.waitRun && TURN_STEPS.has(kind)) return
+  task.dog?.beat(kind, what, at)
 }
+const TURN_STEPS = new Set(['read', 'judge', 'shot', 'model', 'act'])
 
 // What one turn took: reading the page, the model's picture, the model, the action.
 function timing(task, tm, tool = '') {
@@ -2920,6 +2944,7 @@ async function vaultFirstOnWall(s, task, wall, snap) {
   let form = first, cur = snap
   try {
     for (let attempt = 0; ; attempt++) {
+      task.waitRun = null
       phase(task, 'act', L(`보관함의 로그인으로 들어가는 중 · ${own}`, `Signing in with the Vault login · ${own}`), L('보관함의 로그인으로 로그인', 'signing in with the Vault login'))
       await signing(true)
       task.lastSnap = cur // (the numbers below are this look's, in whichever frame holds them)
@@ -3310,15 +3335,25 @@ async function pageIsIdle(s, task, { until, gone, words = null }) {
 // WAIT.everyMs. The live line says what it waits for and for how long; 다시 시도 and 작업 취소 end it at once.
 async function waitForPage(s, task, a) {
   const until = String(a.until_text || '').trim(), gone = String(a.gone_text || '').trim()
+  // The same words waited for again right after a wait for them ran out its own limit: one wait to the person — the stall card counts
+  // from when the first of them began (2026-12-09 「10분 이상 걸릴 때」: five-minute waits one after another never reached a ten-minute
+  // card). Taken here and left again only when this wait runs out too; anything else in between (an action on the page or a question to
+  // the person — the loop, WAIT_KEEPS), other words, 다시 시도 or an end before the limit starts it again (spec browser-handoff)
+  const key = until ? `until:${until}` : gone ? `gone:${gone}` : 'change'
+  const again = task.waitRun?.key === key ? task.waitRun : null
+  task.waitRun = null
   const left = WAIT.taskMaxMinutes - (task.waitedMinutes || 0)
   if (left <= 0) return `error: this task has already waited ${WAIT.taskMaxMinutes} minutes; tell the person where it stands and finish`
   const minutes = Math.min(Math.max(Number(a.minutes) || 5, 0), WAIT.maxMinutes, left)
   const signal = task.signal
   const t0 = Date.now()
+  const began = again ? again.since : t0
   const passed = () => (Date.now() - t0) / 60000
   const target = until ? L(`「${until}」 나오기`, `"${until}" to show`) : gone ? L(`「${gone}」 사라지기`, `"${gone}" to go`) : L('페이지가 바뀌기', 'the page to change')
   const clock = () => { const sec = Math.floor((Date.now() - t0) / 1000); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` }
-  phase(task, 'wait', L(`${target}를 기다리는 중`, `Waiting for ${target}`), L(`${target} (${minutes < 1 ? `${Math.round(minutes * 60)}초` : `${Math.round(minutes)}분`}까지)`, `${target} (up to ${minutes < 1 ? `${Math.round(minutes * 60)} s` : `${Math.round(minutes)} min`})`))
+  const span = minutes < 1 ? L(`${Math.round(minutes * 60)}초`, `${Math.round(minutes * 60)} s`) : L(`${Math.round(minutes)}분`, `${Math.round(minutes)} min`)
+  // (what the card names: 「(5분까지)」, and for one more of the same wait 「(5분 더)」 — its time counts from the first)
+  phase(task, 'wait', L(`${target}를 기다리는 중`, `Waiting for ${target}`), again ? L(`${target} (${span} 더)`, `${target} (${span} more)`) : L(`${target} (${span}까지)`, `${target} (up to ${span})`), again ? began : undefined)
   try {
     for (let n = 0; ; n++) {
       if (task.cancelled) return 'cancelled'
@@ -3338,7 +3373,10 @@ async function waitForPage(s, task, a) {
         task.stats.waits_refused++
         return `refused: nothing on this page is working by itself (checked), so ${until ? `"${until}"` : 'the change'} will not come by waiting. Act on the page instead — pick from what is shown, type, press or scroll — or finish with what you have.`
       }
-      if (passed() >= minutes) return `still waiting after ${minutes} minutes: it has not finished. Wait again, or tell the person where it stands`
+      if (passed() >= minutes) {
+        task.waitRun = { key, since: began }
+        return `still waiting after ${minutes} minutes: it has not finished. Wait again, or tell the person where it stands`
+      }
       say(task, L(`${target}를 기다리는 중 · ${clock()}`, `Waiting for ${target} · ${clock()}`))
       await pushFrame(task.userId, s)
       const every = Date.now() - t0 < 30000 ? Math.min(2000, WAIT.everyMs) : WAIT.everyMs
@@ -3824,6 +3862,8 @@ async function doAct(s, task, name, a) {
       await point(s, task, a.i, 'click')
       // (what was around this press: a menu it opens names no row of its own — aroundOf)
       task.lastAround = near
+      // (a press for a file: what the agent says it is names the file that comes — lib/downloadNames.js)
+      if (a.file_name) DN.declare(task, a.file_name, { what: what || target.name || '' })
       const pressed = await d.click(a.i, { signal: task.signal })
       // (a control that opens the file picker: a press chose nothing — attach_file gives it the file)
       if (pressed?.picker) {
@@ -4037,6 +4077,7 @@ async function signInTurn(ln, host) {
   if (other) {
     const task = ln.task
     const t0 = Date.now()
+    if (task) task.waitRun = null
     task?.dog?.hold()
     say(task, L(`'${other.task?.title || other.title}' 작업이 ${k}에 로그인하는 중이라 기다리는 중`, `Waiting: '${other.task?.title || other.title}' is signing in to ${k}`))
     try {
@@ -4323,7 +4364,8 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   task.asking = { seq: ++task.asks, need, reason: reason || '', question: String(message?.[1]?.question || ask || '').trim(), options: message?.[0] === 'choice' ? (message[1].options || []) : [],
     kind: message?.[0] || null, vault: vaultish, approval, locked: vaultish || approval || ['login', 'captcha', 'approve'].includes(need), card: null,
     files: !!message?.[1]?.files, quick: message?.[1]?.quick === true, refusal: message?.[1]?.refusal || null }
-  // the card asks the person: not a stall the watchdog should report
+  // the card asks the person: not a stall the watchdog should report (nor what comes after it one more of a wait before it)
+  task.waitRun = null
   task.dog?.hold()
   // the card goes up first, so whoever sees "needs input" also finds what to answer
   // (a question about the person's own — a sign-in, a saved login, card or code, a payment or another approval, their files: their own chat

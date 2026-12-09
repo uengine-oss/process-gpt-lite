@@ -1,0 +1,316 @@
+
+Running 8 tests using 1 worker
+
+◇ injected env (0) from ../server/.env
+[header-tabs] stack on BFF 8981 · web 5381
+  ✘  1 [feature] › tests/feature/header-tabs.spec.js:212:1 › F-HTO-00 측정 — 폭 760~1100(20px 간격) × 한 · 영: 알약 · 탭이 단추 밑에 들어가지 않고, 보이는 탭은 어디를 눌러도 그 탭 (17.0s)
+◇ injected env (0) from ../server/.env
+[header-tabs] stack on BFF 8981 · web 5381
+  ✘  2 [feature] › tests/feature/header-tabs.spec.js:251:3 › F-HTO-01 태블릿 세로 768 · 터치: 탭과 단추가 겹치지 않고, 탭마다 가운데를 누르면 그 화면(「프로세스」 → 프로세스), 「메시지」 → 메신저 (2.6s)
+◇ injected env (0) from ../server/.env
+[header-tabs] stack on BFF 8981 · web 5381
+  ✘  3 [feature] › tests/feature/header-tabs.spec.js:251:3 › F-HTO-02 가로 800(사용자 상황) · 터치: 탭과 단추가 겹치지 않고, 탭마다 가운데를 누르면 그 화면(「프로세스」 → 프로세스), 「메시지」 → 메신저 (3.6s)
+◇ injected env (0) from ../server/.env
+[header-tabs] stack on BFF 8981 · web 5381
+  ✓  4 [feature] › tests/feature/header-tabs.spec.js:271:1 › F-HTO-03 가로 900 · 1000 · 터치: 겹치지 않음 · 탭마다 가운데를 누르면 그 화면 · 「메시지」 → 메신저 (12.9s)
+  ✘  5 [feature] › tests/feature/header-tabs.spec.js:285:1 › F-HTO-04 영문 768 · 800 · 900 · 1000: 겹치지 않음 · 글자 크기는 그대로, 모자라면 알약이 옆으로 밀림 · 탭마다 가운데를 누르면 그 화면 (1.4s)
+◇ injected env (0) from ../server/.env
+[header-tabs] stack on BFF 8981 · web 5381
+  ✘  6 [feature] › tests/feature/header-tabs.spec.js:307:1 › F-HTO-05 접힌 목록 단추(가로 1000 · 문서를 옆에 연 프로젝트, 한 · 영): 「≡ 프로젝트」 · 탭 알약 · 오른쪽 단추가 겹치지 않음 (5.6s)
+◇ injected env (0) from ../server/.env
+[header-tabs] stack on BFF 8981 · web 5381
+  ✓  7 [feature] › tests/feature/header-tabs.spec.js:327:1 › F-HTO-06 회귀 — PC 1280: 알약은 전과 같은 가운데 · 밀리지 않음, 휴대폰 390: 홈부터 · 72px 안쪽 · 옆으로 밀리는 알약 그대로 (5.3s)
+  ✘  8 [feature] › tests/feature/header-tabs.spec.js:367:1 › F-HTO-07 밤 테마(가로 800): 겹치지 않음 · 켜진 탭의 글자가 밝은 바탕 위 어두운 글자로 읽힘 (2.2s)
+
+
+  1) [feature] › tests/feature/header-tabs.spec.js:212:1 › F-HTO-00 측정 — 폭 760~1100(20px 간격) × 한 · 영: 알약 · 탭이 단추 밑에 들어가지 않고, 보이는 탭은 어디를 눌러도 그 탭 
+
+    Error: 겹치거나 가로챈 폭
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  -  1
+    + Received  + 23
+
+    - Array []
+    + Array [
+    +   "768 ko: 알약이 msg 과 48px 겹침 · 프로세스 이 msg 밑에 46px · 프로세스 가운데을 누르면 msg · 프로세스 오른쪽을 누르면 msg",
+    +   "780 ko: 알약이 msg 과 42px 겹침 · 프로세스 이 msg 밑에 40px · 프로세스 오른쪽을 누르면 msg",
+    +   "800 ko: 알약이 msg 과 32px 겹침 · 프로세스 이 msg 밑에 30px · 프로세스 오른쪽을 누르면 msg",
+    +   "820 ko: 알약이 msg 과 22px 겹침 · 프로세스 이 msg 밑에 20px · 프로세스 오른쪽을 누르면 msg",
+    +   "840 ko: 알약이 msg 과 12px 겹침 · 프로세스 이 msg 밑에 10px · 프로세스 오른쪽을 누르면 msg",
+    +   "860 ko: 알약이 msg 과 2px 겹침",
+    +   "768 en: 알약이 msg 과 127px 겹침 · 알약이 search 과 3px 겹침 · Folders 이 msg 밑에 27px · Folders 오른쪽을 누르면 msg · Processes 이 msg 밑에 100px · Processes 이 search 밑에 1px · Processes 왼쪽을 누르면 msg · Processes 가운데을 누르면 msg",
+    +   "780 en: 알약이 msg 과 127px 겹침 · Folders 이 msg 밑에 21px · Folders 오른쪽을 누르면 msg · Processes 이 msg 밑에 106px · Processes 왼쪽을 누르면 msg · Processes 가운데을 누르면 msg",
+    +   "800 en: 알약이 msg 과 124px 겹침 · Folders 이 msg 밑에 11px · Folders 오른쪽을 누르면 msg · Processes 이 msg 밑에 111px · Processes 왼쪽을 누르면 msg · Processes 가운데을 누르면 msg · Processes 오른쪽을 누르면 msg",
+    +   "820 en: 알약이 msg 과 114px 겹침 · Folders 이 msg 밑에 1px · Processes 이 msg 밑에 111px · Processes 왼쪽을 누르면 msg · Processes 가운데을 누르면 msg · Processes 오른쪽을 누르면 msg",
+    +   "840 en: 알약이 msg 과 104px 겹침 · Processes 이 msg 밑에 102px · Processes 가운데을 누르면 msg · Processes 오른쪽을 누르면 msg",
+    +   "860 en: 알약이 msg 과 94px 겹침 · Processes 이 msg 밑에 92px · Processes 가운데을 누르면 msg · Processes 오른쪽을 누르면 msg",
+    +   "880 en: 알약이 msg 과 84px 겹침 · Processes 이 msg 밑에 82px · Processes 가운데을 누르면 msg · Processes 오른쪽을 누르면 msg",
+    +   "900 en: 알약이 msg 과 74px 겹침 · Processes 이 msg 밑에 72px · Processes 가운데을 누르면 msg · Processes 오른쪽을 누르면 msg",
+    +   "920 en: 알약이 msg 과 64px 겹침 · Processes 이 msg 밑에 62px · Processes 가운데을 누르면 msg · Processes 오른쪽을 누르면 msg",
+    +   "940 en: 알약이 msg 과 54px 겹침 · Processes 이 msg 밑에 52px · Processes 오른쪽을 누르면 msg",
+    +   "960 en: 알약이 msg 과 44px 겹침 · Processes 이 msg 밑에 42px · Processes 오른쪽을 누르면 msg",
+    +   "980 en: 알약이 msg 과 34px 겹침 · Processes 이 msg 밑에 32px · Processes 오른쪽을 누르면 msg",
+    +   "1000 en: 알약이 msg 과 24px 겹침 · Processes 이 msg 밑에 22px · Processes 오른쪽을 누르면 msg",
+    +   "1020 en: 알약이 msg 과 14px 겹침 · Processes 이 msg 밑에 12px · Processes 오른쪽을 누르면 msg",
+    +   "1040 en: 알약이 msg 과 4px 겹침 · Processes 이 msg 밑에 2px",
+    + ]
+
+      245 |   fs.writeFileSync(path.join(SHOTS, `hto-measure-${LABEL}.json`), JSON.stringify(rows.map((r) => ({ w: r.w, lang: r.lang, narrow: r.narrow, pill: r.pill,
+      246 |     tabs: r.tabs.map(({ id, label, l, r: rr, vl, vr, font, hits }) => ({ id, label, l, r: rr, vl, vr, font, hits })), btns: r.btns, faults: r.faults })), null, 1))
+    > 247 |   expect(bad, '겹치거나 가로챈 폭').toEqual([])
+          |                             ^
+      248 | })
+      249 |
+      250 | for (const [id, w, name] of [['F-HTO-01', 768, '태블릿 세로 768'], ['F-HTO-02', 800, '가로 800(사용자 상황)']]) {
+        at /Users/uengine/uengine-platform/process-gpt-lite-header-tabs-no-overlap/e2e/tests/feature/header-tabs.spec.js:247:29
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/header-tabs-F-HTO-00-측정-—--a0893--들어가지-않고-보이는-탭은-어디를-눌러도-그-탭-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/header-tabs-F-HTO-00-측정-—--a0893--들어가지-않고-보이는-탭은-어디를-눌러도-그-탭-feature/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/all/artifacts/header-tabs-F-HTO-00-측정-—--a0893--들어가지-않고-보이는-탭은-어디를-눌러도-그-탭-feature/error-context.md
+
+    Error Context: reports/all/artifacts/header-tabs-F-HTO-00-측정-—--a0893--들어가지-않고-보이는-탭은-어디를-눌러도-그-탭-feature/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/all/artifacts/header-tabs-F-HTO-00-측정-—--a0893--들어가지-않고-보이는-탭은-어디를-눌러도-그-탭-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/all/artifacts/header-tabs-F-HTO-00-측정-—--a0893--들어가지-않고-보이는-탭은-어디를-눌러도-그-탭-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [feature] › tests/feature/header-tabs.spec.js:251:3 › F-HTO-01 태블릿 세로 768 · 터치: 탭과 단추가 겹치지 않고, 탭마다 가운데를 누르면 그 화면(「프로세스」 → 프로세스), 「메시지」 → 메신저 
+
+    Error: 768: 겹침 · 가로챔
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 6
+
+    - Array []
+    + Array [
+    +   "알약이 msg 과 48px 겹침",
+    +   "프로세스 이 msg 밑에 46px",
+    +   "프로세스 가운데을 누르면 msg",
+    +   "프로세스 오른쪽을 누르면 msg",
+    + ]
+
+      172 |   const m = await bar(p)
+      173 |   expect(m, `${what}: 머리줄`).toBeTruthy()
+    > 174 |   expect(faults(m), `${what}: 겹침 · 가로챔`).toEqual([])
+          |                                          ^
+      175 |   return m
+      176 | }
+      177 |
+        at expectClear (/Users/uengine/uengine-platform/process-gpt-lite-header-tabs-no-overlap/e2e/tests/feature/header-tabs.spec.js:174:42)
+        at /Users/uengine/uengine-platform/process-gpt-lite-header-tabs-no-overlap/e2e/tests/feature/header-tabs.spec.js:255:15
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/header-tabs-F-HTO-01-태블릿-세-0a123-면-「프로세스」-→-프로세스-「메시지」-→-메신저-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/all/artifacts/header-tabs-F-HTO-01-태블릿-세-0a123-면-「프로세스」-→-프로세스-「메시지」-→-메신저-feature/error-context.md
+
+    Error Context: reports/all/artifacts/header-tabs-F-HTO-01-태블릿-세-0a123-면-「프로세스」-→-프로세스-「메시지」-→-메신저-feature/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/all/artifacts/header-tabs-F-HTO-01-태블릿-세-0a123-면-「프로세스」-→-프로세스-「메시지」-→-메신저-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/all/artifacts/header-tabs-F-HTO-01-태블릿-세-0a123-면-「프로세스」-→-프로세스-「메시지」-→-메신저-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [feature] › tests/feature/header-tabs.spec.js:251:3 › F-HTO-02 가로 800(사용자 상황) · 터치: 탭과 단추가 겹치지 않고, 탭마다 가운데를 누르면 그 화면(「프로세스」 → 프로세스), 「메시지」 → 메신저 
+
+    Error: 800: 겹침 · 가로챔
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 5
+
+    - Array []
+    + Array [
+    +   "알약이 msg 과 32px 겹침",
+    +   "프로세스 이 msg 밑에 30px",
+    +   "프로세스 오른쪽을 누르면 msg",
+    + ]
+
+      172 |   const m = await bar(p)
+      173 |   expect(m, `${what}: 머리줄`).toBeTruthy()
+    > 174 |   expect(faults(m), `${what}: 겹침 · 가로챔`).toEqual([])
+          |                                          ^
+      175 |   return m
+      176 | }
+      177 |
+        at expectClear (/Users/uengine/uengine-platform/process-gpt-lite-header-tabs-no-overlap/e2e/tests/feature/header-tabs.spec.js:174:42)
+        at /Users/uengine/uengine-platform/process-gpt-lite-header-tabs-no-overlap/e2e/tests/feature/header-tabs.spec.js:255:15
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/header-tabs-F-HTO-02-가로-80-a6e96-면-「프로세스」-→-프로세스-「메시지」-→-메신저-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/all/artifacts/header-tabs-F-HTO-02-가로-80-a6e96-면-「프로세스」-→-프로세스-「메시지」-→-메신저-feature/error-context.md
+
+    Error Context: reports/all/artifacts/header-tabs-F-HTO-02-가로-80-a6e96-면-「프로세스」-→-프로세스-「메시지」-→-메신저-feature/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/all/artifacts/header-tabs-F-HTO-02-가로-80-a6e96-면-「프로세스」-→-프로세스-「메시지」-→-메신저-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/all/artifacts/header-tabs-F-HTO-02-가로-80-a6e96-면-「프로세스」-→-프로세스-「메시지」-→-메신저-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) [feature] › tests/feature/header-tabs.spec.js:285:1 › F-HTO-04 영문 768 · 800 · 900 · 1000: 겹치지 않음 · 글자 크기는 그대로, 모자라면 알약이 옆으로 밀림 · 탭마다 가운데를 누르면 그 화면 
+
+    Error: 768 en: 겹침 · 가로챔
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  -  1
+    + Received  + 10
+
+    - Array []
+    + Array [
+    +   "알약이 msg 과 127px 겹침",
+    +   "알약이 search 과 3px 겹침",
+    +   "Folders 이 msg 밑에 27px",
+    +   "Folders 오른쪽을 누르면 msg",
+    +   "Processes 이 msg 밑에 100px",
+    +   "Processes 이 search 밑에 1px",
+    +   "Processes 왼쪽을 누르면 msg",
+    +   "Processes 가운데을 누르면 msg",
+    + ]
+
+      172 |   const m = await bar(p)
+      173 |   expect(m, `${what}: 머리줄`).toBeTruthy()
+    > 174 |   expect(faults(m), `${what}: 겹침 · 가로챔`).toEqual([])
+          |                                          ^
+      175 |   return m
+      176 | }
+      177 |
+        at expectClear (/Users/uengine/uengine-platform/process-gpt-lite-header-tabs-no-overlap/e2e/tests/feature/header-tabs.spec.js:174:42)
+        at /Users/uengine/uengine-platform/process-gpt-lite-header-tabs-no-overlap/e2e/tests/feature/header-tabs.spec.js:290:15
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/header-tabs-F-HTO-04-영문-76-cf439--옆으로-밀림-·-탭마다-가운데를-누르면-그-화면-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/all/artifacts/header-tabs-F-HTO-04-영문-76-cf439--옆으로-밀림-·-탭마다-가운데를-누르면-그-화면-feature/error-context.md
+
+    Error Context: reports/all/artifacts/header-tabs-F-HTO-04-영문-76-cf439--옆으로-밀림-·-탭마다-가운데를-누르면-그-화면-feature/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/all/artifacts/header-tabs-F-HTO-04-영문-76-cf439--옆으로-밀림-·-탭마다-가운데를-누르면-그-화면-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/all/artifacts/header-tabs-F-HTO-04-영문-76-cf439--옆으로-밀림-·-탭마다-가운데를-누르면-그-화면-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5) [feature] › tests/feature/header-tabs.spec.js:307:1 › F-HTO-05 접힌 목록 단추(가로 1000 · 문서를 옆에 연 프로젝트, 한 · 영): 「≡ 프로젝트」 · 탭 알약 · 오른쪽 단추가 겹치지 않음 
+
+    Error: 1000 en + 문서: 겹침 · 가로챔
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 5
+
+    - Array []
+    + Array [
+    +   "알약이 msg 과 24px 겹침",
+    +   "Processes 이 msg 밑에 22px",
+    +   "Processes 오른쪽을 누르면 msg",
+    + ]
+
+      172 |   const m = await bar(p)
+      173 |   expect(m, `${what}: 머리줄`).toBeTruthy()
+    > 174 |   expect(faults(m), `${what}: 겹침 · 가로챔`).toEqual([])
+          |                                          ^
+      175 |   return m
+      176 | }
+      177 |
+        at expectClear (/Users/uengine/uengine-platform/process-gpt-lite-header-tabs-no-overlap/e2e/tests/feature/header-tabs.spec.js:174:42)
+        at /Users/uengine/uengine-platform/process-gpt-lite-header-tabs-no-overlap/e2e/tests/feature/header-tabs.spec.js:316:15
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/header-tabs-F-HTO-05-접힌-목록-e451e-젝트」-·-탭-알약-·-오른쪽-단추가-겹치지-않음-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/header-tabs-F-HTO-05-접힌-목록-e451e-젝트」-·-탭-알약-·-오른쪽-단추가-겹치지-않음-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/all/artifacts/header-tabs-F-HTO-05-접힌-목록-e451e-젝트」-·-탭-알약-·-오른쪽-단추가-겹치지-않음-feature/error-context.md
+
+    Error Context: reports/all/artifacts/header-tabs-F-HTO-05-접힌-목록-e451e-젝트」-·-탭-알약-·-오른쪽-단추가-겹치지-않음-feature/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/all/artifacts/header-tabs-F-HTO-05-접힌-목록-e451e-젝트」-·-탭-알약-·-오른쪽-단추가-겹치지-않음-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/all/artifacts/header-tabs-F-HTO-05-접힌-목록-e451e-젝트」-·-탭-알약-·-오른쪽-단추가-겹치지-않음-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  6) [feature] › tests/feature/header-tabs.spec.js:367:1 › F-HTO-07 밤 테마(가로 800): 겹치지 않음 · 켜진 탭의 글자가 밝은 바탕 위 어두운 글자로 읽힘 
+
+    Error: 800 밤: 겹침 · 가로챔
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 5
+
+    - Array []
+    + Array [
+    +   "알약이 msg 과 32px 겹침",
+    +   "프로세스 이 msg 밑에 30px",
+    +   "프로세스 오른쪽을 누르면 msg",
+    + ]
+
+      172 |   const m = await bar(p)
+      173 |   expect(m, `${what}: 머리줄`).toBeTruthy()
+    > 174 |   expect(faults(m), `${what}: 겹침 · 가로챔`).toEqual([])
+          |                                          ^
+      175 |   return m
+      176 | }
+      177 |
+        at expectClear (/Users/uengine/uengine-platform/process-gpt-lite-header-tabs-no-overlap/e2e/tests/feature/header-tabs.spec.js:174:42)
+        at /Users/uengine/uengine-platform/process-gpt-lite-header-tabs-no-overlap/e2e/tests/feature/header-tabs.spec.js:372:3
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/header-tabs-F-HTO-07-밤-테마--00619-진-탭의-글자가-밝은-바탕-위-어두운-글자로-읽힘-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/all/artifacts/header-tabs-F-HTO-07-밤-테마--00619-진-탭의-글자가-밝은-바탕-위-어두운-글자로-읽힘-feature/error-context.md
+
+    Error Context: reports/all/artifacts/header-tabs-F-HTO-07-밤-테마--00619-진-탭의-글자가-밝은-바탕-위-어두운-글자로-읽힘-feature/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/all/artifacts/header-tabs-F-HTO-07-밤-테마--00619-진-탭의-글자가-밝은-바탕-위-어두운-글자로-읽힘-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/all/artifacts/header-tabs-F-HTO-07-밤-테마--00619-진-탭의-글자가-밝은-바탕-위-어두운-글자로-읽힘-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  6 failed
+    [feature] › tests/feature/header-tabs.spec.js:212:1 › F-HTO-00 측정 — 폭 760~1100(20px 간격) × 한 · 영: 알약 · 탭이 단추 밑에 들어가지 않고, 보이는 탭은 어디를 눌러도 그 탭 
+    [feature] › tests/feature/header-tabs.spec.js:251:3 › F-HTO-01 태블릿 세로 768 · 터치: 탭과 단추가 겹치지 않고, 탭마다 가운데를 누르면 그 화면(「프로세스」 → 프로세스), 「메시지」 → 메신저 
+    [feature] › tests/feature/header-tabs.spec.js:251:3 › F-HTO-02 가로 800(사용자 상황) · 터치: 탭과 단추가 겹치지 않고, 탭마다 가운데를 누르면 그 화면(「프로세스」 → 프로세스), 「메시지」 → 메신저 
+    [feature] › tests/feature/header-tabs.spec.js:285:1 › F-HTO-04 영문 768 · 800 · 900 · 1000: 겹치지 않음 · 글자 크기는 그대로, 모자라면 알약이 옆으로 밀림 · 탭마다 가운데를 누르면 그 화면 
+    [feature] › tests/feature/header-tabs.spec.js:307:1 › F-HTO-05 접힌 목록 단추(가로 1000 · 문서를 옆에 연 프로젝트, 한 · 영): 「≡ 프로젝트」 · 탭 알약 · 오른쪽 단추가 겹치지 않음 
+    [feature] › tests/feature/header-tabs.spec.js:367:1 › F-HTO-07 밤 테마(가로 800): 겹치지 않음 · 켜진 탭의 글자가 밝은 바탕 위 어두운 글자로 읽힘 
+  2 passed (1.2m)
