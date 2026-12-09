@@ -1,6 +1,6 @@
 # ADR: 넓은 화면의 산출물 상자는 머리줄까지 늘어나고, 그래도 모자라면 열을 늘린다
 
-- 상태: 제안 · 2026-12-10
+- 상태: 채택 · 2026-12-10(구현 · 시험 마침, 검수 전)
 - 결정 기록: 없음(대시보드 「새 요청」 2026-12-10 00:19 — 화면 녹화 22초와 손으로 그린 영역)
 - 스펙: `openspec/specs/chat-artifacts` 「좁으면 입력창을 가리지 않는 더미」 · `openspec/specs/top-tabs` 「머리줄의 탭과 단추는 어느 폭에서도 겹치지 않는다」
 - 설계 노트: 없음(이 design.md 가 설계 기록이다)
@@ -12,7 +12,7 @@
 - 녹화(태블릿 Chrome, 가로): 산출물 더미(21)를 누르면 「채팅의 산출물 21개」 상자가 열린다. 상자는 세 줄(12개)만 보이고 나머지 9개는 상자 안에서 스크롤해야 한다. 상자 위로는 머리줄까지 빈 공간이 있다. 사용자는 위쪽은 머리줄까지, 오른쪽 아래는 더미까지 넓힌 사각형을 그렸다.
 - 지금 상자의 최대 높이는 `min(56dvh, 100dvh − 더미 자리 − 156px)`, 폭은 `min(420px, 100vw − 32px)`이고 4열이다. 녹화 화면에서는 56dvh가 상한이 되었다.
 - 녹화 화면을 CSS px로 환산하면 약 920×610이다. 64px 더미가 화면에서 83px로 보이므로 약 1.3배다. 이 폭은 휴대폰(760px 이하)보다 넓고 넓은 화면(1000px 초과)보다는 좁다. 그래서 오른쪽 목록 대신 더미가 나오고, 더미는 입력창 옆(화면 아래 30px)에 놓인다. 상자의 아래 끝은 화면 아래에서 122px이다.
-- 어림셈(구현 뒤 실제로 잰다): 상자를 화면 위 8px까지 늘리면 쓸 수 있는 높이는 약 480px이다. 타일 한 줄은 약 91px이고 줄 사이는 12px이며, 상자의 머리(위아래 여백과 「N개 · 모두 공유」 줄)는 약 58px이다. 21개를 4열로 놓으면 6줄(약 664px)이라 넘치고, 5열은 5줄(약 561px)이라 넘친다. 6열이면 4줄(약 458px)이라 들어간다. **높이만 늘리면 녹화한 기기에서는 여전히 스크롤이 생긴다.** 그래서 사용자 말(「스크롤을 만들 필요 없이」)을 지키려면 열도 늘려야 한다.
+- 어림셈 → 잰 값(구현 뒤, Playwright Chromium 920×610): 상자를 화면 위 8px까지 늘리면 쓸 수 있는 높이는 480px이다. 타일 칸은 이름이 두 줄일 때 81px, 줄 사이는 12px, 상자의 머리(위아래 여백과 「N개 · 모두 공유」 줄)는 81px이다. 21개를 4열로 놓으면 6줄(627px)이라 넘치고, 5열은 5줄(534px)이라 넘친다. 6열이면 4줄(441px)이라 들어간다(초안의 어림셈 664 · 561 · 458px과 같은 결론). **높이만 늘리면 녹화한 기기에서는 여전히 스크롤이 생긴다.** 그래서 사용자 말(「스크롤을 만들 필요 없이」)을 지키려면 열도 늘려야 한다.
 
 ## Goals / Non-Goals
 
@@ -57,6 +57,8 @@
 
 상자나 부채꼴이 열려 있는 동안에는 더미 층을 머리줄 층(20)과 「≡ 목록」 단추(21)보다 위(22)로 올린다. 화면 전체를 덮는 바깥 누르기 막도 이 층에 있으므로 머리줄까지 덮는다. 그래서 머리줄을 누르면 지금의 바깥 누르기처럼 펼친 것만 닫히고, 탭의 화면은 열리지 않는다. 닫히는 상자가 사라지는 동안(약 0.25초)에는 층을 그대로 두었다가 다 사라진 뒤 내린다. 그래야 사라지는 상자 위로 머리줄이 갑자기 튀어나오지 않는다. 메신저(문서의 맨 바깥으로 옮겨진 층, 45)와 시트 · 메뉴(30 이상)는 그대로 그 위에 있다. 태블릿에서 채팅 위에 펼친 왼쪽 칸(Home · 접힌 목록, 층 8)은 「다른 곳을 누르면 닫힘」 규칙(`MainView.vue` 의 누르기 감시)이 더미를 누르는 순간 먼저 닫는다. 그래서 상자와 그 칸이 함께 열려 있지 않다(F-APT-06에서 확인).
 
+키보드로 고른 머리줄의 탭 · 단추는 화면을 거치지 않고 그 단추에 바로 `click` 으로 온다(막을 지나지 않는다). 그래서 펼친 동안 머리줄에 온 `click` 은 모두 키보드 · 화면 읽기 프로그램의 것으로 보고, 상자를 닫은 뒤 그 탭의 일을 그대로 하게 둔다(`ArtifactStack.vue` 의 잡는 단계 `click` 감시 하나). 그래서 지금 화면과 같은 탭(채팅 화면의 「채팅」)을 골라 보기가 바뀌지 않아도 상자는 닫힌다(검증 3회차 A2 ⚠️ 반영).
+
 이 동작은 top-tabs 「탭의 보이는 영역은 어디를 눌러도 해당 탭이 열려야 한다」의 예외다. 그래서 그 요구에 「펼친 것이 열려 있는 동안」 문단을 더했다(스펙 델타).
 
 **키보드 · 화면 읽기 프로그램(위임 판단, 검증 A3 ⚠️ 반영):** 막은 손가락 · 마우스의 누르기만 받는다. 키보드로 머리줄 탭에 초점을 옮겨 Enter · Space로 고르면 그 탭의 화면으로 가고, 화면이 바뀌면 상자는 지금처럼 저절로 닫힌다(보기가 바뀌면 닫는 지금 규칙). 「포인터 누름」으로 좁힌 까닭: 바깥 누르기 막은 「잘못 닿은 손가락」을 받아 주는 장치다. 반면 키보드로 탭까지 초점을 옮긴 것은 그 화면으로 가려는 뜻이 분명하다. 이 상자는 Esc로 닫히는 비모달 층이고(`aria-expanded` 를 단 더미 단추가 연다), 대화상자처럼 초점을 가두면 키보드 사용자는 Esc를 눌러야만 머리줄에 갈 수 있게 되어 지금보다 나빠진다. 화면 읽기 프로그램도 같은 길(초점 이동 → 고르기)이다.
@@ -67,7 +69,7 @@
 
 ### 5. 다시 맞추기 — 열 때, 내용이 바뀔 때, 화면 크기가 바뀔 때
 
-상자를 열 때, 상자 안의 요소가 바뀔 때(파일이 오고 감 · 폴더 보기와 최근 순 · 폴더 이동 · 칸을 접고 펼침 — DOM 변화 관찰), 창이나 보이는 영역의 크기가 바뀔 때마다 다시 잰다. 창 · 보이는 영역의 신호는 새로 듣지 않는다(검증 B1 ⚠️ 반영). `src/viewport.js` 가 이미 창 `resize` 와 `visualViewport` `resize` 를 한 처리기로 듣고 있으므로, 거기서 창 높이와 보이는 영역(위 끝 · 높이)을 ref 로 함께 내보낸다. 보이는 영역의 위 끝은 자판 · 확대로 화면이 밀릴 때(`visualViewport` `scroll`)도 바뀌므로 같은 곳에서 그 신호도 받는다. 상자는 이 ref 들을 지켜본다. 부채꼴의 높이 계산(`fit` — 지금은 상자가 따로 듣는 창 `resize`)도 같은 창 높이 ref 로 옮겨, 상자 쪽 리스너를 없앤다.
+상자를 열 때, 상자 안의 요소가 바뀔 때(파일이 오고 감 · 폴더 보기와 최근 순 · 폴더 이동 · 칸을 접고 펼침 — DOM 변화 관찰), 창이나 보이는 영역의 크기가 바뀔 때마다 다시 잰다. 창 · 보이는 영역의 신호는 상자 쪽에서 새로 듣지 않는다(검증 B1 ⚠️ 반영). `src/viewport.js` 가 이미 창 `resize` 와 `visualViewport` `resize` 를 듣고 있고 두 리스너가 같은 함수(`onViewport`)를 부르므로, 거기서 창 높이(`viewH`)와 보이는 영역(`seen` — 위 끝 · 높이)을 ref 로 함께 내보낸다. 보이는 영역의 위 끝은 자판 · 확대로 화면이 밀릴 때(`visualViewport` `scroll`)도 바뀌므로 같은 곳에서 그 신호도 받는다. 상자는 이 ref 들을 지켜본다. 부채꼴의 높이 계산(`fit` — 지금은 상자가 따로 듣는 창 `resize`)도 같은 창 높이 ref 로 옮겨, 상자 쪽 리스너를 없앤다.
 
 계산 결과로 바뀌는 것은 상자의 폭 · 최대 높이 · 열 수(CSS 변수)뿐이다. 잰 값(칸 높이 · 머리 높이)은 열 수와 상관없으므로 다시 재도 같은 결과가 나오고, 되먹임이 생기지 않는다. 상자 자신의 크기 변화는 관찰하지 않는다.
 
@@ -85,8 +87,6 @@
 
 ## 그림
 
-(구현 전 초안: `boxFit` · `BOX_*` · `seen` · `viewH` · CSS 변수는 이번 change 에서 만들 것이다. 구현 뒤 실제 이름으로 맞춘다.)
-
 ### 구조
 
 ```mermaid
@@ -94,18 +94,25 @@ classDiagram
   class artifactScope_js["src/artifactScope.js"] {
     <<module>>
     +pilePlace(foot) place
-    +boxFit(top, bottom, left, right, viewW, bars, groups, rowH, labelH, headH, small) maxH·cols·width·fits
+    +boxFit(top, bottom, left, right, viewW, bars, groups, rowH, labelH, headH, padX, gapX, gapY, small) cols·width·maxH·fits
+    +boxTop(top, right, width, viewW, bars) number
+    +boxWidth(cols) number
     BOX_COLS = 4
     BOX_COLS_MAX = 6
     BOX_AIR = 8
     BOX_EDGE = 16
+    BOX_CELL = 93
   }
   class ArtifactStack["src/components/ArtifactStack.vue"] {
     place
     open
+    tall = !small && !shortWindow
     lifted
+    fitted
     +measure() 잰 값 → boxFit
-    --box-max · --box-w · --box-cols
+    +barKey(click) 키보드로 고른 머리줄 → 닫기
+    boxVars --box-w · --box-max · --box-cols
+    .cells repeat(var(--box-cols, 4))
   }
   class FolderView["src/components/FolderView.vue"] {
     layout grid
@@ -123,11 +130,20 @@ classDiagram
     shortWindow
     viewH
     seen  top·height (visualViewport)
-    resize · visualViewport resize/scroll 한 곳에서
+    +onViewport() resize · visualViewport resize 가 부름
+    +readSeen() visualViewport scroll
   }
-  class html["html (appWindow.js · desktop preload)"] {
+  class appWindow_js["src/appWindow.js"] {
+    <<module>>
+    +windowButtons(html) left·right·height 또는 null
+    TITLE_H = 40
+  }
+  class html["html (watchWindowControls · desktop preload)"] {
     pgl-wco · pgl-desktop
     --pgl-tb-left · --pgl-tb-right · --pgl-tb-h
+  }
+  class desktop_css["src/styles/desktop.css"] {
+    .astack.lifted .scrim · .grid no-drag
   }
   MainView --> artifactScope_js : pilePlace
   MainView --> ArtifactStack : place
@@ -135,7 +151,9 @@ classDiagram
   ArtifactStack --> FolderView : --box-cols (CSS 변수 상속)
   ArtifactStack ..> TopBar : 펼친 동안 z-index 22 — 머리줄 위
   ArtifactStack --> viewport_js : viewH · seen 을 지켜봄
-  ArtifactStack --> html : 창 단추 영역을 읽음
+  ArtifactStack --> appWindow_js : windowButtons
+  appWindow_js --> html : 표시 · 변수를 읽음
+  desktop_css ..> ArtifactStack : 펼친 동안 끌기 영역에서 뺌
 ```
 
 ### 흐름
@@ -183,4 +201,19 @@ sequenceDiagram
 
 ## 결과
 
-(구현과 시험을 마친 뒤 적는다.)
+구현과 시험을 마쳤다(2026-12-10). 고치기 전 코드(origin/main dc8e519e)와 고친 코드에서 같은 Playwright 시험(F-APT-01)을 돌려 잰 상자(산출물 21개, 「보이는 수」는 상자 안에 다 들어온 타일):
+
+| 화면(그 화면이 처음 여는 꼴) | 더미 자리 | 고치기 전: 높이 · 보이는 수 · 스크롤 | 고친 뒤: 높이 · 열 · 위 끝 · 스크롤 |
+|---|---|---|---|
+| 1200×900(Home 열림) | 입력창 옆 | 504px · 16개 · 있음 | 627px · 4열 · 151px · 없음 |
+| 1024×768(Home 열림) | 입력창 위 | 430px · 16개 · 있음 | 527px · 5열 · 59px · 없음 |
+| 920×610(녹화한 기기, Home 닫힘) | 입력창 옆 | 342px · 12개(세 줄) · 있음 | 441px · 6열 · 47px · 없음 |
+| 834×1194(세로) | 입력창 옆 | 627px · 21개 · 없음 | 627px · 4열 · 445px · 없음(그대로) |
+| 휴대폰 390×844 | 입력창 위(작은 더미) | 473px · 폭 358 · 4열 | 같음 |
+
+- 30개(920×610): 6열 · 위 끝 8px · 상자 안 스크롤(24개가 보임), 끝까지 내려도 「채팅의 산출물 30개 · 모두 공유」 줄이 위에 붙어 있고 「모두 공유」가 눌린다. 40개(1024×768): 5열(이 화면은 Home 칸 때문에 채팅 영역이 좁아 5열까지) · 위 끝 8px · 머리줄의 「팀 · 폴더 · 프로세스」와 「메시지 · 검색」을 덮는다.
+- 창 높이 900 → 610 → 900(1200 폭): 4열 → 6열 → 4열. 열린 채 파일 12개가 더 오면(21 → 33) 4열 → 5열(위 끝 37px, 스크롤 없음).
+- 원칙을 읽는 화면(1024×768): 461px → 578px(위 끝 8px).
+- 창 단추(1024×768): 오른쪽 138×33이면 위 끝 41px, 왼쪽에만 있으면 8px, stack 꼴은 화면이 33px 아래에서 시작해 41px.
+- 잰 값: 이름이 두 줄인 타일 칸 81px, 줄 사이 12px, 상자의 머리 81px(Context의 어림셈 91 · 58px과 달랐지만 열 수의 결론은 같다).
+- 설계와 달라진 것: 없음. 검증 3회차의 ⚠️(키보드로 같은 탭을 고를 때)는 머리줄에 온 `click` 을 모두 닫는 쪽으로 정해 결정 4에 적었다.

@@ -4581,3 +4581,29 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pile-lower -- env RT_WORKERS=1 npx
 | 실제 휴대폰(안드로이드 Chrome · iOS Safari)의 자판 · 받아쓰기 | — | — | — | ✗ |
 
 12-09 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 `chatArtifacts.test.js` 15/15(AS-U-05 · 05b 새 값, PLR-U-01~05) · F-PLR-01~07 7/7 · `vite build` 통과. 고치기 전 코드(origin/main 5804c1e)에서는 F-PLR-01~07이 모두 실패한다 — 01~04 · 06은 「묶음과 상자 사이 60px(≤ 14)」, 05는 「멈춘 까닭이 두 줄이 되자 묶음이 2px 올라감」, 07은 새 `--pile-clear`가 없음(입력창 옆 자리 · 여백 0은 같음). 관련 시험: composer-plus-menu F-CPL-01~07 7/7, chat-artifacts F-AS-01~08 8/8(F-AS-06은 새 자리에 맞게 수정 — 「상자 위 40px 넘게 떨어짐」 → 「상자 바로 위 4~14px · 진행 알약과 겹치지 않음 · 줄이 와도 그대로」), answer-share-project 13/13(F-CP-04 밝은 · 어두운 포함), compact-composer F-CC-01~04 · 06~11 10/10, stack-plan-share-menu F-SPL-01~03 · 05~07 9/9. 기존 실패: F-CC-05 「마지막 계획 카드가 입력창 위 줄에 가려지지 않음」(기댓값 ≤ 728.5, 이번 737.9, 고치기 전 코드 730.9 — 목록이 맨 아래에 있지 않을 때 측정하는 문제로 #249에도 있음, 이 줄만 soft로 바꾼 사본에서는 나머지 통과), F-SPL-04 · 08(영문 · 더미 이름표의 「· 사람」 — 기존). 사진: `openspec/specs/chat-artifacts/e2e/results/plr-*`(휴대폰 390 · 360 · 밤, 답 쓰는 중 · 알림 · 받아쓰기 · 자판, PC 1280 · 1600 · 1100, 비교한 안 `plr-01-alt-beside-box-light.png`, 고치기 전 `plr-00-before-*`), 높이 `plr-00-before-0{1,2}-heights.json` · `plr-0{1,2}-heights.json`, 출력 `plr-e2e.txt` · `plr-00-before-e2e.txt`.
+
+### 163. 태블릿 · PC의 산출물 상자는 머리 탭 줄까지 — 모자라면 열을 늘려 스크롤 없이, 6열로도 넘치면 넘친 만큼만 (스펙 `chat-artifacts` 「좁으면 입력창을 가리지 않는 더미」 · `top-tabs` 「머리줄의 탭과 단추는 어느 폭에서도 겹치지 않는다」, 변경 `openspec/changes/artifact-popup-taller`(ADR `design.md`))
+
+근거: 2026-12-10 대시보드 「새 요청」 녹화 「여기 공간이 좀 남잖아 · 공간이 스크롤을 만들 필요 없이 · 이 공간까지 사실 위에 여기까지도 덮어버려도 괜찮아」 — 태블릿(약 920×610)에서 「채팅의 산출물 21개」 상자가 세 줄만 보였다. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB, 회사 `popup-taller-ui`)에서 실행한다. 모델 · 에이전트는 부르지 않고, 방 · 메시지 · 파일 카드 · 원칙은 DB에 직접 넣는다. 설치한 앱 · 데스크톱 앱의 창 단추는 `<html>` 표시와 CSS 변수(`pgl-wco` · `pgl-desktop`, `--pgl-tb-*`)로 흉내 낸다(F-APT-09). 사람 · 회사는 가상이다(윤가람, 가나정밀).
+
+```bash
+cd server && node --test test/chatArtifacts.test.js                                                                          # APT-U-01~04 (화면 · DB 없음)
+cd e2e && ~/.claude/tools/lite/reclock.sh run popup-taller -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/artifact-popup-taller.spec.js   # F-APT-01~10 · 04b (자체 스택 9161~ · 5561~)
+# 고치기 전 코드와 비교: origin/main 을 꺼낸 작업 트리에 같은 파일을 두고 APT_BEFORE=1 APT_SHOTS=<이 저장소>/openspec/specs/chat-artifacts/e2e/results — 사진 apt-00-before-* · 수치 apt-00-before-*-metrics.json
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 태블릿 1200×900 · 1024×768 · 녹화한 기기 920×610 · 세로 834×1194, 산출물 21개: 상자 안 스크롤 없이 21개가 모두 보임, 위 끝 ≥ 8px, 아래 끝은 더미 위 92px 그대로, 1200×900 · 834×1194는 4열, 1024×768은 5열, 920×610은 6열(고치기 전 코드: 1200 · 1024 · 920에서 16 · 16 · 12개만 보이고 스크롤 — 실패) | 사용자 12-10 | F-APT-01 · APT-U-01 | feature · 단위 | ✅ |
+| 30개: 920×610은 6열 · 위 끝 8px · 넘친 만큼만 스크롤, 끝까지 내려도 「채팅의 산출물 30개 · 모두 공유」 줄이 위에 붙어 보이고 「모두 공유」가 눌림 · 1200×900 · 834×1194는 스크롤 없음 | 사용자 12-10 | F-APT-02 · APT-U-02 | feature · 단위 | ✅ |
+| 5개: 채팅은 부채꼴 그대로, 프로젝트 방의 상자는 내용 높이만큼(머리줄에 닿지 않음) · 4열 | proposal | F-APT-03 · APT-U-02 | feature · 단위 | ✅ |
+| 40개 상자가 머리줄을 덮음(덮인 탭 자리에는 상자가 보임) · 손가락으로 머리줄을 누르면 상자만 닫히고 `/chat` 그대로 · 닫히면 층이 8로 내려가고 탭 알약은 같은 자리 · 부채꼴도 같음 · 키보드로 「프로젝트」 탭을 Enter로 고르면 상자가 닫히고 그 화면 | 사용자 12-10 · 위임 판단(키보드) | F-APT-04 · 04b | feature | ✅ |
+| 열린 채 창 높이 900 → 610 → 900: 4열 → 6열(스크롤 없음) → 4열 · 열린 채 파일 12개가 더 오면(21 → 33) 4열 → 5열, 스크롤 없음 | proposal 위임 판단 | F-APT-05 · APT-U-03 | feature · 단위 | ✅ |
+| 프로젝트 방 12개(최근 순 · 폴더 보기, 원칙 · 마일스톤 · 사람 칸이 위), 대화 하나 화면(`/chat/c/:cid`) 21개 → 5열, PC 1280(Home) 21개 → 4열, 1600은 오른쪽 목록, 채팅 위에 펼친 Home은 더미를 누르면 먼저 닫힘 | proposal | F-APT-06 | feature | ✅ |
+| 밤 테마 40개 끝까지 내림: 위에 붙은 줄의 띠가 타일을 가림, 파일 이름 rgb(245, 245, 247) · 휴대폰 390은 고치기 전과 같음(폭 358 · 최대 472.64px · 4열 · 층 8, 머리줄 탭은 그 화면으로) | 범위 밖(그대로) | F-APT-07 | feature | ✅ |
+| 원칙을 읽는 화면: 높이 461 → 578px(60% 넘음), 위 끝 8px, 「‹ 산출물 N」 · 「고치기 · 바뀐 기록」은 상자 안, 본문만 스크롤, 같은 폭으로 돌아옴 | 검증 A2 | F-APT-08 | feature | ✅ |
+| 설치한 앱(오른쪽 창 단추 138×33): 위 끝 41px(단추 아래 8px) · 「모두 공유」가 눌림 · 상자와 막은 끌기 영역이 아님(`no-drag`) · 데스크톱 앱 왼쪽 신호등만: 위 끝 8px · stack 꼴: 화면이 33px 아래에서 시작, 위 끝 41px | 검증 A3 ❌ | F-APT-09 · APT-U-03 · 04 | feature · 단위 | ✅ |
+| 휴대폰을 옆으로 든 844×390: 고치기 전과 같음(4열 · 층 8 · 머리줄 아래, 탭은 그 화면으로), 원칙 읽기도 F-SPL-07 그대로 | 검증 2회차 ❌ | F-APT-10 | feature | ✅ |
+| 실제 태블릿 기기(안드로이드 Chrome · iPad Safari)의 화면 자판 · 설치한 앱의 실제 창 단추 | — | — | — | ✗ |
+
+12-10 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 `chatArtifacts.test.js` 19/19(APT-U-01~04 새로) · F-APT-01~10 10/10(4.9분) · `vite build` 통과. 고치기 전 코드(origin/main dc8e519e)에서는 F-APT-01이 「1200x900: before — scrolls inside」로 실패한다(상자 높이 504 · 430 · 342px, 21개 가운데 16 · 16 · 12개만 보임 — 녹화와 같은 세 줄). 사진: `openspec/specs/chat-artifacts/e2e/results/apt-*`(태블릿 네 크기 · 30개 위 · 끝 · 5개 · 머리줄 덮음 · 닫힘 · 창 높이 · 파일이 더 옴 · 프로젝트 방 · 대화 하나 · PC 1280 · 1600 · Home 위 · 밤 · 휴대폰 · 원칙 · 창 단추 세 꼴 · 옆으로 든 휴대폰), 고치기 전 `apt-00-before-*`, 수치 `apt-*-metrics.json`, 출력 `apt-e2e.txt` · `apt-00-before-e2e.txt`.
