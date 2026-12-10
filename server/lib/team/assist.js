@@ -21,6 +21,7 @@ import * as TR from '../translate.js'
 import { mainLangOf, normMain } from '../mainLang.js'
 import { judge as askJudge, judgeAvailable } from '../judge.js'
 import { people as resolvePeople } from '../people.js'
+import { intentView } from '../handoverIntent.js'
 
 const T = () => config.tenantId
 const ON = () => process.env.PRO_TEAM_ASSIST !== '0'
@@ -211,6 +212,9 @@ export function watchRooms() {
     if (m.pgpt?.kind === 'askteam') return count('askteam')
     // 「@AI …」 is answered by the AI itself (lib/team/aiHelp.js): no second card for it
     if (m.pgpt?.ai) return count('to-ai')
+    // a share with a note sent from the share sheet (routes/team.js /team/share): the handed-over work's own card reads it instead — its
+    // 「이렇게 할까요?」 (lib/handoverIntent.js, change handover-intent-next-steps); the mark is put only where that card can be kept (sql/082)
+    if (m.pgpt?.context?.intent === 'handover') return count('handover-intent')
     const author = humans.find((h) => h.id === m.userId || h.email === m.email)
     if (!author) return // a system or agent row
     stats.messages++
@@ -310,14 +314,33 @@ async function detectIn(row, humans0, author, { translate = false } = {}) {
 
 // A 시작/아니요 card under a room message, told to everyone in the room (each sees it as offered to them or not) — the room's own
 // detection above, and the messenger's 「@AI …」 handing work over (lib/team/aiHelp.js). Null when that message has one already.
-export async function offer({ roomId, chatUuid, work, title, reason, processId = null, audience, judge }) {
-  const [s] = await q(`insert into pro_room_suggestions(tenant_id,room_id,chat_uuid,work,title,reason,process_id,audience,judge)
-                       values ($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict (chat_uuid) do nothing returning *`,
-  [T(), roomId, chatUuid, work, title, reason, processId, audience, judge])
+// intent: a handed-over work's 「이렇게 할까요?」 (work 'Handover' — lib/handoverIntent.js; sql/082): told to its receiver only
+export async function offer({ roomId, chatUuid, work, title, reason, processId = null, audience, judge, intent = null }) {
+  const [s] = intent
+    ? await q(`insert into pro_room_suggestions(tenant_id,room_id,chat_uuid,work,title,reason,process_id,audience,judge,intent)
+               values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) on conflict (chat_uuid) do nothing returning *`,
+    [T(), roomId, chatUuid, work, title, reason, processId, audience, judge, JSON.stringify(intent)])
+    : await q(`insert into pro_room_suggestions(tenant_id,room_id,chat_uuid,work,title,reason,process_id,audience,judge)
+               values ($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict (chat_uuid) do nothing returning *`,
+    [T(), roomId, chatUuid, work, title, reason, processId, audience, judge])
   if (!s) return null
-  for (const h of await M.membersOf(roomId)) emit(h.id, 'team', { type: 'assist', threadId: roomId, suggestion: view(h.id, s) })
+  await broadcast(s)
   return s
 }
+// A handed-over work's card (work 'Handover'): its receiver's alone — never shown to anyone else in the room, running or done
+// (spec handover-intent 「카드는 받는 사람만 보고 답한다」); a team assist card is everyone's once it runs
+export const HANDOVER = 'Handover'
+const onlyFor = (s) => s?.work === HANDOVER
+// Can a handed-over work's card be kept here (sql/082: pro_room_suggestions.intent)? Asked once; asked again after five minutes when not
+// (the SQL may be run while this server is up). Without it there are no such cards and team assist reads share notes as before.
+let intentCol = null, intentAskedAt = 0
+export async function intentReady() {
+  if (intentCol === true || (intentCol === false && Date.now() - intentAskedAt < 5 * 60_000)) return intentCol
+  intentAskedAt = Date.now()
+  intentCol = await q('select intent from pro_room_suggestions limit 0').then(() => true, (e) => { if (e.code !== '42703' && e.code !== '42P01') throw e; return false }).catch(() => false)
+  return intentCol
+}
+export const _forgetIntentReady = () => { intentCol = null; intentAskedAt = 0 }
 // the card's title for a kind of work and the words of the request (exported for the messenger's @AI)
 export const titleOfWork = (work, body) => titleFor(work, body)
 
@@ -328,8 +351,11 @@ export function view(viewerId, s) {
   // a meeting's suggestions hang under the room row they came from (회의록 block / minutes: anchor_uuid)
   const messageId = s.anchor_uuid || s.chat_uuid
   if (s.state === 'open' && !offered) return { id: s.id, threadId: s.room_id, messageId, hidden: true }
+  // (a handed-over work's card: its receiver's only, whatever its state — and gone for them once they said 아니요)
+  if (onlyFor(s) && !offered) return { id: s.id, threadId: s.room_id, messageId, hidden: true }
   return { id: s.id, threadId: s.room_id, messageId, meetingId: s.meeting_id || null, work: s.work, kind: L(WORKS[s.work]?.badge || '도움', WORKS_EN[s.work]?.badge || 'Help'), title: s.title, reason: s.reason, state: s.state,
-    startedBy: s.started_by, resultMessageId: s.result_uuid, mine: s.started_by === viewerId, canStart: offered && ['open', 'failed'].includes(s.state), judge: s.judge }
+    startedBy: s.started_by, resultMessageId: s.result_uuid, mine: s.started_by === viewerId, canStart: offered && ['open', 'failed'].includes(s.state), judge: s.judge,
+    ...(onlyFor(s) && s.intent ? { intent: intentView(s.intent) } : {}) }
 }
 
 export async function list(me, roomId) {
@@ -355,21 +381,27 @@ async function own(me, id) {
   return s
 }
 
-export async function dismiss(me, id) {
+// handover: a handed-over work's card is answered only through its own way (lib/handoverIntent.js answer — its checks, its ledger), which
+// says so; any other caller is refused (409)
+const handoverOnly = () => new TeamError(409, L('이 카드는 카드의 단추로 답해 주세요.', "Please answer this card with its own buttons."))
+export async function dismiss(me, id, { handover = false } = {}) {
   const s = await own(me, id)
   if (!s) throw new TeamError(404, L('제안을 찾지 못했어요.', "I couldn't find that suggestion."))
+  if (onlyFor(s) && !handover) throw handoverOnly()
   await q(`update pro_room_suggestions set dismissed = array(select distinct unnest(dismissed || $2::uuid)), updated_at=now() where id=$1`, [s.id, me.id])
   return { ok: true }
 }
 
-async function broadcast(s) {
-  for (const m of await M.membersOf(s.room_id)) emit(m.id, 'team', { type: 'assist', threadId: s.room_id, suggestion: view(m.id, s) })
+// everyone in the room hears of it (each their own view); a handed-over work's card only its receiver
+export async function broadcast(s) {
+  for (const m of await M.membersOf(s.room_id)) if (!onlyFor(s) || s.audience.includes(m.id)) emit(m.id, 'team', { type: 'assist', threadId: s.room_id, suggestion: view(m.id, s) })
 }
 
 // 시작: claim it (first click wins), then run as this person in the background
-export async function start(me, id, run) {
+export async function start(me, id, run, { handover = false } = {}) {
   const s = await own(me, id)
   if (!s) throw new TeamError(404, L('제안을 찾지 못했어요.', "I couldn't find that suggestion."))
+  if (onlyFor(s) && !handover) throw handoverOnly()
   if (!s.audience.includes(me.id)) throw new TeamError(403, L('이 제안은 요청받은 분이 시작할 수 있어요.', 'Only the people asked can start this suggestion.'))
   // a failed one can be tried again (its card says 다시 시도 — 2026-11-18, a meeting's action items failed in
   // production before the cause was fixed, and nothing could start them again)

@@ -174,7 +174,8 @@ button.crumb:hover { background: var(--field-bg); color: var(--text-primary); }
 @media (pointer: coarse) { .cell { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }
 
 /* the box by the composer: a grid of tiles, the name under each (fv-: the parents' scoped .grid · .rows reach a child's root — not those) */
-.fv-grid .cells { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 8px; }
+/* (its columns: the open pile's box says how many on a tablet or a computer — ArtifactStack.vue --box-cols, src/artifactScope.js boxFit) */
+.fv-grid .cells { display: grid; grid-template-columns: repeat(var(--box-cols, 4), 1fr); gap: 12px 8px; }
 .fv-grid .cell { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 2px; border-radius: 12px; }
 .fv-grid .cell:hover { background: rgba(0, 0, 0, .05); }
 .fv-grid .meta { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; }

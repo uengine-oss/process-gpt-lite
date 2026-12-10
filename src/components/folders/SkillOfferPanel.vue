@@ -12,7 +12,7 @@ import FIcon from './FIcon.vue'
 import SkillDeps from '../SkillDeps.vue'
 import { folders as F } from '../../foldersApi.js'
 import { fmtSize } from './fileKind.js'
-import { PROBLEM } from '../../skillFind.js'
+import { problemText } from '../../skillFind.js'
 
 const props = defineProps({
   slug: { type: String, required: true },
@@ -118,7 +118,7 @@ defineExpose({ load })
         <small class="meta"><span>위치 <span data-no-i18n>{{ where(s) }}</span></span><span>파일 {{ s.files }}개 · {{ fmtSize(s.bytes) }}</span></small>
         <small v-if="s.scripts?.length" class="warn" data-test="skill-offer-scripts">스크립트 · 실행 파일 {{ s.scripts.length }}개 — <span data-no-i18n>{{ s.scripts.slice(0, 4).join(', ') }}</span>{{ s.scripts.length > 4 ? ' …' : '' }} · 이 스킬을 쓰는 에이전트가 실행할 수 있어요</small>
         <small v-if="s.runs?.length" class="warn" data-test="skill-offer-runs">자동으로 실행하는 설정(front matter) — <span data-no-i18n>{{ s.runs.join(', ') }}</span></small>
-        <small v-if="s.problem" class="bad" data-test="skill-offer-problem" :data-problem="s.problem">{{ PROBLEM[s.problem] || s.problem }}</small>
+        <small v-if="s.problem" class="bad" data-test="skill-offer-problem" :data-problem="s.problem">{{ problemText(s.problem, view.limits) }}</small>
         <!-- a name that is taken (or one only the person can give): another name, or the new content into that skill -->
         <div v-if="!s.registered && !results[s.dir]?.ok && (s.taken || s.problem === 'bad_name' || results[s.dir]?.code === 'name_taken')" class="taken" data-test="skill-offer-taken">
           <small v-if="s.taken || results[s.dir]?.code === 'name_taken'">같은 이름의 스킬이 이미 있어요 — 덮어쓰지 않아요</small>
@@ -126,7 +126,8 @@ defineExpose({ load })
           <button v-if="s.taken?.canReplace || results[s.dir]?.canReplace" type="button" class="tb press" data-test="skill-offer-replace" :disabled="!!busy" @click="register(s.dir)">새 내용으로 바꾸기(변형 → 반영)</button>
         </div>
         <small v-if="results[s.dir]?.error && results[s.dir]?.code !== 'name_taken'" class="bad" data-test="skill-offer-error">{{ results[s.dir].error }}</small>
-        <small v-if="results[s.dir]?.out?.shareError" class="bad">회사에 공유하지 못했어요 — {{ results[s.dir].out.shareError }} · 스킬 폴더에서 다시 공유할 수 있어요</small>
+        <small v-if="results[s.dir]?.out?.shareCode === 'agent_too_big'" class="bad" data-test="skill-offer-share-error">{{ results[s.dir].out.shareError }}</small>
+        <small v-else-if="results[s.dir]?.out?.shareError" class="bad" data-test="skill-offer-share-error">회사에 공유하지 못했어요 — {{ results[s.dir].out.shareError }} · 스킬 폴더에서 다시 공유할 수 있어요</small>
         <span v-if="results[s.dir]?.ok" class="go">
           <button v-if="results[s.dir].out.replaced" type="button" class="link" data-test="skill-offer-variation" @click="openVariation(results[s.dir].out)">변형에서 보고 반영하기 →</button>
           <button v-else type="button" class="link" @click="openSkill(results[s.dir].out)">스킬 폴더 열기 →</button>

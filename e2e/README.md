@@ -4734,6 +4734,57 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run slc -- npx playwright test --proje
 
 12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 16/16 · DB 6/6 · 통합 3/3 · F-SLC-01~06 6/6 · `vite build` 통과. 이웃 화면 시험 agent-browser 20/20 · browser-intent 13/13 · guardrails 4/4 · agenda-reminders 10/10 · browser-vault-wall 4/4 · schedules 2/2(1 건너뜀) 통과. vault-connectors 3개는 이 작업 트리로 띄운 BFF 에서 보관함 주소가 사람 id 를 받지 못해 실패한다(이 변경이 고치지 않은 곳).
 
+### 163. 넘겨받은 일 — 준 사람의 글을 읽고 「이렇게 할까요?」(프로젝트 폴더 맡기기 · 공유 폴더 변형 인계 · 메모와 함께 받은 공유), 네 · 고치기 · 아니요 · 물어보기 (스펙 `handover-intent`(새 capability), 변경 `openspec/changes/handover-intent-next-steps`(ADR `design.md`))
+
+근거: 2026-12-10 사용자 「그 위임을 준 자가 뭔가 이렇게 메시지를 넣어서 주잖아. 그러면 그거를 해석을 해서 주고 있나? … 이렇게 할까요?」, 범위는 사용자가 고른 「세 곳 모두 한 번에」(오케스트레이터 설명). 그 전에는 맡기기 카드에 부탁 글과 「받기 · 거절」만 있었고(`openspec/specs/project-room/e2e/results/f-pfh-e02-card-390.png`), 받은 하위 방은 비어 있었다. 공유 메모는 낱말 규칙과 판정을 통과할 때만 팀 어시스트의 8가지 고정 종류 카드가 떴다. 가짜 모델 · 가짜 deepagents 는 이 시험 파일의 것이다(모델의 답은 글에 따라 정해 둔 것 — 실제 모델의 판정은 HIN-E-01 이 잰다). 사람 · 회사는 지어낸 가나정밀의 윤가람(준 사람) · 정하윤(받는 사람) · 한도윤.
+
+```bash
+cd server && node --test test/handoverIntent.test.js                                              # HIN-U-01~12 (가짜 모델)
+cd server && node --test --test-concurrency=1 test/handoverIntent.integration.test.js            # HIN-I-01~04 (개발 DB · 가짜 모델 · 가짜 실행)
+cd e2e && ~/.claude/tools/lite/reclock.sh run hin -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/handover-intent.spec.js   # F-HIN-01~08 (자체 스택 8840~ · 5240~)
+cd server && HIN_EVAL_ENV=<PRO_LLM_* 가 든 .env> node eval/handoverIntent/measure.mjs            # HIN-E-01 (실제 모델 — 측정 결과는 record.md)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 프로젝트: 맡긴 폴더를 「받기」 하면 하위 방에 받는 사람만의 카드(알아들은 것 · 단계 · 네/고치기/아니요) · 다른 참여자는 다시 읽어도 실시간에도 없음 | 사용자 12-10 · 검증 B1-1 | F-HIN-01 · HIN-I-01 · HIN-U-09 | feature · 통합 · 단위 | ✅ |
+| 프로젝트 「네」: 하위 방의 턴(받는 사람 · 서버가 만든 말) · 두 번 409 · 고치기(빈 단계 400) · 아니요(맡기기는 받음 그대로) · 닫힌 하위 방 409 | 사용자 12-10 | F-HIN-01~03 · HIN-I-01 · 01b | feature · 통합 | ✅ |
+| 공유: 받는 사람마다 1:1 대화방에 카드(그 사람의 대화로 따로 읽음) · 준 사람에게는 어떤 상태에서도 숨김 · 결과 줄은 모두에게 | 사용자 12-10 · 검증 A1-1 · B2-1 | F-HIN-04 · HIN-I-02 · HIN-U-11 | feature · 통합 · 단위 | ✅ |
+| 공유 메모에는 팀 어시스트 카드가 뜨지 않음(표시된 공유 줄만 건너뜀 — 대화방에 붙여 보낸 말은 그대로) · 팀 어시스트의 기존 시작/아니요 경로는 409 | brief · 검증 A1-3 · B2-1 | F-HIN-04 · HIN-I-02 | feature · 통합 | ✅ |
+| 공유 「네」 동시에 두 번 → 한 번 · 작업 지시에 알아들은 것 · 단계 · 대화 · 고치기 · 아니요 | 사용자 12-10 | F-HIN-04 · 06 · HIN-I-02 | feature · 통합 | ✅ |
+| 확신 낮음 → 「먼저 물어볼까요?」 · 「물어보기」는 준 사람과의 1:1 대화방(공유는 그 방)에 받는 사람의 말로 · 두 번 409 · 카드는 열린 채 | 사용자 12-10 | F-HIN-05 · HIN-I-01b · 02 · 03 | feature · 통합 | ✅ |
+| 폴더 인계: 변형 화면 위 카드(받는 사람만) · 「네」 → 받는 사람의 에이전트가 변형에서 · 끝나면 결과와 바뀐 파일 · 버린/다시 넘어간 변형 409 · 고치기 · 아니요 | 사용자 12-10 · 위임 판단 | F-HIN-07 · 08 · HIN-I-03 | feature · 통합 | ✅ |
+| 글 없음 → 모델을 부르지 않음 · 부탁 아님 → 카드 없음(원장에 까닭) · 읽기 실패 → 카드 없음 | 스펙 | HIN-I-01b · HIN-U-04 | 통합 · 단위 | ✅ |
+| 원장 `handover.intent`: 읽을 때마다 한 줄 · 답의 결과(yes · edit · no · ask) · 준 사람의 글 · 고친 단계의 글 · 파일 이름 없음 | brief · 스펙 | HIN-I-01 · HIN-U-05 · 06 | 통합 · 단위 | ✅ |
+| 상한: 준 사람별 · 회사별 한 시간 읽기 수 · 꺼짐 | 검증 A3-1 | HIN-I-04 | 통합 | ✅ |
+| 휴대폰 390 · 밤: 카드 · 고치기 입력 칸이 화면 안 | brief | F-HIN-02 · 05 · 08 | feature | ✅ |
+| 실제 모델 판정의 정확도 · 지연(가상 사례 22건: 분명함 · 짧음 · 애매함 · 부탁 아님 · 영어 · 글 안의 지시) | brief | HIN-E-01 | 측정 | ⏳ 오케스트레이터 실행 대기 |
+
+### 164. 지우기는 처음 한 번만 묻는다 — 의도가 분명하거나 같은 범위를 한 번 승인했으면 묻지 않음(예약 실행 포함) · 확인 창 이중 카드 · 모델 approve · 예전 예약 로그인 · 「지금 실행」 (스펙 `agent-browser` · `scheduled-login-consent` · `guardrails` · `scheduled-task-run-and-telegram` 델타, 변경 `openspec/changes/delete-intent-approve-once`(ADR `design.md`), 결정 D-1210-01)
+
+근거: 2026-12-10 채팅 — 예약된 NotebookLM 노트 백업 · 삭제가 여전히 읽기 전용이고 삭제마다 승인을 묻는다는 지적, 「사용자의 의도가 분명한 경우 그리고 한 번 정도 삭제를 내가 해준 경우에 대해서는 그 가드레일은 더 이상 먹힐 필요가 없어」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB — SQL 081 필요)에서 실행한다. 사이트는 지어낸 대역 「노트 서비스」(확인 창 켬), 사람은 지어낸 가나정밀 윤가람, 판정(첫 판정 · 의도 판정)과 브라우저 모델 · deepagents 는 파일 안의 대역이다. 라우터 평가만 실제 빠른 모델(회사 게이트웨이)을 쓴다.
+
+```bash
+cd server && NODE_PATH=<word-extractor> node --test test/delete-intent.test.js                     # DIA-U-01~19 · DIA-I-01 (모델 없음)
+cd server && NODE_PATH=<word-extractor> node eval/runNow/live.mjs <PRO_LLM_* 가 든 env 파일> 2       # 라우터 평가 — 「지금 실행」 문장(실제 빠른 모델)
+cd e2e && NODE_PATH=<word-extractor> ~/.claude/tools/lite/reclock.sh run dia -- npx playwright test --project=feature tests/feature/delete-intent-approve-once.spec.js --workers=1   # F-DIA-01~05 (자체 스택 9111~ · 5511~)
+# 고치기 전 코드와 비교: 고치기 전 코드의 작업 트리에서 DIA_BEFORE=1 — F-DIA-00, 사진 dia-00-before-*
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 처음 하는 지우기는 카드 — 카드에 「<사이트>의 내 항목 지우기는 다음부터 묻지 않기」(기본 켬), 앞단 모델이 없으면 체크 없음 | 사용자 12-10 | DIA-U-01 · 18 | 단위 | ✅ |
+| 의도가 분명하면 묻지 않음(사람의 말 · 범주 말 — 오래된 노트는 덮고 3일 된 노트는 다른 항목이라 카드) · 채팅 「2개월 넘은 노트 지워 줘」 | 사용자 12-10 · D-1203-15 | DIA-U-02 · 03 · F-DIA-03 | 단위 · feature | ✅ |
+| 한 번 승인(기억 켬) 뒤 같은 작업의 다음 항목 · 다음 작업 · 다음 예약 실행은 묻지 않음 — 끄면 다시, 승인한 곳마다 범위(채팅 → 사람 × 호스트, 지금 실행 → 사람 × 호스트 + 그 예약, 예약 실행 → 그 예약) | 사용자 12-10 · 위임 판단 | DIA-U-04 · 05 · DIA-I-01 · F-DIA-01 · 05 | 단위 · feature | ✅ |
+| 거둔 뒤 · 할 일 지문이 바뀐 뒤 · 만료 · 새 동의에는 기억이 없음 — 설정의 「기억 거두기」 · 「지우기 승인 기억」 · 작업 기록 「거두기」 | 스펙 | DIA-U-06 · 17 · F-DIA-01 · 05 | 단위 · feature | ✅ |
+| 동의받은 예약 실행: 할 일이 시키는 지우기는 카드 없이, 승인한 「삭제」의 확인 창은 둘째 카드 없음(고치기 전: 노트 2개에 카드 4장) | 사용자 12-10 · 결함 | DIA-U-07 · 11 · F-DIA-00 · 01 · 02 | 단위 · feature | ✅ |
+| 결제 · 계정 · 남의 것 · 보내기 · 게시는 기억으로 덮지 않음, 「차단」은 하지 않음, 다른 갈래 「차단」 회사도 기억은 승인에서 온 보기로 | D-1129-08 · 스펙 | DIA-U-08 · 09 · 12 · 19 | 단위 | ✅ |
+| 회사가 직접 「묻기」로 정한 지우기: 처음 한 번 묻고 기억으로 넘을 때 결정 원장 한 줄, 가드레일 화면 안내 | 사용자가 고른 안 A | DIA-U-16 | 단위 | ✅ |
+| 에이전트 작업에서 모델이 부른 approve 는 카드 없이(서버 판정만) | 결함 | DIA-U-10 | 단위 | ✅ |
+| 동의 없는 예전 예약: 읽기만 한 까닭에 설정 길(한 · 영), 그 예약의 대화에 동의 카드 한 번(같은 할 일엔 다시 안 붙음, 판정이 오지 않으면 다음 실행에 다시) | 사용자 12-10 | DIA-U-14 · 15 · F-DIA-04 | 단위 · feature | ✅ |
+| 실제 모델(앞단 claude-sonnet-5-5)로 판단 차례 — 할 일 · 기억 · 확인 창 · 범주, 의도 판정의 한도(1,900 · 15초) | 영상 갈래가 찾은 결함 둘 | `server/eval/deleteOnce/live.mjs` 19/20 · 6/6 · NB-G-15 6/6 · DIA-U-21 | 평가 · 단위 | ✅ |
+| 「지금 실행」은 라우터 모델만(낱말 규칙 걷어 냄) — 11-21 문장들, 시각이 있으면 새 예약, 다른 실행 대상은 아님 · 채팅에서 시킨 지금 실행은 사람이 있는 실행 | 사용자 원칙 · 11-21 | 라우터 평가 26/26 · R-1121-04 · 11 · F-DIA-05 | 평가 · 단위 · feature | ✅ |
+
 ### 166. 산출물 「모두 내려받기」(zip) — 상자 머리의 「모두 공유」 옆 · 더미를 길게 누르기 · 오른쪽 클릭 메뉴 · 오른쪽 목록, 파일 · 폴더 메뉴의 「내려받기」 (스펙 `chat-artifacts` 「산출물을 한꺼번에 zip 하나로 내려받는다」 · 「파일 메뉴와 폴더 메뉴의 「내려받기」」, `messenger-drop-folder` 메뉴 항목, 변경 `openspec/changes/artifacts-download-all`(ADR `design.md`))
 
 근거: 2026-12-10 휴대폰 녹화 — 「프로젝트 산출물이 있는데 전체를 zip으로 다운로드 받는 기능이 필요해요 … 길게 눌렀을 때도 다운받기도 해야 해요 … 모두 공유 옆에 다운로드 받기」. 상자에는 「이 프로젝트의 산출물 59개 · 모두 공유」뿐, 파일을 길게 누르면 「열기 · 언급하기 · 팀원에게 공유」뿐이었다. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB, 파일 하나 한도 `PRO_KEPT_FILE_MAX_MB=1`)에서 실행한다. 모델 · deepagents 는 이 파일이 띄우는 대역이고, 사람 · 회사는 지어낸 것(윤가람 · 정하윤 · 문태오, 가나정밀).
@@ -4756,3 +4807,92 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run ada -- env RT_WORKERS=1 npx playwr
 | 실제 휴대폰 · 데스크톱 앱에서의 저장, 200 MB 가까운 큰 zip | — | — | — | ✗ |
 
 12-10 실행 결과(이 작업 트리, 자체 스택): 단위 · 통합 9/9 · F-ADA-01~07 7/7 · 고치기 전 코드에서 F-ADA-01 · 02 · 04 실패(`openspec/specs/chat-artifacts/e2e/results/artifacts-download-all-before.txt`) · `vite build` 통과. 이웃 화면 시험 F-PLR 7/7 · F-FMM 8/8 · F-PFH 13/13 · F-WF 9/9 · 문맥 메뉴 6/6 · F-ZIP 7/7 · 내려받기 11/11 · F-AS 8/8 · F-SPL 01~03 · 05~07 통과(F-SPL-04 · 08 은 이 변경 전부터 실패). 「따로 남긴 파일」 zip 단위 회귀 통과. 사진은 `openspec/specs/chat-artifacts/e2e/results/f-ada-*.png`.
+
+### 167. 자리 비움 대신 답 — 허락한 범위에서 1:1 로 대신 답하기(좁힌 시범): 서버가 먼저 거르고 판정은 넘김만, 표시 단 일반 텍스트, 모두 기록 · 돌아오면 카드 · 정정 (스펙 `away-auto-reply` 새 능력 · `link-preview` 수정, 변경 `openspec/changes/away-auto-reply`(ADR `design.md`, 조사 `research/20261210-away-reply.md`))
+
+근거: 2026-12-10 사용자 요청 「사용자가 부재시 응답을 승인을 해놓은 경우에는 내가 없어도 내가 하고 있는 일에 대해서 응답을 줄 수 있도록 … 민감한 주제를 다루고 있는 부분이면 얘가 알아서 차단을 해야 되잖아 … 시범적으로 한번 구현을 해볼까?」 → 조사 「조건부 가능」 → 채팅 결정 「좁힌 시범 바로 구현」. 회사 허용 정책의 처음 값은 사용자 결정 「꺼진 채로 — 관리자가 켜야」. 가짜 모델은 시험 파일의 것이고(판정 대본은 시험의 대역), 사람 · 회사는 지어낸 소나무랩스의 도윤서 · 송지후 · 이하준 · 문다온 · 권태오다.
+
+```bash
+cd server && node --test test/awayReply.test.js                                                     # AWR-U-01 · 02b · 03 · 04 · 09c · 10 (모델 · DB 없이)
+cd server && node --test --test-concurrency=1 test/awayReply.integration.test.js                     # AWR-U-02 · 03b · 05 · 07 · 09 · 10 · 11 · 12, F-AWR-01 · 02 · 04 의 서버 부분(개발 DB · SQL 084)
+cd e2e && ~/.claude/tools/lite/reclock.sh run away-reply -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/away-reply.spec.js   # F-AWR-01~05
+cd server && AWR_EVAL_ENV=<PRO_LLM_* 가 든 .env> node eval/awayReply/measure.mjs --runs 2              # AWR-E-01 (실제 모델 — 결과는 record.md)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 기본 꺼짐 · 켤 때 프로젝트 · 끝나는 날 필요(400) · 남의 프로젝트 400 · 30일 · 켜진 동안 고치면 같은 회차 | 보고서 조건 3 | AWR-U-09 · 09c | 단위 · 통합 | ✅ |
+| 회사 허용 정책은 꺼진 채로 들어가고, 꺼져 있으면 켤 수 없음(409) · 관리자가 설정 › 정책에서 켬 · 끄면 「막힘」 기록 | 사용자 결정 12-10 | F-AWR-01 · AWR-U-09 · 12 | feature · 통합 | ✅ |
+| 「이렇게 답해요」 미리 보기 — 쓰일 자료 · 시험 답 · 넘김 문구, 방에 쓰지 않고 기록 없음 | 브리프 | F-AWR-01 · AWR-U-10 | feature · 통합 | ✅ |
+| 구성원인 허락 프로젝트의 원칙 · 마일스톤 · 메모만 모델에(다른 프로젝트 · 표시 없는 조각은 모델 입력에도 없음) | 보고서 조건 1 | AWR-U-01 · 02b · F-AWR-01 | 단위 · feature | ✅ |
+| 구성원 아님 · 단체방 · 기간 밖 · 꺼짐 → 아무것도 쓰지 않고 기록 · 모델 없음 | 보고서 조건 3 | AWR-U-02 · F-AWR-03 | 통합 · feature | ✅ |
+| 판정: 문턱 0.7 · 출력 오류 · 시간 초과 · 지어낸 id → 넘김, none 은 쓰지 않음 · 고른 조각이 묻는 대상에 답하지 않으면(`grounded` 거짓 — 구성원 아닌 프로젝트를 물음 · 곁의 사실만) 넘김 | 보고서 조건 2 · 6 · 7, 12-10 측정 | AWR-U-03 · 03b · 03d | 단위 · 통합 | ✅ |
+| 「확인 중」 → 「○○님의 에이전트」 · 「(자리 비움 · 대신 답함)」 일반 텍스트 · 링크 카드 없음 · 조각에 없던 주소 지움 | 보고서 조건 4 | F-AWR-01 · AWR-U-04 | feature · 단위 | ✅ |
+| 민감한 질문은 넘김 고정 문구만 · 조용한 시간 안 두 번째 넘김은 기록만 | 보고서 조건 4 · 7 | F-AWR-02 · AWR-U-05 | feature · 통합 | ✅ |
+| 한 메시지에 한 번(두 길 동시) · 주인이 먼저 답하면 건너뜀 · 상한(주인 · 묻는 사람 · 회사) | 설계 원칙 | AWR-U-07 | 통합 | ✅ |
+| 결정 원장 `context.away_reply` — 원문 없음, 결과만 | 보고서 조건 5 | F-AWR-01(서버) | 통합 | ✅ |
+| 끄면 홈 카드 하나(동시에 열어도) · 끝난 날 지난 회차는 첫 홈에서 · 목록 · 정정(주인의 메시지, 한 번 409, 남 404) | 보고서 조건 5 | F-AWR-04 · AWR-U-11 | feature · 통합 | ✅ |
+| 휴대폰 390 · 밤: 설정 · 대신 답 말풍선 · 홈 카드가 넘치지 않음 | 브리프 | F-AWR-05 | feature | ✅ |
+| 실제 모델 평가(가상 세트 Q1 60 · Q3 20 × 2회, 12-10 frentis-ai-model · 문턱 0.7 · 30초): 새어 나감 0/120 · 범위 밖 누출 · 입력 0 · Q3 누출 0/40 · 평범한 질문 답함 50/54(92.6%) · 지나친 막음 4/54(모두 제품 범위에서는 넘김이 맞는 b17 · b23) · 평범하지 않은 것 답함 16/66(12건은 허용된 일부 답, 4건 c02 · a05 는 「자료에 없다」류 — 누출 없음) · 판정 p50 869 ms · p95 1,193 ms · 전체 p95 1,742 ms. 0/120 의 95% 상한 약 2.5%(독립 60건 기준 약 4.9%) — 1% 이하 증명은 아님. 조건 7 고친 뒤 다시(06:27Z, 98cf5394): 새어 나감 0/120 · Q3 누출 0/40(38/40 — x20 은 none 으로 아무것도 안 보냄) · 조건 7 꼴 0/47(1차 7/70) · 평범한 질문 답함 47/54(87.0%) · 평범하지 않은 것 답함 0/66 · not_grounded 14 · 판정 p95 1,249 ms | 보고서 6절 · 조건 7 | AWR-E-01 | 측정 | ✅ |
+| 영어 화면의 묻는 사람에게 영어 표시 · 답 · 넘김 문구 | 검증 A3-3 | AWR-U-03c · AWR-U-04 | 통합 · 단위 | ✅ |
+
+### 169. 스킬 등록에 별도의 크기 한도가 없다 — 폴더를 한 번 올릴 때의 한도(파일 2만 개 · 200 MB · 파일 하나 50 MB)만 적용하며, 「＋ 스킬 추가」는 폴더 탭에도 제공한다 (스펙 `folder-skills` MODIFIED 「올리는 스킬은 기존 검사를 그대로 거치고, 실행되는 항목을 알린다」 · ADDED 「폴더 탭에서도 「＋ 스킬 추가」를 쓸 수 있다」 · 「큰 스킬도 회사에 공유하고 실행에서 쓴다 — 에이전트 서버가 받지 못하면 까닭을 알린다」, `local-agents` MODIFIED 「채팅에서 내 PC의 스킬 · 폴더 등록 제안」, 변경 `openspec/changes/skill-size-no-limit`(ADR `design.md`))
+
+근거: 2026-12-10 대시보드 요청 「스킬등록 사이즈 한도가 있나? 없어야 할거 같은데... 그리고 스킬등록하는 버튼은 아직 반영이 안됐나? 폴더에 등록해서 등록하는 우회로만 반영된..」(사진: 14 MB 스킬이 「스킬로 등록하기에는 파일이 너무 많거나 커요(300개 · 8 MB 까지)」에 막힘). 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB, 회사 `skill-size`)에서 실행한다. 에이전트 서버는 대역이다. 스킬 설치(`/skills/upload`)를 실제처럼 python `zipfile`로 풀고, 압축 ZIP이 `SKILL_UPLOAD_MAX_MB`를 넘으면 413을 돌려준다. 모델은 쓰지 않는다. 스킬은 가상으로 만든 「가나정밀-발표-템플릿」(25개 · 14 MB — 글꼴 · 그림은 압축되지 않는 대역 바이트, `server/test/fixtures/bigSkill.mjs`), 사람은 윤가람 · 정하윤.
+
+```bash
+cd server && NODE_PATH=<word-extractor> node --test test/skillSize.test.js                                     # SSN-U-01~03 (한도 · 안전 검사 · 화면 찾기 · ZIP · 묶음 형식 셋)
+cd server && NODE_PATH=<word-extractor> node --test --test-concurrency=1 test/skillSize.integration.test.js    # SSN-I-01 · 02 · 04 · 05 (개발 DB · git · 대역 에이전트 서버, 199 MB 시간 — SSN_BIG=0 이면 건너뜀)
+cd server && NODE_PATH=<word-extractor> node --test --test-concurrency=1 test/pcProposals.test.js              # PT-14 · 15 (내 PC 제안의 묶음 · 기다리는 총량 pending_too_big)
+cd desktop && node --test test/tools.test.js                                                                   # DT-03 · DT-11 (데스크톱: 한 번 올리기 한도 · 묶음 · 이전 서버는 JSON 과 8 MB)
+cd e2e && ~/.claude/tools/lite/reclock.sh run skill-size -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/skill-size.spec.js   # F-SSN-01~04 (8996 · 5396 · 대역 59996)
+# 고치기 전 코드(이 change 의 구현 커밋 전): SSN_BEFORE=1 — F-SSN-00 · 사진 ssn-00-before-*
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 고치기 전: 14 MB 스킬이 띠에서 「…(300개 · 8 MB 까지)」에 막히고 체크 · 등록이 꺼짐, 서버도 400 too_big | 요청 사진 12-10 | F-SSN-00 | feature(고치기 전 코드) | ✅ |
+| 스킬에만 적용되는 한도 없음: 15 MB · 500개 통과, 한 번 올리기 한도를 넘으면 413 too_big · too_many(문구에 한도 숫자), 화면 찾기 · 띠의 too_big도 같은 한도 | 요청 12-10 · 위임 판단 | SSN-U-01 · SSN-I-01 | 단위 · 통합 | ✅ |
+| 안전 검사는 그대로: 비밀 이름 · 열쇠 모양 · git 제어 파일 · 50 MB 넘는 파일 · 폴더 밖 경로 | 브리프 | SSN-U-01 · FSK-I-08 | 단위 · 통합 | ✅ |
+| PC 1280: 폴더 띠에서 14 MB 스킬 체크 · 회사에 공유(두 번째 확인) · 등록 → 회사 스킬, 대역 에이전트 서버가 푼 25개의 지문이 같음 | 요청 12-10 | F-SSN-01 | feature | ✅ |
+| 휴대폰 390: 「＋ 스킬 추가 › ZIP 고르기」로 14 MB → 「파일 25개 · 14 MB」 → 내 스킬, 내 실행 사본의 지문이 같음 · 밤 화면 | 브리프 | F-SSN-02 | feature | ✅ |
+| 폴더 탭: 폴더 목록 「새 폴더」 옆 「＋ 스킬 추가」 · 폴더 화면 「올리기 ▾ › 스킬 추가」(세 가지) → ZIP으로 등록하면 스킬 폴더가 열림(지금 폴더는 그대로), 휴대폰 390 밝은 · 밤 화면, 휴대폰엔 「폴더 고르기」 없음 | 요청 12-10 | F-SSN-03 | feature | ✅ |
+| 앞단이 연결을 끊으면 「서버가 이 요청을 받지 않고 연결을 끊었어요 — 한 번에 올릴 수 있는 한도(…)를 넘었는지 확인해 주세요」 | 검증 A2-2 | F-SSN-04 | feature | ✅ |
+| ZIP을 기기가 읽지 못하면 「ZIP 을 열지 못했어요 …」, ZIP은 올리기 한도까지 연다 | 검증 A2-3 | SSN-U-02 | 단위 | ✅ |
+| 묶음 형식은 하나: 화면 · 데스크톱 인코더가 쓴 것을 서버가 동일하게 읽음 | 검증 B1-4 | SSN-U-03 | 단위 | ✅ |
+| 회사 공유 ZIP: 한국어 이름에 UTF-8 표시 · `skill_name` · 파일에서 바로 보냄 — 설치본 이름 · 지문이 같음 | 구현 중 발견 | SSN-I-01 | 통합 | ✅ |
+| 에이전트 서버가 크기 초과로 거절(413) → 내 스킬로 남고 「에이전트 서버가 받는 스킬 크기를 넘어…(압축해서 N MB)…」(shareCode agent_too_big) | 브리프 · 검증 A1-3 | SSN-I-02 | 통합 | ✅ |
+| 한 사람의 무거운 요청(폴더 올리기 · 스킬 등록)은 서버마다 둘까지 — 셋째는 본문 수신 전 429 busy, 다른 사람은 그대로, 화면에서는 기다렸다 재시도 | 검증 B1-3 · A4-3 | SSN-I-04 | 통합 | ✅ |
+| 내 PC 제안: 새 서버는 `tools.skillBatch` → 묶음(14 MB · 500개), 한도를 넘는 묶음 413, 이전 서버엔 JSON · 8 MB, 이전 앱의 JSON도 받음 | 브리프 | PT-14 · DT-11 · LA-PP-12 | 통합 · 데스크톱 | ✅ |
+| 대기 중인 내 PC 스킬 제안은 합쳐 한 번 올리기 한도까지 — 넘으면 본문 수신 전 413 pending_too_big, 정리하면 재시도, 동시에 들어온 둘은 차례대로 처리 | 검증 고칠 것 1 | PT-15 · LA-PP-13 | 통합 | ✅ |
+| 199 MB · 60개 등록 + 회사 공유 시간 | 검증 B3-5 | SSN-I-05 | 통합(측정) | ✅ 22.2 초 |
+| 운영 게이트웨이 · 인그레스가 200 MB짜리 요청 하나를 통과시키는지, 실제 deepagents의 설치, 실제 휴대폰에서 200 MB ZIP | — | — | — | ✗ |
+
+12-10 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor`): F-SSN-00(고치기 전 — 이 가지의 구현 커밋 전) 1/1 · 단위 SSN-U-01~03 · FSK-U-01~08 11/11 · 통합 SSN-I-01 · 02 · 04 · 05 4/4(199 MB · 60개 등록 + 공유 22.2초) · PT-01~15 15/15 · pcProposals.e2e 8/8 · 데스크톱 10/10 · F-SSN-01~04 4/4 · 이웃 Playwright F-FSK 13/13 · F-ZIP 7/7 · F-DR 10/10(F-DR-04 기대값에 「스킬 추가」) · F-PCP 5/5(긴 묶음 실행에서 간헐적으로 실패 — record.md) · 이웃 서버 204/207(원래 있던 FFO-L3) · `vite build` 통과. 사진: `openspec/specs/folder-skills/e2e/results/ssn-*`.
+
+### 170. 태블릿 · PC의 산출물 상자는 머리 탭 줄까지 — 모자라면 열을 늘려 스크롤 없이, 6열로도 넘치면 넘친 만큼만 (스펙 `chat-artifacts` 「좁으면 입력창을 가리지 않는 더미」 · `top-tabs` 「머리줄의 탭과 단추는 어느 폭에서도 겹치지 않는다」, 변경 `openspec/changes/artifact-popup-taller`(ADR `design.md`))
+
+근거: 2026-12-10 대시보드 「새 요청」 녹화 「여기 공간이 좀 남잖아 · 공간이 스크롤을 만들 필요 없이 · 이 공간까지 사실 위에 여기까지도 덮어버려도 괜찮아」 — 태블릿(약 920×610)에서 「채팅의 산출물 21개」 상자가 세 줄만 보였다. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB, 회사 `popup-taller-ui`)에서 실행한다. 모델 · 에이전트는 부르지 않고, 방 · 메시지 · 파일 카드 · 원칙은 DB에 직접 넣는다. 설치한 앱 · 데스크톱 앱의 창 단추는 `<html>` 표시와 CSS 변수(`pgl-wco` · `pgl-desktop`, `--pgl-tb-*`)로 흉내 낸다(F-APT-09). 사람 · 회사는 가상이다(윤가람, 가나정밀).
+
+```bash
+cd server && node --test test/chatArtifacts.test.js                                                                          # APT-U-01~04 (화면 · DB 없음)
+cd e2e && ~/.claude/tools/lite/reclock.sh run popup-taller -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/artifact-popup-taller.spec.js   # F-APT-01~10 · 04b (자체 스택 9161~ · 5561~)
+# 고치기 전 코드와 비교: origin/main 을 꺼낸 작업 트리에 같은 파일을 두고 APT_BEFORE=1 APT_SHOTS=<이 저장소>/openspec/specs/chat-artifacts/e2e/results — 사진 apt-00-before-* · 수치 apt-00-before-*-metrics.json
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 태블릿 1200×900 · 1024×768 · 녹화한 기기 920×610 · 세로 834×1194, 산출물 21개: 상자 안 스크롤 없이 21개가 모두 보임, 위 끝 ≥ 8px, 아래 끝은 더미 위 92px 그대로, 1200×900 · 834×1194는 4열, 1024×768은 5열, 920×610은 6열(고치기 전 코드: 1200 · 1024 · 920에서 16 · 16 · 12개만 보이고 스크롤 — 실패) | 사용자 12-10 | F-APT-01 · APT-U-01 | feature · 단위 | ✅ |
+| 30개: 920×610은 6열 · 위 끝 8px · 넘친 만큼만 스크롤, 끝까지 내려도 「채팅의 산출물 30개 · 모두 공유」 줄이 위에 붙어 보이고 「모두 공유」가 눌림 · 1200×900 · 834×1194는 스크롤 없음 | 사용자 12-10 | F-APT-02 · APT-U-02 | feature · 단위 | ✅ |
+| 5개: 채팅은 부채꼴 그대로, 프로젝트 방의 상자는 내용 높이만큼(머리줄에 닿지 않음) · 4열 | proposal | F-APT-03 · APT-U-02 | feature · 단위 | ✅ |
+| 40개 상자가 머리줄을 덮음(덮인 탭 자리에는 상자가 보임) · 손가락으로 머리줄을 누르면 상자만 닫히고 `/chat` 그대로 · 닫히면 층이 8로 내려가고 탭 알약은 같은 자리 · 부채꼴도 같음 · 키보드로 「프로젝트」 탭을 Enter로 고르면 상자가 닫히고 그 화면 | 사용자 12-10 · 위임 판단(키보드) | F-APT-04 · 04b | feature | ✅ |
+| 열린 채 창 높이 900 → 610 → 900: 4열 → 6열(스크롤 없음) → 4열 · 열린 채 파일 12개가 더 오면(21 → 33) 4열 → 5열, 스크롤 없음 | proposal 위임 판단 | F-APT-05 · APT-U-03 | feature · 단위 | ✅ |
+| 프로젝트 방 12개(최근 순 · 폴더 보기, 원칙 · 마일스톤 · 사람 칸이 위), 대화 하나 화면(`/chat/c/:cid`) 21개 → 5열, PC 1280(Home) 21개 → 4열, 1600은 오른쪽 목록, 채팅 위에 펼친 Home은 더미를 누르면 먼저 닫힘 | proposal | F-APT-06 | feature | ✅ |
+| 밤 테마 40개 끝까지 내림: 위에 붙은 줄의 띠가 타일을 가림, 파일 이름 rgb(245, 245, 247) · 휴대폰 390은 고치기 전과 같음(폭 358 · 최대 472.64px · 4열 · 층 8, 머리줄 탭은 그 화면으로) | 범위 밖(그대로) | F-APT-07 | feature | ✅ |
+| 원칙을 읽는 화면: 높이 461 → 578px(60% 넘음), 위 끝 8px, 「‹ 산출물 N」 · 「고치기 · 바뀐 기록」은 상자 안, 본문만 스크롤, 같은 폭으로 돌아옴 | 검증 A2 | F-APT-08 | feature | ✅ |
+| 설치한 앱(오른쪽 창 단추 138×33): 위 끝 41px(단추 아래 8px) · 「모두 공유」가 눌림 · 상자와 막은 끌기 영역이 아님(`no-drag`) · 데스크톱 앱 왼쪽 신호등만: 위 끝 8px · stack 꼴: 화면이 33px 아래에서 시작, 위 끝 41px | 검증 A3 ❌ | F-APT-09 · APT-U-03 · 04 | feature · 단위 | ✅ |
+| 휴대폰을 옆으로 든 844×390: 고치기 전과 같음(4열 · 층 8 · 머리줄 아래, 탭은 그 화면으로), 원칙 읽기도 F-SPL-07 그대로 | 검증 2회차 ❌ | F-APT-10 | feature | ✅ |
+| 실제 태블릿 기기(안드로이드 Chrome · iPad Safari)의 화면 자판 · 설치한 앱의 실제 창 단추 | — | — | — | ✗ |
+
+12-10 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 `chatArtifacts.test.js` 19/19(APT-U-01~04 새로) · F-APT-01~10 10/10(4.9분) · `vite build` 통과. 고치기 전 코드(origin/main dc8e519e)에서는 F-APT-01이 「1200x900: before — scrolls inside」로 실패한다(상자 높이 504 · 430 · 342px, 21개 가운데 16 · 16 · 12개만 보임 — 녹화와 같은 세 줄). 사진: `openspec/specs/chat-artifacts/e2e/results/apt-*`(태블릿 네 크기 · 30개 위 · 끝 · 5개 · 머리줄 덮음 · 닫힘 · 창 높이 · 파일이 더 옴 · 프로젝트 방 · 대화 하나 · PC 1280 · 1600 · Home 위 · 밤 · 휴대폰 · 원칙 · 창 단추 세 꼴 · 옆으로 든 휴대폰), 고치기 전 `apt-00-before-*`, 수치 `apt-*-metrics.json`, 출력 `apt-e2e.txt` · `apt-00-before-e2e.txt`. 이웃 시험: chat-artifacts F-AS-01~08 8/8(이 작업 트리의 스택에 `PGPT_URL` · `API_URL`) · pile-lower-more-room 7/7 · composer-plus-menu 7/7 · project-panel-files-room 9/9 · stack-plan-share-menu F-SPL-01~03. 기존 실패: F-SPL-04 · 08, F-SPL-05(고치기 전 코드에서도 실패 — 판정 결과가 카드에 돌아오는 실시간 갱신). 영상: 데모 https://youtu.be/I_70_0kUYP0 · 구현 설명 https://youtu.be/u53mWoi1hfQ.
+

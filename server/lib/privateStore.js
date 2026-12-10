@@ -76,10 +76,13 @@ export const dirOf = (key) => String(key || '').split('/').slice(0, -1).join('/'
 // its key names (mail/ · gmail/ · chat/ · browser/<tenant>/<person>/…); a shared folder's copy (folders/…) names no one → the user id
 // (lower case) or null. In a room several people share only that person sees and opens it (lib/fileCards.js cardFor, lib/store.js).
 const PERSONAL = new Set(['mail', 'gmail', 'chat', 'browser'])
+// A card with no file behind it can be one person's too: private.owner alone (a handed-over work's 「이렇게 할까요?」 card in a project's
+// sub-room — lib/handoverIntent.js, change handover-intent-next-steps): the same rule, only its person sees it.
 export function privateOwnerOf(content) {
   const p = content?.private
-  if (!p?.key) return null
+  if (!p || typeof p !== 'object') return null
   if (p.owner && UUID.test(String(p.owner))) return String(p.owner).toLowerCase()
+  if (!p.key) return null
   const [kind, , who] = String(p.key).split('/')
   return PERSONAL.has(kind) && UUID.test(String(who || '')) ? String(who).toLowerCase() : null
 }
