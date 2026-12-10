@@ -41,3 +41,7 @@
 - 제작 파일 삭제 · 2026-12-10 13:46 · 지운 곳 14곳 · 약 236MB
   - 삭제한 곳은 34개 경로다. 데모 폴더 `pgpt-pro/demo/product/handover-intent-demo-ko/`(녹화 · 편집 조각 · 나레이션 · 완성 영상 · 프레임 · record.mjs · sections.json · cut.json · upload.json), 설명 영상 업로드 폴더 `pgpt-pro/demo/product/handover-intent-explain-ko/`, `pgpt-pro/demo/explain/`의 `diagrams/handover-intent-ko-*.html` 3개 · `extra/handover-intent-ko-*.png` 10개 · `narration/handover-intent-ko/` · `preview/handover-intent-ko/` · `out/00-handover-intent-ko.*` 4개 · `out/segments/handover-intent-ko/` · `scripts/handover-intent-ko.json`, 업로드 단계 사진 `chapters/capture/yt/product-handover-intent-*-ko-*.png` 6개, scratchpad의 녹화용 빌드 `hin-rec-dist` · 첫 번째 녹화 `hin-rec-take1` · 나레이션 초안과 확인용 프레임 `hin-nar` · 녹화 기록 2개를 삭제했다. 녹화용 폴더 사본 `hin-rec-root-*`는 녹화 스크립트가 매번 삭제했다. 두 영상은 업로드 후 oEmbed 200으로 열리는 것을 확인하고, 링크를 커밋 · push(c323f1c1)한 다음 삭제했다.
   - git이 추적하는 시험 사진 · 데모 장면 사진(webp 7장) · record.md, 공용 도구(explain.py · lib/)와 공용 node_modules는 남겼다.
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-10 13:51
