@@ -203,14 +203,21 @@ export async function keepFiledCards(folder) {
 // (the trash's mark keeps them), the blob the filing named, as a private copy (a signed address) → {url, path} | null (not in the trash,
 // not theirs, no such content)
 export async function filedFromTrash(filed, user) {
+  const at = await filedBlobFromTrash(filed, user)
+  if (!at) return null
+  const pub = await S.publishBlob(at.folder, at.path, at.blob, { private: true })
+  return { url: pub.url, path: at.path }
+}
+// the same content where it is — the trashed folder's git object, for the same people (a download reads it there: lib/fileCards.js
+// cardSource) → {folder, repo, blob, path}, or null
+export async function filedBlobFromTrash(filed, user) {
   if (!UUID.test(String(filed?.folderId || '')) || !SHA.test(String(filed?.blob || '')) || !user?.id) return null
   const [f] = await q('select * from pro_folders where id=$1 and tenant_id=$2', [filed.folderId, T()])
   if (!isTrashed(f)) return null
   if (!(f.settings.trash.members || []).some((m) => m.principal_type === 'user' && String(m.principal_id) === String(user.id))) return null
   if ((await G.git(f.repo_path, ['cat-file', '-t', filed.blob], { check: false })).trim() !== 'blob') return null
   const p = S.safeRel(filed.path || `file.${path.extname(String(filed.path || '')).slice(1) || 'bin'}`)
-  const pub = await S.publishBlob(f, p, filed.blob, { private: true })
-  return { url: pub.url, path: p }
+  return { folder: f, repo: f.repo_path, blob: filed.blob, path: p }
 }
 
 // a trashed folder of this tenant by id, for one of its owners — else 404 (whether it is there is said to its owners only)

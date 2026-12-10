@@ -151,6 +151,19 @@
   "아직 기록된 동작이 없어요.": "No actions recorded yet.",
   "편집본": "Edited copy",
   "모두 공유": "Share all",
+  "모두 내려받기": "Download all",
+  "준비 중…": "Preparing…",
+  "준비하는 중…": "Preparing…",
+  "차례를 기다리는 중…": "Waiting for a turn…",
+  "내려받는 중…": "Downloading…",
+  "이 파일을 기기에 저장해요": "Save this file to your device",
+  "산출물 메뉴": "Outputs menu",
+  "펼친 산출물을 닫아요": "Close the open outputs",
+  "산출물을 펼쳐서 봐요": "Open the outputs to see them",
+  "팀원을 골라 이 파일들을 보내요": "Pick teammates and send them these files",
+  "zip 파일 하나로 기기에 저장해요": "Save them to your device as one zip file",
+  "내려받지 못했어요 — 연결을 확인하고 다시 시도해 주세요.": "Couldn't download — check your connection and try again.",
+  "너무 커서 이 화면에서 내려받을 수 없어요. 폴더별로 나눠 내려받아 주세요.": "Too large to download from this screen. Download it folder by folder.",
   "접기": "Collapse",
   "모두 접기": "Fold all",
   "모두 펼치기": "Unfold all",
@@ -5696,6 +5709,30 @@
   [
    "이 프로젝트의 산출물 {0}개",
    "{0} outputs of this project"
+  ],
+  [
+   "받는 중 {0}%",
+   "Downloading {0}%"
+  ],
+  [
+   "내려받았어요 · {0} · 파일 {1}개",
+   "Downloaded · {0} · {1} files"
+  ],
+  [
+   "내려받았어요 · {0} · 파일 {1}개 · {2}개는 가져오지 못했어요",
+   "Downloaded · {0} · {1} files · {2} couldn't be fetched"
+  ],
+  [
+   "이 폴더의 파일 {0}개를 zip 으로 받아요",
+   "Get the {0} files of this folder as a zip"
+  ],
+  [
+   "이 주제의 산출물 {0}개",
+   "{0} outputs of this topic"
+  ],
+  [
+   "이 작업본의 산출물 {0}개",
+   "{0} outputs of this working copy"
   ],
   [
    "파일 {0}개 중 {1}개 열어 봄",

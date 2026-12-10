@@ -4733,3 +4733,26 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run slc -- npx playwright test --proje
 | 실제 사이트(NotebookLM)에서의 예약 실행 · 실제 2단계 인증 | — | — | — | ✗ |
 
 12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 16/16 · DB 6/6 · 통합 3/3 · F-SLC-01~06 6/6 · `vite build` 통과. 이웃 화면 시험 agent-browser 20/20 · browser-intent 13/13 · guardrails 4/4 · agenda-reminders 10/10 · browser-vault-wall 4/4 · schedules 2/2(1 건너뜀) 통과. vault-connectors 3개는 이 작업 트리로 띄운 BFF 에서 보관함 주소가 사람 id 를 받지 못해 실패한다(이 변경이 고치지 않은 곳).
+
+### 166. 산출물 「모두 내려받기」(zip) — 상자 머리의 「모두 공유」 옆 · 더미를 길게 누르기 · 오른쪽 클릭 메뉴 · 오른쪽 목록, 파일 · 폴더 메뉴의 「내려받기」 (스펙 `chat-artifacts` 「산출물을 한꺼번에 zip 하나로 내려받는다」 · 「파일 메뉴와 폴더 메뉴의 「내려받기」」, `messenger-drop-folder` 메뉴 항목, 변경 `openspec/changes/artifacts-download-all`(ADR `design.md`))
+
+근거: 2026-12-10 휴대폰 녹화 — 「프로젝트 산출물이 있는데 전체를 zip으로 다운로드 받는 기능이 필요해요 … 길게 눌렀을 때도 다운받기도 해야 해요 … 모두 공유 옆에 다운로드 받기」. 상자에는 「이 프로젝트의 산출물 59개 · 모두 공유」뿐, 파일을 길게 누르면 「열기 · 언급하기 · 팀원에게 공유」뿐이었다. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB, 파일 하나 한도 `PRO_KEPT_FILE_MAX_MB=1`)에서 실행한다. 모델 · deepagents 는 이 파일이 띄우는 대역이고, 사람 · 회사는 지어낸 것(윤가람 · 정하윤 · 문태오, 가나정밀).
+
+```bash
+cd server && node --test test/artifactsZip.test.js                                                        # ADA-U-01~06 · ADA-I-01~03 (개발 DB · 로컬 저장소)
+cd e2e && ~/.claude/tools/lite/reclock.sh run ada -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/artifacts-download-all.spec.js   # F-ADA-01~07 (자체 스택 8850~ · 5250~)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 상자 머리 「모두 공유」 옆 「모두 내려받기」 → 「<프로젝트> 산출물.zip」, 폴더째 · 한글 이름(UTF-8 표시) · 내용 그대로, 새 창 없이, 휴대폰 390 밝은 · 밤 | 녹화 12-10 | F-ADA-01 · ADA-U-04 | feature · 단위 | ✅ |
+| 접힌 더미를 길게 누르기 · 오른쪽 클릭 · Shift+F10 → 더미 메뉴(펼치기 · 모두 공유 · 모두 내려받기), 더미 옆 알림, 「모두 공유」 창은 화면 안 | 녹화 12-10 | F-ADA-02 · F-ADA-03 | feature | ✅ |
+| 넓은 화면 1680 — 오른쪽 목록 안내 줄 끝의 「모두 내려받기」 | 스펙 | F-ADA-03 | feature | ✅ |
+| 파일 메뉴 「내려받기」(더미 · 채팅 카드) · 폴더 메뉴 「내려받기」 → 「설비점검.zip」(그 폴더만, 맨 위가 그 폴더) | 녹화 12-10 | F-ADA-04 · ADA-I-02 | feature · 통합 | ✅ |
+| 권한 — 서버가 카드마다 열기와 같은 확인, 참여자가 아니면 404, 열 수 없는 카드는 담지도 세지도 않음, 사라진 저장소 객체는 빼고 「1개는 가져오지 못했어요」 | 스펙 · 헌법 | F-ADA-05 · ADA-I-01 · ADA-I-02 | feature · 통합 | ✅ |
+| 한도(「따로 남긴 파일」 zip 과 같은 설정) — 파일 하나 · 전체 · 개수 413, 까닭(어느 파일 · 얼마 · 한도) | 브리프 · 스펙 | F-ADA-06 · ADA-U-05 | feature · 단위 | ✅ |
+| 차례 — 409 busy 면 「차례를 기다리는 중…」 뒤 다시, 같은 사람 409 mine, 그만두면 자리 반환, 보내는 중 실패는 zip 실패 | 헌법(상한 · 줄) | F-ADA-07 · ADA-U-06 | feature · 단위 | ✅ |
+| 이름 · 경로 — file-download 이름 규칙과 같은 답(\p{Cf} · 240바이트), 폴더 보기와 같은 경로, 대소문자 · 파일과 폴더가 부딪쳐도 「(2)」 | 독립 검토 | ADA-U-01~03 | 단위 | ✅ |
+| 실제 휴대폰 · 데스크톱 앱에서의 저장, 200 MB 가까운 큰 zip | — | — | — | ✗ |
+
+12-10 실행 결과(이 작업 트리, 자체 스택): 단위 · 통합 9/9 · F-ADA-01~07 7/7 · 고치기 전 코드에서 F-ADA-01 · 02 · 04 실패(`openspec/specs/chat-artifacts/e2e/results/artifacts-download-all-before.txt`) · `vite build` 통과. 이웃 화면 시험 F-PLR 7/7 · F-FMM 8/8 · F-PFH 13/13 · F-WF 9/9 · 문맥 메뉴 6/6 · F-ZIP 7/7 · 내려받기 11/11 · F-AS 8/8 · F-SPL 01~03 · 05~07 통과(F-SPL-04 · 08 은 이 변경 전부터 실패). 「따로 남긴 파일」 zip 단위 회귀 통과. 사진은 `openspec/specs/chat-artifacts/e2e/results/f-ada-*.png`.

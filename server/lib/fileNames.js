@@ -91,17 +91,55 @@ export function keepName(name, names) {
 // A new file's name among the names a conversation already has (2026-12-09, change browser-download-names: two files a browser task brought
 // back under one name would read as one): the name as it is when no file has it, else 「<name> (2).<ext>」, 「(3)」 … — the same text however
 // its Hangul is composed. The files there keep their names. max: the longest a name may be (saveAttachment keeps 160)
-export function distinctName(name, taken = [], max = 160) {
+// fold: 「Readme.md」 and 「README.md」 are one name too (a zip opened on a Mac or Windows — their file systems do not tell them apart);
+// maxBytes: the numbered name stays within that many UTF-8 bytes (a zip's part — zipSegment)
+export function distinctName(name, taken = [], max = 160, { fold = false, maxBytes = 0 } = {}) {
+  const key = (s) => { const k = String(s ?? '').normalize('NFC').trim(); return fold ? k.toLowerCase() : k }
   const n = plainName(name, max) || 'file'
-  const has = new Set([...(taken || [])].map((t) => String(t ?? '').normalize('NFC').trim()).filter(Boolean))
-  if (!has.has(n)) return n
+  const has = new Set([...(taken || [])].map(key).filter(Boolean))
+  if (!has.has(key(n))) return n
   const [stem, ext] = splitExt(n)
   for (let i = 2; i < 1000; i++) {
     const tail = ` (${i})${ext ? `.${ext}` : ''}`
-    const next = `${stem.slice(0, Math.max(1, max - tail.length)).trimEnd()}${tail}`
-    if (!has.has(next)) return next
+    let base = stem.slice(0, Math.max(1, max - tail.length)).trimEnd()
+    if (maxBytes) base = capBytes(base, Math.max(1, maxBytes - byteLen(tail))).trimEnd()
+    const next = `${base}${tail}`
+    if (!has.has(key(next))) return next
   }
   return n
+}
+
+// A name cut to max UTF-8 bytes (ext4 and most file systems stop at 255 — a 한글 syllable is 3), whole characters only: never half of a
+// surrogate pair or of a grapheme cluster (an emoji with its modifier, a letter with its mark) — the page's rule (src/downloadPlan.js)
+export const NAME_MAX_BYTES = 240
+const utf8 = new TextEncoder()
+export const byteLen = (s) => utf8.encode(String(s ?? '')).length
+const graphemes = (() => {
+  const seg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
+  return (s) => (seg ? Array.from(seg.segment(s), (x) => x.segment) : Array.from(s))
+})()
+export function capBytes(s, max = NAME_MAX_BYTES) {
+  const str = String(s ?? '')
+  if (byteLen(str) <= max) return str
+  let out = ''
+  let n = 0
+  for (const g of graphemes(str)) { const b = byteLen(g); if (n + b > max) break; out += g; n += b }
+  return out
+}
+
+// One part of a path inside a zip — a folder's name or a file's (change artifacts-download-all, spec chat-artifacts 「산출물을 한꺼번에 zip
+// 하나로 내려받는다」): the name the page shows, by the download's rule (spec file-download 「화면에 표시된 이름으로 내려받는다」 — the page's
+// src/downloadPlan.js downloadName, without its extension guessing: a zip's files keep the names they have): Hangul composed (NFC), what no
+// file system takes (/ \ : * ? " < > |) as _, control and invisible format characters (\p{Cf} — a right-to-left override, a zero-width
+// space) dropped, no dot first, no dot or space last, at most NAME_MAX_BYTES with its extension kept. '' when nothing is left (. and ..).
+export function zipSegment(raw) {
+  let n = String(raw ?? '').normalize('NFC').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\p{Cf}/gu, '').replace(/[\\/]/g, '_').replace(/\s+/g, ' ')
+  n = plainName(n, 10_000).replace(/^\.+/, '').replace(/[. ]+$/, '')
+  if (!n) return ''
+  if (byteLen(n) <= NAME_MAX_BYTES) return n
+  const [stem, ext] = splitExt(n)
+  const tail = ext ? `.${ext}` : ''
+  return `${capBytes(stem, NAME_MAX_BYTES - byteLen(tail)).trim()}${tail}`
 }
 
 // Content-Disposition for a file name in any language: an ASCII filename= for clients that read only that (RFC 6266 Appendix D: first) and

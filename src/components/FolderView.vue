@@ -18,7 +18,9 @@ import { startFolderDrag } from '../fileDrag.js'
 import { useApp } from '../stores/app.js'
 import { useTeam } from '../stores/team.js'
 import { kindOf, kindLabel } from '../artifacts.js'
-import { folderTree, folderAt, handedAt, handedOver, mayHandHere, freshJump } from '../folderView.js'
+import { folderTree, folderAt, handedAt, handedOver, mayHandHere, freshJump, filesUnder } from '../folderView.js'
+// a folder's 「내려받기」: its files (its folders' too) as one zip, that folder at the top (change artifacts-download-all)
+import { useZipDownload } from '../artifactsZip.js'
 import { whenText } from '../threadList.js'
 import { topicPath } from '../projectTopics.js'
 
@@ -90,6 +92,12 @@ function share(f) {
   menu.value = null
   team.startFolderShare({ threadId: app.activeId, path: f.path, title: app.active?.title || '' })
 }
+// 내려받기: the folder's files as 「<폴더>.zip」 — said on the menu's item while it goes; the menu closes once it is saved, says why if not
+const dl = useZipDownload()
+async function download(f) {
+  const ids = filesUnder(props.items, f.path, Infinity).map((m) => m.id)
+  if ((await dl.start({ ids, name: `${f.name}.zip`, under: f.path })) && menu.value?.folder?.path === f.path) menu.value = null
+}
 function room(conv) {
   menu.value = null
   if (!conv) return
@@ -137,7 +145,7 @@ function room(conv) {
       </div>
     </div>
     <FolderMenu v-if="menu" :folder="menu.folder" :from="menu.from" :handed="handed(menu.folder.path)" :can-hand="canHand(menu.folder.path)"
-      @close="menu = null" @open="go(menu.folder.path); menu = null" @mention="mention(menu.folder)" @hand="hand(menu.folder)" @share="share(menu.folder)" @room="room" />
+      @close="menu = null" @open="go(menu.folder.path); menu = null" @mention="mention(menu.folder)" @hand="hand(menu.folder)" @share="share(menu.folder)" @room="room" :dl="dl.st" @download="download(menu.folder)" />
   </div>
 </template>
 
