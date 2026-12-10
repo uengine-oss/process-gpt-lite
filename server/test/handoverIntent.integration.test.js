@@ -221,6 +221,10 @@ test('HIN-I-01b 프로젝트 — 닫힌 하위 방 409 · 글 없음 · 부탁 �
   const c4 = await handAndAccept(t, '견적/2025', '작년 견적 오탈자 고쳐 주세요')
   await PK.discard(R, t.id, c4.fork.id)
   assert.equal(await status(answer(R, c4.card.id, 'yes')), 409)
+  // 프로젝트에서 나간 받는 사람: 그 방을 볼 수 없다 — 어떤 답이든 404
+  await q('delete from pro_project_members where thread_id=$1 and user_id=$2', [t.id, R.id])
+  assert.equal(await status(answer(R, vague.card.id, 'no')), 404)
+  assert.equal(await status(answer(R, vague.card.id, 'yes')), 404)
 })
 
 test('HIN-I-02 공유 — 1:1 대화방에 받는 사람의 카드 · 준 사람에게는 숨김 · 팀 어시스트와 겹치지 않음 · 네 · 동시에 두 번 · 물어보기', { skip: !db, ...LIMIT }, async () => {

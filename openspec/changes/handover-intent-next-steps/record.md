@@ -26,6 +26,8 @@
 - 2026-12-10 · 커밋 099f99fc · 초안 PR #265.
 - 2026-12-10 · 실제 모델 평가(HIN-E-01, 가상 사례 22건) — 오케스트레이터 실행 대기. 명령: `cd /Users/uengine/uengine-platform/process-gpt-lite-handover-intent-next-steps/server && NODE_PATH=/private/tmp/claude-501/s/590119941416/scratchpad/wx/node_modules HIN_EVAL_ENV=/Users/uengine/uengine-platform/pgpt-pro/server/.env node eval/handoverIntent/measure.mjs --out /private/tmp/claude-501/s/590119941416/scratchpad/req-1210-intent/hin-eval.json`
 - 검증 · 2026-12-10 13:20 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 채팅 요청이라 계획 검토 없이 — 구현자가 고치고, 물을 것은 채팅으로 (verify.md)
+- 2026-12-10 · 구현 뒤 검증(3차, 고칠 것 1 · 물을 것 0): 프로젝트에서 나간 받는 사람의 「네」를 스펙은 409 · 404 둘로 말했다 → 404 하나로 맞췄다(그 방을 볼 수 없음 — `project-room` 「프로젝트 구성원이 아니면 404」와 같은 규칙). 스펙 두 요구 · design 결정 2 확인 순서 · 통합 시험 HIN-I-01b(나간 뒤 「아니요」 · 「네」 404)를 고쳤다.
+- 검증 · 2026-12-10 13:48 · 단계 A+B · 통과 (verify.md)
 
 ## 영상
 

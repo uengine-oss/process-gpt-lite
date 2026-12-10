@@ -1,54 +1,52 @@
-# 검증 — handover-intent-next-steps (2026-12-10 11:16 · 단계 A+B)
+# 검증 — handover-intent-next-steps (2026-12-10 13:48 · 단계 A+B)
 
 ## 요약
-proposal · 스펙 델타 · design · tasks · record, 그리고 1차 검증(verify.md)을 읽었습니다. 1차 검증의 고칠 것 3개는 문서에 반영됐습니다. 코드는 `team/assist.js` · `routes/teamAssist.js` · `routes/team.js` · `folders/handover.js` · `privateStore.js` · `store.js` 와 SQL 024 · 082, 이미 만든 `skills/handover-intent/*` 와 대조했습니다.
+proposal · 스펙 델타 · design · tasks · record를 읽었습니다. 변경된 코드(`server/lib/handoverIntent.js` · `routes/handoverIntents.js` · `lib/team/assist.js` · `routes/team.js` · `lib/folders/handover.js` · `lib/privateStore.js` · `lib/projectHandovers.js`)도 보고, 기존 스펙 `project-room` · `variation-seats` · `handover-recording`과 대조했습니다. 3차 검증에서 지적한 404/409 모순은 스펙 · design · 코드에서 404 하나로 맞춰졌습니다. ❌는 없습니다.
 
-새로 고칠 것은 세 가지입니다.
-- **공유 줄을 넓게 뺌:** 공유 줄(kind share)은 `POST /team/share` 만 만드는 것이 아닙니다. 방 메시지에 산출물을 붙여 보내면(그룹 방 포함) 같은 kind 가 됩니다. 이것을 모두 팀 어시스트에서 빼면, 어떤 카드도 뜨지 않는 경우가 생깁니다.
-- **두 번째 답 경로:** 기존 `/team/suggestions/:id/start` · `dismiss` 가 Handover 행을 그대로 받습니다.
-- **스킬 문서가 스펙과 반대:** 이미 쓴 스킬 문서(SKILL.md)가 고친 스펙과 다른 말을 합니다.
+남은 것은 주의(⚠️) 항목입니다. 가장 중요한 두 가지는 다음과 같습니다.
+- 스킬을 끄거나 상한에 걸리면 공유 메모에 어떤 카드도 뜨지 않는 점이 스펙 F-HIN-100의 「공유는 지금과 같다」와 어긋나 보입니다.
+- `project-room`의 비공개 카드 정의를 넓히는 부분을 델타로 옮기지 않았습니다.
 
 ## A. 요구사항
 | # | 항목 | 근거(파일 · 요구) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| A1-1 | 1차 A1-1(읽는 단위) 해소 | spec 「넘겨받은 일에는 …」(받는 사람마다 따로 읽음) · 「읽기는 상한 안에서 …」(받는 사람마다 한 번씩 상한에 듦) · design 결정 7 이 같은 말을 한다 | ✅ | — |
-| A1-2 | proposal ↔ 델타 일치 | 세 곳 · 네/고치기/아니요/물어보기 · 팀 어시스트 대신 · 원장 · 스킬 · 꺼짐/상한이 요구 10개와 맞는다. 문구(「에이전트가 작업하는 중」 · 작업본 줄 「서버 에이전트가 …」)도 정리됐다 | ✅ | — |
-| A1-3 | 「공유가 아닌 방 메시지」의 경계가 애매함 | spec 「공유 메모에는 팀 어시스트 카드 대신 이 카드가 뜬다」는 「공유 줄은 팀 어시스트를 거치지 않는다」고 하지만, 카드를 띄우는 것은 「메모와 함께 받은 공유(1:1 대화방)」뿐이다. 그런데 방 메시지에 내 산출물을 붙여 보내도 공유가 된다(`messenger-file-mention` 「메신저 대화에 놓으면 … 내 산출물은 공유가 된다」, `routes/team.js:268` kind 'share', 그룹 방 포함) | ❌ | 「팀 어시스트가 읽지 않는 공유 줄」을 「이 카드가 판정한 공유 줄」(1:1 · `POST /team/share`)로 좁혀 요구와 design 결정 3 에 적는다. 아니면 방 메시지 첨부 경로도 이 판정에 잇는다 |
-| A2-1 | 흐름 덮기 | 빈 글 · 부탁 아님(F-HIN-13), 실패(F-HIN-14), 두 번 누름(F-HIN-33), 권한 없음(F-HIN-70), 꺼짐 · 상한(F-HIN-100), 애매함 · 물어보기(F-HIN-60), 고치기 · 아니요(F-HIN-40/50), 끝난 · 남의 것이 된 일 409(「네를 누르면 …」) | ✅ | — |
-| A2-2 | 폴더 「네」 실패 뒤 「다시 시도」 시나리오 없음 | 「네를 누르면 …」 본문에는 작업본을 다른 곳이 가지면 「작업하지 못했어요 · 다시 시도」라고 있지만, 시나리오가 없다 | ⚠️ | F-HIN-31 에 AND 한 줄을 더한다 |
-| A3-1 | 원장 `subject` 칸 | SQL 024 의 `subject` 는 「사람이 읽는 한 줄」인데, 스펙 · design 결정 6 은 facts · result 만 정한다. 이 칸에 원문 · 파일 이름이 들어가면 「… 준 사람의 글은 남지 않는다」를 어긴다 | ⚠️ | design 결정 6 에 subject 에 무엇을 쓰는지(예: 넘긴 곳과 일의 이름만) 적는다 |
-| A3-2 | 상한을 세는 방식의 경쟁 | design 결정 7: 원장 줄 수로 센다. 그런데 줄은 읽기가 끝난 뒤 쓴다. 그래서 동시에 들어온 읽기(예: 여러 명에게 한 공유)는 상한을 넘을 수 있다 | ⚠️ | 읽기 전에 「읽는 중」 줄을 먼저 쓰거나, 넘치는 정도를 허용한다고 「여러 사용자 · 여러 대」 절에 적는다 |
-| A3-3 | 상한에 걸렸을 때 화면 안내 없음 | config rules 는 「상한에 걸리면 … 화면에 알린다」고 하지만, 이 change 는 서버 기록 한 줄만 남긴다 | ⚠️ | 무거운 자원이 아닌 제안이라 카드가 없을 뿐이라는 까닭을 「위임 판단」으로 적는다 |
-| A3-4 | 휴대폰 · 밤 · 영어 · 설정 | 「휴대폰 · 밤 화면 · 영어 …」 F-HIN-110 이 있다. 새 환경 변수는 없고 값은 `rules.json` 에 둔다 | ✅ | — |
-| A4-1 | `project-room` 과 충돌 없음 | 「프로젝트 폴더 안의 폴더 하나를 참여자에게 맡긴다」 · 「맡기기의 단계와 사건이 프로젝트 안에 남는다」 · 「맡기기의 흐름은 … 원천」: 사건 · 지도에 더하는 것이 없다. `chat-artifacts` 「폴더를 끌어다 멘션해서 맡긴다」 · 「사람을 끌어다 놓아 …」도 같은 맡기기로 이어진다 | ✅ | — |
-| A4-2 | `variation-seats` · `handover-recording` | 「반영 · 버리기 · 인계는 작업본이 돌아온 뒤에 한다」: 작업본 자리 규칙을 그대로 쓴다. 「팀 공유를 검토 단계로 남긴다」: 공유 기록(`recordShare`)은 바뀌지 않는다 | ✅ | — |
-| A4-3 | MODIFIED 없음 | proposal 「Modified Capabilities: 없음」에 까닭이 있다. `messenger-file-mention` 의 「AI 에게 한 메시지는 … 다시 카드로 만들지 않는다」와 부딪치지 않는다 | ✅ | — |
-| A5 | 열린 change 와 겹침 | `edge-step-condition` 에는 `pro_room_suggestions` · 맡기기 · 공유 · 인계가 없다(Grep 0건) | ✅ | — |
+| A1-1 | 프로젝트에서 나간 받는 사람의 답 | 스펙 「「네」를 누르면 …」 · 「카드는 받는 사람만 보고 답한다」 둘 다 404로 적혀 있습니다. design 결정 2의 확인 순서 (1)이 404이고, 코드 `handoverIntent.js:374`도 404를 냅니다 | ✅ | — |
+| A1-2 | 스킬 꺼짐 · 상한 · 읽기 실패일 때 공유 메모 | `routes/team.js:93-97`은 SQL 082 열만 있으면 공유 줄에 표시를 붙입니다. `assist.js:217`은 그 표시가 있는 줄을 건너뜁니다. 그래서 `enabled:false` · 상한 · 실패일 때는 「도와드릴까요?」 카드도 뜨지 않습니다. 그런데 F-HIN-100은 「공유는 지금과 같다」, proposal은 「SQL 이 없는 서버만 예전처럼」이라고 합니다 | ⚠️ | 「꺼짐 · 상한일 때는 두 카드 모두 없다」를 스펙에 밝혀 적습니다. 아니면 꺼짐일 때는 표시를 붙이지 않게 합니다. 어느 쪽이든 위임 판단으로 남깁니다 |
+| A1-3 | 흐름 그림과 원장 규칙 | 스펙 「해석과 받는 사람의 답은 결정 원장에 남고 …」와 design 결정 6은 카드를 띄우지 않은 읽기도 원장에 한 줄 남긴다고 합니다. 코드 `readFor`도 결과와 상관없이 `ledgerRead`를 부릅니다. 그런데 sequenceDiagram은 「해석」 갈래에서만 원장을 씁니다 | ⚠️ | 그림의 「실패 · 늦음 · 부탁 아님」 갈래에 「원장 한 줄(card:false · 까닭)」을 더합니다 |
+| A1-4 | proposal과 스펙 델타 | 세 곳 · 네 가지 답 · 대신하기 · 원장 · 상한 · 「SQL 없으면 꺼짐」이 같은 말입니다 | ✅ | — |
+| A2-1 | 프로젝트 「네」 뒤의 실패 표시 | 스펙 「「네」를 누르면 …」은 끝 상태로 「끝났어요 · 작업하지 못했어요 · 다시 시도」를 적었습니다. 하지만 프로젝트 카드는 `started`에서 멈추고, 실행 실패는 서버 기록에만 남습니다(`handoverIntent.js:412`) | ⚠️ | 「프로젝트는 「시작했어요」까지만 보이고, 실패는 하위 방 턴의 오류로 보인다」를 스펙에 적습니다 |
+| A2-2 | 빠지기 쉬운 흐름 | 빈 글 · 부탁 아님 · 실패(F-HIN-13 · 14), 두 번 · 동시(F-HIN-33), 아니요(F-HIN-50), 권한 없음(F-HIN-70), 공유를 거둠 · 변형 반영/버림/다시 넘김(409), 준 사람이 팀원이 아님(409) | ✅ | — |
+| A2-3 | 모델 판정의 관찰 결과가 아직 측정되지 않음 | F-HIN-20 · 21 · 90(「가나상사」 없음)은 모델 출력에 기대는 시나리오입니다. 그런데 tasks 3.3(HIN-E-01 실제 모델 평가)이 끝나지 않았습니다 | ⚠️ | 병합 전에 평가를 돌리고, 「단계에 이름 · 날짜 · 금액 없음」 비율도 함께 재서 record.md에 남깁니다 |
+| A3-1 | 권한 · 비공개 | 서버가 거릅니다: `assist.js` view(355) · broadcast(397), `teamAssist.js:39` 진행 줄, `privateStore.js:84`. 답 경로는 404 → 403 → 409 순서입니다 | ✅ | — |
+| A3-2 | 상한에 걸렸을 때 화면 안내 · 줄 서기 | `openspec/config.yaml` 설계 원칙은 「상한에 걸리면 일을 줄 세우고 화면에 알린다」입니다. 스펙은 서버 기록 한 줄만 남깁니다 | ⚠️ | 「가벼운 부가 카드라 줄 세우지 않고 건너뛴다」를 위임 판단으로, 까닭과 함께 proposal · design에 적습니다 |
+| A3-3 | 상한의 정확도 | `mayRead`는 센 뒤에 원장에 넣는 순서라, 동시에 오면 상한을 조금 넘을 수 있습니다. 원장 쓰기가 실패하면 세지도 않습니다(`ledgerRead` catch) | ⚠️ | design 「여러 사용자 · 여러 대일 때」에 「상한은 근사값」이라고 한 줄 적습니다 |
+| A3-4 | 다국어 · 휴대폰 · 밤 화면 | 「휴대폰 · 밤 화면 · 영어에서도 …」 · F-HIN-110, 사진 `f-hin-*-390-dark.png` | ✅ | — |
+| A3-5 | 운영 설정 · 문서 | 새 환경 변수는 없습니다. 값은 기본값과 함께 `skills/handover-intent/rules.json`에 있고, `SKILL.md`에 상한 설명이 있습니다. SQL은 `deploy.json`으로 반영합니다 | ✅ | — |
+| A4-1 | `project-room` 「방 사람 모두가 보는 것 — 각자의 비공개 카드는 그 사람에게만」 | 그 요구는 비공개 카드를 「비공개 저장소에 있고 주소가 없는 카드」로 정의하고, 「주인이 아닌 사람의 비공개 카드는 함께 보는 방에 올리지 않는다」고 합니다. 이 change는 파일이 없는 `private.owner` 카드를 하위 방(참여자 모두가 읽는 방)에 둡니다. 그런데 proposal은 「Modified 없음」입니다 | ⚠️ | `project-room`에 MODIFIED 델타를 둡니다. 내용: 파일 없는 개인 카드도 `private.owner`로 그 사람에게만 보이고, 하위 방에 둘 수 있다. 아니면 proposal 「Modified」에 까닭을 적습니다 |
+| A4-2 | `project-room` 「맡기기의 단계와 사건이 프로젝트 안에 남는다」, `handover-recording` 「팀 공유를 검토 단계로 남긴다」 | 사건 · `handover_events`에는 아무것도 더하지 않습니다. 공유의 마이닝 기록(`routes/team.js:102`)도 그대로입니다 | ✅ | — |
+| A4-3 | `variation-seats` 「반영 · 버리기 · 인계는 작업본이 돌아온 뒤에 한다」 · 서버 에이전트 실행의 자리 규칙 | 폴더 「네」는 `runReceiver`의 `SE.openServer` · `finishRun`을 그대로 씁니다(`folders/handover.js:167,199`) | ✅ | — |
+| A5-1 | 열린 change `edge-step-condition` | 그 change는 간선 조건 · 단계 담당(`edge-step-condition` · `edge-condition-run`)만 다룹니다. 같은 스펙 · 화면 · API가 없습니다 | ✅ | — |
 
 ## B. 설계
 | # | 항목 | 근거(파일 · 모듈) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| B1-1 | 계승할 부품 | `turnPlan` 의 읽기 모양 · `followups`(content.for) · `skillPack` · `team/assist.js` `offer`/`start`(조건부 update) · `runAs` · `folders/handover.js runReceiver` · 원장(SQL 024)을 다시 쓴다. 테이블은 열 하나(SQL 082)만 더한다 | ✅ | — |
-| B1-2 | 비공개 카드 구조를 다시 씀(1차 B1-2 해소) | `store.js:25,74` 가 `privateSeenBy` 를 쓴다. `privateOwnerOf`(`privateStore.js:79–85`)를 넓혀도, `fileCards.js:43` · `mailAttachments` 처럼 키를 쓰는 곳은 `private?.key` 를 따로 확인하므로 영향이 없다 | ✅ | 단위 시험(design Risks)대로 간다 |
-| B2-1 | 기존 제안 경로가 Handover 행의 두 번째 답 경로가 됨 | `routes/teamAssist.js:82–83` `/team/suggestions/:id/start` · `dismiss` 는 `A.own`(방 사람인지만 확인)과 audience 만 본다. 이 길로 work Handover 행을 시작하면 다음이 모두 빠진다: 409 검사(공유 거둠 · 변형 반영), 원장 결과, 단계 · 알아들은 것(`runAs` 는 `s.title` 과 방 줄만 넘긴다). 또 `runAs` 의 `tick` 은 assist-status 를 방 사람 모두에게 보내는데(37행), design 결정 2 는 「받는 사람에게만」이라고 하면서 `runAs` 를 어떻게 바꿀지 적지 않았다 | ❌ | design 결정 2/3 에 적는다. (1) 기존 start/dismiss 는 work Handover 행을 거절한다(409 또는 새 경로로 보냄). (2) `runAs` 가 Handover 행이면 진행 줄을 받는 사람에게만 보내고, 지시에 understood · steps · 준 사람 글을 붙인다 |
-| B2-2 | 폴더 「네」의 실행 차이 | `runReceiver` 는 지금 `user: from` · DONE · 에이전트 이메일로 담는다(174 · 178 · 183행). design 결정 4 가 받는 사람 계정 · IN_PROGRESS · 받는 사람 이름으로 바꾼다고 적었다 | ✅ | 함수를 둘로 나누지 말고 인자로 다르게 한다 |
-| B2-3 | 결과 공유가 다시 카드를 만들지 않음 | `runAs` 결과는 `S.grant` + agent 줄(64–70행)이라 공유 경로를 타지 않는다 | ✅ | — |
-| B3-1 | 뜻을 코드로 정하지 않음 | `read-intent.md` 가 request · certainty · ask 를 모델에 맡긴다. 공유 줄은 구조(kind)로 뺀다. 아직 `handoverIntent.js` 가 없어 바뀐 코드에서 정규식을 확인할 수 없다. 기존 `assist.js` 낱말 규칙은 「범위 밖」에 까닭이 있다 | ⚠️ | 구현 뒤 다시 Grep 한다 |
-| B3-2 | 이미 쓴 스킬 문서가 스펙과 반대로 말함 | `skills/handover-intent/SKILL.md:18` 「받는 사람의 언어마다 한 번」, `:20` 「띄운 카드가 `maxPerHour` 개면」(회사 상한이 없음). 스펙 · design 결정 7 은 받는 사람마다 따로 읽고, 읽은 횟수로 사람별 · 회사별(`maxPerHourCompany`) 상한을 센다. 이 문서는 회사가 읽고 고쳐 쓰는 것이다 | ❌ | SKILL.md 두 줄을 스펙과 같게 고친다 |
-| B3-3 | 권한을 서버가 확인 · 여러 대 | 답 경로의 확인 순서(404 → 403 → 409 → 조건부 갱신), 받는 사람에게만 view/알림, DB 상한, 메모리 상한을 믿지 않음 · 서버 장애가 적혀 있다(B2-1 은 따로) | ✅ | — |
-| B3-4 | design 형식 | ADR 머리말 · 결정마다 「선택하지 않은 안」 · classDiagram · sequenceDiagram · 「배포 변화 없음」 · 여러 대 절이 있다. classDiagram 에는 아직 없는 `handoverIntent.js` · `workAsReceiver` 가 있다 | ⚠️ | 구현 뒤 4.1 에서 실제 이름으로 맞춘다 |
-| B3-5 | SQL 번호 · 문서 | `server/sql/082_handover_intents.sql` 은 두 번 돌려도 안전하다. 081 은 열린 가지가 쓴다고 적혀 있다. 새 환경 변수는 없다 | ✅ | — |
-| B4-1 | 요구와 설계가 맞음 | 요구 10개가 결정 1–7 · 그림 · tasks 1.x–3.x 에 대응한다. 「물어보기」 조건부 `asked` · 되돌리기, 원장 상태(executed/rejected)가 적혀 있다 | ✅ | — |
-| B4-2 | 단계 길이 | 프롬프트는 단계를 「40자 안쪽」으로 쓰게 하고, 스펙 · 결정 1 은 120자에서 자른다. 서로 어긋나지는 않는다 | ✅ | — |
+| B1-1 | 카드 저장 · 상태 · 먼저 누른 한 번 · 알림 재사용 | `assist.js` offer · start · dismiss · view(+`intent` 열), `privateStore.js` privateOwnerOf, 스킬 팩, `pro_policy_decisions`, `folders/handover.js` runReceiver, `runTurn`(`routes/followups.js:19`와 같은 방식) | ✅ | — |
+| B1-2 | 같은 일을 하는 두 번째 구현(작은 것) | `handoverIntent.js` roomLines(304)는 `assist.js` excerpt(114)와 같은 SQL입니다. filesIn(238)은 `folders/service.js:466`의 `ls-tree --name-only`와 같습니다 | ⚠️ | excerpt를 내보내 개수만 인자로 받게 하고, 폴더 목록 함수를 다시 씁니다 |
+| B2-1 | 팀 어시스트와의 책임 분리 | Handover 행은 기존 시작/아니요 경로에서 409입니다(`assist.js:390,404`). view는 받는 사람이 아니면 늘 숨깁니다(355). 건너뛰기는 구조 표시(`pgpt.context.intent`)로만 합니다 | ✅ | — |
+| B2-2 | 비공개 카드 판정 넓히기 | `privateStore.js:84`: owner를 키보다 먼저 봅니다. 키가 있는 카드의 동작은 그대로입니다(규칙 정의는 A4-1) | ✅ | — |
+| B3-1 | 사람 말의 뜻을 코드로 읽지 않음 | `handoverIntent.js`의 정규식은 모두 구조만 봅니다: 제어 문자 · 따옴표 정리(42 · 44), 오류 이름(134), 「이름:」만 있는 빈 줄(309). 부탁인지 · 단계 · 애매함은 모델이 정합니다(`readIntent`는 형식만 검사) | ✅ | — |
+| B3-2 | design 형식 | classDiagram · sequenceDiagram · 「배포 변화 없음」 · 「여러 사용자 · 여러 대일 때」 · 결정마다 「선택하지 않은 안」이 있습니다. 머리말의 결정 기록은 아직 `D-1210-NN` 자리표시입니다 | ⚠️ | 결정 기록 번호를 채웁니다 |
+| B3-3 | 여러 대 · 무거운 일 | 카드 · 상태 · 원장 · 상한은 모두 DB에 있습니다. 서버 메모리에는 캐시(스킬 30초, SQL 유무 5분)만 둡니다. 읽기는 가벼운 모델 호출 하나이고, 「네」 뒤의 실행은 기존 길입니다 | ✅ | — |
+| B4-1 | 설계와 요구의 일치 | 결정 1~7이 요구 9개에 대응합니다. 답 경로의 확인 순서(404 → 403 → 409 → 조건부 갱신)가 스펙과 같습니다 | ✅ | — |
+| B4-2 | 시험 ID 대응 | 스펙 시나리오는 F-HIN-10~110인데, design 「결과」 · tasks 3.2 · 사진은 F-HIN-01~08입니다. 저장소 어디에도 대응표가 없습니다 | ⚠️ | ID를 하나로 맞추거나 `e2e/README`에 대응표를 둡니다 |
+| B4-3 | 끝나지 않은 작업 | tasks 3.3(실제 모델 평가) · 4.2(구현 뒤 재검증)가 체크되지 않았는데, design 상태는 「채택 · 구현한 그대로」입니다 | ⚠️ | 3.3의 측정값을 record.md에 넣은 뒤 병합합니다 |
 
 ## 고칠 것
-1. **(A1-3) 팀 어시스트에서 빼는 범위가 너무 넓습니다.** 「공유 줄은 팀 어시스트를 거치지 않는다」가 kind share 전체를 뺍니다. 그러면 방 메시지에 산출물을 붙여 보낸 부탁(그룹 방 포함, `routes/team.js:268`)은 팀 어시스트 카드도 이 카드도 받지 못합니다. 빼는 범위를 이 판정이 읽은 공유 줄(1:1 · `POST /team/share`)로 좁혀 요구와 design 결정 3 에 적어야 합니다.
-2. **(B2-1) 기존 제안 경로로 Handover 행을 시작 · 닫을 수 있습니다.** `/team/suggestions/:id/start` · `dismiss` 를 거치면 409 검사 · 원장 · 단계 없이 시작됩니다. 또 `runAs` 의 진행 줄이 준 사람에게도 갑니다. 기존 경로가 Handover 행을 거절하게 하고, `runAs` 를 Handover 행에 맞게 바꾸는 방법(받는 사람에게만 보내는 진행 줄, 지시에 붙는 단계)을 design 에 적어야 합니다.
-3. **(B3-2) 스킬 문서가 스펙과 반대로 말합니다.** `skills/handover-intent/SKILL.md` 가 「언어마다 한 번 읽기」 · 「띄운 카드 수로 상한」이라고 씁니다. 받는 사람마다 따로 읽기 · 읽은 횟수로 사람별 · 회사별 상한을 세는 스펙에 맞게 고쳐야 합니다.
+없음
 
 ## 사람에게 물을 것
 없음
 
-판정: 고칠 것 3 · 물을 것 0
+판정: 통과
 
-<!-- spec-check · 2026-12-10 11:16 · 단계 all · 모델 opus · 5478초 · docs=ccf95423f35712e7 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
+<!-- spec-check · 2026-12-10 13:48 · 단계 all · 모델 opus · 176초 · docs=468054e3fed3a48d · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->

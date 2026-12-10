@@ -60,7 +60,7 @@
 
 SQL `082_handover_intents.sql` 은 `alter table pro_room_suggestions add column if not exists intent jsonb` 하나다(회의가 `anchor_uuid` · `meeting_id` 를 더한 것과 같은 방법, 두 번 돌려도 안전). 이 열이 없는 서버는 처음 쓸 때 한 번 물어 알고(`42703`, 5분 뒤 다시 물음), 공유 · 인계 카드를 띄우지 않는다. 프로젝트 카드는 열이 필요 없다.
 
-화면은 카드 컴포넌트 하나(`HandoverIntentCard.vue`)를 세 곳(`Message.vue` · `team/RoomMessage.vue` · `folders/VariationView.vue`)에서 같은 보기 모양으로 그린다. 답은 경로 하나(`POST /api/handover-intents/:id/answer`)로 받는다. 서버는 id 로 제안 행(work Handover)을 먼저 찾고, 없으면 방 카드(kind intent)를 찾는다. 확인 순서는 다음과 같다. (1) 그 방을 볼 수 있는가(아니면 404) (2) 받는 사람인가(아니면 403) (3) 넘긴 일이 아직 받는 사람의 것인가(하위 방이 열려 있고 프로젝트의 사람인가 · 변형이 반영 · 버림이 아니고 받는 사람이 그 변형을 가진 사람이며 폴더의 실행 권한이 있는가 · 공유가 모두 거둬지지 않았는가 — 아니면 409) (4) 카드 상태를 조건부로 바꾸기(이미 답했으면 409) (5) 실행.
+화면은 카드 컴포넌트 하나(`HandoverIntentCard.vue`)를 세 곳(`Message.vue` · `team/RoomMessage.vue` · `folders/VariationView.vue`)에서 같은 보기 모양으로 그린다. 답은 경로 하나(`POST /api/handover-intents/:id/answer`)로 받는다. 서버는 id 로 제안 행(work Handover)을 먼저 찾고, 없으면 방 카드(kind intent)를 찾는다. 확인 순서는 다음과 같다. (1) 그 방을 볼 수 있는가(아니면 404) (2) 받는 사람인가(아니면 403) (3) 넘긴 일이 아직 받는 사람의 것인가(하위 방이 열려 있는가 — 프로젝트에서 나간 받는 사람은 (1)에서 404 · 변형이 반영 · 버림이 아니고 받는 사람이 그 변형을 가진 사람이며 폴더의 실행 권한이 있는가 · 공유가 모두 거둬지지 않았는가 — 아니면 409) (4) 카드 상태를 조건부로 바꾸기(이미 답했으면 409) (5) 실행.
 
 SQL 번호: 081 은 열린 가지 `feat/delete-intent-approve-once` 가 쓰고 있어 082 를 쓴다(origin 의 열린 가지들을 확인).
 
