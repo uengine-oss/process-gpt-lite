@@ -206,7 +206,11 @@ test('F-PO-13 승격 단계 — 관찰 · 제안 · 자동은 관리자만 바�
   expect(['paused', 'suggested', 'adopted']).toContain(p.status)
   expect((await u.post('/ontology/processes/status', { key: p.key, status: 'suggested' })).status).toBe(403)
   const a = await admin(db, await as('po-admin'), cleanup)
-  cleanup(() => a.post('/ontology/processes/status', { key: p.key, status: p.status }))
+  // (back as it was — 「자동」 through the pre-adoption check the server walks on every such request: its count off the 409, then adopted having seen it)
+  cleanup(async () => {
+    const back = await a.post('/ontology/processes/status', { key: p.key, status: p.status, ack: false })
+    if (back.status === 409 && back.body?.check === 'ack') await a.post('/ontology/processes/status', { key: p.key, status: p.status, ack: true, warnings: back.body.warnings, reason: '시험: 처음 단계로' })
+  })
   const since = new Date()
   const next = p.status === 'suggested' ? 'paused' : 'suggested'
   expect((await a.post('/ontology/processes/status', { key: p.key, status: next })).status).toBe(200)

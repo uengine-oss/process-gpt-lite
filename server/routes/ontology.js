@@ -41,8 +41,11 @@ async function adoptWarnings(me, key) {
     for (const w of noHandoffOf(sim?.steps || [])) if (!out.some((x) => x.kind === w.kind && x.at === w.at)) out.push(w)
     return { n: out.length, warnings: out }
   } catch (e) {
-    if (!e.status) console.warn('[ontology] adopt check', e.message)
-    return null
+    // (a process with nothing to walk — a routine, one that is not there: the status change answers that; a check that broke does not
+    // let the adoption through unchecked — 503, the stage stays)
+    if ([400, 404].includes(e.status)) return null
+    console.warn('[ontology] adopt check', e.message)
+    throw S.err(503, L('채택 전 점검을 하지 못했어요 — 잠시 뒤 다시 채택해 주세요.', 'The pre-adoption check could not run — try adopting again in a moment.'))
   }
 }
 
@@ -141,18 +144,22 @@ export function ontologyRoutes(auth) {
   // 단계마다 사람이 정함 · 자동: 사람이 지켜봄). 건은 시작할 때의 방식을 지니므로(pro_po_cases.run_mode) 바꿔도 진행 중인 건은 그대로 —
   // 새 건부터 바뀐다(running: 그대로 가는 진행 중인 건 수, 화면이 알려 준다)
   // 채택 전 점검(rec-1815 · 스펙 process-map-formal): the screen's check (OntoSimPanel) sends ack — true when the person saw the warnings and
-  // adopts anyway. To 자동 with ack in the body, the server walks the same check (simulateProcess as 자동 + 넘길 사람 없는 AI 레인, the screen's
-  // formal.js noHandoff): warnings without ack: 409; more warnings than the person saw (the map changed since the check): 409; the ledger
-  // keeps the server's count. A request without ack (scripts · tests · an older screen) is not checked — nearly every process has a
-  // 「완료 기준 없는 단계」 warning, so checking those would refuse them all.
+  // adopts anyway. To 자동, the server always walks the same check itself (simulateProcess as 자동 + 넘길 사람 없는 AI 레인, the screen's
+  // formal.js noHandoff), whatever sent the request: warnings without ack: 409 (a request with no ack at all — a screen that cannot show the
+  // check, a script — is told to refresh: check 'refresh'); more warnings than the person saw (the map changed since the check): 409. The
+  // ledger keeps the server's count and the graph's name — the body's warnings only say what the person saw, its name is not kept.
   r.post('/ontology/processes/status', auth, h(async (req) => {
     await admin(req)
     const status = String(req.body?.status || '')
     if (!['adopted', 'paused', 'suggested'].includes(status)) throw S.err(400, 'status 는 adopted · paused · suggested 예요.')
     let checked = null
-    if (status === 'adopted' && req.body && Object.hasOwn(req.body, 'ack')) {
+    if (status === 'adopted') {
       checked = await adoptWarnings(req.user, String(req.body?.key || ''))
       const seen = Math.max(0, Math.round(Number(req.body?.warnings) || 0))
+      if (checked?.n && !(req.body && Object.hasOwn(req.body, 'ack'))) {
+        throw Object.assign(S.err(409, L(`채택 전 점검에 경고 ${checked.n}개가 있어요 — 화면을 새로 고친 뒤 채택 전 점검을 보고 다시 채택해 주세요.`,
+          `The pre-adoption check has ${checked.n} warnings — refresh the page, read the check and adopt again.`)), { body: { warnings: checked.n, check: 'refresh' } })
+      }
       if (checked?.n && req.body.ack !== true) {
         throw Object.assign(S.err(409, L(`채택 전 점검에 경고 ${checked.n}개가 있어요 — 경고를 보고 「그래도 채택해요」를 체크한 뒤 채택해 주세요.`,
           `The pre-adoption check has ${checked.n} warnings — tick "adopt anyway" after reading them.`)), { body: { warnings: checked.n, check: 'ack' } })
@@ -162,15 +169,15 @@ export function ontologyRoutes(auth) {
           { body: { warnings: checked.n, check: 'stale' } })
       }
     }
-    const rows = await cypher('MATCH (b:Process {key:$key}) SET b.status=$status, b.owner=$owner RETURN b.key AS key, b.status AS status',
+    const rows = await cypher('MATCH (b:Process {key:$key}) SET b.status=$status, b.owner=$owner RETURN b.key AS key, b.status AS status, b.name AS name',
       { key: String(req.body?.key || ''), status, owner: req.user.email || '' }, { actor: req.user.email, reason: `프로세스 ${status === 'adopted' ? '자동으로 승격' : status === 'suggested' ? '제안으로' : '관찰로'}` })
     if (!rows.length) throw S.err(404, '프로세스를 찾지 못했어요.')
-    // 조직이 정한 일(design-v0.3 §12): 승격은 결정 원장에 남는다. 채택 전 점검(시뮬레이션)의 경고를 보고도 채택하면 그 까닭 · 경고 수도
-    // 함께(녹화 rec-1815 — 화면이 reason · warnings 를 보낸다)
+    // 조직이 정한 일(design-v0.3 §12): 승격은 결정 원장에 남는다. 채택 전 점검(시뮬레이션)의 경고를 보고도 채택하면 그 까닭(사람이 적은 글)과
+    // 서버가 센 경고 수도 함께(녹화 rec-1815). 이름은 회사 그래프의 것(화면이 보낸 name 은 남기지 않는다)
     const reason = String(req.body?.reason ?? '').replace(/\s+/g, ' ').trim().slice(0, 500) || null
-    const warnings = checked ? Math.min(999, checked.n) : Math.max(0, Math.min(999, Math.round(Number(req.body?.warnings) || 0)))
+    const warnings = checked ? Math.min(999, checked.n) : 0
     await V.ledger(req.user, status === 'adopted' ? 'ontology.promote' : 'ontology.demote',
-      `${status === 'adopted' ? '자동으로 승격' : status === 'suggested' ? '제안으로' : '관찰로'}: ${req.body?.name || rows[0].key}${warnings ? ` — 채택 전 점검 경고 ${warnings}개를 보고` : ''}`,
+      `${status === 'adopted' ? '자동으로 승격' : status === 'suggested' ? '제안으로' : '관찰로'}: ${rows[0].name || rows[0].key}${warnings ? ` — 채택 전 점검 경고 ${warnings}개를 보고` : ''}`,
       { process: rows[0].key, status, ...(reason ? { reason } : {}), ...(warnings ? { warnings } : {}) })
     const [run] = await q(`select count(*)::int as n from pro_po_cases where tenant_id=$1 and bundle=$2 and status='running'`, [config.tenantId, rows[0].key]).catch(() => [])
     return { ...rows[0], running: run?.n || 0 }
@@ -184,18 +191,26 @@ export function ontologyRoutes(auth) {
     // started on another screen, starts nothing → 409 with the card as it is now (a screen that missed the change shows it)
     const EC = await import('../lib/ontology/entryCard.js')
     const claimed = await EC.claimStart(req.user, req.body?.messageId)
-    let r2
+    // (a card named that is not one of theirs — gone, or someone else's — starts nothing: its request is not theirs to read, and a start with
+    // no request would be an empty case)
+    if (req.body?.messageId && !claimed) throw S.err(404, L('이 카드를 찾지 못했어요.', 'This card was not found.'))
+    const proc = String(req.body?.proc || ''), entry = String(req.body?.entry || '')
+    // who does each role, as the person left it on the ask card before 진행 (bindings.js — a role nobody could be found for must be chosen)
+    const picks = (Array.isArray(req.body?.picks) ? req.body.picks : []).filter((p) => p?.role && p?.userId).slice(0, 30).map((p) => ({ role: String(p.role).slice(0, 120), userId: String(p.userId) }))
+    const typed = (k, n) => String(req.body?.[k] ?? '').slice(0, n)
+    let r2, values
     try {
-      r2 = await R.startCase(req.user, { procKey: String(req.body?.proc || ''), entry: String(req.body?.entry || ''), subject: req.body?.subject || '',
-        body: req.body?.body || '', from: req.body?.from || '', customer: req.body?.customer || '', odds: req.body?.odds || null, kind: req.body?.kind || 'manual',
-        file: req.body?.file?.name ? { name: String(req.body.file.name).slice(0, 200) } : null,
-        // who does each role, as the person left it on the ask card before 진행 (bindings.js — a role nobody could be found for must be chosen)
-        picks: (Array.isArray(req.body?.picks) ? req.body.picks : []).filter((p) => p?.role && p?.userId).slice(0, 30).map((p) => ({ role: String(p.role).slice(0, 120), userId: String(p.userId) })) })
+      // what the server computed or read stays the server's (spec map-case-view): a card's start reads the request, its kind and the start's
+      // odds off the card (entryCard.js requestFromCard — the person's choice is the process and the start step); with no card named a person
+      // started it by hand — their own words, kind manual, no odds
+      values = claimed ? EC.requestFromCard((await EC.ownCard(req.user, claimed))?.content, { proc, entry })
+        : { procKey: proc, entry, subject: typed('subject', 300), body: typed('body', 3000), from: typed('from', 300), customer: typed('customer', 200), kind: 'manual', file: null, odds: null }
+      r2 = await R.startCase(req.user, { ...values, picks })
     } catch (e) {
       await EC.releaseStart(req.user, claimed).catch((x) => console.warn('[ontology] release card', x.message))
       throw e
     }
-    await keepOnCard(req.user, req.body?.messageId, { state: 'started', picked: true, choice: req.body?.odds || null, caseId: r2.caseId, instId: r2.instId,
+    if (claimed) await keepOnCard(req.user, claimed, { state: 'started', picked: true, choice: values.odds, caseId: r2.caseId, instId: r2.instId,
       skipped: r2.snapshot.skipped, nodes: r2.snapshot.nodes, procDefId: r2.snapshot.procDefId, bindings: r2.bindings || null, starting: null })
     return r2
   }))
@@ -206,8 +221,10 @@ export function ontologyRoutes(auth) {
   r.get('/ontology/cases', auth, h(() => q(`select id, bundle as proc, entry_task, trigger, status, instances, history, engine, map_pin, created_at from pro_po_cases where tenant_id=$1 order by created_at desc limit 30`, [config.tenantId])))
   r.get('/ontology/cases/:id', auth, h(async (req) => {
     const c = await R.getCase(req.params.id)
-    // who does each role, as the case view shows it (bindings.js)
-    return { ...c, bindings: (await import('../lib/ontology/bindings.js')).bindingsView(Array.isArray(c.bindings) ? c.bindings : []) }
+    // who does each role, as the case view shows it (bindings.js) · whether the viewer may change the case (runmode.js controlOf — the screen
+    // hides 「다른 일로 옮기기」 when not; the server checks again on every act)
+    const mine = !!(await (await RM()).controlOf(req.user, c))
+    return { ...c, bindings: (await import('../lib/ontology/bindings.js')).bindingsView(Array.isArray(c.bindings) ? c.bindings : []), controls: { mine } }
   }))
   // 지도에서 바로 실행(mapengine.js): 실행 방식의 엔진(보기는 누구나, 바꾸기는 관리자) · 건의 흐름도(지금 지도 · 고정했으면 시작한 날의 지도로
   // 그때그때 그린다, 남기지 않음) · 건마다 지도 고정(관리자)
@@ -239,18 +256,21 @@ export function ontologyRoutes(auth) {
     const threadId = req.body?.threadId && (await getThread(req.user.id, String(req.body.threadId)).catch(() => null)) ? String(req.body.threadId) : null
     return (await import('../lib/ontology/events.js')).onFile({ user: req.user, threadId, files, said: String(req.body?.text || '').slice(0, 2000) }) || { none: true }
   }))
+  // 다른 일로 옮기기 · 습관 물음에 답하기: the case's owner or an administrator, as 멈추기 · 되감기 (run.js moveByPerson · answerHabit check first —
+  // 403 before anything is asked or kept). A move that passes a 꼭 하는 단계 only says so until the person confirms with a reason (steprule.js).
   r.post('/ontology/cases/:id/move', auth, h(async (req) => {
-    // a move that passes a 꼭 하는 단계 only says so until the person confirms with a reason (steprule.js)
-    const pass = await SR().then((m) => m.guardMove(req.user, req.params.id, { task: String(req.body?.task || ''), confirm: req.body?.confirm === true, reason: String(req.body?.reason || '') }))
-    if (pass) return pass
-    const r2 = await R.moveCase(req.user, req.params.id, { task: String(req.body?.task || ''), reason: req.body?.reason || '' })
-    await keepOnCard(req.user, req.body?.messageId, { movedTo: req.body?.task, instId: r2.instId, skipped: r2.snapshot.skipped, nodes: r2.snapshot.nodes, procDefId: r2.snapshot.procDefId })
+    const task = String(req.body?.task || '')
+    const r2 = await R.moveByPerson(req.user, req.params.id, { task, reason: String(req.body?.reason || '').slice(0, 300), confirm: req.body?.confirm === true })
+    if (r2?.confirm) return r2
+    await keepOnCard(req.user, req.body?.messageId, { movedTo: task, instId: r2.instId, skipped: r2.snapshot.skipped, nodes: r2.snapshot.nodes, procDefId: r2.snapshot.procDefId })
     return r2
   }))
   r.get('/ontology/cases/:id/habit', auth, h((req) => R.habitFor(req.params.id)))
+  // (the person's choice only — to and accepted; the step it came after and its share are the server's: run.js habitAnswerOf)
   r.post('/ontology/cases/:id/habit', auth, h(async (req) => {
-    const r2 = await R.answerHabit(req.user, req.params.id, req.body || {})
-    await keepOnCard(req.user, req.body?.messageId, { answered: { to: req.body?.to, accepted: !!req.body?.accepted, moved: !!r2.moved } })
+    const to = String(req.body?.to || '')
+    const r2 = await R.answerHabit(req.user, req.params.id, { to, accepted: req.body?.accepted === true })
+    await keepOnCard(req.user, req.body?.messageId, { answered: { to, accepted: req.body?.accepted === true, moved: !!r2.moved } })
     return r2
   }))
 

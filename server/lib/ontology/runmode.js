@@ -34,6 +34,7 @@ import { END } from './stats.js'
 import { procGraph, getCase, moveCase, ORCH } from './run.js'
 import * as SR from './steprule.js'
 import { findBinding, bindingsView } from './bindings.js'
+import { L } from '../lang.js'
 
 const T = () => config.tenantId
 const err = (status, message) => Object.assign(new Error(message), { status })
@@ -306,9 +307,18 @@ export async function earlierOfCase(c) {
   })
 }
 async function isAdmin(me) { return (await import('./service.js')).isAdmin(me) }
-async function mayControl(me, c) {
-  if (String(c.started_by) === String(me.id) || (await isAdmin(me))) return
-  throw err(403, '이 건을 맡은 사람이나 관리자만 할 수 있어요.')
+// Who may change a case — the one check for every act on it (멈추기 · 이어 가기 · 되감기 · 단계 정하기 here, 다른 일로 옮기기 · 습관 답 in
+// run.js): the case's owner (who started it) → 'owner', a company administrator → 'admin', anyone else → null. The case view and the run
+// view carry it (controls.mine) so a screen hides what the server would refuse — the server's check is what counts.
+export async function controlOf(me, c) {
+  if (me?.id != null && c?.started_by != null && String(c.started_by) === String(me.id)) return 'owner'
+  return (await isAdmin(me)) ? 'admin' : null
+}
+// → 'owner' | 'admin' (the ledger keeps it as the reason they may), or 403
+export async function mayControl(me, c) {
+  const as = await controlOf(me, c)
+  if (!as) throw err(403, L('이 건을 맡은 사람이나 관리자만 할 수 있어요.', 'Only the person who owns this case or an administrator can do this.'))
+  return as
 }
 
 // the ways out of `from` as the snapshot takes them (the same rule as run.js unfold)
@@ -731,7 +741,7 @@ export async function runView(me, caseId) {
   }
   const reached = [...new Set(steps.filter((s) => REACHED.includes(s.state)).map((s) => s.task))]
   const rewind = reached.map((k) => ({ task: k, ...rewindCheck(k, steps) })).filter((x) => x.ok).map(({ task, confirm, lost, redo }) => ({ task, confirm, lost, redo }))
-  const mine = String(c.started_by) === String(me.id) || (await isAdmin(me).catch(() => false))
+  const mine = !!(await controlOf(me, c).catch(() => null))
   const waitingFor = steps.find((s) => s.current && s.state === 'waiting')
   return { caseId: c.id, proc: c.proc, procName: view?.proc?.name || '', status: c.status, mode, modeFrom: from, modeName: MODE_KO[mode], modeStage: STAGE_OF_MODE[mode],
     stage: stageNow, stageName: STAGE_KO[stageNow] || '', paused, refined: !!view?.refined,

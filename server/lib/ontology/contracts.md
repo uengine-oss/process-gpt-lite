@@ -336,15 +336,35 @@ B 의 시뮬레이션 · BPMN 은 레인을 `lanesOf` · `laneFor` 로, 에이�
 ```
 POST /ontology/processes/status { key, status: 'adopted'|'suggested'|'paused', name?, reason?, warnings?, ack? }   (관리자)
 ```
-- body 에 `ack` 가 있고 status 가 `adopted` 이면 서버가 화면과 같은 점검을 다시 건다(routes/ontology.js `adoptWarnings` = simulateProcess 를
-  `mode:'adopted'` 로 + `noHandoffOf`(넘길 사람 없는 AI 레인 — 화면 formal.js noHandoff 와 같게)). 경고가 있는데 `ack !== true` → 409
+- status 가 `adopted` 이면 서버가 언제나 화면과 같은 점검을 다시 건다(routes/ontology.js `adoptWarnings` = simulateProcess 를
+  `mode:'adopted'` 로 + `noHandoffOf`(넘길 사람 없는 AI 레인 — 화면 formal.js noHandoff 와 같게)). body 에 `ack` 칸이 아예 없고 경고가 있으면
+  409 `{ warnings, check:'refresh' }`(점검을 보여 주지 못하는 이전 화면 · 스크립트 — 「화면을 새로 고친 뒤 …」), 경고가 있는데 `ack !== true` → 409
   `{ warnings, check:'ack' }`, `warnings`(화면이 본 수) < 서버의 수 → 409 `{ warnings, check:'stale' }`. 받아들이면 원장 facts.warnings 는
-  서버의 수. `ack` 가 없는 요청(스크립트 · 시험 · 예전 화면)은 점검하지 않는다 — 거의 모든 프로세스에 「체크포인트(완료 기준) 없는 단계」 경고가 있어서.
+  서버의 수, 원장 제목의 이름은 그래프의 `b.name`(body 의 `name` · `warnings` 는 남기지 않는다 — change case-control-authz). 스크립트는 `ack:false` 로
+  한 번 보내 409 의 `warnings` 를 읽고 `ack:true, warnings` 로 다시 보낸다. 점검이 오류로 끝나면 503(단계 그대로) — 흐름이 없는 루틴 · 없는 프로세스(상태 있는 오류)만 점검 없이 지나간다.
 - 화면(C): 채택 전 점검(OntoSimPanel mode adopt)은 고른 단계와 상관없이 `mode:'adopted'` 로 시뮬레이션하고, emit
   `adopt({ status, reason, warnings: 화면에 보인 경고 수, ack })`. (검토 2회차 N8) 점검의 요청 몸은 `{ mode:'adopted', typical:false }` 뿐이다
   (formal.js `ADOPT_SIM` · `simBody` — adoptWarnings 와 같은 입력; 한 걸음씩 보기의 시작 일 · 금액 · 꺼 둔 컴퓨터는 보내지 않음). 409 를 받으면
   지도 화면(ProcessMapView adoptFromSim)이 점검을 다시 걸고(`recheck`) 확인을 비우며 서버의 말을 `notice` 로 보인다 — 새 경고 수로 다시 확인. 「운영 › 이 프로세스의 단계」의 올리기(관찰 → 제안 · 무엇이든 → 자동)는
   같은 점검을 연다(`target` = 누른 단계), 내리기는 바로.
+
+### 건 다루기 · 카드에서 시작(change case-control-authz)
+
+```
+POST /ontology/cases/:id/move  { task, reason?, confirm?, messageId? }   (건을 맡은 사람 · 관리자)
+POST /ontology/cases/:id/habit { to, accepted, messageId? }               (건을 맡은 사람 · 관리자)
+GET  /ontology/cases/:id       → { …건, bindings, controls: { mine } }
+POST /ontology/cases           { proc, entry, messageId?, picks? [, subject, body, from, customer — 카드 없이 시작할 때만] }
+```
+- 옮기기 · 습관 답은 run.js `moveByPerson` · `answerHabit` 이 먼저 runmode.js `mayControl`(멈추기 · 되감기 · 단계 정하기 · 맡는 사람 바꾸기와
+  같은 하나 — `controlOf` → 'owner' | 'admin' | null)로 확인한다. 아니면 403, 꼭 하는 단계 확인(steprule.js guardMove)도 원장도 없다. 받아들인
+  옮기기는 원장 `ontology.case.move` facts `{ case, task, as: owner|admin, via: move|habit }`.
+- 습관 답: 요청의 `p` · `from` 은 읽지 않는다. `pro_onto_answers.from_task` · `p` 는 run.js `habitAnswerOf` — 그 건이 마지막으로 끝낸 일과 지도에서
+  그 일 → `to` 의 비율(없으면 0, 끝낸 일이 없으면 빈 값). `accepted:true` 는 그 나가는 길의 `to` 만(아니면 409 — 옮기기는 move 로).
+- 카드에서 시작(`messageId` 가 자기 카드): entryCard.js `requestFromCard(카드 content, { proc, entry })` — 제목 · 본문 · 보낸 사람 · 고객 ·
+  종류(source) · 파일 이름은 카드에서, `entry_odds` 는 카드의 그 프로세스 판정(`choice` · `choices`)에 `task: entry`, `p`(후보에 있으면 그 값, 없으면
+  null), `picked: true`. 카드가 묻지 않은 프로세스 → 400(잡은 카드는 놓음). 카드에 남는 `choice` 도 이 값. `messageId` 없이 → `kind:'manual'`,
+  `entry_odds` null, 제목 · 본문 등은 사람이 적은 글. `messageId` 가 있는데 자기 카드가 아니면(없는 · 남의 카드) 404 — 건을 만들지 않는다.
 
 ### 그래프에 남기는 시각(검토)
 

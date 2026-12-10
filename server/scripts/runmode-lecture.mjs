@@ -93,7 +93,13 @@ const todoOf = async (caseId, task) => {
 }
 const runOf = (who, caseId) => call(who.tok, 'GET', `/ontology/cases/${caseId}/run`)
 const caseMode = async (caseId) => (await q(`select run_mode from pro_po_cases where id=$1`, [caseId]))[0]?.run_mode ?? null
-const setStage = (boss, p, status) => call(boss.tok, 'POST', '/ontology/processes/status', { key: p.key, status, name: PROC_NAME })
+// 「자동」 goes through the pre-adoption check the server walks on every such request: its count read off the 409, then adopted having seen it
+const setStage = async (boss, p, status) => {
+  try { return await call(boss.tok, 'POST', '/ontology/processes/status', { key: p.key, status, ack: false }) } catch (e) {
+    if (e.status !== 409 || e.body?.check !== 'ack') throw e
+    return call(boss.tok, 'POST', '/ontology/processes/status', { key: p.key, status, ack: true, warnings: e.body.warnings, reason: '시연 준비: 점검 경고를 보고 채택' })
+  }
+}
 const brief = (run) => run.steps.filter((s) => s.current).map((s) => `${s.task}:${s.state}${s.why.length ? `(${s.why.join(',')})` : ''}${s.reversible ? '' : '[되돌릴 수 없음]'}${s.holder?.agent ? '@에이전트' : s.holder?.names?.length ? `@${s.holder.names.join(',')}` : ''}`).join(' → ')
 const hisHome = async (who) => (await call(who.tok, 'GET', '/notifications')).filter((n) => n.type === 'workitem').map((n) => n.title)
 const hisTodos = async (who) => (await call(who.tok, 'GET', '/todos')).map((t) => t.activity_name)
