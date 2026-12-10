@@ -22,6 +22,16 @@
 - 실제 모델(AWR-E-01) — 오케스트레이터 실행 대기. 명령:
   `cd /Users/uengine/uengine-platform/process-gpt-lite-away-auto-reply/server && AWR_EVAL_ENV=<PRO_LLM_* 가 든 .env> NODE_PATH=/private/tmp/claude-501/s/590119941416/scratchpad/wx/node_modules node eval/awayReply/measure.mjs --runs 2 --workers 2 --out /private/tmp/claude-501/s/590119941416/scratchpad/req-1210-away/awr-eval.json`
 
+## 영상
+
+- 데모(대역 — 판정 · 답 쓰기 모델은 시연용 대본, 화면 · 서버 · 개발 DB · 정책 엔진 · 기록 · 홈 카드 · 정정은 실제): https://youtu.be/vXevSr3ZWIM (2:51, 일부 공개) — 가상 회사 소나무랩스. 도윤서의 설정 › 계정에서 「자리 비움 대신 답」이 회사 정책으로 잠겨 있다(「회사 정책으로 꺼져 있어요」). 관리자 권태오가 설정 › 정책에서 꺼져 있던 「자리 비움 대신 답 허용」을 켠다. 도윤서가 기간(오늘~4일 뒤) · ORCA 개편 · 답해도 되는 것 · 답하지 않을 것 · 메모를 고르고, 「ORCA 배포 언제예요?」로 「이렇게 답해요」 미리 보기(자료 7개 · 넘김 문구, 기록 없음)를 확인한 뒤 켠다. 송지후의 1:1 질문에는 「도윤서님 대신 확인 중…」이 나온 뒤 「도윤서님의 에이전트 · 자리 비움 대신 답」이라는 표시가 붙은 일반 텍스트로 답한다(링크 카드 없음). 「연봉 협상 어떻게 됐어요?」에는 고정된 넘김 문구만 보내고, 단체방 「플랫폼팀」에서는 답도 「확인 중」 표시도 기록도 남기지 않는다. 돌아온 도윤서가 끄면 홈에 「자리 비운 동안 대신 답한 것 1건 · 넘긴 것 1건」 카드가 뜨고, 「정정 보내기」를 누르면 송지후의 방에 도윤서 자신의 메시지로 전송된다.
+  - 대역: 판정 · 답 쓰기 모델에는 녹화 스크립트가 띄운 대본 모델을 사용했다(시험 F-AWR과 같은 규칙 — 질문에 「배포」가 있으면 운영 반영 · 스테이징 배포 조각을 골라 답하고, 그 밖에는 넘김. 답 쓰기 대본에는 주소 없음). 실제 모델 측정은 별도다(「평가」 AWR-E-01). 대역 사용은 나레이션 첫 절과 영상 설명에 밝혔다. .env · 회사 게이트웨이 키는 쓰지 않았다.
+  - 데모 판 1(rec/run.json): 작업 트리 `dca48361` · BFF :9061 · 화면 빌드본 vite preview :5461 · 대역 모델 :9066 · 회사 `away-reply-demo` · 녹화 중 단언 11개 통과 · 페이지 오류 0 · 기록 answered(조각 2) · handoff · 정정함 · 대역 호출 판정 3 · 답 쓰기 2. 데모 계정 `pro-rt-away-reply-a~d@uengine.org`과 회사 `away-reply-demo`의 행은 녹화 뒤 지웠다(users 0 · auth.users 0 · 남은 행 0).
+  - 장면 사진: `openspec/specs/away-auto-reply/e2e/results/away-auto-reply-demo-ko-frame-01~07.webp`(정책 켬 · 미리 보기 자료 · 대신 답 · 넘김 · 단체방 조용 · 홈 카드 · 정정 받음).
+- 구현 설명: https://youtu.be/kRWQ7bN_NM0 (3:26, 일부 공개) — 문제(사용자 요청 · 보안 우려를 그림으로 다시 표현) · 조사 결론(모델 단독 5~30% · 서버가 먼저 거르고 판정은 넘김만 0/60 · 0/20 · 1% 이하 미입증) · 구성(`lib/awayReply/{core,pipeline,material,service}.js` · `routes/away.js` · 메신저 · 정책 엔진 · SQL 084 · 스킬) · 판단 순서 8단계 · 조건 일곱 ↔ 설계 표 · 설계에서 정한 것(none · 넘김은 60분에 한 번 · 정책은 꺼진 상태로 · 대상이 아니면 기록도 없음) · 실제 화면(F-AWR 사진, 01e 확대) · 시험(단위 8 · 통합 10 · F-AWR 3)과 시험하지 않은 것(실제 모델 평가 실행 대기 · 적응형 공격 레드팀 · 단체방) · 맺음. 화면 사진에 사용된 모델은 시험 대역이라고 그림에 명시했다.
+- 화면 시험(다시 돌림 · 2026-12-10 14:46): `e2e/tests/feature/away-reply.spec.js` F-AWR-01~05 3/3 통과(35.5초) — 사진 12장 `openspec/specs/away-auto-reply/e2e/results/f-awr-*.png`(PC 1280 · 휴대폰 390 · 밤). 직접 열어 확인했으며, 빈 화면 · 넘침 · 가림은 없다. 수정한 「켜기」 단추는 `f-awr-01b-settings-preview.png`에서 글자가 세로 가운데에 놓여 있다.
+- 원본 폴더(올린 뒤 지움): `pgpt-pro/demo/product/away-auto-reply-demo-ko/` · `pgpt-pro/demo/product/away-auto-reply-explain-ko/` · `pgpt-pro/demo/explain/`(slug `away-auto-reply-ko`)
+
 ## 연구
 
 - 연구 · 2026-12-10 12:52 · away-reply · 조건부 가능 · research/20261210-away-reply.md
@@ -30,3 +40,4 @@
 
 - 2026-12-10T10:39:58+09:00 · proposal · PO · 검토자
 - 검증 · 2026-12-10 13:08 · 단계 A+B · 고칠 것 2 · 물을 것 1 → 채팅 요청이라 계획 검토 없이 — 구현자가 고치고, 물을 것은 채팅으로 (verify.md)
+- 검증 · 2026-12-10 14:43 · 단계 A+B · 통과 (verify.md)
