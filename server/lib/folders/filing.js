@@ -417,7 +417,8 @@ export async function targetFolder(user, { slug = '', newFolder = '', why = '' }
           throw e.status === 403 ? fail(409, L(`같은 이름의 지식 ‘${name}’가 이미 있어요. 다른 이름을 적어 주세요.`, `A knowledge item named ‘${name}’ already exists. Please choose another name.`)) : e
         })).folder, made: false }
       }
-      return { folder: await S.createFolder({ id: user.id, name: user.name, email: user.email }, { name, description: why ? L(`「${why}」를 정리하며 만든 지식`, `Made while filing "${why}"`) : '' }), made: true }
+      // (made: made while filing a document — its type is never judged nor suggested: openspec/changes/knowledge-types)
+      return { folder: await S.createFolder({ id: user.id, name: user.name, email: user.email }, { name, description: why ? L(`「${why}」를 정리하며 만든 지식`, `Made while filing "${why}"`) : '', made: why ? 'filing' : null }), made: true }
     })
     folder = out.folder; made = out.made
   } else {

@@ -11,7 +11,9 @@ async function call(path, opts) {
   let j = null
   try { j = text ? JSON.parse(text) : null } catch { /* not json */ }
   // (a refusal that carries a variation's seat — where its working copy is — keeps it: the screen offers 「돌려 달라고 하기」 from it)
-  if (!r.ok) throw Object.assign(new Error(j?.error || (htmlPage(r, text) ? `서버가 응답하지 못했어요 (${r.status}). 잠시 후 다시 시도해 주세요.` : text.slice(0, 200)) || `오류 ${r.status}`), { status: r.status, seat: j?.seat, why: j?.why, needsToken: !!j?.needsToken, code: j?.code, relink: !!j?.relink, paths: j?.paths, github: j?.github, canReplace: j?.canReplace })
+  if (!r.ok) throw Object.assign(new Error(j?.error || (htmlPage(r, text) ? `서버가 응답하지 못했어요 (${r.status}). 잠시 후 다시 시도해 주세요.` : text.slice(0, 200)) || `오류 ${r.status}`), { status: r.status, seat: j?.seat, why: j?.why, needsToken: !!j?.needsToken, code: j?.code, relink: !!j?.relink, paths: j?.paths, github: j?.github, canReplace: j?.canReplace,
+    // (a type change refused — openspec/changes/knowledge-types: the places that stand in its way, and the skill name a 409 name_taken meant)
+    places: Array.isArray(j?.places) ? j.places : null, skillName: j?.name || null })
   return j
 }
 const enc = encodeURIComponent
@@ -44,9 +46,16 @@ export const folders = {
   people: () => call('/folders/people'),
   get: (slug) => call(`/folders/${enc(slug)}`),
   update: (slug, body) => call(`/folders/${enc(slug)}`, { method: 'PATCH', body }),
-  // template folders (server lib/folders/templates.js): mark one, start a project from it (its own workspace), and from that workspace
-  // the template files to send back (「원본에 반영 요청」 → a new variation of the template that its owner merges)
+  // work kits (업무 키트 — the folder's `template` mark, server lib/folders/templates.js): mark one, start a project from it (its own
+  // workspace), and from that workspace the kit's files to send back (「원본에 반영 요청」 → a new variation of the kit that its owner merges)
   setTemplate: (slug, on) => call(`/folders/${enc(slug)}`, { method: 'PATCH', body: { template: !!on } }),
+  // 유형 (openspec/changes/knowledge-types — server lib/folders/knowledgeType.js): the same item becomes a skill · a work kit · knowledge
+  // again (to: 'skill' | 'kit' | 'knowledge'; name: another skill name after a 409 name_taken — SKILL.md is not changed) → {folder}; a
+  // refusal carries its code and places. 「지식으로 두기」: its owner keeps it a knowledge (never suggested again). A skill's audience:
+  // 'members' (its members' runs use it too) · 'private' (its author's) — its author only
+  setType: (slug, to, name = null) => call(`/folders/${enc(slug)}/type`, { method: 'POST', body: { to, ...(name ? { name } : {}) } }),
+  keepKnowledge: (slug) => call(`/folders/${enc(slug)}`, { method: 'PATCH', body: { typeKept: true } }),
+  setAudience: (slug, audience) => call(`/folders/${enc(slug)}`, { method: 'PATCH', body: { skillAudience: audience } }),
   startProject: (slug, title) => call(`/folders/${enc(slug)}/start-project`, { method: 'POST', body: { title } }),
   proposal: (slug, vid) => call(`/folders/${enc(slug)}/variations/${vid}/proposal`),
   propose: (slug, vid, body) => call(`/folders/${enc(slug)}/variations/${vid}/propose`, { method: 'POST', body }),
@@ -173,6 +182,8 @@ export const folders = {
   // a folder from the computer (src/folderDrop.js): what is left out before it goes up (the champion folders' rules), and its files a
   // request at a time — one commit each (server S.uploadMany: {written, refused: [{path, reason, line}]}); signal stops it
   uploadRules: () => (rulesOnce ||= call('/folders/upload-rules').catch((e) => { rulesOnce = null; throw e })),
+  // the rules a new item's type is judged by (src/knowledgeType.js typeOf — the server's knowledge-types.json), null from a server without them
+  typeRules: async () => (await folders.uploadRules().catch(() => null))?.types || null,
   // (a request of this person still on its way — one stopped a moment ago, the server finishing it — answers 429: this one waits its
   // turn, a while; a refusal that ends the connection before the answer is read comes as a network error and is said as such)
   async uploadBatch(slug, batch, meta, signal) {

@@ -246,8 +246,8 @@ async function promptFor({ job, act, instName, person, ctx, out, skills = [], te
   // (the places the desktop gives them — the same names in the same order, told apart in any case: templates.js dirsOf)
   const dirs = templateDirs(templates)
   const templateText = templates.length
-    ? L(`[템플릿 폴더] 이 일의 템플릿이 작업 폴더의 .pgl-templates/ 아래에 읽기 전용으로 있어요: ${templates.map((t, i) => `「${t.label}」(.pgl-templates/${dirs[i]}/)`).join(' · ')}. 그 형식과 내용을 참고해 결과를 만들고, 템플릿 자체는 고치지 마세요.`,
-      `[Template folders] This work's templates are in the work folder under .pgl-templates/, read only: ${templates.map((t, i) => `"${t.label}" (.pgl-templates/${dirs[i]}/)`).join(' · ')}. Follow their form and content; never change the templates themselves.`)
+    ? L(`[업무 키트] 이 일의 업무 키트가 작업 폴더의 .pgl-templates/ 아래에 읽기 전용으로 있어요: ${templates.map((t, i) => `「${t.label}」(.pgl-templates/${dirs[i]}/)`).join(' · ')}. 그 형식과 내용을 참고해 결과를 만들고, 업무 키트 자체는 고치지 마세요.`,
+      `[Work kits] This work's work kits are in the work folder under .pgl-templates/, read only: ${templates.map((t, i) => `"${t.label}" (.pgl-templates/${dirs[i]}/)`).join(' · ')}. Follow their form and content; never change the work kits themselves.`)
     : ''
   const text = fill(tpl || '「{step}」 단계\n{definition}\n{work}\n결과는 {out}/ 에 두세요.', {
     inst: instName, step: job.activity_name, person: person.name || L('담당자', 'the assignee'), agent: A.LABEL[job.agent] || job.agent, ro: ro(A.LABEL[job.agent] || job.agent),

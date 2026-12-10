@@ -259,7 +259,7 @@ test('F-PO-25 레인 시트 — AI 초안 먼저 · Claude Code → Codex → �
   await sheet.getByTestId('onto-lane-proc-folder-add').click()
   await sheet.locator(`[data-testid=onto-lane-folder-opt][data-folder="${FOLDERS['회사 규정'].id}"]`).click()
   await sheet.getByTestId('onto-lane-proc-folders-save').click()
-  await expect(sheet.getByTestId('onto-lane-note')).toContainText('프로세스 전체 템플릿 폴더')
+  await expect(sheet.getByTestId('onto-lane-note')).toContainText('프로세스 전체 업무 키트')
   const rows = await S.q(`select role, mode, agents, folders from pro_lane_agents where tenant_id=$1 and proc_key=$2 order by at`, [TENANT, KEY])
   const sales = rows.filter((r) => r.role === '영업').pop()
   expect([sales.mode, sales.agents, sales.folders.map((f) => f.label)]).toEqual(['draft', ['local:claude-code', 'local:codex', 'onto'], ['견적 템플릿']])
@@ -270,7 +270,7 @@ test('F-PO-25 레인 시트 — AI 초안 먼저 · Claude Code → Codex → �
   await page.reload()
   await expect(page.locator('.bpmn[data-ready="1"]')).toBeVisible({ timeout: 20_000 })
   await expect(await laneBadge(page, '영업')).toContainText('Claude Code → Codex → 업무 에이전트')
-  await expect(await laneBadge(page, '영업')).toContainText('폴더 1')
+  await expect(await laneBadge(page, '영업')).toContainText('키트 1')
   // … 그리고 지도 보기의 단계 패널 「일하는 방법」에
   await page.getByTestId('onto-view-map').click()
   await page.locator('g[data-task="견적서 작성"]').first().click()

@@ -45,6 +45,9 @@ import * as IMP from '../lib/folders/gitImport.js'
 import * as SYNC from '../lib/folders/gitSync.js'
 import { iga } from '../lib/josa.js'
 import { emit } from '../lib/bus.js'
+// 「올리는 중」 자리 (lib/folders/sending.js) · 지식 · 스킬 · 업무 키트의 유형 (lib/folders/knowledgeType.js — openspec/changes/knowledge-types)
+import * as SENDING from '../lib/folders/sending.js'
+import * as KT from '../lib/folders/knowledgeType.js'
 
 const MIME = S.MIME
 
@@ -93,10 +96,22 @@ export function folderRoutes(auth) {
   const tokenAuth = (req, res, next) => { if (!req.headers.authorization && req.query.token) req.headers.authorization = `Bearer ${req.query.token}`; next() }
 
   r.get('/folders', auth, h(async (req) => (await S.listFolders(req.user)).map((f) => (f.settings?.origin ? { ...f, origin: IMP.originView(f.settings.origin) } : f))))
-  r.post('/folders', auth, h(async (req) => {
+  // (a type refusal says why and where — lib/folders/knowledgeType.js: its code, the places that stand in the way, the name it tried)
+  const ht = (fn) => async (req, res) => {
+    try { const out = await fn(req, res); if (out !== undefined && !res.headersSent) res.json(out) } catch (e) {
+      const status = e.status || 500
+      if (status >= 500) console.warn('[knowledge-types]', req.method, req.path, e.message)
+      if (!res.headersSent) res.status(status).json({ error: status >= 500 ? hidePaths(e.message) : e.message, ...(e.code && status < 500 ? { code: e.code } : {}),
+        ...(Array.isArray(e.places) ? { places: e.places } : {}), ...(e.skillName ? { name: e.skillName } : {}) })
+    }
+  }
+  r.post('/folders', auth, ht(async (req) => {
     const b = req.body || {}
     // champion: a folder this person's computer is about to upload (the desktop app's 「내 PC 폴더 올리기」 — lib/folders/sources.js)
-    const f = await S.createFolder(user(req), { name: b.name, description: b.description, slug: b.slug, champion: b.champion === true })
+    // type (openspec/changes/knowledge-types): knowledge (the default) · kit (a work kit from the start) · auto · skill (decided when the first
+    // content comes — a computer's folder: its preview chose it)
+    const type = b.type == null ? null : String(b.type)
+    const f = await S.createFolder(user(req), { name: b.name, description: b.description, slug: b.slug, champion: b.champion === true, type, typeVia: b.champion === true ? 'pc' : 'page' })
     await reindex(f)
     return S.publicFolder(f)
   }))
@@ -110,14 +125,17 @@ export function folderRoutes(auth) {
   r.get('/folders/github/peek', auth, h((req) => IMP.peek(String(req.query.url || '').slice(0, 600), user(req))))
   r.post('/folders/github', auth, h(async (req, res) => {
     // mode: 'sync' — 「GitHub 와 동기화」 (lib/folders/gitSync.js) · otherwise 「한 번 가져오기」
-    const f = await IMP.startImport(user(req), { url: req.body?.url, name: req.body?.name, description: req.body?.description, mode: req.body?.mode === 'sync' ? 'sync' : 'snapshot' })
+    // type: 'auto' — 「내용을 보고 정하기」 (the default) · 'knowledge' — 「지식으로 두기」 (openspec/changes/knowledge-types)
+    const f = await IMP.startImport(user(req), { url: req.body?.url, name: req.body?.name, description: req.body?.description, mode: req.body?.mode === 'sync' ? 'sync' : 'snapshot',
+      type: req.body?.type === 'knowledge' ? 'knowledge' : 'auto' })
     res.status(202)
     return { ...S.publicFolder(f), origin: IMP.originView(f.settings?.origin) }
   }))
   // whether 「저장소 연결」 is offered to this person here (S.mayLink), and whether a folder may come from a GitHub address
   r.get('/folders/caps', auth, h(async (req) => ({ link: await S.mayLink(req.user), github: IMP.importOn(), githubSync: SYNC.syncOn() })))
   // what the page leaves out before a folder goes up (the champion folders' rules — secrets.js pageRules)
-  r.get('/folders/upload-rules', auth, h(() => SECRETS.pageRules()))
+  // (types: what makes a dropped folder a work kit, a skill or knowledge — the page judges with the same data: lib/folders/knowledgeType.js)
+  r.get('/folders/upload-rules', auth, h(() => ({ ...SECRETS.pageRules(), types: KT.RULES })))
   r.get('/folders/search', auth, h((req) => search(req.user.id, req.query.q)))
   // people and agents a folder can be shared with / a variation handed to
   r.get('/folders/people', auth, h(async () => {
@@ -129,24 +147,8 @@ export function folderRoutes(auth) {
 
   // One person's heavy requests on this app server — a folder's files going up (…/files/batch) and a skill's files (its registration from
   // the page or from a folder): SENDING_PER_PERSON at once in all, one at a time per folder → release() | null (taken: 429 busy — the page
-  // waits its turn and sends it again)
-  const SENDING_PER_PERSON = 2
-  const sending = new Set()
-  const sendingOf = new Map() // tenant:person → requests on their way
-  function takeSlot(person, key = null) {
-    if ((key && sending.has(key)) || (sendingOf.get(person) || 0) >= SENDING_PER_PERSON) return null
-    if (key) sending.add(key)
-    sendingOf.set(person, (sendingOf.get(person) || 0) + 1)
-    let held = true
-    return () => {
-      if (!held) return
-      held = false
-      if (key) sending.delete(key)
-      const n = (sendingOf.get(person) || 1) - 1
-      if (n > 0) sendingOf.set(person, n); else sendingOf.delete(person)
-    }
-  }
-  const busyText = () => L('올리는 중인 것이 있어요 — 끝난 뒤에 다시 해 주세요.', 'An upload is under way — try again when it is done.')
+  // waits its turn and sends it again). The same slots a new item's type uses when its first content comes (lib/folders/sending.js)
+  const { takeSlot, busyText } = SENDING
 
   // ---------- skills as folders ----------
   r.get('/folders/skills', auth, h((req) => SK.listSkills(req.user)))
@@ -162,8 +164,9 @@ export function folderRoutes(auth) {
     const skill = String(m.content?.skill || '')
     if (answer === 'yes') {
       const sf = await SK.skillFolder(skill).catch(() => null)
-      const role = sf ? await S.roleOf(sf, req.user).catch(() => null) : null
-      if (!sf || !role || S.RANK[role] < S.RANK.runner || !(await SF.ready())) throw Object.assign(new Error(L('이 스킬은 지금 쓸 수 없어요.', "This skill can't be used right now.")), { status: 409, code: 'skill_gone' })
+      // (whoever may run it: its author, the company when shared, a 「구성원」 skill's members with the run role — lib/folders/skills.js runAccess)
+      const may = sf ? await SK.runAccess(sf, req.user).catch(() => null) : null
+      if (!sf || !may || !(await SF.ready())) throw Object.assign(new Error(L('이 스킬은 지금 쓸 수 없어요.', "This skill can't be used right now.")), { status: 409, code: 'skill_gone' })
     }
     const [done] = await q(`update pro_messages set content = jsonb_set(content, '{forkAsk,state}', to_jsonb($2::text)) where id=$1 and content->'forkAsk'->>'state' = 'pending' returning *`,
       [mid, answer === 'yes' ? 'accepted' : 'declined'])
@@ -182,7 +185,9 @@ export function folderRoutes(auth) {
   r.post('/folders/skills/:name/open', auth, h(async (req) => {
     const name = req.params.name
     const vis = await SK.visibility(name)
-    if (!vis || (vis.visibility === 'private' && String(vis.author_id) !== String(req.user.id))) throw Object.assign(new Error(L('이 스킬을 볼 수 없어요.', "You can't see this skill.")), { status: 404 })
+    // (a private skill: its author, and the members of its item — a knowledge changed into a skill keeps its members)
+    const member = vis?.visibility === 'private' && String(vis.author_id) !== String(req.user.id) ? await SK.skillFolder(name).then((f) => (f ? S.roleOf(f, req.user) : null)).catch(() => null) : null
+    if (!vis || (vis.visibility === 'private' && String(vis.author_id) !== String(req.user.id) && !member)) throw Object.assign(new Error(L('이 스킬을 볼 수 없어요.', "You can't see this skill.")), { status: 404 })
     return { slug: (await SK.ensureSkillFolder(name)).slug }
   }))
   // ---------- 스킬로 등록 (lib/folders/skillOffer.js · skillDeps.js — openspec/changes/folder-as-skill) ----------
@@ -289,7 +294,14 @@ export function folderRoutes(auth) {
   r.post('/folders/_trash/folders/:id/publish', auth, h((req) => TR.trashedPublish(req.params.id, user(req), req.body?.path)))
 
   r.get('/folders/:slug', auth, h(async (req) => {
-    const { folder, role } = await S.access(req.params.slug, req.user)
+    let { folder, role } = await S.access(req.params.slug, req.user)
+    // (a new item's type still to be decided from its first content — no turn was free, or the server that took it stopped: decided now, when a
+    // turn is free; never from the list — lib/folders/knowledgeType.js applyFirst)
+    const ta0 = folder.settings?.type_auto
+    if (ta0 && ta0.state !== 'done') {
+      const done = await KT.applyFirst(folder).catch((e) => { console.warn('[knowledge-types] open', e.message); return null })
+      if (done?.state === 'done') ({ folder, role } = await S.access(req.params.slug, req.user))
+    }
     const [members, variations, history] = await Promise.all([S.members(folder.id), S.variations(folder), S.history(folder, 30)])
     const [integration] = await q(`select * from pro_folder_integrations where folder_id=$1 and status in ('running','conflicted','resolving') order by created_at desc limit 1`, [folder.id])
     // where each variation's working copy is (its seat — lib/folders/seats.js): every member sees it, no path, no device id (a project's
@@ -302,8 +314,29 @@ export function folderRoutes(auth) {
     const origin = folder.settings?.origin ? await SYNC.statusOf(folder, IMP.originView(folder.settings.origin), { user: req.user, role }).catch((e) => { console.warn('[folders/github] status', e.message); return IMP.originView(folder.settings.origin) }) : null
     // (the lanes that read it as their 템플릿 폴더, with the processes' names when the map answers quickly — [{proc, name, role}])
     const lanes = await LU.laneUses([folder.id]).then((m) => LU.withProcessNames(m.get(String(folder.id)) || [])).catch(() => [])
+    // (its type — openspec/changes/knowledge-types: how its first content was judged, whether its owner kept it a knowledge, what it is by its
+    // structure (the owner only), a skill's name · audience · author · whether this person may merge it, the top SKILL.md's offer)
+    const skill = folder.kind === 'skill' ? await skillView(folder, req.user).catch(() => null) : null
+    const typeOffer = folder.kind === 'managed' ? await KT.typeOfferFor(folder, req.user, role).catch(() => null) : null
+    const suggest = role === 'owner' && folder.kind === 'managed' ? await KT.suggestFor(folder, role).catch(() => null) : null
     return { ...S.publicFolder(folder), origin, role, members, variations: variations.map(({ worktree_path, ...v }) => ({ ...v, worktree_path: worktree_path ? true : null, seat: seats.get(String(v.id)) || null })), history, integration: integration || null,
-      template: await TPL.infoOf(folder).catch(() => null), trash, lanes }
+      template: await TPL.infoOf(folder).catch(() => null), trash, lanes,
+      type_auto: KT.autoView(folder.settings?.type_auto), type_kept: !!folder.settings?.type_kept, suggest, ...(skill ? { skill } : {}), typeOffer }
+  }))
+  async function skillView(folder, me) {
+    const name = folder.settings?.skill_name
+    const v = await SK.visibility(name)
+    const [author] = v?.author_id ? await named(await q('select id::text, username as name from users where id=$1 and tenant_id=$2', [v.author_id, config.tenantId])) : []
+    return { name, visibility: SK.audienceOf(folder, v), author: author ? { id: String(author.id), name: author.name } : null, canMerge: await SK.canMerge(folder, me).catch(() => false),
+      run: await SK.runAccess(folder, me).catch(() => null) }
+  }
+  // 유형 바꾸기 (openspec/changes/knowledge-types 결정 4 · 5): 지식 → 스킬 · 업무 키트 (owner), 스킬 → 지식 (its author), 업무 키트 → 지식 (owner).
+  // The same item changes in place; what stands in the way is said with its code and places (lib/folders/knowledgeType.js)
+  r.post('/folders/:slug/type', auth, ht(async (req) => {
+    const { folder } = await S.access(req.params.slug, req.user)
+    const to = String(req.body?.to || '')
+    const row = await KT.setType(folder, user(req), { to, name: typeof req.body?.name === 'string' ? req.body.name : null })
+    return { folder: S.publicFolder(row) }
   }))
   // 「GitHub 에서 다시 받기」 · 「다시 시도」 (editors and up): the branch's newest, only while the folder holds what the last import left
   r.post('/folders/:slug/github/pull', auth, h(async (req) => {
@@ -359,7 +392,10 @@ export function folderRoutes(auth) {
     const [author] = vis?.author_id ? await named(await q('select id::text, username as name from users where id=$1 and tenant_id=$2', [vis.author_id, config.tenantId])) : []
     // (the viewer's own fork of it — the band 「내 fork 사용 중」 — and whether forks are on here: skillForks.js)
     const [fork, forks] = await Promise.all([SF.myFork(folder, req.user).catch(() => null), SF.ready()])
-    return { name, visibility: vis?.visibility || 'tenant', author: author || null, mine: String(vis?.author_id) === String(req.user.id), askShare: vis?.visibility === 'private' && !vis.asked_at, agents, contributions: contribs, canMerge: merge, mode: provider ? 'provider' : 'local', fork, forks }
+    // (audience: 'private' · 'members' · 'tenant' — a knowledge changed into a skill is run by its members too; run: what this person may —
+    // lib/folders/skills.js runAccess, null: their runs and fork do not use it — openspec/changes/knowledge-types 결정 14)
+    const [audience, run] = [SK.audienceOf(folder, vis), await SK.runAccess(folder, req.user).catch(() => null)]
+    return { name, visibility: vis?.visibility || 'tenant', audience, run, author: author || null, mine: String(vis?.author_id) === String(req.user.id), askShare: vis?.visibility === 'private' && !vis.asked_at, agents, contributions: contribs, canMerge: merge, mode: provider ? 'provider' : 'local', fork, forks }
   }))
   // ---------- a skill's improvement candidates (skillForks.js) — whoever may see the folder sees the list; its outputs only as allowed ----------
   const skillOf = async (req, need = 'viewer') => {
@@ -445,19 +481,39 @@ export function folderRoutes(auth) {
     const { folder } = await S.access(req.params.slug, req.user, 'editor')
     return { files: await reindex(folder) }
   }))
-  r.patch('/folders/:slug', auth, h(async (req) => {
+  r.patch('/folders/:slug', auth, ht(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user, 'owner')
     // only what was asked changes, merged into the row as it is now (S.patchFolder — never the settings as read here, never a folder that
     // went to the trash meanwhile)
     const set = {}, drop = []
     if (typeof req.body.fulltext === 'boolean') set.fulltext = req.body.fulltext
-    // 템플릿으로 쓰기 — the same rule as TPL.setTemplate (lib/folders/templates.js); projects already started keep their workspace
+    // 업무 키트로 바꾸기 · 지식으로 바꾸기 — the same rule as TPL.setTemplate (lib/folders/templates.js); projects already started keep their workspace
     if (typeof req.body.template === 'boolean') {
       const t = TPL.templateSettings(folder, req.user, req.body.template)
       if (req.body.template) set.template = t.template
       else drop.push('template')
     }
+    // 「지식으로 두기」 (openspec/changes/knowledge-types 결정 12): its owner keeps it a knowledge — never suggested again, on any server
+    if (req.body.typeKept === true) {
+      if (!(await KT.ownerOf(folder, req.user))) throw Object.assign(new Error(L('유형은 소유자가 바꿔요.', 'The owner changes the type.')), { status: 403, code: 'owner_only' })
+      set.type_kept = { by: String(req.user.id), at: new Date().toISOString() }
+    }
+    // a skill's audience (결정 14): its author only — 「비공개」 (the author's runs) ↔ 「구성원」 (and its members'); never after it was shared
+    if (req.body.skillAudience !== undefined) {
+      const want = req.body.skillAudience
+      if (!['members', 'private'].includes(want)) throw Object.assign(new Error(L('공개 범위는 「구성원」이나 「비공개」예요.', 'The audience is “Members” or “Private”.')), { status: 400, code: 'bad_audience' })
+      if (folder.kind !== 'skill') throw Object.assign(new Error(L('스킬이 아니에요.', 'It is not a skill.')), { status: 400, code: 'not_skill' })
+      const v = await SK.visibility(folder.settings?.skill_name)
+      if (!v?.author_id || String(v.author_id) !== String(req.user.id)) throw Object.assign(new Error(L('공개 범위는 스킬 작성자가 바꿔요.', "The skill's author changes its audience.")), { status: 403, code: 'author_only' })
+      if (v.visibility === 'tenant') throw Object.assign(new Error(L('회사에 공유한 스킬은 공개 범위를 되돌리지 않아요.', 'A skill shared with the company keeps that audience.')), { status: 409, code: 'shared' })
+      if (want === 'members') set.skill_audience = 'members'
+      else drop.push('skill_audience')
+    }
     const row = await S.patchFolder(folder, { name: req.body.name || null, description: req.body.description ?? null, set, drop })
+    // (a 「비공개」 skill's members do not run it any more: their copies go at once)
+    if (req.body.skillAudience === 'private') await SK.dropMemberCopies(row).catch((e) => console.warn('[skills] member copies', e.message))
+    // (a kit mark set here closes what was asked about its sub-folders, as 「업무 키트로 바꾸기」 does — lib/folders/knowledgeType.js)
+    if (req.body.template === true && !folder.settings?.template) await KT.closeOffers(row, 'kit').catch(() => {})
     if (row.settings?.fulltext !== folder.settings?.fulltext) { await q('update pro_folder_files set card_sha=null where folder_id=$1', [folder.id]); reindex(await S.folderById(folder.id)).catch(() => {}) }
     return { ok: true }
   }))
@@ -545,8 +601,10 @@ export function folderRoutes(auth) {
     if (via) return { ...(await S.publishFile(via.source, via.path, via.rev)), editable: false, origin: { slug: via.source.slug, name: via.source.name, path: via.path } }
     const out = await S.publishFile(folder, req.body.path, req.body.ref)
     const ext = path.extname(String(req.body.path || '')).slice(1).toLowerCase()
+    // (a skill's main: editable only for those who may merge it — the others read it, and send their change as a variation)
     const editable = (!req.body.ref || req.body.ref === 'main') && folder.kind !== 'linked' && S.RANK[role] >= S.RANK.editor && S.OFFICE_EDIT.has(ext)
-    return { ...out, editable }
+      && (folder.kind !== 'skill' || await SK.canMerge(folder, req.user).catch(() => false))
+    return { ...out, editable, ...(folder.kind === 'skill' && !editable && S.OFFICE_EDIT.has(ext) ? { readOnlyWhy: SK.SKILL_MAIN_TEXT() } : {}) }
   }))
   // an IeumOffice save of main's file (body: path, base = the version opened, url = the editor's copy,
   // session); final: the editor closed — the card is made now (meanwhile saves only refresh the list)
@@ -910,7 +968,7 @@ export function folderRoutes(auth) {
     const { folder, role } = await S.access(req.params.slug, req.user, 'runner')
     const v = await S.variationFor(folder, req.params.vid, req.user)
     S.projectVariationRule(folder, v, req.user, role, 'handover')
-    if (TPL.isWorkspace(v)) throw Object.assign(new Error(L('프로젝트의 작업 공간은 넘기지 않아요. 템플릿을 고칠 것은 「원본에 반영 요청」으로 보내 주세요.', "A project's workspace isn't handed over. Send what the template needs with “Request a merge into the original”.")), { status: 409 })
+    if (TPL.isWorkspace(v)) throw Object.assign(new Error(L('프로젝트의 작업 공간은 넘기지 않아요. 업무 키트를 고칠 것은 「원본에 반영 요청」으로 보내 주세요.', "A project's workspace isn't handed over. Send what the work kit needs with “Request a merge into the original”.")), { status: 409 })
     return handover(folder, v, user(req), { ...req.body, jwt: req.session.access_token, role })
   }))
 

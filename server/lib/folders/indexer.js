@@ -13,7 +13,7 @@ import { q } from '../supa.js'
 import { chat } from '../llm.js'
 import { L, isEn } from '../lang.js'
 import * as G from './git.js'
-import { readableFolderIds, ownAttributes } from './service.js'
+import { readableFolderIds, ownAttributes, folderById } from './service.js'
 import { withTenant, tenants } from '../tenant.js'
 import { discover as discoverKit, isSkillMd } from './kit.js'
 import { summaries as refSummaries, slotsOf, underSlot } from './refs.js'
@@ -152,24 +152,46 @@ export async function reindex(folder, { cards = true, by = null } = {}) {
   // the agent platforms' files in main (skills, instructions, rules, specs — kit.js, by where they are)
   // (before sql/059 is applied the table is missing: said once)
   await discoverKit(folder, files).catch((e) => { if (e.code !== '42P01' || !kitMissing++) console.warn('[folders] kit', folder.slug, e.message) })
-  // skills in a plain folder (skillOffer.js): a SKILL.md that was not in main before (an upload, a computer's sync, GitHub) — its editors are
-  // asked whether to register it; a change under a sub-folder already registered as a skill — that skill gets its new content as a
-  // candidate to merge; a SKILL.md asked about that went away — no longer asked about. by: who put it there, when the caller knows
+  // a new item's type from its first content (openspec/changes/knowledge-types — knowledgeType.js applyFirst), before anything is asked: the
+  // same item may be a skill or a work kit from here on (nothing in main yet, or no turn free: later)
   if (folder.kind === 'managed') {
-    const now = new Set(files.map((f) => f.path))
-    const added = files.filter((f) => !old.has(f.path)).map((f) => f.path)
-    const changed = [...added, ...files.filter((f) => old.has(f.path) && old.get(f.path).sha !== f.sha).map((f) => f.path), ...[...old.keys()].filter((p) => !now.has(p))]
-    if (changed.length) {
-      await import('./skillOffer.js').then(async (O) => {
-        if (added.some(isSkillMd)) await O.noticeAdded(folder, added.filter(isSkillMd), { by })
-        await O.noticeChanged(folder, changed, { by, present: now })
-      }).catch((e) => console.warn('[skill-offer]', folder.slug, e.message))
-    }
+    const [cur] = await q('select kind, settings from pro_folders where id=$1', [folder.id])
+    const ta = cur?.settings?.type_auto
+    if (ta && ta.state !== 'done') {
+      const done = await (await import('./knowledgeType.js')).applyFirst(folder, { files }).catch((e) => { console.warn('[knowledge-types]', folder.slug, e.message); return null })
+      if (done?.state === 'done') folder = (await folderById(folder.id)) || folder
+    } else if (cur && (cur.kind !== folder.kind || !!cur.settings?.template !== !!folder.settings?.template)) folder = { ...folder, kind: cur.kind, settings: cur.settings }
   }
+  // skills in a plain folder (skillOffer.js): a SKILL.md that was not in main before (an upload, a computer's sync, GitHub) — its editors are
+  // asked whether to register it (never in a work kit, never the item's own top — its type is changed instead); a change under a sub-folder
+  // already registered as a skill — that skill gets its new content as a candidate to merge (also once the item itself became a skill); a
+  // SKILL.md asked about that went away — no longer asked about. by: who put it there, when the caller knows
+  const present = new Set(files.map((f) => f.path))
+  const added = files.filter((f) => !old.has(f.path)).map((f) => f.path)
+  const changed = [...added, ...files.filter((f) => old.has(f.path) && old.get(f.path).sha !== f.sha).map((f) => f.path), ...[...old.keys()].filter((p) => !present.has(p))]
+  if ((folder.kind === 'managed' || folder.kind === 'skill') && changed.length) {
+    await import('./skillOffer.js').then(async (O) => {
+      if (folder.kind === 'managed' && added.some(isSkillMd)) await O.noticeAdded(folder, added.filter(isSkillMd), { by })
+      await O.noticeChanged(folder, changed, { by, present })
+    }).catch((e) => console.warn('[skill-offer]', folder.slug, e.message))
+  }
+  // a skill item's main moved outside a merge (GitHub's 받기, a computer's push, a file written straight — knowledge-types 결정 6): what a
+  // merge does after it, but its request bookkeeping — the run copies follow main (the author's or the company's install, the members'),
+  // and main goes into the open forks. Once per main (settings.skill_main — a merge's own afterMerge did it already)
+  if (folder.kind === 'skill' && changed.length && old.size) await afterMainMove(folder).catch((e) => console.warn('[skills] main moved', folder.slug, e.message))
   await updateState(folder)
   if (cards && folder.kind !== 'linked') cardQueue(folder)
   else if (cards && folder.kind === 'linked') cardQueue(folder, { only: (p) => /(^|\/)(README|readme)\.md$|^docs\/[^/]+\.md$/.test(p) })
   return files.length
+}
+// (reindex: a skill item's main moved — the merge's follow-ups without its request bookkeeping; nothing when its copies already hold this main)
+async function afterMainMove(folder) {
+  const [cur] = await q('select * from pro_folders where id=$1', [folder.id])
+  if (!cur || cur.kind !== 'skill' || !cur.settings?.skill_name) return
+  const head = await G.head(cur.repo_path, cur.default_branch).catch(() => null)
+  if (head && cur.settings.skill_main === head && cur.settings.skill_copy !== 'stale') return
+  await (await import('./skills.js')).materialize(cur)
+  await (await import('./skillForks.js')).syncAll(cur)
 }
 
 async function updateState(folder, extra = {}) {

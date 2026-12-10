@@ -74,7 +74,7 @@ export function recommend(templates, { picks = null, why = {}, max = 3 } = {}) {
   const chosen = picks ? picks.filter((x) => by.has(x.key)).map((x) => ({ slug: x.key, p: x.p })) : Object.keys(why).filter((k) => by.has(k)).map((k) => ({ slug: k, p: null }))
   return chosen.slice(0, max).map(({ slug, p }) => {
     const t = by.get(slug)
-    return { slug, name: t.name, description: t.description || '', why: why[slug] || t.description || L('이 일과 관련된 템플릿이에요', 'A template that fits this work'), p: p == null ? null : Math.round(p * 1000) / 1000 }
+    return { slug, name: t.name, description: t.description || '', why: why[slug] || t.description || L('이 일과 관련된 업무 키트예요', 'A work kit that fits this work'), p: p == null ? null : Math.round(p * 1000) / 1000 }
   })
 }
 // what the judge reads about one template: its name, what it is for, TEMPLATE.md's description, its agent assets
@@ -294,13 +294,13 @@ export async function offer(user, { threadId, messageId = null, said = '', title
       title ? `${L('사람이 말한 이름', 'The name the person said')}: ${clip(title, 60)}` : '',
     ].filter(Boolean).join('\n\n')
     const call = deps.call || chatJson
-    const draftAsk = call(promptOf(sk, 'draft'), `${material}\n\n${L('템플릿 폴더', 'Template folders')}:\n${options.map((o) => `- key ${o.key}: ${o.label}`).join('\n') || L('(없음)', '(none)')}`,
+    const draftAsk = call(promptOf(sk, 'draft'), `${material}\n\n${L('업무 키트', 'Work kits')}:\n${options.map((o) => `- key ${o.key}: ${o.label}`).join('\n') || L('(없음)', '(none)')}`,
       { model: R.model || config.llm.frontModel, temperature: 0, maxTokens: R.draftMaxTokens, effort: 'low', timeoutMs: R.draftTimeoutMs })
       .catch((e) => { console.warn('[chat-project] draft', e.message); return null })
     // (no template: no question — the card shows no row of recommendations; the JSON fallback keeps the skill's limit too)
     const T = R.templates
     const judged = options.length
-      ? chooseSome(material, promptOf(sk, 'pick-template'), [...options, { key: 'none', label: L('어느 템플릿도 이 일과 맞지 않는다', 'None of these templates fits this work') }],
+      ? chooseSome(material, promptOf(sk, 'pick-template'), [...options, { key: 'none', label: L('어느 업무 키트도 이 일과 맞지 않는다', 'None of these work kits fits this work') }],
         { ...(deps.odds ? { odds: deps.odds } : {}), ...(deps.json ? { json: deps.json } : {}), answerJson: sk.prompts['answer-many-json'], timeoutMs: T.timeoutMs, jsonTimeoutMs: T.timeoutMs, max: T.max, min: T.minP })
         .catch((e) => { console.warn('[chat-project] judge', e.message); return null })
       : Promise.resolve(null)
@@ -467,7 +467,7 @@ export async function make(user, id, body = {}, deps = {}) {
     const S = await import('./folders/service.js')
     const TPL = await import('./folders/templates.js')
     ;({ folder } = await S.access(template, user, 'runner'))
-    if (!TPL.isTemplate(folder) || S.projectOf(folder)) throw fail(400, L('템플릿으로 지정된 지식에서만 시작할 수 있어요.', 'You can start a project only from a knowledge item marked as a template.'))
+    if (!TPL.isTemplate(folder) || S.projectOf(folder)) throw fail(400, L('업무 키트에서만 시작할 수 있어요.', 'You can start a project only from a work kit.'))
   }
   // one 「만들기」 makes one project (two presses, two screens): the card is claimed first — or taken over when an earlier claim went stale
   const mine = AS.newToken()

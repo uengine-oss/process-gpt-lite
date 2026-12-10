@@ -146,7 +146,7 @@ async function toNew() {
             <p class="says" data-test="move-intro">옮긴 대화는 고른 프로젝트에서만 볼 수 있어요. 채팅 목록과 전체 대화에서는 사라져요.</p>
             <button class="mi press" data-test="move-new" :disabled="busy" @click="toNew">
               <span class="ic"><Icon name="plus" :size="18" /></span>
-              <span class="mt"><b>새 프로젝트로 옮기기</b><small>이 대화로 새 프로젝트를 만들어 옮겨요 · 이름과 템플릿을 먼저 확인해요</small></span><Icon name="chevron" :size="14" />
+              <span class="mt"><b>새 프로젝트로 옮기기</b><small>이 대화로 새 프로젝트를 만들어 옮겨요 · 이름과 업무 키트를 먼저 확인해요</small></span><Icon name="chevron" :size="14" />
             </button>
             <p class="sec">내 프로젝트</p>
             <label v-if="(data.projects || []).length > 6" class="find"><Icon name="search" :size="15" /><input v-model="find" placeholder="프로젝트 찾기" data-test="move-find" /></label>

@@ -59,11 +59,10 @@ import { objectOfUrl } from './privateStore.js'
 import { urlName } from './hidePaths.js'
 import { ensureHubBinding } from '../mcp/connectors.js'
 import { folderFor, isFolderRoom, startChatWork, finishChatWork } from './folders/work.js'
-import { privateSkillFor, askShareAfterUse, ensureSkillFolder } from './folders/skills.js'
+import { privateSkillFor, askShareAfterUse, ensureSkillFolder, runAccess as skillRunAccess, memberSkillsNote, markTold } from './folders/skills.js'
 // 스킬의 「내 fork」(change skill-fork-lifecycle): the reading of 「다듬어」 words, a person's forks in their turns
 import * as SM from './skillMention.js'
 import * as SF from './folders/skillForks.js'
-import { roleOf as folderRole, RANK as FOLDER_RANK } from './folders/service.js'
 import * as TF from './folders/threadFolders.js'
 import * as PT from './projectTopics.js'
 // a fork's sub-room (프로젝트 방에서 포크하기): its person's turns work in their working copy, nobody else's go to the agent
@@ -249,12 +248,12 @@ const ROUTER_TOOLS = [
     function: {
       // 대화를 프로젝트로 (lib/chatProject.js — 2026-11-27 녹화: 「이 내용을 기반으로 프로젝트를 하나 만들자」가 채팅 안의 계획으로만 끝났다)
       name: 'start_project',
-      description: 'The person wants to carry what this conversation is about on as a real project of their own — a project in the 프로젝트 tab, with its own knowledge (지식 — formerly called a shared folder, 폴더) and plan: «이 내용으로 프로젝트 하나 만들자», «이거 프로젝트로 제대로 가자», «이걸로 지식 만들어서 프로젝트 시작하자», «이걸로 폴더 만들어서 프로젝트 시작하자», «make this a project». Nothing is made yet: a card shows the name and the template folders that fit, and the person presses 만들기. NOT for designing a business process (process), a panel, a document, or changing the plan of the project room this message is in.',
+      description: 'The person wants to carry what this conversation is about on as a real project of their own — a project in the 프로젝트 tab, with its own knowledge (지식 — formerly called a shared folder, 폴더) and plan: «이 내용으로 프로젝트 하나 만들자», «이거 프로젝트로 제대로 가자», «이걸로 지식 만들어서 프로젝트 시작하자», «이걸로 폴더 만들어서 프로젝트 시작하자», «make this a project». Nothing is made yet: a card shows the name and the work kits that fit, and the person presses 만들기. NOT for designing a business process (process), a panel, a document, or changing the plan of the project room this message is in.',
       parameters: {
         type: 'object',
         properties: {
           title: { type: 'string', description: 'The project name the person said, exactly as they said it — empty when they named none' },
-          ack: { type: 'string', description: '해요체 한 문장: 아래 카드에서 이름과 템플릿을 확인하고 만들 수 있다고(만들었다고 말하지 말 것)' },
+          ack: { type: 'string', description: '해요체 한 문장: 아래 카드에서 이름과 업무 키트를 확인하고 만들 수 있다고(만들었다고 말하지 말 것)' },
         },
         required: ['ack'],
       },
@@ -1153,9 +1152,11 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   if (refine?.skill && refine.kind !== 'none') {
     // (the skill the judgment named, run by this person — the run role or more in its folder: a private skill of someone else's is never in
     // the list it read)
+    // (who may run it: its author, the company when it is shared, a 「구성원」 skill's members with the run role — folders/skills.js runAccess;
+    // the other members of a private skill item send what they would change as a variation — openspec/changes/knowledge-types 결정 14)
     const sf = await ensureSkillFolder(refine.skill).catch(() => null)
-    const role = sf ? await folderRole(sf, user).catch(() => null) : null
-    if (sf && role && FOLDER_RANK[role] >= FOLDER_RANK.runner) {
+    const may = sf ? await skillRunAccess(sf, user).catch(() => null) : null
+    if (sf && may) {
       if (refine.kind === 'refine') return folderTurn({ user, session, threadId, text, onDelta, folder: sf })
       await addMessage(userId, threadId, 'agent', 'skill_fork_ask', { skill: refine.skill, folder: sf.slug, said: said.id, by: String(userId), forkAsk: { state: 'pending' } })
         .catch((e) => console.warn('[skill-refine] ask', e.message))
@@ -2535,6 +2536,22 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   const forkNote = SF.noteApplies({ silent, narrow, folderPin: !!pin?.folder, personTurn: !!(adopted && store?.userMsgId), scheduleId: divider?.scheduleId || null })
     ? await SF.turnNote(user).catch((e) => { console.warn('[skill-forks] note', e.message); return null }) : null
   if (forkNote?.text) { text += forkNote.text; console.log(`[skill-forks] turn follows ${forkNote.forks.length} fork(s) thread=${String(threadId).slice(0, 8)}`) }
+  // 「구성원」 스킬 (openspec/changes/knowledge-types 결정 14): the skills this person may run as a member of their items — name, description and
+  // their own copy's path, the latest changed first, twenty at most; the model chooses as it chooses an installed skill (no word of theirs is
+  // read to pick one — a `/<name>` call is said to come first). The same turns as the fork note. One who may not merge a skill gets its run
+  // settings left off — said in the note, and once in the chat
+  const memberNote = SF.noteApplies({ silent, narrow, folderPin: !!pin?.folder, personTurn: !!(adopted && store?.userMsgId), scheduleId: divider?.scheduleId || null })
+    ? await memberSkillsNote(user, text).catch((e) => { console.warn('[skills] member note', e.message); return null }) : null
+  if (memberNote?.text) {
+    text += memberNote.text
+    console.log(`[skills] turn may use ${memberNote.skills.length} member skill(s) thread=${String(threadId).slice(0, 8)}`)
+    for (const s of memberNote.skills.filter((x) => x.tell)) {
+      await addMessage(user.id, threadId, 'agent', 'text', { note: true, settingsOff: true, settingsOffFiles: s.runs.slice(0, 20), skill: s.name,
+        text: L(`이번 실행에서는 스킬 「${s.name}」의 실행 설정(${s.runs.slice(0, 5).join(' · ')})을 켜지 않았어요. 실행 설정은 이 스킬을 반영할 수 있는 사람(작성자 · 담당자)의 실행에서만 켜져요. 스킬의 나머지 절차는 그대로 써요.`,
+          `This run left the run settings of the skill "${s.name}" (${s.runs.slice(0, 5).join(' · ')}) off. Run settings turn on only in the runs of people who may merge the skill (its author and agent owners). The rest of the skill is used as usual.`) })
+        .then(() => markTold(s.slug, user.id)).catch((e) => console.warn('[skills] runs-off note', e.message))
+    }
+  }
   // (the forks this turn read — folder_read with line 'my-fork' among its tool calls: a structural signal, never the words)
   const forkRead = new Set()
   // the person asking inside a conversation of its own (a scheduled task's, the briefs', a mail's): what came into it that the agent never

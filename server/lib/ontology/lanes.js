@@ -57,14 +57,14 @@ export function cleanLane(body = {}, { role = '' } = {}) {
     waitMinutes = Math.min(Math.round(n), MAX_WAIT)
   }
   const fs = Array.isArray(body.folders) ? body.folders : []
-  if (fs.length > MAX_FOLDERS) throw err(400, L(`템플릿 폴더는 ${MAX_FOLDERS}개까지예요.`, `Up to ${MAX_FOLDERS} template folders.`))
+  if (fs.length > MAX_FOLDERS) throw err(400, L(`업무 키트는 ${MAX_FOLDERS}개까지예요.`, `Up to ${MAX_FOLDERS} work kits.`))
   const folders = []
   for (const f of fs) {
     const id = String(f?.folderId || f?.id || '').trim()
-    if (!UUID.test(id)) throw err(400, L('템플릿 폴더는 id(folderId)로 골라요.', 'Pick a template folder by its id (folderId).'))
+    if (!UUID.test(id)) throw err(400, L('업무 키트는 id(folderId)로 골라요.', 'Pick a work kit by its id (folderId).'))
     if (folders.some((x) => x.folderId === id)) continue
     const label = clean(f?.label).slice(0, 80)
-    if (badTemplateLabel(label)) throw err(400, L(`템플릿 폴더 이름 「${label}」은 쓸 수 없어요 — 점(.)과 빈칸만으로 된 이름은 폴더 이름이 아니에요.`, `The template folder name "${label}" cannot be used — a name of dots and spaces only is not a folder name.`))
+    if (badTemplateLabel(label)) throw err(400, L(`업무 키트 이름 「${label}」은 쓸 수 없어요 — 점(.)과 빈칸만으로 된 이름은 폴더 이름이 아니에요.`, `The work kit name "${label}" cannot be used — a name of dots and spaces only is not a folder name.`))
     folders.push({ folderId: id, label })
   }
   if (mode === 'person') { agents = []; waitMinutes = null }
@@ -282,10 +282,10 @@ async function checkFolders(folders, me, kept = []) {
   const { roleOf } = await import('../folders/service.js')
   for (const f of added) {
     const r = by.get(f.folderId)
-    if (!r || r.kind !== 'managed') throw err(400, L('템플릿 폴더로 쓸 수 없는 지식이에요 — 이 회사의 지식(관리형)만 골라요.', 'That knowledge cannot be a template folder — pick one of this company\'s shared (managed) knowledge items.'))
-    if (!me?.id || !(await roleOf(r, { id: String(me.id) }))) throw err(400, L(`템플릿 폴더 「${clean(r.name)}」을 읽을 수 없어요 — 내가 읽을 수 있는 지식만 레인에 둘 수 있어요.`, `You cannot read the template folder "${clean(r.name)}" — a lane can only hold knowledge items you can read.`))
+    if (!r || r.kind !== 'managed') throw err(400, L('업무 키트로 쓸 수 없는 지식이에요 — 이 회사의 지식(관리형)만 골라요.', 'That knowledge cannot be a work kit — pick one of this company\'s shared (managed) knowledge items.'))
+    if (!me?.id || !(await roleOf(r, { id: String(me.id) }))) throw err(400, L(`업무 키트 「${clean(r.name)}」을 읽을 수 없어요 — 내가 읽을 수 있는 지식만 레인에 둘 수 있어요.`, `You cannot read the work kit "${clean(r.name)}" — a lane can only hold knowledge items you can read.`))
     if (!f.label) f.label = clean(r.name).slice(0, 80)
-    if (badTemplateLabel(f.label)) throw err(400, L(`지식 이름 「${f.label}」은 템플릿 폴더 이름으로 쓸 수 없어요 — 이름(label)을 따로 적어 주세요.`, `The knowledge name "${f.label}" cannot name a template folder — give it a label.`))
+    if (badTemplateLabel(f.label)) throw err(400, L(`지식 이름 「${f.label}」은 업무 키트 이름으로 쓸 수 없어요 — 이름(label)을 따로 적어 주세요.`, `The knowledge name "${f.label}" cannot name a work kit — give it a label.`))
   }
   return folders
 }
@@ -295,10 +295,10 @@ export async function setLane(me, procKey, body = {}) {
   const proc = clean(procKey)
   if (!proc) throw err(400, L('프로세스를 골라 주세요.', 'Pick a process.'))
   const role = clean(body.role).slice(0, 120)
-  if (!role) throw err(400, L('role 을 적어 주세요(역할 이름, 프로세스 전체 템플릿 폴더는 *).', 'Give the role (a role name, or * for the whole process\'s template folders).'))
+  if (!role) throw err(400, L('role 을 적어 주세요(역할 이름, 프로세스 전체 업무 키트는 *).', 'Give the role (a role name, or * for the whole process\'s work kits).'))
   // proc '*' (the company's defaults — 「운영 › 역할」 on the whole map) always saves the company's row
   const scope = proc === ALL || body.scope === 'company' ? 'company' : 'process'
-  if (role === ALL && scope === 'company') throw err(400, L('프로세스 전체 템플릿 폴더는 프로세스마다 정해요(scope: process).', 'The whole process\'s template folders are set per process (scope: process).'))
+  if (role === ALL && scope === 'company') throw err(400, L('프로세스 전체 업무 키트는 프로세스마다 정해요(scope: process).', 'The whole process\'s work kits are set per process (scope: process).'))
   const at = scope === 'company' ? ALL : proc
   const why = clean(body.reason).slice(0, 300) || null
   const by = me?.email || String(me?.id || '')
@@ -313,9 +313,9 @@ export async function setLane(me, procKey, body = {}) {
   }
   const { ledger } = await import('./review.js')
   const now = (await latestFor(proc)).get(keyOf(at, role)) || null
-  await ledger(me, 'ontology.lane', `${scope === 'company' ? '회사 전체' : `「${proc}」`} ${role === ALL ? '프로세스 전체 템플릿 폴더' : `「${role}」 레인`}: ${body.clear === true ? '설정 비움' : laneText(now)}`,
+  await ledger(me, 'ontology.lane', `${scope === 'company' ? '회사 전체' : `「${proc}」`} ${role === ALL ? '프로세스 전체 업무 키트' : `「${role}」 레인`}: ${body.clear === true ? '설정 비움' : laneText(now)}`,
     { process: proc, role, scope, setting: now, was, reason: why })
   return lanesOf(proc, proc === ALL ? [role] : null)
 }
 export const laneText = (s) => (!s ? '설정 없음' : [s.mode ? MODE_KO[s.mode] : null, s.agents?.length ? s.agents.join(' → ') : null,
-  s.waitMinutes ? `못 쓰면 ${s.waitMinutes}분 기다림` : null, s.folders?.length ? `템플릿 폴더 ${s.folders.length}` : null].filter(Boolean).join(' · ') || '빈 설정')
+  s.waitMinutes ? `못 쓰면 ${s.waitMinutes}분 기다림` : null, s.folders?.length ? `업무 키트 ${s.folders.length}` : null].filter(Boolean).join(' · ') || '빈 설정')

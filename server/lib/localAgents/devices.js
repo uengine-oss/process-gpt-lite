@@ -62,7 +62,7 @@ export async function gitAccess(claims, { push = false } = {}) {
   // ended, failed or was cancelled reads none, unlike its own work folder) and only while its person may read that folder)
   const template = String(j.folder_id || '') !== claims.folder && !skill && (j.sent_templates || []).some((k) => String(k.folderId) === claims.folder)
   if (template) {
-    if (push) return 'a template folder is read only'
+    if (push) return 'a work kit is read only'
     if (!['offered', 'running'].includes(j.state)) return 'this job is over'
     const [f] = await q('select * from pro_folders where id=$1 and tenant_id=$2', [claims.folder, claims.tenant])
     if (!f || f.kind !== 'managed') return 'this folder is not served over git'
@@ -88,10 +88,13 @@ export async function syncAccess(claims, { push = false } = {}) {
   if (s.state === 'paused') return 'syncing this folder from this desktop is paused'
   if (String(s.user_id) !== String(d.user_id)) return 'this folder is synced by someone else on this desktop'
   const [f] = await q('select * from pro_folders where id=$1 and tenant_id=$2', [claims.folder, claims.tenant])
-  if (!f || f.kind !== 'managed') return 'this folder is not synced over git'
+  // (a knowledge whose type became a skill keeps its computer — openspec/changes/knowledge-types 결정 6)
+  if (!f || !['managed', 'skill'].includes(f.kind)) return 'this folder is not synced over git'
   const { roleOf, RANK } = await import('../folders/service.js')
   const role = await roleOf(f, { id: String(d.user_id) })
   if (!role || RANK[role] < RANK[push ? 'editor' : 'viewer']) return push ? 'uploading to this folder needs the editor role' : 'this folder is not shared with you'
+  // (a skill's main is what runs read: a push into it only by those who may merge it)
+  if (push && f.kind === 'skill' && !(await (await import('../folders/skills.js')).canMerge(f, { id: String(d.user_id) }).catch(() => false))) return 'only the skill\'s author and the owners of agents using it push into its main'
   return null
 }
 

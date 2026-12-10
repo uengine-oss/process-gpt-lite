@@ -110,11 +110,11 @@ export function forkPlace({ link = null, threadId, template = false } = {}) {
   return { ok: false, why: 'none' }
 }
 export const placeText = (why) => L({
-  template: '템플릿으로 시작한 프로젝트에서는 포크하지 않아요.',
+  template: '업무 키트로 시작한 프로젝트에서는 포크하지 않아요.',
   shared: '지식에서 일하는 프로젝트의 포크는 아직 준비 중이에요.',
   none: '이 프로젝트에는 포크할 프로젝트 지식이 없어요.',
 }, {
-  template: "A project started from a template isn't forked.",
+  template: "A project started from a work kit isn't forked.",
   shared: 'Forking a project that works in a knowledge item is not ready yet.',
   none: 'This project has no project knowledge to fork.',
 })[why] || why

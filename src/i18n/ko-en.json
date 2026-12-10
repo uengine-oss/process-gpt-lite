@@ -3512,18 +3512,18 @@
   "템플릿으로 지정": "Use as a template",
   "지정 풀기": "Unmark",
   "템플릿으로 시작": "Start from this template",
-  "· 템플릿으로 시작": "· start from the template",
+  "· 템플릿으로 시작": "· start work with this kit",
   "원본에 반영 요청": "Request a merge into the original",
   "프로젝트 작업 공간": "Project workspace",
-  "템플릿 파일": "Template file",
+  "템플릿 파일": "Kit file",
   "이 프로젝트 전용 작업 공간": "This project's own workspace",
   "프로젝트를 시작할 때 쓰는 지식이에요": "A knowledge item to start projects from",
-  "템플릿에서 온 파일 중 이 프로젝트에서 바뀐 것": "Files from the template that changed in this project",
+  "템플릿에서 온 파일 중 이 프로젝트에서 바뀐 것": "Files from the work kit that changed in this project",
   "이 프로젝트에만 남는 결과물 · 보내지 않아요": "Outputs that stay in this project · not sent",
   "요청 제목": "Request title",
-  "템플릿 주인에게 한마디 (선택)": "A note to the template's owner (optional)",
-  "고른 파일만 템플릿의 지금 main 위에 새 변형으로 올라가요. 템플릿 주인이 그 변형을 보고 반영하면 다음 프로젝트부터 고친 내용으로 시작해요.": "Only the files you pick go up, as a new variation on the template's current main. Once the template's owner reviews and merges it, the next projects start with the fix.",
-  "템플릿에서 온 파일 가운데 바뀐 것이 없어요.": "No file from the template changed here.",
+  "템플릿 주인에게 한마디 (선택)": "A note to the work kit's owner (optional)",
+  "고른 파일만 템플릿의 지금 main 위에 새 변형으로 올라가요. 템플릿 주인이 그 변형을 보고 반영하면 다음 프로젝트부터 고친 내용으로 시작해요.": "Only the files you pick go up, as a new variation on the work kit's current main. Once the work kit's owner reviews and merges it, the next projects start with the fix.",
+  "템플릿에서 온 파일 가운데 바뀐 것이 없어요.": "No file from the work kit changed here.",
   "아직 결과물이 없어요.": "No outputs yet.",
   "지움": "deleted",
   "새 파일": "new file",
@@ -3533,7 +3533,7 @@
   "템플릿 지정을 풀까요? 이미 시작한 프로젝트의 작업 공간은 그대로예요.": "Stop using this folder as a template? Workspaces of projects already started stay as they are.",
   "이 지식에서 프로젝트를 시작할 수 있게 해요": "Lets projects start from this knowledge",
   "이 프로젝트의 작업 공간 보기": "See this project's workspace",
-  "템플릿에서 온 파일 중 고친 것만 원본에 보내요": "Sends only the template files you fixed to the original",
+  "템플릿에서 온 파일 중 고친 것만 원본에 보내요": "Sends only the kit files you fixed to the original",
   "프로젝트로": "To the project",
   "새 프로젝트 이름": "New project name",
   "전용 작업 공간 · 바뀐 것 없음": "Own workspace · nothing changed",
@@ -3747,14 +3747,14 @@
   "프로젝트로 시작할까요?": "Start a project?",
   "프로젝트를 만들었어요": "Project made",
   "프로젝트를 만들지 않았어요": "No project made",
-  "아직 만들지 않았어요 · 이름과 템플릿을 확인하고 「만들기」를 눌러 주세요": "Nothing is made yet · check the name and the template, then press Create",
+  "아직 만들지 않았어요 · 이름과 템플릿을 확인하고 「만들기」를 눌러 주세요": "Nothing is made yet · check the name and the work kit, then press Create",
   "배경": "Background",
   "첫 문서": "First document",
   "답을 문서로 남겨요": "answer goes in as a document",
-  "템플릿 폴더 추천": "Suggested template folders",
+  "템플릿 폴더 추천": "Suggested work kits",
   "템플릿을 고르면 해당 자료 · 양식 · 스킬로 시작해요": "Pick one to start from its material, forms and skills",
   "빈 프로젝트로": "Empty project",
-  "템플릿 없이 시작해요": "Starts without a template",
+  "템플릿 없이 시작해요": "Starts without a work kit",
   "원래 대화는 그대로 있어요": "The conversation stays as it is",
   "프로젝트 열기": "Open project",
   "프로젝트 이름을 적어 주세요.": "Please enter a project name.",
@@ -3833,7 +3833,7 @@
   "프로젝트를 불러오는 중…": "Loading projects…",
   "옮긴 대화는 고른 프로젝트에서만 볼 수 있어요. 채팅 목록과 전체 대화에서는 사라져요.": "A moved conversation can be seen only in the project you pick. It disappears from the chat list and the whole chat.",
   "새 프로젝트로 옮기기": "Move to a new project",
-  "이 대화로 새 프로젝트를 만들어 옮겨요 · 이름과 템플릿을 먼저 확인해요": "Makes a new project from this conversation and moves it there · you check the name and template first",
+  "이 대화로 새 프로젝트를 만들어 옮겨요 · 이름과 템플릿을 먼저 확인해요": "Makes a new project from this conversation and moves it there · you check the name and work kit first",
   "내 프로젝트": "My projects",
   "프로젝트 찾기": "Find a project",
   "맞는 프로젝트가 없어요": "No matching project",
@@ -3853,7 +3853,7 @@
   "프로젝트 고르기": "Pick a project",
   "이 대화를 새 프로젝트로 옮길까요?": "Move this conversation to a new project?",
   "프로젝트를 만들고 대화를 옮겼어요": "Made the project and moved the conversation",
-  "아직 만들지 않았어요 · 이름과 템플릿을 확인하고 「만들고 옮기기」를 눌러 주세요": "Not made yet · check the name and template, then press 「Make and move」",
+  "아직 만들지 않았어요 · 이름과 템플릿을 확인하고 「만들고 옮기기」를 눌러 주세요": "Not made yet · check the name and work kit, then press 「Make and move」",
   "만들고 옮기기": "Make and move",
   "만들고 옮기는 중…": "Making and moving…",
   "옮길 대화": "Conversation to move",
@@ -3949,7 +3949,7 @@
   "그리는 중…": "Drawing…",
   "시작 일": "Start step",
   "BPMN 보기를 아직 그릴 수 없어요 — 서버가 이 기능을 아직 몰라요.": "Can't draw the BPMN view yet — the server doesn't know this feature yet.",
-  "레인을 누르면 에이전트 · 템플릿 폴더, 단계를 누르면 그 단계의 설정": "Press a lane for its agents · template folders, a step for its settings",
+  "레인을 누르면 에이전트 · 템플릿 폴더, 단계를 누르면 그 단계의 설정": "Press a lane for its agents · work kits, a step for its settings",
   "이 프로세스는 아직 BPMN 으로 그릴 단계가 없어요.": "This process has no steps to draw as BPMN yet.",
   "맡을 사람 없음": "Nobody assigned",
   "AI 초안 먼저": "AI drafts first",
@@ -3969,7 +3969,7 @@
   "담당자 컴퓨터 ·": "Assignee's computer ·",
   "이 역할이 나오는 모든 프로세스의 기본이에요 —": "It's the default in every process with this role —",
   "설정을 지웠어요. 회사 기본이 있으면 그것을, 없으면 사람이 해요.": "Setting cleared. The company default applies if there is one, otherwise a person does it.",
-  "프로세스 전체 템플릿 폴더를 저장했어요. 새 건의 작업 폴더 곁에 읽기 전용으로 붙어요.": "Saved the process-wide template folders. They're attached read-only next to each new case's work folder.",
+  "프로세스 전체 템플릿 폴더를 저장했어요. 새 건의 작업 폴더 곁에 읽기 전용으로 붙어요.": "Saved the process-wide work kits. They're attached read-only next to each new case's work folder.",
   "역할마다 누가 하는지 정해요.": "Choose who does the work of each role.",
   "지도에 없는 역할": "Role not on the map",
   "이 프로세스에는 아직 역할이 없어요.": "This process has no roles yet.",
@@ -3986,10 +3986,10 @@
   "담당자 컴퓨터가 켜지길 기다렸다가 넘겨요": "Wait for the assignee's computer, then go on",
   "기다리는 시간(분)": "Wait (minutes)",
   "최대": "Up to",
-  "이 레인의 템플릿 폴더": "This lane's template folders",
+  "이 레인의 템플릿 폴더": "This lane's work kits",
   "에이전트가 일할 때 읽기 전용으로 곁에 둬요": "Kept read-only beside the agent while it works",
-  "＋ 템플릿 폴더": "＋ Template folder",
-  "템플릿으로 지정한 지식이 없어요. 지식 화면에서 「템플릿으로 지정」을 누르면 여기 나와요.": "No knowledge items are marked as templates. Press \"Use as a template\" on a knowledge item's screen and it shows here.",
+  "＋ 템플릿 폴더": "＋ Work kit",
+  "템플릿으로 지정한 지식이 없어요. 지식 화면에서 「템플릿으로 지정」을 누르면 여기 나와요.": "No work kits yet. Press \"Change to work kit\" on a knowledge item's screen and it shows here.",
   "이 설정을 쓰는 곳": "Where this setting applies",
   "이 프로세스": "This process",
   "이 프로세스의 이 레인에만 써요.": "Only this lane of this process.",
@@ -3997,8 +3997,8 @@
   "지우는 중…": "Clearing…",
   "레인 설정은 관리자가 바꿔요.": "An admin changes lane settings.",
   "모든 레인": "all lanes",
-  "프로세스 전체 템플릿 폴더": "Process-wide template folders",
-  "프로세스 폴더 저장": "Save process folders",
+  "프로세스 전체 템플릿 폴더": "Process-wide work kits",
+  "프로세스 폴더 저장": "Save process-wide work kits",
   "레인 설정": "Lane settings",
   "회사 기본 —": "Company default —",
   "일하는 방법": "How the work is done",
@@ -4009,7 +4009,7 @@
   "프로세스를 고르면 그 레인 설정이 보여요": "Pick a process to see its lane settings",
   "이 일만 따로 정하기": "Set for this step only",
   "레인 설정 따르기": "Follow the lane setting",
-  "템플릿 폴더": "Template folders",
+  "템플릿 폴더": "Work kits",
   "없음 — 레인 설정에서 더해요": "None — add them in the lane settings",
   "무조건 하는 일(고정)": "Always done (pinned)",
   "켜면 확률이 낮아도 이 프로세스의 건은 늘 이 단계를 거쳐요(꼭 하는 단계).": "When on, every case of this process goes through this step even if it's rare (a must-do step).",
@@ -4070,7 +4070,7 @@
   "맡을 사람 없는 레인": "Lane with nobody assigned",
   "돌릴 에이전트 없는 레인": "Lane with no agent to run",
   "완료 기준 없는 단계": "Step without a definition of done",
-  "읽을 수 없는 템플릿 폴더": "Template folder that can't be read",
+  "읽을 수 없는 템플릿 폴더": "Work kit that can't be read",
   "조건 없는 갈림": "Branch without a condition",
   "되풀이 상한": "Repeat limit",
   "말과 재료로 그려요": "Draw it from words and materials",
@@ -4131,7 +4131,7 @@
   "다 됐는지 체크하고 내요": "Check that it is all done, then submit",
   "돌아가서 확인": "Go back and check",
   "그래도 내기": "Submit anyway",
-  "모든 레인이 함께 보는 템플릿 폴더": "Template folders every lane refers to",
+  "모든 레인이 함께 보는 템플릿 폴더": "Work kits every lane refers to",
   "정의를 찾지 못했어요.": "Couldn't find the definition.",
   "지도에 이 흐름을 미리 그렸어요 — 아직 지도는 그대로예요": "This flow is previewed on the map — the map is unchanged so far",
   "Classic 의 에이전트 역할 — 옮기면 레인 설정으로 남아요": "Classic's agent roles — moved, they stay as lane settings",
@@ -4162,7 +4162,7 @@
   "새 프로세스를 그려 줘": "Draw a new process",
   "살펴볼 레인": "Lanes to look at",
   "나란히": "In parallel",
-  "프로세스 폴더": "Process folders",
+  "프로세스 폴더": "Process-wide work kits",
   "레인 초안": "Lane drafts",
   "· 고르면 지금 정의대로 다시 옮겨요": "· choose it to move it again as it is now",
   "지금 정의대로 다시 옮겨요 — 같은 프로세스가 이 흐름으로 바뀌고, 사람이 고친 것은 그 위에 남아요. 레인 · 일 정의는 정해 둔 것을 그대로 둬요.": "Moves it again as the definition is now — the same process takes this flow, and what people changed stays on top of it. Lanes and step definitions already set are kept.",
@@ -4945,7 +4945,112 @@
   "드라이브에서 산출물을 되받는 중이에요": "Bringing the outputs back from Drive",
   "되살렸어요. 이어서 말해 주세요.": "Restored. Please go on.",
   "Drive 에 올리기 허용": "Allow Drive uploads",
-  "드라이브 폴더": "Drive folder"
+  "드라이브 폴더": "Drive folder",
+  "업무 키트": "Work kit",
+  "레인 키트": "Lane kit",
+  "업무 키트로 올렸어요": "Uploaded as a work kit",
+  "구성원 공개": "Shared with members",
+  "비공개 — 작성자만 실행": "Private — only its author runs it",
+  "스킬로 바뀌어 묻지 않아요": "It became a skill — not asked any more",
+  "업무 키트로 바뀌어 묻지 않아요": "It became a work kit — not asked any more",
+  "지식으로 되돌리기는 스킬 작성자가 해요": "The skill's author turns it back into knowledge",
+  "회사에 공유한 스킬은 지식으로 되돌리지 않아요": "A skill shared with the company is not turned back into knowledge",
+  "지식으로 되돌리기": "Turn back into knowledge",
+  "유형은 소유자가 바꿔요": "The owner changes the type",
+  "지식으로 바꾸기": "Change to knowledge",
+  "업무 키트로 바꾸기": "Change to work kit",
+  "맨 위에 SKILL.md 가 있어야 스킬이 돼요": "A skill needs a SKILL.md at its top",
+  "유형을 스킬로 바꾸기": "Change type to skill",
+  "업무 키트로 바꿨어요 — 「이 키트로 일 시작」으로 일을 시작할 수 있어요": "Changed to a work kit — work can start with “Start work with this kit”",
+  "유형을 스킬로 바꿨어요 — 공개 범위: 구성원": "Changed the type to skill — audience: Members",
+  "지식으로 되돌렸어요": "Turned back into knowledge",
+  "지식으로 바꿨어요 — 이미 시작한 일의 작업 공간은 그대로예요": "Changed to knowledge — workspaces of work already started stay as they are",
+  "지식으로 둬요 — 유형을 다시 제안하지 않아요": "Kept as knowledge — its type won't be suggested again",
+  "업무 키트로 정했어요": "Decided: a work kit",
+  "반영은 지금처럼 작성자 · 담당자만 해요": "Merging stays with the author and the agents’ owners",
+  "공개 범위를 「비공개」로 바꿨어요 — 구성원의 실행은 이 스킬을 쓰지 않아요": "Audience set to “Private” — members’ runs no longer use this skill",
+  "공개 범위를 「구성원」으로 바꿨어요": "Audience set to “Members”",
+  "이 키트로 일을 시작할 수 있게 해요": "Lets work start from this kit",
+  "유형": "Type",
+  "유형 · 휴지통 · 지식 지우기": "Type · Trash · Delete knowledge",
+  "일을 시작할 때 쓰는 업무 키트예요": "A work kit to start work from",
+  "실행되는 설정이 있어요": "Has settings that run things",
+  "이 키트로 일 시작": "Start work with this kit",
+  "이 스킬은 작성자 · 담당자가 고쳐요 — 고칠 내용은 변형으로 내 주세요": "This skill is changed by its author and owners — send your changes as a variation",
+  "아직 업무 키트가 아니라 이 지식으로 일을 시작할 수는 없어요 · 「업무 키트로 바꾸기」하면 「업무 키트」 탭에 보여요": "Not a work kit yet, so no work can start from this knowledge · “Change to work kit” and it shows in the Work Kits tab",
+  "아직 업무 키트가 아니에요 — 유형은 지식 소유자가 바꿔요": "Not a work kit yet — the knowledge's owner changes its type",
+  "내용을 보고 유형을 정하는 중…": "Deciding the type from its contents…",
+  "GitHub 와 계속 맞춰요": "keeps in step with GitHub",
+  "· GitHub 와 계속 맞춰요": "· keeps in step with GitHub",
+  "지식으로 두기": "Keep as knowledge",
+  "이 지식은 스킬 구조예요 — 유형을 스킬로 바꿀까요?": "This knowledge is shaped like a skill — change its type to skill?",
+  "이 지식은 스킬 구조예요": "This knowledge is shaped like a skill",
+  "지금은 나와 내 에이전트만 써요.": "For now only I and my agents use it.",
+  "지금은 나와 이 스킬의 구성원(실행 이상)의 에이전트가 써요.": "For now my agents and those of this skill's members (run or more) use it.",
+  "지금은 나와 이 스킬의 구성원(실행 이상)의 에이전트가 써요. 공유하면 누구나 쓰고 고칠 점을 변형으로 제안할 수 있고, 반영은 나(작성자)와 이 스킬을 쓰는 에이전트의 담당자만 해요.": "For now my agents and those of this skill's members (run or more) use it. Once shared, anyone can use it and suggest fixes as variations; only I (the author) and the assignees of agents that use this skill can merge.",
+  "구성원 공개 — 작성자와 이 스킬의 실행 이상 구성원의 에이전트가 써요": "Shared with members — the agents of its author and of this skill's members (run or more) use it",
+  "비공개 — 작성자와 작성자의 에이전트만 써요": "Private — only its author and the author's agents use it",
+  "공개 범위를 「구성원」으로 바꿀까요?": "Set the audience to “Members”?",
+  "구성원으로 바꾸기": "Set to Members",
+  "SKILL.md 를 고친 뒤 다시 놓거나, 지식으로 올릴 수 있어요": "Fix SKILL.md and drop it again, or upload it as knowledge",
+  "체크한 스킬만 키트와 따로 스킬로 등록해요 — 올린 뒤에도 등록할지 묻지 않아요": "Only the skills you check are registered as skills apart from the kit — the others are never asked about",
+  "아직 업무 키트가 없어요 — .claude 묶음(에이전트 · 스킬 · 명령)이 든 폴더를 놓으면 업무 키트가 돼요": "No work kits yet — drop a folder with a .claude set (agents · skills · commands) and it becomes a work kit",
+  "하나씩 골라 바꿔요 — 같은 항목이 그 유형이 되고, 「지식으로 두기」를 누르면 다시 제안하지 않아요": "Change them one at a time — the same item takes that type; “Keep as knowledge” and it isn't suggested again",
+  "기본 — 가져온 뒤 파일 구조로 지식 · 스킬 · 업무 키트를 정해요": "Default — once imported, its file structure decides knowledge, skill or work kit",
+  "내용을 보고 정하기": "Decide from its contents",
+  "가져온 그대로 지식으로 두고, 유형을 제안하지 않아요": "Keeps it as knowledge as imported, with no type suggested",
+  "맨 위의 SKILL.md 는 따로 등록하지 않아요 — 이 지식의 유형을 스킬로 바꿔 주세요(소유자).": "The top SKILL.md is not registered apart — change this knowledge's type to a skill instead (its owner).",
+  "업무 키트로 바꿀까요?": "Change to work kit?",
+  "유형을 스킬로 바꿀까요?": "Change the type to skill?",
+  "지식으로 되돌릴까요?": "Turn back into knowledge?",
+  "지식으로 바꿀까요?": "Change to knowledge?",
+  "「이 키트로 일 시작」으로 일을 시작하면 프로젝트마다 전용 작업 공간이 생겨요 — 이 지식의 파일은 그대로예요": "Work started with “Start work with this kit” gets a workspace of its own for each project — this knowledge’s files stay as they are",
+  "「지식」 탭에서 빠지고 「업무 키트」 탭에 보여요": "It leaves the Knowledge tab and shows in the Work Kits tab",
+  "하위 스킬을 등록할지 묻던 질문은 닫혀요": "Questions about registering the skills under it close",
+  "「업무 키트」 탭에서 빠지고 「지식」 탭에 보여요": "It leaves the Work Kits tab and shows in the Knowledge tab",
+  "이미 시작한 일의 작업 공간은 그대로예요": "Workspaces of work already started stay as they are",
+  "같은 항목이 지식이 돼요 — 이력 · 구성원 · 변형은 그대로예요": "The same item becomes knowledge — its history, members and variations stay",
+  "되돌린 지식은 유형 제안에 다시 나오지 않아요": "Knowledge turned back isn't suggested a type again",
+  "실행용 사본은 지우고, 스킬 이름은 다른 스킬이 쓸 수 있게 비워요": "Its run copies are deleted, and its skill name is freed for another skill",
+  "같은 항목이 스킬이 돼요 — 이력 · 구성원 · 변형 · 원천 동기화는 그대로예요": "The same item becomes a skill — its history, members, variations and source sync stay",
+  "공개 범위는 「구성원」이에요 — 내가 작성자가 되고, 회사 공유는 스킬 화면의 「전사에 공유」로 해요": "Its audience is “Members” — you become its author; sharing it with the company is “Share company-wide” on the skill’s screen",
+  "main 에 바로 쓰는 일(파일 올리기 · 편집기 저장 · GitHub 받기 · 내 PC 올리기)은 작성자 · 담당자만 해요 — 다른 사람은 변형으로 내요": "Writing straight to main (file upload · editor save · GitHub pull · upload from my PC) is for the author and owners only — others send variations",
+  "작업실 · PC 작업본 열기와 다른 지식의 참조 원본 되기는 하지 않아요": "It isn't opened in a workroom or as a PC working copy, nor is it another knowledge's reference original",
+  "하위 스킬을 등록할지 묻던 질문은 닫히고, 「지식」 탭에서 빠져 「스킬」 탭에 보여요": "Questions about the skills under it close, and it leaves the Knowledge tab for the Skills tab",
+  "스킬이 되면 달라지는 것": "What changes as a skill",
+  "SKILL.md 는 바꾸지 않고, 이 이름으로 스킬을 불러요": "SKILL.md stays as it is; the skill is called by this name",
+  "스킬이에요": "It's a skill",
+  "업무 키트예요": "It's a work kit",
+  "지식이에요": "It's knowledge",
+  "업무 키트 · 이 키트로 일을 시작할 수 있어요": "Work kit · work can start from this kit",
+  "모두 보기": "See all",
+  "살펴보기": "Take a look",
+  "참고 지식": "Reference knowledge",
+  "프로세스 전체 업무 키트를 저장했어요. 새 건의 작업 폴더 곁에 읽기 전용으로 붙어요.": "Saved the process-wide work kits. They're attached read-only next to each new case's work folder.",
+  "이 레인의 업무 키트": "This lane's work kits",
+  "＋ 업무 키트": "＋ Work kit",
+  "아직 업무 키트가 없어요. 지식 화면에서 「업무 키트로 바꾸기」를 누르면 여기 나와요.": "No work kits yet. Press \"Change to work kit\" on a knowledge item's screen and it shows here.",
+  "프로세스 전체 업무 키트": "Process-wide work kits",
+  "프로세스 전체 업무 키트 저장": "Save process-wide work kits",
+  "모든 레인이 함께 보는 업무 키트": "Work kits every lane refers to",
+  "레인을 누르면 에이전트 · 업무 키트, 단계를 누르면 그 단계의 설정": "Press a lane for its agents · work kits, a step for its settings",
+  "회사 기본 — 누가 하는지 · 에이전트 우선순위 · 업무 키트": "Company default — who does it · agent priority · work kits",
+  "읽을 수 없는 업무 키트": "Work kit that can't be read",
+  "아직 만들지 않았어요 · 이름과 업무 키트를 확인하고 「만들기」를 눌러 주세요": "Nothing is made yet · check the name and the work kit, then press Create",
+  "아직 만들지 않았어요 · 이름과 업무 키트를 확인하고 「만들고 옮기기」를 눌러 주세요": "Not made yet · check the name and work kit, then press 「Make and move」",
+  "업무 키트 추천": "Suggested work kits",
+  "업무 키트를 고르면 해당 자료 · 양식 · 스킬로 시작해요": "Pick one to start from its material, forms and skills",
+  "업무 키트 없이 시작해요": "Starts without a work kit",
+  "이 대화로 새 프로젝트를 만들어 옮겨요 · 이름과 업무 키트를 먼저 확인해요": "Makes a new project from this conversation and moves it there · you check the name and work kit first",
+  "· 업무 키트로 시작": "· start work with this kit",
+  "업무 키트에서 온 파일 중 고친 것만 원본에 보내요": "Sends only the kit files you fixed to the original",
+  "업무 키트 고침": "Work kit fixes",
+  "업무 키트에서 온 파일 중 이 프로젝트에서 바뀐 것": "Files from the work kit that changed in this project",
+  "업무 키트에서 온 파일 가운데 바뀐 것이 없어요.": "No file from the work kit changed here.",
+  "업무 키트 주인에게 한마디 (선택)": "A note to the work kit's owner (optional)",
+  "고른 파일만 업무 키트의 지금 main 위에 새 변형으로 올라가요. 업무 키트 주인이 그 변형을 보고 반영하면 다음 프로젝트부터 고친 내용으로 시작해요.": "Only the files you pick go up, as a new variation on the work kit's current main. Once the work kit's owner reviews and merges it, the next projects start with the fix.",
+  "키트 파일": "Kit file",
+  "업무 키트로 시작한 프로젝트에서는 포크하지 않아요.": "A project started from a work kit isn't forked."
  },
  "patterns": [
   [
@@ -10242,7 +10347,7 @@
   ],
   [
    "원본에 반영 요청 — 템플릿 「{0}」",
-   "Request a merge into the original — template “{0}”"
+   "Request a merge into the original — work kit “{0}”"
   ],
   [
    "{0}개 보내기",
@@ -10258,7 +10363,7 @@
   ],
   [
    "— 템플릿 「{0}」의 {1} 에서 시작했어요. 결과물은 「{2}/」에만 남고 템플릿에는 통째로 반영하지 않아요. 고친 템플릿 파일만 「원본에 반영 요청」으로 보내요.",
-   "— started from {1} of the template “{0}”. Outputs stay only in “{2}/” and are never merged into the template whole. Send only the template files you fixed with “Request a merge into the original”."
+   "— started from {1} of the work kit “{0}”. Outputs stay only in “{2}/” and are never merged into the work kit whole. Send only the kit files you fixed with “Request a merge into the original”."
   ],
   [
    " · 보낸 요청 {0}건",
@@ -10266,15 +10371,15 @@
   ],
   [
    "템플릿 「{0}」 주인에게 반영 요청을 보냈어요 · {1} · 결과물은 이 프로젝트에만 남아요",
-   "Merge request sent to the owner of the template “{0}” · {1} · the outputs stay in this project"
+   "Merge request sent to the owner of the work kit “{0}” · {1} · the outputs stay in this project"
   ],
   [
    "템플릿 주인에게 반영 요청을 보냈어요 · {0}개 파일",
-   "Merge request sent to the template's owner · {0} files"
+   "Merge request sent to the work kit's owner · {0} files"
   ],
   [
    "템플릿 {0} 열기",
-   "Open the template {0}"
+   "Open the work kit {0}"
   ],
   [
    "프로세스 레인이 이 지식을 템플릿 폴더로 읽어요 — {0}",
@@ -10558,11 +10663,11 @@
   ],
   [
    "템플릿 「{0}」으로 시작해요",
-   "Started from the template \"{0}\""
+   "Started from the work kit \"{0}\""
   ],
   [
    "템플릿 「{0}」로 시작해요",
-   "Started from the template \"{0}\""
+   "Started from the work kit \"{0}\""
   ],
   [
    "확인이 필요한 파일 {0}개는 빼고 올려요",
@@ -10630,7 +10735,7 @@
   ],
   [
    "템플릿 「{0}」의 전용 작업 공간",
-   "Template \"{0}\" — its own workspace"
+   "Work kit \"{0}\" — its own workspace"
   ],
   [
    "「{0}」로 옮기기",
@@ -10770,7 +10875,7 @@
   ],
   [
    "「{0}」의 레인(역할)마다 누가 하는지, 어떤 에이전트를 어떤 순서로 쓰는지, 어떤 템플릿 폴더를 보는지 정해요.",
-   "For each lane (role) of \"{0}\", choose who does the work, which agents in what order, and which template folders to refer to."
+   "For each lane (role) of \"{0}\", choose who does the work, which agents in what order, and which work kits to refer to."
   ],
   [
    "· 폴더 {0}",
@@ -10802,11 +10907,11 @@
   ],
   [
    "「{0}」에서 누가 하는지 · 에이전트 우선순위 · 템플릿 폴더",
-   "In \"{0}\": who does it · agent priority · template folders"
+   "In \"{0}\": who does it · agent priority · work kits"
   ],
   [
    "회사 기본 — 누가 하는지 · 에이전트 우선순위 · 템플릿 폴더",
-   "Company default — who does it · agent priority · template folders"
+   "Company default — who does it · agent priority · work kits"
   ],
   [
    "레인 「{0}」 설정을 따라요 — 이 일만 다르게 하려면 고르세요.",
@@ -10962,7 +11067,7 @@
   ],
   [
    "{0}누가 하는지 · 에이전트 우선순위 · 템플릿 폴더",
-   "{0}who does it · agent priority · template folders"
+   "{0}who does it · agent priority · work kits"
   ],
   [
    "미리 보기 · {0} — 아직 지도는 그대로예요",
@@ -10970,7 +11075,7 @@
   ],
   [
    "프로세스 폴더 {0}",
-   "Process folders {0}"
+   "Process-wide kits {0}"
   ],
   [
    "일 정의 초안 {0}개",
@@ -11255,6 +11360,198 @@
   [
    "드라이브 사본이 서버 사본과 달라요 — {0}",
    "The Drive copy doesn't match the server's — {0}"
+  ],
+  [
+   "스킬 「{0}」으로 정했어요",
+   "Decided: the skill “{0}”"
+  ],
+  [
+   "스킬로 정했어요 — {0} · 공개 범위: 구성원",
+   "Decided: a skill — {0} · audience: Members"
+  ],
+  [
+   "업무 키트로 정했어요 — {0}",
+   "Decided: a work kit — {0}"
+  ],
+  [
+   "구성원 {0}명의 에이전트가 이 스킬을 써요",
+   "The agents of {0} members use this skill"
+  ],
+  [
+   "참고 지식 · 파일 {0}개",
+   "Reference knowledge · {0} files"
+  ],
+  [
+   "프로세스 레인도 업무 키트로 읽어요 — {0}",
+   "Process lanes read it as a work kit too — {0}"
+  ],
+  [
+   "프로세스 레인이 이 지식을 업무 키트로 읽어요 — {0}",
+   "Process lanes read this knowledge as a work kit — {0}"
+  ],
+  [
+   "유형을 스킬로 바꾸지 못했어요 — {0}",
+   "Couldn't change the type to skill — {0}"
+  ],
+  [
+   "키트 안의 스킬 {0}개 — 이 키트로 일할 때 쓰여요",
+   "{0} skills in the kit — used when you work with this kit"
+  ],
+  [
+   "구조로 보면 스킬 {0}개인 지식이 있어요",
+   "By their structure, {0} of your knowledge items are skills"
+  ],
+  [
+   "구조로 보면 업무 키트 {0}개 · 스킬 {1}개인 지식이 있어요",
+   "By their structure, {0} of your knowledge items are work kits and {1} are skills"
+  ],
+  [
+   "구조로 보면 업무 키트 {0}개인 지식이 있어요",
+   "By their structure, {0} of your knowledge items are work kits"
+  ],
+  [
+   ".claude 에 {0}",
+   "In .claude: {0}"
+  ],
+  [
+   "‘{0}’은(는) 지식으로 둬요 — 다시 제안하지 않아요",
+   "‘{0}’ stays knowledge — it won't be suggested again"
+  ],
+  [
+   "‘{0}’을(를) 업무 키트로 바꿨어요",
+   "Changed ‘{0}’ to a work kit"
+  ],
+  [
+   "‘{0}’의 유형을 스킬로 바꿨어요",
+   "Changed the type of ‘{0}’ to skill"
+  ],
+  [
+   "지식 「{0}」의 참조 자리",
+   "a reference slot of “{0}”"
+  ],
+  [
+   "레인 「{0}」",
+   "the lane “{0}”"
+  ],
+  [
+   "레인 「{0}」 · {1}",
+   "the lane “{0}” · {1}"
+  ],
+  [
+   "대화 「{0}」",
+   "the chat “{0}”"
+  ],
+  [
+   "프로젝트 「{0}」",
+   "the project “{0}”"
+  ],
+  [
+   "회의 자료 「{0}」",
+   "the meeting material “{0}”"
+  ],
+  [
+   "열린 작업본 「{0}」",
+   "the open working copy “{0}”"
+  ],
+  [
+   "「{0}」의 내 fork",
+   "“{0}”’s fork"
+  ],
+  [
+   "반영 요청 「{0}」",
+   "the merge request “{0}”"
+  ],
+  [
+   "에이전트 「{0}」",
+   "the agent “{0}”"
+  ],
+  [
+   "예: {0}-2",
+   "e.g. {0}-2"
+  ],
+  [
+   "맨 위 SKILL.md({0})",
+   "top SKILL.md ({0})"
+  ],
+  [
+   "참고 파일 {0}개",
+   "{0} reference files"
+  ],
+  [
+   "업무 키트 · 프로세스 레인도 업무 키트로 읽어요 — {0}",
+   "Work kit · process lanes read it as a work kit too — {0}"
+  ],
+  [
+   "프로세스 레인이 업무 키트로 읽어요 — {0} · 아직 업무 키트로 바꾸기 전이에요",
+   "Process lanes read it as a work kit — {0} · not changed to a work kit yet"
+  ],
+  [
+   "에이전트 {0}",
+   "Agents {0}"
+  ],
+  [
+   "{0} 공유하면 누구나 쓰고 고칠 점을 변형으로 제안할 수 있고, 반영은 나(작성자)와 이 스킬을 쓰는 에이전트의 담당자만 해요.",
+   "{0} Once shared, anyone can use it and suggest fixes as variations; only I (the author) and the assignees of agents that use this skill can merge."
+  ],
+  [
+   "「{0}」의 레인(역할)마다 누가 하는지, 어떤 에이전트를 어떤 순서로 쓰는지, 어떤 업무 키트를 보는지 정해요.",
+   "For each lane (role) of \"{0}\", choose who does the work, which agents in what order, and which work kits to refer to."
+  ],
+  [
+   "· 키트 {0}",
+   "· kits {0}"
+  ],
+  [
+   "키트 {0}",
+   "Kits {0}"
+  ],
+  [
+   "프로세스 전체 키트 {0}",
+   "Process-wide kits {0}"
+  ],
+  [
+   "「{0}」에서 누가 하는지 · 에이전트 우선순위 · 업무 키트",
+   "In \"{0}\": who does it · agent priority · work kits"
+  ],
+  [
+   "{0}누가 하는지 · 에이전트 우선순위 · 업무 키트",
+   "{0}who does it · agent priority · work kits"
+  ],
+  [
+   "업무 키트 「{0}」으로 시작해요",
+   "Started from the work kit \"{0}\""
+  ],
+  [
+   "업무 키트 「{0}」로 시작해요",
+   "Started from the work kit \"{0}\""
+  ],
+  [
+   "업무 키트 「{0}」의 전용 작업 공간",
+   "Work kit \"{0}\" — its own workspace"
+  ],
+  [
+   "업무 키트 「{0}」 주인에게 반영 요청을 보냈어요 · {1} · 결과물은 이 프로젝트에만 남아요",
+   "Merge request sent to the owner of the work kit “{0}” · {1} · the outputs stay in this project"
+  ],
+  [
+   "업무 키트 {0} 열기",
+   "Open the work kit {0}"
+  ],
+  [
+   "원본에 반영 요청 — 업무 키트 「{0}」",
+   "Request a merge into the original — work kit “{0}”"
+  ],
+  [
+   "업무 키트 주인에게 반영 요청을 보냈어요 · {0}개 파일",
+   "Merge request sent to the work kit's owner · {0} files"
+  ],
+  [
+   "— 업무 키트 「{0}」의 {1} 에서 시작했어요. 결과물은 「{2}/」에만 남고 업무 키트에는 통째로 반영하지 않아요. 고친 키트 파일만 「원본에 반영 요청」으로 보내요.",
+   "— started from {1} of the work kit “{0}”. Outputs stay only in “{2}/” and are never merged into the work kit whole. Send only the kit files you fixed with “Request a merge into the original”."
+  ],
+  [
+   "업무 키트 {0}",
+   "Work kits {0}"
   ]
  ],
  "context": [
@@ -11527,6 +11824,11 @@
    ".mining .case .ch",
    "프로젝트",
    "Project"
+  ],
+  [
+   ".fl .tabs",
+   "업무 키트",
+   "Work Kits"
   ]
  ],
  "따로 관리되는 폴더 · 링크 · git 제어 파일": "Folders managed on their own · links · git control files",

@@ -294,8 +294,8 @@ export async function closedTo(user, thread) {
 }
 // what the room says to such a turn (everyone in the room sees it — the folder's name is on the project's header already)
 export const closedTurnText = (c, who = '') => c?.template
-  ? L(`템플릿으로 시작한 이 프로젝트의 작업 공간은 프로젝트 주인만 쓰는 곳이라, ${who ? `${who} 님이` : '함께하는 사람이'} 보낸 말은 AI에게 맡기지 않았어요.`,
-    `This project started from a template, and its workspace is its owner's alone, so what ${who || 'a member'} sent was not given to the AI.`)
+  ? L(`업무 키트로 시작한 이 프로젝트의 작업 공간은 프로젝트 주인만 쓰는 곳이라, ${who ? `${who} 님이` : '함께하는 사람이'} 보낸 말은 AI에게 맡기지 않았어요.`,
+    `This project started from a work kit, and its workspace is its owner's alone, so what ${who || 'a member'} sent was not given to the AI.`)
   : L(`이 프로젝트의 지식${c?.name ? ` '${c.name}'` : ''}를 쓸 권한이${who ? ` ${who} 님에게` : ''} 없어서 AI에게 이 일을 맡기지 않았어요. 프로젝트 주인이나 지식 관리자에게 이 지식의 편집 권한을 받으면 맡길 수 있어요.`,
     `${who || 'This person'} has no access to this project's knowledge${c?.name ? ` '${c.name}'` : ''}, so this was not given to the AI. With edit access to the knowledge from the project's owner or the knowledge's administrator, it can be.`)
 
@@ -448,16 +448,16 @@ export function seatHint(e) {
 // what a project of a template tells its agent: its own workspace, where outputs go, and that the template does not change
 function workspaceNote(folder, v, container, files) {
   const out = TPL.outputsOf(v.source.template.outputs)
-  return L(`\n\n(이 프로젝트는 템플릿 '${folder.name}' 에서 시작했어요. 이 프로젝트 전용 작업 공간 '${v.branch}' 이 작업 폴더에 열려 있어요: ${container}
-작업 공간의 파일(템플릿에서 온 것 + 이 프로젝트의 결과물):
+  return L(`\n\n(이 프로젝트는 업무 키트 '${folder.name}' 에서 시작했어요. 이 프로젝트 전용 작업 공간 '${v.branch}' 이 작업 폴더에 열려 있어요: ${container}
+작업 공간의 파일(업무 키트에서 온 것 + 이 프로젝트의 결과물):
 ${listing(files) || '(아직 파일 없음)'}
-결과물은 '${out}/' 아래에 새 파일로 두세요. 템플릿의 양식 · 스킬(.claude/skills) · 안내(TEMPLATE.md)를 따라 일하세요. ${rules()}
-여기서 바꾼 것은 이 프로젝트에만 남고 템플릿 원본(main)은 바뀌지 않아요 — '이 프로젝트 작업 공간에 담았어요'처럼 말해 주세요. 템플릿 자체(양식 · 스킬)를 고쳐야 하면 작업 공간의 그 파일을 고치고, 다른 프로젝트에도 쓰이려면 사용자가 프로젝트 위의 「원본에 반영 요청」으로 그 파일만 보낼 수 있다고 알려 주세요.)`,
-  `\n\n(This project was started from the template '${folder.name}'. The project's own workspace '${v.branch}' is open in the working folder: ${container}
-Files in the workspace (from the template, plus this project's outputs):
+결과물은 '${out}/' 아래에 새 파일로 두세요. 업무 키트의 양식 · 스킬(.claude/skills) · 안내(TEMPLATE.md)를 따라 일하세요. ${rules()}
+여기서 바꾼 것은 이 프로젝트에만 남고 업무 키트 원본(main)은 바뀌지 않아요 — '이 프로젝트 작업 공간에 담았어요'처럼 말해 주세요. 업무 키트 자체(양식 · 스킬)를 고쳐야 하면 작업 공간의 그 파일을 고치고, 다른 프로젝트에도 쓰이려면 사용자가 프로젝트 위의 「원본에 반영 요청」으로 그 파일만 보낼 수 있다고 알려 주세요.)`,
+  `\n\n(This project was started from the work kit '${folder.name}'. The project's own workspace '${v.branch}' is open in the working folder: ${container}
+Files in the workspace (from the work kit, plus this project's outputs):
 ${listing(files) || '(no files yet)'}
-Put outputs as new files under '${out}/'. Follow the template's forms, skills (.claude/skills) and notes (TEMPLATE.md). ${rules()}
-What you change here stays in this project; the template's original (main) does not change — say "I put it in this project's workspace". If the template itself (a form, a skill) needs fixing, fix that file in the workspace and tell the user they can send just that file with 「원본에 반영 요청」 above the project, for other projects to use.)`)
+Put outputs as new files under '${out}/'. Follow the work kit's forms, skills (.claude/skills) and notes (TEMPLATE.md). ${rules()}
+What you change here stays in this project; the work kit's original (main) does not change — say "I put it in this project's workspace". If the work kit itself (a form, a skill) needs fixing, fix that file in the workspace and tell the user they can send just that file with 「원본에 반영 요청」 above the project, for other projects to use.)`)
 }
 
 // After the turn: the agent's changes committed to the project's variation (it stays — no card each
@@ -536,7 +536,7 @@ export async function finishProjectWork(work, { stopped = false, gone = false, u
     // (conv: the turn's conversation — a project's sub-topic, lib/projectTopics.js — this chip belongs with)
     await addMessage(user.id, thread.id, 'agent', 'chip', { icon: 'check', folderVariation: after.id, ...(work.conv ? { conv: work.conv } : {}),
       text: TPL.isWorkspace(after)
-        ? L(`이 프로젝트 작업 공간에 담았어요 · ${names} · 템플릿 「${folder.name}」 원본은 그대로예요`, `Put in this project's workspace · ${names} · the template "${folder.name}" stays as it is`)
+        ? L(`이 프로젝트 작업 공간에 담았어요 · ${names} · 업무 키트 「${folder.name}」 원본은 그대로예요`, `Put in this project's workspace · ${names} · the work kit "${folder.name}" stays as it is`)
         : L(`'${folder.name}' 지식의 프로젝트 변형에 담았어요 · ${names} · 반영 전까지 원본은 그대로예요`, `Put in the project's variation of '${folder.name}' · ${names} · the original stays as it is until it is merged`) })
     emit(user.id, 'folders', { slug: folder.slug, variation: after.id })
   }

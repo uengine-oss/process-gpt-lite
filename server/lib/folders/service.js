@@ -174,9 +174,14 @@ export const ownAttributes = (f) => !!(f?.settings?.champion || f?.settings?.ori
 // commit once they are fetched), the repository it comes from in settings.origin
 // project: a project's own folder (folders/projectFolder.js) — no member row (it is in no list, search or picker: those read membership), its
 // name never taken from anyone (it is shown in its project only), settings.project the project's id
-export async function createFolder(user, { name, description = '', slug, champion = false, origin = null, project = null }) {
+// type (openspec/changes/knowledge-types — folders/knowledgeType.js settingsFor): 'knowledge' (nothing) · 'kit' (a work kit from the start,
+// recorded as decided at registration) · 'auto' · 'skill' (decided when the first content comes — settings.type_auto); typeVia: which
+// registration (github · pc · chat · page). made: what made it, when the system did (filing) — never judged, never suggested
+export async function createFolder(user, { name, description = '', slug, champion = false, origin = null, project = null, type = null, typeVia = null, made = null }) {
   name = String(name || '').trim()
   if (!name) throw err(400, L('지식 이름을 적어 주세요.', 'Please enter a knowledge item name.'))
+  // (refused before anything is made: a type that is none of these — 400 bad_type)
+  const typed = type ? (await import('./knowledgeType.js')).settingsFor(user, type, { via: typeVia }) : {}
   // (a folder in the trash does not keep its name: restoring it takes 「(되살림)」 when the name is taken meanwhile — folders/trash.js)
   if (!project && (await q(`select 1 from pro_folders f where tenant_id=$1 and name=$2 and ${notTrashed('f')} and not (coalesce(f.settings, '{}'::jsonb) ? 'project')`, [T(), name])).length) throw err(409, L('같은 이름의 지식이 이미 있어요.', 'A knowledge item with that name already exists.'))
   slug = await freeSlug(slugify(slug) || slugify(name))
@@ -192,8 +197,8 @@ export async function createFolder(user, { name, description = '', slug, champio
     await fs.writeFile(path.join(dir, '.gitattributes'), GITATTRIBUTES)
     await G.commitAll(dir, L('지식 만들기', 'Create knowledge'), { name: user.name, email: user.email })
   }
-  const settings = project ? { project: String(project) } : champion ? { champion: { by: String(user.id), at: new Date().toISOString() } }
-    : origin ? { origin: { ...origin, local: await G.head(dir, 'refs/heads/main') } } : {}
+  const settings = { ...(project ? { project: String(project) } : champion ? { champion: { by: String(user.id), at: new Date().toISOString() } }
+    : origin ? { origin: { ...origin, local: await G.head(dir, 'refs/heads/main') } } : {}), ...(project ? {} : typed), ...(made ? { made: String(made) } : {}) }
   const [f] = await q(`insert into pro_folders (tenant_id, slug, name, description, kind, repo_path, created_by, settings)
                        values ($1,$2,$3,$4,'managed',$5,$6,$7) returning *`, [T(), slug, name, description, dir, user.id, settings])
   if (!project) await q(`insert into pro_folder_members (folder_id, principal_type, principal_id, role, added_by) values ($1,'user',$2,'owner',$3)`, [f.id, String(user.id), user.id])
@@ -276,11 +281,15 @@ export async function listFolders(user) {
   const kits = await kitCounts(rows.map((f) => f.id)).catch(() => new Map())
   // (the lanes that read each as their 템플릿 폴더 — [{proc, role}]: shown beside the folder's own 「템플릿」 mark, never setting it)
   const lanes = await laneUses(rows.map((f) => f.id)).catch((e) => { console.warn('[folders] lane uses', String(e.message).slice(0, 120)); return new Map() })
+  // (what an owner's knowledge is by its structure — a work kit · a skill — computed here from what is indexed, never cached: the same on
+  // every server — folders/knowledgeType.js suggestions, openspec/changes/knowledge-types 결정 12)
+  const suggest = await (await import('./knowledgeType.js')).suggestions(rows).catch((e) => { console.warn('[folders] type suggestions', String(e.message).slice(0, 120)); return new Map() })
   for (const f of rows) {
     f.members = all.get(String(f.id)) || []
     f.activity = await lastActivity(f)
     f.kit = kits.get(String(f.id)) || null
     f.lanes = lanes.get(String(f.id)) || []
+    f.suggest = suggest.get(String(f.id)) || null
   }
   return rows.map(publicFolder)
 }
@@ -345,11 +354,19 @@ export async function setMember(folder, me, { type = 'user', id, role }) {
   if (projectOf(folder)) throw err(409, L('프로젝트의 지식은 프로젝트에 초대한 사람만 함께 써요.', "A project's knowledge is shared only with the people invited to the project."), 'project_folder')
   await q(`insert into pro_folder_members (folder_id, principal_type, principal_id, role, added_by) values ($1,$2,$3,$4,$5)
            on conflict (folder_id, principal_type, principal_id) do update set role=$4`, [folder.id, type, String(id), role, me.id])
+  await memberChanged(folder)
 }
 export async function removeMember(folder, { type = 'user', id }) {
   const owners = await q(`select principal_id from pro_folder_members where folder_id=$1 and role='owner' and principal_type='user'`, [folder.id])
   if (owners.length === 1 && owners[0].principal_id === String(id)) throw err(400, L('마지막 소유자는 뺄 수 없어요.', "The last owner can't be removed."))
   await q('delete from pro_folder_members where folder_id=$1 and principal_type=$2 and principal_id=$3', [folder.id, type, String(id)])
+  await memberChanged(folder)
+}
+// a skill's members changed: the run copies of those who may no longer run it go at once — left the item, down to viewer (its 「구성원」
+// audience — folders/skills.js pruneMemberCopies; the 10-minute sweep catches what this misses)
+async function memberChanged(folder) {
+  if (folder?.kind !== 'skill') return
+  await (await import('./skills.js')).pruneMemberCopies(folder).catch((e) => console.warn('[skills] member copies', e.message))
 }
 
 // ---------- main ----------
@@ -382,6 +399,8 @@ export function safeRel(rel) {
 
 export async function upload(folder, user, rel, buf) {
   if (folder.kind === 'linked') throw err(400, L('연결형 지식에는 아직 올릴 수 없어요.', "You can't upload to a linked knowledge yet."))
+  // (a skill's main is what runs read: written straight only by those who may merge it — folders/skills.js, openspec/changes/knowledge-types)
+  await (await import('./skills.js')).assertMainWrite(folder, user)
   // (one Unicode form, as a drop's paths: a Mac's name and the same name typed elsewhere are one file)
   const p = safeRel(String(rel ?? '').normalize('NFC'))
   if (SECRETS.attributesOf(p)) throw err(400, L('.gitattributes 는 올릴 수 없어요 — 지식의 속성은 서버가 정해요.', "A .gitattributes can't be uploaded — the server keeps the knowledge's attributes."))
@@ -717,6 +736,8 @@ async function copyPath(folder, rel, user) {
 }
 export async function saveOfficeEdit(folder, user, { path: rel, base, url, session } = {}) {
   if (folder.kind === 'linked') throw err(400, L('연결형 지식의 파일은 여기서 고칠 수 없어요.', "Files of a linked knowledge can't be edited here."))
+  // (a skill's main: only those who may merge it save into it — the others' editor opens read only)
+  await (await import('./skills.js')).assertMainWrite(folder, user)
   const p = safeRel(rel)
   await REFS.assertWritable(folder, p)
   const ext = path.extname(p).slice(1).toLowerCase()
@@ -815,7 +836,7 @@ export async function baseFor(folder, base, user) {
   if (!b || b === 'main') return 'main'
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(b)) {
     const v = await variationFor(folder, b, user)
-    if (v.source?.template) throw err(409, L('프로젝트의 작업 공간에서는 새 변형을 만들지 않아요. 템플릿 파일의 고침은 「원본에 반영 요청」으로 보내 주세요.', "No new variation is made from a project's workspace. Send the template files you fixed with “Request a merge into the original”."))
+    if (v.source?.template) throw err(409, L('프로젝트의 작업 공간에서는 새 변형을 만들지 않아요. 키트 파일의 고침은 「원본에 반영 요청」으로 보내 주세요.', "No new variation is made from a project's workspace. Send the kit files you fixed with “Request a merge into the original”."))
     return v.id
   }
   if (COMMIT.test(b)) {

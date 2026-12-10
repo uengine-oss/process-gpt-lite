@@ -191,7 +191,7 @@ test('레인 이름 · 모드 글', () => {
   assert.equal(LN.runnerMode('agent'), 'complete')
   assert.equal(LN.runnerMode('draft'), 'draft')
   assert.equal(LN.runnerMode(undefined), 'person')
-  assert.equal(LN.laneText({ mode: 'draft', agents: ['local:claude-code', 'onto'], waitMinutes: 10, folders: [{ folderId: F1 }] }), 'AI 초안 먼저 · local:claude-code → onto · 못 쓰면 10분 기다림 · 템플릿 폴더 1')
+  assert.equal(LN.laneText({ mode: 'draft', agents: ['local:claude-code', 'onto'], waitMinutes: 10, folders: [{ folderId: F1 }] }), 'AI 초안 먼저 · local:claude-code → onto · 못 쓰면 10분 기다림 · 업무 키트 1')
   assert.equal(LN.laneText(null), '설정 없음')
 })
 

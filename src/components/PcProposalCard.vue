@@ -5,6 +5,10 @@ import Icon from './Icon.vue'
 import FIcon from './folders/FIcon.vue'
 import { api } from '../api.js'
 import { GROUP, reasonText, fmtBytes, PLATFORM, KIND, whyText } from '../desktopFolders.js'
+// 유형 (openspec/changes/knowledge-types): the folder's type as the preview shows it — kept or changed here, sent with 「올리기」
+import TypePick from './folders/TypePick.vue'
+import { folders as F } from '../foldersApi.js'
+import { typeOf } from '../knowledgeType.js'
 
 // 「스킬을 등록할까요?」 · 「폴더를 올릴까요?」 — the person's own CLI on their PC proposed a skill or a folder of that PC (server
 // lib/localAgents/pcTools.js · desktop runner/tools.js). Nothing is registered or uploaded until they press 「등록」 · 「올리기」 here: the card
@@ -32,6 +36,7 @@ async function load() {
   } catch (e) { err.value = e.message }
 }
 onMounted(load)
+onMounted(async () => { if ((pc.value.kind || 'folder') !== 'skill') typeRules.value = await F.typeRules() })
 // (the card changed on the server — a press, its result, the hour ran out: read again)
 watch(() => JSON.stringify([pc.value.state, pc.value.result, pc.value.error]), load)
 
@@ -53,6 +58,19 @@ const kitLines = computed(() => {
   }
   return [...m.entries()].map(([p, c]) => ({ platform: p, label: PLATFORM[p] || p, line: Object.keys(KIND).filter((t) => c[t]).map((t) => `${KIND[t]} ${c[t]}`).join(' · ') }))
 })
+// ---- 유형 (a folder): judged from the app's preview — its agent assets and top entries (src/knowledgeType.js, the server's rules) ----
+const typeRules = ref(null)
+const judged = computed(() => typeOf([...(pv.value.kit || []).map((k) => k.path), ...(pv.value.top || []).map((t) => t.path)], typeRules.value))
+const kitSkills = computed(() => (pv.value.kit || []).filter((k) => k.type === 'skill').length)
+const kind = ref('knowledge')
+let kindPicked = false
+watch(() => [judged.value.type, !!judged.value.skillMd], () => { if (!kindPicked || (kind.value === 'skill' && !judged.value.skillMd)) kind.value = judged.value.type }, { immediate: true })
+function pickKind(k) { kindPicked = true; kind.value = k }
+// what the item is now (the server's result.type): 「스킬 「<이름>」으로 정했어요」 · 「업무 키트로 올렸어요」 after 「폴더를 올렸어요」
+const typedLine = computed(() => {
+  const r = v.value.result || pc.value.result || {}
+  return r.type === 'skill' ? `스킬 「${r.skill || r.name || ''}」으로 정했어요` : r.type === 'kit' ? '업무 키트로 올렸어요' : ''
+})
 const minutesLeft = computed(() => (v.value.expiresAt ? Math.max(0, Math.round((new Date(v.value.expiresAt).getTime() - Date.now()) / 60000)) : null))
 const blocked = computed(() => !view.value || !v.value.confirm || !!busy.value || !name.value.trim()
   || (skill.value && scope.value === 'company' && !companyOk.value))
@@ -73,7 +91,7 @@ async function act(what, body) {
   } finally { busy.value = '' }
 }
 const register = () => act('register', { scope: scope.value || 'mine', companyOk: scope.value === 'company' && companyOk.value, name: name.value.trim(), confirm: v.value.confirm })
-const upload = () => act('upload', { name: name.value.trim(), confirm: v.value.confirm })
+const upload = () => act('upload', { name: name.value.trim(), confirm: v.value.confirm, type: kind.value })
 const openIt = () => { const slug = v.value.result?.slug || pc.value.result?.slug; if (slug) router.push(`/folders/${encodeURIComponent(slug)}`) }
 </script>
 
@@ -82,7 +100,7 @@ const openIt = () => { const slug = v.value.result?.slug || pc.value.result?.slu
   <div v-if="state === 'done'" class="pp done glass" data-test="pc-proposal" :data-kind="skill ? 'skill' : 'folder'" data-state="done">
     <Icon name="check" :size="18" />
     <div class="txt">
-      <b data-test="pc-proposal-state">{{ skill ? '스킬을 등록했어요' : '폴더를 올렸어요' }}</b>
+      <b data-test="pc-proposal-state">{{ skill ? '스킬을 등록했어요' : '폴더를 올렸어요' }}<span v-if="!skill && typedLine" class="typed" data-test="pc-proposal-type"> · {{ typedLine }}</span></b>
       <small><span data-no-i18n>「{{ v.result?.name || v.name || pc.name }}」</span> ·
         {{ skill ? (v.result?.visibility === 'tenant' ? '회사 스킬 — 회사 사람들의 에이전트도 써요' : '내 스킬 — 나와 내 에이전트만 써요') : `파일 ${(v.result?.pushed?.files ?? pv.files ?? 0).toLocaleString()}개` }}</small>
       <small v-if="v.result?.shareCode === 'agent_too_big'" class="warn" data-test="pc-proposal-share-error">{{ v.result.shareError }}</small>
@@ -158,6 +176,7 @@ const openIt = () => { const slug = v.value.result?.slug || pc.value.result?.slu
         <span class="lab">찾은 에이전트 자산</span>
         <span v-for="k in kitLines" :key="k.platform" class="chip"><b>{{ k.label }}</b> {{ k.line }}</span>
       </div>
+      <TypePick v-if="state === 'pending'" class="tp" :model-value="kind" :judged="judged" :skill-name="v.label || pc.name || ''" :files="pv.files || 0" :inner="kitSkills" :disabled="!!busy" @update:model-value="pickKind" />
       <p v-if="state === 'pending'" class="hint">처음에는 나만 볼 수 있어요. 올린 뒤 지식의 「공유」에서 동료를 초대해 주세요. 내 PC 의 폴더는 그대로예요. 변경한 내용은 지식 화면의 「지금 올리기」를 눌러 올려 주세요.</p>
       <p v-if="state === 'pending' && v.pcOnline === false" class="notice" data-test="pc-proposal-offline">이 폴더가 있는 PC 의 앱이 꺼져 있어요 — 켜야 올라가요</p>
     </template>
@@ -224,6 +243,8 @@ const openIt = () => { const slug = v.value.result?.slug || pc.value.result?.slu
 .done { flex-direction: row; align-items: flex-start; gap: 10px; }
 .done .txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .done small { color: var(--text-secondary); font-size: 13px; overflow-wrap: anywhere; }
+.done .typed { font-weight: 500; }
+.tp { margin-top: 4px; }
 .open { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 34px; padding: 0 12px; border-radius: 17px; background: var(--button-bg); font-size: 13.5px; font-weight: 500; }
 .gone { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-secondary); padding: 6px 12px; border-radius: 9999px; background: var(--chip-bg); max-width: 100%; overflow-wrap: anywhere; flex-wrap: wrap; }
 @media (max-width: 520px) {

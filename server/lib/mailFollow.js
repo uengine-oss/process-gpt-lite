@@ -142,8 +142,8 @@ export function applicable(x, { card, atts = [] } = {}) {
 // The skill's catalog may say them in its own words (the same keys); these are what the row has when it does not.
 export const PROJECT_FOLLOW = [
   { key: 'project', do: 'project', fixed: true, icon: 'folder', label: '프로젝트로 시작', labelEn: 'Start a project', go: '카드 만들기', goEn: 'Make the card',
-    says: '이 메일로 시작할 프로젝트의 확인 카드를 채팅에 만들어요 — 이름 · 목적 · 만들 것 · 출처(이 메일) · 맞는 템플릿 폴더. 카드에서 확인하고 「만들기」를 눌러야 프로젝트가 생겨요.',
-    saysEn: 'Makes a confirm card in the chat for a project started from this mail — its name, purpose, what it will make, its source (this mail) and the template folders that fit. The project is made only when you press Make on the card.' },
+    says: '이 메일로 시작할 프로젝트의 확인 카드를 채팅에 만들어요 — 이름 · 목적 · 만들 것 · 출처(이 메일) · 맞는 업무 키트. 카드에서 확인하고 「만들기」를 눌러야 프로젝트가 생겨요.',
+    saysEn: 'Makes a confirm card in the chat for a project started from this mail — its name, purpose, what it will make, its source (this mail) and the work kits that fit. The project is made only when you press Make on the card.' },
   { key: 'inproject', do: 'inproject', fixed: true, icon: 'folder-move', label: '프로젝트에서 이어서', labelEn: 'Continue in a project', go: '프로젝트 고르기', goEn: 'Pick a project',
     says: '고른 프로젝트의 입력창에 이 메일을 멘션으로 붙여요. 할 일을 적어 보내면 그 프로젝트에서 에이전트가 메일을 읽고 해요.',
     saysEn: 'Puts this mail in the composer of the project you pick, as a mention. Write what to do and send it — the agent reads the mail and does it in that project.' },

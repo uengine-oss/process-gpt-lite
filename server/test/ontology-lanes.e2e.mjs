@@ -158,7 +158,7 @@ test('LN-I-02 저장: 프로세스 레인 · 회사 기본 · 프로세스 전�
   assert.deepEqual(c.body, v)
   const led = await q(`select action_kind, subject from pro_policy_decisions where tenant_id=$1 and action_kind='ontology.lane' order by created_at`, [TENANT])
   assert.equal(led.length, 3)
-  assert.match(led[0].subject, /「영업」 레인: AI 초안 먼저 · local:claude-code → local:codex → onto · 못 쓰면 30분 기다림 · 템플릿 폴더 1/)
+  assert.match(led[0].subject, /「영업」 레인: AI 초안 먼저 · local:claude-code → local:codex → onto · 못 쓰면 30분 기다림 · 업무 키트 1/)
   assert.match(led[1].subject, /^회사 전체 「재무」 레인/)
 })
 
@@ -167,8 +167,8 @@ test('LN-I-03 거절: 1순위 deepagents · 모르는 이름 · 관리 폴더가
   const bad = [
     [{ role: '영업', agents: ['deepagents', 'onto'] }, /1순위/],
     [{ role: '영업', agents: ['local:claude'] }, /모르는 에이전트/],
-    [{ role: '영업', folders: [{ folderId: F.odd.id }] }, /템플릿 폴더로 쓸 수 없는/],
-    [{ role: '영업', folders: [{ folderId: crypto.randomUUID() }] }, /템플릿 폴더로 쓸 수 없는/],
+    [{ role: '영업', folders: [{ folderId: F.odd.id }] }, /업무 키트로 쓸 수 없는/],
+    [{ role: '영업', folders: [{ folderId: crypto.randomUUID() }] }, /업무 키트로 쓸 수 없는/],
     [{ role: '*', scope: 'company', folders: [{ folderId: F.rules.id }] }, /프로세스마다/],
     [{ role: '', mode: 'person' }, /role/],
     [{ role: '영업', mode: 'auto' }, /mode/],

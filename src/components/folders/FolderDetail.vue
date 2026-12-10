@@ -22,11 +22,16 @@ import KitTab from './KitTab.vue'
 import { bridge as pcBridge, pcFolders, refreshPcFolders, pcFolderOf, stateText, stopped, whyText, reasonText } from '../../desktopFolders.js'
 import { folders as F, whoOf, holderName, roleLabel, statusLabel, sourceLabel, indexLabel, ago, prLabel } from '../../foldersApi.js'
 import { kindOf, kindLabel, baseName, fmtSize } from './fileKind.js'
-// process lanes that read this folder as their 템플릿 폴더 (folder.lanes) — 「레인 템플릿」 until its owner marks it (templateMark.js)
-import { laneNames } from './templateMark.js'
+// process lanes that read this item as their 업무 키트 (folder.lanes) — 「레인 키트」 until its owner makes it one (templateMark.js), and a
+// kit's composition (에이전트 · 스킬 · 지침 · 참고 지식)
+import { laneNames, kitGroupOf, KIT_GROUPS } from './templateMark.js'
+// 유형 (openspec/changes/knowledge-types — 지식 · 스킬 · 업무 키트 are one item's type): ⋯ › 「유형」 and the bands change it in place
+// (TypeChange.vue); the top SKILL.md is found by the files' names (src/knowledgeType.js — the server's rules)
+import TypeChange, { placeText } from './TypeChange.vue'
+import { typeOf, signalParts } from '../../knowledgeType.js'
 // files another app shared (Android's share sheet), put in this folder after 「이 폴더에 넣기」 (components/ShareArrival.vue)
 import { inbox } from '../../shareInbox.js'
-// 「템플릿으로 시작」 opens the new project (server lib/folders/templates.js)
+// 「이 키트로 일 시작」 opens the new project (server lib/folders/templates.js)
 import { useApp } from '../../stores/app.js'
 // a folder of the computer dropped here or picked with 「폴더 올리기」: walked, previewed, then up once (src/folderDrop.js)
 import FolderDropSheet from './FolderDropSheet.vue'
@@ -89,7 +94,7 @@ const can = (need) => ({ viewer: 1, runner: 2, editor: 3, owner: 4 })[folder.val
 const kit = ref([])
 const sources = ref([])
 const champion = computed(() => !!folder.value?.settings?.champion)
-// a template (server lib/folders/templates.js): {description, outputs, file} from its TEMPLATE.md, or null
+// a work kit (업무 키트 — server lib/folders/templates.js): {description, outputs, file} from its TEMPLATE.md, or null
 const app = useApp()
 const tpl = computed(() => folder.value?.template || null)
 // a folder taken from GitHub (server lib/folders/gitImport.js): where it came from — repository · branch · commit —, its state while the
@@ -125,16 +130,13 @@ async function discardImport() {
   if (!confirm('가져오지 못한 이 지식을 지울까요? 아직 파일이 없어요.')) return
   try { await F.removeEmpty(props.slug); router.push('/folders') } catch (e) { say(e.message) }
 }
-const mayTemplate = computed(() => folder.value?.kind === 'managed' && !folder.value?.settings?.work && can('owner'))
-// read as a template by process lanes but not marked: the band says which lanes, and the owner can mark it right there
+// a managed knowledge of its own (not a work folder, not a project's): what can be a work kit or a skill
+const plain = computed(() => folder.value?.kind === 'managed' && !folder.value?.settings?.work && !folder.value?.settings?.project)
+const mayTemplate = computed(() => plain.value && can('owner'))
+// read as a kit by process lanes but not one: the band says which lanes, and the owner can make it one right there
 const laneUse = computed(() => (folder.value?.kind === 'managed' && Array.isArray(folder.value?.lanes) && folder.value.lanes.length ? laneNames(folder.value.lanes) : ''))
 const starting = ref(false)
-async function toggleTemplate() {
-  const on = !tpl.value
-  if (!on && !confirm('템플릿 지정을 풀까요? 이미 시작한 프로젝트의 작업 공간은 그대로예요.')) return
-  try { await F.setTemplate(props.slug, on); await load(); say(on ? '템플릿으로 지정했어요 — 이 지식에서 프로젝트를 시작할 수 있어요' : '템플릿 지정을 풀었어요') } catch (e) { say(e.message) }
-}
-// 「템플릿으로 시작」: the project's name in the band itself (a browser prompt is not part of the page — nor of a recording)
+// 「이 키트로 일 시작」: the project's name in the band itself (a browser prompt is not part of the page — nor of a recording)
 const naming = ref(false)
 const projectName = ref('')
 const nameBox = ref(null)
@@ -160,6 +162,7 @@ async function load() {
     if (pcBridge()?.list) refreshPcFolders()
     if (seatBridge()?.kept) pcKept.value = await seatBridge().kept(f.id).catch(() => [])
     if (f.kind === 'skill') [skill.value, cands.value] = await Promise.all([F.skillInfo(props.slug).catch(() => null), F.skillCandidates(props.slug).catch(() => null)])
+    else { skill.value = null; cands.value = null }
     // (asked once per new SKILL.md; a band already open stays as it is — what was registered in it is said there)
     if (f.kind === 'managed' && !offer.value && can('editor')) {
       const o = await F.skillOffer(props.slug).catch(() => null)
@@ -177,8 +180,8 @@ onMounted(() => {
 })
 defineExpose({ load })
 watch(() => props.slug, () => { folder.value = null; cand.value = null; offer.value = null; load() })
-// agents finish runs and cards get made in the background: keep the view fresh meanwhile
-const busy = computed(() => folder.value && (folder.value.variations.some((v) => v.status === 'open') || folder.value.index_state?.state === 'indexing'))
+// agents finish runs and cards get made in the background — and a new item's type is decided from its first content: keep the view fresh
+const busy = computed(() => folder.value && (folder.value.variations.some((v) => v.status === 'open') || folder.value.index_state?.state === 'indexing' || ['pending', 'running'].includes(folder.value.type_auto?.state)))
 let poll = setInterval(() => { if (busy.value && !merging.value) load() }, 4000)
 // (the files coming from GitHub: followed closely — the band's progress and the files as soon as they land)
 const ghPoll = setInterval(() => { if (origin.value?.running) load() }, 1500)
@@ -515,6 +518,115 @@ async function toggleFork() {
 }
 const isSkill = computed(() => folder.value?.kind === 'skill')
 const canMerge = computed(() => (isSkill.value ? !!skill.value?.canMerge : can('editor')))
+
+// ---------- 유형 (openspec/changes/knowledge-types) ----------
+const typeRules = ref(null)
+onMounted(async () => { typeRules.value = await F.typeRules() })
+const kitType = computed(() => plain.value && !!folder.value?.settings?.template)
+// main's top SKILL.md, by the files' names (what 「유형을 스킬로 바꾸기」 needs first)
+const topSkillMd = computed(() => typeOf(ownFiles.value.filter((f) => !f.path.includes('/')).map((f) => f.path), typeRules.value).skillMd)
+// a skill's audience (결정 14): 'private' (its author's runs) · 'members' (and its members') · 'tenant' (the company's)
+const audience = computed(() => skill.value?.audience || folder.value?.skill?.visibility || (skill.value?.visibility === 'tenant' ? 'tenant' : 'private'))
+const audienceWord = computed(() => ({ tenant: '전사 공유 스킬', members: '구성원 공개' })[audience.value] || (skill.value?.mine ? '내 스킬' : '비공개 — 작성자만 실행'))
+// the members whose agents use a 「구성원」 skill: who runs it or more, but me
+const runners = computed(() => (folder.value?.members || []).filter((m) => m.type === 'user' && ['owner', 'editor', 'runner'].includes(m.role) && String(m.id) !== String(app.me?.user?.id || '')).length)
+// ⋯ › 「유형」: what this item can become, and why not (said beside a choice that cannot be made — never a silent missing item)
+const typeItems = computed(() => {
+  const f = folder.value
+  if (!f) return []
+  const owner = f.role === 'owner'
+  if (isSkill.value) {
+    const why = !skill.value?.mine ? '지식으로 되돌리기는 스킬 작성자가 해요' : audience.value === 'tenant' ? '회사에 공유한 스킬은 지식으로 되돌리지 않아요' : ''
+    return [{ to: 'knowledge', label: '지식으로 되돌리기', test: 'folder-type-knowledge', why }]
+  }
+  if (!plain.value) return []
+  if (kitType.value) return [{ to: 'knowledge', label: '지식으로 바꾸기', test: 'folder-type-knowledge', why: owner ? '' : '유형은 소유자가 바꿔요' }]
+  const offer = f.typeOffer?.problem ? { code: f.typeOffer.problem, message: f.typeOffer.message, places: f.typeOffer.places || [] } : null
+  return [
+    { to: 'kit', label: '업무 키트로 바꾸기', test: 'folder-type-kit', why: owner ? '' : '유형은 소유자가 바꿔요' },
+    { to: 'skill', label: '유형을 스킬로 바꾸기', test: 'folder-type-skill', why: !owner ? '유형은 소유자가 바꿔요' : !topSkillMd.value ? '맨 위에 SKILL.md 가 있어야 스킬이 돼요' : '', note: offer?.message || '', problem: offer },
+  ]
+})
+const typing = ref(null)       // {to, problem?} — TypeChange is open
+function openType(it) {
+  more.value = null
+  if (it.why) return say(it.why)
+  typing.value = { to: it.to, problem: it.problem || null }
+}
+async function typed() {
+  const to = typing.value?.to
+  const was = isSkill.value ? 'skill' : kitType.value ? 'kit' : 'knowledge'
+  typing.value = null
+  offer.value = null
+  typeErr.value = null
+  await load()
+  say(to === 'kit' ? '업무 키트로 바꿨어요 — 「이 키트로 일 시작」으로 일을 시작할 수 있어요' : to === 'skill' ? '유형을 스킬로 바꿨어요 — 공개 범위: 구성원'
+    : was === 'skill' ? '지식으로 되돌렸어요' : '지식으로 바꿨어요 — 이미 시작한 일의 작업 공간은 그대로예요')
+}
+// 「지식으로 두기」: its owner keeps it a knowledge — the offer and the bands are not shown again
+async function keepKnowledge() {
+  try { await F.keepKnowledge(props.slug); await load(); say('지식으로 둬요 — 유형을 다시 제안하지 않아요') } catch (e) { say(e.message) }
+}
+// the first content's type (type_auto — server applyFirst): being decided (only once content is in — before, the import · upload says
+// where it is), decided (said once — 「스킬로 정했어요 …」 · 「업무 키트로 정했어요 …」, closed with ×), or not a skill after all (why, and
+// 「유형을 스킬로 바꾸기」 again — another name right in the band when the name was taken)
+const ta = computed(() => folder.value?.type_auto || null)
+const deciding = computed(() => ['pending', 'running'].includes(ta.value?.state) && files.value.length > 0 && !origin.value?.running)
+const seenKey = computed(() => `pgl.kt.typed:${props.slug}:${ta.value?.result || ''}`)
+const seen = ref(0)            // (bumped when one is closed: the key is read again)
+const typedNote = computed(() => {
+  void seen.value
+  const t = ta.value
+  if (!t || t.state !== 'done' || t.error || !['skill', 'kit'].includes(t.result)) return null
+  try { if (localStorage.getItem(seenKey.value)) return null } catch { /* private window: shown */ }
+  if (t.result === 'skill' && isSkill.value) return { kind: 'skill', text: `스킬로 정했어요 — ${t.name || skill.value?.name || folder.value.name} · 공개 범위: 구성원`, sync: origin.value?.mode === 'sync', notes: t.notes || null }
+  if (t.result === 'kit' && kitType.value) { const parts = signalParts(t.signals); return { kind: 'kit', text: parts.length ? `업무 키트로 정했어요 — ${parts.join(' · ')}` : '업무 키트로 정했어요' } }
+  return null
+})
+function closeTyped() { try { localStorage.setItem(seenKey.value, '1') } catch { /* private window */ } seen.value++ }
+const failBand = computed(() => (folder.value?.kind === 'managed' && !kitType.value && !folder.value?.type_kept && ta.value?.state === 'done' && ta.value.result === 'knowledge' && ta.value.error ? ta.value.error : null))
+const otherName = ref('')
+const typeErr = ref(null)      // a retry in the band that was refused: {message, code, places}
+const typeBusy = ref(false)
+async function retrySkill() {
+  if (typeBusy.value || !otherName.value.trim()) return
+  typeBusy.value = true
+  try { await F.setType(props.slug, 'skill', otherName.value.trim()); otherName.value = ''; typeErr.value = null; offer.value = null; await load(); say('유형을 스킬로 바꿨어요 — 공개 범위: 구성원') } catch (e) { typeErr.value = { message: e.message, code: e.code || '', places: e.places || [] } } finally { typeBusy.value = false }
+}
+// the top SKILL.md's offer (typeOffer — server typeOfferFor): its owner may change it (or keep it a knowledge), an editor is told who does;
+// a front matter that does not do is said and keeps 「유형을 스킬로 바꾸기」 off until it is fixed
+const offerBand = computed(() => (folder.value?.kind === 'managed' && folder.value?.typeOffer && !failBand.value ? folder.value.typeOffer : null))
+const offerBlocked = computed(() => ['no_skill_md', 'no_front', 'no_description', 'too_big', 'not_managed', 'kit'].includes(offerBand.value?.problem))
+const offerProblem = computed(() => (offerBand.value?.problem ? { code: offerBand.value.problem, message: offerBand.value.message, places: offerBand.value.places || [] } : null))
+// a work kit's composition (spec knowledge-types 「업무 키트는 구성을 나눠 보여 주고…」): its agent assets by group — up to three names each,
+// each opens its file — and how many of its other files are reference knowledge; whether something in it runs by itself
+const kitBand = computed(() => {
+  if (!kitType.value) return null
+  const groups = { agents: [], skills: [], guides: [] }
+  const assets = new Set(), skillDirs = []
+  for (const k of kit.value || []) {
+    assets.add(k.path)
+    const g = kitGroupOf(k.type)
+    if (k.type === 'skill') skillDirs.push(k.path.split('/').slice(0, -1).join('/'))
+    if (g) groups[g].push({ path: k.path, name: k.type === 'agent' ? String(k.name || baseName(k.path)).replace(/\.md$/i, '') : String(k.name || baseName(k.path)) })
+  }
+  const refsN = ownFiles.value.filter((f) => !assets.has(f.path) && !skillDirs.some((d) => d && f.path.startsWith(`${d}/`))).length
+  return { parts: KIT_GROUPS.filter(([g]) => groups[g].length).map(([g, word]) => ({ g, word, n: groups[g].length, items: groups[g].slice(0, 3) })), refs: refsN, runs: (kit.value || []).some((k) => k.runs) }
+})
+// a skill's audience: its author moves it between 「비공개」 and 「구성원」 (once shared with the company it stays so); 「구성원」 asks once,
+// saying how many members' agents will use it
+const audAsk = ref(null)       // {lines, busy, error}
+async function setAudience(a) {
+  if (a === audience.value) return
+  if (a === 'members') { audAsk.value = { lines: [...(runners.value ? [`구성원 ${runners.value}명의 에이전트가 이 스킬을 써요`] : []), '반영은 지금처럼 작성자 · 담당자만 해요'], busy: false, error: '' }; return }
+  try { await F.setAudience(props.slug, 'private'); await load(); say('공개 범위를 「비공개」로 바꿨어요 — 구성원의 실행은 이 스킬을 쓰지 않아요') } catch (e) { say(e.message) }
+}
+async function confirmAudience() {
+  const a = audAsk.value
+  if (!a || a.busy) return
+  a.busy = true; a.error = ''
+  try { await F.setAudience(props.slug, 'members'); audAsk.value = null; await load(); say('공개 범위를 「구성원」으로 바꿨어요') } catch (e) { a.busy = false; a.error = e.message }
+}
 async function shareSkill() {
   sharing2.value = true
   try { await F.share(props.slug); say('전사에 공유했어요 — 이제 누구나 이 스킬을 쓰고 고칠 점을 제안할 수 있어요'); await load() } catch (e) { say(e.message) } finally { sharing2.value = false }
@@ -560,7 +672,7 @@ const ix = computed(() => folder.value?.index_state || {})
         <button class="back press" title="지식 목록" @click="router.push('/folders')"><Icon name="back" :size="18" /></button>
         <span class="fic folder" :class="{ linked: folder.kind === 'linked', skill: isSkill }"><FIcon :name="folder.kind === 'linked' ? 'link' : isSkill ? 'agent' : 'folder'" :size="22" /></span>
         <div class="ttl">
-          <h1><span class="hn">{{ folder.name }}</span> <span v-if="isSkill" class="kb" :class="skill?.visibility">{{ skill?.visibility === 'private' ? '내 스킬' : '전사 공유 스킬' }}</span><span v-else-if="work" class="kb work" data-test="folder-work-badge">작업 지식</span><span v-else-if="tpl" class="kb tpl" data-test="folder-template-badge">템플릿</span><span v-else-if="laneUse" class="kb tpl lane" data-test="folder-lane-template-badge">레인 템플릿</span></h1>
+          <h1><span class="hn">{{ folder.name }}</span> <span v-if="isSkill" class="kb" :class="audience" data-test="folder-skill-audience" :data-audience="audience">{{ audienceWord }}</span><span v-else-if="work" class="kb work" data-test="folder-work-badge">작업 지식</span><span v-else-if="tpl" class="kb tpl" data-test="folder-template-badge">업무 키트</span><span v-else-if="laneUse" class="kb tpl lane" data-test="folder-lane-template-badge">레인 키트</span></h1>
           <small v-if="isSkill">작성자 {{ skill?.author?.name || '—' }} · {{ canMerge ? '반영할 수 있어요' : '고칠 점은 변형으로 제안해요' }}</small>
           <small v-else>{{ folder.description }} · 내 권한 {{ roleLabel[folder.role] }}</small>
           <!-- a work folder (server lib/mailWork.js): back to the instance it belongs to -->
@@ -571,30 +683,38 @@ const ix = computed(() => folder.value?.index_state || {})
           <Avatar v-for="m in folder.members.slice(0, 6)" :key="m.type + m.id" :who="whoOf(m)" :size="30" />
         </button>
  <button v-if="!isSkill" class="pill-btn hbtn" @click="sharing = true"><FIcon name="people" :size="16" /> 공유</button>
-        <button v-if="mayTemplate && !tpl && !laneUse" class="pill-btn hbtn" data-test="folder-template-on" title="이 지식에서 프로젝트를 시작할 수 있게 해요" @click="toggleTemplate"><FIcon name="branch" :size="16" /> 템플릿으로 지정</button>
+        <button v-if="mayTemplate && !tpl && !laneUse" class="pill-btn hbtn" data-test="folder-template-on" title="이 키트로 일을 시작할 수 있게 해요" @click="openType({ to: 'kit' })"><FIcon name="branch" :size="16" /> 업무 키트로 바꾸기</button>
         <button v-if="can('runner') && folder.kind === 'managed'" class="pill-btn hbtn" data-test="folder-workroom" title="내 작업본 · main 을 어디서 열지 고르기" @click="choosing = true"><FIcon name="terminal" :size="16" /> 작업실</button>
-        <button v-if="!isSkill && (can('editor') || can('owner'))" class="pill-btn hbtn morebtn" data-test="folder-more" title="휴지통 · 지식 지우기" :aria-expanded="!!more" @click="openMore"><FIcon name="more" :size="18" /><span class="mtx">더 보기</span></button>
+        <button v-if="isSkill ? typeItems.length && can('editor') : can('editor') || can('owner')" class="pill-btn hbtn morebtn" data-test="folder-more" :title="isSkill ? '유형' : '유형 · 휴지통 · 지식 지우기'" :aria-expanded="!!more" @click="openMore"><FIcon name="more" :size="18" /><span class="mtx">더 보기</span></button>
       </div>
 
-      <!-- a template: what it is for (TEMPLATE.md), where a project's outputs stay, and 「템플릿으로 시작」 -->
+      <!-- a work kit: what it is for (TEMPLATE.md), what is in it (에이전트 · 스킬 · 지침 · 참고 지식), where a project's outputs stay, and
+           「이 키트로 일 시작」 -->
       <div v-if="tpl" class="banner tplbar glass" data-test="folder-template">
         <FIcon name="branch" :size="18" />
-        <span class="tt"><span class="l1"><b>템플릿</b><span class="dot"> · </span><span data-test="folder-template-desc">{{ tpl.description || '프로젝트를 시작할 때 쓰는 지식이에요' }}</span></span><small>프로젝트마다 전용 작업 공간이 생기고, 결과물은 그 프로젝트의 「{{ tpl.outputs }}/」에만 남아요 · 이 지식은 그대로예요</small><small v-if="laneUse" data-test="folder-template-lanes">프로세스 레인도 템플릿 폴더로 읽어요 — {{ laneUse }}</small></span>
+        <span class="tt"><span class="l1"><b>업무 키트</b><span class="dot"> · </span><span data-test="folder-template-desc">{{ tpl.description || '일을 시작할 때 쓰는 업무 키트예요' }}</span></span>
+          <span v-if="kitBand && (kitBand.parts.length || kitBand.refs)" class="kgs" data-test="folder-kit-groups">
+            <span v-for="g in kitBand.parts" :key="g.g" class="kg" data-test="folder-kit-group" :data-group="g.g"><span class="kgn">{{ g.word }} {{ g.n }}</span><template v-for="it in g.items" :key="it.path"><span class="dot"> · </span><button type="button" class="kgi press" data-test="folder-kit-item" :data-path="it.path" @click="openKit(it.path)"><span data-no-i18n>{{ it.name }}</span></button></template></span>
+            <span v-if="kitBand.refs" class="kg" data-test="folder-kit-group" data-group="refs"><span class="kgn">참고 지식 · 파일 {{ kitBand.refs.toLocaleString() }}개</span></span>
+            <button v-if="kit.length" type="button" class="kgall press" data-test="folder-kit-all" @click="tab = 'kit'">모두 보기</button>
+          </span>
+          <small v-if="kitBand?.runs" class="kruns" data-test="folder-kit-runs"><FIcon name="terminal" :size="13" /> 실행되는 설정이 있어요</small>
+          <small>프로젝트마다 전용 작업 공간이 생기고, 결과물은 그 프로젝트의 「{{ tpl.outputs }}/」에만 남아요 · 이 지식은 그대로예요</small><small v-if="laneUse" data-test="folder-template-lanes">프로세스 레인도 업무 키트로 읽어요 — {{ laneUse }}</small></span>
         <span class="sp" />
-        <button v-if="mayTemplate" class="tb press" data-test="folder-template-off" @click="toggleTemplate">지정 풀기</button>
+        <button v-if="mayTemplate" class="tb press" data-test="folder-template-off" @click="openType({ to: 'knowledge' })">지식으로 바꾸기</button>
         <form v-if="naming" class="tplname" data-test="folder-template-name" @submit.prevent="startFromTemplate">
           <input ref="nameBox" v-model="projectName" maxlength="60" placeholder="새 프로젝트 이름" aria-label="새 프로젝트 이름" @keydown.esc="naming = false" />
           <button class="dark-btn sm2" data-test="folder-template-go" :disabled="starting || !projectName.trim()">{{ starting ? '만드는 중…' : '시작' }}</button>
         </form>
-        <button v-else-if="can('runner')" class="dark-btn sm2" data-test="folder-template-start" @click="askName">템플릿으로 시작</button>
+        <button v-else-if="can('runner')" class="dark-btn sm2" data-test="folder-template-start" @click="askName">이 키트로 일 시작</button>
       </div>
-      <!-- read as a template by process lanes (server lib/folders/laneUses.js) but never marked: what that means, and the owner's 「템플릿으로 지정」 -->
+      <!-- read as a work kit by process lanes (server lib/folders/laneUses.js) but not one: what that means, and the owner's 「업무 키트로 바꾸기」 -->
       <div v-else-if="laneUse && !work" class="banner tplbar lanebar glass" data-test="folder-lane-template">
         <FIcon name="branch" :size="18" />
-        <span class="tt"><span class="l1"><b>레인 템플릿</b><span class="dot"> · </span><span data-test="folder-lane-template-who">프로세스 레인이 이 지식을 템플릿 폴더로 읽어요 — {{ laneUse }}</span></span>
-          <small>{{ mayTemplate ? '아직 템플릿으로 지정하지 않아 이 지식에서 프로젝트를 시작할 수는 없어요 · 「템플릿으로 지정」하면 「지식」 목록에도 「템플릿」으로 보여요' : '아직 템플릿으로 지정되지 않았어요 — 지정은 지식 소유자가 해요' }}</small></span>
+        <span class="tt"><span class="l1"><b>레인 키트</b><span class="dot"> · </span><span data-test="folder-lane-template-who">프로세스 레인이 이 지식을 업무 키트로 읽어요 — {{ laneUse }}</span></span>
+          <small>{{ mayTemplate ? '아직 업무 키트가 아니라 이 지식으로 일을 시작할 수는 없어요 · 「업무 키트로 바꾸기」하면 「업무 키트」 탭에 보여요' : '아직 업무 키트가 아니에요 — 유형은 지식 소유자가 바꿔요' }}</small></span>
         <span class="sp" />
-        <button v-if="mayTemplate" class="dark-btn sm2" data-test="folder-lane-template-on" @click="toggleTemplate">템플릿으로 지정</button>
+        <button v-if="mayTemplate" class="dark-btn sm2" data-test="folder-lane-template-on" @click="openType({ to: 'kit' })">업무 키트로 바꾸기</button>
       </div>
       <!-- a folder taken from GitHub: repository · branch · commit, the files coming, 「다시 받기」 -->
       <GithubSyncBand v-if="origin?.mode === 'sync'" :folder="folder" :slug="slug" @reload="load" @say="say" @removed="router.push('/folders')" />
@@ -616,6 +736,44 @@ const ix = computed(() => folder.value?.index_state || {})
         <button v-if="can('editor') && !origin.running" class="tb press" :class="{ dk: origin.state === 'failed' }" data-test="folder-origin-pull" :disabled="pulling" @click="pullGithub">{{ pulling ? '확인하는 중…' : origin.commit ? 'GitHub 에서 다시 받기' : '다시 시도' }}</button>
         <button v-if="origin.state === 'failed' && !origin.commit && can('owner')" class="tb press" data-test="folder-origin-discard" @click="discardImport">지식 지우기</button>
       </div>
+      <!-- 유형: decided from the first content (being decided · decided · not a skill after all), and the top SKILL.md's offer -->
+      <div v-if="deciding" class="banner typebar glass" data-test="folder-type-deciding" role="status"><span class="spin" /><span>내용을 보고 유형을 정하는 중…</span></div>
+      <div v-if="typedNote" class="banner typebar ok glass" data-test="folder-typed" :data-kind="typedNote.kind" role="status">
+        <FIcon :name="typedNote.kind === 'skill' ? 'agent' : 'branch'" :size="18" />
+        <span class="tt"><b>{{ typedNote.text }}<span v-if="typedNote.sync"> · GitHub 와 계속 맞춰요</span></b>
+          <small v-if="typedNote.notes?.scripts?.length" class="warnc" data-test="folder-typed-scripts">스크립트 · 실행 파일 {{ typedNote.notes.scripts.length }}개 — <span data-no-i18n>{{ typedNote.notes.scripts.slice(0, 4).join(', ') }}</span>{{ typedNote.notes.scripts.length > 4 ? ' …' : '' }} · 이 스킬을 쓰는 에이전트가 실행할 수 있어요</small>
+          <small v-if="typedNote.notes?.runs?.length" class="warnc" data-test="folder-typed-runs">자동으로 실행하는 설정(front matter) — <span data-no-i18n>{{ typedNote.notes.runs.join(', ') }}</span></small></span>
+        <span class="sp" />
+        <button type="button" class="ic2 press" title="닫기" data-test="folder-typed-close" @click="closeTyped"><Icon name="close" :size="14" /></button>
+      </div>
+      <div v-if="failBand" class="banner typebar bad glass" data-test="folder-type-failed" :data-code="failBand.code">
+        <FIcon name="warn" :size="18" />
+        <span class="tt"><b>유형을 스킬로 바꾸지 못했어요 — {{ failBand.message }}</b>
+          <small v-for="(p, i) in failBand.places || []" :key="i" data-test="folder-type-place">{{ placeText(p) }}</small>
+          <small v-if="typeErr" class="bad" role="alert" data-test="folder-type-failed-error">{{ typeErr.message }}</small>
+          <small v-for="(p, i) in typeErr?.places || []" :key="`e${i}`">{{ placeText(p) }}</small></span>
+        <span class="sp" />
+        <!-- (its owner: another name right here when the name was taken; else the change again — or keep it a knowledge, which closes the band) -->
+        <button v-if="can('owner')" class="tb press" data-test="folder-type-failed-keep" @click="keepKnowledge">지식으로 두기</button>
+        <form v-if="can('owner') && ['name_taken', 'bad_name'].includes(failBand.code)" class="tplname" data-test="folder-type-failed-rename" @submit.prevent="retrySkill">
+          <input v-model="otherName" maxlength="64" placeholder="다른 이름" aria-label="다른 이름" data-test="folder-type-failed-name" />
+          <button class="dark-btn sm2" data-test="folder-type-failed-go" :disabled="typeBusy || !otherName.trim()">{{ typeBusy ? '바꾸는 중…' : '유형을 스킬로 바꾸기' }}</button>
+        </form>
+        <button v-else-if="can('owner') && failBand.code !== 'no_skill_md'" class="dark-btn sm2" data-test="folder-type-failed-go" @click="openType({ to: 'skill', problem: failBand })">유형을 스킬로 바꾸기</button>
+      </div>
+      <div v-if="offerBand" class="banner typebar glass" data-test="folder-type-offer" :data-owner="offerBand.canChange ? '1' : '0'" :data-problem="offerBand.problem || ''">
+        <FIcon name="agent" :size="18" />
+        <span class="tt">
+          <b v-if="offerBand.canChange">이 지식은 스킬 구조예요 — 유형을 스킬로 바꿀까요?</b>
+          <template v-else><b>이 지식은 스킬 구조예요</b><small data-test="folder-type-offer-owner">유형은 소유자가 바꿔요</small></template>
+          <small v-if="offerBand.canChange && offerBand.problem" class="bad" data-test="folder-type-offer-problem">{{ offerBand.message }}</small>
+          <small v-for="(p, i) in offerBand.canChange ? offerBand.places || [] : []" :key="i">{{ placeText(p) }}</small></span>
+        <span class="sp" />
+        <template v-if="offerBand.canChange">
+          <button class="tb press" data-test="folder-type-offer-keep" @click="keepKnowledge">지식으로 두기</button>
+          <button class="dark-btn sm2" data-test="folder-type-offer-go" :disabled="offerBlocked" @click="openType({ to: 'skill', problem: offerProblem })">유형을 스킬로 바꾸기</button>
+        </template>
+      </div>
       <template v-if="can('editor') && folder.kind === 'managed'">
         <input ref="fileInput" class="pick" type="file" multiple tabindex="-1" aria-hidden="true" data-test="folder-file-input" @change="pickedFiles($event)" />
         <input ref="dirInput" class="pick" type="file" webkitdirectory multiple tabindex="-1" aria-hidden="true" data-test="folder-dir-input" @change="pickedDir($event)" />
@@ -631,9 +789,14 @@ const ix = computed(() => folder.value?.index_state || {})
         <FIcon name="pc" :size="17" />
         <span class="pt"><b>{{ `서버에 올라가지 않은 커밋 ${pcKept.length}개를 이 PC에 30일 동안 보관해요.` }}</b><small>이 지식의 작업본 터미널에서 git log --glob=refs/kept/ 명령어로 확인하고, 필요한 커밋은 git cherry-pick 명령어로 가져올 수 있어요.</small></span>
       </div>
-      <div v-if="isSkill && skill?.visibility === 'private' && skill?.mine" class="banner ask glass">
+      <div v-if="isSkill && skill?.visibility === 'private' && skill?.mine" class="banner ask glass" data-test="skill-share-band">
         <FIcon name="people" :size="18" />
-        <span><b>이 스킬을 전사에 공유하시겠어요?</b> 지금은 나와 내 에이전트만 써요. 공유하면 누구나 쓰고 고칠 점을 변형으로 제안할 수 있고, 반영은 나(작성자)와 이 스킬을 쓰는 에이전트의 담당자만 해요.</span>
+        <span><b>이 스킬을 전사에 공유하시겠어요?</b> {{ audience === 'members' ? '지금은 나와 이 스킬의 구성원(실행 이상)의 에이전트가 써요.' : '지금은 나와 내 에이전트만 써요.' }} 공유하면 누구나 쓰고 고칠 점을 변형으로 제안할 수 있고, 반영은 나(작성자)와 이 스킬을 쓰는 에이전트의 담당자만 해요.</span>
+        <!-- 공개 범위 「비공개」 ↔ 「구성원」 (its author; openspec/changes/knowledge-types 결정 14) -->
+        <span class="aud" role="radiogroup" aria-label="공개 범위" data-test="skill-audience-switch">
+          <button type="button" role="radio" class="press" :class="{ on: audience === 'private' }" :aria-checked="audience === 'private'" data-test="skill-audience-private" @click="setAudience('private')">비공개</button>
+          <button type="button" role="radio" class="press" :class="{ on: audience === 'members' }" :aria-checked="audience === 'members'" data-test="skill-audience-members" @click="setAudience('members')">구성원</button>
+        </span>
         <span class="sp" />
         <button class="dark-btn sm2" :disabled="sharing2" @click="shareSkill">{{ sharing2 ? '공유하는 중…' : '전사에 공유' }}</button>
         <button v-if="skill.askShare" class="tb press" @click="keepPrivate">나만 쓰기</button>
@@ -739,7 +902,7 @@ const ix = computed(() => folder.value?.index_state || {})
           <div v-else-if="tab === 'skill'" class="idx scroll">
             <dl class="sk">
               <dt>작성자</dt><dd>{{ skill?.author?.name || '—' }}</dd>
-              <dt>공개 범위</dt><dd>{{ skill?.visibility === 'private' ? '내 스킬 — 작성자와 작성자의 에이전트만 써요' : '전사 공유 — 누구나 쓰고 변형으로 제안해요' }}</dd>
+              <dt>공개 범위</dt><dd data-test="skill-audience-text">{{ audience === 'tenant' ? '전사 공유 — 누구나 쓰고 변형으로 제안해요' : audience === 'members' ? '구성원 공개 — 작성자와 이 스킬의 실행 이상 구성원의 에이전트가 써요' : '비공개 — 작성자와 작성자의 에이전트만 써요' }}</dd>
               <dt>반영</dt><dd>작성자, 그리고 이 스킬을 쓰는 에이전트의 담당자만 할 수 있어요{{ skill?.canMerge ? ' · 나도 할 수 있어요' : '' }}</dd>
               <dt>저장소</dt><dd>{{ skill?.mode === 'provider' ? 'process-gpt git 공급자' : '이 지식의 git (git 공급자 미연결)' }}</dd>
             </dl>
@@ -850,14 +1013,23 @@ const ix = computed(() => folder.value?.index_state || {})
       </div>
       <div v-if="more" class="mveil" @click.self="more = null">
         <div class="pop glass more-pop" role="menu" data-test="folder-more-menu" :style="{ left: `${more.x}px`, top: `${more.y}px` }">
+          <!-- 유형 (openspec/changes/knowledge-types): what this item can become — or why not -->
+          <template v-if="typeItems.length">
+            <div class="mh" data-test="folder-type-head">유형</div>
+            <button v-for="it in typeItems" :key="it.to" class="mi press" role="menuitem" :data-test="it.test" :aria-disabled="!!it.why" :class="{ off: !!it.why }" @click="openType(it)">
+              <FIcon :name="it.to === 'skill' ? 'agent' : it.to === 'kit' ? 'branch' : 'folder'" :size="16" /> {{ it.label }}<small v-if="it.why || it.note">{{ it.why || it.note }}</small>
+            </button>
+          </template>
           <button v-if="can('editor') && folder.kind === 'managed'" class="mi press" role="menuitem" data-test="folder-skill-register" @click="registerSkills"><FIcon name="kit" :size="16" /> 스킬로 등록<small>이 지식의 SKILL.md 를 찾아 스킬로 등록해요</small></button>
-          <button v-if="can('editor')" class="mi press" role="menuitem" data-test="folder-open-trash" @click="openTrash"><Icon name="trash" :size="15" /> 이 지식의 휴지통<small>지운 파일 · 하위 폴더 — 미리 보기 · 되살리기</small></button>
-          <button v-if="can('owner')" class="mi press danger" role="menuitem" data-test="folder-delete" :aria-disabled="!!folder.trash?.why" :class="{ off: !!folder.trash?.why }" @click="removeFolder">
+          <button v-if="can('editor') && !isSkill" class="mi press" role="menuitem" data-test="folder-open-trash" @click="openTrash"><Icon name="trash" :size="15" /> 이 지식의 휴지통<small>지운 파일 · 하위 폴더 — 미리 보기 · 되살리기</small></button>
+          <button v-if="can('owner') && !isSkill" class="mi press danger" role="menuitem" data-test="folder-delete" :aria-disabled="!!folder.trash?.why" :class="{ off: !!folder.trash?.why }" @click="removeFolder">
             <Icon name="trash" :size="15" /> 지식 지우기<small>{{ folder.trash?.why || (trashDays > 0 ? `휴지통에 ${trashDays}일 · 되살릴 수 있어요` : '휴지통으로 · 되살릴 수 있어요') }}</small>
           </button>
         </div>
       </div>
       <ConfirmSheet v-if="asking" :title="asking.title" :lines="asking.lines" :ok="asking.ok" danger :busy="asking.busy" :error="asking.error" @ok="confirmTrash" @cancel="asking = null" />
+      <ConfirmSheet v-if="audAsk" title="공개 범위를 「구성원」으로 바꿀까요?" :lines="audAsk.lines" ok="구성원으로 바꾸기" :busy="audAsk.busy" :error="audAsk.error" @ok="confirmAudience" @cancel="audAsk = null" />
+      <TypeChange v-if="typing" :folder="folder" :to="typing.to" :name="skill?.name || folder.settings?.skill_name || ''" :problem="typing.problem" @done="typed" @cancel="typing = null" />
       <div v-if="menu" class="mveil" @click.self="menu = null">
         <div class="pop glass" role="menu" data-test="slot-menu" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }">
           <div class="mh">{{ menu.s.label }}<small>참조 · {{ slotMeta(menu.s) }}</small></div>
@@ -908,12 +1080,40 @@ h1 .kb { flex: none; align-items: center; line-height: 1; }
 .sm2 { height: 36px; padding: 0 16px; font-size: 13.5px; }
 .kb { display: inline-flex; vertical-align: middle; height: 24px; padding: 0 10px; border-radius: 12px; font-size: 12px; font-weight: 500; background: rgba(150 240 176 / .2); color: var(--color-success); letter-spacing: 0; }
 .kb.private { background: rgba(255 160 60 / .18); color: #e08a2c; }
+/* a skill whose members run it too (openspec/changes/knowledge-types 결정 14) */
+.kb.members { background: rgba(42 120 214 / .14); color: #2a78d6; }
+:root[data-theme="dark"] .kb.members { color: #8cc1ff; }
+/* a work kit's composition: groups that wrap, each a name or three that open their file, then 「모두 보기」 */
+.kgs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin-top: 2px; font-size: 13px; min-width: 0; }
+.kg { display: inline-flex; flex-wrap: wrap; align-items: baseline; min-width: 0; color: var(--text-secondary); }
+.kgn { color: var(--text-primary); font-weight: 500; }
+.kgi { color: #6b4fc8; text-decoration: underline; text-decoration-color: rgba(124 92 214 / .35); text-underline-offset: 3px; overflow-wrap: anywhere; text-align: left; }
+.kgall { font-size: 12.5px; font-weight: 600; color: var(--color-info); }
+.kruns { display: inline-flex; align-items: center; gap: 4px; color: #c2570c !important; }
+:root[data-theme="dark"] .kgi { color: #c3b2ff; }
+:root[data-theme="dark"] .kruns { color: #ffb870 !important; }
+/* 유형 bands: being decided · decided · not a skill after all · the top SKILL.md's offer */
+.typebar { flex-wrap: wrap; box-shadow: inset 0 0 0 1px rgba(124 92 214 / .4); }
+.typebar .tt { flex: 1 1 260px; display: flex; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.typebar .tt b { font-weight: 600; }
+.typebar .tt small { color: var(--text-secondary); font-size: 12.5px; }
+.typebar .tt small.bad { color: var(--color-error); }
+.typebar .tt small.warnc { color: #c2570c; }
+.typebar.ok { box-shadow: inset 0 0 0 1px rgba(40 160 90 / .45); }
+.typebar.bad { box-shadow: inset 0 0 0 1px rgba(217 48 37 / .4); }
+.typebar > .spin { color: var(--color-info); }
+:root[data-theme="dark"] .typebar .tt small.warnc { color: #ffb870; }
+.ic2 { flex: none; width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center; background: var(--button-bg); }
+/* 공개 범위 「비공개」 · 「구성원」 */
+.aud { flex: none; display: inline-flex; padding: 3px; border-radius: 9999px; background: var(--button-bg); }
+.aud button { height: 30px; padding: 0 12px; border-radius: 15px; font-size: 12.5px; font-weight: 500; color: var(--text-secondary); white-space: nowrap; }
+.aud button.on { background: var(--ink); color: var(--ink-inverse); }
 .kb.work { background: rgba(226 169 59 / .2); color: #c98a1a; }
 .kb.tpl { background: rgba(124 92 214 / .15); color: #6b4fc8; }
 :root[data-theme="dark"] .kb.tpl { color: #c3b2ff; }
 .tplbar .tt { display: flex; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.45; }
 .tplbar .tt small { color: var(--text-secondary); font-size: 12.5px; }
-/* 「레인 템플릿」: read as a template by process lanes, not marked — an outline of the template's colour */
+/* 「레인 키트」: read as a work kit by process lanes, not one — an outline of the kit's colour */
 .banner.lanebar { box-shadow: inset 0 0 0 1px rgba(124 92 214 / .45); }
 .kb.tpl.lane { background: transparent; box-shadow: inset 0 0 0 1px rgba(124 92 214 / .55); }
 /* a folder taken from GitHub (server lib/folders/gitImport.js) */
@@ -1135,4 +1335,10 @@ section.pane { position: relative; }
   .vf .dark-btn { flex: none; white-space: nowrap; }
 }
 @keyframes sheet-up { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+/* (phone: the audience switch keeps its own width; a band's name form takes its own line) */
+@media (max-width: 760px) {
+  .banner > span.aud { flex: none; }
+  .typebar .tplname { flex: 1 1 100%; }
+  .kgs { gap: 2px 10px; }
+}
 </style>
