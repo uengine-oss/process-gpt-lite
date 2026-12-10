@@ -4793,6 +4793,21 @@
   "묻는 중": "Asking",
   "무효": "No longer valid",
   "회사 프로세스 지도를 연결하면 반복 업무를 찾아 드려요.": "Connect the company process map and recurring work will be found for you.",
+  "내 PC 에 맡기는 중이에요…": "Handing it to my PC…",
+  "하지 않았어요": "Not done",
+  "오래된 카드예요 — 다시 말해 주세요": "This card is too old — please ask again",
+  "지금 맡길 PC 가 없어요 — PC 앱을 이어 주세요": "No PC to hand it to now — link the desktop app",
+  "내 PC 에서 할까요?": "Do this on my PC?",
+  "이 PC 를 바꾸는 일이에요": "This changes the PC",
+  "이 PC 에서 지우는 일이에요": "This deletes something on the PC",
+  "이 PC 에서 읽기만 해요": "This only reads the PC",
+  "이 PC 의 비밀 파일을 읽는 일이에요 — 값은 채팅에 올리지 않아요": "This reads secret files on the PC — their values never go into the chat",
+  " · 지금 꺼져 있어요 — 켜지면 이어서 해요": " · off now — it goes on once it is on",
+  "PC 앱의 「실행 전에 묻기」가 켜져 있어 먼저 물어요": "Asked first: the desktop app has \"Ask before each run\" on",
+  "내 PC 에서 하기": "Do it on my PC",
+  "Lite 가 넘긴 일": "Handed over by Lite",
+  "Lite 가 넘김": "handed over by Lite",
+  "넘겨준 내용 — Lite 가 넘긴 일 · 지킬 것": "What was handed over — the work Lite handed over · its rules",
   "이 파일은 프로젝트 지식에서 지워졌어요(또는 옮겨졌어요) — 카드를 만든 때의 내용을 열어요.": "This file was deleted from the project knowledge (or moved) — opening the content from when the card was made.",
   "프로젝트 지식의 지금 내용으로 내 작업본을 만들어 따로 일해요 · 병합 요청으로 합쳐요": "Make your own working copy of the project knowledge as it is now and work apart · merge it back with a merge request",
   "정리할 지식": "Knowledge to file it in",
@@ -4933,6 +4948,26 @@
   "드라이브 폴더": "Drive folder"
  },
  "patterns": [
+  [
+   "내 PC({0})가 꺼져 있어요 — 켜지면 {1}에게 맡겨 이어서 해요",
+   "My PC ({0}) is off — it goes to {1} once it is on"
+  ],
+  [
+   "내 PC가 꺼져 있어요 — 켜지면 {0}에게 맡겨 이어서 해요",
+   "My PC is off — it goes to {0} once it is on"
+  ],
+  [
+   "내 PC 에 맡기지 못했어요 — {0}",
+   "Couldn't hand it to my PC — {0}"
+  ],
+  [
+   "내 PC({0})의 {1}에게 맡겼어요",
+   "Handed to {1} on my PC ({0})"
+  ],
+  [
+   "내 PC의 {0}에게 맡겼어요",
+   "Handed to {0} on my PC"
+  ],
   [
    "지금까지 대신 답한 것 {0}건 · 넘긴 것 {1}건",
    "So far: answered {0} · handed to you {1}"

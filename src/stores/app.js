@@ -871,6 +871,8 @@ export const useApp = defineStore('app', {
     // opts.fresh: 「이미 한 요청」 카드의 「그래도 새로 하기」·허락 뒤 다시 답하기 — 서버가 같은 요청 알아보기를 건너뛴다
     // opts.agent: who answers — 'default' (the server's agent) or a CLI on my PC ('claude-code' · 'codex', server lib/localAgents/chat.js);
     // unless given, the composer's choice for this chat when it was the composer that sent it (nextAgent), else 'default'
+    // opts.noPc: words sent back to 기본 from a run on the person's PC (LocalRunCard 「기본으로 다시 보내기」) — the server never hands them back
+    // to that PC (server lib/localAgents/handoff.js, change my-pc-handoff)
     // opts.answers: the agent's question card this was sent from (its reply buttons — components/Message.vue): the server resumes the run
     // that asked when that card still waits (server lib/hitlResume.js)
     async send(text, threadId = this.activeId, context, attachments, opts = {}) {
@@ -916,7 +918,7 @@ export const useApp = defineStore('app', {
       const back = takenBack.get(`${key}\n${text}`)
       takenBack.delete(`${key}\n${text}`)
       const again = back && Date.now() - back.at < TAKEN_BACK_MS ? back.id : null
-      const entry = { id: again || newId(), threadId, key, conv: conversation || null, text, context, files, refs, openDoc, agent, fresh: !!opts.fresh, ...(opts.answers ? { answers: String(opts.answers) } : {}), at: Date.now(), tries: 0 }
+      const entry = { id: again || newId(), threadId, key, conv: conversation || null, text, context, files, refs, openDoc, agent, fresh: !!opts.fresh, ...(opts.noPc ? { noPc: true } : {}), ...(opts.answers ? { answers: String(opts.answers) } : {}), at: Date.now(), tries: 0 }
       tookChips.set(entry.id, pending)
       // behind a message of this room not taken yet: it waits its turn (the server answers them in the order they reach it)
       if (this.unsent.some((u) => u.threadId === threadId && u.state !== 'failed')) { this.keepUnsent({ ...entry, state: 'waiting' }); this.runUnsent(threadId); return }
@@ -951,7 +953,7 @@ export const useApp = defineStore('app', {
       const tookIt = new Promise((ok) => { took = ok })
       const run = stream(`/threads/${threadId}/messages`, { text: entry.text, context: entry.context, files: entry.files, conversation: entry.conv || undefined, openDoc: entry.openDoc,
         ...(entry.refs?.length ? { refs: entry.refs } : {}), ...(entry.fresh ? { fresh: true } : {}), ...(entry.agent && entry.agent !== 'default' ? { agent: entry.agent } : {}),
-        ...(entry.answers ? { answers: entry.answers } : {}), clientId: entry.id }, (ev, data) => {
+        ...(entry.answers ? { answers: entry.answers } : {}), ...(entry.noPc ? { noPc: true } : {}), clientId: entry.id }, (ev, data) => {
         if (ev === 'delta' && this.drafts[threadId] != null) this.drafts[threadId] += data.d
         // the draft was an interim text after all (a tool call followed it — server lib/turnPlan.js): back to 「생각하는 중」
         if (ev === 'retract' && this.drafts[threadId] != null) this.drafts[threadId] = ''

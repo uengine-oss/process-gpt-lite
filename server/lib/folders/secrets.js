@@ -60,6 +60,20 @@ export function blockIn(buf) {
   return null
 }
 
+// A text with every known key or token shape put out of sight (change my-pc-handoff — what a person's own CLI read on their PC and wrote back
+// does not carry a secret value into the chat): each match of a shape, of any level, becomes 「[가림: <shape id>]」. The shapes are formats
+// (a PEM private key's header to its end, a provider token's prefix and length) — nothing here reads what the text means. A PEM block is
+// taken whole when its end line is there. → { text, hidden } (hidden: how many were put out of sight)
+const MASK = (SHAPES.shapes || []).filter((s) => s.pattern).map((s) => ({ id: s.id, re: new RegExp(s.pattern, `${String(s.flags || '').replace(/g/g, '')}g`) }))
+const PEM = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/g
+export function maskShapes(text) {
+  let t = String(text ?? '')
+  let hidden = 0
+  t = t.replace(PEM, () => { hidden++; return '[가림: private_key]' })
+  for (const s of MASK) t = t.replace(s.re, () => { hidden++; return `[가림: ${s.id}]` })
+  return { text: t, hidden }
+}
+
 // What a folder's tree must not hold, whatever it says: a link (mode 120000), another repository (a gitlink, 160000), and the files that
 // make git fetch or run something else (.gitmodules, .lfsconfig) → the reason, or null
 // (a name as Windows and a Mac read it: case aside, trailing dots and spaces dropped — '.LFSCONFIG.' is .lfsconfig there)

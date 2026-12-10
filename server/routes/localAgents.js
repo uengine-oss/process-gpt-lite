@@ -20,6 +20,7 @@
 //                                             that chat (chat.js — the message itself goes to POST /api/threads/:id/messages with {agent})
 //   PUT    /local-agents/chat/choice       — remember my choice for a chat ({key, agent}: 'default' · 'claude-code' · 'codex')
 //   POST   /local-agents/jobs/:id/fallback — 「기본으로 다시 보내기」: a chat run's sender stops it; the words that got no answer come back
+//   POST   /local-agents/handoffs/:msgId — 「내 PC 에서 할까요?」 card ({choice: 'go' | 'no'}): its person only (404), once (409) — change my-pc-handoff
 import express from 'express'
 import { config } from '../config.js'
 import * as A from '../lib/localAgents/agents.js'
@@ -148,5 +149,7 @@ export function localAgentRoutes(auth) {
     if (job.kind !== CH.KIND) throw Object.assign(new Error(L('채팅의 실행만 기본으로 다시 보낼 수 있어요.', 'Only a chat run can be sent to Default instead.')), { status: 400 })
     return CH.fallback(req.user, job)
   }))
+  // 「내 PC 에서 할까요?」 — the card's person answers it once: go (hand it to their PC now) · no (lib/localAgents/handoff.js confirm)
+  r.post('/local-agents/handoffs/:msgId', auth, h(async (req) => (await import('../lib/localAgents/handoff.js')).confirm(req.user, req.params.msgId, String(req.body?.choice || ''))))
   return r
 }

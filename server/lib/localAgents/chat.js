@@ -179,6 +179,10 @@ export async function folderFor(user, thread) {
       return { folder, mode: 'project', line: v.branch, variation: v.id, template: tpl, projectSettings: S.RANK[role] >= S.RANK.editor }
     }
   }
+  return personalWhere(user)
+}
+// the person's own folder as a run's place (a hand-over always works here — sendRun)
+async function personalWhere(user) {
   const folder = await personalFolder(user)
   return { folder, mode: 'personal', line: folder.default_branch, variation: null, projectSettings: true }
 }
@@ -296,9 +300,15 @@ function wordsOf(text, files = []) {
 // The composer sent a message to a local agent: the message in the chat (tagged with its agent), then — into the chat's running CLI as
 // its owner's input, onto the run that waits for the desktop, or a new run (the same CLI session when there was one). The server agent is
 // not called. → {jobId, steered, queued, delivered}
-export async function send({ user, thread, text, agent, conversation = null, files = [], refs = [], clientId = null }) {
+// handoff (change my-pc-handoff — lib/localAgents/handoff.js): the server's 「기본」 turn hands work that needs the person's own PC to their CLI
+// on the same path — { msgId, typed, words, effect, goal, approved, private } — the person's message is in the chat already (msgId); its
+// session is the chat's hand-over session (key …#pc), apart from the one the person picks; it works in their own folder (never a project's
+// variation), with no room part (the room's plan and rule are the picked CLI's); words: the hand-over as the CLI gets it (handoff.js)
+export const HANDOFF_KEY = '#pc'
+export async function send({ user, thread, text, agent, conversation = null, files = [], refs = [], clientId = null, handoff = null }) {
   if (!isAgent(agent)) throw err(400, L('고를 수 있는 에이전트가 아니에요.', 'That is not an agent you can pick.'))
   if (!['chat', 'project'].includes(thread.kind)) throw err(400, L('이 대화에서는 기본 에이전트만 쓸 수 있어요.', 'Only the default agent answers here.'))
+  if (handoff) return sendRun({ user, thread, agent, conversation, handoff })
   // files dragged onto the composer (lib/fileRefs.js — read with the person's own access): by their addresses, since the CLI on the PC has
   // neither the folder tools nor the server's workspace; the message keeps them as chips, as the server agent's does
   const pointed = Array.isArray(refs) && refs.length ? await (await import('../fileRefs.js')).turnRefs(user, refs, { copies: true }).catch((e) => { console.warn('[file-refs] local', e.message); return null }) : null
@@ -306,8 +316,6 @@ export async function send({ user, thread, text, agent, conversation = null, fil
   if (pointed?.context) words = [words || L('첨부한 파일을 확인해 줘', 'Please look at the attached files'), pointed.context].join('\n\n')
   if (!words) throw err(400, 'empty')
   const conv = convOf(conversation)
-  const convTitle = typeof conversation === 'object' && conversation?.title ? String(conversation.title).slice(0, 80) : null
-  const key = keyOf(thread.id, conv)
   // (the message is in the chat first, whatever happens next: a refusal — a project folder the person may not edit — is said under it)
   const tag = { id: agent, label: LABEL(agent), where: HERE() }
   // (what the person typed, as the chat shows it — the run card's 「대화」 shows this as their message; the links of attached files and the
@@ -318,14 +326,25 @@ export async function send({ user, thread, text, agent, conversation = null, fil
     // (the page's id for it — lib/sendOnce.js: the same message sent again is taken once)
     ...(clientId ? { clientId: String(clientId) } : {}) })
   for (const f of (Array.isArray(files) ? files : []).slice(0, 10)) if (f?.url || f?.name) await addMessage(user.id, thread.id, 'user', 'file', { name: f.name, url: f.url, ...(conv ? { conv } : {}) })
+  return sendRun({ user, thread, agent, conversation, msg, words, typed })
+}
+
+// The run part of send: into the chat's open run (a steer), onto the run that waits for the desktop, or a new run.
+async function sendRun({ user, thread, agent, conversation = null, msg = null, words = '', typed = '', handoff = null }) {
+  const conv = convOf(conversation)
+  const convTitle = typeof conversation === 'object' && conversation?.title ? String(conversation.title).slice(0, 80) : null
+  const key = handoff ? `${keyOf(thread.id, conv)}${HANDOFF_KEY}` : keyOf(thread.id, conv)
+  if (handoff) { msg = { id: handoff.msgId || null }; words = String(handoff.words || ''); typed = String(handoff.typed || '').slice(0, 8000) }
+  if (!words) throw err(400, 'empty')
   const open = await openJob(user, thread.id, key, agent)
-  const where = open ? null : await folderFor(user, thread)
-  const said = { id: msg.id, text: words, typed, at: new Date().toISOString() }
+  const where = open ? null : handoff ? await personalWhere(user) : await folderFor(user, thread)
+  const said = { id: msg?.id || null, text: words, typed, at: new Date().toISOString() }
   if (open && ['offered', 'running'].includes(open.state)) {
-    // (the room's plan or rule changed since this run got them — or it began before runs got them: they go first, once)
+    // (the room's plan or rule changed since this run got them — or it began before runs got them: they go first, once — never to a run
+    // the server handed over: the room's part is the picked CLI's)
     const lang = await langOf(user.id).catch(() => 'ko')
     const had = open.chat?.roomSig || ''
-    const room = await withLang(lang, () => roomOf(user, thread, { was: had })).catch(() => ({ text: '', sig: had }))
+    const room = handoff || open.chat?.handoff ? { text: '', sig: had } : await withLang(lang, () => roomOf(user, thread, { was: had })).catch(() => ({ text: '', sig: had }))
     const joined = room.sig !== had && room.text ? withLang(lang, () => withRoom(words, room.text)) : { text: words, given: false }
     const r = await J.steer(open, user, joined.text)
     // (said.text stays the person's words — carryOver starts a run with them, never with an old room part)
@@ -344,11 +363,12 @@ export async function send({ user, thread, text, agent, conversation = null, fil
   }
   const person = await personOf(user.id)
   const lang = await langOf(user.id).catch(() => 'ko')
-  const recap = await recapOf(thread, conv, msg.id)
+  const recap = handoff ? '' : await recapOf(thread, conv, msg?.id)
   const last = await lastSession(user, thread.id, key, agent)
   const resumeOf = last?.session || null
-  const room = await withLang(lang, () => roomOf(user, thread, { was: last?.roomSig || '' })).catch(() => ({ text: '', sig: last?.roomSig || '' }))
-  const prompt = await withLang(lang, () => promptFor({ person, folder: where.folder, mode: where.mode, recap, message: words, template: where.template, room: room.text }))
+  const room = handoff ? { text: '', sig: '' } : await withLang(lang, () => roomOf(user, thread, { was: last?.roomSig || '' })).catch(() => ({ text: '', sig: last?.roomSig || '' }))
+  // (a hand-over: its words are the whole hand-over — handoff.js — given as they are, to a new session and a resumed one alike)
+  const prompt = handoff ? `${words}${withLang(lang, () => langInstruction())}` : await withLang(lang, () => promptFor({ person, folder: where.folder, mode: where.mode, recap, message: words, template: where.template, room: room.text }))
   // a run that resumes the chat's CLI session is given `message` only (the desktop's runner.js firstWords): the room's part goes after the
   // words there, now — what is added while it waits goes after it, so the message the desktop took stays the start of the one it is given
   // again (its newWords). Every resumed run carries it: what a run before was sent is not what its CLI took (a steer never taken, a run
@@ -359,7 +379,8 @@ export async function send({ user, thread, text, agent, conversation = null, fil
   const chat = { key, threadId: String(thread.id), conv, convTitle, title, mode: where.mode, folderId: where.folder.id, folderName: where.folder.name, folderSlug: where.folder.slug,
     line: where.line, variation: where.variation, message, typed, messages: [said], replies: [], carded: [], ...(resumeOf ? { resumeOf } : {}),
     roomSig: room.sig, ...(room.text ? { roomText: room.text } : {}),
-    ...(where.projectSettings === false ? { leaveOff: true } : {}) }
+    ...(where.projectSettings === false ? { leaveOff: true } : {}),
+    ...(handoff ? { handoff: { effect: handoff.effect, goal: String(handoff.goal || '').slice(0, 2000), approved: !!handoff.approved, private: !!handoff.private } } : {}) }
   let j
   try {
     ;[j] = await q(`insert into pro_local_jobs (tenant_id, user_id, todo_id, kind, thread_id, activity_name, agent, mode, offline, server_agent, person_name, chat, prompt, folder_id, line)
@@ -465,7 +486,8 @@ async function roomNow(job) {
 const gitPublic = () => String(process.env.PRO_GIT_PUBLIC_URL || '').trim().replace(/\/+$/, '')
 export async function prepare(job, link = null) {
   // (a run that has not started yet — it waited for the desktop: the room's plan and rule as they are now, not as they were when it was sent)
-  if (!job.started_at) job = await roomNow(job).catch((e) => { console.warn('[local-agents] chat room', e.message); return job })
+  // (not a run the server handed over — change my-pc-handoff: the room's part is the picked CLI's)
+  if (!job.started_at && !job.chat?.handoff) job = await roomNow(job).catch((e) => { console.warn('[local-agents] chat room', e.message); return job })
   const c = job.chat || {}
   const S = await import('../folders/service.js')
   const G = await import('../folders/git.js')
@@ -657,12 +679,16 @@ async function fileCards(job, files, at) {
   return out
 }
 // the answer as a normal assistant message (in a conversation of the main chat: of that conversation, as the router's pinned answers are)
+// (a run the server handed over — change my-pc-handoff: known key and token shapes in what the CLI wrote are put out of sight before the chat
+// has it, and the answer says which PC it came from and that Lite handed it over)
 async function answer(job, text) {
   const c = job.chat || {}
-  const t = String(text || '').trim().slice(0, 16000)
+  let t = String(text || '').trim().slice(0, 16000)
   if (!t) return null
+  if (c.handoff) t = (await import('../folders/secrets.js')).maskShapes(t).text
   const ctx = c.conv ? { context: { title: c.convTitle || c.title || '', action: 'continue', conversationId: c.conv, strategy: 'pinned', confidence: 1 }, conv: c.conv } : {}
-  const m = await addMessage(String(job.user_id), job.thread_id, 'agent', 'text', { text: t, localAgent: { id: job.agent, label: A.LABEL[job.agent] || job.agent, where: HERE(), jobId: job.id }, ...ctx })
+  const m = await addMessage(String(job.user_id), job.thread_id, 'agent', 'text', { text: t, localAgent: { id: job.agent, label: A.LABEL[job.agent] || job.agent, where: HERE(), jobId: job.id,
+    ...(c.handoff ? { handoff: true, device: String(job.device_name || '').slice(0, 80) } : {}) }, ...ctx })
   if (c.conv) import('../context/digest.js').then((x) => x.rebuildSoon(String(job.user_id), c.conv)).catch(() => {})
   return m
 }
@@ -714,7 +740,9 @@ async function carryOver(job) {
   const words = lost.map((s) => (c.messages || []).find((m) => m.steerId && m.steerId === s.id)?.text || s.text).join('\n\n')
   // (what the person typed for each of them — the chat's own words, without the links and context the CLI was given)
   const typed = lost.map((s) => (c.messages || []).find((m) => m.steerId && m.steerId === s.id)?.typed || '').filter(Boolean).join('\n\n')
-  const where = await folderFor({ id: String(job.user_id), name: job.person_name || '' }, thread).catch(() => null)
+  // (a hand-over's session — change my-pc-handoff: its own folder, the words as they were handed over, no room part)
+  const where = c.handoff ? await personalWhere({ id: String(job.user_id), name: job.person_name || '' }).catch(() => null)
+    : await folderFor({ id: String(job.user_id), name: job.person_name || '' }, thread).catch(() => null)
   if (!where) return
   const person = await personOf(job.user_id)
   const lang = await langOf(job.user_id).catch(() => 'ko')
@@ -723,8 +751,8 @@ async function carryOver(job) {
   // part that went with one of these words never got in either — what the session had is what it had before that one: roomWas)
   const carriedRoom = lost.map((s) => (c.messages || []).find((m) => m.steerId && m.steerId === s.id)).find((m) => m && typeof m.roomWas === 'string')
   const had = carriedRoom ? carriedRoom.roomWas : (c.roomSig || '')
-  const room = await withLang(lang, () => roomOf(who, thread, { was: had })).catch(() => ({ text: '', sig: had }))
-  const prompt = await withLang(lang, () => promptFor({ person, folder: where.folder, mode: where.mode, recap: '', message: words, template: where.template, room: room.text }))
+  const room = c.handoff ? { text: '', sig: had } : await withLang(lang, () => roomOf(who, thread, { was: had })).catch(() => ({ text: '', sig: had }))
+  const prompt = c.handoff ? `${words}${withLang(lang, () => langInstruction())}` : await withLang(lang, () => promptFor({ person, folder: where.folder, mode: where.mode, recap: '', message: words, template: where.template, room: room.text }))
   const resumes = !!(job.session_id || c.resumeOf)
   const message = resumes && room.text ? withLang(lang, () => withRoom(words, room.text, Infinity)).text : words
   const chat = { ...c, roomSig: room.sig, roomText: room.text || undefined, message, typed, messages: lost.map((s) => ({ text: (c.messages || []).find((m) => m.steerId && m.steerId === s.id)?.text || s.text, typed: (c.messages || []).find((m) => m.steerId && m.steerId === s.id)?.typed || undefined, at: s.at })), replies: [], carded: [], line: where.line, variation: where.variation, folderId: where.folder.id,
@@ -815,6 +843,9 @@ export function cardOf(job, { worker = false } = {}) {
     canSuggest: !worker, suggestions: base.suggestions,
     canFallback: !!worker && stuck,
     pcUpdate: pcUpdateOf(job, { worker }),
+    // (a run the server handed over — change my-pc-handoff: the card says Lite handed it over; 「기본으로 다시 보내기」 then goes without a
+    // hand-over back to the PC)
+    ...(c.handoff ? { handoff: { effect: c.handoff.effect || 'read', approved: !!c.handoff.approved } } : {}),
   }
 }
 // who may see a chat run: its sender; and, for a project's folder, its members (they watch — they never type)
@@ -873,11 +904,14 @@ export function wireChat() {
   // its terminal (relay.js kind 'chat', ref = the job): opened only by the desktop the job was given to, watched by who may see it
   const terminalDesk = (j) => !!(j.device_id && H.linkOf(T(), String(j.device_id))?.caps?.terminal)
   R.registerKind(KIND, {
-    open: async (link, ref) => { const j = await J.byId(ref); return !!j && j.kind === KIND && String(j.user_id) === link.userId && String(j.device_id) === link.id },
+    // (a run the server handed over — change my-pc-handoff: { mask } — the conversation's items are relayed with key and token shapes out of sight)
+    open: async (link, ref) => { const j = await J.byId(ref); return !!j && j.kind === KIND && String(j.user_id) === link.userId && String(j.device_id) === link.id && (j.chat?.handoff ? { mask: true } : true) },
     view: async (user, ref) => { const j = await J.byId(ref); return !!j && j.kind === KIND && canSee(user, j) },
     opened: async (S) => { const [j] = await q('update pro_local_jobs set terminal=true, updated_at=now() where id=$1 returning *', [S.ref]); if (j) await note(j, 'terminal') },
     exit: async (S) => {
-      const [j] = await q('update pro_local_jobs set screen=$2, screen_size=$3, transcript=$4 where id=$1 returning *', [S.ref, S.buf.slice(-64 * 1024), JSON.stringify({ cols: S.cols, rows: S.rows }), JSON.stringify(R.txToKeep(S))])
+      // (a hand-over's screen is kept with key and token shapes out of sight — its conversation items were so when they came: relay.js)
+      const screen = S.mask ? (await import('../folders/secrets.js')).maskShapes(S.buf.slice(-64 * 1024)).text : S.buf.slice(-64 * 1024)
+      const [j] = await q('update pro_local_jobs set screen=$2, screen_size=$3, transcript=$4 where id=$1 returning *', [S.ref, screen, JSON.stringify({ cols: S.cols, rows: S.rows }), JSON.stringify(R.txToKeep(S))])
       if (j && R.txOf(S).length) await note(j, 'transcript')
     },
     stored: async (ref) => {
