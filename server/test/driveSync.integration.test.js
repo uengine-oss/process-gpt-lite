@@ -118,7 +118,7 @@ async function pass(t) {
   await q('update pro_drive_syncs set requested_at=coalesce(requested_at, now()) where thread_id=$1', [t.id])
   const rows = await W.claim(5)
   const mine = rows.filter((r) => r.thread_id === t.id)
-  for (const r of rows.filter((x) => x.thread_id !== t.id)) await DS.release(r.thread_id)
+  for (const r of rows.filter((x) => x.thread_id !== t.id)) await DS.release(r.thread_id, r.lease_owner)
   assert.equal(mine.length, 1, 'the row is claimed')
   return W.work(mine[0])
 }
@@ -196,7 +196,7 @@ test('DS-I-05 · DS-U-02 · DS-I-04 · DS-I-06 · DS-I-07 맞추기: 바뀐 것�
   assert.equal(x1.phase === 'idle', false); assert.equal(x2.phase === 'idle', false)
   const claimed = await W.claim(5)
   assert.equal(claimed.filter((r) => r.thread_id === t.id).length, 1)
-  for (const r of claimed) { await DS.release(r.thread_id) }
+  for (const r of claimed) { await DS.release(r.thread_id, r.lease_owner) }
   await q('update pro_drive_syncs set requested_at=null where thread_id=$1', [t.id])
   // edited on Drive by a person: not overwritten; 「서버 판으로 덮기」 overwrites
   fg.drive.edit(tree['a.md'].id, 'edited on drive')
@@ -435,4 +435,38 @@ test('DS-I-16 · DS-I-21 · DS-I-17 되살리기 실패 · 예약 · 끄기 · �
   assert.equal((await W.claim(5)).filter((r) => r.thread_id === tt.id).length, 0)
   await q(`update pro_threads set kind='project' where id=$1`, [tt.id])
   assert.equal((await pass(tt)).done, true)
+})
+
+test('DS-I-23 같은 서버 안에서도 한 번에 하나 — 영구 삭제 중의 되살리기는 기다리고, 동시에 온 말 둘은 한 번만 되살린다', { skip: !db && 'no database' }, async () => {
+  await people()
+  const { t } = await project(SEO, '한 번에 하나', { members: [TAEO], files: { 'a.md': 'a', 'b.md': 'b' } })
+  await DS.turnOn(userOf(SEO), t.id)
+  await pass(t)
+  await DS.requestArchive(userOf(SEO), t.id)
+  assert.equal((await pass(t)).archived, true)
+  // (a) this server's own two pieces of work: the second never takes a row the first holds
+  const held = await DS.takeLease(t.id)
+  assert.ok(held?.lease_owner)
+  assert.equal(await DS.takeLease(t.id), null, '같은 서버의 두 번째 일은 임대를 잡지 못한다')
+  // (b) a message while the row is held (as a purge holds it): the restore waits, nothing is written meanwhile
+  const own0 = (await DS.ownFolder(t.id)).folder
+  const commits = async (f) => Number((await G.git(f.repo_path, ['rev-list', '--count', 'main'])).trim())
+  const before = await commits(own0)
+  const waiting = DS.beforeTurn(userOf(TAEO), t)
+  await new Promise((ok) => setTimeout(ok, 2500))
+  assert.equal((await rowOf(t)).state, 'archived', '임대를 쥔 동안에는 되살리지 않는다')
+  assert.equal(await commits(own0), before, '쥔 동안 폴더에 아무것도 쓰지 않는다')
+  await DS.release(t.id, held.lease_owner)
+  assert.equal(await waiting, null)
+  assert.equal((await rowOf(t)).state, 'on')
+  // (c) archived again — two messages at the same moment: one restore
+  await DS.requestArchive(userOf(SEO), t.id)
+  assert.equal((await pass(t)).archived, true)
+  // (the server's own log says each restore once — the folder may not change, as Drive holds the same content)
+  const said = () => logs.filter((l) => l.includes(`[drive-sync] restored thread=${String(t.id).slice(0, 8)}`)).length
+  const n0 = said()
+  const [g1, g2] = await Promise.all([DS.beforeTurn(userOf(TAEO), t), DS.beforeTurn(userOf(SEO), t)])
+  assert.equal(g1, null); assert.equal(g2, null)
+  assert.equal(said() - n0, 1, '동시에 온 말 둘 — 되살리기는 한 번')
+  assert.equal((await rowOf(t)).state, 'on')
 })

@@ -473,32 +473,36 @@ export async function idleFacts(r, thread) {
 }
 
 // ---------- the lease ----------
-// one row, for this server, now (the worker's claim is lib/driveSyncWorker.js): → the row, or null when another server holds it
+// The lease's owner is one piece of work, not a server: a token of its own (this server's id + a random part) — so a second piece of work
+// on the same server (a purge, a message's restore, another person's message at the same moment) cannot take a row one already holds.
+export const leaseToken = () => `${SERVER}:${crypto.randomBytes(4).toString('hex')}`
+// one row, for one piece of work, now (the worker's claim is lib/driveSyncWorker.js): → the row (its lease_owner the work's token), or null when
+// any work — on this server or another — holds it
 export async function takeLease(threadId) {
   const [r] = await q(`update pro_drive_syncs set lease_owner=$2, lease_until=now() + ($3::int * interval '1 millisecond') where thread_id=$1 and tenant_id=$4
-                         and (lease_until is null or lease_until < now() or lease_owner=$2) returning *`, [threadId, SERVER, LIMITS().leaseMs, T()])
+                         and (lease_until is null or lease_until < now()) returning *`, [threadId, leaseToken(), LIMITS().leaseMs, T()])
   return r || null
 }
-// still ours? (renewed) — false: another server took it (the work stops where it is)
-export async function beat(threadId, progress = null) {
+// still this work's? (renewed) — false: it went to another (the work stops where it is)
+export async function beat(threadId, token, progress = null) {
   const [r] = await q(`update pro_drive_syncs set lease_until=now() + ($3::int * interval '1 millisecond')${progress ? ', progress=$4::jsonb' : ''} where thread_id=$1 and lease_owner=$2 returning 1`,
-    progress ? [threadId, SERVER, LIMITS().leaseMs, JSON.stringify(progress)] : [threadId, SERVER, LIMITS().leaseMs])
+    progress ? [threadId, token, LIMITS().leaseMs, JSON.stringify(progress)] : [threadId, token, LIMITS().leaseMs])
   return !!r
 }
-export const release = (threadId) => q(`update pro_drive_syncs set lease_owner=null, lease_until=null, progress = progress - 'phase' - 'done' - 'total' where thread_id=$1 and lease_owner=$2`, [threadId, SERVER]).catch(() => {})
-// a beat every beatMs while fn runs; fn gets lost() — true once the lease is gone
-async function underLease(threadId, phase, fn) {
+export const release = (threadId, token) => q(`update pro_drive_syncs set lease_owner=null, lease_until=null, progress = progress - 'phase' - 'done' - 'total' where thread_id=$1 and lease_owner=$2`, [threadId, token]).catch(() => {})
+// a beat every beatMs while fn runs; fn gets lost() — true once the lease is gone. token: the work's (takeLease's or the claim's lease_owner)
+async function underLease(threadId, token, phase, fn) {
   let lost = false, last = Date.now()
   const progress = { phase, done: 0, total: 0 }
-  await beat(threadId, progress)
+  await beat(threadId, token, progress)
   const tick = async (done, total) => {
     progress.done = done; progress.total = total
     if (Date.now() - last < Math.min(LIMITS().beatMs, 5000)) return !lost
     last = Date.now()
-    if (!(await beat(threadId, progress))) lost = true
+    if (!(await beat(threadId, token, progress))) lost = true
     return !lost
   }
-  try { return await fn({ tick, lost: () => lost }) } finally { await release(threadId) }
+  try { return await fn({ tick, lost: () => lost }) } finally { await release(threadId, token) }
 }
 
 // ---------- one pass (the worker calls it with the lease held) ----------
@@ -835,7 +839,7 @@ export async function beforeTurn(user, thread, { schedule = null, fork = false }
       held = await takeLease(thread.id)
     }
     if (!held) throw fail(409, L('다른 서버가 이 프로젝트를 맞추고 있어요.', 'Another server is working on this project.'), 'busy')
-    await underLease(thread.id, 'restoring', () => restoreOne(held, { by: user }))
+    await underLease(thread.id, held.lease_owner, 'restoring', () => restoreOne(held, { by: user }))
     return null
   } catch (e) {
     const why = e.why || e.message

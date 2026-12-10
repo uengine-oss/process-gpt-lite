@@ -23,7 +23,8 @@ export async function claim(limit) {
     const [{ n }] = (await c.query(`select count(*)::int as n from pro_drive_syncs where tenant_id=$1 and lease_until > now()`, [T()])).rows
     const room = Math.min(limit, L0.companyParallel - n)
     if (room <= 0) { await c.query('commit'); return [] }
-    const { rows } = await c.query(`update pro_drive_syncs s set lease_owner=$2, lease_until=now() + ($3::int * interval '1 millisecond')
+    // (each row its own work token — lib/driveSync.js leaseToken)
+    const { rows } = await c.query(`update pro_drive_syncs s set lease_owner=$2 || ':' || substr(md5(random()::text || s.thread_id::text), 1, 8), lease_until=now() + ($3::int * interval '1 millisecond')
       where s.thread_id in (
         select d.thread_id from pro_drive_syncs d join pro_threads t on t.id = d.thread_id and t.kind = 'project'
          where d.tenant_id=$1 and (d.lease_until is null or d.lease_until < now())
@@ -41,7 +42,7 @@ export async function claim(limit) {
 export async function work(r) {
   const what = r.restore_requested_at ? 'restoring' : r.archive_requested_at ? 'archiving' : 'syncing'
   try {
-    return await DS.underLease(r.thread_id, what, async ({ tick }) => {
+    return await DS.underLease(r.thread_id, r.lease_owner, what, async ({ tick }) => {
       if (what === 'restoring') {
         const again = r.restore_again
         const by = again?.by ? { id: again.by } : null
@@ -122,8 +123,8 @@ export async function purgeDue() {
         // into a new folder)
         const held = await DS.takeLease(r.thread_id)
         if (!held) continue
-        await DS.beat(r.thread_id, { phase: 'purging' })
-        try { if ((await DS.purgeOne(held)).purged) n++ } catch (e) { console.warn(`[drive-sync] purge thread=${String(r.thread_id).slice(0, 8)}: ${String(e.message).slice(0, 120)}`) } finally { await DS.release(r.thread_id) }
+        await DS.beat(r.thread_id, held.lease_owner, { phase: 'purging' })
+        try { if ((await DS.purgeOne(held)).purged) n++ } catch (e) { console.warn(`[drive-sync] purge thread=${String(r.thread_id).slice(0, 8)}: ${String(e.message).slice(0, 120)}`) } finally { await DS.release(r.thread_id, held.lease_owner) }
       }
       return { purged: n }
     } finally { await c.query('select pg_advisory_unlock(hashtext($1))', [`pgl-drive-purge:${T()}`]).catch(() => {}) }

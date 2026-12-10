@@ -4790,4 +4790,4 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run drive-sync -- env RT_WORKERS=1 npx
 | 끄기(드라이브 폴더는 그대로) · 아카이브 중 끄기 409 · 휴지통 동안 맞추지 않음 | 스펙 | DS-I-17 | 통합 | ✅ |
 | 진짜 구글 드라이브 · 공유 드라이브로 옮긴 폴더 · 실제 MD5 · 옛 연결의 범위 추가 | design 「확인 못 한 것」 | — | 사람 몫 | ✗ |
 
-12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`, 맥 부하 평균 20~30): 단위 7/7 · 통합 5/5(DS-I-01~23) · F-ADS-01~07 6/6(사진 `openspec/specs/project-drive-sync/e2e/results/f-ads-*.png` — PC 1280 밝은 · 휴대폰 390 밤 · 영어). 이웃 시험 folderTrash 28/28 · projectForks · projectFolder · roomTrash 29/29 · driveWrite · google · driveSearch 29/29 · meetingTeamFixes 7/7.
+12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`, 맥 부하 평균 20~30): 단위 7/7 · 통합 6/6(DS-I-01~23, 같은 서버 안의 임대 포함) · F-ADS-01~07 6/6(사진 `openspec/specs/project-drive-sync/e2e/results/f-ads-*.png` — PC 1280 밝은 · 휴대폰 390 밤 · 영어). 이웃 시험 folderTrash 28/28 · projectForks · projectFolder · roomTrash 29/29 · driveWrite · google · driveSearch 29/29 · meetingTeamFixes 7/7.
