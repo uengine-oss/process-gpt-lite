@@ -16,6 +16,8 @@ import { runTurn, delegate, stopTurns, onceTurn, resumeTask } from './lib/agent.
 import { turnRoutes } from './lib/turnPlan.js'
 import { projectNoteRoutes } from './routes/projectNote.js'
 import { projectMilestoneRoutes } from './routes/projectMilestones.js'
+import { driveSyncRoutes } from './routes/driveSync.js'
+import { startDriveSync } from './lib/driveSyncWorker.js'
 // 프로젝트를 여럿이(lib/projectMembers.js): a project's owner and the members who accepted open its room — the chat stays its owner's
 import { projectMemberRoutes } from './routes/projectMembers.js'
 import * as PM from './lib/projectMembers.js'
@@ -745,6 +747,9 @@ app.use('/api', turnRoutes(auth, { thread: PM.projectFor }))
 app.use('/api', projectNoteRoutes(auth))
 // 프로젝트 마일스톤(lib/projectMilestones.js): GET · POST /threads/:id/milestones, PATCH · DELETE /threads/:id/milestones/:item, POST /threads/:id/milestones/revert
 app.use('/api', projectMilestoneRoutes(auth))
+// 프로젝트 산출물 구글 드라이브 동기화 · 아카이브(lib/driveSync.js): GET · POST · DELETE /threads/:id/drive-sync, POST …/{now, overwrite, restart, postpone,
+// archive, restore}, GET …/file?path=
+app.use('/api', driveSyncRoutes(auth))
 // 프로젝트를 여럿이: GET · POST /threads/:id/members, POST /threads/:id/members/answer, DELETE /threads/:id/members/:uid
 app.use('/api', projectMemberRoutes(auth))
 // 포크하기: GET · POST /threads/:id/forks, POST /threads/:id/forks/:fid/{discard, request, withdraw, return, merge, choose, agent, abort, pull}
@@ -1468,6 +1473,9 @@ const server = app.listen(config.port, async () => {
   if (!background && process.env.PRO_NOTIFY_FEED === '1') notify.startNotificationFeed()
   // the reminders of plans (lib/agenda/fire.js): every minute; a test stack with PRO_BACKGROUND=0 runs it with PRO_AGENDA_TICK_MS
   if (background || process.env.PRO_AGENDA_TICK_MS) startAgendaTicker(forEachTenant)
+  // projects kept in step with their owner's Google Drive, archived once over (lib/driveSyncWorker.js — PRO_DRIVE_SYNC, PRO_DRIVE_SYNC_TICK_SEC;
+  // a test stack without the background starts it by giving PRO_DRIVE_SYNC_TICK_SEC)
+  if (background || process.env.PRO_DRIVE_SYNC_TICK_SEC) startDriveSync(forEachTenant)
   // this server still holds the cards of its browser tasks under way: said every beat, with what each has done so far (lib/browserLease.js)
   repeatEvery(browserLease.LIMITS().beatMs, () => browser.beat(), { first: browserLease.LIMITS().beatMs })
   // (a development or test server sweeps the cards nobody holds too when asked — its own company's people only: PRO_BROWSER_SWEEP=1, e2e

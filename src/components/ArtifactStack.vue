@@ -23,6 +23,7 @@ import { artifactSections } from '../fileGroups.js'
 import Icon from './Icon.vue'
 import ProjectPlanView from './ProjectPlanView.vue'
 import ProjectMembers from './ProjectMembers.vue'
+import DriveSyncBand from './DriveSyncBand.vue'
 // the project's milestones, between the principles and the people (2026-12-06 change project-milestones)
 import ProjectMilestones from './ProjectMilestones.vue'
 import FileItemMenu from './FileItemMenu.vue'
@@ -189,6 +190,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
             <button v-if="foldersOk" class="vt press" data-test="artifact-view-toggle" :data-view="app.artifactView" :aria-pressed="asFolders" :title="asFolders ? '최근 순으로 보기' : '폴더로 보기'"
               :aria-label="asFolders ? '최근 순으로 보기' : '폴더로 보기'" @click="app.setArtifactView(asFolders ? 'recent' : 'folders')"><Icon :name="asFolders ? 'list' : 'folder'" :size="14" /></button></p>
           <p v-else class="cap outs" data-test="pile-outputs-empty">아직 산출물이 없어요. AI가 만든 파일이 여기에 모여요.</p>
+          <!-- 구글 드라이브 동기화 띠(server lib/driveSync.js): a project's own room only — the sheet lies over the page, the box stays -->
+          <DriveSyncBand v-if="project && !app.forkNow" :thread="project" place="pile" />
           <!-- (a folder's 「언급하기」 puts the box away, as a person's does: its chip is in the composer under it) -->
           <FolderView v-if="items.length && asFolders" layout="grid" :items="app.artifacts.items" :start="startAt" :on-pick="pick" :on-hold-file="onHold" :on-more-file="onMore" :on-drag-file="touch ? null : drag" @leave="open = false" @mention="open = false" />
           <div v-else class="cells">

@@ -1,7 +1,7 @@
 # ADR: 프로젝트 전용 폴더를 켠 사람의 구글 드라이브에 한 방향으로 맞추고, 오래 바뀌지 않은 프로젝트는 드라이브 사본을 대조한 뒤 유예 기간을 두고 서버에서 지운다
 
-- 상태: 제안 · 2026-12-10 (초안 — 사용자가 정할 것 4개를 기다림. 아래 「사용자가 정할 것」. 답에 따라 결정 2 · 3 · 6 · 8 과 스펙 델타를 고친다)
-- 결정 기록: 대기(사용자 답을 받으면 D-1210-NN)
+- 상태: 제안 · 2026-12-10 (사용자 결정 Q1~Q4 반영 — 아래 「사용자 결정」. 구현 중)
+- 결정 기록: 사용자 결정 2026-12-10(오케스트레이터가 채팅에서 물어 전달 — 사용자가 고른 보기, 사용자 원문 아님) — Q1 가 · Q2 가 · Q3 가 · Q4 가(아래 「사용자 결정」). 그 밖은 위임 판단(결정마다)
 - 스펙: `openspec/specs/project-drive-sync`(새 능력), `chat-artifacts` 「프로젝트의 산출물은 프로젝트 폴더의 파일이다」, `project-room` 「프로젝트마다 프로젝트 폴더가 하나 있다」
 - 설계 노트: 이 문서
 - PR: 없음(초안)
@@ -50,7 +50,7 @@
 - 동기화는 서버의 정해진 코드가 한다. 에이전트나 말 해석은 쓰지 않는다.
 
 **Non-Goals:**
-- 드라이브에서 고친 내용을 프로젝트 폴더로 가져오는 양방향 동기화(사용자 결정 Q2 에 따라 바뀔 수 있다). 아카이브 뒤 되살리기만 드라이브 → 서버로 한 번 받는다.
+- 드라이브에서 고친 내용을 프로젝트 폴더로 가져오는 양방향 동기화(사용자 결정 Q2 — 한 방향). 아카이브 뒤 되살리기만 드라이브 → 서버로 한 번 받는다.
 - 공유 폴더를 골라 일하는 프로젝트, 템플릿에서 시작한 프로젝트, 참고 폴더만 붙인 프로젝트, 채팅의 산출물. 이번에는 전용 폴더 프로젝트만 다룬다(결정 1).
 - 구글 드라이브 밖의 저장소(OneDrive · Dropbox). 구조는 저장소를 갈아 끼울 수 있게 두되, 이번에는 구글만 만든다.
 - 드라이브 폴더를 프로젝트의 다른 사람에게 구글에서 자동으로 공유하는 일. 다른 사람은 Lite 를 거쳐 연다(결정 10).
@@ -72,7 +72,7 @@
 | 할 차례인 행 집기 | 한 문장으로 집는 `update … where id in (select … for update skip locked) returning`(`agenda/fire.js` 예약 알림 집기와 같은 꼴) | 임대 시각 · 회사 상한 조건 |
 | 「끝났는가」의 거절 조건 | 프로젝트 지우기의 `projectRefusal`(`busy` · `busy_task` · `scheduled`), 포크 목록(`projectForks.js`) | 바뀌지 않은 날 세기 · 열린 포크 |
 | 서버 사본 지우기 | 폴더 영구 삭제(`trash.js` `purge` · `dropStored`), 카드 사본 정리(`storageCopies.js`) | 아카이브한 폴더는 카드 사본을 되돌려 놓지 않고 드라이브를 가리키게 |
-| 아카이브 뒤 열기 | 드라이브 파일을 받아 보기에 여는 길(`driveOutputs.js` `openDriveOutput` — 구글 형식 변환표 `EXPORT` 포함), 비공개 저장소(`privateStore.js`), 내려받기 이름(스펙 `file-download`) | 같은 함수에 「토큰을 주는 쪽 · 비공개 사본」 갈래를 더한다(두 번째 받기 길을 만들지 않음) |
+| 아카이브 뒤 열기 | 드라이브 파일을 받아 보기에 여는 길(`driveOutputs.js` `openDriveOutput` — 구글 형식 변환표 `EXPORT` 포함), 비공개 저장소(`privateStore.js`), 내려받기 이름(스펙 `file-download`) | 바이트 받기는 `google.js` `driveBytes` 하나로 모으고 `openDriveOutput` 도 그것을 쓴다(두 번째 받기 길 없음), 변환표 `DRIVE_EXPORT` 한 곳 |
 | 미리 알림 | Home 카드 · 휴대폰 알림(`notify.js` · `askPerson.js`) | 아카이브 알림 카드 |
 | 되살리기 | 폴더에 커밋 하나로 넣기(가져오기 `importOld` 와 같은 꼴) | 드라이브 → 전용 폴더 |
 
@@ -93,7 +93,7 @@
 - 공유 폴더 프로젝트도 그 폴더째 동기화하는 안. 공유 폴더는 다른 사람과 다른 프로젝트의 것이라, 한 프로젝트의 주인이 그것을 자기 드라이브로 옮기고 아카이브로 지울 수 없다. 이런 프로젝트는 409 `not_own_folder` 로 거절한다.
 - 템플릿 프로젝트의 작업 공간(템플릿 폴더의 변형)을 동기화하는 안. 원천이 폴더 main 이 아니라 변형이고, 아카이브가 남의 템플릿 폴더의 변형을 지워야 한다. 후속으로 둔다(같은 409).
 
-### 2. 누구의 드라이브: 켠 사람(주인) 자신의 연결 — 사용자 결정 Q1 대기
+### 2. 누구의 드라이브: 켠 사람(주인) 자신의 연결 — 사용자 결정 Q1 (가)
 
 추천안은 다음과 같다. 주인이 자기 Google 연결로 켜고, Lite 가 그 사람의 내 드라이브 맨 위에 새 폴더를 만든다. 등록한 사람(`by`)과 연결한 Google 계정 주소를 동기화 행에 남긴다. 모든 드라이브 요청은 그 사람의 보관함 연결을 쓸 때마다 꺼내서 한다(GitHub 동기화와 같은 규칙).
 
@@ -111,7 +111,7 @@
   - 화면에 구글 선택기 스크립트를 들여야 한다.
   - `drive.file` 로 고른 폴더 안에 쓰는 동작을 진짜 구글에서 확인해야 한다.
 
-### 3. 방향: 서버 → 드라이브 한 방향, 드라이브에서 고친 파일은 덮지 않는다 — 사용자 결정 Q2 대기
+### 3. 방향: 서버 → 드라이브 한 방향, 드라이브에서 고친 파일은 덮지 않는다 — 사용자 결정 Q2 (가)
 
 드라이브는 사본이다. 파일마다 Lite 가 마지막으로 올린 블롭 지문(git blob sha)과 드라이브가 돌려준 MD5 를 기억한다. 맞출 때는 다음과 같이 한다.
 - 서버 쪽이 바뀌었는지는 블롭 지문으로 가린다.
@@ -169,7 +169,7 @@
 - 에이전트(드라이브 MCP 도구)에게 「동기화해 줘」를 맡기는 안. 같은 일을 매번 모델이 풀고, 결과가 흔들리며, 토큰이 든다.
 - 지금 바로 작업 파드를 만드는 안. 작업 파드는 폴더 저장소(서버 노드 디스크)를 볼 수 없다. 저장소부터 옮겨야 하므로 이 change 의 범위를 넘는다.
 
-### 6. 주기: 기본 60분, 바뀐 프로젝트만 드라이브를 부른다 — 사용자 결정 Q4 대기
+### 6. 주기: 기본 60분, 바뀐 프로젝트만 드라이브를 부른다 — 사용자 결정 Q4 (가)
 
 `PRO_DRIVE_SYNC_EVERY_MIN`(기본 60, 0 이면 사람이 누를 때만)마다 할 차례가 된다. 마지막으로 맞춘 커밋과 지금 커밋이 같으면 드라이브를 부르지 않고 확인 시각만 바꾼다. 그래서 주기가 짧아도 구글 호출은 바뀐 프로젝트 수만큼만 생긴다. 「지금 동기화」는 요청 시각만 적는다. 이미 줄에 있거나 맞추는 중이면 그 상태를 돌려준다.
 
@@ -191,7 +191,7 @@
 
 **선택하지 않은 안:** `googleapis` 패키지. 새 의존성이 생기고 공용 `node_modules` 를 건드려야 한다. 지금 쓰는 `fetch` 꼴로 충분하다.
 
-### 8. 「끝났다」의 기준과 아카이브 확인 — 사용자 결정 Q3 대기
+### 8. 「끝났다」의 기준과 아카이브 확인 — 사용자 결정 Q3 (가)
 
 추천안은 「켤 때 한 번 허락, 그 뒤로는 미리 알리고 저절로」다.
 - 동기화를 켤 때 「오래 바뀌지 않으면 아카이브」를 고르는 칸이 있다(기본 켜짐). 이 허락이 「처음 한 번 묻기」다.
@@ -218,11 +218,12 @@
    - 드라이브에서 바뀐 파일
    - 연결 문제
 3. 한 트랜잭션에서 동기화 행을 잠그고, 대조한 커밋이 지금 main 커밋과 같은지, 대조를 시작한 뒤 새 메시지가 없는지, 턴 · 브라우저 작업 · 열린 포크가 없는지 다시 확인한다. 어긋나면 표시하지 않고 미룬다(되돌릴 수 없는 삭제로 가는 길이라 경합을 막는다). 맞으면 같은 트랜잭션에서 동기화 행을 `archived` 로 바꾸고, 지울 날(`PRO_DRIVE_ARCHIVE_GRACE_DAYS`, 기본 30일 뒤)을 적는다. 산출물 카드는 그때부터 드라이브 사본을 연다. 카드마다 경로로 파일 행을 찾는다.
-4. 지울 날이 지나면 정리 일꾼이 영구 삭제한다. 회사마다 advisory lock 을 쓴다. 지우는 것은 다음과 같다.
-   - 전용 폴더의 저장소와 폴더 행(폴더 영구 삭제의 `purge` · `dropStored` 를 쓴다)
-   - 내용이 드라이브에 있는 카드의 저장소 사본
+4. 지울 날이 지나면 정리 일꾼이 아카이브 때와 같은 대조를 다시 한다. 드라이브 폴더 · 모든 파일(휴지통 아님 · 크기 · MD5)이 맞을 때만 영구 삭제한다. 하나라도 다르거나 대조하지 못하면(연결 문제) 지우지 않고 다음 차례에 다시 보며, 까닭이 바뀔 때만 주인에게 알린다. 회사마다 advisory lock 을 쓴다. 지우는 것은 다음과 같다.
+   - 전용 폴더의 저장소와 폴더 행. 폴더 영구 삭제의 부품을 쓴다: 채팅에서 이 폴더로 정리한 카드의 사본 되찾기(`keepFiledCards`), 폴더가 저장소에 둔 사본 지우기(`dropStored`).
+   - `dropStored` 는 「무언가 가리키는 사본은 남긴다」. 아카이브 길에서만 그 판정에서 「그 방의, 드라이브 사본에 있는 경로(동기화 파일 행)의 파일 카드」만 빼는 인자(`except: {thread, paths}`)를 준다. 그래서 그 카드들이 열던 사본만 지운다. 아카이브 전에 지워진 파일의 카드, 메신저 공유 · 다른 대화 · 예약이 가리키는 사본은 남긴다. 지워진 파일의 카드는 예전처럼 만든 때의 내용을 연다.
+   - 영구 삭제는 그 프로젝트 동기화 행의 임대를 잡고(진행 표시 `purging`) 한다. 되살리기 · 턴 · 포크 · 예약 실행도 같은 임대를 잡아야 되살리므로, 둘은 함께 돌지 않는다. 기다리는 쪽은 최대 90초 기다리고, 그 사이 영구 삭제가 끝나면 새 전용 폴더로 되살린다.
 
-폴더 영구 삭제는 원래 카드 사본을 되돌려 놓는다(`keepFiledCards`). 아카이브한 폴더에서는 이 단계를 건너뛴다. 카드가 드라이브를 가리키기 때문이다. 이 부분은 지울 것을 고르는 함수의 인자로 넓힌다. 사본 정리의 「아무도 가리키지 않을 때만」 규칙은 그대로다. 공유 · 예약 · 단계 산출물이 가리키는 사본은 지우지 않는다.
+폴더 휴지통의 영구 삭제(`purge`)는 휴지통 표시가 있는 폴더만 다루므로 부르지 않는다. 그 안의 부품만 같은 차례로 쓴다.
 
 DB 밖 자원(드라이브 · git · 저장소)이 섞이므로 헌법 제3조에 따라 되돌리는 길을 적는다.
 - 2단계까지는 아무것도 지우지 않는다.
@@ -234,7 +235,7 @@ DB 밖 자원(드라이브 · git · 저장소)이 섞이므로 헌법 제3조�
 
 영구 삭제 직전에는 드라이브 폴더가 있는지와 파일 수를 다시 본다. 사람이 드라이브 폴더를 지운 것이 보이면 영구 삭제를 멈추고, 주인에게 서버 사본으로 되살리라고 알린다. 이 확인은 열기 · 되살리기 · 하루 한 번의 점검에서도 한다. 아카이브한 프로젝트가 프로젝트 휴지통에 있는 동안에는 영구 삭제 시계를 멈추고, 되돌리면 남은 날부터 센다. 휴지통에서 프로젝트를 영구 삭제하면 프로젝트 영구 삭제(`roomTrash.js` `purgeProject`)가 남은 서버 사본을 함께 지운다.
 
-폴더 영구 삭제에 더하는 인자(카드 사본 되돌리기를 건너뜀)는 아카이브 길에서만 준다. 폴더 휴지통의 기존 영구 삭제는 바뀌지 않아야 하므로, 그 회귀 시험을 tasks 4.2 에 둔다.
+`dropStored` 에 더하는 인자(`except`)는 아카이브 길에서만 준다. 폴더 휴지통의 기존 영구 삭제는 바뀌지 않아야 하므로, 그 회귀 시험을 tasks 4.2 에 둔다.
 
 **선택하지 않은 안:**
 - 대조 없이 지우는 안. 드라이브 업로드가 말없이 실패한 파일이 함께 사라진다.
@@ -245,8 +246,8 @@ DB 밖 자원(드라이브 · git · 저장소)이 섞이므로 헌법 제3조�
 카드나 산출물 상자의 파일을 열면 서버가 다음을 한다.
 1. 연 사람이 그 프로젝트의 사람인지 확인한다(`projectFor`, 아니면 404).
 2. 요청한 경로가 그 프로젝트의 동기화 파일 행에 있는지 본다. 없으면 404 이고 드라이브에 묻지 않는다. 화면은 경로만 보내고 드라이브 id 는 서버가 행에서 꺼낸다(헌법 제2조). 그래서 이 길이 켠 사람의 드라이브를 대신 읽는 길이 되지 않는다.
-3. 등록한 사람의 연결로 드라이브 파일을 받는다(50MB 까지). 받는 일은 기존 `openDriveOutput` 에 「토큰을 주는 쪽(사람의 연결)」과 「비공개 사본」 갈래를 더해 같은 함수로 한다. 두 번째 받기 길을 만들지 않는다.
-4. 비공개 저장소(`lite-private`)에 짧은 기한의 사본을 두고, 서명된 주소로 보기에 연다(읽기 전용).
+3. 등록한 사람의 연결로 드라이브 파일을 받는다(50MB 까지). 드라이브 바이트를 받는 일(구글 형식 내보내기 포함)은 `google.js` 의 `driveBytes` 하나로 하고, 본판 산출물 열기(`driveOutputs.js` `openDriveOutput`)도 그것을 쓰도록 바꿨다. 변환표(`DRIVE_EXPORT`)도 한 곳에 둔다(헌법 제7조).
+4. 비공개 저장소(`lite-private`, 열쇠 `drive/<회사>/<프로젝트>/<md5>/…`)에 사본을 두고, 10분짜리 서명 주소로 보기에 연다(읽기 전용). 그 사본은 하루 한 번의 점검이 `PRO_DRIVE_OPENED_HOURS`(24) 지난 것을 지우고, 되살리면 모두 지운다.
 
 내려받기는 같은 바이트를 화면 이름으로 보낸다. 공개 `files` 버킷에 새 주소를 만들지 않는다(스펙 `file-download` 「이미 보유한 주소로만 내려받고, 공개 주소를 새로 만들지 않는다」). 「드라이브에서 열기」 링크는 등록한 사람에게만 보인다. 다른 사람은 그 드라이브를 볼 권한이 없을 수 있다.
 
@@ -256,10 +257,10 @@ DB 밖 자원(드라이브 · git · 저장소)이 섞이므로 헌법 제3조�
 
 ### 11. 되살리기: 드라이브 → 전용 폴더 커밋 하나, 말을 보내면 저절로
 
-주인의 「되살리기」나, 방에 말을 보내거나 「포크하기」를 누르면 되살린다. 결과를 그 프로젝트로 보내는 예약 실행처럼 서버가 그 방에서 턴을 시작할 때도 같은 길로 먼저 되살린다. 턴을 시작하는 공통 입구에서 「아카이브됐으면 되살리기부터」를 한 번 확인하므로 길마다 따로 막지 않는다. 예약 실행의 되살리기가 실패하면 그 실행을 실패로 남기고 방에 까닭을 적는다. 아카이브한 프로젝트를 예약 결과 대상으로 고르는 것을 409 로 막는 안은 고르지 않았다. 말 보내기와 같은 규칙(다시 일하려는 뜻이면 되살림)이 더 단순하고, 이미 켜져 있던 예약은 막을 수 없기 때문이다(검증 고칠 것의 보기 (가)). 되살리기는 일꾼 줄에 들어간다. 턴은 되살리기가 끝난 뒤 이어진다.
+주인의 「되살리기」나, 방에 말을 보내거나 「포크하기」를 누르면 되살린다. 주인의 단추는 일꾼 줄(회사 상한 안)로 가고, 말 · 포크 · 예약이 시작한 되살리기는 그 턴의 서버가 행 임대를 바로 잡는다. 사람이 기다리고 있어서 회사 상한의 줄을 서지 않는다(한 프로젝트에 한 번이라는 것은 임대가 지킨다). 결과를 그 프로젝트로 보내는 예약 실행처럼 서버가 그 방에서 턴을 시작할 때도 같은 길로 먼저 되살린다. 턴을 시작하는 공통 입구에서 「아카이브됐으면 되살리기부터」를 한 번 확인하므로 길마다 따로 막지 않는다. 예약 실행의 되살리기가 실패하면 그 실행을 실패로 남기고 방에 까닭을 적는다. 아카이브한 프로젝트를 예약 결과 대상으로 고르는 것을 409 로 막는 안은 고르지 않았다. 말 보내기와 같은 규칙(다시 일하려는 뜻이면 되살림)이 더 단순하고, 이미 켜져 있던 예약은 막을 수 없기 때문이다(검증 고칠 것의 보기 (가)). 되살리기는 일꾼 줄에 들어간다. 턴은 되살리기가 끝난 뒤 이어진다.
 
 되살리는 방법은 다음과 같다.
-- 드라이브 폴더의 지금 파일을 모두 받아, 전용 폴더에 커밋 하나(「드라이브에서 되살림」)로 넣는다. 아카이브 뒤에는 드라이브가 원본이므로, 사람이 그 폴더에 직접 넣은 파일과 하위 폴더도 가져온다. 읽기는 `drive.readonly` 로 한다. 구글 문서 · 시트 · 슬라이드는 `openDriveOutput` 의 변환표(`EXPORT`)대로 docx · xlsx · pptx 로 가져온다. 50MB 초과 · 바꿀 수 없는 형식은 건너뛰고 이름과 까닭을 알린다(위임 판단). 연결에 `drive.readonly` 가 없으면 목록에 Lite 가 만든 파일만 보이므로 그것만 가져오고, 사람이 넣은 파일을 놓쳤을 수 있다고 알린다.
+- 드라이브 폴더의 지금 파일을 목록으로 먼저 받고, 묶음(파일 20개 또는 60MB)마다 받아 전용 폴더에 커밋한다(「드라이브에서 되살림 (1/3)」). 프로젝트 전체를 한 번에 메모리에 올리지 않는다. 아카이브 뒤에는 드라이브가 원본이므로, 사람이 그 폴더에 직접 넣은 파일과 하위 폴더도 가져온다. 읽기는 `drive.readonly` 로 한다. 구글 문서 · 시트 · 슬라이드는 `openDriveOutput` 의 변환표(`EXPORT`)대로 docx · xlsx · pptx 로 가져온다. 50MB 초과 · 바꿀 수 없는 형식은 건너뛰고 이름과 까닭을 알린다(위임 판단). 연결에 `drive.readonly` 가 없으면 목록에 Lite 가 만든 파일만 보이므로 그것만 가져오고, 사람이 넣은 파일을 놓쳤을 수 있다고 알린다.
 - 유예 기간 안이면 남아 있는 저장소 위에 커밋하므로 이력이 이어진다. 유예 기간이 지났으면 새 전용 폴더를 만든다.
 - 드라이브를 읽을 수 없고 유예 기간 안이면 서버 사본을 그대로 쓰고, 드라이브 편집을 못 가져왔다고 알린다.
 - 되살린 뒤에는 파일 행의 MD5 를 드라이브의 지금 값으로 맞춘다. 그래야 다음 맞추기가 드라이브 편집으로 잘못 보지 않는다.
@@ -305,7 +306,7 @@ zip 「모두 내려받기」는 산출물 카드 목록을 묶는다. 아카이
 
 ## 그림
 
-초안이다. `<<새>>` 는 이번에 만들 것이고, 구현 뒤 실제 코드에 맞춘다. 나머지는 지금 코드에 있는 것이다.
+구현한 코드에 맞춘 그림이다. `<<새>>` 는 이번 change 가 만든 것이다.
 
 ### 구조
 
@@ -314,93 +315,102 @@ classDiagram
   class DriveSync["lib/driveSync.js"] {
     <<새 module>>
     +status(user, threadId) view
-    +turnOn(user, threadId, opts) view
-    +requestNow(user, threadId) view
-    +plan(lastFiles, tree, driveMeta) actions
-    +runOne(row) result
-    +archive(user, threadId) view
-    +restore(user, threadId) view
-    +openArchived(user, threadId, path) file
+    +turnOn(user, threadId, archive) view
+    +setArchive · requestNow · overwrite · turnOff · restart · postpone
+    +requestArchive(user, threadId) view
+    +requestRestore(user, threadId, again) view
+    +plan(rows, tree, meta, limit) actions
+    +metaWanted(rows, tree) ids
     +idleVerdict(facts) verdict
+    +verifyCopy(tree, rows, listing, root) problems
+    +syncOne(row) · archiveOne(row) · purgeOne(row) · restoreOne(row)
+    +beforeTurn(user, thread, schedule) stop
+    +openArchived(user, card) · openFile(user, threadId, path)
+    +takeLease · beat · release · dropOpened
   }
-  class DriveSyncWorker["lib/driveSyncWorker.js"] {
+  class Worker["lib/driveSyncWorker.js"] {
     <<새 module>>
     +startDriveSync(forEachTenant)
     +claim(limit) rows
-    +sweepArchived() result
+    +work(row)
+    +daily()
+    +purgeDue()
+  }
+  class Routes["routes/driveSync.js"] {
+    <<새 module>>
+    GET POST DELETE /threads/:id/drive-sync
+    POST …/now · overwrite · restart · postpone · archive · restore
+    GET …/file?path=
   }
   class Google["lib/google.js"] {
     <<module>>
     +driveCreateFolder()
-    +driveUpload()
-    +driveList()
-    +driveRefusal()
-    +driveUpdate() 새
-    +driveTrash() 새
+    +driveUpload(fileId?) 내용 바꾸기
     +driveMeta() 새
+    +driveChildren() 새
+    +driveTrash() 새
+    +driveBytes() 새
+    +googleUserInfo() 새 (hd)
+    +DRIVE_EXPORT 새
+    +driveRefusal()
+  }
+  class DriveOutputs["lib/driveOutputs.js"] {
+    <<module>>
+    +openDriveOutput() driveBytes 를 씀
   }
   class Mail["lib/mail.js"] {
     <<module>>
-    +googleAccessToken(userId)
-    +EXTRA_SCOPES.drive_upload
+    +googleAccessToken(userId) code
   }
   class ProjectFolder["lib/folders/projectFolder.js"] {
     <<module>>
-    +ensure 전용 폴더 · importOld
+    +ensureFor() · createFor() · purgeFor()
   }
   class FolderTrash["lib/folders/trash.js"] {
     <<module>>
-    +purge()
-    +dropStored()
     +keepFiledCards()
+    +dropStored(except)
   }
-  class RoomTrash["lib/roomTrash.js"] {
+  class FileCards["lib/fileCards.js"] {
     <<module>>
-    +projectRefusal()
+    +openFileCard() 아카이브면 openArchived
   }
-  class PrivateStore["lib/privateStore.js"] {
+  class Agent["lib/agent.js · projectForks.js"] {
     <<module>>
-    +비공개 사본 · 서명 주소
+    턴 · 포크 전에 beforeTurn
   }
   class Syncs["pro_drive_syncs"] {
     <<새 table>>
-    tenant_id text
     thread_id uuid
-    by uuid
-    google_email text
+    tenant_id text
+    by_user uuid
+    google_email · google_hd text
     drive_folder_id text
-    state text
+    state on|stopped|archived
     synced_commit text
-    lease_until timestamptz
-    archive_ok boolean
-    archived_at timestamptz
-    purge_at timestamptz
+    lease_owner · lease_until
+    archive_ok · notice_at · archived_at · purge_at · purged_at
   }
   class SyncFiles["pro_drive_sync_files"] {
     <<새 table>>
     thread_id uuid
     path text
-    drive_id text
-    blob text
-    md5 text
-    size bigint
-    state text
+    kind file|dir
+    drive_id · blob · md5 · size
+    origin lite|drive
+    state ok|drive_changed|too_big|failed
   }
-  class Folders["pro_folders"] {
-    <<table>>
-    settings jsonb (project)
-    repo_path text
-  }
-  DriveSync --> Google : 드라이브 호출
-  Google --> Mail : 켠 사람의 토큰
+  Routes --> DriveSync
+  Worker --> DriveSync : syncOne · archiveOne · restoreOne · purgeOne
+  DriveSync --> Google : 켠 사람의 토큰으로
+  DriveOutputs --> Google : driveBytes
+  Google --> Mail : googleAccessToken
   DriveSync --> ProjectFolder : 전용 폴더 · 트리 · 블롭
-  DriveSync --> RoomTrash : 끝났는가의 거절 조건
-  DriveSync --> PrivateStore : 아카이브 뒤 열기
-  DriveSyncWorker --> DriveSync : runOne · archive · restore
-  DriveSyncWorker --> FolderTrash : 유예 뒤 영구 삭제
-  DriveSync --> Syncs : 읽고 쓴다
-  DriveSync --> SyncFiles : 파일별 상태
-  Syncs --> Folders : 프로젝트의 전용 폴더
+  DriveSync --> FolderTrash : 영구 삭제 부품
+  FileCards --> DriveSync : openArchived
+  Agent --> DriveSync : beforeTurn
+  DriveSync --> Syncs
+  DriveSync --> SyncFiles
 ```
 
 ### 흐름 — 맞추기(일정 · 「지금 동기화」)
@@ -507,7 +517,7 @@ flowchart LR
   api --> st
 ```
 
-새 설정 값(기본값)은 다음과 같다. 모두 `server/.env.example` · `install/.env.example` · `install/README.md` 표에 적는다.
+새 설정 값(기본값)은 다음과 같다. 모두 `server/.env.example` · `install/.env.example` · `install/docker-compose.yml` · `install/README.md` 표에 적었다.
 - `PRO_DRIVE_SYNC`(on · off, on)
 - `PRO_DRIVE_SYNC_EVERY_MIN`(60)
 - `PRO_DRIVE_SYNC_PARALLEL`(2)
@@ -516,6 +526,9 @@ flowchart LR
 - `PRO_DRIVE_ARCHIVE_IDLE_DAYS`(30, 0 이면 저절로 아카이브하지 않음)
 - `PRO_DRIVE_ARCHIVE_NOTICE_DAYS`(7)
 - `PRO_DRIVE_ARCHIVE_GRACE_DAYS`(30)
+- `PRO_DRIVE_OPENED_HOURS`(24) — 아카이브한 파일을 열 때 만든 비공개 사본을 남겨 두는 시간
+- `PRO_DRIVE_SYNC_TICK_SEC`(60) — 일꾼의 박자. `PRO_BACKGROUND=0` 인 시험 스택은 이 값을 줄 때만 일꾼을 띄운다
+- `PRO_DRIVE_SYNC_DAILY_HOURS`(24) — 프로젝트마다 「끝났는가」 · 휴지통 · 드라이브 폴더 · 열어 본 사본을 보는 간격
 
 ## 여러 사용자 · 여러 대일 때
 
@@ -550,9 +563,11 @@ flowchart LR
 - 본판 회사 드라이브 연결(`tenant_oauth`)의 범위와 저장 공간(Q1 에서 회사 드라이브를 고를 때만 필요하다).
 - 회사 Workspace 계정의 사용자 정보에 회사 도메인(`hd`)이 오고, 개인 Gmail 에는 오지 않는가(가짜 구글로는 두 경우를 흉내만 낸다).
 
-## 사용자가 정할 것
+## 사용자 결정
 
-| # | 질문 | 추천 | 답에 따라 바뀌는 곳 |
+사용자 결정 2026-12-10(오케스트레이터가 채팅에서 물어 전달 — 사용자가 고른 보기, 사용자 원문 아님). 네 질문 모두 추천 보기를 골랐다.
+
+| # | 질문 | 고른 보기 | 반영한 곳 |
 |---|---|---|---|
 | Q1 | 누구의 드라이브에 둘까 | 켠 사람 자신의 연결 · 내 드라이브의 새 폴더, 서버 사본을 지우는 아카이브는 회사 Google 계정일 때만 | 결정 2, 스펙 「…동기화를 켠다」 · 「…켠 사람의 Google 연결로 하고…」 · 「…미리 알린 뒤 아카이브한다」, Risks 첫 줄 |
 | Q2 | 한 방향인가 양방향인가 | 서버 → 드라이브 한 방향, 드라이브 편집은 덮지 않고 보여 줌 | 결정 3, 스펙 「…한 방향이고, 바뀐 것만 맞춘다」 |
@@ -561,8 +576,8 @@ flowchart LR
 
 ## 결과
 
-초안이다. 구현은 사용자 답을 받은 뒤에 한다. 지켜볼 것은 다음과 같다.
-- 시험 ID: DS-U-01~03, DS-I-01~21, F-ADS-01~07
+사용자 결정을 반영했고 구현 중이다. 구현 뒤 이 절을 실제 결과로 바꾼다. 지켜볼 것은 다음과 같다.
+- 시험 ID: DS-U-01~03, DS-I-01~23, F-ADS-01~07
 - 동기화 행의 `stopped` 까닭 분포
 - 아카이브 대조 실패 수
 - 되살리기 수

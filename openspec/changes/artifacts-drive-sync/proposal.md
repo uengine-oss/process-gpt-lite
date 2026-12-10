@@ -34,7 +34,7 @@
 - API: `GET/POST/DELETE /api/threads/:id/drive-sync`, `POST /api/threads/:id/drive-sync/{now,overwrite,archive,postpone,restore}`, `GET /api/threads/:id/drive-sync/file`.
 - 데이터: 새 테이블 `pro_drive_syncs` · `pro_drive_sync_files`(SQL `082_drive_sync.sql`). 테이블이 없으면 기능이 꺼진다.
 - 바깥: Google Drive API(이미 쓰는 것). 쓰기는 `drive.file`, 읽기는 `drive.file` 과 기본 범위의 `drive.readonly` — 새 범위 없음. 새 의존성 없음.
-- 설정: `PRO_DRIVE_SYNC`, `PRO_DRIVE_SYNC_EVERY_MIN`(60), `PRO_DRIVE_SYNC_PARALLEL`(2), `PRO_DRIVE_SYNC_COMPANY_PARALLEL`(1), `PRO_DRIVE_SYNC_FILES_PER_RUN`(200), `PRO_DRIVE_ARCHIVE_IDLE_DAYS`(30), `PRO_DRIVE_ARCHIVE_NOTICE_DAYS`(7), `PRO_DRIVE_ARCHIVE_GRACE_DAYS`(30).
+- 설정: `PRO_DRIVE_SYNC`(on), `PRO_DRIVE_SYNC_EVERY_MIN`(60), `PRO_DRIVE_SYNC_PARALLEL`(2), `PRO_DRIVE_SYNC_COMPANY_PARALLEL`(1), `PRO_DRIVE_SYNC_FILES_PER_RUN`(200), `PRO_DRIVE_ARCHIVE_IDLE_DAYS`(30), `PRO_DRIVE_ARCHIVE_NOTICE_DAYS`(7), `PRO_DRIVE_ARCHIVE_GRACE_DAYS`(30), `PRO_DRIVE_OPENED_HOURS`(24), `PRO_DRIVE_SYNC_TICK_SEC`(60), `PRO_DRIVE_SYNC_DAILY_HOURS`(24). `server/.env.example` · `install/.env.example` · `install/docker-compose.yml` · `install/README.md` 표.
 - 배포: 서비스 · 파드 변화 없음. 일꾼은 기존 Lite 서버 안(design 결정 5).
 
 ## 범위 밖
@@ -47,10 +47,10 @@
 
 ## 확인할 것 · 위임 판단
 
-- (사용자가 정할 것 Q1) 누구의 드라이브 — 추천: 켠 사람 자신의 연결 · 내 드라이브의 새 폴더. 서버 사본을 지우는 아카이브는 그 Google 계정이 회사 Workspace 계정일 때만(개인 Gmail 이면 맞추기만 — 검증 물을 것 1 의 보기를 합침, design 결정 2).
-- (사용자가 정할 것 Q2) 방향 — 추천: 서버 → 드라이브 한 방향, 드라이브 편집은 덮지 않고 보여 줌(design 결정 3).
-- (사용자가 정할 것 Q3) 「끝났다」의 기준과 서버 삭제 확인 — 추천: 켤 때 한 번 허락, 30일 변화 없으면 7일 전 알림 뒤 저절로, 유예 30일 · 되살리기(design 결정 8 · 9).
-- (사용자가 정할 것 Q4) 저절로 맞추는 주기 기본값 — 추천: 60분, 바뀐 프로젝트만 드라이브 호출(design 결정 6).
+- (사용자 결정 2026-12-10(오케스트레이터가 채팅에서 물어 전달 — 사용자가 고른 보기, 사용자 원문 아님) Q1 가) 누구의 드라이브 — 켠 사람 자신의 연결 · 내 드라이브의 새 폴더. 서버 사본을 지우는 아카이브는 그 Google 계정이 회사 Workspace 계정일 때만(개인 Gmail 이면 맞추기만 — 검증 물을 것 1 의 보기를 합침, design 결정 2).
+- (사용자 결정 2026-12-10 Q2 가, 같은 전달) 방향 — 서버 → 드라이브 한 방향, 드라이브 편집은 덮지 않고 보여 줌(design 결정 3).
+- (사용자 결정 2026-12-10 Q3 가, 같은 전달) 「끝났다」의 기준과 서버 삭제 확인 — 켤 때 한 번 허락, 30일 변화 없으면 7일 전 알림 뒤 저절로, 유예 30일 · 되살리기(design 결정 8 · 9).
+- (사용자 결정 2026-12-10 Q4 가, 같은 전달) 저절로 맞추는 주기 기본값 — 60분, 바뀐 프로젝트만 드라이브 호출(design 결정 6).
 - (위임 판단) 원천은 산출물 카드 목록이 아니라 전용 폴더 main 전체다. 아카이브가 폴더째 지우므로 카드 없는 파일도 드라이브에 있어야 한다(design 결정 1).
 - (위임 판단) 켜고 끄기 · 아카이브 허락 · 직접 아카이브는 주인만, 「지금 동기화」 · 열기는 프로젝트의 사람 모두. 동기화는 늘 켠 사람의 연결로 한다(GitHub 동기화와 같은 규칙).
 - (위임 판단) 서버에서 지운 파일의 드라이브 사본은 드라이브 휴지통으로(영구 삭제 아님). 동기화를 끄거나 프로젝트를 영구 삭제해도 드라이브 폴더는 지우지 않는다.
