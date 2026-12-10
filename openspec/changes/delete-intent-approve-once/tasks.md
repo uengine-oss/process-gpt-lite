@@ -27,4 +27,4 @@
 - [x] 4.2 통합: 대역 노트 서비스(확인 창) — 첫 카드 → 나머지 · 다음 달 묻지 않음
 - [x] 4.3 e2e F-DIA-00~05(PC 1280 · 휴대폰 390 · 밤) · 사진 · e2e/README §164 · CHANGELOG
 - [x] 4.4 spec-check 2차(구현에 맞춘 스펙 · design) · `openspec validate --strict`
-- [ ] 4.5 데모 · 구현 설명 영상 · record.md 「영상」 · 초안 PR → 준비 → 검수 요청
+- [x] 4.5 데모 · 구현 설명 영상 · record.md 「영상」 · 초안 PR → 준비 → 검수 요청

@@ -993,8 +993,9 @@ test('BI-U-30 둘 다 답하지 않으면 셋째로 묻지 않는다 — 의도 
   let c = cardsOf()
   const task = ADD()
   assert.equal(await gate(task, at('add_2\n소스 추가', 'notebooklm.google.com'), j, c, { gate: FRONT }), null)
-  assert.deepEqual(j.calls.map((x) => [x.checked, x.model, x.ms]), [[false, FRONT, BR.GATE_JUDGE_MS], [false, '', BR.EFFECT_JUDGE_MS], [true, FRONT, BR.GATE_JUDGE_MS]],
-    '셋째로 같은 질문을 묻지 않고 의도 판정 한 번(앞단 모델, 스키마로 묻는 모델이라 8초 한도)')
+  // (the intent question's own wait — INTENT_JUDGE_MS, 15 s: 2026-12-10 delete-intent-approve-once, the real front model answered in 7–9 s at 1,900 tokens)
+  assert.deepEqual(j.calls.map((x) => [x.checked, x.model, x.ms]), [[false, FRONT, BR.GATE_JUDGE_MS], [false, '', BR.EFFECT_JUDGE_MS], [true, FRONT, BR.INTENT_JUDGE_MS]],
+    '셋째로 같은 질문을 묻지 않고 의도 판정 한 번(앞단 모델, 의도 판정의 기다림)')
   assert.deepEqual([task.stats.effects.at(-1).decision, task.stats.effects.at(-1).fallback], ['intent', 'fast'])
   // nothing of theirs covers it (no words, no rule, no plan): the card says the check did not answer — after two tries, not three
   j = byModel({ front: new Error('judge took over 8000 ms'), fast: new Error('judge took over 15000 ms') })
@@ -1166,7 +1167,7 @@ test('BI-U-36 「보기만」의 말: 메뉴 · 고르는 목록 열기(그 안�
     assert.match(l, /download/)
     assert.match(l, /Nothing is created, changed, sent or removed/)
   }
-  assert.match(BR.INTENT_OPTIONS.find((o) => o.key === 'confirm').label, /under a pick or under their approval on its card/)
+  assert.match(BR.INTENT_OPTIONS.find((o) => o.key === 'confirm').label, /under a pick, under their approval on its card, or as within what they asked for or approved before/)
 })
 
 const HABIT = { site: 'notebooklm.google.com', text: '노트북 한도에 걸리면 소스가 0개인 빈 노트북을 지우고 새 노트북을 만든다' }

@@ -287,3 +287,26 @@ test('DIA-U-20 「다음부터 묻지 않기」는 내 항목 지우기에만 �
   assert.equal(c.list[0].remember, '')
   assert.match(BR.INTENT_OPTIONS.find((o) => o.key === 'by_approval').label, /never covers cancelling/)
 })
+
+test('DIA-U-21 기억 · 말로 카드 없이 지운 노트의 바로 다음 확인 창에는 「확인」 보기 — 그 사이에 다른 누름이 끼면 없다 · 의도 판정의 토큰 한도와 기다림은 따로', async () => {
+  const lines = [{ site: HOST, line: 'notes.localhost에서 「삭제 · 견적 비교(8월)」을(를) 누를까요?' }]
+  const task = chat(); const j = judge((keys) => (keys.includes('confirm') ? { confirm: 0.92, outside: 0.03 } : { by_approval: 0.9, outside: 0.03 })); const c = cardsFor(task)
+  assert.equal(await gate(task, press('삭제 · 설비 점검 정리(9월)', '설비 점검 정리(9월) 오래된 노트'), { j, c, allows: lines }), null)
+  assert.equal(await gate(task, press('삭제', '「설비 점검 정리(9월)」 노트를 영구적으로 삭제할까요? 취소 삭제'), { j, c, allows: lines }), null)
+  const last = j.intents().at(-1)
+  assert.ok(last.keys.includes('confirm'), `${last.keys}`)
+  assert.match(last.state, /The action just done under a pick \(it went on as within what they asked for or approved before\)/)
+  assert.equal(task.stats.effects.at(-1).by, 'confirm')
+  assert.equal(c.list.length, 0)
+  // another press between: no confirm offered
+  const t2 = chat(); const j2 = judge((keys) => ({ by_approval: 0.9, outside: 0.03 }))
+  await gate(t2, press('삭제 · 설비 점검 정리(9월)', '설비 점검 정리(9월) 오래된 노트'), { j: j2, c: cardsFor(t2), allows: lines })
+  await gate(t2, press('내려받기 · 견적 비교(8월)', OLD), { j: j2, c: cardsFor(t2), allows: lines })
+  await gate(t2, press('삭제', '「설비 점검 정리(9월)」 노트를 영구적으로 삭제할까요? 취소 삭제'), { j: j2, c: cardsFor(t2), allows: lines })
+  assert.equal(j2.intents().at(-1).keys.includes('confirm'), false)
+  // the intent question's own budget (under 2,048) and wait
+  assert.ok(BR.INTENT_TOKENS > 1000 && BR.INTENT_TOKENS < 2048)
+  const seen = []
+  await BR.readIntent(press('삭제', 'x'), BR.intentOf(chat(), { host: HOST }), { ask: async (x) => { seen.push(x); return { probabilities: { outside: 1 }, via: 'test' } }, keys: ['outside'] })
+  assert.equal(seen[0].tokens, BR.INTENT_TOKENS)
+})
