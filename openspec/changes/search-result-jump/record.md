@@ -27,3 +27,11 @@
 - LIKE escape 도우미를 공용 도우미 하나로 통합하기(`lib/folders/refs.js` · `lib/ontology/classic.js` · `lib/search.js`).
 - 메시지가 아주 많은 사용자가 늘면 검색에 글자 색인(pg_trgm) 도입.
 - 검증 · 2026-12-10 13:27 · 단계 A+B · 통과 (verify.md)
+
+## 영상
+
+- 데모(고치기 전 · 고친 뒤): https://youtu.be/3TZAeVqmbAg (1:01, 일부 공개) — 휴대폰 390 에서 고치기 전 코드(base `aea5e41f` 빌드)는 「초밥」으로 찾아 두 달 전 결과를 누르면 검색 창만 닫히고 채팅 맨 아래 그대로 → 고친 코드는 검색 창이 위에 붙고 찾은 낱말 표시, 결과를 누르면 그 메시지가 가운데에 강조되고 찾기 띠 「3개 중 3」 → ↓ 두 번으로 「3개 중 1」 → PC 에서 프로젝트 「가나정밀 송년회」의 메시지 → 그 주제가 열리고 「1개 중 1」. 녹화 중 단언(`rec/run.json` seen)이 모두 기대대로였다. 모델 · 에이전트는 부르지 않았고 대화는 DB 에 미리 넣었다(나레이션 첫 절과 설명에 밝힘).
+- 구현 설명: https://youtu.be/ygSSfoeYSNU (3:25, 일부 공개) — 문제(녹화 상황을 그림으로 다시 그림 · 사용자 녹화 화면은 쓰지 않음) → 원인(재현 F-SRJ-00 · 결과 종류별) → 구성도(새로 만든 searchJump.js · FindBar.vue, 고친 검색 창 · 채팅 칸 · 화면 상태 · viewport.js · lib/search.js) → 판단 순서와 찾기 띠 → 새로 정한 것 · 브리프와 달라진 것 · 구현 중 고친 것 표 → 실제 화면(F-SRJ 사진 PC · 휴대폰 · 밤 · 영어) → 시험 · 시험하지 않은 것 → 맺음. 나레이션은 codex astra 윤문, 안치윤 목소리.
+- 원본 폴더: `pgpt-pro/demo/product/search-jump-demo-ko/`(record.mjs · sections.json · cut.json · upload.json · NOTES.md) · 구현 설명 `pgpt-pro/demo/explain/`(slug `search-jump-ko`, 업로드 폴더 `pgpt-pro/demo/product/search-jump-explain-ko/`)
+- 시험 사진: `openspec/specs/chat-search/e2e/results/f-srj-*.png` 16장 · 데모 장면 `search-jump-demo-ko-frame-01~05.webp`
+- 데모 계정 `pro-rt-search-jump-a@uengine.org` · 회사 `search-jump-demo` 의 행은 녹화 끝에 지웠다(남은 행 0 — users · auth · threads).
