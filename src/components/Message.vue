@@ -167,6 +167,13 @@ async function answerHo(action) {
 // the connected account offered and only that permission added)
 const gcBusy = ref(false)
 const gcErr = ref('')
+// 「다시 시도」 under a failed restore (server lib/driveSync.js requestRestore {again}): the project's people may ask again
+const drBusy = ref(false)
+const drErr = ref('')
+async function retryRestore() {
+  drBusy.value = true; drErr.value = ''
+  try { await api(`/threads/${props.msg.thread_id}/drive-sync/restore`, { method: 'POST', body: { again: props.msg.id } }) } catch (e) { drErr.value = e.message; drBusy.value = false }
+}
 async function connectGoogle() {
   gcBusy.value = true
   gcErr.value = ''
@@ -703,6 +710,12 @@ onMounted(async () => {
         <Icon :name="chipIcon[c.icon] || 'refresh'" :size="16" /> <span class="ct">{{ c.text }}</span> <span class="cgo">Google</span>
       </button>
       <small v-if="gcErr" class="aerr">{{ gcErr }}</small>
+    </span>
+    <!-- 드라이브에서 되받기 실패(server lib/driveSync.js beforeTurn): the reason and 「다시 시도」 — the restore again; the room says when it is back -->
+    <span v-else-if="msg.kind === 'chip' && c.go === 'drive-restore'" class="gcwrap" data-test="drive-restore-chip">
+      <span class="chip"><Icon name="alert" :size="16" /> <span class="ct" data-no-i18n>{{ c.text }}</span></span>
+      <button class="chip link press" data-test="drive-restore-retry" :disabled="drBusy" @click="retryRestore"><Icon name="refresh" :size="16" /> <span class="cgo">{{ drBusy ? '되받는 중…' : '다시 시도' }}</span></button>
+      <small v-if="drErr" class="aerr">{{ drErr }}</small>
     </span>
     <!-- 포크하기(server lib/projectForks.js): 「…님이 작업본을 만들었어요」 in the project's room opens that working copy's sub-room -->
     <button v-else-if="msg.kind === 'chip' && c.forkMade?.conv" class="chip link press" data-test="fork-made-chip" :data-conv="c.forkMade.conv" @click="router.push(topicPath(msg.thread_id, c.forkMade.conv))">

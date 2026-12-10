@@ -77,18 +77,19 @@ export async function googleExchange(code, verifier, { client, redirectUri }) {
 
 export async function googleAccessToken(userId) {
   const sec = await getSecret(userId, 'oauth', config.google.vaultSite)
-  if (!sec) throw new Error('google not connected')
+  // (code: what lib/driveSync.js tells by — never the words)
+  if (!sec) throw Object.assign(new Error('google not connected'), { code: 'google_not_connected' })
   if (sec.expires_at > Date.now() + 60000) return sec.access_token
   // refreshed with the client that issued it, in the tenant it was connected in
   const client = await clientById(sec.tenant || config.tenantId, sec.client_id)
-  if (!client) throw new Error(L('Google 연결에 쓰던 클라이언트가 바뀌었어요. 메일을 다시 연결해 주세요.', 'The Google client this connection used has changed. Please connect your mail again.'))
+  if (!client) throw Object.assign(new Error(L('Google 연결에 쓰던 클라이언트가 바뀌었어요. 메일을 다시 연결해 주세요.', 'The Google client this connection used has changed. Please connect your mail again.')), { code: 'google_expired' })
   const res = await fetch(config.google.tokenUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: client.clientId, client_secret: client.clientSecret, refresh_token: sec.refresh_token, grant_type: 'refresh_token' }),
   })
   const tok = await res.json().catch(() => ({}))
-  if (!res.ok || !tok.access_token) throw new Error(L('Google 연결이 만료됐어요. 메일을 다시 연결해 주세요.', 'The Google connection has expired. Please connect your mail again.'))
+  if (!res.ok || !tok.access_token) throw Object.assign(new Error(L('Google 연결이 만료됐어요. 메일을 다시 연결해 주세요.', 'The Google connection has expired. Please connect your mail again.')), { code: 'google_expired' })
   const { id, site, ...saved } = sec
   await putItem(userId, 'oauth', config.google.vaultSite, { ...saved, access_token: tok.access_token, expires_at: Date.now() + tok.expires_in * 1000 }, { actor: 'mail' })
   return tok.access_token

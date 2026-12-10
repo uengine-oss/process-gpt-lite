@@ -1,5 +1,6 @@
 // Turn orchestration. A quick routing call picks what the turn needs; general work is
 // delegated to process-gpt's deepagents (/chat/stream) and streamed back verbatim.
+import * as DSY from './driveSync.js'
 import { config } from '../config.js'
 import { chat } from './llm.js'
 import { q } from './supa.js'
@@ -2451,6 +2452,12 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     const keep = refer.off ? { off: true } : { refer_id: refer.refer_id, used: refer.used, requestable: refer.requestable, ...(refer.skipped ? { skipped: refer.skipped } : {}) }
     const [m] = await q(`update pro_messages set content = content || jsonb_build_object('refer', $2::jsonb) where id=$1 returning *`, [userMsgId, JSON.stringify(keep)])
     if (m) emit(user.id, 'message', m)
+  }
+  // an archived project (lib/driveSync.js — change artifacts-drive-sync): its outputs back from Drive first; when that fails the turn does not run
+  // (the room says why, with 「다시 시도」 — the person's message stays where it is)
+  if (thread?.kind === 'project' && !pin?.folder && !narrow) {
+    const gate = await DSY.beforeTurn(user, thread, { schedule: divider?.scheduleId || null }).catch((e) => { console.warn('[drive-sync] before a turn', e.message); return null })
+    if (gate?.stop) { await setThreadStatus(user.id, threadId, null); clearTimeout(idleTimer); return { text: gate.message, stopped: 'drive_restore' } }
   }
   // a project with a folder works on its own variation of it; a chat with one attached reads its main
   // (lib/folders/threadFolders.js) — not a shared folder's run room (folderTurn: its message says where)
