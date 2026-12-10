@@ -262,7 +262,7 @@ watch(done, (d) => { if (answering.value && d.has(answering.value)) answering.va
           <small class="who" data-test="local-run-conv-who">{{ person }} · {{ handOverOf(it).first ? (run.resumed ? '채팅에서 이어서 보냄' : '채팅에서 보냄') : '앞선 실행 · 채팅에서 보냄' }}</small>
           <div class="bubble" data-test="local-run-conv-words"><pre class="plain">{{ handOverOf(it).said }}</pre></div>
           <div v-if="handedMore(it)" class="think given">
-            <button type="button" class="row-btn" :aria-expanded="!!open[it.id]" data-test="local-run-conv-given" @click="toggle(it.id)"><span class="caret" :class="{ on: open[it.id] }">›</span> {{ !isHandOver(it) ? (hasRoom(it) ? '넘겨준 내용 — 프로젝트 원칙 · 규칙' : '넘겨준 내용 — 첨부한 파일') : hasRoom(it) ? '넘겨준 내용 — 프로젝트 원칙 · 규칙 · 대화 요약 · 작업 폴더 안내' : '넘겨준 내용 — 대화 요약 · 작업 폴더 안내' }}</button>
+            <button type="button" class="row-btn" :aria-expanded="!!open[it.id]" data-test="local-run-conv-given" @click="toggle(it.id)"><span class="caret" :class="{ on: open[it.id] }">›</span> {{ run.handoff ? '넘겨준 내용 — Lite 가 넘긴 일 · 지킬 것' : !isHandOver(it) ? (hasRoom(it) ? '넘겨준 내용 — 프로젝트 원칙 · 규칙' : '넘겨준 내용 — 첨부한 파일') : hasRoom(it) ? '넘겨준 내용 — 프로젝트 원칙 · 규칙 · 대화 요약 · 작업 폴더 안내' : '넘겨준 내용 — 대화 요약 · 작업 폴더 안내' }}</button>
             <pre v-if="open[it.id]" class="given-tx" data-test="local-run-conv-given-text">{{ unwrap(it.text) }}</pre>
           </div>
         </div>
@@ -276,7 +276,7 @@ watch(done, (d) => { if (answering.value && d.has(answering.value)) answering.va
           <template v-else-if="steerSaid(it)">
             <div class="bubble" data-test="local-run-conv-words"><pre class="plain">{{ steerSaid(it) }}</pre></div>
             <div class="think given">
-              <button type="button" class="row-btn" :aria-expanded="!!open[it.id]" data-test="local-run-conv-given" @click="toggle(it.id)"><span class="caret" :class="{ on: open[it.id] }">›</span> {{ hasRoom(it) ? '넘겨준 내용 — 프로젝트 원칙 · 규칙' : '넘겨준 내용 — 첨부한 파일' }}</button>
+              <button type="button" class="row-btn" :aria-expanded="!!open[it.id]" data-test="local-run-conv-given" @click="toggle(it.id)"><span class="caret" :class="{ on: open[it.id] }">›</span> {{ run.handoff ? '넘겨준 내용 — Lite 가 넘긴 일 · 지킬 것' : hasRoom(it) ? '넘겨준 내용 — 프로젝트 원칙 · 규칙' : '넘겨준 내용 — 첨부한 파일' }}</button>
               <pre v-if="open[it.id]" class="given-tx" data-test="local-run-conv-given-text">{{ unwrap(it.text) }}</pre>
             </div>
           </template>

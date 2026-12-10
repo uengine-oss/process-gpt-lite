@@ -136,6 +136,22 @@ const ROUTER_TOOLS = [
   {
     type: 'function',
     function: {
+      // 내 PC 에 맡기기 (lib/localAgents/handoff.js — change my-pc-handoff, 2026-12-09: Lite answered 「노트북 시리얼 넘버」 with 「직접 읽어 올 수는
+      // 없어요 … 그 에이전트에게 명령을 실행해 달라고 하면」 while the person's PC agent was linked). Offered only with the person's PC line in the
+      // system message (routerToolOffered pc)
+      name: 'my_pc',
+      description: "Hand the work to the CLI agent (Claude Code · Codex) on the person's OWN computer — its desktop app is linked (the [My PC] line in the system message) — when the answer needs something only that computer has: its device details (serial number, model, OS version, disk space, battery, network, installed apps), files or folders on it, the output of a command run on it; or when the work is to be done on it (install something, change a setting, write, move or delete files there). Its answer comes back into this chat. Never tell the person to run it themselves when this tool is offered. NOT for mail, calendar, Google Drive, shared folders, the web or documents in Lite — the server has those.",
+      parameters: { type: 'object', properties: {
+        goal: { type: 'string', description: 'Self-contained: what to find out or do on that computer, with any names or paths the person gave — from earlier messages too when this message refers to them' },
+        effect: { type: 'string', enum: ['read', 'change', 'delete'], description: 'read = only looks (device details, reading files, commands that change nothing); change = installs, changes a setting, writes or moves files; delete = removes files, apps or data' },
+        private_files: { type: 'boolean', description: 'true when the work needs secret or private files: keys, certificates, tokens, .env files, password or browser stores, hidden folders in the home folder' },
+        asked: { type: 'boolean', description: "delete only: true when the person's own words in this message ask for exactly this deletion" },
+        ack: { type: 'string', description: '해요체 한 문장' } }, required: ['goal', 'effect', 'ack'] },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'schedule_task',
       description: 'User wants something NEW done repeatedly or at a time (매일, 매주, 30분마다, 장중에, 내일 아침…). NOT for running a task that is already scheduled (listed in the system message) right now — that is run_schedule_now.',
       parameters: {
@@ -322,8 +338,10 @@ const ARG_EN = {
 }
 // which router tools this turn may call: panel_record only with an app open, send_mail only with scenarios on, and
 // send_to_process_map only in a project thread (the main chat's 「지도에 넣어」 stays the process agent's create / edit_map)
-export const routerToolOffered = ({ appHint = '', scenarios = false, inProject = false } = {}) => (t) => {
+// (my_pc only with the person's PC line — a desktop app linked that runs a CLI, the person's own typed words: lib/localAgents/handoff.js)
+export const routerToolOffered = ({ appHint = '', scenarios = false, inProject = false, pc = false } = {}) => (t) => {
   const name = t.function.name
+  if (name === 'my_pc') return !!pc
   if (name === 'panel_record') return !!appHint
   if (name === 'send_mail') return !!scenarios
   if (name === PM.ROUTER_TOOL.function.name) return !!inProject
@@ -731,7 +749,8 @@ export function storageNamer(files = []) {
 // its editor has the tools (lib/craftLive.js liveEditable)
 const planOpen = (o) => TP.openOf(o, !!o && (o.app !== 'ieumoffice' || liveEditable(o)))
 // skillFork: {skill} — 「내 fork 에 담을까요?」 answered 「담기」 (routes/folders.js): the words go to that skill's fork, no reading of them
-async function handleTurn({ user, session, threadId, text, context, onDelta, files, conversation, noFolder, fresh, habitId, openDoc, refs, again = false, composed = false, clientId = null, handback = null, answers = null, applying = null, skillFork = null }) {
+// noPc: words sent again with 「기본으로 다시 보내기」 from a run on the person's PC — never handed back there (change my-pc-handoff)
+async function handleTurn({ user, session, threadId, text, context, onDelta, files, conversation, noFolder, fresh, habitId, openDoc, refs, again = false, composed = false, clientId = null, handback = null, answers = null, applying = null, skillFork = null, noPc = false }) {
   const userId = user.id
   // a room this person can no longer reach (a shared project they left or were taken out of, or whose owner is off the team) gets nothing of
   // theirs — not their line, not a router's reading: a server-started turn (a handback, a queued follow-up, a habit's routine) reaches here
@@ -1261,7 +1280,10 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   }
   const { about, routed } = await TP.aboutOrRoute({
     about: () => followsResult(threadId, said.id, text).catch(() => null).then((a) => a || craftBeside()),
-    route: (signal) => TP.taskCards(threadId).then((tasks) => routeTurn({ user, session, hist, now, tasks, plan: planText, signal, attachments: files.length, inProject: project })),
+    route: (signal) => TP.taskCards(threadId).then((tasks) => routeTurn({ user, session, hist, now, tasks, plan: planText, signal, attachments: files.length, inProject: project,
+      // (the person's PC, for my_pc — only for their own typed words: not words Lite composed, a habit's, a routine's, a message run again, or
+      // words sent back from a run on that PC — lib/localAgents/handoff.js)
+      pc: pcOffered({ typed, composed, habitId, handback, again, noPc, store }) ? () => import('./localAgents/handoff.js').then((PH) => PH.routerHint(user, threadId)) : null })),
     signal: store?.turn?.abort.signal,
   })
   checkpoint(store?.turn)
@@ -1291,7 +1313,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     ? { context: { conversationId: String(conversation.id), ...(conversation.title ? { title: String(conversation.title) } : {}), action: 'continue', strategy: 'pinned', confidence: 1 } } : {}
   // (a guardrail change has no acknowledgement of its own: its card is the answer — the model's line would promise a card to someone who
   // gets none, lib/guardrailChat.js offer)
-  const ack = call.function.name === 'change_guardrail' ? null : await addMessage(userId, threadId, 'agent', 'text', { text: args.ack, ...ackTag })
+  const ack = ['change_guardrail', 'my_pc'].includes(call.function.name) ? null : await addMessage(userId, threadId, 'agent', 'text', { text: args.ack, ...ackTag })
   if (ack) onDelta?.(args.ack)
 
   switch (call.function.name) {
@@ -1467,6 +1489,22 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       })
       break
     }
+    case 'my_pc': {
+      // 내 PC 에 맡기기 (lib/localAgents/handoff.js): the work goes to the CLI on the person's own PC — at once, or after the card 「내 PC 에서
+      // 할까요?」; its own words are the answer here (the model's ack knows neither whether the PC is on nor whether a card comes)
+      TP.handler(store?.turn, { kind: 'action', label: L('내 PC', 'My PC') })
+      const GC = await import('./guardrailChat.js')
+      const own = GC.ownWords({ typed, text, composed, habitId, handback, again, againTyped: !!said?.typedBy, accepted: !!store?.accepted })
+      const conv = topicConv || (th?.kind === 'chat' && mine ? String(conversation.id) : null)
+      const PH = await import('./localAgents/handoff.js')
+      const m = await PH.handOff({ user, thread: room0, said: typed || text, saidId: said?.id || null, args, own, conv, convTitle: conversation?.title || null, tag: ackTag })
+        .catch(async (e) => {
+          console.warn('[my-pc] hand-over', e.message)
+          return addMessage(userId, threadId, 'agent', 'text', { text: L(`내 PC 에 맡기지 못했어요 — ${e.message}`, `I couldn't hand this to your PC — ${e.message}`), failed: true, ...ackTag })
+        })
+      onDelta?.(String(m?.content?.text || ''))
+      return m
+    }
     case 'add_action': {
       const [a] = await q(`insert into pro_actions(user_id,verb,text,due,prompt) values ($1,$2,$3,$4,$5) returning *`,
         [userId, args.verb, args.text, args.due || null, args.text])
@@ -1506,8 +1544,8 @@ export const routerStats = { calls: 0, fallbacks: 0, timeouts: 0, errors: 0, bad
 const routerCounts = () => `fallbacks ${routerStats.fallbacks} of ${routerStats.calls} (timeouts ${routerStats.timeouts}, errors ${routerStats.errors}, bad arguments ${routerStats.badArgs}; asked again ${routerStats.retried}, answered then ${routerStats.answeredOnRetry})`
 const isTimeout = (e) => /TimeoutError/.test(e?.name || '') || /timeout|timed out/i.test(String(e?.message || ''))
 export const TOOL_OPTIONS = () => [
-  { key: 'tool', label: L('지금 도구가 할 일이다: 예약 · 알림 · 팀원에게 알리기 · 사이트에서 하는 일(로그인 · 주문 · 신청) · 패널 기록 · 프로세스 시작 · 메일 보내기 · 이 대화로 프로젝트 시작 · 이 대화를 프로젝트로 옮기기 · 브라우저 에이전트의 회사 가드레일 바꾸기',
-    'A tool must do it now: a schedule or reminder, notifying a teammate, work on a website (signing in, ordering, applying), a panel record, starting a process, sending a mail, starting a project from this conversation, moving this conversation into a project, changing the company guardrails of the browser agent') },
+  { key: 'tool', label: L('지금 도구가 할 일이다: 예약 · 알림 · 팀원에게 알리기 · 사이트에서 하는 일(로그인 · 주문 · 신청) · 패널 기록 · 프로세스 시작 · 메일 보내기 · 이 대화로 프로젝트 시작 · 이 대화를 프로젝트로 옮기기 · 브라우저 에이전트의 회사 가드레일 바꾸기 · 내 PC 에서 하는 일(그 PC 의 장치 정보 · 파일 · 명령 결과 · 설치)',
+    'A tool must do it now: a schedule or reminder, notifying a teammate, work on a website (signing in, ordering, applying), a panel record, starting a process, sending a mail, starting a project from this conversation, moving this conversation into a project, changing the company guardrails of the browser agent, work on the person\'s own computer (its device details, files, command output, installing)') },
   { key: 'agent', label: L('에이전트가 할 일이다: 답 · 조사 · 요약 · 문서나 파일 작성', 'Work for the agent: an answer, research, a summary, writing a document or file') },
 ]
 // does this message need one of the router's tools? → {want, via: 'odds'|'structure', p?}
@@ -1523,15 +1561,17 @@ export async function toolWanted({ text, attachments = 0, judge = oddsOf }) {
 // attachments: how many files the message carries
 // plan: the project's plan as text (lib/projectNote.js noteText — '' outside a project): background; the message decides (design §4.3)
 // inProject: the turn is in a project thread (send_to_process_map is offered only there)
-export async function routeTurn({ user, session, hist, now, tasks = [], plan = '', signal, attachments = 0, inProject = false, call = chat, judge = oddsOf, limitMs = ROUTER_MS, retryMs = ROUTER_RETRY_MS }) {
+// pc: () => the person's PC line (lib/localAgents/handoff.js routerHint), or null — my_pc is offered only with a line (change my-pc-handoff)
+export async function routeTurn({ user, session, hist, now, tasks = [], plan = '', signal, attachments = 0, inProject = false, pc = null, call = chat, judge = oddsOf, limitMs = ROUTER_MS, retryMs = ROUTER_RETRY_MS }) {
   const userId = user.id
   const t0 = Date.now()
-  const [skillList, processHint, teamHint, appHint, schedHint] = await Promise.all([
+  const [skillList, processHint, teamHint, appHint, schedHint, pcHint] = await Promise.all([
     capped(skillsOf(userId, session.access_token), HINT_MS, []),
     capped(processCatalogHint(), HINT_MS, ''),
     capped(teamCatalogHint(userId), HINT_MS, ''),
     capped(panelAppHint(user), HINT_MS, ''),
     capped(scheduleCatalogHint(userId), HINT_MS, ''),
+    pc ? capped(Promise.resolve().then(pc), HINT_MS, '') : '',
   ])
   const skillHint = skillList.length ? `\n${L('사용 가능한 스킬(주기 작업에 쓸 수 있음)', 'Available skills (usable for recurring tasks)')}: ${skillList.map((k) => `${k.name} — ${k.description.slice(0, 80)}`).join(' / ')}` : ''
   // the browser skills, the same way: name and description only (lib/browserSkills.js — a body is read when a task uses it)
@@ -1553,11 +1593,11 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
       maxTokens: 1500, timeoutMs: ms, signal,
       // with no apps to name, a small router model still reaches for panel_record ("'문서 작성' 패널을 찾지 못했어요")
       // (send_mail is the demo scenarios' — the demo outbox, config.scenarios; off, a mail request goes where it went before them)
-      tools: routerTools(ROUTER_TOOLS.filter(routerToolOffered({ appHint, scenarios: config.scenarios, inProject }))),
+      tools: routerTools(ROUTER_TOOLS.filter(routerToolOffered({ appHint, scenarios: config.scenarios, inProject, pc: !!pcHint }))),
       messages: [
         { role: 'system', content: isEn()
-          ? PERSONA_EN.replace('{now}', now) + skillHint + browserHint + processHint + teamHint + appHint + schedHint + taskHint + planHint + '\nCall a tool only when a specific tool is needed; for any other question, document writing, analysis or work, answer with the single word "DELEGATE" and no tool.'
-          : PERSONA.replace('{now}', now) + skillHint + browserHint + processHint + teamHint + appHint + schedHint + taskHint + planHint + '\n특정 도구가 필요할 때만 도구를 호출하고, 그 외 질문·문서작성·분석·업무 처리는 도구 없이 "DELEGATE" 한 단어만 답해.' },
+          ? PERSONA_EN.replace('{now}', now) + skillHint + browserHint + processHint + teamHint + appHint + schedHint + (pcHint || '') + taskHint + planHint + '\nCall a tool only when a specific tool is needed; for any other question, document writing, analysis or work, answer with the single word "DELEGATE" and no tool.'
+          : PERSONA.replace('{now}', now) + skillHint + browserHint + processHint + teamHint + appHint + schedHint + (pcHint || '') + taskHint + planHint + '\n특정 도구가 필요할 때만 도구를 호출하고, 그 외 질문·문서작성·분석·업무 처리는 도구 없이 "DELEGATE" 한 단어만 답해.' },
         ...(plan ? [...hist.slice(-8, -1), { role: 'user', content: plan }, ...hist.slice(-1)] : hist.slice(-8)),
       ],
     })
@@ -1600,6 +1640,11 @@ async function scheduleCatalogHint(userId) {
   return L(`\n내 예약 작업(지금 한 번 실행은 run_schedule_now, 새 예약이 아님): ${items}`, `\nMy scheduled tasks (run one now with run_schedule_now, not a new schedule): ${items}`)
 }
 
+// Whether my_pc may be offered in this turn (change my-pc-handoff): the person's own typed words — not words Lite composed, a habit's, a
+// handback's, a routine done without asking, a message run again, one a card's choice accepted, nor words sent back from a run on their PC
+export function pcOffered({ typed = '', composed = false, habitId = null, handback = null, again = false, noPc = false, store = null } = {}) {
+  return !!String(typed || '').trim() && !composed && !habitId && !handback && !again && !noPc && !store?.auto && !store?.accepted
+}
 // The person's own typed message of this turn ({msgId, said}) — not words Lite composed, a habit's, a handback's, a routine done without
 // asking, a message run again or one of files only (store.typed: their words as typed). null otherwise
 export function typedBy(st) {

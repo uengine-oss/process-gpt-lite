@@ -1,6 +1,6 @@
 # ADR: 내 PC 에서만 알 수 있는 일은 기본 에이전트가 그 사람의 PC 의 CLI 에 넘겨 답한다 — 읽기는 자동, 바꾸는 일은 카드
 
-- 상태: 초안 · 2026-12-10 (구현 전 — spec-check 뒤 구현하고, 구현에 맞춰 다시 고친다)
+- 상태: 구현 완료(검수 대기) · 2026-12-10 — 검증 4차 통과 뒤 구현, 이 문서를 구현에 맞췄다
 - 근거: 사용자가 붙여 넣은 Lite 답(2026-12-09)과 「내 pc 시리얼 넘버 확인했나?」(2026-12-10) — proposal.md 「요청」. 위임 판단: 「읽기 전용은 자동, PC 를 바꾸는 일은 카드」(proposal 「확인할 것 · 위임 판단」)
 - 스펙: `local-agents` ADDED 「내 PC 에서만 알 수 있는 일은 기본 에이전트가 그 사람의 PC 의 CLI 에 넘겨 답한다」
 - 겹치는 change: `delete-intent-approve-once`(작업 트리 process-gpt-lite-delete-intent-approve-once, main 에 아직 없음) — 아래 결정 4 · record.md 「겹침」
@@ -130,7 +130,7 @@ flowchart TD
 
 ### 6. 카드 「내 PC 에서 할까요?」 — 메시지 kind `pc_handoff`
 
-내용은 `{ state: 'pending' | 'starting' | 'started' | 'declined' | 'expired' | 'gone', effect, private, goal, said, agent, label, device, online, conv?, jobId? }` 이다.
+내용은 `{ state: 'pending' | 'starting' | 'started' | 'declined' | 'expired' | 'gone' | 'failed', effect, private, goal, said, agent, label, device, online, conv?, jobId? }` 이다.
 - 답하는 주소: `POST /api/local-agents/handoffs/:msgId { choice: 'go' | 'no' }` (`server/routes/localAgents.js`).
 - 카드를 받은 사람만 답한다. 그 방이 그 사람의 것이 아니거나 카드의 사람이 아니면 404 다.
 - 한 번만 답한다. `update pro_messages … where content->>'state'='pending' returning` 으로 잡는다. 여러 서버 · 두 기기에서 동시에 눌러도 하나만 통과하고, 나머지는 409 다.
@@ -166,6 +166,21 @@ flowchart TD
 - 가리지 않는 곳: 실시간 터미널 바이트(그 사람의 PC 화면을 그 사람에게만 그대로 보여 준다 — 조각마다 끊겨 와서 형식이 둘로 나뉠 수 있고, 남지 않는다), CLI 가 첫 메시지 전에 기다리는 화면을 판정 모델에 보내는 줄(`startWait.js` — CLI 가 아무것도 읽기 전이다).
 - 사람이 고른 「내 PC」 대화의 답 · 대화는 바꾸지 않는다(그 사람이 고른 CLI 와의 대화다).
 - 넘긴 실행의 카드 · 터미널 · 대화는 그 사람만 본다. 넘긴 실행은 늘 「내 PC 에이전트 작업」 폴더(mode personal)에서 돌아 `chat.canSee` 가 보낸 사람만 허락한다 — 프로젝트 방의 다른 사람에게도 보이지 않는다.
+
+## 결과 (구현)
+
+| 곳 | 바뀐 것 |
+|---|---|
+| `server/lib/localAgents/handoff.js` (새) | pcFor · routerHint · decide · handoverWords · handOff · confirm · 카드 상한(10) · 기한(24시간) |
+| `server/lib/agent.js` | ROUTER_TOOLS `my_pc` · `routerToolOffered({ pc })` · `pcOffered` · routeTurn 의 PC 한 줄(`pc`) · TOOL_OPTIONS · handleTurn `noPc` · 처리기 `case 'my_pc'`(모델의 ack 대신 서버의 말) |
+| `server/lib/localAgents/chat.js` | `send({ handoff })` → `sendRun`(받은 메시지 · 열쇠 `…#pc` · 내 폴더 · 방의 부분 없음), prepare · carryOver 의 넘기기 갈래, answer 의 가리기 · `localAgent.handoff/device`, cardOf `handoff`, 종류 `open` 의 `{ mask }` · 끝날 때 남기는 화면 가리기 |
+| `server/lib/localAgents/relay.js` | 세션 `mask` — tx 항목의 글을 가려서 받음 |
+| `server/lib/folders/secrets.js` | `maskShapes` — SHAPES 전부(block · check) + PEM 블록 통째로 |
+| `server/routes/localAgents.js` · `server/index.js` | `POST /local-agents/handoffs/:msgId` · 요청 본문 `noPc` |
+| `skills/process-discovery/prompts/local-handoff.md` (새) | 넘김 글(말 · 할 일 · 지킬 것 · 답의 「확인한 곳」) |
+| `src/components/PcHandoffCard.vue` (새) · `Message.vue` · `LocalRunCard.vue` · `src/stores/app.js` · `src/i18n/ko-en.json` | 카드 · 넘긴 답의 표시 · 실행 카드 「Lite 가 넘긴 일」 · 「기본으로 다시 보내기」의 `noPc` · 영어 사전 |
+
+설계와 달라진 것: 카드 상태에 `failed`(누른 뒤 넘기지 못함 — 까닭을 카드에)가 더해졌다. 그 밖은 결정 1~11 그대로다.
 
 ## 고르지 않은 안
 

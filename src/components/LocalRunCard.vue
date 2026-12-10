@@ -174,7 +174,8 @@ async function fallback() {
   busy.value = 'fallback'; said.value = ''
   try {
     const res = await api(`/local-agents/jobs/${encodeURIComponent(r.value.jobId)}/fallback`, { method: 'POST' })
-    if (res.text && res.threadId) app.send(res.text, res.threadId, undefined, undefined, { agent: 'default' })
+    // (never handed back to the PC — noPc: server lib/localAgents/handoff.js, change my-pc-handoff)
+    if (res.text && res.threadId) app.send(res.text, res.threadId, undefined, undefined, { agent: 'default', noPc: true })
     said.value = '기본 에이전트에게 다시 보냈어요'
   } catch (e) { said.value = e.message } finally { busy.value = '' }
 }
@@ -192,7 +193,7 @@ async function delegate() {
       <span class="ic"><Icon name="panel" :size="15" /></span>
       <div class="ttl">
         <b>{{ r.label }} <small data-test="local-run-who">· {{ who }}</small></b>
-        <small v-if="r.chat" data-test="local-run-where"><template v-if="r.folder">{{ r.folder.mode === 'project' ? '프로젝트 폴더' : '내 폴더' }} 「{{ r.folder.name }}」</template><template v-else>이 대화</template><template v-if="elapsed"> · <span data-test="local-run-elapsed">{{ elapsed }}</span></template></small>
+        <small v-if="r.chat" data-test="local-run-where"><template v-if="r.handoff"><span data-test="local-run-handoff">Lite 가 넘긴 일</span> · </template><template v-if="r.folder">{{ r.folder.mode === 'project' ? '프로젝트 폴더' : '내 폴더' }} 「{{ r.folder.name }}」</template><template v-else>이 대화</template><template v-if="elapsed"> · <span data-test="local-run-elapsed">{{ elapsed }}</span></template></small>
         <small v-else>「{{ r.activity }}」 단계<template v-if="r.mode === 'draft'"> · 초안</template><template v-if="elapsed"> · <span data-test="local-run-elapsed">{{ elapsed }}</span></template></small>
       </div>
       <span class="pill" data-test="local-run-state">{{ pill }}</span>
