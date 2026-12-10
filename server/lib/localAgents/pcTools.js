@@ -25,6 +25,7 @@ import { emit } from '../bus.js'
 import { L, withLang, langOf } from '../lang.js'
 import * as H from './hub.js'
 import { skillName } from '../skills.js'
+import { skillLimits, overText } from '../folders/secrets.js'
 // (a failure says what failed, never where on the server — the folder screen's own rule: the folders' roots, then any path, by its name)
 const hidePaths = async (m) => (await import('../../routes/folders.js')).hidePaths(m)
 
@@ -34,9 +35,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const TOKEN_MINUTES = 90
 export const PROPOSAL_MINUTES = 60
 export const PENDING_MAX = 10
-// a skill's size (the desktop's runner/tools.js — the same)
-export const SKILL_MAX_FILES = 300
-export const SKILL_MAX_BYTES = 8 * 1024 * 1024
+// a skill's size: no limit of its own — one upload's limits (folders/secrets.js skillLimits — openspec/changes/skill-size-no-limit); the
+// skills of a person that wait for their card (and the bodies on their way here) together, the same bytes at most (pending_too_big)
 const KINDS = ['skill', 'folder']
 const CONTROL = ['gitignore', 'gitattributes', 'gitmodules', 'lfsconfig']
 const clean = (s, n = 200) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n)
@@ -168,6 +168,26 @@ export function startSweeper(forEachTenant, { everyMs = 10 * 60_000 } = {}) {
   sweeper.unref?.()
   run()
 }
+// The room left for one more skill proposal of this person: one upload's bytes, less what their proposals that are not over hold on the
+// server (the rows — the same on every app server) and what this server is taking from them now or holds in their queue. size: the body's
+// Content-Length (null: not said — it is read within what is left). → {left, release()} (release once the body is done with) · 413
+// pending_too_big, before any of the body is read
+const taking = new Map()    // tenant:person → bytes on their way here (being read, or waiting their turn)
+export const pendingText = (max = skillLimits().bytes) => L(`확인을 기다리는 스킬 제안이 모두 합쳐 ${Math.round(max / 1048576)} MB를 넘어요 — 사용자에게 채팅의 카드에서 등록하거나 그만두게 한 뒤 다시 요청해 주세요.`,
+  `The skill proposals waiting for the person are over ${Math.round(max / 1048576)} MB together — ask them to register or drop the cards in the chat first, then call again.`)
+export async function holdRoom(ctx, size = null) {
+  await sweep(ctx.user.id)
+  const max = skillLimits().bytes
+  const k = `${T()}:${ctx.user.id}`
+  const [{ n }] = await q(`select coalesce(sum(coalesce((summary->>'bytes')::bigint, 0)), 0)::bigint as n from pro_pc_proposals
+                           where tenant_id=$1 and user_id=$2 and kind='skill' and state in ('pending', 'working')`, [T(), ctx.user.id])
+  const left = max - Number(n) - (taking.get(k) || 0)
+  const want = Number.isFinite(size) && size > 0 ? size : 0
+  if (left <= 0 || want > left) throw err(413, pendingText(), 'pending_too_big')
+  taking.set(k, (taking.get(k) || 0) + want)
+  let held = true
+  return { left, release: () => { if (!held) return; held = false; const v = (taking.get(k) || 0) - want; if (v > 0) taking.set(k, v); else taking.delete(k) } }
+}
 async function limit(ctx) {
   await sweep(ctx.user.id)
   const [{ n }] = await q(`select count(*)::int as n from pro_pc_proposals where tenant_id=$1 and user_id=$2 and state='pending'`, [T(), ctx.user.id])
@@ -201,7 +221,8 @@ async function noteCard(row) {
 // .gitmodules · .lfsconfig) are only left out — the skill's folder here is the server's own repository.
 export async function checkSkillFiles(list) {
   const SEC = await import('../folders/secrets.js')
-  if (list.length > SKILL_MAX_FILES) throw err(413, L(`스킬로 올리기에는 파일이 너무 많아요(${SKILL_MAX_FILES}개까지).`, `Too many files for a skill (${SKILL_MAX_FILES} at most).`), 'too_many')
+  const max = skillLimits()
+  if (list.length > max.files) throw err(413, overText(max), 'too_many')
   const files = []
   const seen = new Set()
   let bytes = 0
@@ -213,7 +234,7 @@ export async function checkSkillFiles(list) {
     seen.add(rel.toLowerCase())
     const buf = Buffer.isBuffer(f?.buf) ? f.buf : Buffer.alloc(0)
     bytes += buf.length
-    if (bytes > SKILL_MAX_BYTES) throw err(413, L('스킬로 올리기에는 너무 커요(8 MB까지).', 'Too big for a skill (8 MB at most).'), 'too_big')
+    if (bytes > max.bytes) throw err(413, overText(max), 'too_big')
     // (looked at again here: a secret's name, a key of a sure shape — the app or the page should have left them out)
     const why = SEC.refusalOf(rel, buf)
     if (why && CONTROL.includes(why.reason)) { dropped.push(rel); continue }
@@ -227,9 +248,11 @@ export async function checkSkillFiles(list) {
   return { files, bytes, dropped }
 }
 
-// POST /api/local-agents/tools/skills/propose {name, description, scope, source:{where, label}, files:[{path, size, data}], summary}
-export async function proposeSkill(ctx, body = {}) { return oneAtATime(ctx.user.id, () => proposeSkillNow(ctx, body)) }
-async function proposeSkillNow(ctx, body) {
+// POST /api/local-agents/tools/skills/propose {name, description, scope, source:{where, label}, files:[{path, size, data}], summary} — or the
+// same as a batch (the folder upload's own form: meta {name, description, scope, source, summary}, items [{path, buf}] — a desktop told
+// skillBatch). One person's proposals go one at a time, as they come.
+export async function proposeSkill(ctx, body = {}, items = null) { return oneAtATime(ctx.user.id, () => proposeSkillNow(ctx, body, items)) }
+async function proposeSkillNow(ctx, body, items) {
   await limit(ctx)
   const SK = await import('../folders/skills.js')
   const KIT = await import('../folders/kit.js')
@@ -237,9 +260,9 @@ async function proposeSkillNow(ctx, body) {
   const name = skillName(body.name)
   if (!name) throw err(400, L('스킬 이름은 글자 · 숫자 · - · _ 로 64자까지 쓸 수 있어요 — 사용자에게 이름을 물어보고 name 에 넣어 다시 요청해 주세요.', 'A skill name is letters, digits, - and _, 64 at most — ask the person for a name and call again with name.'), 'bad_name')
   if (await SK.visibility(name)) throw err(409, L(`「${name}」라는 스킬이 이미 있어요 — 사용자에게 다른 이름을 물어보고 name 에 넣어 다시 요청해 주세요.`, `A skill named "${name}" already exists — ask the person for another name and call again with name.`), 'name_taken')
-  const list = Array.isArray(body.files) ? body.files : []
-  if (list.length > SKILL_MAX_FILES) throw err(413, L(`스킬로 올리기에는 파일이 너무 많아요(${SKILL_MAX_FILES}개까지).`, `Too many files for a skill (${SKILL_MAX_FILES} at most).`), 'too_many')
-  const { files, bytes, dropped } = await checkSkillFiles(list.map((f) => ({ path: f?.path, buf: Buffer.from(String(f?.data || ''), 'base64') })))
+  const list = items || (Array.isArray(body.files) ? body.files : [])
+  if (list.length > skillLimits().files) throw err(413, overText(), 'too_many')
+  const { files, bytes, dropped } = await checkSkillFiles(items || list.map((f) => ({ path: f?.path, buf: Buffer.from(String(f?.data || ''), 'base64') })))
   const md = files.find((f) => f.path === 'SKILL.md')
   if (!md) throw err(400, L('맨 위에 SKILL.md 가 없어서 스킬이 아니에요.', 'There is no SKILL.md at the top, so it is not a skill.'), 'no_skill_md')
   // what would run on the computer of whoever uses it, and what the skill says it is — read here from its SKILL.md
@@ -410,11 +433,12 @@ export async function register(user, id, { scope = 'mine', confirm, companyOk = 
   }
   let visibility = 'private'
   let shareError = null
+  let shareCode = null
   if (company) {
-    try { await SK.share(folder, user, jwt); visibility = 'tenant' } catch (e) { shareError = clean(await hidePaths(e.message), 200); console.warn(`[pc-tools] share ${row.id.slice(0, 8)}: ${e.message}`) }
+    try { await SK.share(folder, user, jwt); visibility = 'tenant' } catch (e) { shareError = clean(await hidePaths(e.message), 240); shareCode = e.code || null; console.warn(`[pc-tools] share ${row.id.slice(0, 8)}: ${e.message}`) }
   }
   await unstage(row.id)
-  const done = await setState(row, ['working'], { state: 'done', result: { slug: folder.slug, name: want, visibility, ...(shareError ? { shareError } : {}) } })
+  const done = await setState(row, ['working'], { state: 'done', result: { slug: folder.slug, name: want, visibility, ...(shareError ? { shareError, ...(shareCode ? { shareCode } : {}) } : {}) } })
   emit(String(user.id), 'folders', { slug: folder.slug })
   console.log(`[pc-tools] skill '${want}' registered (${visibility}) user=${String(user.id).slice(0, 8)}`)
   return viewOf(user, done || row)
@@ -499,6 +523,7 @@ export async function drop(user, id) {
 // it — its own judgement of what they asked)
 export function forRun(job, link) {
   if (!link?.caps?.liteTools) return null
-  return { token: mintToken({ user: String(job.user_id), device: String(link.id), job: String(job.id) }), minutes: TOKEN_MINUTES }
+  // skillBatch: a skill's files may come as one batch (the folder upload's form, within one upload's limits) — a newer desktop sends it so
+  return { token: mintToken({ user: String(job.user_id), device: String(link.id), job: String(job.id) }), minutes: TOKEN_MINUTES, skillBatch: true }
 }
 export { KINDS }

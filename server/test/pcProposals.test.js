@@ -140,6 +140,7 @@ test('PT-02 도구가 있는 데스크톱(0.2.8)의 채팅 실행에만 토큰 �
   const pc = await desktop(a)
   const { payload } = await chatRun(a, pc)
   assert.ok(payload.tools?.token, 'a tool token in the job')
+  assert.equal(payload.tools.skillBatch, true, 'a skill may come as one batch (skill-size-no-limit)')
   assert.equal(PT.verifyToken(payload.tools.token).device, pc.device.id)
   assert.doesNotMatch(payload.prompt, /0\.2\.8 이상/)
   await H.gone(pc.link)
@@ -184,7 +185,11 @@ test('PT-04 스킬의 파일은 서버가 다시 본다 — 경로 · 비밀 이
   assert.equal(await code(propose(skillBody('견적-규칙', { files: [{ path: '.env', data: b64('A=1') }] }))), '422 refused', 'a secret by its name')
   assert.equal(await code(propose(skillBody('견적-규칙', { files: [{ path: 'notes.md', data: b64(`token: ghp_${'a1B2'.repeat(9)}`) }] }))), '422 refused', 'a key of a sure shape')
   assert.equal(await code(propose({ ...skillBody('견적-규칙'), files: [{ path: 'README.md', data: b64('# x') }] })), '400 no_skill_md')
-  assert.equal(await code(propose({ ...skillBody('견적-규칙'), files: Array.from({ length: 301 }, (_, i) => ({ path: `f${i}.md`, data: b64('x') })) })), '413 too_many')
+  // (no limit of a skill's own — one upload's: made small here, the files over it are refused — skill-size-no-limit)
+  const SEC = await import('../lib/folders/secrets.js')
+  const was = SEC.BATCH.uploadFiles
+  SEC.BATCH.uploadFiles = 300
+  try { assert.equal(await code(propose({ ...skillBody('견적-규칙'), files: Array.from({ length: 301 }, (_, i) => ({ path: `f${i}.md`, data: b64('x') })) })), '413 too_many') } finally { SEC.BATCH.uploadFiles = was }
   assert.equal(await code(propose(skillBody('../x'))), '400 bad_name')
   // a skill already there by that name
   await q(`insert into pro_skill_visibility (tenant_id, skill_name, visibility, author_id) values ($1,'있는-스킬','private',$2)`, [TENANT, a.id])
@@ -485,4 +490,104 @@ test('PT-13 「올리기」에서 공유 폴더를 만들지 못하면 카드에
   v = await withLang('ko', () => PT.view(a, out.id))
   assert.equal(v.error, 'create_failed')
   await H.gone(pc.link)
+})
+
+// ---------- openspec/changes/skill-size-no-limit — no limit of a skill's own; a batch from a newer desktop; the waiting proposals' bytes ----------
+const BIG = await import('./fixtures/bigSkill.mjs')
+const { batchBody } = await import('../../src/folderDrop.js')
+// the tool routes as the BFF mounts them (ahead of any body parser), on a port of their own
+async function toolServer() {
+  const express = (await import('express')).default
+  const { pcToolRoutes } = await import('../routes/pcProposals.js')
+  const app = express()
+  app.use('/api/local-agents/tools', pcToolRoutes())
+  const srv = await new Promise((ok) => { const x = app.listen(0, '127.0.0.1', () => ok(x)) })
+  return { base: `http://127.0.0.1:${srv.address().port}/api/local-agents/tools`, close: () => new Promise((ok) => srv.close(ok)) }
+}
+const batchOf = async (tree, meta) => Buffer.from(await batchBody(Object.entries(tree).map(([p, b]) => ({ path: p, size: b.length, file: new Blob([b]) })), meta).arrayBuffer())
+const metaOf = (name) => ({ name, description: '앱이 보낸 설명', scope: 'mine', source: { where: 'claude', label: name }, summary: { excluded: [], flagged: 0, runs: [] } })
+
+test('PT-14 · LA-PP-12 14 MB · 500개 스킬 — 새 앱의 묶음(폴더 올리기 형식)으로 제안 → 카드 → 「등록」, 한 번 올리기 한도를 넘는 묶음은 413', { skip: !db }, async () => {
+  const a = await person('정하윤')
+  const pc = await desktop(a)
+  const run = await chatRun(a, pc)
+  const ts = await toolServer()
+  try {
+    const post = async (body, type = 'application/x-pgl-batch') => {
+      const r = await fetch(`${ts.base}/skills/propose`, { method: 'POST', headers: { Authorization: `Bearer ${run.payload.tools.token}`, 'Content-Type': type, 'X-PGL-Lang': 'ko' }, body })
+      return { status: r.status, body: await r.json() }
+    }
+    const deck = BIG.bigSkill()
+    const r = await post(await batchOf(deck, metaOf('가나정밀-발표-템플릿')))
+    assert.equal(r.status, 200, JSON.stringify(r.body))
+    const [row] = await q('select * from pro_pc_proposals where id=$1', [r.body.id])
+    assert.equal(row.summary.files, 25)
+    assert.equal(row.summary.bytes, BIG.treeBytes(deck))
+    assert.equal(row.description, '가나정밀 발표 자료를 회사 템플릿(보라 표지 · 가나 산스 글꼴 · 표와 큰 화면 사진)으로 만들어요. 「가나정밀 발표」 · 「회사 템플릿 슬라이드」에 써요.', 'from the SKILL.md that came')
+    const card = await cardOf(r.body.id)
+    assert.equal(card.content.pc.files, 25)
+    const v = await withLang('ko', () => PT.view(a, r.body.id))
+    const done = await withLang('ko', () => PT.register(a, r.body.id, { scope: 'mine', confirm: v.confirm }))
+    assert.equal(done.state, 'done')
+    const f = await SK.skillFolder('가나정밀-발표-템플릿')
+    assert.deepEqual(BIG.fingerprintsOf(f.repo_path), BIG.fingerprints(deck), 'every file, byte for byte')
+    // 500 files
+    const many = BIG.bigSkill({ name: '가나정밀-오백', files: 500, bytes: 15 * 1024 * 1024 })
+    const r2 = await post(await batchOf(many, metaOf('가나정밀-오백')))
+    assert.equal(r2.status, 200, JSON.stringify(r2.body))
+    assert.equal((await q('select summary from pro_pc_proposals where id=$1', [r2.body.id]))[0].summary.files, 500)
+    await withLang('ko', () => PT.drop(a, r2.body.id))
+    // over one upload's limits (made small here): 413 with what one upload carries, the rest not read
+    const SEC = await import('../lib/folders/secrets.js')
+    const was = { ...SEC.BATCH }
+    SEC.BATCH.uploadFiles = 100
+    try {
+      const over = await post(await batchOf(many, metaOf('가나정밀-오백-2')))
+      assert.equal(over.status, 413)
+      assert.equal(over.body.code, 'too_many')
+      assert.match(over.body.error, /한 번에 올릴 수 있는 한도\(파일 100개 · 200 MB\)를 넘어 스킬로 등록할 수 없어요/)
+    } finally { Object.assign(SEC.BATCH, was) }
+    // an older desktop's JSON still goes (16 MB at most)
+    const j = await post(JSON.stringify(skillBody('견적-제이슨')), 'application/json')
+    assert.equal(j.status, 200, JSON.stringify(j.body))
+    await withLang('ko', () => PT.drop(a, j.body.id))
+  } finally { await ts.close() }
+})
+
+test('PT-15 · LA-PP-13 기다리는 스킬 제안은 모두 합쳐 한 번 올리기 한도까지 — 넘으면 본문을 읽기 전에 413 pending_too_big, 정리하면 다시 · 동시에 둘은 차례대로', { skip: !db }, async () => {
+  const a = await person('정하윤')
+  const pc = await desktop(a)
+  const run = await chatRun(a, pc)
+  const ctx = await ctxOf(run.payload)
+  const SEC = await import('../lib/folders/secrets.js')
+  const was = { ...SEC.BATCH }
+  SEC.BATCH.uploadBytes = 20 * 1024 * 1024   // (made small: 20 MB in all)
+  const ts = await toolServer()
+  try {
+    const deck = BIG.bigSkill()               // 14 MB
+    const first = await withLang('ko', () => PT.proposeSkill(ctx, metaOf('가나정밀-발표-기다림'), Object.entries(deck).map(([p, buf]) => ({ path: p, buf }))))
+    // 14 MB waits for the card: a 10 MB one more is over — told before its body is read (its Content-Length)
+    let read = 0
+    const body = new ReadableStream({ pull(c) { read++; if (read > 2) return c.close(); c.enqueue(new Uint8Array(5 * 1024 * 1024)) } })
+    const r = await fetch(`${ts.base}/skills/propose`, { method: 'POST', duplex: 'half', body,
+      headers: { Authorization: `Bearer ${run.payload.tools.token}`, 'Content-Type': 'application/x-pgl-batch', 'Content-Length': String(10 * 1024 * 1024), 'X-PGL-Lang': 'ko' } }).catch((e) => ({ status: 'cut', e }))
+    if (r.status !== 'cut') {
+      assert.equal(r.status, 413)
+      const j = await r.json()
+      assert.equal(j.code, 'pending_too_big')
+      assert.match(j.error, /확인을 기다리는 스킬 제안이 모두 합쳐 20 MB를 넘어요 — 사용자에게 채팅의 카드에서 등록하거나 그만두게 한 뒤 다시 요청해 주세요/)
+    }
+    assert.equal(await code(withLang('ko', () => PT.holdRoom(ctx, 10 * 1024 * 1024))), '413 pending_too_big')
+    // what is still on its way here counts too (this server's)
+    const held = await withLang('ko', () => PT.holdRoom(ctx, 5 * 1024 * 1024))
+    assert.equal(await code(withLang('ko', () => PT.holdRoom(ctx, 2 * 1024 * 1024))), '413 pending_too_big', '14 + 5 + 2 > 20')
+    held.release()
+    // the card dropped: room again
+    await withLang('ko', () => PT.drop(a, first.id))
+    const room = await withLang('ko', () => PT.holdRoom(ctx, 10 * 1024 * 1024))
+    room.release()
+    // two at once: one after the other, as before (not refused)
+    const two = await Promise.all(['가나-하나', '가나-둘'].map((n) => withLang('ko', () => PT.proposeSkill(ctx, skillBody(n)))))
+    assert.deepEqual(two.map((x) => x.state), ['pending', 'pending'])
+  } finally { Object.assign(SEC.BATCH, was); await ts.close() }
 })

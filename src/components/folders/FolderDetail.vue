@@ -35,6 +35,9 @@ import FolderDropSheet from './FolderDropSheet.vue'
 import SkillOfferPanel from './SkillOfferPanel.vue'
 // 「GitHub 와 동기화」 폴더의 띠 — 받기 · 올리기 · 등록 확인 (server lib/folders/gitSync.js)
 import GithubSyncBand from './GithubSyncBand.vue'
+// 「올리기 ▾ › 스킬 추가」 — the same part as 설정 › 스킬 · the folder list (openspec/changes/skill-size-no-limit): what is picked becomes a
+// skill folder of its own, never a file of this folder (that is 「폴더 올리기」's preview), and that skill folder opens
+import SkillAdd from '../SkillAdd.vue'
 import { compileRules, entriesOf, walk, fromPicked } from '../../folderDrop.js'
 // 휴지통 (server lib/folders/trash.js): a file or a sub-folder goes to this folder's trash (editors), the whole folder to the trash (its
 // owner) — asked first in the page (ConfirmSheet), 「되살리기」 right after, and 「휴지통」 opens this folder's trash
@@ -233,8 +236,20 @@ async function removeSlot(s) {
 async function askAccess(s) {
   try { await F.requestRefAccess(props.slug, s.id); s.requested = true; say('원본 지식의 주인에게 접근을 요청했어요') } catch (e) { say(e.message) }
 }
-// 「올리기 ▾」: 파일 올리기 · 참조 더하기
-const upMenu = ref(null)  // {x, y}
+// 「올리기 ▾」: 파일 올리기 · 폴더 올리기 · 참조 더하기 · 스킬 추가(skill: its three ways)
+const upMenu = ref(null)  // {x, y, skill}
+const adder = ref(null)
+// (one way of 「스킬 추가」: the menu closes and the system's window opens from this same click)
+function addSkill(way) { upMenu.value = null; adder.value?.[way]() }
+async function skillAdded(r) {
+  const first = Object.values(r.results || {}).find((x) => x.ok)?.out
+  if (!first) return
+  if (first.replaced) return router.push(`/folders/${first.slug}/v/${first.variation}`)
+  const text = `스킬로 등록했어요 — ${r.names.join(', ')}`
+  await router.push({ path: `/folders/${first.slug}`, state: { dropNote: text } })
+  // (this same screen kept for the skill folder: its own word, not the state's)
+  say(text)
+}
 function openUpMenu(e) {
   const b = e.currentTarget.getBoundingClientRect()
   upMenu.value = upMenu.value ? null : { x: Math.max(12, Math.min(window.innerWidth - 232, b.right - 220)), y: b.bottom + 6 }
@@ -604,6 +619,7 @@ const ix = computed(() => folder.value?.index_state || {})
       <template v-if="can('editor') && folder.kind === 'managed'">
         <input ref="fileInput" class="pick" type="file" multiple tabindex="-1" aria-hidden="true" data-test="folder-file-input" @change="pickedFiles($event)" />
         <input ref="dirInput" class="pick" type="file" webkitdirectory multiple tabindex="-1" aria-hidden="true" data-test="folder-dir-input" @change="pickedDir($event)" />
+        <SkillAdd ref="adder" :button="false" @registered="skillAdded" @say="say" />
       </template>
       <div v-if="mine" class="pcbar glass" data-test="folder-pc-sync" :class="{ stop: stopped(mine.state) || mine.why }">
         <FIcon name="pc" :size="17" />
@@ -818,9 +834,18 @@ const ix = computed(() => folder.value?.index_state || {})
       <!-- the menus: beside their button on a wide screen, a sheet from the bottom on a phone -->
       <div v-if="upMenu" class="mveil" @click.self="upMenu = null">
         <div class="pop glass" role="menu" :style="{ left: `${upMenu.x}px`, top: `${upMenu.y}px` }">
-          <button class="mi press" role="menuitem" data-test="folder-upload-files" @click="choose(fileInput)"><FIcon name="upload" :size="16" /> 파일 올리기</button>
-          <button v-if="canPickDir" class="mi press" role="menuitem" data-test="folder-upload-dir" @click="choose(dirInput)"><FIcon name="folder" :size="16" /> 폴더 올리기<small>폴더째 — 안의 파일을 경로 그대로</small></button>
-          <button class="mi press" role="menuitem" data-test="folder-add-ref" @click="upMenu = null; addingRef = true"><FIcon name="ref" :size="16" /> 참조 더하기<small>다른 지식 · 파일을 가리키기만 해요</small></button>
+          <template v-if="!upMenu.skill">
+            <button class="mi press" role="menuitem" data-test="folder-upload-files" @click="choose(fileInput)"><FIcon name="upload" :size="16" /> 파일 올리기</button>
+            <button v-if="canPickDir" class="mi press" role="menuitem" data-test="folder-upload-dir" @click="choose(dirInput)"><FIcon name="folder" :size="16" /> 폴더 올리기<small>폴더째 — 안의 파일을 경로 그대로</small></button>
+            <button class="mi press" role="menuitem" data-test="folder-add-ref" @click="upMenu = null; addingRef = true"><FIcon name="ref" :size="16" /> 참조 더하기<small>다른 지식 · 파일을 가리키기만 해요</small></button>
+            <button class="mi press" role="menuitem" data-test="folder-add-skill" @click="upMenu = { ...upMenu, skill: true }"><FIcon name="kit" :size="16" /> 스킬 추가<small>스킬 폴더 · ZIP 을 스킬로 등록해요(이 지식에는 올라가지 않아요)</small></button>
+          </template>
+          <template v-else>
+            <div class="mh" data-test="folder-add-skill-head">스킬 추가<small>고른 스킬은 따로 스킬로 등록돼요 — 이 지식에 파일로도 두려면 「폴더 올리기」</small></div>
+            <button v-if="canPickDir" class="mi press" role="menuitem" data-test="folder-add-skill-folder" @click="addSkill('pickDir')"><FIcon name="folder" :size="16" /> 폴더 고르기<small>SKILL.md 가 있는 스킬 폴더(여러 스킬이 있는 .claude/skills 도)</small></button>
+            <button class="mi press" role="menuitem" data-test="folder-add-skill-zip" @click="addSkill('pickZip')"><FIcon name="kit" :size="16" /> ZIP 고르기<small>스킬 폴더를 묶은 ZIP — 이 화면에서 풀어 확인해요</small></button>
+            <button class="mi press" role="menuitem" data-test="folder-add-skill-chat" @click="addSkill('fromChat')"><FIcon name="chat" :size="16" /> 채팅으로 만들기<small>"○○ 스킬 만들어줘"라고 하면 초안을 만들어 드려요</small></button>
+          </template>
         </div>
       </div>
       <div v-if="more" class="mveil" @click.self="more = null">

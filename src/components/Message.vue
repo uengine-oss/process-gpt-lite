@@ -661,6 +661,7 @@ onMounted(async () => {
          company policy line when the 「내 계정으로 하는 작업」 guardrail asks first -->
     <div v-else-if="msg.kind === 'chip' && c.loginAsk && c.scheduleId" class="chip planchg loginask" data-test="login-ask" :data-schedule="c.scheduleId" :data-state="loginState">
       <Icon name="key" :size="16" /> <span class="ct" data-test="login-ask-text" data-no-i18n>{{ c.text }}</span>
+      <span v-if="c.loginAsk.work" class="lmeta lwork" data-test="login-ask-work"><b>할 일</b> <span data-no-i18n>{{ c.loginAsk.work }}</span></span>
       <span class="lmeta" data-test="login-ask-scope" data-no-i18n>{{ c.loginAsk.scope }}</span>
       <span v-if="c.loginAsk.policy" class="lmeta lpol" data-test="login-ask-policy" data-no-i18n>{{ c.loginAsk.policy }}</span>
       <span class="pacts">

@@ -85,7 +85,8 @@ const openIt = () => { const slug = v.value.result?.slug || pc.value.result?.slu
       <b data-test="pc-proposal-state">{{ skill ? '스킬을 등록했어요' : '폴더를 올렸어요' }}</b>
       <small><span data-no-i18n>「{{ v.result?.name || v.name || pc.name }}」</span> ·
         {{ skill ? (v.result?.visibility === 'tenant' ? '회사 스킬 — 회사 사람들의 에이전트도 써요' : '내 스킬 — 나와 내 에이전트만 써요') : `파일 ${(v.result?.pushed?.files ?? pv.files ?? 0).toLocaleString()}개` }}</small>
-      <small v-if="v.result?.shareError" class="warn" data-test="pc-proposal-share-error">회사 스킬로 등록하지 못해 내 스킬로 두었어요 — 스킬 화면에서 다시 공유해 주세요</small>
+      <small v-if="v.result?.shareCode === 'agent_too_big'" class="warn" data-test="pc-proposal-share-error">{{ v.result.shareError }}</small>
+      <small v-else-if="v.result?.shareError" class="warn" data-test="pc-proposal-share-error">회사 스킬로 등록하지 못해 내 스킬로 두었어요 — 스킬 화면에서 다시 공유해 주세요</small>
     </div>
     <button class="open press" data-test="pc-proposal-open" @click="openIt">열기 <Icon name="chevron" :size="14" /></button>
   </div>
