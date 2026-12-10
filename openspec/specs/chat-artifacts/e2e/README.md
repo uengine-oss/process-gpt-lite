@@ -278,6 +278,34 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/folde
 - 메뉴가 열린 동안 방이 바뀌는 경우 — 화면에서 재현할 방법이 없어 단위 F-FMM-51로만 확인했다.
 - 읽기만 하는 작업본의 방에서 파일 메뉴에 「언급하기」가 표시되지 않는지 — 입력창 수(`app.composers`) 규칙만 있고 화면 시험은 없다.
 
+## 산출물 「모두 내려받기」 · 파일 · 폴더 메뉴의 「내려받기」 (2026-12-10, 변경 `artifacts-download-all`)
+
+```bash
+cd server && node --test test/artifactsZip.test.js                                                      # ADA-U-01~06 · ADA-I-01~03 (개발 DB · 로컬 저장소)
+cd e2e && ~/.claude/tools/lite/reclock.sh run ada -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/artifacts-download-all.spec.js   # F-ADA-01~07 (자체 스택)
+```
+
+자체 스택(`e2e/lib/localStack.js`, 회사 `artifacts-download-all`, 파일 하나 한도 `PRO_KEPT_FILE_MAX_MB=1`)에 가짜 모델과 가짜 deepagents를 붙인다. 가짜 에이전트는 「가나정밀 점검 자료 만들어 줘」를 받으면 프로젝트 폴더에 `설비점검/라인1/점검표.md` · `설비점검/라인2/점검표.md` 등 문서 다섯 개와 `현장 사진.png`를 만든다. 받은 zip 은 시험이 직접 풀어 경로 · 내용 · UTF-8 이름 표시를 확인한다. 등장하는 사람과 회사는 가상이다(윤가람 · 정하윤 · 문태오, 가나정밀).
+
+| 스펙 시나리오 | 시험 |
+|---|---|
+| 휴대폰에서 「모두 내려받기」로 프로젝트 산출물 전체를 받는다 | F-ADA-01 · ADA-U-04 |
+| 휴대폰에서 더미를 길게 눌러 모두 내려받는다 | F-ADA-02 |
+| PC 에서 오른쪽 클릭 · 키보드 · 오른쪽 목록 | F-ADA-03 |
+| 파일 하나 · 폴더 하나 내려받기 | F-ADA-04 · ADA-I-02 |
+| 권한 밖 · 읽을 수 없는 파일 | F-ADA-05 · ADA-I-01 · ADA-I-02 · ADA-I-03 |
+| 한도를 넘으면 까닭을 알린다 | F-ADA-06 · ADA-U-05 |
+| 차례 · 같은 사람의 두 번째 요청 | F-ADA-07 · ADA-U-06 |
+| 이름 규칙(file-download 와 같은 답) · 경로(폴더 보기와 같은 답) · 겹침 「(2)」 | ADA-U-01 · ADA-U-02 · ADA-U-03 |
+
+화면 사진(`results/`): `f-ada-01-head-phone-390-light.png` · `-dark.png`(머리 줄), `f-ada-01-done-phone-390-light.png` · `-dark.png`(받은 뒤), `f-ada-02-pile-menu-phone-390.png`(더미 메뉴) · `f-ada-02-note-phone-390.png`(더미 옆 알림) · `f-ada-02-share-all-phone-390.png`(모두 공유 창이 화면 안), `f-ada-03-pile-menu-dark-1280.png` · `f-ada-03-note-dark-1280.png`, `f-ada-03-list-1680.png` · `f-ada-03-list-done-1680.png`, `f-ada-04-folder-menu-phone-390.png` · `f-ada-04-file-menu-phone-390.png` · `f-ada-04-card-menu-1280.png`, `f-ada-05-skipped-phone-390.png`, `f-ada-06-too-big-phone-390.png`, `f-ada-07-waiting-1280.png`. 고치기 전 코드의 실패는 `artifacts-download-all-before.txt`.
+
+시험하지 않은 사항:
+- 실제 휴대폰(안드로이드 Chrome · iOS Safari)과 데스크톱 앱(Electron)에서 파일로 저장되는지 — Chromium 의 다운로드 이벤트(새 창 없음)로만 확인했다. 저장 방법은 `file-download` 와 같은 blob + `<a download>` 이다.
+- 200 MB 가까운 큰 zip 의 시간 · 메모리 — 한도 넘음(F-ADA-06)과 스트림 단위 시험만 했다.
+- 서버가 실제로 바쁜 상태의 화면(F-ADA-07 은 첫 두 답을 네트워크에서 409 로 바꿔 흉내) — 서버의 409 busy · mine 은 ADA-U-06.
+- 작업 공간에만 있는 카드 · 정리한 폴더에서 읽는 카드 · 휴지통 폴더의 카드를 zip 으로 받는 경우 — 읽는 곳을 고르는 규칙은 열기와 같지만 그 카드들로 만든 화면 시험은 없다.
+
 ## 태블릿 · PC의 산출물 상자는 머리 탭 줄까지 (2026-12-10, 변경 `artifact-popup-taller`)
 
 ```bash

@@ -7,7 +7,7 @@
 import { downloadName, downloadPlan, refusal, BLOB_MAX } from './downloadPlan.js'
 
 // a link pressed for the person (no new tab: <a download> saves where it is)
-function press(href, name, doc = document) {
+export function press(href, name, doc = document) {
   const a = doc.createElement('a')
   a.href = href
   a.download = name
@@ -71,4 +71,14 @@ export async function saveFile(src, { win = window, max = BLOB_MAX } = {}) {
   // (Safari reads the blob after the click returns)
   setTimeout(() => URL.revokeObjectURL(href), 60_000)?.unref?.()
   return { how: 'saved', name, size: blob.size }
+}
+
+// A file the page already holds (a zip the server made for 「모두 내려받기」, a card's file it read — src/artifactsZip.js) saved under the name
+// the place shows, the same way: a blob behind <a download> (no new window — a phone's browser saves it, the desktop app's will-download)
+export function saveBlob(blob, name, { win = window } = {}) {
+  const n = downloadName(name, '', blob?.type || '')
+  const href = URL.createObjectURL(blob)
+  press(href, n, win.document)
+  setTimeout(() => URL.revokeObjectURL(href), 60_000)?.unref?.()
+  return { how: 'saved', name: n, size: blob.size }
 }

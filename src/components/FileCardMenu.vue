@@ -4,15 +4,18 @@
 // holding the card (a phone), right-clicking it or its ⋯ (a computer — Message.vue); pressing the card still opens the file.
 //   menu   열기 (what pressing the card does) · 언급하기 (its chip in the chat composer, as a drag of the card does — 2026-12-08 「파일에도
 //          있어야」: a phone and a tablet have no drag) · 팀원에게 공유 (a card that can be shared) · 폴더에 정리: the judge's folder 「‘견적서’에 정리」
-//          (확신도 N%) or a new one 「새 폴더를 만들어 정리: <이름>」, 「다른 폴더 고르기」 — filed: 「‘…’에 정리했어요 · 폴더에서 열어요」
+//          (확신도 N%) or a new one 「새 폴더를 만들어 정리: <이름>」, 「다른 폴더 고르기」 — filed: 「‘…’에 정리했어요 · 폴더에서 열어요」 ·
+//          내려받기 (after 팀원에게 공유 — 2026-12-10 「다운받기도 해야 해요」: the file as it is now, read where it is, under the name shown —
+//          src/artifactsZip.js saveArtifact; change artifacts-download-all)
 //   pick   the folders that can take it (edit or more, server lib/folders/filing.js) and a new folder's name
 // The filing itself is the card's (useFiling.js — the card's dot shows while a suggestion waits).
-import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import Icon from './Icon.vue'
 import { useTeam, shareable } from '../stores/team.js'
 import { useApp } from '../stores/app.js'
 import { mentionItem } from '../fileDrag.js'
 import { menuKeys } from '../menuKeys.js'
+import { saveArtifact, FAILED } from '../artifactsZip.js'
 
 // filing: the card's useFiling() (null: a card that is not filed — one opened from a folder, one with no file behind it)
 // hint: what pressing the card does (「눌러서 바로 편집」 …) · from: where the focus goes back to (the ⋯; none after a long press)
@@ -47,6 +50,20 @@ function mention() { const it = item.value; emit('mention'); close(); app.mentio
 // (a menu closed meanwhile — Esc, the veil — takes no focus back later; busy: one filing at a time, the item keeps the focus — aria-disabled)
 let gone = false
 onBeforeUnmount(() => { gone = true })
+// 내려받기: a card with somewhere its file is (an address, the workspace, the project's folder, a private copy, the folder it was filed in) —
+// the server reads it there for this person (GET /api/artifacts/:id/raw); saved, the menu closes; refused, it says why here
+const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const canDownload = computed(() => props.msg?.kind === 'file' && ID.test(String(props.msg?.id || '')) && !!(c.value.url || c.value.path || c.value.projectFile || c.value.private?.key || c.value.filing?.filed))
+const dl = reactive({ busy: false, err: '' })
+async function download() {
+  if (dl.busy) return
+  dl.busy = true
+  dl.err = ''
+  try {
+    await saveArtifact(props.msg)
+    if (!gone) close(true)
+  } catch (e) { if (!gone) dl.err = e?.message || FAILED } finally { dl.busy = false }
+}
 async function file(to) {
   if (f.value.busy) return
   if ((await f.value.fileIt(to)) && !gone) close(true)
@@ -89,6 +106,9 @@ const newName = computed({ get: () => f.value?.newName || '', set: (v) => { f.va
           <button v-if="canShare" class="mi press" role="menuitem" data-test="file-menu-share" @click="share">
             <span class="ic"><Icon name="team" :size="18" /></span><span class="mt"><b>팀원에게 공유</b><small>팀원을 골라 이 파일을 보내요</small></span><Icon name="chevron" :size="14" />
           </button>
+          <button v-if="canDownload" class="mi press" role="menuitem" data-test="file-menu-download" :aria-disabled="dl.busy ? 'true' : null" @click="download">
+            <span class="ic"><Icon name="down" :size="18" /></span><span class="mt"><b>{{ dl.busy ? '내려받는 중…' : '내려받기' }}</b><small>이 파일을 기기에 저장해요</small></span>
+          </button>
           <!-- (a group of the menu's items, named — its heading is only seen: role="menu" holds menu items alone) -->
           <div v-if="f" class="grp" role="group" aria-label="지식에 정리" data-test="file-menu-filing">
             <p class="sec" aria-hidden="true">지식에 정리</p>
@@ -129,7 +149,7 @@ const newName = computed({ get: () => f.value?.newName || '', set: (v) => { f.va
           </form>
         </template>
 
-        <p v-if="f?.err" class="err" role="alert" data-test="file-menu-error">{{ f.err }}</p>
+        <p v-if="f?.err || dl.err" class="err" role="alert" data-test="file-menu-error">{{ f?.err || dl.err }}</p>
       </div>
     </div>
   </Teleport>

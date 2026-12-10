@@ -1116,15 +1116,22 @@ export async function keptZip(folder, v, id, { me = null, role = null, check = f
   }
   if (zipping >= zipsAtOnce()) throw zipsBusy()
   if (check) return { ok: true, bytes: got.bytes, count: got.files.length }
-  // (the zip counts from here until it is over — read to the end, failed, or given up by the one downloading it — and its files are
-  // closed then; nothing is made before it is read)
+  const out = await zipOut(got.files.map((f) => ({ rel: f.rel, open: () => lazyFile(f.full, f.size) })))
+  return { stream: out, bytes: got.bytes, count: got.files.length, name: `${String(v.title || 'kept').replace(/[\\/:*?"<>|]/g, '_').slice(0, 60)}-kept.zip` }
+}
+// One zip streamed out of these files — [{rel (its path inside), open() → a Readable that reads only when read (lazyFile), store: kept as it
+// is (a format already compressed)}] — the kept files' zip above and a view's files (lib/artifactsZip.js, change artifacts-download-all): one
+// count of zips at once (PRO_KEPT_ZIPS_AT_ONCE — 409 busy past it). The zip counts from here until it is over — read to the end, failed, or
+// given up by the one downloading it — and its files are closed then (onClose too); nothing is made before it is read.
+export async function zipOut(files, { onClose = null } = {}) {
+  if (zipping >= zipsAtOnce()) throw zipsBusy()
   zipping++
-  let zip, files
+  let zip, streams
   try {
     const JSZip = (await import('jszip')).default
     zip = new JSZip()
-    files = got.files.map((f) => { const s = lazyFile(f.full, f.size); zip.file(f.rel, s); return s })
-  } catch (e) { zipping--; throw e }
+    streams = files.map((f) => { const s = f.open(); zip.file(f.rel, s, f.store ? { compression: 'STORE' } : {}); return s })
+  } catch (e) { zipping--; onClose?.(); throw e }
   let inner = null
   const out = new Readable({
     read() {
@@ -1136,13 +1143,19 @@ export async function keptZip(folder, v, id, { me = null, role = null, check = f
     },
     destroy(e, cb) {
       zipping--
+      onClose?.()
       inner?.pause()
-      for (const f of files) f.destroy()
+      for (const f of streams) f.destroy()
       cb(e)
     },
   })
-  return { stream: out, bytes: got.bytes, count: got.files.length, name: `${String(v.title || 'kept').replace(/[\\/:*?"<>|]/g, '_').slice(0, 60)}-kept.zip` }
+  return out
 }
+// the limits a zip is made within (the kept files' and a view's files' — the same settings): {fileMb, allMb, filesMax}; full: no more
+// zips at once on this server now
+export const zipLimits = () => ({ fileMb: keptFileMaxMb(), allMb: keptZipMaxMb(), filesMax: keptZipMaxFiles() })
+export const zipsFull = () => zipping >= zipsAtOnce()
+export { zipsBusy, lazyFile, mbText }
 let timer = null
 // (the second argument is kept for the callers of P0 — every sweep is the same now: a process that stopped is told by its silence)
 export function startSeatSweep(each, _opts = {}) {
