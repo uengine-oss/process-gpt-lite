@@ -27,4 +27,4 @@
 
 - [x] 4.1 스펙 델타 · design을 구현에 맞추고 spec-check 재실행
 - [x] 4.2 CHANGELOG · e2e/README §172 · record.md
-- [ ] 4.3 데모 영상(수정 전/후) · 구현 설명 영상 · 업로드 후 제작 파일 삭제
+- [x] 4.3 데모 영상(수정 전/후) https://youtu.be/3TZAeVqmbAg · 구현 설명 영상 https://youtu.be/ygSSfoeYSNU · 업로드 후 제작 파일 삭제

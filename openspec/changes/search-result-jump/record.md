@@ -35,3 +35,8 @@
 - 원본 폴더: `pgpt-pro/demo/product/search-jump-demo-ko/`(record.mjs · sections.json · cut.json · upload.json · NOTES.md) · 구현 설명 `pgpt-pro/demo/explain/`(slug `search-jump-ko`, 업로드 폴더 `pgpt-pro/demo/product/search-jump-explain-ko/`)
 - 시험 사진: `openspec/specs/chat-search/e2e/results/f-srj-*.png` 16장 · 데모 장면 `search-jump-demo-ko-frame-01~05.webp`
 - 데모 계정 `pro-rt-search-jump-a@uengine.org` · 회사 `search-jump-demo` 의 행은 녹화 끝에 지웠다(남은 행 0 — users · auth · threads).
+- 원본 폴더는 아래처럼 지웠다(결함 수정 영상은 다시 편집하지 않음 — 사용자 12-09). 두 편 모두 oEmbed 200 으로 열리는 것을 확인하고 「## 영상」 링크를 push(0e6255f0)한 뒤 지웠다.
+- 제작 파일 삭제 · 2026-12-10 13:34 · 지운 곳 30곳 · 약 105MB
+  - 데모 폴더 `pgpt-pro/demo/product/search-jump-demo-ko/`(녹화 rec/ · 편집 ed/ · frames/ · 나레이션 · out/ · record.mjs · sections.json · cut.json · upload.json · NOTES.md), 업로드 폴더 `demo/product/search-jump-explain-ko/`, 구현 설명 `demo/explain/` 의 `diagrams/search-jump-ko-*.html` 6개 · `extra/search-jump-ko-*.png` 6개 · `narration/search-jump-ko/` · `preview/search-jump-ko/` · `out/00-search-jump-ko.*` 4개 · `scripts/search-jump-ko.json`, 업로드 단계 사진 `demo/chapters/capture/yt/product-search-jump-*-ko-*.png` 6개, scratchpad 의 녹화용 빌드 · 고치기 전 소스 사본 · 그림 스크립트(srj-video · srj-dist · srj-diag).
+  - 남긴 것: git 이 추적하는 시험 사진 · 데모 장면 사진 · record.md. 공용 도구(explain.py · lib/)는 건드리지 않았다.
+
