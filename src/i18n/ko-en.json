@@ -4767,6 +4767,12 @@
   "묻는 중": "Asking",
   "무효": "No longer valid",
   "회사 프로세스 지도를 연결하면 반복 업무를 찾아 드려요.": "Connect the company process map and recurring work will be found for you.",
+  "더 옛 메시지": "Older message",
+  "더 새 메시지": "Newer message",
+  "찾기 닫기": "Close find",
+  "그 메시지를 찾지 못했어요 — 지워졌거나 옮겨졌을 수 있어요": "Couldn't find that message — it may have been deleted or moved",
+  "찾은 메시지가 없어요": "No messages found",
+  "검색하지 못했어요. 잠시 후 다시 해 주세요.": "Couldn't search. Please try again in a moment.",
   "자리 비움 대신 답 · 켜짐": "Away replies · On",
   "자리 비움 대신 답 · 꺼짐": "Away replies · Off",
   "자리를 비운 동안 1:1 로 물어 온 동료에게, 허락한 프로젝트의 원칙 · 마일스톤과 메모 안에서 에이전트가 대신 짧게 답해요": "While you are away, your agent briefly answers a teammate who asks you one-to-one — only from the principles, milestones and note of the projects you allow",
@@ -6728,6 +6734,10 @@
   [
    "경로 {0}개",
    "{0} paths"
+  ],
+  [
+   "{0}개 중 {1}",
+   "{1} of {0}"
   ],
   [
    "나: {0}",
