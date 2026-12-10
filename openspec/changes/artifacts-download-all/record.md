@@ -21,6 +21,7 @@
   - 대역: 모델(앞단 계획 · 판정 · 계획 확인)과 에이전트(deepagents)는 시험용 대역(:9236)을 사용했으며, AI 답변 문장과 파일 내용은 미리 정해 두었다. Lite 서버 · 화면 · 개발 DB · 저장소 · 프로젝트 폴더(git)는 실제로 동작했다. 이 점은 영상 설명에 밝혔다. 데모 계정 `pro-rt-download-all-a@uengine.org`와 회사 `download-all-demo`의 행 · 저장소 · 작업 폴더는 녹화 후 삭제했다(남은 수 모두 0).
 - 구현 설명: https://youtu.be/FrAQL5mgB6M (일부 공개, 1:47) — 문제(사용자 녹화를 그림으로 재구성하고 파일 이름도 바꿈) · 기존 기능 계승(「따로 남긴 파일」 zip · 열기의 권한 확인 · 파일 내려받기 · 이름 규칙) · 변경한 파일 · 기본 흐름과 대안 경로 · 결정 사항과 독립 검토를 거쳐 수정한 내용 · 실제 화면(F-ADA 사진) · 시험한 항목과 시험하지 않은 항목. 그림과 시험 사진만 사용했다(대역 없음).
 - 데모 장면 사진: `openspec/specs/chat-artifacts/e2e/results/download-all-demo-ko-frame-01~04.webp`(상자 안 결과 · 더미 메뉴 · 더미 옆 알림 · ZIP 보기의 라인1)
+- 제작 파일 삭제 · 2026-12-10 13:37 · 10곳 · 약 61 MB (pgpt-pro/demo/product/download-all-demo-ko · download-all-explain-ko, demo/explain 의 diagrams · extra · narration · preview · out · scripts 의 download-all-ko, 녹화용 빌드 · 스택 사본)
 
 ## 승인
 
