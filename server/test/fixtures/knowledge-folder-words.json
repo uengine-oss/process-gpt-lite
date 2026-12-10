@@ -1057,10 +1057,52 @@
    ]
   },
   {
+   "text": "동기화를 껐어요. 드라이브 폴더는 그대로예요.",
+   "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
+   "files": [
+    "src/components/DriveSyncBand.vue"
+   ]
+  },
+  {
+   "text": "동기화를 켰어요. 드라이브에 폴더를 만들고 올리는 중이에요.",
+   "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
+   "files": [
+    "src/components/DriveSyncBand.vue"
+   ]
+  },
+  {
    "text": "되겠다 그래서 프로젝트로 갈 거잖아」 · 「이 프로젝트에 폴더 적절한 이 템플릿 폴더가 좀 우리가 추천이 좀 필요할 수도 있고 … 교육과정 만드는 템플릿",
    "why": "사용자 원문 인용",
    "files": [
     "skills/chat-to-project/SKILL.md"
+   ]
+  },
+  {
+   "text": "드라이브 폴더",
+   "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
+   "files": [
+    "src/components/DriveSyncBand.vue"
+   ]
+  },
+  {
+   "text": "드라이브 폴더가 없어요",
+   "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
+   "files": [
+    "server/lib/driveSync.js"
+   ]
+  },
+  {
+   "text": "드라이브 폴더가 지워졌어요.",
+   "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
+   "files": [
+    "server/lib/driveSync.js"
+   ]
+  },
+  {
+   "text": "드라이브 폴더와 파일은 그대로 남아요.",
+   "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
+   "files": [
+    "src/components/DriveSyncBand.vue"
    ]
   },
   {
@@ -1302,6 +1344,13 @@
    ]
   },
   {
+   "text": "분마다 맞춰 둬요. 서버에서 드라이브로 한 방향이고, 드라이브에서 고친 파일은 덮어쓰지 않아요. Lite 는 자기가 만든 폴더와 파일만 바꿔요.",
+   "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
+   "files": [
+    "src/components/DriveSyncBand.vue"
+   ]
+  },
+  {
    "text": "비공개 주소예요({}분) — 작업 폴더로 내려받아 쓰세요.",
    "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
    "files": [
@@ -1345,6 +1394,13 @@
    ]
   },
   {
+   "text": "산출물은 드라이브 폴더 「",
+   "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
+   "files": [
+    "src/components/DriveSyncBand.vue"
+   ]
+  },
+  {
    "text": "산출물의 전체 크기가 {}로, 한 번에 내려받을 수 있는 한도({} MB)를 넘었어요. 폴더별로 나눠 내려받거나 큰 파일은 따로 내려받아 주세요.",
    "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
    "files": [
@@ -1356,6 +1412,20 @@
    "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
    "files": [
     "server/lib/artifactsZip.js"
+   ]
+  },
+  {
+   "text": "새 드라이브 폴더로 다시 시작했어요.",
+   "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
+   "files": [
+    "src/components/DriveSyncBand.vue"
+   ]
+  },
+  {
+   "text": "새 폴더로 다시 시작",
+   "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
+   "files": [
+    "src/components/DriveSyncBand.vue"
    ]
   },
   {
@@ -1725,6 +1795,13 @@
    ]
   },
   {
+   "text": "이 파일은 프로젝트 폴더에서 지워졌어요(또는 옮겨졌어요).",
+   "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
+   "files": [
+    "server/lib/driveSync.js"
+   ]
+  },
+  {
    "text": "이 폴더 고르기",
    "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
    "files": [
@@ -1870,6 +1947,20 @@
    "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
    "files": [
     "src/components/FolderMenu.vue"
+   ]
+  },
+  {
+   "text": "이 프로젝트 폴더의 파일을 내 구글 드라이브의 새 폴더에",
+   "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
+   "files": [
+    "src/components/DriveSyncBand.vue"
+   ]
+  },
+  {
+   "text": "이 프로젝트는 지식 「{}」에서 일해서 드라이브 동기화를 켤 수 없어요. 전용 폴더가 있는 프로젝트만 동기화해요.",
+   "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
+   "files": [
+    "server/lib/driveSync.js"
    ]
   },
   {
@@ -2691,6 +2782,13 @@
    "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
    "files": [
     "server/lib/handoverIntent.js"
+   ]
+  },
+  {
+   "text": "프로젝트 폴더의 이력(커밋)은 드라이브에 남지 않아요.",
+   "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
+   "files": [
+    "src/components/DriveSyncBand.vue"
    ]
   },
   {

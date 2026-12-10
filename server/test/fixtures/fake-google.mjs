@@ -12,6 +12,12 @@
 //        …/threads/<id>                 a thread's messages oldest first (format=metadata: headers only)
 //        …/settings/sendAs              the addresses the account may send as (its own, then mailbox.sendAs)
 //   The mailbox answers only a token this "Google" gave out (401 otherwise); mailbox.log keeps the paths it was asked.
+//   /drive/v3 · /upload/drive/v3   a Drive (change artifacts-drive-sync): folders, uploads (one request · a session), content replaced,
+//                            metadata with md5Checksum, a folder's children (pages), the trash, bytes and Google formats exported. Each account
+//                            sees its own files; what the app made (byApp) is all a drive.file grant may change — a person's own file is
+//                            refused (403). drive.noRead: accounts whose grant has no drive.readonly (they see only what the app made);
+//                            drive.noUpload: no drive.file; drive.full · drive.quota · drive.apiOff: Google's refusals. drive.put · edit ·
+//                            trash act as a person in Drive's own screen. hd: { email → company domain } for /userinfo.
 // The page is drawn for the server browser's 1280×800 view: the field and the button sit at fixed spots.
 import http from 'node:http'
 import crypto from 'node:crypto'
@@ -28,6 +34,8 @@ export async function startFakeGoogle({ clients = {} } = {}) {
   // verificationStatus? }] (after the account's own, isPrimary) · sendAsStatus: an
   // HTTP status to refuse settings/sendAs with (an older grant)
   const mailbox = { messages: [], sendAs: [], sendAsStatus: 0, log: [] }
+  const hd = {}
+  const drive = makeDrive()
   const page = (title, body) => `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="margin:0;font-family:sans-serif;background:#fff;height:800px;overflow:hidden">${body}</body>`
   const consent = (q) => page(TITLES.consent, `
 <h1 style="position:absolute;left:440px;top:120px;font-size:28px;margin:0">Google 계정으로 로그인</h1>
@@ -87,7 +95,12 @@ ${['client_id', 'redirect_uri', 'state', 'code_challenge', 'scope'].map((k) => `
       log.userinfo++
       const email = tokens.get(String(req.headers.authorization || '').replace(/^Bearer /, ''))
       if (!email) return json(res, 401, { error: 'invalid_token' })
-      return json(res, 200, { sub: crypto.createHash('sha1').update(email).digest('hex'), email, email_verified: true, name: email.split('@')[0] })
+      return json(res, 200, { sub: crypto.createHash('sha1').update(email).digest('hex'), email, email_verified: true, name: email.split('@')[0], ...(hd[email] ? { hd: hd[email] } : {}) })
+    }
+    if (u.pathname.startsWith('/drive/v3/') || u.pathname.startsWith('/upload/drive/v3/')) {
+      const who = tokens.get(String(req.headers.authorization || '').replace(/^Bearer /, ''))
+      const raw = await new Promise((r) => { const parts = []; req.on('data', (c) => parts.push(c)); req.on('end', () => r(Buffer.concat(parts))) })
+      return drive.handle(req, res, u, who, raw, url)
     }
     if (u.pathname.startsWith('/gmail/v1/users/me/')) {
       const who = tokens.get(String(req.headers.authorization || '').replace(/^Bearer /, ''))
@@ -124,8 +137,12 @@ ${['client_id', 'redirect_uri', 'state', 'code_challenge', 'scope'].map((k) => `
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   const url = `http://127.0.0.1:${server.address().port}`
   return {
-    url, state, log, codes, mailbox,
-    env: { PRO_GOOGLE_AUTH_URL: `${url}/o/oauth2/v2/auth`, PRO_GOOGLE_TOKEN_URL: `${url}/token`, PRO_GOOGLE_USERINFO_URL: `${url}/userinfo`, PRO_GOOGLE_GMAIL_URL: `${url}/gmail/v1` },
+    url, state, log, codes, mailbox, drive, hd,
+    env: { PRO_GOOGLE_AUTH_URL: `${url}/o/oauth2/v2/auth`, PRO_GOOGLE_TOKEN_URL: `${url}/token`, PRO_GOOGLE_USERINFO_URL: `${url}/userinfo`, PRO_GOOGLE_GMAIL_URL: `${url}/gmail/v1`,
+      PRO_GOOGLE_DRIVE_URL: `${url}/drive/v3`, PRO_GOOGLE_DRIVE_UPLOAD_URL: `${url}/upload/drive/v3` },
+    // an access token for an account, as a connection would hold (the tests that give the server its token themselves)
+    tokenFor(email) { const at = `at-${crypto.randomBytes(8).toString('hex')}`; tokens.set(at, email); return at },
+    forget(at) { tokens.delete(at) },
     // approve as a person would, without a browser: → the redirect_uri the browser would be sent to
     async approve(authUrl, email) {
       const q = new URL(authUrl).searchParams
@@ -135,4 +152,134 @@ ${['client_id', 'redirect_uri', 'state', 'code_challenge', 'scope'].map((k) => `
     },
     close: () => new Promise((r) => server.close(r)),
   }
+}
+
+// ---------- the fake Drive ----------
+const FOLDER = 'application/vnd.google-apps.folder'
+const EXPORTS = { 'application/vnd.google-apps.document': 'docx', 'application/vnd.google-apps.spreadsheet': 'xlsx', 'application/vnd.google-apps.presentation': 'pptx' }
+const md5 = (b) => crypto.createHash('md5').update(b).digest('hex')
+export function makeDrive() {
+  const files = new Map() // id -> { id, owner, name, mimeType, parents, bytes, md5, size, modifiedTime, trashed, byApp }
+  const sessions = new Map()
+  const d = { files, log: [], noRead: new Set(), noUpload: new Set(), full: false, quota: false, apiOff: false, seq: 0 }
+  const newId = () => `f${String(++d.seq).padStart(4, '0')}${crypto.randomBytes(8).toString('hex')}`
+  const stamp = () => new Date(Date.now() + d.seq).toISOString()
+  const view = (f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, parents: f.parents, trashed: !!f.trashed, modifiedTime: f.modifiedTime,
+    webViewLink: `https://drive.google.com/open?id=${f.id}`, ...(f.mimeType !== FOLDER && !f.mimeType.startsWith('application/vnd.google-apps.') ? { md5Checksum: f.md5, size: String(f.size) } : {}) })
+  const put = (f) => { files.set(f.id, f); return f }
+  // a person, in Drive's own screen
+  d.put = ({ owner, name, parent = 'root', bytes = Buffer.alloc(0), mimeType = 'application/octet-stream', byApp = false, exported = null }) => {
+    const b = Buffer.from(bytes)
+    return put({ id: newId(), owner, name, mimeType, parents: [parent], bytes: b, exported: exported ? Buffer.from(exported) : null, md5: md5(b), size: b.length, modifiedTime: stamp(), trashed: false, byApp })
+  }
+  d.edit = (id, bytes) => { const f = files.get(id); const b = Buffer.from(bytes); Object.assign(f, { bytes: b, md5: md5(b), size: b.length, modifiedTime: stamp() }); return f }
+  d.trash = (id) => { files.get(id).trashed = true }
+  d.children = (id) => [...files.values()].filter((f) => f.parents.includes(id))
+  d.find = (owner, name) => [...files.values()].find((f) => f.owner === owner && f.name === name)
+  // the files under a folder as paths → file (not trashed)
+  d.tree = (id, at = '') => {
+    const out = {}
+    for (const f of d.children(id)) {
+      if (f.trashed) continue
+      const rel = at ? `${at}/${f.name}` : f.name
+      if (f.mimeType === FOLDER) Object.assign(out, d.tree(f.id, rel)); else out[rel] = f
+    }
+    return out
+  }
+  const send = (res, status, body, headers = {}) => { res.writeHead(status, { 'Content-Type': 'application/json', ...headers }); res.end(JSON.stringify(body)) }
+  const refuse = (res, status, message, reason) => send(res, status, { error: { code: status, message, errors: [{ reason }], details: [{ reason }] } })
+  const parseMultipart = (req, raw) => {
+    const b = /boundary=([^;]+)/.exec(String(req.headers['content-type'] || ''))?.[1]
+    const sep = Buffer.from(`--${b}`)
+    const parts = []
+    let i = raw.indexOf(sep)
+    while (i >= 0) {
+      const next = raw.indexOf(sep, i + sep.length)
+      if (next < 0) break
+      const part = raw.subarray(i + sep.length + 2, next - 2)
+      const h = part.indexOf('\r\n\r\n')
+      parts.push(part.subarray(h + 4))
+      i = next
+    }
+    return { meta: JSON.parse(String(parts[0] || '{}')), bytes: parts[1] || Buffer.alloc(0) }
+  }
+  d.handle = (req, res, u, who, raw, base) => {
+    d.log.push(`${req.method} ${u.pathname}${u.search}`)
+    if (!who) return refuse(res, 401, 'Request had invalid authentication credentials.', 'authError')
+    if (d.apiOff) return refuse(res, 403, 'Google Drive API has not been used in project', 'SERVICE_DISABLED')
+    if (d.quota) return refuse(res, 403, 'User rate limit exceeded.', 'userRateLimitExceeded')
+    const up = u.pathname.startsWith('/upload/')
+    const rest = u.pathname.replace(/^\/(upload\/)?drive\/v3\//, '').split('/').map(decodeURIComponent)
+    const sees = (f) => f && f.owner === who && (f.byApp || !d.noRead.has(who))
+    const write = (f) => {
+      if (d.noUpload.has(who)) return refuse(res, 403, 'Request had insufficient authentication scopes.', 'ACCESS_TOKEN_SCOPE_INSUFFICIENT') || false
+      if (f && !f.byApp) return refuse(res, 403, 'The user has not granted the app write access to the file.', 'appNotAuthorizedToFile') || false
+      return true
+    }
+    const parentOk = (p) => p === 'root' || (files.has(p) && sees(files.get(p)) && files.get(p).mimeType === FOLDER)
+    // the upload session's PUT
+    if (up && rest[0] === 'session' && req.method === 'PUT') {
+      const s = sessions.get(rest[1]); if (!s) return refuse(res, 404, 'No session', 'notFound')
+      sessions.delete(rest[1])
+      return s(raw)
+    }
+    if (up && rest[0] === 'files') {
+      const kind = u.searchParams.get('uploadType')
+      const fileId = rest[1] || null
+      const old = fileId ? files.get(fileId) : null
+      if (fileId && !sees(old)) return refuse(res, 404, 'File not found.', 'notFound')
+      if (!write(old)) return
+      if (d.full) return refuse(res, 403, 'The user\'s Drive storage quota has been exceeded.', 'storageQuotaExceeded')
+      const finish = (meta, bytes) => {
+        const b = Buffer.from(bytes)
+        if (old) { Object.assign(old, { bytes: b, md5: md5(b), size: b.length, modifiedTime: stamp(), ...(meta.name ? { name: meta.name } : {}) }); return send(res, 200, view(old)) }
+        const parent = (meta.parents || ['root'])[0]
+        if (!parentOk(parent)) return refuse(res, 404, 'File not found: ' + parent, 'notFound')
+        return send(res, 200, view(put({ id: newId(), owner: who, name: meta.name, mimeType: meta.mimeType || req.headers['x-upload-content-type'] || 'application/octet-stream', parents: [parent], bytes: b, md5: md5(b), size: b.length, modifiedTime: stamp(), trashed: false, byApp: true })))
+      }
+      if (kind === 'multipart') { const { meta, bytes } = parseMultipart(req, raw); return finish(meta, bytes) }
+      if (kind === 'resumable') {
+        const meta = JSON.parse(String(raw || '{}') || '{}')
+        const sid = crypto.randomBytes(6).toString('hex')
+        sessions.set(sid, (bytes) => finish(meta, bytes))
+        res.writeHead(200, { Location: `${base}/upload/drive/v3/session/${sid}` }); return res.end()
+      }
+      return refuse(res, 400, 'Bad uploadType', 'badRequest')
+    }
+    if (rest[0] !== 'files') return refuse(res, 404, 'Not found', 'notFound')
+    // a folder's children (q: '<id>' in parents [and trashed = false])
+    if (rest.length === 1 && req.method === 'GET') {
+      const q = String(u.searchParams.get('q') || '')
+      const parent = /^'([^']+)' in parents/.exec(q)?.[1] || 'root'
+      const all = d.children(parent).filter((f) => sees(f) && (!/trashed = false/.test(q) || !f.trashed))
+      const size = Number(u.searchParams.get('pageSize')) || 100
+      const from = Number(u.searchParams.get('pageToken') || 0)
+      const page = all.slice(from, from + size)
+      return send(res, 200, { files: page.map(view), ...(from + size < all.length ? { nextPageToken: String(from + size) } : {}) })
+    }
+    if (rest.length === 1 && req.method === 'POST') {
+      if (!write(null)) return
+      const meta = JSON.parse(String(raw || '{}'))
+      const parent = (meta.parents || ['root'])[0]
+      if (!parentOk(parent)) return refuse(res, 404, 'File not found: ' + parent, 'notFound')
+      return send(res, 200, view(put({ id: newId(), owner: who, name: meta.name, mimeType: meta.mimeType || FOLDER, parents: [parent], bytes: Buffer.alloc(0), md5: md5(Buffer.alloc(0)), size: 0, modifiedTime: stamp(), trashed: false, byApp: true })))
+    }
+    const f = files.get(rest[1])
+    if (!sees(f)) return refuse(res, 404, `File not found: ${rest[1]}.`, 'notFound')
+    if (rest.length === 3 && rest[2] === 'export') {
+      if (!EXPORTS[f.mimeType]) return refuse(res, 403, 'Export only supports Docs Editors files.', 'fileNotExportable')
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream' }); return res.end(f.exported || f.bytes)
+    }
+    if (req.method === 'PATCH') {
+      if (!write(f)) return
+      const body = JSON.parse(String(raw || '{}'))
+      if (body.trashed != null) f.trashed = !!body.trashed
+      if (body.name) f.name = body.name
+      f.modifiedTime = stamp()
+      return send(res, 200, view(f))
+    }
+    if (u.searchParams.get('alt') === 'media') { res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': String(f.bytes.length) }); return res.end(f.bytes) }
+    return send(res, 200, view(f))
+  }
+  return d
 }

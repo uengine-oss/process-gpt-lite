@@ -24,6 +24,7 @@ import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
 import FileItemMenu from './FileItemMenu.vue'
 import ProjectMembers from './ProjectMembers.vue'
+import DriveSyncBand from './DriveSyncBand.vue'
 import ProjectMilestones from './ProjectMilestones.vue'
 // a project's files as folders — drill down, hand a folder to someone of the project (2026-12-07 change project-folder-view-handover)
 import FolderView from './FolderView.vue'
@@ -194,6 +195,8 @@ watch(() => [app.panelFolds, items.value.length, app.artifactView], schedule, { 
         <button v-if="items.length" class="vt big press" :class="{ on: big }" data-testid="artifact-big" :aria-pressed="big"
           :title="big ? '원칙 · 마일스톤 · 사람을 접기 전으로 되돌려요' : '원칙 · 마일스톤 · 사람을 한꺼번에 접어 산출물을 크게 봐요'" @click="bigToggle">
           <Icon :name="big ? 'shrink' : 'expand'" :size="13" /><span>크게 보기</span></button></div>
+      <!-- 구글 드라이브 동기화 띠(server lib/driveSync.js) -->
+      <DriveSyncBand v-if="room && !app.forkNow" :thread="project" place="list" />
     </template>
     <!-- the caption, and 「모두 내려받기」 at its end (the heads over it are full: principles · milestones · people · the view's buttons); how it goes
          is said in the caption's place while it is said -->

@@ -73,6 +73,9 @@ export async function openFileCard(user, msgId) {
   // a file of a project's folder: what that path holds now on its line (spec chat-artifacts 「프로젝트의 산출물은 프로젝트 폴더의 파일이다」); gone
   // from there — deleted, renamed —: the card's own copy as before, saying so (opened: the page does not ask again)
   if (c.projectFile?.slug) {
+    // (an archived project — lib/driveSync.js: its Drive copy, read only, for the project's people)
+    const archived = await (await import('./driveSync.js')).openArchived(user, m, c)
+    if (archived) return { ...c, ...archived }
     const now = await projectFileNow(user, m, c)
     if (now) return now
     // (the card's own copy only: not the folder it kept from an earlier opening — that line is gone, or no longer this person's to edit)
