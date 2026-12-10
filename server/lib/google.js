@@ -513,7 +513,8 @@ export async function driveList(userId, { folderId, max = 50 } = {}, { token } =
 // a name as Drive keeps it: one line, no control characters, at most 200 characters
 const driveName = (name) => String(name ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 200)
 const noName = () => Object.assign(new Error(L('이름을 주세요.', 'Give a name.')), { code: 'drive_no_name' })
-const created = (f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, webViewLink: f.webViewLink || (f.id ? `https://drive.google.com/open?id=${f.id}` : ''), ...(f.size ? { size: Number(f.size) } : {}) })
+const created = (f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, webViewLink: f.webViewLink || (f.id ? `https://drive.google.com/open?id=${f.id}` : ''), ...(f.size ? { size: Number(f.size) } : {}),
+  ...(f.md5Checksum ? { md5: f.md5Checksum } : {}), ...(f.modifiedTime ? { modifiedTime: f.modifiedTime } : {}) })
 const CREATED_FIELDS = 'id,name,mimeType,webViewLink,size,parents'
 
 // A new folder in the person's Drive (parentId; none: the top of My Drive). → { id, name, mimeType, webViewLink }
@@ -533,18 +534,23 @@ export async function driveCreateFolder(userId, { name, parentId } = {}, { token
 export const DRIVE_UPLOAD = { maxBytes: 50 * 1024 * 1024, multipartBytes: 5 * 1024 * 1024, timeoutMs: 180_000 }
 export const tooBigForDrive = (size) => Object.assign(new Error(L(`파일이 너무 커서 올리지 않았어요(${mb(size)}, 최대 ${mb(DRIVE_UPLOAD.maxBytes)}).`,
   `The file is too large to upload (${mb(size)}; the limit is ${mb(DRIVE_UPLOAD.maxBytes)}).`)), { code: 'drive_too_big' })
-export async function driveUpload(userId, { name, bytes, mimeType, parentId } = {}, { token } = {}) {
+// fileId: the content of a file Lite made before is replaced instead (PATCH — the same Drive file, its link and Drive's own versions go on;
+// name optional then). fields: what Google answers with (lib/driveSync.js asks for md5Checksum · modifiedTime too).
+export async function driveUpload(userId, { name, bytes, mimeType, parentId, fileId = null } = {}, { token, fields = CREATED_FIELDS } = {}) {
   const n = driveName(name)
-  if (!n) throw noName()
+  if (!n && !fileId) throw noName()
+  if (fileId && !idOk(fileId)) throw badId()
   if (parentId && !idOk(parentId)) throw badId()
   const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes ?? '')
   if (buf.length > DRIVE_UPLOAD.maxBytes) throw tooBigForDrive(buf.length)
   // (a media type as a header value: anything else is sent as plain bytes)
   const type = /^[\w.+-]+\/[\w.+-]+(?:;[ \t]*charset=[\w-]+)?$/.test(String(mimeType || '')) ? String(mimeType) : 'application/octet-stream'
-  const meta = { name: n, ...(parentId ? { parents: [String(parentId)] } : {}) }
+  const meta = fileId ? (n ? { name: n } : {}) : { name: n, ...(parentId ? { parents: [String(parentId)] } : {}) }
+  const where = fileId ? `/files/${encodeURIComponent(fileId)}` : '/files'
+  const verb = fileId ? 'PATCH' : 'POST'
   const tok = token || await googleAccessToken(userId)
   const signal = AbortSignal.timeout(DRIVE_UPLOAD.timeoutMs)
-  const tail = `supportsAllDrives=true&fields=${encodeURIComponent(CREATED_FIELDS)}`
+  const tail = `supportsAllDrives=true&fields=${encodeURIComponent(fields)}`
   const slow = (e) => {
     if (e?.name !== 'TimeoutError' && e?.name !== 'AbortError') throw e
     throw Object.assign(new Error(L(`Drive 에 ${Math.round(DRIVE_UPLOAD.timeoutMs / 1000)}초 안에 올리지 못했어요. 잠시 뒤 다시 올려 보세요.`,
@@ -559,11 +565,11 @@ export async function driveUpload(userId, { name, bytes, mimeType, parentId } = 
     const body = Buffer.concat([
       Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${boundary}\r\nContent-Type: ${type}\r\n\r\n`),
       buf, Buffer.from(`\r\n--${boundary}--\r\n`)])
-    return fetch(`${UP()}/files?uploadType=multipart&${tail}`, { method: 'POST', body, signal,
+    return fetch(`${UP()}${where}?uploadType=multipart&${tail}`, { method: verb, body, signal,
       headers: { Authorization: `Bearer ${tok}`, 'Content-Type': `multipart/related; boundary=${boundary}` } }).then(done).catch(slow)
   }
   return (async () => {
-    const open = await fetch(`${UP()}/files?uploadType=resumable&${tail}`, { method: 'POST', body: JSON.stringify(meta), signal,
+    const open = await fetch(`${UP()}${where}?uploadType=resumable&${tail}`, { method: verb, body: JSON.stringify(meta), signal,
       headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(buf.length) } })
     if (!open.ok) throw await driveFail(open)
     const session = open.headers.get('location') || ''
@@ -578,4 +584,67 @@ export function sameUploadPlace(session, base = UP()) {
     const s = new URL(session), b = new URL(base)
     return s.origin === b.origin && !s.username && !s.password && s.pathname.startsWith(b.pathname.replace(/\/$/, ''))
   } catch { return false }
+}
+
+// ---------- Drive: a project's artifacts kept in step (lib/driveSync.js — change artifacts-drive-sync, 2026-12-10) ----------
+// Writes (folders, uploads, content replaced, the trash) only ever touch what Lite made (drive.file); reads (a folder's whole listing, a file's
+// bytes) also use drive.readonly, already among the person's scopes. Every call ends within GAPI_MS (the uploads within DRIVE_UPLOAD.timeoutMs).
+export const SYNC_FIELDS = 'id,name,mimeType,md5Checksum,size,modifiedTime,trashed,parents'
+export const FOLDER_TYPE = FOLDER
+const slimSync = (f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, md5: f.md5Checksum || null, size: f.size != null ? Number(f.size) : null,
+  modifiedTime: f.modifiedTime || null, trashed: !!f.trashed, parents: f.parents || [], folder: f.mimeType === FOLDER })
+// one file's metadata — null when Drive has no such file for this connection (404)
+export async function driveMeta(userId, { fileId } = {}, { token } = {}) {
+  if (!idOk(fileId)) throw badId()
+  try {
+    return slimSync(await gapi(userId, `${DR()}/files/${encodeURIComponent(fileId)}?supportsAllDrives=true&fields=${encodeURIComponent(SYNC_FIELDS)}`, { token }))
+  } catch (e) { if (e.googleStatus === 404) return null; throw e }
+}
+// everything directly in one folder, trashed ones too (so a file a person put in the trash is told from one that is gone), page by page
+export async function driveChildren(userId, { folderId, max = 5000 } = {}, { token } = {}) {
+  if (!idOk(folderId)) throw badId()
+  const out = []
+  let page = ''
+  do {
+    const p = new URLSearchParams({ q: `${driveQuoted(folderId)} in parents`, pageSize: '1000', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true',
+      fields: `nextPageToken,files(${SYNC_FIELDS})`, ...(page ? { pageToken: page } : {}) })
+    const r = await gapi(userId, `${DR()}/files?${p}`, { token })
+    out.push(...(r.files || []).map(slimSync))
+    page = r.nextPageToken || ''
+  } while (page && out.length < max)
+  return out
+}
+// a file Lite made, into Drive's trash (never deleted for good: Drive keeps it 30 days)
+export async function driveTrash(userId, { fileId } = {}, { token } = {}) {
+  if (!idOk(fileId)) throw badId()
+  return slimSync(await gapi(userId, `${DR()}/files/${encodeURIComponent(fileId)}?supportsAllDrives=true&fields=${encodeURIComponent(SYNC_FIELDS)}`,
+    { method: 'PATCH', token, body: { trashed: true } }))
+}
+// A Google document, sheet or presentation is exported to the Office format a viewer opens (the same table as lib/driveOutputs.js)
+export const DRIVE_EXPORT = {
+  'application/vnd.google-apps.document': ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'docx'],
+  'application/vnd.google-apps.spreadsheet': ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xlsx'],
+  'application/vnd.google-apps.presentation': ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'pptx'],
+}
+// One file's bytes (meta: what driveMeta / driveChildren gave): its content, or a Google format exported. → Buffer, or null when it is
+// bigger than max; a Google format with no export (a form, a site) throws code 'drive_no_export'.
+export async function driveBytes(userId, meta, { token, max = DRIVE_UPLOAD.maxBytes, signal = AbortSignal.timeout(DRIVE_UPLOAD.timeoutMs) } = {}) {
+  if (!idOk(meta?.id)) throw badId()
+  const google = String(meta.mimeType || '').startsWith('application/vnd.google-apps.')
+  const exp = DRIVE_EXPORT[meta.mimeType]
+  if (google && !exp) throw Object.assign(new Error(L('이 구글 형식은 파일로 바꿀 수 없어요.', 'This Google format cannot be saved as a file.')), { code: 'drive_no_export' })
+  if (!google && meta.size != null && meta.size > max) return null
+  const url = exp ? `${DR()}/files/${encodeURIComponent(meta.id)}/export?mimeType=${encodeURIComponent(exp[0])}`
+    : `${DR()}/files/${encodeURIComponent(meta.id)}?alt=media&supportsAllDrives=true`
+  const res = await gapi(userId, url, { raw: true, token, signal })
+  if (!res.ok) throw await driveFail(res)
+  return readCapped(res, max)
+}
+// the connected account's address and, for a Google Workspace account, its company domain (hd — none for a personal Gmail)
+export async function googleUserInfo(userId, { token } = {}) {
+  const at = token || await googleAccessToken(userId)
+  const r = await fetch(config.google.userinfoUrl, { headers: { Authorization: `Bearer ${at}` }, signal: AbortSignal.timeout(GAPI_MS) })
+  if (!r.ok) throw googleError(`Google ${r.status}`, r.status, await r.text().catch(() => ''))
+  const me = await r.json().catch(() => ({}))
+  return { email: String(me.email || ''), hd: me.hd ? String(me.hd) : null }
 }

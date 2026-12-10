@@ -75,7 +75,7 @@ export function composerOf(fork, thread, meId) {
   // (its maker sending while it is asked for: the request is taken back first — server lib/agent.js backToWork)
   if (fork.status === 'requested') return { readOnly: false, text: '보내면 병합 요청을 거두고 이어서 작업해요' }
   if (fork.status === 'conflicted') return { readOnly: false, text: '프로젝트 주인이 충돌을 풀고 있어요 · 남긴 말은 AI에게 가지 않아요' }
-  return { readOnly: false, text: '이 작업본에서 이어서 묻기 · 프로젝트 폴더는 병합할 때까지 그대로예요' }
+  return { readOnly: false, text: '이 작업본에서 이어서 묻기 · 프로젝트 지식은 병합할 때까지 그대로예요' }
 }
 
 // the state's chip: its words and its tone (the bar, the list)

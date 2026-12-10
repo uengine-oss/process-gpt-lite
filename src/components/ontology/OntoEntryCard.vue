@@ -61,7 +61,6 @@ const persist = (patch) => { saved.value = { ...(saved.value || {}), ...patch };
 const router = useRouter()
 const openInst = (id) => router.push(`/routines/${encodeURIComponent(id)}`)
 // ask → 고르면 건을 시작한다(ch: 여러 프로세스 중 고른 프로세스의 choice — 하나뿐이면 그 choice)
-const kindOf = () => (chat.value ? 'chat' : timer.value ? 'timer' : fileEv.value ? 'file' : 'mail')
 // POST to the card's routes → its answer; a refusal throws with its status and, for a 409, the card as the server has it now (no answer
 // at all throws as api() does — no status)
 async function cardPost(path, body) {
@@ -84,13 +83,10 @@ const refusal = (e) => {
 }
 async function start(o, ch = choice.value) {
   busy.value = `${ch.proc}:${o.task}`; err.value = ''
-  const m = v.value.mail || {}
   try {
-    const r = await cardPost('/ontology/cases', {
-      proc: ch.proc, entry: o.task, subject: m.subject || '', body: m.text || '', from: m.from || '', customer: v.value.customer || '',
-      odds: { ...ch, task: o.task, p: o.p, picked: true }, kind: kindOf(), ...(v.value.file ? { file: v.value.file } : {}), messageId: props.msg.id,
-      picks: picks.value[ch.proc] || [],
-    })
+    // (what the person chose — the process, its start and who does each role; the request, its kind and the start's odds are read by the
+    // server off this card: routes/ontology.js · entryCard.js requestFromCard)
+    const r = await cardPost('/ontology/cases', { proc: ch.proc, entry: o.task, messageId: props.msg.id, picks: picks.value[ch.proc] || [] })
     if (many.value) { persist({ starts: { ...(v.value.starts || {}), [ch.proc]: { caseId: r.caseId, instId: r.instId || null, task: o.task, engine: r.engine || 'bpm' } } }); return }
     persist({ state: 'started', picked: !ch.suggest || o.task !== ch.task, choice: { ...ch, task: o.task, p: o.p }, caseId: r.caseId, instId: r.instId,
       skipped: r.snapshot?.skipped || [], nodes: r.snapshot?.nodes || [o.task], procDefId: r.snapshot?.procDefId, bindings: r.bindings || null })

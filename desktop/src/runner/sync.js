@@ -620,8 +620,8 @@ function uploadQuestion({ files = 0, bytes = 0, folderName = '', host = '', repo
   const ko = lang !== 'en'
   const name = String(folderName || '').slice(0, 80)
   const message = ko
-    ? `파일 ${files}개(${sizeText(bytes)})를 ${host} 의 폴더 '${name}'${ro(name)} 올립니다${flaggedIn ? ` — 확인이 필요한 파일 ${flaggedIn}개도 함께 올라가요` : ''}`
-    : `Upload ${files} files (${sizeText(bytes)}) to the folder '${name}' on ${host}?${flaggedIn ? ` ${flaggedIn} of them were flagged to check.` : ''}`
+    ? `파일 ${files}개(${sizeText(bytes)})를 ${host} 의 지식 '${name}'${ro(name)} 올립니다${flaggedIn ? ` — 확인이 필요한 파일 ${flaggedIn}개도 함께 올라가요` : ''}`
+    : `Upload ${files} files (${sizeText(bytes)}) to the knowledge '${name}' on ${host}?${flaggedIn ? ` ${flaggedIn} of them were flagged to check.` : ''}`
   const left = (report.excluded?.secret || 0) + (report.excluded?.personal || 0)
   const out = Math.max(0, Number(flaggedOut ?? report.flagged) || 0)
   const many = (k, one, more) => `${k} ${k === 1 ? one : more}`

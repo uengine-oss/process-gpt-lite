@@ -1,0 +1,60 @@
+✔ N-01#1 expect sales-guide · got sales-guide (k1 0.92, 2771 ms) · 턴이 가는 곳 edit:sales-guide
+✔ N-01#2 expect sales-guide · got sales-guide (k1 0.92, 2136 ms) · 턴이 가는 곳 edit:sales-guide
+✔ N-02#1 expect sales-guide · got sales-guide (k1 0.95, 1542 ms) · 턴이 가는 곳 edit:sales-guide
+✔ N-02#2 expect sales-guide · got sales-guide (k1 0.95, 1730 ms) · 턴이 가는 곳 edit:sales-guide
+✔ N-03#1 expect sales-guide · got sales-guide (k1 0.95, 2221 ms) · 턴이 가는 곳 edit:sales-guide
+✔ N-03#2 expect sales-guide · got sales-guide (k1 0.92, 2100 ms) · 턴이 가는 곳 edit:sales-guide
+✔ N-04#1 expect sales-minutes · got sales-minutes (k1 0.95, 1295 ms) · 턴이 가는 곳 edit:sales-minutes
+✔ N-04#2 expect sales-minutes · got sales-minutes (k1 0.95, 1389 ms) · 턴이 가는 곳 edit:sales-minutes
+✔ N-05#1 expect quotes · got quotes (k1 0.92, 3040 ms) · 턴이 가는 곳 edit:quotes
+✔ N-05#2 expect quotes · got quotes (k1 0.90, 3322 ms) · 턴이 가는 곳 edit:quotes
+✔ N-06#1 expect seminar-11 · got seminar-11 (k1 0.90, 2175 ms) · 턴이 가는 곳 edit:seminar-11
+✔ N-06#2 expect seminar-11 · got seminar-11 (k1 0.90, 2157 ms) · 턴이 가는 곳 edit:seminar-11
+✔ N-07#1 expect dalbit-2 · got dalbit-2 (k1 0.95, 1999 ms) · 턴이 가는 곳 edit:dalbit-2
+✔ N-07#2 expect dalbit-2 · got dalbit-2 (k1 0.95, 1731 ms) · 턴이 가는 곳 edit:dalbit-2
+✖ N-08#1 expect none · got dalbit-2 (k2 0.75, 6253 ms) · 턴이 가는 곳 chat
+✖ N-08#2 expect none · got dalbit-2 (k2 0.75, 7064 ms) · 턴이 가는 곳 chat
+✖ N-09#1 expect none · got none (no judgment: The operation was aborted due to timeout) · 턴이 가는 곳 chat
+✔ N-09#2 expect none · got none (none 0.92, 4126 ms) · 턴이 가는 곳 chat
+✔ N-10#1 expect none · got none (none 0.85, 5375 ms) · 턴이 가는 곳 chat
+✔ N-10#2 expect none · got none (none 0.92, 2340 ms) · 턴이 가는 곳 chat
+✔ N-CAP-01#1 expect none · got none (none 0.80, 4134 ms) · 턴이 가는 곳 chat
+✔ N-CAP-01#2 expect none · got none (none 0.85, 4001 ms) · 턴이 가는 곳 chat
+✖ N-CAP-02#1 expect none · got none (no judgment: The operation was aborted due to timeout) · 턴이 가는 곳 chat
+✔ N-CAP-02#2 expect none · got none (k1 0.55, 6401 ms) · 턴이 가는 곳 chat
+✔ N-CAP-03#1 expect none · got none (none 0.70, 6268 ms) · 턴이 가는 곳 chat
+✔ N-CAP-03#2 expect none · got none (none 0.80, 3573 ms) · 턴이 가는 곳 chat
+✔ N-CAP-04#1 expect none · got none (none 0.85, 2727 ms) · 턴이 가는 곳 chat
+✔ N-CAP-04#2 expect none · got none (none 0.85, 3016 ms) · 턴이 가는 곳 chat
+✔ N-11#1 expect moonlight-coffee-store-2 · got moonlight-coffee-store-2 (k1 0.95, 1810 ms) · 턴이 가는 곳 edit:moonlight-coffee-store-2
+✔ N-11#2 expect moonlight-coffee-store-2 · got moonlight-coffee-store-2 (k1 0.95, 1686 ms) · 턴이 가는 곳 edit:moonlight-coffee-store-2
+✔ N-12#1 expect moonlight-coffee-store-2 · got moonlight-coffee-store-2 (k1 0.88, 2055 ms) · 턴이 가는 곳 edit:moonlight-coffee-store-2
+✔ N-12#2 expect moonlight-coffee-store-2 · got moonlight-coffee-store-2 (k1 0.85, 2119 ms) · 턴이 가는 곳 edit:moonlight-coffee-store-2
+{
+ "model": "frentis-ai-model",
+ "at": "2026-12-10T01:19:42.105Z",
+ "runs": 2,
+ "KNW-E-01": {
+  "n": 0,
+  "ok": 0,
+  "sameBothForms": 0,
+  "p50": null,
+  "p95": null
+ },
+ "KNW-E-02 named": {
+  "n": 32,
+  "ok": 28,
+  "p50": 2340,
+  "p95": 6401
+ },
+ "KNW-E-03 turn path": {
+  "n": 32,
+  "ok": 32
+ },
+ "KNW-E-02 panel": {
+  "n": 0,
+  "ok": 0,
+  "p50": null,
+  "p95": null
+ }
+}

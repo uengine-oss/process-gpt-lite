@@ -4502,7 +4502,7 @@ async function pickFile(s, task, want = '') {
     const host = hostOf(s.driver?.url?.() || '')
     // the card names where the file goes: picking one is also saying it may go there
     const answer = await waitForUser(s, task, { need: 'choice', site: host,
-      reason: L(`${host}에 올릴 파일을 골라 주세요. 이 대화의 파일(채팅 · 이 방의 산출물 · 연결된 폴더 · 받은 공유)에서 찾았어요.`, `Pick the file to upload to ${host}. These are the files of this conversation (the chat, this room's outputs, the linked folder, shares).`),
+      reason: L(`${host}에 올릴 파일을 골라 주세요. 이 대화의 파일(채팅 · 이 방의 산출물 · 연결된 지식 · 받은 공유)에서 찾았어요.`, `Pick the file to upload to ${host}. These are the files of this conversation (the chat, this room's outputs, the linked knowledge, shares).`),
       message: ['choice', { site: host, files: true, question: L(`${host}에 올릴 파일 고르기${want ? ` · ${String(want).slice(0, 80)}` : ''}`, `Pick a file to upload to ${host}${want ? ` · ${String(want).slice(0, 80)}` : ''}`), options: offer.map((c) => c.name) }] })
     chosen = offer.find((c) => String(answer).includes(`chose: ${c.name}.`)) || null
     if (!chosen) return `none: the person did not pick a file (${String(answer).slice(0, 200)})`

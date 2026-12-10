@@ -10,7 +10,7 @@
 //   3. else — its tabs wider than the room — the room's width, and it scrolls sideways like the phone's pill (2026-11-18 rule: a full pill
 //      nav scrolls, the last tab cut to say "slide", never squeezed labels).
 // A phone's bar (≤ 760, src/viewport.js narrow) keeps its own CSS place (72px in from each side), which is this rule with its two round
-// buttons. Measured (design.md): Korean needs at most step 2 from 761px up; English needs step 3 from 761 to 828px.
+// buttons. Measured (design.md): Korean needs at most step 2 from 761px up; English needs step 3 from 761 to 854px (828px before 「Folders」 became 「Knowledge」, change folders-to-knowledge).
 
 /** the air between the pill and a button beside it (Home → 「≡ 프로젝트」 is 8px too; src/appWindow.js rowFits uses the same) */
 export const SEG_GAP = 8

@@ -25,6 +25,7 @@ import SkillDraftCard from './SkillDraftCard.vue'
 import ChoiceCard from './ChoiceCard.vue'
 import MailOutCard from './MailOutCard.vue'
 import PcProposalCard from './PcProposalCard.vue'
+import PcHandoffCard from './PcHandoffCard.vue'
 // 「스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?」 — a new SKILL.md in a plain shared folder (server lib/folders/skillOffer.js)
 import SkillOfferCard from './SkillOfferCard.vue'
 // 팀원에게 물어 채우기: 「○○님께 메신저로 물어볼까요?」 and what came back (server lib/askTeammate.js)
@@ -167,6 +168,13 @@ async function answerHo(action) {
 // the connected account offered and only that permission added)
 const gcBusy = ref(false)
 const gcErr = ref('')
+// 「다시 시도」 under a failed restore (server lib/driveSync.js requestRestore {again}): the project's people may ask again
+const drBusy = ref(false)
+const drErr = ref('')
+async function retryRestore() {
+  drBusy.value = true; drErr.value = ''
+  try { await api(`/threads/${props.msg.thread_id}/drive-sync/restore`, { method: 'POST', body: { again: props.msg.id } }) } catch (e) { drErr.value = e.message; drBusy.value = false }
+}
 async function connectGoogle() {
   gcBusy.value = true
   gcErr.value = ''
@@ -412,7 +420,7 @@ onMounted(async () => {
     </template>
     <template v-else-if="msg.kind === 'text'">
       <!-- the answer of a CLI on my PC (its last words at the end of a turn) -->
-      <small v-if="c.localAgent?.label" class="via" data-test="msg-local-answer">{{ c.localAgent.label }} · {{ c.localAgent.where || '내 PC' }}</small>
+      <small v-if="c.localAgent?.label" class="via" data-test="msg-local-answer">{{ c.localAgent.label }} · {{ c.localAgent.where || '내 PC' }}<template v-if="c.localAgent.handoff"><span v-if="c.localAgent.device" data-no-i18n>({{ c.localAgent.device }})</span> · <span data-test="msg-local-handoff">Lite 가 넘김</span></template></small>
       <div class="hbox">
         <div ref="bubbleEl" v-hold="holdable ? onHold : null" class="bubble agent md" :class="{ holdable }" v-html="md(replies ? replies.body : c.text)" />
         <button v-if="holdable" class="mbtn press" data-test="msg-more" aria-haspopup="dialog" aria-label="이 답의 메뉴 열기" title="공유 · 프로젝트로 시작 · 복사" @click="onMore($event, bubbleEl)"><Icon name="more" :size="16" /></button>
@@ -516,6 +524,8 @@ onMounted(async () => {
     <MailOutCard v-else-if="msg.kind === 'mail_out'" :msg="msg" @connect="emit('connect')" />
     <!-- a skill or a folder of the person's PC their own CLI proposed: registered · uploaded only when they press it (server lib/localAgents/pcTools.js) -->
     <PcProposalCard v-else-if="msg.kind === 'pc_proposal'" :msg="msg" />
+    <!-- 「내 PC 에서 할까요?」 — work the 기본 agent found needs the person's own PC and changes something there (server lib/localAgents/handoff.js) -->
+    <PcHandoffCard v-else-if="msg.kind === 'pc_handoff'" :msg="msg" />
     <!-- a value only a teammate knows: ask them on the messenger? — and their answer filling the draft (server lib/askTeammate.js) -->
     <AskTeamCard v-else-if="msg.kind === 'ask_team' || msg.kind === 'ask_team_reply'" :msg="msg" />
     <!-- a step run by a CLI agent on its assignee's computer (server lib/localAgents): the card follows the run -->
@@ -560,7 +570,7 @@ onMounted(async () => {
           <span class="fic" :class="fk">{{ kindLabel[fk] || 'FILE' }}</span>
           <span class="fmeta"><b :title="c.name"><span class="fhead">{{ cardName[0] }}</span><span v-if="cardName[1]" class="ftail">{{ cardName[1] }}</span></b><small><span v-if="c.review" class="reviewed" :class="{ warn: !c.review.ok }" :title="c.review.summary">{{ c.review.ok ? '검수됨' : '검수 확인 필요' }}</span><template v-if="c.shared">{{ c.shared.by }}님이 공유 · </template>{{ hint }}</small></span>
           <!-- a folder suggestion waits in the menu -->
-          <span v-if="filing?.pending" class="fdot" data-test="filing-dot" role="img" aria-label="폴더 정리 제안이 있어요" title="폴더 정리 제안이 있어요" />
+          <span v-if="filing?.pending" class="fdot" data-test="filing-dot" role="img" aria-label="지식 정리 제안이 있어요" title="지식 정리 제안이 있어요" />
         </button>
         <button class="mbtn press" data-test="file-more" aria-haspopup="dialog" :aria-label="`${c.name} 메뉴 열기`" title="파일 메뉴" @click="openFileMenu($event.currentTarget)"><Icon name="more" :size="16" /></button>
       </div>
@@ -703,6 +713,12 @@ onMounted(async () => {
         <Icon :name="chipIcon[c.icon] || 'refresh'" :size="16" /> <span class="ct">{{ c.text }}</span> <span class="cgo">Google</span>
       </button>
       <small v-if="gcErr" class="aerr">{{ gcErr }}</small>
+    </span>
+    <!-- 드라이브에서 되받기 실패(server lib/driveSync.js beforeTurn): the reason and 「다시 시도」 — the restore again; the room says when it is back -->
+    <span v-else-if="msg.kind === 'chip' && c.go === 'drive-restore'" class="gcwrap" data-test="drive-restore-chip">
+      <span class="chip"><Icon name="alert" :size="16" /> <span class="ct" data-no-i18n>{{ c.text }}</span></span>
+      <button class="chip link press" data-test="drive-restore-retry" :disabled="drBusy" @click="retryRestore"><Icon name="refresh" :size="16" /> <span class="cgo">{{ drBusy ? '되받는 중…' : '다시 시도' }}</span></button>
+      <small v-if="drErr" class="aerr">{{ drErr }}</small>
     </span>
     <!-- 포크하기(server lib/projectForks.js): 「…님이 작업본을 만들었어요」 in the project's room opens that working copy's sub-room -->
     <button v-else-if="msg.kind === 'chip' && c.forkMade?.conv" class="chip link press" data-test="fork-made-chip" :data-conv="c.forkMade.conv" @click="router.push(topicPath(msg.thread_id, c.forkMade.conv))">

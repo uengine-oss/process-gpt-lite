@@ -17,10 +17,11 @@ const err = ref('')
 const sheet = ref(false)
 const others = computed(() => (c.value.others || []).filter((o) => o.to && o.to !== c.value.to))
 
-async function answer(to, accepted, p) {
+// (the person's choice only — the step it came after and the map's share are read by the server; a case they do not own: 403, said here)
+async function answer(to, accepted) {
   busy.value = `${to}:${accepted}`; err.value = ''
   try {
-    const r = await api(`/ontology/cases/${encodeURIComponent(c.value.caseId)}/habit`, { method: 'POST', body: { to, accepted, p, from: c.value.from, messageId: props.msg.id } })
+    const r = await api(`/ontology/cases/${encodeURIComponent(c.value.caseId)}/habit`, { method: 'POST', body: { to, accepted, messageId: props.msg.id } })
     answered.value = { to, accepted, moved: !!r?.moved }
     local.set(`habit:${props.msg.id}`, answered.value)
   } catch (e) { err.value = e.message } finally { busy.value = '' }
@@ -42,12 +43,12 @@ async function answer(to, accepted, p) {
       </div>
       <template v-if="!answered">
         <div class="btns">
-          <button class="pill yes press" :disabled="!!busy" data-testid="onto-habit-yes" @click="answer(c.to, true, c.p)">{{ busy === `${c.to}:true` ? '넘기는 중…' : '네, 넘겨 주세요' }}</button>
-          <button class="pill press" :disabled="!!busy" data-testid="onto-habit-no" @click="answer(c.to, false, c.p)">아니요</button>
+          <button class="pill yes press" :disabled="!!busy" data-testid="onto-habit-yes" @click="answer(c.to, true)">{{ busy === `${c.to}:true` ? '넘기는 중…' : '네, 넘겨 주세요' }}</button>
+          <button class="pill press" :disabled="!!busy" data-testid="onto-habit-no" @click="answer(c.to, false)">아니요</button>
         </div>
         <div v-if="others.length" class="alt">
           <span class="cap">다른 일</span>
-          <button v-for="o in others" :key="o.to" class="chip press" :disabled="!!busy" data-testid="onto-habit-other" @click="answer(o.to, true, o.p)">{{ o.to }} <small>{{ pct(o.p) }}</small></button>
+          <button v-for="o in others" :key="o.to" class="chip press" :disabled="!!busy" data-testid="onto-habit-other" @click="answer(o.to, true)">{{ o.to }} <small>{{ pct(o.p) }}</small></button>
         </div>
         <small class="why">지난 건의 {{ pct(c.p) }}가 이렇게 넘겼어요<template v-if="c.accept != null"> · 수락할 확률 {{ pct(c.accept) }}{{ c.calibrated ? '' : ' (답이 더 모이면 맞춰요)' }}</template></small>
       </template>

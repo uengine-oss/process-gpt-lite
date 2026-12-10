@@ -95,9 +95,9 @@ async function folderDoc(user, it) {
   return {
     key: `folder:${r.folderId}:${r.blob}`, kind: 'folder', name: safeName(r.name), instIds: [], mailIds: [], filing: null,
     bytes: async () => ({ buf: await G.git(src.repo_path, ['cat-file', 'blob', r.blob], { buffer: true }), type: '' }),
-    context: async () => L(`공유 폴더 「${r.folder}」의 ${r.path}`, `${r.path} in the shared folder "${r.folder}"`),
-    source: L(`출처: 공유 폴더 「${r.folder}」 ${r.path}${r.variation ? ` (변형 「${r.variation.title}」)` : ''} @ ${String(r.commit || '').slice(0, 12)}`,
-      `Source: shared folder "${r.folder}" ${r.path}${r.variation ? ` (variation "${r.variation.title}")` : ''} @ ${String(r.commit || '').slice(0, 12)}`),
+    context: async () => L(`지식 「${r.folder}」의 ${r.path}`, `${r.path} in the knowledge "${r.folder}"`),
+    source: L(`출처: 지식 「${r.folder}」 ${r.path}${r.variation ? ` (변형 「${r.variation.title}」)` : ''} @ ${String(r.commit || '').slice(0, 12)}`,
+      `Source: knowledge "${r.folder}" ${r.path}${r.variation ? ` (variation "${r.variation.title}")` : ''} @ ${String(r.commit || '').slice(0, 12)}`),
     save: async () => null,
   }
 }
@@ -241,7 +241,7 @@ export async function describeFolders(folders, R = DEFAULTS) {
   return out
 }
 
-const folderLines = (f) => [`「${f.name}」${f.work ? L(' (작업 폴더)', ' (work folder)') : ''}${f.description ? ` — ${f.description}` : ''}`,
+const folderLines = (f) => [`「${f.name}」${f.work ? L(' (작업 지식)', ' (work knowledge)') : ''}${f.description ? ` — ${f.description}` : ''}`,
   f.dirs.length ? `  ${L('하위 폴더', 'Sub-folders')}: ${f.dirs.map((d) => `${d.name}(${d.count})`).join(', ')}` : '',
   f.files.length ? `  ${L('최근 파일', 'Newest files')}: ${f.files.map((x) => `${x.path}${x.summary ? ` — ${x.summary}` : ''}`).join(' / ')}` : `  ${L('아직 파일 없음', 'No files yet')}`,
 ].filter(Boolean).join('\n')
@@ -250,7 +250,7 @@ const folderLines = (f) => [`「${f.name}」${f.work ? L(' (작업 폴더)', ' (
 export const docLines = (doc) => [L('들어온 문서:', 'The incoming document:'), `- ${L('이름', 'Name')}: ${doc.name}`,
   doc.text ? `- ${L('내용 앞부분', 'Start of its text')}: "${clean(doc.text)}"` : `- ${L('내용: 읽을 수 있는 글이 없음', 'Text: none readable')}`,
   doc.context ? `- ${L('오간 곳', 'Where it came in')}:\n${doc.context.split('\n').map((l) => `  ${l}`).join('\n')}` : ''].filter(Boolean).join('\n')
-export const stateOf = (doc, folders) => [docLines(doc), '', L('공유 폴더:', 'Shared folders:'), ...(folders.length ? folders.map(folderLines) : [L('(없음)', '(none)')])].join('\n')
+export const stateOf = (doc, folders) => [docLines(doc), '', L('지식:', 'Knowledge:'), ...(folders.length ? folders.map(folderLines) : [L('(없음)', '(none)')])].join('\n')
 
 // ---------- the judge ----------
 // one choice among options by the first token's probability; a model without log-probabilities answers in JSON
@@ -271,8 +271,8 @@ export async function suggestFolder(doc, folders, { skill, judges = {} } = {}) {
   const out = { v: 1, at: new Date().toISOString(), skill: sk.version, folder: null, sub: '', confidence: null, alternatives: [], newFolder: null, strategy: null, candidates: pick.length }
   let r = null
   if (pick.length) {
-    const options = [...described.map((f) => ({ key: f.slug, label: L(`「${f.name}」 폴더`, `the "${f.name}" folder`) })),
-      { key: NEW, label: L('어느 폴더에도 맞지 않는다 — 새 폴더가 필요하다', 'None of them fits — a new folder is needed') }]
+    const options = [...described.map((f) => ({ key: f.slug, label: L(`「${f.name}」 지식`, `the "${f.name}" knowledge`) })),
+      { key: NEW, label: L('어느 지식에도 맞지 않는다 — 새 지식이 필요하다', 'None of them fits — a new knowledge item is needed') }]
     r = await choose(state, P['choose-folder'], options, { ...judges, answerJson: P['answer-json'], timeoutMs: R.timeoutMs })
     if (!r) return { ...out, strategy: 'none' }
     out.strategy = r.strategy
@@ -289,7 +289,7 @@ export async function suggestFolder(doc, folders, { skill, judges = {} } = {}) {
     if (dirs.length >= 2) {
       const subState = [docLines(doc), '', L(`「${chosen.name}」의 하위 폴더:`, `Sub-folders of "${chosen.name}":`),
         ...dirs.map((d) => `「${d.name}」 — ${d.files.join(', ')}${d.count > d.files.length ? ` … (${d.count})` : ''}`)].join('\n')
-      const subOptions = [...dirs.map((d) => ({ key: d.name, label: `「${d.name}」` })), { key: ROOT, label: L('폴더 맨 위', 'The top of the folder') }]
+      const subOptions = [...dirs.map((d) => ({ key: d.name, label: `「${d.name}」` })), { key: ROOT, label: L('지식 맨 위', 'The top of the knowledge') }]
       const s = await choose(subState, String(P['choose-subfolder'] || '').replaceAll('{folder}', chosen.name), subOptions, { ...judges, answerJson: P['answer-json'], timeoutMs: R.timeoutMs })
       if (s && s.choice !== ROOT && s.confidence >= (R.subfolders.min ?? 0.5)) out.sub = s.choice
     }
@@ -299,7 +299,7 @@ export async function suggestFolder(doc, folders, { skill, judges = {} } = {}) {
   out.confidence = r ? r.confidence : null
   const taken = new Set(folders.map((f) => String(f.name).toLowerCase()))
   try {
-    const j = await (judges.json || chatJson)(P['name-folder'], `${state}\n\n${L('이미 있는 폴더', 'Folders that exist')}: ${folders.map((f) => f.name).join(', ') || L('없음', 'none')}`, { timeoutMs: 30000, temperature: 0.2 })
+    const j = await (judges.json || chatJson)(P['name-folder'], `${state}\n\n${L('이미 있는 지식', 'Existing knowledge items')}: ${folders.map((f) => f.name).join(', ') || L('없음', 'none')}`, { timeoutMs: 30000, temperature: 0.2 })
     let name = safeName(j?.name, 40, '')
     if (name) {
       for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${safeName(j.name, 36, '')} ${i}`
@@ -357,7 +357,7 @@ export async function pickList(user, ref, deps = {}) {
 export async function file(user, ref, { slug, sub = '', newFolder = '', by = 'person', deps = {} } = {}) {
   const doc = await docOf(user, ref, deps)
   const { folder, made } = await targetFolder(user, { slug, newFolder, why: doc.name })
-  if (!ofWork(folder.settings?.work, doc)) throw fail(400, L('일의 작업 폴더에는 그 일의 문서만 정리해요.', "A work folder takes only its own work's documents."))
+  if (!ofWork(folder.settings?.work, doc)) throw fail(400, L('일의 작업 지식에는 그 일의 문서만 정리해요.', "A work knowledge takes only its own work's documents."))
   const dir = clean(sub) ? S.safeRel(clean(sub)) : ''
   const { buf } = await doc.bytes()
   if (!buf?.length) throw fail(400, L('빈 파일은 정리하지 않아요.', "An empty file isn't filed."))
@@ -405,7 +405,7 @@ export async function targetFolder(user, { slug = '', newFolder = '', why = '' }
   let made = false
   if (newFolder) {
     const name = safeName(newFolder, 40, '')
-    if (!name) throw fail(400, L('새 폴더 이름을 적어 주세요.', 'Please name the new folder.'))
+    if (!name) throw fail(400, L('새 지식 이름을 적어 주세요.', 'Please name the new knowledge.'))
     // (the look and the making of one name as one step here, under a lock taken before anything waits: a second call for the same name
     // takes the folder the first made. Across servers the folder's unique slug keeps it to one; the call that loses is told to try again)
     const out = await S.serial(`mk:${T()}:${name}`, async () => {
@@ -414,17 +414,17 @@ export async function targetFolder(user, { slug = '', newFolder = '', why = '' }
       const [same] = await q(`select * from pro_folders f where tenant_id=$1 and name=$2 and ${S.notTrashed('f')} and not (coalesce(f.settings, '{}'::jsonb) ? 'project')`, [T(), name])
       if (same) {
         return { folder: (await S.access(same.slug, user, 'editor').catch((e) => {
-          throw e.status === 403 ? fail(409, L(`같은 이름의 폴더 ‘${name}’가 이미 있어요. 다른 이름을 적어 주세요.`, `A folder named ‘${name}’ already exists. Please choose another name.`)) : e
+          throw e.status === 403 ? fail(409, L(`같은 이름의 지식 ‘${name}’가 이미 있어요. 다른 이름을 적어 주세요.`, `A knowledge item named ‘${name}’ already exists. Please choose another name.`)) : e
         })).folder, made: false }
       }
-      return { folder: await S.createFolder({ id: user.id, name: user.name, email: user.email }, { name, description: why ? L(`「${why}」를 정리하며 만든 폴더`, `Made while filing "${why}"`) : '' }), made: true }
+      return { folder: await S.createFolder({ id: user.id, name: user.name, email: user.email }, { name, description: why ? L(`「${why}」를 정리하며 만든 지식`, `Made while filing "${why}"`) : '' }), made: true }
     })
     folder = out.folder; made = out.made
   } else {
-    if (!slug) throw fail(400, L('정리할 폴더를 골라 주세요.', 'Please choose a folder.'))
+    if (!slug) throw fail(400, L('정리할 지식을 골라 주세요.', 'Please choose a knowledge item.'))
     folder = (await S.access(String(slug), user, 'editor')).folder
   }
-  if (folder.kind !== 'managed') throw fail(400, L('이 폴더에는 정리할 수 없어요(연결형 · 스킬 폴더).', "Documents can't be filed into this folder (linked or skill folder)."))
+  if (folder.kind !== 'managed') throw fail(400, L('이 지식에는 정리할 수 없어요(연결형 지식 · 스킬).', "Documents can't be filed into this knowledge (linked or skill)."))
   return { folder, made }
 }
 
@@ -439,7 +439,7 @@ export const PUT_MAX = { fileBytes: 50 * 1024 * 1024, totalBytes: 200 * 1024 * 1
 const REFUSED_WHY = {
   name: () => L('비밀 정보가 담기는 이름의 파일이라 넣지 않아요', "a file whose name is for secrets isn't put in"),
   shape: () => L('비밀 정보(키 · 토큰)로 보이는 내용이 있어 넣지 않아요', 'it looks like it holds a secret (a key or a token)'),
-  ignored: () => L('폴더의 .gitignore 가 빼는 이름이에요', "the folder's .gitignore leaves this name out"),
+  ignored: () => L('지식의 .gitignore 가 빼는 이름이에요', "the knowledge's .gitignore leaves this name out"),
   clash: () => L('대소문자만 다른 같은 이름이 있어요', 'a name differing only in case is already there'),
   conflict: () => L('그 자리에 폴더(또는 파일)가 있어요', 'a folder (or file) is in that place'),
   path: () => L('쓸 수 없는 경로예요', "that path can't be written"),
@@ -448,10 +448,10 @@ const REFUSED_WHY = {
 const refusedWhy = (r) => {
   const k = String(r?.reason || '')
   if (REFUSED_WHY[k]) return REFUSED_WHY[k]()
-  if (k === 'gitattributes' || k === 'gitignore') return L('폴더의 git 설정 파일이라 넣지 않아요', "a folder's git settings file isn't put in")
+  if (k === 'gitattributes' || k === 'gitignore') return L('지식의 git 설정 파일이라 넣지 않아요', "a knowledge item's git settings file isn't put in")
   if (k === 'large') return L('파일이 너무 커요', 'the file is too large')
   if (k.startsWith('ref')) return L('참조 자리라 넣을 수 없어요', 'it is a reference slot: nothing goes in there')
-  if (['gitmodules', 'lfsconfig', 'symlink', 'submodule'].includes(k)) return L('폴더의 git 설정 파일이라 넣지 않아요', "a folder's git settings file isn't put in")
+  if (['gitmodules', 'lfsconfig', 'symlink', 'submodule'].includes(k)) return L('지식의 git 설정 파일이라 넣지 않아요', "a knowledge item's git settings file isn't put in")
   return REFUSED_WHY.shape()
 }
 export async function putMany(user, items, { slug = '', newFolder = '', sub = '', by = 'agent', deps = {} } = {}) {
@@ -483,7 +483,7 @@ export async function putMany(user, items, { slug = '', newFolder = '', sub = ''
   if (!docs.length) return { folder: null, made: false, commit: null, placed: [], skipped }
   const { folder, made } = await targetFolder(user, { slug, newFolder, why: docs.length === 1 ? docs[0].doc.name : '' })
   const fits = docs.filter((d) => ofWork(folder.settings?.work, d.doc))
-  for (const d of docs) if (!fits.includes(d)) skipped.push({ name: d.doc.name, why: L('일의 작업 폴더에는 그 일의 문서만 넣어요', "a work folder takes only its own work's documents") })
+  for (const d of docs) if (!fits.includes(d)) skipped.push({ name: d.doc.name, why: L('일의 작업 지식에는 그 일의 문서만 넣어요', "a work knowledge takes only its own work's documents") })
   const list = await G.lsTree(folder.repo_path, folder.default_branch)
   const atPath = new Map(list.map((x) => [x.path, x.sha]))
   const byBlob = new Map(list.map((x) => [x.sha, x.path]))
@@ -538,4 +538,4 @@ export async function putMany(user, items, { slug = '', newFolder = '', sub = ''
 
 // the words of a verdict, for logs and tests: ‘견적서’에 정리할까요? (확신 87%)
 export const sayOf = (s) => (s?.folder ? L(`‘${s.folder.name}${s.sub ? `/${s.sub}` : ''}’에 정리할까요? (확신 ${pct(s.confidence)}%)`, `File it in ‘${s.folder.name}${s.sub ? `/${s.sub}` : ''}’? (${pct(s.confidence)}% sure)`)
-  : s?.newFolder ? L(`새 폴더 만들기: ${s.newFolder.name}`, `New folder: ${s.newFolder.name}`) : '')
+  : s?.newFolder ? L(`새 지식 만들기: ${s.newFolder.name}`, `New knowledge: ${s.newFolder.name}`) : '')

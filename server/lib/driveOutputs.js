@@ -10,6 +10,7 @@ import { config } from '../config.js'
 import { q, admin } from './supa.js'
 import { canSeeInstance } from './processes.js'
 import { L } from './lang.js'
+import { DRIVE_EXPORT, driveBytes } from './google.js'
 
 const T = () => config.tenantId
 const err = (status, message) => Object.assign(new Error(message), { status })
@@ -22,12 +23,8 @@ export function driveIdOf(url) {
   return /\/d\/([A-Za-z0-9_-]{20,})/.exec(u)?.[1] || /[?&]id=([A-Za-z0-9_-]{20,})/.exec(u)?.[1] || null
 }
 
-// Google-native files are exported to the Office format the viewer opens
-const EXPORT = {
-  'application/vnd.google-apps.document': ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'docx'],
-  'application/vnd.google-apps.spreadsheet': ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xlsx'],
-  'application/vnd.google-apps.presentation': ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'pptx'],
-}
+// Google-native files are exported to the Office format the viewer opens (one table — lib/google.js DRIVE_EXPORT, also lib/driveSync.js)
+const EXPORT = DRIVE_EXPORT
 const EXT = { 'application/pdf': 'pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx' }
 
@@ -82,11 +79,10 @@ export async function openDriveOutput(me, url) {
   const head = await fetch(publicUrl, { method: 'HEAD', signal: AbortSignal.timeout(8000) }).catch(() => null)
   if (head?.ok) return { name, url: publicUrl, readOnly: true, source: 'drive' }
   if (Number(meta.size || 0) > MAX) throw err(413, L('50MB 보다 큰 파일은 여기서 열 수 없어요.', "Files over 50 MB can't be opened here."))
-  const dl = await fetch(exp ? `https://www.googleapis.com/drive/v3/files/${id}/export?mimeType=${encodeURIComponent(exp[0])}`
-    : `https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, { headers: H, signal: AbortSignal.timeout(60000) })
-  if (!dl.ok) throw err(502, L('Google Drive 에서 파일을 받지 못했어요.', "Couldn't download the file from Google Drive."))
-  const buf = Buffer.from(await dl.arrayBuffer())
-  if (buf.length > MAX) throw err(413, L('50MB 보다 큰 파일은 여기서 열 수 없어요.', "Files over 50 MB can't be opened here."))
+  // (the bytes — a Google format exported — the one way this app reads a Drive file: lib/google.js driveBytes, also lib/driveSync.js)
+  const buf = await driveBytes(null, { id: meta.id, mimeType: meta.mimeType, size: meta.size != null ? Number(meta.size) : null }, { token, max: MAX, signal: AbortSignal.timeout(60000) })
+    .catch(() => { throw err(502, L('Google Drive 에서 파일을 받지 못했어요.', "Couldn't download the file from Google Drive.")) })
+  if (!buf) throw err(413, L('50MB 보다 큰 파일은 여기서 열 수 없어요.', "Files over 50 MB can't be opened here."))
   const { error } = await admin.storage.from('files').upload(key, buf, { contentType: exp?.[0] || meta.mimeType || 'application/octet-stream', upsert: true })
   if (error) throw err(502, error.message)
   return { name, url: publicUrl, readOnly: true, source: 'drive' }

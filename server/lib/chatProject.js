@@ -467,7 +467,7 @@ export async function make(user, id, body = {}, deps = {}) {
     const S = await import('./folders/service.js')
     const TPL = await import('./folders/templates.js')
     ;({ folder } = await S.access(template, user, 'runner'))
-    if (!TPL.isTemplate(folder) || S.projectOf(folder)) throw fail(400, L('템플릿으로 지정된 폴더에서만 시작할 수 있어요.', 'You can start a project only from a folder marked as a template.'))
+    if (!TPL.isTemplate(folder) || S.projectOf(folder)) throw fail(400, L('템플릿으로 지정된 지식에서만 시작할 수 있어요.', 'You can start a project only from a knowledge item marked as a template.'))
   }
   // one 「만들기」 makes one project (two presses, two screens): the card is claimed first — or taken over when an earlier claim went stale
   const mine = AS.newToken()

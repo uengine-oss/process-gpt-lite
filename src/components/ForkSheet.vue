@@ -55,8 +55,8 @@ async function make() {
         </header>
         <p v-if="quote" class="from" data-test="fork-from"><small>포크한 지점</small><span data-no-i18n>「{{ quote }}」</span></p>
         <ul class="says">
-          <li>프로젝트 폴더의 지금 내용으로 내 작업본을 만들고, 따로 이야기할 하위 방이 열려요.</li>
-          <li>하위 방에서 AI가 고친 파일은 작업본에만 쌓여요 · 프로젝트 폴더는 병합할 때까지 그대로예요.</li>
+          <li>프로젝트 지식의 지금 내용으로 내 작업본을 만들고, 따로 이야기할 하위 방이 열려요.</li>
+          <li>하위 방에서 AI가 고친 파일은 작업본에만 쌓여요 · 프로젝트 지식은 병합할 때까지 그대로예요.</li>
           <li v-if="quote">하위 방의 첫 질문에는 포크한 지점까지의 프로젝트 대화가 참고로 함께 가요.</li>
         </ul>
         <label class="name">

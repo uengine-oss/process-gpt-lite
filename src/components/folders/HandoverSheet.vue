@@ -41,7 +41,7 @@ async function submit() {
           </button>
           <p v-if="!people.length" class="fine">넘길 수 있는 팀원·에이전트가 없어요. 설정 → 팀·역할에서 팀원을 더해 주세요.</p>
         </div>
-        <label v-if="to && !member(to)" class="warn"><input v-model="grant" type="checkbox" /> {{ to.name }} 님은 이 폴더 구성원이 아니에요. 실행 권한을 함께 줄게요</label>
+        <label v-if="to && !member(to)" class="warn"><input v-model="grant" type="checkbox" /> {{ to.name }} 님은 이 지식 구성원이 아니에요. 실행 권한을 함께 줄게요</label>
 
         <div class="sec">어떻게</div>
         <div class="modes">

@@ -408,7 +408,7 @@ function showFiles() {
             <Icon name="refresh" :size="14" /> <span>프로세스 · {{ instLink.name || '진행 중인 일' }} 열기</span> <Icon name="chevron" :size="12" />
           </button>
           <button v-if="workFolder" class="lk press" data-test="mail-folder" @click="goFolder(workFolder.slug)">
-            <Icon name="folder" :size="14" /> <span>작업 폴더 · {{ workFolder.name }}</span> <Icon name="chevron" :size="12" />
+            <Icon name="folder" :size="14" /> <span>작업 지식 · {{ workFolder.name }}</span> <Icon name="chevron" :size="12" />
           </button>
           <button v-if="homeCard" class="lk press" data-test="mail-home" @click="toHome"><Icon name="home" :size="14" /> <span>Home 카드로</span></button>
         </nav>

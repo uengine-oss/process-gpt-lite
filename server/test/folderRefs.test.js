@@ -743,7 +743,7 @@ test('RF-U-37 접근 요청 알림의 조사는 자리 이름의 끝소리대로
   try {
     assert.deepEqual(await R.requestAccess(comp, mate, s.id), { requested: true })
     const [n] = await q(`select description from notifications where type='folder_access' and user_id = any($1) and coalesce(is_checked,false)=false and description like '%보안 규정%' limit 1`, [[String(owner.id), owner.email]])
-    assert.ok(n?.description?.includes('참조 「보안 규정」으로 이 폴더의 자료를'), n?.description)
+    assert.ok(n?.description?.includes('참조 「보안 규정」으로 이 지식의 자료를'), n?.description)
   } finally {
     await R.remove(comp, 'owner', owner, s.id)
     await q(`delete from notifications where type='folder_access' and user_id = any($1)`, [[String(owner.id), owner.email]]).catch(() => {})

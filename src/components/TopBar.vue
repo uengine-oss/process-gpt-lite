@@ -26,7 +26,7 @@ const close = () => (closeInstance ? closeInstance() : router.push('/routines'))
 const tab = computed(() => (route.path.startsWith('/team-activity') ? 'team' : route.path.startsWith('/folders') ? 'folders'
   : app.mode === 'routine' || route.path.startsWith('/routines') || route.path.startsWith('/improve') || route.path.startsWith('/process-map') ? 'routine'
   : app.mode === 'project' ? 'project' : narrow.value && app.dockOpen ? 'home' : 'chat'))
-const tabs = computed(() => [...(narrow.value ? [{ id: 'home', label: '홈' }] : []), { id: 'chat', label: '채팅' }, { id: 'project', label: '프로젝트' }, { id: 'team', label: '팀' }, { id: 'folders', label: '폴더' }, { id: 'routine', label: '프로세스' }])
+const tabs = computed(() => [...(narrow.value ? [{ id: 'home', label: '홈' }] : []), { id: 'chat', label: '채팅' }, { id: 'project', label: '프로젝트' }, { id: 'team', label: '팀' }, { id: 'folders', label: '지식' }, { id: 'routine', label: '프로세스' }])
 function go(id) {
   if (id === 'project') return router.push('/projects')
   // 「프로세스」 opens the company's process map (Lite's processes are seen and improved there); the routine list — Lite's cases and the

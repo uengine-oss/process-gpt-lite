@@ -73,13 +73,16 @@ export async function openFileCard(user, msgId) {
   // a file of a project's folder: what that path holds now on its line (spec chat-artifacts 「프로젝트의 산출물은 프로젝트 폴더의 파일이다」); gone
   // from there — deleted, renamed —: the card's own copy as before, saying so (opened: the page does not ask again)
   if (c.projectFile?.slug) {
+    // (an archived project — lib/driveSync.js: its Drive copy, read only, for the project's people)
+    const archived = await (await import('./driveSync.js')).openArchived(user, m, c)
+    if (archived) return { ...c, ...archived }
     const now = await projectFileNow(user, m, c)
     if (now) return now
     // (the card's own copy only: not the folder it kept from an earlier opening — that line is gone, or no longer this person's to edit)
     if (c.url) return { ...c, folder: undefined, opened: true, projectGone: true }
     const old = await workspaceOpen(user, m, c).catch(() => null)
     if (old) return { ...old, folder: undefined, opened: true, projectGone: true }
-    throw err(410, L('이 파일은 프로젝트 폴더에서 지워졌어요(또는 옮겨졌어요).', 'This file was deleted from the project folder (or moved).'))
+    throw err(410, L('이 파일은 프로젝트 지식에서 지워졌어요(또는 옮겨졌어요).', 'This file was deleted from the project knowledge (or moved).'))
   }
   if (c.url) return c
   // (a card whose own copy went once a shared folder held the same content — lib/storageCopies.js: that content from the folder, with this
@@ -95,11 +98,11 @@ export async function openFileCard(user, msgId) {
     let folder
     try { ({ folder } = await S.access(filed.slug, user, 'viewer')) } catch (e) {
       throw err(e.status === 403 ? 403 : 410, e.status === 403
-        ? L(`이 파일은 폴더 「${filed.name || filed.slug}」에 있어요. 그 폴더의 구성원만 열 수 있어요.`, `This file is in the folder "${filed.name || filed.slug}". Only its members can open it.`)
-        : L(`폴더 「${filed.name || filed.slug}」를 찾지 못했어요.`, `The folder "${filed.name || filed.slug}" can't be found.`))
+        ? L(`이 파일은 지식 「${filed.name || filed.slug}」에 있어요. 그 지식의 구성원만 열 수 있어요.`, `This file is in the knowledge "${filed.name || filed.slug}". Only its members can open it.`)
+        : L(`지식 「${filed.name || filed.slug}」를 찾지 못했어요.`, `The knowledge "${filed.name || filed.slug}" can't be found.`))
     }
     const at = folder.id === filed.folderId ? (await G.lsTree(folder.repo_path, folder.default_branch)).find((x) => x.sha === filed.blob) : null
-    if (!at) throw err(410, L(`폴더 「${filed.name || filed.slug}」에 이 파일이 더 이상 없어요.`, `This file is no longer in the folder "${filed.name || filed.slug}".`))
+    if (!at) throw err(410, L(`지식 「${filed.name || filed.slug}」에 이 파일이 더 이상 없어요.`, `This file is no longer in the knowledge "${filed.name || filed.slug}".`))
     const pub = await S.publishBlob(folder, at.path, filed.blob, { private: await S.privateRef(folder, folder.default_branch).catch(() => false) })
     return { ...c, url: pub.url, fromFolder: { slug: folder.slug, name: folder.name, path: at.path },
       folder: { slug: folder.slug, name: folder.name, path: at.path, sha: filed.blob, editable: false } }

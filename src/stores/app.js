@@ -42,6 +42,8 @@ const endedTurns = new Map()
 
 // a routed turn that came as a live event (another device, an answer after a dropped connection): the list's titles and summaries
 // again, once things settle (the router writes its row as the turn ends)
+// each search result chosen and each step of its find bar (app.find.seq — components/ChatColumn.vue brings each up once)
+let findSeq = 0
 // rooms a conversation moved into (or back to) before they were opened here: read whole when they open (onConversationMove)
 const unread = new Set()
 // resync (below): one at a time — asked again while one runs, it runs once more after it; what live events brought while it read
@@ -184,6 +186,11 @@ export const useApp = defineStore('app', {
     // a working copy's changes in one sheet (components/ForkReviewSheet.vue): {threadId, forkId, mode: 'request' | 'review'}, or null
     forkReview: null,
     searchOpen: false,
+    // a search result chosen (components/SearchOverlay.vue — spec chat-search): the words, the message, its room, where its whole room is
+    // (a project's sub-topic not showing it opens the project), seq (each pick its own: the same result again is brought up again), and
+    // the room read once more for it (a message this page had not got) — the view on that room brings it up and shows the find bar
+    // (components/ChatColumn.vue · FindBar.vue); null when there is none
+    find: null,
     prefill: '',
     focusTick: 0,              // bumps: the chat composer takes the focus (an open document's AI 도우미 button)
     mentions: [],              // objects pointed at in an open document (@표 2, @이미지 1, @B3:D6) for the next message
@@ -506,6 +513,16 @@ export const useApp = defineStore('app', {
     },
     // the chat's thread list open or closed (remembered in this browser); opening it puts Home's dock away — the two share the left
     // column — and fetches the list again so it shows what the router recorded last
+    // a search result chosen: the view on its room brings it up (ChatColumn), the find bar goes from it
+    // (seq counts every pick and step of this page — never again from 1 after the bar was put away: the view knows which it has done)
+    startFind(r, words) {
+      this.find = { q: String(words || '').trim(), id: r.id, threadId: r.thread_id, whole: r.whole || null, seq: ++findSeq, reloaded: false, at: r.id }
+    },
+    // the find bar's ↑ · ↓: the one it points at now (at), brought up by the view as a new pick of the same words
+    moveFind(id) {
+      if (this.find && id) this.find = { ...this.find, at: id, seq: ++findSeq, step: true }
+    },
+    closeFind() { this.find = null },
     setThreadList(open) {
       this.threadList = !!open
       saveListOpen(this.threadList)
@@ -854,6 +871,8 @@ export const useApp = defineStore('app', {
     // opts.fresh: 「이미 한 요청」 카드의 「그래도 새로 하기」·허락 뒤 다시 답하기 — 서버가 같은 요청 알아보기를 건너뛴다
     // opts.agent: who answers — 'default' (the server's agent) or a CLI on my PC ('claude-code' · 'codex', server lib/localAgents/chat.js);
     // unless given, the composer's choice for this chat when it was the composer that sent it (nextAgent), else 'default'
+    // opts.noPc: words sent back to 기본 from a run on the person's PC (LocalRunCard 「기본으로 다시 보내기」) — the server never hands them back
+    // to that PC (server lib/localAgents/handoff.js, change my-pc-handoff)
     // opts.answers: the agent's question card this was sent from (its reply buttons — components/Message.vue): the server resumes the run
     // that asked when that card still waits (server lib/hitlResume.js)
     async send(text, threadId = this.activeId, context, attachments, opts = {}) {
@@ -899,7 +918,7 @@ export const useApp = defineStore('app', {
       const back = takenBack.get(`${key}\n${text}`)
       takenBack.delete(`${key}\n${text}`)
       const again = back && Date.now() - back.at < TAKEN_BACK_MS ? back.id : null
-      const entry = { id: again || newId(), threadId, key, conv: conversation || null, text, context, files, refs, openDoc, agent, fresh: !!opts.fresh, ...(opts.answers ? { answers: String(opts.answers) } : {}), at: Date.now(), tries: 0 }
+      const entry = { id: again || newId(), threadId, key, conv: conversation || null, text, context, files, refs, openDoc, agent, fresh: !!opts.fresh, ...(opts.noPc ? { noPc: true } : {}), ...(opts.answers ? { answers: String(opts.answers) } : {}), at: Date.now(), tries: 0 }
       tookChips.set(entry.id, pending)
       // behind a message of this room not taken yet: it waits its turn (the server answers them in the order they reach it)
       if (this.unsent.some((u) => u.threadId === threadId && u.state !== 'failed')) { this.keepUnsent({ ...entry, state: 'waiting' }); this.runUnsent(threadId); return }
@@ -934,7 +953,7 @@ export const useApp = defineStore('app', {
       const tookIt = new Promise((ok) => { took = ok })
       const run = stream(`/threads/${threadId}/messages`, { text: entry.text, context: entry.context, files: entry.files, conversation: entry.conv || undefined, openDoc: entry.openDoc,
         ...(entry.refs?.length ? { refs: entry.refs } : {}), ...(entry.fresh ? { fresh: true } : {}), ...(entry.agent && entry.agent !== 'default' ? { agent: entry.agent } : {}),
-        ...(entry.answers ? { answers: entry.answers } : {}), clientId: entry.id }, (ev, data) => {
+        ...(entry.answers ? { answers: entry.answers } : {}), ...(entry.noPc ? { noPc: true } : {}), clientId: entry.id }, (ev, data) => {
         if (ev === 'delta' && this.drafts[threadId] != null) this.drafts[threadId] += data.d
         // the draft was an interim text after all (a tool call followed it — server lib/turnPlan.js): back to 「생각하는 중」
         if (ev === 'retract' && this.drafts[threadId] != null) this.drafts[threadId] = ''

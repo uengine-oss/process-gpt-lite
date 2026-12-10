@@ -300,7 +300,7 @@ export const estimate = (sizeKb) => Math.min(LIMITS.maxBytes, Number(sizeKb) > 0
 // What an address is, before anything is fetched: {host, owner, repo, full, web, branch, defaultBranch, fromUrl, sha, description, private,
 // sizeKb, archived, auth} — the repository found (the API when it answers, git's own list of branches always), its branch resolved
 export async function probe(input, user) {
-  if (!importOn()) throw err(403, L('이 서버에서는 GitHub 에서 폴더를 가져올 수 없어요.', "Folders can't be taken from GitHub on this server."), 'gh_off')
+  if (!importOn()) throw err(403, L('이 서버에서는 GitHub 에서 지식을 가져올 수 없어요.', "Knowledge can't be taken from GitHub on this server."), 'gh_off')
   let spec = typeof input === 'string' ? parseRepoUrl(input) : input
   const token = await tokenOf(user, spec)
   const meta = await apiInfo(spec, transport(spec), token)
@@ -502,8 +502,8 @@ async function land(folder, user, o, staging, tree, sha) {
   const head = await G.head(repo, 'refs/heads/main')
   if (!head || head !== o.local) {
     throw err(409, o.commit
-      ? L('이 폴더에서 바뀐 것이 있어 GitHub 의 새 판을 바로 받을 수 없어요 — 「다시 받기」는 가져온 뒤 이 폴더를 고치지 않았을 때만 해요.', "This folder has changed, so GitHub's newer version can't be taken as is — taking it again only works while the folder is unchanged since the import.")
-      : L('가져오는 동안 이 폴더에 다른 파일이 들어와 그만뒀어요. 다시 해 주세요.', 'Other files came into this folder during the import, so it stopped. Please run it again.'), 'gh_diverged')
+      ? L('이 지식에서 바뀐 것이 있어 GitHub 의 새 판을 바로 받을 수 없어요 — 「다시 받기」는 가져온 뒤 이 지식을 고치지 않았을 때만 해요.', "This knowledge has changed, so GitHub's newer version can't be taken as is — taking it again only works while the knowledge is unchanged since the import.")
+      : L('가져오는 동안 이 지식에 다른 파일이 들어와 그만뒀어요. 다시 해 주세요.', 'Other files came into this knowledge during the import, so it stopped. Please run it again.'), 'gh_diverged')
   }
   const cur = (await G.git(repo, ['rev-parse', `${head}^{tree}`])).trim()
   if (cur === tree) return { local: head, unchanged: true }
@@ -618,7 +618,7 @@ async function job(folderId, user, run) {
 // fetch started behind it. → the folder row (its settings.origin)
 export async function startImport(user, { url, name, description, mode } = {}) {
   const sync = mode === 'sync'
-  if (sync && !SYNC.syncOn()) throw err(403, L('이 서버에서는 GitHub 와 동기화하는 폴더를 만들 수 없어요. 「한 번 가져오기」로 만들어 주세요.', "Folders synced with GitHub can't be made on this server. Use “Import once”."), 'gh_sync_off')
+  if (sync && !SYNC.syncOn()) throw err(403, L('이 서버에서는 GitHub 와 동기화하는 지식을 만들 수 없어요. 「한 번 가져오기」로 만들어 주세요.', "Knowledge synced with GitHub can't be made on this server. Use “Import once”."), 'gh_sync_off')
   const info = await probe(String(url ?? ''), user)
   if (sync && info.host !== GITHUB) throw err(400, L('GitHub(github.com) 저장소만 동기화할 수 있어요. 이 저장소는 「한 번 가져오기」로 만들어 주세요.', 'Only GitHub (github.com) repositories can be synced. Use “Import once” for this one.'), 'gh_sync_host')
   const nm = String(name || '').trim() || await freeName(info)
@@ -636,7 +636,7 @@ export async function startImport(user, { url, name, description, mode } = {}) {
 // left. Already there → {upToDate}; otherwise a new run → {started, run}.
 export async function pull(folder, user) {
   const o = folder.settings?.origin
-  if (!o) throw err(400, L('GitHub 에서 가져온 폴더가 아니에요.', "This folder wasn't taken from GitHub."), 'gh_not_imported')
+  if (!o) throw err(400, L('GitHub 에서 가져온 지식이 아니에요.', "This knowledge wasn't taken from GitHub."), 'gh_not_imported')
   if (originView(o).running) throw err(409, L('지금 가져오는 중이에요. 끝나면 다시 해 주세요.', "It's being taken now. Please try again once it's done."), 'gh_busy')
   // 「GitHub 와 동기화」: 「GitHub 에서 받기」 (fast-forward only — folders/gitSync.js); a registration that failed before anything went in
   // runs again below like a failed import
@@ -646,7 +646,7 @@ export async function pull(folder, user) {
   }
   const head = await G.head(folder.repo_path, 'refs/heads/main')
   if (head !== o.local) {
-    throw err(409, L('이 폴더에서 바뀐 것이 있어 GitHub 의 새 판을 바로 받을 수 없어요 — 「다시 받기」는 가져온 뒤 이 폴더를 고치지 않았을 때만 해요.', "This folder has changed, so GitHub's newer version can't be taken as is — taking it again only works while the folder is unchanged since the import."), 'gh_diverged')
+    throw err(409, L('이 지식에서 바뀐 것이 있어 GitHub 의 새 판을 바로 받을 수 없어요 — 「다시 받기」는 가져온 뒤 이 지식을 고치지 않았을 때만 해요.', "This knowledge has changed, so GitHub's newer version can't be taken as is — taking it again only works while the knowledge is unchanged since the import."), 'gh_diverged')
   }
   // (a sync folder's registration, run again: with the registrant's connection, as it always fetches)
   const info = await probe({ host: o.host, owner: o.owner, repo: o.repo, full: o.full, web: o.web, ref: o.branch }, o.mode === 'sync' ? { id: o.by } : user)

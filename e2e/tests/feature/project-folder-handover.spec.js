@@ -374,7 +374,7 @@ test('F-PFH-E03 PC 밤: 범위 밖 변경이 있으면 되돌리기가 먼저 ·
   await expect(req).toHaveCount(0)
   await expect(bar.locator('[data-testid="fork-state"]')).toHaveText('병합 요청')
   await expect(bar.locator('[data-testid="fork-outside"]')).toHaveCount(0)
-  await expect(p.getByText(/밖의 변경 1개를 프로젝트 폴더의 내용으로 되돌렸어요/).first()).toBeVisible()
+  await expect(p.getByText(/밖의 변경 1개를 프로젝트 지식의 내용으로 되돌렸어요/).first()).toBeVisible()
   // (the bar's name, state and folder are not cut — its buttons go under them)
   for (const el of ['.cur b', '[data-testid="fork-scope"]']) expect(await bar.locator(el).first().evaluate((e) => e.scrollWidth - e.clientWidth), el).toBeLessThanOrEqual(1)
   await shot(p, 'f-pfh-e03-requested-dark-1280')
@@ -809,7 +809,7 @@ test('F-PFH-E12 휴대폰 밤: 주인이 「범위 밖까지 병합…」을 고
   // 「범위 밖까지 병합…」 → 확인 창: 밖의 경로를 한 번 더 — 취소하면 그대로
   await sheet.locator('[data-test="fork-merge-outside"]').click()
   const confirm = sheet.locator('[data-test="fork-merge-outside-confirm"]')
-  await expect(confirm).toContainText('맡은 폴더(「교육자료/docs/」) 밖의 변경 1개도 프로젝트 폴더에 들어가요')
+  await expect(confirm).toContainText('맡은 폴더(「교육자료/docs/」) 밖의 변경 1개도 프로젝트 지식에 들어가요')
   await expect(confirm.locator('li')).toHaveText(['견적서.md'])
   await sheet.locator('[data-test="fork-merge-outside-cancel"]').click()
   await expect(confirm).toHaveCount(0)

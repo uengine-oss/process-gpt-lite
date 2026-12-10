@@ -270,7 +270,7 @@ test('F-CH-07 올리기 시트: 미리 보기 → 빼기 · 확인할 파일 →
   await shot(p, 'f-ch-07-sheet')
   await p.locator('[data-test="source-name"]').fill('취소할 키트')
   await p.locator('[data-test="source-upload"]').click()
-  await expect(p.locator('[data-test="source-note"]')).toHaveText('올리지 않았어요 — 폴더도 만들지 않았어요.')
+  await expect(p.locator('[data-test="source-note"]')).toHaveText('올리지 않았어요 — 지식도 만들지 않았어요.')
   const calls = await p.evaluate(() => window.__calls)
   const bind = calls.find((c) => c[0] === 'bind')[1]
   expect(bind.pickId).toBe('pick-1')

@@ -1,5 +1,5 @@
 <script setup>
-// 지도에서 바로 도는 건의 인스턴스 화면에서 「이 건 다루기」: 역할마다 맡는 사람(OntoBindings) · 지도 고정(OntoCasePin) · 다른 일로 옮기기(OntoCaseMove) —
+// 지도에서 바로 도는 건의 인스턴스 화면에서 「이 건 다루기」: 역할마다 맡는 사람(OntoBindings) · 지도 고정(OntoCasePin) · 다른 일로 옮기기(OntoCaseMove — 건을 맡은 사람 · 관리자) —
 // 지도의 건 패널(OntoCasePanel)과 같은 조각, 같은 서버 경로. 진행 · 멈추기 · 기다리는 단계는 흐름도 아래의 OntoCaseRun(controls)이 맡는다.
 // caseId · emits changed(바꾼 뒤 — 인스턴스 화면이 흐름도 · 단계를 다시 읽는다) · reload()
 import { ref, watch } from 'vue'
@@ -26,12 +26,13 @@ defineExpose({ reload: load })
     <p v-if="!c && !err" class="muted pulse">불러오는 중…</p>
     <template v-if="c">
       <div v-if="c.bindings?.length" class="sec" data-testid="onto-case-bindings">
-        <OntoBindings :bindings="c.bindings" :case-id="caseId" :editable="c.status === 'running'" @changed="changed" />
+        <OntoBindings :bindings="c.bindings" :case-id="caseId" :editable="c.status === 'running' && !!c.controls?.mine" @changed="changed" />
       </div>
       <div class="sec">
         <OntoCasePin :case-data="c" @changed="changed" />
       </div>
-      <div class="sec">
+      <!-- (건을 맡은 사람 · 관리자만 — 서버가 확인) -->
+      <div v-if="c.controls?.mine" class="sec">
         <OntoCaseMove :case-data="c" @moved="changed" />
       </div>
     </template>

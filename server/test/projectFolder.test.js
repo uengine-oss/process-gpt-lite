@@ -171,13 +171,13 @@ test('F-PF-01 · F-PF-03 · F-PF-33 새 프로젝트의 전용 폴더: 숨김 ·
   // 본 방의 턴: 만든 파일이 턴이 끝나면 프로젝트 폴더(main)에
   const { w, r } = await turn(SEO, t, { '제안서_목차.md': '# 목차\n1. 개요\n' })
   assert.equal(w.own, true)
-  assert.match(w.note, /프로젝트 폴더에 바로 들어가요/)
+  assert.match(w.note, /프로젝트 지식에 바로 들어가요/)
   assert.equal(r.landed.landed, true)
   assert.equal(String(await S.readBlob(f, 'main', '제안서_목차.md')), '# 목차\n1. 개요\n')
   const v = await S.variationById(w.v.id)
   assert.equal(v.status, 'ready', '프로젝트 변형은 다음 턴에 다시')
   assert.equal(await G.head(f.repo_path, `refs/heads/${v.branch}`), await G.head(f.repo_path, 'main'), '변형은 main 에서 이어 간다')
-  assert.match((await chips(t.id)).at(-1).text, /프로젝트 폴더에 넣었어요 · 제안서_목차\.md/)
+  assert.match((await chips(t.id)).at(-1).text, /프로젝트 지식에 넣었어요 · 제안서_목차\.md/)
 
   // 카드: 프로젝트 폴더의 경로를 갖고, 다음 턴(참여자)이 고친 뒤 처음 카드를 열면 고친 내용
   const pf = TF.projectFileOf(w, `${w.container}/제안서_목차.md`)
@@ -216,7 +216,7 @@ test('F-PF-32 본 방의 턴이 병합된 작업본과 같은 파일을 다르�
   assert.deepEqual(r.landed.files, ['목차.md'])
   assert.equal(String(await S.readBlob(f, 'main', '목차.md')), '1장\n2장\n3장 작업본\n', '프로젝트 폴더는 그대로')
   const last = (await chips(t.id)).at(-1)
-  assert.match(last.text, /프로젝트 폴더에 넣지 못한 변경이 있어요 — 같은 파일이 달라졌어요/)
+  assert.match(last.text, /프로젝트 지식에 넣지 못한 변경이 있어요 — 같은 파일이 달라졌어요/)
   assert.ok(last.landing?.url?.startsWith(`/folders/${f.slug}/v/`))
   const pay = await TF.folderPayload(t.id)
   assert.equal(pay.variation.ahead > 0, true, '변경은 프로젝트 변형에 남는다(화면의 「충돌 풀기」)')
@@ -255,7 +255,7 @@ test('F-PF-02 · F-PF-36 예전 프로젝트: 두 사람이 거의 동시에 써
   assert.equal(String(await S.readBlob(f, 'main', '견적.csv')), '품목,금액\n')
   const lines = (await chips(t.id)).filter((c) => c.imported)
   assert.equal(lines.length, 1, '가져오기는 한 번')
-  assert.match(lines[0].text, /이전 산출물 2개를 프로젝트 폴더로 가져왔어요/)
+  assert.match(lines[0].text, /이전 산출물 2개를 프로젝트 지식으로 가져왔어요/)
   // 한 번만: 다시 턴을 해도 가져오지 않는다
   await turn(SEO, t, {})
   assert.equal((await chips(t.id)).filter((c) => c.imported).length, 1)

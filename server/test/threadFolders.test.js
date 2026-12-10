@@ -133,7 +133,7 @@ test('붙인 폴더 참고 힌트: 폴더 이름·읽는 도구·파일 목록, 
   assert.ok(hint.includes(folder.name) && hint.includes('folder_files') && hint.includes(folder.slug))
   assert.match(hint, /고치거나 그 안에 저장하지 마세요/)
   // a project's own folder can't be swapped for a reference
-  await assert.rejects(TF.attach(user, thread, folder.slug), /이미 폴더에서 작업/)
+  await assert.rejects(TF.attach(user, thread, folder.slug), /이미 지식에서 작업/)
   await TF.detach(user, chatT)
   assert.equal(await TF.linkOf(chatT.id), null)
 })

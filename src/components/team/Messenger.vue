@@ -360,7 +360,7 @@ const mentioned = ref([])      // people named with @ in this draft: [{id, name}
 const at = reactive({ open: false, query: '', pos: -1, x: 0, active: 0 })
 const atItems = computed(() => {
   const qy = at.query.toLowerCase()
-  const ai = { key: 'ai', type: 'ai', name: 'AI', sub: '공유 폴더 · 이 대화의 파일에서 찾아 붙이거나 일을 맡아요' }
+  const ai = { key: 'ai', type: 'ai', name: 'AI', sub: '지식 · 이 대화의 파일에서 찾아 붙이거나 일을 맡아요' }
   const people = (thread.value?.members || []).filter((p) => p.id !== app.me?.user?.id).map((p) => ({ key: p.id, type: 'person', id: p.id, name: p.name, label: memberLabel(p), sub: '이 대화의 사람' }))
   return [...(aiOn.value ? [] : [ai]), ...people].filter((x) => !qy || x.name.toLowerCase().includes(qy))
 })

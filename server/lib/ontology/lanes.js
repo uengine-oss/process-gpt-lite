@@ -61,7 +61,7 @@ export function cleanLane(body = {}, { role = '' } = {}) {
   const folders = []
   for (const f of fs) {
     const id = String(f?.folderId || f?.id || '').trim()
-    if (!UUID.test(id)) throw err(400, L('템플릿 폴더는 폴더 id(folderId)로 골라요.', 'Pick a template folder by its id (folderId).'))
+    if (!UUID.test(id)) throw err(400, L('템플릿 폴더는 id(folderId)로 골라요.', 'Pick a template folder by its id (folderId).'))
     if (folders.some((x) => x.folderId === id)) continue
     const label = clean(f?.label).slice(0, 80)
     if (badTemplateLabel(label)) throw err(400, L(`템플릿 폴더 이름 「${label}」은 쓸 수 없어요 — 점(.)과 빈칸만으로 된 이름은 폴더 이름이 아니에요.`, `The template folder name "${label}" cannot be used — a name of dots and spaces only is not a folder name.`))
@@ -282,10 +282,10 @@ async function checkFolders(folders, me, kept = []) {
   const { roleOf } = await import('../folders/service.js')
   for (const f of added) {
     const r = by.get(f.folderId)
-    if (!r || r.kind !== 'managed') throw err(400, L('템플릿 폴더로 쓸 수 없는 폴더예요 — 이 회사의 공유 폴더(관리형)만 골라요.', 'That folder cannot be a template folder — pick one of this company\'s shared (managed) folders.'))
-    if (!me?.id || !(await roleOf(r, { id: String(me.id) }))) throw err(400, L(`템플릿 폴더 「${clean(r.name)}」을 읽을 수 없어요 — 내가 읽을 수 있는 공유 폴더만 레인에 둘 수 있어요.`, `You cannot read the template folder "${clean(r.name)}" — a lane can only hold shared folders you can read.`))
+    if (!r || r.kind !== 'managed') throw err(400, L('템플릿 폴더로 쓸 수 없는 지식이에요 — 이 회사의 지식(관리형)만 골라요.', 'That knowledge cannot be a template folder — pick one of this company\'s shared (managed) knowledge items.'))
+    if (!me?.id || !(await roleOf(r, { id: String(me.id) }))) throw err(400, L(`템플릿 폴더 「${clean(r.name)}」을 읽을 수 없어요 — 내가 읽을 수 있는 지식만 레인에 둘 수 있어요.`, `You cannot read the template folder "${clean(r.name)}" — a lane can only hold knowledge items you can read.`))
     if (!f.label) f.label = clean(r.name).slice(0, 80)
-    if (badTemplateLabel(f.label)) throw err(400, L(`폴더 이름 「${f.label}」은 템플릿 폴더 이름으로 쓸 수 없어요 — 이름(label)을 따로 적어 주세요.`, `The folder name "${f.label}" cannot name a template folder — give it a label.`))
+    if (badTemplateLabel(f.label)) throw err(400, L(`지식 이름 「${f.label}」은 템플릿 폴더 이름으로 쓸 수 없어요 — 이름(label)을 따로 적어 주세요.`, `The knowledge name "${f.label}" cannot name a template folder — give it a label.`))
   }
   return folders
 }

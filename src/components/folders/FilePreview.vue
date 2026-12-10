@@ -83,16 +83,16 @@ function officeSaved({ url }) {
 }
 async function commitCopy(url) {
   const e = editing.value
-  saveNote.value = { kind: 'busy', text: '폴더에 저장하는 중…' }
+  saveNote.value = { kind: 'busy', text: '지식에 저장하는 중…' }
   try {
     const r = await F.officeSave(props.folder.slug, { path: e.path, base: e.base, url, session: e.session, final: closing })
     editing.value = { ...e, path: r.path, base: r.sha }
     changed = true; lastFail = null
     saveNote.value = r.copied
       ? { kind: 'copy', text: `다른 사람이 먼저 고쳐서, 내 수정은 「${baseName(r.path)}」로 따로 저장했어요.` }
-      : { kind: 'ok', text: '폴더에 저장했어요 · 이력에 남았어요' }
+      : { kind: 'ok', text: '지식에 저장했어요 · 이력에 남았어요' }
     emit('changed')
-  } catch (err) { lastFail = { url }; saveNote.value = { kind: 'err', text: `폴더에 저장하지 못했어요: ${err.message}` } }
+  } catch (err) { lastFail = { url }; saveNote.value = { kind: 'err', text: `지식에 저장하지 못했어요: ${err.message}` } }
 }
 function onEdited(v) { if (v && saveNote.value?.kind === 'ok') saveNote.value = null }
 // Leaving (closing, or another screen — FoldersView asks before the route changes): what is left is saved
@@ -108,7 +108,7 @@ async function leave() {
   if (lastFail) { const { url } = lastFail; chain = chain.then(() => commitCopy(url)); await chain }
   if (r?.timeout || r?.error || lastFail) {
     triedClose = true; closing = false
-    saveNote.value = { kind: 'err', text: `${lastFail ? '폴더에 저장하지 못했어요' : `저장을 마치지 못했어요${r.error ? `(${r.error})` : ''}`}. 한 번 더 닫으면 저장하지 않고 닫아요.` }
+    saveNote.value = { kind: 'err', text: `${lastFail ? '지식에 저장하지 못했어요' : `저장을 마치지 못했어요${r.error ? `(${r.error})` : ''}`}. 한 번 더 닫으면 저장하지 않고 닫아요.` }
     return false
   }
   // the card follows the last version once editing ends
@@ -123,7 +123,7 @@ async function prepareDownload() {
   const r = await (fv.value?.flush?.(20000) || Promise.resolve({ clean: true }))
   await chain
   if (lastFail) { const { url } = lastFail; chain = chain.then(() => commitCopy(url)); await chain }
-  if (r?.timeout || r?.error || lastFail) return { ok: false, why: lastFail ? '폴더에 저장하지 못했어요' : r?.error || '편집기가 답하지 않았어요' }
+  if (r?.timeout || r?.error || lastFail) return { ok: false, why: lastFail ? '지식에 저장하지 못했어요' : r?.error || '편집기가 답하지 않았어요' }
   return { ok: true, version: r?.saved ? 'saved' : 'current' }
 }
 async function downloadSource({ last = false } = {}) {
@@ -139,7 +139,7 @@ defineExpose({ leave })
 const where = computed(() => (props.trash ? '휴지통 · 읽기 전용' : props.ref_ === 'main' ? '기준본(main)' : /^[0-9a-f]{40}$/.test(props.ref_ || '') ? props.refLabel || '이전 판' : `변형 ${props.refLabel || ''}`))
 // the chat composer gets the question started; the folder name makes the agent work in this folder
 function ask() {
-  const draft = `${props.folder.name} 폴더의 ${props.file.path} `
+  const draft = `${props.folder.name} 지식의 ${props.file.path} `
   emit('close')
   router.push('/chat').then(() => setTimeout(() => { app.prefill = draft }, 700))
 }

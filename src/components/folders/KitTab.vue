@@ -25,7 +25,7 @@ const may = (s) => s.mine || props.owner
 <template>
   <div class="kt scroll" data-test="kit-tab">
     <template v-if="sources.length">
-      <div class="sec">이 폴더를 올리는 PC</div>
+      <div class="sec">이 지식을 올리는 PC</div>
       <div v-for="s in sources" :key="s.id" class="src" data-test="kit-source">
         <span class="pic"><FIcon name="pc" :size="18" /></span>
         <span class="sm">
@@ -40,7 +40,7 @@ const may = (s) => s.mine || props.owner
     </template>
 
     <div class="sec">에이전트 자산 <span class="cnt">{{ kit.length }}</span></div>
-    <p v-if="runs.length" class="runs" data-test="kit-runs"><FIcon name="terminal" :size="15" /> 이 폴더에는 실행되는 설정이 있어요: {{ runs.map((r) => r.path).join(' · ') }} — 이 폴더에서 일하는 사람의 컴퓨터에서 훅 · MCP 서버 · 허용 목록이 돌아요</p>
+    <p v-if="runs.length" class="runs" data-test="kit-runs"><FIcon name="terminal" :size="15" /> 이 지식에는 실행되는 설정이 있어요: {{ runs.map((r) => r.path).join(' · ') }} — 이 지식에서 일하는 사람의 컴퓨터에서 훅 · MCP 서버 · 허용 목록이 돌아요</p>
     <div v-for="g in groups" :key="g.platform" class="grp" data-test="kit-group" :data-platform="g.platform">
       <button class="gh press" @click="toggle(g.platform)">
         <span class="tw">{{ closed.has(g.platform) ? '▸' : '▾' }}</span>
@@ -58,7 +58,7 @@ const may = (s) => s.mine || props.owner
         </button>
       </template>
     </div>
-    <p v-if="!kit.length" class="none">이 폴더에서 찾은 에이전트 자산이 없어요. <code>.claude/skills</code> · <code>CLAUDE.md</code> · <code>AGENTS.md</code> · <code>.cursor/rules</code> · <code>openspec/</code> 같은 자리에 있는 파일을 보여 줘요.</p>
+    <p v-if="!kit.length" class="none">이 지식에서 찾은 에이전트 자산이 없어요. <code>.claude/skills</code> · <code>CLAUDE.md</code> · <code>AGENTS.md</code> · <code>.cursor/rules</code> · <code>openspec/</code> 같은 자리에 있는 파일을 보여 줘요.</p>
   </div>
 </template>
 

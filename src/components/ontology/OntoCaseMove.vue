@@ -1,5 +1,5 @@
 <script setup>
-// 다른 일로 옮기기(누구나 — 건을 맡은 사람): 스냅샷 건은 지금 인스턴스를 닫고 그 일부터 새 스냅샷으로, 지도에서 바로 도는 건은 열린 단계를 닫고 같은
+// 다른 일로 옮기기(건을 맡은 사람 · 관리자 — 서버가 확인하고, 건을 읽은 응답의 controls.mine 이 거짓이면 단추를 보이지 않는다): 스냅샷 건은 지금 인스턴스를 닫고 그 일부터 새 스냅샷으로, 지도에서 바로 도는 건은 열린 단계를 닫고 같은
 // 인스턴스에서 그 일부터 잇는다(server run.js moveCase · mapengine.js moveMap). 꼭 하는 단계를 지나치면 서버가 먼저 알리고({confirm, required}),
 // 까닭을 적고 한 번 더 누르면 옮긴다(결정 기록에 남아요). 지도의 건 패널(OntoCasePanel)과 인스턴스 화면의 「이 건 다루기」(OntoCaseManage)가 같이 쓴다.
 // caseData: GET /ontology/cases/:id · tasks: 옮길 수 있는 일(지도 화면이 넘기면 그걸, 없으면 지도에서 이 프로세스의 일을 읽는다) · emits moved(결과)
@@ -11,6 +11,8 @@ const props = defineProps({ caseData: { type: Object, required: true }, tasks: {
 const emit = defineEmits(['moved'])
 const c = computed(() => props.caseData)
 const isMap = computed(() => c.value?.engine === 'map')
+// (the server's answer — runmode.js controlOf: the case's owner or an administrator; it checks again when the move comes)
+const may = computed(() => c.value?.controls?.mine === true)
 const history = computed(() => c.value?.history || [])
 const moves = computed(() => history.value.filter((h) => h.state === 'moved' || h.state === 'rewound'))
 const curInst = computed(() => (c.value?.instances || []).at(-1) || null)
@@ -57,7 +59,7 @@ async function move() {
 </script>
 
 <template>
-  <div class="mv">
+  <div v-if="may" class="mv" data-testid="onto-case-move">
     <button class="mvbtn press" :aria-expanded="open" data-testid="onto-case-move-open" @click="toggle">다른 일로 옮기기</button>
     <div v-if="open" class="mvform">
       <select v-model="moveTo" class="sel" aria-label="옮길 일" data-testid="onto-case-move-task">

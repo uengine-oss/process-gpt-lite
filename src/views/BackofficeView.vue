@@ -58,7 +58,7 @@ const cur = computed(() => c.value?.bill?.currency)
 const plans = computed(() => one.value?.catalog?.plans || [])
 const topPeople = computed(() => [...(c.value?.people || [])].sort((a, b) => b.month.spend - a.month.spend).slice(0, 5))
 const featureMax = computed(() => Math.max(...(one.value?.features || []).map((f) => f.spend), 1e-9))
-const featureName = { chat: '채팅', mission: '예약 작업', browser: '브라우저 에이전트', mining: '프로세스 마이닝', meeting: '회의', skill: '스킬', mail: '메일', panel_app: '패널 앱', process: '프로세스', workroom: '작업실', knowledge: '공유 폴더', office_doc: '문서', craft: '크래프트', improve: '프로세스 개선', team: '팀', other: '기타' }
+const featureName = { chat: '채팅', mission: '예약 작업', browser: '브라우저 에이전트', mining: '프로세스 마이닝', meeting: '회의', skill: '스킬', mail: '메일', panel_app: '패널 앱', process: '프로세스', workroom: '작업실', knowledge: '지식', office_doc: '문서', craft: '크래프트', improve: '프로세스 개선', team: '팀', other: '기타' }
 // the month is cut in UTC (LiteLLM's monthly reset), so its days are shown in UTC
 const span = (l) => (l.from ? ` (${new Date(l.from).toLocaleDateString(loc, { month: 'numeric', day: 'numeric', timeZone: 'UTC' })}–${new Date(new Date(l.to) - 1).toLocaleDateString(loc, { month: 'numeric', day: 'numeric', timeZone: 'UTC' })}, ${Math.round(l.days)}일)` : '')
 const billLine = (l) => (l.kind === 'seat' ? `${l.name} × ${l.count}석${span(l)}`

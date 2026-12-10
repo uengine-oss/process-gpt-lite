@@ -43,7 +43,7 @@ const elapsed = computed(() => {
 })
 const declined = computed(() => (m.value?.peers || []).filter((p) => !p.consent).map((p) => p.name))
 const shown = computed(() => mt.stage || mt.mine)
-const KIND = { file: '파일', process: '진행 상황', panel: '앱 데이터', folder: '폴더 문서', result: '에이전트 결과' }
+const KIND = { file: '파일', process: '진행 상황', panel: '앱 데이터', folder: '지식 문서', result: '에이전트 결과' }
 const hhmm = (d) => new Date(d).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
 const editorOf = (msg) => (msg ? officeEditorFor(msg.content?.name || msg.content?.url) : null)
 // 「내려받기」 on the stage's bar where the stage has no editor bar of its own (an editor's bar has it — spec file-download): a folder's

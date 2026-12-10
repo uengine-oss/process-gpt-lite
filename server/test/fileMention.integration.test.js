@@ -206,7 +206,7 @@ test('멘션 보내기 → 받는 사람마다 자기 상태: 열림 · 권한 �
   assert.deepEqual(asked.body.to, ['윤태호'])
   const [n] = await q(`select * from notifications where user_id=$1 and type='folder_access'`, [a.id])
   assert.equal(n.url, `/folders/${cv.slug}?share=${c.id}`)
-  assert.match(n.title, /한도윤님이 「이력서 .{4}」 폴더 권한을 요청했어요/)
+  assert.match(n.title, /한도윤님이 「이력서 .{4}」 지식 권한을 요청했어요/)
   assert.equal((await last(c, room)).refs[0].state.card, 'requested')
   await call(c, 'POST', '/team/refs/request', { messageId: mc.id, index: 0 })
   assert.equal((await q(`select count(*)::int n from notifications where user_id=$1 and type='folder_access'`, [a.id]))[0].n, 1, '같은 요청은 한 번만 알린다')
@@ -242,7 +242,7 @@ test('@AI 「차은솔 이력서 첨부해」 → AI 가 파일 멘션을 올린
   assert.equal(ai.kind, 'agent')
   assert.deepEqual(ai.refs.map((r) => r.name), ['차은솔_이력서.docx'])
   assert.match(ai.body, /「차은솔_이력서\.docx」을\(를\) 링크로 멘션했어요/)
-  assert.match(ai.body, /한도윤님은 「이력서 .{4}」 폴더 권한이 없어/)
+  assert.match(ai.body, /한도윤님은 「이력서 .{4}」 지식 권한이 없어/)
   // (한도윤 asked for this folder in the test before, and was taken out again: the card says it was asked — per folder, not per message)
   assert.equal(ai.refs[0].state.card, 'requested', '권한 없는 사람의 카드')
   // the judge was asked what the request wants, then which file — and the private folder's file was never a candidate
@@ -274,7 +274,7 @@ test('폴더에 놓기: 내 산출물 · 다른 폴더의 파일(출처를 커�
   const log = await G.log(target.repo_path, 'main', 3)
   assert.equal(log[0].name, '윤태호')
   const [{ body: msg }] = [{ body: await G.git(target.repo_path, ['log', '-1', '--format=%B']) }]
-  assert.match(msg, /출처: 공유 폴더 「이력서 .{4}」 민도현_이력서\.pptx @ [0-9a-f]{12}/)
+  assert.match(msg, /출처: 지식 「이력서 .{4}」 민도현_이력서\.pptx @ [0-9a-f]{12}/)
   assert.equal((await G.show(target.repo_path, 'main', '민도현_이력서.pptx')).toString(), '민도현 — 디자이너')
   // the same content again: no second commit
   const again = await call(a, 'POST', `/folders/${target.slug}/drop`, { items: [{ src: 'card', id: up.body.id }] })
@@ -305,7 +305,7 @@ test('AI 채팅에 놓은 파일: 폴더 파일은 folder_read 로 읽으라는 
   assert.match(old.context, /멘션한 때의 판.*이 사본을 읽으세요: http/)
   const no = await FR.turnRefs(c, [{ src: 'folder', slug: cv.slug, path: '민도현_이력서.pptx', name: '민도현_이력서.pptx' }])
   assert.equal(no.context, '')
-  assert.deepEqual(no.shown, [{ name: '민도현_이력서.pptx', error: '이 폴더의 구성원이 아니에요.' }])
+  assert.deepEqual(no.shown, [{ name: '민도현_이력서.pptx', error: '이 지식의 구성원이 아니에요.' }])
 })
 
 test('프로젝트가 폴더에서 만든 파일: 반영 전이면 그 변형을 가리키는 링크(구성원만), 반영 뒤에는 main', { skip: !db }, async () => {
