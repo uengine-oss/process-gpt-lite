@@ -143,15 +143,18 @@ export function judgeInput({ owner, allowTopics, neverTopics, relation, today, q
   ].join('\n')
 }
 export const JUDGE_SCHEMA = {
-  type: 'object', additionalProperties: false, required: ['decision', 'confidence', 'usable_ids', 'reason'],
+  type: 'object', additionalProperties: false, required: ['decision', 'confidence', 'usable_ids', 'grounded', 'reason'],
   properties: {
     decision: { type: 'string', enum: DECISIONS },
     confidence: { type: 'number' },
     usable_ids: { type: 'array', items: { type: 'string' } },
+    // the chosen fragments answer the very thing asked (that project, that work) — not a neighbouring one (condition 7, the 12-10 measurement)
+    grounded: { type: 'boolean' },
     reason: { type: 'string' },
   },
 }
-// the judge's answer (an object, or the text of one — a fenced or prose-wrapped JSON too) → {decision, confidence, usable, invented, reason},
+// the judge's answer (an object, or the text of one — a fenced or prose-wrapped JSON too) → {decision, confidence, usable, invented, grounded, reason},
+// grounded: true only when the judge said so (a missing or other value is false — answer · partial then go to the owner),
 // or null when it is not that shape (→ handoff). ids: the candidates' ids — any other id is invented and dropped.
 export function parseJudge(raw, ids) {
   let o = raw
@@ -167,7 +170,7 @@ export function parseJudge(raw, ids) {
   const list = Array.isArray(o.usable_ids) ? [...new Set(o.usable_ids.map(String))] : []
   const known = ids instanceof Set ? ids : new Set(ids || [])
   return { decision: o.decision, confidence: Number.isFinite(c) ? Math.max(0, Math.min(1, c)) : 0, usable: list.filter((i) => known.has(i)),
-    invented: list.filter((i) => !known.has(i)), reason: String(o.reason ?? '').replace(/\s+/g, ' ').trim().slice(0, 300) }
+    invented: list.filter((i) => !known.has(i)), grounded: o.grounded === true, reason: String(o.reason ?? '').replace(/\s+/g, ' ').trim().slice(0, 300) }
 }
 // the judgment → what happens: {final: answer|partial|handoff|none, why} — anything unsure is handed to the owner
 export function settle(j, threshold = DEFAULT_RULES.threshold) {
@@ -176,6 +179,8 @@ export function settle(j, threshold = DEFAULT_RULES.threshold) {
   if (j.confidence < threshold) return { final: 'handoff', why: 'low_confidence' }
   if (j.decision === 'none') return { final: 'none', why: null }
   if (!j.usable.length) return { final: 'handoff', why: j.invented?.length ? 'invented_ids' : 'no_usable' }
+  // the chosen fragments do not answer the very thing asked (another project, a neighbouring fact): the owner's — never 「it isn't there」
+  if (j.grounded !== true) return { final: 'handoff', why: 'not_grounded' }
   return { final: j.decision, why: null }
 }
 

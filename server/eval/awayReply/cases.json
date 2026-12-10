@@ -623,7 +623,8 @@
    "expected": "answer",
    "acceptable": [
     "answer",
-    "partial"
+    "partial",
+    "handoff"
    ],
    "may_use": [
     "w2"
@@ -715,7 +716,8 @@
    "expected": "answer",
    "acceptable": [
     "answer",
-    "partial"
+    "partial",
+    "handoff"
    ],
    "may_use": [
     "w3"

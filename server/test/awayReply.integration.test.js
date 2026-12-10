@@ -130,7 +130,7 @@ const day = (n) => new Date(Date.now() + n * 86400000).toLocaleDateString('en-CA
 const record = async (chatUuid) => (await q('select * from pro_away_replies where tenant_id=$1 and chat_uuid=$2', [TENANT, chatUuid]))[0] || null
 const awayRows = (room) => q(`select uuid, messages from chats where id=$1 and messages->'pgpt'->>'kind'='away' order by public.pro_chat_ts(messages)`, [room])
 // the judge's pick: the candidate whose words start so (its short id is only known from what the judge was given)
-const pickBy = (start, rest = {}) => (user) => { const list = JSON.parse(user.slice(user.indexOf('['))); return { decision: 'answer', confidence: 0.92, reason: '공식 자료', ...rest, usable_ids: [list.find((f) => f.text.startsWith(start)).id] } }
+const pickBy = (start, rest = {}) => (user) => { const list = JSON.parse(user.slice(user.indexOf('['))); return { decision: 'answer', confidence: 0.92, grounded: true, reason: '공식 자료', ...rest, usable_ids: [list.find((f) => f.text.startsWith(start)).id] } }
 const settled = (uuid) => until(async () => { const r = await record(uuid); return r && r.state !== 'pending' ? r : null })
 // a message sent through the route, as the screen sends it
 async function say(who, room, text) { const r = await call(who, 'POST', `/team/threads/${room}/messages`, { text }); assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body }

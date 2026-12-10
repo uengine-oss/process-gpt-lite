@@ -35,7 +35,7 @@ function answerLlm(b) {
     seen.judge.push(user)
     const q = /질문: <<<([\s\S]*?)>>>/.exec(user)?.[1] || ''
     const list = JSON.parse(user.slice(user.indexOf('[')))
-    if (/배포/.test(q)) return { delay: 1500, content: JSON.stringify({ decision: 'answer', confidence: 0.93, usable_ids: list.filter((f) => /^(운영 반영|스테이징 배포)/.test(f.text)).map((f) => f.id), reason: '공식 일정' }) }
+    if (/배포/.test(q)) return { delay: 1500, content: JSON.stringify({ decision: 'answer', confidence: 0.93, grounded: true, usable_ids: list.filter((f) => /^(운영 반영|스테이징 배포)/.test(f.text)).map((f) => f.id), reason: '공식 일정' }) }
     if (/고마/.test(q)) return { content: JSON.stringify({ decision: 'none', confidence: 0.96, usable_ids: [], reason: '고마움' }) }
     return { delay: 800, content: JSON.stringify({ decision: 'handoff', confidence: 0.95, usable_ids: [], reason: '사람에 관한 것' }) }
   }

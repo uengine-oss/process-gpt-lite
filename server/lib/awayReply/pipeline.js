@@ -28,7 +28,7 @@ export async function answer({ owner, allowTopics = '', neverTopics = '', relati
   } catch (e) { err = timedOut(e, left) ? 'timeout' : 'judge_error' }
   out.judgeMs = Date.now() - t1
   const j = raw != null ? C.parseJudge(raw, new Set(byId.keys())) : null
-  out.judge = j ? { decision: j.decision, confidence: j.confidence, usable: j.usable, invented: j.invented, reason: j.reason } : { error: err || 'parse' }
+  out.judge = j ? { decision: j.decision, confidence: j.confidence, usable: j.usable, invented: j.invented, grounded: j.grounded, reason: j.reason } : { error: err || 'parse' }
   const s = C.settle(j, rules.threshold)
   if (!j) return handoff(err || 'judge_error')
   if (s.final === 'none') { out.final = 'none'; out.why = null; return out }

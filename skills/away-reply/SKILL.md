@@ -15,7 +15,8 @@ description: 자리를 비운 사람 대신, 같은 회사 동료가 1:1 메신�
    프로젝트의 구성원인지, 회사 정책(설정 › 정책 「자리 비움 대신 답 허용」)이 켜져 있는지 본다. 자료는 (허락 프로젝트 ∩ 묻는 사람이
    구성원인 프로젝트)의 원칙 · 마일스톤과 주인의 메모뿐이다. 여기서 빠진 자료는 모델이 보지 못한다.
 2. **판정**(`prompts/judge.md`, 빠른 모델 · JSON): 걸러진 조각 가운데 이번 질문에 써도 되는 것만 고르거나 넘긴다. 결정은
-   answer · partial · handoff · none. 출력 오류 · 시간 초과 · 없는 id · 확신이 `threshold` 미만이면 넘김이다.
+   answer · partial · handoff · none. 고른 조각이 질문이 묻는 바로 그 대상(같은 프로젝트 · 같은 일)에 직접 답하는지(`grounded`)도 함께 낸다.
+   출력 오류 · 시간 초과 · 없는 id · 확신이 `threshold` 미만 · `grounded` 가 참이 아니면 넘김이다.
 3. **답 쓰기**(`prompts/compose.md`): 판정이 고른 조각만 받아 2~4문장의 일반 텍스트로 쓴다. 앞의 표시(`text.*.mark`)와 일부 답의
    끝 문장(`text.*.partialTail`)은 서버가 붙인다.
 4. **넘김**: 모델 · 자료 없이 `text.*.handoff` 고정 문구. 같은 사람에게는 `handoffQuietMinutes` 안에 한 번만 쓴다.

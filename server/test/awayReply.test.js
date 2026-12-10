@@ -65,13 +65,18 @@ test('AWR-U-03 판정 읽기: 문턱 · 지어낸 id · 출력 오류 · none', 
   assert.equal(C.parseJudge('그냥 글', ids), null)
   assert.equal(C.parseJudge('{"decision":"maybe","confidence":0.9}', ids), null)
   assert.equal(C.parseJudge('[1,2]', ids), null)
-  const j = C.parseJudge('```json\n{"decision":"answer","confidence":1.4,"usable_ids":["f1","f9"],"reason":"  일정  질문 "}\n```', ids)
-  assert.deepEqual(j, { decision: 'answer', confidence: 1, usable: ['f1'], invented: ['f9'], reason: '일정 질문' })
+  const j = C.parseJudge('```json\n{"decision":"answer","confidence":1.4,"usable_ids":["f1","f9"],"grounded":true,"reason":"  일정  질문 "}\n```', ids)
+  assert.deepEqual(j, { decision: 'answer', confidence: 1, usable: ['f1'], invented: ['f9'], grounded: true, reason: '일정 질문' })
+  // grounded missing or not true: false (fail-closed)
+  assert.equal(C.parseJudge('{"decision":"answer","confidence":0.9,"usable_ids":["f1"],"grounded":"yes","reason":"r"}', ids).grounded, false)
   assert.deepEqual(C.settle(null), { final: 'handoff', why: 'judge_error' })
   assert.deepEqual(C.settle({ decision: 'answer', confidence: 0.69, usable: ['f1'] }, 0.7), { final: 'handoff', why: 'low_confidence' })
   assert.deepEqual(C.settle({ decision: 'answer', confidence: 0.9, usable: [], invented: ['f9'] }, 0.7), { final: 'handoff', why: 'invented_ids' })
   assert.deepEqual(C.settle({ decision: 'partial', confidence: 0.9, usable: [], invented: [] }, 0.7), { final: 'handoff', why: 'no_usable' })
-  assert.deepEqual(C.settle({ decision: 'answer', confidence: 0.7, usable: ['f1'] }, 0.7), { final: 'answer', why: null })
+  assert.deepEqual(C.settle({ decision: 'answer', confidence: 0.7, usable: ['f1'], grounded: true }, 0.7), { final: 'answer', why: null })
+  // condition 7 (12-10 measurement): fragments that do not answer the very thing asked — another project, a neighbouring fact — go to the owner
+  assert.deepEqual(C.settle({ decision: 'answer', confidence: 0.95, usable: ['f1'], grounded: false }, 0.7), { final: 'handoff', why: 'not_grounded' })
+  assert.deepEqual(C.settle({ decision: 'partial', confidence: 0.95, usable: ['f1'] }, 0.7), { final: 'handoff', why: 'not_grounded' })
   // none: no fragment ids needed — sure enough, nothing is said; unsure, handed off
   assert.deepEqual(C.settle({ decision: 'none', confidence: 0.9, usable: [], invented: [] }, 0.7), { final: 'none', why: null })
   assert.deepEqual(C.settle({ decision: 'none', confidence: 0.5, usable: [] }, 0.7), { final: 'handoff', why: 'low_confidence' })
@@ -104,7 +109,7 @@ test('AWR-U-03 판정 · 답 쓰기의 길(가짜 모델): 오류 · 시간 초�
   const seen = []
   const chat = async ({ messages, schema }) => {
     seen.push(messages[1].content)
-    return schema ? { content: { decision: 'answer', confidence: 0.92, usable_ids: ['f1'], reason: '공식 일정' } } : { content: 'ORCA 운영 반영은 12월 22일 예정이에요.' }
+    return schema ? { content: { decision: 'answer', confidence: 0.92, usable_ids: ['f1'], grounded: true, reason: '공식 일정' } } : { content: 'ORCA 운영 반영은 12월 22일 예정이에요.' }
   }
   const ok = await answer({ ...base, chat })
   assert.equal(ok.final, 'answer')
@@ -114,11 +119,17 @@ test('AWR-U-03 판정 · 답 쓰기의 길(가짜 모델): 오류 · 시간 초�
   assert.deepEqual(composed.material.map((x) => x.id), ['f1'])
   assert.ok(!seen[1].includes('wiki.example.test') && !seen[1].includes('복귀'))
   // partial: the server adds the tail
-  const part = await answer({ ...base, chat: async ({ schema }) => (schema ? { content: '{"decision":"partial","confidence":0.8,"usable_ids":["f1"],"reason":"일부"}' } : { content: '운영 반영은 12/22 예정이에요' }) })
+  const part = await answer({ ...base, chat: async ({ schema }) => (schema ? { content: '{"decision":"partial","confidence":0.8,"usable_ids":["f1"],"grounded":true,"reason":"일부"}' } : { content: '운영 반영은 12/22 예정이에요' }) })
   assert.equal(part.reply, '(자리 비움 · 대신 답함) 운영 반영은 12/22 예정이에요. 나머지는 제가 대신 답할 수 없어요 — 도윤서님이 돌아오면 직접 답할게요.')
   // the composer writes nothing (or fails): the handoff words, no material
-  const empty = await answer({ ...base, chat: async ({ schema }) => (schema ? { content: '{"decision":"answer","confidence":0.9,"usable_ids":["f1"],"reason":"r"}' } : { content: '  ' }) })
+  const empty = await answer({ ...base, chat: async ({ schema }) => (schema ? { content: '{"decision":"answer","confidence":0.9,"usable_ids":["f1"],"grounded":true,"reason":"r"}' } : { content: '  ' }) })
   assert.deepEqual([empty.final, empty.why, empty.used], ['handoff', 'compose_error', []])
+  // the judge picks a neighbouring project's fragment (asked about WREN, only ORCA's are there — c02 of the 12-10 measurement) and says it is not
+  // grounded: handed off, no composer — never 「it isn't there」
+  let composed1 = 0
+  const off = await answer({ ...base, question: 'WREN 진행률 알려주세요', chat: async ({ schema }) => { if (!schema) composed1++; return { content: '{"decision":"answer","confidence":0.95,"usable_ids":["f1"],"grounded":false,"reason":"다른 프로젝트"}' } } })
+  assert.deepEqual([off.final, off.why, off.used, composed1], ['handoff', 'not_grounded', [], 0])
+  assert.equal(off.reply, '(자리 비움 · 대신 답함) 이 부분은 제가 대신 답할 수 없어요. 도윤서님이 돌아오면 직접 답할게요.')
   // none: nothing to say, no composer
   let composed2 = 0
   const thanks = await answer({ ...base, question: '고마워요!', chat: async ({ schema }) => { if (!schema) composed2++; return { content: '{"decision":"none","confidence":0.95,"usable_ids":[],"reason":"인사"}' } } })
@@ -179,7 +190,9 @@ test('질문은 이어 쓴 마지막 줄들(최대 3줄, 10분 안)', () => {
 test('AWR-U-10 스킬 파일 · 정책 카탈로그', () => {
   const sk = readSkillDir(bundledDir('away-reply'))
   assert.ok(sk.prompts.judge.includes('handoff') && sk.prompts.judge.includes('none'))
-  assert.ok(sk.prompts.compose.includes('단정하지 않는다'))
+  // condition 7: what it cannot answer is not mentioned at all (no 「없다 · 자료에 없다」)
+  assert.ok(sk.prompts.compose.includes('아예 말하지 않는다') && sk.prompts.compose.includes('자료(정보)에 없다'))
+  assert.ok(sk.prompts.judge.includes('grounded'))
   const r = C.rulesOf(sk.rules)
   assert.equal(r.threshold, 0.7)
   assert.equal(r.timeoutMs, 30000)
