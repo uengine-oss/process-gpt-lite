@@ -1,0 +1,74 @@
+
+Running 10 tests using 1 worker
+
+[1/10] [feature] › tests/feature/artifact-popup-taller.spec.js:224:1 › F-APT-01 · APT-U-01 태블릿에서 산출물 21개 — 1200×900 · 1024×768 · 녹화한 기기 920×610 · 세로 834×1194: 스크롤 없이 모두, 위 끝 8px 이상, 아래 끝 그대로
+[feature] › tests/feature/artifact-popup-taller.spec.js:224:1 › F-APT-01 · APT-U-01 태블릿에서 산출물 21개 — 1200×900 · 1024×768 · 녹화한 기기 920×610 · 세로 834×1194: 스크롤 없이 모두, 위 끝 8px 이상, 아래 끝 그대로
+◇ injected env (0) from ../server/.env
+
+[popup-taller-ui] stack on BFF 9171 · web 5571 (before this change)
+
+  1) [feature] › tests/feature/artifact-popup-taller.spec.js:224:1 › F-APT-01 · APT-U-01 태블릿에서 산출물 21개 — 1200×900 · 1024×768 · 녹화한 기기 920×610 · 세로 834×1194: 스크롤 없이 모두, 위 끝 8px 이상, 아래 끝 그대로 
+
+    Error: 1200x900: before — scrolls inside
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: false
+    Received: true
+
+      251 |   if (BEFORE) {
+      252 |     // the code before this change: the box stops at 56% of the screen and scrolls inside (on the recording's device: three rows)
+    > 253 |     for (const [k, i] of Object.entries(seen)) expect(i.scrolls, `${k}: before — scrolls inside`).toBe(false)
+          |                                                                                                   ^
+      254 |   }
+      255 | })
+      256 |
+        at /private/tmp/claude-501/s/590119941416/scratchpad/apt-before/e2e/tests/feature/artifact-popup-taller.spec.js:253:99
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/artifact-popup-taller-F-AP-487c0-롤-없이-모두-위-끝-8px-이상-아래-끝-그대로-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/artifact-popup-taller-F-AP-487c0-롤-없이-모두-위-끝-8px-이상-아래-끝-그대로-feature/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/artifact-popup-taller-F-AP-487c0-롤-없이-모두-위-끝-8px-이상-아래-끝-그대로-feature/test-failed-3.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #4: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/artifact-popup-taller-F-AP-487c0-롤-없이-모두-위-끝-8px-이상-아래-끝-그대로-feature/test-failed-4.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/all/artifacts/artifact-popup-taller-F-AP-487c0-롤-없이-모두-위-끝-8px-이상-아래-끝-그대로-feature/error-context.md
+
+    Error Context: reports/all/artifacts/artifact-popup-taller-F-AP-487c0-롤-없이-모두-위-끝-8px-이상-아래-끝-그대로-feature/error-context.md
+
+    attachment #7: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/all/artifacts/artifact-popup-taller-F-AP-487c0-롤-없이-모두-위-끝-8px-이상-아래-끝-그대로-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/all/artifacts/artifact-popup-taller-F-AP-487c0-롤-없이-모두-위-끝-8px-이상-아래-끝-그대로-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[2/10] [feature] › tests/feature/artifact-popup-taller.spec.js:257:1 › F-APT-02 · APT-U-02 30개 — 녹화한 기기 920×610 은 6열 · 위 끝 8px · 넘친 만큼만 스크롤, 끝까지 내려도 「N개 · 모두 공유」 줄이 보이고 눌림 · 1200×900 · 834×1194 는 스크롤 없음
+[feature] › tests/feature/artifact-popup-taller.spec.js:257:1 › F-APT-02 · APT-U-02 30개 — 녹화한 기기 920×610 은 6열 · 위 끝 8px · 넘친 만큼만 스크롤, 끝까지 내려도 「N개 · 모두 공유」 줄이 보이고 눌림 · 1200×900 · 834×1194 는 스크롤 없음
+◇ injected env (0) from ../server/.env
+
+[popup-taller-ui] stack on BFF 9171 · web 5571 (before this change)
+
+[3/10] [feature] › tests/feature/artifact-popup-taller.spec.js:294:1 › F-APT-03 5개 — 채팅은 부채꼴 그대로, 프로젝트 방의 상자는 내용 높이만큼(머리줄에 닿지 않음) · 4열
+[4/10] [feature] › tests/feature/artifact-popup-taller.spec.js:315:1 › F-APT-04 · F-APT-04b 40개의 상자가 머리줄을 덮고, 손가락으로 머리줄을 누르면 상자만 닫힘 · 부채꼴도 · 키보드로 탭을 고르면 그 화면
+[5/10] [feature] › tests/feature/artifact-popup-taller.spec.js:380:1 › F-APT-05 · APT-U-03 열린 채 창 높이 900 → 610 → 900 · 열린 채 파일이 더 오면 다시 계산
+[6/10] [feature] › tests/feature/artifact-popup-taller.spec.js:425:1 › F-APT-06 프로젝트 방(폴더 보기 · 최근 순) · 대화 하나 화면 · PC 1280(Home) · 1600(오른쪽 목록) · 채팅 위의 Home 은 더미를 누르면 먼저 닫힘
+[7/10] [feature] › tests/feature/artifact-popup-taller.spec.js:489:1 › F-APT-07 밤 테마(40개, 끝까지 내림) · 휴대폰 390 그대로
+[8/10] [feature] › tests/feature/artifact-popup-taller.spec.js:526:1 › F-APT-08 프로젝트 원칙을 읽는 화면도 위로 — 머리 · 「고치기 · 바뀐 기록」 그대로, 본문만 스크롤, 같은 폭으로 돌아옴
+[9/10] [feature] › tests/feature/artifact-popup-taller.spec.js:555:1 › F-APT-09 설치한 앱 · 데스크톱 앱의 창 단추 — 걸치면 그 아래 8px · 「모두 공유」가 눌림 · 끌기 영역 아님, 왼쪽에만 있으면 맨 위까지, stack 꼴
+[10/10] [feature] › tests/feature/artifact-popup-taller.spec.js:595:1 › F-APT-10 휴대폰을 옆으로 든 844×390 은 그대로 — 머리줄 아래 · 4열 · 탭은 그 화면으로 · 원칙 읽기 F-SPL-07
+  1 failed
+    [feature] › tests/feature/artifact-popup-taller.spec.js:224:1 › F-APT-01 · APT-U-01 태블릿에서 산출물 21개 — 1200×900 · 1024×768 · 녹화한 기기 920×610 · 세로 834×1194: 스크롤 없이 모두, 위 끝 8px 이상, 아래 끝 그대로 
+  9 passed (4.7m)
+exit=1

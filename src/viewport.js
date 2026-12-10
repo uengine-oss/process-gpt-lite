@@ -37,17 +37,31 @@ const editing = () => {
 let tallW = seenW()
 let tallH = seenH()
 export const keyboardUp = ref(false)
+// The window's height, and what of it is visible — the visual viewport's top in the page and its height (an on-screen keyboard that shrinks
+// only the visual viewport — Android Chrome —, a pinch, the page panned under the keyboard): the open pile's box fits itself to them
+// (components/ArtifactStack.vue, src/artifactScope.js boxFit — change artifact-popup-taller), and the pile's fan to the window's height.
+// Set here, from the listeners this file has anyway; a new object only when a number changed (watchers run on a real change).
+export const viewH = ref(window.innerHeight)
+const seenNow = () => ({ top: Math.max(0, Math.round(vv?.offsetTop || 0)), height: Math.round(vv ? vv.height : window.innerHeight) })
+export const seen = ref(seenNow())
+function readSeen() {
+  const s = seenNow()
+  if (s.top !== seen.value.top || s.height !== seen.value.height) seen.value = s
+}
 function onViewport() {
   const w = seenW(), h = seenH()
   if (w !== tallW || !editing()) { tallW = w; tallH = h } else tallH = Math.max(tallH, h)
   keyboardUp.value = tallH - h > Math.max(KB_MIN, tallH * 0.18)
+  readSeen()
 }
 vv?.addEventListener('resize', onViewport)
+// (the visual viewport panned — over a keyboard, after a pinch: its top moved, its size did not)
+vv?.addEventListener('scroll', readSeen)
 // one handler for a window's resize, so nothing renders between its parts (Vue renders between two listeners of one event): the keyboard
 // first — the BPMN tab keeps its layout while it is up — then the width and the height together. A turn (portrait → landscape) sets narrow
 // and shortWindow at once; a media query's change event came after the resize, and the render in between laid the BPMN tab out as on a
 // desktop for a moment (review of M-1201-09). It also covers Safari < 14, whose MediaQueryList has no addEventListener.
-window.addEventListener('resize', () => { onViewport(); narrow.value = check(); viewW.value = window.innerWidth; readMq() })
+window.addEventListener('resize', () => { onViewport(); narrow.value = check(); viewW.value = window.innerWidth; viewH.value = window.innerHeight; readMq() })
 document.addEventListener('focusout', () => setTimeout(onViewport, 0))
 // a page wide enough for a left column beside the chat (Home's dock, the project · routine · thread lists); narrower, a list is a page
 // of its own over the chat, and Home a panel over the chat (between a phone and this — a tablet: src/leftColumn.js)

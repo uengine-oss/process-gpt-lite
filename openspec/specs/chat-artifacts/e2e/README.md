@@ -277,3 +277,39 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/folde
 - 실제 태블릿 기기(사파리 · 안드로이드 크롬)의 길게 누르기와 화면 자판 — Chromium 터치 에뮬레이션으로만 확인했다.
 - 메뉴가 열린 동안 방이 바뀌는 경우 — 화면에서 재현할 방법이 없어 단위 F-FMM-51로만 확인했다.
 - 읽기만 하는 작업본의 방에서 파일 메뉴에 「언급하기」가 표시되지 않는지 — 입력창 수(`app.composers`) 규칙만 있고 화면 시험은 없다.
+
+## 태블릿 · PC의 산출물 상자는 머리 탭 줄까지 (2026-12-10, 변경 `artifact-popup-taller`)
+
+```bash
+cd server && node --test test/chatArtifacts.test.js     # APT-U-01~04 — 높이 · 열 · 넘침 · 창 단추 영역 계산
+cd e2e && ~/.claude/tools/lite/reclock.sh run popup-taller -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/artifact-popup-taller.spec.js
+```
+
+| 시나리오 | 시험 |
+|---|---|
+| 태블릿 네 크기에서 21개가 스크롤 없이(1200×900 · 834×1194는 4열, 1024×768은 5열, 920×610은 6열) | F-APT-01 · APT-U-01 |
+| 6열로도 넘치는 30개(920×610): 위 끝 8px · 넘친 만큼만 스크롤 · 「N개 · 모두 공유」 줄이 위에 붙음 | F-APT-02 · APT-U-02 |
+| 5개: 부채꼴 · 내용 높이만큼의 상자 | F-APT-03 |
+| 머리줄을 덮고, 손가락으로 누르면 상자만 닫힘 · 키보드로 고르면 그 화면 | F-APT-04 · 04b |
+| 창 높이 · 내용이 바뀌면 다시 계산 | F-APT-05 · APT-U-03 |
+| 프로젝트 방 · 대화 하나 화면 · PC 1280 · 1600 · 채팅 위 Home | F-APT-06 |
+| 밤 테마 · 휴대폰 390 그대로 | F-APT-07 |
+| 원칙을 읽는 화면 | F-APT-08 |
+| 설치한 앱 · 데스크톱 앱의 창 단추 | F-APT-09 · APT-U-03 · 04 |
+| 휴대폰을 옆으로 든 844×390 그대로 | F-APT-10 |
+
+고치기 전 코드(origin/main dc8e519e)와 비교한 상자(산출물 21개):
+
+| 화면 | 고치기 전: 높이 · 보이는 수 · 스크롤 | 고친 뒤: 높이 · 열 · 보이는 수 · 스크롤 |
+|---|---|---|
+| 1200×900 | 504px · 16개 · 있음 | 627px · 4열 · 21개 · 없음 |
+| 1024×768 | 430px · 16개 · 있음 | 527px · 5열 · 21개 · 없음 |
+| 920×610(녹화한 기기) | 342px · 12개(세 줄) · 있음 | 441px · 6열 · 21개 · 없음 |
+| 834×1194 | 627px · 21개 · 없음 | 627px · 4열 · 21개 · 없음(그대로) |
+| 휴대폰 390×844 | 473px · 폭 358 · 4열 | 같음 |
+
+화면 사진(`results/`): `apt-01-{1200x900,1024x768,920x610,834x1194}.png`, `apt-02-920x610-top.png` · `apt-02-920x610-end.png` · `apt-02-{1200x900,834x1194}.png`, `apt-03-chat-fan.png` · `apt-03-room-5.png`, `apt-04-covers-bar.png` · `apt-04-closed.png`, `apt-05-1200x610.png` · `apt-05-more-files.png`, `apt-06-room-recent.png` · `apt-06-room-folders.png` · `apt-06-conv.png` · `apt-06-pc1280.png` · `apt-06-pc1600-list.png` · `apt-06-home-over-then-box.png`, `apt-07-dark-top.png` · `apt-07-dark-end.png` · `apt-07-phone.png`, `apt-08-plan.png` · `apt-08-plan-end.png`, `apt-09-{wco-right,desktop-left,wco-stack}.png`, `apt-10-sideways-chat.png` · `apt-10-sideways-plan.png`. 고치기 전 `apt-00-before-*`. 수치 `apt-*-metrics.json`, 출력 `apt-e2e.txt` · `apt-00-before-e2e.txt`.
+
+시험하지 않은 사항:
+- 실제 태블릿 기기(안드로이드 Chrome · iPad Safari)의 화면 자판 — 창 높이를 바꾸는 것(F-APT-05)과 보이는 영역의 위 끝 계산(APT-U-03)으로만 확인했다.
+- 설치한 앱 · 데스크톱 앱의 실제 창 단추와 창 끌기 — `<html>` 표시와 CSS 변수로 흉내 내고, 끌기 영역은 계산된 스타일(`no-drag`)만 확인했다.

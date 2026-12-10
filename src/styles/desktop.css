@@ -68,3 +68,7 @@ html.pgl-wco-stack .stage > .page { top: var(--pgl-tb-h, 40px); }
 html.pgl-wco-stack body::before { height: var(--pgl-tb-h, 40px); }
 html.pgl-wco-stack body:has(header.top:not([style*="display: none"]))::before { height: var(--pgl-tb-h, 40px); }
 html.pgl-wco-stack .msdock:not(.inpanel) { top: calc(var(--pgl-tb-h, 40px) + 4px) !important; }
+
+/* the files' box opened over the top bar (components/ArtifactStack.vue .lifted — change artifact-popup-taller): neither the box nor its
+   veil is the strip the window is moved by — a press there puts the box away or presses what is in it */
+html:is(.pgl-desktop, .pgl-wco) .astack.lifted :is(.scrim, .grid) { -webkit-app-region: no-drag; }

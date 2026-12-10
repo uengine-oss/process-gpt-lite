@@ -1,0 +1,45 @@
+{
+  "box": {
+    "top": 8,
+    "bottom": 586,
+    "left": 457,
+    "right": 978,
+    "width": 521,
+    "height": 578,
+    "tiles": 40,
+    "inside": 25,
+    "cols": 5,
+    "scrolls": true,
+    "scrollH": 841,
+    "clientH": 578,
+    "maxH": "578px",
+    "cap": {
+      "top": 22,
+      "bottom": 37
+    },
+    "share": {
+      "x": 929.75,
+      "y": 31
+    },
+    "tall": true,
+    "z": "22",
+    "viewH": 768,
+    "viewW": 1024,
+    "dataCols": "5"
+  },
+  "pill": {
+    "x": 326,
+    "y": 10,
+    "w": 373,
+    "h": 48
+  },
+  "covered": [
+    "팀",
+    "폴더",
+    "프로세스"
+  ],
+  "free": [
+    "채팅",
+    "프로젝트"
+  ]
+}
