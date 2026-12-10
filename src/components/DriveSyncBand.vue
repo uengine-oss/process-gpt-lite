@@ -129,7 +129,7 @@ const ownerFix = computed(() => s.value?.mine && ['google_not_connected', 'googl
           <dl class="facts">
             <dt>드라이브</dt>
             <dd data-test="drive-sync-account">{{ s.mine ? s.account : `${s.registrant?.name || ''}의 구글 드라이브` }}</dd>
-            <dt>폴더</dt>
+            <dt>드라이브 폴더</dt>
             <dd><span data-no-i18n>{{ s.folder?.name }}</span> <a v-if="s.folder?.link" :href="s.folder.link" target="_blank" rel="noopener" data-test="drive-sync-link">드라이브에서 열기</a></dd>
             <dt>마지막으로 맞춘 때</dt>
             <dd data-test="drive-sync-synced">{{ s.syncedAt ? minutesAgo(s.syncedAt) : '아직 없어요' }}</dd>

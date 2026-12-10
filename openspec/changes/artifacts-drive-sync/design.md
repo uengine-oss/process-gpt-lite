@@ -479,7 +479,7 @@ sequenceDiagram
   W->>D: 받기 — 켠 사람의 토큰
   W->>ST: 비공개 사본 · 서명 주소
   W-->>M: 읽기 전용으로 열기
-  Note over W,ST: purge_at 이 지나면 정리 일꾼이 저장소 · 폴더 사본 · 카드 사본 삭제(advisory lock)
+  Note over W,ST: purge_at 이 지나면 정리 일꾼(회사 잠금 + 행 임대 purging)이 다시 대조 — 맞으면 저장소 · 폴더 사본 · 드라이브에 있는 경로의 카드 사본 삭제, 다르면 두고 알림
   M->>W: 방에 말을 보냄
   W->>D: 폴더의 지금 파일 받기
   alt 유예 기간 안

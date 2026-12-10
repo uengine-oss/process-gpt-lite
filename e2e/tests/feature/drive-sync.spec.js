@@ -184,7 +184,7 @@ test('F-ADS-01 주인이 동기화를 켠다 (PC 1280 · 밝은)', async ({ brow
   await expect(sheet(p).locator('[data-test="drive-sync-account"]')).toHaveText(SEO.email, { timeout: 30000 })
   await expect(sheet(p).locator('[data-test="drive-sync-link"]')).toHaveAttribute('href', /drive\.google\.com\/drive\/folders\//)
   await waitFor(async () => Object.keys(await driveTree()).length === 3, 60000, 'first sync')
-  expect(Object.keys(await driveTree()).sort()).toEqual(['그림/표지.png', '견적.csv', '제안서/목차.md'])
+  expect(Object.keys(await driveTree()).sort()).toEqual(['그림/표지.png', '견적.csv', '제안서/목차.md'].sort())
   await p.locator('[data-test="drive-sync-close"]').click()
   await expect(b.locator('[data-test="drive-sync-text"]')).toHaveText(/드라이브 · (방금|\d+분 전) 맞춤/, { timeout: 70000 })
   await shot(p, 'f-ads-01-on')

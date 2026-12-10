@@ -37,3 +37,5 @@
 - 2026-12-10 · 구현: SQL 082(개발 DB 에 두 번 적용 · verify), `server/lib/driveSync.js` · `driveSyncWorker.js` · `routes/driveSync.js`, `google.js`(내용 바꾸기 · 메타 · 목록 · 휴지통 · 바이트 · 사용자 정보 hd · 변환표 하나), `driveOutputs.js` 는 `driveBytes` 를 씀, `mail.js` 토큰 오류에 code, `folders/trash.js` `dropStored(except)`, 턴 · 포크 · 카드 열기의 아카이브 갈래, 화면 `DriveSyncBand.vue`(상자 · 오른쪽 목록) · 되받기 실패 칩 · 한영 사전, 가짜 구글 드라이브 대역, 설정 11개 문서.
 - 2026-12-10 · 7차 검증(구현 일부를 본 것)의 ❌ 다섯을 구현과 문서로 고침: 드라이브 받기 길 하나(`driveBytes` — `openDriveOutput` 도 씀) · 오류 문구 정규식 대신 code · 설정 값 문서 · 되살리기 묶음(20개 · 60MB, 묶음마다 커밋)과 턴의 되살리기가 회사 줄을 서지 않는다는 것 · 열어 본 비공개 사본 정리(24시간 · 되살리면 모두).
 - 2026-12-10 · 시험: 단위 `driveSync.test.js` 7/7, 통합 `driveSync.integration.test.js` 5/5(DS-I-01~23 — 개발 DB · 진짜 git · 가짜 구글), 이웃 시험 driveWrite · google · driveSearch 29/29 · meetingTeamFixes 7/7.
+- 검증 · 2026-12-10 13:36 · 단계 A+B · 통과 (verify.md)
+- 2026-12-10 · 화면 시험 F-ADS-01~07 6/6(자체 스택 · 가짜 구글, 사진 `openspec/specs/project-drive-sync/e2e/results/` 11장 — 직접 열어 봄: 영어 시트의 「Folders」 → 「Drive folder」, 「Archived on …」 → 「Will be archived on …」 를 고침). 이웃 회귀 folderTrash 28/28 · projectForks · projectFolder · roomTrash 29/29.

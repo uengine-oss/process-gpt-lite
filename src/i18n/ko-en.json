@@ -4790,7 +4790,8 @@
   "동기화를 껐어요. 드라이브 폴더는 그대로예요.": "Sync is off. The Drive folder stays.",
   "드라이브에서 산출물을 되받는 중이에요": "Bringing the outputs back from Drive",
   "되살렸어요. 이어서 말해 주세요.": "Restored. Please go on.",
-  "Drive 에 올리기 허용": "Allow Drive uploads"
+  "Drive 에 올리기 허용": "Allow Drive uploads",
+  "드라이브 폴더": "Drive folder"
  },
  "patterns": [
   [
@@ -10847,7 +10848,7 @@
   ],
   [
    "{0}에 아카이브돼요({1}일째 바뀐 것이 없어요).",
-   "Archived on {0} (unchanged for {1} days)."
+   "Will be archived on {0} (unchanged for {1} days)."
   ],
   [
    "{0}일 동안 바뀐 것이 없으면 알린 뒤 아카이브해요.",
