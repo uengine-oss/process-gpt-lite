@@ -4734,6 +4734,32 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run slc -- npx playwright test --proje
 
 12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 16/16 · DB 6/6 · 통합 3/3 · F-SLC-01~06 6/6 · `vite build` 통과. 이웃 화면 시험 agent-browser 20/20 · browser-intent 13/13 · guardrails 4/4 · agenda-reminders 10/10 · browser-vault-wall 4/4 · schedules 2/2(1 건너뜀) 통과. vault-connectors 3개는 이 작업 트리로 띄운 BFF 에서 보관함 주소가 사람 id 를 받지 못해 실패한다(이 변경이 고치지 않은 곳).
 
+### 163. 넘겨받은 일 — 준 사람의 글을 읽고 「이렇게 할까요?」(프로젝트 폴더 맡기기 · 공유 폴더 변형 인계 · 메모와 함께 받은 공유), 네 · 고치기 · 아니요 · 물어보기 (스펙 `handover-intent`(새 capability), 변경 `openspec/changes/handover-intent-next-steps`(ADR `design.md`))
+
+근거: 2026-12-10 사용자 「그 위임을 준 자가 뭔가 이렇게 메시지를 넣어서 주잖아. 그러면 그거를 해석을 해서 주고 있나? … 이렇게 할까요?」, 범위는 사용자가 고른 「세 곳 모두 한 번에」(오케스트레이터 설명). 그 전에는 맡기기 카드에 부탁 글과 「받기 · 거절」만 있었고(`openspec/specs/project-room/e2e/results/f-pfh-e02-card-390.png`), 받은 하위 방은 비어 있었다. 공유 메모는 낱말 규칙과 판정을 통과할 때만 팀 어시스트의 8가지 고정 종류 카드가 떴다. 가짜 모델 · 가짜 deepagents 는 이 시험 파일의 것이다(모델의 답은 글에 따라 정해 둔 것 — 실제 모델의 판정은 HIN-E-01 이 잰다). 사람 · 회사는 지어낸 가나정밀의 윤가람(준 사람) · 정하윤(받는 사람) · 한도윤.
+
+```bash
+cd server && node --test test/handoverIntent.test.js                                              # HIN-U-01~12 (가짜 모델)
+cd server && node --test --test-concurrency=1 test/handoverIntent.integration.test.js            # HIN-I-01~04 (개발 DB · 가짜 모델 · 가짜 실행)
+cd e2e && ~/.claude/tools/lite/reclock.sh run hin -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/handover-intent.spec.js   # F-HIN-01~08 (자체 스택 8840~ · 5240~)
+cd server && HIN_EVAL_ENV=<PRO_LLM_* 가 든 .env> node eval/handoverIntent/measure.mjs            # HIN-E-01 (실제 모델 — 측정 결과는 record.md)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 프로젝트: 맡긴 폴더를 「받기」 하면 하위 방에 받는 사람만의 카드(알아들은 것 · 단계 · 네/고치기/아니요) · 다른 참여자는 다시 읽어도 실시간에도 없음 | 사용자 12-10 · 검증 B1-1 | F-HIN-01 · HIN-I-01 · HIN-U-09 | feature · 통합 · 단위 | ✅ |
+| 프로젝트 「네」: 하위 방의 턴(받는 사람 · 서버가 만든 말) · 두 번 409 · 고치기(빈 단계 400) · 아니요(맡기기는 받음 그대로) · 닫힌 하위 방 409 | 사용자 12-10 | F-HIN-01~03 · HIN-I-01 · 01b | feature · 통합 | ✅ |
+| 공유: 받는 사람마다 1:1 대화방에 카드(그 사람의 대화로 따로 읽음) · 준 사람에게는 어떤 상태에서도 숨김 · 결과 줄은 모두에게 | 사용자 12-10 · 검증 A1-1 · B2-1 | F-HIN-04 · HIN-I-02 · HIN-U-11 | feature · 통합 · 단위 | ✅ |
+| 공유 메모에는 팀 어시스트 카드가 뜨지 않음(표시된 공유 줄만 건너뜀 — 대화방에 붙여 보낸 말은 그대로) · 팀 어시스트의 기존 시작/아니요 경로는 409 | brief · 검증 A1-3 · B2-1 | F-HIN-04 · HIN-I-02 | feature · 통합 | ✅ |
+| 공유 「네」 동시에 두 번 → 한 번 · 작업 지시에 알아들은 것 · 단계 · 대화 · 고치기 · 아니요 | 사용자 12-10 | F-HIN-04 · 06 · HIN-I-02 | feature · 통합 | ✅ |
+| 확신 낮음 → 「먼저 물어볼까요?」 · 「물어보기」는 준 사람과의 1:1 대화방(공유는 그 방)에 받는 사람의 말로 · 두 번 409 · 카드는 열린 채 | 사용자 12-10 | F-HIN-05 · HIN-I-01b · 02 · 03 | feature · 통합 | ✅ |
+| 폴더 인계: 변형 화면 위 카드(받는 사람만) · 「네」 → 받는 사람의 에이전트가 변형에서 · 끝나면 결과와 바뀐 파일 · 버린/다시 넘어간 변형 409 · 고치기 · 아니요 | 사용자 12-10 · 위임 판단 | F-HIN-07 · 08 · HIN-I-03 | feature · 통합 | ✅ |
+| 글 없음 → 모델을 부르지 않음 · 부탁 아님 → 카드 없음(원장에 까닭) · 읽기 실패 → 카드 없음 | 스펙 | HIN-I-01b · HIN-U-04 | 통합 · 단위 | ✅ |
+| 원장 `handover.intent`: 읽을 때마다 한 줄 · 답의 결과(yes · edit · no · ask) · 준 사람의 글 · 고친 단계의 글 · 파일 이름 없음 | brief · 스펙 | HIN-I-01 · HIN-U-05 · 06 | 통합 · 단위 | ✅ |
+| 상한: 준 사람별 · 회사별 한 시간 읽기 수 · 꺼짐 | 검증 A3-1 | HIN-I-04 | 통합 | ✅ |
+| 휴대폰 390 · 밤: 카드 · 고치기 입력 칸이 화면 안 | brief | F-HIN-02 · 05 · 08 | feature | ✅ |
+| 실제 모델 판정의 정확도 · 지연(가상 사례 22건: 분명함 · 짧음 · 애매함 · 부탁 아님 · 영어 · 글 안의 지시) | brief | HIN-E-01 | 측정 | ⏳ 오케스트레이터 실행 대기 |
+
 ### 166. 「폴더」를 「지식」으로 — 화면 · 안내 · 알림 · 에이전트의 말(영어 Knowledge), 진짜 폴더 · 안쪽 이름은 그대로, 이름으로 가리킨 지식 · 패널 앱 둘 지식은 판정 모델이 고름 (스펙 `knowledge-naming`(새 capability) · `top-tabs` · `folder-skills` 델타, 변경 `openspec/changes/folders-to-knowledge`(ADR `design.md`))
 
 근거: 2026-12-10 사용자 — 「폴더라는 표현을 일괄 지식으로 바꾸자」(다시 물었을 때 직접 적은 답 「지식」), 이어서 고른 안(오케스트레이터 설명) 「판단을 바로 내리는 2곳은 모델 판정으로, 나머지 2곳은 「지식」도 받게」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB)에서 실행한다. 화면 시험은 모델을 부르지 않는다(스킬 띠는 파일 이름으로 알아본다) — 판정은 단위 시험의 대역, 실제 모델은 평가 세트. 사람 · 회사는 지어낸 윤가람 · 가나정밀이다.

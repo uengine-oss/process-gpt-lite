@@ -41,6 +41,7 @@ import ImproveCard from './improve/ImproveCard.vue'
 import ReferChips from './context/ReferChips.vue'
 import RepeatCard from './context/RepeatCard.vue'
 import FollowupCard from './FollowupCard.vue'
+import HandoverIntentCard from './HandoverIntentCard.vue'
 import OntoSummaryCard from './ontology/OntoSummaryCard.vue'
 import OntoEntryCard from './ontology/OntoEntryCard.vue'
 import OntoHabitCard from './ontology/OntoHabitCard.vue'
@@ -144,6 +145,8 @@ const forkReqDone = computed(() => { const r = c.value.forkRequest; return !!r &
 // 받기 · 거절 for the one it was handed to, 거두기 for the one who handed it or the project's owner (the server decides again); taken: the way to
 // its sub-room (the one who took it goes there at once)
 const ho = computed(() => (props.msg.kind === 'chip' && c.value.handover?.id ? c.value.handover : null))
+// 넘겨받은 일의 「이렇게 할까요?」(server lib/handoverIntent.js): the card as HandoverIntentCard reads it (아니요 — it goes)
+const intentCard = computed(() => (props.msg.kind === 'intent' ? { id: props.msg.id, ...c.value, canStart: c.value.state === 'open' } : null))
 const meId = computed(() => app.me?.user?.id || null)
 const hoTo = computed(() => !!ho.value && !!meId.value && String(ho.value.to?.id) === String(meId.value))
 const hoFrom = computed(() => !!ho.value && !!meId.value && (String(ho.value.from?.id) === String(meId.value) || !!app.handoverCan?.owner))
@@ -356,7 +359,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="row" :data-id="msg.id" :class="[`r-${msg.role}`, `k-${msg.kind}`, { 'by-other': !!byOther, pinned: pin && msg.kind === 'task' && c.state === 'running', needs: c.state === 'needs_input' || c.state === 'pending' }]">
+  <div class="row" :data-id="msg.id" :class="[`r-${msg.role}`, `k-${msg.kind}`, { 'by-other': !!byOther, pinned: pin && msg.kind === 'task' && c.state === 'running', needs: c.state === 'needs_input' || c.state === 'pending', 'intent-gone': msg.kind === 'intent' && c.state === 'declined' }]">
     <span v-if="msg.kind !== 'divider'" class="ts">{{ time }}</span>
 
     <!-- which context this answer belongs to, as the context-router decided (hark-style threads) — in the whole chat only: inside one
@@ -493,6 +496,8 @@ onMounted(async () => {
     <RepeatCard v-else-if="msg.kind === 'repeat'" :msg="msg" />
     <!-- 후행 습관: 결과물 뒤에 평소 하던 다음 일을 먼저 묻는다 -->
     <FollowupCard v-else-if="msg.kind === 'followup'" :msg="msg" />
+    <!-- 넘겨받은 일(server lib/handoverIntent.js): 맡은 폴더의 하위 방에 받는 사람에게만 「이렇게 할까요?」 — 서버가 받는 사람에게만 보낸다 -->
+    <HandoverIntentCard v-else-if="msg.kind === 'intent'" :card="intentCard" />
     <!-- 회사 프로세스 지도: 지도 요약 · 들어온 메일의 시작 일 · 열린 일의 다음 걸음 -->
     <OntoSummaryCard v-else-if="msg.kind === 'onto-summary'" :msg="msg" />
     <OntoEntryCard v-else-if="msg.kind === 'onto-entry'" :msg="msg" />
@@ -762,6 +767,8 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+/* 넘겨받은 일의 카드에 「아니요」 — 카드만 닫는다(server lib/handoverIntent.js) */
+.row.intent-gone { display: none; }
 .checks { list-style: none; margin: 6px 0 0; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--hairline); display: flex; flex-direction: column; gap: 5px; font-size: 13px; max-width: 560px; }
 .checks li { display: flex; gap: 8px; line-height: 1.45; color: var(--text-secondary); }
 .checks b { flex: none; width: 14px; text-align: center; }

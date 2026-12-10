@@ -25,6 +25,7 @@ import * as G from './folders/git.js'
 import * as TPL from './folders/templates.js'
 import * as SE from './folders/seats.js'
 import * as PF from './folders/projectFolder.js'
+import * as HI from './handoverIntent.js'
 
 const T = () => config.tenantId
 const fail = (status, message, code) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) })
@@ -364,6 +365,8 @@ export async function accept(user, threadId, hid) {
   if (!h2) return afterAccept(user, thread, await handoverRow(thread.id, hid), fork)
   await record(h2, 'accepted', { actor: user.id, fork: fork.id })
   await rewriteCard(user, h2, { conv: fork.conv, fork: String(fork.id) })
+  // the line that was asked, read for the receiver: 「이렇게 할까요?」 in the sub-room a few seconds later (lib/handoverIntent.js — never waited for)
+  HI.afterAccept(user, thread, h2, fork, { folder: place.folder })
   if (String(h2.from_user) !== String(user.id)) await tell(h2.from_user, thread, L(`${await nameOf(user.id) || user.name || ''} 님이 「${h2.path}/」 폴더를 맡았어요`, `${await nameOf(user.id) || user.name || ''} took the folder "${h2.path}/"`), h2.note || '')
   await PK.announce(user.id, thread.id)
   return afterAccept(user, thread, h2, fork)

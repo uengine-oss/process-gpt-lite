@@ -18,6 +18,7 @@ import { L, lang, langOf } from '../lang.js'
 import { pushRoomDir, pullRoomChanges } from '../roomStore.js'
 import { localPart, person } from '../people.js'
 import * as SE from './seats.js'
+import * as HI from '../handoverIntent.js'
 
 const T = () => config.tenantId
 const err = (status, message) => Object.assign(new Error(message), { status })
@@ -100,6 +101,8 @@ export async function handover(folder, v, from, { to: asked, mode = 'continue', 
   const toTaskId = crypto.randomUUID()
   const originRoomId = thread?.origin || toRoomId
   const caseId = thread?.caseId || originRoomId
+  // (the briefing's row: a person receiver's 「이렇게 할까요?」 hangs under it — lib/handoverIntent.js)
+  const briefingUuid = crypto.randomUUID()
   const ref = { type: 'folder_variation', ref: `${folder.slug}@${target.branch}`, name: `${folder.name} · ${target.title}`, folder_id: folder.id, folder_slug: folder.slug, variation_id: target.id, branch: target.branch, commit: target.head_commit, mode, url: `/folders/${folder.slug}/v/${target.id}` }
 
   // one transaction for the records (room, briefing, todo, event, holder): all of them or none
@@ -116,7 +119,7 @@ export async function handover(folder, v, from, { to: asked, mode = 'continue', 
       `- 변형: ${folder.name} / ${target.title} (\`${target.branch}\`, ${mode === 'fork' ? '갈래 만들기' : '이어받기'})`].filter(Boolean).join('\n'),
     [`**${from.name}** handed over a shared folder variation.`, done ? `- Done so far: ${done}` : '', `- Next: ${next}`,
       `- Variation: ${folder.name} / ${target.title} (\`${target.branch}\`, ${mode === 'fork' ? 'fork' : 'continue'})`].filter(Boolean).join('\n'))
-    await tq(`insert into chats (uuid, id, tenant_id, messages) values ($1,$2,$3,$4)`, [crypto.randomUUID(), toRoomId, T(),
+    await tq(`insert into chats (uuid, id, tenant_id, messages) values ($1,$2,$3,$4)`, [briefingUuid, toRoomId, T(),
       { role: 'system', name: from.name, email: from.email, content: briefing, timeStamp: new Date().toISOString(), handover: { origin_room_id: originRoomId, case_id: caseId, from_room_id: v.source?.room_id || null } }])
 
     const query = [R(`[Handover] ${from.name} 님이 넘긴 업무`, `[Handover] Work handed over by ${from.name}`), done ? `[Done] ${done}` : '', `[Instruction]\n${next}`, `[InputData]\n${JSON.stringify([ref])}`, `[ChatRoom] ${toRoomId}`].filter(Boolean).join('\n\n')
@@ -144,6 +147,9 @@ export async function handover(folder, v, from, { to: asked, mode = 'continue', 
     await q(`insert into notifications (id, user_id, title, type, description, url, from_user_id, tenant_id) values (gen_random_uuid(),$1,$2,'handover',$3,$4,$5,$6)`,
       [String(to.id), R(`[업무 인계] ${next}`, `[Handover] ${next}`), R(`${from.name} 님이 '${folder.name}' 지식의 변형 '${target.title}' 을(를) 넘겼어요.`, `${from.name} handed over the variation '${target.title}' of the '${folder.name}' knowledge.`), ref.url, from.email, T()])
     emit(to.id, 'notifications', {})
+    // what was asked, read for the receiver: 「이렇게 할까요?」 on the variation's page the notice opens (never waited for)
+    HI.afterFolderHandover({ from: { id: String(from.id), name: from.name }, to: { id: String(to.id), name: shown }, folder, variation: await S.variationById(target.id).catch(() => target),
+      next, done, roomId: toRoomId, chatUuid: briefingUuid, todoId: toTaskId, mode })
   } else {
     // the agent starts right away, on the variation, in the room the handover made
     runReceiver({ folder, v: await S.variationById(target.id), from, to, next, done, toRoomId, toTaskId, jwt }).catch((e) => console.warn('[folders] handover run', e.message))
@@ -151,13 +157,30 @@ export async function handover(folder, v, from, { to: asked, mode = 'continue', 
   return { variation: await S.variationById(target.id), toRoomId, toTaskId, caseId, originRoomId }
 }
 
-async function runReceiver({ folder, v, from, to, next, done, toRoomId, toTaskId, jwt }) {
+// The receiver's run on the variation, in the handover's room: an agent receiver at once (as the giver's call — the agent has no session of
+// its own), or a person who answered 「네」 · 「고치기」 on the handed-over work's card (as: that person — their session, their name on the commit,
+// steps · understood: the card's; their work item stays theirs to close — lib/handoverIntent.js). → what the agent said it did
+async function runReceiver({ folder, v, from, to, next, done, toRoomId, toTaskId, jwt, as = null, steps = null, understood = '' }) {
+  const who = as || to
   const dir = S.runCheckoutDir(toRoomId, folder)
   // the receiving agent's run has the working copy until it commits and releases it (folders/seats.js)
-  const run = await SE.openServer(folder, v, { user: { id: String(to.id), name: to.name }, run: 'agent', work: 'handover', ref: String(toTaskId), dir })
+  const run = await SE.openServer(folder, v, { user: { id: String(who.id), name: who.name }, run: 'agent', work: 'handover', ref: String(toTaskId), dir })
   await q(`update pro_folder_variations set status='open', source = source || $2, updated_at=now() where id=$1`, [v.id, { room_id: toRoomId, todo_id: toTaskId }])
   await q(`update todolist set status='IN_PROGRESS' where id=$1`, [toTaskId])
-  const msg = L(`${to.description ? `너는 '${to.name}' 이야 — ${to.description}\n` : ''}${from.name} 님이 지식 '${folder.name}' 의 변형 '${v.title}' 을(를) 넘겼어요.
+  const list = (steps || []).map((x, i) => `${i + 1}. ${x}`).join('\n')
+  const msg = as ? L(`${from.name} 님이 지식 '${folder.name}' 의 변형 '${v.title}' 을(를) ${as.name} 님에게 넘겼어요. ${as.name} 님이 아래 단계대로 해 달라고 했어요.
+작업 폴더: ${S.runCheckoutContainer(toRoomId, folder)}
+${done ? `지금까지 한 일: ${done}\n` : ''}${from.name} 님이 적은 다음에 할 일: ${next}
+${understood ? `알아들은 것: ${understood}\n` : ''}단계:
+${list}
+${RULES}
+끝나면 무엇을 바꿨는지 해요체로 짧게 알려 주세요.`, `${from.name} handed over the variation '${v.title}' of the knowledge '${folder.name}' to ${as.name}, who asks you to follow the steps below.
+Working folder: ${S.runCheckoutContainer(toRoomId, folder)}
+${done ? `Done so far: ${done}\n` : ''}What ${from.name} wrote to do next: ${next}
+${understood ? `What was understood: ${understood}\n` : ''}Steps:
+${list}
+${rules()}
+When you are done, say briefly what you changed.`) : L(`${to.description ? `너는 '${to.name}' 이야 — ${to.description}\n` : ''}${from.name} 님이 지식 '${folder.name}' 의 변형 '${v.title}' 을(를) 넘겼어요.
 작업 폴더: ${S.runCheckoutContainer(toRoomId, folder)}
 ${done ? `지금까지 한 일: ${done}\n` : ''}할 일: ${next}
 ${RULES}
@@ -171,17 +194,35 @@ When you are done, say briefly what you changed.`)
   const container = S.runCheckoutContainer(toRoomId, folder)
   const seeded = await pushRoomDir(dir, container).catch((e) => { console.warn('[folders] handover seed', e.message); return null })
   let note = '', ran = false
-  try { note = await runAgent({ jwt, user: from, conversationId: toRoomId, message: msg }); ran = true } catch (e) { note = L(`실행 실패: ${e.message}`, `Run failed: ${e.message}`) }
+  try { note = await runAgent({ jwt, user: as || from, conversationId: toRoomId, message: msg }); ran = true } catch (e) { note = L(`실행 실패: ${e.message}`, `Run failed: ${e.message}`) }
   // (only while this run still holds the variation's seat; when it moved meanwhile, what it made becomes a variation of its own)
   await SE.finishRun(folder, await S.variationById(v.id), run, {
     fill: seeded ? (d) => pullRoomChanges(container, seeded, d, { wait: ran }).catch((e) => console.warn('[folders] handover pull', e.message)) : null,
-    commit: (cur) => S.commitVariation(folder, cur, { name: to.name, email: `${String(to.id).slice(0, 8)}@agents.pgpt-pro.local` }, `${to.name}: ${next}`, { strict: true }),
-    user: String(to.id), where: L('인계받은 에이전트', 'the receiving agent'),
+    commit: (cur) => S.commitVariation(folder, cur, as ? { name: as.name, email: as.email || `${String(as.id).slice(0, 8)}@users.pgpt-pro.local` } : { name: to.name, email: `${String(to.id).slice(0, 8)}@agents.pgpt-pro.local` },
+      `${who.name}: ${as ? (steps || [])[0] || next : next}`, { strict: true }),
+    user: String(who.id), where: as ? L('받은 사람의 에이전트', "the receiver's agent") : L('인계받은 에이전트', 'the receiving agent'),
   })
   const after = await S.variationById(v.id)
   await changeCard(folder, after).catch(() => {})
+  emit(from.id, 'folders', { slug: folder.slug, variation: v.id })
+  // (a person's run: their work item and the handover stay open — they close them; a run that did not go is said so on their card)
+  if (as) {
+    emit(String(as.id), 'folders', { slug: folder.slug, variation: v.id })
+    if (!ran) throw new Error(note)
+    return note
+  }
   await q(`update todolist set status='DONE', end_date=${ENGINE_NOW}, output=$2 where id=$1`, [toTaskId,
     { folder_variation: { folder: folder.slug, variation: v.id, branch: v.branch, commit: after.head_commit, url: `/folders/${folder.slug}/v/${v.id}` }, text: note.slice(0, 4000) }])
   await q(`update handover_events set returned_at=now() where to_task_id=$1`, [toTaskId])
-  emit(from.id, 'folders', { slug: folder.slug, variation: v.id })
+  return note
+}
+
+// 「네」 · 「고치기」 on a person's handed-over variation (lib/handoverIntent.js — it checked the variation is still theirs): their agent works on
+// it in the handover's room, with the card's steps. s: the card's row (its room · intent); jwt: the person's session. → what the agent said
+export async function workAsReceiver(s, { folder, v, user, steps, understood = '', jwt }) {
+  const it = s.intent || {}
+  const [ev] = it.todo ? await q(`select instruction, activity_label, from_user_name from handover_events where to_task_id=$1 and tenant_id=$2 limit 1`, [it.todo, T()]) : []
+  const from = { id: String(it.from?.id || ''), name: it.from?.name || ev?.from_user_name || '' }
+  const as = { id: String(user.id), name: user.name || '', email: user.email || '' }
+  return runReceiver({ folder, v, from, to: as, next: ev?.instruction || '', done: ev?.activity_label || '', toRoomId: s.room_id, toTaskId: it.todo, jwt, as, steps, understood })
 }

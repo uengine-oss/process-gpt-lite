@@ -17,6 +17,7 @@ import * as REFS from '../lib/folders/refs.js'
 import * as RT from '../lib/folders/readThrough.js'
 import { reindex, reindexSoon, search, changeCard, cardsSoon } from '../lib/folders/indexer.js'
 import { handover } from '../lib/folders/handover.js'
+import * as HI from '../lib/handoverIntent.js'
 import { listTeam } from '../lib/team.js'
 import * as SK from '../lib/folders/skills.js'
 // 스킬의 「내 fork」 · 개선 후보 · 결과물 (change skill-fork-lifecycle)
@@ -630,7 +631,9 @@ export function folderRoutes(auth) {
     const kept = SE.seatsOn() ? await SE.keptOf(folder, v, { me: req.user, role }).catch(() => []) : []
     // (a project's workspace: what a computer left of it after its working copy moved — its person's, in no list but here)
     const leftovers = v.source?.template ? await TPL.leftoversOf(folder, v, req.user).catch(() => []) : []
-    return { ...d, worktree_path: worktree_path ? true : null, seat, kept, leftovers, role, folder: S.publicFolder(folder) }
+    // (handed to me with a line of what to do next: the handed-over work's 「이렇게 할까요?」 — lib/handoverIntent.js)
+    const handoverIntent = await HI.forVariation(req.user, v.id).catch(() => null)
+    return { ...d, worktree_path: worktree_path ? true : null, seat, kept, leftovers, role, folder: S.publicFolder(folder), ...(handoverIntent ? { handoverIntent } : {}) }
   }))
   r.get('/folders/:slug/variations/:vid/diff', auth, h(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user)

@@ -23,6 +23,8 @@ import * as PM from './lib/projectMembers.js'
 import { projectForkRoutes } from './routes/projectForks.js'
 // 프로젝트의 하위 폴더를 팀원에게 맡기기(routes/projectHandovers.js — sql/079)
 import { projectHandoverRoutes } from './routes/projectHandovers.js'
+// 넘겨받은 일의 「이렇게 할까요?」 카드에 답하기(routes/handoverIntents.js — lib/handoverIntent.js, change handover-intent-next-steps)
+import { handoverIntentRoutes } from './routes/handoverIntents.js'
 import { scheduleLoginRoutes } from './routes/scheduleLogins.js'
 // 답을 공유(대화방 · 사람 · 문서) · 대화를 프로젝트로(확인 카드 · 템플릿 추천) — routes/answers.js
 import { answerRoutes } from './routes/answers.js'
@@ -750,6 +752,8 @@ app.use('/api', projectMemberRoutes(auth))
 // 포크하기: GET · POST /threads/:id/forks, POST /threads/:id/forks/:fid/{discard, request, withdraw, return, merge, choose, agent, abort, pull}
 app.use('/api', projectForkRoutes(auth))
 app.use('/api', projectHandoverRoutes(auth))
+// 넘겨받은 일: POST /handover-intents/:id/answer {choice: yes|edit|no|ask, steps}
+app.use('/api', handoverIntentRoutes(auth))
 app.use('/api', scheduleLoginRoutes(auth))
 // 답을 공유 · 대화를 프로젝트로(lib/answerShare.js · lib/chatProject.js): GET · POST /messages/:id/share/…, POST /messages/:id/project-offer, POST /project-offers/:id/make · decline
 app.use('/api', answerRoutes(auth))

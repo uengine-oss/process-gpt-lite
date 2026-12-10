@@ -4807,7 +4807,24 @@
   "이름 없는 지식": "Untitled knowledge",
   "작업 지식": "Work knowledge",
   "일할 때 쓰는 자료 · 지식 · 스킬을 함께 쓰고, 에이전트와 변형을 만들어 다듬어요": "The material, know-how and skills your work runs on — shared, and refined with agents through variations",
-  "소유 — 구성원·지식 관리": "Owner — Manage members and knowledge"
+  "소유 — 구성원·지식 관리": "Owner — Manage members and knowledge",
+  "이렇게 할까요?": "Shall I go this way?",
+  "먼저 물어볼까요?": "Ask them first?",
+  "준 사람에게 물어볼 것": "To ask the person who handed it over",
+  "네, 시작": "Yes, start",
+  "이대로 시작": "Start like this",
+  "＋ 단계 더하기": "+ Add a step",
+  "내 계정 · 내 에이전트로 해요": "Runs with my account and my agent",
+  "질문은 내 이름으로 준 사람과의 1:1 대화에 가요": "The questions go, in my name, to my 1:1 chat with the person who handed it over",
+  "작업하지 못했어요": "Couldn't do the work",
+  "시작했어요 — 이 하위 방에서 이어서 진행돼요": "Started — it goes on in this sub-room",
+  "끝났어요 — 결과가 이 대화에 올라왔어요": "Done — the result is in this conversation",
+  "끝났어요 — 이 변형에 담았어요": "Done — saved in this variation",
+  "끝났어요": "Done",
+  "고친 단계로": "with edited steps",
+  "이 단계 빼기": "Remove this step",
+  "답이 오면 고쳐서 시작할 수 있어요": "When they answer, you can edit the steps and start",
+  "물어봤어요": "Asked"
  },
  "patterns": [
   [
@@ -10941,6 +10958,18 @@
   [
    "'{0}' 은(는) 지식 「{1}」에서 더 이상 읽을 수 없어요.",
    "'{0}' can no longer be read from the knowledge \"{1}\"."
+  ],
+  [
+   "{0} 님이 넘긴 일",
+   "Handed over by {0}"
+  ],
+  [
+   "물어봤어요 · {0}",
+   "Asked · {0}"
+  ],
+  [
+   "단계 {0}",
+   "Step {0}"
   ]
  ],
  "context": [
