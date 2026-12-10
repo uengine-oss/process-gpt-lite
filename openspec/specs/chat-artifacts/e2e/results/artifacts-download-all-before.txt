@@ -1,0 +1,100 @@
+# artifacts-download-all — 고치기 전 코드(origin/main aea5e41f)에서 F-ADA-01 · 02 · 04 (2026-12-10, 자체 스택)
+# F-ADA-01: 상자 머리에 「모두 내려받기」(pile-download-all)가 없다 · F-ADA-02: 더미를 길게 눌러도 메뉴가 없다 · F-ADA-04: 폴더 메뉴가 열기 · 언급하기 · 이 폴더 맡기기 · 팀원에게 공유뿐
+
+===== F-ADA-01
+Running 1 test using 1 worker
+[1/1] [feature] › tests/feature/artifacts-download-all.spec.js:241:1 › F-ADA-01 휴대폰 390(밝은 · 밤): 상자 머리 「모두 공유」 옆 「모두 내려받기」 → 프로젝트 산출물 전체 zip
+[feature] › tests/feature/artifacts-download-all.spec.js:241:1 › F-ADA-01 휴대폰 390(밝은 · 밤): 상자 머리 「모두 공유」 옆 「모두 내려받기」 → 프로젝트 산출물 전체 zip
+◇ injected env (0) from ../server/.env
+[artifacts-download-all] stack on BFF 8850 · web 5251
+  1) [feature] › tests/feature/artifacts-download-all.spec.js:241:1 › F-ADA-01 휴대폰 390(밝은 · 밤): 상자 머리 「모두 공유」 옆 「모두 내려받기」 → 프로젝트 산출물 전체 zip 
+    Error: expect(locator).toBeVisible() failed
+    Locator: locator('[data-test="pile-box"]').locator('[data-test="pile-outputs"]').locator('[data-test="pile-download-all"]')
+    Expected: visible
+    Timeout: 30000ms
+    Error: element(s) not found
+    Call log:
+      - Expect "toBeVisible" locator('[data-test="pile-box"]').locator('[data-test="pile-outputs"]').locator('[data-test="pile-download-all"]') with timeout 30000ms
+      - waiting for locator('[data-test="pile-box"]').locator('[data-test="pile-outputs"]').locator('[data-test="pile-download-all"]')
+      247 |     await expect(cap).toContainText('이 프로젝트의 산출물 6개')
+      248 |     const all = cap.locator('[data-test="pile-download-all"]')
+    > 249 |     await expect(all).toBeVisible()
+          |                       ^
+      250 |     await expect(all).toContainText('모두 내려받기')
+      251 |     await expect(cap.locator('[data-test="pile-share-all"]')).toBeVisible()
+      252 |     // (the head row stays one row inside the box: both buttons beside the caption, nothing past the box's edge)
+        at <repo>/e2e/tests/feature/artifacts-download-all.spec.js:249:23
+    reports/all/artifacts/artifacts-download-all-F-A-407ba-「모두-내려받기」-→-프로젝트-산출물-전체-zip-feature/test-failed-1.png
+    Error Context: reports/all/artifacts/artifacts-download-all-F-A-407ba-「모두-내려받기」-→-프로젝트-산출물-전체-zip-feature/error-context.md
+    Error Context: reports/all/artifacts/artifacts-download-all-F-A-407ba-「모두-내려받기」-→-프로젝트-산출물-전체-zip-feature/error-context.md
+  1 failed
+    [feature] › tests/feature/artifacts-download-all.spec.js:241:1 › F-ADA-01 휴대폰 390(밝은 · 밤): 상자 머리 「모두 공유」 옆 「모두 내려받기」 → 프로젝트 산출물 전체 zip 
+exit 1
+
+===== F-ADA-02
+Running 1 test using 1 worker
+[1/1] [feature] › tests/feature/artifacts-download-all.spec.js:273:1 › F-ADA-02 휴대폰 390: 접힌 더미를 길게 눌러 더미 메뉴 → 「모두 내려받기」 · 「펼치기」 · 「모두 공유」
+[feature] › tests/feature/artifacts-download-all.spec.js:273:1 › F-ADA-02 휴대폰 390: 접힌 더미를 길게 눌러 더미 메뉴 → 「모두 내려받기」 · 「펼치기」 · 「모두 공유」
+◇ injected env (0) from ../server/.env
+[artifacts-download-all] stack on BFF 8850 · web 5250
+  1) [feature] › tests/feature/artifacts-download-all.spec.js:273:1 › F-ADA-02 휴대폰 390: 접힌 더미를 길게 눌러 더미 메뉴 → 「모두 내려받기」 · 「펼치기」 · 「모두 공유」 
+    Error: expect(locator).toBeVisible() failed
+    Locator: locator('[data-test="pile-menu"]')
+    Expected: visible
+    Timeout: 30000ms
+    Error: element(s) not found
+    Call log:
+      - Expect "toBeVisible" locator('[data-test="pile-menu"]') with timeout 30000ms
+      - waiting for locator('[data-test="pile-menu"]')
+      278 |   await longPress(p, pile)
+      279 |   const menu = pileMenu(p)
+    > 280 |   await expect(menu).toBeVisible()
+          |                      ^
+      281 |   // (held: the menu, not the box)
+      282 |   await expect(p.locator('[data-test="pile-box"]')).toHaveCount(0)
+      283 |   await expect(menu.locator('[role="menuitem"]')).toHaveText([/펼치기/, /모두 공유/, /모두 내려받기/])
+        at <repo>/e2e/tests/feature/artifacts-download-all.spec.js:280:22
+    reports/all/artifacts/artifacts-download-all-F-A-3c4e8-「모두-내려받기」-·-「펼치기」-·-「모두-공유」-feature/test-failed-1.png
+    Error Context: reports/all/artifacts/artifacts-download-all-F-A-3c4e8-「모두-내려받기」-·-「펼치기」-·-「모두-공유」-feature/error-context.md
+    Error Context: reports/all/artifacts/artifacts-download-all-F-A-3c4e8-「모두-내려받기」-·-「펼치기」-·-「모두-공유」-feature/error-context.md
+  1 failed
+    [feature] › tests/feature/artifacts-download-all.spec.js:273:1 › F-ADA-02 휴대폰 390: 접힌 더미를 길게 눌러 더미 메뉴 → 「모두 내려받기」 · 「펼치기」 · 「모두 공유」 
+exit 1
+
+===== F-ADA-04
+Running 1 test using 1 worker
+[1/1] [feature] › tests/feature/artifacts-download-all.spec.js:355:1 › F-ADA-04 휴대폰 390: 폴더 메뉴 「내려받기」 → 그 폴더 zip, 파일 메뉴 「내려받기」 → 그 파일 · PC 1280 채팅 카드
+[feature] › tests/feature/artifacts-download-all.spec.js:355:1 › F-ADA-04 휴대폰 390: 폴더 메뉴 「내려받기」 → 그 폴더 zip, 파일 메뉴 「내려받기」 → 그 파일 · PC 1280 채팅 카드
+◇ injected env (0) from ../server/.env
+[artifacts-download-all] stack on BFF 8850 · web 5250
+  1) [feature] › tests/feature/artifacts-download-all.spec.js:355:1 › F-ADA-04 휴대폰 390: 폴더 메뉴 「내려받기」 → 그 폴더 zip, 파일 메뉴 「내려받기」 → 그 파일 · PC 1280 채팅 카드 
+    Error: expect(locator).toHaveText(expected) failed
+    Locator: locator('[data-test="folder-menu"]').locator('[role="menuitem"]')
+    Timeout: 30000ms
+    - Expected  - 1
+    + Received  + 0
+      Array [
+        "열기이 폴더의 파일을 봐요",
+        "언급하기입력창에 이 폴더를 넣어요 · @사람과 함께 보내면 맡겨요",
+        "이 폴더 맡기기참여자를 골라 이 폴더를 맡겨요 · 받은 사람은 하위 방에서 이 폴더만 고쳐요",
+        "팀원에게 공유팀원을 골라 이 폴더의 링크를 보내요 · 프로젝트 참여자만 열 수 있어요",
+    -   /내려받기/,
+      ]
+    Call log:
+      - Expect "toHaveText" locator('[data-test="folder-menu"]').locator('[role="menuitem"]') with timeout 30000ms
+      - waiting for locator('[data-test="folder-menu"]').locator('[role="menuitem"]')
+        64 × locator resolved to 4 elements
+      362 |   const fm = folderMenu(p)
+      363 |   await expect(fm).toBeVisible()
+    > 364 |   await expect(fm.locator('[role="menuitem"]')).toHaveText([/열기/, /언급하기/, /이 폴더 맡기기/, /팀원에게 공유/, /내려받기/])
+          |                                                 ^
+      365 |   await expect(fm.locator('[data-test="folder-menu-download"]')).toContainText('파일 3개')
+      366 |   await shot(p, 'f-ada-04-folder-menu-phone-390')
+      367 |   const [dl] = await Promise.all([p.waitForEvent('download'), fm.locator('[data-test="folder-menu-download"]').click()])
+        at <repo>/e2e/tests/feature/artifacts-download-all.spec.js:364:49
+    reports/all/artifacts/artifacts-download-all-F-A-a7311-려받기」-→-그-파일-·-PC-1280-채팅-카드-feature/test-failed-1.png
+    Error Context: reports/all/artifacts/artifacts-download-all-F-A-a7311-려받기」-→-그-파일-·-PC-1280-채팅-카드-feature/error-context.md
+    Error Context: reports/all/artifacts/artifacts-download-all-F-A-a7311-려받기」-→-그-파일-·-PC-1280-채팅-카드-feature/error-context.md
+  1 failed
+    [feature] › tests/feature/artifacts-download-all.spec.js:355:1 › F-ADA-04 휴대폰 390: 폴더 메뉴 「내려받기」 → 그 폴더 zip, 파일 메뉴 「내려받기」 → 그 파일 · PC 1280 채팅 카드 
+exit 1
