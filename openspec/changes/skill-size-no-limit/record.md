@@ -80,6 +80,7 @@
 - 원본 폴더: `pgpt-pro/demo/product/skill-size-demo-ko/` · `pgpt-pro/demo/explain/`(slug `skill-size-ko`) · `pgpt-pro/demo/product/skill-size-explain-ko/`
 - 스펙 증거: `openspec/specs/folder-skills/e2e/results/skill-size-demo-ko-frame-01~05.webp`(수정 전 안내 배너 · 등록 후 안내 배너 · 스킬 탭 「전사 공유」 · 폴더 목록 메뉴 · 「올리기 ▾ › 스킬 추가」), 화면 테스트 캡처 `ssn-*.png`
 - 데모 판(rec/run.json): 대역 에이전트 서버가 받은 ZIP 14.0 MB · 압축을 푼 항목 30(폴더 포함) · 계정 pro-rt-skill-size-a@uengine.org · 회사 skill-size-demo — 녹화가 끝난 뒤 행 · 저장소 · 작업 폴더를 삭제했다
+- 제작 파일 삭제 · 2026-12-10 09:00 · 지운 곳 10곳(데모 · 설명 업로드 폴더, explain 의 narration · preview · out · diagrams · extra · scripts, 녹화용 빌드, 고치기 전 작업 트리) · 약 81 MB
 
 ## 영상 요청
 
