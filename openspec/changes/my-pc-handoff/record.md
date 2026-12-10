@@ -51,5 +51,10 @@
 - 데모: https://youtu.be/v7x-U05o3-g (1:06, 일부 공개) — 「기본」에서 시리얼 넘버 → 넘김 → 답, jq 설치 카드 → 하기 → 답, PC 꺼짐 → 켜짐 → 답. PC 의 Claude Code 는 대역(정해 둔 출력), 라우터는 실제 모델(회사 게이트웨이 frentis-ai-model). 원본 `pgpt-pro/demo/product/my-pc-handoff-demo-ko/`.
 - 구현 설명: https://youtu.be/47n_aOzNVFw (1:41, 일부 공개) — 문제 · 원인 · 구성도 · 판단 순서 · 새로 정한 것 · 실제 화면 · 시험. 원본 `pgpt-pro/demo/explain/` (my-pc-handoff-ko).
 - 장면 사진 `openspec/specs/local-agents/e2e/results/my-pc-handoff/my-pc-handoff-demo-frame-*.webp`.
+- 제작 파일 삭제 · 2026-12-10 10:19 · 지운 곳 21곳 · 171 MB (데모 폴더 · 구현 설명의 그림 · 나레이션 · 미리 보기 · 결과물 · 대본 · 올린 폴더 · scratchpad 녹화 사본 · 빌드 · 프레임). 데모 계정 pro-rt-my-pc-a@uengine.org 의 행은 개발 DB 에서 모두 지움(인증 사용자 포함). 비교용 작업 트리 `req-1210-pc/before` 는 `git worktree remove`.
 - 검증 · 2026-12-10 10:14 · 단계 A+B · 통과 (verify.md)
 - 검증 · 2026-12-10 10:17 · 단계 A+B · 통과 (verify.md)
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-10 10:18
