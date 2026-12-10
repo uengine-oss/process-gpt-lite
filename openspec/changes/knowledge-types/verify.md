@@ -1,55 +1,58 @@
-# 검증 — knowledge-types (2026-12-10 09:36 · 단계 A+B)
+# 검증 — knowledge-types (2026-12-10 10:51 · 단계 A+B)
 
 ## 요약
-proposal · 스펙 델타 4개(knowledge-types ADDED 7, folder-skills MODIFIED 3, template-folders MODIFIED 5, chat-to-project MODIFIED 1) · design · tasks를 읽었습니다. main 스펙 원문과 서버 · 화면 코드(`kit.js`, `skillOffer.js`, `templates.js`, `gitImport.js`, `pcTools.js`, `folderDrop.js`)도 함께 대조했습니다. MODIFIED 델타는 원문을 빠짐없이 옮겼고, 논리 모순이나 원칙 위반은 없습니다. 가장 큰 쟁점은 사업 판단이 필요한 두 가지입니다. ① 나중에 오는 길에서 스킬이 되면 원천 지식을 모든 구성원의 목록에서 숨길지. ② 맨 위 `CLAUDE.md`·`AGENTS.md` 하나만 있어도 업무 키트로 볼지.
+proposal, 스펙 델타 13곳(요구 54개), design 2판, tasks를 읽었습니다. 이것을 main 스펙(`skill-lifecycle` · `folder-skills` · `folder-github-sync` · `template-folders`)과 서버 코드(`service.js roleOf` · `skillForks.js` · `indexer.js` · `templates.js` · `fileRefs.js`)에 맞대어 봤습니다.
+- **가장 중요한 지적(❌):** 이 change는 「비공개 스킬의 다른 구성원은 fork를 만들지 않는다」고 정했습니다. 그런데 `skill-lifecycle`은 「실행 이상이면 fork를 만든다」이고, 코드도 편집자 구성원에게 fork를 열어 줍니다(`roleOf`가 구성원 역할을 그대로 돌려줌). 이를 고치는 델타와 작업이 없습니다. 이대로 구현하면 구성원의 실행이 비공개 스킬(fork)을 읽게 됩니다.
+- 그 밖에는 ⚠️ 수준입니다. 대부분 앞 검증에서 지적했지만 아직 문서에 반영되지 않은 것입니다.
 
 ## A. 요구사항
 | # | 항목 | 근거(파일 · 요구) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| A1-1 | proposal과 델타의 판정 차례 · 신호 · 탭 순서 | proposal 「What Changes」·「위임 판단」 ↔ knowledge-types 「새 지식을 등록하면 파일 구조로 유형…」 KT-U-01, 「지식 목록의 탭은…」 | ✅ | — |
-| A1-2 | front matter가 맞지 않을 때의 문구가 요구마다 조금 다름 | R1 「고치기 전에는 스킬로 등록하지 않는다」 ↔ R2 「이름만 쓸 수 없는 경우(`bad_name`)에는 다른 이름을 적으면 등록할 수 있다」 | ⚠️ | R1에 `bad_name` 예외를 한 구절 더한다 |
-| A1-3 | 키트 안의 스킬을 묻지 않는 규칙이 세 곳에서 같은 결론 | knowledge-types R2 · 「업무 키트는 구성을…」 · folder-skills MODIFIED 「폴더를 그냥 올려도…」 · 「올리기 전 미리 보기…」 | ✅ | — |
-| A2-1 | 취소 · 실패 · 빈 상태 · 동시 처리 · 멈춘 처리 · 권한 없음 · 자리가 찼을 때 | 미리 보기 닫기(R2), 등록 실패 → 지식(KT-I-02), 업무 키트 빈 상태(R5), KT-I-03, 10분 이어받기, KT-I-07(403·400), KT-I-11 | ✅ | — |
-| A2-2 | 유형 바꾸기 요구에 숨은 원천 400이 빠짐 | knowledge-types 「등록한 뒤에도 사람이 유형을 바꿀 수 있다」에 400 대상이 「작업 폴더 · 프로젝트 자체 지식 · 연결형」만 있음. 숨은 원천 400은 R3 · template-folders 델타에만 있음 | ⚠️ | 이 요구의 400 목록에 「숨은 원천」을 더하고, 시나리오 KT-I-07에 한 줄 더한다 |
-| A3-1 | 권한 · 개인정보 | 「지식 목록에도 두기」 · `typeKept` · 유형 바꾸기는 서버가 403으로 막음. 원천 띠는 스킬을 볼 수 있는 사람에게만 스킬 이름을 줌(R3 「원천 띠와 개인정보」, KT-I-04) | ✅ | — |
-| A3-2 | 여러 대에서의 사람별 「올리는 중」 자리 | 자리가 서버 메모리에 있어 한 사람이 「서버 수 × 2」까지 쓸 수 있음. design 「여러 사용자 · 여러 서버 환경」에 한계와 Redis 임대로 바꾸는 시점이 적혀 있음 | ⚠️ | 위임 판단으로 기록되어 있음. skill-size-no-limit와 같은 때 바꾼다 |
-| A3-3 | 회사별 상한 없음 | design 「무게와 상한」: 후속 skill-upload-company-cap에서 정한다고 까닭을 적음 | ⚠️ | 후속 change 이름을 tasks에도 남긴다 |
-| A3-4 | 다국어 · 휴대폰 · 밤 화면 | F-KT-04 · 05 · 06(390 · 밤 · 영어), tasks 4.8 | ✅ | — |
-| A4-1 | MODIFIED 원문을 빠짐없이 옮겼는지 | main `folder-skills` 요구 셋, `template-folders` 요구 다섯(시나리오 F-TF-01 · 02 · 05 · F-CP-02 · F-TM-01~03 · TM-I-01~03)과 대조. 빠진 문장 없이 낱말만 바뀌고 예외가 더해짐 | ✅ | — |
-| A4-2 | 다른 스펙의 계약을 MODIFIED 없이 예외로만 덮음 | `folder-from-github`: 「폴더 목록의 그 행에는 「GitHub」 꼬리표」. `champion-folders`: 「채팅으로 폴더 업로드 제안」. knowledge-types R3 「다른 스펙과의 관계」에 예외로 적었지만 두 스펙에는 델타가 없음 | ⚠️ | 두 스펙에 「스킬의 원천은 목록에서 빠진다(스펙 knowledge-types)」를 짧은 MODIFIED로 더하거나, 아카이브할 때 교차 참조를 넣는다 |
-| A4-3 | 선행 change가 이 작업 트리에 없음 | skill-size-no-limit · folders-to-knowledge 모두 `openspec/changes/`와 archive에 없음(다른 가지). design 「열린 change와의 겹침」, tasks 0.1 · 0.2에 다시 옮기는 절차가 있음 | ⚠️ | 구현 전에 tasks 0.2를 지킨다 |
-| A5-1 | 열린 change와의 겹침 | 열린 change는 `edge-step-condition`뿐이고, 폴더 · 지식 · 스킬 · 템플릿 낱말이 하나도 없음 | ✅ | — |
+| A1-1 | proposal과 델타가 같은 말을 하는가 | proposal 「What Changes」 · 「범위 밖」이 knowledge-types의 다음 요구와 맞습니다: 「…한 항목의 유형이다」, 「새 지식을 등록하면 파일 구조로…」(키트 > 스킬 > 지식, KT-U-01), 「등록한 뒤에도…」, 「「템플릿」이라고 부르던 것은…」 | ✅ | — |
+| A1-2 | 비공개 스킬 구성원의 fork · 실행 | knowledge-types 「등록한 뒤에도…」와 KT-I-12는 「비공개 스킬의 다른 구성원은 fork를 만들지 않는다」 · 「서하린의 실행은 읽지 않는다」입니다. 반면 skill-lifecycle 「작업 중에 스킬을 다듬으라고 하면…」은 「fork를 만들 수 있는 사람은 실행 이상이다. 남의 비공개 스킬은 보이지도 않으므로 대상이 아니다」를 전제로 합니다. 이번 변경으로 이 전제가 깨집니다. 코드에서도 `service.js:91`이 비스킬 항목에는 구성원 역할을, `:100`이 스킬 항목에는 구성원 역할 `m.role`을 포함한 최고 역할을 돌려주고, `skillForks.js:141`은 runner 이상이면 fork 파일을 읽게 합니다. 그래서 편집자 서하린에게 fork가 열립니다. skill-lifecycle 델타가 없고(design 결정 8 「델타를 두지 않는다」), tasks에도 fork 권한을 좁히는 작업이 없습니다. | ❌ | skill-lifecycle 「작업 중에 스킬을 다듬으라고 하면…」 · 「그 사람의 이후 실행은…」에 MODIFIED 델타를 둡니다(fork · fork 읽기는 「실행에서 그 스킬을 쓰는 사람」만). tasks 3.x에 `forkFor` · `readForkFile`의 권한 확인을 공개 범위 기준으로 바꾸는 작업과 시나리오를 더합니다. 물을 것 1의 답에 맞춥니다. |
+| A1-3 | front matter가 유효하지 않을 때 | 「새 지식을 등록하면…」은 「고치기 전에는 스킬로 만들지 않는다」입니다. 「끌어다 놓아…」는 `bad_name`이면 다른 이름으로 등록할 수 있다고 합니다. | ⚠️ | 앞 요구에도 `bad_name` 예외를 한 구절 더합니다. |
+| A2-1 | 취소 · 실패 · 빈 상태 · 권한 없음 · 동시 · 멈춤 · 자리가 참 | 미리 보기 닫기, KT-I-02 · 03 · 07 · 11 · 13 · 14, 「업무 키트」 탭의 빈 상태 문구, 「한 번만」 · 「한도」 절이 있습니다. | ✅ | — |
+| A2-2 | 스킬이 되면 끊기는 다른 연결 | 「스킬이 된 뒤에는…」에는 작업실 · 폴더째 올리기 · 참조만 있습니다. 그런데 코드에서는 다음 연결도 스킬이면 막힙니다: 파일 멘션 400(`fileRefs.js:90`), 대화에 붙인 폴더(`threadFolders.js`), 회의 자료(`meetings/materials.js`), 메일 첨부(`mailAttachments.js`). | ⚠️ | 확인 창의 「스킬이 되면 달라지는 것」, design Context 「스킬이라서 막는 것」 표, 시나리오에 더합니다. |
+| A3-1 | 권한 · 서버 확인 | `/type` · `typeKept` · `suggest`를 서버에서 403 · 409로 확인하고, 제안은 소유자에게만 갑니다(F-KT-07 · KT-I-07 · KT-I-13). | ✅ | — |
+| A3-2 | 여러 대 · 상한 | 사람별 「올리는 중」 자리가 서버 메모리에 있어 최대 「서버 수 × 2」가 됩니다. 회사별 상한은 후속 change로 미뤘습니다. design 「무게와 상한」 · tasks 8.4에 위임 판단으로 적혀 있습니다. | ⚠️ | 그대로 둡니다(후속 「skill-upload-company-cap」). |
+| A3-3 | 다국어 · 휴대폰 · 설정 문서 | F-KT-04 · 05 · 06 · 09가 390 · 밤 화면 · 영어를 다룹니다. 새 환경 변수는 없고, 기존 `PRO_FOLDERS_IMPORT_PARALLEL`만 씁니다. | ✅ | — |
+| A4-1 | MODIFIED가 원문을 빠짐없이 옮겼는가 | folder-skills 네 요구와 folder-github-sync 「GitHub 에서 받기…」를 main과 줄마다 대조했습니다. 원문 bullet과 시나리오가 모두 있고, 구절만 더해졌습니다. | ✅ | — |
+| A4-2 | 비공개 스킬이 보이는 범위 | folder-skills MODIFIED FSK-I-01은 그대로 「다른 사람의 스킬 목록에는 없다」입니다. KT-I-12는 구성원의 「스킬」 탭에 「구성원 · 비공개」로 보인다고 합니다. | ⚠️ | FSK-I-01을 「구성원이 아닌 다른 사람」으로 고칩니다. |
+| A4-3 | 다른 스펙의 편집자 쓰기에 대한 예외를 ADDED에서만 정함 | 「스킬 항목의 main이 반영 밖의 경로로…」가 `folder-edit-save` · `champion-folders` · `chat-folder-put`의 요구를 좁힙니다. 그런데 tasks 6.2는 아카이브할 때 `skill-lifecycle`만 옮긴다고 적었습니다. | ⚠️ | tasks 6.2에 이 세 스펙도 한 구절씩 옮긴다고 적습니다. |
+| A5-1 | 열린 change `edge-step-condition`과 겹치는가 | 그 폴더에서 template · 템플릿 · folder · 폴더 · skill · 스킬을 Grep하면 0건입니다. | ✅ | — |
+| A5-2 | 먼저 들어가야 할 change가 이 작업 트리에 없음 | skill-size-no-limit · folders-to-knowledge입니다. design 「열린 change와의 겹침」 · tasks 0.1 · 0.2에 적혀 있습니다. | ⚠️ | 구현 전에 tasks 0.2(원문 다시 옮기기 · spec-check)를 지킵니다. |
 
 ## B. 설계
 | # | 항목 | 근거(파일 · 모듈) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| B1-1 | 기존 함수를 다시 씀 | 등록은 `server/lib/folders/skillOffer.js:263 registerFrom`, 키트 지정은 `server/lib/folders/templates.js:78 templateSettings`, 글롭은 `server/lib/folders/kit.js:38 matchGlob`, `isSkillMd`(`kit.js:54`), 규칙 전달은 `GET /folders/upload-rules`(`routes/folders.js:119`) | ✅ | — |
-| B1-2 | 화면 쪽 글롭 판정이 두 번째 구현이 될 위험 | `src/folderDrop.js:90 globRe`는 앵커와 대소문자 규칙이 다름. design 결정 2는 「넓혀 쓰거나 matchGlob을 옮긴 작은 함수」라 하고, 같은 답 시험 KT-U-02로 맞춤(`skillFind.js`·FSK-U-08과 같은 방식) | ⚠️ | 먼저 `globRe`를 옵션으로 넓히는 길을 택하고, 새 함수를 두면 까닭을 design에 남긴다 |
-| B1-3 | 규칙 데이터 파일을 하나 더 둠 | 새 `knowledge-types.json`. `kit-places.json`은 데스크톱 사본과 같아야 하는 계약(CH-U-08) 때문에 건드리지 않는다고 까닭을 적음 | ✅ | — |
-| B1-4 | 10분 정리 절차를 새로 만들지 않음 | `server/lib/localAgents/pcTools.js:164 startSweeper`(10분, `PRO_BACKGROUND=0`이면 꺼짐)를 다시 씀 | ✅ | — |
-| B2-1 | 스킬과 원천을 잇는 기록이 두 곳에 있음 | 원천 쪽 `settings.skill_source`, 스킬 쪽 「출처 기록」(folder-skills). 목록 조건이 「그 스킬 폴더가 있을 때만」이라 어긋나도 스스로 회복함(design 결정 5) | ⚠️ | 이어받을 때 두 기록을 맞추는 순서를 시험 KT-I-03에 넣는다 |
-| B2-2 | 업무 키트와 템플릿 지정을 한 상태로 둠 | design 결정 3: 새 칸 없이 `settings.template` = 업무 키트. 두 개념이 어긋날 여지를 없앰 | ✅ | — |
-| B2-3 | 서버의 숨은 원천 400이 작업 목록에 없음 | 지금 `templateSettings`는 managed · work · project만 거절함(`templates.js:80-82`). tasks 3.6은 「`template` 바꾸기 권한은 지금 그대로」 | ⚠️ | tasks 3.6에 「숨은 원천이면 400」을 더한다 |
-| B3-1 | 사람 말의 뜻을 코드로 읽는지 | 판정은 파일 이름 · 위치 글롭뿐이고, 고르지 않은 안 (가)에 까닭이 있음. 구현 전이라 바뀐 코드는 없음 | ✅ | — |
-| B3-2 | design 형식 | ADR 머리말, classDiagram, sequenceDiagram 셋(주 흐름 · GitHub · 실패와 다른 길), 「배포 변화 없음」, 「여러 사용자 · 여러 서버 환경」 절, 결정마다 고르지 않은 안이 모두 있음 | ✅ | — |
-| B3-3 | 새 환경 변수 · 비밀값 · 실명 | 새 환경 변수 없음(`PRO_FOLDERS_IMPORT_PARALLEL`은 이미 있음, `gitImport.js:60`). 등장 인물과 회사는 기존 스펙의 가상 인물 | ✅ | — |
-| B3-4 | 그림에 「새로」 표시(아직 없는 코드) | config 규칙은 「지금 코드에 있는 것만 그린다」. design 「결과」에서 구현 뒤 tasks 6.1로 맞춘다고 밝힘 | ⚠️ | 구현 뒤 그림을 고친다 |
-| B4-1 | 요구가 설계와 일치하는지 | R1→결정 1·2, R2→결정 4, R3→결정 4·5·「여러 사용자」, R4(키트 띠)→결정 6·7, R5(탭)→결정 10, R6→결정 8, R7(제안)→결정 9. API 표에 `typeKept` · `sourceListed` · `suggest` · `types`가 있음 | ✅ | — |
-| B4-2 | 설계가 요구에 없는 일을 하는지 | 「GitHub 받기 자리를 적용이 끝날 때까지 붙잡기」는 KT-I-11 시나리오가 뒷받침함 | ✅ | — |
+| B1-1 | 이미 있는 장치를 다시 쓰는가 | `kind='skill'` · `pro_skill_visibility` · `materialize` · `canMerge` · `templates.js` 지정 · `kit.js matchGlob`을 다시 씁니다. 새 테이블 · 칸은 없습니다(결정 1 · 9). | ✅ | — |
+| B1-2 | 화면 판정 함수 | 새 `src/knowledgeType.js`를 둡니다. 그런데 `src/skillFind.js`에 이미 `isSkillMd`(:13) · `frontOf`(:24) · `PROBLEM`(:73)이 있고, tasks 2.2는 `globRe`만 언급합니다. | ⚠️ | tasks 2.2에 `skillFind.js`를 다시 쓴다고 적어, 두 번째 구현을 막습니다. |
+| B2-1 | fork 권한 계약 | A1-2와 같습니다. `roleOf`(`service.js:100`)가 구성원 역할을 그대로 포함하므로, 「스킬 장치는 `kind`만 보면 그대로 적용된다」(결정 1)는 fork에서는 성립하지 않습니다. | ❌ | (고칠 것 1과 같이 처리) |
+| B2-2 | 색인의 진입 조건 | `indexer.js:158`은 `kind === 'managed'`일 때만 `noticeAdded` · `noticeChanged`로 들어갑니다. 그런데 결정 4와 tasks 3.4는 `noticeChanged` 조건만 넓힌다고 합니다. 이대로면 스킬이 된 항목의 하위 사본 후보와 main 이동 후속 처리(결정 6)가 색인에서 불리지 않습니다. | ⚠️ | tasks 3.4 · 4.5에 「색인 진입 조건도 관리형 또는 스킬로 넓힌다(묻기는 건너뜀)」를 적습니다. |
+| B2-3 | 편집기 저장 · 대화에서 넣기의 지금 동작 | 결정 6은 이 둘을 `canMerge`로 「좁힌다」고 합니다. 하지만 지금은 스킬 항목에서 누구에게나 막혀 있습니다: `fileRefs.js:332`는 관리형만 편집할 수 있고, `:488`은 스킬이면 404입니다. 스펙은 「넣기 403」이라고 합니다. | ⚠️ | 작성자 · 담당자에게 새로 허락하는지, 지금처럼 막는지 정하고, 응답 코드(404/403)를 스펙과 맞춥니다. |
+| B2-4 | 스킬 → 업무 키트의 응답 코드 | template-folders MODIFIED는 「스킬은 409」입니다. 지금 `templates.js:80`은 400이고, tasks 3.1에 이 변경이 없습니다. | ⚠️ | tasks 3.1에 「`PATCH {template}`의 스킬 → 409」를 적습니다. |
+| B2-5 | 상태를 한 곳에 두는가 | 키트는 `settings.template`, 스킬은 `kind='skill'`, 판정 진행은 `settings.type_auto` 한 곳입니다. 결정 1의 고르지 않은 안 (나) · (다)로 이중 상태를 피했습니다. | ✅ | — |
+| B3-1 | 사람 말의 뜻을 코드로 읽는가 | 판정은 파일 이름 · 위치 글롭만 씁니다(결정 2). 사본 복구도 `privateSkillFor`가 아니라 `skill_copy='stale'`과 정리 틀로 합니다. | ✅ | — |
+| B3-2 | design 형식 · 여러 대 | ADR 머리말, 결정마다 「고르지 않은 안」, classDiagram, sequenceDiagram 넷, 「배포 방식은 바뀌지 않는다」, 여러 사용자 · 여러 서버 절(행 잠금 · `running` 임대 · 10분 이어받기 · 파드 장애)이 모두 있습니다. | ✅ | — |
+| B3-3 | 그림의 「새로」 표시 · 결정 번호 | config의 「지금 코드에 있는 것만 그린다」와 어긋납니다. 「결과」 절과 tasks 8.1에 구현 뒤 고친다고 적혀 있습니다. `D-1210-NN`은 빈칸입니다. | ⚠️ | 구현 뒤 그림을 고치고 번호를 채웁니다. |
+| B3-4 | 실명 · 비밀값 · 서버 확인 | 가상 인물만 씁니다. 새 환경 변수와 비밀값은 없고, 권한은 서버가 확인합니다. | ✅ | — |
+| B4-1 | 요구가 설계에 다 있는가 | ADDED 10개가 결정 1~13과 API 표(`type` · `/type` · `suggest` · `typeKept` · `types` · `member`)에 대응합니다. 다만 비공개 구성원의 fork 제한(A1-2)은 설계 · tasks에 구현 방법이 없습니다. | ⚠️ | 고칠 것 1과 함께 처리합니다. |
+| B4-2 | 설계가 요구에 없는 일을 하는가 | `open_seats` · `referenced` · 413 · `skill_copy` 모두 스펙 KT-I-13과 「한도」 절에 대응합니다. | ✅ | — |
 
 ## 고칠 것
-없음
+1. **A1-2 · B2-1:** 비공개 스킬 구성원의 「내 fork」가 기존 스펙 · 코드와 부딪칩니다.
+   - knowledge-types 「등록한 뒤에도 사람이 유형을 바꿀 수 있다」와 KT-I-12는 「다른 구성원은 fork를 만들지 않고, 실행에서 읽지 않는다」입니다.
+   - skill-lifecycle 「작업 중에 스킬을 다듬으라고 하면…」은 「실행 이상이면 fork」입니다.
+   - 코드에서 `roleOf`(`server/lib/folders/service.js:100`)가 구성원 역할을 그대로 돌려주므로, `skillForks.js:141`의 runner 이상 확인을 편집자 구성원이 통과합니다.
+
+   정한 쪽(물을 것 1의 답)에 맞춰 다음을 함께 고칩니다: skill-lifecycle MODIFIED 델타(fork를 만들 수 있는 사람 · 이후 실행), KT-I-12에 「서하린이 다듬으라고 해도 fork가 생기지 않는다」 시나리오, tasks의 fork 권한 작업, design 결정 1 · 8.
 
 ## 사람에게 물을 것
-1. **파일이 나중에 오는 길(GitHub 동기화 · 내 PC)에서 스킬이 되면, 원천 지식을 모든 구성원의 목록에서 숨길지** — 목록 조건이 사람이 아니라 지식에 걸리므로, 구성원으로 더해진 다른 사람도 목록에서 그 지식을 잃습니다. 공유 범위와 쓰기 편함 사이의 판단입니다.
-   - 안 A(design 기본): 숨기고, 「지식 목록에도 두기」로 되돌린다.
-   - 안 B: 숨기지 않고 묻는 단계만 없앤다. 지식과 스킬이 둘 다 보인다.
-   - 안 C: 소유자에게만 숨기고 다른 구성원에게는 보인다.
-   - 함께 정할 것: 사용자가 겪은 「skill-slide-msaschool」처럼 이미 있는 것도 같은 규칙으로 할지.
-2. **업무 키트로 보는 문턱** — 맨 위 `CLAUDE.md` · `AGENTS.md` 하나만 있는 흔한 코드 저장소도 모두 업무 키트가 됩니다. 사용자 원문은 「점 클로드에 에이전트 선언이 쫙 되어 있는」 경우였습니다.
-   - 안 A(design 기본): `CLAUDE.md` · `AGENTS.md` 하나만 있어도 업무 키트.
-   - 안 B: `.claude/agents` · `skills` · `commands`(와 Codex 스킬 자리)가 있을 때만 업무 키트. 지침 파일만 있으면 지식.
+1. **구성원이 있는 지식이 비공개 스킬이 되면, 구성원의 실행에서도 그 스킬을 써야 하나요?** 사용자는 「같은 구성원 · 타입만 바뀜」이라고 했습니다. 그런데 design 「확인할 것」은 이 물음을 아직 열어 두었고, 스펙은 (가)로 적혀 있습니다. 이 답에 따라 고칠 것 1의 fork 규칙이 정해집니다.
+   - (가) 지금 스펙대로: 작성자만 실행에서 씁니다. 구성원은 목록에서만 보고 fork 없이 변형으로 냅니다. 팀원이 쓰려면 회사에 공유합니다.
+   - (나) 공개 범위에 「구성원」을 더합니다: 구성원의 실행과 fork도 그 스킬을 읽습니다. 구성원마다 사본을 맞추는 비용과 권한 확인이 늘어납니다.
+   - (다) (가)를 유지하고, 구성원이 있으면 바꾸기 확인 창에서 「구성원은 실행에서 쓰지 못해요」를 경고합니다.
 
-판정: 고칠 것 0 · 물을 것 2
+판정: 고칠 것 1 · 물을 것 1
 
-<!-- spec-check · 2026-12-10 09:36 · 단계 all · 모델 opus · 116초 · docs=45872215fc3eb90d · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
+<!-- spec-check · 2026-12-10 10:51 · 단계 all · 모델 opus · 117초 · docs=5aab42ac79c05527 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
