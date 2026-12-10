@@ -146,6 +146,10 @@ async function remove() {
     <div v-if="loginOf(open)" class="list glass login" data-test="mission-login" :data-status="loginOf(open).status">
       <div class="row"><span>내 계정 로그인</span><b data-test="mission-login-status">{{ loginStatus[loginOf(open).status] || loginOf(open).status }}<small v-if="loginOf(open).status === 'granted' && loginOf(open).until" class="next">{{ `${dayText(loginOf(open).until)}까지` }}</small></b></div>
       <div v-if="loginOf(open).sites?.length" class="row"><span>사이트</span><b data-no-i18n data-test="mission-login-sites">{{ loginOf(open).sites.join(' · ') }}</b></div>
+      <div v-if="loginOf(open).work" class="row work"><span>할 일</span><b data-no-i18n data-test="mission-login-work">{{ loginOf(open).work }}</b></div>
+      <!-- the removals approved with 「다음부터 묻지 않기」 in this schedule's runs (server lib/scheduleLogins.js allow) — 「기억 거두기」 asks again -->
+      <div v-for="(a, i) in (loginOf(open).allow || []).slice(0, 3)" :key="i" class="row allow" data-test="mission-login-allow"><span>{{ i ? '' : '기억된 승인' }}</span><b><span data-no-i18n>지우기 · {{ a.site }}</span><small class="next">{{ dayText(a.at) }}</small></b></div>
+      <div v-if="loginOf(open).allow?.length" class="row"><span /><button class="pill-btn" :disabled="loginBusy" data-test="mission-login-allow-revoke" @click="loginDo('/allow/revoke')">기억 거두기</button></div>
       <p class="lnote" data-no-i18n>{{ loginOf(open).scope }}</p>
       <p v-if="loginOf(open).capped" class="lnote lcap" data-test="mission-login-capped" data-no-i18n>{{ loginOf(open).cappedText }}</p>
       <p v-else-if="loginOf(open).policy && loginOf(open).status !== 'granted'" class="lnote lpol" data-test="mission-login-policy" data-no-i18n>{{ loginOf(open).policy }}</p>

@@ -10,6 +10,7 @@ import { kindLabel, cardKind } from '../../artifacts.js'
 import { receiptOf, receiptHint } from '../../shareReceipts.js'
 import MediaPreview from '../MediaPreview.vue'
 import AssistSuggestion from './AssistSuggestion.vue'
+import HandoverIntentCard from '../HandoverIntentCard.vue'
 import MeetingRoomCard from '../meetings/MeetingRoomCard.vue'
 import { langLabel } from '../../i18n/mainLangs.js'
 import { hidePaths } from '../../paths.js'
@@ -60,6 +61,8 @@ const continues = computed(() => (!props.m.mine && (props.m.kind === 'share' || 
 const sys = computed(() => ['invite', 'rename'].includes(props.m.kind) || String(props.m.kind).startsWith('meeting'))
 // reactions are offered once this database is known to keep them (stores/team.js rxKnown · rxOff)
 const rxOn = computed(() => team.rxKnown && !team.rxOff)
+// a share's note read for me (server lib/handoverIntent.js — work 'Handover'): 「이렇게 할까요?」 in place of team assist's card
+const intentOf = (sg) => ({ id: sg.id, ...sg.intent, state: sg.state, canStart: sg.canStart, threadId: sg.threadId })
 const filing = ref(false)
 const grownHere = () => { if (!props.forme) x.grown() }
 </script>
@@ -145,10 +148,15 @@ const grownHere = () => { if (!props.forme) x.grown() }
   </p>
   <!-- (never under an away reply: the agent's words open no address — spec away-auto-reply · link-preview) -->
   <LinkPreviews v-if="m.body && !sys && m.kind !== 'away'" :text="m.body" class="mlp" :class="{ mine: m.mine }" />
-  <AssistSuggestion v-for="sg in suggestions" :key="sg.id" :s="sg" />
+  <template v-for="sg in suggestions" :key="sg.id">
+    <HandoverIntentCard v-if="sg.work === 'Handover' && sg.intent" class="hicr" :card="intentOf(sg)" />
+    <AssistSuggestion v-else :s="sg" />
+  </template>
 </template>
 
 <style scoped>
+/* a share's 「이렇게 할까요?」 hangs under the share like team assist's card */
+.hicr { margin-left: 36px; max-width: min(460px, calc(100% - 36px)); }
 /* a plan of mine this message made or changed: a small mark under it (server lib/agenda/store.js markMessages) */
 .agmark { display: flex; align-items: flex-start; gap: 5px; max-width: min(78%, 420px); margin: 3px 0 0 42px; font-size: 12px; line-height: 1.4; color: #0b6f66; min-width: 0; }
 .agmark svg { flex: none; margin-top: 2px; }

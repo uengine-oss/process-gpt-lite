@@ -15,7 +15,8 @@ import { q } from '../lib/supa.js'
 import { config } from '../config.js'
 import * as M from '../lib/team/messenger.js'
 import { suggest, workState } from '../lib/team/suggest.js'
-import { watchRooms } from '../lib/team/assist.js'
+import { watchRooms, intentReady } from '../lib/team/assist.js'
+import * as HI from '../lib/handoverIntent.js'
 import { assistRoutes } from './teamAssist.js'
 import * as RT from '../lib/team/roomTranslate.js'
 import { uploadCard } from '../lib/team/uploads.js'
@@ -91,12 +92,16 @@ export function teamRoutes(auth) {
       if (e instanceof TeamError || (e.code !== '42P01' && e.code !== '42883')) throw e
       return null
     })
+    // a note is read for each receiver — the handed-over work's 「이렇게 할까요?」 in their 1:1 room (lib/handoverIntent.js); the row is marked so
+    // team assist leaves it to that card (only where the card can be kept — sql/082)
+    const readNote = !!note && await intentReady().catch(() => false)
     const sent = []
     for (const p of recipients) {
       const t = await M.directThread(req.user, p.id)
-      const m = await M.post(req.user, t.id, { kind: 'share', body: note, attach: (rs, mid, rid) => S.grant(req.user, rs, files, { note, dmMessageId: mid, roomId: rid, forked }) })
+      const m = await M.post(req.user, t.id, { kind: 'share', body: note, ...(readNote ? { context: { intent: 'handover' } } : {}), attach: (rs, mid, rid) => S.grant(req.user, rs, files, { note, dmMessageId: mid, roomId: rid, forked }) })
       sent.push({ to: { id: p.id, name: p.name, via: p.via }, threadId: t.id, messageId: m.id })
     }
+    if (readNote) HI.afterShare(req.user, { sent, note, files: files.map((f) => f.name) })
     // a share of a mail case's drafts is that case's next handover (process mining, lib/mining)
     import('../lib/mining/recorder.js').then((m) => m.recordShare(req.user, files, recipients, note, forked)).catch((e) => console.warn('[mining] share', e.message))
     return { sent, batch: forked ? { id: forked.batchId, baseCommitId: forked.baseCommitId } : null }

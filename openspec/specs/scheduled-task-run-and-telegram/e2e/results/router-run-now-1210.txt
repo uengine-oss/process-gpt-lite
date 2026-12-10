@@ -1,0 +1,31 @@
+# 라우터 평가 — 「지금 실행」은 라우터 모델만(낱말 규칙 wantsRunNow 걷어 냄) · 2026-12-10 · 실제 빠른 모델(회사 게이트웨이) · 문장마다 2번
+# server/eval/runNow/live.mjs · cases.json
+PASS · 곧바로 하나 정도 한번 실행해 봐 → run_schedule_now (want run_schedule_now)
+PASS · 곧바로 하나 정도 한번 실행해 봐 → run_schedule_now (want run_schedule_now)
+PASS · 지금 바로 돌려 봐 → run_schedule_now (want run_schedule_now)
+PASS · 지금 바로 돌려 봐 → run_schedule_now (want run_schedule_now)
+PASS · 한번 실행해봐 → run_schedule_now (want run_schedule_now)
+PASS · 한번 실행해봐 → run_schedule_now (want run_schedule_now)
+PASS · 테스트로 실행해 줘 → run_schedule_now (want run_schedule_now)
+PASS · 테스트로 실행해 줘 → run_schedule_now (want run_schedule_now)
+PASS · 노트 정리 지금 바로 실행해 봐 → run_schedule_now (want run_schedule_now)
+PASS · 노트 정리 지금 바로 실행해 봐 → run_schedule_now (want run_schedule_now)
+PASS · 일단 지금 바로 한번 해봐 → run_schedule_now (want run_schedule_now)
+PASS · 일단 지금 바로 한번 해봐 → run_schedule_now (want run_schedule_now)
+PASS · 지금 실행해 봐 → run_schedule_now (want run_schedule_now)
+PASS · 지금 실행해 봐 → run_schedule_now (want run_schedule_now)
+PASS · run it now → run_schedule_now (want run_schedule_now)
+PASS · run it now → run_schedule_now (want run_schedule_now)
+PASS · 10분 뒤에 한 번 실행해 줘 → schedule_task (want schedule_task)
+PASS · 10분 뒤에 한 번 실행해 줘 → schedule_task (want schedule_task)
+PASS · 내일 오전 9시에 실행해 줘 → schedule_task (want schedule_task)
+PASS · 내일 오전 9시에 실행해 줘 → schedule_task (want schedule_task)
+PASS · 매일 아침 8시에 날씨 요약해 줘 → schedule_task (want schedule_task)
+PASS · 매일 아침 8시에 날씨 요약해 줘 → schedule_task (want schedule_task)
+PASS · 휴가 신청 프로세스 바로 실행해줘 → process (not run_schedule_now)
+PASS · 휴가 신청 프로세스 바로 실행해줘 → process (not run_schedule_now)
+PASS · 이 스크립트 먼저 실행해 봐 → DELEGATE (not run_schedule_now)
+PASS · 이 스크립트 먼저 실행해 봐 → DELEGATE (not run_schedule_now)
+router run-now: 26/26
+
+# 1차 24/26: 「이 스크립트 먼저 실행해 봐」 → run_schedule_now 2번 — 대화에 「이 스크립트」가 가리킬 것이 없고, 바로 앞에 예약을 만든 대화였다. 도구 설명에 「예약 작업일 때만 — 스크립트 · 코드 · 파일 · 프로그램 · 프로세스 · 스킬 · 명령은 아님」을 더해도 24/26(그대로). 사례를 실제 상황처럼(그 사람이 대화에 스크립트를 올린 뒤) 고치자 26/26 — 이 문장은 낱말 규칙이 있던 때에도 라우터 모델이 판단하던 문장이다(낱말 규칙은 「스크립트」가 있으면 지름길을 타지 않았다).

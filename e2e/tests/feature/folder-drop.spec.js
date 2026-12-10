@@ -260,7 +260,8 @@ test('F-DR-04 「파일 올리기」 · 「폴더 올리기」는 시스템의 �
   // 파일 올리기: several files
   fs.writeFileSync(path.join(workDir, '회의록.md'), '# 회의록\n')
   await p.locator('[data-test="folder-add-menu"]').click()
-  await expect(p.getByRole('menuitem')).toHaveText([/파일 올리기/, /폴더 올리기/, /참조 더하기/])
+  // (and 「스킬 추가」 — a skill folder or ZIP as a skill of its own: skill-size-no-limit)
+  await expect(p.getByRole('menuitem')).toHaveText([/파일 올리기/, /폴더 올리기/, /참조 더하기/, /스킬 추가/])
   await shot(p, 'f-dr-04-menu')
   let chooser = p.waitForEvent('filechooser')
   await p.locator('[data-test="folder-upload-files"]').click()

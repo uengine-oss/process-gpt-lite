@@ -28,13 +28,16 @@ async function agentRow(me, roomId, content, pgpt, uuid = crypto.randomUUID()) {
   return uuid
 }
 
-// also the runner for a meeting's suggestions (routes/meetings.js)
-export function runAs(me, session) {
+// also the runner for a meeting's suggestions (routes/meetings.js), and for a handed-over work's 「네」 in a 1:1 room (lib/handoverIntent.js —
+// task: ({lines, files}) → the agent's work order it wrote: what was understood, the steps, the room's lines, the files)
+export function runAs(me, session, { task: orderOf = null } = {}) {
   return async (s) => {
     const members = await M.membersOf(s.room_id)
     const others = members.filter((m) => m.id !== me.id)
-    // each member reads the status in their own language (it names whose agent works)
-    const tick = async (ko, en) => { for (const m of members) emit(m.id, 'team', { type: 'assist-status', threadId: s.room_id, id: s.id, text: (await langOf(m.id)) === 'en' ? en : ko }) }
+    // each member reads the status in their own language (it names whose agent works); a handed-over work's card is its receiver's alone —
+    // so is its status (spec handover-intent 「카드는 받는 사람만 보고 답한다」)
+    const told = s.work === A.HANDOVER ? members.filter((m) => (s.audience || []).includes(m.id)) : members
+    const tick = async (ko, en) => { for (const m of told) emit(m.id, 'team', { type: 'assist-status', threadId: s.room_id, id: s.id, text: (await langOf(m.id)) === 'en' ? en : ko }) }
     const by = { by: me.id, byName: L(`${me.name}님의 에이전트`, `${me.name}'s agent`) }
     await tick(`${me.name}님의 에이전트가 맥락을 읽는 중`, `${me.name}'s agent is reading the context`)
     // the hand-off is a room message too, so process-gpt's UI shows who set the agent to work
@@ -51,7 +54,7 @@ export function runAs(me, session) {
     const [t] = await q(`insert into pro_threads(user_id,kind,title,ref,conversation_id) values ($1,'team',$2,$3,$4) returning *`, [me.id, L(`팀 대화 · ${s.title}`, `Team conversation · ${s.title}`), `assist:${s.id}`, s.room_id])
     const started = new Date()
     await tick(`${me.name}님의 에이전트가 ${s.title.replace(/하기$/, '')} 중`, `${me.name}'s agent is working on: ${s.title}`)
-    const task = L(`팀원 대화방에서 요청받은 일을 해 주세요: ${s.title}\n\n— 대화 (마지막 줄이 요청) —\n${lines.join('\n')}\n\n결과는 대화방 사람들이 바로 읽을 수 있게 핵심만 짧게 정리하고, 표나 문서를 만들면 파일로 남겨 주세요.${attachmentHint(files)}`,
+    const task = orderOf ? orderOf({ lines, files }) + attachmentHint(files) : L(`팀원 대화방에서 요청받은 일을 해 주세요: ${s.title}\n\n— 대화 (마지막 줄이 요청) —\n${lines.join('\n')}\n\n결과는 대화방 사람들이 바로 읽을 수 있게 핵심만 짧게 정리하고, 표나 문서를 만들면 파일로 남겨 주세요.${attachmentHint(files)}`,
       `Please do what was asked in a team room: ${s.title}\n\n— conversation (the last line is the request) —\n${lines.join('\n')}\n\nKeep the result short and to the point so the people in the room can read it at once, and leave any table or document you make as a file.${attachmentHint(files)}`)
     await delegate({ user: me, session, threadId: t.id, text: task, silent: true })
     const out = await q(`select id, kind, content from pro_messages where thread_id=$1 and created_at >= $2 and role='agent' order by created_at`, [t.id, started])
