@@ -69,6 +69,14 @@ async function call(tok, method, p, body, raw) {
   if (!r.ok) throw Object.assign(new Error(`${method} ${p} → ${r.status} ${j.error || ''}`), { status: r.status, body: j })
   return j
 }
+// a stage change as the screen makes it: 「자동」 goes through the pre-adoption check the server walks on every such request (its count read off
+// the 409, then adopted having seen it); the other stages change as they are
+async function setStatus(tok, body) {
+  try { return await call(tok, 'POST', '/ontology/processes/status', { ...body, ack: false }) } catch (e) {
+    if (e.status !== 409 || e.body?.check !== 'ack') throw e
+    return call(tok, 'POST', '/ontology/processes/status', { ...body, ack: true, warnings: e.body.warnings, reason: body.reason || 'e2e: 점검 경고를 보고 채택' })
+  }
+}
 async function signIn(email) {
   const r = await fetch(`${API}/auth/email/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, code: '000000' }) })
   const j = await r.json()
@@ -324,7 +332,7 @@ async function phaseH(boss, mate) {
   } finally {
     for (const v of was) await call(boss.tok, 'PUT', `${P}/edge-condition`, { event: v.event, task: v.task, requirement: v.requirement || null, rules: (v.rules || []).map((r) => ({ when: r.when, then: r.then })),
       class: v.class?.decided ? v.class.class : null, reason: 'e2e: 원래대로' }).catch((e) => log('  edge back', e.message))
-    await call(boss.tok, 'POST', '/ontology/processes/status', { key: PROC, status: st0?.status || 'adopted', name: '강의계획서 작성 · 보고' }).catch((e) => log('  stage back', e.message))
+    await setStatus(boss.tok, { key: PROC, status: st0?.status || 'adopted' }).catch((e) => log('  stage back', e.message))
   }
 }
 

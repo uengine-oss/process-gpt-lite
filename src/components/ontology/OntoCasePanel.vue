@@ -1,6 +1,6 @@
 <script setup>
 // 건 하나: 어디서 시작했는지(시작 일과 확률), 건너뛴 일, 옮긴 일, 지금 스냅샷(BPMN, 진행 표시)과 할 일.
-// 「다른 일로 옮기기」는 누구나(건을 맡은 사람) — 지금 인스턴스를 닫고 그 일부터 새 스냅샷으로 잇는다.
+// 「다른 일로 옮기기」는 건을 맡은 사람 · 관리자(서버가 확인, 건 응답의 controls.mine 이 거짓이면 그 칸이 없다) — 지금 인스턴스를 닫고 그 일부터 새 스냅샷으로 잇는다.
 // props.tasks: 옮길 수 있는 일 목록(지도 화면이 넘기면 그걸, 없으면 지도에서 이 프로세스의 일을 읽는다)
 // hideHeader: 지도 화면의 SidePanel 처럼 바깥 틀이 제목을 보일 때 · emits moved(결과) · open-task(key)
 import { ref, computed, watch } from 'vue'
@@ -86,7 +86,7 @@ defineExpose({ reload: load })
 
       <!-- 역할마다 맡는 사람(server bindings.js): 시작할 때 풀어 둔 대로 — 바꾸면 끝나지 않은 단계만 그 사람에게 -->
       <div v-if="c.bindings?.length" class="sec" data-testid="onto-case-bindings">
-        <OntoBindings :bindings="c.bindings" :case-id="caseId" :editable="c.status === 'running'" @changed="load" />
+        <OntoBindings :bindings="c.bindings" :case-id="caseId" :editable="c.status === 'running' && !!c.controls?.mine" @changed="load" />
       </div>
 
       <!-- 시작 결정 -->
@@ -135,11 +135,11 @@ defineExpose({ reload: load })
         <small v-if="prevCount" class="prev">앞선 스냅샷 {{ prevCount }}개는 옮기면서 닫았어요.</small>
       </div>
 
-      <!-- 다른 일로 옮기기 -->
-      <div class="sec">
+      <!-- 다른 일로 옮기기(건을 맡은 사람 · 관리자) -->
+      <div v-if="c.controls?.mine" class="sec">
         <OntoCaseMove :case-data="c" :tasks="tasks" @moved="onMoved" />
-        <small v-if="err" class="err">{{ err }}</small>
       </div>
+      <small v-if="err" class="err">{{ err }}</small>
     </template>
   </section>
 </template>

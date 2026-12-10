@@ -1,0 +1,32 @@
+# case-control-authz — 건을 다루는 동작의 권한 확인 · 서버가 정하는 값 (2026-12-10, 이 작업 트리)
+
+## 단위 — cd server && node --test test/case-control-authz.test.js
+✔ CCA-U-01 카드에서 시작 — 요청 내용 · 종류 · 확률은 카드에서, 사람이 고른 프로세스 · 시작 일만 (1.139708ms)
+✔ CCA-U-02 여러 프로세스 — 고른 프로세스의 판정만, 후보에 없는 시작 일은 확률 없음 (0.108709ms)
+✔ CCA-U-03 카드가 묻지 않은 프로세스 · 빈 카드는 400 (0.239958ms)
+✔ CCA-U-04 사건 종류와 길이 (0.148375ms)
+✔ CCA-U-05 습관 답 — 어느 일 뒤 · 확률은 서버의 읽기에서 (0.086834ms)
+ℹ tests 5
+ℹ pass 5
+ℹ fail 0
+
+## 통합 — cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/case-control-authz.integration.test.js (로컬 Supabase · 지도 엔진 · 그래프 대역)
+✔ CCA-I-01 옮기기 — 건을 맡지 않은 구성원은 403 이고 아무것도 남지 않는다, 맡은 사람 · 관리자는 옮기고 원장에 누가 · 근거 (1035.68275ms)
+✔ CCA-I-02 습관 답 — 맡지 않은 구성원은 403(답 없음 · 옮기지 않음), 맡은 사람의 답에는 서버가 지도에서 읽은 확률 · 어느 일 뒤 (383.989166ms)
+✔ CCA-I-03 카드에서 시작 — 요청 내용 · 종류 · 확률은 카드에서, 카드가 묻지 않은 프로세스는 400, 카드 없이는 직접 시작 · 확률 없음 (299.228375ms)
+✔ CCA-I-04 채택 — 확인 칸이 없어도 서버가 점검(경고가 있으면 409 refresh), 원장에는 서버의 경고 수와 그래프의 이름 (85.813625ms)
+ℹ tests 4
+ℹ pass 4
+ℹ fail 0
+
+## 화면 — cd e2e && npx playwright test --project=feature tests/feature/case-control-authz.spec.js --workers=1 (자기 스택 cca-ui)
+  ✓  1 [feature] › tests/feature/case-control-authz.spec.js:127:1 › F-CCA-01 건을 맡지 않은 참여자 — 「이 건 다루기」에 옮기기 · 멈추기가 없고, 서버도 403 (5.2s)
+  ✓  2 [feature] › tests/feature/case-control-authz.spec.js:149:1 › F-CCA-02 건을 맡은 사람 — 「다른 일로 옮기기」로 옮기면 건이 그 일에서 이어지고, 원장에 누가 · 근거 (5.2s)
+  ✓  3 [feature] › tests/feature/case-control-authz.spec.js:175:1 › F-CCA-03 회사 지도의 건 패널 — 맡지 않은 사람에게는 옮기기 칸이 없고, 맡은 사람에게는 있다 (3.9s)
+  3 passed (17.7s)
+
+## 이웃 회귀
+- 단위 ontology-* · map-case-view · routeErrors · entrypoint: 349/350 (ontology-evidence 1건은 origin/main 에서도 실패)
+- 통합 ontology-declines · mapSources · mailFlow: 27/27 · ontology-classic.e2e.mjs: 19/19 · check-formal-graph --fake: 15/15 묶음
+- 화면 onto-suggest-decline F-OD-01~07: 7/7 · map-case-view F-CV: 9/9(다시 돌린 결과) · process-formal F-PO-24~31(28a · 28 채택 포함): 13/13
+- npx vite build: 통과 · openspec validate case-control-authz --strict: 통과

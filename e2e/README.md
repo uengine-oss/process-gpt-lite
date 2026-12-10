@@ -4733,3 +4733,28 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run slc -- npx playwright test --proje
 | 실제 사이트(NotebookLM)에서의 예약 실행 · 실제 2단계 인증 | — | — | — | ✗ |
 
 12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 16/16 · DB 6/6 · 통합 3/3 · F-SLC-01~06 6/6 · `vite build` 통과. 이웃 화면 시험 agent-browser 20/20 · browser-intent 13/13 · guardrails 4/4 · agenda-reminders 10/10 · browser-vault-wall 4/4 · schedules 2/2(1 건너뜀) 통과. vault-connectors 3개는 이 작업 트리로 띄운 BFF 에서 보관함 주소가 사람 id 를 받지 못해 실패한다(이 변경이 고치지 않은 곳).
+
+### 165. 건을 다루는 동작의 권한 확인 맞추기 — 옮기기 · 습관 답도 건을 맡은 사람 · 관리자만, 채택 전 점검 · 카드에서 시작한 건의 내용 · 확률은 서버가 (스펙 `map-case-view` 「인스턴스 화면에서 건을 다룬다」(수정) · 「건을 옮기거나 습관 물음에 답하는 것은 건을 맡은 사람이나 관리자만 한다」 · 「건을 시작하는 카드와 습관 답의 요청 내용 · 확률은 서버가 정한다」, `process-map-formal` 「채택 전 점검을 보고 「제안으로 / 자동으로」 정한다」(수정), 변경 `openspec/changes/case-control-authz`(ADR `design.md`))
+
+근거: 2026-12-10 채팅 요청 「건 권한 확인 맞추기(+ 서버가 계산할 값은 서버가)」. 통합 시험은 실제 DB · 실제 경로 · 지도 엔진(`PRO_ONTO_ENGINE=map`)으로, 회사 그래프만 메모리 대역(`server/test/fixtures/fakeGraph.mjs`)이다. 화면 시험은 자기 스택(회사 `cca-ui`, BFF 9301~ · Vite 5701~ 의 빈 곳, 그래프 대역)에서 돌린다. 모델 · deepagents 는 없는 주소다. 사람 · 회사는 지어낸 것이다(가나정밀 — 윤가람 · 정하윤 · 한서윤).
+
+```bash
+cd server && node --test test/case-control-authz.test.js                                                                   # CCA-U-01~05 (DB · 모델 없음)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/case-control-authz.integration.test.js   # CCA-I-01~04 (로컬 Supabase)
+cd e2e && ~/.claude/tools/lite/reclock.sh run cca -- npx playwright test --project=feature tests/feature/case-control-authz.spec.js --workers=1   # F-CCA-01~03
+# 고치기 전 코드와 비교: origin/main 코드에서 CCA_BEFORE=1 — 사진 이름 뒤에 -before
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 옮기기: 건을 맡지 않은 구성원은 403(꼭 하는 단계 확인 · 원장 · 할 일 그대로), 맡은 사람 · 관리자는 옮기고 원장 `ontology.case.move` 에 누가 · 근거(owner · admin) | 스펙 | CCA-I-01 · F-CCA-01 · F-CCA-02 | 통합 · feature | ✅ |
+| 건 응답의 `controls.mine` — 보는 사람마다(맡은 사람 · 관리자 true, 구성원 false) | 스펙 | CCA-I-01 | 통합 | ✅ |
+| 화면: 맡지 않은 참여자에게 「다른 일로 옮기기」 · 맡는 사람 「바꾸기」 · 「멈추기」 없음, 자기 단계는 그대로 — 인스턴스 화면 1280 · 390 밤, 지도의 건 패널 1280 | 스펙 | F-CCA-01 · F-CCA-03 | feature | ✅ |
+| 화면: 맡은 사람은 「다른 일로 옮기기」로 옮기고 「…옮겼어요」 · 건이 그 일에서 이어짐 — 1280 · 390 | 스펙 | F-CCA-02 · F-CCA-03 | feature | ✅ |
+| 습관 답: 맡지 않은 구성원 403(답 없음 · 옮기지 않음), 답의 「어느 일 뒤」 · 확률은 서버가 지도에서(화면 값 버림), 없는 길 0 · 끝낸 일 없으면 빈 값, 「네」는 지도의 나가는 길로만(아니면 409) | 스펙 | CCA-I-02 · CCA-U-05 | 통합 · 단위 | ✅ |
+| 카드에서 시작: 제목 · 본문 · 보낸 사람 · 고객 · 종류 · 파일 이름 · 시작 일 확률은 카드에서(화면 값 버림), 카드의 고른 결과도 서버 값, 후보 밖 시작 일은 확률 없음 | 스펙 | CCA-I-03 · CCA-U-01 · 02 · 04 | 통합 · 단위 | ✅ |
+| 카드가 묻지 않은 프로세스 400(건 없음 · 카드는 다시 묻는다), 남의 카드 · 없는 카드 404(건 없음), 카드 없이는 「직접 시작」 · 확률 없음 | 스펙 | CCA-I-03 · CCA-U-03 · OD-I-06 | 통합 · 단위 | ✅ |
+| 채택: 확인 칸이 없는 요청도 서버가 점검 — 경고가 있으면 409 `refresh`(단계 · 원장 그대로), 점검 오류는 503(단계 그대로 — 시험 없음), 원장에는 서버의 경고 수 · 그래프의 이름 · 사람이 적은 까닭 | 스펙 | CCA-I-04 · CI-13 · `check-formal-graph --fake` adopt | 통합 | ✅ |
+| 실제 회사 그래프(Ontological)에서의 옮기기 · 채택 | — | — | — | ✗ |
+
+12-10 실행 결과(이 작업 트리, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 5/5 · 통합 4/4 · F-CCA-01~03 3/3 · `vite build` 통과. 고치기 전 코드(origin/main aea5e41f)에서는 단위 0/5 · 통합 0/4 · F-CCA-01 이 실패한다. 이웃: 단위 `ontology-*` · `map-case-view` · `routeErrors` 349/350(실패한 `ontology-evidence` 1건은 origin/main 에서도 같음), 통합 `ontology-declines` · `mapSources` · `mailFlow` 27/27, `ontology-classic.e2e.mjs` 19/19, `check-formal-graph --fake` 15/15 묶음, 화면 `onto-suggest-decline` 7/7 · `map-case-view` 9/9 · `process-formal` F-PO-24~31 13/13(F-PO-32 는 이 작업 트리 `desktop` 에 `js-yaml` 이 없어 실패 — 환경).
