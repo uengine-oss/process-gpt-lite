@@ -57,7 +57,7 @@ test('the Security & privacy defaults card: English in en, the Korean lines in k
   for (const l of lines) assert.ok(!hangul(l.text), l.text)
   assert.match(lines.find((l) => l.field === 'reason').text, /'Reason' is sensitive information.*'Private'/)
   const k = ko(() => PV.describePrivacy(def))
-  assert.equal(k[0].text, '폴더 구성원만 이 앱을 볼 수 있어요. 구성원이 아니면 목록·데이터·건수 모두 보이지 않아요.')
+  assert.equal(k[0].text, '지식 구성원만 이 앱을 볼 수 있어요. 구성원이 아니면 목록·데이터·건수 모두 보이지 않아요.')
   // no language set at all = ko
   assert.deepEqual(PV.describePrivacy(def), k)
 })

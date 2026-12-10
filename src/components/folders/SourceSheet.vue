@@ -74,7 +74,7 @@ async function upload() {
     // (pending: it went up, and the server's answer comes a little later — the folder screen shows it)
     if (r?.ok) { emit('done', made); router.push(`/folders/${made.slug}`); return }
     await F.removeEmpty(made.slug).catch(() => {})
-    if (r?.why === 'cancelled') note.value = '올리지 않았어요 — 폴더도 만들지 않았어요.'
+    if (r?.why === 'cancelled') note.value = '올리지 않았어요 — 지식도 만들지 않았어요.'
     else { err.value = whyText(r?.why); errPaths.value = Array.isArray(r?.paths) ? r.paths : [] }
   } catch (e) {
     if (made) await F.removeEmpty(made.slug).catch(() => {})
@@ -141,13 +141,13 @@ async function upload() {
           <div class="kits" data-test="source-kit">
             <div v-for="k in kitByPlatform" :key="k.platform" class="kit"><b>{{ k.label }}</b><span>{{ k.line }}</span></div>
           </div>
-          <p class="fine">폴더 안의 스킬 · 명령 · 지침은 그대로 함께 올라가고, 폴더 화면의 「에이전트 자산」에 보여요.</p>
+          <p class="fine">폴더 안의 스킬 · 명령 · 지침은 그대로 함께 올라가고, 지식 화면의 「에이전트 자산」에 보여요.</p>
         </template>
 
         <div class="sec">이름</div>
         <input v-model="name" class="fld" maxlength="80" data-test="source-name" placeholder="예: 영업 제안 키트" />
         <input v-model="description" class="fld" maxlength="200" placeholder="설명(선택) — 예: 견적 · 제안서를 쓸 때 쓰는 스킬과 양식" />
-        <p class="fine">처음에는 나만 보는 폴더예요. 동료와 나누려면 올린 뒤 폴더의 「공유」에서 초대해요. 올린 뒤에도 내 PC 의 폴더는 그대로이고, 바뀐 것은 「지금 올리기」로 올려요.</p>
+        <p class="fine">처음에는 나만 보는 지식이에요. 동료와 나누려면 올린 뒤 지식의 「공유」에서 초대해요. 올린 뒤에도 내 PC 의 폴더는 그대로이고, 바뀐 것은 「지금 올리기」로 올려요.</p>
         <p v-if="note" class="note" data-test="source-note">{{ note }}</p>
         <div v-if="err" class="bad" data-test="source-error">
           <span>{{ err }}</span>

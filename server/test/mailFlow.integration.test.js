@@ -232,7 +232,7 @@ test('새로 시작: 그 프로세스의 건을 메일의 시작 일부터 열�
   const im = await msgs(await instThread(user.id, r.instId))
   // (then the work folder the mail went into — lib/mailWork.js, test/mailWork.integration.test.js)
   assert.deepEqual(im.map((x) => x.kind), ['divider', 'text', 'chip'])
-  assert.match(im[2].content.text, /^작업 폴더 ‘견적 요청 · 견적서 작성 · 한빛상사( \(\d+\))?’를 만들고 메일 01 「Re: 세미나 견적 부탁드립니다」를 넣었어요$/)
+  assert.match(im[2].content.text, /^작업 지식 ‘견적 요청 · 견적서 작성 · 한빛상사( \(\d+\))?’를 만들고 메일 01 「Re: 세미나 견적 부탁드립니다」를 넣었어요$/)
   assert.equal(im[0].content.text, '메일 · Re: 세미나 견적 부탁드립니다')
   assert.equal(im[1].content.text, '이수민님의 메일 「Re: 세미나 견적 부탁드립니다」로 ‘견적 요청 · 견적서 작성’을 시작했어요. 「견적서 작성」부터 해요.')
   assert.deepEqual([im[1].content.mail.actionId, im[1].content.mailEvent], [a.id, 'start'])

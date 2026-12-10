@@ -506,8 +506,8 @@ async function detectOne(m0, seg, me) {
   }
   if (r.notFound) {
     const said = seg.text.replace(/\s+/g, ' ').trim().slice(0, 40)
-    await agentSays(m, L(`죄송해요, ${me.name}님. "${said}"에 맞는 자료를 ${me.name}님이 볼 수 있는 대화방 파일·공유 폴더·진행 상황에서 찾지 못했어요. 자료 탭의 「자료 찾기」에서 다른 이름으로 찾아보세요.`,
-      `Sorry, ${me.name}. I couldn't find anything matching "${said}" in the room's files, shared folders or work in progress you can see. Try another name with "Find material" on the Materials tab.`), { for: me.id })
+    await agentSays(m, L(`죄송해요, ${me.name}님. "${said}"에 맞는 자료를 ${me.name}님이 볼 수 있는 대화방 파일·지식·진행 상황에서 찾지 못했어요. 자료 탭의 「자료 찾기」에서 다른 이름으로 찾아보세요.`,
+      `Sorry, ${me.name}. I couldn't find anything matching "${said}" in the room's files, knowledge items or work in progress you can see. Try another name with "Find material" on the Materials tab.`), { for: me.id })
     return
   }
   if (r.repeat) {

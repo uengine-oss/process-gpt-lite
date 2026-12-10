@@ -10,6 +10,8 @@
 // routes hold the branches; that mode is detected and reported (see design.md) — locally there is
 // none, so the folder's own git does the work.
 import fs from 'node:fs/promises'
+import { openAsBlob, createReadStream, createWriteStream } from 'node:fs'
+import { pipeline } from 'node:stream/promises'
 import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -29,7 +31,7 @@ import { dropLinks } from '../noLinks.js'
 
 const T = () => config.tenantId
 const PGPT = PGPT_ROOT
-const err = (status, message) => Object.assign(new Error(message), { status })
+const err = (status, message, code = null) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) })
 export const installedDir = (name) => path.join(PGPT, 'services/deepagents/skills', config.tenantId, 'local', name)
 const privateRoot = (userId) => path.join(S.workspaceDir(), '.pro-skills', String(userId).slice(0, 8))
 export const privateDir = (userId, name) => path.join(privateRoot(userId), name)
@@ -80,7 +82,7 @@ export async function ensureSkillFolder(name, { fromDir, author } = {}) {
   for (let i = 2; await S.slugTaken(slug); i++) slug = `${slugFor(name)}-${i}`
   const dir = path.join(S.foldersRoot(), slug)
   await fs.mkdir(dir, { recursive: true })
-  if ((await fs.readdir(dir)).length) throw err(409, L('스킬 폴더 자리를 만들지 못했어요. 잠시 뒤 다시 해 주세요.', "The skill folder's place couldn't be made. Please try again in a moment."))
+  if ((await fs.readdir(dir)).length) throw err(409, L('스킬 자리를 만들지 못했어요. 잠시 뒤 다시 해 주세요.', "The skill folder's place couldn't be made. Please try again in a moment."))
   await G.git(dir, ['init', '-q', '-b', 'main'])
   await fs.cp(src, dir, { recursive: true, filter: (p) => !/(^|\/)(\.git|__pycache__|\.DS_Store)(\/|$)/.test(p) })
   const authorId = author?.id || vis?.author_id || null
@@ -149,7 +151,10 @@ export async function materialize(folder) {
   return target
 }
 
-// 전사에 공유: install as a tenant skill (deepagents' own upload: tenant_skills row, owner = author)
+// 전사에 공유: install as a tenant skill (deepagents' own upload: tenant_skills row, owner = author). The ZIP (zipDir — UTF-8 names) goes from its file, never read
+// whole into memory here (a skill carries up to one upload's bytes — openspec/changes/skill-size-no-limit); deepagents refusing it for
+// its size (413 — its SKILL_UPLOAD_MAX_MB) is said as that, by the status alone: the skill stays as it was (private), to share again once
+// that limit is raised
 export async function share(folder, user, jwt) {
   const name = folder.settings.skill_name
   const v = await visibility(name)
@@ -161,19 +166,45 @@ export async function share(folder, user, jwt) {
     await fs.mkdir(dir)
     await run('sh', ['-c', `git -C "$1" archive --format=tar main | tar -x -C "$2"`, 'sh', folder.repo_path, dir])
     await dropLinks(dir)
-    await run('zip', ['-qr', `${name}.zip`, name], { cwd: tmp })
+    const zip = path.join(tmp, `${name}.zip`)
+    await zipDir(dir, name, zip)
+    const size = (await fs.stat(zip)).size
     const form = new FormData()
     form.set('tenant_id', config.tenantId)
     form.set('owner_id', user.id)
-    form.set('file', new Blob([await fs.readFile(path.join(tmp, `${name}.zip`))]), `${name}.zip`)
+    // (the name as it is — deepagents takes it over the ZIP's folder name)
+    form.set('skill_name', name)
+    form.set('file', await openAsBlob(zip), `${name}.zip`)
     const r = await fetch(`${config.deepagentsUrl}/skills/upload`, { method: 'POST', headers: { Authorization: `Bearer ${jwt}` }, body: form })
     const j = await r.json().catch(() => ({}))
+    if (r.status === 413) {
+      const mb = `${(size / 1048576).toFixed(1)} MB`
+      throw err(413, L(`에이전트 서버가 받는 스킬 크기를 넘어 회사에 공유하지 못했어요(압축해서 ${mb}) — 스킬은 내 스킬로 남아 있어요. 에이전트 서버의 한도가 늘면 스킬 화면에서 다시 공유할 수 있어요.`,
+        `Over the skill size the agent server takes, so it was not shared with the company (${mb} zipped) — it stays your own skill. Share it again from the skill's screen once that limit is raised.`), 'agent_too_big')
+    }
     if (!r.ok) throw err(r.status, j.error || L(`스킬을 설치하지 못했어요 (${r.status})`, `I couldn't install the skill (${r.status})`))
   } finally { fs.rm(tmp, { recursive: true, force: true }).catch(() => {}) }
   await q(`update pro_skill_visibility set visibility='tenant', shared_at=now(), shared_by=$3 where tenant_id=$1 and skill_name=$2`, [T(), name, user.id])
   await fs.rm(privateDir(user.id, name), { recursive: true, force: true }).catch(() => {})
   await materialize(folder)
   return { shared: true }
+}
+// A skill's folder as a ZIP for deepagents (its /skills/upload unpacks it with python's zipfile): every file under `name/`, its name in
+// UTF-8 with the flag that says so (JSZip sets it for a name that is not ASCII) — the zip command does not set it, and python then reads a
+// Korean name (견적서-쓰기, 양식.md) as cp437; each file streamed from the disk, never the whole skill in memory. What is compressed
+// already (pictures, video, archives, office files — by the file's extension) is stored as it is: deflating it again only takes time.
+const PACKED = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'heic', 'mp3', 'm4a', 'aac', 'ogg', 'mp4', 'mov', 'webm', 'mkv', 'zip', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar',
+  'woff', 'woff2', 'pdf', 'docx', 'xlsx', 'pptx', 'hwpx', 'odt', 'ods', 'odp', 'jar', 'apk'])
+async function zipDir(dir, name, out) {
+  const JSZip = (await import('jszip')).default
+  const z = new JSZip()
+  for (const e of await fs.readdir(dir, { recursive: true, withFileTypes: true })) {
+    if (!e.isFile()) continue
+    const abs = path.join(e.parentPath ?? e.path, e.name)
+    const ext = path.extname(e.name).slice(1).toLowerCase()
+    z.file(`${name}/${path.relative(dir, abs).split(path.sep).join('/')}`, createReadStream(abs), { binary: true, compression: PACKED.has(ext) ? 'STORE' : 'DEFLATE' })
+  }
+  await pipeline(z.generateNodeStream({ type: 'nodebuffer', streamFiles: true, compression: 'DEFLATE', compressionOptions: { level: 6 } }), createWriteStream(out))
 }
 export async function keepPrivate(folder, user) {
   await q(`update pro_skill_visibility set asked_at=coalesce(asked_at, now()) where tenant_id=$1 and skill_name=$2 and author_id=$3`, [T(), folder.settings.skill_name, user.id])

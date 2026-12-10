@@ -17,6 +17,7 @@ import * as REFS from '../lib/folders/refs.js'
 import * as RT from '../lib/folders/readThrough.js'
 import { reindex, reindexSoon, search, changeCard, cardsSoon } from '../lib/folders/indexer.js'
 import { handover } from '../lib/folders/handover.js'
+import * as HI from '../lib/handoverIntent.js'
 import { listTeam } from '../lib/team.js'
 import * as SK from '../lib/folders/skills.js'
 // 스킬의 「내 fork」 · 개선 후보 · 결과물 (change skill-fork-lifecycle)
@@ -126,6 +127,27 @@ export function folderRoutes(auth) {
     return [...team.map((m) => ({ ...m, isAgent: false })), ...agents.map((a) => ({ ...a, isAgent: true }))]
   }))
 
+  // One person's heavy requests on this app server — a folder's files going up (…/files/batch) and a skill's files (its registration from
+  // the page or from a folder): SENDING_PER_PERSON at once in all, one at a time per folder → release() | null (taken: 429 busy — the page
+  // waits its turn and sends it again)
+  const SENDING_PER_PERSON = 2
+  const sending = new Set()
+  const sendingOf = new Map() // tenant:person → requests on their way
+  function takeSlot(person, key = null) {
+    if ((key && sending.has(key)) || (sendingOf.get(person) || 0) >= SENDING_PER_PERSON) return null
+    if (key) sending.add(key)
+    sendingOf.set(person, (sendingOf.get(person) || 0) + 1)
+    let held = true
+    return () => {
+      if (!held) return
+      held = false
+      if (key) sending.delete(key)
+      const n = (sendingOf.get(person) || 1) - 1
+      if (n > 0) sendingOf.set(person, n); else sendingOf.delete(person)
+    }
+  }
+  const busyText = () => L('올리는 중인 것이 있어요 — 끝난 뒤에 다시 해 주세요.', 'An upload is under way — try again when it is done.')
+
   // ---------- skills as folders ----------
   r.get('/folders/skills', auth, h((req) => SK.listSkills(req.user)))
   // 「'<스킬>' 스킬의 내 fork 에 담을까요?」 (lib/agent.js — words said in passing about a skill): 「담기」 runs those words as that skill's fork
@@ -175,15 +197,34 @@ export function folderRoutes(auth) {
         ...(typeof e.canReplace === 'boolean' ? { canReplace: e.canReplace } : {}), ...(Array.isArray(e.paths) ? { paths: e.paths } : {}), ...(Array.isArray(e.runs) ? { runs: e.runs } : {}) })
     }
   }
-  // a skill's files from the page (설정 › 스킬 › ＋ 스킬 추가 — a folder or a ZIP of this computer; the preview of a dropped folder): one
-  // request in the folder upload's own form (src/folderDrop.js batchBody — meta {name, share, replace, needs}), within a skill's size
-  // (300 files · 8 MB — a run's proposal's); read as it comes, nothing over the limits is held
-  r.post('/folders/skills/import', auth, hs(async (req) => {
-    const P = await import('../lib/localAgents/pcTools.js')
-    const { meta, items } = await readBatch(req, { ...SECRETS.BATCH, files: P.SKILL_MAX_FILES, bytes: P.SKILL_MAX_BYTES, largeFileBytes: P.SKILL_MAX_BYTES })
+  // (a skill's files held in this request — its registration from the page or from a folder: one of the person's heavy requests, takeSlot;
+  // none free → 429 busy before the body is read)
+  const slotted = (fn) => (req, res) => {
+    const free = takeSlot(`${config.tenantId}:${req.user.id}`)
+    if (!free) {
+      if (!req.complete) { res.set('Connection', 'close'); res.on('finish', () => req.destroy()) }
+      return res.status(429).json({ error: busyText(), code: 'busy' })
+    }
+    res.on('close', free)
+    return fn(req, res)
+  }
+  // a skill's files from the page (설정 › 스킬 · 폴더 탭 › ＋ 스킬 추가 — a folder or a ZIP of this computer; the preview of a dropped
+  // folder): one request in the folder upload's own form (src/folderDrop.js batchBody — meta {name, share, replace, needs}), within one
+  // upload's limits (no limit of a skill's own — secrets.js skillLimits); read as it comes, nothing over the limits is held
+  r.post('/folders/skills/import', auth, slotted(hs(async (req) => {
+    const max = SECRETS.skillLimits()
+    let got
+    try {
+      got = await readBatch(req, { ...SECRETS.BATCH, files: max.files, bytes: max.bytes, largeFileBytes: max.fileBytes })
+    } catch (e) {
+      // (over what one upload carries: said as such)
+      if (e.status === 413 && ['too_big', 'too_many'].includes(e.code)) throw Object.assign(e, { message: SECRETS.overText(max) })
+      throw e
+    }
+    const { meta, items } = got
     return OFFER.importSkill(user(req), { files: items, name: typeof meta.name === 'string' ? meta.name : null, share: meta.share === true, companyOk: meta.companyOk === true, replace: meta.replace === true,
       needs: Array.isArray(meta.needs) ? meta.needs : null, jwt: req.session?.access_token || null })
-  }))
+  })))
   // which other skills a SKILL.md calls (the model's reading) and where each one is — before 「등록」 ({md, name, here: the names beside it})
   r.post('/folders/skills/deps', auth, hs(async (req) => {
     const b = req.body || {}
@@ -202,12 +243,12 @@ export function folderRoutes(auth) {
     if (!s) throw Object.assign(new Error(L('그 자리에서 SKILL.md 를 찾지 못했어요.', "I couldn't find a SKILL.md there.")), { status: 404, code: 'no_skill' })
     return { dir: s.dir, ...(await DEPS.depsOf({ md: await OFFER.mdAt(folder, s.path), self: s.name, here: view.here, have: await SK.listSkills(req.user) }, { who: { user: req.user.id, tenant: config.tenantId } })) }
   }))
-  r.post('/folders/:slug/skill-offer/register', auth, hs(async (req) => {
+  r.post('/folders/:slug/skill-offer/register', auth, slotted(hs(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user, 'editor')
     const b = req.body || {}
     return OFFER.registerFrom(folder, user(req), { dir: String(b.dir ?? ''), name: typeof b.name === 'string' ? b.name : null, share: b.share === true, companyOk: b.companyOk === true, replace: b.replace === true,
       needs: Array.isArray(b.needs) ? b.needs : null, jwt: req.session?.access_token || null })
-  }))
+  })))
   // 「나중에」 · 「이 폴더는 묻지 않기」(never)
   r.post('/folders/:slug/skill-offer/dismiss', auth, hs(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user, 'editor')
@@ -323,7 +364,7 @@ export function folderRoutes(auth) {
   // ---------- a skill's improvement candidates (skillForks.js) — whoever may see the folder sees the list; its outputs only as allowed ----------
   const skillOf = async (req, need = 'viewer') => {
     const { folder } = await S.access(req.params.slug, req.user, need)
-    if (folder.kind !== 'skill') throw Object.assign(new Error(L('스킬 폴더가 아니에요.', "That isn't a skill folder.")), { status: 400 })
+    if (folder.kind !== 'skill') throw Object.assign(new Error(L('스킬이 아니에요.', "That isn't a skill folder.")), { status: 400 })
     return folder
   }
   r.get('/folders/:slug/skill/candidates', auth, h(async (req) => {
@@ -525,22 +566,17 @@ export function folderRoutes(auth) {
   // a folder from the person's computer (dropped on the page, or 「폴더 올리기」 — src/folderDrop.js): its files a request at a time, each one
   // commit (S.uploadMany). The person and their right in the folder are known before the body is read; the body is read as it comes,
   // within the limits (lib/folders/batchBody.js); one request at a time per person and folder, and at most SENDING_PER_PERSON for a person
-  // in all. The index follows a moment later. (any refusal ends the connection: the rest of a body is not read)
-  const SENDING_PER_PERSON = 2
-  const sending = new Set()
-  const sendingOf = new Map() // tenant:person → requests on their way
+  // in all — a skill's files counted with them (takeSlot, above). The index follows a moment later. (any refusal ends the connection: the
+  // rest of a body is not read)
   r.post('/folders/:slug/files/batch', auth, async (req, res) => {
     const end = (status, body) => { if (res.headersSent || res.destroyed) return; res.status(status).set('Connection', 'close').json(body); res.on('finish', () => req.destroy()) }
-    let key = null, who = null
+    let free = null
     try {
       const { folder } = await S.access(req.params.slug, req.user, 'editor')
-      if (folder.kind !== 'managed') return end(400, { error: L('이 폴더에는 폴더째 올릴 수 없어요.', "A folder can't be uploaded into this folder.") })
+      if (folder.kind !== 'managed') return end(400, { error: L('이 지식에는 폴더째 올릴 수 없어요.', "A folder can't be uploaded into this knowledge.") })
       const person = `${config.tenantId}:${req.user.id}`
-      if (sending.has(`${person}:${folder.id}`) || (sendingOf.get(person) || 0) >= SENDING_PER_PERSON) {
-        return end(429, { error: L('올리는 중인 것이 있어요 — 끝난 뒤에 다시 해 주세요.', 'An upload is under way — try again when it is done.'), code: 'busy' })
-      }
-      key = `${person}:${folder.id}`; who = person
-      sending.add(key); sendingOf.set(who, (sendingOf.get(who) || 0) + 1)
+      free = takeSlot(person, `${person}:${folder.id}`)
+      if (!free) return end(429, { error: busyText(), code: 'busy' })
       const { meta, items } = await readBatch(req, SECRETS.BATCH)
       const out = await S.uploadMany(folder, user(req), items, { label: meta.label, part: meta.part, parts: meta.parts, session: meta.session })
       // (by: the person uploading — a SKILL.md in it is asked about to them first: lib/folders/skillOffer.js)
@@ -552,10 +588,7 @@ export function folderRoutes(auth) {
       const gone = req.destroyed || res.destroyed || ['ERR_STREAM_PREMATURE_CLOSE', 'ECONNRESET', 'ECONNABORTED'].includes(e.code)
       if (status >= 500 && !gone) console.warn('[folders]', req.method, req.path, e.message)
       end(status, { error: status >= 500 ? hidePaths(e.message) : e.message, ...(e.code && status < 500 ? { code: e.code } : {}), ...(e.limit ? { limit: e.limit } : {}) })
-    } finally {
-      if (key) sending.delete(key)
-      if (who) { const n = (sendingOf.get(who) || 1) - 1; if (n > 0) sendingOf.set(who, n); else sendingOf.delete(who) }
-    }
+    } finally { free?.() }
   })
   // a file or a sub-folder to the folder's trash (one commit; 「되살리기」 brings it back — lib/folders/trash.js)
   r.delete('/folders/:slug/files', auth, h(async (req) => {
@@ -630,7 +663,9 @@ export function folderRoutes(auth) {
     const kept = SE.seatsOn() ? await SE.keptOf(folder, v, { me: req.user, role }).catch(() => []) : []
     // (a project's workspace: what a computer left of it after its working copy moved — its person's, in no list but here)
     const leftovers = v.source?.template ? await TPL.leftoversOf(folder, v, req.user).catch(() => []) : []
-    return { ...d, worktree_path: worktree_path ? true : null, seat, kept, leftovers, role, folder: S.publicFolder(folder) }
+    // (handed to me with a line of what to do next: the handed-over work's 「이렇게 할까요?」 — lib/handoverIntent.js)
+    const handoverIntent = await HI.forVariation(req.user, v.id).catch(() => null)
+    return { ...d, worktree_path: worktree_path ? true : null, seat, kept, leftovers, role, folder: S.publicFolder(folder), ...(handoverIntent ? { handoverIntent } : {}) }
   }))
   r.get('/folders/:slug/variations/:vid/diff', auth, h(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user)
@@ -644,7 +679,7 @@ export function folderRoutes(auth) {
     const v = await S.variationFor(folder, req.params.vid, req.user)
     S.projectVariationRule(folder, v, req.user, role, 'open')
     if (['merged', 'discarded'].includes(v.status)) throw Object.assign(new Error(L('반영했거나 버린 변형은 열 수 없어요.', "A merged or discarded variation can't be opened.")), { status: 409 })
-    if (folder.kind !== 'managed') throw Object.assign(new Error(L('이 폴더의 변형은 작업실에서 열 수 없어요.', "This folder's variations can't be opened in the workroom.")), { status: 400 })
+    if (folder.kind !== 'managed') throw Object.assign(new Error(L('이 지식의 변형은 작업실에서 열 수 없어요.', "This knowledge's variations can't be opened in the workroom.")), { status: 400 })
     const out = await SE.openServer(folder, v, { user: { ...user(req), id: req.user.id }, run: 'workroom', dir: S.personCheckoutDir(req.user, v) })
     await q(`update pro_folder_variations set status='open' where id=$1 and status='ready'`, [v.id])
     emit(req.user.id, 'folders', { slug: folder.slug, variation: v.id })
@@ -671,7 +706,7 @@ export function folderRoutes(auth) {
     const v = await S.variationFor(folder, req.params.vid, req.user)
     S.projectVariationRule(folder, v, req.user, role, 'open')
     if (['merged', 'discarded'].includes(v.status)) throw Object.assign(new Error(L('반영했거나 버린 변형은 열 수 없어요.', "A merged or discarded variation can't be opened.")), { status: 409 })
-    if (folder.kind !== 'managed') throw Object.assign(new Error(L('이 폴더의 변형은 PC 에서 열 수 없어요.', "This folder's variations can't be opened on a PC.")), { status: 400 })
+    if (folder.kind !== 'managed') throw Object.assign(new Error(L('이 지식의 변형은 PC 에서 열 수 없어요.', "This knowledge's variations can't be opened on a PC.")), { status: 400 })
     if (!SE.mayHold(v, req.user.id)) throw await SE.refusal({ ok: false, why: 'not-yours', v, seat: await SE.seatOf(v.id) }, folder, { me: req.user, role })
     const deviceId = String(req.body?.deviceId || '')
     const [d] = /^[0-9a-f-]{36}$/i.test(deviceId) ? await q('select * from pro_local_devices where id=$1 and tenant_id=$2 and user_id=$3 and revoked_at is null', [deviceId, config.tenantId, String(req.user.id)]) : []
@@ -855,7 +890,7 @@ export function folderRoutes(auth) {
   // 반영 요청 (a skill change: resource_pull_requests row; the author and bosses are notified)
   r.post('/folders/:slug/variations/:vid/request', auth, h(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user, 'runner')
-    if (folder.kind !== 'skill') throw Object.assign(new Error(L('반영 요청은 스킬 폴더에서만 써요.', 'Merge requests are for skill folders only.')), { status: 400 })
+    if (folder.kind !== 'skill') throw Object.assign(new Error(L('반영 요청은 스킬에서만 써요.', 'Merge requests are for skill folders only.')), { status: 400 })
     const v = await S.variationFor(folder, req.params.vid, req.user)
     if (v.status !== 'ready') throw Object.assign(new Error(L('실행이 끝난 변형만 반영을 요청할 수 있어요.', 'Only a variation whose run has finished can be put up for merge.')), { status: 409 })
     return SK.requestMerge(folder, v, user(req), req.body || {})
@@ -868,7 +903,7 @@ export function folderRoutes(auth) {
   }))
   r.post('/folders/:slug/variations/:vid/verify', auth, h(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user, 'runner')
-    if (folder.kind !== 'skill') throw Object.assign(new Error(L('검증은 스킬 폴더에서만 써요.', 'Verification is for skill folders only.')), { status: 400 })
+    if (folder.kind !== 'skill') throw Object.assign(new Error(L('검증은 스킬에서만 써요.', 'Verification is for skill folders only.')), { status: 400 })
     return SK.verify(folder, await S.variationFor(folder, req.params.vid, req.user), user(req), req.session.access_token)
   }))
   r.post('/folders/:slug/variations/:vid/handover', auth, h(async (req) => {

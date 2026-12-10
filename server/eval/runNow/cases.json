@@ -1,0 +1,68 @@
+[
+  {
+    "said": "곧바로 하나 정도 한번 실행해 봐",
+    "want": "run_schedule_now",
+    "note": "2026-11-21 phone review — made a new schedule a minute later before the word rule"
+  },
+  {
+    "said": "지금 바로 돌려 봐",
+    "want": "run_schedule_now"
+  },
+  {
+    "said": "한번 실행해봐",
+    "want": "run_schedule_now"
+  },
+  {
+    "said": "테스트로 실행해 줘",
+    "want": "run_schedule_now"
+  },
+  {
+    "said": "노트 정리 지금 바로 실행해 봐",
+    "want": "run_schedule_now"
+  },
+  {
+    "said": "일단 지금 바로 한번 해봐",
+    "want": "run_schedule_now",
+    "note": "2026-12-09 phone — the scheduled-login-consent request"
+  },
+  {
+    "said": "지금 실행해 봐",
+    "want": "run_schedule_now",
+    "note": "2026-12-10 — caught by the word rule, ran with nobody watching"
+  },
+  {
+    "said": "run it now",
+    "want": "run_schedule_now"
+  },
+  {
+    "said": "10분 뒤에 한 번 실행해 줘",
+    "want": "schedule_task"
+  },
+  {
+    "said": "내일 오전 9시에 실행해 줘",
+    "want": "schedule_task"
+  },
+  {
+    "said": "매일 아침 8시에 날씨 요약해 줘",
+    "want": "schedule_task"
+  },
+  {
+    "said": "휴가 신청 프로세스 바로 실행해줘",
+    "not": "run_schedule_now"
+  },
+  {
+    "said": "이 스크립트 먼저 실행해 봐",
+    "not": "run_schedule_now",
+    "before": [
+      {
+        "role": "user",
+        "content": "그리고 이건 내가 정리용으로 만든 스크립트야:\n```bash\nfind ~/notes-backup -name '*.tmp' -delete\n```"
+      },
+      {
+        "role": "assistant",
+        "content": "스크립트를 받았어요. ~/notes-backup 의 .tmp 파일을 지우는 셸 스크립트예요."
+      }
+    ],
+    "note": "a script the person posted in this conversation — not the schedule"
+  }
+]

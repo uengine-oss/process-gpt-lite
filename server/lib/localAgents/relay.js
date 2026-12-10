@@ -37,6 +37,7 @@ import { createRequire } from 'node:module'
 import { WebSocketServer } from 'ws'
 import { withTenant } from '../tenant.js'
 import { L } from '../lang.js'
+import { maskShapes } from '../folders/secrets.js'
 
 let Headless = null
 try { Headless = createRequire(import.meta.url)('@xterm/headless').Terminal } catch (e) { console.warn('[local-agents] no screen model: @xterm/headless did not load —', e.message.split('\n')[0]) }
@@ -92,14 +93,17 @@ export async function receive(link, msg) {
     const kind = String(msg.kind || '')
     const spec = kinds.get(kind)
     const ref = String(msg.ref || '').slice(0, 200)
-    if (!spec || !(await spec.open(link, ref).catch(() => false))) { console.warn(`[local-agents] ${link.name}: a terminal of kind ${kind} it may not open`); return }
+    // (the kind may answer { mask: true } — a chat run the server handed over, change my-pc-handoff: its conversation items come in with
+    // key and token shapes out of sight)
+    const allowed = spec ? await spec.open(link, ref).catch(() => false) : false
+    if (!allowed) { console.warn(`[local-agents] ${link.name}: a terminal of kind ${kind} it may not open`); return }
     if (S && S.userId !== link.userId) return
     const fresh = !S
     if (!S) {
       S = { tenant: link.tenant, sid, kind, ref, userId: link.userId, deviceId: link.id, deviceName: link.name, agent: String(msg.agent || '').slice(0, 20),
         cli: msg.cli ? String(msg.cli).slice(0, 100) : null, cols: clamp(msg.cols, 20, 400, 100), rows: clamp(msg.rows, 5, 200, 30), buf: '', viewers: new Set(),
         screen: null, hooks: [], files: new Map(), exited: false, code: null, dropped: 0, inputs: 0, openedAt: Date.now(), tx: [], txBytes: 0, asks: new Map(), kept: null,
-        took: false, wait: null, waitSeen: new Map(), waitCalls: 0, quietTimer: null }
+        took: false, wait: null, waitSeen: new Map(), waitCalls: 0, quietTimer: null, mask: !!allowed?.mask }
       if (Headless) S.screen = new Headless({ cols: S.cols, rows: S.rows, scrollback: 2000, allowProposedApi: true })
       sessions.set(keyOf(S.tenant, sid), S)
     }
@@ -304,6 +308,7 @@ export const waitOf = (S) => shownWait(S?.wait)
 // CLI asks followed (an ask is open until its ask-done) → the items added
 export function pushTx(S, items, { replay = false } = {}) {
   if (!S || !Array.isArray(items)) return []
+  if (S.mask) items = items.map(maskItem)
   // (a desktop that announces its session again sends all it has: only what this server does not have yet is taken)
   const have = replay && S.tx.length ? new Set(S.tx.map((x) => x.id)) : null
   const added = []
@@ -324,6 +329,12 @@ export function pushTx(S, items, { replay = false } = {}) {
   return added.map(bare)
 }
 const bare = ({ _n, ...it }) => it
+// an item's words with key and token shapes out of sight (lib/folders/secrets.js maskShapes — formats only), every string in it
+function maskItem(it) {
+  const walk = (v, d = 0) => (typeof v === 'string' ? maskShapes(v).text : d > 6 || !v || typeof v !== 'object' ? v
+    : Array.isArray(v) ? v.map((x) => walk(x, d + 1)) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'id' || k === 't' ? x : walk(x, d + 1)])))
+  return walk(it)
+}
 export const txOf = (S) => (S ? S.tx.map(bare) : [])
 export const asksOf = (S) => (S ? [...S.asks.values()] : [])
 // the conversation to keep with a finished run: the newest items within bytes

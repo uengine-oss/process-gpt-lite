@@ -42,7 +42,7 @@ async function startNaming() { naming.value = true; await nextTick(); nameBox.va
 function makeNew() {
   const n = newName.value.trim()
   if (!n) return
-  if ((list.value || []).some((f) => f.name === n)) { error.value = '같은 이름의 폴더가 이미 있어요.'; return }
+  if ((list.value || []).some((f) => f.name === n)) { error.value = '같은 이름의 지식이 이미 있어요.'; return }
   app.newProjectFolder = { newName: n, name: n }
   newName.value = ''
   app.folderPicker = false
@@ -60,11 +60,11 @@ const roleText = { owner: '소유자', editor: '편집', runner: '실행', viewe
     <!-- 새 프로젝트: pick the folder before starting -->
     <div v-if="newProject" class="chips">
       <span v-if="chosen" class="fchip glass-thin" data-testid="project-folder-chip">
-        <FIcon name="folder" :size="15" /><b data-no-i18n>{{ chosen.name }}</b><small>{{ chosen.newName ? '· 새 폴더' : chosen.template ? '· 템플릿으로 시작' : '· 이 폴더에서 작업' }}</small>
-        <button class="x" aria-label="폴더 빼기" @click="remove">×</button>
+        <FIcon name="folder" :size="15" /><b data-no-i18n>{{ chosen.name }}</b><small>{{ chosen.newName ? '· 새 지식' : chosen.template ? '· 템플릿으로 시작' : '· 이 지식에서 작업' }}</small>
+        <button class="x" aria-label="지식 빼기" @click="remove">×</button>
       </span>
       <button v-else class="fchip pick glass-thin press" data-testid="project-folder-pick" @click="app.folderPicker = !app.folderPicker">
-        <FIcon name="folder" :size="15" /><span>폴더 고르기</span><small>· 없어도 돼요</small>
+        <FIcon name="folder" :size="15" /><span>지식 고르기</span><small>· 없어도 돼요</small>
       </button>
     </div>
     <!-- a chat's attached folder -->
@@ -72,20 +72,20 @@ const roleText = { owner: '소유자', editor: '편집', runner: '실행', viewe
       <span class="fchip glass-thin" :class="{ working: link.working }" data-testid="chat-folder-chip">
         <button class="fname" :disabled="!link.working" :title="link.working ? '변형 보기' : link.name" @click="openVariation"><FIcon name="folder" :size="15" /><b data-no-i18n>{{ link.name }}</b></button>
         <small>{{ link.working ? '· 변형 작업 중' : '· 참고' }}</small>
-        <button class="x" aria-label="폴더 떼기" @click="remove">×</button>
+        <button class="x" aria-label="지식 떼기" @click="remove">×</button>
       </span>
     </div>
 
     <Transition name="fade">
-      <div v-if="app.folderPicker" class="picker glass" role="dialog" :aria-label="newProject ? '프로젝트 폴더 고르기' : '폴더 붙이기'" data-testid="folder-picker">
+      <div v-if="app.folderPicker" class="picker glass" role="dialog" :aria-label="newProject ? '프로젝트 지식 고르기' : '지식 붙이기'" data-testid="folder-picker">
         <div class="ph">
-          <b>{{ newProject ? '이 프로젝트가 작업할 폴더' : '폴더 붙이기' }}</b>
+          <b>{{ newProject ? '이 프로젝트가 작업할 지식' : '지식 붙이기' }}</b>
           <button class="x" aria-label="닫기" @click="app.folderPicker = false">×</button>
         </div>
-        <p class="hint">{{ newProject ? '프로젝트는 이 폴더의 변형에서 작업하고, 「반영」해야 원본에 들어가요.' : '에이전트가 이 폴더를 읽어요. 바꿔 달라고 할 때만 변형을 만들어요.' }}</p>
+        <p class="hint">{{ newProject ? '프로젝트는 이 지식의 변형에서 작업하고, 「반영」해야 원본에 들어가요.' : '에이전트가 이 지식을 읽어요. 바꿔 달라고 할 때만 변형을 만들어요.' }}</p>
         <div class="rows">
           <p v-if="loading" class="muted">불러오는 중…</p>
-          <p v-else-if="!shown.length && !naming" class="muted">{{ newProject ? '작업할 수 있는 폴더가 없어요. 새 폴더를 만들어 보세요.' : '쓸 수 있는 폴더가 없어요.' }}</p>
+          <p v-else-if="!shown.length && !naming" class="muted">{{ newProject ? '작업할 수 있는 지식이 없어요. 새 지식을 만들어 보세요.' : '쓸 수 있는 지식이 없어요.' }}</p>
           <button v-for="f in shown" :key="f.id" class="row press" :class="{ on: link?.id === f.id || chosen?.id === f.id }" @click="pick(f)">
             <FIcon name="folder" :size="17" />
             <span class="nm" data-no-i18n>{{ f.name }}</span>
@@ -95,10 +95,10 @@ const roleText = { owner: '소유자', editor: '편집', runner: '실행', viewe
         </div>
         <template v-if="newProject">
           <form v-if="naming" class="new" @submit.prevent="makeNew">
-            <input ref="nameBox" v-model="newName" maxlength="80" placeholder="새 폴더 이름" aria-label="새 폴더 이름" />
+            <input ref="nameBox" v-model="newName" maxlength="80" placeholder="새 지식 이름" aria-label="새 지식 이름" />
             <button class="mk press" :disabled="!newName.trim()">만들기</button>
           </form>
-          <button v-else class="row add press" data-testid="folder-new" @click="startNaming"><span class="plus">＋</span><span class="nm">새 폴더</span></button>
+          <button v-else class="row add press" data-testid="folder-new" @click="startNaming"><span class="plus">＋</span><span class="nm">새 지식</span></button>
         </template>
         <p v-if="error" class="err">{{ error }}</p>
       </div>

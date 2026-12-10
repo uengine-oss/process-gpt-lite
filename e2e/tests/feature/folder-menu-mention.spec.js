@@ -223,7 +223,8 @@ async function composerInSight(p) {
   expect(r.ours, '입력창 위에 다른 것이 덮여 있지 않다').toBe(true)
 }
 const focusedOnBox = (p) => p.evaluate(() => document.activeElement?.tagName === 'TEXTAREA' && !!document.activeElement.closest('[data-test="chat-composer"]'))
-const MENU = [/열기/, /언급하기/, /이 폴더 맡기기/, /팀원에게 공유/]
+// (내려받기 since change artifacts-download-all — the folder's files as one zip)
+const MENU = [/열기/, /언급하기/, /이 폴더 맡기기/, /팀원에게 공유/, /내려받기/]
 const fileChip = (p) => p.locator('[data-test="chat-ref-chip"][data-kind="file"]')
 const fileMenu = (p) => p.locator('[data-test="file-menu"]')
 const fileTile = (scope, name) => scope.locator(`[data-test="folder-file"][data-file="${name}"]`)
@@ -277,7 +278,7 @@ test('F-FMM-02 휴대폰 390 · 참여자: 폴더 메뉴 시트의 「언급하�
   await longPress(p, tile(view, '설비점검/라인1').locator('.cell'))
   const menu = menuOf(p)
   await expect(menu).toHaveAttribute('data-path', '설비점검/라인1')
-  await expect(menu.locator('[role="menuitem"]')).toHaveText([/열기/, /언급하기/, /팀원에게 공유/])
+  await expect(menu.locator('[role="menuitem"]')).toHaveText([/열기/, /언급하기/, /팀원에게 공유/, /내려받기/])
   // (what sending it does for someone who cannot hand it: the AI is asked with its files)
   await expect(menu.locator('[data-test="folder-menu-mention"]')).toContainText('보내면 AI에게 이 폴더의 파일로 물어요')
   await inside(p, menu)

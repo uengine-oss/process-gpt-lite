@@ -26,11 +26,12 @@ Style
 | Home 접기 / Home 펼치기 | Collapse Home / Expand Home |
 | 채팅 | Chat |
 | 프로젝트 / 프로젝트 목록 | Projects / Project list |
-| 폴더 / 공유 폴더 | Folders / Shared folders |
+| 지식 (예전 「폴더 / 공유 폴더」 — 2026-12-10 change folders-to-knowledge) | Knowledge (one: a knowledge item; formerly Folders / Shared folders) |
+| 폴더 (진짜 디렉터리: 내 PC 폴더 · 하위 폴더 · 산출물 폴더) | folder |
 | 검색 / 페이지와 메일 검색 | Search / Search pages and mail |
 | 설정 | Settings |
 | 설정 탭: 예약된 작업 · 팀·역할 · 스킬 · 계정 · 지갑 · 시스템 설정 · 보안 · 프로필 | Scheduled tasks · Team & roles · Skills · Accounts · Wallet · System · Security · Profile |
-| 스킬 (설정 메뉴·목록 화면·폴더 탭) / 스킬 (배지·한 스킬의 화면) | Skills / Skill |
+| 스킬 (설정 메뉴·목록 화면·지식 탭) / 스킬 (배지·한 스킬의 화면) | Skills / Skill |
 | 계정 › 내 정보 · 연결 · 언어 | Accounts › About me · Connections · Language |
 | 로그아웃 | Log out |
 | 작업실 | Workroom |
@@ -79,7 +80,7 @@ Style
 | 알림 | notification |
 | 첨부 | attachment / attach |
 
-## Folders (git-backed shared folders)
+## Knowledge (git-backed shared folders — 「지식」, formerly 「폴더」)
 
 | Korean | English |
 |---|---|
@@ -94,7 +95,7 @@ Style
 | 문서 카드 | document cards |
 | 원본 | original |
 
-Folder roles (공유 폴더 권한): 소유 · 편집 · 실행 · 보기 → **Owner · Edit · Run · View** (and in the share sheet
+Knowledge roles (지식 권한): 소유 · 편집 · 실행 · 보기 → **Owner · Edit · Run · View** (and in the share sheet
 "Run — Create variations and run agents").
 
 ## Panel apps
@@ -106,7 +107,7 @@ Folder roles (공유 폴더 권한): 소유 · 편집 · 실행 · 보기 → **
 | 행 권한 / 행 단위 보안 | row access / row-level security |
 | 보안·개인정보 기본값 | Security & privacy defaults |
 | 민감도 / 가림 | sensitivity / masked |
-| 스냅샷 저장(폴더에 xlsx) | Save snapshot (xlsx to folder) |
+| 스냅샷 저장(지식에 xlsx) | Save snapshot (xlsx to knowledge) |
 | Home에서 숨기기 / 앱 지우기 | Hide from Home / Delete app |
 | 보기 전용 | View only |
 

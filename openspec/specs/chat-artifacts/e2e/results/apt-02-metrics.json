@@ -1,0 +1,30 @@
+{
+  "recorded": {
+    "top": 8,
+    "bottom": 488,
+    "left": 228,
+    "right": 850,
+    "width": 622,
+    "height": 480,
+    "tiles": 30,
+    "inside": 24,
+    "cols": 6,
+    "scrolls": true,
+    "scrollH": 541,
+    "clientH": 480,
+    "maxH": "480px",
+    "cap": {
+      "top": 18,
+      "bottom": 33
+    },
+    "share": {
+      "x": 801.75,
+      "y": 27
+    },
+    "tall": true,
+    "z": "22",
+    "viewH": 610,
+    "viewW": 920,
+    "dataCols": "6"
+  }
+}

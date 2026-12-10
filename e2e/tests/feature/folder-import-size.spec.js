@@ -93,7 +93,7 @@ const shot = async (p, name) => { await calm(p); await p.waitForTimeout(200); aw
 const noOverflow = (p) => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
 async function newSheet(p) {
   await p.goto('/folders')
-  await p.getByRole('button', { name: '새 폴더', exact: true }).first().click()
+  await p.getByRole('button', { name: '새 지식', exact: true }).first().click()
   await expect(p.locator('[data-test="folder-new-github"]')).toBeVisible()
 }
 const fileRow = (p, rel) => p.locator(`[data-test="folder-file"][data-file="${rel}"]`)

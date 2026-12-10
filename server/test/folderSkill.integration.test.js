@@ -188,7 +188,7 @@ test('FSK-I-04 · 05 일반 폴더로 올림 → 알아차리고 묻기 → 둘 
   assert.deepEqual(st.pending.sort(), ['.claude/skills/견적서-쓰기', '.claude/skills/고장', '.claude/skills/단가표-찾기'])
   const [card] = await cards(yoon)
   assert.ok(card, 'a card in the chat of the person who put it there')
-  assert.equal(card.content.text, '스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?')
+  assert.equal(card.content.text, '스킬이 포함된 지식입니다. 해당 스킬을 등록할까요?')
   assert.equal(card.content.folder, kit.slug)
   assert.equal(card.content.state, 'ask')
   const view = await O.offerView(kit, yoon, 'owner')

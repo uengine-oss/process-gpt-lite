@@ -13,13 +13,13 @@ import { L, asUser } from '../lib/lang.js'
 const TOOLS = [
   {
     name: 'panel_app_list',
-    description: '[패널 앱] 사용자가 쓸 수 있는 데이터 패널 앱(리드 관리, 휴가 일수 관리 같은 Home 패널) 목록과 각 앱의 항목. 데이터 원본은 공유 폴더의 xlsx 입니다.',
+    description: '[패널 앱] 사용자가 쓸 수 있는 데이터 패널 앱(리드 관리, 휴가 일수 관리 같은 Home 패널) 목록과 각 앱의 항목. 데이터 원본은 지식의 xlsx 입니다.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'panel_app_create',
-    description: '[패널 앱] 설명으로 새 데이터 패널 앱을 설계해 만듭니다(공유 폴더에 xlsx 와 정의 파일을 만들고 Home 에 올림). folder 를 주면 그 공유 폴더에 둡니다. 설명에 Google 시트 주소가 있으면 그 시트를 사용자의 Google 연결로 읽어, 그 시트에 붙은 패널(요약 · 입력 폼, 데이터는 Google 에 그대로)을 만듭니다 — 주소는 그대로 넣으세요.',
-    inputSchema: { type: 'object', properties: { description: { type: 'string' }, folder: { type: 'string', description: '공유 폴더 이름(선택)' } }, required: ['description'] },
+    description: '[패널 앱] 설명으로 새 데이터 패널 앱을 설계해 만듭니다(지식에 xlsx 와 정의 파일을 만들고 Home 에 올림). folder 를 주면 그 지식에 둡니다. 설명에 Google 시트 주소가 있으면 그 시트를 사용자의 Google 연결로 읽어, 그 시트에 붙은 패널(요약 · 입력 폼, 데이터는 Google 에 그대로)을 만듭니다 — 주소는 그대로 넣으세요.',
+    inputSchema: { type: 'object', properties: { description: { type: 'string' }, folder: { type: 'string', description: '지식 이름(선택)' } }, required: ['description'] },
   },
   {
     name: 'panel_app_rows',
@@ -50,7 +50,7 @@ async function resolve(user, key) {
   const apps = await P.listApps(user, { all: true })
   const k = String(key || '').trim()
   const a = apps.find((x) => x.id === k || x.title === k) || apps.find((x) => x.title.includes(k) || k.includes(x.title))
-  if (!a) throw new Error(L(`'${k}' 패널 앱을 찾지 못했어요(구성원인 폴더의 앱만 보여요).`, `I couldn't find the panel app '${k}' (only apps of folders you are a member of are shown).`))
+  if (!a) throw new Error(L(`'${k}' 패널 앱을 찾지 못했어요(구성원인 지식의 앱만 보여요).`, `I couldn't find the panel app '${k}' (only apps of knowledge items you are a member of are shown).`))
   return a
 }
 
@@ -73,8 +73,8 @@ async function callTool(user, name, args = {}) {
     }
     const d = await P.design(args.description)
     if (d.kind === 'live') return text(L('실시간 외부 데이터 위젯이라 데이터 앱이 아니에요. 채팅에서 "패널 만들어줘" 로 요청해 주세요.', 'That is a live external-data widget, not a data app. Ask for it in the chat with "make a panel".'))
-    const app = await P.createApp(user, { description: args.description, def: d.def, rows: d.rows, folderHint: args.folder ? L(`${args.folder} 폴더`, `${args.folder} folder`) : '' })
-    return text({ created: app.title, id: app.id, folder: app.folder.name, storage: app.tier === 'db' ? L('데이터베이스(행 단위 권한·개인정보 가림). 시트는 보는 사람마다 볼 수 있는 것만 담긴 사본', "database (row-level access, personal data masked); a sheet opens as a copy with only what that person may see") : L(`공유 폴더의 ${app.sheetPath}`, `${app.sheetPath} in the shared folder`), kind: app.kind === 'events' ? L('기록(이벤트)을 쌓고 요약은 다시 계산', 'keeps records (events) and replays the summaries') : L('목록', 'list'), fields: P.describe(app.def), privacy: app.privacy.map((l) => l.text), rules: app.rules || app.eventRules })
+    const app = await P.createApp(user, { description: args.description, def: d.def, rows: d.rows, folder: args.folder || '' })
+    return text({ created: app.title, id: app.id, folder: app.folder.name, storage: app.tier === 'db' ? L('데이터베이스(행 단위 권한·개인정보 가림). 시트는 보는 사람마다 볼 수 있는 것만 담긴 사본', "database (row-level access, personal data masked); a sheet opens as a copy with only what that person may see") : L(`지식의 ${app.sheetPath}`, `${app.sheetPath} in the knowledge`), kind: app.kind === 'events' ? L('기록(이벤트)을 쌓고 요약은 다시 계산', 'keeps records (events) and replays the summaries') : L('목록', 'list'), fields: P.describe(app.def), privacy: app.privacy.map((l) => l.text), rules: app.rules || app.eventRules })
   }
   const a = await resolve(user, args.app)
   // everything below runs with the caller's own permissions (masked fields come back empty)

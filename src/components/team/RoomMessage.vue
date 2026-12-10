@@ -10,6 +10,7 @@ import { kindLabel, cardKind } from '../../artifacts.js'
 import { receiptOf, receiptHint } from '../../shareReceipts.js'
 import MediaPreview from '../MediaPreview.vue'
 import AssistSuggestion from './AssistSuggestion.vue'
+import HandoverIntentCard from '../HandoverIntentCard.vue'
 import MeetingRoomCard from '../meetings/MeetingRoomCard.vue'
 import { langLabel } from '../../i18n/mainLangs.js'
 import { hidePaths } from '../../paths.js'
@@ -44,7 +45,9 @@ const when = (d) => {
   const t = new Date(d), mins = Math.round((Date.now() - t) / 60000)
   return mins < 1 ? '방금' : mins < 60 ? `${mins}분 전` : t.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
-const kindWord = { share: '공유', mention: '멘션', text: '메시지', agent: '에이전트 결과', fileref: '파일 링크', mailref: '메일 멘션', askteam: 'AI 가 대신 묻는 중', answer: 'AI 답 공유' }
+const kindWord = { share: '공유', mention: '멘션', text: '메시지', agent: '에이전트 결과', fileref: '파일 링크', mailref: '메일 멘션', askteam: 'AI 가 대신 묻는 중', answer: 'AI 답 공유', away: '자리 비움 대신 답' }
+// 자리 비움 대신 답(server lib/awayReply): the owner's agent answering for them — what it did, said in a word
+const awayWord = { answer: '자리 비움 대신 답', partial: '자리 비움 대신 답 · 일부', handoff: '자리 비움 · 돌아오면 직접 답함' }
 // same-named people of the room told apart (src/sameNames.js)
 const roomTags = computed(() => tagsFor(props.room?.members || []))
 const senderLabel = (m) => (m.sender?.id && roomTags.value.get(String(m.sender.id)) ? labelOf(roomTags.value, m.sender, m.sender.name) : m.sender?.name)
@@ -58,6 +61,8 @@ const continues = computed(() => (!props.m.mine && (props.m.kind === 'share' || 
 const sys = computed(() => ['invite', 'rename'].includes(props.m.kind) || String(props.m.kind).startsWith('meeting'))
 // reactions are offered once this database is known to keep them (stores/team.js rxKnown · rxOff)
 const rxOn = computed(() => team.rxKnown && !team.rxOff)
+// a share's note read for me (server lib/handoverIntent.js — work 'Handover'): 「이렇게 할까요?」 in place of team assist's card
+const intentOf = (sg) => ({ id: sg.id, ...sg.intent, state: sg.state, canStart: sg.canStart, threadId: sg.threadId })
 const filing = ref(false)
 const grownHere = () => { if (!props.forme) x.grown() }
 </script>
@@ -68,11 +73,13 @@ const grownHere = () => { if (!props.forme) x.grown() }
   <!-- the room was named, or its name taken off (server lib/team/messenger.js rename) -->
   <p v-else-if="m.kind === 'rename'" class="sysline" data-test="msg-rename" :data-id="m.id">{{ m.body }}</p>
   <MeetingRoomCard v-else-if="String(m.kind).startsWith('meeting')" :m="m" :title="room?.title || ''" />
-  <div v-else :data-id="m.id" class="msg" :class="{ mine: m.mine, card: m.kind !== 'text', agent: m.kind === 'agent', rxable: canReact(m), rxopen: x.rxId === m.id }">
+  <div v-else :data-id="m.id" class="msg" :class="{ mine: m.mine, card: m.kind !== 'text', agent: m.kind === 'agent' || m.kind === 'away', away: m.kind === 'away', rxable: canReact(m), rxopen: x.rxId === m.id }" :data-test="m.kind === 'away' ? 'msg-away' : null" :data-away="m.kind === 'away' ? m.away?.decision : null">
     <PersonAvatar v-if="!m.mine" v-bind="face(m.sender)" size="sm" />
     <div v-rx-hold="canReact(m) ? (el, at) => x.openRx(m, el, at) : null" class="bub" data-test="msg-bubble">
       <p v-if="m.kind === 'text' && !m.mine && room?.kind === 'group'" class="kind">{{ senderLabel(m) }}</p>
       <p v-if="m.kind === 'agent'" class="kind">✦ {{ m.sender.name }}<template v-if="m.context?.title"> · {{ m.context.title }}</template></p>
+      <!-- an away reply: the owner's agent, marked as such — its words are plain text only (no markdown, no link cards) -->
+      <p v-else-if="m.kind === 'away'" class="kind awk" data-test="away-label">✦ {{ m.sender.name }} · <b>{{ awayWord[m.away?.decision] || awayWord.answer }}</b></p>
       <!-- (a mail its owner's rule posted as it arrived — server lib/mailRooms.js: said as such) -->
       <p v-else-if="m.kind !== 'text'" class="kind">{{ m.mine ? '보냄' : senderLabel(m) }} · <span :data-test="m.auto ? 'msg-auto' : null">{{ m.auto ? '메일 자동 공유' : m.kind === 'fileref' && m.refs?.length && m.refs.every((r) => r.type === 'pfolder') ? '폴더 링크' : kindWord[m.kind] }}</span><template v-if="m.context?.title"> · {{ m.context.title }}</template></p>
       <p v-if="m.body" class="txt" :data-no-i18n="team.tr[m.id]?.body ? '' : null" data-test="msg-text">{{ hidePaths(team.trBody(m) || m.body) }}</p>
@@ -109,7 +116,7 @@ const grownHere = () => { if (!props.forme) x.grown() }
       <AskTeamForm v-if="m.kind === 'askteam' && m.ask" :m="m" />
       <!-- 폴더에 정리: a file a teammate sent me (lib/folders/filing.js) -->
       <template v-if="!m.mine && m.kind === 'share' && m.artifacts.some((y) => y.shareId)">
-        <button v-if="forme && !filing" class="fsgo press" data-test="forme-filing" @click="filing = true"><Icon name="folder" :size="13" />폴더에 정리</button>
+        <button v-if="forme && !filing" class="fsgo press" data-test="forme-filing" @click="filing = true"><Icon name="folder" :size="13" />지식에 정리</button>
         <template v-else><FolderSuggest v-for="a in m.artifacts.filter((y) => y.shareId)" :key="'fs' + a.shareId" :share-id="a.shareId" :data-file="a.name" :label="m.artifacts.length > 1 ? a.name : ''" compact /></template>
       </template>
       <!-- my share: each person it went to — 「안 열어 봄」 · 「열어 봄 · 언제」 · what their copy changed (only I see this) -->
@@ -139,11 +146,17 @@ const grownHere = () => { if (!props.forme) x.grown() }
   <p v-for="a in m.agenda || []" :key="'ag' + a.id" class="agmark" :class="{ mine: m.mine }" data-test="agenda-mark" title="다가오는 약속에 있어요">
     <Icon name="clock" :size="12" /><span data-no-i18n>{{ a.title }} · {{ a.when }}<template v-if="a.location"> · {{ a.location }}</template></span>
   </p>
-  <LinkPreviews v-if="m.body && !sys" :text="m.body" class="mlp" :class="{ mine: m.mine }" />
-  <AssistSuggestion v-for="sg in suggestions" :key="sg.id" :s="sg" />
+  <!-- (never under an away reply: the agent's words open no address — spec away-auto-reply · link-preview) -->
+  <LinkPreviews v-if="m.body && !sys && m.kind !== 'away'" :text="m.body" class="mlp" :class="{ mine: m.mine }" />
+  <template v-for="sg in suggestions" :key="sg.id">
+    <HandoverIntentCard v-if="sg.work === 'Handover' && sg.intent" class="hicr" :card="intentOf(sg)" />
+    <AssistSuggestion v-else :s="sg" />
+  </template>
 </template>
 
 <style scoped>
+/* a share's 「이렇게 할까요?」 hangs under the share like team assist's card */
+.hicr { margin-left: 36px; max-width: min(460px, calc(100% - 36px)); }
 /* a plan of mine this message made or changed: a small mark under it (server lib/agenda/store.js markMessages) */
 .agmark { display: flex; align-items: flex-start; gap: 5px; max-width: min(78%, 420px); margin: 3px 0 0 42px; font-size: 12px; line-height: 1.4; color: #0b6f66; min-width: 0; }
 .agmark svg { flex: none; margin-top: 2px; }
@@ -158,6 +171,10 @@ const grownHere = () => { if (!props.forme) x.grown() }
 .msg.flash .bub { animation: flash 1.6s; }
 @keyframes flash { 0%, 60% { box-shadow: 0 0 0 3px rgba(42, 120, 214, .55); } 100% { box-shadow: none; } }
 .msg.agent .bub { border-color: rgba(122, 90, 245, .45); }
+/* an away reply: the agent's, dashed — not the owner's own words */
+.msg.away .bub { border-style: dashed; border-color: rgba(122, 90, 245, .6); }
+.awk b { font-weight: 500; color: #6b4fe0; }
+:root[data-theme="dark"] .awk b { color: #b6a6ff; }
 .kind { margin: 0 0 4px; font-size: 12px; color: var(--text-secondary); }
 .txt { margin: 0; white-space: pre-wrap; word-break: break-word; }
 .trl { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 11.5px; color: var(--text-secondary); }

@@ -7,6 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { L } from '../lang.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const SHAPES = JSON.parse(fs.readFileSync(path.join(here, 'secret-shapes.json'), 'utf8'))
@@ -59,6 +60,20 @@ export function blockIn(buf) {
   return null
 }
 
+// A text with every known key or token shape put out of sight (change my-pc-handoff — what a person's own CLI read on their PC and wrote back
+// does not carry a secret value into the chat): each match of a shape, of any level, becomes 「[가림: <shape id>]」. The shapes are formats
+// (a PEM private key's header to its end, a provider token's prefix and length) — nothing here reads what the text means. A PEM block is
+// taken whole when its end line is there. → { text, hidden } (hidden: how many were put out of sight)
+const MASK = (SHAPES.shapes || []).filter((s) => s.pattern).map((s) => ({ id: s.id, re: new RegExp(s.pattern, `${String(s.flags || '').replace(/g/g, '')}g`) }))
+const PEM = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/g
+export function maskShapes(text) {
+  let t = String(text ?? '')
+  let hidden = 0
+  t = t.replace(PEM, () => { hidden++; return '[가림: private_key]' })
+  for (const s of MASK) t = t.replace(s.re, () => { hidden++; return `[가림: ${s.id}]` })
+  return { text: t, hidden }
+}
+
 // What a folder's tree must not hold, whatever it says: a link (mode 120000), another repository (a gitlink, 160000), and the files that
 // make git fetch or run something else (.gitmodules, .lfsconfig) → the reason, or null
 // (a name as Windows and a Mac read it: case aside, trailing dots and spaces dropped — '.LFSCONFIG.' is .lfsconfig there)
@@ -99,6 +114,14 @@ export async function refusedIn(files, contents) {
 // session) may carry the limits of a champion folder's push: headMaxFiles files and pushMaxBytes bytes.
 export const BATCH = { files: 1000, bytes: LIMITS.largeFileBytes, pathBytes: 1024, metaBytes: 64 * 1024,
   uploadFiles: LIMITS.headMaxFiles, uploadBytes: LIMITS.pushMaxBytes || 200 * 1024 * 1024 }
+// What one skill may carry (openspec/changes/skill-size-no-limit — the user, 2026-12-10: 「스킬등록 사이즈 한도가 있나? 없어야 할거
+// 같은데...」): no limit of a skill's own — one upload's limits, read when asked (tests change BATCH · LIMITS): its files, their bytes
+// together, one file's size. A folder's 「스킬로 등록」, the page's folder · ZIP, a run's proposal and a source's candidate all use these.
+export const skillLimits = () => ({ files: BATCH.uploadFiles, bytes: BATCH.uploadBytes, fileBytes: LIMITS.largeFileBytes })
+// those limits said to a person: 「파일 20,000개 · 200 MB」
+export const limitWords = (max = skillLimits(), en = false) => (en ? `${max.files.toLocaleString('en-US')} files · ${Math.round(max.bytes / 1048576)} MB` : `파일 ${max.files.toLocaleString('en-US')}개 · ${Math.round(max.bytes / 1048576)} MB`)
+// a skill over them: refused with this (413 too_many · too_big — the band's problem 'too_big' says the same)
+export const overText = (max = skillLimits()) => L(`한 번에 올릴 수 있는 한도(${limitWords(max)})를 넘어 스킬로 등록할 수 없어요.`, `Over what one upload can carry (${limitWords(max, true)}) — it can't be registered as a skill.`)
 // What the page needs to leave out the same files before anything is sent (src/folderDrop.js): the groups' names (the same groupOf),
 // the limits, and the shapes the server refuses (level 'block' — the token formats, never a value). The page reads no other rule.
 export function pageRules() {

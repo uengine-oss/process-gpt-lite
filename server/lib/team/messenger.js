@@ -290,7 +290,9 @@ export function view(viewerId, row, byEmail = {}) {
       artifacts: [], context: null }
   }
   // a meeting's record in the room (lib/meetings/record.js) is written by the meeting assistant
-  const kind = agent ? (String(g.kind || '').startsWith('meeting') ? g.kind : 'agent') : g.kind && g.kind !== 'assist' ? g.kind : 'text'
+  // (an away reply — lib/awayReply/service.js: the owner's agent answering for them while they are away — is a kind of its own: plain text,
+  // no link cards, marked as such)
+  const kind = agent ? (g.kind === 'away' ? 'away' : String(g.kind || '').startsWith('meeting') ? g.kind : 'agent') : g.kind && g.kind !== 'assist' ? g.kind : 'text'
   return {
     ...(g.meeting ? { meeting: g.meeting } : {}),
     // (an answer shared without a word keeps its title as the row's line for other screens: here the card says it — no line of its own)
@@ -309,6 +311,8 @@ export function view(viewerId, row, byEmail = {}) {
       : { ...publicRef(r), folderId: r.folderId })) } : {}),
     // a message addressed to the AI (「@AI …」) and the AI's own answer to it
     ...(g.ai && !agent ? { toAi: true } : {}),
+    // an away reply: answered · partly · handed back to the owner (the words are the row's own)
+    ...(g.kind === 'away' && agent ? { away: { decision: ['answer', 'partial', 'handoff'].includes(g.away?.decision) ? g.away.decision : 'answer' } } : {}),
     // a mail its owner's rule posted as it arrived (lib/mailRooms.js): the rule's words
     ...(g.auto && !agent ? { auto: { by: String(g.auto.by || ''), label: String(g.auto.label || '') } } : {}),
     // a request the AI sent for someone (lib/askTeammate.js): the form only for the one asked, while it is open

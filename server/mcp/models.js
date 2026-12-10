@@ -36,15 +36,15 @@ export const MODEL_KINDS = [
       name: 'transcribe_audio',
       description: '[받아쓰기] 사람이 준 녹음 · 영상 파일의 말을 글로 옮깁니다(음성 → 글, 사람의 주 언어로). 통화 녹음 · 회의 녹음 · 음성 메모 · 영상의 말을 글로 옮기거나, 그것으로 요약 · 회의록을 만들 때는 늘 이 도구를 쓰세요. '
         + '샌드박스에 음성 인식 모델(whisper 등)이나 그 패키지를 설치하거나 내려받지 마세요. 이 도구가 실패하면 그 까닭을 사람에게 그대로 알리세요. '
-        + 'file 에는 메시지의 「첨부 파일」에 있는 그 파일의 주소나 경로(/workspace/uploads/…)를 그대로 줍니다. 공유 폴더의 파일은 folder 와 path 로 줍니다. 다른 사이트의 주소는 읽지 않습니다. '
+        + 'file 에는 메시지의 「첨부 파일」에 있는 그 파일의 주소나 경로(/workspace/uploads/…)를 그대로 줍니다. 지식의 파일은 folder 와 path 로 줍니다. 다른 사이트의 주소는 읽지 않습니다. '
         + '형식은 파일 내용으로 알아봅니다(m4a · mp3 · mp4 · wav · webm · ogg · flac · mpeg). 긴 녹음은 서버가 나눠 받아쓰고 [분:초] 로 이어 붙입니다. '
         + '돌려주는 것: text(받아쓴 글) · duration_s · model · language, 일부가 비면 incomplete · missing.',
       inputSchema: {
         type: 'object',
         properties: {
           file: { type: 'string', description: '첨부 파일의 주소 또는 경로(메시지의 「첨부 파일」에 있는 그대로)' },
-          folder: { type: 'string', description: '공유 폴더의 파일일 때: 폴더 이름 또는 slug' },
-          path: { type: 'string', description: '공유 폴더의 파일일 때: 파일 경로(folder_files 의 path)' },
+          folder: { type: 'string', description: '지식의 파일일 때: 지식 이름 또는 slug' },
+          path: { type: 'string', description: '지식의 파일일 때: 파일 경로(folder_files 의 path)' },
           language: { type: 'string', description: '녹음의 언어가 사람의 주 언어와 다를 때만: ISO 639-1 코드(예: en, ja)' },
         },
       },

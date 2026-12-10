@@ -260,7 +260,8 @@ test('F-DR-04 「파일 올리기」 · 「폴더 올리기」는 시스템의 �
   // 파일 올리기: several files
   fs.writeFileSync(path.join(workDir, '회의록.md'), '# 회의록\n')
   await p.locator('[data-test="folder-add-menu"]').click()
-  await expect(p.getByRole('menuitem')).toHaveText([/파일 올리기/, /폴더 올리기/, /참조 더하기/])
+  // (and 「스킬 추가」 — a skill folder or ZIP as a skill of its own: skill-size-no-limit)
+  await expect(p.getByRole('menuitem')).toHaveText([/파일 올리기/, /폴더 올리기/, /참조 더하기/, /스킬 추가/])
   await shot(p, 'f-dr-04-menu')
   let chooser = p.waitForEvent('filechooser')
   await p.locator('[data-test="folder-upload-files"]').click()
@@ -470,7 +471,7 @@ test('F-DR-09 작업실: 이 서버가 터미널을 열지 않는 까닭을 보�
   await p.waitForURL(new RegExp(`/folders/${f.slug}$`))
   // a folder that is not there: its own words, not a run's
   await p.goto('/workroom/folder/no-such-folder')
-  await expect(p.locator('[data-test="workroom-error"]')).toHaveText('이 폴더(또는 변형)의 작업실을 찾지 못했어요 — 지워졌거나 아직 작업 사본이 없어요.')
+  await expect(p.locator('[data-test="workroom-error"]')).toHaveText('이 지식(또는 변형)의 작업실을 찾지 못했어요 — 지워졌거나 아직 작업 사본이 없어요.')
   expect(p.errors).toEqual([])
   await p.context().close()
 })

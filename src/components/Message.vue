@@ -25,6 +25,7 @@ import SkillDraftCard from './SkillDraftCard.vue'
 import ChoiceCard from './ChoiceCard.vue'
 import MailOutCard from './MailOutCard.vue'
 import PcProposalCard from './PcProposalCard.vue'
+import PcHandoffCard from './PcHandoffCard.vue'
 // 「스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?」 — a new SKILL.md in a plain shared folder (server lib/folders/skillOffer.js)
 import SkillOfferCard from './SkillOfferCard.vue'
 // 팀원에게 물어 채우기: 「○○님께 메신저로 물어볼까요?」 and what came back (server lib/askTeammate.js)
@@ -41,6 +42,7 @@ import ImproveCard from './improve/ImproveCard.vue'
 import ReferChips from './context/ReferChips.vue'
 import RepeatCard from './context/RepeatCard.vue'
 import FollowupCard from './FollowupCard.vue'
+import HandoverIntentCard from './HandoverIntentCard.vue'
 import OntoSummaryCard from './ontology/OntoSummaryCard.vue'
 import OntoEntryCard from './ontology/OntoEntryCard.vue'
 import OntoHabitCard from './ontology/OntoHabitCard.vue'
@@ -144,6 +146,8 @@ const forkReqDone = computed(() => { const r = c.value.forkRequest; return !!r &
 // 받기 · 거절 for the one it was handed to, 거두기 for the one who handed it or the project's owner (the server decides again); taken: the way to
 // its sub-room (the one who took it goes there at once)
 const ho = computed(() => (props.msg.kind === 'chip' && c.value.handover?.id ? c.value.handover : null))
+// 넘겨받은 일의 「이렇게 할까요?」(server lib/handoverIntent.js): the card as HandoverIntentCard reads it (아니요 — it goes)
+const intentCard = computed(() => (props.msg.kind === 'intent' ? { id: props.msg.id, ...c.value, canStart: c.value.state === 'open' } : null))
 const meId = computed(() => app.me?.user?.id || null)
 const hoTo = computed(() => !!ho.value && !!meId.value && String(ho.value.to?.id) === String(meId.value))
 const hoFrom = computed(() => !!ho.value && !!meId.value && (String(ho.value.from?.id) === String(meId.value) || !!app.handoverCan?.owner))
@@ -164,6 +168,13 @@ async function answerHo(action) {
 // the connected account offered and only that permission added)
 const gcBusy = ref(false)
 const gcErr = ref('')
+// 「다시 시도」 under a failed restore (server lib/driveSync.js requestRestore {again}): the project's people may ask again
+const drBusy = ref(false)
+const drErr = ref('')
+async function retryRestore() {
+  drBusy.value = true; drErr.value = ''
+  try { await api(`/threads/${props.msg.thread_id}/drive-sync/restore`, { method: 'POST', body: { again: props.msg.id } }) } catch (e) { drErr.value = e.message; drBusy.value = false }
+}
 async function connectGoogle() {
   gcBusy.value = true
   gcErr.value = ''
@@ -356,7 +367,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="row" :data-id="msg.id" :class="[`r-${msg.role}`, `k-${msg.kind}`, { 'by-other': !!byOther, pinned: pin && msg.kind === 'task' && c.state === 'running', needs: c.state === 'needs_input' || c.state === 'pending' }]">
+  <div class="row" :data-id="msg.id" :class="[`r-${msg.role}`, `k-${msg.kind}`, { 'by-other': !!byOther, pinned: pin && msg.kind === 'task' && c.state === 'running', needs: c.state === 'needs_input' || c.state === 'pending', 'intent-gone': msg.kind === 'intent' && c.state === 'declined' }]">
     <span v-if="msg.kind !== 'divider'" class="ts">{{ time }}</span>
 
     <!-- which context this answer belongs to, as the context-router decided (hark-style threads) — in the whole chat only: inside one
@@ -409,7 +420,7 @@ onMounted(async () => {
     </template>
     <template v-else-if="msg.kind === 'text'">
       <!-- the answer of a CLI on my PC (its last words at the end of a turn) -->
-      <small v-if="c.localAgent?.label" class="via" data-test="msg-local-answer">{{ c.localAgent.label }} · {{ c.localAgent.where || '내 PC' }}</small>
+      <small v-if="c.localAgent?.label" class="via" data-test="msg-local-answer">{{ c.localAgent.label }} · {{ c.localAgent.where || '내 PC' }}<template v-if="c.localAgent.handoff"><span v-if="c.localAgent.device" data-no-i18n>({{ c.localAgent.device }})</span> · <span data-test="msg-local-handoff">Lite 가 넘김</span></template></small>
       <div class="hbox">
         <div ref="bubbleEl" v-hold="holdable ? onHold : null" class="bubble agent md" :class="{ holdable }" v-html="md(replies ? replies.body : c.text)" />
         <button v-if="holdable" class="mbtn press" data-test="msg-more" aria-haspopup="dialog" aria-label="이 답의 메뉴 열기" title="공유 · 프로젝트로 시작 · 복사" @click="onMore($event, bubbleEl)"><Icon name="more" :size="16" /></button>
@@ -493,6 +504,8 @@ onMounted(async () => {
     <RepeatCard v-else-if="msg.kind === 'repeat'" :msg="msg" />
     <!-- 후행 습관: 결과물 뒤에 평소 하던 다음 일을 먼저 묻는다 -->
     <FollowupCard v-else-if="msg.kind === 'followup'" :msg="msg" />
+    <!-- 넘겨받은 일(server lib/handoverIntent.js): 맡은 폴더의 하위 방에 받는 사람에게만 「이렇게 할까요?」 — 서버가 받는 사람에게만 보낸다 -->
+    <HandoverIntentCard v-else-if="msg.kind === 'intent'" :card="intentCard" />
     <!-- 회사 프로세스 지도: 지도 요약 · 들어온 메일의 시작 일 · 열린 일의 다음 걸음 -->
     <OntoSummaryCard v-else-if="msg.kind === 'onto-summary'" :msg="msg" />
     <OntoEntryCard v-else-if="msg.kind === 'onto-entry'" :msg="msg" />
@@ -511,6 +524,8 @@ onMounted(async () => {
     <MailOutCard v-else-if="msg.kind === 'mail_out'" :msg="msg" @connect="emit('connect')" />
     <!-- a skill or a folder of the person's PC their own CLI proposed: registered · uploaded only when they press it (server lib/localAgents/pcTools.js) -->
     <PcProposalCard v-else-if="msg.kind === 'pc_proposal'" :msg="msg" />
+    <!-- 「내 PC 에서 할까요?」 — work the 기본 agent found needs the person's own PC and changes something there (server lib/localAgents/handoff.js) -->
+    <PcHandoffCard v-else-if="msg.kind === 'pc_handoff'" :msg="msg" />
     <!-- a value only a teammate knows: ask them on the messenger? — and their answer filling the draft (server lib/askTeammate.js) -->
     <AskTeamCard v-else-if="msg.kind === 'ask_team' || msg.kind === 'ask_team_reply'" :msg="msg" />
     <!-- a step run by a CLI agent on its assignee's computer (server lib/localAgents): the card follows the run -->
@@ -555,7 +570,7 @@ onMounted(async () => {
           <span class="fic" :class="fk">{{ kindLabel[fk] || 'FILE' }}</span>
           <span class="fmeta"><b :title="c.name"><span class="fhead">{{ cardName[0] }}</span><span v-if="cardName[1]" class="ftail">{{ cardName[1] }}</span></b><small><span v-if="c.review" class="reviewed" :class="{ warn: !c.review.ok }" :title="c.review.summary">{{ c.review.ok ? '검수됨' : '검수 확인 필요' }}</span><template v-if="c.shared">{{ c.shared.by }}님이 공유 · </template>{{ hint }}</small></span>
           <!-- a folder suggestion waits in the menu -->
-          <span v-if="filing?.pending" class="fdot" data-test="filing-dot" role="img" aria-label="폴더 정리 제안이 있어요" title="폴더 정리 제안이 있어요" />
+          <span v-if="filing?.pending" class="fdot" data-test="filing-dot" role="img" aria-label="지식 정리 제안이 있어요" title="지식 정리 제안이 있어요" />
         </button>
         <button class="mbtn press" data-test="file-more" aria-haspopup="dialog" :aria-label="`${c.name} 메뉴 열기`" title="파일 메뉴" @click="openFileMenu($event.currentTarget)"><Icon name="more" :size="16" /></button>
       </div>
@@ -656,6 +671,7 @@ onMounted(async () => {
          company policy line when the 「내 계정으로 하는 작업」 guardrail asks first -->
     <div v-else-if="msg.kind === 'chip' && c.loginAsk && c.scheduleId" class="chip planchg loginask" data-test="login-ask" :data-schedule="c.scheduleId" :data-state="loginState">
       <Icon name="key" :size="16" /> <span class="ct" data-test="login-ask-text" data-no-i18n>{{ c.text }}</span>
+      <span v-if="c.loginAsk.work" class="lmeta lwork" data-test="login-ask-work"><b>할 일</b> <span data-no-i18n>{{ c.loginAsk.work }}</span></span>
       <span class="lmeta" data-test="login-ask-scope" data-no-i18n>{{ c.loginAsk.scope }}</span>
       <span v-if="c.loginAsk.policy" class="lmeta lpol" data-test="login-ask-policy" data-no-i18n>{{ c.loginAsk.policy }}</span>
       <span class="pacts">
@@ -697,6 +713,12 @@ onMounted(async () => {
         <Icon :name="chipIcon[c.icon] || 'refresh'" :size="16" /> <span class="ct">{{ c.text }}</span> <span class="cgo">Google</span>
       </button>
       <small v-if="gcErr" class="aerr">{{ gcErr }}</small>
+    </span>
+    <!-- 드라이브에서 되받기 실패(server lib/driveSync.js beforeTurn): the reason and 「다시 시도」 — the restore again; the room says when it is back -->
+    <span v-else-if="msg.kind === 'chip' && c.go === 'drive-restore'" class="gcwrap" data-test="drive-restore-chip">
+      <span class="chip"><Icon name="alert" :size="16" /> <span class="ct" data-no-i18n>{{ c.text }}</span></span>
+      <button class="chip link press" data-test="drive-restore-retry" :disabled="drBusy" @click="retryRestore"><Icon name="refresh" :size="16" /> <span class="cgo">{{ drBusy ? '되받는 중…' : '다시 시도' }}</span></button>
+      <small v-if="drErr" class="aerr">{{ drErr }}</small>
     </span>
     <!-- 포크하기(server lib/projectForks.js): 「…님이 작업본을 만들었어요」 in the project's room opens that working copy's sub-room -->
     <button v-else-if="msg.kind === 'chip' && c.forkMade?.conv" class="chip link press" data-test="fork-made-chip" :data-conv="c.forkMade.conv" @click="router.push(topicPath(msg.thread_id, c.forkMade.conv))">
@@ -762,6 +784,8 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+/* 넘겨받은 일의 카드에 「아니요」 — 카드만 닫는다(server lib/handoverIntent.js) */
+.row.intent-gone { display: none; }
 .checks { list-style: none; margin: 6px 0 0; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--hairline); display: flex; flex-direction: column; gap: 5px; font-size: 13px; max-width: 560px; }
 .checks li { display: flex; gap: 8px; line-height: 1.45; color: var(--text-secondary); }
 .checks b { flex: none; width: 14px; text-align: center; }

@@ -155,7 +155,7 @@ async function toSkill(user, job, c) {
   // (only a skill folder this job was given — checked again here, whatever the candidate says)
   if (!wasSent(job, c.skill)) throw err(403, L('이 실행에 보내지 않은 스킬이에요.', 'That skill was not given to this run.'))
   const folder = await S.folderById(c.skill.folderId)
-  if (!folder || folder.kind !== 'skill') throw err(404, L('그 스킬 폴더를 찾지 못했어요.', 'The skill folder was not found.'))
+  if (!folder || folder.kind !== 'skill') throw err(404, L('그 스킬을 찾지 못했어요.', 'The skill folder was not found.'))
   const v = await S.createVariation(folder, { title: L(`${job.activity_name} 로컬 실행에서 고친 점`, `Changes from a local run of ${job.activity_name}`), kind: 'person',
     holder: { type: 'user', id: user.id, name: user.name }, createdBy: user.id, source: { label: provenance(c), local_job: job.id, todo_id: String(job.todo_id) } })
   const dir = path.join(S.foldersRoot(), '.local-knowhow', `${folder.slug}-${crypto.randomBytes(3).toString('hex')}`)

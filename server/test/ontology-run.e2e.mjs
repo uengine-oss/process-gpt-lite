@@ -41,7 +41,9 @@ const m = (await call(boss.tok, 'GET', '/ontology/map')).body
 const A = m.processes.find((b) => b.tasks.includes('견적서 작성'))
 
 await step('프로세스를 「자동」으로 승격(관리자)', async () => {
-  const r = await call(boss.tok, 'POST', '/ontology/processes/status', { key: A.key, status: 'adopted' })
+  // (the server walks the pre-adoption check on every 「자동」 request: read its count, then adopt having seen it — as the screen does)
+  const seen = await call(boss.tok, 'POST', '/ontology/processes/status', { key: A.key, status: 'adopted', ack: false })
+  const r = seen.status === 409 ? await call(boss.tok, 'POST', '/ontology/processes/status', { key: A.key, status: 'adopted', ack: true, warnings: seen.body.warnings, reason: 'e2e: 점검 경고를 보고 채택' }) : seen
   assert.equal(r.status, 200, JSON.stringify(r.body))
   return r.body
 })

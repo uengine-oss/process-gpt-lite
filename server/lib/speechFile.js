@@ -114,8 +114,8 @@ const real = {
   transcribe: (buf, o) => T.transcribe(buf, o),
 }
 
-const notMine = () => fail('not_allowed', L('이 사람의 파일만 받아쓸 수 있어요. 메시지의 「첨부 파일」에 있는 그 파일의 주소나 경로를 그대로 주거나, 공유 폴더의 파일이면 folder 와 path 로 주세요. 다른 사이트의 주소는 읽지 않아요.',
-  "Only this person's own files can be transcribed. Give the address or path the message's attached files show for it as it is, or folder and path for a shared folder's file. Addresses of other sites are not read."), { status: 403 })
+const notMine = () => fail('not_allowed', L('이 사람의 파일만 받아쓸 수 있어요. 메시지의 「첨부 파일」에 있는 그 파일의 주소나 경로를 그대로 주거나, 지식의 파일이면 folder 와 path 로 주세요. 다른 사이트의 주소는 읽지 않아요.',
+  "Only this person's own files can be transcribed. Give the address or path the message's attached files show for it as it is, or folder and path for a knowledge file. Addresses of other sites are not read."), { status: 403 })
 const notFound = () => fail('not_found', L('그 파일을 찾지 못했어요. 메시지의 「첨부 파일」에 있는 주소나 경로를 그대로 주세요.', "I couldn't find that file. Give the address or path the message's attached files show, as it is."), { status: 404 })
 const unreadable = () => fail('storage', L('저장소에서 그 파일을 읽지 못했어요. 잠시 뒤 다시 해 보세요.', "The file could not be read from storage. Try again in a moment."), { status: 502 })
 const tooBig = (n, max) => fail('too_large', L(`파일이 ${mb(n)}MB 라 받아쓸 수 있는 ${mb(max)}MB 를 넘어요. 녹음을 나눠서(예: 20분씩) 하나씩 올려 주세요.`, `The file is ${mb(n)} MB, more than the ${mb(max)} MB that can be transcribed. Split the recording (say, 20 minutes each) and attach the parts one by one.`), { size_mb: mb(n) })

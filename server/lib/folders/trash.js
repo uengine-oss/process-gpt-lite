@@ -79,18 +79,18 @@ async function tx(fn) {
 
 // Why this folder may not go to the trash now (null: it may) — said to its owner as it is
 export async function whyNotTrash(folder, role) {
-  if (!folder) return L('폴더를 찾지 못했어요.', "I couldn't find that folder.")
-  if (role !== 'owner') return L('폴더는 소유자만 지울 수 있어요.', 'Only an owner of the folder can delete it.')
-  if (folder.kind === 'skill') return L('스킬 폴더는 여기서 지우지 않아요 — 스킬은 스킬 화면에서 관리해요.', "A skill's folder isn't deleted here — skills are managed on their own screen.")
+  if (!folder) return L('지식을 찾지 못했어요.', "I couldn't find that knowledge.")
+  if (role !== 'owner') return L('지식은 소유자만 지울 수 있어요.', 'Only an owner of the knowledge can delete it.')
+  if (folder.kind === 'skill') return L('스킬은 여기서 지우지 않아요 — 스킬 화면에서 관리해요.', "A skill's folder isn't deleted here — skills are managed on their own screen.")
   // (a project's own folder goes to the trash with its project — lib/roomTrash.js, folders/projectFolder.js)
-  if (folder.settings?.project) return L('프로젝트의 폴더는 프로젝트와 함께 지워요 — 프로젝트를 휴지통으로 보내 주세요.', "A project's folder is deleted with its project — move the project to the trash.")
-  if (folder.settings?.local_chat) return L('채팅의 「내 PC」 에이전트가 일하는 내 폴더라 지우지 않아요.', 'This is your own folder the "My PC" agents of the chat work in, so it is not deleted.')
+  if (folder.settings?.project) return L('프로젝트의 지식은 프로젝트와 함께 지워요 — 프로젝트를 휴지통으로 보내 주세요.', "A project's knowledge is deleted with its project — move the project to the trash.")
+  if (folder.settings?.local_chat) return L('채팅의 「내 PC」 에이전트가 일하는 내 지식이라 지우지 않아요.', 'This is your own knowledge the "My PC" agents of the chat work in, so it is not deleted.')
   const insts = (folder.settings?.work?.instances || []).map(String)
   if (insts.length) {
     // (when the process's state cannot be read, the folder is not let go: it may still be working in it)
     const [r] = await q(`select count(*)::int as n from bpm_proc_inst where proc_inst_id = any($1) and status::text in ('RUNNING', 'NEW') and not coalesce(is_deleted, false)`, [insts]).catch(() => [null])
-    if (!r) return L('이 작업 폴더의 업무가 끝났는지 확인하지 못했어요 — 잠시 뒤 다시 해 주세요.', "Couldn't check whether this work folder's process is done — please try again in a moment.")
-    if (r.n) return L('진행 중인 업무의 작업 폴더예요 — 업무가 끝난 뒤에 지울 수 있어요.', 'This is the work folder of a process still under way — it can be deleted once the work is done.')
+    if (!r) return L('이 작업 지식의 업무가 끝났는지 확인하지 못했어요 — 잠시 뒤 다시 해 주세요.', "Couldn't check whether this work knowledge's process is done — please try again in a moment.")
+    if (r.n) return L('진행 중인 업무의 작업 지식이에요 — 업무가 끝난 뒤에 지울 수 있어요.', 'This is the work knowledge of a process still under way — it can be deleted once the work is done.')
   }
   const [m] = await q(`select count(*)::int as n from pro_folder_integrations where folder_id=$1 and status in ('running','conflicted','resolving')`, [folder.id])
   if (m?.n) return L('일괄 반영이 진행 중이에요 — 끝내거나 그만둔 뒤에 지울 수 있어요.', 'A merge is under way in this folder — finish or stop it first.')
@@ -103,7 +103,7 @@ export async function whyNotTrash(folder, role) {
     return L(`작업본이 열려 있는 변형이 있어요 — ${who}. 작업본을 돌려놓은 뒤에 지울 수 있어요.`, `A variation's working copy is out — ${who}. Put it back first.`)
   }
   const [w] = await q(`select count(*)::int as n from pro_folder_variations v where v.folder_id=$1 and coalesce(v.source, '{}'::jsonb) ? 'template' and v.status in ('open','ready','conflicted')`, [folder.id])
-  if (w?.n) return L(`이 템플릿으로 시작한 프로젝트 ${w.n}개가 이 폴더에서 일하고 있어요 — 다른 사람의 작업이라 지우지 않아요.`, `${w.n} project(s) started from this template still work in it — that is other people's work, so it is not deleted.`)
+  if (w?.n) return L(`이 템플릿으로 시작한 프로젝트 ${w.n}개가 이 지식에서 일하고 있어요 — 다른 사람의 작업이라 지우지 않아요.`, `${w.n} project(s) started from this template still work in it — that is other people's work, so it is not deleted.`)
   return null
 }
 
@@ -122,7 +122,7 @@ export async function trashWarnings(folder, me) {
   }
   if (vs.length > 4) out.push(L(`그 밖에 ${vs.length - 4}명의 변형도 함께 가요.`, `Variations of ${vs.length - 4} more go with it too.`))
   const [c] = await q(`select count(*)::int as n from pro_messages where kind='file' and content->'copyGone'->>'why'='filed' and content->'filing'->'filed'->>'folderId'=$1`, [String(folder.id)]).catch(() => [null])
-  if (c?.n) out.push(L(`채팅에서 이 폴더로 정리한 파일 카드 ${c.n}개는 카드의 사본을 되살려 두어 그대로 열려요.`, `${c.n} chat file card(s) filed into this folder get their own copy back, so they keep opening.`))
+  if (c?.n) out.push(L(`채팅에서 이 지식으로 정리한 파일 카드 ${c.n}개는 카드의 사본을 되살려 두어 그대로 열려요.`, `${c.n} chat file card(s) filed into this knowledge get their own copy back, so they keep opening.`))
   return out
 }
 
@@ -137,7 +137,7 @@ export async function trashFolder(folder, user, role, { now = Date.now() } = {})
   const at = new Date(now).toISOString()
   const done = await tx(async (tq) => {
     const [f] = await tq('select * from pro_folders where id=$1 and tenant_id=$2 for update', [folder.id, T()])
-    if (!f || isTrashed(f)) throw err(404, L('폴더를 찾지 못했어요.', "I couldn't find that folder."))
+    if (!f || isTrashed(f)) throw err(404, L('지식을 찾지 못했어요.', "I couldn't find that knowledge."))
     const members = await tq(`delete from pro_folder_members where folder_id=$1 returning principal_type, principal_id, role, added_by, created_at`, [f.id])
     const mark = { at, by: String(user.id), name: String(user.name || user.email || ''), members }
     const [row] = await tq(`update pro_folders set settings = coalesce(settings, '{}'::jsonb) || jsonb_build_object('trash', $2::jsonb) where id=$1 returning *`, [f.id, JSON.stringify(mark)])
@@ -203,20 +203,27 @@ export async function keepFiledCards(folder) {
 // (the trash's mark keeps them), the blob the filing named, as a private copy (a signed address) → {url, path} | null (not in the trash,
 // not theirs, no such content)
 export async function filedFromTrash(filed, user) {
+  const at = await filedBlobFromTrash(filed, user)
+  if (!at) return null
+  const pub = await S.publishBlob(at.folder, at.path, at.blob, { private: true })
+  return { url: pub.url, path: at.path }
+}
+// the same content where it is — the trashed folder's git object, for the same people (a download reads it there: lib/fileCards.js
+// cardSource) → {folder, repo, blob, path}, or null
+export async function filedBlobFromTrash(filed, user) {
   if (!UUID.test(String(filed?.folderId || '')) || !SHA.test(String(filed?.blob || '')) || !user?.id) return null
   const [f] = await q('select * from pro_folders where id=$1 and tenant_id=$2', [filed.folderId, T()])
   if (!isTrashed(f)) return null
   if (!(f.settings.trash.members || []).some((m) => m.principal_type === 'user' && String(m.principal_id) === String(user.id))) return null
   if ((await G.git(f.repo_path, ['cat-file', '-t', filed.blob], { check: false })).trim() !== 'blob') return null
   const p = S.safeRel(filed.path || `file.${path.extname(String(filed.path || '')).slice(1) || 'bin'}`)
-  const pub = await S.publishBlob(f, p, filed.blob, { private: true })
-  return { url: pub.url, path: p }
+  return { folder: f, repo: f.repo_path, blob: filed.blob, path: p }
 }
 
 // a trashed folder of this tenant by id, for one of its owners — else 404 (whether it is there is said to its owners only)
 export async function trashedFor(id, user) {
   const [f] = UUID.test(String(id || '')) ? await q('select * from pro_folders where id=$1 and tenant_id=$2', [id, T()]) : []
-  if (!f || !isTrashed(f) || !ownerOf(f, user)) throw err(404, L('휴지통에서 그 폴더를 찾지 못했어요.', "That folder isn't in your trash."))
+  if (!f || !isTrashed(f) || !ownerOf(f, user)) throw err(404, L('휴지통에서 그 지식을 찾지 못했어요.', "That knowledge isn't in your trash."))
   return f
 }
 
@@ -254,11 +261,11 @@ export async function restoreFolder(id, user) {
   await repositoryBack(f0)
   const out = await tx(async (tq) => {
     const [f] = await tq('select * from pro_folders where id=$1 and tenant_id=$2 for update', [f0.id, T()])
-    if (!f || !isTrashed(f) || !ownerOf(f, user)) throw err(404, L('휴지통에서 그 폴더를 찾지 못했어요.', "That folder isn't in your trash."))
+    if (!f || !isTrashed(f) || !ownerOf(f, user)) throw err(404, L('휴지통에서 그 지식을 찾지 못했어요.', "That knowledge isn't in your trash."))
     if (purgingNow(f)) throw purgingRefusal()
     if (f.kind === 'linked') {
       const [other] = await tq(`select name from pro_folders f where tenant_id=$1 and repo_path=$2 and id<>$3 and ${LIVE('f')}`, [T(), f.repo_path, f.id])
-      if (other) throw err(409, L(`이 저장소가 「${other.name}」 폴더로 다시 연결돼 있어 되살리지 않았어요.`, `This repository is linked again as "${other.name}", so it was not brought back.`), 'trash_taken')
+      if (other) throw err(409, L(`이 저장소가 「${other.name}」 지식으로 다시 연결돼 있어 되살리지 않았어요.`, `This repository is linked again as "${other.name}", so it was not brought back.`), 'trash_taken')
     }
     let name = f.name
     const taken = async (n) => (await tq(`select 1 from pro_folders f where tenant_id=$1 and name=$2 and id<>$3 and ${LIVE('f')}`, [T(), n, f.id])).length > 0
@@ -282,7 +289,7 @@ const purgingRefusal = () => err(409, L('영구 삭제 중이라 되살릴 수 �
 // — refused (a linked folder's repository, which this server only points at, must be there as it is)
 async function repositoryBack(f) {
   if (await fs.lstat(f.repo_path).catch(() => null)) return
-  const missing = () => err(409, L('이 폴더의 저장소를 찾지 못해 되살리지 않았어요.', "This folder's repository can't be found, so it was not brought back."), 'trash_repository')
+  const missing = () => err(409, L('이 지식의 저장소를 찾지 못해 되살리지 않았어요.', "This knowledge's repository can't be found, so it was not brought back."), 'trash_repository')
   if (f.kind === 'linked' || !insideRoot(f.repo_path)) throw missing()
   const tombs = (await fs.readdir(tombRoot()).catch(() => [])).map((n) => ({ n, t: tombOf(n) })).filter((x) => x.t?.id === String(f.id).toLowerCase()).sort((a, b) => b.t.at - a.t.at)
   for (const { n } of tombs) {
@@ -367,8 +374,10 @@ async function keysUnder(bucket, prefix) {
   return (await q(`select name from storage.objects where bucket_id=$1 and starts_with(name, $2) order by name`, [bucket, prefix])).map((r) => r.name)
 }
 // which of these keys something names — the whole key (an address holds it, a private card or a share keeps it), as it is or
-// percent-encoded, anywhere in a message, a share or a place storageCopies.js SCANS reads → Set of keys
-export async function namedKeys(keys) {
+// percent-encoded, anywhere in a message, a share or a place storageCopies.js SCANS reads → Set of keys. except {thread, paths}: that room's file
+// cards of those project-folder paths are not looked at (an archived project's cards of files its Drive copy holds — lib/driveSync.js: they
+// open the Drive copy now). Every other message — that room's cards of files deleted before, too — still keeps what it names.
+export async function namedKeys(keys, { except = null } = {}) {
   const named = new Set()
   if (!keys.length) return named
   const { SCANS } = await import('../storageCopies.js')
@@ -381,7 +390,9 @@ export async function namedKeys(keys) {
     for (const k of part) for (const n of new Set([k, encodeURIComponent(k)])) names.set(n, [...(names.get(n) || []), k])
     const re = [...names.keys()].map(esc).join('|')
     const note = (text) => { for (const [n, ks] of names) if (String(text).includes(n)) ks.forEach((k) => named.add(k)) }
-    for (const r of await q(`select content::text as t from pro_messages where content::text ~ $1`, [re])) note(r.t)
+    for (const r of await (except?.thread ? q(`select content::text as t from pro_messages where content::text ~ $1
+        and not (thread_id = $2::uuid and kind = 'file' and content->'projectFile'->>'path' = any($3::text[]))`, [re, except.thread, except.paths || []])
+      : q(`select content::text as t from pro_messages where content::text ~ $1`, [re]))) note(r.t)
     if (tables.has('pro_shares')) for (const r of await q(`select object_key as t from pro_shares where object_key ~ $1`, [re])) note(r.t)
     for (const [table, column] of SCANS) {
       if (!tables.has(table) || (column && !columns.has(`${table}.${column}`))) continue
@@ -391,11 +402,11 @@ export async function namedKeys(keys) {
   }
   return named
 }
-export async function dropStored(f, { lenient = false } = {}) {
+export async function dropStored(f, { lenient = false, except = null } = {}) {
   let removed = 0, kept = 0, left = 0
   for (const [bucket, prefix] of [['files', `pgpt-pro/folders/${f.id}/`], [PS.BUCKET, `${PS.folderDir({ tenant: f.tenant_id, folderId: f.id })}/`]]) {
     const all = await keysUnder(bucket, prefix)
-    const named = await namedKeys(all)
+    const named = await namedKeys(all, { except })
     if (named.size) console.log(`[folders trash] ${f.tenant_id}/${f.slug}: ${named.size} copy(ies) in ${bucket} kept — something still names them`)
     kept += named.size
     const keys = all.filter((k) => !named.has(k))
@@ -465,7 +476,7 @@ export async function purge(id, { cutoff = null, sweep = false } = {}) {
     // what its cards still need may be in it, and nothing proves it is gone)
     await repositoryBack(marked).catch((e) => {
       if (e.code !== 'trash_repository') throw e
-      throw err(409, L('이 폴더의 저장소를 찾지 못해 영구 삭제하지 않았어요 — 폴더는 휴지통에 그대로예요.', "This folder's repository can't be found, so it was not deleted for good — it is still in the trash."), 'trash_repository')
+      throw err(409, L('이 지식의 저장소를 찾지 못해 영구 삭제하지 않았어요 — 지식은 휴지통에 그대로예요.', "This knowledge's repository can't be found, so it was not deleted for good — it is still in the trash."), 'trash_repository')
     })
     await keepFiledCards(marked)
     stored = await dropStored(marked, { lenient: (Number(marked.settings.trash.tries) || 0) >= PURGE_TRIES })
@@ -521,8 +532,8 @@ export async function purgeNow(id, user, confirm, { wait = 5000 } = {}) {
       if (e.status) throw e
       console.warn('[folders trash] purge', String(e.message).slice(0, 160))
       // (a chat file card whose only source is this folder could not get its own copy: the folder waits for it, never goes without it)
-      if (e.cards) throw err(503, L('채팅 파일 카드의 사본을 먼저 저장해야 하는데 저장소가 받지 않아 지우지 않았어요 — 폴더는 휴지통에 그대로예요. 잠시 뒤 다시 해 주세요.', "A chat file card's own copy has to be saved first and storage did not take it, so the folder was not deleted — it is still in the trash. Please try again in a moment."), 'trash_cards')
-      throw err(503, L('저장소의 사본을 정리하지 못해 지우지 않았어요 — 폴더는 휴지통에 그대로예요. 잠시 뒤 다시 해 주세요.', "The folder's copies in storage couldn't be cleared, so it was not deleted — it is still in the trash. Please try again in a moment."))
+      if (e.cards) throw err(503, L('채팅 파일 카드의 사본을 먼저 저장해야 하는데 저장소가 받지 않아 지우지 않았어요 — 지식은 휴지통에 그대로예요. 잠시 뒤 다시 해 주세요.', "A chat file card's own copy has to be saved first and storage did not take it, so the knowledge was not deleted — it is still in the trash. Please try again in a moment."), 'trash_cards')
+      throw err(503, L('저장소의 사본을 정리하지 못해 지우지 않았어요 — 지식은 휴지통에 그대로예요. 잠시 뒤 다시 해 주세요.', "The knowledge's copies in storage couldn't be cleared, so it was not deleted — it is still in the trash. Please try again in a moment."))
     }
   }, { wait })
   if (out.busy) throw err(409, L('휴지통을 정리하는 중이에요 — 잠시 뒤 다시 해 주세요.', 'The trash is being cleared right now — please try again in a moment.'), 'trash_busy')
@@ -597,12 +608,12 @@ const parentsOf = (p) => { const out = []; for (let i = p.indexOf('/'); i > 0; i
 // Refused: a linked folder's files, the folder's .gitattributes, a reference slot or a folder holding one, a path that is not there.
 // → {commit, path, kind, files}
 export async function trashPath(folder, user, rel) {
-  if (folder.kind === 'linked') throw err(400, L('연결형 폴더의 파일은 지울 수 없어요.', "Files of a linked folder can't be deleted."))
+  if (folder.kind === 'linked') throw err(400, L('연결형 지식의 파일은 지울 수 없어요.', "Files of a linked knowledge can't be deleted."))
   const p = S.safeRel(String(rel ?? '').replace(/\/+$/, ''))
-  if (p === '.gitattributes') throw err(400, L('.gitattributes 는 지우지 않아요 — 폴더의 속성은 서버가 정해요.', "The .gitattributes isn't deleted — the server keeps the folder's attributes."))
+  if (p === '.gitattributes') throw err(400, L('.gitattributes 는 지우지 않아요 — 지식의 속성은 서버가 정해요.', "The .gitattributes isn't deleted — the server keeps the knowledge's attributes."))
   try { await REFS.assertWritable(folder, p) } catch (e) {
     const holds = (await REFS.rowsOf(folder.id).catch(() => [])).some((r) => nfc(r.slot).startsWith(`${nfc(p)}/`))
-    if (holds) throw err(409, L('이 폴더 안에 참조 자리가 있어요 — 참조를 먼저 뺀 뒤에 지워 주세요.', 'A reference slot is inside this folder — remove the reference first.'), 'ref_inside')
+    if (holds) throw err(409, L('이 지식 안에 참조 자리가 있어요 — 참조를 먼저 뺀 뒤에 지워 주세요.', 'A reference slot is inside this knowledge — remove the reference first.'), 'ref_inside')
     throw e
   }
   await assertNoLink(folder.repo_path, p)
@@ -693,7 +704,7 @@ async function itemOf(folder, sha, { now = Date.now() } = {}) {
   const parent = String(parents || '').split(' ')[0]
   if (!p || !SHA.test(parent) || !['file', 'dir'].includes(kind)) throw none()
   const { days } = TRASH()
-  if (expired(at, now, days)) throw err(410, L('휴지통에 둔 날이 지나 목록에서 빠졌어요 — 폴더 이력에는 남아 있어요.', 'It has been in the trash past its days and left the list — the folder\'s history still has it.'))
+  if (expired(at, now, days)) throw err(410, L('휴지통에 둔 날이 지나 목록에서 빠졌어요 — 지식 이력에는 남아 있어요.', 'It has been in the trash past its days and left the list — the knowledge\'s history still has it.'))
   // (restored already: a restore commit of the trash identity naming it)
   const backs = (await G.git(repo, ['log', folder.default_branch, '--format=%x1e%ce%x00%B', `--grep=^${TR.from}: ${sha}$`], { check: false })).split('\x1e').filter((x) => x.trim())
   if (backs.some((rec) => { const [c, b] = rec.split('\0'); return c === TRASH_COMMITTER.email && trailersOf(b)[TR.from] === String(sha) })) throw err(409, L('이미 되살렸어요.', 'It has been restored already.'), 'restored')
@@ -756,7 +767,7 @@ async function unwrite(repo, to) {
 // go into the index and onto the disk first, the commit last; when a step fails the index and the disk are as they were (nothing half done).
 // → {commit, path (where it was), to (where it is now), beside, kind, files}
 export async function restoreItem(folder, user, sha) {
-  if (folder.kind === 'linked') throw err(400, L('연결형 폴더에는 되살리지 않아요.', "Nothing is restored into a linked folder."))
+  if (folder.kind === 'linked') throw err(400, L('연결형 지식에는 되살리지 않아요.', "Nothing is restored into a linked knowledge."))
   return S.serial(folder.id, async () => {
     const it = await itemOf(folder, sha)
     const repo = folder.repo_path

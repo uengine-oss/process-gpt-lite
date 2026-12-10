@@ -9,7 +9,7 @@ import { config } from '../config.js'
 import { q, admin } from './supa.js'
 import { publish, extOf, editable } from './office.js'
 import { workspaceHostPath } from './missions.js'
-import { fetchRoomFile } from './roomStore.js'
+import { fetchRoomFile, roomPrefix } from './roomStore.js'
 import { updateMessage } from './store.js'
 import { privateOwnerOf } from './privateStore.js'
 import { L } from './lang.js'
@@ -30,27 +30,40 @@ async function publishPlain(userId, buf, name) {
 const err = (status, message) => Object.assign(new Error(message), { status })
 const MAX = 50 * 1024 * 1024
 
-// Which file card this person may open or save: a private card that names its person (a mail's or a Gmail attachment, a page a browser task
-// printed — lib/privateStore.js privateOwnerOf) only by that person, while they are in its room (its owner, or an accepted member of a
-// project shared with others — lib/projectMembers.js); any other card by its room's owner, as always → the card's row, or null
+// Which file cards this person may open or save: a private card that names its person (a mail's or a Gmail attachment, a page a browser
+// task printed — lib/privateStore.js privateOwnerOf) only by that person, while they are in its room (its owner, or an accepted member of a
+// project shared with others — lib/projectMembers.js); any other card by its room's owner, as always. Many at once (the files of a room the
+// person downloads together — lib/artifactsZip.js): one query for the cards, the project's people asked once a room → Map(id → the card's
+// row) of the ones this person may open, the others left out. cardFor is the same rule for one card.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export async function cardsFor(user, msgIds = []) {
+  const out = new Map()
+  const ids = [...new Set((msgIds || []).map((x) => String(x || '').toLowerCase()).filter((x) => UUID.test(x)))]
+  if (!user?.id || !ids.length) return out
+  const rows = await q(`select m.*, t.user_id::text as room_owner from pro_messages m join pro_threads t on t.id=m.thread_id
+                        where m.id = any($1::uuid[]) and m.kind='file'`, [ids])
+  const rooms = new Map()
+  const inRoom = (threadId) => {
+    if (!rooms.has(threadId)) rooms.set(threadId, import('./projectMembers.js').then((PM) => PM.projectFor(user.id, threadId)).then((x) => !!x, () => false))
+    return rooms.get(threadId)
+  }
+  for (const m of rows) {
+    const { room_owner: owner, ...row } = m
+    const mine = String(owner) === String(user.id)
+    const person = row.content?.private?.key ? privateOwnerOf(row.content) : null
+    let ok
+    // (a card of a file in a project's folder: every person of the project opens it — read where it is, with their own access to that folder)
+    if (!person && row.content?.projectFile && !mine) ok = await inRoom(String(row.thread_id))
+    else if (!person) ok = mine
+    else if (person !== String(user.id).toLowerCase()) ok = false
+    else ok = mine || (await inRoom(String(row.thread_id)))
+    if (ok) out.set(String(row.id).toLowerCase(), row)
+  }
+  return out
+}
 export async function cardFor(user, msgId) {
   if (!user?.id || !UUID.test(String(msgId || ''))) return null
-  const [m] = await q(`select m.*, t.user_id::text as room_owner from pro_messages m join pro_threads t on t.id=m.thread_id
-                       where m.id=$1 and m.kind='file'`, [msgId])
-  if (!m) return null
-  const { room_owner: owner, ...row } = m
-  const person = row.content?.private?.key ? privateOwnerOf(row.content) : null
-  // (a card of a file in a project's folder: every person of the project opens it — read where it is, with their own access to that folder)
-  if (!person && row.content?.projectFile && String(owner) !== String(user.id)) {
-    const PM = await import('./projectMembers.js')
-    return (await PM.projectFor(user.id, row.thread_id).catch(() => null)) ? row : null
-  }
-  if (!person) return String(owner) === String(user.id) ? row : null
-  if (person !== String(user.id).toLowerCase()) return null
-  if (String(owner) === String(user.id)) return row
-  const PM = await import('./projectMembers.js')
-  return (await PM.projectFor(user.id, row.thread_id).catch(() => null)) ? row : null
+  return (await cardsFor(user, [msgId])).get(String(msgId).toLowerCase()) || null
 }
 
 export async function openFileCard(user, msgId) {
@@ -60,13 +73,16 @@ export async function openFileCard(user, msgId) {
   // a file of a project's folder: what that path holds now on its line (spec chat-artifacts 「프로젝트의 산출물은 프로젝트 폴더의 파일이다」); gone
   // from there — deleted, renamed —: the card's own copy as before, saying so (opened: the page does not ask again)
   if (c.projectFile?.slug) {
+    // (an archived project — lib/driveSync.js: its Drive copy, read only, for the project's people)
+    const archived = await (await import('./driveSync.js')).openArchived(user, m, c)
+    if (archived) return { ...c, ...archived }
     const now = await projectFileNow(user, m, c)
     if (now) return now
     // (the card's own copy only: not the folder it kept from an earlier opening — that line is gone, or no longer this person's to edit)
     if (c.url) return { ...c, folder: undefined, opened: true, projectGone: true }
     const old = await workspaceOpen(user, m, c).catch(() => null)
     if (old) return { ...old, folder: undefined, opened: true, projectGone: true }
-    throw err(410, L('이 파일은 프로젝트 폴더에서 지워졌어요(또는 옮겨졌어요).', 'This file was deleted from the project folder (or moved).'))
+    throw err(410, L('이 파일은 프로젝트 지식에서 지워졌어요(또는 옮겨졌어요).', 'This file was deleted from the project knowledge (or moved).'))
   }
   if (c.url) return c
   // (a card whose own copy went once a shared folder held the same content — lib/storageCopies.js: that content from the folder, with this
@@ -82,11 +98,11 @@ export async function openFileCard(user, msgId) {
     let folder
     try { ({ folder } = await S.access(filed.slug, user, 'viewer')) } catch (e) {
       throw err(e.status === 403 ? 403 : 410, e.status === 403
-        ? L(`이 파일은 폴더 「${filed.name || filed.slug}」에 있어요. 그 폴더의 구성원만 열 수 있어요.`, `This file is in the folder "${filed.name || filed.slug}". Only its members can open it.`)
-        : L(`폴더 「${filed.name || filed.slug}」를 찾지 못했어요.`, `The folder "${filed.name || filed.slug}" can't be found.`))
+        ? L(`이 파일은 지식 「${filed.name || filed.slug}」에 있어요. 그 지식의 구성원만 열 수 있어요.`, `This file is in the knowledge "${filed.name || filed.slug}". Only its members can open it.`)
+        : L(`지식 「${filed.name || filed.slug}」를 찾지 못했어요.`, `The knowledge "${filed.name || filed.slug}" can't be found.`))
     }
     const at = folder.id === filed.folderId ? (await G.lsTree(folder.repo_path, folder.default_branch)).find((x) => x.sha === filed.blob) : null
-    if (!at) throw err(410, L(`폴더 「${filed.name || filed.slug}」에 이 파일이 더 이상 없어요.`, `This file is no longer in the folder "${filed.name || filed.slug}".`))
+    if (!at) throw err(410, L(`지식 「${filed.name || filed.slug}」에 이 파일이 더 이상 없어요.`, `This file is no longer in the knowledge "${filed.name || filed.slug}".`))
     const pub = await S.publishBlob(folder, at.path, filed.blob, { private: await S.privateRef(folder, folder.default_branch).catch(() => false) })
     return { ...c, url: pub.url, fromFolder: { slug: folder.slug, name: folder.name, path: at.path },
       folder: { slug: folder.slug, name: folder.name, path: at.path, sha: filed.blob, editable: false } }
@@ -103,6 +119,23 @@ export async function openFileCard(user, msgId) {
 // place only for the project's owner, on main of its own folder (the card's save commits there — index.js POST /api/messages/:id/file).
 // → the card's content with a fresh url, or null (not there any more)
 async function projectFileNow(user, m, c) {
+  const at = await projectFileAt(user, m, c)
+  if (!at) return null
+  const { folder, role, file, main, v, pf } = at
+  // (a variation's line is named by its id — S.privateRef reads main, a commit or a variation id: a workspace's is published privately)
+  const S = await import('./folders/service.js')
+  const priv = !main ? await S.privateRef(folder, v.id).catch(() => true) : false
+  const pub = await S.publishBlob(folder, file.path, file.sha, { private: priv })
+  const editable = main && S.projectOf(folder) === String(m.thread_id) && role === 'owner'
+  const where = { slug: folder.slug, name: folder.name, path: file.path, sha: file.sha, editable }
+  // (the owner's edit in place saves to main from what the card holds — index.js POST /api/messages/:id/file — so the card keeps where it
+  // stands now; nobody else's opening writes it)
+  if (editable) await q(`update pro_messages set content = content || jsonb_build_object('folder', $2::jsonb) where id=$1`, [m.id, where]).catch((e) => console.warn('[file-cards] keep folder', e.message))
+  return { ...c, url: pub.url, opened: true, fromFolder: { slug: folder.slug, name: folder.name, path: file.path, line: main ? 'main' : pf.line }, folder: where }
+}
+// Where that path is now (the lines in that order, with this person's own access — 404 for anyone not of the project): {folder, role, file:
+// {path, sha}, main, v, pf}, or null (not there any more). Opening publishes it (above); a download reads it where it is (cardSource).
+async function projectFileAt(user, m, c) {
   const pf = c.projectFile
   const S = await import('./folders/service.js')
   const G = await import('./folders/git.js')
@@ -113,20 +146,51 @@ async function projectFileNow(user, m, c) {
   const branch = v && String(v.folder_id) === String(folder.id) && S.visibleTo(v, user) && (await G.branchExists(folder.repo_path, v.branch)) ? v.branch : null
   const refs = (pf.line === 'main' ? [folder.default_branch, branch] : [branch, folder.default_branch]).filter(Boolean)
   for (const ref of refs) {
-    const at = (await G.lsTree(folder.repo_path, ref)).find((x) => x.path === pf.path)
-    if (!at) continue
-    const main = ref === folder.default_branch
-    // (a variation's line is named by its id — S.privateRef reads main, a commit or a variation id: a workspace's is published privately)
-    const priv = !main ? await S.privateRef(folder, v.id).catch(() => true) : false
-    const pub = await S.publishBlob(folder, at.path, at.sha, { private: priv })
-    const editable = main && S.projectOf(folder) === String(m.thread_id) && role === 'owner'
-    const where = { slug: folder.slug, name: folder.name, path: at.path, sha: at.sha, editable }
-    // (the owner's edit in place saves to main from what the card holds — index.js POST /api/messages/:id/file — so the card keeps where it
-    // stands now; nobody else's opening writes it)
-    if (editable) await q(`update pro_messages set content = content || jsonb_build_object('folder', $2::jsonb) where id=$1`, [m.id, where]).catch((e) => console.warn('[file-cards] keep folder', e.message))
-    return { ...c, url: pub.url, opened: true, fromFolder: { slug: folder.slug, name: folder.name, path: at.path, line: main ? 'main' : pf.line }, folder: where }
+    const file = (await G.lsTree(folder.repo_path, ref)).find((x) => x.path === pf.path)
+    if (file) return { folder, role, file, main: ref === folder.default_branch, v, pf }
   }
   return null
+}
+
+// Where a card's bytes are, nothing published for it (a download — lib/artifactsZip.js: 「내려받기 때문에 저장소에 사본이나 주소를 새로 만들지
+// 않는다」, change artifacts-download-all): the card a person may open (row — cardsFor), its content found the way openFileCard finds it, in
+// the same order — a project folder's file where its line has it now, else the card's own copy; a storage object (the card's address, a
+// private card's key); a shared folder's file for a card whose copy went once that folder held it (that person's access to the folder);
+// the workspace (on this machine) or the room's storage → {kind: 'git', repo, sha} | {kind: 'storage', bucket, key} | {kind: 'file', path},
+// or null (not readable now — gone, another site's address)
+export async function cardSource(user, row) {
+  const c = row?.content || {}
+  const P = await import('./privateStore.js')
+  if (c.projectFile?.slug) {
+    const at = await projectFileAt(user, row, c).catch(() => null)
+    if (at) return { kind: 'git', repo: at.folder.repo_path, sha: at.file.sha }
+  }
+  if (c.url) { const o = P.objectOfUrl(c.url); return o ? { kind: 'storage', ...o } : null }
+  const filed = c.copyGone?.why === 'filed' ? c.filing?.filed : null
+  if (filed?.slug && filed?.blob) {
+    const trashed = await (await import('./folders/trash.js')).filedBlobFromTrash(filed, user).catch(() => null)
+    if (trashed) return { kind: 'git', repo: trashed.repo, sha: trashed.blob }
+    const S = await import('./folders/service.js')
+    const G = await import('./folders/git.js')
+    const { folder } = await S.access(filed.slug, user, 'viewer').catch(() => ({}))
+    const at = folder && folder.id === filed.folderId ? (await G.lsTree(folder.repo_path, folder.default_branch)).find((x) => x.sha === filed.blob) : null
+    return at ? { kind: 'git', repo: folder.repo_path, sha: at.sha } : null
+  }
+  if (c.copyGone) return null
+  if (c.private?.key) return P.safeKey(c.private.key) ? { kind: 'storage', bucket: P.BUCKET, key: c.private.key } : null
+  const p = String(c.path || '')
+  if (!p.startsWith('/workspace/') || p.split('/').includes('..')) return null
+  const host = await workspaceHostPath(p).catch(() => null)
+  const root = await workspaceHostPath('/workspace').catch(() => null)
+  if (!host || !root) {
+    // the agent's pods are elsewhere: the room folder deepagents left in storage (lib/roomStore.js)
+    const key = roomPrefix(p)
+    return key && !/^skills\/[^/]+\/[^/]+$/.test(key) ? { kind: 'storage', bucket: 'files', key } : null
+  }
+  // (a link may not lead outside the workspace)
+  const [real, realRoot] = await Promise.all([fs.realpath(host), fs.realpath(root)]).catch(() => [])
+  if (!real || (real !== realRoot && !real.startsWith(realRoot + path.sep))) return null
+  return { kind: 'file', path: real }
 }
 
 // a file the agent left in its workspace: published for this person (a document the editor's way), the card keeps the link

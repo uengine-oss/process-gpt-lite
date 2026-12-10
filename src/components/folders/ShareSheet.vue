@@ -17,7 +17,7 @@ const err = ref('')
 const owner = computed(() => props.folder.role === 'owner')
 onMounted(async () => { people.value = await F.people().catch(() => []) })
 const others = computed(() => people.value.filter((p) => !members.value.some((m) => m.id === String(p.id))))
-const ROLE_HELP = { owner: '구성원·폴더 관리', editor: 'main 편집·반영', runner: '변형 만들기·에이전트 실행', viewer: '보기·내려받기' }
+const ROLE_HELP = { owner: '구성원·지식 관리', editor: 'main 편집·반영', runner: '변형 만들기·에이전트 실행', viewer: '보기·내려받기' }
 
 async function setRole(m, r) {
   err.value = ''
@@ -60,7 +60,7 @@ async function invite() {
             <select v-model="role" class="sel"><option v-for="(t, k) in roleLabel" :key="k" :value="k">{{ t }}</option></select>
             <button class="dark-btn" :disabled="!add" @click="invite">초대</button>
           </div>
-          <p class="fine">권한은 보기 ⊂ 실행 ⊂ 편집 ⊂ 소유 순이에요. 구성원이 아니면 폴더도, 검색 결과도, 에이전트 도구에서도 보이지 않아요.</p>
+          <p class="fine">권한은 보기 ⊂ 실행 ⊂ 편집 ⊂ 소유 순이에요. 구성원이 아니면 지식도, 검색 결과도, 에이전트 도구에서도 보이지 않아요.</p>
         </template>
         <p v-if="err" class="bad">{{ err }}</p>
       </div>

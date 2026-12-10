@@ -110,16 +110,16 @@ const head = computed(() => (mode.value === 'request' ? '병합 요청' : confli
             <p v-else-if="canMerge">맡은 폴더 밖에서 바꾼 파일이 {{ outsideN }}개 있어요. 「병합」은 맡은 폴더만 받아서, 이대로는 할 수 없어요.<template v-if="canWiden"> 함께 병합하려면 「범위 밖까지 병합」을 고르세요.</template></p>
             <p v-else>맡은 폴더 밖에서 바꾼 파일이 {{ outsideN }}개 있어요. 병합하는 사람이 고르면 함께 병합돼요.<template v-if="!canRevert"> 작업본을 만든 사람이 되돌릴 수도 있어요.</template></p>
             <ul><li v-for="o in data.outside" :key="o" data-no-i18n>{{ o }}</li></ul>
-            <p v-if="data.outsideNever?.length" class="never" data-test="fork-review-outside-never">폴더의 속성 파일(<span data-no-i18n>{{ data.outsideNever.join(', ') }}</span>)은 함께 병합하지 않아요. 먼저 되돌려야 병합할 수 있어요.</p>
+            <p v-if="data.outsideNever?.length" class="never" data-test="fork-review-outside-never">지식의 속성 파일(<span data-no-i18n>{{ data.outsideNever.join(', ') }}</span>)은 함께 병합하지 않아요. 먼저 되돌려야 병합할 수 있어요.</p>
             <button v-if="canRevert" class="no press" :disabled="!!busy" data-test="fork-revert-outside" @click="doRevert"><Icon name="undo" :size="14" /> {{ busy === 'revert-outside' ? '되돌리는 중…' : '범위 밖 변경 되돌리기' }}</button>
           </div>
           <!-- 「범위 밖까지 병합…」, asked once more: the paths that go into the project folder with the folder's changes -->
           <div v-if="wide && canWiden" class="warn outside confirm" role="alertdialog" aria-label="범위 밖까지 병합" data-test="fork-merge-outside-confirm">
-            <p><b>맡은 폴더(<span data-no-i18n>「{{ data.scope }}/」</span>) 밖의 변경 {{ outsideN }}개도 프로젝트 폴더에 들어가요</b></p>
+            <p><b>맡은 폴더(<span data-no-i18n>「{{ data.scope }}/」</span>) 밖의 변경 {{ outsideN }}개도 프로젝트 지식에 들어가요</b></p>
             <ul><li v-for="o in data.outside" :key="o" data-no-i18n>{{ o }}</li></ul>
             <p class="small">병합하면 누가 몇 개를 함께 병합했는지 방에 남아요.</p>
           </div>
-          <p v-if="conflicted" class="warn" data-test="fork-review-conflict">같은 파일을 서로 다르게 고쳤어요 — 파일마다 남길 쪽을 골라 주세요 · 프로젝트 폴더는 아직 그대로예요</p>
+          <p v-if="conflicted" class="warn" data-test="fork-review-conflict">같은 파일을 서로 다르게 고쳤어요 — 파일마다 남길 쪽을 골라 주세요 · 프로젝트 지식은 아직 그대로예요</p>
 
           <p class="cap">{{ conflicted ? `충돌 파일 ${data.conflicts.length}개` : `바뀐 파일 ${data.changes.length}개` }}<template v-if="!conflicted && data.behind"> · 프로젝트는 그 뒤로 {{ data.behind }}번 바뀌었어요</template></p>
           <p v-if="!conflicted && !data.changes.length" class="empty" data-test="fork-review-nothing">아직 바뀐 것이 없어요</p>

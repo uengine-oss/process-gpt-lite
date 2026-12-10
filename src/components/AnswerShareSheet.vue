@@ -261,7 +261,7 @@ function toFork() { const m = msg.value; close(); if (m) app.forkSheet = { threa
             <span class="ic"><Icon name="plus" :size="18" /></span><span class="mt"><b>이 프로젝트에 사람 초대</b><small>답 하나가 아니라 프로젝트에 함께하도록 초대해요</small></span><Icon name="chevron" :size="14" />
           </button>
           <button v-if="canFork" class="mi press" role="menuitem" data-test="answer-share-fork" @click="toFork">
-            <span class="ic"><Icon name="branch" :size="18" /></span><span class="mt"><b>여기서 포크하기</b><small>프로젝트 폴더의 지금 내용으로 내 작업본을 만들어 따로 일해요 · 병합 요청으로 합쳐요</small></span><Icon name="chevron" :size="14" />
+            <span class="ic"><Icon name="branch" :size="18" /></span><span class="mt"><b>여기서 포크하기</b><small>프로젝트 지식의 지금 내용으로 내 작업본을 만들어 따로 일해요 · 병합 요청으로 합쳐요</small></span><Icon name="chevron" :size="14" />
           </button>
           <button v-if="shareOut" class="mi press" role="menuitem" data-test="answer-share-apps" :disabled="outBusy" @click="sendOut">
             <span class="ic"><Icon :name="outDone ? 'check' : 'share'" :size="18" /></span>

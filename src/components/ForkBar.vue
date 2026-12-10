@@ -67,7 +67,7 @@ async function act(a) {
       const n = (await app.revertOutside(...ids)).reverted || 0
       said.value = n ? `맡은 폴더 밖의 변경 ${n}개를 되돌렸어요 · 이제 맡은 폴더만 병합돼요` : '맡은 폴더 밖에 되돌릴 변경이 없어요'
     }
-    if (a.key === 'abort') { app.forkUpdated(ids[0], await api(`/threads/${ids[0]}/forks/${ids[1]}/abort`, { method: 'POST' })); said.value = '병합을 그만두었어요 · 프로젝트 폴더는 그대로예요' }
+    if (a.key === 'abort') { app.forkUpdated(ids[0], await api(`/threads/${ids[0]}/forks/${ids[1]}/abort`, { method: 'POST' })); said.value = '병합을 그만두었어요 · 프로젝트 지식은 그대로예요' }
   } catch (e) { err.value = e.message || '하지 못했어요. 다시 눌러 주세요.' } finally { busy.value = false }
 }
 </script>
@@ -115,12 +115,12 @@ async function act(a) {
     <button v-if="rows.open.length || rows.done.length" class="pill press" data-testid="fork-list-pill" :aria-expanded="open" @click="open = !open">
       <Icon name="branch" :size="15" /> 작업본 {{ rows.open.length }}개
     </button>
-    <button v-if="canFork" class="pill press" data-testid="fork-start" title="프로젝트 폴더의 지금 내용으로 내 작업본을 만들어요" @click="startFork">
+    <button v-if="canFork" class="pill press" data-testid="fork-start" title="프로젝트 지식의 지금 내용으로 내 작업본을 만들어요" @click="startFork">
       <Icon name="plus" :size="15" /> 포크하기
     </button>
     <Transition name="fade">
       <div v-if="open" class="panel glass" data-testid="fork-panel" @click.stop>
-        <p class="cap">이 프로젝트의 작업본 · 병합하기 전까지 프로젝트 폴더는 그대로예요</p>
+        <p class="cap">이 프로젝트의 작업본 · 병합하기 전까지 프로젝트 지식은 그대로예요</p>
         <button v-for="f in rows.open" :key="f.id" class="row press" data-testid="fork-row" :data-fork="f.id" @click="go(f)">
           <PersonAvatar :id="f.user?.id" :name="f.user?.name" size="sm" />
           <span class="t"><b data-no-i18n>{{ f.title }}</b><small data-no-i18n>{{ whose(f) }}</small></span>

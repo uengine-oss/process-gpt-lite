@@ -27,6 +27,7 @@ import { taskDefinition } from './taskdef.js'
 import { checkpointsOf } from './checkpoints.js'
 import { procGraph, unfold, parallelPair, skippedOf, triggerOf, agentId, actId, getCase, ORCH } from './run.js'
 import { ORCH as LOCAL_ORCH } from '../localAgents/agents.js'
+import { L } from '../lang.js'
 import { laneFor, laneRoleOf, stepPlan, freezeLanes, isLaneDriven, keepLanes, modeOfKind } from './lanes.js'
 
 const T = () => config.tenantId
@@ -554,8 +555,8 @@ export async function setPin(me, caseId, pin) {
 // settings stay as they are. Both engines: a snapshot case's open items of that role and its instance's role binding change too.
 export async function setBinding(me, caseId, { role, userId } = {}) {
   const c = await getCase(caseId)
-  const { isAdmin } = await import('./service.js')
-  if (String(c.started_by) !== String(me.id) && !(await isAdmin(me).catch(() => false))) throw err(403, '이 건을 맡은 사람이나 관리자만 바꿀 수 있어요.')
+  // (the one check of every act on a case — runmode.js controlOf: its owner or an administrator)
+  if (!(await (await import('./runmode.js')).controlOf(me, c).catch(() => null))) throw err(403, L('이 건을 맡은 사람이나 관리자만 바꿀 수 있어요.', 'Only the person who owns this case or an administrator can change this.'))
   if (c.status !== 'running') throw err(409, '진행 중인 건만 맡는 사람을 바꿀 수 있어요.')
   const B = await import('./bindings.js')
   const { roleKey } = await import('../team.js')

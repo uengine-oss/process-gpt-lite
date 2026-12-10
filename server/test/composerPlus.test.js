@@ -73,11 +73,11 @@ test('CPL-U-03 곳마다 「+」 메뉴 = 그 곳에 있던 단추들(칩 → �
 
 test('CPL-U-04 메뉴 모양: 순서는 에이전트 변경 · 파일 첨부 · 폴더 · 패널 등록, 이름은 사용자 말 그대로', () => {
   const at = (name) => menuOf(PLACES.find((x) => x.name === name))
-  assert.deepEqual(at('채팅').map((i) => i.label), ['에이전트 변경', '파일 첨부', '폴더 붙이기', '패널 등록'])
+  assert.deepEqual(at('채팅').map((i) => i.label), ['에이전트 변경', '파일 첨부', '지식 붙이기', '패널 등록'])
   // the user's photo: a project room — no 패널 등록 (panels are made in 채팅)
-  assert.deepEqual(at('프로젝트(폴더 없음 · 참고 폴더)').map((i) => i.label), ['에이전트 변경', '파일 첨부', '폴더 붙이기'])
+  assert.deepEqual(at('프로젝트(폴더 없음 · 참고 폴더)').map((i) => i.label), ['에이전트 변경', '파일 첨부', '지식 붙이기'])
   assert.deepEqual(at('프로젝트(자기 폴더에서 일함)').map((i) => i.label), ['에이전트 변경', '파일 첨부'])
-  assert.deepEqual(at('새 프로젝트').map((i) => i.label), ['파일 첨부', '폴더 고르기'])
+  assert.deepEqual(at('새 프로젝트').map((i) => i.label), ['파일 첨부', '지식 고르기'])
   assert.deepEqual(at('인스턴스 화면').map((i) => i.label), ['파일 첨부'])
   assert.deepEqual(at('열린 앱 위 입력창(overlay)').map((i) => i.label), ['파일 첨부'])
   // making a panel: nothing in the menu — no + (the box asks for the panel's description; 취소 is its own button)

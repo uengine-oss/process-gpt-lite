@@ -154,6 +154,56 @@ export function pileRoom(place, { keyboard = false } = {}) {
   return Math.round(place.bottom + place.size + PILE_EXTRA)
 }
 
+// The open pile's box on a tablet or a computer (2026-12-10 change artifact-popup-taller — 녹화 「여기 공간이 좀 남잖아 · 공간이 스크롤을
+// 만들 필요 없이 · 이 공간까지 사실 위에 여기까지도 덮어버려도 괜찮아」 — spec chat-artifacts 「좁으면 입력창을 가리지 않는 더미」): its
+// bottom stays where it was (over the pile); it may reach up to BOX_AIR under the top of what is visible, over the top bar (a layer opened
+// for a moment) — under the window's own buttons where it reaches across them (the installed app with Chrome's title bar hidden, the
+// desktop app: bars). Its columns: four as before; when its files do not fit that high, one more at a time while the room left of the
+// pile holds it (BOX_EDGE in from the chat's left edge), at most BOX_COLS_MAX — the tiles keep their size (BOX_CELL: a column of the
+// 420px box); past that the box scrolls inside, its 「N개 · 모두 공유」 line kept at its top. A phone, or a phone held sideways (a short
+// window), keeps its box as it was: small → null. What it is given is measured (components/ArtifactStack.vue), in the page's CSS px:
+//   top    the top of what is visible (the chat's top, the visual viewport's)    bottom  the box's bottom
+//   left   the chat's left edge                                                  right   the box's right edge
+//   viewW  the window's width        bars   {left, right, height} — the window's buttons over the page's top (src/appWindow.js), or null
+//   groups [{n, label}] — the files of each folder's group, label: a name row over them (labelH high)
+//   rowH   the tallest tile's cell   headH  the rest of the box (its padding, the principles, milestones, people, the 「N개」 line)
+//   padX · gapX · gapY  the box's side padding and the grid's gaps, as its CSS has them
+// → {cols, width, maxH, fits}: how many columns, how wide, how high it may grow, whether everything fits without scrolling
+export const BOX_COLS = 4
+export const BOX_COLS_MAX = 6
+export const BOX_AIR = 8
+export const BOX_EDGE = 16
+export const BOX_CELL = 93
+export const boxWidth = (cols, { padX = 24, gapX = 8 } = {}) => padX + cols * BOX_CELL + (cols - 1) * gapX
+// how far down the box's top keeps, as wide as it is: under the window's buttons on a side it reaches across
+export function boxTop({ top = 0, right = 0, width = 0, viewW = 0, bars = null } = {}) {
+  const across = !!bars && bars.height > 0 && ((bars.left > 0 && right - width < bars.left) || (bars.right > 0 && right > viewW - bars.right))
+  return Math.max(top, across ? bars.height : 0) + BOX_AIR
+}
+export function boxFit({ top = 0, bottom = 0, left = 0, right = 0, viewW = 0, bars = null, groups = [], rowH = 0, labelH = 0, headH = 0,
+  padX = 24, gapX = 8, gapY = 12, small = false } = {}) {
+  if (small) return null
+  const widthOf = (c) => boxWidth(c, { padX, gapX })
+  let most = BOX_COLS
+  while (most < BOX_COLS_MAX && widthOf(most + 1) <= right - left - BOX_EDGE) most++
+  const maxOf = (c) => Math.max(0, Math.floor(bottom - boxTop({ top, right, width: widthOf(c), viewW, bars })))
+  const heightOf = (c) => {
+    let rows = 0
+    let h = headH
+    for (const g of groups) {
+      if (g.label) { h += labelH; rows++ }
+      const r = Math.ceil((Number(g.n) || 0) / c)
+      h += r * rowH
+      rows += r
+    }
+    return h + Math.max(0, rows - 1) * gapY
+  }
+  const fitsAt = (c) => heightOf(c) <= maxOf(c) + 0.5
+  let cols = BOX_COLS
+  while (cols < most && !fitsAt(cols)) cols++
+  return { cols, width: widthOf(cols), maxH: maxOf(cols), fits: fitsAt(cols) }
+}
+
 // the list folded to its rail: this browser only; a private window that refuses storage just forgets
 export const FOLD_KEY = 'pgl-artifact-list'
 const store = (s) => { try { return s === undefined ? globalThis.localStorage : s } catch { return null } }

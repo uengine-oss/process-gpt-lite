@@ -268,6 +268,9 @@ function closeInstance() {
 }
 watch(() => route.fullPath, syncRoute)
 provide('closeInstance', closeInstance)
+// a search's find bar (spec chat-search — components/FindBar.vue) goes when the person goes to another room or leaves these pages
+watch(() => app.activeId, (id) => { if (app.find?.shown && id !== app.find.threadId) app.closeFind() })
+onBeforeUnmount(() => app.closeFind())
 
 // a browser notification clicked (src/browserNotify.js): the room, the instance page or the card's own place
 // (「답장」 on a room's notification: that room with its composer focused — public/sw.js; the AI's question: where it asks)

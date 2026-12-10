@@ -21,7 +21,7 @@ import SkillDeps from '../SkillDeps.vue'
 import { folders as F } from '../../foldersApi.js'
 import { planOf, leftCount, shapesIn, sendPlan } from '../../folderDrop.js'
 import { GROUP, reasonText, fmtBytes } from '../../desktopFolders.js'
-import { skillsIn, filesOf, PROBLEM } from '../../skillFind.js'
+import { skillsIn, filesOf, problemText } from '../../skillFind.js'
 import { useApp } from '../../stores/app.js'
 
 const props = defineProps({
@@ -117,7 +117,7 @@ const skillName = (s) => String(skillNames.value[s.dir] ?? s.name ?? '').trim()
 const isTaken = (s) => known.value.has(skillName(s)) || results.value[s.dir]?.code === 'name_taken'
 let firstLook = true
 watch(() => plan.value.up, async (up) => {
-  const list = await skillsIn(up)
+  const list = await skillsIn(up, props.rules.limits)
   found.value = list
   if (firstLook) {
     firstLook = false
@@ -153,7 +153,7 @@ async function registerPicked(only = null, replace = false) {
   for (const s of found.value.filter((x) => (only !== null ? x.dir === only : pick.value.has(x.dir)) && canSkill(x))) {
     const files = filesOf(plan.value.up, s.dir)
     try {
-      const r = await F.skillImport(files, { name: skillNames.value[s.dir] ?? null, share: shareSkill.value, companyOk: shareSkill.value && companyOk.value, replace, needs: missingOf(s.dir) })
+      const r = await F.skillImport(files, { name: skillNames.value[s.dir] ?? null, share: shareSkill.value, companyOk: shareSkill.value && companyOk.value, replace, needs: missingOf(s.dir) }, { limits: props.rules.limits })
       out[s.dir] = { ok: true, out: r }
     } catch (e) { out[s.dir] = { error: e.message, code: e.code, canReplace: !!e.canReplace } }
     results.value = { ...out }
@@ -179,8 +179,9 @@ async function goSkills(replaceDir = null) {
   try {
     const out = await registerPicked(replaceDir, replaceDir !== null)
     const failed = Object.values(out).filter((x) => !x.ok)
-    // (all registered: the sheet's work is done · a refusal, or new content made a variation to look at: it stays to say so)
-    if (!failed.length && !Object.values(out).some((x) => x.out?.replaced)) emit('skills', { results: out, names: skillWords(out) })
+    // (all registered: the sheet's work is done · a refusal, new content made a variation to look at, or a share the agent server did not
+    // take: it stays to say so)
+    if (!failed.length && !Object.values(out).some((x) => x.out?.replaced || x.out?.shareError)) emit('skills', { results: out, names: skillWords(out) })
   } finally { busy.value = '' }
 }
 
@@ -239,10 +240,10 @@ function close() { if (busy.value) return stop(); emit('close') }
 
 <template>
   <div class="veil" data-test="drop-sheet" :data-mode="mode" @click.self="!busy && close()">
-    <div class="box glass" role="dialog" :aria-label="skill ? '스킬로 등록' : isNew ? '새 폴더로 올리기' : '폴더 올리기'">
+    <div class="box glass" role="dialog" :aria-label="skill ? '스킬로 등록' : isNew ? '새 지식으로 올리기' : '폴더 올리기'">
       <header class="hd">
         <FIcon :name="skill ? 'kit' : 'upload'" :size="19" />
-        <b class="ttl">{{ skill ? '스킬로 등록' : isNew ? '새 폴더로 올리기' : '폴더 올리기' }}<template v-if="base"> — <span data-no-i18n>{{ base }}</span></template></b>
+        <b class="ttl">{{ skill ? '스킬로 등록' : isNew ? '새 지식으로 올리기' : '폴더 올리기' }}<template v-if="base"> — <span data-no-i18n>{{ base }}</span></template></b>
         <span class="sp" />
         <button class="ic press" title="닫기" :disabled="!!busy" @click="close()"><Icon name="close" :size="16" /></button>
       </header>
@@ -265,7 +266,7 @@ function close() { if (busy.value) return stop(); emit('close') }
             <p><b>SKILL.md 가 있어야 스킬이 돼요</b> — 이 폴더에는 SKILL.md 가 없어요. 스킬 폴더의 맨 위(또는 하위 폴더마다)에 front matter(name · description)가 있는 SKILL.md 를 두세요.</p>
             <button type="button" class="tb press" data-test="drop-skill-chat" @click="toChat">채팅으로 만들기</button>
           </div>
-          <p v-else-if="!skill && skillOnly" class="fine" data-test="drop-skill-note">이 폴더 자체가 스킬이에요 — 「스킬로 등록」하면 스킬 폴더만 만들고, 일반 폴더는 따로 만들지 않아요</p>
+          <p v-else-if="!skill && skillOnly" class="fine" data-test="drop-skill-note">이 폴더 자체가 스킬이에요 — 「스킬로 등록」하면 스킬만 만들고, 지식은 따로 만들지 않아요</p>
           <p v-else-if="!skill" class="fine" data-test="drop-skill-note">이 폴더에 스킬 {{ found.length }}개가 있어요 — 체크한 스킬은 올린 뒤 바로 등록해요{{ otherSkills ? ` · 체크하지 않은 ${otherSkills}개는 올린 뒤 등록할지 물어볼게요` : '' }}</p>
           <div v-for="s in found" :key="s.dir" class="skl" data-test="drop-skill" :data-dir="s.dir" :data-name="s.name">
             <label class="skt">
@@ -276,13 +277,14 @@ function close() { if (busy.value) return stop(); emit('close') }
             <p v-if="s.description" class="skd" data-no-i18n>{{ s.description }}</p>
             <small v-if="s.scripts.length" class="skw" data-test="drop-skill-scripts">스크립트 · 실행 파일 {{ s.scripts.length }}개 — <span data-no-i18n>{{ s.scripts.slice(0, 4).join(', ') }}</span>{{ s.scripts.length > 4 ? ' …' : '' }} · 이 스킬을 쓰는 에이전트가 실행할 수 있어요</small>
             <small v-if="s.runs.length" class="skw" data-test="drop-skill-runs">자동으로 실행하는 설정(front matter) — <span data-no-i18n>{{ s.runs.join(', ') }}</span></small>
-            <small v-if="s.problem" class="skb" data-test="drop-skill-problem" :data-problem="s.problem">{{ PROBLEM[s.problem] }}</small>
+            <small v-if="s.problem" class="skb" data-test="drop-skill-problem" :data-problem="s.problem">{{ problemText(s.problem, rules.limits) }}</small>
             <div v-if="!results[s.dir]?.ok && (isTaken(s) || s.problem === 'bad_name')" class="sktk" data-test="drop-skill-taken">
               <small v-if="isTaken(s)">같은 이름의 스킬이 이미 있어요 — 덮어쓰지 않아요</small>
               <input v-model="skillNames[s.dir]" class="fld sm" maxlength="64" :placeholder="'다른 이름 (예: ' + (s.name || 'my-skill') + '-2)'" data-test="drop-skill-rename" @input="togglePick(s, !!String(skillNames[s.dir] || '').trim())" />
               <button v-if="results[s.dir]?.canReplace && (skill || skillOnly)" type="button" class="tb press" data-test="drop-skill-replace" :disabled="!!busy" @click="goSkills(s.dir)">새 내용으로 바꾸기(변형 → 반영)</button>
             </div>
             <small v-if="results[s.dir]?.error && results[s.dir]?.code !== 'name_taken'" class="skb" data-test="drop-skill-error">{{ results[s.dir].error }}</small>
+            <small v-if="results[s.dir]?.out?.shareError" class="skb" data-test="drop-skill-share-error">{{ results[s.dir].out.shareError }}</small>
             <button v-if="results[s.dir]?.ok && results[s.dir].out.replaced" type="button" class="link" data-test="drop-skill-variation" @click="emit('close'); router.push(`/folders/${results[s.dir].out.slug}/v/${results[s.dir].out.variation}`)">변형에서 보고 반영하기 →</button>
             <SkillDeps v-if="pick.has(s.dir) && !results[s.dir]?.ok" :deps="deps[s.dir] || null" :checked="pickedNames" @check="pickByName" @away="emit('close')" />
           </div>
@@ -331,7 +333,7 @@ function close() { if (busy.value) return stop(); emit('close') }
           <div v-if="pc === 'ready'" class="ways" role="radiogroup" data-test="drop-ways">
             <label class="way" :class="{ on: way === 'once' }" data-test="drop-way-once">
               <input v-model="way" type="radio" value="once" :disabled="!!busy" />
-              <span><b>한 번 올리기</b><small>지금 있는 파일을 새 폴더에 올려요. 내 PC 의 폴더와는 연결하지 않아요.</small></span>
+              <span><b>한 번 올리기</b><small>지금 있는 파일을 새 지식에 올려요. 내 PC 의 폴더와는 연결하지 않아요.</small></span>
             </label>
             <label class="way" :class="{ on: way === 'pc' }" data-test="drop-way-pc">
               <input v-model="way" type="radio" value="pc" :disabled="!!busy" />

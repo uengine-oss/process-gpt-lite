@@ -171,7 +171,7 @@ export function followState(card, mail, F = FOLLOW_DEFAULTS) {
 
 // where the result of an agent action stays, in words (the action's `says`)
 export const whereOf = (card) => (card?.source?.inst?.instId
-  ? L(`프로세스 「${card.source.inst.name || '진행 중인 일'}」의 대화와 작업 폴더`, `the conversation and work folder of the process "${card.source.inst.name || 'the running work'}"`)
+  ? L(`프로세스 「${card.source.inst.name || '진행 중인 일'}」의 대화와 작업 지식`, `the conversation and work knowledge of the process "${card.source.inst.name || 'the running work'}"`)
   : L('채팅의 새 대화', 'a new conversation in the chat'))
 // (what the sheet and the chat show — the sender's name cut to NAME_CHARS; never the agent's task line: taskVars)
 export const companyOf = (who) => {

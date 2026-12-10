@@ -514,13 +514,17 @@ try {
 
   // ---- adopt (routes/ontology.js POST /ontology/processes/status — SET … RETURN, the reason in the ledger) ----
   await run('adopt', async () => {
-    const r = await call(boss, 'POST', '/ontology/processes/status', { key: KEY, status: 'adopted', name: '견적 요청 처리', reason: '점검 경고를 보고 채택', warnings: 2 })
+    // (the server walks the pre-adoption check on every 「자동」 request — one with no ack at all is told to refresh when it warns)
+    const old = await call(boss, 'POST', '/ontology/processes/status', { key: KEY, status: 'adopted', name: '다른 이름', warnings: 0 })
+    const seen = old.status === 409 ? old.body?.warnings : 0
+    check('no ack: checked anyway (409 refresh with its count, or 200 when it does not warn)', (old.status === 409 && old.body?.check === 'refresh' && seen > 0) || old.status === 200, JSON.stringify(old.body))
+    const r = old.status === 200 ? old : await call(boss, 'POST', '/ontology/processes/status', { key: KEY, status: 'adopted', name: '다른 이름', reason: '점검 경고를 보고 채택', warnings: seen, ack: true })
     check('POST status 200 · adopted', r.status === 200 && r.body?.status === 'adopted' && r.body?.key === KEY, JSON.stringify(r.body))
     const g = await graphDump()
     const b = g.processes.find((x) => x.key === KEY)
     check('the graph says adopted, owner the admin', b?.status === 'adopted' && b?.owner === boss.email, JSON.stringify(b))
     const [led] = await q(`select facts from pro_policy_decisions where tenant_id=$1 and action_kind='ontology.promote' order by created_at desc limit 1`, [TENANT]).catch(() => q(`select facts from pro_policy_decisions where tenant_id=$1 and action_kind='ontology.promote' limit 1`, [TENANT]))
-    check('ledger keeps reason · warnings', led?.facts?.reason === '점검 경고를 보고 채택' && led?.facts?.warnings === 2, JSON.stringify(led?.facts))
+    check("ledger keeps the reason and the server's count", old.status === 200 || (led?.facts?.reason === '점검 경고를 보고 채택' && led?.facts?.warnings === seen), JSON.stringify(led?.facts))
     const missing = await call(boss, 'POST', '/ontology/processes/status', { key: 'said:nope', status: 'adopted' })
     check('a process not there → 404', missing.status === 404)
     const sim = await call(ha, 'POST', pathOf(KEY, 'simulate'), { amount: 12_000_000 })

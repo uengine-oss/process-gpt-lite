@@ -5,6 +5,7 @@
 // 앱에서는 「이 PC 에서 작업」이 기본), 작업본이 이 PC 에 있으면 폴더 열기 · 터미널 열기 · 지금 올리기 · 돌려놓기(PcSeatBar).
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
+import { useTeam } from '../../stores/team.js'
 import Icon from '../Icon.vue'
 import FIcon from './FIcon.vue'
 import Avatar from './Avatar.vue'
@@ -15,11 +16,13 @@ import ProposeSheet from './ProposeSheet.vue'
 import SeatPill from './SeatPill.vue'
 import SeatSheet from './SeatSheet.vue'
 import PcSeatBar from './PcSeatBar.vue'
+import HandoverIntentCard from '../HandoverIntentCard.vue'
 import { bridge as seatBridge, inDesktop, pcSeatOf, refreshPcSeats } from '../../desktopSeats.js'
 import { folders as F, rawUrl, keptUrl, whoOf, holderName, statusLabel, sourceLabel, ago, prLabel } from '../../foldersApi.js'
 import { kindOf, kindLabel, baseName, dirName, lineDiff, highlight, viewOf } from './fileKind.js'
 
 const props = defineProps({ slug: String, vid: String })
+const team = useTeam()
 const emit = defineEmits(['preview'])
 const router = useRouter()
 const v = ref(null)
@@ -49,7 +52,16 @@ async function load({ quiet = false } = {}) {
 }
 onMounted(() => { load(); if (seatBridge()) refreshPcSeats() })
 watch(() => props.vid, () => { sel.value = ''; load() })
-let poll = setInterval(() => { if ((v.value?.status === 'open' || review.value?.verification?.status === 'running') && !handing.value && !merging.value) load({ quiet: true }) }, 4000)
+// 넘겨받은 일의 「이렇게 할까요?」(server lib/handoverIntent.js — handed to me with a line of what to do next): the card as it is now — its live
+// state comes from the team store when it changes there (the handover room's card), else from this page's own reads
+const intent = computed(() => {
+  const d = v.value?.handoverIntent
+  if (!d) return null
+  const live = (team.suggestions[d.threadId] || []).find((x) => x.id === d.id) || d
+  if (live.hidden) return null
+  return { id: live.id, ...(live.intent || d.intent), state: live.state, canStart: live.canStart, threadId: live.threadId }
+})
+let poll = setInterval(() => { if ((v.value?.status === 'open' || review.value?.verification?.status === 'running' || intent.value?.state === 'running') && !handing.value && !merging.value) load({ quiet: true }) }, 4000)
 // how long a running verification has been at it (it stops by itself after 20 minutes)
 const tick = ref(Date.now())
 const clock = setInterval(() => { tick.value = Date.now() }, 30000)
@@ -215,6 +227,8 @@ function merged(r) { merging.value = false; load(); if (r?.status === 'done') sa
         <button v-if="live && rank(role) >= 2" class="ib press" title="버리기" :disabled="seatElsewhere" @click="discard"><Icon name="trash" :size="16" /></button>
       </div>
 
+      <!-- 넘겨받은 일: 준 사람이 적은 다음 할 일을 읽은 「이렇게 할까요?」 — 받은 사람에게만(서버가 정함) -->
+      <HandoverIntentCard v-if="intent" class="hicv" :card="intent" @update="load({ quiet: true })" />
       <!-- the working copy is on this very computer (the desktop app's): its folder, a terminal, upload now, give it back -->
       <PcSeatBar v-if="live && (here || pcBusy)" class="pcbar" :vid="vid" @say="say" @busy="(b) => (pcBusy = b)" @released="load" />
       <!-- the working copy is elsewhere: read only here, and who to ask (variation seats) -->
@@ -241,7 +255,7 @@ function merged(r) { merging.value = false; load(); if (r?.status === 'done') sa
         <span class="sbt"><b>따로 남긴 파일</b><small>작업본을 치울 때 git 이 싣지 않는 파일(.gitignore 대상 · 안쪽 저장소 · 저장하지 못한 것)을 서버에 따로 남겨 두었어요. 보관 기간이 지나면 지워져요.</small></span>
         <span class="kl">
           <a v-for="k in v.kept" :key="k.id" class="tb press" :class="{ off: !k.canGet }" data-test="seat-kept-get" :href="k.canGet ? keptUrl(slug, vid, k.id) : undefined"
-            :title="k.canGet ? '' : '그 작업본을 가졌던 사람과 폴더 소유자만 내려받아요'" download @click="getKept($event, k)">{{ ago(k.at) }}<template v-if="k.count > 0"> · {{ k.count }}개</template><template v-if="k.why === 'unsaved'"> · 저장 못 함</template> · {{ daysLeft(k.until) }}일 남음</a>
+            :title="k.canGet ? '' : '그 작업본을 가졌던 사람과 지식 소유자만 내려받아요'" download @click="getKept($event, k)">{{ ago(k.at) }}<template v-if="k.count > 0"> · {{ k.count }}개</template><template v-if="k.why === 'unsaved'"> · 저장 못 함</template> · {{ daysLeft(k.until) }}일 남음</a>
         </span>
       </div>
 
@@ -354,6 +368,8 @@ function merged(r) { merging.value = false; load(); if (r?.status === 'done') sa
 </template>
 
 <style scoped>
+/* 넘겨받은 일의 카드: 머리 아래, 작업본 줄 위 */
+.hicv { margin: 10px 0 4px; max-width: 560px; }
 .own { flex: none; padding: 1px 6px; border-radius: 7px; font-size: 11px; font-weight: 600; }
 .own.out { background: rgba(26 143 76 / .13); color: #1a8f4c; }
 .own.tf { background: rgba(124 92 214 / .15); color: #6b4fc8; }

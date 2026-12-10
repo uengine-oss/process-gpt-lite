@@ -25,6 +25,7 @@ import * as G from './folders/git.js'
 import * as TPL from './folders/templates.js'
 import * as SE from './folders/seats.js'
 import * as PF from './folders/projectFolder.js'
+import * as HI from './handoverIntent.js'
 
 const T = () => config.tenantId
 const fail = (status, message, code) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) })
@@ -279,7 +280,7 @@ export async function offer(user, threadId, { path: asked = '', to = null, note 
   const toId = String(to?.id || to || '')
   if (!UUID.test(toId) || !ins.has(toId)) throw fail(400, L('맡을 사람은 이 프로젝트의 사람 가운데에서 골라 주세요.', 'Choose who takes it from the people of this project.'), 'to')
   if (toId === String(user.id)) throw fail(400, L('나에게는 맡길 수 없어요.', "You can't hand it to yourself."), 'to')
-  if (!(await folderThere(place.folder, path))) throw fail(404, L(`프로젝트 폴더에 「${path}/」 폴더가 없어요.`, `The project folder has no folder "${path}/".`), 'gone')
+  if (!(await folderThere(place.folder, path))) throw fail(404, L(`프로젝트 지식에 「${path}/」 폴더가 없어요.`, `The project knowledge has no folder "${path}/".`), 'gone')
   // (handed on from a folder this person holds now — its working copy still open: that handover is its parent)
   const parent = isOwner(thread, user) ? null : (await read(`select id, path from pro_project_handovers where thread_id=$1 and tenant_id=$2 and to_user=$3 and status='accepted' order by length(path) desc`, [thread.id, T(), user.id]))
     .find((h) => within(path, h.path) && holds.includes(h.path))?.id || null
@@ -343,7 +344,7 @@ export async function accept(user, threadId, hid) {
   if (asked.status === 'accepted' && asked.fork_id) return afterAccept(user, thread, asked)
   const place = await placeOf(thread)
   if (!place.folder) throw fail(409, PK.placeText(place.why), place.why)
-  if (!(await folderThere(place.folder, asked.path))) throw fail(409, L(`프로젝트 폴더에 「${asked.path}/」 폴더가 이제 없어요.`, `The project folder no longer has "${asked.path}/".`), 'gone')
+  if (!(await folderThere(place.folder, asked.path))) throw fail(409, L(`프로젝트 지식에 「${asked.path}/」 폴더가 이제 없어요.`, `The project knowledge no longer has "${asked.path}/".`), 'gone')
   let h = await move(asked, 'accept', { answered_at: new Date() })
   if (!h) {
     const now = await handoverRow(thread.id, hid)
@@ -364,6 +365,8 @@ export async function accept(user, threadId, hid) {
   if (!h2) return afterAccept(user, thread, await handoverRow(thread.id, hid), fork)
   await record(h2, 'accepted', { actor: user.id, fork: fork.id })
   await rewriteCard(user, h2, { conv: fork.conv, fork: String(fork.id) })
+  // the line that was asked, read for the receiver: 「이렇게 할까요?」 in the sub-room a few seconds later (lib/handoverIntent.js — never waited for)
+  HI.afterAccept(user, thread, h2, fork, { folder: place.folder })
   if (String(h2.from_user) !== String(user.id)) await tell(h2.from_user, thread, L(`${await nameOf(user.id) || user.name || ''} 님이 「${h2.path}/」 폴더를 맡았어요`, `${await nameOf(user.id) || user.name || ''} took the folder "${h2.path}/"`), h2.note || '')
   await PK.announce(user.id, thread.id)
   return afterAccept(user, thread, h2, fork)

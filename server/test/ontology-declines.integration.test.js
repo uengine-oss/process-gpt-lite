@@ -304,6 +304,6 @@ test('OD-I-06 「진행」도 서버가 지킨다 — 시작한 · 거절한 · 
   const sy = await person('김서연')
   assert.equal((await call(sy, '/ontology/cases', { proc: GEN.proc, entry: GEN.task, messageId: 'not-a-uuid' })).status, 400)
   const r4 = await call(sy, '/ontology/cases', { proc: GEN.proc, entry: GEN.task, messageId: s1 })
-  assert.notEqual(r4.status, 409, '남의 카드는 잡지 않는다(카드 없이 시작하는 것과 같다)')
+  assert.equal(r4.status, 404, '남의 카드는 잡지 않고 건도 만들지 않는다(change case-control-authz — 그 카드의 요청은 그 사람의 것이 아니다)')
   assert.equal((await contentOf(s1)).caseId, 'case-started-1')
 })

@@ -282,10 +282,10 @@ test('F-PF-06 고른 공유 폴더에서 일하는 프로젝트는 포크하지 
     await TF.linkProject(me(SEO), t, shared)
     const r = await call(TAEO, 'POST', `/threads/${t.id}/forks`, { title: '작업' })
     assert.equal(r.status, 409)
-    assert.match(r.body.error, /공유 폴더/)
+    assert.match(r.body.error, /지식에서 일하는 프로젝트/)
     const l = await call(SEO, 'GET', `/threads/${t.id}/forks`)
     assert.equal(l.body.can.fork, false)
-    assert.match(l.body.can.why, /공유 폴더/)
+    assert.match(l.body.can.why, /지식에서 일하는 프로젝트/)
     // 예전 프로젝트(폴더 없음): 포크하면 전용 폴더가 생기고 그 위에서
     const old = await project(SEO, '예전 프로젝트', { members: [TAEO] })
     const r2 = await call(TAEO, 'POST', `/threads/${old.id}/forks`, { title: '예전 것 작업' })
@@ -313,7 +313,7 @@ test('F-PF-11 하위 방의 턴은 작업본에만 · 본 방의 턴도 작업�
   assert.equal(String(await S.readBlob(folder, v.id, '견적서.md')), '총액 1,200만원\n')
   const chip = (await msgs(t.id)).filter((m) => m.kind === 'chip').at(-1)
   assert.equal(chip.content.conv, row.conv)
-  assert.match(chip.content.text, /작업본에 담았어요 · 견적서\.md · 병합하기 전까지 프로젝트 폴더는 그대로예요/)
+  assert.match(chip.content.text, /작업본에 담았어요 · 견적서\.md · 병합하기 전까지 프로젝트 지식은 그대로예요/)
   const TF = await import('../lib/folders/threadFolders.js')
   assert.deepEqual(TF.projectFileOf(w, `${w.container}/견적서.md`), { folder: folder.id, slug: folder.slug, path: '견적서.md', line: 'fork', variation: String(v.id), fork: String(row.id) })
   // 본 방의 다음 턴: 프로젝트 폴더에 바로 — 작업본은 포크한 때 그대로
@@ -402,7 +402,7 @@ test('F-PF-24 · 25 · 27 버리기(만든 사람 · 주인만) · 버린 하위
     assert.equal((await S.variationById(row.variation_id)).status, 'discarded')
     assert.equal(await G.head(folder.repo_path, 'main'), mainBefore)
     const chip = (await msgs(t.id)).filter((m) => m.kind === 'chip' && m.content.conv === row.conv).at(-1)
-    assert.match(chip.content.text, /한서윤 님이 이 작업본을 버렸어요 · 프로젝트 폴더는 그대로예요/)
+    assert.match(chip.content.text, /한서윤 님이 이 작업본을 버렸어요 · 프로젝트 지식은 그대로예요/)
     assert.equal((await call(TAEO, 'POST', `/threads/${t.id}/forks/${row.id}/discard`)).status, 409, '두 번 버리지 않는다')
     // 버린 하위 방: 읽기만
     const { runTurn } = await import('../lib/agent.js')
@@ -814,5 +814,5 @@ test('F-PF-39 도구를 쓰지 않은 본 방의 턴은 방 저장소를 기다�
   h2.push('message', { type: 'token', content: '메모를 만들었어요.' }); h2.end()
   await p2
   assert.ok((await G.lsTree(folder.repo_path, 'main')).some((f) => f.path === 'memo-39.md'), '프로젝트 폴더에 들어갔다')
-  assert.ok((await msgs(t.id)).some((m) => m.kind === 'chip' && /프로젝트 폴더에 넣었어요 · memo-39\.md/.test(m.content.text || '')), '방에 알린다')
+  assert.ok((await msgs(t.id)).some((m) => m.kind === 'chip' && /프로젝트 지식에 넣었어요 · memo-39\.md/.test(m.content.text || '')), '방에 알린다')
 })

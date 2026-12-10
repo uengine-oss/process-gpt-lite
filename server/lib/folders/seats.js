@@ -824,7 +824,7 @@ export async function recall(folder, v, by, { why = '', role = null } = {}) {
       const name = (await namesOf([by.id], v)).get(String(by.id)) || by.name || ''
       await q(`insert into notifications (id, user_id, title, type, description, url, from_user_id, tenant_id) values (gen_random_uuid(),$1,$2,'seat_recall',$3,$4,$5,$6)`,
         [to, L(`${name} 님이 「${v.title}」 작업본을 돌려 달라고 해요`, `${name} asks for "${v.title}" back`),
-          L(`'${folder.name}' 폴더 · ${why ? `「${String(why).slice(0, 200)}」 · ` : ''}돌려놓으면 반영 · 인계를 이어 갈 수 있어요.`, `Folder '${folder.name}' · ${why ? `"${String(why).slice(0, 200)}" · ` : ''}give it back so the merge or handover can go on.`),
+          L(`'${folder.name}' 지식 · ${why ? `「${String(why).slice(0, 200)}」 · ` : ''}돌려놓으면 반영 · 인계를 이어 갈 수 있어요.`, `Knowledge '${folder.name}' · ${why ? `"${String(why).slice(0, 200)}" · ` : ''}give it back so the merge or handover can go on.`),
           `/folders/${folder.slug}/v/${v.id}`, by.email || null, T()]).catch((e) => console.warn('[seats] recall notice', e.message))
     })
     emit(to, 'notifications', {})
@@ -850,7 +850,7 @@ export async function take(folder, v, by, { role = null, epoch = null } = {}) {
     if (out.legacy) return out
     if (!out.ok) throw await refusal(out, folder, { me: by, role })
     if (out.prev?.place === 'server') {
-      try { await clearServer(folder, out.v, out.prev, { reason: L('폴더 소유자가 작업본을 가져가 작업실을 닫았어요 — 고친 것은 저장했어요.', 'The folder owner took the working copy, so the workroom was closed — what was changed is saved.'), by: by.id }) }
+      try { await clearServer(folder, out.v, out.prev, { reason: L('지식 소유자가 작업본을 가져가 작업실을 닫았어요 — 고친 것은 저장했어요.', 'The knowledge owner took the working copy, so the workroom was closed — what was changed is saved.'), by: by.id }) }
       catch (e) { await putBack(v.id, out, e.message); throw e }
       await transition(v.id, (vv, seat) => (seat && Number(seat.epoch) === Number(out.epoch) ? { ok: true, next: null, bump: false, action: 'none' } : { ok: false, why: 'none' }))
     }
@@ -1099,7 +1099,7 @@ export async function keptZip(folder, v, id, { me = null, role = null, check = f
   const [r] = await q(`select id, at, by_user, note from pro_variation_seat_log where id=$1 and variation_id=$2 and action='kept'`, [String(id).replace(/\D/g, '') || 0, v.id])
   const p = r && keptPath(r)
   if (!p || !p.startsWith(S.keptRootOf() + path.sep) || !(await fsp.stat(p).catch(() => null))) throw keptGone()
-  if (!mayGetKept(r, v, { me, role })) throw err(403, L('그 작업본을 가졌던 사람과 폴더 소유자만 내려받을 수 있어요.', 'Only whoever had that working copy and the folder owner can download it.'))
+  if (!mayGetKept(r, v, { me, role })) throw err(403, L('그 작업본을 가졌던 사람과 지식 소유자만 내려받을 수 있어요.', 'Only whoever had that working copy and the knowledge owner can download it.'))
   const fileMb = keptFileMaxMb(), allMb = keptZipMaxMb(), filesMax = keptZipMaxFiles()
   const got = await keptFiles(p, { fileMax: fileMb * MB, allMax: allMb * MB, filesMax })
   if (got.many) {
@@ -1116,15 +1116,22 @@ export async function keptZip(folder, v, id, { me = null, role = null, check = f
   }
   if (zipping >= zipsAtOnce()) throw zipsBusy()
   if (check) return { ok: true, bytes: got.bytes, count: got.files.length }
-  // (the zip counts from here until it is over — read to the end, failed, or given up by the one downloading it — and its files are
-  // closed then; nothing is made before it is read)
+  const out = await zipOut(got.files.map((f) => ({ rel: f.rel, open: () => lazyFile(f.full, f.size) })))
+  return { stream: out, bytes: got.bytes, count: got.files.length, name: `${String(v.title || 'kept').replace(/[\\/:*?"<>|]/g, '_').slice(0, 60)}-kept.zip` }
+}
+// One zip streamed out of these files — [{rel (its path inside), open() → a Readable that reads only when read (lazyFile), store: kept as it
+// is (a format already compressed)}] — the kept files' zip above and a view's files (lib/artifactsZip.js, change artifacts-download-all): one
+// count of zips at once (PRO_KEPT_ZIPS_AT_ONCE — 409 busy past it). The zip counts from here until it is over — read to the end, failed, or
+// given up by the one downloading it — and its files are closed then (onClose too); nothing is made before it is read.
+export async function zipOut(files, { onClose = null } = {}) {
+  if (zipping >= zipsAtOnce()) throw zipsBusy()
   zipping++
-  let zip, files
+  let zip, streams
   try {
     const JSZip = (await import('jszip')).default
     zip = new JSZip()
-    files = got.files.map((f) => { const s = lazyFile(f.full, f.size); zip.file(f.rel, s); return s })
-  } catch (e) { zipping--; throw e }
+    streams = files.map((f) => { const s = f.open(); zip.file(f.rel, s, f.store ? { compression: 'STORE' } : {}); return s })
+  } catch (e) { zipping--; onClose?.(); throw e }
   let inner = null
   const out = new Readable({
     read() {
@@ -1136,13 +1143,19 @@ export async function keptZip(folder, v, id, { me = null, role = null, check = f
     },
     destroy(e, cb) {
       zipping--
+      onClose?.()
       inner?.pause()
-      for (const f of files) f.destroy()
+      for (const f of streams) f.destroy()
       cb(e)
     },
   })
-  return { stream: out, bytes: got.bytes, count: got.files.length, name: `${String(v.title || 'kept').replace(/[\\/:*?"<>|]/g, '_').slice(0, 60)}-kept.zip` }
+  return out
 }
+// the limits a zip is made within (the kept files' and a view's files' — the same settings): {fileMb, allMb, filesMax}; full: no more
+// zips at once on this server now
+export const zipLimits = () => ({ fileMb: keptFileMaxMb(), allMb: keptZipMaxMb(), filesMax: keptZipMaxFiles() })
+export const zipsFull = () => zipping >= zipsAtOnce()
+export { zipsBusy, lazyFile, mbText }
 let timer = null
 // (the second argument is kept for the callers of P0 — every sweep is the same now: a process that stopped is told by its silence)
 export function startSeatSweep(each, _opts = {}) {

@@ -7,6 +7,8 @@ import { useRouter } from 'vue-router'
 import { useTeam } from '../stores/team.js'
 import StepOutputs from './mining/StepOutputs.vue'
 import AccessDecide from './context/AccessDecide.vue'
+// 「자리 비운 동안 대신 답한 것」: each one, 열기 · 정정 보내기 (server lib/awayReply)
+import AwayBack from './team/AwayBack.vue'
 import { noticeText } from '../noticeText.js'
 import { useSwipeAway } from '../swipeAway.js'
 import { api } from '../api.js'
@@ -40,9 +42,9 @@ const { down, move, up } = sw
 const teamVerb = (title) => (/나를 언급했어요|\bmentioned you\b/.test(title || '') ? '멘션' : /공유했어요|\sshared\s/.test(title || '') ? '공유' : /님이 물어봤어요|\basked you something\b/.test(title || '') ? '질문' : '멘션')
 // the AI waiting on me (server lib/askPerson.js): what it waits for
 const ASK_VERB = { question: '질문', approval: '승인', login: '로그인', hands: '확인' }
-const verb = computed(() => props.n.type === 'alarm_strong' ? '강력 알람' : props.n.type === 'agenda' ? '약속' : props.n.type === 'agenda_trip' ? '출장 준비' : props.n.type === 'ai_ask' ? ASK_VERB[props.n.kind] || '질문' : props.n.type === 'project_invite' ? '초대' : props.n.type === 'project_fork' ? '작업본' : props.n.type === 'project_handover' ? '맡기기' : props.n.type === 'context_access' ? '참고 요청' : props.n.type === 'context_sensitive' ? '민감 제안' : String(props.n.type || '').startsWith('context_access') ? '공유' : props.n.type === 'agent_failed' || props.n.type === 'mission_failed' ? '실패' : props.n.type === 'mining' ? '추천' : props.n.type === 'improve' ? '제약' : props.n.type === 'meeting_action' ? '할 일' : props.n.type === 'ask_teammate' ? '팀원 답' : props.n.type === 'chat' ? '메시지' : (props.n.type === 'team' ? teamVerb(props.n.title) : props.n.type === 'mention' ? '요청' : props.n.type !== 'workitem' ? '알림' : props.n.choices ? '결정' : '입력'))
+const verb = computed(() => props.n.type === 'away_back' ? '자리 비움' : props.n.type === 'alarm_strong' ? '강력 알람' : props.n.type === 'agenda' ? '약속' : props.n.type === 'agenda_trip' ? '출장 준비' : props.n.type === 'ai_ask' ? ASK_VERB[props.n.kind] || '질문' : props.n.type === 'project_invite' ? '초대' : props.n.type === 'project_fork' ? '작업본' : props.n.type === 'project_handover' ? '맡기기' : props.n.type === 'context_access' ? '참고 요청' : props.n.type === 'context_sensitive' ? '민감 제안' : String(props.n.type || '').startsWith('context_access') ? '공유' : props.n.type === 'agent_failed' || props.n.type === 'mission_failed' ? '실패' : props.n.type === 'mining' ? '추천' : props.n.type === 'improve' ? '제약' : props.n.type === 'meeting_action' ? '할 일' : props.n.type === 'ask_teammate' ? '팀원 답' : props.n.type === 'chat' ? '메시지' : (props.n.type === 'team' ? teamVerb(props.n.title) : props.n.type === 'mention' ? '요청' : props.n.type !== 'workitem' ? '알림' : props.n.choices ? '결정' : '입력'))
 // process-gpt's own notification types share the table
-const kinds = { alarm_strong: '받을 때까지 울리는 알람', agenda: '약속 알림', agenda_trip: '약속 알림', ai_ask: 'Process GPT', context_access: '팀 맥락 공유', context_access_result: '팀 맥락 공유', context_access_digest: '팀 맥락 공유', context_sensitive: '팀 맥락 공유', agent_failed: '프로세스 에이전트 단계', mission_failed: '예약 실행 실패', mission: '예약 실행 결과', chat: 'process-gpt 채팅', handover: '업무 인계', merge_request: '변경 요청', mining: '프로세스 마이닝', improve: '프로세스 개선', folder_access: '폴더 권한 요청', mail_access: '메일 본문 요청', ask_teammate: '팀원에게 묻기', project_invite: '프로젝트 초대', project_member: '프로젝트 참여', project_fork: '프로젝트 작업본', project_handover: '폴더 맡기기', skill_fork: '스킬 내 fork' }
+const kinds = { away_back: '자리 비움 대신 답', alarm_strong: '받을 때까지 울리는 알람', agenda: '약속 알림', agenda_trip: '약속 알림', ai_ask: 'Process GPT', context_access: '팀 맥락 공유', context_access_result: '팀 맥락 공유', context_access_digest: '팀 맥락 공유', context_sensitive: '팀 맥락 공유', agent_failed: '프로세스 에이전트 단계', mission_failed: '예약 실행 실패', mission: '예약 실행 결과', chat: 'process-gpt 채팅', handover: '업무 인계', merge_request: '변경 요청', mining: '프로세스 마이닝', improve: '프로세스 개선', folder_access: '지식 권한 요청', mail_access: '메일 본문 요청', ask_teammate: '팀원에게 묻기', project_invite: '프로젝트 초대', project_member: '프로젝트 참여', project_fork: '프로젝트 작업본', project_handover: '폴더 맡기기', skill_fork: '스킬 내 fork' }
 const when = computed(() => {
   const d = new Date(props.n.at)
   const mins = Math.round((Date.now() - d) / 60000)
@@ -133,6 +135,8 @@ async function act(choice) {
       <button class="b press" :disabled="!!busy" data-test="project-invite-decline" @click="answerInvite('decline')">{{ busy === 'decline' ? '처리 중…' : '거절' }}</button>
       <p v-if="inviteErr" class="ierr" data-test="project-invite-error">{{ inviteErr }}</p>
     </div>
+    <!-- 자리 비움 대신 답: what the agent said for me while I was away — each one opens, or gets my correction -->
+    <AwayBack v-else-if="n.type === 'away_back'" :n="n" />
     <div v-else class="btns">
       <template v-if="n.choices">
         <button v-for="o in n.choices.options" :key="o.key" class="b press" :class="{ main: o === n.choices.options[0] }"
@@ -154,6 +158,7 @@ async function act(choice) {
 .mention .verb, .team .verb { background: #2a78d6; }
 .ai_ask .verb { background: #7a5af5; }
 .context_access .verb { background: #7a5af5; }
+.away_back .verb { background: #6b4fe0; }
 .context_sensitive .verb { background: #c2410c; }
 .context_access_result .verb, .context_access_digest .verb { background: #2a78d6; }
 .mission .verb { background: #3d3d3a; }

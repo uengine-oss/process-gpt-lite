@@ -1,0 +1,40 @@
+{
+  "threshold": 0.7,
+  "timeoutMs": 30000,
+  "judgeMaxTokens": 600,
+  "composeMaxTokens": 600,
+  "replyChars": 600,
+  "debounceMs": 1500,
+  "burstLines": 3,
+  "burstMinutes": 10,
+  "questionChars": 1200,
+  "maxFragments": 40,
+  "fragmentChars": 300,
+  "noteLines": 10,
+  "maxProjects": 10,
+  "maxDays": 30,
+  "topicChars": 500,
+  "noteChars": 500,
+  "handoffQuietMinutes": 60,
+  "perOwnerHour": 30,
+  "perAskerHour": 10,
+  "perCompanyHour": 300,
+  "text": {
+    "ko": {
+      "mark": "(자리 비움 · 대신 답함)",
+      "handoff": "이 부분은 제가 대신 답할 수 없어요. {owner}님이 돌아오면 직접 답할게요.",
+      "partialTail": "나머지는 제가 대신 답할 수 없어요 — {owner}님이 돌아오면 직접 답할게요.",
+      "checking": "{owner}님 대신 확인 중…",
+      "agent": "{owner}님의 에이전트",
+      "correction": "앞서 제 에이전트가 대신 답한 것을 바로잡아요:"
+    },
+    "en": {
+      "mark": "(Away · answered for them)",
+      "handoff": "I can't answer this part for them. {owner} will reply when they're back.",
+      "partialTail": "I can't answer the rest for them — {owner} will reply when they're back.",
+      "checking": "Checking for {owner}…",
+      "agent": "{owner}'s agent",
+      "correction": "Correcting what my agent answered for me earlier:"
+    }
+  }
+}

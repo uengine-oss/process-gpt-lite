@@ -277,3 +277,67 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/folde
 - 실제 태블릿 기기(사파리 · 안드로이드 크롬)의 길게 누르기와 화면 자판 — Chromium 터치 에뮬레이션으로만 확인했다.
 - 메뉴가 열린 동안 방이 바뀌는 경우 — 화면에서 재현할 방법이 없어 단위 F-FMM-51로만 확인했다.
 - 읽기만 하는 작업본의 방에서 파일 메뉴에 「언급하기」가 표시되지 않는지 — 입력창 수(`app.composers`) 규칙만 있고 화면 시험은 없다.
+
+## 산출물 「모두 내려받기」 · 파일 · 폴더 메뉴의 「내려받기」 (2026-12-10, 변경 `artifacts-download-all`)
+
+```bash
+cd server && node --test test/artifactsZip.test.js                                                      # ADA-U-01~06 · ADA-I-01~03 (개발 DB · 로컬 저장소)
+cd e2e && ~/.claude/tools/lite/reclock.sh run ada -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/artifacts-download-all.spec.js   # F-ADA-01~07 (자체 스택)
+```
+
+자체 스택(`e2e/lib/localStack.js`, 회사 `artifacts-download-all`, 파일 하나 한도 `PRO_KEPT_FILE_MAX_MB=1`)에 가짜 모델과 가짜 deepagents를 붙인다. 가짜 에이전트는 「가나정밀 점검 자료 만들어 줘」를 받으면 프로젝트 폴더에 `설비점검/라인1/점검표.md` · `설비점검/라인2/점검표.md` 등 문서 다섯 개와 `현장 사진.png`를 만든다. 받은 zip 은 시험이 직접 풀어 경로 · 내용 · UTF-8 이름 표시를 확인한다. 등장하는 사람과 회사는 가상이다(윤가람 · 정하윤 · 문태오, 가나정밀).
+
+| 스펙 시나리오 | 시험 |
+|---|---|
+| 휴대폰에서 「모두 내려받기」로 프로젝트 산출물 전체를 받는다 | F-ADA-01 · ADA-U-04 |
+| 휴대폰에서 더미를 길게 눌러 모두 내려받는다 | F-ADA-02 |
+| PC 에서 오른쪽 클릭 · 키보드 · 오른쪽 목록 | F-ADA-03 |
+| 파일 하나 · 폴더 하나 내려받기 | F-ADA-04 · ADA-I-02 |
+| 권한 밖 · 읽을 수 없는 파일 | F-ADA-05 · ADA-I-01 · ADA-I-02 · ADA-I-03 |
+| 한도를 넘으면 까닭을 알린다 | F-ADA-06 · ADA-U-05 |
+| 차례 · 같은 사람의 두 번째 요청 | F-ADA-07 · ADA-U-06 |
+| 이름 규칙(file-download 와 같은 답) · 경로(폴더 보기와 같은 답) · 겹침 「(2)」 | ADA-U-01 · ADA-U-02 · ADA-U-03 |
+
+화면 사진(`results/`): `f-ada-01-head-phone-390-light.png` · `-dark.png`(머리 줄), `f-ada-01-done-phone-390-light.png` · `-dark.png`(받은 뒤), `f-ada-02-pile-menu-phone-390.png`(더미 메뉴) · `f-ada-02-note-phone-390.png`(더미 옆 알림) · `f-ada-02-share-all-phone-390.png`(모두 공유 창이 화면 안), `f-ada-03-pile-menu-dark-1280.png` · `f-ada-03-note-dark-1280.png`, `f-ada-03-list-1680.png` · `f-ada-03-list-done-1680.png`, `f-ada-04-folder-menu-phone-390.png` · `f-ada-04-file-menu-phone-390.png` · `f-ada-04-card-menu-1280.png`, `f-ada-05-skipped-phone-390.png`, `f-ada-06-too-big-phone-390.png`, `f-ada-07-waiting-1280.png`. 고치기 전 코드의 실패는 `artifacts-download-all-before.txt`.
+
+시험하지 않은 사항:
+- 실제 휴대폰(안드로이드 Chrome · iOS Safari)과 데스크톱 앱(Electron)에서 파일로 저장되는지 — Chromium 의 다운로드 이벤트(새 창 없음)로만 확인했다. 저장 방법은 `file-download` 와 같은 blob + `<a download>` 이다.
+- 200 MB 가까운 큰 zip 의 시간 · 메모리 — 한도 넘음(F-ADA-06)과 스트림 단위 시험만 했다.
+- 서버가 실제로 바쁜 상태의 화면(F-ADA-07 은 첫 두 답을 네트워크에서 409 로 바꿔 흉내) — 서버의 409 busy · mine 은 ADA-U-06.
+- 작업 공간에만 있는 카드 · 정리한 폴더에서 읽는 카드 · 휴지통 폴더의 카드를 zip 으로 받는 경우 — 읽는 곳을 고르는 규칙은 열기와 같지만 그 카드들로 만든 화면 시험은 없다.
+
+## 태블릿 · PC의 산출물 상자는 머리 탭 줄까지 (2026-12-10, 변경 `artifact-popup-taller`)
+
+```bash
+cd server && node --test test/chatArtifacts.test.js     # APT-U-01~04 — 높이 · 열 · 넘침 · 창 단추 영역 계산
+cd e2e && ~/.claude/tools/lite/reclock.sh run popup-taller -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/artifact-popup-taller.spec.js
+```
+
+| 시나리오 | 시험 |
+|---|---|
+| 태블릿 네 크기에서 21개가 스크롤 없이(1200×900 · 834×1194는 4열, 1024×768은 5열, 920×610은 6열) | F-APT-01 · APT-U-01 |
+| 6열로도 넘치는 30개(920×610): 위 끝 8px · 넘친 만큼만 스크롤 · 「N개 · 모두 공유」 줄이 위에 붙음 | F-APT-02 · APT-U-02 |
+| 5개: 부채꼴 · 내용 높이만큼의 상자 | F-APT-03 |
+| 머리줄을 덮고, 손가락으로 누르면 상자만 닫힘 · 키보드로 고르면 그 화면 | F-APT-04 · 04b |
+| 창 높이 · 내용이 바뀌면 다시 계산 | F-APT-05 · APT-U-03 |
+| 프로젝트 방 · 대화 하나 화면 · PC 1280 · 1600 · 채팅 위 Home | F-APT-06 |
+| 밤 테마 · 휴대폰 390 그대로 | F-APT-07 |
+| 원칙을 읽는 화면 | F-APT-08 |
+| 설치한 앱 · 데스크톱 앱의 창 단추 | F-APT-09 · APT-U-03 · 04 |
+| 휴대폰을 옆으로 든 844×390 그대로 | F-APT-10 |
+
+고치기 전 코드(origin/main dc8e519e)와 비교한 상자(산출물 21개):
+
+| 화면 | 고치기 전: 높이 · 보이는 수 · 스크롤 | 고친 뒤: 높이 · 열 · 보이는 수 · 스크롤 |
+|---|---|---|
+| 1200×900 | 504px · 16개 · 있음 | 627px · 4열 · 21개 · 없음 |
+| 1024×768 | 430px · 16개 · 있음 | 527px · 5열 · 21개 · 없음 |
+| 920×610(녹화한 기기) | 342px · 12개(세 줄) · 있음 | 441px · 6열 · 21개 · 없음 |
+| 834×1194 | 627px · 21개 · 없음 | 627px · 4열 · 21개 · 없음(그대로) |
+| 휴대폰 390×844 | 473px · 폭 358 · 4열 | 같음 |
+
+화면 사진(`results/`): `apt-01-{1200x900,1024x768,920x610,834x1194}.png`, `apt-02-920x610-top.png` · `apt-02-920x610-end.png` · `apt-02-{1200x900,834x1194}.png`, `apt-03-chat-fan.png` · `apt-03-room-5.png`, `apt-04-covers-bar.png` · `apt-04-closed.png`, `apt-05-1200x610.png` · `apt-05-more-files.png`, `apt-06-room-recent.png` · `apt-06-room-folders.png` · `apt-06-conv.png` · `apt-06-pc1280.png` · `apt-06-pc1600-list.png` · `apt-06-home-over-then-box.png`, `apt-07-dark-top.png` · `apt-07-dark-end.png` · `apt-07-phone.png`, `apt-08-plan.png` · `apt-08-plan-end.png`, `apt-09-{wco-right,desktop-left,wco-stack}.png`, `apt-10-sideways-chat.png` · `apt-10-sideways-plan.png`. 고치기 전 `apt-00-before-*`. 수치 `apt-*-metrics.json`, 출력 `apt-e2e.txt` · `apt-00-before-e2e.txt`.
+
+시험하지 않은 사항:
+- 실제 태블릿 기기(안드로이드 Chrome · iPad Safari)의 화면 자판 — 창 높이를 바꾸는 것(F-APT-05)과 보이는 영역의 위 끝 계산(APT-U-03)으로만 확인했다.
+- 설치한 앱 · 데스크톱 앱의 실제 창 단추와 창 끌기 — `<html>` 표시와 CSS 변수로 흉내 내고, 끌기 영역은 계산된 스타일(`no-drag`)만 확인했다.

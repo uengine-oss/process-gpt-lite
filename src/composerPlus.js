@@ -38,7 +38,7 @@ export function plusItems(at) {
   const out = []
   if (at.agentKey) out.push({ id: 'agent', label: '에이전트 변경' })
   out.push({ id: 'files', label: '파일 첨부' })
-  if (at.folder) out.push({ id: 'folder', label: at.folder === 'pick' ? '폴더 고르기' : '폴더 붙이기' })
+  if (at.folder) out.push({ id: 'folder', label: at.folder === 'pick' ? '지식 고르기' : '지식 붙이기' })
   if (!at.overlay && at.mode === 'chat' && !at.busy) out.push({ id: 'panel', label: '패널 등록' })
   return out
 }

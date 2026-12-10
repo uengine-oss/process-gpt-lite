@@ -168,7 +168,7 @@ export async function ranked(utter, ctx, kinds = ['file', 'process', 'panel', 'f
 }
 
 // ---- found by the person (자료 찾기 in the meeting's 자료 tab) ----
-const WHERE = { file: ['파일', 'File'], process: ['진행 상황', 'Progress'], panel: ['앱 데이터', 'App data'], folder: ['폴더 문서 수정본', 'Folder revision'] }
+const WHERE = { file: ['파일', 'File'], process: ['진행 상황', 'Progress'], panel: ['앱 데이터', 'App data'], folder: ['지식 문서 수정본', 'Knowledge revision'] }
 export const pickView = (c) => ({ key: `${c.kind}:${c.id}`, kind: c.kind, title: c.title, where: c.where || L(...(WHERE[c.kind] || WHERE.file)), folderFile: !!c.folderFile, score: c.score ?? null })
 // what a person typed: names first, then the folder index (document cards and full text) for words not in any name
 // one line per document name: a folder document shown in a meeting is also my copy and the room's file

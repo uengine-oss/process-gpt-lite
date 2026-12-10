@@ -1,0 +1,4 @@
+ok 1 - BFF 를 띄운다(대역 라우터 모델 · 대역 서버 에이전트, 로컬 에이전트 작업자 켬) (0.9s)
+  http://127.0.0.1:8930
+ok 2 - 고치기 전: 「내 노트북 시리얼 넘버 알려 줘」(기본) — 라우터에 PC 도구가 없고, 서버 에이전트가 답한다 (0.4s)
+  라우터 도구: process, browser_task, schedule_task, run_schedule_now, notify_member, create_panel, start_project, move_to_project, invite_to_project, change_guardrail, add_action · 서버 에이전트가 받음 · PC 일 0 · 답 「제가 노트북에서 시리얼 넘버를 직접 읽어 올 수는 없어요. (서버 에이전트 대역)」

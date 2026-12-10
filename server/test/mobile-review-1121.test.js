@@ -4,7 +4,9 @@ import assert from 'node:assert/strict'
 import { marked } from 'marked'
 import { noticeText } from '../../src/noticeText.js'
 import { installCjkMarkdown } from '../../src/markdownCjk.js'
-import { wantsRunNow, telegramIntent, pickSchedule, recentScheduleIds, sendsToTelegram } from '../lib/scheduleIntent.js'
+import fs from 'node:fs'
+import * as SI from '../lib/scheduleIntent.js'
+import { telegramIntent, pickSchedule, recentScheduleIds, sendsToTelegram } from '../lib/scheduleIntent.js'
 import { createTrail, hostsIn, trailEntry } from '../lib/workTrail.js'
 import { marketHint, stripInventedCodes } from '../lib/marketHint.js'
 
@@ -41,11 +43,14 @@ test('R-1121-03 **bold** closes before a Korean particle', () => {
   assert.match(marked.parse('** 띄움 **'), /\*\* 띄움 \*\*/)
 })
 
-test('R-1121-04 "run it now" is not a new schedule; a delay or a time is', () => {
-  for (const t of ['곧바로 하나 정도 한번 실행해 봐', '지금 바로 돌려 봐', '한번 실행해봐', '테스트로 실행해 줘', 'run it now'])
-    assert.equal(wantsRunNow(t), true, t)
-  for (const t of ['10분 뒤에 한 번 실행해 줘', '내일 오전 9시에 실행해 줘', '매일 아침 8시에 바로 실행해줘', '이렇게 지시를 했는데 이게 되는지 확인을 좀 해봐야겠죠', '휴가 신청 프로세스 실행해줘'])
-    assert.equal(wantsRunNow(t), false, t)
+// 2026-12-10 (delete-intent-approve-once, D-1210-01): 「지금 실행」 is the router model's alone — the word rule (wantsRunNow, a regular
+// expression) is gone. The 11-21 sentences are checked against the real router model: server/eval/runNow/live.mjs (record.md 「라우터 평가」)
+test('R-1121-04 "run it now" is the router model\'s run_schedule_now — no word rule picks it', async () => {
+  assert.equal(SI.wantsRunNow, undefined)
+  const agent = fs.readFileSync(new URL('../lib/agent.js', import.meta.url), 'utf8')
+  assert.doesNotMatch(agent, /wantsRunNow\(/)
+  assert.match(agent, /name: 'run_schedule_now'/)
+  assert.match(agent, /NOT for running a task that is already scheduled/)
 })
 
 test('R-1121-05 Telegram words: alerts · send · off · connect', () => {
@@ -116,10 +121,9 @@ test('R-1121-10 Telegram words are ours only with a clear ask — a how-to quest
   assert.equal(telegramIntent('텔레그램으로도 알려줘'), 'alerts')
 })
 
-test('R-1121-11 "run it now" is not taken when the message names something else to run', () => {
-  assert.equal(wantsRunNow('휴가 신청 프로세스 바로 실행해줘'), false)
-  assert.equal(wantsRunNow('이 스크립트 먼저 실행해 봐'), false)
-  assert.equal(wantsRunNow('곧바로 하나 정도 한번 실행해 봐'), true)
+test('R-1121-11 the cases of "run it now" (another target, a delay) are the router evaluation\'s', () => {
+  const cases = JSON.parse(fs.readFileSync(new URL('../eval/runNow/cases.json', import.meta.url), 'utf8'))
+  for (const t of ['곧바로 하나 정도 한번 실행해 봐', '휴가 신청 프로세스 바로 실행해줘', '10분 뒤에 한 번 실행해 줘']) assert.ok(cases.some((c) => c.said === t), t)
 })
 
 test('R-1121-12 only listing-shaped codes are taken out of a stock task; units and abbreviations stay', () => {

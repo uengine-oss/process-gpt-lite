@@ -264,7 +264,7 @@ test('F-TM-01 휴대폰 390(밝은): 걸러 본 대화 → 프로젝트로 옮�
   await shared.click()
   await expect(sheet(p)).toHaveAttribute('data-step', 'confirm')
   await expect(sheet(p).locator('[data-test="move-notice"]')).toHaveText('옮기면 이 대화(메시지 5개)는 프로젝트 「영업 자료 정리」에서만 볼 수 있어요. 채팅 목록과 전체 대화에서는 사라져요.')
-  await expect(sheet(p).locator('[data-test="move-members"]')).toContainText('이 프로젝트는 공유 폴더 「영업 자료」를 사용해요. 옮긴 뒤 이 대화에서 만드는 파일은 프로젝트 구성원 1명(김서연)도 볼 수 있어요.')
+  await expect(sheet(p).locator('[data-test="move-members"]')).toContainText('이 프로젝트는 지식 「영업 자료」를 사용해요. 옮긴 뒤 이 대화에서 만드는 파일은 프로젝트 구성원 1명(김서연)도 볼 수 있어요.')
   // the second confirmation: 「옮기기」 waits for the box
   await expect(sheet(p).locator('[data-test="move-go"]')).toBeDisabled()
   await inView(sheet(p).locator('[data-test="move-go"]'), p)
