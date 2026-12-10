@@ -35,7 +35,7 @@ const drag = (e) => { if (can.value) startDrag(e, [refItem(props.m, props.r, pro
 
 <template>
   <div class="fref" :class="[st, { busy: !!busy }]" data-test="file-ref" :data-file="r.name" :data-state="st" :draggable="can" @dragstart="drag">
-    <button class="fmain press" :disabled="!can" :title="can ? `${r.folder} › ${r.path}` : '폴더 권한이 없어 열 수 없어요'" data-test="file-ref-open" @click="open(false)">
+    <button class="fmain press" :disabled="!can" :title="can ? `${r.folder} › ${r.path}` : '지식 권한이 없어 열 수 없어요'" data-test="file-ref-open" @click="open(false)">
       <span class="fic" :class="kindOf(r.name)">{{ kindLabel[kindOf(r.name)] || 'FILE' }}</span>
       <span class="meta">
         <b>{{ r.name }}</b>
@@ -44,16 +44,16 @@ const drag = (e) => { if (can.value) startDrag(e, [refItem(props.m, props.r, pro
       <span class="tag">링크</span>
     </button>
     <p v-if="st === 'noaccess'" class="line warn" data-test="file-ref-noaccess">
-      <Icon name="lock" :size="13" /><span>폴더 권한이 없어요</span>
+      <Icon name="lock" :size="13" /><span>지식 권한이 없어요</span>
       <button class="act press" :disabled="busy === 'req'" data-test="file-ref-request" @click="request">{{ busy === 'req' ? '요청하는 중…' : '권한 요청' }}</button>
     </p>
-    <p v-else-if="st === 'requested'" class="line wait" data-test="file-ref-requested"><Icon name="clock" :size="13" /><span>권한을 요청했어요 · 폴더에 추가되면 열 수 있어요</span></p>
+    <p v-else-if="st === 'requested'" class="line wait" data-test="file-ref-requested"><Icon name="clock" :size="13" /><span>권한을 요청했어요 · 지식에 추가되면 열 수 있어요</span></p>
     <p v-else-if="st === 'changed'" class="line new" data-test="file-ref-changed">
       <Icon name="refresh" :size="13" /><span>멘션한 뒤에 바뀌었어요</span>
       <button class="act press" :disabled="!!busy" data-test="file-ref-latest" @click="open(true)">{{ busy === 'latest' ? '여는 중…' : '최신 열기' }}</button>
     </p>
-    <p v-else-if="st === 'gone'" class="line warn"><Icon name="alert" :size="13" /><span>지금은 폴더에 없어요</span></p>
-    <p v-if="r.variation && can" class="line var"><span>「{{ r.variation.title }}」 변형의 파일 · 반영 전이라 폴더 구성원만 볼 수 있어요</span></p>
+    <p v-else-if="st === 'gone'" class="line warn"><Icon name="alert" :size="13" /><span>지금은 지식에 없어요</span></p>
+    <p v-if="r.variation && can" class="line var"><span>「{{ r.variation.title }}」 변형의 파일 · 반영 전이라 지식 구성원만 볼 수 있어요</span></p>
     <p v-if="note" class="line warn" role="status">{{ note }}</p>
   </div>
 </template>

@@ -161,13 +161,13 @@
         "key": "file",
         "do": "file",
         "icon": "folder",
-        "label": "폴더에 정리",
+        "label": "지식에 정리",
         "labelEn": "File it",
         "hint": "보관하거나 나눠 볼 첨부 · 자료가 온 메일",
         "go": "넣을 곳 보기",
         "goEn": "Show where",
-        "says": "첨부 {count}개({names})마다 넣을 공유 폴더를 보여 줘요. 폴더의 「넣기」를 누르기 전에는 넣지 않아요.",
-        "saysEn": "Shows a shared folder for each of the {count} attachments ({names}). Nothing goes in before you press the folder's Add."
+        "says": "첨부 {count}개({names})마다 넣을 지식을 보여 줘요. 지식의 「넣기」를 누르기 전에는 넣지 않아요.",
+        "saysEn": "Shows a knowledge item for each of the {count} attachments ({names}). Nothing goes in before you press its Add."
       },
       {
         "key": "share",

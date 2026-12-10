@@ -50,7 +50,7 @@ const drag = (e) => startDrag(e, [cardItem(props.msg)])
       <button v-hold="onHold" data-hold-tap class="file press" :title="`${c.name} · ${does}`" @click="open">
         <span class="fic" :class="fk">{{ kindLabel[fk] || 'FILE' }}</span>
         <span class="fname"><b>{{ c.name }}</b><small v-if="hint != null" class="dir" data-test="file-dir">· <span v-if="hint" data-no-i18n>{{ hint }}</span><span v-else>맨 위</span></small><em v-if="c.edited">편집본</em><span v-if="c.review" class="reviewed" :class="{ warn: !c.review.ok }" data-test="file-review" :title="c.review.summary">{{ c.review.ok ? '검수됨' : '검수 확인 필요' }}</span></span>
-        <span v-if="filing?.pending" class="fdot" data-test="filing-dot" role="img" aria-label="폴더 정리 제안이 있어요" title="폴더 정리 제안이 있어요" />
+        <span v-if="filing?.pending" class="fdot" data-test="filing-dot" role="img" aria-label="지식 정리 제안이 있어요" title="지식 정리 제안이 있어요" />
       </button>
       <button class="mbtn press" data-test="file-more" aria-haspopup="dialog" :aria-label="`${c.name} 메뉴 열기`" title="파일 메뉴" @click="openMenu($event.currentTarget)"><Icon name="more" :size="15" /></button>
     </div>

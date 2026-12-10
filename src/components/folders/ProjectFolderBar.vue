@@ -72,8 +72,8 @@ watch(() => props.thread?.status, (s, was) => { if (was === 'working' && !s) ref
 <template>
   <div v-if="f && own && stuck" class="pfb glass-thin stuck" data-testid="project-folder-bar" data-test="project-landing">
     <FIcon name="branch" :size="15" />
-    <small class="warn">프로젝트 폴더에 넣지 못한 변경이 있어요 — 같은 파일이 달라졌어요</small>
-    <button class="merge press" data-test="project-landing-open" title="같은 파일을 어느 쪽으로 둘지 골라 프로젝트 폴더에 넣어요" @click="router.push(v.url)">
+    <small class="warn">프로젝트 지식에 넣지 못한 변경이 있어요 — 같은 파일이 달라졌어요</small>
+    <button class="merge press" data-test="project-landing-open" title="같은 파일을 어느 쪽으로 둘지 골라 프로젝트 지식에 넣어요" @click="router.push(v.url)">
       <FIcon name="merge" :size="15" />충돌 풀기
     </button>
   </div>
@@ -94,7 +94,7 @@ watch(() => props.thread?.status, (s, was) => { if (was === 'working' && !s) ref
   </div>
   <div v-else-if="f" class="pfb glass-thin" :class="{ over }" data-testid="project-folder-bar" @dragenter="enter" @dragover="move" @dragleave="leave" @drop="drop">
     <span v-if="over" class="dropword" data-test="project-folder-drop">{{ zoneWords('folder') }}</span>
-    <button class="fold press" :title="`${f.name} 폴더 열기`" @click="router.push(`/folders/${f.slug}`)">
+    <button class="fold press" :title="`${f.name} 지식 열기`" @click="router.push(`/folders/${f.slug}`)">
       <FIcon name="folder" :size="17" /><b data-no-i18n>{{ f.name }}</b>
     </button>
     <span class="var">

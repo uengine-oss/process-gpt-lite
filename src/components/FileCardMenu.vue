@@ -73,7 +73,7 @@ const newName = computed({ get: () => f.value?.newName || '', set: (v) => { f.va
         <header>
           <button v-if="step === 'pick'" class="x press" aria-label="뒤로" data-test="file-menu-back" @click="back"><Icon name="back" :size="17" /></button>
           <div class="hd">
-            <h2>{{ step === 'pick' ? '정리할 폴더 고르기' : '파일' }}</h2>
+            <h2>{{ step === 'pick' ? '정리할 지식 고르기' : '파일' }}</h2>
             <p class="sub" data-no-i18n>{{ c.name }}</p>
           </div>
           <button class="x press" aria-label="닫기" data-test="file-menu-close" @click="close(true)"><Icon name="close" :size="17" /></button>
@@ -90,15 +90,15 @@ const newName = computed({ get: () => f.value?.newName || '', set: (v) => { f.va
             <span class="ic"><Icon name="team" :size="18" /></span><span class="mt"><b>팀원에게 공유</b><small>팀원을 골라 이 파일을 보내요</small></span><Icon name="chevron" :size="14" />
           </button>
           <!-- (a group of the menu's items, named — its heading is only seen: role="menu" holds menu items alone) -->
-          <div v-if="f" class="grp" role="group" aria-label="폴더에 정리" data-test="file-menu-filing">
-            <p class="sec" aria-hidden="true">폴더에 정리</p>
+          <div v-if="f" class="grp" role="group" aria-label="지식에 정리" data-test="file-menu-filing">
+            <p class="sec" aria-hidden="true">지식에 정리</p>
             <button v-if="f.filed" class="mi press" role="menuitem" data-test="file-menu-filed" @click="openFolder">
               <span class="ic ok"><Icon name="check" :size="18" /></span>
-              <span class="mt"><b>{{ f.filed.already ? `이미 ‘${f.filed.name}’에 있어요` : `‘${f.filed.name}’에 정리했어요` }}</b><small>폴더에서 열어요</small></span><Icon name="chevron" :size="14" />
+              <span class="mt"><b>{{ f.filed.already ? `이미 ‘${f.filed.name}’에 있어요` : `‘${f.filed.name}’에 정리했어요` }}</b><small>지식에서 열어요</small></span><Icon name="chevron" :size="14" />
             </button>
             <template v-else>
               <button v-if="f.state === 'loading' || f.state === 'idle'" class="mi" role="menuitem" disabled data-test="file-menu-finding">
-                <span class="ic"><Icon name="folder" :size="18" /></span><span class="mt"><b class="shimmer-text">알맞은 폴더를 찾고 있어요…</b></span>
+                <span class="ic"><Icon name="folder" :size="18" /></span><span class="mt"><b class="shimmer-text">알맞은 지식을 찾고 있어요…</b></span>
               </button>
               <button v-else-if="f.sug?.folder" class="mi press" role="menuitem" data-test="file-menu-file" :aria-disabled="f.busy ? 'true' : null" @click="file({ slug: f.sug.folder.slug, sub: f.sug.sub || '' })">
                 <span class="ic"><Icon name="folder" :size="18" /></span>
@@ -106,26 +106,26 @@ const newName = computed({ get: () => f.value?.newName || '', set: (v) => { f.va
               </button>
               <button v-else-if="f.sug?.newFolder" class="mi press" role="menuitem" data-test="file-menu-new" :aria-disabled="f.busy ? 'true' : null" @click="file({ newFolder: f.sug.newFolder.name })">
                 <span class="ic"><Icon name="plus" :size="18" /></span>
-                <span class="mt"><b data-test="file-menu-new-label">{{ f.busy ? '만드는 중…' : `새 폴더를 만들어 정리: ${f.sug.newFolder.name}` }}</b><small>맞는 폴더가 없어 새 폴더를 추천해요</small></span><i class="tag">추천</i>
+                <span class="mt"><b data-test="file-menu-new-label">{{ f.busy ? '만드는 중…' : `새 지식을 만들어 정리: ${f.sug.newFolder.name}` }}</b><small>맞는 지식이 없어 새 지식을 추천해요</small></span><i class="tag">추천</i>
               </button>
               <button v-if="f.state !== 'loading' && f.state !== 'idle'" class="mi press" role="menuitem" data-test="file-menu-other" @click="pick">
-                <span class="ic"><Icon name="list" :size="18" /></span><span class="mt"><b>{{ f.sug?.folder || f.sug?.newFolder ? '다른 폴더 고르기' : '폴더 고르기' }}</b><small>편집할 수 있는 폴더 중에서 직접 골라요</small></span><Icon name="chevron" :size="14" />
+                <span class="ic"><Icon name="list" :size="18" /></span><span class="mt"><b>{{ f.sug?.folder || f.sug?.newFolder ? '다른 지식 고르기' : '지식 고르기' }}</b><small>편집할 수 있는 지식 중에서 직접 골라요</small></span><Icon name="chevron" :size="14" />
               </button>
             </template>
           </div>
         </div>
 
         <template v-else-if="step === 'pick' && f">
-          <p v-if="!f.list" class="wait shimmer-text" role="status">폴더를 불러오는 중…</p>
-          <p v-else-if="!f.list.length" class="none" role="status">정리할 수 있는 폴더가 없어요. 편집 권한이 있는 폴더만 고를 수 있어요.</p>
-          <div v-else class="menu list scroll" role="menu" aria-label="정리할 폴더" data-test="file-menu-pick" @keydown="menuKeys">
+          <p v-if="!f.list" class="wait shimmer-text" role="status">지식을 불러오는 중…</p>
+          <p v-else-if="!f.list.length" class="none" role="status">정리할 수 있는 지식이 없어요. 편집 권한이 있는 지식만 고를 수 있어요.</p>
+          <div v-else class="menu list scroll" role="menu" aria-label="정리할 지식" data-test="file-menu-pick" @keydown="menuKeys">
             <button v-for="x in f.list || []" :key="x.slug" class="mi opt press" role="menuitem" data-test="file-menu-folder" :data-slug="x.slug" :aria-disabled="f.busy ? 'true' : null" @click="file({ slug: x.slug })">
               <span class="ic"><Icon name="folder" :size="16" /></span><span class="mt"><b data-no-i18n>{{ x.name }}</b></span>
             </button>
           </div>
           <form class="nf" @submit.prevent="newName.trim() && file({ newFolder: newName.trim() })">
-            <input v-model="newName" placeholder="새 폴더 이름" maxlength="40" aria-label="새 폴더 이름" data-test="file-menu-new-name" />
-            <button class="go press" type="submit" :disabled="f.busy || !newName.trim()" data-test="file-menu-new-go">새 폴더에 정리</button>
+            <input v-model="newName" placeholder="새 지식 이름" maxlength="40" aria-label="새 지식 이름" data-test="file-menu-new-name" />
+            <button class="go press" type="submit" :disabled="f.busy || !newName.trim()" data-test="file-menu-new-go">새 지식에 정리</button>
           </form>
         </template>
 

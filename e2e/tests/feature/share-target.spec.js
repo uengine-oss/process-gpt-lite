@@ -319,9 +319,9 @@ test('F-ST-05 폴더를 열어 둠 → 「넣기」 → main 에 그 파일 / �
   await expect(p.locator('[data-test="folder-detail"]')).toBeVisible()
   await osShare(p, { files: [{ name: '제안서 초안.pdf', mimeType: 'application/pdf', buffer: PDF }], text: '폴더에 넣어 둘게요' })
   const ask = asking(p)
-  await expect(ask.locator('[data-test="share-ask-title"]')).toHaveText('공유한 파일 1개를 ‘영업 자료’ 폴더에 넣을까요?')
+  await expect(ask.locator('[data-test="share-ask-title"]')).toHaveText('공유한 파일 1개를 ‘영업 자료’ 지식에 넣을까요?')
   await expect(ask).toContainText('제안서 초안.pdf')
-  await expect(ask).toContainText('함께 온 글은 폴더에 넣지 않아요.')
+  await expect(ask).toContainText('함께 온 글은 지식에 넣지 않아요.')
   await expect(ask).toHaveAttribute('data-kind', 'folder')
   await shot(p, 'f-st-05-folder-ask-light')
   // not in the folder until the person says so

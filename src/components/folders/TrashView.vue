@@ -44,8 +44,8 @@ const groups = computed(() => (data.value?.groups || []).filter((g) => g.items.l
 const empty = computed(() => data.value && !folders.value.length && !groups.value.some((g) => g.items.length))
 const onlyName = computed(() => groups.value[0]?.folder?.name || props.slug)
 const intro = computed(() => (days.value > 0
-  ? `지운 폴더와 파일은 ${days.value}일 동안 여기 있어요. 되살리면 지우기 전 그대로 돌아와요. 날이 지나면 폴더 전체는 영구 삭제되고, 폴더 안에서 지운 파일 · 하위 폴더는 이 목록에서만 빠져요 — 그 폴더의 이력에는 계속 남아요.`
-  : '지운 폴더와 파일은 지울 때까지 여기 있어요. 되살리면 지우기 전 그대로 돌아와요.'))
+  ? `지운 지식과 파일은 ${days.value}일 동안 여기 있어요. 되살리면 지우기 전 그대로 돌아와요. 날이 지나면 지식 전체는 영구 삭제되고, 지식 안에서 지운 파일 · 하위 폴더는 이 목록에서만 빠져요 — 그 지식의 이력에는 계속 남아요.`
+  : '지운 지식과 파일은 지울 때까지 여기 있어요. 되살리면 지우기 전 그대로 돌아와요.'))
 
 // ---- a file or a sub-folder of a folder ----
 async function toggleDir(g, it) {
@@ -87,7 +87,7 @@ async function restoreFolder(f) {
   try {
     const r = await T.restoreFolder(f.id)
     browsing.value = null
-    say(r.renamed ? `‘${f.name}’ 폴더를 되살렸어요 — 같은 이름의 폴더가 생겨서 ‘${r.renamed}’ 로 바꿨어요` : `‘${f.name}’ 폴더를 되살렸어요 — 구성원 · 설정 · 이력 그대로예요`, { path: `/folders/${r.folder.slug}` })
+    say(r.renamed ? `‘${f.name}’ 지식을 되살렸어요 — 같은 이름의 지식이 생겨서 ‘${r.renamed}’ 로 바꿨어요` : `‘${f.name}’ 지식을 되살렸어요 — 구성원 · 설정 · 이력 그대로예요`, { path: `/folders/${r.folder.slug}` })
     await load()
   } catch (e) { say(e.message) } finally { busy.value = '' }
 }
@@ -100,15 +100,15 @@ async function purge() {
   try {
     await T.purge(p.f.id)
     purging.value = null; browsing.value = null
-    say(`‘${p.f.name}’ 폴더를 영구 삭제했어요`)
+    say(`‘${p.f.name}’ 지식을 영구 삭제했어요`)
     await load()
   } catch (e) { p.busy = false; p.error = e.message }
 }
 const purgeLines = (f) => [
-  f.linked ? '이 Lite 에서 이 폴더의 연결과 기록(구성원 · 변형 · 색인)을 지워요. 연결했던 저장소는 그대로예요.' : '폴더의 파일과 이력, 구성원 · 변형 · 색인을 모두 지워요.',
+  f.linked ? '이 Lite 에서 이 지식의 연결과 기록(구성원 · 변형 · 색인)을 지워요. 연결했던 저장소는 그대로예요.' : '지식의 파일과 이력, 구성원 · 변형 · 색인을 모두 지워요.',
   ...(f.variations ? [`다른 사람의 진행 중인 변형 ${f.variations}개도 함께 지워져요.`] : []),
-  '채팅의 파일 카드와 메신저 공유가 가리키는 이 폴더의 파일은 남겨 두어 그대로 열려요.',
-  '되돌릴 수 없어요. 이 폴더를 가리키던 다른 폴더의 참조는 「원본에서 찾을 수 없음」이 돼요.',
+  '채팅의 파일 카드와 메신저 공유가 가리키는 이 지식의 파일은 남겨 두어 그대로 열려요.',
+  '되돌릴 수 없어요. 이 지식을 가리키던 다른 지식의 참조는 「원본에서 찾을 수 없음」이 돼요.',
 ]
 
 function go(to) { toast.value = null; if (to) router.push(to) }
@@ -119,8 +119,8 @@ const kindClass = (it) => (it.kind === 'dir' ? 'folder' : kindOf(it.path))
   <div class="tv" data-test="trash-view">
     <p class="intro" data-test="trash-intro">{{ intro }}</p>
     <div v-if="slug" class="only glass-thin" data-test="trash-only">
-      <Icon name="trash" :size="15" /><span class="ot">‘{{ onlyName }}’ 폴더의 휴지통</span>
-      <button class="tb press" data-test="trash-only-folder" @click="router.push(`/folders/${slug}`)">폴더로</button>
+      <Icon name="trash" :size="15" /><span class="ot">‘{{ onlyName }}’ 지식의 휴지통</span>
+      <button class="tb press" data-test="trash-only-folder" @click="router.push(`/folders/${slug}`)">지식으로</button>
       <button class="tb press" data-test="trash-only-all" @click="router.replace({ query: { tab: 'trash' } })">모든 휴지통</button>
     </div>
     <label class="search glass">
@@ -133,7 +133,7 @@ const kindClass = (it) => (it.kind === 'dir' ? 'folder' : kindOf(it.path))
     <p v-else-if="!data" class="empty">휴지통을 여는 중…</p>
     <template v-else>
       <section v-if="folders.length" class="sec" data-test="trash-folders">
-        <h2>지운 폴더 <small>내가 소유한 폴더 · {{ folders.length }}개</small></h2>
+        <h2>지운 지식 <small>내가 소유한 지식 · {{ folders.length }}개</small></h2>
         <div v-for="f in folders" :key="f.id" class="trow glass" data-test="trash-folder" :data-id="f.id">
           <span class="fic folder" :class="{ linked: f.linked }"><FIcon :name="f.linked ? 'link' : 'folder'" :size="20" /></span>
           <span class="tm">
@@ -174,13 +174,13 @@ const kindClass = (it) => (it.kind === 'dir' ? 'folder' : kindOf(it.path))
             </button>
           </div>
         </template>
-        <p v-if="!g.items.length" class="empty">{{ q.trim() ? '찾는 이름이 이 폴더의 휴지통에 없어요.' : '이 폴더의 휴지통이 비어 있어요.' }}</p>
+        <p v-if="!g.items.length" class="empty">{{ q.trim() ? '찾는 이름이 이 지식의 휴지통에 없어요.' : '이 지식의 휴지통이 비어 있어요.' }}</p>
       </section>
 
       <div v-if="empty && !slug" class="first glass" data-test="trash-empty">
         <Icon name="trash" :size="28" />
         <b>{{ q.trim() ? '찾는 이름이 휴지통에 없어요' : '휴지통이 비어 있어요' }}</b>
-        <span>{{ days > 0 ? `폴더 화면에서 지운 파일 · 하위 폴더, 그리고 내가 지운 폴더가 여기에 ${days}일 동안 모여요.` : '폴더 화면에서 지운 파일 · 하위 폴더, 그리고 내가 지운 폴더가 여기에 모여요.' }}</span>
+        <span>{{ days > 0 ? `지식 화면에서 지운 파일 · 하위 폴더, 그리고 내가 지운 지식이 여기에 ${days}일 동안 모여요.` : '지식 화면에서 지운 파일 · 하위 폴더, 그리고 내가 지운 지식이 여기에 모여요.' }}</span>
       </div>
     </template>
 
@@ -205,7 +205,7 @@ const kindClass = (it) => (it.kind === 'dir' ? 'folder' : kindOf(it.path))
       </div>
     </div>
 
-    <ConfirmSheet v-if="purging" :title="`‘${purging.f.name}’ 폴더를 지금 영구 삭제할까요?`" :lines="purgeLines(purging.f)" ok="영구 삭제" danger :busy="purging.busy" :error="purging.error"
+    <ConfirmSheet v-if="purging" :title="`‘${purging.f.name}’ 지식을 지금 영구 삭제할까요?`" :lines="purgeLines(purging.f)" ok="영구 삭제" danger :busy="purging.busy" :error="purging.error"
       @ok="purge" @cancel="purging = null" />
     <Transition name="fade">
       <div v-if="toast" class="toast" data-test="trash-toast" role="status"><span>{{ toast.text }}</span><button v-if="toast.to" class="press" data-test="trash-toast-open" @click="go(toast.to)">열기</button></div>

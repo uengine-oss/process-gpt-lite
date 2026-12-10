@@ -472,7 +472,7 @@ test('F-RF-04 원본의 구성원이 아닌 동료: 잠긴 자리(이름표만)�
   expect(n.url).toBe(`/folders/${RULES.slug}?share=${B.id}`)
   expect(n.title).toContain('오지후')
   // the particle follows the label's last sound (「폴더2」로 here; a label ending in a consonant takes 으로 — server RF-U-37; 11-27)
-  expect(n.description).toContain('참조 「폴더2」로 이 폴더의 자료를')
+  expect(n.description).toContain('참조 「폴더2」로 이 지식의 자료를')
   // and nobody told the person who asked anything about the original
   expect((await S.q(`select 1 from notifications where tenant_id=$1 and user_id=$2 and type='folder_access'`, [TENANT, B.id])).length).toBe(0)
   // the owner's screen: the original's share sheet with 오지후 picked
@@ -485,7 +485,7 @@ test('F-RF-05 자리에 올리기는 거절된다 — 같은 이름의 파일 ·
   const p = await open(browser, A, DESK)
   await toFolder(p, COMP)
   await p.locator('[data-test="folder-file-input"]').setInputFiles({ name: '가격표.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('PK 덮어쓰려는 표') })
-  await expect(p.locator('.toast')).toContainText('참조된 자료예요. 원본 폴더에서 고쳐 주세요.')
+  await expect(p.locator('.toast')).toContainText('참조된 자료예요. 원본 지식에서 고쳐 주세요.')
   await shot(p, 'f-rf-05-refused-light')
   for (const [method, q] of [['POST', `/folders/${COMP.slug}/files?path=${enc('폴더1/새 파일.md')}`], ['DELETE', `/folders/${COMP.slug}/files?path=${enc('폴더2/휴가 규정.md')}`]]) {
     const r = await call(A, method, q, method === 'POST' ? { x: 1 } : null)
@@ -521,7 +521,7 @@ test('F-RF-06 채팅에 붙이면 에이전트가 참조된 세 자료를 읽고
   const a = await chatTurn(browser, A, '세 자료를 보고 제안서 개요를 써 줘', 'f-rf-06-agent-reads-light')
   // what the agent was told: the folder, its slots and where they point
   expect(a.body.message).toContain(`folder: '${COMP.slug}'`)
-  for (const x of ['폴더1/ — 원본: 「영업 자료」 폴더 전체', '폴더2/ — 원본: 「규정집」 폴더의 하위 폴더', '가격표.xlsx — 원본: 「영업 자료」 폴더의 파일', '참조된 자료는 읽기만 해요']) expect(a.body.message).toContain(x)
+  for (const x of ['폴더1/ — 원본: 「영업 자료」 지식 전체', '폴더2/ — 원본: 「규정집」 지식의 하위 폴더', '가격표.xlsx — 원본: 「영업 자료」 지식의 파일', '참조된 자료는 읽기만 해요']) expect(a.body.message).toContain(x)
   // what it read, through the slots, and answered from
   for (const x of ['대량 구매는 10% 할인해요', '연차는 15일', '아메리카노', '달빛 커피']) expect(a.answer).toContain(x)
   expect(agent.reads.filter((r) => r.user === A.id).map((r) => r.path)).toEqual(expect.arrayContaining(['폴더1/가격 정책.md', '폴더2/휴가 규정.md', '가격표.xlsx']))

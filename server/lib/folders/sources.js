@@ -291,7 +291,7 @@ async function own(folder, me, role, id) {
   if (!UUID.test(String(id || ''))) throw err(404, L('연결된 PC 를 찾지 못했어요.', "I couldn't find that computer."))
   const [s] = await q(`select * from pro_folder_sources where id=$1 and folder_id=$2 and state <> 'removed'`, [id, folder.id])
   if (!s) throw err(404, L('연결된 PC 를 찾지 못했어요.', "I couldn't find that computer."))
-  if (String(s.user_id) !== String(me.id) && role !== 'owner') throw err(403, L('그 PC 의 주인이나 폴더 소유자만 바꿀 수 있어요.', 'Only its person or the folder owner can change that.'))
+  if (String(s.user_id) !== String(me.id) && role !== 'owner') throw err(403, L('그 PC 의 주인이나 지식 소유자만 바꿀 수 있어요.', 'Only its person or the knowledge owner can change that.'))
   return s
 }
 // the desktop is told at once when it is linked now (else it hears it on its next sync:token)

@@ -429,8 +429,8 @@ export async function upload(user, id, { confirm, name = null } = {}) {
   const link = H.linkOf(T(), String(row.device_id))
   if (!link || link.userId !== String(user.id) || !link.caps?.liteFolders) throw err(409, L('이 폴더가 있는 PC 의 앱이 꺼져 있어요 — 켜고 다시 눌러 주세요.', 'The app on the PC with this folder is off — turn it on and press again.'), 'pc_offline')
   const want = clean(name != null && String(name).trim() ? name : row.name, 80)
-  if (!want) throw err(400, L('폴더 이름을 적어 주세요.', 'Please enter a folder name.'), 'bad_name')
-  if (await nameTaken(row, want)) throw err(409, L('같은 이름의 폴더가 이미 있어요 — 다른 이름을 적어 주세요.', 'A folder with that name already exists — write another name.'), 'name_taken')
+  if (!want) throw err(400, L('지식 이름을 적어 주세요.', 'Please enter a knowledge item name.'), 'bad_name')
+  if (await nameTaken(row, want)) throw err(409, L('같은 이름의 지식이 이미 있어요 — 다른 이름을 적어 주세요.', 'A knowledge item with that name already exists — write another name.'), 'name_taken')
   row = await setState(row, ['pending'], { state: 'working', decided_at: new Date().toISOString(), name: want, error: null })
   if (!row) throw err(409, L('이미 처리하는 중이거나 끝난 제안이에요.', 'This proposal is already being done or closed.'), 'already')
   const S = await import('../folders/service.js')
@@ -440,7 +440,7 @@ export async function upload(user, id, { confirm, name = null } = {}) {
     console.warn(`[pc-tools] upload ${row.id.slice(0, 8)}: ${e.message}`)
     await setState(row, ['working'], { state: 'pending', error: 'create_failed' })
     if (e.status && e.status < 500) throw e
-    throw err(500, L('공유 폴더를 만들지 못했어요. 잠시 뒤 다시 눌러 주세요.', "Couldn't make the shared folder. Press again in a moment."), 'create_failed')
+    throw err(500, L('지식을 만들지 못했어요. 잠시 뒤 다시 눌러 주세요.', "Couldn't make the knowledge. Press again in a moment."), 'create_failed')
   }
   await q(`update pro_pc_proposals set result=$2 where id=$1`, [row.id, JSON.stringify({ folderId: folder.id, slug: folder.slug })])
   row = { ...row, result: { folderId: folder.id, slug: folder.slug } }

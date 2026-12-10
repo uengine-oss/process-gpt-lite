@@ -36,14 +36,14 @@ const busy = ref('')
 const left = computed(() => (view.value?.skills || []).filter((s) => !s.registered && !results.value[s.dir]?.ok))
 const can = (s) => !s.registered && !results.value[s.dir]?.ok && (!s.problem || s.problem === 'bad_name')
 const nameFor = (s) => String(names.value[s.dir] ?? s.name ?? '').trim()
-const where = (s) => (s.dir ? `${s.dir}/` : '폴더 맨 위')
+const where = (s) => (s.dir ? `${s.dir}/` : '지식 맨 위')
 
 async function load() {
   err.value = ''
   try {
     const v = await F.skillOffer(props.slug, props.all).catch((e) => {
       // (the folder went to the trash, or this person is no longer in it: the card says so instead of failing)
-      if (e.status === 404 || e.status === 403) throw Object.assign(new Error('이 폴더를 열 수 없어요 — 휴지통에 있거나 권한이 없어요.'), { gone: true })
+      if (e.status === 404 || e.status === 403) throw Object.assign(new Error('이 지식을 열 수 없어요 — 휴지통에 있거나 권한이 없어요.'), { gone: true })
       throw e
     })
     view.value = v
@@ -101,13 +101,13 @@ defineExpose({ load })
   <div class="sop" :class="place" data-test="skill-offer" :data-all="all ? '1' : '0'">
     <div class="hd">
       <FIcon name="kit" :size="18" />
-      <b class="q">{{ all ? '이 폴더의 스킬을 등록할까요?' : '스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?' }}</b>
+      <b class="q">{{ all ? '이 지식의 스킬을 등록할까요?' : '스킬이 포함된 지식입니다. 해당 스킬을 등록할까요?' }}</b>
     </div>
     <p v-if="err" class="bad" role="alert">{{ err }}</p>
     <p v-else-if="!view" class="fine">살피는 중…</p>
     <template v-else>
-      <p v-if="!view.skills.length" class="fine" data-test="skill-offer-none">이 폴더에는 SKILL.md 가 없어요 — SKILL.md 가 있어야 스킬이 돼요. 채팅에서 「○○ 스킬 만들어줘」라고 하면 만들 수 있어요.</p>
-      <p v-else class="fine">고른 폴더만 스킬이 돼요 · 처음에는 나만 쓰는 「내 스킬」로 등록되고, 원래 폴더는 그대로예요</p>
+      <p v-if="!view.skills.length" class="fine" data-test="skill-offer-none">이 지식에는 SKILL.md 가 없어요 — SKILL.md 가 있어야 스킬이 돼요. 채팅에서 「○○ 스킬 만들어줘」라고 하면 만들 수 있어요.</p>
+      <p v-else class="fine">고른 폴더만 스킬이 돼요 · 처음에는 나만 쓰는 「내 스킬」로 등록되고, 원래 지식은 그대로예요</p>
       <div v-for="s in view.skills" :key="s.dir" class="sk" :class="{ off: !can(s) }" data-test="skill-offer-item" :data-dir="s.dir" :data-name="s.name">
         <label class="top">
           <input type="checkbox" :checked="checked.has(s.dir)" :disabled="!can(s) || !!busy || !view.canRegister" data-test="skill-offer-check" @change="toggle(s, $event.target.checked)" />
@@ -126,10 +126,10 @@ defineExpose({ load })
           <button v-if="s.taken?.canReplace || results[s.dir]?.canReplace" type="button" class="tb press" data-test="skill-offer-replace" :disabled="!!busy" @click="register(s.dir)">새 내용으로 바꾸기(변형 → 반영)</button>
         </div>
         <small v-if="results[s.dir]?.error && results[s.dir]?.code !== 'name_taken'" class="bad" data-test="skill-offer-error">{{ results[s.dir].error }}</small>
-        <small v-if="results[s.dir]?.out?.shareError" class="bad">회사에 공유하지 못했어요 — {{ results[s.dir].out.shareError }} · 스킬 폴더에서 다시 공유할 수 있어요</small>
+        <small v-if="results[s.dir]?.out?.shareError" class="bad">회사에 공유하지 못했어요 — {{ results[s.dir].out.shareError }} · 스킬 화면에서 다시 공유할 수 있어요</small>
         <span v-if="results[s.dir]?.ok" class="go">
           <button v-if="results[s.dir].out.replaced" type="button" class="link" data-test="skill-offer-variation" @click="openVariation(results[s.dir].out)">변형에서 보고 반영하기 →</button>
-          <button v-else type="button" class="link" @click="openSkill(results[s.dir].out)">스킬 폴더 열기 →</button>
+          <button v-else type="button" class="link" @click="openSkill(results[s.dir].out)">스킬 열기 →</button>
         </span>
         <SkillDeps v-if="checked.has(s.dir) && can(s)" :deps="deps[s.dir] || null" :checked="checkedNames" @check="checkByName" />
       </div>
@@ -138,7 +138,7 @@ defineExpose({ load })
         <label v-if="share" class="again" data-test="skill-offer-company-ok" :data-runs="runsChecked ? 'yes' : 'no'"><input v-model="companyOk" type="checkbox" :disabled="!!busy" /> {{ runsChecked ? '실행 설정이 회사 사람들의 PC에 적용된다는 점을 이해하고 등록해요' : '회사 사람들의 에이전트가 이 스킬을 사용하게 된다는 점을 확인했어요' }}</label>
         <span class="sp" />
         <template v-if="!all">
-          <button type="button" class="pill-btn" data-test="skill-offer-never" :disabled="!!busy" @click="dismiss(true)">이 폴더는 묻지 않기</button>
+          <button type="button" class="pill-btn" data-test="skill-offer-never" :disabled="!!busy" @click="dismiss(true)">이 지식은 묻지 않기</button>
           <button type="button" class="pill-btn" data-test="skill-offer-later" :disabled="!!busy" @click="dismiss(false)">나중에</button>
         </template>
         <button v-else type="button" class="pill-btn" data-test="skill-offer-close" :disabled="!!busy" @click="emit('closed', 'close')">닫기</button>
@@ -148,7 +148,7 @@ defineExpose({ load })
         <small class="fine">모두 등록했어요</small><span class="sp" />
         <button type="button" class="pill-btn" data-test="skill-offer-close" @click="emit('closed', 'done')">닫기</button>
       </div>
-      <p v-else-if="!view.canRegister" class="fine">스킬로 등록하려면 이 폴더의 편집 권한이 필요해요</p>
+      <p v-else-if="!view.canRegister" class="fine">스킬로 등록하려면 이 지식의 편집 권한이 필요해요</p>
     </template>
   </div>
 </template>

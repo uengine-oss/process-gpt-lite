@@ -23,7 +23,7 @@ const shownLines = computed(() => (open.value ? lines.value : lines.value.slice(
 const live = computed(() => props.m.kind === 'meeting' && mm.value.state === 'live')
 const joined = computed(() => mt.m?.id === mm.value.id)
 const hhmm = (d) => (d ? new Date(d).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '')
-const KIND = { file: '파일', process: '진행 상황', panel: '앱 데이터', folder: '폴더 문서', result: '에이전트 결과' }
+const KIND = { file: '파일', process: '진행 상황', panel: '앱 데이터', folder: '지식 문서', result: '에이전트 결과' }
 const join = () => mt.openLobby(props.m.threadId, props.title)
 // the record in my main language: a line said in another language reads translated (made in the meeting
 // or now, team store tr), the minutes in mine (pgpt.meeting.tr) — the original one click away

@@ -241,7 +241,7 @@ function merged(r) { merging.value = false; load(); if (r?.status === 'done') sa
         <span class="sbt"><b>따로 남긴 파일</b><small>작업본을 치울 때 git 이 싣지 않는 파일(.gitignore 대상 · 안쪽 저장소 · 저장하지 못한 것)을 서버에 따로 남겨 두었어요. 보관 기간이 지나면 지워져요.</small></span>
         <span class="kl">
           <a v-for="k in v.kept" :key="k.id" class="tb press" :class="{ off: !k.canGet }" data-test="seat-kept-get" :href="k.canGet ? keptUrl(slug, vid, k.id) : undefined"
-            :title="k.canGet ? '' : '그 작업본을 가졌던 사람과 폴더 소유자만 내려받아요'" download @click="getKept($event, k)">{{ ago(k.at) }}<template v-if="k.count > 0"> · {{ k.count }}개</template><template v-if="k.why === 'unsaved'"> · 저장 못 함</template> · {{ daysLeft(k.until) }}일 남음</a>
+            :title="k.canGet ? '' : '그 작업본을 가졌던 사람과 지식 소유자만 내려받아요'" download @click="getKept($event, k)">{{ ago(k.at) }}<template v-if="k.count > 0"> · {{ k.count }}개</template><template v-if="k.why === 'unsaved'"> · 저장 못 함</template> · {{ daysLeft(k.until) }}일 남음</a>
         </span>
       </div>
 

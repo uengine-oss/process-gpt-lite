@@ -94,7 +94,7 @@ const when = (d) => (d ? new Date(d).toLocaleString('ko-KR', { month: 'long', da
     <div v-if="wf" class="wf" data-test="work-folder">
       <router-link class="wfl press" :to="`/folders/${encodeURIComponent(wf.slug)}`" data-test="work-folder-link">
         <span class="wfi"><Icon name="folder" :size="18" /></span>
-        <span class="wft"><b>작업 폴더</b><small>{{ wf.name }}</small></span>
+        <span class="wft"><b>작업 지식</b><small>{{ wf.name }}</small></span>
         <Icon name="chevron" :size="14" />
       </router-link>
       <p class="wfs" data-test="work-folder-sub">

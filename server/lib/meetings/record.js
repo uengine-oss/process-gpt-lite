@@ -166,8 +166,8 @@ export function lineTr(m, seg, lang, text) {
 }
 
 // ---- materials and results ----
-const KIND_WORD = { file: '파일', process: '진행 상황', panel: '앱 데이터', folder: '폴더 문서', result: '에이전트 결과' }
-export const KIND_WORD_EN = { file: 'File', process: 'Progress', panel: 'App data', folder: 'Folder document', result: 'Agent result' }
+const KIND_WORD = { file: '파일', process: '진행 상황', panel: '앱 데이터', folder: '지식 문서', result: '에이전트 결과' }
+export const KIND_WORD_EN = { file: 'File', process: 'Progress', panel: 'App data', folder: 'Knowledge document', result: 'Agent result' }
 export const kindWord = (kind) => (isEn() ? KIND_WORD_EN[kind] || 'Material' : KIND_WORD[kind] || '자료')
 export async function materialCard(m, mat, { presentedBy, quiet } = {}) {
   if (mat.chat_uuid) {

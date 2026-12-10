@@ -18,7 +18,7 @@ const err = ref('')
 const box = ref(null)
 const fileIn = ref(null)
 const dragging = ref(false)
-const KIND = { process: '진행 상황', panel: '앱 데이터', folder: '폴더 문서' }
+const KIND = { process: '진행 상황', panel: '앱 데이터', folder: '지식 문서' }
 const ext = (t) => String(t || '').split('.').pop().toUpperCase().slice(0, 4)
 let seq = 0
 
@@ -59,7 +59,7 @@ defineExpose({ find })
     <input ref="fileIn" type="file" hidden data-test="find-file" @change="upload($event.target.files)">
     <p v-if="err" class="ferr">{{ err }}</p>
     <template v-if="found">
-      <p v-if="!found.length" class="fnone">내가 볼 수 있는 대화방 파일·공유 폴더·진행 상황에서 찾지 못했어요. 다른 검색어로 찾아보세요.</p>
+      <p v-if="!found.length" class="fnone">내가 볼 수 있는 대화방 파일·지식·진행 상황에서 찾지 못했어요. 다른 검색어로 찾아보세요.</p>
       <div class="hits" :class="{ scroll: sheet }">
         <div v-for="x in found" :key="x.key" class="fhit" data-test="find-hit">
           <span class="fx" :class="x.kind === 'file' || x.folderFile ? kindOf(x.title) : x.kind">{{ x.kind === 'file' || x.folderFile ? kindLabel[kindOf(x.title)] || ext(x.title) : KIND[x.kind] || '자료' }}</span>

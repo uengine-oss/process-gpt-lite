@@ -1,0 +1,54 @@
+✔ E-01#1 expect edit · 지식 → edit (0.095, 316 ms) · 폴더 → edit (0.023, 313 ms)
+✔ E-02#1 expect edit · 지식 → edit (0.016, 178 ms) · 폴더 → edit (0.008, 167 ms)
+✔ E-03#1 expect edit · 지식 → edit (0.011, 364 ms) · 폴더 → edit (0.01, 182 ms)
+✔ E-04#1 expect other · 지식 → other (0.992, 179 ms) · 폴더 → other (0.94, 170 ms)
+✔ E-05#1 expect other · 지식 → other (0.974, 134 ms) · 폴더 → other (0.958, 134 ms)
+✔ E-06#1 expect other · 지식 → other (0.982, 178 ms) · 폴더 → other (0.893, 188 ms)
+✔ E-07#1 expect edit · 지식 → edit (0.016, 177 ms) · 폴더 → edit (0.008, 149 ms)
+✔ E-08#1 expect other · 지식 → other (0.991, 175 ms) · 폴더 → other (0.977, 183 ms)
+✔ N-01#1 expect sales-guide · got sales-guide (k1 0.95, 1504 ms)
+✔ N-02#1 expect sales-guide · got sales-guide (k1 0.95, 1741 ms)
+✔ N-03#1 expect sales-guide · got sales-guide (k1 0.95, 2461 ms)
+✔ N-04#1 expect sales-minutes · got sales-minutes (k1 0.97, 1401 ms)
+✔ N-05#1 expect quotes · got quotes (k1 0.95, 2648 ms)
+✔ N-06#1 expect seminar-11 · got seminar-11 (k1 0.85, 3022 ms)
+✔ N-07#1 expect dalbit-2 · got dalbit-2 (k1 0.95, 1740 ms)
+✖ N-08#1 expect none · got none (no judgment: The operation was aborted due to timeout)
+✔ N-09#1 expect none · got none (none 0.95, 2378 ms)
+✔ N-10#1 expect none · got none (none 0.90, 2069 ms)
+✖ N-CAP-01#1 expect none · got none (no judgment: The operation was aborted due to timeout)
+✖ N-CAP-02#1 expect none · got moonlight-coffee-store-2 (k1 0.85, 2087 ms)
+✖ N-CAP-03#1 expect none · got moonlight-coffee-store-2 (k1 0.82, 1944 ms)
+✔ N-CAP-04#1 expect none · got none (k1 0.55, 4177 ms)
+✔ N-11#1 expect moonlight-coffee-store-2 · got moonlight-coffee-store-2 (k1 0.95, 1056 ms)
+✔ N-12#1 expect moonlight-coffee-store-2 · got moonlight-coffee-store-2 (k1 0.85, 1666 ms)
+✔ P-01#1 expect leave · got leave (k1 0.95, 2280 ms)
+✔ P-02#1 expect leave · got leave (k1 0.95, 2402 ms)
+✔ P-03#1 expect sales-docs · got sales-docs (k1 0.95, 1767 ms)
+✔ P-04#1 expect new · got new (new 0.92, 2748 ms)
+✔ P-05#1 expect new · got new (new 0.95, 2202 ms)
+✔ P-06#1 expect leave · got leave (k1 0.95, 870 ms)
+{
+ "model": "frentis-ai-model",
+ "at": "2026-12-10T01:11:01.608Z",
+ "runs": 1,
+ "KNW-E-01": {
+  "n": 8,
+  "ok": 8,
+  "sameBothForms": 8,
+  "p50": 178,
+  "p95": 364
+ },
+ "KNW-E-02 named": {
+  "n": 16,
+  "ok": 12,
+  "p50": 2069,
+  "p95": 4177
+ },
+ "KNW-E-02 panel": {
+  "n": 6,
+  "ok": 6,
+  "p50": 2280,
+  "p95": 2748
+ }
+}

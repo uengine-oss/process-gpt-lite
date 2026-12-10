@@ -158,12 +158,12 @@ export async function folderFor(user, thread) {
     // and its forks by review — a 「내 PC」 run works in the person's own folder, as it did when such a project had no folder)
     if (link?.mode === 'project' && !link.folder_settings?.project) {
       const folder = await S.folderById(link.folder_id)
-      if (!folder) throw err(404, L('이 프로젝트의 폴더를 찾지 못했어요.', "I couldn't find this project's folder."))
-      if (folder.kind === 'linked') throw err(409, L('연결형 폴더에서 일하는 프로젝트는 내 PC 에이전트로 보낼 수 없어요 — 기본으로 보내 주세요.', 'A project in a linked folder cannot go to an agent on your PC — send it to Default.'))
+      if (!folder) throw err(404, L('이 프로젝트의 지식을 찾지 못했어요.', "I couldn't find this project's knowledge."))
+      if (folder.kind === 'linked') throw err(409, L('연결형 지식에서 일하는 프로젝트는 내 PC 에이전트로 보낼 수 없어요 — 기본으로 보내 주세요.', 'A project in a linked knowledge cannot go to an agent on your PC — send it to Default.'))
       // (someone else's project — an accepted member, lib/projectMembers.js: only with their own role in its folder, and never its owner's
       // workspace from a template — the same rule as a server turn, threadFolders.js folderOpenTo)
       if (String(thread.user_id) !== String(user.id) && !(await TF.folderOpenTo(user, thread, link))) {
-        throw err(403, L(`이 프로젝트의 폴더 「${folder.name}」는 내 폴더 권한으로 쓸 수 없어서 내 PC 에이전트로 보낼 수 없어요 — 폴더 관리자에게 권한을 받아 주세요.`, `This project's folder "${folder.name}" is not open to you with your own folder role, so it cannot go to an agent on your PC — ask the folder's administrator for access.`))
+        throw err(403, L(`이 프로젝트의 지식 「${folder.name}」는 내 지식 권한으로 쓸 수 없어서 내 PC 에이전트로 보낼 수 없어요 — 지식 관리자에게 권한을 받아 주세요.`, `This project's knowledge "${folder.name}" is not open to you with your own knowledge role, so it cannot go to an agent on your PC — ask the knowledge's administrator for access.`))
       }
       const TPL = await import('../folders/templates.js')
       const cur = link.variation_id ? await S.variationById(link.variation_id) : null
@@ -172,7 +172,7 @@ export async function folderFor(user, thread) {
       const role = await S.roleOf(folder, user)
       if (workspace) {
         if (!role || S.RANK[role] < S.RANK.runner) throw err(403, L(`이 프로젝트의 템플릿 ${eulReul(`「${folder.name}」`)} 쓸 수 있는 사람(실행 이상)만 내 PC 에이전트로 보낼 수 있어요.`, `Only someone who may use this project's template "${folder.name}" (runner or above) can send to an agent on their PC.`))
-      } else if (!role || S.RANK[role] < S.RANK.editor) throw err(403, L(`이 프로젝트의 폴더 「${folder.name}」를 고칠 수 있는 사람(편집자 이상)만 내 PC 에이전트로 보낼 수 있어요.`, `Only someone who may edit this project's folder "${folder.name}" (editor or above) can send to an agent on their PC.`))
+      } else if (!role || S.RANK[role] < S.RANK.editor) throw err(403, L(`이 프로젝트의 지식 「${folder.name}」를 고칠 수 있는 사람(편집자 이상)만 내 PC 에이전트로 보낼 수 있어요.`, `Only someone who may edit this project's knowledge "${folder.name}" (editor or above) can send to an agent on their PC.`))
       const { v } = await TF.ensureProjectVariation(user, thread, link)
       const tpl = TPL.isWorkspace(v) ? { name: v.source.template.name || folder.name, outputs: TPL.outputsOf(v.source.template.outputs) } : null
       // (below editor: the run leaves the folder's own run settings off — prepare; only a desktop that can goes — jobs.js freeLinks)

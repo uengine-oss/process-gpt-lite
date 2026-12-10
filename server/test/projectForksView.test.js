@@ -51,7 +51,7 @@ test('F-PF-10 · 24 · 25 하위 방의 입력창과 버리기 단추', () => {
   const asMember = { ...thread, member: true }
   const fork = (status, extra = {}) => ({ id: 'k1', status, user: { id: 'taeo', name: '문태오', ...extra } })
   assert.equal(V.composerOf(null, thread, 'owner'), null)
-  assert.deepEqual(V.composerOf(fork('working'), asMember, 'taeo'), { readOnly: false, text: '이 작업본에서 이어서 묻기 · 프로젝트 폴더는 병합할 때까지 그대로예요' })
+  assert.deepEqual(V.composerOf(fork('working'), asMember, 'taeo'), { readOnly: false, text: '이 작업본에서 이어서 묻기 · 프로젝트 지식은 병합할 때까지 그대로예요' })
   assert.deepEqual(V.composerOf(fork('working'), thread, 'owner'), { readOnly: false, text: '문태오 님의 작업본 · 남긴 말은 AI에게 가지 않아요' })
   assert.equal(V.composerOf(fork('merged'), asMember, 'taeo').readOnly, true)
   assert.match(V.composerOf(fork('discarded'), asMember, 'taeo').text, /버린 작업본/)

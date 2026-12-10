@@ -221,7 +221,7 @@ test.describe('메신저에서 컴퓨터의 파일 보내기 · 들어온 문서
     await expect(card.locator('[data-test="folder-suggest"], [data-test="filing-say"]')).toHaveCount(0)
     await card.locator('button.file').click({ button: 'right' })
     const menu = page.locator('[data-test="file-menu"]')
-    await expect(menu.locator('[data-test="file-menu-new-label"]')).toHaveText(`새 폴더를 만들어 정리: 거래처 계약서 ${tag}`)
+    await expect(menu.locator('[data-test="file-menu-new-label"]')).toHaveText(`새 지식을 만들어 정리: 거래처 계약서 ${tag}`)
     await settled(menu)
     await shot(page, 'f-md-03d-new-folder')
     await menu.locator('[data-test="file-menu-new"]').click()

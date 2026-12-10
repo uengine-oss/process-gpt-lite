@@ -6,7 +6,9 @@
 //   - an English request to make a process goes to the process tool (its own conversation), not to the
 //     document shortcut "make … proposal" (agent.js PROCESS_REQUEST_EN)
 //   - a chat message or a Home card that only shares words with a shared folder's name ("…drafts for
-//     Moonlight Coffee" vs the folder "Moonlight Coffee Store 2") is not a folder edit (folders/work.js folderMatch)
+//     Moonlight Coffee" vs the folder "Moonlight Coffee Store 2") is not a folder edit — since change folders-to-knowledge (2026-12-10)
+//     the model reads which knowledge the words point at (folders/work.js namedFolder); these requests are its candidates here and its
+//     cases in eval/knowledgeNaming (KNW-E-02, the real model)
 //   - a mined optional Finance review after the quote: no threshold nobody gave on its flows (2026-11-11:
 //     a branch's conditions come from the work or the admin — mining/branch.js, shape.js)
 //   - the quote step's total on its last line (mining/worker.js quoteTotal)
@@ -23,7 +25,7 @@ import path from 'node:path'
 process.env.PRO_BROWSER_PRIVATE_ALLOW ??= '127.0.0.1,localhost'
 
 const { generationArtifact, draftContract, PROCESS_REQUEST_EN } = await import('../lib/agent.js')
-const { folderMatch } = await import('../lib/folders/work.js')
+const { nameOverlap } = await import('../lib/folders/work.js')
 const { buildContract } = await import('../lib/mining/service.js')
 const { quoteTotal } = await import('../lib/mining/worker.js')
 const { withLang } = await import('../lib/lang.js')
@@ -78,25 +80,25 @@ test('process draft: the card shows the definition in the folder, not the stream
   } finally { await fs.rm(dir, { recursive: true, force: true }) }
 })
 
-test('folders: only a request that points at the folder is a folder edit, in English and Korean', () => {
+test('folders: which knowledge a request points at is the model\'s — the capture log\'s requests reach it with the right candidates, in English and Korean', () => {
   const en = [{ name: 'Moonlight Coffee Store 2', slug: 'moonlight-coffee-store-2' }]
   const ko = [{ name: '달빛커피 2호점', slug: 'dalbit-2' }, { name: '11월 고객 세미나', slug: 'seminar-11' }]
-  // the requests from the capture log that went into the folder by mistake
+  const slugs = (t, list) => nameOverlap(t, list).map((f) => f.slug)
+  // the requests from the capture log that went into the folder by mistake: the model is asked (the name is shared) and answers 「none」
+  // — eval/knowledgeNaming/cases.json N-CAP-01..04 measure that on the real model
   for (const t of [
     "Review: the floor plan, design proposal, quote drafts for Moonlight Coffee and reply\n\nI've reviewed the floor plan, design proposal, quote drafts for Moonlight Coffee. Please write a draft reply mail.",
-    "I've reviewed the floor plan, design proposal, quote drafts for Moonlight Coffee. Please write a draft reply mail.",
     'The New process draft card shows a leave request process, not the Moonlight Coffee proposal. Please finish the process generation with the Moonlight Coffee proposal.',
-    'Create a Moonlight Coffee proposal process: Receive request mail, Draw floor plan (Designer), Write Word proposal, Prepare quote, Finance review (Finance), Reply to customer.',
-  ]) assert.equal(folderMatch(t, en), null, t.slice(0, 60))
-  // what the folders chapter asks for
-  assert.equal(folderMatch('Update customer_requirements.md in the Moonlight Coffee Store 2 folder with what the owner said on the phone', en), en[0])
-  assert.equal(folderMatch('Add a new file design_concept.md to the Moonlight Coffee Store 2 folder.', en), en[0])
-  assert.equal(folderMatch('Fix the notes in the moonlight coffee store folder', en), en[0], 'the word "folder" with most of the name')
-  // Korean, as before
-  assert.equal(folderMatch('달빛커피 도면·제안서·견적서 초안을 검토했어요. 회신 메일 초안을 써 줘.', ko), null)
-  assert.equal(folderMatch('달빛커피 2호점 폴더의 고객_요구사항.md에 사장님 통화 내용을 반영해 줘', ko), ko[0])
-  assert.equal(folderMatch('11월 고객 세미나 폴더의 안내문(마크다운)에 사전 신청 필수 문구를 넣어서 고쳐줘', ko), ko[1])
-  assert.equal(folderMatch('고객 세미나 폴더 안내문 고쳐줘', ko), ko[1], '폴더 with most of the name')
+  ]) assert.deepEqual(slugs(t, en), ['moonlight-coffee-store-2'], t.slice(0, 60))
+  // what the folders chapter asks for: the candidate is there, the whole name first
+  assert.deepEqual(slugs('Update customer_requirements.md in the Moonlight Coffee Store 2 folder with what the owner said on the phone', en), ['moonlight-coffee-store-2'])
+  assert.deepEqual(slugs('Fix the notes in the moonlight coffee store knowledge', en), ['moonlight-coffee-store-2'])
+  // (「고객」 is shared with the seminar's name too: both go to the model, the one named in full first)
+  assert.deepEqual(slugs('달빛커피 2호점 지식의 고객_요구사항.md에 사장님 통화 내용을 반영해 줘', ko), ['dalbit-2', 'seminar-11'])
+  assert.deepEqual(slugs('11월 고객 세미나 폴더의 안내문(마크다운)에 사전 신청 필수 문구를 넣어서 고쳐줘', ko), ['seminar-11'])
+  assert.deepEqual(slugs('고객 세미나 지식 안내문 고쳐줘', ko), ['seminar-11'])
+  // no name shared: the model is not asked
+  assert.deepEqual(slugs('회신 메일 초안을 써 줘.', ko), [])
 })
 
 // the mined definition the miner hands back for Receive → … → Prepare quote → xor(Finance review, skip) → Reply

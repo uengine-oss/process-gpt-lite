@@ -510,7 +510,7 @@
   "공유하는 중…": "Sharing…",
   "전사에 공유": "Share company-wide",
   "나만 쓰기": "Only me",
-  "스킬 폴더 열기 →": "Open skills folder →",
+  "스킬 열기 →": "Open skill →",
   "함께 들어 있는 파일": "Files included",
   "skill-creator 작업 메모": "skill-creator work notes",
   "확인 대기": "Waiting for confirmation",
@@ -534,6 +534,7 @@
   "불러오는 중": "Loading",
   "확인 후 완료로 표시하세요.": "Check it, then mark it done.",
   "폴더": "Folders",
+  "지식": "Knowledge",
   "프로젝트": "Projects",
   "홈": "Home",
   "프로젝트 목록": "Project list",
@@ -632,7 +633,7 @@
   "고침": "Edited",
   "만듦": "Created",
   "제안 반영": "Proposal merged",
-  "폴더 목록": "Folder list",
+  "지식 목록": "Knowledge list",
   "내 스킬": "My skill",
   "전사 공유 스킬": "Company-wide skill",
   "고칠 점은 변형으로 제안해요": "Suggest fixes as a variation",
@@ -655,7 +656,7 @@
   "· 나도 할 수 있어요": "· you can too",
   "반영": "Merge",
   "process-gpt git 공급자": "process-gpt git provider",
-  "이 폴더의 git (git 공급자 미연결)": "This folder's git (no git provider connected)",
+  "이 지식의 git (git 공급자 미연결)": "This knowledge's git (no git provider connected)",
   "저장소": "Repository",
   "이 스킬을 쓰는 에이전트와 담당자": "Agents using this skill and their assignees",
   "담당자 없음": "No assignee",
@@ -688,31 +689,30 @@
   "반영할 변형을 골라 주세요": "Pick variations to merge",
   "충돌이 나면 멈추고 알려 줘요": "If there's a conflict, I'll stop and tell you",
   "일괄 반영": "Merge all",
-  "여럿이 함께 쓰고, 에이전트가 변형을 만들어 일하는 파일 공간이에요": "A file space shared by many people, where agents create variations to do their work",
   "저장소 연결": "Connect repository",
-  "새 폴더": "New folder",
+  "새 지식": "New knowledge",
   "전사 공유": "Share company-wide",
-  "폴더와 문서 찾기 — 파일 이름과 문서 카드 요약까지 찾아요": "Find folders and documents — searches file names and document card summaries",
+  "지식과 문서 찾기 — 파일 이름과 문서 카드 요약까지 찾아요": "Find knowledge items and documents — searches file names and document card summaries",
   "찾는 중…": "Searching…",
   "문서 카드에서 찾음": "Found in document card",
   "본문에서 찾음": "Found in full text",
   "파일 이름": "File name",
   "찾는 내용이 색인에 없어요. 다른 낱말로 찾아 보세요.": "Nothing in the index matches. Try different words.",
   "공개": "Public",
-  "처음 열면 스킬 파일로 폴더를 만들어요": "Opening it for the first time creates a folder from the skill files",
+  "처음 열면 스킬 파일로 지식을 만들어요": "Opening it for the first time creates a knowledge item from the skill files",
   "(나)": "(me)",
   "변형 없음": "No variations",
   "진행 중인 변형": "Variations in progress",
   "보여 줄 스킬이 없어요.": "No skills to show.",
-  "아직 폴더가 없어요": "No folders yet",
-  "폴더를 만들어 파일을 올리고 팀원과 에이전트를 초대해 보세요.": "Create a folder, upload files, and invite teammates and agents.",
+  "아직 지식이 없어요": "No knowledge items yet",
+  "지식을 만들어 파일을 올리고 팀원과 에이전트를 초대해 보세요.": "Create a knowledge item, upload files, and invite teammates and agents.",
   "구성원": "Members",
   "최근 활동": "Recent activity",
   "활동 없음": "No activity",
   "· 본문": "· full text",
   "저장소 경로(이 컴퓨터)": "Repository path (this computer)",
   "저장소 안의 내용은 바꾸지 않아요. 현재 브랜치가 main 이 되고, 쌓여 있는 에이전트 브랜치는 목록으로만 보여 드려요.": "I won't change anything inside the repository. The current branch becomes main, and existing agent branches are only shown as a list.",
-  "(비우면 폴더 이름)": "(leave blank to use the folder name)",
+  "(비우면 지식 이름)": "(leave blank to use the knowledge name)",
   "예: 11월 고객 세미나": "e.g. November customer seminar",
   "설명": "Description",
   "예: 고객경험팀 · 안내문·발표·예산": "e.g. Customer Experience team · notices, presentations, budget",
@@ -763,13 +763,13 @@
   "그만두기": "Stop",
   "계속": "Continue",
   "main 편집·반영": "Edit and merge main",
-  "구성원·폴더 관리": "Manage members and folder",
+  "구성원·지식 관리": "Manage members and knowledge",
   "변형 만들기·에이전트 실행": "Create variations and run agents",
   "보기·내려받기": "View and download",
   "초대하기": "Invite",
   "팀원이나 에이전트를 고르세요": "Pick a teammate or agent",
   "초대": "Invite",
-  "권한은 보기 ⊂ 실행 ⊂ 편집 ⊂ 소유 순이에요. 구성원이 아니면 폴더도, 검색 결과도, 에이전트 도구에서도 보이지 않아요.": "Access levels go view ⊂ run ⊂ edit ⊂ own. If you're not a member, you won't see the folder in lists, search results or agent tools.",
+  "권한은 보기 ⊂ 실행 ⊂ 편집 ⊂ 소유 순이에요. 구성원이 아니면 지식도, 검색 결과도, 에이전트 도구에서도 보이지 않아요.": "Access levels go view ⊂ run ⊂ edit ⊂ own. If you're not a member, you won't see the knowledge in lists, search results or agent tools.",
   "작업 사본의 변경을 이 변형에 저장했어요": "Saved the working copy's changes to this variation",
   "저장할 변경이 없어요": "No changes to save",
   "이 변형을 버릴까요? 브랜치는 보존 기간 동안 남아요.": "Discard this variation? The branch is kept for the retention period.",
@@ -819,10 +819,11 @@
   "내 파일": "My file",
   "단계 산출물": "Step outputs",
   "진행 상황을 불러오지 못했어요.": "I couldn't load the progress.",
-  "폴더에서 보기": "View in folder",
+  "지식에서 보기": "View in knowledge",
   "앱 데이터": "App data",
   "에이전트 결과": "Agent result",
-  "폴더 문서": "Folder document",
+  "폴더 문서": "Knowledge document",
+  "지식 문서": "Knowledge document",
   "회의가 끝났어요": "The meeting has ended",
   "참여하기": "Join",
   "참여 중": "Joined",
@@ -893,10 +894,10 @@
   "시트 열기": "Open sheet",
   "공유하기": "Share",
   "보기": "View",
-  "스냅샷 저장(폴더에 xlsx)": "Save snapshot (xlsx to folder)",
+  "스냅샷 저장(지식에 xlsx)": "Save snapshot (xlsx to knowledge)",
   "Home에서 숨기기": "Hide from Home",
   "앱 지우기": "Delete app",
-  "데이터베이스(행 단위 보안)가 지키는 규칙이에요. 폴더 구성원이 아니면 아무것도 보이지 않아요.": "These rules are enforced by the database (row-level security). If you're not a folder member, you can't see anything.",
+  "데이터베이스(행 단위 보안)가 지키는 규칙이에요. 지식 구성원이 아니면 아무것도 보이지 않아요.": "These rules are enforced by the database (row-level security). If you're not a knowledge item member, you can't see anything.",
   "보안·개인정보 기본값": "Security & privacy defaults",
   "조정": "Adjust",
   "확인했어요": "Got it",
@@ -921,7 +922,8 @@
   "구성원 모두": "All members",
   "만든 사람": "Creator",
   "편집 권한 이상": "Edit access or higher",
-  "폴더 소유자": "Folder owner",
+  "폴더 소유자": "Knowledge owner",
+  "지식 소유자": "Knowledge owner",
   "보기 권한": "View access",
   "편집 권한": "Edit access",
   "아무도": "No one",
@@ -942,9 +944,9 @@
   "시각": "Time",
   "체크": "Checkbox",
   "데이터베이스 · 행 단위 권한": "Database · row-level access",
-  "시트 · 폴더 권한 그대로": "Sheet · folder access as is",
-  "데이터베이스의 행 단위 보안(RLS)이 이 규칙을 지켜요. 화면을 거치지 않고 데이터베이스에 바로 접근해도 똑같이 적용돼요. 모든 규칙은 폴더 구성원에게만 적용되고, 구성원이 아니면 아무것도 보이지 않아요.": "The database's row-level security (RLS) enforces these rules, and they apply the same even when the database is accessed directly, bypassing the screen. All rules apply to folder members only; anyone else sees nothing.",
-  "지금은 폴더 권한이 그대로 적용돼요: 구성원은 모두 보고, 편집 권한 이상은 모든 행을 고칠 수 있어요. 아래에서 행 단위 규칙을 켜면 데이터가 데이터베이스로 옮겨져요.": "Folder access applies as is for now: all members can view, and anyone with edit access or higher can edit every row. Turning on row-level rules below moves the data to the database.",
+  "시트 · 지식 권한 그대로": "Sheet · knowledge access as is",
+  "데이터베이스의 행 단위 보안(RLS)이 이 규칙을 지켜요. 화면을 거치지 않고 데이터베이스에 바로 접근해도 똑같이 적용돼요. 모든 규칙은 지식 구성원에게만 적용되고, 구성원이 아니면 아무것도 보이지 않아요.": "The database's row-level security (RLS) enforces these rules, and they apply the same even when the database is accessed directly, bypassing the screen. All rules apply to knowledge members only; anyone else sees nothing.",
+  "지금은 지식 권한이 그대로 적용돼요: 구성원은 모두 보고, 편집 권한 이상은 모든 행을 고칠 수 있어요. 아래에서 행 단위 규칙을 켜면 데이터가 데이터베이스로 옮겨져요.": "Knowledge access applies as is for now: all members can view, and anyone with edit access or higher can edit every row. Turning on row-level rules below moves the data to the database.",
   "기본값 확인했어요": "I've reviewed the defaults",
   "(소유자만 바꿀 수 있어요)": "(only the owner can change this)",
   "기록은 고치거나 지울 수 없어요(데이터베이스가 막아요). 바로잡을 때는 취소·정정 기록을 더해요.": "Records can't be edited or deleted (the database blocks it). To correct one, add a cancellation or correction record.",
@@ -953,7 +955,7 @@
   "항목별로 바꿀 수 있는 사람": "Who can change each field",
   "행을 고칠 수 있는 사람": "Who can edit rows",
   "편집 권한 이상만": "Edit access or higher only",
-  "폴더 소유자만": "Folder owner only",
+  "지식 소유자만": "Knowledge owner only",
   "만든 사람만": "Creator only",
   "적용 중…": "Applying…",
   "행 단위 권한 켜기": "Turn on row-level access",
@@ -1421,7 +1423,8 @@
   "이미지 편집하는 중": "Editing image",
   "소리 만드는 중": "Making sound",
   "영상 편집하는 중": "Editing video",
-  "폴더 살펴보는 중": "Browsing folder",
+  "폴더 살펴보는 중": "Browsing knowledge",
+  "지식 살펴보는 중": "Browsing knowledge",
   "문서 고치는 중": "Editing document",
   "문서 읽는 중": "Reading document",
   "문서 만드는 중": "Creating document",
@@ -1548,7 +1551,7 @@
   "오디오": "Audio",
   "영상": "Video",
   "영상 편집 프로젝트·클립 가져오기·자르기·프레임 렌더(FilmCraft 오픈소스, 계정 불필요). 편집은 채팅 카드에서 웹 FilmCraft로.": "Video editing projects, importing and trimming clips, rendering frames (FilmCraft open source, no account needed). Edit in web FilmCraft from the chat card.",
-  "공유 폴더": "Shared folders",
+  "공유 폴더": "Knowledge",
   "업무 프로세스": "Business processes",
   "DXF·DWG 도면 그리기·조회·렌더링(CADCraft 오픈소스 CAD, 계정 불필요). 편집은 채팅의 도면 카드에서 웹 CADCraft로.": "Draw, view and render DXF and DWG drawings (CADCraft open source CAD, no account needed). Edit in web CADCraft from the drawing card in chat.",
   "설계·도면": "Design & drawings",
@@ -1574,27 +1577,37 @@
   "아직 실행 중인 변형이에요. 끝난 뒤 넘겨 주세요.": "This variation is still running. Hand it over when it is done.",
   "본문을 읽지 못했어요": "Couldn't read the text",
   "반영 기록을 찾지 못했어요.": "I couldn't find that merge.",
-  "연결형 폴더는 아직 이 화면에서 반영하지 않아요.": "Linked folders can't be merged from this screen yet.",
+  "연결형 폴더는 아직 이 화면에서 반영하지 않아요.": "Linked knowledge items can't be merged from this screen yet.",
+  "연결형 지식은 아직 이 화면에서 반영하지 않아요.": "Linked knowledge items can't be merged from this screen yet.",
   "반영할 변형을 골라 주세요.": "Please choose the variations to merge.",
-  "이 폴더에서 다른 반영이 진행 중이에요.": "Another merge is in progress in this folder.",
+  "이 폴더에서 다른 반영이 진행 중이에요.": "Another merge is in progress in this knowledge.",
+  "이 지식에서 다른 반영이 진행 중이에요.": "Another merge is in progress in this knowledge.",
   "반영 전 main 의 편집 저장": "Save edits on main before merging",
   "충돌 파일이 아니에요.": "That file isn't in conflict.",
   "지금은 충돌을 풀 단계가 아니에요.": "There is no conflict to resolve right now.",
   "문서·미디어 파일 충돌은 한쪽을 골라 주세요.": "For a document or media file conflict, please choose one side.",
   "해결 에이전트를 부를 수 없어요(로그인 정보 없음).": "I can't call the resolving agent (no sign-in).",
-  "공유 폴더 · main": "Shared folder · main",
-  "폴더를 찾지 못했어요.": "I couldn't find that folder.",
-  "이 폴더의 구성원이 아니에요.": "You aren't a member of this folder.",
-  "폴더 이름을 적어 주세요.": "Please enter a folder name.",
-  "같은 이름의 폴더가 이미 있어요.": "A folder with that name already exists.",
-  "폴더 만들기": "Create folder",
+  "공유 폴더 · main": "Knowledge · main",
+  "지식 · main": "Knowledge · main",
+  "폴더를 찾지 못했어요.": "I couldn't find that knowledge.",
+  "지식을 찾지 못했어요.": "I couldn't find that knowledge.",
+  "이 폴더의 구성원이 아니에요.": "You aren't a member of this knowledge.",
+  "이 지식의 구성원이 아니에요.": "You aren't a member of this knowledge.",
+  "폴더 이름을 적어 주세요.": "Please enter a knowledge item name.",
+  "지식 이름을 적어 주세요.": "Please enter a knowledge item name.",
+  "같은 이름의 폴더가 이미 있어요.": "A knowledge item with that name already exists.",
+  "같은 이름의 지식이 이미 있어요.": "A knowledge item with that name already exists.",
+  "폴더 만들기": "Create knowledge",
+  "지식 만들기": "Create knowledge",
   "git 저장소가 아니에요.": "That isn't a git repository.",
   "권한은 owner·editor·runner·viewer 중 하나예요.": "The role is one of owner, editor, runner, viewer.",
   "마지막 소유자는 뺄 수 없어요.": "The last owner can't be removed.",
   "파일 고침": "Edit files",
   "올바르지 않은 경로예요.": "That path is not valid.",
-  "연결형 폴더에는 아직 올릴 수 없어요.": "You can't upload to a linked folder yet.",
-  "연결형 폴더의 파일은 지울 수 없어요.": "Files of a linked folder can't be deleted.",
+  "연결형 폴더에는 아직 올릴 수 없어요.": "You can't upload to a linked knowledge yet.",
+  "연결형 지식에는 아직 올릴 수 없어요.": "You can't upload to a linked knowledge yet.",
+  "연결형 폴더의 파일은 지울 수 없어요.": "Files of a linked knowledge can't be deleted.",
+  "연결형 지식의 파일은 지울 수 없어요.": "Files of a linked knowledge can't be deleted.",
   "파일이 없어요.": "That file isn't there.",
   "변형을 찾지 못했어요.": "I couldn't find that variation.",
   "이전 cli-agent 실행": "Earlier cli-agent run",
@@ -1656,7 +1669,7 @@
   "접근 요청": "Request access",
   "파일 올리기": "Upload files",
   "참조 더하기": "Add a reference",
-  "다른 폴더 · 파일을 가리키기만 해요": "Only points at another folder or file",
+  "다른 지식 · 파일을 가리키기만 해요": "Only points at another knowledge item or file",
   "원본 열기": "Open original",
   "이름 바꾸기": "Rename",
   "참조 빼기": "Remove reference",
@@ -1664,22 +1677,22 @@
   "참조 메뉴": "Reference menu",
   "자리 이름을 바꿨어요": "Renamed the slot",
   "참조를 뺐어요 · 원본은 그대로예요": "Reference removed · the original stays as it is",
-  "원본 폴더의 주인에게 접근을 요청했어요": "Asked the original folder's owners for access",
+  "원본 지식의 주인에게 접근을 요청했어요": "Asked the original knowledge's owners for access",
   "참조된 자료": "Referenced material",
   "참조 더하기 — 원본 고르기": "Add a reference — choose the original",
   "무엇을 가리킬까요": "What should it point at?",
   "자리 이름": "Slot name",
-  "다른 폴더의 자료를 이 폴더 안에 참조로 두면, 내용은 원본에만 있고 이 폴더는 가리키기만 해요. 에이전트에게 이 폴더를 주면 참조된 자료까지 함께 읽어요.": "Keep another folder's material in this folder as a reference: the content stays only in the original, and this folder just points at it. Give this folder to an agent and it reads the referenced material too.",
-  "폴더 찾기": "Find a folder",
-  "참조할 수 있는 폴더가 없어요. 내가 구성원인 폴더만 보여요.": "No folder to reference. Only folders you are a member of are shown.",
-  "폴더 전체": "The whole folder",
+  "다른 지식의 자료를 이 지식 안에 참조로 두면, 내용은 원본에만 있고 이 지식은 가리키기만 해요. 에이전트에게 이 지식을 주면 참조된 자료까지 함께 읽어요.": "Keep another knowledge item's material in this knowledge as a reference: the content stays only in the original, and this knowledge just points at it. Give this knowledge to an agent and it reads the referenced material too.",
+  "지식 찾기": "Find a knowledge item",
+  "참조할 수 있는 지식이 없어요. 내가 구성원인 지식만 보여요.": "No knowledge item to reference. Only knowledge items you are a member of are shown.",
+  "지식 전체": "The whole knowledge",
   "이 하위 폴더 아래의 파일을 모두 가리켜요": "Points at every file under this sub-folder",
-  "이 폴더의 파일을 모두 가리켜요": "Points at every file of this folder",
-  "이 폴더에는 아직 파일이 없어요. 폴더 전체를 가리키면 파일이 생길 때 함께 보여요.": "This folder has no files yet. Point at the whole folder and its files show here as they come.",
-  "이 폴더에서 보일 이름": "Name shown in this folder",
+  "이 지식의 파일을 모두 가리켜요": "Points at every file of this knowledge",
+  "이 지식에는 아직 파일이 없어요. 지식 전체를 가리키면 파일이 생길 때 함께 보여요.": "This knowledge has no files yet. Point at the whole knowledge and its files show here as they come.",
+  "이 지식에서 보일 이름": "Name shown in this knowledge",
   "원본의 최신(main)을 따라가요 — 원본이 바뀌면 여기서도 바뀐 내용을 읽어요.": "Follows the latest of the original (main) — when the original changes, this reads the change.",
-  "이 이름은 이 폴더의 모든 구성원에게 보여요. 내용은 원본 폴더의 구성원만 볼 수 있어요.": "Every member of this folder sees this name. Only members of the original folder see the content.",
-  "이 폴더에서는 읽기만 해요. 고치려면 원본 폴더에서 고쳐요.": "Read only in this folder. Change it in the original folder.",
+  "이 이름은 이 지식의 모든 구성원에게 보여요. 내용은 원본 지식의 구성원만 볼 수 있어요.": "Every member of this knowledge sees this name. Only members of the original knowledge see the content.",
+  "이 지식에서는 읽기만 해요. 고치려면 원본 지식에서 고쳐요.": "Read only in this knowledge. Change it in the original knowledge.",
   "더하기": "Add",
   "더하는 중…": "Adding…",
   "다음": "Next",
@@ -1714,11 +1727,15 @@
   "실행 권한 이상": "runners and up",
   "조건": "Condition",
   "본인(기록의 대상)": "the person themselves (the subject)",
-  "폴더 소유자(관리자)": "the folder owner (manager)",
-  "폴더 구성원만 이 앱을 볼 수 있어요. 구성원이 아니면 목록·데이터·건수 모두 보이지 않아요.": "Only members of the folder can see this app. Anyone else sees no list, no data and no counts.",
+  "폴더 소유자(관리자)": "the knowledge owner (manager)",
+  "지식 소유자(관리자)": "the knowledge owner (manager)",
+  "폴더 구성원만 이 앱을 볼 수 있어요. 구성원이 아니면 목록·데이터·건수 모두 보이지 않아요.": "Only members of the knowledge can see this app. Anyone else sees no list, no data and no counts.",
+  "지식 구성원만 이 앱을 볼 수 있어요. 구성원이 아니면 목록·데이터·건수 모두 보이지 않아요.": "Only members of the knowledge can see this app. Anyone else sees no list, no data and no counts.",
   "기록은 지우거나 고칠 수 없어요. 잘못 넣었으면 취소·정정 기록을 더해요(모든 이력이 남아요).": "Records can't be deleted or edited. If you entered one by mistake, add a cancellation or correction record (the full history is kept).",
-  "자기 기록만 만들고 고칠 수 있어요. 다른 사람의 기록은 편집 권한 이상(만들기)·폴더 소유자(고치기)만 다뤄요.": "You can only create and edit your own records. Other people's records can be created by editors and up and edited by the folder owner.",
-  "숨겨야 할 항목이 있어 데이터는 공유 폴더의 시트가 아니라 데이터베이스에 저장돼요. 시트로 열면 내가 볼 수 있는 것만 담긴 사본이 열려요.": "Some fields must be hidden, so the data is stored in the database rather than in a shared folder sheet. Opening it as a sheet gives you a copy with only what you can see.",
+  "자기 기록만 만들고 고칠 수 있어요. 다른 사람의 기록은 편집 권한 이상(만들기)·폴더 소유자(고치기)만 다뤄요.": "You can only create and edit your own records. Other people's records can be created by editors and up and edited by the knowledge owner.",
+  "자기 기록만 만들고 고칠 수 있어요. 다른 사람의 기록은 편집 권한 이상(만들기)·지식 소유자(고치기)만 다뤄요.": "You can only create and edit your own records. Other people's records can be created by editors and up and edited by the knowledge owner.",
+  "숨겨야 할 항목이 있어 데이터는 공유 폴더의 시트가 아니라 데이터베이스에 저장돼요. 시트로 열면 내가 볼 수 있는 것만 담긴 사본이 열려요.": "Some fields must be hidden, so the data is stored in the database rather than in a knowledge item sheet. Opening it as a sheet gives you a copy with only what you can see.",
+  "숨겨야 할 항목이 있어 데이터는 지식의 시트가 아니라 데이터베이스에 저장돼요. 시트로 열면 내가 볼 수 있는 것만 담긴 사본이 열려요.": "Some fields must be hidden, so the data is stored in the database rather than in a knowledge item sheet. Opening it as a sheet gives you a copy with only what you can see.",
   "값에 쓸 수 없는 글자가 있어요.": "The value has a character that cannot be used.",
   "비교 값이 너무 길어요.": "The compared value is too long.",
   "'본인' 규칙에는 사람 항목(기록의 대상)이 필요해요.": "The 'the person themselves' rule needs a person field (the record's subject).",
@@ -1732,7 +1749,8 @@
   "패널 앱": "Panel app",
   "(데이터베이스·행 단위 권한)": "(database · row-level security)",
   "패널 앱을 찾지 못했어요.": "I couldn't find that panel app.",
-  "데이터 시트가 폴더에 없어요.": "The data sheet isn't in the folder.",
+  "데이터 시트가 폴더에 없어요.": "The data sheet isn't in the knowledge.",
+  "데이터 시트가 지식에 없어요.": "The data sheet isn't in the knowledge.",
   "이 앱은 기록을 쌓는 앱이에요. '기록 더하기'로 부여·신청·취소 같은 기록을 더해 주세요.": "This app keeps records. Use 'Add record' to add records such as grants, requests and cancellations.",
   "저장한 시트 주소가 올바르지 않아요.": "The saved sheet address is not valid.",
   "시트를 연 뒤 패널에서 데이터가 바뀌었어요. 시트를 다시 열어 고쳐 주세요.": "The data changed in the panel after you opened the sheet. Please open the sheet again and make your changes.",
@@ -1740,8 +1758,10 @@
   "(숫자)": "(number)",
   "이 시트 보기는 만료됐어요. \"시트 열기\"로 다시 열어 고쳐 주세요.": "This sheet view has expired. Open it again with \"Open sheet\" to make changes.",
   "시트 앱의 항목은 시트에서 열을 고쳐 주세요.": "A sheet app's fields are changed in the sheet: edit its columns there.",
-  "시트 앱은 폴더의 시트가 곧 원본이에요.": "A sheet app's original is the sheet in its folder.",
-  "폴더 구성원만 볼 수 있어요. 구성원은 모든 항목을 봐요(숨길 항목이 없는 시트 앱).": "Only folder members can see it. Members see every field (a sheet app with nothing to hide).",
+  "시트 앱은 폴더의 시트가 곧 원본이에요.": "A sheet app's original is the sheet in its knowledge.",
+  "시트 앱은 지식의 시트가 곧 원본이에요.": "A sheet app's original is the sheet in its knowledge.",
+  "폴더 구성원만 볼 수 있어요. 구성원은 모든 항목을 봐요(숨길 항목이 없는 시트 앱).": "Only knowledge members can see it. Members see every field (a sheet app with nothing to hide).",
+  "지식 구성원만 볼 수 있어요. 구성원은 모든 항목을 봐요(숨길 항목이 없는 시트 앱).": "Only knowledge members can see it. Members see every field (a sheet app with nothing to hide).",
   "기록을 쌓는 앱이 아니에요.": "This app doesn't keep records.",
   "대상 기록이 없거나 볼 수 없어요.": "The record it applies to isn't there, or you can't see it.",
   "(보기)": "(view)",
@@ -1788,9 +1808,11 @@
   "원본 카드를 찾지 못했어요.": "I couldn't find the original card.",
   "이 스킬을 볼 수 없어요.": "You can't see this skill.",
   "반영했거나 버린 변형은 열 수 없어요.": "A merged or discarded variation can't be opened.",
-  "반영 요청은 스킬 폴더에서만 써요.": "Merge requests are for skill folders only.",
+  "반영 요청은 스킬 폴더에서만 써요.": "Merge requests are for skills only.",
+  "반영 요청은 스킬에서만 써요.": "Merge requests are for skills only.",
   "실행이 끝난 변형만 반영을 요청할 수 있어요.": "Only a variation whose run has finished can be put up for merge.",
-  "검증은 스킬 폴더에서만 써요.": "Verification is for skill folders only.",
+  "검증은 스킬 폴더에서만 써요.": "Verification is for skills only.",
+  "검증은 스킬에서만 써요.": "Verification is for skills only.",
   "이 작업에는 'editor' 권한이 필요해요.": "This needs the 'editor' role.",
   "이 스킬을 반영할 수 있는 사람은 작성자와 이 스킬을 쓰는 에이전트의 담당자예요.": "This skill can be merged by its author and by the owners of the agents that use it.",
   "이 스킬을 반영할 권한이 없어요.": "You may not merge this skill.",
@@ -2468,28 +2490,29 @@
   "50MB보다 큰 파일은 올릴 수 없어요.": "Files over 50 MB can't be uploaded.",
   "자료 찾기 · 파일 이름이나 내용 (예: ERP PDF)": "Find material · file name or content (e.g. ERP PDF)",
   "찾기": "Find",
-  "내가 볼 수 있는 대화방 파일·공유 폴더·진행 상황에서 찾지 못했어요. 다른 검색어로 찾아보세요.": "Nothing found in the room's files, shared folders or work in progress you can see. Try other words.",
+  "내가 볼 수 있는 대화방 파일·지식·진행 상황에서 찾지 못했어요. 다른 검색어로 찾아보세요.": "Nothing found in the room's files, knowledge items or work in progress you can see. Try other words.",
   "회의 중에 \"지난번 견적서 다시 보자\"처럼 말하면 도우미가 자료를 찾아 여기에 띄워요. 말로 자료를 찾지 못하면 위 칸에서 직접 찾아 띄울 수 있어요.": "Say something like \"let's look at the last quote again\" and the helper finds the material and puts it here. If speech doesn't work, find it yourself in the box above.",
   "도우미": "Helper",
   "로그인이 만료되어 말을 보내지 못했어요. 페이지를 새로 고친 뒤 다시 참여해 주세요.": "Your sign-in ended, so your speech wasn't sent. Reload the page and join again.",
   "폴더 고르기": "Choose a folder",
+  "지식 고르기": "Choose a knowledge item",
   "· 없어도 돼요": "· optional",
-  "· 새 폴더": "· new folder",
-  "· 이 폴더에서 작업": "· work here",
+  "· 새 지식": "· new knowledge",
+  "· 이 지식에서 작업": "· work here",
   "· 변형 작업 중": "· variation in progress",
   "· 참고": "· for reference",
-  "폴더 빼기": "Remove folder",
-  "폴더 떼기": "Detach folder",
+  "지식 빼기": "Remove knowledge",
+  "지식 떼기": "Detach knowledge",
   "변형 보기": "View variation",
-  "프로젝트 폴더 고르기": "Choose the project's folder",
-  "폴더 붙이기": "Attach a folder",
-  "이 프로젝트가 작업할 폴더": "Folder this project works in",
-  "프로젝트는 이 폴더의 변형에서 작업하고, 「반영」해야 원본에 들어가요.": "The project works on a variation of this folder; changes reach the original only when you merge them.",
-  "에이전트가 이 폴더를 읽어요. 바꿔 달라고 할 때만 변형을 만들어요.": "The agent reads this folder. It makes a variation only when you ask for a change.",
-  "작업할 수 있는 폴더가 없어요. 새 폴더를 만들어 보세요.": "No folder you can work in yet. Make a new one.",
-  "쓸 수 있는 폴더가 없어요.": "No folders you can use.",
-  "새 폴더 이름": "New folder name",
-  "파일 첨부 · 폴더 붙이기": "Attach a file · attach a folder",
+  "프로젝트 지식 고르기": "Choose the project's knowledge",
+  "지식 붙이기": "Attach a knowledge item",
+  "이 프로젝트가 작업할 지식": "Knowledge this project works in",
+  "프로젝트는 이 지식의 변형에서 작업하고, 「반영」해야 원본에 들어가요.": "The project works on a variation of this knowledge; changes reach the original only when you merge them.",
+  "에이전트가 이 지식을 읽어요. 바꿔 달라고 할 때만 변형을 만들어요.": "The agent reads this knowledge. It makes a variation only when you ask for a change.",
+  "작업할 수 있는 지식이 없어요. 새 지식을 만들어 보세요.": "No knowledge item you can work in yet. Make a new one.",
+  "쓸 수 있는 지식이 없어요.": "No knowledge items you can use.",
+  "새 지식 이름": "New knowledge name",
+  "파일 첨부 · 지식 붙이기": "Attach a file · attach a knowledge item",
   "첫 작업 때 변형을 만들어요": "A variation is made on the first task",
   "반영하다 부딪친 곳이 있어요": "The merge hit a conflict",
   "아직 바뀐 것 없음": "No changes yet",
@@ -2712,14 +2735,14 @@
   "작업 폴더": "Work folder",
   "· 단계 결과 보기 →": "· See step results →",
   "정리": "File",
-  "다른 폴더 고르기": "Choose another folder",
+  "다른 지식 고르기": "Choose another knowledge item",
   "만들고 정리": "Create and file",
   "정리하는 중…": "Filing…",
-  "폴더에 정리 · 알맞은 폴더를 찾는 중…": "File into a folder · finding the right one…",
-  "폴더에 정리": "File into a folder",
-  "정리할 수 있는 폴더가 없어요(편집 권한이 있는 폴더만).": "No folder to file into (only folders you can edit).",
-  "새 폴더에 정리": "File in a new folder",
-  "새 폴더 만들기:": "New folder:",
+  "지식에 정리 · 알맞은 지식을 찾는 중…": "File into a knowledge item · finding the right one…",
+  "지식에 정리": "File into a knowledge item",
+  "정리할 수 있는 지식이 없어요(편집 권한이 있는 지식만).": "No knowledge item to file into (only knowledge items you can edit).",
+  "새 지식에 정리": "File in a new knowledge item",
+  "새 지식 만들기:": "New knowledge:",
   "여기에 놓으면 보내요": "Drop here to send",
   "내 컴퓨터에서": "From my computer",
   "끌어다 놓거나 붙여 넣어도 돼요": "You can also drag or paste files",
@@ -2954,26 +2977,26 @@
   "여기에 놓으면 공유해요": "Drop here to share it",
   "여기에 놓으면 링크로 멘션하거나 공유해요": "Drop here to link or share them",
   "AI에게 이 파일로 묻기": "Ask the AI about this file",
-  "이 폴더에 넣기": "Put it in this folder",
-  "편집 권한이 있어야 이 폴더에 넣을 수 있어요": "You need edit rights to put files in this folder",
-  "이 폴더에는 넣을 수 없어요": "Files can't be put in this folder",
-  "넣을 수 없는 폴더예요": "Files can't be put in this folder",
+  "이 지식에 넣기": "Put it in this knowledge",
+  "편집 권한이 있어야 이 지식에 넣을 수 있어요": "You need edit rights to put files in this knowledge",
+  "이 지식에는 넣을 수 없어요": "Files can't be put in this knowledge",
+  "넣을 수 없는 지식이에요": "Files can't be put in this knowledge",
   "편집 권한이 있어야 넣을 수 있어요": "You need edit rights to put files here",
-  "폴더 권한이 없어요": "No access to the folder",
+  "지식 권한이 없어요": "No access to the knowledge",
   "권한 요청": "Request access",
   "요청하는 중…": "Requesting…",
-  "권한을 요청했어요 · 폴더에 추가되면 열 수 있어요": "Access requested · you can open it once you're added to the folder",
+  "권한을 요청했어요 · 지식에 추가되면 열 수 있어요": "Access requested · you can open it once you're added to the knowledge",
   "멘션한 뒤에 바뀌었어요": "Changed since it was mentioned",
   "최신 열기": "Open latest",
-  "지금은 폴더에 없어요": "No longer in the folder",
+  "지금은 지식에 없어요": "No longer in the knowledge",
   "반영 전 변형": "Unmerged variation",
   "쓰지 못함": "Not used",
   "파일 링크": "File link",
   "멘션한 때의 판": "Version at the mention",
   "이전 판": "Earlier version",
-  "폴더 권한 요청": "Folder access request",
+  "지식 권한 요청": "Knowledge access request",
   "이 대화의 사람": "In this conversation",
-  "공유 폴더 · 이 대화의 파일에서 찾아 붙이거나 일을 맡아요": "Finds and attaches from shared folders and this conversation's files, or takes on work",
+  "지식 · 이 대화의 파일에서 찾아 붙이거나 일을 맡아요": "Finds and attaches from knowledge items and this conversation's files, or takes on work",
   "메시지 보내기 · @ 로 AI 부르기": "Send a message · @ to call the AI",
   "AI 에게 부탁하기 — 예: 이력서 첨부해 · 견적서 찾아서 올려 줘": "Ask the AI — e.g. attach the resume · find and post the quote",
   "AI 에게 보내요 — 대화방에서 AI 가 답해요": "Goes to the AI — it answers in the room",
@@ -2982,8 +3005,8 @@
   "보낼 수 없는 파일이 있어요. 빼고 다시 보내 주세요.": "Some files can't be sent. Remove them and send again.",
   "보낼 수 없는 파일이에요": "This file can't be sent",
   "이 파일을 쓸 수 없어요": "This file can't be used",
-  "폴더 권한이 없어 열 수 없어요": "You can't open it without access to the folder",
-  "편집 권한이 있어야 이 폴더에 넣을 수 있어요.": "You need edit rights to put files in this folder.",
+  "지식 권한이 없어 열 수 없어요": "You can't open it without access to the knowledge",
+  "편집 권한이 있어야 이 지식에 넣을 수 있어요.": "You need edit rights to put files in this knowledge.",
   "파일을 여기로 끌어다 놓으면 main 에 올라가요 · 올린 사람과 시각이 이력에 남아요 · 파일을 대화방이나 채팅으로 끌어 가면 링크로 멘션돼요(⌘/Ctrl 로 여럿 고르기)": "Drop files here to upload them to main · who and when stay in the history · drag a file into a conversation or the chat to mention it as a link (⌘/Ctrl to pick several)",
   "로그인 정보 저장": "Save the login",
   "보관함의 로그인으로 들어가는 중": "Signing in with the Vault login",
@@ -3002,7 +3025,7 @@
   "끌어서 AI 채팅이나 메신저에 놓으면 멘션돼요": "Drag onto the AI chat or the messenger to mention it",
   "AI에게 이 메일로 묻기": "Ask the AI about this mail",
   "여기에 놓으면 메일을 멘션해요": "Drop here to mention the mail",
-  "메일은 폴더에 넣지 않아요": "A mail doesn't go into a folder",
+  "메일은 지식에 넣지 않아요": "A mail doesn't go into a knowledge item",
   "본문도 공유": "Share the body too",
   "이 대화방 사람들이 메일 본문을 볼 수 있어요": "People in this room can read the mail's body",
   "다른 사람에게는 보낸 사람 · 제목 · 날짜 · 첨부 이름만 보여요": "Others see the sender, subject, date and attachment names only",
@@ -3141,14 +3164,14 @@
   "지금 올리기": "Upload now",
   "올렸어요": "Uploaded",
   "폴더 열기": "Open folder",
-  "이 폴더를 올리는 PC": "Computers that upload this folder",
+  "이 지식을 올리는 PC": "Computers that upload this knowledge",
   "아직 올리지 않음": "not uploaded yet",
   "다시 켜기": "Turn back on",
   "연결 빼기": "Unlink",
   "실행되는 설정": "Runs on your computer",
-  "이 폴더에서 찾은 에이전트 자산이 없어요.": "No agent assets were found in this folder.",
+  "이 지식에서 찾은 에이전트 자산이 없어요.": "No agent assets were found in this knowledge.",
   "같은 자리에 있는 파일을 보여 줘요.": "are shown here.",
-  "올리지 않았어요 — 폴더도 만들지 않았어요.": "Not uploaded — no folder was made either.",
+  "올리지 않았어요 — 지식도 만들지 않았어요.": "Not uploaded — no knowledge item was made either.",
   "다시 훑는 중…": "Looking again…",
   "올릴 것": "What goes up",
   "빼기로 함": "Left out",
@@ -3162,10 +3185,10 @@
   "넣기": "Put back",
   "다시 넣음": "put back",
   "찾은 에이전트 자산": "Agent assets found",
-  "폴더 안의 스킬 · 명령 · 지침은 그대로 함께 올라가고, 폴더 화면의 「에이전트 자산」에 보여요.": "The skills, commands and instructions in the folder go up with it as they are, and show in the folder's 「Agent assets」.",
+  "폴더 안의 스킬 · 명령 · 지침은 그대로 함께 올라가고, 지식 화면의 「에이전트 자산」에 보여요.": "The skills, commands and instructions in the folder go up with it as they are, and show in the knowledge's 「Agent assets」.",
   "예: 영업 제안 키트": "e.g. Sales proposal kit",
   "설명(선택) — 예: 견적 · 제안서를 쓸 때 쓰는 스킬과 양식": "Description (optional) — e.g. skills and templates for quotes and proposals",
-  "처음에는 나만 보는 폴더예요. 동료와 나누려면 올린 뒤 폴더의 「공유」에서 초대해요. 올린 뒤에도 내 PC 의 폴더는 그대로이고, 바뀐 것은 「지금 올리기」로 올려요.": "At first only you see the folder. To share it, invite teammates from the folder's 「Share」 after the upload. The folder on your PC stays as it is; upload what changed with 「Upload now」.",
+  "처음에는 나만 보는 지식이에요. 동료와 나누려면 올린 뒤 지식의 「공유」에서 초대해요. 올린 뒤에도 내 PC 의 폴더는 그대로이고, 바뀐 것은 「지금 올리기」로 올려요.": "At first only you see the knowledge. To share it, invite teammates from the knowledge's 「Share」 after the upload. The folder on your PC stays as it is; upload what changed with 「Upload now」.",
   "올리기를 누르면 이 컴퓨터가 한 번 더 물어요": "This computer asks once more when you press Upload",
   "이 폴더가 빼 둔 것(.gitignore)": "Left out by the folder itself (.gitignore)",
   "비밀로 보여 뺐어요": "Left out — looks like a secret",
@@ -3188,7 +3211,7 @@
   "npm 토큰": "npm token",
   "PyPI 토큰": "PyPI token",
   "Hugging Face 토큰": "Hugging Face token",
-  "Process GPT Lite 폴더 토큰": "Process GPT Lite folder token",
+  "Process GPT Lite 지식 토큰": "Process GPT Lite knowledge token",
   "Process GPT Lite 기기 토큰": "Process GPT Lite device token",
   "서명된 토큰(JWT)": "Signed token (JWT)",
   "주소에 든 아이디 · 비밀번호": "User name and password in a URL",
@@ -3198,7 +3221,7 @@
   "올릴 파일이 없어요": "There are no files to upload",
   "한 번에 올릴 수 있는 크기(200 MB)를 넘어요 — 큰 폴더는 빼 주세요": "Over what one upload can carry (200 MB) — leave out large folders",
   "올리지 않았어요": "Not uploaded",
-  "이 폴더에 올릴 권한이 없어요": "You may not upload to this folder",
+  "이 지식에 올릴 권한이 없어요": "You may not upload to this knowledge",
   "비밀로 보이는 파일이 있어 서버가 받지 않았어요": "The server refused it: a file looks like a secret",
   "한 번에 올릴 수 있는 크기(200 MB)를 넘었어요": "Over what one upload can carry (200 MB)",
   "서버 쪽이 바뀌어 맞추지 못했어요": "The server's copy changed and could not be matched",
@@ -3206,8 +3229,8 @@
   "멈춰 두었어요": "Paused",
   "웹에서 연결을 뺐어요": "Unlinked on the web",
   "이 PC 의 연결이 끊겼어요": "This PC was disconnected",
-  "폴더를 찾지 못했어요": "Folder not found",
-  "이 폴더는 PC 에서 올릴 수 없어요": "This folder can't be uploaded from a PC",
+  "지식을 찾지 못했어요": "Knowledge not found",
+  "이 지식은 PC 에서 올릴 수 없어요": "This knowledge can't be uploaded from a PC",
   "PC 에서 폴더를 찾을 수 없어요": "The folder is not on this PC any more",
   "서버와 연결되어 있지 않아요": "Not connected to the server",
   "서버가 제때 답하지 않았어요": "The server did not answer in time",
@@ -3245,7 +3268,7 @@
   "데스크톱 앱을 새 판으로 바꾸면 내 PC 폴더를 올릴 수 있어요": "Update the desktop app to upload a folder from your PC",
   "안에 든 다른 저장소": "Another repository inside",
   "큰 파일": "Large file",
-  "이미 파일이 있는 폴더예요 — 다른 PC 에서 이어 올리기는 다음 단계에서 돼요": "This folder already has files — uploading to it from another PC comes in the next stage",
+  "이미 파일이 있는 지식이에요 — 다른 PC 에서 이어 올리기는 다음 단계에서 돼요": "This knowledge already has files — uploading to it from another PC comes in the next stage",
   "링크 · 안에 든 다른 저장소 · .gitmodules · .lfsconfig 는 올릴 수 없어요": "Links, repositories inside, .gitmodules and .lfsconfig can't be uploaded",
   "서버가 올린 것을 확인하지 못해 받지 않았어요 — 잠시 뒤 다시 올려 주세요": "The server couldn't check the upload, so it didn't take it — please upload again in a moment",
   "너무 자주 올렸어요 — 잠시 뒤 다시 해 주세요": "Too many uploads at once — please try again in a moment",
@@ -3257,7 +3280,7 @@
   "이 파일을 내려받을 권한이 없어요.": "You don't have access to download this file.",
   "파일을 찾지 못했어요.": "Couldn't find the file.",
   "주소가 만료됐어요. 다시 열어 주세요.": "This address has expired. Please open it again.",
-  "폴더에 저장하지 못했어요": "Couldn't save to the folder",
+  "지식에 저장하지 못했어요": "Couldn't save to the knowledge",
   "저장하지 못했어요. 마지막으로 저장된 판을 내려받을까요? 방금 고친 내용은 들어 있지 않아요.": "Couldn't save. Download the last saved version? Your latest edits aren't in it.",
   "데스크톱 앱이 이 서버에 연결되면 내 PC 폴더를 올릴 수 있어요": "You can upload a folder from your PC once the desktop app is connected to this server",
   "이 PC 가 이 서버에 연결되어 있지 않아요": "This PC is not connected to this server",
@@ -3273,13 +3296,13 @@
   "AI에게 이 파일로 질문하기": "Ask the AI about this file",
   "AI에게 이 글로 질문하기": "Ask the AI about this text",
   "1:1 대화": "Direct message",
-  "최근에 연 폴더": "Opened recently",
+  "최근에 연 지식": "Opened recently",
   "넣기만 하고 보내지는 않아요. 보내기는 직접 눌러 주세요.": "Nothing is sent — it's only added. Tap Send yourself.",
-  "함께 온 글은 폴더에 넣지 않아요.": "Text shared with it isn't added to the folder.",
+  "함께 온 글은 지식에 넣지 않아요.": "Text shared with it isn't added to the knowledge.",
   "공유한 내용을 받지 못했어요. 다시 공유해 주세요.": "The shared item didn't arrive. Please share it again.",
   "공유한 내용을 찾지 못했어요. 다시 공유해 주세요.": "Couldn't find what was shared. Please share it again.",
   "공유한 내용이 비어 있어요.": "What was shared is empty.",
-  "이 폴더에 넣을 권한이 없어요. 넣을 곳을 골라 주세요.": "You can't add files to this folder. Choose another place.",
+  "이 지식에 넣을 권한이 없어요. 넣을 곳을 골라 주세요.": "You can't add files to this knowledge. Choose another place.",
   "글 · 링크": "Text · Link",
   "휴대폰 홈 화면에 추가하면 다른 앱의 「공유」에 Process GPT 가 나타나요.": "Add it to your phone's home screen and Process GPT appears in other apps' Share menu.",
   "보이지 않으면 홈 화면의 아이콘을 지우고 다시 추가해 주세요.": "If it doesn't show, remove the home-screen icon and add it again.",
@@ -3381,7 +3404,7 @@
   "작업본을 보관했어요 — git 이 싣지 않는 파일 는 서버에 따로 남겨 두었어요.": "The working copy is put away — files git does not carry were kept aside on the server.",
   "따로 남긴 파일": "Kept files",
   "작업본을 치울 때 git 이 싣지 않는 파일(.gitignore 대상 · 안쪽 저장소 · 저장하지 못한 것)을 서버에 따로 남겨 두었어요. 보관 기간이 지나면 지워져요.": "When the working copy left the disk, files git does not carry (.gitignore targets, repositories inside, what could not be saved) were kept on the server. They are removed after the retention period.",
-  "그 작업본을 가졌던 사람과 폴더 소유자만 내려받아요": "Only whoever had that working copy and the folder owner can download them",
+  "그 작업본을 가졌던 사람과 지식 소유자만 내려받아요": "Only whoever had that working copy and the knowledge owner can download them",
   "저장 못 함": "not saved",
   "프로젝트 원칙": "Project principles",
   "프로젝트 원칙 열기": "Open the project principles",
@@ -3423,7 +3446,7 @@
   "그사이 목적이 바뀌어서 내가 쓴 목적은 저장하지 않았어요. 다른 수정 사항은 저장했어요. 목적을 다시 고쳐 저장해 주세요.": "The purpose changed meanwhile, so the purpose you wrote wasn't saved. Your other edits were saved. Edit the purpose again and save.",
   "지금 목적": "Purpose now",
   "내가 쓴 목적": "What you wrote",
-  "새 폴더로 올리기": "Upload as a new folder",
+  "새 지식으로 올리기": "Upload as a new knowledge item",
   "폴더 올리기": "Upload a folder",
   "폴더째 — 안의 파일을 경로 그대로": "The whole folder — files keep their paths",
   "열쇠 · 토큰처럼 생긴 글을 찾는 중…": "Looking for text shaped like keys or tokens…",
@@ -3437,7 +3460,7 @@
   "비밀 파일 · 내 PC 에만 두는 설정 · 다시 만들 수 있는 것은 「내 PC 폴더 올리기」와 같은 규칙으로 빼요. 열쇠 값은 숨기고 몇 번째 줄에 있는지만 보여 드려요.": "Secret files, settings kept only on your PC and things that can be rebuilt are left out by the same rules as 「Upload a folder from my PC」. Key values stay hidden — only their line is shown.",
   "설명(선택)": "Description (optional)",
   "한 번 올리기": "Upload once",
-  "지금 있는 파일을 새 폴더에 올려요. 내 PC 의 폴더와는 연결하지 않아요.": "Uploads the files as they are now to a new folder. It isn't linked to the folder on your PC.",
+  "지금 있는 파일을 새 지식에 올려요. 내 PC 의 폴더와는 연결하지 않아요.": "Uploads the files as they are now to a new knowledge item. It isn't linked to the folder on your PC.",
   "내 PC 폴더로 공유(계속 맞춤)": "Share as my PC folder (kept in step)",
   "이 PC 의 폴더를 연결해 두고, 바뀐 내용은 「지금 올리기」로 올려요. 시스템 창에서 이 폴더를 한 번 더 골라 주세요.": "Links this PC's folder; upload what changed with 「Upload now」. Pick this folder once more in the system window.",
   "데스크톱 앱을 새 판으로 바꾸면 내 PC 폴더를 그대로 공유할 수 있어요": "Update the desktop app to share a folder on your PC as it is",
@@ -3453,13 +3476,13 @@
   "올린 사람과 시각이 이력에 남아요": "Who uploaded it and when stay in the history",
   "파일을 대화방이나 채팅으로 끌어다 놓으면 링크로 멘션돼요(⌘/Ctrl 로 여럿 고르기)": "Drag a file to a room or a chat to mention it as a link (⌘/Ctrl to pick several)",
   "폴더를 살피는 중…": "Looking through the folder…",
-  "여기에 놓으면 같은 이름으로 새 폴더를 만들어요": "Drop here to create a new folder with the same name",
+  "여기에 놓으면 같은 이름으로 새 지식을 만들어요": "Drop here to create a new knowledge item with the same name",
   "올릴 내용을 먼저 확인해요": "You review what goes up first",
-  "내 컴퓨터의 폴더를 이 창으로 끌어다 놓으면 같은 이름과 내용으로 새 폴더를 만들어요.": "Drop a folder from your computer on this window to create a new folder with its name and contents.",
-  "폴더를 놓으면 같은 이름으로 새 폴더를 만들어요 — 파일은 폴더를 열고 그 안에 놓아 주세요.": "Drop a folder to create a new folder with the same name — to add files, open a folder and drop them in it.",
-  "이 작업실을 열 권한이 없어요 — 이 폴더의 편집 권한(변형은 실행 권한)이 필요해요.": "You don't have access to this workroom — it needs edit access to the folder (run access for a variation).",
-  "이 폴더(또는 변형)의 작업실을 찾지 못했어요 — 지워졌거나 아직 작업 사본이 없어요.": "Couldn't find the workroom of this folder (or variation) — it was deleted or has no working copy yet.",
-  "이 폴더에는 올릴 수 없어요.": "You can't upload to this folder.",
+  "내 컴퓨터의 폴더를 이 창으로 끌어다 놓으면 같은 이름과 내용으로 새 지식을 만들어요.": "Drop a folder from your computer on this window to create a new knowledge item with its name and contents.",
+  "폴더를 놓으면 같은 이름으로 새 지식을 만들어요 — 파일은 지식을 열고 그 안에 놓아 주세요.": "Drop a folder to create a new knowledge item with the same name — to add files, open a knowledge item and drop them in it.",
+  "이 작업실을 열 권한이 없어요 — 이 지식의 편집 권한(변형은 실행 권한)이 필요해요.": "You don't have access to this workroom — it needs edit access to the knowledge (run access for a variation).",
+  "이 지식(또는 변형)의 작업실을 찾지 못했어요 — 지워졌거나 아직 작업 사본이 없어요.": "Couldn't find the workroom of this knowledge (or variation) — it was deleted or has no working copy yet.",
+  "이 지식에는 올릴 수 없어요.": "You can't upload to this knowledge.",
   "그만뒀어요": "Stopped",
   "경로가 너무 긴 파일": "Files whose path is too long",
   "git 제어 파일(.gitmodules · .lfsconfig · .gitattributes)": "git control files (.gitmodules · .lfsconfig · .gitattributes)",
@@ -3470,9 +3493,9 @@
   "템플릿": "Template",
   "레인 템플릿": "Lane template",
   "프로세스 전체": "Whole process",
-  "템플릿 · 이 폴더에서 프로젝트를 시작할 수 있어요": "Template · projects can start from this folder",
-  "아직 템플릿으로 지정하지 않아 이 폴더에서 프로젝트를 시작할 수는 없어요 · 「템플릿으로 지정」하면 「폴더」 목록에도 「템플릿」으로 보여요": "Not marked as a template yet, so no project can start from this folder · Use as a template and the Folders list shows it as \"Template\" too",
-  "아직 템플릿으로 지정되지 않았어요 — 지정은 폴더 소유자가 해요": "Not marked as a template yet — the folder's owner marks it",
+  "템플릿 · 이 지식에서 프로젝트를 시작할 수 있어요": "Template · projects can start from this knowledge",
+  "아직 템플릿으로 지정하지 않아 이 지식에서 프로젝트를 시작할 수는 없어요 · 「템플릿으로 지정」하면 「지식」 목록에도 「템플릿」으로 보여요": "Not marked as a template yet, so no project can start from this knowledge · Use as a template and the Knowledge list shows it as \"Template\" too",
+  "아직 템플릿으로 지정되지 않았어요 — 지정은 지식 소유자가 해요": "Not marked as a template yet — the knowledge's owner marks it",
   "템플릿으로 지정": "Use as a template",
   "지정 풀기": "Unmark",
   "템플릿으로 시작": "Start from this template",
@@ -3481,7 +3504,7 @@
   "프로젝트 작업 공간": "Project workspace",
   "템플릿 파일": "Template file",
   "이 프로젝트 전용 작업 공간": "This project's own workspace",
-  "프로젝트를 시작할 때 쓰는 폴더예요": "A folder to start projects from",
+  "프로젝트를 시작할 때 쓰는 지식이에요": "A knowledge item to start projects from",
   "템플릿에서 온 파일 중 이 프로젝트에서 바뀐 것": "Files from the template that changed in this project",
   "이 프로젝트에만 남는 결과물 · 보내지 않아요": "Outputs that stay in this project · not sent",
   "요청 제목": "Request title",
@@ -3493,9 +3516,9 @@
   "새 파일": "new file",
   "예: 회사 주소가 옛 주소라 새 주소로 바꿨어요": "e.g. The company address was the old one, so I changed it",
   "템플릿 지정을 풀었어요": "No longer a template",
-  "템플릿으로 지정했어요 — 이 폴더에서 프로젝트를 시작할 수 있어요": "Marked as a template — projects can start from this folder",
+  "템플릿으로 지정했어요 — 이 지식에서 프로젝트를 시작할 수 있어요": "Marked as a template — projects can start from this knowledge",
   "템플릿 지정을 풀까요? 이미 시작한 프로젝트의 작업 공간은 그대로예요.": "Stop using this folder as a template? Workspaces of projects already started stay as they are.",
-  "이 폴더에서 프로젝트를 시작할 수 있게 해요": "Lets projects start from this folder",
+  "이 지식에서 프로젝트를 시작할 수 있게 해요": "Lets projects start from this knowledge",
   "이 프로젝트의 작업 공간 보기": "See this project's workspace",
   "템플릿에서 온 파일 중 고친 것만 원본에 보내요": "Sends only the template files you fixed to the original",
   "프로젝트로": "To the project",
@@ -3617,7 +3640,7 @@
   "서버 작업실에서 열기": "Open in the server workroom",
   "웹의 파일 · 셸에서 고쳐요.": "Change it in the web's files and shell.",
   "웹의 파일 · 셸에서 고쳐요. 이 PC 의 작업본은 먼저 올리고 치워요.": "Change it in the web's files and shell. This PC's working copy is pushed and taken off first.",
-  "이 폴더에 내 작업본이 아직 없어요 — 새로 만들어 시작하세요.": "You have no working copy in this folder yet — make a new one to start.",
+  "이 지식에 내 작업본이 아직 없어요 — 새로 만들어 시작하세요.": "You have no working copy in this knowledge yet — make a new one to start.",
   "새 작업본의 이름 — 예: 마감일 추가": "Name of the new working copy — e.g. Add the due date",
   "새 작업본": "New working copy",
   "main 을 서버 작업실에서 열기": "Open main in the server workroom",
@@ -3675,7 +3698,7 @@
   "돌려놓았지만 이 PC 의 작업본을 옮기지 못했어요 — 터미널 · 편집기를 닫은 뒤 「남은 변경」에서 다시 해 주세요.": "It was given back, but the working copy on this PC could not be moved — close the terminal and editor, then try again from \"Leftover changes\".",
   "서버가 이 변형을 옮기거나 저장하는 중이에요 — 잠시 뒤에 다시 해 주세요.": "The server is moving or saving this variation — try again in a moment.",
   "저절로 실행되는 설정이 있는지 확인하지 못했어요": "Couldn't check for settings that run by themselves",
-  "서버에 묻지 못했어요. 이 변형에 훅 · MCP 서버 같은 설정이 있을 수 있어요 — 폴더의 파일을 확인한 뒤에 여세요.": "The server couldn't be asked. This variation may have settings such as hooks or MCP servers — check the folder's files before you open it.",
+  "서버에 묻지 못했어요. 이 변형에 훅 · MCP 서버 같은 설정이 있을 수 있어요 — 지식의 파일을 확인한 뒤에 여세요.": "The server couldn't be asked. This variation may have settings such as hooks or MCP servers — check the knowledge's files before you open it.",
   "이 PC 의 터미널에서 Claude Code · Codex · 편집기를 열면 아래 파일이 명령을 실행할 수 있어요.": "When you open Claude Code, Codex or an editor in a terminal on this PC, the files below can run commands.",
   "누가 바꿨는지 확인할 수 없어요 — 커밋에 적힌 이름은 누구나 적을 수 있어요. 내용을 확인한 뒤에 여세요.": "Who changed them can't be verified — anyone can write any name in a commit. Check their contents before you open it.",
   "이 작업본 폴더에서 터미널이나 프로그램이 열려 있어요. 닫은 뒤 다시 시도해 주세요.": "A terminal or program is open in this working copy's folder. Close it, then try again.",
@@ -3688,7 +3711,7 @@
   "이 PC의 작업본 폴더가 없어져서 이 변형을 보관 중 상태로 바꿨어요. 다시 「이 PC 에서 작업」을 누르면 새로 받아요.": "The working copy's folder on this PC is gone, so this variation is put away. Press \"Work on this PC\" again to fetch it anew.",
   "그사이 이 변형이 바뀌었어요. 다시 확인한 뒤에 받아요.": "The variation changed meanwhile. It is checked again before it comes here.",
   "Claude Code 설정 — 명령 실행 · 환경 변수 · 플러그인 · 권한 · MCP 서버를 미리 설정해요": "Claude Code settings — set commands, environment variables, plugins, permissions and MCP servers in advance",
-  "이 폴더의 작업본 터미널에서 git log --glob=refs/kept/ 명령어로 확인하고, 필요한 커밋은 git cherry-pick 명령어로 가져올 수 있어요.": "See them with git log --glob=refs/kept/ in a terminal of this folder's working copy, and bring back what you need with git cherry-pick.",
+  "이 지식의 작업본 터미널에서 git log --glob=refs/kept/ 명령어로 확인하고, 필요한 커밋은 git cherry-pick 명령어로 가져올 수 있어요.": "See them with git log --glob=refs/kept/ in a terminal of this knowledge's working copy, and bring back what you need with git cherry-pick.",
   "프로젝트로 시작": "Start a project",
   "카드를 준비하는 중…": "Preparing the card…",
   "대화방 · 사람에게 보내기": "Send to a room or a person",
@@ -3752,20 +3775,20 @@
   "나와 내 에이전트만 써요": "Only you and your agents use it",
   "회사 스킬": "Company skill",
   "회사 사람들의 에이전트도 써요": "Your company's agents use it too",
-  "처음에는 나만 볼 수 있어요. 올린 뒤 폴더의 「공유」에서 동료를 초대해 주세요. 내 PC 의 폴더는 그대로예요. 변경한 내용은 폴더 화면의 「지금 올리기」를 눌러 올려 주세요.": "Only you see it at first. Once it is up, invite colleagues from the folder's Share. The folder on your PC stays as it is; upload later changes with Upload now on the folder screen.",
+  "처음에는 나만 볼 수 있어요. 올린 뒤 지식의 「공유」에서 동료를 초대해 주세요. 내 PC 의 폴더는 그대로예요. 변경한 내용은 지식 화면의 「지금 올리기」를 눌러 올려 주세요.": "Only you see it at first. Once it is up, invite colleagues from the knowledge's Share. The folder on your PC stays as it is; upload later changes with Upload now on the knowledge screen.",
   "이 폴더가 있는 PC 의 앱이 꺼져 있어요 — 켜야 올라가요": "The app on the PC with this folder is off — it uploads once that app is on",
   "이 폴더가 있는 PC 의 앱이 꺼져 있어요 — 켜고 다시 눌러 주세요": "The app on the PC with this folder is off — turn it on and press again",
   "PC 앱이 다시 켜져서 제안이 만료됐어요 — 채팅에서 다시 부탁해 주세요": "The desktop app restarted, so this proposal ended — ask again in the chat",
   "스킬 이름": "Skill name",
-  "폴더 이름": "Folder name",
+  "지식 이름": "Knowledge name",
   "같은 이름의 스킬이 이미 있어요 — 다른 이름을 적어 주세요": "A skill with this name already exists — write another name",
-  "같은 이름의 폴더가 이미 있어요 — 다른 이름을 적어 주세요": "A folder with this name already exists — write another name",
+  "같은 이름의 지식이 이미 있어요 — 다른 이름을 적어 주세요": "A knowledge item with this name already exists — write another name",
   "등록": "Register",
   "스킬을 등록했어요": "Skill registered",
   "폴더를 올렸어요": "Folder uploaded",
   "내 스킬 — 나와 내 에이전트만 써요": "My skill — only you and your agents use it",
   "회사 스킬 — 회사 사람들의 에이전트도 써요": "Company skill — your company's agents use it too",
-  "회사 스킬로 등록하지 못해 내 스킬로 두었어요 — 스킬 폴더에서 다시 공유해 주세요": "It couldn't be installed as a company skill, so it stays yours — share it again from its skill folder",
+  "회사 스킬로 등록하지 못해 내 스킬로 두었어요 — 스킬 화면에서 다시 공유해 주세요": "It couldn't be installed as a company skill, so it stays yours — share it again from the skill's screen",
   "등록하지 않기로 했어요": "You chose not to register it",
   "올리지 않기로 했어요": "You chose not to upload it",
   "한 시간이 지나 제안이 만료됐어요 — 채팅에서 다시 부탁해 주세요": "An hour passed and this proposal ended — ask again in the chat",
@@ -3773,14 +3796,15 @@
   "폴더를 올리지 못했어요": "Couldn't upload the folder",
   "회사 사람들의 에이전트가 이 스킬을 사용하게 된다는 점을 확인했어요": "I confirm that my colleagues' agents will use this skill",
   "실행 설정이 회사 사람들의 PC에 적용된다는 점을 이해하고 등록해요": "I understand its run settings will apply on my colleagues' PCs",
-  "다른 사람에게 넘겼어요 — 이 폴더에 새로 올린": "Handed over — now asking",
+  "다른 사람에게 넘겼어요 — 이 지식에 새로 올린": "Handed over — now asking",
   "님에게 물었어요": ", who uploaded new skills to this folder",
-  "물어보던 SKILL.md 가 폴더에서 빠졌어요": "The SKILL.md it asked about was removed from the folder",
-  "이 폴더를 열 수 없어요 — 휴지통에 있거나 권한이 없어요.": "Can't open this folder — it's in the trash or you no longer have access.",
+  "물어보던 SKILL.md 가 지식에서 빠졌어요": "The SKILL.md it asked about was removed from the knowledge",
+  "이 지식을 열 수 없어요 — 휴지통에 있거나 권한이 없어요.": "Can't open this knowledge — it's in the trash or you no longer have access.",
   "이 스킬 파일은 지금 서버의 임시 공간에 있어요. 등록하지 않으면 한 시간이 지난 뒤 지워져요.": "This skill's files are in a temporary place on the server for now. If you don't register it, they are deleted after an hour.",
   "미리 보여 드린 뒤 폴더가 바뀌었어요(파일이 추가·삭제·수정되었거나 다른 파일로 바뀌었어요). 아무것도 올리지 않았어요. 채팅에서 다시 제안해 달라고 요청해 주세요.": "The folder changed after it was shown (files were added, removed or edited, or replaced by other files). Nothing was uploaded. Ask again in the chat for a new proposal.",
   "「올리기」에 동의한 뒤 폴더가 바뀌어서 아무것도 올리지 않았어요. 다시 올려 주세요.": "The folder changed after you agreed to upload it, so nothing was uploaded. Please upload it again.",
-  "공유 폴더를 만들지 못했어요. 잠시 뒤 다시 눌러 주세요.": "Couldn't make the shared folder. Press again in a moment.",
+  "공유 폴더를 만들지 못했어요. 잠시 뒤 다시 눌러 주세요.": "Couldn't make the knowledge. Press again in a moment.",
+  "지식을 만들지 못했어요. 잠시 뒤 다시 눌러 주세요.": "Couldn't make the knowledge. Press again in a moment.",
   "폴더가 다른 곳으로 옮겨졌어요(원래 자리에는 옮긴 곳을 가리키는 링크가 있어요). 연결을 끊고 옮긴 폴더를 다시 올려 주세요.": "The folder was moved somewhere else (where it was, there is now a link to its new place). Disconnect it and upload the moved folder again.",
   "다른 앱으로 보내기": "Send to another app",
   "이 답의 글을 메신저 · 메일 · 메모 앱으로 보내요. 파일 경로와 비공개 주소는 빼요.": "Sends this answer's words to a messaging, mail or notes app. File paths and private addresses are left out.",
@@ -3823,19 +3847,19 @@
   "채팅으로 되돌렸어요 · 채팅 목록에 다시 있어요": "Moved back to the chat · it is in the chat list again",
   "옮길 프로젝트": "Project to move to",
   "이 대화는 다른 프로젝트로 옮겼어요": "This conversation moved to another project",
-  "정리할 폴더 고르기": "Choose a folder to file it in",
+  "정리할 지식 고르기": "Choose a knowledge item to file it in",
   "팀원을 골라 이 파일을 보내요": "Pick a teammate and send them this file",
-  "알맞은 폴더를 찾고 있어요…": "Finding the right folder…",
-  "맞는 폴더가 없어 새 폴더를 추천해요": "No folder fits, so a new one is suggested",
-  "편집할 수 있는 폴더 중에서 직접 골라요": "Pick one yourself from the folders you can edit",
-  "폴더에서 열어요": "Opens it in the folder",
-  "폴더를 불러오는 중…": "Loading folders…",
-  "정리할 수 있는 폴더가 없어요. 편집 권한이 있는 폴더만 고를 수 있어요.": "No folder can take it. Only folders you can edit are listed.",
-  "답이나 파일을 길게 누르면 공유 · 프로젝트로 시작 · 폴더 정리를 할 수 있어요": "Press and hold an answer or a file to share it, start a project or file it in a folder",
+  "알맞은 지식을 찾고 있어요…": "Finding the right knowledge…",
+  "맞는 지식이 없어 새 지식을 추천해요": "No knowledge item fits, so a new one is suggested",
+  "편집할 수 있는 지식 중에서 직접 골라요": "Pick one yourself from the knowledge items you can edit",
+  "지식에서 열어요": "Opens it in the knowledge",
+  "지식을 불러오는 중…": "Loading knowledge items…",
+  "정리할 수 있는 지식이 없어요. 편집 권한이 있는 지식만 고를 수 있어요.": "No knowledge item can take it. Only knowledge items you can edit are listed.",
+  "답이나 파일을 길게 누르면 공유 · 프로젝트로 시작 · 지식 정리를 할 수 있어요": "Press and hold an answer or a file to share it, start a project or file it in a knowledge item",
   "안내 닫기": "Close the tip",
   "이 답의 메뉴 열기": "Open this answer's menu",
   "공유 · 프로젝트로 시작 · 복사": "Share · Start a project · Copy",
-  "폴더 정리 제안이 있어요": "A folder is suggested for this file",
+  "지식 정리 제안이 있어요": "A knowledge item is suggested for this file",
   "파일 메뉴": "File menu",
   "프로젝트 카드를 준비하고 있어요…": "Preparing the project card…",
   "물어볼 게 있어요": "Needs your answer",
@@ -3952,7 +3976,7 @@
   "이 레인의 템플릿 폴더": "This lane's template folders",
   "에이전트가 일할 때 읽기 전용으로 곁에 둬요": "Kept read-only beside the agent while it works",
   "＋ 템플릿 폴더": "＋ Template folder",
-  "템플릿으로 지정한 폴더가 없어요. 폴더 화면에서 「템플릿으로 지정」을 누르면 여기 나와요.": "No folders are marked as templates. Press \"Use as a template\" on a folder's screen and it shows here.",
+  "템플릿으로 지정한 지식이 없어요. 지식 화면에서 「템플릿으로 지정」을 누르면 여기 나와요.": "No knowledge items are marked as templates. Press \"Use as a template\" on a knowledge item's screen and it shows here.",
   "이 설정을 쓰는 곳": "Where this setting applies",
   "이 프로세스": "This process",
   "이 프로세스의 이 레인에만 써요.": "Only this lane of this process.",
@@ -4295,47 +4319,47 @@
   "메일은 프로젝트 방에 붙어 있어요": "The mail is attached in the project's room",
   "휴지통으로": "To the trash",
   "되살리기": "Restore",
-  "폴더 지우기": "Delete folder",
+  "지식 지우기": "Delete knowledge",
   "둘러보기": "Browse",
   "계속 보관": "Kept",
   "오늘 지워져요": "Goes today",
   "찾는 중": "Searching",
   "영구 삭제": "Delete for good",
   "지금 영구 삭제": "Delete for good now",
-  "폴더로": "To the folder",
+  "지식으로": "To the knowledge",
   "모든 휴지통": "All of the trash",
   "휴지통에서 이름으로 찾기": "Find in the trash by name",
   "휴지통을 여는 중…": "Opening the trash…",
-  "지운 폴더": "Deleted folders",
+  "지운 지식": "Deleted knowledge items",
   "연결형 — 저장소는 그대로예요": "Linked — the repository stays as it is",
   "안에 든 것": "What's inside",
-  "찾는 이름이 이 폴더의 휴지통에 없어요.": "That name isn't in this folder's trash.",
-  "이 폴더의 휴지통이 비어 있어요.": "This folder's trash is empty.",
+  "찾는 이름이 이 지식의 휴지통에 없어요.": "That name isn't in this knowledge's trash.",
+  "이 지식의 휴지통이 비어 있어요.": "This knowledge's trash is empty.",
   "찾는 이름이 휴지통에 없어요": "That name isn't in the trash",
   "휴지통이 비어 있어요": "The trash is empty",
-  "폴더 화면에서 지운 파일 · 하위 폴더, 그리고 내가 지운 폴더가 여기에 모여요.": "Files and sub-folders deleted on a folder's screen, and folders you delete, gather here.",
+  "지식 화면에서 지운 파일 · 하위 폴더, 그리고 내가 지운 지식이 여기에 모여요.": "Files and sub-folders deleted on a knowledge item's screen, and knowledge items you delete, gather here.",
   "휴지통 · 읽기 전용": "Trash · read only",
   "휴지통 · 지우기 전 판": "Trash · the version before it was deleted",
   "파일이 없는 폴더예요.": "A folder with no files.",
-  "이 Lite 에서 이 폴더의 연결과 기록(구성원 · 변형 · 색인)을 지워요. 연결했던 저장소는 그대로예요.": "Removes this folder's link and records (members, variations, index) from this Lite. The linked repository stays as it is.",
-  "폴더의 파일과 이력, 구성원 · 변형 · 색인을 모두 지워요.": "Removes the folder's files and history, and its members, variations and index.",
-  "되돌릴 수 없어요. 이 폴더를 가리키던 다른 폴더의 참조는 「원본에서 찾을 수 없음」이 돼요.": "This can't be undone. References to it from other folders become “original not found”.",
-  "지운 폴더와 파일은 지울 때까지 여기 있어요. 되살리면 지우기 전 그대로 돌아와요.": "Deleted folders and files stay here until they are deleted for good. Restored, they come back as they were.",
+  "이 Lite 에서 이 지식의 연결과 기록(구성원 · 변형 · 색인)을 지워요. 연결했던 저장소는 그대로예요.": "Removes this knowledge's link and records (members, variations, index) from this Lite. The linked repository stays as it is.",
+  "지식의 파일과 이력, 구성원 · 변형 · 색인을 모두 지워요.": "Removes the knowledge's files and history, and its members, variations and index.",
+  "되돌릴 수 없어요. 이 지식을 가리키던 다른 지식의 참조는 「원본에서 찾을 수 없음」이 돼요.": "This can't be undone. References to it from other knowledge items become “original not found”.",
+  "지운 지식과 파일은 지울 때까지 여기 있어요. 되살리면 지우기 전 그대로 돌아와요.": "Deleted knowledge items and files stay here until they are deleted for good. Restored, they come back as they were.",
   "휴지통에서 언제든 되살릴 수 있어요.": "You can restore it from the trash any time.",
-  "지운 기록은 이 폴더의 이력에 계속 남아요.": "The deletion stays in this folder's history.",
+  "지운 기록은 이 지식의 이력에 계속 남아요.": "The deletion stays in this knowledge's history.",
   "휴지통에서 구성원 · 설정 · 이력 그대로 되살릴 수 있어요.": "You can restore it from the trash with its members, settings and history as they were.",
-  "연결형 폴더라 이 Lite 의 연결만 지워요 — 저장소는 그대로예요.": "This is a linked folder: only its link in this Lite is removed — the repository stays as it is.",
-  "휴지통 · 폴더 지우기": "Trash · delete folder",
-  "이 폴더의 휴지통": "This folder's trash",
+  "연결형 지식이라 이 Lite 의 연결만 지워요 — 저장소는 그대로예요.": "This is a linked knowledge: only its link in this Lite is removed — the repository stays as it is.",
+  "휴지통 · 지식 지우기": "Trash · delete knowledge",
+  "이 지식의 휴지통": "This knowledge's trash",
   "지운 파일 · 하위 폴더 — 미리 보기 · 되살리기": "Deleted files and sub-folders — preview, restore",
   "휴지통으로 · 되살릴 수 있어요": "To the trash · can be restored",
-  "폴더를 휴지통으로": "Move the folder to the trash",
-  "원본 폴더가 휴지통에 있음": "Original folder is in the trash",
+  "지식을 휴지통으로": "Move the knowledge to the trash",
+  "원본 지식이 휴지통에 있음": "Original knowledge is in the trash",
   "휴지통에 있는 파일": "File in the trash",
   "· 지우기 전 판 · 읽기 전용": "· the version before it was deleted · read only",
   "휴지통에 있는 파일이라 지우기 전 판을 읽기만 해요. 문서 카드는 되살린 뒤에 다시 생겨요.": "This file is in the trash: its version before deletion is read only. Its document card comes back once it is restored.",
-  "채팅에서 이 폴더로 정리했던 파일 카드는 카드의 사본을 되살려 두어 그대로 열려요.": "Chat file cards filed into this folder get their own copy back, so they keep opening.",
-  "채팅의 파일 카드와 메신저 공유가 가리키는 이 폴더의 파일은 남겨 두어 그대로 열려요.": "Files of this folder that chat file cards and messenger shares point at are kept, so they keep opening.",
+  "채팅에서 이 지식으로 정리했던 파일 카드는 카드의 사본을 되살려 두어 그대로 열려요.": "Chat file cards filed into this knowledge get their own copy back, so they keep opening.",
+  "채팅의 파일 카드와 메신저 공유가 가리키는 이 지식의 파일은 남겨 두어 그대로 열려요.": "Files of this knowledge that chat file cards and messenger shares point at are kept, so they keep opening.",
   "작업 기록": "Run log",
   "기록 복사": "Copy log",
   "기록이 없어요": "Nothing recorded yet",
@@ -4438,7 +4462,7 @@
   "답 하나가 아니라 프로젝트에 함께하도록 초대해요": "Invite them into the project itself, not just this one answer",
   "원칙은 프로젝트 주인만 고쳐요 · 읽기만 할 수 있어요": "Only the project owner edits the principles · you can read them",
   "초대하면 이 프로젝트의 지난 대화 · 산출물도 함께 보여요.": "Once invited, they also see this project's earlier conversation and outputs.",
-  "내가 초대한 사람은 프로젝트 폴더의 편집 권한은 받지 않아요 · 폴더 권한은 주인이 초대할 때만 함께 가요.": "People you invite don't get edit rights on the project's folder · folder rights come only with the owner's invitation.",
+  "내가 초대한 사람은 프로젝트 지식의 편집 권한은 받지 않아요 · 지식 권한은 주인이 초대할 때만 함께 가요.": "People you invite don't get edit rights on the project's knowledge · knowledge rights come only with the owner's invitation.",
   "누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브 · 브라우저 작업에서 가져온 것도 방 사람 모두가 봐요.": "Whatever the AI brings into this room, whoever asked — even from their own mail, Drive or browser tasks — everyone in the room sees.",
   "함께하면 누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브 · 브라우저 작업에서 가져온 것도 방 사람 모두가 봐요.": "Once you join, whatever the AI brings into this room, whoever asked — even from their own mail, Drive or browser tasks — everyone in the room sees.",
   "프로젝트 대화방": "Project conversation",
@@ -4459,8 +4483,8 @@
   "https://github.com/소유자/저장소": "https://github.com/owner/repository",
   "저장소를 확인하는 중…": "Checking the repository…",
   "GitHub 연결하기": "Connect GitHub",
-  "붙여 넣으면 그 저장소의 파일로 폴더를 만들어요. 비워 두면 빈 폴더예요.": "Paste one and the folder is made from that repository's files. Leave it empty for an empty folder.",
-  "지난 이력 없이 지금 판의 파일만 받아요. 링크 · 하위 저장소 · 비밀 파일 · 50MB 넘는 파일은 빼고, 뺀 것은 폴더 화면에서 알려 드려요.": "Only today's files come, without the past history. Links, submodules, secret files and files over 50 MB are left out — the folder screen lists them.",
+  "붙여 넣으면 그 저장소의 파일로 지식을 만들어요. 비워 두면 빈 지식이에요.": "Paste one and the knowledge is made from that repository's files. Leave it empty for an empty knowledge.",
+  "지난 이력 없이 지금 판의 파일만 받아요. 링크 · 하위 저장소 · 비밀 파일 · 50MB 넘는 파일은 빼고, 뺀 것은 지식 화면에서 알려 드려요.": "Only today's files come, without the past history. Links, submodules, secret files and files over 50 MB are left out — the knowledge screen lists them.",
   "가져오기": "Import",
   "가져오는 중…": "Importing…",
   "가져오는 중": "Importing",
@@ -4469,7 +4493,7 @@
   "GitHub 주소로 가져오기": "Import from its GitHub address",
   "차례를 기다리는 중": "Waiting for its turn",
   "받은 파일을 살피는 중": "Checking the files that came",
-  "폴더에 넣는 중": "Putting them in the folder",
+  "지식에 넣는 중": "Putting them in the knowledge",
   "GitHub 에 요청하는 중": "Asking GitHub",
   "하위 저장소": "Submodule",
   "git 제어 경로": "git control path",
@@ -4478,17 +4502,17 @@
   "GitHub 에서 다시 받기": "Take again from GitHub",
   "이미 GitHub 의 최신 판이에요": "Already GitHub's newest",
   "GitHub 에서 새 판을 받고 있어요": "Taking GitHub's newer version",
-  "가져오지 못한 이 폴더를 지울까요? 아직 파일이 없어요.": "Delete this folder that couldn't be imported? It has no files yet.",
+  "가져오지 못한 이 지식을 지울까요? 아직 파일이 없어요.": "Delete this knowledge that couldn't be imported? It has no files yet.",
   "브랜치": "branch",
   "GitHub 동기화": "GitHub sync",
   "가져오는 방식": "How to bring it in",
   "GitHub 와 동기화": "Sync with GitHub",
   "GitHub 저장소가 원천이에요. 커밋 번호를 그대로 쓰고 「받기」 · 「올리기」로 주고받아요.": "The GitHub repository is the source. The folder keeps its commit IDs and trades changes with “Pull” and “Push”.",
   "한 번 가져오기": "Import once",
-  "지금 판의 파일만 받아 보통 폴더로 둬요. GitHub 로 올리지 않아요.": "Takes only the files as they are now and keeps a plain folder. Nothing goes back to GitHub.",
+  "지금 판의 파일만 받아 보통 지식으로 둬요. GitHub 로 올리지 않아요.": "Takes only the files as they are now and keeps a plain knowledge item. Nothing goes back to GitHub.",
   "지금 내 GitHub 연결로는 이 저장소에 올릴 수 없어요 — 받기만 되고, 올리려면 쓰기 권한이 있는 토큰을 연결해 주세요.": "Your GitHub connection can't push to this repository — it can only pull. To push, connect a token that may write to it.",
-  "내 GitHub 연결로 받고 올려요(토큰은 폴더에 남지 않아요). 지난 이력 없이 지금 커밋부터 받아요. 비밀 파일 · 링크 · 하위 저장소처럼 「한 번 가져오기」라면 뺐을 것이 있으면 폴더에 넣기 전에 보여 드리고 확인을 받아요.": "Pulls and pushes with your GitHub connection (the token is never kept in the folder). It starts from the current commit, without the past history. If the repository holds what “Import once” would leave out — secret files, links, submodules — you'll see it and confirm before anything goes into the folder.",
-  "동기화 폴더 만들기": "Create synced folder",
+  "내 GitHub 연결로 받고 올려요(토큰은 지식에 남지 않아요). 지난 이력 없이 지금 커밋부터 받아요. 비밀 파일 · 링크 · 하위 저장소처럼 「한 번 가져오기」라면 뺐을 것이 있으면 지식에 넣기 전에 보여 드리고 확인을 받아요.": "Pulls and pushes with your GitHub connection (the token is never kept in the knowledge). It starts from the current commit, without the past history. If the repository holds what “Import once” would leave out — secret files, links, submodules — you'll see it and confirm before anything goes into the knowledge.",
+  "동기화 지식 만들기": "Create synced knowledge",
   "확인 기다림": "Awaiting check",
   "받는 중": "Receiving",
   "50MB 넘는 파일": "File over 50 MB",
@@ -4497,15 +4521,15 @@
   "GitHub 과 같아요": "Same as GitHub",
   "GitHub 에 올릴 커밋이 있어요": "Commits to push to GitHub",
   "GitHub 에 새 커밋이 있어요": "GitHub has new commits",
-  "GitHub 과 이 폴더가 따로 바뀌었어요": "GitHub and this folder both changed",
+  "GitHub 과 이 지식이 따로 바뀌었어요": "GitHub and this knowledge both changed",
   "GitHub 에서 받는 중": "Pulling from GitHub",
   "GitHub 로 올리는 중": "Pushing to GitHub",
   "받을 것 0": "To pull 0",
   "받을 것 있음": "Something to pull",
   "GitHub 에서 새 커밋을 받고 있어요": "Pulling the new commits from GitHub",
-  "GitHub 와 동기화하는 폴더로 등록했어요": "Registered as a folder synced with GitHub",
+  "GitHub 와 동기화하는 지식으로 등록했어요": "Registered as a knowledge item synced with GitHub",
   "한 번 가져오기로 바꿨어요 — 지금 판의 파일만 받아요": "Switched to “Import once” — only the current files come in",
-  "이 폴더를 지울까요? 아직 파일이 없어요.": "Delete this folder? It has no files yet.",
+  "이 지식을 지울까요? 아직 파일이 없어요.": "Delete this knowledge? It has no files yet.",
   "내 GitHub 연결로 바꿨어요": "Now using your GitHub connection",
   "내 GitHub 연결로 바꿨어요 — 이 연결로는 받기만 돼요": "Now using your GitHub connection — it can only pull",
   "올릴 것이 없어요 — GitHub 과 같아요": "Nothing to push — same as GitHub",
@@ -4517,10 +4541,10 @@
   "GitHub 에서 받기": "Pull from GitHub",
   "GitHub 로 올리기": "Push to GitHub",
   "한 번 가져오기로 바꾸기": "Switch to “Import once”",
-  "이 저장소에는 「한 번 가져오기」라면 빼고 받았을 것이 있어요. 동기화 폴더는 GitHub 과 같은 커밋을 쓰므로 이것들도 그대로 들어와요.": "This repository holds what “Import once” would have left out. A synced folder uses the same commits as GitHub, so these come in as they are.",
+  "이 저장소에는 「한 번 가져오기」라면 빼고 받았을 것이 있어요. 동기화 지식은 GitHub 과 같은 커밋을 쓰므로 이것들도 그대로 들어와요.": "This repository holds what “Import once” would have left out. A synced knowledge uses the same commits as GitHub, so these come in as they are.",
   "에이전트가 받는 작업 사본에도 들어가요. 화면 · 찾기에서 가리는 것은 다음 단계예요. 원하지 않으면 「한 번 가져오기」로 바꾸면 이것들을 빼고 지금 판의 파일만 받아요.": "They also reach the working copies agents get. Hiding them on screens and in search comes next. If you don't want them, switch to “Import once”: it leaves them out and takes only the current files.",
   "그래도 동기화": "Sync anyway",
-  "폴더 소유자가 확인하기를 기다리고 있어요.": "Waiting for a folder owner to check.",
+  "지식 소유자가 확인하기를 기다리고 있어요.": "Waiting for a knowledge item owner to check.",
   "올라갈 커밋": "Commits going up",
   "GitHub 에 남는 이름 · 메일": "Names and emails GitHub will keep",
   "비밀로 보이는 파일이 있어 올릴 수 없어요": "Can't push — some files look like secrets",
@@ -4599,16 +4623,18 @@
   "참고 자료": "References",
   "출처에 없음": "Not on its page",
   "이 값은 출처 페이지의 글에서 찾지 못했어요": "This value isn't in the text of the page it came from",
-  "스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?": "This folder holds skills. Register them?",
-  "이 폴더의 스킬을 등록할까요?": "Register this folder's skills?",
-  "이 폴더에는 SKILL.md 가 없어요 — SKILL.md 가 있어야 스킬이 돼요. 채팅에서 「○○ 스킬 만들어줘」라고 하면 만들 수 있어요.": "This folder has no SKILL.md — a skill needs one. You can make one in the chat by saying \"make a ○○ skill\".",
-  "고른 폴더만 스킬이 돼요 · 처음에는 나만 쓰는 「내 스킬」로 등록되고, 원래 폴더는 그대로예요": "Only the folders you pick become skills · they start as \"My skills\", used only by you, and the folder itself stays as it is",
+  "스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?": "This knowledge holds skills. Register them?",
+  "스킬이 포함된 지식입니다. 해당 스킬을 등록할까요?": "This knowledge holds skills. Register them?",
+  "이 지식의 스킬을 등록할까요?": "Register this knowledge's skills?",
+  "이 지식에는 SKILL.md 가 없어요 — SKILL.md 가 있어야 스킬이 돼요. 채팅에서 「○○ 스킬 만들어줘」라고 하면 만들 수 있어요.": "This knowledge has no SKILL.md — a skill needs one. You can make one in the chat by saying \"make a ○○ skill\".",
+  "고른 폴더만 스킬이 돼요 · 처음에는 나만 쓰는 「내 스킬」로 등록되고, 원래 지식은 그대로예요": "Only the folders you pick become skills · they start as \"My skills\", used only by you, and the knowledge itself stays as it is",
   "새 내용을 변형으로 만들었어요": "Made the new content a variation",
   "등록 · 회사에 공유함": "Registered · shared with the company",
   "등록 · 회사에 공유": "Registered · shared with the company",
   "등록함": "Registered",
   "변형으로 만듦": "Made a variation",
-  "폴더 맨 위": "top of the folder",
+  "폴더 맨 위": "top of the knowledge",
+  "지식 맨 위": "top of the knowledge",
   "자동으로 실행하는 설정(front matter) —": "Settings that run by themselves (front matter) —",
   "· 이 스킬을 쓰는 에이전트가 실행할 수 있어요": "· agents using this skill can run them",
   "SKILL.md 맨 위에 front matter(--- 로 둘러싼 name · description)가 없어요": "The SKILL.md has no front matter (name · description between --- lines) at its top",
@@ -4620,9 +4646,9 @@
   "변형에서 보고 반영하기 →": "Review and merge it in the variation →",
   "회사에 공유": "Share with the company",
   "체크하면 회사의 모든 에이전트가 이 스킬을 써요 · 변경 사항은 작성자와 담당자만 반영해요": "When checked, every agent of the company uses this skill · only the author and the agents' owners merge changes",
-  "이 폴더는 묻지 않기": "Don't ask for this folder",
+  "이 지식은 묻지 않기": "Don't ask for this knowledge",
   "모두 등록했어요": "All registered",
-  "스킬로 등록하려면 이 폴더의 편집 권한이 필요해요": "Registering skills needs the edit role in this folder",
+  "스킬로 등록하려면 이 지식의 편집 권한이 필요해요": "Registering skills needs the edit role in this knowledge",
   "다른 스킬을 부르는지 확인하고 있어요…": "Checking whether it calls other skills…",
   "다른 스킬을 부르는지 확인하지 못했어요 — 등록은 할 수 있어요": "Couldn't check whether it calls other skills — you can still register it",
   "다른 스킬을 부르지 않아요": "It calls no other skill",
@@ -4634,11 +4660,11 @@
   "내 PC 에서 가져오기": "Bring it from my PC",
   "폴더 · ZIP 올리기": "Upload a folder · ZIP",
   "채팅으로 만들기": "Make it in the chat",
-  "스킬이 포함된 폴더였어요": "This folder held skills",
+  "스킬이 포함된 지식이었어요": "This knowledge held skills",
   "스킬로 등록했어요": "Registered as skills",
-  "이 폴더는 등록할지 다시 묻지 않아요 — 폴더의 ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요": "This folder won't be asked about again — register any time from the folder's ⋯ › \"Register as skill\"",
-  "나중에 — 폴더의 ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요": "Later — register any time from the folder's ⋯ › \"Register as skill\"",
-  "폴더 열기 →": "Open the folder →",
+  "이 지식은 등록할지 다시 묻지 않아요 — 지식의 ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요": "This knowledge won't be asked about again — register any time from the knowledge's ⋯ › \"Register as skill\"",
+  "나중에 — 지식의 ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요": "Later — register any time from the knowledge's ⋯ › \"Register as skill\"",
+  "지식 열기 →": "Open the knowledge →",
   "스킬 추가": "Add a skill",
   "SKILL.md 가 있는 스킬 폴더(여러 스킬이 있는 .claude/skills 도)": "A skill folder with a SKILL.md (a .claude/skills with several skills too)",
   "ZIP 고르기": "Pick a ZIP",
@@ -4650,15 +4676,15 @@
   "스킬로 등록": "Register as skill",
   "SKILL.md 가 있어야 스킬이 돼요": "A skill needs a SKILL.md",
   "— 이 폴더에는 SKILL.md 가 없어요. 스킬 폴더의 맨 위(또는 하위 폴더마다)에 front matter(name · description)가 있는 SKILL.md 를 두세요.": "— this folder has no SKILL.md. Put a SKILL.md with front matter (name · description) at the top of the skill folder (or in each sub-folder).",
-  "이 폴더 자체가 스킬이에요 — 「스킬로 등록」하면 스킬 폴더만 만들고, 일반 폴더는 따로 만들지 않아요": "This folder is a skill itself — \"Register as skill\" makes the skill folder only, no plain folder beside it",
+  "이 폴더 자체가 스킬이에요 — 「스킬로 등록」하면 스킬만 만들고, 지식은 따로 만들지 않아요": "This folder is a skill itself — \"Register as skill\" makes the skill only, no knowledge item beside it",
   "체크하지 않으면 「내 스킬」(나와 내 에이전트만)로 등록해요. 체크하면 회사 모든 사람의 에이전트가 써요 — 변경 사항은 작성자와 담당자만 반영해요.": "Unchecked, it is registered as \"My skill\" (you and your agents only). Checked, everyone's agents in the company use it — only the author and owners merge changes.",
   "스킬을 등록하는 중…": "Registering the skills…",
   "고른 스킬만 올라가요 — 내 PC의 폴더는 그대로예요": "Only the picked skills go up — the folder on your PC stays as it is",
   "ZIP 밖을 가리키는 경로(.. · 절대 경로) — 풀지 않아요": "Paths that point outside the ZIP (.. · absolute) — not unpacked",
   "풀면 지나치게 커지는 파일 — 풀지 않아요": "Files that would unpack far too big — not unpacked",
-  "이 폴더의 SKILL.md 를 찾아 스킬로 등록해요": "Finds this folder's SKILL.md files and registers them as skills",
+  "이 지식의 SKILL.md 를 찾아 스킬로 등록해요": "Finds this knowledge's SKILL.md files and registers them as skills",
   "나중에 — ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요": "Later — register any time from ⋯ › \"Register as skill\"",
-  "이 폴더는 등록할지 다시 묻지 않아요 — ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요": "This folder won't be asked about again — register any time from ⋯ › \"Register as skill\"",
+  "이 지식은 등록할지 다시 묻지 않아요 — ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요": "This knowledge won't be asked about again — register any time from ⋯ › \"Register as skill\"",
   "원천": "Source",
   "켠 원천에는 아직 반복되는 흐름이 없어요. 위에서 다른 원천도 켜 보세요.": "No recurring flows in the sources that are on yet. Turn on another source above.",
   "프로젝트 건은 「프로세스」 탭의 회사 프로세스 지도가 찾은 흐름이에요. 프로젝트에서 맡기고(위임) · 가져가 하고(포크) · 병합한 일과 폴더 맡기기가 여러 프로젝트에서 되풀이되면 지도가 한 흐름으로 묶어요. 프로젝트 하나(또는 폴더 맡기기 하나)가 사례 하나이고, 채택은 「프로세스」 탭에서 해요.": "Project cases are flows the company process map on the Processes tab found. When work handed over (delegated), taken on (forked) and merged in projects, or folder handovers, repeat across several projects, the map groups them into one flow. One project (or one folder handover) is one case, and you adopt the flow on the Processes tab.",
@@ -4714,7 +4740,7 @@
   "내 fork": "my fork",
   "옛 후보": "earlier candidate",
   "내 PC 노하우": "know-how from my PC",
-  "원래 폴더에서": "from the source folder",
+  "원래 지식에서": "from the source knowledge",
   "메인 사용 중": "Using main",
   "모두 풀기": "Clear all",
   "모두 고르기": "Choose all",
@@ -4754,7 +4780,34 @@
   "거둠": "Withdrawn",
   "묻는 중": "Asking",
   "무효": "No longer valid",
-  "회사 프로세스 지도를 연결하면 반복 업무를 찾아 드려요.": "Connect the company process map and recurring work will be found for you."
+  "회사 프로세스 지도를 연결하면 반복 업무를 찾아 드려요.": "Connect the company process map and recurring work will be found for you.",
+  "이 파일은 프로젝트 지식에서 지워졌어요(또는 옮겨졌어요) — 카드를 만든 때의 내용을 열어요.": "This file was deleted from the project knowledge (or moved) — opening the content from when the card was made.",
+  "프로젝트 지식의 지금 내용으로 내 작업본을 만들어 따로 일해요 · 병합 요청으로 합쳐요": "Make your own working copy of the project knowledge as it is now and work apart · merge it back with a merge request",
+  "정리할 지식": "Knowledge to file it in",
+  "병합을 그만두었어요 · 프로젝트 지식은 그대로예요": "The merge was stopped · the project knowledge is as it was",
+  "프로젝트 지식의 지금 내용으로 내 작업본을 만들어요": "Makes your own working copy of the project knowledge as it is now",
+  "이 프로젝트의 작업본 · 병합하기 전까지 프로젝트 지식은 그대로예요": "A working copy of this project · the project knowledge stays as it is until it is merged",
+  "지식의 속성 파일(": "The knowledge's attributes file (",
+  "같은 파일을 서로 다르게 고쳤어요 — 파일마다 남길 쪽을 골라 주세요 · 프로젝트 지식은 아직 그대로예요": "The same file was changed in two ways — pick the side to keep for each file · the project knowledge is unchanged so far",
+  "프로젝트 지식의 지금 내용으로 내 작업본을 만들고, 따로 이야기할 하위 방이 열려요.": "Makes your own working copy of the project knowledge as it is now, and opens a sub-room to talk in.",
+  "하위 방에서 AI가 고친 파일은 작업본에만 쌓여요 · 프로젝트 지식은 병합할 때까지 그대로예요.": "Files the AI changes in the sub-room stay in the working copy · the project knowledge is unchanged until it is merged.",
+  "내 지식": "My knowledge",
+  "지식에 저장하는 중…": "Saving to the knowledge…",
+  "지식에 저장했어요 · 이력에 남았어요": "Saved to the knowledge · it is in the history",
+  "자리 이름 (이 지식의 모든 구성원에게 보여요)": "Slot name (every member of this knowledge sees it)",
+  "프로젝트 지식에 넣지 못한 변경이 있어요 — 같은 파일이 달라졌어요": "Some changes couldn't go into the project knowledge — the same file changed",
+  "같은 파일을 어느 쪽으로 둘지 골라 프로젝트 지식에 넣어요": "Pick which side of the same file to keep and put it in the project knowledge",
+  "그냥 지식": "Plain knowledge",
+  "프로젝트 지식은 대화 입력창에 놓아요": "Drop the project knowledge on the chat's input box",
+  "이 작업본에서 이어서 묻기 · 프로젝트 지식은 병합할 때까지 그대로예요": "Keep asking in this working copy · the project knowledge is unchanged until it is merged",
+  "지식 문서의 수정본": "A revised version of a knowledge document",
+  "연결된 지식의 파일": "Files of the linked knowledge",
+  "지식 문서를 누가 고친 수정본·버전을 보자는 말": "Asking to see a revised version of a knowledge document someone changed",
+  "지식 문서 수정본": "Knowledge document revision",
+  "이름 없는 지식": "Untitled knowledge",
+  "작업 지식": "Work knowledge",
+  "일할 때 쓰는 자료 · 지식 · 스킬을 함께 쓰고, 에이전트와 변형을 만들어 다듬어요": "The material, know-how and skills your work runs on — shared, and refined with agents through variations",
+  "소유 — 구성원·지식 관리": "Owner — Manage members and knowledge"
  },
  "patterns": [
   [
@@ -4810,8 +4863,8 @@
    "More · agent {0}"
   ],
   [
-   "「{0}」 프로젝트와 그 안의 대화가 목록에서 빠지고 휴지통으로 가요. 휴지통에서 언제든 되돌릴 수 있어요. 프로젝트가 쓰던 공유 폴더는 그대로예요.",
-   "The project 「{0}」 and its conversations leave the list and go to the trash. You can restore them from the trash at any time. The shared folder it worked in stays as it is."
+   "「{0}」 프로젝트와 그 안의 대화가 목록에서 빠지고 휴지통으로 가요. 휴지통에서 언제든 되돌릴 수 있어요. 프로젝트가 쓰던 지식은 그대로예요.",
+   "The project 「{0}」 and its conversations leave the list and go to the trash. You can restore them from the trash at any time. The knowledge it worked in stays as it is."
   ],
   [
    "「{0}」 대화의 메시지 {1}개와 산출물이 채팅에서 빠지고 휴지통으로 가요. 휴지통에서 언제든 되돌릴 수 있어요.",
@@ -4970,8 +5023,8 @@
    "Filled in {0} from what you said. Check them and press 「Write the reply」."
   ],
   [
-   "지운 폴더와 파일은 {0}일 동안 여기 있어요. 되살리면 지우기 전 그대로 돌아와요. 날이 지나면 폴더 전체는 영구 삭제되고, 폴더 안에서 지운 파일 · 하위 폴더는 이 목록에서만 빠져요 — 그 폴더의 이력에는 계속 남아요.",
-   "Deleted folders and files stay here for {0} days. Restored, they come back as they were. After that a whole folder is deleted for good, while files and sub-folders deleted inside a folder only leave this list — that folder's history keeps them."
+   "지운 지식과 파일은 {0}일 동안 여기 있어요. 되살리면 지우기 전 그대로 돌아와요. 날이 지나면 지식 전체는 영구 삭제되고, 지식 안에서 지운 파일 · 하위 폴더는 이 목록에서만 빠져요 — 그 지식의 이력에는 계속 남아요.",
+   "Deleted knowledge items and files stay here for {0} days. Restored, they come back as they were. After that a whole knowledge is deleted for good, while files and sub-folders deleted inside a knowledge item only leave this list — that knowledge's history keeps them."
   ],
   [
    "Google 동의 화면으로 가서 시트 쓰기 권한을 허용할까요? Google 화면에 지금 연결된 계정({0})이 먼저 선택돼요. 끝나면 이 화면으로 돌아와요.",
@@ -5026,8 +5079,8 @@
    "The {0} files in it (sub-folders included) go with it. You can restore it from the trash for {1} days."
   ],
   [
-   "폴더 화면에서 지운 파일 · 하위 폴더, 그리고 내가 지운 폴더가 여기에 {0}일 동안 모여요.",
-   "Files and sub-folders deleted on a folder's screen, and folders you delete, gather here for {0} days."
+   "지식 화면에서 지운 파일 · 하위 폴더, 그리고 내가 지운 지식이 여기에 {0}일 동안 모여요.",
+   "Files and sub-folders deleted on a knowledge item's screen, and knowledge items you delete, gather here for {0} days."
   ],
   [
    "안에 든 파일 {0}개(하위 폴더 포함)가 함께 옮겨져요. 휴지통에서 언제든 되살릴 수 있어요.",
@@ -5043,7 +5096,11 @@
   ],
   [
    "채팅에서 이 폴더로 정리한 파일 카드 {0}개는 카드의 사본을 되살려 두어 그대로 열려요.",
-   "{0} chat file cards filed into this folder get their own copy back, so they keep opening."
+   "{0} chat file cards filed into this knowledge get their own copy back, so they keep opening."
+  ],
+  [
+   "채팅에서 이 지식으로 정리한 파일 카드 {0}개는 카드의 사본을 되살려 두어 그대로 열려요.",
+   "{0} chat file cards filed into this knowledge get their own copy back, so they keep opening."
   ],
   [
    "{0}의 진행 중인 변형 {1}개도 함께 휴지통으로 가요 — 영구 삭제되면 함께 지워져요.",
@@ -5054,8 +5111,8 @@
    "It's an AI candidate ({0}). If an agent writes the first draft of “{1}”, people spend less time on it."
   ],
   [
-   "‘{0}’ 폴더를 되살렸어요 — 같은 이름의 폴더가 생겨서 ‘{1}’ 로 바꿨어요",
-   "Restored the folder \"{0}\" — a folder of that name was made meanwhile, so it is now \"{1}\""
+   "‘{0}’ 지식을 되살렸어요 — 같은 이름의 지식이 생겨서 ‘{1}’ 로 바꿨어요",
+   "Restored the knowledge \"{0}\" — a knowledge item of that name was made meanwhile, so it is now \"{1}\""
   ],
   [
    "병목 「{0}」은 흔한 길 밖에 있어요. 그 길로 가는 건만 늦어져요.",
@@ -5082,8 +5139,8 @@
    "The bottleneck moves from “{0}” to “{1}” — look at that step next."
   ],
   [
-   "‘{0}’ 폴더를 되살렸어요 — 구성원 · 설정 · 이력 그대로예요",
-   "Restored the folder \"{0}\" — members, settings and history as they were"
+   "‘{0}’ 지식을 되살렸어요 — 구성원 · 설정 · 이력 그대로예요",
+   "Restored the knowledge \"{0}\" — members, settings and history as they were"
   ],
   [
    "병목 「{0}」을 AI가 도울 수 있는지는 아직 보지 않았어요.",
@@ -5146,12 +5203,16 @@
    "Move \"{0}\" to the trash?"
   ],
   [
-   "‘{0}’ 폴더를 지금 영구 삭제할까요?",
-   "Delete the folder \"{0}\" for good now?"
+   "‘{0}’ 지식을 지금 영구 삭제할까요?",
+   "Delete the knowledge \"{0}\" for good now?"
   ],
   [
    "‘{0}’ 폴더를 휴지통으로 옮길까요?",
    "Move the folder \"{0}\" to the trash?"
+  ],
+  [
+   "‘{0}’ 지식을 휴지통으로 옮길까요?",
+   "Move the knowledge \"{0}\" to the trash?"
   ],
   [
    "휴지통에 {0}일 · 되살릴 수 있어요",
@@ -5210,8 +5271,8 @@
    "Moved to the trash — \"{0}\""
   ],
   [
-   "‘{0}’ 폴더를 영구 삭제했어요",
-   "Deleted the folder \"{0}\" for good"
+   "‘{0}’ 지식을 영구 삭제했어요",
+   "Deleted the knowledge \"{0}\" for good"
   ],
   [
    "GitHub 에서 받는 중 {0}",
@@ -5242,8 +5303,8 @@
    "＋ “{0}” taken by an agent"
   ],
   [
-   "내가 소유한 폴더 · {0}개",
-   "Folders I own · {0}"
+   "내가 소유한 지식 · {0}개",
+   "Knowledge I own · {0}"
   ],
   [
    "옆에 되살렸어요 — ‘{0}’",
@@ -5362,8 +5423,8 @@
    "{2} of cases skip “{0}”"
   ],
   [
-   "‘{0}’ 폴더의 휴지통",
-   "Trash of the folder \"{0}\""
+   "‘{0}’ 지식의 휴지통",
+   "Trash of the knowledge \"{0}\""
   ],
   [
    "되살렸어요 — ‘{0}’",
@@ -5530,8 +5591,8 @@
    "Move \"{0}\" to a project"
   ],
   [
-   "이 폴더에는 실행되는 설정이 있어요: {0} — 이 폴더에서 일하는 사람의 컴퓨터에서 훅 · MCP 서버 · 허용 목록이 돌아요",
-   "This folder has settings that run: {0} — hooks, MCP servers and allow lists run on the computer of whoever works in this folder"
+   "이 지식에는 실행되는 설정이 있어요: {0} — 이 지식에서 일하는 사람의 컴퓨터에서 훅 · MCP 서버 · 허용 목록이 돌아요",
+   "This knowledge has settings that run: {0} — hooks, MCP servers and allow lists run on the computer of whoever works in this knowledge"
   ],
   [
    "저장하지 못했어요 ({0}). 마지막으로 저장된 판을 내려받을까요? 방금 고친 내용은 들어 있지 않아요.",
@@ -5570,8 +5631,8 @@
    "Add the file type ({0}) to the name — every member sees the type too"
   ],
   [
-   "{0} · main 따라감 · 이 폴더의 파일 {1}개를 가림",
-   "{0} · follows main · hides {1} file(s) of this folder"
+   "{0} · main 따라감 · 이 지식의 파일 {1}개를 가림",
+   "{0} · follows main · hides {1} file(s) of this knowledge"
   ],
   [
    "보냈어요 · 기기 {0}대. 몇 초 안에 알림이 와요.",
@@ -5618,8 +5679,8 @@
    "This desktop app is version {0}; the latest is {1}"
   ],
   [
-   "… 외 {0}개 · 원본 폴더에서 보기",
-   "… {0} more · see them in the original folder"
+   "… 외 {0}개 · 원본 지식에서 보기",
+   "… {0} more · see them in the original knowledge"
   ],
   [
    "PC 앱 새 버전({0})이 나왔어요",
@@ -5778,12 +5839,12 @@
    "{0} · read only"
   ],
   [
-   "「{0}」 폴더 전체",
-   "The whole \"{0}\" folder"
+   "「{0}」 지식 전체",
+   "The whole \"{0}\" knowledge"
   ],
   [
-   "{0} · 폴더 전체",
-   "{0} · whole folder"
+   "{0} · 지식 전체",
+   "{0} · whole knowledge"
   ],
   [
    "{0}에 저장했어요",
@@ -6694,6 +6755,10 @@
    "{0} folder"
   ],
   [
+   "{0} 지식",
+   "{0} knowledge"
+  ],
+  [
    "시작{0}",
    "Started{0}"
   ],
@@ -7094,8 +7159,8 @@
    "Now anyone can use '{0}' and suggest fixes as variations. Only the author and the owner of the agent that uses this skill can merge them."
   ],
   [
-   "'{0}' 은(는) 나와 내 에이전트만 써요. 스킬 폴더에서 언제든 공유할 수 있어요.",
-   "'{0}' is used only by you and your agents. You can share it anytime from the skills folder."
+   "'{0}' 은(는) 나와 내 에이전트만 써요. 스킬 화면에서 언제든 공유할 수 있어요.",
+   "'{0}' is used only by you and your agents. You can share it anytime from the skill's screen."
   ],
   [
    "'{0}' 을(를) 잘 썼어요.",
@@ -7258,8 +7323,8 @@
    "Variation {0}"
   ],
   [
-   "{0} 폴더의 {1}",
-   "{1} in the {0} folder"
+   "{0} 지식의 {1}",
+   "{1} in the {0} knowledge"
   ],
   [
    "카드를 만들지 못했어요({0}). 파일은 이름과 위치로 찾아져요.",
@@ -7314,8 +7379,8 @@
    "Fix … in the {0} skill"
   ],
   [
-   "{0} 폴더의 … 고쳐줘",
-   "Fix … in the {0} folder"
+   "{0} 지식의 … 고쳐줘",
+   "Fix … in the {0} knowledge"
   ],
   [
    "진행 중인 변형이 없어요. 채팅에서 \"{0}\" 라고 하면 에이전트가 변형을 만들어 일해요.",
@@ -7330,12 +7395,12 @@
    "{0} selected"
   ],
   [
-   "색인에서 {0}건 · 에이전트도 같은 색인으로 폴더를 골라요",
-   "{0} found in the index · agents use the same index to pick folders"
+   "색인에서 {0}건 · 에이전트도 같은 색인으로 지식을 골라요",
+   "{0} found in the index · agents use the same index to pick knowledge items"
   ],
   [
-   "폴더 · {0}",
-   "Folder · {0}"
+   "지식 · {0}",
+   "Knowledge · {0}"
   ],
   [
    "반영 대기 {0}",
@@ -7362,8 +7427,8 @@
    "Hand over variation — {0}"
   ],
   [
-   "{0} 님은 이 폴더 구성원이 아니에요. 실행 권한을 함께 줄게요",
-   "{0} isn't a member of this folder. I'll give them run access too"
+   "{0} 님은 이 지식 구성원이 아니에요. 실행 권한을 함께 줄게요",
+   "{0} isn't a member of this knowledge. I'll give them run access too"
   ],
   [
    "일괄 반영 — {0}",
@@ -7510,24 +7575,24 @@
    "({0} private rows excluded)"
   ],
   [
-   "폴더에 스냅샷을 남겼어요: {0} · {1}행{2}",
-   "I saved a snapshot to the folder: {0} · {1} rows{2}"
+   "지식에 스냅샷을 남겼어요: {0} · {1}행{2}",
+   "I saved a snapshot to the knowledge: {0} · {1} rows{2}"
   ],
   [
-   "'{0}' 앱을 지울까요? 폴더의 시트와 정의 파일도 지워져요(폴더 이력에는 남아요).",
-   "Delete the '{0}' app? The sheet and definition file in the folder will be deleted too (they stay in the folder history)."
+   "'{0}' 앱을 지울까요? 지식의 시트와 정의 파일도 지워져요(지식 이력에는 남아요).",
+   "Delete the '{0}' app? The sheet and definition file in the knowledge will be deleted too (they stay in the knowledge history)."
   ],
   [
-   "{0} 폴더 구성원 {1}명",
-   "{0} folder members: {1}"
+   "{0} 지식 구성원 {1}명",
+   "{0} knowledge members: {1}"
   ],
   [
    "권한 규칙{0}",
    "Permission rules {0}"
   ],
   [
-   "폴더에서 보기 · {0}",
-   "View in folder · {0}"
+   "지식에서 보기 · {0}",
+   "View in knowledge · {0}"
   ],
   [
    "모두 보기 ({0})",
@@ -8215,7 +8280,11 @@
   ],
   [
    "{0} 폴더 작업",
-   "{0} folder work"
+   "{0} knowledge work"
+  ],
+  [
+   "{0} 지식 작업",
+   "{0} knowledge work"
   ],
   [
    "{0} 프로세스는 참여한 사람과 관리자만 분석을 볼 수 있어요.",
@@ -8243,15 +8312,27 @@
   ],
   [
    "기록은 '{0}' 폴더의 {1} '이벤트' 탭에 쌓여요.",
-   "Records are collected in the 'Events' tab of {1} in the '{0}' folder."
+   "Records are collected in the 'Events' tab of {1} in the '{0}' knowledge."
+  ],
+  [
+   "기록은 '{0}' 지식의 {1} '이벤트' 탭에 쌓여요.",
+   "Records are collected in the 'Events' tab of {1} in the '{0}' knowledge."
   ],
   [
    "데이터는 '{0}' 폴더의 {1} 시트에 쌓여요.",
-   "Data is collected in the {1} sheet in the '{0}' folder."
+   "Data is collected in the {1} sheet in the '{0}' knowledge."
+  ],
+  [
+   "데이터는 '{0}' 지식의 {1} 시트에 쌓여요.",
+   "Data is collected in the {1} sheet in the '{0}' knowledge."
   ],
   [
    "데이터는 데이터베이스에 행 단위 권한으로 저장돼요(정의는 '{0}' 폴더의 {1}).\n권한: {2}",
-   "Data is stored in the database with row-level access (defined in {1} in the '{0}' folder).\nAccess: {2}"
+   "Data is stored in the database with row-level access (defined in {1} in the '{0}' knowledge).\nAccess: {2}"
+  ],
+  [
+   "데이터는 데이터베이스에 행 단위 권한으로 저장돼요(정의는 '{0}' 지식의 {1}).\n권한: {2}",
+   "Data is stored in the database with row-level access (defined in {1} in the '{0}' knowledge).\nAccess: {2}"
   ],
   [
    "모든 변경은 기록({0})으로 쌓이고, {1}은(는) 기록을 다시 계산해 보여 줘요. {2}",
@@ -8271,7 +8352,11 @@
   ],
   [
    "'{0}' 패널이 Home에 올라갔어요 · {1} 폴더",
-   "'{0}' is now on Home · {1} folder"
+   "'{0}' is now on Home · {1} knowledge"
+  ],
+  [
+   "'{0}' 패널이 Home에 올라갔어요 · {1} 지식",
+   "'{0}' is now on Home · {1} knowledge"
   ],
   [
    "패널을 만들지 못했어요: {0}",
@@ -8603,7 +8688,11 @@
   ],
   [
    "{0} 님은 이 폴더 구성원이 아니에요. 실행 권한을 함께 주어야 넘길 수 있어요.",
-   "{0} is not a member of this folder. Give them the runner role as well to hand it over."
+   "{0} is not a member of this knowledge. Give them the runner role as well to hand it over."
+  ],
+  [
+   "{0} 님은 이 지식 구성원이 아니에요. 실행 권한을 함께 주어야 넘길 수 있어요.",
+   "{0} is not a member of this knowledge. Give them the runner role as well to hand it over."
   ],
   [
    "{0} 님이 넘긴 갈래",
@@ -8611,7 +8700,11 @@
   ],
   [
    "**{0}** 님이 공유 폴더 변형을 넘겼어요.",
-   "**{0}** handed over a shared folder variation."
+   "**{0}** handed over a knowledge item variation."
+  ],
+  [
+   "**{0}** 님이 지식 변형을 넘겼어요.",
+   "**{0}** handed over a knowledge item variation."
   ],
   [
    "- 다음에 할 일: {0}",
@@ -8631,7 +8724,11 @@
   ],
   [
    "{0} 님이 '{1}' 폴더의 변형 '{2}' 을(를) 넘겼어요.",
-   "{0} handed over the variation '{2}' in the '{1}' folder."
+   "{0} handed over the variation '{2}' in the '{1}' knowledge."
+  ],
+  [
+   "{0} 님이 '{1}' 지식의 변형 '{2}' 을(를) 넘겼어요.",
+   "{0} handed over the variation '{2}' in the '{1}' knowledge."
   ],
   [
    "지금까지 한 일: {0}",
@@ -8731,7 +8828,11 @@
   ],
   [
    "'{0}' 폴더에서 바뀐 파일이 없어 변형을 남기지 않았어요",
-   "No files changed in the '{0}' folder, so no variation was kept"
+   "No files changed in the '{0}' knowledge, so no variation was kept"
+  ],
+  [
+   "'{0}' 지식에서 바뀐 파일이 없어 변형을 남기지 않았어요",
+   "No files changed in the '{0}' knowledge, so no variation was kept"
   ],
   [
    "{0} — 인스턴스 라인",
@@ -8963,7 +9064,11 @@
   ],
   [
    "'{0}' 패널 앱의 데이터 폴더",
-   "Data folder of the '{0}' panel app"
+   "Data knowledge of the '{0}' panel app"
+  ],
+  [
+   "'{0}' 패널 앱의 데이터 지식",
+   "Data knowledge of the '{0}' panel app"
   ],
   [
    "패널 앱 만들기: {0}",
@@ -9007,7 +9112,11 @@
   ],
   [
    "'{0}'에는 이 폴더 구성원만 넣을 수 있어요: {1}",
-   "'{0}' can only hold a member of this folder: {1}"
+   "'{0}' can only hold a member of this knowledge: {1}"
+  ],
+  [
+   "'{0}'에는 이 지식 구성원만 넣을 수 있어요: {1}",
+   "'{0}' can only hold a member of this knowledge: {1}"
   ],
   [
    "{0} (보기).xlsx",
@@ -9039,7 +9148,11 @@
   ],
   [
    "'{0}'에는 이 폴더 구성원만 넣을 수 있어요.",
-   "'{0}' can only be a member of this folder."
+   "'{0}' can only be a member of this knowledge."
+  ],
+  [
+   "'{0}'에는 이 지식 구성원만 넣을 수 있어요.",
+   "'{0}' can only be a member of this knowledge."
   ],
   [
    "'{0}'을(를) 기록할 권한이 없어요.",
@@ -9314,8 +9427,8 @@
    "· looked at {0}"
   ],
   [
-   "{0} 폴더 열기",
-   "Open the {0} folder"
+   "{0} 지식 열기",
+   "Open the {0} knowledge"
   ],
   [
    "같은 업무로 보이는 새 사례 {0}건 · 정하기 전에는 프로세스가 바뀌지 않아요",
@@ -9410,36 +9523,64 @@
    "· {0} step results"
   ],
   [
-   "작업 폴더 · {0}",
-   "Work folder · {0}"
+   "작업 지식 · {0}",
+   "Work knowledge · {0}"
   ],
   [
    "작업 폴더 ‘{0}’을 만들고 메일 {1} 「{2}」을 넣었어요",
-   "Made the work folder ‘{0}’ and put mail {1} \"{2}\" in it"
+   "Made the work knowledge ‘{0}’ and put mail {1} \"{2}\" in it"
+  ],
+  [
+   "작업 지식 ‘{0}’을 만들고 메일 {1} 「{2}」을 넣었어요",
+   "Made the work knowledge ‘{0}’ and put mail {1} \"{2}\" in it"
   ],
   [
    "작업 폴더 ‘{0}’를 만들고 메일 {1} 「{2}」를 넣었어요",
-   "Made the work folder ‘{0}’ and put mail {1} \"{2}\" in it"
+   "Made the work knowledge ‘{0}’ and put mail {1} \"{2}\" in it"
+  ],
+  [
+   "작업 지식 ‘{0}’를 만들고 메일 {1} 「{2}」를 넣었어요",
+   "Made the work knowledge ‘{0}’ and put mail {1} \"{2}\" in it"
   ],
   [
    "작업 폴더 ‘{0}’을 만들고 메일 {1} 「{2}」를 넣었어요",
-   "Made the work folder ‘{0}’ and put mail {1} \"{2}\" in it"
+   "Made the work knowledge ‘{0}’ and put mail {1} \"{2}\" in it"
+  ],
+  [
+   "작업 지식 ‘{0}’을 만들고 메일 {1} 「{2}」를 넣었어요",
+   "Made the work knowledge ‘{0}’ and put mail {1} \"{2}\" in it"
   ],
   [
    "작업 폴더 ‘{0}’를 만들고 메일 {1} 「{2}」을 넣었어요",
-   "Made the work folder ‘{0}’ and put mail {1} \"{2}\" in it"
+   "Made the work knowledge ‘{0}’ and put mail {1} \"{2}\" in it"
+  ],
+  [
+   "작업 지식 ‘{0}’를 만들고 메일 {1} 「{2}」을 넣었어요",
+   "Made the work knowledge ‘{0}’ and put mail {1} \"{2}\" in it"
   ],
   [
    "작업 폴더 ‘{0}’에 메일 {1} 「{2}」을 넣었어요",
-   "Put mail {1} \"{2}\" in the work folder ‘{0}’"
+   "Put mail {1} \"{2}\" in the work knowledge ‘{0}’"
+  ],
+  [
+   "작업 지식 ‘{0}’에 메일 {1} 「{2}」을 넣었어요",
+   "Put mail {1} \"{2}\" in the work knowledge ‘{0}’"
   ],
   [
    "작업 폴더 ‘{0}’에 메일 {1} 「{2}」를 넣었어요",
-   "Put mail {1} \"{2}\" in the work folder ‘{0}’"
+   "Put mail {1} \"{2}\" in the work knowledge ‘{0}’"
+  ],
+  [
+   "작업 지식 ‘{0}’에 메일 {1} 「{2}」를 넣었어요",
+   "Put mail {1} \"{2}\" in the work knowledge ‘{0}’"
   ],
   [
    "「{0}」의 작업 폴더 — 메일과 단계 결과가 모여요",
-   "Work folder of \"{0}\" — its mails and step results gather here"
+   "Work knowledge of \"{0}\" — its mails and step results gather here"
+  ],
+  [
+   "「{0}」의 작업 지식 — 메일과 단계 결과가 모여요",
+   "Work knowledge of \"{0}\" — its mails and step results gather here"
   ],
   [
    "‘{0}’에 정리할까요?",
@@ -9542,12 +9683,12 @@
    "{0} · My PC"
   ],
   [
-   "내 폴더 「{0}」",
-   "My folder \"{0}\""
+   "내 지식 「{0}」",
+   "My knowledge \"{0}\""
   ],
   [
-   "프로젝트 폴더 「{0}」",
-   "Project folder \"{0}\""
+   "프로젝트 지식 「{0}」",
+   "Project knowledge \"{0}\""
   ],
   [
    "기다리는 중 · {0}",
@@ -9558,8 +9699,8 @@
    "Canceled · {0}"
   ],
   [
-   "「{0}」 변형의 파일 · 반영 전이라 폴더 구성원만 볼 수 있어요",
-   "A file of the variation “{0}” · not merged yet, so only the folder’s members can see it"
+   "「{0}」 변형의 파일 · 반영 전이라 지식 구성원만 볼 수 있어요",
+   "A file of the variation “{0}” · not merged yet, so only the knowledge’s members can see it"
   ],
   [
    "‘{0}’ main 에 내 이름으로 들어가요",
@@ -9682,8 +9823,8 @@
    "Add the shared text to ‘{0}’?"
   ],
   [
-   "공유한 파일 {0}개를 ‘{1}’ 폴더에 넣을까요?",
-   "Add {0} shared file(s) to the ‘{1}’ folder?"
+   "공유한 파일 {0}개를 ‘{1}’ 지식에 넣을까요?",
+   "Add {0} shared file(s) to the ‘{1}’ knowledge?"
   ],
   [
    "첨부 {0}개 공유 중",
@@ -9858,11 +9999,11 @@
    "Uploading… {0} / {1}"
   ],
   [
-   "‘{0}’ 폴더는 만들었지만 다 올리지 못했어요 — {1}",
+   "‘{0}’ 지식은 만들었지만 다 올리지 못했어요 — {1}",
    "Created ‘{0}’ but couldn't upload everything — {1}"
   ],
   [
-   "‘{0}’ 폴더를 만들었지만 다 올리지 못했어요 — {1}",
+   "‘{0}’ 지식을 만들었지만 다 올리지 못했어요 — {1}",
    "Created ‘{0}’ but couldn't upload everything — {1}"
   ],
   [
@@ -9894,7 +10035,7 @@
    "Stopped — {0} files went up"
   ],
   [
-   "‘{0}’ 폴더를 만들고 그만뒀어요 — 파일 {1}개는 올라갔어요",
+   "‘{0}’ 지식을 만들고 그만뒀어요 — 파일 {1}개는 올라갔어요",
    "Created ‘{0}’ and stopped — {1} files went up"
   ],
   [
@@ -9910,8 +10051,8 @@
    "Own workspace · {0} changed"
   ],
   [
-   "프로젝트마다 전용 작업 공간이 생기고, 결과물은 그 프로젝트의 「{0}/」에만 남아요 · 이 폴더는 그대로예요",
-   "Each project gets its own workspace; its outputs stay only in that project’s “{0}/” · this folder stays as it is"
+   "프로젝트마다 전용 작업 공간이 생기고, 결과물은 그 프로젝트의 「{0}/」에만 남아요 · 이 지식은 그대로예요",
+   "Each project gets its own workspace; its outputs stay only in that project’s “{0}/” · this knowledge stays as it is"
   ],
   [
    "— 템플릿 「{0}」의 {1} 에서 시작했어요. 결과물은 「{2}/」에만 남고 템플릿에는 통째로 반영하지 않아요. 고친 템플릿 파일만 「원본에 반영 요청」으로 보내요.",
@@ -9934,8 +10075,8 @@
    "Open the template {0}"
   ],
   [
-   "프로세스 레인이 이 폴더를 템플릿 폴더로 읽어요 — {0}",
-   "Process lanes read this folder as a template folder — {0}"
+   "프로세스 레인이 이 지식을 템플릿 폴더로 읽어요 — {0}",
+   "Process lanes read this knowledge as a template folder — {0}"
   ],
   [
    "프로세스 레인도 템플릿 폴더로 읽어요 — {0}",
@@ -10247,7 +10388,11 @@
   ],
   [
    "이 프로젝트는 공유 폴더 「{0}」를 사용해요. 옮긴 뒤 이 대화에서 만드는 파일은 프로젝트 구성원 {1}명({2})도 볼 수 있어요.",
-   "This project works in the shared folder \"{0}\". Once moved, files this conversation makes can also be seen by the project's {1} members ({2})."
+   "This project works in the knowledge \"{0}\". Once moved, files this conversation makes can also be seen by the project's {1} members ({2})."
+  ],
+  [
+   "이 프로젝트는 지식 「{0}」를 사용해요. 옮긴 뒤 이 대화에서 만드는 파일은 프로젝트 구성원 {1}명({2})도 볼 수 있어요.",
+   "This project works in the knowledge \"{0}\". Once moved, files this conversation makes can also be seen by the project's {1} members ({2})."
   ],
   [
    "프로젝트 「{0}」로 옮겼어요 · 채팅 목록에서는 빠졌어요",
@@ -10275,7 +10420,11 @@
   ],
   [
    "공유 폴더 「{0}」",
-   "Shared folder \"{0}\""
+   "Knowledge \"{0}\""
+  ],
+  [
+   "지식 「{0}」",
+   "Knowledge \"{0}\""
   ],
   [
    "템플릿 「{0}」의 전용 작업 공간",
@@ -10299,7 +10448,11 @@
   ],
   [
    "이 프로젝트는 공유 폴더 「{0}」을 사용해요. 옮긴 뒤 이 대화에서 만드는 파일은 프로젝트 구성원 {1}명({2})도 볼 수 있어요.",
-   "This project works in the shared folder \"{0}\". Once moved, files this conversation makes can also be seen by the project's {1} members ({2})."
+   "This project works in the knowledge \"{0}\". Once moved, files this conversation makes can also be seen by the project's {1} members ({2})."
+  ],
+  [
+   "이 프로젝트는 지식 「{0}」을 사용해요. 옮긴 뒤 이 대화에서 만드는 파일은 프로젝트 구성원 {1}명({2})도 볼 수 있어요.",
+   "This project works in the knowledge \"{0}\". Once moved, files this conversation makes can also be seen by the project's {1} members ({2})."
   ],
   [
    "이 프로젝트는 여러 사람이 함께 써요. 옮긴 뒤에는 {0}명({1})도 이 대화의 지난 내용이나 앞으로 만드는 것을 볼 수 있어요.",
@@ -10330,8 +10483,8 @@
    "Suggested · {0}% sure"
   ],
   [
-   "새 폴더를 만들어 정리: {0}",
-   "Create a new folder and file it: {0}"
+   "새 지식을 만들어 정리: {0}",
+   "Create a new knowledge item and file it: {0}"
   ],
   [
    "{0} 메뉴 열기",
@@ -10726,8 +10879,8 @@
    "Registered as skills — {0}"
   ],
   [
-   "회사에 공유하지 못했어요 — {0} · 스킬 폴더에서 다시 공유할 수 있어요",
-   "Couldn't share it with the company — {0} · you can share it again from the skill folder"
+   "회사에 공유하지 못했어요 — {0} · 스킬 화면에서 다시 공유할 수 있어요",
+   "Couldn't share it with the company — {0} · you can share it again from the skill's screen"
   ],
   [
    "스크립트 · 실행 파일 {0}개 —",
@@ -10756,6 +10909,38 @@
   [
    "스킬로 등록 · {0} · 파일 {1}개 · {2}",
    "Register as skill · {0} · {1} files · {2}"
+  ],
+  [
+   ") 밖의 변경 {0}개도 프로젝트 지식에 들어가요",
+   ") — {0} change(s) outside it go into the project knowledge too"
+  ],
+  [
+   "지식에 저장하지 못했어요: {0}",
+   "Couldn't save to the knowledge: {0}"
+  ],
+  [
+   "「{0}」 지식에 저장했어요 · 이력에 남았어요",
+   "Saved to the \"{0}\" knowledge · it is in the history"
+  ],
+  [
+   "· 이 지식의 파일 {0}개를 가림",
+   "· hides {0} file(s) of this knowledge"
+  ],
+  [
+   "참조 ‘{0}’를 뺄까요? 원본 지식의 자료는 그대로예요.",
+   "Remove the reference ‘{0}’? The material in the original knowledge stays as it is."
+  ],
+  [
+   "‘{0}’ 폴더 · 파일 {1}개",
+   "The folder ‘{0}’ · {1} files"
+  ],
+  [
+   "이 프로젝트는 지식 「{0}」{1} 사용해요.",
+   "This project works in the knowledge \"{0}\"."
+  ],
+  [
+   "'{0}' 은(는) 지식 「{1}」에서 더 이상 읽을 수 없어요.",
+   "'{0}' can no longer be read from the knowledge \"{1}\"."
   ]
  ],
  "context": [

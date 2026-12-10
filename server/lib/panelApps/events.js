@@ -430,7 +430,7 @@ export { readersFor }
 export function describeEvents(def, names = (x) => x) {
   return def.events.map((e) => ({
     type: e.type, label: e.label,
-    who: L(e.who.map((t) => ({ member: '구성원 모두', owner_of_row: '기록한 사람', subject_is_me: `본인(${def.entity.label})`, owner_of_ref: '원래 기록을 한 사람', 'role>=editor': '편집 권한 이상', 'role>=owner': '폴더 소유자', 'role>=runner': '실행 권한 이상', 'role>=viewer': '보기 권한 이상', nobody: '아무도' }[t] || '조건')).join(' 또는 '),
-      e.who.map((t) => ({ member: 'every member', owner_of_row: 'whoever recorded it', subject_is_me: `the person themselves (${def.entity.label})`, owner_of_ref: 'whoever made the original record', 'role>=editor': 'editors and up', 'role>=owner': 'the folder owner', 'role>=runner': 'runners and up', 'role>=viewer': 'viewers and up', nobody: 'nobody' }[t] || 'a condition')).join(' or ')),
+    who: L(e.who.map((t) => ({ member: '구성원 모두', owner_of_row: '기록한 사람', subject_is_me: `본인(${def.entity.label})`, owner_of_ref: '원래 기록을 한 사람', 'role>=editor': '편집 권한 이상', 'role>=owner': '지식 소유자', 'role>=runner': '실행 권한 이상', 'role>=viewer': '보기 권한 이상', nobody: '아무도' }[t] || '조건')).join(' 또는 '),
+      e.who.map((t) => ({ member: 'every member', owner_of_row: 'whoever recorded it', subject_is_me: `the person themselves (${def.entity.label})`, owner_of_ref: 'whoever made the original record', 'role>=editor': 'editors and up', 'role>=owner': 'the knowledge owner', 'role>=runner': 'runners and up', 'role>=viewer': 'viewers and up', nobody: 'nobody' }[t] || 'a condition')).join(' or ')),
   }))
 }

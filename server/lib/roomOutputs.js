@@ -98,11 +98,11 @@ export function originOf(m) {
   if (c.taskId || c.fromTask) return { from: 'task', by: L('브라우저 작업', 'Browser task'), task: String(c.fromTask?.title || '') }
   if (c.mailAtt || c.gmailAtt) return { from: 'mail', by: L('메일 첨부', 'Mail attachment') }
   if (m?.role === 'user') return { from: 'chat', by: L('사람이 올림', 'Posted by the person') }
-  if (c.folder?.slug) return { from: 'folder', by: L('공유 폴더', 'Shared folder'), folder: String(c.folder.name || ''), path: String(c.folder.path || '') }
+  if (c.folder?.slug) return { from: 'folder', by: L('지식', 'Knowledge'), folder: String(c.folder.name || ''), path: String(c.folder.path || '') }
   return { from: 'artifact', by: L('이 방의 AI', "This room's AI") }
 }
 // the few words the router's line and the main chat's facts carry: only where it is not the room's own AI or the person
-const SHORT = { local: ['내 PC', 'my PC'], task: ['브라우저 작업', 'browser task'], mail: ['메일', 'mail'], folder: ['폴더', 'folder'] }
+const SHORT = { local: ['내 PC', 'my PC'], task: ['브라우저 작업', 'browser task'], mail: ['메일', 'mail'], folder: ['지식', 'knowledge'] }
 export const shortBy = (o) => (o && SHORT[o.from] ? L(...SHORT[o.from]) : '')
 
 // Where a card's bytes are — the same rule as the file lookup's (lib/browserFiles.js placeOf): two cards of one place are one file, the
@@ -261,7 +261,7 @@ function madeBy(o) {
   if (o.from === 'task') return L('브라우저 작업이 받아 옴', 'brought back by a browser task')
   if (o.from === 'mail') return L('메일 첨부', 'a mail attachment')
   if (o.from === 'chat') return L('사람이 올림', 'posted by the person')
-  if (o.from === 'folder') return L('공유 폴더에서 연 파일', 'a shared-folder file opened here')
+  if (o.from === 'folder') return L('지식에서 연 파일', 'a knowledge file opened here')
   return L('이 방의 AI 가 만듦', "made by this room's AI")
 }
 

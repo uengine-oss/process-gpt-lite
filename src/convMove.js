@@ -17,7 +17,7 @@ export function membersLine({ folder, members = [], shared = false }) {
   const names = members.map((m) => m.name).filter(Boolean)
   const shown = names.slice(0, 3).join(' · ') + (names.length > 3 ? ` 외 ${names.length - 3}명` : '')
   if (shared) return `이 프로젝트는 여러 사람이 함께 써요. 옮긴 뒤에는 ${members.length}명${shown ? `(${shown})` : ''}도 이 대화의 지난 내용이나 앞으로 만드는 것을 볼 수 있어요.`
-  const where = folder ? `이 프로젝트는 공유 폴더 「${folder}」${josa(`「${folder}」`, '을', '를')} 사용해요. ` : ''
+  const where = folder ? `이 프로젝트는 지식 「${folder}」${josa(`「${folder}」`, '을', '를')} 사용해요. ` : ''
   return `${where}옮긴 뒤 이 대화에서 만드는 파일은 프로젝트 구성원 ${members.length}명${shown ? `(${shown})` : ''}도 볼 수 있어요.`
 }
 // done: the line over the composer in the project
@@ -29,5 +29,5 @@ export const backNotice = () => '채팅으로 되돌렸어요 · 채팅 목록�
 export function projectLine(p) {
   if (!p?.folder) return ''
   if (p.folder.workspace) return `템플릿 「${p.folder.name}」의 전용 작업 공간`
-  return `공유 폴더 「${p.folder.name}」`
+  return `지식 「${p.folder.name}」`
 }

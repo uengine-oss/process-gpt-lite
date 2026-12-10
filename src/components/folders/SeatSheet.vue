@@ -137,7 +137,7 @@ const working = (v, what) => busy.value?.vid === v.id && busy.value.what === wha
         <div v-if="trust" class="trust" data-test="seat-trust" role="alert">
           <template v-if="trust.failed">
             <b>저절로 실행되는 설정이 있는지 확인하지 못했어요</b>
-            <small>서버에 묻지 못했어요. 이 변형에 훅 · MCP 서버 같은 설정이 있을 수 있어요 — 폴더의 파일을 확인한 뒤에 여세요.</small>
+            <small>서버에 묻지 못했어요. 이 변형에 훅 · MCP 서버 같은 설정이 있을 수 있어요 — 지식의 파일을 확인한 뒤에 여세요.</small>
           </template>
           <template v-else>
             <b>이 작업본에는 저절로 실행될 수 있는 설정이 있어요</b>
@@ -172,7 +172,7 @@ const working = (v, what) => busy.value?.vid === v.id && busy.value.what === wha
 
         <!-- the folder header: a new variation of mine, and main -->
         <template v-if="!variation && choices">
-          <p v-if="!rows.length" class="fine">이 폴더에 내 작업본이 아직 없어요 — 새로 만들어 시작하세요.</p>
+          <p v-if="!rows.length" class="fine">이 지식에 내 작업본이 아직 없어요 — 새로 만들어 시작하세요.</p>
           <form class="new" data-test="seat-sheet-new" @submit.prevent="onNew">
             <input v-model="title" class="fld" placeholder="새 작업본의 이름 — 예: 마감일 추가" maxlength="80" />
             <button class="dark-btn" :disabled="!title.trim() || !!busy">{{ busy?.what === 'new' ? '만드는 중…' : '새 작업본' }}</button>

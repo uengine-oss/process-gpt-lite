@@ -58,7 +58,7 @@ const blocked = computed(() => !view.value || !v.value.confirm || !!busy.value |
   || (skill.value && scope.value === 'company' && !companyOk.value))
 const ERR = { pc_offline: '이 폴더가 있는 PC 의 앱이 꺼져 있어요 — 켜고 다시 눌러 주세요', no_pick: 'PC 앱이 다시 켜져서 제안이 만료됐어요 — 채팅에서 다시 부탁해 주세요',
   changed: '미리 보여 드린 뒤 폴더가 바뀌었어요(파일이 추가·삭제·수정되었거나 다른 파일로 바뀌었어요). 아무것도 올리지 않았어요. 채팅에서 다시 제안해 달라고 요청해 주세요.',
-  create_failed: '공유 폴더를 만들지 못했어요. 잠시 뒤 다시 눌러 주세요.' }
+  create_failed: '지식을 만들지 못했어요. 잠시 뒤 다시 눌러 주세요.' }
 const errorText = (e) => (e ? ERR[e] || whyText(e) || e : '')
 const toggle = (g) => { const s = new Set(open.value); s.has(g) ? s.delete(g) : s.add(g); open.value = s }
 
@@ -85,7 +85,7 @@ const openIt = () => { const slug = v.value.result?.slug || pc.value.result?.slu
       <b data-test="pc-proposal-state">{{ skill ? '스킬을 등록했어요' : '폴더를 올렸어요' }}</b>
       <small><span data-no-i18n>「{{ v.result?.name || v.name || pc.name }}」</span> ·
         {{ skill ? (v.result?.visibility === 'tenant' ? '회사 스킬 — 회사 사람들의 에이전트도 써요' : '내 스킬 — 나와 내 에이전트만 써요') : `파일 ${(v.result?.pushed?.files ?? pv.files ?? 0).toLocaleString()}개` }}</small>
-      <small v-if="v.result?.shareError" class="warn" data-test="pc-proposal-share-error">회사 스킬로 등록하지 못해 내 스킬로 두었어요 — 스킬 폴더에서 다시 공유해 주세요</small>
+      <small v-if="v.result?.shareError" class="warn" data-test="pc-proposal-share-error">회사 스킬로 등록하지 못해 내 스킬로 두었어요 — 스킬 화면에서 다시 공유해 주세요</small>
     </div>
     <button class="open press" data-test="pc-proposal-open" @click="openIt">열기 <Icon name="chevron" :size="14" /></button>
   </div>
@@ -157,13 +157,13 @@ const openIt = () => { const slug = v.value.result?.slug || pc.value.result?.slu
         <span class="lab">찾은 에이전트 자산</span>
         <span v-for="k in kitLines" :key="k.platform" class="chip"><b>{{ k.label }}</b> {{ k.line }}</span>
       </div>
-      <p v-if="state === 'pending'" class="hint">처음에는 나만 볼 수 있어요. 올린 뒤 폴더의 「공유」에서 동료를 초대해 주세요. 내 PC 의 폴더는 그대로예요. 변경한 내용은 폴더 화면의 「지금 올리기」를 눌러 올려 주세요.</p>
+      <p v-if="state === 'pending'" class="hint">처음에는 나만 볼 수 있어요. 올린 뒤 지식의 「공유」에서 동료를 초대해 주세요. 내 PC 의 폴더는 그대로예요. 변경한 내용은 지식 화면의 「지금 올리기」를 눌러 올려 주세요.</p>
       <p v-if="state === 'pending' && v.pcOnline === false" class="notice" data-test="pc-proposal-offline">이 폴더가 있는 PC 의 앱이 꺼져 있어요 — 켜야 올라가요</p>
     </template>
 
     <label v-if="state === 'pending'" class="nm"><span class="lab">이름</span>
-      <input v-model="name" maxlength="80" data-test="pc-proposal-name" :placeholder="skill ? '스킬 이름' : '폴더 이름'" /></label>
-    <p v-if="state === 'pending' && v.nameTaken && name.trim() === v.name" class="notice" data-test="pc-proposal-taken">{{ skill ? '같은 이름의 스킬이 이미 있어요 — 다른 이름을 적어 주세요' : '같은 이름의 폴더가 이미 있어요 — 다른 이름을 적어 주세요' }}</p>
+      <input v-model="name" maxlength="80" data-test="pc-proposal-name" :placeholder="skill ? '스킬 이름' : '지식 이름'" /></label>
+    <p v-if="state === 'pending' && v.nameTaken && name.trim() === v.name" class="notice" data-test="pc-proposal-taken">{{ skill ? '같은 이름의 스킬이 이미 있어요 — 다른 이름을 적어 주세요' : '같은 이름의 지식이 이미 있어요 — 다른 이름을 적어 주세요' }}</p>
     <p v-if="v.error && state === 'pending'" class="notice" data-test="pc-proposal-last">{{ errorText(v.error) }}</p>
     <p v-if="err" class="err" data-test="pc-proposal-err">{{ err }}</p>
     <div v-if="state === 'pending'" class="row">

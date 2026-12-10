@@ -20,50 +20,50 @@ import { conversationOf } from './mail.js'
 const TOOLS = [
   {
     name: 'folder_catalog',
-    description: '[공유 폴더] 사용자가 구성원인 공유 폴더 목록과 각 폴더의 파일·문서 카드 요약을 돌려줍니다. 사내 문서·자료(이력서·계약서·보고서 등)를 찾을 때는 사용자가 폴더를 붙이지 않았어도 먼저 이 도구로 찾으세요. query 에는 찾을 낱말을 띄어 써서 주세요(예: "장진영 이력서") — 낱말마다 폴더 이름·파일 이름·문서 요약·키워드(전문 색인이 켜진 폴더는 본문까지)에서 따로 찾고, 많이 맞은 파일부터 돌려줍니다(matched = 맞은 낱말 수). 맞는 것이 없으면 쓸 수 있는 폴더 전체 목록을 돌려주니, 이름과 요약을 보고 직접 고르세요(이력서가 "프로필"이라는 이름일 수도 있어요).',
+    description: '[지식] 사용자가 구성원인 지식(예전 이름: 공유 폴더) 목록과 각 지식의 파일·문서 카드 요약을 돌려줍니다. 사내 문서·자료(이력서·계약서·보고서 등)를 찾을 때는 사용자가 지식을 붙이지 않았어도 먼저 이 도구로 찾으세요. query 에는 찾을 낱말을 띄어 써서 주세요(예: "장진영 이력서") — 낱말마다 지식 이름·파일 이름·문서 요약·키워드(전문 색인이 켜진 지식은 본문까지)에서 따로 찾고, 많이 맞은 파일부터 돌려줍니다(matched = 맞은 낱말 수). 맞는 것이 없으면 쓸 수 있는 지식 전체 목록을 돌려주니, 이름과 요약을 보고 직접 고르세요(이력서가 "프로필"이라는 이름일 수도 있어요).',
     inputSchema: { type: 'object', properties: { query: { type: 'string', description: '찾을 낱말들, 띄어 쓰기로 구분(선택)' } } },
   },
   {
     name: 'folder_files',
-    description: '[공유 폴더] 한 폴더의 기준본(main) 파일 목록(경로·크기·수정자·문서 카드 요약). 다른 폴더를 가리키는 참조 자리(refs)가 있으면 그 자리 아래 파일도 \'자리/파일\' 경로로 함께 나와요(읽기 전용, 볼 수 없는 참조는 이름만). path 를 주면 그 아래만. 파일 내용을 바꾸려면 사용자에게 "<폴더 이름> 폴더의 … 고쳐줘" 처럼 요청하게 하세요 — 변형이 만들어지고 사람이 검토해 반영합니다.',
-    inputSchema: { type: 'object', properties: { folder: { type: 'string', description: '폴더 이름 또는 slug' }, path: { type: 'string', description: '하위 경로(선택)' } }, required: ['folder'] },
+    description: '[지식] 한 지식의 기준본(main) 파일 목록(경로·크기·수정자·문서 카드 요약). 다른 지식을 가리키는 참조 자리(refs)가 있으면 그 자리 아래 파일도 \'자리/파일\' 경로로 함께 나와요(읽기 전용, 볼 수 없는 참조는 이름만). path 를 주면 그 아래만. 파일 내용을 바꾸려면 사용자에게 "<지식 이름> 지식의 … 고쳐줘" 처럼 요청하게 하세요 — 변형이 만들어지고 사람이 검토해 반영합니다.',
+    inputSchema: { type: 'object', properties: { folder: { type: 'string', description: '지식 이름 또는 slug' }, path: { type: 'string', description: '하위 경로(선택)' } }, required: ['folder'] },
   },
   {
     name: 'folder_read',
-    description: '[공유 폴더] 한 폴더의 기준본(main)에 있는 파일 하나의 내용을 읽습니다(읽기 전용). 텍스트 파일은 본문을, 워드·한글·파워포인트·엑셀·PDF(옛 .doc · .xls · .ppt 도) 는 추출한 본문을, 이미지 같은 파일은 문서 카드 요약을 돌려줍니다. 내용을 참고해 답할 때 쓰세요. 사용자가 파일을 "열어 줘/보여 줘" 하면 folder_open 을 쓰세요. line 에 "my-fork" 를 주면 기준본 대신 이 사용자가 고쳐 쓰는 스킬의 「내 fork」에서 읽습니다(folder 는 그 스킬 폴더의 slug — 턴 안내의 [내 fork] 에 나온 그대로).',
-    inputSchema: { type: 'object', properties: { folder: { type: 'string', description: '폴더 이름 또는 slug' }, path: { type: 'string', description: '파일 경로(folder_files 의 path)' }, line: { type: 'string', enum: ['my-fork'], description: '선택 — "my-fork": 이 사용자의 스킬 내 fork 에서 읽기' } }, required: ['folder', 'path'] },
+    description: '[지식] 한 지식의 기준본(main)에 있는 파일 하나의 내용을 읽습니다(읽기 전용). 텍스트 파일은 본문을, 워드·한글·파워포인트·엑셀·PDF(옛 .doc · .xls · .ppt 도) 는 추출한 본문을, 이미지 같은 파일은 문서 카드 요약을 돌려줍니다. 내용을 참고해 답할 때 쓰세요. 사용자가 파일을 "열어 줘/보여 줘" 하면 folder_open 을 쓰세요. line 에 "my-fork" 를 주면 기준본 대신 이 사용자가 고쳐 쓰는 스킬의 「내 fork」에서 읽습니다(folder 는 그 스킬의 slug — 턴 안내의 [내 fork] 에 나온 그대로).',
+    inputSchema: { type: 'object', properties: { folder: { type: 'string', description: '지식 이름 또는 slug' }, path: { type: 'string', description: '파일 경로(folder_files 의 path)' }, line: { type: 'string', enum: ['my-fork'], description: '선택 — "my-fork": 이 사용자의 스킬 내 fork 에서 읽기' } }, required: ['folder', 'path'] },
   },
   {
     name: 'folder_open',
-    description: '[공유 폴더] 사용자가 공유 폴더의 파일을 열어 달라거나 보여 달라고 할 때 씁니다. 채팅에 그 파일 카드를 붙이고 사용자의 화면에 바로 엽니다 — 워드·한글·엑셀·파워포인트·PDF 는 이음오피스 편집기로, 그림·소리·영상은 그 자리에서. 내용을 읽기만 할 때는 folder_read 를 쓰세요. 연 뒤에는 무엇을 열었는지(폴더·파일 이름)만 짧게 말하면 됩니다.',
-    inputSchema: { type: 'object', properties: { folder: { type: 'string', description: '폴더 이름 또는 slug' }, path: { type: 'string', description: '파일 경로(folder_catalog·folder_files 의 path)' } }, required: ['folder', 'path'] },
+    description: '[지식] 사용자가 지식의 파일을 열어 달라거나 보여 달라고 할 때 씁니다. 채팅에 그 파일 카드를 붙이고 사용자의 화면에 바로 엽니다 — 워드·한글·엑셀·파워포인트·PDF 는 이음오피스 편집기로, 그림·소리·영상은 그 자리에서. 내용을 읽기만 할 때는 folder_read 를 쓰세요. 연 뒤에는 무엇을 열었는지(지식·파일 이름)만 짧게 말하면 됩니다.',
+    inputSchema: { type: 'object', properties: { folder: { type: 'string', description: '지식 이름 또는 slug' }, path: { type: 'string', description: '파일 경로(folder_catalog·folder_files 의 path)' } }, required: ['folder', 'path'] },
   },
   {
     name: 'folder_create',
-    description: '[공유 폴더] 새 공유 폴더를 만듭니다. 만든 사람이 그 폴더의 주인이 되고, 폴더 화면의 「새 폴더」와 같습니다. 사용자가 「○○ 폴더를 만들어」라고 하면 묻지 말고 이 도구로 만드세요. '
-      + '이미 같은 이름의 폴더를 편집할 수 있으면 그 폴더를 돌려줍니다(made: false). 파일까지 넣을 때는 folder_put 의 new_folder 로 한 번에 만들어도 됩니다. '
-      + '사용자가 GitHub 저장소 주소를 주며 폴더로 만들어(가져와) 달라고 하면 github 에 그 주소를 넣으세요 — 그 저장소의 파일로 폴더를 만들고(이름 · 설명은 비우면 저장소의 것), 파일은 뒤에서 받아 옵니다(importing: true). 결과의 url 을 알려 주세요.',
-    inputSchema: { type: 'object', properties: { name: { type: 'string', description: '폴더 이름(40자까지, github 를 주면 선택)' }, description: { type: 'string', description: '폴더 설명(선택)' },
+    description: '[지식] 새 지식(예전 이름: 공유 폴더)을 만듭니다. 만든 사람이 그 지식의 주인이 되고, 지식 화면의 「새 지식」과 같습니다. 사용자가 「○○ 지식을 만들어」(예전 말로 「○○ 폴더를 만들어」)라고 하면 묻지 말고 이 도구로 만드세요. '
+      + '이미 같은 이름의 지식을 편집할 수 있으면 그 지식을 돌려줍니다(made: false). 파일까지 넣을 때는 folder_put 의 new_folder 로 한 번에 만들어도 됩니다. '
+      + '사용자가 GitHub 저장소 주소를 주며 지식으로 만들어(가져와) 달라고 하면 github 에 그 주소를 넣으세요 — 그 저장소의 파일로 지식을 만들고(이름 · 설명은 비우면 저장소의 것), 파일은 뒤에서 받아 옵니다(importing: true). 결과의 url 을 알려 주세요.',
+    inputSchema: { type: 'object', properties: { name: { type: 'string', description: '지식 이름(40자까지, github 를 주면 선택)' }, description: { type: 'string', description: '지식 설명(선택)' },
       github: { type: 'string', description: 'GitHub 저장소 주소(선택) — https://github.com/<소유자>/<저장소>, 브랜치 주소(…/tree/<브랜치>)도 됨' } } },
   },
   {
     name: 'folder_put',
-    description: '[공유 폴더] 이 대화의 파일을 공유 폴더에 넣습니다(사용자 이름으로 한 번에 커밋). 사용자가 파일을 「○○ 폴더에 넣어 / 저장해 / 옮겨 / 정리해」라고 하면 묻지 말고 이 도구를 쓰세요. '
+    description: '[지식] 이 대화의 파일을 지식에 넣습니다(사용자 이름으로 한 번에 커밋). 사용자가 파일을 「○○ 지식에 넣어 / 저장해 / 옮겨 / 정리해」(예전 말로 「○○ 폴더에 …」)라고 하면 묻지 말고 이 도구를 쓰세요. '
       + '넣을 수 있는 것: files — 이 대화의 파일 이름(사용자가 올린 파일, 에이전트가 만든 파일, 내 PC 의 CLI 에이전트(Claude Code · Codex)가 이 방에 올린 파일, 브라우저 작업(browser_task)이 받아 온 파일, 동료가 공유한 파일, 이번 답에서 작업 폴더에 쓴 파일은 그 경로 — 사용자가 이름 없이 가리키는 파일(「이 영상」 등)은 메시지 아래 「[이 방의 최근 결과물]」에서 찾고, 맞는 것이 하나면 묻지 말고 그 이름(또는 그 줄의 card)을, 여럿이면 어느 것인지 물으세요); '
       + 'room_paths — 이 대화 폴더(/workspace/.bpmn/<방>, 산출물이 있는 곳)의 파일이나 하위 폴더 경로(폴더를 주면 그 아래 파일이 하위 폴더 구조 그대로 들어감); '
       + 'mail_attachments — 사용자가 가리킨 메일의 첨부({mail_id, name}, mail_id 는 메일 맥락의 「메일 id」). '
       + '메일 본문에 링크로만 있는 첨부(대용량 첨부 · 클라우드 공유 링크)는 먼저 그 링크에서 파일을 받아야 합니다: 직접 받을 수 없으면 묻지 말고 browser_task 로 그 링크를 열어 받고, 받아 온 파일 이름을 files 로 넣으세요. '
-      + 'folder(있는 폴더의 정확한 이름 · slug — 비슷한 이름은 고르지 않고 후보만 돌려주니, 그때는 사람에게 확인하세요) 와 new_folder(새로 만들 폴더 이름) 가운데 하나만 줍니다. into 는 폴더 안의 하위 경로(선택). 비밀 정보 파일(.env · 키 · 토큰)은 넣지 않습니다. '
+      + 'folder(있는 지식의 정확한 이름 · slug — 비슷한 이름은 고르지 않고 후보만 돌려주니, 그때는 사람에게 확인하세요) 와 new_folder(새로 만들 지식 이름) 가운데 하나만 줍니다. into 는 지식 안의 하위 경로(선택). 비밀 정보 파일(.env · 키 · 토큰)은 넣지 않습니다. '
       + '원래 파일은 이 대화에 그대로 남습니다(복사). 같은 내용이 이미 있으면 다시 넣지 않고 그 자리를 알려 줍니다. 결과의 placed(넣은 것) · skipped(못 넣은 것과 까닭)를 그대로 사용자에게 알리세요.',
     inputSchema: {
       type: 'object',
       properties: {
-        folder: { type: 'string', description: '넣을 공유 폴더 이름 또는 slug(편집 권한이 있는 폴더)' },
-        new_folder: { type: 'string', description: '새로 만들어 넣을 폴더 이름' },
+        folder: { type: 'string', description: '넣을 지식 이름 또는 slug(편집 권한이 있는 지식)' },
+        new_folder: { type: 'string', description: '새로 만들어 넣을 지식 이름' },
         files: { type: 'array', items: { type: 'string' }, description: '이 대화의 파일 이름(또는 작업 폴더 경로), 50개까지' },
         room_paths: { type: 'array', items: { type: 'string' }, description: '이 대화 폴더 안의 파일 · 하위 폴더 경로(예: "산출물", "산출물/2025/견적.xlsx")' },
         mail_attachments: { type: 'array', items: { type: 'object', properties: { mail_id: { type: 'string' }, name: { type: 'string' } }, required: ['mail_id', 'name'] }, description: '메일 첨부, 20개까지' },
-        into: { type: 'string', description: '폴더 안의 하위 경로(선택)' },
+        into: { type: 'string', description: '지식 안의 하위 경로(선택)' },
       },
     },
   },
@@ -104,8 +104,8 @@ async function findFolder(user, key) {
   return { folder: near.length === 1 ? near[0] : null, near, all }
 }
 const noFolder = (key, near = []) => near.length > 1
-  ? text({ error: L(`'${key}' 와(과) 맞는 폴더가 여럿이에요. 이름이나 slug 로 하나를 골라 다시 부르세요.`, `Several folders match '${key}'. Call again with one name or slug.`), folders: near.map((x) => ({ name: x.name, slug: x.slug })) })
-  : text(L(`'${key}' 폴더를 찾지 못했어요(구성원인 폴더만 보여요).`, `I couldn't find the folder '${key}' (only folders you are a member of are shown).`))
+  ? text({ error: L(`'${key}' 와(과) 맞는 지식이 여럿이에요. 이름이나 slug 로 하나를 골라 다시 부르세요.`, `Several knowledge items match '${key}'. Call again with one name or slug.`), folders: near.map((x) => ({ name: x.name, slug: x.slug })) })
+  : text(L(`'${key}' 지식을 찾지 못했어요(구성원인 지식만 보여요).`, `I couldn't find the knowledge '${key}' (only knowledge items you are a member of are shown).`))
 // the fallback list (nothing matched) stays small: names and short summaries, a few hundred files at most
 const FALLBACK = { perFolder: 40, total: 300, summary: 160 }
 
@@ -121,7 +121,7 @@ export async function readFolderFile(user, key, rawPath, { maxBytes = 0 } = {}) 
   const asked = S.safeRel(rawPath)
   // under a reference slot: the source's file, read with this user's role in the source (locked: nothing of it)
   const via = await REFS.resolve(own, asked, user)
-  if (via?.state === 'locked') return { answer: text({ folder: own.name, path: asked, locked: true, note: L('이 사용자가 볼 수 없는 참조예요. 원본 폴더의 구성원만 내용을 봐요(사용자는 폴더 화면의 「접근 요청」으로 요청할 수 있어요).', "This user can't read this reference. Only members of its original folder see its content (they can ask with 「접근 요청」 on the folder screen).") }) }
+  if (via?.state === 'locked') return { answer: text({ folder: own.name, path: asked, locked: true, note: L('이 사용자가 볼 수 없는 참조예요. 원본 지식의 구성원만 내용을 봐요(사용자는 지식 화면의 「접근 요청」으로 요청할 수 있어요).', "This user can't read this reference. Only members of its original folder see its content (they can ask with 「접근 요청」 on the folder screen).") }) }
   if (via?.state === 'dangling') return { answer: text({ folder: own.name, path: asked, note: L('원본에서 찾을 수 없는 참조예요.', "This reference's original can't be found.") }) }
   // (its original folder is in the trash — lib/folders/trash.js: nothing of it until it is restored)
   if (via?.state === 'trashed') return { answer: text({ folder: own.name, path: asked, note: REFS.refusal(via).message }) }
@@ -158,7 +158,7 @@ export async function callTool(user, name, args = {}, ctx = {}) {
     const out = await catalog(user.id, query, { refs: true })
     if (out.length) return text(out)
     const all = query ? await catalog(user.id, '') : []
-    if (!all.length) return text(L('쓸 수 있는 공유 폴더가 없어요.', 'There are no shared folders you can use.'))
+    if (!all.length) return text(L('쓸 수 있는 지식이 없어요.', 'There are no knowledge items you can use.'))
     // nothing named it: every folder the user may use, for the agent to judge by names and summaries
     let room = FALLBACK.total
     const folders = all.map((f) => {
@@ -168,7 +168,7 @@ export async function callTool(user, name, args = {}, ctx = {}) {
         files: files.map((x) => ({ path: x.path, ...(x.summary ? { summary: String(x.summary).slice(0, FALLBACK.summary) } : {}) })),
         ...(f.files.length > files.length ? { more: f.files.length - files.length } : {}) }
     })
-    return text({ note: L(`'${query}' 의 낱말이 이름·요약에 없어서 쓸 수 있는 폴더 전체를 보여 줘요. 이름과 요약을 보고 맞는 파일을 고르세요(more 가 있는 폴더는 folder_files 로 나머지를 볼 수 있어요).`, `No name or summary holds the words of '${query}', so here is every folder you can use. Pick the file by its name and summary (a folder with "more" lists the rest with folder_files).`),
+    return text({ note: L(`'${query}' 의 낱말이 이름·요약에 없어서 쓸 수 있는 지식 전체를 보여 줘요. 이름과 요약을 보고 맞는 파일을 고르세요(more 가 있는 지식은 folder_files 로 나머지를 볼 수 있어요).`, `No name or summary holds the words of '${query}', so here is every knowledge item you can use. Pick the file by its name and summary (a knowledge item with "more" lists the rest with folder_files).`),
       folders })
   }
   if (name === 'folder_files') {
@@ -222,7 +222,7 @@ export async function callTool(user, name, args = {}, ctx = {}) {
     const canEdit = !ok && folder.kind !== 'linked' && S.RANK[role] >= S.RANK.editor && S.OFFICE_EDIT.has(p.split('.').pop().toLowerCase())
     // (one line of JSON: the agent's stream passes it on as text, which the card is read back from — lib/office.js parseToolOutput)
     return { content: [{ type: 'text', text: JSON.stringify({ file_url: pub.url, file_name: pub.name, open: true, folder: folder.name, path: p, folder_ref: { slug: folder.slug, name: folder.name, path: p, sha: pub.sha, editable: canEdit },
-      ...(ok ? { note: L(`참조된 자료라 여기서는 읽기만 해요. 고치려면 원본 폴더 「${folder.name}」에서 열어 고쳐요.`, `Referenced material — read only here. To change it, open it in its original folder "${folder.name}".`) } : {}) }) }] }
+      ...(ok ? { note: L(`참조된 자료라 여기서는 읽기만 해요. 고치려면 원본 지식 「${folder.name}」에서 열어 고쳐요.`, `Referenced material — read only here. To change it, open it in its original knowledge "${folder.name}".`) } : {}) }) }] }
   }
   return { isError: true, ...text(`unknown tool ${name}`) }
 }

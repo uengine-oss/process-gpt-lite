@@ -24,7 +24,7 @@ const failedReg = computed(() => o.value.state === 'failed' && !o.value.commit)
 const synced = computed(() => o.value.state === 'done' && !!o.value.commit)
 const syncing = computed(() => ['pulling', 'pushing'].includes(o.value.sync?.state))
 
-const STAGE = { queued: '차례를 기다리는 중', checking: '받은 파일을 살피는 중', saving: '폴더에 넣는 중' }
+const STAGE = { queued: '차례를 기다리는 중', checking: '받은 파일을 살피는 중', saving: '지식에 넣는 중' }
 const stageText = computed(() => {
   if (!registering.value) return ''
   if (o.value.state !== 'fetching') return STAGE[o.value.state] || '받는 중'
@@ -36,7 +36,7 @@ const stageText = computed(() => {
 const WORD = { name: '비밀 파일', shape: '열쇠 · 토큰이 든 파일', symlink: '링크', submodule: '하위 저장소', gitmodules: '.gitmodules', lfsconfig: '.lfsconfig', lfs: 'LFS 가리키는 글', large: '50MB 넘는 파일', path: 'git 제어 경로' }
 const ORDER = ['name', 'shape', 'symlink', 'submodule', 'gitmodules', 'lfsconfig', 'lfs', 'large', 'path']
 const parts = (notes) => ORDER.filter((k) => notes?.by?.[k]).map((k) => ({ k, word: WORD[k], n: notes.by[k] }))
-const STATE = { synced: 'GitHub 과 같아요', ahead: 'GitHub 에 올릴 커밋이 있어요', behind: 'GitHub 에 새 커밋이 있어요', diverged: 'GitHub 과 이 폴더가 따로 바뀌었어요', pulling: 'GitHub 에서 받는 중', pushing: 'GitHub 로 올리는 중' }
+const STATE = { synced: 'GitHub 과 같아요', ahead: 'GitHub 에 올릴 커밋이 있어요', behind: 'GitHub 에 새 커밋이 있어요', diverged: 'GitHub 과 이 지식이 따로 바뀌었어요', pulling: 'GitHub 에서 받는 중', pushing: 'GitHub 로 올리는 중' }
 const bandState = computed(() => (registering.value ? 'registering' : review.value ? 'review' : failedReg.value ? 'failed' : o.value.band || 'synced'))
 const stateText = computed(() => STATE[bandState.value] || '')
 const behindText = computed(() => (o.value.behind == null ? (o.value.pending ? '받을 것 있음' : '받을 것 0') : `받을 것 ${o.value.behind}`))
@@ -72,14 +72,14 @@ async function retry() {
 }
 async function consent() {
   busy.value = 'consent'; err.value = null
-  try { await F.githubConsent(props.slug, review.value.sha); emit('say', 'GitHub 와 동기화하는 폴더로 등록했어요'); emit('reload') } catch (e) { fail(e) } finally { busy.value = '' }
+  try { await F.githubConsent(props.slug, review.value.sha); emit('say', 'GitHub 와 동기화하는 지식으로 등록했어요'); emit('reload') } catch (e) { fail(e) } finally { busy.value = '' }
 }
 async function toSnapshot() {
   busy.value = 'snapshot'; err.value = null
   try { await F.githubToSnapshot(props.slug); emit('say', '한 번 가져오기로 바꿨어요 — 지금 판의 파일만 받아요'); emit('reload') } catch (e) { fail(e) } finally { busy.value = '' }
 }
 async function giveUp() {
-  if (!confirm('이 폴더를 지울까요? 아직 파일이 없어요.')) return
+  if (!confirm('이 지식을 지울까요? 아직 파일이 없어요.')) return
   try { await F.removeEmpty(props.slug); emit('removed') } catch (e) { fail(e) }
 }
 async function relink() {
@@ -150,12 +150,12 @@ const blockedWord = { name: '비밀 파일', shape: '열쇠 · 토큰이 든 파
     <template v-else-if="failedReg && owner">
       <button class="tb press dk" data-test="folder-sync-retry" :disabled="!!busy" @click="retry">{{ busy === 'retry' ? '확인하는 중…' : '다시 시도' }}</button>
       <button class="tb press" data-test="folder-sync-to-snapshot" :disabled="!!busy" @click="toSnapshot">한 번 가져오기로 바꾸기</button>
-      <button class="tb press" data-test="folder-sync-discard" @click="giveUp">폴더 지우기</button>
+      <button class="tb press" data-test="folder-sync-discard" @click="giveUp">지식 지우기</button>
     </template>
 
     <!-- what a snapshot would have left out: shown before anything goes in, an owner agrees -->
     <div v-if="review" class="rvbox" data-test="folder-sync-review">
-      <p class="lead">이 저장소에는 「한 번 가져오기」라면 빼고 받았을 것이 있어요. 동기화 폴더는 GitHub 과 같은 커밋을 쓰므로 이것들도 그대로 들어와요.</p>
+      <p class="lead">이 저장소에는 「한 번 가져오기」라면 빼고 받았을 것이 있어요. 동기화 지식은 GitHub 과 같은 커밋을 쓰므로 이것들도 그대로 들어와요.</p>
       <div class="chips"><span v-for="x in parts(review.notes)" :key="x.k" class="chip" :class="x.k" :data-kind="x.k"><span>{{ x.word }}</span> <b>{{ x.n }}</b></span></div>
       <details class="paths" open data-test="folder-sync-review-paths">
         <summary>경로 {{ review.notes?.total }}개</summary>
@@ -167,7 +167,7 @@ const blockedWord = { name: '비밀 파일', shape: '열쇠 · 토큰이 든 파
         <button class="pill-btn" data-test="folder-sync-review-snapshot" :disabled="!!busy" @click="toSnapshot">한 번 가져오기로 바꾸기</button>
         <button class="pill-btn" data-test="folder-sync-review-discard" :disabled="!!busy" @click="giveUp">그만두기</button>
       </div>
-      <p v-else class="fine" data-test="folder-sync-review-wait">폴더 소유자가 확인하기를 기다리고 있어요.</p>
+      <p v-else class="fine" data-test="folder-sync-review-wait">지식 소유자가 확인하기를 기다리고 있어요.</p>
     </div>
   </div>
 

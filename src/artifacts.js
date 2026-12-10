@@ -93,7 +93,7 @@ async function openCard(app, router, msg, { link, edit }) {
     }
     plan = openPlan(c, { craftMissing, edit })
     // (a project's file no longer where the card says: the card's own copy opens, and the person is told — spec chat-artifacts)
-    if (c.projectGone && link) window.alert('이 파일은 프로젝트 폴더에서 지워졌어요(또는 옮겨졌어요) — 카드를 만든 때의 내용을 열어요.')
+    if (c.projectGone && link) window.alert('이 파일은 프로젝트 지식에서 지워졌어요(또는 옮겨졌어요) — 카드를 만든 때의 내용을 열어요.')
   }
   if (plan.how === 'view') {
     const card = { ...msg, content: c }
