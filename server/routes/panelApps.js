@@ -26,7 +26,7 @@ export function panelAppRoutes(auth) {
     if (ref) { const made = await createSheetPanel({ userId: req.user.id, description: req.body.description, ref, loginEmail: req.user.email }); return { kind: 'gsheet', panel: made.panel, canWrite: made.grant.write } }
     const d = await P.design(req.body.description)
     if (d.kind === 'live') return { kind: 'live', panel: await generatePanel({ userId: req.user.id, description: req.body.description, loginEmail: req.user.email }) }
-    return { kind: 'data', app: await P.createApp(me(req), { description: req.body.description, def: d.def, rows: d.rows, folderHint: req.body.folder || '' }) }
+    return { kind: 'data', app: await P.createApp(me(req), { description: req.body.description, def: d.def, rows: d.rows, folder: req.body.folder || '' }) }
   }))
   r.get('/panel-apps/:id/rows', auth, h((req) => P.rows(me(req), req.params.id)))
   r.post('/panel-apps/:id/rows', auth, h((req) => P.write(me(req), req.params.id, { add: req.body.values || {} })))

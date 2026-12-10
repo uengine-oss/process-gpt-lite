@@ -25,7 +25,7 @@ Process GPT Lite is a Vue 3 app plus an Express BFF with a live-sky, glass-card 
 - **에이전트 작업실** — cli-agent(Claude Code) 작업 폴더와 터미널 / agent workroom
 - **문서 편집** — 이음오피스(HWP·Word·Excel·PowerPoint·PDF 원본 형식). 열린 워드·엑셀·한글은 채팅·최대화 다이얼로 바로 고치고, 표·그림·셀 범위를 가리켜(@) 말하며, 한글 속 그림은 포토크래프트로 고쳐 제자리에. 고객 메일이 요청한 평면도·제안서·견적서는 묻지 않고 초안으로 / IeumOffice editor via office-host, live-edited from the chat
 - **ArtCraft** — CAD·벡터·이미지·소리·영상 편집기와 MCP, 다섯 앱 모두 열린 화면을 대화로 라이브 편집 / ArtCraft editors with live co-editing (see [artcraft/](artcraft/README.md))
-- **공유 폴더 · 스킬 공유 · 패널 앱** — git 기반 폴더, 스킬 개선 제안·비교, 이벤트 소싱 패널과 행 단위 보안 / shared folders, skill sharing, panel apps with RLS
+- **지식(예전 이름: 공유 폴더) · 스킬 공유 · 패널 앱** — git 기반 지식, 스킬 개선 제안·비교, 이벤트 소싱 패널과 행 단위 보안 / knowledge (formerly shared folders), skill sharing, panel apps with RLS
 - **Android 앱** — Lite 웹을 감싼 앱([android/](android/)). 서버 고르기는 데스크톱 앱과 같고(회사 이름만 넣어도 됨), 루틴 알림을 「강력 알람」으로 정하면 받을 때까지 울린다 / Android app: the Lite web wrapped, the desktop app's server picker, and strong alarms that ring until answered
 
 ## 시연 영상 / Demo videos
@@ -50,7 +50,7 @@ Process GPT Lite is a Vue 3 app plus an Express BFF with a live-sky, glass-card 
 | [SoundCraft 소리 / Sound](https://youtu.be/HizUJkrQowk) |
 | [FilmCraft 영상 편집 / Video editing](https://youtu.be/rjLw7C5ZN5k) |
 | [PhotoCraft 라이브 공동 편집 / Live co-editing](https://youtu.be/izcVNcW37J0) |
-| [공유 폴더 / Shared folders](https://youtu.be/uam0ffMMu7U) |
+| [지식(예전 이름: 공유 폴더) / Knowledge (formerly Shared folders)](https://youtu.be/uam0ffMMu7U) |
 | [스킬 공유 / Skill sharing](https://youtu.be/KKsUf4BGf7I) |
 | [팀 공유 · 메신저 / Team sharing, @mentions & messenger](https://youtu.be/4mzgdTay_GQ) |
 | [대화방 원격 회의 — 도우미가 자료를 띄우고 회의록을 남겨요 / Meetings in a team room: the assistant puts up materials and leaves the minutes](https://youtu.be/4oOsqX72vII) |

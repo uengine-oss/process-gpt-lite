@@ -78,14 +78,14 @@ test('TM-U-03 옮기기 전 알림 · 구성원 줄 · 옮긴 뒤 줄', () => {
     '옮기면 이 대화(메시지 22개)는 프로젝트 「가나정밀 1차 교육」에서만 볼 수 있어요. 채팅 목록과 전체 대화에서는 사라져요.')
   assert.match(W.moveNewNotice({ count: 5 }), /메시지 5개/)
   assert.equal(W.membersLine({ folder: '영업 자료', members: [{ name: '김서연' }, { name: '박도윤' }] }),
-    '이 프로젝트는 공유 폴더 「영업 자료」를 사용해요. 옮긴 뒤 이 대화에서 만드는 파일은 프로젝트 구성원 2명(김서연 · 박도윤)도 볼 수 있어요.')
+    '이 프로젝트는 지식 「영업 자료」를 사용해요. 옮긴 뒤 이 대화에서 만드는 파일은 프로젝트 구성원 2명(김서연 · 박도윤)도 볼 수 있어요.')
   assert.match(W.membersLine({ folder: 'F', members: [{ name: '가' }, { name: '나' }, { name: '다' }, { name: '라' }, { name: '마' }] }), /구성원 5명\(가 · 나 · 다 외 2명\)/)
   // 으로 · 로: by the name's last sound
   assert.equal(W.movedNotice('가나정밀 1차 교육'), '프로젝트 「가나정밀 1차 교육」으로 옮겼어요 · 채팅 목록에서는 빠졌어요')
   assert.equal(W.movedNotice('영업 자료 정리'), '프로젝트 「영업 자료 정리」로 옮겼어요 · 채팅 목록에서는 빠졌어요')
   assert.equal(W.followedNotice('규정 검토 회의'), '이 대화는 프로젝트 「규정 검토 회의」로 옮겼어요')
   assert.equal(W.followedNotice('사내 교육 과정'), '이 대화는 프로젝트 「사내 교육 과정」으로 옮겼어요')
-  assert.equal(W.projectLine({ folder: { name: '영업 자료' } }), '공유 폴더 「영업 자료」')
+  assert.equal(W.projectLine({ folder: { name: '영업 자료' } }), '지식 「영업 자료」')
   assert.equal(W.projectLine({ folder: { name: '교육 과정 템플릿', workspace: true } }), '템플릿 「교육 과정 템플릿」의 전용 작업 공간')
   assert.equal(W.projectLine({ folder: null }), '')
 })

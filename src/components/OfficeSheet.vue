@@ -336,9 +336,9 @@ async function postSave(job) {
   }
   // a shared folder's file: say where the save went
   if (!app.officeDoc.folder) return
-  if (failed != null) flash('err', `폴더에 저장하지 못했어요: ${failed}`, 8000)
+  if (failed != null) flash('err', `지식에 저장하지 못했어요: ${failed}`, 8000)
   else if (fs?.copied) flash('warn', `다른 사람이 먼저 고쳐서, 내 수정은 「${String(fs.path).split('/').pop()}」로 따로 저장했어요.`, 9000)
-  else if (fs) flash('ok', `「${m.content.folder?.name || '공유'}」 폴더에 저장했어요 · 이력에 남았어요`, 3500)
+  else if (fs) flash('ok', `「${m.content.folder?.name || '공유'}」 지식에 저장했어요 · 이력에 남았어요`, 3500)
 }
 // Before the document is closed or replaced (closing, another card, the meeting's back — app.setOfficeDoc):
 // what is left is saved and a folder save that failed is tried again. When that does not work the sheet
@@ -393,7 +393,7 @@ async function leave() {
   if (lastFail) { const job = lastFail; savedChain = savedChain.then(() => postSave(job)); await savedChain }
   if (r.timeout || r.error || lastFail) {
     closeArmed = true
-    flash('err', `${lastFail ? '폴더에 저장하지 못했어요' : '저장을 마치지 못했어요'}. 한 번 더 닫으면 저장하지 않고 닫아요.`, 8000)
+    flash('err', `${lastFail ? '지식에 저장하지 못했어요' : '저장을 마치지 못했어요'}. 한 번 더 닫으면 저장하지 않고 닫아요.`, 8000)
     return false
   }
   return true
@@ -410,7 +410,7 @@ async function saveLanded() {
   if (mine()) { const job = lastFail; savedChain = savedChain.then(() => postSave(job)); await savedChain }
   if (card()) { const f = cardFail; savedChain = savedChain.then(() => (f.mail ? savedMailAtt(f.job) : postSave(f.job))); await savedChain }
   if (panel()) { const p = panelFail, d = app.officeDoc; savedChain = savedChain.then(() => savedPanelSheet(p.url, d, p.sha)); await savedChain }
-  if (mine()) return { ok: false, why: lastFailWhy || '폴더에 저장하지 못했어요' }
+  if (mine()) return { ok: false, why: lastFailWhy || '지식에 저장하지 못했어요' }
   if (card()) return { ok: false, why: card().why || '편집본을 저장하지 못했어요' }
   if (panel()) return { ok: false, why: `'${app.officeDoc.title || '패널'}' 패널에 반영하지 못했어요${panel().why ? ` (${panel().why})` : ''}` }
   // where the save went (the bar's 「저장했어요」 says it): a chat's card opens the saved version from now on

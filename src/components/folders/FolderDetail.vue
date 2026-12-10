@@ -99,7 +99,7 @@ const pulling = ref(false)
 // (why 「다시 받기」 did not take it — the folder changed since, the branch is gone, no access: kept in the band until the next press, a
 // toast is gone before a sentence this long is read)
 const pullErr = ref('')
-const STAGE = { queued: '차례를 기다리는 중', checking: '받은 파일을 살피는 중', saving: '폴더에 넣는 중' }
+const STAGE = { queued: '차례를 기다리는 중', checking: '받은 파일을 살피는 중', saving: '지식에 넣는 중' }
 const stageText = computed(() => {
   const o = origin.value
   if (!o?.running) return ''
@@ -122,7 +122,7 @@ async function pullGithub() {
   } catch (e) { pullErr.value = e.message } finally { pulling.value = false }
 }
 async function discardImport() {
-  if (!confirm('가져오지 못한 이 폴더를 지울까요? 아직 파일이 없어요.')) return
+  if (!confirm('가져오지 못한 이 지식을 지울까요? 아직 파일이 없어요.')) return
   try { await F.removeEmpty(props.slug); router.push('/folders') } catch (e) { say(e.message) }
 }
 const mayTemplate = computed(() => folder.value?.kind === 'managed' && !folder.value?.settings?.work && can('owner'))
@@ -132,7 +132,7 @@ const starting = ref(false)
 async function toggleTemplate() {
   const on = !tpl.value
   if (!on && !confirm('템플릿 지정을 풀까요? 이미 시작한 프로젝트의 작업 공간은 그대로예요.')) return
-  try { await F.setTemplate(props.slug, on); await load(); say(on ? '템플릿으로 지정했어요 — 이 폴더에서 프로젝트를 시작할 수 있어요' : '템플릿 지정을 풀었어요') } catch (e) { say(e.message) }
+  try { await F.setTemplate(props.slug, on); await load(); say(on ? '템플릿으로 지정했어요 — 이 지식에서 프로젝트를 시작할 수 있어요' : '템플릿 지정을 풀었어요') } catch (e) { say(e.message) }
 }
 // 「템플릿으로 시작」: the project's name in the band itself (a browser prompt is not part of the page — nor of a recording)
 const naming = ref(false)
@@ -204,8 +204,8 @@ const tree = computed(() => {
 })
 // a slot's second words: where it points (for a reader of the original), or why it gives nothing
 // (hidden: files of this folder a commit from elsewhere put under the slot — the slot wins, they show again when it goes)
-const slotMeta = (s) => (s.state === 'locked' ? '볼 수 없는 자료' : s.state === 'dangling' ? '원본에서 찾을 수 없음' : s.state === 'trashed' ? '원본 폴더가 휴지통에 있음'
-  : `${s.from?.name || ''}${s.type === 'folder' ? '' : ` / ${s.from?.path || ''}`} · main 따라감`) + (s.hidden ? ` · 이 폴더의 파일 ${s.hidden}개를 가림` : '')
+const slotMeta = (s) => (s.state === 'locked' ? '볼 수 없는 자료' : s.state === 'dangling' ? '원본에서 찾을 수 없음' : s.state === 'trashed' ? '원본 지식이 휴지통에 있음'
+  : `${s.from?.name || ''}${s.type === 'folder' ? '' : ` / ${s.from?.path || ''}`} · main 따라감`) + (s.hidden ? ` · 이 지식의 파일 ${s.hidden}개를 가림` : '')
 // a slot's file is of its original's kind (the slot's name need not carry the extension)
 const kindOfRow = (f) => kindOf(f.source_path || f.path)
 const inSlot = (s, f) => (f.path.startsWith(`${s.slot}/`) ? f.path.slice(s.slot.length + 1) : baseName(f.path))
@@ -224,17 +224,17 @@ function openSource(s) {
 }
 async function renameSlot(s) {
   menu.value = null
-  const name = prompt('자리 이름 (이 폴더의 모든 구성원에게 보여요)', s.label)
+  const name = prompt('자리 이름 (이 지식의 모든 구성원에게 보여요)', s.label)
   if (!name || name.trim() === s.label) return
   try { await F.renameRef(props.slug, s.id, { label: name.trim() }); await load(); say('자리 이름을 바꿨어요') } catch (e) { say(e.message) }
 }
 async function removeSlot(s) {
   menu.value = null
-  if (!confirm(`참조 ‘${s.label}’를 뺄까요? 원본 폴더의 자료는 그대로예요.`)) return
+  if (!confirm(`참조 ‘${s.label}’를 뺄까요? 원본 지식의 자료는 그대로예요.`)) return
   try { await F.removeRef(props.slug, s.id); await load(); say('참조를 뺐어요 · 원본은 그대로예요') } catch (e) { say(e.message) }
 }
 async function askAccess(s) {
-  try { await F.requestRefAccess(props.slug, s.id); s.requested = true; say('원본 폴더의 주인에게 접근을 요청했어요') } catch (e) { say(e.message) }
+  try { await F.requestRefAccess(props.slug, s.id); s.requested = true; say('원본 지식의 주인에게 접근을 요청했어요') } catch (e) { say(e.message) }
 }
 // 「올리기 ▾」: 파일 올리기 · 폴더 올리기 · 참조 더하기 · 스킬 추가(skill: its three ways)
 const upMenu = ref(null)  // {x, y, skill}
@@ -291,7 +291,7 @@ function onEnter(e) {
   if (k !== 'pgl' || fromHere()) return
   e.preventDefault(); pglDepth++
   const ok = can('editor') && folder.value?.kind === 'managed'
-  pgl.value = { ok, words: ok ? zoneWords('folder') : folder.value?.kind !== 'managed' ? '이 폴더에는 넣을 수 없어요' : '편집 권한이 있어야 이 폴더에 넣을 수 있어요' }
+  pgl.value = { ok, words: ok ? zoneWords('folder') : folder.value?.kind !== 'managed' ? '이 지식에는 넣을 수 없어요' : '편집 권한이 있어야 이 지식에 넣을 수 있어요' }
 }
 function onOver(e) {
   const k = dragKind(e.dataTransfer?.types)
@@ -308,7 +308,7 @@ function onLeave(e) {
 async function onPglDrop(e) {
   const ok = pgl.value?.ok
   pglDepth = 0; pgl.value = null
-  if (!ok) return say('편집 권한이 있어야 이 폴더에 넣을 수 있어요.')
+  if (!ok) return say('편집 권한이 있어야 이 지식에 넣을 수 있어요.')
   const items = itemsOf(e)
   if (!items.length) return
   uploading.value = items.length > 1 ? `${items.length}개 넣는 중` : items[0].name
@@ -374,7 +374,7 @@ const rulesNow = async () => (rules ||= compileRules(await F.uploadRules()))
 let walking = null
 onBeforeUnmount(() => walking?.abort())
 async function dropFolder(entries) {
-  if (!can('editor') || folder.value?.kind !== 'managed') return say(folder.value?.kind !== 'managed' ? '이 폴더에는 올릴 수 없어요.' : '올리려면 편집 권한이 필요해요.')
+  if (!can('editor') || folder.value?.kind !== 'managed') return say(folder.value?.kind !== 'managed' ? '이 지식에는 올릴 수 없어요.' : '올리려면 편집 권한이 필요해요.')
   walking?.abort()
   const stop = (walking = new AbortController())
   scanning.value = '폴더를 살피는 중…'
@@ -411,7 +411,7 @@ function dropDone(r) {
 // menu or the tab row do (a menu item that closes does not take its input with it), out of sight rather than display:none
 function choose(input) {
   upMenu.value = null
-  if (!input) return say('이 폴더에는 올릴 수 없어요.')
+  if (!input) return say('이 지식에는 올릴 수 없어요.')
   input.click()
 }
 // ---- 휴지통 ----
@@ -422,12 +422,12 @@ const canDelete = computed(() => can('editor') && folder.value?.kind !== 'linked
 const filesUnder = (d) => ownFiles.value.filter((x) => x.path.startsWith(`${d}/`)).length
 function removeFile(f) {
   asking.value = { kind: 'file', path: f.path, title: `‘${baseName(f.path)}’ 을(를) 휴지통으로 옮길까요?`, ok: '휴지통으로',
-    lines: [`${keepWords(trashDays.value)}.`, '지운 기록은 이 폴더의 이력에 계속 남아요.'] }
+    lines: [`${keepWords(trashDays.value)}.`, '지운 기록은 이 지식의 이력에 계속 남아요.'] }
 }
 function removeDir(d) {
   const n = filesUnder(d)
   asking.value = { kind: 'dir', path: d, title: `‘${d}’ 폴더를 휴지통으로 옮길까요?`, ok: '휴지통으로',
-    lines: [`안에 든 파일 ${n}개(하위 폴더 포함)가 함께 옮겨져요. ${keepWords(trashDays.value)}.`, '지운 기록은 이 폴더의 이력에 계속 남아요.'] }
+    lines: [`안에 든 파일 ${n}개(하위 폴더 포함)가 함께 옮겨져요. ${keepWords(trashDays.value)}.`, '지운 기록은 이 지식의 이력에 계속 남아요.'] }
 }
 async function removeFolder() {
   more.value = null
@@ -440,10 +440,10 @@ async function removeFolder() {
   if (check.why) return say(check.why)
   const people = f.members.filter((m) => m.type === 'user').length
   const days = check.days ?? trashDays.value
-  asking.value = { kind: 'folder', title: `‘${f.name}’ 폴더를 휴지통으로 옮길까요?`, ok: '휴지통으로',
+  asking.value = { kind: 'folder', title: `‘${f.name}’ 지식을 휴지통으로 옮길까요?`, ok: '휴지통으로',
     lines: [`구성원 ${people}명 모두의 목록 · 검색 · 에이전트에서 바로 사라져요.`,
       days > 0 ? `${days}일 동안 휴지통에서 구성원 · 설정 · 이력 그대로 되살릴 수 있고, 그 뒤에는 영구 삭제돼요.` : '휴지통에서 구성원 · 설정 · 이력 그대로 되살릴 수 있어요.',
-      ...(f.kind === 'linked' ? ['연결형 폴더라 이 Lite 의 연결만 지워요 — 저장소는 그대로예요.'] : []),
+      ...(f.kind === 'linked' ? ['연결형 지식이라 이 Lite 의 연결만 지워요 — 저장소는 그대로예요.'] : []),
       ...(check.warn || [])] }
 }
 const trashNote = ref(null)   // {text, id} — 「휴지통으로 옮겼어요 · 되살리기」
@@ -484,7 +484,7 @@ const openTrash = () => { more.value = null; router.push({ path: '/folders', que
 const registerSkills = () => { more.value = null; offer.value = { all: true, key: String(Date.now()) } }
 function offerClosed(how) {
   offer.value = null
-  if (how === 'never') say('이 폴더는 등록할지 다시 묻지 않아요 — ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요')
+  if (how === 'never') say('이 지식은 등록할지 다시 묻지 않아요 — ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요')
   else if (how === 'later') say('나중에 — ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요')
   load()
 }
@@ -557,10 +557,10 @@ const ix = computed(() => folder.value?.index_state || {})
     <p v-if="err" class="missing">{{ err }}</p>
     <template v-else-if="folder">
       <div class="head">
-        <button class="back press" title="폴더 목록" @click="router.push('/folders')"><Icon name="back" :size="18" /></button>
+        <button class="back press" title="지식 목록" @click="router.push('/folders')"><Icon name="back" :size="18" /></button>
         <span class="fic folder" :class="{ linked: folder.kind === 'linked', skill: isSkill }"><FIcon :name="folder.kind === 'linked' ? 'link' : isSkill ? 'agent' : 'folder'" :size="22" /></span>
         <div class="ttl">
-          <h1><span class="hn">{{ folder.name }}</span> <span v-if="isSkill" class="kb" :class="skill?.visibility">{{ skill?.visibility === 'private' ? '내 스킬' : '전사 공유 스킬' }}</span><span v-else-if="work" class="kb work" data-test="folder-work-badge">작업 폴더</span><span v-else-if="tpl" class="kb tpl" data-test="folder-template-badge">템플릿</span><span v-else-if="laneUse" class="kb tpl lane" data-test="folder-lane-template-badge">레인 템플릿</span></h1>
+          <h1><span class="hn">{{ folder.name }}</span> <span v-if="isSkill" class="kb" :class="skill?.visibility">{{ skill?.visibility === 'private' ? '내 스킬' : '전사 공유 스킬' }}</span><span v-else-if="work" class="kb work" data-test="folder-work-badge">작업 지식</span><span v-else-if="tpl" class="kb tpl" data-test="folder-template-badge">템플릿</span><span v-else-if="laneUse" class="kb tpl lane" data-test="folder-lane-template-badge">레인 템플릿</span></h1>
           <small v-if="isSkill">작성자 {{ skill?.author?.name || '—' }} · {{ canMerge ? '반영할 수 있어요' : '고칠 점은 변형으로 제안해요' }}</small>
           <small v-else>{{ folder.description }} · 내 권한 {{ roleLabel[folder.role] }}</small>
           <!-- a work folder (server lib/mailWork.js): back to the instance it belongs to -->
@@ -571,15 +571,15 @@ const ix = computed(() => folder.value?.index_state || {})
           <Avatar v-for="m in folder.members.slice(0, 6)" :key="m.type + m.id" :who="whoOf(m)" :size="30" />
         </button>
  <button v-if="!isSkill" class="pill-btn hbtn" @click="sharing = true"><FIcon name="people" :size="16" /> 공유</button>
-        <button v-if="mayTemplate && !tpl && !laneUse" class="pill-btn hbtn" data-test="folder-template-on" title="이 폴더에서 프로젝트를 시작할 수 있게 해요" @click="toggleTemplate"><FIcon name="branch" :size="16" /> 템플릿으로 지정</button>
+        <button v-if="mayTemplate && !tpl && !laneUse" class="pill-btn hbtn" data-test="folder-template-on" title="이 지식에서 프로젝트를 시작할 수 있게 해요" @click="toggleTemplate"><FIcon name="branch" :size="16" /> 템플릿으로 지정</button>
         <button v-if="can('runner') && folder.kind === 'managed'" class="pill-btn hbtn" data-test="folder-workroom" title="내 작업본 · main 을 어디서 열지 고르기" @click="choosing = true"><FIcon name="terminal" :size="16" /> 작업실</button>
-        <button v-if="!isSkill && (can('editor') || can('owner'))" class="pill-btn hbtn morebtn" data-test="folder-more" title="휴지통 · 폴더 지우기" :aria-expanded="!!more" @click="openMore"><FIcon name="more" :size="18" /><span class="mtx">더 보기</span></button>
+        <button v-if="!isSkill && (can('editor') || can('owner'))" class="pill-btn hbtn morebtn" data-test="folder-more" title="휴지통 · 지식 지우기" :aria-expanded="!!more" @click="openMore"><FIcon name="more" :size="18" /><span class="mtx">더 보기</span></button>
       </div>
 
       <!-- a template: what it is for (TEMPLATE.md), where a project's outputs stay, and 「템플릿으로 시작」 -->
       <div v-if="tpl" class="banner tplbar glass" data-test="folder-template">
         <FIcon name="branch" :size="18" />
-        <span class="tt"><span class="l1"><b>템플릿</b><span class="dot"> · </span><span data-test="folder-template-desc">{{ tpl.description || '프로젝트를 시작할 때 쓰는 폴더예요' }}</span></span><small>프로젝트마다 전용 작업 공간이 생기고, 결과물은 그 프로젝트의 「{{ tpl.outputs }}/」에만 남아요 · 이 폴더는 그대로예요</small><small v-if="laneUse" data-test="folder-template-lanes">프로세스 레인도 템플릿 폴더로 읽어요 — {{ laneUse }}</small></span>
+        <span class="tt"><span class="l1"><b>템플릿</b><span class="dot"> · </span><span data-test="folder-template-desc">{{ tpl.description || '프로젝트를 시작할 때 쓰는 지식이에요' }}</span></span><small>프로젝트마다 전용 작업 공간이 생기고, 결과물은 그 프로젝트의 「{{ tpl.outputs }}/」에만 남아요 · 이 지식은 그대로예요</small><small v-if="laneUse" data-test="folder-template-lanes">프로세스 레인도 템플릿 폴더로 읽어요 — {{ laneUse }}</small></span>
         <span class="sp" />
         <button v-if="mayTemplate" class="tb press" data-test="folder-template-off" @click="toggleTemplate">지정 풀기</button>
         <form v-if="naming" class="tplname" data-test="folder-template-name" @submit.prevent="startFromTemplate">
@@ -591,8 +591,8 @@ const ix = computed(() => folder.value?.index_state || {})
       <!-- read as a template by process lanes (server lib/folders/laneUses.js) but never marked: what that means, and the owner's 「템플릿으로 지정」 -->
       <div v-else-if="laneUse && !work" class="banner tplbar lanebar glass" data-test="folder-lane-template">
         <FIcon name="branch" :size="18" />
-        <span class="tt"><span class="l1"><b>레인 템플릿</b><span class="dot"> · </span><span data-test="folder-lane-template-who">프로세스 레인이 이 폴더를 템플릿 폴더로 읽어요 — {{ laneUse }}</span></span>
-          <small>{{ mayTemplate ? '아직 템플릿으로 지정하지 않아 이 폴더에서 프로젝트를 시작할 수는 없어요 · 「템플릿으로 지정」하면 「폴더」 목록에도 「템플릿」으로 보여요' : '아직 템플릿으로 지정되지 않았어요 — 지정은 폴더 소유자가 해요' }}</small></span>
+        <span class="tt"><span class="l1"><b>레인 템플릿</b><span class="dot"> · </span><span data-test="folder-lane-template-who">프로세스 레인이 이 지식을 템플릿 폴더로 읽어요 — {{ laneUse }}</span></span>
+          <small>{{ mayTemplate ? '아직 템플릿으로 지정하지 않아 이 지식에서 프로젝트를 시작할 수는 없어요 · 「템플릿으로 지정」하면 「지식」 목록에도 「템플릿」으로 보여요' : '아직 템플릿으로 지정되지 않았어요 — 지정은 지식 소유자가 해요' }}</small></span>
         <span class="sp" />
         <button v-if="mayTemplate" class="dark-btn sm2" data-test="folder-lane-template-on" @click="toggleTemplate">템플릿으로 지정</button>
       </div>
@@ -614,7 +614,7 @@ const ix = computed(() => folder.value?.index_state || {})
         <span class="sp" />
         <router-link v-if="origin.needsToken" class="tb press" to="/settings/accounts" data-test="folder-origin-connect">GitHub 연결하기</router-link>
         <button v-if="can('editor') && !origin.running" class="tb press" :class="{ dk: origin.state === 'failed' }" data-test="folder-origin-pull" :disabled="pulling" @click="pullGithub">{{ pulling ? '확인하는 중…' : origin.commit ? 'GitHub 에서 다시 받기' : '다시 시도' }}</button>
-        <button v-if="origin.state === 'failed' && !origin.commit && can('owner')" class="tb press" data-test="folder-origin-discard" @click="discardImport">폴더 지우기</button>
+        <button v-if="origin.state === 'failed' && !origin.commit && can('owner')" class="tb press" data-test="folder-origin-discard" @click="discardImport">지식 지우기</button>
       </div>
       <template v-if="can('editor') && folder.kind === 'managed'">
         <input ref="fileInput" class="pick" type="file" multiple tabindex="-1" aria-hidden="true" data-test="folder-file-input" @change="pickedFiles($event)" />
@@ -629,7 +629,7 @@ const ix = computed(() => folder.value?.index_state || {})
       </div>
       <div v-if="pcKept.length" class="pcbar glass stop" data-test="folder-pc-kept" role="status">
         <FIcon name="pc" :size="17" />
-        <span class="pt"><b>{{ `서버에 올라가지 않은 커밋 ${pcKept.length}개를 이 PC에 30일 동안 보관해요.` }}</b><small>이 폴더의 작업본 터미널에서 git log --glob=refs/kept/ 명령어로 확인하고, 필요한 커밋은 git cherry-pick 명령어로 가져올 수 있어요.</small></span>
+        <span class="pt"><b>{{ `서버에 올라가지 않은 커밋 ${pcKept.length}개를 이 PC에 30일 동안 보관해요.` }}</b><small>이 지식의 작업본 터미널에서 git log --glob=refs/kept/ 명령어로 확인하고, 필요한 커밋은 git cherry-pick 명령어로 가져올 수 있어요.</small></span>
       </div>
       <div v-if="isSkill && skill?.visibility === 'private' && skill?.mine" class="banner ask glass">
         <FIcon name="people" :size="18" />
@@ -692,7 +692,7 @@ const ix = computed(() => folder.value?.index_state || {})
               </div>
               <div v-else class="fr dir" data-test="folder-dir" :data-dir="g.d">
                 <button class="fn press" @click="toggle(g.d)"><span class="tw">{{ closed.has(g.d) ? '▸' : '▾' }}</span><FIcon name="folder" :size="17" /> <span class="nm">{{ g.d }}</span></button><span />
-                <span class="sz">{{ g.list.length }}개<button v-if="canDelete" class="del" title="폴더를 휴지통으로" data-test="folder-dir-delete" @click="removeDir(g.d)"><Icon name="trash" :size="14" /></button></span>
+                <span class="sz">{{ g.list.length }}개<button v-if="canDelete" class="del" title="지식을 휴지통으로" data-test="folder-dir-delete" @click="removeDir(g.d)"><Icon name="trash" :size="14" /></button></span>
               </div>
               <template v-if="!closed.has(g.d)">
                 <!-- a slot's files: read only here (no drag, no delete) — opened, they read the original -->
@@ -703,7 +703,7 @@ const ix = computed(() => folder.value?.index_state || {})
                 </div>
                 <!-- more than are listed here: the rest in the original folder -->
                 <button v-if="g.slot && g.slot.count > g.list.length" class="fr file more-row press" data-test="slot-more-files" @click="openSource(g.slot)">
-                  <span class="fn in"><span class="nm">… 외 {{ (g.slot.count - g.list.length).toLocaleString() }}개 · 원본 폴더에서 보기</span></span><span /><span />
+                  <span class="fn in"><span class="nm">… 외 {{ (g.slot.count - g.list.length).toLocaleString() }}개 · 원본 지식에서 보기</span></span><span /><span />
                 </button>
               </template>
             </template>
@@ -741,7 +741,7 @@ const ix = computed(() => folder.value?.index_state || {})
               <dt>작성자</dt><dd>{{ skill?.author?.name || '—' }}</dd>
               <dt>공개 범위</dt><dd>{{ skill?.visibility === 'private' ? '내 스킬 — 작성자와 작성자의 에이전트만 써요' : '전사 공유 — 누구나 쓰고 변형으로 제안해요' }}</dd>
               <dt>반영</dt><dd>작성자, 그리고 이 스킬을 쓰는 에이전트의 담당자만 할 수 있어요{{ skill?.canMerge ? ' · 나도 할 수 있어요' : '' }}</dd>
-              <dt>저장소</dt><dd>{{ skill?.mode === 'provider' ? 'process-gpt git 공급자' : '이 폴더의 git (git 공급자 미연결)' }}</dd>
+              <dt>저장소</dt><dd>{{ skill?.mode === 'provider' ? 'process-gpt git 공급자' : '이 지식의 git (git 공급자 미연결)' }}</dd>
             </dl>
             <div class="sec">이 스킬을 쓰는 에이전트와 담당자</div>
             <div v-for="a in skill?.agents || []" :key="a.id" class="ar">
@@ -800,7 +800,7 @@ const ix = computed(() => folder.value?.index_state || {})
                 <span v-else class="from">{{ v.source?.label }}</span>
               </button>
             </div>
-            <p v-if="!live.length" class="none">진행 중인 변형이 없어요. 채팅에서 "{{ isSkill ? `${folder.name} 스킬을 … 고쳐줘` : `${folder.name} 폴더의 … 고쳐줘` }}" 라고 하면 에이전트가 변형을 만들어 일해요.</p>
+            <p v-if="!live.length" class="none">진행 중인 변형이 없어요. 채팅에서 "{{ isSkill ? `${folder.name} 스킬을 … 고쳐줘` : `${folder.name} 지식의 … 고쳐줘` }}" 라고 하면 에이전트가 변형을 만들어 일해요.</p>
             <button v-if="past.length" class="past" @click="showPast = !showPast">{{ showPast ? '지난 변형 접기' : `지난 변형 ${past.length}개 (반영됨·버림)` }}</button>
             <template v-if="showPast">
               <div v-for="v in past" :key="v.id" class="vc past-c">
@@ -837,11 +837,11 @@ const ix = computed(() => folder.value?.index_state || {})
           <template v-if="!upMenu.skill">
             <button class="mi press" role="menuitem" data-test="folder-upload-files" @click="choose(fileInput)"><FIcon name="upload" :size="16" /> 파일 올리기</button>
             <button v-if="canPickDir" class="mi press" role="menuitem" data-test="folder-upload-dir" @click="choose(dirInput)"><FIcon name="folder" :size="16" /> 폴더 올리기<small>폴더째 — 안의 파일을 경로 그대로</small></button>
-            <button class="mi press" role="menuitem" data-test="folder-add-ref" @click="upMenu = null; addingRef = true"><FIcon name="ref" :size="16" /> 참조 더하기<small>다른 폴더 · 파일을 가리키기만 해요</small></button>
-            <button class="mi press" role="menuitem" data-test="folder-add-skill" @click="upMenu = { ...upMenu, skill: true }"><FIcon name="kit" :size="16" /> 스킬 추가<small>스킬 폴더 · ZIP 을 스킬로 등록해요(이 폴더에는 올라가지 않아요)</small></button>
+            <button class="mi press" role="menuitem" data-test="folder-add-ref" @click="upMenu = null; addingRef = true"><FIcon name="ref" :size="16" /> 참조 더하기<small>다른 지식 · 파일을 가리키기만 해요</small></button>
+            <button class="mi press" role="menuitem" data-test="folder-add-skill" @click="upMenu = { ...upMenu, skill: true }"><FIcon name="kit" :size="16" /> 스킬 추가<small>스킬 폴더 · ZIP 을 스킬로 등록해요(이 지식에는 올라가지 않아요)</small></button>
           </template>
           <template v-else>
-            <div class="mh" data-test="folder-add-skill-head">스킬 추가<small>고른 스킬은 스킬 폴더가 돼요 — 이 폴더에 파일로도 두려면 「폴더 올리기」</small></div>
+            <div class="mh" data-test="folder-add-skill-head">스킬 추가<small>고른 스킬은 따로 스킬로 등록돼요 — 이 지식에 파일로도 두려면 「폴더 올리기」</small></div>
             <button v-if="canPickDir" class="mi press" role="menuitem" data-test="folder-add-skill-folder" @click="addSkill('pickDir')"><FIcon name="folder" :size="16" /> 폴더 고르기<small>SKILL.md 가 있는 스킬 폴더(여러 스킬이 있는 .claude/skills 도)</small></button>
             <button class="mi press" role="menuitem" data-test="folder-add-skill-zip" @click="addSkill('pickZip')"><FIcon name="kit" :size="16" /> ZIP 고르기<small>스킬 폴더를 묶은 ZIP — 이 화면에서 풀어 확인해요</small></button>
             <button class="mi press" role="menuitem" data-test="folder-add-skill-chat" @click="addSkill('fromChat')"><FIcon name="chat" :size="16" /> 채팅으로 만들기<small>"○○ 스킬 만들어줘"라고 하면 초안을 만들어 드려요</small></button>
@@ -850,10 +850,10 @@ const ix = computed(() => folder.value?.index_state || {})
       </div>
       <div v-if="more" class="mveil" @click.self="more = null">
         <div class="pop glass more-pop" role="menu" data-test="folder-more-menu" :style="{ left: `${more.x}px`, top: `${more.y}px` }">
-          <button v-if="can('editor') && folder.kind === 'managed'" class="mi press" role="menuitem" data-test="folder-skill-register" @click="registerSkills"><FIcon name="kit" :size="16" /> 스킬로 등록<small>이 폴더의 SKILL.md 를 찾아 스킬로 등록해요</small></button>
-          <button v-if="can('editor')" class="mi press" role="menuitem" data-test="folder-open-trash" @click="openTrash"><Icon name="trash" :size="15" /> 이 폴더의 휴지통<small>지운 파일 · 하위 폴더 — 미리 보기 · 되살리기</small></button>
+          <button v-if="can('editor') && folder.kind === 'managed'" class="mi press" role="menuitem" data-test="folder-skill-register" @click="registerSkills"><FIcon name="kit" :size="16" /> 스킬로 등록<small>이 지식의 SKILL.md 를 찾아 스킬로 등록해요</small></button>
+          <button v-if="can('editor')" class="mi press" role="menuitem" data-test="folder-open-trash" @click="openTrash"><Icon name="trash" :size="15" /> 이 지식의 휴지통<small>지운 파일 · 하위 폴더 — 미리 보기 · 되살리기</small></button>
           <button v-if="can('owner')" class="mi press danger" role="menuitem" data-test="folder-delete" :aria-disabled="!!folder.trash?.why" :class="{ off: !!folder.trash?.why }" @click="removeFolder">
-            <Icon name="trash" :size="15" /> 폴더 지우기<small>{{ folder.trash?.why || (trashDays > 0 ? `휴지통에 ${trashDays}일 · 되살릴 수 있어요` : '휴지통으로 · 되살릴 수 있어요') }}</small>
+            <Icon name="trash" :size="15" /> 지식 지우기<small>{{ folder.trash?.why || (trashDays > 0 ? `휴지통에 ${trashDays}일 · 되살릴 수 있어요` : '휴지통으로 · 되살릴 수 있어요') }}</small>
           </button>
         </div>
       </div>

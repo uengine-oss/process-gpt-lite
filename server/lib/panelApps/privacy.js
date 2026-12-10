@@ -82,9 +82,9 @@ export function defaultAccess(def) {
   }
 }
 
-const WHO = { 'subject_is_me': '본인(기록의 대상)', owner_of_row: '기록한 사람', 'role>=owner': '폴더 소유자(관리자)' }
+const WHO = { 'subject_is_me': '본인(기록의 대상)', owner_of_row: '기록한 사람', 'role>=owner': '지식 소유자(관리자)' }
 const LV_KO = { public: '공개', internal: '팀 내부', personal: '개인정보', sensitive: '민감 정보' }
-const WHO_EN = { 'subject_is_me': 'the person themselves (the subject)', owner_of_row: 'whoever recorded it', 'role>=owner': 'the folder owner (manager)' }
+const WHO_EN = { 'subject_is_me': 'the person themselves (the subject)', owner_of_row: 'whoever recorded it', 'role>=owner': 'the knowledge owner (manager)' }
 const LV_EN = { public: 'public', internal: 'team-internal', personal: 'personal information', sensitive: 'sensitive information' }
 // the "Security & privacy defaults" card in English (glossary: masked values read 'Private')
 const andList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
@@ -92,7 +92,7 @@ function describePrivacyEn(def) {
   const subject = subjectOf(def)
   const subjLabel = subject ? (def.kind === 'events' ? def.entity.label : def.fields.find((f) => f.key === subject)?.label) : null
   const lines = []
-  lines.push({ kind: 'who', text: "Only members of the folder can see this app. Anyone else sees no list, no data and no counts." })
+  lines.push({ kind: 'who', text: "Only members of the knowledge can see this app. Anyone else sees no list, no data and no counts." })
   if (subjLabel) lines.push({ kind: 'subject', text: `Each record is about the '${subjLabel}' field. Every member can see whose record it is.` })
   for (const f of def.fields) {
     const r = readersOf(def, f)
@@ -100,8 +100,8 @@ function describePrivacyEn(def) {
     lines.push({ kind: levelOf(f), field: f.key, text: `'${f.label}' is ${LV_EN[levelOf(f)]}, so only ${andList(r.map((t) => WHO_EN[t]))} can see it. Other members see 'Private'.` })
   }
   if (def.kind === 'events') lines.push({ kind: 'history', text: "Records can't be deleted or changed. If one is wrong, add a cancellation or correction (the whole history stays)." })
-  else if (subjLabel) lines.push({ kind: 'write', text: "You can create and edit only your own records. Other people's records are handled by editors and up (create) and the folder owner (edit)." })
-  if (def.fields.some(restricted)) lines.push({ kind: 'tier', text: 'Some fields must stay hidden, so the data is kept in the database rather than in the shared folder\'s sheet. Opening it as a sheet gives you a copy with only what you may see.' })
+  else if (subjLabel) lines.push({ kind: 'write', text: "You can create and edit only your own records. Other people's records are handled by editors and up (create) and the knowledge owner (edit)." })
+  if (def.fields.some(restricted)) lines.push({ kind: 'tier', text: 'Some fields must stay hidden, so the data is kept in the database rather than in the knowledge\'s sheet. Opening it as a sheet gives you a copy with only what you may see.' })
   if (def.fields.some((f) => levelOf(f) === 'sensitive' && f.type === 'number')) lines.push({ kind: 'kanon', text: `Team totals of sensitive numbers are shown only when at least ${K_ANON} people contribute.` })
   return lines
 }
@@ -111,7 +111,7 @@ export function describePrivacy(def) {
   const subject = subjectOf(def)
   const subjLabel = subject ? (def.kind === 'events' ? def.entity.label : def.fields.find((f) => f.key === subject)?.label) : null
   const lines = []
-  lines.push({ kind: 'who', text: '폴더 구성원만 이 앱을 볼 수 있어요. 구성원이 아니면 목록·데이터·건수 모두 보이지 않아요.' })
+  lines.push({ kind: 'who', text: '지식 구성원만 이 앱을 볼 수 있어요. 구성원이 아니면 목록·데이터·건수 모두 보이지 않아요.' })
   if (subjLabel) lines.push({ kind: 'subject', text: `기록의 대상은 '${subjLabel}' 항목이에요. 누구의 기록인지는 구성원 모두에게 보여요.` })
   for (const f of def.fields) {
     const r = readersOf(def, f)
@@ -119,8 +119,8 @@ export function describePrivacy(def) {
     lines.push({ kind: levelOf(f), field: f.key, text: `'${f.label}'은(는) ${LV_KO[levelOf(f)]}라 ${r.map((t) => WHO[t]).join('·')}만 봐요. 다른 구성원에게는 '비공개'로 보여요.` })
   }
   if (def.kind === 'events') lines.push({ kind: 'history', text: '기록은 지우거나 고칠 수 없어요. 잘못 넣었으면 취소·정정 기록을 더해요(모든 이력이 남아요).' })
-  else if (subjLabel) lines.push({ kind: 'write', text: `자기 기록만 만들고 고칠 수 있어요. 다른 사람의 기록은 편집 권한 이상(만들기)·폴더 소유자(고치기)만 다뤄요.` })
-  if (def.fields.some(restricted)) lines.push({ kind: 'tier', text: '숨겨야 할 항목이 있어 데이터는 공유 폴더의 시트가 아니라 데이터베이스에 저장돼요. 시트로 열면 내가 볼 수 있는 것만 담긴 사본이 열려요.' })
+  else if (subjLabel) lines.push({ kind: 'write', text: `자기 기록만 만들고 고칠 수 있어요. 다른 사람의 기록은 편집 권한 이상(만들기)·지식 소유자(고치기)만 다뤄요.` })
+  if (def.fields.some(restricted)) lines.push({ kind: 'tier', text: '숨겨야 할 항목이 있어 데이터는 지식의 시트가 아니라 데이터베이스에 저장돼요. 시트로 열면 내가 볼 수 있는 것만 담긴 사본이 열려요.' })
   if (def.fields.some((f) => levelOf(f) === 'sensitive' && f.type === 'number')) lines.push({ kind: 'kanon', text: `민감한 숫자의 팀 합계는 ${K_ANON}명 이상일 때만 보여요.` })
   return lines
 }

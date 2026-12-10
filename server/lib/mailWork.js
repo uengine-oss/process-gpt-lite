@@ -180,7 +180,7 @@ async function makeFolder(userId, inst) {
   let name = base
   for (let n = 2; (await q('select 1 from pro_folders where tenant_id=$1 and name=$2', [T(), name])).length; n++) name = `${base} (${n})`
   const f = await S.createFolder(me, { name, slug: `work-${String(inst.instId).replace(/[^A-Za-z0-9]/g, '').slice(-12).toLowerCase()}`,
-    description: L(`「${iname || name}」의 작업 폴더 — 메일과 단계 결과가 모여요`, `Work folder of "${iname || name}" — its mails and step results gather here`) })
+    description: L(`「${iname || name}」의 작업 지식 — 메일과 단계 결과가 모여요`, `Work knowledge of "${iname || name}" — its mails and step results gather here`) })
   const work = { instId: String(inst.instId), instances: [String(inst.instId)], caseId: c?.id || inst.caseId || null, inst: iname, proc: inst.proc || c?.bundle || null,
     procName: inst.procName || null, owner: String(userId), line: lineOf(inst.instId), dirs: DIRS(), mails: [], recorded: [], at: new Date().toISOString() }
   const [row] = await q(`update pro_folders set settings = settings || jsonb_build_object('work', $2::jsonb) where id=$1 returning *`, [f.id, JSON.stringify(work)])
@@ -300,8 +300,8 @@ export async function onLinked(userId, card, inst) {
     const s = clean(added.subject) || L('(제목 없음)', '(no subject)')
     await addMessage(userId, th, 'agent', 'chip', { icon: 'folder', folder: folder.slug, folderName: folder.name, mailNo: added.n,
       text: made
-        ? L(`작업 폴더 ‘${folder.name}’${jo(folder.name, '을/를')} 만들고 메일 ${nn} 「${s}」${jo(s, '을/를')} 넣었어요`, `Made the work folder ‘${folder.name}’ and put mail ${nn} "${s}" in it`)
-        : L(`작업 폴더 ‘${folder.name}’에 메일 ${nn} 「${s}」${jo(s, '을/를')} 넣었어요`, `Put mail ${nn} "${s}" in the work folder ‘${folder.name}’`) })
+        ? L(`작업 지식 ‘${folder.name}’${jo(folder.name, '을/를')} 만들고 메일 ${nn} 「${s}」${jo(s, '을/를')} 넣었어요`, `Made the work knowledge ‘${folder.name}’ and put mail ${nn} "${s}" in it`)
+        : L(`작업 지식 ‘${folder.name}’에 메일 ${nn} 「${s}」${jo(s, '을/를')} 넣었어요`, `Put mail ${nn} "${s}" in the work knowledge ‘${folder.name}’`) })
   }
   emit(userId, 'folders', { slug: folder.slug })
   return { folder: ref, added, made }
@@ -437,7 +437,7 @@ export async function stepContext(instId) {
   let tpl = ''
   try { tpl = await (await import('./ontology/discovery.js')).prompt('work-folder') } catch { /* the bundled skill has it */ }
   const fill = (s, v) => String(s || '').replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
-  const note = `\n\n${fill(tpl || '[작업 폴더] {name} ({slug})\n{mails}\n{outputs}', { name: folder.name, slug: folder.slug,
+  const note = `\n\n${fill(tpl || '[작업 지식] {name} ({slug})\n{mails}\n{outputs}', { name: folder.name, slug: folder.slug,
     mails: mailText || L('(없음)', '(none)'), outputs: outText || L('(아직 없음)', '(none yet)') })}`
   return { folder: { id: folder.id, slug: folder.slug, name: folder.name }, ref, line, mails, outputs, note }
 }

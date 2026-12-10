@@ -78,7 +78,7 @@ test('F-NAV-01 PC 1280(밝은): 채팅 · 프로젝트 · 팀 · 폴더 · 프�
   const p = await open(browser, PC)
   await p.goto('/chat')
   await expect(nav(p)).toBeVisible({ timeout: 30000 })
-  await expect.poll(() => labels(p)).toEqual(['채팅', '프로젝트', '팀', '폴더', '프로세스'])
+  await expect.poll(() => labels(p)).toEqual(['채팅', '프로젝트', '팀', '지식', '프로세스'])
   expect(await ids(p)).toEqual(['chat', 'project', 'team', 'folders', 'routine'])
   await expect(nav(p).getByText('루틴', { exact: true })).toHaveCount(0)
   await shot(p, 'f-nav-01-pc-chat')
@@ -106,7 +106,7 @@ test('F-NAV-02 휴대폰 390(어두운): 홈 · 채팅 · 프로젝트 · 팀 ·
   const p = await open(browser, PHONE, { theme: 'dark' })
   await p.goto('/chat')
   await expect(nav(p)).toBeVisible({ timeout: 30000 })
-  await expect.poll(() => labels(p)).toEqual(['홈', '채팅', '프로젝트', '팀', '폴더', '프로세스'])
+  await expect.poll(() => labels(p)).toEqual(['홈', '채팅', '프로젝트', '팀', '지식', '프로세스'])
   expect(await p.evaluate(() => document.documentElement.dataset.theme)).toBe('dark')
   // six tabs do not fit 390: the pill slides (2026-11-18 rule) rather than squeezing the labels
   expect(await nav(p).evaluate((el) => el.scrollWidth > el.clientWidth + 8)).toBe(true)
@@ -129,13 +129,13 @@ test('F-NAV-02 휴대폰 390(어두운): 홈 · 채팅 · 프로젝트 · 팀 ·
   await p.context().close()
 })
 
-test('F-NAV-03 영어 화면: Chat · Projects · Team · Folders · Processes(「팀」도 영어로)', async ({ browser }) => {
+test('F-NAV-03 영어 화면: Chat · Projects · Team · Knowledge · Processes(「팀」도 영어로 · 「지식」은 예전 「폴더」)', async ({ browser }) => {
   await S.api(HY.token, '/me/lang', { method: 'PUT', body: { lang: 'en' } })
   try {
     const p = await open(browser, PC, { lang: 'en' })
     await p.goto('/chat')
     await expect(nav(p)).toBeVisible({ timeout: 30000 })
-    await expect.poll(() => labels(p), { timeout: 15000 }).toEqual(['Chat', 'Projects', 'Team', 'Folders', 'Processes'])
+    await expect.poll(() => labels(p), { timeout: 15000 }).toEqual(['Chat', 'Projects', 'Team', 'Knowledge', 'Processes'])
     expect(await ids(p)).toEqual(['chat', 'project', 'team', 'folders', 'routine'])
     await shot(p, 'f-nav-03-pc-english')
     expect(p.errors).toEqual([])

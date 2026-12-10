@@ -17,7 +17,7 @@ import { judge, judgeAvailable } from '../judge.js'
 
 const T = () => config.tenantId
 const hhmm = (d) => new Date(d).toLocaleTimeString(isEn() ? 'en-US' : 'ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Seoul' })
-const KIND_WORD = { file: '파일', process: '진행 상황', panel: '앱 데이터', folder: '폴더 문서', result: '에이전트 결과' }
+const KIND_WORD = { file: '파일', process: '진행 상황', panel: '앱 데이터', folder: '지식 문서', result: '에이전트 결과' }
 
 // English meeting: the same instructions in English (lib/llm.js adds the English note as well)
 const SYS_EN = 'You are an assistant who writes meeting minutes. Read the transcribed meeting conversation and answer in JSON only. '

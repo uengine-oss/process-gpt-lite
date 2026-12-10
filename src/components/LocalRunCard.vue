@@ -192,7 +192,7 @@ async function delegate() {
       <span class="ic"><Icon name="panel" :size="15" /></span>
       <div class="ttl">
         <b>{{ r.label }} <small data-test="local-run-who">· {{ who }}</small></b>
-        <small v-if="r.chat" data-test="local-run-where"><template v-if="r.folder">{{ r.folder.mode === 'project' ? '프로젝트 폴더' : '내 폴더' }} 「{{ r.folder.name }}」</template><template v-else>이 대화</template><template v-if="elapsed"> · <span data-test="local-run-elapsed">{{ elapsed }}</span></template></small>
+        <small v-if="r.chat" data-test="local-run-where"><template v-if="r.folder">{{ r.folder.mode === 'project' ? '프로젝트 지식' : '내 지식' }} 「{{ r.folder.name }}」</template><template v-else>이 대화</template><template v-if="elapsed"> · <span data-test="local-run-elapsed">{{ elapsed }}</span></template></small>
         <small v-else>「{{ r.activity }}」 단계<template v-if="r.mode === 'draft'"> · 초안</template><template v-if="elapsed"> · <span data-test="local-run-elapsed">{{ elapsed }}</span></template></small>
       </div>
       <span class="pill" data-test="local-run-state">{{ pill }}</span>

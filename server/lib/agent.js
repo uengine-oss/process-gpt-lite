@@ -233,7 +233,7 @@ const ROUTER_TOOLS = [
     function: {
       // 대화를 프로젝트로 (lib/chatProject.js — 2026-11-27 녹화: 「이 내용을 기반으로 프로젝트를 하나 만들자」가 채팅 안의 계획으로만 끝났다)
       name: 'start_project',
-      description: 'The person wants to carry what this conversation is about on as a real project of their own — a project in the 프로젝트 tab, with its own folder and plan: «이 내용으로 프로젝트 하나 만들자», «이거 프로젝트로 제대로 가자», «이걸로 폴더 만들어서 프로젝트 시작하자», «make this a project». Nothing is made yet: a card shows the name and the template folders that fit, and the person presses 만들기. NOT for designing a business process (process), a panel, a document, or changing the plan of the project room this message is in.',
+      description: 'The person wants to carry what this conversation is about on as a real project of their own — a project in the 프로젝트 tab, with its own knowledge (지식 — formerly called a shared folder, 폴더) and plan: «이 내용으로 프로젝트 하나 만들자», «이거 프로젝트로 제대로 가자», «이걸로 지식 만들어서 프로젝트 시작하자», «이걸로 폴더 만들어서 프로젝트 시작하자», «make this a project». Nothing is made yet: a card shows the name and the template folders that fit, and the person presses 만들기. NOT for designing a business process (process), a panel, a document, or changing the plan of the project room this message is in.',
       parameters: {
         type: 'object',
         properties: {
@@ -1706,7 +1706,7 @@ async function folderTurn({ user, session, threadId, text, onDelta, folder }) {
   await TF.noteVariation(user, threadId, folder, work.v).catch(() => {})
   // (folder: the run's own room — the main chat does not move into it, so the next message is not
   // answered there: lib/agent.js delegate)
-  pinned.set(slot(user.id, threadId), { conversationId: work.room, title: folder.kind === 'skill' ? L(`${folder.name} 스킬 고치기`, `Fix the ${folder.name} skill`) : L(`${folder.name} 폴더 작업`, `${folder.name} folder work`), folder: true })
+  pinned.set(slot(user.id, threadId), { conversationId: work.room, title: folder.kind === 'skill' ? L(`${folder.name} 스킬 고치기`, `Fix the ${folder.name} skill`) : L(`${folder.name} 지식 작업`, `${folder.name} knowledge work`), folder: true })
   let msg
   try { msg = await delegate({ user, session, threadId, text: work.message, onDelta }) } catch (e) {
     if (!e?.turnStopped) throw e
@@ -1882,7 +1882,7 @@ const skillStatus = (tool, steps) => L(`스킬 만드는 중 · ${SKILL_STEPS[to
 // the agent just reached for, in everyday words.
 const PHASES = [
   [/^cadcraft_/, '도면 그리는 중'], [/^vectorcraft_/, '그림 만드는 중'], [/^photocraft_/, '이미지 편집하는 중'],
-  [/^soundcraft_/, '소리 만드는 중'], [/^filmcraft_/, '영상 편집하는 중'], [/^transcribe_audio$/, '녹음 받아쓰는 중'], [/^folder_/, '폴더 살펴보는 중'],
+  [/^soundcraft_/, '소리 만드는 중'], [/^filmcraft_/, '영상 편집하는 중'], [/^transcribe_audio$/, '녹음 받아쓰는 중'], [/^folder_/, '지식 살펴보는 중'],
   [/^office_live_(read|documents)|^office_guide/, '문서 읽는 중'], [/^office_live_/, '문서 고치는 중'],
   [/hwpx|docx|pptx|xlsx|office|document|render_hwp/i, '문서 만드는 중'], [/panel/i, '패널 만드는 중'],
   [/^send_mail_as_me$/, '보낼 메일 준비하는 중'], [/gmail|mail/i, '메일 확인하는 중'], [/calendar/i, '일정 확인하는 중'], [/youtube/i, '영상 정보 찾는 중'],
@@ -1894,7 +1894,7 @@ const PHASES = [
   [/(?:^|_)project_principle_add$/, '원칙에 넣는 중'],
 ]
 // the same phases in English, in PHASES order
-const PHASES_EN = ['Drawing the plan', 'Making the picture', 'Editing the image', 'Making the sound', 'Editing the video', 'Transcribing the recording', 'Looking through the folder',
+const PHASES_EN = ['Drawing the plan', 'Making the picture', 'Editing the image', 'Making the sound', 'Editing the video', 'Transcribing the recording', 'Looking through the knowledge',
   'Reading the document', 'Editing the document', 'Making the document', 'Making the panel', 'Preparing the mail to send', 'Checking mail', 'Checking the calendar', 'Looking up the video',
   'Checking connected services', 'Working in the browser', 'Looking it up', 'Looking through files', 'Writing files', 'Running it', 'Splitting up the work', 'Organizing to-dos',
   'Checking the process', 'Using a skill', 'Adding to the principles']
@@ -2116,7 +2116,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     const shut = await TF.closedTo(user, thread)
     if (shut) {
       console.warn(`[delegate] a member's turn not sent: the project's folder is not open to them thread=${String(threadId).slice(0, 8)} user=${String(user.id).slice(0, 8)}`)
-      noAgentTurn({ kind: 'action', label: L('폴더 권한 없음', 'No folder access') })
+      noAgentTurn({ kind: 'action', label: L('지식 권한 없음', 'No access to the knowledge') })
       return addMessage(user.id, threadId, 'agent', 'text', { text: TF.closedTurnText(shut, user.name || ''), folderClosed: true, silent })
     }
   }
@@ -3397,15 +3397,15 @@ async function makePanel({ user, threadId, description }) {
       return
     }
     status(L('시트 만드는 중', 'Making the sheet'))
-    const app = await PanelApps.createApp(user, { description, def: d.def, rows: d.rows, folderHint: description })
+    const app = await PanelApps.createApp(user, { description, def: d.def, rows: d.rows })
     const n = d.rows.length
-    const where = isEn() ? whereEn(app) : app.kind === 'events' ? `모든 변경은 기록(${app.def.events.map((e) => e.label).join('·')})으로 쌓이고, ${app.def.projections.map((p) => p.label).join('·')}은(는) 기록을 다시 계산해 보여 줘요. ${app.tier === 'db' ? '데이터는 데이터베이스에 저장돼요.' : `기록은 '${app.folder.name}' 폴더의 ${app.sheetPath.split('/').pop()} '이벤트' 탭에 쌓여요.`}` : app.tier === 'db' ? `데이터는 데이터베이스에 행 단위 권한으로 저장돼요(정의는 '${app.folder.name}' 폴더의 ${app.defPath.split('/').pop()}).\n권한: ${app.rules.map((r) => `${r.label} — ${r.text}`).join(' / ')}` : `데이터는 '${app.folder.name}' 폴더의 ${app.sheetPath.split('/').pop()} 시트에 쌓여요.`
+    const where = isEn() ? whereEn(app) : app.kind === 'events' ? `모든 변경은 기록(${app.def.events.map((e) => e.label).join('·')})으로 쌓이고, ${app.def.projections.map((p) => p.label).join('·')}은(는) 기록을 다시 계산해 보여 줘요. ${app.tier === 'db' ? '데이터는 데이터베이스에 저장돼요.' : `기록은 '${app.folder.name}' 지식의 ${app.sheetPath.split('/').pop()} '이벤트' 탭에 쌓여요.`}` : app.tier === 'db' ? `데이터는 데이터베이스에 행 단위 권한으로 저장돼요(정의는 '${app.folder.name}' 지식의 ${app.defPath.split('/').pop()}).\n권한: ${app.rules.map((r) => `${r.label} — ${r.text}`).join(' / ')}` : `데이터는 '${app.folder.name}' 지식의 ${app.sheetPath.split('/').pop()} 시트에 쌓여요.`
     await addMessage(userId, threadId, 'agent', 'text', { text: L(`'${app.title}' 패널을 Home에 올렸어요. ${where}\n항목: ${PanelApps.describe(app.def)}${n ? `\n말씀하신 ${n}건을 먼저 넣어 두었어요.` : ''}\n패널에서 바로 등록하거나 "시트 열기"로 스프레드시트에서 고칠 수 있고, 패널 메뉴의 "공유하기"로 팀원과 함께 쓸 수 있어요.`,
       `I put the '${app.title}' panel on Home. ${where}\nFields: ${PanelApps.describe(app.def)}${n ? `\nI added the ${n} you mentioned first.` : ''}\nYou can add records right in the panel or edit them in the spreadsheet with "Open sheet", and use them with teammates through "Share" in the panel menu.`) })
     // secure by default: the defaults in words, before anyone else is invited
     await addMessage(userId, threadId, 'agent', 'text', { text: L(`보안·개인정보 기본값\n${app.privacy.map((l) => `• ${l.text}`).join('\n')}\nHome 패널 위의 카드에서 확인하거나 "권한 규칙"에서 조정할 수 있어요.`,
       `Security & privacy defaults\n${app.privacy.map((l) => `• ${l.text}`).join('\n')}\nYou can check them on the card above the panel on Home or adjust them in "Access rules".`) })
-    await addMessage(userId, threadId, 'agent', 'chip', { icon: 'panel', text: L(`'${app.title}' 패널이 Home에 올라갔어요 · ${app.folder.name} 폴더`, `'${app.title}' is now on Home · ${app.folder.name} folder`), panelAppId: app.id })
+    await addMessage(userId, threadId, 'agent', 'chip', { icon: 'panel', text: L(`'${app.title}' 패널이 Home에 올라갔어요 · ${app.folder.name} 지식`, `'${app.title}' is now on Home · ${app.folder.name} knowledge`), panelAppId: app.id })
   } catch (e) {
     console.warn('[panelApps] create', e.message)
     await addMessage(userId, threadId, 'agent', 'text', { text: L(`패널을 만들지 못했어요: ${e.message}`, `I couldn't make the panel: ${e.message}`) })

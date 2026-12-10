@@ -159,7 +159,7 @@ export async function noticeAdded(folder, added, { by = null } = {}) {
 async function cardFor(folder, userId, st) {
   const { mainThread, addMessage, updateMessage } = await import('../store.js')
   const content = { folder: folder.slug, name: folder.name, dirs: st.pending || [], state: 'ask', owner: String(userId),
-    text: L('스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?', 'This folder holds skills. Register them?') }
+    text: L('스킬이 포함된 지식입니다. 해당 스킬을 등록할까요?', 'This knowledge holds skills. Register them?') }
   const [m] = st.card ? await q(`select id, content from pro_messages where id=$1`, [st.card]).catch(() => []) : []
   if (m && m.content?.state === 'ask') {
     if (String(m.content.owner) === String(userId)) { await updateMessage(String(userId), m.id, content); return { card: m.id, by: String(userId) } }
@@ -427,8 +427,8 @@ export async function proposeFromSource(folder, dir, name, by = null) {
   const origin = `${folder.id}:${dir}`
   return oneAtATime(`skill-candidate:${skill.id}:${origin}`, async () => {
     const repo = skill.repo_path
-    const requester = (await personOf(by)) || (await personOf(folder.created_by)) || { id: null, name: L('원본 폴더', 'The source folder'), email: null }
-    const title = L(`원본 폴더 「${folder.name}」의 새 내용`, `New content from the source folder "${folder.name}"`)
+    const requester = (await personOf(by)) || (await personOf(folder.created_by)) || { id: null, name: L('원본 지식', 'The source knowledge'), email: null }
+    const title = L(`원본 지식 「${folder.name}」의 새 내용`, `New content from the source knowledge "${folder.name}"`)
     const [open] = await q(`select * from pro_folder_variations where folder_id=$1 and source->>'origin'=$2 and status in ('open','ready','conflicted') order by created_at desc limit 1`, [skill.id, origin])
     const main = await G.head(repo, skill.default_branch)
     const message = `${title}\n\n${L(`${folder.name}/${dir || '.'} 이 바뀌어 만든 개선 후보`, `A candidate made because ${folder.name}/${dir || '.'} changed`)}`
@@ -448,7 +448,7 @@ export async function proposeFromSource(folder, dir, name, by = null) {
       await G.git(repo, ['update-ref', `refs/heads/${branch}`, c.commit, main])
       ;[v] = await q(`update pro_folder_variations set head_commit=$2, status='ready', updated_at=now() where id=$1 returning *`, [v.id, c.commit])
     }
-    if (requester.id) await SK.requestMerge(skill, v, requester, { title, description: L(`원본 폴더 「${folder.name}」(${dir || '맨 위'})가 바뀌었어요 — 이 스킬에 반영할지 골라 주세요.`, `The source folder "${folder.name}" (${dir || 'top'}) changed — choose whether to merge it into this skill.`) })
+    if (requester.id) await SK.requestMerge(skill, v, requester, { title, description: L(`원본 지식 「${folder.name}」(${dir || '맨 위'})가 바뀌었어요 — 이 스킬에 반영할지 골라 주세요.`, `The source knowledge "${folder.name}" (${dir || 'top'}) changed — choose whether to merge it into this skill.`) })
     await tellMergers(skill, v, title)
     console.log(`[skill-offer] candidate for '${name}' from '${folder.slug}/${dir}' (${open ? 'updated' : 'new'})`)
     return { variation: v.id, updated: !!open }

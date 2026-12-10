@@ -4953,6 +4953,26 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run popup-taller -- env RT_WORKERS=1 n
 
 12-10 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 `chatArtifacts.test.js` 19/19(APT-U-01~04 새로) · F-APT-01~10 10/10(4.9분) · `vite build` 통과. 고치기 전 코드(origin/main dc8e519e)에서는 F-APT-01이 「1200x900: before — scrolls inside」로 실패한다(상자 높이 504 · 430 · 342px, 21개 가운데 16 · 16 · 12개만 보임 — 녹화와 같은 세 줄). 사진: `openspec/specs/chat-artifacts/e2e/results/apt-*`(태블릿 네 크기 · 30개 위 · 끝 · 5개 · 머리줄 덮음 · 닫힘 · 창 높이 · 파일이 더 옴 · 프로젝트 방 · 대화 하나 · PC 1280 · 1600 · Home 위 · 밤 · 휴대폰 · 원칙 · 창 단추 세 꼴 · 옆으로 든 휴대폰), 고치기 전 `apt-00-before-*`, 수치 `apt-*-metrics.json`, 출력 `apt-e2e.txt` · `apt-00-before-e2e.txt`. 이웃 시험: chat-artifacts F-AS-01~08 8/8(이 작업 트리의 스택에 `PGPT_URL` · `API_URL`) · pile-lower-more-room 7/7 · composer-plus-menu 7/7 · project-panel-files-room 9/9 · stack-plan-share-menu F-SPL-01~03. 기존 실패: F-SPL-04 · 08, F-SPL-05(고치기 전 코드에서도 실패 — 판정 결과가 카드에 돌아오는 실시간 갱신). 영상: 데모 https://youtu.be/I_70_0kUYP0 · 구현 설명 https://youtu.be/u53mWoi1hfQ.
 
+### 171. 「폴더」를 「지식」으로 — 화면 · 안내 · 알림 · 에이전트의 말(영어 Knowledge), 진짜 폴더 · 안쪽 이름은 그대로, 이름으로 가리킨 지식 · 패널 앱 둘 지식은 판정 모델이 고름 (스펙 `knowledge-naming`(새 capability) · `top-tabs` · `folder-skills` 델타, 변경 `openspec/changes/folders-to-knowledge`(ADR `design.md`))
+
+근거: 2026-12-10 사용자 — 「폴더라는 표현을 일괄 지식으로 바꾸자」(다시 물었을 때 직접 적은 답 「지식」), 이어서 고른 안(오케스트레이터 설명) 「판단을 바로 내리는 2곳은 모델 판정으로, 나머지 2곳은 「지식」도 받게」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB)에서 실행한다. 화면 시험은 모델을 부르지 않는다(스킬 띠는 파일 이름으로 알아본다) — 판정은 단위 시험의 대역, 실제 모델은 평가 세트. 사람 · 회사는 지어낸 윤가람 · 가나정밀이다.
+
+```bash
+cd server && node --test test/knowledgeNaming.test.js test/knowledgeGates.test.js test/topBarFit.test.js   # KNW-U-01~05 · 탭 폭(모델 · DB 없음)
+cd server && KN_EVAL_ENV=<.env> node eval/knowledgeNaming/measure.mjs --n 1 --out <json>                      # KNW-E-01 · 02(실제 모델 — 회사 게이트웨이)
+cd e2e && ~/.claude/tools/lite/reclock.sh run knw -- npx playwright test --project=feature tests/feature/knowledge-name.spec.js --workers=1   # F-KNW-01~05(자체 스택 8941~ · 5341~)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 머리 탭 「지식」(영어 Knowledge) · 빈 목록 「아직 지식이 없어요」 · 「새 지식」 · 「지식과 문서 찾기」 — 공유 폴더 뜻의 「폴더」가 화면에 없음(내 PC 폴더 · 하위 폴더는 그대로) | 사용자 12-10 | F-KNW-01 | feature | ✅ |
+| 자세히 · ⋯ 메뉴 · 공유 시트 「지식 목록」 · 「이 지식의 휴지통」 · 「지식 지우기」 · 「구성원·지식 관리」 | 스펙 | F-KNW-02 | feature | ✅ |
+| 스킬 띠 「스킬이 포함된 지식입니다. 해당 스킬을 등록할까요?」 · 「이 지식은 묻지 않기」 | 스펙(folder-skills) | F-KNW-03 | feature | ✅ |
+| 휴대폰 390 밤 · 영어 화면(1280 · 390) — 탭이 알약 안에, Knowledge · New knowledge · 띠 · 공유 시트, 공유 폴더 뜻의 folder 없음 · 영어 탭 폭 측정 | 스펙 · top-tabs | F-KNW-04 · 05 · HTO-U-02(761~854) | feature · 단위 | ✅ |
+| 남은 「폴더」 글(웹 · 서버 · 데스크톱 · 기본 스킬 문서)은 고정 목록과 같음 — 글마다 까닭(진짜 폴더 · 업무 키트로 미룸 · 예시 데이터 · 예전 이름 표기 · 원문 인용) | 스펙 | KNW-U-01 | 단위 | ✅ |
+| 이름으로 가리킨 지식 · 패널 앱 둘 지식은 판정 모델이 고름(이름 낱말이 겹치는 후보만, 기준 0.7, 실패 · 기준 아래 → 없음 · 새 지식, 도구 인자는 편집할 수 있는 것만 판정 없이) · 「지식에 … 만들어」도 고치기 요청 후보 · 옛 기록도 영어로 knowledge | 사용자 12-10(고른 안) | KNW-U-02 · 03 · 04 · 05 | 단위 | ✅ |
+| 실제 모델: 지식 고치기 판정이 「지식」 · 「폴더」 두 꼴을 같게, 이름 · 패널 앱 고르기의 정확도 · 지연 | 사용자 12-10 | KNW-E-01 · 02 | 평가 세트 | 결과는 record.md |
+
 ### 172. 검색 결과를 누르면 해당 메시지로 이동 — 메시지가 있는 곳을 열어 화면 가운데로 가져와 강조하고, 찾기 띠(「N개 중 k」 · ↑ ↓ · 닫기)로 메시지 사이를 이동하며, 휴대폰 자판이 결과를 가리지 않는다 (스펙 `chat-search` 새 기능, 변경 `openspec/changes/search-result-jump`(ADR `design.md`))
 
 근거: 2026-12-10 10:38 휴대폰 녹화 — 상단 검색에 「초밥」을 입력하고 결과(채팅 메시지 세 건)를 누르면 채팅 맨 아래(모닝 브리프)로 돌아갈 뿐 해당 메시지가 보이지 않았고, 자판이 결과를 가렸다. 사용자: 「선택을 하면 거기에 필터링이 되서 나와야 하는데 … 그쪽을 심지어 보이지 않아」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB)에서 실행하며, 모델 · 에이전트는 호출하지 않는다(메시지는 DB에 직접 넣는다). 회사 · 사람 · 가게는 가상의 대상이다(가나정밀 · 윤가람 · 가나초밥). 167~171은 함께 진행 중인 다른 변경에서 사용할 수 있도록 비워 두었다.

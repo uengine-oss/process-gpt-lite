@@ -67,9 +67,9 @@ async function findFolder(user, key) {
   if (exact) return exact
   const near = mine.filter((x) => k && (nfc(x.name).includes(k) || k.includes(nfc(x.name)))).slice(0, 10)
   throw fail(near.length
-    ? L(`편집할 수 있는 공유 폴더 가운데 이름이 정확히 '${cut(k)}' 인 것이 없어요. 비슷한 폴더가 있어요 — 사람에게 어느 폴더인지 확인하고 그 이름 그대로 다시 부르거나, 새로 만들려면 new_folder 에 그 이름을 주세요.`,
-      `No shared folder you can edit is named exactly '${cut(k)}'. Similar folders exist — ask the person which one and call again with its exact name, or give the name as new_folder to make it.`)
-    : L(`편집할 수 있는 공유 폴더 가운데 '${cut(k)}' 이(가) 없어요. 새로 만들려면 new_folder 에 그 이름을 주세요.`, `No shared folder you can edit is called '${cut(k)}'. To make it, give its name as new_folder.`),
+    ? L(`편집할 수 있는 지식 가운데 이름이 정확히 '${cut(k)}' 인 것이 없어요. 비슷한 지식이 있어요 — 사람에게 어느 지식인지 확인하고 그 이름 그대로 다시 부르거나, 새로 만들려면 new_folder 에 그 이름을 주세요.`,
+      `No knowledge you can edit is named exactly '${cut(k)}'. Similar knowledge items exist — ask the person which one and call again with its exact name, or give the name as new_folder to make it.`)
+    : L(`편집할 수 있는 지식 가운데 '${cut(k)}' 이(가) 없어요. 새로 만들려면 new_folder 에 그 이름을 주세요.`, `No knowledge you can edit is called '${cut(k)}'. To make it, give its name as new_folder.`),
   'folder_not_found', near.length ? { folders: near.map((x) => ({ name: x.name, slug: x.slug })) } : {})
 }
 
@@ -89,7 +89,7 @@ async function caller(user, ctx, d, { read = false } = {}) {
   }
   if (who?.refused || !who?.threadId) throw fail(L('이 대화의 파일을 찾을 수 없어요(Process GPT Lite 의 채팅이 아니에요).', "This conversation's files can't be looked up (it is not a chat in Process GPT Lite)."), 'folder_no_chat')
   const there = read || (who.turn ? await d.attended(who.turn) : !!who.request)
-  if (!there) throw fail(L('공유 폴더에는 사람이 이 대화에서 직접 요청한 답에서만 만들고 넣어요(예약 · 루틴 실행에서는 하지 않아요).', 'Shared folders are made and filled only in an answer to what the person asked in this conversation (not from a schedule or a routine).'), 'folder_not_asked')
+  if (!there) throw fail(L('지식에는 사람이 이 대화에서 직접 요청한 답에서만 만들고 넣어요(예약 · 루틴 실행에서는 하지 않아요).', 'Knowledge items are made and filled only in an answer to what the person asked in this conversation (not from a schedule or a routine).'), 'folder_not_asked')
   // (the room is the conversation's own: the one the call named, else the turn's, else the thread's)
   const raw = ctx.conv || who.turn?.conv || (await d.thread(user.id, who.threadId))?.conversation_id || null
   const conv = raw && !/^[.]*$/.test(slug(raw)) ? String(raw) : null
@@ -104,7 +104,7 @@ export const callerOf = (user, ctx = {}, deps = {}, o = {}) => caller(user, ctx,
 // behind it (importing: true — the folder's screen shows them come)
 export async function createFolder(user, { name, description = '', github = '' } = {}, ctx = {}, deps = {}) {
   const d = { ...real, ...deps }
-  if (!String(name || '').trim() && !String(github || '').trim()) throw fail(L('폴더 이름(name)을 주세요.', 'Give the folder a name.'), 'folder_bad_call')
+  if (!String(name || '').trim() && !String(github || '').trim()) throw fail(L('지식 이름(name)을 주세요.', 'Give the knowledge a name.'), 'folder_bad_call')
   await caller(user, ctx, d)
   const me = await d.author(user)
   if (String(github || '').trim()) {
@@ -200,7 +200,7 @@ export async function putFiles(user, args = {}, ctx = {}, deps = {}) {
   const mails = (Array.isArray(args.mail_attachments) ? args.mail_attachments : []).filter((m) => m && typeof m === 'object')
   const into = String(args.into || '').trim()
   const target = String(args.folder || '').trim(), fresh = String(args.new_folder || '').trim()
-  if (!!target === !!fresh) throw fail(L('folder(있는 폴더) 와 new_folder(새로 만들 폴더 이름) 가운데 하나만 주세요.', 'Give exactly one of folder (an existing folder) and new_folder (the name of a folder to make).'), 'folder_bad_call')
+  if (!!target === !!fresh) throw fail(L('folder(있는 지식) 와 new_folder(새로 만들 지식 이름) 가운데 하나만 주세요.', 'Give exactly one of folder (an existing knowledge item) and new_folder (the name of a knowledge item to make).'), 'folder_bad_call')
   if (!names.length && !rooms.length && !mails.length) throw fail(L('넣을 파일을 files · room_paths · mail_attachments 가운데 하나 이상으로 주세요.', 'Name what to put in with files, room_paths or mail_attachments.'), 'folder_bad_call')
   if (names.length > PUT_LIMITS.names || mails.length > PUT_LIMITS.mails) throw fail(L(`한 번에 파일 이름은 ${PUT_LIMITS.names}개, 메일 첨부는 ${PUT_LIMITS.mails}개까지예요. 나눠서 부르세요.`, `At most ${PUT_LIMITS.names} file names and ${PUT_LIMITS.mails} mail attachments a call. Split it.`), 'folder_too_many')
   const at = await caller(user, ctx, d)
@@ -243,7 +243,7 @@ export async function putFiles(user, args = {}, ctx = {}, deps = {}) {
           console.warn('[chat-folders] turn file', cut(e.message, 120))
           room(c.name, L('이번 답에서 방금 만든 파일이라 아직 가져오지 못했어요 — 답을 마친 뒤 다시 부르세요', 'made in this answer and not fetchable yet — call again after the answer'))
         } finally { await copy?.done?.() }
-      } else room(c.name, L('이 파일은 폴더에 넣을 수 없어요', "this file can't be put into a folder"))
+      } else room(c.name, L('이 파일은 지식에 넣을 수 없어요', "this file can't be put into a knowledge item"))
     }
   }
 

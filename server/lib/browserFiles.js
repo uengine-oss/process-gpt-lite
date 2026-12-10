@@ -25,7 +25,7 @@ const cap = (t, n = 120) => String(t || '').replace(/\s+/g, ' ').trim().slice(0,
 export const kindOf = (name) => { const m = /\.([a-z0-9]{1,8})$/i.exec(String(name || '')); return m ? m[1].toLowerCase() : '' }
 export const sizeText = (n) => (!n ? '' : n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
 const FROM = { artifact: ['이 방에서 AI 가 만든 파일', 'made by the AI in this room'], local: ['이 방에서 내 PC 의 CLI 에이전트(Claude Code · Codex)가 만든 파일', "made in this room by a CLI agent on the person's PC (Claude Code, Codex)"],
-  chat: ['채팅에 올린 파일', 'posted in the chat'], folder: ['연결된 폴더의 파일', "in the room's folder"], share: ['동료가 공유한 파일', 'shared by a teammate'],
+  chat: ['채팅에 올린 파일', 'posted in the chat'], folder: ['연결된 지식의 파일', "in the room's linked knowledge"], share: ['동료가 공유한 파일', 'shared by a teammate'],
   mail: ['메일 첨부 파일', 'a mail attachment'] }
 export const fromText = (from) => L(FROM[from]?.[0] || from, FROM[from]?.[1] || from)
 // (names compared as the same text however their Hangul is composed)

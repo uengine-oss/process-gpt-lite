@@ -111,12 +111,12 @@ export function forkPlace({ link = null, threadId, template = false } = {}) {
 }
 export const placeText = (why) => L({
   template: '템플릿으로 시작한 프로젝트에서는 포크하지 않아요.',
-  shared: '공유 폴더에서 일하는 프로젝트의 포크는 아직 준비 중이에요.',
-  none: '이 프로젝트에는 포크할 프로젝트 폴더가 없어요.',
+  shared: '지식에서 일하는 프로젝트의 포크는 아직 준비 중이에요.',
+  none: '이 프로젝트에는 포크할 프로젝트 지식이 없어요.',
 }, {
   template: "A project started from a template isn't forked.",
-  shared: 'Forking a project that works in a shared folder is not ready yet.',
-  none: 'This project has no project folder to fork.',
+  shared: 'Forking a project that works in a knowledge item is not ready yet.',
+  none: 'This project has no project knowledge to fork.',
 })[why] || why
 
 // A working copy that holds one folder (scope): is a path that folder or inside it (as NFC on both sides — a Mac may write a name decomposed),
@@ -136,8 +136,8 @@ export function scopeRefusal(f, changes, { include = false } = {}) {
   if (include) {
     const never = neverOf(changes, f.scope)
     if (!never.length) return null
-    return fail(409, L(`폴더의 속성 파일(${listed(never)})은 맡은 폴더 밖의 변경과 함께 병합하지 않아요 — 작업본을 만든 사람이 「범위 밖 변경 되돌리기」로 되돌린 뒤 병합할 수 있어요`,
-      `The folder's attributes file (${listed(never)}) isn't merged with the changes outside the handed folder — its maker puts it back first`), 'scope_never')
+    return fail(409, L(`지식의 속성 파일(${listed(never)})은 맡은 폴더 밖의 변경과 함께 병합하지 않아요 — 작업본을 만든 사람이 「범위 밖 변경 되돌리기」로 되돌린 뒤 병합할 수 있어요`,
+      `The knowledge's attributes file (${listed(never)}) isn't merged with the changes outside the handed folder — its maker puts it back first`), 'scope_never')
   }
   return fail(409, L(`맡은 폴더(「${f.scope}/」) 밖의 파일이 바뀌어 있어서 이대로는 병합하지 않아요 — ${listed(out)}${out.length > 4 ? ` 외 ${out.length - 4}개` : ''} · 함께 병합하려면 「범위 밖까지 병합」을 고르세요`,
     `Files outside the handed folder ("${f.scope}/") changed, so it isn't merged as it is — ${listed(out)}${out.length > 4 ? ` and ${out.length - 4} more` : ''} · choose "Merge outside too" to merge them as well`), 'scope')
@@ -355,8 +355,8 @@ export async function create(user, threadId, { from = null, title = '', key = nu
     await addMessage(user.id, thread.id, 'agent', 'chip', { icon: 'branch', conv: f.conv, fork: f.id, ...(scope ? { scope } : {}),
       text: scope ? L(`「${scope}/」 폴더를 맡은 작업본이에요 · 프로젝트 전체를 참고로 읽고 이 폴더만 고쳐요 · 끝나면 병합 요청으로 돌려줘요${asked ? ` · 부탁: 「${asked}」` : ''}`,
         `A working copy for the folder "${scope}/" · the whole project is there to read, only this folder is changed · hand it back with a merge request when done${asked ? ` · asked: "${asked}"` : ''}`)
-        : fromText ? L(`프로젝트 폴더의 지금 내용에서 시작했어요 · 포크한 지점: 「${fromText}」`, `Started from the project folder as it is now · forked at: "${fromText}"`)
-        : L('프로젝트 폴더의 지금 내용에서 시작했어요 · 끝나면 병합 요청으로 프로젝트에 합쳐요', 'Started from the project folder as it is now · merge it into the project with a merge request when done') }).catch(() => {})
+        : fromText ? L(`프로젝트 지식의 지금 내용에서 시작했어요 · 포크한 지점: 「${fromText}」`, `Started from the project knowledge as it is now · forked at: "${fromText}"`)
+        : L('프로젝트 지식의 지금 내용에서 시작했어요 · 끝나면 병합 요청으로 프로젝트에 합쳐요', 'Started from the project knowledge as it is now · merge it into the project with a merge request when done') }).catch(() => {})
     await announce(user.id, thread.id, f)
     // 프로세스 마이닝(lib/projectMining.js recordFork): the hand-over (when someone else asked for it) and the taking-on, the project's case's steps
     recordForkSoon('take', { thread, fork: f, user })
@@ -416,7 +416,7 @@ export async function discard(user, threadId, fid) {
   if (folder && v) await S.discard(folder, await S.variationById(v.id)).catch((e) => console.warn('[forks] discard variation', e.message))
   const p = await people([String(user.id)]).then((m) => m.get(String(user.id))).catch(() => null)
   await addMessage(user.id, thread.id, 'agent', 'chip', { icon: 'trash', conv: r.conv, fork: r.id,
-    text: L(`${p?.name || user.name || ''} 님이 이 작업본을 버렸어요 · 프로젝트 폴더는 그대로예요 · 대화는 남아요`, `${p?.name || user.name || ''} discarded this working copy · the project folder is as it was · the conversation stays`) }).catch(() => {})
+    text: L(`${p?.name || user.name || ''} 님이 이 작업본을 버렸어요 · 프로젝트 지식은 그대로예요 · 대화는 남아요`, `${p?.name || user.name || ''} discarded this working copy · the project knowledge is as it was · the conversation stays`) }).catch(() => {})
   await handoverEvent(r, 'discarded', user.id)
   await announce(user.id, thread.id, r)
   return viewOf(thread, r, { names: await people([String(r.user_id)]).catch(() => null) })
@@ -478,7 +478,7 @@ async function partsOf(thread, f) {
   const link = await linkOf(thread.id)
   const folder = link?.folder_id ? await S.folderById(link.folder_id) : null
   const v = folder && f.variation_id ? await S.variationById(f.variation_id) : null
-  if (!folder || !v || String(v.folder_id) !== String(folder.id)) throw fail(409, L('이 작업본의 폴더를 찾지 못했어요.', "I couldn't find this working copy's folder."), 'gone')
+  if (!folder || !v || String(v.folder_id) !== String(folder.id)) throw fail(409, L('이 작업본의 지식을 찾지 못했어요.', "I couldn't find this working copy's knowledge."), 'gone')
   return { link, folder, v }
 }
 const nameOf = async (id) => (await people([String(id)]).then((m) => m.get(String(id))).catch(() => null))?.name || ''
@@ -804,7 +804,7 @@ export async function stopMerge(user, threadId, fid) {
     if (!r) throw moved(await forkRow(thread.id, fid) || f, 'abort')
     await landRoom(user, thread, folder, v.id)
     await addMessage(user.id, thread.id, 'agent', 'chip', { icon: 'undo', conv: r.conv, fork: r.id,
-      text: L('병합을 그만두었어요 · 프로젝트 폴더는 그대로이고 병합 요청으로 돌아왔어요', 'The merge was stopped · the project folder is as it was, back to the merge request') }).catch(() => {})
+      text: L('병합을 그만두었어요 · 프로젝트 지식은 그대로이고 병합 요청으로 돌아왔어요', 'The merge was stopped · the project knowledge is as it was, back to the merge request') }).catch(() => {})
     await announce(user.id, thread.id, r)
     return viewOf(thread, r, { names: await people([String(r.user_id)]).catch(() => null) })
   }, { wait: PF.LOCK_WAIT_MS })
@@ -911,8 +911,8 @@ export async function revertOutside(user, threadId, fid) {
   const f = out.f
   if (out.files.length) {
     await addMessage(user.id, thread.id, 'agent', 'chip', { icon: 'undo', conv: f.conv, fork: f.id,
-      text: L(`맡은 폴더(「${f.scope}/」) 밖의 변경 ${out.files.length}개를 프로젝트 폴더의 내용으로 되돌렸어요 · ${fileNames(out.files.map((p) => ({ path: p })))}`,
-        `Put back ${out.files.length} change(s) outside the handed folder ("${f.scope}/") as the project folder has them · ${fileNames(out.files.map((p) => ({ path: p })))}`) }).catch(() => {})
+      text: L(`맡은 폴더(「${f.scope}/」) 밖의 변경 ${out.files.length}개를 프로젝트 지식의 내용으로 되돌렸어요 · ${fileNames(out.files.map((p) => ({ path: p })))}`,
+        `Put back ${out.files.length} change(s) outside the handed folder ("${f.scope}/") as the project knowledge has them · ${fileNames(out.files.map((p) => ({ path: p })))}`) }).catch(() => {})
     await announce(user.id, thread.id, f)
   }
   return { ...(await viewOf(thread, f, { names: await people([String(f.user_id)]).catch(() => null), folder })), reverted: out.files.length, files: out.files }

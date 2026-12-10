@@ -26,7 +26,7 @@ export function laneNames(lanes = [], { max = 4 } = {}) {
 // the folder list's badge for a folder: {kind: 'template' | 'lane', text, title} | null
 export function templateBadge(f) {
   const lanes = Array.isArray(f?.lanes) ? f.lanes : []
-  if (isTemplate(f)) return { kind: 'template', text: '템플릿', title: lanes.length ? `템플릿 · 프로세스 레인도 템플릿 폴더로 읽어요 — ${laneNames(lanes)}` : '템플릿 · 이 폴더에서 프로젝트를 시작할 수 있어요' }
+  if (isTemplate(f)) return { kind: 'template', text: '템플릿', title: lanes.length ? `템플릿 · 프로세스 레인도 템플릿 폴더로 읽어요 — ${laneNames(lanes)}` : '템플릿 · 이 지식에서 프로젝트를 시작할 수 있어요' }
   if (lanes.length && (f?.kind || 'managed') === 'managed') return { kind: 'lane', text: '레인 템플릿', title: `프로세스 레인이 템플릿 폴더로 읽어요 — ${laneNames(lanes)} · 아직 「템플릿으로 지정」 전이에요` }
   return null
 }

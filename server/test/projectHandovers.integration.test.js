@@ -327,7 +327,7 @@ test('F-PFH-I05 범위 밖 파일이 바뀐 작업본(작업실 · PC 에서 바
   const v2 = await S.variationById(f.variation_id)
   assert.equal(String(await G.show(folder.repo_path, v2.branch, 'README.md')), '# 교육 과정\n')
   assert.equal(String(await G.show(folder.repo_path, v2.branch, 'docs/01-curriculum.md')), '# 커리큘럼 v2\n', '맡은 폴더 안은 그대로')
-  assert.ok((await msgs(t.id)).some((m) => m.content.conv === f.conv && /밖의 변경 1개를 프로젝트 폴더의 내용으로 되돌렸어요/.test(m.content.text || '')))
+  assert.ok((await msgs(t.id)).some((m) => m.content.conv === f.conv && /밖의 변경 1개를 프로젝트 지식의 내용으로 되돌렸어요/.test(m.content.text || '')))
   // 되돌릴 것이 없으면 아무것도 바꾸지 않는다
   assert.equal((await call(HARAM, 'POST', `/threads/${t.id}/forks/${f.id}/revert-outside`)).body.reverted, 0)
   // 다시 요청 → 병합: 맡은 폴더의 변경만 들어간다
@@ -427,7 +427,7 @@ test('F-PFH-I10 템플릿 · 고른 공유 폴더에서 일하는 프로젝트�
     assert.equal(l.body.can.hand, false, '「이 폴더 맡기기」가 보이지 않는다')
     const r = await call(SEO, 'POST', `/threads/${t.id}/handovers`, { path: 'starter', to: TAEO.id })
     assert.equal(r.status, 409)
-    assert.match(r.body.error, /공유 폴더/)
+    assert.match(r.body.error, /지식에서 일하는 프로젝트/)
     // 템플릿으로 지정한 폴더를 쓰는 프로젝트도 같다
     await q(`update pro_folders set settings = coalesce(settings, '{}'::jsonb) || '{"template": true}'::jsonb where id=$1`, [shared.id])
     const r2 = await call(SEO, 'POST', `/threads/${t.id}/handovers`, { path: 'starter', to: TAEO.id })

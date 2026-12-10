@@ -42,13 +42,13 @@ const go = (path) => router.push(path)
 
     <div v-else-if="m.kind === 'folder' && m.folder?.file" class="file">
       <span class="fic" :class="kindOf(m.title)">{{ kindLabel[kindOf(m.title)] || 'FILE' }}</span>
-      <span class="fn">{{ m.title }}<small>{{ m.folder.name }} 폴더<template v-if="m.folder.abstract"> · {{ m.folder.abstract.slice(0, 60) }}</template></small></span>
+      <span class="fn">{{ m.title }}<small>{{ m.folder.name }} 지식<template v-if="m.folder.abstract"> · {{ m.folder.abstract.slice(0, 60) }}</template></small></span>
     </div>
 
     <div v-else-if="m.kind === 'folder' && m.folder" class="fold">
       <p class="pn">{{ m.folder.name }} <i>{{ m.folder.statusLabel }}</i></p>
       <ul><li v-for="(c, i) in m.folder.changes" :key="i"><code>{{ c.status }}</code> {{ c.path }}</li></ul>
-      <button class="chip press" @click="go(`/folders/${m.folder.slug}/v/${m.folder.variationId}`)">폴더에서 보기</button>
+      <button class="chip press" @click="go(`/folders/${m.folder.slug}/v/${m.folder.variationId}`)">지식에서 보기</button>
     </div>
 
     <div v-else-if="m.kind === 'result' && m.result" class="res">

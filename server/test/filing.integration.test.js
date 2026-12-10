@@ -293,7 +293,7 @@ test('판정 → 정리: 견적서 폴더 · 2026 하위 폴더, 카드마다 �
   assert.match(st, /하위 폴더: .*2026\(1\)/)
   assert.ok(log[0].options.some((o) => o.key === minutes.slug))
   assert.equal(log[0].options.at(-1).key, '__new')
-  assert.equal(log[1].options.at(-1).label, '폴더 맨 위')
+  assert.equal(log[1].options.at(-1).label, '지식 맨 위')
   // kept on the card: asked again, the judge is not called
   const n = log.length
   const s2 = await F.suggest(b, { shareId }, { deps: { judges: J } })
@@ -351,7 +351,7 @@ test('맞는 폴더가 없으면 새 폴더 이름을 짓고, 「만들고 정�
   const s = await F.suggest(me, { messageId: card.id }, { deps: { judges: J } })
   assert.equal(s.suggestion.folder, null)
   assert.equal(s.suggestion.newFolder.name, '거래처 계약서')
-  assert.equal(F.sayOf(s.suggestion), '새 폴더 만들기: 거래처 계약서')
+  assert.equal(F.sayOf(s.suggestion), '새 지식 만들기: 거래처 계약서')
   const done = await F.file(me, { messageId: card.id }, { newFolder: s.suggestion.newFolder.name })
   folders.push((await q('select id from pro_folders where slug=$1', [done.filed.slug]))[0].id)
   assert.equal(done.filed.made, true)

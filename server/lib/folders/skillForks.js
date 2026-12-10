@@ -61,7 +61,7 @@ export async function forkSkillNames(user) {
 
 // the person's fork of the skill — found, or made from main (two at once: the index lets one in, the other reads it) → {v, created}
 export async function forkFor(folder, user) {
-  if (folder?.kind !== 'skill') throw err(400, L('스킬 폴더가 아니에요.', "That isn't a skill folder."))
+  if (folder?.kind !== 'skill') throw err(400, L('스킬이 아니에요.', "That isn't a skill folder."))
   const have = await forkOf(folder, user.id)
   if (have) return { v: have, created: false }
   const branch = `var/u/${String(user.id).replace(/[^A-Za-z0-9]/g, '').slice(0, 8)}/fork-${crypto.randomBytes(3).toString('hex')}`
@@ -134,7 +134,7 @@ export async function turnNote(user) {
 // folder_read({folder, path, line: 'my-fork'}) — the skill folder by its slug (not the member list: a shared skill is run by everyone in the
 // company with the run role, not its members), the caller's role (runner and up), the caller's own fork, its branch → {folder, v, p, buf} | {error}
 export async function readForkFile(user, key, rel) {
-  const none = { error: L(`'${key}' 스킬 폴더를 찾지 못했어요.`, `I couldn't find the skill folder '${key}'.`) }
+  const none = { error: L(`'${key}' 스킬을 찾지 못했어요.`, `I couldn't find the skill folder '${key}'.`) }
   const folder = await S.folderBySlug(String(key || '').trim()).catch(() => null)
   if (!folder || folder.kind !== 'skill') return none
   const role = await S.roleOf(folder, user).catch(() => null)
@@ -388,7 +388,7 @@ export async function openOutput(folder, vid, user, msgId) {
   const { openFileCard } = await import('../fileCards.js')
   const where = folderOfCard(c.content)
   if (where && as === 'reviewer') {
-    if (!(await folderReadable(where.slug, user))) throw err(403, L('이 파일은 폴더에 있어요. 그 폴더를 볼 수 있는 사람만 열어요.', 'This file is in a folder. Only people who can see that folder open it.'), 'folder_locked')
+    if (!(await folderReadable(where.slug, user))) throw err(403, L('이 파일은 지식에 있어요. 그 지식을 볼 수 있는 사람만 열어요.', 'This file is in a knowledge item. Only people who can see that knowledge open it.'), 'folder_locked')
     return readFolderCard(user, c.content, where.slug)
   }
   return openFileCard({ id: String(v.holder_id) }, c.id)
@@ -399,7 +399,7 @@ async function readFolderCard(user, content, slug) {
   const rel = content.projectFile?.path || content.filing?.filed?.path
   const blob = content.filing?.filed?.blob
   const at = (await G.lsTree(folder.repo_path, folder.default_branch)).find((x) => (rel ? x.path === rel : x.sha === blob))
-  if (!at) throw err(410, L('이 파일은 폴더에 더 이상 없어요.', 'This file is no longer in the folder.'))
+  if (!at) throw err(410, L('이 파일은 지식에 더 이상 없어요.', 'This file is no longer in the knowledge.'))
   const pub = await S.publishBlob(folder, at.path, at.sha, { private: await S.privateRef(folder, folder.default_branch).catch(() => false) })
   return { name: content.name, url: pub.url, fromFolder: { slug: folder.slug, name: folder.name, path: at.path } }
 }

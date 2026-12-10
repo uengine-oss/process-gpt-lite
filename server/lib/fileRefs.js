@@ -87,7 +87,7 @@ export function projectPath(p) {
 // a shared folder's file → the reference a message keeps: {folderId, slug, folder, path, name, commit, blob, variation}
 export async function folderRef(user, it) {
   const { folder } = await S.access(it.slug, user)
-  if (folder.kind === 'skill') throw fail(400, L('스킬 폴더의 파일은 멘션하지 않아요.', "Files of a skill's folder aren't mentioned."))
+  if (folder.kind === 'skill') throw fail(400, L('스킬의 파일은 멘션하지 않아요.', "Files of a skill's folder aren't mentioned."))
   const p = S.safeRel(it.path)
   let v = null, commit = null, blob = ''
   // (only what this person may read: a variation they may see — never a project's workspace that is not theirs — and a commit they may
@@ -114,7 +114,7 @@ export async function folderRef(user, it) {
     if (at) { blob = it.blob; commit = at }
   }
   if (!blob) { commit = head; blob = head ? await S.blobAt(folder, head, p) : '' }
-  if (!blob) throw fail(404, L(`「${folder.name}」 폴더에 「${path.posix.basename(p)}」 파일이 없어요.`, `The "${folder.name}" folder has no file "${path.posix.basename(p)}".`))
+  if (!blob) throw fail(404, L(`「${folder.name}」 지식에 「${path.posix.basename(p)}」 파일이 없어요.`, `The "${folder.name}" knowledge has no file "${path.posix.basename(p)}".`))
   return { folderId: folder.id, slug: folder.slug, folder: folder.name, path: p, name: path.posix.basename(p), commit, blob, variation: v }
 }
 
@@ -191,7 +191,7 @@ export async function resolveOne(user, it) {
       return MA.resolveAtt(user, r.actionId, r.i, r.name)
     }
     const ref = await folderRef(user, { slug: r.slug, path: r.path, commit: r.commit, blob: r.blob, variation: r.variation?.id }).catch((e) => {
-      throw e.status === 403 ? fail(403, L(`「${r.folder}」 폴더 권한이 없어요.`, `You have no access to the "${r.folder}" folder.`)) : e
+      throw e.status === 403 ? fail(403, L(`「${r.folder}」 지식 권한이 없어요.`, `You have no access to the "${r.folder}" knowledge.`)) : e
     })
     return { as: 'link', name: ref.name, ref }
   }
@@ -308,10 +308,10 @@ export async function open(user, messageId, index, { latest = false } = {}) {
   // an attachment mention: its owner opens it as from the sheet, the room only once the owner shared that file (lib/mailAttachments.js)
   if (r.type === 'mailatt') return MA.openRef(user, row, r)
   const { folder, role } = await S.access(r.slug, user).catch((e) => {
-    throw e.status === 403 ? fail(403, L(`「${r.folder}」 폴더 권한이 없어요.`, `You have no access to the "${r.folder}" folder.`)) : e
+    throw e.status === 403 ? fail(403, L(`「${r.folder}」 지식 권한이 없어요.`, `You have no access to the "${r.folder}" knowledge.`)) : e
   })
   let rev = folder.default_branch, vid = null
-  const notThere = () => fail(404, L('그 파일이 지금은 폴더에 없어요.', "That file isn't in the folder any more."))
+  const notThere = () => fail(404, L('그 파일이 지금은 지식에 없어요.', "That file isn't in the knowledge any more."))
   if (r.variation?.id) {
     const v = await S.variationById(r.variation.id).catch(() => null)
     // (a project's workspace that is not the opener's: not there for them — folders/templates.js)
@@ -353,7 +353,7 @@ export async function requestAccess(user, messageId, index) {
   if (r.type === 'mail') return MM.request(user, row, r)
   if (r.type === 'mailatt') return MA.request(user, row, r)
   const folder = await S.folderById(r.folderId).catch(() => null)
-  if (!folder) throw fail(404, L('폴더를 찾지 못했어요.', "I couldn't find that folder."))
+  if (!folder) throw fail(404, L('지식을 찾지 못했어요.', "I couldn't find that knowledge."))
   if (await S.roleOf(folder, user)) return { requested: false, access: true }
   const owners = (await q(`select principal_id as id from pro_folder_members where folder_id=$1 and principal_type='user' and role='owner'`, [folder.id])).map((x) => x.id)
   // (the AI's own row names the person it answered in pgpt.by; a person's 「@AI …」 row is theirs — pgpt.ai there only marks it)
@@ -367,10 +367,10 @@ export async function requestAccess(user, messageId, index) {
     const [dup] = await q(`select 1 from notifications where tenant_id=$1 and user_id = any($2) and type='folder_access' and url=$3 and coalesce(is_checked,false)=false limit 1`, [T(), [u.id, u.email], url])
     if (!dup) {
       const owner = owners.includes(u.id)
-      const title = L(`${user.name}님이 「${folder.name}」 폴더 권한을 요청했어요`, `${user.name} asked for access to the "${folder.name}" folder`)
+      const title = L(`${user.name}님이 「${folder.name}」 지식 권한을 요청했어요`, `${user.name} asked for access to the "${folder.name}" knowledge`)
       const text = owner
-        ? L(`메신저에서 멘션된 「${r.name}」을(를) 열려고 해요. 폴더의 「공유」에서 구성원으로 추가할 수 있어요.`, `They want to open "${r.name}", mentioned in a message. Add them in the folder's Share.`)
-        : L(`내가 멘션한 「${r.name}」을(를) 열려고 해요. 폴더 소유자에게도 알렸어요.`, `They want to open "${r.name}", which you mentioned. The folder's owners were told too.`)
+        ? L(`메신저에서 멘션된 「${r.name}」을(를) 열려고 해요. 지식의 「공유」에서 구성원으로 추가할 수 있어요.`, `They want to open "${r.name}", mentioned in a message. Add them in the knowledge's Share.`)
+        : L(`내가 멘션한 「${r.name}」을(를) 열려고 해요. 지식 소유자에게도 알렸어요.`, `They want to open "${r.name}", which you mentioned. The knowledge's owners were told too.`)
       await q(`insert into notifications(id,user_id,title,type,description,url,from_user_id,tenant_id) values (gen_random_uuid(),$1,$2,'folder_access',$3,$4,$5,$6)`,
         [u.id, title.slice(0, 200), text, url, user.email || user.id, T()])
       emit(u.id, 'notifications', {})
@@ -379,7 +379,7 @@ export async function requestAccess(user, messageId, index) {
   }
   // (a notice to myself marks the request as made, also when nobody else could be told)
   if (!sent.length) await q(`insert into notifications(id,user_id,title,type,description,url,from_user_id,tenant_id,is_checked) values (gen_random_uuid(),$1,$2,'folder_access',$3,$4,$5,$6,true)`,
-    [user.id, L(`「${folder.name}」 폴더 권한 요청`, `Access request for "${folder.name}"`), '', url, user.email || user.id, T()])
+    [user.id, L(`「${folder.name}」 지식 권한 요청`, `Access request for "${folder.name}"`), '', url, user.email || user.id, T()])
   return { requested: true, to: sent }
 }
 
@@ -431,13 +431,13 @@ export async function turnRefs(user, list, { copies = false, deps = {} } = {}) {
         const folder = await S.folderById(r.folderId)
         const main = await S.blobAt(folder, folder.default_branch, r.path)
         if (main === r.blob && !r.variation && !copies) {
-          lines.push(L(`- 공유 폴더 「${r.folder}」의 「${r.path}」 — folder_read 도구(folder: '${r.slug}', path: '${r.path}')로 읽으세요`,
-            `- "${r.path}" in the shared folder "${r.folder}" — read it with the folder_read tool (folder: '${r.slug}', path: '${r.path}')`))
+          lines.push(L(`- 지식 「${r.folder}」의 「${r.path}」 — folder_read 도구(folder: '${r.slug}', path: '${r.path}')로 읽으세요`,
+            `- "${r.path}" in the knowledge "${r.folder}" — read it with the folder_read tool (folder: '${r.slug}', path: '${r.path}')`))
         } else {
           const pub = await publishBlob(folder, r.path, r.blob, { private: r.variation?.id ? await S.privateRef(folder, r.variation.id) : await S.privateRef(folder, r.commit) })
           const which = r.variation ? L(`반영 전 변형 「${r.variation.title}」의 판`, `the version in the unmerged variation "${r.variation.title}"`)
             : main === r.blob ? L('지금의 판(main)', 'its current version (main)') : L(`멘션한 때의 판(${String(r.commit).slice(0, 7)})`, `the version at the mention (${String(r.commit).slice(0, 7)})`)
-          lines.push(L(`- 공유 폴더 「${r.folder}」의 「${r.path}」, ${which} — 이 사본을 읽으세요: ${pub.url}`, `- "${r.path}" in the shared folder "${r.folder}", ${which} — read this copy: ${pub.url}`))
+          lines.push(L(`- 지식 「${r.folder}」의 「${r.path}」, ${which} — 이 사본을 읽으세요: ${pub.url}`, `- "${r.path}" in the knowledge "${r.folder}", ${which} — read this copy: ${pub.url}`))
         }
         shown.push({ as: 'link', name: r.name, folder: r.folder, slug: r.slug, path: r.path, commit: r.commit, variation: r.variation })
       } else {
@@ -485,18 +485,18 @@ export async function dropInto(user, slug, list, { dir = '' } = {}) {
   const F = await import('./folders/filing.js')
   // (the folder first: a folder I only read takes nothing — said once, not per file)
   const target = await S.folderBySlug(String(slug || ''))
-  if (!target || target.kind === 'skill') throw fail(404, L('폴더를 찾지 못했어요.', "I couldn't find that folder."))
+  if (!target || target.kind === 'skill') throw fail(404, L('지식을 찾지 못했어요.', "I couldn't find that knowledge."))
   const role = await S.roleOf(target, user)
   // (a project's own folder is no folder at all to anyone not of the project — folders/service.js access)
-  if (!role && S.projectOf(target)) throw fail(404, L('폴더를 찾지 못했어요.', "I couldn't find that folder."))
-  if (!role || S.RANK[role] < S.RANK.editor) throw fail(403, L(`「${target.name}」 폴더에 넣으려면 편집 권한이 필요해요.`, `You need edit rights to put files into the "${target.name}" folder.`))
-  if (target.kind !== 'managed') throw fail(400, L('연결형 폴더에는 넣을 수 없어요.', "Files can't be put into a linked folder."))
+  if (!role && S.projectOf(target)) throw fail(404, L('지식을 찾지 못했어요.', "I couldn't find that knowledge."))
+  if (!role || S.RANK[role] < S.RANK.editor) throw fail(403, L(`「${target.name}」 지식에 넣으려면 편집 권한이 필요해요.`, `You need edit rights to put files into the "${target.name}" knowledge.`))
+  if (target.kind !== 'managed') throw fail(400, L('연결형 지식에는 넣을 수 없어요.', "Files can't be put into a linked knowledge."))
   const out = []
   for (const it of normItems(list)) {
     try {
       let ref
-      if (it.src === 'mail') throw fail(400, L('메일은 폴더에 넣지 않아요 — 메일 시트의 「폴더에 정리」로 첨부를 넣어요.', "A mail doesn't go into a folder — file its attachments from the mail sheet."))
-      if (it.src === 'mailatt') throw fail(400, L('메일 첨부는 메일 시트의 「폴더에 정리」로 넣어요.', "A mail's attachment is filed from the mail sheet."))
+      if (it.src === 'mail') throw fail(400, L('메일은 지식에 넣지 않아요 — 메일 시트의 「지식에 정리」로 첨부를 넣어요.', "A mail doesn't go into a knowledge item — file its attachments from the mail sheet."))
+      if (it.src === 'mailatt') throw fail(400, L('메일 첨부는 메일 시트의 「지식에 정리」로 넣어요.', "A mail's attachment is filed from the mail sheet."))
       if (it.src === 'folder') ref = { folderFile: it }
       else if (it.src === 'ref') {
         const { r } = await roomRef(user, it.messageId, it.index)
@@ -510,7 +510,7 @@ export async function dropInto(user, slug, list, { dir = '' } = {}) {
           : { messageId: x.cardId }
       }
       // a file of this folder itself (its own row, a project's variation of it — that one is merged with 「반영」, not copied in)
-      if (ref.folderFile && ref.folderFile.slug === target.slug) throw fail(409, ref.folderFile.variation ? L('이 폴더의 변형에 있는 파일이에요. 변형은 「반영」으로 넣어요.', "This file is in a variation of this folder. A variation goes in with Merge.") : L('이미 이 폴더의 파일이에요.', 'This file is already in this folder.'))
+      if (ref.folderFile && ref.folderFile.slug === target.slug) throw fail(409, ref.folderFile.variation ? L('이 지식의 변형에 있는 파일이에요. 변형은 「반영」으로 넣어요.', "This file is in a variation of this knowledge. A variation goes in with Merge.") : L('이미 이 지식의 파일이에요.', 'This file is already in this knowledge.'))
       const v = await F.file(user, ref, { slug, sub: dir, by: 'drop' })
       out.push({ ok: true, name: v.name, filed: v.filed })
     } catch (e) {

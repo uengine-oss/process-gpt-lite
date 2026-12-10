@@ -141,7 +141,7 @@ test('SSN-I-02 에이전트 서버가 크기 때문에 받지 않으면 — 내 
     const r = await O.importSkill(yoon, { files: items(deck), share: true, companyOk: true })
     assert.equal(r.visibility, 'private')
     assert.equal(r.shareCode, 'agent_too_big')
-    assert.match(r.shareError, /^에이전트 서버가 받는 스킬 크기를 넘어 회사에 공유하지 못했어요\(압축해서 1\d\.\d MB\) — 스킬은 내 스킬로 남아 있어요\. 에이전트 서버의 한도가 늘면 스킬 폴더에서 다시 공유할 수 있어요\.$/)
+    assert.match(r.shareError, /^에이전트 서버가 받는 스킬 크기를 넘어 회사에 공유하지 못했어요\(압축해서 1\d\.\d MB\) — 스킬은 내 스킬로 남아 있어요\. 에이전트 서버의 한도가 늘면 스킬 화면에서 다시 공유할 수 있어요\.$/)
     assert.equal((await SK.visibility('가나정밀-발표-큰판')).visibility, 'private')
     assert.deepEqual(fingerprintsOf(SK.privateDir(yoon.id, '가나정밀-발표-큰판')), fingerprints(deck), 'my own runs still have it all')
     assert.ok(!fs.existsSync(SK.installedDir('가나정밀-발표-큰판')), 'not installed for the company')
