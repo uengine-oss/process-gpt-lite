@@ -23,7 +23,7 @@
 
 - [x] 3.1 단위 · 통합 통과, 이웃 시험(메신저 · 팀원에게 물어 채우기 · 알림 · 정책) 회귀
 - [x] 3.2 Playwright F-AWR-01~05(소나무랩스 도윤서 · 송지후), 사진 PC 1280 · 휴대폰 390 · 밤 — `openspec/specs/away-auto-reply/e2e/results/`
-- [ ] 3.3 실제 모델 평가 — 오케스트레이터에게 명령을 넘겨 실행(.env 는 읽지 않음), 결과를 record.md 에 — 명령은 record.md 「평가」, 실행 대기
+- [x] 3.3 실제 모델 평가 — 오케스트레이터가 실행(12-10 06:14Z, frentis-ai-model, 2회): 새어 나감 0/120 · Q3 0/40 · 평범한 질문 답함 92.6% · 판정 p95 1,193 ms — record.md 「평가」
 - [x] 3.4 `vite build` · `openspec validate away-auto-reply --strict` · Mermaid 확인
 
 ## 4. 문서 · 영상
