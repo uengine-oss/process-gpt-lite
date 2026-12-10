@@ -4733,3 +4733,29 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run slc -- npx playwright test --proje
 | 실제 사이트(NotebookLM)에서의 예약 실행 · 실제 2단계 인증 | — | — | — | ✗ |
 
 12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 16/16 · DB 6/6 · 통합 3/3 · F-SLC-01~06 6/6 · `vite build` 통과. 이웃 화면 시험 agent-browser 20/20 · browser-intent 13/13 · guardrails 4/4 · agenda-reminders 10/10 · browser-vault-wall 4/4 · schedules 2/2(1 건너뜀) 통과. vault-connectors 3개는 이 작업 트리로 띄운 BFF 에서 보관함 주소가 사람 id 를 받지 못해 실패한다(이 변경이 고치지 않은 곳).
+
+### 172. 검색 결과를 누르면 해당 메시지로 이동 — 메시지가 있는 곳을 열어 화면 가운데로 가져와 강조하고, 찾기 띠(「N개 중 k」 · ↑ ↓ · 닫기)로 메시지 사이를 이동하며, 휴대폰 자판이 결과를 가리지 않는다 (스펙 `chat-search` 새 기능, 변경 `openspec/changes/search-result-jump`(ADR `design.md`))
+
+근거: 2026-12-10 10:38 휴대폰 녹화 — 상단 검색에 「초밥」을 입력하고 결과(채팅 메시지 세 건)를 누르면 채팅 맨 아래(모닝 브리프)로 돌아갈 뿐 해당 메시지가 보이지 않았고, 자판이 결과를 가렸다. 사용자: 「선택을 하면 거기에 필터링이 되서 나와야 하는데 … 그쪽을 심지어 보이지 않아」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB)에서 실행하며, 모델 · 에이전트는 호출하지 않는다(메시지는 DB에 직접 넣는다). 회사 · 사람 · 가게는 가상의 대상이다(가나정밀 · 윤가람 · 가나초밥). 167~171은 함께 진행 중인 다른 변경에서 사용할 수 있도록 비워 두었다.
+
+```bash
+cd server && node --test test/searchJump.test.js                                                     # SRJ-U-01~05 (DB · 모델 없음)
+cd server && node --test --test-concurrency=1 test/searchJump.integration.test.js                    # SRJ-I-01~02 (개발 DB)
+cd e2e && ~/.claude/tools/lite/reclock.sh run srj -- npx playwright test --project=feature tests/feature/search-result-jump.spec.js --workers=1   # F-SRJ-00~07 (자체 스택 8941~ · 5341~)
+# 고치기 전 코드와 비교: origin/main 코드에서 SRJ_LABEL=before 로 F-SRJ-00 — results/srj-00-before.txt · f-srj-00-before-1280.png
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 결과를 누르면 해당 메시지가 화면 가운데에 강조되어 보임 — 아주 오래된 메시지(65일 전)도 동일(수정 전: 맨 아래 유지, 강조 없음) | 녹화 12-10 | F-SRJ-00 · F-SRJ-01 | feature | ✅ |
+| 찾기 띠 「3개 중 1」(최신이 1) · ↑ 더 오래된 메시지 · ↓ 더 새로운 메시지 · 끝에서 비활성화 · 메시지 안 낱말 표시 · 검색 창을 다시 열면 해당 검색어 입력 · Esc · × | 녹화 12-10 「필터링」 · 위임 판단 | F-SRJ-01 · F-SRJ-03 · SRJ-U-03 | feature · 단위 | ✅ |
+| 휴대폰: 검색 창은 위쪽 · 자판이 올라와도 결과는 보이는 높이 안에 배치 · 「이동」을 누르면 자판이 내려감 · 결과를 선택하면 자판이 내려감 · 홈 탭에서 검색해도 채팅으로 이동 | 녹화 12-10 | F-SRJ-02 | feature | ✅ |
+| 다른 방: 프로젝트 주제의 메시지 → 해당 주제 · 프로세스 건의 메시지 → 해당 건 화면 · 다른 방으로 이동하면 띠가 사라짐 · 휴대폰 | 브리프 할 일 4 | F-SRJ-04 · SRJ-U-01 | feature · 단위 | ✅ |
+| 같은 결과 두 번 선택 · 화면이 늦게 받은 메시지(방 다시 읽기) · 주제 화면에 없는 프로젝트 메시지 → 프로젝트 전체(띠 유지) · 삭제된 메시지 → 「그 메시지를 찾지 못했어요 …」 | 스펙 | F-SRJ-05 · SRJ-U-04 | feature · 단위 | ✅ |
+| 결과 줄: 메시지 위치(채팅 · 대화 제목 · 프로젝트 · 프로세스 건) · 찾은 낱말 주변 · 「찾은 메시지가 없어요」 · 검색 실패 안내 | 스펙 | F-SRJ-06 · SRJ-U-02 | feature · 단위 | ✅ |
+| 검색 범위: 화면이 있는 방(채팅 · 내 프로젝트 · 내 프로세스 건)의 대화 줄만 — 메신저 도우미 방 · 파일 방 · 계획 줄 · 휴지통 · 다른 사람의 방은 제외하고, 건 번호 `inst`를 함께 반환, `%` · `_`는 글자 그대로 검색 | 수정 전 결과 7건 중 2건은 이동할 곳이 없었음 | SRJ-I-01 · 02 · F-SRJ-06 | 통합 · feature | ✅ |
+| 영어 화면: 「1 of 3」 · 단추 이름 · 메시지 위치 | 스펙 | F-SRJ-07 · SRJ-U-05 | feature · 단위 | ✅ |
+| 실제 안드로이드 Chrome 자판(visual viewport) — 시험에서는 보이는 높이를 420px로 줄여 재현 | — | — | — | ✗ |
+| 메신저 방 · 1:1 · 파일 · 지식 · 사람 검색 | 범위 밖 | — | — | ✗ |
+
+12-10 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 5/5 · 통합 2/2 · F-SRJ-00~07 8/8 · `vite build` 통과. 수정 전 코드(origin/main `aea5e41f`)에서 F-SRJ-00은 실패했다(결과를 눌러도 주소 `/chat` · 목록 맨 아래 유지 · 강조 없음 — `srj-00-before.txt`). 관련 시험: 단위 · 통합 93/93(convOf · projectTopics · fileGroups · i18n-dictionary · topBarFit · appWindow · roomTrash 통합 · conversationMove 통합 포함), Playwright guardrails 4/4(F-GR-03 `?m=` 링크), project-milestones F-PMS-06~10 5/5(F-PMS-07 날짜 → 해당 메시지). F-PMS-01은 오늘부터 22일 뒤가 2027년이라 날짜 표시에 연도가 붙어 실패한다(이 변경에서 수정하지 않은 부분).
