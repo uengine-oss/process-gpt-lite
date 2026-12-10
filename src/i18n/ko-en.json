@@ -4754,7 +4754,24 @@
   "거둠": "Withdrawn",
   "묻는 중": "Asking",
   "무효": "No longer valid",
-  "회사 프로세스 지도를 연결하면 반복 업무를 찾아 드려요.": "Connect the company process map and recurring work will be found for you."
+  "회사 프로세스 지도를 연결하면 반복 업무를 찾아 드려요.": "Connect the company process map and recurring work will be found for you.",
+  "이렇게 할까요?": "Shall I go this way?",
+  "먼저 물어볼까요?": "Ask them first?",
+  "준 사람에게 물어볼 것": "To ask the person who handed it over",
+  "네, 시작": "Yes, start",
+  "이대로 시작": "Start like this",
+  "＋ 단계 더하기": "+ Add a step",
+  "내 계정 · 내 에이전트로 해요": "Runs with my account and my agent",
+  "질문은 내 이름으로 준 사람과의 1:1 대화에 가요": "The questions go, in my name, to my 1:1 chat with the person who handed it over",
+  "작업하지 못했어요": "Couldn't do the work",
+  "시작했어요 — 이 하위 방에서 이어서 진행돼요": "Started — it goes on in this sub-room",
+  "끝났어요 — 결과가 이 대화에 올라왔어요": "Done — the result is in this conversation",
+  "끝났어요 — 이 변형에 담았어요": "Done — saved in this variation",
+  "끝났어요": "Done",
+  "고친 단계로": "with edited steps",
+  "이 단계 빼기": "Remove this step",
+  "답이 오면 고쳐서 시작할 수 있어요": "When they answer, you can edit the steps and start",
+  "물어봤어요": "Asked"
  },
  "patterns": [
   [
@@ -10756,6 +10773,18 @@
   [
    "스킬로 등록 · {0} · 파일 {1}개 · {2}",
    "Register as skill · {0} · {1} files · {2}"
+  ],
+  [
+   "{0} 님이 넘긴 일",
+   "Handed over by {0}"
+  ],
+  [
+   "물어봤어요 · {0}",
+   "Asked · {0}"
+  ],
+  [
+   "단계 {0}",
+   "Step {0}"
   ]
  ],
  "context": [
