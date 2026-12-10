@@ -1123,15 +1123,17 @@ export async function keptZip(folder, v, id, { me = null, role = null, check = f
 // is (a format already compressed)}] — the kept files' zip above and a view's files (lib/artifactsZip.js, change artifacts-download-all): one
 // count of zips at once (PRO_KEPT_ZIPS_AT_ONCE — 409 busy past it). The zip counts from here until it is over — read to the end, failed, or
 // given up by the one downloading it — and its files are closed then (onClose too); nothing is made before it is read.
-export async function zipOut(files, { onClose = null } = {}) {
-  if (zipping >= zipsAtOnce()) throw zipsBusy()
-  zipping++
+// slot: a place already taken (takeZipSlot — a download job holds one from its first file read to its zip written); the zip gives it back
+// when it is over, as its own
+export async function zipOut(files, { onClose = null, slot = null } = {}) {
+  const free = slot || takeZipSlot()
+  if (!free) throw zipsBusy()
   let zip, streams
   try {
     const JSZip = (await import('jszip')).default
     zip = new JSZip()
     streams = files.map((f) => { const s = f.open(); zip.file(f.rel, s, f.store ? { compression: 'STORE' } : {}); return s })
-  } catch (e) { zipping--; onClose?.(); throw e }
+  } catch (e) { free(); onClose?.(); throw e }
   let inner = null
   const out = new Readable({
     read() {
@@ -1142,7 +1144,7 @@ export async function zipOut(files, { onClose = null } = {}) {
       inner.on('error', (e) => out.destroy(e))
     },
     destroy(e, cb) {
-      zipping--
+      free()
       onClose?.()
       inner?.pause()
       for (const f of streams) f.destroy()
@@ -1155,6 +1157,14 @@ export async function zipOut(files, { onClose = null } = {}) {
 // zips at once on this server now
 export const zipLimits = () => ({ fileMb: keptFileMaxMb(), allMb: keptZipMaxMb(), filesMax: keptZipMaxFiles() })
 export const zipsFull = () => zipping >= zipsAtOnce()
+// one place of the zips made at once on this server, or null when they are all taken → give it back by calling it (once is enough —
+// a second call does nothing)
+export function takeZipSlot() {
+  if (zipping >= zipsAtOnce()) return null
+  zipping++
+  let back = false
+  return () => { if (back) return; back = true; zipping-- }
+}
 export { zipsBusy, lazyFile, mbText }
 let timer = null
 // (the second argument is kept for the callers of P0 — every sweep is the same now: a process that stopped is told by its silence)

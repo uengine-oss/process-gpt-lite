@@ -341,3 +341,30 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run popup-taller -- env RT_WORKERS=1 n
 시험하지 않은 사항:
 - 실제 태블릿 기기(안드로이드 Chrome · iPad Safari)의 화면 자판 — 창 높이를 바꾸는 것(F-APT-05)과 보이는 영역의 위 끝 계산(APT-U-03)으로만 확인했다.
 - 설치한 앱 · 데스크톱 앱의 실제 창 단추와 창 끌기 — `<html>` 표시와 CSS 변수로 흉내 내고, 끌기 영역은 계산된 스타일(`no-drag`)만 확인했다.
+
+## 「모두 내려받기」 큰 묶음 — 서버가 임시 zip 을 만들고 브라우저가 서명 주소로 받는다 (2026-12-10, 변경 `download-all-large-fix`)
+
+```bash
+cd server && node --test test/artifactsZipJobs.test.js                                                  # DLF-U-01~08 · DLF-I-01 (개발 DB · 로컬 저장소 · HTTP)
+cd e2e && ~/.claude/tools/lite/reclock.sh run dlf -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/download-all-large-fix.spec.js   # F-DLF-00~04 (자체 스택)
+```
+
+자체 스택(`e2e/lib/localStack.js`, 회사 `download-all-large-fix`)에 가짜 모델과 가짜 deepagents를 붙인다. 가짜 에이전트는 「가나정밀 교육 자료 만들어 줘」를 받으면 프로젝트 폴더에 문서 · 그림 · 자막 56개(폴더 여러 개)와 동영상 셋(무작위 바이트 45 · 45 · 44 MB)을 만들고 — 운영 사진의 「산출물 59개 · 동영상 셋」과 같은 규모 — 「영상 더 만들어」를 받으면 동영상 넷(각 45 MB)을 더한다(63개 · 314 MB). 받은 zip 은 시험이 풀어 파일마다 SHA-256 과 UTF-8 이름 표시를 확인한다. 페이지 메모리는 CDP `Runtime.getHeapUsage`(힙 + 배열 버퍼)로 잰다. 등장하는 사람과 회사는 가상이다(윤가람 · 정하윤 · 문태오, 가나정밀).
+
+| 스펙 시나리오 | 시험 |
+|---|---|
+| 태블릿에서 동영상이 든 59개를 받는 도중 탭이 멈춰도 받아진다 | F-DLF-00 |
+| 받는 도중 파일 하나가 사라져도 나머지는 받아진다 | F-DLF-01 · DLF-U-04 · DLF-I-01 |
+| 휴대폰에서 수백 MB 를 받는다 | F-DLF-02 |
+| 태블릿 · PC 에서 진행과 결과가 읽힌다 | F-DLF-03 |
+| 서명 주소는 그 zip 하나만, 잠깐만 받는다 | F-DLF-04 · DLF-U-02 · DLF-I-01 |
+| 여러 사람이 함께 받을 때 — 줄 · 임시 자리 · 정리 | DLF-U-06 · DLF-U-07 · DLF-U-08 |
+| (수정) 권한 밖 · 읽을 수 없는 파일 · 한도 · 차례 | F-ADA-05 · 06 · 07 · DLF-U-03 · DLF-U-05 |
+
+화면 사진(`results/`): `f-dlf-00-progress-tablet-1200.png` · `f-dlf-00-after-tablet-1200.png`(멈췄다 돌아온 뒤), `f-dlf-01-gone-phone-390.png`(「1개는 읽지 못해 뺐어요 · 지난주 메모.md」), `f-dlf-02-progress-phone-390-light.png` · `-dark.png` · `f-dlf-02-done-phone-390-light.png` · `-dark.png`, `f-dlf-03-progress-tablet-1200-dark.png` · `f-dlf-03-done-tablet-1200-dark.png` · `f-dlf-03-progress-pc-1280.png` · `f-dlf-03-done-pc-1280.png`. 고치기 전: `f-dlf-00-before-progress-tablet-1200.png` · `f-dlf-01-before-stuck-phone-390.png`, 기록 `download-all-large-fix-before.txt`.
+
+시험하지 않은 사항:
+- 실제 휴대폰 · 태블릿(안드로이드 Chrome 이 백그라운드 탭을 멈추거나 내릴 때, iOS Safari 의 `<a download>`)과 데스크톱 앱(Electron `will-download`) — Chromium 의 내려받기 이벤트로만 확인했다.
+- 운영 경로(Cloudflare → process-gpt 게이트웨이 → Lite 웹 nginx)를 지나는 큰 내려받기와 이어 받기 — 설정만 읽었다(design.md 「운영 경로의 한도」).
+- 서버가 여러 대일 때 — 지금 운영은 한 대다. 묶음 상태는 그 서버의 메모리, zip 은 그 서버의 임시 폴더에 있다(design.md 「여러 사용자 · 여러 대일 때」).
+- 만료 시각이 지난 뒤의 410 은 화면 시험이 아니라 DLF-U-02 · DLF-I-01(시계를 앞당겨 정리)로 확인했다.

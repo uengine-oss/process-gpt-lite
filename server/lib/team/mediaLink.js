@@ -15,10 +15,11 @@ const STEP_S = 5 * 60
 const MAX_AHEAD_S = LINK_TTL_S + STEP_S + 60
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** the signing key: HMAC of a fixed label under the server's secret (never the secret itself) */
-export function linkKey(secret) {
+/** the signing key: HMAC of a fixed label under the server's secret (never the secret itself) — label: another use's own key (the
+ *  artifacts' zip download, lib/artifactsZipJobs.js), so an address signed for one never opens the other */
+export function linkKey(secret, label = 'pgpt-lite/team-share-media-link/v1') {
   if (!secret) throw new Error('no secret to sign media links with')
-  return crypto.createHmac('sha256', String(secret)).update('pgpt-lite/team-share-media-link/v1').digest()
+  return crypto.createHmac('sha256', String(secret)).update(label).digest()
 }
 
 const payload = ({ tenant, id, userId, exp, inline }) => ['v1', String(tenant || ''), String(id).toLowerCase(), String(userId).toLowerCase(), String(exp), inline ? '1' : '0'].join('|')
@@ -35,15 +36,16 @@ export function signLink({ key, tenant, id, userId, inline = false, now = Date.n
 export const linkPath = (id, { u, exp, sig, inline }) =>
   `/team/shares/${encodeURIComponent(id)}/raw?u=${encodeURIComponent(u)}&exp=${exp}${inline ? '&inline=1' : ''}&sig=${encodeURIComponent(sig)}`
 
-/** 'ok' | 'expired' | 'bad' — the signature first (an altered link is 'bad' whatever its expiry), compared in constant time */
-export function verifyLink({ key, tenant, id, u, exp, sig, inline = false, now = Date.now() }) {
+/** 'ok' | 'expired' | 'bad' — the signature first (an altered link is 'bad' whatever its expiry), compared in constant time;
+ *  maxAheadS: how far ahead an expiry of this use may be (another use's links last longer) */
+export function verifyLink({ key, tenant, id, u, exp, sig, inline = false, now = Date.now(), maxAheadS = MAX_AHEAD_S }) {
   const e = String(exp ?? '')
   if (!UUID.test(String(id || '')) || !UUID.test(String(u || '')) || !/^\d{1,12}$/.test(e) || !/^[A-Za-z0-9_-]{43}$/.test(String(sig || ''))) return 'bad'
   const want = mac(key, payload({ tenant, id, userId: u, exp: e, inline }))
   const got = Buffer.from(String(sig), 'base64url')
   if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return 'bad'
   const t = Math.floor(now / 1000)
-  if (Number(e) > t + MAX_AHEAD_S) return 'bad'
+  if (Number(e) > t + maxAheadS) return 'bad'
   return Number(e) <= t ? 'expired' : 'ok'
 }
 
