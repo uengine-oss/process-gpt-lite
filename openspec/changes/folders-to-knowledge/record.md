@@ -61,6 +61,15 @@
   - 머리 탭에 「폴더」만 보이는 그림: 한국어 195장 · 영어 74장(화면 글자 인식으로 찾음 — 목록은 작업자의 scratchpad `ocr/ko-folder-hits.txt` · `en-folder-hits.txt`). 후속 change knowledge-types 가 탭을 다시 바꾸므로(「지식 · 스킬 · 업무 키트 · 휴지통」) 그 뒤에 한 번에 다시 찍는다.
   - 영상(바꾸지 않음): folders uam0ffMMu7U · -tkxgbeZFAI · zQyz8Sv2NTo, template-folders enBxXMLn1Sc, workroom jDbjGIMrc5o, panel-apps sXCp1JerNYQ, robo-dlc X76vebAtr_E · YsKY5Na9BtI · JzDnkSjWzOU, local-agents f90aA9nCqwc, 영어 folders Ewe5OK2nI4U.
 
+## 영상
+
+- 데모: https://youtu.be/7bRFnksmB5M (0:59, 일부 공개). 고치기 전 코드(origin/main aea5e41f, 녹화용 작업 트리)와 고친 코드를 각각 자기 Lite 서버 · 화면 · 개발 DB 로 띄워 같은 장면을 찍었다 — 머리 탭 · 목록 · 「새 폴더 / 새 지식」 창 · 스킬 띠 · 메뉴, 그리고 영어 화면(Knowledge). 대역 없음 — AI 모델은 부르지 않는다(스킬 띠는 파일 이름으로 알아본다). 사람 · 회사는 지어낸 것(윤가람 · 가나정밀). 데모 계정 pro-rt-knowledge-a · -b(와 이름이 같은 꼴의 pro-rt-knowledge-name-a)는 녹화 뒤 개발 DB 에서 지웠다(남은 행 0).
+- 구현 설명: https://youtu.be/pmQm_9AR3UY (1:37, 일부 공개). 문제(한 낱말에 두 뜻) 슬라이드 → 바뀐 곳과 그대로인 곳 그림 → 판단 규칙 표 → 사람의 말(후보 좁히기 → 어느 지식 → 고치는 일) 그림과 실제 모델 3회 수치 → 실제 화면(F-KNW 사진) → 시험 · 시험하지 않은 것. 나레이션은 codex astra 로 다듬음(861 → 727자).
+- 원본 폴더: `pgpt-pro/demo/product/knowledge-name-demo-ko/` · `pgpt-pro/demo/explain/`(slug `knowledge-name`) · `pgpt-pro/demo/product/knowledge-name-explain-ko/`
+- 스펙 증거: `openspec/changes/folders-to-knowledge/e2e/results/knowledge-name-demo-ko-frame-01~05.jpg`(전 목록 · 전 스킬 띠 · 후 목록 · 후 스킬 띠 · 영어), 화면 시험 사진 `f-knw-*.png`
+- 녹화 중 찾은 것(고치지 않음 — 이 change 전부터): 영어 화면에서 지식 안의 하위 폴더 이름 「안내」가 「Notice」로 번역된다(번역 사전이 사람이 지은 폴더 이름까지 바꿈). 후속 후보에 적음.
+- 녹화 화면은 개발 서버(vite)로 띄웠다 — 녹화 동안 두 작업 트리의 화면 소스는 바뀌지 않았다.
+
 ## 겹침 · 병합 순서
 
 - 후속 change knowledge-types(사용자 12-10 요청 — 아직 origin/main 의 openspec/changes 에는 없음, 따로 작업 트리에서 진행): 템플릿 폴더 · 챔피언 이름(→ 업무 키트)과 탭 구성. 이 change 는 그 이름을 건드리지 않는다. **업무 키트 이름은 knowledge-types 에서.**
@@ -83,6 +92,7 @@
 - Robo-DLC 가지(process-gpt-lite-robodlc, main 에 아직 없음)의 「이 폴더의 결정 기록」 등은 이 change 밖이다 — 그 가지가 main 을 합칠 때 「지식」으로(튜토리얼은 이미 「이 지식의 결정 기록」).
 - 지식 고치기 요청의 두 판정(어느 지식 · 고치는 일)을 하나로 합치기, 고치는 말 확인 · 회의 도우미 낱말 확인을 모델 판정으로(PR #6 · skill-fork-lifecycle 후속과 함께).
 - 데스크톱 앱 새 판(설치된 옛 앱은 몇몇 자리에 「폴더」).
+- 영어 화면에서 사람이 지은 하위 폴더 · 파일 이름(「안내」)이 번역 사전으로 바뀐다(「Notice」) — 이 change 전부터. 데모 녹화에서 찾음.
 
 ## 부록 — 바꾼 문구 표
 
@@ -593,3 +603,4 @@
 | 최근에 연 폴더 | 최근에 연 지식 | src/shareTarget.js:212 | 공유 폴더 뜻 |
 | 이 작업실을 열 권한이 없어요 — 이 폴더의 편집 권한(변형은 실행 권한)이 필요해요. | 이 작업실을 열 권한이 없어요 — 이 지식의 편집 권한(변형은 실행 권한)이 필요해요. | src/views/WorkroomView.vue:99 | 공유 폴더 뜻 |
 | 이 폴더(또는 변형)의 작업실을 찾지 못했어요 — 지워졌거나 아직 작업 사본이 없어요. | 이 지식(또는 변형)의 작업실을 찾지 못했어요 — 지워졌거나 아직 작업 사본이 없어요. | src/views/WorkroomView.vue:100 | 공유 폴더 뜻 |
+- 검증 · 2026-12-10 10:51 · 단계 A+B · 통과 (verify.md)

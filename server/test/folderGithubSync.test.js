@@ -144,7 +144,7 @@ test('GS-U-02 거절된 올리기는 말로 — 보호된 브랜치 · 저장소
   x = said("remote: Permission to gana-lab/x.git denied to someone.\nfatal: unable to access 'https://github.com/gana-lab/x.git/': The requested URL returned error: 403")
   assert.equal(x.code, 'gh_no_write'); assert.match(x.message, /내 GitHub 연결에 이 저장소 쓰기 권한이 없어요/); assert.equal(x.needsToken, true)
   x = said("fatal: unable to access 'https://github.com/gana-lab/x.git/': The requested URL returned error: 403", { id: 'someone-else' })
-  assert.match(x.message, /폴더를 등록한 정하윤의 GitHub 연결에 이 저장소 쓰기 권한이 없어요/); assert.equal(x.needsToken, false)
+  assert.match(x.message, /지식을 등록한 정하윤의 GitHub 연결에 이 저장소 쓰기 권한이 없어요/); assert.equal(x.needsToken, false)
   x = said("fatal: could not read Username for 'https://github.com': terminal prompts disabled")
   assert.equal(x.code, 'gh_no_connection'); assert.match(x.message, /만료됐거나 취소됐어요/)
   x = said(' ! [remote rejected] a -> main (pre-receive hook declined)\nremote: Something only GitHub knows')
@@ -319,7 +319,7 @@ test('GS-I-05 두 쪽이 다 바뀜 — 받기는 409 「따로 바뀌었어요�
   const before = await head(f)
   gh.commit(full, 'main', { 'remote.md': 'there\n' }, 'GitHub 의 고침')
   const e = await SYNC.pull(f, owner).catch((x) => x)
-  assert.equal(e.status, 409); assert.equal(e.code, 'gh_diverged'); assert.match(e.message, /GitHub 과 이 폴더가 따로 바뀌었어요/)
+  assert.equal(e.status, 409); assert.equal(e.code, 'gh_diverged'); assert.match(e.message, /GitHub 과 이 지식이 따로 바뀌었어요/)
   assert.equal(await head(f), before)
   assert.equal(await head(f, SYNC.inRef('main')), null, 'nothing fetched')
   assert.equal(await code(SYNC.preview(f, owner, 'owner')), '409 gh_must_pull')
@@ -514,7 +514,7 @@ test('GS-I-12 등록한 사람 — 연결이 없으면 편집자에게 그렇게
   tokens.delete(owner.id)
   try {
     const e = await SYNC.pull(f, editor).catch((x) => x)
-    assert.equal(e.code, 'gh_no_connection'); assert.equal(e.relink, true); assert.match(e.message, /폴더를 등록한 정하윤의 GitHub 연결이 없어요/)
+    assert.equal(e.code, 'gh_no_connection'); assert.equal(e.relink, true); assert.match(e.message, /지식을 등록한 정하윤의 GitHub 연결이 없어요/)
   } finally { tokens.set(owner.id, WRITE) }
   // the registrant leaves the owners: nothing uses their connection any more
   await S.setMember(f, other, { type: 'user', id: owner.id, role: 'editor' })

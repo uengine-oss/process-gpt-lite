@@ -23,10 +23,10 @@
 - [x] 3.3 KNW-U-02 · 03 · 05 단위 시험(판정은 대역 — 후보 목록 · 기준 · 실패 길 · 편집 권한 없는 도구 인자)
 - [x] 3.4 (2.4 · 2.6 의 판정 지시를 고친 뒤) KNW-E-01 · KNW-E-02 판정 평가 세트(실제 모델) — 권한 · 비용 때문에 돌리지 못하면 결과 기록에 「건너뜀」과 까닭
 - [x] 3.5 F-KNW-01~05 Playwright(1280 · 390 · 밤 · 영어)
-- [ ] 3.6 이웃 시험: folders · folder-skill · zip-folder · project-room · composer-plus-menu · i18n, `vite build`
+- [x] 3.6 이웃 시험: folder-skill · zip-folder · project-panel-files-room · composer-plus-menu · header-tabs · top-tabs · folder-trash 51/51, i18n 단위, `vite build`, 서버 단위 · 통합 시험 전체(고치기 전 코드와 비교 — record.md). 공용 개발 서버(:5180 · :8787)를 쓰는 folders · english-fixes 는 돌리지 않음(포트 규칙 — 문구 기대값만 고침)
 
 ## 4. 문서 · 영상 · 마무리
 - [x] 4.1 홈페이지 Lite 튜토리얼 한 · 영(가지 publish/folders-to-knowledge) · 바꿀 그림 목록
 - [x] 4.2 CHANGELOG · e2e/README 절
-- [ ] 4.3 데모 · 구현 설명 영상(일부 공개)
+- [x] 4.3 데모 · 구현 설명 영상(일부 공개) — 7bRFnksmB5M · pmQm_9AR3UY
 - [ ] 4.4 `openspec validate --strict` · spec-check 다시 · 초안 PR → 검수 요청

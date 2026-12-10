@@ -105,7 +105,7 @@ test('k-익명: 민감 숫자 합계는 3명 미만이면 숨김, 다른 사람 
 
 test('개인정보 카드: 숨겨지는 항목과 이유', () => {
   const lines = PV.describePrivacy(def)
-  assert.ok(lines.some((l) => l.field === 'reason' && /민감 정보.*본인.*폴더 소유자/.test(l.text)))
+  assert.ok(lines.some((l) => l.field === 'reason' && /민감 정보.*본인.*지식 소유자/.test(l.text)))
   assert.ok(lines.some((l) => l.kind === 'history'))
   assert.ok(lines.some((l) => l.kind === 'tier'))
 })
