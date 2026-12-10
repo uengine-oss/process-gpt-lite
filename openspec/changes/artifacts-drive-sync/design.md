@@ -4,7 +4,7 @@
 - 결정 기록: 사용자 결정 2026-12-10(오케스트레이터가 채팅에서 물어 전달 — 사용자가 고른 보기, 사용자 원문 아님) — Q1 가 · Q2 가 · Q3 가 · Q4 가(아래 「사용자 결정」). 그 밖은 위임 판단(결정마다)
 - 스펙: `openspec/specs/project-drive-sync`(새 능력), `chat-artifacts` 「프로젝트의 산출물은 프로젝트 폴더의 파일이다」, `project-room` 「프로젝트마다 프로젝트 폴더가 하나 있다」
 - 설계 노트: 이 문서
-- PR: 없음(초안)
+- PR: uengine-oss/process-gpt-lite#268
 - 작업 보드: change `artifacts-drive-sync`
 
 ## Context

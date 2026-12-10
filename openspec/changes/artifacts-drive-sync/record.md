@@ -39,3 +39,14 @@
 - 2026-12-10 · 시험: 단위 `driveSync.test.js` 7/7, 통합 `driveSync.integration.test.js` 5/5(DS-I-01~23 — 개발 DB · 진짜 git · 가짜 구글), 이웃 시험 driveWrite · google · driveSearch 29/29 · meetingTeamFixes 7/7.
 - 검증 · 2026-12-10 13:36 · 단계 A+B · 통과 (verify.md)
 - 2026-12-10 · 화면 시험 F-ADS-01~07 6/6(자체 스택 · 가짜 구글, 사진 `openspec/specs/project-drive-sync/e2e/results/` 11장 — 직접 열어 봄: 영어 시트의 「Folders」 → 「Drive folder」, 「Archived on …」 → 「Will be archived on …」 를 고침). 이웃 회귀 folderTrash 28/28 · projectForks · projectFolder · roomTrash 29/29.
+## 영상
+
+- 데모(대역 — 구글 드라이브는 가짜 구글의 드라이브 대역이고 그 폴더 내용을 작은 시연용 화면으로 보여 줌, 모델 · 에이전트(deepagents)도 대역. Lite 서버 · 화면 · 일꾼 · 개발 DB · git · 저장소는 실제. 아카이브 유예 기간은 시연을 위해 바로 지나가게 함): https://youtu.be/K_pbybt5XVI (1:45, 일부 공개). 정하윤(가상)이 「가나정밀 설비 제안」에서 「구글 드라이브와 동기화」를 켜면 드라이브에 같은 경로의 파일 셋이 생긴다. 회의록이 들어오자 띠가 「드라이브보다 앞선 파일 1개」를 보이고, 「지금 동기화」로 맞춘다. 「지금 아카이브」 확인 창 → 「아카이브됨 · 드라이브 사본으로 열어요」, 표지 카드는 드라이브 사본(비공개 주소)으로 열린다. 서버 사본을 지운 뒤 말을 보내면 「드라이브에서 산출물을 되받는 중이에요」 다음에 답이 온다.
+  - 장면 사진: `openspec/specs/project-drive-sync/e2e/results/artifacts-drive-sync-demo-ko-frame-01~06.webp`(01 켠 뒤 · 02 앞선 파일 1개 · 03 확인 창 · 04 아카이브됨 · 05 드라이브 사본으로 연 표지 · 06 되받은 뒤 답)
+  - 데모 계정 `pro-rt-drive-sync-a@uengine.org` · `-b@uengine.org`와 회사 `drive-sync-demo`의 행은 녹화 뒤 삭제했다.
+- 구현 설명: https://youtu.be/v4ZHLnmBi6A (3:17, 일부 공개) — 요청, 사용자가 고른 네 가지, 구성 · 흐름(그림 두 장), 독립 검증에서 고친 것 · 새로 정한 것, 저장 모양(SQL 082), 실제 화면(F-ADS 사진), 시험 결과와 시험하지 않은 것, 맺음. 대역 없음(그림 · 시험 사진만).
+- 제작 파일 삭제 · 2026-12-10 13:46 · 지운 곳 8곳 · 약 101MB — `pgpt-pro/demo/product/artifacts-drive-sync-demo-ko/` · `artifacts-drive-sync-explain-ko/`, `pgpt-pro/demo/explain/`의 `diagrams/artifacts-drive-sync-ko-*.html` · `extra/artifacts-drive-sync-ko-*.png` · `narration/artifacts-drive-sync-ko/` · `preview/artifacts-drive-sync-ko/` · `out/00-artifacts-drive-sync-ko.*` · `scripts/artifacts-drive-sync-ko.json`. 업로드 뒤 두 링크 모두 oEmbed 200 을 확인했다. git 이 추적하는 시험 사진 · 장면 · 기록은 남겼다.
+
+## PR
+
+- 초안 PR [#268](https://github.com/uengine-oss/process-gpt-lite/pull/268) — 영상 · 기록을 push 한 뒤 검수 요청
