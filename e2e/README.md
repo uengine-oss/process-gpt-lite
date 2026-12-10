@@ -4679,6 +4679,35 @@ cd server && FSK_EVAL_ENV=<PRO_LLM_* 가 든 .env> node eval/skillDeps/measure.m
 
 12-09 첫 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 FSK-U-01~06 6/6 · 통합 FSK-I-01~07 7/7 · F-FSK-01~09 9/9(1.1분) · F-FSK-00(수정 전 origin/main 5ed2b6eb) 1/1 · `npx vite build` 통과. 관련 시험: 서버 `pcProposals` · `championFolders` · `folderDrop` · `folderDropUpload` · `folderTrash` · `templateFolders` · `i18n-dictionary`와 함께 137/138(`folderFindOpen` FFO-L3은 공용 node_modules에 개발 의존성 `cfb`가 없어 시작 전에 실패 — 이번 변경과 무관), Playwright folder-drop F-DR 10/10 · champion-folders F-CH 7/7 · pc-proposals F-PCP 5/5 · template-folders F-TF 7/7. 실제 모델 평가: 16가지 × 3 = 44/48(정밀도 0.89 · 재현율 1.00 · 중앙값 981 ms · p90 2.9초). 사진 · 출력: `openspec/specs/folder-skills/e2e/results/fsk-*`.
 
+### 161. 스킬의 「내 fork」 — 일하면서 다듬으면 그 사람의 fork 에 쌓이고, 다음 실행은 fork 를 쓰고, 메인에는 개선 후보로 모여 파일 단위로 반영, 결과물은 허락할 때만 (스펙 `skill-lifecycle`, 변경 `openspec/changes/skill-fork-lifecycle`(ADR `design.md`))
+
+근거: 2026-12-09 사용자 요청(change 보드 folder-as-skill 피드백) 「작업자가 작업중에 스킬에 대하여 언급하면서 다듬는 작업을 시켰다면 해당스킬은 해당작업자 전용의 Fork 가 되고, 그것이 메인 스킬에서는 일종의 개선 후보로 (PR) 자동 수집되며, 그 후보들을 취사선택하여 개선해나갈 수 있다 … 허락하는 경우에 공유되어야 할것」. 그 전에는 채팅의 스킬 고치기가 실행마다 새 변형을 만들고 그 사람의 다음 실행은 메인을 썼으며(SFL-U-13 이 지금도 그 길 — fork 기능이 꺼진 서버), 다듬으라는 말을 낱말 목록으로 먼저 걸렀다. 가짜 모델 · 가짜 deepagents 는 이 시험 파일의 것이고, 가짜 deepagents 는 BFF 의 폴더 도구(/mcp/folders · `folder_read` 의 `line: my-fork`)를 실제로 부른다. 사람 · 회사는 지어낸 가나정밀의 윤가람(작업자) · 한도윤(작성자) · 정하윤.
+
+```bash
+cd server && node --test --test-concurrency=1 test/skillForks.test.js            # SFL-U-01~09 · 11~19, F-SFL-01 · 04 · 05 의 서버 부분(개발 DB · git)
+cd server && node --test test/skillMention.test.js                                # SFL-U-10 (가짜 판정)
+cd server && node --test --test-concurrency=1 test/skillForks.integration.test.js # SFL-I-01 (개발 DB · git · 대역 deepagents)
+cd e2e && ~/.claude/tools/lite/reclock.sh run skill-fork -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/skill-fork.spec.js   # F-SFL-01~07
+cd server && SFL_EVAL_ENV=<PRO_LLM_* 가 든 .env> node eval/skillRefine/measure.mjs   # SFL-E-01 (실제 모델 — 측정 결과는 record.md)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 처음 다듬으면 내 fork(사람마다 스킬마다 하나)가 생기고 「내 fork 에 담았어요」 카드 · 메인 그대로 · 스킬 폴더 띠 「내 fork 사용 중」 | 사용자 12-09 | F-SFL-01 · SFL-U-01 | feature · 단위 | ✅ |
+| 다시 다듬으면 같은 fork 에 이어서 쌓이고, 바뀐 것이 없으면 그대로 · 동시에 만들어도 하나 · 앞 다듬기가 도는 동안은 409 fork_busy · 멈춰도 그때까지의 변경은 fork 에 | 사용자 12-09 · 검증 | SFL-U-01 · 02 · 03 · 11 | 단위 | ✅ |
+| 다음 견적에서 내 fork 가 쓰인다(작성자도 구성원도 아닌 runner 가 folder_read · line my-fork 로 읽음) · fork 실행(끝남 · 실패) 기록 · 정하윤의 턴은 메인 | 사용자 12-09 · 검증 B1-1 | F-SFL-02 · SFL-I-01 | feature · 통합 | ✅ |
+| 메인으로 돌아가기 · 내 fork 다시 쓰기 · 남의 fork 에는 403 | proposal | SFL-U-04 | 단위 | ✅ |
+| 프로세스 단계 · 마이닝(silent) · 폴더 실행 대화방에는 fork 안내가 가지 않는다 · 스킬을 지정한 예약 작업은 메인(위임 판단) | 검증 B2-3 · B4-1 | SFL-U-18 · 19 · SFL-I-01 | 단위 · 통합 | ✅ |
+| 메인이 바뀌면 fork 가 따라가고, 겹치면 같은 메인 판에 한 번 알리고 후보에 「메인과 겹침」 | proposal | SFL-U-05 | 단위 | ✅ |
+| 개선 후보: 윤가람 · 내 fork · 바뀐 파일 · 실행 2 · 끝남 1 · 실패 1, 작성자 알림은 한 번 · 옛 후보 · 원래 폴더에서(#256) 도 같은 목록 · 작성자 본인 요청은 검토자 없음 | 사용자 12-09 | F-SFL-03 · SFL-U-06 | feature · 단위 | ✅ |
+| 파일 하나만 골라 반영 → 메인에 그 파일만 · 나머지는 후보 · 「반영됐어요(파일 1개) · 나머지 1개는 후보로 남아요」 · 모두 반영되면 fork 정리 · 권한 없음 403 · 후보에 없는 파일 400 | 사용자 12-09 | F-SFL-05 · SFL-U-07 · 08 | feature · 단위 | ✅ |
+| 결과물: 요청 → 함께 보이기 → 보임 → 거두면 403 · 검토자 아님 · 실행에 없는 카드 · 비공개 카드 403 · 폴더에 든 파일은 검토자의 폴더 권한으로만(없으면 이름만) · 「지금은 안 함」 뒤 다시 요청(같은 날 두 번째 알림 없음) | 사용자 12-09 · 사용자 결정 (b) | F-SFL-04 · SFL-U-09 · 14 · 15 | feature · 단위 | ✅ |
+| 지나가며 한 언급에는 묻는 카드 → 「담기」 → 내 fork 에 담김 · 카드는 한 번만(409) · 다른 사람 404 · 쓸 수 없게 된 스킬 409 | 사용자 12-09 | F-SFL-06 · SFL-U-16 | feature · 단위 | ✅ |
+| 판정 결과에 따라 갈린다(다듬기 · 언급 · 관계없음 · 문턱 아래 · 시간 초과 · 목록 밖 · 꺼짐) | 원칙(낱말 금지) | SFL-U-10 | 단위 | ✅ |
+| 내 fork 는 인계하지 않는다(409) · 남의 fork 는 버릴 수 없다(403) · fork 기능이 꺼진 서버(git 공급자 · SQL 없음)는 지금 길 | 검증 | SFL-U-12 · 17 · 13 | 단위 | ✅ |
+| 휴대폰 390 · 밤: 개선 후보 · 내 fork 띠 · 묻는 카드가 넘치지 않는다 | brief | F-SFL-07 | feature | ✅ |
+| 실제 모델 판정의 정확도 · 지연(평가 세트 47건): 46/47 · 다듬기 놓침 0 · 무관을 다듬기로 0 · 가운데값 2,408 ms · 95번째 4,239 ms(12-10, frentis-ai-model) | 사용자 12-09 | SFL-E-01 | 측정 | ✅ |
+
 ### 162. 예약 실행도 내 계정으로 — 예약마다 로그인 동의, 되돌릴 수 없는 일은 기한 있는 승인 카드, 채팅에서 시킨 「지금 실행」은 사람이 있는 실행 (스펙 `scheduled-login-consent` · `agent-browser` · `browser-handoff` 델타, 변경 `openspec/changes/scheduled-login-consent`(ADR `design.md`))
 
 근거: 2026-12-09 휴대폰 — 「매월 1일 … NotebookLM 에서 2개월 넘은 노트를 … 백업한 뒤 삭제」 예약을 「일단 지금 바로 한번 해봐」로 돌렸더니 로그인 전 소개 화면만 보고 「공개 페이지를 읽기만 해요」, 사용자 「왜 로그인이 자동으로 안되나. 나의 vault 에 이미 로그인 정보가 다 들어있을텐데」 → 「예약마다 동의(추천)」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB)에서 실행한다. 모델 · 판정 · deepagents 는 이 파일이 띄우는 대역이고, 사이트는 지어낸 대역 「노트 서비스」(`server/test/fixtures/noteService.mjs`), 사람은 지어낸 가나정밀 윤가람이다.
@@ -4704,6 +4733,32 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run slc -- npx playwright test --proje
 | 실제 사이트(NotebookLM)에서의 예약 실행 · 실제 2단계 인증 | — | — | — | ✗ |
 
 12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 16/16 · DB 6/6 · 통합 3/3 · F-SLC-01~06 6/6 · `vite build` 통과. 이웃 화면 시험 agent-browser 20/20 · browser-intent 13/13 · guardrails 4/4 · agenda-reminders 10/10 · browser-vault-wall 4/4 · schedules 2/2(1 건너뜀) 통과. vault-connectors 3개는 이 작업 트리로 띄운 BFF 에서 보관함 주소가 사람 id 를 받지 못해 실패한다(이 변경이 고치지 않은 곳).
+
+### 163. 넘겨받은 일 — 준 사람의 글을 읽고 「이렇게 할까요?」(프로젝트 폴더 맡기기 · 공유 폴더 변형 인계 · 메모와 함께 받은 공유), 네 · 고치기 · 아니요 · 물어보기 (스펙 `handover-intent`(새 capability), 변경 `openspec/changes/handover-intent-next-steps`(ADR `design.md`))
+
+근거: 2026-12-10 사용자 「그 위임을 준 자가 뭔가 이렇게 메시지를 넣어서 주잖아. 그러면 그거를 해석을 해서 주고 있나? … 이렇게 할까요?」, 범위는 사용자가 고른 「세 곳 모두 한 번에」(오케스트레이터 설명). 그 전에는 맡기기 카드에 부탁 글과 「받기 · 거절」만 있었고(`openspec/specs/project-room/e2e/results/f-pfh-e02-card-390.png`), 받은 하위 방은 비어 있었다. 공유 메모는 낱말 규칙과 판정을 통과할 때만 팀 어시스트의 8가지 고정 종류 카드가 떴다. 가짜 모델 · 가짜 deepagents 는 이 시험 파일의 것이다(모델의 답은 글에 따라 정해 둔 것 — 실제 모델의 판정은 HIN-E-01 이 잰다). 사람 · 회사는 지어낸 가나정밀의 윤가람(준 사람) · 정하윤(받는 사람) · 한도윤.
+
+```bash
+cd server && node --test test/handoverIntent.test.js                                              # HIN-U-01~12 (가짜 모델)
+cd server && node --test --test-concurrency=1 test/handoverIntent.integration.test.js            # HIN-I-01~04 (개발 DB · 가짜 모델 · 가짜 실행)
+cd e2e && ~/.claude/tools/lite/reclock.sh run hin -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/handover-intent.spec.js   # F-HIN-01~08 (자체 스택 8840~ · 5240~)
+cd server && HIN_EVAL_ENV=<PRO_LLM_* 가 든 .env> node eval/handoverIntent/measure.mjs            # HIN-E-01 (실제 모델 — 측정 결과는 record.md)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 프로젝트: 맡긴 폴더를 「받기」 하면 하위 방에 받는 사람만의 카드(알아들은 것 · 단계 · 네/고치기/아니요) · 다른 참여자는 다시 읽어도 실시간에도 없음 | 사용자 12-10 · 검증 B1-1 | F-HIN-01 · HIN-I-01 · HIN-U-09 | feature · 통합 · 단위 | ✅ |
+| 프로젝트 「네」: 하위 방의 턴(받는 사람 · 서버가 만든 말) · 두 번 409 · 고치기(빈 단계 400) · 아니요(맡기기는 받음 그대로) · 닫힌 하위 방 409 | 사용자 12-10 | F-HIN-01~03 · HIN-I-01 · 01b | feature · 통합 | ✅ |
+| 공유: 받는 사람마다 1:1 대화방에 카드(그 사람의 대화로 따로 읽음) · 준 사람에게는 어떤 상태에서도 숨김 · 결과 줄은 모두에게 | 사용자 12-10 · 검증 A1-1 · B2-1 | F-HIN-04 · HIN-I-02 · HIN-U-11 | feature · 통합 · 단위 | ✅ |
+| 공유 메모에는 팀 어시스트 카드가 뜨지 않음(표시된 공유 줄만 건너뜀 — 대화방에 붙여 보낸 말은 그대로) · 팀 어시스트의 기존 시작/아니요 경로는 409 | brief · 검증 A1-3 · B2-1 | F-HIN-04 · HIN-I-02 | feature · 통합 | ✅ |
+| 공유 「네」 동시에 두 번 → 한 번 · 작업 지시에 알아들은 것 · 단계 · 대화 · 고치기 · 아니요 | 사용자 12-10 | F-HIN-04 · 06 · HIN-I-02 | feature · 통합 | ✅ |
+| 확신 낮음 → 「먼저 물어볼까요?」 · 「물어보기」는 준 사람과의 1:1 대화방(공유는 그 방)에 받는 사람의 말로 · 두 번 409 · 카드는 열린 채 | 사용자 12-10 | F-HIN-05 · HIN-I-01b · 02 · 03 | feature · 통합 | ✅ |
+| 폴더 인계: 변형 화면 위 카드(받는 사람만) · 「네」 → 받는 사람의 에이전트가 변형에서 · 끝나면 결과와 바뀐 파일 · 버린/다시 넘어간 변형 409 · 고치기 · 아니요 | 사용자 12-10 · 위임 판단 | F-HIN-07 · 08 · HIN-I-03 | feature · 통합 | ✅ |
+| 글 없음 → 모델을 부르지 않음 · 부탁 아님 → 카드 없음(원장에 까닭) · 읽기 실패 → 카드 없음 | 스펙 | HIN-I-01b · HIN-U-04 | 통합 · 단위 | ✅ |
+| 원장 `handover.intent`: 읽을 때마다 한 줄 · 답의 결과(yes · edit · no · ask) · 준 사람의 글 · 고친 단계의 글 · 파일 이름 없음 | brief · 스펙 | HIN-I-01 · HIN-U-05 · 06 | 통합 · 단위 | ✅ |
+| 상한: 준 사람별 · 회사별 한 시간 읽기 수 · 꺼짐 | 검증 A3-1 | HIN-I-04 | 통합 | ✅ |
+| 휴대폰 390 · 밤: 카드 · 고치기 입력 칸이 화면 안 | brief | F-HIN-02 · 05 · 08 | feature | ✅ |
+| 실제 모델 판정의 정확도 · 지연(가상 사례 22건: 분명함 · 짧음 · 애매함 · 부탁 아님 · 영어 · 글 안의 지시) | brief | HIN-E-01 | 측정 | ⏳ 오케스트레이터 실행 대기 |
 
 ### 164. 지우기는 처음 한 번만 묻는다 — 의도가 분명하거나 같은 범위를 한 번 승인했으면 묻지 않음(예약 실행 포함) · 확인 창 이중 카드 · 모델 approve · 예전 예약 로그인 · 「지금 실행」 (스펙 `agent-browser` · `scheduled-login-consent` · `guardrails` · `scheduled-task-run-and-telegram` 델타, 변경 `openspec/changes/delete-intent-approve-once`(ADR `design.md`), 결정 D-1210-01)
 

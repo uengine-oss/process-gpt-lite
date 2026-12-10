@@ -1,0 +1,11 @@
+{
+  "enabled": true,
+  "maxSkills": 24,
+  "textChars": 1500,
+  "minSkill": 0.6,
+  "minKind": 0.7,
+  "timeoutMs": 4000,
+  "waitMs": 6000,
+  "maxForksInTurn": 10,
+  "maxRuns": 20
+}

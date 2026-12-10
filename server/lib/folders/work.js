@@ -23,6 +23,8 @@ import * as SE from './seats.js'
 import { changeCard, catalog } from './indexer.js'
 import { RULES, rules } from './runner.js'
 import * as SK from './skills.js'
+// a skill refined in chat goes to the person's fork of it (change skill-fork-lifecycle) where that is on
+import * as SF from './skillForks.js'
 import { L, asUser, withLang, langOf } from '../lang.js'
 import { pushRoomDir, pullRoomChanges } from '../roomStore.js'
 import { projectStepFolders } from './threadFolders.js'
@@ -36,14 +38,20 @@ const EDIT_EN = /\b(fix|edit|revise|update|change|add|insert|remove|delete|write
 // What the agent changes here is a proposal (the variation), not the original: the folder's owner
 // reviews it and merges it. Saying "삭제했어요" made people think the file was already gone.
 export const CHANGE_TALK = "끝나면 무엇을 바꿨는지 해요체로 짧게 알려 주세요. 여기서 바꾼 것은 원본이 아니라 변경안에 담기고, 폴더 주인이 검토해 반영해야 원본에 들어가요. 그래서 '삭제했어요', '수정했어요'처럼 이미 끝난 일로 말하지 말고 '○○ 파일 삭제를 요청했어요', '○○ 수정을 요청했어요'처럼 요청으로 말하고, 반영 전까지 원본은 그대로라고 덧붙여 주세요."
+// a fork's run: what changes goes into the person's own fork (their next runs follow it), not into the skill — its main changes when the
+// skill's reviewers merge it
+export const FORK_TALK = "끝나면 무엇을 바꿨는지 해요체로 짧게 알려 주세요. 여기서 바꾼 것은 스킬의 원본이 아니라 이 사람의 내 fork 에 담겨요. 이 사람의 다음 실행부터 내 fork 를 쓰고, 원본(메인)은 스킬 주인이 검토해 반영할 때까지 그대로예요. 그래서 '원본을 고쳤어요'처럼 말하지 말고 '내 fork 에 ○○를 담았어요'처럼 말해 주세요."
+export const FORK_TALK_EN = "When you are done, say briefly in English what you changed. What you change here goes into this person's own fork of the skill, not into the skill itself: their next runs use the fork, and the skill's main stays as it is until its owner reviews and merges it. So do not say \"I changed the skill\" — say \"I put … into your fork\"."
 export const CHANGE_TALK_EN = "When you are done, say briefly in English what you changed. What you change here goes into a proposal, not the original: the folder's owner reviews it and merges it. So do not say \"I deleted\" or \"I updated\" as if it were done — say \"I requested deleting …\", \"I requested an update to …\", and add that the original stays as it is until it is merged."
 const words = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').split(' ').filter((w) => w.length >= 2)
 
 // the folder a chat request is about, if it asks for a change in one
-export async function folderFor(user, text) {
+// skills: whether a skill named in the words is looked for here — only where the fork feature is off (skillForks.js ready); where it is on the
+// model reads whether the words refine a skill (lib/skillMention.js, lib/agent.js) and this reads managed folders only
+export async function folderFor(user, text, { skills = true } = {}) {
   if (!EDIT.test(text) && !EDIT_EN.test(text)) return null
   // "○○ 스킬 이렇게 고쳐줘": the skill's folder (made from its files the first time)
-  if (/스킬|skill/i.test(text)) {
+  if (skills && /스킬|skill/i.test(text)) {
     const norm = (x) => String(x).toLowerCase().replace(/[-_\s]+/g, '')
     const said = norm(text)
     const hit = (await SK.listSkills(user)).filter((k) => said.includes(norm(k.name))).sort((a, b) => b.name.length - a.name.length)[0]
@@ -84,17 +92,36 @@ export async function isFolderRoom(conversationId) {
 // the folder whose variation that run room works on (its id), or null
 export async function folderOfRoom(conversationId) {
   if (!conversationId) return null
-  const [r] = await q(`select folder_id from pro_folder_variations where source->>'room_id' = $1 limit 1`, [String(conversationId)])
+  // (a fork's earlier run rooms too: one fork is refined in many rooms — source.rooms)
+  const [r] = await q(`select folder_id from pro_folder_variations where source->>'room_id' = $1 or coalesce(source->'rooms', '[]'::jsonb) ? $1 limit 1`, [String(conversationId)])
   return r?.folder_id || null
 }
 
 // prepare the variation and the instruction; `finish` commits after the agent's turn
+// A skill (where the fork feature is on — skillForks.js ready): the person's fork of it, made the first time and added to after — never a new
+// variation per run. Main comes into it first; refining it again uses it again (「메인으로 돌아가기」 undone). Its working copy is one place's
+// (folders/seats.js): a run of it still going refuses this one (code fork_busy — the chat says so).
 export async function startChatWork({ user, folder, text, threadId }) {
   const room = crypto.randomUUID()
-  const v = await S.createVariation(folder, {
-    title: text.replace(/\s+/g, ' ').slice(0, 40), kind: 'chat', holder: { type: 'user', id: user.id, name: user.name },
-    source: { label: L(`${user.name} 님의 채팅 요청`, `Chat request from ${user.name}`), room_id: room, thread_id: threadId, engine: 'deepagents', request: text.slice(0, 500) }, createdBy: user.id,
-  })
+  let v, fork = null
+  if (folder.kind === 'skill' && await SF.ready()) {
+    const got = await SF.forkFor(folder, user)
+    if (!got.created) await SF.syncMain(folder, got.v).catch((e) => console.warn('[skill-forks] sync before a run', e.message))
+    await q(`update pro_folder_variations set source = source || jsonb_build_object('use', true, 'room_id', $2::text, 'thread_id', $3::text, 'request', $4::text, 'engine', 'deepagents')
+               || jsonb_build_object('rooms', coalesce((select jsonb_agg(x order by n) from (select x, n from jsonb_array_elements(coalesce(source->'rooms','[]'::jsonb)) with ordinality e(x, n)
+                    order by n desc limit 19) s), '[]'::jsonb) || to_jsonb($2::text)), updated_at=now() where id=$1`, [got.v.id, room, threadId ? String(threadId) : null, text.slice(0, 500)])
+    v = await S.variationById(got.v.id)
+    fork = { created: got.created, before: await G.head(folder.repo_path, `refs/heads/${v.branch}`) }
+    // (another refinement of it still running — a server agent run holds its working copy: not taken over, this one is refused; the seats'
+    // own rule would move the copy to the newer run of the same person — right for a project's turns, not for a fork two rooms refine at once)
+    const seat = await SE.seatOf(v.id).catch(() => null)
+    if (seat && seat.place === 'server' && seat.run === 'agent') throw Object.assign(new Error(L('내 fork 에서 다른 다듬기가 진행 중이에요 — 끝난 뒤에 다시 보내 주세요.', 'Another refinement is running on your fork — please send it again when it is done.')), { status: 409, code: 'fork_busy' })
+  } else {
+    v = await S.createVariation(folder, {
+      title: text.replace(/\s+/g, ' ').slice(0, 40), kind: 'chat', holder: { type: 'user', id: user.id, name: user.name },
+      source: { label: L(`${user.name} 님의 채팅 요청`, `Chat request from ${user.name}`), room_id: room, thread_id: threadId, engine: 'deepagents', request: text.slice(0, 500) }, createdBy: user.id,
+    })
+  }
   const dir = S.runCheckoutDir(room, folder)
   // (the run — a 'chat' of this room — has the new variation's working copy until it ends — folders/seats.js; a seed upload that fails
   // gives it back)
@@ -102,10 +129,25 @@ export async function startChatWork({ user, folder, text, threadId }) {
   const run = await SE.withRun(folder, v, { user, work: 'chat', ref: room, dir }, async () => {
     // the agent may run on another pod, with no disk in common: it gets the files from storage
     seeded = await pushRoomDir(dir, S.runCheckoutContainer(room, folder))
+  }).catch(async (e) => {
+    if (!fork) throw e
+    // (a fork made for this run and never used: it goes again — the person's fork is one place's, a run of it is still going)
+    if (fork.created) await S.discard(folder, await S.variationById(v.id)).catch(() => {})
+    throw Object.assign(new Error(L('내 fork 에서 다른 다듬기가 진행 중이에요 — 끝난 뒤에 다시 보내 주세요.', 'Another refinement is running on your fork — please send it again when it is done.')), { status: 409, code: 'fork_busy', cause: e })
   })
   const [cat] = await catalog(user.id).then((c) => c.filter((x) => x.slug === folder.slug))
   const listing = (cat?.files || []).map((f) => `- ${f.path}${f.summary ? ` — ${f.summary}` : ''}`).join('\n')
-  const message = L(`${text}
+  const message = fork ? L(`${text}
+
+(스킬 '${folder.name}' 의 내 fork(변형 '${v.branch}')에서 작업합니다. 앞서 다듬은 것은 이미 들어 있어요. 작업 폴더: ${S.runCheckoutContainer(room, folder)}
+이 폴더의 파일:
+${listing || '(아직 파일 없음)'}
+${RULES} ${FORK_TALK})`, `${text}
+
+(You are working on your fork (variation '${v.branch}') of the skill '${folder.name}'. What was refined before is already in it. Working folder: ${S.runCheckoutContainer(room, folder)}
+Files in this folder:
+${listing || '(no files yet)'}
+${rules()} ${FORK_TALK_EN})`) : L(`${text}
 
 (공유 폴더 '${folder.name}' 의 새 변형 '${v.branch}' 에서 작업합니다. 작업 폴더: ${S.runCheckoutContainer(room, folder)}
 이 폴더의 파일:
@@ -116,11 +158,13 @@ ${RULES} ${CHANGE_TALK})`, `${text}
 Files in this folder:
 ${listing || '(no files yet)'}
 ${rules()} ${CHANGE_TALK_EN})`)
-  return { room, v, message, seeded, run }
+  return { room, v, message, seeded, run, fork }
 }
 
 // (run: what startChatWork opened; after a restart — recoverChatRuns — the seat names it: a 'chat' of this room)
-export async function finishChatWork({ user, folder, v, threadId, room, seeded, stopped = false, run = null }) {
+// fork: {created, before} of a fork's run (startChatWork) — a fork's run keeps the fork when this run changed nothing (only a fork made for it
+// and still empty goes), its 반영 요청 is kept up to date (made once — its reviewers hear it once), and main comes in after it
+export async function finishChatWork({ user, folder, v, threadId, room, seeded, stopped = false, run = null, fork = null }) {
   const r = run || await SE.runOf(v.id, { work: 'chat', ref: room || v.source?.room_id })
   const end = await SE.finishRun(folder, await S.variationById(v.id), r, {
     fill: seeded ? (dir) => pullRoomChanges(S.runCheckoutContainer(room, folder), seeded, dir, { wait: !stopped }) : null,
@@ -131,6 +175,7 @@ export async function finishChatWork({ user, folder, v, threadId, room, seeded, 
   // committed: they are kept on the variation and the chat says so)
   if (!end.held) return null
   if (end.saved === false) return addMessage(user.id, threadId, 'agent', 'chip', { icon: 'check', text: L(`'${folder.name}' 폴더의 변형에 파일을 담지 못했어요 — 변형 화면의 「따로 남긴 파일」에서 내려받을 수 있어요`, `The files could not be put in the '${folder.name}' folder's variation — download them from "Kept files" on the variation`) })
+  if (SF.isFork(v)) return finishForkRun({ user, folder, v, threadId, fork })
   const after = await S.variationById(v.id)
   const changed = await G.changes(folder.repo_path, folder.default_branch, after.branch)
   if (!changed.length) {
@@ -153,6 +198,39 @@ export async function finishChatWork({ user, folder, v, threadId, room, seeded, 
     skill: folder.kind === 'skill' ? folder.settings.skill_name : undefined, requested,
     folder: folder.slug, folderName: folder.name, variation: after.id, title: after.title, branch: after.branch,
     summary: card?.summary || '', files: changed.map((c) => ({ path: c.path, change: c.change })), url: `/folders/${folder.slug}/v/${after.id}`,
+  })
+  emit(user.id, 'folders', { slug: folder.slug, variation: after.id })
+  return msg
+}
+
+// A fork's run is over (its result committed on the fork): what this run changed, what the fork changes in all, the card · the 반영 요청
+async function finishForkRun({ user, folder, v, threadId, fork }) {
+  const after = await S.variationById(v.id)
+  const name = folder.settings?.skill_name || folder.name
+  const all = await SF.candidateFiles(folder, after)
+  if (!all.length && fork?.created) {
+    await S.discard(folder, after)
+    return addMessage(user.id, threadId, 'agent', 'chip', { icon: 'check', text: L(`'${name}' 스킬에서 바뀐 파일이 없어 내 fork 를 남기지 않았어요`, `Nothing changed in the '${name}' skill, so no fork was kept`) })
+  }
+  const head = await G.head(folder.repo_path, `refs/heads/${after.branch}`)
+  const now = fork?.before && head !== fork.before ? await G.changes(folder.repo_path, fork.before, after.branch) : fork?.before ? [] : all
+  // (main may have moved while the run went on: it comes in now — the run's seat is gone)
+  SF.syncMain(folder, after).catch((e) => console.warn('[skill-forks] sync after a run', e.message))
+  if (!now.length) return addMessage(user.id, threadId, 'agent', 'chip', { icon: 'check', text: L(`이번에는 바뀐 파일이 없어요 — '${name}' 스킬의 내 fork 는 그대로예요`, `Nothing changed this time — your fork of the '${name}' skill is as it was`) })
+  const card = await changeCard(folder, after).catch(() => null)
+  const named = card?.title || card?.summary?.replace(/[.。]\s*$/, '').slice(0, 40)
+  if (named) { await q('update pro_folder_variations set title=$2 where id=$1', [after.id, named]); after.title = named }
+  // the fork is the skill's improvement candidate: its 반영 요청 made once (the author and agent owners hear it then), kept up to date after
+  const pr = await SK.requestMerge(folder, await S.variationById(after.id), user, { title: after.title, description: card?.summary || '', refresh: true })
+    .catch((e) => { console.warn('[skills] request', e.message); return null })
+  const mine = await SK.canMerge(folder, user).catch(() => false)
+  const vis = await SK.visibility(name)
+  const [a] = !mine && vis?.author_id ? await q('select username from users where id=$1 and tenant_id=$2', [vis.author_id, T()]) : []
+  const msg = await addMessage(user.id, threadId, 'agent', 'folder_variation', {
+    skill: name, fork: { use: true, total: all.length, created: !!fork?.created },
+    requested: pr ? { pr: pr.id, to: mine ? null : a?.username || L('작성자', 'author'), self: mine } : null,
+    folder: folder.slug, folderName: folder.name, variation: after.id, title: after.title, branch: after.branch,
+    summary: card?.summary || '', files: now.map((c) => ({ path: c.path, change: c.change })), url: `/folders/${folder.slug}?tab=candidates&c=${after.id}`,
   })
   emit(user.id, 'folders', { slug: folder.slug, variation: after.id })
   return msg
@@ -310,7 +388,7 @@ export async function stepOne(row) {
 const STARTED = new Date()
 async function recoverChatRuns() {
   const rows = await q(`select v.*, f.slug from pro_folder_variations v join pro_folders f on f.id=v.folder_id
-                        where f.tenant_id=$1 and v.kind='chat' and v.status='open' and v.worktree_path is not null and v.created_at < $2 and ${S.notTrashed('f')}`, [T(), STARTED])
+                        where f.tenant_id=$1 and ((v.kind='chat' and v.created_at < $2) or (v.source->>'skill_fork'='true' and v.updated_at < $2)) and v.status='open' and v.worktree_path is not null and ${S.notTrashed('f')}`, [T(), STARTED])
   for (const v of rows) {
     try {
       const folder = await S.folderById(v.folder_id)

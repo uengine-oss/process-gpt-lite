@@ -13,6 +13,8 @@ import { runAgent, RULES, rules } from './runner.js'
 import { L } from '../lang.js'
 import { pushRoomDir, pullRoomChanges } from '../roomStore.js'
 import { afterMerge } from './skills.js'
+// 「고른 파일 반영」 of a skill's candidates (change skill-fork-lifecycle): a candidate partly chosen is merged as a commit of the chosen files
+import * as SF from './skillForks.js'
 import { assertNoLink } from '../noLinks.js'
 import * as SE from './seats.js'
 
@@ -34,7 +36,8 @@ export async function holdsFork(row) {
 }
 export async function notFromScreen(row) { if (await holdsFork(row)) throw FORK_HERE() }
 
-export async function start(folder, user, ids, policy = 'stop', { role = null, fork = false } = {}) {
+// picks: {variationId: [paths]} — a skill folder's candidates, some of their files only (skillForks.js checkPicks: its changed files, at most 200)
+export async function start(folder, user, ids, policy = 'stop', { role = null, fork = false, picks = null } = {}) {
   if (folder.kind === 'linked') throw err(400, L('연결형 폴더는 아직 이 화면에서 반영하지 않아요.', "Linked folders can't be merged from this screen yet."))
   if (!ids?.length) throw err(400, L('반영할 변형을 골라 주세요.', 'Please choose the variations to merge.'))
   // where each working copy is (folders/seats.js), for all of them before anything changes: someone else's, a computer's or a running
@@ -63,8 +66,12 @@ export async function start(folder, user, ids, policy = 'stop', { role = null, f
   }
   const running = await q(`select id from pro_folder_integrations where folder_id=$1 and status in ('running','conflicted','resolving')`, [folder.id])
   if (running.length) throw err(409, L('이 폴더에서 다른 반영이 진행 중이에요.', 'Another merge is in progress in this folder.'))
+  if (picks && folder.kind !== 'skill') throw err(400, L('파일을 골라 반영하는 것은 스킬의 개선 후보에서만 해요.', 'Choosing files to merge is for a skill’s candidates only.'))
+  const partial = picks ? await SF.checkPicks(folder, ids, picks) : {}
   await S.commitMain(folder, { name: user.name, email: user.email }, L('반영 전 main 의 편집 저장', 'Save edits on main before merging'))
   const id = crypto.randomUUID()
+  // (each partly chosen candidate: a commit of its chosen files on the point it branched off, kept under refs/picks/<this merge>/<variation>)
+  for (const [vid, paths] of Object.entries(partial)) await SF.pickCommit(folder, await S.variationById(vid), paths, { mergeId: id, user })
   const dir = intDir(folder, id)
   await fs.mkdir(path.dirname(dir), { recursive: true })
   const base = await G.head(folder.repo_path, folder.default_branch)
@@ -81,8 +88,10 @@ async function proceed(folder, row, user) {
     if (steps.some((s) => s.variation_id === vid)) continue
     const v = await S.variationById(vid)
     // (the commit merged is the branch's head now, kept with the step: a variation that moves past it is not called merged at the end)
-    const at = await G.head(folder.repo_path, `refs/heads/${v.branch}`)
-    const out = await G.git(row.worktree_path, [...G.who(user.name, user.email), 'merge', '--no-ff', '--no-edit', '-m', L(`반영: ${v.title} (${v.branch})`, `Merge: ${v.title} (${v.branch})`), at || v.branch], { check: false })
+    // (a candidate partly chosen — 「고른 파일 반영」: the commit of its chosen files instead of its branch)
+    const pick = await G.head(folder.repo_path, SF.pickRef(row.id, vid))
+    const at = pick || await G.head(folder.repo_path, `refs/heads/${v.branch}`)
+    const out = await G.git(row.worktree_path, [...G.who(user.name, user.email), 'merge', '--no-ff', '--no-edit', '-m', pick ? L(`반영(고른 파일): ${v.title} (${v.branch})`, `Merge (chosen files): ${v.title} (${v.branch})`) : L(`반영: ${v.title} (${v.branch})`, `Merge: ${v.title} (${v.branch})`), at || v.branch], { check: false })
     const unmerged = (await G.git(row.worktree_path, ['diff', '--name-only', '--diff-filter=U'])).split('\n').filter(Boolean)
     if (unmerged.length) {
       const conflicts = []
@@ -250,12 +259,31 @@ async function finish(folder, row, user) {
   await G.git(folder.repo_path, ['worktree', 'prune'], { check: false })
   await q(`update pro_folder_integrations set status='done', result_commit=$2, worktree_path=null, updated_at=now() where id=$1`, [row.id, head])
   await S.touch(folder)
-  if (folder.kind === 'skill') await afterMerge(folder, row.variation_ids, user).catch((e) => console.warn('[skills] after merge', e.message))
+  // (the chosen files of each partly chosen candidate, read back from its pick commit — then the pick refs go)
+  const picks = await picksOf(folder, row)
+  await dropPicks(folder, row)
+  if (folder.kind === 'skill') await afterMerge(folder, row.variation_ids, user, { picks }).catch((e) => console.warn('[skills] after merge', e.message))
   reindex(folder).catch((e) => console.warn('[folders] reindex', e.message))
   return get(folder, row.id)
 }
 
+// the pick commits of a merge (refs/picks/<merge>/<variation> — 「고른 파일 반영」): what each chose → {variationId: [paths]}
+async function picksOf(folder, row) {
+  const out = {}
+  for (const vid of row.variation_ids || []) {
+    const ref = SF.pickRef(row.id, vid)
+    if (!(await G.head(folder.repo_path, ref))) continue
+    out[vid] = (await G.git(folder.repo_path, ['diff-tree', '--no-commit-id', '--name-only', '-r', '-z', '--no-renames', `${ref}^`, ref], { check: false })).split('\0').filter(Boolean)
+  }
+  return out
+}
+async function dropPicks(folder, row) {
+  const refs = (await G.git(folder.repo_path, ['for-each-ref', '--format=%(refname)', `refs/picks/${row.id}/`], { check: false })).split('\n').filter(Boolean)
+  for (const r of refs) await G.git(folder.repo_path, ['update-ref', '-d', r], { check: false })
+}
+
 export async function abort(folder, row) {
+  await dropPicks(folder, row).catch(() => {})
   if (row.worktree_path) {
     await G.git(row.worktree_path, ['merge', '--abort'], { check: false })
     await G.git(folder.repo_path, ['worktree', 'remove', '--force', row.worktree_path], { check: false })

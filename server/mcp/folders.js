@@ -30,8 +30,8 @@ const TOOLS = [
   },
   {
     name: 'folder_read',
-    description: '[공유 폴더] 한 폴더의 기준본(main)에 있는 파일 하나의 내용을 읽습니다(읽기 전용). 텍스트 파일은 본문을, 워드·한글·파워포인트·엑셀·PDF(옛 .doc · .xls · .ppt 도) 는 추출한 본문을, 이미지 같은 파일은 문서 카드 요약을 돌려줍니다. 내용을 참고해 답할 때 쓰세요. 사용자가 파일을 "열어 줘/보여 줘" 하면 folder_open 을 쓰세요.',
-    inputSchema: { type: 'object', properties: { folder: { type: 'string', description: '폴더 이름 또는 slug' }, path: { type: 'string', description: '파일 경로(folder_files 의 path)' } }, required: ['folder', 'path'] },
+    description: '[공유 폴더] 한 폴더의 기준본(main)에 있는 파일 하나의 내용을 읽습니다(읽기 전용). 텍스트 파일은 본문을, 워드·한글·파워포인트·엑셀·PDF(옛 .doc · .xls · .ppt 도) 는 추출한 본문을, 이미지 같은 파일은 문서 카드 요약을 돌려줍니다. 내용을 참고해 답할 때 쓰세요. 사용자가 파일을 "열어 줘/보여 줘" 하면 folder_open 을 쓰세요. line 에 "my-fork" 를 주면 기준본 대신 이 사용자가 고쳐 쓰는 스킬의 「내 fork」에서 읽습니다(folder 는 그 스킬 폴더의 slug — 턴 안내의 [내 fork] 에 나온 그대로).',
+    inputSchema: { type: 'object', properties: { folder: { type: 'string', description: '폴더 이름 또는 slug' }, path: { type: 'string', description: '파일 경로(folder_files 의 path)' }, line: { type: 'string', enum: ['my-fork'], description: '선택 — "my-fork": 이 사용자의 스킬 내 fork 에서 읽기' } }, required: ['folder', 'path'] },
   },
   {
     name: 'folder_open',
@@ -138,6 +138,14 @@ export async function readFolderFile(user, key, rawPath, { maxBytes = 0 } = {}) 
   return { own, folder, p, asked, buf, from }
 }
 
+// folder_read with line 'my-fork': the same shape as readFolderFile's (the fork's folder and branch)
+async function forkFile(user, key, rawPath) {
+  const SF = await import('../lib/folders/skillForks.js')
+  const r = await SF.readForkFile(user, key, rawPath).catch((e) => ({ error: e.message }))
+  if (r.error) return { answer: text({ folder: String(key || ''), path: String(rawPath || ''), line: SF.LINE, error: r.error, ...(r.noFork ? { noFork: true } : {}) }) }
+  return { own: r.folder, folder: r.folder, p: r.p, asked: r.p, buf: r.buf, from: { line: SF.LINE, fork: r.v.branch } }
+}
+
 export async function callTool(user, name, args = {}, ctx = {}) {
   // creating a folder and putting this conversation's files in (lib/chatFolders.js)
   if (name === 'folder_create') return text(await CF.createFolder(user, args, ctx))
@@ -175,7 +183,8 @@ export async function callTool(user, name, args = {}, ctx = {}) {
     return text({ folder: f.name, slug: f.slug, files, ...(refs.length ? { refs } : {}), ...(more ? { more } : {}) })
   }
   if (name === 'folder_read') {
-    const r = await readFolderFile(user, args.folder, args.path)
+    // (the caller's own fork of a skill — lib/folders/skillForks.js: the skill folder by its slug, the run role, the caller's fork, its branch)
+    const r = args.line === 'my-fork' ? await forkFile(user, args.folder, args.path) : await readFolderFile(user, args.folder, args.path)
     if (r.answer) return r.answer
     const { own, folder, p, asked, buf, from } = r
     if (BINARY.test(p) || buf.subarray(0, 8000).includes(0)) {

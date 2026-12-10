@@ -17,8 +17,11 @@ import * as REFS from '../lib/folders/refs.js'
 import * as RT from '../lib/folders/readThrough.js'
 import { reindex, reindexSoon, search, changeCard, cardsSoon } from '../lib/folders/indexer.js'
 import { handover } from '../lib/folders/handover.js'
+import * as HI from '../lib/handoverIntent.js'
 import { listTeam } from '../lib/team.js'
 import * as SK from '../lib/folders/skills.js'
+// 스킬의 「내 fork」 · 개선 후보 · 결과물 (change skill-fork-lifecycle)
+import * as SF from '../lib/folders/skillForks.js'
 // 스킬이 든 폴더 — 알아차리고 묻기 · 「스킬로 등록」 · 다른 스킬을 부르는지(lib/folders/skillOffer.js · skillDeps.js)
 import * as OFFER from '../lib/folders/skillOffer.js'
 import * as DEPS from '../lib/folders/skillDeps.js'
@@ -80,7 +83,9 @@ export function folderRoutes(auth) {
       // (a seat that refused says where the working copy is — the page offers 「돌려 달라고 하기」 from it)
       if (!res.headersSent) res.status(status).json({ error: status >= 500 ? hidePaths(e.message) : e.message, ...(e.seat !== undefined ? { seat: e.seat } : {}), ...(e.why ? { why: e.why } : {}), ...(e.needsToken ? { needsToken: true } : {}),
         // (GitHub's side — lib/folders/gitSync.js: why, what GitHub said, the files that may not go, and whether another owner's connection could take over)
-        ...(/^gh_/.test(String(e.code || '')) ? { code: e.code } : {}), ...(e.relink ? { relink: true } : {}), ...(Array.isArray(e.paths) ? { paths: e.paths } : {}), ...(e.github ? { github: e.github } : {}) })
+        ...(/^gh_/.test(String(e.code || '')) ? { code: e.code } : {}),
+        // (a skill's fork · candidates · outputs — lib/folders/skillForks.js: what the screen answers by)
+        ...(/^(fork_|skill_|pick_|outputs_)|^(answered|folder_locked)$/.test(String(e.code || '')) ? { code: e.code } : {}), ...(e.relink ? { relink: true } : {}), ...(Array.isArray(e.paths) ? { paths: e.paths } : {}), ...(e.github ? { github: e.github } : {}) })
     }
   }
   const user = (req) => ({ name: req.user.name, email: req.user.email, id: req.user.id })
@@ -124,6 +129,35 @@ export function folderRoutes(auth) {
 
   // ---------- skills as folders ----------
   r.get('/folders/skills', auth, h((req) => SK.listSkills(req.user)))
+  // 「'<스킬>' 스킬의 내 fork 에 담을까요?」 (lib/agent.js — words said in passing about a skill): 「담기」 runs those words as that skill's fork
+  // refinement, 「아니요」 closes the card. Its person only (404 for anyone else), once (409), and only while the skill is still theirs to run (409)
+  r.post('/folders/skills/fork-ask/:mid', auth, h(async (req) => {
+    const answer = req.body?.answer === 'yes' ? 'yes' : req.body?.answer === 'no' ? 'no' : null
+    if (!answer) throw Object.assign(new Error(L('「담기」 또는 「아니요」로 답해 주세요.', 'Answer with “Add” or “No”.')), { status: 400 })
+    const mid = String(req.params.mid || '')
+    if (!/^[0-9a-f-]{36}$/i.test(mid)) throw Object.assign(new Error(L('카드를 찾지 못했어요.', "I couldn't find that card.")), { status: 404 })
+    const [m] = await q(`select m.* from pro_messages m join pro_threads t on t.id=m.thread_id where m.id=$1 and m.kind='skill_fork_ask'`, [mid])
+    if (!m || String(m.content?.by || '') !== String(req.user.id)) throw Object.assign(new Error(L('카드를 찾지 못했어요.', "I couldn't find that card.")), { status: 404 })
+    const skill = String(m.content?.skill || '')
+    if (answer === 'yes') {
+      const sf = await SK.skillFolder(skill).catch(() => null)
+      const role = sf ? await S.roleOf(sf, req.user).catch(() => null) : null
+      if (!sf || !role || S.RANK[role] < S.RANK.runner || !(await SF.ready())) throw Object.assign(new Error(L('이 스킬은 지금 쓸 수 없어요.', "This skill can't be used right now.")), { status: 409, code: 'skill_gone' })
+    }
+    const [done] = await q(`update pro_messages set content = jsonb_set(content, '{forkAsk,state}', to_jsonb($2::text)) where id=$1 and content->'forkAsk'->>'state' = 'pending' returning *`,
+      [mid, answer === 'yes' ? 'accepted' : 'declined'])
+    if (!done) throw Object.assign(new Error(L('이미 답한 카드예요.', 'This card was already answered.')), { status: 409, code: 'answered' })
+    emit(req.user.id, 'message', done)
+    if (answer === 'yes') {
+      const [said] = m.content?.said ? await q(`select content->>'text' as text from pro_messages where id=$1 and thread_id=$2`, [m.content.said, m.thread_id]) : []
+      if (said?.text) {
+        const { runTurn } = await import('../lib/agent.js')
+        runTurn({ user: req.user, session: req.session, threadId: m.thread_id, text: said.text, again: true, fresh: true, skillFork: { skill } })
+          .catch((e) => console.warn('[skill-refine] fork-ask turn', e.message))
+      }
+    }
+    return { state: answer === 'yes' ? 'accepted' : 'declined' }
+  }))
   r.post('/folders/skills/:name/open', auth, h(async (req) => {
     const name = req.params.name
     const vis = await SK.visibility(name)
@@ -283,8 +317,28 @@ export function folderRoutes(auth) {
     const name = folder.settings.skill_name
     const [vis, agents, contribs, merge, provider] = await Promise.all([SK.visibility(name), SK.agentsUsing(name), SK.contributions(name), SK.canMerge(folder, req.user), SK.providerConfigured()])
     const [author] = vis?.author_id ? await named(await q('select id::text, username as name from users where id=$1 and tenant_id=$2', [vis.author_id, config.tenantId])) : []
-    return { name, visibility: vis?.visibility || 'tenant', author: author || null, mine: String(vis?.author_id) === String(req.user.id), askShare: vis?.visibility === 'private' && !vis.asked_at, agents, contributions: contribs, canMerge: merge, mode: provider ? 'provider' : 'local' }
+    // (the viewer's own fork of it — the band 「내 fork 사용 중」 — and whether forks are on here: skillForks.js)
+    const [fork, forks] = await Promise.all([SF.myFork(folder, req.user).catch(() => null), SF.ready()])
+    return { name, visibility: vis?.visibility || 'tenant', author: author || null, mine: String(vis?.author_id) === String(req.user.id), askShare: vis?.visibility === 'private' && !vis.asked_at, agents, contributions: contribs, canMerge: merge, mode: provider ? 'provider' : 'local', fork, forks }
   }))
+  // ---------- a skill's improvement candidates (skillForks.js) — whoever may see the folder sees the list; its outputs only as allowed ----------
+  const skillOf = async (req, need = 'viewer') => {
+    const { folder } = await S.access(req.params.slug, req.user, need)
+    if (folder.kind !== 'skill') throw Object.assign(new Error(L('스킬 폴더가 아니에요.', "That isn't a skill folder.")), { status: 400 })
+    return folder
+  }
+  r.get('/folders/:slug/skill/candidates', auth, h(async (req) => {
+    const folder = await skillOf(req)
+    const canMerge = await SK.canMerge(folder, req.user)
+    return { candidates: await SF.candidates(folder, req.user, { canMerge }), canMerge, forks: await SF.ready() }
+  }))
+  // 「메인으로 돌아가기」 · 「내 fork 다시 쓰기」 — the fork's person (skillForks.js setUse: 404 without a fork)
+  r.post('/folders/:slug/skill/fork/use', auth, h(async (req) => SF.setUse(await skillOf(req, 'runner'), req.user, req.body?.use !== false, req.body?.variation || null)))
+  r.get('/folders/:slug/skill/candidates/:vid/outputs', auth, h(async (req) => SF.outputs(await skillOf(req), req.params.vid, req.user)))
+  r.get('/folders/:slug/skill/candidates/:vid/outputs/files/:mid', auth, h(async (req) => SF.openOutput(await skillOf(req), req.params.vid, req.user, String(req.params.mid))))
+  r.post('/folders/:slug/skill/candidates/:vid/outputs/share', auth, h(async (req) => SF.shareOutputs(await skillOf(req), req.params.vid, req.user, req.body?.shared !== false)))
+  r.post('/folders/:slug/skill/candidates/:vid/outputs/ask', auth, h(async (req) => SF.askOutputs(await skillOf(req), req.params.vid, { ...req.user })))
+  r.post('/folders/:slug/skill/candidates/:vid/outputs/decline', auth, h(async (req) => SF.declineOutputs(await skillOf(req), req.params.vid, req.user)))
   r.post('/folders/:slug/share', auth, h(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user)
     return SK.share(folder, user(req), req.session.access_token)
@@ -577,7 +631,9 @@ export function folderRoutes(auth) {
     const kept = SE.seatsOn() ? await SE.keptOf(folder, v, { me: req.user, role }).catch(() => []) : []
     // (a project's workspace: what a computer left of it after its working copy moved — its person's, in no list but here)
     const leftovers = v.source?.template ? await TPL.leftoversOf(folder, v, req.user).catch(() => []) : []
-    return { ...d, worktree_path: worktree_path ? true : null, seat, kept, leftovers, role, folder: S.publicFolder(folder) }
+    // (handed to me with a line of what to do next: the handed-over work's 「이렇게 할까요?」 — lib/handoverIntent.js)
+    const handoverIntent = await HI.forVariation(req.user, v.id).catch(() => null)
+    return { ...d, worktree_path: worktree_path ? true : null, seat, kept, leftovers, role, folder: S.publicFolder(folder), ...(handoverIntent ? { handoverIntent } : {}) }
   }))
   r.get('/folders/:slug/variations/:vid/diff', auth, h(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user)
@@ -776,9 +832,13 @@ export function folderRoutes(auth) {
     const { folder, role } = await S.access(req.params.slug, req.user, 'runner')
     const v = await S.variationFor(folder, req.params.vid, req.user)
     S.projectVariationRule(folder, v, req.user, role, 'discard')
+    // (a skill's fork is its person's to discard only — skillForks.js; 403 for anyone else)
+    SF.discardRule(v, req.user)
     // my own server workroom is put away first (saved as it is); someone else's, a computer's or a running agent's: ask for it back
     await SE.forMove(folder, v, { ...user(req), id: req.user.id }, { role })
     await S.discard(folder, await S.variationById(v.id))
+    // (its 반영 요청 closes and its runs go)
+    if (SF.isFork(v)) await SF.closed(folder, v).catch((e) => console.warn('[skill-forks] discard', e.message))
     return { ok: true }
   }))
   r.post('/folders/:slug/variations/:vid/card', auth, h(async (req) => {
@@ -830,7 +890,8 @@ export function folderRoutes(auth) {
     // not trusted to the screen
     if (folder.kind === 'skill' && !(await SK.canMerge(folder, req.user))) throw Object.assign(new Error(L('이 스킬을 반영할 수 있는 사람은 작성자와 이 스킬을 쓰는 에이전트의 담당자예요.', 'This skill can be merged by its author and by the owners of the agents that use it.')), { status: 403 })
     M.pendingJwt.set(req.user.id, req.session.access_token)
-    return M.start(folder, user(req), req.body.ids, req.body.policy || 'stop', { role })
+    // (picks: a skill's candidates, some of their files only — 「고른 파일 반영」, checked there)
+    return M.start(folder, user(req), req.body.ids, req.body.policy || 'stop', { role, picks: req.body.picks && typeof req.body.picks === 'object' ? req.body.picks : null })
   }))
   r.get('/folders/:slug/merge/:iid', auth, h(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user)
