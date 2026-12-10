@@ -855,7 +855,7 @@ export async function answerHabit(me, caseId, { to, accepted }) {
   const { mayControl } = await import('./runmode.js')
   const as = await mayControl(me, reading.c)
   const task = String(to || '')
-  if (!task) throw err(400, '넘길 일(to)이 없어요.')
+  if (!task) throw err(400, L('넘길 일(to)이 없어요.', 'Which step to hand it to (to) is missing.'))
   // (a 「네」 goes one of the map's ways out of the step the case finished — the habit question's own choices; anything else is a move,
   // which asks about the 꼭 하는 단계 it passes: 「다른 일로 옮기기」)
   if (accepted && !reading.outs.some((e) => e.to === task)) {

@@ -43,7 +43,7 @@ async function adoptWarnings(me, key) {
   } catch (e) {
     // (a process with nothing to walk — a routine, one that is not there: the status change answers that; a check that broke does not
     // let the adoption through unchecked — 503, the stage stays)
-    if (e.status) return null
+    if ([400, 404].includes(e.status)) return null
     console.warn('[ontology] adopt check', e.message)
     throw S.err(503, L('채택 전 점검을 하지 못했어요 — 잠시 뒤 다시 채택해 주세요.', 'The pre-adoption check could not run — try adopting again in a moment.'))
   }
