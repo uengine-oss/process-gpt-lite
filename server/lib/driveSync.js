@@ -871,16 +871,46 @@ export async function openArchived(user, m, c) {
     if (c.url) return { ...c, folder: undefined, opened: true, projectGone: true }
     throw fail(410, L('이 파일은 프로젝트 폴더에서 지워졌어요(또는 옮겨졌어요).', 'This file was deleted from the project folder (or moved).'))
   }
-  return openPath(r, rel, { name: c.name })
+  return openPath(r, rel, { name: c.name, openerId: user.id })
 }
 export async function openFile(user, threadId, rel) {
   const { thread } = await projectOf(user, threadId)
   if (await tableMissing()) throw unavailable()
   const r = await rowOf(thread.id)
   if (!r || r.state !== 'archived') throw fail(404, L('아카이브한 파일이 아니에요.', 'That is not an archived file.'), 'not_archived')
-  return openPath(r, String(rel || ''), {})
+  return openPath(r, String(rel || ''), { openerId: user.id })
 }
-async function openPath(r, rel, { name = '' } = {}) {
+// Opening archived files: how many downloads at once (each up to 50 MB through the app server)
+export const OPEN_LIMITS = () => ({ person: Math.max(1, Math.floor(num('PRO_DRIVE_OPEN_PERSON', 1))), company: Math.max(1, Math.floor(num('PRO_DRIVE_OPEN_COMPANY', 4))),
+  waitMs: num('PRO_DRIVE_OPEN_WAIT_MS', 10_000) })
+// a slot of the person's and of the company's (pg_try_advisory_lock on a connection of its own, held while fn runs — any server sees it)
+async function withOpenSlot(userId, fn) {
+  const L0 = OPEN_LIMITS()
+  const c = await pool.connect()
+  const held = []
+  const take = async (keys) => { for (const k of keys) if ((await c.query('select pg_try_advisory_lock(hashtext($1)) as ok', [k])).rows[0]?.ok) { held.push(k); return true } return false }
+  try {
+    const t0 = Date.now()
+    const mine = Array.from({ length: L0.person }, (_, i) => `pgl-drive-open:${T()}:${userId || 'anyone'}:${i}`)
+    const company = Array.from({ length: L0.company }, (_, i) => `pgl-drive-open:${T()}:company:${i}`)
+    let got = { person: false, company: false }
+    for (;;) {
+      if (!got.person) got.person = await take(mine)
+      if (got.person && !got.company) got.company = await take(company)
+      if (got.person && got.company) break
+      if (Date.now() - t0 >= L0.waitMs) {
+        throw fail(429, got.person ? L('지금 이 회사에서 드라이브 사본을 여는 일이 많아요. 잠시 뒤 다시 열어 주세요.', 'Many Drive copies are being opened in this company right now. Please open it again in a moment.')
+          : L('앞의 파일을 드라이브에서 받는 중이에요. 그게 끝난 뒤 다시 열어 주세요.', 'An earlier file is still coming from Drive. Open this one once it is done.'), 'drive_open_busy')
+      }
+      await new Promise((ok) => setTimeout(ok, 300))
+    }
+    return await fn()
+  } finally {
+    for (const k of held) await c.query('select pg_advisory_unlock(hashtext($1))', [k]).catch(() => {})
+    c.release()
+  }
+}
+async function openPath(r, rel, { name = '', openerId = null } = {}) {
   const [f] = rel ? await q(`select * from pro_drive_sync_files where thread_id=$1 and path=$2 and kind='file'`, [r.thread_id, rel]) : []
   if (!f?.drive_id) throw fail(404, L('파일을 찾지 못했어요.', "I couldn't find that file."))
   const G = await deps.google()
@@ -894,13 +924,21 @@ async function openPath(r, rel, { name = '' } = {}) {
     throw fail(410, r.purged_at ? L('드라이브에서 이 파일을 찾지 못했어요.', "This file can't be found on Drive.")
       : L('드라이브 사본이 사라졌어요 — 서버 사본으로 되살려 주세요.', 'The Drive copy is gone — restore from the server copy.'), 'drive_copy_gone')
   }
-  const buf = await G.driveBytes(r.by_user, m, { token })
-  if (!buf) throw fail(413, L('50MB 보다 큰 파일은 여기서 열 수 없어요.', "Files over 50 MB can't be opened here."))
   const PS = await import('./privateStore.js')
-  const fileName = name || path.posix.basename(rel)
-  const key = `drive/${PS.seg(T())}/${String(r.thread_id).toLowerCase()}/${md5Of(buf)}/file.${PS.extOf(fileName)}`
   const S = await import('./folders/service.js')
-  if (!(await PS.exists(key).catch(() => false))) await PS.put(key, buf, S.MIME[PS.extOf(fileName)] || 'application/octet-stream')
+  const fileName = name || path.posix.basename(rel)
+  // (the same version opened again — Drive's MD5, or for a Google format its id and change time — reuses the private copy: nothing is downloaded)
+  const ver = m.md5 || crypto.createHash('sha1').update(`${m.id}:${m.modifiedTime || ''}`).digest('hex').slice(0, 32)
+  const key = `drive/${PS.seg(T())}/${String(r.thread_id).toLowerCase()}/${ver}/file.${PS.extOf(fileName)}`
+  if (!(await PS.exists(key).catch(() => false))) {
+    // a download of up to 50 MB on the app server: one at a time a person, OPEN_LIMITS().company at a time a company — shared locks of the
+    // database (every server sees them); a slot waited for a little, then said
+    await withOpenSlot(openerId, async () => {
+      const buf = await G.driveBytes(r.by_user, m, { token })
+      if (!buf) throw fail(413, L('50MB 보다 큰 파일은 여기서 열 수 없어요.', "Files over 50 MB can't be opened here."))
+      await PS.put(key, buf, S.MIME[PS.extOf(fileName)] || 'application/octet-stream')
+    })
+  }
   const url = await PS.signedUrl(key, 600)
   return { name: fileName, url, opened: true, readOnly: true, fromDrive: { archived: true, path: rel }, folder: undefined, projectGone: undefined }
 }

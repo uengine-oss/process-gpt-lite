@@ -470,3 +470,39 @@ test('DS-I-23 같은 서버 안에서도 한 번에 하나 — 영구 삭제 중
   assert.equal(said() - n0, 1, '동시에 온 말 둘 — 되살리기는 한 번')
   assert.equal((await rowOf(t)).state, 'on')
 })
+
+test('DS-I-24 아카이브 뒤 열기 — 같은 판은 다시 받지 않고, 사람 · 회사의 동시 받기 상한에 걸리면 까닭과 함께 거절', { skip: !db && 'no database' }, async () => {
+  await people()
+  const { t } = await project(SEO, '열기 상한', { members: [TAEO], files: { '자료.md': '# 자료' } })
+  await DS.turnOn(userOf(SEO), t.id)
+  await pass(t)
+  await DS.requestArchive(userOf(SEO), t.id)
+  assert.equal((await pass(t)).archived, true)
+  const media = () => fg.drive.log.filter((l) => /alt=media/.test(l)).length
+  const m0 = media()
+  const o1 = await DS.openFile(userOf(TAEO), t.id, '자료.md')
+  assert.equal(media(), m0 + 1)
+  const o2 = await DS.openFile(userOf(SEO), t.id, '자료.md')
+  assert.equal(media(), m0 + 1, '같은 판은 비공개 사본을 다시 쓴다(드라이브에서 다시 받지 않음)')
+  assert.notEqual(o1.url, '')
+  assert.equal(new URL(o1.url).pathname, new URL(o2.url).pathname)
+  // the person's slot held elsewhere (another download of theirs): refused after a short wait, with the reason
+  await DS.dropOpened(t.id, { all: true })
+  process.env.PRO_DRIVE_OPEN_WAIT_MS = '300'
+  const c = await pool.connect()
+  try {
+    const k = `pgl-drive-open:${TENANT}:${TAEO.id}:0`
+    assert.equal((await c.query('select pg_try_advisory_lock(hashtext($1)) as ok', [k])).rows[0].ok, true)
+    await assert.rejects(DS.openFile(userOf(TAEO), t.id, '자료.md'), (e) => e.status === 429 && e.code === 'drive_open_busy' && /앞의 파일/.test(e.message))
+    // someone else of the project is not held back by it
+    assert.ok((await DS.openFile(userOf(SEO), t.id, '자료.md')).url)
+    await DS.dropOpened(t.id, { all: true })
+    // the company's slots all taken: refused with the company's reason
+    for (let i = 0; i < 4; i++) await c.query('select pg_advisory_lock(hashtext($1))', [`pgl-drive-open:${TENANT}:company:${i}`])
+    await assert.rejects(DS.openFile(userOf(SEO), t.id, '자료.md'), (e) => e.status === 429 && /회사에서 드라이브 사본을 여는 일이 많아요/.test(e.message))
+  } finally {
+    await c.query('select pg_advisory_unlock_all()').catch(() => {})
+    c.release()
+    delete process.env.PRO_DRIVE_OPEN_WAIT_MS
+  }
+})

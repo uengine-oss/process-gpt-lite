@@ -209,6 +209,9 @@ process-miner (mining 프로필) ──▶ db (handover_events 읽기, 제안은
 | `DRIVE_ARCHIVE_NOTICE_DAYS` | `PRO_DRIVE_ARCHIVE_NOTICE_DAYS` | `7` | 아카이브 며칠 전에 주인에게 Home 카드 · 휴대폰 알림을 보냅니다 |
 | `DRIVE_ARCHIVE_GRACE_DAYS` | `PRO_DRIVE_ARCHIVE_GRACE_DAYS` | `30` | 아카이브 뒤 서버 사본을 남겨 두는 날 |
 | `DRIVE_OPENED_HOURS` | `PRO_DRIVE_OPENED_HOURS` | `24` | 아카이브한 파일을 열 때 만든 비공개 사본을 남겨 두는 시간 |
+| `DRIVE_OPEN_PERSON` | `PRO_DRIVE_OPEN_PERSON` | `1` | 아카이브한 파일을 드라이브에서 받는 일을 한 사람이 동시에 몇 개까지 |
+| `DRIVE_OPEN_COMPANY` | `PRO_DRIVE_OPEN_COMPANY` | `4` | 같은 일을 한 회사가 동시에 몇 개까지(서버가 여러 대여도 함께 셈). 넘으면 잠시 기다린 뒤 「잠시 뒤 다시 열어 주세요」 |
+| `DRIVE_OPEN_WAIT_MS` | `PRO_DRIVE_OPEN_WAIT_MS` | `10000` | 자리를 기다리는 시간(밀리초) |
 | `DRIVE_SYNC_TICK_SEC` | `PRO_DRIVE_SYNC_TICK_SEC` | `60` | 일꾼이 할 일을 보는 간격(초). `0` 이면 일꾼을 띄우지 않습니다 |
 | `DRIVE_SYNC_DAILY_HOURS` | `PRO_DRIVE_SYNC_DAILY_HOURS` | `24` | 프로젝트마다 「끝났는가」 · 휴지통 · 드라이브 폴더를 보는 간격(시간) |
 
