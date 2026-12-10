@@ -36,4 +36,4 @@
 - [x] 4.5 `npx vite build` 통과
 - [x] 4.6 스펙 델타 `chat-artifacts`(추가 2 · 수정 5) · `messenger-drop-folder`(수정 1), `openspec validate --strict`
 - [x] 4.7 design.md · CHANGELOG · e2e/README §166 · `openspec/specs/chat-artifacts/e2e/README.md`
-- [ ] 4.8 데모 영상 · 구현 설명 영상 → record.md 「## 영상」
+- [x] 4.8 데모 영상 https://youtu.be/vkx6tEgiNjE (0:56) · 구현 설명 https://youtu.be/FrAQL5mgB6M (1:47), 일부 공개 → record.md 「## 영상」
