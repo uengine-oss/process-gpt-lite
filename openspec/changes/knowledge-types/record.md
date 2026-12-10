@@ -27,4 +27,7 @@
 - 사용자 답 셋: 업무 키트는 `.claude/agents` · `skills` · `commands`(와 Codex 스킬 자리)일 때만이다. 지식 · 스킬 · 업무 키트는 한 항목이고, 유형만 그 자리에서 바뀐다(사본 · 숨은 원천 없음). 「템플릿」 낱말은 모두 「업무 키트」로 바꾼다.
 - 문서: proposal · 스펙 델타(knowledge-types ADDED 10, folder-skills 4, folder-github-sync 1, 낱말 MODIFIED 10곳 39개 요구) · design 2판 · tasks를 고쳤다.
 - 마지막 검증(10:51): 고칠 것 1 · 물을 것 1. 남은 고칠 것은 비공개 스킬 구성원의 「내 fork」 권한이며, 물을 것(구성원의 실행에서 쓸지)의 답에 따라 정해지므로 멈추고 보고했다.
-
+- 검증 · 2026-12-10 12:52 · 단계 A+B · 통과 (verify.md)
+- 검증 · 2026-12-10 12:55 · 단계 A+B · 통과 (verify.md)
+- 물을 것 답(12-10): 사용자가 고른 안(오케스트레이터 설명) 「구성원도 실행에서 씀」 = (나). 공개 범위 「구성원」을 더했다 — 지식에서 바꾼 스킬은 작성자와 실행 이상 구성원의 실행 · 「내 fork」가 쓰고, 실행용 사본은 구성원별로 쓸 때 만든다. `skill-lifecycle` fork 조건 · `folder-skills` 「등록한 스킬은 실행에서 쓰인다」를 MODIFIED로 고쳤다.
+- 검증 12:55 통과(고칠 것 0 · 물을 것 0). 선행 change #260(skill-size-no-limit) · #264(folders-to-knowledge)가 아직 열려 있어 문서만 push하고 멈췄다.

@@ -5,7 +5,7 @@
 ## 0. 구현 전 조건
 
 - [ ] 0.1 skill-size-no-limit와 folders-to-knowledge가 main에 병합 · 아카이브되었는지 확인하고, 이 가지를 그 main 위로 옮긴다.
-- [ ] 0.2 MODIFIED 원문(스펙 열두 곳 — `folder-skills` 4 · `folder-github-sync` 1 · `template-folders` 10 · `chat-to-project` 5 · `process-map-formal` 8 · `local-agents` 4 · `project-room` 4 · `thread-to-project` 3 · `variation-seats` 2 · `chat-artifacts` 1 · `folder-trash` 1 · `mail-card-actions` 1)을 그 시점의 main 스펙에서 다시 옮긴다. 낱말 바꾸기는 같은 대응표로 다시 돌리고 바뀐 줄을 읽어 확인한다. 「지식」 낱말과 skill-size-no-limit의 「＋ 스킬 추가」 요구(「지식」 · 「스킬」 탭에 두고 「업무 키트」 탭에는 두지 않는다)도 맞춘다. 그다음 spec-check를 다시 돌린다.
+- [ ] 0.2 MODIFIED 원문(스펙 열세 곳 — `folder-skills` 5 · `folder-github-sync` 1 · `skill-lifecycle` 2 · `template-folders` 10 · `chat-to-project` 5 · `process-map-formal` 8 · `local-agents` 4 · `project-room` 4 · `thread-to-project` 3 · `variation-seats` 2 · `chat-artifacts` 1 · `folder-trash` 1 · `mail-card-actions` 1)을 그 시점의 main 스펙에서 다시 옮긴다. 낱말 바꾸기는 같은 대응표로 다시 돌리고 바뀐 줄을 읽어 확인한다. 「지식」 낱말과 skill-size-no-limit의 「＋ 스킬 추가」 요구(「지식」 · 「스킬」 탭에 두고 「업무 키트」 탭에는 두지 않는다)도 맞춘다. 그다음 spec-check를 다시 돌린다.
 
 ## 1. 지금 상태 확인
 
@@ -23,7 +23,9 @@
 - [ ] 3.1 `POST /folders/:slug/type`: 지식 → 스킬(행 잠금 거래 · 조건 · 공개 범위 한 줄 · `kind` · 질문 닫기 → 비공개 사본), 스킬 → 지식(조건 · 공개 범위 삭제 · `type_kept` · 사본 지우기), 지식 ↔ 키트(지금 `template`) — KT-I-12 · KT-I-13 · KT-I-14 · KT-I-07
 - [ ] 3.2 열린 작업본 확인: 어느 변형이든 작업본 자리(작업실 · PC)가 열려 있으면 409 `open_seats`와 변형 목록 — KT-I-13 (아)
 - [ ] 3.2b 참조 확인: 다른 지식의 참조 자리와 프로세스 레인의 업무 키트가 이 항목을 가리키면 409 `referenced`와 자리 목록 — KT-I-13
-- [ ] 3.3 스킬 목록에 내가 구성원인 비공개 스킬 항목을 더한다(`member: true`) — KT-I-12
+- [ ] 3.3 공개 범위 「구성원」: 바꾼 스킬에 `skill_audience = 'members'`, 작성자의 「비공개」 ↔ 「구성원」(`PATCH {skillAudience}`, 403), 스킬 목록에 내가 구성원인 스킬 항목을 더한다 — KT-I-12 · KT-I-17
+- [ ] 3.3b 구성원의 실행: 실행마다 구성원 · 역할 · 공개 범위로 권한을 확인하고, 그 사람의 실행용 사본을 쓸 때 만들고 main 이동 때 맞추며, 구성원에서 빠지거나 · 보기로 내려가거나 · 「비공개」 · 회사 공유 · 되돌리기 때 지운다(놓친 것은 10분 정리 틀). 반영 권한이 없는 구성원의 실행에서는 실행 설정을 끄고 한 번 알린다 — KT-I-16 · KT-I-17
+- [ ] 3.3c fork: 「그 스킬을 실행에서 쓸 수 있는 사람」만 fork를 만들고 읽게 확인을 고친다(`skill-lifecycle` MODIFIED — 「비공개」 항목의 구성원은 역할이 있어도 막는다) — KT-I-16 · KT-I-17
 - [ ] 3.4 하위 폴더 사본에 대한 개선 후보는 원래 항목이 스킬이 되어도 계속 생성되게 한다(`noticeChanged` 조건) — 스펙 `folder-skills` 「등록한 뒤 원래 폴더가 바뀌면…」
 
 ## 4. 서버 — 등록 경로와 첫 내용
@@ -54,9 +56,9 @@
 ## 7. 시험(사진 필수)
 
 - [ ] 7.1 단위: KT-U-01 · KT-U-02
-- [ ] 7.2 통합(대역 GitHub · 대역 PC): KT-I-01 ~ KT-I-15(KT-I-11: 받기 자리 · 사람별 「올리는 중」 자리가 찼을 때 미뤘다가 정하기). 대역 PC로 스킬이 된 항목에서 작성자의 「지금 올리기」는 이어지고(사본도 맞춰짐), 편집자의 「지금 올리기」는 403과 앱의 안내 문구가 나오는지 확인한다
+- [ ] 7.2 통합(대역 GitHub · 대역 PC): KT-I-01 ~ KT-I-17(KT-I-11: 받기 자리 · 사람별 「올리는 중」 자리가 찼을 때 미뤘다가 정하기). 대역 PC로 스킬이 된 항목에서 작성자의 「지금 올리기」는 이어지고(사본도 맞춰짐), 편집자의 「지금 올리기」는 403과 앱의 안내 문구가 나오는지 확인한다
 - [ ] 7.3 Playwright: F-KT-00 ~ F-KT-09 — PC 1280 · 휴대폰 390 · 밤 화면 · 영어
-- [ ] 7.4 회귀: folder-skill(F-FSK) · skill-lifecycle(fork) · folder-drop · folder-from-github · folder-github-sync · champion-folders · template-folders(F-TF · F-TM) · chat-to-project · process-map-formal(레인 · 시뮬레이션) · project-room · pc-proposals · folder-trash, `vite build`. 기존에 발생하던 실패는 따로 기록한다
+- [ ] 7.4 회귀: folder-skill(F-FSK) · skill-lifecycle(fork — 회사 공유 · 비공개 스킬의 fork 조건이 그대로인지) · folder-drop · folder-from-github · folder-github-sync · champion-folders · template-folders(F-TF · F-TM) · chat-to-project · process-map-formal(레인 · 시뮬레이션) · project-room · pc-proposals · folder-trash, `vite build`. 기존에 발생하던 실패는 따로 기록한다
 
 ## 8. 문서 · 기록
 
