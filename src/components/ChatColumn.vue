@@ -10,14 +10,17 @@ import RoomRuleBar from './RoomRuleBar.vue'
 import BrowserDock from './BrowserDock.vue'
 import TurnPlanCard from './TurnPlanCard.vue'
 import TurnProgress from './TurnProgress.vue'
+// the find bar over a view opened from a search result (spec chat-search — src/searchJump.js)
+import FindBar from './FindBar.vue'
+import { findMatches, stepFind, findCount, focusTarget, placeOf, NOT_FOUND } from '../searchJump.js'
 // one turn's many files are one card (spec chat-artifacts 「한 턴의 많은 파일은 카드 하나」 — src/fileGroups.js): drawn at the run's first file
 import FileGroupCard from './FileGroupCard.vue'
 import { fileRuns } from '../fileGroups.js'
 import { useApp } from '../stores/app.js'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { dur, elapsed } from '../turnView.js'
 import { pinnedTaskId } from '../pinnedTask.js'
-import { answeredInline, shownFor } from '../inlineAnswer.js'
+import { answeredInline } from '../inlineAnswer.js'
 
 // asideRoom: (foot) → how high over the bottom what the #aside slot shows floats over the list (the files' pile above the composer —
 // MainView, src/artifactScope.js pileRoom), or nothing
@@ -98,6 +101,9 @@ watch(() => app.notice, (v) => {
 let stick = !props.keepTop
 // kept at the bottom until the person scrolls up: the list growing under it (it moves the bottom away, not the scroll) does not let go
 let lastTop = 0
+// the person's own scrolling (a wheel, a finger, a key): a message brought up is put back in the middle once only when they have not
+let userAt = 0
+const touched = () => { userAt = Date.now() }
 function onScroll() {
   const el = scroller.value
   // (a scroll can land after the column is gone — leaving the chat for another tab mid-scroll)
@@ -133,27 +139,115 @@ onMounted(() => {
   if (inner.value) grown.observe(inner.value)
 })
 onBeforeUnmount(() => grown?.disconnect())
-// ?m=<message id> — a link to one message (a guardrail change's 「지시한 메시지 보기」, GuardrailGroup.vue): once it is in the list, it is
-// brought to the middle and lit for a moment, and the list stops following the bottom until the person scrolls back down
+// One message brought to the middle and lit for a moment, and the list stops following the bottom until the person scrolls back down:
+// a link to it (?m=<id> — a guardrail change's 「지시한 메시지 보기」, GuardrailGroup.vue; a milestone's, ProjectMilestones.vue) or a search
+// result chosen (app.find — components/SearchOverlay.vue, spec chat-search). Cards drawn late above it (pictures, previews, a frame) grow
+// the list and push it away: once more, unless the person has scrolled meanwhile. (delay: after the list's own first scroll to the bottom
+// — a view just opened; smooth: the find bar's ↑ · ↓ in a view already there; flash: lit for a moment — a search's message has its own
+// mark while the find bar is open)
+function bringUp(id, { delay = 450, smooth = false, flash = true } = {}) {
+  const run = () => {
+    const el = scroller.value?.querySelector(`[data-id="${CSS.escape(id)}"]`)
+    if (!el) return
+    const t0 = Date.now()
+    stick = false
+    el.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'instant' })
+    if (flash) {
+      el.classList.remove('lit')
+      void el.offsetWidth
+      el.classList.add('lit')
+      setTimeout(() => el.classList.remove('lit'), 2600)
+    }
+    setTimeout(() => {
+      const sc = scroller.value
+      if (!sc || !el.isConnected || userAt >= t0) return
+      const r = el.getBoundingClientRect(), b = sc.getBoundingClientRect()
+      if (r.bottom < b.top + 80 || r.top > b.bottom - 120) { stick = false; el.scrollIntoView({ block: 'center' }) }
+    }, smooth ? 1200 : 900)
+  }
+  if (delay) setTimeout(run, delay)
+  else nextTick(run)
+}
+// ?m=<message id>: once it is in the list (a pick-one card its task card answers in place — a phone notice's: that task card; one of a
+// turn's files drawn as one card: that card — src/searchJump.js focusTarget)
 const route = useRoute()
+const router = useRouter()
 let focusedId = ''
 watch(() => [route.query.m, list.value.length], ([m]) => {
-  // (a link to a pick-one card its task card answers in place — a phone notice's: that task card)
-  const id = typeof m === 'string' ? shownFor(app.thread, m) : ''
+  const id = typeof m === 'string' ? focusTarget(app.thread, runs.value, m) : ''
   // (the link taken away: the same message can be brought up again — a milestone pressed twice, ProjectMilestones.vue)
   if (!m) focusedId = ''
   if (!id || id === focusedId || !list.value.some((x) => x.id === id)) return
   focusedId = id
-  // (after the list's own first scroll to the bottom has run)
-  setTimeout(() => {
-    const el = scroller.value?.querySelector(`[data-id="${CSS.escape(id)}"]`)
-    if (!el) return
-    stick = false
-    el.scrollIntoView({ block: 'center' })
-    el.classList.add('lit')
-    setTimeout(() => el.classList.remove('lit'), 2600)
-  }, 450)
+  bringUp(id)
 }, { immediate: true })
+
+// A search result chosen in this view's room (app.find): the message it names is brought up, the messages of the view holding the words
+// are marked, and the find bar goes from one to the next (2026-12-10 phone recording: the result opened the chat at its bottom, the
+// message nowhere — 「그쪽을 심지어 보이지 않아」). A project's sub-topic not showing the message opens the whole project; a message this
+// page had not got (made on another device, its live event missed) has the room read once more, then is said to be gone.
+const findHere = computed(() => (app.find && app.find.threadId === app.activeId ? app.find : null))
+const matches = computed(() => (findHere.value ? findMatches(list.value, findHere.value.q) : []))
+// the rows on screen holding the words, and the one pointed at (a file group's card stands for its files)
+const hitRows = computed(() => new Set(matches.value.map((id) => focusTarget(app.thread, runs.value, id))))
+const nowRow = computed(() => (findHere.value?.shown ? focusTarget(app.thread, runs.value, findHere.value.at) : null))
+const findAt = computed(() => findCount(matches.value, findHere.value?.at))
+const findOlder = computed(() => !!findHere.value && !!stepFind(matches.value, findHere.value.at, 'older'))
+const findNewer = computed(() => !!findHere.value && !!stepFind(matches.value, findHere.value.at, 'newer'))
+const findStep = (dir) => app.moveFind(stepFind(matches.value, findHere.value?.at, dir))
+let sought = 0
+async function seek() {
+  const f = findHere.value
+  if (!f || f.seq === sought) return
+  const target = focusTarget(app.thread, runs.value, f.at)
+  const where = placeOf(target, { shown: list.value, room: app.messages[app.activeId] || null, reloaded: f.reloaded })
+  if (where === 'wait') return
+  if (where === 'shown') {
+    sought = f.seq
+    f.shown = true
+    bringUp(target, f.step ? { delay: 0, smooth: true, flash: false } : { flash: false })
+    return
+  }
+  if (where === 'room' && f.whole && !f.wholeTried && route.fullPath !== f.whole) {
+    f.wholeTried = true
+    router.replace(f.whole)
+    return
+  }
+  if (where === 'reload') {
+    f.reloaded = true
+    await app.load(app.activeId).catch(() => {})
+    return seek()
+  }
+  // read again and still not here (or in the room but in no view of it): said, and the bar goes
+  sought = f.seq
+  app.closeFind()
+  app.notice = { text: NOT_FOUND }
+}
+watch(() => [findHere.value?.seq, list.value.length, app.messages[app.activeId]], seek, { immediate: true })
+// the found words inside the marked messages (CSS Custom Highlight API: no change to what the messages draw; a browser without it marks
+// the messages only)
+const HL = 'srj-find'
+function paintWords() {
+  if (typeof CSS === 'undefined' || !CSS.highlights || typeof Highlight === 'undefined') return
+  const w = findHere.value?.q?.toLowerCase()
+  if (!w || !hitRows.value.size || !scroller.value) { CSS.highlights.delete(HL); return }
+  const ranges = []
+  for (const row of scroller.value.querySelectorAll('.row.srj-hit')) {
+    const walk = document.createTreeWalker(row, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement?.closest('.ts') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) })
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const t = n.nodeValue.toLowerCase()
+      for (let i = t.indexOf(w); i >= 0; i = t.indexOf(w, i + w.length)) {
+        const r = new Range()
+        r.setStart(n, i)
+        r.setEnd(n, i + w.length)
+        ranges.push(r)
+      }
+    }
+  }
+  CSS.highlights.set(HL, new Highlight(...ranges))
+}
+watch(() => [hitRows.value, findHere.value?.q], () => paintWords(), { flush: 'post' })
+onBeforeUnmount(() => { if (typeof CSS !== 'undefined' && CSS.highlights) CSS.highlights.delete(HL) })
 // Where the composer is (the files' pile in the #aside slot keeps clear of it — src/artifactScope.js pilePlace): how far its top is
 // from the column's bottom (it grows with what is typed, and with what shows over its box), how far its box's top is, how tall the row
 // right over the box is (dictation · the progress pill — 0 when it is not shown: from its top to the box's), how much room is right of it,
@@ -224,15 +318,16 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
 <template>
   <section ref="colEl" class="col" :style="{ '--foot-top': `${foot.top}px`, '--notice-room': `${foot.notice ? foot.notice + 12 : 0}px`, '--aside-room': `${asideRoom}px`, '--pile-clear': `${asideClear}px` }">
     <EdgeBlur side="top" />
-    <div ref="scroller" class="scroll msgs" :class="{ dim: app.panelMode }" @scroll="onScroll">
+    <FindBar v-if="findHere?.shown" :q="findHere.q" :n="findAt.n" :k="findAt.k" :older="findOlder" :newer="findNewer" @older="findStep('older')" @newer="findStep('newer')" @close="app.closeFind()" />
+    <div ref="scroller" class="scroll msgs" :class="{ dim: app.panelMode, finding: !!findHere?.shown }" @scroll="onScroll" @wheel.passive="touched" @touchstart.passive="touched" @keydown="touched">
       <div ref="inner" class="inner">
         <slot name="header" />
         <RoomRuleBar v-if="app.active?.kind === 'project' && app.activeId" :thread="app.activeId" />
         <p v-if="!list.length && emptyText" class="empty serif">{{ emptyText }}</p>
         <template v-for="(m, i) in list" :key="m.id">
           <div v-if="newDay(i)" class="day">{{ dayOf(m) }}</div>
-          <FileGroupCard v-if="runs.lead.has(m.id)" :msgs="runs.lead.get(m.id)" />
-          <Message v-else-if="!runs.member.has(m.id)" :msg="m" :narrowed="!!narrowed" :pin="m.id === pinnedTask" @connect="emit('connect')" />
+          <FileGroupCard v-if="runs.lead.has(m.id)" :msgs="runs.lead.get(m.id)" :class="{ 'srj-hit': hitRows.has(m.id), 'srj-now': nowRow === m.id }" />
+          <Message v-else-if="!runs.member.has(m.id)" :msg="m" :narrowed="!!narrowed" :pin="m.id === pinnedTask" :class="{ 'srj-hit': hitRows.has(m.id), 'srj-now': nowRow === m.id }" @connect="emit('connect')" />
           <div v-if="seen(m)" class="seen">··· 읽음</div>
           <TurnPlanCard v-for="t in cardsUnder(m.id)" :key="t.turnId" :turn="t" :now="now" @details="app.turnPanel = $event" />
         </template>
@@ -270,11 +365,18 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
 
 <style scoped>
 :deep(.row.lit) { background: color-mix(in srgb, var(--color-attention) 12%, transparent); border-radius: 14px; transition: background-color .6s; }
+/* a search's find bar open: the messages holding the words marked lightly, the one it points at strongly (spec chat-search) — on the bubble,
+   or on the card's row where there is no bubble */
+:deep(.row.srj-hit .bubble), :deep(.row.srj-hit:not(:has(.bubble))) { box-shadow: 0 0 0 2px rgba(255 176 0 / .45); }
+:deep(.row.srj-hit:not(:has(.bubble))) { border-radius: 16px; }
+:deep(.row.srj-now .bubble), :deep(.row.srj-now:not(:has(.bubble))) { box-shadow: 0 0 0 3px rgba(255 150 0 / .95), 0 6px 22px rgba(255 150 0 / .25); }
 .col { position: absolute; inset: 0; }
 /* (the bottom: clear of the composer and the row over its box — a plan card's last line hid under the old pill row on a phone — and of the
    files' pile when it floats over the chat, 12px under it: --aside-room) */
 .msgs { position: absolute; inset: 0; padding: 96px 0 max(130px, calc(var(--foot-top, 84px) + 18px), calc(var(--aside-room, 0px) + 12px)); transition: filter .5s, opacity .5s; }
 .msgs.dim { filter: blur(14px); opacity: .55; pointer-events: none; }
+/* the find bar over the list's top (FindBar.vue — 74px down, 40px high): the list's first lines (a conversation's bar) start under it */
+.msgs.finding { padding-top: 132px; }
 .inner { width: 512px; max-width: calc(100% - 32px); margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
 .empty { text-align: center; color: var(--text-secondary); font-size: 22px; margin-top: 30vh; line-height: 1.4; }
 .row { animation: blur-in .4s var(--spring) both; }

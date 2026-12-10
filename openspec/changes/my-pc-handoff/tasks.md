@@ -32,6 +32,6 @@
 ## 5. 스펙 · 기록 · 영상
 
 - [x] 5.1 스펙 델타 · design 을 구현에 맞추기, spec-check(구현 뒤)
-- [x] 5.2 CHANGELOG · e2e/README §165 · record.md
+- [x] 5.2 CHANGELOG · e2e/README §174 · record.md
 - [x] 5.3 데모 https://youtu.be/v7x-U05o3-g · 구현 설명 https://youtu.be/47n_aOzNVFw (일부 공개)
 - [ ] 5.4 초안 PR → 영상 · 기록 push 뒤 ready → review-request

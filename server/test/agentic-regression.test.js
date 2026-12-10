@@ -17,7 +17,11 @@ after(async () => {
 
 test('seed the catalog for a clean tenant', async () => {
   await q('delete from pro_policies where tenant_id=$1', [TEN])
-  assert.equal((await policiesOf(TEN)).length, CATALOG.length)
+  // (a policy the catalog marks seedOff goes in switched off — 자리 비움 대신 답 허용, spec away-auto-reply: the administrator turns it on)
+  assert.equal((await policiesOf(TEN)).length, CATALOG.filter((s) => !s.seedOff).length)
+  const all = await policiesOf(TEN, { all: true })
+  assert.equal(all.length, CATALOG.length)
+  assert.deepEqual(all.filter((r) => !r.enabled).map((r) => r.id), CATALOG.filter((s) => s.seedOff).map((s) => s.id))
 })
 
 for (const c of CASES) {

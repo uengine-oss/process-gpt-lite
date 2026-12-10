@@ -16,6 +16,7 @@ import MailConnect from './MailConnect.vue'
 import TelegramConnect from './TelegramConnect.vue'
 import NotifyCard from './NotifyCard.vue'
 import AgendaSettings from './AgendaSettings.vue'
+import AwayReplySettings from './AwayReplySettings.vue'
 import DemoMailPractice from './DemoMailPractice.vue'
 import GoogleClientAdmin from './GoogleClientAdmin.vue'
 import BackgroundAdmin from './BackgroundAdmin.vue'
@@ -291,6 +292,8 @@ const simLabel = computed(() => (sky.simHour == null ? '실시간' : `${Math.flo
           <NotifyCard place="settings" />
           <!-- 약속 알림: plans agreed in mail and rooms, the morning of the day and before they start (components/AgendaSettings.vue) -->
           <AgendaSettings />
+          <!-- 자리 비움 대신 답: off by default; on — 1:1 questions of teammates in the projects I allow are answered for me (components/AwayReplySettings.vue) -->
+          <AwayReplySettings />
         </div>
         <ConnectorCards />
         <!-- this computer's CLI agents (desktop app) and my desktops (server lib/localAgents) -->

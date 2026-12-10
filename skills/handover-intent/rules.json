@@ -1,0 +1,11 @@
+{
+  "enabled": true,
+  "timeoutMs": 15000,
+  "maxPerHour": 40,
+  "maxPerHourCompany": 400,
+  "textChars": 1500,
+  "maxFiles": 20,
+  "maxLines": 4,
+  "maxSteps": 4,
+  "maxAsk": 2
+}

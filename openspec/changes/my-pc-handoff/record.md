@@ -16,7 +16,7 @@
 ## 겹침 · 병합 순서
 
 - delete-intent-approve-once(작업 트리 process-gpt-lite-delete-intent-approve-once, main 에 없음): PC 의 지우기는 그 change 의 판단 차례(차단 → 의도 → 승인 기억 → 묻기) 가운데 의도 · 묻기만 따른다. 「차단」(회사 가드레일)은 사용자 선택 (다)로 PC 에 쓰지 않는다. 승인 기억은 그 change 가 들어오면 PC 지우기에도 쓸지 그때 맞춘다.
-- e2e 카탈로그는 §165(§163 artifact-popup-taller, §164 delete-intent-approve-once). SQL 은 쓰지 않는다.
+- e2e 카탈로그는 §174(§163 artifact-popup-taller, §164 delete-intent-approve-once). SQL 은 쓰지 않는다.
 
 ## 진행
 

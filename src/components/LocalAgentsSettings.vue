@@ -12,6 +12,7 @@ import { useApp } from '../stores/app.js'
 import { runner, pairThis, disconnectThis, setPrefs, detectClis, desktopApp, olderVersion } from '../localRunner.js'
 import { chatAgents, refreshAgents } from '../chatAgent.js'
 import { eunNeun } from '../josa.js'
+import BrowserAllows from './BrowserAllows.vue'
 
 const app = useApp()
 const devices = ref([])
@@ -155,6 +156,8 @@ const cliLine = (c) => (!c.installed ? '설치돼 있지 않아요' : [c.version
         <div class="main"><b>{{ d.name }}<template v-if="d.id === here"> · 이 컴퓨터</template></b><small>{{ d.enabled ? prefText(d.pref) : '이 컴퓨터에서 단계 실행을 꺼서 쓰지 않음' }} — 바꾸기는 그 PC 의 앱에서</small></div>
       </div>
     </div>
+    <!-- 지우기 승인 기억: where I chose 「다음부터 묻지 않기」 (server lib/browserAllows.js) -->
+    <BrowserAllows />
     <template v-if="devices.length">
       <p class="cap">연결한 데스크톱</p>
       <div class="list glass" data-test="local-devices">

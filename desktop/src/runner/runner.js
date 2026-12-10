@@ -449,7 +449,7 @@ class Runner extends EventEmitter {
       if (this.tools && job.tools?.token) {
         try {
           st.tools = await this.tools.open({ stateDir: path.join(this.dataDir, 'sessions', safePart(job.id, 40)), jobId: job.id, cwd: dir, lang,
-            env: { ...process.env, ...this.sessionEnv }, token: String(job.tools.token) })
+            env: { ...process.env, ...this.sessionEnv }, token: String(job.tools.token), skillBatch: job.tools.skillBatch === true })
         } catch (e) { this.log(`[runner] ${job.activity}: tools — ${e.message}`) }
       }
       return this.finish(st, await this.runInteractive(st))

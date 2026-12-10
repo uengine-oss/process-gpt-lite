@@ -1,25 +1,8 @@
 // Chat words about a scheduled task that already exists (2026-11-21 phone review):
-//   "곧바로 하나 정도 한번 실행해 봐" — run it now, once. The router read it as a new schedule one
-//   minute later (in_minutes: 1) and made a second task.
+//   "곧바로 하나 정도 한번 실행해 봐" — run it now, once: the router model's run_schedule_now (lib/agent.js). The word rule that read it here
+//   first (wantsRunNow) is gone (2026-12-10 D-1210-01 — the meaning of the person's words is a model's, never a regular expression's).
 //   "급등락이 감지되면 내 텔레그램 봇으로 알려줘" — send that task's alerts to Telegram too.
-// Pure: which words mean which, and which of the person's tasks they are about.
-
-// a delay or a time of day makes it a new schedule, not "now" ("10분 뒤에 한 번 실행해 줘", "내일 9시에")
-const LATER = /\d+\s*(초|분|시간|일)\s*(뒤|후|있다가|이따)|내일|모레|다음\s*주|오전|오후|\d+\s*시(?!간)|매일|매주|매달|마다|\b(in \d+|tomorrow|at \d|every)\b/i
-const RUN_NOW = [
-  // 지금 · 곧바로 · 바로 · 당장 · 먼저 · 일단 · 테스트로 … 실행/돌려 (해 봐 · 해 줘)
-  /(지금|곧바로|바로|당장|먼저|일단|우선|시험\s*삼아|테스트\s*(로|삼아)?|시험\s*으?로)[^.?!\n]{0,16}(실행|돌려|돌리|run)/i,
-  // 한 번(하나) 실행해 봐 — a try of what was just set up
-  /(한\s*번|한번|하나)[^.?!\n]{0,10}(실행|돌려)\s*(해\s*)?(봐|보자|볼래|줘|주세요|줄래)/i,
-  /\b(run|try) (it|this|that|the (task|schedule|job))( once)? (now|right now|once)\b|\brun (it )?now\b/i,
-]
-// something else to run ("휴가 신청 프로세스 바로 실행해줘", "이 스크립트 먼저 실행해 봐")
-const OTHER_TARGET = /프로세스|스크립트|코드|스킬|명령|파일|프로그램|앱|테스트\s*케이스|브라우저|\b(process|script|code|skill|command|file|app)\b/i
-export function wantsRunNow(text) {
-  const t = String(text || '')
-  if (t.length > 160 || LATER.test(t) || OTHER_TARGET.test(t)) return false
-  return RUN_NOW.some((re) => re.test(t))
-}
+// Pure: which of the person's tasks they are about.
 
 // Telegram: off · alerts (a task's results) · send (this answer, now)
 // (null — the router's: "텔레그램 봇 만드는 방법 알려줘" is a question, "매일 아침 텔레그램 채널 요약해서 알려줘" a new schedule)
