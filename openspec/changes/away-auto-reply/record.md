@@ -13,6 +13,15 @@
 - 2026-12-10 · 물을 것으로 멈춤: 「자리 비움 대신 답 허용」 정책의 회사 처음 값(ㄱ 켜짐 · ㄴ 꺼짐 · ㄷ 시범 회사만, 추천 ㄴ) — 오케스트레이터에게 보고. 구현(서버 연결 · 화면)은 답을 받은 뒤. 순수 함수 모듈 · 스킬 파일 초안은 작업 트리에만 있다(커밋하지 않음).
 - 2026-12-10 · 사용자 답(오케스트레이터 전달) ㄴ 「꺼진 채로 — 관리자가 켜야」 → 곧 「잘못 눌렀다」고 해 다시 물었고, 다시 물은 답도 ㄴ. 허용 정책은 회사에 꺼진 채로 넣는다(`pdp.policiesOf` 가 카탈로그의 `seedOff` 를 따름). 데모 · 시험에는 관리자가 켜는 단계. SQL 번호는 084(081 delete-intent · 082/083 다른 change).
 
+- 2026-12-10 · 구현(커밋 23762bf1 외): `server/lib/awayReply/`(core · pipeline · material · service) · `routes/away.js` · 보내기 길 · 방 이벤트 길 · 메신저 `away` 종류 · 홈 카드 · 정책 카탈로그 둘(`seedOff`) · `pdp.policiesOf` · SQL 084(개발 DB 에 두 번 적용 · verify 통과) · 스킬 `skills/away-reply` · 화면(설정 › 계정 · 1:1 말풍선 · 홈 카드 · 정책 화면 동작 이름) · 한영 사전 42줄 · 평가 `server/eval/awayReply/`.
+- 2026-12-10 · 시험: 단위 8/8 · 통합 10/10(개발 DB · 가짜 모델) · Playwright F-AWR-01~05 3/3(PC 1280 · 휴대폰 390 · 밤, 사진 12장 `openspec/specs/away-auto-reply/e2e/results/`) · `vite build` 통과. 이웃: 정책 회귀(31 — 「clean tenant 의 카탈로그」는 seedOff 를 반영해 고침) · 가드레일 · 맥락 정책 · 반응 · 팀원에게 물어 채우기(단위 · 통합 12) · 프로젝트 방 · 홈 카드 3 · 읽음 17 · 방 초대 5 통과.
+- 2026-12-10 · 평가 채점 확인: 모든 후보를 쓰는 가짜 모델(대조군)로 돌려 Q1 59/60 · Q3 범위 안 19/20 누출을 잡고, 범위 밖 누출 0 · 모델 입력의 범위 밖 0(프로토타입의 fake-leaky 와 같음). 실제 모델 실행은 오케스트레이터에게 요청(아래 「평가」).
+
+## 평가
+
+- 실제 모델(AWR-E-01) — 오케스트레이터 실행 대기. 명령:
+  `cd /Users/uengine/uengine-platform/process-gpt-lite-away-auto-reply/server && AWR_EVAL_ENV=<PRO_LLM_* 가 든 .env> NODE_PATH=/private/tmp/claude-501/s/590119941416/scratchpad/wx/node_modules node eval/awayReply/measure.mjs --runs 2 --workers 2 --out /private/tmp/claude-501/s/590119941416/scratchpad/req-1210-away/awr-eval.json`
+
 ## 연구
 
 - 연구 · 2026-12-10 12:52 · away-reply · 조건부 가능 · research/20261210-away-reply.md

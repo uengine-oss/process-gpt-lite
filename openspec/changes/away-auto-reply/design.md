@@ -155,19 +155,30 @@
 classDiagram
   class AwayCore["lib/awayReply/core.js"] {
     <<module · 순수 함수>>
+    +rulesOf(raw) rules
+    +checkMode(body, choosable) value|errors
     +dayRange(start, end, tz)
     +inWindow(mode, now)
-    +keepMaterial(fragments, shared)
-    +parseJudge(text, ids)
-    +settle(judge, rules)
-    +cleanReply(text, usedTexts, rules)
-    +handoffText(owner, rules)
-    +partialTail(owner, rules)
+    +keepMaterial(fragments, shared) kept
+    +modelView(kept) view, byId
+    +judgeInput(...) text
+    +parseJudge(raw, ids)
+    +settle(judge, threshold) final, why
+    +cleanReply(text, usedTexts)
+    +handoffText(text, owner)
+    +replyText(text, owner, body, partial)
+    +questionOf(lines)
+  }
+  class AwayPipeline["lib/awayReply/pipeline.js"] {
+    <<module · 모델 부분>>
+    +answer(owner, topics, question, kept, rules, prompts, chat, deadline) final, reply, used, judge
   }
   class AwayMaterial["lib/awayReply/material.js"] {
     <<module>>
-    +sharedProjects(owner, asker, mode)
-    +materialFor(shared, mode)
+    +choosable(userId)
+    +sharedProjects(owner, asker, projectIds)
+    +stillMine(owner, projectIds)
+    +materialFor(shared, note)
   }
   class AwayService["lib/awayReply/service.js"] {
     <<module>>
@@ -178,6 +189,7 @@ classDiagram
     +watch()
     +handle(msg)
     +closeEnded(me)
+    +makeCard(me, session)
     +replies(me, session)
     +correct(me, id, text)
   }
@@ -197,8 +209,18 @@ classDiagram
     +view(viewerId, row)
   }
   class Pdp["lib/policy/pdp.js"] {
+    +policiesOf(tenant) 카탈로그 seedOff 는 꺼진 채로
     +decide(action)
   }
+  class Notify["lib/notify.js"] {
+    +listFor(me) closeEnded 먼저
+  }
+  class Eval["eval/awayReply/measure.mjs"] {
+    <<실제 모델 평가>>
+  }
+  Notify --> AwayService : closeEnded
+  Eval --> AwayPipeline
+  Eval --> AwayCore
   class Members["lib/projectMembers.js"] {
     +projectFor(userId, threadId)
   }
@@ -238,6 +260,8 @@ classDiagram
   }
   AwayRoutes --> AwayService
   AwayService --> AwayCore
+  AwayService --> AwayPipeline
+  AwayPipeline --> AwayCore
   AwayService --> AwayMaterial
   AwayMaterial --> Members
   AwayMaterial --> Plan
@@ -337,4 +361,6 @@ sequenceDiagram
 
 ## 결과
 
-(구현 뒤에 채운다)
+- 구현(2026-12-10, 가지 `feat/away-auto-reply`): `server/lib/awayReply/`(core · pipeline · material · service), `server/routes/away.js`, 보내기 길(`routes/team.js`) · 방 이벤트 길(`watch`), 메신저 보기의 `away` 종류, 홈 카드(`notify.listFor` 앞 `closeEnded`), 정책 카탈로그 둘(`seedOff` — 허용 정책은 꺼진 채로, `pdp.policiesOf`), SQL 084, 스킬 `skills/away-reply`, 화면(설정 › 계정 · 1:1 말풍선 · 홈 카드 · 정책 화면의 동작 이름), 평가 `server/eval/awayReply/`.
+- 시험: 단위 `test/awayReply.test.js` 8 · 통합 `test/awayReply.integration.test.js` 9(개발 DB · 가짜 모델) 통과, 이웃(정책 회귀 · 가드레일 · 맥락 정책 · 홈 카드 · 읽음 · 팀원에게 물어 채우기 · 방 초대) 통과 — 정책 회귀 시험 「clean tenant 의 카탈로그」는 seedOff 를 반영해 고쳤다. Playwright F-AWR-01~05 는 record.md.
+- 평가 세트의 대조군(모든 후보를 쓰는 가짜 모델)으로 채점이 누출을 잡는지 확인했다: Q1 59/60 · Q3 범위 안 19/20 누출, 범위 밖 0 · 모델 입력에 범위 밖 0(프로토타입의 fake-leaky 와 같음). 실제 모델 측정은 record.md.

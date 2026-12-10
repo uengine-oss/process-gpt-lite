@@ -146,7 +146,7 @@ textarea { resize: vertical; width: 100%; box-sizing: border-box; line-height: 1
 .mat small { color: var(--text-secondary); font-size: 12px; }
 .ho { margin: 0; font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
 .btns { display: flex; gap: 8px; flex-wrap: wrap; }
-.pill-btn { height: 40px; padding: 0 18px; font-size: 14.5px; }
+.pill-btn { height: 40px; padding: 0 18px; font-size: 14.5px; display: inline-flex; align-items: center; justify-content: center; flex: none; line-height: 1; }
 .pill-btn.sm { height: 34px; padding: 0 14px; font-size: 14px; flex: none; }
 .pill-btn.main { background: var(--ink, #1d1d1f); color: #fff; }
 :root[data-theme="dark"] .pill-btn.main { background: #f5f5f7; color: #1d1d1f; }

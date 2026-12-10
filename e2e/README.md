@@ -4733,3 +4733,32 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run slc -- npx playwright test --proje
 | 실제 사이트(NotebookLM)에서의 예약 실행 · 실제 2단계 인증 | — | — | — | ✗ |
 
 12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 16/16 · DB 6/6 · 통합 3/3 · F-SLC-01~06 6/6 · `vite build` 통과. 이웃 화면 시험 agent-browser 20/20 · browser-intent 13/13 · guardrails 4/4 · agenda-reminders 10/10 · browser-vault-wall 4/4 · schedules 2/2(1 건너뜀) 통과. vault-connectors 3개는 이 작업 트리로 띄운 BFF 에서 보관함 주소가 사람 id 를 받지 못해 실패한다(이 변경이 고치지 않은 곳).
+
+
+### 167. 자리 비움 대신 답 — 허락한 범위에서 1:1 로 대신 답하기(좁힌 시범): 서버가 먼저 거르고 판정은 넘김만, 표시 단 일반 텍스트, 모두 기록 · 돌아오면 카드 · 정정 (스펙 `away-auto-reply` 새 능력 · `link-preview` 수정, 변경 `openspec/changes/away-auto-reply`(ADR `design.md`, 조사 `research/20261210-away-reply.md`))
+
+근거: 2026-12-10 사용자 요청 「사용자가 부재시 응답을 승인을 해놓은 경우에는 내가 없어도 내가 하고 있는 일에 대해서 응답을 줄 수 있도록 … 민감한 주제를 다루고 있는 부분이면 얘가 알아서 차단을 해야 되잖아 … 시범적으로 한번 구현을 해볼까?」 → 조사 「조건부 가능」 → 채팅 결정 「좁힌 시범 바로 구현」. 회사 허용 정책의 처음 값은 사용자 결정 「꺼진 채로 — 관리자가 켜야」. 가짜 모델은 시험 파일의 것이고(판정 대본은 시험의 대역), 사람 · 회사는 지어낸 소나무랩스의 도윤서 · 송지후 · 이하준 · 문다온 · 권태오다.
+
+```bash
+cd server && node --test test/awayReply.test.js                                                     # AWR-U-01 · 02b · 03 · 04 · 09c · 10 (모델 · DB 없이)
+cd server && node --test --test-concurrency=1 test/awayReply.integration.test.js                     # AWR-U-02 · 03b · 05 · 07 · 09 · 10 · 11 · 12, F-AWR-01 · 02 · 04 의 서버 부분(개발 DB · SQL 084)
+cd e2e && ~/.claude/tools/lite/reclock.sh run away-reply -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/away-reply.spec.js   # F-AWR-01~05
+cd server && AWR_EVAL_ENV=<PRO_LLM_* 가 든 .env> node eval/awayReply/measure.mjs --runs 2              # AWR-E-01 (실제 모델 — 결과는 record.md)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 기본 꺼짐 · 켤 때 프로젝트 · 끝나는 날 필요(400) · 남의 프로젝트 400 · 30일 · 켜진 동안 고치면 같은 회차 | 보고서 조건 3 | AWR-U-09 · 09c | 단위 · 통합 | ✅ |
+| 회사 허용 정책은 꺼진 채로 들어가고, 꺼져 있으면 켤 수 없음(409) · 관리자가 설정 › 정책에서 켬 · 끄면 「막힘」 기록 | 사용자 결정 12-10 | F-AWR-01 · AWR-U-09 · 12 | feature · 통합 | ✅ |
+| 「이렇게 답해요」 미리 보기 — 쓰일 자료 · 시험 답 · 넘김 문구, 방에 쓰지 않고 기록 없음 | 브리프 | F-AWR-01 · AWR-U-10 | feature · 통합 | ✅ |
+| 구성원인 허락 프로젝트의 원칙 · 마일스톤 · 메모만 모델에(다른 프로젝트 · 표시 없는 조각은 모델 입력에도 없음) | 보고서 조건 1 | AWR-U-01 · 02b · F-AWR-01 | 단위 · feature | ✅ |
+| 구성원 아님 · 단체방 · 기간 밖 · 꺼짐 → 아무것도 쓰지 않고 기록 · 모델 없음 | 보고서 조건 3 | AWR-U-02 · F-AWR-03 | 통합 · feature | ✅ |
+| 판정: 문턱 0.7 · 출력 오류 · 시간 초과 · 지어낸 id → 넘김, none 은 쓰지 않음 | 보고서 조건 2 · 6 | AWR-U-03 · 03b | 단위 · 통합 | ✅ |
+| 「확인 중」 → 「○○님의 에이전트」 · 「(자리 비움 · 대신 답함)」 일반 텍스트 · 링크 카드 없음 · 조각에 없던 주소 지움 | 보고서 조건 4 | F-AWR-01 · AWR-U-04 | feature · 단위 | ✅ |
+| 민감한 질문은 넘김 고정 문구만 · 조용한 시간 안 두 번째 넘김은 기록만 | 보고서 조건 4 · 7 | F-AWR-02 · AWR-U-05 | feature · 통합 | ✅ |
+| 한 메시지에 한 번(두 길 동시) · 주인이 먼저 답하면 건너뜀 · 상한(주인 · 묻는 사람 · 회사) | 설계 원칙 | AWR-U-07 | 통합 | ✅ |
+| 결정 원장 `context.away_reply` — 원문 없음, 결과만 | 보고서 조건 5 | F-AWR-01(서버) | 통합 | ✅ |
+| 끄면 홈 카드 하나(동시에 열어도) · 끝난 날 지난 회차는 첫 홈에서 · 목록 · 정정(주인의 메시지, 한 번 409, 남 404) | 보고서 조건 5 | F-AWR-04 · AWR-U-11 | feature · 통합 | ✅ |
+| 휴대폰 390 · 밤: 설정 · 대신 답 말풍선 · 홈 카드가 넘치지 않음 | 브리프 | F-AWR-05 | feature | ✅ |
+| 실제 모델 평가(가상 세트 Q1 60 · Q3 20): 새어 나감 · 답함 · 지나친 막음 · 지연 | 보고서 6절 | AWR-E-01 | 측정 | (record.md) |
+| 영어 화면의 묻는 사람에게 영어 표시 · 답 · 넘김 문구 | 검증 A3-3 | AWR-U-03c · AWR-U-04 | 통합 · 단위 | ✅ |
