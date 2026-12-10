@@ -1,8 +1,8 @@
 # ADR: 지식 · 스킬 · 업무 키트는 한 항목의 유형이다 — 파일 구조로 정하고 그 자리에서 바꾸며, 「템플릿」은 「업무 키트」라고 부른다
 
-- 상태: 초안 2판 · 2026-12-10(구현 전 — 독립 검증만). 1판(사본 스킬 + 숨은 원천)은 사용자 답(12-10)을 반영해 바뀌었다. 구현은 skill-size-no-limit(#260 검수 중)와 folders-to-knowledge(진행 중)가 main에 들어간 뒤에 한다.
+- 상태: 2판 · 2026-12-10. 1판(사본 스킬 + 숨은 원천)은 사용자 답(12-10)을 반영해 바뀌었다. 선행 change skill-size-no-limit(#260, 2a86e31)와 folders-to-knowledge(#264, 7e4680b)가 main에 들어가, 이 가지에 origin/main(ea211135)을 merge하고 MODIFIED 원문을 그 main에서 다시 옮겼다(tasks 0). 이제 구현한다.
 - 결정 기록: D-1210-NN. 사용자가 내린 결정 셋(키트 판정 기준 · 한 항목 모델 · 낱말 전부)은 Context에 원문 그대로 옮겼다. 결정 1 · 2 · 10은 사용자 결정, 결정 14는 사용자가 고른 안(오케스트레이터 설명), 결정 4 · 5 · 6 · 7 · 9 · 12는 위임받아 내린 판단, 결정 3 · 8 · 11 · 13은 조사로 정했다.
-- 스펙: `knowledge-types`(ADDED 11), `folder-skills`(MODIFIED 5), `folder-github-sync`(MODIFIED 1 — 받기 권한), `skill-lifecycle`(MODIFIED 2 — fork를 만드는 사람), 그리고 낱말을 바꾸는 MODIFIED — `template-folders` 10 · `chat-to-project` 5 · `process-map-formal` 8 · `local-agents` 4 · `project-room` 4 · `thread-to-project` 3 · `variation-seats` 2 · `chat-artifacts` 1 · `folder-trash` 1 · `mail-card-actions` 1
+- 스펙: `knowledge-types`(ADDED 11), `folder-skills`(MODIFIED 5), `folder-github-sync`(MODIFIED 1 — 받기 권한), `skill-lifecycle`(MODIFIED 2 — fork를 만드는 사람), `knowledge-naming`(MODIFIED 1 — 「이번에 그대로 두는 이름」을 업무 키트로 정리), 그리고 낱말을 바꾸는 MODIFIED — `template-folders` 10 · `chat-to-project` 5 · `process-map-formal` 8 · `local-agents` 5 · `project-room` 4 · `thread-to-project` 3 · `variation-seats` 2 · `chat-artifacts` 1 · `folder-trash` 1 · `mail-card-actions` 1 · `project-drive-sync` 1
 - 설계 노트: 이 문서
 - PR: 없음(가지 `feat/knowledge-types`만 push)
 - 작업 보드: change `knowledge-types`(고치는 change: `folder-as-skill`)
@@ -32,14 +32,14 @@
 
 정리하면, 스킬은 이미 「폴더 한 행 + 이름 · 공개 범위 기록」으로 저장된다. 「사본 스킬」은 지식 안의 스킬을 등록할 때 새 행을 만들면서 생긴다. 그러므로 「유형만 바뀌는 구조」는 같은 행의 `kind` · `settings`와 공개 범위 기록을 바꾸면 된다. 새 저장 구조는 필요 없다.
 
-### 열린 change와의 겹침
+### 앞서 들어간 change와의 겹침(병합됨)
 
 | change | 하는 일 | 겹치는 곳 |
 |---|---|---|
-| `skill-size-no-limit`(#260 검수 중) | 스킬만의 300개 · 8 MB 한도를 없애고 한 번에 올리는 한도만 남긴다. 「＋ 스킬 추가」를 부품으로 떼어 지식 목록 · 지식 화면에도 둔다. 회사 공유 ZIP을 파일에서 보낸다. | `FolderList.vue` 머리 · 탭, `FolderDropSheet.vue`, `skillOffer.js` 한도, `FolderDetail.vue`. 유형을 스킬로 바꿀 때 만드는 비공개 사본의 크기 한도는 그 change의 한도다. 「＋ 스킬 추가」는 「지식」 · 「스킬」 탭에만 두고, 「업무 키트」 탭에는 두지 않는다. |
-| `folders-to-knowledge`(진행 중) | 화면 · 안내 · 튜토리얼 · 스펙의 「폴더」를 「지식」으로 바꾼다. | 같은 화면 문구 · 사전, 그리고 이 change가 낱말을 바꾸는 스펙 열 곳의 문구. 이 change의 새 문구는 처음부터 「지식」을 쓴다. MODIFIED 원문에 남은 「폴더」 낱말은 그 change가 바꾼다. |
+| `skill-size-no-limit`(#260 병합 · 2a86e31) | 스킬만의 300개 · 8 MB 한도를 없애고 한 번에 올리는 한도만 남긴다. 「＋ 스킬 추가」를 부품으로 떼어 지식 목록 · 지식 화면에도 둔다. 회사 공유 ZIP을 파일에서 보낸다. | `FolderList.vue` 머리 · 탭, `FolderDropSheet.vue`, `skillOffer.js` 한도, `FolderDetail.vue`. 유형을 스킬로 바꿀 때 만드는 비공개 사본의 크기 한도는 그 change의 한도다. 「＋ 스킬 추가」는 「지식」 · 「스킬」 탭에만 두고, 「업무 키트」 탭에는 두지 않는다. |
+| `folders-to-knowledge`(#264 병합 · 7e4680b) | 화면 · 안내 · 튜토리얼 · 스펙의 「폴더」를 「지식」으로 바꿨다(스펙 `knowledge-naming`). 「템플릿 폴더 · 챔피언 폴더 · 프로세스 폴더」는 이 change로 미뤘고, 남은 「폴더」 글을 고정 목록 시험(KNW-U-01 — `server/test/fixtures/knowledge-folder-words.json`)으로 지킨다. | 같은 화면 문구 · 사전 · 고정 목록. 이 change는 고정 목록의 「이번에 그대로 두는 이름」 글(44개)을 업무 키트 이름으로 바꾸고 그 까닭을 없앤다(`knowledge-naming` MODIFIED). 「챔피언 폴더」는 진짜 폴더(내 PC 폴더) 뜻이면 「진짜 폴더」 까닭으로 옮긴다. 새 문구는 「지식」을 쓴다. |
 
-**구현 차례:** skill-size-no-limit → folders-to-knowledge → knowledge-types. 구현을 시작할 때 MODIFIED 원문(스펙 열두 곳 — `folder-skills` · `folder-github-sync`와 낱말을 바꾸는 열 곳)을 그 시점의 main에서 다시 옮기고 spec-check를 다시 돌린다(tasks 0).
+**구현 차례:** skill-size-no-limit → folders-to-knowledge → knowledge-types. 두 change가 들어간 main을 이 가지에 merge했고(rebase 없음), MODIFIED 원문(스펙 열다섯 곳)을 그 main에서 다시 옮겨 spec-check를 다시 돌렸다(tasks 0).
 
 ## Goals / Non-Goals
 
@@ -108,6 +108,7 @@
 | main 맨 위에 front matter가 유효한 `SKILL.md` | 400 `no_skill_md` · `no_front` · `no_description` | 스킬 설치 · 실행이 맨 위 `SKILL.md`를 읽는다(`folder-skills`와 같은 검사) |
 | 스킬 이름이 사용 중이지 않다(회사 스킬 · 모든 사용자의 비공개 스킬) | 409 `name_taken` | 이름의 중복은 공개 범위 표의 PK가 막는다. 다른 이름을 받으면 `skill_name`만 그 이름이고 `SKILL.md`는 그대로다(지금 `importSkill`의 이름 바꾸기와 같다) |
 | 다른 지식의 참조 자리나 프로세스 레인의 업무 키트로 읽히지 않는다 | 409 `referenced`(가리키는 자리 목록) | 스킬은 참조 원본이 될 수 없다(`refs.js`). 바꾸면 그 자리들이 조용히 「볼 수 없는 참조」가 된다 |
+| 대화 · 프로젝트에 붙거나 회의 자료로 쓰이지 않는다 | 409 `attached`(대화 · 프로젝트 · 회의 목록) | 스킬은 대화 · 프로젝트에 지식으로 붙지 못하고(`threadFolders.js` — 스킬 붙이기 400), 회의 자료에서도 빠진다(`meetings/materials.js`). 바꾸면 그 연결이 조용히 끊기므로 먼저 떼게 한다(검증 A2-1) |
 | 휴지통에 없다 | 404 | |
 | 작업본 자리(작업실 · PC)가 열린 변형이 없다 | 409 `open_seats`(변형 목록) | 스킬에서는 작업본을 열 수도, PC 작업본을 저장할 수도 없다 — 바꾸기 전에 저장하고 돌려준다 |
 | 크기가 스킬 등록 한도 안이다 | 413 | 비공개 사본을 만든다 |
@@ -173,7 +174,7 @@
 ### 10. 「템플릿」 → 「업무 키트」, 사람에게 보이는 곳 전부 (사용자 결정)
 
 - 대응표와 바꾸지 않는 것은 스펙 `knowledge-types` 마지막 요구에 있다. 핵심은 다음과 같다. 「템플릿」 → 「업무 키트」, 「템플릿으로 지정」 · 「지정 풀기」 → 「업무 키트로 바꾸기」 · 「지식으로 바꾸기」, 「템플릿으로 시작」 → 「이 키트로 일 시작」, 「레인 템플릿」 → 「레인 키트」, 레인의 「템플릿 폴더」 → 「업무 키트」, 영어 Template → Work kit.
-- 스펙: 해당 낱말이 있는 요구 39개를 열 곳에서 MODIFIED로 고친다. 원문에서 기계적으로 낱말 · 조사만 바꾸고(이름 · 코드 · 인용은 보호), 사람이 바뀐 줄을 모두 읽어 확인했다. 각 스펙의 Purpose 문단은 델타로 바꿀 수 없으므로 아카이브할 때 같은 대응표로 고친다(tasks 6.2).
+- 스펙: 해당 낱말이 있는 요구 41개를 열한 곳에서 MODIFIED로 고친다(병합 뒤 main 기준 — `project-drive-sync`와 `local-agents`의 새 요구 하나가 더해졌다). 원문에서 기계적으로 낱말 · 조사만 바꾸고(이름 · 코드 · 인용은 보호), 사람이 바뀐 줄을 모두 읽어 확인했다. 각 스펙의 Purpose 문단은 델타로 바꿀 수 없으므로 아카이브할 때 같은 대응표로 고친다(tasks 6.2).
 - 다른 뜻의 「템플릿」은 바꾸지 않는다. `desktop-app`의 macOS 「템플릿 이미지」(아이콘 형식)와 `office-live-edit`의 문서 이름 「회의록 템플릿」이 그렇다.
 - 코드: 화면 문구(지식 목록 · 지식 화면 · 작업 공간 막대와 화면 · 반영 요청 시트 · 새 프로젝트 · 채팅 추천 카드 · 프로세스 지도의 레인 시트 · 시뮬레이션 · 단계 패널), 서버 문구(`templates.js`의 409 · 400 · 알림, 채팅 추천, 에이전트 · CLI 안내), 영어 사전, 튜토리얼 · 제품 소개다. 안쪽 이름(`TEMPLATE.md`, `template` 필드, `var/t/…`, 작업 폴더의 `템플릿/<이름>` 경로, 스펙 이름)은 바꾸지 않는다. 경로를 바꾸면 이미 꺼낸 작업 폴더 · CLI 안내와 어긋나기 때문이다.
 
@@ -187,6 +188,7 @@
 
 - `GET /folders`의 지식마다 `suggest: 'kit' | 'skill' | null`을 싣는다. 판정은 결정 2의 함수에 `pro_folder_kit` 경로(키트 신호는 모두 에이전트 자산 위치다)와 `pro_folder_files`의 맨 위 `SKILL.md`를 넣어 한다. 파일은 읽지 않는다. 에이전트 자산 색인은 폴더마다 500개에서 끊기므로, 키트 신호는 `pro_folder_files`에서도 신호 경로만 따로 확인한다.
 - 대상: 보는 사람이 소유자다. 관리형이다. 업무 키트 · 연결형 · 시스템이 만든 폴더가 아니다. `type_kept`가 없다. 맨 위를 사본으로 등록한 쌍이 아니다(결정 9).
+- 등록할 때 고른 「지식으로 두기」도 같은 `type_kept`를 남긴다(제안 · 띠 모두 없음).
 - 「유형을 스킬로 바꾸기」는 결정 4다. 바꿀 수 없으면 그 사유(`referenced` · `name_taken` 등)을 그 줄에 보인다. 「지식으로 두기」는 `settings.type_kept`(PATCH, 소유자)로 남긴다.
 
 ### 14. 공개 범위 「구성원」 — 지식에서 바꾼 스킬은 그 항목의 구성원이 실행 · fork에서 쓴다 (사용자가 고른 안)
@@ -196,7 +198,7 @@
 - **나타내는 곳(하위 호환):** `pro_skill_visibility.visibility`는 `private`로 두고, 스킬 항목 행에 `settings.skill_audience = 'members'`를 더한다. 새 값(`members`)을 공개 범위 표에 넣으면 검사 제약을 바꾸는 SQL이 필요하다. 그리고 롤링 배포 중 옛 서버가 그 행을 「비공개가 아님」으로 읽어 회사 설치본 자리로 맞출 위험이 있다(`materialize`는 `private`이 아니면 설치 폴더로 쓴다). 지금 방식이면 옛 서버는 작성자만 쓰는 비공개로 다루므로 넓어질 일이 없고, SQL도 필요 없다.
 - **누가 쓰나:** 작성자 + 그 항목의 실행(runner) 이상 구성원. 매 실행마다 서버가 DB(구성원 · 역할 · `skill_audience`)로 확인한다. 보기 권한 구성원은 목록에서만 본다. `roleOf`는 지금도 구성원 역할을 돌려주므로, 실행 · fork 확인에 「공개 범위가 `members`이거나 회사 공유이거나 작성자」 조건을 더한다. 공개 범위가 「비공개」로 바뀐 항목의 구성원은 역할이 있어도 fork · 실행에서 쓰지 못한다.
 - **실행이 읽는 사본(구성원별):** 작성자의 비공개 스킬과 같은 자리(`/workspace/.pro-skills/<사람>/<이름>`)를 구성원마다 쓴다. 사본은 그 사람이 처음 쓸 때 만들고(지금 작성자가 쓸 때 `materialize`하는 것과 같다), main이 움직이면 이미 있는 사본만 맞춘다. 구성원에서 빠지거나 · 보기로 내려가거나 · 공개 범위가 「비공개」가 되거나 · 회사에 공유하거나 · 지식으로 되돌리면 그 사본을 지운다(구성원 변경 경로에서 곧바로, 놓친 것은 10분 정리 틀이 지운다). 쓰지 않는 구성원의 사본은 만들지 않으므로, 저장 공간은 「쓴 구성원 수 × 스킬 크기」다.
-- **스킬을 고르는 방법:** 구성원의 실행이 그 스킬을 고르는 방법은 지금 작성자가 자기 비공개 스킬을 부르는 방법과 같다. 찾는 대상만 「내 비공개 스킬 + 내가 실행 이상 구성원인 「구성원」 스킬」로 넓힌다. 사람 말에서 스킬 이름을 찾는 지금의 방법(`privateSkillFor`)은 열린 PR #6(스킬 기반 라우팅 — 사람 말을 규칙으로 읽던 곳을 스킬 · 구조화 필드로)이 바꾸는 자리다. 이 change는 그 방법을 새로 만들지 않고 대상만 넓힌다.
+- **스킬을 고르는 방법(검증 B3-1):** 구성원의 실행은 사람 말을 낱말로 읽어 스킬을 고르지 않는다. 실행 안내에 「이 사람이 쓸 수 있는 「구성원」 스킬」 목록(이름 · 설명 · 사본 경로, 최근에 바뀐 순 20개까지)을 넣고, 쓸지는 모델이 정한다. 설치된 회사 스킬을 모델이 고르는 것과 같은 방식이다. 사람이 `/<이름>`으로 부르면(구조로 아는 것) 그 스킬을 먼저 쓰라고 적는다. 목록은 `agent.js`의 fork 안내(`SF.noteApplies` — 그 사람의 사용 중 fork를 실행 안내에 넣는 자리) 옆에 같은 꼴로 둔다. 작성자가 자기 비공개 스킬을 부르는 지금 방법(`privateSkillFor` — 낱말 읽기)은 이 change에서 넓히지 않고 그대로 두며, 열린 PR #6(스킬 기반 라우팅)이 바꾼다. 사본은 목록에 넣을 때 그 사람 자리에 없거나, 사본에 적어 둔 main 커밋과 지금 main이 다를 때만 다시 만든다(턴마다 복사하지 않음).
 - **실행 설정:** 반영 권한이 없는 구성원의 실행에서는 스킬의 실행 설정을 켜지 않는다. 업무 키트(템플릿) 작업 공간에서 키트를 고칠 수 없는 사람의 CLI 실행 규칙(`template-folders`)과 같은 장치를 쓴다. 작성자 · 담당자의 실행은 켠다.
 - **fork:** `skill-lifecycle`의 fork 조건(「실행 이상」)을 「그 스킬을 실행에서 쓸 수 있는 사람」으로 고친다(MODIFIED 둘). 회사 공유 · 비공개에서는 지금과 같고, 「구성원」에서는 실행 이상 구성원이 더해진다.
 - **바꾸기:** 작성자만 「비공개」 ↔ 「구성원」을 오간다(`PATCH /folders/:slug {skillAudience}`, 다른 사람 403). 회사에 공유한 뒤에는 돌아가지 않는다(결정 5와 같은 까닭).
@@ -399,7 +401,7 @@ sequenceDiagram
 | 경로 | 바뀌는 것 |
 |---|---|
 | `POST /api/folders` · `POST /api/folders/github` · 채팅의 폴더 만들기 · 채팅 제안 「올리기」 | `type`(`knowledge` · `kit` · `auto` · `skill`). `kit`은 만들 때 지정, `auto` · `skill`은 `type_auto` |
-| `POST /api/folders/:slug/type` 새로 | `{to: 'skill', name?}` · `{to: 'knowledge'}` · `{to: 'kit'}`. 403 · 400(`not_managed` · `no_skill_md` · `no_front` · `no_description`) · 409(`kit` · `name_taken` · `referenced` · `open_seats` · `shared` · `live_forks` · `in_use`) · 413 |
+| `POST /api/folders/:slug/type` 새로 | `{to: 'skill', name?}` · `{to: 'knowledge'}` · `{to: 'kit'}`. 403 · 400(`not_managed` · `no_skill_md` · `no_front` · `no_description`) · 409(`kit` · `name_taken` · `referenced` · `attached` · `open_seats` · `shared` · `live_forks` · `in_use`) · 413 |
 | `PATCH /api/folders/:slug` | `skillAudience: 'members' | 'private'`(스킬 항목 · 작성자만, 결정 14), `template`(지금 그대로 — 키트 ↔ 지식), `typeKept: true`(소유자) |
 | `GET /api/folders` | 지식마다 `suggest`(소유자에게만) |
 | `GET /api/folders/:slug` | `type_auto`(상태 · 결과 · 까닭), 스킬이면 `skill`(이름 · 공개 범위 · 작성자) |
@@ -427,7 +429,7 @@ sequenceDiagram
 - **동기화 받기 권한이 좁아진다.** 스킬이 된 GitHub 동기화 항목에서 편집자는 받기를 할 수 없다(작성자 · 담당자만). 스킬 main을 지키기 위해서다.
 - **사본 쌍이 남는다.** 이 change 전에 맨 위를 사본으로 등록한 쌍은 둘로 남는다(결정 9).
 - **회사에 공유한 스킬은 되돌릴 수 없다.** 회사 설치를 해제하는 경로가 생기면 그때 허용한다.
-- **낱말 정리의 양.** 스펙 열 곳과 화면 · 서버 문구가 함께 바뀐다. folders-to-knowledge도 같은 문구를 바꾸므로, 두 change가 들어간 뒤 원문을 다시 옮긴다(tasks 0).
+- **낱말 정리의 양.** 스펙 열한 곳과 화면 · 서버 문구가 함께 바뀐다. folders-to-knowledge도 같은 문구를 바꾸므로, 두 change가 들어간 뒤 원문을 다시 옮긴다(tasks 0).
 
 ## 확인할 것
 

@@ -4,8 +4,8 @@
 
 ## 0. 구현 전 조건
 
-- [ ] 0.1 skill-size-no-limit와 folders-to-knowledge가 main에 병합 · 아카이브되었는지 확인하고, 이 가지를 그 main 위로 옮긴다.
-- [ ] 0.2 MODIFIED 원문(스펙 열세 곳 — `folder-skills` 5 · `folder-github-sync` 1 · `skill-lifecycle` 2 · `template-folders` 10 · `chat-to-project` 5 · `process-map-formal` 8 · `local-agents` 4 · `project-room` 4 · `thread-to-project` 3 · `variation-seats` 2 · `chat-artifacts` 1 · `folder-trash` 1 · `mail-card-actions` 1)을 그 시점의 main 스펙에서 다시 옮긴다. 낱말 바꾸기는 같은 대응표로 다시 돌리고 바뀐 줄을 읽어 확인한다. 「지식」 낱말과 skill-size-no-limit의 「＋ 스킬 추가」 요구(「지식」 · 「스킬」 탭에 두고 「업무 키트」 탭에는 두지 않는다)도 맞춘다. 그다음 spec-check를 다시 돌린다.
+- [x] 0.1 skill-size-no-limit(#260, 2a86e31)와 folders-to-knowledge(#264, 7e4680b)가 main에 병합 · 아카이브된 것을 확인하고, origin/main(ea211135 — #262 · #263 · #266 · #268 포함)을 이 가지에 merge했다(rebase · force-push 없음, 충돌 없음).
+- [x] 0.2 MODIFIED 원문(스펙 열다섯 곳 — `folder-skills` 5 · `folder-github-sync` 1 · `skill-lifecycle` 2 · `knowledge-naming` 1 · `template-folders` 10 · `chat-to-project` 5 · `process-map-formal` 8 · `local-agents` 5 · `project-room` 4 · `thread-to-project` 3 · `variation-seats` 2 · `chat-artifacts` 1 · `folder-trash` 1 · `mail-card-actions` 1 · `project-drive-sync` 1)을 병합 뒤 main에서 다시 옮겼다. 낱말 바꾸기는 같은 대응표로 다시 돌렸다. `folder-skills`의 첫 요구는 제목이 「지식에 그냥 올려도…」로 바뀌어 그 원문으로 옮겼다. `knowledge-naming`의 「이번에 그대로 두는 이름」을 정리하는 MODIFIED와 KT-U-03(남은 「템플릿」 고정 목록)을 더했다.
 
 ## 1. 지금 상태 확인
 
@@ -22,9 +22,10 @@
 
 - [ ] 3.1 `POST /folders/:slug/type`: 지식 → 스킬(행 잠금 거래 · 조건 · 공개 범위 한 줄 · `kind` · 질문 닫기 → 비공개 사본), 스킬 → 지식(조건 · 공개 범위 삭제 · `type_kept` · 사본 지우기), 지식 ↔ 키트(지금 `template`) — KT-I-12 · KT-I-13 · KT-I-14 · KT-I-07
 - [ ] 3.2 열린 작업본 확인: 어느 변형이든 작업본 자리(작업실 · PC)가 열려 있으면 409 `open_seats`와 변형 목록 — KT-I-13 (아)
+- [ ] 3.2c 붙은 곳 확인: 대화 · 프로젝트에 붙은 지식(`pro_thread_folders` 등)과 회의 자료면 409 `attached`와 목록 — KT-I-13 (자)
 - [ ] 3.2b 참조 확인: 다른 지식의 참조 자리와 프로세스 레인의 업무 키트가 이 항목을 가리키면 409 `referenced`와 자리 목록 — KT-I-13
 - [ ] 3.3 공개 범위 「구성원」: 바꾼 스킬에 `skill_audience = 'members'`, 작성자의 「비공개」 ↔ 「구성원」(`PATCH {skillAudience}`, 403), 스킬 목록에 내가 구성원인 스킬 항목을 더한다 — KT-I-12 · KT-I-17
-- [ ] 3.3b 구성원의 실행: 실행마다 구성원 · 역할 · 공개 범위로 권한을 확인하고, 그 사람의 실행용 사본을 쓸 때 만들고 main 이동 때 맞추며, 구성원에서 빠지거나 · 보기로 내려가거나 · 「비공개」 · 회사 공유 · 되돌리기 때 지운다(놓친 것은 10분 정리 틀). 반영 권한이 없는 구성원의 실행에서는 실행 설정을 끄고 한 번 알린다 — KT-I-16 · KT-I-17
+- [ ] 3.3b 구성원의 실행: 실행 안내에 쓸 수 있는 「구성원」 스킬 목록(이름 · 설명 · 사본 경로, 20개까지, `/이름`이면 먼저)을 넣는다(낱말 읽기 없음). 실행마다 구성원 · 역할 · 공개 범위로 권한을 확인하고, 그 사람의 실행용 사본을 쓸 때 만들고 main 이동 때 맞추며, 구성원에서 빠지거나 · 보기로 내려가거나 · 「비공개」 · 회사 공유 · 되돌리기 때 지운다(놓친 것은 10분 정리 틀). 반영 권한이 없는 구성원의 실행에서는 실행 설정을 끄고 한 번 알린다 — KT-I-16 · KT-I-17
 - [ ] 3.3c fork: 「그 스킬을 실행에서 쓸 수 있는 사람」만 fork를 만들고 읽게 확인을 고친다(`skill-lifecycle` MODIFIED — 「비공개」 항목의 구성원은 역할이 있어도 막는다) — KT-I-16 · KT-I-17
 - [ ] 3.4 하위 폴더 사본에 대한 개선 후보는 원래 항목이 스킬이 되어도 계속 생성되게 한다(`noticeChanged` 조건) — 스펙 `folder-skills` 「등록한 뒤 원래 폴더가 바뀌면…」
 
