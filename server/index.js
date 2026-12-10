@@ -108,6 +108,8 @@ import { mailOutRoutes } from './routes/mailOut.js'
 import { mailAttachmentRoutes } from './routes/mailAttachments.js'
 // a ZIP opened as a folder — a mail's attachment, a file card, a shared folder's file (routes/zip.js, lib/zipFolder.js)
 import { zipRoutes } from './routes/zip.js'
+// a view's files as one zip (「모두 내려받기」) and one file of it — read where they are (routes/artifacts.js, lib/artifactsZip.js)
+import { artifactRoutes } from './routes/artifacts.js'
 import { savePrivateCard, saveKindOf } from './lib/mailAttachments.js'
 import { keepVersion, saveCardAs, savedCopyOk, startCopiesGc } from './lib/cardCopies.js'
 import { linkPreviewRoutes } from './routes/linkPreview.js'
@@ -628,6 +630,8 @@ app.use('/api', mailOutRoutes(auth))
 app.use('/api', mailAttachmentRoutes(auth))
 // a ZIP as a folder: its list (the central directory only), one file inside opened where it belongs — the original's access, checked again
 app.use('/api', zipRoutes(auth))
+// 「모두 내려받기」 · a file menu's 「내려받기」: each card checked as opening it, nothing published for it
+app.use('/api', artifactRoutes(auth))
 // link preview cards under messages with links, and the company switch (lib/linkPreview.js)
 app.use('/api', linkPreviewRoutes(auth))
 // the day's background photos on Home: candidates, the person's choice, the company switch and photo-site keys (lib/background)

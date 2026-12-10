@@ -82,7 +82,8 @@ async function send(choices) {
 
 <style scoped>
 .veil { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; background: rgba(20, 24, 32, .22); padding: 16px; }
-.sp { width: min(420px, 100%); max-height: min(640px, 92vh); display: flex; flex-direction: column; border-radius: 24px; padding: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0, .25); color: var(--text-primary); }
+/* (min-width 0: a grid item would grow to its one-line file names — 「모두 공유」 of many files ran off a phone's screen, 2026-12-10 F-ADA-02) */
+.sp { width: min(420px, 100%); min-width: 0; box-sizing: border-box; max-height: min(640px, 92vh); display: flex; flex-direction: column; border-radius: 24px; padding: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0, .25); color: var(--text-primary); }
 header { display: flex; align-items: center; }
 header b { flex: 1; font-size: 17px; font-weight: 600; }
 .x { width: 30px; height: 30px; border-radius: 15px; font-size: 20px; color: var(--text-secondary); }

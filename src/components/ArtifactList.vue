@@ -41,6 +41,8 @@ import { whenText } from '../threadList.js'
 import { foldedOf, autoFolds, isBig, MIN_FILE_ROWS } from '../panelFolds.js'
 // a row is dragged like any file of the app (src/fileDrag.js): a messenger conversation (a link or a share), a folder, the composer
 import { startDrag, cardItem } from '../fileDrag.js'
+// 「모두 내려받기」 on the files' head: the list's files (all of them, whatever is searched) as one zip (change artifacts-download-all)
+import { useZipDownload, viewZipName } from '../artifactsZip.js'
 
 const props = defineProps({ rail: { type: Boolean, default: false } })
 const app = useApp()
@@ -55,6 +57,8 @@ const caption = computed(() => CAPTION[app.artifacts.fork ? 'fork' : scope.value
 const label = (m) => kindLabel[kindOf(m.content.name)] || 'FILE'
 watch(scope, () => { query.value = '' })
 const open = (m) => openArtifact(app, router, m)
+const dl = useZipDownload()
+const zipAll = () => dl.start({ ids: items.value.map((x) => x.msg.id), name: viewZipName(app) })
 const sections = computed(() => artifactSections(shown.value))
 // a folder's older versions are folded until pressed; while searching every match shows
 const folds = ref(new Map())
@@ -194,7 +198,13 @@ watch(() => [app.panelFolds, items.value.length, app.artifactView], schedule, { 
       <!-- 구글 드라이브 동기화 띠(server lib/driveSync.js) -->
       <DriveSyncBand v-if="room && !app.forkNow" :thread="project" place="list" />
     </template>
-    <p v-if="!rail && items.length" class="cap">{{ caption }} · 누르면 그 자리에서 열려요</p>
+    <!-- the caption, and 「모두 내려받기」 at its end (the heads over it are full: principles · milestones · people · the view's buttons); how it goes
+         is said in the caption's place while it is said -->
+    <div v-if="!rail && items.length" class="caprow">
+      <p v-if="dl.st.kind" class="cap dlnote" :class="dl.st.kind" role="status" aria-live="polite" data-testid="artifact-dl-note">{{ dl.st.text }}</p>
+      <p v-else class="cap">{{ caption }} · 누르면 그 자리에서 열려요</p>
+      <button class="vt dl press" data-testid="artifact-download-all" :aria-busy="dl.st.busy ? 'true' : 'false'" title="모두 내려받기" @click="zipAll"><Icon name="down" :size="13" /><span>{{ dl.st.busy ? dl.st.button : '모두 내려받기' }}</span></button>
+    </div>
     <p v-else-if="!rail" class="cap" data-testid="artifact-empty">아직 산출물이 없어요. AI가 만든 파일이 여기에 모여요.</p>
     <label v-if="!rail && items.length >= SEARCH_FROM" class="find">
       <Icon name="search" :size="15" />
@@ -243,6 +253,12 @@ watch(() => [app.panelFolds, items.value.length, app.artifactView], schedule, { 
 /* 크게 보기 (lit while the three are folded for it) */
 .vt.big { gap: 3px; padding: 0 9px 0 7px; }
 .vt.big.on { color: var(--ink-inverse, #fff); background: var(--text-primary); }
+.caprow { display: flex; align-items: flex-start; gap: 6px; }
+.caprow .cap { flex: 1; min-width: 0; }
+.vt.dl { flex: none; margin: 2px 4px 0 0; white-space: nowrap; }
+.vt.dl[aria-busy="true"] { font-variant-numeric: tabular-nums; }
+.cap.dlnote { color: var(--text-secondary); }
+.cap.dlnote.err { color: var(--color-error, #c62828); }
 /* a group's head pressed folds it — the principles' here (folded: their purpose beside the title, cut to one line) */
 .stog { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 5px; height: 30px; margin-left: -6px; padding: 0 8px 0 4px; border-radius: 15px; text-align: left; }
 .stog:hover { background: var(--field-bg); }
