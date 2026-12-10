@@ -1,0 +1,30 @@
+{
+  "room": {
+    "top": 261,
+    "bottom": 586,
+    "left": 558,
+    "right": 978,
+    "width": 420,
+    "height": 325,
+    "tiles": 5,
+    "inside": 5,
+    "cols": 4,
+    "scrolls": false,
+    "scrollH": 325,
+    "clientH": 325,
+    "maxH": "578px",
+    "cap": {
+      "top": 334,
+      "bottom": 360
+    },
+    "share": {
+      "x": 929.75,
+      "y": 354
+    },
+    "tall": true,
+    "z": "22",
+    "viewH": 768,
+    "viewW": 1024,
+    "dataCols": "4"
+  }
+}

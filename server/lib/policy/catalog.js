@@ -20,6 +20,8 @@
 //   context.access   sensitive (bool, the owner marked it), topic (read from its title, purpose and summary: spec pgpt-pro_guardrail-reading; null
 //                    when the owner dismissed it), topic_source ('format'|'logprob'|'regex'|'unread'), topic_p, topic_model, relation ('team'|'department'|'company'), depth ('summary'|'content'),
 //                    owner_rule (what the owner's own rules say: 'allow'|'ask'|'deny')
+//   context.away_reply  (자리 비움 대신 답 — lib/awayReply/service.js) direct (a 1:1 room), sameCompany, projectMember (the asker is in one of the
+//                    owner's allowed projects now), projects (how many are shared), fragments — never the question, the answer or the material
 export const SOURCES = {
   pipa17: '개인정보보호법 제17조(개인정보의 제공)',
   pipa23: '개인정보보호법 제23조(민감정보의 처리 제한)',
@@ -197,4 +199,18 @@ export const CATALOG = [
     title: ['팀원 맥락 참고는 기록', 'Using a teammate\'s context is recorded'],
     explain: ['자동 허용을 포함한 모든 참고 허락·거절·회수를 결정 원장에 남깁니다. 주인은 언제든 회수할 수 있습니다.', 'Every allow, refusal and revocation, automatic ones included, goes into the ledger; the owner can revoke at any time.'],
     sources: [SOURCES.inhouse, SOURCES.nistGovern] },
+  // 자리 비움 대신 답(spec away-auto-reply): unlike the other policies, this one must match for anyone in the company to be answered for —
+  // lib/awayReply/service.js looks for its id among the matched (no matching policy, the PDP's plain 'allow', is no permission). seedOff: a company
+  // gets it switched off — its administrator turns it on (사용자 결정 2026-12-10: 「꺼진 채로 — 관리자가 켜야」)
+  { id: 'away-reply-allow', category: 'audit', scope: { action: ['context.away_reply'] }, decide: 'allow_audit', seedOff: true,
+    title: ['자리 비움 대신 답 허용', 'Away replies allowed'],
+    explain: ['켜 두면 사람마다 자리 비움 대신 답을 켤 수 있어요 — 자리를 비운 동안 1:1 로 물어 온 같은 회사 동료에게, 그 사람이 허락한 프로젝트의 원칙 · 마일스톤과 메모 안에서 에이전트가 대신 답합니다. 모든 대신 답을 결정 원장에 남깁니다. 끄면 회사 전체에서 대신 답하지 않습니다.',
+      'While on, each person can turn on away replies — while they are away, their agent answers a teammate who asks them one-to-one, only from the principles, milestones and note of the projects they allowed. Every away reply goes into the ledger. Off, nobody in the company is answered for.'],
+    sources: [SOURCES.inhouse, SOURCES.nistGovern] },
+  { id: 'away-reply-boundary', category: 'privacy', scope: { action: ['context.away_reply'] },
+    when: { or: [{ '!': { var: 'direct' } }, { '!': { var: 'sameCompany' } }, { '!': { var: 'projectMember' } }] }, decide: 'deny',
+    title: ['자리 비움 대신 답은 1:1 · 같은 회사 · 프로젝트 구성원에게만', 'Away replies only one-to-one, to teammates in the project'],
+    explain: ['단체방 · 프로젝트 대화방, 다른 회사 사람, 주인이 허락한 프로젝트의 구성원이 아닌 사람에게는 대신 답하지 않습니다. 서버가 이 조건을 먼저 확인하고 그 결과를 결정 원장에 남기며, 이 정책은 겹쳐 지키는 것이라 꺼도 범위는 넓어지지 않습니다.',
+      'No away replies in group or project rooms, to people of another company, or to anyone outside the projects the owner allowed. The server checks this first and records it in the ledger; this policy keeps the same rule twice, so turning it off does not widen it.'],
+    sources: [SOURCES.pipa17, SOURCES.inhouse] },
 ]

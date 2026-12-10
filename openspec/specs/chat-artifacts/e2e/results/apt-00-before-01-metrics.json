@@ -1,0 +1,118 @@
+{
+  "1200x900": {
+    "top": 274,
+    "bottom": 778,
+    "left": 745,
+    "right": 1165,
+    "width": 420,
+    "height": 504,
+    "tiles": 21,
+    "inside": 16,
+    "cols": 4,
+    "scrolls": true,
+    "scrollH": 627,
+    "clientH": 504,
+    "maxH": "504px",
+    "cap": {
+      "top": 288,
+      "bottom": 303
+    },
+    "share": {
+      "x": 1116.75,
+      "y": 297
+    },
+    "tall": false,
+    "z": "8",
+    "viewH": 900,
+    "viewW": 1200,
+    "dataCols": null,
+    "gapToStack": 92
+  },
+  "1024x768": {
+    "top": 156,
+    "bottom": 586,
+    "left": 558,
+    "right": 978,
+    "width": 420,
+    "height": 430,
+    "tiles": 21,
+    "inside": 16,
+    "cols": 4,
+    "scrolls": true,
+    "scrollH": 627,
+    "clientH": 430,
+    "maxH": "430.08px",
+    "cap": {
+      "top": 170,
+      "bottom": 185
+    },
+    "share": {
+      "x": 929.75,
+      "y": 178.921875
+    },
+    "tall": false,
+    "z": "8",
+    "viewH": 768,
+    "viewW": 1024,
+    "dataCols": null,
+    "gapToStack": 92
+  },
+  "920x610": {
+    "top": 146,
+    "bottom": 488,
+    "left": 430,
+    "right": 850,
+    "width": 420,
+    "height": 342,
+    "tiles": 21,
+    "inside": 12,
+    "cols": 4,
+    "scrolls": true,
+    "scrollH": 627,
+    "clientH": 342,
+    "maxH": "341.6px",
+    "cap": {
+      "top": 160,
+      "bottom": 175
+    },
+    "share": {
+      "x": 801.75,
+      "y": 169.40625
+    },
+    "tall": false,
+    "z": "8",
+    "viewH": 610,
+    "viewW": 920,
+    "dataCols": null,
+    "gapToStack": 92
+  },
+  "834x1194": {
+    "top": 445,
+    "bottom": 1072,
+    "left": 365,
+    "right": 785,
+    "width": 420,
+    "height": 627,
+    "tiles": 21,
+    "inside": 21,
+    "cols": 4,
+    "scrolls": false,
+    "scrollH": 627,
+    "clientH": 627,
+    "maxH": "668.64px",
+    "cap": {
+      "top": 459,
+      "bottom": 474
+    },
+    "share": {
+      "x": 736.75,
+      "y": 468
+    },
+    "tall": false,
+    "z": "8",
+    "viewH": 1194,
+    "viewW": 834,
+    "dataCols": null,
+    "gapToStack": 92
+  }
+}

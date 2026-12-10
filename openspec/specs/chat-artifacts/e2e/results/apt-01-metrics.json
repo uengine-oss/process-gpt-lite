@@ -1,0 +1,118 @@
+{
+  "1200x900": {
+    "top": 151,
+    "bottom": 778,
+    "left": 745,
+    "right": 1165,
+    "width": 420,
+    "height": 627,
+    "tiles": 21,
+    "inside": 21,
+    "cols": 4,
+    "scrolls": false,
+    "scrollH": 627,
+    "clientH": 627,
+    "maxH": "770px",
+    "cap": {
+      "top": 165,
+      "bottom": 180
+    },
+    "share": {
+      "x": 1116.75,
+      "y": 174
+    },
+    "tall": true,
+    "z": "22",
+    "viewH": 900,
+    "viewW": 1200,
+    "dataCols": "4",
+    "gapToStack": 92
+  },
+  "1024x768": {
+    "top": 59,
+    "bottom": 586,
+    "left": 457,
+    "right": 978,
+    "width": 521,
+    "height": 527,
+    "tiles": 21,
+    "inside": 21,
+    "cols": 5,
+    "scrolls": false,
+    "scrollH": 527,
+    "clientH": 527,
+    "maxH": "578px",
+    "cap": {
+      "top": 73,
+      "bottom": 88
+    },
+    "share": {
+      "x": 929.75,
+      "y": 82
+    },
+    "tall": true,
+    "z": "22",
+    "viewH": 768,
+    "viewW": 1024,
+    "dataCols": "5",
+    "gapToStack": 92
+  },
+  "920x610": {
+    "top": 47,
+    "bottom": 488,
+    "left": 228,
+    "right": 850,
+    "width": 622,
+    "height": 441,
+    "tiles": 21,
+    "inside": 21,
+    "cols": 6,
+    "scrolls": false,
+    "scrollH": 441,
+    "clientH": 441,
+    "maxH": "480px",
+    "cap": {
+      "top": 61,
+      "bottom": 76
+    },
+    "share": {
+      "x": 801.75,
+      "y": 70
+    },
+    "tall": true,
+    "z": "22",
+    "viewH": 610,
+    "viewW": 920,
+    "dataCols": "6",
+    "gapToStack": 92
+  },
+  "834x1194": {
+    "top": 445,
+    "bottom": 1072,
+    "left": 365,
+    "right": 785,
+    "width": 420,
+    "height": 627,
+    "tiles": 21,
+    "inside": 21,
+    "cols": 4,
+    "scrolls": false,
+    "scrollH": 627,
+    "clientH": 627,
+    "maxH": "1064px",
+    "cap": {
+      "top": 459,
+      "bottom": 474
+    },
+    "share": {
+      "x": 736.75,
+      "y": 468
+    },
+    "tall": true,
+    "z": "22",
+    "viewH": 1194,
+    "viewW": 834,
+    "dataCols": "4",
+    "gapToStack": 92
+  }
+}

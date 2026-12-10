@@ -13,10 +13,12 @@ const site = computed(() => (c.value.site || '').replace(/^www\./, ''))
 // no longer waiting: its task stopped asking (answered another way, cancelled, taken over) or was cut off by a restart of the server
 // (server lib/browserLease.js — cutOff): a closed line, never buttons that reach nothing (before 2026-12-03 「승인」 showed ✓ and nothing went on)
 const closed = computed(() => ['expired', 'dismissed'].includes(c.value.state))
+// 「다음부터 묻지 않기」 (on by default) — only on a removal's approval card the server offered it on (c.remember — server lib/browser.js)
+const remember = ref(true)
 async function send(value = pick.value) {
   busy.value = true
   err.value = ''
-  try { await api(`/choices/${props.msg.id}`, { method: 'POST', body: { value } }) } catch (e) { err.value = e.message } finally { busy.value = false }
+  try { await api(`/choices/${props.msg.id}`, { method: 'POST', body: { value, ...(c.value.remember ? { remember: remember.value } : {}) } }) } catch (e) { err.value = e.message } finally { busy.value = false }
 }
 </script>
 
@@ -31,6 +33,7 @@ async function send(value = pick.value) {
     </div>
     <p>{{ c.question }}</p>
     <!-- an approval (payment, sending) is a yes/no, answered with one tap -->
+    <label v-if="c.approval && c.remember" class="remember" data-testid="choice-remember-label"><input v-model="remember" type="checkbox" data-testid="choice-remember" /><span data-no-i18n>{{ c.remember.label }}</span></label>
     <div v-if="c.approval" class="foot two">
       <button type="button" class="ghost-btn" :disabled="busy" @click="send('취소')">취소</button>
       <button type="button" class="dark-btn" :disabled="busy" @click="send('승인')">승인</button>
@@ -67,4 +70,6 @@ p { margin: 0; font-size: 15px; line-height: 1.5; white-space: pre-line; }
 .gone small { font-size: 13px; line-height: 1.45; color: var(--text-secondary); word-break: keep-all; overflow-wrap: anywhere; }
 .err { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--color-error); }
 :root[data-theme="dark"] .dark-btn { background: #f5f5f7; color: #1d1d1f; }
+.remember { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; font-size: 14px; line-height: 1.4; cursor: pointer; }
+.remember input { width: 18px; height: 18px; flex: none; }
 </style>

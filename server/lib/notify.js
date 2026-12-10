@@ -87,6 +87,8 @@ async function fromNames(rows) {
 }
 
 export async function listFor(me) {
+  // a 자리 비움 session whose last day has passed ends at the first Home after it: its 「대신 답한 것」 card comes now (lib/awayReply/service.js)
+  await import('./awayReply/service.js').then((A) => A.closeEnded(me)).catch((e) => console.warn('[away] close', e.message))
   const rows = await q(`select n.*, t.id as todo_id, t.status as todo_status, t.proc_inst_id, fu.id::text as from_id, fu.username as from_name
                         from notifications n
                         left join todolist t on n.url = '/todolist/' || t.id::text

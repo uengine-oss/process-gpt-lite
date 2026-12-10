@@ -1,0 +1,8 @@
+{
+  "prod_sql": [
+    {
+      "file": "server/sql/082_handover_intents.sql",
+      "verify": "server/sql/verify/082_handover_intents.sql"
+    }
+  ]
+}

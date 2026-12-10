@@ -147,14 +147,15 @@ test('카드: 사이트 · 범위 · 만료, 「묻기」 회사면 정책 줄',
   const s = sched(null)
   assert.match(SL.cardText(s, { sites: ['notes.localhost'], labels: ['노트 서비스'] }), /「노트 정리」 예약은 내 계정으로 노트 서비스\(notes\.localhost\)에 로그인해야 해요/)
   assert.match(SL.cardText(s, { sites: ['notes.localhost'], labels: [] }, { again: 'expired' }), /^허락한 기간이 끝났어요/)
-  assert.match(SL.scopeText(), /지우기 · 보내기 · 게시 · 결제는 그때마다 승인 카드/)
+  assert.match(SL.scopeText(), /지우기는 이 예약의 할 일이 시키거나 한 번 승인하면 저절로, 보내기 · 게시 · 결제는 그때마다 승인 카드/)
   assert.match(SL.policyText(), /회사 정책: 내 계정으로 하는 작업은 먼저 묻기/)
 })
 
 // ---- the effect gate of a consented run (lib/browser.js) ----
 function judges(first) {
   const calls = []
-  return { calls, ask: async (x) => { calls.push({ question: x.question, state: x.state, keys: x.options.map((o) => o.key) }); return { probabilities: first, via: 'test' } } }
+  // (「다음부터 묻지 않기」's narrower question is not counted — delete-intent-approve-once)
+  return { calls, ask: async (x) => { if (x.question === BR.OWN_REMOVAL_QUESTION) return { probabilities: { other: 1 }, via: 'test' }; calls.push({ question: x.question, state: x.state, keys: x.options.map((o) => o.key) }); return { probabilities: first, via: 'test' } } }
 }
 const cardsOf = (answer = 'the user approved: do it now') => { const cards = []; return { cards, approve: async (x) => { cards.push(x); return answer } } }
 const consented = (more = {}) => ({ id: 't-c', byAgent: true, unattended: true, consent: { scheduleId: 's-1', name: '노트 정리', sites: ['notes.localhost'], signIns: [], approvalMs: 60_000 },

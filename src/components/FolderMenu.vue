@@ -9,6 +9,8 @@
 //                   (HandoverSheet.vue — server lib/projectHandovers.js offer)
 //   팀원에게 공유    a link to the folder in a 1:1 conversation (SharePicker.vue — server lib/projectFolderRef.js): the project's people open it
 //                   at that folder, anyone else sees its name only (2026-12-07 08:36 녹화 — the file's menu has it: the folder's the same)
+//   내려받기        the folder's files (its folders' too) as one zip, the folder at the top (FolderView.vue — src/artifactsZip.js); while it goes the
+//                   item says so (dl: its state), and why when it could not
 //   who has it      「문태오 님이 맡았어요 · 진행」, what was asked; 받기 (the one it was handed to, before it is answered) · 거두기 (the one who
 //                   handed it, or the project's owner, before it is answered) · 하위 방 열기 (once taken: the working copy of just that folder)
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
@@ -18,8 +20,8 @@ import { menuKeys } from '../menuKeys.js'
 
 // folder: {name, path, count} · from: where the focus goes back to (the tile, the ⋯ — none after a long press) · handed: the folder's open
 // handover (GET /threads/:id/handovers — viewOf) or null · canHand: 「이 폴더 맡기기」 shows
-const props = defineProps({ folder: Object, from: { type: Object, default: null }, handed: { type: Object, default: null }, canHand: Boolean })
-const emit = defineEmits(['close', 'open', 'mention', 'hand', 'share', 'room'])
+const props = defineProps({ folder: Object, from: { type: Object, default: null }, handed: { type: Object, default: null }, canHand: Boolean, dl: { type: Object, default: null } })
+const emit = defineEmits(['close', 'open', 'mention', 'hand', 'share', 'room', 'download'])
 const app = useApp()
 const sheet = ref(null)
 const me = computed(() => String(app.me?.user?.id || ''))
@@ -82,6 +84,9 @@ async function answer(action) {
           <button class="mi press" role="menuitem" data-test="folder-menu-share" @click="emit('share')">
             <span class="ic"><Icon name="team" :size="18" /></span><span class="mt"><b>팀원에게 공유</b><small>팀원을 골라 이 폴더의 링크를 보내요 · 프로젝트 참여자만 열 수 있어요</small></span><Icon name="chevron" :size="14" />
           </button>
+          <button class="mi press" role="menuitem" data-test="folder-menu-download" :aria-disabled="dl?.busy ? 'true' : null" @click="dl?.busy || emit('download')">
+            <span class="ic"><Icon name="down" :size="18" /></span><span class="mt"><b>{{ dl?.busy ? dl.button : '내려받기' }}</b><small>이 폴더의 파일 {{ folder.count }}개를 zip 으로 받아요</small></span>
+          </button>
           <template v-if="h">
             <div class="grp" role="group" aria-label="맡은 사람" data-test="folder-menu-handed" :data-stage="h.stage">
               <p class="sec" aria-hidden="true">맡은 사람</p>
@@ -105,7 +110,7 @@ async function answer(action) {
             </div>
           </template>
         </div>
-        <p v-if="err" class="err" role="alert" data-test="folder-menu-error">{{ err }}</p>
+        <p v-if="err || dl?.kind === 'err'" class="err" role="alert" data-test="folder-menu-error">{{ err || dl.text }}</p>
       </div>
     </div>
   </Teleport>

@@ -11,13 +11,19 @@
 // not one of the outputs (2026-12-04 녹화: 「여기 산출물이라고 표현하기 보다는 프로젝트 원칙?」): its card is a group of its own over the files,
 // and the pile's count and 「이 프로젝트의 산출물 N개」 are the files alone. A tile has no share button: held (a phone) or
 // right-clicked (a computer) it opens the file's menu — 열기 · 언급하기 · 팀원에게 공유 · 폴더에 정리 (FileItemMenu.vue, as a chat card's).
+// 「모두 내려받기」 beside 「모두 공유」, and the closed pile's own menu — held (a phone) or right-clicked · Shift+F10 (a computer): 펼치기 · 모두 공유 ·
+// 모두 내려받기 (PileMenu.vue) — all of the box's files as one zip, saved without a new window; how it goes is said beside the pile (2026-12-10
+// 휴대폰 녹화: 「전체를 zip으로 다운로드 받는 기능이 필요해요 … 길게 눌렀을 때도 … 모두 공유 옆에 다운로드 받기」 — src/artifactsZip.js).
 // The project's people are in the same box, under the principles (ProjectMembers.vue — 2026-12-05 장진영: 「참여자 목록은 산출물.원칙 아이콘
 // 내에 같이 보이는게 좋겠고」 — they were a row over the room): so a project's room has the pile before any file — 「원칙 · 사람」 then.
 import { computed, ref, watch, nextTick, onBeforeUnmount, markRaw } from 'vue'
 import { useRouter } from 'vue-router'
 import { useApp } from '../stores/app.js'
 import { kindOf, kindLabel, openArtifact } from '../artifacts.js'
-import { CAPTION, pilePlan, pileName, planSections } from '../artifactScope.js'
+import { CAPTION, pilePlan, pileName, planSections, boxFit, boxTop, boxWidth, BOX_COLS } from '../artifactScope.js'
+// the window's height and what of it is visible, a phone held sideways (short); the window's own buttons over the page's top
+import { viewH, viewW, seen, shortWindow } from '../viewport.js'
+import { windowButtons } from '../appWindow.js'
 // same-named files with their folder, the grid by work folder and version (src/fileGroups.js — spec chat-artifacts)
 import { artifactSections } from '../fileGroups.js'
 import Icon from './Icon.vue'
@@ -26,6 +32,8 @@ import ProjectMembers from './ProjectMembers.vue'
 // the project's milestones, between the principles and the people (2026-12-06 change project-milestones)
 import ProjectMilestones from './ProjectMilestones.vue'
 import FileItemMenu from './FileItemMenu.vue'
+import PileMenu from './PileMenu.vue'
+import { useZipDownload, viewZipName } from '../artifactsZip.js'
 // a project's files as folders — drill down, hand a folder to someone of the project (2026-12-07 change project-folder-view-handover)
 import FolderView from './FolderView.vue'
 import { foldersFor, startOf, freshJump } from '../folderView.js'
@@ -44,12 +52,9 @@ const app = useApp()
 const team = useTeam()
 const router = useRouter()
 const open = ref(false)
-// the fan rises from the pile toward the top bar; past what fits (or 8) it becomes a grid
+// the fan rises from the pile toward the top bar; past what fits (or 8) it becomes a grid (the window's height: src/viewport.js)
 const STEP = 54
-const fanMax = ref(8)
-const fit = () => { fanMax.value = Math.max(3, Math.min(8, Math.floor((window.innerHeight - 300) / STEP))) }
-fit()
-window.addEventListener('resize', fit)
+const fanMax = computed(() => Math.max(3, Math.min(8, Math.floor((viewH.value - 300) / STEP))))
 
 const items = computed(() => app.artifacts.items.map((x) => x.msg))
 const sections = computed(() => artifactSections(app.artifacts.items))
@@ -60,6 +65,11 @@ const nameOf = (m) => { const h = hintOf(m); return h == null ? m.content.name :
 const foldered = computed(() => sections.value.some((sec) => sec.folder))
 const caption = computed(() => CAPTION[app.artifacts.fork ? 'fork' : app.artifacts.scope] || '산출물')
 const small = computed(() => props.place.size < 64)
+// A tablet's or a computer's box (2026-12-10 change artifact-popup-taller — 녹화 「공간이 스크롤을 만들 필요 없이 · 이 공간까지 사실 위에
+// 여기까지도 덮어버려도 괜찮아」): it grows up to the top of the screen, over the top bar, and takes more columns when its files do not fit
+// that high (src/artifactScope.js boxFit, from what measure() reads off the page). A phone and a phone held sideways (a short window — the
+// project's plan in the box keeps under the top bar there: spec chat-artifacts F-SPL-07) keep the box as it was.
+const tall = computed(() => !small.value && !shortWindow.value)
 const pile = computed(() => items.value.slice(0, 3).reverse())
 // the project's plan, when this is a project's room (or a sub-topic of it) and the person can read it (its owner — ProjectNote.vue loads it)
 const plan = computed(() => pilePlan({ scope: app.artifacts.scope, activeId: app.activeId, plans: app.plans }))
@@ -86,6 +96,74 @@ watch(plan, (p) => { if (!p) view.value = 'files' })
 // 「마일스톤 보기」 on a change chip (app.showMilestones): the box opens on its files' view, where the milestones are
 watch(() => app.milestonesFocus, (f) => { if (f && project.value && f.threadId === project.value.id) { view.value = 'files'; open.value = true } })
 
+// The box's size on a tablet or a computer: its width · columns · how high it may grow (CSS variables on the box). Measured when it opens,
+// when what is in it changes (files coming and going, folders · newest first, a folder opened, a section folded — a MutationObserver), when
+// the window or what of it is visible changes (src/viewport.js); the box's own size is not watched — what is measured (a tile's cell, the
+// rest of the box) does not depend on its columns, so measuring again gives the same columns.
+const boxEl = ref(null)
+const fitted = ref(null)
+const px = (v) => parseFloat(v) || 0
+function measure() {
+  const box = boxEl.value
+  const st = stackEl.value
+  if (!open.value || !tall.value || !box || !st) return
+  const c = st.offsetParent?.getBoundingClientRect?.() || { top: 0, left: 0 }
+  const s = st.getBoundingClientRect()
+  const cs = getComputedStyle(box)
+  const base = {
+    top: Math.max(c.top, seen.value.top),
+    // (its bottom from the layout, not its rect: it pops in scaled)
+    bottom: s.top + box.offsetTop + box.offsetHeight,
+    left: c.left, right: s.right, viewW: document.documentElement.clientWidth || viewW.value,
+    bars: windowButtons(document.documentElement), padX: px(cs.paddingLeft) + px(cs.paddingRight),
+  }
+  const grid = box.querySelector('[data-test="pile-cells"], [data-test="folder-cells"]')
+  let next
+  if (!grid) {
+    // the plan to read: the files' width kept, its own height under the same top
+    const width = fitted.value?.width || boxWidth(BOX_COLS, base)
+    next = { cols: fitted.value?.cols || BOX_COLS, width, maxH: Math.max(0, Math.floor(base.bottom - boxTop({ ...base, width }))), fits: true }
+  } else {
+    const gs = getComputedStyle(grid)
+    const groups = []
+    let rowH = 0
+    let labelH = 0
+    for (const el of grid.children) {
+      const e = getComputedStyle(el)
+      const h = el.offsetHeight + px(e.marginTop) + px(e.marginBottom)
+      // a folder's name over its files: a row of its own (grid-column 1 / -1)
+      if (e.gridColumnEnd === '-1') { groups.push({ n: 0, label: true }); labelH = Math.max(labelH, h); continue }
+      if (!groups.length) groups.push({ n: 0, label: false })
+      groups[groups.length - 1].n++
+      rowH = Math.max(rowH, h)
+    }
+    next = boxFit({ ...base, groups, rowH, labelH, headH: box.scrollHeight - grid.offsetHeight, gapX: px(gs.columnGap), gapY: px(gs.rowGap) })
+  }
+  const f = fitted.value
+  if (!f || f.cols !== next.cols || f.width !== next.width || f.maxH !== next.maxH || f.fits !== next.fits) fitted.value = next
+}
+let frame = 0
+const soon = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; measure() }) }
+let boxObs = null
+watch(boxEl, (el) => {
+  boxObs?.disconnect()
+  if (!el) return
+  // (its own style · class — the sizes set here, its pop — are not a change of what is in it)
+  boxObs ||= new MutationObserver((list) => { if (list.some((m) => m.target !== boxEl.value || m.type === 'childList')) soon() })
+  boxObs.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] })
+})
+watch([viewH, viewW, seen, tall], () => { if (open.value) nextTick(measure) })
+const boxVars = computed(() => (tall.value && fitted.value ? { '--box-w': `${fitted.value.width}px`, '--box-max': `${fitted.value.maxH}px`, '--box-cols': fitted.value.cols } : null))
+// the 「N개 · 모두 공유」 line stuck at the top while the box is scrolled: its band is drawn then (over the tiles going under it)
+const scrolled = ref(false)
+// Lifted over the top bar while it is open (a tablet's, a computer's — its veil covers the bar: a press there only puts it away, as a press
+// anywhere outside does); let down once the box has gone (its pop out), so the bar does not jump over a box still fading
+const lifted = ref(false)
+const boxGone = () => { lifted.value = open.value && tall.value }
+// a tab or a button of the top bar chosen with the keyboard (or a screen reader) while it is open — a press of a finger or a mouse never
+// gets there, the veil takes it: the box goes and the tab does what it does (design: the veil is for a stray press, a key is meant)
+const barKey = (e) => { if (lifted.value && e.target?.closest?.('header.top, .main > .lbtn')) open.value = false }
+
 // the fan bends left as it rises, like the Dock's
 const fanStyle = (i) => ({
   transform: `translate(${-(i * i) * 2.2}px, ${-(i + 1) * STEP}px) rotate(${-i * 1.6}deg)`,
@@ -103,6 +181,13 @@ const onHold = (m) => (el, at) => { closeHint(); const from = at?.touch ? null :
 const onMore = (m, e) => { closeHint(); menu.value = { msg: m, from: markRaw(e.currentTarget) } }
 // (dragging a tile is a computer's — on a phone a long press is the tile's menu, never a drag)
 const touch = touchOnly()
+// 모두 내려받기 (the box's head, the pile's menu): what the box shows, as one zip — said on the button and beside the pile while it goes
+const dl = useZipDownload()
+const zipAll = () => dl.start({ ids: items.value.map((m) => m.id), name: viewZipName(app) })
+// the closed pile's menu (held, right-clicked, Shift+F10 — the focus goes back to the pile; none after a long press)
+const pileMenu = ref(null)
+const onPileHold = (el, at) => { closeHint(); const from = at?.touch ? null : focusBack(); pileMenu.value = { from: from ? markRaw(from) : null } }
+function shareAll() { open.value = false; team.startShare(items.value) }
 // 팀원에게 공유 from a tile's menu: the share picker comes up over the page — the box goes, as 「모두 공유」 does
 watch(() => team.sharing, (x) => { if (x) open.value = false })
 // a tile or a folder dragged out of the open box: the page under the box's veil takes the drop (the composer beside it — a file's chip, a
@@ -132,17 +217,28 @@ watch(() => app.folderJump, (j) => { if (freshJump(j, app.activeId)) nextTick(()
 // Esc: from the plan back to the files, from the files the box closes
 const onKey = (e) => { if (e.key !== 'Escape') return; if (view.value === 'plan') showFiles(); else open.value = false }
 watch(open, (v) => {
-  if (v) return window.addEventListener('keydown', onKey)
+  if (v) {
+    lifted.value = tall.value
+    scrolled.value = false
+    window.addEventListener('click', barKey, true)
+    nextTick(measure)
+    return window.addEventListener('keydown', onKey)
+  }
   window.removeEventListener('keydown', onKey)
+  window.removeEventListener('click', barKey, true)
   view.value = 'files'
+  // (the fan's tiles fly back by the pile, nowhere near the bar: let down at once)
+  if (!grid.value) lifted.value = false
 })
+watch(tall, (t) => { if (open.value) lifted.value = t })
+watch(view, () => { if (open.value) nextTick(measure) })
 // (closed when the view changes — compared as one key: a new array each time a message changed, e.g. a card's folder suggestion came, closed it)
 watch(() => [app.artifacts.scope, app.activeId, app.convFilter, app.topicFilter].join('\u0000'), () => { open.value = freshJump(app.folderJump, app.activeId) })
-onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.removeEventListener('resize', fit) })
+onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.removeEventListener('click', barKey, true); boxObs?.disconnect(); if (frame) cancelAnimationFrame(frame) })
 </script>
 
 <template>
-  <div v-if="items.length || project" ref="stackEl" class="astack" :class="{ open, small, above: place.mode === 'above', dragging }" :data-place="place.mode"
+  <div v-if="items.length || project" ref="stackEl" class="astack" :class="{ open, small, above: place.mode === 'above', dragging, lifted }" :data-place="place.mode"
     @dragstart="dragging = true" @dragend="dragEnd"
     :style="{ right: `${place.right}px`, bottom: `${place.bottom}px`, '--pile-bottom': `${place.bottom}px` }">
     <div v-if="open" class="scrim" @click="open = false" />
@@ -160,8 +256,9 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
       </div>
     </TransitionGroup>
 
-    <Transition name="pop">
-      <div v-if="open && grid" class="grid glass" :class="{ planview: view === 'plan' }" data-test="pile-box" :data-view="view">
+    <Transition name="pop" @after-leave="boxGone">
+      <div v-if="open && grid" ref="boxEl" class="grid glass" :class="{ planview: view === 'plan', tall: !!boxVars, scrolled }" :style="boxVars" data-test="pile-box" :data-view="view"
+        :data-cols="boxVars ? fitted.cols : null" @scroll.passive="scrolled = $event.target.scrollTop > 0">
         <!-- the project's plan to read, in the same box (changing it: the plan sheet) -->
         <template v-if="view === 'plan' && plan">
           <div class="phead">
@@ -184,14 +281,18 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
           <ProjectMilestones v-if="project" :thread="project" place="pile" @go="open = false" />
           <!-- the project's people: one row each · 초대 · 대화방 (「대화방」 puts the box away: the messenger comes up; 「언급하기」 too: the composer) -->
           <ProjectMembers v-if="project" :thread="project" place="pile" @room="open = false" @mention="open = false" />
-          <p v-if="items.length" class="cap" :class="{ outs: !!plan || !!project }" data-test="pile-outputs">{{ caption }} {{ items.length }}개<button class="allshare press" data-test="pile-share-all" @click="open = false; team.startShare(items)">모두 공유</button>
+          <p v-if="items.length" class="cap" :class="{ outs: !!plan || !!project }" data-test="pile-outputs">{{ caption }} {{ items.length }}개<button class="allshare press" data-test="pile-share-all" @click="shareAll">모두 공유</button>
+            <!-- 모두 내려받기: the box's files as one zip (pressed again while it goes: nothing) -->
+            <button class="allshare dl press" data-test="pile-download-all" :aria-busy="dl.st.busy ? 'true' : 'false'" title="모두 내려받기" @click="zipAll"><Icon name="down" :size="12" /><span>{{ dl.st.busy ? dl.st.button : '모두 내려받기' }}</span></button>
             <!-- 폴더로 · 최근 순으로: a project's files as folders (drill down, hand a folder) or newest first -->
             <button v-if="foldersOk" class="vt press" data-test="artifact-view-toggle" :data-view="app.artifactView" :aria-pressed="asFolders" :title="asFolders ? '최근 순으로 보기' : '폴더로 보기'"
               :aria-label="asFolders ? '최근 순으로 보기' : '폴더로 보기'" @click="app.setArtifactView(asFolders ? 'recent' : 'folders')"><Icon :name="asFolders ? 'list' : 'folder'" :size="14" /></button></p>
           <p v-else class="cap outs" data-test="pile-outputs-empty">아직 산출물이 없어요. AI가 만든 파일이 여기에 모여요.</p>
+          <!-- how 모두 내려받기 goes, under the head while the box is open -->
+          <p v-if="dl.st.kind && items.length" class="dlin" :class="dl.st.kind" role="status" aria-live="polite" data-test="pile-dl-note">{{ dl.st.text }}</p>
           <!-- (a folder's 「언급하기」 puts the box away, as a person's does: its chip is in the composer under it) -->
           <FolderView v-if="items.length && asFolders" layout="grid" :items="app.artifacts.items" :start="startAt" :on-pick="pick" :on-hold-file="onHold" :on-more-file="onMore" :on-drag-file="touch ? null : drag" @leave="open = false" @mention="open = false" />
-          <div v-else class="cells">
+          <div v-else class="cells" data-test="pile-cells">
             <template v-for="sec in foldered ? sections : [{ key: 'all', folder: null, items: app.artifacts.items }]" :key="sec.key">
               <p v-if="sec.folder" class="gsec" data-test="pile-folder" data-no-i18n>{{ sec.folder }}<template v-if="sec.version != null"> · v{{ sec.version }}</template></p>
               <div v-for="x in sec.items" :key="x.msg.id" class="cellw" :draggable="!touch" data-test="pile-item" :data-file="x.msg.content.name" @dragstart="drag($event, [x.msg])">
@@ -209,8 +310,10 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
     </Transition>
     <!-- (its 「언급하기」 puts the box away, as a folder's and a person's do: the chip is in the composer under it) -->
     <FileItemMenu v-if="menu" :msg="menu.msg" :from="menu.from" @close="menu = null" @open="pick(menu.msg)" @mention="open = false" />
+    <PileMenu v-if="pileMenu" :caption="caption" :count="items.length" :open="open" :from="pileMenu.from" @close="pileMenu = null" @toggle="open = !open" @share="shareAll" @download="zipAll" />
 
-    <button class="pile press" :aria-label="`${caption} ${items.length}개${plan ? ' · 프로젝트 원칙' : ''}${project ? ' · 사람' : ''} ${open ? '접기' : '펼치기'}`" :aria-expanded="open" :draggable="items.length > 0" data-test="pile" @click="open = !open" @dragstart="items.length ? drag($event, items) : $event.preventDefault()">
+    <!-- (held · right-clicked · Shift+F10: the pile's menu — a pile with no file keeps the browser's own; on a phone a long press is the menu, never a drag) -->
+    <button v-hold="items.length ? onPileHold : null" data-hold-tap class="pile press" :aria-label="`${caption} ${items.length}개${plan ? ' · 프로젝트 원칙' : ''}${project ? ' · 사람' : ''} ${open ? '접기' : '펼치기'}`" :aria-expanded="open" :aria-keyshortcuts="items.length ? 'Shift+F10' : null" :draggable="items.length > 0 && !touch" data-test="pile" @click="open = !open" @dragstart="items.length ? drag($event, items) : $event.preventDefault()">
       <span v-for="(m, i) in pile" :key="m.id" class="tile layer" :class="kindOf(m.content.name)"
         :style="{ transform: `translate(${(pile.length - 1 - i) * -4}px, ${(pile.length - 1 - i) * -5}px) rotate(${(pile.length - 1 - i) * -6}deg)`, zIndex: i }">
         {{ kindLabel[kindOf(m.content.name)] || 'FILE' }}
@@ -221,6 +324,9 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
     </button>
     <!-- (a project's room: its principles and its people are in the pile too — 「산출물 · 원칙」, 「원칙 · 사람」 before any file) -->
     <span class="name" data-test="pile-name">{{ pileName(plan, items.length, !!project) }}</span>
+    <!-- how 모두 내려받기 goes while the box is closed (a phone shows no download bar): left of the pile on a phone (the chat is there), over it
+         beside the composer (left of it is the composer) -->
+    <p v-if="dl.st.kind && !(open && grid)" class="dlnote" :class="[dl.st.kind, { up: place.mode !== 'above' && !open }]" role="status" aria-live="polite" data-test="pile-dl-note">{{ dl.st.text }}</p>
   </div>
 </template>
 
@@ -265,6 +371,16 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
 }
 .vt { float: right; width: 26px; height: 22px; margin-left: 6px; border-radius: 10px; display: grid; place-items: center; background: rgba(127, 127, 127, .14); color: var(--text-primary); }
 .allshare { float: right; font-size: 12px; padding: 2px 10px; border-radius: 10px; background: rgba(127, 127, 127, .14); color: var(--text-primary); }
+.allshare.dl { display: inline-flex; align-items: center; gap: 3px; margin-right: 6px; padding: 2px 9px 2px 7px; }
+.allshare.dl[aria-busy="true"] { opacity: .75; font-variant-numeric: tabular-nums; }
+/* how 모두 내려받기 goes: a small note left of the pile (inside the page on a phone) */
+.dlnote { position: absolute; right: calc(100% + 10px); bottom: 22px; width: max-content; max-width: min(280px, calc(100vw - 110px)); margin: 0; padding: 7px 12px;
+  border-radius: 12px; font-size: 12.5px; line-height: 1.4; color: #fff; background: rgba(29, 29, 31, .86); box-shadow: 0 6px 20px rgba(0, 0, 0, .18);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); overflow-wrap: anywhere; pointer-events: none; }
+.dlnote.err { background: rgba(176, 34, 34, .92); }
+.dlnote.up { right: 0; bottom: calc(100% + 6px); max-width: min(320px, calc(100vw - 32px)); }
+.dlin { clear: both; margin: -4px 4px 10px; font-size: 12px; line-height: 1.4; color: var(--text-secondary); overflow-wrap: anywhere; }
+.dlin.err { color: var(--color-error, #c62828); }
 .label { max-width: 260px; padding: 5px 12px; border-radius: 9px; background: rgba(29, 29, 31, .78); color: #fff; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .label em { font-style: normal; margin-left: 6px; font-size: 11px; color: #9fd0ff; }
@@ -273,7 +389,17 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
 /* grid (many files) */
 .grid { position: absolute; right: 0; bottom: 92px; width: min(420px, calc(100vw - 32px)); max-height: 56vh; max-height: min(56dvh, calc(100dvh - var(--pile-bottom, 112px) - 156px)); overflow: auto; border-radius: 20px; padding: 10px 12px 14px; box-shadow: 0 16px 48px rgba(0, 0, 0, .2); }
 .cap { margin: 4px 4px 10px; font-size: 12.5px; color: var(--text-secondary); }
-.cells { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 8px; }
+.cells { display: grid; grid-template-columns: repeat(var(--box-cols, 4), 1fr); gap: 12px 8px; }
+/* a tablet's · a computer's box (change artifact-popup-taller): as wide as its columns, up to the top of the screen — the sizes
+   src/artifactScope.js boxFit gave (measure()); lifted over the top bar with its veil while it is open */
+.astack.lifted { z-index: 22; }
+.grid.tall { width: min(var(--box-w, 420px), calc(100vw - 32px)); max-height: var(--box-max); overscroll-behavior: contain; }
+/* its 「N개 · 모두 공유」 line stays at the top while the files scroll under it — a band of the box's glass behind it then */
+.grid.tall .cap { position: sticky; top: 0; z-index: 2; }
+.grid.tall .cap::before { content: ''; position: absolute; z-index: -1; inset: -14px -16px -8px; pointer-events: none; opacity: 0; transition: opacity .15s;
+  background: linear-gradient(var(--regular-bg), var(--regular-bg)), var(--regular-bg); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 6px), transparent); mask-image: linear-gradient(#000 calc(100% - 6px), transparent); }
+.grid.tall.scrolled .cap::before { opacity: 1; }
 /* a work folder's name over its files (a row of the grid of its own) */
 .gsec { grid-column: 1 / -1; margin: 6px 4px -4px; font-size: 12px; font-weight: 600; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cell { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 2px; border-radius: 12px; }
@@ -291,6 +417,9 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
 .pmeta small { font-size: 12px; line-height: 1.4; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .pgo { flex: none; color: var(--text-tertiary); }
 .grid.planview { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; max-height: min(60dvh, calc(100dvh - var(--pile-bottom, 112px) - 156px)); overflow: hidden; padding: 10px 14px 12px; }
+/* (the plan to read in a tablet's · a computer's box: as high as the files' box may grow; its look — the heading, 고치기 at the foot, the
+   body scrolling between them — as before) */
+.grid.tall.planview { max-height: var(--box-max); }
 .phead { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .pback { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 30px; padding: 0 10px 0 6px; border-radius: 15px; font-size: 12.5px; color: var(--text-primary); background: rgba(127, 127, 127, .14); }
 .ptitle { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 600; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
