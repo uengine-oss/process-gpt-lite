@@ -173,7 +173,7 @@ export function attachmentHint(files) {
     return to ? L(` — 주소 ${url} → 받을 자리 "${to}"`, ` — address ${url} → save it as "${to}"`) : L(` — 주소 ${url} → 받을 때 이름 "${plainName(f.name) || f.name}"`, ` — address ${url} → save it under the name "${plainName(f.name) || f.name}"`)
   }
   const list = files.map((f) => (f.path ? `${f.path} (${f.name})`
-    : f.fileId ? L(`${f.name} — 이 대화의 지식 문서(문서 검색·읽기 도구)`, `${f.name} — a knowledge document of this conversation (document search/read tools)`) + (f.keyUrl ? at(f).replace(/^ — /, ' · ') : '')
+    : f.fileId ? L(`${f.name} — 이 대화의 색인된 문서(문서 검색·읽기 도구)`, `${f.name} — an indexed document of this conversation (document search/read tools)`) + (f.keyUrl ? at(f).replace(/^ — /, ' · ') : '')
       : `${f.name}${at(f)}`) + pagesHint(f)).join(', ') + (named.length ? L(
     `\n첨부 파일 이름: 주소 끝의 이름(<uuid>.<확장자>)은 저장소 키라서 파일 이름이 아니에요. 주소의 파일을 작업 공간에 받을 때는 위 「받을 자리」에 원래 이름 그대로 받으세요(주소 끝 이름으로 받지 마세요). 첨부를 고치거나 그 파일로 새 판을 만들면 결과 파일도 원래 이름 그대로(형식을 바꾸면 확장자만 바꿔서) 이 대화 산출물 폴더에 저장하세요.`,
     `\nAttachment names: the last part of each address (<uuid>.<ext>) is a storage key, not the file's name. When you download an address into the workspace, save it where it says above, under its own name (never under the address's last part). When you change an attachment or make a new version of it, save the result under the same original name too (only the extension changes if you change its format), in this conversation's output folder.`) : '')

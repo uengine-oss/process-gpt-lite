@@ -48,7 +48,7 @@ test('끌기 종류: 앱의 파일 · 컴퓨터의 파일 · 그 밖 — 놓는 
   assert.equal(D.zoneWords('messenger', [{ as: 'link' }, { as: 'share' }]), '여기에 놓으면 링크로 멘션하거나 공유해요')
   assert.equal(D.zoneWords('messenger', null), '여기에 놓으면 링크로 멘션해요', '다른 창에서 온 끌기(내용을 미리 못 읽음)')
   assert.equal(D.zoneWords('chat'), 'AI에게 이 파일로 묻기')
-  assert.equal(D.zoneWords('folder'), '이 폴더에 넣기')
+  assert.equal(D.zoneWords('folder'), '이 지식에 넣기')
 })
 
 test('카드가 말하는 종류: 폴더에서 연 파일 · 프로젝트 폴더의 파일은 링크, 내 산출물은 공유', () => {
@@ -134,7 +134,7 @@ test('어느 파일인지: 후보는 이름 · 있는 곳 · 키워드로 보이
   assert.deepEqual(r.picks.map((x) => x.title), ['차은솔_이력서.docx'])
   assert.equal(r.judge.p, 0.9)
   const labels = seen[0].options.map((o) => o.label)
-  assert.equal(labels[0], '차은솔_이력서.docx — 공유 폴더 「이력서」 — 백엔드, 경력 7년')
+  assert.equal(labels[0], '차은솔_이력서.docx — 지식 「이력서」 — 백엔드, 경력 7년')
   assert.equal(labels.at(-1), '어느 것도 아니다 — 맞는 자료가 없다')
   assert.match(seen[0].question, /가리키는 자료는/)
   // the messenger attaches files only: a process is not offered to the judge

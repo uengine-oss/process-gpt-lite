@@ -31,7 +31,7 @@ async function keep() { await F.keepPrivate(props.folder).catch(() => {}); state
     </template>
     <template v-else-if="state === 'private'">
       <b>나만 쓸게요</b>
-      <p>'{{ skill }}' 은(는) 나와 내 에이전트만 써요. 스킬 폴더에서 언제든 공유할 수 있어요.</p>
+      <p>'{{ skill }}' 은(는) 나와 내 에이전트만 써요. 스킬 화면에서 언제든 공유할 수 있어요.</p>
     </template>
     <template v-else>
       <b>이 스킬을 전사에 공유하시겠어요?</b>
@@ -42,7 +42,7 @@ async function keep() { await F.keepPrivate(props.folder).catch(() => {}); state
       </div>
       <p v-if="err" class="err">{{ err }}</p>
     </template>
-    <button v-if="folder" class="link" @click="router.push(`/folders/${folder}`)">스킬 폴더 열기 →</button>
+    <button v-if="folder" class="link" @click="router.push(`/folders/${folder}`)">스킬 열기 →</button>
   </div>
 </template>
 

@@ -106,7 +106,7 @@ async function arrive() {
   const place = t ? { ...t, title: labelOf(t, known) } : null
   // the place open a moment ago: one question; left a while ago, or not for this share: the chooser (with it first when it can)
   if (place && isFresh(p.last)) ask.value = place
-  else openChooser(place, p.last?.kind === 'folder' && got.files.length && known.folder && !['editor', 'owner'].includes(known.folder.role) ? '이 폴더에 넣을 권한이 없어요. 넣을 곳을 골라 주세요.' : '')
+  else openChooser(place, p.last?.kind === 'folder' && got.files.length && known.folder && !['editor', 'owner'].includes(known.folder.role) ? '이 지식에 넣을 권한이 없어요. 넣을 곳을 골라 주세요.' : '')
 }
 
 // into the place (after 「넣기」 or a pick in the chooser): its composer gets the files (going up at once, as if picked there) and the
@@ -240,7 +240,7 @@ const shown = (files) => files.slice(0, 4)
         <li v-if="payload.files.length > 4" class="more"><span class="fn">외 {{ payload.files.length - 4 }}개</span></li>
       </ul>
       <p v-if="payload.first && ask.kind !== 'folder'" class="said" data-test="share-text">{{ payload.first }}</p>
-      <p v-if="payload.text && ask.kind === 'folder'" class="note">함께 온 글은 폴더에 넣지 않아요.</p>
+      <p v-if="payload.text && ask.kind === 'folder'" class="note">함께 온 글은 지식에 넣지 않아요.</p>
       <p v-if="payload.notice" class="warnline" data-test="share-skipped">{{ payload.notice }}</p>
       <div class="acts">
         <button class="go press" data-test="share-put" :disabled="settling" @click="putAsked">넣기</button>
@@ -312,7 +312,7 @@ const shown = (files) => files.slice(0, 4)
             </button>
           </template>
           <template v-if="rows.folders.length">
-            <p class="sec">폴더</p>
+            <p class="sec">지식</p>
             <button v-for="f in rows.folders" :key="'f' + f.id" class="row press" :disabled="settling" data-test="share-pick" data-kind="folder" :data-id="f.id" @click="pick(f)">
               <span class="fold" aria-hidden="true"><Icon name="folder" :size="17" /></span>
               <span class="nm"><b>{{ f.title }}</b><small>{{ f.sub }}</small></span>

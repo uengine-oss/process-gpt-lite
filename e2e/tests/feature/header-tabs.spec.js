@@ -30,7 +30,7 @@ const HEIGHT = { 390: 844, 768: 1024, 800: 500, 900: 600, 1000: 750, 1280: 800 }
 const deviceAt = (w, h = HEIGHT[w] || 800) => (w <= 1024 ? { viewport: { width: w, height: h }, hasTouch: true, isMobile: true } : { viewport: { width: w, height: h } })
 // what each tab opens (a company without the map store: 「프로세스」 → the process list)
 const OPENS = { chat: '/chat', project: '/projects', team: '/team-activity', folders: '/folders', routine: '/routines' }
-const LABELS = { ko: ['채팅', '프로젝트', '팀', '폴더', '프로세스'], en: ['Chat', 'Projects', 'Team', 'Folders', 'Processes'] }
+const LABELS = { ko: ['채팅', '프로젝트', '팀', '지식', '프로세스'], en: ['Chat', 'Projects', 'Team', 'Knowledge', 'Processes'] }
 // (not serial: each test opens its own pages, so one failing — the code before this change — does not skip the rest)
 test.use({ channel: 'chromium' })
 

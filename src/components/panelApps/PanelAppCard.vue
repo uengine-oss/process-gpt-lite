@@ -147,7 +147,7 @@ async function saveSnapshot() {
   menu.value = false
   try {
     const r = await api(`/panel-apps/${props.app.id}/snapshot`, { method: 'POST' })
-    note.value = `폴더에 스냅샷을 남겼어요: ${r.path} · ${r.rows}행${r.hidden ? ` (비공개 ${r.hidden}행 제외)` : ''}`
+    note.value = `지식에 스냅샷을 남겼어요: ${r.path} · ${r.rows}행${r.hidden ? ` (비공개 ${r.hidden}행 제외)` : ''}`
   } catch (e) { note.value = e.message }
   setTimeout(() => (note.value = ''), 6000)
 }
@@ -156,7 +156,7 @@ function toFolder() { menu.value = false; router.push(`/folders/${props.app.fold
 async function hide() { menu.value = false; await api(`/panel-apps/${props.app.id}/hide`, { method: 'POST' }); store.loadPanelApps() }
 async function removeApp() {
   menu.value = false
-  if (!confirm(`'${props.app.title}' 앱을 지울까요? 폴더의 시트와 정의 파일도 지워져요(폴더 이력에는 남아요).`)) return
+  if (!confirm(`'${props.app.title}' 앱을 지울까요? 지식의 시트와 정의 파일도 지워져요(지식 이력에는 남아요).`)) return
   try { await api(`/panel-apps/${props.app.id}`, { method: 'DELETE' }) } catch (e) { err.value = e.message }
 }
 </script>
@@ -169,15 +169,15 @@ async function removeApp() {
       <span class="ico">{{ app.icon }}</span>
       <span class="title">{{ app.title }}</span>
       <button v-if="isDb" class="lock press" :class="{ on: rulesOpen }" title="행 단위 권한 — 데이터베이스가 지켜요" @click="rulesOpen = !rulesOpen"><Icon name="lock" :size="12" /> 행 권한</button>
-      <span v-if="app.people > 1" class="shared" :title="`${app.folder.name} 폴더 구성원 ${app.people}명`"><Icon name="team" :size="13" /> {{ app.people }}</span>
+      <span v-if="app.people > 1" class="shared" :title="`${app.folder.name} 지식 구성원 ${app.people}명`"><Icon name="team" :size="13" /> {{ app.people }}</span>
       <button class="more" aria-label="패널 메뉴" @click="menu = !menu"><Icon name="more" :size="18" /></button>
       <Transition name="fade">
         <div v-if="menu" class="menu glass" @mouseleave="menu = false">
           <button @click="openSheet">시트 열기</button>
           <button @click="openShare">공유하기</button>
           <button @click="openRules">권한 규칙{{ app.role === 'owner' ? '' : ' 보기' }}</button>
-          <button v-if="isDb && canEdit" @click="saveSnapshot">스냅샷 저장(폴더에 xlsx)</button>
-          <button @click="toFolder">폴더에서 보기 · {{ app.folder.name }}</button>
+          <button v-if="isDb && canEdit" @click="saveSnapshot">스냅샷 저장(지식에 xlsx)</button>
+          <button @click="toFolder">지식에서 보기 · {{ app.folder.name }}</button>
           <button @click="hide">Home에서 숨기기</button>
           <button v-if="app.role === 'owner'" class="danger" @click="removeApp">앱 지우기</button>
         </div>
@@ -188,7 +188,7 @@ async function removeApp() {
       <div v-if="isDb && rulesOpen" class="rules">
         <div v-for="l in ruleLines" :key="l.action"><span>{{ l.label }}</span>{{ l.text }}</div>
         <div v-for="l in (app.privacy || []).filter((x) => ['personal', 'sensitive'].includes(x.kind))" :key="l.text" class="pl"><Icon name="lock" :size="11" /> {{ l.text }}</div>
-        <small>데이터베이스(행 단위 보안)가 지키는 규칙이에요. 폴더 구성원이 아니면 아무것도 보이지 않아요.</small>
+        <small>데이터베이스(행 단위 보안)가 지키는 규칙이에요. 지식 구성원이 아니면 아무것도 보이지 않아요.</small>
       </div>
     </Transition>
     <!-- secure by default: what the app does with people's data, before it is shared -->

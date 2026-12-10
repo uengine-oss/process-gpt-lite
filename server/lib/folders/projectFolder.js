@@ -119,8 +119,8 @@ export async function importOld(user, thread, folder) {
     await S.patchFolder(cur, { set: { imported: { at: new Date().toISOString(), n: written.length, missed: missed.length } } })
     if (written.length || missed.length) {
       const names = missed.slice(0, 5).join(', ') + (missed.length > 5 ? L(` 외 ${missed.length - 5}개`, ` and ${missed.length - 5} more`) : '')
-      const text = L(`이전 산출물 ${written.length}개를 프로젝트 폴더로 가져왔어요${missed.length ? ` · 가져오지 못한 파일 ${missed.length}개: ${names}` : ''}`,
-        `Brought ${written.length} earlier outputs into the project folder${missed.length ? ` · ${missed.length} could not be brought in: ${names}` : ''}`)
+      const text = L(`이전 산출물 ${written.length}개를 프로젝트 지식으로 가져왔어요${missed.length ? ` · 가져오지 못한 파일 ${missed.length}개: ${names}` : ''}`,
+        `Brought ${written.length} earlier outputs into the project knowledge${missed.length ? ` · ${missed.length} could not be brought in: ${names}` : ''}`)
       await addMessage(user.id, thread.id, 'agent', 'chip', { icon: 'check', imported: { n: written.length, missed: missed.length }, text })
     }
     console.log(`[project folder] earlier outputs thread=${String(thread.id).slice(0, 8)} in=${written.length} missed=${missed.length}`)

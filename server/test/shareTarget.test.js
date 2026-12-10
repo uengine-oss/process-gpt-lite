@@ -65,7 +65,7 @@ test('U-ST-03 넣지 못한 파일은 이름 · 크기와 까닭을 말한다 ·
   assert.equal(askTitle({ files: 1, text: false }, '시니어그룹', 'room'), '공유한 파일 1개를 ‘시니어그룹’에 넣을까요?')
   assert.equal(askTitle({ files: 2, text: true }, 'Process GPT 채팅', 'chat'), '공유한 파일 2개와 글을 ‘Process GPT 채팅’에 넣을까요?')
   assert.equal(askTitle({ files: 0, text: true }, '시니어그룹', 'room'), '공유한 글을 ‘시니어그룹’에 넣을까요?')
-  assert.equal(askTitle({ files: 1, text: true }, '영업 자료', 'folder'), '공유한 파일 1개를 ‘영업 자료’ 폴더에 넣을까요?')
+  assert.equal(askTitle({ files: 1, text: true }, '영업 자료', 'folder'), '공유한 파일 1개를 ‘영업 자료’ 지식에 넣을까요?')
 })
 
 test('U-ST-04 열려 있는 곳 — 메신저의 대화가 페이지보다 먼저, 설정 · 로그인은 그 앞의 곳을 그대로', () => {
@@ -173,7 +173,7 @@ test('U-ST-07 「어디에 넣을까요?」의 줄 — 마지막으로 연 곳(�
   assert.equal(r.first, null)
   assert.deepEqual(r.rooms.map((x) => [x.id, x.title, x.sub]), [['g1', '시니어그룹', '단체방 · 3명'], ['d1', '김서연', '1:1 대화']])
   assert.equal(r.rooms[1].other.id, 'u2')
-  assert.deepEqual(r.folders.map((x) => [x.id, x.sub]), [['old', '최근에 연 폴더'], ['new', '공유 폴더']])
+  assert.deepEqual(r.folders.map((x) => [x.id, x.sub]), [['old', '최근에 연 지식'], ['new', '지식']])
   assert.equal(r.chat.sub, 'AI에게 이 파일로 질문하기')
   // words only: no folders
   assert.deepEqual(chooserRows({ rooms, folders, recent: [], meId: me, files: 0 }).folders, [])

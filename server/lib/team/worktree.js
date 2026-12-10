@@ -174,7 +174,7 @@ export async function cardBytes(card) {
       const buf = await G.git(f.repo_path, ['cat-file', 'blob', filed.blob], { buffer: true, check: false }).catch(() => null)
       if (buf?.length) return { buf: Buffer.from(buf), type: '' }
     }
-    throw new TeamError(410, `'${c.name}' 은(는) 폴더 「${filed.name || ''}」에서 더 이상 읽을 수 없어요.`)
+    throw new TeamError(410, `'${c.name}' 은(는) 지식 「${filed.name || ''}」에서 더 이상 읽을 수 없어요.`)
   }
   if (/^\/workspace\//.test(c.path || '') && !String(c.path).split('/').includes('..')) {
     const host = await workspaceHostPath(c.path).catch(() => null)

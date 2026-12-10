@@ -129,7 +129,7 @@ test('CF-01 folder_create: 내가 주인인 관리형 폴더, 같은 이름을 �
   assert.equal(again.folder.slug, r.folder.slug)
   const b = await person('서하린')
   const tb = await chat(b)
-  await assert.rejects(CF.createFolder(b, { name }, { conv: tb.conv }, asked(tb.threadId, tb.conv)), (e) => e.status === 409 && /같은 이름의 폴더/.test(e.message))
+  await assert.rejects(CF.createFolder(b, { name }, { conv: tb.conv }, asked(tb.threadId, tb.conv)), (e) => e.status === 409 && /같은 이름의 지식/.test(e.message))
   // two calls for one new name at once: one folder
   const twin = `한빛상사 ${crypto.randomUUID().slice(0, 4)}`
   const all = await Promise.all([1, 2, 3, 4].map(() => CF.createFolder(a, { name: twin }, { conv }, asked(threadId, conv))))

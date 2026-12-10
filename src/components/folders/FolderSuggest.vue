@@ -31,29 +31,29 @@ async function openPicker() {
       <button class="lnk press" data-test="filing-open" @click="f.openFolder">열기</button>
     </template>
     <template v-else-if="f.state === 'loading'">
-      <span class="tx muted"><Icon name="folder" :size="14" />폴더에 정리 · 알맞은 폴더를 찾는 중…</span>
+      <span class="tx muted"><Icon name="folder" :size="14" />지식에 정리 · 알맞은 지식을 찾는 중…</span>
     </template>
     <template v-else-if="f.sug?.folder">
       <span class="tx"><Icon name="folder" :size="14" /><span v-if="label" class="lb" data-no-i18n>{{ label }} →</span><span data-test="filing-say">‘{{ f.where }}’에 정리할까요? <small>(확신 {{ f.pct }}%)</small></span></span>
       <button class="go press" data-test="filing-go" :disabled="f.busy" @click="fileIt({ slug: f.sug.folder.slug, sub: f.sug.sub || '' })">{{ f.busy ? '정리하는 중…' : '정리' }}</button>
-      <button class="lnk press" data-test="filing-other" @click="openPicker">다른 폴더 고르기</button>
+      <button class="lnk press" data-test="filing-other" @click="openPicker">다른 지식 고르기</button>
     </template>
     <template v-else-if="f.sug?.newFolder">
-      <span class="tx"><Icon name="folder" :size="14" /><span v-if="label" class="lb" data-no-i18n>{{ label }} →</span><span data-test="filing-say">새 폴더 만들기: <b>{{ f.sug.newFolder.name }}</b></span></span>
+      <span class="tx"><Icon name="folder" :size="14" /><span v-if="label" class="lb" data-no-i18n>{{ label }} →</span><span data-test="filing-say">새 지식 만들기: <b>{{ f.sug.newFolder.name }}</b></span></span>
       <button class="go press" data-test="filing-new" :disabled="f.busy" @click="fileIt({ newFolder: f.sug.newFolder.name })">{{ f.busy ? '만드는 중…' : '만들고 정리' }}</button>
-      <button class="lnk press" data-test="filing-other" @click="openPicker">다른 폴더 고르기</button>
+      <button class="lnk press" data-test="filing-other" @click="openPicker">다른 지식 고르기</button>
     </template>
     <template v-else>
-      <span class="tx muted"><Icon name="folder" :size="14" />폴더에 정리</span>
-      <button v-if="f.state !== 'idle'" class="lnk press" data-test="filing-other" @click="openPicker">폴더 고르기</button>
+      <span class="tx muted"><Icon name="folder" :size="14" />지식에 정리</span>
+      <button v-if="f.state !== 'idle'" class="lnk press" data-test="filing-other" @click="openPicker">지식 고르기</button>
     </template>
     <small v-if="f.err" class="err" data-test="filing-error">{{ f.err }}</small>
     <div v-if="picking && !f.filed" class="pick" data-test="filing-pick">
-      <p v-if="f.list && !f.list.length" class="none">정리할 수 있는 폴더가 없어요(편집 권한이 있는 폴더만).</p>
+      <p v-if="f.list && !f.list.length" class="none">정리할 수 있는 지식이 없어요(편집 권한이 있는 지식만).</p>
       <button v-for="x in f.list || []" :key="x.slug" class="row press" :disabled="f.busy" @click="fileIt({ slug: x.slug })"><Icon name="folder" :size="14" /> {{ x.name }}</button>
       <form class="nf" @submit.prevent="f.newName.trim() && fileIt({ newFolder: f.newName.trim() })">
-        <input v-model="f.newName" placeholder="새 폴더 이름" maxlength="40" data-test="filing-new-name" />
-        <button class="go press" type="submit" :disabled="f.busy || !f.newName.trim()">새 폴더에 정리</button>
+        <input v-model="f.newName" placeholder="새 지식 이름" maxlength="40" data-test="filing-new-name" />
+        <button class="go press" type="submit" :disabled="f.busy || !f.newName.trim()">새 지식에 정리</button>
       </form>
     </div>
   </div>

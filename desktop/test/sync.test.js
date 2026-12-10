@@ -342,7 +342,7 @@ test('동의하지 않으면(시스템 창 「취소」) 서버에 아무것도 
     { ok: false, why: 'cancelled' })
   assert.equal(asked[0].flaggedIn, 1, '확실한 열쇠 모양(app.txt)은 넣을 수 없고, 확인 수준(settings.sh)만 함께')
   const words = S.uploadQuestion({ ...asked[0], host: 'acme.example.test' })
-  assert.equal(words.message, `파일 ${asked[0].files}개(${asked[0].bytes >= 102400 ? `${(asked[0].bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(asked[0].bytes / 1024))} KB`})를 acme.example.test 의 폴더 '영업 제안 키트'로 올립니다 — 확인이 필요한 파일 1개도 함께 올라가요`)
+  assert.equal(words.message, `파일 ${asked[0].files}개(${asked[0].bytes >= 102400 ? `${(asked[0].bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(asked[0].bytes / 1024))} KB`})를 acme.example.test 의 지식 '영업 제안 키트'로 올립니다 — 확인이 필요한 파일 1개도 함께 올라가요`)
   // (the other flagged files stay here: the dialog says how many — F-CH-09)
   assert.equal(asked[0].flaggedOut, asked[0].report.flagged)
   assert.ok(asked[0].flaggedOut > 0)

@@ -115,7 +115,7 @@ const removed = computed(() => (sent.value?.already || []).filter((p) => p.state
           </div>
           <p class="says">초대한 사람은 수락하면 이 프로젝트의 대화를 함께 보고, 같은 AI 에게 일을 맡겨요. 원칙은 주인만 고쳐요.</p>
           <p class="says" data-test="project-invite-history">초대하면 이 프로젝트의 지난 대화 · 산출물도 함께 보여요.</p>
-          <p v-if="data && !mine" class="says" data-test="project-invite-no-folder">내가 초대한 사람은 프로젝트 폴더의 편집 권한은 받지 않아요 · 폴더 권한은 주인이 초대할 때만 함께 가요.</p>
+          <p v-if="data && !mine" class="says" data-test="project-invite-no-folder">내가 초대한 사람은 프로젝트 지식의 편집 권한은 받지 않아요 · 지식 권한은 주인이 초대할 때만 함께 가요.</p>
           <p v-if="err" class="err" data-test="project-invite-error">{{ err }}</p>
           <footer><button class="go press" data-test="project-invite-open-pick" @click="toPick"><Icon name="plus" :size="15" /> 사람 초대</button></footer>
         </template>

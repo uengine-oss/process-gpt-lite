@@ -146,7 +146,7 @@ test('GH-I-01 공개 저장소 — 폴더가 바로 생기고(대기), 기본 �
   assert.equal(o.commitUrl, `https://github.com/gana-lab/${name}/commit/${sha}`)
   assert.equal(o.files, 3)
   assert.deepEqual(files(f), ['.gitattributes', 'README.md', 'docs/온보딩.md'])
-  assert.deepEqual(log(f), [`정하윤|GitHub 에서 가져옴: gana-lab/${name} · main @ ${sha.slice(0, 7)}`, '정하윤|폴더 만들기'])
+  assert.deepEqual(log(f), [`정하윤|GitHub 에서 가져옴: gana-lab/${name} · main @ ${sha.slice(0, 7)}`, '정하윤|지식 만들기'])
   // an ordinary managed folder: its files on the disk as committed, the repository's .gitattributes a file like any other (listed,
   // indexed) — what git applies is the server's own neutral attributes; no remote, no token anywhere in its git data
   assert.equal(await fs.readFile(path.join(f.repo_path, 'docs/온보딩.md'), 'utf8'), '# 온보딩\n')

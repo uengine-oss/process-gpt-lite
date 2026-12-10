@@ -79,8 +79,8 @@ test('KN-U-02 첨부를 주소로 건넬 때: 이름 · 주소 · 받을 자리 
   assert.ok(other.includes('회의록.docx — 주소 https://s/share/abc123.docx → 받을 때 이름 "회의록.docx"'), other)
   // a knowledge document memento indexed: as before, and the person's own address with where to save it
   const kd = A.attachmentHint([{ name: NAME, fileId: `files/${ID2}.pdf`, url: `https://m/files/files/${ID2}.pdf`, keyUrl: pub(attKey(ID)) }])
-  assert.ok(kd.includes(`${NAME} — 이 대화의 지식 문서(문서 검색·읽기 도구) · 주소 ${pub(attKey(ID))} → 받을 자리 "/workspace/uploads/${ME}/${ID}/${NAME}"`), kd)
-  assert.equal(A.attachmentHint([{ name: NAME, fileId: `files/${ID2}.pdf`, url: `https://m/files/files/${ID2}.pdf` }]), `\n\n(첨부 파일: ${NAME} — 이 대화의 지식 문서(문서 검색·읽기 도구))`)
+  assert.ok(kd.includes(`${NAME} — 이 대화의 색인된 문서(문서 검색·읽기 도구) · 주소 ${pub(attKey(ID))} → 받을 자리 "/workspace/uploads/${ME}/${ID}/${NAME}"`), kd)
+  assert.equal(A.attachmentHint([{ name: NAME, fileId: `files/${ID2}.pdf`, url: `https://m/files/files/${ID2}.pdf` }]), `\n\n(첨부 파일: ${NAME} — 이 대화의 색인된 문서(문서 검색·읽기 도구))`)
   assert.equal(A.attachmentHint([]), '')
 })
 

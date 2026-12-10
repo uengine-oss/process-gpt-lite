@@ -278,8 +278,8 @@ export function rowCan(def, row, me) {
 }
 
 // ---------- words ----------
-const ROLE_KO = { viewer: '보기 권한 이상', runner: '실행 권한 이상', editor: '편집 권한 이상', owner: '폴더 소유자' }
-const ROLE_EN = { viewer: 'viewers and up', runner: 'runners and up', editor: 'editors and up', owner: 'the folder owner' }
+const ROLE_KO = { viewer: '보기 권한 이상', runner: '실행 권한 이상', editor: '편집 권한 이상', owner: '지식 소유자' }
+const ROLE_EN = { viewer: 'viewers and up', runner: 'runners and up', editor: 'editors and up', owner: 'the knowledge owner' }
 // English mode: the same rules in English words (Settings and the Home card show them)
 function termEn(def, t) {
   const label = (k) => def.fields.find((f) => f.key === k)?.label || k

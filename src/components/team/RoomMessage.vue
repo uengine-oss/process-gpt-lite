@@ -116,7 +116,7 @@ const grownHere = () => { if (!props.forme) x.grown() }
       <AskTeamForm v-if="m.kind === 'askteam' && m.ask" :m="m" />
       <!-- 폴더에 정리: a file a teammate sent me (lib/folders/filing.js) -->
       <template v-if="!m.mine && m.kind === 'share' && m.artifacts.some((y) => y.shareId)">
-        <button v-if="forme && !filing" class="fsgo press" data-test="forme-filing" @click="filing = true"><Icon name="folder" :size="13" />폴더에 정리</button>
+        <button v-if="forme && !filing" class="fsgo press" data-test="forme-filing" @click="filing = true"><Icon name="folder" :size="13" />지식에 정리</button>
         <template v-else><FolderSuggest v-for="a in m.artifacts.filter((y) => y.shareId)" :key="'fs' + a.shareId" :share-id="a.shareId" :data-file="a.name" :label="m.artifacts.length > 1 ? a.name : ''" compact /></template>
       </template>
       <!-- my share: each person it went to — 「안 열어 봄」 · 「열어 봄 · 언제」 · what their copy changed (only I see this) -->

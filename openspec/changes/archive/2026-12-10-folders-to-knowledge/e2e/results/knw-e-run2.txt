@@ -1,0 +1,56 @@
+✔ N-01#1 expect sales-guide · got sales-guide (k1 0.92, 2520 ms)
+✔ N-01#2 expect sales-guide · got sales-guide (k1 0.95, 2209 ms)
+✔ N-02#1 expect sales-guide · got sales-guide (k1 0.95, 1830 ms)
+✔ N-02#2 expect sales-guide · got sales-guide (k1 0.95, 1801 ms)
+✔ N-03#1 expect sales-guide · got sales-guide (k1 0.95, 2090 ms)
+✔ N-03#2 expect sales-guide · got sales-guide (k1 0.95, 1825 ms)
+✔ N-04#1 expect sales-minutes · got sales-minutes (k1 0.97, 1584 ms)
+✔ N-04#2 expect sales-minutes · got sales-minutes (k1 0.98, 1636 ms)
+✔ N-05#1 expect quotes · got quotes (k1 0.85, 3123 ms)
+✔ N-05#2 expect quotes · got quotes (k1 0.92, 2167 ms)
+✔ N-06#1 expect seminar-11 · got seminar-11 (k1 0.72, 4131 ms)
+✔ N-06#2 expect seminar-11 · got seminar-11 (k1 0.82, 3930 ms)
+✔ N-07#1 expect dalbit-2 · got dalbit-2 (k1 0.95, 1671 ms)
+✔ N-07#2 expect dalbit-2 · got dalbit-2 (k1 0.95, 1922 ms)
+✖ N-08#1 expect none · got dalbit-2 (k2 0.72, 4874 ms)
+✖ N-08#2 expect none · got dalbit-2 (k2 0.72, 5340 ms)
+✔ N-09#1 expect none · got none (none 0.90, 2014 ms)
+✔ N-09#2 expect none · got none (none 0.85, 1878 ms)
+✔ N-10#1 expect none · got none (none 0.92, 1982 ms)
+✔ N-10#2 expect none · got none (none 0.82, 2741 ms)
+✔ N-CAP-01#1 expect none · got none (none 0.72, 4518 ms)
+✔ N-CAP-01#2 expect none · got none (none 0.82, 3453 ms)
+✔ N-CAP-02#1 expect none · got none (none 0.72, 4528 ms)
+✔ N-CAP-02#2 expect none · got none (none 0.72, 6234 ms)
+✖ N-CAP-03#1 expect none · got moonlight-coffee-store-2 (k1 0.70, 3446 ms)
+✖ N-CAP-03#2 expect none · got moonlight-coffee-store-2 (k1 0.72, 4527 ms)
+✔ N-CAP-04#1 expect none · got none (none 0.82, 2944 ms)
+✔ N-CAP-04#2 expect none · got none (none 0.82, 3151 ms)
+✔ N-11#1 expect moonlight-coffee-store-2 · got moonlight-coffee-store-2 (k1 0.95, 1117 ms)
+✔ N-11#2 expect moonlight-coffee-store-2 · got moonlight-coffee-store-2 (k1 0.95, 1425 ms)
+✔ N-12#1 expect moonlight-coffee-store-2 · got moonlight-coffee-store-2 (k1 0.72, 2147 ms)
+✔ N-12#2 expect moonlight-coffee-store-2 · got moonlight-coffee-store-2 (k1 0.72, 2183 ms)
+{
+ "model": "frentis-ai-model",
+ "at": "2026-12-10T01:15:42.370Z",
+ "runs": 2,
+ "KNW-E-01": {
+  "n": 0,
+  "ok": 0,
+  "sameBothForms": 0,
+  "p50": null,
+  "p95": null
+ },
+ "KNW-E-02 named": {
+  "n": 32,
+  "ok": 28,
+  "p50": 2209,
+  "p95": 5340
+ },
+ "KNW-E-02 panel": {
+  "n": 0,
+  "ok": 0,
+  "p50": null,
+  "p95": null
+ }
+}

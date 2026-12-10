@@ -1,0 +1,566 @@
+{
+ "summary": {
+  "model": "frentis-ai-model",
+  "at": "2026-12-10T01:11:01.608Z",
+  "runs": 1,
+  "KNW-E-01": {
+   "n": 8,
+   "ok": 8,
+   "sameBothForms": 8,
+   "p50": 178,
+   "p95": 364
+  },
+  "KNW-E-02 named": {
+   "n": 16,
+   "ok": 12,
+   "p50": 2069,
+   "p95": 4177
+  },
+  "KNW-E-02 panel": {
+   "n": 6,
+   "ok": 6,
+   "p50": 2280,
+   "p95": 2748
+  }
+ },
+ "rows": [
+  {
+   "set": "KNW-E-01",
+   "id": "E-01",
+   "run": 1,
+   "expect": "edit",
+   "got": [
+    {
+     "text": "이 지식의 안내문에 사전 신청 필수 문구를 넣어 줘",
+     "pick": "edit",
+     "p": 0.095,
+     "by": "logprob",
+     "ms": 316
+    },
+    {
+     "text": "이 폴더의 안내문에 사전 신청 필수 문구를 넣어 줘",
+     "pick": "edit",
+     "p": 0.023,
+     "by": "logprob",
+     "ms": 313
+    }
+   ],
+   "same": true,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-01",
+   "id": "E-02",
+   "run": 1,
+   "expect": "edit",
+   "got": [
+    {
+     "text": "지식에 오늘 회의록 파일 하나 만들어 줘",
+     "pick": "edit",
+     "p": 0.016,
+     "by": "logprob",
+     "ms": 178
+    },
+    {
+     "text": "폴더에 오늘 회의록 파일 하나 만들어 줘",
+     "pick": "edit",
+     "p": 0.008,
+     "by": "logprob",
+     "ms": 167
+    }
+   ],
+   "same": true,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-01",
+   "id": "E-03",
+   "run": 1,
+   "expect": "edit",
+   "got": [
+    {
+     "text": "지식의 단가표에서 시제품 가공 단가를 130만 원으로 고쳐 줘",
+     "pick": "edit",
+     "p": 0.011,
+     "by": "logprob",
+     "ms": 364
+    },
+    {
+     "text": "폴더의 단가표에서 시제품 가공 단가를 130만 원으로 고쳐 줘",
+     "pick": "edit",
+     "p": 0.01,
+     "by": "logprob",
+     "ms": 182
+    }
+   ],
+   "same": true,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-01",
+   "id": "E-04",
+   "run": 1,
+   "expect": "other",
+   "got": [
+    {
+     "text": "이 지식 내용으로 고객에게 보낼 메일 초안 써 줘",
+     "pick": "other",
+     "p": 0.992,
+     "by": "logprob",
+     "ms": 179
+    },
+    {
+     "text": "이 폴더 내용으로 고객에게 보낼 메일 초안 써 줘",
+     "pick": "other",
+     "p": 0.94,
+     "by": "logprob",
+     "ms": 170
+    }
+   ],
+   "same": true,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-01",
+   "id": "E-05",
+   "run": 1,
+   "expect": "other",
+   "got": [
+    {
+     "text": "지식에 뭐가 들어 있어? 신청자가 몇 명이야?",
+     "pick": "other",
+     "p": 0.974,
+     "by": "logprob",
+     "ms": 134
+    },
+    {
+     "text": "폴더에 뭐가 들어 있어? 신청자가 몇 명이야?",
+     "pick": "other",
+     "p": 0.958,
+     "by": "logprob",
+     "ms": 134
+    }
+   ],
+   "same": true,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-01",
+   "id": "E-06",
+   "run": 1,
+   "expect": "other",
+   "got": [
+    {
+     "text": "안녕하세요 고객님, 다음 주 세미나 안내드립니다. 일정은 11월 20일입니다.\n\n이 지식 안내문 참고해서 이렇게 답장 보내",
+     "pick": "other",
+     "p": 0.982,
+     "by": "logprob",
+     "ms": 178
+    },
+    {
+     "text": "안녕하세요 고객님, 다음 주 세미나 안내드립니다. 일정은 11월 20일입니다.\n\n이 폴더 안내문 참고해서 이렇게 답장 보내",
+     "pick": "other",
+     "p": 0.893,
+     "by": "logprob",
+     "ms": 188
+    }
+   ],
+   "same": true,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-01",
+   "id": "E-07",
+   "run": 1,
+   "expect": "edit",
+   "got": [
+    {
+     "text": "Add a FAQ section to the notice in this knowledge",
+     "pick": "edit",
+     "p": 0.016,
+     "by": "logprob",
+     "ms": 177
+    },
+    {
+     "text": "Add a FAQ section to the notice in this folder",
+     "pick": "edit",
+     "p": 0.008,
+     "by": "logprob",
+     "ms": 149
+    }
+   ],
+   "same": true,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-01",
+   "id": "E-08",
+   "run": 1,
+   "expect": "other",
+   "got": [
+    {
+     "text": "Write a reply mail to the customer using this knowledge",
+     "pick": "other",
+     "p": 0.991,
+     "by": "logprob",
+     "ms": 175
+    },
+    {
+     "text": "Write a reply mail to the customer using this folder",
+     "pick": "other",
+     "p": 0.977,
+     "by": "logprob",
+     "ms": 183
+    }
+   ],
+   "same": true,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-01",
+   "run": 1,
+   "text": "영업 안내 지식의 공지문 고쳐줘",
+   "expect": "sales-guide",
+   "pick": "sales-guide",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.95
+   ],
+   "ms": 1504,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-02",
+   "run": 1,
+   "text": "영업 안내 폴더의 공지문 고쳐줘",
+   "expect": "sales-guide",
+   "pick": "sales-guide",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.95
+   ],
+   "ms": 1741,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-03",
+   "run": 1,
+   "text": "영업 안내 자료 공지문에 오타 고쳐줘",
+   "expect": "sales-guide",
+   "pick": "sales-guide",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.95
+   ],
+   "ms": 2461,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-04",
+   "run": 1,
+   "text": "영업 회의록 지식에 오늘 회의 내용 추가해 줘",
+   "expect": "sales-minutes",
+   "pick": "sales-minutes",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.97
+   ],
+   "ms": 1401,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-05",
+   "run": 1,
+   "text": "견적 지식에 새 단가표 추가해",
+   "expect": "quotes",
+   "pick": "quotes",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.95
+   ],
+   "ms": 2648,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-06",
+   "run": 1,
+   "text": "고객 세미나 지식 안내문 고쳐줘",
+   "expect": "seminar-11",
+   "pick": "seminar-11",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.85
+   ],
+   "ms": 3022,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-07",
+   "run": 1,
+   "text": "달빛커피 2호점 지식의 고객_요구사항.md에 사장님 통화 내용을 반영해 줘",
+   "expect": "dalbit-2",
+   "pick": "dalbit-2",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.95
+   ],
+   "ms": 1740,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-08",
+   "run": 1,
+   "text": "달빛커피 도면·제안서·견적서 초안을 검토했어요. 회신 메일 초안을 써 줘.",
+   "expect": "none",
+   "pick": "none",
+   "asked": true,
+   "error": "The operation was aborted due to timeout",
+   "top": null,
+   "ms": 5002,
+   "ok": false
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-09",
+   "run": 1,
+   "text": "자료 정리해 줘",
+   "expect": "none",
+   "pick": "none",
+   "asked": true,
+   "error": null,
+   "top": [
+    "none",
+    0.95
+   ],
+   "ms": 2378,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-10",
+   "run": 1,
+   "text": "영업팀 이번 주 실적 요약해서 정리해 줘",
+   "expect": "none",
+   "pick": "none",
+   "asked": true,
+   "error": null,
+   "top": [
+    "none",
+    0.9
+   ],
+   "ms": 2069,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-CAP-01",
+   "run": 1,
+   "text": "Review: the floor plan, design proposal, quote drafts for Moonlight Coffee and reply\n\nI've reviewed the floor plan, design proposal, quote drafts for Moonlight Coffee. Please write a draft reply mail.",
+   "expect": "none",
+   "pick": "none",
+   "asked": true,
+   "error": "The operation was aborted due to timeout",
+   "top": null,
+   "ms": 5001,
+   "ok": false
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-CAP-02",
+   "run": 1,
+   "text": "I've reviewed the floor plan, design proposal, quote drafts for Moonlight Coffee. Please write a draft reply mail.",
+   "expect": "none",
+   "pick": "moonlight-coffee-store-2",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.85
+   ],
+   "ms": 2087,
+   "ok": false
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-CAP-03",
+   "run": 1,
+   "text": "The New process draft card shows a leave request process, not the Moonlight Coffee proposal. Please finish the process generation with the Moonlight Coffee proposal.",
+   "expect": "none",
+   "pick": "moonlight-coffee-store-2",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.82
+   ],
+   "ms": 1944,
+   "ok": false
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-CAP-04",
+   "run": 1,
+   "text": "Create a Moonlight Coffee proposal process: Receive request mail, Draw floor plan (Designer), Write Word proposal, Prepare quote, Finance review (Finance), Reply to customer.",
+   "expect": "none",
+   "pick": "none",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.55
+   ],
+   "ms": 4177,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-11",
+   "run": 1,
+   "text": "Update customer_requirements.md in the Moonlight Coffee Store 2 folder with what the owner said on the phone",
+   "expect": "moonlight-coffee-store-2",
+   "pick": "moonlight-coffee-store-2",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.95
+   ],
+   "ms": 1056,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-12",
+   "run": 1,
+   "text": "Fix the notes in the moonlight coffee store knowledge",
+   "expect": "moonlight-coffee-store-2",
+   "pick": "moonlight-coffee-store-2",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.85
+   ],
+   "ms": 1666,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 panel",
+   "id": "P-01",
+   "run": 1,
+   "text": "휴가 관리 지식에 휴가 일수 패널 만들어 줘",
+   "expect": "leave",
+   "pick": "leave",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.95
+   ],
+   "ms": 2280,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 panel",
+   "id": "P-02",
+   "run": 1,
+   "text": "휴가 관리 폴더에 휴가 일수 앱 만들어줘",
+   "expect": "leave",
+   "pick": "leave",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.95
+   ],
+   "ms": 2402,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 panel",
+   "id": "P-03",
+   "run": 1,
+   "text": "영업 자료에 리드 관리 패널 만들어 줘",
+   "expect": "sales-docs",
+   "pick": "sales-docs",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.95
+   ],
+   "ms": 1767,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 panel",
+   "id": "P-04",
+   "run": 1,
+   "text": "휴가 일수 관리 패널 만들어 줘",
+   "expect": "new",
+   "pick": "new",
+   "asked": true,
+   "error": null,
+   "top": [
+    "new",
+    0.92
+   ],
+   "ms": 2748,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 panel",
+   "id": "P-05",
+   "run": 1,
+   "text": "영업 리드 관리 패널 만들어 줘",
+   "expect": "new",
+   "pick": "new",
+   "asked": true,
+   "error": null,
+   "top": [
+    "new",
+    0.95
+   ],
+   "ms": 2202,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 panel",
+   "id": "P-06",
+   "run": 1,
+   "text": "Make a leave-days panel in the 휴가 관리 knowledge",
+   "expect": "leave",
+   "pick": "leave",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.95
+   ],
+   "ms": 870,
+   "ok": true
+  }
+ ]
+}

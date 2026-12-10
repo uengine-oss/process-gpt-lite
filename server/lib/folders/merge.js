@@ -38,7 +38,7 @@ export async function notFromScreen(row) { if (await holdsFork(row)) throw FORK_
 
 // picks: {variationId: [paths]} — a skill folder's candidates, some of their files only (skillForks.js checkPicks: its changed files, at most 200)
 export async function start(folder, user, ids, policy = 'stop', { role = null, fork = false, picks = null } = {}) {
-  if (folder.kind === 'linked') throw err(400, L('연결형 폴더는 아직 이 화면에서 반영하지 않아요.', "Linked folders can't be merged from this screen yet."))
+  if (folder.kind === 'linked') throw err(400, L('연결형 지식은 아직 이 화면에서 반영하지 않아요.', "Linked knowledge items can't be merged from this screen yet."))
   if (!ids?.length) throw err(400, L('반영할 변형을 골라 주세요.', 'Please choose the variations to merge.'))
   // where each working copy is (folders/seats.js), for all of them before anything changes: someone else's, a computer's or a running
   // agent's is refused — ask for it back; my own server workroom is saved as it is and put away, so what goes in is everything
@@ -65,7 +65,7 @@ export async function start(folder, user, ids, policy = 'stop', { role = null, f
     vs.push(v)
   }
   const running = await q(`select id from pro_folder_integrations where folder_id=$1 and status in ('running','conflicted','resolving')`, [folder.id])
-  if (running.length) throw err(409, L('이 폴더에서 다른 반영이 진행 중이에요.', 'Another merge is in progress in this folder.'))
+  if (running.length) throw err(409, L('이 지식에서 다른 반영이 진행 중이에요.', 'Another merge is in progress in this knowledge.'))
   if (picks && folder.kind !== 'skill') throw err(400, L('파일을 골라 반영하는 것은 스킬의 개선 후보에서만 해요.', 'Choosing files to merge is for a skill’s candidates only.'))
   const partial = picks ? await SF.checkPicks(folder, ids, picks) : {}
   await S.commitMain(folder, { name: user.name, email: user.email }, L('반영 전 main 의 편집 저장', 'Save edits on main before merging'))
@@ -169,10 +169,10 @@ export async function resolveWithAgent(folder, row, user, jwt, { conclude = (fn)
     await fs.copyFile(path.join(row.worktree_path, c.path), path.join(dir, c.path))
   }
   const titles = row.steps.filter((s) => !s.ok).map((s) => s.title).join(', ')
-  const msg = L(`공유 폴더 '${folder.name}' 에 변형(${titles})을 합치다가 충돌이 났어요. 작업 폴더: ${container}
+  const msg = L(`지식 '${folder.name}' 에 변형(${titles})을 합치다가 충돌이 났어요. 작업 폴더: ${container}
 충돌 파일: ${row.conflicts.map((c) => c.path).join(', ')}
 각 파일의 <<<<<<< / ======= / >>>>>>> 표시 사이에 양쪽 변경이 있어요. 두 쪽의 의도를 모두 살려 하나로 합치고, 충돌 표시는 모두 지워서 파일을 저장하세요. ${RULES}
-끝나면 무엇을 어떻게 합쳤는지 한두 문장으로 알려 주세요.`, `Merging the variations (${titles}) into the shared folder '${folder.name}' ran into conflicts. Working folder: ${container}
+끝나면 무엇을 어떻게 합쳤는지 한두 문장으로 알려 주세요.`, `Merging the variations (${titles}) into the knowledge '${folder.name}' ran into conflicts. Working folder: ${container}
 Conflicting files: ${row.conflicts.map((c) => c.path).join(', ')}
 In each file both changes sit between the <<<<<<< / ======= / >>>>>>> markers. Combine them into one that keeps the intent of both, remove every conflict marker and save the file. ${rules()}
 When you are done, say in one or two sentences what you combined and how.`)

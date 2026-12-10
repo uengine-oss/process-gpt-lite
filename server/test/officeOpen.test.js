@@ -147,7 +147,7 @@ test('OAP-U-03 이 대화의 파일 카드만 — 여럿 · 없음 · 공유 폴
     ['', deps([PDF]), /열 파일의 이름\(file\)을 주세요/],
     ['공문.pdf', deps([PDF, twin]), /'공문\.pdf' 파일이 여럿 있어요\(같은 이름의 판\): .*고칠 판의 card id\(card:…\)를 file 로 주어 다시 부르세요/],
     ['없는파일.pdf', deps([PDF]), /'없는파일\.pdf' 파일을 찾지 못했어요/],
-    ['계약서.docx', deps([folder]), /공유 폴더의 파일이에요 — folder_open 에 그 폴더와 경로\(공유\/계약서\.docx\)/],
+    ['계약서.docx', deps([folder]), /지식의 파일이에요 — folder_open 에 그 지식과 경로\(공유\/계약서\.docx\)/],
     ['견적.xlsx', deps([share]), /동료가 공유한 파일이라 여기서 열지 못해요/],
     ['image.png', deps([PNG]), /이음오피스로 여는 문서가 아니에요/],
     ['공문.pdf', deps([PDF], { resolveCaller: async () => ({ refused: true }) }), /이 사람의 대화가 아니에요/],

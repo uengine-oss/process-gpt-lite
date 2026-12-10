@@ -824,7 +824,7 @@ export async function recall(folder, v, by, { why = '', role = null } = {}) {
       const name = (await namesOf([by.id], v)).get(String(by.id)) || by.name || ''
       await q(`insert into notifications (id, user_id, title, type, description, url, from_user_id, tenant_id) values (gen_random_uuid(),$1,$2,'seat_recall',$3,$4,$5,$6)`,
         [to, L(`${name} 님이 「${v.title}」 작업본을 돌려 달라고 해요`, `${name} asks for "${v.title}" back`),
-          L(`'${folder.name}' 폴더 · ${why ? `「${String(why).slice(0, 200)}」 · ` : ''}돌려놓으면 반영 · 인계를 이어 갈 수 있어요.`, `Folder '${folder.name}' · ${why ? `"${String(why).slice(0, 200)}" · ` : ''}give it back so the merge or handover can go on.`),
+          L(`'${folder.name}' 지식 · ${why ? `「${String(why).slice(0, 200)}」 · ` : ''}돌려놓으면 반영 · 인계를 이어 갈 수 있어요.`, `Knowledge '${folder.name}' · ${why ? `"${String(why).slice(0, 200)}" · ` : ''}give it back so the merge or handover can go on.`),
           `/folders/${folder.slug}/v/${v.id}`, by.email || null, T()]).catch((e) => console.warn('[seats] recall notice', e.message))
     })
     emit(to, 'notifications', {})
@@ -850,7 +850,7 @@ export async function take(folder, v, by, { role = null, epoch = null } = {}) {
     if (out.legacy) return out
     if (!out.ok) throw await refusal(out, folder, { me: by, role })
     if (out.prev?.place === 'server') {
-      try { await clearServer(folder, out.v, out.prev, { reason: L('폴더 소유자가 작업본을 가져가 작업실을 닫았어요 — 고친 것은 저장했어요.', 'The folder owner took the working copy, so the workroom was closed — what was changed is saved.'), by: by.id }) }
+      try { await clearServer(folder, out.v, out.prev, { reason: L('지식 소유자가 작업본을 가져가 작업실을 닫았어요 — 고친 것은 저장했어요.', 'The knowledge owner took the working copy, so the workroom was closed — what was changed is saved.'), by: by.id }) }
       catch (e) { await putBack(v.id, out, e.message); throw e }
       await transition(v.id, (vv, seat) => (seat && Number(seat.epoch) === Number(out.epoch) ? { ok: true, next: null, bump: false, action: 'none' } : { ok: false, why: 'none' }))
     }
@@ -1099,7 +1099,7 @@ export async function keptZip(folder, v, id, { me = null, role = null, check = f
   const [r] = await q(`select id, at, by_user, note from pro_variation_seat_log where id=$1 and variation_id=$2 and action='kept'`, [String(id).replace(/\D/g, '') || 0, v.id])
   const p = r && keptPath(r)
   if (!p || !p.startsWith(S.keptRootOf() + path.sep) || !(await fsp.stat(p).catch(() => null))) throw keptGone()
-  if (!mayGetKept(r, v, { me, role })) throw err(403, L('그 작업본을 가졌던 사람과 폴더 소유자만 내려받을 수 있어요.', 'Only whoever had that working copy and the folder owner can download it.'))
+  if (!mayGetKept(r, v, { me, role })) throw err(403, L('그 작업본을 가졌던 사람과 지식 소유자만 내려받을 수 있어요.', 'Only whoever had that working copy and the knowledge owner can download it.'))
   const fileMb = keptFileMaxMb(), allMb = keptZipMaxMb(), filesMax = keptZipMaxFiles()
   const got = await keptFiles(p, { fileMax: fileMb * MB, allMax: allMb * MB, filesMax })
   if (got.many) {

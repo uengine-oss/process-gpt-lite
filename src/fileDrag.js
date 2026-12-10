@@ -153,14 +153,14 @@ export function asOf(items) {
 // the words a drop zone shows while these items are over it
 export function zoneWords(target, items) {
   // a project's folder: a chip in the chat — with a person @ it is handed to them
-  if ((items || []).length > 0 && items.every((x) => x.src === 'pfolder')) return target === 'chat' ? '놓고 @로 사람을 고르면 이 폴더를 맡겨요' : '프로젝트 폴더는 대화 입력창에 놓아요'
+  if ((items || []).length > 0 && items.every((x) => x.src === 'pfolder')) return target === 'chat' ? '놓고 @로 사람을 고르면 이 폴더를 맡겨요' : '프로젝트 지식은 대화 입력창에 놓아요'
   // a person of the project: their @ chip — with a folder (or a file) it is handed to them
   if ((items || []).length === 1 && items[0].src === 'person') return target === 'chat' ? `놓으면 @${items[0].name} — 폴더와 함께 보내면 맡겨요` : '사람은 대화 입력창에 놓아요'
   const mail = (items || []).length > 0 && items.every((x) => x.src === 'mail')
   // a mail's attachment (src/mailAttach.js): asked about in the chat; in a conversation its name only, until its owner shares the file
   const att = (items || []).length > 0 && items.every((x) => x.src === 'mailatt' || x.src === 'mail') && items.some((x) => x.src === 'mailatt')
   if (target === 'chat') return att ? 'AI에게 이 첨부로 묻기' : mail ? 'AI에게 이 메일로 묻기' : 'AI에게 이 파일로 묻기'
-  if (target === 'folder') return att ? '메일 첨부는 메일 시트에서 정리해요' : mail ? '메일은 폴더에 넣지 않아요' : '이 폴더에 넣기'
+  if (target === 'folder') return att ? '메일 첨부는 메일 시트에서 정리해요' : mail ? '메일은 지식에 넣지 않아요' : '이 지식에 넣기'
   if (att) return '여기에 놓으면 첨부를 멘션해요 · 동료에게는 이름만 보여요'
   if (mail) return '여기에 놓으면 메일을 멘션해요'
   const a = asOf(items)

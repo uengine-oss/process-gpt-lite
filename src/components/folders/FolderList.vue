@@ -21,7 +21,7 @@ import { desktopApp, runner, pairThis } from '../../localRunner.js'
 import FolderDropSheet from './FolderDropSheet.vue'
 // 휴지통 — 「휴지통 뒤지기」: my trashed folders and what was deleted in the folders I edit (server lib/folders/trash.js)
 import TrashView from './TrashView.vue'
-// 「＋ 스킬 추가」 beside 「새 폴더」 — the same part as 설정 › 스킬 (openspec/changes/skill-size-no-limit — the user, 2026-12-10: 「스킬등록하는
+// 「＋ 스킬 추가」 beside 「새 지식」 — the same part as 설정 › 스킬 (openspec/changes/skill-size-no-limit — the user, 2026-12-10: 「스킬등록하는
 // 버튼은 아직 반영이 안됐나?」): a skill folder or a ZIP of this computer becomes a skill folder of its own, which then opens
 import SkillAdd from '../SkillAdd.vue'
 import { compileRules, entriesOf, walk } from '../../folderDrop.js'
@@ -199,7 +199,7 @@ function rowOver(e, f) {
   e.preventDefault()
   const ok = canPut(f)
   if (e.dataTransfer) e.dataTransfer.dropEffect = ok ? 'copy' : 'none'
-  if (over.value?.slug !== f.slug) over.value = { slug: f.slug, ok, words: ok ? zoneWords('folder') : f.kind !== 'managed' ? '넣을 수 없는 폴더예요' : '편집 권한이 있어야 넣을 수 있어요' }
+  if (over.value?.slug !== f.slug) over.value = { slug: f.slug, ok, words: ok ? zoneWords('folder') : f.kind !== 'managed' ? '넣을 수 없는 지식이에요' : '편집 권한이 있어야 넣을 수 있어요' }
 }
 function rowLeave(e, f) { if (over.value?.slug === f.slug && !e.currentTarget.contains(e.relatedTarget)) over.value = null }
 async function rowDrop(e, f) {
@@ -239,7 +239,7 @@ async function compDrop(e) {
   // (read now: a drop's items are gone once this returns)
   const entries = entriesOf(e.dataTransfer)
   const typed = sheet.value === 'new' ? { ...form.value } : null
-  if (!entries.some((x) => x.isDirectory)) { dropNote.value = { text: '폴더를 놓으면 같은 이름으로 새 폴더를 만들어요 — 파일은 폴더를 열고 그 안에 놓아 주세요.' }; setTimeout(() => { dropNote.value = null }, 9000); return }
+  if (!entries.some((x) => x.isDirectory)) { dropNote.value = { text: '폴더를 놓으면 같은 이름으로 새 지식을 만들어요 — 파일은 지식을 열고 그 안에 놓아 주세요.' }; setTimeout(() => { dropNote.value = null }, 9000); return }
   sheet.value = null
   walking?.abort()
   const stop = (walking = new AbortController())
@@ -266,8 +266,8 @@ const pcWay = computed(() => (pc.value ? (link.value === 'ready' ? 'ready' : 'un
 function dropDone(r) {
   newDrop.value = null
   const n = Number(r.written || 0).toLocaleString()
-  const note = r.stopped ? `‘${r.folder?.name}’ 폴더를 만들고 그만뒀어요 — 파일 ${n}개는 올라갔어요`
-    : r.partial ? `‘${r.folder?.name}’ 폴더를 만들었지만 다 올리지 못했어요 — ${r.partial}`
+  const note = r.stopped ? `‘${r.folder?.name}’ 지식을 만들고 그만뒀어요 — 파일 ${n}개는 올라갔어요`
+    : r.partial ? `‘${r.folder?.name}’ 지식을 만들었지만 다 올리지 못했어요 — ${r.partial}`
       : r.refused?.length ? `올렸어요 — 파일 ${n}개 · 서버가 받지 않은 것 ${r.refused.length}개` : ''
   const skills = r.skills?.length ? `스킬로 등록했어요 — ${r.skills.join(', ')}` : r.skillErrors?.length ? `스킬은 등록하지 못했어요 — ${r.skillErrors[0]}` : ''
   const said = [note, skills].filter(Boolean).join(' · ')
@@ -287,13 +287,13 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
 <template>
   <div class="fl" data-test="folder-list" @dragenter="compEnter" @dragover="compOver" @dragleave="compLeave" @drop="compDrop">
     <div class="head">
-      <h1>폴더</h1>
-      <span class="sub">여럿이 함께 쓰고, 에이전트가 변형을 만들어 일하는 파일 공간이에요</span>
+      <h1>지식</h1>
+      <span class="sub">일할 때 쓰는 자료 · 지식 · 스킬을 함께 쓰고, 에이전트와 변형을 만들어 다듬어요</span>
       <span class="sp" />
       <button v-if="pc && link === 'ready'" class="pill-btn hbtn" data-test="folder-pc-upload" :disabled="picking" @click="pickPcFolder"><FIcon name="pc" :size="16" /> {{ picking ? '고르는 중…' : '내 PC 폴더 올리기' }}</button>
       <button v-if="canLink" class="pill-btn hbtn" data-testid="folder-link" @click="open('link')"><FIcon name="link" :size="16" /> 저장소 연결</button>
       <SkillAdd variant="pill" @registered="dropSkills" @say="dropNote = { text: $event }" />
-      <button class="dark-btn hbtn" @click="open('new')">새 폴더</button>
+      <button class="dark-btn hbtn" @click="open('new')">새 지식</button>
       <span v-if="pc === false" class="pchint" data-test="folder-pc-hint"><FIcon name="pc" :size="15" /> {{ oldApp ? '데스크톱 앱을 새 판으로 바꾸면 내 PC 폴더를 올릴 수 있어요' : '데스크톱 앱에서 내 PC 폴더를 올릴 수 있어요' }}</span>
       <span v-else-if="pc && link !== 'ready'" class="pchint" data-test="folder-pc-link" :data-state="link" role="status">
         <FIcon name="pc" :size="15" /> {{ link === 'linking' ? '데스크톱 앱이 이 서버에 연결되면 내 PC 폴더를 올릴 수 있어요' : runner.error ? '이 PC 를 이 서버에 연결하지 못했어요' : '이 PC 가 이 서버에 연결되어 있지 않아요' }}
@@ -303,7 +303,7 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
 
     <div class="tabs">
       <div class="seg glass-thin">
-        <button :class="{ on: tab === 'folders' }" @click="router.replace({ query: {} })">폴더</button>
+        <button :class="{ on: tab === 'folders' }" @click="router.replace({ query: {} })">지식</button>
         <button :class="{ on: tab === 'skills' }" @click="router.replace({ query: { tab: 'skills' } })">스킬</button>
         <button :class="{ on: tab === 'trash' }" data-test="folder-tab-trash" @click="router.replace({ query: { tab: 'trash' } })">휴지통</button>
       </div>
@@ -316,16 +316,16 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
 
     <label v-if="tab === 'folders'" class="search glass">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20" /></svg>
-      <input v-model="q" placeholder="폴더와 문서 찾기 — 파일 이름과 문서 카드 요약까지 찾아요" />
+      <input v-model="q" placeholder="지식과 문서 찾기 — 파일 이름과 문서 카드 요약까지 찾아요" />
       <button v-if="q" class="clr" @click="q = ''">지우기</button>
     </label>
 
     <div v-if="tab === 'folders' && q.trim()" class="hits glass">
-      <div class="hh">{{ searching ? '찾는 중…' : `색인에서 ${hits.length}건 · 에이전트도 같은 색인으로 폴더를 골라요` }}</div>
+      <div class="hh">{{ searching ? '찾는 중…' : `색인에서 ${hits.length}건 · 에이전트도 같은 색인으로 지식을 골라요` }}</div>
       <template v-for="(h, i) in hits" :key="i">
         <button v-if="h.type === 'folder'" class="hit press" @click="router.push(`/folders/${h.folder.slug}`)">
           <span class="fic folder" :class="{ linked: h.folder.kind === 'linked' }"><FIcon :name="h.folder.kind === 'linked' ? 'link' : 'folder'" :size="18" /></span>
-          <span class="hm"><b v-html="mark(h.folder.name)" /><small>폴더 · {{ h.folder.description }}</small></span>
+          <span class="hm"><b v-html="mark(h.folder.name)" /><small>지식 · {{ h.folder.description }}</small></span>
         </button>
         <button v-else class="hit press" @click="emit('preview', { folder: h.folder, file: h.file, ref: 'main' })">
           <span class="fic" :class="kindOf(h.file.path)">{{ kindLabel[kindOf(h.file.path)] }}</span>
@@ -347,7 +347,7 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
       <button v-for="k in shownSkills" :key="k.name" class="row sk glass press" @click="openSkill(k)">
         <span class="name">
           <span class="fic folder skill"><FIcon name="agent" :size="20" /></span>
-          <span class="nm"><b>{{ k.name }}</b><small>{{ k.folder?.description || '처음 열면 스킬 파일로 폴더를 만들어요' }}</small></span>
+          <span class="nm"><b>{{ k.name }}</b><small>{{ k.folder?.description || '처음 열면 스킬 파일로 지식을 만들어요' }}</small></span>
         </span>
         <span><span class="badge" :class="k.visibility === 'private' ? 'private' : 'cards'">{{ k.visibility === 'private' ? '내 스킬' : '전사 공유' }}</span></span>
         <span class="act">{{ k.author?.name || '—' }}{{ k.mine ? ' (나)' : '' }}</span>
@@ -357,9 +357,9 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
     </div>
     <div v-else-if="list && !list.length" class="first glass">
       <FIcon name="folder" :size="30" />
-      <b>아직 폴더가 없어요</b>
-      <span>폴더를 만들어 파일을 올리고 팀원과 에이전트를 초대해 보세요.</span>
-      <button class="dark-btn hbtn" @click="open('new')">새 폴더</button>
+      <b>아직 지식이 없어요</b>
+      <span>지식을 만들어 파일을 올리고 팀원과 에이전트를 초대해 보세요.</span>
+      <button class="dark-btn hbtn" @click="open('new')">새 지식</button>
     </div>
     <div v-else-if="list && tab === 'folders'" class="grid">
       <div class="row th">
@@ -370,7 +370,7 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
         <span v-if="over?.slug === f.slug" class="dropword" data-test="folder-row-drop">{{ over.words }}</span>
         <span class="name">
           <span class="fic folder" :class="{ linked: f.kind === 'linked' }"><FIcon :name="f.kind === 'linked' ? 'link' : 'folder'" :size="20" /></span>
-          <span class="nm"><b>{{ f.name }}<span v-if="f.settings?.work" class="wb" data-test="folder-work-badge">작업 폴더</span><span v-if="f.settings?.champion" class="wb pcb" data-test="folder-pc-badge">내 PC 에서 올림</span><span v-if="templateBadge(f)?.kind === 'template'" class="wb tpl" data-test="folder-template-badge" :title="templateBadge(f).title">템플릿</span><span v-else-if="templateBadge(f)?.kind === 'lane'" class="wb tpl lane" data-test="folder-lane-template-badge" :title="templateBadge(f).title">레인 템플릿</span><span v-if="f.origin" class="wb gh" data-test="folder-github-badge" :data-mode="f.origin.mode" :title="f.origin.full">{{ f.origin.mode === 'sync' ? 'GitHub 동기화' : 'GitHub' }}</span><span v-if="f.origin?.state === 'review'" class="wb ghrev" data-test="folder-github-review">확인 기다림</span><span v-if="f.origin?.running" class="wb ghrun" data-test="folder-github-running"><span class="spin" />가져오는 중</span><span v-else-if="f.origin?.state === 'failed'" class="wb ghbad" data-test="folder-github-failed">가져오지 못함</span></b><small>{{ f.description }}</small><small v-if="kitLine(f.kit)" class="kl" data-test="folder-kit-line">{{ kitLine(f.kit) }}</small></span>
+          <span class="nm"><b>{{ f.name }}<span v-if="f.settings?.work" class="wb" data-test="folder-work-badge">작업 지식</span><span v-if="f.settings?.champion" class="wb pcb" data-test="folder-pc-badge">내 PC 에서 올림</span><span v-if="templateBadge(f)?.kind === 'template'" class="wb tpl" data-test="folder-template-badge" :title="templateBadge(f).title">템플릿</span><span v-else-if="templateBadge(f)?.kind === 'lane'" class="wb tpl lane" data-test="folder-lane-template-badge" :title="templateBadge(f).title">레인 템플릿</span><span v-if="f.origin" class="wb gh" data-test="folder-github-badge" :data-mode="f.origin.mode" :title="f.origin.full">{{ f.origin.mode === 'sync' ? 'GitHub 동기화' : 'GitHub' }}</span><span v-if="f.origin?.state === 'review'" class="wb ghrev" data-test="folder-github-review">확인 기다림</span><span v-if="f.origin?.running" class="wb ghrun" data-test="folder-github-running"><span class="spin" />가져오는 중</span><span v-else-if="f.origin?.state === 'failed'" class="wb ghbad" data-test="folder-github-failed">가져오지 못함</span></b><small>{{ f.description }}</small><small v-if="kitLine(f.kit)" class="kl" data-test="folder-kit-line">{{ kitLine(f.kit) }}</small></span>
         </span>
         <span class="mem">
           <span class="stack"><Avatar v-for="m in f.members.slice(0, 4)" :key="m.type + m.id" :who="whoOf(m)" :size="28" /></span>
@@ -399,13 +399,13 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
     <FolderDropSheet v-if="newDrop" :scan="newDrop.scan" :rules="newDrop.rules" mode="new" :name="newDrop.name" :description="newDrop.description" :pc="pcWay" @close="dropClosed" @done="dropDone" @skills="dropSkills" @champion="dropToPc" @github="dropToGithub" />
     <!-- a computer's folder over the list: dropped, it becomes a new folder by its name -->
     <Transition name="fade">
-      <div v-if="comp" class="compzone" data-test="folder-list-dropzone"><div><FIcon name="folder" :size="28" /><p>여기에 놓으면 같은 이름으로 새 폴더를 만들어요</p><small>올릴 내용을 먼저 확인해요</small></div></div>
+      <div v-if="comp" class="compzone" data-test="folder-list-dropzone"><div><FIcon name="folder" :size="28" /><p>여기에 놓으면 같은 이름으로 새 지식을 만들어요</p><small>올릴 내용을 먼저 확인해요</small></div></div>
     </Transition>
     <Transition name="fade"><div v-if="scanning" class="dropnote" data-test="folder-scanning" role="status"><span class="spin" /> {{ scanning }}<button class="press stopb" data-test="folder-scanning-stop" @click="stopWalk">그만두기</button></div></Transition>
 
     <div v-if="sheet" class="veil" @click.self="sheet = null">
       <form class="box glass" @submit.prevent="submit">
-        <header class="bh"><b>{{ sheet === 'new' ? '새 폴더' : '저장소 연결' }}</b><span class="sp" /><button type="button" class="ic press" @click="sheet = null"><Icon name="close" :size="16" /></button></header>
+        <header class="bh"><b>{{ sheet === 'new' ? '새 지식' : '저장소 연결' }}</b><span class="sp" /><button type="button" class="ic press" @click="sheet = null"><Icon name="close" :size="16" /></button></header>
         <div class="bb">
           <template v-if="sheet === 'new' && canGithub">
             <label class="lbl" for="folder-new-github">GitHub 주소 (선택)</label>
@@ -416,14 +416,14 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
               <span class="gt"><b data-no-i18n>{{ gh.info.full }}</b><span class="facts"><span v-for="x in ghFacts" :key="x">{{ x }}</span></span></span>
             </div>
             <p v-else-if="gh.err" class="bad" data-test="folder-gh-error">{{ gh.err }}<router-link v-if="gh.needsToken" to="/settings/accounts" class="ghlink" data-test="folder-gh-connect">GitHub 연결하기</router-link></p>
-            <p v-else class="fine">붙여 넣으면 그 저장소의 파일로 폴더를 만들어요. 비워 두면 빈 폴더예요.</p>
+            <p v-else class="fine">붙여 넣으면 그 저장소의 파일로 지식을 만들어요. 비워 두면 빈 지식이에요.</p>
             <!-- 「GitHub 와 동기화」 · 「한 번 가져오기」 -->
             <div v-if="gh.info?.syncable && !gh.busy" class="ghmode" role="radiogroup" aria-label="가져오는 방식" data-test="folder-gh-mode">
               <button type="button" role="radio" class="mode press" :class="{ on: ghMode === 'sync' }" :aria-checked="ghMode === 'sync'" data-test="folder-gh-mode-sync" @click="pickMode('sync')">
                 <b>GitHub 와 동기화</b><small>GitHub 저장소가 원천이에요. 커밋 번호를 그대로 쓰고 「받기」 · 「올리기」로 주고받아요.</small>
               </button>
               <button type="button" role="radio" class="mode press" :class="{ on: ghMode === 'snapshot' }" :aria-checked="ghMode === 'snapshot'" data-test="folder-gh-mode-snapshot" @click="pickMode('snapshot')">
-                <b>한 번 가져오기</b><small>지금 판의 파일만 받아 보통 폴더로 둬요. GitHub 로 올리지 않아요.</small>
+                <b>한 번 가져오기</b><small>지금 판의 파일만 받아 보통 지식으로 둬요. GitHub 로 올리지 않아요.</small>
               </button>
             </div>
             <p v-if="syncing && gh.info.canPush !== true" class="fine warn" data-test="folder-gh-mode-readonly">지금 내 GitHub 연결로는 이 저장소에 올릴 수 없어요 — 받기만 되고, 올리려면 쓰기 권한이 있는 토큰을 연결해 주세요.</p>
@@ -433,16 +433,16 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
             <input v-model="form.path" class="fld" placeholder="/Users/…/my-repo" />
             <p class="fine">저장소 안의 내용은 바꾸지 않아요. 현재 브랜치가 main 이 되고, 쌓여 있는 에이전트 브랜치는 목록으로만 보여 드려요.</p>
           </template>
-          <label class="lbl">이름{{ sheet === 'link' ? ' (비우면 폴더 이름)' : '' }}</label>
+          <label class="lbl">이름{{ sheet === 'link' ? ' (비우면 지식 이름)' : '' }}</label>
           <input v-model="form.name" class="fld" :placeholder="sheet === 'new' ? '예: 11월 고객 세미나' : ''" :required="sheet === 'new'" />
           <label class="lbl">설명</label>
           <input v-model="form.description" class="fld" placeholder="예: 고객경험팀 · 안내문·발표·예산" />
-          <p v-if="syncing" class="fine" data-test="folder-gh-sync-note">내 GitHub 연결로 받고 올려요(토큰은 폴더에 남지 않아요). 지난 이력 없이 지금 커밋부터 받아요. 비밀 파일 · 링크 · 하위 저장소처럼 「한 번 가져오기」라면 뺐을 것이 있으면 폴더에 넣기 전에 보여 드리고 확인을 받아요.</p>
-          <p v-else-if="fromGithub" class="fine" data-test="folder-gh-note">지난 이력 없이 지금 판의 파일만 받아요. 링크 · 하위 저장소 · 비밀 파일 · 50MB 넘는 파일은 빼고, 뺀 것은 폴더 화면에서 알려 드려요.<template v-if="ghLimit">{{ ' ' }}<span data-test="folder-gh-limit">한 번에 {{ ghLimit }}까지 받아요.</span></template></p>
-          <p v-else-if="sheet === 'new'" class="fine" data-test="folder-new-drop-hint">내 컴퓨터의 폴더를 이 창으로 끌어다 놓으면 같은 이름과 내용으로 새 폴더를 만들어요.</p>
+          <p v-if="syncing" class="fine" data-test="folder-gh-sync-note">내 GitHub 연결로 받고 올려요(토큰은 지식에 남지 않아요). 지난 이력 없이 지금 커밋부터 받아요. 비밀 파일 · 링크 · 하위 저장소처럼 「한 번 가져오기」라면 뺐을 것이 있으면 지식에 넣기 전에 보여 드리고 확인을 받아요.</p>
+          <p v-else-if="fromGithub" class="fine" data-test="folder-gh-note">지난 이력 없이 지금 판의 파일만 받아요. 링크 · 하위 저장소 · 비밀 파일 · 50MB 넘는 파일은 빼고, 뺀 것은 지식 화면에서 알려 드려요.<template v-if="ghLimit">{{ ' ' }}<span data-test="folder-gh-limit">한 번에 {{ ghLimit }}까지 받아요.</span></template></p>
+          <p v-else-if="sheet === 'new'" class="fine" data-test="folder-new-drop-hint">내 컴퓨터의 폴더를 이 창으로 끌어다 놓으면 같은 이름과 내용으로 새 지식을 만들어요.</p>
           <p v-if="formErr" class="bad">{{ formErr }}</p>
         </div>
-        <footer class="bf"><button type="button" class="pill-btn" @click="sheet = null">취소</button><button class="dark-btn" data-test="folder-new-submit" :disabled="busy || (fromGithub && gh.busy)">{{ syncing ? (busy ? '만드는 중…' : '동기화 폴더 만들기') : fromGithub ? (busy ? '가져오는 중…' : '가져오기') : busy ? '만드는 중…' : sheet === 'new' ? '만들기' : '연결하기' }}</button></footer>
+        <footer class="bf"><button type="button" class="pill-btn" @click="sheet = null">취소</button><button class="dark-btn" data-test="folder-new-submit" :disabled="busy || (fromGithub && gh.busy)">{{ syncing ? (busy ? '만드는 중…' : '동기화 지식 만들기') : fromGithub ? (busy ? '가져오는 중…' : '가져오기') : busy ? '만드는 중…' : sheet === 'new' ? '만들기' : '연결하기' }}</button></footer>
       </form>
     </div>
   </div>

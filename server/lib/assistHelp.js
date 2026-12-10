@@ -43,9 +43,9 @@ export async function askedFor({ said, prev = [] }, { skill, judges = {} } = {})
 }
 
 // how a candidate reads to the judge: its name, where it is, its document card's keywords
-const WHERE = { file: ['대화방 · 내 산출물의 파일', 'a file in the room or my outputs'], process: ['진행 중인 업무', 'work in progress'], panel: ['팀 앱 기록', 'team app records'], folder: ['공유 폴더 문서의 수정본', "a revision of a shared folder's document"] }
+const WHERE = { file: ['대화방 · 내 산출물의 파일', 'a file in the room or my outputs'], process: ['진행 중인 업무', 'work in progress'], panel: ['팀 앱 기록', 'team app records'], folder: ['지식 문서의 수정본', 'a revision of a knowledge document'] }
 export const candidateLabel = (c) => [String(c.title || '').slice(0, 90),
-  c.folderFile ? L(`공유 폴더 「${c.where || ''}」`, `shared folder "${c.where || ''}"`) : L(...(WHERE[c.kind] || WHERE.file)),
+  c.folderFile ? L(`지식 「${c.where || ''}」`, `knowledge "${c.where || ''}"`) : L(...(WHERE[c.kind] || WHERE.file)),
   c.keywords?.length ? c.keywords.slice(0, 5).join(', ') : ''].filter(Boolean).join(' — ')
 
 // pool: candidates (best first) → {picks: [candidate], judge: {p, strategy, model}}; [] when the judge says none or is unsure;

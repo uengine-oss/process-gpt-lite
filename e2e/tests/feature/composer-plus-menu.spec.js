@@ -209,7 +209,7 @@ test('F-CPL-02 휴대폰 390 「+」 → 입력창 위 시트: 에이전트 변�
     await expect(menu(p)).toBeVisible()
     await expect(menu(p)).toHaveAttribute('data-sheet', 'yes')
     await expect(menu(p)).toHaveAttribute('role', 'menu')
-    await expect(menu(p).getByRole('menuitem')).toHaveText([/^에이전트 변경\s*기본$/, '파일 첨부', '폴더 붙이기'])
+    await expect(menu(p).getByRole('menuitem')).toHaveText([/^에이전트 변경\s*기본$/, '파일 첨부', '지식 붙이기'])
     await expect(menu(p).getByTestId('plus-panel')).toHaveCount(0)
     await expect(menu(p).getByTestId('plus-agent-now')).toHaveText('기본')
     await expect(plus(p)).toHaveAttribute('aria-expanded', 'true')
@@ -337,7 +337,7 @@ test('F-CPL-05 휴대폰 390 채팅: 「+」에 패널 등록까지 넷 → 누�
   await expect(composer(p).getByRole('button', { name: '새 패널 만들기' })).toHaveCount(0)
   await expect(composer(p).locator('.agentrow')).toHaveCount(0)
   await plus(p).tap()
-  await expect(menu(p).getByRole('menuitem')).toHaveText([/^에이전트 변경/, '파일 첨부', '폴더 붙이기', '패널 등록'])
+  await expect(menu(p).getByRole('menuitem')).toHaveText([/^에이전트 변경/, '파일 첨부', '지식 붙이기', '패널 등록'])
   await shot(p, '05-phone-chat-menu-light')
   await menu(p).getByTestId('plus-panel').tap()
   // 새 패널 만들기: its label and 취소, the + gone (nothing to offer while the panel is described), the keyboard down
@@ -362,7 +362,7 @@ test('F-CPL-06 PC 1280: 입력창 안 칩 없이 같은 「+」, 「+」 위 작
     await plus(p).click()
     await expect(menu(p)).toBeVisible()
     await expect(menu(p)).toHaveAttribute('data-sheet', 'no')
-    await expect(menu(p).getByRole('menuitem')).toHaveText([/^에이전트 변경/, '파일 첨부', '폴더 붙이기'])
+    await expect(menu(p).getByRole('menuitem')).toHaveText([/^에이전트 변경/, '파일 첨부', '지식 붙이기'])
     await calm(p)
     const mb = await bb(menu(p)), box = await bb(composer(p).locator('.box')), pb = await bb(plus(p))
     // a small menu over the +, from its left edge — the + uncovered

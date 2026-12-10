@@ -54,7 +54,7 @@ const into = (d) => { cwd.value = d; pick.value = { path: d, type: 'dir' } }
 const up = () => { const i = cwd.value.lastIndexOf('/'); into(i < 0 ? '' : cwd.value.slice(0, i)); if (!cwd.value) pick.value = { path: '', type: 'folder' } }
 const whole = () => { pick.value = cwd.value ? { path: cwd.value, type: 'dir' } : { path: '', type: 'folder' } }
 const pickFile = (f) => { pick.value = { path: f.path, type: 'file' } }
-const picked = computed(() => (pick.value.path ? `${src.value?.name} / ${pick.value.path}` : `${src.value?.name} · 폴더 전체`))
+const picked = computed(() => (pick.value.path ? `${src.value?.name} / ${pick.value.path}` : `${src.value?.name} · 지식 전체`))
 async function next() {
   // (a neutral name — every member of this folder sees it, also those who cannot read the original)
   const taken = new Set(props.taken)
@@ -90,10 +90,10 @@ const TITLE = { 1: '참조 더하기 — 원본 고르기', 2: '무엇을 가리
       </header>
 
       <div v-if="step === 1" class="body scroll">
-        <p class="lead">다른 폴더의 자료를 이 폴더 안에 참조로 두면, 내용은 원본에만 있고 이 폴더는 가리키기만 해요. 에이전트에게 이 폴더를 주면 참조된 자료까지 함께 읽어요.</p>
-        <input v-model="find" class="field" placeholder="폴더 찾기" data-test="ref-find" />
+        <p class="lead">다른 지식의 자료를 이 지식 안에 참조로 두면, 내용은 원본에만 있고 이 지식은 가리키기만 해요. 에이전트에게 이 지식을 주면 참조된 자료까지 함께 읽어요.</p>
+        <input v-model="find" class="field" placeholder="지식 찾기" data-test="ref-find" />
         <p v-if="all === null" class="none">불러오는 중…</p>
-        <p v-else-if="!shown.length" class="none">참조할 수 있는 폴더가 없어요. 내가 구성원인 폴더만 보여요.</p>
+        <p v-else-if="!shown.length" class="none">참조할 수 있는 지식이 없어요. 내가 구성원인 지식만 보여요.</p>
         <button v-for="f in shown" :key="f.id" class="row press" data-test="ref-source" :data-slug="f.slug" @click="choose(f)">
           <span class="fic folder" :class="{ linked: f.kind === 'linked' }"><FIcon :name="f.kind === 'linked' ? 'link' : 'folder'" :size="17" /></span>
           <span class="rt"><b>{{ f.name }}</b><small v-if="f.description">{{ f.description }}</small></span>
@@ -104,7 +104,7 @@ const TITLE = { 1: '참조 더하기 — 원본 고르기', 2: '무엇을 가리
       <div v-else-if="step === 2" class="body scroll">
         <div class="where"><FIcon name="folder" :size="15" /> <b>{{ src.name }}</b><template v-if="cwd"> / {{ cwd }}</template></div>
         <button class="row press opt" :class="{ on: pick.type !== 'file' && pick.path === cwd }" data-test="ref-whole" @click="whole">
-          <span class="dot" /><span class="rt"><b>{{ cwd ? `「${baseName(cwd)}」 폴더 전체` : '폴더 전체' }}</b><small>{{ cwd ? '이 하위 폴더 아래의 파일을 모두 가리켜요' : '이 폴더의 파일을 모두 가리켜요' }}</small></span>
+          <span class="dot" /><span class="rt"><b>{{ cwd ? `「${baseName(cwd)}」 지식 전체` : '지식 전체' }}</b><small>{{ cwd ? '이 하위 폴더 아래의 파일을 모두 가리켜요' : '이 지식의 파일을 모두 가리켜요' }}</small></span>
         </button>
         <button v-if="cwd" class="row press" data-test="ref-up" @click="up"><span class="fic sm up">‹</span><span class="rt"><b>위로</b></span></button>
         <button v-for="[d, n] in here.dirs" :key="d" class="row press" data-test="ref-dir" :data-path="d" @click="into(d)">
@@ -116,18 +116,18 @@ const TITLE = { 1: '참조 더하기 — 원본 고르기', 2: '무엇을 가리
           <span class="dot" /><span class="fic sm" :class="kindOf(f.path)">{{ kindLabel[kindOf(f.path)] }}</span>
           <span class="rt"><b>{{ baseName(f.path) }}</b></span>
         </button>
-        <p v-if="!files.length && !err" class="none">이 폴더에는 아직 파일이 없어요. 폴더 전체를 가리키면 파일이 생길 때 함께 보여요.</p>
+        <p v-if="!files.length && !err" class="none">이 지식에는 아직 파일이 없어요. 지식 전체를 가리키면 파일이 생길 때 함께 보여요.</p>
       </div>
 
       <div v-else class="body scroll">
         <div class="where"><FIcon name="ref" :size="15" /> {{ picked }}</div>
-        <label class="lab" for="ref-name">이 폴더에서 보일 이름</label>
+        <label class="lab" for="ref-name">이 지식에서 보일 이름</label>
         <input id="ref-name" ref="nameBox" v-model="name" class="field" maxlength="80" data-test="ref-name" @keydown.enter="add" />
         <label v-if="pick.type === 'file' && extOf" class="chk"><input v-model="keepExt" type="checkbox" data-test="ref-keep-ext" /> 이름에 파일 형식({{ extOf }})을 붙여요 — 형식도 모든 구성원에게 보여요</label>
         <ul class="notes">
           <li>원본의 최신(main)을 따라가요 — 원본이 바뀌면 여기서도 바뀐 내용을 읽어요.</li>
-          <li>이 이름은 이 폴더의 모든 구성원에게 보여요. 내용은 원본 폴더의 구성원만 볼 수 있어요.</li>
-          <li>이 폴더에서는 읽기만 해요. 고치려면 원본 폴더에서 고쳐요.</li>
+          <li>이 이름은 이 지식의 모든 구성원에게 보여요. 내용은 원본 지식의 구성원만 볼 수 있어요.</li>
+          <li>이 지식에서는 읽기만 해요. 고치려면 원본 지식에서 고쳐요.</li>
         </ul>
       </div>
 

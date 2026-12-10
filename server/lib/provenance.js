@@ -136,7 +136,7 @@ export function workspaceHint(user, conv, { uploadsHere = true, readTool = true 
     return `\n\n(File location rules: ${out}. The files the user attached are not put in this workspace (nothing is under /workspace/uploads)${read}. Look for reference material only in the files the user attached or was shared, ${rest})`
   }
   const out = `새로 만드는 파일은 이 대화 전용 산출물 폴더${room ? `(${room}/)` : '(📁 섹션의 base 폴더)'} 아래에 저장하세요`
-  const rest = '이 대화 폴더, 사용자에게 공유된 폴더(folder_ 도구)에서만 찾으세요. /workspace 최상위·다른 대화 폴더·다른 사람의 uploads 에 있는 파일은 같은 회사 다른 사람의 것이니 열거나 근거로 쓰지 말고, 목록을 훑지도 마세요.'
+  const rest = '이 대화 폴더, 사용자에게 공유된 지식(folder_ 도구)에서만 찾으세요. /workspace 최상위·다른 대화 폴더·다른 사람의 uploads 에 있는 파일은 같은 회사 다른 사람의 것이니 열거나 근거로 쓰지 말고, 목록을 훑지도 마세요.'
   if (uploadsHere) return `\n\n(파일 위치 규칙: ${out}. 참고 자료는 사용자가 첨부했거나 공유받은 파일(/workspace/uploads/${user.id}/ 아래${readTool ? ' — 이 대화방에 올라온 파일은 앞선 것까지 chat_file_read 로도 읽을 수 있어요' : ''}), ${rest})`
   const read = readTool ? ' 이 대화방에 올라온 파일 — 이번 메시지의 첨부, 앞선 메시지의 첨부, 다른 주제로 나뉜 대화의 첨부 — 은 chat_file_read 도구로 읽으세요.' : ''
   return `\n\n(파일 위치 규칙: ${out}. 사용자가 첨부한 파일은 이 작업 공간에 파일로 놓이지 않아요(/workspace/uploads 아래에 없어요).${read} 참고 자료는 사용자가 첨부했거나 공유받은 파일, ${rest})`

@@ -12,7 +12,7 @@ const props = defineProps({ slug: String, data: Object, focus: String })
 const emit = defineEmits(['merge', 'reload'])
 const list = computed(() => props.data?.candidates || [])
 const canMerge = computed(() => !!props.data?.canMerge)
-const kindText = { fork: '내 fork', old: '옛 후보', pc: '내 PC 노하우', folder: '원래 폴더에서' }
+const kindText = { fork: '내 fork', old: '옛 후보', pc: '내 PC 노하우', folder: '원래 지식에서' }
 const changeText = { A: '추가', M: '수정', D: '삭제' }
 // ticked files: {candidateId: Set(paths)}
 const ticks = ref({})

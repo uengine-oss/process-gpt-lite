@@ -85,7 +85,7 @@ async function registrant(folder) {
   const o = folder.settings.origin
   const [m] = await q(`select role from pro_folder_members where folder_id=$1 and principal_type='user' and principal_id=$2`, [folder.id, String(o.by || '')])
   if (m?.role !== 'owner') {
-    throw err(409, L('폴더를 등록한 사람이 이제 이 폴더의 소유자가 아니에요 — 소유자가 「내 GitHub 연결로 바꾸기」를 해 주세요.', "The person who registered this folder is no longer its owner — an owner should press “Use my GitHub connection”."), 'gh_registrant_gone', { relink: true })
+    throw err(409, L('지식을 등록한 사람이 이제 이 지식의 소유자가 아니에요 — 소유자가 「내 GitHub 연결로 바꾸기」를 해 주세요.', "The person who registered this knowledge is no longer its owner — an owner should press “Use my GitHub connection”."), 'gh_registrant_gone', { relink: true })
   }
   return { id: String(o.by), name: o.by_name || null }
 }
@@ -97,11 +97,11 @@ function connectionFailure(e, token, reg, user, what) {
   const me = user && String(user.id) === String(reg.id)
   if (!token) {
     return err(409, me ? L('GitHub 연결이 없어 이 비공개 저장소를 볼 수 없어요 — 「설정 › 연결 › GitHub」에서 토큰을 넣어 주세요.', "There's no GitHub connection to see this private repository — add a token in Settings › Connections › GitHub.")
-      : L(`폴더를 등록한 ${reg.name || '사람'}의 GitHub 연결이 없어요. 그분이 다시 연결하거나, 소유자가 「내 GitHub 연결로 바꾸기」를 해 주세요.`, `${reg.name || 'The person who registered this folder'} has no GitHub connection. They can connect again, or an owner can press “Use my GitHub connection”.`),
+      : L(`지식을 등록한 ${reg.name || '사람'}의 GitHub 연결이 없어요. 그분이 다시 연결하거나, 소유자가 「내 GitHub 연결로 바꾸기」를 해 주세요.`, `${reg.name || 'The person who registered this folder'} has no GitHub connection. They can connect again, or an owner can press “Use my GitHub connection”.`),
     'gh_no_connection', { needsToken: me, relink: !me })
   }
   return err(403, me ? L('내 GitHub 연결로 이 저장소를 볼 수 없어요 — 토큰이 만료됐거나 이 저장소 권한이 없어요. 「설정 › 연결 › GitHub」에서 다시 연결해 주세요.', "Your GitHub connection can't see this repository — the token expired or has no access to it. Connect again in Settings › Connections › GitHub.")
-    : L(`폴더를 등록한 ${reg.name || '사람'}의 GitHub 연결로 이 저장소를 볼 수 없어요(만료됐거나 권한이 없어요). 그분이 다시 연결하거나, 소유자가 「내 GitHub 연결로 바꾸기」를 해 주세요.`, `${reg.name || 'The registrant'}'s GitHub connection can't see this repository (expired or no access). They can connect again, or an owner can press “Use my GitHub connection”.`),
+    : L(`지식을 등록한 ${reg.name || '사람'}의 GitHub 연결로 이 저장소를 볼 수 없어요(만료됐거나 권한이 없어요). 그분이 다시 연결하거나, 소유자가 「내 GitHub 연결로 바꾸기」를 해 주세요.`, `${reg.name || 'The registrant'}'s GitHub connection can't see this repository (expired or no access). They can connect again, or an owner can press “Use my GitHub connection”.`),
   'gh_no_access', { needsToken: me, relink: !me })
 }
 
@@ -202,7 +202,7 @@ async function landRegistered(folder, o, sha) {
   const head = await G.head(repo, 'refs/heads/main')
   const [{ n }] = await q('select count(*)::int as n from pro_folder_variations where folder_id=$1', [folder.id])
   if (head !== o.local || n) {
-    throw err(409, L('등록하는 동안 이 폴더에 다른 파일이나 변형이 생겨 그만뒀어요. 새 동기화 폴더로 다시 등록해 주세요.', 'Other files or a variation came into this folder during the registration, so it stopped. Register a new synced folder again.'), 'gh_diverged')
+    throw err(409, L('등록하는 동안 이 지식에 다른 파일이나 변형이 생겨 그만뒀어요. 새 동기화 지식으로 다시 등록해 주세요.', 'Other files or a variation came into this knowledge during the registration, so it stopped. Register a new synced knowledge again.'), 'gh_diverged')
   }
   // (the work tree had nothing of its own: the empty first commit — now the branch's files, links and submodules as plain files and
   // empty folders, the server's own neutral attributes — service.js CHAMPION_ATTRIBUTES — so no filter of the repository runs)
@@ -258,14 +258,14 @@ export async function registerJob(folder, o, set, { aside = 0 } = {}) {
 export async function consent(folder, user, role, { sha } = {}) {
   const o = folder.settings?.origin
   if (o?.mode !== 'sync' || o.state !== 'review') throw err(409, L('확인을 기다리는 등록이 아니에요.', "This isn't a registration waiting for a confirmation."), 'gh_no_review')
-  if (role !== 'owner') throw err(403, L('등록 확인은 폴더 소유자만 할 수 있어요.', 'Only a folder owner can confirm the registration.'), 'gh_owner_only')
+  if (role !== 'owner') throw err(403, L('등록 확인은 지식 소유자만 할 수 있어요.', 'Only a knowledge item owner can confirm the registration.'), 'gh_owner_only')
   if (!sha || sha !== o.fetched) throw err(409, L('확인한 것과 받은 판이 달라요. 화면을 새로 고쳐 다시 확인해 주세요.', 'What you checked differs from what was received. Reload and check again.'), 'gh_review_moved')
   const run = IMP.newRun()
   const [row] = await q(`update pro_folders set settings = jsonb_set(settings, '{origin}', (settings->'origin') || $3::jsonb)
                          where id=$1 and settings->'origin'->>'run' = $2 and settings->'origin'->>'state' = 'review' and ${S.notTrashed('pro_folders')} returning id`,
   [folder.id, o.run, JSON.stringify({ run, state: 'saving', beat: IMP.now(), consent: { by: String(user.id), by_name: user.name || null, at: IMP.now(), sha } })])
   if (!row) throw err(409, L('다른 사람이 먼저 확인했어요.', 'Someone else confirmed it first.'), 'gh_busy')
-  const set = async (patch) => { const x = await IMP.setOrigin(folder.id, run, patch); if (!x) throw err(409, L('폴더가 그 사이 바뀌었어요.', 'The folder changed meanwhile.'), 'gh_busy'); return x }
+  const set = async (patch) => { const x = await IMP.setOrigin(folder.id, run, patch); if (!x) throw err(409, L('지식이 그 사이 바뀌었어요.', 'The knowledge changed meanwhile.'), 'gh_busy'); return x }
   try {
     await S.serial(folder.id, () => landRegistered(folder, { ...o, run }, sha))
   } catch (e) {
@@ -281,8 +281,8 @@ export async function consent(folder, user, role, { sha } = {}) {
 // takes the branch's files the way a snapshot does (what it leaves out, left out)
 export async function toSnapshot(folder, user, role) {
   const o = folder.settings?.origin
-  if (o?.mode !== 'sync' || o.commit || !['review', 'failed'].includes(IMP.originView(o).state)) throw err(409, L('등록을 마치기 전의 동기화 폴더만 바꿀 수 있어요.', 'Only a synced folder not yet registered can be changed.'), 'gh_no_review')
-  if (role !== 'owner') throw err(403, L('폴더 소유자만 바꿀 수 있어요.', 'Only a folder owner can change it.'), 'gh_owner_only')
+  if (o?.mode !== 'sync' || o.commit || !['review', 'failed'].includes(IMP.originView(o).state)) throw err(409, L('등록을 마치기 전의 동기화 지식만 바꿀 수 있어요.', 'Only a synced knowledge not yet registered can be changed.'), 'gh_no_review')
+  if (role !== 'owner') throw err(403, L('지식 소유자만 바꿀 수 있어요.', 'Only a knowledge item owner can change it.'), 'gh_owner_only')
   const repo = folder.repo_path
   await S.serial(folder.id, async () => {
     await G.git(repo, ['update-ref', '-d', tipRef(o.branch)], { check: false })
@@ -292,7 +292,7 @@ export async function toSnapshot(folder, user, role) {
   const [row] = await q(`update pro_folders set settings = jsonb_set(settings, '{origin}', ((settings->'origin') - 'mode' - 'notes' - 'fetched' - 'files' - 'bytes' - 'lfs') || $3::jsonb)
                          where id=$1 and settings->'origin'->>'run' is not distinct from $2 and ${S.notTrashed('pro_folders')} returning *`,
   [folder.id, o.run || null, JSON.stringify({ state: 'failed', switched_at: IMP.now(), error: null })])
-  if (!row) throw err(409, L('폴더가 그 사이 바뀌었어요.', 'The folder changed meanwhile.'), 'gh_busy')
+  if (!row) throw err(409, L('지식이 그 사이 바뀌었어요.', 'The knowledge changed meanwhile.'), 'gh_busy')
   return IMP.pull(row, user)
 }
 
@@ -326,8 +326,8 @@ async function remoteTip(o, token, reg, user) {
 // (git's answer is its exit code — G.git reads output only)
 const isAncestor = (repo, a, b) => new Promise((res) => execFile('git', [...G.baseArgs(), 'merge-base', '--is-ancestor', a, b], { cwd: repo, env: G.gitEnv() }, (e) => res(!e)))
 const dirty = async (repo) => !!(await G.git(repo, ['status', '--porcelain', '--untracked-files=normal'], { check: false })).trim()
-const DIVERGED = () => err(409, L('GitHub 과 이 폴더가 따로 바뀌었어요 — 이 폴더에 GitHub 로 올리지 않은 커밋(또는 저장하지 않은 고침)이 있고, GitHub 에도 새 커밋이 있어요. 지금은 앞으로 감기만 하므로 받지 않았어요. 두 쪽을 합치는 받기는 다음 단계에서 열려요 — 지금은 GitHub 쪽 고침을 이 폴더에 옮기거나, 이 폴더의 고침을 GitHub 에서 먼저 합쳐 주세요.',
-  "GitHub and this folder changed apart — this folder has commits (or unsaved edits) not on GitHub, and GitHub has new commits too. Pulling only fast-forwards for now, so nothing was taken. A pull that merges both sides comes next — for now, bring GitHub's change into this folder, or merge this folder's change on GitHub first."), 'gh_diverged')
+const DIVERGED = () => err(409, L('GitHub 과 이 지식이 따로 바뀌었어요 — 이 지식에 GitHub 로 올리지 않은 커밋(또는 저장하지 않은 고침)이 있고, GitHub 에도 새 커밋이 있어요. 지금은 앞으로 감기만 하므로 받지 않았어요. 두 쪽을 합치는 받기는 다음 단계에서 열려요 — 지금은 GitHub 쪽 고침을 이 지식에 옮기거나, 이 지식의 고침을 GitHub 에서 먼저 합쳐 주세요.',
+  "GitHub and this knowledge changed apart — this knowledge has commits (or unsaved edits) not on GitHub, and GitHub has new commits too. Pulling only fast-forwards for now, so nothing was taken. A pull that merges both sides comes next — for now, bring GitHub's change into this knowledge, or merge this knowledge's change on GitHub first."), 'gh_diverged')
 
 // 「GitHub 에서 받기」 (editors and up — with the registrant's connection): the branch's new commits, fast-forward only. Up to date →
 // {upToDate}; both sides changed → 409 (nothing fetched); otherwise the fetch runs behind it → {started, run}
@@ -368,7 +368,7 @@ async function pullJob(folder, user, reg, run) {
       const tip = await G.head(repo, tipRef(o.branch))
       // (GitHub's history was written over — a force push: nothing is taken; matching it again comes later)
       if (tip && !(await isAncestor(repo, tip, incoming))) {
-        throw err(409, L('GitHub 의 이 브랜치 이력이 다시 쓰였어요(강제로 올린 것 같아요) — 이 폴더는 받지 않았어요. 폴더의 고침이 사라지지 않게 그대로 두었어요.', "This branch's history on GitHub was rewritten (a forced push, it seems) — this folder didn't take it, and kept its own edits as they are."), 'gh_rewritten')
+        throw err(409, L('GitHub 의 이 브랜치 이력이 다시 쓰였어요(강제로 올린 것 같아요) — 이 지식은 받지 않았어요. 지식의 고침이 사라지지 않게 그대로 두었어요.', "This branch's history on GitHub was rewritten (a forced push, it seems) — this knowledge didn't take it, and kept its own edits as they are."), 'gh_rewritten')
       }
       // people's edits in main first (as a merge does), in the presser's name
       await S.commitMainNow(folder, user, L('파일 고침', 'Edit files'))
@@ -458,10 +458,10 @@ async function outgoing(repo, tip, head) {
 // whether this person may push it, and the registrant's connection (a token is needed to push, public repository or not)
 async function pusher(folder, user, role) {
   const o = folder.settings?.origin
-  if (o?.mode !== 'sync' || !o.commit) throw err(400, L('GitHub 와 동기화하는 폴더가 아니에요.', "This folder isn't synced with GitHub."), 'gh_not_sync')
-  if (role !== 'owner') throw err(403, L('GitHub 로 올리기는 폴더 소유자만 할 수 있어요.', 'Only a folder owner can push to GitHub.'), 'gh_owner_only')
+  if (o?.mode !== 'sync' || !o.commit) throw err(400, L('GitHub 와 동기화하는 지식이 아니에요.', "This knowledge isn't synced with GitHub."), 'gh_not_sync')
+  if (role !== 'owner') throw err(403, L('GitHub 로 올리기는 지식 소유자만 할 수 있어요.', 'Only a knowledge item owner can push to GitHub.'), 'gh_owner_only')
   if (String(o.by) !== String(user.id)) {
-    throw err(403, L(`이 폴더는 등록한 ${o.by_name || '사람'}의 GitHub 연결로 동기화해요 — 올리기도 그분이 해요. 내 연결로 바꾸려면 「내 GitHub 연결로 바꾸기」를 눌러 주세요.`, `This folder syncs with the GitHub connection of ${o.by_name || 'the person who registered it'} — they push too. To use yours, press “Use my GitHub connection”.`), 'gh_not_registrant', { relink: true })
+    throw err(403, L(`이 지식은 등록한 ${o.by_name || '사람'}의 GitHub 연결로 동기화해요 — 올리기도 그분이 해요. 내 연결로 바꾸려면 「내 GitHub 연결로 바꾸기」를 눌러 주세요.`, `This knowledge syncs with the GitHub connection of ${o.by_name || 'the person who registered it'} — they push too. To use yours, press “Use my GitHub connection”.`), 'gh_not_registrant', { relink: true })
   }
   const reg = await registrant(folder)
   const token = await IMP.tokenOf(reg, specOf(o))
@@ -487,7 +487,7 @@ export async function preview(folder, user, role) {
   return { head, upstream: tip, branch: o.branch, full: o.full, web: o.web, private: o.private ?? null, count: out.commits.length, commits: out.commits.slice(0, 30),
     files: out.files, authors: out.authors, blocked: out.blocked }
 }
-const MUST_PULL = () => err(409, L('GitHub 에 이 폴더가 아직 받지 않은 커밋이 있어요 — 먼저 「GitHub 에서 받기」를 해 주세요.', "GitHub has commits this folder hasn't taken yet — press “Pull from GitHub” first."), 'gh_must_pull')
+const MUST_PULL = () => err(409, L('GitHub 에 이 지식이 아직 받지 않은 커밋이 있어요 — 먼저 「GitHub 에서 받기」를 해 주세요.', "GitHub has commits this knowledge hasn't taken yet — press “Pull from GitHub” first."), 'gh_must_pull')
 
 // 「GitHub 로 올리기」: main (exactly the head the sheet showed) to the registered branch — `<head>:refs/heads/<branch>`, the one refspec
 // this server ever pushes, never forced (no + and no --force anywhere: GitHub refuses what is not a fast-forward) — with the registrant's
@@ -496,7 +496,7 @@ export async function push(folder, user, role, { head: shown } = {}) {
   const { o, reg, token } = await pusher(folder, user, role)
   const sheet = await preview(folder, user, role)
   if (sheet.nothing) return { nothing: true, head: sheet.head }
-  if (!shown || shown !== sheet.head) throw err(409, L('확인 창을 연 뒤 폴더가 바뀌었어요 — 다시 확인해 주세요.', 'The folder changed after the sheet opened — check it again.'), 'gh_moved_on')
+  if (!shown || shown !== sheet.head) throw err(409, L('확인 창을 연 뒤 지식이 바뀌었어요 — 다시 확인해 주세요.', 'The knowledge changed after the sheet opened — check it again.'), 'gh_moved_on')
   if (sheet.blocked.length) {
     throw err(422, L(`비밀로 보이는 파일이 있어 GitHub 로 올리지 않았어요(${sheet.blocked.length}개) — 그 파일을 지우는 커밋만으로는 이력에 남아요. 그 커밋을 빼고 다시 만들어 주세요.`, `Files that look secret are in it (${sheet.blocked.length}), so nothing was pushed — a commit that deletes them still leaves them in the history. Make the commits again without them.`), 'gh_secret', { paths: sheet.blocked })
   }
@@ -550,7 +550,7 @@ export function pushFailure(e, { reg = {}, user = null, branch = '' } = {}) {
   if (/\[rejected\]|fetch first|non-fast-forward|stale info/i.test(text)) return MUST_PULL()
   if (/Permission to .* denied|returned error: 403|403 Forbidden|write access to repository not granted/i.test(text)) {
     return err(403, me ? L('내 GitHub 연결에 이 저장소 쓰기 권한이 없어요 — 토큰에 이 저장소의 Contents 쓰기(클래식 토큰은 repo) 권한을 주고 「설정 › 연결 › GitHub」에서 다시 연결해 주세요.', "Your GitHub connection may not write to this repository — give the token Contents: write on it (repo for a classic token) and connect again in Settings › Connections › GitHub.")
-      : L(`폴더를 등록한 ${reg.name || '사람'}의 GitHub 연결에 이 저장소 쓰기 권한이 없어요.`, `${reg.name || 'The registrant'}'s GitHub connection may not write to this repository.`), 'gh_no_write', { needsToken: !!me })
+      : L(`지식을 등록한 ${reg.name || '사람'}의 GitHub 연결에 이 저장소 쓰기 권한이 없어요.`, `${reg.name || 'The registrant'}'s GitHub connection may not write to this repository.`), 'gh_no_write', { needsToken: !!me })
   }
   if (/could not read (Username|Password)|Authentication failed|terminal prompts disabled|returned error: 401|Invalid username or (password|token)/i.test(text)) {
     return err(403, L('GitHub 연결이 만료됐거나 취소됐어요 — 「설정 › 연결 › GitHub」에서 다시 연결해 주세요.', 'The GitHub connection expired or was revoked — connect again in Settings › Connections › GitHub.'), 'gh_no_connection', { needsToken: !!me })
@@ -566,8 +566,8 @@ export function pushFailure(e, { reg = {}, user = null, branch = '' } = {}) {
 // repository now. → {ok, canPush}
 export async function relink(folder, user, role) {
   const o = folder.settings?.origin
-  if (o?.mode !== 'sync') throw err(400, L('GitHub 와 동기화하는 폴더가 아니에요.', "This folder isn't synced with GitHub."), 'gh_not_sync')
-  if (role !== 'owner') throw err(403, L('폴더 소유자만 바꿀 수 있어요.', 'Only a folder owner can change it.'), 'gh_owner_only')
+  if (o?.mode !== 'sync') throw err(400, L('GitHub 와 동기화하는 지식이 아니에요.', "This knowledge isn't synced with GitHub."), 'gh_not_sync')
+  if (role !== 'owner') throw err(403, L('지식 소유자만 바꿀 수 있어요.', 'Only a knowledge item owner can change it.'), 'gh_owner_only')
   const spec = specOf(o)
   const token = await IMP.tokenOf(user, spec)
   if (!token) throw err(409, L('내 GitHub 연결이 없어요 — 먼저 「설정 › 연결 › GitHub」에서 토큰을 넣어 주세요.', "You have no GitHub connection — add a token in Settings › Connections › GitHub first."), 'gh_no_connection', { needsToken: true })

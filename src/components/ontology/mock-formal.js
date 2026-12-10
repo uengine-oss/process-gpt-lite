@@ -24,7 +24,7 @@ const FOLDERS = [
   { id: 'f-quote', slug: 'quote-template', name: '견적 템플릿', kind: 'managed', description: '견적서 · 단가표 · 표준 문구', settings: { template: true } },
   { id: 'f-rules', slug: 'company-rules', name: '회사 규정', kind: 'managed', description: '할인 · 결재 · 출장 규정', settings: { template: true } },
   { id: 'f-design', slug: 'design-kit', name: '설계 표준 도면', kind: 'managed', description: '평면도 · 3D 시안 기본 틀', settings: { template: true } },
-  { id: 'f-share', slug: 'team-share', name: '영업팀 공유', kind: 'managed', description: '그냥 공유 폴더', settings: {} },
+  { id: 'f-share', slug: 'team-share', name: '영업팀 공유', kind: 'managed', description: '그냥 지식', settings: {} },
 ]
 const CLASSIC = [
   { id: 'quote_request', name: '견적 요청 처리', steps: 5, linked: false, stale: false },

@@ -189,8 +189,8 @@ export async function resolve(folder, rel, user, { rows, cache } = {}) {
 // what a route says when a slot gives nothing to this reader (null: read on — through the slot or the folder's own file)
 export function refusal(res) {
   if (!res || res.state === 'ok') return null
-  if (res.state === 'locked') return err(403, L('볼 수 없는 참조예요. 원본 폴더의 구성원만 내용을 봐요.', "This reference can't be read. Only members of its original folder see its content."), 'ref_locked')
-  if (res.state === 'trashed') return err(404, L('원본 폴더가 휴지통에 있어요. 되살리면 다시 보여요.', "The original folder is in the trash. It shows again once it is restored."), 'ref_trashed')
+  if (res.state === 'locked') return err(403, L('볼 수 없는 참조예요. 원본 지식의 구성원만 내용을 봐요.', "This reference can't be read. Only members of its original knowledge see its content."), 'ref_locked')
+  if (res.state === 'trashed') return err(404, L('원본 지식이 휴지통에 있어요. 되살리면 다시 보여요.', "The original knowledge is in the trash. It shows again once it is restored."), 'ref_trashed')
   return err(404, L('원본에서 찾을 수 없는 참조예요.', "This reference's original can't be found."), 'ref_dangling')
 }
 
@@ -343,16 +343,16 @@ export async function hint(link, user) {
   const { refs } = await agentView(folder, user, { files: false }).catch(() => ({ refs: [] }))
   if (!refs.length) return ''
   const line = (x) => (x.state === 'ok'
-    ? L(`- ${x.slot}${x.type === 'file' ? '' : '/'} — 원본: 「${x.from}」 폴더${x.type === 'folder' ? ' 전체' : x.type === 'dir' ? '의 하위 폴더' : '의 파일'}`, `- ${x.slot}${x.type === 'file' ? '' : '/'} — original: the "${x.from}" folder${x.type === 'folder' ? '' : x.type === 'dir' ? ' (a sub-folder of it)' : ' (one file of it)'}`)
+    ? L(`- ${x.slot}${x.type === 'file' ? '' : '/'} — 원본: 「${x.from}」 지식${x.type === 'folder' ? ' 전체' : x.type === 'dir' ? '의 하위 폴더' : '의 파일'}`, `- ${x.slot}${x.type === 'file' ? '' : '/'} — original: the "${x.from}" knowledge${x.type === 'folder' ? '' : x.type === 'dir' ? ' (a sub-folder of it)' : ' (one file of it)'}`)
     : x.state === 'locked' ? L(`- ${x.slot} — 이 사용자가 볼 수 없는 참조예요(내용 없음)`, `- ${x.slot} — a reference this user can't read (no content)`)
-      : x.state === 'trashed' ? L(`- ${x.slot} — 원본 폴더가 휴지통에 있어 지금은 읽을 수 없는 참조예요`, `- ${x.slot} — its original folder is in the trash, so it can't be read now`)
+      : x.state === 'trashed' ? L(`- ${x.slot} — 원본 지식이 휴지통에 있어 지금은 읽을 수 없는 참조예요`, `- ${x.slot} — its original knowledge is in the trash, so it can't be read now`)
       : L(`- ${x.slot} — 원본을 찾을 수 없는 참조예요`, `- ${x.slot} — a reference whose original can't be found`))
-  return L(`\n\n(이 폴더에는 다른 폴더의 자료를 가리키는 참조 자리가 있어요. 자리 아래 파일은 같은 폴더 이름(folder: '${link.slug}')과 '자리/파일' 경로로 folder_files · folder_read 도구에서 읽어요:
+  return L(`\n\n(이 지식에는 다른 지식의 자료를 가리키는 참조 자리가 있어요. 자리 아래 파일은 같은 지식 이름(folder: '${link.slug}')과 '자리/파일' 경로로 folder_files · folder_read 도구에서 읽어요:
 ${refs.map(line).join('\n')}
-참조된 자료는 읽기만 해요. 고쳐야 하면 무엇을 왜 고쳐야 하는지 답에 적고, 원본 폴더에서 고쳐 달라고 사용자에게 말해 주세요.)`,
-  `\n\n(This folder has reference slots that point at material in other folders. Files under a slot are read with the folder_files and folder_read tools, with the same folder (folder: '${link.slug}') and the path 'slot/file':
+참조된 자료는 읽기만 해요. 고쳐야 하면 무엇을 왜 고쳐야 하는지 답에 적고, 원본 지식에서 고쳐 달라고 사용자에게 말해 주세요.)`,
+  `\n\n(This knowledge has reference slots that point at material in other knowledge items. Files under a slot are read with the folder_files and folder_read tools, with the same knowledge (folder: '${link.slug}') and the path 'slot/file':
 ${refs.map(line).join('\n')}
-Referenced material is read only. If it needs changing, say in your answer what should change and why, and ask the user to change it in its original folder.)`)
+Referenced material is read only. If it needs changing, say in your answer what should change and why, and ask the user to change it in its original knowledge.)`)
 }
 
 // ---------- adding, renaming, removing ----------
@@ -384,7 +384,7 @@ async function event(folder, refId, actor, kind, detail = {}) {
 // or written in its checkout and not saved yet: that file would otherwise be left out of the variation's next commit)
 async function assertFree(folder, slot, rows, exceptId = null) {
   if (rows.some((x) => String(x.id) !== String(exceptId) && overlaps(x.slot, slot))) throw err(409, L('그 자리에는 이미 참조가 있어요. 다른 이름을 적어 주세요.', 'There is already a reference there. Please choose another name.'), 'ref_taken')
-  if ((await takenAt(folder.repo_path, [folder.default_branch], slot)).size) throw err(409, L('그 자리에 이 폴더의 파일이 있어요. 다른 이름을 적어 주세요.', 'A file of this folder is already there. Please choose another name.'), 'ref_taken')
+  if ((await takenAt(folder.repo_path, [folder.default_branch], slot)).size) throw err(409, L('그 자리에 이 지식의 파일이 있어요. 다른 이름을 적어 주세요.', 'A file of this knowledge is already there. Please choose another name.'), 'ref_taken')
   // (projects' workspaces are not looked into, nor named: they are their persons' only — folders/templates.js; their own commits leave a
   // slot's path out like any variation's — slotGuard)
   const open = await q(`select id, title, branch, worktree_path from pro_folder_variations v where folder_id=$1 and status in ('open','ready','conflicted') and ${S.UNLISTED}`, [folder.id])
@@ -402,8 +402,8 @@ async function assertFree(folder, slot, rows, exceptId = null) {
   if (hit) throw err(409, L(`열린 변형 ‘${hit.title}’에 그 경로의 파일이 있어요. 다른 이름을 적거나, 그 변형을 먼저 반영하거나 정리해 주세요.`, `The open variation ‘${hit.title}’ has a file at that path. Choose another name, or merge or tidy that variation first.`), 'ref_taken')
 }
 const mayCompose = (folder, role) => {
-  if (folder.kind !== 'managed') throw err(400, L('참조는 관리형 공유 폴더에만 둘 수 있어요.', 'References can only be kept in a managed shared folder.'))
-  if (S.RANK[role] < S.RANK.editor) throw err(403, L("참조를 바꾸려면 이 폴더의 'editor' 권한이 필요해요.", "Changing references needs the 'editor' role in this folder."))
+  if (folder.kind !== 'managed') throw err(400, L('참조는 관리형 지식에만 둘 수 있어요.', 'References can only be kept in a managed knowledge.'))
+  if (S.RANK[role] < S.RANK.editor) throw err(403, L("참조를 바꾸려면 이 지식의 'editor' 권한이 필요해요.", "Changing references needs the 'editor' role in this knowledge."))
 }
 
 // POST /folders/:slug/refs {source, path?, slot?, label?, keepExt?} — an editor of the folder who may read the source (viewer and up).
@@ -411,24 +411,24 @@ const mayCompose = (folder, role) => {
 export async function add(folder, role, user, { source, path: srcRel = '', slot, label, keepExt = false } = {}) {
   mayCompose(folder, role)
   const key = String(source || '').trim()
-  if (!key) throw err(400, L('참조할 폴더를 골라 주세요.', 'Please choose a folder to reference.'))
+  if (!key) throw err(400, L('참조할 지식을 골라 주세요.', 'Please choose a knowledge item to reference.'))
   const [src] = UUID.test(key) ? await q('select * from pro_folders where id=$1 and tenant_id=$2', [key, T()]) : await q('select * from pro_folders where slug=$1 and tenant_id=$2', [key, T()])
   // (a folder that is not there, of another company, a linked one where linking is off, or one this person is not a member of: one and
   // the same answer — whether it exists, and what kind it is, is said only to its members)
   const usable = src && src.tenant_id === T() && !src.settings?.trash && (src.kind !== 'linked' || S.linkingOn()) && await S.roleOf(src, user)
-  if (!usable) throw err(404, L('원본 폴더를 찾지 못했어요. 내가 구성원인 폴더만 참조로 더할 수 있어요.', "I couldn't find the original folder. Only folders you are a member of can be referenced."))
-  if (src.kind === 'skill') throw err(400, L('스킬 폴더는 참조할 수 없어요.', "A skill's folder can't be referenced."))
-  if (String(src.id) === String(folder.id)) throw err(400, L('폴더가 자기 자신을 참조할 수는 없어요.', "A folder can't reference itself."))
+  if (!usable) throw err(404, L('원본 지식을 찾지 못했어요. 내가 구성원인 지식만 참조로 더할 수 있어요.', "I couldn't find the original knowledge. Only knowledge items you are a member of can be referenced."))
+  if (src.kind === 'skill') throw err(400, L('스킬은 참조할 수 없어요.', "A skill's folder can't be referenced."))
+  if (String(src.id) === String(folder.id)) throw err(400, L('지식이 자기 자신을 참조할 수는 없어요.', "A knowledge item can't reference itself."))
   const p = sourcePathOf(srcRel)
   let type = 'folder'
   if (p) {
     const head = await G.head(src.repo_path, src.default_branch)
     const t = (await typesAt(src.repo_path, head, [p])).get(p)
-    if (!t) throw err(404, L('원본 폴더에서 그 경로를 찾지 못했어요.', "That path isn't in the original folder."))
+    if (!t) throw err(404, L('원본 지식에서 그 경로를 찾지 못했어요.', "That path isn't in the original knowledge."))
     type = t === 'blob' ? 'file' : 'dir'
   }
   const rows = await rowsOf(folder.id)
-  if (rows.length >= MAX_REFS) throw err(409, L(`참조는 폴더 하나에 ${MAX_REFS}개까지예요.`, `A folder holds at most ${MAX_REFS} references.`))
+  if (rows.length >= MAX_REFS) throw err(409, L(`참조는 지식 하나에 ${MAX_REFS}개까지예요.`, `A knowledge item holds at most ${MAX_REFS} references.`))
   const name = cleanName(label) || cleanName(slot ? String(slot).split('/').pop() : '') || freeName(rows)
   const s = slotPath(slot || name.replace(/\//g, '·'), { type, sourcePath: p, keepExt: keepExt === true })
   await assertFree(folder, s, rows)
@@ -438,7 +438,7 @@ export async function add(folder, role, user, { source, path: srcRel = '', slot,
                     values ($1,$2,$3,$4,$5,$6,$7,'main',$8) returning *`, [T(), folder.id, s, name || s, src.id, p, type, user.id])
   } catch (e) {
     if (e.code === '23505') throw err(409, L('그 자리에는 이미 참조가 있어요. 다른 이름을 적어 주세요.', 'There is already a reference there. Please choose another name.'), 'ref_taken')
-    if (e.code === '23514') throw err(400, L('같은 회사의 폴더만 참조할 수 있어요.', 'Only folders of the same company can be referenced.'))
+    if (e.code === '23514') throw err(400, L('같은 회사의 지식만 참조할 수 있어요.', 'Only knowledge items of the same company can be referenced.'))
     throw e
   }
   await event(folder, r.id, user.id, 'added', { slot: s, type })
@@ -509,9 +509,9 @@ export async function requestAccess(folder, user, id) {
     if (!u) continue
     const [dup] = await q(`select 1 from notifications where tenant_id=$1 and user_id = any($2) and type='folder_access' and url=$3 and coalesce(is_checked,false)=false limit 1`, [T(), [u.id, u.email], url])
     if (dup) continue
-    const title = L(`${user.name}님이 「${src.name}」 폴더 권한을 요청했어요`, `${user.name} asked for access to the "${src.name}" folder`)
-    const text = L(`다른 폴더에 둔 참조 「${r.label}」${ro(r.label)} 이 폴더의 자료를 읽으려고 해요. 폴더의 「공유」에서 구성원으로 추가할 수 있어요.`,
-      `They want to read this folder's material through a reference, "${r.label}", kept in another folder. Add them in the folder's Share.`)
+    const title = L(`${user.name}님이 「${src.name}」 지식 권한을 요청했어요`, `${user.name} asked for access to the "${src.name}" knowledge`)
+    const text = L(`다른 지식에 둔 참조 「${r.label}」${ro(r.label)} 이 지식의 자료를 읽으려고 해요. 지식의 「공유」에서 구성원으로 추가할 수 있어요.`,
+      `They want to read this knowledge's material through a reference, "${r.label}", kept in another knowledge item. Add them in the knowledge's Share.`)
     await q(`insert into notifications(id,user_id,title,type,description,url,from_user_id,tenant_id) values (gen_random_uuid(),$1,$2,'folder_access',$3,$4,$5,$6)`,
       [u.id, title.slice(0, 200), text, url, user.email || String(user.id), T()])
     emit(u.id, 'notifications', {})
@@ -536,7 +536,7 @@ export async function writableCheck(folder) {
   return (rel) => {
     const p = S.safeRel(rel)
     if (inside(LEFTOVER, p)) throw err(409, L('참조 자리에서 옮겨 둔 파일의 보관 자리예요. 여기에는 저장되지 않아요 — 내려받아 필요한 곳에 올려 주세요.', "This is where files moved off reference slots are kept; nothing is saved here — download them and upload where they belong."), 'ref_readonly')
-    if (rows.some((r) => overlaps(r.slot, p))) throw err(409, L('참조된 자료예요. 원본 폴더에서 고쳐 주세요.', 'This is referenced material. Change it in its original folder.'), 'ref_readonly')
+    if (rows.some((r) => overlaps(r.slot, p))) throw err(409, L('참조된 자료예요. 원본 지식에서 고쳐 주세요.', 'This is referenced material. Change it in its original knowledge.'), 'ref_readonly')
   }
 }
 // the slots a new file may not take (filing picks another name beside them)
@@ -662,9 +662,9 @@ export function leftoverNotice(folder, paths, stamp) {
   const shown = paths.slice(0, 3).map((x) => `‘${x}’`).join(', ') + (paths.length > 3 ? L(` 외 ${paths.length - 3}개`, ` and ${paths.length - 3} more`) : '')
   const where = `${LEFTOVER}/${stamp}/`
   return {
-    title: L(`‘${folder.name}’ 폴더의 참조 자리에 놓인 파일 ${paths.length}개를 옮겨 두었어요`, `${paths.length} file(s) left at a reference slot of ‘${folder.name}’ were moved aside`).slice(0, 200),
-    description: L(`${shown} — 참조 자리는 원본을 읽는 자리라 이 폴더에 담지 않았어요. 작업실의 ${where} 에 있고, ${LEFTOVER_DAYS}일이 지나면 지워져요. 필요하면 그 전에 내려받아 주세요.`,
-      `${shown} — a reference slot reads its original, so these were not put in this folder. They are in the workroom at ${where} and are removed after ${LEFTOVER_DAYS} days; download them before then if you need them.`),
+    title: L(`‘${folder.name}’ 지식의 참조 자리에 놓인 파일 ${paths.length}개를 옮겨 두었어요`, `${paths.length} file(s) left at a reference slot of ‘${folder.name}’ were moved aside`).slice(0, 200),
+    description: L(`${shown} — 참조 자리는 원본을 읽는 자리라 이 지식에 담지 않았어요. 작업실의 ${where} 에 있고, ${LEFTOVER_DAYS}일이 지나면 지워져요. 필요하면 그 전에 내려받아 주세요.`,
+      `${shown} — a reference slot reads its original, so these were not put in this knowledge. They are in the workroom at ${where} and are removed after ${LEFTOVER_DAYS} days; download them before then if you need them.`),
   }
 }
 async function noteEditors(folder, paths, stamp) {
@@ -704,6 +704,6 @@ async function noteLeftOut(v, all) {
   const shown = paths.slice(0, 3).map((x) => `‘${x}’`).join(', ') + (paths.length > 3 ? L(` 외 ${paths.length - 3}개`, ` and ${paths.length - 3} more`) : '')
   const { addMessage } = await import('../store.js')
   await addMessage(v.holder_id, thread, 'agent', 'chip', { icon: 'info', refsReadOnly: paths.slice(0, 20),
-    text: L(`참조된 자료 ${shown}는 읽기 전용이라 변형에 담지 않았어요 · 그 파일은 작업 폴더에 그대로 두었고 지우지 않았어요 · 고쳐야 하면 원본 폴더에서 고쳐 주세요`,
-      `The referenced material ${shown} is read only here, so it was not put in the variation · the files stay in the working folder, nothing was deleted · change it in its original folder`) }).catch((e) => console.warn('[folders] refs note', e.message))
+    text: L(`참조된 자료 ${shown}는 읽기 전용이라 변형에 담지 않았어요 · 그 파일은 작업 폴더에 그대로 두었고 지우지 않았어요 · 고쳐야 하면 원본 지식에서 고쳐 주세요`,
+      `The referenced material ${shown} is read only here, so it was not put in the variation · the files stay in the working folder, nothing was deleted · change it in its original knowledge`) }).catch((e) => console.warn('[folders] refs note', e.message))
 }

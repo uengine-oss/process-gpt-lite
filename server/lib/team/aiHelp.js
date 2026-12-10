@@ -71,10 +71,10 @@ const attachable = (asker) => (c) => !!c.folderFile || (c.kind === 'file' && (!!
 
 async function attach(asker, roomId, uuid, said, prev, deps) {
   const found = await H.findMaterials({ said, prev, roomId, asker, kinds: attachable(asker) }, { judges: deps.judges, pool: deps.pool })
-  if (found.failed) return { content: L('지금은 어느 자료인지 고를 판정 모델이 응답하지 않아요. 잠시 뒤에 다시 불러 주시거나 폴더에서 끌어다 놓아 주세요.', "The model that picks the material isn't answering right now. Ask again in a moment, or drag the file in from the folder.") }
+  if (found.failed) return { content: L('지금은 어느 자료인지 고를 판정 모델이 응답하지 않아요. 잠시 뒤에 다시 불러 주시거나 지식에서 끌어다 놓아 주세요.', "The model that picks the material isn't answering right now. Ask again in a moment, or drag the file in from the knowledge.") }
   if (found.notFound) {
-    return { content: L(`"${short(said)}"에 맞는 자료를 ${asker.name}님이 볼 수 있는 공유 폴더 · 이 대화방의 파일 · 내 산출물에서 찾지 못했어요. 파일 이름을 조금 더 알려 주시거나 폴더에서 끌어다 놓아 주세요.`,
-      `I couldn't find anything matching "${short(said)}" in the shared folders, this room's files or the outputs ${asker.name} can see. Tell me more of the file's name, or drag it in from the folder.`) }
+    return { content: L(`"${short(said)}"에 맞는 자료를 ${asker.name}님이 볼 수 있는 지식 · 이 대화방의 파일 · 내 산출물에서 찾지 못했어요. 파일 이름을 조금 더 알려 주시거나 지식에서 끌어다 놓아 주세요.`,
+      `I couldn't find anything matching "${short(said)}" in the knowledge items, this room's files or the outputs ${asker.name} can see. Tell me more of the file's name, or drag it in from the knowledge.`) }
   }
   const members = await M.membersOf(roomId)
   const others = members.filter((m) => m.id !== asker.id)
@@ -88,8 +88,8 @@ async function attach(asker, roomId, uuid, said, prev, deps) {
       const folder = await FS.folderById(r.folderId)
       const lacking = []
       for (const o of others) if (!(await FS.roleOf(folder, o).catch(() => null))) lacking.push(o.name)
-      if (lacking.length) warn.push(L(`${lacking.join(', ')}님은 「${r.folder}」 폴더 권한이 없어 「${r.name}」을(를) 바로 열 수 없어요. 카드의 「권한 요청」으로 요청할 수 있어요.`,
-        `${lacking.join(', ')} can't open "${r.name}" yet — no access to the "${r.folder}" folder. The card's "Request access" asks for it.`))
+      if (lacking.length) warn.push(L(`${lacking.join(', ')}님은 「${r.folder}」 지식 권한이 없어 「${r.name}」을(를) 바로 열 수 없어요. 카드의 「권한 요청」으로 요청할 수 있어요.`,
+        `${lacking.join(', ')} can't open "${r.name}" yet — no access to the "${r.folder}" knowledge. The card's "Request access" asks for it.`))
     } else if (c.ref?.artifacts?.length) {
       // already shared in this room: the same share again (its people already hold it) — still its sharer's (by): the row is
       // written as the asker's, and without it the asker got the sharer's own share and the sharer none (PR #45 review)

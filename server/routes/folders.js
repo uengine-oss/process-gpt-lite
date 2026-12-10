@@ -364,7 +364,7 @@ export function folderRoutes(auth) {
   // ---------- a skill's improvement candidates (skillForks.js) — whoever may see the folder sees the list; its outputs only as allowed ----------
   const skillOf = async (req, need = 'viewer') => {
     const { folder } = await S.access(req.params.slug, req.user, need)
-    if (folder.kind !== 'skill') throw Object.assign(new Error(L('스킬 폴더가 아니에요.', "That isn't a skill folder.")), { status: 400 })
+    if (folder.kind !== 'skill') throw Object.assign(new Error(L('스킬이 아니에요.', "That isn't a skill folder.")), { status: 400 })
     return folder
   }
   r.get('/folders/:slug/skill/candidates', auth, h(async (req) => {
@@ -573,7 +573,7 @@ export function folderRoutes(auth) {
     let free = null
     try {
       const { folder } = await S.access(req.params.slug, req.user, 'editor')
-      if (folder.kind !== 'managed') return end(400, { error: L('이 폴더에는 폴더째 올릴 수 없어요.', "A folder can't be uploaded into this folder.") })
+      if (folder.kind !== 'managed') return end(400, { error: L('이 지식에는 폴더째 올릴 수 없어요.', "A folder can't be uploaded into this knowledge.") })
       const person = `${config.tenantId}:${req.user.id}`
       free = takeSlot(person, `${person}:${folder.id}`)
       if (!free) return end(429, { error: busyText(), code: 'busy' })
@@ -679,7 +679,7 @@ export function folderRoutes(auth) {
     const v = await S.variationFor(folder, req.params.vid, req.user)
     S.projectVariationRule(folder, v, req.user, role, 'open')
     if (['merged', 'discarded'].includes(v.status)) throw Object.assign(new Error(L('반영했거나 버린 변형은 열 수 없어요.', "A merged or discarded variation can't be opened.")), { status: 409 })
-    if (folder.kind !== 'managed') throw Object.assign(new Error(L('이 폴더의 변형은 작업실에서 열 수 없어요.', "This folder's variations can't be opened in the workroom.")), { status: 400 })
+    if (folder.kind !== 'managed') throw Object.assign(new Error(L('이 지식의 변형은 작업실에서 열 수 없어요.', "This knowledge's variations can't be opened in the workroom.")), { status: 400 })
     const out = await SE.openServer(folder, v, { user: { ...user(req), id: req.user.id }, run: 'workroom', dir: S.personCheckoutDir(req.user, v) })
     await q(`update pro_folder_variations set status='open' where id=$1 and status='ready'`, [v.id])
     emit(req.user.id, 'folders', { slug: folder.slug, variation: v.id })
@@ -706,7 +706,7 @@ export function folderRoutes(auth) {
     const v = await S.variationFor(folder, req.params.vid, req.user)
     S.projectVariationRule(folder, v, req.user, role, 'open')
     if (['merged', 'discarded'].includes(v.status)) throw Object.assign(new Error(L('반영했거나 버린 변형은 열 수 없어요.', "A merged or discarded variation can't be opened.")), { status: 409 })
-    if (folder.kind !== 'managed') throw Object.assign(new Error(L('이 폴더의 변형은 PC 에서 열 수 없어요.', "This folder's variations can't be opened on a PC.")), { status: 400 })
+    if (folder.kind !== 'managed') throw Object.assign(new Error(L('이 지식의 변형은 PC 에서 열 수 없어요.', "This knowledge's variations can't be opened on a PC.")), { status: 400 })
     if (!SE.mayHold(v, req.user.id)) throw await SE.refusal({ ok: false, why: 'not-yours', v, seat: await SE.seatOf(v.id) }, folder, { me: req.user, role })
     const deviceId = String(req.body?.deviceId || '')
     const [d] = /^[0-9a-f-]{36}$/i.test(deviceId) ? await q('select * from pro_local_devices where id=$1 and tenant_id=$2 and user_id=$3 and revoked_at is null', [deviceId, config.tenantId, String(req.user.id)]) : []
@@ -890,7 +890,7 @@ export function folderRoutes(auth) {
   // 반영 요청 (a skill change: resource_pull_requests row; the author and bosses are notified)
   r.post('/folders/:slug/variations/:vid/request', auth, h(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user, 'runner')
-    if (folder.kind !== 'skill') throw Object.assign(new Error(L('반영 요청은 스킬 폴더에서만 써요.', 'Merge requests are for skill folders only.')), { status: 400 })
+    if (folder.kind !== 'skill') throw Object.assign(new Error(L('반영 요청은 스킬에서만 써요.', 'Merge requests are for skill folders only.')), { status: 400 })
     const v = await S.variationFor(folder, req.params.vid, req.user)
     if (v.status !== 'ready') throw Object.assign(new Error(L('실행이 끝난 변형만 반영을 요청할 수 있어요.', 'Only a variation whose run has finished can be put up for merge.')), { status: 409 })
     return SK.requestMerge(folder, v, user(req), req.body || {})
@@ -903,7 +903,7 @@ export function folderRoutes(auth) {
   }))
   r.post('/folders/:slug/variations/:vid/verify', auth, h(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user, 'runner')
-    if (folder.kind !== 'skill') throw Object.assign(new Error(L('검증은 스킬 폴더에서만 써요.', 'Verification is for skill folders only.')), { status: 400 })
+    if (folder.kind !== 'skill') throw Object.assign(new Error(L('검증은 스킬에서만 써요.', 'Verification is for skill folders only.')), { status: 400 })
     return SK.verify(folder, await S.variationFor(folder, req.params.vid, req.user), user(req), req.session.access_token)
   }))
   r.post('/folders/:slug/variations/:vid/handover', auth, h(async (req) => {

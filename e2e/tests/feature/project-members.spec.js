@@ -292,7 +292,7 @@ test('F-PM-04 휴대폰 390: 다섯 사람 — 상자 안에 얼굴 다섯과 �
     await expect(sheet.locator('[data-test="project-member-out"]')).toHaveCount(1)
     await expect(sheet.locator(`[data-test="project-member-row"][data-person="${TAEO.id}"] [data-test="project-member-out"]`)).toHaveText('나가기')
     // (a member's invitation brings no folder role — said where they invite)
-    await expect(sheet.locator('[data-test="project-invite-no-folder"]')).toHaveText('내가 초대한 사람은 프로젝트 폴더의 편집 권한은 받지 않아요 · 폴더 권한은 주인이 초대할 때만 함께 가요.')
+    await expect(sheet.locator('[data-test="project-invite-no-folder"]')).toHaveText('내가 초대한 사람은 프로젝트 지식의 편집 권한은 받지 않아요 · 지식 권한은 주인이 초대할 때만 함께 가요.')
     const sb = await sheet.boundingBox()
     expect(sb.x + sb.width).toBeLessThanOrEqual(390.5)
     await shot(p, `f-pm-04-people-sheet-390-${theme}`)

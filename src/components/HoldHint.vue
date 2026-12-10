@@ -29,7 +29,7 @@ onBeforeUnmount(() => { clearTimeout(timer); io?.disconnect() })
 
 <template>
   <p ref="el" class="hhint" role="note" data-test="hold-hint">
-    <Icon name="hand" :size="14" /><span>답이나 파일을 길게 누르면 공유 · 프로젝트로 시작 · 폴더 정리를 할 수 있어요</span>
+    <Icon name="hand" :size="14" /><span>답이나 파일을 길게 누르면 공유 · 프로젝트로 시작 · 지식 정리를 할 수 있어요</span>
     <button class="hx press" aria-label="안내 닫기" data-test="hold-hint-close" @click="closeHint"><Icon name="close" :size="12" /></button>
   </p>
 </template>

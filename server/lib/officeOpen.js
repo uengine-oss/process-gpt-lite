@@ -89,7 +89,7 @@ export async function findRoomFile({ user, conv, file }, deps = {}) {
   const c = got.found?.[0]
   if (!c) refuse(L(`이 대화에서 '${name}' 파일을 찾지 못했어요. 카드에 보이는 파일 이름 그대로(또는 [이 방의 최근 결과물]의 card id) 주세요.`, `No file '${name}' in this conversation. Give the file name as its card shows it (or its card id from [This room's latest outputs]).`))
   // (a file of the room's shared folder opens with that folder's own tool, which keeps its saves in the folder)
-  if (c.src?.slug) refuse(L(`'${c.name}' 은 이 방에 연결된 공유 폴더의 파일이에요 — folder_open 에 그 폴더와 경로(${c.src.path})를 주면 편집기에 열려요.`, `'${c.name}' is a file of the room's shared folder — folder_open with that folder and its path (${c.src.path}) opens it in the editor.`))
+  if (c.src?.slug) refuse(L(`'${c.name}' 은 이 방에 연결된 지식의 파일이에요 — folder_open 에 그 지식과 경로(${c.src.path})를 주면 편집기에 열려요.`, `'${c.name}' is a file of the room's knowledge — folder_open with that knowledge and its path (${c.src.path}) opens it in the editor.`))
   if (c.src?.share) refuse(L(`'${c.name}' 은 동료가 공유한 파일이라 여기서 열지 못해요. 그 내용을 고친 새 파일을 만들어 주세요.`, `'${c.name}' was shared by a teammate and is not opened from here. Make a new file with the changes instead.`))
   // (a file this turn wrote: its card comes with the answer — it is in the workroom, edit it there)
   if (!c.src?.card) refuse(L(`'${c.name}' 은 이번 턴에 작업실에 쓴 파일이라 아직 카드가 없어요 — 작업실의 그 파일을 고치세요. 카드는 답과 함께 와요.`, `'${c.name}' was written in the workroom in this turn and has no card yet — edit it there; its card comes with the answer.`))
