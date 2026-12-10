@@ -5,7 +5,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { artifactScope, artifactItems, filterArtifacts, artifactLayout, sideWidth, pilePlace, pileRoom, readFolded, saveFolded, FOLD_KEY, LIST_W, RAIL_W, CHAT_MIN, CAPTION,
-  pilePlan, pileName, planSections, PILE_GAP, ROW, PILE_AIR } from '../../src/artifactScope.js'
+  pilePlan, pileName, planSections, PILE_GAP, ROW, PILE_AIR, boxFit, boxTop, boxWidth, BOX_COLS, BOX_COLS_MAX, BOX_AIR, BOX_EDGE } from '../../src/artifactScope.js'
+import { windowButtons, TITLE_H } from '../../src/appWindow.js'
 
 const t0 = Date.parse('2026-11-24T10:00:00Z')
 const msg = (id, kind, name, sec) => ({ id, kind, content: kind === 'file' ? { name, url: `/f/${id}` } : { text: name }, created_at: new Date(t0 + sec * 1000).toISOString() })
@@ -250,3 +251,86 @@ test('AS-U-08 읽는 계획: 시트의 순서(목적 · 쓰는 도구 · 만들 
   assert.deepEqual(planSections(null), { intent: '', tools: [], lists: [], empty: true })
   assert.equal(planSections({ intent: '목적만' }, null).empty, false)
 })
+
+// ---- the open pile's box on a tablet · a computer (change artifact-popup-taller — spec chat-artifacts 「좁으면 입력창을 가리지 않는 더미」) ----
+// What ArtifactStack measures on a page with the pile beside the composer (pilePlace beside: 30px up, the box 92px over the stack's bottom —
+// its bottom 122px over the window's), the chat as wide as the window (no left column), its tiles as the CSS draws them: a cell of a
+// two-line name 91px high, 12px between rows, the box's padding and its 「N개 · 모두 공유」 line 58px.
+const CELL = { rowH: 91, headH: 58, gapY: 12, gapX: 8, padX: 24 }
+function tablet(W, H, n, more = {}) {
+  const right = W - Math.round(((W - 512) / 2 - 64) / 2)
+  return boxFit({ top: 0, bottom: H - 122, left: 0, right, viewW: W, groups: [{ n, label: false }], ...CELL, ...more })
+}
+const tall = (f) => CELL.headH + Math.ceil(21 / f.cols) * CELL.rowH + (Math.ceil(21 / f.cols) - 1) * CELL.gapY
+
+test('APT-U-01 태블릿의 산출물 21개: 위로는 화면 맨 위 8px 아래까지, 4열로 들어가면 4열 그대로 · 낮은 화면은 열을 늘려 스크롤 없이', () => {
+  // 1200×900 · 834×1194: four columns (as wide as before, 420px) hold the six rows
+  for (const [W, H] of [[1200, 900], [834, 1194]]) {
+    const f = tablet(W, H, 21)
+    assert.deepEqual([f.cols, f.width, f.fits], [4, 420, true], `${W}×${H}`)
+    assert.equal(f.maxH, H - 122 - BOX_AIR, `${W}×${H}: up to the top less 8px`)
+    assert.ok(tall(f) <= f.maxH)
+  }
+  // 1024×768: six rows of four (664px) are over the room (638px) — five columns, five rows
+  const m = tablet(1024, 768, 21)
+  assert.deepEqual([m.cols, m.width, m.maxH, m.fits], [5, 521, 638, true])
+  // the device of the recording (about 920×610): only six columns hold them (four rows, 458px of 480)
+  const r = tablet(920, 610, 21)
+  assert.deepEqual([r.cols, r.width, r.maxH, r.fits], [6, 622, 480, true])
+  assert.ok(boxFit({ ...CELL, top: 0, bottom: 488, left: 0, right: 852, viewW: 920, groups: [{ n: 21 }] }).cols === 6)
+  // never wider than the chat's room left of the pile (16px in from its edge): a narrow room keeps four columns — and scrolls
+  const tight = tablet(1024, 768, 21, { left: 928 - boxWidth(4) - BOX_EDGE - 10 })
+  assert.deepEqual([tight.cols, tight.fits], [4, false])
+  assert.equal(BOX_COLS, 4)
+  // a phone · a phone held sideways (small): as before — nothing here
+  assert.equal(boxFit({ ...CELL, small: true, bottom: 700, right: 380, groups: [{ n: 21 }] }), null)
+})
+
+test('APT-U-02 6열로도 넘치면 6열에서 넘친 만큼만 스크롤 · 적으면 4열 그대로 · 폴더 이름 줄도 한 줄로 센다', () => {
+  // 30 on the recording's device: six columns, five rows (561px) over 480 → it scrolls, at most six columns
+  const r = tablet(920, 610, 30)
+  assert.deepEqual([r.cols, r.fits, r.maxH], [BOX_COLS_MAX, false, 480])
+  // 30 on 1200×900 · 834×1194: they fit (five columns · four columns)
+  assert.deepEqual([tablet(1200, 900, 30).cols, tablet(1200, 900, 30).fits], [5, true])
+  assert.deepEqual([tablet(834, 1194, 30).cols, tablet(834, 1194, 30).fits], [4, true])
+  // 40 on 1024×768: over even at six — the box reaches the top (8px under it) and scrolls
+  const f = tablet(1024, 768, 40)
+  assert.deepEqual([f.cols, f.fits, f.maxH], [6, false, 638])
+  // a few: four columns, as high as they are (the box's height is its content's; maxH only bounds it)
+  assert.deepEqual([tablet(1024, 768, 5).cols, tablet(1024, 768, 5).fits], [4, true])
+  // folders' groups: each name a row of its own (labelH), each group's files from a new row
+  const g = boxFit({ ...CELL, top: 0, bottom: 646, left: 0, right: 928, viewW: 1024, labelH: 22, groups: [{ n: 9, label: true }, { n: 9, label: true }] })
+  // four columns: 2 × (name + 3 rows) = 8 rows — 58 + 2·22 + 6·91 + 7·12 = 732 > 638; five: 2 × (name + 2 rows) = 6 rows — 58 + 44 + 364 + 60 = 526
+  assert.deepEqual([g.cols, g.fits], [5, true])
+})
+
+test('APT-U-03 화면이 바뀌면 다시: 창 높이가 줄면 열이 늘고 돌아오면 4열 · 창 단추 영역에 걸치면 그 아래 8px · 위 끝은 보이는 영역의 맨 위', () => {
+  assert.equal(tablet(1200, 610, 21).cols, 6)
+  assert.equal(tablet(1200, 900, 21).cols, 4)
+  // the installed app with Chrome's title bar hidden: its buttons on the right, 138px wide, 33px high
+  const bars = { left: 0, right: 138, height: 33 }
+  // 1024: the box's right edge (928) is past where the buttons start (886) — its top keeps 8px under them
+  const w = tablet(1024, 768, 40, { bars })
+  assert.equal(w.maxH, 646 - 33 - BOX_AIR)
+  assert.equal(boxTop({ top: 0, right: 928, width: 622, viewW: 1024, bars }), 41)
+  // 1200: its right edge (1060) is short of them (1062) — up to the top as without them
+  assert.equal(tablet(1200, 900, 40, { bars }).maxH, 778 - BOX_AIR)
+  // the desktop app's traffic lights on the left (78px): the box on the right never reaches across them …
+  const left = { left: 78, right: 0, height: TITLE_H }
+  assert.equal(tablet(1024, 768, 40, { bars: left }).maxH, 638)
+  // … unless it grows that far left (a window whose chat starts at the left edge, the box 622px wide ending at 690)
+  assert.equal(boxTop({ top: 0, right: 690, width: 622, viewW: 800, bars: left }), TITLE_H + BOX_AIR)
+  // what is visible starts lower (the page panned under an on-screen keyboard, the page below the buttons — pgl-wco-stack): the top follows it
+  const kb = boxFit({ ...CELL, top: 300, bottom: 488, left: 0, right: 852, viewW: 920, groups: [{ n: 21 }] })
+  assert.deepEqual([kb.maxH, kb.cols, kb.fits], [180, 6, false])
+})
+
+test('APT-U-04 창 단추 영역 읽기: 데스크톱 앱 · 제목 줄을 숨긴 설치한 앱만, 높이가 없으면 머리줄 끌기 띠(40px), 좌우 0(단추 아래에서 시작하는 꼴)이면 없음', () => {
+  const el = (classes, vars = {}) => ({ classList: { contains: (c) => classes.includes(c) }, style: { getPropertyValue: (k) => vars[k] ?? '' } })
+  assert.deepEqual(windowButtons(el(['pgl-wco', 'pgl-wco-r'], { '--pgl-tb-left': '0px', '--pgl-tb-right': '138px', '--pgl-tb-h': '33px' })), { left: 0, right: 138, height: 33 })
+  assert.deepEqual(windowButtons(el(['pgl-desktop', 'pgl-os-darwin'], { '--pgl-tb-left': '78px', '--pgl-tb-right': '0px' })), { left: 78, right: 0, height: TITLE_H })
+  assert.equal(windowButtons(el(['pgl-wco', 'pgl-wco-stack'], { '--pgl-tb-left': '0px', '--pgl-tb-right': '0px', '--pgl-tb-h': '33px' })), null)
+  assert.equal(windowButtons(el([], { '--pgl-tb-right': '138px' })), null)
+  assert.equal(windowButtons(null), null)
+})
+
