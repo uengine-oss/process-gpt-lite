@@ -70,6 +70,8 @@ import * as PT from './lib/projectTopics.js'
 import { panelAppRoutes } from './routes/panelApps.js'
 import { sheetPanelRoutes } from './routes/sheetPanels.js'
 import { teamRoutes } from './routes/team.js'
+// 자리 비움 대신 답 — 설정 · 미리 보기 · 기록 · 정정 (routes/away.js, lib/awayReply/)
+import { awayRoutes } from './routes/away.js'
 import { contextRoutes } from './routes/context.js'
 import { teamActivityRoutes } from './routes/teamActivity.js'
 import { contextGradeRoutes } from './routes/contextGrade.js'
@@ -563,6 +565,7 @@ app.use('/api', sheetPanelRoutes(auth))
 app.use('/api', googleAccountRoutes(auth))
 // team sharing and messenger (routes/team.js)
 app.use('/api', teamRoutes(auth))
+app.use('/api', awayRoutes(auth))
 app.use('/api', contextRoutes(auth))
 app.use('/api', teamActivityRoutes(auth))
 app.use('/api', contextGradeRoutes(auth))

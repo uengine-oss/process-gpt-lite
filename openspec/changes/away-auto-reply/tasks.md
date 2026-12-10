@@ -11,7 +11,7 @@
 
 ## 2. 구현
 
-- [ ] 2.1 SQL `083_away_replies.sql` + `verify/083_away_replies.sql`(두 번 돌려도 안전) · `deploy.json` — 「켤 때만」 · 「한 번만」 · 「기록」
+- [ ] 2.1 SQL `084_away_replies.sql` + `verify/084_away_replies.sql`(두 번 돌려도 안전) · `deploy.json` — 「켤 때만」 · 「한 번만」 · 「기록」
 - [ ] 2.2 스킬 `skills/away-reply`(판정 · 답 쓰기 프롬프트, 문턱 · 시간 한도 · 상한 · 고정 문구) — 「판정 모델은 … 넘긴다」
 - [ ] 2.3 `server/lib/awayReply/`(core · material · service) · `routes/away.js` · 보내기 길 · 방 이벤트 길 — 「서버가 정한다」 · 「한 번만」 · 「확인 중」
 - [ ] 2.4 정책 카탈로그 `context.away_reply` 둘 — 「회사는 정책으로 막거나 끈다」

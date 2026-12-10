@@ -27,6 +27,8 @@ import * as AI from '../lib/team/aiHelp.js'
 import { named } from '../lib/people.js'
 // a request the AI sent for someone (팀원에게 물어 채우기): the asked teammate's reply in words is read as its answer (lib/askTeammate.js)
 import * as AT from '../lib/askTeammate.js'
+// 자리 비움 대신 답: a 1:1 message to someone away is answered for them within what they allowed (lib/awayReply/service.js)
+import * as AW from '../lib/awayReply/service.js'
 import { contentDisposition } from '../lib/fileNames.js'
 
 // does the deepagents this server talks to unfold a room's branch and commit its turns? (/health worktree)
@@ -56,6 +58,8 @@ export function teamRoutes(auth) {
     import('../lib/agenda/rooms.js').then((A) => A.watch()).catch((e) => console.warn('[agenda] watch', e.message))
     // …and the answer to a request the AI sent for someone, written in Process GPT's own UI
     AT.watchAnswers()
+    // …and a 1:1 message to someone who is away (자리 비움 대신 답), written in Process GPT's own UI too
+    AW.watch()
   }
   const h = (fn) => async (req, res) => {
     try {
@@ -270,7 +274,12 @@ export function teamRoutes(auth) {
       attach: files.length ? (rs, mid, rid) => S.grant(req.user, rs, files, { note: body, dmMessageId: mid, roomId: rid }) : null })
     if (ai) AI.answer(req.user, req.params.id, m).catch((e) => console.warn('[ai-help]', e.message))
     // a reply to a request the AI sent me for someone (lib/askTeammate.js): the judge reads whether it is the answer — after the send
-    else if (kind === 'text') AT.onRoomMessage(req.user, req.params.id, m).catch((e) => console.warn('[ask-teammate] reply', e.message))
+    else if (kind === 'text') {
+      AT.onRoomMessage(req.user, req.params.id, m).catch((e) => console.warn('[ask-teammate] reply', e.message))
+      // a 1:1 message to someone away: answered for them after a short wait, if they allowed it (lib/awayReply/service.js — the room feed's copy is
+      // the same message: one of them answers)
+      AW.onRoomMessage(req.user, req.params.id, m)?.catch((e) => console.warn('[away] reply', e.message))
+    }
     return m
   }))
   // a file mention: open it (a card of mine for the office panel, or where it is in its folder) — the newest version with latest
