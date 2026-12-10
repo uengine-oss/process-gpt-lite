@@ -1,0 +1,11 @@
+고치기 전 코드(origin/main aea5e41f): 라우터 도구 = process, browser_task, schedule_task, run_schedule_now, notify_member, create_panel, start_project, move_to_project, invite_to_project, change_guardrail, add_action — my_pc 없음. 서버 에이전트(대역)가 받은 말: 1건. 내 PC 로 간 일: 0건.
+화면의 답: 12월 10일 오전 10:11
+노트북 시리얼 넘버 확인 방법
+
+제가 노트북에서 시리얼 넘버를 직접 읽어 올 수는 없어요. 지금 연결된 것은 Gmail, Google 드라이브, 공유 폴더 같은 서비스뿐이에요.
+
+Mac: 터미널에서 system_profiler SPHardwareDataType | grep Serial 을 입력해도 돼요.
+
+이 방에서 「내 PC」 에이전트(Claude Code·Codex)를 쓰고 계시니, 그 에이전트에게 위 명령을 실행해 달라고 하면 결과를 바로 받아 보실 수 있어요.
+
+(서버 에이전트 대역 — 2026-12-09 운영 답의 앞부분)

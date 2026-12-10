@@ -4733,3 +4733,30 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run slc -- npx playwright test --proje
 | 실제 사이트(NotebookLM)에서의 예약 실행 · 실제 2단계 인증 | — | — | — | ✗ |
 
 12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 16/16 · DB 6/6 · 통합 3/3 · F-SLC-01~06 6/6 · `vite build` 통과. 이웃 화면 시험 agent-browser 20/20 · browser-intent 13/13 · guardrails 4/4 · agenda-reminders 10/10 · browser-vault-wall 4/4 · schedules 2/2(1 건너뜀) 통과. vault-connectors 3개는 이 작업 트리로 띄운 BFF 에서 보관함 주소가 사람 id 를 받지 못해 실패한다(이 변경이 고치지 않은 곳).
+
+### 165. 내 PC 에서만 알 수 있는 일은 기본 에이전트가 그 사람의 PC 의 CLI 에 넘겨 답한다 — 읽기는 바로, 바꾸기 · 비밀 파일 · 시키지 않은 지우기는 카드, 꺼져 있으면 기다렸다 이어서 (스펙 `local-agents` 델타, 변경 `openspec/changes/my-pc-handoff`(ADR `design.md`))
+
+근거: 2026-12-09 사용자가 Lite 의 답 「제가 노트북에서 시리얼 넘버를 직접 읽어 올 수는 없어요 … 이 방에서 「내 PC」 에이전트(Claude Code·Codex)를 쓰고 계시니, 그 에이전트에게 위 명령을 실행해 달라고 하면 …」을 붙여 넣고, 다음 날 「내 pc 시리얼 넘버 확인했나?」. 원인은 앞단 라우터에 PC 로 가는 도구가 없던 것이다. 사용자 선택(12-10): 회사 브라우저 가드레일은 PC 에 쓰지 않음, 묻지 않는 읽기는 장치 정보와 사람이 말한 경로만, 비밀값은 대화에 올리지 않음. PC 의 Claude Code 는 대역(desktop/test/fixtures/fake-tui.js — 받은 글의 지시만 흉내), 라우터 모델 · 서버 에이전트도 시험 파일의 대역이다. 시리얼 넘버는 지어낸 값(C02ZK0FAKE9X), 사람은 지어낸 윤가람 · 서하린.
+
+```bash
+cd server && NODE_PATH=<word-extractor> node --test --test-concurrency=1 test/myPcHandoff.test.js     # MPH-U-01~13 (개발 DB · 가짜 데스크톱 링크)
+cd server && NODE_PATH=<word-extractor> node test/myPcHandoff.e2e.mjs                                 # MPH-I-01~06 (실제 BFF · 데스크톱 러너 · 대역 CLI)
+#   고치기 전 코드(origin/main)에서 MPH_BEFORE=1 — 라우터 도구에 my_pc 없음 · 서버 에이전트가 답 · PC 로 간 일 0
+cd e2e && ~/.claude/tools/lite/reclock.sh run mph -- env NODE_PATH=<word-extractor> npx playwright test --project=feature tests/feature/my-pc-handoff.spec.js --workers=1   # F-MPH-01~05 (자체 스택 9131~ · 5531~)
+#   고치기 전 코드에서 MPH_BEFORE=1 — F-MPH-00, 사진 mph-00-before-1280
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 「기본」 · PC 켜짐 — 「내 노트북 시리얼 넘버 알려 줘」를 묻지 않고 넘기고, 답 「Claude Code · 내 PC(가람의 MacBook) · Lite 가 넘김」, 서버 에이전트는 받지 않음, 1280 | 사용자 12-09 | F-MPH-01 · MPH-I-01 · MPH-U-05 | feature · 통합 · 단위 | ✅ |
+| 고치기 전 코드: 라우터에 PC 도구 없음 → 서버 에이전트가 「직접 읽어 올 수 없어요」, PC 로 간 일 0 | 원인 | F-MPH-00 · MPH_BEFORE | feature · 통합 | ✅ |
+| 같은 대화에서 이어 물으면 같은 넘기기 세션(실행 카드 하나) · 「대화」는 「넘겨준 내용 — Lite 가 넘긴 일 · 지킬 것」, 390 낮 · 밤 | 스펙 | F-MPH-02 · MPH-U-08 | feature · 단위 | ✅ |
+| PC 꺼짐 → 「꺼져 있어요 — 켜지면 …」 · 기다리는 실행 카드 → 켜지면 같은 대화에 답 | 사용자 | F-MPH-03 · MPH-I-03 · MPH-U-06 | feature · 통합 · 단위 | ✅ |
+| 바꾸기(설치)는 「내 PC 에서 할까요?」 카드 먼저 — 하기 · 두 번(409) · 그만두기 · 남(404) · 하루 지남 · PC 없음 · 10장, 390 · 1280 | 위임 판단 · 검증 | F-MPH-04 · MPH-I-04 · MPH-U-07 | feature · 통합 · 단위 | ✅ |
+| 지우기: 직접 시킨 것은 바로, 시키지 않은 것 · 비밀 파일 · 「실행 전에 묻기」는 카드 — 회사 가드레일은 보지 않음 | 사용자 12-10 | MPH-U-01 · 07b | 단위 | ✅ |
+| 대화에서 「Claude Code · 내 PC」를 골랐으면 그 CLI 가 답하고 라우터는 묻지 않음 · 넘기기 세션과 섞이지 않음 | 스펙 | F-MPH-05 · MPH-I-02 · MPH-U-10 | feature · 통합 · 단위 | ✅ |
+| 「기본으로 다시 보내기」(noPc) · 메일 일 · PC 없음에는 my_pc 없음, 라우터는 PC 한 줄이 있을 때만 | 스펙 | MPH-I-05 · 06 · MPH-U-02 · 03 · 04 | 통합 · 단위 | ✅ |
+| 비밀값: 답 · 대화 중계 항목 · 남기는 화면의 키 · 토큰 모양을 가림(형식만), 고른 「내 PC」 답은 그대로 · 프로젝트 방에서도 내 폴더, 방의 계획 · 규칙 없음 | 사용자 12-10 | MPH-U-09 · 11 · 12 · 13 | 단위 | ✅ |
+| 실제 Claude Code 로 실제 장치 정보 읽기 · 실제 라우터 모델의 판단 정확도(데모 녹화에서 frentis-ai-model 12/12 — 측정 세트는 아님) | — | — | — | ✗ |
+
+12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 14/14 · 통합 7/7 · F-MPH-01~05 5/5 · 고치기 전 코드 F-MPH-00 1/1 · MPH_BEFORE 1/1 · `vite build` 통과. 이웃 chatAgents 18/18 · localAgents 41/41 · pcProposals 13/13 · composerPlus 6/6 · routerFallback 9/9 · localStartWait 15/15 · turnPlan 23/23 · projectMining 42/42 · desktop 49/49. 사진 `openspec/specs/local-agents/e2e/results/my-pc-handoff/`.

@@ -34,3 +34,22 @@
 - 검증 · 2026-12-10 08:50 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 채팅 요청이라 계획 검토 없이 — 구현자가 고치고, 물을 것은 채팅으로 (verify.md)
 - 2026-12-10 · 검증 3차(08:50 · 고칠 것 1) 반영: 비밀값 가리기를 답 · 실행 카드 「대화」 중계 항목 · 끝난 뒤 남기는 화면 · 대화에 모두 쓴다(실시간 터미널 바이트 · 첫 메시지 전 화면 판정은 까닭과 함께 제외). ⚠️ 반영: 넘긴 실행은 그 사람만 본다, 이어 넘기면 같은 세션 시나리오, MODIFIED 「프로젝트 방의 계획과 규칙은 …」(사람이 고른 「내 PC」로 좁힘), 작업 폴더 밖은 CLI 의 「권한 확인」, 카드 상태 expired, 결정 순서, 흐름 그림의 카드 길, proposal 의 차단 단계.
 - 검증 · 2026-12-10 08:54 · 단계 A+B · 통과 (verify.md)
+- 2026-12-10 · 구현(커밋 db09e488): `server/lib/localAgents/handoff.js`(새) · `agent.js` my_pc · `chat.js` sendRun · `relay.js` mask · `folders/secrets.js` maskShapes · 카드 `PcHandoffCard.vue` · 넘김 글 `local-handoff.md` · 「기본으로 다시 보내기」 noPc. 영상 준비 중 찾은 결함(실행 카드 「대화」가 넘김 글을 「넘겨준 내용 — 첨부한 파일」로 부름)을 고침 — 「넘겨준 내용 — Lite 가 넘긴 일 · 지킬 것」(F-MPH-02 가 확인).
+
+## 시험
+
+12-10, 이 작업 트리(BFF 는 `NODE_PATH` 로 `word-extractor`). 사진 · 기록 `openspec/specs/local-agents/e2e/results/my-pc-handoff/`.
+- 단위 `server/test/myPcHandoff.test.js` MPH-U-01~13 — 14/14.
+- 통합 `server/test/myPcHandoff.e2e.mjs` MPH-I-01~06 — 7/7(실제 BFF · 데스크톱 러너 · 대역 CLI · 대역 라우터 · 대역 서버 에이전트), `mph-i.txt`. 고치기 전 코드(origin/main aea5e41f, MPH_BEFORE=1): 라우터 도구에 my_pc 없음 · 서버 에이전트가 「직접 읽어 올 수는 없어요」 · PC 로 간 일 0 — `mph-i-before.txt`.
+- Playwright F-MPH-01~05 — 5/5(390 · 1280 · 밤), F-MPH-00(고치기 전 코드) 1/1 — `mph-00-before-1280.png` · `mph-00-before.txt`. 사진 11장은 직접 열어 봄(넘침 · 가림 없음).
+- 이웃: chatAgents 18/18 · localAgents 41/41 · pcProposals 13/13 · composerPlus 6/6 · chatAgentPick 2/2(`--experimental-test-module-mocks` 필요 — 원래 그럼) · routerFallback 9/9 · localStartWait 15/15 · turnPlan 23/23 · projectMining 42/42 · desktop(chat · runner · conversation · terminal · session · tools) 49/49 · `vite build` 통과. agentTurn.integration 10/11 — 실패 1(.skill-evals)은 개발 환경의 만료된 OpenAI 키(401)로, 고치기 전 코드에서도 같다.
+- 실제 라우터 모델: 데모 녹화에서 회사 게이트웨이 frentis-ai-model 이 세 요청(시리얼 → 읽기, jq 설치 → 바꾸기, PC 꺼짐의 디스크 → 읽기)을 4번 모두 맞게 넘김(12/12, 1.0~4.0초). 측정 세트는 아님.
+- 시험하지 않은 것: 실제 Claude Code 로 실제 장치 정보 읽기.
+
+## 영상
+
+- 데모: https://youtu.be/v7x-U05o3-g (1:06, 일부 공개) — 「기본」에서 시리얼 넘버 → 넘김 → 답, jq 설치 카드 → 하기 → 답, PC 꺼짐 → 켜짐 → 답. PC 의 Claude Code 는 대역(정해 둔 출력), 라우터는 실제 모델(회사 게이트웨이 frentis-ai-model). 원본 `pgpt-pro/demo/product/my-pc-handoff-demo-ko/`.
+- 구현 설명: https://youtu.be/47n_aOzNVFw (1:41, 일부 공개) — 문제 · 원인 · 구성도 · 판단 순서 · 새로 정한 것 · 실제 화면 · 시험. 원본 `pgpt-pro/demo/explain/` (my-pc-handoff-ko).
+- 장면 사진 `openspec/specs/local-agents/e2e/results/my-pc-handoff/my-pc-handoff-demo-frame-*.webp`.
+- 검증 · 2026-12-10 10:14 · 단계 A+B · 통과 (verify.md)
+- 검증 · 2026-12-10 10:17 · 단계 A+B · 통과 (verify.md)

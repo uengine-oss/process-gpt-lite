@@ -22,7 +22,7 @@ import { test, expect } from '@playwright/test'
 import { startStack, SHOTS as LA_SHOTS, waitFor } from '../../lib/localStack.js'
 
 test.describe.configure({ mode: 'serial' })
-test.use({ channel: 'chromium', trace: 'off', video: 'off' })
+test.use({ channel: 'chromium', trace: 'off', video: 'off', navigationTimeout: 60_000 })
 const BEFORE = process.env.MPH_BEFORE === '1'
 const SHOTS = process.env.MPH_SHOTS || path.join(LA_SHOTS, 'my-pc-handoff')
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR' }
@@ -64,8 +64,12 @@ const fakes = http.createServer(async (req, res) => {
 })
 
 let S, GR, pc, main
+// (each test closes the pages it opened: a page left open keeps its live connections, and the next page's load waited on them)
+const opened = []
+test.afterEach(async () => { for (const c of opened.splice(0)) await c.close().catch(() => {}) })
 async function pageAs(browser, opts, theme = 'light') {
   const ctx = await browser.newContext({ ...opts, baseURL: S.web })
+  opened.push(ctx)
   await ctx.addInitScript(([s, th]) => { if (window.top === window) { localStorage.setItem('pgpt-pro-session', s); localStorage.setItem('pgpt-pro-theme', th) } }, [JSON.stringify(GR.session), theme])
   const p = await ctx.newPage()
   p.errors = []
@@ -118,11 +122,12 @@ test('F-MPH-00 고치기 전 코드: 같은 질문에 서버 에이전트가 「
   await p.goto('/chat')
   await expect(box(p)).toBeVisible({ timeout: 20000 })
   await send(p, '내 노트북 시리얼 넘버 알려 줘')
-  await expect(p.locator('.row.r-agent.k-text').last()).toContainText('직접 읽어 올 수는 없어요', { timeout: 30000 })
+  // (the answer opens with a heading: it shows as a document-like answer, not a plain text row)
+  await expect(p.locator('.row.r-agent').last()).toContainText('직접 읽어 올 수는 없어요', { timeout: 30000 })
   expect(routerCalls.at(-1).tools).not.toContain('my_pc')
   expect((await S.q(`select count(*)::int as n from pro_local_jobs where tenant_id=$1`, [S.tenant]))[0].n).toBe(0)
   await shot(p, 'mph-00-before-1280')
-  fs.writeFileSync(path.join(SHOTS, 'mph-00-before.txt'), `고치기 전 코드(origin/main aea5e41f): 라우터 도구 = ${routerCalls.at(-1).tools.join(', ')} — my_pc 없음. 서버 에이전트(대역)가 받은 말: ${agentCalls.length}건. 내 PC 로 간 일: 0건.\n화면의 답: ${await p.locator('.row.r-agent.k-text').last().innerText()}\n`)
+  fs.writeFileSync(path.join(SHOTS, 'mph-00-before.txt'), `고치기 전 코드(origin/main aea5e41f): 라우터 도구 = ${routerCalls.at(-1).tools.join(', ')} — my_pc 없음. 서버 에이전트(대역)가 받은 말: ${agentCalls.length}건. 내 PC 로 간 일: 0건.\n화면의 답: ${await p.locator('.row.r-agent').last().innerText()}\n`)
 })
 
 test('F-MPH-01 PC 1280: 기본 · PC 켜짐 — 시리얼 넘버를 묻지 않고 넘기고 그 답이 「Claude Code · 내 PC(가람의 MacBook) · Lite 가 넘김」으로', async ({ browser }) => {
@@ -174,7 +179,7 @@ test('F-MPH-03 PC 1280: PC 가 꺼져 있으면 알리고 기다리다가, 켜�
   await waitFor(async () => (await S.api(GR.token, '/local-agents/chat')).desktop.online === 0, 15000, 'her PC off')
   const room = await projectRoom('노트북 교체')
   const p = await pageAs(browser, DESK)
-  await p.goto(`/projects/${room}`)
+  await p.goto(`/projects/${room}`, { waitUntil: 'domcontentloaded' })
   await expect(box(p)).toBeVisible({ timeout: 20000 })
   await send(p, '이 노트북 시리얼 넘버 알려 줘')
   await expect(p.locator('.row.r-agent.k-text').filter({ hasText: '내 PC(가람의 MacBook)가 꺼져 있어요 — 켜지면 Claude Code에게 맡겨 이어서 답할게요.' })).toBeVisible({ timeout: 20000 })
@@ -190,7 +195,7 @@ test('F-MPH-04 휴대폰 390 · PC 1280: 설치는 「내 PC 에서 할까요?�
   test.skip(BEFORE)
   const room = await projectRoom('개발 도구')
   const p = await pageAs(browser, PHONE)
-  await p.goto(`/projects/${room}`)
+  await p.goto(`/projects/${room}`, { waitUntil: 'domcontentloaded' })
   await expect(box(p)).toBeVisible({ timeout: 20000 })
   await send(p, '내 PC 에 jq 설치해 줘')
   const card = p.locator('[data-test=pc-handoff][data-state=pending]')
@@ -202,7 +207,7 @@ test('F-MPH-04 휴대폰 390 · PC 1280: 설치는 「내 PC 에서 할까요?�
   expect(await noSideways(p)).toBe(true)
   await shot(p, 'mph-04-card-390')
   const desk = await pageAs(browser, DESK)
-  await desk.goto(`/projects/${room}`)
+  await desk.goto(`/projects/${room}`, { waitUntil: 'domcontentloaded' })
   await expect(desk.locator('[data-test=pc-handoff][data-state=pending]')).toBeVisible({ timeout: 20000 })
   await shot(desk, 'mph-04-card-1280')
   await card.locator('[data-test=pc-handoff-go]').click()
@@ -215,14 +220,15 @@ test('F-MPH-04 휴대폰 390 · PC 1280: 설치는 「내 PC 에서 할까요?�
 
 test('F-MPH-05 PC 1280: 대화의 에이전트를 「Claude Code · 내 PC」로 골라 두면 그 CLI 가 답한다 — 라우터는 묻지 않는다', async ({ browser }) => {
   test.skip(BEFORE)
-  // (her PC runs two at a time: the runs of the tests before, waiting after their turns, are ended first — 「끝내기」)
-  for (const j of await S.q(`select id from pro_local_jobs where tenant_id=$1 and state='running'`, [S.tenant])) await S.api(GR.token, `/local-agents/jobs/${j.id}/finish`, { method: 'POST' }).catch(() => {})
-  await waitFor(async () => (await S.q(`select count(*)::int as n from pro_local_jobs where tenant_id=$1 and state in ('running','offered')`, [S.tenant]))[0].n === 0, 30000, 'runs ended')
+  // (her PC runs two at a time and the runs of the tests before still wait after their turns: her app comes on afresh — the newest link
+  // with room takes the run)
+  pc.stop()
+  pc = await S.pc(GR, { name: '가람의 MacBook', settleMs: 120_000 })
   const room = await projectRoom('내 PC 대화')
   await S.api(GR.token, '/local-agents/chat/choice', { method: 'PUT', body: { key: room, agent: 'claude-code' } })
   const before = routerCalls.length
   const p = await pageAs(browser, DESK)
-  await p.goto(`/projects/${room}`)
+  await p.goto(`/projects/${room}`, { waitUntil: 'domcontentloaded' })
   await expect(box(p)).toBeVisible({ timeout: 20000 })
   await expect(p.locator('[data-testid=composer-plus-mark]').first()).toBeVisible({ timeout: 15000 })
   // (the stand-in CLI runs the directives under her question)
