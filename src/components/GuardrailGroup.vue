@@ -103,6 +103,8 @@ watch(() => props.focus, (id) => { if (id) focusOn(id) })
           <b class="ttl">{{ pick(it.label) }}</b>
         </div>
         <small class="ex">{{ pick(it.explain) }}</small>
+        <!-- (2026-12-10 D-1210-01 · the person's choice A: 「묻기」 asks a removal once; who approves it with 「다음부터 묻지 않기」 is not asked again) -->
+        <small v-if="it.key === 'irreversible'" class="ex once" data-testid="guardrail-once">「묻기」는 처음 한 번만 물어요 — 사람이 「다음부터 묻지 않기」로 승인하면 그 범위는 다시 묻지 않아요. 매번 확인해야 한다면 「차단」을 골라 에이전트가 지우지 않게 하세요.</small>
         <div class="meta">
           <template v-if="it.sites.length">
             <span class="k">사이트</span>
