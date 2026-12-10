@@ -4758,6 +4758,14 @@
   "스킬 폴더 · ZIP 을 스킬로 등록해요(이 폴더에는 올라가지 않아요)": "Register a skill folder or a ZIP as a skill (it does not go into this folder)",
   "고른 스킬은 스킬 폴더가 돼요 — 이 폴더에 파일로도 두려면 「폴더 올리기」": "A picked skill becomes a skill folder of its own — to keep its files in this folder too, use “Upload a folder”",
   "ZIP 을 열지 못했어요 — 이 기기에서 열기에는 너무 클 수 있어요. 컴퓨터에서 열거나 폴더로 올려 주세요.": "Couldn't open the ZIP — it may be too big for this device. Open it on a computer or upload it as a folder.",
+  "지우기 승인 기억": "Remembered delete approvals",
+  "이 서버에는 아직 저장할 곳이 없어요 — 같은 작업 안에서만 기억해요": "This server has nowhere to keep it yet — it is remembered within the same task only",
+  "승인 카드에서 「다음부터 묻지 않기」로 승인한 사이트예요. 그 사이트의 내 항목 지우기는 다시 묻지 않아요. 예약의 것은 예약된 작업에서 봐요.": "Sites where you approved with \"Don't ask again\" on an approval card. Deleting your own items there is not asked again. A schedule's are under Scheduled tasks.",
+  "거뒀어요": "Taken back",
+  "다음 실행부터 로그인하려면": "To sign in from the next run",
+  "기억된 승인": "Remembered approval",
+  "기억 거두기": "Withdraw what was remembered",
+  "「묻기」는 처음 한 번만 물어요 — 사람이 「다음부터 묻지 않기」로 승인하면 그 범위는 다시 묻지 않아요. 매번 확인해야 한다면 「차단」을 골라 에이전트가 지우지 않게 하세요.": "\"Ask\" asks only the first time — once someone approves with \"Don't ask again\", that scope is not asked again. If every one must be checked, choose \"Block\" so the agent does not delete.",
   "이렇게 할까요?": "Shall I go this way?",
   "먼저 물어볼까요?": "Ask them first?",
   "준 사람에게 물어볼 것": "To ask the person who handed it over",
@@ -4936,6 +4944,10 @@
   [
    "흐름 {0} · {1}건",
    "{0} flows · {1} cases"
+  ],
+  [
+   "지우기 · {0}",
+   "Delete · {0}"
   ],
   [
    "바뀐 파일 {0}개",

@@ -36,6 +36,7 @@ import { searchMessages } from './lib/search.js'
 import { ruleOf, removeRule, settleRuleConfirm } from './lib/roomRules.js'
 import * as vault from './lib/vault.js'
 import * as browser from './lib/browser.js'
+import * as browserAllows from './lib/browserAllows.js'
 import * as browserRemote from './lib/browserRemote.js'
 import * as browserWhere from './lib/browserWhere.js'
 import * as browserLease from './lib/browserLease.js'
@@ -1391,11 +1392,23 @@ app.post('/api/choices/:msgId', auth, async (req, res) => {
     return res.status(409).json({ error: gone, state: 'expired' })
   }
   const value = String(req.body.value || '')
-  const [u] = await q(`update pro_messages set content = content || $2::jsonb where id=$1 and content->>'state'='pending' returning *`, [m.id, JSON.stringify({ state: 'answered', value })])
+  // (「다음부터 묻지 않기」 on an approval card the server offered it on — content.remember; on any other card it is not read: lib/browser.js)
+  const remember = !!m.content?.remember && req.body?.remember === true
+  const [u] = await q(`update pro_messages set content = content || $2::jsonb where id=$1 and content->>'state'='pending' returning *`, [m.id, JSON.stringify({ state: 'answered', value, ...(m.content?.remember ? { remembered: remember } : {}) })])
   if (!u) return res.status(409).json({ error: gone })
   emit(req.user.id, 'message', u)
-  browser.resume(req.user.id, browser.choseLine(value), taskId)
+  browser.resume(req.user.id, browser.choseLine(value), taskId, m.content?.remember ? { remember } : null)
   res.json({ ok: true })
+})
+// 지우기 승인 기억 (Settings › 계정 — lib/browserAllows.js, spec agent-browser 「되돌릴 수 없는 일은 처음 한 번만 묻는다」): the person's own, this
+// company's only; 거두기 also makes this server's tasks of theirs under way forget that host (lib/browser.js forgetAllows)
+app.get('/api/browser/allows', auth, async (req, res) => {
+  try { res.json(await browserAllows.list(req.user.id)) } catch (e) { console.warn('[browser-allows]', e.message); res.status(500).json({ error: e.message }) }
+})
+app.delete('/api/browser/allows', auth, async (req, res) => {
+  const host = String(req.body?.host || '').trim()
+  if (!host) return res.status(400).json({ error: 'host' })
+  try { const r = await browserAllows.revoke(req.user.id, host); browser.forgetAllows(req.user.id, host); res.json({ ok: true, ...r }) } catch (e) { console.warn('[browser-allows]', e.message); res.status(500).json({ error: e.message }) }
 })
 // 「다시 하기」 on a task card cut off by a restart (lib/browserLease.js again, need 'restart'): claimed in one statement — queued, held by
 // this server — then that task again on its own card, from where it stopped (lib/agent.js resumeTask — the result goes to the chat as any

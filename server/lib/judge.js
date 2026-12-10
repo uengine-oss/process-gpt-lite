@@ -94,7 +94,7 @@ export function answerSchema(options, { all = false, say = false } = {}) {
     properties: { key: { type: 'string', enum: keys }, confidence: { type: 'number' }, ...(say ? { say: { type: 'string' } } : {}) } } }
 }
 
-async function viaLlm({ state, question, options, say = '', timeoutMs = LLM_MS, model = '', all = false }) {
+async function viaLlm({ state, question, options, say = '', timeoutMs = LLM_MS, model = '', all = false, tokens = 0 }) {
   const list = options.map((o) => `- ${o.key}: ${o.label}`).join('\n')
   const m = model || config.llm.fastModel
   // (how it was asked — the run journal: 'schema' the answer's JSON schema, 'json' a JSON answer read from the text)
@@ -105,7 +105,7 @@ async function viaLlm({ state, question, options, say = '', timeoutMs = LLM_MS, 
       + `Answer JSON only: {"probabilities": {${options.map((o) => `"${o.key}": <0..1>`).join(', ')}}} — every option key once, adding up to 1. `
       + 'Be strict: put weight on an option only as far as the situation clearly is that; when unsure, spread it.'
     const j = await chatJson(system, `${state}\n\nQuestion: ${question}\nOptions:\n${list}`,
-      { model: m, temperature: 0, timeoutMs, maxTokens: tokensFor(model), effort: 'low', ...schema })
+      { model: m, temperature: 0, timeoutMs, maxTokens: tokens || tokensFor(model), effort: 'low', ...schema })
     return { probabilities: allOf(options, j), model: m, via: 'llm', form }
   }
   const system = 'You classify one remark for an assistant. Read the situation, then pick exactly one option key. '
@@ -123,7 +123,8 @@ async function viaLlm({ state, question, options, say = '', timeoutMs = LLM_MS, 
 // model: the LLM to ask, another than the fast one (the second try of a judgment that did not come — lib/browser.js effectGate): the judge
 // server is then not asked either (it is one model; the first try already had its turn)
 // all: a weight on every option (allOf above) — the LLM only
-export async function judge({ state, question, options, timeoutMs = 0, say = '', model = '', all = false }) {
+// tokens: this judgment's own token budget on the LLM (the intent question's — lib/browser.js INTENT_TOKENS); none, tokensFor(model)
+export async function judge({ state, question, options, timeoutMs = 0, say = '', model = '', all = false, tokens = 0 }) {
   const t0 = Date.now()
   if (JUDGE_URL && !say && !model && !all && Date.now() > downUntil) {
     try { return { ...(await viaServer({ state, question, options, ...(timeoutMs ? { timeoutMs } : {}) })), ms: Date.now() - t0 } } catch (e) {
@@ -132,7 +133,7 @@ export async function judge({ state, question, options, timeoutMs = 0, say = '',
     }
   }
   if (!LLM_ON) throw new Error('no judge')
-  return { ...(await viaLlm({ state, question, options, say, all, ...(timeoutMs ? { timeoutMs } : {}), ...(model ? { model } : {}) })), ms: Date.now() - t0 }
+  return { ...(await viaLlm({ state, question, options, say, all, ...(timeoutMs ? { timeoutMs } : {}), ...(model ? { model } : {}), ...(tokens ? { tokens } : {}) })), ms: Date.now() - t0 }
 }
 
 // What a try that gave no judgment came to, as a fixed kind (the run journal keeps it; the model service's own words stay in the log):

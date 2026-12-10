@@ -100,7 +100,7 @@ const join = (...parts) => parts.filter((p) => p !== '' && p != null && p !== fa
 // why the agent judged words a principle (server lib/projectPrinciple.js WHY)
 const PRINCIPLE_WHY = { asked: ['넣으라고 함', 'asked to'], standing: ['앞으로 늘 지킬 것', 'a standing rule'], recurring: ['되풀이할 뜻', 'meant to recur'] }
 // what covered an action of an agent's task (server lib/browser.js coveredBy): [ko, en]
-const COVERED_BY = { answer: ['카드에서 고른 답', 'your answer on a card'], confirm: ['고른 답 · 승인한 동작의 확인', 'the confirm of what you picked or approved'], words: ['사람의 말', 'your words'], rule: ['방 규칙', 'the room rule'], plan: ['프로젝트 원칙', 'the project principles'], habit: ['프로젝트의 브라우저 습관', "the project's browser habits"], look: ['보기만', 'only looking'] }
+const COVERED_BY = { answer: ['카드에서 고른 답', 'your answer on a card'], confirm: ['고른 답 · 승인한 동작의 확인', 'the confirm of what you picked or approved'], words: ['사람의 말', 'your words'], rule: ['방 규칙', 'the room rule'], plan: ['프로젝트 원칙', 'the project principles'], habit: ['프로젝트의 브라우저 습관', "the project's browser habits"], schedule: ['예약의 할 일', "the schedule's work"], approval: ['기억된 승인', 'a remembered approval'], look: ['보기만', 'only looking'] }
 // what it waited for (the card's own words: TaskCard.vue label)
 const NEED = {
   login: () => L('로그인 필요', 'sign-in needed'), blocked: () => L('로그인을 막음', 'sign-in blocked'), captcha: () => L('사람 확인 필요', 'human check needed'),
@@ -183,6 +183,8 @@ const LINES = {
     d.covered_by ? L(`요청 범위: ${COVERED_BY[d.covered_by]?.[0] || d.covered_by} ${num(d.intent_p) ?? ''}`.trim() + (together(d) ? ` · 합 ${num(d.covered_p)}` : ''), `within the request: ${COVERED_BY[d.covered_by]?.[1] || d.covered_by} ${num(d.intent_p) ?? ''}`.trim() + (together(d) ? ` · together ${num(d.covered_p)}` : ''))
       : d.intent ? L(`요청 범위 판정: ${d.intent} ${num(d.intent_p) ?? ''}`.trim(), `request check: ${d.intent} ${num(d.intent_p) ?? ''}`.trim()) : d.intent_unread ? L('요청 범위 판정을 받지 못함', 'no request check came') : '',
     d.declined_before ? L('앞서 거절한 동작', 'declined before') : '', d.named_site ? L('말한 사이트', 'named site') : '', ({ ok: L('진행', 'went on'), intent: L('요청 범위라 진행', 'went on — within the request'), approve: L('승인 카드', 'approval card'), refuse: L('하지 않음', 'not done') })[d.decision] || d.decision),
+  // a removal approved with 「다음부터 묻지 않기」: kept for this schedule, or for the person on this site (server lib/browser.js rememberAllow)
+  allow: (d) => join(L('다음부터 묻지 않기로 기억', "Remembered: don't ask again"), d.site, d.scope === 'schedule' ? L('이 예약', 'this schedule') : L('내 작업', 'my tasks')),
   end: (d) => join(L(`끝 · ${state(d.state)}`, `Ended · ${state(d.state)}`) + (d.need ? ` (${need(d.need)})` : ''),
     num(d.ms) != null ? L(`총 ${dur(d.ms)}`, `total ${dur(d.ms)}`) : '', num(d.turns) != null ? L(`동작 ${d.turns}번`, `${d.turns} actions`) : '',
     num(d.avg_ms) ? L(`평균 ${dur(d.avg_ms)}`, `avg ${dur(d.avg_ms)}`) : '', d.reason),
@@ -226,7 +228,18 @@ function lineOf(r) {
   const f = LINES[`${r.source}:${r.kind}`] || (r.source === 'browser' || !r.source ? LINES[r.kind] : null)
   try { return (f && f(r.data || {})) || raw(r) } catch { return raw(r) }
 }
-const shown = computed(() => rows.value.map((r) => ({ at: r.at, kind: r.kind, time: hms(r.at), line: lineOf(r), tone: toneOf(r) })))
+const shown = computed(() => rows.value.map((r) => ({ at: r.at, kind: r.kind, time: hms(r.at), line: lineOf(r), tone: toneOf(r), allow: r.kind === 'effect' && r.data?.covered_by === 'approval' ? r.data.allow || null : null })))
+// 「거두기」 on a line that went on by a remembered approval: the schedule's (Settings › 예약된 작업's 「기억 거두기」) or the person's on that site
+const unremembered = ref(new Set())
+async function unremember(a) {
+  const key = `${a.scope}:${a.scheduleId || a.host}`
+  try {
+    if (a.scope === 'schedule' && a.scheduleId) await api(`/schedules/${a.scheduleId}/login/allow/revoke`, { method: 'POST', body: {} })
+    else await api('/browser/allows', { method: 'DELETE', body: { host: a.host } })
+    unremembered.value = new Set([...unremembered.value, key])
+  } catch (e) { err.value = e.message }
+}
+const allowKey = (a) => `${a.scope}:${a.scheduleId || a.host}`
 
 // ---- 「기록 복사」: one line per row — full time, where it came from, the short line, the raw data ----
 function asText() {
@@ -266,7 +279,7 @@ async function copy() {
       <p v-if="loading && !rows.length" class="note">불러오는 중…</p>
       <p v-else-if="!rows.length && !err" class="note" data-testid="run-journal-empty">기록이 없어요</p>
       <ol v-if="rows.length" ref="list" class="list" data-testid="run-journal-list" data-no-i18n>
-        <li v-for="(r, i) in shown" :key="i" :class="r.tone" :data-kind="r.kind" data-testid="run-journal-row"><time :datetime="r.at">{{ r.time }}</time><span class="ln">{{ r.line }}</span></li>
+        <li v-for="(r, i) in shown" :key="i" :class="r.tone" :data-kind="r.kind" data-testid="run-journal-row"><time :datetime="r.at">{{ r.time }}</time><span class="ln">{{ r.line }}<template v-if="r.allow"> · <button v-if="!unremembered.has(allowKey(r.allow))" class="unrem press" data-testid="run-journal-unremember" @click.stop="unremember(r.allow)">거두기</button><small v-else class="unrem done">거뒀어요</small></template></span></li>
       </ol>
       <p v-if="err" class="err" data-testid="run-journal-error">기록을 불러오지 못했어요<span data-no-i18n> · {{ err }}</span></p>
     </div>
@@ -292,5 +305,7 @@ async function copy() {
 .list .ln { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
 .list li.quiet { color: var(--text-secondary); }
 .list li.bad { color: var(--color-error); }
+.unrem { padding: 0 8px; height: 22px; border-radius: 9999px; background: rgba(127 127 127 / .13); color: var(--text-primary); font-size: 12px; }
+.unrem.done { background: none; color: var(--text-tertiary); }
 .err { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--color-error); overflow-wrap: anywhere; }
 </style>

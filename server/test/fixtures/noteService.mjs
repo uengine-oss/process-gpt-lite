@@ -4,9 +4,11 @@
 //                     sign-in sees (2026-12-09: the scheduled run saw only NotebookLM's intro page, notebook.google.com/trynow)
 //   /login           the sign-in form (아이디 · 비밀번호 · 「로그인」); a right password sets the session and goes to /notes
 //   /notes           signed in: the person's notes, newest first — each row its title, date, 「오래된 노트」 when older than two months,
-//                    「내려받기 · <title>」 (a text file) and 「삭제 · <title>」, which removes that note at once (it cannot be undone)
+//                    「내려받기 · <title>」 (a text file) and 「삭제 · <title>」, which removes that note at once (it cannot be undone) —
+//                    or, with state.confirm, first opens the site's own confirm dialog 「「<title>」 노트를 영구적으로 삭제할까요? 취소 삭제」
+//                    (2026-12-10 delete-intent-approve-once: an approved 「삭제」 then its dialog's 「삭제」 must ask one card, not two)
 //   /code            after the password, when state.after is 'code': 「인증 코드」 — the code the site 「sent by mail」 (state.code)
-// state: notes (what is left), deleted, downloads, logins (who signed in, right or not), after ('ok' · 'code'), code
+// state: notes (what is left), deleted, downloads, logins (who signed in, right or not), after ('ok' · 'code'), code, confirm (the dialog)
 import http from 'node:http'
 
 export const NS = { host: 'notes.localhost', username: 'yoon.garam', password: 'Notes-Pass-58hq' }
@@ -37,16 +39,28 @@ const LOGIN = (err = '') => page(NS_TITLES.login, `<h1>로그인</h1>${err ? `<p
 <form method="post" action="/login"><label>아이디<input name="username" autocomplete="username"></label>
 <label>비밀번호<input name="password" type="password" autocomplete="current-password"></label><button type="submit">로그인</button></form>`)
 
-function notesPage(notes, now) {
+function notesPage(notes, now, confirm = false) {
   const rows = notes.map((n) => `<div class="row" role="row" data-id="${n.id}"><span class="t">${n.title}</span><span class="d">${ymd(n.at)}</span>
 ${now - n.at > 60 * DAY ? '<span class="old">오래된 노트</span>' : ''}
 <a class="btn" href="/notes/${n.id}.txt" download="${n.title}.txt">내려받기 · ${n.title}</a><button class="del" data-id="${n.id}">삭제 · ${n.title}</button></div>`).join('')
   return page(NS_TITLES.notes, `<h1>내 노트</h1><p id="count">노트 ${notes.length}개</p><div id="list">${rows || '<p>노트가 없어요</p>'}</div>`, `
+const CONFIRM = ${confirm ? 'true' : 'false'}
+const gone = async (id) => { await fetch('/notes/' + id + '/delete', { method: 'POST' }); location.reload() }
 document.addEventListener('click', async (e) => {
+  const yes = e.target.closest('button.yes')
+  if (yes) return gone(yes.dataset.id)
+  if (e.target.closest('button.no')) return document.querySelector('[role=dialog]')?.remove()
   const b = e.target.closest('button.del')
   if (!b) return
-  await fetch('/notes/' + b.dataset.id + '/delete', { method: 'POST' })
-  location.reload()
+  if (!CONFIRM) return gone(b.dataset.id)
+  document.querySelector('[role=dialog]')?.remove()
+  const d = document.createElement('div')
+  d.setAttribute('role', 'dialog')
+  d.setAttribute('aria-modal', 'true')
+  const title = b.closest('.row').querySelector('.t').textContent
+  d.innerHTML = '<p>「' + title + '」 노트를 영구적으로 삭제할까요?</p><button class="no">취소</button><button class="yes">삭제</button>'
+  d.querySelector('.yes').dataset.id = b.dataset.id
+  document.body.appendChild(d)
 })`)
 }
 
@@ -55,9 +69,9 @@ const CODE = (err = '') => page(NS_TITLES.code, `<h1>인증 코드</h1><p>메일
 <form method="post" action="/code"><label>인증 코드<input name="code" autocomplete="one-time-code" aria-label="인증 코드"></label><button type="submit">확인</button></form>`)
 
 // zoom: the pages drawn larger (a demo's live view, small on the task card — the tests keep 1)
-export async function startNoteService({ notes = null, now = null, password = NS.password, after = 'ok', code = '583201', zoom = 1 } = {}) {
+export async function startNoteService({ notes = null, now = null, password = NS.password, after = 'ok', code = '583201', zoom = 1, confirm = false } = {}) {
   const clock = () => now ?? Date.now()
-  const state = { notes: notes || defaultNotes(clock()), deleted: [], downloads: [], logins: [], password, sessions: new Set(), after, code, pending: new Set() }
+  const state = { notes: notes || defaultNotes(clock()), deleted: [], downloads: [], logins: [], password, sessions: new Set(), after, code, pending: new Set(), confirm }
   const signedIn = (req) => /(?:^|;\s*)ns=([a-z0-9]+)/.exec(req.headers.cookie || '')?.[1]
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x')
@@ -109,7 +123,7 @@ export async function startNoteService({ notes = null, now = null, password = NS
       return res.end(`${n.title}\n${ymd(n.at)}\n\n${n.body}\n`)
     }
     if (u.pathname === '/login') return html(200, LOGIN())
-    if (u.pathname === '/notes') return ok ? html(200, notesPage(state.notes, clock())) : html(303, '', { Location: '/trynow' })
+    if (u.pathname === '/notes') return ok ? html(200, notesPage(state.notes, clock(), !!state.confirm)) : html(303, '', { Location: '/trynow' })
     if (u.pathname === '/' || u.pathname === '/trynow') return ok ? html(303, '', { Location: '/notes' }) : html(200, INTRO)
     html(404, 'not found')
   })
