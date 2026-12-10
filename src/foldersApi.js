@@ -3,6 +3,7 @@ import { api, auth, freshToken, htmlPage } from './api.js'
 import { BASE } from './base.js'
 import { nameOf } from './people.js'
 import { batchBody } from './folderDrop.js'
+import { limitWords } from './skillFind.js'
 
 async function call(path, opts) {
   const r = await api(path, { ...opts, raw: true })
@@ -15,6 +16,10 @@ async function call(path, opts) {
 }
 const enc = encodeURIComponent
 let rulesOnce = null
+// a skill's registration is one of the person's heavy requests (server routes/folders.js takeSlot): while their others go, 429 busy — it
+// waits its turn and goes again (as a folder's upload does), a few minutes at most
+const SKILL_WAITS = 90
+const turn = () => new Promise((ok) => setTimeout(ok, 2000))
 
 export const folders = {
   list: () => call('/folders'),
@@ -111,23 +116,32 @@ export const folders = {
   // preview's own choice (those are registered by the page right after they go up — not asked about)
   skillOffer: (slug, all = false) => call(`/folders/${enc(slug)}/skill-offer${all ? '?all=1' : ''}`),
   skillOfferDeps: (slug, dir) => call(`/folders/${enc(slug)}/skill-offer/deps`, { method: 'POST', body: { dir } }),
-  skillOfferRegister: (slug, body) => call(`/folders/${enc(slug)}/skill-offer/register`, { method: 'POST', body }),
+  async skillOfferRegister(slug, body) {
+    for (let wait = 0; ; wait++) {
+      try { return await call(`/folders/${enc(slug)}/skill-offer/register`, { method: 'POST', body }) } catch (e) { if (e.status !== 429 || wait >= SKILL_WAITS) throw e }
+      await turn()
+    }
+  },
   skillOfferDismiss: (slug, never = false) => call(`/folders/${enc(slug)}/skill-offer/dismiss`, { method: 'POST', body: { never } }),
   skillOfferExpect: (slug, dirs) => call(`/folders/${enc(slug)}/skill-offer/expect`, { method: 'POST', body: { dirs } }),
   // a skill's SKILL.md read before 「등록」: the other skills it calls ({md, name, here}) → {state, calls: [{name, why, state, where}]}
   skillDeps: (body) => call('/folders/skills/deps', { method: 'POST', body }),
-  // a skill's files from this computer — a folder or a ZIP opened in the page — in one request (meta {name, share, replace, needs})
-  async skillImport(files, meta) {
-    let r
-    try {
-      r = await fetch(`${BASE}/api/folders/skills/import`, { method: 'POST', body: batchBody(files, meta),
-        headers: { 'Content-Type': 'application/x-pgl-batch', Authorization: `Bearer ${await freshToken()}` } })
-    } catch {
-      throw new Error('서버가 이 요청을 받지 않고 연결을 끊었어요 — 스킬은 파일 300개 · 8 MB 까지예요.')
+  // a skill's files from this computer — a folder or a ZIP opened in the page — in one request (meta {name, share, replace, needs}), within
+  // one upload's limits (limits: the rules' — said when the connection is cut before an answer, a front proxy refusing the body)
+  async skillImport(files, meta, { limits = null } = {}) {
+    for (let wait = 0; ; wait++) {
+      let r
+      try {
+        r = await fetch(`${BASE}/api/folders/skills/import`, { method: 'POST', body: batchBody(files, meta),
+          headers: { 'Content-Type': 'application/x-pgl-batch', Authorization: `Bearer ${await freshToken()}` } })
+      } catch {
+        throw new Error(`서버가 이 요청을 받지 않고 연결을 끊었어요 — 한 번에 올릴 수 있는 한도(${limitWords(limits || {})})를 넘었는지 확인해 주세요.`)
+      }
+      const j = await r.json().catch(() => ({}))
+      if (r.status === 429 && j.code === 'busy' && wait < SKILL_WAITS) { await turn(); continue }
+      if (!r.ok) throw Object.assign(new Error(j.error || '스킬을 등록하지 못했어요.'), { status: r.status, code: j.code, canReplace: j.canReplace, paths: j.paths })
+      return j
     }
-    const j = await r.json().catch(() => ({}))
-    if (!r.ok) throw Object.assign(new Error(j.error || '스킬을 등록하지 못했어요.'), { status: r.status, code: j.code, canReplace: j.canReplace, paths: j.paths })
-    return j
   },
   setBoss: (agentId, owner) => call(`/folders/agents/${enc(agentId)}/boss`, { method: 'POST', body: owner ? { owner } : {} }),
   requestMerge: (slug, vid) => call(`/folders/${enc(slug)}/variations/${vid}/request`, { method: 'POST' }),

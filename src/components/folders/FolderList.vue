@@ -21,6 +21,9 @@ import { desktopApp, runner, pairThis } from '../../localRunner.js'
 import FolderDropSheet from './FolderDropSheet.vue'
 // 휴지통 — 「휴지통 뒤지기」: my trashed folders and what was deleted in the folders I edit (server lib/folders/trash.js)
 import TrashView from './TrashView.vue'
+// 「＋ 스킬 추가」 beside 「새 폴더」 — the same part as 설정 › 스킬 (openspec/changes/skill-size-no-limit — the user, 2026-12-10: 「스킬등록하는
+// 버튼은 아직 반영이 안됐나?」): a skill folder or a ZIP of this computer becomes a skill folder of its own, which then opens
+import SkillAdd from '../SkillAdd.vue'
 import { compileRules, entriesOf, walk } from '../../folderDrop.js'
 import { useApp } from '../../stores/app.js'
 
@@ -289,6 +292,7 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
       <span class="sp" />
       <button v-if="pc && link === 'ready'" class="pill-btn hbtn" data-test="folder-pc-upload" :disabled="picking" @click="pickPcFolder"><FIcon name="pc" :size="16" /> {{ picking ? '고르는 중…' : '내 PC 폴더 올리기' }}</button>
       <button v-if="canLink" class="pill-btn hbtn" data-testid="folder-link" @click="open('link')"><FIcon name="link" :size="16" /> 저장소 연결</button>
+      <SkillAdd variant="pill" @registered="dropSkills" @say="dropNote = { text: $event }" />
       <button class="dark-btn hbtn" @click="open('new')">새 폴더</button>
       <span v-if="pc === false" class="pchint" data-test="folder-pc-hint"><FIcon name="pc" :size="15" /> {{ oldApp ? '데스크톱 앱을 새 판으로 바꾸면 내 PC 폴더를 올릴 수 있어요' : '데스크톱 앱에서 내 PC 폴더를 올릴 수 있어요' }}</span>
       <span v-else-if="pc && link !== 'ready'" class="pchint" data-test="folder-pc-link" :data-state="link" role="status">
