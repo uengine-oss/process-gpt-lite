@@ -40,3 +40,6 @@
   - 데모 폴더 `pgpt-pro/demo/product/search-jump-demo-ko/`(녹화 rec/ · 편집 ed/ · frames/ · 나레이션 · out/ · record.mjs · sections.json · cut.json · upload.json · NOTES.md), 업로드 폴더 `demo/product/search-jump-explain-ko/`, 구현 설명 `demo/explain/` 의 `diagrams/search-jump-ko-*.html` 6개 · `extra/search-jump-ko-*.png` 6개 · `narration/search-jump-ko/` · `preview/search-jump-ko/` · `out/00-search-jump-ko.*` 4개 · `scripts/search-jump-ko.json`, 업로드 단계 사진 `demo/chapters/capture/yt/product-search-jump-*-ko-*.png` 6개, scratchpad 의 녹화용 빌드 · 고치기 전 소스 사본 · 그림 스크립트(srj-video · srj-dist · srj-diag).
   - 남긴 것: git 이 추적하는 시험 사진 · 데모 장면 사진 · record.md. 공용 도구(explain.py · lib/)는 건드리지 않았다.
 
+## 검수 요청
+
+- 검수 요청 · 2026-12-10 13:34
