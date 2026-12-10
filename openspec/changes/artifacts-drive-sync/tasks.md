@@ -1,7 +1,7 @@
 ## 0. 사용자 결정 반영 (구현 전)
 
 - [x] 0.1 Q1~Q4 답을 proposal 「확인할 것 · 위임 판단」 · design 결정 2 · 3 · 6 · 8 · 스펙 델타에 반영하고, 결정 기록 D-1210-NN 을 남긴다
-- [ ] 0.2 `spec-check.sh` 를 다시 돌려 통과(또는 사용자가 알고 진행한 ⚠️ 만)를 확인한다
+- [x] 0.2 `spec-check.sh` 를 다시 돌려 통과(또는 사용자가 알고 진행한 ⚠️ 만)를 확인한다
 
 ## 1. 시험 먼저 — 가짜 구글 드라이브와 순수 계산
 
@@ -33,12 +33,12 @@
 ## 5. 화면
 
 - [x] 5.1 산출물 상자 머리 아래 띠 · 시트 · 확인 창(`ArtifactStack.vue` · `ArtifactList.vue`, `GithubSyncBand.vue` 꼴), 한영 문구 사전
-- [ ] 5.2 Playwright `F-ADS-01~07`: 휴대폰 390 밤 · PC 1280 밝음 · 영어, 화면 사진(`openspec/specs/project-drive-sync/e2e/`) — `reclock.sh run` 으로
+- [x] 5.2 Playwright `F-ADS-01~07`: 휴대폰 390 밤 · PC 1280 밝음 · 영어, 화면 사진(`openspec/specs/project-drive-sync/e2e/`) — `reclock.sh run` 으로
 
 ## 6. 문서 · 마무리
 
 - [x] 6.1 새 설정 값 8개를 `server/.env.example` · `install/.env.example` · `install/README.md` 에 기본값과 함께
 - [x] 6.2 e2e/README 새 절(빈 번호 — 작업 트리마다 확인, 지금 163~166 이 쓰임), CHANGELOG, record.md
-- [ ] 6.3 스펙 · design 을 구현에 맞추고 `openspec validate artifacts-drive-sync --strict` · `spec-check.sh` 다시
-- [ ] 6.4 시연 영상(`video-brief.md`, 데모 계정 `pro-rt-drive-sync-a@uengine.org`, 끝나면 행 삭제) · PR(draft → ready) · `review-request.sh`
+- [x] 6.3 스펙 · design 을 구현에 맞추고 `openspec validate artifacts-drive-sync --strict` · `spec-check.sh` 다시
+- [x] 6.4 시연 영상(`video-brief.md`, 데모 계정 `pro-rt-drive-sync-a@uengine.org`, 끝나면 행 삭제) · PR(draft → ready) · `review-request.sh`
 - [ ] 6.5 짝 change `artifacts-download-all` 병합 뒤: 아카이브한 프로젝트의 zip 이 드라이브 받기 길로 바이트를 읽도록 갈래를 더한다(design 결정 13)
