@@ -268,9 +268,16 @@ export const unattendedLogins = () => process.env.PRO_BROWSER_TOOL_LOGINS === 'u
 
 // A scheduled run working as the person by the sign-in permission they gave that schedule (lib/scheduleLogins.js consentFor — spec
 // scheduled-login-consent): what its goal says to the browser's model (it is not 「read only」), and what the agent is told about it
-const consentGoalNote = (u) => L(`\n\n(예약 허락: 이 예약 실행은 사람이 이 예약에 허락한 사이트 ${u.sites.join(' · ')} 에서 그 사람의 계정으로 일한다. 읽기 · 내려받기 · 자기 작업 공간에 저장은 해도 된다. 지우기 · 보내기 · 게시 · 결제는 승인 카드에 사람의 답이 올 때까지 기다린다. 다른 사이트는 열지 않는다.)`,
-  `\n\n(Schedule permission: this scheduled run works as the person on ${u.sites.join(' · ')}, the sites they allowed for this schedule. Reading, downloading and saving in their own workspace are fine. Deleting, sending, publishing and paying wait for their answer on an approval card. Other sites are not opened.)`)
-const consentedNote = (rec) => `This scheduled run works as the person (their signed-in browser on this server) on ${(rec.sites || []).join(', ')}, by the sign-in permission they gave this schedule. Reading, downloading and saving in their own workspace go on by themselves; deleting, sending, publishing and paying wait for their approval on a card (for up to ${SL.approvalHours()} hours — not answered by then, that step is skipped and they are told). Other sites are not opened. If it waits, say in your answer that the step waits for their approval on the card.`
+// (2026-12-10 D-1210-01: deleting goes on when the schedule's work asks for it or the person approved it once for this schedule — the server's
+// gate decides each action; the model never asks for approval itself — lib/browser.js BY_GATE)
+const consentGoalNote = (u) => L(`\n\n(예약 허락: 이 예약 실행은 사람이 이 예약에 허락한 사이트 ${u.sites.join(' · ')} 에서 그 사람의 계정으로 일한다. 읽기 · 내려받기 · 자기 작업 공간에 저장은 해도 된다. 지우기는 이 예약의 할 일이 시키거나 사람이 이 예약에서 한 번 승인했으면 하고, 아니면 서버가 승인 카드로 묻는다. 보내기 · 게시 · 결제는 승인 카드에 사람의 답이 올 때까지 기다린다. 승인은 서버가 동작마다 판단해 묻는다 — 직접 묻지 않는다. 다른 사이트는 열지 않는다.)`,
+  `\n\n(Schedule permission: this scheduled run works as the person on ${u.sites.join(' · ')}, the sites they allowed for this schedule. Reading, downloading and saving in their own workspace are fine. Deleting goes on when this schedule's work asks for it or the person approved it once for this schedule; else the server asks on an approval card. Sending, publishing and paying wait for their answer on an approval card. The server decides each action and asks — never ask yourself. Other sites are not opened.)`)
+const consentedNote = (rec) => `This scheduled run works as the person (their signed-in browser on this server) on ${(rec.sites || []).join(', ')}, by the sign-in permission they gave this schedule. Reading, downloading and saving in their own workspace go on by themselves; deleting goes on when the schedule's work asks for it or the person approved it once for this schedule, else it waits for their approval on a card; sending, publishing and paying wait for their approval on a card (for up to ${SL.approvalHours()} hours — not answered by then, that step is skipped and they are told). Other sites are not opened. If it waits, say in your answer that the step waits for their approval on the card.`
+// How to let a scheduled run work as the person next time, when it only read for want of its schedule's permission (spec scheduled-login-consent
+// 「동의가 없는 예전 예약은 …」): Settings › 예약된 작업 — the card shows it, the agent tells the person
+const CONSENT_WHYS = () => [SL.WHY.none, SL.WHY.expired, SL.WHY.changed, SL.WHY.policy]
+export const readOnlyHowOf = (why) => (CONSENT_WHYS().includes(why) ? L('설정 › 예약된 작업 › 이 예약 › 「내 계정 로그인 허락하기」를 누르면 다음 실행부터 내 계정으로 로그인해요',
+  'Settings › Scheduled tasks › this schedule › "Allow signing in as me" — the next run signs in as you') : '')
 
 // The label people know the work by: 「브라우저 · NotebookLM」
 export const browserLabel = (sk) => `${L('브라우저', 'Browser')}${sk ? ` · ${sk.label || sk.name}` : ''}`
@@ -467,17 +474,22 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
       // shares — are where the person's words point, but files go up there only after a card each: independent review)
       ...(sharedHosts.length && workSites.some((h) => sharedHosts.includes(h)) ? { uploadSites: workSites.filter((h) => !sharedHosts.includes(h)) } : {}),
       ...(sharedHosts.length ? { sharedHosts } : {}),
-      ...(confirm ? { confinedBy: 'approval', onAsked: (yes) => asked(yes) } : planOnly && confined ? { confinedBy: 'plan' } : {}) }
+      ...(confirm ? { confinedBy: 'approval', onAsked: (yes) => asked(yes) } : planOnly && confined ? { confinedBy: 'plan' } : {}),
+      // (a 「지금 실행」 the person typed: the schedule's work is theirs to cover by — they asked to run it — and its remembered approvals are read and
+      // kept there too; 2026-12-10 D-1210-01)
+      ...(byNow && plan.work ? { scheduleWork: plan.work, scheduleRef: { scheduleId: plan.scheduleId || String(sched.id) } } : {}) }
     // a scheduled run with the schedule's sign-in permission (spec scheduled-login-consent): nobody watches, but it works as the person — in
     // their profile on this server (never their PC, never a fresh browser), with the vault, on the permitted sites and their sign-in hosts only;
     // no words of theirs go to the effect gate, and what cannot be undone waits on an approval card with a deadline (lib/browser.js)
     : consented ? { userId: user.id, threadId: who.threadId, goal: `${goal}${consentGoalNote(consent.use)}`, startUrl, ...(sk ? { skill: sk.name } : {}), own: false, unattended: true, noVault: false,
-      consent: consent.use, sites: consent.use.sites, confined: [...new Set([...consent.use.sites, ...consent.use.signIns])], confinedBy: 'consent', said: [], saidOwn: [], where: 'server' }
+      consent: consent.use, sites: consent.use.sites, confined: [...new Set([...consent.use.sites, ...consent.use.signIns])], confinedBy: 'consent', said: [], saidOwn: [], where: 'server',
+      // (the schedule's work as its card showed it: the intent question's by_schedule — 2026-12-10 D-1210-01)
+      scheduleWork: consent.use.work || '' }
     // nobody watching (a routine, a scheduled run, a composed turn, a message with no words, no live turn): it only reads — and uses no
     // saved login unless the company allows it (PRO_BROWSER_TOOL_LOGINS=unattended); Process GPT's own chat never uses one, nor a task the
     // company's 「account」 guardrail kept from working as the person (wouldAct — it would have acted but the item blocks it)
     : { userId: user.id, threadId: who.threadId, goal: `${goal}${READ_ONLY()}`, startUrl, ...(sk ? { skill: sk.name } : {}), unattended: true, noVault: classic || !unattendedLogins() || wouldAct,
-      readOnlyWhy, ...(classic ? { noChat: true } : {}),
+      readOnlyWhy, ...(readOnlyHowOf(readOnlyWhy) ? { readOnlyHow: readOnlyHowOf(readOnlyWhy) } : {}), ...(classic ? { noChat: true } : {}),
       // (the person's own words that started it stay on its card — never the rule's, and none for a task nobody's words started: 「다시해봐」
       // decides it again with them — lib/browser.js cardWords, carrySites)
       saidOwn: person && !classic ? [said] : [] }
@@ -1020,7 +1032,7 @@ export const isFinal = (out) => FINAL.has(out?.state) && !!out?.task_id && 'summ
 // what the agent is told about a task that only reads, the person there: no reading came · their words name no site; else nobody watches
 const readOnlyNote = (rec) => (rec.guarded ? GUIDE.guarded() : rec.declined ? GUIDE.declined() : rec.unread ? GUIDE.unread() : rec.otherSite ? GUIDE.otherSite() : rec.noSite ? GUIDE.noSite() : GUIDE.unattended())
 // why a task the agent started only reads (startTask readOnlyWhy), in what the agent gets: {read_only_why}
-const readOnlyOf = (rec) => (!rec.attended && !rec.consented && !rec.fromCard && rec.readOnlyWhy ? { read_only_why: rec.readOnlyWhy } : {})
+const readOnlyOf = (rec) => (!rec.attended && !rec.consented && !rec.fromCard && rec.readOnlyWhy ? { read_only_why: rec.readOnlyWhy, ...(readOnlyHowOf(rec.readOnlyWhy) ? { read_only_how: readOnlyHowOf(rec.readOnlyWhy) } : {}) } : {})
 // a task under way → {state, task_id, progress, question?, options?, note}
 export function liveShape(rec, live) {
   const state = live?.state || 'running'

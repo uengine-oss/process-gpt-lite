@@ -1,0 +1,8 @@
+{
+  "prod_sql": [
+    {
+      "file": "server/sql/084_away_replies.sql",
+      "verify": "server/sql/verify/084_away_replies.sql"
+    }
+  ]
+}

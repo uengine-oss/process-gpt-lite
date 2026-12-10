@@ -298,6 +298,10 @@ export async function create(user, threadId, { from = null, title = '', key = nu
   }
   // the project's folder: its own (a project from before gets one now)
   let link = await linkOf(thread.id)
+  // (an archived project — lib/driveSync.js: its outputs back from Drive first; no fork when that fails)
+  if ((await (await import('./driveSync.js')).beforeTurn(user, thread, { fork: true }).catch(() => null))?.stop) {
+    throw Object.assign(new Error(L('드라이브에서 산출물을 되받지 못해 포크하지 못했어요.', 'Could not bring the outputs back from Drive, so no fork was made.')), { status: 409, code: 'drive_restore' })
+  }
   if (!link) { await PF.ensureFor(user, thread); link = await linkOf(thread.id) }
   const folder0 = link?.folder_id ? await S.folderById(link.folder_id) : null
   const place = forkPlace({ link, threadId: thread.id, template: !!(folder0 && TPL.isTemplate(folder0)) })

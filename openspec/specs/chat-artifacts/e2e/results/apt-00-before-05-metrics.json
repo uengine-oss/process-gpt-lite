@@ -1,0 +1,142 @@
+{
+  "at900": {
+    "top": 274,
+    "bottom": 778,
+    "left": 745,
+    "right": 1165,
+    "width": 420,
+    "height": 504,
+    "tiles": 21,
+    "inside": 16,
+    "cols": 4,
+    "scrolls": true,
+    "scrollH": 627,
+    "clientH": 504,
+    "maxH": "504px",
+    "cap": {
+      "top": 288,
+      "bottom": 303
+    },
+    "share": {
+      "x": 1116.75,
+      "y": 297
+    },
+    "tall": false,
+    "z": "8",
+    "viewH": 900,
+    "viewW": 1200,
+    "dataCols": null
+  },
+  "at610": {
+    "top": 146,
+    "bottom": 488,
+    "left": 745,
+    "right": 1165,
+    "width": 420,
+    "height": 342,
+    "tiles": 21,
+    "inside": 12,
+    "cols": 4,
+    "scrolls": true,
+    "scrollH": 627,
+    "clientH": 342,
+    "maxH": "341.6px",
+    "cap": {
+      "top": 160,
+      "bottom": 175
+    },
+    "share": {
+      "x": 1116.75,
+      "y": 169.40625
+    },
+    "tall": false,
+    "z": "8",
+    "viewH": 610,
+    "viewW": 1200,
+    "dataCols": null
+  },
+  "back900": {
+    "top": 274,
+    "bottom": 778,
+    "left": 745,
+    "right": 1165,
+    "width": 420,
+    "height": 504,
+    "tiles": 21,
+    "inside": 16,
+    "cols": 4,
+    "scrolls": true,
+    "scrollH": 627,
+    "clientH": 504,
+    "maxH": "504px",
+    "cap": {
+      "top": 288,
+      "bottom": 303
+    },
+    "share": {
+      "x": 1116.75,
+      "y": 297
+    },
+    "tall": false,
+    "z": "8",
+    "viewH": 900,
+    "viewW": 1200,
+    "dataCols": null
+  },
+  "before6": {
+    "top": 274,
+    "bottom": 778,
+    "left": 745,
+    "right": 1165,
+    "width": 420,
+    "height": 504,
+    "tiles": 21,
+    "inside": 16,
+    "cols": 4,
+    "scrolls": true,
+    "scrollH": 627,
+    "clientH": 504,
+    "maxH": "504px",
+    "cap": {
+      "top": 288,
+      "bottom": 303
+    },
+    "share": {
+      "x": 1116.75,
+      "y": 297
+    },
+    "tall": false,
+    "z": "8",
+    "viewH": 900,
+    "viewW": 1200,
+    "dataCols": null
+  },
+  "after6": {
+    "top": 274,
+    "bottom": 778,
+    "left": 745,
+    "right": 1165,
+    "width": 420,
+    "height": 504,
+    "tiles": 33,
+    "inside": 16,
+    "cols": 4,
+    "scrolls": true,
+    "scrollH": 927,
+    "clientH": 504,
+    "maxH": "504px",
+    "cap": {
+      "top": 288,
+      "bottom": 303
+    },
+    "share": {
+      "x": 1116.75,
+      "y": 297
+    },
+    "tall": false,
+    "z": "8",
+    "viewH": 900,
+    "viewW": 1200,
+    "dataCols": null
+  }
+}

@@ -18,7 +18,9 @@ import { startFolderDrag } from '../fileDrag.js'
 import { useApp } from '../stores/app.js'
 import { useTeam } from '../stores/team.js'
 import { kindOf, kindLabel } from '../artifacts.js'
-import { folderTree, folderAt, handedAt, handedOver, mayHandHere, freshJump } from '../folderView.js'
+import { folderTree, folderAt, handedAt, handedOver, mayHandHere, freshJump, filesUnder } from '../folderView.js'
+// a folder's 「내려받기」: its files (its folders' too) as one zip, that folder at the top (change artifacts-download-all)
+import { useZipDownload } from '../artifactsZip.js'
 import { whenText } from '../threadList.js'
 import { topicPath } from '../projectTopics.js'
 
@@ -90,6 +92,12 @@ function share(f) {
   menu.value = null
   team.startFolderShare({ threadId: app.activeId, path: f.path, title: app.active?.title || '' })
 }
+// 내려받기: the folder's files as 「<폴더>.zip」 — said on the menu's item while it goes; the menu closes once it is saved, says why if not
+const dl = useZipDownload()
+async function download(f) {
+  const ids = filesUnder(props.items, f.path, Infinity).map((m) => m.id)
+  if ((await dl.start({ ids, name: `${f.name}.zip`, under: f.path })) && menu.value?.folder?.path === f.path) menu.value = null
+}
 function room(conv) {
   menu.value = null
   if (!conv) return
@@ -137,7 +145,7 @@ function room(conv) {
       </div>
     </div>
     <FolderMenu v-if="menu" :folder="menu.folder" :from="menu.from" :handed="handed(menu.folder.path)" :can-hand="canHand(menu.folder.path)"
-      @close="menu = null" @open="go(menu.folder.path); menu = null" @mention="mention(menu.folder)" @hand="hand(menu.folder)" @share="share(menu.folder)" @room="room" />
+      @close="menu = null" @open="go(menu.folder.path); menu = null" @mention="mention(menu.folder)" @hand="hand(menu.folder)" @share="share(menu.folder)" @room="room" :dl="dl.st" @download="download(menu.folder)" />
   </div>
 </template>
 
@@ -166,7 +174,8 @@ button.crumb:hover { background: var(--field-bg); color: var(--text-primary); }
 @media (pointer: coarse) { .cell { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }
 
 /* the box by the composer: a grid of tiles, the name under each (fv-: the parents' scoped .grid · .rows reach a child's root — not those) */
-.fv-grid .cells { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 8px; }
+/* (its columns: the open pile's box says how many on a tablet or a computer — ArtifactStack.vue --box-cols, src/artifactScope.js boxFit) */
+.fv-grid .cells { display: grid; grid-template-columns: repeat(var(--box-cols, 4), 1fr); gap: 12px 8px; }
 .fv-grid .cell { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 2px; border-radius: 12px; }
 .fv-grid .cell:hover { background: rgba(0, 0, 0, .05); }
 .fv-grid .meta { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; }

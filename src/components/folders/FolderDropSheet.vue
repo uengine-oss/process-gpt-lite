@@ -21,7 +21,7 @@ import SkillDeps from '../SkillDeps.vue'
 import { folders as F } from '../../foldersApi.js'
 import { planOf, leftCount, shapesIn, sendPlan } from '../../folderDrop.js'
 import { GROUP, reasonText, fmtBytes } from '../../desktopFolders.js'
-import { skillsIn, filesOf, PROBLEM } from '../../skillFind.js'
+import { skillsIn, filesOf, problemText } from '../../skillFind.js'
 import { useApp } from '../../stores/app.js'
 
 const props = defineProps({
@@ -117,7 +117,7 @@ const skillName = (s) => String(skillNames.value[s.dir] ?? s.name ?? '').trim()
 const isTaken = (s) => known.value.has(skillName(s)) || results.value[s.dir]?.code === 'name_taken'
 let firstLook = true
 watch(() => plan.value.up, async (up) => {
-  const list = await skillsIn(up)
+  const list = await skillsIn(up, props.rules.limits)
   found.value = list
   if (firstLook) {
     firstLook = false
@@ -153,7 +153,7 @@ async function registerPicked(only = null, replace = false) {
   for (const s of found.value.filter((x) => (only !== null ? x.dir === only : pick.value.has(x.dir)) && canSkill(x))) {
     const files = filesOf(plan.value.up, s.dir)
     try {
-      const r = await F.skillImport(files, { name: skillNames.value[s.dir] ?? null, share: shareSkill.value, companyOk: shareSkill.value && companyOk.value, replace, needs: missingOf(s.dir) })
+      const r = await F.skillImport(files, { name: skillNames.value[s.dir] ?? null, share: shareSkill.value, companyOk: shareSkill.value && companyOk.value, replace, needs: missingOf(s.dir) }, { limits: props.rules.limits })
       out[s.dir] = { ok: true, out: r }
     } catch (e) { out[s.dir] = { error: e.message, code: e.code, canReplace: !!e.canReplace } }
     results.value = { ...out }
@@ -179,8 +179,9 @@ async function goSkills(replaceDir = null) {
   try {
     const out = await registerPicked(replaceDir, replaceDir !== null)
     const failed = Object.values(out).filter((x) => !x.ok)
-    // (all registered: the sheet's work is done · a refusal, or new content made a variation to look at: it stays to say so)
-    if (!failed.length && !Object.values(out).some((x) => x.out?.replaced)) emit('skills', { results: out, names: skillWords(out) })
+    // (all registered: the sheet's work is done · a refusal, new content made a variation to look at, or a share the agent server did not
+    // take: it stays to say so)
+    if (!failed.length && !Object.values(out).some((x) => x.out?.replaced || x.out?.shareError)) emit('skills', { results: out, names: skillWords(out) })
   } finally { busy.value = '' }
 }
 
@@ -276,13 +277,14 @@ function close() { if (busy.value) return stop(); emit('close') }
             <p v-if="s.description" class="skd" data-no-i18n>{{ s.description }}</p>
             <small v-if="s.scripts.length" class="skw" data-test="drop-skill-scripts">스크립트 · 실행 파일 {{ s.scripts.length }}개 — <span data-no-i18n>{{ s.scripts.slice(0, 4).join(', ') }}</span>{{ s.scripts.length > 4 ? ' …' : '' }} · 이 스킬을 쓰는 에이전트가 실행할 수 있어요</small>
             <small v-if="s.runs.length" class="skw" data-test="drop-skill-runs">자동으로 실행하는 설정(front matter) — <span data-no-i18n>{{ s.runs.join(', ') }}</span></small>
-            <small v-if="s.problem" class="skb" data-test="drop-skill-problem" :data-problem="s.problem">{{ PROBLEM[s.problem] }}</small>
+            <small v-if="s.problem" class="skb" data-test="drop-skill-problem" :data-problem="s.problem">{{ problemText(s.problem, rules.limits) }}</small>
             <div v-if="!results[s.dir]?.ok && (isTaken(s) || s.problem === 'bad_name')" class="sktk" data-test="drop-skill-taken">
               <small v-if="isTaken(s)">같은 이름의 스킬이 이미 있어요 — 덮어쓰지 않아요</small>
               <input v-model="skillNames[s.dir]" class="fld sm" maxlength="64" :placeholder="'다른 이름 (예: ' + (s.name || 'my-skill') + '-2)'" data-test="drop-skill-rename" @input="togglePick(s, !!String(skillNames[s.dir] || '').trim())" />
               <button v-if="results[s.dir]?.canReplace && (skill || skillOnly)" type="button" class="tb press" data-test="drop-skill-replace" :disabled="!!busy" @click="goSkills(s.dir)">새 내용으로 바꾸기(변형 → 반영)</button>
             </div>
             <small v-if="results[s.dir]?.error && results[s.dir]?.code !== 'name_taken'" class="skb" data-test="drop-skill-error">{{ results[s.dir].error }}</small>
+            <small v-if="results[s.dir]?.out?.shareError" class="skb" data-test="drop-skill-share-error">{{ results[s.dir].out.shareError }}</small>
             <button v-if="results[s.dir]?.ok && results[s.dir].out.replaced" type="button" class="link" data-test="drop-skill-variation" @click="emit('close'); router.push(`/folders/${results[s.dir].out.slug}/v/${results[s.dir].out.variation}`)">변형에서 보고 반영하기 →</button>
             <SkillDeps v-if="pick.has(s.dir) && !results[s.dir]?.ok" :deps="deps[s.dir] || null" :checked="pickedNames" @check="pickByName" @away="emit('close')" />
           </div>

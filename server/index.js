@@ -16,6 +16,8 @@ import { runTurn, delegate, stopTurns, onceTurn, resumeTask } from './lib/agent.
 import { turnRoutes } from './lib/turnPlan.js'
 import { projectNoteRoutes } from './routes/projectNote.js'
 import { projectMilestoneRoutes } from './routes/projectMilestones.js'
+import { driveSyncRoutes } from './routes/driveSync.js'
+import { startDriveSync } from './lib/driveSyncWorker.js'
 // 프로젝트를 여럿이(lib/projectMembers.js): a project's owner and the members who accepted open its room — the chat stays its owner's
 import { projectMemberRoutes } from './routes/projectMembers.js'
 import * as PM from './lib/projectMembers.js'
@@ -23,6 +25,8 @@ import * as PM from './lib/projectMembers.js'
 import { projectForkRoutes } from './routes/projectForks.js'
 // 프로젝트의 하위 폴더를 팀원에게 맡기기(routes/projectHandovers.js — sql/079)
 import { projectHandoverRoutes } from './routes/projectHandovers.js'
+// 넘겨받은 일의 「이렇게 할까요?」 카드에 답하기(routes/handoverIntents.js — lib/handoverIntent.js, change handover-intent-next-steps)
+import { handoverIntentRoutes } from './routes/handoverIntents.js'
 import { scheduleLoginRoutes } from './routes/scheduleLogins.js'
 // 답을 공유(대화방 · 사람 · 문서) · 대화를 프로젝트로(확인 카드 · 템플릿 추천) — routes/answers.js
 import { answerRoutes } from './routes/answers.js'
@@ -34,6 +38,7 @@ import { searchMessages } from './lib/search.js'
 import { ruleOf, removeRule, settleRuleConfirm } from './lib/roomRules.js'
 import * as vault from './lib/vault.js'
 import * as browser from './lib/browser.js'
+import * as browserAllows from './lib/browserAllows.js'
 import * as browserRemote from './lib/browserRemote.js'
 import * as browserWhere from './lib/browserWhere.js'
 import * as browserLease from './lib/browserLease.js'
@@ -70,6 +75,8 @@ import * as PT from './lib/projectTopics.js'
 import { panelAppRoutes } from './routes/panelApps.js'
 import { sheetPanelRoutes } from './routes/sheetPanels.js'
 import { teamRoutes } from './routes/team.js'
+// 자리 비움 대신 답 — 설정 · 미리 보기 · 기록 · 정정 (routes/away.js, lib/awayReply/)
+import { awayRoutes } from './routes/away.js'
 import { contextRoutes } from './routes/context.js'
 import { teamActivityRoutes } from './routes/teamActivity.js'
 import { contextGradeRoutes } from './routes/contextGrade.js'
@@ -101,6 +108,8 @@ import { mailOutRoutes } from './routes/mailOut.js'
 import { mailAttachmentRoutes } from './routes/mailAttachments.js'
 // a ZIP opened as a folder — a mail's attachment, a file card, a shared folder's file (routes/zip.js, lib/zipFolder.js)
 import { zipRoutes } from './routes/zip.js'
+// a view's files as one zip (「모두 내려받기」) and one file of it — read where they are (routes/artifacts.js, lib/artifactsZip.js)
+import { artifactRoutes } from './routes/artifacts.js'
 import { savePrivateCard, saveKindOf } from './lib/mailAttachments.js'
 import { keepVersion, saveCardAs, savedCopyOk, startCopiesGc } from './lib/cardCopies.js'
 import { linkPreviewRoutes } from './routes/linkPreview.js'
@@ -563,6 +572,7 @@ app.use('/api', sheetPanelRoutes(auth))
 app.use('/api', googleAccountRoutes(auth))
 // team sharing and messenger (routes/team.js)
 app.use('/api', teamRoutes(auth))
+app.use('/api', awayRoutes(auth))
 app.use('/api', contextRoutes(auth))
 app.use('/api', teamActivityRoutes(auth))
 app.use('/api', contextGradeRoutes(auth))
@@ -620,6 +630,8 @@ app.use('/api', mailOutRoutes(auth))
 app.use('/api', mailAttachmentRoutes(auth))
 // a ZIP as a folder: its list (the central directory only), one file inside opened where it belongs — the original's access, checked again
 app.use('/api', zipRoutes(auth))
+// 「모두 내려받기」 · a file menu's 「내려받기」: each card checked as opening it, nothing published for it
+app.use('/api', artifactRoutes(auth))
 // link preview cards under messages with links, and the company switch (lib/linkPreview.js)
 app.use('/api', linkPreviewRoutes(auth))
 // the day's background photos on Home: candidates, the person's choice, the company switch and photo-site keys (lib/background)
@@ -745,11 +757,16 @@ app.use('/api', turnRoutes(auth, { thread: PM.projectFor }))
 app.use('/api', projectNoteRoutes(auth))
 // 프로젝트 마일스톤(lib/projectMilestones.js): GET · POST /threads/:id/milestones, PATCH · DELETE /threads/:id/milestones/:item, POST /threads/:id/milestones/revert
 app.use('/api', projectMilestoneRoutes(auth))
+// 프로젝트 산출물 구글 드라이브 동기화 · 아카이브(lib/driveSync.js): GET · POST · DELETE /threads/:id/drive-sync, POST …/{now, overwrite, restart, postpone,
+// archive, restore}, GET …/file?path=
+app.use('/api', driveSyncRoutes(auth))
 // 프로젝트를 여럿이: GET · POST /threads/:id/members, POST /threads/:id/members/answer, DELETE /threads/:id/members/:uid
 app.use('/api', projectMemberRoutes(auth))
 // 포크하기: GET · POST /threads/:id/forks, POST /threads/:id/forks/:fid/{discard, request, withdraw, return, merge, choose, agent, abort, pull}
 app.use('/api', projectForkRoutes(auth))
 app.use('/api', projectHandoverRoutes(auth))
+// 넘겨받은 일: POST /handover-intents/:id/answer {choice: yes|edit|no|ask, steps}
+app.use('/api', handoverIntentRoutes(auth))
 app.use('/api', scheduleLoginRoutes(auth))
 // 답을 공유 · 대화를 프로젝트로(lib/answerShare.js · lib/chatProject.js): GET · POST /messages/:id/share/…, POST /messages/:id/project-offer, POST /project-offers/:id/make · decline
 app.use('/api', answerRoutes(auth))
@@ -1387,11 +1404,23 @@ app.post('/api/choices/:msgId', auth, async (req, res) => {
     return res.status(409).json({ error: gone, state: 'expired' })
   }
   const value = String(req.body.value || '')
-  const [u] = await q(`update pro_messages set content = content || $2::jsonb where id=$1 and content->>'state'='pending' returning *`, [m.id, JSON.stringify({ state: 'answered', value })])
+  // (「다음부터 묻지 않기」 on an approval card the server offered it on — content.remember; on any other card it is not read: lib/browser.js)
+  const remember = !!m.content?.remember && req.body?.remember === true
+  const [u] = await q(`update pro_messages set content = content || $2::jsonb where id=$1 and content->>'state'='pending' returning *`, [m.id, JSON.stringify({ state: 'answered', value, ...(m.content?.remember ? { remembered: remember } : {}) })])
   if (!u) return res.status(409).json({ error: gone })
   emit(req.user.id, 'message', u)
-  browser.resume(req.user.id, browser.choseLine(value), taskId)
+  browser.resume(req.user.id, browser.choseLine(value), taskId, m.content?.remember ? { remember } : null)
   res.json({ ok: true })
+})
+// 지우기 승인 기억 (Settings › 계정 — lib/browserAllows.js, spec agent-browser 「되돌릴 수 없는 일은 처음 한 번만 묻는다」): the person's own, this
+// company's only; 거두기 also makes this server's tasks of theirs under way forget that host (lib/browser.js forgetAllows)
+app.get('/api/browser/allows', auth, async (req, res) => {
+  try { res.json(await browserAllows.list(req.user.id)) } catch (e) { console.warn('[browser-allows]', e.message); res.status(500).json({ error: e.message }) }
+})
+app.delete('/api/browser/allows', auth, async (req, res) => {
+  const host = String(req.body?.host || '').trim()
+  if (!host) return res.status(400).json({ error: 'host' })
+  try { const r = await browserAllows.revoke(req.user.id, host); browser.forgetAllows(req.user.id, host); res.json({ ok: true, ...r }) } catch (e) { console.warn('[browser-allows]', e.message); res.status(500).json({ error: e.message }) }
 })
 // 「다시 하기」 on a task card cut off by a restart (lib/browserLease.js again, need 'restart'): claimed in one statement — queued, held by
 // this server — then that task again on its own card, from where it stopped (lib/agent.js resumeTask — the result goes to the chat as any
@@ -1468,6 +1497,9 @@ const server = app.listen(config.port, async () => {
   if (!background && process.env.PRO_NOTIFY_FEED === '1') notify.startNotificationFeed()
   // the reminders of plans (lib/agenda/fire.js): every minute; a test stack with PRO_BACKGROUND=0 runs it with PRO_AGENDA_TICK_MS
   if (background || process.env.PRO_AGENDA_TICK_MS) startAgendaTicker(forEachTenant)
+  // projects kept in step with their owner's Google Drive, archived once over (lib/driveSyncWorker.js — PRO_DRIVE_SYNC, PRO_DRIVE_SYNC_TICK_SEC;
+  // a test stack without the background starts it by giving PRO_DRIVE_SYNC_TICK_SEC)
+  if (background || process.env.PRO_DRIVE_SYNC_TICK_SEC) startDriveSync(forEachTenant)
   // this server still holds the cards of its browser tasks under way: said every beat, with what each has done so far (lib/browserLease.js)
   repeatEvery(browserLease.LIMITS().beatMs, () => browser.beat(), { first: browserLease.LIMITS().beatMs })
   // (a development or test server sweeps the cards nobody holds too when asked — its own company's people only: PRO_BROWSER_SWEEP=1, e2e
