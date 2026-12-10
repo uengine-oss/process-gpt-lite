@@ -32,7 +32,7 @@
 ## 4. 문서
 
 - [x] 4.1 (잰 값이 어림셈과 달라 시나리오가 맞지 않으면 시나리오의 기기 크기나 기대를 고친다 — 920×610에서 6열 441px로 들어가 그대로였다. F-APT-05의 내용 변화 단계는 1024×768이 Home 없이는 오른쪽 목록이라 1200×900으로 옮겼다.) 스펙 델타와 design.md를 구현에 맞춘 뒤 `openspec validate artifact-popup-taller --strict`를 돌리고, spec-check를 다시 돌린다.
-- [x] 4.2 카탈로그 e2e/README §163 · 스펙 증거 `openspec/specs/chat-artifacts/e2e/README.md` 절 · CHANGELOG 한 줄 · record.md
+- [x] 4.2 카탈로그 e2e/README §170(병합 때 §163 이 main 에 있어 옮김) · 스펙 증거 `openspec/specs/chat-artifacts/e2e/README.md` 절 · CHANGELOG 한 줄 · record.md
 - [x] 4.3 한국어 문장 윤문(codex astra) — 스펙 새 항목 · CHANGELOG · 영상 나레이션
 
 ## 5. 영상

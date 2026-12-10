@@ -8,7 +8,11 @@
 // (Not the server's ZIP view — a ZIP kept in a folder, opened where it is: that is zip-as-folder.)
 import pako from 'pako'
 
-export const ZIP_LIMITS = { files: 2000, bytes: 50 * 1024 * 1024, entryBytes: 50 * 1024 * 1024, ratio: 200 }
+// what a ZIP opened here may hold: one upload's limits (openspec/changes/skill-size-no-limit — the rules' headMaxFiles · pushMaxBytes ·
+// largeFileBytes; these defaults are those values), and how far an entry may inflate beyond its packed size (a ZIP bomb — a safety check)
+export const ZIP_LIMITS = { files: 20000, bytes: 200 * 1024 * 1024, entryBytes: 50 * 1024 * 1024, ratio: 200 }
+export const zipLimits = (l = {}) => ({ files: Number(l.headMaxFiles) || ZIP_LIMITS.files, bytes: Number(l.pushMaxBytes) || ZIP_LIMITS.bytes,
+  entryBytes: Number(l.largeFileBytes) || ZIP_LIMITS.entryBytes, ratio: ZIP_LIMITS.ratio })
 const fail = (message, code) => Object.assign(new Error(message), { code })
 
 // a ZIP's central directory (the end record: the last 22 bytes + up to 64 KB of comment) → [{name, flags, method, csize, size, offset}]
@@ -60,7 +64,11 @@ const MAC_META = (p) => p.startsWith('__MACOSX/') || p.split('/').pop() === '.DS
 export async function readZip(file, limits = ZIP_LIMITS) {
   if (!file) throw fail('ZIP 파일을 고르지 않았어요.', 'none')
   if (file.size > limits.bytes * 2) throw fail(`ZIP 이 너무 커요 — ${Math.round(limits.bytes * 2 / 1048576)} MB 까지 열 수 있어요.`, 'too_big')
-  const u8 = new Uint8Array(await file.arrayBuffer())
+  // (a device that cannot hold it — a phone short of memory: said, nothing goes anywhere)
+  let u8
+  try { u8 = new Uint8Array(await file.arrayBuffer()) } catch {
+    throw fail('ZIP 을 열지 못했어요 — 이 기기에서 열기에는 너무 클 수 있어요. 컴퓨터에서 열거나 폴더로 올려 주세요.', 'unreadable')
+  }
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength)
   const list = directory(u8)
   const out = { roots: [], files: [], pruned: [], unreadable: [], truncated: false, git: null }

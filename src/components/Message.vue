@@ -7,6 +7,9 @@ import { api } from '../api.js'
 // (sandbox and host paths in an answer read as file names: src/paths.js)
 import { hidePaths } from '../paths.js'
 import SkillShareCard from './SkillShareCard.vue'
+// 스킬의 「내 fork」 카드 · 「내 fork 에 담을까요?」 (change skill-fork-lifecycle)
+import SkillForkCard from './skills/SkillForkCard.vue'
+import SkillForkAskCard from './skills/SkillForkAskCard.vue'
 import Icon from './Icon.vue'
 import TaskCard from './TaskCard.vue'
 import RunJournal from './RunJournal.vue'
@@ -38,6 +41,7 @@ import ImproveCard from './improve/ImproveCard.vue'
 import ReferChips from './context/ReferChips.vue'
 import RepeatCard from './context/RepeatCard.vue'
 import FollowupCard from './FollowupCard.vue'
+import HandoverIntentCard from './HandoverIntentCard.vue'
 import OntoSummaryCard from './ontology/OntoSummaryCard.vue'
 import OntoEntryCard from './ontology/OntoEntryCard.vue'
 import OntoHabitCard from './ontology/OntoHabitCard.vue'
@@ -47,6 +51,8 @@ import OntoTimerAskCard from './ontology/OntoTimerAskCard.vue'
 import OntoEditCard from './ontology/OntoEditCard.vue'
 import MailChips from './MailChips.vue'
 import LinkPreviews from './LinkPreviews.vue'
+// the evidence under an answer a browser task researched — cards and references (server lib/webEvidence.js, change web-answer-evidence)
+import EvidenceCards from './EvidenceCards.vue'
 import LocalRunCard from './LocalRunCard.vue'
 import MediaPreview from './MediaPreview.vue'
 import { nameParts } from '../downloadPlan.js'
@@ -139,6 +145,8 @@ const forkReqDone = computed(() => { const r = c.value.forkRequest; return !!r &
 // 받기 · 거절 for the one it was handed to, 거두기 for the one who handed it or the project's owner (the server decides again); taken: the way to
 // its sub-room (the one who took it goes there at once)
 const ho = computed(() => (props.msg.kind === 'chip' && c.value.handover?.id ? c.value.handover : null))
+// 넘겨받은 일의 「이렇게 할까요?」(server lib/handoverIntent.js): the card as HandoverIntentCard reads it (아니요 — it goes)
+const intentCard = computed(() => (props.msg.kind === 'intent' ? { id: props.msg.id, ...c.value, canStart: c.value.state === 'open' } : null))
 const meId = computed(() => app.me?.user?.id || null)
 const hoTo = computed(() => !!ho.value && !!meId.value && String(ho.value.to?.id) === String(meId.value))
 const hoFrom = computed(() => !!ho.value && !!meId.value && (String(ho.value.from?.id) === String(meId.value) || !!app.handoverCan?.owner))
@@ -214,6 +222,21 @@ async function moveBack() {
 }
 // 강력 알람 question (server lib/alarms.js afterSchedule): the person's pick, kept on the routine (POST /schedules/<id>/alarm); the chip then says
 // what was chosen
+// 예약마다 로그인 동의 (server lib/scheduleLogins.js — spec scheduled-login-consent): the card's 「허락」 · 「안 함」. What became of it comes
+// back on the card itself (its loginAsk.state, written by the server and sent to every device) — loginNow is this page's answer until then
+const loginNow = ref('')
+const loginBusy = ref(false)
+const loginErr = ref('')
+const loginState = computed(() => loginNow.value || c.value?.loginAsk?.state || 'pending')
+const dayText = (iso) => (iso ? new Date(iso).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' }) : '')
+async function answerLogin(answer) {
+  loginBusy.value = true
+  loginErr.value = ''
+  try {
+    const r = await api(`/schedules/${encodeURIComponent(c.value.scheduleId)}/login`, { method: 'POST', body: { consentId: c.value.loginAsk.id, answer } })
+    loginNow.value = r?.status === 'granted' ? 'granted' : r?.status === 'declined' ? 'declined' : ''
+  } catch (e) { loginErr.value = e.message } finally { loginBusy.value = false }
+}
 const alarmPicked = ref('')
 const alarmBusy = ref(false)
 const alarmErr = ref('')
@@ -336,7 +359,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="row" :data-id="msg.id" :class="[`r-${msg.role}`, `k-${msg.kind}`, { 'by-other': !!byOther, pinned: pin && msg.kind === 'task' && c.state === 'running', needs: c.state === 'needs_input' || c.state === 'pending' }]">
+  <div class="row" :data-id="msg.id" :class="[`r-${msg.role}`, `k-${msg.kind}`, { 'by-other': !!byOther, pinned: pin && msg.kind === 'task' && c.state === 'running', needs: c.state === 'needs_input' || c.state === 'pending', 'intent-gone': msg.kind === 'intent' && c.state === 'declined' }]">
     <span v-if="msg.kind !== 'divider'" class="ts">{{ time }}</span>
 
     <!-- which context this answer belongs to, as the context-router decided (hark-style threads) — in the whole chat only: inside one
@@ -394,7 +417,9 @@ onMounted(async () => {
         <div ref="bubbleEl" v-hold="holdable ? onHold : null" class="bubble agent md" :class="{ holdable }" v-html="md(replies ? replies.body : c.text)" />
         <button v-if="holdable" class="mbtn press" data-test="msg-more" aria-haspopup="dialog" aria-label="이 답의 메뉴 열기" title="공유 · 프로젝트로 시작 · 복사" @click="onMore($event, bubbleEl)"><Icon name="more" :size="16" /></button>
       </div>
-      <LinkPreviews :text="replies ? replies.body : c.text" />
+      <!-- the words above are the summary; what the browser kept for them, as cards with their sources, under it -->
+      <EvidenceCards v-if="c.evidence?.items?.length" :evidence="c.evidence" />
+      <LinkPreviews v-else :text="replies ? replies.body : c.text" />
       <MailChips v-if="mailRefs.length" :refs="mailRefs" :event="c.mailEvent || ''" />
       <!-- 회사 프로세스 지도의 업무 에이전트: 일 정의의 점검 항목마다 지켰는지(근거는 마우스를 올리면) -->
       <ul v-if="c.checks?.length" class="checks" data-testid="onto-checks">
@@ -445,7 +470,8 @@ onMounted(async () => {
         <button class="alink press" data-test="answer-shared-open" @click="openRoom(sharedTo.room)">방 열기</button></p>
     </template>
 
-    <div v-else-if="doc" class="hbox">
+    <template v-else-if="doc">
+    <div class="hbox">
       <div ref="docEl" v-hold="holdable ? onHold : null" class="doc" :class="{ open: expanded, holdable }">
         <h3 class="serif">{{ doc.title }}</h3>
         <div class="inner md" v-html="doc.body" />
@@ -455,6 +481,8 @@ onMounted(async () => {
       </div>
       <button v-if="holdable" class="mbtn press" data-test="msg-more" aria-haspopup="dialog" aria-label="이 답의 메뉴 열기" title="공유 · 프로젝트로 시작 · 복사" @click="onMore($event, docEl)"><Icon name="more" :size="16" /></button>
     </div>
+    <EvidenceCards v-if="c.evidence?.items?.length" class="evdoc" :evidence="c.evidence" />
+    </template>
 
     <!-- 대화를 프로젝트로: the confirm card (name · the template folders that fit · 만들기) -->
     <ProjectOfferCard v-else-if="msg.kind === 'project_offer'" :msg="msg" />
@@ -468,6 +496,8 @@ onMounted(async () => {
     <RepeatCard v-else-if="msg.kind === 'repeat'" :msg="msg" />
     <!-- 후행 습관: 결과물 뒤에 평소 하던 다음 일을 먼저 묻는다 -->
     <FollowupCard v-else-if="msg.kind === 'followup'" :msg="msg" />
+    <!-- 넘겨받은 일(server lib/handoverIntent.js): 맡은 폴더의 하위 방에 받는 사람에게만 「이렇게 할까요?」 — 서버가 받는 사람에게만 보낸다 -->
+    <HandoverIntentCard v-else-if="msg.kind === 'intent'" :card="intentCard" />
     <!-- 회사 프로세스 지도: 지도 요약 · 들어온 메일의 시작 일 · 열린 일의 다음 걸음 -->
     <OntoSummaryCard v-else-if="msg.kind === 'onto-summary'" :msg="msg" />
     <OntoEntryCard v-else-if="msg.kind === 'onto-entry'" :msg="msg" />
@@ -550,6 +580,8 @@ onMounted(async () => {
     </div>
 
     <!-- an agent's change in a shared folder: a variation to review and merge (lib/folders/work.js) -->
+    <SkillForkCard v-else-if="msg.kind === 'folder_variation' && c.fork" :msg="msg" />
+    <SkillForkAskCard v-else-if="msg.kind === 'skill_fork_ask'" :msg="msg" />
     <button v-else-if="msg.kind === 'folder_variation'" class="fvar press" @click="router.push(c.url)">
       <span class="fvh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 4v10M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 10c0 4-6 3-12 6" /></svg>
         {{ c.skill ? `스킬 ${c.skill}` : c.folderName }} · 새 변형</span>
@@ -624,6 +656,29 @@ onMounted(async () => {
         <button class="pbtn press" data-testid="milestone-change-open" @click="app.showMilestones(msg.thread_id)">마일스톤 보기</button>
       </span>
       <small v-if="planErr" class="aerr">{{ planErr }}</small>
+    </div>
+    <!-- 예약마다 로그인 동의 (server lib/scheduleLogins.js): may this schedule's runs sign in as me on these sites — 「허락」 · 「안 함」; the
+         company policy line when the 「내 계정으로 하는 작업」 guardrail asks first -->
+    <div v-else-if="msg.kind === 'chip' && c.loginAsk && c.scheduleId" class="chip planchg loginask" data-test="login-ask" :data-schedule="c.scheduleId" :data-state="loginState">
+      <Icon name="key" :size="16" /> <span class="ct" data-test="login-ask-text" data-no-i18n>{{ c.text }}</span>
+      <span v-if="c.loginAsk.work" class="lmeta lwork" data-test="login-ask-work"><b>할 일</b> <span data-no-i18n>{{ c.loginAsk.work }}</span></span>
+      <span class="lmeta" data-test="login-ask-scope" data-no-i18n>{{ c.loginAsk.scope }}</span>
+      <span v-if="c.loginAsk.policy" class="lmeta lpol" data-test="login-ask-policy" data-no-i18n>{{ c.loginAsk.policy }}</span>
+      <span class="pacts">
+        <small v-if="loginState === 'granted'" class="pdone" data-test="login-ask-done">{{ c.loginAsk.until ? `허락했어요 · ${dayText(c.loginAsk.until)}까지` : '허락했어요' }}</small>
+        <small v-else-if="loginState === 'declined'" class="pdone" data-test="login-ask-done">허락하지 않았어요 — 예약 실행은 공개 페이지만 읽어요</small>
+        <small v-else-if="loginState === 'revoked'" class="pdone" data-test="login-ask-done">허락을 거뒀어요</small>
+        <template v-else>
+          <small class="pdone" data-test="login-ask-until">{{ `허락하면 ${c.loginAsk.days}일 동안` }}</small>
+          <button class="pbtn pgo press" :disabled="loginBusy" data-test="login-ask-grant" @click="answerLogin('grant')">허락</button>
+          <button class="pbtn press" :disabled="loginBusy" data-test="login-ask-decline" @click="answerLogin('decline')">안 함</button>
+        </template>
+      </span>
+      <small v-if="loginErr" class="aerr" role="alert">{{ loginErr }}</small>
+    </div>
+    <!-- …or why it is not asked: this server's switch or the company's guardrail keeps scheduled runs from signing in -->
+    <div v-else-if="msg.kind === 'chip' && c.loginCapped" class="chip planchg loginask" data-test="login-capped" :data-capped="c.loginCapped">
+      <Icon name="lock" :size="16" /> <span class="ct" data-no-i18n>{{ c.text }}</span>
     </div>
     <!-- a routine that would be costly to miss (server lib/alarms.js): 「강력 알람으로」 (rings on the Android app until 「받음」) or 「보통 알림으로」 -->
     <div v-else-if="msg.kind === 'chip' && c.alarmAsk && c.scheduleId" class="chip planchg alarmask" data-test="alarm-ask" :data-schedule="c.scheduleId">
@@ -713,6 +768,8 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+/* 넘겨받은 일의 카드에 「아니요」 — 카드만 닫는다(server lib/handoverIntent.js) */
+.row.intent-gone { display: none; }
 .checks { list-style: none; margin: 6px 0 0; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--hairline); display: flex; flex-direction: column; gap: 5px; font-size: 13px; max-width: 560px; }
 .checks li { display: flex; gap: 8px; line-height: 1.45; color: var(--text-secondary); }
 .checks b { flex: none; width: 14px; text-align: center; }
@@ -780,6 +837,8 @@ onMounted(async () => {
 .doc.open .inner { max-height: 4000px; -webkit-mask-image: none; mask-image: none; }
 .doc .more { position: absolute; left: 50%; bottom: -14px; translate: -50% 0; width: 32px; height: 32px; border-radius: 9999px; display: grid; place-items: center; background: var(--regular-solid-bg); box-shadow: 0 2px 10px rgba(0 0 0 / .1); }
 .doc .more svg { transition: rotate .3s; }
+/* (the evidence under a document answer: clear of its round ▾ button) */
+.evdoc { margin-top: 22px; }
 .file { display: inline-flex; align-items: center; gap: 12px; height: 64px; padding: 0 22px; border-radius: 22px; background: #1d1d1f; color: #f5f5f7; font-size: 16px; font-weight: 500; }
 .file { text-align: left; }
 .filerow { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; }
@@ -834,6 +893,8 @@ button.uref { text-align: left; }
 .chip.planchg .pbtn.pgo { background: var(--ink); color: var(--ink-inverse); font-weight: 600; }
 .chip.planchg .pdone { align-self: center; color: var(--text-tertiary); font-size: 12.5px; }
 .chip.planchg .aerr { flex-basis: 100%; margin: 0; font-size: 12.5px; color: var(--color-error); }
+.chip.loginask .lmeta { flex-basis: 100%; padding-left: 24px; font-size: 12.5px; line-height: 1.4; color: var(--text-secondary); word-break: keep-all; overflow-wrap: anywhere; }
+.chip.loginask .lpol { color: var(--text-primary); font-weight: 600; }
 /* 병합 요청 card (server lib/projectForks.js request): a rounded card under the room's chips, its files listed, 「검토」 dark */
 .forkreq { display: flex; flex-direction: column; gap: 6px; max-width: min(460px, 100%); padding: 10px 12px; border-radius: 18px; background: var(--bubble-user-bg); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); color: var(--text-primary); }
 .forkreq p { margin: 0; }

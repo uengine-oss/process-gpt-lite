@@ -35,11 +35,16 @@ import FolderDropSheet from './FolderDropSheet.vue'
 import SkillOfferPanel from './SkillOfferPanel.vue'
 // 「GitHub 와 동기화」 폴더의 띠 — 받기 · 올리기 · 등록 확인 (server lib/folders/gitSync.js)
 import GithubSyncBand from './GithubSyncBand.vue'
+// 「올리기 ▾ › 스킬 추가」 — the same part as 설정 › 스킬 · the folder list (openspec/changes/skill-size-no-limit): what is picked becomes a
+// skill folder of its own, never a file of this folder (that is 「폴더 올리기」's preview), and that skill folder opens
+import SkillAdd from '../SkillAdd.vue'
 import { compileRules, entriesOf, walk, fromPicked } from '../../folderDrop.js'
 // 휴지통 (server lib/folders/trash.js): a file or a sub-folder goes to this folder's trash (editors), the whole folder to the trash (its
 // owner) — asked first in the page (ConfirmSheet), 「되살리기」 right after, and 「휴지통」 opens this folder's trash
 import ConfirmSheet from './ConfirmSheet.vue'
 import { trash as TRASH } from './trashApi.js'
+// 스킬의 「개선 후보」 탭 (server lib/folders/skillForks.js — change skill-fork-lifecycle)
+import SkillCandidates from '../skills/SkillCandidates.vue'
 
 const props = defineProps({ slug: String })
 const emit = defineEmits(['preview'])
@@ -64,7 +69,8 @@ const closed = ref(new Set())
 const uploading = ref('')
 const dragging = ref(false)
 const cand = ref(null)
-const skill = ref(null)        // skill folders: author, visibility, agents & bosses, contributions, merge right
+const skill = ref(null)        // skill folders: author, visibility, agents & bosses, contributions, merge right, my fork
+const cands = ref(null)        // skill folders: the improvement candidates ({candidates, canMerge, forks})
 const offer = ref(null)        // a plain folder's skills being asked about ({ask, skills}) — or {all: true} from the menu's 「스킬로 등록」
 const sharing2 = ref(false)
 const fileInput = ref(null)
@@ -153,7 +159,7 @@ async function load() {
     sources.value = f.settings?.champion ? await F.sources(props.slug).catch(() => []) : []
     if (pcBridge()?.list) refreshPcFolders()
     if (seatBridge()?.kept) pcKept.value = await seatBridge().kept(f.id).catch(() => [])
-    if (f.kind === 'skill') skill.value = await F.skillInfo(props.slug).catch(() => null)
+    if (f.kind === 'skill') [skill.value, cands.value] = await Promise.all([F.skillInfo(props.slug).catch(() => null), F.skillCandidates(props.slug).catch(() => null)])
     // (asked once per new SKILL.md; a band already open stays as it is — what was registered in it is said there)
     if (f.kind === 'managed' && !offer.value && can('editor')) {
       const o = await F.skillOffer(props.slug).catch(() => null)
@@ -230,8 +236,20 @@ async function removeSlot(s) {
 async function askAccess(s) {
   try { await F.requestRefAccess(props.slug, s.id); s.requested = true; say('원본 폴더의 주인에게 접근을 요청했어요') } catch (e) { say(e.message) }
 }
-// 「올리기 ▾」: 파일 올리기 · 참조 더하기
-const upMenu = ref(null)  // {x, y}
+// 「올리기 ▾」: 파일 올리기 · 폴더 올리기 · 참조 더하기 · 스킬 추가(skill: its three ways)
+const upMenu = ref(null)  // {x, y, skill}
+const adder = ref(null)
+// (one way of 「스킬 추가」: the menu closes and the system's window opens from this same click)
+function addSkill(way) { upMenu.value = null; adder.value?.[way]() }
+async function skillAdded(r) {
+  const first = Object.values(r.results || {}).find((x) => x.ok)?.out
+  if (!first) return
+  if (first.replaced) return router.push(`/folders/${first.slug}/v/${first.variation}`)
+  const text = `스킬로 등록했어요 — ${r.names.join(', ')}`
+  await router.push({ path: `/folders/${first.slug}`, state: { dropNote: text } })
+  // (this same screen kept for the skill folder: its own word, not the state's)
+  say(text)
+}
 function openUpMenu(e) {
   const b = e.currentTarget.getBoundingClientRect()
   upMenu.value = upMenu.value ? null : { x: Math.max(12, Math.min(window.innerWidth - 232, b.right - 220)), y: b.bottom + 6 }
@@ -480,10 +498,20 @@ async function importAll() {
   try { const out = await F.importBranches(props.slug, names); say(`변형 ${out.length}개를 가져왔어요 (저장소는 그대로예요)`); cand.value = await F.candidates(props.slug); load() } catch (e) { say(e.message) }
 }
 function merged(r) {
+  const chose = !!merging.value?.picks
   merging.value = null
   picked.value = []
   load()
-  if (r?.status === 'done') say('main 에 반영했어요')
+  if (r?.status === 'done') say(chose ? '고른 파일을 main 에 반영했어요 — 고르지 않은 파일은 후보로 남아요' : 'main 에 반영했어요')
+}
+// 「개선 후보」 opened from a notice (…?tab=candidates&c=<variation>) — the candidate it names is outlined
+const focusCand = computed(() => String(route.query.c || ''))
+watch(() => [route.query.tab, folder.value?.kind], ([t, k]) => { if (t === 'candidates' && k === 'skill') tab.value = 'candidates' }, { immediate: true })
+// 「메인으로 돌아가기」 · 「내 fork 다시 쓰기」 (my fork of this skill — the band)
+const forkBusy = ref(false)
+async function toggleFork() {
+  forkBusy.value = true
+  try { const r = await F.forkUse(props.slug, !skill.value.fork.use, skill.value.fork.id); skill.value = { ...skill.value, fork: { ...skill.value.fork, use: r.use } }; say(r.use ? '다음 실행부터 내 fork 를 써요' : '다음 실행부터 메인을 써요 — 내 fork 는 개선 후보로 남아요') } catch (e) { say(e.message) } finally { forkBusy.value = false }
 }
 const isSkill = computed(() => folder.value?.kind === 'skill')
 const canMerge = computed(() => (isSkill.value ? !!skill.value?.canMerge : can('editor')))
@@ -591,6 +619,7 @@ const ix = computed(() => folder.value?.index_state || {})
       <template v-if="can('editor') && folder.kind === 'managed'">
         <input ref="fileInput" class="pick" type="file" multiple tabindex="-1" aria-hidden="true" data-test="folder-file-input" @change="pickedFiles($event)" />
         <input ref="dirInput" class="pick" type="file" webkitdirectory multiple tabindex="-1" aria-hidden="true" data-test="folder-dir-input" @change="pickedDir($event)" />
+        <SkillAdd ref="adder" :button="false" @registered="skillAdded" @say="say" />
       </template>
       <div v-if="mine" class="pcbar glass" data-test="folder-pc-sync" :class="{ stop: stopped(mine.state) || mine.why }">
         <FIcon name="pc" :size="17" />
@@ -608,6 +637,12 @@ const ix = computed(() => folder.value?.index_state || {})
         <span class="sp" />
         <button class="dark-btn sm2" :disabled="sharing2" @click="shareSkill">{{ sharing2 ? '공유하는 중…' : '전사에 공유' }}</button>
         <button v-if="skill.askShare" class="tb press" @click="keepPrivate">나만 쓰기</button>
+      </div>
+      <div v-if="isSkill && skill?.fork" class="banner fork glass" data-test="fork-band">
+        <FIcon name="branch" :size="18" />
+        <span><b>{{ skill.fork.use ? '내 fork 사용 중' : '메인 사용 중' }}</b> <span>{{ skill.fork.behind ? `바뀐 파일 ${skill.fork.files}개 · 메인과 겹침` : `바뀐 파일 ${skill.fork.files}개` }}</span><small>{{ skill.fork.use ? '내 fork 는 나만 쓰는 이 스킬의 고친 판이에요(프로젝트의 「포크하기」와 달라요). 내 실행은 반영 전까지 내 fork 를 따라요.' : '내 fork 는 나만 쓰는 이 스킬의 고친 판이에요(프로젝트의 「포크하기」와 달라요). 내 fork 는 개선 후보로 남아 있어요.' }}</small></span>
+        <span class="sp" />
+        <button class="tb press" :disabled="forkBusy" data-test="fork-band-use" @click="toggleFork">{{ skill.fork.use ? '메인으로 돌아가기' : '내 fork 다시 쓰기' }}</button>
       </div>
       <!-- a plain folder with skills in it: 「스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?」 (or the menu's 「스킬로 등록」) -->
       <div v-if="offer && folder.kind === 'managed'" class="banner offerbar glass" data-test="folder-skill-offer">
@@ -628,6 +663,7 @@ const ix = computed(() => folder.value?.index_state || {})
               <button :class="{ on: tab === 'history' }" @click="tab = 'history'">이력</button>
               <button :class="{ on: tab === 'index' }" @click="tab = 'index'">색인</button>
               <button v-if="isSkill" :class="{ on: tab === 'skill' }" @click="tab = 'skill'">스킬</button>
+              <button v-if="isSkill" :class="{ on: tab === 'candidates' }" data-test="candidates-tab" @click="tab = 'candidates'">개선 후보<span v-if="cands?.candidates?.length" class="tc">{{ cands.candidates.length }}</span></button>
               <button v-if="champion || kit.length" :class="{ on: tab === 'kit' }" data-test="folder-kit-tab" @click="tab = 'kit'">에이전트 자산<span v-if="kit.length" class="tc">{{ kit.length }}</span></button>
             </div>
             <span class="ref"><FIcon name="branch" :size="14" /> {{ folder.default_branch }} · <code>{{ folder.history[0]?.short }}</code></span>
@@ -695,6 +731,10 @@ const ix = computed(() => folder.value?.index_state || {})
           </div>
 
           <KitTab v-else-if="tab === 'kit'" :kit="kit" :sources="sources" :owner="folder.role === 'owner'" :busy="syncing" @open="openKit" @source="onSource" />
+
+          <div v-else-if="tab === 'candidates'" class="idx scroll">
+            <SkillCandidates :slug="folder.slug" :data="cands" :focus="focusCand" @reload="load" @merge="(m) => (merging = m)" />
+          </div>
 
           <div v-else-if="tab === 'skill'" class="idx scroll">
             <dl class="sk">
@@ -786,7 +826,7 @@ const ix = computed(() => folder.value?.index_state || {})
         </section>
       </div>
 
-      <MergeSheet v-if="merging" :folder="folder" :ids="merging.ids" :integration="merging.integration" @close="merging = null; load()" @done="merged" />
+      <MergeSheet v-if="merging" :folder="folder" :ids="merging.ids" :picks="merging.picks" :integration="merging.integration" @close="merging = null; load()" @done="merged" />
       <ShareSheet v-if="sharing" :folder="folder" :pick="pickShare" @close="sharing = false; pickShare = ''; load()" />
       <SeatSheet v-if="choosing" :slug="folder.slug" :folder-name="folder.name" @close="choosing = false; load()" />
       <FolderDropSheet v-if="dropSheet" :scan="dropSheet.scan" :rules="dropSheet.rules" mode="into" :folder="folder" @close="dropSheet = null" @done="dropDone" />
@@ -794,9 +834,18 @@ const ix = computed(() => folder.value?.index_state || {})
       <!-- the menus: beside their button on a wide screen, a sheet from the bottom on a phone -->
       <div v-if="upMenu" class="mveil" @click.self="upMenu = null">
         <div class="pop glass" role="menu" :style="{ left: `${upMenu.x}px`, top: `${upMenu.y}px` }">
-          <button class="mi press" role="menuitem" data-test="folder-upload-files" @click="choose(fileInput)"><FIcon name="upload" :size="16" /> 파일 올리기</button>
-          <button v-if="canPickDir" class="mi press" role="menuitem" data-test="folder-upload-dir" @click="choose(dirInput)"><FIcon name="folder" :size="16" /> 폴더 올리기<small>폴더째 — 안의 파일을 경로 그대로</small></button>
-          <button class="mi press" role="menuitem" data-test="folder-add-ref" @click="upMenu = null; addingRef = true"><FIcon name="ref" :size="16" /> 참조 더하기<small>다른 폴더 · 파일을 가리키기만 해요</small></button>
+          <template v-if="!upMenu.skill">
+            <button class="mi press" role="menuitem" data-test="folder-upload-files" @click="choose(fileInput)"><FIcon name="upload" :size="16" /> 파일 올리기</button>
+            <button v-if="canPickDir" class="mi press" role="menuitem" data-test="folder-upload-dir" @click="choose(dirInput)"><FIcon name="folder" :size="16" /> 폴더 올리기<small>폴더째 — 안의 파일을 경로 그대로</small></button>
+            <button class="mi press" role="menuitem" data-test="folder-add-ref" @click="upMenu = null; addingRef = true"><FIcon name="ref" :size="16" /> 참조 더하기<small>다른 폴더 · 파일을 가리키기만 해요</small></button>
+            <button class="mi press" role="menuitem" data-test="folder-add-skill" @click="upMenu = { ...upMenu, skill: true }"><FIcon name="kit" :size="16" /> 스킬 추가<small>스킬 폴더 · ZIP 을 스킬로 등록해요(이 폴더에는 올라가지 않아요)</small></button>
+          </template>
+          <template v-else>
+            <div class="mh" data-test="folder-add-skill-head">스킬 추가<small>고른 스킬은 스킬 폴더가 돼요 — 이 폴더에 파일로도 두려면 「폴더 올리기」</small></div>
+            <button v-if="canPickDir" class="mi press" role="menuitem" data-test="folder-add-skill-folder" @click="addSkill('pickDir')"><FIcon name="folder" :size="16" /> 폴더 고르기<small>SKILL.md 가 있는 스킬 폴더(여러 스킬이 있는 .claude/skills 도)</small></button>
+            <button class="mi press" role="menuitem" data-test="folder-add-skill-zip" @click="addSkill('pickZip')"><FIcon name="kit" :size="16" /> ZIP 고르기<small>스킬 폴더를 묶은 ZIP — 이 화면에서 풀어 확인해요</small></button>
+            <button class="mi press" role="menuitem" data-test="folder-add-skill-chat" @click="addSkill('fromChat')"><FIcon name="chat" :size="16" /> 채팅으로 만들기<small>"○○ 스킬 만들어줘"라고 하면 초안을 만들어 드려요</small></button>
+          </template>
         </div>
       </div>
       <div v-if="more" class="mveil" @click.self="more = null">
@@ -854,6 +903,8 @@ h1 .kb { flex: none; align-items: center; line-height: 1; }
 .fic.folder { background: #e2a93b; } .fic.folder.linked { background: #4a5f9a; }
 .fic.hwp { background: #1f6fd1; } .fic.doc { background: #2b579a; } .fic.xls { background: #217346; } .fic.ppt { background: #c43e1c; } .fic.pdf { background: #d93025; } .fic.cad { background: #0b6f88; } .fic.vec { background: #c2570c; } .fic.img { background: #7b3fbf; } .fic.snd { background: #0f8a5f; } .fic.vid { background: #b0223c; } .fic.md { background: #3d4f6b; } .fic.code { background: #2d333b; }
 .banner.ask { border: 1px solid rgba(123 92 214 / .45); }
+.banner.fork { border: 1px solid rgba(123 92 214 / .45); }
+.banner.fork small { display: block; color: var(--text-secondary); font-size: 12.5px; margin-top: 2px; }
 .sm2 { height: 36px; padding: 0 16px; font-size: 13.5px; }
 .kb { display: inline-flex; vertical-align: middle; height: 24px; padding: 0 10px; border-radius: 12px; font-size: 12px; font-weight: 500; background: rgba(150 240 176 / .2); color: var(--color-success); letter-spacing: 0; }
 .kb.private { background: rgba(255 160 60 / .18); color: #e08a2c; }

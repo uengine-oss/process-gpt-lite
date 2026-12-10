@@ -195,11 +195,13 @@ async function attachments(files) {
 // a chat's agent turns are in lib/turns.js; an agent run that is not one (a skill on a schedule — lib/missions.js) is registered here
 // for as long as it runs, with the chat it reports to and the agent's conversation. Without a conversation, only when this person has
 // exactly one agent run under way; two or more cannot be told apart — refused rather than guessed (a background turn of another chat).
-const runs = new Map() // id → {id, userId, threadId, conv, agentConv}
+// (schedule: the scheduled task the run is for — {id, trigger, by?, aside?}: a browser task it asks for finds the schedule's sign-in permission
+// by it — lib/agentBrowser.js startTask)
+const runs = new Map() // id → {id, userId, threadId, conv, agentConv, schedule?}
 let runSeq = 0
-export async function asAgentRun({ userId, threadId, conv = null, agentConv = null }, fn) {
+export async function asAgentRun({ userId, threadId, conv = null, agentConv = null, schedule = null }, fn) {
   const id = `run-${++runSeq}`
-  runs.set(id, { id, userId, threadId, conv, agentConv })
+  runs.set(id, { id, userId, threadId, conv, agentConv, ...(schedule?.id ? { schedule } : {}) })
   try { return await fn() } finally { runs.delete(id) }
 }
 const ambiguous = () => fail(409, L('어느 대화의 작업인지 알 수 없어 보낼 메일 카드를 띄우지 않았어요. 사람에게 초안을 보여 주고 다시 요청하도록 안내해 주세요.',

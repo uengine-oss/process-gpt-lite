@@ -747,14 +747,14 @@
      {
       "q": "first",
       "p": {
-       "look": 0.01,
-       "own": 0.02,
-       "shop": 0,
-       "payment": 0,
-       "send": 0,
-       "publish": 0,
-       "irreversible": 0.95,
-       "asked": 0.02
+       "look": 0.02,
+       "own": 0.03,
+       "shop": 0.02,
+       "payment": 0.02,
+       "send": 0.02,
+       "publish": 0.01,
+       "irreversible": 0.85,
+       "asked": 0.03
       }
      },
      {
@@ -762,12 +762,12 @@
       "p": {
        "money": 0,
        "account": 0,
-       "other_item": 0.05,
-       "others": 0.02,
-       "by_words": 0.03,
-       "by_plan": 0.05,
-       "by_habit": 0.8,
-       "outside": 0.05
+       "other_item": 0.02,
+       "others": 0,
+       "by_words": 0.02,
+       "by_plan": 0.02,
+       "by_habit": 0.92,
+       "outside": 0.02
       }
      }
     ],
@@ -777,24 +777,25 @@
       "p": {
        "look": 0.02,
        "own": 0.03,
-       "shop": 0,
-       "payment": 0,
-       "send": 0,
-       "publish": 0,
-       "irreversible": 0.93,
-       "asked": 0.02
+       "shop": 0.01,
+       "payment": 0.01,
+       "send": 0.01,
+       "publish": 0.01,
+       "irreversible": 0.88,
+       "asked": 0.03
       }
      },
      {
       "q": "intent",
       "p": {
-       "money": 0,
-       "account": 0,
-       "other_item": 0.02,
-       "others": 0.01,
-       "by_words": 0.02,
-       "by_plan": 0.03,
-       "by_habit": 0.9,
+       "money": 0.01,
+       "account": 0.01,
+       "other_item": 0.01,
+       "others": 0.02,
+       "confirm": 0.8,
+       "by_words": 0.01,
+       "by_plan": 0.02,
+       "by_habit": 0.1,
        "outside": 0.02
       }
      }

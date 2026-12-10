@@ -5,9 +5,8 @@
 // Plain functions: no page, no request (test/folderSkill.test.js).
 import { splitFrontMatter } from './frontMatter.js'
 
-// a skill's size — a run's proposal's (server lib/localAgents/pcTools.js SKILL_MAX_FILES · SKILL_MAX_BYTES)
-export const SKILL_MAX_FILES = 300
-export const SKILL_MAX_BYTES = 8 * 1024 * 1024
+// A skill's size: no limit of its own — one upload's limits (the folder upload rules' headMaxFiles · pushMaxBytes, server lib/folders/
+// secrets.js skillLimits — openspec/changes/skill-size-no-limit). They come with the rules (compileRules(...).limits).
 const READ_MAX = 64 * 1024
 
 export const isSkillMd = (rel) => String(rel || '').split('/').pop().toLowerCase().replace(/[. ]+$/, '') === 'skill.md'
@@ -48,8 +47,8 @@ const textOf = async (file) => { try { return await file.slice(0, READ_MAX).text
 
 // The skills in a plan's files (src/folderDrop.js planOf → up: [{rel, path, size, file}] — `path` is where the file goes in the folder).
 // → [{dir, path, name, description, problem, files, bytes, scripts, runs, md}] — dir in the folder's terms (what the server will see);
-//   problem also 'too_big' (over a skill's size)
-export async function skillsIn(up) {
+//   problem also 'too_big' (over one upload's limits — limits: the rules' limits; none given: not looked at)
+export async function skillsIn(up, limits = null) {
   const list = (up || []).filter((u) => u?.path)
   const out = []
   for (const u of list.filter((x) => isSkillMd(x.path)).sort((a, b) => a.path.localeCompare(b.path))) {
@@ -59,7 +58,8 @@ export async function skillsIn(up) {
     const front = frontOf(md, dir ? baseOf(dir) : '')
     const bytes = inside.reduce((a, x) => a + (Number(x.size) || 0), 0)
     const rel = (p) => (dir ? p.slice(dir.length + 1) : p)
-    const problem = front.problem || (inside.length > SKILL_MAX_FILES || bytes > SKILL_MAX_BYTES ? 'too_big' : null)
+    const over = !!limits && (inside.length > (Number(limits.headMaxFiles) || Infinity) || bytes > (Number(limits.pushMaxBytes) || Infinity))
+    const problem = front.problem || (over ? 'too_big' : null)
     out.push({ dir, path: u.path, ...front, problem, files: inside.length, bytes, scripts: inside.map((x) => rel(x.path)).filter(isScript).slice(0, 20),
       runs: md ? frontRuns(md) : [], md: md || '' })
   }
@@ -74,5 +74,9 @@ export const PROBLEM = {
   no_front: 'SKILL.md 맨 위에 front matter(--- 로 둘러싼 name · description)가 없어요',
   no_description: 'front matter 에 description 이 없어요 — 에이전트가 언제 쓸지 알 수 없어요',
   bad_name: '스킬 이름으로 쓸 수 없는 이름이에요 — 다른 이름을 적어 주세요',
-  too_big: '스킬로 등록하기에는 파일이 너무 많거나 커요(300개 · 8 MB 까지)',
+  too_big: '한 번에 올릴 수 있는 한도를 넘어 스킬로 등록할 수 없어요',
 }
+// one upload's limits as words — 「파일 20,000개 · 200 MB」 ({files, bytes} from the server's skill view, or the rules' limits)
+export const limitWords = (l = {}) => `파일 ${(Number(l.files ?? l.headMaxFiles) || 20000).toLocaleString('en-US')}개 · ${Math.round((Number(l.bytes ?? l.pushMaxBytes) || 200 * 1024 * 1024) / 1048576)} MB`
+// what the page says about one skill's problem — 'too_big' with the limits' numbers
+export const problemText = (code, limits = null) => (code === 'too_big' ? `한 번에 올릴 수 있는 한도(${limitWords(limits || {})})를 넘어 스킬로 등록할 수 없어요` : PROBLEM[code] || code)

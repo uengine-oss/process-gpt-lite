@@ -8,7 +8,8 @@ import Avatar from './Avatar.vue'
 import { folders as F, whoOf } from '../../foldersApi.js'
 import { baseName, lineDiff } from './fileKind.js'
 
-const props = defineProps({ folder: Object, ids: Array, integration: Object })
+// picks: {variationId: [paths]} — a skill's candidates, only those files (「고른 파일 반영」 — server lib/folders/skillForks.js)
+const props = defineProps({ folder: Object, ids: Array, integration: Object, picks: Object })
 const emit = defineEmits(['close', 'done'])
 const byId = (id) => props.folder.variations.find((v) => v.id === id)
 const order = ref([...(props.ids || [])])
@@ -46,7 +47,7 @@ async function act(fn) {
   working.value = true; err.value = ''
   try { await after(await fn()) } catch (e) { err.value = e.message } finally { working.value = false }
 }
-const start = () => act(() => F.merge(props.folder.slug, order.value, policy.value))
+const start = () => act(() => F.merge(props.folder.slug, order.value, policy.value, props.picks || null))
 const choose = () => act(() => F.mergeChoose(props.folder.slug, run.value.id, choice.value))
 const agent = () => act(() => F.mergeAgent(props.folder.slug, run.value.id))
 async function abort() {
@@ -83,7 +84,7 @@ const conflictVar = computed(() => sides.value[0]?.variation)
             <li v-for="(v, i) in vars" :key="v.id">
               <span class="n">{{ i + 1 }}</span>
               <Avatar :who="whoOf({ id: v.holder_id, name: v.holder_name, type: v.holder_type })" :size="26" />
-              <span class="vm"><b>{{ v.title }}</b><small>{{ v.branch }}</small></span>
+              <span class="vm"><b>{{ v.title }}</b><small v-if="picks?.[v.id]" data-test="merge-picks">고른 파일 {{ picks[v.id].length }}개: {{ picks[v.id].join(', ') }}</small><small v-else>{{ v.branch }}</small></span>
               <button class="ic press" :disabled="i === 0" title="위로" @click="move(i, -1)"><Icon name="up" :size="15" /></button>
               <button class="ic press" :disabled="i === vars.length - 1" title="아래로" @click="move(i, 1)"><Icon name="up" :size="15" style="rotate: 180deg" /></button>
             </li>
@@ -125,7 +126,8 @@ const conflictVar = computed(() => sides.value[0]?.variation)
 
           <div v-if="phase === 'done'" class="done">
             <div class="big"><Icon name="check" :size="22" /> main 에 반영했어요</div>
-            <p>새 기준 <code>{{ String(run.result_commit || '').slice(0, 7) }}</code> · 변형 {{ run.variation_ids.length }}개가 '반영됨' 이 됐어요. 색인과 문서 카드도 새로 만들어요.</p>
+            <p v-if="picks">새 기준 <code>{{ String(run.result_commit || '').slice(0, 7) }}</code> · 고른 파일만 들어갔어요. 고르지 않은 파일은 개선 후보로 남아요.</p>
+            <p v-else>새 기준 <code>{{ String(run.result_commit || '').slice(0, 7) }}</code> · 변형 {{ run.variation_ids.length }}개가 '반영됨' 이 됐어요. 색인과 문서 카드도 새로 만들어요.</p>
             <div v-if="siblings.length" class="sib">
               <div class="sec">같이 돌린 갈래 중 고르지 않은 것</div>
               <label v-for="v in siblings" :key="v.id"><input v-model="drop" type="checkbox" :value="v.id" /> {{ v.title }} <small>— 버림으로 표시해요</small></label>

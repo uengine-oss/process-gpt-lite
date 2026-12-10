@@ -3,6 +3,7 @@ import { api, auth, freshToken, htmlPage } from './api.js'
 import { BASE } from './base.js'
 import { nameOf } from './people.js'
 import { batchBody } from './folderDrop.js'
+import { limitWords } from './skillFind.js'
 
 async function call(path, opts) {
   const r = await api(path, { ...opts, raw: true })
@@ -15,6 +16,10 @@ async function call(path, opts) {
 }
 const enc = encodeURIComponent
 let rulesOnce = null
+// a skill's registration is one of the person's heavy requests (server routes/folders.js takeSlot): while their others go, 429 busy — it
+// waits its turn and goes again (as a folder's upload does), a few minutes at most
+const SKILL_WAITS = 90
+const turn = () => new Promise((ok) => setTimeout(ok, 2000))
 
 export const folders = {
   list: () => call('/folders'),
@@ -77,7 +82,8 @@ export const folders = {
   commit: (slug, vid, body = {}) => call(`/folders/${enc(slug)}/variations/${vid}/commit`, { method: 'POST', body }),
   discard: (slug, vid) => call(`/folders/${enc(slug)}/variations/${vid}/discard`, { method: 'POST' }),
   handover: (slug, vid, body) => call(`/folders/${enc(slug)}/variations/${vid}/handover`, { method: 'POST', body }),
-  merge: (slug, ids, policy) => call(`/folders/${enc(slug)}/merge`, { method: 'POST', body: { ids, policy } }),
+  // picks: {variationId: [paths]} — a skill's candidates, some of their files only (「고른 파일 반영」, server lib/folders/skillForks.js)
+  merge: (slug, ids, policy, picks = null) => call(`/folders/${enc(slug)}/merge`, { method: 'POST', body: { ids, policy, ...(picks ? { picks } : {}) } }),
   mergeSides: (slug, iid, path) => call(`/folders/${enc(slug)}/merge/${iid}/sides?path=${enc(path)}`),
   mergeChoose: (slug, iid, choices) => call(`/folders/${enc(slug)}/merge/${iid}/choose`, { method: 'POST', body: { choices } }),
   mergeAgent: (slug, iid) => call(`/folders/${enc(slug)}/merge/${iid}/agent`, { method: 'POST' }),
@@ -110,28 +116,47 @@ export const folders = {
   // preview's own choice (those are registered by the page right after they go up — not asked about)
   skillOffer: (slug, all = false) => call(`/folders/${enc(slug)}/skill-offer${all ? '?all=1' : ''}`),
   skillOfferDeps: (slug, dir) => call(`/folders/${enc(slug)}/skill-offer/deps`, { method: 'POST', body: { dir } }),
-  skillOfferRegister: (slug, body) => call(`/folders/${enc(slug)}/skill-offer/register`, { method: 'POST', body }),
+  async skillOfferRegister(slug, body) {
+    for (let wait = 0; ; wait++) {
+      try { return await call(`/folders/${enc(slug)}/skill-offer/register`, { method: 'POST', body }) } catch (e) { if (e.status !== 429 || wait >= SKILL_WAITS) throw e }
+      await turn()
+    }
+  },
   skillOfferDismiss: (slug, never = false) => call(`/folders/${enc(slug)}/skill-offer/dismiss`, { method: 'POST', body: { never } }),
   skillOfferExpect: (slug, dirs) => call(`/folders/${enc(slug)}/skill-offer/expect`, { method: 'POST', body: { dirs } }),
   // a skill's SKILL.md read before 「등록」: the other skills it calls ({md, name, here}) → {state, calls: [{name, why, state, where}]}
   skillDeps: (body) => call('/folders/skills/deps', { method: 'POST', body }),
-  // a skill's files from this computer — a folder or a ZIP opened in the page — in one request (meta {name, share, replace, needs})
-  async skillImport(files, meta) {
-    let r
-    try {
-      r = await fetch(`${BASE}/api/folders/skills/import`, { method: 'POST', body: batchBody(files, meta),
-        headers: { 'Content-Type': 'application/x-pgl-batch', Authorization: `Bearer ${await freshToken()}` } })
-    } catch {
-      throw new Error('서버가 이 요청을 받지 않고 연결을 끊었어요 — 스킬은 파일 300개 · 8 MB 까지예요.')
+  // a skill's files from this computer — a folder or a ZIP opened in the page — in one request (meta {name, share, replace, needs}), within
+  // one upload's limits (limits: the rules' — said when the connection is cut before an answer, a front proxy refusing the body)
+  async skillImport(files, meta, { limits = null } = {}) {
+    for (let wait = 0; ; wait++) {
+      let r
+      try {
+        r = await fetch(`${BASE}/api/folders/skills/import`, { method: 'POST', body: batchBody(files, meta),
+          headers: { 'Content-Type': 'application/x-pgl-batch', Authorization: `Bearer ${await freshToken()}` } })
+      } catch {
+        throw new Error(`서버가 이 요청을 받지 않고 연결을 끊었어요 — 한 번에 올릴 수 있는 한도(${limitWords(limits || {})})를 넘었는지 확인해 주세요.`)
+      }
+      const j = await r.json().catch(() => ({}))
+      if (r.status === 429 && j.code === 'busy' && wait < SKILL_WAITS) { await turn(); continue }
+      if (!r.ok) throw Object.assign(new Error(j.error || '스킬을 등록하지 못했어요.'), { status: r.status, code: j.code, canReplace: j.canReplace, paths: j.paths })
+      return j
     }
-    const j = await r.json().catch(() => ({}))
-    if (!r.ok) throw Object.assign(new Error(j.error || '스킬을 등록하지 못했어요.'), { status: r.status, code: j.code, canReplace: j.canReplace, paths: j.paths })
-    return j
   },
   setBoss: (agentId, owner) => call(`/folders/agents/${enc(agentId)}/boss`, { method: 'POST', body: owner ? { owner } : {} }),
   requestMerge: (slug, vid) => call(`/folders/${enc(slug)}/variations/${vid}/request`, { method: 'POST' }),
   review: (slug, vid) => call(`/folders/${enc(slug)}/variations/${vid}/review`),
   verify: (slug, vid) => call(`/folders/${enc(slug)}/variations/${vid}/verify`, { method: 'POST' }),
+  // 스킬의 「내 fork」 · 개선 후보 · 결과물 (server lib/folders/skillForks.js — change skill-fork-lifecycle)
+  skillCandidates: (slug) => call(`/folders/${enc(slug)}/skill/candidates`),
+  forkUse: (slug, use, variation = null) => call(`/folders/${enc(slug)}/skill/fork/use`, { method: 'POST', body: { use, ...(variation ? { variation } : {}) } }),
+  outputs: (slug, vid) => call(`/folders/${enc(slug)}/skill/candidates/${vid}/outputs`),
+  outputFile: (slug, vid, mid) => call(`/folders/${enc(slug)}/skill/candidates/${vid}/outputs/files/${mid}`),
+  shareOutputs: (slug, vid, shared) => call(`/folders/${enc(slug)}/skill/candidates/${vid}/outputs/share`, { method: 'POST', body: { shared } }),
+  askOutputs: (slug, vid) => call(`/folders/${enc(slug)}/skill/candidates/${vid}/outputs/ask`, { method: 'POST' }),
+  declineOutputs: (slug, vid) => call(`/folders/${enc(slug)}/skill/candidates/${vid}/outputs/decline`, { method: 'POST' }),
+  // 「'<스킬>' 스킬의 내 fork 에 담을까요?」 — answer 'yes' (담기) · 'no' (아니요)
+  forkAsk: (mid, answer) => call(`/folders/skills/fork-ask/${mid}`, { method: 'POST', body: { answer } }),
   // IeumOffice / ArtCraft load from storage: a published copy of this version
   publish: async (slug, path, ref = 'main') => (await call(`/folders/${enc(slug)}/publish`, { method: 'POST', body: { path, ref } })).url,
   // the same, with the version's blob sha and whether this person may edit it in place (main, editor role)

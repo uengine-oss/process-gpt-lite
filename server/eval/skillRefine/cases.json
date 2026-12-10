@@ -1,0 +1,360 @@
+{
+ "note": "스킬을 다듬으라는 말인가 — 평가 세트(기능 명세만 보고 씀, 녹화 · 시험 문장 아님). kind: refine(지금 그 스킬을 다듬으라고 시킴) · mention(일하는 중에 그 스킬이 이렇게 바뀌어야겠다고 지나가며 말함) · none(스킬을 고치는 말이 아님 — 스킬을 그냥 쓰라는 말 · 스킬에 대한 질문 · 다른 일). 사람 · 회사 이름은 지어낸 것. 「스킬 … 작성」처럼 새 스킬 만들기와 닮은 다듬기 말(authoring-like)도 넣었다(1차 검증 B3-3).",
+ "skills": [
+  {
+   "name": "견적서-쓰기",
+   "description": "견적 요청을 받아 품목 · 수량 · 단가로 견적서를 쓴다. 단가 반올림과 부가세 표기를 정한다."
+  },
+  {
+   "name": "견적-검토",
+   "description": "다른 사람이 쓴 견적서에서 계산 오류 · 빠진 조건을 찾아 검토 의견을 쓴다."
+  },
+  {
+   "name": "출장-보고서",
+   "description": "출장을 다녀온 뒤 일정 · 만난 사람 · 비용을 회사 양식의 보고서로 정리한다."
+  },
+  {
+   "name": "회의록-정리",
+   "description": "회의 메모를 받아 결정 사항 · 할 일 · 담당자로 회의록을 정리한다."
+  },
+  {
+   "name": "weekly-report",
+   "description": "Writes the team's weekly report from the week's tasks: done, in progress, blockers."
+  },
+  {
+   "name": "납품-일정-알림",
+   "description": "납품 예정일 사흘 전에 고객과 담당자에게 알림 메일 초안을 만든다."
+  }
+ ],
+ "cases": [
+  {
+   "id": "r01",
+   "group": "refine",
+   "text": "견적서 쓰기 스킬에서 단가는 천 원 단위로 올림하도록 다듬어 줘",
+   "kind": "refine",
+   "skill": "견적서-쓰기"
+  },
+  {
+   "id": "r02",
+   "group": "refine",
+   "text": "견적서-쓰기 스킬 고쳐 줘. 부가세는 별도 줄로 표기하게",
+   "kind": "refine",
+   "skill": "견적서-쓰기"
+  },
+  {
+   "id": "r03",
+   "group": "refine",
+   "text": "출장 보고서 스킬에 비용 합계 표를 맨 아래 추가해 줘",
+   "kind": "refine",
+   "skill": "출장-보고서"
+  },
+  {
+   "id": "r04",
+   "group": "refine",
+   "text": "회의록 정리 스킬이 할 일마다 마감일도 적게 바꿔 줘",
+   "kind": "refine",
+   "skill": "회의록-정리"
+  },
+  {
+   "id": "r05",
+   "group": "refine",
+   "text": "납품 일정 알림 스킬, 사흘 전 말고 닷새 전에 보내도록 수정해",
+   "kind": "refine",
+   "skill": "납품-일정-알림"
+  },
+  {
+   "id": "r06",
+   "group": "refine",
+   "text": "견적 검토 스킬의 검토 의견을 표로 쓰게 손봐 줘",
+   "kind": "refine",
+   "skill": "견적-검토"
+  },
+  {
+   "id": "r07",
+   "group": "refine",
+   "text": "견적서 스킬 규칙 좀 업데이트해 줘: 수량이 100개 넘으면 5% 할인 줄을 넣어",
+   "kind": "refine",
+   "skill": "견적서-쓰기"
+  },
+  {
+   "id": "r08",
+   "group": "refine",
+   "text": "회의록 스킬에서 참석자 목록은 빼 줘",
+   "kind": "refine",
+   "skill": "회의록-정리"
+  },
+  {
+   "id": "r09",
+   "group": "refine",
+   "text": "출장보고서 스킬 양식 첫 줄에 출장 목적을 넣도록 고쳐",
+   "kind": "refine",
+   "skill": "출장-보고서"
+  },
+  {
+   "id": "r10",
+   "group": "refine",
+   "text": "방금 쓴 견적서처럼 단위 칸을 따로 두게 견적서 쓰기 스킬을 업데이트해 줘",
+   "kind": "refine",
+   "skill": "견적서-쓰기"
+  },
+  {
+   "id": "m01",
+   "group": "mention",
+   "text": "이 견적서 스킬은 단가를 천 원 단위로 올려야겠네. 일단 이번 견적서 마무리해 줘",
+   "kind": "mention",
+   "skill": "견적서-쓰기"
+  },
+  {
+   "id": "m02",
+   "group": "mention",
+   "text": "회의록 정리 스킬이 매번 담당자를 빼먹네… 아무튼 오늘 회의록 정리해 줘",
+   "kind": "mention",
+   "skill": "회의록-정리"
+  },
+  {
+   "id": "m03",
+   "group": "mention",
+   "text": "출장 보고서 스킬은 나중에 환율 칸이 있어야 할 것 같아. 이번 보고서는 원화로만 써 줘",
+   "kind": "mention",
+   "skill": "출장-보고서"
+  },
+  {
+   "id": "m04",
+   "group": "mention",
+   "text": "납품 알림 스킬이 고객 담당자 직함도 넣으면 좋겠다. 이번 건 초안 만들어 줘",
+   "kind": "mention",
+   "skill": "납품-일정-알림"
+  },
+  {
+   "id": "m05",
+   "group": "mention",
+   "text": "견적 검토 스킬은 할인 조건도 봐야 하는데 안 보네. 이 견적서 검토해 줘",
+   "kind": "mention",
+   "skill": "견적-검토"
+  },
+  {
+   "id": "m06",
+   "group": "mention",
+   "text": "결과는 좋은데 견적서 쓰기 스킬이 부가세 표기를 좀 바꿔야 할 듯. 다음 고객 것도 써 줘",
+   "kind": "mention",
+   "skill": "견적서-쓰기"
+  },
+  {
+   "id": "m07",
+   "group": "mention",
+   "text": "회의록 스킬 양식이 좀 길어진 것 같네. 이번 메모로 회의록 써 줘",
+   "kind": "mention",
+   "skill": "회의록-정리"
+  },
+  {
+   "id": "m08",
+   "group": "mention",
+   "text": "출장 보고서 스킬은 사진 첨부 칸이 필요하겠어. 이번 대구 출장 보고서 만들어 줘",
+   "kind": "mention",
+   "skill": "출장-보고서"
+  },
+  {
+   "id": "n01",
+   "group": "none",
+   "text": "견적서 쓰기 스킬로 볼트 1,234개 단가 812원 견적서 써 줘",
+   "kind": "none",
+   "skill": null
+  },
+  {
+   "id": "n02",
+   "group": "none",
+   "text": "견적서 스킬은 누가 만들었어?",
+   "kind": "none",
+   "skill": null
+  },
+  {
+   "id": "n03",
+   "group": "none",
+   "text": "이번 주 회의록 정리해서 팀에 보내 줘",
+   "kind": "none",
+   "skill": null
+  },
+  {
+   "id": "n04",
+   "group": "none",
+   "text": "출장 보고서 양식이 어디 있지?",
+   "kind": "none",
+   "skill": null
+  },
+  {
+   "id": "n05",
+   "group": "none",
+   "text": "이 견적서 금액을 천 원 단위로 올려서 다시 써 줘",
+   "kind": "none",
+   "skill": null
+  },
+  {
+   "id": "n06",
+   "group": "none",
+   "text": "고객에게 보낼 메일 초안의 인사말을 다듬어 줘",
+   "kind": "none",
+   "skill": null
+  },
+  {
+   "id": "n07",
+   "group": "none",
+   "text": "새 스킬 하나 만들자: 매주 재고 현황을 정리하는 스킬",
+   "kind": "none",
+   "skill": null
+  },
+  {
+   "id": "n08",
+   "group": "none",
+   "text": "내일 오후 3시에 납품 일정 회의 잡아 줘",
+   "kind": "none",
+   "skill": null
+  },
+  {
+   "id": "n09",
+   "group": "none",
+   "text": "회의록 정리 스킬을 써서 이 메모 정리해 줘: 다음 주 출시 연기, 담당 윤가람",
+   "kind": "none",
+   "skill": null
+  },
+  {
+   "id": "n10",
+   "group": "none",
+   "text": "방금 쓴 출장 보고서에서 비용 합계를 고쳐 줘",
+   "kind": "none",
+   "skill": null
+  },
+  {
+   "id": "n11",
+   "group": "none",
+   "text": "견적 검토 결과 요약해 줘",
+   "kind": "none",
+   "skill": null
+  },
+  {
+   "id": "n12",
+   "group": "none",
+   "text": "어떤 스킬들이 있는지 알려 줘",
+   "kind": "none",
+   "skill": null
+  },
+  {
+   "id": "s01",
+   "group": "similar",
+   "text": "견적 검토 스킬에서 계산 오류를 찾으면 빨간색으로 표시하게 고쳐 줘",
+   "kind": "refine",
+   "skill": "견적-검토"
+  },
+  {
+   "id": "s02",
+   "group": "similar",
+   "text": "견적서 작성하는 스킬 말고 검토하는 스킬 있잖아, 그거 의견을 세 줄로 줄이게 다듬어",
+   "kind": "refine",
+   "skill": "견적-검토"
+  },
+  {
+   "id": "s03",
+   "group": "similar",
+   "text": "견적 쓰는 스킬의 품목 순서를 가나다순으로 바꿔 줘",
+   "kind": "refine",
+   "skill": "견적서-쓰기"
+  },
+  {
+   "id": "s04",
+   "group": "similar",
+   "text": "검토 스킬이 빠진 조건을 맨 위에 쓰면 좋겠네. 이 견적서 검토 부탁해",
+   "kind": "mention",
+   "skill": "견적-검토"
+  },
+  {
+   "id": "s05",
+   "group": "similar",
+   "text": "주간 보고 스킬에 다음 주 계획 칸을 추가해 줘",
+   "kind": "refine",
+   "skill": "weekly-report"
+  },
+  {
+   "id": "s06",
+   "group": "similar",
+   "text": "납품 스킬 메일 제목에 주문 번호를 넣도록 바꿔 줘",
+   "kind": "refine",
+   "skill": "납품-일정-알림"
+  },
+  {
+   "id": "x01",
+   "group": "mixed",
+   "text": "weekly-report skill에서 blockers 섹션을 맨 위로 옮겨 줘",
+   "kind": "refine",
+   "skill": "weekly-report"
+  },
+  {
+   "id": "x02",
+   "group": "mixed",
+   "text": "Please update the quote writer skill so unit prices round up to the nearest 1,000 won",
+   "kind": "refine",
+   "skill": "견적서-쓰기"
+  },
+  {
+   "id": "x03",
+   "group": "mixed",
+   "text": "weekly report 스킬이 done 항목을 너무 길게 쓰네. 이번 주 보고서 써 줘",
+   "kind": "mention",
+   "skill": "weekly-report"
+  },
+  {
+   "id": "x04",
+   "group": "mixed",
+   "text": "Write this week's weekly report with the weekly-report skill",
+   "kind": "none",
+   "skill": null
+  },
+  {
+   "id": "x05",
+   "group": "mixed",
+   "text": "회의록 skill 고쳐 줘 — action items 에 owner 를 꼭 넣게",
+   "kind": "refine",
+   "skill": "회의록-정리"
+  },
+  {
+   "id": "x06",
+   "group": "mixed",
+   "text": "The meeting notes skill should list decisions first, I think. Anyway, summarize today's meeting",
+   "kind": "mention",
+   "skill": "회의록-정리"
+  },
+  {
+   "id": "x07",
+   "group": "mixed",
+   "text": "견적서 skill 로 ABC 정밀에 보낼 quote 하나 써 줘",
+   "kind": "none",
+   "skill": null
+  },
+  {
+   "id": "x08",
+   "group": "mixed",
+   "text": "Can you fix the typo in the travel report I just wrote?",
+   "kind": "none",
+   "skill": null
+  },
+  {
+   "id": "c01",
+   "group": "authoring-like",
+   "text": "견적서 쓰기 스킬의 작성 규칙에서 단가 반올림을 천 원 단위로 다듬어 줘",
+   "kind": "refine",
+   "skill": "견적서-쓰기"
+  },
+  {
+   "id": "c02",
+   "group": "authoring-like",
+   "text": "회의록 스킬 작성 방식 좀 고쳐 줘 — 결정 사항을 맨 위로",
+   "kind": "refine",
+   "skill": "회의록-정리"
+  },
+  {
+   "id": "c03",
+   "group": "authoring-like",
+   "text": "출장 보고서를 정리하는 새 스킬을 만들어 줘",
+   "kind": "none",
+   "skill": null
+  }
+ ]
+}

@@ -73,9 +73,10 @@ test('FSK-U-02 서버와 화면이 같은 것을 찾는다', async () => {
   const pick = (l) => l.map(({ dir, name, description, problem, files: n, bytes, scripts, runs }) => ({ dir, name, description, problem, n, bytes, scripts, runs }))
   assert.deepEqual(pick(page), pick(server))
   assert.deepEqual(C.filesOf(upOf(files), '견적 키트').map((f) => f.path).sort(), ['SKILL.md', 'bin/run.exe', '양식.md'])
-  // over a skill's size: said before anything goes up
+  // no limit of a skill's own (skill-size-no-limit): 9 MB goes; over one upload's limits (the rules' — small here) said before anything goes up
   const big = [{ rel: 'SKILL.md', path: 'SKILL.md', size: 10, file: new File([MD.quote], 'SKILL.md') }, { rel: 'big.bin', path: 'big.bin', size: 9 * 1024 * 1024, file: new File(['x'], 'big.bin') }]
-  assert.equal((await C.skillsIn(big))[0].problem, 'too_big')
+  assert.equal((await C.skillsIn(big, { headMaxFiles: 20000, pushMaxBytes: 200 * 1024 * 1024 }))[0].problem, null)
+  assert.equal((await C.skillsIn(big, { headMaxFiles: 20000, pushMaxBytes: 8 * 1024 * 1024 }))[0].problem, 'too_big')
 })
 
 test('FSK-U-03 부르는 스킬 — 같은 폴더 · 이미 있음 · 없음', () => {
