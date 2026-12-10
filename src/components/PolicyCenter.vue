@@ -27,7 +27,7 @@ const time = (t) => new Date(t).toLocaleTimeString(loc, { hour: 'numeric', minut
 const DEC = { allow: '허용', allow_audit: '기록', require_approval: '승인 필요', deny: '차단' }
 const DEC_HINT = { allow: '바로 실행해요', allow_audit: '실행하고 감사 기록에 남겨요 · 되돌리기 창', require_approval: '승인자가 승인하면 실행해요', deny: '실행하지 않아요' }
 const CATS = [['privacy', '개인정보'], ['security', '보안'], ['authority', '권한·결재'], ['legal', '법무·계약'], ['audit', '기록·감사'], ['quality', '품질·운영'], ['cost', '비용'], ['ethics', '윤리']]
-const KINDS = { 'mail.send': '메일 보내기', 'browser.payment': '결제 (브라우저 에이전트)', 'purchase.approve': '구매 승인', 'purchase.order': '발주', 'release.deploy': '배포', 'data.export': '데이터 반출', 'data.delete': '데이터 삭제', 'context.access': '팀원 맥락 참고', 'browser.approval': '브라우저 작업 승인' }
+const KINDS = { 'mail.send': '메일 보내기', 'browser.payment': '결제 (브라우저 에이전트)', 'purchase.approve': '구매 승인', 'purchase.order': '발주', 'release.deploy': '배포', 'data.export': '데이터 반출', 'data.delete': '데이터 삭제', 'context.access': '팀원 맥락 참고', 'context.away_reply': '자리 비움 대신 답', 'browser.approval': '브라우저 작업 승인' }
 const kindName = (k) => KINDS[k] || k
 const PII_KIND = { resident_id: '주민등록번호', mobile: '휴대전화', email: '메일 주소', bank_account: '계좌번호' }
 const FACT = {
