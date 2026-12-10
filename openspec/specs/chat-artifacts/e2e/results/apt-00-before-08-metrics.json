@@ -1,0 +1,66 @@
+{
+  "files": {
+    "top": 156,
+    "bottom": 586,
+    "left": 558,
+    "right": 978,
+    "width": 420,
+    "height": 430,
+    "tiles": 12,
+    "inside": 4,
+    "cols": 4,
+    "scrolls": true,
+    "scrollH": 573,
+    "clientH": 430,
+    "maxH": "430.08px",
+    "cap": {
+      "top": 363,
+      "bottom": 389
+    },
+    "share": {
+      "x": 929.75,
+      "y": 382.90625
+    },
+    "tall": false,
+    "z": "8",
+    "viewH": 768,
+    "viewW": 1024,
+    "dataCols": null
+  },
+  "plan": {
+    "top": 125,
+    "height": 461,
+    "width": 420,
+    "bodyScrolls": true,
+    "backIn": true,
+    "editIn": true
+  },
+  "again": {
+    "top": 156,
+    "bottom": 586,
+    "left": 558,
+    "right": 978,
+    "width": 420,
+    "height": 430,
+    "tiles": 12,
+    "inside": 8,
+    "cols": 4,
+    "scrolls": true,
+    "scrollH": 456,
+    "clientH": 430,
+    "maxH": "430.08px",
+    "cap": {
+      "top": 246,
+      "bottom": 272
+    },
+    "share": {
+      "x": 929.75,
+      "y": 265.515625
+    },
+    "tall": false,
+    "z": "8",
+    "viewH": 768,
+    "viewW": 1024,
+    "dataCols": null
+  }
+}

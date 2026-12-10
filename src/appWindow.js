@@ -111,6 +111,21 @@ export function rowOf(d) {
   return { seg: [seg.left, seg.right + hidden], home: home?.width || 48, group: group.width }
 }
 
+// The window's own buttons over the page's top — the desktop app (html.pgl-desktop, its preload) and the installed app with Chrome's title
+// bar hidden (html.pgl-wco, watchWindowControls below) — as they are marked: {left, right, height} in CSS px, how far in from each side
+// they reach and how tall the title area is (the desktop app gives no height: its strip's, TITLE_H — src/styles/desktop.css), or null (a
+// browser tab, a phone, a window whose page starts below them — pgl-wco-stack: both sides 0). The open pile's box keeps under them where it
+// reaches across them (src/artifactScope.js boxFit — change artifact-popup-taller: 「모두 공유」 was not to end up under the ✕).
+export const TITLE_H = 40
+export function windowButtons(el) {
+  const cl = el?.classList
+  if (!cl?.contains || !(cl.contains('pgl-desktop') || cl.contains('pgl-wco'))) return null
+  const px = (k) => { const v = parseFloat(el.style?.getPropertyValue?.(k)); return Number.isFinite(v) && v > 0 ? v : 0 }
+  const left = px('--pgl-tb-left'), right = px('--pgl-tb-right')
+  if (!left && !right) return null
+  return { left, right, height: px('--pgl-tb-h') || TITLE_H }
+}
+
 // Window Controls Overlay: marks <html> while the installed app's title bar is hidden. Returns stop().
 export function watchWindowControls(w = globalThis.window) {
   const wco = w?.navigator?.windowControlsOverlay

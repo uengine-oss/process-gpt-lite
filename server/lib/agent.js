@@ -14,7 +14,7 @@ import * as AB from './agentBrowser.js'
 import * as WE from './webEvidence.js'
 import { createSchedule, nextRun, cronAfter, dueAt, listSchedules } from './scheduler.js'
 import { createMission, createProcessSchedule, listSkills, workspaceHostPath, runMission } from './missions.js'
-import { wantsRunNow, telegramIntent, pickSchedule, recentScheduleIds, channelsOf } from './scheduleIntent.js'
+import { telegramIntent, pickSchedule, recentScheduleIds, channelsOf } from './scheduleIntent.js'
 import { createTrail } from './workTrail.js'
 import { marketHint, stripInventedCodes } from './marketHint.js'
 import { summarizeSkill, listFolder } from './skills.js'
@@ -161,7 +161,7 @@ const ROUTER_TOOLS = [
     type: 'function',
     function: {
       name: 'run_schedule_now',
-      description: 'Run one of the user\'s existing scheduled tasks (listed in the system message) right now, once, to try it: "지금 한 번 실행해 봐", "곧바로 돌려 봐", "테스트로 실행해 줘". Never make a new schedule for this.',
+      description: 'Run one of the user\'s existing scheduled tasks (listed in the system message) right now, once, to try it: "지금 한 번 실행해 봐", "곧바로 돌려 봐", "테스트로 실행해 줘". Never make a new schedule for this. Only for a scheduled task — the one the message names, or the one this conversation just set up or ran. Not when the message asks to run something else it names (a script, code, a file, a program, a process, a skill, a command): that is not a scheduled task.',
       parameters: { type: 'object', properties: { schedule: { type: 'string', description: 'the id or exact name of the scheduled task' }, ack: { type: 'string', description: '해요체 한 문장' } }, required: ['schedule', 'ack'] },
     },
   },
@@ -1197,14 +1197,9 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     if (msg && !msg.content?.stopped && msg.content?.text !== EMPTY_TEXT && msg.content?.text !== EMPTY_TEXT_EN && !/오류|실패|\(error:/i.test(msg.content?.text || '')) await askShareAfterUse(user, threadId, ownSkill.name).catch(() => {})
     return msg
   }
-  // A task already on a schedule, asked to run now ("곧바로 하나 정도 한번 실행해 봐"): that task runs once,
-  // now — not a new schedule a minute later (2026-11-21 phone review). It has to be named or be the one
-  // this conversation just set up or ran; otherwise the words may be about a process and go on as before.
-  if (!files.length && wantsRunNow(text) && !generationPending(threadId)) {
-    // (the last exchange only: an hourly task's own run lines further up are not "the one we were talking about")
-    const s = pickSchedule(await listSchedules(userId), text, recentScheduleIds((await history(threadId, 6)).slice(-5)), { only: false })
-    if (s) { noAgentTurn(); return runScheduleNowTurn({ userId, threadId, s, onDelta }) }
-  }
+  // (A task already on a schedule asked to run now — 「곧바로 하나 정도 한번 실행해 봐」, 2026-11-21 phone review — is the router model's
+  // run_schedule_now. The word rule that caught it here first (scheduleIntent.js wantsRunNow, a regular expression) is gone: it read the
+  // person's words by a word list, and the run it started was one nobody watched — 「지금 실행해 봐」 then only read. 2026-12-10 D-1210-01)
   // Telegram: a task's alerts there too ("급등락이 감지되면 내 텔레그램 봇으로 알려줘"), an answer sent
   // there, or connecting the bot — handled here, the agent has no Telegram tool
   const tg = !files.length ? telegramIntent(text) : null
@@ -1353,7 +1348,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
         || pickSchedule(list, `${args.schedule || ''} ${text}`, recentScheduleIds(await history(threadId, 16)))
       if (!s) { await addMessage(userId, threadId, 'agent', 'text', { text: L('어느 예약 작업인지 찾지 못했어요. 작업 이름을 알려 주세요.', "I couldn't tell which scheduled task you mean. Tell me its name.") }); break }
       // (the router model read the person's typed words as 「run that one now」: that run is the person's own — spec agent-browser 「사람이 있을
-      // 때만 …」. The word-rule shortcut above — wantsRunNow — never carries them: no sign-in rests on a regular expression's reading)
+      // 때만 …」. Only the router model picks a run now — no word rule: no sign-in rests on a regular expression's reading)
       await runScheduleNowTurn({ userId, threadId, s, acked: true, by: typedBy(turnCtx.getStore()) })
       break
     }

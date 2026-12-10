@@ -44,9 +44,11 @@ const MT = require('../mcp/tools')
 
 const WIN = process.platform === 'win32'
 const CASELESS = process.platform === 'darwin' || WIN
-// a skill's size (a folder's limits are the champion folders' own — secret-shapes.json)
-const SKILL_MAX_FILES = 300
-const SKILL_MAX_BYTES = 8 * 1024 * 1024
+// A skill's size: no limit of its own — the champion folders' (one upload's) limits, which scan() already counts (secret-shapes.json:
+// headMaxFiles · pushMaxBytes — openspec/changes/skill-size-no-limit). A server that does not say skillBatch for the run (an older one)
+// takes a skill as JSON within its old limits — these, kept only for it.
+const LEGACY_SKILL_MAX_FILES = 300
+const LEGACY_SKILL_MAX_BYTES = 8 * 1024 * 1024
 const LIST_MAX = 200
 const HTTP_MS = 120_000
 const nfc = (s) => String(s).normalize('NFC')
@@ -236,7 +238,8 @@ async function skillsIn(dir, where, home) {
 const CONTROL = new Set(['.gitignore', '.gitattributes', '.gitmodules', '.lfsconfig'])
 // (as Windows and a Mac read a name: case aside, trailing dots and spaces dropped)
 const isControl = (rel) => CONTROL.has(String(rel).split('/').pop().trim().toLowerCase().replace(/[. ]+$/, ''))
-async function packSkill(dir, { gitDir, rules = SY.compileRules(), places } = {}) {
+// legacy: an older server (JSON, 300 files · 8 MB) — else one upload's limits (scan's warnings). files: [{path, size, buf}]
+async function packSkill(dir, { gitDir, rules = SY.compileRules(), places, legacy = false } = {}) {
   const s = await SY.scan(dir, { gitDir, rules, ...(places ? { places } : {}) })
   const control = s.files.filter(isControl)
   if (control.length) {
@@ -246,7 +249,9 @@ async function packSkill(dir, { gitDir, rules = SY.compileRules(), places } = {}
     g.samples = [...g.samples, ...control].slice(0, 5)
   }
   if (!s.files.includes('SKILL.md')) return { error: 'no_skill_md' }
-  if (s.files.length > SKILL_MAX_FILES) return { error: 'too_many', detail: { files: s.files.length, max: SKILL_MAX_FILES } }
+  if (legacy && s.files.length > LEGACY_SKILL_MAX_FILES) return { error: 'legacy_too_many', detail: { files: s.files.length, max: LEGACY_SKILL_MAX_FILES } }
+  for (const w of ['too_many', 'too_big']) if (!legacy && s.preview.warnings.includes(w)) return { error: w, detail: { files: s.preview.files, bytes: s.preview.bytes } }
+  const maxBytes = legacy ? LEGACY_SKILL_MAX_BYTES : rules.limits.pushMaxBytes
   const files = []
   let bytes = 0
   // (the folder as the disk spells it, like each file below — on Windows a short 8.3 name and its long one are the same folder)
@@ -258,14 +263,14 @@ async function packSkill(dir, { gitDir, rules = SY.compileRules(), places } = {}
     if (!st || !st.isFile() || st.isSymbolicLink()) continue
     if (!isInside(realOr(abs), root)) continue
     bytes += st.size
-    if (bytes > SKILL_MAX_BYTES) return { error: 'too_big', detail: { bytes, max: SKILL_MAX_BYTES } }
+    if (bytes > maxBytes) return { error: legacy ? 'legacy_too_big' : 'too_big', detail: { bytes, max: maxBytes } }
     const buf = await fsp.readFile(abs)
-    files.push({ path: rel, size: buf.length, data: buf.toString('base64') })
+    files.push({ path: rel, size: buf.length, buf })
   }
   const md = files.find((f) => f.path === 'SKILL.md')
   // (its SKILL.md was listed but is not a plain file inside the folder now — gone, or a link since)
   if (!md) return { error: 'no_skill_md' }
-  const text = Buffer.from(md.data, 'base64').toString('utf8')
+  const text = md.buf.toString('utf8')
   const fm = SY.frontMatter(text)
   // what would run on the computer of whoever uses it: the front matter's run keys (hooks, allowed-tools …) and settings files in it
   const runs = RS.frontRuns(text)
@@ -277,6 +282,22 @@ async function packSkill(dir, { gitDir, rules = SY.compileRules(), places } = {}
       excluded: s.preview.excluded, flagged: s.report.flagged || 0, warnings: s.preview.warnings.filter((w) => w !== 'empty'),
     },
   }
+}
+
+// A skill's files as one batch — the folder upload's own form (the server reads it with lib/folders/batchBody.js readBatch; the page writes
+// it with src/folderDrop.js batchBody — the server's test reads all three the same): "PGLB1\n" · u32 meta length · meta JSON
+// ({...meta, count}) · per file u16 path length · path (UTF-8) · u32 size · its bytes
+const MAGIC = Buffer.from('PGLB1\n')
+function batchOf(files, meta) {
+  const m = Buffer.from(JSON.stringify({ ...meta, count: files.length }), 'utf8')
+  const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b }
+  const parts = [MAGIC, u32(m.length), m]
+  for (const f of files) {
+    const p = Buffer.from(f.path, 'utf8')
+    const h = Buffer.alloc(2); h.writeUInt16BE(p.length)
+    parts.push(h, p, u32(f.buf.length), f.buf)
+  }
+  return Buffer.concat(parts)
 }
 
 // ---------- what the CLI is told ----------
@@ -295,8 +316,11 @@ const WHY = {
   app_folder: ['이 앱의 데이터 폴더는 보낼 수 없어요', 'this app\'s own data cannot be sent'],
   not_readable: ['그 폴더를 읽을 수 없어요', 'that folder cannot be read'],
   no_skill_md: ['그 폴더의 최상위에 SKILL.md가 없어 스킬로 인식할 수 없어요', 'there is no SKILL.md at the top of that folder, so it is not a skill'],
-  too_many: ['스킬은 파일 300개까지 올릴 수 있어요. 파일이 너무 많으니 폴더로 올리기(lite_propose_folder)를 권해 주세요', 'too many files for a skill (300 at most) — suggest uploading it as a folder (lite_propose_folder)'],
-  too_big: ['스킬은 8 MB까지 올릴 수 있어요. 용량이 너무 크니 폴더로 올리기(lite_propose_folder)를 권해 주세요', 'too big for a skill (8 MB at most) — suggest uploading it as a folder (lite_propose_folder)'],
+  too_many: ['한 번에 올릴 수 있는 파일 수(2만 개)를 넘어요. 필요 없는 파일을 빼 달라고 사용자에게 말해 주세요', 'over the number of files one upload can carry (20,000) — ask the person to leave some files out'],
+  too_big: ['한 번에 올릴 수 있는 크기(200 MB)를 넘어요. 큰 파일을 빼 달라고 사용자에게 말해 주세요', 'over the size one upload can carry (200 MB) — ask the person to leave big files out'],
+  // (an older server — it takes a skill within its old limits only)
+  legacy_too_many: ['스킬은 파일 300개까지 올릴 수 있어요. 파일이 너무 많으니 폴더로 올리기(lite_propose_folder)를 권해 주세요', 'too many files for a skill (300 at most) — suggest uploading it as a folder (lite_propose_folder)'],
+  legacy_too_big: ['스킬은 8 MB까지 올릴 수 있어요. 용량이 너무 크니 폴더로 올리기(lite_propose_folder)를 권해 주세요', 'too big for a skill (8 MB at most) — suggest uploading it as a folder (lite_propose_folder)'],
   empty: ['올릴 파일이 없어요', 'there is nothing to upload in it'],
   folders_off: ['이 PC 앱이 서버와 연동되지 않아 지금은 폴더를 올릴 수 없어요', 'this desktop app cannot upload folders now (not paired with the server)'],
   other_user: ['이 PC 앱에 다른 사람이 로그인해 있어요', 'someone else is signed in to this desktop app'],
@@ -375,10 +399,10 @@ class ToolDesk extends EventEmitter {
 
   // A chat run opens the tools for its CLI → {file, program} — the MCP server's config (its key; written 0600 in the run's state folder) and
   // how the CLI starts it. ctx: {jobId, cwd, lang, env (the CLI's), token (the server's tool token of this run)}
-  async open({ stateDir, jobId, cwd, lang = 'ko', env = process.env, token = null } = {}) {
+  async open({ stateDir, jobId, cwd, lang = 'ko', env = process.env, token = null, skillBatch = false } = {}) {
     const ipc = await this.listen()
     const key = crypto.randomBytes(32).toString('hex')
-    this.runs.set(key, { jobId: String(jobId || ''), cwd: cwd ? path.resolve(cwd) : null, lang: lang === 'en' ? 'en' : 'ko', env, token: token || null, at: Date.now() })
+    this.runs.set(key, { jobId: String(jobId || ''), cwd: cwd ? path.resolve(cwd) : null, lang: lang === 'en' ? 'en' : 'ko', env, token: token || null, skillBatch: !!skillBatch, at: Date.now() })
     if (token) this.secrets.add(token)
     fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 })
     const file = path.join(stateDir, 'lite-tools.json')
@@ -439,12 +463,14 @@ class ToolDesk extends EventEmitter {
       note: list.some((s) => s.link) ? 'Entries with link: true are links; to propose one, pass the folder in pointsTo.' : undefined }) }
   }
 
-  async api(run, p, { method = 'GET', body = null } = {}) {
+  // body: JSON · raw: bytes as they are (a skill's batch — type its Content-Type)
+  async api(run, p, { method = 'GET', body = null, raw = null, type = 'application/octet-stream' } = {}) {
     if (!run.token) return { error: 'no_token' }
     let r
     try {
+      const sent = raw ? { headers: { 'Content-Type': type }, body: raw } : body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { headers: {} }
       r = await this.fetch(`${this.server}/api/local-agents/tools${p}`, { method, signal: AbortSignal.timeout(HTTP_MS),
-        headers: { Authorization: `Bearer ${run.token}`, 'X-PGL-Lang': run.lang, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
+        headers: { Authorization: `Bearer ${run.token}`, 'X-PGL-Lang': run.lang, ...sent.headers }, ...(sent.body ? { body: sent.body } : {}) })
     } catch (e) { this.log(`[tools] ${method} ${p}: ${e.message}`); return { error: 'offline' } }
     let j = null
     try { j = await r.json() } catch { /* not JSON */ }
@@ -462,14 +488,18 @@ class ToolDesk extends EventEmitter {
     if (f.error) return fail(why(run.lang, f.error))
     if (!run.token) return fail(why(run.lang, 'no_token'))
     fs.mkdirSync(path.dirname(this.gitDir()), { recursive: true })
-    const k = await packSkill(f.real, { gitDir: this.gitDir(), rules: this.rules })
+    // (a server that said skillBatch for this run takes the files as one batch within one upload's limits; an older one, JSON within its own)
+    const batch = !!run.skillBatch
+    const k = await packSkill(f.real, { gitDir: this.gitDir(), rules: this.rules, legacy: !batch })
     if (k.error) return fail(why(run.lang, k.error))
     const s = k.skill
     const where = skillRoots({ cwd: run.cwd, home: this.home, env: run.env }).find((r) => isInside(f.real, realOr(r.dir)))?.where || 'other'
-    const body = { name: String(name || s.name || path.basename(f.real)).trim().slice(0, 80), description: s.description, scope: scope === 'company' ? 'company' : 'mine',
-      source: { where, label: path.basename(f.real) }, files: s.files,
+    const meta = { name: String(name || s.name || path.basename(f.real)).trim().slice(0, 80), description: s.description, scope: scope === 'company' ? 'company' : 'mine',
+      source: { where, label: path.basename(f.real) },
       summary: { files: s.files.length, bytes: s.bytes, excluded: s.excluded, flagged: s.flagged, runs: s.runs, runFiles: s.runFiles, warnings: s.warnings } }
-    const r = await this.api(run, '/skills/propose', { method: 'POST', body })
+    const r = batch
+      ? await this.api(run, '/skills/propose', { method: 'POST', raw: batchOf(s.files, meta), type: 'application/x-pgl-batch' })
+      : await this.api(run, '/skills/propose', { method: 'POST', body: { ...meta, files: s.files.map((x) => ({ path: x.path, size: x.size, data: x.buf.toString('base64') })) } })
     if (r.error) return fail(r.error === 'server' ? r.message : why(run.lang, r.error))
     const left = (s.excluded || []).reduce((n, g) => n + g.count, 0) + (s.flagged || 0)
     return { text: T(run.lang,
@@ -552,4 +582,4 @@ function mcpProgram(configFile) {
   return { command: process.execPath, args: [script, '--config', configFile], env: {} }
 }
 
-module.exports = { ToolDesk, resolvePath, checkFolder, skillRoots, skillsIn, packSkill, mcpProgram, systemFolders, systemFolderOf, volumeTop, inCloudDrive, SKILL_MAX_FILES, SKILL_MAX_BYTES, WHY }
+module.exports = { ToolDesk, resolvePath, checkFolder, skillRoots, skillsIn, packSkill, batchOf, mcpProgram, systemFolders, systemFolderOf, volumeTop, inCloudDrive, LEGACY_SKILL_MAX_FILES, LEGACY_SKILL_MAX_BYTES, WHY }

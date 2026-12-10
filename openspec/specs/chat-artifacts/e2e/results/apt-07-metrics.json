@@ -1,0 +1,63 @@
+{
+  "dark": {
+    "top": 8,
+    "bottom": 586,
+    "left": 457,
+    "right": 978,
+    "width": 521,
+    "height": 578,
+    "tiles": 40,
+    "inside": 25,
+    "cols": 5,
+    "scrolls": true,
+    "scrollH": 841,
+    "clientH": 578,
+    "maxH": "578px",
+    "cap": {
+      "top": 18,
+      "bottom": 33
+    },
+    "share": {
+      "x": 929.75,
+      "y": 27
+    },
+    "tall": true,
+    "z": "22",
+    "viewH": 768,
+    "viewW": 1024,
+    "dataCols": "5"
+  },
+  "darkColors": {
+    "cap": "rgba(245, 245, 247, 0.5)",
+    "name": "rgb(245, 245, 247)"
+  },
+  "phone": {
+    "top": 189,
+    "bottom": 662,
+    "left": 16,
+    "right": 374,
+    "width": 358,
+    "height": 473,
+    "tiles": 21,
+    "inside": 16,
+    "cols": 4,
+    "scrolls": true,
+    "scrollH": 641,
+    "clientH": 473,
+    "maxH": "472.64px",
+    "cap": {
+      "top": 203,
+      "bottom": 218
+    },
+    "share": {
+      "x": 325.75,
+      "y": 212.375
+    },
+    "tall": false,
+    "z": "8",
+    "viewH": 844,
+    "viewW": 390,
+    "dataCols": null
+  },
+  "phoneMaxH": "472.64px"
+}

@@ -35,7 +35,9 @@ export async function policiesOf(tenant = T(), { all = false } = {}) {
   const send = have.find((r) => r.id === GUARD_ID.send)
   for (const spec of CATALOG.filter((s) => !known.has(s.id) && inUse(s))) {
     const sendSites = Array.isArray(send?.spec?.sites) && send.spec.sites.length ? { sites: send.spec.sites } : {}
-    const from = spec.id === GUARD_ID.publish && send ? { spec: { ...spec, decide: send.spec?.decide || spec.decide, ...sendSites }, enabled: send.enabled !== false } : { spec, enabled: true }
+    // (a policy the catalog marks seedOff goes in switched off — its administrator turns it on in Settings › 정책; once it is in, their
+    // value stays: 자리 비움 대신 답 허용 — spec away-auto-reply, 사용자 결정 2026-12-10)
+    const from = spec.id === GUARD_ID.publish && send ? { spec: { ...spec, decide: send.spec?.decide || spec.decide, ...sendSites }, enabled: send.enabled !== false } : { spec, enabled: spec.seedOff !== true }
     await q('insert into pro_policies(tenant_id, id, spec, enabled) values ($1,$2,$3,$4) on conflict do nothing', [tenant, spec.id, from.spec, from.enabled])
   }
   const rows = (await q(`select id, version, enabled, spec, updated_at from pro_policies where tenant_id=$1 ${all ? '' : 'and enabled'} order by id`, [tenant])).map(latestText)
