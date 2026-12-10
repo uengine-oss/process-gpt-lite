@@ -55,6 +55,12 @@
   - 2회차 분석: 틀린 것의 확신(0.70~0.72)과 맞게 고른 N-06 · N-12 의 확신(0.72)이 겹쳐 문턱으로는 가를 수 없었다. 그래서 문턱(0.7)은 두고 지시에 확신 기준(이름 전체 · 이름+지식/폴더 · 파일을 말하면 0.9 안팎, 이름 일부만이면 가리키지 않음이나 0.6 아래)을 더했다. 3회차에서 N-06 · N-12 는 0.85~0.90 으로 올랐고 N-CAP-03 은 맞게 「가리키지 않음」을 골랐다.
   - **결정(한계로 기록하고 마무리)**: 이름 판정 자체는 28/32 에서 더 오르지 않았다 — 남은 것은 N-08(이름의 일부 「달빛커피」가 고객 이름으로 쓰인 회신 요청을 0.75 로 그 지식으로 고름)과 시간 초과 2건이다. 그러나 사람에게 보이는 결과인 턴이 가는 곳은 32/32 다 — 잘못 고른 N-08 은 뒤의 고치기 판정이 「그 밖의 일」로 돌려 채팅으로 갔고, 시간 초과는 「이름으로 가리킨 지식 없음」이라 채팅으로 갔다(기대도 채팅). 그래서 지시 · 문턱을 더 고치지 않고 이 수치를 한계로 남긴다(오케스트레이터 권고와 같음).
   - 남는 비용: 고치는 말 · 이름이 겹치는 턴은 이 판정을 기다린다(가운데값 2.3초, 95번째 6.4초, 최대 8초 기한). 후속 후보 「두 판정 합치기」가 이 기다림을 줄인다.
+- 2026-12-10 · 8차 검증(12:50) 통과. ⚠️ 가운데 이름 판정 지시의 기본값(스킬 지시를 읽지 못할 때만 씀)이 한국어뿐이던 것은 `L()` 한 · 영으로 고쳤고, 나머지는 「후속 후보」에 적었다.
+- 2026-12-10 · 이웃 시험 · 전체 비교:
+  - 이웃 Playwright(zip-folder · project-panel-files-room · folder-skill · composer-plus-menu · header-tabs · top-tabs · folder-trash): 첫 실행 37 통과 · 2 실패 · 12 못 돌림 — F-CPL-01 은 시험 시간 5분 초과(settle 기다림), F-ZIP-01 은 메일 시트의 원문 줄을 못 찾음, 나머지 12개는 같은 묶음이라 돌지 않음. 다시 돌리니 둘 다 통과했고, F-CPL-03 은 이 작업 트리에 `desktop/node_modules`(js-yaml)가 없어 실패 → 다른 작업 트리의 데스크톱 모듈을 NODE_PATH 로 빌려(설치 없이) 통과. 합계 **51/51**, 고치기 전 코드용 F-FSK-00 · F-ZIP-00 은 건너뜀. 그 스펙들의 화면 사진(chat-artifacts · chat-composer · folder-trash · top-tabs · zip-folder)이 새 이름으로 다시 찍혀 함께 커밋했다.
+  - 서버 단위 · 통합 시험 전체(127개 파일)를 이 작업 트리와 고치기 전 코드(origin/main aea5e41f)에서 나란히 돌렸다. 고치기 전: 1,478개 중 1,406 통과 · 17 실패 · 8 취소. 이 작업 트리(첫 실행): 1,488개 중 1,385 통과 · 51 실패 · 5 취소. 이 change 로만 실패한 것은 모두 시험의 기대 문구(「폴더」)였다 — 첫 구현 커밋 뒤 단위 · 통합 시험 13개 파일의 기대값을 새 문구로 고치고 다시 돌려 통과(통합 9개 파일 105/105, 단위 15개 파일은 FFO-L3 — `cfb` 모듈 없음, 고치기 전에도 실패 — 말고 모두 통과). 계획 통합 시험 PP-I-27 · 29 는 첫 실행에서만 실패했고 다시 돌려 통과(긴 시간 초과 계열 — 고치기 전 코드에서는 PP-I-10 · 26 · 30 · 31, RW-I-01~06 이 같은 식으로 실패).
+  - 두 쪽 모두 실패한 것(이 change 와 무관): 계획 통합 시험의 긴 시간 초과, `projectFolderRef` · `projectHandoverMining`(모듈 모의 플래그 없이 돌려 `mock.module is not a function`), 스킬 시험 단계 카드(모델 401), 메일 첨부 정리(개발 DB 에 남은 같은 이름 지식 → 409), FFO-L3(`cfb` 모듈 없음), PM-I-05 · 10. 한 번은 개발 DB 가 회복 모드(57P03)에 들어가 통합 시험이 건너뛰어져 다시 돌렸다.
+- 2026-12-10 · 5~7차 검증(10:51 · 11:03 통과 — ⚠️ 반영: 남은 「폴더」 까닭 목록에 예전 이름 표기 · 원문 인용, 새 판정은 한 턴에 한 번 · 이름 판정은 스킬 설정 · 패널 앱은 고정값, proposal 범위 밖에 프로세스 폴더, 부록 A 「대표 예시」, design 결정 5 까닭 목록, KNW-E-03 시나리오. 11:15 고칠 것 1): 에이전트에게 주는 영어 지시 `CHANGE_TALK_EN` 의 「the folder's owner」 → 「the knowledge owner」. 같은 꼴을 영어 쪽에서 더 훑어(상수 · `L({…}, {…})` 객체 꼴 · 판정 지시) 「Forking a project that works in a knowledge item…」 · 「This project has no project knowledge to fork.」(이 두 줄은 객체 꼴 `L()` 이라 처음 영어 짝 작업에서 빠졌다) · 변형 요약 지시 「a variation of a knowledge item」을 고쳤다. 남은 영어 「folder」는 진짜 폴더(작업 폴더 · 맡은 폴더 · 드라이브 · 내 PC) · 템플릿 폴더 · 주석이다.
 - 2026-12-10 · 홈페이지 Lite 튜토리얼(하위 에이전트 — 홈페이지 저장소 별도 작업 트리): 가지 `publish/folders-to-knowledge` 커밋 63f2767a(push, main 아님). 한국어 20장 · 영어 16장, 13장 제목 「지식 — 팀이 함께 쓰고 다듬는 일의 자료」 / 「Knowledge — the material the team works from and refines」, 장 처음에 예전 이름 한 줄, 바꾼 제목의 옛 앵커는 남김(68쪽 비교, 빠진 앵커 없음), build.py 39 · 29쪽 오류 없음. `deploy.json` 의 homepage 에 적음.
 - 2026-12-10 · 바꿀 그림 목록(옛 이름 「폴더」가 보이는 그림 — 이번에는 다시 찍지 않고 캡션에 「(예전 화면 — 지금은 「지식」)」):
   - 캡션을 단 그림 — 한국어: folders(folders-new · share · variation · files · after · search · fork-sheet · fork-room · fork-request · fork-cards · fork-conflict · fork-phone), template-folders(template · list · start · picker), workroom(workroom-folder), panel-apps(panel-apps-home), local-agents(arrive · next · offline), robo-dlc(roles · decide · change · qa · ledger), robo-dlc-review(review-apps · plan-page · plan-doc), tour(tour-home · tour-mobile), sharing(sharing-review), team-context(team-context-answer). 영어: folders(new · share · variation · files · after · search), panel-apps(home · form), workroom(workroom-folder), tour(home · mobile), sharing(sharing-review), messenger(messenger-result), skills(skills-saved).
@@ -69,6 +75,8 @@
 - 스펙 증거: `openspec/changes/folders-to-knowledge/e2e/results/knowledge-name-demo-ko-frame-01~05.jpg`(전 목록 · 전 스킬 띠 · 후 목록 · 후 스킬 띠 · 영어), 화면 시험 사진 `f-knw-*.png`
 - 녹화 중 찾은 것(고치지 않음 — 이 change 전부터): 영어 화면에서 지식 안의 하위 폴더 이름 「안내」가 「Notice」로 번역된다(번역 사전이 사람이 지은 폴더 이름까지 바꿈). 후속 후보에 적음.
 - 녹화 화면은 개발 서버(vite)로 띄웠다 — 녹화 동안 두 작업 트리의 화면 소스는 바뀌지 않았다.
+- 제작 파일 삭제 · 2026-12-10 11:05 · 지운 곳 9곳 · 68.5MB
+  - `pgpt-pro/demo/product/knowledge-name-demo-ko/` · `pgpt-pro/demo/product/knowledge-name-explain-ko/` · `pgpt-pro/demo/explain/` 의 `diagrams/knowledge-name-*` · `extra/knowledge-name-*` · `narration/knowledge-name/` · `preview/knowledge-name/` · `out/00-knowledge-name.*` · `scripts/knowledge-name.json`, 작업자 scratchpad 의 설명 영상 초안 폴더. 두 영상 모두 올린 뒤 oEmbed 로 열리는 것을 확인하고 링크를 push(439abec5)한 뒤에 지웠다. 녹화 · 시험 비교용 고치기 전 작업 트리(scratchpad `knw-base`)도 비교가 끝난 뒤 `git worktree remove`(--force 없이)로 지웠다.
 
 ## 겹침 · 병합 순서
 
@@ -79,6 +87,9 @@
 - 검증 · 2026-12-10 08:59 · 단계 A+B · 고칠 것 2 · 물을 것 1 → 채팅 요청이라 계획 검토 없이 — 구현자가 고치고, 물을 것은 채팅으로 (verify.md)
 - 검증 · 2026-12-10 09:17 · 단계 A+B · 고칠 것 2 · 물을 것 0 → 채팅 요청이라 계획 검토 없이 — 구현자가 고치고, 물을 것은 채팅으로 (verify.md)
 - 검증 · 2026-12-10 09:40 · 단계 A+B · 통과 (verify.md)
+- 검증 · 2026-12-10 10:51 · 단계 A+B · 통과 (verify.md)
+- 검증 · 2026-12-10 11:03 · 단계 A+B · 통과 (verify.md)
+- 검증 · 2026-12-10 11:15 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 채팅 요청이라 계획 검토 없이 — 구현자가 고치고, 물을 것은 채팅으로 (verify.md)
 
 ## 결과 — 바꾼 수 · 남긴 수
 
@@ -93,6 +104,8 @@
 - 지식 고치기 요청의 두 판정(어느 지식 · 고치는 일)을 하나로 합치기, 고치는 말 확인 · 회의 도우미 낱말 확인을 모델 판정으로(PR #6 · skill-fork-lifecycle 후속과 함께).
 - 데스크톱 앱 새 판(설치된 옛 앱은 몇몇 자리에 「폴더」).
 - 영어 화면에서 사람이 지은 하위 폴더 · 파일 이름(「안내」)이 번역 사전으로 바뀐다(「Notice」) — 이 change 전부터. 데모 녹화에서 찾음.
+- (8차 검증 12:50 ⚠️) 남은 「폴더」 고정 목록(KNW-U-01)을 영어(`L()` 둘째 인자 · `*_EN` · 사전 값)의 「folder」까지 넓히기 — 이번 영어 빈틈(`CHANGE_TALK_EN` · 객체 꼴 `L()`)은 손으로 훑어 고쳤다.
+- (8차 검증 ⚠️) 아카이브 때 chat-thread-list 「붙여 둔 폴더가 있어도…」 시나리오에 「이름 판정이 그 지식을 고른 경우」를 더하기, 「줄임말」 문구를 「후보에 든 지식의 줄임말」로 좁히기(이름 낱말이 겹치지 않는 줄임말은 판정까지 가지 않는다).
 
 ## 부록 — 바꾼 문구 표
 
@@ -603,4 +616,4 @@
 | 최근에 연 폴더 | 최근에 연 지식 | src/shareTarget.js:212 | 공유 폴더 뜻 |
 | 이 작업실을 열 권한이 없어요 — 이 폴더의 편집 권한(변형은 실행 권한)이 필요해요. | 이 작업실을 열 권한이 없어요 — 이 지식의 편집 권한(변형은 실행 권한)이 필요해요. | src/views/WorkroomView.vue:99 | 공유 폴더 뜻 |
 | 이 폴더(또는 변형)의 작업실을 찾지 못했어요 — 지워졌거나 아직 작업 사본이 없어요. | 이 지식(또는 변형)의 작업실을 찾지 못했어요 — 지워졌거나 아직 작업 사본이 없어요. | src/views/WorkroomView.vue:100 | 공유 폴더 뜻 |
-- 검증 · 2026-12-10 10:51 · 단계 A+B · 통과 (verify.md)
+- 검증 · 2026-12-10 12:50 · 단계 A+B · 통과 (verify.md)

@@ -115,8 +115,8 @@ export const placeText = (why) => L({
   none: '이 프로젝트에는 포크할 프로젝트 지식이 없어요.',
 }, {
   template: "A project started from a template isn't forked.",
-  shared: 'Forking a project that works in a shared folder is not ready yet.',
-  none: 'This project has no project folder to fork.',
+  shared: 'Forking a project that works in a knowledge item is not ready yet.',
+  none: 'This project has no project knowledge to fork.',
 })[why] || why
 
 // A working copy that holds one folder (scope): is a path that folder or inside it (as NFC on both sides — a Mac may write a name decomposed),

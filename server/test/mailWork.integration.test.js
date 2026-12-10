@@ -216,7 +216,7 @@ test('새로 시작: 일의 작업 폴더가 생긴다(주인은 나, 이름은 
   const im = await msgs(await instThread(me.id, r.instId))
   const chip = im.find((x) => x.kind === 'chip')
   assert.deepEqual([chip.content.folder, chip.content.icon], [f.slug, 'folder'])
-  assert.equal(chip.content.text, `작업 폴더 ‘${f.name}’를 만들고 메일 01 「세미나 견적 부탁드립니다」를 넣었어요`)
+  assert.equal(chip.content.text, `작업 지식 ‘${f.name}’를 만들고 메일 01 「세미나 견적 부탁드립니다」를 넣었어요`)
   // what is asked in the instance's conversation reads it (attached for reference)
   const [link] = await q(`select mode, folder_id from pro_thread_folders where thread_id=$1`, [await instThread(me.id, r.instId)])
   assert.deepEqual([link.mode, link.folder_id], ['ref', f.id])
@@ -249,7 +249,7 @@ test('잇기: 다른 메일이 이 일에 이어지면 같은 폴더의 메일/0
   assert.equal((await S.folderById(f.id)).settings.work.mails.length, 2)
   const im = await msgs(await instThread(me.id, run.instId))
   assert.deepEqual(im.filter((x) => x.kind === 'chip').map((x) => x.content.text), [
-    `작업 폴더 ‘${run.name}’를 만들고 메일 01 「세미나 견적 부탁드립니다」를 넣었어요`, `작업 폴더 ‘${run.name}’에 메일 02 「Re: 세미나 견적 부탁드립니다」를 넣었어요`])
+    `작업 지식 ‘${run.name}’를 만들고 메일 01 「세미나 견적 부탁드립니다」를 넣었어요`, `작업 지식 ‘${run.name}’에 메일 02 「Re: 세미나 견적 부탁드립니다」를 넣었어요`])
 })
 
 // ---------- at arrival ----------
@@ -385,7 +385,7 @@ test('단계 결과: 끝난 단계가 만든 파일과 값이 인스턴스 라�
   assert.deepEqual(ctx.mails.map((m) => [m.n, m.subject, m.text]), [[1, '세미나 견적 부탁드립니다', '12월 세미나 30명 기준 견적을 부탁드립니다.\n\n이수민 드림'], [2, 'Re: 세미나 견적 부탁드립니다', '인원이 40명으로 늘었습니다. 날짜는 같습니다.']])
   assert.deepEqual(ctx.outputs.map((o) => o.path), [`${out}/결과.md`, `${out}/한빛상사 견적서.xlsx`])
   assert.match(ctx.outputs[0].text, /합계 1,200,000원/)
-  assert.match(ctx.note, /^\n\n\[작업 폴더\] 이 일에는 작업 폴더 「.+」\(공유 폴더 work-[0-9a-f]+\)가 있어요/)
+  assert.match(ctx.note, /^\n\n\[작업 지식\] 이 일에는 작업 지식이 있어요: 「.+」\(지식 work-[0-9a-f]+\)\./)
   assert.match(ctx.note, /\[01\] \d{4}-\d{2}-\d{2} · 이수민 <sumin@hanbit.example> · 「세미나 견적 부탁드립니다」/)
   assert.match(ctx.note, /\[02\] .+「Re: 세미나 견적 부탁드립니다」[^\n]*\n인원이 40명으로 늘었습니다/)
   assert.match(ctx.note, /- 산출물\/01_견적서 작성\/결과.md:\n# 견적서 작성/)

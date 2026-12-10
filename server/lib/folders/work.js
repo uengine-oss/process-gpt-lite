@@ -43,7 +43,7 @@ export const CHANGE_TALK = "끝나면 무엇을 바꿨는지 해요체로 짧게
 // skill's reviewers merge it
 export const FORK_TALK = "끝나면 무엇을 바꿨는지 해요체로 짧게 알려 주세요. 여기서 바꾼 것은 스킬의 원본이 아니라 이 사람의 내 fork 에 담겨요. 이 사람의 다음 실행부터 내 fork 를 쓰고, 원본(메인)은 스킬 주인이 검토해 반영할 때까지 그대로예요. 그래서 '원본을 고쳤어요'처럼 말하지 말고 '내 fork 에 ○○를 담았어요'처럼 말해 주세요."
 export const FORK_TALK_EN = "When you are done, say briefly in English what you changed. What you change here goes into this person's own fork of the skill, not into the skill itself: their next runs use the fork, and the skill's main stays as it is until its owner reviews and merges it. So do not say \"I changed the skill\" — say \"I put … into your fork\"."
-export const CHANGE_TALK_EN = "When you are done, say briefly in English what you changed. What you change here goes into a proposal, not the original: the folder's owner reviews it and merges it. So do not say \"I deleted\" or \"I updated\" as if it were done — say \"I requested deleting …\", \"I requested an update to …\", and add that the original stays as it is until it is merged."
+export const CHANGE_TALK_EN = "When you are done, say briefly in English what you changed. What you change here goes into a proposal, not the original: the knowledge owner reviews it and merges it. So do not say \"I deleted\" or \"I updated\" as if it were done — say \"I requested deleting …\", \"I requested an update to …\", and add that the original stays as it is until it is merged."
 // the folder a chat request is about, if it asks for a change in one
 // skills: whether a skill named in the words is looked for here — only where the fork feature is off (skillForks.js ready); where it is on the
 // model reads whether the words refine a skill (lib/skillMention.js, lib/agent.js) and this reads managed folders only
@@ -79,14 +79,15 @@ export async function folderFor(user, text, { skills = true } = {}) {
 // The question and the limits: the skill folder-edit-request (prompts/which-knowledge.md, rules.json named) — a company's version wins.
 export const NAMED = { min: 0.7, max: 12, timeoutMs: 8000 }
 export { nameOverlap }
-const NAMED_QUESTION = '위 「사람의 말」이 아래 지식 가운데 하나를 가리킵니까? 지식의 예전 이름은 「폴더」(공유 폴더)입니다. 그 지식이나 그 안의 파일을 두고 하는 말이면 그 지식을, 아니면 「가리키지 않음」을 고릅니다.'
+const NAMED_QUESTION = () => L('위 「사람의 말」이 아래 지식 가운데 하나를 가리킵니까? 지식의 예전 이름은 「폴더」(공유 폴더)입니다. 그 지식이나 그 안의 파일을 두고 하는 말이면 그 지식을, 아니면 「가리키지 않음」을 고릅니다.',
+  'Do the person\'s words above point at one of the knowledge items below? Knowledge was formerly called a folder (shared folder). If the words are about that knowledge item or a file in it, pick it; otherwise pick "points at none".')
 // judges: tests' stand-ins ({judge}); rules: the skill's rules.json named (else the skill pack is read)
 export async function namedFolder(text, folders, { judges = {}, rules = null, question = null } = {}) {
   let R = rules, Q = question
   if (!R || !Q) {
     const sk = await import('../skillPack.js').then((m) => m.skillPack('folder-edit-request')).catch(() => null)
     R = R || sk?.rules?.named || {}
-    Q = Q || sk?.prompts?.['which-knowledge'] || NAMED_QUESTION
+    Q = Q || sk?.prompts?.['which-knowledge'] || NAMED_QUESTION()
   }
   R = { ...NAMED, ...R }
   const cands = nameOverlap(text, folders, R.max)
