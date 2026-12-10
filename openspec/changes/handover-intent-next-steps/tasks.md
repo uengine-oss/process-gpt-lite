@@ -19,13 +19,13 @@
 
 ## 3. 시험 · 회귀
 
-- [ ] 3.1 단위 · 통합 통과, 이웃 시험(프로젝트 맡기기 · 포크 · 공유 · 팀 어시스트 · followups · turnPlan · 폴더 인계) 회귀
-- [ ] 3.2 Playwright F-HIN-01~(세 곳 각각 카드 · 네 · 고치기 · 아니요, 휴대폰 390(밤 포함) · PC 1280) — `openspec/specs/handover-intent/e2e/results/`
+- [x] 3.1 단위 · 통합 통과, 이웃 시험(프로젝트 맡기기 · 포크 · 공유 · 팀 어시스트 · followups · turnPlan · 폴더 인계) 회귀 — 341건 중 339(실패 2건은 origin/main 에서도 같음, record.md)
+- [x] 3.2 Playwright F-HIN-01~08(세 곳 각각 카드 · 네 · 고치기 · 아니요 · 물어보기, 휴대폰 390(밤 포함) · PC 1280) 8/8 — `openspec/specs/handover-intent/e2e/results/`
 - [ ] 3.3 실제 모델 평가 — 명령을 오케스트레이터에게 넘겨 실행 요청, 맞음 수 · 지연을 record.md 에
 - [x] 3.4 `vite build` · `openspec validate handover-intent-next-steps --strict` · `check_mermaid.mjs`
 
 ## 4. 문서 · 영상
 
-- [ ] 4.1 design.md 를 구현에 맞추고 「결과」 절, record.md, CHANGELOG 한 줄, `e2e/README.md` 절
+- [x] 4.1 design.md 를 구현에 맞추고 「결과」 절, record.md, CHANGELOG 한 줄, `e2e/README.md` §163
 - [ ] 4.2 구현 뒤 `spec-check.sh` 다시
 - [ ] 4.3 데모 · 구현 설명 영상(일부 공개) · record.md 「영상」 · 제작 파일 삭제 줄
