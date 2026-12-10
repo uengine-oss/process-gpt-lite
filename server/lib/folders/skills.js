@@ -232,12 +232,17 @@ export async function prOf(v) {
   return pr || null
 }
 
-export async function requestMerge(folder, v, user, { title, description } = {}) {
+// refresh: a request still open takes the new title and summary (a fork's — skillForks.js: one request per fork, its reviewers told once)
+export async function requestMerge(folder, v, user, { title, description, refresh = false } = {}) {
   const name = folder.settings.skill_name
   const existing = await prOf(v)
-  if (existing && ['OPEN', 'CHANGES_REQUESTED', 'APPROVED'].includes(existing.status)) return existing
+  if (existing && ['OPEN', 'CHANGES_REQUESTED', 'APPROVED'].includes(existing.status)) {
+    if (refresh) await q(`update resource_pull_requests set title=$2, description=$3, updated_at=now() where id=$1`, [existing.id, title || v.title, description || v.change_card?.summary || existing.description || ''])
+    return existing
+  }
   const vis = await visibility(name)
-  const reviewer = vis?.author_id || null
+  // (the author's own candidate — their fork — has no reviewer: process-gpt's trigger tells the reviewer, and the author asked it themself)
+  const reviewer = vis?.author_id && String(vis.author_id) !== String(user.id) ? vis.author_id : null
   const [pr] = await q(`insert into resource_pull_requests (tenant_id, resource_type, resource_id, branch_name, base_branch, title, description, status, requester_id, reviewer_id)
                         values ($1,'skill',$2,$3,$4,$5,$6,'OPEN',$7,$8) returning *`,
   [T(), name, v.branch, folder.default_branch, title || v.title, description || v.change_card?.summary || '', [user.id], reviewer])
@@ -260,7 +265,9 @@ export async function requestMerge(folder, v, user, { title, description } = {})
 }
 
 // after a merge: the run copy follows main, the PRs close, contributors are credited
-export async function afterMerge(folder, variationIds, user) {
+// picks: {variationId: [paths]} of candidates only partly merged (「고른 파일 반영」 — merge.js): their request stays open, they stay candidates;
+// then every open fork takes main, a fork with nothing left closes, and each candidate's person hears it (skillForks.js afterMerge)
+export async function afterMerge(folder, variationIds, user, { picks = {} } = {}) {
   const name = folder.settings?.skill_name
   if (!name) return
   await materialize(folder).catch((e) => console.warn('[skills] materialize', e.message))
@@ -269,9 +276,10 @@ export async function afterMerge(folder, variationIds, user) {
     const v = await S.variationById(id)
     const pr = await prOf(v)
     const requester = pr?.requester_id?.[0] || v.created_by || (v.holder_type === 'user' ? v.holder_id : null)
-    // the review is done: its Home cards go away
-    await q(`update notifications set is_checked=true where tenant_id=$1 and url=$2`, [T(), `/folders/${folder.slug}/v/${v.id}`])
-    if (pr) {
+    const whole = v.status === 'merged'
+    // the review is done: its Home cards go away (a candidate partly merged is still to review)
+    if (whole) await q(`update notifications set is_checked=true where tenant_id=$1 and url=$2`, [T(), `/folders/${folder.slug}/v/${v.id}`])
+    if (pr && whole) {
       await q(`update resource_pull_requests set status='MERGED', merged_at=now() where id=$1`, [pr.id])
       await q(`insert into resource_pr_reviews (pr_id, tenant_id, reviewer_id, action, comment) values ($1,$2,$3,'APPROVED',$4)`, [pr.id, T(), user.id, L('병합', 'Merged')])
     }
@@ -282,6 +290,7 @@ export async function afterMerge(folder, variationIds, user) {
         [T(), name, String(requester), u?.username || v.holder_name || null, type, pr?.id || null])
     }
   }
+  await (await import('./skillForks.js')).afterMerge(folder, { variation_ids: variationIds, picks }, user).catch((e) => console.warn('[skill-forks] after merge', e.message))
 }
 
 export async function contributions(name) {

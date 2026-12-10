@@ -1,0 +1,49 @@
+✔ r01#1 [refine] expect refine 견적서-쓰기 · got refine 견적서-쓰기 (0.95) · 2957 ms
+✔ r02#1 [refine] expect refine 견적서-쓰기 · got refine 견적서-쓰기 (0.97) · 2179 ms
+✔ r03#1 [refine] expect refine 출장-보고서 · got refine 출장-보고서 (0.92) · 2691 ms
+✔ r04#1 [refine] expect refine 회의록-정리 · got refine 회의록-정리 (0.95) · 2408 ms
+✔ r05#1 [refine] expect refine 납품-일정-알림 · got refine 납품-일정-알림 (0.97) · 2295 ms
+✔ r06#1 [refine] expect refine 견적-검토 · got refine 견적-검토 (0.95) · 2665 ms
+✔ r07#1 [refine] expect refine 견적서-쓰기 · got refine 견적서-쓰기 (0.97) · 2630 ms
+✔ r08#1 [refine] expect refine 회의록-정리 · got refine 회의록-정리 (0.92) · 3007 ms
+✔ r09#1 [refine] expect refine 출장-보고서 · got refine 출장-보고서 (0.95) · 2361 ms
+✔ r10#1 [refine] expect refine 견적서-쓰기 · got refine 견적서-쓰기 (0.95) · 2410 ms
+✔ m01#1 [mention] expect mention 견적서-쓰기 · got mention 견적서-쓰기 (0.92) · 4590 ms
+✖ m02#1 [mention] expect mention 회의록-정리 · got none (0.72) · 4178 ms
+✔ m03#1 [mention] expect mention 출장-보고서 · got mention 출장-보고서 (0.92) · 4230 ms
+✔ m04#1 [mention] expect mention 납품-일정-알림 · got mention 납품-일정-알림 (0.85) · 4439 ms
+✔ m05#1 [mention] expect mention 견적-검토 · got mention 견적-검토 (0.85) · 3579 ms
+✔ m06#1 [mention] expect mention 견적서-쓰기 · got mention 견적서-쓰기 (0.92) · 3671 ms
+✔ m07#1 [mention] expect mention 회의록-정리 · got mention 회의록-정리 (0.85) · 4239 ms
+✔ m08#1 [mention] expect mention 출장-보고서 · got mention 출장-보고서 (0.92) · 3863 ms
+✔ n01#1 [none] expect none · got none (0.98) · 1068 ms
+✔ n02#1 [none] expect none · got none (0.95) · 659 ms
+✔ n03#1 [none] expect none · got none (0.95) · 990 ms
+✔ n04#1 [none] expect none · got none (0.92) · 1100 ms
+✔ n05#1 [none] expect none · got none (0.92) · 2251 ms
+✔ n06#1 [none] expect none · got none (0.92) · 2599 ms
+✔ n07#1 [none] expect none · got none (0.97) · 770 ms
+✔ n08#1 [none] expect none · got none (0.95) · 880 ms
+✔ n09#1 [none] expect none · got none (0.97) · 1219 ms
+✔ n10#1 [none] expect none · got none (0.95) · 961 ms
+✔ n11#1 [none] expect none · got none (0.92) · 1041 ms
+✔ n12#1 [none] expect none · got none (0.98) · 549 ms
+✔ s01#1 [similar] expect refine 견적-검토 · got refine 견적-검토 (0.95) · 2751 ms
+✔ s02#1 [similar] expect refine 견적-검토 · got refine 견적-검토 (0.95) · 2538 ms
+✔ s03#1 [similar] expect refine 견적서-쓰기 · got refine 견적서-쓰기 (0.95) · 2460 ms
+✔ s04#1 [similar] expect mention 견적-검토 · got mention 견적-검토 (0.92) · 4111 ms
+✔ s05#1 [similar] expect refine weekly-report · got refine weekly-report (0.95) · 2419 ms
+✔ s06#1 [similar] expect refine 납품-일정-알림 · got refine 납품-일정-알림 (0.95) · 2380 ms
+✔ x01#1 [mixed] expect refine weekly-report · got refine weekly-report (0.95) · 2102 ms
+✔ x02#1 [mixed] expect refine 견적서-쓰기 · got refine 견적서-쓰기 (0.95) · 2119 ms
+✔ x03#1 [mixed] expect mention weekly-report · got mention weekly-report (0.9) · 3569 ms
+✔ x04#1 [mixed] expect none · got none (0.97) · 861 ms
+✔ x05#1 [mixed] expect refine 회의록-정리 · got refine 회의록-정리 (0.97) · 1970 ms
+✔ x06#1 [mixed] expect mention 회의록-정리 · got mention 회의록-정리 (0.92) · 3448 ms
+✔ x07#1 [mixed] expect none · got none (0.97) · 890 ms
+✔ x08#1 [mixed] expect none · got none (0.95) · 1040 ms
+✔ c01#1 [authoring-like] expect refine 견적서-쓰기 · got refine 견적서-쓰기 (0.95) · 2689 ms
+✔ c02#1 [authoring-like] expect refine 회의록-정리 · got refine 회의록-정리 (0.95) · 2081 ms
+✔ c03#1 [authoring-like] expect none · got none (0.95) · 999 ms
+
+model frentis-ai-model · 46/47 as expected · refine 10/10 · mention 7/8 · none 12/12 · similar 6/6 · mixed 8/8 · authoring-like 3/3 · refine missed 0 · none taken as refine 0 · median 2408 ms · p95 4239 ms

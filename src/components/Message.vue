@@ -7,6 +7,9 @@ import { api } from '../api.js'
 // (sandbox and host paths in an answer read as file names: src/paths.js)
 import { hidePaths } from '../paths.js'
 import SkillShareCard from './SkillShareCard.vue'
+// 스킬의 「내 fork」 카드 · 「내 fork 에 담을까요?」 (change skill-fork-lifecycle)
+import SkillForkCard from './skills/SkillForkCard.vue'
+import SkillForkAskCard from './skills/SkillForkAskCard.vue'
 import Icon from './Icon.vue'
 import TaskCard from './TaskCard.vue'
 import RunJournal from './RunJournal.vue'
@@ -38,6 +41,7 @@ import ImproveCard from './improve/ImproveCard.vue'
 import ReferChips from './context/ReferChips.vue'
 import RepeatCard from './context/RepeatCard.vue'
 import FollowupCard from './FollowupCard.vue'
+import HandoverIntentCard from './HandoverIntentCard.vue'
 import OntoSummaryCard from './ontology/OntoSummaryCard.vue'
 import OntoEntryCard from './ontology/OntoEntryCard.vue'
 import OntoHabitCard from './ontology/OntoHabitCard.vue'
@@ -47,6 +51,8 @@ import OntoTimerAskCard from './ontology/OntoTimerAskCard.vue'
 import OntoEditCard from './ontology/OntoEditCard.vue'
 import MailChips from './MailChips.vue'
 import LinkPreviews from './LinkPreviews.vue'
+// the evidence under an answer a browser task researched — cards and references (server lib/webEvidence.js, change web-answer-evidence)
+import EvidenceCards from './EvidenceCards.vue'
 import LocalRunCard from './LocalRunCard.vue'
 import MediaPreview from './MediaPreview.vue'
 import { nameParts } from '../downloadPlan.js'
@@ -139,6 +145,8 @@ const forkReqDone = computed(() => { const r = c.value.forkRequest; return !!r &
 // 받기 · 거절 for the one it was handed to, 거두기 for the one who handed it or the project's owner (the server decides again); taken: the way to
 // its sub-room (the one who took it goes there at once)
 const ho = computed(() => (props.msg.kind === 'chip' && c.value.handover?.id ? c.value.handover : null))
+// 넘겨받은 일의 「이렇게 할까요?」(server lib/handoverIntent.js): the card as HandoverIntentCard reads it (아니요 — it goes)
+const intentCard = computed(() => (props.msg.kind === 'intent' ? { id: props.msg.id, ...c.value, canStart: c.value.state === 'open' } : null))
 const meId = computed(() => app.me?.user?.id || null)
 const hoTo = computed(() => !!ho.value && !!meId.value && String(ho.value.to?.id) === String(meId.value))
 const hoFrom = computed(() => !!ho.value && !!meId.value && (String(ho.value.from?.id) === String(meId.value) || !!app.handoverCan?.owner))
@@ -351,7 +359,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="row" :data-id="msg.id" :class="[`r-${msg.role}`, `k-${msg.kind}`, { 'by-other': !!byOther, pinned: pin && msg.kind === 'task' && c.state === 'running', needs: c.state === 'needs_input' || c.state === 'pending' }]">
+  <div class="row" :data-id="msg.id" :class="[`r-${msg.role}`, `k-${msg.kind}`, { 'by-other': !!byOther, pinned: pin && msg.kind === 'task' && c.state === 'running', needs: c.state === 'needs_input' || c.state === 'pending', 'intent-gone': msg.kind === 'intent' && c.state === 'declined' }]">
     <span v-if="msg.kind !== 'divider'" class="ts">{{ time }}</span>
 
     <!-- which context this answer belongs to, as the context-router decided (hark-style threads) — in the whole chat only: inside one
@@ -409,7 +417,9 @@ onMounted(async () => {
         <div ref="bubbleEl" v-hold="holdable ? onHold : null" class="bubble agent md" :class="{ holdable }" v-html="md(replies ? replies.body : c.text)" />
         <button v-if="holdable" class="mbtn press" data-test="msg-more" aria-haspopup="dialog" aria-label="이 답의 메뉴 열기" title="공유 · 프로젝트로 시작 · 복사" @click="onMore($event, bubbleEl)"><Icon name="more" :size="16" /></button>
       </div>
-      <LinkPreviews :text="replies ? replies.body : c.text" />
+      <!-- the words above are the summary; what the browser kept for them, as cards with their sources, under it -->
+      <EvidenceCards v-if="c.evidence?.items?.length" :evidence="c.evidence" />
+      <LinkPreviews v-else :text="replies ? replies.body : c.text" />
       <MailChips v-if="mailRefs.length" :refs="mailRefs" :event="c.mailEvent || ''" />
       <!-- 회사 프로세스 지도의 업무 에이전트: 일 정의의 점검 항목마다 지켰는지(근거는 마우스를 올리면) -->
       <ul v-if="c.checks?.length" class="checks" data-testid="onto-checks">
@@ -460,7 +470,8 @@ onMounted(async () => {
         <button class="alink press" data-test="answer-shared-open" @click="openRoom(sharedTo.room)">방 열기</button></p>
     </template>
 
-    <div v-else-if="doc" class="hbox">
+    <template v-else-if="doc">
+    <div class="hbox">
       <div ref="docEl" v-hold="holdable ? onHold : null" class="doc" :class="{ open: expanded, holdable }">
         <h3 class="serif">{{ doc.title }}</h3>
         <div class="inner md" v-html="doc.body" />
@@ -470,6 +481,8 @@ onMounted(async () => {
       </div>
       <button v-if="holdable" class="mbtn press" data-test="msg-more" aria-haspopup="dialog" aria-label="이 답의 메뉴 열기" title="공유 · 프로젝트로 시작 · 복사" @click="onMore($event, docEl)"><Icon name="more" :size="16" /></button>
     </div>
+    <EvidenceCards v-if="c.evidence?.items?.length" class="evdoc" :evidence="c.evidence" />
+    </template>
 
     <!-- 대화를 프로젝트로: the confirm card (name · the template folders that fit · 만들기) -->
     <ProjectOfferCard v-else-if="msg.kind === 'project_offer'" :msg="msg" />
@@ -483,6 +496,8 @@ onMounted(async () => {
     <RepeatCard v-else-if="msg.kind === 'repeat'" :msg="msg" />
     <!-- 후행 습관: 결과물 뒤에 평소 하던 다음 일을 먼저 묻는다 -->
     <FollowupCard v-else-if="msg.kind === 'followup'" :msg="msg" />
+    <!-- 넘겨받은 일(server lib/handoverIntent.js): 맡은 폴더의 하위 방에 받는 사람에게만 「이렇게 할까요?」 — 서버가 받는 사람에게만 보낸다 -->
+    <HandoverIntentCard v-else-if="msg.kind === 'intent'" :card="intentCard" />
     <!-- 회사 프로세스 지도: 지도 요약 · 들어온 메일의 시작 일 · 열린 일의 다음 걸음 -->
     <OntoSummaryCard v-else-if="msg.kind === 'onto-summary'" :msg="msg" />
     <OntoEntryCard v-else-if="msg.kind === 'onto-entry'" :msg="msg" />
@@ -565,6 +580,8 @@ onMounted(async () => {
     </div>
 
     <!-- an agent's change in a shared folder: a variation to review and merge (lib/folders/work.js) -->
+    <SkillForkCard v-else-if="msg.kind === 'folder_variation' && c.fork" :msg="msg" />
+    <SkillForkAskCard v-else-if="msg.kind === 'skill_fork_ask'" :msg="msg" />
     <button v-else-if="msg.kind === 'folder_variation'" class="fvar press" @click="router.push(c.url)">
       <span class="fvh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 4v10M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 10c0 4-6 3-12 6" /></svg>
         {{ c.skill ? `스킬 ${c.skill}` : c.folderName }} · 새 변형</span>
@@ -750,6 +767,8 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+/* 넘겨받은 일의 카드에 「아니요」 — 카드만 닫는다(server lib/handoverIntent.js) */
+.row.intent-gone { display: none; }
 .checks { list-style: none; margin: 6px 0 0; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--hairline); display: flex; flex-direction: column; gap: 5px; font-size: 13px; max-width: 560px; }
 .checks li { display: flex; gap: 8px; line-height: 1.45; color: var(--text-secondary); }
 .checks b { flex: none; width: 14px; text-align: center; }
@@ -817,6 +836,8 @@ onMounted(async () => {
 .doc.open .inner { max-height: 4000px; -webkit-mask-image: none; mask-image: none; }
 .doc .more { position: absolute; left: 50%; bottom: -14px; translate: -50% 0; width: 32px; height: 32px; border-radius: 9999px; display: grid; place-items: center; background: var(--regular-solid-bg); box-shadow: 0 2px 10px rgba(0 0 0 / .1); }
 .doc .more svg { transition: rotate .3s; }
+/* (the evidence under a document answer: clear of its round ▾ button) */
+.evdoc { margin-top: 22px; }
 .file { display: inline-flex; align-items: center; gap: 12px; height: 64px; padding: 0 22px; border-radius: 22px; background: #1d1d1f; color: #f5f5f7; font-size: 16px; font-weight: 500; }
 .file { text-align: left; }
 .filerow { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; }

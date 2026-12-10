@@ -44,6 +44,7 @@ import { config } from '../config.js'
 import * as J from './runJournal.js'
 import * as BA from './browserApprovals.js'
 import { strictestMode } from './policy/guardrails.js'
+import * as WE from './webEvidence.js'
 import * as SL from './scheduleLogins.js'
 
 // the agent's MCP call waits at most a few minutes for the answer (deepagents' streamable-HTTP read timeout is 5)
@@ -245,9 +246,16 @@ async function backgroundOf(userId, threadId, view) {
 // ---------- the tasks the agent asked for ----------
 
 const tasks = new Map() // task (card) id → record
+// the pictures of a result's evidence stay in this memory only until an answer takes them (evidenceOfTurn) — or EVIDENCE_PIC_MS after the
+// task ended, whichever comes first (the values and sources stay, for browser_task_wait): a few hundred records of 500 KB each are not kept
+export const EVIDENCE_PIC_MS = 15 * 60_000
+const withoutPics = (r) => { if (r?.evidence?.some((x) => x.pic)) r.evidence = r.evidence.map(({ pic, w, h, ...x }) => x) }
 function keep(rec) {
   tasks.set(rec.id, rec)
-  for (const [id, r] of tasks) if (r.endedAt && Date.now() - r.endedAt > KEEP_MS) tasks.delete(id)
+  for (const [id, r] of tasks) {
+    if (r.endedAt && Date.now() - r.endedAt > KEEP_MS) tasks.delete(id)
+    else if (r.endedAt && Date.now() - r.endedAt > EVIDENCE_PIC_MS) withoutPics(r.result)
+  }
   if (tasks.size > 500) tasks.delete(tasks.keys().next().value)
 }
 export const _tasks = tasks
@@ -1031,10 +1039,27 @@ export function resultShape(rec) {
     ...(r.state !== 'done' && r.reason && r.reason !== r.summary ? { reason: String(r.reason) } : {}),
     notes: (r.notes || []).slice(-20).map((n) => String(n).slice(0, 400)), url: r.url || '', page_text: String(r.pageText || '').slice(0, 4000),
     ...(files.length ? { files, files_note: isClassic(rec) ? FILES_NOTE_CLASSIC : FILES_NOTE } : {}),
+    // what it kept for the answer (lib/webEvidence.js): the agent reads them without pictures — the person sees them as cards under its
+    // answer (evidenceOfTurn below · lib/agent.js). A task asked for from Process GPT's own chat has no Lite answer to show them under
+    ...(r.evidence?.length && !isClassic(rec) ? { evidence: WE.toAgent(r.evidence), sources: (r.sources || []).map((x) => ({ title: x.title, url: x.url })), evidence_note: WE.AGENT_NOTE() } : {}),
     ...(rec.attended || rec.fromCard ? {} : { note: isClassic(rec) ? GUIDE.classic() : rec.consented ? consentedNote(rec) : readOnlyNote(rec) }), ...readOnlyOf(rec) }
 }
+// The evidence of the tasks whose result the agent got in this turn, for the answer it writes (lib/agent.js — the turn's own message): a
+// task this turn started, or one of this conversation whose result came back since the turn began (a handback, browser_task_wait in a
+// later turn). Each task's evidence goes under one answer only. → {items, sources} (lib/webEvidence.js forAnswer), or null
+export function evidenceOfTurn({ userId, turn = null, conv = null, since = 0 }) {
+  const recs = [...tasks.values()].filter((r) => r.userId === String(userId) && r.delivered && !r.evidenceShown && r.result?.evidence?.length
+    && (r.deliveredAt || 0) >= since && ((turn && r.turn === turn) || (conv && r.conv === conv)))
+    .sort((a, b) => (a.deliveredAt || 0) - (b.deliveredAt || 0))
+  if (!recs.length) return null
+  for (const r of recs) r.evidenceShown = true
+  const ev = WE.forAnswer(recs.map((r) => r.result))
+  // (in the answer now: this memory keeps no copy of the pictures)
+  for (const r of recs) withoutPics(r.result)
+  return ev
+}
 // the agent has the result (the call that returned it was answered — mcp/connectors/browser.js): no handback for it
-export function markDelivered(rec, out) { if (isFinal(out)) rec.delivered = true }
+export function markDelivered(rec, out) { if (isFinal(out)) { rec.delivered = true; rec.deliveredAt ||= Date.now() } }
 // what came of the files the agent named (browser_task files), on the call that started the task: the names the task has, the ones not
 // found, the ones that fit more than one file, and the ones not given (a task that only reads, past the ten a task takes). A name it did
 // not get is never a reason for a second task: this one is already running and finds a file it needs itself (pick_file)

@@ -82,7 +82,8 @@ export const folders = {
   commit: (slug, vid, body = {}) => call(`/folders/${enc(slug)}/variations/${vid}/commit`, { method: 'POST', body }),
   discard: (slug, vid) => call(`/folders/${enc(slug)}/variations/${vid}/discard`, { method: 'POST' }),
   handover: (slug, vid, body) => call(`/folders/${enc(slug)}/variations/${vid}/handover`, { method: 'POST', body }),
-  merge: (slug, ids, policy) => call(`/folders/${enc(slug)}/merge`, { method: 'POST', body: { ids, policy } }),
+  // picks: {variationId: [paths]} — a skill's candidates, some of their files only (「고른 파일 반영」, server lib/folders/skillForks.js)
+  merge: (slug, ids, policy, picks = null) => call(`/folders/${enc(slug)}/merge`, { method: 'POST', body: { ids, policy, ...(picks ? { picks } : {}) } }),
   mergeSides: (slug, iid, path) => call(`/folders/${enc(slug)}/merge/${iid}/sides?path=${enc(path)}`),
   mergeChoose: (slug, iid, choices) => call(`/folders/${enc(slug)}/merge/${iid}/choose`, { method: 'POST', body: { choices } }),
   mergeAgent: (slug, iid) => call(`/folders/${enc(slug)}/merge/${iid}/agent`, { method: 'POST' }),
@@ -146,6 +147,16 @@ export const folders = {
   requestMerge: (slug, vid) => call(`/folders/${enc(slug)}/variations/${vid}/request`, { method: 'POST' }),
   review: (slug, vid) => call(`/folders/${enc(slug)}/variations/${vid}/review`),
   verify: (slug, vid) => call(`/folders/${enc(slug)}/variations/${vid}/verify`, { method: 'POST' }),
+  // 스킬의 「내 fork」 · 개선 후보 · 결과물 (server lib/folders/skillForks.js — change skill-fork-lifecycle)
+  skillCandidates: (slug) => call(`/folders/${enc(slug)}/skill/candidates`),
+  forkUse: (slug, use, variation = null) => call(`/folders/${enc(slug)}/skill/fork/use`, { method: 'POST', body: { use, ...(variation ? { variation } : {}) } }),
+  outputs: (slug, vid) => call(`/folders/${enc(slug)}/skill/candidates/${vid}/outputs`),
+  outputFile: (slug, vid, mid) => call(`/folders/${enc(slug)}/skill/candidates/${vid}/outputs/files/${mid}`),
+  shareOutputs: (slug, vid, shared) => call(`/folders/${enc(slug)}/skill/candidates/${vid}/outputs/share`, { method: 'POST', body: { shared } }),
+  askOutputs: (slug, vid) => call(`/folders/${enc(slug)}/skill/candidates/${vid}/outputs/ask`, { method: 'POST' }),
+  declineOutputs: (slug, vid) => call(`/folders/${enc(slug)}/skill/candidates/${vid}/outputs/decline`, { method: 'POST' }),
+  // 「'<스킬>' 스킬의 내 fork 에 담을까요?」 — answer 'yes' (담기) · 'no' (아니요)
+  forkAsk: (mid, answer) => call(`/folders/skills/fork-ask/${mid}`, { method: 'POST', body: { answer } }),
   // IeumOffice / ArtCraft load from storage: a published copy of this version
   publish: async (slug, path, ref = 'main') => (await call(`/folders/${enc(slug)}/publish`, { method: 'POST', body: { path, ref } })).url,
   // the same, with the version's blob sha and whether this person may edit it in place (main, editor role)

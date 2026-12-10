@@ -1,0 +1,24 @@
+  23 passed (2.2m)
+pc-proposals F-PCP-01
+pc-proposals F-PCP-02
+pc-proposals F-PCP-03
+pc-proposals F-PCP-04
+pc-proposals F-PCP-05
+template-folders F-TF-01
+template-folders F-TF-02
+template-folders F-TF-03
+template-folders F-TF-04
+template-folders F-TF-05
+template-folders F-TF-06
+template-folders F-TF-07
+variation-discard F-VD-01
+variation-discard F-VD-02
+work-folders F-WF-01
+work-folders F-WF-02
+work-folders F-WF-02
+work-folders F-WF-03
+work-folders F-WF-04
+work-folders F-WF-05
+work-folders F-WF-06
+work-folders F-WF-07
+work-folders F-WF-08

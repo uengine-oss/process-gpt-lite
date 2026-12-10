@@ -53,6 +53,9 @@ import { approvalPolicy, recordAudit } from './browserApprovals.js'
 import { refusalOf } from './pushActions.js'
 // which server holds a task under way, and its card when that server is gone (2026-12-03, M-1202-08)
 import { SERVER_ID, heldNow, hold, interruptRows, uuids, OPEN as OPEN_STATES } from './browserLease.js'
+// what a research task keeps for its answer — the item, its values, a picture of that part of the page, the page itself (change
+// web-answer-evidence)
+import * as WE from './webEvidence.js'
 
 export { STEP } from './browserSteps.js'
 export { PARALLEL } from './browserCapacity.js'
@@ -817,6 +820,15 @@ export const TOOLS = [
   ['save_pdf', 'Save the page now on screen as a PDF file, as the site prints it (in this browser, signed in as the person — sign in first where the site needs it). The file reaches the person as a file card and becomes one of this task\'s files, so attach_file can give it to another site', { name: 'string' }],
   ['step_done', 'Mark a plan step complete', { step: 'number', note: 'string' }],
   ['note', 'Record facts you found (names, prices, URLs) so they survive leaving this page', { text: 'string' }],
+  ['keep_evidence', 'Keep what your answer will rest on, from the page on screen now: the person sees each item under the answer as a card — a small picture of that part of the page, its values and a link to this page (the server sets the link: the page on screen). One call may keep several items of this page; at most 6 in all. What to keep is yours to choose: the few items that decide the answer. Each value is one piece of the page\'s text, copied exactly as the page shows it (not several facts joined into one). Keeping an item of the same title on the same page again replaces it. Never keep a part that shows a person\'s face large or private contact details (a personal phone number, an e-mail address)', {
+    items: { type: 'array', description: 'The items this page shows', items: { type: 'object', properties: {
+      title: { type: 'string', description: 'What it is, as the page names it (a place, a product, an option, a fact)' },
+      values: { type: 'array', description: 'The values your answer uses, each as the page shows it (price, rating, hours, address, a spec)', items: { type: 'object', properties: { label: { type: 'string' }, text: { type: 'string' } }, required: ['label', 'text'] } },
+      note: { type: 'string', description: 'One line: why it matters for the goal' },
+      i: { type: 'number', description: 'The numbered element that shows it (its card, its row): that part of the screen is cropped into the card\'s picture — the first thing the person sees of it. Give i or box whenever the screen shows the item' },
+      box: { type: 'array', items: { type: 'number' }, description: 'Instead of i, when no numbered element covers it (a photo, a menu board, a table, an infobox): [left, top, width, height] as fractions 0–1 of the screenshot' },
+    }, required: ['title', 'values'] } },
+  }],
   ['need_login', 'No saved credential for this site; ask the user to save one', { site: 'string' }],
   ['approve', 'Ask the user to approve an irreversible step (submitting a payment, sending, deleting) right before doing it. Say exactly what will happen (amount, item, recipient)', { summary: 'string' }],
   ['need_user', 'Ask the user to intervene (captcha, manual step they must do themselves). Say in need what it is: login (they have to sign in themselves), captcha (a check that they are human), or other. When the user only has to pick one of a few choices (which account, which plan), list them in options', { reason: 'string', options: 'array', need: { type: 'string', enum: ['login', 'captcha', 'other'] } }],
@@ -837,6 +849,10 @@ export const TOOLS = [
     },
   },
 }))
+
+// the tools a task's model is offered: keep_evidence only while the evidence is on (PRO_BROWSER_EVIDENCE — lib/webEvidence.js)
+const NO_EVIDENCE = TOOLS.filter((t) => t.function.name !== 'keep_evidence')
+export const toolsOf = (task) => (task?.evidenceOff ? NO_EVIDENCE : TOOLS)
 
 // Only what was asked: a look-up task gets no ordering or paying step (a run once pressed 「다시 주문하기」
 // on the account page it was only reading). The click gate below holds the line when a model still tries.
@@ -1844,6 +1860,8 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     ...(sk ? { skill: sk.name } : {}), startUrl, files: keptFiles(files),
   })
   const task = { id: card.id, userId, threadId, goal, files, title: p.title, steps: p.steps, cancelled: false, waiting: null, notes: [...(resume ? e.notes || [] : [])],
+    // what it keeps for the answer and the pages it opens (lib/webEvidence.js) — this run's own: the answer it goes under is this run's result
+    evidence: [], pages: [], evidenceOff: !WE.evidenceOn(),
     // a resumed task's log goes on from what it did (its summary lists both); one that carries on starts its own
     log: resume ? (e.did || []).map((d) => ({ kind: d.kind || 'earlier', text: d.text, ok: true })) : [], unattended, own, byAgent: !!byAgent, confined: byAgent && (!unattended || consent) && Array.isArray(confined) ? confined : null, consent: consent || null, confinedBy: confinedBy || null, uploadSites: Array.isArray(uploadSites) ? uploadSites : null, sharedHosts: Array.isArray(sharedHosts) ? sharedHosts : null, noVault: !!noVault || fresh, sites, fresh, lookOnly: !!lookOnly, context: context?.action === 'aside' && context.conversationId ? context : null, picked: {}, used: {}, secrets: new Set(), declined: new Set(),
     gates, guarded, gatedUrl: null, walls: {}, stale: 0, prev: null, stuckWaits: 0, judged: null, skill: sk?.name || null, signIn: sk?.signIn || '',
@@ -1966,7 +1984,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   const startedAt = ln.driver.url()
   await pushFrame(userId, ln)
 
-  const messages = [{ role: 'system', content: agentPrompt({ goal, steps: p.steps, files }) }]
+  const messages = [{ role: 'system', content: agentPrompt({ goal, steps: p.steps, files, evidence: !task.evidenceOff }) }]
   // the project's plan, as data after the goal (not in the system prompt the goal's rules are written from)
   if (background) messages.push({ role: 'user', content: hide(task, backgroundNote(background)) })
   // a task that goes on from an earlier one hears what that one did, noted and where it stopped
@@ -2039,6 +2057,10 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     result.url = shown(ln.driver.url())
     keepLastAt(card.id, ln.driver.url())
     result.notes = task.notes
+    // what it kept for the answer (pictures with it — they go under the answer only, never into the card or a file) and the pages it opened
+    // (lib/webEvidence.js; the answer that reads this result carries them: lib/agent.js)
+    // (only a task that got to its end: a cancelled, failed or stopped one's answer is not about what it found)
+    if (task.evidence?.length && !task.cancelled && result.state === 'done') { result.evidence = task.evidence; result.sources = WE.sourcesOf(task.pages, task.evidence) }
     result.taskId = task.id
     result.files = task.kept || []
     result.stats = { ...task.stats, ms: Date.now() - t0, avg_ms: averages(task.stats.turn_ms) }
@@ -2046,7 +2068,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     result.where = task.where
     jot(task, 'end', { state: result.state, ...(result.need ? { need: result.need } : {}), ...(why.reason ? { reason: String(why.reason).slice(0, 240) } : {}), ms: result.stats.ms, turns: task.stats.turns,
       avg_ms: result.stats.avg_ms, llm: task.stats.llm, ...['stalls', 'retries', 'model_retries', 'step_timeouts', 'stuck', 'loops', 'offline', 'extended', 'walls', 'waits_free', 'waits_refused', 'waits_reworded'].reduce((o, k) => (task.stats[k] ? { ...o, [k]: task.stats[k] } : o), {}),
-      ...(task.progressCount ? { progress: task.progressCount } : {}), url: result.url || null })
+      ...(task.progressCount ? { progress: task.progressCount } : {}), ...(task.evidence?.length ? { evidence: task.evidence.length, pictures: task.evidence.filter((x) => x.pic).length } : {}), url: result.url || null })
     // (a task that ended done: what the person approved on its cards or showed by hand may become a habit of their project — after the
     // result, never holding it: lib/browserHabits.js)
     if (result.state === 'done' && !task.cancelled && (task.approvedActs?.length || task.shownSteps?.length)) learnLater(task)
@@ -2098,7 +2120,7 @@ const FILE_FROM = { artifact: 'made by the AI in this room', local: "made in thi
 const fileOrigin = (f) => `${f.name} — ${[FILE_ORIGIN[f.origin || 'attached'] || f.origin, FILE_FROM[f.from]].filter(Boolean).join(', ')}`
 
 // The agent's first message: the goal, its steps and the rules every browser task keeps.
-function agentPrompt({ goal, steps = [], files = [] }) {
+function agentPrompt({ goal, steps = [], files = [], evidence = true }) {
   return `You operate a Chromium browser for the user. Goal: ${goal}
 Plan steps: ${steps.map((x, i) => `${i + 1}. ${x}`).join(' ')}
 Each turn you get a page snapshot with numbered elements. Call exactly one tool per turn.
@@ -2106,10 +2128,12 @@ For any login field (username, email, password) and any card field ALWAYS use fi
 Secret fields appear in the snapshot as secret:true with no value. If the site rejects a login you filled, call login_failed. For a one-time code (SMS, e-mail, OTP, 2FA) call need_secret with the input's index; never ask for it in text.
 Before submitting a payment, sending a message or deleting anything, call approve and act only if the user approves.
 Do only what the goal asks. ${asksToBuy(goal) ? 'Buy or order only what the goal names, and only after approve.' : 'The goal does not ask to buy anything: never click reorder, buy, add-to-cart, checkout, pay, subscribe or booking controls — the server refuses them.'}
-When an action completes a plan step, give that step's number as done on the action itself; use step_done only for a step that needs no action of its own. Use note to record every fact you will need in the final answer before navigating away. Finish with a${isEn() ? 'n English' : ' Korean'} summary that starts with the result the goal asks for (one or two sentences) and contains all collected facts.
+When an action completes a plan step, give that step's number as done on the action itself; use step_done only for a step that needs no action of its own. Use note to record every fact you will need in the final answer before navigating away.${evidence ? ` ${EVIDENCE_RULE}` : ''} Finish with a${isEn() ? 'n English' : ' Korean'} summary that starts with the result the goal asks for (one or two sentences) and contains all collected facts.
 Never claim a step you did not do with a tool: the summary the user sees lists only the actions you actually performed.
 ${files.length ? `Files of this task (give them to a site with attach_file): ${files.map((f) => f.name).join(', ')}.\nWhere they came from: ${files.map(fileOrigin).join('; ')}.\n` : ''}Other files of this conversation (what the AI made in this room, what a CLI agent on the person's PC made in it, files posted in its chat, its linked folder, files teammates shared) are found with pick_file. Never ask the person to attach a file to this task.`.trimEnd()
 }
+// (what to keep is the model's: a research goal of any kind — places, products, prices, options, facts — not a list of goals)
+const EVIDENCE_RULE = 'When the goal is to find, compare, recommend or check things on the web, keep the evidence your answer rests on with keep_evidence while each page shows it: the person sees it under the answer as cards (a small picture of that part of the page, its values, a link to the page) with the pages you opened as references. Keep the few items that decide the answer (at most 6), with the part of the screen that shows each (i or box — its picture), each value one piece of the page\'s text copied exactly as shown; a value you did not see on a page is not evidence. Keep an item once — the server marks a value it does not find on the page, keeping it again does not change that.'
 // the first answer without a single browser action is sent back once: do the steps first
 const NUDGE = 'You have not performed any browser action yet (no goto/click/type/fill_secret/note). Do the plan steps with the tools now. Call finish only after you have actually done them; if the page already shows what the goal asks, record it with note first.'
 
@@ -2201,6 +2225,8 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
     // (an action ended it — a scheduled run by its permission that cannot sign in: consentStop)
     if (task.endWith) { result = task.endWith; ended = true; break }
     task.page = { host: hostOf(snap.url), name: pageName(snap), title: String(snap.title || '').replace(/\s+/g, ' ').trim().slice(0, 120) }
+    // the pages it actually opened: the answer's references (lib/webEvidence.js sourcesOf — never an address the model wrote)
+    WE.visit(task.pages ||= [], { url: shown(snap.url), title: task.page.title })
     let hint = ''
     // a sign-in wall, a bot check, a site refusing this browser: the person's turn, not the model's.
     // Judged once per page (a new address, or after the person stepped in), not by any wording
@@ -2306,7 +2332,7 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
       turn--
     }
     const lastKey = task.prev?.key
-    task.prev = { key, acted: ACTING.has(name) || /^error/.test(String(out)), progress: ['note', 'step_done'].includes(name) }
+    task.prev = { key, acted: ACTING.has(name) || /^error/.test(String(out)), progress: name === 'keep_evidence' ? !!task.keptNew : ['note', 'step_done'].includes(name) }
     // the trail of actions and the pages they were taken on: repetitive work that keeps changing the page is progress (the budget
     // grows while it lasts) — the card counts the rounds (「진행 중 · N개 처리」)
     if (ACTING.has(name) && !/^(error|refused|not pressed)/.test(String(out))) {
@@ -2337,7 +2363,7 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
       // the notes already answer the goal: one closing call instead of more browsing turns
       task.stats.early_finish = true
       phase(task, 'model', L('정리하는 중', 'Wrapping up'), L('AI 모델의 답', "the AI model's answer"))
-      const fin = await bounded(chat({ messages: [...messages, { role: 'user', content: `The recorded notes already answer the goal. Call finish now with a${isEn() ? 'n English' : ' Korean'} summary containing all collected facts.${closingNotes(task)}` }], tools: TOOLS, toolChoice: { type: 'function', function: { name: 'finish' } }, signal, timeoutMs: STEP.modelMs }), Infinity, { signal, label: 'model' })
+      const fin = await bounded(chat({ messages: [...messages, { role: 'user', content: `The recorded notes already answer the goal. Call finish now with a${isEn() ? 'n English' : ' Korean'} summary containing all collected facts.${closingNotes(task)}` }], tools: toolsOf(task), toolChoice: { type: 'function', function: { name: 'finish' } }, signal, timeoutMs: STEP.modelMs }), Infinity, { signal, label: 'model' })
       task.stats.llm++
       const fa = JSON.parse(fin.tool_calls?.[0]?.function?.arguments || '{}')
       result = { state: 'done', summary: fa.summary || fin.content || task.notes.join('\n') }
@@ -2407,7 +2433,7 @@ export const LONG_TOOLS = new Set(['wait_for_page', 'fill_secret', 'login_failed
 async function askModel(task, messages, signal) {
   for (let tries = 0; ; tries++) {
     try {
-      return await bounded(chat({ messages, tools: TOOLS, signal, timeoutMs: STEP.modelMs }), STEP.modelMs + 5000, { signal, label: 'model' })
+      return await bounded(chat({ messages, tools: toolsOf(task), signal, timeoutMs: STEP.modelMs }), STEP.modelMs + 5000, { signal, label: 'model' })
     } catch (e) {
       if (isStop(e) || tries >= 1 || !timedOut(e)) throw e
       task.stats.model_retries++
@@ -2547,7 +2573,7 @@ export function closingNotes(task) {
 }
 
 async function closingSummary(messages, task) {
-  const fin = await chat({ messages: [...messages, { role: 'user', content: `You finished without saying the result. Call finish now with a${isEn() ? 'n English' : ' Korean'} summary that starts with the result the goal asks for in one or two sentences and contains every fact you recorded. Say plainly what you could not do; do not claim anything you did not do with a tool.${closingNotes(task)}` }], tools: TOOLS, toolChoice: { type: 'function', function: { name: 'finish' } }, timeoutMs: STEP.modelMs })
+  const fin = await chat({ messages: [...messages, { role: 'user', content: `You finished without saying the result. Call finish now with a${isEn() ? 'n English' : ' Korean'} summary that starts with the result the goal asks for in one or two sentences and contains every fact you recorded. Say plainly what you could not do; do not claim anything you did not do with a tool.${closingNotes(task)}` }], tools: toolsOf(task), toolChoice: { type: 'function', function: { name: 'finish' } }, timeoutMs: STEP.modelMs })
   task.stats.llm++
   const fa = JSON.parse(fin.tool_calls?.[0]?.function?.arguments || '{}')
   return String(fa.summary || fin.content || '').trim()
@@ -2579,6 +2605,7 @@ function logAction(task, name, a, out) {
     need_login: () => L(`${a.site || ''} 로그인 정보 요청`, `Ask for the ${a.site || ''} login`),
     need_user: () => L(`확인 요청: ${String(a.reason || '').slice(0, 60)}`, `Ask to check: ${String(a.reason || '').slice(0, 60)}`),
     note: () => null,
+    keep_evidence: () => { const n = Number(/^kept (\d+)/.exec(String(out))?.[1]) || 0; return n ? L(`답의 근거 ${n}개 남기기 (${hostOf(task.lastSnap?.url || '')})`, `Keep ${n} item${n > 1 ? 's' : ''} of evidence (${hostOf(task.lastSnap?.url || '')})`) : null },
     step_done: () => null,
     read_skill: () => null,
   }[name]?.()
@@ -3913,8 +3940,8 @@ export async function leaveGate(s, task, url, { approve, policy } = {}) {
 async function doAct(s, task, name, a) {
   const d = s.driver
   const host = (() => { try { return new URL(name === 'goto' ? a.url : d.url()).hostname.replace(/^www\./, '') } catch { return '' } })()
-  const live = (isEn() ? { goto: `Opening ${host}`, click: `Clicking on ${host}`, type: `Typing on ${host}`, fill_secret: `Typing on ${host}`, scroll: 'Looking at the page', note: 'Taking notes', step_done: 'On to the next step', read_skill: `Reading the ${a.name || ''} skill` }
-    : { goto: `${host} 여는 중`, click: `${host}에서 누르는 중`, type: `${host}에서 입력 중`, fill_secret: `${host}에서 입력 중`, scroll: '페이지 보는 중', note: '메모하는 중', step_done: '다음 단계로', read_skill: `${a.name || ''} 스킬 읽는 중` })[name]
+  const live = (isEn() ? { goto: `Opening ${host}`, click: `Clicking on ${host}`, type: `Typing on ${host}`, fill_secret: `Typing on ${host}`, scroll: 'Looking at the page', note: 'Taking notes', keep_evidence: 'Keeping evidence for the answer', step_done: 'On to the next step', read_skill: `Reading the ${a.name || ''} skill` }
+    : { goto: `${host} 여는 중`, click: `${host}에서 누르는 중`, type: `${host}에서 입력 중`, fill_secret: `${host}에서 입력 중`, scroll: '페이지 보는 중', note: '메모하는 중', keep_evidence: '답의 근거 남기는 중', step_done: '다음 단계로', read_skill: `${a.name || ''} 스킬 읽는 중` })[name]
   // what is being pressed or typed into, by its name on the page (never the value in it)
   // (an element that is no longer there — the page drew itself again — is found out in a second or two, not ten)
   task.target = ['click', 'type', 'fill_secret'].includes(name) || (name === 'attach_file' && task.byAgent) ? { i: a.i, ...await within(d.describe(a.i), 2500, {}) } : null
@@ -4172,11 +4199,74 @@ async function doAct(s, task, name, a) {
       return answer === OFFLINE ? 'stopped: the browser on the person\'s PC went offline before this was done; look at the page again' : answer
     }
     case 'note': task.notes.push(a.text); return 'noted'
+    case 'keep_evidence': return keepEvidence(s, task, a)
     case 'read_skill': return readSkill(task, a.name)
     case 'finish': return '__finish__'
   }
   return 'unknown tool'
 }
+
+// keep_evidence (lib/webEvidence.js — change web-answer-evidence): the items the model chose, from the page on screen now. The server sets
+// each item's source (this page), checks its values against this page's text (the same characters — a value it does not find is kept,
+// marked as not seen there) and crops its part of the screen into a small picture (this server's browser: ServerDriver.clipShot; a browser
+// on the person's PC keeps the values and the link, without a picture). → what the model is told
+async function keepEvidence(s, task, a) {
+  const list = (task.evidence ||= [])
+  const given = (Array.isArray(a?.items) ? a.items : a?.title ? [a] : []).map(WE.cleanItem)
+  const bad = given.find((x) => x.error)
+  if (!given.length || bad) return `error: ${bad?.error || 'give items: [{title, values, note, i | box}]'}`
+  task.keptNew = false
+  if (list.length >= WE.EVIDENCE.items && !given.every((it) => list.some((x) => x.url === shown(s.driver.url()) && x.title === it.title)))
+    return `refused: ${list.length} items are kept already — the most one answer shows. Finish with what you have`
+  const d = s.driver
+  const url = d.url()
+  if (!/^https?:\/\//i.test(url)) return 'refused: evidence comes from a web page on screen; open one first'
+  // (the same page again and again — a model hoping for a picture, or for a value to be found: 2026-12-09 real run, 18 calls in a row)
+  const calls = (task.keepCalls ||= new Map())
+  const n = (calls.get(shown(url)) || 0) + 1
+  if (n > WE.EVIDENCE.callsPerPage) return `refused: evidence was kept from this page ${n - 1} times already — it stands as kept. Go on with the goal, or finish`
+  calls.set(shown(url), n)
+  // (the page's own words: what is on screen and below it as the model read it — its frames too —, and the whole page's text; never what
+  // fields hold — WORDS_FIELDS)
+  // (a page that did not answer the whole-text read: its visible text, as the live view reads it)
+  const whole = String(await within(d.words(), STEP.snapMs + 1000, '') || '').split(WORDS_FIELDS)[0] || String(await within(d.text(), STEP.snapMs + 1000, '') || '')
+  const words = `${task.lastSnap?.text || ''}\n${whole}`
+  const room = WE.EVIDENCE.items - list.length
+  const take = given.slice(0, room)
+  // the pictures: the parts given as fractions of the screenshot first — a numbered element is scrolled into view, which would move them
+  const pics = new Map(), whys = new Map()
+  const order = [...take.keys()].sort((a, b) => Number(take[a].i != null && !take[a].box) - Number(take[b].i != null && !take[b].box))
+  for (const k of order) {
+    const it = take[k]
+    if (it.i == null && !it.box) continue
+    if (typeof d.clipShot !== 'function') { whys.set(k, "no picture: the browser on the person's PC keeps no pictures"); continue }
+    const pic = await within(d.clipShot({ i: it.box ? null : it.i, box: it.box }), STEP.shotMs + 3000, null)
+    if (pic) pics.set(k, pic); else whys.set(k, 'no picture: that part is not on screen, too small or too heavy')
+  }
+  const lines = []
+  for (const [k, it] of take.entries()) {
+    const pic = pics.get(k) || null, why = whys.get(k) || ''
+    // (the same title on the same page again: that item, kept again — it takes the place and number of the one before)
+    const same = list.findIndex((x) => x.url === shown(url) && x.title.replace(/\s+/g, ' ').toLowerCase() === it.title.replace(/\s+/g, ' ').toLowerCase())
+    const rec = { id: same >= 0 ? list[same].id : `e${list.length + 1}`, title: it.title, values: it.values.map((v) => ({ ...v, seen: WE.seenOn(v.text, words) })), ...(it.note ? { note: it.note } : {}),
+      url: shown(url), host: hostOf(url), page: task.page?.title || '', at: Date.now(),
+      ...(pic ? { pic: pic.jpeg.toString('base64'), w: pic.width, h: pic.height } : {}) }
+    if (same >= 0) list[same] = rec; else { list.push(rec); task.keptNew = true }
+    task.notes.push(WE.noteLine(rec))
+    const unseen = rec.values.filter((v) => !v.seen).map((v) => `"${v.text}"`)
+    lines.push(`${rec.id}${same >= 0 ? ' (replaced)' : ''} ${rec.title}${pic ? ` (picture ${pic.width}×${pic.height})` : why ? ` (${why})` : ''}${unseen.length ? ` — not found in this page's text: ${unseen.join(', ')}` : ''}`)
+  }
+  const left = given.length - Math.min(given.length, room)
+  task.stats.evidence = list.length
+  // (how much of the page the values were checked against — a value marked not seen on a page that shows it is looked into from here)
+  jot(task, 'evidence', { n: lines.length, pictures: list.filter((x) => x.pic).length, kept: list.length, host: hostOf(url),
+    unseen: lines.filter((l) => l.includes('not found in')).length, page_chars: whole.length })
+  return [`kept ${lines.length}: ${lines.join('; ')}`, left ? `${left} more not kept: ${WE.EVIDENCE.items} items is the most one answer shows` : '',
+    lines.some((l) => l.includes('not found in')) ? "Values not found are kept, marked as not seen on the page — no need to keep the item again for them. Next time give each value as one piece of the page's text, exactly as shown" : '',
+    lines.some((l) => l.includes('(no picture')) ? 'An item without a picture stands as kept — keeping it again does not add one. Go on' : ''].filter(Boolean).join('. ')
+}
+
+export const _keepEvidence = (s, task, a) => keepEvidence(s, task, a) // (tests)
 
 // ---- signing in to a site, one task at a time (docs/browser-parallel-tabs.md) ----
 // The person's tasks share one browser and its sign-ins: two of them signing in to the same site at once would cross (one form's token
@@ -5068,7 +5158,7 @@ export async function connectGoogle({ userId, threadId, url, cookie, ours = () =
   const holder = {}
   holdCard(card.id, holder)
   await hold(card.id).catch(() => {})
-  const task = { id: card.id, userId, threadId, title, steps, files: [], connect: true,
+  const task = { id: card.id, userId, threadId, title, steps, files: [], connect: true, evidenceOff: true,
     goal: L('Google 계정 연결: Google 계정으로 로그인하고, 이 연결이 요청한 권한을 허용해 메일을 연결한다. 이 브라우저도 Google에 로그인된 채로 남는다',
       'Connect the Google account: sign in to Google and allow the access this connection asks for, so the mail is connected. This browser stays signed in to Google'),
     cancelled: false, waiting: null, notes: [], log: [], unattended: false, picked: {}, used: {}, secrets: new Set(), declined: new Set(),
@@ -5117,7 +5207,7 @@ async function runConnect(s, task, { url, cookie, ours }) {
     // from the vault or asked for on the card, a second step goes to the person (a code on the card, a
     // prompt on their phone). When it finishes, gives up or gets stuck, the person takes it on below
     if (!outcome && !task.cancelled) {
-      const messages = [{ role: 'system', content: agentPrompt({ goal: task.goal, steps: task.steps }) }]
+      const messages = [{ role: 'system', content: agentPrompt({ goal: task.goal, steps: task.steps, evidence: false }) }]
       const skills = skillNote(browserSkill(GOOGLE_SKILL))
       if (skills) messages.push({ role: 'user', content: skills })
       const d = await drive(s, task, { messages, stop: (snap) => { onOurs(snap); return !!outcome } })
