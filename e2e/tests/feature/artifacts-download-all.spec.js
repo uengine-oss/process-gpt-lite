@@ -5,8 +5,10 @@
 //   F-ADA-02 휴대폰 390: 접힌 더미를 길게 누르기 → 더미 메뉴(펼치기 · 모두 공유 · 모두 내려받기) → 「모두 내려받기」 · 알림 줄, 「펼치기」 · 「모두 공유」
 //   F-ADA-03 PC 1280 밤: 더미 오른쪽 클릭 · Shift+F10 → 같은 메뉴(초점) → 「모두 내려받기」, 넓은 1680 의 오른쪽 목록 「모두 내려받기」
 //   F-ADA-04 휴대폰 390: 폴더 메뉴 「내려받기」 → 「설비점검.zip」(그 폴더 3개만) · 파일 메뉴 「내려받기」 → README.md, PC 1280 채팅 카드 오른쪽 클릭 → 「내려받기」
-//   F-ADA-05 HTTP: 참여자가 아닌 사람은 404 · 저장소에서 사라진 카드는 빼고 「1개는 가져오지 못했어요」
-//   F-ADA-06 휴대폰 390: 파일 하나 한도(이 스택은 PRO_KEPT_FILE_MAX_MB=1)를 넘는 영상 → zip 없이 까닭
+//   F-ADA-05 HTTP: 참여자가 아닌 사람은 404 · 저장소에서 사라진 카드는 빼고 「1개는 읽지 못해 뺐어요 · 지난주 메모.md」
+//   F-ADA-06 휴대폰 390: 묶음 한도(이 스택은 PRO_ARTIFACTS_ZIP_MAX_MB=1 — 예전 길은 PRO_KEPT_FILE_MAX_MB=1)를 넘는 영상 → zip 없이 까닭
+// (2026-12-10 download-all-large-fix: 「모두 내려받기」는 서버가 임시 zip 을 만들고 브라우저가 서명 주소로 받는다 — 결과 글 「내려받기를 시작했어요」,
+//  바쁨은 POST /api/artifacts/zip/jobs 의 409. 예전 길 POST /api/artifacts/zip 의 HTTP 확인은 그대로 둔다)
 //   F-ADA-07 PC 1280: 서버가 바쁘면(409 busy — 화면 시험은 첫 두 요청의 답을 네트워크에서 바꿔 흉내) 「차례를 기다리는 중…」 뒤 이어서 받는다
 // 자기 스택(lib/localStack.js: 회사 artifacts-download-all 의 BFF + Vite — 8850~ · 5250~ 의 빈 곳)을 띄우고 지운다. 가짜 모델 · 가짜 deepagents 는 이
 // 파일이 빈 포트에 띄운다(folder-menu-mention.spec.js 와 같은 방법). 사람 · 회사는 지어낸 것이다(윤가람 · 정하윤 · 문태오, 가나정밀).
@@ -123,7 +125,7 @@ test.beforeAll(async ({ browser }) => {
     PRO_LLM_MODEL: 'main-fake', PRO_LLM_FAST_MODEL: 'fast-fake', PRO_LLM_FRONT_MODEL: 'front-fake', PRO_LLM_ODDS_MODEL: 'fast-fake',
     PRO_DEEPAGENTS_URL: `http://127.0.0.1:${port}`, PRO_CONTEXT_ROUTER_URL: '', PRO_COMPLETION_URL: NOWHERE, PRO_JUDGE_URL: NOWHERE, PRO_JUDGE_LLM: '0', PRO_EMBED_URL: '',
     // (a file's limit small enough to pass with a 2 MB video — F-ADA-06; every other file here is a few bytes)
-    PRO_KEPT_FILE_MAX_MB: '1',
+    PRO_KEPT_FILE_MAX_MB: '1', PRO_ARTIFACTS_ZIP_MAX_MB: '1',
   } })
   console.log(`[artifacts-download-all] stack on BFF ${S.apiPort} · web ${S.webPort}`)
   const again = async (fn) => { for (let i = 0; ; i++) { try { return await fn() } catch (e) { if (i >= 4 || e.status) throw e; await new Promise((r) => setTimeout(r, 3000)) } } }
@@ -260,7 +262,7 @@ test('F-ADA-01 휴대폰 390(밝은 · 밤): 상자 머리 「모두 공유」 �
     expect(zip.name).toBe(ZIPNAME)
     same(zip, FILES)
     await expect(box.locator('[data-test="pile-dl-note"], [data-test="pile-download-all"]').first()).toBeVisible()
-    await expect(p.locator('[data-test="pile-dl-note"]')).toContainText('내려받았어요')
+    await expect(p.locator('[data-test="pile-dl-note"]')).toContainText('내려받기를 시작했어요')
     await expect(p.locator('[data-test="pile-dl-note"]')).toContainText('파일 6개')
     await shot(p, `f-ada-01-done-phone-390-${theme}`)
     // (no new window: the page is the only one)
@@ -288,7 +290,7 @@ test('F-ADA-02 휴대폰 390: 접힌 더미를 길게 눌러 더미 메뉴 → �
   await expect(menu).toHaveCount(0)
   same(await zipOf(dl), FILES)
   const note = p.locator('[data-test="pile-dl-note"]')
-  await expect(note).toContainText('내려받았어요')
+  await expect(note).toContainText('내려받기를 시작했어요')
   await inside(p, note)
   await shot(p, 'f-ada-02-note-phone-390')
   // 펼치기 → the box; 모두 공유 → the share picker with the six
@@ -353,7 +355,7 @@ test('F-ADA-03 PC 1280 밤: 더미 오른쪽 클릭 · Shift+F10 → 「모두 �
   await shot(w, 'f-ada-03-list-1680')
   const [dl2] = await Promise.all([w.waitForEvent('download'), btn.click()])
   same(await zipOf(dl2), FILES)
-  await expect(list.locator('[data-testid="artifact-dl-note"]')).toContainText('내려받았어요')
+  await expect(list.locator('[data-testid="artifact-dl-note"]')).toContainText('내려받기를 시작했어요')
   await shot(w, 'f-ada-03-list-done-1680')
   expect(w.errors).toEqual([])
   await w.context().close()
@@ -408,7 +410,8 @@ test('F-ADA-04 휴대폰 390: 폴더 메뉴 「내려받기」 → 그 폴더 zi
 
 test('F-ADA-05 HTTP · 휴대폰: 참여자가 아닌 사람은 404, 저장소에서 사라진 카드는 빼고 알린다', async ({ browser }) => {
   const ids = await fileIds()
-  // 문태오 — not of the project: nothing of it is his to download
+  // 문태오 — not of the project: nothing of it is his to download (the job · the page before the job's way)
+  expect((await call(TAEO, 'POST', '/artifacts/zip/jobs', { ids, name: 'x' })).status).toBe(404)
   const no = await call(TAEO, 'POST', '/artifacts/zip', { ids, name: 'x' })
   expect(no.status).toBe(404)
   // 정하윤 — a member: the same six, as 윤가람 gets them
@@ -429,6 +432,14 @@ test('F-ADA-05 HTTP · 휴대폰: 참여자가 아닌 사람은 404, 저장소�
   expect(part.headers.get('x-zip-count')).toBe('6')
   expect(part.headers.get('x-zip-skipped')).toBe('1')
   await part.arrayBuffer()
+  // the job says which one it left out
+  const job = await call(GARAM, 'POST', '/artifacts/zip/jobs', { ids: [...ids, gone.id], name: TITLE })
+  expect(job.status).toBe(202)
+  let st
+  await expect.poll(async () => (st = (await call(GARAM, 'GET', `/artifacts/zip/jobs/${job.body.id}`)).body).state, { timeout: 60_000 }).toBe('ready')
+  expect(st.count).toBe(6)
+  expect(st.skipped).toBe(1)
+  expect(st.skippedNames).toEqual(['지난주 메모.md'])
   // the page says so
   const p = await open(browser, GARAM, PHONE)
   await p.goto(`/projects/${PRJ.id}`)
@@ -436,7 +447,7 @@ test('F-ADA-05 HTTP · 휴대폰: 참여자가 아닌 사람은 404, 저장소�
   await expect(box.locator('[data-test="pile-outputs"]')).toContainText('7개')
   const [dl] = await Promise.all([p.waitForEvent('download'), box.locator('[data-test="pile-download-all"]').click()])
   same(await zipOf(dl), FILES)
-  await expect(p.locator('[data-test="pile-dl-note"]')).toContainText('1개는 가져오지 못했어요')
+  await expect(p.locator('[data-test="pile-dl-note"]')).toContainText('1개는 읽지 못해 뺐어요 · 지난주 메모.md')
   await shot(p, 'f-ada-05-skipped-phone-390')
   await p.context().close()
 })
@@ -473,9 +484,9 @@ test('F-ADA-07 PC 1280: 서버가 바쁘면 「차례를 기다리는 중…」 
   const p = await open(browser, GARAM, DESK)
   await p.goto(`/projects/${PRJ.id}`)
   const box = await pileBox(p)
-  // (the server's own 409 busy · mine are in server/test/artifactsZip.test.js; here the first two answers are 409 busy at the network)
+  // (the server's own 409 busy · mine · queue are in server/test/artifactsZipJobs.test.js; here the first two answers are 409 busy at the network)
   let n = 0
-  await p.route('**/api/artifacts/zip', async (r) => {
+  await p.route('**/api/artifacts/zip/jobs', async (r) => {
     if (n++ < 2) return r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: '지금 다른 내려받기 파일을 만들고 있어요. 잠시 후 다시 시도해 주세요.', why: 'busy' }) })
     return r.continue()
   })
@@ -486,6 +497,6 @@ test('F-ADA-07 PC 1280: 서버가 바쁘면 「차례를 기다리는 중…」 
   await shot(p, 'f-ada-07-waiting-1280')
   same(await zipOf(await dlp), FILES)
   expect(n).toBe(3)
-  await expect(p.locator('[data-test="pile-dl-note"]')).toContainText('내려받았어요')
+  await expect(p.locator('[data-test="pile-dl-note"]')).toContainText('내려받기를 시작했어요')
   await p.context().close()
 })

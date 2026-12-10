@@ -4999,6 +4999,32 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run srj -- npx playwright test --proje
 
 12-10 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 5/5 · 통합 2/2 · F-SRJ-00~07 8/8 · `vite build` 통과. 수정 전 코드(origin/main `aea5e41f`)에서 F-SRJ-00은 실패했다(결과를 눌러도 주소 `/chat` · 목록 맨 아래 유지 · 강조 없음 — `srj-00-before.txt`). 관련 시험: 단위 · 통합 93/93(convOf · projectTopics · fileGroups · i18n-dictionary · topBarFit · appWindow · roomTrash 통합 · conversationMove 통합 포함), Playwright guardrails 4/4(F-GR-03 `?m=` 링크), project-milestones F-PMS-06~10 5/5(F-PMS-07 날짜 → 해당 메시지). F-PMS-01은 오늘부터 22일 뒤가 2027년이라 날짜 표시에 연도가 붙어 실패한다(이 변경에서 수정하지 않은 부분).
 
+### 173. 「모두 내려받기」 큰 묶음(동영상) — 서버가 임시 zip 을 만들고 브라우저가 서명 주소로 직접 받는다, 진행은 서버 상태(「만드는 중 N/M」 · 「묶는 중 N%」), 읽지 못한 파일은 빼고 이름으로 알림 (스펙 `chat-artifacts` 「산출물을 한꺼번에 zip 하나로 내려받는다」 · 「파일 메뉴와 폴더 메뉴의 「내려받기」」 수정, 변경 `openspec/changes/download-all-large-fix`(ADR `design.md`) — 고치는 change `artifacts-download-all` §166)
+
+근거: 2026-12-10 19:17 운영 태블릿 화면 사진 — 동영상 셋(demo.mp4 둘 · demo.webm)이 든 산출물 59개에서 「모두 내려받기」 → 「내려받지 못했어요 — 연결을 확인하고 다시 시도해 주세요.」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB · 로컬 저장소, 회사 `download-all-large-fix`)에서 같은 규모(59개 · 동영상 셋 약 140 MB, 둘째 턴 뒤 63개 · 약 320 MB)로 실행한다. 동영상은 무작위 바이트(로컬 저장소는 파일 하나 50 MB 까지 — 동영상 하나 45 MB). 모델 · deepagents 는 이 파일이 띄우는 대역이고, 사람 · 회사는 지어낸 것(윤가람 · 정하윤 · 문태오, 가나정밀).
+
+```bash
+cd server && node --test test/artifactsZipJobs.test.js                                                     # DLF-U-01~08 · DLF-I-01 (개발 DB · 로컬 저장소 · HTTP)
+cd e2e && ~/.claude/tools/lite/reclock.sh run dlf -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/download-all-large-fix.spec.js   # F-DLF-00~04 (자체 스택 8870~ · 5270~)
+# 고치기 전 코드와 비교: origin/main(63aec594)을 꺼낸 작업 트리에 같은 파일을 두고(mode 'default') DLF_DIAG=1 DLF_TAG=before — 결과 `openspec/specs/chat-artifacts/e2e/results/download-all-large-fix-before.txt`
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 59개 · 동영상 셋(약 140 MB) · 느린 연결 · 받는 도중 탭이 2분 20초 멈춤(백그라운드) → 「연결을 확인」 없이 zip 이 새 창 없이 받아짐, 59개 내용 그대로, 페이지 메모리 증가 < 40 MB (고치기 전: 같은 묶음에서 페이지 메모리 +160 MB) | 운영 사진 12-10 19:17 | F-DLF-00 | feature | ✅ |
+| 받는 도중 저장소의 파일 하나가 사라짐 → 나머지 59개는 받아지고, 그 파일은 끝까지 읽혀 들어가거나 「1개는 읽지 못해 뺐어요 · 지난주 메모.md」 (고치기 전: 서버가 zip 을 끊었고 페이지는 「받는 중 99%」에 멈춤) | 운영 사진 · 원인 후보 (다) | F-DLF-01 · DLF-U-04 · DLF-I-01 | feature · 단위 · 통합 | ✅ |
+| 동영상 넷을 더한 63개 · 약 320 MB(예전 한도 200 MB 초과) — 「만드는 중 N/M」 · 「묶는 중 N%」 뒤 브라우저의 내려받기, 휴대폰 390 밝은 · 밤 | 브리프 | F-DLF-02 | feature | ✅ |
+| 진행 · 결과 글이 태블릿 1200 밤 · PC 1280 에서 상자 안 · 더미 옆에 읽힘 | 브리프 | F-DLF-03 | feature | ✅ |
+| 서명 주소 — 로그인 없이 그 zip 만 · 바꾼 서명 403 · Range 206 · 416 · 남의 상태 404 · 새 묶음 뒤 예전 주소 410 · 만료 뒤 410 · 임시 파일 지움 | 스펙 · 검증 A1-1 | F-DLF-04 · DLF-U-02 · DLF-I-01 | feature · 단위 · 통합 | ✅ |
+| 임시 zip 경로 · UTF-8 이름 · STORE · 다 쓰면 자리 반환 | 고치는 change 계승 | DLF-U-01 | 단위 | ✅ |
+| 권한 — 남의 상태 404 · 열 수 있는 카드 없음 404 · 400 · 413 | 헌법 | DLF-U-03 · DLF-I-01 | 단위 · 통합 | ✅ |
+| 한도 — 파일 하나 · 전체(그 파일 이름) · 임시 자리의 절반 | 브리프 · 검증 A1-2 | DLF-U-05 · F-ADA-06 | 단위 · feature | ✅ |
+| 여러 요청 — mine · 같은 묶음 · 줄(queued → 이어서) · 줄 가득 409 busy · 10분 → busy, 임시 자리가 모자라면 기다림 | 헌법(상한 · 줄) · 검증 A2-3 | DLF-U-06 · 07 · F-ADA-07 | 단위 · feature | ✅ |
+| 정리 — 실패 바로 · 남는 시간 뒤 · 보내는 중이면 끝난 뒤 · 새 묶음이면 예전 zip(사람별 하나) | 브리프 · 검증 A3-1 | DLF-U-08 | 단위 | ✅ |
+| 실제 휴대폰 · 태블릿(안드로이드 Chrome 백그라운드 · iOS Safari) · 데스크톱 앱 · 운영 게이트웨이 경로 | — | — | — | ✗ |
+
+12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 · 통합 `artifactsZipJobs.test.js` 9/9 · `artifactsZip.test.js` 9/9 · 바꾼 모듈을 쓰는 단위(「따로 남긴 파일」 zip `variationSeats.review2~6` · `mediaLink` · `tempDirs` · 내려받기 · 폴더 보기 · 사전) 합계 107/107 · F-DLF-00~04 5/5(4.0분 — F-DLF-00 페이지 메모리 +33 MB · F-DLF-02 +19 · +17 MB, zip 134 MB · 314 MB) · `vite build` 통과. 고치기 전 코드(63aec594)에서는 F-DLF-00(페이지 메모리 +160 MB) · F-DLF-01(서버가 zip 을 끊고 「받는 중 99%」에서 10분 멈춤) 실패 — `openspec/specs/chat-artifacts/e2e/results/download-all-large-fix-before.txt`. 이웃 화면 시험: F-ADA-01~07 7/7(바뀐 결과 글 「내려받기를 시작했어요」 · 바쁨은 `POST /api/artifacts/zip/jobs` 409 · F-ADA-05 는 묶음의 `skippedNames` · F-ADA-06 은 `PRO_ARTIFACTS_ZIP_MAX_MB=1`) · 내려받기(file-download) F-FD 11/11 · F-ZIP-01 실패(메일 시트가 「vault KEK … is not in the keyring」 — 이 맥 개발 DB 의 메일 금고 열쇠 문제로 이 변경과 무관, 그 뒤 F-ZIP-02~07 은 직렬이라 돌지 않음). 사진은 `openspec/specs/chat-artifacts/e2e/results/f-dlf-*.png`(고치기 전 `f-dlf-0N-before-*`).
+
 ### 174. 내 PC 에서만 알 수 있는 일은 기본 에이전트가 그 사람의 PC 의 CLI 에 넘겨 답한다 — 읽기는 바로, 바꾸기 · 비밀 파일 · 시키지 않은 지우기는 카드, 꺼져 있으면 기다렸다 이어서 (스펙 `local-agents` 델타, 변경 `openspec/changes/my-pc-handoff`(ADR `design.md`))
 
 근거: 2026-12-09 사용자가 Lite 의 답 「제가 노트북에서 시리얼 넘버를 직접 읽어 올 수는 없어요 … 이 방에서 「내 PC」 에이전트(Claude Code·Codex)를 쓰고 계시니, 그 에이전트에게 위 명령을 실행해 달라고 하면 …」을 붙여 넣고, 다음 날 「내 pc 시리얼 넘버 확인했나?」. 원인은 앞단 라우터에 PC 로 가는 도구가 없던 것이다. 사용자 선택(12-10): 회사 브라우저 가드레일은 PC 에 쓰지 않음, 묻지 않는 읽기는 장치 정보와 사람이 말한 경로만, 비밀값은 대화에 올리지 않음. PC 의 Claude Code 는 대역(desktop/test/fixtures/fake-tui.js — 받은 글의 지시만 흉내), 라우터 모델 · 서버 에이전트도 시험 파일의 대역이다. 시리얼 넘버는 지어낸 값(C02ZK0FAKE9X), 사람은 지어낸 윤가람 · 서하린.

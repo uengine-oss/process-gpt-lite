@@ -163,6 +163,7 @@
   "팀원을 골라 이 파일들을 보내요": "Pick teammates and send them these files",
   "zip 파일 하나로 기기에 저장해요": "Save them to your device as one zip file",
   "내려받지 못했어요 — 연결을 확인하고 다시 시도해 주세요.": "Couldn't download — check your connection and try again.",
+  "내려받기 파일을 찾지 못했어요. 다시 시도해 주세요.": "Couldn't find that download. Please try again.",
   "너무 커서 이 화면에서 내려받을 수 없어요. 폴더별로 나눠 내려받아 주세요.": "Too large to download from this screen. Download it folder by folder.",
   "접기": "Collapse",
   "모두 접기": "Fold all",
@@ -5943,6 +5944,22 @@
   [
    "내려받았어요 · {0} · 파일 {1}개 · {2}개는 가져오지 못했어요",
    "Downloaded · {0} · {1} files · {2} couldn't be fetched"
+  ],
+  [
+   "만드는 중 {0}/{1}",
+   "Making {0}/{1}"
+  ],
+  [
+   "묶는 중 {0}%",
+   "Zipping {0}%"
+  ],
+  [
+   "내려받기를 시작했어요 · {0} · 파일 {1}개",
+   "Download started · {0} · {1} files"
+  ],
+  [
+   "내려받기를 시작했어요 · {0} · 파일 {1}개 · {2}개는 읽지 못해 뺐어요 · {3}",
+   "Download started · {0} · {1} files · {2} couldn't be read and were left out · {3}"
   ],
   [
    "이 폴더의 파일 {0}개를 zip 으로 받아요",
