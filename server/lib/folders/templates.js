@@ -77,9 +77,9 @@ export async function infoOf(folder, rev = null) {
 // refused for a folder that may not be a template (the PATCH route and setTemplate both go through it)
 export function templateSettings(folder, user, on) {
   // (a work folder of an instance started from a mail — lib/mailWork.js — is that instance's, never a starting point)
-  if (on && (folder.kind !== 'managed' || folder.settings?.work)) throw err(400, L('관리형 공유 폴더만 템플릿으로 쓸 수 있어요.', 'Only a managed shared folder can be a template.'))
+  if (on && (folder.kind !== 'managed' || folder.settings?.work)) throw err(400, L('관리형 지식만 템플릿으로 쓸 수 있어요.', 'Only a managed knowledge can be a template.'))
   // (a project's own folder — folders/projectFolder.js — is that project's alone: never a starting point for another)
-  if (on && folder.settings?.project) throw err(400, L('프로젝트의 폴더는 템플릿으로 쓰지 않아요.', "A project's own folder isn't used as a template."))
+  if (on && folder.settings?.project) throw err(400, L('프로젝트의 지식은 템플릿으로 쓰지 않아요.', "A project's own knowledge isn't used as a template."))
   const settings = { ...(folder.settings || {}) }
   if (on) settings.template = folder.settings?.template || { by: String(user.id), at: new Date().toISOString() }
   else delete settings.template
@@ -98,7 +98,7 @@ export async function setTemplate(folder, user, on) {
 const branchOf = (thread, n) => `${S.WORKSPACE_PREFIX}${String(thread.id).replace(/-/g, '')}${n > 1 ? `-${n}` : ''}`
 // The project's workspace: a variation of the template from its main now, held by the project's person, ready (nothing changed yet).
 export async function makeWorkspace(user, thread, folder) {
-  if (!isTemplate(folder)) throw err(400, L('템플릿이 아닌 폴더예요.', "That folder isn't a template."))
+  if (!isTemplate(folder)) throw err(400, L('템플릿이 아닌 지식이에요.', "That knowledge isn't a template."))
   const info = await infoOf(folder)
   const commit = await G.head(folder.repo_path, folder.default_branch)
   const [{ n }] = await q(`select count(*)::int as n from pro_folder_variations where folder_id=$1 and source->>'thread_id'=$2`, [folder.id, String(thread.id)])
@@ -135,7 +135,7 @@ export async function dropWorkspaces(threadId) {
 }
 // 「템플릿으로 시작」 on the template's screen: the project (named as asked) with its folder link and its workspace
 export async function startProject(user, folder, { title } = {}) {
-  if (!isTemplate(folder) || folder.settings?.project) throw err(400, L('템플릿으로 지정된 폴더에서만 시작할 수 있어요.', 'You can start a project only from a folder marked as a template.'))
+  if (!isTemplate(folder) || folder.settings?.project) throw err(400, L('템플릿으로 지정된 지식에서만 시작할 수 있어요.', 'You can start a project only from a knowledge item marked as a template.'))
   const name = String(title || '').replace(/[\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60)
   if (!name) throw err(400, L('프로젝트 이름을 적어 주세요.', 'Please enter a project name.'))
   const [thread] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning *`, [user.id, name])

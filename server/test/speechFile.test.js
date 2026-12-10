@@ -387,7 +387,7 @@ test('TA-U-12 단계 이름: transcribe_audio', async () => {
   const { toolPhase } = await import('../lib/agent.js')
   assert.equal(withLang('ko', () => toolPhase('transcribe_audio')), '녹음 받아쓰는 중')
   assert.equal(withLang('en', () => toolPhase('transcribe_audio')), 'Transcribing the recording')
-  assert.equal(withLang('ko', () => toolPhase('folder_read')), '폴더 살펴보는 중')
+  assert.equal(withLang('ko', () => toolPhase('folder_read')), '지식 살펴보는 중')
   // (the room's file reader — retry-keeps-attachments: it showed 「작업하는 중」)
   assert.equal(withLang('ko', () => toolPhase('chat_file_read')), '파일 살펴보는 중')
   assert.equal(withLang('en', () => toolPhase('chat_file_read')), 'Looking through files')

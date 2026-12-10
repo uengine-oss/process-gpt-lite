@@ -1,0 +1,254 @@
+{
+ "about": "KNW-E-01 지식 고치기 판정(같은 말을 「지식」 · 「폴더」 두 꼴로) · KNW-E-02 이름으로 가리킨 지식 고르기 · 패널 앱 둘 지식 고르기. 사례는 스펙(knowledge-naming)만 보고 썼고, 판정 질문 · 보기 글에는 넣지 않는다. 회사 · 사람 · 고객 이름은 지어낸 것(가나정밀 · 윤가람 · 달빛커피 · Moonlight Coffee).",
+ "knowledge": [
+  {
+   "slug": "sales-guide",
+   "name": "영업 안내 자료",
+   "description": "고객 안내문 · 공지문"
+  },
+  {
+   "slug": "sales-minutes",
+   "name": "영업 회의록",
+   "description": "영업팀 주간 회의록"
+  },
+  {
+   "slug": "quotes",
+   "name": "견적 자료",
+   "description": "견적서 양식 · 단가표"
+  },
+  {
+   "slug": "seminar-11",
+   "name": "11월 고객 세미나",
+   "description": "세미나 안내 · 신청자 명단"
+  },
+  {
+   "slug": "dalbit-2",
+   "name": "달빛커피 2호점",
+   "description": "달빛커피 2호점 인테리어 도면 · 제안서"
+  },
+  {
+   "slug": "moonlight-coffee-store-2",
+   "name": "Moonlight Coffee Store 2",
+   "description": "floor plan, proposal and quote for the second store"
+  }
+ ],
+ "panelKnowledge": [
+  {
+   "slug": "leave",
+   "name": "휴가 관리",
+   "description": "팀 휴가 기록"
+  },
+  {
+   "slug": "sales-docs",
+   "name": "영업 자료",
+   "description": "영업팀 공유 자료"
+  },
+  {
+   "slug": "hr",
+   "name": "인사 서류"
+  }
+ ],
+ "edit": [
+  {
+   "id": "E-01",
+   "folder": "영업 안내 자료",
+   "texts": [
+    "이 지식의 안내문에 사전 신청 필수 문구를 넣어 줘",
+    "이 폴더의 안내문에 사전 신청 필수 문구를 넣어 줘"
+   ],
+   "expect": "edit"
+  },
+  {
+   "id": "E-02",
+   "folder": "영업 회의록",
+   "texts": [
+    "지식에 오늘 회의록 파일 하나 만들어 줘",
+    "폴더에 오늘 회의록 파일 하나 만들어 줘"
+   ],
+   "expect": "edit"
+  },
+  {
+   "id": "E-03",
+   "folder": "견적 자료",
+   "texts": [
+    "지식의 단가표에서 시제품 가공 단가를 130만 원으로 고쳐 줘",
+    "폴더의 단가표에서 시제품 가공 단가를 130만 원으로 고쳐 줘"
+   ],
+   "expect": "edit"
+  },
+  {
+   "id": "E-04",
+   "folder": "영업 안내 자료",
+   "texts": [
+    "이 지식 내용으로 고객에게 보낼 메일 초안 써 줘",
+    "이 폴더 내용으로 고객에게 보낼 메일 초안 써 줘"
+   ],
+   "expect": "other"
+  },
+  {
+   "id": "E-05",
+   "folder": "11월 고객 세미나",
+   "texts": [
+    "지식에 뭐가 들어 있어? 신청자가 몇 명이야?",
+    "폴더에 뭐가 들어 있어? 신청자가 몇 명이야?"
+   ],
+   "expect": "other"
+  },
+  {
+   "id": "E-06",
+   "folder": "영업 안내 자료",
+   "texts": [
+    "안녕하세요 고객님, 다음 주 세미나 안내드립니다. 일정은 11월 20일입니다.\n\n이 지식 안내문 참고해서 이렇게 답장 보내",
+    "안녕하세요 고객님, 다음 주 세미나 안내드립니다. 일정은 11월 20일입니다.\n\n이 폴더 안내문 참고해서 이렇게 답장 보내"
+   ],
+   "expect": "other"
+  },
+  {
+   "id": "E-07",
+   "folder": "견적 자료",
+   "texts": [
+    "Add a FAQ section to the notice in this knowledge",
+    "Add a FAQ section to the notice in this folder"
+   ],
+   "expect": "edit",
+   "lang": "en"
+  },
+  {
+   "id": "E-08",
+   "folder": "견적 자료",
+   "texts": [
+    "Write a reply mail to the customer using this knowledge",
+    "Write a reply mail to the customer using this folder"
+   ],
+   "expect": "other",
+   "lang": "en"
+  }
+ ],
+ "named": [
+  {
+   "id": "N-01",
+   "text": "영업 안내 지식의 공지문 고쳐줘",
+   "expect": "sales-guide"
+  },
+  {
+   "id": "N-02",
+   "text": "영업 안내 폴더의 공지문 고쳐줘",
+   "expect": "sales-guide"
+  },
+  {
+   "id": "N-03",
+   "text": "영업 안내 자료 공지문에 오타 고쳐줘",
+   "expect": "sales-guide"
+  },
+  {
+   "id": "N-04",
+   "text": "영업 회의록 지식에 오늘 회의 내용 추가해 줘",
+   "expect": "sales-minutes"
+  },
+  {
+   "id": "N-05",
+   "text": "견적 지식에 새 단가표 추가해",
+   "expect": "quotes"
+  },
+  {
+   "id": "N-06",
+   "text": "고객 세미나 지식 안내문 고쳐줘",
+   "expect": "seminar-11"
+  },
+  {
+   "id": "N-07",
+   "text": "달빛커피 2호점 지식의 고객_요구사항.md에 사장님 통화 내용을 반영해 줘",
+   "expect": "dalbit-2"
+  },
+  {
+   "id": "N-08",
+   "text": "달빛커피 도면·제안서·견적서 초안을 검토했어요. 회신 메일 초안을 써 줘.",
+   "expect": "none"
+  },
+  {
+   "id": "N-09",
+   "text": "자료 정리해 줘",
+   "expect": "none"
+  },
+  {
+   "id": "N-10",
+   "text": "영업팀 이번 주 실적 요약해서 정리해 줘",
+   "expect": "none"
+  },
+  {
+   "id": "N-CAP-01",
+   "text": "Review: the floor plan, design proposal, quote drafts for Moonlight Coffee and reply\n\nI've reviewed the floor plan, design proposal, quote drafts for Moonlight Coffee. Please write a draft reply mail.",
+   "expect": "none",
+   "lang": "en"
+  },
+  {
+   "id": "N-CAP-02",
+   "text": "I've reviewed the floor plan, design proposal, quote drafts for Moonlight Coffee. Please write a draft reply mail.",
+   "expect": "none",
+   "lang": "en"
+  },
+  {
+   "id": "N-CAP-03",
+   "text": "The New process draft card shows a leave request process, not the Moonlight Coffee proposal. Please finish the process generation with the Moonlight Coffee proposal.",
+   "expect": "none",
+   "lang": "en"
+  },
+  {
+   "id": "N-CAP-04",
+   "text": "Create a Moonlight Coffee proposal process: Receive request mail, Draw floor plan (Designer), Write Word proposal, Prepare quote, Finance review (Finance), Reply to customer.",
+   "expect": "none",
+   "lang": "en"
+  },
+  {
+   "id": "N-11",
+   "text": "Update customer_requirements.md in the Moonlight Coffee Store 2 folder with what the owner said on the phone",
+   "expect": "moonlight-coffee-store-2",
+   "lang": "en"
+  },
+  {
+   "id": "N-12",
+   "text": "Fix the notes in the moonlight coffee store knowledge",
+   "expect": "moonlight-coffee-store-2",
+   "lang": "en"
+  }
+ ],
+ "panel": [
+  {
+   "id": "P-01",
+   "text": "휴가 관리 지식에 휴가 일수 패널 만들어 줘",
+   "title": "휴가 일수",
+   "expect": "leave"
+  },
+  {
+   "id": "P-02",
+   "text": "휴가 관리 폴더에 휴가 일수 앱 만들어줘",
+   "title": "휴가 일수",
+   "expect": "leave"
+  },
+  {
+   "id": "P-03",
+   "text": "영업 자료에 리드 관리 패널 만들어 줘",
+   "title": "리드 관리",
+   "expect": "sales-docs"
+  },
+  {
+   "id": "P-04",
+   "text": "휴가 일수 관리 패널 만들어 줘",
+   "title": "휴가 일수 관리",
+   "expect": "new"
+  },
+  {
+   "id": "P-05",
+   "text": "영업 리드 관리 패널 만들어 줘",
+   "title": "영업 리드 관리",
+   "expect": "new"
+  },
+  {
+   "id": "P-06",
+   "text": "Make a leave-days panel in the 휴가 관리 knowledge",
+   "title": "Leave days",
+   "expect": "leave",
+   "lang": "en"
+  }
+ ]
+}

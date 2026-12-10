@@ -73,7 +73,7 @@ function answerLlm(b) {
     const options = [...all.matchAll(/^([A-Z])\) (.+)$/gm)].map((m) => m[1])
     // (「…스킬로 견적서 만들어줘」 names the skill's folder: using a skill is not changing its folder — 「그 밖의 일」, as a model reads it)
     const other = /^([A-Z])\) (그 밖의 일|Something else)/m.exec(all)?.[1]
-    const pick = (all.includes('공유 폴더:') || all.includes('Shared folder:')) && other ? other : options.at(-1) || 'A'
+    const pick = (all.includes('지식:') || all.includes('Knowledge:')) && other ? other : options.at(-1) || 'A'
     return { choices: [{ message: { content: pick }, logprobs: { content: [{ token: pick, logprob: Math.log(0.9), top_logprobs: [{ token: pick, logprob: Math.log(0.9) }, { token: options[0] || 'B', logprob: Math.log(0.05) }] }] } }] }
   }
   let content = b.response_format ? '{}' : 'OK'
@@ -288,7 +288,7 @@ test('F-FSK-01 PC — 스킬 폴더를 끌어다 놓으면 「스킬로 등록�
   await expect(sk.locator('[data-test="drop-skill-check"]')).toBeChecked()
   await expect(sk).toContainText('가나정밀 견적서를 회사 양식(양식.md)으로 써요')
   await expect(sk.locator('[data-test="drop-skill-scripts"]')).toContainText('scripts/합계.py')
-  await expect(sheet.locator('[data-test="drop-skill-note"]')).toContainText('이 폴더 자체가 스킬이에요 — 「스킬로 등록」하면 스킬 폴더만 만들고, 일반 폴더는 따로 만들지 않아요')
+  await expect(sheet.locator('[data-test="drop-skill-note"]')).toContainText('이 폴더 자체가 스킬이에요 — 「스킬로 등록」하면 스킬만 만들고, 지식은 따로 만들지 않아요')
   // it calls 단가표-찾기 (the model's reading — the stand-in's fixed answer), which is nowhere yet
   const dep = sk.locator('[data-test="skill-dep"][data-dep="단가표-찾기"]')
   await expect(dep).toHaveAttribute('data-dep-state', 'missing', { timeout: 15_000 })
@@ -344,7 +344,7 @@ test('F-FSK-02 일반 폴더로 올림 → 「스킬이 포함된 폴더입니�
   await sheet.locator('[data-test="drop-go"]').click()
   // the band: 「스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?」
   const band = p.locator('[data-test="folder-skill-offer"]')
-  await expect(band).toContainText('스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?', { timeout: 20_000 })
+  await expect(band).toContainText('스킬이 포함된 지식입니다. 해당 스킬을 등록할까요?', { timeout: 20_000 })
   await expect(band.locator('[data-test="skill-offer-item"]')).toHaveCount(3)
   for (const n of ['견적서-정리', '단가-조회', '회의록-정리']) await expect(band.locator(`[data-test="skill-offer-item"][data-name="${n}"] [data-test="skill-offer-check"]`)).toBeChecked()
   await expect(band.locator('[data-test="skill-offer-item"][data-name="견적서-정리"]')).toContainText('영업 자료/.claude/skills/견적서-정리/')
@@ -729,10 +729,10 @@ test('F-FSK-12 등록한 뒤 원래 폴더의 SKILL.md 가 바뀌면 그 스킬�
   expect(told.length).toBeGreaterThan(0)
   const p = await open(browser, A, DESK)
   await p.goto(`/folders/${skill.slug}`)
-  await expect(p.getByText('원본 폴더 「가나정밀 견적 키트」의 새 내용').first()).toBeVisible({ timeout: 20_000 })
+  await expect(p.getByText('원본 지식 「가나정밀 견적 키트」의 새 내용').first()).toBeVisible({ timeout: 20_000 })
   await shot(p, 'fsk-12-candidate-in-skill-1280')
   await p.goto(`/folders/${skill.slug}/v/${v.id}`)
-  await expect(p.locator('h1 .tt')).toHaveText('원본 폴더 「가나정밀 견적 키트」의 새 내용', { timeout: 20_000 })
+  await expect(p.locator('h1 .tt')).toHaveText('원본 지식 「가나정밀 견적 키트」의 새 내용', { timeout: 20_000 })
   await expect(p.getByText('SKILL.md').first()).toBeVisible()
   await shot(p, 'fsk-12-candidate-variation-1280')
   expect(p.errors).toEqual([])

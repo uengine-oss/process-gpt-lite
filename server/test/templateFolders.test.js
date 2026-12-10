@@ -111,7 +111,7 @@ test('TF-U-04 템플릿 지정: 소유자의 설정 · TEMPLATE.md 의 설명과
   assert.equal(info.description, '제안서를 쓸 때 시작하는 템플릿')
   assert.equal(info.outputs, '산출물')
   assert.equal(info.file, true)
-  await assert.rejects(TPL.startProject(ks, intro, { title: 'x' }), /템플릿으로 지정된 폴더/)
+  await assert.rejects(TPL.startProject(ks, intro, { title: 'x' }), /템플릿으로 지정된 지식/)
 })
 
 test('TF-U-05 템플릿으로 시작: 프로젝트 + 전용 작업 공간(지금 main 에서) — 폴더 목록 · 변형 목록 · 다른 사람에게 없음', { skip: !db }, async () => {
@@ -250,7 +250,7 @@ test('TF-U-10 템플릿 주인이 반영 → main 이 바뀜 · 다음 프로젝
   const listed = (await S.variations(tpl)).map((v) => v.id)
   assert.ok(!listed.includes(wsK.id) && !listed.includes(wsP.id))
   // the slots are the template's, read with 박도윤's own role
-  assert.match(await REFS.hint({ mode: 'project', folder_id: tpl.id, slug: tpl.slug }, pd), /회사 소개 자료\/ — 원본: 「회사 소개 자료」 폴더 전체/)
+  assert.match(await REFS.hint({ mode: 'project', folder_id: tpl.id, slug: tpl.slug }, pd), /회사 소개 자료\/ — 원본: 「회사 소개 자료」 지식 전체/)
 })
 
 test('TF-U-11 모델이 프로젝트 이름을 지으면 작업 공간도 그 이름 · 사람이 바꾼 이름은 그대로 · 작업 공간에는 「반영하면」 카드를 만들지 않음', { skip: !db }, async () => {

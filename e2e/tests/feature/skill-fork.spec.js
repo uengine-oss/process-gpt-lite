@@ -64,7 +64,7 @@ function answerLlm(b) {
   let content = b.response_format ? '{}' : 'OK'
   if (/You classify one remark/.test(sys)) content = JSON.stringify(judgeAnswer(user))
   else if (sys.includes('what you understood and how the work will go')) content = JSON.stringify({ understood: '견적서를 쓸게요.', steps: ['견적서 쓰기'], tier: 'light', certainty: 'sure' })
-  else if (sys.includes('공유 폴더의 변형이 기준본(main)에서 무엇을 바꿨는지')) content = JSON.stringify({ title: '단가 천 원 단위 올림', summary: '단가를 천 원 단위에서 올림하고 예시를 그에 맞춰 바꾸게 돼요.', files: {} })
+  else if (sys.includes('지식의 변형이 기준본(main)에서 무엇을 바꿨는지')) content = JSON.stringify({ title: '단가 천 원 단위 올림', summary: '단가를 천 원 단위에서 올림하고 예시를 그에 맞춰 바꾸게 돼요.', files: {} })
   else if (b.tools) content = 'DELEGATE'
   else if (/제목을|A title for/.test(sys)) content = '견적서'
   return { choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] }

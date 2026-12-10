@@ -12,7 +12,7 @@ const nameOf = (it) => cut(it?.title, 40) || (it?.type === 'project' ? '제목 �
 /** the confirm sheet of 「삭제」: {title, body, ok} */
 export function confirmText(it) {
   if (it?.type === 'project') {
-    return { title: '프로젝트를 지울까요?', body: `「${nameOf(it)}」 프로젝트와 그 안의 대화가 목록에서 빠지고 휴지통으로 가요. 휴지통에서 언제든 되돌릴 수 있어요. 프로젝트가 쓰던 공유 폴더는 그대로예요.`, ok: '삭제' }
+    return { title: '프로젝트를 지울까요?', body: `「${nameOf(it)}」 프로젝트와 그 안의 대화가 목록에서 빠지고 휴지통으로 가요. 휴지통에서 언제든 되돌릴 수 있어요. 프로젝트가 쓰던 지식은 그대로예요.`, ok: '삭제' }
   }
   const what = Number(it?.count) > 0 ? `「${nameOf(it)}」 대화의 메시지 ${Number(it.count)}개와 산출물이 채팅에서` : `「${nameOf(it)}」 대화가 채팅 목록에서`
   return { title: '대화를 지울까요?', body: `${what} 빠지고 휴지통으로 가요. 휴지통에서 언제든 되돌릴 수 있어요.`, ok: '삭제' }

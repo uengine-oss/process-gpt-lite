@@ -82,7 +82,7 @@ export async function ensureSkillFolder(name, { fromDir, author } = {}) {
   for (let i = 2; await S.slugTaken(slug); i++) slug = `${slugFor(name)}-${i}`
   const dir = path.join(S.foldersRoot(), slug)
   await fs.mkdir(dir, { recursive: true })
-  if ((await fs.readdir(dir)).length) throw err(409, L('스킬 폴더 자리를 만들지 못했어요. 잠시 뒤 다시 해 주세요.', "The skill folder's place couldn't be made. Please try again in a moment."))
+  if ((await fs.readdir(dir)).length) throw err(409, L('스킬 자리를 만들지 못했어요. 잠시 뒤 다시 해 주세요.', "The skill folder's place couldn't be made. Please try again in a moment."))
   await G.git(dir, ['init', '-q', '-b', 'main'])
   await fs.cp(src, dir, { recursive: true, filter: (p) => !/(^|\/)(\.git|__pycache__|\.DS_Store)(\/|$)/.test(p) })
   const authorId = author?.id || vis?.author_id || null
@@ -179,8 +179,8 @@ export async function share(folder, user, jwt) {
     const j = await r.json().catch(() => ({}))
     if (r.status === 413) {
       const mb = `${(size / 1048576).toFixed(1)} MB`
-      throw err(413, L(`에이전트 서버가 받는 스킬 크기를 넘어 회사에 공유하지 못했어요(압축해서 ${mb}) — 스킬은 내 스킬로 남아 있어요. 에이전트 서버의 한도가 늘면 스킬 폴더에서 다시 공유할 수 있어요.`,
-        `Over the skill size the agent server takes, so it was not shared with the company (${mb} zipped) — it stays your own skill. Share it again from its folder once that limit is raised.`), 'agent_too_big')
+      throw err(413, L(`에이전트 서버가 받는 스킬 크기를 넘어 회사에 공유하지 못했어요(압축해서 ${mb}) — 스킬은 내 스킬로 남아 있어요. 에이전트 서버의 한도가 늘면 스킬 화면에서 다시 공유할 수 있어요.`,
+        `Over the skill size the agent server takes, so it was not shared with the company (${mb} zipped) — it stays your own skill. Share it again from the skill's screen once that limit is raised.`), 'agent_too_big')
     }
     if (!r.ok) throw err(r.status, j.error || L(`스킬을 설치하지 못했어요 (${r.status})`, `I couldn't install the skill (${r.status})`))
   } finally { fs.rm(tmp, { recursive: true, force: true }).catch(() => {}) }

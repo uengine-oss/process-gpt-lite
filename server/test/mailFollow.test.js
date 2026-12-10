@@ -99,7 +99,7 @@ test('시트의 줄: 고정(이 회사 알아보기 · 대화방에 공유 · �
   // a mail of an instance: the result stays in its conversation and work folder; a run kept on the card goes with its action
   const inst = { ...CARD, source: { ...CARD.source, inst: { instId: 'inst-1', name: '데이터 이전 협업 검토' }, follow: { runs: { research: { status: 'done', conv: null, inst: { instId: 'inst-1' } } } } } }
   const r2 = F.rowOf(inst, { catalog, picks: [] })
-  assert.match(r2[0].says, /프로세스 「데이터 이전 협업 검토」의 대화와 작업 폴더/)
+  assert.match(r2[0].says, /프로세스 「데이터 이전 협업 검토」의 대화와 작업 지식/)
   assert.equal(r2[0].run.status, 'done')
   // a process the map read the mail as: 「‘견적 요청’ 시작」, from its task
   const flow = { ...CARD, source: { ...CARD.source, flow: { matches: [{ proc: 'p-quote', name: '견적 요청', stage: 'suggested', task: '견적서 작성', p: 0.8 }] } } }
@@ -122,7 +122,7 @@ test('끌기 내용(화면): 메일은 kind mail — 카드 id 하나, 제목 ·
   assert.equal(D.dragKind([D.DRAG_TYPE]), 'pgl')
   assert.equal(D.zoneWords('chat', [it]), 'AI에게 이 메일로 묻기')
   assert.equal(D.zoneWords('messenger', [it]), '여기에 놓으면 메일을 멘션해요')
-  assert.equal(D.zoneWords('folder', [it]), '메일은 폴더에 넣지 않아요')
+  assert.equal(D.zoneWords('folder', [it]), '메일은 지식에 넣지 않아요')
   assert.equal(D.zoneWords('chat', [{ src: 'folder', slug: 'x', path: 'a.md' }]), 'AI에게 이 파일로 묻기', '파일은 그대로')
   // the server reads the same item (and only that)
   assert.deepEqual(FR.normItem({ src: 'mail', id: CARD.id, name: '데이터 이전 협업 제안드립니다', body: '본문을 실어 보내도' }), { src: 'mail', id: CARD.id, name: '데이터 이전 협업 제안드립니다' })

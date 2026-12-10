@@ -104,7 +104,7 @@ export const summary = (share) => summaryParts(share).join(' · ')
  * files: how many came, text: whether words came, label: the place's name, kind: its kind.
  */
 export function askTitle({ files = 0, text = false } = {}, label = '', kind = '') {
-  if (kind === 'folder') return `공유한 파일 ${files}개를 ‘${label}’ 폴더에 넣을까요?`
+  if (kind === 'folder') return `공유한 파일 ${files}개를 ‘${label}’ 지식에 넣을까요?`
   const what = files && text ? `파일 ${files}개와 글을` : files ? `파일 ${files}개를` : '글을'
   return `공유한 ${what} ‘${label}’에 넣을까요?`
 }
@@ -209,10 +209,10 @@ export function chooserRows({ rooms = [], folders = [], recent = [], meId = null
   const writable = folders.filter((f) => WRITE.has(f.role))
   const seen = recent.map((s) => writable.find((f) => f.slug === s)).filter(Boolean)
   const folderRows = files ? [...seen, ...writable.filter((f) => !seen.includes(f))]
-    .map((f) => ({ kind: 'folder', id: String(f.slug), title: f.name || f.slug, sub: seen.includes(f) ? '최근에 연 폴더' : '공유 폴더' })) : []
+    .map((f) => ({ kind: 'folder', id: String(f.slug), title: f.name || f.slug, sub: seen.includes(f) ? '최근에 연 지식' : '지식' })) : []
   const chat = { kind: 'chat', id: '', title: 'Process GPT 채팅', sub: files ? 'AI에게 이 파일로 질문하기' : 'AI에게 이 글로 질문하기' }
   // (the place offered first keeps the look and the line of its kind: a room's face and 「단체방 · 3명」, a folder's icon …)
-  const KIND = { room: '대화', chat: '채팅의 대화', project: '프로젝트', routine: '프로세스', folder: '공유 폴더' }
+  const KIND = { room: '대화', chat: '채팅의 대화', project: '프로젝트', routine: '프로세스', folder: '지식' }
   const base = first ? (first.kind === 'room' ? roomRows.find(same) : first.kind === 'folder' ? folderRows.find(same) : first.kind === 'chat' && !first.id ? chat : null) : null
   const firstRow = first ? { ...(base || {}), ...first, sub: base?.sub || KIND[first.kind] || '' } : null
   return {

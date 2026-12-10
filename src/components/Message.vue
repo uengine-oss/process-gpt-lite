@@ -570,7 +570,7 @@ onMounted(async () => {
           <span class="fic" :class="fk">{{ kindLabel[fk] || 'FILE' }}</span>
           <span class="fmeta"><b :title="c.name"><span class="fhead">{{ cardName[0] }}</span><span v-if="cardName[1]" class="ftail">{{ cardName[1] }}</span></b><small><span v-if="c.review" class="reviewed" :class="{ warn: !c.review.ok }" :title="c.review.summary">{{ c.review.ok ? '검수됨' : '검수 확인 필요' }}</span><template v-if="c.shared">{{ c.shared.by }}님이 공유 · </template>{{ hint }}</small></span>
           <!-- a folder suggestion waits in the menu -->
-          <span v-if="filing?.pending" class="fdot" data-test="filing-dot" role="img" aria-label="폴더 정리 제안이 있어요" title="폴더 정리 제안이 있어요" />
+          <span v-if="filing?.pending" class="fdot" data-test="filing-dot" role="img" aria-label="지식 정리 제안이 있어요" title="지식 정리 제안이 있어요" />
         </button>
         <button class="mbtn press" data-test="file-more" aria-haspopup="dialog" :aria-label="`${c.name} 메뉴 열기`" title="파일 메뉴" @click="openFileMenu($event.currentTarget)"><Icon name="more" :size="16" /></button>
       </div>

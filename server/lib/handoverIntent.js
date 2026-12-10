@@ -49,8 +49,8 @@ export function headAndTail(text, max = DEFAULTS.textChars) {
   const tail = Math.floor(max * 0.4)
   return `${t.slice(0, max - tail)}\n…\n${t.slice(-tail)}`
 }
-const PLACE_KO = { project: '프로젝트 폴더 맡기기', folder: '공유 폴더 변형 인계', share: '산출물 공유(메모와 함께)' }
-const PLACE_EN = { project: "a project's folder handed over", folder: "a shared folder's variation handed over", share: 'outputs shared with a note' }
+const PLACE_KO = { project: '프로젝트 폴더 맡기기', folder: '지식 변형 인계', share: '산출물 공유(메모와 함께)' }
+const PLACE_EN = { project: "a project's folder handed over", folder: "a knowledge item's variation handed over", share: 'outputs shared with a note' }
 export const todayText = (now = new Date()) => new Intl.DateTimeFormat(isEn() ? 'en-US' : 'ko-KR',
   { timeZone: process.env.PRO_TZ || 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }).format(now)
 
@@ -71,7 +71,7 @@ export function messagesOf(input, { prompt = '', rules = DEFAULTS } = {}) {
     input.today ? `오늘: ${fact(input.today, 40)}` : '',
     m.project ? `프로젝트: ${fact(m.project)}` : '',
     m.path ? `맡은 폴더: ${fact(m.path, 200)}/` : '',
-    m.folder ? `공유 폴더: ${fact(m.folder)}` : '',
+    m.folder ? `지식: ${fact(m.folder)}` : '',
     m.variation ? `변형: ${fact(m.variation)}` : '',
     files.length ? `넘긴 자료의 파일 이름: ${files.join(', ')}` : '',
   ].filter(Boolean)
@@ -168,8 +168,8 @@ export function factsOf({ place, ref, from, to, res }) {
   return { ...base, card: true, certainty: it.certainty, mode: modeOf(it), steps: it.steps.length, work: it.steps.slice(0, 4), asks: it.ask.length }
 }
 export function subjectOf(place, res) {
-  const where = L({ project: '프로젝트 폴더 맡기기', folder: '공유 폴더 변형 인계', share: '메모와 함께 받은 공유' }[place] || place,
-    { project: 'Project folder handed over', folder: 'Shared folder variation handed over', share: 'Share with a note' }[place] || place)
+  const where = L({ project: '프로젝트 폴더 맡기기', folder: '지식 변형 인계', share: '메모와 함께 받은 공유' }[place] || place,
+    { project: 'Project folder handed over', folder: 'Knowledge variation handed over', share: 'Share with a note' }[place] || place)
   const it = res?.intent
   if (!it) return L(`${where} — 카드 없음(${res?.none || 'error'})`, `${where} — no card (${res?.none || 'error'})`)
   return modeOf(it) === 'ask'
@@ -492,7 +492,7 @@ async function folderStillTheirs(user, it) {
   if (!folder || !v) throw fail(409, L('이 변형은 이제 없어요.', 'This variation is no longer there.'), 'gone')
   if (['merged', 'discarded'].includes(v.status)) throw fail(409, L('이미 반영했거나 버린 변형이에요.', 'This variation was already merged or discarded.'), 'closed')
   if (String(v.holder_id || '') !== String(user.id)) throw fail(409, L('이 변형은 이제 다른 사람이 가지고 있어요.', 'Someone else holds this variation now.'), 'moved')
-  await S.access(folder.slug, user, 'runner').catch(() => { throw fail(409, L('이 폴더에서 실행할 권한이 이제 없어요.', 'You may no longer run work in this folder.'), 'role') })
+  await S.access(folder.slug, user, 'runner').catch(() => { throw fail(409, L('이 지식에서 실행할 권한이 이제 없어요.', 'You may no longer run work in this knowledge.'), 'role') })
   return { folder, v }
 }
 // the giver's 1:1 room (made when there is none — the messenger's way), the question as the receiver's words

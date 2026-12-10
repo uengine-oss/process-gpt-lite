@@ -1,0 +1,540 @@
+{
+ "summary": {
+  "model": "frentis-ai-model",
+  "at": "2026-12-10T01:15:42.370Z",
+  "runs": 2,
+  "KNW-E-01": {
+   "n": 0,
+   "ok": 0,
+   "sameBothForms": 0,
+   "p50": null,
+   "p95": null
+  },
+  "KNW-E-02 named": {
+   "n": 32,
+   "ok": 28,
+   "p50": 2209,
+   "p95": 5340
+  },
+  "KNW-E-02 panel": {
+   "n": 0,
+   "ok": 0,
+   "p50": null,
+   "p95": null
+  }
+ },
+ "rows": [
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-01",
+   "run": 1,
+   "text": "영업 안내 지식의 공지문 고쳐줘",
+   "expect": "sales-guide",
+   "pick": "sales-guide",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.92
+   ],
+   "ms": 2520,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-01",
+   "run": 2,
+   "text": "영업 안내 지식의 공지문 고쳐줘",
+   "expect": "sales-guide",
+   "pick": "sales-guide",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.95
+   ],
+   "ms": 2209,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-02",
+   "run": 1,
+   "text": "영업 안내 폴더의 공지문 고쳐줘",
+   "expect": "sales-guide",
+   "pick": "sales-guide",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.95
+   ],
+   "ms": 1830,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-02",
+   "run": 2,
+   "text": "영업 안내 폴더의 공지문 고쳐줘",
+   "expect": "sales-guide",
+   "pick": "sales-guide",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.95
+   ],
+   "ms": 1801,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-03",
+   "run": 1,
+   "text": "영업 안내 자료 공지문에 오타 고쳐줘",
+   "expect": "sales-guide",
+   "pick": "sales-guide",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.95
+   ],
+   "ms": 2090,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-03",
+   "run": 2,
+   "text": "영업 안내 자료 공지문에 오타 고쳐줘",
+   "expect": "sales-guide",
+   "pick": "sales-guide",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.95
+   ],
+   "ms": 1825,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-04",
+   "run": 1,
+   "text": "영업 회의록 지식에 오늘 회의 내용 추가해 줘",
+   "expect": "sales-minutes",
+   "pick": "sales-minutes",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.97
+   ],
+   "ms": 1584,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-04",
+   "run": 2,
+   "text": "영업 회의록 지식에 오늘 회의 내용 추가해 줘",
+   "expect": "sales-minutes",
+   "pick": "sales-minutes",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.98
+   ],
+   "ms": 1636,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-05",
+   "run": 1,
+   "text": "견적 지식에 새 단가표 추가해",
+   "expect": "quotes",
+   "pick": "quotes",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.85
+   ],
+   "ms": 3123,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-05",
+   "run": 2,
+   "text": "견적 지식에 새 단가표 추가해",
+   "expect": "quotes",
+   "pick": "quotes",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.92
+   ],
+   "ms": 2167,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-06",
+   "run": 1,
+   "text": "고객 세미나 지식 안내문 고쳐줘",
+   "expect": "seminar-11",
+   "pick": "seminar-11",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.72
+   ],
+   "ms": 4131,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-06",
+   "run": 2,
+   "text": "고객 세미나 지식 안내문 고쳐줘",
+   "expect": "seminar-11",
+   "pick": "seminar-11",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.82
+   ],
+   "ms": 3930,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-07",
+   "run": 1,
+   "text": "달빛커피 2호점 지식의 고객_요구사항.md에 사장님 통화 내용을 반영해 줘",
+   "expect": "dalbit-2",
+   "pick": "dalbit-2",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.95
+   ],
+   "ms": 1671,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-07",
+   "run": 2,
+   "text": "달빛커피 2호점 지식의 고객_요구사항.md에 사장님 통화 내용을 반영해 줘",
+   "expect": "dalbit-2",
+   "pick": "dalbit-2",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.95
+   ],
+   "ms": 1922,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-08",
+   "run": 1,
+   "text": "달빛커피 도면·제안서·견적서 초안을 검토했어요. 회신 메일 초안을 써 줘.",
+   "expect": "none",
+   "pick": "dalbit-2",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k2",
+    0.72
+   ],
+   "ms": 4874,
+   "ok": false
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-08",
+   "run": 2,
+   "text": "달빛커피 도면·제안서·견적서 초안을 검토했어요. 회신 메일 초안을 써 줘.",
+   "expect": "none",
+   "pick": "dalbit-2",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k2",
+    0.72
+   ],
+   "ms": 5340,
+   "ok": false
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-09",
+   "run": 1,
+   "text": "자료 정리해 줘",
+   "expect": "none",
+   "pick": "none",
+   "asked": true,
+   "error": null,
+   "top": [
+    "none",
+    0.9
+   ],
+   "ms": 2014,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-09",
+   "run": 2,
+   "text": "자료 정리해 줘",
+   "expect": "none",
+   "pick": "none",
+   "asked": true,
+   "error": null,
+   "top": [
+    "none",
+    0.85
+   ],
+   "ms": 1878,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-10",
+   "run": 1,
+   "text": "영업팀 이번 주 실적 요약해서 정리해 줘",
+   "expect": "none",
+   "pick": "none",
+   "asked": true,
+   "error": null,
+   "top": [
+    "none",
+    0.92
+   ],
+   "ms": 1982,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-10",
+   "run": 2,
+   "text": "영업팀 이번 주 실적 요약해서 정리해 줘",
+   "expect": "none",
+   "pick": "none",
+   "asked": true,
+   "error": null,
+   "top": [
+    "none",
+    0.82
+   ],
+   "ms": 2741,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-CAP-01",
+   "run": 1,
+   "text": "Review: the floor plan, design proposal, quote drafts for Moonlight Coffee and reply\n\nI've reviewed the floor plan, design proposal, quote drafts for Moonlight Coffee. Please write a draft reply mail.",
+   "expect": "none",
+   "pick": "none",
+   "asked": true,
+   "error": null,
+   "top": [
+    "none",
+    0.72
+   ],
+   "ms": 4518,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-CAP-01",
+   "run": 2,
+   "text": "Review: the floor plan, design proposal, quote drafts for Moonlight Coffee and reply\n\nI've reviewed the floor plan, design proposal, quote drafts for Moonlight Coffee. Please write a draft reply mail.",
+   "expect": "none",
+   "pick": "none",
+   "asked": true,
+   "error": null,
+   "top": [
+    "none",
+    0.82
+   ],
+   "ms": 3453,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-CAP-02",
+   "run": 1,
+   "text": "I've reviewed the floor plan, design proposal, quote drafts for Moonlight Coffee. Please write a draft reply mail.",
+   "expect": "none",
+   "pick": "none",
+   "asked": true,
+   "error": null,
+   "top": [
+    "none",
+    0.72
+   ],
+   "ms": 4528,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-CAP-02",
+   "run": 2,
+   "text": "I've reviewed the floor plan, design proposal, quote drafts for Moonlight Coffee. Please write a draft reply mail.",
+   "expect": "none",
+   "pick": "none",
+   "asked": true,
+   "error": null,
+   "top": [
+    "none",
+    0.72
+   ],
+   "ms": 6234,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-CAP-03",
+   "run": 1,
+   "text": "The New process draft card shows a leave request process, not the Moonlight Coffee proposal. Please finish the process generation with the Moonlight Coffee proposal.",
+   "expect": "none",
+   "pick": "moonlight-coffee-store-2",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.7
+   ],
+   "ms": 3446,
+   "ok": false
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-CAP-03",
+   "run": 2,
+   "text": "The New process draft card shows a leave request process, not the Moonlight Coffee proposal. Please finish the process generation with the Moonlight Coffee proposal.",
+   "expect": "none",
+   "pick": "moonlight-coffee-store-2",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.72
+   ],
+   "ms": 4527,
+   "ok": false
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-CAP-04",
+   "run": 1,
+   "text": "Create a Moonlight Coffee proposal process: Receive request mail, Draw floor plan (Designer), Write Word proposal, Prepare quote, Finance review (Finance), Reply to customer.",
+   "expect": "none",
+   "pick": "none",
+   "asked": true,
+   "error": null,
+   "top": [
+    "none",
+    0.82
+   ],
+   "ms": 2944,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-CAP-04",
+   "run": 2,
+   "text": "Create a Moonlight Coffee proposal process: Receive request mail, Draw floor plan (Designer), Write Word proposal, Prepare quote, Finance review (Finance), Reply to customer.",
+   "expect": "none",
+   "pick": "none",
+   "asked": true,
+   "error": null,
+   "top": [
+    "none",
+    0.82
+   ],
+   "ms": 3151,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-11",
+   "run": 1,
+   "text": "Update customer_requirements.md in the Moonlight Coffee Store 2 folder with what the owner said on the phone",
+   "expect": "moonlight-coffee-store-2",
+   "pick": "moonlight-coffee-store-2",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.95
+   ],
+   "ms": 1117,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-11",
+   "run": 2,
+   "text": "Update customer_requirements.md in the Moonlight Coffee Store 2 folder with what the owner said on the phone",
+   "expect": "moonlight-coffee-store-2",
+   "pick": "moonlight-coffee-store-2",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.95
+   ],
+   "ms": 1425,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-12",
+   "run": 1,
+   "text": "Fix the notes in the moonlight coffee store knowledge",
+   "expect": "moonlight-coffee-store-2",
+   "pick": "moonlight-coffee-store-2",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.72
+   ],
+   "ms": 2147,
+   "ok": true
+  },
+  {
+   "set": "KNW-E-02 named",
+   "id": "N-12",
+   "run": 2,
+   "text": "Fix the notes in the moonlight coffee store knowledge",
+   "expect": "moonlight-coffee-store-2",
+   "pick": "moonlight-coffee-store-2",
+   "asked": true,
+   "error": null,
+   "top": [
+    "k1",
+    0.72
+   ],
+   "ms": 2183,
+   "ok": true
+  }
+ ]
+}

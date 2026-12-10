@@ -240,10 +240,10 @@ function close() { if (busy.value) return stop(); emit('close') }
 
 <template>
   <div class="veil" data-test="drop-sheet" :data-mode="mode" @click.self="!busy && close()">
-    <div class="box glass" role="dialog" :aria-label="skill ? '스킬로 등록' : isNew ? '새 폴더로 올리기' : '폴더 올리기'">
+    <div class="box glass" role="dialog" :aria-label="skill ? '스킬로 등록' : isNew ? '새 지식으로 올리기' : '폴더 올리기'">
       <header class="hd">
         <FIcon :name="skill ? 'kit' : 'upload'" :size="19" />
-        <b class="ttl">{{ skill ? '스킬로 등록' : isNew ? '새 폴더로 올리기' : '폴더 올리기' }}<template v-if="base"> — <span data-no-i18n>{{ base }}</span></template></b>
+        <b class="ttl">{{ skill ? '스킬로 등록' : isNew ? '새 지식으로 올리기' : '폴더 올리기' }}<template v-if="base"> — <span data-no-i18n>{{ base }}</span></template></b>
         <span class="sp" />
         <button class="ic press" title="닫기" :disabled="!!busy" @click="close()"><Icon name="close" :size="16" /></button>
       </header>
@@ -266,7 +266,7 @@ function close() { if (busy.value) return stop(); emit('close') }
             <p><b>SKILL.md 가 있어야 스킬이 돼요</b> — 이 폴더에는 SKILL.md 가 없어요. 스킬 폴더의 맨 위(또는 하위 폴더마다)에 front matter(name · description)가 있는 SKILL.md 를 두세요.</p>
             <button type="button" class="tb press" data-test="drop-skill-chat" @click="toChat">채팅으로 만들기</button>
           </div>
-          <p v-else-if="!skill && skillOnly" class="fine" data-test="drop-skill-note">이 폴더 자체가 스킬이에요 — 「스킬로 등록」하면 스킬 폴더만 만들고, 일반 폴더는 따로 만들지 않아요</p>
+          <p v-else-if="!skill && skillOnly" class="fine" data-test="drop-skill-note">이 폴더 자체가 스킬이에요 — 「스킬로 등록」하면 스킬만 만들고, 지식은 따로 만들지 않아요</p>
           <p v-else-if="!skill" class="fine" data-test="drop-skill-note">이 폴더에 스킬 {{ found.length }}개가 있어요 — 체크한 스킬은 올린 뒤 바로 등록해요{{ otherSkills ? ` · 체크하지 않은 ${otherSkills}개는 올린 뒤 등록할지 물어볼게요` : '' }}</p>
           <div v-for="s in found" :key="s.dir" class="skl" data-test="drop-skill" :data-dir="s.dir" :data-name="s.name">
             <label class="skt">
@@ -333,7 +333,7 @@ function close() { if (busy.value) return stop(); emit('close') }
           <div v-if="pc === 'ready'" class="ways" role="radiogroup" data-test="drop-ways">
             <label class="way" :class="{ on: way === 'once' }" data-test="drop-way-once">
               <input v-model="way" type="radio" value="once" :disabled="!!busy" />
-              <span><b>한 번 올리기</b><small>지금 있는 파일을 새 폴더에 올려요. 내 PC 의 폴더와는 연결하지 않아요.</small></span>
+              <span><b>한 번 올리기</b><small>지금 있는 파일을 새 지식에 올려요. 내 PC 의 폴더와는 연결하지 않아요.</small></span>
             </label>
             <label class="way" :class="{ on: way === 'pc' }" data-test="drop-way-pc">
               <input v-model="way" type="radio" value="pc" :disabled="!!busy" />

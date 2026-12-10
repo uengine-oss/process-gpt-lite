@@ -4785,6 +4785,31 @@ cd e2e && NODE_PATH=<word-extractor> ~/.claude/tools/lite/reclock.sh run dia -- 
 | 실제 모델(앞단 claude-sonnet-5-5)로 판단 차례 — 할 일 · 기억 · 확인 창 · 범주, 의도 판정의 한도(1,900 · 15초) | 영상 갈래가 찾은 결함 둘 | `server/eval/deleteOnce/live.mjs` 19/20 · 6/6 · NB-G-15 6/6 · DIA-U-21 | 평가 · 단위 | ✅ |
 | 「지금 실행」은 라우터 모델만(낱말 규칙 걷어 냄) — 11-21 문장들, 시각이 있으면 새 예약, 다른 실행 대상은 아님 · 채팅에서 시킨 지금 실행은 사람이 있는 실행 | 사용자 원칙 · 11-21 | 라우터 평가 26/26 · R-1121-04 · 11 · F-DIA-05 | 평가 · 단위 · feature | ✅ |
 
+### 165. 건을 다루는 동작의 권한 확인 맞추기 — 옮기기 · 습관 답도 건을 맡은 사람 · 관리자만, 채택 전 점검 · 카드에서 시작한 건의 내용 · 확률은 서버가 (스펙 `map-case-view` 「인스턴스 화면에서 건을 다룬다」(수정) · 「건을 옮기거나 습관 물음에 답하는 것은 건을 맡은 사람이나 관리자만 한다」 · 「건을 시작하는 카드와 습관 답의 요청 내용 · 확률은 서버가 정한다」, `process-map-formal` 「채택 전 점검을 보고 「제안으로 / 자동으로」 정한다」(수정), 변경 `openspec/changes/case-control-authz`(ADR `design.md`))
+
+근거: 2026-12-10 채팅 요청 「건 권한 확인 맞추기(+ 서버가 계산할 값은 서버가)」. 통합 시험은 실제 DB · 실제 경로 · 지도 엔진(`PRO_ONTO_ENGINE=map`)으로, 회사 그래프만 메모리 대역(`server/test/fixtures/fakeGraph.mjs`)이다. 화면 시험은 자기 스택(회사 `cca-ui`, BFF 9301~ · Vite 5701~ 의 빈 곳, 그래프 대역)에서 돌린다. 모델 · deepagents 는 없는 주소다. 사람 · 회사는 지어낸 것이다(가나정밀 — 윤가람 · 정하윤 · 한서윤).
+
+```bash
+cd server && node --test test/case-control-authz.test.js                                                                   # CCA-U-01~05 (DB · 모델 없음)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/case-control-authz.integration.test.js   # CCA-I-01~04 (로컬 Supabase)
+cd e2e && ~/.claude/tools/lite/reclock.sh run cca -- npx playwright test --project=feature tests/feature/case-control-authz.spec.js --workers=1   # F-CCA-01~03
+# 고치기 전 코드와 비교: origin/main 코드에서 CCA_BEFORE=1 — 사진 이름 뒤에 -before
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 옮기기: 건을 맡지 않은 구성원은 403(꼭 하는 단계 확인 · 원장 · 할 일 그대로), 맡은 사람 · 관리자는 옮기고 원장 `ontology.case.move` 에 누가 · 근거(owner · admin) | 스펙 | CCA-I-01 · F-CCA-01 · F-CCA-02 | 통합 · feature | ✅ |
+| 건 응답의 `controls.mine` — 보는 사람마다(맡은 사람 · 관리자 true, 구성원 false) | 스펙 | CCA-I-01 | 통합 | ✅ |
+| 화면: 맡지 않은 참여자에게 「다른 일로 옮기기」 · 맡는 사람 「바꾸기」 · 「멈추기」 없음, 자기 단계는 그대로 — 인스턴스 화면 1280 · 390 밤, 지도의 건 패널 1280 | 스펙 | F-CCA-01 · F-CCA-03 | feature | ✅ |
+| 화면: 맡은 사람은 「다른 일로 옮기기」로 옮기고 「…옮겼어요」 · 건이 그 일에서 이어짐 — 1280 · 390 | 스펙 | F-CCA-02 · F-CCA-03 | feature | ✅ |
+| 습관 답: 맡지 않은 구성원 403(답 없음 · 옮기지 않음), 답의 「어느 일 뒤」 · 확률은 서버가 지도에서(화면 값 버림), 없는 길 0 · 끝낸 일 없으면 빈 값, 「네」는 지도의 나가는 길로만(아니면 409) | 스펙 | CCA-I-02 · CCA-U-05 | 통합 · 단위 | ✅ |
+| 카드에서 시작: 제목 · 본문 · 보낸 사람 · 고객 · 종류 · 파일 이름 · 시작 일 확률은 카드에서(화면 값 버림), 카드의 고른 결과도 서버 값, 후보 밖 시작 일은 확률 없음 | 스펙 | CCA-I-03 · CCA-U-01 · 02 · 04 | 통합 · 단위 | ✅ |
+| 카드가 묻지 않은 프로세스 400(건 없음 · 카드는 다시 묻는다), 남의 카드 · 없는 카드 404(건 없음), 카드 없이는 「직접 시작」 · 확률 없음 | 스펙 | CCA-I-03 · CCA-U-03 · OD-I-06 | 통합 · 단위 | ✅ |
+| 채택: 확인 칸이 없는 요청도 서버가 점검 — 경고가 있으면 409 `refresh`(단계 · 원장 그대로), 점검 오류는 503(단계 그대로 — 시험 없음), 원장에는 서버의 경고 수 · 그래프의 이름 · 사람이 적은 까닭 | 스펙 | CCA-I-04 · CI-13 · `check-formal-graph --fake` adopt | 통합 | ✅ |
+| 실제 회사 그래프(Ontological)에서의 옮기기 · 채택 | — | — | — | ✗ |
+
+12-10 실행 결과(이 작업 트리, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 5/5 · 통합 4/4 · F-CCA-01~03 3/3 · `vite build` 통과. 고치기 전 코드(origin/main aea5e41f)에서는 단위 0/5 · 통합 0/4 · F-CCA-01 이 실패한다. 이웃: 단위 `ontology-*` · `map-case-view` · `routeErrors` 349/350(실패한 `ontology-evidence` 1건은 origin/main 에서도 같음), 통합 `ontology-declines` · `mapSources` · `mailFlow` 27/27, `ontology-classic.e2e.mjs` 19/19, `check-formal-graph --fake` 15/15 묶음, 화면 `onto-suggest-decline` 7/7 · `map-case-view` 9/9 · `process-formal` F-PO-24~31 13/13(F-PO-32 는 이 작업 트리 `desktop` 에 `js-yaml` 이 없어 실패 — 환경).
+
 ### 166. 산출물 「모두 내려받기」(zip) — 상자 머리의 「모두 공유」 옆 · 더미를 길게 누르기 · 오른쪽 클릭 메뉴 · 오른쪽 목록, 파일 · 폴더 메뉴의 「내려받기」 (스펙 `chat-artifacts` 「산출물을 한꺼번에 zip 하나로 내려받는다」 · 「파일 메뉴와 폴더 메뉴의 「내려받기」」, `messenger-drop-folder` 메뉴 항목, 변경 `openspec/changes/artifacts-download-all`(ADR `design.md`))
 
 근거: 2026-12-10 휴대폰 녹화 — 「프로젝트 산출물이 있는데 전체를 zip으로 다운로드 받는 기능이 필요해요 … 길게 눌렀을 때도 다운받기도 해야 해요 … 모두 공유 옆에 다운로드 받기」. 상자에는 「이 프로젝트의 산출물 59개 · 모두 공유」뿐, 파일을 길게 누르면 「열기 · 언급하기 · 팀원에게 공유」뿐이었다. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB, 파일 하나 한도 `PRO_KEPT_FILE_MAX_MB=1`)에서 실행한다. 모델 · deepagents 는 이 파일이 띄우는 대역이고, 사람 · 회사는 지어낸 것(윤가람 · 정하윤 · 문태오, 가나정밀).
@@ -4927,6 +4952,26 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run popup-taller -- env RT_WORKERS=1 n
 | 실제 태블릿 기기(안드로이드 Chrome · iPad Safari)의 화면 자판 · 설치한 앱의 실제 창 단추 | — | — | — | ✗ |
 
 12-10 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 `chatArtifacts.test.js` 19/19(APT-U-01~04 새로) · F-APT-01~10 10/10(4.9분) · `vite build` 통과. 고치기 전 코드(origin/main dc8e519e)에서는 F-APT-01이 「1200x900: before — scrolls inside」로 실패한다(상자 높이 504 · 430 · 342px, 21개 가운데 16 · 16 · 12개만 보임 — 녹화와 같은 세 줄). 사진: `openspec/specs/chat-artifacts/e2e/results/apt-*`(태블릿 네 크기 · 30개 위 · 끝 · 5개 · 머리줄 덮음 · 닫힘 · 창 높이 · 파일이 더 옴 · 프로젝트 방 · 대화 하나 · PC 1280 · 1600 · Home 위 · 밤 · 휴대폰 · 원칙 · 창 단추 세 꼴 · 옆으로 든 휴대폰), 고치기 전 `apt-00-before-*`, 수치 `apt-*-metrics.json`, 출력 `apt-e2e.txt` · `apt-00-before-e2e.txt`. 이웃 시험: chat-artifacts F-AS-01~08 8/8(이 작업 트리의 스택에 `PGPT_URL` · `API_URL`) · pile-lower-more-room 7/7 · composer-plus-menu 7/7 · project-panel-files-room 9/9 · stack-plan-share-menu F-SPL-01~03. 기존 실패: F-SPL-04 · 08, F-SPL-05(고치기 전 코드에서도 실패 — 판정 결과가 카드에 돌아오는 실시간 갱신). 영상: 데모 https://youtu.be/I_70_0kUYP0 · 구현 설명 https://youtu.be/u53mWoi1hfQ.
+
+### 171. 「폴더」를 「지식」으로 — 화면 · 안내 · 알림 · 에이전트의 말(영어 Knowledge), 진짜 폴더 · 안쪽 이름은 그대로, 이름으로 가리킨 지식 · 패널 앱 둘 지식은 판정 모델이 고름 (스펙 `knowledge-naming`(새 capability) · `top-tabs` · `folder-skills` 델타, 변경 `openspec/changes/folders-to-knowledge`(ADR `design.md`))
+
+근거: 2026-12-10 사용자 — 「폴더라는 표현을 일괄 지식으로 바꾸자」(다시 물었을 때 직접 적은 답 「지식」), 이어서 고른 안(오케스트레이터 설명) 「판단을 바로 내리는 2곳은 모델 판정으로, 나머지 2곳은 「지식」도 받게」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB)에서 실행한다. 화면 시험은 모델을 부르지 않는다(스킬 띠는 파일 이름으로 알아본다) — 판정은 단위 시험의 대역, 실제 모델은 평가 세트. 사람 · 회사는 지어낸 윤가람 · 가나정밀이다.
+
+```bash
+cd server && node --test test/knowledgeNaming.test.js test/knowledgeGates.test.js test/topBarFit.test.js   # KNW-U-01~05 · 탭 폭(모델 · DB 없음)
+cd server && KN_EVAL_ENV=<.env> node eval/knowledgeNaming/measure.mjs --n 1 --out <json>                      # KNW-E-01 · 02(실제 모델 — 회사 게이트웨이)
+cd e2e && ~/.claude/tools/lite/reclock.sh run knw -- npx playwright test --project=feature tests/feature/knowledge-name.spec.js --workers=1   # F-KNW-01~05(자체 스택 8941~ · 5341~)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 머리 탭 「지식」(영어 Knowledge) · 빈 목록 「아직 지식이 없어요」 · 「새 지식」 · 「지식과 문서 찾기」 — 공유 폴더 뜻의 「폴더」가 화면에 없음(내 PC 폴더 · 하위 폴더는 그대로) | 사용자 12-10 | F-KNW-01 | feature | ✅ |
+| 자세히 · ⋯ 메뉴 · 공유 시트 「지식 목록」 · 「이 지식의 휴지통」 · 「지식 지우기」 · 「구성원·지식 관리」 | 스펙 | F-KNW-02 | feature | ✅ |
+| 스킬 띠 「스킬이 포함된 지식입니다. 해당 스킬을 등록할까요?」 · 「이 지식은 묻지 않기」 | 스펙(folder-skills) | F-KNW-03 | feature | ✅ |
+| 휴대폰 390 밤 · 영어 화면(1280 · 390) — 탭이 알약 안에, Knowledge · New knowledge · 띠 · 공유 시트, 공유 폴더 뜻의 folder 없음 · 영어 탭 폭 측정 | 스펙 · top-tabs | F-KNW-04 · 05 · HTO-U-02(761~854) | feature · 단위 | ✅ |
+| 남은 「폴더」 글(웹 · 서버 · 데스크톱 · 기본 스킬 문서)은 고정 목록과 같음 — 글마다 까닭(진짜 폴더 · 업무 키트로 미룸 · 예시 데이터 · 예전 이름 표기 · 원문 인용) | 스펙 | KNW-U-01 | 단위 | ✅ |
+| 이름으로 가리킨 지식 · 패널 앱 둘 지식은 판정 모델이 고름(이름 낱말이 겹치는 후보만, 기준 0.7, 실패 · 기준 아래 → 없음 · 새 지식, 도구 인자는 편집할 수 있는 것만 판정 없이) · 「지식에 … 만들어」도 고치기 요청 후보 · 옛 기록도 영어로 knowledge | 사용자 12-10(고른 안) | KNW-U-02 · 03 · 04 · 05 | 단위 | ✅ |
+| 실제 모델: 지식 고치기 판정이 「지식」 · 「폴더」 두 꼴을 같게, 이름 · 패널 앱 고르기의 정확도 · 지연 | 사용자 12-10 | KNW-E-01 · 02 | 평가 세트 | 결과는 record.md |
 
 ### 172. 검색 결과를 누르면 해당 메시지로 이동 — 메시지가 있는 곳을 열어 화면 가운데로 가져와 강조하고, 찾기 띠(「N개 중 k」 · ↑ ↓ · 닫기)로 메시지 사이를 이동하며, 휴대폰 자판이 결과를 가리지 않는다 (스펙 `chat-search` 새 기능, 변경 `openspec/changes/search-result-jump`(ADR `design.md`))
 

@@ -13,7 +13,7 @@
 //   CI-10 새 프로세스의 시각은 DB 의 시각 — 이 서버의 시계가 한 시간 앞서 가도
 //   CI-11 목록: 이름 · id 로 찾기는 서버에서, 쪽마다
 //   CI-12 재료는 서버가 다시 읽는다 — 마이닝 추천은 관리자만, 메일 스레드는 내 것만, 문서는 그 절차로, Classic 은 재료가 아니다, 5개까지
-//   CI-13 자동으로 올릴 때 화면의 점검(ack)이 오면 서버도 같은 점검 — 확인 없이 409, 본 것보다 경고가 많으면 409, 원장에는 서버의 수
+//   CI-13 자동으로 올릴 때 서버도 같은 점검 — 확인 없이 409, 본 것보다 경고가 많으면 409, 확인 칸이 없는 요청도 409 refresh, 원장에는 서버의 수
 //   CI-14 다시 옮기기에서 빠진 일: 말로 만든 · 건 없는 · 다른 프로세스에 없는 일만 지도에서 내림
 //   (검토 2회차) CI-15 맥박이 행을 찾지 못하면 임대를 잃은 것 — 맥박을 멈추고 다음 정의 전에 멈춤 · CI-16 정의를 손에 들기 전에 임자인지 · 넘겨받은
 //   뒤의 옛 실행은 다음 정의를 옮기지 않음 · CI-17 맥박은 뛰는데 한 정의를 HOLD_SEC 넘게 든 작업(옮기기가 멈춤)은 넘겨받아 그 정의를 실패(stuck)로 ·
@@ -470,7 +470,7 @@ test('CI-12 재료는 서버가 다시 읽는다 — 마이닝 추천은 관리�
   assert.match(six.body.error, /5개까지/)
 })
 
-test('CI-13 자동으로 올릴 때 화면의 점검(ack)이 오면 서버도 같은 점검 — 확인 없이 409, 본 것보다 경고가 많으면 409, 원장에는 서버의 수', async () => {
+test('CI-13 자동으로 올릴 때 서버도 같은 점검 — 확인 없이 409, 본 것보다 경고가 많으면 409, 확인 칸이 없는 요청도 409 refresh, 원장에는 서버의 수', async () => {
   const key = classicKey(TENANT, DEF)
   const body = { key, status: 'adopted', name: '견적 요청 처리' }
   const noAck = await call(boss, 'POST', '/ontology/processes/status', { ...body, ack: false, warnings: 0 })
@@ -487,10 +487,11 @@ test('CI-13 자동으로 올릴 때 화면의 점검(ack)이 오면 서버도 �
   const [led] = await q(`select subject, facts from pro_policy_decisions where tenant_id=$1 and action_kind='ontology.promote' order by created_at desc limit 1`, [TENANT])
   assert.equal(Number(led.facts.warnings), seen, '원장에는 서버가 센 경고 수')
   assert.match(led.subject, new RegExp(`경고 ${seen}개를 보고`))
-  // a request without ack (a script, an older screen) is not checked
+  // a request without ack (a script, an older screen) is checked too (change case-control-authz): warnings → 409 refresh, the stage stays
   assert.equal((await call(boss, 'POST', '/ontology/processes/status', { key, status: 'suggested' })).status, 200)
-  assert.equal((await call(boss, 'POST', '/ontology/processes/status', { key, status: 'adopted' })).status, 200)
-  assert.equal((await call(boss, 'POST', '/ontology/processes/status', { key, status: 'suggested' })).status, 200)
+  const old = await call(boss, 'POST', '/ontology/processes/status', { key, status: 'adopted' })
+  assert.deepEqual([old.status, old.body.check, old.body.warnings], [409, 'refresh', seen])
+  assert.equal(graphProc(TENANT, key).status, 'suggested')
 })
 
 test('CI-14 다시 옮기기에서 빠진 일: 말로 만든 · 건 없는 · 다른 프로세스에 없는 일만 지도에서 내림 — 건이 있거나 다른 프로세스의 일은 그대로', async () => {

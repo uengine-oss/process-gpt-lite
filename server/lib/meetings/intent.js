@@ -98,7 +98,7 @@ const KINDS_EN = {
   file: 'Asking to look again at a file or document such as a quote, floor plan or notice',
   process: 'Asking how far work in progress such as a request, approval or expense settlement has got',
   panel: "Asking to check records kept in a team app, such as a leave schedule or a list",
-  folder: 'Asking to see a revised copy or version of a shared folder document someone changed',
+  folder: 'Asking to see a revised copy or version of a knowledge document someone changed',
 }
 // options as given (Korean meeting), or with English labels (English meeting); keys unchanged
 export function judgeOptions(options) {
@@ -111,7 +111,7 @@ const KINDS = [
   { key: 'file', label: '견적서·평면도·안내문 같은 파일이나 문서를 다시 보자는 말' },
   { key: 'process', label: '신청·결재·정산 같은 진행 중인 업무가 어디까지 갔는지 묻는 말' },
   { key: 'panel', label: '휴가 일정·명단 같은 팀 앱에 쌓인 기록을 확인하자는 말' },
-  { key: 'folder', label: '공유 폴더 문서를 누가 고친 수정본·버전을 보자는 말' },
+  { key: 'folder', label: '지식 문서를 누가 고친 수정본·버전을 보자는 말' },
 ]
 
 // One spoken line (after the debounce) → {material} | {request} | null.

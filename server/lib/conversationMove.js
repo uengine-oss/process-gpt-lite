@@ -146,7 +146,7 @@ async function projectsOf(user, ids = null) {
     return {
       id: r.id, title: r.title, updated_at: r.updated_at,
       folder: inFolder && !own ? { slug: r.slug, name: r.folder_name, workspace: privateWs.has(String(r.variation_id || '')) } : null,
-      writable, why: writable ? '' : L(`이 프로젝트의 폴더 「${clip(r.folder_name, 40)}」에 쓸 권한이 없어요.`, `You can't write in this project's folder "${clip(r.folder_name, 40)}".`),
+      writable, why: writable ? '' : L(`이 프로젝트의 지식 「${clip(r.folder_name, 40)}」에 쓸 권한이 없어요.`, `You can't write in this project's knowledge "${clip(r.folder_name, 40)}".`),
       members: [...others, ...inRoom.map((m) => ({ id: String(m.id), name: m.name }))], shared: inRoom.length > 0,
     }
   })

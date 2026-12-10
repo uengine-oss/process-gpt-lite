@@ -36,7 +36,7 @@ async function open(f) {
             <p v-if="r.text" class="txt">{{ r.text }}</p>
             <div v-for="f in r.files" :key="f.id" class="file">
               <span class="nm">{{ f.name }}</span>
-              <small v-if="f.locked" class="lock" data-test="output-locked">폴더 권한이 없어 열 수 없어요</small>
+              <small v-if="f.locked" class="lock" data-test="output-locked">지식 권한이 없어 열 수 없어요</small>
               <button v-else class="link press" data-test="output-file-open" @click="open(f)">열기</button>
             </div>
           </div>

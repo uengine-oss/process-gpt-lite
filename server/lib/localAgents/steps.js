@@ -283,7 +283,7 @@ export async function complete(job, result) {
   const values = {
     result: result.summary || L(`${iga(label)} 「${job.activity_name}」${josa(job.activity_name, '을', '를')} 끝냈어요.`, `${label} finished "${job.activity_name}".`),
     agent: label,
-    ...(v ? { branch: result.branch, files: result.files || [], folder_variation: { name: L(`작업 폴더의 변경안 · ${job.activity_name}`, `Work folder change · ${job.activity_name}`), folder: folder.slug, variation: v.id, branch: v.branch, url: `/folders/${folder.slug}/v/${v.id}` } } : {}),
+    ...(v ? { branch: result.branch, files: result.files || [], folder_variation: { name: L(`작업 지식의 변경안 · ${job.activity_name}`, `Work knowledge change · ${job.activity_name}`), folder: folder.slug, variation: v.id, branch: v.branch, url: `/folders/${folder.slug}/v/${v.id}` } } : {}),
   }
   // what the CLI made, as the checkpoints are judged on it (run.js checkCheckpoints — 「견적서.xlsx 첨부」 is met by the file, not by the summary)
   const made = v && checkpointsOf(act).length ? await madeFiles(folder.repo_path, v.head_commit || result.branch, result.files).catch((e) => { console.warn('[local-agents] made files', e.message); return null }) : null
@@ -431,7 +431,7 @@ export function stateText(job, { device = '' } = {}) {
     case 'running': return job.why === 'link-lost'
       ? L(`데스크톱 연결이 끊겼어요 — ${a}${josa(a, '은', '는')} 계속 실행 중일 수 있어요. 다시 연결되면 이어서 알려요`, `The desktop's link dropped — ${a} may still be running; it reports when it is back`)
       : L(`로컬 에이전트 실행 중 · ${a}${device ? ` (${device})` : ''}`, `Local agent running · ${a}${device ? ` (${device})` : ''}`)
-    case 'done': return L(`${iga(a)} 끝냈어요 — 결과를 이 일의 작업 폴더에 넣었어요`, `${a} finished — the result is in this work's folder`)
+    case 'done': return L(`${iga(a)} 끝냈어요 — 결과를 이 일의 작업 지식에 넣었어요`, `${a} finished — the result is in this work's knowledge`)
     case 'failed': return L(`로컬 실행이 멈췄어요: ${String(job.error || '').slice(0, 160)}`, `The local run stopped: ${String(job.error || '').slice(0, 160)}`)
     case 'cancelled': return L('단계가 닫혀 로컬 실행을 멈췄어요', 'The step was closed, so the local run stopped')
     // (a lane whose list names no server agent: the assignee does it — delegate)

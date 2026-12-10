@@ -13,7 +13,7 @@ export async function folderRoom(kind, id, user = null) {
   if (kind === 'folder') {
     const f = await S.folderBySlug(id)
     if (!f) return null
-    return { kind, id, folder: f.id, need: 'editor', title: f.name, sub: L('공유 폴더 · main', 'Shared folder · main'), agent: 'shell', root: f.repo_path, cwd: f.repo_path, branch: f.default_branch,
+    return { kind, id, folder: f.id, need: 'editor', title: f.name, sub: L('지식 · main', 'Knowledge · main'), agent: 'shell', root: f.repo_path, cwd: f.repo_path, branch: f.default_branch,
       afterWrite: async (rel) => { if (await S.commitMain(f, { name: L('작업실', 'Workroom'), email: 'workroom@pgpt-pro.local' }, L(`작업실에서 고침: ${rel}`, `Edited in the workroom: ${rel}`))) reindex(f).catch(() => {}) } }
   }
   const v = /^[0-9a-f-]{36}$/.test(String(id)) ? await S.variationById(id) : null

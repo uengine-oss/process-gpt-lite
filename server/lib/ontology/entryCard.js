@@ -4,6 +4,7 @@
 //   claimStart: 「진행」 전에 묻는 카드를 조건부 UPDATE 하나로 잡는다(starting) — 시작 · 거절했거나 다른 화면이 시작하는 중이면 409
 //   releaseStart: 건을 시작하지 못했으면 잡은 것을 놓는다(카드는 다시 묻는다)
 import { q } from '../supa.js'
+import { L } from '../lang.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const isUuid = (s) => UUID.test(String(s || ''))
@@ -46,6 +47,27 @@ export async function claimStart(me, messageId) {
   if (!cur) return null
   throw await refused(me, cur)
 }
+// The case a card starts, as the card has it (spec map-case-view 「건을 시작하는 카드와 습관 답의 요청 내용 · 확률은 서버가 정한다」): the card is
+// the server's own record of the event (events.js dispatch · timers.js · agent.js wrote it when it read the mail · chat request · file ·
+// timer — nothing a screen sends changes it), so the request (subject · body · sender · customer), the event's kind and file name, and the
+// start's odds (the reading of the process the person chose) are read from it. From the request only what the person chose: the process
+// (one the card asked about — else 400) and the start step (its odds when the reading had it as an option, else none). (pure)
+const str = (v, n) => String(v ?? '').slice(0, n)
+const KIND_OF_SOURCE = { chat: 'chat', message: 'chat', timer: 'timer', file: 'file' }
+export function requestFromCard(content, { proc, entry } = {}) {
+  const c = content && typeof content === 'object' ? content : {}
+  const asked = (Array.isArray(c.choices) && c.choices.length ? c.choices : [c.choice]).filter((x) => x && typeof x === 'object' && x.proc)
+  const ch = asked.find((x) => x.proc === proc)
+  if (!ch) throw err(400, L('이 카드가 묻는 프로세스가 아니에요 — 카드에서 고른 프로세스로 진행해 주세요.', 'This card does not ask about that process — go ahead with one the card offers.'))
+  const read = (Array.isArray(ch.options) ? ch.options : []).find((o) => o?.task === entry)?.p ?? (ch.task === entry ? ch.p : null)
+  const m = c.mail && typeof c.mail === 'object' ? c.mail : {}
+  return {
+    procKey: proc, entry, subject: str(m.subject, 300), body: str(m.text, 3000), from: str(m.from, 300), customer: str(c.customer, 200),
+    kind: KIND_OF_SOURCE[c.source] || 'mail', file: c.file?.name ? { name: str(c.file.name, 200) } : null,
+    odds: { ...ch, task: entry, p: typeof read === 'number' && Number.isFinite(read) ? read : null, picked: true },
+  }
+}
+
 // the start did not happen: the card asks again (only our own claim, only while the card still asks)
 export async function releaseStart(me, id) {
   if (!id) return

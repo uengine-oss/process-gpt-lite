@@ -82,7 +82,7 @@ export function projectVariationRule(folder, v, user, role, act) {
     throw err(403, L('작업본은 만든 사람이 하위 방에서 다뤄요.', 'A working copy is worked on by its own person, in its sub-room.'))
   }
   if (role === 'owner') return
-  throw err(403, L('프로젝트 폴더는 프로젝트 방에서 다뤄요.', "A project's folder is worked on from its project room."))
+  throw err(403, L('프로젝트 지식은 프로젝트 방에서 다뤄요.', "A project's knowledge is worked on from its project room."))
 }
 export async function roleOf(folder, user) {
   if (!folder || !user) return null
@@ -103,11 +103,11 @@ export async function roleOf(folder, user) {
 // the folder, refused unless the user holds at least `need`
 export async function access(slug, user, need = 'viewer') {
   const folder = await folderBySlug(slug)
-  if (!folder) throw err(404, L('폴더를 찾지 못했어요.', "I couldn't find that folder."))
+  if (!folder) throw err(404, L('지식을 찾지 못했어요.', "I couldn't find that knowledge."))
   const role = await roleOf(folder, user)
   // (a project's own folder is there only for the project's people: for anyone else it is no folder at all)
-  if (!role && projectOf(folder)) throw err(404, L('폴더를 찾지 못했어요.', "I couldn't find that folder."))
-  if (!role) throw err(403, L('이 폴더의 구성원이 아니에요.', "You aren't a member of this folder."))
+  if (!role && projectOf(folder)) throw err(404, L('지식을 찾지 못했어요.', "I couldn't find that knowledge."))
+  if (!role) throw err(403, L('이 지식의 구성원이 아니에요.', "You aren't a member of this knowledge."))
   if (RANK[role] < RANK[need]) throw err(403, L(`이 작업에는 '${need}' 권한이 필요해요.`, `This needs the '${need}' role.`))
   return { folder, role }
 }
@@ -176,21 +176,21 @@ export const ownAttributes = (f) => !!(f?.settings?.champion || f?.settings?.ori
 // name never taken from anyone (it is shown in its project only), settings.project the project's id
 export async function createFolder(user, { name, description = '', slug, champion = false, origin = null, project = null }) {
   name = String(name || '').trim()
-  if (!name) throw err(400, L('폴더 이름을 적어 주세요.', 'Please enter a folder name.'))
+  if (!name) throw err(400, L('지식 이름을 적어 주세요.', 'Please enter a knowledge item name.'))
   // (a folder in the trash does not keep its name: restoring it takes 「(되살림)」 when the name is taken meanwhile — folders/trash.js)
-  if (!project && (await q(`select 1 from pro_folders f where tenant_id=$1 and name=$2 and ${notTrashed('f')} and not (coalesce(f.settings, '{}'::jsonb) ? 'project')`, [T(), name])).length) throw err(409, L('같은 이름의 폴더가 이미 있어요.', 'A folder with that name already exists.'))
+  if (!project && (await q(`select 1 from pro_folders f where tenant_id=$1 and name=$2 and ${notTrashed('f')} and not (coalesce(f.settings, '{}'::jsonb) ? 'project')`, [T(), name])).length) throw err(409, L('같은 이름의 지식이 이미 있어요.', 'A knowledge item with that name already exists.'))
   slug = await freeSlug(slugify(slug) || slugify(name))
   const dir = path.join(foldersRoot(), slug)
   await fs.mkdir(dir, { recursive: true })
   // (a new folder starts in an empty directory: never on top of what is there — another folder's repository is never adopted)
-  if ((await fs.readdir(dir)).length) throw err(409, L('폴더 자리를 만들지 못했어요. 잠시 뒤 다시 해 주세요.', "The folder's place couldn't be made. Please try again in a moment."))
+  if ((await fs.readdir(dir)).length) throw err(409, L('지식 자리를 만들지 못했어요. 잠시 뒤 다시 해 주세요.', "The knowledge's place couldn't be made. Please try again in a moment."))
   await G.git(dir, ['init', '-q', '-b', 'main'])
   if (champion || origin) {
     await championAttributes(dir)
-    await G.git(dir, [...G.who(user.name, user.email), 'commit', '-q', '--allow-empty', '-m', L('폴더 만들기', 'Create folder')])
+    await G.git(dir, [...G.who(user.name, user.email), 'commit', '-q', '--allow-empty', '-m', L('지식 만들기', 'Create knowledge')])
   } else {
     await fs.writeFile(path.join(dir, '.gitattributes'), GITATTRIBUTES)
-    await G.commitAll(dir, L('폴더 만들기', 'Create folder'), { name: user.name, email: user.email })
+    await G.commitAll(dir, L('지식 만들기', 'Create knowledge'), { name: user.name, email: user.email })
   }
   const settings = project ? { project: String(project) } : champion ? { champion: { by: String(user.id), at: new Date().toISOString() } }
     : origin ? { origin: { ...origin, local: await G.head(dir, 'refs/heads/main') } } : {}
@@ -203,11 +203,11 @@ export async function createFolder(user, { name, description = '', slug, champio
 // main has no file and nothing was made in it, and only by its owner.
 export async function discardEmptyChampion(folder, role) {
   // (a folder taken from GitHub whose files never came — folders/gitImport.js — goes the same way)
-  if (!(folder.settings?.champion || folder.settings?.origin) || folder.kind !== 'managed') throw err(400, L('내 PC 에서 올리려고 만든 폴더만 이렇게 지울 수 있어요.', 'Only a folder made for an upload from a computer can be removed this way.'))
-  if (role !== 'owner') throw err(403, L('폴더 소유자만 지울 수 있어요.', 'Only the folder owner can remove it.'))
+  if (!(folder.settings?.champion || folder.settings?.origin) || folder.kind !== 'managed') throw err(400, L('내 PC 에서 올리려고 만든 지식만 이렇게 지울 수 있어요.', 'Only a knowledge item made for an upload from a computer can be removed this way.'))
+  if (role !== 'owner') throw err(403, L('지식 소유자만 지울 수 있어요.', 'Only the knowledge owner can remove it.'))
   const files = (await G.lsTree(folder.repo_path, folder.default_branch)).length
   const [{ n }] = await q('select count(*)::int as n from pro_folder_variations where folder_id=$1', [folder.id])
-  if (files || n) throw err(409, L('이미 파일이 올라간 폴더예요.', 'Files are already in this folder.'))
+  if (files || n) throw err(409, L('이미 파일이 올라간 지식이에요.', 'Files are already in this knowledge.'))
   await q('delete from pro_folders where id=$1', [folder.id])
   if (folder.repo_path && path.resolve(folder.repo_path).startsWith(path.resolve(foldersRoot()) + path.sep)) await fs.rm(folder.repo_path, { recursive: true, force: true })
   return { ok: true }
@@ -235,19 +235,19 @@ export async function linkTarget(repoPath) {
   const common = await real(path.resolve(top, (await G.git(top, ['rev-parse', '--git-common-dir'])).trim()))
   const base = await real(config.foldersRoot || path.join(os.homedir(), 'pgpt-folders'))
   const within = (p, b) => p === b || p.startsWith(b + path.sep)
-  if (within(top, base) || within(common, base) || within(base, top)) throw err(400, L('이미 폴더로 관리되는 곳이에요. 그 폴더의 구성원으로 초대받아 주세요.', 'That place is already kept as a folder. Ask to be invited to it.'))
+  if (within(top, base) || within(common, base) || within(base, top)) throw err(400, L('이미 지식으로 관리되는 곳이에요. 그 지식의 구성원으로 초대받아 주세요.', 'That place is already kept as a knowledge item. Ask to be invited to it.'))
   return top
 }
 
 // An existing repository registered as it is: nothing in it is changed (its branches and
 // worktrees are only listed), its current branch stands for main.
 export async function linkRepo(user, { repoPath, name, description = '' }) {
-  if (!linkingOn()) throw err(403, L('이 서버에서는 저장소를 연결할 수 없어요. 새 폴더를 만들어 파일을 올려 주세요.', "Repositories can't be linked on this server. Create a folder and upload the files instead."))
+  if (!linkingOn()) throw err(403, L('이 서버에서는 저장소를 연결할 수 없어요. 새 지식을 만들어 파일을 올려 주세요.', "Repositories can't be linked on this server. Create a knowledge item and upload the files instead."))
   if (!(await isAdmin(user))) throw err(403, L('저장소 연결은 관리자만 할 수 있어요.', 'Only an administrator can link a repository.'))
   const dir = await linkTarget(repoPath)
   const existing = (await q('select * from pro_folders where tenant_id=$1 and repo_path=$2', [T(), dir]))[0]
-  if (existing?.settings?.trash) throw err(409, L('이 저장소를 연결한 폴더가 휴지통에 있어요. 휴지통에서 되살리거나 영구 삭제한 뒤에 다시 연결해 주세요.', 'The folder that links this repository is in the trash. Restore it, or delete it for good, before linking again.'))
-  if (existing) throw err(409, L('이 저장소는 이미 연결돼 있어요. 그 폴더의 구성원으로 초대받아 주세요.', 'This repository is already linked. Ask to be invited to that folder.'))
+  if (existing?.settings?.trash) throw err(409, L('이 저장소를 연결한 지식이 휴지통에 있어요. 휴지통에서 되살리거나 영구 삭제한 뒤에 다시 연결해 주세요.', 'The knowledge that links this repository is in the trash. Restore it, or delete it for good, before linking again.'))
+  if (existing) throw err(409, L('이 저장소는 이미 연결돼 있어요. 그 지식의 구성원으로 초대받아 주세요.', 'This repository is already linked. Ask to be invited to that knowledge.'))
   return registerLinked(user, dir, { name, description })
 }
 // the row of a linked folder, after linkRepo's checks (tests make linked folders with it directly)
@@ -336,13 +336,13 @@ export async function patchFolder(folder, { name = null, description = null, set
   const [row] = await q(`update pro_folders set name=coalesce($2,name), description=coalesce($3,description),
                            settings = (coalesce(settings, '{}'::jsonb) - $5::text[]) || $4::jsonb, updated_at=now()
                          where id=$1 and ${notTrashed('pro_folders')} returning *`, [folder.id, name || null, description ?? null, JSON.stringify(set || {}), drop || []])
-  if (!row) throw err(404, L('폴더를 찾지 못했어요.', "I couldn't find that folder."))
+  if (!row) throw err(404, L('지식을 찾지 못했어요.', "I couldn't find that knowledge."))
   return row
 }
 export async function setMember(folder, me, { type = 'user', id, role }) {
   if (!RANK[role]) throw err(400, L('권한은 owner·editor·runner·viewer 중 하나예요.', 'The role is one of owner, editor, runner, viewer.'))
   // (a project's own folder has no members of its own: who is in it is who is in the project — never shared from the folder's side)
-  if (projectOf(folder)) throw err(409, L('프로젝트의 폴더는 프로젝트에 초대한 사람만 함께 써요.', "A project's folder is shared only with the people invited to the project."), 'project_folder')
+  if (projectOf(folder)) throw err(409, L('프로젝트의 지식은 프로젝트에 초대한 사람만 함께 써요.', "A project's knowledge is shared only with the people invited to the project."), 'project_folder')
   await q(`insert into pro_folder_members (folder_id, principal_type, principal_id, role, added_by) values ($1,$2,$3,$4,$5)
            on conflict (folder_id, principal_type, principal_id) do update set role=$4`, [folder.id, type, String(id), role, me.id])
 }
@@ -381,17 +381,17 @@ export function safeRel(rel) {
 }
 
 export async function upload(folder, user, rel, buf) {
-  if (folder.kind === 'linked') throw err(400, L('연결형 폴더에는 아직 올릴 수 없어요.', "You can't upload to a linked folder yet."))
+  if (folder.kind === 'linked') throw err(400, L('연결형 지식에는 아직 올릴 수 없어요.', "You can't upload to a linked knowledge yet."))
   // (one Unicode form, as a drop's paths: a Mac's name and the same name typed elsewhere are one file)
   const p = safeRel(String(rel ?? '').normalize('NFC'))
-  if (SECRETS.attributesOf(p)) throw err(400, L('.gitattributes 는 올릴 수 없어요 — 폴더의 속성은 서버가 정해요.', "A .gitattributes can't be uploaded — the server keeps the folder's attributes."))
-  if (SECRETS.ignoreFileOf(p)) throw err(400, L('.gitignore 는 올릴 수 없어요 — 폴더에 무엇을 둘지는 올리는 사람이 정해요.', "A .gitignore can't be uploaded — what goes into the folder is up to whoever uploads."))
+  if (SECRETS.attributesOf(p)) throw err(400, L('.gitattributes 는 올릴 수 없어요 — 지식의 속성은 서버가 정해요.', "A .gitattributes can't be uploaded — the server keeps the knowledge's attributes."))
+  if (SECRETS.ignoreFileOf(p)) throw err(400, L('.gitignore 는 올릴 수 없어요 — 지식에 무엇을 둘지는 올리는 사람이 정해요.', "A .gitignore can't be uploaded — what goes into the knowledge is up to whoever uploads."))
   await REFS.assertWritable(folder, p)
   // looked at, written and committed in one writer's turn of the folder: a name the folder's .gitignore leaves out, or one that differs
   // only in case from a file or folder already there, is said and not written
   return serial(folder.id, async () => {
     if ((await ignoredOf(folder.repo_path, [p])).has(p)) {
-      throw err(409, L(`이 폴더의 .gitignore 가 빼는 이름이라 ‘${p}’ 는 올리지 않았어요.`, `This folder's .gitignore leaves out "${p}", so it was not uploaded.`), 'ignored')
+      throw err(409, L(`이 지식의 .gitignore 가 빼는 이름이라 ‘${p}’ 는 올리지 않았어요.`, `This knowledge's .gitignore leaves out "${p}", so it was not uploaded.`), 'ignored')
     }
     const clash = (await caseClashes(folder.repo_path, [p])).get(p)
     if (clash) throw err(409, L(`이미 ‘${clash}’ 가 있어요 — 대소문자만 다른 이름으로는 올리지 않아요.`, `"${clash}" is already there — a name that differs only in case is not uploaded.`), 'clash')
@@ -522,7 +522,7 @@ function chargeSession(folder, user, session, items) {
 // beside (the agent's folder_put — folders/filing.js putMany): a path already in main is not written over — the same content there is
 // left (same), other content goes to the next free name beside it (moved: [{from, to}]); looked at inside the folder's lock
 export async function uploadMany(folder, user, items, { label = '', part = 1, parts = 1, session = '', beside = false } = {}) {
-  if (folder.kind !== 'managed') throw err(400, L('이 폴더에는 폴더째 올릴 수 없어요.', "A folder can't be uploaded into this folder."))
+  if (folder.kind !== 'managed') throw err(400, L('이 지식에는 폴더째 올릴 수 없어요.', "A folder can't be uploaded into this knowledge."))
   chargeSession(folder, user, session, items)
   const refused = []
   const take = new Map()
@@ -716,7 +716,7 @@ async function copyPath(folder, rel, user) {
   throw err(409, L('수정본 이름을 정하지 못했어요.', "Couldn't name the edited copy."))
 }
 export async function saveOfficeEdit(folder, user, { path: rel, base, url, session } = {}) {
-  if (folder.kind === 'linked') throw err(400, L('연결형 폴더의 파일은 여기서 고칠 수 없어요.', "Files of a linked folder can't be edited here."))
+  if (folder.kind === 'linked') throw err(400, L('연결형 지식의 파일은 여기서 고칠 수 없어요.', "Files of a linked knowledge can't be edited here."))
   const p = safeRel(rel)
   await REFS.assertWritable(folder, p)
   const ext = path.extname(p).slice(1).toLowerCase()
@@ -1400,7 +1400,7 @@ export async function linkedCandidates(folder) {
 // Only a linked repository's agent branches (pgpt-agent/…, the names linkedCandidates lists), each by its exact name: never a revision
 // expression, never a workspace's branch, never a branch of a managed folder (its desktops' run branches, a branch left behind)
 export async function importBranches(folder, user, names) {
-  if (folder.kind !== 'linked') throw err(400, L('가져오기는 연결형 폴더의 에이전트 브랜치만 해요.', 'Only a linked folder\'s agent branches can be imported.'))
+  if (folder.kind !== 'linked') throw err(400, L('가져오기는 연결형 지식의 에이전트 브랜치만 해요.', 'Only a linked knowledge\'s agent branches can be imported.'))
   const out = []
   for (const raw of Array.isArray(names) ? names.slice(0, 200) : []) {
     const name = String(raw || '')

@@ -46,6 +46,14 @@ async function call(tok, method, p, body) {
   if (!r.ok) throw Object.assign(new Error(`${method} ${p} → ${r.status} ${j.error || ''}`), { status: r.status, body: j })
   return j
 }
+// a stage change as the screen makes it: 「자동」 goes through the pre-adoption check the server walks on every such request (its count read off
+// the 409, then adopted having seen it); the other stages change as they are
+async function setStatus(tok, body) {
+  try { return await call(tok, 'POST', '/ontology/processes/status', { ...body, ack: false }) } catch (e) {
+    if (e.status !== 409 || e.body?.check !== 'ack') throw e
+    return call(tok, 'POST', '/ontology/processes/status', { ...body, ack: true, warnings: e.body.warnings, reason: body.reason || 'e2e: 점검 경고를 보고 채택' })
+  }
+}
 async function signIn(email) {
   const r = await fetch(`${API}/auth/email/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, code: '000000' }) })
   const j = await r.json()
@@ -202,7 +210,7 @@ async function main() {
     const back = await edgesOf(boss, P)
     const changed = [...touched.values()].filter((t) => { const e = back.edges.find((x) => x.event === t.event && x.task === t.task); return (e?.setting?.requirement || null) !== (t.was?.requirement || null) || JSON.stringify((e?.setting?.rules || []).map((r) => [r.when, r.then])) !== JSON.stringify((t.was?.rules || []).map((r) => [r.when, r.then])) || decidedCls(e?.setting) !== decidedCls(t.was) })
     log(changed.length ? `  ✗ 되돌리지 못한 간선 ${changed.map((t) => `${t.event}→${t.task}`).join(', ')}` : `  ✓ 바꾼 간선 ${touched.size}개를 처음대로`)
-    if (st0.status && st0.status !== 'suggested') await call(boss.tok, 'POST', '/ontology/processes/status', { key: P, status: st0.status, name: st0.name }).catch((e) => log('  단계 되돌리기', e.message))
+    if (st0.status && st0.status !== 'suggested') await setStatus(boss.tok, { key: P, status: st0.status }).catch((e) => log('  단계 되돌리기', e.message))
     if (engine0.engine !== 'map') await call(boss.tok, 'PUT', '/ontology/engine', { engine: engine0.engine }).catch((e) => log('  엔진 되돌리기', e.message))
     save()
   }

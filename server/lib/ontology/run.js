@@ -20,6 +20,7 @@ import { END } from './stats.js'
 import { refinedView, baseOf } from './refine.js'
 import { ORCH as LOCAL_ORCH } from '../localAgents/agents.js'
 import { laneFor, laneRoleOf, stepPlan, freezeLanes, isLaneDriven, keepLanes, modeOfKind } from './lanes.js'
+import { ledger } from './review.js'
 import { L } from '../lang.js'
 
 export const ORCH = 'pgpt-pro-onto'
@@ -822,13 +823,22 @@ export function startOntologyWorker() {
 // ---------- 습관: when a case's snapshot runs out (an open-band case, one step at a time), the most common next task
 // is asked about — "지난번처럼 재무 검토로 넘길까요?" — when the person is more likely to say yes than no (calibrated
 // on earlier answers; the follow-up habit's bar 0.5 until there are 20 answers) ----------
-export async function habitFor(caseId) {
+// the habit question as the map reads it now: the step the case finished last and the map's ways out of it, most common first
+async function habitReading(caseId) {
   const c = await getCase(caseId)
   const done = c.todos.filter((t) => t.status === 'DONE' && t.activity_id !== 'intake').at(-1)
-  if (!done) return null
+  if (!done) return { c, done: null, outs: [] }
   const view = await procGraph(c.proc)
   const outs = view.edges.filter((e) => e.from === done.activity_name && e.to !== END && e.status !== 'retired').sort((a, b) => b.p - a.p)
-  if (!outs.length) return null
+  return { c, done, outs }
+}
+// what an answer keeps: the step it came after and the map's share of the way to `to` — the server's reading, never the screen's numbers
+// (0: the map has no such way). The answers calibrate when to ask (stats.js calibrate).
+export const habitAnswerOf = ({ done = null, outs = [] } = {}, to) => ({ from: done?.activity_name || '', p: Number(outs.find((e) => e.to === to)?.p) || 0 })
+
+export async function habitFor(caseId) {
+  const { done, outs } = await habitReading(caseId)
+  if (!done || !outs.length) return null
   const { calibrate } = await import('./stats.js')
   const answers = await q(`select p, accepted from pro_onto_answers where tenant_id=$1 order by created_at desc limit 200`, [T()])
   const cal = calibrate(answers)
@@ -837,10 +847,40 @@ export async function habitFor(caseId) {
   return { from: done.activity_name, to: top.to, p: top.p, accept, calibrated: !!cal, ask: accept >= 0.5, others: outs.slice(1, 3).map((e) => ({ to: e.to, p: e.p })) }
 }
 
-export async function answerHabit(me, caseId, { to, accepted, p, from }) {
-  await q(`insert into pro_onto_answers (tenant_id, user_id, case_id, from_task, to_task, p, accepted) values ($1,$2,$3,$4,$5,$6,$7)`, [T(), me.id, caseId, from || '', to, Number(p) || 0, !!accepted])
+// 「지난번처럼 …로 넘길까요?」 answered (POST /ontology/cases/:id/habit): the case's owner or an administrator (runmode.js mayControl — the same
+// check as 멈추기 · 되감기), before anything is kept. The person sends what they chose (to) and whether they took it; the step it came after
+// and its share are read here (habitAnswerOf). A 「네」 moves the case and goes in the ledger with who and why they may.
+export async function answerHabit(me, caseId, { to, accepted }) {
+  const reading = await habitReading(caseId)
+  const { mayControl } = await import('./runmode.js')
+  const as = await mayControl(me, reading.c)
+  const task = String(to || '')
+  if (!task) throw err(400, L('넘길 일(to)이 없어요.', 'Which step to hand it to (to) is missing.'))
+  // (a 「네」 goes one of the map's ways out of the step the case finished — the habit question's own choices; anything else is a move,
+  // which asks about the 꼭 하는 단계 it passes: 「다른 일로 옮기기」)
+  if (accepted && !reading.outs.some((e) => e.to === task)) {
+    throw err(409, L('지도에서 이 건이 마친 일 다음으로 그 일로 가는 길이 없어요 — 「다른 일로 옮기기」로 옮겨 주세요.', 'The map has no way from the step this case finished to that one — use "Move to another step".'))
+  }
+  const { from, p } = habitAnswerOf(reading, task)
+  await q(`insert into pro_onto_answers (tenant_id, user_id, case_id, from_task, to_task, p, accepted) values ($1,$2,$3,$4,$5,$6,$7)`, [T(), me.id, caseId, from, task, p, !!accepted])
   if (!accepted) return { moved: false }
-  return { moved: true, ...(await moveCase(me, caseId, { task: to, reason: '지난번처럼(습관)' })) }
+  const r = await moveCase(me, caseId, { task, reason: '지난번처럼(습관)' })
+  await ledger(me, 'ontology.case.move', `${reading.c.trigger?.subject || '건'} · 지난번처럼 넘기기: 「${task}」`, { case: caseId, task, as, via: 'habit', from, p })
+  return { moved: true, ...r }
+}
+
+// 「다른 일로 옮기기」 by a person (POST /ontology/cases/:id/move): the case's owner or an administrator — the one check of every act on a case
+// (runmode.js mayControl), before anything else (the 꼭 하는 단계 question below writes to the ledger too). Without confirm and a reason, a move
+// that passes a 꼭 하는 단계 only says so (steprule.js guardMove). The move goes in the ledger with who and why they may (as: owner · admin).
+export async function moveByPerson(me, id, { task, reason = '', confirm = false } = {}) {
+  const c = await getCase(id)
+  const { mayControl } = await import('./runmode.js')
+  const as = await mayControl(me, c)
+  const pass = await (await import('./steprule.js')).guardMove(me, id, { task, confirm, reason })
+  if (pass) return pass
+  const r = await moveCase(me, id, { task, reason })
+  await ledger(me, 'ontology.case.move', `${c.trigger?.subject || '건'} · 다른 일로 옮기기: 「${task}」`, { case: id, task, as, via: 'move', ...(reason ? { reason } : {}) })
+  return r
 }
 
 // a running case whose current instance has finished: ask the habit question once

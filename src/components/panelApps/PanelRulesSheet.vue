@@ -24,7 +24,7 @@ const label = (k) => def.value.fields.find((f) => f.key === k)?.label || k
 
 // the vocabulary offered per action
 const options = computed(() => {
-  const base = [['member', '구성원 모두'], ['owner_of_row', '만든 사람'], ['role>=editor', '편집 권한 이상'], ['role>=owner', '폴더 소유자']]
+  const base = [['member', '구성원 모두'], ['owner_of_row', '만든 사람'], ['role>=editor', '편집 권한 이상'], ['role>=owner', '지식 소유자']]
   const extra = []
   for (const f of def.value.fields) {
     if (f.type === 'choice') for (const c of f.choices) extra.push([{ field_equals: { field: f.key, value: c } }, `'${f.label}'이(가) '${c}'인 행`])
@@ -48,7 +48,7 @@ function toggle(action, t) {
 }
 
 // preview: what a member of each role may do, on their own rows and on others'
-const ROLES = [['viewer', '보기 권한', 1], ['editor', '편집 권한', 3], ['owner', '폴더 소유자', 4]]
+const ROLES = [['viewer', '보기 권한', 1], ['editor', '편집 권한', 3], ['owner', '지식 소유자', 4]]
 function cell(action, rank) {
   const list = [...(access.value[action] || [])].map((x) => JSON.parse(x))
   if (!list.length) return { t: '아무도', c: 'no' }
@@ -92,7 +92,7 @@ async function setLevel(f, level, confirmed = false) {
 }
 
 // event apps: who may add each kind of record
-const EV_OPTS = (t) => [['subject_is_me', '본인 기록만'], ...(t.ref ? [['owner_of_ref', '원래 기록을 한 사람']] : []), ['member', '구성원 모두'], ['role>=editor', '편집 권한 이상'], ['role>=owner', '폴더 소유자']]
+const EV_OPTS = (t) => [['subject_is_me', '본인 기록만'], ...(t.ref ? [['owner_of_ref', '원래 기록을 한 사람']] : []), ['member', '구성원 모두'], ['role>=editor', '편집 권한 이상'], ['role>=owner', '지식 소유자']]
 const evWho = ref(Object.fromEntries((def.value.events || []).map((e) => [e.type, new Set(e.who.map((x) => JSON.stringify(x)))])))
 function toggleEv(t, o) {
   const s2 = new Set(evWho.value[t]); const k = JSON.stringify(o)
@@ -142,13 +142,13 @@ async function saveFields(confirmDrop = false) {
     <div class="box glass">
       <header class="hd">
         <Icon name="lock" :size="17" /><b>권한 규칙 — {{ app.title }}</b><span class="sp" />
-        <span class="tier" :class="{ db: isDb }">{{ isDb ? '데이터베이스 · 행 단위 권한' : '시트 · 폴더 권한 그대로' }}</span>
+        <span class="tier" :class="{ db: isDb }">{{ isDb ? '데이터베이스 · 행 단위 권한' : '시트 · 지식 권한 그대로' }}</span>
         <button class="ic press" title="닫기" @click="emit('close')"><Icon name="close" :size="16" /></button>
       </header>
       <div class="body scroll">
         <p class="fine">
-          {{ isDb ? '데이터베이스의 행 단위 보안(RLS)이 이 규칙을 지켜요. 화면을 거치지 않고 데이터베이스에 바로 접근해도 똑같이 적용돼요. 모든 규칙은 폴더 구성원에게만 적용되고, 구성원이 아니면 아무것도 보이지 않아요.'
-            : '지금은 폴더 권한이 그대로 적용돼요: 구성원은 모두 보고, 편집 권한 이상은 모든 행을 고칠 수 있어요. 아래에서 행 단위 규칙을 켜면 데이터가 데이터베이스로 옮겨져요.' }}
+          {{ isDb ? '데이터베이스의 행 단위 보안(RLS)이 이 규칙을 지켜요. 화면을 거치지 않고 데이터베이스에 바로 접근해도 똑같이 적용돼요. 모든 규칙은 지식 구성원에게만 적용되고, 구성원이 아니면 아무것도 보이지 않아요.'
+            : '지금은 지식 권한이 그대로 적용돼요: 구성원은 모두 보고, 편집 권한 이상은 모든 행을 고칠 수 있어요. 아래에서 행 단위 규칙을 켜면 데이터가 데이터베이스로 옮겨져요.' }}
         </p>
 
         <div class="sec">보안·개인정보 기본값</div>
@@ -201,7 +201,7 @@ async function saveFields(confirmDrop = false) {
             <select v-model="fieldRules[f.key]" class="sel" :disabled="!owner">
               <option value="">행을 고칠 수 있는 사람</option>
               <option :value="key('role>=editor')">편집 권한 이상만</option>
-              <option :value="key('role>=owner')">폴더 소유자만</option>
+              <option :value="key('role>=owner')">지식 소유자만</option>
               <option :value="key('owner_of_row')">만든 사람만</option>
             </select>
           </label>

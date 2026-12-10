@@ -243,8 +243,8 @@ export async function ownFolder(threadId) {
   if (l.mode !== 'project' || !f || S.projectOf(f) !== String(threadId)) return { why: 'not_own', name: f?.name || '' }
   return { folder: f }
 }
-const notOwn = (name) => fail(409, L(`이 프로젝트는 공유 폴더 「${clip(name, 40)}」에서 일해서 드라이브 동기화를 켤 수 없어요. 전용 폴더가 있는 프로젝트만 동기화해요.`,
-  `This project works in the shared folder "${clip(name, 40)}", so Drive sync can't be turned on. Only projects with a folder of their own sync.`), 'not_own_folder')
+const notOwn = (name) => fail(409, L(`이 프로젝트는 지식 「${clip(name, 40)}」에서 일해서 드라이브 동기화를 켤 수 없어요. 전용 폴더가 있는 프로젝트만 동기화해요.`,
+  `This project works in the knowledge "${clip(name, 40)}", so Drive sync can't be turned on. Only projects with a folder of their own sync.`), 'not_own_folder')
 async function treeOf(folder) {
   const G = await import('./folders/git.js')
   const S = await import('./folders/service.js')

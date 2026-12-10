@@ -172,8 +172,10 @@ await step('회사 타이머(평일 9시)를 프로세스에 건다 — 제안 �
 })
 
 await step('「자동」으로 승격하면 타이머가 울릴 때 건이 저절로 시작한다', async () => {
-  const r = await boss.call('POST', '/ontology/processes/status', { key: proc.key, status: 'adopted', name: proc.name })
-  assert.equal(r.status, 200)
+  // (the server walks the pre-adoption check on every 「자동」 request: read its count, then adopt having seen it — as the screen does)
+  const seen = await boss.call('POST', '/ontology/processes/status', { key: proc.key, status: 'adopted', ack: false })
+  const r = seen.status === 409 ? await boss.call('POST', '/ontology/processes/status', { key: proc.key, status: 'adopted', ack: true, warnings: seen.body.warnings, reason: 'e2e: 점검 경고를 보고 채택' }) : seen
+  assert.equal(r.status, 200, JSON.stringify(r.body))
   const l = await until(() => ledger(t0, 'ontology.promote'), 10_000, '승격 원장')
   const since = new Date()
   await fire(timerSched)

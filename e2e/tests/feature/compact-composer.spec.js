@@ -305,7 +305,7 @@ test('F-CC-03 390px · 기능 접근: 알약 → 진행 상황, 「+」 → 에�
   await expect(panel).toHaveCount(0)
   // the 「+」: 에이전트 변경 · 파일 첨부 · 폴더 붙이기 — 패널 등록 waits while ■ has the box
   await plusBtn(p).tap()
-  await expect(plusMenu(p).getByRole('menuitem')).toHaveText([/^에이전트 변경/, '파일 첨부', '폴더 붙이기'])
+  await expect(plusMenu(p).getByRole('menuitem')).toHaveText([/^에이전트 변경/, '파일 첨부', '지식 붙이기'])
   inScreen(await bb(plusMenu(p)), p)
   // 에이전트 변경: who answers (기본 · the PC ones), inside the screen
   await plusMenu(p).getByTestId('plus-agent').tap()

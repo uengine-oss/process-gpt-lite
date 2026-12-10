@@ -83,7 +83,7 @@ test.describe('공유 폴더', () => {
   test('F-FO-11 폴더 화면의 「저장소 연결」 단추는 연결할 수 있는 사람에게만', async ({ as, pageAs, db, cleanup }) => {
     const p = await pageAs('fo-owner')
     await p.goto('/folders')
-    await expect(p.locator('.head').getByRole('button', { name: '새 폴더' })).toBeVisible()
+    await expect(p.locator('.head').getByRole('button', { name: '새 지식' })).toBeVisible()
     await expect(p.getByTestId('folder-link')).toHaveCount(0)
     const a = await as('fo-link-admin')
     await db.q('update users set is_admin=true where id=$1 and tenant_id=$2', [a.id, db.tenant])
@@ -91,7 +91,7 @@ test.describe('공유 폴더', () => {
     const on = (await a.get('/folders/caps')).body.link
     const pa = await pageAs('fo-link-admin')
     await pa.goto('/folders')
-    await expect(pa.locator('.head').getByRole('button', { name: '새 폴더' })).toBeVisible()
+    await expect(pa.locator('.head').getByRole('button', { name: '새 지식' })).toBeVisible()
     await expect(pa.getByTestId('folder-link')).toHaveCount(on ? 1 : 0)
   })
 
