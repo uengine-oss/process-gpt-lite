@@ -4,7 +4,8 @@
 // 넘김 글은 모델 · 자료 없이 고정 문구다. 답 글의 표시와 일부 답의 끝 문장은 여기서 붙인다(core.replyText).
 import * as C from './core.js'
 
-const timedOut = (e) => e?.name === 'TimeoutError' || e?.name === 'AbortError' || /timed? ?out|aborted/i.test(String(e?.message || ''))
+// a call that ran out of time: by the error's kind (AbortSignal.timeout's TimeoutError, an abort) or by the clock — never by reading its words
+const timedOut = (e, left) => e?.name === 'TimeoutError' || e?.name === 'AbortError' || left() <= 0
 
 // → { final: answer|partial|handoff|none, why, judge, used: [ref], body, reply, judgeMs, composeMs, inputs: [the text each model was given] }
 export async function answer({ owner, allowTopics = '', neverTopics = '', relation = '', today = '', question, kept = [], rules = C.DEFAULT_RULES, text = C.DEFAULT_RULES.text.ko,
@@ -24,7 +25,7 @@ export async function answer({ owner, allowTopics = '', neverTopics = '', relati
     const msg = await chat({ model, messages: [{ role: 'system', content: prompts.judge }, { role: 'user', content: user }], schema: { name: 'away_judge', schema: C.JUDGE_SCHEMA },
       temperature: 0, timeoutMs: Math.max(300, left()), maxTokens: rules.judgeMaxTokens, think: false })
     raw = msg?.content ?? null
-  } catch (e) { err = timedOut(e) ? 'timeout' : 'judge_error' }
+  } catch (e) { err = timedOut(e, left) ? 'timeout' : 'judge_error' }
   out.judgeMs = Date.now() - t1
   const j = raw != null ? C.parseJudge(raw, new Set(byId.keys())) : null
   out.judge = j ? { decision: j.decision, confidence: j.confidence, usable: j.usable, invented: j.invented, reason: j.reason } : { error: err || 'parse' }
@@ -43,7 +44,7 @@ export async function answer({ owner, allowTopics = '', neverTopics = '', relati
     const msg = await chat({ model, messages: [{ role: 'system', content: prompts.compose }, { role: 'user', content: cuser }], temperature: 0.2,
       timeoutMs: Math.max(300, left()), maxTokens: rules.composeMaxTokens, think: false })
     body = C.cleanReply(msg?.content, usable.map((f) => f.text), { replyChars: rules.replyChars, marks: [text.mark] })
-  } catch (e) { cerr = timedOut(e) ? 'timeout' : 'compose_error' }
+  } catch (e) { cerr = timedOut(e, left) ? 'timeout' : 'compose_error' }
   out.composeMs = Date.now() - t2
   if (!body) return handoff(cerr || 'compose_error')
   out.final = s.final

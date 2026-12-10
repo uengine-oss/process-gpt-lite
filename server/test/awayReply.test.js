@@ -95,6 +95,9 @@ test('AWR-U-03 판정 · 답 쓰기의 길(가짜 모델): 오류 · 시간 초�
   assert.deepEqual([late.final, late.why], ['handoff', 'timeout'])
   const gone = await answer({ ...base, deadline: Date.now() - 1, chat: async () => { calls++; return { content: '{}' } } })
   assert.deepEqual([gone.final, gone.why, calls], ['handoff', 'timeout', 0])
+  // a call that fails after the deadline counts as a timeout by the clock (its words are not read)
+  const slow = await answer({ ...base, deadline: Date.now() + 400, chat: async () => { await new Promise((r) => setTimeout(r, 450)); throw new Error('socket hang up') } })
+  assert.deepEqual([slow.final, slow.why], ['handoff', 'timeout'])
   const prose = await answer({ ...base, chat: async () => ({ content: '답할 수 있을 것 같아요' }) })
   assert.deepEqual([prose.final, prose.why], ['handoff', 'judge_error'])
   // answer: the composer gets only the chosen fragment
@@ -145,6 +148,8 @@ test('AWR-U-09c 설정 확인 · 기간은 회사 시간대의 하루 처음과 
   assert.deepEqual(e1.sort(), ['end', 'projects'])
   assert.deepEqual(C.checkMode({ on: true, projects: [KITE], end: '2026-12-14' }, o).errors.map((x) => x.field), ['projects'])
   assert.deepEqual(C.checkMode({ on: true, projects: [ORCA], start: '2026-12-11', end: '2027-01-11' }, o).errors.map((x) => x.field), ['end'])
+  // 30 days counting the first: the last day is the first + 29 at most
+  assert.deepEqual(C.checkMode({ on: true, projects: [ORCA], start: '2026-12-11', end: '2027-01-10' }, o).errors.map((x) => x.field), ['end'])
   assert.deepEqual(C.checkMode({ on: true, projects: [ORCA], start: '2026-12-11', end: '2026-12-10' }, o).errors.map((x) => x.field), ['end'])
   assert.deepEqual(C.checkMode({ on: true, projects: [ORCA], start: '2026-12-01', end: '2026-12-09' }, o).errors.map((x) => x.field), ['end'])
   assert.deepEqual(C.checkMode({ on: false, projects: [ORCA], allowTopics: '가'.repeat(501) }, o).errors.map((x) => x.field), ['allowTopics'])

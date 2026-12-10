@@ -160,7 +160,7 @@ async function setup() {
   roomH = (await M.directThread(HJ, YS.id)).id; rooms.add(roomH)
   roomD = (await M.directThread(DO, YS.id)).id; rooms.add(roomD)
 }
-const SETTINGS = () => ({ on: true, start: day(0), end: day(4), projects: [ORCA], allowTopics: '공식 진행 상황 · 공식 일정 · 문서 위치 · 대리 담당', neverTopics: '사람에 관한 것(평가 · 급여 · 건강), 계약 단가', note: '12/15(월) 오전 복귀\n급한 장애는 송지후에게' })
+const SETTINGS = () => ({ on: true, start: day(0), end: day(4), projects: [ORCA], allowTopics: '공식 진행 상황 · 공식 일정 · 문서 위치 · 대리 담당', neverTopics: '사람에 관한 것(평가 · 급여 · 건강), 계약 단가', note: '12/15(화) 오전 복귀\n급한 장애는 송지후에게' })
 
 test('AWR-U-09 설정 확인 · 회사 정책이 꺼져 있으면 켤 수 없다(허용 정책은 꺼진 채로 들어감)', { skip: !db && 'no local database' }, async () => {
   await setup()

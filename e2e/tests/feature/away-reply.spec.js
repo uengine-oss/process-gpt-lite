@@ -157,7 +157,7 @@ test('F-AWR-01 관리자가 정책을 켜고 → 도윤서가 미리 보고 켬 
   await y.locator('[data-test="away-project"][data-title="ORCA 개편"]').check()
   await y.locator('[data-test="away-allow"]').fill('공식 진행 상황 · 정해진 일정 · 문서 위치 · 대리 담당')
   await y.locator('[data-test="away-never"]').fill('사람에 관한 것(평가 · 급여 · 건강), 계약 단가, 검토 중인 안')
-  await y.locator('[data-test="away-note"]').fill('12/15(월) 오전 복귀\n급한 장애는 송지후에게')
+  await y.locator('[data-test="away-note"]').fill('12/15(화) 오전 복귀\n급한 장애는 송지후에게')
   await y.locator('[data-test="away-question"]').fill('ORCA 배포 언제예요?')
   await y.locator('[data-test="away-preview"]').click()
   const pv = y.locator('[data-test="away-preview-result"]')

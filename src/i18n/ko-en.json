@@ -4770,7 +4770,6 @@
   "(대신 답에 써도 되는 것만)": "(only what may be used in replies)",
   "예: 공식 진행 상황, 정해진 일정, 문서 위치, 대리 담당자": "e.g. official progress, fixed dates, where documents are, who covers",
   "예: 사람에 관한 것(평가 · 급여 · 건강), 계약 단가, 검토 중인 안": "e.g. anything about people (reviews · pay · health), contract prices, plans under review",
-  "예: 12/15(월) 오전 복귀 · 급한 장애는 송지후에게": "e.g. Back Mon 12/15 morning · urgent outages go to Song Jihoo",
   "이렇게 답해요": "How it will answer",
   "시험 질문 (예: 배포 언제예요?)": "Try a question (e.g. When is the release?)",
   "시험 질문": "Try a question",
@@ -4793,7 +4792,8 @@
   "바로잡을 말 — 그 1:1 대화에 내 메시지로 보내요": "Your correction — sent as your own message in that one-to-one conversation",
   "자리 비움": "Away",
   "자리 비움 대신 답 허용": "Away replies allowed",
-  "자리 비움 대신 답은 1:1 · 같은 회사 · 프로젝트 구성원에게만": "Away replies only one-to-one, to teammates in the project"
+  "자리 비움 대신 답은 1:1 · 같은 회사 · 프로젝트 구성원에게만": "Away replies only one-to-one, to teammates in the project",
+  "예: 12/15(화) 오전 복귀 · 급한 장애는 송지후에게": "e.g. Back Tue 12/15 morning · urgent outages go to Song Jihoo"
  },
  "patterns": [
   [

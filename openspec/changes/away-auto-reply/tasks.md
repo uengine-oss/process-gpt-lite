@@ -22,12 +22,12 @@
 ## 3. 시험 · 회귀
 
 - [x] 3.1 단위 · 통합 통과, 이웃 시험(메신저 · 팀원에게 물어 채우기 · 알림 · 정책) 회귀
-- [ ] 3.2 Playwright F-AWR-01~05(소나무랩스 도윤서 · 송지후), 사진 PC 1280 · 휴대폰 390 · 밤 — `openspec/specs/away-auto-reply/e2e/results/`
-- [ ] 3.3 실제 모델 평가 — 오케스트레이터에게 명령을 넘겨 실행(.env 는 읽지 않음), 결과를 record.md 에
+- [x] 3.2 Playwright F-AWR-01~05(소나무랩스 도윤서 · 송지후), 사진 PC 1280 · 휴대폰 390 · 밤 — `openspec/specs/away-auto-reply/e2e/results/`
+- [ ] 3.3 실제 모델 평가 — 오케스트레이터에게 명령을 넘겨 실행(.env 는 읽지 않음), 결과를 record.md 에 — 명령은 record.md 「평가」, 실행 대기
 - [x] 3.4 `vite build` · `openspec validate away-auto-reply --strict` · Mermaid 확인
 
 ## 4. 문서 · 영상
 
 - [x] 4.1 design.md 를 구현에 맞추고 「결과」 절, record.md, CHANGELOG 한 줄, `e2e/README.md` §167
-- [ ] 4.2 구현 뒤 `spec-check.sh` 다시
-- [ ] 4.3 데모 · 구현 설명 영상(일부 공개) · record.md 「영상」
+- [x] 4.2 구현 뒤 `spec-check.sh` 다시
+- [x] 4.3 데모 · 구현 설명 영상(일부 공개) · record.md 「영상」

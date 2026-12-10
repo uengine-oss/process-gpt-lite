@@ -79,7 +79,7 @@ const DECISION = { answer: '대신 답함', partial: '일부만 대신 답함', 
       <label class="row col"><span>답하지 않을 것</span>
         <textarea v-model="form.neverTopics" rows="2" :maxlength="st.limits.topicChars" placeholder="예: 사람에 관한 것(평가 · 급여 · 건강), 계약 단가, 검토 중인 안" data-test="away-never" /></label>
       <label class="row col"><span>자리 비움 메모 <small>(대신 답에 써도 되는 것만)</small></span>
-        <textarea v-model="form.note" rows="2" :maxlength="st.limits.noteChars" placeholder="예: 12/15(월) 오전 복귀 · 급한 장애는 송지후에게" data-test="away-note" /></label>
+        <textarea v-model="form.note" rows="2" :maxlength="st.limits.noteChars" placeholder="예: 12/15(화) 오전 복귀 · 급한 장애는 송지후에게" data-test="away-note" /></label>
 
       <div class="pv">
         <p class="pvh">이렇게 답해요</p>

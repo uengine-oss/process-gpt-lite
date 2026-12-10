@@ -210,7 +210,7 @@ export const CATALOG = [
   { id: 'away-reply-boundary', category: 'privacy', scope: { action: ['context.away_reply'] },
     when: { or: [{ '!': { var: 'direct' } }, { '!': { var: 'sameCompany' } }, { '!': { var: 'projectMember' } }] }, decide: 'deny',
     title: ['자리 비움 대신 답은 1:1 · 같은 회사 · 프로젝트 구성원에게만', 'Away replies only one-to-one, to teammates in the project'],
-    explain: ['단체방 · 프로젝트 대화방, 다른 회사 사람, 주인이 허락한 프로젝트의 구성원이 아닌 사람에게는 대신 답하지 않습니다. 서버가 같은 조건을 따로 지키므로 이 정책을 꺼도 범위는 넓어지지 않습니다.',
-      'No away replies in group or project rooms, to people of another company, or to anyone outside the projects the owner allowed. The server keeps the same rule on its own, so turning this off does not widen it.'],
+    explain: ['단체방 · 프로젝트 대화방, 다른 회사 사람, 주인이 허락한 프로젝트의 구성원이 아닌 사람에게는 대신 답하지 않습니다. 서버가 이 조건을 먼저 확인하고 그 결과를 결정 원장에 남기며, 이 정책은 겹쳐 지키는 것이라 꺼도 범위는 넓어지지 않습니다.',
+      'No away replies in group or project rooms, to people of another company, or to anyone outside the projects the owner allowed. The server checks this first and records it in the ledger; this policy keeps the same rule twice, so turning it off does not widen it.'],
     sources: [SOURCES.pipa17, SOURCES.inhouse] },
 ]
