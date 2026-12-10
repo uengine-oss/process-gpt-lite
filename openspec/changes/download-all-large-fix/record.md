@@ -45,6 +45,7 @@
 - 구현 설명: https://youtu.be/q-CeCtc8TWY (일부 공개, 3:20) — 문제(운영 태블릿 화면을 그림으로 다시 그림, 사진은 쓰지 않음)와 원인 후보, 고치기 전 코드로 가려낸 것을 설명했다. 새 구성(바뀐 파일 · 임시 zip · 서명 주소), 묶음의 흐름과 화면 문구, 서명 주소 확인 순서와 상한을 다뤘다. 새로 정한 것, 설계와 달라진 것, 독립 검증에서 고친 것도 설명했다. 고치기 전과 뒤의 수치, 시험 사진(F-DLF-00 · 01), 데모 장면을 보여 주고 시험 결과와 시험하지 않은 것을 밝혔다. 그림 · 시험 사진 · 데모 장면만 썼다(대역 없음).
 - 데모 장면 사진: `openspec/specs/chat-artifacts/e2e/results/download-all-large-demo-ko-frame-01~04.webp`(고치기 전 「받는 중 99%」 멈춤과 페이지 메모리 · 고친 뒤 「묶는 중」 · 상자 안 결과 · 받은 zip 확인)
 - 녹화 중 찾은 결함: 없음. 「모두 내려받기」를 누르자마자 메모를 지운 판에서는 「준비하는 중…」이 4.5초쯤 보였다(첫 판은 1초쯤 — 크기를 재는 단계에서 사라진 파일을 다시 읽어 보는 시간으로 보임, 결과는 같음).
+- 제작 파일 삭제 · 2026-12-10 20:42 · 10곳 · 약 162 MB (pgpt-pro/demo/product/download-all-large-demo-ko · download-all-large-explain-ko, demo/explain 의 diagrams · extra · narration · preview · out · scripts 의 download-all-large-ko, chapters/capture/yt 의 올리기 화면 사진, 녹화용 빌드 · 스택 사본 scratchpad/dla-video)
 
 ## 승인
 
