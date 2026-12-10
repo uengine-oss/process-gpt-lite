@@ -31,6 +31,7 @@
 - 구현 설명: https://youtu.be/kRWQ7bN_NM0 (3:26, 일부 공개) — 문제(사용자 요청 · 보안 우려를 그림으로 다시 표현) · 조사 결론(모델 단독 5~30% · 서버가 먼저 거르고 판정은 넘김만 0/60 · 0/20 · 1% 이하 미입증) · 구성(`lib/awayReply/{core,pipeline,material,service}.js` · `routes/away.js` · 메신저 · 정책 엔진 · SQL 084 · 스킬) · 판단 순서 8단계 · 조건 일곱 ↔ 설계 표 · 설계에서 정한 것(none · 넘김은 60분에 한 번 · 정책은 꺼진 상태로 · 대상이 아니면 기록도 없음) · 실제 화면(F-AWR 사진, 01e 확대) · 시험(단위 8 · 통합 10 · F-AWR 3)과 시험하지 않은 것(실제 모델 평가 실행 대기 · 적응형 공격 레드팀 · 단체방) · 맺음. 화면 사진에 사용된 모델은 시험 대역이라고 그림에 명시했다.
 - 화면 시험(다시 돌림 · 2026-12-10 14:46): `e2e/tests/feature/away-reply.spec.js` F-AWR-01~05 3/3 통과(35.5초) — 사진 12장 `openspec/specs/away-auto-reply/e2e/results/f-awr-*.png`(PC 1280 · 휴대폰 390 · 밤). 직접 열어 확인했으며, 빈 화면 · 넘침 · 가림은 없다. 수정한 「켜기」 단추는 `f-awr-01b-settings-preview.png`에서 글자가 세로 가운데에 놓여 있다.
 - 원본 폴더(올린 뒤 지움): `pgpt-pro/demo/product/away-auto-reply-demo-ko/` · `pgpt-pro/demo/product/away-auto-reply-explain-ko/` · `pgpt-pro/demo/explain/`(slug `away-auto-reply-ko`)
+- 제작 파일 삭제 · 2026-12-10 15:07 · 지운 곳 12곳 · 약 226 MB — `pgpt-pro/demo/product/away-auto-reply-demo-ko/`(녹화 · 편집 · 나레이션 · 최종본, 139 MB) · `away-auto-reply-explain-ko/`(8.4 MB), `pgpt-pro/demo/explain/` 의 `diagrams/away-auto-reply-ko-*.html` 5 · `extra/away-auto-reply-ko-*.png` 7 · `narration/away-auto-reply-ko/` · `preview/away-auto-reply-ko/` · `out/00-away-auto-reply-ko.*` · `out/segments/away-auto-reply-ko/` · `scripts/away-auto-reply-ko.json`, 업로드 화면 사진 `chapters/capture/yt/product-away-auto-reply-*.png` 6, scratchpad 의 녹화용 빌드 `awr-rec-dist` · 작업 기록 `awr-video`. 두 영상은 업로드 뒤 oEmbed 200 을 확인했다.
 
 ## 연구
 
