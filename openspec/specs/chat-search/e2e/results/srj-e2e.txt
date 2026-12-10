@@ -1,0 +1,15 @@
+
+Running 8 tests using 1 worker
+
+◇ injected env (0) from ../server/.env
+[search-jump] stack on BFF 8941 · web 5341
+  ✓  1 [feature] › tests/feature/search-result-jump.spec.js:187:1 › F-SRJ-00 아주 옛 메시지 결과를 누르면 그 메시지가 화면에 보이고 강조된다(고치기 전 기록) (5.9s)
+  ✓  2 [feature] › tests/feature/search-result-jump.spec.js:208:1 › F-SRJ-01 PC: 최근 결과로 · 찾기 띠 3개 중 1 → ↑ 로 옛 메시지까지 → ↓ → 닫기 (11.1s)
+  ✓  3 [feature] › tests/feature/search-result-jump.spec.js:257:1 › F-SRJ-02 휴대폰: 검색 창은 위에 · 자판이 올라와도 결과가 보임 · 고르면 자판이 내려가고 그 메시지로 · 홈 탭에서도 (3.5s)
+  ✓  4 [feature] › tests/feature/search-result-jump.spec.js:290:1 › F-SRJ-03 휴대폰 밤: 옛 메시지로 · ↓ 로 최근까지 (8.6s)
+  ✓  5 [feature] › tests/feature/search-result-jump.spec.js:312:1 › F-SRJ-04 다른 방: 프로젝트 주제의 메시지 · 프로세스 건의 메시지 (11.4s)
+  ✓  6 [feature] › tests/feature/search-result-jump.spec.js:350:1 › F-SRJ-05 같은 결과 두 번 · 화면이 늦게 받은 메시지 (9.5s)
+  ✓  7 [feature] › tests/feature/search-result-jump.spec.js:393:1 › F-SRJ-06 결과 목록: 어디의 메시지인지 · 찾은 낱말 쪽 · 갈 곳 없는 방과 계획 줄은 없음 (2.5s)
+  ✓  8 [feature] › tests/feature/search-result-jump.spec.js:419:1 › F-SRJ-07 영어 화면: 띠 · 단추 이름 · 있는 곳 (3.7s)
+
+  8 passed (1.0m)

@@ -4754,7 +4754,13 @@
   "거둠": "Withdrawn",
   "묻는 중": "Asking",
   "무효": "No longer valid",
-  "회사 프로세스 지도를 연결하면 반복 업무를 찾아 드려요.": "Connect the company process map and recurring work will be found for you."
+  "회사 프로세스 지도를 연결하면 반복 업무를 찾아 드려요.": "Connect the company process map and recurring work will be found for you.",
+  "더 옛 메시지": "Older message",
+  "더 새 메시지": "Newer message",
+  "찾기 닫기": "Close find",
+  "그 메시지를 찾지 못했어요 — 지워졌거나 옮겨졌을 수 있어요": "Couldn't find that message — it may have been deleted or moved",
+  "찾은 메시지가 없어요": "No messages found",
+  "검색하지 못했어요. 잠시 후 다시 해 주세요.": "Couldn't search. Please try again in a moment."
  },
  "patterns": [
   [
@@ -6608,6 +6614,10 @@
   [
    "경로 {0}개",
    "{0} paths"
+  ],
+  [
+   "{0}개 중 {1}",
+   "{1} of {0}"
   ],
   [
    "나: {0}",

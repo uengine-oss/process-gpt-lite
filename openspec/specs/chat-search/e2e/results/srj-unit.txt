@@ -1,0 +1,266 @@
+✔ U-AW-01 창 단추 자리: 제목 영역(단추 사이의 빈 곳)과 창 너비로 왼쪽 · 오른쪽 · 높이를 정수 px 로 (1.32375ms)
+✔ U-AW-02 오버레이가 없으면(제목 줄을 보임 · 전체 화면 · 설치 안 함) 자리도 없다 (0.121333ms)
+✔ U-AW-03 단추 사이가 휴대폰 배치의 위 메뉴 줄을 담기에 좁으면(MIN_ROW 미만) 화면을 단추 아래로 내린다(stack) — 경계 포함 (0.094417ms)
+✔ U-AW-04 창의 색: 고른 단색은 그 테마가 그리는 색 그대로 (0.934041ms)
+✔ U-AW-05 창의 색: 사진은 그 색 위에 테마의 맨 위 막(scrim)을 씌운 색, 사진 색이 없으면 하늘 (0.117375ms)
+✔ U-AW-06 창의 색: 하늘은 그려진 맨 위의 표본, 아직 없으면 테마의 하늘 맨 위(데스크톱 앱과 같은 값) (0.082166ms)
+✔ U-AW-07 화면에 보이는 것만: 로그인 전 · 공개 화면은 고른 사진 · 단색이 아니라 하늘 (0.102875ms)
+✔ U-AW-08 하늘 표본: 띠의 양 끝 칸만 평균(가운데의 해 · 달은 빼고) (0.130542ms)
+✔ U-AW-09 바뀐 것으로 칠 차이: 채널마다 3 이하면 같은 색(하늘이 매 순간 조금씩 흐르는 것으로 창 색을 바꾸지 않는다) (0.08475ms)
+✔ U-AW-10 theme-color: 바꾸고 기억해 두었다가 다음 시작에 먼저 되살린다(불러오는 동안 어두운 띠가 없게) (0.278208ms)
+✔ U-AW-11 오버레이가 켜지면 <html class="pgl-wco"> 와 자리 값, 꺼지면 모두 뺀다 — 크기 바꿈 · 제목 줄 숨김을 따라간다 (0.433667ms)
+✔ U-AW-12 데스크톱 앱(일렉트론, html.pgl-desktop)과 보통 브라우저 탭은 건드리지 않는다 (0.131125ms)
+✔ U-AW-13 넓은 배치: 가운데 알약이 왼쪽 둥근 단추와 오른쪽 묶음(메시지 · 검색 · 나) 사이에 8px 띄워 들어가야 옆으로 비킨다 — 아니면 내린다 (0.075834ms)
+◇ injected env (0) from .env
+✔ CV-U-01 서버의 id: 예약 작업 하나 · 사람마다 브리프 하나, 늘 같고, 사람이나 작업의 id 로 짐작할 수 없다(회사마다 다르다) (1.567125ms)
+✔ CV-U-02 예약 실행 · 브리프 · 메일 줄은 자기 대화로, 사람의 대화는 그대로 — 그 뒤의 칩 · 카드도 사람의 대화 (1.225375ms)
+✔ CV-U-03 사람의 메시지는 그 답의 대화로 — 사이에 끼어든 예약 실행 · 브리프가 데려가지 않는다 (0.127375ms)
+✔ CV-U-04 태그 이전에 저장된 메시지: 예약 실행 구분선과 그 실행의 줄은 그 작업의 대화(서버 id 는 태그된 메시지에서), 메일 칩을 단 브리프와 앞 구분선은 브리프 (0.203125ms)
+✔ CV-U-07 옛 실행 규칙은 그 실행의 줄만 — 검토 11-25 #5 의 두 순서(맥락이 있는 줄 · 몇 분 뒤의 카드는 사람의 대화) (0.105417ms)
+✔ CV-U-08 사람이 있는 대화: 따로 놓인 브리프 · 예약 실행이 아니라, 그것이 아닌 마지막 메시지의 대화 (팀원 멘션의 맥락 — 검토 #3) (0.096959ms)
+✔ CV-U-05 대화 목록: 서버 행(종류 포함) · 아직 서버에 없는 대화는 그 이름표 · 옛 예약 실행 · 브리프, 메시지 수, 최근 순 (0.295167ms)
+✔ CV-U-06 메일 줄의 대화: 그 메일의 후속 작업 대화(가장 최근) → 초안 대화 → 브리프 (6.112ms)
+◇ injected env (0) from .env
+✔ TM-I-01 고르기: 대화의 메시지 수(화면과 같은 규칙) · 내 프로젝트 · 쓸 수 없는 프로젝트의 까닭 · 공유 폴더 구성원 (969.0695ms)
+[conv-move] conv=conv-a-ca6eb → project=aad9431a messages=5 members=0
+✔ TM-I-02 옮기기: 한 곳에만 — 채팅 · 대화 목록 · 검색의 채팅 쪽에서 빠지고 프로젝트의 주제로 보임, 링크는 프로젝트로 (84.431541ms)
+[conv-move] conv=conv-f-ae8e5 → project=910219c5 messages=2 members=0
+✔ TM-I-02b 채팅이 서 있던 대화를 옮기면 채팅은 그 대화에서 내려온다 (26.662416ms)
+[conv-move] conv=conv-b-b3438 → project=a966ac89 messages=3 members=1
+✔ TM-I-03 권한: 남의 대화 · 남의 프로젝트 404 · 읽기 전용 프로젝트 403 · 구성원이 있으면 한 번 더 확인 (84.535583ms)
+[conv-move] conv=conv-c-86177 → project=aad9431a messages=2 members=0
+✔ TM-I-04 경쟁: 두 번 누르기 · 두 화면이 다른 프로젝트로 — 한 문장의 조건부 갱신이 하나만 통과 (109.687584ms)
+✔ TM-I-05 막는 것: 예약 작업 대화 · 답을 쓰는 중 (24.072375ms)
+[conv-move] conv=conv-e-78f1b → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-e-78f1b ← project=aad9431a messages=5
+[conv-move] conv=conv-e-78f1b → project=aad9431a messages=5 members=0
+✔ TM-I-06 되돌리기: 옮긴 사람만, 프로젝트에서 이어 나눈 이야기도 함께, 칩은 지움 (146.753417ms)
+[chat-project] offer thread=7f2775d2 via=move conv=conv-g-05183 templates=0 picks=- by=none draft=true
+[conv-move] conv=conv-g-05183 → project=a1b8172b messages=3 members=0
+[chat-project] made thread=a1b8172b template=- moved=3
+✔ TM-I-07 새 프로젝트로: 대화 전체로 쓴 「프로젝트로 시작」 카드 → 「만들기」가 프로젝트를 만들고 대화를 옮김 (202.527542ms)
+[conv-move] card conv=conv-h-5f80b named=yes suggest=910219c5
+[conv-move] card conv=conv-h-5f80b named=yes suggest=-
+[conv-move] conv=conv-h-5f80b → project=910219c5 messages=4 members=0
+✔ TM-I-08 말로: 그 대화의 카드 · 말한 프로젝트는 판정 모델이 고른 것만 권함 · 옮기면 「옮겼어요」 · 「아니요」 (106.325791ms)
+[milestones] fill thread=a1b8172b items=0 (at the start)
+[conv-move] conv=conv-j-fc55e → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-j-fc55e ← project=aad9431a messages=2
+✔ TM-I-09 라우트: 고르기 · 옮기기 · 되돌리기 · 어디 있나(남의 것 404) (170.388625ms)
+[room] other {"set_rule":0,"plan":0,"milestone":0,"other":0} via llm 4 ms thread=aad9431a outputs=2
+[skill-refine] none '-' 0.00 via none 0 ms (nothing to read) thread=aad9431a
+[craft] other 0.00 via llm 1 ms → router thread=aad9431a
+[turn-plan] fake the answer is not a plan
+[turn-plan] fake the answer is not a plan
+[turn-plan] fallback after 129 ms thread=aad9431a
+[router] model=fake 121 ms (hints 120 ms) → DELEGATE
+[turn-plan] handler=agent plan=fallback tier=standard understood=19ch steps=0 thread=aad9431a
+[craft] tools none (the turn's reading: other 0.00 via llm 1 ms) thread=aad9431a
+[project folder] made for an earlier project thread=aad9431a folder=p-aad9431ad856
+[project folder] earlier outputs thread=aad9431a in=0 missed=2
+[work-folder] none (- - 0) folders=0 (plan not in yet) 707 ms thread=aad9431a
+[agent-tools] conv-move-test-1230d8: not wired to the agent: folders (the mcp-hub does not have it), panelapps (the mcp-hub does not have it), improve (the mcp-hub does not have it), team (the mcp-hub does not have it), cadcraft (the mcp-hub does not have it), vectorcraft (the mcp-hub does not have it), photocraft (the mcp-hub does not have it), soundcraft (the mcp-hub does not have it), filmcraft (the mcp-hub does not have it), office (the mcp-hub does not have it), mail (the mcp-hub does not have it), browser (the mcp-hub does not have it), google (the mcp-hub does not have it), models (the mcp-hub does not have it) (no tenant MCP entry or common list reaches this server)
+✔ TM-I-10 옮긴 대화에서 이어 물으면 그 프로젝트의 맥락으로 — 같은 대화 기록 · 프로젝트 계획 · 답은 그 주제에 (1016.064041ms)
+[milestones] fill thread=aad9431a items=0
+[conv-move] conv=conv-r-f29aa → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-f29aa ← project=aad9431a messages=2
+✔ TM-I-11 대화를 아직 모르는 턴이 있으면 옮기기 · 되돌리기 409 busy, 옮긴 대화의 늦은 답은 채팅 행을 다시 만들지 않음 (140.521667ms)
+[conv-move] conv=conv-r-7d615 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-7d615 ← project=aad9431a messages=2
+✔ TM-I-12 채팅 열쇠의 행이 다시 생긴 대화도 되돌리기가 막히지 않음 — 행을 합침 (53.182875ms)
+[conv-move] conv=conv-r-aba68 → project=aad9431a messages=3 members=0
+[conv-move] conv=conv-r-aba68 ← project=aad9431a messages=3
+✔ TM-I-13 브라우저 작업이 진행 중인 대화는 옮기기 · 되돌리기 409 busy_task (86.477542ms)
+[conv-move] conv=conv-r-d94e4 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-d94e4 ← project=aad9431a messages=2
+✔ TM-I-14 칩은 옮기는 문장 안에서 생기고, 칩이 없어도 옮긴 메시지의 표시로 되돌림 (55.15325ms)
+[conv-move] conv=conv-r-837c2 → project=910219c5 messages=2 members=0
+[conv-move] conv=conv-r-837c2 ← project=910219c5 messages=3
+✔ TM-I-15 따로 묶여 온 줄은 프로젝트의 다른 줄을 끌고 가지 않고, 되돌리기는 계획 바뀜 칩을 가져가지 않음 (59.118708ms)
+✔ TM-I-16 빠진 폴더의 구성원 이름은 보이지 않음 (49.772208ms)
+[chat-project] offer thread=7f2775d2 via=move conv=conv-r-7be49 templates=0 picks=- by=none draft=true
+[conv-move] conv=conv-r-7be49 → project=910219c5 messages=3 members=0
+✔ TM-I-17 열린 「새 프로젝트로」 카드는 다른 길로 옮기면 닫히고, 「만들고 옮기기」는 빈 프로젝트를 만들지 않음 (106.592625ms)
+[turn-plan] fake the answer is not a plan
+[turn-plan] fake the answer is not a plan
+[turn-plan] fallback after 8 ms thread=7f2775d2
+[skill-refine] none '-' 0.00 via none 0 ms (nothing to read) thread=7f2775d2
+[craft] other 0.00 via llm 0 ms → router thread=7f2775d2
+[router] model=fake 40 ms (hints 39 ms) → move_to_project
+[turn-plan] handler=action plan=fallback tier=standard understood=19ch steps=0 thread=7f2775d2
+[conv-move] card conv=conv-r-92fd9 named=no suggest=-
+[turn-plan] fake the answer is not a plan
+[turn-plan] fake the answer is not a plan
+[turn-plan] fallback after 3 ms thread=7f2775d2
+[skill-refine] none '-' 0.00 via none 0 ms (nothing to read) thread=7f2775d2
+[craft] other 0.00 via llm 1 ms → router thread=7f2775d2
+[router] model=fake 5 ms (hints 5 ms) → move_to_project
+[turn-plan] handler=action plan=fallback tier=standard understood=19ch steps=0 thread=7f2775d2
+[conv-move] card conv=conv-r-e3c18 named=no suggest=-
+✔ TM-I-18 말로: 걸러 본 화면에서 한 말 뒤에 전체 채팅에서 한 말은 지금 대화의 카드 (278.84775ms)
+[conv-move] conv=conv-r-f576d → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-f576d ← project=aad9431a messages=2
+[conv-move] conv=conv-r-a855a → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-a855a ← project=aad9431a messages=2
+[conv-move] conv=conv-r-2534b → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-2534b ← project=aad9431a messages=2
+[conv-move] conv=conv-r-6a059 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-6a059 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-178c7 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-178c7 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-f0c57 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-f0c57 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-28e20 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-28e20 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-44872 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-44872 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-c3e8d → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-c3e8d ← project=aad9431a messages=2
+[conv-move] conv=conv-r-c1da6 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-c1da6 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-4a6db → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-4a6db ← project=aad9431a messages=2
+[conv-move] conv=conv-r-76f9a → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-76f9a ← project=aad9431a messages=2
+[conv-move] conv=conv-r-5e0fa → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-5e0fa ← project=aad9431a messages=2
+[conv-move] conv=conv-r-c7d9b → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-c7d9b ← project=aad9431a messages=2
+[conv-move] conv=conv-r-0336f → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-0336f ← project=aad9431a messages=2
+[conv-move] conv=conv-r-4062c → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-4062c ← project=aad9431a messages=2
+[conv-move] conv=conv-r-d8276 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-d8276 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-effe1 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-effe1 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-a7edf → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-a7edf ← project=aad9431a messages=2
+[conv-move] conv=conv-r-d9d51 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-d9d51 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-bb23a → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-bb23a ← project=aad9431a messages=2
+[conv-move] conv=conv-r-8c4aa → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-8c4aa ← project=aad9431a messages=2
+[conv-move] conv=conv-r-a23b5 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-a23b5 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-e291f → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-e291f ← project=aad9431a messages=2
+[conv-move] conv=conv-r-09e13 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-09e13 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-90cc6 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-90cc6 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-981d0 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-981d0 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-05758 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-05758 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-60343 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-60343 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-faf97 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-faf97 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-78fa1 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-78fa1 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-1750f → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-1750f ← project=aad9431a messages=2
+[conv-move] conv=conv-r-a1233 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-a1233 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-93631 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-93631 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-03d49 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-03d49 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-6f5d0 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-6f5d0 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-49715 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-49715 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-24972 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-24972 ← project=aad9431a messages=2
+[conv-move] conv=conv-r-10a6c → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-10a6c ← project=aad9431a messages=2
+[conv-move] conv=conv-r-2a375 → project=aad9431a messages=2 members=0
+[conv-move] conv=conv-r-2a375 ← project=aad9431a messages=2
+[TM-I-19] outcomes { back: 40, already: 30, '404/': 10 }
+✔ TM-I-19 두 화면이 거의 동시에 되돌려도 대화의 행은 사라지지 않음 (2516.020916ms)
+✔ FG-U-01 where a card's file sits: its conversation folder, a project's working copy, uploads, the top — a card with no path is its name (0.775416ms)
+✔ FG-U-02 a turn's run: more than three documents are one card — three or fewer keep their cards; pictures keep theirs; another turn, conversation or a pause breaks it (1.89925ms)
+✔ FG-U-03 a run's tree: 「파일 21개 · 폴더 n개」, the top first, then the folders by path, names in number order, same names with their folder (6.451542ms)
+✔ FG-U-04 all in one work folder: the tree starts inside it and the head names its folder and version — a project's working copy the same (0.247958ms)
+✔ FG-U-05 a section shows a few rows, the rest behind 「n개 더 보기」 — all of them when only a few more (0.051125ms)
+✔ FG-U-06 same-named files: the shortest end of their folder that differs, the top as '', a name alone nothing (0.090292ms)
+✔ FG-U-07 a file's work folder and version: the folder before a version folder (inside a template's outputs too), else its first folder (0.109416ms)
+✔ FG-U-08 the list in sections: one work folder and version together at its newest file's place, older versions folded, same names with their folder; search finds a folder (0.816208ms)
+✔ FG-U-09 a file changed in place by a later turn: the list · the pile show it once (its newest card) and count it once; the chat keeps both cards (0.686166ms)
+✔ exact: 한국어 → 영어 글자 (2.775667ms)
+✔ patterns: 모두 [한국어, 영어] 한 쌍이고, 영어는 한국어에 없는 자리표시를 쓰지 않는다 (2.496292ms)
+✔ context: [선택자, 한국어, 영어] 세 개씩 (0.093875ms)
+◇ injected env (0) from .env
+✔ PT-U-01 프로젝트마다 열쇠가 따로 — 사람의 열쇠(메인 채팅)와도, 다른 프로젝트와도 다르다 (0.742375ms)
+✔ PT-U-02 나누는 턴: 사람이 프로젝트에 보낸 메시지만 — 라우터가 없거나, 고른 주제 안이거나, 예약·배경·스킬·프로세스 설계는 그대로 (0.085291ms)
+✔ PT-U-03 라우터에 주는 후보: 이 프로젝트의 주제(최근 순)와 진행 중인 요청 — 대화마다 하나, 제목은 늘 있음 (1.553125ms)
+✔ PT-U-04 /route 본문: 사람의 말, 프로젝트의 열쇠, 지금 서 있는 주제, 후보 (0.107667ms)
+✔ PT-U-05 라우터의 답은 이 프로젝트의 대화일 때만 받는다 (0.101334ms)
+✔ PT-U-06 주제의 요약: 최근 요청과 답, 앞의 요청은 요지로 접힘(새것이 남음) (0.191791ms)
+✔ PT-U-07 프로젝트의 턴은 하나씩 — 다른 주제라도 앞의 에이전트 턴이 끝날 때까지 기다림, 에이전트 없는 턴은 기다리지 않음 (5.922667ms)
+✔ PT-U-08 메시지마다 주제: 답과 그 턴의 카드는 그 대화, 사람의 메시지는 그 답과, 늦게 온 카드는 앞 답과, 주제 전의 메시지는 없음 (0.217583ms)
+✔ PT-U-09 주제 목록: 서버의 행 + 이 프로젝트의 메시지 수, 최근 순, 아직 기록 전인 주제는 답의 제목으로 (0.23625ms)
+✔ PT-U-10 주소와 막대: /projects/:id/t/:주제, 두 개 이상이거나 하나를 열었을 때만 (0.11625ms)
+✔ PT-U-11 한 주제의 산출물: 그 주제의 파일만, 캡션 「이 주제의 산출물」 (0.297583ms)
+✔ PT-U-12 사람을 기다리는 브라우저 작업은 그 대화를 「진행 중」 후보로 — 제목은 작업, 요약에 상태 · 할 일 · 받은 파일 (0.322125ms)
+✔ PT-U-13 끝난 작업은 하루 동안만, 진행 중 표시 없이 — 대화 없는 작업 · 오래전에 끝난 작업은 후보가 아니다 (0.102667ms)
+✔ PT-U-14 에이전트가 받는 「이 방의 브라우저 작업」: 상태와 멈춘 까닭, 할 일, 받은 파일(사람이 직접 받은 것 표시) — 없으면 빈 글 (0.16025ms)
+✔ PT-U-15 한 대화에 작업이 둘 — 진행 중인 작업이 요약 앞(멈춘 옛 작업 뒤에 묻히지 않음), 시각은 늦은 쪽 (검토 #179-3) (0.100667ms)
+✔ PT-U-16 사이트가 정한 제목 · 파일 이름의 「」는 평범한 따옴표로 — 자료의 따옴표를 닫지 못한다 (검토 #179-5) (0.088ms)
+◇ injected env (0) from .env
+[trash] project=d8deffee → trash
+✔ RT-I-01 프로젝트를 지우면 목록에서 빠지고 휴지통에 보임 (754.24675ms)
+[trash] project=d8deffee ← trash
+✔ RT-I-02 프로젝트 되돌리기 (55.011875ms)
+[trash] project=700be1d3 → trash
+[trash] project=700be1d3 ← trash
+✔ RT-I-03 프로젝트를 지우지 못하는 때 (31.193291ms)
+[trash] conv=conv-a-5589a → trash messages=5
+✔ RT-I-04 대화를 지우면 그 대화의 메시지만 채팅에서 빠짐 (60.58375ms)
+[trash] conv=conv-a-5589a ← trash messages=5
+✔ RT-I-05 대화 되돌리기 (42.19625ms)
+✔ RT-I-06 대화를 지우지 못하는 때 (17.803458ms)
+[trash] project=a0e80382 → trash
+[trash] project=a0e80382 purged returned=0
+[trash] conv=conv-c-75acc → trash messages=2
+[trash] conv=conv-c-75acc purged messages=2
+✔ RT-I-07 영구 삭제는 휴지통에 있는 것만 (117.875541ms)
+[trash] project=d8deffee → trash
+[trash] project=d8deffee ← trash
+[trash] conv=conv-b-0b880 → trash messages=2
+[trash] conv=conv-b-0b880 ← trash messages=2
+✔ RT-I-08 라우트 (104.530167ms)
+[conv-move] conv=conv-d-9645f → project=6801a07b messages=2 members=0
+[trash] project=6801a07b → trash
+[trash] project=6801a07b purged returned=1
+✔ RT-I-09 옮겨 온 대화는 프로젝트를 영구 삭제하기 전에 채팅으로 돌아옴 (108.83775ms)
+[trash] project=d8deffee → trash
+[trash] conv=conv-a-5589a → trash messages=5
+[trash] project=d8deffee ← trash
+[trash] conv=conv-a-5589a ← trash messages=5
+✔ RT-I-10 검색은 휴지통에 있는 것을 찾지 않음 (75.184208ms)
+◇ injected env (0) from .env
+✔ SRJ-I-01 찾는 곳: 화면이 있는 방의 대화 줄만, 있는 곳과 함께 (81.195375ms)
+✔ SRJ-I-02 검색어는 글자 그대로 · 대소문자 무시 · 빈 검색어 (23.758375ms)
+✔ SRJ-U-01 결과 → 주소 (0.712125ms)
+✔ SRJ-U-02 결과 줄: 있는 곳과 찾은 낱말 쪽 (1.094625ms)
+✔ SRJ-U-03 찾기 띠: 최신이 1 · ↑ 더 옛 · ↓ 더 새 · 끝에서 멈춤 (0.694084ms)
+✔ SRJ-U-04 그려진 줄과 화면에 없을 때 (0.473333ms)
+✔ SRJ-U-05 영어 사전: 찾기 띠 · 안내 문구 (37.824459ms)
+✔ HTO-U-01 고치기 전 규칙 — 가운데에만 두면 한국어는 761~864, 영문은 761~1046 에서 알약이 「메시지」 밑에 든다(측정과 같다) (1.999125ms)
+✔ HTO-U-02 고친 규칙 — 761~2400 의 모든 폭 × 한 · 영: 알약은 Home 과 오른쪽 묶음 사이(8px 띄움)에만 있고, 다 들어가면 줄지 않는다 (3.3575ms)
+✔ HTO-U-03 사용자 상황(한국어 768 세로 · 800 가로) — 알약이 왼쪽으로 비켜 다 보이고, 「프로세스」는 「메시지」 앞에서 끝난다 (0.122666ms)
+✔ HTO-U-04 회귀 — 가운데에 8px 띄우고 들어가던 곳은 그대로(한국어 881~2400, 영문 1063~2400, 넓은 화면의 왼쪽 칸 옆 가운데), 맞닿던 곳은 8px 까지만 비킨다 (1.1645ms)
+✔ HTO-U-05 접힌 목록 단추(「≡ 프로젝트」, 72px 에서 시작)도 왼쪽 단추 — 알약은 그 오른쪽 8px 부터 (0.120083ms)
+✔ HTO-U-06 경계 — 오른쪽 묶음이 없으면 막대 끝까지, 방과 같은 폭은 밀리지 않음, 방이 없으면 폭 0 (0.107541ms)
+✔ HTO-U-07 설치한 앱의 제목 줄 판단(rowOf) — 밀리는 알약은 제 폭 전부로 재서, 단추 사이에 다 들어가지 않으면 전처럼 줄을 내린다 (0.191666ms)
+ℹ tests 93
+ℹ suites 0
+ℹ pass 93
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9364.232292
