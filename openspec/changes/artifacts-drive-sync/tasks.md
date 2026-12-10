@@ -12,7 +12,7 @@
 
 ## 2. 데이터
 
-- [x] 2.1 `server/sql/082_drive_sync.sql`(새 번호, 다시 돌려도 성공) + verify 쿼리, change 폴더 `deploy.json` 에 운영 적용 줄
+- [x] 2.1 `server/sql/083_drive_sync.sql`(새 번호, 다시 돌려도 성공) + verify 쿼리, change 폴더 `deploy.json` 에 운영 적용 줄
 - [x] 2.2 테이블이 없는 서버: 띠 없음 · 503 `drive_sync_unavailable` — DS-I-10
 
 ## 3. 드라이브 호출 · 동기화

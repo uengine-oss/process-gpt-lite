@@ -153,7 +153,7 @@ test('DS-U-06 멈춘 까닭을 사람에 맞게 말한다', () => {
 })
 
 test('DS-U-07 SQL 의 상태 어휘가 서버 상수와 같다', () => {
-  const sql = fs.readFileSync(path.join(here, '../sql/082_drive_sync.sql'), 'utf8')
+  const sql = fs.readFileSync(path.join(here, '../sql/083_drive_sync.sql'), 'utf8')
   const inList = (name) => {
     const m = new RegExp(`${name} check \\(\\w+ in \\(([^)]*)\\)\\)`).exec(sql)
     return m[1].split(',').map((x) => x.trim().replace(/'/g, ''))

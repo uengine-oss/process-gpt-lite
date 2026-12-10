@@ -26,7 +26,7 @@ const DAY = 86_400_000
 const fail = (status, message, code, extra = {}) => Object.assign(new Error(message), { status, ...(code ? { code } : {}), ...extra })
 const clip = (s, n) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t }
 
-// ---------- the vocabulary (the SQL's checks are these — server/test/driveSync.test.js compares them with sql/082_drive_sync.sql) ----------
+// ---------- the vocabulary (the SQL's checks are these — server/test/driveSync.test.js compares them with sql/083_drive_sync.sql) ----------
 export const STATES = ['on', 'stopped', 'archived']
 export const FILE_KINDS = ['file', 'dir']
 export const ORIGINS = ['lite', 'drive']

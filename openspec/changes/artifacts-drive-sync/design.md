@@ -128,7 +128,7 @@
 
 ### 4. 상태는 새 테이블 두 개에 두고, 화면이 보낸 값은 믿지 않는다
 
-다음 두 테이블을 SQL `082_drive_sync.sql` 로 만든다. 081 은 `delete-intent-approve-once` 가 쓴다.
+다음 두 테이블을 SQL `083_drive_sync.sql` 로 만든다. 081 은 `delete-intent-approve-once`, 082 는 `handover-intent`(#265, main 에 병합), 084 는 `away-auto-reply` 가 쓴다.
 
 `pro_drive_syncs` 는 프로젝트마다 한 행이다. 열은 다음과 같다.
 - 회사 · 프로젝트

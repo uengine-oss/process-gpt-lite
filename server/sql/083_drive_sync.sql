@@ -7,6 +7,7 @@
 -- 그대로 둔다.
 -- 이 테이블이 없으면 서버는 동기화를 끄고 다른 기능은 그대로 돈다(주소는 503 drive_sync_unavailable).
 -- 서버(BFF)만 읽고 쓴다. RLS 는 켜고 정책은 두지 않으며 anon · authenticated 의 권한은 모두 거둔다. 여러 번 돌려도 된다.
+-- (처음엔 082 로 만들었다가 handover-intent 의 082 와 겹쳐 083 으로 옮겼다 — 개발 DB 에 082 로 이미 돌렸어도 같은 테이블이라 다시 돌려도 된다)
 -- 상태 어휘(state · kind · origin)는 server/lib/driveSync.js 의 상수와 같다 — server/test/driveSync.test.js 가 대조한다.
 
 create table if not exists pro_drive_syncs (

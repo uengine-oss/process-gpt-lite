@@ -212,7 +212,7 @@ process-miner (mining 프로필) ──▶ db (handover_events 읽기, 제안은
 | `DRIVE_SYNC_TICK_SEC` | `PRO_DRIVE_SYNC_TICK_SEC` | `60` | 일꾼이 할 일을 보는 간격(초). `0` 이면 일꾼을 띄우지 않습니다 |
 | `DRIVE_SYNC_DAILY_HOURS` | `PRO_DRIVE_SYNC_DAILY_HOURS` | `24` | 프로젝트마다 「끝났는가」 · 휴지통 · 드라이브 폴더를 보는 간격(시간) |
 
-이 기능은 SQL `server/sql/082_drive_sync.sql` 을 적용해야 켜집니다. 적용 전에는 띠가 보이지 않고 다른 기능은 그대로입니다.
+이 기능은 SQL `server/sql/083_drive_sync.sql` 을 적용해야 켜집니다. 적용 전에는 띠가 보이지 않고 다른 기능은 그대로입니다.
 
 ## 예약 실행의 내 계정 로그인 — 예약마다 동의
 

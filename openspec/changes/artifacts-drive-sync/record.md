@@ -11,7 +11,7 @@
 ## 겹침 · 병합 순서
 
 - `artifacts-download-all`(작업 트리 `process-gpt-lite-artifacts-download-all`, 초안 전): 같은 산출물 상자 머리(`ArtifactStack.vue` · `ArtifactList.vue`). 그 가지는 가져오지 않는다. 늦게 병합하는 쪽이 머리 배치를 맞춘다.
-- `delete-intent-approve-once`(검수 중 #261): SQL 081 을 쓴다 → 이 change 는 082.
+- `delete-intent-approve-once`(검수 중 #261): SQL 081 을 쓴다. `handover-intent`(#265)가 main 에 병합되며 082 를 차지했고, 084 는 `away-auto-reply` 가 쓴다 → 이 change 는 083.
 - e2e/README 절 번호: 다른 작업 트리가 163~166 을 쓴다. 구현 때 빈 번호를 다시 확인한다.
 
 ## 진행
@@ -34,17 +34,19 @@
 - 검증 · 2026-12-10 13:10 · 단계 A+B · 고칠 것 2 · 물을 것 0 → 채팅 요청이라 계획 검토 없이 — 구현자가 고치고, 물을 것은 채팅으로 (verify.md)
 - 2026-12-10 · 6차 검증의 ❌ 둘을 고침(구현과 함께): A1 영구 삭제는 드라이브 사본에 있는 경로의 카드 사본만 지우고 아카이브 전에 지워진 파일의 카드 사본은 남김(카드는 만든 때의 내용을 엶) · A2 영구 삭제도 동기화 행 임대를 잡고(purging) 되살리기 · 턴은 그 임대를 기다림(DS-I-23). 범위 · 권한 · 비용은 그대로다.
 - 검증 · 2026-12-10 13:21 · 단계 A+B · 고칠 것 5 · 물을 것 0 → 채팅 요청이라 계획 검토 없이 — 구현자가 고치고, 물을 것은 채팅으로 (verify.md)
-- 2026-12-10 · 구현: SQL 082(개발 DB 에 두 번 적용 · verify), `server/lib/driveSync.js` · `driveSyncWorker.js` · `routes/driveSync.js`, `google.js`(내용 바꾸기 · 메타 · 목록 · 휴지통 · 바이트 · 사용자 정보 hd · 변환표 하나), `driveOutputs.js` 는 `driveBytes` 를 씀, `mail.js` 토큰 오류에 code, `folders/trash.js` `dropStored(except)`, 턴 · 포크 · 카드 열기의 아카이브 갈래, 화면 `DriveSyncBand.vue`(상자 · 오른쪽 목록) · 되받기 실패 칩 · 한영 사전, 가짜 구글 드라이브 대역, 설정 11개 문서.
+- 2026-12-10 · 구현: SQL 083(처음엔 082 로 만들었다가 번호를 옮김 — 개발 DB 에 두 번 적용 · verify), `server/lib/driveSync.js` · `driveSyncWorker.js` · `routes/driveSync.js`, `google.js`(내용 바꾸기 · 메타 · 목록 · 휴지통 · 바이트 · 사용자 정보 hd · 변환표 하나), `driveOutputs.js` 는 `driveBytes` 를 씀, `mail.js` 토큰 오류에 code, `folders/trash.js` `dropStored(except)`, 턴 · 포크 · 카드 열기의 아카이브 갈래, 화면 `DriveSyncBand.vue`(상자 · 오른쪽 목록) · 되받기 실패 칩 · 한영 사전, 가짜 구글 드라이브 대역, 설정 11개 문서.
 - 2026-12-10 · 7차 검증(구현 일부를 본 것)의 ❌ 다섯을 구현과 문서로 고침: 드라이브 받기 길 하나(`driveBytes` — `openDriveOutput` 도 씀) · 오류 문구 정규식 대신 code · 설정 값 문서 · 되살리기 묶음(20개 · 60MB, 묶음마다 커밋)과 턴의 되살리기가 회사 줄을 서지 않는다는 것 · 열어 본 비공개 사본 정리(24시간 · 되살리면 모두).
 - 2026-12-10 · 시험: 단위 `driveSync.test.js` 7/7, 통합 `driveSync.integration.test.js` 5/5(DS-I-01~23 — 개발 DB · 진짜 git · 가짜 구글), 이웃 시험 driveWrite · google · driveSearch 29/29 · meetingTeamFixes 7/7.
 - 검증 · 2026-12-10 13:36 · 단계 A+B · 통과 (verify.md)
 - 2026-12-10 · 화면 시험 F-ADS-01~07 6/6(자체 스택 · 가짜 구글, 사진 `openspec/specs/project-drive-sync/e2e/results/` 11장 — 직접 열어 봄: 영어 시트의 「Folders」 → 「Drive folder」, 「Archived on …」 → 「Will be archived on …」 를 고침). 이웃 회귀 folderTrash 28/28 · projectForks · projectFolder · roomTrash 29/29.
+- 2026-12-10 · SQL 번호 옮김(오케스트레이터 지시): `handover-intent`(#265)가 main 에 병합되며 `082_handover_intents.sql` 을 차지해, 이 change 의 `082_drive_sync.sql` 을 `083_drive_sync.sql` 로 옮겼다(verify · deploy.json · design · tasks · proposal · CHANGELOG · 설치 문서 · 코드 주석 · 단위 시험). 084 는 `away-auto-reply` 가 쓴다. origin/main 을 합쳤다(rebase 없음).
+
 ## 영상
 
 - 데모(대역 — 구글 드라이브는 가짜 구글의 드라이브 대역이고 그 폴더 내용을 작은 시연용 화면으로 보여 줌, 모델 · 에이전트(deepagents)도 대역. Lite 서버 · 화면 · 일꾼 · 개발 DB · git · 저장소는 실제. 아카이브 유예 기간은 시연을 위해 바로 지나가게 함): https://youtu.be/K_pbybt5XVI (1:45, 일부 공개). 정하윤(가상)이 「가나정밀 설비 제안」에서 「구글 드라이브와 동기화」를 켜면 드라이브에 같은 경로의 파일 셋이 생긴다. 회의록이 들어오자 띠가 「드라이브보다 앞선 파일 1개」를 보이고, 「지금 동기화」로 맞춘다. 「지금 아카이브」 확인 창 → 「아카이브됨 · 드라이브 사본으로 열어요」, 표지 카드는 드라이브 사본(비공개 주소)으로 열린다. 서버 사본을 지운 뒤 말을 보내면 「드라이브에서 산출물을 되받는 중이에요」 다음에 답이 온다.
   - 장면 사진: `openspec/specs/project-drive-sync/e2e/results/artifacts-drive-sync-demo-ko-frame-01~06.webp`(01 켠 뒤 · 02 앞선 파일 1개 · 03 확인 창 · 04 아카이브됨 · 05 드라이브 사본으로 연 표지 · 06 되받은 뒤 답)
   - 데모 계정 `pro-rt-drive-sync-a@uengine.org` · `-b@uengine.org`와 회사 `drive-sync-demo`의 행은 녹화 뒤 삭제했다.
-- 구현 설명: https://youtu.be/v4ZHLnmBi6A (3:17, 일부 공개) — 요청, 사용자가 고른 네 가지, 구성 · 흐름(그림 두 장), 독립 검증에서 고친 것 · 새로 정한 것, 저장 모양(SQL 082), 실제 화면(F-ADS 사진), 시험 결과와 시험하지 않은 것, 맺음. 대역 없음(그림 · 시험 사진만).
+- 구현 설명: https://youtu.be/v4ZHLnmBi6A (3:17, 일부 공개) — 요청, 사용자가 고른 네 가지, 구성 · 흐름(그림 두 장), 독립 검증에서 고친 것 · 새로 정한 것, 저장 모양(SQL 082), 실제 화면(F-ADS 사진), 시험 결과와 시험하지 않은 것, 맺음. 대역 없음(그림 · 시험 사진만). 영상의 「저장되는 모양」 장면에는 「SQL 082」로 나오지만, 뒤에 번호를 083 으로 옮겼다(아래 진행).
 - 제작 파일 삭제 · 2026-12-10 13:46 · 지운 곳 8곳 · 약 101MB — `pgpt-pro/demo/product/artifacts-drive-sync-demo-ko/` · `artifacts-drive-sync-explain-ko/`, `pgpt-pro/demo/explain/`의 `diagrams/artifacts-drive-sync-ko-*.html` · `extra/artifacts-drive-sync-ko-*.png` · `narration/artifacts-drive-sync-ko/` · `preview/artifacts-drive-sync-ko/` · `out/00-artifacts-drive-sync-ko.*` · `scripts/artifacts-drive-sync-ko.json`. 업로드 뒤 두 링크 모두 oEmbed 200 을 확인했다. git 이 추적하는 시험 사진 · 장면 · 기록은 남겼다.
 
 ## PR

@@ -32,7 +32,7 @@
 
 - 화면: 프로젝트 「산출물 · 원칙」 상자 머리 아래 동기화 띠, 동기화 시트, 아카이브 확인 창, Home 아카이브 알림 카드. 휴대폰 390 · 밤 테마 · 영어 화면.
 - API: `GET/POST/DELETE /api/threads/:id/drive-sync`, `POST /api/threads/:id/drive-sync/{now,overwrite,archive,postpone,restore}`, `GET /api/threads/:id/drive-sync/file`.
-- 데이터: 새 테이블 `pro_drive_syncs` · `pro_drive_sync_files`(SQL `082_drive_sync.sql`). 테이블이 없으면 기능이 꺼진다.
+- 데이터: 새 테이블 `pro_drive_syncs` · `pro_drive_sync_files`(SQL `083_drive_sync.sql`). 테이블이 없으면 기능이 꺼진다.
 - 바깥: Google Drive API(이미 쓰는 것). 쓰기는 `drive.file`, 읽기는 `drive.file` 과 기본 범위의 `drive.readonly` — 새 범위 없음. 새 의존성 없음.
 - 설정: `PRO_DRIVE_SYNC`(on), `PRO_DRIVE_SYNC_EVERY_MIN`(60), `PRO_DRIVE_SYNC_PARALLEL`(2), `PRO_DRIVE_SYNC_COMPANY_PARALLEL`(1), `PRO_DRIVE_SYNC_FILES_PER_RUN`(200), `PRO_DRIVE_ARCHIVE_IDLE_DAYS`(30), `PRO_DRIVE_ARCHIVE_NOTICE_DAYS`(7), `PRO_DRIVE_ARCHIVE_GRACE_DAYS`(30), `PRO_DRIVE_OPENED_HOURS`(24), `PRO_DRIVE_SYNC_TICK_SEC`(60), `PRO_DRIVE_SYNC_DAILY_HOURS`(24). `server/.env.example` · `install/.env.example` · `install/docker-compose.yml` · `install/README.md` 표.
 - 배포: 서비스 · 파드 변화 없음. 일꾼은 기존 Lite 서버 안(design 결정 5).
