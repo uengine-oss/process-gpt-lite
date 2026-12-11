@@ -42,6 +42,15 @@
 - 이미 저장된 AI 답 · 파일 · 원칙 글의 요일은 그대로다(새로 쓰는 글부터 맞음).
 - 약속 알림 · 메일 일정의 어긋남은 모델이 메모에 한 줄 남기는 데까지다(칩 알림 없음).
 
+## 영상
+
+- 데모(대역 — 방 판정 · 모델 · 에이전트는 가짜, 채팅 답은 미리 적은 녹음 응답 · 화면 · 서버 · 개발 DB 는 실제): https://youtu.be/NBaetZAxu8U (2:03, 일부 공개)
+- 구현 설명: https://youtu.be/08yJ7fv37cw (3:32, 일부 공개)
+- 원본 폴더: `pgpt-pro/demo/product/weekday-from-date-demo-ko/`(record.mjs · sections.json · cut.json · upload.json · NOTES.md) · `pgpt-pro/demo/explain/`(slug `weekday-from-date-ko`) · `pgpt-pro/demo/product/weekday-from-date-explain-ko/`
+- 데모 장면: 정하윤(가상)이 「1차 교육은 12월 18일(목)부터 20일(토)까지예요. 마일스톤에 넣어 줘」 → 칩 「… · 글에는 (목)으로 적혀 있었지만 12. 18.은 (금)이에요」 → 패널 12. 18.(금) ~ 20.(일) · 열린 줄의 「글에는 …」 → 채팅 「사내 교육 12월 21일(화)부터 3일 일정표 만들어 줘」에서 에이전트가 받은 메시지 끝의 서버 달력(녹화 도구가 띄움) → 녹음한 답 → 휴대폰 390 밤 화면.
+- 스펙 증거: `openspec/changes/weekday-from-date/e2e/weekday-from-date-demo-ko-frame-01~05.webp`, 화면 시험 사진 `f-wd-*.png`
+- 녹화 중 찾은 결함: 없음(첫 판은 휴대폰 상자 단추 tap 이 시간 초과 — 녹화 스크립트를 click 으로 바꿔 다시 찍음, 제품 문제 아님).
+
 ## 승인
 
 - 2026-12-11T20:39:16+09:00 · proposal · PO · 검토자
