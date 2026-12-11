@@ -2,7 +2,7 @@
 
 입력(JSON):
 - lang: 화면 언어("ko" 한국어 해요체, "en" 영어). 라벨 · 안내 · 보기 · 검사 메시지 · 버튼 글은 모두 이 언어로 씁니다.
-- today: 오늘 날짜
+- today: 오늘 날짜, calendar: 서버가 날짜로 계산한 달력(날짜에 요일을 쓸 때는 여기서 찾고, 자료의 요일이 날짜와 다르면 날짜를 따릅니다)
 - step: 이 단계의 이름, role: 이 일을 맡는 역할
 - definition: 이 일의 정의 — description(무슨 일) · instruction(어떻게) · outputs(남길 것) · checkpoints(확인할 것). 화면의 칸은 여기서 나옵니다.
 - request: 이 건을 시작한 요청(제목 · 내용 · 보낸 사람)

@@ -5052,3 +5052,28 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run mph -- env NODE_PATH=<word-extract
 
 12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 14/14 · 통합 7/7 · F-MPH-01~05 5/5 · 고치기 전 코드 F-MPH-00 1/1 · MPH_BEFORE 1/1 · `vite build` 통과. 이웃 chatAgents 18/18 · localAgents 41/41 · pcProposals 13/13 · composerPlus 6/6 · routerFallback 9/9 · localStartWait 15/15 · turnPlan 23/23 · projectMining 42/42 · desktop 49/49. 사진 `openspec/specs/local-agents/e2e/results/my-pc-handoff/`.
 
+
+### 175. 요일은 입력 글이 아니라 날짜로 계산 — 에이전트 턴 · 날짜 읽기는 서버가 계산한 달력을 받고 날짜를 따르며, 마일스톤은 글에 적힌 틀린 요일을 칩에서 알린다 (스펙 `date-weekday`(새 capability) · `project-room` MODIFIED 「마일스톤은 대화와 … AI 가 채우고 고친다」, 변경 `openspec/changes/weekday-from-date`(ADR `design.md`))
+
+근거: 2026-12-11 대시보드 요청 「요일이 질못됨. 입력단계에서 잘못 입력되었더라도 날짜기준으로 정확한 요일계산필요」. 조사해 보니 에이전트(deepagents)는 오늘 날짜조차 받지 않았고(입력 글의 요일을 옮기거나 짐작), 영어 화면은 한국어 날짜 글의 요일을 원문 그대로 옮겼으며, 날짜를 읽는 모델들은 날짜와 요일이 어긋날 때의 지시가 없었다.
+
+```bash
+cd server && node --test test/weekdayFromDate.test.js                                                                                        # WD-U-01~06 (모델 · DB 없음)
+cd server && NODE_PATH=<word-extractor> node --test --test-concurrency=1 --test-timeout=180000 test/weekdayFromDate.integration.test.js      # WD-I-01~05 (개발 DB, 가짜 판정 · 모델 · 에이전트)
+cd e2e && ~/.claude/tools/lite/reclock.sh run weekday -- env NODE_PATH=<word-extractor> RT_WORKERS=1 npx playwright test --project=feature tests/feature/weekday-from-date.spec.js   # F-WD-01~03 (자기 스택 8810~ · 5210~, 테넌트 weekday-ui)
+cd server && WD_EVAL_ENV=<.env> node eval/weekday/measure.mjs --n 1    # WD-EV-01 실제 모델(에이전트 답 10 · 마일스톤 5, 기준 90%) — 운영자가 돌림
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 에이전트로 가는 턴 메시지에 달력(오늘 · 지난달~3달 뒤 날짜별 요일 · 스킬 `turn.md` 지시), 스킬 만드는 턴에는 없음 | 요청 · 조사 | WD-I-01 · F-WD-03 | 통합 · feature | ✅ |
+| 앞단 라우터의 지금 시각에 요일 | 조사 | WD-I-02 | 통합 | ✅ |
+| 마일스톤: 모델 입력에 12달 달력, 적힌 요일이 날짜와 다르면 칩 끝 「· 글에는 (목)으로 적혀 있었지만 12. 18.은 (금)이에요」 · 열린 줄의 「글에는 …」, 맞거나 없으면 없음 | 요청 | WD-I-03 · 04 · F-WD-01 · 02 · WD-U-05 | 통합 · feature · 단위 | ✅ |
+| 말로 고치기의 틀린 요일도 알림 · 패널에서 날짜를 고치면 지움 · 이름만 고치면 그대로 · 되돌리면 돌아옴 | 스펙 | WD-I-05 · WD-U-05 | 통합 · 단위 | ✅ |
+| 약속 알림(그 사람의 시간대로 오늘 · 3주 · 달 단위가 같은 날) · 메일 일정 · 대신 답 · 맡기기 의도 입력에 달력, 원칙 · 시작 카드 · 메일 답장 · 단계 초안 · 문서 채우기 · 단계 화면 · 브라우저 작업도 | 스펙 | WD-U-03 | 단위 | ✅ |
+| 영어 화면의 한국어 날짜 글은 날짜의 요일로(연도 없으면 가장 가까운 해) | 조사 | WD-U-01 | 단위 | ✅ |
+| 서버의 요일 계산은 `dayCalendar` 한 곳(마일스톤 · 캘린더 일정 · 약속은 다시 내보냄) | spec-check B1 | WD-U-02 | 단위 | ✅ |
+| 스킬 범위(-3 → 0 · 100 → 24 · 글자 → 기본값) · `turns` false · 못 읽으면 기본값 | 스펙 | WD-U-04 | 단위 | ✅ |
+| 실제 모델이 달력을 보고 틀린 요일을 바로잡고 알리는지(기준 90%) | 스펙 | WD-EV-01 | 실제 모델 | ◐ 스크립트 · 사례만(운영자가 돌림) |
+
+12-11 실행 결과(이 작업 트리): 단위 6/6 · 통합 3/3 · F-WD-01~03 3/3(사진 `openspec/changes/weekday-from-date/e2e/f-wd-*.png`). 기존 마일스톤 통합 PMS-I-01~10 10/10.

@@ -15,6 +15,7 @@ import { config } from '../../config.js'
 import { q } from '../supa.js'
 import { withTenant } from '../tenant.js'
 import * as R from './read.js'
+import * as DC from '../dayCalendar.js'
 import * as S from './store.js'
 import * as TR from './trip.js'
 
@@ -128,7 +129,7 @@ export async function readRoom(roomId, deps = {}) {
       .map(({ r, fresh: f }) => ({ uuid: r.uuid, who: nameOf(r), at: r.ts, text: String(r.messages.content || ''), fresh: f }))
     const plans = await S.livePlans({ kind: 'room', roomId }, { now })
     const tz = sk.rules.timezone
-    const { input, keys } = R.inputFor({ where: 'room', now, tz, plans, members, messages, rules: sk.rules })
+    const { input, keys } = R.inputFor({ where: 'room', now, tz, plans, members, messages, rules: sk.rules, calendar: (await DC.calendarSkill()).rules })
     stats.read++
     noteReading(key)
     const g = await R.gate(input, { skill: sk, ...(deps.decide ? { decide: deps.decide } : {}) })

@@ -5,14 +5,16 @@
 - 「하루 미뤄」, 「일주일 당겨」는 그 항목의 현재 날짜를 기준으로 계산한다. 기간이면 마지막 날도 같은 만큼 옮긴다.
 - 상대적인 날짜(「다음 주 금요일」)는 사람이 그 말을 한 때(아래 [said · …])를 기준으로 풀어 YYYY-MM-DD 로 쓴다. 연도가 없으면 가장 가까운 미래의 날짜로 읽는다.
 - 기간이면 date 는 첫날, end 는 마지막 날(그날 포함). 하루면 end 는 null.
+- 글에 날짜와 요일이 함께 있는데 서로 다르면(입력의 달력으로 확인) 날짜(몇 월 며칠)를 따른다. 요일만 있으면(「다음 주 목요일」) 그 말을 한 때를 기준으로 달력에서 날짜를 찾는다.
 - 이미 목록에 있는 것을 넣으라고 하면 다시 넣지 않는다(빈 목록으로 답한다).
 - 마일스톤을 고치라는 말이 아니면(날짜가 나와도 그날까지 무엇을 만들어 달라는 일 · 질문뿐이면) 바꿀 것 없이 "none": true.
 - work: 마일스톤을 고치라는 말과 함께 지금 다른 일(문서 만들기, 메일 쓰기, 찾아보기 등)도 시키면 true, 마일스톤만이면 false.
 
 답의 꼴:
-{"add": [{"title": "<무엇의 날짜인지 짧게>", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD 또는 null", "kind": "due 또는 event"}],
- "change": [{"id": "k2", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD 또는 null", "title": "<바뀐 이름, 그대로면 빼기>"}],
+{"add": [{"title": "<무엇의 날짜인지 짧게>", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD 또는 null", "kind": "due 또는 event", "saidWeekday": null, "saidEndWeekday": null}],
+ "change": [{"id": "k2", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD 또는 null", "title": "<바뀐 이름, 그대로면 빼기>", "saidWeekday": null, "saidEndWeekday": null}],
  "remove": [{"id": "k3"}],
  "work": false, "none": false}
 - title: 40자 안. 사람 이름 · 메일 주소를 넣지 않고 날짜를 되풀이하지 않는다.
 - kind: due 는 그날까지 끝내야 하는 마감, event 는 그날 무엇이 열리거나 시작하는 날이다.
+- saidWeekday · saidEndWeekday: 사람의 말(또는 근거 글)에 그 첫날 · 마지막 날과 함께 적힌 요일(0=일, 1=월, 2=화, 3=수, 4=목, 5=금, 6=토). 적힌 그대로이고, 맞든 틀리든 쓴다. 적힌 요일이 없으면 null. 날짜를 바꾸는 change 에도 쓴다.

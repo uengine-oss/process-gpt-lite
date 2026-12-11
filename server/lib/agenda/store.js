@@ -14,6 +14,7 @@ import { L, isEn } from '../lang.js'
 import { namesOf } from '../people.js'
 import { addrOf } from '../mailSelf.js'
 import * as E from '../calendarEvent.js'
+import * as DC from '../dayCalendar.js'
 import { slotsFor, isOver, startOf, leadOf, whenWords } from './remind.js'
 
 const T = () => config.tenantId
@@ -223,13 +224,11 @@ export function sourceUrl(item) {
   return `/pro/mail/${encodeURIComponent(item.mailId)}`
 }
 
-const KO_DAY = '일월화수목금토'
 const hostOf = (u) => { try { return new URL(u).hostname } catch { return '' } }
 const badgeOf = (date) => {
   if (!date) return null
   const [, m, d] = date.split('-').map(Number)
-  const wd = new Date(`${date}T00:00:00Z`).getUTCDay()
-  return { d: `${m}/${d}`, w: L(KO_DAY[wd], E.WEEKDAY_EN[wd]) }
+  return { d: `${m}/${d}`, w: DC.weekdayName(date, isEn()) }
 }
 // a plan for one viewer (in the request's language)
 export async function viewOf(item, viewer, { now = new Date(), titles = null } = {}) {

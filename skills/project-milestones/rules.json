@@ -14,5 +14,6 @@
   "soonDays": 7,
   "failMinutes": 10,
   "mailChars": 4000,
-  "titleMax": 60
+  "titleMax": 60,
+  "calendarMonths": 12
 }

@@ -20,7 +20,7 @@ import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
 import { useApp } from '../stores/app.js'
 import { isEnglish } from '../i18n/lang.js'
-import { dayParts, dayLabel, endLabel, statusOf, badgeOf, shownRows, localDay } from '../milestones.js'
+import { dayParts, dayLabel, endLabel, statusOf, badgeOf, shownRows, localDay, saidNote } from '../milestones.js'
 import { foldedOf } from '../panelFolds.js'
 
 const props = defineProps({ thread: { type: Object, default: null }, place: { type: String, default: 'list' } })
@@ -73,6 +73,8 @@ const summary = computed(() => (next.value ? `${dayLabel(next.value.date, { toda
 const endOf = (it) => endLabel(it, { today: today.value, en })
 const status = (it) => statusOf(it, today.value, soon.value).status
 const badge = (it) => badgeOf(it, today.value, soon.value, en)
+// the weekday the text wrote that the day does not have (2026-12-11 change weekday-from-date): 「글에는 (목)으로 적혀 있었어요 — 12. 18.은 (금)」
+const said = (it) => saidNote(it, { today: today.value, en })
 const whereText = (it) => (it.from?.mail ? '받은 메일에서' : it.from?.messageId ? '대화에서' : it.by === 'person' ? '직접 넣은 날짜' : '')
 const canGo = (it) => !!(it.from?.messageId || (it.from?.mail && mine.value))
 // who put it there, for someone who may not change it: 「서하린 님이 넣은 날짜예요」 · 「AI 가 대화에서 찾은 날짜예요」
@@ -261,6 +263,7 @@ watch(() => app.milestonesFocus, async (f) => {
             <label class="dl"><small>끝 · 선택</small><input v-model="ee" type="date" class="fd" :min="ed || undefined" aria-label="끝나는 날(여러 날이면)" data-test="milestone-edit-end" /></label>
           </span>
           <small v-if="!endOk(ed, ee)" class="bad" data-test="milestone-edit-endbad">끝나는 날은 시작하는 날 뒤여야 해요</small>
+          <small v-if="said(it)" class="said" data-no-i18n data-test="milestone-said">{{ said(it) }}</small>
           <span class="fa">
             <button v-if="canGo(it)" type="button" class="fb lnk press" data-test="milestone-where" @click="go(it)">말한 곳 보기</button>
             <button type="button" class="fb del press" data-test="milestone-edit-remove" @click="remove(it)">지우기</button>
@@ -271,6 +274,7 @@ watch(() => app.milestonesFocus, async (f) => {
         </form>
         <div v-else-if="editing === it.id" class="addf ask" data-test="milestone-ask">
           <p class="who"><span data-no-i18n data-test="milestone-made-by">{{ madeBy(it) }}</span> <span class="rule">고칠 수 있는 사람은 주인과 넣은 사람이에요.</span></p>
+          <small v-if="said(it)" class="said" data-no-i18n data-test="milestone-said">{{ said(it) }}</small>
           <span class="fa">
             <button v-if="canGo(it)" type="button" class="fb lnk press" data-test="milestone-where" @click="go(it)">말한 곳 보기</button>
             <span class="sp" />
@@ -360,6 +364,7 @@ watch(() => app.milestonesFocus, async (f) => {
 .fa .sp { flex: 1; }
 /* a row opened under itself */
 .edf, .ask { margin: 0 4px 6px; background: var(--regular-solid-bg, #fff); border: 1px solid var(--hairline, rgba(127, 127, 127, .2)); }
+.said { flex: 1 0 100%; margin: 0 2px; font-size: 12px; line-height: 1.45; color: var(--text-secondary, #555); word-break: keep-all; }
 .ask .who { flex: 1 0 100%; margin: 0 2px; font-size: 12.5px; line-height: 1.45; color: var(--text-primary); word-break: keep-all; }
 .ask .rule { color: var(--text-secondary); }
 .fb.lnk { background: transparent; color: var(--text-secondary); text-decoration: underline; text-underline-offset: 2px; padding: 0 6px; }

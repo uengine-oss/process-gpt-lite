@@ -1,6 +1,7 @@
 // 프로젝트 마일스톤 — the panel's days (server lib/projectMilestones.js keeps the list; ProjectMilestones.vue shows it). Pure: a day's label as the
 // other columns write a day (「12. 18.(금)」 — whenText's 「12. 2.」 with its weekday), where an item stands against today (past · today · soon ·
 // later), and which rows a folded list shows. A day is YYYY-MM-DD, the company's day (the server says which day today is).
+import { ro } from './josa.js'
 const WEEK = { ko: ['일', '월', '화', '수', '목', '금', '토'], en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] }
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const parts = (day) => String(day || '').split('-').map(Number)
@@ -15,6 +16,21 @@ export const daysBetween = (a, b) => Math.round((utc(b) - utc(a)) / 86400000)
 // this browser's day, when the server did not say (YYYY-MM-DD)
 export const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 export const weekday = (day, en = false) => WEEK[en ? 'en' : 'ko'][new Date(utc(day)).getUTCDay()]
+// the weekday the source text wrote that the day does not have (2026-12-11 change weekday-from-date — the server keeps it as said
+// {weekday?, endWeekday?}, 0 Sun … 6 Sat): 「글에는 (목)으로 적혀 있었어요 — 12. 18.은 (금)」 · "The text said (Thu) — Dec 18 is a (Fri)"; '' when none
+export function saidNote(it, { today = localDay(), en = false } = {}) {
+  const s = it?.said
+  if (!s || typeof s !== 'object') return ''
+  const start = Number.isInteger(s.weekday) && s.weekday >= 0 && s.weekday <= 6
+  const day = start ? it.date : it.end
+  const w = start ? s.weekday : s.endWeekday
+  if (!isDay(day) || !Number.isInteger(w) || w < 0 || w > 6) return ''
+  const was = WEEK[en ? 'en' : 'ko'][w]
+  const [y, m, d] = parts(day)
+  const other = String(y) !== String(today).slice(0, 4)
+  const bare = en ? `${MONTH[m - 1]} ${d}${other ? `, ${y}` : ''}` : `${other ? `${y}. ` : ''}${m}. ${d}.`
+  return en ? `The text said (${was}) — ${bare} is a (${weekday(day, true)})` : `글에는 (${was})${ro(was)} 적혀 있었어요 — ${bare}은 (${weekday(day)})`
+}
 // the label in two pieces, so the panel can put another year's on its own small line above the day (the day column stays narrow):
 // { year: '2027. ', main: '3. 18.(목)' } — this year's has no year; English { year: '2027', main: 'Mar 18 (Thu)' }
 export function dayParts(day, { today = localDay(), en = false } = {}) {
