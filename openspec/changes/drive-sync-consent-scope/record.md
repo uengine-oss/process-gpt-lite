@@ -33,6 +33,16 @@
 - `e2e/f-dsc-02-2` ~ `f-dsc-02-5` — PC 1280: 새로 연결하는 사람의 동의 화면 → 연결 → 「Drive 에 올리기 허용」 → 허용됨
 - `research/probe-*.png` · `research/fixed-drive-upload-consent.png` — 실제 Google(계정 가림)
 
+## 영상
+
+- 데모(대역 — Google · Drive · 모델 · deepagents 는 대역이고, 화면 · 서버 · 개발 DB · 보관함 · 동기화 일꾼은 실제. 고치기 전 장면은 base b6a0f396 의 서버를 그대로 띄움): https://youtu.be/Am80Un3goTQ (2:21, 일부 공개). 휴대폰 390 에서 수정 전 「동기화 켜기」 → 확인 → 대역 Google 400 → 실제 Google 사진(12-11, 계정 가림) → 수정 후 동의 화면(openid · email · drive.file) → 허용 → 「드라이브 · 방금 맞춤」 → 설정 보관함의 google · google-drive-file → 밤 테마 순으로 보여 준다.
+- 구현 설명: https://youtu.be/2HR_2TAuCxc (3:20, 일부 공개). 문제 슬라이드 · 탐침 표 · 두 연결의 구성도 · 판단 순서 · 고른 안 · 고르지 않은 안 표 · 실제 Google 사진 · 데모 화면 · 시험 결과와 시험하지 않은 항목을 설명한다.
+- 원본 폴더: `pgpt-pro/demo/product/drive-sync-consent-scope-demo-ko/` · `pgpt-pro/demo/explain/`(slug `drive-sync-consent-scope-ko`) · `pgpt-pro/demo/product/drive-sync-consent-scope-explain-ko/` — 업로드 후 삭제(아래 줄).
+- 사진: 밤 테마는 `e2e/f-dsc-01-6-synced-dark-390.png`, 데모 장면은 `e2e/drive-sync-consent-scope-demo-ko-frame-01~03.webp`(수정 전 400 · 수정 후 동의 화면 · 보관함의 두 연결)이다.
+- 데모 판 3(rec/run.json): Lite 662dd606 · 포트 9341 · 9342 / 5741 · 5742. 수정 전 요청(기본 범위 + drive.file 두 번 + include_granted_scopes=true)은 [drive.file, youtube.readonly] 로 차단됐다. 수정 후 요청은 openid · email · drive.file(include_granted_scopes 없음, login_hint 는 연결된 계정) → 허용 후 기본 연결은 drive.file 없이 YouTube 읽기를 유지했다. google-drive-file 은 같은 계정이며, 드라이브의 파일은 2개 · 페이지 오류는 0 · 삭제 후 남은 행은 0이다.
+- 위임 판단: Lite 로그인에도 Google 계정과 같은 가상 주소(seoyun@gana-precision.example)를 사용했다. 회사 도메인의 시험 주소로 로그인하면 앱으로 돌아온 화면에 「로그인 계정과 달라요」와 해당 주소가 표시된다(올바른 동작). 그러면 회사 주소가 영상에 노출되고 녹화 상황과도 달라지기 때문이다.
+- 녹화 중 찾은 결함: 없다.
+
 ## 비고
 
 - 구현 뒤 spec-check(21:22)의 고칠 것 1 — 「올리기 가능」 판정과 쓰기 토큰이 두 곳에 따로 — 을 한 함수(`uploadVia`)와 기존 계정 비교(`googleAccount.js sameAccount`)로 모으고 시험을 다시 돌렸다(단위 116 · 통합 52 · Playwright 8 통과).
