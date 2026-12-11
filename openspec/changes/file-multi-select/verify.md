@@ -1,46 +1,46 @@
-# 검증 — file-multi-select (2026-12-12 06:19 · 단계 A+B)
+# 검증: file-multi-select (2026-12-12 06:24 · 단계 A+B)
 
 ## 요약
-proposal · 스펙 델타 4개(file-multi-select 추가, chat-to-project 추가, chat-artifacts · messenger-drop-folder 수정) · design · tasks를 읽었습니다. 관련 기존 스펙(chat-to-project · chat-artifacts · messenger-drop-folder · project-drive-sync)과 서버 · 화면 코드(`server/lib/fileSend.js` · `server/routes/fileSend.js` · `src/fileSelectRules.js` · `src/fileBatch.js` · `FileSelectBar.vue` · `FileToProjectSheet.vue`)도 대조했습니다.
-- **❌는 없습니다.** 수정 델타는 원래 요구를 빠짐없이 옮겼고, 묶음 동작은 이미 있는 흐름(팀원 공유 · zip 작업 · 확인 카드)을 다시 씁니다. 권한은 서버가 「열기」와 같은 규칙(`cardsFor`)으로 확인합니다.
-- **가장 큰 주의점(⚠️)은 사본 복사가 앱 서버 안에서 돈다는 점입니다.** 동시 수 · 1분 상한도 서버 메모리로 셉니다. 둘 다 「작업 파드 · 여러 대」 원칙에서 벗어나지만, design에 까닭과 늘릴 때의 길을 적어 두었습니다.
+proposal · 스펙 델타 4개(file-multi-select 추가 7 · chat-to-project 추가 1 · chat-artifacts / messenger-drop-folder 수정 각 1) · design · tasks를 읽었습니다. 관련 기존 스펙(chat-artifacts · messenger-drop-folder · chat-to-project · knowledge-naming)과 새 서버 · 화면 코드(`server/lib/fileSend.js` · `server/routes/fileSend.js` · `server/lib/chatProject.js` · `src/fileSelectRules.js` · `FileSelectBar.vue`)도 함께 봤습니다.
+
+모순이나 원칙 위반은 찾지 못했습니다. 수정(MODIFIED) 델타 두 개는 원래 요구를 빠짐없이 옮겼고, 묶음 동작은 이미 있는 흐름을 다시 씁니다(팀원 공유, zip 작업, 확인 카드, `cardsFor` · `cardSource` · `sizeOf` · `publishBuffer` · `roomPeople`). 가장 큰 주의점은 두 가지입니다.
+- **앱 서버가 직접 바이트를 복사하고, 상한을 서버 메모리로 셉니다.** design에 위임 판단과 확장 길이 적혀 있습니다.
+- **참여자가 남의 방에서 보는 주소 카드는 서버가 말없이 뺍니다.**
 
 ## A. 요구사항
 | # | 항목 | 근거(파일 · 요구) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| A1-1 | proposal ↔ 델타의 들어가는 길 | proposal 「확인할 것 · 위임 판단」(길게 누르기 뜻 유지) = file-multi-select 「파일 메뉴의 「여러 개 고르기」로 고르기 상태에 들어간다」 = design 결정 1 | ✅ | — |
-| A1-2 | 보내기 알림 문구가 두 곳에서 다름 | 「고른 파일을 내 프로젝트로 보낸다」는 「「<프로젝트>」로 파일 N개를 보냈어요」, 같은 요구의 F-FMS-10 은 「「강의 기획」 프로젝트로 파일 2개를 보냈어요」 | ⚠️ | 한쪽으로 맞추기 |
-| A1-3 | 카드 놓일 곳이 두 스펙에서 다르게 읽힘 | chat-to-project 「고른 파일로 시작하는 카드는 …」는 「카드는 그 대화에 함께 둔다」, file-multi-select 「고른 파일로 새 프로젝트를 시작한다」는 남의 방 파일이면 「그 사람의 채팅에 대화 묶음 없이」 | ⚠️ | chat-to-project 델타에 남의 방 파일일 때를 한 줄 더하기 |
-| A1-4 | 「채팅에서 이어 온 프로젝트예요」 칩 | chat-to-project 델타는 이 칩을 「지금처럼」 둔다고 함. 그런데 자기 프로젝트 방에서 고른 파일로 시작해도 「채팅에서」라고 나옴 | ⚠️ | 출처가 프로젝트일 때 칩 글을 정하기 |
-| A2-1 | 흐름 범위 | 취소(메뉴 닫기 F-FMS-01), 빈 상태(보낼 프로젝트 없음), 두 번(열린 카드 재사용 · `already`), 동시(`busy` · 한 서버 하나의 카드), 권한 없음(FMS-I-01 · I-03), 실패(띠 `role="alert"`)가 모두 있음 | ✅ | — |
-| A2-2 | 응답이 끝점마다 다름 | 모두 비공개인 묶음이면 `project-offer` 는 400 `none`(`server/lib/fileSend.js` offerFiles), `to-project` 는 200 + 빈 `copied` 를 돌려줌. 스펙 「묶음 동작은 서버가 …」는 「열 수 없는 파일만 남지 않으면 404」만 말함 | ⚠️ | 「넣을 수 있는 파일이 하나도 없을 때」의 응답을 스펙에 정하기 |
-| A2-3 | 「프로젝트로 보내기」 창을 닫을 때 | 창을 닫으면(취소) 고르기가 남는지 끝나는지 스펙에 없음 | ⚠️ | 시나리오 한 줄 더하기 |
-| A2-4 | 아카이브한 프로젝트로 보내기 | `project-targets` 가 `kind='project'` 를 모두 돌려줌. project-drive-sync 「아카이브한 프로젝트를 되살린다」 · 「아카이브는 드라이브 사본을 대조한 뒤에만 …」와 어떻게 맞물리는지(목록에 둘지, 되살릴지) 정해지지 않음 | ⚠️ | 확인 못 함. 목록에서 빼든지 동작을 한 줄로 정하기 |
-| A3-1 | 권한 · 개인정보 | 서버가 파일마다 열기 권한을 다시 확인하고, 비공개 카드는 빼며, 로그에 파일 이름이 없음(`fileSend.js` console.log 는 id · 수만) | ✅ | — |
-| A3-2 | 다른 프로젝트 이름이 드러남 | 남의 프로젝트(참여만 한 곳) 파일을 보내면 칩 「「<그 프로젝트>」에서 파일 N개를 가져왔어요 · 열기」가 내 프로젝트 방 사람에게 그 프로젝트 이름을 보여 줌(`fileSend.js` toProject chip) | ⚠️ | 출처가 그 사람 소유가 아니면 「다른 프로젝트에서」로만 쓰기 |
-| A3-3 | 상한 · 줄 | 413 · 409 `busy` · 429 와 화면 글이 있음. 다만 config rules 「상한에 걸리면 일을 줄 세우고」와 달리, 보내기는 줄을 세우지 않고 409로 거절함. design 결정 6에 위임 판단으로 까닭이 적혀 있음 | ⚠️ | — (기록됨) |
-| A3-4 | 회사별 상한 | config 「사람별, 회사별, 전체 상한」 가운데 회사별이 없음. design 「여러 사용자 · 여러 대일 때」에 까닭이 적혀 있음 | ⚠️ | — (기록됨) |
-| A3-5 | 저장 공간 정리 | 반쯤 끝난 업로드 객체와 사본은 「기존 정리 대상과 같은 자리」라고 했으나, 프로젝트를 지울 때 그 사람 저장소 접두어의 사본도 지워지는지는 확인 못 함 | ⚠️ | 정리 경로를 스펙이나 design에 인용하기 |
-| A3-6 | 설정 · 문서 · 접근성 · 휴대폰 | 환경 변수 5개가 `server/.env.example:186-190` · `install/README.md:135-139` 에 기본값과 함께 있음. `aria-pressed` · `role="status"` · 대비 3:1 · 360 폭 요구도 있음 | ✅ | — |
-| A4-1 | MODIFIED 델타가 원래 요구를 빠짐없이 옮겼는지 | chat-artifacts 「파일 공유는 파일 메뉴에 있다」(원본 `openspec/specs/chat-artifacts/spec.md:415`), messenger-drop-folder 「채팅의 파일 카드는 정리 제안을 …」(원본 `:98`). 둘 다 본문 · 시나리오가 다 있고, 메뉴 항목과 「고르기 상태가 아닐 때」 조건만 더해짐 | ✅ | — |
-| A4-2 | 확인 카드 규칙과의 관계 | chat-to-project 「카드는 이름 · 목적 · …」 · 「만든 프로젝트는 …」의 「첫 문서」 · 「옮겼어요」를 대신하는 부분을 델타가 밝혀 둠. 「답의 메뉴 … 1분 8장」은 같은 상한(`offerBudget`)을 씀 | ✅ | — |
-| A5-1 | 열린 change 와 겹침 | edge-step-condition 은 간선 조건 · 실행만 다루고 파일 메뉴 · 채팅 화면 · `/api/files/*` 는 건드리지 않음. design이 말한 `lite/file-share-external-link` 는 이 저장소의 열린 change 가 아니지만, 겹침 대응(메뉴 순서 시나리오)이 적혀 있음 | ✅ | — |
+| A1 | 들어가는 길: proposal과 스펙이 같은 말을 하는가 | proposal 「확인할 것 · 위임 판단」은 처음 판단(길게 누르면 곧바로 고르기)을 아래 위임 판단(메뉴의 「여러 개 고르기」)으로 바꿨다고 적었고, design 결정 1과 file-multi-select 「파일 메뉴의 「여러 개 고르기」로 고르기 상태에 들어간다」가 이 둘째 판단을 따릅니다 | ✅ | 없음 |
+| A1 | 메뉴 항목 이름이 서로 다름 | file-multi-select 첫 요구는 「「지식에 정리」 묶음 앞」이라고 하는데, messenger-drop-folder 수정 델타와 chat-artifacts 「파일 공유는 파일 메뉴에 있다」는 「폴더에 정리」라고 씁니다. knowledge-naming은 「폴더에 정리」를 「지식에 정리」로 바꾸기로 했습니다 | ⚠️ | 이 change 안에서 한 이름으로 맞춥니다(델타의 항목 이름을 「지식에 정리」로, 또는 둘을 함께 적기) |
+| A1 | 실패 코드가 둘로 나뉨 | file-multi-select 「묶음 동작은 서버가 …」는 열 수 있는 파일이 하나도 없으면 404, chat-to-project 「고른 파일로 시작하는 카드는 …」는 넣을 수 있는 파일이 없으면(모두 비공개 등) 400입니다. 코드(`offerFiles`)도 같습니다 | ✅ | 없음(둘은 다른 경우라 모순이 아님) |
+| A2 | 흐름이 다 있는가: 취소 · 실패 · 빈 상태 · 두 번 · 동시 · 권한 | 창 닫기(× · 바깥 · Esc), 실패하면 고르기 유지, 「보낼 다른 프로젝트가 없어요」, 같은 묶음이면 같은 카드, 다시 보내면 `already`, 409 `busy` · `confirm_members`, 404 · 429 · 413을 다룹니다. 시나리오는 F-FMS-01~11 · FMS-I-01~03 · CP-U-30입니다 | ✅ | 없음 |
+| A2 | 다 「이미 있어요」로 빠졌을 때 고르기가 끝나는지 | 「고르기는 … 동작을 마치면 끝난다」는 「프로젝트로 보냈을 때」 끝난다고 합니다. 그런데 넣은 파일이 0개인 200 응답(모두 `already`)도 「보냈을 때」인지 적혀 있지 않습니다. F-FMS-10의 세 번째 AND도 이것을 말하지 않습니다 | ⚠️ | 둘 가운데 하나를 스펙에 적습니다(끝남, 또는 남음) |
+| A2 | 참여자가 남의 방에서 고른 주소 카드 | `cardsFor`(`server/lib/fileCards.js:56-57`)는 남의 방 카드 가운데 프로젝트 폴더 파일만 참여자에게 엽니다. 그래서 주인이 「프로젝트로 보내기」로 넣은 사본(주소 카드)을 참여자가 고르면 띠 단추는 눌리지만(`canProject`), 서버가 말없이 빼거나 404 「파일을 찾지 못했어요」를 돌려줍니다. F-FMS-10은 「정하윤도 그 방에서 두 카드를 본다」고 합니다 | ⚠️ | 둘 가운데 하나를 고릅니다: 화면에서도 그 카드를 묶음 동작에서 빼고 까닭을 알리기, 또는 스펙에 「참여자가 보는 사본은 가져갈 수 없다」를 시나리오로 적기 |
+| A3 | 권한 · 개인정보 | 파일마다 서버가 「열기」 규칙으로 다시 확인하고, 비공개 카드는 프로젝트로 보내지 않으며, 방 사람이 있으면 확인을 받고(409), 로그에는 파일 이름을 남기지 않습니다(`fileSend.js:249`는 id · 수 · 까닭만 남김). 남의 프로젝트 이름은 칩에 쓰지 않습니다 | ✅ | 없음 |
+| A3 | 상한 · 설정 · 문서 | 설정 다섯 개를 기본값과 함께 `server/.env.example:186-190` · `install/README.md:135-139`에 적었습니다 | ✅ | 없음 |
+| A3 | 요청 시간 · 정리 | 한 요청에서 최대 200 MB를 같은 HTTP 요청 안에서 복사하는데, 시간 제한이나 프록시 제한이 스펙에 없습니다. 올렸지만 카드를 넣지 못한 객체는 「기존 사본 정리 대상」이라고 하는데, 그 정리가 실제로 있는지 확인하지 못했습니다(design 「파드 장애」) | ⚠️ | 정리하는 곳(기존 정리 작업의 이름 또는 스펙)을 design에 적고, 보내기의 시간 한도를 적습니다 |
+| A3 | 다국어 · 휴대폰 · 접근성 | `aria-pressed` · `role="status"` · `role="alert"`, 대비 3:1, 360/390 두 줄 띠를 정했습니다. 화면 글귀는 `src/i18n/ko-en.json`에 있습니다(「{0}개는 공유할 수 없어 뺐어요」 · 「{0}개는 이미 있어요」 · 「{0}개 골랐어요」 · 「비공개 파일이라 할 수 없어요」) | ✅ | 없음 |
+| A4 | 수정 델타가 원래 요구를 다 옮겼는가 | chat-artifacts 「파일 공유는 파일 메뉴에 있다」(`openspec/specs/chat-artifacts/spec.md:415`)와 messenger-drop-folder 「채팅의 파일 카드는 정리 제안을 …」(`:98`)를 한 줄씩 대조했습니다. 원래 문장은 모두 남고, 바뀐 것은 메뉴 항목 두 개 · 「고르기 상태가 아닐 때」 조건 · 시나리오의 항목 목록(F-SPL-05 · F-CM-02)뿐입니다 | ✅ | 없음 |
+| A4 | 기존 요구의 예외를 추가(ADDED)로만 둠 | file-multi-select 「고르기 상태에서는 …」은 chat-artifacts 「한 턴의 많은 파일은 카드 하나」 · 「행을 누르면 채팅 카드처럼 그 자리에서 열린다」보다 앞선다고 하고, chat-to-project 추가 요구는 「카드는 이름 · 목적 · 배경 · 출처 · 첫 문서를 …」 · 「만든 프로젝트는 계획 · 첫 문서와 함께 …」의 「첫 문서」 · 「프로젝트로 옮겼어요」 대신 쓴다고 합니다. 그런데 원래 요구는 그대로 조건 없이 남습니다 | ⚠️ | 원래 요구에 「(파일로 시작한 카드 · 고르기 상태는 제외 — 스펙 …)」 한 줄을 더하는 수정 델타로 바꾸면, 아카이브한 뒤 스펙만 읽어도 맞습니다 |
+| A4 | 「답의 메뉴에 있는 「프로젝트로 시작」」과 다른 사람의 것 | 답은 다른 사람의 것이면 404인데, 파일은 참여자도 가져갈 수 있습니다(2026-12-11 사용자 결정, design 결정 기록) | ✅ | 없음 |
+| A5 | 열린 다른 change와 겹침 | edge-step-condition은 프로세스 간선 조건만 다룹니다. chat-artifacts · chat-to-project · messenger-drop-folder · 파일 메뉴 · ChatColumn을 Grep해도 나오지 않습니다 | ✅ | 없음 |
+| A5 | 열려 있지 않은 change와 겹침 | design 「Risks」가 `lite/file-share-external-link`도 같은 파일 메뉴를 고친다고 적었습니다(이 저장소의 `openspec/changes`에는 없음) | ⚠️ | 나중에 병합하는 쪽이 F-FMS-01 · F-CM-02 · F-SPL-05의 메뉴 순서를 맞춥니다(design에 적힌 대로) |
 
 ## B. 설계
 | # | 항목 | 근거(파일 · 모듈) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| B1-1 | 묶음 동작이 기존 흐름을 다시 쓰는지 | 공유는 `team.startShare`, zip은 「모두 내려받기」 작업(`FileSelectBar.vue:84,99`), 확인 카드는 `chatProject.js` offer · make, 권한은 `fileCards.js` cardsFor · cardSource, 크기 · 읽기는 `artifactsZip.js` sizeOf · openOf, 사본은 `office.js` publishBuffer | ✅ | — |
-| B1-2 | 화면 쪽 프로젝트 시작 흐름 | `src/fileBatch.js` startFilesProject 가 `src/answerActions.js` startProjectFrom 과 비슷한 일(카드 받기 → 방 이동 → 가운데로)을 따로 함 | ⚠️ | 「카드로 가서 가운데로」 부분을 함께 쓰는 함수로 합치기 검토 |
-| B1-3 | 1분 상한 셈 | `fileSend.js` budget 이 `team/access.js` rateLimit · `chatProject.js` offerBudget 과 같은 꼴의 세 번째 메모리 셈 | ⚠️ | 나중에 Redis로 옮길 때 한 모듈로 모으기 |
-| B2-1 | 기존 계약 깨짐 | 「길게 누르면 그 파일의 메뉴」(F-SPL-06 · F-CM-02)를 그대로 지키고, 고르기 상태에서만 우선함을 델타에 밝혀 둠. 대화 옮기기의 `projectsOf` 는 「함께 보는 사람」의 뜻이 달라 쓰지 않은 까닭이 적혀 있음 | ✅ | — |
-| B2-2 | 같은 상태를 두 곳에서 다루는지 | 고른 상태는 `src/fileSelect.js` 하나뿐이고, 다섯 꼴 화면이 같은 상태를 읽음(design 결정 3) | ✅ | — |
-| B3-1 | 사람 말의 뜻을 코드로 읽는지 | `src/fileSelectRules.js` · `fileSend.js` 의 판정은 kind · private · url · id 같은 구조뿐임. 카드 글은 모델이 씀(`chatProject.js` 프롬프트) | ✅ | — |
-| B3-2 | 무거운 일이 앱 서버 안에서 돎 | 사본 넣기(한 요청 최대 200 MB)를 HTTP 요청 안에서 앱 서버가 바이트로 읽어 올림(`fileSend.js` copyInto). design 「여러 사용자 · 여러 대일 때 — 무거운 일」에 까닭과 옮길 길(저장소끼리 복사 · 작업 줄)이 적혀 있음 | ⚠️ | — (기록됨). 큰 파일이 잦아지면 작업 줄로 옮기기 |
-| B3-3 | 메모리에 둔 상태 | 사람별 · 서버 동시 수 · 1분 셈 · 같은 묶음의 진행 중 카드가 서버 메모리에 있음(`fileSend.js` going/active/sent, `chatProject.js` filesOffering). 한계(서버 수만큼 동시 실행, 카드 둘)와 Redis 임대로 옮기는 방법이 적혀 있음. 저장소 선례(`artifactsZipJobs.js`, replicas 1)와 같은 수준 | ⚠️ | — (기록됨) |
-| B3-4 | design 형식 · 문서 원칙 | classDiagram · sequenceDiagram 2개(실패 · 다른 길 포함) · 「배포 변화 없음」 · 여러 대 절 · 결정마다 고르지 않은 안이 있음. 스펙에는 모듈 경로가 없음. 시나리오 인물은 가상 이름임 | ✅ | — |
-| B3-5 | 권한을 서버가 확인하는지 | 화면의 `aria-disabled` 와 따로, 서버가 파일마다 cardsFor · 비공개 · 프로젝트 주인(404) · `membersOk` 를 확인함(`fileSend.js` toProject · offerFiles) | ✅ | — |
-| B4-1 | 설계와 요구의 일치 | 요구 7개가 모두 결정 1~6과 그림에 대응함. 목록 60개 · 지금 프로젝트 제외(`FileToProjectSheet.vue:28`) · 찾기 칸 · 한도 다섯 개가 코드와 일치함 | ✅ | — |
-| B4-2 | tasks 미완 | 1.4(고치기 전 실패 기록)와 3.4(영상)가 미완이고, 1.4는 까닭이 적혀 있음 | ⚠️ | 3.4는 병합 전에 마치거나 범위 밖으로 적기 |
+| B1 | 묶음 동작이 이미 있는 것을 다시 쓰는가 | 내려받기는 기존 zip 작업 `POST /api/artifacts/zip/jobs {ids, name}`(`server/routes/artifacts.js:3`)을, 공유는 「모두 공유」 창을, 확인 카드는 `chatProject.js` offer · make를 씁니다. 읽기는 `cardsFor` · `cardSource` · `sizeOf` · `openOf`를, 사본은 `publishBuffer`를, 방 사람은 `roomPeople`을 씁니다 | ✅ | 없음 |
+| B1 | 같은 SQL이 두 곳에 있음 | 「이미 넣은 원래 메시지」를 찾는 같은 질의가 `fileSend.js:125-128`(`broughtInto`)과 `chatProject.js:634`에 따로 있습니다 | ⚠️ | `broughtInto`를 내보내 한 곳에서 씁니다 |
+| B1 | 프로젝트 고르는 창이 둘 | `FileToProjectSheet.vue`는 대화 옮기기(`ConvMoveCard.vue` · `convMove.js`)와 꼴이 같은 새 창입니다. 서버 쪽 `projectsOf`를 다시 쓰지 않은 까닭(「함께 보는 사람」의 뜻이 다름)은 design 결정 4에 있지만, 화면 목록(찾기 칸 · 줄 꼴)을 공유하지 않는 까닭은 없습니다 | ⚠️ | 목록 부분을 함께 쓸 수 있는지 보고, 안 되면 design에 까닭을 적습니다 |
+| B2 | 기존 계약을 깨는가 | 길게 누르면 메뉴라는 기존 계약(F-SPL-06 · F-CM-02)은 그대로이고, 고르기 상태에서만 묶음 메뉴로 바뀝니다. 만들기는 기존 claim · 이어받기 · 409 `taken`을 지킵니다(`chatProject.js:616-641`) | ✅ | 없음 |
+| B2 | 2분 기다림과 2분 이어받기가 겹침 | 만들기는 차례를 120초까지 기다리는데(`chatProject.js:628`), 그동안 claim 시각을 고치지 않습니다. 그래서 2분 뒤 카드가 「만들다가 멈췄어요」로 보여 다른 「만들기」가 이어받을 수 있습니다. 결과는 안전합니다(`step`이 `taken`을 냄). 다만 사람은 기다리는 중인데 화면은 멈췄다고 말합니다 | ⚠️ | 기다리는 동안 claim 시각을 고치거나, 기다림을 이어받기 시간보다 짧게 합니다 |
+| B3 | 뜻을 정규식 · 낱말로 읽는가 | 변경된 코드의 정규식은 UUID 꼴 검사(`fileSend.js:19` · `fileSelectRules.js:4`)뿐입니다. 동작 가능 여부는 카드 구조(`kind` · `private` · `url` · `path`)로 정하고, 카드 글은 모델이 씁니다 | ✅ | 없음 |
+| B3 | design 형식 | classDiagram · sequenceDiagram 둘(주 흐름, 실패 · 다른 길), 「배포 변화 없음」, 「여러 사용자 · 여러 대일 때」 절, 결정마다 「선택하지 않은 안」이 있습니다 | ✅ | 없음 |
+| B3 | 상태 · 상한이 서버 메모리에 있음 | 사람당 하나 · `AT_ONCE` · 1분 10번 · 같은 서버 동시 카드를 프로세스 메모리로 셉니다(`fileSend.js:62-100`). 서버가 둘이면 카드가 둘 생길 수 있습니다. design 「여러 사용자 · 여러 대일 때」가 위임 판단과 Redis 임대로 옮기는 길을 적었습니다 | ⚠️ | 서버를 두 대 이상으로 늘리기 전에 Redis 키로 옮깁니다(design에 적힌 대로) |
+| B3 | 무거운 일을 앱 서버에서 함 · 줄 대신 409 | 사본은 앱 서버가 한 파일씩 버퍼에 읽어 올립니다(최대 `FILE_MB × AT_ONCE`). 「보내기」는 줄을 세우지 않고 409 `busy`로 돌려보냅니다. 둘 다 config의 「무거운 일은 작업 파드」 · 「상한에 걸리면 줄 세움」과 다르지만, design 결정 5 · 6과 「무거운 일」 절에 까닭과 확장 길(저장소끼리 복사 · `artifactsZipJobs` 꼴 작업 줄)이 있습니다 | ⚠️ | 큰 파일이 잦아지면 작업 줄로 옮깁니다 |
+| B3 | 서버가 권한을 확인하는가 | 세 경로 모두 `auth`를 거치고(`server/routes/fileSend.js:26-28`), 파일마다 `cardsFor`, 프로젝트는 `user_id`가 맞아야 합니다(`fileSend.js:220`). 만들기 때도 다시 확인합니다(`chatProject.js:630`) | ✅ | 없음 |
+| B4 | 설계와 요구가 맞는가 | 요구 7 + 1이 결정 1~6과 그림에 모두 대응합니다. 카드가 놓일 곳 · 칩 세 꼴 · 409 `confirm_members` · 413 · 429 · 만들기의 `cut`이 코드와 스펙에서 같습니다. 요구에 없는 일(지우기 · 모두 고르기)은 Non-Goals로 뺐습니다 | ✅ | 없음 |
+| B4 | tasks 남은 것 | 1.4(고치기 전 코드가 실패함을 남기기)는 까닭과 함께 하지 않음, 3.4(영상)는 아직입니다 | ⚠️ | 3.4를 마칩니다 |
 
 ## 고칠 것
 없음
@@ -50,4 +50,4 @@ proposal · 스펙 델타 4개(file-multi-select 추가, chat-to-project 추가,
 
 판정: 통과
 
-<!-- spec-check · 2026-12-12 06:19 · 단계 all · 모델 opus · 173초 · docs=eaf3d3725bcdd02c · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
+<!-- spec-check · 2026-12-12 06:24 · 단계 all · 모델 opus · 191초 · docs=fbd59e42cc6b0b93 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
