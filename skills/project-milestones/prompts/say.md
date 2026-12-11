@@ -11,10 +11,9 @@
 - work: 마일스톤을 고치라는 말과 함께 지금 다른 일(문서 만들기, 메일 쓰기, 찾아보기 등)도 시키면 true, 마일스톤만이면 false.
 
 답의 꼴:
-{"add": [{"title": "<무엇의 날짜인지 짧게>", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD 또는 null", "kind": "due 또는 event", "saidWeekday": null, "saidEndWeekday": null}],
- "change": [{"id": "k2", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD 또는 null", "title": "<바뀐 이름, 그대로면 빼기>", "saidWeekday": null, "saidEndWeekday": null}],
+{"add": [{"title": "<무엇의 날짜인지 짧게>", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD 또는 null", "kind": "due 또는 event"}],
+ "change": [{"id": "k2", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD 또는 null", "title": "<바뀐 이름, 그대로면 빼기>"}],
  "remove": [{"id": "k3"}],
  "work": false, "none": false}
 - title: 40자 안. 사람 이름 · 메일 주소를 넣지 않고 날짜를 되풀이하지 않는다.
 - kind: due 는 그날까지 끝내야 하는 마감, event 는 그날 무엇이 열리거나 시작하는 날이다.
-- saidWeekday · saidEndWeekday: 사람의 말(또는 근거 글)에 그 첫날 · 마지막 날과 함께 적힌 요일(0=일, 1=월, 2=화, 3=수, 4=목, 5=금, 6=토). 적힌 그대로이고, 맞든 틀리든 쓴다. 적힌 요일이 없으면 null. 날짜를 바꾸는 change 에도 쓴다.

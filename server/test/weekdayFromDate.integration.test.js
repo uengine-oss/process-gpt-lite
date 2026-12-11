@@ -2,9 +2,9 @@
 // deepagents 는 가짜. 스펙 openspec/changes/weekday-from-date/specs/date-weekday · project-room. 사람 · 교육 이름은 지어낸 것이다(정하윤).
 //   WD-I-01 에이전트로 가는 턴의 메시지에 달력(오늘 · 날짜별 요일 · 「날짜를 따른다」) — 스킬을 만드는 턴에는 없다
 //   WD-I-02 앞단 라우터의 지금 시각에 요일
-//   WD-I-03 잘못 적힌 요일로 채운 마일스톤: 날짜로 계산한 요일 · 칩 끝의 알림 · 모델 입력에 12달 달력
-//   WD-I-04 요일이 맞거나 없으면 알리지 않는다
-//   WD-I-05 말로 고치기(사람의 말에 적힌 틀린 요일 → 알림) · 패널에서 날짜를 고치면 지움(칩에 알림 없음) · 되돌리면 돌아온다
+//   WD-I-03 잘못 적힌 요일로 채운 마일스톤: 날짜(몇 월 며칠)를 따르고 그 날짜의 요일로만 보인다 · 모델 입력에 12달 달력 · 칩 · 항목에 글의 틀린 요일이
+//           남지 않는다(12-12 PO 피드백 「기존 잘못된 요일을 작게 남길 필요없음」)
+//   WD-I-05 말로 고치기: 사람의 말에 틀린 요일이 있어도 칩은 날짜의 요일뿐 · 모델 입력에 달력
 // Run: cd server && node --test --test-concurrency=1 --test-timeout=180000 test/weekdayFromDate.integration.test.js  (needs the local Supabase)
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -219,16 +219,16 @@ test('WD-I-01 · WD-I-02 에이전트로 가는 턴에 달력 · 라우터의 �
   assert.ok(!h2.body.message.includes('[달력'), '스킬을 만드는 턴에는 달력이 없다')
 })
 
-test('WD-I-03 · WD-I-04 잘못 적힌 요일로 채운 마일스톤: 날짜의 요일 · 칩 끝의 알림, 맞거나 없으면 알리지 않음', { skip: !db && 'no database' }, async () => {
+test('WD-I-03 잘못 적힌 요일로 채운 마일스톤: 날짜의 요일로만 보이고, 칩 · 항목에 글의 틀린 요일이 남지 않는다', { skip: !db && 'no database' }, async () => {
   const u = await setup()
   const tid = await room(u, '사내 교육 준비')
   const a = D(7), b = D(9)
   await say(tid, 'user', `1차 교육은 ${ko(a)}(${KO[wrong(a)]})부터 ${ko(b)}(${KO[wrong(b)]})까지예요.`)
-  await say(tid, 'user', `결과 보고는 ${ko(D(20))}(${KO[DC.weekdayIndex(D(20))]})이고, 설문 마감은 ${ko(D(15))}이에요.`)
+  await say(tid, 'user', `설문 마감은 ${ko(D(15))}이에요.`)
+  // (the model followed the date; a weekday field it may still send is not kept)
   script.fill.push({ milestones: [
-    { title: '1차 교육', date: a, end: b, kind: 'event', from: 'm1', confidence: 0.9, saidWeekday: wrong(a), saidEndWeekday: wrong(b) },
-    { title: '결과 보고', date: D(20), end: null, kind: 'event', from: 'm2', confidence: 0.9, saidWeekday: DC.weekdayIndex(D(20)) },
-    { title: '설문 마감', date: D(15), end: null, kind: 'due', from: 'm2', confidence: 0.9, saidWeekday: null },
+    { title: '1차 교육', date: a, end: b, kind: 'event', from: 'm1', confidence: 0.9, saidWeekday: wrong(a) },
+    { title: '설문 마감', date: D(15), end: null, kind: 'due', from: 'm2', confidence: 0.9 },
   ] })
   const saved = await PMS.fill({ user: u, threadId: tid })
   assert.ok(saved)
@@ -239,21 +239,16 @@ test('WD-I-03 · WD-I-04 잘못 적힌 요일로 채운 마일스톤: 날짜의 
   assert.ok(read.includes(`${ahead} | `), `12달 뒤(${ahead})까지`)
   assert.ok(read.includes((await DC.calendarSkill()).prompts.read), '날짜 읽기 지시(스킬 read.md)')
   const list = await items(u, tid)
-  const one = list.find((x) => x.title === '1차 교육')
-  assert.deepEqual(one.said, { weekday: wrong(a), endWeekday: wrong(b) }, '어긋난 요일만 남는다')
-  assert.equal(list.find((x) => x.title === '결과 보고').said, undefined, '맞으면 없다')
-  assert.equal(list.find((x) => x.title === '설문 마감').said, undefined, '적힌 요일이 없으면 없다')
+  assert.ok(list.every((x) => !('said' in x)), '항목에 글의 요일이 없다')
   const [chip] = await chips(tid)
-  const [, am, ad] = a.split('-').map(Number)
-  assert.ok(chip.content.text.startsWith('마일스톤을 채웠어요: '), chip.content.text)
-  assert.ok(chip.content.text.endsWith(` · 글에는 (${KO[wrong(a)]})${'목금'.includes(KO[wrong(a)]) ? '으로' : '로'} 적혀 있었지만 ${am}. ${ad}.은 (${DC.weekdayName(a, false)})이에요`), chip.content.text)
-  // the panel reads the same days with their own weekdays, and the written one
+  assert.equal(chip.content.text, `마일스톤을 채웠어요: ${PMS.spanLabel({ date: a, end: b })} 1차 교육 외 1개`)
+  assert.ok(!chip.content.text.includes(`(${KO[wrong(a)]})`), '칩에 글의 틀린 요일이 없다')
   const g = await call(u, 'GET', `/threads/${tid}/milestones`)
   assert.equal(g.status, 200, g.text)
-  assert.deepEqual(g.body.items.find((x) => x.title === '1차 교육').said, { weekday: wrong(a), endWeekday: wrong(b) })
+  assert.ok(g.body.items.every((x) => !('said' in x)))
 })
 
-test('WD-I-05 말로 고치기의 틀린 요일 → 알림 · 패널에서 날짜를 고치면 지움 · 되돌리면 돌아온다', { skip: !db && 'no database' }, async () => {
+test('WD-I-05 말로 고치기: 사람의 말에 틀린 요일이 있어도 칩은 날짜의 요일뿐', { skip: !db && 'no database' }, async () => {
   const u = await setup()
   const tid = await room(u, '결과 보고 준비')
   await say(tid, 'user', '보고 자료를 준비해요.')
@@ -261,25 +256,12 @@ test('WD-I-05 말로 고치기의 틀린 요일 → 알림 · 패널에서 날�
   await PMS.fill({ user: u, threadId: tid })
   const day = D(10)
   roomJudged.push({ set_rule: 0.02, plan: 0.03, milestone: 0.92, other: 0.03 })
-  script.say.push({ add: [{ title: '결과 보고', date: day, end: null, kind: 'event', saidWeekday: wrong(day) }], change: [], remove: [], work: false, none: false })
+  script.say.push({ add: [{ title: '결과 보고', date: day, end: null, kind: 'event' }], change: [], remove: [], work: false, none: false })
   const r = await runTurn({ user: u, session, threadId: tid, text: `${ko(day)}(${KO[wrong(day)]})에 결과 보고 마일스톤에 넣어` })
   assert.equal(r.kind, 'chip', r.content?.text)
-  const [, dm, dd] = day.split('-').map(Number)
-  assert.ok(r.content.text.startsWith('마일스톤에 넣었어요: ') && r.content.text.includes(` · 글에는 (${KO[wrong(day)]})`) && r.content.text.endsWith(`${dm}. ${dd}.은 (${DC.weekdayName(day, false)})이에요`), r.content.text)
+  assert.equal(r.content.text, `마일스톤에 넣었어요: ${PMS.dayLabel(day)} 결과 보고`)
+  assert.ok(llm.say.at(-1).user.includes(thisMonth()), '말로 고치기도 달력을 읽는다')
   const it = (await items(u, tid)).find((x) => x.title === '결과 보고')
-  assert.deepEqual(it.said, { weekday: wrong(day) })
-  // the panel: a new first day — gone, and no note on its chip
-  const e = await call(u, 'PATCH', `/threads/${tid}/milestones/${it.id}`, { title: '결과 보고', date: D(11), end: null })
-  assert.equal(e.status, 200, e.text)
-  assert.equal(e.body.item.said, undefined, '패널에서 날짜를 고치면 지움')
-  assert.ok(e.body.chip.content.text.startsWith('마일스톤을 고쳤어요: ') && !e.body.chip.content.text.includes('글에는'), e.body.chip.content.text)
-  // only the name: kept (back to the day first, through undo)
-  const back = await call(u, 'POST', `/threads/${tid}/milestones/revert`, { chipId: e.body.chip.id })
-  assert.equal(back.status, 200, back.text)
-  const again = (await items(u, tid)).find((x) => x.id === it.id)
-  assert.equal(again.date, day)
-  assert.deepEqual(again.said, { weekday: wrong(day) }, '되돌리면 적힌 요일도 돌아온다')
-  const rn = await call(u, 'PATCH', `/threads/${tid}/milestones/${it.id}`, { title: '최종 결과 보고', date: day, end: null })
-  assert.equal(rn.status, 200, rn.text)
-  assert.deepEqual(rn.body.item.said, { weekday: wrong(day) }, '이름만 고치면 그대로')
+  assert.equal(it.date, day)
+  assert.ok(!('said' in it))
 })

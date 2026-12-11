@@ -1,8 +1,8 @@
 // 요일은 날짜로 계산 — change weekday-from-date(스펙 openspec/changes/weekday-from-date/specs/date-weekday · project-room, 서버 lib/dayCalendar.js ·
 // lib/projectMilestones.js, 화면 ProjectMilestones.vue). 2026-12-11 요청: 「요일이 질못됨. 입력단계에서 잘못 입력되었더라도 날짜기준으로 정확한 요일계산필요」.
-//   F-WD-01 PC 1280: 방에서 틀린 요일로 「… 마일스톤에 넣어 줘」 → 칩 끝 「· 글에는 (화)로 적혀 있었지만 … (월)이에요」, 패널은 날짜의 요일, 줄을 열면
-//           「글에는 (화)로 적혀 있었어요 — …」 (WD-E-01)
-//   F-WD-02 휴대폰 390(밤): 산출물 상자 안의 같은 줄 · 알림, 옆으로 밀리지 않음
+//   F-WD-01 PC 1280: 방에서 틀린 요일로 「… 마일스톤에 넣어 줘」 → 칩 · 패널 · 열린 줄 모두 날짜의 요일뿐, 글의 틀린 요일은 어디에도 남지 않음
+//           (12-12 PO 피드백 「기존 잘못된 요일을 작게 남길 필요없음」, WD-E-01)
+//   F-WD-02 휴대폰 390(밤): 산출물 상자 안의 같은 줄 — 날짜의 요일뿐, 옆으로 밀리지 않음
 //   F-WD-03 PC 1280: 에이전트로 가는 턴의 메시지에 서버 달력(오늘 · 날짜별 요일 · 「날짜를 따른다」) — 답은 녹음한 응답(가짜 에이전트)
 // 자기 스택(lib/localStack.js: 회사 weekday-ui 의 BFF + Vite, 8810 · 5210 부터 빈 포트)을 띄우고 지운다. 가짜 판정 서버 · 모델 · deepagents 는 이 파일이
 // 빈 포트에 띄운다 — 실제 모델 · 에이전트 · 공용 판정 서버는 부르지 않는다. 지어낸 사람: 정하윤.
@@ -32,8 +32,6 @@ const lab = (day) => dayLabel(day, { today: TODAY })
 const KO = ['일', '월', '화', '수', '목', '금', '토']
 const idx = (day) => new Date(`${day}T00:00:00Z`).getUTCDay()
 const wrong = (day) => (idx(day) + 1) % 7 // the next day's weekday — what a person who miscounted wrote
-const ro = (w) => ('목금'.includes(w) ? '으로' : '로')
-const bare = (day) => { const [, m, d] = day.split('-').map(Number); return `${m}. ${d}.` }
 
 // ---- the fake judge, model and deepagents ----
 const judge = { room: [], calls: [] }
@@ -164,18 +162,17 @@ const row = (g, title) => rows(g).filter({ has: g.page().locator('[data-test="mi
 // ---------- F-WD-01 · 02: the milestone said with a wrong weekday ----------
 let PRJ = null
 const A = D(10), B = D(12)
-test('F-WD-01 틀린 요일로 말한 마일스톤: 칩 끝 알림 · 패널은 날짜의 요일 · 열린 줄의 「글에는 …」 (PC 1280)', async ({ browser }) => {
+test('F-WD-01 틀린 요일로 말한 마일스톤: 칩 · 패널 · 열린 줄 모두 날짜의 요일뿐 (PC 1280)', async ({ browser }) => {
   PRJ = await room('사내 교육 준비', [['user', '사내 교육 2차 일정을 정리하고 있어요.'], ['agent', '네, 일정이 정해지면 알려 주세요.']])
   const p = await open(browser, DESK)
   await p.goto(`/projects/${PRJ}`)
   const g = await milestones(p)
   const SAID = `2차 교육은 ${ko(A)}(${KO[wrong(A)]})부터 ${ko(B)}(${KO[wrong(B)]})까지예요. 마일스톤에 넣어 줘`
   judge.room.push({ set_rule: 0.02, plan: 0.03, milestone: 0.92, other: 0.03 })
-  script.say.push({ add: [{ title: '2차 교육', date: A, end: B, kind: 'event', saidWeekday: wrong(A), saidEndWeekday: wrong(B) }], change: [], remove: [], work: false, none: false })
+  script.say.push({ add: [{ title: '2차 교육', date: A, end: B, kind: 'event' }], change: [], remove: [], work: false, none: false })
   await send(p, SAID)
   const chip = p.getByTestId('milestone-change').last()
-  const note = ` · 글에는 (${KO[wrong(A)]})${ro(KO[wrong(A)])} 적혀 있었지만 ${bare(A)}은 (${weekday(A)})이에요`
-  await expect(chip.getByTestId('milestone-change-text')).toHaveText(`마일스톤에 넣었어요: ${lab(A)} ~ ${lab(B)} 2차 교육${note}`, { timeout: 20000 })
+  await expect(chip.getByTestId('milestone-change-text')).toHaveText(`마일스톤에 넣었어요: ${lab(A)} ~ ${lab(B)} 2차 교육`, { timeout: 20000 })
   // the model read the server's calendar with the words
   expect(llm.say.at(-1)).toContain(`오늘: ${TODAY}(${weekday(TODAY)})`)
   expect(llm.say.at(-1)).toContain(`${A.slice(0, 7)} | `)
@@ -183,21 +180,24 @@ test('F-WD-01 틀린 요일로 말한 마일스톤: 칩 끝 알림 · 패널은 
   await expect(row(g, '2차 교육').locator('[data-test="milestone-day"]')).toHaveText(lab(A))
   await expect(row(g, '2차 교육').locator('[data-test="milestone-end"]')).toContainText(`(${weekday(B)})`)
   await shot(p, 'f-wd-01-chip-1280')
-  // opened: the written weekday, small
+  // opened: the days to change — nothing about the weekday the words had
   await row(g, '2차 교육').locator('[data-test="milestone-go"]').click()
-  await expect(row(g, '2차 교육').locator('[data-test="milestone-said"]')).toHaveText(`글에는 (${KO[wrong(A)]})${ro(KO[wrong(A)])} 적혀 있었어요 — ${bare(A)}은 (${weekday(A)})`)
+  await expect(row(g, '2차 교육').locator('[data-test="milestone-edit-form"]')).toBeVisible()
+  await expect(row(g, '2차 교육')).not.toContainText('적혀')
+  await expect(row(g, '2차 교육')).not.toContainText(`(${KO[wrong(A)]})`)
   await shot(p, 'f-wd-01-opened-1280')
   expect(p.errors).toEqual([])
 })
 
-test('F-WD-02 휴대폰 390(밤): 산출물 상자 안의 같은 줄 · 알림, 옆으로 밀리지 않음', async ({ browser }) => {
+test('F-WD-02 휴대폰 390(밤): 산출물 상자 안의 같은 줄 — 날짜의 요일뿐, 옆으로 밀리지 않음', async ({ browser }) => {
   test.skip(!PRJ, 'F-WD-01 first')
   const p = await open(browser, PHONE, { theme: 'dark' })
   await p.goto(`/projects/${PRJ}`)
   const g = await milestones(p)
   await expect(row(g, '2차 교육').locator('[data-test="milestone-day"]')).toHaveText(lab(A))
   await row(g, '2차 교육').locator('[data-test="milestone-go"]').click()
-  await expect(row(g, '2차 교육').locator('[data-test="milestone-said"]')).toBeVisible()
+  await expect(row(g, '2차 교육').locator('[data-test="milestone-edit-form"]')).toBeVisible()
+  await expect(row(g, '2차 교육')).not.toContainText('적혀')
   await noSideScroll(p)
   await shot(p, 'f-wd-02-opened-dark-390')
   expect(p.errors).toEqual([])

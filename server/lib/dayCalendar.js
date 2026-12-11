@@ -5,7 +5,6 @@
 //   monthLines                   — 「2026-12 | 1(화) 2(수) … 6(일) / 7(월) …」 — 달마다 한 줄, 주는 월요일에 시작
 //   calendarBlock                — 머리말 · 오늘 · 달력 · 지시(스킬의 prompts) 한 덩어리
 //   turnCalendar · readCalendar  — 에이전트 턴에 붙이는 것 · 날짜를 읽는 모델 호출에 붙이는 것(스킬 weekday-calendar 의 범위와 지시)
-//   saidMismatch                 — 모델이 답한 「글에 적힌 요일」(0~6)이 날짜의 요일과 다르면 그 숫자, 아니면 null
 // 글에서 날짜나 요일을 찾는 일은 여기서 하지 않는다(정규식 · 낱말 목록 금지 — 모델이 읽는다). 여기는 날짜 → 요일 계산만 한다.
 // 서버의 요일 계산은 여기 한 곳이다: projectMilestones.weekday · dayOf 는 이것을 다시 내보내고, calendarEvent.whenText · agenda(read · store ·
 // trip)의 요일도 여기서 얻는다(spec-check B1 — 같은 계산을 두 벌 두지 않는다). 맨 위에서 가져오는 것은 lang.js 뿐이라(스킬은 필요할 때 읽는다)
@@ -105,11 +104,3 @@ export async function readCalendar({ now = Date.now(), tz = TZ(), en = isEn(), s
 }
 // the same, never failing: '' when even that cannot be made (a model call goes on without it)
 export const readCalendarSafe = (opts) => readCalendar(opts).catch(() => '')
-
-// The weekday the model said was written beside a date (0–6, or null) against the date's own: the written one when they differ, else null.
-export function saidMismatch(day, said) {
-  const n = said === null || said === undefined || said === '' ? NaN : Number(said)
-  if (!Number.isInteger(n) || n < 0 || n > 6) return null
-  const w = weekdayIndex(day)
-  return w === null || w === n ? null : n
-}

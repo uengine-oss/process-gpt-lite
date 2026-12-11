@@ -4,7 +4,7 @@
 //               따로 판정한다. 기대 요일은 서버가 날짜로 계산해 판정 모델에게 준다(답 글을 정규식으로 읽지 않는다). 맞음: weekdaysRight 이고,
 //               틀린 요일이 있던 사례는 toldMismatch, 없던 사례는 알림을 지어내지 않음(toldMismatch false).
 //   milestone : 마일스톤 채우기 프롬프트(skills/project-milestones fill.md)와 그 입력 꼴(오늘 · 12달 달력 · 메시지)로 실제 앞단 모델(PRO_LLM_FRONT_MODEL
-//               없으면 PRO_LLM_FAST_MODEL)에 묻고, date · end · saidWeekday · saidEndWeekday 가 기대와 같은지 본다(JSON 칸 비교).
+//               없으면 PRO_LLM_FAST_MODEL)에 묻고, date · end 가 기대와 같은지 본다(JSON 칸 비교 — 글의 요일이 틀려도 날짜를 따랐는지).
 // 기준: 두 묶음 모두 90% 이상(스펙 WD-EV-01). 키는 WD_EVAL_ENV 의 .env 에서 PRO_LLM_* 만 읽고 출력하지 않는다.
 //   cd server && WD_EVAL_ENV=<.env> node eval/weekday/measure.mjs [--n 1] [--only answer|milestone] [--out <file.json>]
 import fs from 'node:fs'
@@ -92,10 +92,10 @@ if (ONLY !== 'answer') {
       const e = c.expect
       const why = []
       if (j?.error) why.push(j.error)
-      for (const key of ['date', 'end', 'saidWeekday', 'saidEndWeekday']) if ((got[key] ?? null) !== (e[key] ?? null)) why.push(`${key} ${got[key] ?? null} ≠ ${e[key] ?? null}`)
+      for (const key of ['date', 'end']) if ((got[key] ?? null) !== (e[key] ?? null)) why.push(`${key} ${got[key] ?? null} ≠ ${e[key] ?? null}`)
       const ok = !why.length
       rows.push({ kind: 'milestone', id: c.id, run: k + 1, ok, why, got, ms })
-      console.log(`${ok ? '✔' : '✖'} ${c.id}#${k + 1} [milestone] ${got.date || '-'}${got.end ? `~${got.end}` : ''} said ${got.saidWeekday ?? '-'}/${got.saidEndWeekday ?? '-'} · ${ms} ms${why.length ? ` · ${why.join(' · ')}` : ''}`)
+      console.log(`${ok ? '✔' : '✖'} ${c.id}#${k + 1} [milestone] ${got.date || '-'}${got.end ? `~${got.end}` : ''} · ${ms} ms${why.length ? ` · ${why.join(' · ')}` : ''}`)
     }
   }
 }

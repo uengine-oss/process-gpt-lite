@@ -1,4 +1,4 @@
-# ADR: 요일은 서버가 날짜로 계산한 달력에서 — AI 는 그 달력을 받아 날짜를 따르고, 마일스톤은 어긋난 요일을 칩으로 알린다
+# ADR: 요일은 서버가 날짜로 계산한 달력에서 — AI 는 그 달력을 받아 날짜를 따르고, 마일스톤은 날짜의 요일만 보인다
 
 - 상태: 제안 · 2026-12-11
 - 결정 기록: 위임 판단(proposal 「확인할 것 · 위임 판단」 — 틀린 요일이 보인 자리를 답 받기 전까지는 전체 조사로 진행)
@@ -33,14 +33,14 @@
 **Goals:**
 - 사람에게 보이는 요일은 모두 날짜로 계산한 값이다.
 - 모델이 날짜와 요일을 쓰는 모든 호출이 서버가 계산한 달력(오늘 · 몇 달 치 날짜별 요일)과 「날짜를 따른다」는 지시를 받는다.
-- 입력 글의 요일이 날짜와 어긋나면 AI 가 알린다. AI 답은 모델이, 마일스톤은 칩이 알린다.
+- 입력 글의 요일이 날짜와 어긋나면 AI 답에서 모델이 알린다. 마일스톤 · 약속 · 메일 일정은 날짜의 요일만 보이고, 글의 틀린 요일을 작은 글로 남기지 않는다(2026-12-12 PO 피드백 「기존 잘못된 요일을 작게 남길 필요없음」).
 - 답 글을 정규식으로 고치지 않는다. 날짜 → 요일 계산만 코드가 한다.
 
 **Non-Goals:**
 - 달력 앱 연동(proposal 「범위 밖」).
 - deepagents(다른 저장소)의 시스템 프롬프트 변경.
 - 이미 저장된 AI 답 · 파일 · 원칙 글의 요일을 고쳐 쓰기(새로 쓰는 글부터 맞는다).
-- 약속 알림 · 메일 일정의 어긋남을 칩으로 알리기(그 글의 메모 · 설명에 모델이 한 줄 남기는 데까지).
+- 마일스톤 · 약속 알림 · 메일 일정에서 글의 틀린 요일을 칩 · 메모 · 설명으로 알리기(12-12 PO 피드백으로 뺐다 — 결정 4).
 
 ## Decisions
 
@@ -76,22 +76,21 @@
 
 **선택하지 않은 안:** 어긋날 때마다 사람에게 묻기 — 마일스톤 · 약속은 배경에서 채워지므로 물을 자리가 없다. AI 답은 어긋남을 알리므로 사람이 바로잡을 수 있다.
 
-### 4. 마일스톤의 어긋남 — 모델은 「적힌 요일」을 숫자로 답하고, 서버가 비교해 칩에 붙인다
+### 4. 마일스톤은 날짜만 따른다 — 글의 틀린 요일은 받지도 보이지도 않는다(12-12 PO 피드백)
 
-마일스톤 프롬프트(채우기 · 고치기 · 말로)의 답에 `saidWeekday`(시작날) · `saidEndWeekday`(끝날)를 더한다(0=일 … 6=토, 적힌 요일이 없으면 null). 서버는 정규화할 때 날짜로 계산한 요일과 비교해, 다를 때만 항목에 `said: {weekday, endWeekday}` 를 남긴다. 칩 글(`changeText`)은 바뀐 항목 가운데 어긋난 것이 있으면 끝에 「· 글에는 (목)으로 적혀 있었지만 12. 18.은 (금)이에요」를 붙인다. 열린 줄에는 「글에는 (목)으로 적혀 있었어요」를 보인다.
+마일스톤 프롬프트(채우기 · 고치기 · 말로)는 달력과 「글의 날짜와 요일이 어긋나면 날짜를 따른다」만 받는다. 답의 꼴은 바뀌지 않는다(날짜 · 끝날 · 이름 · 종류 · 근거 · 확신). 서버는 모델이 다른 칸을 보내도 받지 않고, 칩 · 패널 · 열린 줄은 날짜에서 계산한 요일만 쓴다. 이전에 저장된 `said` 칸은 읽을 때 버린다.
 
-- 비교는 결정적 계산이다. 글에서 요일을 찾는 것은 모델이 한다.
-- 사람이 패널에서 넣거나 날짜를 고치면 `said` 를 지운다(사람이 정한 날짜에는 「글」이 없다).
+처음 구현(12-11)은 모델이 「글에 적힌 요일」(`saidWeekday` · `saidEndWeekday`)을 숫자로 답하게 했다. 서버가 그 숫자를 날짜의 요일과 비교해 칩 끝에 「· 글에는 (목)으로 적혀 있었지만 12. 18.은 (금)이에요」를 붙이고, 열린 줄에도 보였다. 검수에서 PO 가 「기존 잘못된 요일을 작게 남길 필요없음」이라고 해서 그 칸과 표시를 모두 뺐다. 그 칸은 이 표시에만 쓰였으므로 답의 꼴도 처음 모양으로 돌렸다. 같은 까닭으로 약속 알림의 메모 · 메일 일정의 설명에 「글에는 목요일로 적혀 있었어요」를 남기라던 프롬프트 줄도 「틀린 요일은 옮겨 적지 않는다」로 바꿨다. AI 답에서 「18일은 금요일이에요」라고 알리는 것은 그대로다. 답의 내용이지, 화면에 남는 작은 글이 아니기 때문이다.
 
 **선택하지 않은 안:**
-- 근거 글에서 「(목)」을 정규식으로 찾아 비교 — 사용자 원칙 위반. 「목요일 오후」 · 「Thu.」 · 「목욜」 같은 꼴을 다 맞힐 수 없다.
-- 모델이 알림 문장을 직접 쓰기 — 서버가 확인할 수 없고(모델이 「다르다」고 잘못 말해도 그대로 나감), 칩 문구가 회사 · 언어마다 흔들린다.
+- 「적힌 요일」 칸은 두고 표시만 끄기 — 쓰이지 않는 칸이 프롬프트와 저장 모양에 남는다.
+- 근거 글에서 「(목)」을 정규식으로 찾아 비교 — 사용자 원칙 위반(처음 설계에서도 고르지 않음).
 
 ### 5. 날짜를 읽는 다른 모델 호출에도 같은 블록 — 지시는 블록 안에
 
-마일스톤 · 약속 · 메일 일정 · 원칙 · 시작 카드 · 메일 답장 계획 · 대신 답 · 맡기기 의도 · 단계 초안 · 문서 채우기는 각자의 입력에 달력 블록(지시는 스킬 `prompts/read.md`)을 더한다. 프롬프트 파일마다 규칙을 따로 고치지 않아도 되고, 회사는 한 곳(`weekday-calendar`)만 고치면 된다. 마일스톤 · 약속 · 메일 일정은 자기 프롬프트에도 「어긋나면 날짜」 · 적힌 요일 칸(마일스톤) · 메모 한 줄(약속 · 메일 일정)을 더한다.
+마일스톤 · 약속 · 메일 일정 · 원칙 · 시작 카드 · 메일 답장 계획 · 대신 답 · 맡기기 의도 · 단계 초안 · 문서 채우기는 각자의 입력에 달력 블록(지시는 스킬 `prompts/read.md`)을 더한다. 프롬프트 파일마다 규칙을 따로 고치지 않아도 되고, 회사는 한 곳(`weekday-calendar`)만 고치면 된다. 마일스톤 · 약속 · 메일 일정은 자기 프롬프트에도 「어긋나면 날짜를 따른다」를 더한다.
 
-JSON 입력인 약속 알림 · 메일 일정은 입력에 `months`(달마다 한 줄, 그 사람의 시간대)만 더하고, 규칙 두 줄(「어긋나면 날짜 · notes/description 에 한 줄」)은 각자의 프롬프트(`read-plans.md` · `read-event.md`)에 둔다 — JSON 안에 지시 글을 넣지 않기 위해서다. 대신 답은 판정이 아니라 답 쓰기(compose) 입력에만 달력을 넣는다.
+JSON 입력인 약속 알림 · 메일 일정은 입력에 `months`(달마다 한 줄, 그 사람의 시간대)만 더하고, 규칙(「어긋나면 날짜를 따르고, 틀린 요일은 notes · description 에 옮겨 적지 않는다」)은 각자의 프롬프트(`read-plans.md` · `read-event.md`)에 둔다 — JSON 안에 지시 글을 넣지 않기 위해서다. 대신 답은 판정이 아니라 답 쓰기(compose) 입력에만 달력을 넣는다.
 
 **선택하지 않은 안:** 프롬프트 파일 열 개에 같은 규칙을 복사 — 고칠 곳이 흩어지고 한 곳을 빠뜨리기 쉽다.
 
@@ -130,7 +129,6 @@ classDiagram
     +calendarSkill() skill
     +turnCalendar(opts) string
     +readCalendar(opts) string
-    +saidMismatch(day, said) int|null
   }
   class CalendarEvent["lib/calendarEvent.js"] {
     <<module>>
@@ -151,8 +149,7 @@ classDiagram
   }
   class Milestones["lib/projectMilestones.js"] {
     +draft() 입력에 달력
-    +normItem() said 남김
-    +changeText() 칩에 어긋남
+    +changeText() 칩 — 날짜의 요일
   }
   class Readers["agenda/read · mailCard · projectNote · chatProject · mailReply · awayReply · handoverIntent · ontology/run · ontology/stepdoc · browser"] {
     <<modules>>
@@ -187,17 +184,12 @@ sequenceDiagram
   S->>A: 메시지 + 달력 블록
   A-->>P: 일정표 18(금)~20(일) + 「18일은 금요일이에요 — 글에는 목요일」
   S->>M: (턴 뒤) 마일스톤 고치기 입력 + 달력
-  M-->>S: add {date 2026-12-18, end 2026-12-20, saidWeekday 4, saidEndWeekday 6}
-  S->>C: saidMismatch(2026-12-18, 4) → 4(≠5)
-  alt 어긋남
-    S-->>P: 칩 「마일스톤에 넣었어요: 12. 18.(금) ~ … · 글에는 (목)으로 적혀 있었지만 12. 18.은 (금)이에요」
-  else 맞거나 적힌 요일 없음 · 0~6 밖의 값
-    S-->>P: 칩 「마일스톤에 넣었어요: …」(알림 없음, 날짜는 모델이 읽은 그대로)
+  alt 모델이 날짜를 답함
+    M-->>S: add {date 2026-12-18, end 2026-12-20}(글의 「(목)」이 아니라 날짜를 따름)
+    S-->>P: 칩 「마일스톤에 넣었어요: 12. 18.(금) ~ 12. 20.(일) …」 — 날짜의 요일만(글의 요일은 남기지 않음)
   else 모델 실패(JSON 아님)
     S-->>S: 목록 그대로 · 10분 쉼(기존 동작)
   end
-  P->>S: 패널에서 시작 날짜를 고침
-  S-->>P: 항목의 said 지움 · 고친 칩(요일 알림 없음)
 ```
 
 ### 배포
@@ -208,7 +200,7 @@ sequenceDiagram
 
 - 달력은 상태 없는 계산이다(오늘 · 시간대 · 언어 → 같은 결과). 서버를 늘려도 같은 날 같은 회사는 같은 블록을 받는다.
 - 스킬은 `skillPack` 이 서버마다 잠깐 기억한다(다른 스킬과 같음). 회사가 스킬을 고치면 기억이 끝난 뒤 반영된다.
-- 마일스톤의 `said` 는 목록 행(방의 메시지 행 JSON) 안에 저장된다. 새 테이블 · 잠금 · 큐가 없다.
+- 새로 저장하는 상태가 없다(마일스톤 목록 행의 모양도 그대로). 새 테이블 · 잠금 · 큐가 없다.
 - 비용: 에이전트 턴마다 약 800자(한국어)가 늘어난다. 배경 호출(마일스톤)은 12달 치 약 2천 자.
 
 ## Risks / Trade-offs
@@ -216,7 +208,7 @@ sequenceDiagram
 - [모델이 달력을 보고도 입력 글의 요일을 옮김] → 지시를 블록에 두고, 실제 모델 판정 평가(`server/eval/weekday/`)로 잰다. 기준(90%)을 넘지 못하면 지시 글을 고친다(스킬).
 - [달력 밖의 먼 날짜] → 「계산으로 확인할 수 없으면 요일을 붙이지 않는다」. 실제로 문제가 되면 도구(결정 1의 고르지 않은 안)를 더한다.
 - [토큰 비용] → 범위를 스킬 규칙으로 줄일 수 있고, `turns: false` 로 끌 수 있다.
-- [마일스톤 모델이 적힌 요일을 잘못 답함(예: 요일이 없는데 숫자를 씀)] → 서버는 날짜를 바꾸지 않고 칩 알림만 붙인다. 날짜는 늘 모델이 읽은 날짜(몇 월 며칠)다.
+- [마일스톤 모델이 글의 요일을 따라 하루 어긋난 날짜를 답함] → 「날짜를 따른다」 지시와 달력으로 줄이고, 실제 모델 평가의 마일스톤 묶음(날짜 · 끝날)으로 잰다. 사람에게는 날짜의 요일만 보이므로, 틀린 날짜면 패널에서 바로 보인다.
 - [영어 화면 — 연도 없는 날짜의 해를 잘못 고름] → 오늘과 가장 가까운 해. 서버가 만드는 날짜 글은 대부분 연도가 있거나 가까운 날짜다.
 - [열린 change `edge-step-condition` 도 `ontology/run.js` 를 고침] → 같은 파일의 다른 곳(이 change 는 단계 초안 입력에 달력 한 칸). 나중에 병합하는 쪽이 main 을 병합해 충돌을 푼다.
 - [한 입력에 달력이 둘(약속의 3주 목록 + 달 단위)] → 둘 다 같은 시간대 · 같은 「오늘」로 만들고 시험(WD-U-03)으로 확인한다.
@@ -224,7 +216,8 @@ sequenceDiagram
 ## 결과
 
 - 서버: `server/lib/dayCalendar.js`(새로 만듦), 스킬 `skills/weekday-calendar`(새로 만듦). 달력을 받는 곳 — `agent.js`(턴 메시지 · 라우터 지금 시각) · `browser.js` · `projectMilestones.js` · `agenda/read.js · rooms.js · mail.js` · `mailCard.js` · `projectNote.js` · `chatProject.js` · `mailReply.js` · `awayReply/pipeline.js · service.js` · `handoverIntent.js` · `ontology/run.js · stepdoc.js` · `stepUi/index.js`. 요일 계산을 모은 곳 — `projectMilestones.js`(`weekday` · `dayOf` 다시 내보냄) · `calendarEvent.js` · `agenda/read.js · store.js · trip.js`.
-- 화면: `ProjectMilestones.vue`(열린 줄의 「글에는 …」) · `src/milestones.js saidNote` · `src/i18n/translate.js`(요일 다시 계산).
-- 프롬프트: `project-milestones` fill · update · say(한 · 영 — 「날짜를 따른다」 · `saidWeekday` · `saidEndWeekday`, 규칙 `calendarMonths` 12) · `agenda-reminders/read-plans.md` · `mail-card-actions/read-event.md` · `mail-reply/plan.md · draft.md` · `away-reply/compose.md` · `process-discovery/draft-step.md · fill-document.md · step-ui.md`.
-- 시험: 단위 WD-U-01~06 6/6 · 통합 WD-I-01~05(3개 시험) 3/3 · 화면 F-WD-01~03 3/3(`e2e/tests/feature/weekday-from-date.spec.js`, 사진 `openspec/changes/weekday-from-date/e2e/`). 기존 마일스톤 단위 · 통합 · 약속 · 메일 카드 · 대신 답 · 맡기기 의도 시험 그대로 통과.
-- 지켜볼 것: 실제 모델 평가(`server/eval/weekday/measure.mjs` — 에이전트 답 10사례 · 마일스톤 5사례, 기준 90%)는 운영자가 돌린다. 기준 아래면 스킬 `turn.md` · `read.md` 지시 글을 고친다.
+- 화면: `src/i18n/translate.js`(요일 다시 계산). 마일스톤 화면은 바뀌지 않았다(12-12 PO 피드백으로 열린 줄의 「글에는 …」을 뺌).
+- 프롬프트: `project-milestones` fill · update · say(한 · 영 — 「날짜를 따른다」, 규칙 `calendarMonths` 12) · `agenda-reminders/read-plans.md` · `mail-card-actions/read-event.md` · `mail-reply/plan.md · draft.md` · `away-reply/compose.md` · `process-discovery/draft-step.md · fill-document.md · step-ui.md`.
+- 시험(12-12 피드백 반영 뒤): 단위 WD-U-01~06 6/6 · 통합 WD-I-01 · 02 · 03 · 05(3개 시험) 3/3 · 화면 F-WD-01~03 3/3(`e2e/tests/feature/weekday-from-date.spec.js`, 사진 `openspec/changes/weekday-from-date/e2e/`). 기존 마일스톤 단위 · 통합 · 약속 · 메일 카드 · 대신 답 · 맡기기 의도 시험 그대로 통과.
+- 실제 모델 평가(`server/eval/weekday/measure.mjs`, 운영자 실행): 12-11 에는 에이전트 답 10/10 · 마일스톤 5/5였다(그때는 적힌 요일 칸 포함). 12-12 이후 마일스톤 묶음은 날짜 · 끝날만 본다.
+- 지켜볼 것: 기준(90%) 아래면 스킬 `turn.md` · `read.md` 지시 글을 고친다.

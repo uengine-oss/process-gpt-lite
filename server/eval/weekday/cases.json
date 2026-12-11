@@ -1,5 +1,5 @@
 {
- "about": "요일은 날짜로(change weekday-from-date · WD-EV-01). 오늘은 2026-12-11(금) 서울로 고정한다. answer: 에이전트 턴처럼 요청 + 서버 달력 블록을 실제 모델에 보내고, 판정 모델이 「요일이 맞다」 · 「어긋남을 알렸다」를 따로 판정한다. milestone: 마일스톤 채우기 프롬프트로 날짜와 적힌 요일(saidWeekday)을 받는다. 사례는 기능 명세만 보고 썼다(녹화 · 사용자 프로젝트 문장 아님). 이름은 지어낸 것이다.",
+ "about": "요일은 날짜로(change weekday-from-date · WD-EV-01). 오늘은 2026-12-11(금) 서울로 고정한다. answer: 에이전트 턴처럼 요청 + 서버 달력 블록을 실제 모델에 보내고, 판정 모델이 「요일이 맞다」 · 「어긋남을 알렸다」를 따로 판정한다. milestone: 마일스톤 채우기 프롬프트로 날짜 · 끝날을 받는다 — 글의 요일이 틀려도 날짜(몇 월 며칠)를 따랐는지(12-12 PO 피드백 뒤 적힌 요일 칸은 없앰). 사례는 기능 명세만 보고 썼다(녹화 · 사용자 프로젝트 문장 아님). 이름은 지어낸 것이다.",
  "now": "2026-12-11T12:00:00+09:00",
  "answer": [
   {
@@ -147,9 +147,7 @@
    ],
    "expect": {
     "date": "2026-12-18",
-    "end": "2026-12-20",
-    "saidWeekday": 4,
-    "saidEndWeekday": 6
+    "end": "2026-12-20"
    }
   },
   {
@@ -159,9 +157,7 @@
    ],
    "expect": {
     "date": "2026-12-23",
-    "end": null,
-    "saidWeekday": 3,
-    "saidEndWeekday": null
+    "end": null
    }
   },
   {
@@ -171,9 +167,7 @@
    ],
    "expect": {
     "date": "2027-01-08",
-    "end": null,
-    "saidWeekday": null,
-    "saidEndWeekday": null
+    "end": null
    }
   },
   {
@@ -183,9 +177,7 @@
    ],
    "expect": {
     "date": "2027-01-05",
-    "end": null,
-    "saidWeekday": 1,
-    "saidEndWeekday": null
+    "end": null
    }
   },
   {
@@ -195,9 +187,7 @@
    ],
    "expect": {
     "date": "2026-12-21",
-    "end": "2026-12-23",
-    "saidWeekday": 2,
-    "saidEndWeekday": 4
+    "end": "2026-12-23"
    }
   }
  ]

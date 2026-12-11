@@ -9,12 +9,16 @@ import { segBounds, segRoom, segCenter, segPlace, SEG_GAP } from '../../src/topB
 import { rowOf, rowFits } from '../../src/appWindow.js'
 
 // measured: the pill's own width (its five tabs and 2px padding each side) and the right group (메시지 · 검색 · 프로필 with 10px between), the
-// bar 16px in from each side, Home 48px at 16
+// bar 16px in from each side, Home 48px at 16. The right group since change landscape-search-icon (2026-12-11 — the 「검색」 word pill, 66px in
+// Korean and 88px in English, became the round magnifier, 48px): Korean 212, English 243 (measured in a browser,
+// openspec/changes/landscape-search-icon/e2e/results/lsi-02-widths.txt)
 const LANG = {
-  ko: { want: 373, group: 230, tabs: [['채팅', 66], ['프로젝트', 92], ['팀', 52], ['지식', 66], ['프로세스', 92]], msg: 96 },
+  ko: { want: 373, group: 212, tabs: [['채팅', 66], ['프로젝트', 92], ['팀', 52], ['지식', 66], ['프로세스', 92]], msg: 96 },
+  // the Korean bar measured before change header-tabs-no-overlap (HTO-U-01 — the 「검색」 word pill then)
+  ko_before: { want: 373, group: 230, tabs: [['채팅', 66], ['프로젝트', 92], ['팀', 52], ['지식', 66], ['프로세스', 92]], msg: 96 },
   // (the English tabs since change folders-to-knowledge, 2026-12-10: 「Folders」 became 「Knowledge」, 26px wider — measured in a browser,
   // openspec/changes/folders-to-knowledge/e2e/results/f-knw-05-tab-widths.json)
-  en: { want: 477, group: 282, tabs: [['Chat', 73], ['Projects', 96], ['Team', 77], ['Knowledge', 116], ['Processes', 111]], msg: 126 },
+  en: { want: 477, group: 243, tabs: [['Chat', 73], ['Projects', 96], ['Team', 77], ['Knowledge', 116], ['Processes', 111]], msg: 126 },
   // the English tabs measured before change header-tabs-no-overlap (HTO-U-01 — the rule before it, with the tabs of that day)
   en_before: { want: 451, group: 282, tabs: [['Chat', 72], ['Projects', 96], ['Team', 77], ['Folders', 91], ['Processes', 110]], msg: 126 },
 }
@@ -30,16 +34,16 @@ const cross = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left
 const lastTab = (pill, lang) => ({ left: pill.right - 2 - LANG[lang].tabs.at(-1)[1], right: pill.right - 2 })
 
 test('HTO-U-01 고치기 전 규칙 — 가운데에만 두면 한국어는 761~864, 영문은 761~1046 에서 알약이 「메시지」 밑에 든다(측정과 같다)', () => {
-  const band = { ko: [], en_before: [] }
-  for (const lang of ['ko', 'en_before']) for (let W = 761; W <= 2400; W++) if (cross(before(W, lang), groupAt(W, lang)) > 0) band[lang].push(W)
-  assert.deepEqual([band.ko[0], band.ko.at(-1), band.ko.length], [761, 864, 104])
+  const band = { ko_before: [], en_before: [] }
+  for (const lang of ['ko_before', 'en_before']) for (let W = 761; W <= 2400; W++) if (cross(before(W, lang), groupAt(W, lang)) > 0) band[lang].push(W)
+  assert.deepEqual([band.ko_before[0], band.ko_before.at(-1), band.ko_before.length], [761, 864, 104])
   assert.deepEqual([band.en_before[0], band.en_before.at(-1), band.en_before.length], [761, 1046, 286])
   // the measured rows: 800 — Korean 「프로세스」 30px under 「메시지」, English 「Processes」 111px (all of its middle)
   // (within a pixel: the browser's widths have fractions — 372.6 for Korean's 373)
   const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 1, `${what}: ${a} ≈ ${b}`)
-  near(cross(lastTab(before(800, 'ko'), 'ko'), msgAt(800, 'ko')), 30, '800 ko')
+  near(cross(lastTab(before(800, 'ko_before'), 'ko_before'), msgAt(800, 'ko_before')), 30, '800 ko')
   near(cross(lastTab(before(800, 'en_before'), 'en_before'), msgAt(800, 'en_before')), 111, '800 en')
-  near(cross(lastTab(before(768, 'ko'), 'ko'), msgAt(768, 'ko')), 46, '768 ko')
+  near(cross(lastTab(before(768, 'ko_before'), 'ko_before'), msgAt(768, 'ko_before')), 46, '768 ko')
 })
 
 test('HTO-U-02 고친 규칙 — 761~2400 의 모든 폭 × 한 · 영: 알약은 Home 과 오른쪽 묶음 사이(8px 띄움)에만 있고, 다 들어가면 줄지 않는다', () => {
@@ -55,10 +59,10 @@ test('HTO-U-02 고친 규칙 — 761~2400 의 모든 폭 × 한 · 영: 알약�
       else assert.equal(p.w, LANG[lang].want, `${lang} ${W}: 다 보임`)
     }
   }
-  // Korean slides at most (never scrolls from 761 up); English scrolls only where its tabs are wider than the room: 761~854 (761~828 with
-  // 「Folders」 — 「Knowledge」 is 26px wider, change folders-to-knowledge)
+  // Korean slides at most (never scrolls from 761 up); English scrolls only where its tabs are wider than the room: 761~815 (761~854 with the
+  // 「Search」 word pill, before change landscape-search-icon; 761~828 with 「Folders」 — 「Knowledge」 is 26px wider, change folders-to-knowledge)
   assert.deepEqual(scrolls.ko, [])
-  assert.deepEqual([scrolls.en[0], scrolls.en.at(-1), scrolls.en.length], [761, 854, 94])
+  assert.deepEqual([scrolls.en[0], scrolls.en.at(-1), scrolls.en.length], [761, 815, 55])
 })
 
 test('HTO-U-03 사용자 상황(한국어 768 세로 · 800 가로) — 알약이 왼쪽으로 비켜 다 보이고, 「프로세스」는 「메시지」 앞에서 끝난다', () => {
@@ -81,15 +85,15 @@ test('HTO-U-03 사용자 상황(한국어 768 세로 · 800 가로) — 알약�
   assert.ok(e.w - firstFour > 8 && e.w - firstFour < LANG.en.tabs[4][1], `Processes 가 ${e.w - firstFour}px 보임`)
 })
 
-test('HTO-U-04 회귀 — 가운데에 8px 띄우고 들어가던 곳은 그대로(한국어 881~2400, 영문 1089~2400 — 「Knowledge」 탭으로 26px 넓어짐, 넓은 화면의 왼쪽 칸 옆 가운데), 맞닿던 곳은 8px 까지만 비킨다', () => {
+test('HTO-U-04 회귀 — 가운데에 8px 띄우고 들어가는 곳은 그대로(한국어 845~2400, 영문 1011~2400 — 검색 돋보기로 오른쪽 묶음이 좁아짐(전에는 881 · 1089), 넓은 화면의 왼쪽 칸 옆 가운데), 맞닿는 곳은 8px 까지만 비킨다', () => {
   for (const lang of ['ko', 'en']) {
-    for (let W = lang === 'ko' ? 881 : 1089; W <= 2400; W++) {
+    for (let W = lang === 'ko' ? 845 : 1011; W <= 2400; W++) {
       const p = after(W, lang)
       const b = before(W, lang)
       assert.ok(Math.abs(p.left - b.left) < 1e-9 && Math.abs(p.right - b.right) < 1e-9 && !p.scroll, `${lang} ${W}`)
     }
-    // where it no longer crossed 「메시지」 but touched it (ko 865~880, en 1073~1088): it moves left only to keep the 8px
-    for (let W = lang === 'ko' ? 865 : 1073; W < (lang === 'ko' ? 881 : 1089); W++) {
+    // where it does not cross 「메시지」 but touches it (ko 829~844, en 995~1010): it moves left only to keep the 8px
+    for (let W = lang === 'ko' ? 829 : 995; W < (lang === 'ko' ? 845 : 1011); W++) {
       const shift = before(W, lang).left - after(W, lang).left
       assert.ok(shift > 0 && shift <= SEG_GAP, `${lang} ${W}: ${shift}px`)
     }

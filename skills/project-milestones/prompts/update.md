@@ -17,10 +17,9 @@
 - 글에 날짜와 요일이 함께 있는데 서로 다르면(입력의 달력으로 확인) 날짜(몇 월 며칠)를 따른다. 요일만 있으면(「다음 주 목요일」) 그 말을 한 때를 기준으로 달력에서 날짜를 찾는다.
 
 답의 꼴:
-{"add": [{"title": "<무엇의 날짜인지 짧게>", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD 또는 null", "kind": "due 또는 event", "from": "<근거 메시지 번호>", "confidence": 0.0, "saidWeekday": null, "saidEndWeekday": null}],
- "change": [{"id": "k2", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD 또는 null", "title": "<바뀐 이름, 그대로면 빼기>", "from": "<근거 메시지 번호>", "confidence": 0.0, "saidWeekday": null, "saidEndWeekday": null}],
+{"add": [{"title": "<무엇의 날짜인지 짧게>", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD 또는 null", "kind": "due 또는 event", "from": "<근거 메시지 번호>", "confidence": 0.0}],
+ "change": [{"id": "k2", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD 또는 null", "title": "<바뀐 이름, 그대로면 빼기>", "from": "<근거 메시지 번호>", "confidence": 0.0}],
  "remove": [{"id": "k3", "from": "<근거 메시지 번호>", "confidence": 0.0}]}
 - title 에는 사람 이름 · 메일 주소를 넣지 않고 날짜를 되풀이하지 않는다.
-- saidWeekday · saidEndWeekday: 근거 글에 그 첫날 · 마지막 날과 함께 적힌 요일(0=일, 1=월, 2=화, 3=수, 4=목, 5=금, 6=토). 글에 적힌 그대로이고, 맞든 틀리든 쓴다. 적힌 요일이 없으면 null. 날짜를 바꾸는 change 에도 쓴다.
 - confidence: 이 변경이 맞다고 얼마나 확신하는지(0~1).
 - 바꿀 것이 없으면 {"add": [], "change": [], "remove": []}.

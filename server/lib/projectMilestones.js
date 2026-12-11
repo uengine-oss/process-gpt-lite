@@ -34,7 +34,6 @@ import { skillPack, readSkillDir, bundledDir } from './skillPack.js'
 import { taskLine } from './turnPlan.js'
 import { ownLine } from './projectNote.js'
 import * as DC from './dayCalendar.js'
-import { ro } from './josa.js'
 
 export const SKILL = 'project-milestones'
 export const KINDS = ['due', 'event']
@@ -119,13 +118,6 @@ function fromOf(x) {
   const t = clean(x.text, 160)
   return t ? { ...out, text: t } : out
 }
-// The weekdays the source text wrote beside an item's days (the model read them — 0 Sun … 6 Sat), kept only where they differ from the
-// days' own (2026-12-11 change weekday-from-date: 「글에는 (목)으로 적혀 있었지만 12. 18.은 (금)이에요」). → {weekday?, endWeekday?} or null
-export function saidOf(date, end, weekdayWritten, endWritten) {
-  const w = DC.saidMismatch(date, weekdayWritten)
-  const e = end ? DC.saidMismatch(end, endWritten) : null
-  return w === null && e === null ? null : { ...(w !== null ? { weekday: w } : {}), ...(e !== null ? { endWeekday: e } : {}) }
-}
 // any item → in shape, or null (no name, or a day that is not one)
 export function normItem(x, { titleMax = DEFAULTS.titleMax } = {}) {
   if (!x || typeof x !== 'object') return null
@@ -134,9 +126,8 @@ export function normItem(x, { titleMax = DEFAULTS.titleMax } = {}) {
   const end = isDay(x.end) && x.end > x.date ? x.end : null
   const c = Number(x.confidence)
   const from = fromOf(x.from)
-  const said = saidOf(x.date, end, x.said?.weekday ?? x.saidWeekday, x.said?.endWeekday ?? x.saidEndWeekday)
   return { id: /^[0-9a-f]{8}$/.test(String(x.id || '')) ? String(x.id) : newId(), title, date: x.date, ...(end ? { end } : {}), kind: KINDS.includes(x.kind) ? x.kind : 'event',
-    ...(said ? { said } : {}),
+
     ...(Number.isFinite(c) ? { confidence: Math.max(0, Math.min(1, Math.round(c * 100) / 100)) } : {}), ...(from ? { from } : {}),
     by: x.by === 'person' ? 'person' : 'assistant', ...(x.pinned ? { pinned: true } : {}), ...(x.at && !Number.isNaN(Date.parse(x.at)) ? { at: new Date(x.at).toISOString() } : {}),
     ...(UUID.test(String(x.createdBy || '')) ? { createdBy: String(x.createdBy) } : {}) }
@@ -199,13 +190,6 @@ export function applyOps(list, ops, { person = false, at = new Date().toISOStrin
     }
     if ('end' in c) { if (c.end && c.end > next.date) next.end = c.end; else delete next.end }
     if (next.end && next.end <= next.date) delete next.end
-    // (its days moved: what the text wrote beside them is the new source's — the model's saidWeekday · saidEndWeekday — or none (the panel's
-    // date boxes); a new name alone keeps it)
-    if (next.date !== it.date || (next.end || '') !== (it.end || '')) {
-      delete next.said
-      const sd = saidOf(next.date, next.end, c.saidWeekday, c.saidEndWeekday)
-      if (sd) next.said = sd
-    }
     if (c.from) next.from = c.from
     if (person) { next.pinned = true; next.by = 'person' }
     if (moved(it, next) || person) items[at0] = next
@@ -239,14 +223,11 @@ export function opsFromModel(j, { keys = new Map(), refs = new Map(), min = DEFA
   const sure = (x) => { const c = Number(x?.confidence); return !Number.isFinite(c) || c >= min }
   const from = (x) => refs.get(String(x?.from || '').trim()) || null
   const kind = (x) => (KINDS.includes(x?.kind) ? x.kind : undefined)
-  // (the weekdays the text wrote beside the days — the model read them: an integer 0–6, else nothing)
-  const wd = (v) => (Number.isInteger(v) && v >= 0 && v <= 6 ? v : undefined)
-  const written = (x) => ({ ...(wd(x?.saidWeekday) !== undefined ? { saidWeekday: x.saidWeekday } : {}), ...(wd(x?.saidEndWeekday) !== undefined ? { saidEndWeekday: x.saidEndWeekday } : {}) })
   const add = []
   for (const x of [...(Array.isArray(o.milestones) ? o.milestones : []), ...(Array.isArray(o.add) ? o.add : [])]) {
     if (!sure(x) || !isDay(x?.date) || !clean(x?.title, titleMax)) continue
     add.push({ title: clean(x.title, titleMax), date: x.date, end: isDay(x.end) && x.end > x.date ? x.end : null, kind: kind(x) || 'event',
-      ...(Number.isFinite(Number(x.confidence)) ? { confidence: Number(x.confidence) } : {}), ...(from(x) ? { from: from(x) } : {}), ...written(x) })
+      ...(Number.isFinite(Number(x.confidence)) ? { confidence: Number(x.confidence) } : {}), ...(from(x) ? { from: from(x) } : {}) })
   }
   const change = []
   for (const x of Array.isArray(o.change) ? o.change : []) {
@@ -258,7 +239,7 @@ export function opsFromModel(j, { keys = new Map(), refs = new Map(), min = DEFA
     if ('end' in x) c.end = isDay(x.end) ? x.end : null
     if (kind(x)) c.kind = kind(x)
     if (from(x)) c.from = from(x)
-    if (Object.keys(c).length > 1) change.push({ ...c, ...written(x) })
+    if (Object.keys(c).length > 1) change.push(c)
   }
   const remove = (Array.isArray(o.remove) ? o.remove : []).filter(sure).map((x) => ({ id: keys.get(String(x?.id || '').trim()) })).filter((x) => x.id)
   return { add, change, remove, work: o.work === true, none: o.none === true }
@@ -267,26 +248,6 @@ export function opsFromModel(j, { keys = new Map(), refs = new Map(), min = DEFA
 // ---------- pure: words for people ----------
 const one = (it, opts) => `${spanLabel(it, opts)} ${it.title}`
 const more = (n) => (n > 1 ? L(` 외 ${n - 1}개`, ` and ${n - 1} more`) : '')
-// 「12. 18.」 · "Dec 18" — a day without its weekday (the year when it is not this year's)
-function bareDay(day, { now = today(), en = isEn() } = {}) {
-  const [y, m, d] = day.split('-').map(Number)
-  const other = String(y) !== String(now).slice(0, 4)
-  return en ? `${MONTH[m - 1]} ${d}${other ? `, ${y}` : ''}` : `${other ? `${y}. ` : ''}${m}. ${d}.`
-}
-// The weekday the text wrote that the day does not have, said once at the end of the chip (2026-12-11 change weekday-from-date): the earliest
-// item this change added or moved with one — its first day's, else its last day's. 「 · 글에는 (목)으로 적혀 있었지만 12. 18.은 (금)이에요」
-export function weekdayNote(d, opts = {}) {
-  const items = sortItems([...(d?.added || []), ...(d?.changed || []).map((c) => c.after)].filter((it) => it?.said))
-  const it = items[0]
-  if (!it) return ''
-  const start = Number.isInteger(it.said.weekday)
-  const day = start ? it.date : it.end
-  const written = start ? it.said.weekday : it.said.endWeekday
-  if (!day || !Number.isInteger(written)) return ''
-  const en = opts.en ?? isEn()
-  const was = DC.nameOfIndex(written, en), is = DC.weekdayName(day, en)
-  return en ? ` · The text said (${was}), but ${bareDay(day, { ...opts, en })} is a (${is})` : ` · 글에는 (${was})${ro(was)} 적혀 있었지만 ${bareDay(day, { ...opts, en })}은 (${is})이에요`
-}
 // the chip's words: what the change did (fill: what was found)
 export function changeText(d, { kind = 'update', now = today() } = {}) {
   const o = { now }
@@ -299,15 +260,13 @@ export function changeText(d, { kind = 'update', now = today() } = {}) {
       : named ? `${clean(b.title, 40)} → ${clean(a.title, 40)} (${spanLabel(a, o)})` : `${clean(a.title, 60)} ${spanLabel(b, o)} → ${spanLabel(a, o)}`
     return L(`마일스톤을 고쳤어요: ${what}`, `Changed a milestone: ${what}`)
   }
-  // (what the AI read — a fill, an update, the person's words; never a panel change or an undo)
-  const note = ['fill', 'update', 'say'].includes(kind) ? weekdayNote(d, o) : ''
-  if (kind === 'fill') return d.added.length ? L(`마일스톤을 채웠어요: ${clean(one(sortItems(d.added)[0], o), 90)}${more(d.added.length)}`, `Filled in the milestones: ${clean(one(sortItems(d.added)[0], o), 90)}${more(d.added.length)}`) + note : ''
+  if (kind === 'fill') return d.added.length ? L(`마일스톤을 채웠어요: ${clean(one(sortItems(d.added)[0], o), 90)}${more(d.added.length)}`, `Filled in the milestones: ${clean(one(sortItems(d.added)[0], o), 90)}${more(d.added.length)}`) : ''
   if (d.changed.length && !d.added.length && !d.removed.length) {
     const c = d.changed[0]
     const what = c.before.date !== c.after.date || (c.before.end || '') !== (c.after.end || '') ? `${clean(c.after.title, 60)} ${spanLabel(c.before, o)} → ${spanLabel(c.after, o)}` : `${spanLabel(c.after, o)} ${clean(c.after.title, 60)}`
-    return L(`마일스톤을 옮겼어요: ${what}${more(d.changed.length)}`, `Moved a milestone: ${what}${more(d.changed.length)}`) + note
+    return L(`마일스톤을 옮겼어요: ${what}${more(d.changed.length)}`, `Moved a milestone: ${what}${more(d.changed.length)}`)
   }
-  if (d.added.length) return L(`마일스톤에 넣었어요: ${clean(one(d.added[0], o), 90)}${more(d.added.length + d.changed.length + d.removed.length)}`, `Added to the milestones: ${clean(one(d.added[0], o), 90)}${more(d.added.length + d.changed.length + d.removed.length)}`) + note
+  if (d.added.length) return L(`마일스톤에 넣었어요: ${clean(one(d.added[0], o), 90)}${more(d.added.length + d.changed.length + d.removed.length)}`, `Added to the milestones: ${clean(one(d.added[0], o), 90)}${more(d.added.length + d.changed.length + d.removed.length)}`)
   if (d.removed.length) return L(`마일스톤에서 뺐어요: ${clean(one(d.removed[0], o), 90)}${more(d.removed.length + d.changed.length)}`, `Took out of the milestones: ${clean(one(d.removed[0], o), 90)}${more(d.removed.length + d.changed.length)}`)
   return ''
 }

@@ -5,8 +5,8 @@
 //   WD-U-03 날짜를 읽는 모델의 입력에 달력: 약속 알림(그 사람의 시간대로 오늘 · 3주 목록 · 달 단위가 같은 날) · 메일 일정 · 대신 답 · 맡기기 의도 ·
 //           그 밖의 호출(원칙 · 시작 카드 · 메일 답장 · 단계 초안 · 문서 채우기 · 단계 화면 · 브라우저 작업)은 달력을 넣는다(소스)
 //   WD-U-04 스킬 weekday-calendar: 범위(-3 → 0 · 100 → 24 · 글자 → 기본값), turns false 면 에이전트 턴에 없음, 스킬을 못 읽으면 기본값
-//   WD-U-05 마일스톤의 「글에 적힌 요일」: 모델의 0~6 만 받고, 날짜와 다를 때만 남김 · 칩 끝 알림(조사 · 영어 · 가장 이른 항목 · 시작날 먼저) ·
-//           패널에서 날짜를 고치면 지움 · 이름만 고치면 그대로 · 되돌리기는 그대로 돌림 · 패널 · 되돌리기 칩에는 알림 없음 · 열린 줄의 글(화면)
+//   WD-U-05 마일스톤은 날짜의 요일만 보인다(12-12 PO 피드백 「기존 잘못된 요일을 작게 남길 필요없음」): 모델 답의 「적힌 요일」 칸은 받지 않고,
+//           저장 · 칩 · 열린 줄 어디에도 글의 틀린 요일을 남기지 않는다 · 예전에 저장된 said 도 읽을 때 버린다
 //   WD-U-06 글에서 날짜 · 요일을 찾는 정규식이 없다(dayCalendar · 마일스톤) · 프롬프트는 스킬 파일에 한국어 · 영어로
 //   cd server && node --test test/weekdayFromDate.test.js
 import test, { after } from 'node:test'
@@ -147,59 +147,28 @@ test('WD-U-04 스킬 weekday-calendar: 범위 · turns · 못 읽으면 기본�
   assert.ok(!bare.includes('따른다') && bare.includes('오늘: 2026-12-11(금)'))
 })
 
-test('WD-U-05 마일스톤의 「글에 적힌 요일」: 다를 때만 남기고, 칩 끝에서 알린다', () => {
-  // the model's numbers: an integer 0–6 only
-  assert.equal(DC.saidMismatch('2026-12-18', 4), 4)
-  assert.equal(DC.saidMismatch('2026-12-18', 5), null, '맞으면 없음')
-  for (const bad of [null, undefined, '', 7, -1, 4.5, 'thu', '목']) assert.equal(DC.saidMismatch('2026-12-18', bad), null, String(bad))
+test('WD-U-05 마일스톤은 날짜의 요일만 — 글의 틀린 요일은 받지도 남기지도 않는다', () => {
+  // the model's answer: a day read from 「12월 18일(목)부터 20일(토)」 (the date wins); a weekday field it may still send is not taken
   const j = { milestones: [{ title: '1차 교육', date: '2026-12-18', end: '2026-12-20', kind: 'event', confidence: 0.9, saidWeekday: 4, saidEndWeekday: 6 },
-    { title: '2차 교육', date: '2026-12-21', end: '2026-12-23', kind: 'event', confidence: 0.9, saidWeekday: '화', saidEndWeekday: 3 }] }
+    { title: '2차 교육', date: '2026-12-21', end: '2026-12-23', kind: 'event', confidence: 0.9 }] }
   const ops = M.opsFromModel(j)
-  assert.deepEqual([ops.add[0].saidWeekday, ops.add[0].saidEndWeekday], [4, 6])
-  assert.equal(ops.add[1].saidWeekday, undefined, '숫자가 아니면 버림')
-  assert.equal(ops.add[1].saidEndWeekday, 3)
+  assert.ok(ops.add.every((x) => !('saidWeekday' in x) && !('saidEndWeekday' in x)), '적힌 요일 칸은 받지 않는다')
   const list = M.applyOps(M.emptyList(), ops)
-  const one = list.items.find((x) => x.title === '1차 교육'), two = list.items.find((x) => x.title === '2차 교육')
-  assert.deepEqual(one.said, { weekday: 4, endWeekday: 6 }, '시작날 · 끝날 모두 어긋남')
-  assert.equal(two.said, undefined, '23일은 수요일 — 맞으면 남기지 않음')
-  // the chip: the earliest item with one, its first day first
+  assert.ok(list.items.every((x) => !('said' in x)), '항목에 남기지 않는다')
+  // the chip and the panel: the dates with their own weekdays, nothing about the text's
   const d = M.diff(null, list)
-  const fill = withLang('ko', () => M.changeText(d, { kind: 'fill', now: '2026-12-11' }))
-  assert.equal(fill, '마일스톤을 채웠어요: 12. 18.(금) ~ 12. 20.(일) 1차 교육 외 1개 · 글에는 (목)으로 적혀 있었지만 12. 18.은 (금)이에요')
-  const en = withLang('en', () => M.changeText(d, { kind: 'fill', now: '2026-12-11' }))
-  assert.ok(en.endsWith(' · The text said (Thu), but Dec 18 is a (Fri)'), en)
-  // only the last day off: that one, 로 after a vowel
-  const endOnly = M.applyOps(M.emptyList(), { add: [{ title: '2차', date: '2026-12-21', end: '2026-12-23', saidWeekday: 1, saidEndWeekday: 4 }] })
-  assert.ok(withLang('ko', () => M.changeText(M.diff(null, endOnly), { kind: 'update', now: '2026-12-11' })).endsWith(' · 글에는 (목)으로 적혀 있었지만 12. 23.은 (수)이에요'))
-  const tue = M.applyOps(M.emptyList(), { add: [{ title: '2차', date: '2026-12-21', saidWeekday: 2 }] })
-  assert.equal(withLang('ko', () => M.changeText(M.diff(null, tue), { kind: 'say', now: '2026-12-11' })), '마일스톤에 넣었어요: 12. 21.(월) 2차 · 글에는 (화)로 적혀 있었지만 12. 21.은 (월)이에요')
-  // a year that is not this one
-  const far = M.applyOps(M.emptyList(), { add: [{ title: '오픈', date: '2027-03-18', saidWeekday: 3 }] })
-  assert.ok(withLang('ko', () => M.changeText(M.diff(null, far), { kind: 'update', now: '2026-12-11' })).endsWith('글에는 (수)로 적혀 있었지만 2027. 3. 18.은 (목)이에요'))
-  // no note on the panel's own changes, removals or undos
-  assert.ok(!withLang('ko', () => M.changeText(d, { kind: 'add', now: '2026-12-11' })).includes('글에는'))
-  // the panel: days moved — gone; only the name — kept
-  const renamed = M.applyOps(list, { change: [{ id: one.id, title: '1차 바이브 교육', date: one.date, end: one.end }] }, { person: true })
-  assert.deepEqual(renamed.items.find((x) => x.id === one.id).said, { weekday: 4, endWeekday: 6 }, '이름만 고치면 그대로')
-  const moved = M.applyOps(list, { change: [{ id: one.id, date: '2026-12-19', end: '2026-12-20' }] }, { person: true })
-  const mv = moved.items.find((x) => x.id === one.id)
-  assert.equal(mv.said, undefined, '패널에서 날짜를 고치면 지움')
-  const md = M.diff(list, moved)
-  assert.ok(!withLang('ko', () => M.changeText(md, { kind: 'edit', now: '2026-12-11' })).includes('글에는'), '고친 칩에는 없음')
-  // the model moves it with a new source's weekday
-  const remodel = M.applyOps(list, { change: [{ id: one.id, date: '2026-12-25', end: null, saidWeekday: 4 }] })
-  assert.deepEqual(remodel.items.find((x) => x.id === one.id).said, { weekday: 4 })
-  // undo: the item as it was, its written weekday too
-  const back = M.undoOn(moved, M.changeOf(md, { kind: 'edit', by: 'person' }))
-  assert.deepEqual(back.items.find((x) => x.id === one.id).said, { weekday: 4, endWeekday: 6 })
-  // kept through the stored list (normalize) and shown on the opened row (the screen)
-  const stored = M.normalize(JSON.parse(JSON.stringify(list)))
-  assert.deepEqual(stored.items.find((x) => x.title === '1차 교육').said, { weekday: 4, endWeekday: 6 })
-  assert.deepEqual(M.normalize({ items: [{ title: 'x', date: '2026-12-18', said: { weekday: 5 } }] }).items[0].said, undefined, '맞는 요일은 저장해도 남지 않음')
-  assert.equal(UI.saidNote(one, { today: '2026-12-11' }), '글에는 (목)으로 적혀 있었어요 — 12. 18.은 (금)')
-  assert.equal(UI.saidNote({ date: '2026-12-21', said: { weekday: 2 } }, { today: '2026-12-11' }), '글에는 (화)로 적혀 있었어요 — 12. 21.은 (월)')
-  assert.equal(UI.saidNote({ date: '2026-12-18', end: '2026-12-20', said: { endWeekday: 6 } }, { today: '2026-12-11', en: true }), 'The text said (Sat) — Dec 20 is a (Sun)')
-  assert.equal(UI.saidNote({ date: '2026-12-18' }), '')
+  assert.equal(withLang('ko', () => M.changeText(d, { kind: 'fill', now: '2026-12-11' })), '마일스톤을 채웠어요: 12. 18.(금) ~ 12. 20.(일) 1차 교육 외 1개')
+  assert.equal(withLang('en', () => M.changeText(d, { kind: 'fill', now: '2026-12-11' })), 'Filled in the milestones: Dec 18 (Fri) ~ Dec 20 (Sun) 1차 교육 and 1 more')
+  const said = M.applyOps(M.emptyList(), { add: [{ title: '2차', date: '2026-12-21', saidWeekday: 2 }] })
+  assert.equal(withLang('ko', () => M.changeText(M.diff(null, said), { kind: 'say', now: '2026-12-11' })), '마일스톤에 넣었어요: 12. 21.(월) 2차')
+  for (const kind of ['fill', 'update', 'say', 'add', 'edit']) assert.ok(!withLang('ko', () => M.changeText(d, { kind, now: '2026-12-11' })).includes('적혀'), kind)
+  // a list stored with one (before 12-12) loses it when read
+  assert.deepEqual(M.normalize({ items: [{ title: 'x', date: '2026-12-18', said: { weekday: 4 } }] }).items[0].said, undefined)
+  assert.equal(UI.dayLabel('2026-12-21', { today: '2026-12-11' }), '12. 21.(월)')
+  assert.equal(typeof UI.saidNote, 'undefined', '화면에 「글에는 …」 글이 없다')
+  assert.equal(typeof DC.saidMismatch, 'undefined')
+  const vue = fs.readFileSync(new URL('../../src/components/ProjectMilestones.vue', import.meta.url), 'utf8')
+  assert.ok(!vue.includes('milestone-said') && !vue.includes('적혀 있었'), '열린 줄에 글의 요일이 없다')
 })
 
 test('WD-U-06 글에서 날짜 · 요일을 찾는 정규식이 없고, 프롬프트는 스킬 파일에 한국어 · 영어로', () => {
@@ -213,7 +182,13 @@ test('WD-U-06 글에서 날짜 · 요일을 찾는 정규식이 없고, 프롬�
   for (const p of ['turn', 'turn-en', 'read', 'read-en']) assert.ok(fs.readFileSync(new URL(`prompts/${p}.md`, dir), 'utf8').trim().length > 40, p)
   for (const p of ['fill', 'fill-en', 'update', 'update-en', 'say', 'say-en']) {
     const t = fs.readFileSync(new URL(`../../skills/project-milestones/prompts/${p}.md`, import.meta.url), 'utf8')
-    assert.ok(t.includes('saidWeekday') && t.includes('saidEndWeekday'), `${p}: 적힌 요일 칸`)
+    assert.ok(!t.includes('saidWeekday') && !t.includes('saidEndWeekday'), `${p}: 적힌 요일 칸이 없다`)
+    assert.ok(t.includes('날짜(몇 월 며칠)를 따른다') || t.includes('follow the date (month and day)'), `${p}: 날짜를 따른다`)
+  }
+  // the plans' notes and the mail event's description do not carry the text's wrong weekday either
+  for (const f of ['agenda-reminders/prompts/read-plans.md', 'mail-card-actions/prompts/read-event.md']) {
+    const t = fs.readFileSync(new URL(`../../skills/${f}`, import.meta.url), 'utf8')
+    assert.ok(t.includes('날짜(몇 월 며칠)를 따릅니다') && !t.includes('적혀 있었어요'), f)
   }
   assert.equal(JSON.parse(fs.readFileSync(new URL('../../skills/project-milestones/rules.json', import.meta.url), 'utf8')).calendarMonths, 12)
 })

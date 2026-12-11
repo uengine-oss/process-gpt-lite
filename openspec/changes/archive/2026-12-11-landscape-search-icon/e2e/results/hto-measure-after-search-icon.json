@@ -1,0 +1,4448 @@
+[
+ {
+  "w": 760,
+  "lang": "ko",
+  "narrow": true,
+  "pill": {
+   "l": 72,
+   "r": 688,
+   "t": 10,
+   "b": 58,
+   "sw": 616,
+   "cw": 616,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "home",
+    "label": "홈",
+    "l": 74,
+    "r": 118.96875,
+    "vl": 74,
+    "vr": 118.96875,
+    "font": 15,
+    "hits": [
+     "tab:home",
+     "tab:home",
+     "tab:home"
+    ]
+   },
+   {
+    "id": "chat",
+    "label": "채팅",
+    "l": 118.96875,
+    "r": 176.90625,
+    "vl": 118.96875,
+    "vr": 176.90625,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "프로젝트",
+    "l": 176.90625,
+    "r": 260.765625,
+    "vl": 176.90625,
+    "vr": 260.765625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "팀",
+    "l": 260.765625,
+    "r": 305.734375,
+    "vl": 260.765625,
+    "vr": 305.734375,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "지식",
+    "l": 305.734375,
+    "r": 363.671875,
+    "vl": 305.734375,
+    "vr": 363.671875,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "프로세스",
+    "l": 363.671875,
+    "r": 447.53125,
+    "vl": 363.671875,
+    "vr": 447.53125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 696,
+    "r": 744,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 768,
+  "lang": "ko",
+  "narrow": false,
+  "pill": {
+   "l": 159.53125,
+   "r": 532.09375,
+   "t": 10,
+   "b": 58,
+   "sw": 373,
+   "cw": 373,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "채팅",
+    "l": 161.53125,
+    "r": 227.46875,
+    "vl": 161.53125,
+    "vr": 227.46875,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "프로젝트",
+    "l": 227.46875,
+    "r": 319.328125,
+    "vl": 227.46875,
+    "vr": 319.328125,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "팀",
+    "l": 319.328125,
+    "r": 372.296875,
+    "vl": 319.328125,
+    "vr": 372.296875,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "지식",
+    "l": 372.296875,
+    "r": 438.234375,
+    "vl": 372.296875,
+    "vr": 438.234375,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "프로세스",
+    "l": 438.234375,
+    "r": 530.09375,
+    "vl": 438.234375,
+    "vr": 530.09375,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 540.09375,
+    "r": 636,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 646,
+    "r": 694,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 704,
+    "r": 752,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 780,
+  "lang": "ko",
+  "narrow": false,
+  "pill": {
+   "l": 171.53125,
+   "r": 544.09375,
+   "t": 10,
+   "b": 58,
+   "sw": 373,
+   "cw": 373,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "채팅",
+    "l": 173.53125,
+    "r": 239.46875,
+    "vl": 173.53125,
+    "vr": 239.46875,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "프로젝트",
+    "l": 239.46875,
+    "r": 331.328125,
+    "vl": 239.46875,
+    "vr": 331.328125,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "팀",
+    "l": 331.328125,
+    "r": 384.296875,
+    "vl": 331.328125,
+    "vr": 384.296875,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "지식",
+    "l": 384.296875,
+    "r": 450.234375,
+    "vl": 384.296875,
+    "vr": 450.234375,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "프로세스",
+    "l": 450.234375,
+    "r": 542.09375,
+    "vl": 450.234375,
+    "vr": 542.09375,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 552.09375,
+    "r": 648,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 658,
+    "r": 706,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 716,
+    "r": 764,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 800,
+  "lang": "ko",
+  "narrow": false,
+  "pill": {
+   "l": 191.53125,
+   "r": 564.09375,
+   "t": 10,
+   "b": 58,
+   "sw": 373,
+   "cw": 373,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "채팅",
+    "l": 193.53125,
+    "r": 259.46875,
+    "vl": 193.53125,
+    "vr": 259.46875,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "프로젝트",
+    "l": 259.46875,
+    "r": 351.328125,
+    "vl": 259.46875,
+    "vr": 351.328125,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "팀",
+    "l": 351.328125,
+    "r": 404.296875,
+    "vl": 351.328125,
+    "vr": 404.296875,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "지식",
+    "l": 404.296875,
+    "r": 470.234375,
+    "vl": 404.296875,
+    "vr": 470.234375,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "프로세스",
+    "l": 470.234375,
+    "r": 562.09375,
+    "vl": 470.234375,
+    "vr": 562.09375,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 572.09375,
+    "r": 668,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 678,
+    "r": 726,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 736,
+    "r": 784,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 820,
+  "lang": "ko",
+  "narrow": false,
+  "pill": {
+   "l": 211.53125,
+   "r": 584.09375,
+   "t": 10,
+   "b": 58,
+   "sw": 373,
+   "cw": 373,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "채팅",
+    "l": 213.53125,
+    "r": 279.46875,
+    "vl": 213.53125,
+    "vr": 279.46875,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "프로젝트",
+    "l": 279.46875,
+    "r": 371.328125,
+    "vl": 279.46875,
+    "vr": 371.328125,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "팀",
+    "l": 371.328125,
+    "r": 424.296875,
+    "vl": 371.328125,
+    "vr": 424.296875,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "지식",
+    "l": 424.296875,
+    "r": 490.234375,
+    "vl": 424.296875,
+    "vr": 490.234375,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "프로세스",
+    "l": 490.234375,
+    "r": 582.09375,
+    "vl": 490.234375,
+    "vr": 582.09375,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 592.09375,
+    "r": 688,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 698,
+    "r": 746,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 756,
+    "r": 804,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 840,
+  "lang": "ko",
+  "narrow": false,
+  "pill": {
+   "l": 231.53125,
+   "r": 604.09375,
+   "t": 10,
+   "b": 58,
+   "sw": 373,
+   "cw": 373,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "채팅",
+    "l": 233.53125,
+    "r": 299.46875,
+    "vl": 233.53125,
+    "vr": 299.46875,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "프로젝트",
+    "l": 299.46875,
+    "r": 391.328125,
+    "vl": 299.46875,
+    "vr": 391.328125,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "팀",
+    "l": 391.328125,
+    "r": 444.296875,
+    "vl": 391.328125,
+    "vr": 444.296875,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "지식",
+    "l": 444.296875,
+    "r": 510.234375,
+    "vl": 444.296875,
+    "vr": 510.234375,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "프로세스",
+    "l": 510.234375,
+    "r": 602.09375,
+    "vl": 510.234375,
+    "vr": 602.09375,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 612.09375,
+    "r": 708,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 718,
+    "r": 766,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 776,
+    "r": 824,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 860,
+  "lang": "ko",
+  "narrow": false,
+  "pill": {
+   "l": 243.71875,
+   "r": 616.28125,
+   "t": 10,
+   "b": 58,
+   "sw": 373,
+   "cw": 373,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "채팅",
+    "l": 245.71875,
+    "r": 311.65625,
+    "vl": 245.71875,
+    "vr": 311.65625,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "프로젝트",
+    "l": 311.65625,
+    "r": 403.515625,
+    "vl": 311.65625,
+    "vr": 403.515625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "팀",
+    "l": 403.515625,
+    "r": 456.484375,
+    "vl": 403.515625,
+    "vr": 456.484375,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "지식",
+    "l": 456.484375,
+    "r": 522.421875,
+    "vl": 456.484375,
+    "vr": 522.421875,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "프로세스",
+    "l": 522.421875,
+    "r": 614.28125,
+    "vl": 522.421875,
+    "vr": 614.28125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 632.09375,
+    "r": 728,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 738,
+    "r": 786,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 796,
+    "r": 844,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 880,
+  "lang": "ko",
+  "narrow": false,
+  "pill": {
+   "l": 253.71875,
+   "r": 626.28125,
+   "t": 10,
+   "b": 58,
+   "sw": 373,
+   "cw": 373,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "채팅",
+    "l": 255.71875,
+    "r": 321.65625,
+    "vl": 255.71875,
+    "vr": 321.65625,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "프로젝트",
+    "l": 321.65625,
+    "r": 413.515625,
+    "vl": 321.65625,
+    "vr": 413.515625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "팀",
+    "l": 413.515625,
+    "r": 466.484375,
+    "vl": 413.515625,
+    "vr": 466.484375,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "지식",
+    "l": 466.484375,
+    "r": 532.421875,
+    "vl": 466.484375,
+    "vr": 532.421875,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "프로세스",
+    "l": 532.421875,
+    "r": 624.28125,
+    "vl": 532.421875,
+    "vr": 624.28125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 652.09375,
+    "r": 748,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 758,
+    "r": 806,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 816,
+    "r": 864,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 900,
+  "lang": "ko",
+  "narrow": false,
+  "pill": {
+   "l": 263.71875,
+   "r": 636.28125,
+   "t": 10,
+   "b": 58,
+   "sw": 373,
+   "cw": 373,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "채팅",
+    "l": 265.71875,
+    "r": 331.65625,
+    "vl": 265.71875,
+    "vr": 331.65625,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "프로젝트",
+    "l": 331.65625,
+    "r": 423.515625,
+    "vl": 331.65625,
+    "vr": 423.515625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "팀",
+    "l": 423.515625,
+    "r": 476.484375,
+    "vl": 423.515625,
+    "vr": 476.484375,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "지식",
+    "l": 476.484375,
+    "r": 542.421875,
+    "vl": 476.484375,
+    "vr": 542.421875,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "프로세스",
+    "l": 542.421875,
+    "r": 634.28125,
+    "vl": 542.421875,
+    "vr": 634.28125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 672.09375,
+    "r": 768,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 778,
+    "r": 826,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 836,
+    "r": 884,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 920,
+  "lang": "ko",
+  "narrow": false,
+  "pill": {
+   "l": 273.71875,
+   "r": 646.28125,
+   "t": 10,
+   "b": 58,
+   "sw": 373,
+   "cw": 373,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "채팅",
+    "l": 275.71875,
+    "r": 341.65625,
+    "vl": 275.71875,
+    "vr": 341.65625,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "프로젝트",
+    "l": 341.65625,
+    "r": 433.515625,
+    "vl": 341.65625,
+    "vr": 433.515625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "팀",
+    "l": 433.515625,
+    "r": 486.484375,
+    "vl": 433.515625,
+    "vr": 486.484375,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "지식",
+    "l": 486.484375,
+    "r": 552.421875,
+    "vl": 486.484375,
+    "vr": 552.421875,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "프로세스",
+    "l": 552.421875,
+    "r": 644.28125,
+    "vl": 552.421875,
+    "vr": 644.28125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 692.09375,
+    "r": 788,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 798,
+    "r": 846,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 856,
+    "r": 904,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 940,
+  "lang": "ko",
+  "narrow": false,
+  "pill": {
+   "l": 283.71875,
+   "r": 656.28125,
+   "t": 10,
+   "b": 58,
+   "sw": 373,
+   "cw": 373,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "채팅",
+    "l": 285.71875,
+    "r": 351.65625,
+    "vl": 285.71875,
+    "vr": 351.65625,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "프로젝트",
+    "l": 351.65625,
+    "r": 443.515625,
+    "vl": 351.65625,
+    "vr": 443.515625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "팀",
+    "l": 443.515625,
+    "r": 496.484375,
+    "vl": 443.515625,
+    "vr": 496.484375,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "지식",
+    "l": 496.484375,
+    "r": 562.421875,
+    "vl": 496.484375,
+    "vr": 562.421875,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "프로세스",
+    "l": 562.421875,
+    "r": 654.28125,
+    "vl": 562.421875,
+    "vr": 654.28125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 712.09375,
+    "r": 808,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 818,
+    "r": 866,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 876,
+    "r": 924,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 960,
+  "lang": "ko",
+  "narrow": false,
+  "pill": {
+   "l": 293.71875,
+   "r": 666.28125,
+   "t": 10,
+   "b": 58,
+   "sw": 373,
+   "cw": 373,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "채팅",
+    "l": 295.71875,
+    "r": 361.65625,
+    "vl": 295.71875,
+    "vr": 361.65625,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "프로젝트",
+    "l": 361.65625,
+    "r": 453.515625,
+    "vl": 361.65625,
+    "vr": 453.515625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "팀",
+    "l": 453.515625,
+    "r": 506.484375,
+    "vl": 453.515625,
+    "vr": 506.484375,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "지식",
+    "l": 506.484375,
+    "r": 572.421875,
+    "vl": 506.484375,
+    "vr": 572.421875,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "프로세스",
+    "l": 572.421875,
+    "r": 664.28125,
+    "vl": 572.421875,
+    "vr": 664.28125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 732.09375,
+    "r": 828,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 838,
+    "r": 886,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 896,
+    "r": 944,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 980,
+  "lang": "ko",
+  "narrow": false,
+  "pill": {
+   "l": 303.71875,
+   "r": 676.28125,
+   "t": 10,
+   "b": 58,
+   "sw": 373,
+   "cw": 373,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "채팅",
+    "l": 305.71875,
+    "r": 371.65625,
+    "vl": 305.71875,
+    "vr": 371.65625,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "프로젝트",
+    "l": 371.65625,
+    "r": 463.515625,
+    "vl": 371.65625,
+    "vr": 463.515625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "팀",
+    "l": 463.515625,
+    "r": 516.484375,
+    "vl": 463.515625,
+    "vr": 516.484375,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "지식",
+    "l": 516.484375,
+    "r": 582.421875,
+    "vl": 516.484375,
+    "vr": 582.421875,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "프로세스",
+    "l": 582.421875,
+    "r": 674.28125,
+    "vl": 582.421875,
+    "vr": 674.28125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 752.09375,
+    "r": 848,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 858,
+    "r": 906,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 916,
+    "r": 964,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 1000,
+  "lang": "ko",
+  "narrow": false,
+  "pill": {
+   "l": 313.71875,
+   "r": 686.28125,
+   "t": 10,
+   "b": 58,
+   "sw": 373,
+   "cw": 373,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "채팅",
+    "l": 315.71875,
+    "r": 381.65625,
+    "vl": 315.71875,
+    "vr": 381.65625,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "프로젝트",
+    "l": 381.65625,
+    "r": 473.515625,
+    "vl": 381.65625,
+    "vr": 473.515625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "팀",
+    "l": 473.515625,
+    "r": 526.484375,
+    "vl": 473.515625,
+    "vr": 526.484375,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "지식",
+    "l": 526.484375,
+    "r": 592.421875,
+    "vl": 526.484375,
+    "vr": 592.421875,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "프로세스",
+    "l": 592.421875,
+    "r": 684.28125,
+    "vl": 592.421875,
+    "vr": 684.28125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 772.09375,
+    "r": 868,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 878,
+    "r": 926,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 936,
+    "r": 984,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 1020,
+  "lang": "ko",
+  "narrow": false,
+  "pill": {
+   "l": 323.71875,
+   "r": 696.28125,
+   "t": 10,
+   "b": 58,
+   "sw": 373,
+   "cw": 373,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "채팅",
+    "l": 325.71875,
+    "r": 391.65625,
+    "vl": 325.71875,
+    "vr": 391.65625,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "프로젝트",
+    "l": 391.65625,
+    "r": 483.515625,
+    "vl": 391.65625,
+    "vr": 483.515625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "팀",
+    "l": 483.515625,
+    "r": 536.484375,
+    "vl": 483.515625,
+    "vr": 536.484375,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "지식",
+    "l": 536.484375,
+    "r": 602.421875,
+    "vl": 536.484375,
+    "vr": 602.421875,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "프로세스",
+    "l": 602.421875,
+    "r": 694.28125,
+    "vl": 602.421875,
+    "vr": 694.28125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 792.09375,
+    "r": 888,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 898,
+    "r": 946,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 956,
+    "r": 1004,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 1040,
+  "lang": "ko",
+  "narrow": false,
+  "pill": {
+   "l": 333.71875,
+   "r": 706.28125,
+   "t": 10,
+   "b": 58,
+   "sw": 373,
+   "cw": 373,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "채팅",
+    "l": 335.71875,
+    "r": 401.65625,
+    "vl": 335.71875,
+    "vr": 401.65625,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "프로젝트",
+    "l": 401.65625,
+    "r": 493.515625,
+    "vl": 401.65625,
+    "vr": 493.515625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "팀",
+    "l": 493.515625,
+    "r": 546.484375,
+    "vl": 493.515625,
+    "vr": 546.484375,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "지식",
+    "l": 546.484375,
+    "r": 612.421875,
+    "vl": 546.484375,
+    "vr": 612.421875,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "프로세스",
+    "l": 612.421875,
+    "r": 704.28125,
+    "vl": 612.421875,
+    "vr": 704.28125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 812.09375,
+    "r": 908,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 918,
+    "r": 966,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 976,
+    "r": 1024,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 1060,
+  "lang": "ko",
+  "narrow": false,
+  "pill": {
+   "l": 343.71875,
+   "r": 716.28125,
+   "t": 10,
+   "b": 58,
+   "sw": 373,
+   "cw": 373,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "채팅",
+    "l": 345.71875,
+    "r": 411.65625,
+    "vl": 345.71875,
+    "vr": 411.65625,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "프로젝트",
+    "l": 411.65625,
+    "r": 503.515625,
+    "vl": 411.65625,
+    "vr": 503.515625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "팀",
+    "l": 503.515625,
+    "r": 556.484375,
+    "vl": 503.515625,
+    "vr": 556.484375,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "지식",
+    "l": 556.484375,
+    "r": 622.421875,
+    "vl": 556.484375,
+    "vr": 622.421875,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "프로세스",
+    "l": 622.421875,
+    "r": 714.28125,
+    "vl": 622.421875,
+    "vr": 714.28125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 832.09375,
+    "r": 928,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 938,
+    "r": 986,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 996,
+    "r": 1044,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 1080,
+  "lang": "ko",
+  "narrow": false,
+  "pill": {
+   "l": 353.71875,
+   "r": 726.28125,
+   "t": 10,
+   "b": 58,
+   "sw": 373,
+   "cw": 373,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "채팅",
+    "l": 355.71875,
+    "r": 421.65625,
+    "vl": 355.71875,
+    "vr": 421.65625,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "프로젝트",
+    "l": 421.65625,
+    "r": 513.515625,
+    "vl": 421.65625,
+    "vr": 513.515625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "팀",
+    "l": 513.515625,
+    "r": 566.484375,
+    "vl": 513.515625,
+    "vr": 566.484375,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "지식",
+    "l": 566.484375,
+    "r": 632.421875,
+    "vl": 566.484375,
+    "vr": 632.421875,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "프로세스",
+    "l": 632.421875,
+    "r": 724.28125,
+    "vl": 632.421875,
+    "vr": 724.28125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 852.09375,
+    "r": 948,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 958,
+    "r": 1006,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 1016,
+    "r": 1064,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 1100,
+  "lang": "ko",
+  "narrow": false,
+  "pill": {
+   "l": 363.71875,
+   "r": 736.28125,
+   "t": 10,
+   "b": 58,
+   "sw": 373,
+   "cw": 373,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "채팅",
+    "l": 365.71875,
+    "r": 431.65625,
+    "vl": 365.71875,
+    "vr": 431.65625,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "프로젝트",
+    "l": 431.65625,
+    "r": 523.515625,
+    "vl": 431.65625,
+    "vr": 523.515625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "팀",
+    "l": 523.515625,
+    "r": 576.484375,
+    "vl": 523.515625,
+    "vr": 576.484375,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "지식",
+    "l": 576.484375,
+    "r": 642.421875,
+    "vl": 576.484375,
+    "vr": 642.421875,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "프로세스",
+    "l": 642.421875,
+    "r": 734.28125,
+    "vl": 642.421875,
+    "vr": 734.28125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 872.09375,
+    "r": 968,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 978,
+    "r": 1026,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 1036,
+    "r": 1084,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 760,
+  "lang": "en",
+  "narrow": true,
+  "pill": {
+   "l": 72,
+   "r": 688,
+   "t": 10,
+   "b": 58,
+   "sw": 616,
+   "cw": 616,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "home",
+    "label": "Home",
+    "l": 74,
+    "r": 129.03125,
+    "vl": 74,
+    "vr": 129.03125,
+    "font": 13,
+    "hits": [
+     "tab:home",
+     "tab:home",
+     "tab:home"
+    ]
+   },
+   {
+    "id": "chat",
+    "label": "Chat",
+    "l": 129.03125,
+    "r": 177.265625,
+    "vl": 129.03125,
+    "vr": 177.265625,
+    "font": 13,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "Projects",
+    "l": 177.265625,
+    "r": 245.5625,
+    "vl": 177.265625,
+    "vr": 245.5625,
+    "font": 13,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "Team",
+    "l": 245.5625,
+    "r": 298.03125,
+    "vl": 245.5625,
+    "vr": 298.03125,
+    "font": 13,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "Knowledge",
+    "l": 298.03125,
+    "r": 384.234375,
+    "vl": 298.03125,
+    "vr": 384.234375,
+    "font": 13,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "Processes",
+    "l": 384.234375,
+    "r": 465.640625,
+    "vl": 384.234375,
+    "vr": 465.640625,
+    "font": 13,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 696,
+    "r": 744,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 768,
+  "lang": "en",
+  "narrow": false,
+  "pill": {
+   "l": 72,
+   "r": 501.3125,
+   "t": 10,
+   "b": 58,
+   "sw": 477,
+   "cw": 429,
+   "scroll": true
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "Chat",
+    "l": 74,
+    "r": 146.578125,
+    "vl": 74,
+    "vr": 146.578125,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "Projects",
+    "l": 146.578125,
+    "r": 242.3125,
+    "vl": 146.578125,
+    "vr": 242.3125,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "Team",
+    "l": 242.3125,
+    "r": 319.765625,
+    "vl": 242.3125,
+    "vr": 319.765625,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "Knowledge",
+    "l": 319.765625,
+    "r": 436.15625,
+    "vl": 319.765625,
+    "vr": 436.15625,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "Processes",
+    "l": 436.15625,
+    "r": 547.015625,
+    "vl": 436.15625,
+    "vr": 501.3125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 509.3125,
+    "r": 636,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 646,
+    "r": 694,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 704,
+    "r": 752,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 780,
+  "lang": "en",
+  "narrow": false,
+  "pill": {
+   "l": 72,
+   "r": 513.3125,
+   "t": 10,
+   "b": 58,
+   "sw": 477,
+   "cw": 441,
+   "scroll": true
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "Chat",
+    "l": 74,
+    "r": 146.578125,
+    "vl": 74,
+    "vr": 146.578125,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "Projects",
+    "l": 146.578125,
+    "r": 242.3125,
+    "vl": 146.578125,
+    "vr": 242.3125,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "Team",
+    "l": 242.3125,
+    "r": 319.765625,
+    "vl": 242.3125,
+    "vr": 319.765625,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "Knowledge",
+    "l": 319.765625,
+    "r": 436.15625,
+    "vl": 319.765625,
+    "vr": 436.15625,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "Processes",
+    "l": 436.15625,
+    "r": 547.015625,
+    "vl": 436.15625,
+    "vr": 513.3125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 521.3125,
+    "r": 648,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 658,
+    "r": 706,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 716,
+    "r": 764,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 800,
+  "lang": "en",
+  "narrow": false,
+  "pill": {
+   "l": 72,
+   "r": 533.3125,
+   "t": 10,
+   "b": 58,
+   "sw": 477,
+   "cw": 461,
+   "scroll": true
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "Chat",
+    "l": 74,
+    "r": 146.578125,
+    "vl": 74,
+    "vr": 146.578125,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "Projects",
+    "l": 146.578125,
+    "r": 242.3125,
+    "vl": 146.578125,
+    "vr": 242.3125,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "Team",
+    "l": 242.3125,
+    "r": 319.765625,
+    "vl": 242.3125,
+    "vr": 319.765625,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "Knowledge",
+    "l": 319.765625,
+    "r": 436.15625,
+    "vl": 319.765625,
+    "vr": 436.15625,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "Processes",
+    "l": 436.15625,
+    "r": 547.015625,
+    "vl": 436.15625,
+    "vr": 533.3125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 541.3125,
+    "r": 668,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 678,
+    "r": 726,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 736,
+    "r": 784,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 820,
+  "lang": "en",
+  "narrow": false,
+  "pill": {
+   "l": 76.2890625,
+   "r": 553.3046875,
+   "t": 10,
+   "b": 58,
+   "sw": 477,
+   "cw": 477,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "Chat",
+    "l": 78.2890625,
+    "r": 150.8671875,
+    "vl": 78.2890625,
+    "vr": 150.8671875,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "Projects",
+    "l": 150.8671875,
+    "r": 246.6015625,
+    "vl": 150.8671875,
+    "vr": 246.6015625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "Team",
+    "l": 246.6015625,
+    "r": 324.0546875,
+    "vl": 246.6015625,
+    "vr": 324.0546875,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "Knowledge",
+    "l": 324.0546875,
+    "r": 440.4453125,
+    "vl": 324.0546875,
+    "vr": 440.4453125,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "Processes",
+    "l": 440.4453125,
+    "r": 551.3046875,
+    "vl": 440.4453125,
+    "vr": 551.3046875,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 561.3125,
+    "r": 688,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 698,
+    "r": 746,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 756,
+    "r": 804,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 840,
+  "lang": "en",
+  "narrow": false,
+  "pill": {
+   "l": 96.2890625,
+   "r": 573.3046875,
+   "t": 10,
+   "b": 58,
+   "sw": 477,
+   "cw": 477,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "Chat",
+    "l": 98.2890625,
+    "r": 170.8671875,
+    "vl": 98.2890625,
+    "vr": 170.8671875,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "Projects",
+    "l": 170.8671875,
+    "r": 266.6015625,
+    "vl": 170.8671875,
+    "vr": 266.6015625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "Team",
+    "l": 266.6015625,
+    "r": 344.0546875,
+    "vl": 266.6015625,
+    "vr": 344.0546875,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "Knowledge",
+    "l": 344.0546875,
+    "r": 460.4453125,
+    "vl": 344.0546875,
+    "vr": 460.4453125,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "Processes",
+    "l": 460.4453125,
+    "r": 571.3046875,
+    "vl": 460.4453125,
+    "vr": 571.3046875,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 581.3125,
+    "r": 708,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 718,
+    "r": 766,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 776,
+    "r": 824,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 860,
+  "lang": "en",
+  "narrow": false,
+  "pill": {
+   "l": 116.2890625,
+   "r": 593.3046875,
+   "t": 10,
+   "b": 58,
+   "sw": 477,
+   "cw": 477,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "Chat",
+    "l": 118.2890625,
+    "r": 190.8671875,
+    "vl": 118.2890625,
+    "vr": 190.8671875,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "Projects",
+    "l": 190.8671875,
+    "r": 286.6015625,
+    "vl": 190.8671875,
+    "vr": 286.6015625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "Team",
+    "l": 286.6015625,
+    "r": 364.0546875,
+    "vl": 286.6015625,
+    "vr": 364.0546875,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "Knowledge",
+    "l": 364.0546875,
+    "r": 480.4453125,
+    "vl": 364.0546875,
+    "vr": 480.4453125,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "Processes",
+    "l": 480.4453125,
+    "r": 591.3046875,
+    "vl": 480.4453125,
+    "vr": 591.3046875,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 601.3125,
+    "r": 728,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 738,
+    "r": 786,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 796,
+    "r": 844,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 880,
+  "lang": "en",
+  "narrow": false,
+  "pill": {
+   "l": 136.2890625,
+   "r": 613.3046875,
+   "t": 10,
+   "b": 58,
+   "sw": 477,
+   "cw": 477,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "Chat",
+    "l": 138.2890625,
+    "r": 210.8671875,
+    "vl": 138.2890625,
+    "vr": 210.8671875,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "Projects",
+    "l": 210.8671875,
+    "r": 306.6015625,
+    "vl": 210.8671875,
+    "vr": 306.6015625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "Team",
+    "l": 306.6015625,
+    "r": 384.0546875,
+    "vl": 306.6015625,
+    "vr": 384.0546875,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "Knowledge",
+    "l": 384.0546875,
+    "r": 500.4453125,
+    "vl": 384.0546875,
+    "vr": 500.4453125,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "Processes",
+    "l": 500.4453125,
+    "r": 611.3046875,
+    "vl": 500.4453125,
+    "vr": 611.3046875,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 621.3125,
+    "r": 748,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 758,
+    "r": 806,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 816,
+    "r": 864,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 900,
+  "lang": "en",
+  "narrow": false,
+  "pill": {
+   "l": 156.2890625,
+   "r": 633.3046875,
+   "t": 10,
+   "b": 58,
+   "sw": 477,
+   "cw": 477,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "Chat",
+    "l": 158.2890625,
+    "r": 230.8671875,
+    "vl": 158.2890625,
+    "vr": 230.8671875,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "Projects",
+    "l": 230.8671875,
+    "r": 326.6015625,
+    "vl": 230.8671875,
+    "vr": 326.6015625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "Team",
+    "l": 326.6015625,
+    "r": 404.0546875,
+    "vl": 326.6015625,
+    "vr": 404.0546875,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "Knowledge",
+    "l": 404.0546875,
+    "r": 520.4453125,
+    "vl": 404.0546875,
+    "vr": 520.4453125,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "Processes",
+    "l": 520.4453125,
+    "r": 631.3046875,
+    "vl": 520.4453125,
+    "vr": 631.3046875,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 641.3125,
+    "r": 768,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 778,
+    "r": 826,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 836,
+    "r": 884,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 920,
+  "lang": "en",
+  "narrow": false,
+  "pill": {
+   "l": 176.2890625,
+   "r": 653.3046875,
+   "t": 10,
+   "b": 58,
+   "sw": 477,
+   "cw": 477,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "Chat",
+    "l": 178.2890625,
+    "r": 250.8671875,
+    "vl": 178.2890625,
+    "vr": 250.8671875,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "Projects",
+    "l": 250.8671875,
+    "r": 346.6015625,
+    "vl": 250.8671875,
+    "vr": 346.6015625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "Team",
+    "l": 346.6015625,
+    "r": 424.0546875,
+    "vl": 346.6015625,
+    "vr": 424.0546875,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "Knowledge",
+    "l": 424.0546875,
+    "r": 540.4453125,
+    "vl": 424.0546875,
+    "vr": 540.4453125,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "Processes",
+    "l": 540.4453125,
+    "r": 651.3046875,
+    "vl": 540.4453125,
+    "vr": 651.3046875,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 661.3125,
+    "r": 788,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 798,
+    "r": 846,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 856,
+    "r": 904,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 940,
+  "lang": "en",
+  "narrow": false,
+  "pill": {
+   "l": 196.2890625,
+   "r": 673.3046875,
+   "t": 10,
+   "b": 58,
+   "sw": 477,
+   "cw": 477,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "Chat",
+    "l": 198.2890625,
+    "r": 270.8671875,
+    "vl": 198.2890625,
+    "vr": 270.8671875,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "Projects",
+    "l": 270.8671875,
+    "r": 366.6015625,
+    "vl": 270.8671875,
+    "vr": 366.6015625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "Team",
+    "l": 366.6015625,
+    "r": 444.0546875,
+    "vl": 366.6015625,
+    "vr": 444.0546875,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "Knowledge",
+    "l": 444.0546875,
+    "r": 560.4453125,
+    "vl": 444.0546875,
+    "vr": 560.4453125,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "Processes",
+    "l": 560.4453125,
+    "r": 671.3046875,
+    "vl": 560.4453125,
+    "vr": 671.3046875,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 681.3125,
+    "r": 808,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 818,
+    "r": 866,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 876,
+    "r": 924,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 960,
+  "lang": "en",
+  "narrow": false,
+  "pill": {
+   "l": 216.2890625,
+   "r": 693.3046875,
+   "t": 10,
+   "b": 58,
+   "sw": 477,
+   "cw": 477,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "Chat",
+    "l": 218.2890625,
+    "r": 290.8671875,
+    "vl": 218.2890625,
+    "vr": 290.8671875,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "Projects",
+    "l": 290.8671875,
+    "r": 386.6015625,
+    "vl": 290.8671875,
+    "vr": 386.6015625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "Team",
+    "l": 386.6015625,
+    "r": 464.0546875,
+    "vl": 386.6015625,
+    "vr": 464.0546875,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "Knowledge",
+    "l": 464.0546875,
+    "r": 580.4453125,
+    "vl": 464.0546875,
+    "vr": 580.4453125,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "Processes",
+    "l": 580.4453125,
+    "r": 691.3046875,
+    "vl": 580.4453125,
+    "vr": 691.3046875,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 701.3125,
+    "r": 828,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 838,
+    "r": 886,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 896,
+    "r": 944,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 980,
+  "lang": "en",
+  "narrow": false,
+  "pill": {
+   "l": 236.2890625,
+   "r": 713.3046875,
+   "t": 10,
+   "b": 58,
+   "sw": 477,
+   "cw": 477,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "Chat",
+    "l": 238.2890625,
+    "r": 310.8671875,
+    "vl": 238.2890625,
+    "vr": 310.8671875,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "Projects",
+    "l": 310.8671875,
+    "r": 406.6015625,
+    "vl": 310.8671875,
+    "vr": 406.6015625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "Team",
+    "l": 406.6015625,
+    "r": 484.0546875,
+    "vl": 406.6015625,
+    "vr": 484.0546875,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "Knowledge",
+    "l": 484.0546875,
+    "r": 600.4453125,
+    "vl": 484.0546875,
+    "vr": 600.4453125,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "Processes",
+    "l": 600.4453125,
+    "r": 711.3046875,
+    "vl": 600.4453125,
+    "vr": 711.3046875,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 721.3125,
+    "r": 848,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 858,
+    "r": 906,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 916,
+    "r": 964,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 1000,
+  "lang": "en",
+  "narrow": false,
+  "pill": {
+   "l": 256.2890625,
+   "r": 733.3046875,
+   "t": 10,
+   "b": 58,
+   "sw": 477,
+   "cw": 477,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "Chat",
+    "l": 258.2890625,
+    "r": 330.8671875,
+    "vl": 258.2890625,
+    "vr": 330.8671875,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "Projects",
+    "l": 330.8671875,
+    "r": 426.6015625,
+    "vl": 330.8671875,
+    "vr": 426.6015625,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "Team",
+    "l": 426.6015625,
+    "r": 504.0546875,
+    "vl": 426.6015625,
+    "vr": 504.0546875,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "Knowledge",
+    "l": 504.0546875,
+    "r": 620.4453125,
+    "vl": 504.0546875,
+    "vr": 620.4453125,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "Processes",
+    "l": 620.4453125,
+    "r": 731.3046875,
+    "vl": 620.4453125,
+    "vr": 731.3046875,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 741.3125,
+    "r": 868,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 878,
+    "r": 926,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 936,
+    "r": 984,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 1020,
+  "lang": "en",
+  "narrow": false,
+  "pill": {
+   "l": 271.4921875,
+   "r": 748.5078125,
+   "t": 10,
+   "b": 58,
+   "sw": 477,
+   "cw": 477,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "Chat",
+    "l": 273.4921875,
+    "r": 346.0703125,
+    "vl": 273.4921875,
+    "vr": 346.0703125,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "Projects",
+    "l": 346.0703125,
+    "r": 441.8046875,
+    "vl": 346.0703125,
+    "vr": 441.8046875,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "Team",
+    "l": 441.8046875,
+    "r": 519.2578125,
+    "vl": 441.8046875,
+    "vr": 519.2578125,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "Knowledge",
+    "l": 519.2578125,
+    "r": 635.6484375,
+    "vl": 519.2578125,
+    "vr": 635.6484375,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "Processes",
+    "l": 635.6484375,
+    "r": 746.5078125,
+    "vl": 635.6484375,
+    "vr": 746.5078125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 761.3125,
+    "r": 888,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 898,
+    "r": 946,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 956,
+    "r": 1004,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 1040,
+  "lang": "en",
+  "narrow": false,
+  "pill": {
+   "l": 281.4921875,
+   "r": 758.5078125,
+   "t": 10,
+   "b": 58,
+   "sw": 477,
+   "cw": 477,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "Chat",
+    "l": 283.4921875,
+    "r": 356.0703125,
+    "vl": 283.4921875,
+    "vr": 356.0703125,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "Projects",
+    "l": 356.0703125,
+    "r": 451.8046875,
+    "vl": 356.0703125,
+    "vr": 451.8046875,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "Team",
+    "l": 451.8046875,
+    "r": 529.2578125,
+    "vl": 451.8046875,
+    "vr": 529.2578125,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "Knowledge",
+    "l": 529.2578125,
+    "r": 645.6484375,
+    "vl": 529.2578125,
+    "vr": 645.6484375,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "Processes",
+    "l": 645.6484375,
+    "r": 756.5078125,
+    "vl": 645.6484375,
+    "vr": 756.5078125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 781.3125,
+    "r": 908,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 918,
+    "r": 966,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 976,
+    "r": 1024,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 1060,
+  "lang": "en",
+  "narrow": false,
+  "pill": {
+   "l": 291.4921875,
+   "r": 768.5078125,
+   "t": 10,
+   "b": 58,
+   "sw": 477,
+   "cw": 477,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "Chat",
+    "l": 293.4921875,
+    "r": 366.0703125,
+    "vl": 293.4921875,
+    "vr": 366.0703125,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "Projects",
+    "l": 366.0703125,
+    "r": 461.8046875,
+    "vl": 366.0703125,
+    "vr": 461.8046875,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "Team",
+    "l": 461.8046875,
+    "r": 539.2578125,
+    "vl": 461.8046875,
+    "vr": 539.2578125,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "Knowledge",
+    "l": 539.2578125,
+    "r": 655.6484375,
+    "vl": 539.2578125,
+    "vr": 655.6484375,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "Processes",
+    "l": 655.6484375,
+    "r": 766.5078125,
+    "vl": 655.6484375,
+    "vr": 766.5078125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 801.3125,
+    "r": 928,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 938,
+    "r": 986,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 996,
+    "r": 1044,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 1080,
+  "lang": "en",
+  "narrow": false,
+  "pill": {
+   "l": 301.4921875,
+   "r": 778.5078125,
+   "t": 10,
+   "b": 58,
+   "sw": 477,
+   "cw": 477,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "Chat",
+    "l": 303.4921875,
+    "r": 376.0703125,
+    "vl": 303.4921875,
+    "vr": 376.0703125,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "Projects",
+    "l": 376.0703125,
+    "r": 471.8046875,
+    "vl": 376.0703125,
+    "vr": 471.8046875,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "Team",
+    "l": 471.8046875,
+    "r": 549.2578125,
+    "vl": 471.8046875,
+    "vr": 549.2578125,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "Knowledge",
+    "l": 549.2578125,
+    "r": 665.6484375,
+    "vl": 549.2578125,
+    "vr": 665.6484375,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "Processes",
+    "l": 665.6484375,
+    "r": 776.5078125,
+    "vl": 665.6484375,
+    "vr": 776.5078125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 821.3125,
+    "r": 948,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 958,
+    "r": 1006,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 1016,
+    "r": 1064,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ },
+ {
+  "w": 1100,
+  "lang": "en",
+  "narrow": false,
+  "pill": {
+   "l": 311.4921875,
+   "r": 788.5078125,
+   "t": 10,
+   "b": 58,
+   "sw": 477,
+   "cw": 477,
+   "scroll": false
+  },
+  "tabs": [
+   {
+    "id": "chat",
+    "label": "Chat",
+    "l": 313.4921875,
+    "r": 386.0703125,
+    "vl": 313.4921875,
+    "vr": 386.0703125,
+    "font": 15,
+    "hits": [
+     "tab:chat",
+     "tab:chat",
+     "tab:chat"
+    ]
+   },
+   {
+    "id": "project",
+    "label": "Projects",
+    "l": 386.0703125,
+    "r": 481.8046875,
+    "vl": 386.0703125,
+    "vr": 481.8046875,
+    "font": 15,
+    "hits": [
+     "tab:project",
+     "tab:project",
+     "tab:project"
+    ]
+   },
+   {
+    "id": "team",
+    "label": "Team",
+    "l": 481.8046875,
+    "r": 559.2578125,
+    "vl": 481.8046875,
+    "vr": 559.2578125,
+    "font": 15,
+    "hits": [
+     "tab:team",
+     "tab:team",
+     "tab:team"
+    ]
+   },
+   {
+    "id": "folders",
+    "label": "Knowledge",
+    "l": 559.2578125,
+    "r": 675.6484375,
+    "vl": 559.2578125,
+    "vr": 675.6484375,
+    "font": 15,
+    "hits": [
+     "tab:folders",
+     "tab:folders",
+     "tab:folders"
+    ]
+   },
+   {
+    "id": "routine",
+    "label": "Processes",
+    "l": 675.6484375,
+    "r": 786.5078125,
+    "vl": 675.6484375,
+    "vr": 786.5078125,
+    "font": 15,
+    "hits": [
+     "tab:routine",
+     "tab:routine",
+     "tab:routine"
+    ]
+   }
+  ],
+  "btns": [
+   {
+    "name": "home",
+    "l": 16,
+    "r": 64,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "msg",
+    "l": 841.3125,
+    "r": 968,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "search",
+    "l": 978,
+    "r": 1026,
+    "t": 10,
+    "b": 58
+   },
+   {
+    "name": "avatar",
+    "l": 1036,
+    "r": 1084,
+    "t": 10,
+    "b": 58
+   }
+  ],
+  "faults": []
+ }
+]

@@ -17,10 +17,9 @@ Reading dates:
 - When a text gives a date and a weekday that disagree (check them in the calendar in the input), follow the date (month and day). When it gives only a weekday ("next Thursday"), find its date in the calendar from when it was said.
 
 Answer:
-{"add": [{"title": "<what the date is for, short>", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD or null", "kind": "due or event", "from": "<the source message number>", "confidence": 0.0, "saidWeekday": null, "saidEndWeekday": null}],
- "change": [{"id": "k2", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD or null", "title": "<the new name; leave out when unchanged>", "from": "<the source message number>", "confidence": 0.0, "saidWeekday": null, "saidEndWeekday": null}],
+{"add": [{"title": "<what the date is for, short>", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD or null", "kind": "due or event", "from": "<the source message number>", "confidence": 0.0}],
+ "change": [{"id": "k2", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD or null", "title": "<the new name; leave out when unchanged>", "from": "<the source message number>", "confidence": 0.0}],
  "remove": [{"id": "k3", "from": "<the source message number>", "confidence": 0.0}]}
 - No person's names or mail addresses in a title, and no date repeated in it.
-- saidWeekday · saidEndWeekday: the weekday the source text wrote beside its first · last day (0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat), as written, right or wrong. null when none is written. Also on a change that moves the days.
 - confidence: how sure you are of this change (0–1).
 - Nothing to change: {"add": [], "change": [], "remove": []}.

@@ -1,0 +1,14 @@
+{
+  "about": "머리줄 검색 단추 — 폭마다 어디에 어떤 모양으로 있나(스펙 openspec/specs/top-tabs 「머리줄의 검색 단추는 어느 폭에서나 같은 돋보기 단추다」, change landscape-search-icon). place: left = 머리줄 왼쪽 끝(휴대폰), right = 오른쪽 「메시지」와 프로필 사이. 어느 폭에서나 지름 48px 둥근 단추에 돋보기 그림 하나, 글자 없음. 단위 시험 server/test/landscapeSearchIcon.test.js 와 Playwright e2e/tests/feature/header-search-icon.spec.js F-LSI-02 가 이 목록을 그대로 돈다.",
+  "cases": [
+    { "id": "phone-390", "w": 390, "h": 844, "touch": true, "place": "left", "why": "휴대폰 세로 — 요청이 말한 「세로모드의 돋보기」" },
+    { "id": "phone-760", "w": 760, "h": 900, "touch": true, "place": "left", "why": "휴대폰 배치의 마지막 폭(경계)" },
+    { "id": "tablet-761", "w": 761, "h": 900, "touch": true, "place": "right", "why": "휴대폰보다 넓은 첫 폭(경계 바로 위)" },
+    { "id": "tablet-768", "w": 768, "h": 1024, "touch": true, "place": "right", "why": "세로 태블릿" },
+    { "id": "tablet-800", "w": 800, "h": 500, "touch": true, "place": "right", "why": "가로 태블릿 — 지난 change header-tabs-no-overlap 의 사용자 상황" },
+    { "id": "fold-924", "w": 924, "h": 610, "touch": true, "place": "right", "why": "사용자 상황 — 펼친 휴대폰을 가로로 든 화면(물리 1848px, CSS 약 924px)" },
+    { "id": "tablet-1000", "w": 1000, "h": 750, "touch": true, "place": "right", "why": "가로 태블릿 — 왼쪽 칸이 채팅 옆에 서는 폭의 끝" },
+    { "id": "pc-1280", "w": 1280, "h": 800, "touch": false, "place": "right", "why": "PC" },
+    { "id": "pc-1440", "w": 1440, "h": 900, "touch": false, "place": "right", "why": "넓은 PC(Home 칸이 채팅 옆)" }
+  ]
+}
