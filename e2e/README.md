@@ -5052,3 +5052,30 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run mph -- env NODE_PATH=<word-extract
 
 12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 14/14 · 통합 7/7 · F-MPH-01~05 5/5 · 고치기 전 코드 F-MPH-00 1/1 · MPH_BEFORE 1/1 · `vite build` 통과. 이웃 chatAgents 18/18 · localAgents 41/41 · pcProposals 13/13 · composerPlus 6/6 · routerFallback 9/9 · localStartWait 15/15 · turnPlan 23/23 · projectMining 42/42 · desktop 49/49. 사진 `openspec/specs/local-agents/e2e/results/my-pc-handoff/`.
 
+
+### 175. 「구글 드라이브와 동기화」 · 「Drive 에 올리기 허용」이 Google 승인 오류(400 invalid_request — drive.file 과 youtube.readonly 를 함께 요청)에 막히던 것 — 기본 연결과 따로 된 Drive 올리기 동의 (스펙 `google-connect` ADDED 「Google 이 함께 받지 않는 권한은 한 동의 화면에 묻지 않는다」 · MODIFIED 2, `project-drive-sync` MODIFIED 2, 변경 `openspec/changes/drive-sync-consent-scope`(ADR `design.md`))
+
+근거: 2026-12-11 대시보드 요청(휴대폰 녹화 — 산출물 「구글 드라이브와 동기화」 → 「Drive 에 올리기 허용」 → Google 「액세스 차단됨: 승인 오류」). 같은 날 실제 동의 화면에서 조합을 바꿔 확인했다(`openspec/changes/drive-sync-consent-scope/research/google-scope-probe.md`, 동의 단추는 누르지 않음). 정기 시험은 가짜 Google(`server/test/fixtures/fake-google.mjs`)이 실제와 같은 거절 규칙(그리고 `include_granted_scopes=true` 면 그 계정이 앞서 허용한 범위를 합치는 것)으로 돈다. 실제 Google 확인은 사람 · 계정이 필요해 구현 뒤 한 번(고친 주소 3개 모두 동의 화면 — 같은 기록).
+
+```bash
+cd server && node --test test/googleConsentScopes.test.js                                                     # GS-SC-00~03 · GS-SC-10(실제 탐침 사례 17개를 가짜 규칙이 맞힘)
+cd server && node --test test/googleAccount.test.js test/sheetPanels.test.js test/driveWrite.test.js           # 옛 계약(include_granted_scopes · 기본 범위의 drive.file)을 새 계약으로
+cd server && NODE_PATH=… node --test --test-concurrency=1 --test-timeout=180000 test/googleConnectSso.integration.test.js   # GS-I-09 · GS-I-10 (개발 DB · 가짜 Google)
+cd server && NODE_PATH=… node --test --test-concurrency=1 --test-timeout=300000 test/driveSync.integration.test.js          # DS-I-26 (Drive 올리기 연결만 거두어짐)
+cd e2e && NODE_PATH=… ~/.claude/tools/lite/reclock.sh run drive-consent -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/drive-sync-consent.spec.js tests/feature/drive-sync.spec.js   # F-DSC-01~02 · F-ADS-01~07
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 가짜 Google 이 실제 Google 처럼 drive.file + YouTube 범위를 한 요청에 거절(화면 · 허용 모두 400), `include_granted_scopes=true` 면 앞서 허용한 범위를 합쳐 판단 — 실제 탐침 사례 17개를 그대로 맞힘 | 탐침 12-11 | GS-SC-00 · GS-SC-10 | 단위 | ✅ |
+| 기본 연결은 Gmail · 캘린더 · Drive 읽기 · YouTube 읽기, drive.file · include_granted_scopes 없음 → 동의 화면이 열림(새로 연결하는 사람 포함) | 스펙 GS-SC-01 | GS-SC-01 · GS-I-10 · F-DSC-02 | 단위 · 통합 · feature | ✅ |
+| 「Drive 에 올리기 허용」은 openid · email · drive.file 만(오프라인 갱신 · 동의 화면), YouTube 를 이미 허용한 계정에도 승인 오류 없음 → 허용하면 따로 된 보관함 항목, 기본 연결(메일 · 일정 · YouTube · 시트 쓰기)은 그대로 | 녹화 12-11 · 스펙 GS-SC-02 | GS-SC-02 · GS-I-09 · GS-I-10 · F-DSC-01 | 단위 · 통합 · feature | ✅ |
+| 휴대폰 390: 옛 연결의 주인이 「동기화 켜기」 → 확인 창 → 동의 화면(오류 없음) → 허용 → 같은 프로젝트로 → 「동기화 켜기」 → 드라이브 폴더 · 파일 · 띠 「드라이브 · 방금 맞춤」 | 녹화 12-11 · DS-I-25 | F-DSC-01 | feature | ✅ |
+| 같은 계정으로 다시 연결하면 이미 있는 시트 쓰기를 직접 다시 묻고(drive.file · include_granted_scopes 없음), 다른 계정으로 옮기는 연결에는 넣지 않음 | 스펙 GS-SC-03 | GS-SC-03 · GS-I-10 | 단위 · 통합 | ✅ |
+| 다시 허용하면 항목 하나를 새 토큰으로 · 다른 계정으로 허용하면 consent_other_account(아무것도 안 바뀜) · 기본 연결을 다른 계정으로 옮기면 쓰지 않고 돌아오면 다시 씀 · 보관함에서 지우면 upload 거짓 | 스펙 GS-SC-04 · 05 · 07 | GS-I-10 | 통합 | ✅ |
+| Drive 올리기 연결만 Google 에서 거두어짐(갱신 invalid_grant) → 보관함에서 지우고 drive_upload_scope(「Drive 에 올리기 허용」, google_expired 아님) · 동기화 띠도 같은 까닭 · 다시 허용하면 이어서 | 스펙 GS-SC-08 · DS-I-26 | GS-I-10 · DS-I-26 | 통합 | ✅ |
+| 기본 연결 없이 409 google_not_connected · 다른 권한과 함께 · 서버 브라우저 연결 400 — Google 에 보내지 않음, 휴대폰 방식은 받음 | 스펙 GS-SC-09 | GS-I-10 | 통합 | ✅ |
+| Drive 쓰기(에이전트 올리기 · 폴더 · 동기화)는 Drive 올리기 연결, 동기화 읽기 · 계정 확인은 기본 연결 — 기존 동기화 시험 그대로 | design 결정 4 | F-ADS-01~07 · DS-I-01~24 | feature · 통합 | ✅ |
+| 실제 Google 동의 화면: 고친 코드가 만든 주소 3개(기본 연결 · Drive 올리기 · 시트 쓰기)가 운영 클라이언트에서 모두 동의 화면 · 계정 선택(승인 오류 없음) | proposal 회귀 | 탐침(`research/google-scope-probe.md` 「고친 뒤」) | 사람 몫 · 한 번 | ✅ |
+
+12-11 실행 결과(이 작업 트리, 맥 부하 평균 16~18): 단위 116/116(`googleConsentScopes` 5 포함) · `googleConnectSso.integration` 10/10(GS-I-07 · 09 는 main 에서도 가짜 Google 의 Drive 환경 때문에 실패하던 것 — 이 파일의 Drive 를 자기 대역으로 돌려 고침) · `driveSync.integration` 7/7(DS-I-26 포함) · Playwright F-DSC-01~02 · F-ADS-01~07 8/8(사진 `openspec/changes/drive-sync-consent-scope/e2e/f-dsc-*.png`). `mailAttachments.integration` 의 2건(정리된 메일 · 팩스 TIFF)은 main 에서도 같은 실패로 이번 변경과 무관.

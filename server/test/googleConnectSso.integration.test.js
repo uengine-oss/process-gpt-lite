@@ -12,6 +12,9 @@
 //   GS-I-07 Drive 도구: 다른 계정의 404 는 두 주소와 함께 · 연결이 없으면 「Google 연결(로그인한 계정으로)」
 //   GS-I-09 Drive 에 올리기: 올리기 범위가 없는 연결은 채팅에 「Drive 에 올리기 허용」 단추(한 번만) · 허용하면 연결된 계정 그대로 범위만 더해지고
 //           그 사람의 Drive 에 올라간다 · 연결이 없으면 「Google 연결(로그인한 계정으로)」 단추 (2026-11-30)
+//   GS-I-10 YouTube 읽기를 허용한 연결에서 「Drive 에 올리기 허용」(2026-12-11, change drive-sync-consent-scope): Google 이 받는 동의(openid email
+//           drive.file, include_granted_scopes 없음) · 따로 된 연결 · 기본 연결 그대로 · 같은 계정 다시 연결은 시트 쓰기를 직접 · 다른 계정 ·
+//           계정 옮김과 돌아옴 · 거두어짐(invalid_grant) · 보관함에서 지움 · 기본 연결 없음 409 · 다른 권한과 함께 · 서버 브라우저 400
 //   GS-I-08 로그에 주소가 없다
 // Run: node --test --test-concurrency=1 --test-timeout=180000 test/googleConnectSso.integration.test.js  (needs the local Supabase)
 import test, { after } from 'node:test'
@@ -35,6 +38,8 @@ Object.assign(process.env, google.env, {
   PRO_PUBLIC_URL: PUBLIC, PRO_TENANT_HOSTS: '', PRO_TENANT_FROM_HEADER: '0',
   PRO_LLM_BASE_URL: 'https://llm.fake.example/v1', PRO_LLM_API_KEY: 'test', PRO_LLM_MODEL: 'fake-model', PRO_LLM_FAST_MODEL: 'fake-model',
   PRO_GOOGLE_SHEETS_URL: 'https://sheets.fake-google.example/v4', GOOGLE_CLIENT_ID: 'cid-gsso-test', GOOGLE_CLIENT_SECRET: 'secret-gsso-test',
+  // (Drive is this file's own stand-in below — the fake Google's Drive (its env since artifacts-drive-sync) is not the one these tests read)
+  PRO_GOOGLE_DRIVE_URL: 'https://www.googleapis.com/drive/v3', PRO_GOOGLE_DRIVE_UPLOAD_URL: 'https://www.googleapis.com/upload/drive/v3',
 })
 delete process.env.PRO_VAULT_KEK
 
@@ -168,8 +173,10 @@ async function connectVia(u, { mode = 'here', scopes = [], as = u.email, back = 
   assert.equal(r.status, 200, r.text)
   const state = /pgpt-oauth-state=([^;]+)/.exec(r.headers.get('set-cookie') || '')?.[1]
   assert.ok(state, 'the state cookie is set on this browser')
-  await real(r.body.url) // the consent screen opens (the fake keeps what it was asked)
+  // the consent screen opens (the fake keeps what it was asked) — or Google's 400 for scopes it does not take together
+  const shown = await real(r.body.url)
   const asked = google.log.auth.at(-1)
+  if (shown.status !== 200) return { asked, consent: shown.status, page: await shown.text() }
   google.state.deny = deny
   const to = new URL(await google.approve(r.body.url, as))
   google.state.deny = false
@@ -179,7 +186,7 @@ async function connectVia(u, { mode = 'here', scopes = [], as = u.email, back = 
   // this connection's token is what the fake Sheets API answers
   const sec = await secOf(u)
   if (sec?.access_token) sheets.state.tokens[sec.access_token] = { email: sec.username, scopes: String(sec.scope || '').split(' ') }
-  return { asked, status: cb.status, location: cb.headers.get('location'), text: cb.text, cleared: /pgpt-oauth-state=;/.test(cb.headers.get('set-cookie') || ''), callback, state }
+  return { asked, consent: shown.status, url: r.body.url, status: cb.status, location: cb.headers.get('location'), text: cb.text, cleared: /pgpt-oauth-state=;/.test(cb.headers.get('set-cookie') || ''), callback, state }
 }
 const panelsOf = async (u) => (await q('select count(*)::int n from pro_panels where user_id=$1', [u.id])).at(0).n
 const errorOf = (location) => new URL(location).searchParams.get('google_error')
@@ -378,8 +385,11 @@ test('GS-I-09 Drive 에 올리기: 범위가 없으면 채팅에 「Drive 에 �
   assert.equal(drive.uploads.length, 0, 'Google 에는 아무것도 보내지 않았다')
   // the button: the connected account first, drive.file added, back in the chat
   const allow = await connectVia(u, { scopes: ['drive_upload'], back: '/chat' })
+  assert.equal(allow.consent, 200, 'Google 이 동의 화면을 보여 준다(승인 오류가 아니다)')
   assert.equal(allow.asked.login_hint, u.email)
-  assert.ok(allow.asked.scope.split(' ').includes(FILE))
+  // (a consent of its own — Google refuses drive.file with the main connection's youtube.readonly: change drive-sync-consent-scope)
+  assert.deepEqual(allow.asked.scope.split(' '), ['openid', 'email', FILE])
+  assert.equal(allow.asked.include_granted_scopes, undefined)
   assert.ok(!allow.asked.scope.split(' ').includes('https://www.googleapis.com/auth/drive'), 'Drive 전체 범위는 묻지 않는다')
   assert.equal(allow.location, `${PUBLIC}/chat?google=connected`)
   assert.equal((await call(u, 'GET', '/auth/google/status')).body.upload, true)
@@ -387,7 +397,8 @@ test('GS-I-09 Drive 에 올리기: 범위가 없으면 채팅에 「Drive 에 �
   const out = await tool('drive_upload').run(u.id, { content: '오늘 회의 요약', name: '회의 요약.txt' }, ctx)
   assert.deepEqual([out.id, out.webViewLink, out.account], ['up-1', 'https://drive.google.com/file/d/up-1/view', u.email])
   assert.equal(drive.uploads.length, 1)
-  assert.equal(drive.uploads[0].auth, `Bearer ${(await secOf(u)).access_token}`, '그 사람의 토큰으로')
+  const { driveUploadSite } = await import('../lib/mail.js')
+  assert.equal(drive.uploads[0].auth, `Bearer ${(await vault.getSecret(u.id, 'oauth', driveUploadSite())).access_token}`, '그 사람의 「Drive 에 올리기 허용」 연결로')
   assert.equal((await chips(u)).length, 1)
   // the consent that comes back without the permission: said by its code, the connection as it was
   const w = await person('문가온')
@@ -405,6 +416,97 @@ test('GS-I-09 Drive 에 올리기: 범위가 없으면 채팅에 「Drive 에 �
   assert.equal(said.button_in_chat, true)
   const nc = await chips(n)
   assert.deepEqual([nc.length, nc[0].content.go, nc[0].content.scopes, nc[0].content.text], [1, 'google-connect', undefined, 'Google 연결(로그인한 계정으로)'])
+})
+
+test('GS-I-10 YouTube 읽기를 허용한 연결에서 「Drive 에 올리기 허용」: Google 이 받는 따로 된 동의 · 기본 연결 그대로 · 계정 · 거두어짐 · 잘못된 요청', { skip: !db }, async () => {
+  const { driveUploadSite, driveFileToken, driveReadToken, GOOGLE_SCOPES, DRIVE_FILE_SCOPE: FILE } = await import('../lib/mail.js')
+  const SHEETS = 'https://www.googleapis.com/auth/spreadsheets'
+  const upOf = (u) => vault.getSecret(u.id, 'oauth', driveUploadSite())
+  const upRows = async (u) => (await q('select count(*)::int n from pro_vault_items where user_id=$1 and site=$2', [u.id, driveUploadSite()]))[0].n
+  const status = async (u) => (await call(u, 'GET', '/auth/google/status')).body
+  const u = await person('한서윤')
+  // her connection: the main scopes — YouTube reading among them — then sheet writing; Google remembers what she granted this client
+  const first = await connectVia(u)
+  assert.equal(first.consent, 200)
+  assert.ok(!first.asked.scope.split(' ').includes(FILE), 'GS-SC-01 기본 연결에는 drive.file 이 없다')
+  assert.equal(first.asked.include_granted_scopes, undefined)
+  await connectVia(u, { scopes: ['sheets'] })
+  const main0 = await secOf(u)
+  assert.ok(main0.scope.split(' ').includes('https://www.googleapis.com/auth/youtube.readonly'))
+  assert.ok(main0.scope.split(' ').includes(SHEETS))
+  assert.equal((await status(u)).upload, false)
+  // what the button asked until 12-11 — the main scopes, drive.file again, include_granted_scopes=true — is Google's 400 (the fake has its rule)
+  const old = new URL(first.url)
+  old.searchParams.set('scope', [...GOOGLE_SCOPES, FILE, FILE].join(' '))
+  old.searchParams.set('include_granted_scopes', 'true')
+  const refused = await real(old.href)
+  assert.equal(refused.status, 400)
+  assert.match(await refused.text(), /cannot be requested together/)
+  // GS-SC-02 the button now: a consent Google takes — drive.file alone, offline — kept apart; the main connection as it was
+  const allow = await connectVia(u, { scopes: ['drive_upload'], back: '/projects/p1' })
+  assert.equal(allow.consent, 200, 'Google 이 동의 화면을 보여 준다')
+  assert.deepEqual(allow.asked.scope.split(' '), ['openid', 'email', FILE])
+  assert.deepEqual([allow.asked.include_granted_scopes, allow.asked.access_type, allow.asked.prompt, allow.asked.login_hint], [undefined, 'offline', 'consent', u.email])
+  assert.equal(allow.location, `${PUBLIC}/projects/p1?google=connected`)
+  assert.equal((await status(u)).upload, true)
+  const main1 = await secOf(u)
+  assert.deepEqual([main1.access_token, main1.scope], [main0.access_token, main0.scope], '기본 연결은 그대로(메일 · 일정 · YouTube · 시트 쓰기)')
+  assert.deepEqual(await mailboxOf(u), { provider: 'gmail', address: u.email })
+  const up = await upOf(u)
+  assert.equal(up.username, u.email)
+  assert.deepEqual(up.scope.split(' ').sort(), ['email', FILE, 'openid'].sort())
+  assert.ok(up.refresh_token, '오프라인 갱신 토큰')
+  assert.equal(await driveFileToken(u.id), up.access_token, '쓰기는 Drive 올리기 연결로')
+  assert.equal(await driveReadToken(u.id), main1.access_token, '읽기는 기본 연결로')
+  // GS-SC-03 the same account asked again: sheet writing asked directly, drive.file not, no include_granted_scopes — and the upload stays
+  const again = await connectVia(u)
+  assert.equal(again.consent, 200)
+  assert.ok(again.asked.scope.split(' ').includes(SHEETS))
+  assert.ok(!again.asked.scope.split(' ').includes(FILE))
+  assert.equal(again.asked.include_granted_scopes, undefined)
+  assert.ok((await secOf(u)).scope.split(' ').includes(SHEETS), '시트 쓰기를 잃지 않았다')
+  assert.equal((await status(u)).upload, true)
+  // GS-SC-07 allowed again: still one connection, a new token
+  const t0 = (await upOf(u)).access_token
+  await connectVia(u, { scopes: ['drive_upload'] })
+  assert.equal(await upRows(u), 1)
+  assert.notEqual((await upOf(u)).access_token, t0)
+  // GS-SC-04 another account on Google's screen: nothing changes
+  const other = await connectVia(u, { scopes: ['drive_upload'], as: 'seoyun.home@example.test' })
+  assert.equal(errorOf(other.location), 'consent_other_account')
+  assert.equal((await upOf(u)).username, u.email)
+  // GS-SC-05 the main connection moved to another account: the upload connection is not used (never another account's Drive); back → used again
+  await connectVia(u, { as: 'seoyun.home@example.test' })
+  assert.equal((await status(u)).upload, false)
+  await assert.rejects(driveFileToken(u.id), (e) => e.code === 'drive_upload_scope')
+  await connectVia(u)
+  assert.equal((await status(u)).upload, true)
+  // GS-SC-08 Google takes the upload connection back (its refresh: invalid_grant) → out of the vault, said as drive_upload_scope (not google_expired)
+  const up2 = await upOf(u)
+  google.revoke(up2.refresh_token)
+  const { id: _i, site: _s, ...kept } = up2
+  await vault.putItem(u.id, 'oauth', driveUploadSite(), { ...kept, expires_at: 0 }, { actor: 'test' })
+  await assert.rejects(driveFileToken(u.id), (e) => e.code === 'drive_upload_scope')
+  assert.equal(await upOf(u), null)
+  assert.equal((await status(u)).upload, false)
+  assert.ok(await secOf(u), '기본 연결은 그대로')
+  // GS-SC-07 deleted in Settings › Vault: upload off, the button again
+  await connectVia(u, { scopes: ['drive_upload'] })
+  assert.equal((await status(u)).upload, true)
+  await vault.deleteItem(u.id, (await upOf(u)).id, { actor: 'test' })
+  assert.equal((await status(u)).upload, false)
+  // GS-SC-09 no main connection · with another permission · the server browser: refused before Google
+  const n = await person('윤하람')
+  const none = await call(n, 'POST', '/auth/google/connect', { mode: 'here', origin: PUBLIC, scopes: ['drive_upload'] }, { origin: PUBLIC })
+  assert.deepEqual([none.status, none.body.code, none.body.url], [409, 'google_not_connected', undefined])
+  const both = await call(u, 'POST', '/auth/google/connect', { mode: 'here', origin: PUBLIC, scopes: ['drive_upload', 'sheets'] }, { origin: PUBLIC })
+  assert.deepEqual([both.status, both.body.url], [400, undefined])
+  const card = await call(u, 'POST', '/auth/google/connect', { mode: 'browser', origin: PUBLIC, scopes: ['drive_upload'] }, { origin: PUBLIC })
+  assert.deepEqual([card.status, card.body.taskId], [400, undefined])
+  // the phone way takes it
+  const phone = await call(u, 'POST', '/auth/google/connect', { mode: 'phone', origin: PUBLIC, scopes: ['drive_upload'] }, { origin: PUBLIC })
+  assert.equal(phone.status, 200)
+  assert.deepEqual(new URL(phone.body.url).searchParams.get('scope').split(' '), ['openid', 'email', FILE])
 })
 
 test('GS-I-08 서버 기록에 주소가 없다', { skip: !db }, async () => {
