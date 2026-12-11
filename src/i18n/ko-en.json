@@ -1,5 +1,40 @@
 {
  "exact": {
+  "여러 개 고르기": "Select several",
+  "이 파일을 고르고, 다른 파일을 눌러 더 골라요": "Select this file, then tap others to add them",
+  "이 파일을 담아 새 프로젝트를 만들어요 · 만들기 전에 한 번 더 물어봐요": "Start a new project with this file · You'll be asked once more before it's made",
+  "고른 파일": "Selected files",
+  "고르기 끝내기": "Stop selecting",
+  "파일을 누르면 더 고르거나 빼요": "Tap a file to add or remove it",
+  "이 파일의 메뉴": "This file's menu",
+  "새 프로젝트로": "New project",
+  "프로젝트로 보내기": "Send to a project",
+  "고른 파일 메뉴": "Selected files menu",
+  "새 프로젝트로 시작": "Start a new project",
+  "고른 파일을 담아 새 프로젝트를 만들어요 · 만들기 전에 한 번 더 물어봐요": "Start a new project with the selected files · You'll be asked once more before it's made",
+  "내 다른 프로젝트에 사본을 넣어요": "Put copies in another of your projects",
+  "팀원을 골라 고른 파일을 보내요": "Pick teammates to send the selected files to",
+  "고른 파일을 zip 하나로 저장해요": "Save the selected files as one zip",
+  "고른 것을 모두 풀어요": "Unselect them all",
+  "비공개 파일이라 할 수 없어요": "Not possible for private files",
+  "고른 파일로는 할 수 없어요": "Not possible for the selected files",
+  "내려받았어요": "Downloaded",
+  "보낸 파일이 없어요": "No files were sent",
+  "고른 파일을 담아 새 프로젝트를 시작해요": "Start a new project with the selected files",
+  "보낼 프로젝트": "Project to send to",
+  "나만 보는 프로젝트": "Only you see this project",
+  "보낼 다른 프로젝트가 없어요. 「새 프로젝트로」로 시작해 보세요.": "No other project to send to. Try “New project”.",
+  "프로젝트에는 사본이 들어가요 · 원래 파일은 이 자리에 그대로 있어요": "Copies go into the project · The files stay where they are",
+  "이 프로젝트를 함께 보는 사람이에요. 이 사람들도 이 파일을 보게 돼요.": "They are in this project. They will see these files too.",
+  "가져갈 파일": "Files to bring",
+  "사본으로 들어가요 · 원래 파일은 그대로예요": "Copies go in · The files stay as they are",
+  "원래 파일은 그대로 있어요": "The files stay where they were",
+  "파일을 담았어요": "Files brought in",
+  "비공개 파일은 담지 않아요": "Private files are not brought",
+  "지금은 읽을 수 없어요": "Can't be read now",
+  "파일이 커서 담지 못했어요": "Too large to bring",
+  "차례를 기다리다 담지 못했어요": "Couldn't get a turn to bring it",
+  "담지 못했어요": "Couldn't bring it",
   "프로젝트를 지울까요?": "Delete this project?",
   "대화를 지울까요?": "Delete this conversation?",
   "영구 삭제할까요?": "Delete for good?",
@@ -4949,6 +4984,58 @@
   "드라이브 폴더": "Drive folder"
  },
  "patterns": [
+  [
+   "고른 파일 {0}개",
+   "{0} selected files"
+  ],
+  [
+   "함께 보는 사람 {0}명",
+   "{0} people in it"
+  ],
+  [
+   "「{0}」로 파일 {1}개를 보내요",
+   "Send {1} file(s) to “{0}”"
+  ],
+  [
+   "「{0}」으로 파일 {1}개를 보내요",
+   "Send {1} file(s) to “{0}”"
+  ],
+  [
+   "「{0}」 프로젝트로 파일 {1}개를 보냈어요 · {2}",
+   "Sent {1} file(s) to the project “{0}” · {2}"
+  ],
+  [
+   "「{0}」 프로젝트로 파일 {1}개를 보냈어요",
+   "Sent {1} file(s) to the project “{0}”"
+  ],
+  [
+   "{0}개는 공유할 수 없어 뺐어요",
+   "{0} can't be shared and were left out"
+  ],
+  [
+   "파일 {0}개를 담았어요 · {1}개는 담지 못했어요",
+   "Brought {0} file(s) · {1} couldn't be brought"
+  ],
+  [
+   "파일 {0}개를 담았어요",
+   "Brought {0} file(s)"
+  ],
+  [
+   "{0}개는 이미 있어요",
+   "{0} already there"
+  ],
+  [
+   "{0}개는 비공개라 뺐어요",
+   "{0} private, left out"
+  ],
+  [
+   "{0}개는 넣지 못했어요",
+   "{0} couldn't be brought"
+  ],
+  [
+   "「{0}」와 맞는 프로젝트가 없어요.",
+   "No project matches “{0}”."
+  ],
   [
    "내 PC({0})가 꺼져 있어요 — 켜지면 {1}에게 맡겨 이어서 해요",
    "My PC ({0}) is off — it goes to {1} once it is on"

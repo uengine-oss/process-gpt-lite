@@ -23,6 +23,9 @@ import { ref, computed, watch, markRaw, nextTick, onMounted, onBeforeUnmount } f
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
 import FileItemMenu from './FileItemMenu.vue'
+// 파일 여러 개 고르기(change file-multi-select): while files are picked, a row presses to pick, holds to the picked files' menu
+import PickMark from './PickMark.vue'
+import { pressFile, holdFile, moreFile, isPicked, pressedAttr } from '../fileSelect.js'
 import ProjectMembers from './ProjectMembers.vue'
 import DriveSyncBand from './DriveSyncBand.vue'
 import ProjectMilestones from './ProjectMilestones.vue'
@@ -222,14 +225,15 @@ watch(() => [app.panelFolds, items.value.length, app.artifactView], schedule, { 
         <template v-if="!folded(s)">
           <div v-for="x in s.items" :key="x.msg.id" class="roww" :class="{ infolder: !!s.folder }" :draggable="!touch" data-testid="artifact-drag" :data-file="x.msg.content.name" @dragstart="startDrag($event, [cardItem(x.msg)])">
             <!-- pressed: opens the file; right-clicked · held: its menu (열기 · 팀원에게 공유 · 폴더에 정리 — components/holdMenu.js) -->
-            <button v-hold="onHold(x.msg)" data-hold-tap class="row press" aria-keyshortcuts="Shift+F10" :title="x.hint != null ? `${x.msg.content.name} · ${x.hint}` : x.msg.content.name" data-testid="artifact-row" :data-file="x.msg.content.name" @click="open(x.msg)">
+            <button v-hold="holdFile(x.msg, onHold(x.msg))" data-hold-tap class="row press" data-pick-host :data-picked="isPicked(x.msg.id) ? '' : null" :aria-pressed="pressedAttr(x.msg)" aria-keyshortcuts="Shift+F10" :title="x.hint != null ? `${x.msg.content.name} · ${x.hint}` : x.msg.content.name" data-testid="artifact-row" :data-file="x.msg.content.name" @click="pressFile(x.msg, $event, () => open(x.msg))">
+              <PickMark :msg="x.msg" />
               <span class="tile" :class="kindOf(x.msg.content.name)">{{ label(x.msg) }}</span>
               <span v-if="!rail" class="meta">
                 <b><span class="nm">{{ x.msg.content.name }}</span><span v-if="x.hint != null" class="dir" data-testid="artifact-dir">· <span v-if="x.hint" data-no-i18n>{{ x.hint }}</span><span v-else>맨 위</span></span><em v-if="x.msg.content.edited">편집본</em></b>
                 <small>{{ whenText(x.msg.created_at) }}<template v-if="scope === 'chat' && x.convTitle"> · <span class="conv">{{ x.convTitle }}</span></template></small>
               </span>
             </button>
-            <button v-if="!rail" class="more press" data-testid="artifact-more" aria-haspopup="dialog" :aria-label="`${x.msg.content.name} 메뉴 열기`" title="파일 메뉴" @click="onMore(x.msg, $event)"><Icon name="more" :size="15" /></button>
+            <button v-if="!rail" class="more press" data-testid="artifact-more" aria-haspopup="dialog" :aria-label="`${x.msg.content.name} 메뉴 열기`" title="파일 메뉴" @click="moreFile(x.msg, $event, onMore)"><Icon name="more" :size="15" /></button>
           </div>
         </template>
       </template>
