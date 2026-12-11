@@ -22,5 +22,5 @@
 - [x] 3.4 이웃 회귀(단위) · `vite build`
 - [x] 3.5 스펙 델타 `file-share-link`(ADDED 10) · `chat-artifacts`(MODIFIED 1), design.md 를 구현에 맞춤 · spec-check
 - [x] 3.6 CHANGELOG · e2e/README 카탈로그 절
-- [ ] 3.7 영상 두 편(데모 · 구현 설명) → record.md 「## 영상」
+- [x] 3.7 영상 두 편(데모 m_DGECQOZGI · 구현 설명 HpCchfSV3Bk, 일부 공개) → record.md 「## 영상」 · 제작 파일 지움
 - [ ] 3.8 PR · 검수 요청

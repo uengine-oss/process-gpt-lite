@@ -23,3 +23,4 @@
   - 대역: 휴대폰의 시스템 공유 창은 녹화할 수 없어, 넘겨진 제목 · 글 · 링크를 보여 주는 대역 창(「휴대폰 공유 창(녹화용 대역)」)을 띄웠다. 나레이션과 영상 설명에 밝혔다. 모델 · 에이전트는 쓰지 않았다. Lite 서버 · 화면(이 작업 트리) · 개발 DB · 저장소 · 로컬 인증은 실제다. 카톡 안 브라우저는 카톡의 사용자 에이전트로 흉내 냈다.
 - 구현 설명: https://youtu.be/HpCchfSV3Bk (일부 공개, 3:36) — 요청(녹화를 슬라이드로) · 사람이 정한 것 · 구성도 · 링크 값 · 다시 쓴 것 · 흐름 · 서버의 다시 확인 · 정한 것과 독립 검토에서 고친 것 · 저장 모양 · 실제 화면(F-FSL 사진) · 시험과 시험하지 않은 것.
 - 데모 장면 사진: `openspec/changes/file-share-external-link/e2e/results/file-share-link-demo-ko-frame-01~05.webp`(공유 창 대역 · 로그인 전 · 가입 뒤 견적서 · 열어 본 사람 · 끈 뒤)
+- 제작 파일 삭제 · 2026-12-12 06:37 · 10곳 · 87 MB (pgpt-pro/demo/product/file-share-link-demo-ko · file-share-link-explain-ko, demo/explain 의 narration · preview · diagrams · extra · out · scripts 의 file-share-link-ko, scratch 의 화면 빌드 · 나레이션 초안)
