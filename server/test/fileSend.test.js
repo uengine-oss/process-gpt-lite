@@ -189,7 +189,7 @@ test('FMS-I-02 상한: 파일 하나 한도 · 합계 413 · 같은 사람 동�
   const HAYUN = await person('정하윤', 'owner2b')
   const chat = await thread(GARAM, 'chat', '채팅')
   const prj = await thread(GARAM, 'project', '큰 파일')
-  const big = await card(chat, { name: '영상.mp4', url: await put(`${base}/big.mp4`, 'x'.repeat(1.5 * 1024 * 1024)) })
+  const big = await card(chat, { name: '영상.mp4', url: await put(`${base}/big.mp4`, 'x'.repeat(2 * 1024 * 1024)) })
   const small = await card(chat, { name: '메모.md', url: await put(`${base}/s.md`, '작은 파일') })
   process.env.PRO_FILE_SEND_FILE_MB = '1'
   try {

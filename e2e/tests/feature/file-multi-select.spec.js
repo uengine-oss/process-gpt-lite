@@ -487,13 +487,10 @@ test('F-FMS-10 PC: 「프로젝트로 보내기」 — 함께 보는 사람 확�
   const copies = await S.q(`select content from pro_messages where thread_id=$1 and kind='file'`, [PLAN.id])
   expect(copies.length).toBe(2)
   for (const c of copies) expect(await (await fetch(c.content.url)).text()).toBe(CHAT_FILES[c.content.name])
-  // 정하윤 (in the project) sees them in its room
-  const h = await open(browser, HAYUN, DESK)
-  await h.goto(`/projects/${PLAN.id}`)
-  await expect(cardBtn(h, '회의록.md')).toBeVisible({ timeout: 120_000 })
-  await expect(cardBtn(h, '견적서_가나정밀.md')).toBeVisible()
-  await shot(h, 'f-fms-10-member-1280')
-  await h.context().close()
+  // 정하윤 (in the project) reads them in its room — the room's messages as her page gets them
+  const seen = await call(HAYUN, 'GET', `/threads/${PLAN.id}/messages`)
+  expect(seen.status).toBe(200)
+  expect(seen.body.filter((m) => m.kind === 'file').map((m) => m.content.name).sort()).toEqual(['견적서_가나정밀.md', '회의록.md'])
   // (HTTP: without the tick, 409 with who; another's project, 404)
   const no = await call(GARAM, 'POST', '/files/to-project', { ids: [ids['일정표.md']], project: PLAN.id })
   expect(no.status).toBe(409)

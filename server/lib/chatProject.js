@@ -622,8 +622,10 @@ export async function make(user, id, body = {}, deps = {}) {
   const fileIds = Array.isArray(c.source?.files) ? c.source.files.map((f) => String(f?.messageId || '')).filter((x) => UUID.test(x)) : []
   if (fileIds.length) {
     const FS = await import('./fileSend.js')
-    const release = await FS.turn(user, { wait: 120_000 })
+    let release = () => {}
     try {
+      // (no turn within two minutes: the project is made all the same, the card says the files did not come — busy)
+      release = await FS.turn(user, { wait: 120_000 })
       const FC = await import('./fileCards.js')
       const got = await FC.cardsFor(user, fileIds)
       const rows = fileIds.map((x) => got.get(x)).filter(Boolean)
@@ -633,7 +635,11 @@ export async function make(user, id, body = {}, deps = {}) {
       const todo = items.filter((x) => !before.has(String(x.row.id).toLowerCase()))
       const copied = await FS.copyInto(user, project.id, todo, { step, deps })
       filesDone = { count: copied.length + (items.length - todo.length), skipped: [...lost, ...skipped.map(({ name, why }) => ({ name, why }))] }
-    } catch (e) { if (e.code === 'taken' || e.code === 'gone') throw e; console.warn('[chat-project] files', e.code || e.message); filesDone = { count: 0, skipped: [], error: true } } finally { release() }
+    } catch (e) {
+      if (e.code === 'taken' || e.code === 'gone') throw e
+      console.warn('[chat-project] files', e.code || e.name || 'error')
+      filesDone = { count: 0, skipped: c.source.files.map((f) => ({ name: String(f?.name || ''), why: e.code === 'busy' ? 'busy' : 'gone' })), error: true }
+    } finally { release() }
   }
   // the chat: one line — 「프로젝트로 옮겼어요 · 열기」, filed beside the card (the conversation stays as it is)
   const projectName = cc.project?.title || name

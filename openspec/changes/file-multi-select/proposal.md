@@ -33,7 +33,7 @@
 
 ## Why
 - 산출물을 골라 다음 일(새 프로젝트 · 다른 프로젝트 · 동료)로 넘기는 것이 하나씩이면 손이 많이 가고, 몇 개를 묶어 넘기는 일이 잦다.
-- 같은 「길게 누르기」 메뉴인데 답과 파일의 항목이 달라 헷갈린다(답: `AnswerShareSheet` 의 프로젝트로 시작 · 다른 앱으로 보내기 / 파일: `FileCardMenu` · `FileItemMenu`).
+- 같은 「길게 누르기」 메뉴인데 답과 파일의 항목이 달라 헷갈린다(답 메뉴: 프로젝트로 시작 · 다른 앱으로 보내기 / 파일 메뉴: 열기 · 언급하기 · 팀원에게 공유 · 내려받기 · 지식에 정리).
 - 관련 지난 change: `lite/project-folder-view-handover`(폴더째 맡기기) · `lite/artifacts-download-all`(모두 내려받기) · `lite/folder-menu-mention`.
 
 ## What Changes
