@@ -174,6 +174,6 @@ h1 { margin: 8px 0 0; font-size: 20px; font-weight: 650; line-height: 1.35; over
 .view audio { width: 100%; }
 .text { width: 100%; box-sizing: border-box; max-height: 60vh; overflow: auto; margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--field-bg, rgba(127 127 127 / .12));
   text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; }
-.dl { text-decoration: none; }
+.dl, .join .pill-btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 40px; padding: 0 20px; line-height: 1; }
 .join { margin-top: 8px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 </style>
