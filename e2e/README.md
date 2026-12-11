@@ -5107,7 +5107,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run lsi -- env NODE_PATH=<word-extract
 
 ```bash
 cd server && node --test test/shareLinks.test.js                                              # FSL-U-01~04
-cd server && node --test --test-concurrency=1 test/shareLinks.integration.test.js              # FSL-I-01~12 (개발 DB · sql/085 · 로컬 인증)
+cd server && node --test --test-concurrency=1 test/shareLinks.integration.test.js              # FSL-I-01~13 (개발 DB · sql/085 · 로컬 인증)
 cd e2e && ~/.claude/tools/lite/reclock.sh run fsl -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/file-share-external-link.spec.js   # F-FSL-00~09 (자체 스택 8941~ · 5341~)
 ```
 
@@ -5129,6 +5129,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run fsl -- env RT_WORKERS=1 npx playwr
 | 끄기: 확인 → 「링크를 껐어요」 → 받은 사람 화면 꺼짐 · 받아 둔 서명 주소 404 → 「새 링크 만들기」는 다른 주소 · 남은 끌 수 없음 | 스펙 | F-FSL-07 · FSL-I-06 | feature · 통합 | ✅ |
 | 30일 지난 링크는 꺼짐과 같고, 다시 누르면 새 링크 | 사용자 결정 | F-FSL-08 · FSL-I-07 | feature · 통합 | ✅ |
 | 보낸 사람이 팀에서 빠지면 404(돌아오면 다시), 카드를 지우면 링크도 사라짐 | 헌법(서버 권한) | FSL-I-08 | 통합 | ✅ |
+| 카드는 남고 저장소의 파일만 지워지면 열기 · 받아 둔 서명 주소 410(`file-gone`) · 화면 「이 파일은 더 이상 볼 수 없어요.」, 이미 로그인한 사람의 보기 화면에도 「이름 · 주소가 보여요」 안내 | spec-check 12-12 | FSL-I-13 · F-FSL-05 | 통합 · feature | ✅ |
 | 한도 1분 20개(21번째 429 · 이미 있는 링크는 아님) · 서버 두 대(끈 링크 곧바로 404 · 동시 열기 횟수 2) | 헌법(여러 대) | FSL-I-09 · 10 | 통합 | ✅ |
 | SVG 는 내려받기만(octet-stream · attachment · sandbox), 글은 text/plain | 보안 | FSL-I-11 | 통합 | ✅ |
 | 실제 카톡 · 실제 휴대폰 공유 창 · 운영 게이트웨이(Google · 다른 회사 계정) · 실제 아이폰 카톡의 Safari 열기 | — | — | — | ✗ |
