@@ -24,6 +24,8 @@ import { stashShare } from './shareInbox.js'
 const routes = [
   { path: '/login', component: () => import('./views/LoginView.vue'), meta: { public: true } },
   { path: '/auth/done', component: () => import('./views/AuthDone.vue'), meta: { public: true } },
+  // 파일 하나를 보는 바깥 링크(파일 메뉴 「다른 앱으로 보내기」): 로그인 전에도 열리고, 로그인한 누구나 그 파일만 본다 — change file-share-external-link
+  { path: '/s/:token', component: () => import('./views/ShareLinkView.vue'), meta: { public: true } },
   // (noTeam: a page without the top bar — the team messenger is not shown over it: App.vue)
   { path: '/welcome/age', component: () => import('./views/OnboardAge.vue'), meta: { noTeam: true } },
   { path: '/welcome/intro', component: () => import('./views/OnboardIntro.vue'), meta: { noTeam: true } },

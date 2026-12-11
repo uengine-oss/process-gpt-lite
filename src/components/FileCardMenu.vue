@@ -16,6 +16,8 @@ import { useApp } from '../stores/app.js'
 import { mentionItem } from '../fileDrag.js'
 import { menuKeys } from '../menuKeys.js'
 import { saveArtifact, FAILED } from '../artifactsZip.js'
+// 다른 앱으로 보내기: the file's link for whoever signs in (change file-share-external-link)
+import ShareLinkStep from './ShareLinkStep.vue'
 
 // filing: the card's useFiling() (null: a card that is not filed — one opened from a folder, one with no file behind it)
 // hint: what pressing the card does (「눌러서 바로 편집」 …) · from: where the focus goes back to (the ⋯; none after a long press)
@@ -77,7 +79,9 @@ async function pick() {
   await f.value.loadList()
   if (!gone && (document.activeElement === sheet.value || !sheet.value?.contains(document.activeElement))) focusFirst()
 }
-function back() { step.value = 'menu'; f.value.err = ''; focusFirst() }
+function back() { step.value = 'menu'; if (f.value) f.value.err = ''; focusFirst() }
+// 다른 앱으로 보내기 (the same files 팀원에게 공유 takes — the server checks it again): its step in this menu
+function sendOut() { step.value = 'link' }
 function openFolder() { close(); f.value.openFolder() }
 const newName = computed({ get: () => f.value?.newName || '', set: (v) => { f.value.newName = v } })
 </script>
@@ -88,9 +92,9 @@ const newName = computed({ get: () => f.value?.newName || '', set: (v) => { f.va
       <div ref="sheet" class="sheet glass blur-in" role="dialog" aria-modal="true" aria-label="파일 메뉴" tabindex="-1" data-test="file-menu" :data-step="step"
         @keydown.esc.stop.prevent="close(true)">
         <header>
-          <button v-if="step === 'pick'" class="x press" aria-label="뒤로" data-test="file-menu-back" @click="back"><Icon name="back" :size="17" /></button>
+          <button v-if="step !== 'menu'" class="x press" aria-label="뒤로" data-test="file-menu-back" @click="back"><Icon name="back" :size="17" /></button>
           <div class="hd">
-            <h2>{{ step === 'pick' ? '정리할 지식 고르기' : '파일' }}</h2>
+            <h2>{{ step === 'pick' ? '정리할 지식 고르기' : step === 'link' ? '다른 앱으로 보내기' : '파일' }}</h2>
             <p class="sub" data-no-i18n>{{ c.name }}</p>
           </div>
           <button class="x press" aria-label="닫기" data-test="file-menu-close" @click="close(true)"><Icon name="close" :size="17" /></button>
@@ -108,6 +112,9 @@ const newName = computed({ get: () => f.value?.newName || '', set: (v) => { f.va
           </button>
           <button v-if="canDownload" class="mi press" role="menuitem" data-test="file-menu-download" :aria-disabled="dl.busy ? 'true' : null" @click="download">
             <span class="ic"><Icon name="down" :size="18" /></span><span class="mt"><b>{{ dl.busy ? '내려받는 중…' : '내려받기' }}</b><small>이 파일을 기기에 저장해요</small></span>
+          </button>
+          <button v-if="canShare" class="mi press" role="menuitem" data-test="file-menu-send-out" @click="sendOut">
+            <span class="ic"><Icon name="share" :size="18" /></span><span class="mt"><b>다른 앱으로 보내기</b><small>카톡 · 문자 · SNS 로 링크를 보내요 · 받은 사람은 로그인하면 봐요</small></span><Icon name="chevron" :size="14" />
           </button>
           <!-- (a group of the menu's items, named — its heading is only seen: role="menu" holds menu items alone) -->
           <div v-if="f" class="grp" role="group" aria-label="지식에 정리" data-test="file-menu-filing">
@@ -134,6 +141,8 @@ const newName = computed({ get: () => f.value?.newName || '', set: (v) => { f.va
             </template>
           </div>
         </div>
+
+        <ShareLinkStep v-else-if="step === 'link'" :msg="msg" />
 
         <template v-else-if="step === 'pick' && f">
           <p v-if="!f.list" class="wait shimmer-text" role="status">지식을 불러오는 중…</p>

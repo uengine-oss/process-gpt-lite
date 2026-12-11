@@ -28,6 +28,8 @@ export function withDefaults(defaults, raw) {
 export const config = {
   port: Number(get('PRO_PORT', 8787)),
   publicUrl: get('PRO_PUBLIC_URL', 'http://localhost:5180'),
+  // the file link page's 「내 회사로 시작하기」 (lib/shareLinks.js — change file-share-external-link): an http(s) address, else no button
+  shareLinkStartUrl: /^https?:\/\/\S+$/i.test(get('PRO_SHARE_LINK_START_URL', '')) ? get('PRO_SHARE_LINK_START_URL', '') : '',
   // the request's or job's tenant (lib/tenant.js), else this install's one
   get tenantId() { return tenantStore.getStore()?.tenant || this.defaultTenantId },
   defaultTenantId: get('PRO_TENANT_ID', 'localhost'),
