@@ -42,6 +42,7 @@
 - 데모 판 3(rec/run.json): Lite 662dd606 · 포트 9341 · 9342 / 5741 · 5742. 수정 전 요청(기본 범위 + drive.file 두 번 + include_granted_scopes=true)은 [drive.file, youtube.readonly] 로 차단됐다. 수정 후 요청은 openid · email · drive.file(include_granted_scopes 없음, login_hint 는 연결된 계정) → 허용 후 기본 연결은 drive.file 없이 YouTube 읽기를 유지했다. google-drive-file 은 같은 계정이며, 드라이브의 파일은 2개 · 페이지 오류는 0 · 삭제 후 남은 행은 0이다.
 - 위임 판단: Lite 로그인에도 Google 계정과 같은 가상 주소(seoyun@gana-precision.example)를 사용했다. 회사 도메인의 시험 주소로 로그인하면 앱으로 돌아온 화면에 「로그인 계정과 달라요」와 해당 주소가 표시된다(올바른 동작). 그러면 회사 주소가 영상에 노출되고 녹화 상황과도 달라지기 때문이다.
 - 녹화 중 찾은 결함: 없다.
+- 제작 파일 삭제 · 2026-12-11 21:58 · 지운 곳 10곳(데모 폴더 · 설명 영상 업로드 폴더 · explain 의 narration · preview · scripts · diagrams · extra · out · 업로드 화면 사진 · /tmp 녹화 사본) · 약 130MB
 
 ## 비고
 
