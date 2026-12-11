@@ -96,7 +96,7 @@ async function download() {
       await saveArtifact(list[0])
       if (!gone) { app.notice = { text: '내려받았어요', tone: 'ok' }; endPick('done') }
     } else {
-      const ok = await dl.start({ ids: list.map((m) => m.id), name: zipNameFor(list.length, isEnglish()) })
+      const ok = await dl.start({ ids: list.map((m) => m.id), name: zipNameFor(list.length, isEnglish) })
       if (gone) return
       if (ok) { app.notice = { text: dl.st.text || '내려받기를 시작했어요', tone: 'ok' }; endPick('done') } else err.value = dl.st.text || FAILED
     }

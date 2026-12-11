@@ -289,7 +289,7 @@ test('F-FMS-05 띠 배치(사례 JSON bars): 휴대폰 360 · 390(밝은 · 밤)
     const tops = await b.evaluate((e) => [e.querySelector('.top').getBoundingClientRect().top, e.querySelector('.acts').getBoundingClientRect().top])
     expect(Math.abs(tops[1] - tops[0]) > 20 ? 2 : 1, `${c.id} rows`).toBe(c.rows)
     if (!opts.hasTouch) expect(bb.height).toBeLessThan(90)
-    await shot(p, `f-fms-05-bar-${tag}-${theme}`)
+    await shot(p, `f-fms-05-bar-${tag}`)
     // one left: its own menu from the bar
     await (opts.hasTouch ? cardBtn(p, '원고.md').tap() : cardBtn(p, '원고.md').click())
     await expect(count(p)).toHaveText('1개 골랐어요')
