@@ -1,0 +1,584 @@
+[
+ {
+  "id": "phone-390",
+  "w": 390,
+  "lang": "ko",
+  "place": "left",
+  "narrow": true,
+  "search": {
+   "l": 16,
+   "r": 64,
+   "w": 48,
+   "h": 48,
+   "svgs": 1,
+   "text": "",
+   "name": "페이지와 메일 검색",
+   "note": "검색"
+  },
+  "msg": null,
+  "avatar": {
+   "l": 326
+  },
+  "pill": {
+   "l": 72,
+   "r": 318,
+   "t": 10,
+   "b": 58,
+   "w": 246,
+   "h": 48
+  },
+  "group": null
+ },
+ {
+  "id": "phone-760",
+  "w": 760,
+  "lang": "ko",
+  "place": "left",
+  "narrow": true,
+  "search": {
+   "l": 16,
+   "r": 64,
+   "w": 48,
+   "h": 48,
+   "svgs": 1,
+   "text": "",
+   "name": "페이지와 메일 검색",
+   "note": "검색"
+  },
+  "msg": null,
+  "avatar": {
+   "l": 696
+  },
+  "pill": {
+   "l": 72,
+   "r": 688,
+   "t": 10,
+   "b": 58,
+   "w": 616,
+   "h": 48
+  },
+  "group": null
+ },
+ {
+  "id": "tablet-761",
+  "w": 761,
+  "lang": "ko",
+  "place": "right",
+  "narrow": false,
+  "search": {
+   "l": 639,
+   "r": 687,
+   "w": 48,
+   "h": 48,
+   "svgs": 1,
+   "text": "",
+   "name": "페이지와 메일 검색",
+   "note": "검색"
+  },
+  "msg": {
+   "l": 533.09375,
+   "r": 629
+  },
+  "avatar": {
+   "l": 697
+  },
+  "pill": {
+   "l": 152.53125,
+   "r": 525.09375,
+   "t": 10,
+   "b": 58,
+   "w": 372.5625,
+   "h": 48
+  },
+  "group": 211.90625
+ },
+ {
+  "id": "tablet-768",
+  "w": 768,
+  "lang": "ko",
+  "place": "right",
+  "narrow": false,
+  "search": {
+   "l": 646,
+   "r": 694,
+   "w": 48,
+   "h": 48,
+   "svgs": 1,
+   "text": "",
+   "name": "페이지와 메일 검색",
+   "note": "검색"
+  },
+  "msg": {
+   "l": 540.09375,
+   "r": 636
+  },
+  "avatar": {
+   "l": 704
+  },
+  "pill": {
+   "l": 159.53125,
+   "r": 532.09375,
+   "t": 10,
+   "b": 58,
+   "w": 372.5625,
+   "h": 48
+  },
+  "group": 211.90625
+ },
+ {
+  "id": "tablet-800",
+  "w": 800,
+  "lang": "ko",
+  "place": "right",
+  "narrow": false,
+  "search": {
+   "l": 678,
+   "r": 726,
+   "w": 48,
+   "h": 48,
+   "svgs": 1,
+   "text": "",
+   "name": "페이지와 메일 검색",
+   "note": "검색"
+  },
+  "msg": {
+   "l": 572.09375,
+   "r": 668
+  },
+  "avatar": {
+   "l": 736
+  },
+  "pill": {
+   "l": 191.53125,
+   "r": 564.09375,
+   "t": 10,
+   "b": 58,
+   "w": 372.5625,
+   "h": 48
+  },
+  "group": 211.90625
+ },
+ {
+  "id": "fold-924",
+  "w": 924,
+  "lang": "ko",
+  "place": "right",
+  "narrow": false,
+  "search": {
+   "l": 802,
+   "r": 850,
+   "w": 48,
+   "h": 48,
+   "svgs": 1,
+   "text": "",
+   "name": "페이지와 메일 검색",
+   "note": "검색"
+  },
+  "msg": {
+   "l": 696.09375,
+   "r": 792
+  },
+  "avatar": {
+   "l": 860
+  },
+  "pill": {
+   "l": 275.71875,
+   "r": 648.28125,
+   "t": 10,
+   "b": 58,
+   "w": 372.5625,
+   "h": 48
+  },
+  "group": 211.90625
+ },
+ {
+  "id": "tablet-1000",
+  "w": 1000,
+  "lang": "ko",
+  "place": "right",
+  "narrow": false,
+  "search": {
+   "l": 878,
+   "r": 926,
+   "w": 48,
+   "h": 48,
+   "svgs": 1,
+   "text": "",
+   "name": "페이지와 메일 검색",
+   "note": "검색"
+  },
+  "msg": {
+   "l": 772.09375,
+   "r": 868
+  },
+  "avatar": {
+   "l": 936
+  },
+  "pill": {
+   "l": 313.71875,
+   "r": 686.28125,
+   "t": 10,
+   "b": 58,
+   "w": 372.5625,
+   "h": 48
+  },
+  "group": 211.90625
+ },
+ {
+  "id": "pc-1280",
+  "w": 1280,
+  "lang": "ko",
+  "place": "right",
+  "narrow": false,
+  "search": {
+   "l": 1158,
+   "r": 1206,
+   "w": 48,
+   "h": 48,
+   "svgs": 1,
+   "text": "",
+   "name": "페이지와 메일 검색",
+   "note": "검색"
+  },
+  "msg": {
+   "l": 1052.09375,
+   "r": 1148
+  },
+  "avatar": {
+   "l": 1216
+  },
+  "pill": {
+   "l": 453.71875,
+   "r": 826.28125,
+   "t": 10,
+   "b": 58,
+   "w": 372.5625,
+   "h": 48
+  },
+  "group": 211.90625
+ },
+ {
+  "id": "pc-1440",
+  "w": 1440,
+  "lang": "ko",
+  "place": "right",
+  "narrow": false,
+  "search": {
+   "l": 1318,
+   "r": 1366,
+   "w": 48,
+   "h": 48,
+   "svgs": 1,
+   "text": "",
+   "name": "페이지와 메일 검색",
+   "note": "검색"
+  },
+  "msg": {
+   "l": 1212.09375,
+   "r": 1308
+  },
+  "avatar": {
+   "l": 1376
+  },
+  "pill": {
+   "l": 743.71875,
+   "r": 1116.28125,
+   "t": 10,
+   "b": 58,
+   "w": 372.5625,
+   "h": 48
+  },
+  "group": 211.90625
+ },
+ {
+  "id": "phone-390",
+  "w": 390,
+  "lang": "en",
+  "place": "left",
+  "narrow": true,
+  "search": {
+   "l": 16,
+   "r": 64,
+   "w": 48,
+   "h": 48,
+   "svgs": 1,
+   "text": "",
+   "name": "Search pages and mail",
+   "note": "Search"
+  },
+  "msg": null,
+  "avatar": {
+   "l": 326
+  },
+  "pill": {
+   "l": 72,
+   "r": 318,
+   "t": 10,
+   "b": 58,
+   "w": 246,
+   "h": 48
+  },
+  "group": null
+ },
+ {
+  "id": "phone-760",
+  "w": 760,
+  "lang": "en",
+  "place": "left",
+  "narrow": true,
+  "search": {
+   "l": 16,
+   "r": 64,
+   "w": 48,
+   "h": 48,
+   "svgs": 1,
+   "text": "",
+   "name": "Search pages and mail",
+   "note": "Search"
+  },
+  "msg": null,
+  "avatar": {
+   "l": 696
+  },
+  "pill": {
+   "l": 72,
+   "r": 688,
+   "t": 10,
+   "b": 58,
+   "w": 616,
+   "h": 48
+  },
+  "group": null
+ },
+ {
+  "id": "tablet-761",
+  "w": 761,
+  "lang": "en",
+  "place": "right",
+  "narrow": false,
+  "search": {
+   "l": 639,
+   "r": 687,
+   "w": 48,
+   "h": 48,
+   "svgs": 1,
+   "text": "",
+   "name": "Search pages and mail",
+   "note": "Search"
+  },
+  "msg": {
+   "l": 502.3125,
+   "r": 629
+  },
+  "avatar": {
+   "l": 697
+  },
+  "pill": {
+   "l": 71.9921875,
+   "r": 494.3203125,
+   "t": 10,
+   "b": 58,
+   "w": 422.328125,
+   "h": 48
+  },
+  "group": 242.6875
+ },
+ {
+  "id": "tablet-768",
+  "w": 768,
+  "lang": "en",
+  "place": "right",
+  "narrow": false,
+  "search": {
+   "l": 646,
+   "r": 694,
+   "w": 48,
+   "h": 48,
+   "svgs": 1,
+   "text": "",
+   "name": "Search pages and mail",
+   "note": "Search"
+  },
+  "msg": {
+   "l": 509.3125,
+   "r": 636
+  },
+  "avatar": {
+   "l": 704
+  },
+  "pill": {
+   "l": 71.9921875,
+   "r": 501.3203125,
+   "t": 10,
+   "b": 58,
+   "w": 429.328125,
+   "h": 48
+  },
+  "group": 242.6875
+ },
+ {
+  "id": "tablet-800",
+  "w": 800,
+  "lang": "en",
+  "place": "right",
+  "narrow": false,
+  "search": {
+   "l": 678,
+   "r": 726,
+   "w": 48,
+   "h": 48,
+   "svgs": 1,
+   "text": "",
+   "name": "Search pages and mail",
+   "note": "Search"
+  },
+  "msg": {
+   "l": 541.3125,
+   "r": 668
+  },
+  "avatar": {
+   "l": 736
+  },
+  "pill": {
+   "l": 71.9921875,
+   "r": 533.3203125,
+   "t": 10,
+   "b": 58,
+   "w": 461.328125,
+   "h": 48
+  },
+  "group": 242.6875
+ },
+ {
+  "id": "fold-924",
+  "w": 924,
+  "lang": "en",
+  "place": "right",
+  "narrow": false,
+  "search": {
+   "l": 802,
+   "r": 850,
+   "w": 48,
+   "h": 48,
+   "svgs": 1,
+   "text": "",
+   "name": "Search pages and mail",
+   "note": "Search"
+  },
+  "msg": {
+   "l": 665.3125,
+   "r": 792
+  },
+  "avatar": {
+   "l": 860
+  },
+  "pill": {
+   "l": 180.3046875,
+   "r": 657.3203125,
+   "t": 10,
+   "b": 58,
+   "w": 477.015625,
+   "h": 48
+  },
+  "group": 242.6875
+ },
+ {
+  "id": "tablet-1000",
+  "w": 1000,
+  "lang": "en",
+  "place": "right",
+  "narrow": false,
+  "search": {
+   "l": 878,
+   "r": 926,
+   "w": 48,
+   "h": 48,
+   "svgs": 1,
+   "text": "",
+   "name": "Search pages and mail",
+   "note": "Search"
+  },
+  "msg": {
+   "l": 741.3125,
+   "r": 868
+  },
+  "avatar": {
+   "l": 936
+  },
+  "pill": {
+   "l": 256.3046875,
+   "r": 733.3203125,
+   "t": 10,
+   "b": 58,
+   "w": 477.015625,
+   "h": 48
+  },
+  "group": 242.6875
+ },
+ {
+  "id": "pc-1280",
+  "w": 1280,
+  "lang": "en",
+  "place": "right",
+  "narrow": false,
+  "search": {
+   "l": 1158,
+   "r": 1206,
+   "w": 48,
+   "h": 48,
+   "svgs": 1,
+   "text": "",
+   "name": "Search pages and mail",
+   "note": "Search"
+  },
+  "msg": {
+   "l": 1021.3125,
+   "r": 1148
+  },
+  "avatar": {
+   "l": 1216
+  },
+  "pill": {
+   "l": 401.4921875,
+   "r": 878.5078125,
+   "t": 10,
+   "b": 58,
+   "w": 477.015625,
+   "h": 48
+  },
+  "group": 242.6875
+ },
+ {
+  "id": "pc-1440",
+  "w": 1440,
+  "lang": "en",
+  "place": "right",
+  "narrow": false,
+  "search": {
+   "l": 1318,
+   "r": 1366,
+   "w": 48,
+   "h": 48,
+   "svgs": 1,
+   "text": "",
+   "name": "Search pages and mail",
+   "note": "Search"
+  },
+  "msg": {
+   "l": 1181.3125,
+   "r": 1308
+  },
+  "avatar": {
+   "l": 1376
+  },
+  "pill": {
+   "l": 691.4921875,
+   "r": 1168.5078125,
+   "t": 10,
+   "b": 58,
+   "w": 477.015625,
+   "h": 48
+  },
+  "group": 242.6875
+ }
+]

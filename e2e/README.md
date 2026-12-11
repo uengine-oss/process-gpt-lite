@@ -551,7 +551,7 @@ ProcessGPT 포털의 설정 › 테마 설정 「휴대폰 화면」에서 「�
 | 단계 | 파일 | 시험 수 |
 |---|---|---|
 | smoke | `tests/smoke/*.spec.js` (6개) | 74 |
-| feature | `tests/feature/*.spec.js` (152개) | 1083 (2026-12-09 `npx playwright test --list --project=feature`로 재집계 — BPMN 손가락 끌기 F-BTP-01~09의 9개와 그사이 병합된 입력창 「+」 F-CPL 포함. 그 앞 1059: 2026-12-09 `npx playwright test --list --project=feature`로 재집계 — 머리줄 탭 F-HTO-00~07의 8개 포함. 이전 1051: GitHub 가져오기 한도 F-FIS-01~03 병합 뒤)
+| feature | `tests/feature/*.spec.js` (152개) | 1083 (2026-12-11 change landscape-search-icon 이 `header-search-icon.spec.js` F-LSI-01~05 의 5개를 더함 — 재집계 안 함. 2026-12-09 `npx playwright test --list --project=feature`로 재집계 — BPMN 손가락 끌기 F-BTP-01~09의 9개와 그사이 병합된 입력창 「+」 F-CPL 포함. 그 앞 1059: 2026-12-09 `npx playwright test --list --project=feature`로 재집계 — 머리줄 탭 F-HTO-00~07의 8개 포함. 이전 1051: GitHub 가져오기 한도 F-FIS-01~03 병합 뒤)
 | agent | `tests/agent/*.spec.js` (14개) | 33 (회의 A-14, 후행 습관 A-FU-01) |
 | 합계 | | 1190 (2026-12-09 재집계: smoke 74 · feature 1083 · agent 33 — F-BTP-01~09 포함. 그 앞 1166: 2026-12-09 재집계: smoke 74 · feature 1059 · agent 33 — F-HTO-00~07 포함. 이전 1158: F-FIS-01~03 병합 뒤)
 | feature | `tests/feature/*.spec.js` (120개) | 865 (2026-12-04 등고선 같은 색 띠 F-PO-38의 1개를 더함. 그 앞 864는 2026-12-03 `npx playwright test --list`로 다시 집계. 사람이 시킨 일에 포함된 동작은 승인 생략 · 판정 결과가 오지 않은 동작 · 승인은 작업 카드 한 곳에서 F-AB-13 · 14 · 15 PC · 휴대폰, 에이전트가 시작한 작업의 「다시시도」는 에이전트에게 F-RA-01 · 02, 배포 재시작으로 끊긴 브라우저 작업의 「끊김 · 다시 하기」 F-BK-01…04, 메일 첨부 읽기 · 받기와 옛 Word(.doc) F-GA-01…03, 채팅에 붙인 녹음의 받아쓰기 — LiteLLM 모델 도구 서버 F-TA-01 · 02, 가로로 돌린 휴대폰의 BPMN 설정 F-PO-37 · 회전 · 화면 키보드 · 마우스로 쓰는 높이가 낮은 창 F-PO-37b, 오늘의 배경 단색 F-BG-12…15, 포털 앱 창 안의 Lite — Lite 앱 별도 설치 안내 F-IN-11…16, 기다림 판정 시 여러 칸으로 된 페이지 끝의 진행 표시 확인 F-AB-12 PC · 휴대폰, 프로젝트 계획의 도구 · 읽기만 하던 작업을 「다시해봐」로 이어 가기 F-AB-10 · 11 PC · 휴대폰, 같은 서비스의 범위 — 스킬의 두 호스트 F-AB-09 PC · 휴대폰, 사이트 읽기 결과가 오지 않을 때 앞단 모델 · 시작 전 카드 F-AB-08 PC 승인 · 휴대폰 취소, 메일 칩만 넣어도 첨부가 파일로 표시됨 F-MA-11, 서버 브라우저 선택 F-BW-01…05, 브라우저 에이전트 가드레일 F-GR-01…04, 산출물 더미의 계획 · 공유 메뉴 F-SPL-01…07의 10개, 브라우저 작업 카드의 「PC 화면을 받지 못하고 있어요」 F-LB-05, 방 규칙이 있는 방에 링크만 입력 F-AB-07 PC · 휴대폰, 「이 영상」 서버 시험 F-UT-09, 실행 카드 「전체 화면」 · 오래된 PC 앱 안내 F-CA-14 · 15, 채팅의 프로세스 시작 F-CPM-01 · 02, 내 PC CLI 「멈추기」 F-LV-11, 작업 기록 F-RJ-01…07, 정식 프로세스 F-PO-24…36과 검토 반영 F-PO-25b · 26b · 28a · 30b 17개, 내 PC CLI 시작 대기 F-LA-01…05, 「프로세스」 화면 제목 F-NAV-04 포함 · 프로세스 지도 F-PO-01…23, 방 규칙 F-RR-01…04, 후행 습관 F-FU-01…10, 서버 단위 시험 4묶음, 회의 F-MT-01…08, 팀 맥락 공유 F-TC-01…10, 포털에서 넘어온 휴대폰 F-PT-01…03, 대화 속 그림 · 소리 · 영상 F-MP-01…08, … 에이전트가 호출하는 내장 브라우저 F-AB-01…06의 8개 포함) |
@@ -5052,3 +5052,24 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run mph -- env NODE_PATH=<word-extract
 
 12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 14/14 · 통합 7/7 · F-MPH-01~05 5/5 · 고치기 전 코드 F-MPH-00 1/1 · MPH_BEFORE 1/1 · `vite build` 통과. 이웃 chatAgents 18/18 · localAgents 41/41 · pcProposals 13/13 · composerPlus 6/6 · routerFallback 9/9 · localStartWait 15/15 · turnPlan 23/23 · projectMining 42/42 · desktop 49/49. 사진 `openspec/specs/local-agents/e2e/results/my-pc-handoff/`.
 
+
+### 175. 머리줄의 검색 단추는 어느 폭에서나 같은 돋보기 단추 — 펼친 휴대폰 가로 · 태블릿 · PC 에서 「검색」 글자 알약 대신 휴대폰 세로와 같은 둥근 돋보기 (스펙 `top-tabs` 델타, 변경 `openspec/changes/landscape-search-icon`(ADR `design.md`))
+
+근거: 2026-12-11 검토자(대시보드) 펼친 휴대폰 가로 화면 사진(CSS 폭 약 924px)과 「검색은 세로모드로 볼때의 ㅡ 모바일에서 ㅡ 나오던 돋보기 버튼으로...」. 넓은 화면은 `.pill-btn` 「검색」, 휴대폰은 왼쪽 둥근 돋보기 — 같은 일을 하는 단추가 두 벌이었다. 한 컴포넌트(`SearchButton.vue`)를 두 자리에 둔다. PO 승인: 검색만(「메시지」 그대로) · 넓은 폭 전부. 폭 사례는 `server/test/landscape-search-icon-cases.json` 하나를 단위 시험과 F-LSI-02 가 같이 돈다.
+
+```bash
+cd server && node --test test/landscapeSearchIcon.test.js test/topBarFit.test.js        # LSI-U-01~02 · HTO-U-01~07(오른쪽 묶음 측정값 ko 212 · en 243)
+cd e2e && ~/.claude/tools/lite/reclock.sh run lsi -- env NODE_PATH=<word-extractor> RT_WORKERS=1 npx playwright test --project=feature tests/feature/header-search-icon.spec.js   # F-LSI-01~05 (자체 스택 9241~ · 5641~)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 사용자 상황 924×610 터치: 「메시지」와 프로필 사이 48px 둥근 돋보기(글자 없음) · 「메시지」 그대로 · 누르면 검색 창(커서) · Esc | 검토자 12-11 | F-LSI-01 | feature | ✅ |
+| 폭 사례 9가지(390 · 760 · 761 · 768 · 800 · 924 · 1000 · 1280 · 1440) × 한 · 영: 같은 단추 · 이름 · 풀이, ≤ 760 왼쪽 · 761 부터 오른쪽, 글자 알약 없음, 탭과 겹치지 않음 | 스펙 · 사례 JSON | F-LSI-02 · LSI-U-01 · 02 | feature · 단위 | ✅ |
+| PC 1280 마우스: 풀이 「검색」 / 「Search」 · 누르면 검색 창 · Esc | 스펙 | F-LSI-03 | feature | ✅ |
+| 밤 · 밝은 테마 대비 ≥ 3:1(화면 사진 화소 — 밤 13.64 · 밝은 3.49), 바탕은 Home 과 같음 | 스펙 · 검토 | F-LSI-04 | feature | ✅ |
+| 휴대폰에서 프로젝트를 연 동안 왼쪽은 ≡ · 검색 단추 없음(그대로), 목록으로 돌아가면 돋보기 | 검증 A1-3 | F-LSI-05 | feature | ✅ |
+| 오른쪽 묶음이 좁아져도 탭 알약은 겹치지 않음 — 영어 스크롤 761~815(전 761~854), 한국어 가운데 845 부터(전 881) | 스펙 `top-tabs` 겹침 요구 | F-HTO-00~07 · HTO-U-02 · 04 | feature · 단위 | ✅ |
+| 실제 접는 휴대폰 기기 · 데스크톱 앱 넓은 창 | — | — | — | ✗ |
+
+12-11 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 25/25(LSI-U · HTO-U · appWindow · i18n 사전) · F-LSI-01~05 5/5 · 이웃 34/34(header-tabs F-HTO-00~07 — 넓은 화면 검색 단추를 `[data-test="topbar-search"]` 로 찾게 고침, top-tabs F-NAV-01~04, search-result-jump F-SRJ-00~07, left-list-width F-LLT-01~08, home-dock-width F-HW-01~06) · 스모크 screens 15/15(자체 개발 스택) · `vite build` 통과. 사진 `openspec/changes/landscape-search-icon/e2e/results/`.

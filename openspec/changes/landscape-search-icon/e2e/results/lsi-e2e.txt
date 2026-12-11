@@ -1,0 +1,11 @@
+Running 5 tests using 1 worker
+◇ injected env (0) from ../server/.env
+[header-search-icon] stack on BFF 9241 · web 5641
+  ✓  1 [feature] › tests/feature/header-search-icon.spec.js:173:1 › F-LSI-01 사용자 상황 — 펼친 휴대폰 가로 924×610 · 터치: 「메시지」와 프로필 사이에 둥근 돋보기, 누르면 검색 창 · Esc 로 닫힘 (3.8s)
+  ✓  2 [feature] › tests/feature/header-search-icon.spec.js:196:1 › F-LSI-02 폭마다 같은 단추 — 사례 × 한 · 영: 48 원 · 돋보기 하나 · 글자 없음, ≤ 760 왼쪽 · 761 부터 「메시지」와 프로필 사이, 겹침 없음 (29.3s)
+  ✓  3 [feature] › tests/feature/header-search-icon.spec.js:225:1 › F-LSI-03 PC 1280 · 마우스: 풀이 「검색」(영어 「Search」), 누르면 검색 창 · Esc 로 닫힘 · 키보드 Enter 로도 (7.5s)
+dark: 선 rgb(245 245 247) · 바탕 rgb(33 38 63) · 대비 13.64:1 · 단추 바탕(CSS) rgba(255, 255, 255, 0.08) · 선 색(CSS) rgb(245, 245, 247)
+light: 선 rgb(29 29 31) · 바탕 rgb(79 115 169) · 대비 3.49:1 · 단추 바탕(CSS) rgba(29, 29, 31, 0.05) · 선 색(CSS) rgb(29, 29, 31)
+  ✓  4 [feature] › tests/feature/header-search-icon.spec.js:257:1 › F-LSI-04 밤 · 밝은 테마(924): 돋보기 선과 단추 바탕의 명암 대비 ≥ 3:1, 바탕은 Home 단추와 같음 (3.2s)
+  ✓  5 [feature] › tests/feature/header-search-icon.spec.js:304:1 › F-LSI-05 휴대폰 390 에서 프로젝트를 연 동안: 왼쪽은 지금처럼 ≡(프로젝트 목록) · 검색 단추 없음, 목록으로 돌아가면 돋보기가 다시 (2.1s)
+  5 passed (48.4s)
