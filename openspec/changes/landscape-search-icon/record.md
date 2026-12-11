@@ -51,6 +51,7 @@
   - 원본: `pgpt-pro/demo/product/landscape-search-icon-demo-ko/out/landscape-search-icon-demo-ko-ko.mp4`(나레이션 안치윤 · 자막) · 장면 사진 `e2e/results/landscape-search-icon-demo-ko-frame-01~06.webp`
 - 구현 설명: https://youtu.be/mgmyApbdWp0 (3:09 · 일부 공개) — 문제(검토자 화면을 다시 그린 그림) · 원인(검색 단추 두 벌) · 구성(SearchButton 새로 만듦 · TopBar 고침 · topBarFit 숫자만) · 폭마다 바뀐 숫자 · 대비 · 새로 정한 것과 독립 검증에서 고친 것 · 실제 화면(고치기 전 · 고친 뒤 · 밤) · 폭별 머리줄 · 시험 · 맺음. 대역 없음(그림 · 시험 사진만). 원본: `pgpt-pro/demo/product/landscape-search-icon-explain-ko/out/landscape-search-icon-explain-ko-ko.mp4`(스크립트 `pgpt-pro/demo/explain/scripts/landscape-search-icon-ko.json`).
 - 업로드: 2026-12-11 21:43 · uEngine 채널(@uengine5309) 일부 공개 · 알림 끔. 21:15 막힘의 원인은 로그인이 아니라 9555 Chrome 에서 help@ 의 선택된 채널이 @uEngine-kt7ew 로 바뀌어 있던 것 — 오케스트레이터가 채널 전환기에서 @uengine5309 로 되돌린 뒤 같은 명령으로 올림.
+- 제작 파일 삭제 · 2026-12-11 21:44 · pgpt-pro/demo 의 데모 · 구현 설명 제작 파일 21곳 · 91.4MB
 
 ## PR
 
