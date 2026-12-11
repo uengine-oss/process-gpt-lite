@@ -46,12 +46,11 @@
 
 ## 영상
 
-- 데모: (업로드 대기 · 1:22) — 윤가람(가상)의 펼친 휴대폰 가로 화면(924×610 · 터치). 고치기 전 코드(origin/main `b6a0f396` 의 `src` 를 따로 빌드)는 「메시지」 · 「검색」 글자 알약 · 프로필, 고친 코드(`c7c52e99`)는 「메시지」와 프로필 사이 둥근 돋보기 → 누르면 검색 창(커서) → 「납품」 → 결과를 누르면 그 메시지로(찾기 띠). 휴대폰 세로 390 은 왼쪽 같은 돋보기, PC 1280 은 마우스(풀이 「검색」은 브라우저가 페이지 밖에 그려 녹화에 찍히지 않아 캡션으로 보임) · Esc, 밤 테마 924. 녹화 중 단추 상자 · 글자 · 풀이를 재어 기대와 다르면 그 판을 버리게 했다.
+- 데모: https://youtu.be/5njtLVkj_I0 (1:22 · 일부 공개) — 윤가람(가상)의 펼친 휴대폰 가로 화면(924×610 · 터치). 고치기 전 코드(origin/main `b6a0f396` 의 `src` 를 따로 빌드)는 「메시지」 · 「검색」 글자 알약 · 프로필, 고친 코드(`c7c52e99`)는 「메시지」와 프로필 사이 둥근 돋보기 → 누르면 검색 창(커서) → 「납품」 → 결과를 누르면 그 메시지로(찾기 띠). 휴대폰 세로 390 은 왼쪽 같은 돋보기, PC 1280 은 마우스(풀이 「검색」은 브라우저가 페이지 밖에 그려 녹화에 찍히지 않아 캡션으로 보임) · Esc, 밤 테마 924. 녹화 중 단추 상자 · 글자 · 풀이를 재어 기대와 다르면 그 판을 버리게 했다.
   - 대역: 모델 · 에이전트는 부르지 않음(이 화면에 필요 없음), 대화는 DB 에 직접 넣음, 검색은 실제 서버 검색. 손가락 표시 · 보라 테두리는 녹화용으로 덧그림. 데모 계정 `pro-rt-landscape-search-a@uengine.org` 와 회사 `landscape-search-demo` 의 행은 녹화 뒤 지움(남은 사용자 0 · auth 0).
   - 원본: `pgpt-pro/demo/product/landscape-search-icon-demo-ko/out/landscape-search-icon-demo-ko-ko.mp4`(나레이션 안치윤 · 자막) · 장면 사진 `e2e/results/landscape-search-icon-demo-ko-frame-01~06.webp`
-- 구현 설명: (업로드 대기 · 3:10) — 문제(검토자 화면을 다시 그린 그림) · 원인(검색 단추 두 벌) · 구성(SearchButton 새로 만듦 · TopBar 고침 · topBarFit 숫자만) · 폭마다 바뀐 숫자 · 대비 · 새로 정한 것과 독립 검증에서 고친 것 · 실제 화면(고치기 전 · 고친 뒤 · 밤) · 폭별 머리줄 · 시험 · 맺음. 대역 없음(그림 · 시험 사진만). 원본: `pgpt-pro/demo/product/landscape-search-icon-explain-ko/out/landscape-search-icon-explain-ko-ko.mp4`(스크립트 `pgpt-pro/demo/explain/scripts/landscape-search-icon-ko.json`).
-- 업로드 막힘(2026-12-11 21:15): 9555 Chrome 의 YouTube Studio 기본 신원이 장진영 채널로 바뀌어 있어 uEngine 채널 업로드 화면이 「이 페이지를 볼 권한이 없습니다」(두 번째 계정 자리는 로그인 안내). 다른 세션이 같이 쓰는 브라우저라 계정 전환 · 로그인은 하지 않았다. 9555 를 uEngine 채널로 되돌린 뒤 `cd pgpt-pro/demo/product && RECLOCK_LOCK=upload ~/.claude/tools/lite/reclock.sh run lsi -- python3 lib/upload.py landscape-search-icon-demo-ko`(설명은 `landscape-search-icon-explain-ko`)로 올리면 된다(일부 공개 · 구독자 알림 끔).
-- 제작 파일 남김 · 2026-12-11 21:20 · 업로드 전이라 지우지 않음(올리고 링크를 확인한 뒤 영상 규칙 8 대로 지움)
+- 구현 설명: https://youtu.be/mgmyApbdWp0 (3:09 · 일부 공개) — 문제(검토자 화면을 다시 그린 그림) · 원인(검색 단추 두 벌) · 구성(SearchButton 새로 만듦 · TopBar 고침 · topBarFit 숫자만) · 폭마다 바뀐 숫자 · 대비 · 새로 정한 것과 독립 검증에서 고친 것 · 실제 화면(고치기 전 · 고친 뒤 · 밤) · 폭별 머리줄 · 시험 · 맺음. 대역 없음(그림 · 시험 사진만). 원본: `pgpt-pro/demo/product/landscape-search-icon-explain-ko/out/landscape-search-icon-explain-ko-ko.mp4`(스크립트 `pgpt-pro/demo/explain/scripts/landscape-search-icon-ko.json`).
+- 업로드: 2026-12-11 21:43 · uEngine 채널(@uengine5309) 일부 공개 · 알림 끔. 21:15 막힘의 원인은 로그인이 아니라 9555 Chrome 에서 help@ 의 선택된 채널이 @uEngine-kt7ew 로 바뀌어 있던 것 — 오케스트레이터가 채널 전환기에서 @uengine5309 로 되돌린 뒤 같은 명령으로 올림.
 
 ## PR
 
