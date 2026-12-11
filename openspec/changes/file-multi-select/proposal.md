@@ -23,7 +23,7 @@
 > 일반 모바일에서 이미지 이런 것들을 여러 개를 클릭을 하게 만들려면 어떻게 해야 되는가?
 
 - 받은 때: 2026-12-11 22:00 · 받은 곳: 대시보드 · 검토자
-- 계획 검토: 먼저(스펙 · 설계 승인 뒤 구현)
+- 요청자 역할: PO(proposal 승인 없이 곧바로 구현)
 - 유형: 기능 추가
 - 첨부: [Screen_Recording_20261211_203420_Chrome.mp4](https://drive.google.com/file/d/1ThnBfjUEkP2RIIWt3iOU_ayW4wj6I1dn/view)
 
