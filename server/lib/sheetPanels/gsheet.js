@@ -7,9 +7,9 @@
 //   - bounded: rows, columns and cell length are capped (SHEET_LIMITS); values are written RAW (a "=…" text stays text)
 import { config } from '../../config.js'
 import { getSecret, putItem } from '../vault.js'
-import { googleAccessToken } from '../mail.js'
+import { googleAccessToken, driveUploadSite, heldExtras, uploadVia, scopesOf, DRIVE_FILE_SCOPE } from '../mail.js'
 import { clientFor } from '../googleClient.js'
-import { otherAccount, otherAccountText } from '../googleAccount.js'
+import { otherAccount, otherAccountText, sameAccount } from '../googleAccount.js'
 import { L } from '../lang.js'
 
 const num = (k, d) => { const n = Number(process.env[k]); return Number.isFinite(n) && n > 0 ? n : d }
@@ -29,8 +29,9 @@ const WRITE_SCOPES = [SHEETS_SCOPE, 'https://www.googleapis.com/auth/drive']
 export const DRIVE_FULL_SCOPE = 'https://www.googleapis.com/auth/drive'
 const DRIVE_READ_SCOPES = [DRIVE_FULL_SCOPE, 'https://www.googleapis.com/auth/drive.readonly']
 // (uploads go only with drive.file — the scope Lite asks for: Google itself then keeps Lite to the files and folders it made. A connection
-// that holds the full drive scope without it is asked to allow drive.file like any other)
-const DRIVE_UPLOAD_SCOPES = ['https://www.googleapis.com/auth/drive.file']
+// that holds the full drive scope without it is asked to allow drive.file like any other. It is a connection of its own — 「Drive 에 올리기
+// 허용」, kept apart in the vault (lib/mail.js driveUploadSite): Google refuses drive.file with the main connection's youtube.readonly)
+const DRIVE_UPLOAD_SCOPES = [DRIVE_FILE_SCOPE]
 
 // ---------- links ----------
 const ID = /^[A-Za-z0-9_-]{20,128}$/
@@ -110,10 +111,13 @@ export async function grantOf(userId, { loginEmail = '' } = {}) {
   const sec = await getSecret(userId, 'oauth', config.google.vaultSite).catch(() => null)
   const login = String(loginEmail || '')
   if (!sec || !(sec.refresh_token || sec.access_token)) return { connected: false, loginEmail: login, other: false, read: false, write: false, drive: false, upload: false, driveAll: false }
-  const scopes = new Set(String(sec.scope || '').split(/\s+/).filter(Boolean))
+  const scopes = scopesOf(sec)
   const email = String(sec.username || '')
+  // upload: the same rule the writing token goes by (lib/mail.js uploadVia — the main connection's drive.file, or the 「Drive 에 올리기
+  // 허용」 connection of this same account)
+  const upload = !!(await uploadVia(userId, sec))
   return { connected: true, email, loginEmail: login, other: otherAccount(email, login), read: READ_SCOPES.some((s) => scopes.has(s)), write: WRITE_SCOPES.some((s) => scopes.has(s)),
-    drive: DRIVE_READ_SCOPES.some((s) => scopes.has(s)), upload: DRIVE_UPLOAD_SCOPES.some((s) => scopes.has(s)), driveAll: scopes.has(DRIVE_FULL_SCOPE) }
+    drive: DRIVE_READ_SCOPES.some((s) => scopes.has(s)), upload, driveAll: scopes.has(DRIVE_FULL_SCOPE) }
 }
 
 // What Settings · a panel · the landing notice show of the connection (GET /api/auth/google/status): whether the company can connect
@@ -287,6 +291,12 @@ export async function consentHint(userId, fallback = '') {
   const sec = await getSecret(userId, 'oauth', config.google.vaultSite).catch(() => null)
   return String(sec?.username || fallback || '')
 }
+// The extras (lib/mail.js heldExtras — sheet writing) the main connection already holds, to ask again in a consent that offers that same
+// account first (hint): a new consent then does not lose them. Another account offered (「로그인 계정으로 다시 연결」): none of the old one's.
+export async function heldFor(userId, hint) {
+  const sec = await getSecret(userId, 'oauth', config.google.vaultSite).catch(() => null)
+  return sec && sameAccount(sec.username, hint) ? heldExtras(sec.scope) : []
+}
 // What a consent that came back must have granted. extra: the EXTRA_SCOPES names it asked for (lib/mail.js). A consent asked only
 // to add sheet writing needs sheet writing, one asked only to add Drive uploads (「Drive 에 올리기 허용」) needs drive.file (or the full
 // drive scope) — not Gmail: those flows are not connecting mail; otherwise Gmail reading, as before.
@@ -318,6 +328,23 @@ export async function saveGoogleConsent({ userId, tok, me, client, tenant, extra
   if (consent.missing === 'drive_upload') throw new SheetError(400, 'consent_no_drive_upload', L('Drive 에 파일 올리기 권한을 허용하지 않았어요. 채팅의 「Drive 에 올리기 허용」을 다시 눌러, Google 화면에서 Drive 파일 만들기를 허용해 주세요.', 'Uploading to Drive was not allowed. Press "Allow Drive uploads" in the chat again and allow making Drive files on the Google screen.'))
   if (consent.missing === 'gmail') throw new SheetError(400, 'consent_no_gmail', L('메일을 연결하려면 Gmail 읽기 권한이 필요해요. 다시 연결하면서 Gmail을 허용해 주세요.', 'Connecting mail needs permission to read Gmail. Connect again and allow Gmail.'))
   const previous = await getSecret(userId, 'oauth', config.google.vaultSite)
+  // 「Drive 에 올리기 허용」: a connection of its own next to the main one (which is not touched — mail, calendar, YouTube and sheet writing
+  // stay as they are), so not weighed by the main connection's mail rule below; only for the connected account
+  if (Array.isArray(extra) && extra.includes('drive_upload')) {
+    if (!previous) throw new SheetError(409, 'google_not_connected', L('Google 을 먼저 연결해 주세요.', 'Please connect Google first.'))
+    const was = String(previous.username || '').trim(), now = String(me?.email || '').trim()
+    if (otherAccount(was, now)) {
+      throw new SheetError(409, 'consent_other_account', L(`다른 Google 계정(${now})으로 허용했어요. 지금 연결된 계정(${was})으로 다시 ${allowButton(extra)}을 해 주세요. 연결은 그대로 두었어요.`,
+        `You allowed it with another Google account (${now}). Press ${allowButton(extra)} again with the connected account (${was}). The connection was left as it was.`))
+    }
+    const site = driveUploadSite()
+    const had = await getSecret(userId, 'oauth', site).catch(() => null)
+    await putItem(userId, 'oauth', site, {
+      username: me.email, access_token: tok.access_token, refresh_token: tok.refresh_token || (had && sameAccount(had.username, me.email) ? had.refresh_token : undefined),
+      expires_at: Date.now() + tok.expires_in * 1000, scope: tok.scope, client_id: client.clientId, tenant,
+    })
+    return { ...consent, mail: false }
+  }
   if (Array.isArray(extra) && extra.length && previous) {
     const was = String(previous.username || '').trim(), now = String(me?.email || '').trim()
     if (otherAccount(was, now)) {

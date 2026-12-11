@@ -105,6 +105,8 @@ async function allowed(user, ctx, d, at = null) {
 }
 // Google's own refusal, said plainly (lib/google.js driveRefusal); a token whose scope Google finds short gets the same button
 async function refused(e, user, ctx, grant, d, { parentId = '', at = null } = {}) {
+  // (the 「Drive 에 올리기 허용」 connection taken back at Google — its refresh refused, lib/mail.js driveFileToken: the same button again)
+  if (e?.code === 'drive_upload_scope' && !e.googleStatus) return refuse(user, ctx, 'no_upload_scope', d, at)
   if (!e?.googleStatus) return e
   const r = g.driveRefusal(e, { connected: grant.email, login: user.email || '', write: true, parentId })
   // (a connection that already holds the upload scope is not sent to the same button again: Google's refusal is said as it is)

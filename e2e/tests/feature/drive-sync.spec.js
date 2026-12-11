@@ -53,9 +53,13 @@ async function connectGoogle(who) {
   process.env.PRO_TENANT_ID = TENANT
   const { putItem } = await import('../../../server/lib/vault.js')
   const { config } = await import('../../../server/config.js')
-  const { GOOGLE_SCOPES } = await import('../../../server/lib/mail.js')
+  const { GOOGLE_SCOPES, DRIVE_FILE_SCOPE, driveUploadSite } = await import('../../../server/lib/mail.js')
   await putItem(who.id, 'oauth', config.google.vaultSite, { username: who.email, access_token: FG.tokenFor(who.email), refresh_token: 'rt-fake',
     expires_at: Date.now() + 365 * 86400000, scope: GOOGLE_SCOPES.join(' '), tenant: TENANT, client_id: 'fake-client' }, { actor: 'test' })
+  // and 「Drive 에 올리기 허용」 — a connection of its own next to the main one (change drive-sync-consent-scope: Google refuses drive.file with
+  // the main connection's youtube.readonly in one consent)
+  await putItem(who.id, 'oauth', driveUploadSite(), { username: who.email, access_token: FG.tokenFor(who.email), refresh_token: 'rt-fake-upload',
+    expires_at: Date.now() + 365 * 86400000, scope: ['openid', 'email', DRIVE_FILE_SCOPE].join(' '), tenant: TENANT, client_id: 'fake-client' }, { actor: 'test' })
 }
 const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=한서윤', '-c', 'user.email=seo@example.test', ...a], { cwd, stdio: 'pipe' })
 function commit(files) {
@@ -101,6 +105,8 @@ test.beforeAll(async ({ browser }) => {
   SEO = await S.person(`pro-rt-ads-${TENANT}-owner@uengine.org`, '한서윤')
   TAEO = await S.person(`pro-rt-ads-${TENANT}-member@uengine.org`, '문태오')
   for (const p of [SEO, TAEO]) { await S.join(p); await S.api(p.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } }) }
+  // (the same made-up people may be left from a run on another work tree — their vault keys wrapped with that tree's keyring: start clean)
+  for (const p of [SEO, TAEO]) for (const t of ['pro_vault_items', 'pro_vault_keys']) await S.q(`delete from ${t} where user_id=$1`, [p.id])
   FG.hd[SEO.email] = 'uengine.org'
   await connectGoogle(SEO)
   // the project, made as the page makes one (its own folder with it), a member in it, files in its folder and a card of one of them

@@ -9,50 +9,68 @@ import { fileURLToPath } from 'node:url'
 import { config } from '../config.js'
 import { q } from './supa.js'
 import { chatJson } from './llm.js'
-import { getSecret, putItem } from './vault.js'
+import { getSecret, putItem, deleteItem } from './vault.js'
 import { emit } from './bus.js'
 import { mainThread, addMessage } from './store.js'
 import { L, isEn, asUser, langInstruction } from './lang.js'
 import { CUSTOMER_STAND_IN } from './mining/recorder.js'
 import { clientFor, clientById } from './googleClient.js'
+import { sameAccount } from './googleAccount.js'
 import { withTenant } from './tenant.js'
 import { briefConversation, mailConversationId, aside, pinOf, listOwn } from './ownConversations.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
 // ---------- Google OAuth (login + Gmail) ----------
-// The client is the company's own when its administrator saved one, else this install's
-// (lib/googleClient.js); the redirect URI is the address the person started from (lib/googleConnect.js).
+// The client is the company's own when its administrator saved one, else this install's (lib/googleClient.js); the redirect URI is the
+// address the person started from (lib/googleConnect.js).
+// The main connection's scopes. drive.file — making files and folders in the person's own Drive (the agent's drive_upload ·
+// drive_create_folder, project Drive sync) — is NOT among them: Google refuses drive.file and youtube.readonly in one request
+// (「액세스 차단됨: 승인 오류 — This request contains scopes that cannot be requested together」 400, seen on the real consent screen
+// 2026-12-11 — change drive-sync-consent-scope research/google-scope-probe.md). It is a consent of its own: 「Drive 에 올리기 허용」
+// (OWN_GRANT below), kept in the vault apart from this connection (DRIVE_UPLOAD_SITE).
 export const GOOGLE_SCOPES = [
   'openid', 'email', 'profile',
   'https://www.googleapis.com/auth/gmail.readonly',
   'https://www.googleapis.com/auth/calendar.events',
   'https://www.googleapis.com/auth/gmail.compose',
   'https://www.googleapis.com/auth/drive.readonly',
-  // the agent's Drive uploads and new folders in the person's own Drive (mcp/connectors/google.js drive_upload · drive_create_folder,
-  // 2026-11-30 「사용자 자신의 구글 계정 연동된 구글 드라이브도 동작해야함」): drive.file — a non-sensitive scope that lets Lite make files
-  // and folders and change only the ones it made, never the rest of the Drive (reading everything is drive.readonly's, above)
-  'https://www.googleapis.com/auth/drive.file',
   'https://www.googleapis.com/auth/youtube.readonly',
 ]
-// Asked for only when the person allows it, on top of GOOGLE_SCOPES (incremental consent: include_granted_scopes keeps
-// what was granted before). sheets: appending rows from a panel bound to a Google sheet (lib/sheetPanels) — reading
-// works with drive.readonly above. drive_upload: drive.file for a connection made before it was among GOOGLE_SCOPES (or whose
-// person left it out on Google's screen) — 「Drive 에 올리기 허용」, offered when an upload is refused for it.
+// Asked for only when the person allows it. sheets: appending rows from a panel bound to a Google sheet (lib/sheetPanels) — reading works
+// with drive.readonly above; asked together with the main scopes. drive_upload: drive.file — 「Drive 에 올리기 허용」, offered where an upload
+// or a Drive sync needs it; asked on its own (OWN_GRANT).
 export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
 export const EXTRA_SCOPES = { sheets: 'https://www.googleapis.com/auth/spreadsheets', drive_upload: DRIVE_FILE_SCOPE }
+// the extras that are a consent of their own — exactly these scopes, nothing of the main connection's with them
+export const OWN_GRANT = { drive_upload: ['openid', 'email', DRIVE_FILE_SCOPE] }
 export const extraScopes = (names) => [...new Set((Array.isArray(names) ? names : []).filter((n) => Object.hasOwn(EXTRA_SCOPES, n)))]
+// where the 「Drive 에 올리기 허용」 connection is kept in the person's vault (kind oauth): next to the main one's site
+export const driveUploadSite = () => `${config.google.vaultSite}-drive-file`
+export const scopesOf = (sec) => new Set(String(sec?.scope || '').split(/\s+/).filter(Boolean))
+// The extras (names) a connection's scope already holds that ride with the main consent: asked again when the same account is asked
+// again, so a new consent does not lose them — include_granted_scopes is never used (Google folds an earlier youtube.readonly into a
+// drive.file request with it, and refuses).
+export const heldExtras = (scope) => Object.keys(EXTRA_SCOPES).filter((n) => !OWN_GRANT[n] && scopesOf({ scope }).has(EXTRA_SCOPES[n]))
+// The scopes one consent asks for. connectMail: the main connection (else sign-in only); extra: names of EXTRA_SCOPES (an OWN_GRANT name
+// alone — the caller never mixes it with others); held: extras the connection holds already (heldExtras), asked again with the main scopes
+export function consentScopes({ connectMail = false, extra = [], held = [] } = {}) {
+  if (!connectMail) return GOOGLE_SCOPES.slice(0, 3)
+  const own = extraScopes(extra).find((n) => OWN_GRANT[n])
+  if (own) return [...OWN_GRANT[own]]
+  return [...new Set([...GOOGLE_SCOPES, ...extraScopes([...extra, ...held]).filter((n) => !OWN_GRANT[n]).map((n) => EXTRA_SCOPES[n])])]
+}
 // whether this request's (or job's) tenant can connect Google
 export const googleEnabled = async (tenant = config.tenantId) => !!(await clientFor(tenant))
 
-// connectMail: Gmail and the rest (consent, offline); otherwise sign-in only. hint: the account to offer first.
-// extra: names of EXTRA_SCOPES the person allows as well (with connectMail only)
-export function googleAuthUrl(state, { client, redirectUri, connectMail = false, verifier, hint, extra = [] } = {}) {
+// connectMail: Gmail and the rest (consent, offline) — or, with extra ['drive_upload'], 「Drive 에 올리기 허용」 alone (consent, offline:
+// its refresh token keeps uploads and the sync going); otherwise sign-in only. hint: the account to offer first. held: see consentScopes.
+// Never include_granted_scopes (above).
+export function googleAuthUrl(state, { client, redirectUri, connectMail = false, verifier, hint, extra = [], held = [] } = {}) {
   const p = new URLSearchParams({
     client_id: client.clientId, redirect_uri: redirectUri, response_type: 'code',
-    scope: (connectMail ? [...GOOGLE_SCOPES, ...extraScopes(extra).map((n) => EXTRA_SCOPES[n])] : GOOGLE_SCOPES.slice(0, 3)).join(' '),
+    scope: consentScopes({ connectMail, extra, held }).join(' '),
     prompt: connectMail ? 'consent' : 'select_account', state,
-    ...(connectMail ? { include_granted_scopes: 'true' } : {}),
     ...(connectMail ? { access_type: 'offline' } : {}),
     ...(hint ? { login_hint: hint } : {}),
     ...(verifier ? { code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' } : {}),
@@ -75,12 +93,15 @@ export async function googleExchange(code, verifier, { client, redirectUri }) {
   return { tok, me }
 }
 
-export async function googleAccessToken(userId) {
-  const sec = await getSecret(userId, 'oauth', config.google.vaultSite)
+// A connection's access token (the vault's site: the main connection, or the 「Drive 에 올리기 허용」 one), refreshed with the client that
+// issued it, in the tenant it was connected in. lost: what a refresh Google refuses as invalid_grant (the grant taken back or expired) is
+// told by — the 「Drive 에 올리기 허용」 connection is then taken out of the vault, so its button shows again (never mixed with the main
+// connection's google_expired, whose fix is connecting Google again)
+async function tokenOf(userId, site, { lost = null } = {}) {
+  const sec = await getSecret(userId, 'oauth', site)
   // (code: what lib/driveSync.js tells by — never the words)
-  if (!sec) throw Object.assign(new Error('google not connected'), { code: 'google_not_connected' })
+  if (!sec) throw Object.assign(new Error('google not connected'), { code: lost || 'google_not_connected' })
   if (sec.expires_at > Date.now() + 60000) return sec.access_token
-  // refreshed with the client that issued it, in the tenant it was connected in
   const client = await clientById(sec.tenant || config.tenantId, sec.client_id)
   if (!client) throw Object.assign(new Error(L('Google 연결에 쓰던 클라이언트가 바뀌었어요. 메일을 다시 연결해 주세요.', 'The Google client this connection used has changed. Please connect your mail again.')), { code: 'google_expired' })
   const res = await fetch(config.google.tokenUrl, {
@@ -89,10 +110,48 @@ export async function googleAccessToken(userId) {
     body: new URLSearchParams({ client_id: client.clientId, client_secret: client.clientSecret, refresh_token: sec.refresh_token, grant_type: 'refresh_token' }),
   })
   const tok = await res.json().catch(() => ({}))
-  if (!res.ok || !tok.access_token) throw Object.assign(new Error(L('Google 연결이 만료됐어요. 메일을 다시 연결해 주세요.', 'The Google connection has expired. Please connect your mail again.')), { code: 'google_expired' })
-  const { id, site, ...saved } = sec
-  await putItem(userId, 'oauth', config.google.vaultSite, { ...saved, access_token: tok.access_token, expires_at: Date.now() + tok.expires_in * 1000 }, { actor: 'mail' })
+  if (!res.ok || !tok.access_token) {
+    if (lost && tok.error === 'invalid_grant') {
+      await deleteItem(userId, sec.id, { actor: 'google', detail: { site, why: 'invalid_grant' } }).catch(() => {})
+      throw Object.assign(new Error(L('Drive 에 올리기 허용이 거두어졌어요. 「Drive 에 올리기 허용」을 다시 눌러 주세요.', 'Uploading to Drive is no longer allowed. Press "Allow Drive uploads" again.')), { code: lost })
+    }
+    throw Object.assign(new Error(L('Google 연결이 만료됐어요. 메일을 다시 연결해 주세요.', 'The Google connection has expired. Please connect your mail again.')), { code: 'google_expired' })
+  }
+  const { id, site: _s, ...saved } = sec
+  await putItem(userId, 'oauth', site, { ...saved, access_token: tok.access_token, expires_at: Date.now() + tok.expires_in * 1000 }, { actor: 'mail' })
   return tok.access_token
+}
+export const googleAccessToken = (userId) => tokenOf(userId, config.google.vaultSite)
+
+// Which connection writes to the person's Drive (drive.file) — the one rule for both the status (lib/sheetPanels/gsheet.js grantOf
+// upload) and the token below, so they never answer differently: the main connection's when it holds drive.file (one made before the
+// scopes were split), else the 「Drive 에 올리기 허용」 connection — only while it is the main connection's account (another account's
+// Drive is never written to). main: the main connection as the caller read it (undefined: read here). → 'main' | 'upload' | null
+export async function uploadVia(userId, main) {
+  if (main === undefined) main = await getSecret(userId, 'oauth', config.google.vaultSite).catch(() => null)
+  if (!main || !(main.refresh_token || main.access_token)) return null
+  if (scopesOf(main).has(DRIVE_FILE_SCOPE)) return 'main'
+  const up = await getSecret(userId, 'oauth', driveUploadSite()).catch(() => null)
+  return up && sameAccount(up.username, main.username) && scopesOf(up).has(DRIVE_FILE_SCOPE) ? 'upload' : null
+}
+// The token Lite writes to the person's Drive with (uploadVia). code google_not_connected (no main connection) · drive_upload_scope (no
+// upload connection, or it was taken back)
+export async function driveFileToken(userId) {
+  const main = await getSecret(userId, 'oauth', config.google.vaultSite)
+  if (!main || !(main.refresh_token || main.access_token)) throw Object.assign(new Error('google not connected'), { code: 'google_not_connected' })
+  const via = await uploadVia(userId, main)
+  if (via === 'main') return googleAccessToken(userId)
+  if (!via) throw Object.assign(new Error(L('연결한 Google 계정에 Drive 에 올리기 권한이 아직 없어요. 「Drive 에 올리기 허용」을 눌러 주세요.', 'The connected Google account cannot upload to Drive yet. Press "Allow Drive uploads".')), { code: 'drive_upload_scope' })
+  return tokenOf(userId, driveUploadSite(), { lost: 'drive_upload_scope' })
+}
+// The token Lite reads the person's Drive with: the main connection's when it reads Drive (drive.readonly, the full drive scope, or an older
+// connection's drive.file), else the 「Drive 에 올리기 허용」 one (it sees what Lite made)
+export async function driveReadToken(userId) {
+  const main = await getSecret(userId, 'oauth', config.google.vaultSite)
+  const s = scopesOf(main)
+  // (a connection that did not record its scopes is read with as it always was)
+  if (main && (!main.scope || ['drive.readonly', 'drive', 'drive.file'].some((n) => s.has(`https://www.googleapis.com/auth/${n}`)))) return googleAccessToken(userId)
+  return driveFileToken(userId)
 }
 
 // The headers that tell an address many people write from (lib/agenda/mail.js sharedSender — re-review #2): from Gmail's header map
