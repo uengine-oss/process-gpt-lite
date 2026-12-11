@@ -210,7 +210,11 @@ export const fileRows = (threadId) => q('select * from pro_drive_sync_files wher
 
 // ---------- what touches Google, git and the room (the tests replace some) ----------
 export const deps = {
-  token: async (userId) => (await import('./mail.js')).googleAccessToken(userId),
+  // writing (drive.file — the 「Drive 에 올리기 허용」 connection, or a main one that holds it) and reading (the main connection's Drive
+  // reading; else what Lite made, with the upload connection) — two connections since Google refuses drive.file with youtube.readonly
+  // in one consent (change drive-sync-consent-scope)
+  token: async (userId) => (await import('./mail.js')).driveFileToken(userId),
+  readToken: async (userId) => (await import('./mail.js')).driveReadToken(userId),
   grant: async (userId) => (await import('./sheetPanels/gsheet.js')).grantOf(userId),
   google: async () => import('./google.js'),
   project: async (userId, threadId) => (await import('./projectMembers.js')).projectFor(userId, threadId),
@@ -338,8 +342,8 @@ export async function turnOn(user, threadId, { archive = true } = {}) {
   if (!g?.connected) throw fail(409, L('Google 을 먼저 연결해 주세요.', 'Please connect Google first.'), 'google_not_connected')
   if (!g.upload) throw fail(409, L('연결한 Google 계정에 Drive 에 올리기 권한이 아직 없어요. 「Drive 에 올리기 허용」을 눌러 주세요.', 'The connected Google account cannot upload to Drive yet. Press "Allow Drive uploads".'), 'drive_upload_scope')
   const G = await deps.google()
-  const token = await deps.token(user.id)
-  const me = await G.googleUserInfo(user.id, { token })
+  const token = await writeToken(user.id)
+  const me = await G.googleUserInfo(user.id, { token: await deps.readToken(user.id) })
   // the row first (two presses, two servers: one row), then the Drive folder
   const [mine] = await q(`insert into pro_drive_syncs (thread_id, tenant_id, by_user, google_email, google_hd, state, archive_ok, due_at, requested_at)
                           values ($1,$2,$3,$4,$5,'on',$6, now(), now()) on conflict (thread_id) do nothing returning *`,
@@ -355,6 +359,14 @@ export async function turnOn(user, threadId, { archive = true } = {}) {
   console.log(`[drive-sync] on thread=${String(thread.id).slice(0, 8)} archive=${!!archive && !!me.hd}`)
   kick()
   return viewOf(await rowOf(thread.id), { user, owner, thread })
+}
+// the owner's writing token for a button (turn on · start again): no upload connection (or it was taken back at Google) is the 409 the
+// sheet answers with 「Drive 에 올리기 허용」
+async function writeToken(userId) {
+  try { return await deps.token(userId) } catch (e) {
+    if (e.code === 'drive_upload_scope' || e.code === 'google_not_connected') throw fail(409, e.message, e.code)
+    throw e
+  }
 }
 // the row of an owner's button: the owner of a project that has sync on
 async function ownersRow(user, threadId) {
@@ -411,8 +423,8 @@ export async function restart(user, threadId) {
   if (!owner) throw ownerOnly()
   if (r.state === 'archived') throw fail(409, L('아카이브한 프로젝트예요.', 'This project is archived.'), 'archived')
   const G = await deps.google()
-  const token = await deps.token(user.id)
-  const me = await G.googleUserInfo(user.id, { token })
+  const token = await writeToken(user.id)
+  const me = await G.googleUserInfo(user.id, { token: await deps.readToken(user.id) })
   const f = await G.driveCreateFolder(user.id, { name: folderNameOf(thread.title) }, { token }).catch((e) => { throw G.driveRefusal(e, { write: true }) })
   await q('delete from pro_drive_sync_files where thread_id=$1', [r.thread_id])
   await q(`update pro_drive_syncs set by_user=$2, google_email=$3, google_hd=$4, archive_ok = archive_ok and $4::text is not null, drive_folder_id=$5, drive_folder_name=$6, state='on',
@@ -517,16 +529,21 @@ async function setStop(r, e, extra = {}) {
   return { stopped: s.code }
 }
 const clearStop = (threadId) => q(`update pro_drive_syncs set stop_code=null, stop_message=null, stopped_at=null, progress = progress - 'nowAccount' where thread_id=$1`, [threadId])
-// the connection to use and whether it is still the account sync began with → {token} | throws (code)
-async function connection(r) {
+// the connection to use and whether it is still the account sync began with (the main connection's — 「지금 연결된 계정」) →
+// {G, token (writing), read (reading)} | throws (code). write false: reading only (the check before an archive or a purge, a restore) —
+// no upload connection needed then
+async function connection(r, { write = true } = {}) {
   const G = await deps.google()
-  let token
-  try { token = await deps.token(r.by_user) } catch (e) { throw Object.assign(e, { code: e.code || 'google_expired' }) }
+  let read
+  try { read = await deps.readToken(r.by_user) } catch (e) { throw Object.assign(e, { code: e.code || 'google_expired' }) }
   if (r.google_email) {
-    const me = await G.googleUserInfo(r.by_user, { token }).catch((e) => { throw Object.assign(e, { code: e.googleStatus === 401 ? 'google_expired' : 'drive_error' }) })
+    const me = await G.googleUserInfo(r.by_user, { token: read }).catch((e) => { throw Object.assign(e, { code: e.googleStatus === 401 ? 'google_expired' : 'drive_error' }) })
     if (me.email && me.email.toLowerCase() !== String(r.google_email).toLowerCase()) throw Object.assign(new Error('other account'), { code: 'other_account', nowAccount: me.email })
   }
-  return { G, token }
+  if (!write) return { G, token: read, read }
+  let token
+  try { token = await deps.token(r.by_user) } catch (e) { throw Object.assign(e, { code: e.code || 'google_expired' }) }
+  return { G, token, read }
 }
 
 // Keep the project's Drive folder in step with its folder's main. → {skipped} | {done, more, ...counts} | {stopped}
@@ -543,14 +560,14 @@ export async function syncOne(r0, { tick = async () => true } = {}) {
     await q(`update pro_drive_syncs set requested_at=null, checked_at=now(), due_at=${nextDue} where thread_id=$1`, [r.thread_id])
     return { skipped: 'same' }
   }
-  let G, token
-  try { ({ G, token } = await connection(r)) } catch (e) { return setStop(r, e, e.nowAccount ? { nowAccount: e.nowAccount } : {}) }
-  const root = await G.driveMeta(r.by_user, { fileId: r.drive_folder_id }, { token }).catch((e) => ({ error: e }))
+  let G, token, read
+  try { ({ G, token, read } = await connection(r)) } catch (e) { return setStop(r, e, e.nowAccount ? { nowAccount: e.nowAccount } : {}) }
+  const root = await G.driveMeta(r.by_user, { fileId: r.drive_folder_id }, { token: read }).catch((e) => ({ error: e }))
   if (root?.error) return setStop(r, G.driveRefusal(root.error))
   if (!root || root.trashed) return setStop(r, { code: 'drive_folder_gone' })
   const meta = {}
   for (const id of metaWanted({ rows: files, tree })) {
-    const m = await G.driveMeta(r.by_user, { fileId: id }, { token }).catch((e) => ({ error: e }))
+    const m = await G.driveMeta(r.by_user, { fileId: id }, { token: read }).catch((e) => ({ error: e }))
     if (m?.error) return setStop(r, G.driveRefusal(m.error))
     if (m) meta[id] = m
   }
@@ -638,8 +655,8 @@ export async function archiveOne(r0, { tick = async () => true } = {}) {
   const { head, tree } = await treeOf(own.folder)
   let v
   try {
-    const { G, token } = await connection(r)
-    const { root, listing } = await driveListing(G, r, token)
+    const { G, read } = await connection(r, { write: false })
+    const { root, listing } = await driveListing(G, r, read)
     v = verifyCopy({ tree, rows: await fileRows(r.thread_id), listing, root })
   } catch { v = { ok: false, problems: [{ path: '', why: 'connection' }] } }
   if (!v.ok) return tried(r, 'verify', v.problems)
@@ -705,8 +722,8 @@ export async function purgeOne(r) {
   const { tree } = await treeOf(own.folder)
   let v
   try {
-    const { G, token } = await connection(r)
-    const { root, listing } = await driveListing(G, r, token)
+    const { G, read } = await connection(r, { write: false })
+    const { root, listing } = await driveListing(G, r, read)
     v = verifyCopy({ tree, rows: await fileRows(r.thread_id), listing, root })
   } catch { v = { ok: false, problems: [{ path: '', why: 'connection' }] } }
   if (!v.ok) {
@@ -751,7 +768,7 @@ export async function restoreOne(r0, { by = null } = {}) {
   const meta = new Map()
   let listed = null, G = null, token = null
   try {
-    ({ G, token } = await connection(r))
+    ({ G, read: token } = await connection(r, { write: false }))
     const { root, byPath } = await driveListing(G, r, token)
     if (!root || root.trashed) throw Object.assign(new Error('folder gone'), { code: 'drive_folder_gone' })
     listed = byPath
@@ -915,7 +932,7 @@ async function openPath(r, rel, { name = '', openerId = null } = {}) {
   if (!f?.drive_id) throw fail(404, L('파일을 찾지 못했어요.', "I couldn't find that file."))
   const G = await deps.google()
   let token
-  try { token = await deps.token(r.by_user) } catch {
+  try { token = await deps.readToken(r.by_user) } catch {
     const who = (await deps.person(r.by_user))?.name || L('켠 사람', 'the person who turned it on')
     throw fail(409, L(`${who}의 Google 연결 문제로 드라이브 사본을 열 수 없어요.`, `The Drive copy cannot be opened: a problem with ${who}'s Google connection.`), 'google_connection')
   }

@@ -1,7 +1,7 @@
 // Google Calendar / Gmail / Drive calls made with the user's own OAuth token from the vault.
 import crypto from 'node:crypto'
 import { config } from '../config.js'
-import { googleAccessToken } from './mail.js'
+import { googleAccessToken, driveFileToken } from './mail.js'
 import { otherAccount, otherAccountText } from './googleAccount.js'
 import { L } from './lang.js'
 import { isOle, OLE_MAX } from './legacyOffice.js'
@@ -522,8 +522,9 @@ export async function driveCreateFolder(userId, { name, parentId } = {}, { token
   const n = driveName(name)
   if (!n) throw noName()
   if (parentId && !idOk(parentId)) throw badId()
+  // (a write: the 「Drive 에 올리기 허용」 token unless the caller has one — lib/mail.js driveFileToken)
   const f = await gapi(userId, `${DR()}/files?supportsAllDrives=true&fields=${encodeURIComponent(CREATED_FIELDS)}`,
-    { method: 'POST', token, body: { name: n, mimeType: FOLDER, ...(parentId ? { parents: [String(parentId)] } : {}) } })
+    { method: 'POST', token: token || await driveFileToken(userId), body: { name: n, mimeType: FOLDER, ...(parentId ? { parents: [String(parentId)] } : {}) } })
   return created(f)
 }
 
@@ -548,7 +549,7 @@ export async function driveUpload(userId, { name, bytes, mimeType, parentId, fil
   const meta = fileId ? (n ? { name: n } : {}) : { name: n, ...(parentId ? { parents: [String(parentId)] } : {}) }
   const where = fileId ? `/files/${encodeURIComponent(fileId)}` : '/files'
   const verb = fileId ? 'PATCH' : 'POST'
-  const tok = token || await googleAccessToken(userId)
+  const tok = token || await driveFileToken(userId)
   const signal = AbortSignal.timeout(DRIVE_UPLOAD.timeoutMs)
   const tail = `supportsAllDrives=true&fields=${encodeURIComponent(fields)}`
   const slow = (e) => {
@@ -618,7 +619,7 @@ export async function driveChildren(userId, { folderId, max = 5000 } = {}, { tok
 export async function driveTrash(userId, { fileId } = {}, { token } = {}) {
   if (!idOk(fileId)) throw badId()
   return slimSync(await gapi(userId, `${DR()}/files/${encodeURIComponent(fileId)}?supportsAllDrives=true&fields=${encodeURIComponent(SYNC_FIELDS)}`,
-    { method: 'PATCH', token, body: { trashed: true } }))
+    { method: 'PATCH', token: token || await driveFileToken(userId), body: { trashed: true } }))
 }
 // A Google document, sheet or presentation is exported to the Office format a viewer opens (the same table as lib/driveOutputs.js)
 export const DRIVE_EXPORT = {
