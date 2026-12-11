@@ -310,6 +310,7 @@ test('F-FSL-05 이미 로그인한 팀원 — 곧바로 파일, PDF 는 새 창'
   const view = p.locator('[data-test="share-link-page"]')
   await expect(view).toHaveAttribute('data-state', 'view')
   await expect(view.locator('[data-test="share-link-name"]')).toHaveText(PLAN)
+  await expect(view.locator('[data-test="share-link-seen"]')).toHaveText('내가 연 것은 보낸 사람에게 내 이름 · 주소와 함께 보여요')
   const [tab] = await Promise.all([p.context().waitForEvent('page'), view.locator('[data-test="share-link-pdf"]').click()])
   // (headless Chrome hands a PDF tab to its viewer or a download — the address and what it answers are what count)
   await expect.poll(() => tab.url()).toMatch(/\/api\/share-links\/[0-9a-f-]{36}\/raw\?u=.+&inline=1&sig=/)

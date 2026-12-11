@@ -4991,7 +4991,8 @@
   "내 회사로 시작하기": "Start with my company",
   "님이 보낸 파일을 보려면 로그인해 주세요.": " sent you a file — sign in to view it.",
   "받은 파일을 보려면 로그인해 주세요.": "Sign in to view the file you received.",
-  "이 회사 주소에서는 이 회사 계정으로만 로그인할 수 있어요.": "At this company's address, only the company's accounts can sign in."
+  "이 회사 주소에서는 이 회사 계정으로만 로그인할 수 있어요.": "At this company's address, only the company's accounts can sign in.",
+  "내가 연 것은 보낸 사람에게 내 이름 · 주소와 함께 보여요": "The sender sees that you opened it, with your name and address"
  },
  "patterns": [
   [

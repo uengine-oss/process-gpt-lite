@@ -132,6 +132,8 @@ function openPdf() { window.open(api(info.value.raw), '_blank', 'noopener') }
         <h1 class="name" data-no-i18n data-test="share-link-name">{{ info.name }}</h1>
         <p class="sub">{{ sizeText(info.size) }} · {{ untilText(info.expiresAt) }}</p>
         <p v-if="info.mine" class="small" data-test="share-link-mine">내가 보낸 링크예요 · 내가 연 것은 「열어 본 사람」에 들어가지 않아요</p>
+        <!-- (someone already signed in opened it without the sign-in screen's line: they are told here too) -->
+        <p v-else class="small" data-test="share-link-seen">내가 연 것은 보낸 사람에게 내 이름 · 주소와 함께 보여요</p>
         <div class="view" data-test="share-link-view" :data-mode="info.mode">
           <img v-if="info.mode === 'image'" :src="api(info.raw)" :alt="info.name" data-test="share-link-image" />
           <audio v-else-if="info.mode === 'audio'" :src="api(info.raw)" controls preload="metadata" data-test="share-link-audio" />

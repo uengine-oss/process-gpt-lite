@@ -13,6 +13,7 @@
 //   FSL-I-10 서버 두 대: 한 대에서 끄면 다른 대도 곧바로 404 · 두 대에서 동시에 열면 횟수 2
 //   FSL-I-11 종류: SVG 는 inline=1 이어도 내려받기(octet-stream · attachment), 글은 text/plain
 //   FSL-I-12 링크 미리보기: 링크 주소의 HTML(index.html)에는 파일에 관한 것이 없다 — 고정 제품 카드
+//   FSL-I-13 파일이 사라진 링크: 카드는 남고 저장소의 파일만 지워지면 열기 · 받아 둔 서명 주소 모두 410 file-gone
 // Run: node --test --test-concurrency=1 test/shareLinks.integration.test.js  (로컬 Supabase, sql/085 적용)
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -326,4 +327,19 @@ test('FSL-I-12 링크 미리보기 — 링크 주소의 HTML 에는 파일에 �
   assert.match(html, /<meta property="og:title" content="Process GPT Lite — 대화로 일하는 AI 업무 비서" \/>/)
   // one page for every address (the server never writes a link's file into it): nothing of the file can be in it
   assert.doesNotMatch(html, /견적서|share-links|\{\{/)
+})
+
+test('FSL-I-13 파일이 사라진 링크 — 열기 · 서명 주소 410', { skip: !db }, async () => {
+  const { owner, far } = await setup()
+  const c = await card(owner, '곧 사라질 사진.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), 'image/png')
+  const l = (await call('/share-links', { method: 'POST', as: owner, body: { messageId: c.id } })).body
+  const o = await call(`/share-links/t/${tokenOf(l)}/open`, { method: 'POST', bearer: far })
+  assert.equal(o.status, 200, o.text)
+  const key = decodeURIComponent(new URL(c.content.url).pathname.split('/storage/v1/object/public/files/')[1])
+  const { error } = await admin.storage.from('files').remove([key])
+  assert.equal(error, null)
+  const gone = await call(`/share-links/t/${tokenOf(l)}/open`, { method: 'POST', bearer: far })
+  assert.equal(gone.status, 410, gone.text)
+  assert.equal(gone.body.code, 'file-gone')
+  assert.equal((await call(o.body.raw)).status, 410)
 })
