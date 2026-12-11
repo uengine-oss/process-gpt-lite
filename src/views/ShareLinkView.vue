@@ -8,7 +8,7 @@
 //                   browser's viewer); text as its letters; anything else to download. Nothing here makes the person one of the company's —
 //                   no /api/me, no team, no way into the app from this page
 //   gone            turned off · past its days · never was — one sentence
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Wordmark from '../components/Wordmark.vue'
 import LangSwitch from '../i18n/LangSwitch.vue'
@@ -44,8 +44,12 @@ async function peek() {
   info.value = await r.json()
   state.value = 'peek'
 }
+// again: only new addresses for the bytes (they last 6 hours) — the page back after a while; not counted as an open
+const openReq = (again = false) => fetch(api(`/share-links/t/${encodeURIComponent(token.value)}/open`), { method: 'POST',
+  headers: { Authorization: `Bearer ${auth.get()?.session?.access_token || ''}`, ...(again ? { 'Content-Type': 'application/json' } : {}) }, ...(again ? { body: JSON.stringify({ again: true }) } : {}) }).catch(() => null)
+let openedAt = 0
 async function openIt() {
-  const go = () => fetch(api(`/share-links/t/${encodeURIComponent(token.value)}/open`), { method: 'POST', headers: { Authorization: `Bearer ${auth.get()?.session?.access_token || ''}` } }).catch(() => null)
+  const go = () => openReq()
   let r = await go()
   if (r?.status === 401 && (await refreshToken().catch(() => false))) r = await go()
   // (a sign-in that ran out: this page asks for it again — nothing else here signs anyone out)
@@ -55,9 +59,26 @@ async function openIt() {
   if (r.status === 410) { state.value = 'file-gone'; return }
   if (!r.ok) { state.value = 'failed'; err.value = (await r.json().catch(() => ({}))).error || ''; return }
   info.value = await r.json()
+  openedAt = Date.now()
   state.value = 'view'
   if (info.value.mode === 'text') readText()
 }
+// back on the page after half an hour: fresh addresses for 「내려받기」 · 「PDF 열기」 (a picture · a sound · a video keeps the one it plays from).
+// Turned off meanwhile: the page says so.
+const RENEW_MS = 30 * 60 * 1000
+async function renew() {
+  if (state.value !== 'view' || document.visibilityState !== 'visible' || Date.now() - openedAt < RENEW_MS) return
+  const r = await openReq(true)
+  if (!r) return
+  if (r.status === 404) { state.value = 'gone'; return }
+  if (r.status === 410) { state.value = 'file-gone'; return }
+  if (!r.ok) return
+  const j = await r.json()
+  info.value = { ...info.value, download: j.download, pdf: j.raw }
+  openedAt = Date.now()
+}
+const onVisible = () => { renew() }
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
 async function readText() {
   const r = await fetch(api(info.value.raw), { headers: { Range: `bytes=0-${TEXT_MAX - 1}` } }).catch(() => null)
   if (!r?.ok) { text.value = ''; return }
@@ -65,6 +86,7 @@ async function readText() {
   textCut.value = Number(info.value.size) > TEXT_MAX
 }
 onMounted(async () => {
+  document.addEventListener('visibilitychange', onVisible)
   fetch(api('/config')).then((r) => r.json()).then((c) => { cfg.value = c || {} }).catch(() => {})
   if (auth.get()?.session?.access_token) await openIt()
   else await peek()
@@ -78,7 +100,7 @@ const copied = ref(false)
 async function copyAddress() {
   try { await navigator.clipboard.writeText(location.href); err.value = ''; copied.value = true } catch { err.value = '주소를 복사하지 못했어요.' }
 }
-function openPdf() { window.open(api(info.value.raw), '_blank', 'noopener') }
+function openPdf() { window.open(api(info.value.pdf || info.value.raw), '_blank', 'noopener') }
 </script>
 
 <template>

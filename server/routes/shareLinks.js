@@ -3,7 +3,8 @@
 //   GET    /share-links/:id/viewers                   (the sender) → {viewers} · 404 anyone else
 //   DELETE /share-links/:id                           (the sender) → {id, revoked} · 404 anyone else (again: no error)
 //   GET    /share-links/t/:token                      (nobody signed in) → {name, kind, mode, from, expiresAt} · 404 gone (one body for every kind)
-//   POST   /share-links/t/:token/open                 (signed in, whoever) → {name, kind, mode, size, from, expiresAt, mine, raw, download}
+//   POST   /share-links/t/:token/open    [{again}]    (signed in, whoever) → {name, kind, mode, size, from, expiresAt, mine, raw, download}
+//                                                      (again: true — the page renewing its addresses: not counted as an open)
 //   GET    /share-links/:id/raw?u&exp[&inline=1]&sig  (no token: the address is signed) → the bytes, Range 206 · 403 altered · 401 expired · 404
 // The link page's routes are the address's company's (a signed-in person of another company does not move them — tenantMiddleware would, on a
 // host-named install) and sign the person in by their token only: no team, no membership, no /api/me (the guest is put nowhere).
@@ -59,7 +60,7 @@ export function shareLinkRoutes(auth) {
   r.delete('/share-links/:id', quiet, auth, h((req) => SL.revoke(req.user, req.params.id)))
   // whoever has the link
   r.get('/share-links/t/:token', quiet, here, h((req) => SL.peek(req.params.token)))
-  r.post('/share-links/t/:token/open', quiet, here, signedIn, h((req) => SL.open(req.viewer, req.params.token)))
+  r.post('/share-links/t/:token/open', quiet, here, signedIn, h((req) => SL.open(req.viewer, req.params.token, { again: req.body?.again === true })))
   r.get('/share-links/:id/raw', here, async (req, res) => {
     let v = 'bad'
     try { v = SL.checkRaw(req.params.id, req.query) } catch { /* no key: refused */ }

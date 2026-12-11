@@ -4,8 +4,8 @@
 //   FSL-I-01 만들기: 내 카드 → 링크(30일, 54자 값) · 다시 누르면 같은 링크 · 12번을 한꺼번에 눌러도 살아 있는 링크 하나
 //   FSL-I-02 만들 수 없는 것: 남의 카드 404 · 비공개 카드 400 · 없는 id 404 · 로그인 없이 401
 //   FSL-I-03 로그인 전: 이름 · 종류 · 보낸 사람 · 끝나는 날만(내용 · 주소 없음) · 없는 값 · 바꾼 값 · 다른 회사 주소는 같은 404 본문
-//   FSL-I-04 로그인 뒤: 같은 회사 사람 · 다른 회사 사람이 본다 · 서명 주소로 받기(전체 · Range 206 · 416) · 바꾼 서명 403 · 지난 주소 401 · 머리(nosniff · private)
-//   FSL-I-05 연 기록: 사람마다 처음 · 마지막 · 횟수, 보낸 사람 자신은 세지 않음 · 목록은 보낸 사람만(남 404) · 다른 회사 사람은 팀에 들지 않는다
+//   FSL-I-04 로그인 뒤: 같은 회사 사람 · 다른 회사 사람이 본다 · 서명 주소로 받기(전체 · Range 206 · 416) · 바꾼 서명 403 · 6시간 지난 주소 401 · 6시간 안의 주소 · 머리(nosniff · private, no-store)
+//   FSL-I-05 연 기록: 사람마다 처음 · 마지막 · 횟수, 보낸 사람 자신 · 주소만 새로 받는 것(again)은 세지 않음 · 목록은 보낸 사람만(남 404) · 다른 회사 사람은 팀에 들지 않는다
 //   FSL-I-06 끄기: 남 404 · 내 것 끄기 · 다시 꺼도 오류 아님 · 그 뒤 로그인 전 · 열기 · 받아 둔 서명 주소 모두 404 · 새 링크는 다른 값
 //   FSL-I-07 30일이 지난 링크: 404 · 다시 만들면 새 링크(created)
 //   FSL-I-08 보낸 사람이 볼 수 없게 되면: 팀에서 빠지면 404(돌아오면 다시) · 카드를 지우면 링크도 사라짐
@@ -203,7 +203,7 @@ test('FSL-I-04 로그인 뒤 — 같은 회사 · 다른 회사 사람이 본다
     assert.equal((await call(o.body.raw.replace(/sig=([^&]+)/, (m, s) => `sig=${s[0] === 'A' ? 'B' : 'A'}${s.slice(1)}`))).status, 403)
     assert.equal((await call(o.body.raw.replace(/u=([^&]+)/, `u=${mate.id === who.id ? far.id : mate.id}`))).status, 403)
   }
-  const old = await withTenant(A, () => SL.rawPath(link.id, far.id, { now: Date.now() - 3600_000 }))
+  const old = await withTenant(A, () => SL.rawPath(link.id, far.id, { now: Date.now() - 7 * 3600_000 }))
   assert.equal((await call(old)).status, 401)
 })
 
@@ -212,6 +212,10 @@ test('FSL-I-05 연 기록 — 사람마다 횟수, 보낸 사람은 세지 않�
   const t = tokenOf(link)
   await call(`/share-links/t/${t}/open`, { method: 'POST', bearer: far })
   const me = await call(`/share-links/t/${t}/open`, { method: 'POST', bearer: owner })
+  // the page renewing its addresses (again): not an open
+  const renew = await call(`/share-links/t/${t}/open`, { method: 'POST', bearer: far, body: { again: true } })
+  assert.equal(renew.status, 200, renew.text)
+  assert.match(renew.body.raw, /\/raw\?u=/)
   assert.equal(me.body.mine, true)
   const v = await call(`/share-links/${link.id}/viewers`, { as: owner })
   assert.equal(v.status, 200, v.text)

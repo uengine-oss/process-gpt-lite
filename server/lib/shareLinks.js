@@ -7,14 +7,14 @@
 //     secret in the database, and the sender's menu shows the same link again by working it out once more
 //   · whoever opens it is not put anywhere: no team, no company, no AI — the link page alone (routes/shareLinks.js signs them in by their token
 //     only). Every look checks again: the link live, its sender still on the team, the card still one the sender may open (lib/fileCards.js)
-//   · the bytes: read as the sender's download reads them (lib/artifactsZip.js — the card's source, now), through a 15-minute signed address
+//   · the bytes: read as the sender's download reads them (lib/artifactsZip.js — the card's source, now), through a signed address (6 hours)
 //     of that link for that person (no sign-in token in an address), parts on request (Range)
 //   · everything is in Postgres (sql/085): any server answers the same; nothing here is kept in memory but the derived keys
 import crypto from 'node:crypto'
 import { config } from '../config.js'
 import { L } from './lang.js'
 import { q } from './supa.js'
-import { linkKey, signLink, verifyLink, LINK_TTL_S } from './team/mediaLink.js'
+import { linkKey, signLink, verifyLink } from './team/mediaLink.js'
 
 export const TTL_DAYS = 30
 // a person's links: made in any minute, live at once (counted in the table — every server the same)
@@ -22,6 +22,10 @@ export const PER_MINUTE = 20
 export const LIVE_MAX = 500
 // an ended (turned off · past its days) link and who opened it are kept this long for nothing, then go (a guest's name and address with them)
 export const KEEP_DAYS = 90
+// the bytes' signed address lives this long (a long video plays on through its parts; every request still checks the link — turned off is
+// 404 at once); the page takes fresh ones when it comes back after a while (open again: not counted)
+export const RAW_TTL_S = 6 * 3600
+const STEP_S = 5 * 60
 const MAC_BYTES = 24
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const T = () => config.tenantId
@@ -176,14 +180,15 @@ export async function peek(token) {
   return { name, kind: ext(name), mode: viewOf(name).mode, from: await personName(row.owner_id), expiresAt: row.expires_at }
 }
 
-/** a signed-in person opens it (the sender's own look is not counted): what to show and a 15-minute address of the bytes */
-export async function open(viewer, token, { now } = {}) {
+/** a signed-in person opens it (the sender's own look is not counted): what to show and a 6-hour address of the bytes; again: the page
+ *  only renewing its addresses (not counted) */
+export async function open(viewer, token, { now, again = false } = {}) {
   const row = await liveByToken(token)
   if (!row) throw gone()
   const src = await sourceOf(row)
   if (!src) throw new LinkError(410, L('이 파일은 더 이상 볼 수 없어요(지워졌거나 옮겨졌어요).', 'This file can no longer be seen (it was deleted or moved).'), 'file-gone')
   const mine = String(viewer.id).toLowerCase() === String(row.owner_id).toLowerCase()
-  if (!mine) {
+  if (!mine && !again) {
     await db(`insert into pro_share_link_views (link_id, viewer_id, viewer_name, viewer_email) values ($1,$2,$3,$4)
               on conflict (link_id, viewer_id) do update set last_opened_at = now(), opens = pro_share_link_views.opens + 1,
                 viewer_name = excluded.viewer_name, viewer_email = excluded.viewer_email`,
@@ -204,14 +209,15 @@ async function sourceOf(row) {
   return size == null ? null : { ...src, size }
 }
 
-// the bytes' address: the link and the person, signed for 15 minutes (lib/team/mediaLink.js, this use's own key)
-export function rawPath(linkId, userId, { inline = true, now } = {}) {
-  const s = signLink({ key: keyring().raw, tenant: T(), id: linkId, userId, inline, now })
+// the bytes' address: the link and the person, signed for RAW_TTL_S (lib/team/mediaLink.js, this use's own key; the expiry on a 5-minute mark)
+export function rawPath(linkId, userId, { inline = true, now = Date.now() } = {}) {
+  const exp = Math.ceil((Math.floor(now / 1000) + RAW_TTL_S) / STEP_S) * STEP_S
+  const s = signLink({ key: keyring().raw, tenant: T(), id: linkId, userId, inline, now, exp })
   return `/share-links/${encodeURIComponent(linkId)}/raw?u=${encodeURIComponent(s.u)}&exp=${s.exp}${inline ? '&inline=1' : ''}&sig=${encodeURIComponent(s.sig)}`
 }
 /** 'ok' | 'expired' | 'bad' for a raw address's query */
 export function checkRaw(linkId, query = {}, { now } = {}) {
-  return verifyLink({ key: keyring().raw, tenant: T(), id: linkId, u: query.u, exp: query.exp, sig: query.sig, inline: query.inline === '1', now, maxAheadS: LINK_TTL_S + 6 * 60 })
+  return verifyLink({ key: keyring().raw, tenant: T(), id: linkId, u: query.u, exp: query.exp, sig: query.sig, inline: query.inline === '1', now, maxAheadS: RAW_TTL_S + STEP_S + 60 })
 }
 /** the bytes for a raw address already checked: the link looked at again (turned off since → 404), then the card's file as it is now */
 export async function bytes(linkId, range) {
