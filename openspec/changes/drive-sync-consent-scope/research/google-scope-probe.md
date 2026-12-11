@@ -33,6 +33,18 @@
 3. **회사 OAuth 클라이언트 설정 문제가 아니다.** 같은 클라이언트 · 같은 리디렉션 주소에서 조합만 바꾸면 동의 화면이 열린다(D · G · K · O). 운영 설정 · Google Cloud 콘솔은 바꿀 것이 없다.
 4. 그래서 고칠 곳은 Lite 가 만드는 동의 주소다. 기본 연결에서 drive.file 을 빼고(E 와 같은 조합), 「Drive 에 올리기 허용」은 openid · email · drive.file 만(G), 어떤 동의에도 `include_granted_scopes` 를 쓰지 않는다.
 
+## 고친 뒤 (같은 날, 고친 코드가 만든 주소 그대로)
+
+고친 코드(`googleAuthUrl`)가 만든 동의 주소를 같은 운영 클라이언트 · 리디렉션 주소 · 같은 계정으로 열었다. 동의 단추는 누르지 않았다.
+
+| 이름 | 요청한 범위 | include_granted_scopes | Google 의 답 |
+|---|---|---|---|
+| 기본 연결 | openid · email · profile · gmail.readonly · calendar.events · gmail.compose · drive.readonly · youtube.readonly | 없음 | 계정 선택(동의로 이어짐) |
+| 「Drive 에 올리기 허용」 | openid · email · drive.file | 없음 | 동의 화면 ([사진](fixed-drive-upload-consent.png)) |
+| 시트 쓰기(이미 있는 시트 쓰기 포함) | 기본 연결 + spreadsheets | 없음 | 계정 선택 |
+
+세 주소 모두 승인 오류 없이 동의로 이어진다. 이 사례 17개(위 14개 + 이 3개)는 `server/test/google-scope-cases.json` 에 있고, 가짜 Google 의 규칙이 모두 그대로 맞히는지 `googleConsentScopes.test.js` GS-SC-10 이 잰다.
+
 ## 다른 곳의 같은 보고(공식 문서는 못 찾음)
 
 Google 공식 문서에서 이 제한을 밝힌 곳은 찾지 못했다. 2026-09 말부터 여러 오픈소스 저장소가 같은 400 을 보고했고, 해법도 같다(YouTube 와 Drive 를 따로 동의 · `include_granted_scopes` 끄기).

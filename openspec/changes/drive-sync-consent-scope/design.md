@@ -1,6 +1,6 @@
 # ADR: Google 이 함께 받지 않는 drive.file 과 YouTube 읽기를 한 동의에 묻지 않는다 — 「Drive 에 올리기 허용」은 따로 된 연결로 받는다
 
-- 상태: 제안 · 2026-12-11 (구현 전 초안 — spec-check 뒤 구현)
+- 상태: 제안 · 2026-12-11 (구현 · 시험 끝 — 검수 요청)
 - 결정 기록: 위임 판단(proposal 「확인할 것 · 위임 판단」, PO proposal 승인 2026-12-11) — 결정마다 아래
 - 스펙: `openspec/specs/google-connect` 「Google 이 함께 받지 않는 권한은 한 동의 화면에 묻지 않는다」(새 요구) · 「에이전트는 사용자 자신의 Google Drive에 파일을 올리고 폴더를 만든다」(바뀜), `openspec/specs/project-drive-sync` 「프로젝트 주인이 산출물 상자에서 구글 드라이브 동기화를 켠다」(바뀜)
 - 설계 노트: 이 문서 · 탐침 기록 `research/google-scope-probe.md`
@@ -59,7 +59,7 @@
 - Drive 올리기 토큰의 갱신을 Google 이 `invalid_grant`(거두어짐 · 만료 — OAuth 오류 코드)로 거절하면 항목을 지우고 `drive_upload_scope` 로 알린다. 기본 연결의 만료(`google_expired`)와 섞지 않아, 띠 · 채팅이 고칠 수 있는 단추(「Drive 에 올리기 허용」)를 보인다. 그 밖의 갱신 실패(네트워크 등)는 기본 연결과 같이 다음 차례에 다시 해 본다.
 - 동의 시작은 기본 연결이 있을 때만(없으면 409 `google_not_connected`), 다른 추가 권한과 함께 묻지 않고(400), 이 브라우저 · 휴대폰 방식에서만(서버 브라우저 연결 카드는 기본 연결만 — 400).
 - 기본 연결이 없으면 Drive 올리기 항목만으로는 연결로 보지 않는다(`connected` 거짓).
-- `upload`(상태 · 권한 판정)는 「기본 연결에 `drive.file` 이 있음」 또는 「같은 계정의 Drive 올리기 항목에 `drive.file` 이 있음」이다.
+- `upload`(상태 · 권한 판정)는 「기본 연결에 `drive.file` 이 있음」 또는 「같은 계정의 Drive 올리기 항목에 `drive.file` 이 있음」이다. 이 판정과 실제 쓰기 토큰은 한 함수(`uploadVia`, 검토 대상 `server/lib/mail.js`)를 같이 써서 언제나 같은 답을 내고, 계정 비교는 기존 계정 비교(`server/lib/googleAccount.js`)를 다시 쓴다.
 - 동의는 기본 연결처럼 오프라인 갱신(`access_type=offline` · `prompt=consent`)으로 묻는다 — 갱신 토큰이 없으면 한 시간 뒤 쓰기가 멈춘다.
 - 저장은 기존 동의 저장 경로에서 「메일 권한을 빼면 거절」(`consent_dropped_mail`) 검사 **앞에서** 갈라진다. 이 동의는 Gmail 을 묻지 않고 기본 연결을 건드리지 않기 때문이다. 다시 허용하면 항목을 새 토큰으로 바꾼다(같은 계정의 앞 갱신 토큰은 새 것이 없을 때만 이어 쓴다 — 기본 연결과 같은 규칙).
 - 항목은 설정 › 보관함에 「google-drive-file · 연결」로 따로 보이고 사람이 지울 수 있다(보관함 목록은 종류 · 사이트를 거르지 않는다). 지우면 `upload` 가 거짓이 되어 단추가 다시 보인다.
@@ -100,21 +100,28 @@ classDiagram
   class Mail["lib/mail.js"] {
     <<module>>
     GOOGLE_SCOPES : openid email profile gmail.readonly calendar.events gmail.compose drive.readonly youtube.readonly
-    EXTRA_SCOPES : sheets(기본 동의에 더함) · drive_upload(따로 된 동의)
+    EXTRA_SCOPES : sheets · drive_upload
+    OWN_GRANT : drive_upload → openid email drive.file
+    +consentScopes(connectMail, extra, held) scopes
+    +heldExtras(scope) names
     +googleAuthUrl(state, client, redirectUri, connectMail, extra, held) url
+    +driveUploadSite() "google-drive-file"
     +googleAccessToken(userId) 기본 토큰
+    +uploadVia(userId, main) 'main' | 'upload' | null — 상태와 쓰기 토큰이 같이 쓰는 한 규칙
     +driveFileToken(userId) Drive 쓰기 토큰
     +driveReadToken(userId) Drive 읽기 토큰
+    -tokenOf(userId, site, lost) 갱신 · invalid_grant 면 항목 지움
   }
   class Consent["lib/sheetPanels/gsheet.js"] {
     <<module>>
-    +grantOf(userId) connected·email·upload…
+    +grantOf(userId) connected·email·upload(uploadVia)…
+    +heldFor(userId, hint) 같은 계정이면 시트 쓰기
     +consentResult(granted, extra)
-    +saveGoogleConsent(userId, tok, me, extra)
+    +saveGoogleConsent(userId, tok, me, extra) drive_upload 는 메일 검사 앞에서 갈라짐
   }
   class Route["routes/googleConnect.js"] {
     <<router>>
-    POST /api/auth/google/connect
+    POST /api/auth/google/connect : drive_upload 는 혼자 · here/phone · 기본 연결 있을 때
     GET /api/auth/google/callback
   }
   class Google["lib/google.js"] {
@@ -126,10 +133,18 @@ classDiagram
     <<module>>
     deps.token = driveFileToken
     deps.readToken = driveReadToken
+    -connection(r, write) G·token·read
+    -writeToken(userId) 409 drive_upload_scope
   }
   class DriveWrite["lib/driveWrite.js"] {
     <<module>>
     drive_upload · drive_create_folder
+    -refused(e) drive_upload_scope → 「Drive 에 올리기 허용」 칩
+  }
+  class FakeGoogle["test/fixtures/fake-google.mjs"] {
+    <<test>>
+    +refusedTogether(scopes) Google 의 거절 규칙
+    grants · tokenScopes · revoke(rt)
   }
   class MainItem["pro_vault_items (oauth · google)"] {
     <<table row>>
@@ -144,10 +159,12 @@ classDiagram
   Consent --> MainItem : 기본 동의 저장
   Consent --> UploadItem : drive_upload 동의 저장(같은 계정만)
   Mail --> MainItem : googleAccessToken · driveReadToken
-  Mail --> UploadItem : driveFileToken(기본에 drive.file 없을 때)
+  Mail --> UploadItem : uploadVia · driveFileToken(기본에 drive.file 없을 때)
+  Consent --> Mail : grantOf 의 upload = uploadVia
   Google --> Mail : 쓰기 기본값 driveFileToken
   DriveWrite --> Google
   DriveSync --> Google : 쓰기 token · 읽기 readToken
+  FakeGoogle ..> Mail : 시험이 같은 규칙으로 잰다
 ```
 
 ### 흐름 — 옛 연결의 주인이 동기화를 켠다(녹화의 흐름)
@@ -227,4 +244,7 @@ sequenceDiagram
 
 ## 결과
 
-(구현 뒤 채움 — 시험 · 실제 동의 화면 확인 · 영상)
+- **원인**: Google 은 `drive.file` 과 `youtube.readonly` 를 한 동의 요청에 받지 않는다(`include_granted_scopes=true` 로 앞서 허용한 YouTube 가 합쳐져도 같다). 11-30 부터 기본 연결과 「Drive 에 올리기 허용」이 둘을 함께 물었다. 중복 범위 · 회사 OAuth 클라이언트 설정은 원인이 아니다 — 운영 설정 변경 없음.
+- **실제 Google 확인(고친 뒤)**: 고친 코드가 만든 주소 3개(기본 연결 · Drive 올리기 · 시트 쓰기)를 운영 클라이언트 · 같은 계정으로 열어 모두 승인 오류 없이 동의 화면 · 계정 선택이 나왔다(`research/google-scope-probe.md` 「고친 뒤」, 동의 단추는 누르지 않음).
+- **시험**: 단위 116/116(`googleConsentScopes` 5 — 실제 탐침 사례 17개를 가짜 규칙이 그대로 맞힘, `server/test/google-scope-cases.json` — 와 이웃 단위) · 통합 52/52(`googleConnectSso` 10 — GS-I-10 새로, `driveSync` 7 — DS-I-26 새로, sheetPanels · mailFollow · mailCard) · Playwright F-DSC-01~02 · F-ADS-01~07 8/8. 화면 사진 `e2e/f-dsc-*.png`.
+- **설계와 다르게 한 것**: 없음. 구현 중 더한 것 두 가지 — (1) 기존 SSO 통합 시험 GS-I-07 · 09 가 main 에서도 가짜 Google 의 Drive 환경(앞 change 가 더함)으로 실패하고 있어 그 파일의 Drive 를 자기 대역으로 돌렸다. (2) 드라이브 동기화 e2e 의 지어낸 사람이 다른 작업 트리의 보관함 키로 남아 있으면 실패해, 시작 때 그 사람의 보관함 행을 비우게 했다.

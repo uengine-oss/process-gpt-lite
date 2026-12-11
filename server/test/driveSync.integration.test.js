@@ -4,7 +4,7 @@
 //   DS-I-01 주인만 켠다 · 켜면 드라이브 폴더와 첫 맞추기        DS-I-02 연결 · 범위가 없다        DS-I-03 전용 폴더가 아닌 프로젝트
 //   DS-I-05 바뀌지 않았으면 Google 을 부르지 않음 · 바뀐 파일만 · 두 번 눌러도 한 번
 //   DS-U-02 드라이브에서 고친 파일은 덮지 않고 「서버 판으로 덮기」만       DS-I-04 드라이브 폴더가 지워짐
-//   DS-I-06 토큰은 어디에도 없다        DS-I-07 연결이 끊기거나 계정이 바뀜        DS-I-08 한 차례 상한 · 임대를 쥔 서버 · 이어 하기
+//   DS-I-06 토큰은 어디에도 없다        DS-I-07 연결이 끊기거나 계정이 바뀜        DS-I-26 Drive 올리기 연결만 거두어짐        DS-I-08 한 차례 상한 · 임대를 쥔 서버 · 이어 하기
 //   DS-I-09 회사 상한과 줄        DS-I-18 개인 계정이면 아카이브 없음
 //   DS-I-12 대조가 맞지 않으면 아카이브하지 않음(알림 한 번)        DS-I-20 대조하는 사이에 새 파일 → 미룸
 //   아카이브 → DS-I-14 열기 권한 · 목록 밖 경로 404        DS-I-22 영구 삭제 직전 대조 · DS-I-13 유예 뒤 영구 삭제(지워진 파일 카드 사본은 남김)
@@ -50,7 +50,14 @@ const logs = []
 const origWarn = console.warn, origLog = console.log
 console.log = (...a) => { logs.push(a.join(' ')); origLog(...a) }
 console.warn = (...a) => { logs.push(a.join(' ')); origWarn(...a) }
-DS.deps.token = async (id) => { const t = tokens.get(String(id)); if (!t) throw Object.assign(new Error('google not connected'), { code: 'google_not_connected' }); return t }
+// (writing and reading are two connections since change drive-sync-consent-scope: the 「Drive 에 올리기 허용」 one writes, the main one reads
+// and says which account is connected — here the same fake token, and writeLost: an upload connection Google took back)
+const writeLost = new Set()
+DS.deps.readToken = async (id) => { const t = tokens.get(String(id)); if (!t) throw Object.assign(new Error('google not connected'), { code: 'google_not_connected' }); return t }
+DS.deps.token = async (id) => {
+  if (writeLost.has(String(id))) throw Object.assign(new Error('Drive 에 올리기 허용이 거두어졌어요. 「Drive 에 올리기 허용」을 다시 눌러 주세요.'), { code: 'drive_upload_scope' })
+  return DS.deps.readToken(id)
+}
 DS.deps.grant = async (id) => ({ connected: tokens.has(String(id)), upload: !fg.drive.noUpload.has(emailOf(id)), email: emailOf(id) })
 DS.deps.notify = async (userId, n) => { notices.push({ userId, ...n }) }
 DS.deps.busy = async () => ({ busy: false, task: false })
@@ -227,6 +234,20 @@ test('DS-I-05 · DS-U-02 · DS-I-04 · DS-I-06 · DS-I-07 맞추기: 바뀐 것�
   tokens.set(SEO.id, tok)
   await DS.requestNow(userOf(SEO), t.id)
   assert.equal((await pass(t)).done, true)
+  // DS-I-26 only the upload connection taken back at Google (its refresh refused): stopped as drive_upload_scope — the owner's fix is
+  // 「Drive 에 올리기 허용」, not 「Google 연결」; the others see whose connection it is
+  writeLost.add(SEO.id)
+  await put(f, SEO, { 'g.md': 'g' })
+  assert.equal((await pass(t)).stopped, 'drive_upload_scope')
+  const su = await DS.status(userOf(SEO), t.id)
+  assert.equal(su.stop.code, 'drive_upload_scope')
+  assert.match(su.stop.message, /Drive 에 올리기 허용/)
+  assert.equal((await DS.status(userOf(TAEO), t.id)).stop.message, '한서윤의 Google 연결 문제로 동기화가 멈췄어요.')
+  await assert.rejects(DS.restart(userOf(SEO), t.id), (e) => e.status === 409 && e.code === 'drive_upload_scope')
+  writeLost.delete(SEO.id)
+  await DS.requestNow(userOf(SEO), t.id)
+  assert.equal((await pass(t)).done, true)
+  assert.ok((await driveTree(t))['g.md'])
   // the Drive folder put in the trash by a person: stopped, never made again
   fg.drive.trash((await rowOf(t)).drive_folder_id)
   await put(f, SEO, { 'f.md': 'f' })

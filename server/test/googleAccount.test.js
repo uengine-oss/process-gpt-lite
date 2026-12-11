@@ -39,7 +39,9 @@ test('GS-01 「Google 연결(로그인한 계정으로)」은 로그인 주소�
   assert.equal(w.get('login_hint'), OTHER)
   assert.equal(consent('here', ['sheets'], '').get('login_hint'), LOGIN, '연결이 없으면 로그인 주소')
   assert.ok(w.get('scope').split(' ').includes('https://www.googleapis.com/auth/spreadsheets'))
-  assert.equal(w.get('include_granted_scopes'), 'true')
+  // (never include_granted_scopes: Google folds an earlier youtube.readonly into the request and refuses drive.file with it — change
+  // drive-sync-consent-scope)
+  assert.equal(w.get('include_granted_scopes'), null)
   // the other ways as before: the server browser / phone offer the signed-in address; adding a scope there offers the connected one
   assert.equal(consent('browser').get('login_hint'), LOGIN)
   assert.equal(consent('phone').get('login_hint'), LOGIN)

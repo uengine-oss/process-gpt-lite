@@ -169,7 +169,9 @@ test('시트 쓰기 동의: 「시트 쓰기 허용」만 spreadsheets 범위를
   assert.ok(!scope({}).includes('https://www.googleapis.com/auth/spreadsheets'))
   assert.ok(scope({}).includes('https://www.googleapis.com/auth/drive.readonly'))
   assert.ok(scope({ extra: ['sheets'] }).includes('https://www.googleapis.com/auth/spreadsheets'))
-  assert.equal(new URL(googleAuthUrl('st', { client, redirectUri: 'https://a.example/cb', connectMail: true, extra: ['sheets'] })).searchParams.get('include_granted_scopes'), 'true')
+  // (what was allowed before stays because it is asked again — held — never by include_granted_scopes, which Google refuses drive.file with)
+  assert.equal(new URL(googleAuthUrl('st', { client, redirectUri: 'https://a.example/cb', connectMail: true, extra: ['sheets'] })).searchParams.get('include_granted_scopes'), null)
+  assert.ok(scope({ held: ['sheets'] }).includes('https://www.googleapis.com/auth/spreadsheets'))
   assert.deepEqual(extraScopes(['sheets', 'gmail.send', 'constructor', '__proto__', 'sheets']), ['sheets'])
   assert.deepEqual(extraScopes('sheets'), [])
   // sign-in only (not connecting): never more
