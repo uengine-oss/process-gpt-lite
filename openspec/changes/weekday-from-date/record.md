@@ -31,6 +31,14 @@
 - 화면 `e2e/tests/feature/weekday-from-date.spec.js` F-WD-01~03 3/3(자체 스택). 사진은 `openspec/changes/weekday-from-date/e2e/`: `f-wd-01-chip-1280` · `f-wd-01-opened-1280` · `f-wd-02-opened-dark-390` · `f-wd-03-answer-1280`.
 - 이웃 시험: 마일스톤 단위 PMS-U · 통합 PMS-I-01~10 10/10, 약속 · 메일 카드 · 대신 답 · 메일 답장 · 단계 화면 단위 120/122. 실패 2개(TP-U-11 · 12, `agenda-trip`)는 origin/main 에서도 같게 실패한다. `handoverIntent` · `lang` · `turnPlan` · `projectNote` 62/62는 공용 설치에 `word-extractor` 가 없어 `NODE_PATH` 로 다른 작업 트리의 설치를 빌려 돌렸다.
 
+- 서버 전체 회귀(동시 4개, `NODE_PATH` 로 다른 작업 트리 설치 사용): 약 1,280개를 돌린 뒤 한 파일에서 멈춰 중단했다. 그때까지의 실패는 대부분 파일 단위로 origin/main 작업 트리와 같은 조건에서 다시 돌려 비교했다. 아래 파일들은 두 쪽의 실패가 같았다.
+  - `agentBrowser.integration` 25/29 실패
+  - `agenda-review.integration` RV-I-11 · `agenda-review2.integration` R2-I-03
+  - `planSites` PS-U-04 · `browser-files` BQ-F-06
+  - `browser-queue-answers` BQ-R-14i~16i · `ownConversations.integration` SO-I-10
+  - `projectMembers.integration` 은 따로 돌리면 두 쪽 모두 통과했다(동시 실행에서만 흔들림).
+  - 그 밖의 파일 단위 실패(`legacyOffice` · `case-control-authz` · `eventStream` 등)는 공용 설치 모듈 · 기존 실패 목록과 같은 종류이며, 이 변경이 고친 모듈을 쓰지 않는다.
+
 ## 실제 모델 평가(오케스트레이터가 돌림)
 
 - `cd server && WD_EVAL_ENV=<PRO_LLM_* 가 든 .env> node eval/weekday/measure.mjs --n 1 --out /tmp/weekday-eval.json`
@@ -59,3 +67,5 @@
 - 검증 · 2026-12-11 20:54 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 계획 검토로 멈춤(표시 줄 이미 있음) (verify.md)
 - 검증 · 2026-12-11 20:55 · 단계 A+B · 통과 (verify.md)
 - 검증 · 2026-12-11 21:17 · 단계 A+B · 통과 (verify.md)
+- 2026-12-11T21:58:00+09:00 · spec · 비즈니스 · 검토자
+- 2026-12-11T21:58:00+09:00 · design · 아키텍트 · 검토자
