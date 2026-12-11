@@ -5079,3 +5079,24 @@ cd e2e && NODE_PATH=… ~/.claude/tools/lite/reclock.sh run drive-consent -- env
 | 실제 Google 동의 화면: 고친 코드가 만든 주소 3개(기본 연결 · Drive 올리기 · 시트 쓰기)가 운영 클라이언트에서 모두 동의 화면 · 계정 선택(승인 오류 없음) | proposal 회귀 | 탐침(`research/google-scope-probe.md` 「고친 뒤」) | 사람 몫 · 한 번 | ✅ |
 
 12-11 실행 결과(이 작업 트리, 맥 부하 평균 16~18): 단위 116/116(`googleConsentScopes` 5 포함) · `googleConnectSso.integration` 10/10(GS-I-07 · 09 는 main 에서도 가짜 Google 의 Drive 환경 때문에 실패하던 것 — 이 파일의 Drive 를 자기 대역으로 돌려 고침) · `driveSync.integration` 7/7(DS-I-26 포함) · Playwright F-DSC-01~02 · F-ADS-01~07 8/8(사진 `openspec/changes/drive-sync-consent-scope/e2e/f-dsc-*.png`). `mailAttachments.integration` 의 2건(정리된 메일 · 팩스 TIFF)은 main 에서도 같은 실패로 이번 변경과 무관.
+
+### 176. 머리줄의 검색 단추는 어느 폭에서나 같은 돋보기 단추 — 펼친 휴대폰 가로 · 태블릿 · PC 에서 「검색」 글자 알약 대신 휴대폰 세로와 같은 둥근 돋보기 (스펙 `top-tabs` 델타, 변경 `openspec/changes/landscape-search-icon`(ADR `design.md`))
+
+근거: 2026-12-11 검토자(대시보드) 펼친 휴대폰 가로 화면 사진(CSS 폭 약 924px)과 「검색은 세로모드로 볼때의 ㅡ 모바일에서 ㅡ 나오던 돋보기 버튼으로...」. 넓은 화면은 `.pill-btn` 「검색」, 휴대폰은 왼쪽 둥근 돋보기 — 같은 일을 하는 단추가 두 벌이었다. 한 컴포넌트(`SearchButton.vue`)를 두 자리에 둔다. PO 승인: 검색만(「메시지」 그대로) · 넓은 폭 전부. 폭 사례는 `server/test/landscape-search-icon-cases.json` 하나를 단위 시험과 F-LSI-02 가 같이 돈다.
+
+```bash
+cd server && node --test test/landscapeSearchIcon.test.js test/topBarFit.test.js        # LSI-U-01~02 · HTO-U-01~07(오른쪽 묶음 측정값 ko 212 · en 243)
+cd e2e && ~/.claude/tools/lite/reclock.sh run lsi -- env NODE_PATH=<word-extractor> RT_WORKERS=1 npx playwright test --project=feature tests/feature/header-search-icon.spec.js   # F-LSI-01~05 (자체 스택 9241~ · 5641~)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 사용자 상황 924×610 터치: 「메시지」와 프로필 사이 48px 둥근 돋보기(글자 없음) · 「메시지」 그대로 · 누르면 검색 창(커서) · Esc | 검토자 12-11 | F-LSI-01 | feature | ✅ |
+| 폭 사례 9가지(390 · 760 · 761 · 768 · 800 · 924 · 1000 · 1280 · 1440) × 한 · 영: 같은 단추 · 이름 · 풀이, ≤ 760 왼쪽 · 761 부터 오른쪽, 글자 알약 없음, 탭과 겹치지 않음 | 스펙 · 사례 JSON | F-LSI-02 · LSI-U-01 · 02 | feature · 단위 | ✅ |
+| PC 1280 마우스: 풀이 「검색」 / 「Search」 · 누르면 검색 창 · Esc | 스펙 | F-LSI-03 | feature | ✅ |
+| 밤 · 밝은 테마 대비 ≥ 3:1(화면 사진 화소 — 밤 13.64 · 밝은 3.49), 바탕은 Home 과 같음 | 스펙 · 검토 | F-LSI-04 | feature | ✅ |
+| 휴대폰에서 프로젝트를 연 동안 왼쪽은 ≡ · 검색 단추 없음(그대로), 목록으로 돌아가면 돋보기 | 검증 A1-3 | F-LSI-05 | feature | ✅ |
+| 오른쪽 묶음이 좁아져도 탭 알약은 겹치지 않음 — 영어 스크롤 761~815(전 761~854), 한국어 가운데 845 부터(전 881) | 스펙 `top-tabs` 겹침 요구 | F-HTO-00~07 · HTO-U-02 · 04 | feature · 단위 | ✅ |
+| 실제 접는 휴대폰 기기 · 데스크톱 앱 넓은 창 | — | — | — | ✗ |
+
+12-11 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 25/25(LSI-U · HTO-U · appWindow · i18n 사전) · F-LSI-01~05 5/5 · 이웃 34/34(header-tabs F-HTO-00~07 — 넓은 화면 검색 단추를 `[data-test="topbar-search"]` 로 찾게 고침, top-tabs F-NAV-01~04, search-result-jump F-SRJ-00~07, left-list-width F-LLT-01~08, home-dock-width F-HW-01~06) · 스모크 screens 15/15(자체 개발 스택) · `vite build` 통과. 사진 `openspec/changes/landscape-search-icon/e2e/results/`.
