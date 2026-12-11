@@ -29,7 +29,8 @@ const JSZip = createRequire(path.join(REPO, 'server/package.json'))('jszip')
 const SHOTS = path.join(REPO, 'openspec/specs/file-multi-select/e2e/results')
 const DESK = { viewport: { width: 1280, height: 860 }, locale: 'ko-KR' }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR' }
-const SMALL = { ...PHONE, viewport: { width: 360, height: 780 } }
+// the cases the unit test walks too (server/test/fileSend.test.js FMS-U-02)
+const CASES = JSON.parse(fs.readFileSync(path.join(REPO, 'server/test/file-multi-select-cases.json'), 'utf8'))
 const NOWHERE = 'http://127.0.0.1:9'
 const TENANT = 'file-multi-select'
 let S, GARAM, HAYUN, PRJ, PLAN, MEMO, CHAT, admin
@@ -255,8 +256,10 @@ test('F-FMS-03 · F-FMS-04 휴대폰: 더하기 · 빼기 · 다시 길게 누�
   await p.context().close()
 })
 
-test('F-FMS-05 띠 배치: 휴대폰 360 · 390(밝은 · 밤) · PC 1280 · 하나 남으면 「⋯」', async ({ browser }) => {
-  for (const [opts, tag, theme] of [[SMALL, 'phone-360', 'light'], [PHONE, 'phone-390', 'light'], [PHONE, 'phone-390', 'dark'], [DESK, '1280', 'light']]) {
+test('F-FMS-05 띠 배치(사례 JSON bars): 휴대폰 360 · 390(밝은 · 밤) · PC 1280 · 하나 남으면 「⋯」', async ({ browser }) => {
+  for (const c of CASES.bars) {
+    const opts = c.touch ? { ...PHONE, viewport: { width: c.w, height: c.h } } : { ...DESK, viewport: { width: c.w, height: c.h } }
+    const tag = c.id, theme = c.theme
     const p = await open(browser, GARAM, opts, { theme })
     await room(p)
     if (opts.hasTouch) {
@@ -282,6 +285,9 @@ test('F-FMS-05 띠 배치: 휴대폰 360 · 390(밝은 · 밤) · PC 1280 · 하
     await p.evaluate(() => { const s = document.querySelector('.msgs'); s.scrollTop = s.scrollHeight })
     await calm(p)
     expect((await p.locator('.filerow').last().boundingBox()).y + last.height).toBeLessThanOrEqual((await b.boundingBox()).y + 1)
+    // its rows: a phone's two (×, how many, ⋯ — then the four actions), one on a wide screen
+    const tops = await b.evaluate((e) => [e.querySelector('.top').getBoundingClientRect().top, e.querySelector('.acts').getBoundingClientRect().top])
+    expect(Math.abs(tops[1] - tops[0]) > 20 ? 2 : 1, `${c.id} rows`).toBe(c.rows)
     if (!opts.hasTouch) expect(bb.height).toBeLessThan(90)
     await shot(p, `f-fms-05-bar-${tag}-${theme}`)
     // one left: its own menu from the bar

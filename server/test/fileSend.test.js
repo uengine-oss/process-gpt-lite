@@ -1,7 +1,8 @@
 // 파일 여러 개 고르기 · 고른 파일을 프로젝트로 (change openspec/changes/file-multi-select, spec file-multi-select · chat-to-project, 서버
 // lib/fileSend.js · lib/chatProject.js, 화면 규칙 src/fileSelectRules.js). 사람 · 회사는 지어낸 것이다(윤가람 · 정하윤 · 문태오, 가나정밀).
 //   FMS-U-01 Shift 범위 · 누르면 고르고 빼기 · 범위는 더하기만
-//   FMS-U-02 동작 가능 여부(공유 · 내려받기 · 프로젝트 — 비공개 · 작업실 · id 없는 카드) · 화면 열쇠 · zip 이름 · 뺀 파일 글
+//   FMS-U-02 사례 JSON(file-multi-select-cases.json): 파일 꼴마다 공유 · 내려받기 · 프로젝트(화면과 서버가 같은 답), 띠의 줄 수
+//   FMS-U-02b 동작 가능 여부(비공개 · 작업실 · id 없는 카드) · 화면 열쇠 · zip 이름 · 뺀 파일 글
 //   FMS-U-03 서버의 순수한 부분: ids(중복 · 21개 413) · 묶음 열쇠(순서 무관) · 무엇을 넣나(비공개 · 이미 있음) · 파일 카드의 대화 · 이름
 //   FMS-I-01 남의 파일 · 비공개 · 사라진 파일(보내기 · 카드)
 //   FMS-I-02 상한: 파일 하나 한도 · 합계 413 · 같은 사람 동시 409 busy · 서버 전체 동시 수
@@ -11,6 +12,7 @@
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
+import fs from 'node:fs'
 
 const TENANT = `file-send-test-${crypto.randomBytes(3).toString('hex')}`
 delete process.env.PRO_TENANT_FROM_HEADER
@@ -46,7 +48,25 @@ test('FMS-U-01 Shift 범위 · 누르면 고르고 빼기 · 범위는 더하기
   assert.deepEqual(R.afterPress([a, c], d, { range: [c, d] }), [a, c, d], '범위는 빼지 않고 더하기만')
 })
 
-test('FMS-U-02 동작 가능 여부 · 화면 열쇠 · zip 이름 · 뺀 파일 글', () => {
+// (the cases the browser test walks too — F-FMS-05 · its bars)
+const CASES = JSON.parse(fs.readFileSync(new URL('./file-multi-select-cases.json', import.meta.url), 'utf8'))
+// (the share picker's rule — src/stores/team.js shareable, a Pinia store that does not load here: a storage public address or a workspace path)
+const SHAREABLE = (m) => m?.kind === 'file' && (/\/storage\/v1\/object\/public\//.test(m.content?.url || '') || /^\/workspace\//.test(m.content?.path || ''))
+
+test('FMS-U-02 사례 JSON: 파일 꼴마다 공유 · 내려받기 · 프로젝트', () => {
+  assert.ok(CASES.abilities.length >= 6 && CASES.bars.length >= 4)
+  for (const c of CASES.abilities) {
+    const m = file(c.content)
+    assert.equal(R.canShare(m, SHAREABLE), c.share, `${c.id} share`)
+    assert.equal(R.canDownload(m), c.download, `${c.id} download`)
+    assert.equal(R.canProject(m), c.project, `${c.id} project`)
+    // (the server's rule for a copy into a project is the page's)
+    assert.equal(FS.copyable({ ...m, kind: 'file' }), c.project, `${c.id} server copyable`)
+  }
+  for (const b of CASES.bars) assert.equal(b.rows, b.w <= 760 ? 2 : 1, `${b.id} rows`)
+})
+
+test('FMS-U-02b 동작 가능 여부 · 화면 열쇠 · zip 이름 · 뺀 파일 글', () => {
   const url = 'http://x/storage/v1/object/public/files/a.pdf'
   const pdf = file({ name: '슬라이드_요약.pdf', url })
   const att = file({ name: '견적서.pdf', private: { key: 'mail/x/y.pdf' } })
