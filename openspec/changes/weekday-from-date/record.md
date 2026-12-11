@@ -61,12 +61,12 @@
 
 ## 영상
 
-- 데모(대역 — 방 판정 · 모델 · 에이전트는 가짜, 채팅 답은 미리 적은 녹음 응답 · 화면 · 서버 · 개발 DB 는 실제): https://youtu.be/NBaetZAxu8U (2:03, 일부 공개)
-- 구현 설명: https://youtu.be/08yJ7fv37cw (3:32, 일부 공개)
-- 원본 폴더: `pgpt-pro/demo/product/weekday-from-date-demo-ko/`(record.mjs · sections.json · cut.json · upload.json · NOTES.md) · `pgpt-pro/demo/explain/`(slug `weekday-from-date-ko`) · `pgpt-pro/demo/product/weekday-from-date-explain-ko/`
-- 데모 장면: 정하윤(가상)이 「1차 교육은 12월 18일(목)부터 20일(토)까지예요. 마일스톤에 넣어 줘」 → 칩 「… · 글에는 (목)으로 적혀 있었지만 12. 18.은 (금)이에요」 → 패널 12. 18.(금) ~ 20.(일) · 열린 줄의 「글에는 …」 → 채팅 「사내 교육 12월 21일(화)부터 3일 일정표 만들어 줘」에서 에이전트가 받은 메시지 끝의 서버 달력(녹화 도구가 띄움) → 녹음한 답 → 휴대폰 390 밤 화면.
-- 스펙 증거: `openspec/changes/weekday-from-date/e2e/weekday-from-date-demo-ko-frame-01~05.webp`, 화면 시험 사진 `f-wd-*.png`
-- 녹화 중 찾은 결함: 없음(첫 판은 휴대폰 상자 단추 tap 이 시간 초과 — 녹화 스크립트를 click 으로 바꿔 다시 찍음, 제품 문제 아님).
+- 데모(12-12 피드백 반영판 · 대역 — 방 판정 · 모델 · 에이전트는 가짜, 채팅 답은 미리 적은 녹음 응답 · 화면 · 서버 · 개발 DB 는 실제): https://youtu.be/SOToYQhJg2c (1:31, 일부 공개) · 이전 버전: https://youtu.be/NBaetZAxu8U
+- 구현 설명: https://youtu.be/oR0U6ypnNTE (3:03, 일부 공개, 「검수 피드백 반영(12-12)」 장면 포함) · 이전 버전: https://youtu.be/08yJ7fv37cw
+- 원본 폴더(12-12 판): `pgpt-pro/demo/product/weekday-from-date-demo-ko/`(record.mjs · sections.json · cut.json · upload.json · NOTES.md) · `pgpt-pro/demo/explain/`(slug `weekday-from-date-v2-ko`) · `pgpt-pro/demo/product/weekday-from-date-v2-explain-ko/`. 두 채널 확인(oEmbed): 둘 다 @uengine5309
+- 데모 장면(12-12 판): 정하윤(가상)이 「1차 교육은 12월 18일(목)부터 20일(토)까지예요. 마일스톤에 넣어 줘」 → 칩 「마일스톤에 넣었어요: 12. 18.(금) ~ 12. 20.(일) 1차 교육」(글의 틀린 요일 없음) → 패널 12. 18.(금) ~ 20.(일) · 열린 줄은 고치기 칸만 → 채팅 「사내 교육 12월 21일(화)부터 3일 일정표 만들어 줘」에서 에이전트가 받은 메시지 끝의 서버 달력(녹화 도구가 띄움) → 녹음한 답 → 휴대폰 390 밤 화면.
+- 스펙 증거: `openspec/changes/weekday-from-date/e2e/weekday-from-date-demo-ko-frame-01~04.webp`(12-12 판 — 칩 · 열린 줄 · 답 · 휴대폰 밤, 알림이 있던 이전 판 사진 5장은 지움), 화면 시험 사진 `f-wd-*.png`
+- 녹화 중 찾은 결함: 없음(첫 판은 휴대폰 상자 단추 tap 이 시간 초과 — 녹화 스크립트를 click 으로 바꿔 다시 찍음, 제품 문제 아님). 12-12 판도 없음(산출물 상자 단추가 움직이는 동안 click 이 기다려 force click 으로 녹화 — 시험도 같은 방식).
 - 제작 파일 삭제 · 2026-12-11 21:43 · 32곳 · 112.0 MB
 
 ## 승인
