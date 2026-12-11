@@ -110,7 +110,8 @@ async function verify() {
         <div v-else class="tag link" data-test="login-for-link">
           <template v-if="forLink.from"><b data-no-i18n>{{ forLink.from }}</b>님이 보낸 파일을 보려면 로그인해 주세요.</template>
           <template v-else>받은 파일을 보려면 로그인해 주세요.</template>
-          <small v-if="cfg.gateway">이 회사 계정이 없으면 Google 로 계속해 주세요.</small>
+          <small v-if="cfg.gateway && cfg.sso">이 회사 계정이 없으면 Google 로 계속해 주세요.</small>
+          <small v-else-if="cfg.gateway">이 회사 주소에서는 이 회사 계정으로만 로그인할 수 있어요.</small>
         </div>
 
         <Transition name="fade" mode="out-in" @after-enter="step === 'code' && focusCode()">

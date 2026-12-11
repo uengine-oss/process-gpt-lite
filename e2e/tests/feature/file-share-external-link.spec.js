@@ -374,3 +374,20 @@ test('F-FSL-08 30일이 지난 링크', async ({ browser }) => {
   await p.goto(`/s/${tokenOf(link)}`)
   await expect(p.locator('[data-test="share-link-gone"]')).toBeVisible()
 })
+
+test('F-FSL-09 Google 로그인(돌아오는 /auth/done)도 그 파일로 — 처음 화면 · /api/me 없이', async ({ browser }) => {
+  const link = await linkOf(HAYUN, QUOTE)
+  const p = await open(browser, null, PHONE)
+  await p.goto(`/s/${tokenOf(link)}`)
+  await p.locator('[data-test="share-link-sign-in"]').click()
+  await expect(p).toHaveURL(/\/login$/)
+  // Google's part stood in for: the sign-in this tab started (src/signInNonce.js) comes back to /auth/done with a real session
+  const n = 'ab'.repeat(24)
+  await p.evaluate((v) => sessionStorage.setItem('pgl-sign-in', JSON.stringify({ n: v, at: Date.now(), via: 'own' })), n)
+  const login = await S.api(null, '/auth/email/verify', { method: 'POST', body: { email: DOYUN.email, code: '000000' } })
+  await p.goto(`/auth/done?n=${n}#${encodeURIComponent(JSON.stringify(login))}`)
+  await expect(p).toHaveURL(new RegExp(`/s/${tokenOf(link)}$`))
+  await expect(p.locator('[data-test="share-link-page"]')).toHaveAttribute('data-state', 'view')
+  expect(p.urls.some((u) => /\/api\/me\b/.test(u))).toBe(false)
+  expect(p.errors).toEqual([])
+})

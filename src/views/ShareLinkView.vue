@@ -120,7 +120,10 @@ function openPdf() { window.open(api(info.value.raw), '_blank', 'noopener') }
           </template>
         </div>
         <button class="dark-btn wide" :class="{ soft: inapp }" data-test="share-link-sign-in" @click="signIn">로그인하고 보기</button>
-        <p class="small">처음이면 같은 화면에서 가입돼요.<template v-if="cfg.gateway"> 이 회사 계정이 없으면 Google 로 계속해 주세요.</template></p>
+        <!-- (a company address — behind the ProcessGPT gateway: its e-mail codes go to its own people, so someone from outside signs in with Google;
+             with Google off there, only the company's people can) -->
+        <p v-if="cfg.gateway && !cfg.sso" class="small" data-test="share-link-members-only">이 회사 주소에서는 이 회사 계정으로만 로그인할 수 있어요.</p>
+        <p v-else class="small">처음이면 같은 화면에서 가입돼요.<template v-if="cfg.gateway"> 이 회사 계정이 없으면 Google 로 계속해 주세요.</template></p>
         <p class="small">열어 보면 보낸 사람에게 내 이름과 주소가 보여요 · {{ untilText(info.expiresAt) }}</p>
       </template>
 
