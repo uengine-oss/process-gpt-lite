@@ -191,7 +191,7 @@ test('FSL-I-04 로그인 뒤 — 같은 회사 · 다른 회사 사람이 본다
     assert.equal(raw.headers.get('content-type'), 'application/pdf')
     assert.match(raw.headers.get('content-disposition'), /^inline;/)
     assert.equal(raw.headers.get('x-content-type-options'), 'nosniff')
-    assert.match(raw.headers.get('cache-control'), /private/)
+    assert.equal(raw.headers.get('cache-control'), 'private, no-store')
     const dl = await call(o.body.download)
     assert.match(dl.headers.get('content-disposition'), /^attachment;/)
     const part = await call(o.body.raw, { headers: { range: 'bytes=100-299' } })
