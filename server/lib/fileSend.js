@@ -235,11 +235,15 @@ export async function toProject(user, { ids: raw, project, membersOk = false } =
     if (items.length) {
       // (where they came from, over them — the chat's conversation, or the project they were in)
       const first = items[0].row
-      const [from] = await q('select id, kind, title from pro_threads where id=$1', [first.thread_id])
+      const [from] = await q('select id, kind, title, user_id from pro_threads where id=$1', [first.thread_id])
       const n = items.length
-      await addMessage(user.id, p.id, 'agent', 'chip', from?.kind === 'project'
+      // (a project of someone else's — the person only takes part in it: its name is not told to the people of this room)
+      const own = from && String(from.user_id) === String(user.id)
+      await addMessage(user.id, p.id, 'agent', 'chip', from?.kind === 'project' && own
         ? { icon: 'folder', text: L(`「${String(from.title || '').slice(0, 40)}」에서 파일 ${n}개를 가져왔어요`, `Brought ${n} file(s) from "${String(from.title || '').slice(0, 40)}"`), project: { id: String(from.id), title: from.title || '' }, filesIn: { count: n } }
-        : { icon: 'chat', text: L(`채팅에서 파일 ${n}개를 가져왔어요`, `Brought ${n} file(s) from the chat`), fromChat: { threadId: String(first.thread_id), messageId: String(first.id), ...(first.content?.context?.conversationId ? { conversationId: String(first.content.context.conversationId) } : {}) }, filesIn: { count: n } })
+        : from?.kind === 'project'
+          ? { icon: 'folder', text: L(`다른 프로젝트에서 파일 ${n}개를 가져왔어요`, `Brought ${n} file(s) from another project`), filesIn: { count: n } }
+          : { icon: 'chat', text: L(`채팅에서 파일 ${n}개를 가져왔어요`, `Brought ${n} file(s) from the chat`), fromChat: { threadId: String(first.thread_id), messageId: String(first.id), ...(first.content?.context?.conversationId ? { conversationId: String(first.content.context.conversationId) } : {}) }, filesIn: { count: n } })
       copied = await copyInto(user, p.id, items, { deps })
     }
     console.log(`[file-send] to project ${String(p.id).slice(0, 8)}: ${copied.length} copied, ${skipped.length} left out (${skipped.map((s) => s.why).join(',') || '-'})`)

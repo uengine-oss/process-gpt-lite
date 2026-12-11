@@ -17,3 +17,4 @@
 - `vite build` 통과 · `openspec validate file-multi-select --strict` 통과 · `node --test test/i18n-dictionary.test.js` 3/3
 - 회귀(단위 · 통합): `answerShareProject.integration` · `mailProject.integration` · `convMove` · `artifactsZip` — 이 맥의 부하(load 150 안팎 · 개발 DB 연결 끊김)가 큰 때 함께 돌려 AP-U-05d · AP-U-11 · CP-U-30 이 흔들렸다. CP-U-30 은 혼자 다시 돌려 통과.
 - 시험하지 않은 것: 실제 안드로이드 · iOS 기기의 길게 누르기 · 뒤로 몸짓(Chromium 터치 · `goBack` 으로만), 실제 모델이 쓴 카드 글, 여러 서버에서 동시에 같은 묶음, 50 MB 가까운 파일의 사본 시간 · 메모리, 고치기 전 코드에서의 실패(tasks 1.4).
+- 검증 · 2026-12-12 06:19 · 단계 A+B · 통과 (verify.md)
