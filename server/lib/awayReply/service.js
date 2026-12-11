@@ -23,6 +23,7 @@ import { withTenant } from '../tenant.js'
 import { skillPack } from '../skillPack.js'
 import { OPEN as ASK_OPEN } from '../team/askView.js'
 import * as C from './core.js'
+import * as DC from '../dayCalendar.js'
 import * as MAT from './material.js'
 import { answer } from './pipeline.js'
 
@@ -243,8 +244,9 @@ export async function preview(me, body = {}, deps = {}) {
   const list = (previewed.get(me.id) || []).filter((x) => now - x < 600_000)
   if (list.length >= 20) throw new AwayError(429, L('미리 보기를 너무 자주 눌렀어요. 잠시 뒤에 다시 해 주세요.', 'Too many previews. Try again in a moment.'))
   list.push(now); previewed.set(me.id, list)
+  const calendar = await withLang(lang, () => DC.readCalendarSafe())
   const r = await withLang(lang, () => withUsage({ userId: me.id }, () => answer({
-    owner, allowTopics: v.allowTopics, neverTopics: v.neverTopics, today: C.dayOf(now, TZ()), question, kept, rules: R, text: t, prompts: sk.prompts,
+    owner, allowTopics: v.allowTopics, neverTopics: v.neverTopics, today: C.dayOf(now, TZ()), question, kept, rules: R, text: t, prompts: sk.prompts, calendar,
     relation: L(`같은 회사 팀원 · 함께 있는 허락 프로젝트: ${mine.map((p) => p.title).join(', ')}`, `A teammate in the same company · allowed projects they are in: ${mine.map((p) => p.title).join(', ')}`),
     noteLabel: L('자리 비움 메모', 'Away note'), chat: deps.chat || (async (a) => (await import('../llm.js')).chat(a)), model: config.llm.fastModel,
   })))
@@ -412,6 +414,7 @@ async function work({ id, uuid, roomId, senderId, ownerId, ownerP, mode, shared,
         const kept = C.keepMaterial(await MAT.materialFor(shared, mode.note, R, deps.material), new Set(shared.map((p) => p.id)), R)
         r = await answer({
           owner, allowTopics: mode.allow_topics, neverTopics: mode.never_topics, today: C.dayOf(Date.now(), TZ()), question, kept, rules: R, text: t, prompts: sk.prompts,
+          calendar: await DC.readCalendarSafe(),
           relation: L(`같은 회사 팀원 · 함께 있는 허락 프로젝트: ${shared.map((p) => p.title).join(', ')}`, `A teammate in the same company · allowed projects they are in: ${shared.map((p) => p.title).join(', ')}`),
           noteLabel: L('자리 비움 메모', 'Away note'), deadline: t0 + R.timeoutMs,
           chat: deps.chat || (async (a) => (await import('../llm.js')).chat(a)), model: config.llm.fastModel,

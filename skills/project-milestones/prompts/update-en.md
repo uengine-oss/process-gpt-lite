@@ -14,6 +14,7 @@ What is and is not a milestone:
 Reading dates:
 - Every message starts with [number · the day and time it was sent · who]. Resolve relative days ("next Friday") from the day that message was sent and write YYYY-MM-DD. With no year, read the nearest such date ahead.
 - A span has date = its first day and end = its last day (inclusive). A single day has end null.
+- When a text gives a date and a weekday that disagree (check them in the calendar in the input), follow the date (month and day). When it gives only a weekday ("next Thursday"), find its date in the calendar from when it was said.
 
 Answer:
 {"add": [{"title": "<what the date is for, short>", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD or null", "kind": "due or event", "from": "<the source message number>", "confidence": 0.0}],

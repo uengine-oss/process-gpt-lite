@@ -12,6 +12,7 @@ import { choose } from '../decide.js'
 import { L } from '../lang.js'
 import { skillPack } from '../skillPack.js'
 import * as E from '../calendarEvent.js'
+import * as DC from '../dayCalendar.js'
 import { startOf } from './remind.js'
 
 export const SKILL = 'agenda-reminders'
@@ -28,8 +29,8 @@ export async function agendaSkill() {
 }
 
 const clean = (s, n = 300) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
-const KO_DAY = '일월화수목금토'
-const dayWord = (date) => KO_DAY[new Date(`${date}T00:00:00Z`).getUTCDay()]
+// (a day's weekday: lib/dayCalendar.js — the server's one computation)
+const dayWord = (date) => DC.weekdayName(date, false)
 const WEEK = ['이번 주', '다음 주', '다다음 주']
 
 // 「2026-11-26 (목) · 이번 주 · 오늘」 … — weeks start on Monday; days from today
@@ -49,8 +50,8 @@ export const stamp = (at, tz) => { const p = E.localParts(new Date(at), tz); ret
 export const planWhen = (item) => (item.allDay ? `${item.date} (${dayWord(item.date)}) 종일` : `${item.date} (${dayWord(item.date)}) ${item.start}`)
 
 // where: 'room' | 'mail'; plans: items (lib/agenda/store.js itemOf); members: [{id, name}]; messages: [{uuid, who, at, text, fresh}];
-// mail: {from, subject, date, text}. → {input, keys: {plans, members, messages}}
-export function inputFor({ where, now = new Date(), tz, plans = [], members = [], messages = [], mail = null, rules = DEFAULTS }) {
+// mail: {from, subject, date, text}; calendar: the skill weekday-calendar's rules (how many months — lib/dayCalendar.js). → {input, keys: {plans, members, messages}}
+export function inputFor({ where, now = new Date(), tz, plans = [], members = [], messages = [], mail = null, rules = DEFAULTS, calendar = DC.DEFAULTS }) {
   const zone = E.validTz(tz) || E.DEFAULT_TZ
   const today = E.localParts(new Date(now), zone).date
   const keys = { plans: new Map(), members: new Map(), messages: new Map() }
@@ -58,6 +59,8 @@ export function inputFor({ where, now = new Date(), tz, plans = [], members = []
   members.forEach((m, i) => { keys.members.set(`M${i + 1}`, m); memberKey.set(String(m.id), `M${i + 1}`) })
   const input = {
     where, today: `${today} (${dayWord(today)})`, timezone: zone, calendar: calendarOf(now, zone, rules.calendarDays || 21),
+    // the months around today, a line each (change weekday-from-date): a plan weeks ahead is looked up, not counted — the same zone as today
+    months: DC.monthLines({ now, tz: zone, en: false, before: calendar?.monthsBefore, after: calendar?.monthsAfter }),
     plans: plans.map((p, i) => {
       keys.plans.set(`P${i + 1}`, p)
       const who = p.audience === 'people' ? p.participants.map((id) => memberKey.get(String(id))).filter(Boolean) : null

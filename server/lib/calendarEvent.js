@@ -8,6 +8,8 @@
 //   eventWindow · findSame — where to look for the same event already in the calendar, and whether one there is it
 //   whenText      — 「11월 25일 (수) 오후 3:00」 / "Wed, Nov 25, 3:00 PM"
 // Nothing here decides what a person's words mean: the model read them; this only checks the shape of what it answered.
+// (the weekday of a day: lib/dayCalendar.js — the server's one computation, change weekday-from-date)
+import * as DC from './dayCalendar.js'
 
 export const DEFAULT_TZ = 'Asia/Seoul'
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim()
@@ -152,20 +154,18 @@ export function findSame(items, ev) {
     : !/^\d{4}-\d{2}-\d{2}$/.test(String(x.start)) && Math.abs(new Date(x.start).getTime() - at) < 60000)) || null
 }
 
-const KO_DAY = '일월화수목금토'
 const EN_MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const weekdayOf = (date) => new Date(`${date}T00:00:00Z`).getUTCDay()
 // 「11월 25일 (수) 오후 3:00」 · 「11월 25일 (수) 종일」 · "Wed, Nov 25, 3:00 PM" · "Wed, Nov 25 (all day)"
 export function whenText(ev, lang = 'ko') {
   if (!ev?.date) return ''
   const [, mo, d] = ev.date.split('-').map(Number)
-  const wd = weekdayOf(ev.date)
+  const wd = DC.weekdayIndex(ev.date)
   const h = ev.start ? Number(ev.start.slice(0, 2)) : 0
   const mm = ev.start ? ev.start.slice(3, 5) : '00'
   if (lang === 'en') {
     const day = `${WEEKDAY_EN[wd]}, ${EN_MONTH[mo - 1]} ${d}`
     return ev.start ? `${day}, ${h % 12 || 12}:${mm} ${h < 12 ? 'AM' : 'PM'}` : `${day} (all day)`
   }
-  const day = `${mo}월 ${d}일 (${KO_DAY[wd]})`
+  const day = `${mo}월 ${d}일 (${DC.nameOfIndex(wd, false)})`
   return ev.start ? `${day} ${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${mm}` : `${day} 종일`
 }

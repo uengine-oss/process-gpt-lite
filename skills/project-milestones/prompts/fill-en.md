@@ -13,6 +13,7 @@ Reading dates:
 - Every message starts with [number · the day and time it was sent · who]. Resolve relative days ("next Friday", "the day after tomorrow", "the end of this month") from the day that message was sent and write YYYY-MM-DD. Relative days in a mail are read from when it was received.
 - With no year, read the nearest such date ahead of the day it was said.
 - A span ("three days from December 18") has date = its first day and end = its last day (inclusive). A single day has end null.
+- When a text gives a date and a weekday that disagree (check them in the calendar in the input), follow the date (month and day). When it gives only a weekday ("next Thursday"), find its date in the calendar from when it was said.
 - When the same thing was said several times, write one date: the latest one set.
 
 Answer:

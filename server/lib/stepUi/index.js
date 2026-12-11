@@ -15,6 +15,7 @@ import { checkpointsOf } from '../ontology/checkpoints.js'
 import { CATALOG_ID } from './catalogInfo.js'
 import { checkAction } from './validate.js'
 import { readSubmit, resultText } from './values.js'
+import * as DC from '../dayCalendar.js'
 
 const T = () => config.tenantId
 const err = (status, message) => Object.assign(new Error(message), { status })
@@ -64,6 +65,8 @@ export async function inputOf(t, s, act, draft, R, lang) {
   return {
     lang,
     today: new Date().toISOString().slice(0, 10),
+    // (every weekday counted by the server — lib/dayCalendar.js, change weekday-from-date)
+    calendar: await DC.readCalendarSafe(),
     step: t.activity_name,
     role: act.role || '',
     definition: { description: cut(act.description, 1500), instruction: cut(act.instruction, 1500), outputs: act.outputs || [], checkpoints: checkpointsOf(act) },

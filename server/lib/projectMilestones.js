@@ -33,11 +33,14 @@ import { addMessage, emitToRoom } from './store.js'
 import { skillPack, readSkillDir, bundledDir } from './skillPack.js'
 import { taskLine } from './turnPlan.js'
 import { ownLine } from './projectNote.js'
+import * as DC from './dayCalendar.js'
 
 export const SKILL = 'project-milestones'
 export const KINDS = ['due', 'event']
 export const DEFAULTS = { model: '', timeoutMs: 30000, maxTokens: 2000, first: 6, last: 40, chars: 800, sinceMessages: 16, recent: 10, everyTurns: 5,
-  keepRows: 20, max: 30, minConfidence: 0.6, soonDays: 7, failMinutes: 10, mailChars: 4000, titleMax: 60 }
+  keepRows: 20, max: 30, minConfidence: 0.6, soonDays: 7, failMinutes: 10, mailChars: 4000, titleMax: 60,
+  // the calendar the model reads (2026-12-11 change weekday-from-date — lib/dayCalendar.js): this many months ahead of this one
+  calendarMonths: 12 }
 // the days are the company's: Lite's people read dates in this zone (as lib/agent.js writes 「지금」 for the router)
 export const TZ = process.env.PRO_TZ || 'Asia/Seoul'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -72,14 +75,13 @@ export function isDay(s) {
   return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d
 }
 const utc = (day) => { const [y, m, d] = day.split('-').map(Number); return Date.UTC(y, m - 1, d) }
-// the day a moment falls on, in the company's zone
-export const dayOf = (at = Date.now(), tz = TZ) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at))
+// the day a moment falls on, in the company's zone (lib/dayCalendar.js — the server's one weekday and day computation)
+export const dayOf = (at = Date.now(), tz = TZ) => DC.todayOf(at, tz)
 export const today = (now = Date.now(), tz = TZ) => dayOf(now, tz)
 export const daysBetween = (a, b) => Math.round((utc(b) - utc(a)) / 86400000)
 export const addDays = (day, n) => new Date(utc(day) + n * 86400000).toISOString().slice(0, 10)
-const WEEK = { ko: ['일', '월', '화', '수', '목', '금', '토'], en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] }
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-export const weekday = (day, en = false) => WEEK[en ? 'en' : 'ko'][new Date(utc(day)).getUTCDay()]
+export const weekday = (day, en = false) => DC.weekdayName(day, en)
 // 「12. 18.(금)」 as the other columns write a day (the year when it is not this year's — 「2027. 3. 18.(목)」); English 「Dec 18 (Fri)」
 export function dayLabel(day, { now = today(), en = isEn() } = {}) {
   if (!isDay(day)) return ''
@@ -125,6 +127,7 @@ export function normItem(x, { titleMax = DEFAULTS.titleMax } = {}) {
   const c = Number(x.confidence)
   const from = fromOf(x.from)
   return { id: /^[0-9a-f]{8}$/.test(String(x.id || '')) ? String(x.id) : newId(), title, date: x.date, ...(end ? { end } : {}), kind: KINDS.includes(x.kind) ? x.kind : 'event',
+
     ...(Number.isFinite(c) ? { confidence: Math.max(0, Math.min(1, Math.round(c * 100) / 100)) } : {}), ...(from ? { from } : {}),
     by: x.by === 'person' ? 'person' : 'assistant', ...(x.pinned ? { pinned: true } : {}), ...(x.at && !Number.isNaN(Date.parse(x.at)) ? { at: new Date(x.at).toISOString() } : {}),
     ...(UUID.test(String(x.createdBy || '')) ? { createdBy: String(x.createdBy) } : {}) }
@@ -445,6 +448,10 @@ export async function draft({ user, threadId, mode, cur = null, start = null, te
   const blocks = []
   const now = new Date()
   blocks.push(`${L('오늘', 'Today')}: ${dayOf(now)}(${weekday(dayOf(now), isEn())})`)
+  // the days' weekdays as the server counts them, and what to do when a text's weekday is not its date's (lib/dayCalendar.js — skill
+  // weekday-calendar's read.md; this skill's calendarMonths ahead)
+  const cal = await DC.readCalendarSafe({ now, after: R.calendarMonths })
+  if (cal) blocks.push(cal)
   blocks.push(`${L('프로젝트 이름', "The project's name")}: ${clean(title, 120) || L('(없음)', '(none)')}`)
   const PN = await import('./projectNote.js')
   const plan = await PN.noteRow(owner || user.id, threadId).catch(() => null)
