@@ -1,61 +1,56 @@
-# 검증 — file-share-external-link (2026-12-12 06:23 · 단계 A+B)
+# 검증 — file-share-external-link (2026-12-12 06:32 · 단계 A+B)
 
 ## 요약
-proposal · 스펙 델타 2개(`file-share-link` ADDED 10, `chat-artifacts` MODIFIED 1) · design · tasks를 읽었습니다. 서버 구현(`server/lib/shareLinks.js` · `server/routes/shareLinks.js` · `085_share_links.sql`)과 화면 구현(`ShareLinkView.vue` · `AuthDone.vue` · `src/shareLink.js`)도 기존 스펙(answer-share · install-nudge · team-sharing · file-download · google-connect · knowledge-naming)과 맞춰 봤습니다.
-기존 모듈은 잘 다시 썼습니다(`myFiles` · `isMember` · `cardFor` · `openOf` · `linkKey`/`signLink` · `canShareOut` · `installEnv`).
-가장 중요한 지적은 하나입니다. 내용 주소가 15분 뒤 끝나는데, 그다음 화면이 어떻게 해야 하는지 정해져 있지 않습니다. 그래서 15분보다 긴 영상 · 소리를 끝까지 재생할 수 없고, 오래 열어 둔 화면의 「내려받기」 · 「PDF 열기」가 실패합니다. 사람에게 물을 것도 하나 있습니다. 링크로 가입한 사람에게 나이(만 14세) 확인을 건너뛰어도 되는지입니다.
+proposal · 스펙 델타 2개(`file-share-link` ADDED 10, `chat-artifacts` MODIFIED 1) · design · tasks를 읽고, 기존 스펙 `chat-artifacts` · `install-nudge` · `answer-share` · `team-sharing` · `file-download`와 대조했습니다. 서버 · 화면 코드도 확인했습니다(`server/{lib,routes}/shareLinks.js`, `src/shareLink.js`, `ShareLinkView.vue`, `ShareLinkStep.vue`). 모순 · 원칙 위반 같은 ❌는 없습니다. 가장 중요한 것은 design 결정 14의 처음 안내(만 14세 이상 확인) 생략입니다. 문서 스스로 사람 확인을 요청한 상태라 「물을 것」으로 남겼습니다. 그 밖에 문서끼리 어긋난 곳(tasks의 15분 · 메뉴 묶음 이름)과 호스트로 회사를 나눈 설치에서 처음 가입하는 경우가 주의할 점입니다.
 
 ## A. 요구사항
 | # | 항목 | 근거(파일 · 요구) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| A1-1 | proposal(로그인한 누구나 · 손님 보기 · 30일 · 고정 미리보기 카드)과 델타가 일치함 | proposal 「확인할 것 · 위임 판단」 2026-12-11 사용자 결정 ↔ `file-share-link` 1~10번 요구 | ✅ | — |
-| A1-2 | 「소리 · 영상은 이어 받기(Range)로 재생된다」와 「15분이 지나면 401」이 함께 있으면 15분보다 긴 미디어는 재생 중에 끊김. 지킬 수 없는 조건이 됨 | `file-share-link` 「로그인한 사람은 그 파일 하나만 보고…」. `ShareLinkView.vue`에는 401일 때 서명 주소를 다시 받는 흐름이 없음(`openIt`는 처음 열 때만 부름) | ❌ | 내용 주소가 끝나기 전 · 401을 받았을 때 화면이 「열기」를 다시 불러 새 주소로 바꾼다는 요구와 시나리오(긴 영상 · 16분 뒤 내려받기)를 더하기. 또는 유효 시간 · 영상 재생 방식을 바꾸기 |
-| A1-3 | 델타 본문의 메뉴는 「… · 폴더에 정리」, 같은 델타의 F-FSL-00은 「지식에 정리」 묶음. 이름은 이미 바뀌었음 | `chat-artifacts` MODIFIED 「파일 공유는 파일 메뉴에 있다」 ↔ `knowledge-naming`(「폴더에 정리」 → 「지식에 정리」) | ⚠️ | MODIFIED 본문 · F-SPL-05의 항목 이름을 「지식에 정리」로 맞추기 |
-| A1-4 | 같은 이름 「다른 앱으로 보내기」인데 보이는 조건이 다름. 답 메뉴에서는 공유 창이 없으면 숨기고, 파일 메뉴는 PC에서도 보임(복사만 됨) | `answer-share` 「「다른 앱으로 보내기」는 정리된 글을…」 · F-AS-05 ↔ F-FSL-02 | ⚠️ | 의도한 차이(링크 복사가 본래 기능)라고 델타에 한 줄 적기 |
-| A2-1 | 취소 · 실패 · 빈 목록 · 권한 없음 · 두 번 누르기 · 동시 누르기 · 끄기 · 만료 · 파일이 사라진 경우 · 다른 회사 주소 시나리오가 다 있음 | F-FSL-01~09, FSL-I-01~13 | ✅ | — |
-| A2-2 | 15분 지난 화면의 흐름이 없음(A1-2와 같은 지적) | — | (A1-2) | — |
-| A2-3 | 메일 코드로 처음 가입한 사람은 처음 안내를 건너뛰므로 이름을 묻는 단계도 없음. 「열어 본 사람」 목록에 메일 앞부분이 이름으로 보일 수 있음 | `OnboardAge.vue`의 `askName`. `file-share-link` 「로그인하거나 처음 가입한 뒤…」 | ⚠️ | 링크로 가입한 사람의 이름이 어떻게 보이는지 델타에 적기 |
-| A3-1 | 보안: 192비트 서명 값, 404가 서로 구별되지 않음, `no-store` · `no-referrer`, `nosniff` · 실행되지 않는 문서(sandbox), SVG는 첨부로만 | `file-share-link` 「링크는 추측할 수 없고…」 · 「로그인한 사람은…」 | ✅ | — |
-| A3-2 | 개인정보: 다른 회사 사람의 이름 · 주소를 저장함. 「90일 뒤 지운다」는 그 회사가 다음 링크를 만들 때만 실행되므로, 링크를 더 만들지 않는 회사에서는 끝없이 남음 | `file-share-link` 「링크는 30일 뒤 끝나고…」, design 결정 13 | ⚠️ | 까닭은 적혀 있음. 열기 · 목록을 부를 때도 함께 지우게 하거나, 스펙에 「최대 보관 기간은 보장하지 않음」을 밝히기 |
-| A3-3 | 상한: 사람별 만들기 상한은 있음. 회사 · 전체 상한, 보는 사람별 열기 · 내용 받기 상한은 없음(큰 파일이 앱 서버를 거쳐 흐름) | design 「여러 사용자 · 여러 대일 때」 상한 항목 | ⚠️ | 까닭(「행이 작다 · 메신저 미리 보기와 같다」)은 적혀 있음. 받기 상한은 다음 change 후보로 적기 |
-| A3-4 | 설정 `PRO_SHARE_LINK_START_URL`이 기본값과 함께 문서에 있음 | `server/.env.example:182-184`, `install/README.md` | ✅ | — |
-| A3-5 | 다국어 · 휴대폰 390 · 밝은/어두운 테마 · 앱 안 브라우저 | `file-share-link` 「로그인 전에는…」 · 「앱 안의 브라우저…」 | ✅ | — |
-| A4-1 | `answer-share` Purpose의 「Lite에는 공개 공유 링크가 없다」와 모순되지 않음(이 링크는 로그인해야 봄). 아카이브할 때 한 줄을 더하기로 계획됨 | design 「아카이브할 때」 | ✅ | — |
-| A4-2 | `install-nudge` 「공유한 링크에는 설명과 그림이 나온다」(고정 og 카드 · `og:url` 없음)와 맞음 | FSL-I-12 | ✅ | — |
-| A4-3 | 앱 안 브라우저 안내 문구가 다름: 델타는 「다른 브라우저로 열기」, install-nudge는 「Safari로 열기」나 「외부 브라우저로 열기」. 아이폰 라인(`openExternalBrowser=1`)도 델타 목록에 없음 | `install-nudge` 「앱 속 브라우저에서는 외부 브라우저로 같은 주소를 연다」 | ⚠️ | 「같은 규칙」이라고만 쓰고 앱별 목록 · 문구는 install-nudge를 가리키기 |
-| A4-4 | 링크 화면의 「내려받기」가 공통 「내려받기」 단추가 아니라 그냥 `<a download>`임. 실패할 때 문구(401 「주소가 만료됐어요…」)가 나오지 않음 | `file-download` 「파일이 열리는 모든 곳의 헤더에 동일한 「내려받기」가 있다」 · 「이미 보유한 주소로만 내려받고…」, `ShareLinkView.vue:148` | ⚠️ | 대상 목록에 링크 화면이 없어 ❌는 아님. 그 스펙을 따를지(공통 단추 사용) 델타에 정하기 |
-| A4-5 | 「이미 로그인한 사람 → 채팅으로」인데, 보관한 링크 값이 있으면 링크 화면으로 감 | `google-connect` 「로그인 완료 화면은 그 창에서 시작한 로그인만 받는다」 시나리오 「이미 로그인한 사람」, `AuthDone.vue:21` | ⚠️ | 예외를 델타에 적기(세션은 그대로 두므로 영향은 작음) |
-| A4-6 | MODIFIED가 원래 요구를 빠짐없이 옮겼음(본문 8개 항목 · F-SPL-05/06). 항목 하나와 F-FSL-00을 더하고 메뉴 목록을 고쳤음 | `openspec/specs/chat-artifacts/spec.md:415-436` | ✅ | — |
-| A5-1 | 열린 change `edge-step-condition`은 프로세스 단계 조건만 다룸. 같은 스펙 · 화면 · API를 건드리지 않음. `file-multi-select`는 changes 폴더에 없음(design에 겹침 대비가 적혀 있음) | `openspec/changes/edge-step-condition/*` | ✅ | — |
+| A1-1 | proposal과 스펙 델타의 결정(로그인한 누구나 · 손님 보기 · 30일 · 하나의 링크 · 서명 값 · 고정 카드)이 같음 | proposal 「2026-12-11 사용자 결정」 ↔ `file-share-link` 전 요구 | ✅ | — |
+| A1-2 | tasks 1.2는 「15분 서명 주소 둘」, 스펙 · design은 6시간 | tasks.md 1.2 ↔ 「로그인한 사람은 그 파일 하나만 보고…」 · 결정 6 | ⚠️ | tasks 1.2를 6시간으로 고침(3.2의 FSL-I-01~12도 ~13으로) |
+| A1-3 | 같은 MODIFIED 요구 안에서 묶음 이름이 「폴더에 정리」(본문)와 「지식에 정리」(F-FSL-00)로 섞임 | `chat-artifacts` 「파일 공유는 파일 메뉴에 있다」 ↔ `knowledge-naming`(「폴더에 정리」 → 「지식에 정리」) | ⚠️ | 본문 · F-SPL-05의 메뉴 목록을 「지식에 정리」로 맞춤 |
+| A1-4 | 로그인 전 정보의 404(같은 본문)와 서명 주소의 403 · 401은 다른 대상(링크 값과 내용 주소)이라 부딪치지 않음 | 「링크는 추측할 수 없고…」 · 「링크는 그 회사 주소에서만 열린다」 | ✅ | — |
+| A2-1 | 취소(공유 창 닫기) · 실패(복사 · 공유 실패) · 빈 상태(「아직 열어 본 사람이 없어요」) · 권한 없음(404 · 400 · 401) · 두 번(created:false, 다시 끄기 200) · 동시(12번 동시 · 서버 두 대) · 사라진 파일(410) · 보낸 사람이 팀에서 빠짐이 모두 시나리오에 있음 | FSL-I-01~13, F-FSL-01~09 | ✅ | — |
+| A2-2 | 링크를 만들지 못한 경우(429 · 503)의 화면 표시는 본문에만 있고 화면 시나리오가 없음 | 「파일 메뉴의 「다른 앱으로 보내기」는…」 마지막 항목 · FSL-I-09(서버만) | ⚠️ | 화면 시나리오(까닭 · 「다시 시도」) 하나를 더하면 좋음 |
+| A3-1 | 보안: 192비트 서명 값, DB에 비밀 없음, 응답을 저장하지 않음(no-store), no-referrer, nosniff, 실행되는 형식은 첨부, 미리보기에 파일 정보 없음, 서버가 그때마다 다시 확인 | 「링크는 추측할 수 없고…」 · 「로그인한 사람은…」 | ✅ | — |
+| A3-2 | 개인정보: 다른 회사 사람의 이름 · 주소가 열어 본 기록에 남음. 90일 뒤 지우는 일은 「그 회사에서 링크를 만들 때」만 돌아서, 그 회사가 링크를 더 만들지 않으면 남은 기록이 계속 있음 | 「링크는 30일 뒤 끝나고…」 · design 결정 13 「선택하지 않은 안」 | ⚠️ | 까닭은 적혀 있음(위임 판단). 보관 기한을 지키려면 기존 정리 주기에 끼우는 방법을 다음 change 후보로 적음 |
+| A3-3 | 상한: 사람별 상한만 있고, 회사별 · 전체 상한과 큰 영상 흘려 보내기 상한은 없음 | design 「여러 사용자 · 여러 대일 때」 「상한」 · 「무거운 일」 | ⚠️ | 까닭(행이 작음, 메신저 미리 보기와 같음)이 적혀 있으므로 ⚠️ |
+| A3-4 | 설정 · 문서: `PRO_SHARE_LINK_START_URL`이 기본 빈 값과 함께 적혀 있음 | `server/.env.example:184` · `install/README.md:118` | ✅ | — |
+| A3-5 | 다국어 · 휴대폰 · 테마: 한국어 · 영어, 390 · 1280px, 밝은 · 어두운 테마가 적혀 있음 | 「로그인 전에는…」 · F-FSL-01 | ✅ | — |
+| A3-6 | 호스트로 회사를 나눈 설치(`PRO_TENANT_HOSTS`)에서 메일 코드로 처음 가입하면, 기존 로그인 규칙(`server/lib/supa.js:55-81` `ensureUser`)이 계정을 그 주소의 회사에 묶고 `public.users` 행을 넣음. 스펙의 「회사에 들어가지 않는다」와의 관계가 적혀 있지 않음 | 「로그인한 사람은 그 파일 하나만 보고, 회사에 들어가지 않는다」 · design Context(호스트 구성) | ⚠️ | 이 구성에서 가입하면 무엇이 생기는지(users 행 · 회사 표지)를 스펙이나 Risks에 적음. 확인 못 함: 그 행이 회사 사람 판정에 쓰이는지 |
+| A4-1 | MODIFIED 델타가 원래 요구의 모든 항목과 F-SPL-05 · 06을 빠짐없이 옮겼고, 메뉴 순서 · 새 항목 · F-FSL-00만 더함 | `openspec/specs/chat-artifacts/spec.md:415-436` ↔ 델타 | ✅ | — |
+| A4-2 | 앱 안의 브라우저 규칙(안드로이드 intent, 아이폰 카톡)은 같은 규칙을 다시 씀. 다만 아이폰 라인(`openExternalBrowser=1`)은 델타에 적혀 있지 않음 | `install-nudge` 「앱 속 브라우저에서는 외부 브라우저로 같은 주소를 연다」 | ⚠️ | 「같은 규칙」이라 했으니 라인도 한 줄 적거나 「install-nudge 목록 그대로」라고 적음 |
+| A4-3 | 미리보기 카드가 기존 고정 og 카드와 같음 | `install-nudge` 「공유한 링크에는 설명과 그림이 나온다」 ↔ FSL-I-12 | ✅ | — |
+| A4-4 | 「Lite에는 공개 공유 링크가 없다」와 모순 아님(로그인해야 봄). 아카이브할 때 한 줄을 더하기로 계획함 | `answer-share` Purpose · design 「아카이브할 때」 | ✅ | — |
+| A4-5 | 공개 주소를 만들지 않는다는 계약을 지킴(서명 주소, 사본 없음) | `file-download` 「이미 보유한 주소로만 내려받고, 공개 주소를 새로 만들지 않는다」 | ✅ | — |
+| A5-1 | 열린 change `edge-step-condition`(온톨로지 간선 · 실행)과 스펙 · 화면 · API가 겹치지 않음 | `openspec/changes/edge-step-condition/proposal.md` | ✅ | — |
+| A5-2 | `file-multi-select`는 `openspec/changes`에 없는 작업 보드 항목인데, 같은 파일 메뉴를 고칠 예정 | design Non-Goals · Risks | ✅ | 메뉴 순서(F-FSL-00)를 기준으로 맞추기로 적혀 있음 |
 
 ## B. 설계
 | # | 항목 | 근거(파일 · 모듈) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| B1-1 | 다시 쓴 것: 팀 공유 `myFiles` · `isMember`, 카드 확인 `cardFor`/`cardSource`, 출처 읽기 `openOf`(범위 인자를 더함), `rangeOf`, 서명 `linkKey`/`signLink`/`verifyLink`(용도별 표지), `canShareOut`, `install.js`/`installEnv.js` | `server/lib/shareLinks.js:17,103,161-164,199-204`, `routes/shareLinks.js:17-18` | ✅ | — |
-| B1-2 | `viewOf`의 확장자 → 종류 표가 `team/shares.js` `MEDIA_TYPES` · `fileCards.js` `MEDIA`와 또 겹침 | `server/lib/shareLinks.js:65-79`, `server/lib/team/shares.js:175-181` | ⚠️ | 공용 표를 쓰고, SVG 제외 · 글 판정 같은 정책만 덧붙이기 |
-| B1-3 | 「열어 봄 · 시각」 줄과 상대 시각을 새로 만듦. 팀 공유의 `shareReceipts.js` · 기존 「분 전」 포맷과 겹침 | `src/shareLink.js:52-69`, `src/shareReceipts.js:20-22` | ⚠️ | 기존 포맷 함수를 다시 쓰기(proposal의 「「열어 봄」과 같은 꼴」) |
-| B1-4 | 보기 화면이 `MediaViewer`(앱 store에 묶인 덮개 화면) 대신 그냥 `img`/`video`를 씀. 손님 화면이라 앱 store를 쓰지 않으므로 그럴 만함 | `ShareLinkView.vue:138-140` | ✅ | — |
-| B2-1 | 상태는 `pro_share_links` · `pro_share_link_views` 한 곳에만 있음. 팀 공유 `pro_shares`와 겹치지 않음. 권한은 열 때마다 보낸 사람 기준으로 다시 확인 | design 결정 4 · 8, `085_share_links.sql` | ✅ | — |
-| B2-2 | google-connect · file-download 계약과 어긋나는 점 | A4-4 · A4-5 | ⚠️ | 위와 같음 |
-| B3-1 | design 형식: classDiagram · 실패 갈래가 있는 sequenceDiagram 3개 · 배포 flowchart(설정 · 테이블이 바뀜) · 「여러 사용자 · 여러 대일 때」 절이 모두 있음 | `design.md` 「그림」 · 「여러 사용자…」 | ✅ | — |
-| B3-2 | 여러 대: 상태 · 한도 · 끄기가 모두 DB에 있음. 부분 고유 색인 + `on conflict`, upsert로 횟수 더하기. 키는 설정에서 끌어냄 | `shareLinks.js:113-128,187-190` | ✅ | — |
-| B3-3 | 뜻을 정규식으로 판정하는 코드 없음. 정규식은 확장자 · 토큰 형식 · UUID · UA처럼 구조에만 씀 | `shareLinks.js:26,51,64`, `src/shareLink.js:9` | ✅ | — |
-| B3-4 | 권한은 서버가 확인함(만들기 404/400/401, 목록 · 끄기는 보낸 사람만, raw 서명) | `routes/shareLinks.js:57-63` | ✅ | — |
-| B3-5 | ADR 머리말 자리표시가 남아 있음(D-1211-NN, PR #NNN, 작업 보드가 `M-…` 꼴이 아님) | `design.md:4,7,8` | ⚠️ | PR을 열 때 채우기 |
-| B4-1 | 요구와 설계가 대응함(경로 6개, 30일 · 90일, 한도, 410 `file-gone`, 회사 주소 · Google, 돌아오기) | design 결정 1~13 ↔ 델타 요구 10개 | ✅ | — |
-| B4-2 | 15분 서명 주소를 다시 받는 일이 설계에도 없음(A1-2) | design 결정 6 | (A1-2) | — |
+| B1-1 | 이미 있는 구현을 다시 씀: 공유할 수 있는 카드(`myFiles`), 팀 확인(`isMember`), 카드 확인 · 출처(`cardFor` · `cardSource`), 크기 · 범위 읽기(`sizeOf` · `openOf`), 범위 해석(`rangeOf`), 서명(`linkKey` · `signLink` · `verifyLink`, 용도마다 다른 표지) | `server/lib/shareLinks.js:17,107,165-168,204-221` · `server/routes/shareLinks.js:18-19` | ✅ | — |
+| B1-2 | 화면도 다시 씀: 공유 창 판단(`canShareOut`), 앱 안 브라우저(`currentEnv` · `linkOut` → `installEnv.js`), 이 창 저장소에 두는 방식(`shareTarget.js`와 같은 꼴) | `src/components/ShareLinkStep.vue` · `src/views/ShareLinkView.vue` · `src/install.js` | ✅ | — |
+| B1-3 | 팀 공유 raw · 내려받기 raw를 쓰지 않은 까닭(git · 작업 공간을 읽지 못함 / 보낸 사람 인증)이 적혀 있고, 범위 읽기는 기존 함수를 늘려 씀 | design 결정 6 「선택하지 않은 안」 | ✅ | — |
+| B1-4 | Process GPT 본판에 같은 기능이 없다는 확인 기록이 있음 | design Context(12-12 코드 검색) | ✅ | — |
+| B2-1 | 상태가 DB 한 곳에 있고, 팀 공유의 연 기록(`pro_shares`)과는 다른 개념이라 같은 상태를 두 곳에서 다루지 않음 | design 결정 9 · 「여러 사용자 · 여러 대일 때」 | ✅ | — |
+| B2-2 | 링크 경로는 공용 `auth`를 거치지 않고 토큰만 확인하며(`signedIn`), 회사는 주소의 회사(`here`)로 정함. 회사의 다른 API 계약은 그대로임 | `server/routes/shareLinks.js:35-47,62-64` · `server/index.js:219,640` | ✅ | 운영 게이트웨이를 거친 경로는 확인 못 함(시험은 `PRO_TENANT_FROM_HEADER=1`로 흉내) — Accept 뒤 반영할 때 확인 |
+| B3-1 | 뜻을 코드로 정하지 않음: 새 코드의 정규식 · includes는 UUID · 토큰 형식, http(s) 주소, 보기 방식 목록, 확장자뿐(구조) | `server/lib/shareLinks.js:48,55,109,140,153` · `routes/shareLinks.js:77` · `src/shareLink.js:14,23,47` | ✅ | — |
+| B3-2 | design 형식: classDiagram · sequenceDiagram 3개(실패 · 다른 길 포함) · 배포 flowchart · 「여러 사용자 · 여러 대일 때」가 있고, 그림의 함수가 코드에 있음 | design 「그림」 · `FileCardMenu.vue:84` · `ShareLinkStep.vue:31-61` · `ShareLinkView.vue:39-95` | ✅ | — |
+| B3-3 | ADR 머리말이 비어 있음(결정 기록 `D-1211-NN`, PR `#NNN`) | design.md 머리 | ⚠️ | PR을 열 때 실제 번호로 채움 |
+| B3-4 | 권한을 서버가 확인함(만들기 · 끄기 · 목록 · 열기 · 내용 모두). 공개 저장소 규칙(실제 이름 · 비밀 · 운영 빈틈 없음)을 지킴 | `server/lib/shareLinks.js:106-230` · proposal 「보안」 | ✅ | — |
+| B4-1 | 스펙은 「주소를 모르면 `url` 대신 `path`만」이라 했지만, 코드는 늘 `url`을 주고 그때 `url`이 `path`와 같음 | `file-share-link` 첫 요구 ↔ `server/lib/shareLinks.js:98-101` | ⚠️ | 스펙을 「`url`이 상대 주소이면 화면이 붙인다」로 고치거나, 코드가 `url`을 빼게 함 |
+| B4-2 | 결정 1~14가 스펙 요구 10개와 서로 맞고, 설계가 요구에 없는 일을 하지 않음(로그인 전 정보에 상한을 두지 않은 것은 결정 5에 까닭이 있음) | design 결정 1~14 ↔ ADDED 10 | ✅ | — |
 
 ## 고칠 것
-1. 15분 서명 주소가 끝난 뒤의 링크 화면 흐름(A1-2): 15분보다 긴 소리 · 영상의 이어 받기, 오래 열어 둔 화면의 「내려받기」 · 「PDF 열기」가 401 JSON으로 실패합니다. 다음 둘 중 하나를 해야 합니다.
-   - 끝나기 전이나 401을 받았을 때 「열기」를 다시 불러 주소를 바꾸는 요구 · 시나리오를 `file-share-link`에 더하고 화면에 구현하기
-   - 미디어용 주소의 유효 시간 · 방식을 바꾸기
+없음
 
 ## 사람에게 물을 것
-1. 링크로 처음 가입한 사람에게 나이 확인(`/welcome/age` — 만 14세 이상만 고를 수 있음)과 이름 묻기를 건너뜁니다. 그런데 그 사람의 이름 · 메일 주소는 저장되어 보낸 사람에게 보입니다. 나이 확인을 건너뛰어도 되는지는 법 · 사업 판단이 필요합니다.
-   - (a) 지금처럼 건너뛰기(보기만 하므로 수집 최소)
-   - (b) 링크 화면에서 처음 볼 때 생년(만 14세 이상)만 확인하고 보여 주기
-   - (c) 「열어 본 사람」 기록을 남기기 전에만 확인하기(확인하지 않으면 이름 · 주소를 기록하지 않음)
+1. 링크로 처음 가입한 사람에게 처음 안내(만 14세 이상 확인 · 이름)를 건너뛰어도 되는지 — 그 사람의 이름 · 주소는 보낸 사람에게 보이는 기록으로 남습니다(design 결정 14가 사람 확인을 요청한 상태). 고를 수 있는 안:
+   - (가) 지금처럼 건너뜀. 나중에 앱을 열 때 안내받음.
+   - (나) 링크 화면에서 처음 볼 때 생년만 확인.
+   - (다) 「열어 본 사람」 기록을 남기기 전에만 확인.
 
-판정: 고칠 것 1 · 물을 것 1
+판정: 고칠 것 0 · 물을 것 1
 
-<!-- spec-check · 2026-12-12 06:23 · 단계 all · 모델 opus · 223초 · docs=b463322d03592cce · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
+<!-- spec-check · 2026-12-12 06:32 · 단계 all · 모델 opus · 182초 · docs=01d71c378f1ab197 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
