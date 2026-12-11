@@ -1,6 +1,8 @@
 // Connecting a signed-in person's Google account (spec google-connect) — the routes, out of server/index.js so a test can mount
 // them on a small app with the real state, exchange, save and redirects (the server's own side effects come in as deps):
-//   POST /api/auth/google/connect   {mode: 'browser' | 'phone' | 'here', scopes?: ['sheets'], back?: '/path', origin?}
+//   POST /api/auth/google/connect   {mode: 'browser' | 'phone' | 'here', scopes?: ['sheets'] | ['drive_upload'], back?: '/path', origin?}
+//     scopes ['drive_upload'] (「Drive 에 올리기 허용」) is a consent of its own (lib/mail.js OWN_GRANT — Google refuses drive.file with the main
+//     connection's youtube.readonly): alone, 'here' or 'phone' only (else 400), and only once Google is connected (else 409 google_not_connected)
 //     'browser' (default): the 「Google 연결」 card in the server browser → {taskId, threadId}
 //     'phone' · 'here': this browser → {url} of Google's consent screen, the state cookie set on this response. 'here' is
 //     「Google 연결(로그인한 계정으로)」: the signed-in address offered first, back to `back` afterwards (lib/googleAccount.js)
@@ -13,8 +15,8 @@ import { config } from '../config.js'
 import { q } from '../lib/supa.js'
 import * as gconnect from '../lib/googleConnect.js'
 import * as googleClient from '../lib/googleClient.js'
-import { googleAuthUrl, googleExchange, extraScopes } from '../lib/mail.js'
-import { consentHint, saveGoogleConsent } from '../lib/sheetPanels/gsheet.js'
+import { googleAuthUrl, googleExchange, extraScopes, OWN_GRANT } from '../lib/mail.js'
+import { consentHint, saveGoogleConsent, heldFor, grantOf } from '../lib/sheetPanels/gsheet.js'
 import { hintFor, backPath, backUrl, otherAccount, errorCodeOf, noAddress } from '../lib/googleAccount.js'
 import { L, isEn, withLang } from '../lib/lang.js'
 
@@ -55,19 +57,26 @@ export function googleConnectRoutes({ auth, browser, mainThread, finishLogin, re
       if (!base) return res.status(400).json({ error: L('이 주소에서는 Google 연결을 시작할 수 없어요.', "A Google connection can't be started from this address.") })
       const client = await googleClient.clientFor()
       if (!client) return res.status(409).json({ error: L('이 회사에는 아직 Google 연결이 설정되지 않았어요. 관리자가 설정 › 시스템 설정 › 회사 Google 연결에 OAuth 클라이언트를 넣어야 해요.', "Google connections aren't set up for this company yet. An administrator has to add the OAuth client in Settings › System › Company Google connection.") })
+      const extra = extraScopes(req.body?.scopes)
+      const alone = extra.some((n) => OWN_GRANT[n])
+      if (alone && (extra.length > 1 || mode === 'browser')) {
+        return res.status(400).json({ error: L('「Drive 에 올리기 허용」은 다른 권한과 함께 묻지 않고, 이 브라우저나 휴대폰에서만 물어요.', '"Allow Drive uploads" is asked on its own, in this browser or on the phone.') })
+      }
+      if (alone && !(await grantOf(req.user.id)).connected) return res.status(409).json({ error: L('Google 을 먼저 연결해 주세요.', 'Please connect Google first.'), code: 'google_not_connected' })
       if (mode === 'browser') {
         const busy = browser.browserBusy(req.user.id)
         if (busy) return res.status(409).json({ error: L(`서버 브라우저가 지금 다른 작업('${busy}')을 하고 있어요. 그 작업이 끝나거나 멈춘 뒤 다시 연결하거나, 「휴대폰에서 연결」로 연결해 주세요.`, `The server browser is busy with another task ('${busy}'). Connect again when it is done or stopped, or use "Connect on phone".`), busy: true })
       }
       // (scopes: ['sheets'] — 「시트 쓰기 허용」 on a panel bound to a Google sheet asks for sheet writing as well, offering the Google
       // account already connected — the one the sheet was read with: adding a scope never moves the connection to another account)
-      const extra = extraScopes(req.body?.scopes)
       // (loginEmail: the signed-in address, kept with the state in this server's memory only, to tell after the consent whether the
       // connected Google account is another one — never logged, never stored)
       const { state, verifier } = gconnect.newState({ mode, userId: req.user.id, tenant: config.tenantId, base, lang: req.lang, extra, loginEmail: req.user.email,
         ...(mode === 'here' ? { back: backPath(req.body?.back) } : {}) })
       const hint = hintFor({ mode, loginEmail: req.user.email, connected: extra.length ? await consentHint(req.user.id) : '', extra })
-      const url = googleAuthUrl(state, { client, redirectUri: gconnect.redirectUriOf(base), connectMail: true, verifier, hint, extra })
+      // (held: the sheet writing the connection already has, asked again when Google offers that same account — never include_granted_scopes)
+      const held = alone ? [] : await heldFor(req.user.id, hint)
+      const url = googleAuthUrl(state, { client, redirectUri: gconnect.redirectUriOf(base), connectMail: true, verifier, hint, extra, held })
       if (mode === 'phone' || mode === 'here') {
         stateCookie(res, base, state, mode)
         return res.json({ url })

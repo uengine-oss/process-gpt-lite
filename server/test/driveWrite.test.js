@@ -218,10 +218,12 @@ test('GD-05 올리기 범위가 없는 연결: Google 을 부르지 않고, 채�
   assert.equal(drive.calls.length, 0)
   // the names the button's consent goes by (lib/mail.js): drive.file only — never the whole Drive
   assert.equal(EXTRA_SCOPES.drive_upload, 'https://www.googleapis.com/auth/drive.file')
-  assert.ok(GOOGLE_SCOPES.includes('https://www.googleapis.com/auth/drive.file'))
+  // (not among the main connection's: Google refuses drive.file with its youtube.readonly in one consent — 「Drive 에 올리기 허용」 asks it alone)
+  assert.ok(!GOOGLE_SCOPES.includes('https://www.googleapis.com/auth/drive.file'))
   assert.ok(!GOOGLE_SCOPES.includes('https://www.googleapis.com/auth/drive'))
   const asked = new URL(googleAuthUrl('s', { client: { clientId: 'c', clientSecret: 's' }, redirectUri: 'http://localhost/cb', connectMail: true, extra: ['drive_upload'], hint: ME.email })).searchParams
-  assert.ok(asked.get('scope').split(' ').includes('https://www.googleapis.com/auth/drive.file'))
+  assert.deepEqual(asked.get('scope').split(' '), ['openid', 'email', 'https://www.googleapis.com/auth/drive.file'])
+  assert.equal(asked.get('include_granted_scopes'), null)
   assert.equal(asked.get('login_hint'), ME.email)
   const set = (...s) => new Set(s.map((x) => `https://www.googleapis.com/auth/${x}`))
   assert.deepEqual(consentResult(set('drive.file'), ['drive_upload']), { ok: true, missing: null, mail: false })

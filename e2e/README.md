@@ -551,7 +551,7 @@ ProcessGPT 포털의 설정 › 테마 설정 「휴대폰 화면」에서 「�
 | 단계 | 파일 | 시험 수 |
 |---|---|---|
 | smoke | `tests/smoke/*.spec.js` (6개) | 74 |
-| feature | `tests/feature/*.spec.js` (152개) | 1083 (2026-12-11 change landscape-search-icon 이 `header-search-icon.spec.js` F-LSI-01~05 의 5개를 더함 — 재집계 안 함. 2026-12-09 `npx playwright test --list --project=feature`로 재집계 — BPMN 손가락 끌기 F-BTP-01~09의 9개와 그사이 병합된 입력창 「+」 F-CPL 포함. 그 앞 1059: 2026-12-09 `npx playwright test --list --project=feature`로 재집계 — 머리줄 탭 F-HTO-00~07의 8개 포함. 이전 1051: GitHub 가져오기 한도 F-FIS-01~03 병합 뒤)
+| feature | `tests/feature/*.spec.js` (152개) | 1083 (2026-12-09 `npx playwright test --list --project=feature`로 재집계 — BPMN 손가락 끌기 F-BTP-01~09의 9개와 그사이 병합된 입력창 「+」 F-CPL 포함. 그 앞 1059: 2026-12-09 `npx playwright test --list --project=feature`로 재집계 — 머리줄 탭 F-HTO-00~07의 8개 포함. 이전 1051: GitHub 가져오기 한도 F-FIS-01~03 병합 뒤)
 | agent | `tests/agent/*.spec.js` (14개) | 33 (회의 A-14, 후행 습관 A-FU-01) |
 | 합계 | | 1190 (2026-12-09 재집계: smoke 74 · feature 1083 · agent 33 — F-BTP-01~09 포함. 그 앞 1166: 2026-12-09 재집계: smoke 74 · feature 1059 · agent 33 — F-HTO-00~07 포함. 이전 1158: F-FIS-01~03 병합 뒤)
 | feature | `tests/feature/*.spec.js` (120개) | 865 (2026-12-04 등고선 같은 색 띠 F-PO-38의 1개를 더함. 그 앞 864는 2026-12-03 `npx playwright test --list`로 다시 집계. 사람이 시킨 일에 포함된 동작은 승인 생략 · 판정 결과가 오지 않은 동작 · 승인은 작업 카드 한 곳에서 F-AB-13 · 14 · 15 PC · 휴대폰, 에이전트가 시작한 작업의 「다시시도」는 에이전트에게 F-RA-01 · 02, 배포 재시작으로 끊긴 브라우저 작업의 「끊김 · 다시 하기」 F-BK-01…04, 메일 첨부 읽기 · 받기와 옛 Word(.doc) F-GA-01…03, 채팅에 붙인 녹음의 받아쓰기 — LiteLLM 모델 도구 서버 F-TA-01 · 02, 가로로 돌린 휴대폰의 BPMN 설정 F-PO-37 · 회전 · 화면 키보드 · 마우스로 쓰는 높이가 낮은 창 F-PO-37b, 오늘의 배경 단색 F-BG-12…15, 포털 앱 창 안의 Lite — Lite 앱 별도 설치 안내 F-IN-11…16, 기다림 판정 시 여러 칸으로 된 페이지 끝의 진행 표시 확인 F-AB-12 PC · 휴대폰, 프로젝트 계획의 도구 · 읽기만 하던 작업을 「다시해봐」로 이어 가기 F-AB-10 · 11 PC · 휴대폰, 같은 서비스의 범위 — 스킬의 두 호스트 F-AB-09 PC · 휴대폰, 사이트 읽기 결과가 오지 않을 때 앞단 모델 · 시작 전 카드 F-AB-08 PC 승인 · 휴대폰 취소, 메일 칩만 넣어도 첨부가 파일로 표시됨 F-MA-11, 서버 브라우저 선택 F-BW-01…05, 브라우저 에이전트 가드레일 F-GR-01…04, 산출물 더미의 계획 · 공유 메뉴 F-SPL-01…07의 10개, 브라우저 작업 카드의 「PC 화면을 받지 못하고 있어요」 F-LB-05, 방 규칙이 있는 방에 링크만 입력 F-AB-07 PC · 휴대폰, 「이 영상」 서버 시험 F-UT-09, 실행 카드 「전체 화면」 · 오래된 PC 앱 안내 F-CA-14 · 15, 채팅의 프로세스 시작 F-CPM-01 · 02, 내 PC CLI 「멈추기」 F-LV-11, 작업 기록 F-RJ-01…07, 정식 프로세스 F-PO-24…36과 검토 반영 F-PO-25b · 26b · 28a · 30b 17개, 내 PC CLI 시작 대기 F-LA-01…05, 「프로세스」 화면 제목 F-NAV-04 포함 · 프로세스 지도 F-PO-01…23, 방 규칙 F-RR-01…04, 후행 습관 F-FU-01…10, 서버 단위 시험 4묶음, 회의 F-MT-01…08, 팀 맥락 공유 F-TC-01…10, 포털에서 넘어온 휴대폰 F-PT-01…03, 대화 속 그림 · 소리 · 영상 F-MP-01…08, … 에이전트가 호출하는 내장 브라우저 F-AB-01…06의 8개 포함) |
@@ -5053,7 +5053,34 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run mph -- env NODE_PATH=<word-extract
 12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 14/14 · 통합 7/7 · F-MPH-01~05 5/5 · 고치기 전 코드 F-MPH-00 1/1 · MPH_BEFORE 1/1 · `vite build` 통과. 이웃 chatAgents 18/18 · localAgents 41/41 · pcProposals 13/13 · composerPlus 6/6 · routerFallback 9/9 · localStartWait 15/15 · turnPlan 23/23 · projectMining 42/42 · desktop 49/49. 사진 `openspec/specs/local-agents/e2e/results/my-pc-handoff/`.
 
 
-### 175. 머리줄의 검색 단추는 어느 폭에서나 같은 돋보기 단추 — 펼친 휴대폰 가로 · 태블릿 · PC 에서 「검색」 글자 알약 대신 휴대폰 세로와 같은 둥근 돋보기 (스펙 `top-tabs` 델타, 변경 `openspec/changes/landscape-search-icon`(ADR `design.md`))
+### 175. 「구글 드라이브와 동기화」 · 「Drive 에 올리기 허용」이 Google 승인 오류(400 invalid_request — drive.file 과 youtube.readonly 를 함께 요청)에 막히던 것 — 기본 연결과 따로 된 Drive 올리기 동의 (스펙 `google-connect` ADDED 「Google 이 함께 받지 않는 권한은 한 동의 화면에 묻지 않는다」 · MODIFIED 2, `project-drive-sync` MODIFIED 2, 변경 `openspec/changes/drive-sync-consent-scope`(ADR `design.md`))
+
+근거: 2026-12-11 대시보드 요청(휴대폰 녹화 — 산출물 「구글 드라이브와 동기화」 → 「Drive 에 올리기 허용」 → Google 「액세스 차단됨: 승인 오류」). 같은 날 실제 동의 화면에서 조합을 바꿔 확인했다(`openspec/changes/drive-sync-consent-scope/research/google-scope-probe.md`, 동의 단추는 누르지 않음). 정기 시험은 가짜 Google(`server/test/fixtures/fake-google.mjs`)이 실제와 같은 거절 규칙(그리고 `include_granted_scopes=true` 면 그 계정이 앞서 허용한 범위를 합치는 것)으로 돈다. 실제 Google 확인은 사람 · 계정이 필요해 구현 뒤 한 번(고친 주소 3개 모두 동의 화면 — 같은 기록).
+
+```bash
+cd server && node --test test/googleConsentScopes.test.js                                                     # GS-SC-00~03 · GS-SC-10(실제 탐침 사례 17개를 가짜 규칙이 맞힘)
+cd server && node --test test/googleAccount.test.js test/sheetPanels.test.js test/driveWrite.test.js           # 옛 계약(include_granted_scopes · 기본 범위의 drive.file)을 새 계약으로
+cd server && NODE_PATH=… node --test --test-concurrency=1 --test-timeout=180000 test/googleConnectSso.integration.test.js   # GS-I-09 · GS-I-10 (개발 DB · 가짜 Google)
+cd server && NODE_PATH=… node --test --test-concurrency=1 --test-timeout=300000 test/driveSync.integration.test.js          # DS-I-26 (Drive 올리기 연결만 거두어짐)
+cd e2e && NODE_PATH=… ~/.claude/tools/lite/reclock.sh run drive-consent -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/drive-sync-consent.spec.js tests/feature/drive-sync.spec.js   # F-DSC-01~02 · F-ADS-01~07
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 가짜 Google 이 실제 Google 처럼 drive.file + YouTube 범위를 한 요청에 거절(화면 · 허용 모두 400), `include_granted_scopes=true` 면 앞서 허용한 범위를 합쳐 판단 — 실제 탐침 사례 17개를 그대로 맞힘 | 탐침 12-11 | GS-SC-00 · GS-SC-10 | 단위 | ✅ |
+| 기본 연결은 Gmail · 캘린더 · Drive 읽기 · YouTube 읽기, drive.file · include_granted_scopes 없음 → 동의 화면이 열림(새로 연결하는 사람 포함) | 스펙 GS-SC-01 | GS-SC-01 · GS-I-10 · F-DSC-02 | 단위 · 통합 · feature | ✅ |
+| 「Drive 에 올리기 허용」은 openid · email · drive.file 만(오프라인 갱신 · 동의 화면), YouTube 를 이미 허용한 계정에도 승인 오류 없음 → 허용하면 따로 된 보관함 항목, 기본 연결(메일 · 일정 · YouTube · 시트 쓰기)은 그대로 | 녹화 12-11 · 스펙 GS-SC-02 | GS-SC-02 · GS-I-09 · GS-I-10 · F-DSC-01 | 단위 · 통합 · feature | ✅ |
+| 휴대폰 390: 옛 연결의 주인이 「동기화 켜기」 → 확인 창 → 동의 화면(오류 없음) → 허용 → 같은 프로젝트로 → 「동기화 켜기」 → 드라이브 폴더 · 파일 · 띠 「드라이브 · 방금 맞춤」 | 녹화 12-11 · DS-I-25 | F-DSC-01 | feature | ✅ |
+| 같은 계정으로 다시 연결하면 이미 있는 시트 쓰기를 직접 다시 묻고(drive.file · include_granted_scopes 없음), 다른 계정으로 옮기는 연결에는 넣지 않음 | 스펙 GS-SC-03 | GS-SC-03 · GS-I-10 | 단위 · 통합 | ✅ |
+| 다시 허용하면 항목 하나를 새 토큰으로 · 다른 계정으로 허용하면 consent_other_account(아무것도 안 바뀜) · 기본 연결을 다른 계정으로 옮기면 쓰지 않고 돌아오면 다시 씀 · 보관함에서 지우면 upload 거짓 | 스펙 GS-SC-04 · 05 · 07 | GS-I-10 | 통합 | ✅ |
+| Drive 올리기 연결만 Google 에서 거두어짐(갱신 invalid_grant) → 보관함에서 지우고 drive_upload_scope(「Drive 에 올리기 허용」, google_expired 아님) · 동기화 띠도 같은 까닭 · 다시 허용하면 이어서 | 스펙 GS-SC-08 · DS-I-26 | GS-I-10 · DS-I-26 | 통합 | ✅ |
+| 기본 연결 없이 409 google_not_connected · 다른 권한과 함께 · 서버 브라우저 연결 400 — Google 에 보내지 않음, 휴대폰 방식은 받음 | 스펙 GS-SC-09 | GS-I-10 | 통합 | ✅ |
+| Drive 쓰기(에이전트 올리기 · 폴더 · 동기화)는 Drive 올리기 연결, 동기화 읽기 · 계정 확인은 기본 연결 — 기존 동기화 시험 그대로 | design 결정 4 | F-ADS-01~07 · DS-I-01~24 | feature · 통합 | ✅ |
+| 실제 Google 동의 화면: 고친 코드가 만든 주소 3개(기본 연결 · Drive 올리기 · 시트 쓰기)가 운영 클라이언트에서 모두 동의 화면 · 계정 선택(승인 오류 없음) | proposal 회귀 | 탐침(`research/google-scope-probe.md` 「고친 뒤」) | 사람 몫 · 한 번 | ✅ |
+
+12-11 실행 결과(이 작업 트리, 맥 부하 평균 16~18): 단위 116/116(`googleConsentScopes` 5 포함) · `googleConnectSso.integration` 10/10(GS-I-07 · 09 는 main 에서도 가짜 Google 의 Drive 환경 때문에 실패하던 것 — 이 파일의 Drive 를 자기 대역으로 돌려 고침) · `driveSync.integration` 7/7(DS-I-26 포함) · Playwright F-DSC-01~02 · F-ADS-01~07 8/8(사진 `openspec/changes/drive-sync-consent-scope/e2e/f-dsc-*.png`). `mailAttachments.integration` 의 2건(정리된 메일 · 팩스 TIFF)은 main 에서도 같은 실패로 이번 변경과 무관.
+
+### 176. 머리줄의 검색 단추는 어느 폭에서나 같은 돋보기 단추 — 펼친 휴대폰 가로 · 태블릿 · PC 에서 「검색」 글자 알약 대신 휴대폰 세로와 같은 둥근 돋보기 (스펙 `top-tabs` 델타, 변경 `openspec/changes/landscape-search-icon`(ADR `design.md`))
 
 근거: 2026-12-11 검토자(대시보드) 펼친 휴대폰 가로 화면 사진(CSS 폭 약 924px)과 「검색은 세로모드로 볼때의 ㅡ 모바일에서 ㅡ 나오던 돋보기 버튼으로...」. 넓은 화면은 `.pill-btn` 「검색」, 휴대폰은 왼쪽 둥근 돋보기 — 같은 일을 하는 단추가 두 벌이었다. 한 컴포넌트(`SearchButton.vue`)를 두 자리에 둔다. PO 승인: 검색만(「메시지」 그대로) · 넓은 폭 전부. 폭 사례는 `server/test/landscape-search-icon-cases.json` 하나를 단위 시험과 F-LSI-02 가 같이 돈다.
 
