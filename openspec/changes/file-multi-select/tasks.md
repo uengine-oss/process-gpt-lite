@@ -19,4 +19,4 @@
 - [x] 3.1 회귀: 파일 메뉴 · 상자 · 묶음 카드 이웃 시험(F-CM · F-SPL · 문맥 메뉴 · F-FMM)과 chat-to-project · 내려받기 · 대화 옮기기 단위 · 통합 시험 — 결과는 record.md
 - [x] 3.2 회귀 카탈로그(`e2e/README.md` 177)와 사례 JSON 에 F-FMS 를 넣는다
 - [x] 3.3 구현 뒤 스펙 델타 · design.md 를 실제에 맞추고 spec-check 를 다시 돌린다
-- [ ] 3.4 데모 · 구현 설명 영상, record.md 「## 영상」
+- [x] 3.4 데모 · 구현 설명 영상, record.md 「## 영상」(데모 puHYBlMuY_g · 구현 설명 lEFecGb4_RY)
