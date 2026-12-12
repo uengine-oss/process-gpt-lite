@@ -110,11 +110,12 @@ export function teamRoutes(auth) {
     for (const p of recipients) {
       const t = await M.directThread(req.user, p.id)
       // (the words first — with the note when no file goes; the files then, with the note as before)
-      const w = wordsMsg ? await M.post(req.user, t.id, { kind: 'answer', body: files.length ? '' : note, answer: wordsMsg }) : null
+      // (words only: the note is on the words — read for the receiver as a share's note is: the handed-over work's card, not team assist)
+      const w = wordsMsg ? await M.post(req.user, t.id, { kind: 'answer', body: files.length ? '' : note, ...(readNote && !files.length ? { context: { intent: 'handover' } } : {}), answer: wordsMsg }) : null
       const m = files.length ? await M.post(req.user, t.id, { kind: 'share', body: note, ...(readNote ? { context: { intent: 'handover' } } : {}), attach: (rs, mid, rid) => S.grant(req.user, rs, files, { note, dmMessageId: mid, roomId: rid, forked }) }) : w
       sent.push({ to: { id: p.id, name: p.name, via: p.via }, threadId: t.id, messageId: m.id, ...(w ? { wordsMessageId: w.id } : {}) })
     }
-    if (readNote && files.length) HI.afterShare(req.user, { sent, note, files: files.map((f) => f.name) })
+    if (readNote) HI.afterShare(req.user, { sent, note, files: files.length ? files.map((f) => f.name) : [wordsMsg?.title].filter(Boolean) })
     // a share of a mail case's drafts is that case's next handover (process mining, lib/mining)
     if (files.length) import('../lib/mining/recorder.js').then((m) => m.recordShare(req.user, files, recipients, note, forked)).catch((e) => console.warn('[mining] share', e.message))
     return { sent, batch: forked ? { id: forked.batchId, baseCommitId: forked.baseCommitId } : null }

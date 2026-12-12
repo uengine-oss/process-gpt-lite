@@ -521,6 +521,14 @@ test('F-MSM-06 PC: 「팀원에게 공유」 — 글 · 파일이 차례대로, 
   const notes = (await call(HAYUN, 'GET', '/notifications')).body || []
   expect(notes.some((n) => /윤가람님이 고른 글 「고른 맥락 · 가나정밀 미팅 자료 정리해 줘」[을를] 공유했어요/.test(n.title || ''))).toBe(true)
   expect(file?.body).toBe('미팅 전에 한 번 봐 주세요')
+  // words only, with a note: the note is on the words, marked as a share's note (the handed-over work's card reads it — not team assist)
+  const only = await call(GARAM, 'POST', '/team/share', { to: [{ type: 'user', id: HAYUN.id }], messageIds: [ids.q2], note: '이 일정 위험 같이 봐 주세요' })
+  expect(only.status).toBe(200)
+  const ready = await S.q('select intent from pro_room_suggestions limit 0').then(() => true, () => false)
+  const [rowW] = await S.q('select messages from chats where uuid=$1', [only.body.sent[0].messageId])
+  expect(rowW.messages.pgpt.kind).toBe('answer')
+  expect(rowW.messages.content).toBe('이 일정 위험 같이 봐 주세요')
+  if (ready) expect(rowW.messages.pgpt.context?.intent).toBe('handover')
   // 정하윤's messenger shows the words as the answer's card
   const h = await open(browser, HAYUN, DESK)
   await h.goto('/chat')
