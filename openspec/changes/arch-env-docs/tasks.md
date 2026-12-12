@@ -9,7 +9,7 @@
 - [x] 1.4 `install/README.md` — `.env` 키 열 채움 · 「브라우저 작업 — 결과를 대화로 넘겨줄 때」 · 「그 밖의 서버 설정 — `server/.env.example`」(override 파일), `install/.gitignore` 에 override 파일
 
 ## 2. 시험
-- [x] 2.1 단위 `server/test/envExample.test.js` 네 단언(「새 설정을 읽는 코드에 설명이 빠졌다」 · 「시험 전용 주소는 까닭과 함께 뺀다」 · 「Compose 가 넘기는 키가 install/.env.example 에 없다」) — 줄을 지우면 실패하는 것을 확인(`e2e/results/envExample-missing.txt`)
+- [x] 2.1 단위 `server/test/envExample.test.js` 네 단언(「새 설정을 읽는 서버에 설명이 빠졌다」 · 「시험 전용 주소는 까닭과 함께 뺀다」 · 「문서에 서버가 읽지 않는 이름이 있다」 · 「설명서와 Compose 의 키나 기본값이 어긋난다」 · 「Compose 가 넘기는 키가 설치 설정 예시 파일에 없다」) — 줄을 지우거나 기본값을 바꾸면 실패하는 것을 확인(`e2e/results/envExample-missing.txt`)
 - [x] 2.2 `docker compose config` 로 「설명서에 적은 한도를 Compose 설치에서 바꾼다」 확인(`e2e/results/compose-config.txt`)
 
 ## 3. 스펙 · 기록
