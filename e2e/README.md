@@ -5237,7 +5237,31 @@ cd server && NODE_PATH=<word-extractor> node eval/carryOn/measure.mjs <env 파�
 | 실제 판정 모델의 승인 답 · 고르기 · 계획 표시 | — | `eval/carryOn` | 실제 모델 | ✗(오케스트레이터가 돌림) |
 | 이어서 하는 카드가 채팅 위쪽에 있어 보이지 않음(S4) · 앞단 판정 나란히(S6) | 조사 | — | — | ✗(후속) |
 
-### 182. 그림으로 된 PDF 는 쪽을 그림으로 읽고(Lite 도구 · 에이전트), 받아쓰기 키 거절은 다시 부르지 않는다 — Claude Code 와 견주어 모자란 도구 · 스킬 (스펙 `chat-file-read` 「그림으로 된 PDF 는 쪽을 그림으로 읽어 쪽마다 글로 돌려준다」 추가 · 「이 대화방에 올라온 파일은 …」 수정, `folder-find-open` 「문서 본문을 읽는다」 수정, `speech-to-text` 「받아쓰기 서비스가 서버의 키를 받지 않으면 다시 부르지 말라고 알린다」 추가, `agent-page-view`(새 capability) 「에이전트는 작업 공간의 PDF 쪽과 그림 파일을 그림으로 직접 본다」, 변경 `openspec/changes/agent-ocr-transcribe`(ADR `design.md`, 비교 `research/compare.md`) — 고치는 change `litellm-models-tool-server` §112)
+### 182. 채팅 「그래」로 한 지우기 승인도 기억 — 작업 카드에 「채팅 「그래」로 승인 — 다음부터 묻지 않음 · 거두기」, 거두기는 그 기억 하나만 · 보내기 · 결제 · 계정 · 남의 것은 누름만 (스펙 `agent-browser` MODIFIED 2 · `browser-handoff` MODIFIED 2 · `turn-plan` MODIFIED 1, 변경 `openspec/changes/chat-approval-memory`(ADR `design.md`, #282 평가 빗나감 `research/carryon-eval-misses.md`))
+
+근거: 2026-12-12 사용자 결정(#282 carry-on-not-stall 의 물을 것 1 — 「기억 + 거두기 링크」). 판정 · 모델은 가짜(판정 서버 · 앞단 모델 대역), 사이트는 지어낸 노트북 목록 · 공유 페이지(`server/test/fixtures/notebooks.mjs`), 브라우저 작업은 실제 Chromium. 에이전트가 시작한 작업(동작마다 관문이 판정)이 멈춘 카드를 「이어서 해」로 이어 간다.
+
+```bash
+cd server && node --test test/chatApprovalMemory.test.js                                       # CAM-U-01~06 (03 은 개발 DB)
+cd server && ~/.claude/tools/lite/reclock.sh run cam -- node --test --test-concurrency=1 test/chat-approval-memory.test.js   # CAM-I-01 · 02 (개발 DB · Chromium)
+cd e2e && ~/.claude/tools/lite/reclock.sh run cam -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/chat-approval-memory.spec.js   # F-CAM-01~03 (자체 스택 8985~ · 5385~)
+cd server && NODE_PATH=<word-extractor> node eval/carryOn/measure.mjs <env 파일> 2               # #282 실제 모델 평가(CH-01 · PL-03 고친 뒤 다시) — 오케스트레이터가 돌림
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 「다음부터 묻지 않기」가 보인 첫 지우기 카드에 입력창 「그래」 → 승인 · 그 사람 × 사이트의 기억(채팅으로 승인 · id) · 작업 카드에 「채팅 「그래」로 승인 — 다음부터 묻지 않음 · 거두기」 | 사용자 결정 | CAM-U-01 · CAM-I-01 · F-CAM-01 | 단위 · 통합 · feature | ✅ |
+| 다음 작업의 같은 사이트 지우기는 카드 없이(의도 판정이 기억 줄을 읽음) | 사용자 결정 | CAM-I-01 · F-CAM-01 | 통합 · feature | ✅ |
+| 카드의 「거두기」 → 그 기억 하나만(같은 사이트의 다른 줄은 남음) · 줄 「거뒀어요」 · 그다음 작업은 다시 묻는다 · 두 번 · 남의 id 는 0 | 사용자 결정 | CAM-U-03 · CAM-I-01 · F-CAM-01 | 단위 · 통합 · feature | ✅ |
+| 저장할 곳이 없으면 줄은 「이 작업 안에서만 묻지 않음」(거두기 없음) · 카드 누름은 예전처럼(줄 없음) | 설계 | CAM-U-01 | 단위 | ✅ |
+| 보내기(공유) · 계정 · 남의 것 · 결제: 「다음부터 묻지 않기」 없음 · 입력창 승인 없음 · 기억 없음 · 「작업 카드에서 눌러 주세요」(390) | #282 범위 | CAM-U-02 · CAM-I-02 · F-CAM-02 | 단위 · 통합 · feature | ✅ |
+| 「지금 실행」에서 입력창으로 한 승인은 그 사람 × 사이트에만 — 예약의 동의(사람 없이 도는 실행)는 넓히지 않음 · 카드 누름은 전처럼 둘 다 | 검증 물을 것 1(닫힌 쪽) | CAM-U-06 | 단위 | ✅ |
+| 이미 사라진 기억(설정에서 사이트째 거둠 · 밀려남)의 「거두기」 → 오류 없이 「이미 거둬졌어요」(다시 열어도 그대로) · 다른 사람의 기억은 403 · 거두지 않음 | 검증 A2-2 | F-CAM-03 · CAM-U-03 | feature · 단위 | ✅ |
+| 거둔 뒤 같은 사이트에 다른 기억 줄이 남았으면 「거뒀어요 · 이 사이트의 다른 기억 N줄은 남아 있어요」(「다시 물어요」라고 하지 않음) | 검증 2회차 | CAM-U-03 · F-CAM-03 | 단위 · feature | ✅ |
+| #282 평가 CH-01: 누가 고를지 말하지 않은 「골라서 진행하자」는 맡긴 것 · 잃는 것이 가장 적은 보기(스킬 글) | 실제 모델 평가 | CAM-U-05 · `eval/carryOn` | 단위 · 실제 모델 | ✅ · 오케스트레이터 |
+| #282 평가 PL-03: 계획의 asks · asked_for — 사람이 시킨 확인 단계는 남는다 | 실제 모델 평가 | CAM-U-04 · `eval/carryOn` | 단위 · 실제 모델 | ✅ · 오케스트레이터 |
+
+### 183. 그림으로 된 PDF 는 쪽을 그림으로 읽고(Lite 도구 · 에이전트), 받아쓰기 키 거절은 다시 부르지 않는다 — Claude Code 와 견주어 모자란 도구 · 스킬 (스펙 `chat-file-read` 「그림으로 된 PDF 는 쪽을 그림으로 읽어 쪽마다 글로 돌려준다」 추가 · 「이 대화방에 올라온 파일은 …」 수정, `folder-find-open` 「문서 본문을 읽는다」 수정, `speech-to-text` 「받아쓰기 서비스가 서버의 키를 받지 않으면 다시 부르지 말라고 알린다」 추가, `agent-page-view`(새 capability) 「에이전트는 작업 공간의 PDF 쪽과 그림 파일을 그림으로 직접 본다」, 변경 `openspec/changes/agent-ocr-transcribe`(ADR `design.md`, 비교 `research/compare.md`) — 고치는 change `litellm-models-tool-server` §112)
 
 근거: 2026-12-12 운영(휴대폰) — 「여기서 언급된 AI 광고 자판기 시스템을 설계해 봐」가 계획 1단계에서 멈춤. 슬라이드 PDF 13쪽이 모두 그림이라 샌드박스 OCR(한국어 데이터 없음)이 깨졌고 「그림을 직접 보는 것도 이 환경에서는 안 돼요」, 오디오 오버뷰 m4a 는 http-401 로 두 번 실패. 사용자 「claude code 로는 잘 됐었는데 … 어떤 툴, 스킬이 부족한지 … 가능한 스킬로 해결」. 비교 결과: deepagents 의 `read_file`은 PDF 를 `file` 블록으로 만들고 위생 미들웨어가 「텍스트로 읽을 수 없는 내용」으로 바꿈(쪽을 볼 길 없음), Lite 읽기 도구는 「글을 찾지 못했어요」, 받아쓰기 401 은 운영 LiteLLM 의 받아쓰기 모델 설정(서버 자체 시험도 401). 에이전트 쪽(view_pages · read_file · 스킬 `media-reading`)은 process-gpt-deepagents PR `feat/agent-see-pdf-pages` 의 `tests/test_page_view.py` 가 맡는다. 실제 모델은 부르지 않는다(가짜 모델 · 가짜 받아쓰기 서비스). 사람 · 회사는 지어낸 것(윤가람 · 가나정밀). 운영 SQL `server/sql/086_pdf_page_jobs.sql`(일거리 줄 — 개발 DB 에 있어야 AOT-I-05~11 · PJ-G-01 · F-AOT 가 돈다).
 
