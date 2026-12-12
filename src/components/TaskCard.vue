@@ -17,7 +17,7 @@ const c = computed(() => props.msg.content)
 // A removal approved in words in the chat and kept as my memory (server lib/browser.js noteChatAllow — change chat-approval-memory): one line each,
 // 「채팅 「그래」로 승인 — 다음부터 묻지 않음 · 거두기」; 「거두기」 takes that one memory back (DELETE /api/browser/allows/:id)
 const allowNotes = computed(() => (Array.isArray(c.value?.allowNotes) ? c.value.allowNotes.filter((n) => n && (n.id || n.thisTask)) : []))
-const allowHead = (n) => (isEnglish() ? `Approved in the chat (“${n.said || 'yes'}”) —` : `채팅 「${n.said || '그래'}」로 승인 —`)
+const allowHead = (n) => (isEnglish ? `Approved in the chat (“${n.said || 'yes'}”) —` : `채팅 「${n.said || '그래'}」로 승인 —`)
 const takenBack = ref(new Set())
 const allowBusy = ref('')
 const allowErr = ref('')
