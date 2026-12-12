@@ -4,6 +4,9 @@ import { safeMarkdown } from '../safeMarkdown.js'
 import { hidePaths } from '../paths.js'
 import Message from './Message.vue'
 import Composer from './Composer.vue'
+// 파일 여러 개 고르기(change file-multi-select): while files are picked, their bar stands in the composer's place (the composer kept as it is)
+import FileSelectBar from './FileSelectBar.vue'
+import { pick } from '../fileSelect.js'
 import EdgeBlur from './EdgeBlur.vue'
 import Icon from './Icon.vue'
 import RoomRuleBar from './RoomRuleBar.vue'
@@ -261,7 +264,9 @@ let colH = 0
 function measureFoot() {
   const c = colEl.value?.getBoundingClientRect(), f = footEl.value?.getBoundingClientRect()
   if (!c || !f || !c.width) return
-  const b = footEl.value.querySelector('.composer > .box')?.getBoundingClientRect()
+  // (the composer hidden while files are picked: its box has no size — the foot's own top then)
+  const b0 = footEl.value.querySelector('.composer > .box')?.getBoundingClientRect()
+  const b = b0?.height ? b0 : null
   const r = b && footEl.value.querySelector('.composer > .agentrow')?.getBoundingClientRect()
   const next = { top: Math.round(c.bottom - f.top), box: Math.round(c.bottom - (b?.top ?? f.top)), row: r?.height ? Math.round(b.top - r.top) : 0,
     gutter: Math.round(c.right - f.right), notice: app.notice && noticeEl.value ? noticeEl.value.offsetHeight : 0 }
@@ -273,6 +278,8 @@ function measureFoot() {
   // the box comes, goes or folds for typing, and when a phone's keyboard makes the page shorter
   if (moved || resized) nextTick(() => { const el = scroller.value; if (el && stick && Date.now() - smoothAt >= 600) el.scrollTop = el.scrollHeight })
 }
+onMounted(() => { pick.hosts++ })
+onBeforeUnmount(() => { pick.hosts = Math.max(0, pick.hosts - 1) })
 onMounted(() => {
   footObs = new ResizeObserver(measureFoot)
   if (footEl.value) footObs.observe(footEl.value)
@@ -349,8 +356,8 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
       <!-- 2026-11-27 recording (「이 공간 지금 여기 너무 많이 잡아먹고 있어요」): what the agent is doing right now is one row with a phone's
            「기본」 chip over the box, and 멈추기 is the box's own ■ — two rows less than the pill, 멈추기 and the chip each on a row of
            their own; while typing on a phone the row folds (Composer.vue) -->
-      <div v-if="readOnly" class="readonly" role="status" data-testid="composer-readonly"><Icon name="lock" :size="15" /> <span>{{ placeholder }}</span></div>
-      <Composer v-else :placeholder="placeholder" :status="!!working && !app.notice" :stoppable="stoppable" :stopping="stopping" @stop="stop" @send="(t, o) => emit('send', t, o)">
+      <div v-if="readOnly" v-show="!pick.on" class="readonly" role="status" data-testid="composer-readonly"><Icon name="lock" :size="15" /> <span>{{ placeholder }}</span></div>
+      <Composer v-else v-show="!pick.on" :placeholder="placeholder" :status="!!working && !app.notice" :stoppable="stoppable" :stopping="stopping" @stop="stop" @send="(t, o) => emit('send', t, o)">
         <template #status>
           <!-- the pill opens the progress panel of the turn running here (TurnProgress) -->
           <button v-if="liveTurn" class="working press" data-testid="chat-working" :aria-expanded="!!panelTurn" aria-haspopup="dialog" @click="togglePanel">
@@ -359,6 +366,7 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
           <div v-else class="working" data-testid="chat-working"><span class="shimmer-text wt">{{ working }}</span></div>
         </template>
       </Composer>
+      <FileSelectBar v-if="pick.on" />
     </div>
   </section>
 </template>
@@ -410,4 +418,6 @@ button.working { padding: 0 10px 0 14px; cursor: pointer; color: var(--text-seco
 /* a menu of the composer open — the 「+」's menu, who answers (its list), the folders to attach: over the files' pile floating above the
    composer (MainView's ArtifactStack, z-index 8), which otherwise lay over their right end on a phone */
 .foot:has(.pmenu, .ca .menu, [data-testid="folder-picker"]) { z-index: 9; }
+/* the picked files' bar (FileSelectBar.vue): over the files' box and its veil (z 8 · lifted 22) — pressed while the box is open, it keeps it */
+.foot:has([data-test="pick-bar"]) { z-index: 23; }
 </style>
