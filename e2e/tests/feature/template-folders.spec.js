@@ -279,7 +279,7 @@ test('F-TF-03 프로젝트 턴 — 참조 자리를 읽고 결과물은 산출�
   const told = agent.bodies.find((b) => /초안/.test(String(b.message).split('\n')[0])).message
   expect(told).toContain("업무 키트 '제안서 템플릿' 에서 시작했어요")
   expect(told).toContain("'산출물/' 아래에 새 파일로")
-  expect(told).toContain('회사 소개 자료/ — 원본: 「회사 소개 자료」 폴더 전체')
+  expect(told).toContain('회사 소개 자료/ — 원본: 「회사 소개 자료」 지식 전체')   // (「지식」 — folders-to-knowledge #264)
   expect(agent.reads.filter((r) => r.user === B.id).map((r) => r.from).sort()).toEqual(['납품 실적', '회사 소개 자료'])
   // outputs and the fix are in the workspace only; the template's main is as it was
   expect(await raw(B, TPL.slug, DRAFT, WS_B.id)).toContain(NEW)

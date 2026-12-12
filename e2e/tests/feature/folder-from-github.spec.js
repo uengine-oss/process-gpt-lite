@@ -234,7 +234,7 @@ test('F-GH-04 「GitHub 에서 다시 받기」 — 그대로면 최신, 새 커
   await done(p)
   await p.locator('[data-test="folder-origin-pull"]').click()
   // (said in the band, where it stays until the next press — not a toast gone before it is read)
-  await expect(p.locator('[data-test="folder-origin-pull-error"]')).toContainText('이 폴더에서 바뀐 것이 있어 GitHub 의 새 판을 바로 받을 수 없어요', { timeout: 15_000 })
+  await expect(p.locator('[data-test="folder-origin-pull-error"]')).toContainText('이 지식에서 바뀐 것이 있어 GitHub 의 새 판을 바로 받을 수 없어요', { timeout: 15_000 })
   await p.waitForTimeout(3500)
   await expect(p.locator('[data-test="folder-origin-pull-error"]')).toBeVisible()
   await shot(p, 'gh04-diverged')

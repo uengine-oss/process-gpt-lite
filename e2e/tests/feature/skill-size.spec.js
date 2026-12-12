@@ -93,9 +93,11 @@ async function deckFolder() {
   const r = await call(A, 'POST', '/folders', { name: FOLDER, description: '가나정밀 발표 자료와 회사 슬라이드 템플릿 스킬' })
   if (r.status !== 200 || !r.body?.slug) throw new Error(`folder: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`)
   const made = r.body
-  await putFiles(A, made.slug, SKILL)
+  // (the skill in a sub-folder of the knowledge: a SKILL.md at its top is no longer asked about — the item's type is changed instead,
+  // openspec/changes/knowledge-types 결정 7 — so the band this file is about reads a skill one folder down, as before for any other)
+  await putFiles(A, made.slug, Object.fromEntries(Object.entries(SKILL).map(([p, b]) => [`${SKILL_NAME}/${p}`, b])))
   // the folder's index notices the new SKILL.md a moment after the upload (lib/folders/indexer.js → skillOffer.noticeAdded)
-  await expect.poll(async () => (await offerOf(made.slug)).pending || [], { timeout: 30_000 }).toContain('')
+  await expect.poll(async () => (await offerOf(made.slug)).pending || [], { timeout: 30_000 }).toContain(SKILL_NAME)
   return made.slug
 }
 
@@ -179,7 +181,7 @@ test('F-SSN-00 고치기 전 — 14 MB 스킬이 「300개 · 8 MB 까지」에 
   await item.scrollIntoViewIfNeeded()
   await shot(p, 'ssn-00-before-band-1280')
   // the server refuses it as well (the old code: 400 too_big — the band's problem)
-  const r = await call(A, 'POST', `/folders/${deckSlug}/skill-offer/register`, { dir: '' })
+  const r = await call(A, 'POST', `/folders/${deckSlug}/skill-offer/register`, { dir: SKILL_NAME })
   expect([r.status, r.body.code]).toEqual([400, 'too_big'])
   const ph = await open(browser, A, PHONE)
   await ph.goto(`/folders/${deckSlug}`)
