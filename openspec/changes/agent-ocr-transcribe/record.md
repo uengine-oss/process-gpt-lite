@@ -1,8 +1,8 @@
 # 기록
 
 ## 묶인 PR
-- Lite: uengine-oss/process-gpt-lite `feat/agent-ocr-transcribe` — 그림 PDF 쪽 읽기(`chat_file_read` · `folder_read`, `server/lib/pdfPages.js`), 받아쓰기 키 거절(`key_refused` · `retry: false`), 시험 · 회귀 §180 · 스펙 · ADR · 비교 보고서
-- deepagents: uengine-oss/process-gpt-deepagents `feat/agent-see-pdf-pages` — `view_pages` · `PageViewMiddleware`(read_file 의 PDF · 그림도 쪽 그림, 사용자 메시지로) · 위생 안내 · 시스템 스킬 `media-reading` · `tests/test_page_view.py` · `tests/live/eval_view_pages.py`
+- Lite: uengine-oss/process-gpt-lite#279 `feat/agent-ocr-transcribe` — 그림 PDF 쪽 읽기(`chat_file_read` · `folder_read`, `server/lib/pdfPages.js`), 받아쓰기 키 거절(`key_refused` · `retry: false`), 시험 · 회귀 §180 · 스펙 · ADR · 비교 보고서
+- deepagents: uengine-oss/process-gpt-deepagents#21 `feat/agent-see-pdf-pages` — `view_pages` · `PageViewMiddleware`(read_file 의 PDF · 그림도 쪽 그림, 사용자 메시지로) · 위생 안내 · 시스템 스킬 `media-reading` · `tests/test_page_view.py` · `tests/live/eval_view_pages.py`
 - 둘은 따로 배포해도 된다: Lite 만 나가면 Lite 도구가 쪽 글을 주고(에이전트 쪽은 지금과 같음), deepagents 만 나가면 작업 공간의 PDF · 그림을 모델이 본다. 스킬 `media-reading` 의 「folder_read · chat_file_read 가 쪽 글을 주기도 한다」는 Lite 가 나가야 맞는다.
 
 ## 위임 판단
@@ -28,6 +28,8 @@
 2026-12-12, 이 작업 트리 · deepagents 작업 트리, 개발 DB · 로컬 저장소, BFF 는 `NODE_PATH=…/process-gpt-lite-mailatt/server/node_modules`. 실제 모델은 부르지 않았다.
 - Lite 단위: `pdfPages.test.js` PP-U-01~07 7/7 · `chatFileRead.test.js` CR-U-01~10 10/10 · `speechFile.test.js` TA-U-01~21 21/21.
 - Lite 통합(가짜 LiteLLM · 실제 poppler · 실제 /mcp/models): `agentOcrTranscribe.integration.test.js` AOT-I-01~04 4/4. 첫 실행은 개발 DB 가 복구 모드라 AOT-I-04 가 건너뛰어졌고, DB 가 돌아온 뒤 다시 돌려 4/4.
+- 화면: `e2e/tests/feature/agent-ocr-transcribe.spec.js` F-AOT-01 · 02 — 자체 스택 8894 · 5294(가짜 모델 59994 · 가짜 에이전트 59995 · 가짜 받아쓰기 59996). F-AOT-01 은 두 번 통과(4.3분 · 2.1분). F-AOT-02 는 두 번 개발 DB 의 복구 모드(「the database system is in recovery mode」 — 맥의 Docker VM 메모리 부족, 이 변경과 무관)로 첨부 올리기 · 조회가 끊겨 실패했고, DB 가 돌아온 뒤 따로 돌려 통과(25초).
+- 사진 `openspec/specs/chat-file-read/e2e/results/`: `f-aot-01-pages-and-key-light.png`(PC 1280 밝은 테마) · `f-aot-02-pages-and-key-phone-dark.png`(휴대폰 390 밤 테마) — 직접 열어 봄(쪽 글 · 키 거절 줄이 화면 안, 넘침 · 가림 없음).
 - deepagents: `tests/test_page_view.py` 24/24. 전체 913개 중 실패 15개(`test_input_data_offload` · `test_process_generation_validation` · `test_skill_upload_api` · `test_skills_router_repo_api`)는 origin/master 에서도 같은 15개가 실패한다(이 변경과 무관 — 환경 · DB 의존).
 - 비교 탐침: `research/probe-before.txt`(운영 판) · `probe-after-*.txt`(고친 판).
 - 실제 모델 평가(돌리지 않음, 명령만):

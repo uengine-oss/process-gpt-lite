@@ -5,7 +5,7 @@
 - 고치는 change: `lite/litellm-models-tool-server`(같은 문제 다시 — 녹음 받아쓰기 실패)
 - 스펙: `chat-file-read` 「그림으로 된 PDF 는 쪽을 그림으로 읽어 쪽마다 글로 돌려준다」(추가) · 「이 대화방에 올라온 파일은 다시 첨부하지 않아도 에이전트가 읽는다」(수정), `speech-to-text` 「받아쓰기 서비스가 서버의 키를 받지 않으면 다시 부르지 말라고 알린다」(추가), `agent-page-view`(새 capability) 「에이전트는 작업 공간의 PDF 쪽과 그림 파일을 그림으로 직접 본다」
 - 비교 보고서: `research/compare.md`(Claude Code 와 deepagents 하네스, 같은 자료)
-- PR: Lite `feat/agent-ocr-transcribe` · process-gpt-deepagents `feat/agent-see-pdf-pages`(record.md 에 둘을 묶어 적음)
+- PR: uengine-oss/process-gpt-lite#279 · uengine-oss/process-gpt-deepagents#21(record.md 에 둘을 묶어 적음)
 
 ## Context
 2026-12-12 운영(휴대폰): 프로젝트에서 「여기서 언급된 AI 광고 자판기 시스템을 설계해 봐」라고 맡겼다. 에이전트는 계획 1단계 「자료에서 AI 광고 자판기 내용 확인」에서 멈췄다.
