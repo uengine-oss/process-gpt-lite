@@ -46,3 +46,4 @@
 - 데모 장면 사진: `openspec/specs/chat-file-read/e2e/results/agent-ocr-transcribe-demo-ko-frame-01~04.webp`(첨부 · 쪽 글 · 키 거절 · 어떻게 했나요)
 - 제작 파일 삭제 · 2026-12-12 20:40 · 11곳 · 81 MB (pgpt-pro/demo/product/agent-ocr-transcribe-demo-ko · agent-ocr-transcribe-explain-ko, demo/explain 의 narration · preview · diagrams · extra · out · scripts 의 agent-ocr-transcribe-ko, scratch 의 나레이션 초안 · 장면 사진)
 - 검증 · 2026-12-12 20:41 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 검증 · 2026-12-12 20:43 · 단계 A+B · 통과 (verify.md)
