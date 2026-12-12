@@ -482,6 +482,11 @@ async function startBrowserTurn({ user, session, threadId, goal, startUrl, skill
 const browserHandler = (skill) => ({ kind: 'browser', ...(skill ? { skill } : {}), label: `${L('브라우저', 'Browser')}${skill ? ` · ${PN.skillLabel(skill) || skill}` : ''}` })
 // the plan card's handler line for words that go to a browser task already there (lib/browserQueue.js): an answer, steering, going on
 const taskHandler = (what) => ({ kind: 'browser', label: `${L('브라우저', 'Browser')} · ${what}` })
+// The person's message went to a browser task under way (an answer, an approval in words, steering): marked on the message (content.toTask), so
+// the agent that started that task is still handed its result back once it ends — words for the task itself are not 「the person wrote since」
+// (lib/agentBrowser.js handback; 2026-12-12 change carry-on-not-stall)
+const markToTask = (msgId, taskId) => (msgId && taskId ? q(`update pro_messages set content = content || jsonb_build_object('toTask', $2::text) where id=$1`, [msgId, String(taskId)])
+  .catch((e) => console.warn('[browser-queue] mark', e.message)) : Promise.resolve())
 // the browser tasks this server started, newest last (what the tests read: the skill is passed on as chosen)
 export const browserStarts = []
 // (the ack is already in the chat; the turn it replaces stops alongside — the card need not wait for that)
@@ -541,7 +546,11 @@ function goOn({ user, threadId, id, resume = true, instruction = '', queue = nul
   // (a project's task goes on with the project's plan as its background, as it started with it)
   const run = planBackground(userId, threadId).then((background) => runBrowserTask({ userId, threadId, ...(resume ? { resume: id } : { from: id }), instruction, own, background, ...(queue ? { queue } : {}), ...(claim ? { claim } : {}),
     ...(words ? { said: words } : {}), ...(carry ? { carry } : {}) }))
-  run.then((r) => postBrowserResult(userId, threadId, r)).catch((e) => console.warn('[browser] go on', e.message))
+  // (a run that could not start says so in the chat: 「…이어서 할게요」 must not be the last word — 2026-12-12 change carry-on-not-stall)
+  run.then((r) => postBrowserResult(userId, threadId, r)).catch(async (e) => {
+    console.warn('[browser] go on', e.message)
+    if (await getThread(userId, threadId).catch(() => null)) await addMessage(userId, threadId, 'agent', 'text', { text: L('작업을 이어서 하지 못했어요. 잠시 후 다시 말씀해 주세요.', "I couldn't go on with the task. Please say it again in a moment."), failed: true }).catch(() => {})
+  })
   return run
 }
 // 「다시 하기」 on a task card cut off by a restart (POST /api/browser/again — lib/browserLease.js): the same task from where it stopped, no
@@ -615,14 +624,17 @@ async function retryTurn({ user, session, threadId, text, context = '', onDelta,
 // A task the agent started that would only read again goes back to the agent instead (lib/agentBrowser.js retryRoute → retryTurn): session —
 // the person's, for that turn; context — the page's context of the message. retry: false — words that are not a retry of the task (「계획에
 // 넣기」: they went into the plan and go on to the task as before), never an agent turn (independent review of #205)
-async function steerOrContinue({ user, session = null, threadId, text, onDelta, ended = null, said = undefined, context = '', retry = true }) {
+// saidId: the person's message these words are (marked as words for that task — markToTask)
+async function steerOrContinue({ user, session = null, threadId, text, onDelta, ended = null, said = undefined, context = '', retry = true, saidId = null }) {
   const userId = user.id
   // (several tasks side by side in this room — tabs of the person's browser: which one the words are for is the judge's reading,
   // lib/browserQueue.js readActive; none sure, they go the way of a task that ended)
   const list = activeAllIn(userId, threadId)
   const active = list.length > 1 ? (await BQ.readActive(list, text))?.task || null : list[0] || null
   if (active && await steerBrowser(userId, active.taskId, text)) {
-    const ok = BQ.steeredText(active.title)
+    await markToTask(saidId, active.taskId)
+    // (a task that waits on a press — a payment's approval, a sign-in: the words are kept for it, and the reply says the card still waits)
+    const ok = active.waiting && active.locked ? BQ.heldText(active.title) : BQ.steeredText(active.title)
     onDelta?.(ok)
     return addMessage(userId, threadId, 'agent', 'text', { text: ok, steered: active.taskId })
   }
@@ -929,14 +941,29 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     if (activeRead.pick === 'answer') checkpoint(store?.turn)
     if (activeRead.pick === 'answer' && await answerWaiting(userId, active.taskId, { text, option: activeRead.option, seq: w.seq ?? null })) {
       noAgentTurn(taskHandler(L('기다리는 작업에 답', 'answer to the waiting task')))
+      await markToTask(said.id, active.taskId)
       const ok = BQ.answeredText(active.title)
+      onDelta?.(ok)
+      return addMessage(userId, threadId, 'agent', 'text', { text: ok, answered: active.taskId })
+    }
+    // an approval card answered in words (「그래」 · 「아니, 지우지 마」 while it waits — lib/browserQueue.js typedApproval): that card's 「승인」 ·
+    // 「취소」, as if pressed (2026-12-12 change carry-on-not-stall: the words went nowhere and became a new request planned 「① 지울 노트북 선택 확인」)
+    const approves = activeRead.pick === 'approve' || activeRead.pick === 'decline'
+    if (approves) checkpoint(store?.turn)
+    if (approves && await answerWaiting(userId, active.taskId, { text, approve: activeRead.pick === 'approve', seq: w.seq ?? null })) {
+      noAgentTurn(taskHandler(activeRead.pick === 'approve' ? L('승인 카드에 답', 'approval') : L('승인 카드에 거절', 'declined')))
+      await markToTask(said.id, active.taskId)
+      const ok = activeRead.pick === 'approve' ? BQ.approvedText(active.title) : BQ.declinedText(active.title)
       onDelta?.(ok)
       return addMessage(userId, threadId, 'agent', 'text', { text: ok, answered: active.taskId })
     }
     if (activeRead.pick === 'steer') checkpoint(store?.turn)
     if (activeRead.pick === 'steer' && await steerBrowser(userId, active.taskId, text)) {
       noAgentTurn(taskHandler(L('작업에 지시', 'words for the task')))
-      const ok = BQ.steeredText(active.title)
+      await markToTask(said.id, active.taskId)
+      // (a task that waits on a press — a payment's approval, a sign-in: the words are kept for it, but nothing goes on until its card is
+      // pressed — the reply says so, never 「그 말대로 이어서 해요」)
+      const ok = w?.waiting && w.locked ? BQ.heldText(active.title) : BQ.steeredText(active.title)
       onDelta?.(ok)
       return addMessage(userId, threadId, 'agent', 'text', { text: ok, steered: active.taskId })
     }
@@ -1015,7 +1042,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     // (only when there is a task to take the words: the turn is marked handled here before they go to it)
     if (pick === 'steer' && (activeIn(userId, threadId) || ended.length)) {
       noAgentTurn(taskHandler(L('작업에 지시', 'words for the task')))
-      const r = await steerOrContinue({ user, session, threadId, text, onDelta, ended, said: store?.accepted || habitId ? '' : typed, context })
+      const r = await steerOrContinue({ user, session, threadId, text, onDelta, ended, said: store?.accepted || habitId ? '' : typed, context, saidId: said.id })
       if (r) return r
     }
     // 마일스톤을 고치라는 말(milestone — 2026-12-06 change project-milestones: 「마일스톤에 3월 20일 결과 보고 넣어」 · 「그 날짜 하루 미뤄」): the words, the
@@ -1064,7 +1091,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
         const note = r?.full ? await addMessage(userId, threadId, 'agent', 'text', { text: fullText(r), planFull: { to: r.to, item: r.item, items: r.items, from: r.from || null, state: 'pending' } })
           : r?.chip || null
         if (toTask) {
-          const went = await steerOrContinue({ user, threadId, text, ended, said: store?.accepted || habitId ? '' : typed, retry: false }).catch((e) => { console.warn('[project-plan] steer', e.message); return null })
+          const went = await steerOrContinue({ user, threadId, text, ended, said: store?.accepted || habitId ? '' : typed, retry: false, saidId: said.id }).catch((e) => { console.warn('[project-plan] steer', e.message); return null })
           const reply = note || (r?.already ? await addMessage(userId, threadId, 'agent', 'text', { text: L(`이미 원칙에 있어요: ${r.item}`, `Already in the principles: ${r.item}`) }) : null)
           const out = reply || went
           onDelta?.(String(out?.content?.text || ''))

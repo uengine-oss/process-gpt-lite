@@ -14,7 +14,8 @@
 //   · 에이전트가 받는 모양: running · waiting_for_person · queued(작업 id, 마지막 몇 단계, 질문) 또는 끝난 결과(요약 · 메모 · 주소 · 페이지 글 ·
 //     받은 파일), 기다림은 새 질문이 오면 바로 돌아온다
 //   · 이어 하기(handback): 에이전트 턴이 끝난 뒤 끝난 작업을 한 번만 — 메시지에는 작업 id 와 상태만(사이트의 글 없음), 사람이 그 턴의
-//     메시지 뒤에 무엇이든 썼으면 · 멈춘 턴 · 이미 받은 결과면 아님
+//     메시지 뒤에 무엇이든 썼으면 · 멈춘 턴 · 이미 받은 결과면 아님(그 작업에 간 말은 빼고 — carryOn.test.js CO-U-08), 다른 턴이 돌면
+//     그 턴이 끝난 뒤 한 번 더
 //   · 도구 설명은 이 서버의 브라우저 스킬을 데이터로 싣는다
 //   · 에이전트가 browser_task 의 files 로 준 이름은 이 대화의 파일에서 찾아 「에이전트가 준 파일」(origin agent)로 — 사람이 붙인 파일로 보지
 //     않는다(올리기 판정을 거친다). 같은 턴에 쓴 파일(카드가 아직 없음)도 찾는다. 못 찾은 이름 · 여럿에 맞는 이름은 결과에 — 다른 작업을
@@ -558,10 +559,14 @@ test('이어 하기: 메시지에는 작업 id 와 상태만(사이트의 글 �
     assert.equal((await AB.handback(rec(await said(), more), deps)).started, false, JSON.stringify(more))
     assert.equal(ran.length, n)
   }
-  // a turn under way in that thread: no
+  // a turn under way in that thread: not now — once it is over, the same checks once more (change carry-on-not-stall: never dropped for good)
   const t = liveTurn(A, tid, 'conv-busy')
-  assert.deepEqual(await AB.handback(rec(await said()), deps), { started: false, why: 'busy' })
+  const busy = await AB.handback(rec(await said()), deps)
+  assert.deepEqual([busy.started, busy.why, !!busy.later], [false, 'busy', true])
+  const n0 = ran.length
   TP.end(t); t.finish()
+  assert.equal((await busy.later).started, true)
+  assert.equal(ran.length, n0 + 1)
   // switched off
   process.env.PRO_BROWSER_HANDBACK = '0'
   assert.equal(AB.handbackOn(), false)

@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "minPick": 0.7,
+  "timeoutMs": 6000,
+  "maxWords": 8,
+  "textChars": 400,
+  "planChars": 1200,
+  "maxOptions": 6
+}

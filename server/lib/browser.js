@@ -56,6 +56,7 @@ import { SERVER_ID, heldNow, hold, interruptRows, uuids, OPEN as OPEN_STATES } f
 // what a research task keeps for its answer — the item, its values, a picture of that part of the page, the page itself (change
 // web-answer-evidence)
 import * as WE from './webEvidence.js'
+import * as CO from './carryOn.js'
 import * as DC from './dayCalendar.js'
 
 export { STEP } from './browserSteps.js'
@@ -1843,7 +1844,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // (its old last screen goes — the live view shows this run's — and what a restart cut it off at is told to the agent once: earlierNote)
   if (resume) {
     const back = await takeBack(userId, card.id, { state: 'running', need: null, reason: '', summary: '', stall: null, progress: null, blocked: null, offer: null, order: null, answered: null, steered: null,
-      shot: null, interrupted: null, wall: null,
+      shot: null, interrupted: null, wall: null, chose: null,
       // (decided again — carried: what it may do now replaces what the card said)
       ...(carried ? { goal, sites: content.sites ?? null, said: content.said ?? null, readOnly: content.readOnly ?? null, readOnlyWhy: content.readOnlyWhy ?? null, confined: content.confined ?? null,
         confinedBy: content.confinedBy ?? null, askFirst: content.askFirst ?? null, askedOk: content.askFirst ? false : null, uploadSites: content.uploadSites ?? null, sharedHosts: content.sharedHosts ?? null } : {}) }, { claim })
@@ -3959,7 +3960,11 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   const summary = question + tail
   const was = task.approved, target = task.target
   task.rememberNow = false
-  const answer = approve ? await approve(summary, remember ? { remember } : undefined) : await act(s, task, 'approve', { summary, [FROM_GATE]: true, ...(remember ? { [REMEMBER]: remember } : {}) })
+  // (an answer in words in the chat may approve it — lib/browserQueue.js typedApproval — unless it may pay or change the account: the reading's
+  // class, its weight on paying and the intent question's money · account at EFFECT_ASK_LIMIT, or a purchase approved a moment ago)
+  const typable = !paid && !['payment', 'account'].includes(cls) && massOf(weightsOf(read), ['payment', 'account']) < EFFECT_ASK_LIMIT
+    && !(checked && checked.via !== 'error' && massOf(weightsOf(checked), ['money', 'account']) >= EFFECT_ASK_LIMIT)
+  const answer = approve ? await approve(summary, remember ? { remember } : undefined) : await act(s, task, 'approve', { summary, [FROM_GATE]: true, [TYPABLE]: typable, ...(remember ? { [REMEMBER]: remember } : {}) })
   task.target = target
   // (this approval is for this action only — never a purchase approval)
   task.approved = was
@@ -3984,6 +3989,8 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
 const FROM_GATE = Symbol('effect gate')
 // (the card's 「다음부터 묻지 않기」, the gate's own: its label — never in a model's arguments)
 const REMEMBER = Symbol('remember')
+// (whether an answer in words in the chat may approve the gate's card — never in a model's arguments)
+const TYPABLE = Symbol('typable')
 
 // The stored remembered approvals of this host (2026-12-10 D-1210-01): a consented run reads its schedule's (lib/scheduleLogins.js allowLines —
 // that schedule's consent only), a 「지금 실행」 the person typed the person's and its schedule's, any other task the person's (lib/browserAllows.js —
@@ -4325,11 +4332,15 @@ async function doAct(s, task, name, a) {
       }
       const card = task.picked.wallet && (await candidates(task.userId, 'card', 'wallet')).find((r) => r.id === task.picked.wallet)
       task.answerMeta = null
+      // (may the person also answer it in words in the chat — 「그래」 · 「아니, 지우지 마」? Not when it may pay: a payment card picked, a goal that
+      // asks to buy, or the effect gate's reading of the action as paying or a change of the account — those stay a press on the card, as since
+      // 2026-11-25 (a typed message could approve a payment). By structure only: the card, the goal, the gate's class — never the summary's words)
+      const typable = !card && !asksToBuy(task.goal) && (a[FROM_GATE] ? a[TYPABLE] === true : true)
       const answer = await waitForUser(s, task, {
         need: 'approve', site,
         reason: `${a.summary || L('이 단계는 승인이 필요해요.', 'This step needs your approval.')} ${L('카드에서 「승인」을 누르면 진행하고, 「취소」를 누르면 하지 않아요.', 'Press "Approve" on the card to go ahead, or "Cancel" to skip it.')}`,
         message: ['choice', { site, approval: true, question: `${a.summary || ''}${card ? L(`\n결제 카드: ${card.label}`, `\nPayment card: ${card.label}`) : ''}`.trim(), options: L(['승인', '취소'], ['Approve', 'Cancel']), refusal: L('취소', 'Cancel'),
-          ...(a[REMEMBER] ? { remember: { label: a[REMEMBER] } } : {}) }],
+          ...(a[REMEMBER] ? { remember: { label: a[REMEMBER] } } : {}), ...(typable ? { typable: true } : {}) }],
       })
       const yes = /chose: (승인|Approve)\./.test(String(answer))
       // (「다음부터 묻지 않기」: only on a card the server offered it on, and only when the card's own answer kept it on)
@@ -4357,6 +4368,22 @@ async function doAct(s, task, name, a) {
       }
       if (name === 'need_login' && task.declined.has(normSite(site))) return 'the user declined to give a login for this site; do not ask again'
       const choice = name === 'need_user' && Array.isArray(a.options) && a.options.length > 1
+      // 맥락이 정한 고르기(skills/carry-on — 2026-12-12 change carry-on-not-stall): before the card, the judge reads whether the person's own words
+      // for this task, its goal and the project's principles already decide the pick (or they left it to the task). Then no card: the task goes
+      // on with it, and its card says what was chosen. Only the answer is decided here — what is then done with it (a deletion, a payment,
+      // sending) goes through its own approval as before. A pick it made is never the person's pick (keepPick: the intent question's evidence).
+      if (choice) {
+        const opts = a.options.slice(0, 6).map((o) => String(o?.label ?? o?.text ?? o ?? '').trim()).filter(Boolean)
+        const words = [...new Set([...cleanAll(Array.isArray(task.saidOwn) ? task.saidOwn : task.said), ...cleanAll(task.heard)])]
+        const by = await CO.chooseByContext({ title: task.title, goal: task.goal, words, plan: task.projectPlan || '', question: a.reason || '', options: opts })
+        console.log(`[carry-on] ${by.index != null ? `chose ${by.index + 1}/${opts.length}` : 'ask'} ${by.p} via ${by.via || by.by} ${by.ms} ms task=${task.id}${by.error ? ` (${by.error})` : ''}`)
+        jot(task, 'chose', { options: opts.length, ...(by.index != null ? { picked: by.index + 1 } : { asked: true }), p: by.p, ms: by.ms, ...(by.error ? { unread: true } : {}) })
+        if (by.index != null) {
+          task.notes.push(L(`맥락으로 고름 — ${String(a.reason || '').slice(0, 120)}: ${by.label}`, `Chosen from the context — ${String(a.reason || '').slice(0, 120)}: ${by.label}`))
+          await updateMessage(task.userId, task.id, { chose: { question: String(a.reason || '').slice(0, 200), label: by.label.slice(0, 200), at: new Date().toISOString() } }).catch(() => {})
+          return CO.choseTold(by.label)
+        }
+      }
       const message = name === 'need_login'
         ? ['vault', { kind: 'login', site: normSite(site), mode: 'request' }]
         // a pick-one question is answered in place (hark's account chooser) rather than by takeover
@@ -4746,9 +4773,13 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   const vaultish = message?.[0] === 'vault' || !!message?.[1]?.vault
   const approval = !!message?.[1]?.approval
   // files · quick · refusal: what an answer from outside the card may be (answerCard — a phone notification's button, review 11-26 PR #89)
+  // typable: an approval the person may also answer in words in the chat (lib/browserQueue.js typedApproval — the approve case says which:
+  // never a payment or a step of buying, nor the account; 2026-12-12 change carry-on-not-stall); remember: the card offers 「다음부터 묻지
+  // 않기」 (on by default — an answer in words takes the card as it stands)
   task.asking = { seq: ++task.asks, need, reason: reason || '', question: String(message?.[1]?.question || ask || '').trim(), options: message?.[0] === 'choice' ? (message[1].options || []) : [],
     kind: message?.[0] || null, vault: vaultish, approval, locked: vaultish || approval || ['login', 'captcha', 'approve'].includes(need), card: null,
-    files: !!message?.[1]?.files, quick: message?.[1]?.quick === true, refusal: message?.[1]?.refusal || null }
+    files: !!message?.[1]?.files, quick: message?.[1]?.quick === true, refusal: message?.[1]?.refusal || null,
+    typable: approval && !vaultish && !!message?.[1]?.typable, remember: !!message?.[1]?.remember }
   // the card asks the person: not a stall the watchdog should report (nor what comes after it one more of a wait before it)
   task.waitRun = null
   task.dog?.hold()
@@ -5018,7 +5049,7 @@ export function waitingIn(userId, threadId) {
   if (!t) return null
   const a = t.asking || {}
   return { taskId: t.id, threadId: t.threadId, title: t.title, seq: a.seq || 0, need: a.need || '', question: a.question || a.reason || '', options: a.options || [], card: a.card || null, kind: a.kind || null,
-    vault: !!a.vault, approval: !!a.approval, locked: !!a.locked }
+    vault: !!a.vault, approval: !!a.approval, locked: !!a.locked, typable: !!a.typable }
 }
 // What one task under way reads as for the judge (lib/browserQueue.js): what it is doing now (its live line), its plan step, and — when
 // it waits for the person — what it asked
@@ -5026,7 +5057,7 @@ function activeOf(t) {
   const step = (t.steps || [])[Math.max(0, (t.stepsDone || 0))] || ''
   const a = t.waiting ? t.asking || {} : {}
   return { taskId: t.id, title: t.title, waiting: !!t.waiting, seq: t.waiting ? a.seq || 0 : 0, step, doing: t.doing || '', question: t.waiting ? String(a.question || a.reason || '') : '',
-    vault: !!a.vault, locked: !!(t.waiting && a.locked), ...(t.waiting ? { options: a.options || [], card: a.card || null, kind: a.kind || null, approval: !!a.approval, need: a.need || '' } : {}) }
+    vault: !!a.vault, locked: !!(t.waiting && a.locked), ...(t.waiting ? { options: a.options || [], card: a.card || null, kind: a.kind || null, approval: !!a.approval, need: a.need || '', typable: !!a.typable } : {}) }
 }
 // The person's tasks in this thread under way, running or waiting, oldest first ([] when none) — several when they run side by side:
 // which one words in the chat are for is the judge's to read (lib/browserQueue.js readActive), never words in code
@@ -5177,11 +5208,25 @@ async function settleTyped(userId, cardId, value) {
 // words themselves. A card that asks for a login, a card or a one-time code is not answered this way. → true when it was delivered
 // seq: the question it answers (waitingIn) — a later question is not answered by words meant for an earlier one. A locked wait (an approval,
 // a login, a card, a code, a check on the screen) is answered only on its card or screen.
-export async function answerWaiting(userId, taskId, { text = '', option = null, seq = null } = {}) {
+// approve: true · false — the words answer an approval card that may be answered so (asking.typable — lib/browserQueue.js typedApproval):
+// the card takes 「승인」 · 「취소」 as if pressed (typed — 「채팅으로 답함」), with its 「다음부터 묻지 않기」 as it stood (on by default), and the
+// person's words are heard by the task (2026-12-12 change carry-on-not-stall)
+export async function answerWaiting(userId, taskId, { text = '', option = null, seq = null, approve = null } = {}) {
   const s = sessions.get(userId)
   const t = taskId ? taskById(s, taskId) : blockerFor(s, null)
   if (!t?.waiting || t.cancelled || t.over) return false
   const a = t.asking || {}
+  if (approve != null) {
+    if (!a.approval || !a.typable || a.vault || (seq != null && seq !== a.seq)) return false
+    const label = approve ? String(a.options?.[0] ?? L('승인', 'Approve')) : String(a.refusal || a.options?.[1] || L('취소', 'Cancel'))
+    const typed = String(text || '').trim()
+    if (typed) hear(t, typed)
+    if (approve && a.remember) t.answerMeta = { remember: true }
+    if (a.card) await settleTyped(userId, a.card, label)
+    console.log(`[browser] task ${t.id}: approval ${approve ? 'approved' : 'declined'} in words from the chat`)
+    t.waiting?.(choseLine(label))
+    return true
+  }
   if (a.vault || a.locked) return false
   if (seq != null && seq !== a.seq) return false
   const label = option != null && a.options?.[option] != null ? String(a.options[option]) : null
