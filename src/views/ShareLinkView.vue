@@ -87,7 +87,7 @@ async function renew() {
   openedAt = Date.now()
 }
 const onVisible = () => { renew() }
-// 2026-12-11 사용자 결정 (나): someone who has not been through the age check (a new account from this link, another company's account new to Lite)
+// 2026-12-12 사용자 결정 (나): someone who has not been through the age check (a new account from this link, another company's account new to Lite)
 // gives the year they were born before the file shows — the onboarding's years (올해 − 14 부터) and one more choice for anyone younger, which the
 // server refuses with nothing kept. Their name and the rest of the onboarding wait for the app's own screens.
 const years = birthYears()

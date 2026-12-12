@@ -180,7 +180,7 @@ export async function peek(token) {
   return { name, kind: ext(name), mode: viewOf(name).mode, from: await personName(row.owner_id), expiresAt: row.expires_at }
 }
 
-// ---------- the age check before a first look (2026-12-11 사용자 결정 (나): 링크로 처음 보는 사람은 그 파일을 보기 전에 태어난 해만 — 만 14세 이상 —
+// ---------- the age check before a first look (2026-12-12 사용자 결정 (나): 링크로 처음 보는 사람은 그 파일을 보기 전에 태어난 해만 — 만 14세 이상 —
 // 확인한다. 「열어 본 사람」 기록은 확인한 뒤에만 남는다. 이름과 나머지 처음 안내는 앱 화면을 열 때 그대로) ----------
 // The rule is the first-run onboarding's (src/ageRule.js — 올해 − 14 년 이전에 태어남); server/test/shareLinks.test.js holds the two to one answer.
 export const MIN_AGE = 14

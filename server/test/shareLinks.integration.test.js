@@ -14,7 +14,7 @@
 //   FSL-I-11 종류: SVG 는 inline=1 이어도 내려받기(octet-stream · attachment), 글은 text/plain
 //   FSL-I-12 링크 미리보기: 링크 주소의 HTML(index.html)에는 파일에 관한 것이 없다 — 고정 제품 카드
 //   FSL-I-13 파일이 사라진 링크: 카드는 남고 저장소의 파일만 지워지면 열기 · 받아 둔 서명 주소 모두 410 file-gone
-//   FSL-I-14 나이 확인(사용자 결정 12-11 (나)): 확인 전 열기 428 · 기록 없음, 만 14세 미만 403 · 아무것도 남지 않음, 엉뚱한 해 400, 확인하면 열리고 기록,
+//   FSL-I-14 나이 확인(사용자 결정 12-12 (나)): 확인 전 열기 428 · 기록 없음, 만 14세 미만 403 · 아무것도 남지 않음, 엉뚱한 해 400, 확인하면 열리고 기록,
 //            처음 안내를 마친 사람(생년월일)은 묻지 않음 · 꺼진 링크로는 확인도 못 함
 // Run: node --test --test-concurrency=1 test/shareLinks.integration.test.js  (로컬 Supabase, sql/085 적용)
 import test, { after } from 'node:test'
