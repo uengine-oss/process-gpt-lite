@@ -122,7 +122,7 @@ const newName = computed({ get: () => f.value?.newName || '', set: (v) => { f.va
           <button class="x press" aria-label="닫기" data-test="file-menu-close" @click="close(true)"><Icon name="close" :size="17" /></button>
         </header>
 
-        <div v-if="step === 'menu'" class="menu" role="menu" @keydown="menuKeys">
+        <div v-if="step === 'menu'" class="menu menu-scroll" role="menu" @keydown="menuKeys">
           <button class="mi press" role="menuitem" data-test="file-menu-open" @click="open">
             <span class="ic"><Icon name="eye" :size="18" /></span><span class="mt"><b>열기</b><small v-if="hint">{{ hint }}</small></span>
           </button>

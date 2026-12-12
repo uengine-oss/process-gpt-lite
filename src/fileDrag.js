@@ -11,6 +11,8 @@
 // What an item becomes is decided by the server with the person's own access (server/lib/fileRefs.js). Files from the computer
 // ('Files') keep their own way everywhere. No browser state is needed to read a payload (tested in server/test/fileMention.test.js).
 
+import { isWords, wordsLine } from './fileSelectRules.js'
+
 export const DRAG_TYPE = 'application/x-pgl-file'
 // (src/base.js, read here without it: this file is also read outside Vite)
 const BASE = String(import.meta.env?.BASE_URL || '/').replace(/\/$/, '')
@@ -27,6 +29,9 @@ const base = (p) => String(p || '').split('/').pop()
 //   ref     a file mention in a messenger message: {messageId, index}
 //   mail    a mail of mine — its Home card: {id (the card's id), name (its subject), from (the sender's name)}
 //   mailatt attachment i of a mail of mine: {id (the card's id), i, name (the file's), subject (the mail's)} — src/mailAttach.js attItem
+//   words   a message in words of a room I read — an AI answer, a person's words: {id, name (its first line)} — its menu's 「언급하기」
+//           (AnswerShareSheet.vue — change tablet-longpress-menus): the AI chat composer's chip only, the agent reads its words (server
+//           lib/fileRefs.js); no drag carries it, no messenger conversation or folder takes it
 export const folderItem = (folder, file, { commit = null, variation = null } = {}) => ({ src: 'folder', slug: folder.slug, folder: folder.name, path: file.path, name: base(file.path),
   ...(COMMIT.test(commit || '') ? { commit } : {}), ...(variation ? { variation } : {}), as: 'link' })
 // a file the agent wrote in a project's folder checkout (server threadFolders.js) — it lives in the project's variation
@@ -60,6 +65,7 @@ export function validItem(x) {
   if (x.src === 'mailatt' && UUID.test(String(x.id || '')) && Number.isInteger(x.i) && x.i >= 0 && x.i < 100 && name) {
     return { src: 'mailatt', id: String(x.id), i: x.i, name, ...(s(x.subject) ? { subject: s(x.subject, 200) } : {}), as: 'mailatt' }
   }
+  if (x.src === 'words' && UUID.test(String(x.id || ''))) return { src: 'words', id: String(x.id), name, as: 'words' }
   return null
 }
 // the payload's text → its items ([] when it is not ours)
@@ -72,11 +78,17 @@ export function parsePayload(text) {
   return out
 }
 export const same = (a, b) => a.src === b.src && (a.src === 'folder' ? a.slug === b.slug && a.path === b.path && (a.variation || '') === (b.variation || '')
-  : a.src === 'card' || a.src === 'mail' ? a.id === b.id : a.src === 'mailatt' ? a.id === b.id && a.i === b.i : a.src === 'share' ? a.shareId === b.shareId : a.messageId === b.messageId && a.index === b.index)
+  : a.src === 'card' || a.src === 'mail' || a.src === 'words' ? a.id === b.id : a.src === 'mailatt' ? a.id === b.id && a.i === b.i : a.src === 'share' ? a.shareId === b.shareId : a.messageId === b.messageId && a.index === b.index)
 export const payload = (items) => JSON.stringify({ v: 1, items: items.slice(0, MAX) })
 // 「언급하기」 on a file's menu (FileCardMenu.vue — 2026-12-08 「파일에도 있어야」 — a phone and a tablet have no drag): the item a drag of the card
 // drops (its payload read back — parsePayload), so the chat composer's chip is the same one either way
 export const mentionItem = (msg) => (msg?.id ? validItem(cardItem(msg)) : null)
+// 「언급하기」 on a message's menu (an AI answer's, a person's words' — AnswerShareSheet.vue, change tablet-longpress-menus): the message as a
+// chip of the same row, by the same way (app.mentionFile → stores/app.js addFileRefs → the server reads it with my access). Not a message in
+// words (a card, Lite's own line, a stopped answer): none
+export const wordsItem = (msg) => (isWords(msg) ? validItem({ src: 'words', id: msg.id, name: wordsLine(msg, 60) }) : null)
+// who wrote a pointed message, as its chip says it (the server's words: {role, who — the writer's name, mine})
+export const wordsWho = (w) => (!w ? '' : w.role === 'agent' ? 'AI 답' : w.mine ? '내가 쓴 글' : w.who ? `${w.who}님이 쓴 글` : '글')
 // the items the chat composer's chips do not have yet — the same file (dropped, or mentioned on its menu, again) is one chip (same()) — as
 // many as fit under max chips in all (stores/app.js addFileRefs). (an item with no src — none is made so, but a stored one may be: equal as written)
 const sameRef = (a, b) => (a?.src && b?.src ? same(a, b) : JSON.stringify(a) === JSON.stringify(b))

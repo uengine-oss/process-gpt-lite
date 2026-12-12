@@ -140,3 +140,11 @@ input, textarea, select { font: inherit; color: inherit; }
 /* scrollbars stay out of the way */
 .scroll { overflow-y: auto; scrollbar-width: none; }
 .scroll::-webkit-scrollbar { display: none; }
+
+/* a menu sheet's items (a file's, an answer's or a message's, a folder's, the pile's, the picked things' — components/*Menu.vue,
+   AnswerShareSheet.vue, FileSelectBar.vue): when the sheet (at most 80 % of the screen, 86 % on a phone) holds fewer than all of them, they
+   scroll inside it under its heading — never past its edge out of reach (2026-12-13 a tablet held sideways: 「여기에도 스크롤이 안됩니다 …
+   길게 눌러서 밑에 메뉴를 선택할 수 없다」, change tablet-longpress-menus). Each item keeps its height; the page under it does not scroll along. */
+/* (a few pixels of room inside its edge: the focused item's ring is not cut off) */
+.menu-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; padding: 4px; margin: -4px; }
+.menu-scroll > * { flex-shrink: 0; }

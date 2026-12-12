@@ -180,7 +180,7 @@ const say = (k) => (can.value[k] ? null : can.value.why[k])
           <div class="hd"><h2>고른 {{ kindWord }} {{ n }}개</h2><p v-if="can.words && can.files" class="kinds" data-test="pick-menu-kinds">{{ pickedText(msgs) }}</p><p class="sub" data-no-i18n>{{ msgs.map(nameOf).join(' · ') }}</p></div>
           <button class="x press" aria-label="닫기" data-test="pick-menu-close" @click="closeMenu(true)"><Icon name="close" :size="17" /></button>
         </header>
-        <div class="menu" role="menu" @keydown="menuKeys">
+        <div class="menu menu-scroll" role="menu" @keydown="menuKeys">
           <button class="mi press" role="menuitem" data-test="pick-menu-new-project" :aria-disabled="!can.project ? 'true' : null" @click="toNew">
             <span class="ic"><Icon name="plus" :size="18" /></span><span class="mt"><b>새 프로젝트로 시작</b><small>{{ say('project') || (can.words ? '고른 글과 파일을 한 맥락으로 담아 새 프로젝트를 만들어요 · 만들기 전에 한 번 더 물어봐요' : '고른 파일을 담아 새 프로젝트를 만들어요 · 만들기 전에 한 번 더 물어봐요') }}</small></span>
           </button>

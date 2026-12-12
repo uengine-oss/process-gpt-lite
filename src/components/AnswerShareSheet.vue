@@ -3,7 +3,7 @@
 // server lib/answerShare.js). The answer's message menu (Message.vue): opened by holding the answer (a phone), right-clicking it or its ⋯
 // (a computer — the ⋯ shows by the answer under the pointer, and takes the keyboard). Nothing stays under the answer but what it did
 // (「「…」에 공유했어요 · 방 열기」) — 2026-11-28 「화면이 정신없으니 하단의 공유, 프로젝트로 등록 … 모든 것들 콘텍스트 메뉴로」:
-//   menu   대화방 · 사람에게 보내기 · 다른 앱으로 보내기(the phone's share sheet — where there is one) · 문서로 남기기 · 프로젝트로 시작 · 복사
+//   menu   언급하기 · 대화방 · 사람에게 보내기 · 다른 앱으로 보내기(the phone's share sheet — where there is one) · 문서로 남기기 · 프로젝트로 시작 · 복사
 //   room   the conversations (the ones answers of this chat went to before first, with why) and the teammates with no conversation yet
 //   send   where it goes, what that room will see (the answer's title and words — no file, no mail body), a word to say, 보내기
 //   sent   「…」에 공유했어요 · 방 열기
@@ -11,7 +11,7 @@
 // 내려받기 and IeumOffice.
 // 여러 개 고르기 (change multi-select-messages — 2026-12-12 「멀티셀렉트에는 파일이외에 생성된 글, 내가 쓴글 모두가 대상이 된다」): this answer picked,
 // the picking on (src/fileSelect.js — the bar in the composer's place), as a file's menu does. A person's own message (mine — Message.vue: held,
-// right-clicked or its ⋯) opens this sheet too with what fits a message of theirs: 여러 개 고르기 · 글 선택 · 글 복사 (their own words as written —
+// right-clicked or its ⋯) opens this sheet too with what fits a message of theirs: (언급하기 ·) 여러 개 고르기 · 글 선택 · 글 복사 (their own words as written —
 // nothing of the answer's server-side cleaning, they never left the chat).
 import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
@@ -26,6 +26,9 @@ import { menuKeys } from '../menuKeys.js'
 import { forkableMessage } from '../projectForks.js'
 import { pick as picking, startPick } from '../fileSelect.js'
 import { isPickable } from '../fileSelectRules.js'
+// 언급하기 (change tablet-longpress-menus — 2026-12-13 「저게 선택이 되었으면 이게 그 해당 글이 여기 언급이 되야 됩니다 … 댓글처럼 우리가 이걸
+// 추가적인 일을 할 수 있어야」): this message as a chip of the chat composer, as a file's menu puts its file (FileCardMenu.vue)
+import { wordsItem } from '../fileDrag.js'
 
 const app = useApp()
 const team = useTeam()
@@ -129,6 +132,12 @@ function selectText() {
   try { const sel = window.getSelection(); sel.removeAllRanges(); sel.selectAllChildren(el) } catch { /* nothing to select */ }
   setTimeout(() => document.addEventListener('selectionchange', done), 0)
 }
+// 「언급하기」: the message's chip in the chat composer on the page (Composer.vue takes app.mentionFile — the file chips' own way, the same row of
+// chips; the server reads its words with this person's access when the message is sent — lib/fileRefs.js). Only while a chat composer is here
+// to take it (a merged working copy's room has none), as on a file's menu
+const mentionIt = computed(() => wordsItem(msg.value))
+const canMention = computed(() => !!mentionIt.value && (app.composers || 0) > 0)
+function mention() { const it = mentionIt.value; close(); if (it) app.mentionFile = { item: it } }
 // 「여러 개 고르기」: this message picked, the picking on — only where a chat column has the bar (src/fileSelect.js pick.hosts), not while picking
 const canPick = computed(() => isPickable(msg.value) && picking.hosts > 0 && !picking.on)
 function startPicking() { const m = msg.value; close(); if (m) startPick(m) }
@@ -273,7 +282,10 @@ function toFork() { const m = msg.value; close(); if (m) app.forkSheet = { threa
         </header>
 
         <!-- a person's own message: pick it with others, select or copy its words -->
-        <div v-if="mine" class="menu" role="menu" data-test="mine-menu" @keydown="menuKeys">
+        <div v-if="mine" class="menu menu-scroll" role="menu" data-test="mine-menu" @keydown="menuKeys">
+          <button v-if="canMention" class="mi press" role="menuitem" data-test="answer-share-mention" @click="mention">
+            <span class="ic"><Icon name="at" :size="18" /></span><span class="mt"><b>언급하기</b><small>입력창에 이 글을 넣어요 · 보내면 AI가 이 글을 두고 일해요</small></span>
+          </button>
           <button v-if="canPick" class="mi press" role="menuitem" data-test="answer-share-pick" @click="startPicking">
             <span class="ic"><Icon name="check" :size="18" /></span><span class="mt"><b>여러 개 고르기</b><small>이 글을 고르고, 다른 글이나 파일을 눌러 더 골라요</small></span>
           </button>
@@ -285,7 +297,10 @@ function toFork() { const m = msg.value; close(); if (m) app.forkSheet = { threa
           </button>
         </div>
         <!-- what to do with this answer -->
-        <div v-else-if="step === 'menu'" class="menu" role="menu" @keydown="menuKeys">
+        <div v-else-if="step === 'menu'" class="menu menu-scroll" role="menu" @keydown="menuKeys">
+          <button v-if="canMention" class="mi press" role="menuitem" data-test="answer-share-mention" @click="mention">
+            <span class="ic"><Icon name="at" :size="18" /></span><span class="mt"><b>언급하기</b><small>입력창에 이 답을 넣어요 · 보내면 AI가 이 답을 두고 일해요</small></span>
+          </button>
           <button class="mi press" role="menuitem" data-test="answer-share-room" @click="toRooms">
             <span class="ic"><Icon name="team" :size="18" /></span><span class="mt"><b>대화방 · 사람에게 보내기</b><small>대화방이나 팀원을 골라 이 답을 보내요</small></span><Icon name="chevron" :size="14" />
           </button>

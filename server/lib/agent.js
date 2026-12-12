@@ -814,7 +814,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // person's access and given to the agent as where to read each (lib/fileRefs.js turnRefs); the sent message keeps them as chips
   let pointed = null
   if (Array.isArray(refs) && refs.length) {
-    pointed = await import('./fileRefs.js').then((m) => m.turnRefs(user, refs)).catch((e) => { console.warn('[file-refs] turn', e.message); return { context: '', shown: [] } })
+    pointed = await import('./fileRefs.js').then((m) => m.turnRefs(user, refs, { room: threadId })).catch((e) => { console.warn('[file-refs] turn', e.message); return { context: '', shown: [] } })
     if (pointed?.context) context = [context, pointed.context].filter(Boolean).join('\n\n')
     // a mail's attachment handed to the agent (lib/mailAttachments.js agentFile): the turn's end never makes a card — a public copy — of it
     const st = turnCtx.getStore()
@@ -830,7 +830,9 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     : import('./guardrailChat.js').then((GC) => GC.guardrailAsked(user, typed)).catch(() => false)))
   // (only a mail pointed at — lib/mailMention.js: the words say so)
   const onlyMail = !files.length && pointed?.shown?.length && pointed.shown.every((x) => x.as === 'mail' || x.error)
-  if (!text?.trim() && (files.length || pointed?.shown?.some((x) => !x.error))) text = onlyMail ? L('이 메일을 확인해 줘', 'Please look at this mail') : L('첨부한 파일을 확인해 줘', 'Please look at the attached files')
+  // (only messages in words pointed at — their menu's 「언급하기」, change tablet-longpress-menus: the words say so)
+  const onlyWords = !files.length && pointed?.shown?.length && pointed.shown.every((x) => x.as === 'words' || x.error)
+  if (!text?.trim() && (files.length || pointed?.shown?.some((x) => !x.error))) text = onlyMail ? L('이 메일을 확인해 줘', 'Please look at this mail') : onlyWords ? L('가리킨 글을 확인해 줘', 'Please look at the messages I pointed at') : L('첨부한 파일을 확인해 줘', 'Please look at the attached files')
   // only dragged files, and none of them usable: nothing goes to the agent (the route says so — not an empty turn)
   if (!text?.trim() && pointed) throw Object.assign(new Error(L('보낼 말이나 쓸 수 있는 파일이 없어요.', 'There is nothing usable to send.')), { status: 400, empty: true })
   // asked from a project's view narrowed to one of its sub-topics (lib/projectTopics.js): the message is that sub-topic's from the start
