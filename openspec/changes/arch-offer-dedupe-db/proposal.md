@@ -55,6 +55,7 @@
 
 ## Capabilities(구현 뒤 역으로)
 - Modified: `chat-to-project` — ADDED 「파일 묶음 · 메일 · 대화마다 열린 카드는 서버가 여러 대여도 하나다」, MODIFIED 「고른 파일로 시작하는 카드는 파일을 사본으로 담는다」(「한 서버 안에서는」 문장).
+- Modified: `file-multi-select` — MODIFIED 「고른 파일로 새 프로젝트를 시작한다」(같은 「한 서버 안에서는」 문장).
 
 ## Impact
 - 코드: `server/lib/chatProject.js`(Map 셋 없앰) · `server/lib/store.js`(`addMessage` 의 `once`) · `server/lib/answerShare.js`(`addInto` 옵션).
