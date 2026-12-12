@@ -2,7 +2,7 @@
 
 - 상태: 2판 · 2026-12-10. 1판(사본 스킬 + 숨은 원천)은 사용자 답(12-10)을 반영해 바뀌었다. 선행 change skill-size-no-limit(#260, 2a86e31)와 folders-to-knowledge(#264, 7e4680b)가 main에 들어가, 이 가지에 origin/main(ea211135)을 merge하고 MODIFIED 원문을 그 main에서 다시 옮겼다(tasks 0). 이제 구현한다.
 - 결정 기록: D-1210-NN. 사용자가 내린 결정 셋(키트 판정 기준 · 한 항목 모델 · 낱말 전부)은 Context에 원문 그대로 옮겼다. 결정 1 · 2 · 10은 사용자 결정, 결정 14는 사용자가 고른 안(오케스트레이터 설명), 결정 4 · 5 · 6 · 7 · 9 · 12는 위임받아 내린 판단, 결정 3 · 8 · 11 · 13은 조사로 정했다.
-- 스펙: `knowledge-types`(ADDED 11), `folder-skills`(MODIFIED 5), `folder-github-sync`(MODIFIED 1 — 받기 권한), `skill-lifecycle`(MODIFIED 2 — fork를 만드는 사람), `knowledge-naming`(MODIFIED 1 — 「이번에 그대로 두는 이름」을 업무 키트로 정리), 그리고 낱말을 바꾸는 MODIFIED — `template-folders` 10 · `chat-to-project` 5 · `process-map-formal` 8 · `local-agents` 5 · `project-room` 4 · `thread-to-project` 3 · `variation-seats` 2 · `chat-artifacts` 1 · `folder-trash` 1 · `mail-card-actions` 1 · `project-drive-sync` 1
+- 스펙: `knowledge-types`(ADDED 11), `folder-skills`(MODIFIED 5), `folder-github-sync`(MODIFIED 1 — 받기 권한), `skill-lifecycle`(MODIFIED 3 — fork를 만드는 사람 · 지식에서 온 스킬은 편집자 이상도 반영), `folder-refs`(MODIFIED 2 — 지식에서 온 스킬은 참조 원본 · 참조 자리를 지식처럼), `champion-folders`(MODIFIED 1 — 지식에서 온 스킬은 폴더째 올리기를 받음), `knowledge-naming`(MODIFIED 1 — 「이번에 그대로 두는 이름」을 업무 키트로 정리), 그리고 낱말을 바꾸는 MODIFIED — `template-folders` 10 · `chat-to-project` 5 · `process-map-formal` 8 · `local-agents` 5 · `project-room` 4 · `thread-to-project` 3(과 본 스펙의 SHALL 없던 요구 하나의 문단 순서) · `variation-seats` 2 · `chat-artifacts` 1 · `folder-trash` 1 · `mail-card-actions` 1 · `project-drive-sync` 1
 - 설계 노트: 이 문서
 - PR: 없음(가지 `feat/knowledge-types`만 push)
 - 작업 보드: change `knowledge-types`(고치는 change: `folder-as-skill`)
