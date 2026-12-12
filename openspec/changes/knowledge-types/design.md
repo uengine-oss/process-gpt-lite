@@ -463,7 +463,7 @@ sequenceDiagram
 - **(12-12 사용자 결정) 유형은 이름표 — 쓰는 곳에 영향이 없다.** 「타입이 바뀐다고 그 본질이 바뀌는게 없어야 한다. 영향이 없어야 한다.」 2판이 막던 409 `attached` · `referenced` · `open_seats`를 없애고, 쓰던 곳이 바뀐 뒤에도 그대로 동작하게 했다(결정 4 「쓰는 곳은 그대로」). 거절 응답에서 볼 수 없는 자리를 수로만 보이던 처리(spec-check 17:57)도 쓸 곳이 없어 걷었다.
 - **DB 스키마 · 설정 · 운영 SQL은 없다.** `deploy.json`에는 홈페이지 튜토리얼 가지(`publish/knowledge-types`)만 있다.
 
-시험 결과는 record.md 「구현」 절과 e2e/README 180절에 있다.
+시험 결과는 record.md 「구현」 절과 e2e/README 181절에 있다.
 
 ## 결정 기록에 옮길 문장
 
