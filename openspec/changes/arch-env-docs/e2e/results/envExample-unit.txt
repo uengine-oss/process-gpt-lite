@@ -1,7 +1,7 @@
-✔ 서버 코드가 읽는 PRO_* 는 모두 server/.env.example 에 기본값과 함께 있다(일부러 뺀 것은 까닭과 함께 위 목록에) (94.463875ms)
-✔ 일부러 뺀 목록은 지금도 코드에 있고 .env.example 에는 없다(목록이 낡지 않게) (54.354959ms)
-✔ server/.env.example · install/docker-compose.yml 의 PRO_* 는 서버 코드가 읽는 이름이다(오타 · 낡은 이름 없음) (45.89325ms)
-✔ 설치 설명서 표의 PRO_* 는 Compose 로도 넘어가고, 그 .env 키는 install/.env.example 에 있다 (1.701375ms)
+✔ 서버 코드가 읽는 PRO_* 는 모두 server/.env.example 에 기본값과 함께 있다(일부러 뺀 것은 까닭과 함께 위 목록에) (56.008917ms)
+✔ 일부러 뺀 목록은 지금도 코드에 있고 .env.example 에는 없다(목록이 낡지 않게) (54.986541ms)
+✔ server/.env.example · install/docker-compose.yml 의 PRO_* 는 서버 코드가 읽는 이름이다(오타 · 낡은 이름 없음) (82.239875ms)
+✔ 설치 설명서 표의 PRO_* 는 Compose 로도 넘어가고(같은 .env 키 · 같은 기본값), 그 .env 키는 install/.env.example 에 있다 (1.936834ms)
 ℹ tests 4
 ℹ suites 0
 ℹ pass 4
@@ -9,4 +9,4 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 378.609333
+ℹ duration_ms 366.592541
