@@ -466,7 +466,7 @@ sequenceDiagram
 - **(12-12 사용자 결정 (나)) 지식에서 온 스킬의 편집자는 지식일 때처럼 쓴다.** `settings.from_knowledge` 표시와 `canMerge`의 편집자 이상 구성원, `writesAsKnowledge`로 넓힌 쓰기 경로(결정 6). 처음부터 스킬인 항목은 지금 규칙이다. 시험 KT-I-04 · KT-I-12 · KT-I-16 · SA-I-02 · F-KT-10(편집자의 올리기 · 대화에서 넣기).
 - **DB 스키마 · 설정 · 운영 SQL은 없다.** `deploy.json`에는 홈페이지 튜토리얼 가지(`publish/knowledge-types`)만 있다.
 
-시험 결과는 record.md 「구현」 절과 e2e/README 181절에 있다.
+시험 결과는 record.md 「구현」 절과 e2e/README 182절에 있다.
 
 ## 결정 기록에 옮길 문장
 

@@ -64,7 +64,7 @@
     - F-PFH-50 · ontology-evidence · PM-I-23은 origin/main 코드에서도 동일하게 실패했다.
     - projectPlan 통합(RW-I)은 시험마다 몇 분씩 걸리는 긴 시간 초과 계열이라 RW-I-05까지 실행하고 중단했다.
   - 전체 서버 시험(`test/*.test.js`)은 브라우저 작업 시험에서 12분 넘게 멈춰 573개에서 중단했다. 그때까지 실패한 35개는 메일 비서 · 브라우저 작업 영역이며, origin/main과 대조하지는 않았다.
-  - main 재병합 뒤(origin/main 0b6e04e2 — cedc7bde, 충돌 다섯을 풀었다. e2e/README는 main의 178 · 179 뒤로 옮겼다 — 21:50 세 번째 병합에서 main이 180을 써 181절): 통합 KT-I · SA-I · templateFolders · folderSkill.integration 57/57, Playwright knowledge-types 9/9 · template-folders 7/7 · folder-drop 10/10, `vite build`, i18n 3/3 · KT-U-03 · KNW-U-01. spec-check 19:27 결과는 고칠 것 0 · 물을 것 1이다.
+  - main 재병합 뒤(origin/main 0b6e04e2 — cedc7bde, 충돌 다섯을 풀었다. e2e/README는 main의 178 · 179 뒤로 옮겼다 — 21:50 세 번째 병합에서 main이 180을, 22:40 네 번째 병합에서 181을 써 182절): 통합 KT-I · SA-I · templateFolders · folderSkill.integration 57/57, Playwright knowledge-types 9/9 · template-folders 7/7 · folder-drop 10/10, `vite build`, i18n 3/3 · KT-U-03 · KNW-U-01. spec-check 19:27 결과는 고칠 것 0 · 물을 것 1이다.
 - 화면 사진: 인접 스펙의 사진도 다시 촬영됐지만, 이번 작업의 사진만 남기고 나머지는 되돌렸다.
 - 운영: SQL · 설정(k8s) 변경 없음 — `deploy.json`에는 홈페이지 브랜치만 반영했다. 스키마는 그대로다(`settings` · `index_state` JSON 안).
 - 사진: `openspec/specs/knowledge-types/e2e/results/f-kt-*.png`(F-KT-00 수정 전 2장 · F-KT-01~09 — PC 1280 · 휴대폰 390 · 밤 · 영어).

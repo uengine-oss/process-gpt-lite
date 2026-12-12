@@ -1,0 +1,7 @@
+# 고치기 전 코드 — 이어 하기 탐침(S7 · S8)
+[observe] S7 이어 하기: {"started":false,"why":"wrote","turns":0}
+✔ S7 그 작업의 카드에 입력창으로 답한 뒤 작업이 끝났다 (758.2835ms)
+[observe] S8 이어 하기: {"started":false,"why":"busy","later":false,"turnsAfterTheOtherTurnEnded":0}
+✔ S8 작업이 끝날 때 그 방에 다른 턴이 돌고 있었다 (1552.414958ms)
+ℹ pass 2
+ℹ fail 0

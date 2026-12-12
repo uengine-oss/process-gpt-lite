@@ -1,0 +1,31 @@
+# 고친 뒤(feat/carry-on-not-stall) server/test/carry-on.test.js — 2026-12-12, 가짜 판정 · 가짜 모델 · 실제 Chromium
+[observe] 1 답: 'NotebookLM 슬라이드·팟캐스트 만들기' 작업을 말씀하신 대로 이어서 할게요.
+[observe] 1 보기 카드(지울 노트북을 묻는 것): []
+[observe] 1 승인 카드: 「제목 없는 노트북」 노트북을 영구적으로 삭제할까요? (pending)
+[observe] 1 작업 카드의 고른 것: {"at":"2026-12-12T11:34:47.333Z","label":"제목 없는 노트북 · 소스 0개","question":"어느 노트북을 지울까요?"}
+[observe] 2 답: 'NotebookLM 슬라이드·팟캐스트 만들기' 작업의 승인 카드에 「승인」으로 답했어요. 이어서 해요.
+[observe] 2 앞단 단계: [{"ms":13,"stage":"reading","text":"요청을 읽는 중"},{"ms":59,"stage":"done","text":"끝났어요"},{"ms":59,"stage":"end","text":"done"}]
+[observe] 2 턴 시간 ms: 60
+[observe] 2 승인 카드 8초 뒤: answered 승인
+[observe] 3 작업 끝: done · 「제목 없는 노트북」을 지우고 새 노트북을 만들 자리를 만들었어요.
+[observe] 문제: []
+✔ CO-I-01 캡처 흐름: 「삭제할 노트북 선택하자」 → 그 작업을 이어서, 지울 것은 맥락으로 고르고, 첫 지우기 승인 카드에 입력창의 「그래」 → 지우고 끝까지 (2475.972292ms)
+[observe] 답: 'NotebookLM 슬라이드·팟캐스트 만들기' 작업의 승인 카드에 「취소」로 답했어요. 하지 않아요.
+✔ CO-I-02 입력창의 「아니, 지우지 마」 → 그 승인 카드의 거절, 지우지 않는다 (1494.573042ms)
+[observe] 물은 보기: ["steer","replace","other"]
+✔ CO-I-03 결제가 될 수 있는 작업의 승인 카드: 입력창의 말은 승인이 되지 않고, 카드에서 눌러 달라고 답한다 (2229.133375ms)
+✔ CO-I-04 맥락이 정하지 않는 고르기(사람이 고르겠다고 함)는 예전처럼 보기 카드로 묻는다 (112.07225ms)
+[observe] 답: 에이전트가 아무 내용 없이 답을 끝냈어요. 같은 요청을 다시 보내 주세요.
+[observe] 앞단 단계: [{"ms":5,"stage":"reading","text":"요청을 읽는 중"},{"ms":1216,"stage":"routing","text":"어떻게 할지 정하는 중"},{"ms":3890,"stage":"preparing","text":"에이전트가 준비하는 중"},{"ms":4623,"stage":"done","text":"끝났어요"},{"ms":4623,"stage":"end","text":"done"}]
+[observe] 턴 시간 ms: 4623
+[observe] 「요청을 읽는 중」 ms: 1216
+✔ CO-P-01 측정: 기다리는 작업이 있는 프로젝트 방에서 답이 아닌 말 — 앞단 단계와 시간(판정마다 1.2 초) (5925.765375ms)
+ℹ pass 5
+ℹ fail 0
+ℹ skipped 0
+
+# e2e tests/feature/carry-on-not-stall.spec.js
+[feature] › tests/feature/carry-on-not-stall.spec.js:152:1 › F-CO-01 「삭제할 노트북 선택하자」 → 맥락으로 고르고, 첫 지우기 승인 카드에 입력창의 「그래」 → 지우고 끝까지
+[2/3] [feature] › tests/feature/carry-on-not-stall.spec.js:199:1 › F-CO-02 휴대폰: 「아니, 지우지 마」 → 그 승인 카드의 「취소」, 지우지 않는다
+[3/3] [feature] › tests/feature/carry-on-not-stall.spec.js:223:1 › F-CO-03 결제가 될 수 있는 작업의 승인 카드에 「그래」 → 카드는 그대로, 작업 카드에서 눌러 달라고 답한다
+  3 passed (17.2s)
