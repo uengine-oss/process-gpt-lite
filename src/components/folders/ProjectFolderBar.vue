@@ -24,7 +24,7 @@ const tpl = computed(() => f.value?.template || null)
 const proposing = ref(false)
 function proposed(r) {
   proposing.value = false
-  app.notice = { text: `템플릿 「${f.value.name}」 주인에게 반영 요청을 보냈어요 · ${r.files.map((p) => p.split('/').pop()).join(', ')} · 결과물은 이 프로젝트에만 남아요` }
+  app.notice = { text: `업무 키트 「${f.value.name}」 주인에게 반영 요청을 보냈어요 · ${r.files.map((p) => p.split('/').pop()).join(', ')} · 결과물은 이 프로젝트에만 남아요` }
   refresh()
 }
 const state = computed(() => {
@@ -79,14 +79,14 @@ watch(() => props.thread?.status, (s, was) => { if (was === 'working' && !s) ref
   </div>
   <div v-else-if="f && own" hidden />
   <div v-else-if="f && tpl" class="pfb glass-thin tpl" data-testid="project-folder-bar" data-test="project-workspace-bar">
-    <button class="fold press" :title="`템플릿 ${f.name} 열기`" @click="router.push(`/folders/${f.slug}`)">
-      <FIcon name="folder" :size="17" /><small class="tk">템플릿</small><b data-no-i18n>{{ f.name }}</b>
+    <button class="fold press" :title="`업무 키트 ${f.name} 열기`" @click="router.push(`/folders/${f.slug}`)">
+      <FIcon name="folder" :size="17" /><small class="tk">업무 키트</small><b data-no-i18n>{{ f.name }}</b>
     </button>
     <button class="var ws press" :disabled="!v" data-test="project-workspace-open" title="이 프로젝트의 작업 공간 보기" @click="v && router.push(v.url)">
       <FIcon name="branch" :size="15" />
       <small :class="{ busy: v?.status === 'open' }">{{ state }}</small>
     </button>
-    <button class="merge press" :disabled="!v || v.status === 'open'" data-test="project-propose" title="템플릿에서 온 파일 중 고친 것만 원본에 보내요" @click="proposing = true">
+    <button class="merge press" :disabled="!v || v.status === 'open'" data-test="project-propose" title="업무 키트에서 온 파일 중 고친 것만 원본에 보내요" @click="proposing = true">
       <FIcon name="merge" :size="15" />원본에 반영 요청
     </button>
     <!-- (on the page itself: a glass bar is a containing block for fixed children — the sheet would sit inside it) -->

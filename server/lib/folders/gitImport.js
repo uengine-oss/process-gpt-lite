@@ -380,6 +380,13 @@ export async function slot(beat) {
   try { await new Promise((res) => waiting.push(res)) } finally { clearInterval(t) }
 }
 export function release() { const next = waiting.shift(); if (next) next(); else active = Math.max(0, active - 1) }
+// a turn now or none (never waits — a new item's type applied outside its import's own job, folders/knowledgeType.js) → release() | null
+export function trySlot() {
+  if (active >= LIMITS.parallel) return null
+  active++
+  let held = true
+  return () => { if (held) { held = false; release() } }
+}
 
 const UNIT = { bytes: 1, KiB: 1024, MiB: MB, GiB: 1024 * MB }
 // the bytes under a folder (the staging repository's objects)
@@ -598,6 +605,9 @@ async function job(folderId, user, run) {
     await set({ state: 'done', commit: sha, local: out.local, at: now(), unchanged: out.unchanged, error: null, progress: null, files: seen.kept.length, bytes: seen.bytes,
       lfs: seen.lfs, left: leftSummary(seen.left), imports: (o.imports || 0) + (out.unchanged ? 0 : 1) })
     await S.touch(folder)
+    // (the type of a new item, from this first content — inside this run's turn, before the turn is given back: design 「무게와 상한」 of
+    // openspec/changes/knowledge-types. A skill made here is the same item: the index below reads it as one)
+    await applyType(folderId)
     const fresh = await S.folderById(folderId)
     const indexed = fresh ? reindex(fresh).catch((e) => console.warn('[folders/github] index', e.message)) : null
     if (TEST.awaitIndex) await indexed
@@ -614,10 +624,21 @@ async function job(folderId, user, run) {
   }
 }
 
+// the type of a new item from its first content (folders/knowledgeType.js applyFirst) while this server's fetch turn is held — the import job
+// (and a sync registration — folders/gitSync.js) call it before they give their turn back
+export async function applyType(folderId) {
+  const f = await S.folderById(folderId)
+  if (!f?.settings?.type_auto || f.settings.type_auto.state === 'done') return null
+  return (await import('./knowledgeType.js')).applyFirst(f, { held: true }).catch((e) => { console.warn('[folders/github] type', e.message); return null })
+}
+
 // 「가져오기」: the address probed again (nothing the page said is trusted), the folder made at once — empty, its state queued — and the
 // fetch started behind it. → the folder row (its settings.origin)
-export async function startImport(user, { url, name, description, mode } = {}) {
+// type (openspec/changes/knowledge-types): 'auto' (the default — 「내용을 보고 정하기」: the first content decides — folders/knowledgeType.js) ·
+// 'knowledge' (「지식으로 두기」: never judged, never suggested again — type_kept)
+export async function startImport(user, { url, name, description, mode, type = 'auto' } = {}) {
   const sync = mode === 'sync'
+  if (!['auto', 'knowledge'].includes(type)) throw err(400, L('유형은 「내용을 보고 정하기」나 「지식으로 두기」예요.', 'The type is “Decide by its content” or “Keep as knowledge”.'), 'bad_type')
   if (sync && !SYNC.syncOn()) throw err(403, L('이 서버에서는 GitHub 와 동기화하는 지식을 만들 수 없어요. 「한 번 가져오기」로 만들어 주세요.', "Knowledge synced with GitHub can't be made on this server. Use “Import once”."), 'gh_sync_off')
   const info = await probe(String(url ?? ''), user)
   if (sync && info.host !== GITHUB) throw err(400, L('GitHub(github.com) 저장소만 동기화할 수 있어요. 이 저장소는 「한 번 가져오기」로 만들어 주세요.', 'Only GitHub (github.com) repositories can be synced. Use “Import once” for this one.'), 'gh_sync_host')
@@ -627,7 +648,7 @@ export async function startImport(user, { url, name, description, mode } = {}) {
   const origin = { kind: 'github', host: info.host, owner: info.owner, repo: info.repo, full: info.full, web: info.web, branch: info.branch, default_branch: info.defaultBranch,
     private: info.private, by: String(user.id), by_name: user.name || null, created_at: now(), state: 'queued', run, beat: now(), progress: null, commit: null, error: null,
     size_kb: info.sizeKb || null, ...(sync ? { mode: 'sync' } : {}) }
-  const folder = await S.createFolder(user, { name: nm, description: desc, origin })
+  const folder = await S.createFolder(user, { name: nm, description: desc, origin, type, typeVia: 'github' })
   launch(folder.id, user, run)
   return folder
 }
@@ -637,6 +658,8 @@ export async function startImport(user, { url, name, description, mode } = {}) {
 export async function pull(folder, user) {
   const o = folder.settings?.origin
   if (!o) throw err(400, L('GitHub 에서 가져온 지식이 아니에요.', "This knowledge wasn't taken from GitHub."), 'gh_not_imported')
+  // (a skill's main is what runs read: only those who may merge it take GitHub's into it — openspec/changes/knowledge-types 결정 6)
+  await (await import('./skills.js')).assertMainWrite(folder, user)
   if (originView(o).running) throw err(409, L('지금 가져오는 중이에요. 끝나면 다시 해 주세요.', "It's being taken now. Please try again once it's done."), 'gh_busy')
   // 「GitHub 와 동기화」: 「GitHub 에서 받기」 (fast-forward only — folders/gitSync.js); a registration that failed before anything went in
   // runs again below like a failed import

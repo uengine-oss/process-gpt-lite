@@ -50,6 +50,8 @@ export async function folderRoomAccess(user, room) {
   if (room.writable && room.variationRow && S.projectOf(f)) {
     try { S.projectVariationRule(f, room.variationRow, user, role, 'commit') } catch { return false }
   }
+  // (a skill item's main — what runs read — is written in a workroom only by those who may merge it: openspec/changes/knowledge-types 결정 6)
+  if (room.kind === 'folder' && f?.kind === 'skill' && !(await (await import('./skills.js')).canMerge(f, user).catch(() => false))) return false
   return !!role && S.RANK[role] >= S.RANK[room.need]
 }
 

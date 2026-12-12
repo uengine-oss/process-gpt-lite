@@ -612,7 +612,7 @@ test('LA-CHAT-TPL 템플릿에서 시작한 프로젝트: 실행 권한이면 �
   assert.match(job.chat.line, /^var\/t\//, '작업 공간 가지')
   const [ws] = await q('select id, holder_id, branch, source from pro_folder_variations where id=$1', [job.chat.variation])
   assert.ok(TPL.isWorkspace(ws) && String(ws.holder_id) === runner.id, '그 사람의 작업 공간')
-  assert.match(job.prompt, /템플릿 「MSA 교육 제안서 템플릿 [0-9a-f]{4}」에서 시작한 이 프로젝트 전용 작업 공간/)
+  assert.match(job.prompt, /업무 키트 「MSA 교육 제안서 템플릿 [0-9a-f]{4}」에서 시작한 이 프로젝트 전용 작업 공간/)
   assert.match(job.prompt, /'산출물\/' 아래에 새 파일로/)
   assert.match(job.prompt, /TEMPLATE\.md/)
   assert.match(job.prompt, /\.claude\/skills/)

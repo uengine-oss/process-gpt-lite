@@ -193,7 +193,7 @@ const outDir = computed(() => String(ws.value?.outputs || '산출물').replace(/
 // (a file the project made — under its outputs folder, or new — stays in the project; a changed file of the template may be sent back)
 const isOutput = (c) => c.change === 'A' || c.path === outDir.value || c.path.startsWith(`${outDir.value}/`)
 function back() { router.push(ws.value && v.value.source.thread_id ? `/projects/${v.value.source.thread_id}` : `/folders/${props.slug}`) }
-function proposed(r) { proposing.value = false; say(`템플릿 주인에게 반영 요청을 보냈어요 · ${r.files.length}개 파일`); load() }
+function proposed(r) { proposing.value = false; say(`업무 키트 주인에게 반영 요청을 보냈어요 · ${r.files.length}개 파일`); load() }
 function merged(r) { merging.value = false; load(); if (r?.status === 'done') say('main 에 반영했어요') }
 </script>
 
@@ -280,7 +280,7 @@ function merged(r) { merging.value = false; load(); if (r?.status === 'done') sa
           </div>
         </div>
       </div>
-      <p v-if="ws" class="what glass wsnote" data-test="variation-workspace"><FIcon name="branch" :size="16" /> <span><b>이 프로젝트 전용 작업 공간</b> — 템플릿 「{{ folder?.name }}」의 {{ String(ws.commit || '').slice(0, 7) }} 에서 시작했어요. 결과물은 「{{ outDir }}/」에만 남고 템플릿에는 통째로 반영하지 않아요. 고친 템플릿 파일만 「원본에 반영 요청」으로 보내요.<template v-if="v.source.requests?.length"> · 보낸 요청 {{ v.source.requests.length }}건</template></span></p>
+      <p v-if="ws" class="what glass wsnote" data-test="variation-workspace"><FIcon name="branch" :size="16" /> <span><b>이 프로젝트 전용 작업 공간</b> — 업무 키트 「{{ folder?.name }}」의 {{ String(ws.commit || '').slice(0, 7) }} 에서 시작했어요. 결과물은 「{{ outDir }}/」에만 남고 업무 키트에는 통째로 반영하지 않아요. 고친 키트 파일만 「원본에 반영 요청」으로 보내요.<template v-if="v.source.requests?.length"> · 보낸 요청 {{ v.source.requests.length }}건</template></span></p>
       <!-- what a computer left of this workspace after its working copy moved (server lib/folders/templates.js leftoversOf) — in no list but here -->
       <div v-if="ws && v.leftovers?.length" class="keptbar glass" data-test="workspace-leftovers">
         <FIcon name="branch" :size="18" />
@@ -297,7 +297,7 @@ function merged(r) { merging.value = false; load(); if (r?.status === 'done') sa
           <div class="cl scroll">
             <button v-for="c in v.changes" :key="c.path" class="ci press" :class="{ sel: sel === c.path }" @click="sel = c.path">
               <span class="ch" :class="c.change">{{ c.change }}</span>
-              <span v-if="ws" class="own" :class="isOutput(c) ? 'out' : 'tf'" data-test="variation-file-kind">{{ isOutput(c) ? '결과물' : '템플릿 파일' }}</span>
+              <span v-if="ws" class="own" :class="isOutput(c) ? 'out' : 'tf'" data-test="variation-file-kind">{{ isOutput(c) ? '결과물' : '키트 파일' }}</span>
               <span class="fic sm" :class="kindOf(c.path)">{{ kindLabel[kindOf(c.path)] }}</span>
               <span class="cn"><b>{{ baseName(c.path) }}</b><small>{{ dirName(c.path) || '/' }}</small></span>
               <span v-if="!c.binary" class="pm"><i class="a">+{{ c.add }}</i> <i class="d">−{{ c.del }}</i></span>

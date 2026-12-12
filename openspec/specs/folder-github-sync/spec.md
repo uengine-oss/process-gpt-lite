@@ -61,12 +61,13 @@ TBD - created by archiving change folder-github-source. Update Purpose after arc
 - **THEN** 멈춘 받기는 쉬는 상태이고, 등록 확인은 확인할 것(수 · 경로)을 보인다
 
 ### Requirement: 「GitHub 에서 받기」는 앞으로 감기만 하고, 두 쪽이 다 바뀌었으면 받지 않고 말한다
-시스템은 편집자 이상이 「GitHub 에서 받기」를 누르면 등록한 사람의 연결로 GitHub 브랜치의 끝을 확인하고 다음과 같이 해야 한다(SHALL).
+시스템은 편집자 이상이 「GitHub 에서 받기」를 누르면(지식에서 온 스킬 항목은 지식일 때처럼 편집자 이상이 받는다. 처음부터 스킬인 항목에서는 그 스킬의 반영 권한이 있는 사람 — 작성자 · 그 스킬을 쓰는 에이전트의 담당자 — 만 받을 수 있고, 다른 사람은 403이다 — 스펙 `knowledge-types`) 등록한 사람의 연결로 GitHub 브랜치의 끝을 확인하고 다음과 같이 해야 한다(SHALL).
 - 폴더가 받은 끝과 같으면 받지 않고 「이미 GitHub 의 최신 판이에요」.
 - 폴더 `main` 이 받은 끝 그대로(이 폴더에서 바뀐 것 없음)면 요청 밖에서 새 커밋들을 받아(이번에는 얕게 자르지 않음) `main` 을 앞으로 감는다(`merge --ff-only`, 같은 커밋 번호). 화면은 「GitHub 에서 새 커밋을 받고 있어요」 뒤 끝나면 새 커밋과 파일을 보여 준다.
 - 이 폴더에도 커밋이 있으면(파일 올리기 · 변형 반영 · 에이전트 · 저장 안 된 편집) 아무것도 받지 않고 `409` 「GitHub 과 이 폴더가 따로 바뀌었어요 — …」라고 한다. 두 쪽을 합치는 것(변형으로 병합)은 다음 단계다.
 - GitHub 의 이력이 다시 쓰였으면(받은 끝이 새 끝의 조상이 아님) 받지 않고 그렇게 말한다(`gh_rewritten`).
 - 받기 · 올리기는 한 폴더에 하나씩이다(`409 gh_busy`). 휴지통의 폴더는 받지 않는다.
+- 스킬 유형의 항목에서 받아 `main` 이 바뀌면 반영 뒤와 같은 후속 처리를 한다. 실행이 읽는 그 스킬의 사본을 `main` 에 맞추고, 열린 「내 fork」에 `main` 을 합친다(스펙 `knowledge-types`).
 
 #### Scenario: F-GS-03 연결 없는 편집자의 받기
 - **WHEN** GitHub 연결이 없는 편집자가 「GitHub 에서 받기」를 누른다
@@ -82,6 +83,11 @@ TBD - created by archiving change folder-github-source. Update Purpose after arc
 #### Scenario: GS-I-03 · GS-I-05 · GS-I-11 받기 (서버 단위)
 - **WHEN** 새 커밋을 받고, 폴더가 바뀐 뒤 받고, 받는 중에 또 누르고, GitHub 이력을 다시 쓴 뒤 받는다
 - **THEN** 각각 앞으로 감기(같은 번호) · `409 gh_diverged` · `409 gh_busy` · `gh_rewritten` 이고, 두 번째부터는 폴더가 바뀌지 않는다
+
+#### Scenario: KT-I-15 첫 내용에서 스킬이 된 동기화 항목의 받기는 지식일 때처럼
+- **GIVEN** 「새 지식」의 GitHub 주소로 「GitHub 와 동기화」해 첫 내용에서 스킬이 된 항목이 있고, 작성자는 윤가람, 편집자 구성원은 정하윤이다
+- **WHEN** GitHub에 새 커밋이 생긴 뒤 정하윤이 「GitHub 에서 받기」를 누른다
+- **THEN** 앞으로 감기로 받고, 윤가람의 실행이 읽는 비공개 사본도 새 커밋의 내용이 된다
 
 ### Requirement: 「GitHub 로 올리기」는 등록한 소유자만, 확인 창을 본 뒤에, 강제 없이 등록한 브랜치로 올린다
 시스템은 폴더를 등록한 소유자에게만 「GitHub 로 올리기」를 보여 주고 허락해야 한다(SHALL). 다른 사람은 `403`(편집자 `gh_owner_only`, 등록하지 않은 소유자 `gh_not_registrant` 와 「내 GitHub 연결로 바꾸기」)이다. 누르면 아무것도 올리지 않고 먼저 확인 창(`POST …/github/push/preview`)을 연다.

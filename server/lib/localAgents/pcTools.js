@@ -163,7 +163,12 @@ export async function sweepAll() {
 let sweeper = null
 export function startSweeper(forEachTenant, { everyMs = 10 * 60_000 } = {}) {
   if (sweeper) return
-  const run = () => forEachTenant(() => sweepAll(), 'pc-tools sweep').catch((e) => console.warn('[pc-tools] sweep', e.message))
+  // (the same ten minutes, per company: a new item's type left for later, a skill's run copy to make again, members' copies to take away —
+  // folders/knowledgeType.js sweep, openspec/changes/knowledge-types)
+  const run = () => Promise.all([
+    forEachTenant(() => sweepAll(), 'pc-tools sweep').catch((e) => console.warn('[pc-tools] sweep', e.message)),
+    forEachTenant(async () => (await import('../folders/knowledgeType.js')).sweep(), 'knowledge-types sweep').catch((e) => console.warn('[knowledge-types] sweep', e.message)),
+  ])
   sweeper = setInterval(run, everyMs)
   sweeper.unref?.()
   run()
@@ -315,7 +320,7 @@ async function proposeFolderNow(ctx, body) {
   if (!UUID.test(String(body.pickId || ''))) throw err(400, 'pickId', 'bad_pick')
   const preview = previewOf(body.preview)
   if (!preview.files || preview.warnings.includes('empty')) throw err(400, L('올릴 파일이 없어요.', 'There is nothing to upload.'), 'empty')
-  for (const w of ['too_big', 'too_many']) if (preview.warnings.includes(w)) throw err(413, L('챔피언 폴더 한도(200 MB · 2만 개)를 넘어요.', 'It is over the folder limits (200 MB, 20,000 files).'), w)
+  for (const w of ['too_big', 'too_many']) if (preview.warnings.includes(w)) throw err(413, L('내 PC 폴더 올리기 한도(200 MB · 2만 개)를 넘어요.', 'It is over the limits of uploading a folder from a PC (200 MB, 20,000 files).'), w)
   const label = clean(body.label, 120)
   const name = clean(body.name || label, 80)
   if (!name) throw err(400, L('폴더 이름이 없어요.', 'The folder has no name.'), 'bad_name')
@@ -381,7 +386,17 @@ async function viewOf(user, row) {
     confirm: row.state === 'pending' ? confirmFor(String(user.id), row, options) : null,
   }
 }
-export async function view(user, id) { return viewOf(user, await current(await own(user, id))) }
+// (a folder that went up while its first content was still to be judged: the card asks again what the item is now — the type is decided
+// after the upload, by the index, so the stored 'pending' would never turn into 「스킬 「…」으로 정했어요」)
+export async function view(user, id) {
+  const out = await viewOf(user, await current(await own(user, id)))
+  if (out.kind === 'folder' && out.state === 'done' && out.result?.type === 'pending' && out.result?.folderId) {
+    const S = await import('../folders/service.js')
+    const f = await S.folderById(out.result.folderId).catch(() => null)
+    if (f) out.result = { ...out.result, ...typeNow(f) }
+  }
+  return out
+}
 
 async function setState(row, from, patch) {
   const sets = Object.keys(patch).map((k, i) => `${k}=$${i + 3}`).join(', ')
@@ -444,8 +459,12 @@ export async function register(user, id, { scope = 'mine', confirm, companyOk = 
   return viewOf(user, done || row)
 }
 
-// POST /api/pc-proposals/:id/upload {confirm, name} — 「올리기」
-export async function upload(user, id, { confirm, name = null } = {}) {
+// POST /api/pc-proposals/:id/upload {confirm, name, type} — 「올리기」
+// type (openspec/changes/knowledge-types): what the card's preview showed and the person kept or chose — knowledge · kit (a work kit from the
+// start) · skill · auto (decided when the folder's first content comes in — folders/knowledgeType.js applyFirst)
+export async function upload(user, id, { confirm, name = null, type = null } = {}) {
+  const kind = type == null || type === '' ? null : String(type)
+  if (kind && !['knowledge', 'kit', 'skill', 'auto'].includes(kind)) throw err(400, L('유형은 지식 · 스킬 · 업무 키트 가운데 하나예요.', 'The type is one of knowledge, skill and work kit.'), 'bad_type')
   let row = await current(await own(user, id))
   if (row.kind !== 'folder') throw err(400, L('폴더 제안이 아니에요.', 'This is not a folder proposal.'))
   open(row)
@@ -459,7 +478,7 @@ export async function upload(user, id, { confirm, name = null } = {}) {
   if (!row) throw err(409, L('이미 처리하는 중이거나 끝난 제안이에요.', 'This proposal is already being done or closed.'), 'already')
   const S = await import('../folders/service.js')
   let folder
-  try { folder = await S.createFolder(user, { name: want, champion: true }) } catch (e) {
+  try { folder = await S.createFolder(user, { name: want, champion: true, type: kind, typeVia: 'chat' }) } catch (e) {
     // (the card keeps a code — the reason, which may name the server's paths, goes to the log)
     console.warn(`[pc-tools] upload ${row.id.slice(0, 8)}: ${e.message}`)
     await setState(row, ['working'], { state: 'pending', error: 'create_failed' })
@@ -478,12 +497,16 @@ export async function upload(user, id, { confirm, name = null } = {}) {
   return viewOf(user, (await q('select * from pro_pc_proposals where id=$1', [row.id]))[0])
 }
 
+// what the item is now, for the card's 「폴더를 올렸어요 · 업무 키트로 올렸어요」 (openspec/changes/knowledge-types): type — kit · skill (its
+// name) · knowledge · pending (its first content is still to be judged — the item's screen says 「내용을 보고 유형을 정하는 중…」)
+const typeNow = (f) => (f.kind === 'skill' ? { type: 'skill', skill: f.settings?.skill_name || null } : f.settings?.template ? { type: 'kit' }
+  : ['pending', 'running'].includes(f.settings?.type_auto?.state) ? { type: 'pending' } : { type: 'knowledge' })
 // the app's answer (tools:uploaded {proposalId, ok, why, pushed}) — or the PC gone before it answered
 async function settleUpload(row, { ok, why = null, pushed = null }) {
   const S = await import('../folders/service.js')
   const folder = row.result?.folderId ? await S.folderById(row.result.folderId).catch(() => null) : null
   if (ok && folder) {
-    const done = await setState(row, ['working'], { state: 'done', result: { ...row.result, slug: folder.slug, name: folder.name, ...(pushed ? { pushed: { files: int(pushed.files), bytes: int(pushed.bytes) } } : {}) } })
+    const done = await setState(row, ['working'], { state: 'done', result: { ...row.result, slug: folder.slug, name: folder.name, ...(pushed ? { pushed: { files: int(pushed.files), bytes: int(pushed.bytes) } } : {}), ...typeNow(folder) } })
     emit(String(row.user_id), 'folders', { slug: folder.slug })
     return done || row
   }

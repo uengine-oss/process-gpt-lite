@@ -238,11 +238,11 @@ export async function folderCopyOf(user, card, i, name) {
   for (const t of tries) {
     try {
       const { folder, role } = await S.access(t.slug, user)
-      if (folder.kind === 'skill') continue
+      if (folder.kind === 'skill' && !S.fromKnowledge(folder)) continue
       const p = S.safeRel(t.path)
       const sha = await S.blobAt(folder, folder.default_branch, p)
       if (!sha) continue
-      return { folder, role, path: p, sha, editable: folder.kind === 'managed' && S.RANK[role] >= S.RANK.editor && S.OFFICE_EDIT.has(P.extOf(p)) }
+      return { folder, role, path: p, sha, editable: S.writesAsKnowledge(folder) && S.RANK[role] >= S.RANK.editor && S.OFFICE_EDIT.has(P.extOf(p)) }
     } catch { /* no access, not there: the next, else the mail's own copy */ }
   }
   return null

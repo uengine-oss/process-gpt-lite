@@ -131,9 +131,9 @@ function onAppPort(url, { server = '', appOrigins = [] } = {}) {
 const couldBeLocal = (host, ctx = {}) => { const h = bare(host); return !!h && (!h.includes('.') || NET_SUFFIX.test(h) || underAppSite(h, ctx)) }
 
 // The web app's own screens: the first part of each path its router has (src/main.js routes — test/policy.test.js checks this list
-// against that file). Its sign-in's return page (/auth/…) is not one a link opens.
+// against that file; 's' is a file's share link, /s/<token>). Its sign-in's return page (/auth/…) is not one a link opens.
 const APP_SCREENS = ['', 'login', 'welcome', 'chat', 'routines', 'projects', 'settings', 'workroom', 'folders', 'mining', 'improve', 'process-map',
-  'strategy', 'agentic', 'backoffice', 'team-activity', 'context']
+  'strategy', 'agentic', 'backoffice', 'team-activity', 'context', 's']
 const NOT_FROM_LINKS = ['auth']
 // Which window a page of the app's own window opens a new window's address in (main.js setWindowOpenHandler):
 //   'main'     — a screen of the web app itself (the server's address under its path, on one of APP_SCREENS — a link in the chat to a
