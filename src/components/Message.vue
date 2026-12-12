@@ -37,6 +37,9 @@ import PersonAvatar from './PersonAvatar.vue'
 // 폴더에 정리 (server lib/folders/filing.js): a file card's — offered in its menu, a dot on the card while a suggestion waits
 import { useFiling } from './folders/useFiling.js'
 import FileCardMenu from './FileCardMenu.vue'
+// 파일 여러 개 고르기(change file-multi-select): while files are picked, the card presses to pick, holds to the picked files' menu
+import PickMark from './PickMark.vue'
+import { pressFile, holdFile, moreFile, isPicked, pressedAttr } from '../fileSelect.js'
 import HoldHint from './HoldHint.vue'
 import ImproveCard from './improve/ImproveCard.vue'
 import ReferChips from './context/ReferChips.vue'
@@ -566,20 +569,21 @@ onMounted(async () => {
     <div v-else-if="msg.kind === 'file'" class="filecol" :class="media ? `m-${media}` : ''">
       <div ref="fileRow" class="filerow" :draggable="draggable" data-test="file-card" :data-file="c.name" :data-filing="filing?.pending ? 'suggested' : filing?.filed ? 'filed' : null" @dragstart="dragCard">
         <!-- pressed: opens the file; held · right-clicked: its menu (data-hold-tap — components/holdMenu.js) -->
-        <button v-hold="onFileHold" data-hold-tap class="file press" @click="openFile">
+        <button v-hold="holdFile(msg, onFileHold)" data-hold-tap class="file press" data-pick-host :data-picked="isPicked(msg.id) ? '' : null" :aria-pressed="pressedAttr(msg)" @click="pressFile(msg, $event, openFile)">
+          <PickMark :msg="msg" />
           <span class="fic" :class="fk">{{ kindLabel[fk] || 'FILE' }}</span>
           <span class="fmeta"><b :title="c.name"><span class="fhead">{{ cardName[0] }}</span><span v-if="cardName[1]" class="ftail">{{ cardName[1] }}</span></b><small><span v-if="c.review" class="reviewed" :class="{ warn: !c.review.ok }" :title="c.review.summary">{{ c.review.ok ? '검수됨' : '검수 확인 필요' }}</span><template v-if="c.shared">{{ c.shared.by }}님이 공유 · </template>{{ hint }}</small></span>
           <!-- a folder suggestion waits in the menu -->
           <span v-if="filing?.pending" class="fdot" data-test="filing-dot" role="img" aria-label="지식 정리 제안이 있어요" title="지식 정리 제안이 있어요" />
         </button>
-        <button class="mbtn press" data-test="file-more" aria-haspopup="dialog" :aria-label="`${c.name} 메뉴 열기`" title="파일 메뉴" @click="openFileMenu($event.currentTarget)"><Icon name="more" :size="16" /></button>
+        <button class="mbtn press" data-test="file-more" aria-haspopup="dialog" :aria-label="`${c.name} 메뉴 열기`" title="파일 메뉴" @click="moreFile(msg, $event, (m, e) => openFileMenu(e.currentTarget))"><Icon name="more" :size="16" /></button>
       </div>
       <!-- which browser task brought it back, and whether the person did it by hand on that task's screen (lib/browser.js fromTask) —
            a file that turns up late is otherwise a stranger (2026-12-01: 「이건 아마 다른 걸 거야」 of NotebookLM's own audio overview) -->
       <p v-if="c.fromTask?.title" class="ashared fromtask" data-testid="file-from-task">{{ c.fromTask.by === 'person' ? `「${c.fromTask.title}」 작업에서 받은 파일 · 직접 제어하며 받음` : `「${c.fromTask.title}」 작업에서 받은 파일` }}</p>
       <!-- a picture to look at, a sound or a video that plays right here (on the phone too) -->
       <!-- (held · right-clicked, the preview is the card too: its menu — never the phone's own callout on the picture) -->
-      <MediaPreview v-if="media && mediaUrl" v-hold="onFileHold" hold-tap :kind="media" :src="mediaUrl" :name="c.name" @open="openFile" @play="sawShare(c.shared?.shareId)" />
+      <MediaPreview v-if="media && mediaUrl" v-hold="holdFile(msg, onFileHold)" hold-tap :kind="media" :src="mediaUrl" :name="c.name" @open="pressFile(msg, null, openFile)" @play="sawShare(c.shared?.shareId)" />
       <small v-else-if="media && mediaErr" class="playerr">{{ mediaErr }}</small>
       <!-- 폴더에 정리 — what it did (the suggestion itself is in the card's menu): 「‘견적서’에 정리했어요 · 열기」 -->
       <p v-if="filing?.filed" class="ashared filed" data-test="filing-line"><Icon name="check" :size="12" />

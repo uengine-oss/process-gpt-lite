@@ -1,0 +1,18 @@
+{
+  "about": "파일 여러 개 고르기(스펙 openspec/specs/file-multi-select, change file-multi-select). abilities: 고른 파일 꼴마다 띠의 동작이 되는지 — share(팀원에게 공유) · download(내려받기) · project(새 프로젝트로 · 프로젝트로 보내기). 공유 가능 여부는 저장소 공개 주소나 작업 공간 경로가 있는 카드(stores/team.js shareable 과 같은 규칙). bars: 띠를 보는 화면 — 폭 · 높이 · 터치 · 테마와 띠의 줄 수(휴대폰 760px 이하는 두 줄, 넓으면 한 줄). 단위 시험 server/test/fileSend.test.js FMS-U-02 와 Playwright e2e/tests/feature/file-multi-select.spec.js F-FMS-05 가 이 목록을 그대로 돈다.",
+  "abilities": [
+    { "id": "storage-pdf", "content": { "name": "슬라이드_요약.pdf", "url": "http://x/storage/v1/object/public/files/a.pdf" }, "share": true, "download": true, "project": true, "why": "AI 가 만든 파일(저장소 공개 주소)" },
+    { "id": "workspace-md", "content": { "name": "원고.md", "path": "/workspace/원고.md" }, "share": true, "download": true, "project": true, "why": "작업 공간에만 있는 파일" },
+    { "id": "workroom-md", "content": { "name": "메모.md", "path": "/workspace/.bpmn/r1/메모.md" }, "share": true, "download": true, "project": true, "why": "작업 폴더의 파일" },
+    { "id": "project-file", "content": { "name": "점검표.md", "projectFile": { "slug": "p", "path": "설비점검/점검표.md" } }, "share": false, "download": true, "project": true, "why": "프로젝트 폴더의 파일 — 공유 창은 주소 · 작업 공간 카드만 받는다" },
+    { "id": "mail-attachment", "content": { "name": "첨부_견적.pdf", "private": { "key": "mail/t/u/x/0/y/attachment.pdf" } }, "share": false, "download": true, "project": false, "why": "메일 첨부(비공개) — 그 사람은 내려받지만 공유 · 프로젝트로는 안 간다" },
+    { "id": "filed", "content": { "name": "견적서.md", "filing": { "filed": { "slug": "quote", "name": "견적서" } } }, "share": false, "download": true, "project": true, "why": "지식에 정리된 카드(사본이 지식으로 감)" },
+    { "id": "nowhere", "content": { "name": "빈.md" }, "share": false, "download": false, "project": false, "why": "내용이 있는 곳이 없는 카드" }
+  ],
+  "bars": [
+    { "id": "phone-360", "w": 360, "h": 780, "touch": true, "theme": "light", "rows": 2, "why": "작은 휴대폰 — 네 동작의 글자가 잘리지 않는가" },
+    { "id": "phone-390", "w": 390, "h": 844, "touch": true, "theme": "light", "rows": 2, "why": "요청 녹화의 휴대폰" },
+    { "id": "phone-390-dark", "w": 390, "h": 844, "touch": true, "theme": "dark", "rows": 2, "why": "요청 녹화의 밤 테마" },
+    { "id": "desk-1280", "w": 1280, "h": 860, "touch": false, "theme": "light", "rows": 1, "why": "PC — 한 줄, 채팅 단 폭 안" }
+  ]
+}

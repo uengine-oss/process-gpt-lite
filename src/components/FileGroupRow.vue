@@ -11,6 +11,9 @@ import { computed, ref, markRaw } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
 import FileCardMenu from './FileCardMenu.vue'
+// 파일 여러 개 고르기(change file-multi-select): while files are picked, the row presses to pick, holds to the picked files' menu
+import PickMark from './PickMark.vue'
+import { pressFile, holdFile, moreFile, isPicked, pressedAttr } from '../fileSelect.js'
 import { useFiling } from './folders/useFiling.js'
 import { hold } from './holdMenu.js'
 import { closeHint, touchOnly } from '../holdHint.js'
@@ -47,12 +50,13 @@ const drag = (e) => startDrag(e, [cardItem(props.msg)])
   <div class="fgr">
     <div ref="rowEl" class="frow" :draggable="draggable" data-test="file-card" data-in-group :data-file="c.name" :data-filing="filing?.pending ? 'suggested' : filing?.filed ? 'filed' : null" @dragstart="drag">
       <!-- pressed: opens the file; held · right-clicked: its menu (data-hold-tap — components/holdMenu.js) -->
-      <button v-hold="onHold" data-hold-tap class="file press" :title="`${c.name} · ${does}`" @click="open">
+      <button v-hold="holdFile(msg, onHold)" data-hold-tap class="file press" data-pick-host :data-picked="isPicked(msg.id) ? '' : null" :aria-pressed="pressedAttr(msg)" :title="`${c.name} · ${does}`" @click="pressFile(msg, $event, open)">
+        <PickMark :msg="msg" />
         <span class="fic" :class="fk">{{ kindLabel[fk] || 'FILE' }}</span>
         <span class="fname"><b>{{ c.name }}</b><small v-if="hint != null" class="dir" data-test="file-dir">· <span v-if="hint" data-no-i18n>{{ hint }}</span><span v-else>맨 위</span></small><em v-if="c.edited">편집본</em><span v-if="c.review" class="reviewed" :class="{ warn: !c.review.ok }" data-test="file-review" :title="c.review.summary">{{ c.review.ok ? '검수됨' : '검수 확인 필요' }}</span></span>
         <span v-if="filing?.pending" class="fdot" data-test="filing-dot" role="img" aria-label="지식 정리 제안이 있어요" title="지식 정리 제안이 있어요" />
       </button>
-      <button class="mbtn press" data-test="file-more" aria-haspopup="dialog" :aria-label="`${c.name} 메뉴 열기`" title="파일 메뉴" @click="openMenu($event.currentTarget)"><Icon name="more" :size="15" /></button>
+      <button class="mbtn press" data-test="file-more" aria-haspopup="dialog" :aria-label="`${c.name} 메뉴 열기`" title="파일 메뉴" @click="moreFile(msg, $event, (m, e) => openMenu(e.currentTarget))"><Icon name="more" :size="15" /></button>
     </div>
     <p v-if="filing?.filed" class="filed" data-test="filing-line"><Icon name="check" :size="11" />
       <span data-test="filing-done">{{ filing.filed.already ? `이미 ‘${filing.filed.name}’에 있어요` : `‘${filing.filed.name}’에 정리했어요` }}</span>

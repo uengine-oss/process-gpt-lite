@@ -32,6 +32,8 @@ import { scheduleLoginRoutes } from './routes/scheduleLogins.js'
 import { answerRoutes } from './routes/answers.js'
 // 대화를 프로젝트로 옮기기(lib/conversationMove.js): GET · POST /conversations/:cid/move, …/move/undo, …/move/offer, …/place
 import { conversationMoveRoutes } from './routes/conversationMove.js'
+// 고른 파일을 프로젝트로(lib/fileSend.js — change file-multi-select)
+import { fileSendRoutes } from './routes/fileSend.js'
 import { roomTrashRoutes } from './routes/roomTrash.js'
 import { placeOf as movedPlaceOf } from './lib/conversationMove.js'
 import { searchMessages } from './lib/search.js'
@@ -771,6 +773,8 @@ app.use('/api', scheduleLoginRoutes(auth))
 // 답을 공유 · 대화를 프로젝트로(lib/answerShare.js · lib/chatProject.js): GET · POST /messages/:id/share/…, POST /messages/:id/project-offer, POST /project-offers/:id/make · decline
 app.use('/api', answerRoutes(auth))
 app.use('/api', conversationMoveRoutes(auth))
+// 고른 파일을 프로젝트로(lib/fileSend.js): POST /files/project-offer {ids, threadId}, GET /files/project-targets, POST /files/to-project {ids, project, membersOk}
+app.use('/api', fileSendRoutes(auth))
 // 프로젝트 · 대화 지우기 — 휴지통(lib/roomTrash.js): POST /threads/:id/trash · restore, DELETE /threads/:id, POST /conversations/:cid/trash · restore, DELETE /conversations/:cid, GET /trash
 app.use('/api', roomTrashRoutes(auth))
 app.delete('/api/threads/:id/rule', auth, async (req, res) => res.json(await removeRule(req.user.id, req.params.id)))
