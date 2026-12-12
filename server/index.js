@@ -738,7 +738,17 @@ app.post('/api/threads', auth, async (req, res) => {
   const text = String(req.body.text || '')
   const draft = projectDraftTitle(text)
   const [row] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning *`, [req.user.id, draft])
-  if (picks) row.folder = await TF.linkStart(req.user, row, picks).catch((e) => { console.warn('[folders] project start', e.message); return null })
+  if (picks) {
+    // (a refusal while laying it down — the work kit could not be laid down: no project after all, the room goes and the person is told)
+    try { row.folder = await TF.linkStart(req.user, row, picks) } catch (e) {
+      console.warn('[folders] project start', e.message)
+      if (e.status && e.status < 500) {
+        await q('delete from pro_threads where id=$1', [row.id]).catch(() => {})
+        return res.status(e.status).json({ error: e.message, ...(e.code ? { code: e.code } : {}) })
+      }
+      row.folder = null
+    }
+  }
   // (one item the old way: a skill · work kit read the new way, a knowledge worked in as before — TF.linkPicked)
   else if (folder) row.folder = await TF.linkPicked(req.user, row, folder).catch((e) => { console.warn('[folders] project link', e.message); return null })
   // no folder chosen: the project's own folder (folders/projectFolder.js — in no folder list, its people the project's)

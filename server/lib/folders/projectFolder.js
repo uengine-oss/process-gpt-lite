@@ -78,6 +78,12 @@ export async function createFor(user, thread) {
   if (!l) { await drop(f); return null }
   return f
 }
+// a project's own folder made for a project that is not made after all (its work kit could not be laid down — threadFolders.js linkStart):
+// its link, its row and its repository go
+export async function dropOwn(f, threadId) {
+  await q('delete from pro_thread_folders where thread_id=$1 and folder_id=$2', [threadId, f.id]).catch((e) => console.warn('[project folder] drop link', e.message))
+  await drop(f)
+}
 async function drop(f) {
   await q('delete from pro_folders where id=$1', [f.id]).catch((e) => console.warn('[project folder] drop', e.message))
   if (f.repo_path) await fs.rm(f.repo_path, { recursive: true, force: true }).catch(() => {})
@@ -221,16 +227,24 @@ export async function purgeFor(threadId) {
 // is not touched (a change to the kit is asked of the kit — the chat's way). What it came from is kept on the folder (settings.kit).
 const runSh = (script, args) => new Promise((ok, no) => execFile('sh', ['-c', script, 'sh', ...args], { maxBuffer: 64 << 20 }, (e, out) => (e ? no(e) : ok(out))))
 export async function seedFromKit(own, kit, user) {
-  const commit = await G.head(kit.repo_path, kit.default_branch)
+  const commit = await G.head(kit.repo_path, kit.default_branch).catch(() => null)
+  if (!commit || !/^[0-9a-f]{40}$/.test(String(commit).trim())) throw new Error(`the kit '${kit.slug}' has no main to lay down`)
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'pgl-kit-'))
   try {
-    await runSh('git -C "$1" archive --format=tar "$3" | tar -x -C "$2"', [kit.repo_path, tmp, commit])
-    await dropLinks(tmp)
+    // (the archive to a file first: a pipe would hide git's failure behind tar's exit)
+    const tar = path.join(tmp, '.kit.tar')
+    await runSh('git -C "$1" archive --format=tar -o "$2" "$3"', [kit.repo_path, tar, String(commit).trim()])
+    const out = path.join(tmp, 'kit')
+    await fs.mkdir(out)
+    await runSh('tar -x -f "$1" -C "$2"', [tar, out])
+    await fs.rm(tar, { force: true })
+    await dropLinks(out)
     // (the server's own .gitattributes is the project folder's already)
-    await fs.rm(path.join(tmp, '.gitattributes'), { force: true }).catch(() => {})
-    await fs.cp(tmp, own.repo_path, { recursive: true })
+    await fs.rm(path.join(out, '.gitattributes'), { force: true }).catch(() => {})
+    await fs.cp(out, own.repo_path, { recursive: true })
   } finally { fs.rm(tmp, { recursive: true, force: true }).catch(() => {}) }
   await G.commitAll(own.repo_path, L(`업무 키트 '${kit.name}' 를 바탕으로 시작`, `Start from the work kit '${kit.name}'`), { name: user.name, email: user.email })
+  const commitStr = String(commit).trim()
   // (the kit's reference slots too — each read as its reader may; one this person may not add is left out and said in the log)
   const REFS = await import('./refs.js')
   for (const r of await REFS.rowsOf(kit.id).catch(() => [])) {
@@ -239,7 +253,7 @@ export async function seedFromKit(own, kit, user) {
   }
   const TPL = await import('./templates.js')
   const info = await TPL.infoOf(kit).catch(() => null)
-  const row = await S.patchFolder(own, { set: { kit: { folder_id: String(kit.id), slug: kit.slug, name: kit.name, commit, outputs: TPL.outputsOf(info?.outputs), at: new Date().toISOString() } } })
+  const row = await S.patchFolder(own, { set: { kit: { folder_id: String(kit.id), slug: kit.slug, name: kit.name, commit: commitStr, outputs: TPL.outputsOf(info?.outputs), at: new Date().toISOString() } } })
   const { reindex } = await import('./indexer.js')
   reindex(row).catch((e) => console.warn('[project folder] kit index', e.message))
   return row

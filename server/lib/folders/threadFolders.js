@@ -189,7 +189,14 @@ export async function linkStart(user, thread, { kit = null, refs = [] } = {}) {
   if (await trashedProjectLink(thread.id)) throw trashedRefusal()
   const own = await PF.createFor(user, thread)
   if (!own) return folderPayload(thread.id, user)
-  if (kit) await PF.seedFromKit(own, kit, user).catch((e) => console.warn('[folders] project kit', e.message))
+  // (a work kit that cannot be laid down makes no project: its own folder goes, and the caller takes the room away — index.js)
+  if (kit) {
+    try { await PF.seedFromKit(own, kit, user) } catch (e) {
+      console.warn('[folders] project kit', e.message)
+      await PF.dropOwn(own, thread.id).catch(() => {})
+      throw Object.assign(err(409, L('업무 키트를 프로젝트에 깔지 못했어요. 잠시 뒤 다시 해 주세요.', "The work kit couldn't be laid down in the project. Please try again in a moment.")), { code: 'kit_seed' })
+    }
+  }
   const REFS = await import('./refs.js')
   const cur = await S.folderById(own.id)
   for (const f of refs) {
@@ -254,7 +261,7 @@ async function sourceNote(folder, user) {
   const knows = mine.filter((x) => !x.locked && x.type !== 'skill')
   if (!kit && !list.length) return ''
   const out = []
-  if (kit) out.push(L(`이 프로젝트의 바탕은 업무 키트 '${kit.name}' 이에요 — 작업 폴더에 깔린 CLAUDE.md · .claude/agents · .claude/skills · TEMPLATE.md 가 이 프로젝트의 일하는 방식이에요. 그대로 따라 일하고, 결과물은 '${kit.outputs || '산출물'}/' 아래에 두세요.`,
+  if (kit) out.push(L(`이 프로젝트의 바탕은 업무 키트 '${kit.name}' 이에요 — 프로젝트 지식에 깔린 CLAUDE.md · .claude/agents · .claude/skills · TEMPLATE.md 가 이 프로젝트의 일하는 방식이에요. 그대로 따라 일하고, 결과물은 '${kit.outputs || '산출물'}/' 아래에 두세요.`,
     `This project is built on the work kit '${kit.name}' — the CLAUDE.md, .claude/agents, .claude/skills and TEMPLATE.md laid down in the working folder are how it works. Work that way, and put outputs under '${kit.outputs || '산출물'}/'.`))
   if (skills.length) out.push(L(`[이 프로젝트가 고른 스킬] 일에 맞으면 먼저 그 SKILL.md 를 읽고(folder_read) 절차대로 하세요(같은 자리의 파일도 참고). 고르지 않은 스킬도 지금처럼 쓸 수 있어요:\n${skills.map((x) => `- '${x.label}': ${x.description || '스킬'} — SKILL.md: folder '${folder.slug}' 의 '${x.slot}/SKILL.md'`).join('\n')}`,
     `[Skills this project picked] When the work fits one, read its SKILL.md first (folder_read) and follow it (see the files beside it too). Skills not picked stay usable as ever:\n${skills.map((x) => `- '${x.label}': ${x.description || 'skill'} — SKILL.md: folder '${folder.slug}', '${x.slot}/SKILL.md'`).join('\n')}`))

@@ -328,6 +328,18 @@ test('PSP-I-05 업무 키트 하나 + 지식 · 스킬 여럿 — 키트는 바�
   assert.match(await withLang('en', () => TF.prepareProjectWork({ user: kim, thread: k.t }).then(async (x) => { rooms.push(x.conv); await TF.finishProjectWork(x, { stopped: true, untouched: true }); return x.note })), /built on the work kit/)
 })
 
+test('PSP-I-05 업무 키트를 깔지 못하면 프로젝트를 만들지 않는다 — 프로젝트 지식 · 연결이 남지 않는다', { skip: !db }, async () => {
+  const t = await project(kim, '깔지 못한 키트')
+  // (the kit's repository cannot be read at that moment)
+  const broken = { ...(await S.folderById(kit.id)), repo_path: path.join(ROOT, 'gone') }
+  const e = await ko(() => TF.linkStart(kim, t, { kit: broken, refs: [] }).catch((x) => x))
+  assert.equal(e.status, 409)
+  assert.equal(e.code, 'kit_seed')
+  assert.equal(e.message, '업무 키트를 프로젝트에 깔지 못했어요. 잠시 뒤 다시 해 주세요.')
+  assert.equal(await linkRow(t), null, '연결이 남지 않는다')
+  assert.equal((await q(`select count(*)::int n from pro_folders where tenant_id=$1 and settings->>'project'=$2`, [TENANT, String(t.id)]))[0].n, 0, '프로젝트 지식이 남지 않는다')
+})
+
 test('PSP-I-06 그 스킬 자체를 고쳐 달라고 할 때만 — 그 사람의 변형과 반영 요청, 스킬 main · 프로젝트 지식은 그대로', { skip: !db }, async () => {
   const W = await import('../lib/folders/work.js')
   const SF = await import('../lib/folders/skillForks.js')
