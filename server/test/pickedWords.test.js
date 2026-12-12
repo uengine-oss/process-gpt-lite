@@ -7,6 +7,9 @@
 //   MSM-I-02 카드: 글 · 파일 묶음 → 「가져갈 글」 · 모델이 읽는 글(대화 줄 대신) · 이름은 사람의 첫 글 · 같은 묶음은 같은 카드
 //   MSM-I-03 만들기: 프로젝트 방에 「고른 맥락」 문서(대화 차례, 파일 자리) → 파일 사본 · 원칙에 출처 고정 · 카드에 「글 N개」 · 이어받아도 한 번
 //   MSM-I-04 프로젝트로 보내기: 칩 「채팅에서 글 2개 · 파일 1개를 가져왔어요」 · 문서 + 사본 · 다시 보내면 「이미 있어요」 · 글만 · 비공개 글은 뺌
+//   MSM-U-03 프로젝트 이름 다듬기(한 줄 · 40자)
+//   MSM-I-05 고른 것으로 만든 프로젝트의 이름은 그 방의 첫 말로(모델 대역) — 뜻이 없는 말은 두고 3번까지, 주인이 고친 이름 · 카드에 적은 이름은 덮지 않음
+//   MSM-I-06 프로젝트 이름은 주인만 고친다 — 함께하는 사람 403 · 남 404 · 빈 이름 400 · 채팅 404
 // Run: NODE_PATH=<word-extractor> node --test test/pickedWords.test.js
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -322,4 +325,82 @@ test('MSM-I-04 프로젝트로 보내기: 칩 · 문서 + 사본 · 다시 보�
   assert.equal(priv.words, 0)
   assert.deepEqual(priv.skipped.map((s) => s.why), ['private'])
   assert.equal((await filesIn(p3.id)).length, 0)
+})
+
+// ---------- 프로젝트 이름(PO 피드백 2026-12-12): 그 방의 첫 말로 다시 짓기 · 주인이 고치기 ----------
+const PTL = await import('../lib/projectTitle.js')
+
+test('MSM-U-03 이름 다듬기: 한 줄 · 제어 문자 · 40자 · 이모지를 자르지 않음', () => {
+  assert.equal(PTL.cleanTitle('  가나정밀\n시제품   준비  '), '가나정밀 시제품 준비')
+  assert.equal(PTL.cleanTitle('\u0000\u0007'), '')
+  assert.equal([...PTL.cleanTitle('가'.repeat(50))].length, 40)
+  assert.equal(PTL.cleanTitle('🙂'.repeat(45)), '🙂'.repeat(40))
+})
+
+test('MSM-I-05 고른 것으로 만든 프로젝트는 그 방의 첫 말로 이름을 다시 짓는다 — 뜻이 없는 말은 두고, 고친 이름은 덮지 않는다', { skip: noDb }, async () => {
+  const GARAM = await person('윤가람', 'owner5')
+  const chat = await thread(GARAM, 'chat', '채팅')
+  const q1 = await row(chat, 'user', 'text', { text: '가나정밀 미팅 자료 정리해 줘' })
+  const a1 = await row(chat, 'agent', 'text', { text: '미팅 자료를 정리했어요. 견적은 화요일까지예요.' })
+  const make = async (ids, body = {}) => {
+    const { offer } = await FS.offerFiles(GARAM, { ids, threadId: chat.id }, deps)
+    return (await CP.make(GARAM, offer.id, body, { publish, milestones: false })).project
+  }
+  // the card's name left as it was: provisional, waiting for the room's first words
+  const p1 = await make([q1, a1])
+  const [t1] = await q('select * from pro_threads where id=$1', [p1.id])
+  assert.equal(t1.title, '가나정밀 미팅 자료 정리해 줘', '임시 이름은 카드의 이름')
+  const [chip] = await q(`select content from pro_messages where thread_id=$1 and kind='chip' and content ? 'titleAuto'`, [p1.id])
+  assert.equal(chip.content.titleAuto.state, 'waiting')
+  assert.ok(chip.content.titleAuto.picked.some((x) => x.includes('가나정밀 미팅 자료 정리해 줘')))
+  // a greeting: the model finds no intent — the name stays, the next words are read
+  let asked = []
+  const call = (title) => async (sys, user) => { asked.push({ sys, user }); return { title } }
+  assert.equal(await PTL.fromFirstWords({ user: GARAM, thread: t1, text: '안녕하세요' }, { call: call('') }), null)
+  assert.equal((await q('select title from pro_threads where id=$1', [p1.id]))[0].title, t1.title)
+  assert.match(asked[0].user, /처음 한 말: 안녕하세요/)
+  assert.match(asked[0].user, /고른 것\(자료일 뿐\)/)
+  // the words that say what it is for: the model's name
+  const got = await PTL.fromFirstWords({ user: GARAM, thread: t1, text: '다음 주 시제품 공개 전까지 일정 위험을 줄일 계획을 세우자' }, { call: call('가나정밀 시제품 공개 준비') })
+  assert.equal(got, '가나정밀 시제품 공개 준비')
+  assert.equal((await q('select title from pro_threads where id=$1', [p1.id]))[0].title, '가나정밀 시제품 공개 준비')
+  const [done] = await q(`select content from pro_messages where thread_id=$1 and kind='chip' and content ? 'titleAuto'`, [p1.id])
+  assert.equal(done.content.titleAuto.state, 'done')
+  // once named, later words do nothing (the model is not asked)
+  asked = []
+  assert.equal(await PTL.fromFirstWords({ user: GARAM, thread: { ...t1, title: '가나정밀 시제품 공개 준비' }, text: '견적도 다시 보자' }, { call: call('견적') }), null)
+  assert.equal(asked.length, 0)
+  // three greetings: the provisional name is kept for good
+  const p2 = await make([a1])
+  const [t2] = await q('select * from pro_threads where id=$1', [p2.id])
+  for (let i = 0; i < 3; i++) await PTL.fromFirstWords({ user: GARAM, thread: t2, text: '네' }, { call: call('') })
+  const [kept] = await q(`select content from pro_messages where thread_id=$1 and kind='chip' and content ? 'titleAuto'`, [p2.id])
+  assert.equal(kept.content.titleAuto.state, 'kept')
+  // renamed by its owner while waiting: the owner's name stays
+  const p3 = await make([q1])
+  const [t3] = await q('select * from pro_threads where id=$1', [p3.id])
+  await PTL.rename(GARAM, p3.id, '내가 정한 이름')
+  assert.equal(await PTL.fromFirstWords({ user: GARAM, thread: t3, text: '시제품 일정 계획' }, { call: call('모델 이름') }), null)
+  assert.equal((await q('select title from pro_threads where id=$1', [p3.id]))[0].title, '내가 정한 이름')
+  // the name written on the card by the person: no waiting at all
+  const { offer } = await FS.offerFiles(GARAM, { ids: [q1, a1], threadId: chat.id }, deps)
+  const p4 = (await CP.make(GARAM, offer.id, { title: '가나정밀 시제품' }, { publish, milestones: false })).project
+  assert.equal((await q(`select count(*)::int n from pro_messages where thread_id=$1 and content ? 'titleAuto'`, [p4.id]))[0].n, 0)
+})
+
+test('MSM-I-06 프로젝트 이름은 주인만 고친다 — 함께하는 사람 403 · 남 404 · 빈 이름 400 · 작업본 이름도 함께', { skip: noDb }, async () => {
+  const GARAM = await person('윤가람', 'owner6')
+  const HAYUN = await person('정하윤', 'member6')
+  const TAEO = await person('문태오', 'other6')
+  const prj = await thread(GARAM, 'project', '강의 기획')
+  await q(`insert into pro_project_members (thread_id, user_id, state, invited_by, tenant_id) values ($1,$2,'accepted',$3,$4)`, [prj.id, HAYUN.id, GARAM.id, T])
+  const r = await PTL.rename(GARAM, prj.id, '  가나정밀 강의 기획\n')
+  assert.equal(r.thread.title, '가나정밀 강의 기획')
+  await assert.rejects(PTL.rename(HAYUN, prj.id, '정하윤의 이름'), (e) => e.status === 403 && e.code === 'not_owner')
+  await assert.rejects(PTL.rename(TAEO, prj.id, '문태오의 이름'), (e) => e.status === 404)
+  await assert.rejects(PTL.rename(GARAM, prj.id, '   '), (e) => e.status === 400)
+  await assert.rejects(PTL.rename(GARAM, crypto.randomUUID(), '없음'), (e) => e.status === 404)
+  const chatT = await thread(GARAM, 'chat', '채팅')
+  await assert.rejects(PTL.rename(GARAM, chatT.id, '채팅 이름'), (e) => e.status === 404, '채팅은 프로젝트가 아니다')
+  assert.equal((await q('select title from pro_threads where id=$1', [prj.id]))[0].title, '가나정밀 강의 기획')
 })

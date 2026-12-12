@@ -34,6 +34,8 @@ import { answerRoutes } from './routes/answers.js'
 import { conversationMoveRoutes } from './routes/conversationMove.js'
 // 고른 파일을 프로젝트로(lib/fileSend.js — change file-multi-select)
 import { fileSendRoutes } from './routes/fileSend.js'
+// 프로젝트 이름(change multi-select-messages): 주인이 고치기 · 고른 것으로 만든 프로젝트는 그 방의 첫 말로 다시 짓기
+import * as PTL from './lib/projectTitle.js'
 import { roomTrashRoutes } from './routes/roomTrash.js'
 import { placeOf as movedPlaceOf } from './lib/conversationMove.js'
 import { searchMessages } from './lib/search.js'
@@ -781,6 +783,13 @@ app.use('/api', answerRoutes(auth))
 app.use('/api', conversationMoveRoutes(auth))
 // 고른 파일을 프로젝트로(lib/fileSend.js): POST /files/project-offer {ids, threadId}, GET /files/project-targets, POST /files/to-project {ids, project, membersOk}
 app.use('/api', fileSendRoutes(auth))
+// 프로젝트 이름 바꾸기(lib/projectTitle.js): PATCH /threads/:id {title} — 그 프로젝트의 주인만(함께하는 사람은 403)
+app.patch('/api/threads/:id', auth, async (req, res) => {
+  try { res.json(await PTL.rename(req.user, req.params.id, req.body?.title)) } catch (e) {
+    if (!e.status) console.warn('[project-title] rename', e.message)
+    res.status(e.status || 500).json({ error: e.status ? e.message : L('처리하지 못했어요.', "I couldn't do that."), ...(e.code ? { code: e.code } : {}) })
+  }
+})
 // 프로젝트 · 대화 지우기 — 휴지통(lib/roomTrash.js): POST /threads/:id/trash · restore, DELETE /threads/:id, POST /conversations/:cid/trash · restore, DELETE /conversations/:cid, GET /trash
 app.use('/api', roomTrashRoutes(auth))
 app.delete('/api/threads/:id/rule', auth, async (req, res) => res.json(await removeRule(req.user.id, req.params.id)))
@@ -897,6 +906,8 @@ async function postMessage(req, res, t, clientId) {
   try {
     // (answers: the agent question card the message was sent from — its reply buttons; the server checks that card itself: lib/hitlResume.js)
     const answers = typeof req.body?.answers === 'string' && /^[0-9a-f-]{36}$/i.test(req.body.answers) ? req.body.answers : null
+    // (a project made from picked things names itself from the first words said in it — beside the turn, never waited for: lib/projectTitle.js)
+    if (t.kind === 'project' && String(req.body?.text || '').trim()) PTL.fromFirstWords({ user: req.user, thread: t, text: String(req.body.text) }).catch((e) => console.warn('[project-title] first words', e.message))
     const final = await runTurn({ user: req.user, session: req.session, threadId: t.id, text: req.body.text, context: req.body.context, files: pageFiles(req.user.id, req.body.files), conversation: req.body.conversation, fresh: !!req.body.fresh, openDoc: req.body.openDoc, noPc: req.body?.noPc === true, refs: Array.isArray(req.body.refs) ? req.body.refs.slice(0, 10) : undefined, clientId, answers, onDelta: (d) => send('delta', { d }),
       // the draft answer turned out to be an interim text (a tool call followed it): the page clears the draft (lib/turnPlan.js)
       onRetract: () => send('retract', {}) })

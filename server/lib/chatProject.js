@@ -690,6 +690,15 @@ export async function make(user, id, body = {}, deps = {}) {
     await addMessage(user.id, row.thread_id, 'agent', 'chip', { icon: 'folder', text: fromMail || fileIds.length || wordIds.length ? L(`프로젝트를 만들었어요 · ${projectName}`, `Made a project · ${projectName}`) : L(`프로젝트로 옮겼어요 · ${projectName}`, `Moved to a project · ${projectName}`), project: { id: project.id, title: projectName },
       ...(c.context ? { context: c.context } : {}), ...(c.conv ? { conv: c.conv } : {}) }).catch((e) => console.warn('[chat-project] chat chip', e.message))
   }
+  // (a project made from picked things — PO 2026-12-12 「프로젝트 의도를 준적이 없어서 … 이어지는 멘트를 기반으로 제목으로 작성」: its name is provisional
+  // until the first words said in it (lib/projectTitle.js fromFirstWords) — unless the person wrote the name on the card themselves)
+  // (kept on the project room's 「채팅에서 이어 온 프로젝트예요」 chip — what the room's first words are read against, found by the room)
+  const named = (cc.confirmed || said).title !== confirmed(c, {}).title
+  if (c.via === 'files' && !named) {
+    const picked = [...(Array.isArray(c.source?.words) ? c.source.words.map((w) => `${w.by || ''}: ${w.line || ''}`) : []), ...(Array.isArray(c.source?.files) ? c.source.files.map((f) => `📎 ${f.name || ''}`) : [])].slice(0, 20)
+    await q(`update pro_messages set content = content || jsonb_build_object('titleAuto', $2::jsonb) where thread_id=$1 and kind='chip' and content ? 'fromChat' and not (content ? 'titleAuto')`,
+      [project.id, JSON.stringify({ state: 'waiting', from: projectName, tries: 0, picked })]).catch((e) => console.warn('[chat-project] title waiting', e.message))
+  }
   const made = await asMaker(user.id, row.id, mine, { state: 'made', ...(cc.confirmed || said), title: projectName, project: { id: project.id, title: projectName },
     ...(tpl ? { template: tpl } : {}), ...(doc ? { doc: { messageId: doc.id, name: doc.content.name } } : {}), ...(filesDone ? { files: filesDone } : {}), ...(wordsDone ? { words: wordsDone } : {}) }, { end: true })
   if (!made) throw await lost(user.id, row.id)

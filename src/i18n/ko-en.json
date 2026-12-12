@@ -27,6 +27,9 @@
   "프로젝트에는 사본이 들어가요 · 원래 파일은 이 자리에 그대로 있어요": "Copies go into the project · The files stay where they are",
   "이 프로젝트를 함께 보는 사람이에요. 이 사람들도 이 파일을 보게 돼요.": "They are in this project. They will see these files too.",
   "가져갈 파일": "Files to bring",
+  "프로젝트 이름 바꾸기": "Rename the project",
+  "새 이름": "New name",
+  "이름을 바꾸지 못했어요. 다시 해 주세요.": "Couldn't rename it. Please try again.",
   "이 파일을 고르고, 다른 파일이나 글을 눌러 더 골라요": "Select this file, then tap other files or messages to add them",
   "이 답을 고르고, 다른 글이나 파일을 눌러 더 골라요": "Select this answer, then tap other messages or files to add them",
   "이 글을 고르고, 다른 글이나 파일을 눌러 더 골라요": "Select this message, then tap other messages or files to add them",
@@ -5067,6 +5070,18 @@
   "확인하지 못했어요. 다시 눌러 주세요.": "Couldn't confirm. Please press it again."
  },
  "patterns": [
+  [
+   "{0} / {1} · 목록 · 방 · 지식의 작업본 이름이 함께 바뀌어요",
+   "{0} / {1} · the list, the room and the knowledge's working copy take the new name"
+  ],
+  [
+   "프로젝트 이름을 「{0}」로 바꿨어요",
+   "Renamed the project to “{0}”"
+  ],
+  [
+   "프로젝트 이름을 「{0}」으로 바꿨어요",
+   "Renamed the project to “{0}”"
+  ],
   [
    "고른 글 {0}개",
    "{0} selected messages"

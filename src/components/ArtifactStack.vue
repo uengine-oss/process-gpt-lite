@@ -279,6 +279,13 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
           </div>
         </template>
         <template v-else>
+          <!-- the project's name, and 「이름 바꾸기」 for its owner (change multi-select-messages — PO 2026-12-12: 「프로젝트 제목은 산출물 버튼 누르면
+               수정할 수 있어야함」; ProjectRenameSheet.vue, the server checks: lib/projectTitle.js) -->
+          <div v-if="project" class="projname" data-test="pile-project-title">
+            <b data-no-i18n>{{ project.title || '제목 없는 프로젝트' }}</b>
+            <button v-if="!project.member" class="rename press" data-test="pile-project-rename" aria-label="프로젝트 이름 바꾸기" title="프로젝트 이름 바꾸기"
+              @click="app.projectRename = { id: project.id, title: project.title || '', from: markRaw($event.currentTarget) }"><Icon name="edit" :size="14" /><span>이름 바꾸기</span></button>
+          </div>
           <!-- a project's principles over its files, a group of their own (not one of the outputs): its purpose; pressed, the principles -->
           <button v-if="plan" ref="planBtn" class="plancard press" data-test="pile-plan" @click="showPlan">
             <span class="pic"><Icon name="plan" :size="17" /></span>
@@ -419,6 +426,10 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
 /* a project's principles: their card over the files (a group of its own — the files' caption under a hairline), and the principles
    themselves to read in the box */
 .cap.outs { margin-top: 2px; padding-top: 10px; border-top: 1px solid var(--hairline, rgba(127, 127, 127, .2)); }
+.projname { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 2px 4px 8px; }
+.projname b { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.projname .rename { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border-radius: 14px; font-size: 12.5px; color: var(--text-secondary); background: var(--field-bg, rgba(127, 127, 127, .12)); }
+.projname .rename:hover { color: var(--text-primary); }
 .plancard { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; margin: 2px 0 8px; padding: 9px 10px; border-radius: 14px; text-align: left;
   background: var(--cell-bg, rgba(127, 127, 127, .1)); color: var(--text-primary); }
 .plancard:hover { background: var(--field-bg, rgba(127, 127, 127, .16)); }
