@@ -29,6 +29,7 @@ const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isM
 const CASES = JSON.parse(fs.readFileSync(path.join(REPO, 'server/test/multi-select-messages-cases.json'), 'utf8'))
 const NOWHERE = 'http://127.0.0.1:9'
 const TENANT = 'multi-select-messages'
+const STAMP = Date.now().toString(36)
 let S, GARAM, HAYUN, PLAN, MEMO, CHAT, admin
 const keys = []
 const ids = {}
@@ -72,10 +73,18 @@ test.beforeAll(async ({ browser }) => {
     PRO_JUDGE_URL: NOWHERE, PRO_JUDGE_LLM: '0', PRO_EMBED_URL: '', PRO_PROJECT_OFFERS_PER_MIN: '200', PRO_FILE_SEND_PER_MIN: '200',
   } })
   console.log(`[multi-select-messages] stack on BFF ${S.apiPort} · web ${S.webPort}`)
-  const again = async (fn) => { for (let i = 0; ; i++) { try { return await fn() } catch (e) { if (i >= 4 || e.status) throw e; await new Promise((r) => setTimeout(r, 3000)) } } }
-  GARAM = await again(() => S.person(`pro-msm-${TENANT}-owner@uengine.org`, '윤가람'))
-  HAYUN = await again(() => S.person(`pro-msm-${TENANT}-hayun@uengine.org`, '정하윤'))
+  // (the shared dev DB goes into recovery mode under load now and then: a 5xx is tried again)
+  const again = async (fn) => { for (let i = 0; ; i++) { try { return await fn() } catch (e) { if (i >= 8 || (e.status && e.status < 500)) throw e; await new Promise((r) => setTimeout(r, 5000)) } } }
+  // (this run's own accounts — an account an earlier run left half made, under the dev DB's recovery mode, never gets in the way)
+  GARAM = await again(() => S.person(`pro-msm-${STAMP}-owner@uengine.org`, '윤가람'))
+  HAYUN = await again(() => S.person(`pro-msm-${STAMP}-hayun@uengine.org`, '정하윤'))
   for (const p of [GARAM, HAYUN]) await again(() => S.join(p))
+  // (what an earlier run left — its clean-up cut short by the dev DB's recovery mode: the person's chat would be that one)
+  for (const p of [GARAM, HAYUN]) {
+    await S.q('delete from pro_threads where user_id=$1', [p.id])
+    await S.q(`delete from chat_rooms where participants::text like $1`, [`%${p.id}%`]).catch(() => {})
+    await S.q('delete from pro_project_members where tenant_id=$1', [TENANT]).catch(() => {})
+  }
   ;[CHAT] = await S.q(`insert into pro_threads(user_id,kind,title) values ($1,'chat','채팅') returning *`, [GARAM.id])
   ids.q1 = await msg(CHAT.id, 'user', 'text', { text: WORDS.q1 })
   ids.a1 = await msg(CHAT.id, 'agent', 'text', { text: WORDS.a1 })
@@ -116,6 +125,7 @@ test.afterAll(async () => {
   await S.q('delete from notifications where tenant_id=$1', [TENANT]).catch(() => {})
   await S.q('delete from pro_team_members where tenant_id=$1', [TENANT]).catch(() => {})
   await S.q('delete from users where tenant_id=$1', [TENANT]).catch(() => {})
+  await S.q(`delete from auth.users where email like $1`, [`pro-msm-${STAMP}-%`]).catch(() => {})
   await S.stop()
 })
 
@@ -159,6 +169,8 @@ const share = (p) => p.locator('[data-test="answer-share"]')
 const pickMenu = (p) => p.locator('[data-test="pick-menu"]')
 async function chat(p) {
   await p.goto('/chat')
+  // (a phone opens on its home: the 「채팅」 tab of the top bar)
+  if ((p.viewportSize()?.width || 1280) < 760) await p.locator('.seg button').filter({ hasText: /^(채팅|Chat)$/ }).click()
   await expect(bubble(p, 'a3')).toBeVisible({ timeout: 120_000 })
   await calm(p)
 }
@@ -202,7 +214,7 @@ test('F-MSM-01 휴대폰 390: 답 메뉴 · 내 글 메뉴의 「여러 개 고�
   await expect(count(p)).toHaveText('1개 골랐어요')
   await expect(bar(p)).toContainText('글이나 파일을 누르면 더 고르거나 빼요')
   // every message in words and every file shows its mark — the picked one filled, on the bubble's corner
-  await expect(mark(p, 'a1')).toHaveAttribute('data-picked', '')
+  await expect(mark(p, 'a1')).toHaveAttribute('data-picked', '1')
   await expect(mark(p, 'q1')).toHaveClass(/\bon\b/)
   await expect(bubble(p, 'a1')).toHaveAttribute('aria-pressed', 'true')
   await expect(bubble(p, 'q1')).toHaveAttribute('aria-pressed', 'false')
@@ -310,7 +322,8 @@ test('F-MSM-03 휴대폰 밤: 글 · 파일 → 「새 프로젝트로」 → �
   const offer = p.locator('[data-test="project-offer"][data-state="offered"]').last()
   await expect(offer).toBeVisible({ timeout: 60_000 })
   await expect(bar(p)).toHaveCount(0)
-  await expect(offer).toContainText('고른 글과 파일로 프로젝트를 시작할까요?')
+  await expect(offer).toContainText('프로젝트로 시작할까요?')
+  expect((await S.q('select content from pro_messages where id=$1', [await offer.evaluate((e) => e.closest('.row')?.dataset.id)]))[0].content.text).toBe('고른 글과 파일로 프로젝트를 시작할까요?')
   await expect(offer.locator('[data-test="offer-title"]')).toHaveValue(WORDS.q1)
   await expect(offer.locator('[data-test="offer-words"]')).toContainText('윤가람 · 가나정밀 미팅 자료 정리해 줘')
   await expect(offer.locator('[data-test="offer-words"]')).toContainText('외 1개')
@@ -472,6 +485,11 @@ test('F-MSM-06 PC: 「팀원에게 공유」 — 글 · 파일이 차례대로, 
   expect(t.indexOf(`**AI**\n\n${WORDS.a1}`)).toBeGreaterThan(t.indexOf(WORDS.q1))
   expect(t.indexOf('📎 **파일** · 견적서_가나정밀.md')).toBeGreaterThan(t.indexOf(WORDS.a1))
   expect(file?.artifacts?.[0]?.name).toBe('견적서_가나정밀.md')
+  expect(words.answer.bundle).toBe(true)
+  expect(t).toContain('파일은 이 메시지 다음에 따로 보내요')
+  // (her notice says 「고른 글」 — people's words are in it, not only an AI answer)
+  const notes = (await call(HAYUN, 'GET', '/notifications')).body || []
+  expect(notes.some((n) => /윤가람님이 고른 글 「고른 맥락 · 가나정밀 미팅 자료 정리해 줘」[을를] 공유했어요/.test(n.title || ''))).toBe(true)
   expect(file?.body).toBe('미팅 전에 한 번 봐 주세요')
   // 정하윤's messenger shows the words as the answer's card
   const h = await open(browser, HAYUN, DESK)

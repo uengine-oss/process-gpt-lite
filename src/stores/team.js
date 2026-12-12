@@ -490,7 +490,7 @@ export const useTeam = defineStore('team', {
       const words = messages.filter(isWords).filter((m) => !m.content?.private)
       const list = messages.filter(shareable)
       if (!list.length && !words.length) return this.say('이 파일은 아직 공유할 수 없어요(작업실 파일).')
-      const line = (m) => { const t = String(m.content?.text || '').split('\n').map((l) => l.replace(/^#{1,6}\s*/, '').trim()).find(Boolean) || ''; return `「${t.length > 24 ? `${t.slice(0, 23)}…` : t}」` }
+      const line = (m) => { const t = String(m.content?.text || '').split('\n').map((l) => l.replace(/^#{1,6}\s*/, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').trim()).find(Boolean) || ''; return `「${t.length > 24 ? `${t.slice(0, 23)}…` : t}」` }
       this.sharing = { messageIds: [...words, ...list].map((m) => m.id), names: [...words.map(line), ...list.map((m) => m.content.name)], ...(words.length ? { words: words.length } : {}) }
     },
     // a folder of a project's files (폴더 메뉴의 「팀원에게 공유」 — FolderView.vue): a link to it, the same picker (server lib/projectFolderRef.js)

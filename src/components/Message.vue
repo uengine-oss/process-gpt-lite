@@ -345,6 +345,8 @@ const picking = computed(() => pick.on && pickable.value)
 const picked = computed(() => isPicked(props.msg.id))
 const wordsAttrs = computed(() => (picking.value ? { tabindex: 0, role: 'button', 'aria-pressed': picked.value ? 'true' : 'false' } : {}))
 const onWordsPress = (e) => { pressWords(props.msg, e) }
+// (Shift and press picks a range — never the browser's selection of the words between)
+const onWordsDown = (e) => { if (picking.value && e.shiftKey) e.preventDefault() }
 function onWordsKey(e) {
   if (!picking.value || (e.key !== 'Enter' && e.key !== ' ') || e.target !== e.currentTarget) return
   e.preventDefault()
@@ -408,7 +410,7 @@ onMounted(async () => {
     <template v-else-if="msg.kind === 'text' && msg.role === 'user'">
       <span v-if="byOther" class="byline" data-test="msg-by" :data-person="byOther.id"><PersonAvatar :id="byOther.id" :name="byOther.name" size="xs" /><b data-no-i18n>{{ byOther.name }}</b></span>
       <span v-if="panelReq" class="req">새 패널 만들기</span>
-      <div class="hbox mine" :data-pick-host="pickable ? '' : null" data-pick-at="badge-end" @click.capture="onWordsPress">
+      <div class="hbox mine" :data-pick-host="pickable ? '' : null" data-pick-at="badge-end" @click.capture="onWordsPress" @mousedown.capture="onWordsDown">
         <button v-if="mine" class="mbtn press" data-pick-keep data-test="mine-more" aria-haspopup="dialog" aria-label="이 메시지의 메뉴 열기" title="여러 개 고르기 · 복사" @click="moreFile(msg, $event, (m, e) => openMine(userEl, e.currentTarget))"><Icon name="more" :size="16" /></button>
         <div ref="userEl" v-hold="mine ? holdFile(msg, onMineHold) : null" class="bubble user" :class="{ other: !!byOther, holdable: mine }" :data-picked="picked ? '' : null" v-bind="wordsAttrs" @keydown="onWordsKey">{{ panelReq ?? c.text }}</div>
         <PickMark v-if="pickable" :msg="msg" />
@@ -448,7 +450,7 @@ onMounted(async () => {
     <template v-else-if="msg.kind === 'text'">
       <!-- the answer of a CLI on my PC (its last words at the end of a turn) -->
       <small v-if="c.localAgent?.label" class="via" data-test="msg-local-answer">{{ c.localAgent.label }} · {{ c.localAgent.where || '내 PC' }}<template v-if="c.localAgent.handoff"><span v-if="c.localAgent.device" data-no-i18n>({{ c.localAgent.device }})</span> · <span data-test="msg-local-handoff">Lite 가 넘김</span></template></small>
-      <div class="hbox" :data-pick-host="pickable ? '' : null" data-pick-at="badge" @click.capture="onWordsPress">
+      <div class="hbox" :data-pick-host="pickable ? '' : null" data-pick-at="badge" @click.capture="onWordsPress" @mousedown.capture="onWordsDown">
         <div ref="bubbleEl" v-hold="holdable ? holdFile(msg, onHold) : null" class="bubble agent md" :class="{ holdable }" :data-picked="picked ? '' : null" v-bind="wordsAttrs" @keydown="onWordsKey" v-html="md(replies ? replies.body : c.text)" />
         <button v-if="holdable" class="mbtn press" data-pick-keep data-test="msg-more" aria-haspopup="dialog" aria-label="이 답의 메뉴 열기" title="공유 · 프로젝트로 시작 · 복사" @click="moreFile(msg, $event, (m, e) => onMore(e, bubbleEl))"><Icon name="more" :size="16" /></button>
         <PickMark v-if="pickable" :msg="msg" />
@@ -507,7 +509,7 @@ onMounted(async () => {
     </template>
 
     <template v-else-if="doc">
-    <div class="hbox" :data-pick-host="pickable ? '' : null" data-pick-at="badge" @click.capture="onWordsPress">
+    <div class="hbox" :data-pick-host="pickable ? '' : null" data-pick-at="badge" @click.capture="onWordsPress" @mousedown.capture="onWordsDown">
       <div ref="docEl" v-hold="holdable ? holdFile(msg, onHold) : null" class="doc" :class="{ open: expanded, holdable }" :data-picked="picked ? '' : null" v-bind="wordsAttrs" @keydown="onWordsKey">
         <h3 class="serif">{{ doc.title }}</h3>
         <div class="inner md" v-html="doc.body" />

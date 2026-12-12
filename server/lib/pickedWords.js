@@ -35,7 +35,8 @@ export function authorOf(r, { ownerName = '' } = {}) {
 }
 // a message's first line, without Markdown's marks (a list's line, the menus)
 export function firstLine(r, n = 60) {
-  const line = String(r?.content?.text || '').split('\n').map((l) => l.replace(/^#{1,6}\s*/, '').replace(/[*_`>|]/g, '').trim()).find(Boolean) || ''
+  // (a link reads as its label — Markdown's form, not a reading of the words)
+  const line = String(r?.content?.text || '').split('\n').map((l) => l.replace(/^#{1,6}\s*/, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_`>|]/g, '').trim()).find(Boolean) || ''
   return clip(line, n)
 }
 // the words as they may go into another room (a workspace path as its file's name, a signed or storage address as its name — as an answer
@@ -44,14 +45,16 @@ export const wordsOf = (r) => cleanShared(String(r?.content?.text || '')).trim()
 
 // The picked things as one Markdown document, in the order given (the chat's): items [{words: row, author}] · [{file: {name}}]. A message's
 // words go as written under a line of who wrote it; a file is one line naming it (its copy is beside the document). → {title, text, words, files}
-export function contextDoc(items = [], { title = '', from = '' } = {}) {
+export function contextDoc(items = [], { title = '', from = '', share = false } = {}) {
   const w = items.filter((x) => x.words).length
   const f = items.length - w
   const what = [w ? L(`글 ${w}개`, `${w} message${w === 1 ? '' : 's'}`) : '', f ? L(`파일 ${f}개`, `${f} file${f === 1 ? '' : 's'}`) : ''].filter(Boolean).join(' · ')
   const t = clip(title, 60)
   const head = t ? L(`고른 맥락 · ${t}`, `Picked context · ${t}`) : L('고른 맥락', 'Picked context')
-  const parts = [`# ${head}`, L(`${from ? `${from}에서 ` : ''}고른 ${what} — 대화에 나온 차례대로예요. 글은 쓴 그대로, 파일은 이 프로젝트에 사본으로 있어요.`,
-    `${what} picked${from ? ` from ${from}` : ''} — in the order they came in the conversation. The messages as written; the files are copies here.`)]
+  // (where the files are: a project's room has their copies beside the document; a teammate gets them as a share after this message)
+  const files = share ? L('파일은 이 메시지 다음에 따로 보내요.', 'The files come as a share after this message.') : L('파일은 이 프로젝트에 사본으로 있어요.', 'The files are copies here.')
+  const parts = [`# ${head}`, L(`${from ? `${from}에서 ` : ''}고른 ${what} — 대화에 나온 차례대로예요. 글은 쓴 그대로예요. ${f ? files : ''}`.trim(),
+    `${what} picked${from ? ` from ${from}` : ''} — in the order they came in the conversation. The messages as written. ${f ? files : ''}`.trim())]
   for (const x of items) {
     parts.push('---')
     if (x.words) parts.push(`**${x.author || authorOf(x.words)}**\n\n${wordsOf(x.words)}`)
@@ -118,9 +121,10 @@ export async function intoProject(user, projectId, items, { title = '', from = '
 // messenger's limit, marked so). items as intoProject's.
 export const SHARE_LIMIT = 12000
 export function shareText(items, { title = '', from = '' } = {}) {
-  const doc = contextDoc(items.map((x) => (x.words ? { words: x.words, author: authorOf(x.words, { ownerName: x.words.owner_name }) } : x)), { title, from })
+  const doc = contextDoc(items.map((x) => (x.words ? { words: x.words, author: authorOf(x.words, { ownerName: x.words.owner_name }) } : x)), { title, from, share: true })
   const over = doc.text.length > SHARE_LIMIT
-  return { title: doc.title, text: over ? `${doc.text.slice(0, SHARE_LIMIT - 12)}\n\n…${L('(이어짐)', '(continues)')}` : doc.text, kind: 'doc', ...(over ? { truncated: true } : {}), words: doc.words, files: doc.files }
+  // (bundle: the messenger says 「고른 글」 for it, not 「AI 답」 — people's words are in it too)
+  return { title: doc.title, text: over ? `${doc.text.slice(0, SHARE_LIMIT - 12)}\n\n…${L('(이어짐)', '(continues)')}` : doc.text, kind: 'doc', bundle: true, ...(over ? { truncated: true } : {}), words: doc.words, files: doc.files }
 }
 // the title of the picked context: the first message's first line (the person's own words when there are — what they asked about)
 export function titleOf(rows = []) {

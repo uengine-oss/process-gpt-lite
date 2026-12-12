@@ -94,6 +94,7 @@ const focusBack = () => { const a = typeof document !== 'undefined' ? document.a
 export function pressFile(msg, e, open) {
   if (!pick.on || !isPickable(msg)) return open?.()
   e?.preventDefault?.()
+  if (e?.shiftKey && typeof window !== 'undefined') window.getSelection?.()?.removeAllRanges?.()
   togglePick(msg, { shift: !!e?.shiftKey })
 }
 // held · right-clicked · Shift+F10 (components/holdMenu.js v-hold): while picking, the picked files' menu (this one picked first), else its own
@@ -117,6 +118,8 @@ export function pressWords(msg, e) {
   if (e?.target?.closest?.('[data-pick-keep]')) return false
   e?.preventDefault?.()
   e?.stopPropagation?.()
+  // (Shift: a range of messages — the browser's own selection of their words is not kept)
+  if (e?.shiftKey && typeof window !== 'undefined') window.getSelection?.()?.removeAllRanges?.()
   togglePick(msg, { shift: !!e?.shiftKey })
   return true
 }

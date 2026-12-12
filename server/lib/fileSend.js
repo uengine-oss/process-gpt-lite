@@ -199,7 +199,7 @@ export async function offerFiles(user, { ids: raw, threadId = null } = {}, deps 
   const said = words.filter((r) => !r.content?.private)
   for (const r of words) if (r.content?.private) skipped.push({ id: String(r.id), name: PW.firstLine(r, 40), why: 'private' })
   if (!ok.length && !said.length) {
-    throw fail(400, skipped.every((x) => x.why === 'private') ? L('비공개 파일은 프로젝트로 보낼 수 없어요.', "Private files can't go to a project.")
+    throw fail(400, skipped.every((x) => x.why === 'private') ? (rows.length ? L('비공개 파일은 프로젝트로 보낼 수 없어요.', "Private files can't go to a project.") : L('비공개 글은 프로젝트로 보낼 수 없어요.', "Private messages can't go to a project."))
       : L('프로젝트로 가져갈 수 있는 파일이 없어요.', 'None of these files can go to a project.'), 'none', { skipped })
   }
   const own = threadId && UUID.test(String(threadId)) ? await getThread(user.id, String(threadId)) : null
@@ -248,10 +248,11 @@ export async function toProject(user, { ids: raw, project, membersOk = false } =
       { members: people.map((x) => ({ id: String(x.id), name: x.name, state: x.state })) })
   }
   budget(user.id)
-  const release = await turn(user)
+  const { rows, words } = await readPicked(user, ids)
+  if (!rows.length && !words.length) throw fail(404, L('파일을 찾지 못했어요.', "I couldn't find the files."))
+  // (a turn of the copies' places only when there are files to copy — words go as one document, no bytes read)
+  const release = rows.length ? await turn(user) : () => {}
   try {
-    const { rows, words } = await readPicked(user, ids)
-    if (!rows.length && !words.length) throw fail(404, L('파일을 찾지 못했어요.', "I couldn't find the files."))
     const { items, skipped } = await measure(user, rows, { already: await broughtInto(p.id), total: 'refuse' })
     // the words: a private one is not sent, one already brought into this project (a document of picked words there) not again
     const before = words.length ? await PW.wordsBrought(p.id) : new Set()

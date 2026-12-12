@@ -98,6 +98,12 @@ test('MSM-U-02 맥락 문서: 차례 · 누가 · 글은 쓴 그대로 · 파일
   assert.equal(s.truncated, true)
   assert.ok(s.text.length <= PW.SHARE_LIMIT + 20)
   assert.equal(PW.shareText([{ words: mine }]).truncated, undefined)
+  // (a teammate gets the files as a share after it — never 「사본으로 있어요」; the messenger says 「고른 글」 for it: bundle)
+  const sh = PW.shareText([{ words: mine }, { file: { name: '견적서_가나정밀.md' } }])
+  assert.match(sh.text, /파일은 이 메시지 다음에 따로 보내요/)
+  assert.ok(!sh.text.includes('사본으로'))
+  assert.equal(sh.bundle, true)
+  assert.match(doc.text, /파일은 이 프로젝트에 사본으로 있어요/)
 })
 
 // ---------- with the local Supabase ----------

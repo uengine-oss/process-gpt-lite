@@ -34,7 +34,7 @@ const can = computed(() => abilities(msgs.value, { shareable }))
 // what is picked, in a word: 파일 · 글 · 글 · 파일 (the bar's name, the menu's head)
 const kindWord = computed(() => (!can.value.words ? '파일' : can.value.files ? '글 · 파일' : '글'))
 // a message's words as its name in a list: its first line, short
-const wordsName = (m) => { const t = String(m.content?.text || '').split('\n').map((l) => l.replace(/^#{1,6}\s*/, '').trim()).find(Boolean) || ''; return t.length > 30 ? `${t.slice(0, 29)}…` : t }
+const wordsName = (m) => { const t = String(m.content?.text || '').split('\n').map((l) => l.replace(/^#{1,6}\s*/, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').trim()).find(Boolean) || ''; return t.length > 30 ? `${t.slice(0, 29)}…` : t }
 const nameOf = (m) => (isWords(m) ? `「${wordsName(m)}」` : m.content?.name || '')
 const busy = ref('')            // the action going: project · share · download
 const err = ref('')

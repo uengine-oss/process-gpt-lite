@@ -33,7 +33,7 @@ const projects = computed(() => {
   return w ? all.filter((p) => String(p.title || '').toLowerCase().includes(w)) : all
 })
 // (a message in words: 「AI」 or 「나」 and its first line — the chat's order)
-const firstLine = (m) => { const t = String(m.content?.text || '').split('\n').map((l) => l.replace(/^#{1,6}\s*/, '').trim()).find(Boolean) || ''; return t.length > 40 ? `${t.slice(0, 39)}…` : t }
+const firstLine = (m) => { const t = String(m.content?.text || '').split('\n').map((l) => l.replace(/^#{1,6}\s*/, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').trim()).find(Boolean) || ''; return t.length > 40 ? `${t.slice(0, 39)}…` : t }
 const words = computed(() => props.msgs.some(isWords))
 const names = computed(() => props.msgs.map((m) => (isWords(m) ? `${m.role === 'agent' ? 'AI' : m.content?.by?.name || '나'} · ${firstLine(m)}` : m.content?.name)).filter(Boolean))
 const what = computed(() => pickedText(props.msgs))
