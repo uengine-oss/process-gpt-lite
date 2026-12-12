@@ -1,58 +1,56 @@
-# 검증 — knowledge-types (2026-12-12 22:51 · 단계 A+B)
+# 검증 — knowledge-types (2026-12-12 22:54 · 단계 A+B)
 
 ## 요약
-proposal · design · knowledge-types 델타와 지난 검증(22:48)에서 고칠 것 둘을 다시 봤습니다. `refs.js mayCompose` 는 이제 `writesAsKnowledge` 로 판단하고, design 결정 4 의 문장도 고쳐져 둘 다 풀렸습니다. 그 뒤 「지식에서 온 스킬은 지식이 하던 일을 모두 그대로 한다」는 약속이 서버 경로에서 지켜지는지 `kind !== 'managed'` 를 Grep 해 확인했습니다.
+proposal · design(결정 1~14) · 델타 18개(knowledge-types ADDED 11, MODIFIED 17개 스펙)를 읽었습니다. 관련 기존 스펙(skill-lifecycle · folder-skills · folder-refs · local-agents · folder-trash)과 바뀐 코드(`knowledgeType.js` · `skills.js` · `devices.js` · `src/knowledgeType.js`)도 확인했습니다.
 
-새로 찾은 문제는 셋이고, 세 서버 경로가 아직 관리형만 받습니다:
-- 폴더째 올리기: `routes/folders.js:634`
-- 서버 작업실 열기: `routes/folders.js:740`
-- PC 작업본 열기: `routes/folders.js:767`
-
-화면(`FolderDetail.vue:137 writesMain`)은 이 단추와 놓기 칸을 보여 주지만, 누르면 서버가 400 을 돌려줍니다.
+요구끼리 크게 부딪치는 곳은 없습니다. 고칠 것은 둘입니다.
+- **배포 그림이 없습니다.** 새 환경 변수 `PRO_TYPE_STALE_MS`가 생겼는데, design에 배포 그림(flowchart)이 없습니다. 스키마는 환경 설정이 바뀌면 그림을 꼭 그리라고 합니다.
+- **구성원 사본을 다시 맞추는 부하가 design에 없습니다.** 12-12 (나)로 편집자가 main을 자주 쓰게 되었습니다. 그런데 main이 움직일 때마다 앱 서버가 모든 구성원 사본을 곧바로 다시 복사합니다. 이 부하 · 상한 · 동시성이 design에 적혀 있지 않습니다.
 
 ## A. 요구사항
 | # | 항목 | 근거(파일 · 요구) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| A1-1 | proposal ↔ 스펙: 유형 셋 · 판정 순서 · 탭 순서 · 「템플릿」→「업무 키트」 | proposal 「What Changes」 ↔ knowledge-types 「새 지식을 등록하면 파일 구조로 유형을 정한다」 · 「지식 목록의 탭은…」 · 「「템플릿」이라고 부르던 것은…」 | ✅ | — |
-| A1-2 | 참조 자리를 두는 쪽(지난 ❌) | folder-refs MODIFIED · design 결정 4 「쓰는 곳은 그대로」(처음부터 스킬은 지금 규칙, 지식에서 온 스킬은 지식처럼) · 「바뀐 뒤」가 같은 말을 함 | ✅ | — |
-| A1-3 | 지식에서 온 스킬 ↔ 처음부터 스킬의 쓰기 규칙 | knowledge-types 「스킬 항목의 main이 반영 밖의 경로로 바뀔 때…」 ↔ skill-lifecycle 「스킬 주인은 후보 여럿에서…」 MODIFIED(90 · 108행) | ✅ | — |
-| A2-1 | 실패 · 빈 상태 · 동시 · 두 번 · 권한 없음 | KT-I-02 · KT-I-03 · KT-I-11 · KT-I-13 · KT-I-14 · KT-I-17 · SA-I-02 · 「업무 키트」 탭 빈 문구 | ✅ | — |
-| A2-2 | 지식에서 온 스킬에서 작업본 새로 열기 · 폴더째 올리기 | KT-I-18 은 이미 열린 PC 작업본만, SA-I-02 는 파일 하나 올리기만 확인함. 새 작업실 · PC 작업본 열기와 폴더 놓기 시나리오가 없음(그래서 B4-1 이 시험에 걸리지 않음) | ⚠️ | KT-I-18 이나 SA-I-02 에 「서하린이 새 변형을 작업실 · PC 에서 연다 · 폴더를 놓는다」를 더하세요 |
-| A2-3 | 지식에서 온 스킬에서 참조 자리 더하기 | KT-I-18 마지막 AND(「정하윤이 이 항목 안에 … 참조 자리를 더한다」) | ✅ | — |
-| A3-1 | 여러 대 · 한 번만 · 이어받기 | design 「여러 사용자 · 여러 서버 환경」(`type_auto` 행 잠금 · PK 경합) | ✅ | — |
-| A3-2 | 사람별 상한이 서버 메모리에 있어 서버 수 × 2 까지 늘어남. 회사별 상한 없음 | design 「무게와 상한」(후속 skill-upload-company-cap) | ⚠️ | 위임 판단으로 적혀 있습니다. 후속 change 를 챙기세요 |
-| A3-3 | 구성원 사본의 저장 공간 | design 결정 14 · Risks(20개 · 빠지면 지움 · 10분 정리) | ⚠️ | 적혀 있습니다 |
-| A3-4 | 새 환경 변수 | `PRO_TYPE_STALE_MS` — design 「배포」에 따르면 `.env.example` · `install/README.md` 에 있음 | ✅ | — |
-| A3-5 | 휴대폰 · 밤 화면 · 영어 | F-KT-04 · 05 · 06 · 09 · 10 | ✅ | — |
-| A4-1 | MODIFIED 를 빠짐없이 옮겼나 | folder-refs · champion-folders · skill-lifecycle — 바뀐 곳은 「지식에서 온 스킬」 구절뿐(22:48 대조 뒤 바뀐 곳은 그 구절) | ✅ | — |
-| A4-2 | 검토자 범위와 반영 권한이 갈라짐 | skill-lifecycle 「작업자가 fork 로 만든 결과물은 … 검토자에게 보인다」 · 「메인 스킬에 개선 후보가 저절로 모인다」(작성자 · 담당자)는 그대로. 반영은 편집자도 함 | ⚠️ | 의도라면 design 에 한 줄 적으세요. 아니면 두 요구도 MODIFIED 로 고치세요 |
-| A4-3 | fork 합치기의 계기 | skill-lifecycle 「메인이 바뀌면 fork 에 메인을 합치고…」 ↔ knowledge-types 요구 | ⚠️ | design 결정 8 · tasks 6.2 에 「아카이브할 때 옮김」이 적혀 있습니다 |
-| A4-4 | 메신저 정리 후보 | messenger-drop-folder 「후보는 … 스킬 폴더는 후보가 아니다」. `filing.js:223` 후보는 `kind='managed'` 만 보지만, `filing.js:429` 정리하기는 `writesAsKnowledge` 를 받음 | ⚠️ | 지식에서 온 스킬이 후보인지 정해 design 에 적으세요(지금 동작: 후보는 아니지만 정리할 수는 있음) |
-| A5-1 | 열린 다른 change | `openspec/changes/*` 중 archive 밖에는 knowledge-types 하나뿐 | ✅ | — |
+| A1-1 | proposal ↔ 델타 | proposal 「What Changes」 · 「확인할 것」 ↔ knowledge-types 「한 항목의 유형」 · 「등록한 뒤에도 유형을 바꿀 수 있다」 · 「반영 밖의 경로」 | ✅ | 판정 차례(키트 > 스킬 > 지식), 소유자 · 작성자 권한, 쓰는 곳은 조건이 아님, (나) 결정이 서로 맞습니다 |
+| A1-2 | 같은 「새 지식 등록」인데 길마다 결과가 다름 | knowledge-types 「끌어다 놓아…」(스킬을 고르면 처음부터 스킬 · 비공개) ↔ 「파일이 나중에 들어오는 등록…」(첫 내용 판정이면 지식에서 온 스킬 · 「구성원」) · 결정 6 `from_knowledge` | ⚠️ | 같은 스킬 폴더라도 놓기로 올리면 편집자가 main에 못 쓰고, GitHub · 내 PC로 올리면 씁니다. 사람에게 물을 것 1 |
+| A1-3 | 되돌렸다 다시 바꾸면 규칙이 바뀜 | design 결정 5(처음부터 스킬인 항목도 되돌릴 수 있음) + 결정 4 | ⚠️ | 처음부터 스킬인 항목이 「지식으로 되돌리기 → 스킬로 바꾸기」를 거치면 `from_knowledge`가 붙어 편집자 쓰기 규칙이 됩니다. 작성자만 할 수 있어 권한 빈틈은 아니지만, design Risks에 한 줄 적기 |
+| A2-1 | 시나리오와 빠진 흐름 | KT-I-03(동시 색인) · KT-I-11(자리 참) · KT-I-13(거절 · 동시) · KT-I-14 · KT-I-17 · F-KT-08(front matter) · 「업무 키트」 탭 빈 상태 · 미리 보기 닫기 | ✅ | 취소 · 실패 · 빈 상태 · 권한 없음 · 두 번 · 동시 상황이 모두 있습니다 |
+| A2-2 | 회사에 공유한 「지식에서 온 스킬」은 지울 길이 없음 | 결정 5(회사 공유는 되돌리지 않음) + 「항목 휴지통 대신 지식으로 되돌리기」 | ⚠️ | 범위 밖으로 까닭과 함께 적혀 있습니다(회사 설치 해제 경로 없음). 후속 change로 넘기기 |
+| A3-1 | 권한은 서버가 확인 | `devices.js syncAccess`(스킬이면 push에 `canMerge`) · `service.js fromKnowledge` · 결정 6 `assertMainWrite` | ✅ | — |
+| A3-2 | 다국어 · 휴대폰 · 밤 화면 | F-KT-04 · F-KT-06 · F-KT-09 · F-KT-10 | ✅ | — |
+| A3-3 | 새 환경 변수 | `PRO_TYPE_STALE_MS` — `server/.env.example:158`, `install/README.md:213` | ✅ | — |
+| A3-4 | 회사별 상한 | design 「무게와 상한」(회사별 상한은 후속 change skill-upload-company-cap) | ⚠️ | 위임 판단으로 적혀 있습니다. 후속 change를 작업 보드에 올리기 |
+| A4-1 | skill-lifecycle 「메인이 바뀌면 fork 에 메인을 합치고…」 | 계기가 「반영」뿐인데, knowledge-types 「반영 밖의 경로」가 계기를 더함. tasks 6.2b에서 아카이브 때 옮김 | ⚠️ | 까닭이 적혀 있습니다. 아카이브할 때 꼭 옮기기 |
+| A4-2 | folder-skills 「같은 이름이면…」(base 139~141줄) | 반영 권한을 「작성자 · 담당자」로만 적어 둠. 지식에서 온 스킬은 편집자도 `canMerge` | ⚠️ | 이 요구를 MODIFIED에 넣거나 괄호를 「반영 권한이 있는 사람(스펙 `knowledge-types`)」으로 고치기 |
+| A4-3 | local-agents 「로컬 실행도 서버의 스킬과 프로세스 지도를 쓴다」 | 「스킬 폴더는 읽기만 하는 토큰」은 실행용 스킬 받기 토큰 이야기. 작업본 · 동기화 토큰(`seatAccess` · `syncAccess`)과는 다름 | ✅ | 충돌하지 않습니다 |
+| A4-4 | folder-trash · folder-refs · champion-folders · folder-github-sync MODIFIED | 「스킬 폴더는 지우지 않음」과 맞음. refs · 올리기 · 받기는 지식에서 온 스킬만 예외로 둠 | ✅ | — |
+| A4-5 | MODIFIED가 원문을 빠짐없이 옮겼나 | skill-lifecycle 세 요구의 시나리오(F-SFL-01 ~ SFL-U-08)를 base와 하나씩 대조 | ✅ | — |
+| A5-1 | 열린 다른 change | `openspec/changes/*`에는 knowledge-types뿐 | ✅ | — |
 
 ## B. 설계
 | # | 항목 | 근거(파일 · 모듈) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| B1-1 | 글롭 · 스킬 이름 · 정리 틀 · 사본 · 지정을 다시 씀 | `knowledgeType.js` 가 `kit.js matchGlob · isSkillMd`, `skills.materialize`, `templates.js`, `startSweeper` 틀을 씀 | ✅ | — |
-| B1-2 | 화면 판정 함수가 서버와 따로 있음 | `src/knowledgeType.js` — design 결정 2 에 까닭이 있고, KT-U-02 가 같은 사례 파일을 씀 | ⚠️ | 사례 파일을 같이 쓰는 것을 유지하세요 |
-| B1-3 | 「지식에서 온 스킬」 판정이 한 곳에 있음 | `service.js:90 fromKnowledge` · `:92 writesAsKnowledge`. `refs.js:410` · `threadFolders.js:156` · `fileRefs.js` · `filing.js` · `materials.js` · `lanes.js:285` 이 이 판정을 씀 | ✅ | — |
-| B2-1 | 상태를 한 곳에서 다룸 | 유형 = `kind` + `settings`, 「구성원」 = `settings.skill_audience`(결정 14 하위 호환) | ✅ | — |
-| B2-2 | 처음부터 스킬인 항목의 기존 막음은 그대로 | `threadFolders.js:156` · `refs.js:425` · `trash.js:84` · `routes/folders.js:981-1003 canMerge` | ✅ | — |
-| B3-1 | design 형식 | classDiagram · sequenceDiagram 넷 · 「배포」(새 서비스 · SQL 없음) · 「여러 사용자 · 여러 서버 환경」 절이 있음 | ✅ | — |
-| B3-2 | 사람 말의 뜻을 코드로 읽는가 | 판정은 파일 이름 · 구조로만 함(결정 2). 「구성원」 스킬은 모델이 고름(`memberSkillsNote`) | ✅ | — |
-| B3-3 | 낱말로 고르는 기존 `privateSkillFor` 가 남음 | design 결정 14 에 「넓히지 않음, PR #6 이 바꿈」으로 적혀 있음 | ⚠️ | 위임 판단으로 적혀 있습니다 |
-| B3-4 | 권한을 서버가 확인 | `POST /folders/:slug/type` 이 행 잠금 뒤 조건을 다시 봄. `assertMainWrite` · `canMerge` 가 한 곳에 있음 | ✅ | — |
-| B4-1 | 지식에서 온 스킬의 작업본 열기 | `routes/folders.js:740 openHere` · `:767 openOnDevice` 가 `folder.kind !== 'managed'` 면 400. 그런데 스펙 knowledge-types 「등록한 뒤에도…」(「작업본(서버 작업실 · PC) 열기」를 그대로 함) · design 결정 4 「바뀐 뒤」 · 화면 `FolderDetail.vue:698` 작업실 단추(`writesMain`)는 열 수 있다고 함. 작업본 자리를 서버에서 PC 로 옮기는 일도 막힘 | ❌ | 두 확인을 `S.writesAsKnowledge(folder)` 로 넓히고, A2-2 시나리오로 시험하세요 |
-| B4-2 | 지식에서 온 스킬의 폴더째 올리기 | `routes/folders.js:634` 의 `/files/batch` 가 `folder.kind !== 'managed'` 면 400. `service.js:550 uploadMany` 는 `writesAsKnowledge` 로 넓혔지만 경로 쪽 확인이 먼저 막음. champion-folders MODIFIED · design 결정 6 「폴더째 올리기(`service.js uploadMany`) … 넓혔다」 · 화면 놓기 칸(`FolderDetail.vue:898`)과 어긋남 | ❌ | 경로의 확인을 `S.writesAsKnowledge(folder)` 로 바꾸세요(서비스와 같은 판정 한 곳) |
-| B4-3 | 나머지 요구 ↔ 설계 | 결정 1–14 · API 표 · 구현 위치가 knowledge-types 요구 11개 · MODIFIED 와 맞음. 내 PC git 확인은 `devices.js:10 SERVED` | ✅ | — |
+| B1-1 | 이미 있는 것을 다시 씀 | `kit.js matchGlob` · `isSkillMd`, `templates.js`(키트 지정), `skills.js materialize` · `canMerge`, `sending.js takeSlot`, `startSweeper` 틀 | ✅ | 새 테이블 · 새 칸이 없습니다(결정 1) |
+| B1-2 | 화면 쪽 glob 비교가 두 벌 | `src/knowledgeType.js:22 matchGlob`이 서버 `kit.js matchGlob`을 옮긴 것. 결정 2 「globRe를 먼저 확인」, KT-U-02 같은 답 시험 | ⚠️ | 위임 판단과 같은 답 시험이 있습니다. `src/folderDrop.js globRe`로 할 수 없었던 까닭을 결과 절에 한 줄 적기 |
+| B2-1 | 같은 `kind`에 규칙 두 벌 | `service.js:90 fromKnowledge` 한 곳이 가름. `from_knowledge`는 `knowledgeType.js`에서만 씀(Grep) | ✅ | 판단이 한 곳에 모여 있습니다 |
+| B2-2 | 기존 계약 | 결정 6 · API 표(`canMerge` 403) ↔ folder-github-sync · champion-folders MODIFIED | ✅ | — |
+| B3-1 | 배포 그림 | 스키마 `schema.yaml:116` · config 34줄 「환경 설정이 바뀌면 flowchart를 반드시 그린다」 ↔ design 「배포」는 글뿐이고 새 `PRO_TYPE_STALE_MS`가 있음 | ❌ | Lite 서버 subgraph에 환경 설정 · `knowledge-types.json`을 표시한 작은 flowchart 더하기 |
+| B3-2 | 구성원 사본을 다시 맞추는 무게 · 동시성 | `skills.js refreshMemberCopies` — main이 움직일 때마다 있는 구성원 사본을 모두 `copyTo`(git archive → `rm` → `cp`, 원자적이지 않음)로 앱 서버에서 다시 만듦. 12-12 (나)로 편집자의 저장 · 올리기마다 일어남. design 「무게와 상한」은 유형 바꾸기 때의 사본만 다룸 | ❌ | 구성원 사본은 미리 맞추지 말고 쓸 때 맞추기(`memberSkillsNote`가 이미 main 커밋을 비교함). 아니면 항목별 임대 · 한데 모으기와 상한을 두고, 임시 폴더에 만든 뒤 rename으로 바꾸기. design 여러 대 절에 적기 |
+| B3-3 | 메모리 자리 · 임대 | design 「무게와 상한」(올리는 중 자리는 서버 메모리라 「서버 수 × 2」, 늘릴 때 Redis 임대) | ⚠️ | 한계와 확장 방법이 적혀 있습니다(config 60줄 충족) |
+| B3-4 | 사람 말을 코드로 읽지 않음 | `memberSkillsNote` — 고르기는 모델이 함. `said.includes('/'+name)`은 `/이름` 꼴(구조)만 봄. `privateSkillFor`(낱말 읽기)는 이 change가 넓히지 않고 PR #6에 넘김(결정 14) | ⚠️ | 기존 위반이 남아 있습니다. PR #6을 따라가기 |
+| B3-5 | 공개 저장소 · 이름 | 시나리오 인물 · 회사는 가상(윤가람 · 가나정밀 …), 비밀값 없음 | ✅ | — |
+| B4-1 | 설계와 요구의 일치 | 결정 3 ↔ 「파일이 나중에 들어오는 등록」, 결정 4 · 5 ↔ 「유형 바꾸기」, 결정 14 ↔ 「공개 범위 「구성원」」, API 표 ↔ 거절 코드 | ✅ | 결정 13이 14 뒤에 있는 차례만 바로잡기 |
 
 ## 고칠 것
-1. **B4-1:** 서버 작업실 열기(`server/routes/folders.js:740` `openHere`)와 PC 작업본 열기(`:767` `openOnDevice`)는 아직 관리형만 받습니다. 그래서 지식에서 온 스킬에서 작업본을 열면 400 이 납니다. knowledge-types 「등록한 뒤에도 사람이 유형을 바꿀 수 있다」(작업본 열기는 지식처럼), design 결정 4 「바뀐 뒤」, 화면의 작업실 단추와 맞추세요(`S.writesAsKnowledge`). 시험 시나리오도 하나 더하세요(A2-2).
-2. **B4-2:** 폴더째 올리기 경로(`server/routes/folders.js:634`, `POST /folders/:slug/files/batch`)도 아직 관리형만 받습니다. 그래서 `service.js uploadMany` 를 넓힌 것이 쓰이지 않습니다. champion-folders MODIFIED · design 결정 6 · 화면 놓기 칸과 맞추세요(`S.writesAsKnowledge`).
+1. **B3-1** design 「배포」에 flowchart가 없습니다. 새 환경 변수 `PRO_TYPE_STALE_MS`가 생겼으므로 스키마대로 그림을 그려야 합니다.
+2. **B3-2** main이 반영 밖에서 자주 움직입니다(지식에서 온 스킬은 편집자도 바로 씀). 그때마다 앱 서버가 구성원 사본을 모두 곧바로 다시 복사하는데, 이 무게 · 상한 · 동시성이 design에 없습니다. 쓸 때 맞추는 방식이나 항목별 임대 · 상한을 두고, 원자적으로 바꾸는 방식을 정해 적어야 합니다.
 
 ## 사람에게 물을 것
-없음
+1. **「새 지식」으로 올린 스킬 폴더는 놓기로 올리든 GitHub · 내 PC로 올리든 같은 스킬이어야 할까요?**
+   - 지금: 놓기로 올리면 「처음부터 스킬」입니다(비공개, 작성자 · 담당자만 main에 씀). GitHub · 내 PC로 올리면 첫 내용 판정으로 「지식에서 온 스킬」이 됩니다(공개 범위 「구성원」, 편집자도 main에 씀).
+   - (가) 지금처럼 둡니다. 길에 따라 규칙이 달라도 됩니다.
+   - (나) 「새 지식」으로 등록한 것은 모두 「지식에서 온 스킬」로 봅니다. 놓기로 올린 것에도 `from_knowledge`와 「구성원」을 줍니다.
+   - (다) 첫 내용 판정으로 생긴 스킬도 「처음부터 스킬」로 봅니다(비공개 · 작성자만).
 
-판정: 고칠 것 2 · 물을 것 0
+판정: 고칠 것 2 · 물을 것 1
 
-<!-- spec-check · 2026-12-12 22:51 · 단계 all · 모델 opus · 85초 · docs=5c0a407482461f80 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
+<!-- spec-check · 2026-12-12 22:54 · 단계 all · 모델 opus · 164초 · docs=d52852eee43ceff5 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->

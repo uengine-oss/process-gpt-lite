@@ -188,9 +188,13 @@ async function copyTo(folder, target, rev = folder.default_branch) {
     if (top.length && !top.includes('SKILL.md')) await fs.rename(path.join(tmp, top[0]), path.join(tmp, 'SKILL.md'))
     // (the server's own .gitattributes is no file of the skill)
     if (!folder.settings?.champion && !folder.settings?.origin) await fs.rm(path.join(tmp, '.gitattributes'), { force: true }).catch(() => {})
-    await fs.rm(target, { recursive: true, force: true })
+    // (whole, then swapped in by rename beside it — a run reading the copy never sees half of it)
     await fs.mkdir(path.dirname(target), { recursive: true })
-    await fs.cp(tmp, target, { recursive: true })
+    const stage = `${target}.new-${process.pid}-${Date.now().toString(36)}`, old = `${target}.old-${process.pid}-${Date.now().toString(36)}`
+    await fs.cp(tmp, stage, { recursive: true })
+    const had = await fs.rename(target, old).then(() => true).catch(() => false)
+    await fs.rename(stage, target)
+    if (had) await fs.rm(old, { recursive: true, force: true }).catch(() => {})
   } finally { fs.rm(tmp, { recursive: true, force: true }).catch(() => {}) }
   return target
 }
@@ -206,7 +210,8 @@ export async function materialize(folder) {
   if (head && folder.id) {
     await q(`update pro_folders set settings = (coalesce(settings, '{}'::jsonb) - 'skill_copy') || jsonb_build_object('skill_main', $2::text) where id=$1 and kind='skill'`, [folder.id, head])
       .catch((e) => console.warn('[skills] main mark', e.message))
-    await refreshMemberCopies({ ...folder, settings: { ...(folder.settings || {}) } }, head).catch((e) => console.warn('[skills] member copies', e.message))
+    // (the members' own copies follow main when each is used next — memberCopy, from the member's run note: a main that moves often — an
+    // editor's saves in a skill that was knowledge — copies only what is used, never every member's copy each time)
   }
   return target
 }
@@ -232,15 +237,6 @@ export async function memberCopy(folder, userId) {
   return { dir, made: true, entry }
 }
 // main moved: the copies there are follow it (only those already made — nobody's copy is made here)
-async function refreshMemberCopies(folder, head) {
-  const copies = await copiesOf(folder.id)
-  for (const [uid, c] of Object.entries(copies)) {
-    if (c?.main === head) continue
-    if (!(await runAccess(folder, { id: uid }))) { await dropMemberCopies(folder, [uid]); continue }
-    await copyTo(folder, privateDir(uid, folder.settings.skill_name), head)
-    await noteCopy(folder.id, uid, { ...c, main: head, at: new Date().toISOString() })
-  }
-}
 // the copies of these people (null: everyone's) go
 export async function dropMemberCopies(folder, userIds = null) {
   const name = folder.settings?.skill_name

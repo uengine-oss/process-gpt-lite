@@ -7,7 +7,8 @@
 //           없음 · 서하린의 fork 는 정하윤의 개선 후보
 //   KT-I-17 구성원에서 빠지거나 보기로 내려가거나 비공개로 바뀌면 더 쓰지 않는다 — 사본은 곧바로 지워지고 fork 는 「이 스킬은 지금 쓸 수 없어요」,
 //           「구성원」으로 되돌리면 다시 씀, 작성자가 아니면 403
-//   SA-I-01 main 이 움직이면(바로 올리기) 이미 있는 구성원의 사본도 맞춘다 — 만들지 않은 사람의 사본은 만들지 않는다
+//   SA-I-01 main 이 움직이면(바로 올리기) 작성자 사본은 곧바로, 구성원 사본은 그 사람이 다음에 쓸 때 맞춘다 — 만들지 않은 사람의 사본은 만들지
+//           않고, 바꾸기는 옆에 다 쓴 뒤 이름 바꾸기
 //   SA-I-02 지식에서 바뀐 스킬의 편집자는 지식일 때처럼 main 에 쓴다(사용자 12-12 (나)) — 파일 올리기 · 파일 지우기 · 작업실 main · 내 PC 밀어 넣기 ·
 //           대화에서 넣기 · 반영 / 처음부터 스킬로 만든 항목은 지금 규칙 — 반영 권한이 없는 사람의 올리기 · 지우기는 403 skill_main / 회사에 공유하면
 //           구성원 사본은 지운다
@@ -217,15 +218,18 @@ test('KT-I-17 구성원에서 빠지거나 보기로 내려가거나 비공개�
   assert.equal((await api(jung, 'PATCH', `/folders/${f.slug}`, { skillAudience: 'tenant' })).body.code, 'bad_audience')
 }))
 
-test('SA-I-01 main 이 움직이면 이미 있는 구성원 사본도 맞춘다', { skip: !db }, async () => ko(async () => {
+test('SA-I-01 main 이 움직이면 작성자 사본은 곧바로, 구성원 사본은 그 사람이 다음에 쓸 때 맞춘다', { skip: !db }, async () => ko(async () => {
   const { jung, seo, kim, name, f } = await meetingSkill({ extra: '' })
   await SK.memberSkillsNote(kim, '정리')
   await S.upload(await S.folderById(f.id), jung, '양식.md', Buffer.from('# 회의록 양식 2\n'))
   await reindex(await S.folderById(f.id), { cards: false })
-  assert.equal(await fsp.readFile(path.join(SK.privateDir(kim.id, name), '양식.md'), 'utf8'), '# 회의록 양식 2\n', "김서연's copy follows main")
-  assert.equal(await fsp.readFile(path.join(SK.privateDir(jung.id, name), '양식.md'), 'utf8'), '# 회의록 양식 2\n', "the author's too")
+  assert.equal(await fsp.readFile(path.join(SK.privateDir(jung.id, name), '양식.md'), 'utf8'), '# 회의록 양식 2\n', "the author's copy follows at once")
+  assert.equal(await fsp.readFile(path.join(SK.privateDir(kim.id, name), '양식.md'), 'utf8'), '# 회의록 양식\n', "김서연's copy waits for her next use")
+  await SK.memberSkillsNote(kim, '정리')
+  assert.equal(await fsp.readFile(path.join(SK.privateDir(kim.id, name), '양식.md'), 'utf8'), '# 회의록 양식 2\n', "김서연's copy follows main when she uses it")
   assert.ok(!fs.existsSync(copyOf(seo, name)), 'nobody else gets one made')
   assert.equal((await rowOf(f)).settings.member_copies[kim.id].main, await G.head(f.repo_path, 'refs/heads/main'))
+  assert.deepEqual(fs.readdirSync(path.dirname(SK.privateDir(kim.id, name))).filter((n) => n.includes('.new-') || n.includes('.old-')), [], 'no half copy left beside it')
 }))
 
 test('SA-I-02 지식에서 바뀐 스킬의 편집자는 지식일 때처럼 main 에 쓰고, 처음부터 스킬인 항목은 지금 규칙 · 회사에 공유하면 구성원 사본은 지운다', { skip: !db }, async () => ko(async () => {
