@@ -63,6 +63,7 @@
 - [x] 7.4 회귀: folder-skill(F-FSK) · skill-lifecycle(fork — 회사 공유 · 비공개 스킬의 fork 조건이 그대로인지) · folder-drop · folder-from-github · folder-github-sync · champion-folders · template-folders(F-TF · F-TM) · chat-to-project · process-map-formal(레인 · 시뮬레이션) · project-room · pc-proposals · folder-trash, `vite build`. 기존에 발생하던 실패는 따로 기록한다 — 12-12 결과는 record.md 「구현」 · e2e/README 181절. 기존 실패(F-PO-32 · F-PCP-01 · F-PFH-50 · ontology-evidence · 모듈 모의 플래그 없는 시험)는 origin/main 코드에서도 같음
 
 - [x] 7.5 (12-12 사용자 답 「영향이 없어야 한다」) 유형 바꾸기가 쓰는 곳(대화 · 프로젝트 · 회의 자료 · 참조 자리 · 레인 · 작업본)에 막히지 않고, 쓰던 것은 그대로 동작한다 — 409 `attached` · `referenced` · `open_seats` 없앰, 관리형만 보던 확인을 스킬 유형까지, KT-I-18 · F-KT-10
+- [x] 7.6 (12-12 사용자 답 (나)) 지식에서 온 스킬(`settings.from_knowledge`)은 편집자 이상이 지식일 때처럼 main에 쓰고 반영한다 — `canMerge` · `writesAsKnowledge` · 화면 `writesMain`, KT-I-04 · 12 · 16 · SA-I-02 · F-KT-10. CI: `desktop/src/policy.js APP_SCREENS`에 `s`
 ## 8. 문서 · 기록
 
 - [x] 8.1 스펙 델타 · design.md를 실제 구현에 맞추고 spec-check를 다시 돌린다 — spec-check 18:07 고칠 것 0 · 물을 것 1(record.md 「물을 것」)

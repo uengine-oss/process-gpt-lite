@@ -5050,7 +5050,7 @@
   "실행용 사본은 지우고, 스킬 이름은 다른 스킬이 쓸 수 있게 비워요": "Its run copies are deleted, and its skill name is freed for another skill",
   "같은 항목이 스킬이 돼요 — 이력 · 구성원 · 변형 · 원천 동기화는 그대로예요": "The same item becomes a skill — its history, members, variations and source sync stay",
   "공개 범위는 「구성원」이에요 — 내가 작성자가 되고, 회사 공유는 스킬 화면의 「전사에 공유」로 해요": "Its audience is “Members” — you become its author; sharing it with the company is “Share company-wide” on the skill’s screen",
-  "main 에 바로 쓰는 일(파일 올리기 · 편집기 저장 · GitHub 받기 · 내 PC 올리기)은 작성자 · 담당자만 해요 — 다른 사람은 변형으로 내요": "Writing straight to main (file upload · editor save · GitHub pull · upload from my PC) is for the author and owners only — others send variations",
+  "편집자 이상 구성원은 지금처럼 파일 올리기 · 편집기 저장 · GitHub 받기 · 내 PC 올리기 · 반영을 해요": "Members who edit keep uploading files, saving in the editor, pulling from GitHub, uploading from their PC and merging, as now",
   "이미 붙은 대화 · 프로젝트 · 회의 자료, 이 지식을 읽는 참조 자리 · 프로세스 레인, 열린 작업본은 그대로 이어지고 그대로 동작해요": "The chats, projects and meeting materials it is already attached to, the reference slots and process lanes that read it, and its open working copies stay as they are and keep working",
   "스킬이 된 뒤 새로 대화에 붙이기 · 새 참조 원본 되기 · 새 작업본 열기는 하지 않아요": "Once a skill, it isn't newly attached to a chat, made a new reference original or opened as a new working copy",
   "하위 스킬을 등록할지 묻던 질문은 닫히고, 「지식」 탭에서 빠져 「스킬」 탭에 보여요": "Questions about the skills under it close, and it leaves the Knowledge tab for the Skills tab",

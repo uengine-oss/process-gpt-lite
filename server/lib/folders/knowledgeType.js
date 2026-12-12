@@ -163,8 +163,8 @@ export async function toSkill(folder, user, { name = null } = {}) {
     }
     const offer = await offerClosed(f.settings?.skill_offer, 'skill')
     const { rows: [x] } = await c.query(`update pro_folders set kind='skill', settings = (coalesce(settings, '{}'::jsonb) - 'type_kept' - 'skill_copy' - 'skill_main' - 'member_copies')
-                                           || jsonb_build_object('skill_name', $2::text, 'skill_audience', 'members', 'skill_offer', $3::jsonb), updated_at=now() where id=$1 returning *`,
-    [f.id, plan.name, JSON.stringify(offer)])
+                                           || jsonb_build_object('skill_name', $2::text, 'skill_audience', 'members', 'skill_offer', $3::jsonb, 'from_knowledge', $4::jsonb), updated_at=now() where id=$1 returning *`,
+    [f.id, plan.name, JSON.stringify(offer), JSON.stringify({ by: String(user.id), at: now() })])
     return x
   })
   await copyOrMark(row)
@@ -202,7 +202,7 @@ export async function toKnowledge(folder, user) {
     // (the copies are noted before the row forgets them)
     const copies = Object.keys(f.settings?.member_copies || {})
     await c.query('delete from pro_skill_visibility where tenant_id=$1 and skill_name=$2', [T(), name])
-    const { rows: [x] } = await c.query(`update pro_folders set kind='managed', settings = (coalesce(settings, '{}'::jsonb) - 'skill_name' - 'skill_audience' - 'skill_copy' - 'skill_main' - 'member_copies')
+    const { rows: [x] } = await c.query(`update pro_folders set kind='managed', settings = (coalesce(settings, '{}'::jsonb) - 'skill_name' - 'skill_audience' - 'skill_copy' - 'skill_main' - 'member_copies' - 'from_knowledge')
                                            || jsonb_build_object('type_kept', $2::jsonb), updated_at=now() where id=$1 returning *`, [f.id, JSON.stringify({ by: String(user.id), at: now(), from: 'skill' })])
     x._copies = copies
     return x

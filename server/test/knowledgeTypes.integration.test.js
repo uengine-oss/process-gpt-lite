@@ -5,7 +5,8 @@
 //           윤가람 · 등록할 때 정함) · CLAUDE.md 만 → 지식 · 「지식으로 두기」 → 지식(type_kept, 제안 없음) / 「GitHub 와 동기화」도 같은 항목이 스킬
 //   KT-I-02 같은 이름이면 지식으로 남고 까닭(name_taken)과 다른 이름 칸 — 스킬은 새로 생기지 않는다
 //   KT-I-03 두 연결이 동시에 첫 내용을 색인해도 한 번만 바뀐다 · 멈춘 처리(10분)는 정리 틀이 이어받고, 이미 바뀐 스킬을 다시 만들지 않는다
-//   KT-I-04 · KT-I-15 스킬이 된 동기화 항목의 받기는 반영 권한이 있는 사람만 — 편집자 403(main 그대로), 작성자는 앞으로 감기 · 실행용 사본 · 내 fork 에
+//   KT-I-04 · KT-I-15 「새 지식」으로 등록해 첫 내용에서 스킬이 된 동기화 항목 — 지식에서 온 스킬이라 편집자도 지식일 때처럼 받고 바로 올린다(사용자 12-12
+//           (나)); 받으면 앞으로 감기 · 실행용 사본 · 내 fork 에
 //           main 합치기, 개선 후보는 없음
 //   KT-I-05 채팅의 「폴더를 올릴까요?」로 키트를 올린다(대역 PC) — 처음부터 업무 키트, 카드 결과 type kit
 //   KT-I-06 · KT-I-10 업무 키트에서는 묻지 않고 메뉴로 꺼낸다 / 지식 맨 위 SKILL.md 는 묻지 않고 유형 제안(소유자 · 편집자), 사본 등록은 400 use_type_change
@@ -274,7 +275,7 @@ test('KT-I-03 동시에 색인해도 유형은 한 번만 바뀐다 · 멈춘 �
   assert.equal((await rowOf(h)).kind, 'managed')
 }))
 
-test('KT-I-04 · KT-I-15 스킬이 된 동기화 항목의 받기 — 편집자 403, 작성자는 받고 사본 · 내 fork 까지', { skip: !db }, async () => ko(async () => {
+test('KT-I-04 · KT-I-15 첫 내용에서 스킬이 된 동기화 항목의 받기 — 편집자도 지식일 때처럼 받고, 사본 · 내 fork 까지', { skip: !db }, async () => ko(async () => {
   const yoon = await person('윤가람')
   const jung = await person('정하윤')
   const t = tag()
@@ -282,21 +283,16 @@ test('KT-I-04 · KT-I-15 스킬이 된 동기화 항목의 받기 — 편집자 
   gh.repo(`gana/report-${t}`, { files: { 'SKILL.md': MD(name), '양식.md': '# 양식 1\n' } })
   const f = await imported(yoon, `https://github.com/gana/report-${t}`, { mode: 'sync' })
   assert.equal(f.kind, 'skill')
+  assert.ok((await rowOf(f)).settings.from_knowledge, 'registered as a knowledge item: a skill that was knowledge')
   await S.setMember(f, yoon, { type: 'user', id: jung.id, role: 'editor' })
   // 윤가람's fork (her own runs follow it)
   const { v: fork } = await SF.forkFor(await S.folderById(f.id), yoon)
   gh.commit(`gana/report-${t}`, 'main', { '양식.md': '# 양식 2\n' }, 'GitHub 에서 고침')
   const before = await G.head(f.repo_path, 'refs/heads/main')
-  // the editor: 403 — main as it was; the band says she may not
-  const r1 = await api(jung, 'POST', `/folders/${f.slug}/github/pull`)
-  assert.equal(r1.status, 403)
-  assert.equal(r1.body.code, 'skill_main')
-  assert.equal(r1.body.error, '이 스킬은 작성자 · 담당자가 고쳐요 — 고칠 내용은 변형으로 내 주세요')
-  assert.equal(await G.head(f.repo_path, 'refs/heads/main'), before)
+  // the editor pulls as she did when it was knowledge: fast-forward, the author's run copy follows, the fork gets main, no candidate
   const st = await SYNC.statusOf(await S.folderById(f.id), IMP.originView((await rowOf(f)).settings.origin), { user: jung, role: 'editor' })
-  assert.equal(st.may.pull, false)
-  // the author: fast-forward, her run copy follows, her fork gets main, no candidate
-  const out = await IMP.pull(await S.folderById(f.id), yoon)
+  assert.equal(st.may.pull, true)
+  const out = await IMP.pull(await S.folderById(f.id), jung)
   assert.ok(out.started)
   await SYNC.settled(out.run)
   const after = await G.head(f.repo_path, 'refs/heads/main')
@@ -307,9 +303,8 @@ test('KT-I-04 · KT-I-15 스킬이 된 동기화 항목의 받기 — 편집자 
   assert.equal((await G.mergeBase(f.repo_path, after, `refs/heads/${fv.branch}`)), after, 'main went into her fork')
   const vs = await q(`select * from pro_folder_variations where folder_id=$1 and status in ('open','ready','conflicted')`, [f.id])
   assert.deepEqual(vs.map((x) => x.id), [fork.id], 'no improvement candidate')
-  // a file straight into main: the editor 403, the author's goes in and her copy follows
-  assert.equal(await code(S.upload(await S.folderById(f.id), jung, '메모.md', Buffer.from('메모\n'))), '403 skill_main')
-  await S.upload(await S.folderById(f.id), yoon, '메모.md', Buffer.from('메모\n'))
+  // a file straight into main by the editor goes in, and the author's copy follows
+  await S.upload(await S.folderById(f.id), jung, '메모.md', Buffer.from('메모\n'))
   await reindex(await S.folderById(f.id), { cards: false })
   assert.equal(await fsp.readFile(path.join(SK.privateDir(yoon.id, name), '메모.md'), 'utf8'), '메모\n')
 }))
@@ -510,7 +505,7 @@ test('KT-I-12 지식을 스킬로 바꿔도 같은 항목이다', { skip: !db },
   const forSeo = (await SK.listSkills(seo)).find((s) => s.name === name)
   assert.deepEqual([forSeo.member, forSeo.audience, forSeo.mine], [true, 'members', false])
   assert.equal(await SK.runAccess(row, seo), 'member')
-  assert.equal(await SK.canMerge(row, seo), false, 'merged by the author')
+  assert.equal(await SK.canMerge(row, seo), true, 'its editor merges it as she did when it was knowledge (user 12-12 (나))')
   assert.equal(await SK.canMerge(row, jung), true)
   // 서하린 makes her own fork and reads it
   const { v: fork } = await SF.forkFor(row, seo)

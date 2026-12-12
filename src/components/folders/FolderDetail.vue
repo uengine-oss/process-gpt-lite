@@ -132,6 +132,9 @@ async function discardImport() {
 }
 // a managed knowledge of its own (not a work folder, not a project's): what can be a work kit or a skill
 const plain = computed(() => folder.value?.kind === 'managed' && !folder.value?.settings?.work && !folder.value?.settings?.project)
+// its main is written as a knowledge item's: a managed one, and one whose type became a skill (its editors keep uploading and saving into it —
+// openspec/changes/knowledge-types, user 12-12 (나); server folders/service.js writesAsKnowledge)
+const writesMain = computed(() => folder.value?.kind === 'managed' || (folder.value?.kind === 'skill' && !!folder.value?.settings?.from_knowledge))
 const mayTemplate = computed(() => plain.value && can('owner'))
 // read as a kit by process lanes but not one: the band says which lanes, and the owner can make it one right there
 const laneUse = computed(() => (folder.value?.kind === 'managed' && Array.isArray(folder.value?.lanes) && folder.value.lanes.length ? laneNames(folder.value.lanes) : ''))
@@ -301,8 +304,8 @@ function onEnter(e) {
   if (k === 'files') { e.preventDefault(); dragging.value = can('editor'); return }
   if (k !== 'pgl' || fromHere()) return
   e.preventDefault(); pglDepth++
-  const ok = can('editor') && folder.value?.kind === 'managed'
-  pgl.value = { ok, words: ok ? zoneWords('folder') : folder.value?.kind !== 'managed' ? '이 지식에는 넣을 수 없어요' : '편집 권한이 있어야 이 지식에 넣을 수 있어요' }
+  const ok = can('editor') && writesMain.value
+  pgl.value = { ok, words: ok ? zoneWords('folder') : !writesMain.value ? '이 지식에는 넣을 수 없어요' : '편집 권한이 있어야 이 지식에 넣을 수 있어요' }
 }
 function onOver(e) {
   const k = dragKind(e.dataTransfer?.types)
@@ -385,7 +388,7 @@ const rulesNow = async () => (rules ||= compileRules(await F.uploadRules()))
 let walking = null
 onBeforeUnmount(() => walking?.abort())
 async function dropFolder(entries) {
-  if (!can('editor') || folder.value?.kind !== 'managed') return say(folder.value?.kind !== 'managed' ? '이 지식에는 올릴 수 없어요.' : '올리려면 편집 권한이 필요해요.')
+  if (!can('editor') || !writesMain.value) return say(!writesMain.value ? '이 지식에는 올릴 수 없어요.' : '올리려면 편집 권한이 필요해요.')
   walking?.abort()
   const stop = (walking = new AbortController())
   scanning.value = '폴더를 살피는 중…'
@@ -782,7 +785,7 @@ const ix = computed(() => folder.value?.index_state || {})
           <button class="dark-btn sm2" data-test="folder-type-offer-go" :disabled="offerBlocked" @click="openType({ to: 'skill', problem: offerProblem })">유형을 스킬로 바꾸기</button>
         </template>
       </div>
-      <template v-if="can('editor') && folder.kind === 'managed'">
+      <template v-if="can('editor') && writesMain">
         <input ref="fileInput" class="pick" type="file" multiple tabindex="-1" aria-hidden="true" data-test="folder-file-input" @change="pickedFiles($event)" />
         <input ref="dirInput" class="pick" type="file" webkitdirectory multiple tabindex="-1" aria-hidden="true" data-test="folder-dir-input" @change="pickedDir($event)" />
         <SkillAdd ref="adder" :button="false" @registered="skillAdded" @say="say" />
@@ -840,7 +843,7 @@ const ix = computed(() => folder.value?.index_state || {})
             <span class="ref"><FIcon name="branch" :size="14" /> {{ folder.default_branch }} · <code>{{ folder.history[0]?.short }}</code></span>
             <span class="sp" />
             <span v-if="uploading" class="up"><span class="spin" /> {{ uploading }}</span>
-            <button v-if="tab === 'files' && can('editor') && folder.kind === 'managed'" class="tb press" data-test="folder-add-menu" :aria-expanded="!!upMenu" @click="openUpMenu"><FIcon name="upload" :size="15" /> 올리기<span class="caret" aria-hidden="true">▾</span></button>
+            <button v-if="tab === 'files' && can('editor') && writesMain" class="tb press" data-test="folder-add-menu" :aria-expanded="!!upMenu" @click="openUpMenu"><FIcon name="upload" :size="15" /> 올리기<span class="caret" aria-hidden="true">▾</span></button>
           </div>
 
           <div v-if="tab === 'files'" class="files scroll" :class="{ drag: dragging }">
@@ -892,7 +895,7 @@ const ix = computed(() => folder.value?.index_state || {})
               </div>
             </template>
             <p v-if="!files.length && !refs.length" class="none">아직 파일이 없어요.</p>
-            <p v-if="can('editor') && folder.kind === 'managed'" class="drop" data-test="folder-drop-hint">파일이나 폴더를 여기로 끌어다 놓으면 main 에 올라가요 · 폴더는 올릴 내용을 먼저 확인해요 · 올린 사람과 시각이 이력에 남아요 · 파일을 대화방이나 채팅으로 끌어다 놓으면 링크로 멘션돼요(⌘/Ctrl 로 여럿 고르기)</p>
+            <p v-if="can('editor') && writesMain" class="drop" data-test="folder-drop-hint">파일이나 폴더를 여기로 끌어다 놓으면 main 에 올라가요 · 폴더는 올릴 내용을 먼저 확인해요 · 올린 사람과 시각이 이력에 남아요 · 파일을 대화방이나 채팅으로 끌어다 놓으면 링크로 멘션돼요(⌘/Ctrl 로 여럿 고르기)</p>
           </div>
 
           <div v-else-if="tab === 'history'" class="hist scroll">

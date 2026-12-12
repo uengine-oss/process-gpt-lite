@@ -329,7 +329,7 @@ export async function open(user, messageId, index, { latest = false } = {}) {
   // (a version only some may read — a project's workspace, a commit no shared branch holds — is published privately: folders/service.js)
   const pub = await S.publishBlob(folder, r.path, blob, { private: vid ? await S.privateRef(folder, vid) : !isCurrent ? await S.privateRef(folder, r.commit) : false })
   const ext = r.path.split('.').pop().toLowerCase()
-  const canEdit = isCurrent && !vid && folder.kind === 'managed' && S.RANK[role] >= S.RANK.editor && S.OFFICE_EDIT.has(ext)
+  const canEdit = isCurrent && !vid && S.writesAsKnowledge(folder) && S.RANK[role] >= S.RANK.editor && S.OFFICE_EDIT.has(ext)
   const { filesThread, LINKS_REF } = await import('./team/uploads.js')
   const t = await filesThread(user.id, LINKS_REF)
   // (a private copy — a workspace's version, a commit no shared branch holds: the card keeps its key and each opening signs an address,
@@ -485,12 +485,12 @@ export async function dropInto(user, slug, list, { dir = '' } = {}) {
   const F = await import('./folders/filing.js')
   // (the folder first: a folder I only read takes nothing — said once, not per file)
   const target = await S.folderBySlug(String(slug || ''))
-  if (!target || target.kind === 'skill') throw fail(404, L('지식을 찾지 못했어요.', "I couldn't find that knowledge."))
+  if (!target || (target.kind === 'skill' && !S.fromKnowledge(target))) throw fail(404, L('지식을 찾지 못했어요.', "I couldn't find that knowledge."))
   const role = await S.roleOf(target, user)
   // (a project's own folder is no folder at all to anyone not of the project — folders/service.js access)
   if (!role && S.projectOf(target)) throw fail(404, L('지식을 찾지 못했어요.', "I couldn't find that knowledge."))
   if (!role || S.RANK[role] < S.RANK.editor) throw fail(403, L(`「${target.name}」 지식에 넣으려면 편집 권한이 필요해요.`, `You need edit rights to put files into the "${target.name}" knowledge.`))
-  if (target.kind !== 'managed') throw fail(400, L('연결형 지식에는 넣을 수 없어요.', "Files can't be put into a linked knowledge."))
+  if (!S.writesAsKnowledge(target)) throw fail(400, L('연결형 지식에는 넣을 수 없어요.', "Files can't be put into a linked knowledge."))
   const out = []
   for (const it of normItems(list)) {
     try {

@@ -3,12 +3,14 @@
 // skillForks.js, folders/sources.js · localAgents/devices.js). With the database and real git. 사람 · 회사는 지어낸 것이다(가나정밀 · 정하윤 ·
 // 서하린 · 박도윤 · 김서연 · 윤가람).
 //   KT-I-16 구성원도 실행과 fork 에서 쓴다 — 실행 이상 구성원의 실행 안내(이름 · 설명 · 사본 경로, /<이름> 이면 먼저), 그 사람의 사본, 반영 권한이 없으면
-//           실행 설정은 끄고 한 번 알림 · 보기 권한 구성원은 쓰지 않고 fork 도 없음 · 서하린의 fork 는 정하윤의 개선 후보
+//           실행 설정은 끄고 한 번 알림(실행 구성원 김서연 — 편집자 서하린은 지식에서 온 스킬이라 반영할 수 있어 켬) · 보기 권한 구성원은 쓰지 않고 fork 도
+//           없음 · 서하린의 fork 는 정하윤의 개선 후보
 //   KT-I-17 구성원에서 빠지거나 보기로 내려가거나 비공개로 바뀌면 더 쓰지 않는다 — 사본은 곧바로 지워지고 fork 는 「이 스킬은 지금 쓸 수 없어요」,
 //           「구성원」으로 되돌리면 다시 씀, 작성자가 아니면 403
 //   SA-I-01 main 이 움직이면(바로 올리기) 이미 있는 구성원의 사본도 맞춘다 — 만들지 않은 사람의 사본은 만들지 않는다
-//   SA-I-02 스킬 항목의 main 에 바로 쓰기 — 편집자(반영 권한 없음)의 파일 올리기 · 편집기 저장 · 파일 지우기 · 작업실 main · 내 PC 밀어 넣기(토큰 ·
-//           sync:pushed) 는 막고(403 skill_main), 작성자는 된다 / 회사에 공유하면 구성원 사본은 지운다
+//   SA-I-02 지식에서 바뀐 스킬의 편집자는 지식일 때처럼 main 에 쓴다(사용자 12-12 (나)) — 파일 올리기 · 파일 지우기 · 작업실 main · 내 PC 밀어 넣기 ·
+//           대화에서 넣기 · 반영 / 처음부터 스킬로 만든 항목은 지금 규칙 — 반영 권한이 없는 사람의 올리기 · 지우기는 403 skill_main / 회사에 공유하면
+//           구성원 사본은 지운다
 // Run: node --test --test-concurrency=1 test/skillAudience.integration.test.js  (the local database; tenant "kt-aud-test")
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -40,6 +42,7 @@ const KT = await import('../lib/folders/knowledgeType.js')
 const TR = await import('../lib/folders/trash.js')
 const G = await import('../lib/folders/git.js')
 const SRC = await import('../lib/folders/sources.js')
+const O = await import('../lib/folders/skillOffer.js')
 const D = await import('../lib/localAgents/devices.js')
 const { folderRoomAccess } = await import('../lib/folders/rooms.js')
 const { reindex } = await import('../lib/folders/indexer.js')
@@ -90,6 +93,7 @@ after(async () => {
 })
 
 const ko = (fn) => withLang('ko', fn)
+const files = (o) => Object.entries(o).map(([p, t]) => ({ path: p, buf: Buffer.from(t) }))
 const code = async (p) => { try { await p; return 200 } catch (e) { return `${e.status}${e.code ? ` ${e.code}` : ''}` } }
 const tag = () => crypto.randomBytes(2).toString('hex')
 const rowOf = async (f) => (await q('select * from pro_folders where id=$1', [f.id]))[0]
@@ -130,20 +134,17 @@ test('KT-I-16 구성원도 실행과 fork 에서 쓴다', { skip: !db }, async (
     assert.deepEqual([s?.member, s?.audience, s?.mine], [true, 'members', false], who.name)
   }
   assert.deepEqual([await SK.runAccess(f, jung), await SK.runAccess(f, seo), await SK.runAccess(f, kim), await SK.runAccess(f, park)], ['author', 'member', 'member', null])
-  // 서하린's turn: the note names it with its description and her own copy (made now); its run settings are off for her (she may not merge
-  // it) — said in the note, and once in her chat
+  // 서하린's turn (editor — a skill that was knowledge: she merges it as she did, user 12-12 (나)): the note names it with its description and her
+  // own copy (made now); its run settings stay on for her
   const said = '회의록-정리 스킬로 이번 주 회의록 정리해 줘'
   const n1 = await SK.memberSkillsNote(seo, said)
   assert.deepEqual(n1.skills.map((s) => s.name), [name])
   assert.ok(n1.text.includes(`'${name}': 회의 메모를 가나정밀 회의록 양식으로 정리해요 — 사본: ${SK.privateContainer(seo.id, name)}/SKILL.md`), n1.text)
-  assert.match(n1.text, /실행 설정 — 설정 파일과 front matter 의 hooks · allowed-tools 같은 실행 키 — 을 켜지 않아요/)
+  assert.doesNotMatch(n1.text, /실행 설정 — 설정 파일과 front matter/)
   assert.ok(!n1.text.includes('먼저 쓰세요'), 'no /name: the model chooses')
   assert.equal(await fsp.readFile(copyOf(seo, name), 'utf8'), MD(name, 'allowed-tools: Bash\n'), 'her own run copy')
-  assert.deepEqual(n1.skills[0].runs, ['allowed-tools'])
-  assert.equal(n1.skills[0].tell, true)
-  await SK.markTold(f.slug, seo.id)
+  assert.deepEqual([n1.skills[0].runs, n1.skills[0].runsOff, n1.skills[0].tell], [[], false, false])
   const n2 = await SK.memberSkillsNote(seo, `/${name} 이번 주 것`)
-  assert.equal(n2.skills[0].tell, false, 'told once')
   assert.match(n2.text, new RegExp(`/${name} 로 불렀어요 — 이 스킬을 먼저 쓰세요`))
   const at = (await rowOf(f)).settings.member_copies[seo.id].at
   await SK.memberSkillsNote(seo, said)
@@ -152,21 +153,27 @@ test('KT-I-16 구성원도 실행과 fork 에서 쓴다', { skip: !db }, async (
   assert.equal((await SK.memberSkillsNote(jung, said)).text, '')
   assert.equal((await SK.memberSkillsNote(park, said)).text, '')
   assert.ok(!fs.existsSync(copyOf(park, name)))
-  // 김서연 (runner) may not merge it either: its run settings are off in her runs too
+  // 김서연 (runner) may not merge it: its run settings are off in her runs — said in the note, and once in her chat
   const nk = await SK.memberSkillsNote(kim, said)
   assert.equal(nk.skills[0].runsOff, true)
+  assert.match(nk.text, /실행 설정 — 설정 파일과 front matter 의 hooks · allowed-tools 같은 실행 키 — 을 켜지 않아요/)
+  assert.deepEqual([nk.skills[0].runs, nk.skills[0].tell], [['allowed-tools'], true])
+  await SK.markTold(f.slug, kim.id)
+  assert.equal((await SK.memberSkillsNote(kim, said)).skills[0].tell, false, 'told once')
   // 서하린 refines it: her own fork, read through folder_read, a candidate on 정하윤's list
   const { v: fork } = await SF.forkFor(f, seo)
   await commitOn(f, fork.branch, 'SKILL.md', MD(name, 'allowed-tools: Bash\n') + '2. 참석자 칸을 더해요.\n')
   assert.equal((await SF.readForkFile(seo, f.slug, 'SKILL.md')).v.id, fork.id)
   const cands = await SF.candidates(f, jung, { canMerge: true })
   assert.ok(cands.some((c) => c.id === fork.id && c.kind === 'fork'), "on the author's candidates")
-  assert.equal(await SK.canMerge(f, seo), false, 'the author merges it')
+  assert.equal(await SK.canMerge(f, kim), false, 'a runner does not merge it')
   // 박도윤: no fork for him
   assert.ok((await SF.readForkFile(park, f.slug, 'SKILL.md')).error)
   // the skill's screen: what each one may
   const g = await api(seo, 'GET', `/folders/${f.slug}`)
-  assert.deepEqual([g.body.skill.visibility, g.body.skill.canMerge, g.body.skill.run], ['members', false, 'member'])
+  assert.deepEqual([g.body.skill.visibility, g.body.skill.canMerge, g.body.skill.run], ['members', true, 'member'])
+  const gk = await api(kim, 'GET', `/folders/${f.slug}`)
+  assert.deepEqual([gk.body.skill.canMerge, gk.body.skill.run], [false, 'member'])
 }))
 
 test('KT-I-17 구성원에서 빠지거나 보기로 내려가거나 비공개가 되면 더 쓰지 않는다', { skip: !db }, async () => ko(async () => {
@@ -221,23 +228,27 @@ test('SA-I-01 main 이 움직이면 이미 있는 구성원 사본도 맞춘다'
   assert.equal((await rowOf(f)).settings.member_copies[kim.id].main, await G.head(f.repo_path, 'refs/heads/main'))
 }))
 
-test('SA-I-02 스킬 항목의 main 에 바로 쓰기는 반영 권한이 있는 사람만 · 회사에 공유하면 구성원 사본은 지운다', { skip: !db }, async () => ko(async () => {
+test('SA-I-02 지식에서 바뀐 스킬의 편집자는 지식일 때처럼 main 에 쓰고, 처음부터 스킬인 항목은 지금 규칙 · 회사에 공유하면 구성원 사본은 지운다', { skip: !db }, async () => ko(async () => {
   const { jung, seo, kim, name, f } = await meetingSkill({ extra: '' })
+  assert.ok(f.settings.from_knowledge, 'its type changed from knowledge')
   const main0 = await G.head(f.repo_path, 'refs/heads/main')
-  const TEXT = '이 스킬은 작성자 · 담당자가 고쳐요 — 고칠 내용은 변형으로 내 주세요'
-  // a file uploaded · an editor's save · a file to the trash · the workroom's main — 서하린 (editor) no, 정하윤 (author) yes
-  assert.equal(await code(S.upload(f, seo, '메모.md', Buffer.from('x'))), '403 skill_main')
-  const up = await api(seo, 'POST', `/folders/${f.slug}/files?path=${encodeURIComponent('메모.md')}`)
-  assert.equal(up.status, 403)
-  assert.equal(up.body.error, TEXT)
-  assert.equal(await code(S.saveOfficeEdit(f, seo, { path: '회의록.docx', url: 'http://x/storage/v1/object/public/files/a' })), '403 skill_main')
-  assert.equal(await code(TR.trashPath(f, seo, '양식.md')), '403 skill_main')
-  assert.equal(await G.head(f.repo_path, 'refs/heads/main'), main0, 'main as it was')
-  assert.equal(await folderRoomAccess(seo, { kind: 'folder', folder: f.id, need: 'editor' }), false)
-  assert.equal(await folderRoomAccess(jung, { kind: 'folder', folder: f.id, need: 'editor' }), true)
-  await TR.trashPath(f, jung, '양식.md')
-  assert.notEqual(await G.head(f.repo_path, 'refs/heads/main'), main0)
-  // her computer goes on uploading it — its author's push goes in; an editor's push is refused (the token and the push both)
+  // 서하린 (editor): a file uploaded · through the page · a file to the trash · the workroom's main — as before, when it was knowledge
+  await S.upload(f, seo, '메모.md', Buffer.from('x'))
+  await TR.trashPath(await S.folderById(f.id), seo, '메모.md')
+  // her editor's save passes the same check (it goes on to read the saved file — a stand-in address here, so it fails there, never at 403)
+  assert.notEqual(await code(S.saveOfficeEdit(await S.folderById(f.id), seo, { path: '회의록.docx', url: 'http://127.0.0.1:9/storage/v1/object/public/files/a' })), '403 skill_main')
+  assert.notEqual(await G.head(f.repo_path, 'refs/heads/main'), main0, 'main moved by the editor')
+  assert.equal(await folderRoomAccess(seo, { kind: 'folder', folder: f.id, need: 'editor' }), true)
+  assert.equal(await SK.canMerge(await S.folderById(f.id), seo), true, 'she merges its variations, as she did')
+  assert.equal(await SK.canMerge(await S.folderById(f.id), kim), false, 'a runner does not')
+  // a file put into it from a chat (another knowledge's file dropped on it)
+  const FR = await import('../lib/fileRefs.js')
+  const notes = await S.createFolder(seo, { name: `서하린 메모 ${tag()}` })
+  await S.upload(notes, seo, '납기.md', Buffer.from('# 납기\n'))
+  const put = await FR.dropInto(seo, f.slug, [{ src: 'folder', slug: notes.slug, path: '납기.md' }])
+  assert.deepEqual(put.map((x) => x.ok), [true], JSON.stringify(put))
+  assert.equal((await G.show(f.repo_path, 'main', '납기.md')).toString(), '# 납기\n')
+  // her computer pushes into it as before — and the author's too
   const dj = await D.issue(jung, { name: '정하윤의 맥', platform: 'darwin', appVersion: '0.2.8' })
   const ds = await D.issue(seo, { name: '서하린의 맥', platform: 'darwin', appVersion: '0.2.8' })
   for (const [who, d] of [[jung, dj.device], [seo, ds.device]]) {
@@ -245,14 +256,27 @@ test('SA-I-02 스킬 항목의 main 에 바로 쓰기는 반영 권한이 있는
   }
   const claims = (d) => ({ scope: 'sync', tenant: TENANT, folder: String(f.id), device: String(d.id) })
   assert.equal(await D.syncAccess(claims(dj.device), { push: true }), null)
-  assert.match(await D.syncAccess(claims(ds.device), { push: true }), /author/)
-  assert.equal(await D.syncAccess(claims(ds.device), { push: false }), null, 'reading it is as before')
+  assert.equal(await D.syncAccess(claims(ds.device), { push: true }), null, "the editor's computer pushes as before")
   const sent = []
-  await SRC.receive({ id: String(ds.device.id), tenant: TENANT, userId: seo.id, send: (m) => sent.push(m) }, { type: 'sync:pushed', folderId: String(f.id), head: '0'.repeat(40) })
-  assert.deepEqual(sent.map((m) => [m.type, m.why]), [['sync:refused', 'skill_main']])
-  sent.length = 0
   await SRC.receive({ id: String(dj.device.id), tenant: TENANT, userId: jung.id, send: (m) => sent.push(m) }, { type: 'sync:token', folderId: String(f.id) })
   assert.equal(sent[0]?.type, 'sync:token', "the author's computer still syncs the skill")
+  // a skill made as a skill (never knowledge): its main only by those who may merge it — an editor member's upload · trash · page upload are 403
+  const TEXT = '이 스킬은 작성자 · 담당자가 고쳐요 — 고칠 내용은 변형으로 내 주세요'
+  const n2 = `견적서-정리-${tag()}`
+  const made = await O.importSkill(jung, { files: files({ 'SKILL.md': MD(n2, ''), '양식.md': '# 견적 양식\n' }) })
+  const pure = await SK.skillFolder(made.name)
+  assert.ok(!pure.settings?.from_knowledge)
+  await S.setMember(pure, jung, { type: 'user', id: seo.id, role: 'editor' })
+  const p0 = await G.head(pure.repo_path, 'refs/heads/main')
+  assert.equal(await code(S.upload(await S.folderById(pure.id), seo, '메모.md', Buffer.from('x'))), '403 skill_main')
+  const up2 = await api(seo, 'POST', `/folders/${pure.slug}/files?path=${encodeURIComponent('메모.md')}`)
+  assert.equal(up2.status, 403)
+  assert.equal(up2.body.error, TEXT)
+  assert.equal(await code(TR.trashPath(await S.folderById(pure.id), seo, '양식.md')), '403 skill_main')
+  assert.equal(await G.head(pure.repo_path, 'refs/heads/main'), p0, 'its main as it was')
+  assert.equal(await folderRoomAccess(seo, { kind: 'folder', folder: pure.id, need: 'editor' }), false)
+  await S.upload(await S.folderById(pure.id), jung, '메모.md', Buffer.from('x'))
+  assert.notEqual(await G.head(pure.repo_path, 'refs/heads/main'), p0, 'its author writes it')
   // shared with the company: the members run its install — their own copies go
   await SK.memberSkillsNote(kim, '정리')
   assert.ok(fs.existsSync(copyOf(kim, name)))

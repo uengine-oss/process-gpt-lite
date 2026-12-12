@@ -60,12 +60,19 @@ export async function canMerge(folder, user) {
   const name = folder.settings?.skill_name
   const v = await visibility(name)
   if (v?.author_id && String(v.author_id) === String(user.id)) return true
-  return (await bossesOf(name)).includes(String(user.id))
+  if ((await bossesOf(name)).includes(String(user.id))) return true
+  // (a skill that was a knowledge item: its editors and owners merge and write it as before — S.fromKnowledge)
+  if (S.fromKnowledge(folder) && user?.id) {
+    const [m] = await q(`select role from pro_folder_members where folder_id=$1 and principal_type='user' and principal_id=$2`, [folder.id, String(user.id)])
+    return !!m && S.RANK[m.role] >= S.RANK.editor
+  }
+  return false
 }
 
 // ---------- a skill item's main written outside a merge (openspec/changes/knowledge-types 결정 6) ----------
 // A skill's main is what runs read: a file uploaded into it, an editor's save, GitHub's 받기, a computer's push — only by those who may merge
-// it (its author, the owners of agents that use it). Anyone else sends theirs as a variation. One check for every such way in.
+// it (its author, the owners of agents that use it — and a knowledge-origin skill's editors, canMerge). Anyone else sends theirs as a variation.
+// One check for every such way in.
 export const SKILL_MAIN_TEXT = () => L('이 스킬은 작성자 · 담당자가 고쳐요 — 고칠 내용은 변형으로 내 주세요', 'The author and the owners of agents using this skill change it — send what you would change as a variation')
 export async function assertMainWrite(folder, user) {
   if (folder?.kind !== 'skill') return

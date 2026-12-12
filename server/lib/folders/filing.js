@@ -425,7 +425,8 @@ export async function targetFolder(user, { slug = '', newFolder = '', why = '' }
     if (!slug) throw fail(400, L('정리할 지식을 골라 주세요.', 'Please choose a knowledge item.'))
     folder = (await S.access(String(slug), user, 'editor')).folder
   }
-  if (folder.kind !== 'managed') throw fail(400, L('이 지식에는 정리할 수 없어요(연결형 지식 · 스킬).', "Documents can't be filed into this knowledge (linked or skill)."))
+  // (a skill that was a knowledge item is filed into as before — S.writesAsKnowledge)
+  if (!S.writesAsKnowledge(folder)) throw fail(400, L('이 지식에는 정리할 수 없어요(연결형 지식 · 스킬).', "Documents can't be filed into this knowledge (linked or skill)."))
   return { folder, made }
 }
 

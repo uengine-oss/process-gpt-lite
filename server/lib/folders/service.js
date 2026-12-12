@@ -84,6 +84,12 @@ export function projectVariationRule(folder, v, user, role, act) {
   if (role === 'owner') return
   throw err(403, L('프로젝트 지식은 프로젝트 방에서 다뤄요.', "A project's knowledge is worked on from its project room."))
 }
+// A skill item that was a knowledge item (its type changed — openspec/changes/knowledge-types, user 12-12 「타입이 바뀐다고 그 본질이 바뀌는게
+// 없어야 한다」 · (나)): its members keep writing its main as they did — an editor's save, a file upload, GitHub's 받기, a computer's push, a
+// chat putting a file into it. A skill made as a skill (never knowledge) keeps the skill rule: only those who may merge it write its main.
+export const fromKnowledge = (f) => f?.kind === 'skill' && !!f.settings?.from_knowledge
+// a knowledge item's main as people write it: a managed one, and one whose type became a skill
+export const writesAsKnowledge = (f) => f?.kind === 'managed' || fromKnowledge(f)
 export async function roleOf(folder, user) {
   if (!folder || !user) return null
   if (projectOf(folder)) return user.id ? projectRole(folder, user) : null
@@ -541,7 +547,7 @@ function chargeSession(folder, user, session, items) {
 // beside (the agent's folder_put — folders/filing.js putMany): a path already in main is not written over — the same content there is
 // left (same), other content goes to the next free name beside it (moved: [{from, to}]); looked at inside the folder's lock
 export async function uploadMany(folder, user, items, { label = '', part = 1, parts = 1, session = '', beside = false } = {}) {
-  if (folder.kind !== 'managed') throw err(400, L('이 지식에는 폴더째 올릴 수 없어요.', "A folder can't be uploaded into this knowledge."))
+  if (!writesAsKnowledge(folder)) throw err(400, L('이 지식에는 폴더째 올릴 수 없어요.', "A folder can't be uploaded into this knowledge."))
   chargeSession(folder, user, session, items)
   const refused = []
   const take = new Map()

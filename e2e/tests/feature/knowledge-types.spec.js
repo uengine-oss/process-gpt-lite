@@ -21,6 +21,7 @@
 //   F-KT-10 정하윤의 지식 「가나정밀 견적 안내」(맨 위 SKILL.md)가 김서연의 대화에 붙어 있고 정하윤의 프로젝트가 그 지식에서 일한다 → 유형을 스킬로
 //           바꾸기는 막히지 않고, 확인 창은 「이미 붙은 대화 · 프로젝트 … 그대로 이어지고 그대로 동작해요」 → 바뀐 뒤에도 김서연의 대화 칩과 프로젝트의
 //           지식 막대가 그대로, 붙은 연결의 행도 그대로(사용자 12-12 「타입이 바뀐다고 그 본질이 바뀌는게 없어야 한다. 영향이 없어야 한다.」)
+//           → 편집자 김서연은 지식일 때처럼 「올리기 ▾」 · 파일 올리기 · 대화에서 넣기를 한다(사용자 12-12 (나))
 // 자기 스택(lib/localStack.js: 회사 knowledge-types 의 BFF + Vite, 회사 지도는 BFF 안의 대역 — RT_KT_PORTS=<BFF>,<Vite>,<GitHub 대역>,<그래프 문>,<모델 대역>
 // 기본 8951,5351,8955,8957,59951 부터 빈 곳)를 띄우고 지운다. GitHub 은 대역(server/test/fixtures/fakeGithub.mjs — github.com 에 닿지 않음), 모델과
 // deepagents 도 이 파일의 대역이다(판정은 정해 둔 답, 프로젝트 턴은 작업 공간의 양식만 고친다). 사람 · 회사는 지어낸 것(가나정밀 · 윤가람 · 정하윤 · 서하린 ·
@@ -972,7 +973,7 @@ test('F-KT-10 대화 · 프로젝트에 붙어 있어도 유형이 바뀌고, �
     'SKILL.md': `---\nname: ${SK_NAME}\ndescription: 가나정밀 견적 요청에 회사 양식으로 답해요\n---\n# 견적 안내\n\n1. 양식.md 를 따라요.\n`,
     '양식.md': '# 견적 안내 양식\n\n- 품목\n- 납기\n',
   })
-  await member(B, f, D, 'viewer')
+  await member(B, f, D, 'editor')
   // 김서연's chat refers to it; 정하윤's project 「가나정밀 3분기 견적」 works in it
   const [main] = await S.api(D.token, '/threads')
   await S.api(D.token, `/threads/${main.id}/folder`, { method: 'POST', body: { folder: f.slug } })
@@ -1020,6 +1021,24 @@ test('F-KT-10 대화 · 프로젝트에 붙어 있어도 유형이 바뀌고, �
   await shot(m, 'f-kt-10-chat-chip-390')
   expect(m.errors).toEqual([])
   await m.context().close()
-  // and she still reads its files (a viewer of the same item)
+  // and she still reads its files
   expect((await call(D, 'GET', `/folders/${enc(f.slug)}/file?path=${encodeURIComponent('양식.md')}`)).status).toBe(200)
+  // 김서연 (editor) writes it as she did when it was knowledge (user 12-12 (나)): the page's 「올리기 ▾」 and drop zone, a file uploaded, and a
+  // file put into it from a chat (another knowledge's file) — all 2xx
+  const e = await open(browser, D, DESK)
+  await e.goto(`/folders/${f.slug}`)
+  await expect(e.locator('[data-test="folder-add-menu"]')).toBeVisible({ timeout: 20_000 })
+  await expect(e.locator('[data-test="folder-drop-hint"]')).toBeVisible()
+  await upload(D, f.slug, '김서연 메모.md', '# 납기 메모\n')
+  const notes = await knowledge(D, '김서연 참고', { '납기.md': '# 납기\n' })
+  const put = await call(D, 'POST', `/folders/${enc(f.slug)}/drop`, { items: [{ src: 'folder', slug: notes.slug, path: '납기.md' }] })
+  expect(put.status).toBe(200)
+  expect(put.body.items.map((x) => x.ok)).toEqual([true])
+  await e.reload()
+  await expect(e.locator('[data-test="folder-file"][data-file="김서연 메모.md"]')).toBeVisible({ timeout: 20_000 })
+  await expect(e.locator('[data-test="folder-file"][data-file="납기.md"]')).toBeVisible()
+  await shot(e, 'f-kt-10-editor-upload-1280')
+  expect(e.errors).toEqual([])
+  await e.context().close()
+  expect((await folderRow(f.id)).kind).toBe('skill')
 })
