@@ -5101,7 +5101,33 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run lsi -- env NODE_PATH=<word-extract
 
 12-11 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 25/25(LSI-U · HTO-U · appWindow · i18n 사전) · F-LSI-01~05 5/5 · 이웃 34/34(header-tabs F-HTO-00~07 — 넓은 화면 검색 단추를 `[data-test="topbar-search"]` 로 찾게 고침, top-tabs F-NAV-01~04, search-result-jump F-SRJ-00~07, left-list-width F-LLT-01~08, home-dock-width F-HW-01~06) · 스모크 screens 15/15(자체 개발 스택) · `vite build` 통과. 사진 `openspec/changes/landscape-search-icon/e2e/results/`.
 
-### 177. 파일 여러 개 고르기 — 파일 메뉴의 「여러 개 고르기」 · 고르는 중에는 누르면 고르고 다시 길게 누르면 묶음 메뉴, 입력창 자리의 띠로 새 프로젝트 · 프로젝트로 보내기 · 팀원에게 공유 · 내려받기, 파일 메뉴의 「프로젝트로 시작」 (스펙 `file-multi-select` 새 능력, `chat-to-project` 「고른 파일로 시작하는 카드는 파일을 사본으로 담는다」, `chat-artifacts` · `messenger-drop-folder` 메뉴 항목, 변경 `openspec/changes/file-multi-select`)
+### 177. 요일은 입력 글이 아니라 날짜로 계산 — 에이전트 턴 · 날짜 읽기는 서버가 계산한 달력을 받고 날짜를 따르며, 마일스톤 · 약속 · 메일 일정은 날짜의 요일만 보인다(글의 틀린 요일을 작게 남기지 않음) (스펙 `date-weekday`(새 capability) · `project-room` MODIFIED 「마일스톤은 대화와 … AI 가 채우고 고친다」, 변경 `openspec/changes/weekday-from-date`(ADR `design.md`))
+
+근거: 2026-12-11 대시보드 요청 「요일이 질못됨. 입력단계에서 잘못 입력되었더라도 날짜기준으로 정확한 요일계산필요」. 조사해 보니 에이전트(deepagents)는 오늘 날짜조차 받지 않았고(입력 글의 요일을 옮기거나 짐작), 영어 화면은 한국어 날짜 글의 요일을 원문 그대로 옮겼으며, 날짜를 읽는 모델들은 날짜와 요일이 어긋날 때의 지시가 없었다.
+
+```bash
+cd server && node --test test/weekdayFromDate.test.js                                                                                        # WD-U-01~06 (모델 · DB 없음)
+cd server && NODE_PATH=<word-extractor> node --test --test-concurrency=1 --test-timeout=180000 test/weekdayFromDate.integration.test.js      # WD-I-01~05 (개발 DB, 가짜 판정 · 모델 · 에이전트)
+cd e2e && ~/.claude/tools/lite/reclock.sh run weekday -- env NODE_PATH=<word-extractor> RT_WORKERS=1 npx playwright test --project=feature tests/feature/weekday-from-date.spec.js   # F-WD-01~03 (자기 스택 8810~ · 5210~, 테넌트 weekday-ui)
+cd server && WD_EVAL_ENV=<.env> node eval/weekday/measure.mjs --n 1    # WD-EV-01 실제 모델(에이전트 답 10 · 마일스톤 5, 기준 90%) — 운영자가 돌림
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 에이전트로 가는 턴 메시지에 달력(오늘 · 지난달~3달 뒤 날짜별 요일 · 스킬 `turn.md` 지시), 스킬 만드는 턴에는 없음 | 요청 · 조사 | WD-I-01 · F-WD-03 | 통합 · feature | ✅ |
+| 앞단 라우터의 지금 시각에 요일 | 조사 | WD-I-02 | 통합 | ✅ |
+| 마일스톤: 모델 입력에 12달 달력 · 「날짜를 따른다」, 칩 · 패널 · 열린 줄은 날짜의 요일만 — 글의 틀린 요일은 받지도 남기지도 않음(12-12 PO 피드백), 예전 `said` 는 읽을 때 버림 | 요청 · PO 피드백 | WD-I-03 · F-WD-01 · 02 · WD-U-05 | 통합 · feature · 단위 | ✅ |
+| 말로 고치기: 사람의 말에 틀린 요일이 있어도 칩은 날짜의 요일뿐 · 모델은 달력을 읽음 | 스펙 | WD-I-05 | 통합 | ✅ |
+| 약속 알림 메모 · 메일 일정 설명에도 글의 틀린 요일을 옮겨 적지 않음(프롬프트) | PO 피드백 | WD-U-06 | 단위 | ✅ |
+| 약속 알림(그 사람의 시간대로 오늘 · 3주 · 달 단위가 같은 날) · 메일 일정 · 대신 답 · 맡기기 의도 입력에 달력, 원칙 · 시작 카드 · 메일 답장 · 단계 초안 · 문서 채우기 · 단계 화면 · 브라우저 작업도 | 스펙 | WD-U-03 | 단위 | ✅ |
+| 영어 화면의 한국어 날짜 글은 날짜의 요일로(연도 없으면 가장 가까운 해) | 조사 | WD-U-01 | 단위 | ✅ |
+| 서버의 요일 계산은 `dayCalendar` 한 곳(마일스톤 · 캘린더 일정 · 약속은 다시 내보냄) | spec-check B1 | WD-U-02 | 단위 | ✅ |
+| 스킬 범위(-3 → 0 · 100 → 24 · 글자 → 기본값) · `turns` false · 못 읽으면 기본값 | 스펙 | WD-U-04 | 단위 | ✅ |
+| 실제 모델이 달력을 보고 틀린 요일을 바로잡고 알리는지 · 마일스톤이 날짜를 따르는지(기준 90%) | 스펙 | WD-EV-01 | 실제 모델 | ✅ 12-11 운영자 실행 답 10/10 · 마일스톤 5/5(피드백 뒤 마일스톤 묶음은 날짜 · 끝날만) |
+
+12-11 실행 결과(이 작업 트리): 단위 6/6 · 통합 3/3 · F-WD-01~03 3/3. 12-12 피드백 반영 뒤 다시: 단위 6/6 · 통합 3/3(WD-I-01 · 02 · 03 · 05) · F-WD-01~03 3/3(사진 `openspec/changes/weekday-from-date/e2e/f-wd-*.png`). 기존 마일스톤 통합 PMS-I-01~10 10/10.
+
+### 178. 파일 여러 개 고르기 — 파일 메뉴의 「여러 개 고르기」 · 고르는 중에는 누르면 고르고 다시 길게 누르면 묶음 메뉴, 입력창 자리의 띠로 새 프로젝트 · 프로젝트로 보내기 · 팀원에게 공유 · 내려받기, 파일 메뉴의 「프로젝트로 시작」 (스펙 `file-multi-select` 새 능력, `chat-to-project` 「고른 파일로 시작하는 카드는 파일을 사본으로 담는다」, `chat-artifacts` · `messenger-drop-folder` 메뉴 항목, 변경 `openspec/changes/file-multi-select`)
 
 근거: 2026-12-11 휴대폰 녹화(대시보드 · PO) — 「이 몇 개를 내가 선택해가지고 요것만 가지고 새로운 프로젝트를 시작하고 싶을 수가 있어 … 여러 개를 선택한 다음에 이걸 길게 다시 눌러가지고 프로젝트로 전송한다든지 새 프로젝트로 하기, 팀원에게 보내는다든지」 · 「얘는 … 프로젝트로 시작이 나오는데 파일은 왜 이게 안 나오는 건지」. 길게 누르기는 메뉴 그대로(답 · 더미 · 폴더와 같은 손짓), 메뉴의 「여러 개 고르기」로 들어간다. PC 는 포인터를 올리면 체크 칸 · Shift 범위. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB · 저장소, 모델 · 에이전트 없음).
 

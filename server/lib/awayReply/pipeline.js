@@ -8,8 +8,10 @@ import * as C from './core.js'
 const timedOut = (e, left) => e?.name === 'TimeoutError' || e?.name === 'AbortError' || left() <= 0
 
 // → { final: answer|partial|handoff|none, why, judge, used: [ref], body, reply, judgeMs, composeMs, inputs: [the text each model was given] }
+// calendar: the server's calendar block (lib/dayCalendar.js — change weekday-from-date): the composer writes a date's weekday from it, never a
+// wrong one copied from the material
 export async function answer({ owner, allowTopics = '', neverTopics = '', relation = '', today = '', question, kept = [], rules = C.DEFAULT_RULES, text = C.DEFAULT_RULES.text.ko,
-  prompts, chat, model, deadline = Date.now() + rules.timeoutMs, noteLabel } = {}) {
+  prompts, chat, model, deadline = Date.now() + rules.timeoutMs, noteLabel, calendar = '' } = {}) {
   const out = { final: 'handoff', why: null, judge: null, used: [], body: null, reply: null, judgeMs: 0, composeMs: 0, inputs: [] }
   const handoff = (why) => { out.final = 'handoff'; out.why = why; out.used = []; out.body = null; out.reply = C.handoffText(text, owner); return out }
   // nothing to answer from: no model at all
@@ -35,7 +37,7 @@ export async function answer({ owner, allowTopics = '', neverTopics = '', relati
   if (s.final === 'handoff') return handoff(s.why)
   // the answer: only the fragments the judge chose go to the composer
   const usable = j.usable.map((id) => byId.get(id))
-  const cuser = JSON.stringify({ owner, relation, decision: s.final, question, material: view.filter((v) => j.usable.includes(v.id)) })
+  const cuser = JSON.stringify({ owner, relation, decision: s.final, question, material: view.filter((v) => j.usable.includes(v.id)), ...(calendar ? { calendar } : {}) })
   out.inputs.push(`${prompts.compose}\n${cuser}`)
   const t2 = Date.now()
   let body = '', cerr = null
