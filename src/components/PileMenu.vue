@@ -32,7 +32,7 @@ onMounted(async () => { await nextTick(); (sheet.value?.querySelector('[role="me
           </div>
           <button class="x press" aria-label="닫기" data-test="pile-menu-close" @click="close(true)"><Icon name="close" :size="17" /></button>
         </header>
-        <div class="menu" role="menu" @keydown="menuKeys">
+        <div class="menu menu-scroll" role="menu" @keydown="menuKeys">
           <button class="mi press" role="menuitem" data-test="pile-menu-open" @click="pick('toggle')">
             <span class="ic"><Icon :name="open ? 'shrink' : 'expand'" :size="18" /></span>
             <span class="mt"><b>{{ open ? '접기' : '펼치기' }}</b><small>{{ open ? '펼친 산출물을 닫아요' : '산출물을 펼쳐서 봐요' }}</small></span>

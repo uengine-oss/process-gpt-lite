@@ -21,10 +21,11 @@ const clip = (s, n) => { const t = clean(s); return t.length > n ? `${t.slice(0,
 
 // ---------- pure ----------
 // a message in words that can be picked — the page's rule (src/fileSelectRules.js isWords): an AI answer (text, a document answer) or a person's
-// words, with words in it, not a stopped answer nor a note
+// words, with words in it, not a stopped answer nor a note — nor Lite's own line in the person's place (a browser task handed back to the
+// agent, 「Lite 가 보냄」 — lib/agentBrowser.js handback: nobody wrote it; change tablet-longpress-menus)
 export function isWordsRow(r) {
   const c = r?.content || {}
-  if (!String(c.text || '').trim() || c.stopped || c.note) return false
+  if (!String(c.text || '').trim() || c.stopped || c.note || c.handback) return false
   return (r.role === 'agent' && (r.kind === 'text' || r.kind === 'doc')) || (r.role === 'user' && r.kind === 'text')
 }
 // who wrote it: 「AI」 for an answer; a person's words under their name — the line's writer in a shared project (content.by), else the room's

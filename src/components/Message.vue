@@ -79,7 +79,7 @@ import { officeEditorFor, craftMissing } from '../officeEditor.js'
 import { kindOf, kindLabel, cardKind, openArtifact, openHint, viewHint, mediaKindOf, sawShare } from '../artifacts.js'
 import { parseReplies } from '../replies.js'
 // a file card is dragged like any file of the app (src/fileDrag.js): a messenger conversation (a link or a share), a folder, the composer
-import { startDrag, cardItem } from '../fileDrag.js'
+import { startDrag, cardItem, wordsWho } from '../fileDrag.js'
 // a mail's attachment this message was about: opened again where it belongs (src/mailAttach.js)
 import { openMailAttachment } from '../mailAttach.js'
 import PlanFold from './PlanFold.vue'
@@ -92,6 +92,13 @@ const openFile = () => openArtifact(app, router, props.msg)
 const dragCard = (e) => startDrag(e, [cardItem(props.msg)])
 // a mail this message was about (a chip of the composer, a follow-up action of the mail sheet): its sheet
 const openMail = (r) => app.openMailCard({ actionId: r.actionId }, app.instance ? 'instance' : 'chat').catch(() => {})
+// a message this one pointed at (its menu's 「언급하기」 — change tablet-longpress-menus): brought into view where it is on this page, else its
+// project's room opened (a room of mine elsewhere — the main chat — stays as it is: the chip says what it was)
+function openWords(r) {
+  const row = document.querySelector(`.row[data-id="${CSS.escape(String(r.id || ''))}"]`)
+  if (row) { row.scrollIntoView({ block: 'center', behavior: 'smooth' }); return }
+  if (r.threadId && app.projects.some((p) => p.id === r.threadId)) router.push(`/projects/${r.threadId}`)
+}
 const attNote = ref('')
 async function openAtt(r) {
   attNote.value = ''
@@ -421,7 +428,11 @@ onMounted(async () => {
       <div v-if="c.refs?.length" class="urefs" data-test="sent-refs">
         <template v-for="(r, i) in c.refs" :key="i + r.name">
           <!-- a mail (server lib/mailMention.js): opens its sheet again -->
-          <button v-if="r.as === 'mail' && !r.error" class="uref mail press" data-test="sent-ref" data-kind="mail" :data-file="r.name" :title="`${r.from} · ${r.name}`" @click="openMail(r)">
+          <!-- a message in words it pointed at (its menu's 「언급하기」): who wrote it; pressed, it is brought into view -->
+          <button v-if="r.as === 'words' && !r.error" class="uref words press" data-test="sent-ref" data-kind="words" :data-file="r.name" :title="`${wordsWho(r)} · ${r.name}`" @click="openWords(r)">
+            <span class="fx words"><Icon name="chat" :size="13" /></span><b data-no-i18n>{{ r.name }}</b><small>{{ wordsWho(r) }}</small>
+          </button>
+          <button v-else-if="r.as === 'mail' && !r.error" class="uref mail press" data-test="sent-ref" data-kind="mail" :data-file="r.name" :title="`${r.from} · ${r.name}`" @click="openMail(r)">
             <span class="fx mail"><Icon name="mail" :size="13" /></span><b>{{ r.name }}</b><small>{{ r.from || '메일' }}</small>
           </button>
           <!-- a mail's attachment (server lib/mailAttachments.js): opens it again, as from the mail sheet -->
@@ -901,6 +912,7 @@ onMounted(async () => {
 .uref small { color: var(--text-secondary); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .uref.error { border-color: rgba(198, 40, 40, .45); opacity: .75; }
 .uref .fx.mail { background: #7a5af5; }
+.uref .fx.words { background: #3a8f74; }
 .uref.matt { border-color: rgba(122, 90, 245, .45); }
 .uref.dl { text-decoration: none; color: var(--text-primary); }
 button.uref { text-align: left; }

@@ -19,7 +19,7 @@
 - [x] 2.2 통합 `server/test/projectStartPick.integration.test.js` PSP-I-00~06(개발 DB · git · 저장소)
 - [x] 2.3 Playwright `e2e/tests/feature/project-start-pick-types.spec.js` F-PSP-01~04(자체 스택 · 태블릿 가로 · 휴대폰 밝은 · 밤 · PC · 영어), 사진 `e2e/results/`
 - [x] 2.4 이웃 시험: knowledge-types · skill-audience · template-folders · thread-folders · project-folder · knowledge-naming · i18n · `vite build`
-- [x] 2.5 `e2e/README.md` 카탈로그 187절
+- [x] 2.5 `e2e/README.md` 카탈로그 188절
 
 ## 3. 마무리
 

@@ -14,7 +14,7 @@ import { coarse, keyboardUp } from '../viewport.js'
 import { createDictation, MESSAGES } from '../useDictation.js'
 import { dictationRecognition } from '../dictationRecognition.js'
 // a file of the app dragged onto the composer (src/fileDrag.js): a chip, and the turn reads that file (server lib/fileRefs.js turnRefs)
-import { dragKind, itemsOf, zoneWords, dragging as draggedItems, folderDrag, folderOf, personDrag, personOf, cardItem } from '../fileDrag.js'
+import { dragKind, itemsOf, zoneWords, dragging as draggedItems, folderDrag, folderOf, personDrag, personOf, cardItem, wordsWho } from '../fileDrag.js'
 // a project's folder dropped here: a folder chip — with a person @, 「이 폴더 맡기기」 for them (src/folderView.js folderSend)
 import { folderSend, fileFolder, handBlock, folderMention } from '../folderView.js'
 import { kindOf, kindLabel } from '../artifacts.js'
@@ -124,6 +124,8 @@ if (!props.overlay) {
   onMounted(() => { app.composers = (app.composers || 0) + 1 })
   onBeforeUnmount(() => { app.composers = Math.max(0, (app.composers || 0) - 1) })
 }
+// (a message's chip — 「언급하기」 on an answer's or a person's words' menu, change tablet-longpress-menus: the same row, the same send)
+const isWordsRef = (r) => r.as === 'words'
 watch(() => app.mentionFile, (m) => {
   if (!m || props.overlay) return
   app.mentionFile = null
@@ -409,14 +411,16 @@ defineExpose({ focus: () => ta.value?.focus() })
         <small data-test="chat-folder-hint" :data-block="handFolder?.block || null">{{ folderHint }}</small>
         <button class="x" aria-label="빼기" data-test="chat-folder-remove" @click="app.removeFolderRef(r.key)">×</button>
       </span>
-      <span v-for="r in app.fileRefs" :key="r.key" class="fref glass-thin" :class="{ error: !!r.error, wait: r.wait, mail: r.as === 'mail', matt: r.as === 'mailatt' }" data-test="chat-ref-chip" :data-file="r.name"
-        :data-kind="r.as === 'mail' ? 'mail' : r.as === 'mailatt' ? 'mailatt' : 'file'" :data-state="r.error ? 'error' : r.wait ? 'wait' : 'ready'"
+      <span v-for="r in app.fileRefs" :key="r.key" class="fref glass-thin" :class="{ error: !!r.error, wait: r.wait, mail: r.as === 'mail', matt: r.as === 'mailatt', words: isWordsRef(r) }" data-test="chat-ref-chip" :data-file="r.name"
+        :data-kind="r.as === 'mail' ? 'mail' : r.as === 'mailatt' ? 'mailatt' : isWordsRef(r) ? 'words' : 'file'" :data-state="r.error ? 'error' : r.wait ? 'wait' : 'ready'"
         :title="r.error || (r.as === 'mail' ? `${r.from} · ${r.name}` : r.as === 'mailatt' ? `메일 첨부 · ${r.subject || ''}` : '')">
         <!-- a mail (server lib/mailMention.js): the envelope, its subject and who sent it -->
         <span v-if="r.as === 'mail'" class="fx mail"><Icon name="mail" :size="14" /></span>
+        <!-- a message in words (its menu's 「언급하기」 — server lib/fileRefs.js): a speech bubble, its first line and who wrote it -->
+        <span v-else-if="isWordsRef(r)" class="fx words"><Icon name="chat" :size="14" /></span>
         <span v-else class="fx" :class="kindOf(r.name)">{{ kindLabel[kindOf(r.name)] || 'FILE' }}</span><b>{{ r.name }}</b>
         <!-- a mail's attachment (server lib/mailAttachments.js): the agent reads it from its private copy -->
-        <small>{{ r.error || (r.wait ? '확인하는 중…' : r.as === 'mail' ? r.from || '메일' : r.as === 'mailatt' ? '메일 첨부' : r.folder ? `${r.folder}${r.variation ? ' · 반영 전 변형' : ''}` : '내 파일') }}</small>
+        <small>{{ r.error || (r.wait ? '확인하는 중…' : r.as === 'mail' ? r.from || '메일' : r.as === 'mailatt' ? '메일 첨부' : isWordsRef(r) ? wordsWho(r.words) || '글' : r.folder ? `${r.folder}${r.variation ? ' · 반영 전 변형' : ''}` : '내 파일') }}</small>
         <button class="x" aria-label="빼기" @click="app.removeFileRef(r.key)">×</button>
       </span>
     </div>
@@ -538,6 +542,7 @@ textarea::placeholder { color: var(--text-secondary); transition: opacity .3s; }
 .fref small { color: var(--text-secondary); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fref.wait { opacity: .7; }
 .fref .fx.mail { background: #7a5af5; }
+.fref .fx.words { background: #3a8f74; }
 .fref .fx.dir { background: #2f7fd8; }
 .fref.dir small { max-width: 220px; }
 /* a mail's attachment: the mail's colour on its edge */
