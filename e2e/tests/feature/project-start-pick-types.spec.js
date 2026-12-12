@@ -25,7 +25,7 @@ test.use({ channel: 'chromium' })
 test.describe.configure({ mode: 'serial' })
 const expect = expectAt.configure({ timeout: 15_000 })
 const TENANT = 'project-start-pick-types'
-const SHOTS = path.join(REPO, 'openspec/specs/knowledge-types/e2e/results')
+const SHOTS = path.join(REPO, 'openspec/changes/project-start-pick-types/e2e/results')
 const DESK = { viewport: { width: 1280, height: 860 } }
 const TABLET = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
