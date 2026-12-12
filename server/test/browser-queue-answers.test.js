@@ -30,10 +30,10 @@ import { startNotebooks } from './fixtures/notebooks.mjs'
 process.env.PRO_BROWSER_PRIVATE_ALLOW ??= '127.0.0.1,localhost'
 
 // ---- the judge: scripted answers by what is asked (its option keys) ----
-const judged = { active: [], resume: [], room: [], file: [], upload: [] }
+const judged = { active: [], resume: [], room: [], file: [], upload: [], effect: [] }
 const judgeDelay = {} // kind → ms the judge takes (BQ-R-11i)
 const judgeCalls = []
-const kindOf = (keys) => keys.includes('set_rule') ? 'room' : keys.includes('steer') && keys.includes('replace') ? 'active'
+const kindOf = (keys) => keys.includes('set_rule') ? 'room' : keys.includes('steer') && keys.includes('replace') ? 'active' : keys.includes('payment') && keys.includes('look') ? 'effect'
   : keys.includes('none') && keys.some((k) => /^(then|only|more)\d+$/.test(k)) ? 'resume' : keys.includes('none') && keys.some((k) => /^f\d+$/.test(k)) ? 'file'
     : keys.includes('named') && keys.includes('not') ? 'upload'
     : keys.includes('login_needed') ? 'wall' : keys.includes('idle') ? 'busy' : 'other'
@@ -49,7 +49,9 @@ const judgeServer = await new Promise((r) => {
       const kind = kindOf(b.options.map((o) => o.key))
       const call = { ...b, kind, at: Date.now() }
       judgeCalls.push(call)
-      const p = kind === 'wall' ? { ok: 1 } : kind === 'busy' ? { busy: 1 } : (judged[kind] || []).shift() || (kind === 'room' ? { other: 1 } : ['resume', 'file'].includes(kind) ? { none: 1 } : kind === 'active' ? { other: 1 } : kind === 'upload' ? { not: 1 } : { new: 1 })
+      // (effect: what an approval card of a task the person started asks, read before the composer may answer it — lib/browser.js
+      // approvalTypable, change carry-on-not-stall: a removal unless a test says it pays)
+      const p = kind === 'wall' ? { ok: 1 } : kind === 'busy' ? { busy: 1 } : (judged[kind] || []).shift() || (kind === 'room' ? { other: 1 } : ['resume', 'file'].includes(kind) ? { none: 1 } : kind === 'active' ? { other: 1 } : kind === 'upload' ? { not: 1 } : kind === 'effect' ? { irreversible: 0.9, look: 0.1 } : { new: 1 })
       setTimeout(() => {
         call.doneAt = Date.now()
         res.writeHead(200, { 'Content-Type': 'application/json' })
@@ -572,6 +574,8 @@ test('BQ-R-01i 승인 카드를 기다리는 작업에 입력창으로 「응 �
   const goal = '가상 상품 결제 승인 받기'
   titles[goal] = goal
   scripts[goal] = { i: 0, moves: [['approve', { summary: '39,000원을 결제할까요?' }], (b) => ['note', { text: lastTool(b) }], ['finish', { summary: '끝.' }]] }
+  // (what the card asks reads as paying: a press only — change carry-on-not-stall)
+  judged.effect.push({ payment: 0.95, look: 0.05 })
   const run = browser.runBrowserTask({ userId: user.id, threadId: tid, goal, startUrl: `${site.url}/ask`, own: true })
   const card = await until(async () => (await msgs(tid)).find((m) => m.kind === 'choice' && m.content.approval && m.content.state === 'pending'))
   assert.ok(card)
