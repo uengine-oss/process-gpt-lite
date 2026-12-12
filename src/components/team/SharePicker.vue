@@ -73,6 +73,8 @@ async function send(choices) {
       <p v-if="err" class="err">{{ err }}</p>
       <footer>
         <small v-if="team.sharing.folder" data-test="share-folder-note">폴더 링크를 보내요 · 프로젝트 참여자만 열 수 있어요</small>
+        <!-- (words picked with the files — change multi-select-messages: one message of them, in the chat's order, then the files) -->
+        <small v-else-if="team.sharing.words" data-test="share-words-note">고른 글은 차례대로 메시지 하나로, 파일은 받는 분만 열 수 있게 보내요</small>
         <small v-else>받는 분만 열 수 있어요 · 받는 분의 작업 대화로 가요</small>
         <button class="send press" :disabled="!picked.length || busy || !!conflicts" @click="send()">{{ busy ? '보내는 중…' : picked.length ? `${picked.length}명에게 보내기` : '받을 사람 고르기' }}</button>
       </footer>

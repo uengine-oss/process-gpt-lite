@@ -142,7 +142,7 @@ const newName = computed({ get: () => f.value?.newName || '', set: (v) => { f.va
             <span class="ic"><Icon name="folder" :size="18" /></span><span class="mt"><b :class="{ 'shimmer-text': proj.busy }">{{ proj.busy ? '프로젝트 카드를 준비하고 있어요…' : '프로젝트로 시작' }}</b><small>이 파일을 담아 새 프로젝트를 만들어요 · 만들기 전에 한 번 더 물어봐요</small></span><Icon name="chevron" :size="14" />
           </button>
           <button v-if="canPick" class="mi press" role="menuitem" data-test="file-menu-pick" @click="startPicking">
-            <span class="ic"><Icon name="check" :size="18" /></span><span class="mt"><b>여러 개 고르기</b><small>이 파일을 고르고, 다른 파일을 눌러 더 골라요</small></span>
+            <span class="ic"><Icon name="check" :size="18" /></span><span class="mt"><b>여러 개 고르기</b><small>이 파일을 고르고, 다른 파일이나 글을 눌러 더 골라요</small></span>
           </button>
           <!-- (a group of the menu's items, named — its heading is only seen: role="menu" holds menu items alone) -->
           <div v-if="f" class="grp" role="group" aria-label="지식에 정리" data-test="file-menu-filing">
