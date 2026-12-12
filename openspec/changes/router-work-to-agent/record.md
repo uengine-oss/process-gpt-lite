@@ -8,3 +8,4 @@
 - 구현 설명: https://youtu.be/SRmLvWf9KnM (일부 공개, 2:06) — 담은 내용: 문제(평가 결과 · 잘못 답한 2건 · 사용자 결정) · 원인 · 구성도(kind 먼저 · 두 번째 읽기 · replyVerdict) · 판단 순서 · 정한 것과 검증에서 고친 것 · 실제 화면(F-RWA 사진) · 시험과 시험하지 않은 것(실제 모델 판정).
 - 데모 장면 사진: `openspec/changes/router-work-to-agent/e2e/results/router-work-to-agent-demo-ko-frame-01~04.webp`(요약 → 계획 카드 「에이전트」 · 에이전트의 요약 · 표 · 보이는 사실 바로 답). 화면 시험 사진은 `f-rwa-*.png` 입니다.
 - 녹화 중 찾은 결함: 없음.
+- 제작 파일 삭제 · 2026-12-12 22:37 · 지운 곳 23곳 · 약 50 MB (pgpt-pro/demo/product/router-work-to-agent-demo-ko · router-work-to-agent-explain-ko, demo/explain 의 diagrams · extra · narration · preview · out · scripts 의 router-work-to-agent-ko, 업로드 화면 사진, /tmp 의 나레이션 초안 · Playwright 산출물)

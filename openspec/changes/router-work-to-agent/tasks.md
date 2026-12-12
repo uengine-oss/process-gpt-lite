@@ -17,5 +17,5 @@
 ## 3. 스펙 · 기록
 - [x] 3.1 스펙 델타 `turn-plan`(MODIFIED 2) · design.md · spec-check
 - [x] 3.2 CHANGELOG · e2e/README 182절
-- [ ] 3.3 영상 두 편(데모 · 구현 설명, 일부 공개) → record.md 「## 영상」 · 제작 파일 지움
-- [ ] 3.4 PR · 검수 요청
+- [x] 3.3 영상 두 편(데모 4EElvO-pZnU · 구현 설명 SRmLvWf9KnM, 일부 공개) → record.md 「## 영상」 · 제작 파일 지움
+- [x] 3.4 PR #283 · 검수 요청
