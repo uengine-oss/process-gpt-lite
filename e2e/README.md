@@ -5433,4 +5433,4 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run psp-e2e -- env NODE_PATH=<word-ext
 | 태블릿 가로 1280×800(터치) · 휴대폰 390 밝은 · 밤(가로 넘침 없음) · PC 1280 | 녹화 · 스펙 | F-PSP-01 · 02 · 03 | feature | ✅ |
 | 「내 PC」 CLI 실행의 「고른 스킬 · 지식」 목록 줄, 실제 모델이 짧은 목록에서 필요한 것을 골라 읽는지, 실제 모델의 「고쳐 달라」 읽기(skillMention · folderFor)를 거친 화면 흐름 | — | — | — | ✗ |
 
-12-13 결과(이 작업 트리, origin/main d5fca4cf 병합 뒤, PO 피드백 반영 3판): 단위 PSP-U-01~07 7/7 · i18n 3/3 · KNW-U-01 · KT-U-01~05 통과 · 통합 PSP-I-00~06 9/9(키트를 깔지 못한 경우 포함) · F-PSP-01~04 4/4 · F-TF-01~07 7/7 · 이웃 서버 시험 · `vite build` 통과. 사진: `openspec/changes/project-start-pick-types/e2e/results/f-psp-*` · `openspec/specs/template-folders/e2e/results/f-tf-05-*`.
+12-13 결과(이 작업 트리, origin/main d5fca4cf 병합 뒤, PO 피드백 반영 3판): 단위 PSP-U-01~07 7/7 · i18n 3/3 · KNW-U-01 · KT-U-01~05 통과 · 통합 PSP-I-00~06 8/8(키트를 깔지 못한 경우 포함) · F-PSP-01~04 4/4 · F-TF-01~07 7/7 · 이웃 서버 시험 · `vite build` 통과. 사진: `openspec/changes/project-start-pick-types/e2e/results/f-psp-*` · `openspec/specs/template-folders/e2e/results/f-tf-05-*`.
