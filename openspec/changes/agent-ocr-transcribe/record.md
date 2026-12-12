@@ -43,3 +43,4 @@
   - 대역: 에이전트(시험 F-AOT-01 과 같은 순서로 Lite 도구를 부름) · 모델(그림을 읽지 못하고 쪽 머리마다 정해 둔 글로 답함) · 받아쓰기 서비스(언제나 401). 나레이션 첫 절과 영상 설명에 밝혔다. Lite 서버 · 화면(이 작업 트리) · 개발 DB · 저장소 · 쪽 그리기(poppler)는 실제다. 실제 모델은 부르지 않았다.
 - 구현 설명: https://youtu.be/MLf4o-rk73w (일부 공개, 3:06) — 문제(운영 캡처를 슬라이드로) · Claude Code 와 비교 · 받아쓰기 401 의 원인 · 구성도(두 저장소) · 흐름 · 정한 것과 독립 검토에서 고친 것 · 실제 화면(F-AOT-01 · 02) · 시험과 시험하지 않은 것.
 - 데모 장면 사진: `openspec/specs/chat-file-read/e2e/results/agent-ocr-transcribe-demo-ko-frame-01~04.webp`(첨부 · 쪽 글 · 키 거절 · 어떻게 했나요)
+- 제작 파일 삭제 · 2026-12-12 20:40 · 11곳 · 81 MB (pgpt-pro/demo/product/agent-ocr-transcribe-demo-ko · agent-ocr-transcribe-explain-ko, demo/explain 의 narration · preview · diagrams · extra · out · scripts 의 agent-ocr-transcribe-ko, scratch 의 나레이션 초안 · 장면 사진)

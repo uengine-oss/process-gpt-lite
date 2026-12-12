@@ -23,6 +23,6 @@
 ## 4. 문서 · 검증 · 영상
 
 - [x] 4.1 스펙 델타(chat-file-read · speech-to-text · agent-tools) · design.md
-- [ ] 4.2 spec-check
-- [ ] 4.3 영상 두 편(데모 · 구현 설명)
-- [ ] 4.4 PR 두 개 · 검수 요청
+- [x] 4.2 spec-check(20:19 고칠 것 3 · 물을 것 1 → 고침 → 통과)
+- [x] 4.3 영상 두 편(데모 eCwL8NBLCD4 · 구현 설명 MLf4o-rk73w)
+- [x] 4.4 PR 두 개(Lite #279 · deepagents #21) · 검수 요청
