@@ -5189,13 +5189,13 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run fsl -- env RT_WORKERS=1 npx playwr
 | 나이 확인(사용자 결정 12-12 (나)): 처음 안내를 마치지 않은 사람은 파일 전에 태어난 해(올해−14 부터, 처음 안내와 같은 규칙) — 확인 전 428 · 기록 없음, 「올해−13년 이후」는 「만 14세 이상만 볼 수 있어요」 · 아무것도 남지 않음, 확인하면 열리고 기록, 처음 안내를 마친 사람은 묻지 않음 | 사용자 결정 | F-FSL-04 · F-FSL-10 · FSL-I-14 · U-05 | feature · 통합 · 단위 | ✅ |
 | 실제 카톡 · 실제 휴대폰 공유 창 · 운영 게이트웨이(Google · 다른 회사 계정) · 실제 아이폰 카톡의 Safari 열기 | — | — | — | ✗ |
 
-### 180. 글도 여러 개 고르기 — AI 답 · 내 글을 파일과 섞어 골라, 대화 차례대로 「고른 맥락」 하나로 새 프로젝트 · 프로젝트로 보내기 · 팀원에게 공유, 내려받기는 파일만 (스펙 `file-multi-select` 추가 2 · 수정 8, `chat-to-project` 「고른 파일로 시작하는 카드는 파일을 사본으로 담는다」 수정, `answer-share` 「답의 행동은 답의 메시지 메뉴에 있고 …」 수정, 변경 `openspec/changes/multi-select-messages`(ADR `design.md`))
+### 180. 글도 여러 개 고르기 — AI 답 · 내 글을 파일과 섞어 골라, 대화 차례대로 「고른 맥락」 하나로 새 프로젝트 · 프로젝트로 보내기 · 팀원에게 공유, 내려받기는 파일만 · 고른 것으로 만든 프로젝트는 그 방의 첫 말로 이름 짓기 · 프로젝트 이름 바꾸기 (스펙 `file-multi-select` 추가 2 · 수정 8, `chat-to-project` 추가 1 · 수정 1, `answer-share` 수정 1, `project-room` 추가 1, `project-thread-delete` 수정 1, 변경 `openspec/changes/multi-select-messages`(ADR `design.md`))
 
 근거: 2026-12-12 대시보드(PO) — 「멀티셀렉트에는 파일이외에 생성된 글, 내가 쓴글 모두가 대상이 된다. 그걸 통으로 컨텍스트로 넘겨서 프로젝트를 만들거나 전달할 수 있는 것이다」. 같은 날 병합한 178절(파일 여러 개 고르기)의 재작업이다. 답 메뉴 · 내 글의 새 메뉴에 「여러 개 고르기」, PC 는 말풍선 모서리의 체크 칸 · Shift 범위(대화 차례). 고른 글은 대화 차례대로 Markdown 문서 하나(「고른 맥락」 — 누가 썼는지 · 쓴 그대로)로, 파일은 지금처럼 사본으로. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB · 로컬 저장소 · 메신저, 모델 · 에이전트 없음 — 카드 이름은 내 첫 글).
 
 ```bash
 cd server && NODE_PATH=<word-extractor> node --test --test-concurrency=1 test/pickedWords.test.js    # MSM-U-01~02 · MSM-I-01~04 (개발 DB · 로컬 저장소)
-cd e2e && ~/.claude/tools/lite/reclock.sh run msm -- env NODE_PATH=<word-extractor> RT_WORKERS=1 npx playwright test --project=feature tests/feature/multi-select-messages.spec.js   # F-MSM-01~07 (자체 스택 9020~ · 5420~, 회사 multi-select-messages)
+cd e2e && ~/.claude/tools/lite/reclock.sh run msm -- env NODE_PATH=<word-extractor> RT_WORKERS=1 npx playwright test --project=feature tests/feature/multi-select-messages.spec.js   # F-MSM-01~09 (자체 스택 9020~ · 5420~ · 모델 대역 9070~, 회사 multi-select-messages)
 ```
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
@@ -5211,6 +5211,8 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run msm -- env NODE_PATH=<word-extract
 | 내려받기는 파일만(「내려받았어요 · 글은 빼고 파일만 받아요」), 글만 고르면 꺼짐 「글은 내려받지 않아요 · 파일만 받아요」 | 위임 판단 | F-MSM-07 | feature | ✅ |
 | 읽기 권한: 내 방 · 참여한 프로젝트 방의 글만, 남의 방 · 남의 비공개 글은 세지도 이름을 말하지도 않음, 내 비공개 글은 남에게 가지 않음 | 헌법(서버 권한) | MSM-I-01 · 02 · 04 | 통합 | ✅ |
 | 문서의 차례(시각 — 날이 달라도) · 쓴 사람(함께하는 프로젝트 · 방 주인 · AI) · 작업 공간 경로는 이름으로 · 공유 글 12,000자 자르기 | 스펙 | MSM-U-02 | 단위 | ✅ |
-| 실제 안드로이드 · iOS 기기의 길게 누르기, 실제 모델이 쓴 카드 글 · 첫 턴에 에이전트가 「고른 맥락」을 읽는지, 여러 서버에서 동시에 같은 묶음 | — | — | — | ✗ |
+| (PO 피드백 12-12) 고른 것으로 만든 프로젝트(카드 이름 그대로)는 그 방의 첫 말로 이름을 다시 짓는다 — 인사는 두고, 의도를 말하면 그 이름(목록 · 방 · 작업본), 세 번까지, 주인이 바꾼 이름 · 카드에 적은 이름은 덮지 않음, 두 말 · 두 서버에서 한 번만 | PO 피드백 | F-MSM-08 · MSM-I-05 | feature(모델 대역) · 통합 | ✅ |
+| (PO 피드백 12-12) 프로젝트 이름 바꾸기 — 「산출물 · 원칙」 상자의 「이름 바꾸기」, PC 목록 오른쪽 클릭 · 휴대폰 길게 누르기(밤)의 「이름 바꾸기」(「삭제」 앞), 취소 · 빈 이름, 함께하는 사람에게는 없음 · 403 `not_owner`, 남 · 채팅 404, 한 줄 · 40자 | PO 피드백 · 헌법(서버 권한) | F-MSM-09 · MSM-I-06 · MSM-U-03 | feature · 통합 · 단위 | ✅ |
+| 실제 안드로이드 · iOS 기기의 길게 누르기, 실제 모델이 쓴 카드 글 · 실제 모델이 첫 말의 의도를 읽는 정확도 · 첫 턴에 에이전트가 「고른 맥락」을 읽는지, 여러 서버에서 동시에 같은 묶음 | — | — | — | ✗ |
 
 사례 JSON `server/test/multi-select-messages-cases.json` — 메시지 꼴마다 고를 수 있는지(화면 `isWords` 와 서버 `isWordsRow` 가 같은 답)와 동작, 섞은 묶음의 띠를 단위 MSM-U-01 과 F-MSM-05 가 그대로 돈다. 모델 판단은 새로 더하지 않았다(카드 글은 기존 chat-to-project 초안이 고른 글을 읽음).

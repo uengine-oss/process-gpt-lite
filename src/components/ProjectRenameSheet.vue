@@ -7,6 +7,7 @@
 import { ref, computed, onMounted, nextTick } from 'vue'
 import Icon from './Icon.vue'
 import { useApp } from '../stores/app.js'
+import { ro } from '../josa.js'
 
 const app = useApp()
 const ask = computed(() => app.projectRename)
@@ -28,7 +29,8 @@ async function save() {
   busy.value = true; err.value = ''
   try {
     const r = await app.renameProject(ask.value.id, clean(name.value))
-    app.notice = { text: `프로젝트 이름을 「${r.thread?.title || clean(name.value)}」로 바꿨어요`, tone: 'ok' }
+    const t = r.thread?.title || clean(name.value)
+    app.notice = { text: `프로젝트 이름을 「${t}」${ro(t)} 바꿨어요`, tone: 'ok' }
     close()
   } catch (e) { err.value = e.message || '이름을 바꾸지 못했어요. 다시 해 주세요.' } finally { busy.value = false }
 }

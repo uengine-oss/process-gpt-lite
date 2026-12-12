@@ -17,7 +17,11 @@
 - [x] 2.5 팀원에게 공유: 글 묶음(답 꼴 · bundle · 알림 「고른 글」) → 파일 — F-MSM-06
 - [x] 2.6 내려받기는 파일만 — F-MSM-07
 
-## 3. 문서 · 회귀
-- [x] 3.1 한 · 영 사전, 설정 문서(`PRO_FILE_SEND_MAX_FILES` 는 고른 것의 수)
-- [x] 3.2 회귀: `fileSend.test.js` · `answerShareProject.integration.test.js` · `file-multi-select.spec.js`(파일 메뉴 보조 글 바뀜) · `i18n-dictionary.test.js`
-- [x] 3.3 스펙 델타 · design.md · spec-check · e2e/README 180절
+## 3. PO 피드백(2026-12-12 20:01)
+- [x] 3.1 고른 것으로 만든 프로젝트는 그 방의 첫 말로 이름을 다시 짓는다(방 칩의 기다림 표시 · 모델 · 세 번 · 주인의 이름 우선) — MSM-I-05 · F-MSM-08
+- [x] 3.2 프로젝트 이름 바꾸기 — `PATCH /threads/:id`(주인만) · 산출물 상자 · 목록 줄 메뉴(휴대폰 · PC) — MSM-U-03 · MSM-I-06 · F-MSM-09
+
+## 4. 문서 · 회귀
+- [x] 4.1 한 · 영 사전, 설정 문서(`PRO_FILE_SEND_MAX_FILES` 는 고른 것의 수)
+- [x] 4.2 회귀: `fileSend.test.js` · `answerShareProject.integration.test.js` · `file-multi-select.spec.js`(파일 메뉴 보조 글 바뀜) · `i18n-dictionary.test.js`
+- [x] 4.3 스펙 델타 · design.md · spec-check · e2e/README 180절

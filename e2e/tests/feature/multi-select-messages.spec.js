@@ -11,13 +11,18 @@
 //   F-MSM-05 띠(사례 JSON mixes): 섞은 묶음마다 동작이 몇 개 · 까닭 · 휴대폰 360 · 390 · PC 1280 배치, 하나 남은 글의 「⋯」는 그 글의 메뉴
 //   F-MSM-06 PC: 「팀원에게 공유」 — 고른 글 · 파일 이름 · 안내 → 정하윤의 「나에게 온 것」에 글 묶음(차례대로) · 파일
 //   F-MSM-07 PC: 「내려받기」는 파일만(글은 뺐다고 알림), 글만 고르면 까닭과 함께 꺼짐
+//   F-MSM-08 PC: 고른 것으로 만든 프로젝트(카드 이름 그대로)는 그 방의 첫 말로 이름을 다시 짓는다 — 인사는 두고, 의도를 말하면 그 이름(모델 대역)
+//   F-MSM-09 프로젝트 이름 바꾸기: 산출물 상자의 「이름 바꾸기」 · PC 목록 오른쪽 클릭 · 휴대폰 길게 누르기(밤) — 정하윤(함께하는 사람)에게는 없음 · 403
+// (모델 대역: 이 파일의 작은 서버가 프로젝트 이름 질문에만 답한다 — 사람의 말에 「시제품 공개」가 있으면 그 의도의 이름, 없으면 빈 이름. 다른 질문은 빈 JSON · 빈 글.
+// 실제 모델이 뜻을 읽는 정확도는 이 시험의 대상이 아니다.)
 // 자기 스택(lib/localStack.js: 회사 multi-select-messages 의 BFF + Vite, 빈 포트)을 띄우고 지운다. 모델 · 에이전트는 없다(닿지 않는 주소 — 카드의
 // 이름은 사람의 첫 글). 메시지 · 파일 카드 · 저장소 객체는 이 파일이 넣는다. 사람 · 회사는 지어낸 것이다(윤가람 · 정하윤, 가나정밀).
 //   cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/multi-select-messages.spec.js
 import { test, expect as baseExpect } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
-import { startStack, REPO } from '../../lib/localStack.js'
+import http from 'node:http'
+import { startStack, REPO, freePort } from '../../lib/localStack.js'
 
 test.describe.configure({ mode: 'serial', timeout: 600_000 })
 const expect = baseExpect.configure({ timeout: 30_000 })
@@ -30,7 +35,28 @@ const CASES = JSON.parse(fs.readFileSync(path.join(REPO, 'server/test/multi-sele
 const NOWHERE = 'http://127.0.0.1:9'
 const TENANT = 'multi-select-messages'
 const STAMP = Date.now().toString(36)
-let S, GARAM, HAYUN, PLAN, MEMO, CHAT, admin
+let S, GARAM, HAYUN, PLAN, MEMO, CHAT, admin, FAKE
+const TITLE_SAID = '다음 주 시제품 공개 전까지 일정 위험을 줄일 계획을 세우자'
+const TITLE_MADE = '가나정밀 시제품 공개 준비'
+// the stand-in model (an OpenAI-style chat completions server): the project-title question only, by this file's sentence
+function fakeModel(port) {
+  const srv = http.createServer((req, res) => {
+    let body = ''
+    req.on('data', (d) => { body += d })
+    req.on('end', () => {
+      let b = {}
+      try { b = JSON.parse(body || '{}') } catch { /* none */ }
+      const sys = String(b.messages?.[0]?.content || '')
+      const user = String(b.messages?.at(-1)?.content || '')
+      const naming = /프로젝트의 이름을 짓는다|name a project/.test(sys)
+      // (anything else: an empty JSON for a JSON question, no words for a free one — never a made-up title or answer)
+      const content = naming ? JSON.stringify({ title: user.includes('시제품 공개') ? TITLE_MADE : '' }) : b.response_format ? '{}' : ''
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ id: 'fake', object: 'chat.completion', model: b.model || 'fake', choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }))
+    })
+  })
+  return new Promise((ok) => srv.listen(port, '127.0.0.1', () => ok(srv)))
+}
 const keys = []
 const ids = {}
 
@@ -68,8 +94,10 @@ const FILES = { '견적서_가나정밀.md': '# 견적서 — 가나정밀\n', '
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(600_000)
   fs.mkdirSync(SHOTS, { recursive: true })
+  const fakePort = freePort(9070)
+  FAKE = await fakeModel(fakePort)
   S = await startStack({ tenant: TENANT, apiFrom: 9020, webFrom: 5420, env: {
-    PRO_LLM_BASE_URL: `${NOWHERE}/v1`, PRO_LLM_API_KEY: 'fake', PRO_LLM_KEYS: 'off', PRO_DEEPAGENTS_URL: NOWHERE, PRO_CONTEXT_ROUTER_URL: '', PRO_COMPLETION_URL: NOWHERE,
+    PRO_LLM_BASE_URL: `http://127.0.0.1:${fakePort}/v1`, PRO_LLM_API_KEY: 'fake', PRO_LLM_KEYS: 'off', PRO_DEEPAGENTS_URL: NOWHERE, PRO_CONTEXT_ROUTER_URL: '', PRO_COMPLETION_URL: NOWHERE,
     PRO_JUDGE_URL: NOWHERE, PRO_JUDGE_LLM: '0', PRO_EMBED_URL: '', PRO_PROJECT_OFFERS_PER_MIN: '200', PRO_FILE_SEND_PER_MIN: '200',
   } })
   console.log(`[multi-select-messages] stack on BFF ${S.apiPort} · web ${S.webPort}`)
@@ -127,6 +155,7 @@ test.afterAll(async () => {
   await S.q('delete from users where tenant_id=$1', [TENANT]).catch(() => {})
   await S.q(`delete from auth.users where email like $1`, [`pro-msm-${STAMP}-%`]).catch(() => {})
   await S.stop()
+  FAKE?.close()
 })
 
 async function open(browser, who, opts, { theme = 'light' } = {}) {
@@ -349,8 +378,9 @@ test('F-MSM-03 휴대폰 밤: 글 · 파일 → 「새 프로젝트로」 → �
   expect([...pos].sort((a, b) => a - b)).toEqual(pos)
   expect(await (await fetch(cards[1].content.url)).text()).toBe(FILES['견적서_가나정밀.md'])
   // the plan says where the context is (pinned)
-  const [note] = await S.q(`select content from pro_messages where thread_id=$1 and kind='note' order by created_at desc limit 1`, [pid]).catch(() => [])
-  if (note) expect(JSON.stringify(note.content)).toContain('고른 맥락')
+  const plan = await call(GARAM, 'GET', `/threads/${pid}/note`)
+  expect(plan.status).toBe(200)
+  expect(JSON.stringify(plan.body)).toContain('고른 맥락')
   // the originals stay
   expect((await S.q(`select count(*)::int n from pro_messages where id = any($1::uuid[])`, [[ids.q1, ids.a1, ids.a2, ids['견적서_가나정밀.md']]]))[0].n).toBe(4)
   await done.locator('[data-test="offer-open"]').tap()
@@ -528,4 +558,115 @@ test('F-MSM-07 PC: 「내려받기」는 파일만 · 글만 고르면 꺼짐', 
   await p.keyboard.press('Escape')
   expect(p.errors).toEqual([])
   await p.context().close()
+})
+
+
+test('F-MSM-08 PC: 고른 것으로 만든 프로젝트는 그 방의 첫 말로 이름을 다시 짓는다 — 인사는 두고, 의도를 말하면', async ({ browser }) => {
+  const p = await open(browser, GARAM, DESK)
+  await chat(p)
+  await bubble(p, 'q2').hover()
+  await mark(p, 'q2').click()
+  await bubble(p, 'a2').click()
+  await bar(p).locator('[data-test="pick-new-project"]').click()
+  const offer = p.locator('[data-test="project-offer"][data-state="offered"]').last()
+  await expect(offer).toBeVisible({ timeout: 60_000 })
+  // (the card's name left as it is — no name of the person's own: provisional until the room's first words)
+  await expect(offer.locator('[data-test="offer-title"]')).toHaveValue(WORDS.q2)
+  // (this card's own row — an earlier test's made card is in the chat too)
+  const oid = await offer.evaluate((e) => e.closest('.row')?.dataset.id)
+  await offer.locator('[data-test="offer-make"]').click()
+  const done = p.locator(`.row[data-id="${oid}"] [data-test="offer-made"]`)
+  await expect(done).toBeVisible({ timeout: 60_000 })
+  const pid = await done.getAttribute('data-project')
+  await done.locator('[data-test="offer-open"]').click()
+  const row = p.locator(`.plist [data-project="${pid}"]`)
+  await expect(row).toContainText(WORDS.q2, { timeout: 30_000 })
+  await shot(p, 'f-msm-08-provisional-1280')
+  const box = p.locator('[data-test="chat-composer"] textarea').last()
+  // a greeting says nothing of what the project is for: the name stays
+  await box.fill('안녕하세요')
+  await box.press('Enter')
+  await p.waitForTimeout(4000)
+  await expect(row).toContainText(WORDS.q2)
+  // the words that say it: the name follows them (the list on screen too — the 'thread' event)
+  await box.fill(TITLE_SAID)
+  await box.press('Enter')
+  await expect(row).toContainText(TITLE_MADE, { timeout: 30_000 })
+  const [t] = await S.q('select title from pro_threads where id=$1', [pid])
+  expect(t.title).toBe(TITLE_MADE)
+  const [chip] = await S.q(`select content from pro_messages where thread_id=$1 and kind='chip' and content ? 'titleAuto'`, [pid])
+  expect(chip.content.titleAuto.state).toBe('done')
+  await shot(p, 'f-msm-08-named-1280')
+  expect(p.errors).toEqual([])
+  await p.context().close()
+})
+
+test('F-MSM-09 프로젝트 이름 바꾸기 — 산출물 상자 · PC 목록 오른쪽 클릭 · 휴대폰 길게 누르기(밤) · 함께하는 사람에게는 없음', async ({ browser }) => {
+  const p = await open(browser, GARAM, DESK)
+  await p.goto(`/projects/${PLAN.id}`)
+  // the box under the 산출물 button: the project's name and 「이름 바꾸기」
+  const pile = p.locator('[data-test="pile"]')
+  await expect(pile).toBeVisible({ timeout: 60_000 })
+  await pile.click({ force: true })
+  const box = p.locator('[data-test="pile-box"]')
+  await expect(box.locator('[data-test="pile-project-title"]')).toContainText('강의 기획')
+  await shot(p, 'f-msm-09-box-1280')
+  await box.locator('[data-test="pile-project-rename"]').click()
+  const sheet = p.locator('[data-test="project-rename"]')
+  await expect(sheet).toBeVisible()
+  await expect(sheet.locator('[data-test="project-rename-input"]')).toHaveValue('강의 기획')
+  await sheet.locator('[data-test="project-rename-input"]').fill('가나정밀 강의 기획')
+  await shot(p, 'f-msm-09-sheet-1280')
+  await sheet.locator('[data-test="project-rename-save"]').click()
+  await expect(sheet).toHaveCount(0)
+  await expect(p.locator('[data-testid="chat-notice"]')).toHaveText('프로젝트 이름을 「가나정밀 강의 기획」으로 바꿨어요')
+  await expect(p.locator(`.plist [data-project="${PLAN.id}"]`)).toContainText('가나정밀 강의 기획')
+  // the list: a right-click — 「이름 바꾸기」 in the row's menu (before 「삭제」); Esc · 취소 changes nothing
+  await p.keyboard.press('Escape')
+  await p.locator(`.plist [data-project="${MEMO.id}"]`).click({ button: 'right' })
+  const menu = p.locator('[data-testid="row-menu"]')
+  await expect(menu.locator('[role="menuitem"]')).toHaveText([/이름 바꾸기/, /삭제/])
+  await shot(p, 'f-msm-09-list-menu-1280')
+  await menu.locator('[data-testid="row-menu-rename"]').click()
+  await sheet.locator('[data-test="project-rename-input"]').fill('바꾸지 않을 이름')
+  await sheet.locator('[data-test="project-rename-cancel"]').click()
+  expect((await S.q('select title from pro_threads where id=$1', [MEMO.id]))[0].title).toBe('개인 메모')
+  // (empty: not saved, said so)
+  await p.locator(`.plist [data-project="${MEMO.id}"]`).click({ button: 'right' })
+  await menu.locator('[data-testid="row-menu-rename"]').click()
+  await sheet.locator('[data-test="project-rename-input"]').fill('   ')
+  await expect(sheet.locator('[data-test="project-rename-save"]')).toBeDisabled()
+  await sheet.locator('[data-test="project-rename-close"]').click()
+  expect(p.errors).toEqual([])
+  await p.context().close()
+  // a phone (밤): the list's row held — the same menu, 「이름 바꾸기」
+  const m = await open(browser, GARAM, PHONE, { theme: 'dark' })
+  await m.goto('/projects')
+  const prow = m.locator(`.plist [data-project="${MEMO.id}"]`)
+  await expect(prow).toBeVisible({ timeout: 60_000 })
+  await longPress(m, prow)
+  await expect(m.locator('[data-testid="row-menu-rename"]')).toBeVisible()
+  await shot(m, 'f-msm-09-list-hold-phone-390-dark')
+  await m.locator('[data-testid="row-menu-rename"]').click()
+  await m.locator('[data-test="project-rename-input"]').fill('가나정밀 개인 메모')
+  await m.locator('[data-test="project-rename-save"]').click()
+  await expect(prow).toContainText('가나정밀 개인 메모')
+  await shot(m, 'f-msm-09-renamed-phone-390-dark')
+  await m.context().close()
+  // 정하윤 (in 「가나정밀 강의 기획」, not its owner): no 「이름 바꾸기」 — 「프로젝트에서 나가기」 as before; the server refuses (403)
+  const h = await open(browser, HAYUN, DESK)
+  await h.goto(`/projects/${PLAN.id}`)
+  const hrow = h.locator(`.plist [data-project="${PLAN.id}"]`)
+  await expect(hrow).toBeVisible({ timeout: 60_000 })
+  await hrow.click({ button: 'right' })
+  await expect(h.locator('[data-testid="row-menu-leave"]')).toBeVisible()
+  await expect(h.locator('[data-testid="row-menu-rename"]')).toHaveCount(0)
+  await h.keyboard.press('Escape')
+  await h.locator('[data-test="pile"]').click({ force: true })
+  await expect(h.locator('[data-test="pile-project-title"]')).toContainText('가나정밀 강의 기획')
+  await expect(h.locator('[data-test="pile-project-rename"]')).toHaveCount(0)
+  const no = await call(HAYUN, 'PATCH', `/threads/${PLAN.id}`, { title: '정하윤의 이름' })
+  expect(no.status).toBe(403)
+  expect(no.body.code).toBe('not_owner')
+  await h.context().close()
 })
