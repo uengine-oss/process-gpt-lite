@@ -9,6 +9,10 @@
 //   sent   「…」에 공유했어요 · 방 열기
 // Nothing goes anywhere before 보내기. A document: the answer as a Markdown file card under it (once) — from there the file's own 공유,
 // 내려받기 and IeumOffice.
+// 여러 개 고르기 (change multi-select-messages — 2026-12-12 「멀티셀렉트에는 파일이외에 생성된 글, 내가 쓴글 모두가 대상이 된다」): this answer picked,
+// the picking on (src/fileSelect.js — the bar in the composer's place), as a file's menu does. A person's own message (mine — Message.vue: held,
+// right-clicked or its ⋯) opens this sheet too with what fits a message of theirs: 여러 개 고르기 · 글 선택 · 글 복사 (their own words as written —
+// nothing of the answer's server-side cleaning, they never left the chat).
 import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
@@ -20,11 +24,15 @@ import { hidePaths } from '../paths.js'
 import { startProjectFrom, canShareOut } from '../answerActions.js'
 import { menuKeys } from '../menuKeys.js'
 import { forkableMessage } from '../projectForks.js'
+import { pick as picking, startPick } from '../fileSelect.js'
+import { isPickable } from '../fileSelectRules.js'
 
 const app = useApp()
 const team = useTeam()
 const router = useRouter()
 const msg = computed(() => app.answerShare?.msg || null)
+// a person's message (not an AI answer): its own few items only
+const mine = !!app.answerShare?.mine
 const step = ref(app.answerShare?.step || 'menu')
 const myId = computed(() => app.me?.user?.id || null)
 const text = computed(() => hidePaths(String(msg.value?.content?.text || '')))
@@ -51,9 +59,10 @@ function dismiss() {
   if (from?.isConnected) from.focus?.({ preventScroll: true })
 }
 onMounted(async () => {
-  if (step.value === 'room') loadRooms()
-  // (the words as they may leave the chat — 「글 복사」 and 「다른 앱으로 보내기」 alike: asked for at once, on every screen)
-  loadOut().catch(() => {})
+  if (step.value === 'room' && !mine) loadRooms()
+  // (the words as they may leave the chat — 「글 복사」 and 「다른 앱으로 보내기」 alike: asked for at once, on every screen; a person's own message:
+  // their words as they wrote them)
+  if (!mine) loadOut().catch(() => {})
   await nextTick()
   // (the menu's first item — not the header's ✕, which comes first in the page)
   ;(sheet.value?.querySelector('[role="menuitem"]') || sheet.value?.querySelector('input, textarea, button') || sheet.value)?.focus?.()
@@ -90,7 +99,8 @@ async function copy() {
   const words = () => (asked ||= within(loadOut(), COPY_WAIT_MS).then((o) => o.text))
   try {
     const cb = navigator.clipboard
-    if (out.value) await cb.writeText(out.value.text)
+    if (mine) await cb.writeText(String(msg.value?.content?.text || ''))
+    else if (out.value) await cb.writeText(out.value.text)
     else if (typeof ClipboardItem === 'function' && typeof cb.write === 'function') {
       // (a browser that takes no words still coming: the words once here — and nothing when they did not come)
       try { await cb.write([new ClipboardItem({ 'text/plain': words().then((t) => new Blob([t], { type: 'text/plain' })) })]) } catch { await cb.writeText(await words()) }
@@ -119,6 +129,15 @@ function selectText() {
   try { const sel = window.getSelection(); sel.removeAllRanges(); sel.selectAllChildren(el) } catch { /* nothing to select */ }
   setTimeout(() => document.addEventListener('selectionchange', done), 0)
 }
+// 「여러 개 고르기」: this message picked, the picking on — only where a chat column has the bar (src/fileSelect.js pick.hosts), not while picking
+const canPick = computed(() => isPickable(msg.value) && picking.hosts > 0 && !picking.on)
+function startPicking() { const m = msg.value; close(); if (m) startPick(m) }
+// (a person's message: who wrote it, as the chat shows it — theirs, or a teammate's in a shared project)
+const mineSub = computed(() => {
+  const by = msg.value?.content?.by
+  const me = app.me?.user?.id || null
+  return by?.id && me && by.id !== me ? `${by.name || '함께하는 사람'}님이 쓴 글` : '내가 쓴 글'
+})
 // 「프로젝트로 시작」: the item says it is working until the card is under the chat (the sheet closes then, the card brought into view) —
 // a failure stays here, under the items (PR #126 review: it used to close at once, nothing said). (aria-disabled while it works, not
 // disabled: a disabled button loses the focus, and Esc would no longer reach the sheet)
@@ -241,19 +260,32 @@ function toFork() { const m = msg.value; close(); if (m) app.forkSheet = { threa
 <template>
   <Teleport to="body">
     <div v-if="msg" class="veil" data-test="answer-share-veil" @click.self="dismiss">
-      <div ref="sheet" class="sheet glass blur-in" role="dialog" aria-modal="true" aria-label="답 공유" tabindex="-1" data-test="answer-share" :data-step="step"
+      <div ref="sheet" class="sheet glass blur-in" role="dialog" aria-modal="true" :aria-label="mine ? '메시지 메뉴' : '답 공유'" tabindex="-1" data-test="answer-share" :data-mine="mine ? '' : null" :data-step="step"
         @keydown.esc.stop.prevent="dismiss">
         <header>
           <button v-if="step === 'room' || step === 'send'" class="x press" aria-label="뒤로" data-test="answer-share-back" @click="back"><Icon name="back" :size="17" /></button>
           <div class="hd">
-            <h2>{{ step === 'room' ? '대화방 · 사람에게 보내기' : step === 'send' ? '보내기 전에 확인해 주세요' : step === 'sent' ? '공유했어요' : '공유' }}</h2>
-            <p class="sub"><span v-if="sentTitle" data-no-i18n>{{ sentTitle }}</span><template v-else>AI 답</template></p>
+            <h2>{{ mine ? '메시지' : step === 'room' ? '대화방 · 사람에게 보내기' : step === 'send' ? '보내기 전에 확인해 주세요' : step === 'sent' ? '공유했어요' : '공유' }}</h2>
+            <p v-if="mine" class="sub" data-test="mine-sub">{{ mineSub }}</p>
+            <p v-else class="sub"><span v-if="sentTitle" data-no-i18n>{{ sentTitle }}</span><template v-else>AI 답</template></p>
           </div>
           <button class="x press" aria-label="닫기" data-test="answer-share-close" @click="dismiss"><Icon name="close" :size="17" /></button>
         </header>
 
+        <!-- a person's own message: pick it with others, select or copy its words -->
+        <div v-if="mine" class="menu" role="menu" data-test="mine-menu" @keydown="menuKeys">
+          <button v-if="canPick" class="mi press" role="menuitem" data-test="answer-share-pick" @click="startPicking">
+            <span class="ic"><Icon name="check" :size="18" /></span><span class="mt"><b>여러 개 고르기</b><small>이 글을 고르고, 다른 글이나 파일을 눌러 더 골라요</small></span>
+          </button>
+          <button v-if="held" class="mi press" role="menuitem" data-test="answer-share-select" @click="selectText">
+            <span class="ic"><Icon name="hand" :size="18" /></span><span class="mt"><b>글 선택</b><small>글을 골라 일부만 복사해요</small></span>
+          </button>
+          <button class="mi press" role="menuitem" data-test="answer-share-copy" @click="copy">
+            <span class="ic"><Icon :name="copied ? 'check' : 'list'" :size="18" /></span><span class="mt"><b>{{ copied ? '복사했어요' : '글 복사' }}</b><small>이 글을 클립보드에 복사해요</small></span>
+          </button>
+        </div>
         <!-- what to do with this answer -->
-        <div v-if="step === 'menu'" class="menu" role="menu" @keydown="menuKeys">
+        <div v-else-if="step === 'menu'" class="menu" role="menu" @keydown="menuKeys">
           <button class="mi press" role="menuitem" data-test="answer-share-room" @click="toRooms">
             <span class="ic"><Icon name="team" :size="18" /></span><span class="mt"><b>대화방 · 사람에게 보내기</b><small>대화방이나 팀원을 골라 이 답을 보내요</small></span><Icon name="chevron" :size="14" />
           </button>
@@ -278,6 +310,9 @@ function toFork() { const m = msg.value; close(); if (m) app.forkSheet = { threa
           </button>
           <button class="mi press" role="menuitem" data-test="answer-share-project" :aria-disabled="projBusy ? 'true' : null" :aria-busy="projBusy ? 'true' : null" @click="toProject">
             <span class="ic"><Icon name="folder" :size="18" /></span><span class="mt"><b :class="{ 'shimmer-text': projBusy }">{{ projBusy ? '프로젝트 카드를 준비하고 있어요…' : '프로젝트로 시작' }}</b><small>이 답을 첫 문서로 담아 새 프로젝트를 만들어요 · 만들기 전에 한 번 더 물어봐요</small></span><Icon name="chevron" :size="14" />
+          </button>
+          <button v-if="canPick" class="mi press" role="menuitem" data-test="answer-share-pick" @click="startPicking">
+            <span class="ic"><Icon name="check" :size="18" /></span><span class="mt"><b>여러 개 고르기</b><small>이 답을 고르고, 다른 글이나 파일을 눌러 더 골라요</small></span>
           </button>
           <button v-if="held" class="mi press" role="menuitem" data-test="answer-share-select" @click="selectText">
             <span class="ic"><Icon name="hand" :size="18" /></span><span class="mt"><b>글 선택</b><small>답에서 글을 골라 일부만 복사해요</small></span>

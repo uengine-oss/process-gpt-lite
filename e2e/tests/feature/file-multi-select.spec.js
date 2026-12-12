@@ -172,7 +172,7 @@ test('F-FMS-01 휴대폰 390: 길게 누르면 메뉴 그대로 · 「여러 개
   const menu = fileMenu(p)
   await expect(menu).toBeVisible()
   await expect(menu.locator('[role="menu"] > [role="menuitem"]')).toHaveText([/^열기/, /^언급하기/, /^팀원에게 공유/, /^내려받기/, /^다른 앱으로 보내기/, /^프로젝트로 시작/, /^여러 개 고르기/])
-  await expect(menu.locator('[data-test="file-menu-pick"]')).toContainText('이 파일을 고르고, 다른 파일을 눌러 더 골라요')
+  await expect(menu.locator('[data-test="file-menu-pick"]')).toContainText('이 파일을 고르고, 다른 파일이나 글을 눌러 더 골라요')
   for (const it of await menu.locator('[role="menuitem"]').all()) await inside(p, it)
   await shot(p, 'f-fms-01-menu-phone-390')
   // closed as it is: not picking, the card opens as before
