@@ -19,3 +19,4 @@
   - 대역: 카드 글을 쓰는 모델은 고정 JSON을 반환하는 대역이다. 두 서버가 같은 순간에 카드를 쓰도록, 글 요청 둘이 모두 올 때까지 응답을 대기시켰다(최대 8초). 이 사실은 나레이션 첫 절과 영상 설명에 밝혔다. Lite 서버 두 대(이 작업 트리의 server/index.js, e2e/lib/localStack.js), 화면(vite build 후 vite preview 두 개), 개발 DB는 실제다.
 - 구현 설명: https://youtu.be/rMSGsY6anlg (일부 공개, 3:32) — 문제(V-43 · 규칙 C4) · 원인(변경 전 흐름) · 변경 전 서버 두 대 시험 · 구성도 · 색인 셋 · 변경 후 흐름 · 결정한 사항과 선택하지 않은 안, 독립 검토에서 수정한 사항 · 운영 SQL 087 · 실제 화면(데모 장면) · 시험 결과와 시험하지 않은 항목을 다룬다.
 - 데모 장면 사진: `openspec/changes/arch-offer-dedupe-db/e2e/results/offer-once-demo-ko-frame-01~06.webp`(두 창의 파일 · 두 창의 메뉴 · 두 창의 같은 카드 · 카드 번호 · DB 1장과 kept 기록 · 다시 눌러도 같은 카드). 화면 · 문구를 바꾸지 않은 change이므로, 별도 화면 시험 없이 데모 장면 사진만 남겼다(카드 화면은 F-FMS-09 · F-CP 그대로).
+- 제작 파일 삭제 · 2026-12-13 06:37 · 18곳 · 104 MB (pgpt-pro/demo/product/offer-once-demo-ko · offer-once-explain-ko, demo/explain 의 narration · preview · scripts · diagrams · extra · out 의 offer-once-ko, scratch /tmp/od-narr · /tmp/od-mmd — 녹화용 /tmp/od-rec 은 녹화 스크립트가 지움)
