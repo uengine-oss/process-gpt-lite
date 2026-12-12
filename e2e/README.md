@@ -5261,7 +5261,29 @@ cd server && NODE_PATH=<word-extractor> node eval/carryOn/measure.mjs <env 파�
 | #282 평가 CH-01: 누가 고를지 말하지 않은 「골라서 진행하자」는 맡긴 것 · 잃는 것이 가장 적은 보기(스킬 글) | 실제 모델 평가 | CAM-U-05 · `eval/carryOn` | 단위 · 실제 모델 | ✅ · 오케스트레이터 |
 | #282 평가 PL-03: 계획의 asks · asked_for — 사람이 시킨 확인 단계는 남는다 | 실제 모델 평가 | CAM-U-04 · `eval/carryOn` | 단위 · 실제 모델 | ✅ · 오케스트레이터 |
 
-### 183. 그림으로 된 PDF 는 쪽을 그림으로 읽고(Lite 도구 · 에이전트), 받아쓰기 키 거절은 다시 부르지 않는다 — Claude Code 와 견주어 모자란 도구 · 스킬 (스펙 `chat-file-read` 「그림으로 된 PDF 는 쪽을 그림으로 읽어 쪽마다 글로 돌려준다」 추가 · 「이 대화방에 올라온 파일은 …」 수정, `folder-find-open` 「문서 본문을 읽는다」 수정, `speech-to-text` 「받아쓰기 서비스가 서버의 키를 받지 않으면 다시 부르지 말라고 알린다」 추가, `agent-page-view`(새 capability) 「에이전트는 작업 공간의 PDF 쪽과 그림 파일을 그림으로 직접 본다」, 변경 `openspec/changes/agent-ocr-transcribe`(ADR `design.md`, 비교 `research/compare.md`) — 고치는 change `litellm-models-tool-server` §112)
+### 183. 짧아도 일은 에이전트로 — 라우터는 인사 · 감사 · 상식 질문 · 보이는 사실 물음만 바로 답, reply 의 kind 와 곁의 두 번째 읽기(판정)가 둘 다 「대화」일 때만 (스펙 `turn-plan` 수정 「짧은 대화는 처리 방법 판단이 바로 답하고 끝낸다」 · 「메시지를 보내면 몇 초 안에 …」, 변경 `openspec/changes/router-work-to-agent`(ADR `design.md`) — 180절의 고침)
+
+근거: 2026-12-12 실제 모델 평가(180절의 `eval/shortAnswers/live.mjs`, 운영과 같은 빠른 모델) — 넘겨야 할 32사례 중 2건, 둘 다 회의 메모 아래 「요약해 줘」를 라우터가 요약으로 0.8초 만에 직접 답함. 사용자 결정: 「일은 에이전트로」. 아래 시험의 라우터 · 판정은 대역이다 — 대역 라우터는 평가의 실수 그대로 「요약해 줘」 · 「표로 정리해 줘」를 직접 답하고, 대역 판정이 「일」로 읽는다(문이 그 실수를 막는지 본다). 실제 판정은 실제 모델 평가로 잰다(사례 45 — 보이는 글에 대한 짧은 일 12 추가). 사람 · 회사는 지어낸 것이다(윤가람 · 서하린 · 가나정밀).
+
+```bash
+cd server && node --test test/routerWorkToAgent.test.js                                            # RWA-U-01~04
+cd server && node --test --test-concurrency=1 test/routerWorkToAgent.integration.test.js           # RWA-I-01~05 (개발 DB · 대역 모델 · 대역 판정 · 대역 deepagents)
+cd e2e && ~/.claude/tools/lite/reclock.sh run rsa -- env RT_WORKERS=1 npx playwright test --project=feature --output=/tmp/rsa-pw-out tests/feature/router-short-answers.spec.js   # F-RSA-01~05 · F-RWA-01~02
+cd server && NODE_PATH=<word-extractor> node eval/shortAnswers/live.mjs <env 파일> 2 --front         # 실제 모델 — 문 전체(라우터 reply · kind · 두 번째 읽기)로 판정, 잘못 답함 0 · 바로 답함 80% 이상
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| replyVerdict: 빈 답 · kind 가 일(work) · 모르는 kind · 두 번째 읽기 없음 · 실패 · 「일」(talk 0.7 미만) → 에이전트, 둘 다 「대화」일 때만 바로 답 | 사용자 결정 「일은 에이전트로」 | RWA-U-01 · RWA-I-03 · 05 | 단위 · 통합 | ✅ |
+| 두 번째 읽기: 판정(판정 서버, 없으면 빠른 모델)에 talk · work 둘 중 하나만, 마지막 네 줄과 이번 메시지만, 도구 없음, 라우터와 나란히 | 설계 결정 2 | RWA-U-02 · 04 | 단위 | ✅ |
+| reply 의 kind 가 먼저(대화 다섯 + work), 설명 · 시스템 줄 · answer 설명: 보이는 글에 대한 요약 · 번역 · 표 · 다듬기도 일, 영어 화면 | 평가의 실수 | RWA-U-03 | 단위 | ✅ |
+| 앞단 계획의 talk: 보이는 글에 대한 일은 talk 아님 | 설계 결정 3 | RWA-U-03 | 단위 | ✅ |
+| 회의 메모 아래 「요약해 줘」: 라우터가 요약을 써도 에이전트, 라우터의 요약은 채팅에 한 번도 없음, 계획은 「에이전트」와 함께 | 평가의 실수 | RWA-I-01 · F-RWA-01 | 통합 · feature | ✅ |
+| 짧은 일 여러 말(번역 · 표로 · 다듬기)도 모두 에이전트 | 사용자 결정 | RWA-I-02 · F-RWA-02 | 통합 · feature | ✅ |
+| 인사 · 감사 · 보이는 사실 물음은 지금처럼 바로 답(라우터 답 한 줄 · 에이전트 없음) | 180절 회귀 | RWA-I-04 · F-RSA-01~05 · F-RWA-02 | 통합 · feature | ✅ |
+| 실제 라우터 · 판정 모델이 짧은 일을 넘기는 정도(잘못 답함 · 바로 답함 · 라우터 혼자의 수 · 시간) | — | `eval/shortAnswers/live.mjs` | 실제 모델 | 오케스트레이터 |
+
+### 184. 그림으로 된 PDF 는 쪽을 그림으로 읽고(Lite 도구 · 에이전트), 받아쓰기 키 거절은 다시 부르지 않는다 — Claude Code 와 견주어 모자란 도구 · 스킬 (스펙 `chat-file-read` 「그림으로 된 PDF 는 쪽을 그림으로 읽어 쪽마다 글로 돌려준다」 추가 · 「이 대화방에 올라온 파일은 …」 수정, `folder-find-open` 「문서 본문을 읽는다」 수정, `speech-to-text` 「받아쓰기 서비스가 서버의 키를 받지 않으면 다시 부르지 말라고 알린다」 추가, `agent-page-view`(새 capability) 「에이전트는 작업 공간의 PDF 쪽과 그림 파일을 그림으로 직접 본다」, 변경 `openspec/changes/agent-ocr-transcribe`(ADR `design.md`, 비교 `research/compare.md`) — 고치는 change `litellm-models-tool-server` §112)
 
 근거: 2026-12-12 운영(휴대폰) — 「여기서 언급된 AI 광고 자판기 시스템을 설계해 봐」가 계획 1단계에서 멈춤. 슬라이드 PDF 13쪽이 모두 그림이라 샌드박스 OCR(한국어 데이터 없음)이 깨졌고 「그림을 직접 보는 것도 이 환경에서는 안 돼요」, 오디오 오버뷰 m4a 는 http-401 로 두 번 실패. 사용자 「claude code 로는 잘 됐었는데 … 어떤 툴, 스킬이 부족한지 … 가능한 스킬로 해결」. 비교 결과: deepagents 의 `read_file`은 PDF 를 `file` 블록으로 만들고 위생 미들웨어가 「텍스트로 읽을 수 없는 내용」으로 바꿈(쪽을 볼 길 없음), Lite 읽기 도구는 「글을 찾지 못했어요」, 받아쓰기 401 은 운영 LiteLLM 의 받아쓰기 모델 설정(서버 자체 시험도 401). 에이전트 쪽(view_pages · read_file · 스킬 `media-reading`)은 process-gpt-deepagents PR `feat/agent-see-pdf-pages` 의 `tests/test_page_view.py` 가 맡는다. 실제 모델은 부르지 않는다(가짜 모델 · 가짜 받아쓰기 서비스). 사람 · 회사는 지어낸 것(윤가람 · 가나정밀). 운영 SQL `server/sql/086_pdf_page_jobs.sql`(일거리 줄 — 개발 DB 에 있어야 AOT-I-05~11 · PJ-G-01 · F-AOT 가 돈다).
 

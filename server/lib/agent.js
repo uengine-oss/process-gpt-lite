@@ -77,6 +77,7 @@ import { resolveProcess, brief as improveBrief } from './improve/service.js'
 import { L, isEn, locale, langInstruction, langOf, withLang, wordless } from './lang.js'
 import { sendMail, demoFiles } from './scenarios/mail.js'
 import * as TP from './turnPlan.js'
+import * as SA from './shortAnswer.js'
 import * as PG from './planGuard.js'
 import * as AGT from './agentTokens.js'
 import * as J from './runJournal.js'
@@ -337,9 +338,12 @@ const ROUTER_TOOLS = [
     type: 'function',
     function: {
       name: 'reply',
-      description: "Answer the person yourself, here and now, when the message is only conversation: a greeting, thanks, small talk, a simple question common knowledge answers, or a question about this conversation that the messages and task cards shown here already answer (what was just done, what a result said). Your answer is the whole turn: no agent works on it afterwards. NOT when answering needs anything you do not have here — looking something up (the web, news, prices, weather, anything current), the person's own mail, calendar, files, knowledge, projects, apps or connected services, how to use this service's features —, NOT for any work to be done or anything to be made, changed, sent or kept, however short the words, and NOT when you are unsure: answer DELEGATE then.",
+      // (change router-work-to-agent: the real-model check found 「요약해 줘」 under a meeting memo answered here with the summary — the kind comes
+      // first, so the model names what the message is before it writes anything; lib/shortAnswer.js REPLY_KINDS · replyVerdict)
+      description: "Only for a message that is just conversation and asks for nothing to be done: a greeting, thanks, small talk, a question common knowledge answers, or a question about a fact already shown in this conversation (what was just done, what a result said). Then answer it yourself, in a sentence or two — that answer is the whole turn. A message that asks you to DO or MAKE anything is work for the agent, however short its words and even when the material is right here in the conversation: summarising, translating, tidying, rewriting or shortening, putting into a table or list, drafting, converting, sending, saving, changing, looking something up — never write that work in your answer; answer DELEGATE instead. Also DELEGATE what needs anything you do not have here (the web, news, prices, weather, anything current; the person's own mail, calendar, files, knowledge, projects, apps or connected services; how to use this service) and anything you are unsure of.",
       parameters: { type: 'object', properties: {
-        answer: { type: 'string', description: '사람에게 줄 답 전체: 짧게 한두 문장(많아야 세 문장), 사람이 쓴 말의 언어로(한국어면 해요체). 하지 않을 일을 약속하지 말 것' } }, required: ['answer'] },
+        kind: { type: 'string', enum: [...SA.REPLY_KINDS, 'work'], description: "First, what the message is: greeting · thanks · small_talk · general_knowledge (a question common knowledge answers) · fact_in_chat (a question about a fact already shown in this conversation) · work (it asks for something to be done or made — then do not reply: the agent takes it)" },
+        answer: { type: 'string', description: '사람에게 줄 답 전체: 짧게 한두 문장(많아야 세 문장), 사람이 쓴 말의 언어로(한국어면 해요체). 일의 결과(요약 · 번역 · 표 같은 것)를 쓰지 말고, 하지 않을 일을 약속하지 말 것' } }, required: ['kind', 'answer'] },
     },
   },
 ]
@@ -349,7 +353,7 @@ const ARG_EN = {
   ack: 'One or two short English sentences to the user, first person, saying what you will do',
   name: 'Short task name in English', title: 'One-line notification title in English (what to look at)',
   event: 'record-keeping (event) apps: which record to add, as the app names it',
-  answer: 'The whole answer to the person, in English: one or two short sentences (three at most), first person. Never promise work you will not do',
+  answer: 'The whole answer to the person, in English: one or two short sentences (three at most), first person. Never write the result of work (a summary, translation, table …) and never promise work you will not do',
 }
 // which router tools this turn may call: panel_record only with an app open, send_mail only with scenarios on, and
 // send_to_process_map only in a project thread (the main chat's 「지도에 넣어」 stays the process agent's create / edit_map)
@@ -1322,13 +1326,17 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     console.log(`[craft] ${CI.logLine(c)} → ${CI.toAgent(c) ? 'agent' : 'router'} thread=${String(threadId).slice(0, 8)}`)
     return CI.toAgent(c) ? { craft: c } : null
   }
+  // 짧은 대화의 두 번째 읽기 (change router-work-to-agent — lib/shortAnswer.js): when the router may answer itself, the judge reads beside it
+  // whether the message is only conversation; the router's reply is the turn only when both say so
+  const replyOn = replyOffered({ store, files: files.length, context })
+  const talkRead = replyOn ? SA.readTalk({ text: typed, recent: hist.slice(-5, -1) }) : null
   const { about, routed } = await TP.aboutOrRoute({
     about: () => followsResult(threadId, said.id, text).catch(() => null).then((a) => a || craftBeside()),
     route: (signal) => TP.taskCards(threadId).then((tasks) => routeTurn({ user, session, hist, now, tasks, plan: planText, signal, attachments: files.length, inProject: project,
       // (the person's PC, for my_pc — only for their own typed words: not words Lite composed, a habit's, a routine's, a message run again, or
       // words sent back from a run on that PC — lib/localAgents/handoff.js)
       pc: pcOffered({ typed, composed, habitId, handback, again, noPc, store }) ? () => import('./localAgents/handoff.js').then((PH) => PH.routerHint(user, threadId)) : null,
-      reply: replyOffered({ store, files: files.length, context }) })),
+      reply: replyOn })),
     signal: store?.turn?.abort.signal,
   })
   checkpoint(store?.turn)
@@ -1348,7 +1356,16 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // 짧은 대화 (reply — change router-short-answers): the router's answer is the whole turn — no agent, no plan card. An empty answer is no
   // answer: the agent takes the turn, as with no tool
   const short = call.function.name === 'reply'
-  if (short && !String(args.answer || '').trim()) return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta })
+  if (short) {
+    // (both readings must say 「only conversation」: the router's kind and the judge's beside it; an empty answer is no answer — the agent
+    // takes the turn, as with no tool. Logged by its shape only)
+    const read = talkRead ? await talkRead : null
+    const verdict = SA.replyVerdict({ args, read })
+    if (!verdict.ok) {
+      console.log(`[router] reply not taken (${verdict.why}${read?.p != null ? ` talk ${read.p.toFixed(2)}` : ''}${read?.via ? ` via ${read.via}` : ''}) → agent thread=${String(threadId).slice(0, 8)}`)
+      return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta })
+    }
+  }
   if (short) {
     const h = { kind: 'reply', label: L('바로 답', 'Answered here') }
     checkpoint(store?.turn)
@@ -1356,7 +1373,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     TP.answeredHere(store?.turn, h)
     noAgentTurn(h)
     args.ack = String(args.answer).trim()
-    console.log(`[router] answered here (${args.ack.length}ch) thread=${String(threadId).slice(0, 8)}`)
+    console.log(`[router] answered here (${args.kind} · talk ${(talkRead ? (await talkRead)?.p ?? 0 : 0).toFixed(2)} · ${args.ack.length}ch) thread=${String(threadId).slice(0, 8)}`)
   }
   // only designing a new process goes on to the agent; the other tools answer here
   else if (!(call.function.name === 'process' && args.intent === 'create')) noAgentTurn()
@@ -1645,8 +1662,8 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
   // (a short conversation is answered here — the reply tool, change router-short-answers: the room's last messages and its principles are
   // what the router reads anyway, so its answer is not one out of the blue)
   const short = !!reply && !attachments
-  const replyHint = short ? L('\n단, 도구 · 자료 · 여러 단계 없이 이 자리에서 답이 끝나는 짧은 대화(인사, 고맙다는 말, 상식으로 답하는 간단한 질문, 이 대화에 이미 보이는 것에 대한 물음)는 DELEGATE 대신 reply 로 짧게 답해. 일을 시키는 말이면 아무리 짧아도, 확실하지 않으면 DELEGATE.',
-    '\nBut a short conversation that ends here with no tool, no material and no steps (a greeting, thanks, a simple question common knowledge answers, a question about what this conversation already shows): answer it with reply instead of DELEGATE. Words that ask for work, however short, and anything you are unsure of: DELEGATE.') : ''
+  const replyHint = short ? L('\n단, 아무 일도 시키지 않는 대화(인사, 고맙다는 말, 잡담, 상식으로 답하는 질문, 이 대화에 이미 보이는 사실을 묻는 말)는 DELEGATE 대신 reply 로 짧게 답해. 무엇을 해 달라는 말(요약 · 번역 · 정리 · 표로 · 다듬기 · 보내기 · 찾기 …)은 아무리 짧아도, 이 대화에 보이는 글을 두고 하는 말이어도 일이니 DELEGATE. 확실하지 않으면 DELEGATE.',
+    '\nBut a message that is only conversation and asks for nothing to be done (a greeting, thanks, small talk, a question common knowledge answers, a question about a fact already shown in this conversation): answer it with reply instead of DELEGATE. A message that asks for something to be done (summarise, translate, tidy, put into a table, rewrite, send, look up …) is work however short it is, even about text shown in this conversation: DELEGATE. Anything you are unsure of: DELEGATE.') : ''
   const hintMs = Date.now() - t0
   const model = config.llm.fastModel
   routerStats.calls++

@@ -34,7 +34,7 @@ const server = http.createServer((req, res) => {
   })
 })
 const planJson = (o = {}) => JSON.stringify({ understood: '인사를 받았어요.', steps: ['인사에 짧게 답하기', '원하는 작업 확인하기'], tier: 'light', certainty: 'sure', ...o })
-const replyCall = (answer) => ({ tool_calls: [{ id: 'c1', type: 'function', function: { name: 'reply', arguments: JSON.stringify({ answer }) } }] })
+const replyCall = (answer, kind = 'greeting') => ({ tool_calls: [{ id: 'c1', type: 'function', function: { name: 'reply', arguments: JSON.stringify({ kind, answer }) } }] })
 
 let TP, A, T, lang, bus
 before(async () => {
@@ -94,9 +94,10 @@ test('RSA-U-02 라우터: reply 를 줄 때만 reply 도구 · 시스템 한 줄
   const on = calls[n0].body
   assert.ok(toolNames(on).includes('reply'))
   const tool = on.tools.find((t) => t.function.name === 'reply')
-  assert.deepEqual(Object.keys(tool.function.parameters.properties), ['answer'])
-  assert.deepEqual(tool.function.parameters.required, ['answer'])
-  assert.match(tool.function.description, /NOT when you are unsure: answer DELEGATE/)
+  // (change router-work-to-agent: the kind comes first, then the answer)
+  assert.deepEqual(Object.keys(tool.function.parameters.properties), ['kind', 'answer'])
+  assert.deepEqual(tool.function.parameters.required, ['kind', 'answer'])
+  assert.match(tool.function.description, /anything you are unsure of\./)
   assert.match(tool.function.parameters.properties.answer.description, /해요체/)
   const sys = on.messages[0].content
   assert.match(sys, /DELEGATE 대신 reply 로 짧게 답해/)
@@ -108,7 +109,7 @@ test('RSA-U-02 라우터: reply 를 줄 때만 reply 도구 · 시스템 한 줄
   assert.ok(!toolNames(off).includes('reply'), 'the default: no reply')
   assert.doesNotMatch(off.messages[0].content, /reply/)
   assert.deepEqual(toolNames(on).filter((n) => n !== 'reply'), toolNames(off), 'the other tools as they were')
-  assert.equal(on.messages[0].content.replace(/\n단, 도구 · 자료[^\n]*$/, ''), off.messages[0].content, 'the system message only gains the line')
+  assert.equal(on.messages[0].content.replace(/\n단, 아무 일도 시키지 않는 대화[^\n]*$/, ''), off.messages[0].content, 'the system message only gains the line')
   // files with the message: no reply even when asked for
   n0 = calls.length
   await A.routeTurn({ user, session, hist, now: 'now', reply: true, attachments: 1 })
@@ -134,7 +135,7 @@ test('RSA-U-03 라우터가 reply 를 부르면 그 답을 그대로 — 방의 
   const n0 = calls.length
   const r = await A.routeTurn({ user, session, hist, now: 'now', reply: true, plan, inProject: true })
   assert.equal(r.call.function.name, 'reply')
-  assert.deepEqual(r.args, { answer: '안녕하세요! 무엇을 도와드릴까요?' })
+  assert.deepEqual(r.args, { kind: 'greeting', answer: '안녕하세요! 무엇을 도와드릴까요?' })
   const sent = calls[n0].body.messages
   const said = sent.map((m) => String(m.content))
   assert.ok(said.includes(hist[1].content), 'the last answer in the room')
@@ -147,7 +148,7 @@ test('RSA-U-04 앞단 계획의 talk — true 일 때만, 계획 호출이 talk 
   for (const v of [false, 'true', 1, null, undefined]) assert.equal(TP.readPlan(planJson({ talk: v })).talk, undefined, String(v))
   const [sys] = TP.frontMessages({ text: '안녕?' })
   assert.match(sys.content, /"talk": true\|false/)
-  assert.match(sys.content, /- talk: true only when the message is just conversation that asks for no work/)
+  assert.match(sys.content, /- talk: true only when the message is just conversation that asks for nothing to be done/)
   respond = () => ({ content: planJson({ talk: true }) })
   const p = await TP.frontPlan({ text: '안녕?' })
   assert.equal(p.talk, true)
