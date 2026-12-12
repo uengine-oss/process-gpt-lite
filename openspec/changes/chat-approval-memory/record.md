@@ -16,17 +16,19 @@
 
 ## 시험
 
-사진: `openspec/specs/agent-browser/e2e/results/cam*.png`(PC 1280 낮 · 밤, 휴대폰 390 — 직접 열어 봄).
-- 단위 `server/test/chatApprovalMemory.test.js` CAM-U-01~06 6/6, 이웃(carryOn · delete-intent · browserIntent · notebooklm-gate · i18n-dictionary · turnPlan(단위 · 통합) · hitlResume · browser-queue-review · scheduleLogins) 함께 147/147.
+사진: `openspec/specs/agent-browser/e2e/results/cam*.png`(PC 1280 낮 · 밤, 휴대폰 390, 이미 사라진 기억 · 같은 사이트에 남은 기억 — 직접 열어 봄).
+- 단위 `server/test/chatApprovalMemory.test.js` CAM-U-01~06 6/6, 이웃(carryOn · delete-intent · browserIntent · notebooklm-gate · i18n-dictionary · turnPlan(단위 · 통합) · hitlResume · browser-queue-review · scheduleLogins) 함께 148/148(검증 4회차 통과 뒤).
 - 통합 `server/test/chat-approval-memory.test.js` CAM-I-01 · 02 2/2, `carry-on.test.js` CO 5/5(개발 DB · 실제 Chromium · 가짜 판정 · 가짜 앞단 모델).
+- 회귀(Chromium) `browser-queue-answers` · `browser-parallel-tabs` 39/39 — BQ-R-14i 는 origin/main 에서도 실패해 뺌(이 change 와 무관).
 - 화면 `e2e/tests/feature/chat-approval-memory.spec.js` F-CAM-01~03 3/3(자체 스택 8985~ · 5385~).
-- 실제 모델 평가: 돌리지 않음 — 아래 명령.
+- 실제 모델 평가: 돌리지 않음(오케스트레이터) — `cd server && NODE_PATH=<word-extractor> node eval/carryOn/measure.mjs <env 파일> 2` (#282 의 CH-01 · PL-03 고친 뒤 다시, `research/carryon-eval-misses.md`). 이 change 의 새 평가 스크립트는 없음(채팅 승인의 기억은 판정을 새로 더하지 않음).
 
 ## 영상
 
 - 데모(1:14 · 일부 공개 · uEngine): https://youtu.be/znXUVAR8TEk — 「그래」로 승인 → 작업 카드의 한 줄 → 다음 작업은 묻지 않음 → 거두기 → 다시 묻는다. 판정 · 앞단 모델과 브라우저의 손놀림은 시험 대역, 노트북 사이트는 시험용(나레이션 첫 단락 · 설명란). 장면: `openspec/specs/agent-browser/e2e/results/chat-approval-memory-demo-ko-frame-01~04.webp`
 - 구현 설명(2:29 · 일부 공개 · uEngine): https://youtu.be/UcZc4suwCpc — 결정 · 구조 · 화면 · 「지금 실행」의 예약 동의 · #282 평가 빗나감 둘 · 시험
 - 영상은 검증 2회차 전에 찍었다: 거둔 뒤의 줄 「거뒀어요 · 다음 지우기는 다시 물어요」는 같은 사이트에 남은 기억이 없는 경우(영상 그대로 맞음). 남은 줄이 있을 때의 문구 · 「이미 거둬졌어요」 · 남의 기억 403 은 시험 F-CAM-03 · CAM-U-03 사진으로.
+- 제작 파일 삭제 · 2026-12-12 22:59 · 9곳 · 80.8MB
 
 ## 승인
 
@@ -36,3 +38,4 @@
 - 검증 · 2026-12-12 22:31 · 단계 A+B · 고칠 것 3 · 물을 것 1 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
 - 검증 · 2026-12-12 22:44 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
 - 검증 · 2026-12-12 22:55 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 검증 · 2026-12-12 22:57 · 단계 A+B · 통과 (verify.md)

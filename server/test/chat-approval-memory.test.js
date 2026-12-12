@@ -209,7 +209,7 @@ test('CAM-I-01 입력창 「그래」로 한 첫 지우기 승인 → 기억 · 
 
   // 3. 「거두기」 on task A's line: that one memory goes, and the card says so
   const gone = await browser.revokeAllowById(user.id, kept[0].id)
-  assert.deepEqual(gone, { removed: 1, host: '127.0.0.1' })
+  assert.deepEqual(gone, { removed: 1, host: '127.0.0.1', left: 0 }, '그 사이트에 남은 기억 없음 — 카드는 「다시 물어요」')
   assert.equal((await q('select browser_allows from pro_profile where user_id=$1', [user.id]))[0].browser_allows.filter((x) => x.tenant === config.tenantId).length, 0)
   assert.ok((await cardRow(a)).content.allowNotes[0].revoked, '카드의 줄이 거둔 것으로')
   assert.deepEqual(await browser.revokeAllowById(user.id, kept[0].id), { removed: 0 }, '두 번 거두기는 없음')
