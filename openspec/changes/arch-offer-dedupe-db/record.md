@@ -12,6 +12,7 @@
 - 새 시험 `server/test/offerOnce.integration.test.js` 6/6 — OD-U-01 · OD-I-01 · OD-I-02~04(서버 두 대 = 두 프로세스 `test/fixtures/offerServer.mjs`, 실제 라우트 셋, 가짜 모델이 두 글 요청을 다 올 때까지 붙잡음) · OD-I-05(임시 테이블에서 087 두 번). 바꾸기 전 코드로 OD-I-02~04 는 3/3 실패(카드 두 장 — `evidence/before-two-servers.txt`), 바꾼 뒤 3/3 통과(`evidence/after-two-servers.txt`).
 - 회귀(origin/main 병합 뒤): 17개 파일 155개 중 153 통과. 실패 2 는 origin/main 깨끗한 작업 트리에서도 같다 — CP-U-30(「만들기」 이어받기 1.5초 시계, 맥 부하 load 150 에서 오락가락), projectForkMining(`mock.module` 플래그). 병합 전 7개 파일 74개 중 73(PMS-I-01 — origin/main 도 같음). `evidence/regression.txt`.
 - spec-check(구현 뒤): 05:58 고칠 것 2(design 의 classDiagram · 「배포 변화 없음」, 요구 본문의 파일 경로) → 고침(+ file-multi-select MODIFIED · sequence 의 alt · 여러 대 절 · 결과 절) → 06:02 통과 → proposal Capabilities 에 file-multi-select → 06:04 통과.
+- origin/main(d5fca4cf, knowledge-types) 병합 뒤 다시: offerOnce · mailProject · conversationMove · answerShareProject 54/54 통과. 병합 충돌은 e2e/README 절 번호뿐(main 의 186 그대로 · 이 change 는 188 — 187 은 다른 작업 트리 둘이 씀). 이 change 가 고치는 요구 두 개는 main 에서 바뀌지 않았다(MODIFIED 원문 그대로).
 - 남은 같은 규칙(C4) 자리: 카드 수 한도 `offered` Map · 파일 사본 자리 `going` Set — 이 change 범위 밖, 아키텍처 점검 장부에 따로 올릴 것(design Risks).
 
 ## 영상
