@@ -125,36 +125,49 @@ export async function sizeOf(src) {
   }
   return null
 }
-// a git object's bytes, as git reads them out (never all of it held)
-function gitStream(repo, sha, size) {
+// a git object's bytes, as git reads them out (never all of it held); range: only bytes start..end (git has no ranges — the ones before are
+// read and dropped, and the reading stops after end)
+function gitStream(repo, sha, size, range = null) {
+  const from = range ? range.start : 0, to = range ? range.end : size - 1
   return Readable.from((async function* () {
     const G = await import('./folders/git.js')
     const child = spawn('git', [...G.baseArgs(), 'cat-file', 'blob', sha], { cwd: repo, env: G.gitEnv(), stdio: ['ignore', 'pipe', 'ignore'] })
     let n = 0
     try {
-      for await (const c of child.stdout) { n += c.length; if (n > size) throw changed(); yield c }
+      for await (const c of child.stdout) {
+        const at = n
+        n += c.length
+        if (n > size) throw changed()
+        if (n <= from) continue
+        const part = c.subarray(Math.max(0, from - at), Math.min(c.length, to + 1 - at))
+        if (part.length) yield part
+        if (n > to) return
+      }
       if (n !== size) throw changed()
     } finally { if (child.exitCode === null) child.kill() }
   })(), { objectMode: false })
 }
-// a storage object's bytes (the service's key — no address made for anyone)
-function storageStream(bucket, key, size) {
+// a storage object's bytes (the service's key — no address made for anyone); range: storage's own Range (206), checked to be that long
+function storageStream(bucket, key, size, range = null) {
+  const want = range ? range.end - range.start + 1 : size
   return Readable.from((async function* () {
     const ac = new AbortController()
     try {
-      const r = await fetch(storageUrl(bucket, key), { headers: storageHeaders(), signal: ac.signal })
-      if (!r.ok || !r.body) throw changed()
+      const r = await fetch(storageUrl(bucket, key), { headers: { ...storageHeaders(), ...(range ? { Range: `bytes=${range.start}-${range.end}` } : {}) }, signal: ac.signal })
+      if (!r.ok || !r.body || (range && r.status !== 206 && !(range.start === 0 && range.end === size - 1))) throw changed()
       let n = 0
-      for await (const c of r.body) { n += c.length; if (n > size) throw changed(); yield Buffer.from(c) }
-      if (n !== size) throw changed()
+      for await (const c of r.body) { n += c.length; if (n > want) throw changed(); yield Buffer.from(c) }
+      if (n !== want) throw changed()
     } finally { ac.abort() }
   })(), { objectMode: false })
 }
-export async function openOf(src, size) {
-  if (src.kind === 'git') return gitStream(src.repo, src.sha, size)
-  if (src.kind === 'storage') return storageStream(src.bucket, src.key, size)
+// range: {start, end} (inclusive — routes/zip.js rangeOf) to read only those bytes: a sound · a video a viewer plays in parts (the file link's
+// page — lib/shareLinks.js); none: the whole file
+export async function openOf(src, size, range = null) {
+  if (src.kind === 'git') return gitStream(src.repo, src.sha, size, range)
+  if (src.kind === 'storage') return storageStream(src.bucket, src.key, size, range)
   const SE = await import('./folders/seats.js')
-  return SE.lazyFile(src.path, size)
+  return range ? SE.lazyFile(src.path, range.end + 1, range.start) : SE.lazyFile(src.path, size)
 }
 // the person's cards (ids) as the zip's entries: [{id, name, parts, size, open}] and how many could not be read now — the ones the person
 // may not open are not among them, nor counted. Looked at AT_ONCE at a time.

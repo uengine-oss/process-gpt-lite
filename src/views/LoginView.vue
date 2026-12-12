@@ -9,6 +9,8 @@ import InstallNudge from '../components/InstallNudge.vue'
 import { auth, api } from '../api.js'
 import { BASE } from '../base.js'
 import { startSignIn } from '../signInNonce.js'
+// a file link's page sent the person here (src/shareLink.js): back to it once signed in, not to the app
+import { pendingLink, takeLink } from '../shareLink.js'
 
 const router = useRouter()
 const route = useRoute()
@@ -20,6 +22,7 @@ const codeEls = ref([])
 const busy = ref(false)
 const error = ref(route.query.error || '')
 const valid = computed(() => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.value))
+const forLink = pendingLink()
 
 const samples = [
   '노스윈드 견적 요청 메일에 작년 조건으로 회신 초안 써줘',
@@ -79,6 +82,9 @@ async function verify() {
   busy.value = false
   if (!r.ok) { error.value = '코드가 맞지 않아요.'; code.value = ['', '', '', '', '', '']; codeEls.value[0]?.focus(); return }
   auth.set(await r.json())
+  // from a file link: back to that file (no /api/me — the person joins nothing by looking at it)
+  const link = takeLink()
+  if (link) return router.replace(link)
   // the birth date is asked once; returning people go straight in
   const me = await api('/me')
   router.replace(me.profile?.onboarded_at || me.profile?.birth ? '/chat' : '/welcome/age')
@@ -100,7 +106,13 @@ async function verify() {
       <LangSwitch class="lang" />
       <div class="inner">
         <Wordmark :size="54" />
-        <p class="tag">업무를 위한 새로운 운영체제.<br />무엇이든 process gpt에게 맡기세요.</p>
+        <p v-if="!forLink" class="tag">업무를 위한 새로운 운영체제.<br />무엇이든 process gpt에게 맡기세요.</p>
+        <div v-else class="tag link" data-test="login-for-link">
+          <template v-if="forLink.from"><b data-no-i18n>{{ forLink.from }}</b>님이 보낸 파일을 보려면 로그인해 주세요.</template>
+          <template v-else>받은 파일을 보려면 로그인해 주세요.</template>
+          <small v-if="cfg.gateway && cfg.sso">이 회사 계정이 없으면 Google 로 계속해 주세요.</small>
+          <small v-else-if="cfg.gateway">이 회사 주소에서는 이 회사 계정으로만 로그인할 수 있어요.</small>
+        </div>
 
         <Transition name="fade" mode="out-in" @after-enter="step === 'code' && focusCode()">
           <div v-if="step === 'start'" key="start" class="stack">
@@ -154,6 +166,8 @@ async function verify() {
 :root[data-theme="dark"] .field { background: rgba(255 255 255 / .1); }
 .field::placeholder { color: var(--text-secondary); }
 .hint { text-align: center; color: var(--text-secondary); font-size: 14px; line-height: 1.5; margin: 0 0 6px; }
+.tag.link { font-size: 17px; display: flex; flex-direction: column; gap: 8px; }
+.tag.link small { font-size: 13px; color: var(--text-secondary); }
 .code { display: flex; gap: 8px; justify-content: center; }
 .code input { width: 48px; height: 56px; border-radius: 16px; border: 0; outline: 0; text-align: center; font-size: 22px;
   background: rgba(255 255 255 / .55); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); color: var(--ink); }

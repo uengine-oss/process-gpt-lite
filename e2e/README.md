@@ -5127,7 +5127,69 @@ cd server && WD_EVAL_ENV=<.env> node eval/weekday/measure.mjs --n 1    # WD-EV-0
 
 12-11 실행 결과(이 작업 트리): 단위 6/6 · 통합 3/3 · F-WD-01~03 3/3. 12-12 피드백 반영 뒤 다시: 단위 6/6 · 통합 3/3(WD-I-01 · 02 · 03 · 05) · F-WD-01~03 3/3(사진 `openspec/changes/weekday-from-date/e2e/f-wd-*.png`). 기존 마일스톤 통합 PMS-I-01~10 10/10.
 
-### 179. 지식 · 스킬 · 업무 키트 — 등록하면 파일 구조로 유형이 저절로, 유형은 한 항목에서 그 자리에서 바뀐다, 「템플릿」 → 「업무 키트」 (스펙 `knowledge-types`(새 capability) · `folder-skills` · `folder-github-sync` · `skill-lifecycle` · `knowledge-naming` · `template-folders` · `chat-to-project` · `process-map-formal` · `local-agents` · `project-room` · `thread-to-project` · `variation-seats` · `chat-artifacts` · `folder-trash` · `mail-card-actions` · `project-drive-sync` 델타, 변경 `openspec/changes/knowledge-types`(ADR `design.md`))
+### 178. 파일 여러 개 고르기 — 파일 메뉴의 「여러 개 고르기」 · 고르는 중에는 누르면 고르고 다시 길게 누르면 묶음 메뉴, 입력창 자리의 띠로 새 프로젝트 · 프로젝트로 보내기 · 팀원에게 공유 · 내려받기, 파일 메뉴의 「프로젝트로 시작」 (스펙 `file-multi-select` 새 능력, `chat-to-project` 「고른 파일로 시작하는 카드는 파일을 사본으로 담는다」, `chat-artifacts` · `messenger-drop-folder` 메뉴 항목, 변경 `openspec/changes/file-multi-select`)
+
+근거: 2026-12-11 휴대폰 녹화(대시보드 · PO) — 「이 몇 개를 내가 선택해가지고 요것만 가지고 새로운 프로젝트를 시작하고 싶을 수가 있어 … 여러 개를 선택한 다음에 이걸 길게 다시 눌러가지고 프로젝트로 전송한다든지 새 프로젝트로 하기, 팀원에게 보내는다든지」 · 「얘는 … 프로젝트로 시작이 나오는데 파일은 왜 이게 안 나오는 건지」. 길게 누르기는 메뉴 그대로(답 · 더미 · 폴더와 같은 손짓), 메뉴의 「여러 개 고르기」로 들어간다. PC 는 포인터를 올리면 체크 칸 · Shift 범위. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB · 저장소, 모델 · 에이전트 없음).
+
+```bash
+cd server && NODE_PATH=<word-extractor> node --test test/fileSend.test.js     # FMS-U-01~03 · FMS-I-01~03 · CP-U-30 (개발 DB · 로컬 저장소)
+cd e2e && ~/.claude/tools/lite/reclock.sh run fms -- env NODE_PATH=<word-extractor> RT_WORKERS=1 npx playwright test --project=feature tests/feature/file-multi-select.spec.js   # F-FMS-01~11 (자체 스택 8870~ · 5270~)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 길게 누르면 파일 메뉴 그대로(열기 · 언급하기 · 팀원에게 공유 · 내려받기 · 프로젝트로 시작 · 여러 개 고르기), 그냥 닫으면 고르지 않음, 「여러 개 고르기」 → 체크 · 동그라미 · 입력창 자리의 띠, 390 | 녹화 12-11 | F-FMS-01 | feature | ✅ |
+| PC: 포인터를 올리면 체크 칸(터치에는 없음) · 누르면 고르기 · Shift 범위(산출물 순서) · Esc 끝 | 녹화 · 스펙 | F-FMS-02 · FMS-U-01 | feature · 단위 | ✅ |
+| 고르는 중: 누르면 고르고 빼기(파일 열리지 않음) · `aria-pressed` · 「N개 골랐어요」 상태 알림, 다시 길게 누르면 묶음 메뉴(안 고른 카드는 먼저 골라짐), 밤 테마 | 녹화 12-11 | F-FMS-03 · F-FMS-04 | feature | ✅ |
+| 띠 배치: 휴대폰 360 · 390(밝은 · 밤) 두 줄 · PC 1280 한 줄, 글자 잘림 · 옆 스크롤 없음, 맨 아래 카드가 띠 위, 하나 남으면 「⋯」로 그 파일의 메뉴 | 스펙 | F-FMS-05 | feature | ✅ |
+| 산출물 상자에서 고르기 — 상자 유지 · 채팅 카드도 함께 체크 · 띠를 눌러도 상자 유지 · 「팀원에게 공유」 창(두 이름) | 스펙 | F-FMS-06 | feature | ✅ |
+| 끝내기: 뒤로 가기(주소 · 입력창 글 그대로), × 뒤의 뒤로 가기는 이전 화면, Esc, 다른 방으로 옮김 | 스펙 | F-FMS-07 | feature | ✅ |
+| 「새 프로젝트로」 → 확인 카드(가져갈 파일 · 사본 안내, 첫 문서 없음) · 같은 묶음은 같은 카드 · 만들기 → 사본 2개(원래와 같은 바이트, 원래 메시지를 가리킴) · 원래 카드 그대로 | 녹화 12-11 | F-FMS-08 · CP-U-30 | feature · 단위 | ✅ |
+| 파일 메뉴의 「프로젝트로 시작」 — 한 파일 카드, 이름은 파일 이름(모델 없음), 「아니요」 | 녹화 12-11 | F-FMS-09 | feature | ✅ |
+| 「프로젝트로 보내기」 — 방 사람(정하윤) 확인 칸 · 칩 「채팅에서 파일 2개를 가져왔어요」 · 다시 보내면 「2개는 이미 있어요」 · 참여자도 방에서 읽음 · `membersOk` 없이 409 · 남의 프로젝트 404 | 스펙 · 고칠 것 2 | F-FMS-10 · FMS-I-03 | feature · 통합 | ✅ |
+| 내려받기(「고른 파일 3개.zip」 · 새 창 없음) · 비공개가 섞인 공유는 뺀 수 알림 · 비공개만 고르면 프로젝트 · 공유 단추가 까닭과 함께 꺼짐 | 스펙 | F-FMS-11 · FMS-U-02 | feature · 단위 | ✅ |
+| 권한: 열기와 같은 확인 — 남의 파일은 세지도 이름을 말하지도 않음, 비공개 `private` · 사라짐 `gone` 은 빼고 알림 | 스펙 · 헌법 | FMS-I-01 | 통합 | ✅ |
+| 한도: 21개 413 · 한 파일 한도 `too-big` 뺌 · 합계 413 · 같은 사람 동시 409 · 서버 전체 동시 수(`PRO_FILE_SEND_AT_ONCE`) 409 | 헌법(상한) · 고칠 것 3 | FMS-I-02 | 통합 | ✅ |
+| 이어받은 「만들기」는 사본을 겹쳐 넣지 않음 · 먼저 누른 쪽은 `taken` | 스펙 | CP-U-30 | 통합 | ✅ |
+| 실제 안드로이드 · iOS 기기의 길게 누르기 · 뒤로 몸짓(Chromium 터치 · `goBack` 으로만), 실제 모델이 쓴 카드 글, 여러 서버에서 동시에 같은 묶음 | — | — | — | ✗ |
+
+사례 JSON `server/test/file-multi-select-cases.json` — 묶음 동작 가능 여부(카드 꼴마다 공유 · 내려받기 · 프로젝트)와 띠 배치(폭 · 터치 · 테마 · 줄 수)를 단위 FMS-U-02 와 F-FMS-05 가 그대로 돈다. 모델 판단은 새로 더하지 않았다(카드 글은 기존 chat-to-project 초안).
+
+### 179. 파일을 카톡 · SNS 로 공유 — 파일 메뉴 「다른 앱으로 보내기」는 그 파일 하나를 보는 Lite 링크, 받은 사람은 로그인한 뒤 본다 (스펙 `file-share-link` 추가 · `chat-artifacts` 「파일 공유는 파일 메뉴에 있다」 수정, 변경 `openspec/changes/file-share-external-link`(ADR `design.md`))
+
+근거: 2026-12-11 휴대폰 녹화 — 「팀원에게 공유도 있지만 이거를 그냥 카톡이나 이런 걸로 공유할 수도 있잖아 그러면 우리 플랫폼으로 끌어오는 효과가 있지」 · 「로그인을 해야만 이 컨텐츠를 볼 수 있지」. 사용자 결정(12-11): 로그인한 누구나 보는 파일 하나의 초대, 손님 보기(어느 회사에도 넣지 않음), 회사 주소의 회사 밖 사람은 Google 로만 — 앱 안의 브라우저는 바깥 브라우저로. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB · 로컬 저장소 · 로컬 인증, 회사 `file-share-external-link`, `PRO_TENANT_HOSTS=localhost=fsl-other-co` 로 「다른 회사 주소」)에서 실행한다. 모델은 쓰지 않는다. 사람 · 회사는 지어낸 것이다(정하윤 · 서도윤 · 가나정밀). 통합 시험은 Process GPT 회사 주소처럼(`PRO_TENANT_FROM_HEADER=1`) 돌고 실제 로그인 토큰을 쓴다.
+
+```bash
+cd server && node --test test/shareLinks.test.js                                              # FSL-U-01~05
+cd server && node --test --test-concurrency=1 test/shareLinks.integration.test.js              # FSL-I-01~14 (개발 DB · sql/085 · 로컬 인증)
+cd e2e && ~/.claude/tools/lite/reclock.sh run fsl -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/file-share-external-link.spec.js   # F-FSL-00~10 (자체 스택 8941~ · 5341~)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 파일 메뉴: 열기 · 언급하기 · 팀원에게 공유 · 내려받기 · 다른 앱으로 보내기 순, 비공개 카드에는 「팀원에게 공유」 · 「다른 앱으로 보내기」 없음(휴대폰 길게 누르기 · PC 오른쪽 클릭) | 녹화 · 스펙 | F-FSL-00 | feature | ✅ |
+| 휴대폰 공유 창에 제목(파일 이름) · 글 · `<회사 주소>/s/<값>`, 취소하면 아무 말 없음, 단계가 화면 안(밤 · 밝은) | 녹화 | F-FSL-01 | feature | ✅ |
+| 공유 창이 없는 PC: 「링크 복사」(글 + 링크 두 줄) · 다시 열면 같은 링크 · 살아 있는 링크 하나 · 동시에 12번 눌러도 하나 | 스펙 | F-FSL-02 · FSL-I-01 | feature · 통합 | ✅ |
+| 만들 수 없는 것: 남의 카드 404 · 비공개 400 · 없는 id 404 · 로그인 없이 401 | 헌법(서버 권한) | FSL-I-02 | 통합 | ✅ |
+| 로그인 전: 보낸 사람 · 파일 이름만(응답 필드 5개, 내용 · 주소 없음, 그림 · 영상 없음), `no-store` · `no-referrer` | 녹화 「로그인을 해야만」 | F-FSL-03 · FSL-I-03 | feature · 통합 | ✅ |
+| 추측 · 변조 · 다른 회사 주소 · 꺼짐 · 끝남은 같은 404 본문 · 같은 「꺼졌거나 기간이 끝났어요」 화면 | 보안 | F-FSL-06 · FSL-I-03 · U-01 | feature · 통합 · 단위 | ✅ |
+| 링크 미리보기(HTML): 고정 제품 카드뿐, 파일 이름 없음 | 사용자 결정 | FSL-I-12 | 통합 | ✅ |
+| 카톡 안 브라우저(안드로이드): 「Google 로그인이 되지 않아요」 · 「Chrome 에서 열기」(intent, 같은 `/s/<값>`) | 사용자 결정 · 검증 고칠 것 3 | F-FSL-03 | feature | ✅ |
+| 처음 가입(메일 코드) → 처음 안내 없이 그 파일로, 이 창 저장소 비움, 팀에 들지 않음 | 녹화 「로그인을 해야겠지」 | F-FSL-04 | feature | ✅ |
+| Google 로그인으로 돌아오는 `/auth/done` → 그 파일로, `/api/me` 부르지 않음 | 사용자 결정 | F-FSL-09 | feature | ✅ |
+| 이미 로그인한 팀원은 곧바로 파일, PDF 는 새 창(`application/pdf` · inline 서명 주소) | 검증 고칠 것 2 | F-FSL-05 | feature | ✅ |
+| 다른 회사 사람이 본다 · 서명 주소(전체 · Range 206 · 416 · 바꾼 서명 · 다른 사람 403 · 지난 주소 401) · nosniff · private | 사용자 결정 · 검증 고칠 것 4 | FSL-I-04 · U-04 | 통합 · 단위 | ✅ |
+| 연 기록: 사람마다 횟수 · 이름 · 주소, 보낸 사람은 세지 않음, 목록은 보낸 사람만(남 404), 다른 회사 사람은 팀 · 사람 목록에 없음 | 녹화 · 스펙 | FSL-I-05 · F-FSL-07 | 통합 · feature | ✅ |
+| 끄기: 확인 → 「링크를 껐어요」 → 받은 사람 화면 꺼짐 · 받아 둔 서명 주소 404 → 「새 링크 만들기」는 다른 주소 · 남은 끌 수 없음 | 스펙 | F-FSL-07 · FSL-I-06 | feature · 통합 | ✅ |
+| 30일 지난 링크는 꺼짐과 같고, 다시 누르면 새 링크 | 사용자 결정 | F-FSL-08 · FSL-I-07 | feature · 통합 | ✅ |
+| 보낸 사람이 팀에서 빠지면 404(돌아오면 다시), 카드를 지우면 링크도 사라짐 | 헌법(서버 권한) | FSL-I-08 | 통합 | ✅ |
+| 카드는 남고 저장소의 파일만 지워지면 열기 · 받아 둔 서명 주소 410(`file-gone`) · 화면 「이 파일은 더 이상 볼 수 없어요.」, 이미 로그인한 사람의 보기 화면에도 「이름 · 주소가 보여요」 안내 | spec-check 12-12 | FSL-I-13 · F-FSL-05 | 통합 · feature | ✅ |
+| 한도 1분 20개(21번째 429 · 이미 있는 링크는 아님) · 서버 두 대(끈 링크 곧바로 404 · 동시 열기 횟수 2) | 헌법(여러 대) | FSL-I-09 · 10 | 통합 | ✅ |
+| SVG 는 내려받기만(octet-stream · attachment · sandbox), 글은 text/plain | 보안 | FSL-I-11 | 통합 | ✅ |
+| 나이 확인(사용자 결정 12-12 (나)): 처음 안내를 마치지 않은 사람은 파일 전에 태어난 해(올해−14 부터, 처음 안내와 같은 규칙) — 확인 전 428 · 기록 없음, 「올해−13년 이후」는 「만 14세 이상만 볼 수 있어요」 · 아무것도 남지 않음, 확인하면 열리고 기록, 처음 안내를 마친 사람은 묻지 않음 | 사용자 결정 | F-FSL-04 · F-FSL-10 · FSL-I-14 · U-05 | feature · 통합 · 단위 | ✅ |
+| 실제 카톡 · 실제 휴대폰 공유 창 · 운영 게이트웨이(Google · 다른 회사 계정) · 실제 아이폰 카톡의 Safari 열기 | — | — | — | ✗ |
+
+### 180. 지식 · 스킬 · 업무 키트 — 등록하면 파일 구조로 유형이 저절로, 유형은 한 항목에서 그 자리에서 바뀐다, 「템플릿」 → 「업무 키트」 (스펙 `knowledge-types`(새 capability) · `folder-skills` · `folder-github-sync` · `skill-lifecycle` · `knowledge-naming` · `template-folders` · `chat-to-project` · `process-map-formal` · `local-agents` · `project-room` · `thread-to-project` · `variation-seats` · `chat-artifacts` · `folder-trash` · `mail-card-actions` · `project-drive-sync` 델타, 변경 `openspec/changes/knowledge-types`(ADR `design.md`))
 
 근거: 2026-12-10 채팅 요청 「지식으로 그냥 새 지식 등록을 했는데 내용을 봤더니 스킬 파일이면 그냥 바로 스킬로 등록하는 걸로 가면 돼 … 세 가지 종류가 있는 거지 … 그 타입에 따라서 알아서 유형이 정해지는 거야」 · 사용자 답 「그냥 타입만 바뀌는 구조로 생각을 했다」 · 이름은 사용자가 고른 「업무 키트」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB, 회사 `knowledge-types`)에서 실행한다. GitHub 은 대역(`server/test/fixtures/fakeGithub.mjs`), 모델 · deepagents 도 시험 파일의 대역이다 — 판정은 파일 구조라 모델을 쓰지 않는다. 사람 · 회사는 지어낸 것(가나정밀 · 윤가람 · 정하윤 · 서하린 · 김서연).
 

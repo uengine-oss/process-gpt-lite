@@ -1057,8 +1057,9 @@ async function keptFiles(dir, { fileMax, allMax, filesMax = Infinity }) {
 // of at least that size any more (shorter, gone, a link) fails the zip — never a wrong or empty copy inside it. A stream given up while it
 // opens its file closes that file.
 const CHUNK = 64 * 1024
-function lazyFile(full, size) {
-  let fh = null, done = 0
+// start: the first byte to send (an 「이어 받기」 Range — lib/artifactsZip.js openOf); size is then where it stops (the byte after the last)
+function lazyFile(full, size, start = 0) {
+  let fh = null, done = Math.max(0, Number(start) || 0)
   const changed = () => Object.assign(new Error('a kept file changed while it was being zipped'), { code: 'KEPT_CHANGED' })
   return new Readable({
     highWaterMark: CHUNK,

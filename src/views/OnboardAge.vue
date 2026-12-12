@@ -3,10 +3,11 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import Wordmark from '../components/Wordmark.vue'
 import { api } from '../api.js'
+import { birthYears } from '../ageRule.js'
 
 const router = useRouter()
-const now = new Date().getFullYear()
-const years = Array.from({ length: 90 }, (_, i) => now - 14 - i)
+// (만 14세 이상 — the same rule as a file link's first look: src/ageRule.js)
+const years = birthYears()
 const y = ref(''), m = ref(''), d = ref('')
 const days = computed(() => (y.value && m.value ? new Date(y.value, m.value, 0).getDate() : 31))
 // an e-mail sign-in names the person after the address ("pro-tut-a-jang"): asked once, here

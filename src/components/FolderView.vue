@@ -8,6 +8,9 @@
 // the chat composer as a folder chip.
 // A folder someone has is marked with their name and its stage (맡김 · 받음 · 진행 · 돌려줌 · 반영). A file is what it was in the box and the
 // list: pressed it opens, held · right-clicked its menu — the parent's (ArtifactStack.vue · ArtifactList.vue give their handlers).
+// 파일 여러 개 고르기(change file-multi-select): while files are picked, a file presses to pick, holds to the picked files' menu
+import PickMark from './PickMark.vue'
+import { pressFile, holdFile, moreFile, isPicked, pressedAttr } from '../fileSelect.js'
 import { ref, computed, watch, markRaw } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
@@ -137,11 +140,12 @@ function room(conv) {
       </div>
       <!-- its files -->
       <div v-for="x in here.files" :key="x.msg.id" class="cellw" :draggable="!touch && !!onDragFile" data-test="pile-item" :data-file="x.msg.content.name" @dragstart="onDragFile && onDragFile($event, [x.msg])">
-        <button v-hold="onHoldFile(x.msg)" data-hold-tap class="cell press" :title="x.msg.content.name" aria-keyshortcuts="Shift+F10" data-test="folder-file" :data-file="x.msg.content.name" @click="onPick(x.msg)">
+        <button v-hold="holdFile(x.msg, onHoldFile(x.msg))" data-hold-tap class="cell press" data-pick-host :data-pick-at="layout === 'rows' ? null : 'corner'" :data-picked="isPicked(x.msg.id) ? '' : null" :aria-pressed="pressedAttr(x.msg)" :title="x.msg.content.name" aria-keyshortcuts="Shift+F10" data-test="folder-file" :data-file="x.msg.content.name" @click="pressFile(x.msg, $event, () => onPick(x.msg))">
+          <PickMark :msg="x.msg" />
           <span class="tile" :class="kindOf(x.msg.content.name)">{{ label(x.msg) }}</span>
           <span class="meta"><b data-no-i18n>{{ x.msg.content.name }}</b><small v-if="layout === 'rows'">{{ whenText(x.msg.created_at) }}</small></span>
         </button>
-        <button class="more press" data-test="file-more" aria-haspopup="dialog" :aria-label="`${x.msg.content.name} 메뉴 열기`" title="파일 메뉴" @click="onMoreFile(x.msg, $event)"><Icon name="more" :size="14" /></button>
+        <button class="more press" data-test="file-more" aria-haspopup="dialog" :aria-label="`${x.msg.content.name} 메뉴 열기`" title="파일 메뉴" @click="moreFile(x.msg, $event, onMoreFile)"><Icon name="more" :size="14" /></button>
       </div>
     </div>
     <FolderMenu v-if="menu" :folder="menu.folder" :from="menu.from" :handed="handed(menu.folder.path)" :can-hand="canHand(menu.folder.path)"

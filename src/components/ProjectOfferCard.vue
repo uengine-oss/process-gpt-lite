@@ -45,6 +45,18 @@ watch(() => c.value.state === 'making', (making) => {
 onBeforeUnmount(() => clearInterval(tick))
 const stale = computed(() => c.value.state === 'making' && !c.value.project?.id && now.value - new Date(c.value.making_at || 0).getTime() > STALE_MS)
 const state = computed(() => (busy.value ? 'making' : stale.value ? 'offered' : c.value.state || 'offered'))
+// 고른 파일로 시작한 카드(change file-multi-select): the files it brings (3 named, 「외 N개」), and what 「만들기」 brought
+const files = computed(() => (Array.isArray(c.value.source?.files) ? c.value.source.files : []))
+const filesLine = computed(() => {
+  const names = files.value.map((f) => f.name).filter(Boolean)
+  return names.length > 3 ? `${names.slice(0, 3).join(', ')} 외 ${names.length - 3}개` : names.join(', ')
+})
+const filesMade = computed(() => {
+  const f = c.value.files
+  if (!f) return ''
+  const left = Array.isArray(f.skipped) ? f.skipped.length : 0
+  return `파일 ${f.count || 0}개를 담았어요${left ? ` · ${left}개는 담지 못했어요` : ''}`
+})
 const mailLine = computed(() => (c.value.source?.mail ? `받은 메일 「${c.value.source.mail.subject}」${c.value.source.mail.from ? ` · ${c.value.source.mail.from}` : ''}` : ''))
 // (one sentence with the template's name in it — the English screen's pattern keeps the name)
 const startedFrom = computed(() => (c.value.template ? `업무 키트 「${c.value.template.name}」${ro(c.value.template.name)} 시작해요` : ''))
@@ -75,6 +87,7 @@ async function no() {
   busy.value = true; err.value = ''
   try { await app.declineProject(props.msg.id) } catch (e) { err.value = e.message } finally { busy.value = false }
 }
+const skipWhy = (w) => ({ private: '비공개 파일은 담지 않아요', gone: '지금은 읽을 수 없어요', 'too-big': '파일이 커서 담지 못했어요', busy: '차례를 기다리다 담지 못했어요' }[w] || '담지 못했어요')
 const open = () => {
   const topic = c.value.moved?.topic || (c.value.closed === 'moved' ? c.value.move?.conversationId : null)
   if (c.value.project?.id) router.push(topic ? topicPath(c.value.project.id, topic) : `/projects/${c.value.project.id}`)
@@ -119,6 +132,7 @@ const open = () => {
       </div>
       <dl class="facts">
         <template v-if="mailLine"><dt>출처</dt><dd data-test="offer-source" data-no-i18n>{{ mailLine }}</dd></template>
+        <template v-if="files.length"><dt>가져갈 파일</dt><dd data-test="offer-files"><span data-no-i18n>{{ filesLine }}</span><small class="fnote">사본으로 들어가요 · 원래 파일은 그대로예요</small></dd></template>
         <template v-if="c.source?.answer"><dt>첫 문서</dt><dd data-test="offer-doc"><span data-no-i18n>「{{ c.source.answer.title }}」</span> 답을 문서로 남겨요</dd></template>
         <template v-if="moving"><dt>옮길 대화</dt><dd data-test="offer-move-conv"><span data-no-i18n>「{{ c.move.title }}」</span> · 메시지 {{ c.move.count }}개</dd></template>
       </dl>
@@ -156,6 +170,8 @@ const open = () => {
       <small v-else-if="moving && c.moveError" class="err" data-test="offer-move-error">{{ c.moveError }}</small>
       <!-- (made from a mail — 「프로젝트로 시작」 in the mail sheet: there was no conversation to keep; the mail is in the project's room) -->
       <small v-else-if="c.via === 'mail'" data-test="offer-from-mail">메일은 프로젝트 방에 붙어 있어요</small>
+      <template v-else-if="c.via === 'files'"><small data-test="offer-files-made">{{ filesMade || '파일을 담았어요' }}</small><small>원래 파일은 그대로 있어요</small>
+        <small v-for="(x, i) in (c.files?.skipped || []).slice(0, 5)" :key="i" class="err" data-test="offer-files-skipped"><span data-no-i18n>{{ x.name }}</span> — {{ skipWhy(x.why) }}</small></template>
       <small v-else>원래 대화는 그대로 있어요</small>
       <button class="go press" data-test="offer-open" @click="open">프로젝트 열기 <Icon name="chevron" :size="13" /></button>
     </div>
@@ -187,6 +203,7 @@ header { display: flex; align-items: flex-start; gap: 10px; }
 .facts { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 13px; line-height: 1.45; }
 .facts dt { color: var(--text-secondary); }
 .facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.facts .fnote { display: block; font-size: 12px; color: var(--text-secondary); }
 .mvn { margin: 0; padding: 8px 10px; border-radius: 12px; background: var(--cell-bg, rgba(127, 127, 127, .08)); font-size: 13px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
 .tpls { display: flex; flex-direction: column; gap: 4px; }
 .cap { margin: 2px 0 2px; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); }

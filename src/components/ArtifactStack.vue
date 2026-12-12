@@ -33,6 +33,10 @@ import DriveSyncBand from './DriveSyncBand.vue'
 // the project's milestones, between the principles and the people (2026-12-06 change project-milestones)
 import ProjectMilestones from './ProjectMilestones.vue'
 import FileItemMenu from './FileItemMenu.vue'
+// 파일 여러 개 고르기(change file-multi-select): while files are picked, a tile presses to pick, holds to the picked files' menu; an action
+// done (the card in the chat, the copies sent) puts the box away
+import PickMark from './PickMark.vue'
+import { pressFile, holdFile, moreFile, isPicked, pressedAttr, pick as picking } from '../fileSelect.js'
 import PileMenu from './PileMenu.vue'
 import { useZipDownload, viewZipName } from '../artifactsZip.js'
 // a project's files as folders — drill down, hand a folder to someone of the project (2026-12-07 change project-folder-view-handover)
@@ -191,6 +195,8 @@ const onPileHold = (el, at) => { closeHint(); const from = at?.touch ? null : fo
 function shareAll() { open.value = false; team.startShare(items.value) }
 // 팀원에게 공유 from a tile's menu: the share picker comes up over the page — the box goes, as 「모두 공유」 does
 watch(() => team.sharing, (x) => { if (x) open.value = false })
+// the picked files' action done (a card in the chat, copies sent, the download started): the box goes too
+watch(() => picking.left, () => { open.value = false })
 // a tile or a folder dragged out of the open box: the page under the box's veil takes the drop (the composer beside it — a file's chip, a
 // folder's chip), not the veil; dropped outside the box, the box puts itself away — the composer is free to type in (2026-12-07 08:36 녹화 —
 // a folder dragged onto the composer)
@@ -248,9 +254,10 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
     <TransitionGroup v-if="!grid" name="fan" tag="div" class="fan">
       <div v-for="(m, i) in open ? items : []" :key="m.id" class="fitem" :style="fanStyle(i)" :draggable="!touch" data-test="pile-item" :data-file="m.content.name" @dragstart="drag($event, [m])">
         <!-- (its ⋯ where the share button was: left of the label, so the tiles stay over the pile) -->
-        <button class="more fmore press" data-test="file-more" aria-haspopup="dialog" :aria-label="`${m.content.name} 메뉴 열기`" title="파일 메뉴" @click="onMore(m, $event)"><Icon name="more" :size="15" /></button>
+        <button class="more fmore press" data-test="file-more" aria-haspopup="dialog" :aria-label="`${m.content.name} 메뉴 열기`" title="파일 메뉴" @click="moreFile(m, $event, onMore)"><Icon name="more" :size="15" /></button>
         <!-- pressed: opens the file; held · right-clicked: its menu (data-hold-tap — components/holdMenu.js) -->
-        <button v-hold="onHold(m)" data-hold-tap class="fopen press" aria-keyshortcuts="Shift+F10" @click="pick(m)">
+        <button v-hold="holdFile(m, onHold(m))" data-hold-tap class="fopen press" data-pick-host data-pick-at="corner" :data-picked="isPicked(m.id) ? '' : null" :aria-pressed="pressedAttr(m)" aria-keyshortcuts="Shift+F10" @click="pressFile(m, $event, () => pick(m))">
+          <PickMark :msg="m" />
           <span class="label">{{ m.content.name }}<template v-if="hintOf(m) != null"> · <span v-if="hintOf(m)" data-no-i18n>{{ hintOf(m) }}</span><span v-else>맨 위</span></template><em v-if="m.content.edited">편집본</em></span>
           <span class="tile" :class="kindOf(m.content.name)">{{ kindLabel[kindOf(m.content.name)] || 'FILE' }}</span>
         </button>
@@ -300,11 +307,12 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
               <p v-if="sec.folder" class="gsec" data-test="pile-folder" data-no-i18n>{{ sec.folder }}<template v-if="sec.version != null"> · v{{ sec.version }}</template></p>
               <div v-for="x in sec.items" :key="x.msg.id" class="cellw" :draggable="!touch" data-test="pile-item" :data-file="x.msg.content.name" @dragstart="drag($event, [x.msg])">
                 <!-- pressed: opens the file; held · right-clicked: its menu (열기 · 팀원에게 공유 · 폴더에 정리) -->
-                <button v-hold="onHold(x.msg)" data-hold-tap class="cell press" :title="nameOf(x.msg)" aria-keyshortcuts="Shift+F10" @click="pick(x.msg)">
+                <button v-hold="holdFile(x.msg, onHold(x.msg))" data-hold-tap class="cell press" data-pick-host data-pick-at="corner" :data-picked="isPicked(x.msg.id) ? '' : null" :aria-pressed="pressedAttr(x.msg)" :title="nameOf(x.msg)" aria-keyshortcuts="Shift+F10" @click="pressFile(x.msg, $event, () => pick(x.msg))">
+                  <PickMark :msg="x.msg" />
                   <span class="tile" :class="kindOf(x.msg.content.name)">{{ kindLabel[kindOf(x.msg.content.name)] || 'FILE' }}</span>
                   <small>{{ x.msg.content.name }}<template v-if="x.hint != null"> · <span v-if="x.hint" data-no-i18n>{{ x.hint }}</span><span v-else>맨 위</span></template></small>
                 </button>
-                <button class="more cmore press" data-test="file-more" aria-haspopup="dialog" :aria-label="`${x.msg.content.name} 메뉴 열기`" title="파일 메뉴" @click="onMore(x.msg, $event)"><Icon name="more" :size="14" /></button>
+                <button class="more cmore press" data-test="file-more" aria-haspopup="dialog" :aria-label="`${x.msg.content.name} 메뉴 열기`" title="파일 메뉴" @click="moreFile(x.msg, $event, onMore)"><Icon name="more" :size="14" /></button>
               </div>
             </template>
           </div>

@@ -1272,6 +1272,10 @@ export const useApp = defineStore('app', {
     // 「프로젝트로 시작」 on a mail's sheet (server lib/chatProject.js offerFromMail): the confirm card about that mail in the chat → {offer};
     // nothing is made before its 「만들기」
     mailProjectOffer(id) { return api(`/actions/${id}/project-offer`, { method: 'POST' }) },
+    // 고른 파일을 프로젝트로 (server lib/fileSend.js — change file-multi-select): the files' confirm card, the person's projects to send to, the send
+    filesProjectOffer(ids, threadId) { return api('/files/project-offer', { method: 'POST', body: { ids, threadId } }) },
+    fileProjectTargets() { return api('/files/project-targets') },
+    sendFilesToProject(ids, body) { return api('/files/to-project', { method: 'POST', body: { ids, ...body } }) },
     // 「채팅에서 이어서」 · 「프로젝트에서 이어서」: the mail as a chip in the composer of the chat or the project open now (src/fileDrag.js mailItem —
     // the agent turn reads it), the composer focused
     async mailToChat(item) {
