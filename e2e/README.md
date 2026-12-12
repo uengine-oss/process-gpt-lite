@@ -5346,3 +5346,22 @@ cd <process-gpt-deepagents> && .venv/bin/python -m pytest tests/test_page_view.p
 | 에이전트(deepagents): `read_file` · `view_pages`로 연 PDF · 그림이 도구 결과 뒤 사용자 메시지의 그림으로(OpenAI 호환 `image_url` user), 함께 부른 도구 뒤로, 모델 요청엔 최근 20쪽, 없는 파일 · 암호 · 손상 · 다른 형식은 도구 오류, 위생 안내가 view_pages 를 가리킴, 스킬 `media-reading` | 비교 | deepagents `test_page_view.py` | 단위 · 통합(가짜 모델) | ✅ |
 | 실제 모델이 쪽 그림을 읽는지(Lite 회사 모델 · 에이전트 모델) | — | AOT-EV-01(`eval/pdfPages`) · `tests/live/eval_view_pages.py` | 평가 | ✗(돌리지 않음) |
 | 운영 받아쓰기 복구(LiteLLM 받아쓰기 모델의 키 · 서비스 키 허용 목록) | 운영 설정 | `/lite/api/config transcribe.ok` · D-STT | deploy | ✗(운영 반영 뒤) |
+
+### 186. 「프로젝트로 시작」 카드 중복 방지는 DB 에서 — 같은 파일 묶음 · 메일 · 대화로 서버 두 대가 동시에 만들어도 열린 카드 하나, 서버 메모리 Map 셋(filesOffering · mailOffering · moveOffering)을 없애고 부분 고유 색인 셋 + insert … on conflict do nothing (스펙 `chat-to-project` 「파일 묶음 · 메일 · 대화마다 열린 카드는 서버가 여러 대여도 하나다」 추가 · 「고른 파일로 시작하는 카드는 파일을 사본으로 담는다」 수정, `file-multi-select` 「고른 파일로 새 프로젝트를 시작한다」 수정, 변경 `openspec/changes/arch-offer-dedupe-db`(ADR `design.md`, 운영 SQL `server/sql/087_offer_once.sql`))
+
+근거: 아키텍처 점검 V-43(규칙 C4 「정확성에 필요한 상태는 공유 저장소에」, PO 채택). 바꾸기 전 코드로 OD-I-02~04 를 돌리면 세 경우 모두 카드 두 장(`openspec/changes/arch-offer-dedupe-db/evidence/before-two-servers.txt`).
+
+```bash
+cd server && NODE_PATH=<…> node --test --test-concurrency=1 --test-timeout=180000 test/offerOnce.integration.test.js   # OD-U-01 · OD-I-01~05 (개발 DB 에 sql/087, 시험 서버 두 프로세스 test/fixtures/offerServer.mjs, 가짜 모델)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 서버 두 대(두 프로세스 · 같은 DB)가 같은 파일 묶음으로 동시에 — 둘 다 모델에게 묻는 중이어도 열린 카드 하나, 두 응답이 같은 카드, 한 대는 `kept=` 를 남김, 다시 누르면 같은 카드(모델 안 부름) | V-43 | OD-I-02 | 통합 | ✅ |
+| 같은 메일 · 같은 대화(「새 프로젝트로」)도 같음 | V-43(같은 꼴) | OD-I-03 · 04 | 통합 | ✅ |
+| 같은 방 · 같은 열쇠의 열린 카드 둘째는 데이터베이스가 거절(23505), 만든 · 닫은 카드 · 다른 방 · 같은 메일이 출처인 답 카드는 들어감, `addMessage once` 는 먼저 들어간 카드를 돌려주고 아무것도 쓰지 않음 · 못 찾으면 세 번 뒤 null | 설계 | OD-I-01 | 통합 | ✅ |
+| 색인의 열쇠 · 조건 = 열린 카드를 찾는 질의, `chatProject.js` 에 카드 점유 Map 없음 | 규칙 C4 | OD-U-01 | 단위 | ✅ |
+| 이미 겹친 열린 카드: 087 이 만드는 중 → 가장 새것 하나만 남기고 닫음(`closed: duplicate`) · 색인 셋 · 두 번 돌려도 같음(임시 테이블) | 운영 반영 | OD-I-05 | 통합 | ✅ |
+| 화면: 두 창(서버 A · 서버 B)에서 동시에 「프로젝트로 시작」 → 같은 카드 한 장, 다시 눌러도 같은 카드 | 데모 | 데모 영상 `offer-once-demo-ko` | 녹화 | ✅ |
+| 회귀: chat-to-project · 메일 · 옮기기 · 파일 고르기 | — | answerShareProject · conversationMove · conversations · fileSend · mailProject · projectMilestones 외 | 통합 | ✅(origin/main 과 같은 실패만) |
+| 운영 DB 의 087(색인 만드는 시간 · 겹친 행) | 운영 반영 | `server/sql/verify/087_offer_once.sql` | deploy | ✗(Accept 뒤) |
