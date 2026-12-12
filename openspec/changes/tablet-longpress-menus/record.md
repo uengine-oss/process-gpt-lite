@@ -58,3 +58,4 @@
 - 데모 장면 사진: `e2e/results/tablet-longpress-demo-ko-frame-01~05.webp`(긴 메뉴 맨 아래 · 남은 목록 메뉴 · 글 칩 두 개 · 에이전트가 받은 표 · 세로 답 메뉴).
 - 녹화 판: 작업 트리 f11348d2(가지 feat/tablet-longpress-menus) · BFF 9241 · 녹화용 프런트 `vite preview` 5641 · 대역 9246 · 회사 `tablet-longpress-demo` · 페이지 오류 0 · 끝난 뒤 남은 행 0(계정 · 방 · 저장소). 한 판에 찍었다.
 - 녹화 중 찾은 결함: 없음.
+- 제작 파일 삭제 · 2026-12-13 07:10 · pgpt-pro/demo 의 데모 · 구현 설명 제작 파일과 녹화 · 렌더 사본 21곳 · 120.5MB
