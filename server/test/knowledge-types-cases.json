@@ -1,0 +1,231 @@
+[
+ {
+  "id": "가",
+  "why": "참고 파일만",
+  "paths": [
+   "회의록.docx",
+   "단가표.xlsx"
+  ],
+  "type": "knowledge",
+  "signals": {
+   "agents": 0,
+   "skills": 0,
+   "commands": 0
+  },
+  "skillMd": null
+ },
+ {
+  "id": "나",
+  "why": "맨 위 SKILL.md",
+  "paths": [
+   "SKILL.md",
+   "양식.md",
+   "scripts/합계.py"
+  ],
+  "type": "skill",
+  "signals": {
+   "agents": 0,
+   "skills": 0,
+   "commands": 0
+  },
+  "skillMd": "SKILL.md"
+ },
+ {
+  "id": "다",
+  "why": "맨 위 .claude/agents",
+  "paths": [
+   ".claude/agents/견적-검토.md",
+   "참고/단가표.xlsx"
+  ],
+  "type": "kit",
+  "signals": {
+   "agents": 1,
+   "skills": 0,
+   "commands": 0
+  },
+  "skillMd": null
+ },
+ {
+  "id": "라",
+  "why": "키트 신호가 맨 위 SKILL.md 보다 먼저(위임 판단 — 키트 > 스킬 > 지식)",
+  "paths": [
+   "SKILL.md",
+   ".claude/skills/a/SKILL.md",
+   ".claude/skills/b/SKILL.md"
+  ],
+  "type": "kit",
+  "signals": {
+   "agents": 0,
+   "skills": 2,
+   "commands": 0
+  },
+  "skillMd": "SKILL.md"
+ },
+ {
+  "id": "마",
+  "why": "CLAUDE.md 하나만이면 지식(사용자 결정 12-10)",
+  "paths": [
+   "CLAUDE.md",
+   "docs/안내.md"
+  ],
+  "type": "knowledge",
+  "signals": {
+   "agents": 0,
+   "skills": 0,
+   "commands": 0
+  },
+  "skillMd": null
+ },
+ {
+  "id": "바",
+  "why": "하위 폴더의 SKILL.md 는 유형이 아니라 묻는 띠",
+  "paths": [
+   "스킬/회의록-정리/SKILL.md",
+   "README.md"
+  ],
+  "type": "knowledge",
+  "signals": {
+   "agents": 0,
+   "skills": 0,
+   "commands": 0
+  },
+  "skillMd": null
+ },
+ {
+  "id": "사",
+  "why": "대소문자는 가리지 않는다",
+  "paths": [
+   ".Claude/Skills/x/skill.md"
+  ],
+  "type": "kit",
+  "signals": {
+   "agents": 0,
+   "skills": 1,
+   "commands": 0
+  },
+  "skillMd": null
+ },
+ {
+  "id": "아",
+  "why": "실행 설정만은 키트 신호가 아니다",
+  "paths": [
+   ".claude/settings.json",
+   "메모.md"
+  ],
+  "type": "knowledge",
+  "signals": {
+   "agents": 0,
+   "skills": 0,
+   "commands": 0
+  },
+  "skillMd": null
+ },
+ {
+  "id": "자",
+  "why": "빈 폴더",
+  "paths": [],
+  "type": "knowledge",
+  "signals": {
+   "agents": 0,
+   "skills": 0,
+   "commands": 0
+  },
+  "skillMd": null
+ },
+ {
+  "id": "차",
+  "why": "이름 끝의 빈칸 · 소문자",
+  "paths": [
+   "skill.md ",
+   "양식.md"
+  ],
+  "type": "skill",
+  "signals": {
+   "agents": 0,
+   "skills": 0,
+   "commands": 0
+  },
+  "skillMd": "skill.md "
+ },
+ {
+  "id": "카",
+  "why": "AGENTS.md 하나만이면 지식",
+  "paths": [
+   "AGENTS.md",
+   "src/main.py"
+  ],
+  "type": "knowledge",
+  "signals": {
+   "agents": 0,
+   "skills": 0,
+   "commands": 0
+  },
+  "skillMd": null
+ },
+ {
+  "id": "타",
+  "why": "명령 하나도 키트",
+  "paths": [
+   "CLAUDE.md",
+   ".claude/commands/정리.md"
+  ],
+  "type": "kit",
+  "signals": {
+   "agents": 0,
+   "skills": 0,
+   "commands": 1
+  },
+  "skillMd": null
+ },
+ {
+  "id": "파",
+  "why": "중첩 명령 · Codex · agents 스킬 자리",
+  "paths": [
+   ".claude/commands/영업/견적.md",
+   ".codex/skills/x/SKILL.md",
+   ".agents/skills/y/SKILL.md"
+  ],
+  "type": "kit",
+  "signals": {
+   "agents": 0,
+   "skills": 2,
+   "commands": 1
+  },
+  "skillMd": null
+ },
+ {
+  "id": "하",
+  "why": "신호가 아닌 자리 — 한 단계 아래 에이전트 · .claude/skills 바로 밑 · 두 단계 아래 SKILL.md · 규칙 · 스펙 · 지침 · MCP 설정",
+  "paths": [
+   ".claude/agents/sub/a.md",
+   ".claude/skills/SKILL.md",
+   ".claude/skills/a/b/SKILL.md",
+   ".cursor/rules/x.mdc",
+   "openspec/specs/a/spec.md",
+   "GEMINI.md",
+   ".mcp.json"
+  ],
+  "type": "knowledge",
+  "signals": {
+   "agents": 0,
+   "skills": 0,
+   "commands": 0
+  },
+  "skillMd": null
+ },
+ {
+  "id": "거",
+  "why": "대문자 Codex 스킬 자리, 하위 docs/SKILL.md 는 스킬 신호가 아님",
+  "paths": [
+   ".CODEX/SKILLS/z/skill.md",
+   "docs/SKILL.md"
+  ],
+  "type": "kit",
+  "signals": {
+   "agents": 0,
+   "skills": 1,
+   "commands": 0
+  },
+  "skillMd": null
+ }
+]

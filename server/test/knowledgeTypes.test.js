@@ -6,32 +6,22 @@
 //   node --test test/knowledgeTypes.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 
 process.env.PRO_TENANT_ID = process.env.PRO_TENANT_ID || 'kt-unit'
 const KT = await import('../lib/folders/knowledgeType.js')
 
-// KT-U-01 — the spec's table, as the page's src/knowledgeType.js must answer it too (KT-U-02 — server/test/knowledgeTypeSame.test.js)
-const TABLE = [
-  ['가', ['회의록.docx', '단가표.xlsx'], 'knowledge', { agents: 0, skills: 0, commands: 0 }, null],
-  ['나', ['SKILL.md', '양식.md', 'scripts/합계.py'], 'skill', { agents: 0, skills: 0, commands: 0 }, 'SKILL.md'],
-  ['다', ['.claude/agents/견적-검토.md', '참고/단가표.xlsx'], 'kit', { agents: 1, skills: 0, commands: 0 }, null],
-  ['라', ['SKILL.md', '.claude/skills/a/SKILL.md', '.claude/skills/b/SKILL.md'], 'kit', { agents: 0, skills: 2, commands: 0 }, 'SKILL.md'],
-  ['마', ['CLAUDE.md', 'docs/안내.md'], 'knowledge', { agents: 0, skills: 0, commands: 0 }, null],
-  ['바', ['스킬/회의록-정리/SKILL.md', 'README.md'], 'knowledge', { agents: 0, skills: 0, commands: 0 }, null],
-  ['사', ['.Claude/Skills/x/skill.md'], 'kit', { agents: 0, skills: 1, commands: 0 }, null],
-  ['아', ['.claude/settings.json', '메모.md'], 'knowledge', { agents: 0, skills: 0, commands: 0 }, null],
-  ['자', [], 'knowledge', { agents: 0, skills: 0, commands: 0 }, null],
-  ['차', ['skill.md ', '양식.md'], 'skill', { agents: 0, skills: 0, commands: 0 }, 'skill.md '],
-  ['카', ['AGENTS.md', 'src/main.py'], 'knowledge', { agents: 0, skills: 0, commands: 0 }, null],
-  ['타', ['CLAUDE.md', '.claude/commands/정리.md'], 'kit', { agents: 0, skills: 0, commands: 1 }, null],
-]
+// KT-U-01 — the spec's table and the cases added since, as data (test/knowledge-types-cases.json — a new case is a line there, no code), as
+// the page's src/knowledgeType.js must answer it too (KT-U-02 — server/test/knowledgeTypeSame.test.js)
+const CASES = JSON.parse(fs.readFileSync(new URL('./knowledge-types-cases.json', import.meta.url), 'utf8'))
 
 test('KT-U-01 판정 표 — 업무 키트 > 스킬 > 지식, 근거까지', () => {
-  for (const [id, paths, type, signals, skillMd] of TABLE) {
-    const t = KT.typeOf(paths)
-    assert.equal(t.type, type, `(${id}) ${paths.join(' · ')}`)
-    assert.deepEqual(t.signals, signals, `(${id}) signals`)
-    assert.equal(t.skillMd, skillMd, `(${id}) skillMd`)
+  assert.ok(CASES.length >= 12, 'the spec table (가)~(타) at least')
+  for (const c of CASES) {
+    const t = KT.typeOf(c.paths)
+    assert.equal(t.type, c.type, `(${c.id}) ${c.why} — ${c.paths.join(' · ')}`)
+    assert.deepEqual(t.signals, c.signals, `(${c.id}) signals`)
+    assert.equal(t.skillMd, c.skillMd, `(${c.id}) skillMd`)
   }
   // ({path} rows read the same as names; a nested commands folder counts; Codex · agents skill places are kit signals; the same path twice
   // counts twice only when it is listed twice — each listed path once)
@@ -41,7 +31,7 @@ test('KT-U-01 판정 표 — 업무 키트 > 스킬 > 지식, 근거까지', () 
   assert.equal(KT.typeOf(['.claude/agents/sub/a.md', '.claude/skills/SKILL.md', '.claude/skills/a/b/SKILL.md', '.cursor/rules/x.mdc', 'openspec/specs/a/spec.md', 'GEMINI.md', '.mcp.json']).type, 'knowledge')
   // (the rules are data: the order decides between a kit and a skill)
   const swapped = { ...KT.RULES, order: ['skill', 'kit', 'knowledge'] }
-  assert.equal(KT.typeOf(TABLE[3][1], swapped).type, 'skill')
+  assert.equal(KT.typeOf(CASES.find((c) => c.id === '라').paths, swapped).type, 'skill')
   assert.deepEqual(KT.RULES.order, ['kit', 'skill', 'knowledge'])
 })
 

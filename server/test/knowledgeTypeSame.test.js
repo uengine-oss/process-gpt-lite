@@ -14,21 +14,8 @@ const PAGE = await import('../../src/knowledgeType.js')
 // (what upload-rules sends as types: the data file itself)
 const TYPES = JSON.parse(fs.readFileSync(new URL('../lib/folders/knowledge-types.json', import.meta.url), 'utf8'))
 
-// KT-U-01 — the spec's table (server/test/knowledgeTypes.test.js holds the server's own answers)
-const TABLE = [
-  ['가', ['회의록.docx', '단가표.xlsx'], 'knowledge'],
-  ['나', ['SKILL.md', '양식.md', 'scripts/합계.py'], 'skill'],
-  ['다', ['.claude/agents/견적-검토.md', '참고/단가표.xlsx'], 'kit'],
-  ['라', ['SKILL.md', '.claude/skills/a/SKILL.md', '.claude/skills/b/SKILL.md'], 'kit'],
-  ['마', ['CLAUDE.md', 'docs/안내.md'], 'knowledge'],
-  ['바', ['스킬/회의록-정리/SKILL.md', 'README.md'], 'knowledge'],
-  ['사', ['.Claude/Skills/x/skill.md'], 'kit'],
-  ['아', ['.claude/settings.json', '메모.md'], 'knowledge'],
-  ['자', [], 'knowledge'],
-  ['차', ['skill.md ', '양식.md'], 'skill'],
-  ['카', ['AGENTS.md', 'src/main.py'], 'knowledge'],
-  ['타', ['CLAUDE.md', '.claude/commands/정리.md'], 'kit'],
-]
+// KT-U-01 — the spec's table and the cases since (test/knowledge-types-cases.json; server/test/knowledgeTypes.test.js holds the server's own answers)
+const TABLE = JSON.parse(fs.readFileSync(new URL('./knowledge-types-cases.json', import.meta.url), 'utf8')).map((c) => [c.id, c.paths, c.type])
 // (more of the same kind: nested commands, Codex · agents skill places, two spellings of the top SKILL.md, names with trailing dots,
 // places that are no signal — an agents file one level down, a skill straight under .claude/skills, a SKILL.md two folders down, rules,
 // specs, instruction files, run settings)

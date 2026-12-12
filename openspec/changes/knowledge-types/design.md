@@ -224,11 +224,13 @@ classDiagram
   class Folder {
     <<pro_folders 한 행 = 한 항목>>
     kind managed | linked | skill
-    settings.template {by, at, auto}  업무 키트
-    settings.skill_name · skill_audience(members) 새로  스킬
-    settings.type_auto {state, want, by, at, result, error} 새로
-    settings.type_kept {by, at, from} 새로
-    settings.skill_offer {pending, registered, quiet}
+    settings.template (by · at · auto)  업무 키트
+    settings.skill_name · skill_audience(members) 새로 만듦  스킬
+    settings.type_auto (state · want · by · at · result · error) 새로 만듦
+    settings.type_kept (by · at · from) 새로 만듦
+    settings.member_copies 새로 만듦  구성원 사본의 main 커밋
+    index_state.head 새로 만듦  색인이 읽은 main 커밋
+    settings.skill_offer (pending · registered · quiet)
     settings.origin(GitHub) · champion(내 PC)
   }
   class Visibility {
@@ -236,20 +238,21 @@ classDiagram
     skill_name PK · visibility · author_id · folder_id
   }
   class TypeRules {
-    <<knowledge-types.json 새로>>
+    <<knowledge-types.json 새로 만듦>>
     kit 신호 글롭(맨 위) · skill 맨 위 이름 · 순서
   }
   class KnowledgeType {
-    <<folders/knowledgeType.js 새로>>
-    typeOf(paths)
-    toSkill(folder, user, name) 결정 4
-    toKnowledge(folder, user) 결정 5
+    <<folders/knowledgeType.js 새로 만듦>>
+    typeOf(paths) · settingsFor(user, type)
+    setType(folder, user, to) → toSkill 결정 4 · toKnowledge 결정 5 · kitOn · kitOff
     applyFirst(folder, files) type_auto 차지 → 적용
-    suggestOf(kitRows, topFiles)
+    suggestions(rows) · typeOfferFor(folder, user, role)
+    sweep() 10분 정리 틀
   }
   class Skills {
     <<folders/skills.js>>
-    materialize · afterMerge · canMerge · listSkills(+구성원)
+    materialize · afterMerge · canMerge · listSkills(+구성원) 고침
+    assertMainWrite · runAccess · memberCopy · pruneMemberCopies · memberSkillsNote 새로 만듦
   }
   class SkillForks {
     <<folders/skillForks.js>>
@@ -269,12 +272,13 @@ classDiagram
   }
   class Indexer {
     <<folders/indexer.js reindex>>
-    applyFirst 새로 — 묻기 전
-    스킬 main 이동 → materialize · fork 합치기 새로
+    applyFirst 고침 — 묻기 전
+    스킬 main 이동 → materialize · fork 합치기 고침
+    index_state.head 고침 — 읽은 main 커밋
   }
   class GitSync {
     <<folders/gitSync.js · sources.js>>
-    받기 · 지금 올리기 — 스킬이면 canMerge 새로
+    받기 · 지금 올리기 — 스킬이면 canMerge 고침
   }
   Folder --> Visibility : 스킬이면 한 줄
   KnowledgeType --> TypeRules
@@ -287,6 +291,12 @@ classDiagram
   Indexer --> Skills
   Indexer --> SkillForks
   GitSync --> Skills : canMerge
+  class FolderDetail {
+    <<src/components/folders/FolderDetail.vue>>
+    유형 메뉴 · TypeChange 확인 창 고침
+    indexBehind 새로 만듦 — main 이 index_state.head 보다 앞서면 2분 동안 다시 읽기
+  }
+  FolderDetail ..> Indexer : index_state.head
 ```
 
 ### 흐름 — GitHub 주소로 새 지식, 첫 내용에서 같은 항목이 스킬이 된다
@@ -404,12 +414,14 @@ sequenceDiagram
 | `POST /api/folders/:slug/type` 새로 | `{to: 'skill', name?}` · `{to: 'knowledge'}` · `{to: 'kit'}`. 403 · 400(`not_managed` · `no_skill_md` · `no_front` · `no_description`) · 409(`kit` · `name_taken` · `referenced` · `attached` · `open_seats` · `shared` · `live_forks` · `in_use`) · 413 |
 | `PATCH /api/folders/:slug` | `skillAudience: 'members' | 'private'`(스킬 항목 · 작성자만, 결정 14), `template`(지금 그대로 — 키트 ↔ 지식), `typeKept: true`(소유자) |
 | `GET /api/folders` | 지식마다 `suggest`(소유자에게만) |
-| `GET /api/folders/:slug` | `type_auto`(상태 · 결과 · 까닭), 스킬이면 `skill`(이름 · 공개 범위 · 작성자) |
+| `GET /api/folders/:slug` | `type_auto`(상태 · 결과 · 까닭) · `type_kept` · `suggest`(소유자) · `typeOffer`(맨 위 `SKILL.md` 제안 — 소유자 · 편집자), 스킬이면 `skill`(이름 · 공개 범위 · 작성자 · `canMerge`). `index_state.head`(색인이 읽은 main 커밋) |
 | `GET /api/folders/skills` | 내가 구성원인 비공개 스킬 항목을 더한다(`member: true`) |
 | `POST /api/folders/:slug/github/pull` · 내 PC의 main 밀어 넣기 · `POST /api/folders/:slug/files` · 편집기 저장 · 대화에서 넣기 | 스킬 항목이면 `canMerge`가 아니면 403(main에 바로 쓰는 경로 전부) |
 | `GET /api/folders/upload-rules` | `types`(판정 규칙) |
 
-### 검토 대상(구현 위치 후보)
+### 구현 위치
+
+(구현 전에는 「검토 대상(구현 위치 후보)」였다 — 실제로 고친 곳과 같다. 이웃 고침: `filing.js` · `merge.js` · `rooms.js` · `sending.js` · `threadFolders.js` · `trash.js` · `mailFollow.js` · `projectForks.js` · `agent.js` · `localAgents/chat.js` · `steps.js` · `ontology/simulate.js` · `routes/pcProposals.js`, 데스크톱 `runner.js` · `tools.js`(낱말만), 스킬 `chat-to-project`(낱말만), 화면 `TypeChange.vue` · `TypePick.vue` 새로.)
 
 서버: 새 `server/lib/folders/knowledge-types.json` · 새 `knowledgeType.js` · `indexer.js` · `skillOffer.js`(`noticeAdded` 하위 폴더만 · 키트 · 스킬 건너뜀, 맨 위는 제안, `noticeChanged` 조건) · `skills.js`(`listSkills` 구성원, main 이동 후 처리) · `skillForks.js` · `service.js`(`createFolder` · `listFolders` · `suggest`) · `templates.js`(지정 기록 `auto`, 문구) · `gitImport.js` · `gitSync.js` · `sources.js`(출처 확인 — 관리형 또는 스킬) · `localAgents/devices.js`(git 토큰 확인 — 관리형 또는 스킬, 스킬 push는 `canMerge`) · `pushCheck.js` · `refs.js` · `ontology/lanes.js`(참조 확인) · `chatFolders.js` · `localAgents/pcTools.js` · `routes/folders.js` · `secrets.js pageRules`. 화면: 새 `src/knowledgeType.js` · `FolderList.vue` · `FolderDropSheet.vue` · `SourceSheet.vue` · 채팅의 폴더 제안 카드 · `FolderDetail.vue`(키트 띠 · 유형 메뉴 · 확인 창) · `SkillOfferPanel.vue` · `SkillList.vue` · `templateMark.js` · `ProjectFolderBar.vue` · `VariationView.vue` · `ProposeSheet.vue` · `FolderAttach.vue` · `ProjectOfferCard.vue` · `ConversationMoveSheet.vue` · `src/components/ontology/*` · `src/i18n/ko-en.json`.
 
