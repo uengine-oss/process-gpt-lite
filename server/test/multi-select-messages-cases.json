@@ -1,0 +1,23 @@
+{
+  "about": "글도 고르기(change multi-select-messages, 스펙 openspec/specs/file-multi-select · chat-to-project). messages: 대화의 메시지 꼴마다 고를 수 있는지(pickable — 화면 src/fileSelectRules.js isWords 와 서버 lib/pickedWords.js isWordsRow 가 같은 답)와 고른 뒤 띠의 동작이 되는지 — project(새 프로젝트로 · 프로젝트로 보내기) · share(팀원에게 공유) · download(내려받기 — 글은 받지 않음). mixes: 섞어 고른 묶음마다 띠가 하는 일 — 동작마다 몇 개를 넘기는지와 막힌 까닭. 단위 시험 server/test/pickedWords.test.js MSM-U-01 과 Playwright e2e/tests/feature/multi-select-messages.spec.js F-MSM-05 가 이 목록을 그대로 돈다. 사람 · 회사는 지어낸 것이다(윤가람 · 정하윤, 가나정밀).",
+  "messages": [
+    { "id": "answer-text", "role": "agent", "kind": "text", "content": { "text": "가나정밀 미팅 자료 네 가지를 정리했어요. 견적은 다음 주 화요일까지 보내기로 했어요." }, "pickable": true, "project": true, "share": true, "download": false, "why": "AI 답(글)" },
+    { "id": "answer-short", "role": "agent", "kind": "text", "content": { "text": "네, 처리할게요." }, "pickable": true, "project": true, "share": true, "download": false, "why": "짧은 답도 답 — 답 메뉴가 있는 것과 같다" },
+    { "id": "answer-doc", "role": "agent", "kind": "doc", "content": { "text": "# 미팅 요약\n- 견적 화요일\n- 시제품 12월" }, "pickable": true, "project": true, "share": true, "download": false, "why": "문서로 된 AI 답" },
+    { "id": "mine-text", "role": "user", "kind": "text", "content": { "text": "가나정밀 미팅 자료 정리해 줘" }, "pickable": true, "project": true, "share": true, "download": false, "why": "내가 쓴 글" },
+    { "id": "teammate-text", "role": "user", "kind": "text", "content": { "text": "시제품 일정은 제가 맡을게요", "by": { "id": "00000000-0000-4000-8000-000000000002", "name": "정하윤" } }, "pickable": true, "project": true, "share": true, "download": false, "why": "함께하는 프로젝트에서 팀원이 쓴 글" },
+    { "id": "private-text", "role": "agent", "kind": "text", "content": { "text": "받은 메일 요약", "private": { "owner": "00000000-0000-4000-8000-000000000001" } }, "pickable": true, "project": false, "share": false, "download": false, "why": "비공개 글 — 고를 수는 있지만 남이 보는 곳으로 가지 않는다" },
+    { "id": "stopped", "role": "agent", "kind": "text", "content": { "text": "정리하던 중", "stopped": true }, "pickable": false, "project": false, "share": false, "download": false, "why": "멈춘 답" },
+    { "id": "note", "role": "agent", "kind": "text", "content": { "text": "메모", "note": true }, "pickable": false, "project": false, "share": false, "download": false, "why": "메모 줄" },
+    { "id": "empty", "role": "agent", "kind": "text", "content": { "text": "   " }, "pickable": false, "project": false, "share": false, "download": false, "why": "글이 없는 메시지" },
+    { "id": "chip", "role": "agent", "kind": "chip", "content": { "text": "프로젝트를 만들었어요" }, "pickable": false, "project": false, "share": false, "download": false, "why": "칩 — 메시지 꼴이 아니다" },
+    { "id": "user-doc", "role": "user", "kind": "doc", "content": { "text": "# 사람의 문서" }, "pickable": false, "project": false, "share": false, "download": false, "why": "사람의 글은 text 꼴뿐" },
+    { "id": "file", "role": "agent", "kind": "file", "content": { "name": "견적서_가나정밀.md", "url": "http://x/storage/v1/object/public/files/q.md" }, "pickable": true, "project": true, "share": true, "download": true, "why": "파일 카드(파일 고르기 그대로)" }
+  ],
+  "mixes": [
+    { "id": "words-and-files", "pick": ["mine-text", "answer-text", "file"], "n": 3, "project": 3, "share": 3, "download": 1, "kind": "글 · 파일", "text": "글 2개 · 파일 1개", "why": { "download": "" }, "about": "섞어 고르면 맥락 동작은 셋 모두, 내려받기는 파일 하나" },
+    { "id": "words-only", "pick": ["mine-text", "answer-doc"], "n": 2, "project": 2, "share": 2, "download": 0, "kind": "글", "text": "글 2개", "why": { "download": "글은 내려받지 않아요 · 파일만 받아요" }, "about": "글만 고르면 내려받기는 까닭과 함께 꺼짐" },
+    { "id": "private-words", "pick": ["private-text"], "n": 1, "project": 0, "share": 0, "download": 0, "kind": "글", "text": "글 1개", "why": { "project": "비공개라 할 수 없어요", "share": "비공개라 할 수 없어요", "download": "글은 내려받지 않아요 · 파일만 받아요" }, "about": "비공개 글만 고르면 맥락 동작이 까닭과 함께 꺼짐" },
+    { "id": "files-only", "pick": ["file"], "n": 1, "project": 1, "share": 1, "download": 1, "kind": "파일", "text": "파일 1개", "why": {}, "about": "파일만 고르면 지금과 같다" }
+  ]
+}
