@@ -4,8 +4,8 @@
 
 ## 1. 문서 · 설치 설정
 - [x] 1.1 서버 코드(`server/*.js` · `lib` · `routes` · `mcp` · 나중에 main 에 들어온 작업 파드 `workers`)가 읽는 `PRO_*` 353개를 모으고, 빠진 208개를 코드를 읽어 판단 — 191개는 `server/.env.example` 에 기본값 · 한 줄 설명(비밀값은 「설정 필요」), 17개는 시험 전용 주소라 허용 목록
-- [x] 1.2 `install/docker-compose.yml` — 설명서 표에 있던 19개 + `PRO_HANDBACK_BUSY_MS` 를 `.env` 키로 넘김(기본값은 코드와 같음, `docker compose config` 로 확인)
-- [x] 1.3 `install/.env.example` — Compose 가 서버로 넘기는 키 49개(주석, 기본값)
+- [x] 1.2 `install/docker-compose.yml` — 설명서 표에 있던 19개 + `PRO_HANDBACK_BUSY_MS` + 병합 때 main 이 표에 더한 `PRO_TYPE_STALE_MS` 를 `.env` 키로 넘김(기본값은 코드와 같음, `docker compose config` 로 확인)
+- [x] 1.3 `install/.env.example` — Compose 가 서버로 넘기는 키 50개(주석, 기본값)
 - [x] 1.4 `install/README.md` — `.env` 키 열 채움 · 「브라우저 작업 — 결과를 대화로 넘겨줄 때」 · 「그 밖의 서버 설정 — `server/.env.example`」(override 파일), `install/.gitignore` 에 override 파일
 
 ## 2. 시험

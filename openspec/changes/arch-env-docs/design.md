@@ -7,7 +7,7 @@
 - 설계 노트: 이 문서
 - PR: uengine-oss/process-gpt-lite#285
 - 작업 보드: lite/arch-env-docs
-- 배포 변화 없음. 서버 코드 · SQL · k8s 는 바뀌지 않았다. Compose 서버 환경에 값 20개가 더해졌지만 기본값이 코드와 같아 동작은 그대로다.
+- 배포 변화 없음. 서버 코드 · SQL · k8s 는 바뀌지 않았다. Compose 서버 환경에 값 21개가 더해졌지만 기본값이 코드와 같아 동작은 그대로다.
 
 ## Context
 
@@ -110,7 +110,7 @@ sequenceDiagram
   end
 ```
 
-배포 변화 없음 — 새 서비스 · 파드 · 외부 의존이 없다. Compose 서버 환경에 기본값이 코드와 같은 값 20개가 더해졌다.
+배포 변화 없음 — 새 서비스 · 파드 · 외부 의존이 없다. Compose 서버 환경에 기본값이 코드와 같은 값 21개가 더해졌다.
 
 ## 여러 사용자 · 여러 대일 때
 
@@ -127,6 +127,6 @@ sequenceDiagram
 ## 결과
 
 - `server/.env.example` 에 191개 이름을 더했다(빠짐 208 → 0, 허용 목록 17).
-- Compose 가 넘기는 서버 설정이 96개에서 116개가 됐다. 설명서 표 ⊆ Compose 이고, 키 · 기본값이 같다.
-- `install/.env.example` 에 키 49개를 더했고, 설명서에 새 절 2개를 더했다.
+- Compose 가 넘기는 서버 설정이 96개에서 117개가 됐다(설명서 표 19 · `PRO_HANDBACK_BUSY_MS` · 병합 때 main 이 표에 더한 `PRO_TYPE_STALE_MS`). 설명서 표 ⊆ Compose 이고, 키 · 기본값이 같다. main 을 합칠 때 새 시험이 `PRO_TYPE_STALE_MS` 의 어긋남을 바로 잡았다.
+- `install/.env.example` 에 키 50개를 더했고, 설명서에 새 절 2개를 더했다. 합친 뒤 서버 코드의 이름은 365개다(main 의 그림 PDF 설정 12개는 그 change 가 이미 적음) — 348개가 예시 파일에, 17개가 허용 목록에 있다.
 - 단위 시험 4개가 통과한다. 줄을 지우거나 기본값을 바꾸면 실패하는 것도 확인했다(`e2e/results/`). `docker compose config` 로 `.env` 값이 넘어가는 것도 확인했다.
