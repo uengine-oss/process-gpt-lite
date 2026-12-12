@@ -34,3 +34,4 @@
   - `cd server && AOT_EVAL_ENV=<.env> node eval/pdfPages/measure.mjs --n 3` — 쪽마다 CER ≤ 0.15 · 숫자 · 이름 포함, 90% 이상 통과(AOT-EV-01)
   - `cd <process-gpt-deepagents> && LLM_PROXY_URL=… LLM_PROXY_API_KEY=… LLM_MODEL=claude-opus-5-5 .venv/bin/python tests/live/eval_view_pages.py --n 3` — read_file · view_pages 로 열고(OCR 없이) 질문 3개 모두 맞으면 통과
 - 검증 · 2026-12-12 20:19 · 단계 A+B · 고칠 것 3 · 물을 것 1 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 검증 · 2026-12-12 20:26 · 단계 A+B · 통과 (verify.md)
