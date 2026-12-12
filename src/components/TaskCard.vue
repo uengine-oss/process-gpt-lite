@@ -403,6 +403,8 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
     <p v-else-if="c.byAgent && !full" class="heard sites" data-testid="task-sites"><b>{{ c.readOnly ? '이 작업은 공개 페이지를 읽기만 해요' : approvedOn ? '이 작업이 내 계정으로 일하는 곳' : c.sites?.length ? '이 작업이 할 수 있는 곳' : '이 작업은 보기만 해요' }}</b><span v-if="!c.readOnly && (approvedOn || c.sites?.length)" data-no-i18n>{{ (approvedOn ? c.confined : c.sites).join(' · ') }}</span></p>
     <p v-if="c.byAgent && !full && c.readOnly && c.readOnlyHow" class="heard how" data-testid="task-readonly-how"><b>다음 실행부터 로그인하려면</b><span data-no-i18n>{{ c.readOnlyHow }}</span></p>
     <p v-if="heard && !full" class="heard" data-testid="task-heard"><b>{{ heard.kind }}</b><span data-no-i18n>{{ heard.text }}</span></p>
+    <!-- a pick-one question the person's words and the work already decided: not asked, and said here (server lib/carryOn.js — change carry-on-not-stall) -->
+    <p v-if="c.chose?.label && !full" class="heard chose" data-testid="task-chose" :title="c.chose.question || ''"><b>맥락으로 골랐어요</b><span data-no-i18n>{{ c.chose.label }}</span></p>
     <!-- signing in with the vault's login: which way it is going in (also in the full view) -->
     <div v-if="vaultIn && !stall" class="ask vaultin" :class="{ inFull: full }" data-testid="task-vault-signin" role="status">
       <p class="why"><Icon name="key" :size="16" /><b>보관함의 로그인으로 들어가는 중</b><span class="vsite">· {{ vaultIn.site }}</span></p>

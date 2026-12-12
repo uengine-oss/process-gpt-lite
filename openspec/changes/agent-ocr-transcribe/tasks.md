@@ -18,7 +18,7 @@
 - [x] 3.2 `chat_file_read` · `folder_read`가 그림 PDF 를 쪽 글로(`pages` 인자, 도구 설명)
 - [x] 3.3 `transcribe_audio` 키 거절 → `key_refused` · `retry: false`, 도구 설명
 - [x] 3.4 시험 PP-U-01…06 · CR-U-09 · 10 · TA-U-21 · AOT-I-01…04 · F-AOT-01 · 02, 실제 모델 평가 `server/eval/pdfPages/measure.mjs`(돌리지 않음)
-- [x] 3.5 회귀 카탈로그 e2e/README §180
+- [x] 3.5 회귀 카탈로그 e2e/README §182
 - [x] 3.6 (사용자 결정 12-12) 쪽 읽기를 작업 파드의 일거리로 — `lib/pdfPageJobs.js` · `workers/pdfPages.js` · 운영 SQL 086 · 시험 AOT-I-05~09 · k8s 매니페스트 `k8s/process-gpt-lite-pdf-worker.yaml` · deploy.json
 
 ## 4. 문서 · 검증 · 영상

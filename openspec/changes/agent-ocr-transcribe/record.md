@@ -1,7 +1,7 @@
 # 기록
 
 ## 묶인 PR
-- Lite: uengine-oss/process-gpt-lite#279 `feat/agent-ocr-transcribe` — 그림 PDF 쪽 읽기(`chat_file_read` · `folder_read` → 작업 파드의 일거리 `server/lib/pdfPageJobs.js` · `server/workers/pdfPages.js` · 운영 SQL 086), 받아쓰기 키 거절(`key_refused` · `retry: false`), 시험 · 회귀 §180 · 스펙 · ADR · 비교 보고서
+- Lite: uengine-oss/process-gpt-lite#279 `feat/agent-ocr-transcribe` — 그림 PDF 쪽 읽기(`chat_file_read` · `folder_read` → 작업 파드의 일거리 `server/lib/pdfPageJobs.js` · `server/workers/pdfPages.js` · 운영 SQL 086), 받아쓰기 키 거절(`key_refused` · `retry: false`), 시험 · 회귀 §182 · 스펙 · ADR · 비교 보고서
 - 함께 가는 PR(companion): uengine-oss/process-gpt-deepagents#21 `feat/agent-see-pdf-pages` — 사용자가 이 change 를 Accept 할 때 병합한다 — `view_pages` · `PageViewMiddleware`(read_file 의 PDF · 그림도 쪽 그림, 사용자 메시지로) · 위생 안내 · 시스템 스킬 `media-reading` · `tests/test_page_view.py` · `tests/live/eval_view_pages.py`
 - 둘은 따로 배포해도 된다: Lite 만 나가면 Lite 도구가 쪽 글을 주고(에이전트 쪽은 지금과 같음), deepagents 만 나가면 작업 공간의 PDF · 그림을 모델이 본다. 스킬 `media-reading` 의 「folder_read · chat_file_read 가 쪽 글을 주기도 한다」는 Lite 가 나가야 맞는다.
 
