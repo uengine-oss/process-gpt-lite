@@ -188,7 +188,7 @@ test('CR-U-09 그림으로 된 PDF 는 쪽을 그림으로 읽어 쪽마다 글�
   assert.equal(r.read_by, 'model')
   assert.match(r.text, /14,000원/)
   assert.deepEqual([r.pages, r.read_pages, r.more], [13, [1, 2], '3-13'])
-  assert.deepEqual(asked, [{ total: 13, pages: '1-2', why: 'AI 광고 자판기 설계' }])
+  assert.deepEqual(asked, [{ total: 13, pages: '1-2', why: 'AI 광고 자판기 설계', who: ME.id }], '그 사람의 자리로(한 사람 2개)')
   assert.equal(r.no_text, undefined)
   const text = await CR.readChatFile(ME, { name: '공문(수신처 가림).pdf' }, { conv: 'c' }, d)
   assert.match(text.text, /공문 본문/)

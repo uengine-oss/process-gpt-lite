@@ -63,7 +63,7 @@ const real = {
 }
 
 // the bytes of a found file → what the agent gets (base: name, from, card)
-async function readBytes(base, c, buf, d, why, pages = '') {
+async function readBytes(base, c, buf, d, why, pages = '', who = '-') {
   const type = imageType(buf)
   if (type) {
     if (buf.length > READ_LIMITS.imageBytes) return { ...base, kind: 'image', size: buf.length, text: '', too_big: true,
@@ -88,7 +88,7 @@ async function readBytes(base, c, buf, d, why, pages = '') {
     // a PDF with (almost) no text — a scan, slides: its pages read as pictures, page by page (pages: which, at most 20 a call)
     if (ext === 'pdf' && !got.failed && !got.encrypted && picturePdf(got.text, got.pages)) {
       try {
-        const r = await d.pdfPages(buf, { total: got.pages || 1, pages, why })
+        const r = await d.pdfPages(buf, { total: got.pages || 1, pages, why, who })
         if (r.read_pages?.length || r.incomplete) return { ...base, kind: 'document', pages: got.pages || 1, ...r, text: String(r.text || '').slice(0, READ_LIMITS.chars * 2) }
       } catch (e) {
         if (e.expose) throw e
@@ -136,7 +136,7 @@ export async function readChatFile(user, args = {}, ctx = {}, deps = {}) {
     }
     const st = await fs.promises.stat(copy.file)
     if (st.size > READ_LIMITS.bytes) return { ...base, size: st.size, text: '', too_big: true, note: L(`파일이 너무 커서 읽지 않았어요(최대 ${READ_LIMITS.bytes / 1024 / 1024}MB).`, `The file is too large to read (the limit is ${READ_LIMITS.bytes / 1024 / 1024} MB).`) }
-    const out = await readBytes(base, c, await fs.promises.readFile(copy.file), d, args.why, args.pages)
+    const out = await readBytes(base, c, await fs.promises.readFile(copy.file), d, args.why, args.pages, String(user.id))
     console.log(`[chat-file] read user=${String(user.id).slice(0, 8)} from=${c.from} kind=${out.kind || '-'} chars=${String(out.text || '').length}`)
     return out
   } finally { await copy?.done?.() }

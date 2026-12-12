@@ -26,7 +26,7 @@
 
 ## 시험
 2026-12-12, 이 작업 트리 · deepagents 작업 트리, 개발 DB · 로컬 저장소, BFF 는 `NODE_PATH=…/process-gpt-lite-mailatt/server/node_modules`. 실제 모델은 부르지 않았다.
-- Lite 단위: `pdfPages.test.js` PP-U-01~06 6/6 · `chatFileRead.test.js` CR-U-01~10 10/10 · `speechFile.test.js` TA-U-01~21 21/21.
+- Lite 단위: `pdfPages.test.js` PP-U-01~07 7/7 · `chatFileRead.test.js` CR-U-01~10 10/10 · `speechFile.test.js` TA-U-01~21 21/21.
 - Lite 통합(가짜 LiteLLM · 실제 poppler · 실제 /mcp/models): `agentOcrTranscribe.integration.test.js` AOT-I-01~04 4/4. 첫 실행은 개발 DB 가 복구 모드라 AOT-I-04 가 건너뛰어졌고, DB 가 돌아온 뒤 다시 돌려 4/4.
 - deepagents: `tests/test_page_view.py` 24/24. 전체 913개 중 실패 15개(`test_input_data_offload` · `test_process_generation_validation` · `test_skill_upload_api` · `test_skills_router_repo_api`)는 origin/master 에서도 같은 15개가 실패한다(이 변경과 무관 — 환경 · DB 의존).
 - 비교 탐침: `research/probe-before.txt`(운영 판) · `probe-after-*.txt`(고친 판).

@@ -88,7 +88,7 @@ export async function pdfPagesOf(buf, o, read = readPdfPages) {
     const r = await read(buf, o)
     return r.read_pages?.length || r.incomplete ? { ...r, text: String(r.text || '').slice(0, 40000) } : null
   } catch (e) {
-    if (e.expose) return { error: e.message, code: e.code }
+    if (e.expose) return { error: e.message, code: e.code, ...(e.retry_after_s ? { retry_after_s: e.retry_after_s } : {}) }
     console.warn('[mcp] folder_read pdf pages', String(e.message || '').slice(0, 120))
     return null
   }
@@ -208,7 +208,7 @@ export async function callTool(user, name, args = {}, ctx = {}) {
       const body = got.text || ''
       // a PDF with (almost) no text — a scan, slides: its pages read as pictures by the company's model (lib/pdfPages.js — 2026-12-12)
       if (p.toLowerCase().endsWith('.pdf') && !got.encrypted && picturePdf(body, got.pages)) {
-        const pdf = await pdfPagesOf(buf, { total: got.pages || 1, pages: args.pages })
+        const pdf = await pdfPagesOf(buf, { total: got.pages || 1, pages: args.pages, who: String(user.id) })
         if (pdf) return text({ folder: own.name, path: asked, ...from, binary: false, kind: 'document', summary: row?.card?.abstract || null, ...pdf })
       }
       return text({ folder: own.name, path: asked, ...from, binary: !body, summary: row?.card?.abstract || null, keywords: row?.card?.keywords || [],

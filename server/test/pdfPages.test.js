@@ -7,6 +7,7 @@
 //   PP-U-04 모델이 한 묶음에 답하지 않으면 그 쪽만 missing_pages, 아무 쪽도 못 읽으면 view_pages 를 가리키는 안내
 //   PP-U-05 정해진 시간 안에 시작하지 못한 묶음은 묻지 않고 missing 으로
 //   PP-U-06 실제 pdftoppm: 슬라이드 3쪽(그림만, server/fixtures/pages/slides-ko.pdf)이 긴 변 1568 의 JPEG 세 장으로
+//   PP-U-07 한 번에 도는 읽기: 한 사람 2개 · 서버 6개 — 넘으면 바로 busy(429 · 30초 뒤), 끝나면 자리를 돌려준다
 //   cd server && node --test test/pdfPages.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -99,4 +100,22 @@ test('PP-U-06 실제 pdftoppm: 그림만 든 슬라이드 3쪽이 긴 변 1568 �
     assert.ok(Math.abs(p.jpg.readUInt16BE(i + 5) - 882) <= 1, 'height (16:9)')
   }
   assert.deepEqual(r.read_pages, [1, 2, 3])
+})
+
+test('PP-U-07 한 번에 도는 읽기: 한 사람 2개 · 서버 6개 — 넘으면 바로 busy, 끝나면 다시', async () => {
+  const gates = []
+  const held = { draw: fakeDraw, ask: () => new Promise((ok) => gates.push(() => ok('[1쪽]\n가'))) }
+  const a = [PP.readPdfPages(SLIDES, { total: 1, who: 'u-a', deps: held }), PP.readPdfPages(SLIDES, { total: 1, who: 'u-a', deps: held })]
+  await new Promise((ok) => setImmediate(ok))
+  await assert.rejects(PP.readPdfPages(SLIDES, { total: 1, who: 'u-a', deps: held }), (e) => e.code === 'busy' && e.status === 429 && e.expose && e.retry_after_s === 30)
+  const others = ['u-b', 'u-b', 'u-c', 'u-c'].map((who) => PP.readPdfPages(SLIDES, { total: 1, who, deps: held }))
+  await new Promise((ok) => setImmediate(ok))
+  assert.deepEqual(PP.pdfReadsInFlight(), { all: 6, people: 3 })
+  await assert.rejects(PP.readPdfPages(SLIDES, { total: 1, who: 'u-d', deps: held }), (e) => e.code === 'busy')
+  while (gates.length < 6) await new Promise((ok) => setImmediate(ok))
+  gates.forEach((go) => go())
+  await Promise.all([...a, ...others])
+  assert.deepEqual(PP.pdfReadsInFlight(), { all: 0, people: 0 })
+  const again = await PP.readPdfPages(SLIDES, { total: 1, who: 'u-a', deps: { draw: fakeDraw, ask: async () => '[1쪽]\n나' } })
+  assert.deepEqual(again.read_pages, [1])
 })
