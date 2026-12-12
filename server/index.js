@@ -725,14 +725,22 @@ app.get('/api/threads', auth, async (req, res) => {
 app.post('/api/threads', auth, async (req, res) => {
   // the folder the project works in (an existing one, or a new one by name) — checked first, so a refusal makes no project
   let folder = null
-  try { folder = await TF.projectFolder(req.user, { folder: req.body.folder, newFolder: req.body.newFolder }) } catch (e) { return res.status(e.status || 500).json({ error: e.message }) }
+  // 새 프로젝트's picks (openspec/changes/project-start-pick-types): one work kit as its structure, knowledge · skills as references — the
+  // project's own folder holds its outputs (TF.projectPicks · linkStart); {folder} — one item, as the page sent it before (TF.linkPicked)
+  const picked = req.body.kit || (Array.isArray(req.body.refs) && req.body.refs.length) ? { kit: req.body.kit || null, refs: Array.isArray(req.body.refs) ? req.body.refs : [] } : null
+  let picks = null
+  try {
+    if (picked) picks = await TF.projectPicks(req.user, picked)
+    else folder = await TF.projectFolder(req.user, { folder: req.body.folder, newFolder: req.body.newFolder })
+  } catch (e) { return res.status(e.status || 500).json({ error: e.message }) }
   // the room is made at once under the request's first words, and the model's title replaces them when it
   // comes: waiting for it first left a new project with nothing on screen for 20 s (recording 2026-11-21)
   const text = String(req.body.text || '')
   const draft = projectDraftTitle(text)
   const [row] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning *`, [req.user.id, draft])
-  // (a picked skill or work kit: the project's own folder, the item a source it reads — TF.linkPicked; a knowledge: worked in as before)
-  if (folder) row.folder = await TF.linkPicked(req.user, row, folder).catch((e) => { console.warn('[folders] project link', e.message); return null })
+  if (picks) row.folder = await TF.linkStart(req.user, row, picks).catch((e) => { console.warn('[folders] project start', e.message); return null })
+  // (one item the old way: a skill · work kit read the new way, a knowledge worked in as before — TF.linkPicked)
+  else if (folder) row.folder = await TF.linkPicked(req.user, row, folder).catch((e) => { console.warn('[folders] project link', e.message); return null })
   // no folder chosen: the project's own folder (folders/projectFolder.js — in no folder list, its people the project's)
   else row.folder = await PF.createFor(req.user, row).then((f) => (f ? TF.folderPayload(row.id) : null)).catch((e) => { console.warn('[project folder] new', e.message); return null })
   emit(req.user.id, 'thread', row)

@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { picksBody } from '../projectPick.js'
 import { runner as localRunner, startDesktopRunner, disconnectThis } from '../localRunner.js'
 import { api, stream, events, auth, uploadAttachment } from '../api.js'
 import { newId, retryable, backoff, why, retryWindow, loadUnsent, saveUnsent, forgetAllUnsent, ATTEMPT_MS } from '../sendQueue.js'
@@ -171,7 +172,7 @@ export const useApp = defineStore('app', {
     mentionFile: null,         // 「언급하기」 on a file's menu (FileCardMenu.vue): {item} (src/fileDrag.js mentionItem) — the chat composer takes it as a file chip
     composers: 0,              // chat composers on the page (Composer.vue, not an overlay's): none — a merged working copy's room — no 「언급하기」 on a file
     attachments: [],           // files waiting in the composer: {id, name, size, state, result, error}
-    newProjectFolder: null,    // 새 프로젝트: the item it will work in — {id, slug, name, type: knowledge|skill|kit, template} or {newName} (a skill picked before its item was made: no id, its slug)
+    newProjectPicks: null,     // 새 프로젝트: {kit, refs} — one work kit (its base) and the knowledge · skills it reads (src/projectPick.js)
     folderPicker: false,       // the composer's folder list is open (「+」 › 폴더 붙이기, 새 프로젝트's chip)
     conversations: [],         // what the context router told apart in the main chat (context_threads)
     convFilter: null,          // conversation id the main chat is narrowed to (/chat/c/:cid)
@@ -1091,8 +1092,8 @@ export const useApp = defineStore('app', {
     // (POST /threads, a title from the model) can take a while (recording 2026-11-21: 20 s of nothing).
     // → the new room's id, or null when it could not be made (the text goes back into the composer).
     newProject(text, refs = []) {
-      // the folder chosen on the 새 프로젝트 screen: the project works on its own variation of it
-      const f = this.newProjectFolder
+      // what was picked on the 새 프로젝트 screen: one work kit as its base, knowledge · skills as references (src/projectPick.js picksBody)
+      const picked = picksBody(this.newProjectPicks)
       // the files attached for this message go with it, not with whatever is sent next while the room is made
       const att = this.attachments
       this.attachments = []
@@ -1107,7 +1108,7 @@ export const useApp = defineStore('app', {
       draftJob = (async () => {
         let t
         try {
-          t = await api('/threads', { method: 'POST', body: { text, ...(f?.newName ? { newFolder: f.newName } : f?.id || f?.slug ? { folder: f.id || f.slug } : {}) } })
+          t = await api('/threads', { method: 'POST', body: { text, ...picked } })
         } catch (e) {
           delete this.messages[tmp]
           delete this.drafts[tmp]
@@ -1124,7 +1125,7 @@ export const useApp = defineStore('app', {
           this.notice = { text: here ? `${why} · 보낸 글은 입력창에 돌려놓았어요. 다시 보내 주세요.` : `${why} · 다시 보내 주세요.` }
           return null
         }
-        this.newProjectFolder = null
+        this.newProjectPicks = null
         // what is on screen moves into the new room as it is (the server's copy replaces the message: onEvent)
         this.messages[t.id] = (this.messages[tmp] || []).map((m) => ({ ...m, thread_id: t.id }))
         this.drafts[t.id] = ''

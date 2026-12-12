@@ -2,17 +2,18 @@
 // src/components/folders/FolderAttach.vue). Pure: the knowledge list (GET /folders) and the skills list (GET /folders/skills) become one list
 // with each row's type and icon, and 「전체 · 지식 · 스킬 · 업무 키트」 narrows it. 사람 · 회사는 지어낸 것이다(가나정밀).
 //   PSP-U-01 세 유형이 한 목록에 — 지식(연결형은 연결 아이콘) · 스킬 · 업무 키트, 유형 차례(지식 → 스킬 → 업무 키트)와 각 목록의 차례 그대로
-//   PSP-U-02 볼 수 있는 항목만(지금과 같은 권한) — 지식 · 키트는 변형을 만들 수 있는 역할, 스킬은 내 것 · 전사 공유 · 실행 이상 구성원(구성원 공개 ·
-//            지식에서 온 스킬)
+//   PSP-U-02 볼 수 있는 항목만 — 지식은 참조로 읽기만 하니 보기 권한도, 업무 키트는 시작할 수 있는 역할(실행 이상), 스킬은 내 것 · 전사 공유 ·
+//            실행 이상 구성원(구성원 공개 · 지식에서 온 스킬)
 //   PSP-U-03 유형 고르기 — 전체 · 지식 · 스킬 · 업무 키트, 유형별 개수
-//   PSP-U-04 칩의 말 — 새 지식 · 업무 키트로 시작 · 이 스킬로 작업 · 이 지식에서 작업, 스킬의 공개 범위 말
+//   PSP-U-04 칩의 말 — 업무 키트 「· 바탕」 · 지식 · 스킬 「· 참조」, 스킬의 공개 범위 말
+//   PSP-U-07 고르기 — 업무 키트는 하나만(다른 키트는 바꿈 · 같은 키트는 뺌), 지식 · 스킬은 여러 개(누를 때마다 넣고 뺌), 보내는 모양 {kit, refs}
 //   PSP-U-05 아이콘은 한 곳의 것 — 유형 고르기(TypePick)와 같은 TYPE_ICON, 지식 목록의 아이콘(폴더 · 에이전트)과 같음
 //   PSP-U-06 채팅의 「지식 붙이기」는 그대로 — 스킬은 묻지 않고, 보기 권한 지식도 보인다
 // Run: node --test test/projectStartPick.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { pickRows, rowsOfType, typeCounts, chipWord, audienceWord, skillMayWork, PICK_TYPES, CAN_VARY } from '../../src/projectPick.js'
+import { pickRows, rowsOfType, typeCounts, chipWord, audienceWord, skillMayWork, PICK_TYPES, CAN_VARY, togglePick, isPicked, pickCount, picksBody, noPicks } from '../../src/projectPick.js'
 import { TYPE_ICON } from '../../src/knowledgeType.js'
 
 const KIT = { template: { by: 'u1', at: '2026-12-12' } }
@@ -37,7 +38,7 @@ const SKILLS = [
 test('PSP-U-01 세 유형이 한 목록에 — 유형 · 아이콘, 지식 → 스킬 → 업무 키트, 각 목록의 차례 그대로', () => {
   const rows = pickRows(FOLDERS, SKILLS)
   assert.deepEqual(rows.map((r) => [r.type, r.name]), [
-    ['knowledge', '가나정밀 견적 안내'], ['knowledge', '설계 문서 저장소'], ['knowledge', '레인이 읽는 지식'],
+    ['knowledge', '가나정밀 견적 안내'], ['knowledge', '설계 문서 저장소'], ['knowledge', '읽기만 하는 지식'], ['knowledge', '레인이 읽는 지식'],
     ['skill', '견적서-쓰기'], ['skill', '회사-발표'], ['skill', '회의록-정리'], ['skill', '지식에서-온-스킬'],
     ['kit', '가나정밀 영업 키트'],
   ])
@@ -57,10 +58,11 @@ test('PSP-U-01 세 유형이 한 목록에 — 유형 · 아이콘, 지식 → �
   assert.equal(new Set(same.map((r) => r.key)).size, 2)
 })
 
-test('PSP-U-02 볼 수 있는 항목만 — 지식 · 키트는 변형을 만들 수 있는 역할, 스킬은 쓸 수 있는 사람(지금과 같은 권한)', () => {
+test('PSP-U-02 볼 수 있는 항목만 — 지식은 보기 권한도(읽기만), 업무 키트는 시작할 수 있는 역할, 스킬은 쓸 수 있는 사람', () => {
   assert.deepEqual(CAN_VARY, ['owner', 'editor', 'runner'])
   const names = pickRows(FOLDERS, SKILLS).map((r) => r.name)
-  for (const hidden of ['읽기만 하는 지식', '보기만 하는 키트', '보기만-스킬', '비공개-구성원']) assert.ok(!names.includes(hidden), hidden)
+  for (const hidden of ['보기만 하는 키트', '보기만-스킬', '비공개-구성원']) assert.ok(!names.includes(hidden), hidden)
+  assert.ok(names.includes('읽기만 하는 지식'), '지식은 참조로 읽기만 — 보기 권한이면 고를 수 있다')
   assert.ok(skillMayWork({ name: 'a', mine: true }))
   assert.ok(skillMayWork({ name: 'a', visibility: 'tenant' }))
   assert.ok(skillMayWork({ name: 'a', member: true, role: 'runner', audience: 'members' }))
@@ -78,17 +80,15 @@ test('PSP-U-03 유형 고르기 — 전체 · 지식 · 스킬 · 업무 키트,
   assert.equal(rowsOfType(rows, 'all').length, rows.length)
   assert.ok(rowsOfType(rows, 'skill').every((r) => r.type === 'skill'))
   assert.deepEqual(rowsOfType(rows, 'kit').map((r) => r.name), ['가나정밀 영업 키트'])
-  assert.deepEqual(rowsOfType(rows, 'knowledge').map((r) => r.name), ['가나정밀 견적 안내', '설계 문서 저장소', '레인이 읽는 지식'])
-  assert.deepEqual(typeCounts(rows), { all: 8, knowledge: 3, skill: 4, kit: 1 })
+  assert.deepEqual(rowsOfType(rows, 'knowledge').map((r) => r.name), ['가나정밀 견적 안내', '설계 문서 저장소', '읽기만 하는 지식', '레인이 읽는 지식'])
+  assert.deepEqual(typeCounts(rows), { all: 9, knowledge: 4, skill: 4, kit: 1 })
   assert.deepEqual(typeCounts([]), { all: 0, knowledge: 0, skill: 0, kit: 0 })
 })
 
 test('PSP-U-04 칩의 말 · 스킬의 공개 범위 말', () => {
-  assert.equal(chipWord({ newName: '새 견적', name: '새 견적' }), '· 새 지식')
-  assert.equal(chipWord({ type: 'kit', template: true }), '· 업무 키트로 시작')
-  assert.equal(chipWord({ template: true }), '· 업무 키트로 시작', '유형이 없던 칩(앞 판)도 키트')
-  assert.equal(chipWord({ type: 'skill' }), '· 이 스킬로 작업')
-  assert.equal(chipWord({ type: 'knowledge' }), '· 이 지식에서 작업')
+  assert.equal(chipWord({ type: 'kit' }), '· 바탕')
+  assert.equal(chipWord({ type: 'skill' }), '· 참조')
+  assert.equal(chipWord({ type: 'knowledge' }), '· 참조')
   assert.equal(chipWord(null), '')
   assert.equal(audienceWord({ audience: 'tenant' }), '전사 공유')
   assert.equal(audienceWord({ audience: 'members' }), '구성원 공개')
@@ -117,4 +117,35 @@ test('PSP-U-06 채팅의 「지식 붙이기」는 그대로 — 스킬 없음, 
   assert.equal(rows.filter((r) => r.type === 'skill').length, 0)
   assert.ok(rows.some((r) => r.name === '읽기만 하는 지식'))
   assert.ok(rows.every((r) => r.folder), '붙일 때는 목록의 항목 그대로')
+})
+
+test('PSP-U-07 고르기 — 업무 키트는 하나만, 지식 · 스킬은 여러 개, 보내는 모양', () => {
+  const rows = pickRows(FOLDERS, SKILLS)
+  const by = Object.fromEntries(rows.map((r) => [r.name, r]))
+  const kit2 = { key: 'f:k2', type: 'kit', id: 'k2', slug: 'kit-2', name: '두 번째 키트' }
+  let p = noPicks()
+  assert.equal(pickCount(p), 0)
+  assert.deepEqual(picksBody(p), {}, '고른 것이 없으면 아무것도 보내지 않는다')
+  p = togglePick(p, by['가나정밀 영업 키트'])
+  p = togglePick(p, by['가나정밀 견적 안내'])
+  p = togglePick(p, by['견적서-쓰기'])
+  // (an installed skill with no item yet is opened when picked — the row has its address then: FolderAttach pick)
+  p = togglePick(p, { ...by['회사-발표'], slug: 'skill-pitch' })
+  assert.equal(p.kit.name, '가나정밀 영업 키트')
+  assert.deepEqual(p.refs.map((x) => x.name), ['가나정밀 견적 안내', '견적서-쓰기', '회사-발표'])
+  assert.equal(pickCount(p), 4)
+  // another kit takes the kit's place — one only
+  p = togglePick(p, kit2)
+  assert.equal(p.kit.name, '두 번째 키트')
+  assert.ok(!isPicked(p, by['가나정밀 영업 키트']))
+  // the same kit again: off
+  p = togglePick(p, kit2)
+  assert.equal(p.kit, null)
+  // a reference again: off, the others stay
+  p = togglePick(p, by['견적서-쓰기'])
+  assert.deepEqual(p.refs.map((x) => x.name), ['가나정밀 견적 안내', '회사-발표'])
+  assert.ok(isPicked(p, by['회사-발표']))
+  // sent: each by its id, or its address when the list had none (a skill's item)
+  p = togglePick(p, by['가나정밀 영업 키트'])
+  assert.deepEqual(picksBody(p), { kit: 'f2', refs: ['f1', 'skill-pitch'] })
 })

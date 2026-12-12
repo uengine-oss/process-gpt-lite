@@ -22,13 +22,15 @@ export function skillMayWork(k) {
   return !!k.member && CAN_VARY.includes(k.role) && (k.audience === 'members' || !!k.fromKnowledge)
 }
 
-// folders: GET /folders · skills: GET /folders/skills (null: not asked — a chat's 「지식 붙이기」) · roles: who sees a knowledge row (null: anyone
-// who has it in the list) → [{key, type: 'knowledge'|'skill'|'kit', icon, name, id, slug, role, linked, skillName, audience, mine, folder}]
+// folders: GET /folders · skills: GET /folders/skills (null: not asked — a chat's 「지식 붙이기」) · roles: who sees a work kit's row (a project
+// is laid down from it: a role that may start from it); a knowledge row is anyone's who has it in the list — it is only read, as a reference
+// (null: every row) → [{key, type: 'knowledge'|'skill'|'kit', icon, name, id, slug, role, linked, skillName, audience, mine, folder}]
 export function pickRows(folders, skills, { roles = CAN_VARY } = {}) {
   const out = []
   for (const f of folders || []) {
-    if (!f?.id || (roles && !roles.includes(f.role))) continue
+    if (!f?.id) continue
     const type = isKit(f) ? 'kit' : 'knowledge'
+    if (roles && type === 'kit' && !roles.includes(f.role)) continue
     const linked = f.kind === 'linked'
     out.push({ key: `f:${f.id}`, type, icon: linked ? 'link' : TYPE_ICON[type], name: f.name, id: f.id, slug: f.slug, role: f.role, linked, folder: f })
   }
@@ -52,11 +54,27 @@ export function typeCounts(rows) {
   return n
 }
 
-// what the chip says after the item: a new knowledge · a kit's own workspace · a skill · a knowledge
+// what a chip says after the item: the work kit is the project's base; knowledge · skills are references it reads
 export function chipWord(chosen) {
   if (!chosen) return ''
-  if (chosen.newName) return '· 새 지식'
-  if (chosen.type === 'kit' || chosen.template) return '· 업무 키트로 시작'
-  if (chosen.type === 'skill') return '· 이 스킬로 작업'
-  return '· 이 지식에서 작업'
+  if (chosen.type === 'kit') return '· 바탕'
+  return '· 참조'
 }
+
+// ---------- the picks (openspec/changes/project-start-pick-types — the PO 12-13: 「업무 키트는 … 한 개만 선택할 수 있고 … 지식과 스킬은 하나 이상이
+// 선택될 수 있고」) ----------
+// picks: {kit: row | null, refs: [row]} — a row as the list made it ({key, type, id, slug, name}). A work kit is one at most (picking another
+// takes its place, picking it again takes it off); knowledge · skills are any number, each on and off.
+export const noPicks = () => ({ kit: null, refs: [] })
+const keep = (r) => ({ key: r.key, type: r.type, id: r.id || null, slug: r.slug || null, name: r.name })
+export function togglePick(picks, row) {
+  const p = picks || noPicks()
+  if (!row?.key) return p
+  if (row.type === 'kit') return { ...p, kit: p.kit?.key === row.key ? null : keep(row) }
+  const on = p.refs.some((x) => x.key === row.key)
+  return { ...p, refs: on ? p.refs.filter((x) => x.key !== row.key) : [...p.refs, keep(row)] }
+}
+export const isPicked = (picks, row) => !!row && (picks?.kit?.key === row.key || !!picks?.refs?.some((x) => x.key === row.key))
+export const pickCount = (picks) => (picks?.kit ? 1 : 0) + (picks?.refs?.length || 0)
+// what POST /api/threads gets: {kit, refs} — each by its id, or its address when it has none yet in the list (a skill opened when picked)
+export const picksBody = (picks) => (pickCount(picks) ? { kit: picks.kit ? picks.kit.id || picks.kit.slug : null, refs: (picks.refs || []).map((x) => x.id || x.slug) } : {})

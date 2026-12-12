@@ -12,7 +12,10 @@
 //     so the room always works on what the project has, forks merged in included.
 // A project with a folder attached for reference only (mode 'ref', from before) keeps it: it has no folder of its own, and no forks.
 import path from 'node:path'
+import os from 'node:os'
 import fs from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { dropLinks } from '../noLinks.js'
 import { config } from '../../config.js'
 import { q } from '../supa.js'
 import { L } from '../lang.js'
@@ -209,4 +212,35 @@ export async function purgeFor(threadId) {
   // (its variations, merges, seats and index go with the row — the database's cascade)
   for (const f of rows) await drop(f)
   return rows.length
+}
+
+// ---------- 새 프로젝트's work kit: laid down as the project's structure (openspec/changes/project-start-pick-types) ----------
+// The PO 2026-12-13: 「업무 키트는 템플릿에 가깝지 … 일을 하는 스킬과 지식이 통째로 들어있는 일을 디베이전트가 밑바닥에 깔고 갈 수 있는 바탕 …
+// 그 프로젝트의 구조가 된다」. The kit's main as it is now — its files (CLAUDE.md · .claude · TEMPLATE.md · forms …) and its reference slots — goes into
+// the project's own folder once, as one commit; the project's agent works on it in its working folder, its outputs stay there, and the kit itself
+// is not touched (a change to the kit is asked of the kit — the chat's way). What it came from is kept on the folder (settings.kit).
+const runSh = (script, args) => new Promise((ok, no) => execFile('sh', ['-c', script, 'sh', ...args], { maxBuffer: 64 << 20 }, (e, out) => (e ? no(e) : ok(out))))
+export async function seedFromKit(own, kit, user) {
+  const commit = await G.head(kit.repo_path, kit.default_branch)
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'pgl-kit-'))
+  try {
+    await runSh('git -C "$1" archive --format=tar "$3" | tar -x -C "$2"', [kit.repo_path, tmp, commit])
+    await dropLinks(tmp)
+    // (the server's own .gitattributes is the project folder's already)
+    await fs.rm(path.join(tmp, '.gitattributes'), { force: true }).catch(() => {})
+    await fs.cp(tmp, own.repo_path, { recursive: true })
+  } finally { fs.rm(tmp, { recursive: true, force: true }).catch(() => {}) }
+  await G.commitAll(own.repo_path, L(`업무 키트 '${kit.name}' 를 바탕으로 시작`, `Start from the work kit '${kit.name}'`), { name: user.name, email: user.email })
+  // (the kit's reference slots too — each read as its reader may; one this person may not add is left out and said in the log)
+  const REFS = await import('./refs.js')
+  for (const r of await REFS.rowsOf(kit.id).catch(() => [])) {
+    await REFS.add(await S.folderById(own.id), 'owner', user, { source: r.source_folder_id, path: r.source_path || '', slot: r.slot, label: r.label })
+      .catch((e) => console.warn(`[project folder] kit slot '${r.slot}' not carried: ${e.message}`))
+  }
+  const TPL = await import('./templates.js')
+  const info = await TPL.infoOf(kit).catch(() => null)
+  const row = await S.patchFolder(own, { set: { kit: { folder_id: String(kit.id), slug: kit.slug, name: kit.name, commit, outputs: TPL.outputsOf(info?.outputs), at: new Date().toISOString() } } })
+  const { reindex } = await import('./indexer.js')
+  reindex(row).catch((e) => console.warn('[project folder] kit index', e.message))
+  return row
 }

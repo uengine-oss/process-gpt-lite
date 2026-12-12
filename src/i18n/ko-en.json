@@ -2583,6 +2583,17 @@
   "· 새 지식": "· new knowledge",
   "· 이 지식에서 작업": "· work here",
   "· 이 스킬로 작업": "· work with this skill",
+  "참조는 읽기만 · 결과물은 이 프로젝트에": "references read only · outputs stay in this project",
+  "업무 키트는 하나만 — 이 프로젝트의 바탕으로 깔려요. 결과물은 이 프로젝트에 남아요.": "One work kit only — it is laid down as this project's base. Outputs stay in this project.",
+  "업무 키트는 하나만 골라 프로젝트의 바탕으로, 지식 · 스킬은 여러 개 골라 참조로 읽어요. 결과물은 이 프로젝트에 남아요.": "Pick one work kit as the project's base, and any knowledge and skills to read as references. Outputs stay in this project.",
+  "고를 수 있는 지식이 없어요.": "Nothing to pick yet.",
+  "더 고르기": "Pick more",
+  "· 바탕": "· base",
+  "· 참조": "· reference",
+  "바탕": "base",
+  "참조는 읽기만 · ": "references read only · ",
+  "결과물은 이 프로젝트에": "outputs stay in this project",
+  "업무 키트 1 · ": "Work kit 1 · ",
   "볼 수 없는 참조예요": "A reference you can't read",
   "읽기만 · 결과물은 이 프로젝트에": "read only · outputs stay in this project",
   "스킬 · 업무 키트는 일하는 방법으로 읽기만 해요. 결과물은 이 프로젝트에 남고, 고쳐 달라고 할 때만 변형으로 반영 요청이 돼요.": "Skills and work kits are only read, as the way of working. Outputs stay in this project; only when you ask to change one does it become a variation and a merge request.",
@@ -5189,6 +5200,7 @@
   "확인하지 못했어요. 다시 눌러 주세요.": "Couldn't confirm. Please press it again."
  },
  "patterns": [
+    ["업무 키트 1 · 참조 {0}", "Work kit 1 · references {0}"],
   [
    "{0} / {1} · 목록 · 방 · 지식의 작업본 이름이 함께 바뀌어요",
    "{0} / {1} · the list, the room and the knowledge's working copy take the new name"

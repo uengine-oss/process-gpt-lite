@@ -3,15 +3,16 @@
 // With the database, real git and storage. 사람 · 회사는 지어낸 것이다(가나정밀 · 정하윤 · 김서연 · 박도윤).
 //   PSP-I-01 고르기 목록 = 지금 볼 수 있는 것 — 스킬 목록이 구성원의 역할을 싣고, 사람마다 세 유형의 행(내 스킬 · 전사 공유 · 구성원 공개 · 지식 ·
 //            업무 키트)이 다르다(보기 권한 · 남의 비공개 스킬은 없음)
-//   PSP-I-02 처음부터 스킬인 항목을 골라 시작 — 프로젝트는 자기 프로젝트 지식에서 일하고 스킬은 그 지식의 참조 자리(읽기만). 턴은 「일하는 방법」 안내와
-//            함께 작업 폴더에 결과물을 남기고, 결과물은 프로젝트 지식 main 에만(스킬 main · 변형 · 실행용 사본은 그대로) — 사용자 12-13 「프로젝트는
-//            각 프로젝트별 실제 저장소 폴더가 남는다. 당연히 거기에만 결과가 남는다」
+//   PSP-I-02 스킬을 참조로 골라 시작 — 프로젝트는 자기 프로젝트 지식에서 일하고 스킬은 그 참조 자리(읽기만). 턴은 스킬 목록(이름 · 설명 · SKILL.md
+//            자리)을 짧게 받아 일에 맞으면 읽고, 결과물은 프로젝트 지식 main 에만(스킬 main · 변형 · 실행용 사본은 그대로) — 사용자 12-13 「프로젝트는
+//            각 프로젝트별 실제 저장소 폴더가 남는다. 당연히 거기에만 결과가 남는다」 · 읽는 원본 띠는 보는 사람의 원본 권한대로
 //   PSP-I-03 권한은 지금과 같다 — 남의 비공개 스킬 403 · 비공개로 둔 스킬의 구성원 403 · 지식에서 온 스킬의 보기 구성원 403 / 실행 구성원은 됨,
 //            예전처럼 스킬 항목에 바로 붙은 프로젝트에서도 그 스킬을 쓸 수 없는 구성원의 턴은 없음, 채팅의 「지식 붙이기」는 처음부터 스킬인 항목을 여전히
-//            받지 않는다(400), 거절되면 연결도 변형도 없음
-//   PSP-I-04 아무도 열지 않은 설치 스킬 — 고를 때 항목이 생기고(ensureSkillFolder), 프로젝트 지식의 참조 자리가 된다 — 고쳐 달라고 하기 전에는
-//            스킬에 변형도 개선 후보도 없다
-//   PSP-I-05 업무 키트도 읽는 원본(참조 자리 · 일하는 방식 안내, 작업 공간 없음), 지식은 지금처럼 그 지식의 프로젝트 변형(안내 없음)
+//            받지 않는다(400), 거절되면 프로젝트 · 연결 · 변형이 없음 · 업무 키트는 하나 · 참조는 20개까지
+//   PSP-I-04 아무도 열지 않은 설치 스킬 — 고를 때 항목이 생기고(ensureSkillFolder) 참조 자리가 된다 — 고쳐 달라기 전에는 스킬에 변형도 후보도
+//            없다 · 고르지 않은 스킬(구성원 스킬)도 지금처럼 스킬 목록에 있다 — 고르기는 먼저 쓰라는 뜻일 뿐(PO 12-13)
+//   PSP-I-05 업무 키트 하나 + 지식 · 스킬 여럿 — 키트는 프로젝트 지식의 바탕으로 깔리고(파일 · 키트의 참조 자리 · settings.kit, 결과물 자리),
+//            지식 · 스킬은 참조 자리. 키트 · 원본에는 변형 · 작업 공간이 없다 · 예전 {folder} 의 지식은 지금처럼 그 지식의 프로젝트 변형
 //   PSP-I-06 그 스킬 자체를 고쳐 달라고 할 때만 — 프로젝트 방의 요청은 그 사람의 변형(내 fork, 또는 fork 기능이 꺼진 곳의 짧은 변형)이 되고 반영
 //            요청(개선 후보)으로 남는다. 스킬 main 과 프로젝트 지식은 그대로 — 사용자 12-13 「… 변경을 요구할때만 내 변형으로 남고 PR이 된다」
 // Run: node --test --test-concurrency=1 test/projectStartPick.integration.test.js  (the local database; tenant "psp-test")
@@ -87,13 +88,13 @@ const project = async (who, title) => (await q(`insert into pro_threads(user_id,
 const chat = async (who) => (await q(`insert into pro_threads(user_id,kind,title) values ($1,'chat','대화') returning *`, [who.id]))[0]
 const linkRow = async (t) => (await q('select * from pro_thread_folders where thread_id=$1', [t.id]))[0] || null
 const listOf = async (who) => pickRows(await S.listFolders(who), await SK.listSkills(who))
-// what the new project screen does: the item checked first (a refusal makes no project), then the room, then its link (index.js POST /api/threads
-// — TF.linkPicked: a skill or work kit is read from the project's own folder, a knowledge is worked in)
-async function start(who, key, title) {
-  const folder = await ko(() => TF.projectFolder(who, { folder: key }))
+// what the new project screen does: the picks checked first (a refusal makes no project), then the room, then its own folder with the kit laid
+// down and the references (index.js POST /api/threads {kit, refs} — TF.projectPicks · linkStart)
+async function start(who, picks, title) {
+  const checked = await ko(() => TF.projectPicks(who, picks))
   const t = await project(who, title)
-  const pay = await ko(() => TF.linkPicked(who, t, folder))
-  return { t, folder, pay }
+  const pay = await ko(() => TF.linkStart(who, t, checked))
+  return { t, picks: checked, pay }
 }
 const variationsOf = async (f) => Number((await q('select count(*)::int n from pro_folder_variations where folder_id=$1', [f.id]))[0].n)
 const refsOf = async (f) => q('select r.slot, r.label, s.slug from pro_folder_refs r join pro_folders s on s.id=r.source_folder_id where r.folder_id=$1', [f.id])
@@ -171,7 +172,7 @@ test('PSP-I-02 처음부터 스킬인 항목을 골라 시작 — 프로젝트 �
   const copy = path.join(SK.privateDir(jung.id, quoteName), 'SKILL.md')
   const copyBefore = await fsp.readFile(copy, 'utf8')
   const varsBefore = await variationsOf(quote)
-  const { t, pay } = await start(jung, quote.slug, '다라테크 견적')
+  const { t, pay } = await start(jung, { refs: [quote.slug] }, '다라테크 견적')
   // the project's own folder, the skill a reference slot of it
   assert.equal(pay.own, true, '프로젝트 지식')
   assert.equal(pay.mode, 'project')
@@ -187,9 +188,12 @@ test('PSP-I-02 처음부터 스킬인 항목을 골라 시작 — 프로젝트 �
   assert.equal(String(w.folder.id), String(own.id))
   assert.match(w.note, /이 프로젝트의 파일은 프로젝트 지식에 있어요/)
   assert.match(w.note, /참조 자리가 있어요/)
-  assert.ok(w.note.includes(`참조 자리 '${quoteName}' 은 스킬이에요`), '스킬이 일하는 방법')
-  assert.ok(w.note.includes(`'${quoteName}/SKILL.md' 를 읽고`))
+  // the skill index, in the skill list's own form: name · description · where its SKILL.md is — read when the work fits
+  assert.match(w.note, /\[이 프로젝트가 고른 스킬\]/)
+  assert.ok(w.note.includes(`- '${quoteName}': 가나정밀 견적서를 회사 양식으로 써요 — SKILL.md: folder '${own.slug}' 의 '${quoteName}/SKILL.md'`), w.note)
+  assert.match(w.note, /고르지 않은 스킬도 지금처럼 쓸 수 있어요/)
   assert.match(w.note, /결과물은 이 프로젝트 지식에 두세요/)
+  assert.ok(!w.note.includes('양식.md 의 표로 써요'), '스킬 본문은 미리 넣지 않는다(필요할 때 읽음)')
   // the skill read through the slot, as the agent's tools read it
   const REFS = await import('../lib/folders/refs.js')
   const res = await REFS.resolve(own, `${quoteName}/양식.md`, jung)
@@ -218,12 +222,12 @@ test('PSP-I-02 처음부터 스킬인 항목을 골라 시작 — 프로젝트 �
 test('PSP-I-03 권한은 지금과 같다 — 거절되면 연결도 변형도 없음, 채팅 붙이기는 여전히 400', { skip: !db }, async () => {
   const variations = async (f) => Number((await q('select count(*)::int n from pro_folder_variations where folder_id=$1', [f.id]))[0].n)
   const before = { quote: await variations(quote), meeting: await variations(meeting) }
-  assert.equal(await code(ko(() => TF.projectFolder(kim, { folder: quote.slug }))), 403, '남의 비공개 스킬')
-  assert.equal(await code(ko(() => TF.projectFolder(park, { folder: meeting.slug }))), 403, '보기 권한 구성원')
+  assert.equal(await code(ko(() => TF.projectPicks(kim, { refs: [quote.slug] }))), 403, '남의 비공개 스킬')
+  assert.equal(await code(ko(() => TF.projectPicks(park, { refs: [meeting.slug] }))), 403, '보기 권한 구성원은 그 스킬을 쓰지 못한다')
   // a member of a skill made as one and kept private (not 「구성원 공개」): a role, yet no use of it — runAccess
   await q(`insert into pro_folder_members (folder_id, principal_type, principal_id, role, added_by) values ($1,'user',$2,'editor',$3)`, [quote.id, String(park.id), jung.id])
   assert.equal(await SK.runAccess(quote, park), null)
-  const refused = await ko(() => TF.projectFolder(park, { folder: quote.slug }).catch((e) => e))
+  const refused = await ko(() => TF.projectPicks(park, { refs: [quote.slug] }).catch((e) => e))
   assert.equal(refused.status, 403)
   assert.equal(refused.message, '이 스킬은 쓸 수 없어요.')
   // nor in someone else's project linked to it itself (as a project could be before — TF.linkProject): 박도윤 as a member of that project (an
@@ -235,7 +239,7 @@ test('PSP-I-03 권한은 지금과 같다 — 거절되면 연결도 변형도 �
   assert.equal(await TF.folderOpenTo(jung, direct, jp), true, '프로젝트 주인')
   await q('delete from pro_folder_members where folder_id=$1 and principal_id=$2', [quote.id, String(park.id)])
   // 김서연 runs 「회의록-정리」 (구성원 공개, runner): she may — its project reads it from her project's own folder
-  const { t, pay: mp } = await start(kim, meeting.id, '3분기 회의록')
+  const { t, pay: mp } = await start(kim, { refs: [meeting.id] }, '3분기 회의록')
   assert.deepEqual(mp.sources.map((x) => x.slug), [meeting.slug])
   assert.equal(S.projectOf(await S.folderById((await linkRow(t)).folder_id)), String(t.id))
   // a chat's 「지식 붙이기」 still takes no skill made as one — a skill from a knowledge is attached as before
@@ -246,6 +250,9 @@ test('PSP-I-03 권한은 지금과 같다 — 거절되면 연결도 변형도 �
   assert.equal(await linkRow(c), null)
   assert.equal((await ko(() => TF.attach(jung, c, meeting.slug))).slug, meeting.slug)
   assert.equal(await variations(quote), before.quote, '거절은 변형을 만들지 않는다')
+  // one work kit only — a knowledge as the kit is refused; at most MAX_PICKS references
+  assert.equal(await code(ko(() => TF.projectPicks(kim, { kit: guide.slug }))), 400, '업무 키트가 아닌 것')
+  assert.equal(await code(ko(() => TF.projectPicks(kim, { refs: Array.from({ length: TF.MAX_PICKS + 1 }, (_, i) => `x-${i}`) }))), 400)
 })
 
 test('PSP-I-04 아무도 열지 않은 설치 스킬 — 고를 때 항목이 생기고 프로젝트 지식의 참조 자리가 된다, 고쳐 달라기 전에는 변형 · 후보 없음', { skip: !db }, async () => {
@@ -255,7 +262,7 @@ test('PSP-I-04 아무도 열지 않은 설치 스킬 — 고를 때 항목이 �
   const made = await SK.ensureSkillFolder(installedName)
   assert.equal(made.kind, 'skill')
   assert.equal((await SK.ensureSkillFolder(installedName)).id, made.id, '두 번 열어도 하나')
-  const { t, pay } = await start(kim, made.slug, '가나정밀 4분기 발표')
+  const { t, pay } = await start(kim, { refs: [made.slug] }, '가나정밀 4분기 발표')
   assert.deepEqual(pay.sources.map((x) => [x.label, x.type]), [[installedName, 'skill']])
   const w = await ko(() => TF.prepareProjectWork({ user: kim, thread: t }))
   rooms.push(w.conv)
@@ -268,35 +275,57 @@ test('PSP-I-04 아무도 열지 않은 설치 스킬 — 고를 때 항목이 �
   const SF = await import('../lib/folders/skillForks.js')
   assert.deepEqual(await SF.candidates(made, kim), [], '개선 후보 없음')
   installedRun = { t, made, own: w.folder }
+  // a skill not picked is as usable as ever — picking is a preference: 김서연's members' skill 「회의록-정리」 is still in her skill list
+  assert.match(w.note, /고르지 않은 스킬도 지금처럼 쓸 수 있어요/)
+  const ms = await SK.memberSkillsNote(kim, '')
+  assert.ok(ms.skills.some((x) => x.name === meetingName), '고르지 않은 구성원 스킬도 목록에')
   // (the item made by the pick is in the skills list as an item now)
   assert.equal((await SK.listSkills(kim)).find((k) => k.name === installedName).folder.slug, made.slug)
 })
 
-test('PSP-I-05 업무 키트도 읽는 원본(참조 자리 · 일하는 방식, 작업 공간 없음) · 지식은 지금처럼 그 지식의 프로젝트 변형', { skip: !db }, async () => {
+test('PSP-I-05 업무 키트 하나 + 지식 · 스킬 여럿 — 키트는 바탕으로 깔리고 지식 · 스킬은 참조, 원본에는 아무것도 · 예전 {folder} 지식은 그대로', { skip: !db }, async () => {
+  // the kit reads 「가나정밀 견적 안내」 in a slot of its own — carried into the project with it
+  const REFS = await import('../lib/folders/refs.js')
+  await ko(async () => REFS.add(await S.folderById(kit.id), 'owner', jung, { source: guide.id, label: '견적 안내' }))
   const kitVars = await variationsOf(kit)
-  const k = await start(kim, kit.id, '다라테크 제안')
+  const kitMain = await G.head(kit.repo_path, 'main')
+  const shared = await SK.ensureSkillFolder(installedName)
+  const k = await start(kim, { kit: kit.slug, refs: [guide.slug, meeting.slug, shared.slug] }, '다라테크 제안')
   assert.equal(k.pay.own, true)
-  assert.equal(k.pay.template, null, '업무 키트의 작업 공간이 아니다')
-  assert.deepEqual(k.pay.sources.map((x) => [x.label, x.type, x.slug]), [[kit.name, 'kit', kit.slug]])
+  assert.deepEqual(k.pay.kit, { name: kit.name, slug: kit.slug })
+  assert.deepEqual(k.pay.sources.map((x) => [x.label, x.type]), [['견적 안내', 'knowledge'], [guide.name, 'knowledge'], [meetingName, 'skill'], [installedName, 'skill']])
+  const own = await S.folderById((await linkRow(k.t)).folder_id)
+  // the kit laid down: its files in the project's main, where it came from on the folder
+  const files = (await G.lsTree(own.repo_path, own.default_branch)).map((f) => f.path)
+  for (const f of ['.claude/skills/견적서-정리/SKILL.md', '양식/견적서.md']) assert.ok(files.includes(f), f)
+  assert.equal(own.settings.kit.slug, kit.slug)
+  assert.equal(own.settings.kit.commit, kitMain)
   const wk = await ko(() => TF.prepareProjectWork({ user: kim, thread: k.t }))
   rooms.push(wk.conv)
-  assert.ok(wk.note.includes(`참조 자리 '${kit.name}' 은 업무 키트예요`))
-  assert.match(wk.note, /CLAUDE\.md · \.claude\/agents · \.claude\/skills · TEMPLATE\.md/)
-  await fsp.writeFile(path.join(wk.dir, '다라테크 제안서.md'), '# 다라테크 제안서\n')
+  assert.ok(wk.note.includes(`이 프로젝트의 바탕은 업무 키트 '${kit.name}' 이에요`))
+  assert.ok(wk.note.includes('.claude/skills'), wk.note)
+  assert.match(wk.note, /\[이 프로젝트가 고른 지식\]/)
+  assert.match(wk.note, /\[이 프로젝트가 고른 스킬\]/)
+  // the work: in the project's knowledge only
+  await fsp.mkdir(path.join(wk.dir, '산출물'), { recursive: true })
+  await fsp.writeFile(path.join(wk.dir, '산출물', '다라테크 제안서.md'), '# 다라테크 제안서\n')
   await TF.finishProjectWork(wk, { stopped: true })
+  assert.ok((await G.lsTree(own.repo_path, own.default_branch)).some((f) => f.path === '산출물/다라테크 제안서.md'))
   assert.equal(await variationsOf(kit), kitVars, '키트에 변형 · 작업 공간이 생기지 않는다')
-  assert.ok((await G.lsTree(wk.folder.repo_path, wk.folder.default_branch)).some((f) => f.path === '다라테크 제안서.md'))
-  // a knowledge: as before — the project works on its variation, no source note
-  const g = await start(kim, guide.slug, '견적 안내 손보기')
-  assert.equal(g.pay.slug, guide.slug)
-  assert.equal(g.pay.own, undefined)
-  const w = await ko(() => TF.prepareProjectWork({ user: kim, thread: g.t }))
+  assert.equal(await G.head(kit.repo_path, 'main'), kitMain, '키트 main 그대로')
+  assert.equal(await variationsOf(guide), 0, '참조한 지식에도 변형이 없다')
+  // the old way of one item ({folder}): a knowledge is worked in on its variation as before, no source note
+  const t2 = await project(kim, '견적 안내 손보기')
+  const g = await ko(() => TF.linkPicked(kim, t2, guide))
+  assert.equal(g.slug, guide.slug)
+  assert.equal(g.own, undefined)
+  const w = await ko(() => TF.prepareProjectWork({ user: kim, thread: t2 }))
   rooms.push(w.conv)
   assert.equal(String(w.folder.id), String(guide.id))
   assert.equal(w.v.source.project, true)
-  assert.ok(!w.note.includes('이 프로젝트가 읽는 일하는 방법'), '지식에는 일하는 방법 안내가 없다')
+  assert.ok(!w.note.includes('이 프로젝트가 고른'), '지식에서 일하는 프로젝트에는 고른 것 안내가 없다')
   await TF.finishProjectWork(w, { stopped: true, untouched: true })
-  assert.match(await withLang('en', () => TF.prepareProjectWork({ user: kim, thread: k.t }).then(async (x) => { rooms.push(x.conv); await TF.finishProjectWork(x, { stopped: true, untouched: true }); return x.note })), /is a work kit/)
+  assert.match(await withLang('en', () => TF.prepareProjectWork({ user: kim, thread: k.t }).then(async (x) => { rooms.push(x.conv); await TF.finishProjectWork(x, { stopped: true, untouched: true }); return x.note })), /built on the work kit/)
 })
 
 test('PSP-I-06 그 스킬 자체를 고쳐 달라고 할 때만 — 그 사람의 변형과 반영 요청, 스킬 main · 프로젝트 지식은 그대로', { skip: !db }, async () => {

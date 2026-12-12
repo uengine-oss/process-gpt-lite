@@ -129,6 +129,7 @@ export async function payloadOf(l, sources = null, viewer = null) {
     // (a skill the project works in — a project linked to one before: its bar says so with the skill's icon)
     ...(l.folder_kind === 'skill' ? { skill: true } : {}),
     // (the skills · work kits its own folder reads — picked on 새 프로젝트: openspec/changes/project-start-pick-types)
+    ...(own && l.folder_settings?.kit ? { kit: { name: l.folder_settings.kit.name, slug: l.folder_settings.kit.slug } } : {}),
     ...(own ? { sources: await sourcesFor(sources ? (sources.get(String(l.folder_id)) || []) : ((await sourcesOf([l.folder_id]).catch(() => new Map())).get(String(l.folder_id)) || []),
       viewer || (l.user_id ? { id: l.user_id } : null)) } : {}),
     variation: v ? { id: v.id, branch: v.branch, title: v.title, status: v.status, ahead: ab?.ahead || 0, behind: ab?.behind || 0, url: `/folders/${l.slug}/v/${v.id}` } : null,
@@ -150,38 +151,76 @@ export async function withFolders(rows, viewer = null) {
   return Promise.all(rows.map(async (r) => ({ ...r, folder: await payloadOf(by.get(String(r.id)), sources, viewer).catch(() => null) })))
 }
 
-// ---------- 새 프로젝트: a picked skill or work kit is a source the project reads ----------
+// ---------- 새 프로젝트: one work kit as the project's structure, knowledge · skills as references ----------
 // (openspec/changes/project-start-pick-types — the user 2026-12-13: 「프로젝트는 각 프로젝트별 실제 저장소 폴더가 남는다. 당연히 거기에만 결과가
-// 남는다. 지식이나 스킬이나 워크키트에 대한 변경을 요구할때만 내 변형으로 남고 PR이 된다.」) A project that picks a skill or a work kit works in
-// its own folder (folders/projectFolder.js — its turns land there, its outputs stay there) and the picked item is a reference slot of that folder
-// (folders/refs.js — read only, as each reader may read it). The item itself changes only when the person asks for that: the words name it,
-// and the change goes on their variation of it (a skill: their fork) as a 반영 요청 — the chat's way (lib/agent.js folderTurn, folders/work.js).
-// A knowledge picked is linked as before: the project works on its variation and 「반영」 puts it in.
+// 남는다. 지식이나 스킬이나 워크키트에 대한 변경을 요구할때만 내 변형으로 남고 PR이 된다.」 · the PO the same day: 「업무 키트는 템플릿에 가깝지 …
+// 한 개만 선택할 수 있고 … 프로젝트의 구조가 된다 … 지식과 스킬은 하나 이상이 선택될 수 있고 … 언제든지 업무 중에 … progressive disclosure 를
+// 통해서 가져올 수 있는」) A new project always works in its own folder (folders/projectFolder.js — its turns land there, its outputs stay there):
+//   · a work kit (one at most): its main is laid down in that folder — the files, and the kit's own reference slots — so the agent works on it
+//     (projectFolder.js seedFromKit); the kit itself is not changed
+//   · knowledge · skills (any number): reference slots of that folder (folders/refs.js) — read only, each reader as they may; the turn gets a
+//     short index of them and reads one when the work needs it (refsHint · sourceNote → folder_files · folder_read)
+// The originals change only when the person asks for that: the chat's way (lib/agent.js folderTurn — their variation, a skill's their fork, a
+// 반영 요청). A skill not picked stays as usable as ever (the router · the skill readings): picking one is a preference, never a fence.
+export const MAX_PICKS = 20
+// what the person picked, checked before the project is made (a refusal makes no project): kit — a work kit they may start from (run and
+// up); refs — knowledge they may read (view and up), skills they may use (projectFolder rules: SK.runAccess for one made as a skill)
+export async function projectPicks(user, { kit = null, refs = [] } = {}) {
+  const list = [...new Set((Array.isArray(refs) ? refs : []).map((x) => String(x || '').trim()).filter(Boolean))]
+  if (list.length > MAX_PICKS) throw err(400, L(`참조는 한 번에 ${MAX_PICKS}개까지 고를 수 있어요.`, `Pick at most ${MAX_PICKS} references at once.`))
+  let k = null
+  if (kit) {
+    k = (await folderFrom(user, kit, 'runner', { project: true })).folder
+    if (!TPL.isTemplate(k)) throw err(400, L('업무 키트가 아닌 지식이에요.', "That knowledge isn't a work kit."))
+  }
+  const out = []
+  for (const key of list) {
+    const { folder } = await folderFrom(user, key, 'viewer', { project: true })
+    // (a skill is one they may use — run and up, as always; a knowledge is only read)
+    if (folder.kind === 'skill') await S.access(folder.slug, user, 'runner')
+    if (k && String(folder.id) === String(k.id)) continue
+    if (!out.some((x) => String(x.id) === String(folder.id))) out.push(folder)
+  }
+  return { kit: k, refs: out }
+}
+const labelOf = (f) => (f.kind === 'skill' ? String(f.settings?.skill_name || f.name) : f.name)
+// the project's own folder, the kit laid down in it, each reference a slot of it → the thread's folder payload
+export async function linkStart(user, thread, { kit = null, refs = [] } = {}) {
+  if (await trashedProjectLink(thread.id)) throw trashedRefusal()
+  const own = await PF.createFor(user, thread)
+  if (!own) return folderPayload(thread.id, user)
+  if (kit) await PF.seedFromKit(own, kit, user).catch((e) => console.warn('[folders] project kit', e.message))
+  const REFS = await import('./refs.js')
+  const cur = await S.folderById(own.id)
+  for (const f of refs) {
+    // (the slot is named after the item; a name the kit's files already hold gets a number)
+    let done = false
+    for (let n = 1; n <= 5 && !done; n++) {
+      const label = n === 1 ? labelOf(f) : `${labelOf(f)} ${n}`
+      await REFS.add(cur, 'owner', user, { source: f.id, label }).then(() => { done = true }).catch((e) => { if (e.code !== 'ref_taken') { console.warn('[folders] project reference', e.message); n = 99 } })
+    }
+  }
+  return folderPayload(thread.id, user)
+}
+// POST /api/threads {folder} — one item, as the page sent it before (other clients, tests): a knowledge is worked in on its variation as before;
+// a skill is a reference, a work kit the structure — the new way (linkStart)
 export const readsAsSource = (folder) => folder?.kind === 'skill' || TPL.isTemplate(folder)
 export async function linkPicked(user, thread, folder) {
   if (!folder) return null
   if (!readsAsSource(folder)) return linkProject(user, thread, folder)
-  if (await trashedProjectLink(thread.id)) throw trashedRefusal()
-  const own = await PF.createFor(user, thread)
-  if (own) {
-    const label = folder.kind === 'skill' ? String(folder.settings?.skill_name || folder.name) : folder.name
-    const REFS = await import('./refs.js')
-    await REFS.add(own, 'owner', user, { source: folder.id, label }).catch((e) => console.warn('[folders] project source slot', e.message))
-  }
-  return folderPayload(thread.id)
+  return TPL.isTemplate(folder) ? linkStart(user, thread, { kit: folder }) : linkStart(user, thread, { refs: [folder] })
 }
-// the skills · work kits that projects' own folders read: folder id → [{id, slot, label, type: 'skill'|'kit', slug}]
+// the references of projects' own folders: folder id → [{id, slot, label, type: 'knowledge'|'skill'|'kit', slug}]
 export async function sourcesOf(folderIds) {
   const ids = [...new Set((folderIds || []).map(String))]
   if (!ids.length) return new Map()
   const rows = await q(`select r.folder_id::text as folder_id, r.id::text as id, r.slot, r.label, f.slug, f.kind, coalesce(f.settings, '{}'::jsonb) ? 'template' as kit
                         from pro_folder_refs r join pro_folders f on f.id = r.source_folder_id
-                        where r.folder_id = any($1::uuid[]) and r.tenant_id = $2 and (f.kind = 'skill' or (f.kind = 'managed' and coalesce(f.settings, '{}'::jsonb) ? 'template'))
-                        order by r.created_at`, [ids, T()])
+                        where r.folder_id = any($1::uuid[]) and r.tenant_id = $2 order by r.created_at`, [ids, T()])
   const out = new Map()
   for (const r of rows) {
     if (!out.has(r.folder_id)) out.set(r.folder_id, [])
-    out.get(r.folder_id).push({ id: r.id, slot: r.slot, label: r.label || r.slot, type: r.kind === 'skill' ? 'skill' : 'kit', slug: r.slug })
+    out.get(r.folder_id).push({ id: r.id, slot: r.slot, label: r.label || r.slot, type: r.kind === 'skill' ? 'skill' : r.kit ? 'kit' : 'knowledge', slug: r.slug })
   }
   return out
 }
@@ -196,24 +235,34 @@ export async function sourcesFor(list, viewer) {
   }
   return out
 }
-// what a turn of such a project is told about them: the way of working is read from the slot first; outputs stay in the project; the item is
-// changed only when asked, and not here (the turn's own changes land in the project's folder)
+// What a turn of such a project is told beside its own files (ownNote) and its slots (refsHint — the short index of every reference):
+//   · the work kit it was laid down from (settings.kit): its CLAUDE.md · .claude · TEMPLATE.md in the working folder are how it works, outputs
+//     under the kit's outputs folder
+//   · the picked skills it may read, in the skill index's own form (memberSkillsNote: 「- '<name>': <description> — <where its SKILL.md is>」):
+//     read one's SKILL.md when the work fits — and any other skill as ever (picking is a preference)
+//   · outputs stay in the project; the originals are read only, changed only when asked (the chat's way)
 async function sourceNote(folder, user) {
+  const kit = folder.settings?.kit || null
   const list = (await sourcesOf([folder.id]).catch(() => new Map())).get(String(folder.id)) || []
-  if (!list.length) return ''
-  const mine = []
-  for (const x of list) {
+  const mine = await sourcesFor(list, user)
+  const skills = []
+  for (const x of mine) {
+    if (x.locked || x.type !== 'skill') continue
     const src = await S.folderBySlug(x.slug).catch(() => null)
-    if (src && await S.roleOf(src, user).catch(() => null)) mine.push(x)
+    skills.push({ ...x, description: String(src?.description || '').replace(/\s+/g, ' ').slice(0, 300) })
   }
-  if (!mine.length) return ''
-  const line = (x) => (x.type === 'skill'
-    ? L(`- 참조 자리 '${x.slot}' 은 스킬이에요 — 맨 위 SKILL.md 가 이 프로젝트의 일하는 방법이에요. 일을 맡으면 먼저 '${x.slot}/SKILL.md' 를 읽고 그 방법대로 하세요.`,
-      `- The reference slot '${x.slot}' is a skill — the SKILL.md at its top is how this project works. When you take on work, read '${x.slot}/SKILL.md' first and work the way it says.`)
-    : L(`- 참조 자리 '${x.slot}' 은 업무 키트예요 — 그 안의 CLAUDE.md · .claude/agents · .claude/skills · TEMPLATE.md 가 이 프로젝트의 일하는 방식이에요. 먼저 읽고 그 방식대로 일하세요.`,
-      `- The reference slot '${x.slot}' is a work kit — its CLAUDE.md, .claude/agents, .claude/skills and TEMPLATE.md are how this project works. Read them first and work that way.`))
-  return L(`\n(이 프로젝트가 읽는 일하는 방법:\n${mine.map(line).join('\n')}\n결과물은 이 프로젝트 지식에 두세요. 스킬 · 업무 키트는 읽기만 해요 — 그 자체를 고쳐 달라는 요청은 따로 받아 그 사람의 변형으로 반영 요청이 돼요.)`,
-    `\n(How this project works, from what it reads:\n${mine.map(line).join('\n')}\nPut outputs in this project's working folder. The skill or work kit is read only — a request to change it is taken on its own and becomes that person's variation and a merge request.)`)
+  const knows = mine.filter((x) => !x.locked && x.type !== 'skill')
+  if (!kit && !list.length) return ''
+  const out = []
+  if (kit) out.push(L(`이 프로젝트의 바탕은 업무 키트 '${kit.name}' 이에요 — 작업 폴더에 깔린 CLAUDE.md · .claude/agents · .claude/skills · TEMPLATE.md 가 이 프로젝트의 일하는 방식이에요. 그대로 따라 일하고, 결과물은 '${kit.outputs || '산출물'}/' 아래에 두세요.`,
+    `This project is built on the work kit '${kit.name}' — the CLAUDE.md, .claude/agents, .claude/skills and TEMPLATE.md laid down in the working folder are how it works. Work that way, and put outputs under '${kit.outputs || '산출물'}/'.`))
+  if (skills.length) out.push(L(`[이 프로젝트가 고른 스킬] 일에 맞으면 먼저 그 SKILL.md 를 읽고(folder_read) 절차대로 하세요(같은 자리의 파일도 참고). 고르지 않은 스킬도 지금처럼 쓸 수 있어요:\n${skills.map((x) => `- '${x.label}': ${x.description || '스킬'} — SKILL.md: folder '${folder.slug}' 의 '${x.slot}/SKILL.md'`).join('\n')}`,
+    `[Skills this project picked] When the work fits one, read its SKILL.md first (folder_read) and follow it (see the files beside it too). Skills not picked stay usable as ever:\n${skills.map((x) => `- '${x.label}': ${x.description || 'skill'} — SKILL.md: folder '${folder.slug}', '${x.slot}/SKILL.md'`).join('\n')}`))
+  if (knows.length) out.push(L(`[이 프로젝트가 고른 지식] ${knows.map((x) => `'${x.slot}'`).join(' · ')} — 위 참조 자리예요. 필요할 때 folder_files · folder_read 로 읽고, 다른 지식도 지금처럼 찾아 읽을 수 있어요.`,
+    `[Knowledge this project picked] ${knows.map((x) => `'${x.slot}'`).join(' · ')} — the reference slots above. Read them with folder_files and folder_read when the work needs them; other knowledge can be found and read as ever.`))
+  out.push(L('결과물은 이 프로젝트 지식에 두세요. 참조한 지식 · 스킬과 업무 키트의 원본은 읽기만 해요 — 그것을 고쳐 달라는 요청은 따로 받아 그 사람의 변형으로 반영 요청이 돼요.',
+    "Put outputs in this project's knowledge. The referenced knowledge, skills and the work kit's original are read only — a request to change one is taken on its own and becomes that person's variation and a merge request."))
+  return `\n(${out.join('\n')})`
 }
 
 // the thread again, with its folder, for the page (its 'thread' event) — to the room's people as every line of it goes (lib/store.js
