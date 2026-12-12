@@ -108,11 +108,14 @@ async function attachedTo(folder, viewer = null) {
   const places = []
   const me = viewer?.id != null ? String(viewer.id) : ''
   const hid = { chat: 0, project: 0, meeting: 0 }
-  for (const t of await q(`select t.title, t.kind, t.user_id::text as owner,
+  let working = 0
+  for (const t of await q(`select t.title, t.kind, t.user_id::text as owner, x.mode,
                                   exists (select 1 from pro_project_members pm where pm.thread_id=t.id and pm.user_id::text=$2 and pm.state='accepted') as member
                            from pro_thread_folders x join pro_threads t on t.id=x.thread_id where x.folder_id=$1 order by t.updated_at desc nulls last limit 20`, [folder.id, me]).catch(() => [])) {
     const kind = t.kind === 'project' ? 'project' : 'chat'
-    if (me && (t.owner === me || (kind === 'project' && t.member))) places.push({ kind, name: t.title || '' })
+    // (a project that works in it — mode 'project': its variation lives as long as the project; nobody detaches it)
+    if (t.mode === 'project') working++
+    if (me && (t.owner === me || (kind === 'project' && t.member))) places.push({ kind, name: t.title || '', ...(t.mode === 'project' ? { working: true } : {}) })
     else hid[kind]++
   }
   for (const m of await q(`select mm.title, m.started_by::text as host from pro_meeting_materials mm join pro_meetings m on m.id=mm.meeting_id
@@ -121,6 +124,7 @@ async function attachedTo(folder, viewer = null) {
     else hid.meeting++
   }
   places.push(...hiddenOf('chat', hid.chat), ...hiddenOf('project', hid.project), ...hiddenOf('meeting', hid.meeting))
+  places.working = working
   return places
 }
 // the variations whose working copy is out (a server workroom, a computer, a run) → [{kind: 'variation', name, id}]
@@ -162,7 +166,11 @@ async function skillPlan(f, { name = null, viewer = null } = {}) {
   const read = await readBy(f, viewer)
   if (read.length) throw err(409, L(`이 지식을 다른 곳에서 읽고 있어요 — ${listed(read)}. 먼저 그 자리에서 빼 주세요.`, `This knowledge is read elsewhere — ${listed(read)}. Take it out there first.`), 'referenced', { places: read })
   const att = await attachedTo(f, viewer)
-  if (att.length) throw err(409, L(`${listed(att)}에 붙어 있어요 — 먼저 떼어 주세요.`, `It is attached to ${listed(att)} — detach it first.`), 'attached', { places: att })
+  // (a project working in it cannot be detached by anyone — it lasts as long as the project: said so, not 「떼어 주세요」 — design 결정 4)
+  if (att.length) {
+    throw err(409, att.working ? L(`${listed(att)}에 붙어 있어요 — 이 지식에서 일하는 프로젝트는 뗄 수 없어, 그 프로젝트가 이 지식에서 일하는 동안에는 스킬로 바꿀 수 없어요.`, `It is attached to ${listed(att)} — a project working in this knowledge cannot be detached, so it cannot become a skill while that project works in it.`)
+      : L(`${listed(att)}에 붙어 있어요 — 먼저 떼어 주세요.`, `It is attached to ${listed(att)} — detach it first.`), 'attached', { places: [...att], ...(att.working ? { working: att.working } : {}) })
+  }
   const seats = await openSeats(f)
   if (seats.length) throw err(409, L(`열린 작업본 ${seats.length}개를 먼저 저장하고 돌려주세요.`, `Save and give back the ${seats.length} open working cop${seats.length === 1 ? 'y' : 'ies'} first.`), 'open_seats', { places: seats })
   // (the name: any skill of the company, anyone's private one, or a skill folder with that name — the visibility row's key decides at last)

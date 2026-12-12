@@ -580,6 +580,13 @@ test('KT-I-13 유형을 스킬로 바꿀 수 없는 상태 — 거절되면 아�
   assert.match(rc.error, /다른 사람의 대화 1개에 붙어 있어요/)
   assert.ok(!JSON.stringify(rc).includes('납기 문의'), 'her chat is not named')
   await q('delete from pro_thread_folders where thread_id=$1', [th2.id])
+  // (카) 정하윤's project works in it (mode 'project' — nobody detaches that): 409 that says so, not 「먼저 떼어 주세요」
+  const [pj] = await q(`insert into pro_threads (user_id, kind, title) values ($1,'project','3분기 견적') returning *`, [jung.id])
+  await q(`insert into pro_thread_folders (thread_id, user_id, folder_id, mode) values ($1,$2,$3,'project')`, [pj.id, jung.id, f.id])
+  const rp = await refused(f, '409 attached')
+  assert.match(rp.error, /프로젝트 「3분기 견적」에 붙어 있어요 — 이 지식에서 일하는 프로젝트는 뗄 수 없어, 그 프로젝트가 이 지식에서 일하는 동안에는 스킬로 바꿀 수 없어요/)
+  assert.deepEqual(rp.places, [{ kind: 'project', name: '3분기 견적', working: true }])
+  await q('delete from pro_thread_folders where thread_id=$1', [pj.id])
   // (라) a company skill with that name: 409 name_taken — another name goes, SKILL.md as it was
   const other = await person('김서연')
   await O.importSkill(other, { files: files({ 'SKILL.md': MD(name) }), share: true, companyOk: true, jwt: 'jwt' })
