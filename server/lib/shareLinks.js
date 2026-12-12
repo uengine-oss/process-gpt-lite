@@ -180,14 +180,42 @@ export async function peek(token) {
   return { name, kind: ext(name), mode: viewOf(name).mode, from: await personName(row.owner_id), expiresAt: row.expires_at }
 }
 
+// ---------- the age check before a first look (2026-12-11 사용자 결정 (나): 링크로 처음 보는 사람은 그 파일을 보기 전에 태어난 해만 — 만 14세 이상 —
+// 확인한다. 「열어 본 사람」 기록은 확인한 뒤에만 남는다. 이름과 나머지 처음 안내는 앱 화면을 열 때 그대로) ----------
+// The rule is the first-run onboarding's (src/ageRule.js — 올해 − 14 년 이전에 태어남); server/test/shareLinks.test.js holds the two to one answer.
+export const MIN_AGE = 14
+export const oldEnough = (year, now = new Date()) => Number.isInteger(Number(year)) && Number(year) <= now.getFullYear() - MIN_AGE
+// a year that is a year at all (not 1200, not next year)
+const sensibleYear = (year, now = new Date()) => Number.isInteger(Number(year)) && Number(year) >= now.getFullYear() - 130 && Number(year) <= now.getFullYear()
+// confirmed: the onboarding's birth date or its end, or a year given on a link's page before
+async function ageConfirmed(userId) {
+  const [p] = await db('select birth, onboarded_at, birth_year from pro_profile where user_id=$1', [userId])
+  return !!(p && (p.birth || p.onboarded_at || p.birth_year))
+}
+const ageNeeded = () => new LinkError(428, L('처음 보기 전에 태어난 해를 확인해 주세요.', 'Before your first look, please confirm the year you were born.'), 'age')
+
+/** the year of birth a signed-in person gives on a link's page: kept (pro_profile.birth_year) when old enough, else refused (403 under-age) with
+ *  nothing kept — the link must be live (this is the link page's own step, not a way to write anyone's profile elsewhere) */
+export async function confirmAge(viewer, token, year, { now = new Date() } = {}) {
+  const row = await liveByToken(token)
+  if (!row) throw gone()
+  if (!sensibleYear(year, now)) throw new LinkError(400, L('태어난 해를 골라 주세요.', 'Please choose the year you were born.'), 'year')
+  if (!oldEnough(year, now)) throw new LinkError(403, L(`만 ${MIN_AGE}세 이상만 볼 수 있어요.`, `Only people aged ${MIN_AGE} or over can view this.`), 'under-age')
+  await db(`insert into pro_profile (user_id, name, email, birth_year) values ($1, $2, $3, $4)
+            on conflict (user_id) do update set birth_year = coalesce(pro_profile.birth_year, excluded.birth_year)`,
+  [viewer.id, String(viewer.name || '').slice(0, 120) || null, String(viewer.email || '').slice(0, 320) || null, Number(year)])
+  return { confirmed: true }
+}
+
 /** a signed-in person opens it (the sender's own look is not counted): what to show and a 6-hour address of the bytes; again: the page
- *  only renewing its addresses (not counted) */
+ *  only renewing its addresses (not counted). Someone whose age is not confirmed yet gets 428 'age' — nothing recorded */
 export async function open(viewer, token, { now, again = false } = {}) {
   const row = await liveByToken(token)
   if (!row) throw gone()
+  const mine = String(viewer.id).toLowerCase() === String(row.owner_id).toLowerCase()
+  if (!mine && !(await ageConfirmed(viewer.id))) throw ageNeeded()
   const src = await sourceOf(row)
   if (!src) throw new LinkError(410, L('이 파일은 더 이상 볼 수 없어요(지워졌거나 옮겨졌어요).', 'This file can no longer be seen (it was deleted or moved).'), 'file-gone')
-  const mine = String(viewer.id).toLowerCase() === String(row.owner_id).toLowerCase()
   if (!mine && !again) {
     await db(`insert into pro_share_link_views (link_id, viewer_id, viewer_name, viewer_email) values ($1,$2,$3,$4)
               on conflict (link_id, viewer_id) do update set last_opened_at = now(), opens = pro_share_link_views.opens + 1,

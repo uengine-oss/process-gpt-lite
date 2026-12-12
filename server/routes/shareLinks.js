@@ -5,6 +5,8 @@
 //   GET    /share-links/t/:token                      (nobody signed in) → {name, kind, mode, from, expiresAt} · 404 gone (one body for every kind)
 //   POST   /share-links/t/:token/open    [{again}]    (signed in, whoever) → {name, kind, mode, size, from, expiresAt, mine, raw, download}
 //                                                      (again: true — the page renewing its addresses: not counted as an open)
+//                                                      · 428 age: the age is not confirmed yet — nothing recorded
+//   POST   /share-links/t/:token/age       {year}     (signed in, whoever) → {confirmed} · 403 under-age (nothing kept) · 400 year · 404
 //   GET    /share-links/:id/raw?u&exp[&inline=1]&sig  (no token: the address is signed) → the bytes, Range 206 · 403 altered · 401 expired · 404
 // The link page's routes are the address's company's (a signed-in person of another company does not move them — tenantMiddleware would, on a
 // host-named install) and sign the person in by their token only: no team, no membership, no /api/me (the guest is put nowhere).
@@ -60,6 +62,8 @@ export function shareLinkRoutes(auth) {
   r.delete('/share-links/:id', quiet, auth, h((req) => SL.revoke(req.user, req.params.id)))
   // whoever has the link
   r.get('/share-links/t/:token', quiet, here, h((req) => SL.peek(req.params.token)))
+  // the year of birth before a first look (만 14세 이상 — the onboarding's rule): kept, or 403 under-age with nothing kept
+  r.post('/share-links/t/:token/age', quiet, here, signedIn, h((req) => SL.confirmAge(req.viewer, req.params.token, req.body?.year)))
   r.post('/share-links/t/:token/open', quiet, here, signedIn, h((req) => SL.open(req.viewer, req.params.token, { again: req.body?.again === true })))
   r.get('/share-links/:id/raw', here, async (req, res) => {
     let v = 'bad'

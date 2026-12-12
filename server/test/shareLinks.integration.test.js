@@ -14,6 +14,8 @@
 //   FSL-I-11 종류: SVG 는 inline=1 이어도 내려받기(octet-stream · attachment), 글은 text/plain
 //   FSL-I-12 링크 미리보기: 링크 주소의 HTML(index.html)에는 파일에 관한 것이 없다 — 고정 제품 카드
 //   FSL-I-13 파일이 사라진 링크: 카드는 남고 저장소의 파일만 지워지면 열기 · 받아 둔 서명 주소 모두 410 file-gone
+//   FSL-I-14 나이 확인(사용자 결정 12-11 (나)): 확인 전 열기 428 · 기록 없음, 만 14세 미만 403 · 아무것도 남지 않음, 엉뚱한 해 400, 확인하면 열리고 기록,
+//            처음 안내를 마친 사람(생년월일)은 묻지 않음 · 꺼진 링크로는 확인도 못 함
 // Run: node --test --test-concurrency=1 test/shareLinks.integration.test.js  (로컬 Supabase, sql/085 적용)
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -116,6 +118,8 @@ async function setup() {
   const mate = await person('서도윤', A)
   const far = await person('문태오', B)
   const pdf = await card(owner, '가나정밀 견적서.pdf', PDF, 'application/pdf')
+  // 서도윤 went through the onboarding (a birth date); 문태오 (another company) is new to Lite — asked once on the link's page (FSL-I-04)
+  await q(`update pro_profile set birth='1990-03-14' where user_id=$1`, [mate.id])
   cast = { owner, mate, far, pdf }
   return cast
 }
@@ -181,6 +185,11 @@ test('FSL-I-04 로그인 뒤 — 같은 회사 · 다른 회사 사람이 본다
   const t = tokenOf(link)
   assert.equal((await call(`/share-links/t/${t}/open`, { method: 'POST' })).status, 401)
   assert.equal((await call(`/share-links/t/${t}/open`, { method: 'POST', headers: { authorization: 'Bearer nope' } })).status, 401)
+  // 문태오 is new to Lite: the year of birth first (nothing recorded until then), then the file
+  const first = await call(`/share-links/t/${t}/open`, { method: 'POST', bearer: far })
+  assert.equal(first.status, 428, first.text)
+  assert.equal(first.body.code, 'age')
+  assert.equal((await call(`/share-links/t/${t}/age`, { method: 'POST', bearer: far, body: { year: 1988 } })).status, 200)
   for (const who of [mate, far]) {
     const o = await call(`/share-links/t/${t}/open`, { method: 'POST', bearer: who })
     assert.equal(o.status, 200, o.text)
@@ -346,4 +355,43 @@ test('FSL-I-13 파일이 사라진 링크 — 열기 · 서명 주소 410', { sk
   assert.equal(gone.status, 410, gone.text)
   assert.equal(gone.body.code, 'file-gone')
   assert.equal((await call(o.body.raw)).status, 410)
+})
+
+test('FSL-I-14 나이 확인 — 확인 전 428 · 만 14세 미만은 아무것도 남지 않음 · 확인하면 기록 · 처음 안내를 마친 사람은 묻지 않음', { skip: !db }, async () => {
+  const { owner, mate, doc } = await setup()
+  const young = await person('어린 손님', B, { team: false })
+  const l = (await call('/share-links', { method: 'POST', as: owner, body: { messageId: doc.id } })).body
+  const t = tokenOf(l)
+  const views = async (u) => (await q('select count(*)::int as n from pro_share_link_views where link_id=$1 and viewer_id=$2', [l.id, u.id]))[0].n
+  const year = async (u) => (await q('select birth_year from pro_profile where user_id=$1', [u.id]))[0]?.birth_year ?? null
+  // not confirmed: asked, nothing recorded
+  const a = await call(`/share-links/t/${t}/open`, { method: 'POST', bearer: young })
+  assert.equal(a.status, 428, a.text)
+  assert.equal(a.body.code, 'age')
+  assert.equal(await views(young), 0)
+  // under 14 (born after this year − 14): refused, nothing kept, still not recorded and still asked
+  const now = new Date().getFullYear()
+  const under = await call(`/share-links/t/${t}/age`, { method: 'POST', bearer: young, body: { year: now - 13 } })
+  assert.equal(under.status, 403, under.text)
+  assert.equal(under.body.code, 'under-age')
+  assert.equal(await year(young), null)
+  assert.equal((await call(`/share-links/t/${t}/open`, { method: 'POST', bearer: young })).status, 428)
+  assert.equal(await views(young), 0)
+  // a year that is no year: 400; without a sign-in: 401
+  assert.equal((await call(`/share-links/t/${t}/age`, { method: 'POST', bearer: young, body: { year: 1800 } })).status, 400)
+  assert.equal((await call(`/share-links/t/${t}/age`, { method: 'POST', body: { year: 1990 } })).status, 401)
+  // confirmed (exactly this year − 14 is old enough by the onboarding's rule): opens and is recorded; asked no more
+  assert.equal((await call(`/share-links/t/${t}/age`, { method: 'POST', bearer: young, body: { year: now - 14 } })).status, 200)
+  assert.equal(await year(young), now - 14)
+  const ok = await call(`/share-links/t/${t}/open`, { method: 'POST', bearer: young })
+  assert.equal(ok.status, 200, ok.text)
+  assert.equal(await views(young), 1)
+  // the onboarding's birth date counts: 서도윤 was never asked
+  const m = await call(`/share-links/t/${t}/open`, { method: 'POST', bearer: mate })
+  assert.equal(m.status, 200, m.text)
+  // a link turned off takes no year
+  await call(`/share-links/${l.id}`, { method: 'DELETE', as: owner })
+  const late = await person('늦은 손님', B, { team: false })
+  assert.equal((await call(`/share-links/t/${t}/age`, { method: 'POST', bearer: late, body: { year: 1990 } })).status, 404)
+  assert.equal(await year(late), null)
 })

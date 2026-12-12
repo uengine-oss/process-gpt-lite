@@ -4992,7 +4992,13 @@
   "님이 보낸 파일을 보려면 로그인해 주세요.": " sent you a file — sign in to view it.",
   "받은 파일을 보려면 로그인해 주세요.": "Sign in to view the file you received.",
   "이 회사 주소에서는 이 회사 계정으로만 로그인할 수 있어요.": "At this company's address, only the company's accounts can sign in.",
-  "내가 연 것은 보낸 사람에게 내 이름 · 주소와 함께 보여요": "The sender sees that you opened it, with your name and address"
+  "내가 연 것은 보낸 사람에게 내 이름 · 주소와 함께 보여요": "The sender sees that you opened it, with your name and address",
+  "님이 보낸 파일을 보기 전에": "'s file — before you view it",
+  "파일을 보기 전에": "Before you view the file",
+  "태어난 해가 언제인가요?": "What year were you born?",
+  "확인하고 보기": "Confirm and view",
+  "이 파일은 보여 드릴 수 없어요.": "This file can't be shown to you.",
+  "확인하지 못했어요. 다시 눌러 주세요.": "Couldn't confirm. Please press it again."
  },
  "patterns": [
   [
@@ -11346,6 +11352,14 @@
   [
    "{0} 안의 브라우저에서는 Google 로그인이 되지 않아요. Chrome · Safari 에서 열어 주세요.",
    "Google sign-in doesn't work inside {0}'s browser. Open this in Chrome or Safari."
+  ],
+  [
+   "{0}년 이후",
+   "{0} or later"
+  ],
+  [
+   "만 {0}세 이상만 볼 수 있어요.",
+   "Only people aged {0} or over can view this."
   ]
  ],
  "context": [

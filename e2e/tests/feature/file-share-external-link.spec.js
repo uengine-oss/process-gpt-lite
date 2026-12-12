@@ -10,6 +10,9 @@
 //   F-FSL-06 다른 회사 주소(호스트 이름으로 나눈 회사)에 같은 값 · 추측한 값: 「꺼졌거나 기간이 끝났어요」
 //   F-FSL-07 보낸 사람: 열어 본 사람(이름 · 주소 · 횟수) → 「링크 끄기」 → 받은 사람의 화면은 꺼짐 → 「새 링크 만들기」는 다른 주소
 //   F-FSL-08 30일이 지난 링크: 꺼짐과 같은 화면
+//   F-FSL-09 Google 로그인으로 돌아오는 /auth/done 도 그 파일로(/api/me 없이)
+//   F-FSL-10 나이 확인(사용자 결정 12-11 (나)): 처음 가입한 사람이 「올해−13년 이후」를 고르면 「만 14세 이상만 볼 수 있어요」 · 기록 없음
+//            (확인 → 파일 · 기록은 F-FSL-04, 처음 안내를 마친 사람은 묻지 않음은 F-FSL-05 · 07 · 09)
 // 자기 스택(lib/localStack.js: 회사 file-share-external-link 의 BFF + Vite, PRO_TENANT_HOSTS=localhost=<다른 회사>)을 띄우고 지운다. 모델은 쓰지 않는다.
 // 사람 · 회사는 지어낸 것이다(정하윤 · 서도윤 · 가나정밀). 사진: openspec/changes/file-share-external-link/e2e/results/
 //   cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/file-share-external-link.spec.js
@@ -34,6 +37,7 @@ const PLAN = '납품 일정표.pdf'
 const SECRET = '메일 첨부 편집본.docx'
 const stamp = Date.now().toString(36)
 const NEW_EMAIL = `pro-rt-${TENANT}-new-${stamp}@uengine.org`
+const YOUNG_EMAIL = `pro-rt-${TENANT}-young-${stamp}@uengine.org`
 
 let S, HAYUN, DOYUN, main
 const made = []
@@ -108,14 +112,15 @@ test.afterAll(async () => {
   await clean()
   const { admin } = await import(path.join(REPO, 'server/lib/supa.js'))
   const [n] = await S.q('select id from auth.users where email=$1', [NEW_EMAIL]).catch(() => [])
-  for (const id of [n?.id, HAYUN?.id, DOYUN?.id].filter(Boolean)) {
+  const [yg] = await S.q('select id from auth.users where email=$1', [YOUNG_EMAIL]).catch(() => [])
+  for (const id of [n?.id, yg?.id, HAYUN?.id, DOYUN?.id].filter(Boolean)) {
     await S.q('delete from pro_share_link_views where viewer_id=$1', [id]).catch(() => {})
     await S.q('delete from pro_threads where user_id=$1', [id]).catch(() => {})
     await S.q('delete from pro_profile where user_id=$1', [id]).catch(() => {})
     const keys = (await S.q(`select name from storage.objects where bucket_id='files' and starts_with(name, $1)`, [`pgpt-pro/${id}/`]).catch(() => [])).map((r) => r.name)
     if (keys.length) await admin.storage.from('files').remove(keys).catch(() => {})
   }
-  if (n?.id) await admin.auth.admin.deleteUser(n.id).catch(() => {})
+  for (const id of [n?.id, yg?.id].filter(Boolean)) await admin.auth.admin.deleteUser(id).catch(() => {})
   await S.q('delete from pro_team_members where tenant_id=$1', [TENANT]).catch(() => {})
   await S.q('delete from users where tenant_id=$1', [TENANT]).catch(() => {})
   for (const c of made) await c.close().catch(() => {})
@@ -289,6 +294,16 @@ test('F-FSL-04 처음 가입하고 바로 본다 — 처음 안내 없이, 팀�
   await p.locator('.code input').first().fill('000000')
   await expect(p).toHaveURL(new RegExp(`/s/${tokenOf(link)}$`), { timeout: 60_000 })
   const view = p.locator('[data-test="share-link-page"]')
+  // new here: the year of birth first (the onboarding's years — this year − 14 at the top); nothing recorded yet
+  await expect(view).toHaveAttribute('data-state', 'age')
+  await expect(view.locator('[data-test="share-link-age"]')).toHaveText('태어난 해가 언제인가요?')
+  await expect(view.locator('[data-test="share-link-age-from"]')).toContainText('정하윤')
+  const top = new Date().getFullYear() - 14
+  expect((await view.locator('[data-test="share-link-age-year"] option').allInnerTexts()).slice(1, 3)).toEqual([String(top), String(top - 1)])
+  expect((await S.q('select count(*)::int as n from pro_share_link_views v join auth.users a on a.id=v.viewer_id where a.email=$1', [NEW_EMAIL]))[0].n).toBe(0)
+  await shot(p, 'f-fsl-04-age-phone-390')
+  await view.locator('[data-test="share-link-age-year"]').selectOption(String(top - 20))
+  await view.locator('[data-test="share-link-age-go"]').click()
   await expect(view).toHaveAttribute('data-state', 'view')
   const img = view.locator('[data-test="share-link-image"]')
   await expect(img).toBeVisible()
@@ -390,5 +405,31 @@ test('F-FSL-09 Google 로그인(돌아오는 /auth/done)도 그 파일로 — �
   await expect(p).toHaveURL(new RegExp(`/s/${tokenOf(link)}$`))
   await expect(p.locator('[data-test="share-link-page"]')).toHaveAttribute('data-state', 'view')
   expect(p.urls.some((u) => /\/api\/me\b/.test(u))).toBe(false)
+  expect(p.errors).toEqual([])
+})
+
+test('F-FSL-10 나이 확인 — 만 14세 미만은 보지 못하고 기록도 남지 않는다', async ({ browser }) => {
+  const link = await linkOf(HAYUN, QUOTE)
+  const p = await open(browser, null, PHONE)
+  await p.goto(`/s/${tokenOf(link)}`)
+  await p.locator('[data-test="share-link-sign-in"]').click()
+  await p.locator('input[type="email"]').fill(YOUNG_EMAIL)
+  await p.getByRole('button', { name: '계속', exact: true }).click()
+  await p.locator('.code input').first().fill('000000')
+  const view = p.locator('[data-test="share-link-page"]')
+  await expect(view).toHaveAttribute('data-state', 'age', { timeout: 60_000 })
+  const younger = new Date().getFullYear() - 13
+  await view.locator('[data-test="share-link-age-year"]').selectOption(String(younger))
+  await view.locator('[data-test="share-link-age-go"]').click()
+  await expect(view.locator('[data-test="share-link-under-age"]')).toHaveText('만 14세 이상만 볼 수 있어요.')
+  await expect(view.locator('img, video, audio')).toHaveCount(0)
+  expect(p.urls.filter((u) => /\/raw\?/.test(u))).toEqual([])
+  const [u] = await S.q('select id from auth.users where email=$1', [YOUNG_EMAIL])
+  expect((await S.q('select count(*)::int as n from pro_share_link_views where viewer_id=$1', [u.id]))[0].n).toBe(0)
+  expect((await S.q('select birth_year from pro_profile where user_id=$1', [u.id]))[0]?.birth_year ?? null).toBeNull()
+  await shot(p, 'f-fsl-10-under-age-phone-390')
+  // back again: still asked, still nothing shown
+  await p.reload()
+  await expect(view).toHaveAttribute('data-state', 'age')
   expect(p.errors).toEqual([])
 })

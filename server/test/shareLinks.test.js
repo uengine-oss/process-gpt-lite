@@ -3,6 +3,7 @@
 //   FSL-U-02 무엇으로 보이나: 그림 · 소리 · 영상 · PDF · 글 · 그 밖(SVG 는 내려받기만) — 보낼 때의 종류
 //   FSL-U-03 화면의 규칙(src/shareLink.js): 링크 값을 이 창에 30분 · 한 번만 꺼냄 · 공유 창에 넘길 것 · 복사할 글 · 짧은 주소 · 열어 본 사람 한 줄
 //   FSL-U-04 이어 받기: 카드의 출처(작업 공간 파일 · git)에서 구간만 읽는다(lib/artifactsZip.js openOf) — 저장소는 통합 시험 FSL-I-04
+//   FSL-U-05 나이 규칙 하나: 화면(src/ageRule.js — 처음 안내와 링크 화면)과 서버의 「만 14세 이상」이 같은 답, 처음 안내가 고르게 하는 해는 모두 통과
 // Run: node --test test/shareLinks.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -107,4 +108,16 @@ test('FSL-U-04 이어 받기 — 작업 공간 파일과 git 에서 구간만', 
       assert.ok((await read(await AZ.openOf(g, buf.length, { start: a, end: b }))).equals(buf.subarray(a, b + 1)), `git ${a}-${b}`)
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('FSL-U-05 나이 규칙 — 화면과 서버가 같은 답, 처음 안내의 해는 모두 통과', async () => {
+  const rule = await import('../../src/ageRule.js')
+  assert.equal(rule.MIN_AGE, SL.MIN_AGE)
+  const now = new Date('2026-12-12T10:00:00+09:00')
+  for (let y = 1880; y <= 2026; y++) assert.equal(rule.oldEnough(y, now), SL.oldEnough(y, now), String(y))
+  const years = rule.birthYears(now)
+  assert.equal(years[0], 2012)
+  assert.equal(years.length, 90)
+  assert.ok(years.every((y) => SL.oldEnough(y, now)))
+  assert.equal(SL.oldEnough(2013, now), false)
 })

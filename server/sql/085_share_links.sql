@@ -7,6 +7,7 @@
 --   pro_share_link_views  링크 × 연 사람 한 행: 처음 · 마지막으로 연 때, 연 횟수, 열 때의 이름 · 주소(다른 회사 사람이어도 보낸 사람이 알아보게).
 --                         보낸 사람 자신이 연 것은 넣지 않는다.
 -- 서버(BFF)만 읽고 쓴다. RLS 는 켜고 정책은 두지 않으며 anon · authenticated 의 권한은 모두 거둔다. 더하기만 하고, 여러 번 돌려도 된다.
+--   pro_profile.birth_year  링크 화면에서 받은 태어난 해(만 14세 이상일 때만). 처음 안내의 birth · onboarded_at 이 있으면 묻지 않는다.
 -- 이 테이블이 없으면 「다른 앱으로 보내기」는 「지금은 링크를 만들 수 없어요」(503)로 거절된다.
 
 create table if not exists pro_share_links (
@@ -36,6 +37,10 @@ create table if not exists pro_share_link_views (
   opens            integer not null default 1,
   primary key (link_id, viewer_id)
 );
+
+-- 링크로 처음 보는 사람의 나이 확인(2026-12-11 사용자 결정): 그 파일을 보기 전에 태어난 해만 받는다(만 14세 이상 — 처음 안내와 같은 규칙).
+-- 처음 안내(생년월일 · 이름)는 앱 화면을 열 때 그대로 묻는다 — 그래서 birth 가 아니라 따로 둔다. 미만이면 아무것도 남기지 않는다.
+alter table pro_profile add column if not exists birth_year integer;
 
 alter table pro_share_links enable row level security;
 alter table pro_share_link_views enable row level security;

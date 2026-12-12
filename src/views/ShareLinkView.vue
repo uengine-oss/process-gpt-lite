@@ -16,11 +16,13 @@ import { auth, refreshToken } from '../api.js'
 import { BASE } from '../base.js'
 import { currentEnv, linkOut } from '../install.js'
 import { stashLink, untilText } from '../shareLink.js'
+// the age check before a first look: the first-run onboarding's rule and years (만 14세 이상 — src/ageRule.js)
+import { birthYears, MIN_AGE } from '../ageRule.js'
 
 const route = useRoute()
 const router = useRouter()
 const token = computed(() => String(route.params.token || ''))
-const state = ref('loading') // loading | peek | view | gone | file-gone | failed
+const state = ref('loading') // loading | peek | age | under-age | view | gone | file-gone | failed
 const info = ref(null)        // peek: {name, kind, mode, from, expiresAt} · view: + {size, mine, raw, download}
 const cfg = ref({})
 const text = ref('')
@@ -57,6 +59,13 @@ async function openIt() {
   if (!r) { state.value = 'failed'; return }
   if (r.status === 404) { state.value = 'gone'; return }
   if (r.status === 410) { state.value = 'file-gone'; return }
+  // (not confirmed yet: the year of birth first — nothing about this look is recorded until then)
+  if (r.status === 428) {
+    const p = await fetch(api(`/share-links/t/${encodeURIComponent(token.value)}`)).catch(() => null)
+    if (p?.ok) info.value = await p.json()
+    state.value = 'age'
+    return
+  }
   if (!r.ok) { state.value = 'failed'; err.value = (await r.json().catch(() => ({}))).error || ''; return }
   info.value = await r.json()
   openedAt = Date.now()
@@ -78,6 +87,26 @@ async function renew() {
   openedAt = Date.now()
 }
 const onVisible = () => { renew() }
+// 2026-12-11 사용자 결정 (나): someone who has not been through the age check (a new account from this link, another company's account new to Lite)
+// gives the year they were born before the file shows — the onboarding's years (올해 − 14 부터) and one more choice for anyone younger, which the
+// server refuses with nothing kept. Their name and the rest of the onboarding wait for the app's own screens.
+const years = birthYears()
+const YOUNGER = years[0] + 1
+const year = ref('')
+const ageBusy = ref(false)
+async function confirmAge() {
+  if (!year.value || ageBusy.value) return
+  ageBusy.value = true
+  err.value = ''
+  const r = await fetch(api(`/share-links/t/${encodeURIComponent(token.value)}/age`), { method: 'POST',
+    headers: { Authorization: `Bearer ${auth.get()?.session?.access_token || ''}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ year: Number(year.value) }) }).catch(() => null)
+  ageBusy.value = false
+  if (!r) { err.value = '확인하지 못했어요. 다시 눌러 주세요.'; return }
+  if (r.status === 403) { state.value = 'under-age'; return }
+  if (r.status === 404) { state.value = 'gone'; return }
+  if (!r.ok) { err.value = (await r.json().catch(() => ({}))).error || '확인하지 못했어요. 다시 눌러 주세요.'; return }
+  await openIt()
+}
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
 async function readText() {
   const r = await fetch(api(info.value.raw), { headers: { Range: `bytes=0-${TEXT_MAX - 1}` } }).catch(() => null)
@@ -149,6 +178,24 @@ function openPdf() { window.open(api(info.value.pdf || info.value.raw), '_blank'
         <p class="small">열어 보면 보낸 사람에게 내 이름과 주소가 보여요 · {{ untilText(info.expiresAt) }}</p>
       </template>
 
+      <template v-else-if="state === 'age'">
+        <p class="from" data-test="share-link-age-from"><b data-no-i18n>{{ info?.from || '' }}</b>{{ info?.from ? '님이 보낸 파일을 보기 전에' : '파일을 보기 전에' }}</p>
+        <h1 data-test="share-link-age">태어난 해가 언제인가요?</h1>
+        <p class="sub">이 정보는 연령에 맞는 서비스 제공을 위해 확인하는 것이며, 다른 사람에게 공개되지 않아요.</p>
+        <select v-model="year" class="year" aria-label="태어난 해" data-test="share-link-age-year">
+          <option value="" disabled>연도</option>
+          <option v-for="v in years" :key="v" :value="v">{{ v }}</option>
+          <option :value="YOUNGER">{{ YOUNGER }}년 이후</option>
+        </select>
+        <button class="dark-btn wide" :disabled="!year || ageBusy" data-test="share-link-age-go" @click="confirmAge">{{ ageBusy ? '확인하는 중…' : '확인하고 보기' }}</button>
+        <p v-if="err" class="small err" role="alert">{{ err }}</p>
+      </template>
+
+      <template v-else-if="state === 'under-age'">
+        <h1 data-test="share-link-under-age">만 {{ MIN_AGE }}세 이상만 볼 수 있어요.</h1>
+        <p class="sub">이 파일은 보여 드릴 수 없어요.</p>
+      </template>
+
       <template v-else-if="state === 'view'">
         <p class="from" data-test="share-link-from"><b data-no-i18n>{{ info.from }}</b>님이 보낸 파일</p>
         <h1 class="name" data-no-i18n data-test="share-link-name">{{ info.name }}</h1>
@@ -202,5 +249,7 @@ h1 { margin: 8px 0 0; font-size: 20px; font-weight: 650; line-height: 1.35; over
 .text { width: 100%; box-sizing: border-box; max-height: 60vh; overflow: auto; margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--field-bg, rgba(127 127 127 / .12));
   text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; }
 .dl, .join .pill-btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 40px; padding: 0 20px; line-height: 1; }
+.year { width: 100%; height: 48px; border-radius: 9999px; border: 0; padding: 0 16px; text-align: center; font-size: 15px; background: var(--field-bg, rgba(127 127 127 / .12)); color: var(--ink); }
+.err { color: var(--color-attention, #c62828); }
 .join { margin-top: 8px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 </style>
