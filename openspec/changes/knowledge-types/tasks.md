@@ -11,7 +11,7 @@
 
 - [x] 1.1 기존 구현을 조사했다 — 항목(폴더) · 스킬 항목의 저장(`kind` · 공개 범위 표) · 스킬이라서 막는 경로 · 「내 fork」 · 지식 안의 스킬(사본 등록 · 개선 후보) · 미리 보기 · 템플릿 · 에이전트 자산 · GitHub · 내 PC(design Context).
 - [x] 1.2 열린 change와 겹치는 곳, folder-as-skill · skill-fork-lifecycle과 맞물리는 곳을 정리했다(design 「열린 change와의 겹침」 · 결정 8).
-- [ ] 1.3 수정 전 코드로 F-KT-00(대역 GitHub의 스킬 저장소 → 폴더가 되고 띠가 묻는다)을 찍는다 — 요구 「파일이 나중에 들어오는 등록은…」
+- [x] 1.3 수정 전 코드로 F-KT-00(대역 GitHub의 스킬 저장소 → 폴더가 되고 띠가 묻는다)을 찍는다 — 요구 「파일이 나중에 들어오는 등록은…」 — 12-12 origin/main 작업 트리에서 KT_BEFORE=1 1/1, 사진 `f-kt-00-before-*`
 
 ## 2. 판정 규칙(요구 「새 지식을 등록하면 파일 구조로 유형을 정한다」)
 
@@ -60,12 +60,12 @@
 - [x] 7.1 단위: KT-U-01 · KT-U-02
 - [x] 7.2 통합(대역 GitHub · 대역 PC): KT-I-01 ~ KT-I-17(KT-I-11: 받기 자리 · 사람별 「올리는 중」 자리가 찼을 때 미뤘다가 정하기). 대역 PC로 스킬이 된 항목에서 작성자의 「지금 올리기」는 이어지고(사본도 맞춰짐), 편집자의 「지금 올리기」는 403과 앱의 안내 문구가 나오는지 확인한다
 - [x] 7.3 Playwright: F-KT-01 ~ F-KT-09 — PC 1280 · 휴대폰 390 · 밤 화면 · 영어(12-12 9/9). 시험이 찾은 결함 — 놓아 올린 항목 화면이 색인 뒤 다시 읽지 않아 띠가 새로 고침 뒤에만 보임 — 을 고침(색인의 `index_state.head` · 화면 `indexBehind`)
-- [ ] 7.4 회귀: folder-skill(F-FSK) · skill-lifecycle(fork — 회사 공유 · 비공개 스킬의 fork 조건이 그대로인지) · folder-drop · folder-from-github · folder-github-sync · champion-folders · template-folders(F-TF · F-TM) · chat-to-project · process-map-formal(레인 · 시뮬레이션) · project-room · pc-proposals · folder-trash, `vite build`. 기존에 발생하던 실패는 따로 기록한다
+- [x] 7.4 회귀: folder-skill(F-FSK) · skill-lifecycle(fork — 회사 공유 · 비공개 스킬의 fork 조건이 그대로인지) · folder-drop · folder-from-github · folder-github-sync · champion-folders · template-folders(F-TF · F-TM) · chat-to-project · process-map-formal(레인 · 시뮬레이션) · project-room · pc-proposals · folder-trash, `vite build`. 기존에 발생하던 실패는 따로 기록한다 — 12-12 결과는 record.md 「구현」 · e2e/README 179절. 기존 실패(F-PO-32 · F-PCP-01 · F-PFH-50 · ontology-evidence · 모듈 모의 플래그 없는 시험)는 origin/main 코드에서도 같음
 
 ## 8. 문서 · 기록
 
-- [ ] 8.1 스펙 델타 · design.md를 실제 구현에 맞추고 spec-check를 다시 돌린다
-- [ ] 8.2 record.md · CHANGELOG 한 줄 · e2e/README 절
-- [ ] 8.3 영상: 데모(1분 안팎) · 설명(1분 30초 안팎), 일부 공개
-- [ ] 8.4 후속 change 후보를 작업 보드에 남긴다: 「skill-upload-company-cap」(회사별 상한 · 「올리는 중」 자리의 Redis 임대), 「지식 + 사본 스킬」 쌍 하나로 합치기, 회사 공유 스킬 거두기
+- [x] 8.1 스펙 델타 · design.md를 실제 구현에 맞추고 spec-check를 다시 돌린다 — spec-check 18:07 고칠 것 0 · 물을 것 1(record.md 「물을 것」)
+- [x] 8.2 record.md · CHANGELOG 한 줄 · e2e/README 절 — 179절
+- [x] 8.3 영상: 데모(1분 안팎) · 설명(1분 30초 안팎), 일부 공개 — 데모 QfddtUayoRA(1:35) · 설명 ueUYlD5Fi60(3:20), 제작 파일 지움
+- [x] 8.4 후속 change 후보를 작업 보드에 남긴다: 「skill-upload-company-cap」(회사별 상한 · 「올리는 중」 자리의 Redis 임대), 「지식 + 사본 스킬」 쌍 하나로 합치기, 회사 공유 스킬 거두기 — record.md 「후속 후보」(보드 등록은 오케스트레이터)
 - [ ] 8.5 초안 PR → 영상 · 기록까지 push → `gh pr ready` → `review-request.sh`
