@@ -464,7 +464,7 @@ sequenceDiagram
 - **관련 시험의 기대를 고쳤다.** F-SSN-01은 14 MB 스킬을 지식 맨 위에 두고 띠로 등록했다. 이제 맨 위 `SKILL.md`는 묻지 않고 유형 제안으로 이어지므로(결정 7) 하위 폴더에 두었다. F-DR-02 · F-GH-04 · F-TF-03은 folders-to-knowledge(#264) 이후 main에도 남아 있던 「폴더」 기대 문구를 고쳤다.
 - **DB 스키마 · 설정 · 운영 SQL은 없다.** `deploy.json`에는 홈페이지 튜토리얼 가지(`publish/knowledge-types`)만 있다.
 
-시험 결과는 record.md 「구현」 절과 e2e/README 179절에 있다.
+시험 결과는 record.md 「구현」 절과 e2e/README 180절에 있다.
 
 ## 결정 기록에 옮길 문장
 
