@@ -415,6 +415,14 @@ test('F-KT-02 스킬 폴더를 놓으면 스킬 항목 하나만 생긴다', asy
   await expect(aud).toHaveAttribute('data-audience', 'private', { timeout: 20_000 })
   await expect(aud).toHaveText('내 스킬')
   await expect(p.locator('[data-test="skill-audience-private"]')).toHaveAttribute('aria-checked', 'true')
+  // the band is a band, not a 26 px pill: its words, the 「비공개 · 구성원」 choice and 「전사에 공유」 all in it (12-12 — the pill style `.ask` of a
+  // reference slot's request button had caught the band's class too)
+  const shareBand = p.locator('[data-test="skill-share-band"]')
+  expect((await shareBand.boundingBox()).height).toBeGreaterThan(40)
+  for (const b of ['skill-audience-private', 'skill-audience-members']) {
+    const r = await p.locator(`[data-test="${b}"]`).boundingBox(), o = await shareBand.boundingBox()
+    expect(r.y).toBeGreaterThanOrEqual(o.y); expect(r.y + r.height).toBeLessThanOrEqual(o.y + o.height + 1)
+  }
   await expect(p.locator('[data-test="folder-file"][data-file="SKILL.md"]')).toBeVisible({ timeout: 20_000 })
   await shot(p, 'f-kt-02-skill-1280')
   const [vis] = await S.q('select visibility from pro_skill_visibility where tenant_id=$1 and skill_name=$2', [TENANT, '견적서-쓰기'])

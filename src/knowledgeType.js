@@ -33,7 +33,9 @@ export function matchGlob(pattern, rel) {
   return go(0, 0)
 }
 // a skill's own file, wherever it is: SKILL.md in any case, without the dots and spaces at its name's end
-export const isSkillMd = (rel) => String(rel || '').split('/').pop().toLowerCase().replace(/[. ]+$/, '') === 'skill.md'
+// (a SKILL.md's name in any case, without the dots and spaces Windows drops — the one reading, src/skillFind.js)
+import { isSkillMd } from './skillFind.js'
+export { isSkillMd }
 
 // ---------- the judgment ----------
 // A kit signal's group: a SKILL.md → 'skills'; otherwise the second name of the glob it matched ('.claude/agents/*.md' → 'agents',

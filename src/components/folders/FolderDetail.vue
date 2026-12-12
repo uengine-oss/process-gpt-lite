@@ -1273,7 +1273,7 @@ section.pane { position: relative; }
 .caret { font-size: 10px; margin-left: -2px; opacity: .7; }
 .more { flex: none; width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center; color: var(--text-secondary); }
 .more:hover { background: var(--button-bg); color: var(--text-primary); }
-.ask { flex: none; height: 26px; padding: 0 10px; border-radius: 13px; font-size: 12px; font-weight: 500; background: var(--ink); color: var(--ink-inverse); white-space: nowrap; }
+button.ask { flex: none; height: 26px; padding: 0 10px; border-radius: 13px; font-size: 12px; font-weight: 500; background: var(--ink); color: var(--ink-inverse); white-space: nowrap; }
 .asked { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
 .mveil { position: fixed; inset: 0; z-index: 46; }
 /* the system's file window opens from these (not display:none — kept in the page, out of sight) */

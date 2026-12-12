@@ -1,52 +1,49 @@
-# 검증 — knowledge-types (2026-12-10 20:36 · 단계 A+B)
+# 검증 — knowledge-types (2026-12-12 17:52 · 단계 A+B)
 
 ## 요약
-proposal, 스펙 델타 15곳, design 2판, tasks를 읽었습니다. 이를 main 스펙(`skill-lifecycle` · `folder-github-sync` · `template-folders` · `folder-skills`)과 서버 코드(`service.js roleOf`, `skills.js`, `templates.js`, `fileRefs.js`, `kit-places.json`)에 맞대 보았습니다. 직전 검증의 ❌ 세 가지는 문서에 반영되어 있습니다. 등록 때 고른 「지식으로 두기」도 `type_kept`를 남기고(KT-I-01 · 결정 12), 대화 · 회의에 붙은 지식은 409 `attached`로 막으며, 「구성원」 스킬은 모델이 목록에서 고릅니다(결정 14). 새 ❌는 없습니다. 남은 지적은 문구 · 시나리오를 맞추는 일입니다. 가장 큰 것은 하나입니다. 기존 낱말 규칙(`privateSkillFor`)이 바꾼 스킬까지 데이터로 넓게 잡게 된다는 점입니다.
+proposal · design · 스펙 델타 16곳(ADDED 11 · MODIFIED 50)과 tasks를 읽었습니다. 기존 스펙(`folder-skills` · `skill-lifecycle` · `folder-github-sync` · `knowledge-naming` · `local-agents` · `process-map-formal`), 열린 change `edge-step-condition`, 구현 코드(`knowledgeType.js` · `skills.js` · `devices.js` · `sources.js` · `src/knowledgeType.js`)와도 맞춰 봤습니다. 요구와 설계는 대체로 잘 맞고, 사용자 결정 · 위임 판단도 근거가 붙어 있습니다.
+가장 중요한 지적은 둘입니다. 첫째, 새 환경 변수 `PRO_TYPE_STALE_MS`가 설명서에 없고, design은 「환경 설정이 없다」고 적었습니다. 둘째, 화면 쪽에 `isSkillMd`가 두 벌 생겼습니다.
 
 ## A. 요구사항
 | # | 항목 | 근거(파일 · 요구) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| A1-1 | 판정 순서 · 사람의 선택 · proposal과 스펙이 같은 말을 하는가 | proposal 「유형 자동 판정」 ↔ `knowledge-types` 「새 지식을 등록하면 파일 구조로…」 · 「끌어다 놓아…」 · 「파일이 나중에…」(키트 > 스킬 > 지식, 사람이 고른 것이 앞섬). KT-U-01 표가 사용자 결정(지침 파일만 있으면 지식)과 맞다 | ✅ | — |
-| A1-2 | 「지식으로 두기」(GitHub 경로)와 「지식」(놓기 · 내 PC 경로)의 결과가 다르다 | 「파일이 나중에…」: 「지식으로 두기」는 `type_kept`를 남겨 다시 제안하지 않는다. F-KT-08과 design 결정 3(`knowledge`이면 아무것도 하지 않음)에서는 「지식」을 골라도 제안이 뜬다. 내 PC · 채팅 카드에서 「지식」을 고르면 어느 쪽인지 스펙에 없다 | ⚠️ | 내 PC · 채팅의 「지식」이 `knowledge`(제안 있음)라고 스펙에 한 줄로 적는다 |
-| A1-3 | 기존 스킬 경로만 쓴다는 문구와 구성원별 사본이 어긋난다 | `folder-skills` MODIFIED 「등록한 스킬은 실행에서 쓰인다」: 「기존 스킬 경로(등록한 사람의 실행만 읽는 사본 · 회사 설치본)를 그대로 사용」. 그런데 「스킬의 공개 범위 「구성원」」은 구성원마다 실행용 사본을 새로 만든다 | ⚠️ | 「구성원 각자의 실행용 사본(작성자 사본과 같은 자리 규칙)」을 더한다 |
-| A1-4 | 길에 따라 시작 공개 범위가 다르다(놓기는 「비공개」, 첫 내용은 「구성원」) | 「스킬의 공개 범위 「구성원」」 둘째 줄에 까닭이 적혀 있다. 새 항목은 구성원이 등록한 사람뿐이다 | ⚠️ | 화면 표시만 맞춘다 |
-| A2-1 | 실패 · 동시 · 권한 없음 · 이어받기 | KT-I-03 · KT-I-11 · KT-I-13(가 · 사) · KT-I-14 · KT-I-07 · KT-I-17 | ✅ | — |
-| A2-2 | `type_auto` 대기 중에 생기는 일 | 「파일이 나중에…」: 판정을 기다리는 동안 소유자가 손으로 유형을 바꾸거나 휴지통에 넣으면 어떻게 되는지 적혀 있지 않다(앞의 것은 그 뒤 첫 내용 적용이 409 `kit`으로 부딪칠 수 있다) | ⚠️ | 「손으로 바꾸거나 휴지통에 넣으면 `type_auto`를 끝냄(`done`)으로 둔다」를 한 줄 더한다 |
-| A2-3 | 손으로 바꿀 때의 크기 한도(413) | design 결정 4 표와 API 표에는 413이 있다. 스펙 「등록한 뒤에도…」 조건과 KT-I-13에는 없다(첫 내용 경로에만 있다) | ⚠️ | 스펙 조건에 「스킬 등록 한도 안(413)」을 더한다 |
-| A2-4 | 「살펴보기」 줄의 사유 | 「이미 있는 지식…」은 「파일을 다시 읽지 않는다」고 하면서 「바꿀 수 없는 사유를 그 줄에」 보이라고 한다. front matter 사유는 파일을 읽어야 안다 | ⚠️ | 줄에는 DB로 아는 사유만 보이고, front matter 사유는 누를 때 400으로 알린다고 적는다 |
-| A3-1 | 권한은 서버가 확인한다 · 개인정보 | 「등록한 뒤에도…」(서버에서도 확인), `suggest`는 소유자에게만, 「구성원」 실행 권한은 실행마다 DB로 확인한다 | ✅ | — |
-| A3-2 | 사람별 상한이 서버 메모리에 있고, 회사별 상한이 없다 | design 「여러 사용자 · 여러 서버 환경」 「무게와 상한」: 「서버 수 × 2」, Redis 임대와 회사별 상한은 후속 「skill-upload-company-cap」으로 미뤘다(까닭이 적혀 있다) | ⚠️ | tasks 8.4대로 작업 보드에 남긴다 |
-| A3-3 | 구성원 사본의 저장 공간 · 정리, 다국어 · 휴대폰 · 밤 화면 | 결정 14(쓸 때 만들고 빠지면 지움, 10분 정리), F-KT-04 · 05 · 06 · 09 | ✅ | — |
-| A3-4 | 공개 저장소에 실제 이름이 들어간다 | proposal · F-KT-07의 「skill-slide-msaschool」은 실제로 등록된 항목 이름이다 | ⚠️ | 고객이나 사람 이름이 아닌지 확인한다. 아니라면 그대로 둬도 된다 |
-| A4-1 | MODIFIED 원문을 옮긴 것 | `skill-lifecycle` 두 요구(줄 13 · 53만 바뀌고 시나리오 모두 옮김), `folder-github-sync` 받기 요구(첫 문장 · 마지막 줄만 더하고 시나리오 셋 그대로 옮김)를 main과 대조했다 | ✅ | — |
-| A4-2 | 레인 · 저절로 지정하지 않는다는 계약 | main `template-folders` 「시스템은 어떤 폴더도 레인이 읽는다는 이유로 저절로 지정하지 않는다」를 델타가 「등록할 때의 유형 판정으로만」으로 고쳤다. 지정을 없애는 요구도 함께 고쳤다(델타 110 · 112 · 145줄) | ✅ | — |
-| A4-3 | `skill-lifecycle` 「메인이 바뀌면 fork 에 메인을 합치고…」의 계기 | 지금 계기는 「반영」뿐이다. 반영 밖의 main 이동은 `knowledge-types`에만 있고, 아카이브할 때 옮긴다(design 결정 8, tasks 6.2) | ⚠️ | 아카이브할 때 꼭 옮긴다 |
-| A4-4 | 대화에서 넣기의 응답 코드 | 스펙 「스킬 항목의 main이…」은 반영 권한이 없으면 403이라 한다. 지금 코드는 스킬이면 누구에게나 404다(`fileRefs.js:488`). design 결정 6은 「좁힌다」고 하지만, 실제로는 작성자 · 담당자에게 새로 여는 일이 된다 | ⚠️ | 작성자 · 담당자에게 넣기를 새로 여는지, 계속 막는지 design에 적고 코드를 그에 맞춘다 |
-| A4-5 | 시나리오 중복 · 제목에 남는 「템플릿」 | KT-I-04와 KT-I-15(`folder-github-sync`)가 같은 받기 권한을 시험한다. MODIFIED 요구 제목은 델타로 바꿀 수 없다 | ⚠️ | 한쪽이 다른 쪽을 가리키게 한다. 제목 바꾸기를 tasks 6.2에 더한다 |
-| A5-1 | 열린 change `edge-step-condition` | 같은 스펙은 바꾸지 않는다(새 스펙 둘만 있다). 같은 화면 `ProcessMapView.vue` 단계 패널 · `src/components/ontology/*`의 문구는 겹친다 | ⚠️ | 뒤에 들어가는 쪽이 문구를 다시 옮긴다 |
+| A1-1 | proposal과 델타가 같은 말을 함(세 유형 · 판정 순서 키트>스킬>지식 · 한 항목 모델 · 탭 순서 · 낱말 전부) | proposal 「What Changes」 ↔ knowledge-types 「새 지식을 등록하면 파일 구조로…」 · 「지식 · 스킬 · 업무 키트는 한 항목의 유형이다」 | ✅ | — |
+| A1-2 | 「지식으로 두기」 결과가 경로마다 다름. GitHub의 「지식으로 두기」는 다시 제안하지 않음(KT-I-01 다섯째)인데, 놓기 미리 보기에서 「지식」을 고르면 나중에 제안이 다시 나옴(F-KT-08). 내 PC · 채팅 카드의 「지식」은 어느 쪽인지 정하지 않음. 코드는 `settingsFor`가 `via==='github'`일 때만 `type_kept`를 남김 | knowledge-types 「파일이 나중에 들어오는 등록은…」 · 「끌어다 놓아…」, `server/lib/folders/knowledgeType.js:78` | ⚠️ | 「판정과 다른 유형을 사람이 고르면 type_kept」 같은 한 규칙으로 맞추거나, 경로별 차이를 요구에 적는다 |
+| A1-3 | 스킬로 바꿀 때 공개 범위가 「구성원」인 것(지식에서 바꿈)과 「비공개」인 것(처음부터 스킬)이 갈림 | knowledge-types 「스킬의 공개 범위 「구성원」」 둘째 줄 | ✅ | — |
+| A2-1 | 바꾸기 · 되돌리기의 실패 흐름(권한 · 이름 겹침 · 참조 · 붙음 · 열린 작업본 · 동시 요청 · 휴지통)과 시나리오가 있음 | KT-I-13 · KT-I-14 · KT-I-07 · KT-I-03 | ✅ | — |
+| A2-2 | 빈 상태 · 첫 내용 없음 · 자리 없음 · 멈춘 처리 이어받기를 정함 | 「업무 키트」 탭 빈 문구, KT-I-11 · KT-I-03 | ✅ | — |
+| A2-3 | 바꾸기 조건은 열린 작업본 자리(`open_seats`)만 봄. 자리를 잃은 PC가 들고 있는 남은 작업본은 바뀐 뒤 돌려줄 길이 없음(`leftAccess`는 관리형만 받음) | design 결정 4 「작업본이 나가 있을 때」, `server/lib/localAgents/devices.js:160` | ⚠️ | 남은 작업본이 있는 항목도 막을지, 바뀐 뒤 「내 변형으로 돌려받기」를 허용할지 요구에 적는다(확인 못 함) |
+| A3-1 | 권한을 서버가 확인함. 유형 바꾸기는 소유자, 되돌리기는 작성자, 공개 범위는 작성자, main 쓰기는 `canMerge`, 실행 · fork 접근은 실행할 때마다 DB로 확인 | `skills.js assertMainWrite` · `runAccess`, `routes/folders.js`, `sources.js:59`, `devices.js:97` | ✅ | — |
+| A3-2 | 사람별 「올리는 중」 자리가 서버 메모리에 있어 한 사람의 상한이 「서버 수 × 2」까지 늘고, 회사별 상한이 없음. 한계와 후속(Redis 임대 · skill-upload-company-cap)은 적혀 있음 | design 「여러 사용자 · 여러 서버 환경」 무게와 상한, tasks 8.4 | ⚠️ | 위임 판단으로 적혀 있음. 후속 change를 작업 보드에 남겼는지 확인한다 |
+| A3-3 | 무거운 일을 앱 서버에서 함. 가져오기 뒤 적용 · 실행용 사본 만들기(`git archive`), 구성원 사본은 채팅 턴 안에서 스킬 20개까지 만듦 | design 결정 14 「실행이 읽는 사본」, `skills.js memberSkillsNote` | ⚠️ | 가져오기를 작업 파드로 옮길 때 함께 옮긴다는 말은 있음. 턴 안 사본 만들기의 시간 · 크기 상한을 적는다 |
+| A3-4 | 휴대폰 390 · 밤 화면 · 영어 시나리오가 있음 | F-KT-04 · F-KT-05 · F-KT-06 · F-KT-09 | ✅ | — |
+| A4-1 | MODIFIED가 원래 요구를 빠짐없이 옮김(`folder-github-sync` 받기 · `skill-lifecycle` 두 요구 · `folder-skills` 다섯 요구 — 문단 · 시나리오 대조) | `openspec/specs/folder-github-sync/spec.md:63` · `skill-lifecycle/spec.md:6,50` | ✅ | — |
+| A4-2 | `skill-lifecycle` 「메인이 바뀌면 fork 에 메인을 합치고…」의 계기(반영 밖의 main 이동)는 MODIFIED가 아니라 knowledge-types 요구에 두고, 아카이브할 때 옮기기로 함 | design 결정 8, tasks 6.2b | ⚠️ | 위임 판단으로 적혀 있음. 아카이브할 때 빠뜨리지 않는다 |
+| A4-3 | `local-agents` 「다른 사람의 비공개 스킬은 받지 않는다」와 「구성원 스킬은 내 PC 실행에 전달하지 않음」이 서로 맞음 | `openspec/specs/local-agents/spec.md:86` ↔ knowledge-types 「스킬의 공개 범위」 실행 설정 줄 | ✅ | — |
+| A4-4 | `process-map-formal` · `template-folders` MODIFIED의 요구 제목에 「템플릿 폴더」가 남음(제목은 MODIFIED로 못 바꿈). knowledge-types 스펙에 안쪽 이름(`var/t/…` · `TEMPLATE.md`)이 나옴(config rules specs) | process-map-formal 델타 「레인마다 … 템플릿 폴더를 정한다」 · 「레인의 템플릿 폴더를 단계에…」 | ⚠️ | 아카이브할 때 RENAMED나 Purpose 정리에 제목도 넣는다. 안쪽 이름은 「API 필드 · 경로는 그대로」 정도로 추상화한다 |
+| A5-1 | `edge-step-condition`은 새 스펙만 더하고 `process-map-formal`은 MODIFIED하지 않아 스펙은 겹치지 않음. 다만 같은 화면(`ProcessMapView.vue` 단계 패널)의 코드를 둘 다 고침. `folders-to-knowledge`는 병합됨(e2e 결과만 남음) | `openspec/changes/edge-step-condition/design.md:82` | ⚠️ | 나중에 병합하는 쪽이 단계 패널 문구 · 배치를 다시 확인한다 |
 
 ## B. 설계
 | # | 항목 | 근거(파일 · 모듈) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| B1-1 | 유형을 기존 칸 · 장치로 나타낸다 | `kind` 검사 제약, `settings.template`(`templates.js templateSettings`), `pro_skill_visibility.folder_id`, `kind==='skill'`을 보는 `roleOf`(`service.js:91`) · `canMerge`(`skills.js:59`) · `materialize`를 그대로 쓴다. 새 칸 · SQL이 없다 | ✅ | — |
-| B1-2 | 판정 함수를 다시 쓴다 | 서버는 `kit.js:38 matchGlob`, 화면은 `src/folderDrop.js:90 globRe`(먼저 검토), 스킬 이름은 `src/skillFind.js:12 isSkillMd`, 정리 틀은 `pcTools.js:164 startSweeper`를 쓴다 | ✅ | — |
-| B1-3 | 키트 신호 글롭을 두 벌 둔다 | 새 `knowledge-types.json`에 `.claude/agents/*.md` 등을 적는다. 같은 글롭이 이미 `server/lib/folders/kit-places.json:15 · 16 · 21 · 23`에 있다. 데스크톱 사본 계약(CH-U-08)을 까닭으로 적었다 | ⚠️ | 글롭을 다시 쓰지 말고 `kit-places`의 (platform, type) 쌍을 가리키게 하면 하나로 유지된다 |
-| B1-4 | 키트 ↔ 지식을 바꾸는 API가 둘이다 | design API 표의 `POST /folders/:slug/type {to:'kit'}`와 `PATCH {template}`(지금 그대로) | ⚠️ | 둘 다 `templateSettings` 하나를 거치게 하라고 tasks 3.1에 적는다 |
-| B2-1 | 「구성원」 상태를 두 곳에 둔다 | `visibility='private'` + `settings.skill_audience='members'`. 롤링 배포 하위 호환을 까닭으로 적었다(결정 14). `roleOf`는 지금 비공개 스킬에도 구성원 역할을 돌려준다(`service.js:100`) | ⚠️ | 「이 사람이 실행에서 쓸 수 있나」를 한 함수로 모아 실행 · fork · 목록이 함께 쓰게 하라고 tasks 3.3에 적는다 |
-| B2-2 | 내 PC 동기화의 권한 확인을 넓힌다 | `sources.js:53` · `localAgents/devices.js:68 · 91 · 115 · 157`의 `kind !== 'managed'` 네 곳을 결정 6이 짚었다 | ✅ | — |
-| B3-1 | 낱말 규칙(`privateSkillFor`)이 바꾼 스킬까지 잡는다 | `skills.js:214-217`(`/스킬\|skill/i` · `includes`)은 `visibility='private'`이고 작성자인 줄을 모두 본다. 바꾼 스킬도 `private`으로 저장되므로, 코드는 그대로여도 작성자 실행에서 낱말로 고르는 대상이 늘어난다. 새 코드는 넣지 않고 PR #6에 미뤘다(결정 14) | ⚠️ | `skill_audience='members'`인 스킬은 `privateSkillFor`에서 빼고 모델 목록으로만 고르게 한다 |
-| B3-2 | 무거운 일이 앱 서버에서 돈다 | 사본 만들기(`git archive`)와 가져오기 작업이 앱 서버에서 돈다. 작업 파드로 옮길 때 함께 옮긴다고 까닭을 적었다 | ⚠️ | — |
-| B3-3 | design 형식 | classDiagram · sequenceDiagram 넷 · 「배포 방식은 바뀌지 않는다」 · 여러 서버 절 · Risks · 결과가 있다. 다만 결정 5 · 8 · 9 · 11 · 12 · 13에 「고르지 않은 안」이 없고, 결정 번호가 12 → 14 → 13 차례다. 그림에 아직 없는 모듈(「새로」)이 있다 | ⚠️ | 위임 판단(5 · 9 · 12)에 고르지 않은 안을 더한다. 번호를 정리한다. 구현 뒤 그림을 맞춘다(tasks 8.1) |
-| B3-4 | 판정은 구조로만 · 새 환경 변수 없음 | 결정 2(파일 이름 · 위치만 본다), 결정 14(모델이 고르고 `/이름`만 구조로 안다). 쓰는 `PRO_FOLDERS_IMPORT_PARALLEL`은 이미 있는 설정이다 | ✅ | — |
-| B4-1 | 요구와 설계가 맞는가 | ADDED 11개가 결정 1~14와 tasks 2~6, API 표에 이어진다. 409 `attached` · `open_seats`도 양쪽에 있다 | ✅ | — |
-| B4-2 | 설계에만 있는 회복 동작 | `settings.skill_copy='stale'`과 정리 틀이 다시 만드는 일(결정 4)이 스펙 시나리오에 없다 | ⚠️ | KT-I-03에 「사본 만들기가 실패하면 다음 정리 때 만든다」를 더한다 |
+| B1-1 | 새 저장 구조 없이 기존 칸(`kind` · `settings.template` · `pro_skill_visibility`)과 기존 장치(`matchGlob` · `isSkillMd` · `frontOf` · `materialize` · `canMerge` · `startSweeper` 틀 · `takeSlot`)를 다시 씀 | design 결정 1 · 9, `knowledgeType.js:22-28` | ✅ | — |
+| B1-2 | 화면에 `isSkillMd`가 두 벌 있음. 똑같은 함수가 이미 `src/skillFind.js:12`에 있는데 `src/knowledgeType.js:36`에 새로 만듦 | `src/skillFind.js:12` · `src/knowledgeType.js:36` | ❌ | `src/knowledgeType.js`가 `skillFind.js`의 것을 가져다 쓴다 |
+| B1-3 | 화면의 `matchGlob` · `typeOf`가 서버와 같은 코드를 옮긴 사본임. design은 「`globRe` 확장을 먼저 검토」라고 했지만 검토 결과가 없음. 같은 결과는 KT-U-02 시험이 지킴 | design 결정 2, `src/knowledgeType.js:22,46` ↔ `server/lib/folders/knowledgeType.js:45` | ⚠️ | `globRe`를 왜 못 쓰는지 결과에 한 줄 적는다. 서버 시험이 이미 `src/knowledgeType.js`를 가져오므로 서버도 같은 파일을 쓸 수 있는지 검토한다 |
+| B2-1 | 「스킬인가」 판정을 `kind='skill'` 하나로 둬서 두 번째 판정이 없음. 공개 범위는 옛 서버가 넓게 읽지 않도록 `private` + `skill_audience`로 나타냄 | design 결정 1 · 14, `skills.js audienceOf` | ✅ | — |
+| B2-2 | main 쓰기 경로를 한 곳에서 확인함(올리기 · 지우기 · 되살리기 · 편집기 저장 · 받기 · 내 PC push). 작업본 토큰(`seatAccess` · `leftAccess`)은 관리형만 받아 design대로임 | `service.js:403,740` · `trash.js:613,773` · `gitImport.js:662` · `devices.js:92-97` | ✅ | — |
+| B3-1 | 새 환경 변수 `PRO_TYPE_STALE_MS`(기본 10분)를 코드가 읽는데 `server/.env.example` · `install/.env.example`에 없음. design 「배포」는 「환경 설정이 없다」고 적음 | `server/lib/folders/knowledgeType.js:35` | ❌ | 기본값과 함께 `.env.example` · 설치 문서에 적고, design 배포 절을 고친다(시험 전용이면 그렇게 적는다) |
+| B3-2 | 사람 말을 낱말로 읽지 않음. 구성원 스킬은 모델이 이름 · 설명으로 고르고, `/<이름>`은 구조로 앎. 다만 작성자 본인의 실행은 여전히 `privateSkillFor`의 `/스킬|skill/i` + 이름 includes에 기댐(KT-I-12 「정하윤의 실행이 이 스킬을 쓰고」도 이 길) | `skills.js:296` · `skills.js:390`, design 결정 14 | ⚠️ | 위임 판단(PR #6이 바꿈)으로 적혀 있음. PR #6 병합 전에는 지식에서 바꾼 스킬도 낱말 읽기 경로를 탄다는 점을 Risks에 적는다 |
+| B3-3 | design 형식은 갖춤(classDiagram · sequenceDiagram 4개 · 「배포 방식은 바뀌지 않는다」 · 여러 사용자 · 여러 서버 절 · 고르지 않은 안). 결정 번호가 14 다음에 13으로 거꾸로 놓임 | design 「Decisions」 · 「그림」 | ⚠️ | 결정 13 · 14의 차례를 바로잡는다 |
+| B4-1 | 요구마다 설계 결정이 있음(판정 2 · 3, 바꾸기 4 · 5, main 쓰기 6, 하위 스킬 7, 제안 12, 공개 범위 14, 낱말 10, 탭 13) | design 결정 1~14 ↔ knowledge-types 11 요구 | ✅ | — |
+| B4-2 | 설계 API 표는 「대화에서 넣기」를 `canMerge`가 아니면 403이라고 하는데, 스펙은 「스킬 항목은 넣는 대상이 아니다(누구에게나 400)」 | design 「API」 표 마지막에서 셋째 줄 ↔ knowledge-types 「스킬 항목의 main이 반영 밖의 경로로…」 | ⚠️ | design 표를 스펙(400)에 맞춘다 |
 
 ## 고칠 것
-없음
+1. 새 환경 변수 `PRO_TYPE_STALE_MS`(기본 10분)를 `server/.env.example` · `install/.env.example`(설치 문서)에 적고, design 「배포」의 「환경 설정이 없다」를 고친다 — `server/lib/folders/knowledgeType.js:35`.
+2. 화면의 `isSkillMd`가 두 벌이다. `src/knowledgeType.js`가 `src/skillFind.js`의 `isSkillMd`를 가져다 쓰게 한다.
 
 ## 사람에게 물을 것
 없음
 
-판정: 통과
+판정: 고칠 것 2 · 물을 것 0
 
-<!-- spec-check · 2026-12-10 20:36 · 단계 all · 모델 opus · 181초 · docs=5535843498d72074 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
+<!-- spec-check · 2026-12-12 17:52 · 단계 all · 모델 opus · 211초 · docs=58dfae1de4d327c8 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
