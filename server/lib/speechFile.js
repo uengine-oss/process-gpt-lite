@@ -29,6 +29,7 @@ import * as P from './privateStore.js'
 import { mainLangOf, normMain, langName } from './mainLang.js'
 import * as T from './meetings/transcribe.js'
 import * as TD from './tempDirs.js'
+import { slots } from './slots.js'
 
 // what one request to /audio/transcriptions may carry, and the formats it takes
 export const API_BYTES = 25 * 1024 * 1024
@@ -54,6 +55,9 @@ export const limits = () => ({
 const fail = (code, message, extra = {}) => Object.assign(new Error(message), { code, status: 400, expose: true, ...extra })
 const mb = (n) => Math.round((n / 1024 / 1024) * 10) / 10
 const clock = (s) => { const t = Math.max(0, Math.round(s)); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}` }
+// a refusal of the key itself: 401 · 403 from every model tried (the first one's code too, when a second was asked) — a timeout or a 5xx is not
+const REFUSED = new Set(['http-401', 'http-403'])
+export const keyRefused = (code, first) => REFUSED.has(code) && (!first || REFUSED.has(first))
 const NO_MODEL = () => L('샌드박스에 음성 인식 모델을 설치하거나 내려받아 대신하지 말고, 사람에게 이 사정을 그대로 알리세요.', 'Do not install or download a speech model in the sandbox instead — tell the person exactly this.')
 
 // ---------- ffmpeg on this machine (PRO_FFMPEG: its path, or 0 for none) ----------
@@ -301,6 +305,13 @@ export async function transcribeFile(user, src, { language = '', deps = {}, dead
     console.log(`[speech] ${fmt.ext} ${mb(src.buf.length)} MB · ${parts.length} part(s) · ${done.length} done · ${cut ? 'split' : 'as is'} · ${spoken} · ${Date.now() - t0} ms`)
     if (!done.length) {
       const why = failed[0]?.error || 'failed'
+      // the transcription service refused this server's key (401 · 403 — every model tried): a setup to fix, not a moment to wait. 2026-12-12
+      // production: 「잠시 뒤 다시 해 보고」 had the agent call twice more; the server's own self-test (/api/config transcribe) said http-401 too.
+      if (keyRefused(why, failed[0]?.first)) {
+        throw fail('key_refused', L(`받아쓰기 서비스가 이 서버의 키를 받지 않았어요(${why}). 다시 불러도 같아요 — 사람에게 「관리자가 받아쓰기 설정(받아쓰기 모델의 키 · 서비스 키가 쓸 수 있는 모델)을 고쳐야 한다」고 전하고, 녹음 없이 할 수 있는 일은 계속하세요. ${NO_MODEL()}`,
+          `The transcription service refused this server's key (${why}). Calling again gives the same — tell the person an administrator has to fix the transcription setup (the transcription model's key, the models the service key may use), and go on with what can be done without the recording. ${NO_MODEL()}`),
+        { status: 502, reason: why, retry: false, ...(failed[0]?.first ? { first: failed[0].first } : {}) })
+      }
       throw fail(why === 'time' ? 'timeout' : 'failed', why === 'time'
         ? L(`${Math.round(lim.callMs / 1000)}초 안에 받아쓰지 못했어요. 녹음을 더 짧게 나눠 다시 해 보세요. ${NO_MODEL()}`, `It could not be transcribed within ${Math.round(lim.callMs / 1000)} s. Split the recording into shorter parts and try again. ${NO_MODEL()}`)
         : L(`받아쓰기 서비스가 이 녹음을 받아쓰지 못했어요(${why}). 잠시 뒤 다시 해 보고, 계속 안 되면 관리자에게 받아쓰기 설정(모델 · 키)을 확인해 달라고 하세요. ${NO_MODEL()}`,
@@ -340,26 +351,17 @@ export function mustBeSetUp(deps = {}) {
   throw fail('not_configured', L(`이 서버에는 받아쓰기(음성 → 글)가 설정되어 있지 않아요. 관리자에게 받아쓰기 설정을 요청해 주세요. ${NO_MODEL()}`,
     `Speech-to-text is not set up on this server. Ask an administrator to set up transcription. ${NO_MODEL()}`), { status: 503 })
 }
-// Calls in flight, this server's and each person's: past the limits a call is answered 「busy」 at once (several Lite pods: per pod)
-const flying = { all: 0, by: new Map() }
-export const inFlight = () => ({ all: flying.all, people: flying.by.size })
+// Calls in flight, this server's and each person's: past the limits a call is answered 「busy」 at once (several Lite pods: per pod — lib/slots.js)
+const flying = slots()
+export const inFlight = () => flying.stats()
 function takeSlot(userId, lim) {
-  const mine = flying.by.get(userId) || 0
-  if (mine >= lim.perUser || flying.all >= lim.atOnce) {
-    throw fail('busy', mine >= lim.perUser
-      ? L(`이 사람의 받아쓰기가 이미 ${mine}개 진행 중이에요. 그것이 끝난 뒤 다시 해 보세요.`, `${mine} transcriptions of this person are already running. Try again once they are done.`)
+  const got = flying.take(userId, { perUser: lim.perUser, atOnce: lim.atOnce })
+  if (got.refused) {
+    throw fail('busy', got.refused === 'person'
+      ? L(`이 사람의 받아쓰기가 이미 ${got.mine}개 진행 중이에요. 그것이 끝난 뒤 다시 해 보세요.`, `${got.mine} transcriptions of this person are already running. Try again once they are done.`)
       : L('지금 서버에서 받아쓰는 녹음이 많아 바로 시작하지 못했어요. 잠시(30초쯤) 뒤 다시 해 보세요.', 'The server is transcribing many recordings right now. Try again in a moment (about 30 seconds).'), { status: 429, retry_after_s: 30 })
   }
-  flying.all++
-  flying.by.set(userId, mine + 1)
-  let done = false
-  return () => {
-    if (done) return
-    done = true
-    flying.all--
-    const n = (flying.by.get(userId) || 1) - 1
-    if (n > 0) flying.by.set(userId, n); else flying.by.delete(userId)
-  }
+  return got.release
 }
 // The tool (mcp/models.js transcribe_audio): {file} — or readFolder({max, tooLarge}), the caller reading a folder's file as the person
 // (→ {buf, name}) — → the words. The call's time starts here (reading counts), and so does its place in line.

@@ -5282,3 +5282,67 @@ cd server && NODE_PATH=<word-extractor> node eval/shortAnswers/live.mjs <env 파
 | 짧은 일 여러 말(번역 · 표로 · 다듬기)도 모두 에이전트 | 사용자 결정 | RWA-I-02 · F-RWA-02 | 통합 · feature | ✅ |
 | 인사 · 감사 · 보이는 사실 물음은 지금처럼 바로 답(라우터 답 한 줄 · 에이전트 없음) | 180절 회귀 | RWA-I-04 · F-RSA-01~05 · F-RWA-02 | 통합 · feature | ✅ |
 | 실제 라우터 · 판정 모델이 짧은 일을 넘기는 정도(잘못 답함 · 바로 답함 · 라우터 혼자의 수 · 시간) | — | `eval/shortAnswers/live.mjs` | 실제 모델 | 오케스트레이터 |
+
+### 184. 글도 여러 개 고르기 — AI 답 · 내 글을 파일과 섞어 골라, 대화 차례대로 「고른 맥락」 하나로 새 프로젝트 · 프로젝트로 보내기 · 팀원에게 공유, 내려받기는 파일만 · 고른 것으로 만든 프로젝트는 그 방의 첫 말로 이름 짓기 · 프로젝트 이름 바꾸기 (스펙 `file-multi-select` 추가 2 · 수정 8, `chat-to-project` 추가 1 · 수정 1, `answer-share` 수정 1, `project-room` 추가 1, `project-thread-delete` 수정 1, 변경 `openspec/changes/multi-select-messages`(ADR `design.md`))
+
+근거: 2026-12-12 대시보드(PO) — 「멀티셀렉트에는 파일이외에 생성된 글, 내가 쓴글 모두가 대상이 된다. 그걸 통으로 컨텍스트로 넘겨서 프로젝트를 만들거나 전달할 수 있는 것이다」. 같은 날 병합한 178절(파일 여러 개 고르기)의 재작업이다. 답 메뉴 · 내 글의 새 메뉴에 「여러 개 고르기」, PC 는 말풍선 모서리의 체크 칸 · Shift 범위(대화 차례). 고른 글은 대화 차례대로 Markdown 문서 하나(「고른 맥락」 — 누가 썼는지 · 쓴 그대로)로, 파일은 지금처럼 사본으로. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB · 로컬 저장소 · 메신저, 모델 · 에이전트 없음 — 카드 이름은 내 첫 글).
+
+```bash
+cd server && NODE_PATH=<word-extractor> node --test --test-concurrency=1 test/pickedWords.test.js    # MSM-U-01~02 · MSM-I-01~04 (개발 DB · 로컬 저장소)
+cd e2e && ~/.claude/tools/lite/reclock.sh run msm -- env NODE_PATH=<word-extractor> RT_WORKERS=1 npx playwright test --project=feature tests/feature/multi-select-messages.spec.js   # F-MSM-01~09 (자체 스택 9020~ · 5420~ · 모델 대역 9070~, 회사 multi-select-messages)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 답을 길게 누르면 답 메뉴 그대로 + 「프로젝트로 시작」 다음 「여러 개 고르기」, 내 글을 길게 누르면 「메시지 · 내가 쓴 글」 메뉴(여러 개 고르기 · 글 선택 · 글 복사), 휴대폰 390 | 요청 · 위임 판단 | F-MSM-01 | feature | ✅ |
+| 고르는 중: 말풍선 모서리의 체크 · 테두리 · `aria-pressed` · 누르면 더하기 · 빼기(글과 파일 섞어), 다시 길게 누르면 「고른 글 · 파일 N개」 · 「글 N개 · 파일 M개」 묶음 메뉴 | 요청 | F-MSM-01 | feature | ✅ |
+| PC: 포인터를 올리면 모서리 동그라미 · 글 속 링크는 열리지 않고 빠짐 · Shift 범위는 화면의 대화 차례(글 · 파일) · Shift 가 글을 선택하지 않음 · Enter · 고르는 중 「⋯」는 묶음 메뉴 · Esc | 스펙 | F-MSM-02 | feature | ✅ |
+| 「새 프로젝트로」 → 카드(가져갈 글 · 가져갈 파일 · 카드의 글 「고른 글과 파일로 …」 · 이름은 내 첫 글) → 만들기 → 방에 「고른 맥락 · ….md」(대화 차례 · 누가 · 쓴 그대로) + 사본, 원칙에 출처 고정, 밤 테마 | 요청 | F-MSM-03 · MSM-I-02 · 03 | feature · 통합 | ✅ |
+| 이어받은 만들기는 문서 · 사본을 겹쳐 넣지 않음 · 먼저 누른 쪽 `taken` · 카드 뒤 지워진 글은 `gone` | 스펙 | MSM-I-03 | 통합 | ✅ |
+| 「프로젝트로 보내기」 — 「고른 글 2개 · 파일 1개」 · 확인(정하윤) · 칩 「채팅에서 글 2개 · 파일 1개를 가져왔어요」 · 문서 → 사본 · 정하윤도 읽음 · 다시 보내면 「이미 있어요」 · 글만이면 자리 없이 · 남의 글 id 404 | 요청 · 검증 B4-2 | F-MSM-04 · MSM-I-04 | feature · 통합 | ✅ |
+| 띠(사례 JSON mixes): 글 · 파일 / 글만 / 비공개 글만 / 파일만 — 동작마다 켜짐 · 꺼짐 · 까닭, 띠 이름, 360 · 390 밤 · 1280 배치, 하나 남은 글의 「⋯」는 그 글의 메뉴 | 스펙 | F-MSM-05 · MSM-U-01 | feature · 단위 | ✅ |
+| 「팀원에게 공유」 — 공유 창의 글 · 파일 이름과 안내 → 정하윤의 「나에게 온 것」에 글 묶음(답 꼴 · bundle, 「파일은 이 메시지 다음에 따로 보내요」) + 메모 붙은 파일 공유, 알림 「…님이 고른 글 「…」를 공유했어요」 | 요청 · 검증 A2-2 | F-MSM-06 · MSM-U-02 | feature · 단위 | ✅ |
+| 내려받기는 파일만(「내려받았어요 · 글은 빼고 파일만 받아요」), 글만 고르면 꺼짐 「글은 내려받지 않아요 · 파일만 받아요」 | 위임 판단 | F-MSM-07 | feature | ✅ |
+| 읽기 권한: 내 방 · 참여한 프로젝트 방의 글만, 남의 방 · 남의 비공개 글은 세지도 이름을 말하지도 않음, 내 비공개 글은 남에게 가지 않음 | 헌법(서버 권한) | MSM-I-01 · 02 · 04 | 통합 | ✅ |
+| 문서의 차례(시각 — 날이 달라도) · 쓴 사람(함께하는 프로젝트 · 방 주인 · AI) · 작업 공간 경로는 이름으로 · 공유 글 12,000자 자르기 | 스펙 | MSM-U-02 | 단위 | ✅ |
+| (PO 피드백 12-12) 고른 것으로 만든 프로젝트(카드 이름 그대로)는 그 방의 첫 말로 이름을 다시 짓는다 — 인사는 두고, 의도를 말하면 그 이름(목록 · 방 · 작업본), 세 번까지, 주인이 바꾼 이름 · 카드에 적은 이름은 덮지 않음, 두 말 · 두 서버에서 한 번만 | PO 피드백 | F-MSM-08 · MSM-I-05 | feature(모델 대역) · 통합 | ✅ |
+| (PO 피드백 12-12) 프로젝트 이름 바꾸기 — 「산출물 · 원칙」 상자의 「이름 바꾸기」, PC 목록 오른쪽 클릭 · 휴대폰 길게 누르기(밤)의 「이름 바꾸기」(「삭제」 앞), 취소 · 빈 이름, 함께하는 사람에게는 없음 · 403 `not_owner`, 남 · 채팅 404, 한 줄 · 40자 | PO 피드백 · 헌법(서버 권한) | F-MSM-09 · MSM-I-06 · MSM-U-03 | feature · 통합 · 단위 | ✅ |
+| 실제 안드로이드 · iOS 기기의 길게 누르기, 실제 모델이 쓴 카드 글 · 실제 모델이 첫 말의 의도를 읽는 정확도 · 첫 턴에 에이전트가 「고른 맥락」을 읽는지, 여러 서버에서 동시에 같은 묶음 | — | — | — | ✗ |
+
+사례 JSON `server/test/multi-select-messages-cases.json` — 메시지 꼴마다 고를 수 있는지(화면 `isWords` 와 서버 `isWordsRow` 가 같은 답)와 동작, 섞은 묶음의 띠를 단위 MSM-U-01 과 F-MSM-05 가 그대로 돈다. 모델 판단은 하나 더했다 — 그 방의 첫 말이 프로젝트의 의도를 드러내는지 읽고 이름 짓기(스킬 `chat-to-project` 의 `title-from-words`). 시험은 모델 대역으로 흐름만 보고, 실제 모델의 정확도는 재지 않았다(카드 글은 기존 chat-to-project 초안이 고른 글을 읽음).
+
+### 185. 그림으로 된 PDF 는 쪽을 그림으로 읽고(Lite 도구 · 에이전트), 받아쓰기 키 거절은 다시 부르지 않는다 — Claude Code 와 견주어 모자란 도구 · 스킬 (스펙 `chat-file-read` 「그림으로 된 PDF 는 쪽을 그림으로 읽어 쪽마다 글로 돌려준다」 추가 · 「이 대화방에 올라온 파일은 …」 수정, `folder-find-open` 「문서 본문을 읽는다」 수정, `speech-to-text` 「받아쓰기 서비스가 서버의 키를 받지 않으면 다시 부르지 말라고 알린다」 추가, `agent-page-view`(새 capability) 「에이전트는 작업 공간의 PDF 쪽과 그림 파일을 그림으로 직접 본다」, 변경 `openspec/changes/agent-ocr-transcribe`(ADR `design.md`, 비교 `research/compare.md`) — 고치는 change `litellm-models-tool-server` §112)
+
+근거: 2026-12-12 운영(휴대폰) — 「여기서 언급된 AI 광고 자판기 시스템을 설계해 봐」가 계획 1단계에서 멈춤. 슬라이드 PDF 13쪽이 모두 그림이라 샌드박스 OCR(한국어 데이터 없음)이 깨졌고 「그림을 직접 보는 것도 이 환경에서는 안 돼요」, 오디오 오버뷰 m4a 는 http-401 로 두 번 실패. 사용자 「claude code 로는 잘 됐었는데 … 어떤 툴, 스킬이 부족한지 … 가능한 스킬로 해결」. 비교 결과: deepagents 의 `read_file`은 PDF 를 `file` 블록으로 만들고 위생 미들웨어가 「텍스트로 읽을 수 없는 내용」으로 바꿈(쪽을 볼 길 없음), Lite 읽기 도구는 「글을 찾지 못했어요」, 받아쓰기 401 은 운영 LiteLLM 의 받아쓰기 모델 설정(서버 자체 시험도 401). 에이전트 쪽(view_pages · read_file · 스킬 `media-reading`)은 process-gpt-deepagents PR `feat/agent-see-pdf-pages` 의 `tests/test_page_view.py` 가 맡는다. 실제 모델은 부르지 않는다(가짜 모델 · 가짜 받아쓰기 서비스). 사람 · 회사는 지어낸 것(윤가람 · 가나정밀). 운영 SQL `server/sql/086_pdf_page_jobs.sql`(일거리 줄 — 개발 DB 에 있어야 AOT-I-05~11 · PJ-G-01 · F-AOT 가 돈다).
+
+```bash
+cd server && node --test test/pdfPages.test.js                                                       # PP-U-01~07 (pdftoppm 이 없으면 PP-U-06 건너뜀, PP-U-07 은 lib/slots.js)
+cd server && NODE_PATH=<…> node --test test/chatFileRead.test.js                                       # CR-U-01~10 (CR-U-09 · 10 이 이 절)
+cd server && NODE_PATH=<…> node --test test/speechFile.test.js                                         # TA-U-01~21 (TA-U-21 이 이 절)
+cd server && NODE_PATH=<…> node --test --test-concurrency=1 test/agentOcrTranscribe.integration.test.js  # AOT-I-01~11 (poppler · 로컬 저장소 · 개발 DB 에 sql/086, 가짜 LiteLLM, 작업 파드 프로세스 하나 띄움)
+cd server && node --test test/pdfPageJobs.gateway.test.js                                           # PJ-G-01 (게이트웨이 모드 · 회사 둘에 속한 사람 — 개발 DB)
+cd e2e && ~/.claude/tools/lite/reclock.sh run aot -- env NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tests/feature/agent-ocr-transcribe.spec.js   # F-AOT-01 · 02 (자체 스택 8894 · 5294, 가짜 모델 59994 · 에이전트 59995 · 받아쓰기 59996)
+cd <process-gpt-deepagents> && .venv/bin/python -m pytest tests/test_page_view.py                     # deepagents 24개(가짜 모델로 한 턴 포함)
+# 실제 모델 평가(손으로 — 키 필요): cd server && AOT_EVAL_ENV=<.env> node eval/pdfPages/measure.mjs --n 3
+#                                   cd <process-gpt-deepagents> && LLM_PROXY_URL=… LLM_PROXY_API_KEY=… LLM_MODEL=claude-opus-5-5 .venv/bin/python tests/live/eval_view_pages.py
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 글이 쪽당 10글자 미만인 PDF 만 그림 PDF — 글 있는 PDF 는 그대로 글, 모델을 부르지 않음 | 운영 기록 | PP-U-01 · CR-U-09 · AOT-I-02 | 단위 · 통합 | ✅ |
+| `chat_file_read`: 그림 PDF 의 쪽을 pdftoppm 으로 JPEG(긴 변 1568) → 회사 모델에 [n쪽] 머리와 4쪽씩 → 쪽 순서대로 옮긴 글(`read_by: model` · `read_pages`), 「글을 찾지 못했어요」가 아님 | 운영 기록 · 비교 | CR-U-09 · AOT-I-01 · PP-U-06 · F-AOT-01 | 단위 · 통합 · feature | ✅ |
+| 쪽 고르기 `pages`(「3」 · 「1-5」 · 「2,4,7-9」 · 「11-」), 비우면 20쪽 · 나머지 `more`, 없는 쪽 · 잘못된 값은 `bad_pages` | 설계 | PP-U-02 · 03 · AOT-I-03 · CR-U-09 | 단위 · 통합 | ✅ |
+| 모델이 답하지 않은 묶음 · 200초 안에 시작 못 한 묶음은 `missing_pages`, 하나도 못 읽거나 쪽을 못 그리면 옛 답(`no_text`) — 지어내지 않음 | 설계 | PP-U-04 · 05 · CR-U-09 · 10 | 단위 | ✅ |
+| `folder_read`(지식)도 같은 쪽 글 · `bad_pages` | 설계 | CR-U-10 | 단위 | ✅ |
+| 쪽 읽기는 작업 파드의 일거리(사용자 결정 12-12): 앱이 `pro_pdf_page_jobs`에 넣고 기다림 → 작업 파드가 집어(임대 · 표지) 읽고 결과 · 사본 지움, 따로 도는 작업 파드 프로세스(`workers/pdfPages.js`)도 같고 SIGTERM 에 일을 마치고 끝남 | 사용자 결정 · 헌법 | AOT-I-05 · 09 | 통합 | ✅ |
+| 같은 읽기는 한 일거리 · 남은 결과(모델을 다시 부르지 않음), 작업 파드가 없으면 `pending`(다시 부르면) → 돌아오면 그 결과 | 설계 | AOT-I-05 · 06 · CR-U-09 · 10 | 통합 · 단위 | ✅ |
+| 줄과 상한: 한 사람 2개 · 줄 전체는 넣을 때 바로 `busy`(429 · 30초), 회사 상한은 집을 때(줄에서 기다림), 파드 하나는 지킴이(`lib/slots.js`) | 헌법(여러 사용자) | AOT-I-07 · 08 · PP-U-07 | 통합 · 단위 | ✅ |
+| 사라진 작업 파드: 임대가 끝난 일은 한 번 더, 두 번이면 `lease` 실패 · 사본 지움 | 헌법(여러 대) | AOT-I-08 | 통합 | ✅ |
+| 작업 파드는 일거리의 회사 문맥에서 읽는다(여러 회사에 속한 사람도 — 게이트웨이 모드) | 헌법(여러 회사) · spec-check | PJ-G-01 | 통합 | ✅ |
+| 아무도 집지 않은 일거리(30분)는 넣는 쪽의 정리가 `no-worker`로 끝냄 — 작업 파드가 없어도 줄이 영원히 차지 않음, 한 쪽도 못 읽은 읽기는 `unread` 실패(다시 쓰지 않음) | spec-check 12-12 | AOT-I-10 · 11 | 통합 | ✅ |
+| 운영 작업 파드(KEDA ScaledObject · Deployment) | 운영 설정 | `k8s/process-gpt-lite-pdf-worker.yaml`(초안 PR) | deploy | ✗(운영 반영 뒤) |
+| 받아쓰기: 두 모델 모두 401 · 403 → `key_refused` · `retry: false` · 「다시 불러도 같아요 — 관리자가 …」, 모델마다 한 번씩, 주소 · 키 없음 / 한쪽만 401 이면 `failed` 그대로 | 운영 기록 | TA-U-21 · AOT-I-04 | 단위 · 통합 | ✅ |
+| 화면: 그림 PDF 와 녹음을 붙여 설계를 맡기면 쪽 글로 답하고, 받아쓰기는 한 번만 불러 「관리자가 받아쓰기 설정(키)을 고쳐야 해요」 — PC 밝은 · 휴대폰 390 밤 | 운영 기록 | F-AOT-01 · 02 | feature | ✅ |
+| 에이전트(deepagents): `read_file` · `view_pages`로 연 PDF · 그림이 도구 결과 뒤 사용자 메시지의 그림으로(OpenAI 호환 `image_url` user), 함께 부른 도구 뒤로, 모델 요청엔 최근 20쪽, 없는 파일 · 암호 · 손상 · 다른 형식은 도구 오류, 위생 안내가 view_pages 를 가리킴, 스킬 `media-reading` | 비교 | deepagents `test_page_view.py` | 단위 · 통합(가짜 모델) | ✅ |
+| 실제 모델이 쪽 그림을 읽는지(Lite 회사 모델 · 에이전트 모델) | — | AOT-EV-01(`eval/pdfPages`) · `tests/live/eval_view_pages.py` | 평가 | ✗(돌리지 않음) |
+| 운영 받아쓰기 복구(LiteLLM 받아쓰기 모델의 키 · 서비스 키 허용 목록) | 운영 설정 | `/lite/api/config transcribe.ok` · D-STT | deploy | ✗(운영 반영 뒤) |

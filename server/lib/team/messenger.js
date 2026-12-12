@@ -318,7 +318,7 @@ export function view(viewerId, row, byEmail = {}) {
     // a request the AI sent for someone (lib/askTeammate.js): the form only for the one asked, while it is open
     ...(g.kind === 'askteam' && g.ask && !agent ? { ask: askView(viewerId, g.ask) } : {}),
     // an AI answer someone shared from their chat (lib/answerShare.js): its title and words, for everyone in the room
-    ...(g.kind === 'answer' && g.answer && !agent ? { answer: { title: String(g.answer.title || ''), text: String(g.answer.text || ''), kind: g.answer.kind === 'doc' ? 'doc' : 'text', ...(g.answer.truncated ? { truncated: true } : {}) } } : {}),
+    ...(g.kind === 'answer' && g.answer && !agent ? { answer: { title: String(g.answer.title || ''), text: String(g.answer.text || ''), kind: g.answer.kind === 'doc' ? 'doc' : 'text', ...(g.answer.truncated ? { truncated: true } : {}), ...(g.answer.bundle ? { bundle: true } : {}) } } : {}),
   }
 }
 // each viewer's copy of a row: their view, with the state of its file mentions
@@ -405,7 +405,7 @@ export async function post(me, roomId, { kind = 'text', body = '', context = nul
     || (kind === 'answer' && answer?.title ? `💬 ${String(answer.title).slice(0, 120)}` : '')
   const pgptPart = kind === 'text' && !artifacts.length && !context && !refs?.length && !ai ? undefined
     : { kind, artifacts, context, ...(refs?.length ? { refs } : {}), ...(ai ? { ai: true } : {}), ...(auto ? { auto: { by: String(auto.by || ''), label: String(auto.label || '').slice(0, 200) } } : {}), ...(ask && kind === 'askteam' ? { ask } : {}),
-      ...(answer && kind === 'answer' ? { answer: { title: String(answer.title || '').slice(0, 120), text: String(answer.text || '').slice(0, 12000), kind: answer.kind === 'doc' ? 'doc' : 'text', note: !!String(body || '').trim(), ...(answer.truncated ? { truncated: true } : {}) } } : {}), ...(agent || {}) }
+      ...(answer && kind === 'answer' ? { answer: { title: String(answer.title || '').slice(0, 120), text: String(answer.text || '').slice(0, 12000), kind: answer.kind === 'doc' ? 'doc' : 'text', note: !!String(body || '').trim(), ...(answer.truncated ? { truncated: true } : {}), ...(answer.bundle ? { bundle: true } : {}) } } : {}), ...(agent || {}) }
   const named = (mentions || []).map(String).filter((id) => members.some((x) => x.id === id && x.id !== me.id))
   const msg = { uuid, clientUuid: uuid, role: 'user', content, timeStamp: iso(), email: me.email, name: me.name, userName: me.name, userId: me.id,
     // (Process GPT's own name: its resolveMentions matches typed mentions against it)
@@ -452,6 +452,9 @@ async function notifyMembers(me, t, row, kind, files, context, recipients, { att
       ? (en ? `${me.name} linked ${files[0] || 'a file'}${files.length > 1 ? ` and ${files.length - 1} more` : ''}` : `${me.name}님이 ${files[0] || '파일'}${files.length > 1 ? ` 외 ${files.length - 1}개` : ''}를 링크로 멘션했어요`)
       : kind === 'askteam'
       ? (en ? `${me.name} asked you something (AI asking for them)` : `${me.name}님이 물어봤어요 · AI 가 대신 묻는 중`)
+      : kind === 'answer' && row.messages?.pgpt?.answer?.bundle
+      // (the words picked in a chat — AI answers and people's words, change multi-select-messages: not 「AI 답」)
+      ? (en ? `${me.name} shared the picked messages "${files[0] || ''}"` : `${me.name}님이 고른 글 「${files[0] || ''}」${josa(`${files[0] || ''}」`, '을', '를')} 공유했어요`)
       : kind === 'answer'
       ? (en ? `${me.name} shared an AI answer "${files[0] || ''}"` : `${me.name}님이 AI 답 「${files[0] || ''}」${josa(`${files[0] || ''}」`, '을', '를')} 공유했어요`)
       : kind === 'share'
