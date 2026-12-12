@@ -334,7 +334,9 @@ test('F-TF-04 「원본에 반영 요청」 — 템플릿 파일만 · 결과물
   await a.context().close()
 })
 
-test('F-TF-05 「새 프로젝트」에서 같은 템플릿 — 고친 main 에서 시작, 앞 프로젝트는 보이지 않음', async ({ browser }) => {
+// (openspec/changes/project-start-pick-types — 사용자 12-13: 새 프로젝트에서 고른 업무 키트는 읽는 원본이다. 프로젝트는 자기 프로젝트 지식에서
+// 일하고(결과물은 거기에만), 키트는 그 지식의 참조 자리 — 「이 키트로 일 시작」의 작업 공간은 F-TF-02 그대로)
+test('F-TF-05 「새 프로젝트」에서 같은 업무 키트를 고르면 — 프로젝트 지식이 키트의 고친 main 을 참조 자리로 읽고, 앞 프로젝트는 보이지 않음', async ({ browser }) => {
   const p = await open(browser, C, DESK)
   await p.goto('/projects')
   await p.locator('[data-testid="project-folder-pick"]').click()
@@ -346,11 +348,17 @@ test('F-TF-05 「새 프로젝트」에서 같은 템플릿 — 고친 main 에�
   await box(p).fill('다라테크 4분기 제안 준비')
   await box(p).press('Enter')
   await expect(p).toHaveURL(/\/projects\/[0-9a-f-]{36}$/, { timeout: 30000 })
-  await expect(p.locator('[data-test="project-workspace-bar"]')).toBeVisible({ timeout: 30000 })
+  const bar = p.locator('[data-test="project-source-bar"]')
+  await expect(bar).toContainText('제안서 템플릿', { timeout: 30000 })
+  await expect(bar.locator('[data-test="project-source-type"]')).toHaveText('업무 키트')
+  await expect(p.locator('[data-test="project-workspace-bar"]')).toHaveCount(0)
   const id = p.url().split('/').pop()
-  const ws = (await call(C, 'GET', `/threads/${id}/folder`)).body.folder.variation
-  expect(await raw(C, TPL.slug, '제안서 양식.md', ws.id)).toContain(NEW)
-  expect((await call(C, 'GET', `/folders/${TPL.slug}/tree?ref=${ws.id}`)).body.some((f) => f.path.startsWith('산출물/'))).toBe(false)
+  const pf = (await call(C, 'GET', `/threads/${id}/folder`)).body.folder
+  expect(pf.own).toBe(true)
+  expect(pf.sources.map((x) => [x.label, x.type])).toEqual([['제안서 템플릿', 'kit']])
+  // the kit's fixed main, read through the project's slot; no workspace of the kit for this project
+  expect(await raw(C, pf.slug, '제안서 템플릿/제안서 양식.md')).toContain(NEW)
+  expect(Number((await S.q(`select count(*)::int n from pro_folder_variations where folder_id=$1 and source->>'thread_id'=$2`, [TPL.id, id]))[0].n)).toBe(0)
   expect((await call(C, 'GET', `/folders/${TPL.slug}/variations/${WS_B.id}`)).status).toBe(404)
   await shot(p, 'f-tf-05-next')
   expect(p.errors).toEqual([])

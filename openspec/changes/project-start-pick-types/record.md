@@ -11,3 +11,7 @@
 
 - 제작 파일 삭제 · 2026-12-13 06:49 · 지운 곳 13곳(데모 · 설명 업로드 폴더, explain narration · preview · out · diagrams · extra · scripts, /tmp 작업 폴더) · 크기 합 115MB
 - 검증 · 2026-12-13 06:50 · 단계 A+B · 통과 (verify.md)
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-13 06:52

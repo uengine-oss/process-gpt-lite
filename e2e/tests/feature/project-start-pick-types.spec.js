@@ -3,11 +3,11 @@
 // 고르기가 나오는데 여기에 지금 보면 지식 유형만 나와있어요 … 스킬도 고를 수가 있고 … 워크키트도 선택을 할 수 있어야 돼요 여기에 뭐 이렇게 아이콘이
 // 있든지 선택 버튼이 있든지」.
 //   F-PSP-01 태블릿 가로 1280×800(터치): 정하윤의 「지식 고르기」 → 유형 고르기 「전체 · 지식 · 스킬 · 업무 키트」와 세 유형의 행(행마다 유형 아이콘) →
-//            「스킬」 → 스킬만 → 「견적서-쓰기」(처음부터 스킬) → 칩 「· 이 스킬로 작업」 → 보내면 프로젝트가 그 스킬 항목에서 일한다(지식 막대에 「스킬」 ·
-//            연결 행 · 프로젝트 변형)
+//            「스킬」 → 스킬만 → 「견적서-쓰기」(처음부터 스킬) → 칩 「· 이 스킬로 작업」 → 보내면 프로젝트는 자기 프로젝트 지식에서 일하고 스킬은 그
+//            지식의 참조 자리(「스킬 · 견적서-쓰기 · 읽기만」 띠), 턴은 스킬이 일하는 방법이라는 안내를 받고, 스킬에는 변형이 생기지 않는다(사용자 12-13)
 //   F-PSP-02 휴대폰 390(밝은 · 밤): 김서연 — 정하윤의 비공개 스킬은 없고 구성원 공개 「회의록-정리」는 있다 → 「업무 키트」 → 키트 → 칩 「· 업무 키트로
-//            시작」 → 그 프로젝트 전용 작업 공간(기존 「이 키트로 일 시작」과 같은 연결), 유형 고르기가 화면 밖으로 넘치지 않음
-//   F-PSP-03 PC 1280: 박도윤 — 보기 권한인 「회의록-정리」는 없고, 아무도 열지 않은 설치 스킬 「회사-발표」를 고르면 항목이 생기고 그 항목에서 일한다 ·
+//            시작」 → 프로젝트 지식이 키트를 참조 자리로 읽는다(작업 공간 없음), 유형 고르기가 화면 밖으로 넘치지 않음
+//   F-PSP-03 PC 1280: 박도윤 — 보기 권한인 「회의록-정리」는 없고, 아무도 열지 않은 설치 스킬 「회사-발표」를 고르면 항목이 생기고 프로젝트 지식이 읽는다 ·
 //            영어 화면(All · Knowledge · Skill · Work kit)
 //   F-PSP-04 채팅의 「지식 붙이기」는 그대로 — 유형 고르기 · 스킬 없음
 // 자기 스택(lib/localStack.js: 회사 project-start-pick-types 의 BFF + Vite — RT_PSP_PORTS=<BFF>,<Vite>,<모델 대역> 기본 8961,5361,59961 부터 빈 곳)을
@@ -111,6 +111,9 @@ async function importSkill(who, files) {
 }
 const bySkill = async (name) => (await S.q(`select * from pro_folders where tenant_id=$1 and kind='skill' and settings->>'skill_name'=$2`, [TENANT, name]))[0]
 const linkOf = async (threadId) => (await S.q('select * from pro_thread_folders where thread_id=$1', [threadId]))[0]
+const ownOf = async (threadId) => (await S.q('select f.* from pro_thread_folders l join pro_folders f on f.id=l.folder_id where l.thread_id=$1', [threadId]))[0]
+const slotsOf = async (folderId) => (await S.q('select slot, source_folder_id::text as src from pro_folder_refs where folder_id=$1 order by created_at', [folderId])).map((r) => [r.slot, r.src])
+const varsOf = async (folderId) => Number((await S.q('select count(*)::int n from pro_folder_variations where folder_id=$1', [folderId]))[0].n)
 async function cleanTenant() {
   for (const u of await S.q('select id::text as id from users where tenant_id=$1', [TENANT]).catch(() => [])) {
     await S.q('delete from pro_messages where thread_id in (select id from pro_threads where user_id=$1)', [u.id]).catch(() => {})
@@ -217,7 +220,7 @@ async function startWith(p, text, touch = false) {
   return p.url().split('/').pop()
 }
 
-test('F-PSP-01 태블릿 가로: 유형 고르기와 유형 아이콘 → 「스킬」 → 처음부터 스킬인 「견적서-쓰기」로 시작하면 그 스킬 항목에서 일한다', async ({ browser }) => {
+test('F-PSP-01 태블릿 가로: 유형 고르기와 유형 아이콘 → 「스킬」 → 처음부터 스킬인 「견적서-쓰기」로 시작하면 프로젝트 지식이 그 스킬을 읽는다(결과물은 프로젝트에)', async ({ browser }) => {
   const p = await open(browser, J, TABLET)
   await openPicker(p, true)
   // the type pick: 전체 · 지식 · 스킬 · 업무 키트 — 전체 first, chosen
@@ -243,6 +246,7 @@ test('F-PSP-01 태블릿 가로: 유형 고르기와 유형 아이콘 → 「스
   await expect(picker(p).locator('[data-test="picker-type-skill"]')).toHaveAttribute('aria-checked', 'true')
   expect(new Set((await rowTypes(p)).map((t) => t.split(':')[0]))).toEqual(new Set(['skill']))
   await expect(picker(p).getByTestId('folder-new')).toHaveCount(0)
+  await expect(picker(p).locator('[data-test="picker-hint"]')).toContainText('결과물은 이 프로젝트에 남고')
   await shot(p, 'f-psp-01-skills-tablet')
   // 「업무 키트」 and 「지식」 each its own
   await picker(p).locator('[data-test="picker-type-kit"]').tap()
@@ -259,25 +263,26 @@ test('F-PSP-01 태블릿 가로: 유형 고르기와 유형 아이콘 → 「스
   await expect(chip.locator('.cic.kt-skill')).toHaveCount(1)
   await shot(p, 'f-psp-01-chip-tablet')
   const id = await startWith(p, '다라테크 견적서 써 줘 — 도면 검토 2건', true)
-  const bar = p.getByTestId('project-folder-bar')
+  const bar = p.locator('[data-test="project-source-bar"]')
   await expect(bar).toContainText(QUOTE, { timeout: 30_000 })
-  await expect(bar.locator('[data-test="project-skill-mark"]')).toHaveText('스킬')
+  await expect(bar.locator('[data-test="project-source-type"]')).toHaveText('스킬')
+  await expect(bar).toContainText('읽기만 · 결과물은 이 프로젝트에')
+  // the project's own folder; the skill a reference slot of it — read only
   const l = await linkOf(id)
   expect(l.mode).toBe('project')
-  expect(String(l.folder_id)).toBe(String(quote.id))
-  // the turn worked on the project's variation of that skill item, told to read its SKILL.md first
-  await waitFor(async () => (await linkOf(id))?.variation_id, 30_000, 'project variation')
-  const [v] = await S.q('select * from pro_folder_variations where id=$1', [(await linkOf(id)).variation_id])
-  expect(String(v.folder_id)).toBe(String(quote.id))
-  expect(v.source?.project).toBe(true)
-  await waitFor(async () => agent.bodies.some((b) => String(b.message || '').includes('이 지식의 유형은 스킬이에요')), 30_000, 'skill note')
+  expect(String(l.folder_id)).not.toBe(String(quote.id))
+  expect((await ownOf(id))?.settings?.project).toBe(id)
+  expect(await slotsOf(l.folder_id)).toEqual([[QUOTE, String(quote.id)]])
+  // the turn: in the project's folder, told the skill is how it works; nothing made of the skill
+  await waitFor(async () => agent.bodies.some((b) => String(b.message || '').includes(`참조 자리 '${QUOTE}' 은 스킬이에요`)), 30_000, 'skill source note')
+  expect(await varsOf(quote.id)).toBe(0)
   await shot(p, 'f-psp-01-project-tablet')
   await noSideways(p, 'tablet')
   expect(p.errors).toEqual([])
   await p.context().close()
 })
 
-test('F-PSP-02 휴대폰 390: 김서연의 목록(남의 비공개 스킬 없음 · 구성원 공개 스킬 있음) → 「업무 키트」로 시작하면 전용 작업 공간', async ({ browser }) => {
+test('F-PSP-02 휴대폰 390: 김서연의 목록(남의 비공개 스킬 없음 · 구성원 공개 스킬 있음) → 「업무 키트」로 시작하면 프로젝트 지식이 키트를 읽는다', async ({ browser }) => {
   for (const theme of ['dark', 'light']) {
     const p = await open(browser, K, PHONE, { theme })
     await openPicker(p, true)
@@ -304,11 +309,13 @@ test('F-PSP-02 휴대폰 390: 김서연의 목록(남의 비공개 스킬 없음
     await expect(chip).toContainText('업무 키트로 시작')
     await shot(p, 'f-psp-02-chip-phone')
     const id = await startWith(p, '다라테크 4분기 제안 준비', true)
-    await expect(p.locator('[data-test="project-workspace-bar"]')).toBeVisible({ timeout: 30_000 })
+    const bar = p.locator('[data-test="project-source-bar"]')
+    await expect(bar).toContainText(KIT, { timeout: 30_000 })
+    await expect(bar.locator('[data-test="project-source-type"]')).toHaveText('업무 키트')
+    await expect(p.locator('[data-test="project-workspace-bar"]')).toHaveCount(0)
     const l = await linkOf(id)
-    expect(String(l.folder_id)).toBe(String(kit.id))
-    const [ws] = await S.q('select * from pro_folder_variations where id=$1', [l.variation_id])
-    expect(ws.source?.template?.folder_id).toBe(String(kit.id))
+    expect(await slotsOf(l.folder_id)).toEqual([[KIT, String(kit.id)]])
+    expect(await varsOf(kit.id)).toBe(0)
     await shot(p, 'f-psp-02-project-phone')
     await noSideways(p, 'phone project')
     expect(p.errors).toEqual([])
@@ -316,7 +323,7 @@ test('F-PSP-02 휴대폰 390: 김서연의 목록(남의 비공개 스킬 없음
   }
 })
 
-test('F-PSP-03 PC 1280: 박도윤 — 보기 권한 스킬은 없고, 아무도 열지 않은 설치 스킬을 고르면 항목이 생겨 그 항목에서 일한다 · 영어 화면', async ({ browser }) => {
+test('F-PSP-03 PC 1280: 박도윤 — 보기 권한 스킬은 없고, 아무도 열지 않은 설치 스킬을 고르면 항목이 생겨 프로젝트 지식이 읽는다 · 영어 화면', async ({ browser }) => {
   const p = await open(browser, P, DESK)
   await openPicker(p)
   await expect(rowIn(p, MEETING)).toHaveCount(0)
@@ -328,10 +335,10 @@ test('F-PSP-03 PC 1280: 박도윤 — 보기 권한 스킬은 없고, 아무도 
   await expect(chip).toContainText('이 스킬로 작업')
   const made = await waitFor(() => bySkill(PITCH), 10_000, 'installed skill item')
   const id = await startWith(p, '4분기 실적 발표 자료 만들어 줘')
-  const bar = p.getByTestId('project-folder-bar')
+  const bar = p.locator('[data-test="project-source-bar"]')
   await expect(bar).toContainText(PITCH, { timeout: 30_000 })
-  await expect(bar.locator('[data-test="project-skill-mark"]')).toBeVisible()
-  expect(String((await linkOf(id)).folder_id)).toBe(String(made.id))
+  await expect(bar.locator('[data-test="project-source-type"]')).toHaveText('스킬')
+  expect(await slotsOf((await linkOf(id)).folder_id)).toEqual([[PITCH, String(made.id)]])
   await shot(p, 'f-psp-03-project-desk')
   expect(p.errors).toEqual([])
   await p.context().close()
