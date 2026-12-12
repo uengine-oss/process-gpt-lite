@@ -24,7 +24,7 @@ import { L } from './lang.js'
 import { callerOf, ownRoomPath } from './chatFolders.js'
 import { picturePdf } from './pdfPages.js'
 
-export const READ_LIMITS = { bytes: 50 * 1024 * 1024, imageBytes: 5 * 1024 * 1024, chars: 20000 }
+export const READ_LIMITS = { bytes: 50 * 1024 * 1024, imageBytes: 5 * 1024 * 1024, chars: 20000, pdfChars: 40000 }
 const cut = (s, n = 80) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
 const fail = (message, code) => Object.assign(new Error(message), { status: 400, code })
 
@@ -86,16 +86,20 @@ async function readBytes(base, c, buf, d, why, pages = '', who = '-') {
   if (ext) {
     const got = await d.extract(`file.${ext}`, buf).catch(() => ({ text: '', failed: 'parse' }))
     // a PDF with (almost) no text — a scan, slides: its pages read as pictures, page by page (pages: which, at most 20 a call)
+    // (no page read — the model did not answer, or the pages could not be drawn: the old answer, no text, and where the agent can look itself)
+    let unread = ''
     if (ext === 'pdf' && !got.failed && !got.encrypted && picturePdf(got.text, got.pages)) {
       try {
         const r = await d.pdfPages(buf, { total: got.pages || 1, pages, why, who })
-        if (r.read_pages?.length || r.incomplete) return { ...base, kind: 'document', pages: got.pages || 1, ...r, text: String(r.text || '').slice(0, READ_LIMITS.chars * 2) }
+        if (r.read_pages?.length) return { ...base, kind: 'document', pages: got.pages || 1, ...r, text: String(r.text || '').slice(0, READ_LIMITS.pdfChars) }
+        unread = r.note || ''
       } catch (e) {
         if (e.expose) throw e
         console.warn('[chat-file] pdf pages', cut(e.message, 120))
       }
     }
-    return d.answer({ ...base, kind: 'document' }, got, ext)
+    const answer = await d.answer({ ...base, kind: 'document' }, got, ext)
+    return unread && answer.no_text ? { ...answer, note: `${answer.note} ${unread}` } : answer
   }
   if (!buf.subarray(0, 8000).includes(0)) {
     const s = buf.toString('utf8')

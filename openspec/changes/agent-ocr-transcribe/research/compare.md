@@ -42,7 +42,7 @@
 | Claude Code | Claude 모델은 소리를 입력으로 받지 않는다. Claude Code 는 셸로 이 맥에 설치된 받아쓰기(faster-whisper · mlx-whisper)나 OpenAI 키로 받아쓴다 | 이 맥의 도구와 키에 달려 있다 — 「claude code 로는 잘 됐었다」는 이 길이다 |
 | deepagents(지금) | `transcribe_audio`(Lite `pgpt-models`) → Lite 서버 → LiteLLM `/audio/transcriptions`(`gpt-4o-mini-transcribe` → `whisper-1`) | 운영에서 두 모델 모두 401. 도구 답은 「잠시 뒤 다시 해 보고 …」라서 에이전트가 다시 불렀다 |
 
-운영 `GET https://uengine.process-gpt.io/lite/api/config` 의 `transcribe`(2026-12-12 10:30 UTC, 서버 자체 시험 — 같은 키 · 같은 모델 · 내장 한국어 소리): `ok: false, model: gpt-4o-mini-transcribe, error: http-401, fallback: false`.
+운영 `/lite/api/config` 의 `transcribe`(2026-12-12 저녁, 서버 자체 시험 — 같은 키 · 같은 모델 · 내장 한국어 소리): `ok: false, error: http-401, fallback: false`.
 도구를 거치지 않은 서버 자체 시험도 401 이다. 따라서 도구 코드(경로 · 머리글 · 사람 토큰)의 문제가 아니다. 회의 자막과 입력창 받아쓰기도 같은 이유로 지금 멈춰 있다.
 
 ## 모자란 것
@@ -53,17 +53,12 @@
 4. **Lite 의 읽기 도구가 그림 PDF 에서 빈손으로 돌아온다**. 그림은 이미 회사 모델이 읽어 글로 주는데 PDF 는 그렇지 않았다. → 글이 거의 없는 PDF 는 쪽을 그려 같은 방식으로 읽는다.
 5. **받아쓰기 실패 답이 「다시 해 보라」**였다. 키 거절은 다시 불러도 같다. → 두 모델 모두 401 · 403 이면 `key_refused` · `retry: false`.
 
-## 받아쓰기 401 — 원인과 바꿀 값(운영 설정)
+## 받아쓰기 401 — 원인(운영 설정)
 
 - 코드 원인 아님: 서버 자체 시험(도구 · MCP · 사람 토큰을 거치지 않음)이 같은 401 이다.
-- 같은 서비스 키가 채팅에는 통한다: Lite `PRO_TRANSCRIBE_API_KEY` 와 `PRO_LLM_API_KEY` 는 둘 다 `litellm-proxy-secret` 의 `LLM_PROXY_API_KEY` 다(process-gpt-k8s `deployments/process-gpt-lite.yaml`). 그날 채팅(Claude Opus 5.5)은 23분 동안 돌았다. 키 자체는 살아 있다.
-- 남는 것은 LiteLLM 의 받아쓰기 모델 설정이다.
-  - (가장 그럴듯함) LiteLLM DB 모델 `gpt-4o-mini-transcribe` · `whisper-1` 의 `litellm_params.api_key`(OpenAI 키)가 만료됐다. 12-03 에 이 두 모델에 새 키를 넣었고, 12-07 에 `gpt-5.6-luna` 가 같은 「만료 키 401」을 내자 luna 에만 새 키를 넣었다(런북 8 · 메모리 기록).
-  - (확인할 것) 서비스 키 `process-gpt` 의 허용 모델에 두 모델이 빠졌다(LiteLLM 401 `key not allowed to access model`).
-- 바꿀 값:
-  1. LiteLLM DB 모델 `gpt-4o-mini-transcribe` 와 `whisper-1` 의 `litellm_params.api_key` ← 지금 유효한 OpenAI 키(12-07 부터 `gpt-5.6-luna` 가 쓰는 것). 도우미: `python3 ~/.claude/tools/lite/ll_openai_stt.py show` 로 확인한 뒤 `apply`(루트 `.env` 의 `OPENAI_API_KEY` 를 두 모델에 PATCH, 값은 출력하지 않음).
-  2. `show` 결과 서비스 키 `process-gpt` 의 허용 목록에 두 모델이 없으면 둘 다 넣는다.
-  3. 확인: `curl -s https://uengine.process-gpt.io/lite/api/config | jq .transcribe` 가 `ok: true` 를 보여야 한다(실패 뒤에는 1분마다 다시 시험). 배포 점검 `tests/deploy/stt.spec.js`(D-STT-01~03).
+- 같은 서비스 키가 채팅에는 통한다: Lite 의 받아쓰기 키와 채팅 키는 같은 서비스 키이고, 그날 채팅(Claude)은 23분 동안 돌았다.
+- 남는 것은 LiteLLM 의 받아쓰기 모델 설정이다 — 받아쓰기 모델 둘(`gpt-4o-mini-transcribe` · `whisper-1`)의 상류 키, 또는 서비스 키가 쓸 수 있는 모델 목록. 바꿀 값은 운영 담당에게 따로 보고했다(운영 세부는 공개 저장소에 적지 않음).
+- 확인: `/lite/api/config` 의 `transcribe.ok` 가 true, 배포 점검 D-STT-01~03.
 - 코드에서 고친 것은 답의 모양뿐이다: 두 모델 모두 401 · 403 이면 `code: key_refused`, `retry: false`, 「다시 불러도 같아요 — 관리자가 받아쓰기 설정(키)을 고쳐야 해요」.
 
 ## 남은 것 · 위험

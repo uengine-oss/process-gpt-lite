@@ -197,6 +197,14 @@ test('CR-U-09 그림으로 된 PDF 는 쪽을 그림으로 읽어 쪽마다 글�
   d.pdfPages = async () => { throw new Error('spawn pdftoppm ENOENT') }
   const old = await CR.readChatFile(ME, { name: '온라인 현금 자판기 슬라이드.pdf' }, { conv: 'c' }, d)
   assert.equal(old.no_text, true)
+  // the model answered no group (the real reader — pages drawn, every ask fails): no text, never an empty 「read」, and view_pages named
+  const PP = await import('../lib/pdfPages.js')
+  d.pdfPages = (buf, o) => PP.readPdfPages(buf, { ...o, deps: { draw: async (_b, ps) => ps.map((n) => ({ n, jpg: Buffer.from([0xff, 0xd8, 0xff]) })), ask: async () => { throw new Error('model 503') } } })
+  const none = await CR.readChatFile(ME, { name: '온라인 현금 자판기 슬라이드.pdf' }, { conv: 'c' }, d)
+  assert.equal(none.no_text, true)
+  assert.equal(none.read_pages, undefined)
+  assert.equal(none.text, '')
+  assert.match(none.note, /view_pages/)
   // a page range that is not there goes back to the agent as it is
   d.pdfPages = async () => { throw Object.assign(new Error('그런 쪽이 없어요: 40 (전체 13쪽)'), { code: 'bad_pages', expose: true }) }
   await assert.rejects(CR.readChatFile(ME, { name: '온라인 현금 자판기 슬라이드.pdf', pages: '40' }, { conv: 'c' }, d), (e) => e.code === 'bad_pages')
@@ -209,5 +217,6 @@ test('CR-U-10 지식(folder_read)의 그림 PDF: 쪽 글 · 없는 쪽은 까닭
   const bad = await MCP.pdfPagesOf(Buffer.from('%PDF'), { total: 13, pages: '40' }, async () => { throw Object.assign(new Error('그런 쪽이 없어요'), { code: 'bad_pages', expose: true }) })
   assert.deepEqual(bad, { error: '그런 쪽이 없어요', code: 'bad_pages' })
   assert.equal(await MCP.pdfPagesOf(Buffer.from('%PDF'), { total: 2 }, async () => ({ text: '', read_pages: [] })), null)
+  assert.equal(await MCP.pdfPagesOf(Buffer.from('%PDF'), { total: 2 }, async () => ({ text: '', read_pages: [], missing_pages: [1, 2], incomplete: true })), null, '한 쪽도 못 읽으면 옛 답')
   assert.equal(await MCP.pdfPagesOf(Buffer.from('%PDF'), { total: 2 }, async () => { throw new Error('spawn pdftoppm ENOENT') }), null)
 })

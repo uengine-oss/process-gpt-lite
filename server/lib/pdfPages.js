@@ -9,12 +9,13 @@
 // Limits: PDF_PAGES.max pages per call (the rest: `pages`, e.g. "21-40"), perAsk pages per model call, atOnce calls at a time, and the whole
 // read within callMs (an MCP call is cut at 300 s on the agent's side) — pages not read by then are named in missing_pages.
 // Reads in flight: perUser a person and perServer on this server (several Lite pods: per pod) — past them the call is answered 「busy」 at once,
-// as the transcription tool does (lib/speechFile.js takeSlot): a read is a few model calls with pictures.
+// with the transcription tool's slots (lib/slots.js): a read is a few model calls with pictures.
 import { execFile } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { L } from './lang.js'
+import { slots } from './slots.js'
 
 export const PDF_PAGES = { max: 20, perAsk: 4, atOnce: 3, longSide: 1568, quality: 80, callMs: 200_000, askMs: 120_000, perUser: 2, perServer: 6 }
 
@@ -83,24 +84,15 @@ const real = {
   },
 }
 
-const flying = { all: 0, by: new Map() }
-export const pdfReadsInFlight = () => ({ all: flying.all, people: flying.by.size })
+const flying = slots()
+export const pdfReadsInFlight = () => flying.stats()
 function takeSlot(who) {
-  const mine = flying.by.get(who) || 0
-  if (mine >= PDF_PAGES.perUser || flying.all >= PDF_PAGES.perServer) {
+  const got = flying.take(who, { perUser: PDF_PAGES.perUser, atOnce: PDF_PAGES.perServer })
+  if (got.refused) {
     throw Object.assign(new Error(L('지금 그림으로 된 PDF 를 읽는 일이 많아 바로 시작하지 못했어요. 30초쯤 뒤 다시 불러 주세요.', 'Too many picture PDFs are being read right now. Call again in about 30 seconds.')),
       { status: 429, code: 'busy', expose: true, retry_after_s: 30 })
   }
-  flying.all++
-  flying.by.set(who, mine + 1)
-  let done = false
-  return () => {
-    if (done) return
-    done = true
-    flying.all--
-    const n = (flying.by.get(who) || 1) - 1
-    if (n > 0) flying.by.set(who, n); else flying.by.delete(who)
-  }
+  return got.release
 }
 
 // the pages of a picture PDF as text: { text, pages_total, read_pages, missing_pages?, more?, read_by, note }; who: the person reading (their place in line)

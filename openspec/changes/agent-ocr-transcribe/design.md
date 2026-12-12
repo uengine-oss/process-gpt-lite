@@ -1,8 +1,9 @@
 # ADR: 그림으로 된 PDF 는 모델이 쪽을 직접 보게 하고, 받아쓰기 키 거절은 다시 부르지 않게 한다
 
 - 상태: 채택 · 2026-12-12 (결함 수정, 요청자 PO — 곧바로 구현, 스펙 · 설계는 구현 뒤에 씀)
+- 결정 기록: 사용자 결정 없음(PO 요청의 결함 수정 — 아래 「위임 판단」은 구현자가 정함)
 - 고치는 change: `lite/litellm-models-tool-server`(같은 문제 다시 — 녹음 받아쓰기 실패)
-- 스펙: `chat-file-read` 「그림으로 된 PDF 는 쪽을 그림으로 읽어 쪽마다 글로 돌려준다」(추가) · 「이 대화방에 올라온 파일은 다시 첨부하지 않아도 에이전트가 읽는다」(수정), `speech-to-text` 「받아쓰기 서비스가 서버의 키를 받지 않으면 다시 부르지 말라고 알린다」(추가), `agent-tools` 「에이전트는 작업 공간의 PDF 쪽과 그림 파일을 그림으로 직접 본다」(추가)
+- 스펙: `chat-file-read` 「그림으로 된 PDF 는 쪽을 그림으로 읽어 쪽마다 글로 돌려준다」(추가) · 「이 대화방에 올라온 파일은 다시 첨부하지 않아도 에이전트가 읽는다」(수정), `speech-to-text` 「받아쓰기 서비스가 서버의 키를 받지 않으면 다시 부르지 말라고 알린다」(추가), `agent-page-view`(새 capability) 「에이전트는 작업 공간의 PDF 쪽과 그림 파일을 그림으로 직접 본다」
 - 비교 보고서: `research/compare.md`(Claude Code 와 deepagents 하네스, 같은 자료)
 - PR: Lite `feat/agent-ocr-transcribe` · process-gpt-deepagents `feat/agent-see-pdf-pages`(record.md 에 둘을 묶어 적음)
 
@@ -62,9 +63,21 @@
 ### 5. 스킬 `media-reading` (deepagents 시스템 스킬, 모든 회사)
 그림 PDF · 사진 · 녹음을 읽을 때의 순서: 글 꺼내기 → 비면 `view_pages`(20쪽씩, 읽은 것은 쪽 번호와 메모) → OCR 은 마지막(한국어 데이터부터) · 녹음은 `transcribe_audio`, `retry: false`면 다시 부르지 않고 사람에게 전한 뒤 할 수 있는 일은 계속. 묶여 있는 `pdf` 스킬의 「OCR on scanned PDFs」보다 먼저 이 스킬이 고르도록 설명에 「OCR · 음성 모델 설치 전에 반드시」를 적었다.
 
+### 6. 위임 판단 — 그림 PDF 쪽 읽기는 지금 Lite 앱 서버 파드에서 돈다
+헌법은 문서 변환 · 오래 걸리는 일을 앱 서버 안에서 돌리지 말고 작업 파드로, 사람별 · 회사별 · 전체 상한과 줄을 두라고 한다. 이번 쪽 읽기(pdftoppm 최대 20쪽 + 회사 모델 최대 5번, 200초 안)는 다음 까닭으로 받아쓰기 도구(같은 파드에서 ffmpeg · 모델 호출, 240초)와 같은 자리 · 같은 상한 모듈(`lib/slots.js` — 한 사람 2개 · 파드 6개, 넘으면 바로 `busy`)에 두었다.
+- 에이전트의 MCP 호출은 300초에 끊긴다. 작업 파드 · 줄로 보내면 그 안에 끝난다는 보장을 새로 설계해야 하고(다시 부르기 · 결과 보관), 결함 수정의 범위를 넘는다.
+- 무거운 부분은 모델 호출(파드 밖 LiteLLM)이다. 파드 안의 일은 쪽 20장을 그리는 것뿐이다(13쪽 슬라이드 1초 안팎, 임시 폴더는 끝나면 지움).
+- 에이전트의 모델이 쪽을 직접 보는 길(deepagents `view_pages`, 그 실행의 파드에서 그림)이 주 경로이고, Lite 의 쪽 읽기는 Lite 가 가진 파일(대화방 · 지식)의 보조 경로다.
+- 회사별 상한은 없다(받아쓰기와 같음). 파드마다 세므로 파드가 늘면 전체 상한도 는다.
+
+늘릴 때의 길: 받아쓰기와 쪽 읽기를 함께 작업 파드(KEDA)로 옮기고, `lib/slots.js` 를 Redis 의 사람별 · 회사별 · 전체 셈과 줄로 바꾼다(한 모듈만 바꾸면 두 도구가 함께 따라온다). 이 결정은 오케스트레이터를 거쳐 사람에게 물었다(record.md).
+
+**선택하지 않은 안:** 이번에 작업 파드 · Redis 줄까지 — 위 까닭. 상한 없이 — 많은 사람이 동시에 큰 PDF 를 읽으면 한 파드의 메모리와 LiteLLM 요청이 몰린다.
+
 ## 재사용한 것
 - deepagents: `read_file_media_result` 표지와 그 처리(도구 결과 뒤로 옮김 · 거절 대체), `core/skills/tools.py`의 샌드박스(`_current_sandbox`) · `_in_workspace_scope`, PyMuPDF(이미 의존성), `validate_path`.
 - Lite: `chatFileRead.js`의 그림 읽기 규칙(LOOK) · 한도, `folders/indexer.js extract`(pdftotext · pdfinfo), `llm.js chat`, `lib/meetings/transcribe.js`의 실패 코드(`http-<상태>`) · `charErrorRate`(평가), `mcp/models.js publicError`.
+- 동시 실행 상한: 받아쓰기에 있던 것을 `lib/slots.js` 로 꺼내 두 도구가 함께 쓴다(두 번째 구현을 만들지 않음). `routes/folders.js` 의 올리기 상한은 열쇠(폴더 하나에 하나)가 더 있어 그대로 두었다.
 
 ## 그림
 
@@ -196,6 +209,7 @@ flowchart TB
 - deepagents 의 쪽 그림은 대화 상태(체크포인트)에 남는다(20쪽 ≈ 1~2MB). 모델 요청에는 최근 20쪽만 간다. 체크포인트가 커지면 deepagents 의 `offload_binary_content`(지금 꺼짐)를 켠다.
 
 ## Risks / Trade-offs
+- [같은 그림 PDF 를 여러 번 읽음] 부를 때마다 쪽을 다시 그리고 모델을 다시 부른다(캐시 없음). 같은 파일을 여러 번 읽는 일은 드물고, 읽은 글은 에이전트가 메모로 남긴다(스킬). 캐시를 두면 파일이 바뀌었는지 · 누구의 권한인지까지 함께 다뤄야 한다 — 자주 생기면 파일의 해시로 쪽 글을 저장소에 둔다.
 - [쪽당 10글자 기준] 글이 아주 적은 진짜 글 PDF(서명 한 줄 등)도 그림으로 읽는다 → 모델 호출이 한 번 늘 뿐 결과는 맞다.
 - [회사 모델이 그림을 읽지 못함(frentis 등)] Lite 의 쪽 읽기는 빈손 → 지금처럼 `no_text`와 `view_pages` 안내. deepagents 쪽은 에이전트의 모델에 달려 있다(운영 Claude Opus 5.5 는 읽는다).
 - [모델 API 가 사용자 메시지의 그림도 거절] deepagents 의 거절 대체가 글 안내로 바꿔 다시 보낸다.

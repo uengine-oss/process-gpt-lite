@@ -86,7 +86,7 @@ const TOOLS = [
 export async function pdfPagesOf(buf, o, read = readPdfPages) {
   try {
     const r = await read(buf, o)
-    return r.read_pages?.length || r.incomplete ? { ...r, text: String(r.text || '').slice(0, 40000) } : null
+    return r.read_pages?.length ? { ...r, text: String(r.text || '').slice(0, 40000) } : null
   } catch (e) {
     if (e.expose) return { error: e.message, code: e.code, ...(e.retry_after_s ? { retry_after_s: e.retry_after_s } : {}) }
     console.warn('[mcp] folder_read pdf pages', String(e.message || '').slice(0, 120))
