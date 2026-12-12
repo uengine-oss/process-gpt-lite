@@ -130,6 +130,9 @@ export const config = {
     // the fast model when unset; the fast model is also its fallback. PRO_FRONT_PLAN=off leaves the call out.
     get frontModel() { return get('PRO_LLM_FRONT_MODEL', '') || this.fastModel },
     frontPlan: !/^(off|0|false|no)$/i.test(String(get('PRO_FRONT_PLAN', 'on')).trim()),
+    // a short conversation answered by the router itself (lib/agent.js reply — change router-short-answers): on by default; off sends
+    // every message the router does not give a tool to the agent again, as before
+    routerReply: !/^(off|0|false|no)$/i.test(String(get('PRO_ROUTER_REPLY', 'on')).trim()),
     // the model that answers with log-probabilities (lib/llm.js firstTokenTop — decide.js odds, judges): when the main
     // model gives none (Claude), the readings stay on one that does. Unset: the main model, as before.
     oddsModel: get('PRO_LLM_ODDS_MODEL', ''),

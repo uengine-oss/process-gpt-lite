@@ -14,7 +14,7 @@
 ## 겹침
 
 - 같은 날 열린 `router-short-answers`(짧은 말을 앞단 라우터가 바로 답하기)가 `server/lib/turnPlan.js` 를 고친다(이 change 와 다른 곳: 앞단 호출 뒤 · 새 함수). 「그래」 같은 말은 작업 판정이 라우터보다 먼저 돈다는 순서를 그쪽도 지켜야 한다 — design.md 「Risks」.
-- e2e 카탈로그는 §180.
+- e2e 카탈로그는 §181(§180 은 먼저 병합된 router-short-answers).
 
 ## 진행
 

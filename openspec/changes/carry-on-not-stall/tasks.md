@@ -12,7 +12,7 @@
 
 ## 3. 시험 · 회귀
 
-- [x] 3.1 단위 `server/test/carryOn.test.js`, 통합 `server/test/carry-on.test.js`, e2e `e2e/tests/feature/carry-on-not-stall.spec.js`, 카탈로그 §180
+- [x] 3.1 단위 `server/test/carryOn.test.js`, 통합 `server/test/carry-on.test.js`, e2e `e2e/tests/feature/carry-on-not-stall.spec.js`, 카탈로그 §181
 - [x] 3.2 실제 모델 평가 스크립트 · 사례 `server/eval/carryOn/`(돌리는 것은 오케스트레이터)
 
 ## 4. 문서 · 검증 · 영상

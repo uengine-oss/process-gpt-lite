@@ -160,7 +160,14 @@ function deleterScript({ options = ['제목 없는 노트북 · 소스 0개', 'A
 }
 const waitingCard = (tid) => until(async () => (await msgs(tid)).find((m) => m.kind === 'choice' && m.content.state === 'pending' && m.content.approval), 30000)
 // (each test starts with no task of this person's under way: one left waiting by a test before would hold the browser — PARALLEL.person = 1)
-const clear = async () => { browser.cancel(user.id, null, { all: true }); await until(() => !browser.activeAllIn(user.id, null).length, 10000); for (const k of Object.keys(judged)) judged[k].length = 0 }
+const clear = async () => {
+  browser.cancel(user.id, null, { all: true })
+  await until(() => !browser.activeAllIn(user.id, null).length, 10000)
+  // (and the cancelled ones written to their cards — a task asked for while one is still ending waits in line behind it)
+  await until(async () => !(await q(`select 1 from pro_messages m join pro_threads t on t.id=m.thread_id where t.user_id=$1 and m.kind='task' and m.content->>'state' in ('running','needs_input','queued')`, [user.id])).length, 10000)
+  await sleep(500)
+  for (const k of Object.keys(judged)) judged[k].length = 0
+}
 
 before(async () => { site = await startNotebooks() })
 after(async () => {
