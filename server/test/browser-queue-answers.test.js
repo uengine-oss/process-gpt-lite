@@ -49,9 +49,9 @@ const judgeServer = await new Promise((r) => {
       const kind = kindOf(b.options.map((o) => o.key))
       const call = { ...b, kind, at: Date.now() }
       judgeCalls.push(call)
-      // (effect: what an approval card of a task the person started asks, read before the composer may answer it — lib/browser.js
-      // approvalTypable, change carry-on-not-stall: a removal unless a test says it pays)
-      const p = kind === 'wall' ? { ok: 1 } : kind === 'busy' ? { busy: 1 } : (judged[kind] || []).shift() || (kind === 'room' ? { other: 1 } : ['resume', 'file'].includes(kind) ? { none: 1 } : kind === 'active' ? { other: 1 } : kind === 'upload' ? { not: 1 } : kind === 'effect' ? { irreversible: 0.9, look: 0.1 } : { new: 1 })
+      // (effect: the effect question — the gate of a task the agent started, and what an approval card of a task the person started asks before
+      // the composer may answer it (lib/browser.js approvalTypable, change carry-on-not-stall): as before unless a test says what it reads)
+      const p = kind === 'wall' ? { ok: 1 } : kind === 'busy' ? { busy: 1 } : (judged[kind] || []).shift() || (kind === 'room' ? { other: 1 } : ['resume', 'file'].includes(kind) ? { none: 1 } : kind === 'active' ? { other: 1 } : kind === 'upload' ? { not: 1 } : { new: 1 })
       setTimeout(() => {
         call.doneAt = Date.now()
         res.writeHead(200, { 'Content-Type': 'application/json' })

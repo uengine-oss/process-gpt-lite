@@ -32,6 +32,7 @@
 - 통합 `server/test/carry-on.test.js` CO-I-01~04 · CO-P-01 5/5(개발 DB · 실제 Chromium · 가짜 판정 · 가짜 모델) — `research/after.txt`. 같은 시험을 고치기 전 코드에서 돌린 것이 `research/before.txt`(문제 5개 기록 · CO-I-01~03 실패 · CO-P-01 「요청을 읽는 중」 4.1초 → 고친 뒤 1.2초 뒤 「어떻게 할지 정하는 중」).
 - 화면 `e2e/tests/feature/carry-on-not-stall.spec.js` F-CO-01~03 3/3(자체 스택 8975~ · 5375~).
 - 이웃 회귀: delete-intent · browserIntent · notebooklm-gate · i18n-dictionary · turnPlan(단위 · 통합) · hitlResume · browser-queue-review 126/126. agentBrowser.test.js 47개 중 1개 실패(「판정을 기억하는 범위」 5 !== 4)는 main(고치기 전 스냅숏)에서도 같은 실패 — 이 change 와 무관.
+- 이웃 브라우저 시험(Chromium): `browser-queue-answers` · `browser-parallel-tabs` — 새 판정 질문 둘(맥락 고르기, 사람이 시킨 작업의 승인 카드가 묻는 것의 동작 판정)에 이 시험들의 가짜 판정이 예전처럼 답하게 고침(맥락 고르기 → 「사람이 골라야」, BQ-R-01i 의 결제 카드 → 결제로 읽음). BQ-R-14i(읽기만 하던 에이전트 작업에 「다시해봐」 — 「asks first」 카드에서 기다림)는 origin/main 스냅숏에서도 같은 실패라 빼고 돌림 — 39/39 통과.
 - 실제 모델 평가: 돌리지 않음(오케스트레이터가 돌림) — `cd server && NODE_PATH=<word-extractor> node eval/carryOn/measure.mjs <env 파일> 2`(사례 `eval/carryOn/cases.json`: 승인 답 AP 10 · 고르기 CH 7 · 계획 PL 4).
 
 ## 승인
