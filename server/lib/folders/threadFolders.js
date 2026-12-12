@@ -274,6 +274,9 @@ export async function folderOpenTo(user, thread, link) {
   const cur = link.variation_id ? await S.variationById(link.variation_id) : null
   if (TPL.isWorkspace(cur)) return TPL.mayView(cur, user) && LIVE.includes(cur.status) && S.RANK[role] >= S.RANK.runner
   if ((!cur || !LIVE.includes(cur.status)) && TPL.isTemplate(folder)) return false
+  // (a skill made as one — 새 프로젝트's 「작업할 지식」: a member works in it only when they may use that skill, as one who starts such a project
+  // must — lib/folders/skills.js runAccess; openspec/changes/project-start-pick-types)
+  if (folder.kind === 'skill' && !S.fromKnowledge(folder) && !(await (await import('./skills.js')).runAccess(folder, user))) return false
   return S.RANK[role] >= S.RANK.editor
 }
 // what such a turn is told instead of the folder's files: the folder is not open to this person, and what to say if they ask for it

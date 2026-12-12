@@ -5,7 +5,8 @@
 //            업무 키트)이 다르다(보기 권한 · 남의 비공개 스킬은 없음)
 //   PSP-I-02 처음부터 스킬인 항목을 골라 시작 — 같은 연결(pro_thread_folders mode project) · 프로젝트의 변형이 그 스킬 항목에, 프로젝트 턴은 그 변형을
 //            작업 폴더로 받고 SKILL.md 를 먼저 읽으라는 안내, 바꾼 것은 변형에만(스킬 main · 실행용 사본은 그대로) — 작성자는 반영할 수 있다
-//   PSP-I-03 권한은 지금과 같다 — 남의 비공개 스킬 403 · 비공개로 둔 스킬의 구성원 403 · 지식에서 온 스킬의 보기 구성원 403 / 실행 구성원은 됨,
+//   PSP-I-03 권한은 지금과 같다 — 남의 비공개 스킬 403 · 비공개로 둔 스킬의 구성원 403(남의 그 스킬 프로젝트에서도 턴 없음) · 지식에서 온 스킬의
+//            보기 구성원 403 / 실행 구성원은 됨,
 //            채팅의 「지식 붙이기」는 처음부터 스킬인 항목을 여전히 받지 않는다(400), 거절되면 연결도 변형도 없음
 //   PSP-I-04 아무도 열지 않은 설치 스킬 — 고를 때 항목이 생기고(POST /folders/skills/:name/open 과 같은 ensureSkillFolder) 주소로 연결된다,
 //            반영 권한이 없는 사람의 프로젝트 변형은 스킬 main 을 바꾸지 않고, 그 변형의 반영 요청은 개선 후보에 「프로젝트에서」로
@@ -201,10 +202,21 @@ test('PSP-I-03 권한은 지금과 같다 — 거절되면 연결도 변형도 �
   const refused = await ko(() => TF.projectFolder(park, { folder: quote.slug }).catch((e) => e))
   assert.equal(refused.status, 403)
   assert.equal(refused.message, '이 스킬은 쓸 수 없어요.')
+  // nor in someone else's project of it: 정하윤's 「다라테크 견적」 works in it — 박도윤 as a member of that project (an editor of the item) is not let in
+  const [jp] = await q(`select l.*, f.name, f.slug from pro_thread_folders l join pro_folders f on f.id=l.folder_id where l.thread_id=$1`, [quoteRun.t.id])
+  assert.equal(await TF.folderOpenTo(park, { ...quoteRun.t, member: true }, jp), false, '그 스킬을 쓸 수 없는 구성원의 턴')
+  assert.equal(await TF.folderOpenTo(jung, quoteRun.t, jp), true, '프로젝트 주인')
   await q('delete from pro_folder_members where folder_id=$1 and principal_id=$2', [quote.id, String(park.id)])
   // 김서연 runs 「회의록-정리」 (구성원 공개, runner): she may
   const { t } = await start(kim, meeting.id, '3분기 회의록')
   assert.equal(String((await linkRow(t)).folder_id), String(meeting.id))
+  // (a company-shared skill made as one: a member of someone's project who may use it — and has the editor role — works in it as before)
+  const shared = await SK.ensureSkillFolder(installedName)
+  await q(`insert into pro_folder_members (folder_id, principal_type, principal_id, role, added_by) values ($1,'user',$2,'editor',$3) on conflict do nothing`, [shared.id, String(park.id), kim.id])
+  const sp = await start(kim, shared.slug, '공유 스킬 프로젝트')
+  const [sl] = await q(`select l.*, f.name, f.slug from pro_thread_folders l join pro_folders f on f.id=l.folder_id where l.thread_id=$1`, [sp.t.id])
+  assert.equal(await TF.folderOpenTo(park, { ...sp.t, member: true }, sl), true, '쓸 수 있는 편집 구성원')
+  await q('delete from pro_folder_members where folder_id=$1 and principal_id=$2', [shared.id, String(park.id)])
   // a chat's 「지식 붙이기」 still takes no skill made as one — a skill from a knowledge is attached as before
   const c = await chat(jung)
   const no = await ko(() => TF.attach(jung, c, quote.slug).catch((e) => e))
