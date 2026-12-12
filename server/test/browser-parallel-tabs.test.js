@@ -77,6 +77,8 @@ const judgeServer = http.createServer((req, res) => {
     else if (keys.includes('irreversible')) p = /Control: "지우기"/.test(state) ? { irreversible: 0.92, look: 0.04 } : { look: 0.94 }
     else if (keys.includes('idle')) p = { busy: 0.95, idle: 0.05 }
     else if (keys.some((k) => /^t\d+steer$/.test(k))) p = judged.tasks.shift() || { other: 1 }
+    // (a pick-one question the task is about to ask — is it decided by the context? lib/carryOn.js: not here — the card asks, as these tests expect)
+    else if (keys.includes('ask') && keys.some((k) => /^o\d+$/.test(k))) p = { ask: 0.96 }
     else p = { [['ok', 'none', 'other', 'not'].find((k) => keys.includes(k)) || keys[0]]: 0.96 }
     res.writeHead(200, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify({ probabilities: p, model: 'scripted' }))

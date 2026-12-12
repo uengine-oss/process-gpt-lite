@@ -83,11 +83,16 @@ export function frontMessages({ text, files = [], hist = [], tasks = [], project
     : 'Write "understood" and "steps" in the language of the person\'s message. When the message has no words of its own (only a link, a file or an attachment), write them in Korean, in polite 해요체.'
   const system = [
     "You read a person's message to their work assistant and say, before any work starts, what you understood and how the work will go.",
-    `Answer with JSON only: {"understood": "<one sentence>", "steps": ["<step>", "..."], "tier": "light|standard|deep", "certainty": "sure|likely|unsure"${project ? ', "memory": true|false, "dates": true|false' : ''}}`,
+    `Answer with JSON only: {"understood": "<one sentence>", "steps": [{"text": "<step>", "asks": true|false}, "..."], "tier": "light|standard|deep", "certainty": "sure|likely|unsure", "talk": true|false${project ? ', "memory": true|false, "dates": true|false' : ''}}`,
     '- understood: one sentence in the assistant\'s own voice restating what the person wants done (for example, that they want the linked article summarised). Not a request to the person, not a greeting, not a promise of results.',
     '- steps: 2 to 4 short steps (each under 40 characters), in the order the work will go. Plan only what was asked: never add a deliverable the person did not ask for. A message that is only a link means: read that page and summarise it.',
+    // (2026-12-12 change carry-on-not-stall: after 「그래」 the plan began 「① 지울 노트북 선택 확인」 — a step that only asks the person what they
+    // had agreed to; the agent, told to follow the plan, asks again. Such a step is the model's to mark; the server leaves it out — readPlan)
+    '- asks: true for a step that only asks the person something or waits for them to confirm or choose, when their message did not ask to be asked; false for a step that does the work.',
     '- tier: light = a short answer from what is known or one lookup, a summary of one page; standard = most work (research over several sources, one document, a mail draft, work in a connected service); deep = several deliverables that must agree, analysis across many sources, editing the person\'s existing documents, or anything the person says must be thorough.',
     '- certainty: how sure you are of what the person wants.',
+    // (a message that may be only conversation: its plan waits for the router, which may answer it itself — change router-short-answers)
+    '- talk: true only when the message is just conversation that asks for no work — a greeting, thanks, small talk, or a simple question answered in a sentence or two from common knowledge or this conversation, with nothing to look up; false for anything else.',
     ...(project ? [
       '- memory: true when the message states what this project is for, what it makes or a tool it uses from now on; false for one piece of work, a question or thanks.',
       // (the project's milestones are updated after such a turn — lib/projectMilestones.js afterTurn, 2026-12-06 change project-milestones)
@@ -115,6 +120,9 @@ export function frontMessages({ text, files = [], hist = [], tasks = [], project
 }
 
 // the model's answer → {understood, steps:[{id,text}], tier, certainty}, or null when it is not a plan (format check only)
+// A step the model marked as only asking the person (asks: true — a confirmation or a choice their message did not ask for) is not a step of
+// the plan: the card does not show it and the agent is not told to do it (2026-12-12 change carry-on-not-stall — what truly needs the person,
+// an irreversible step, a payment, sending, is asked where it is done: the browser's approval cards, the agent's own question)
 export function readPlan(content) {
   let j = content
   if (typeof j === 'string') { try { j = JSON.parse(j) } catch { return null } }
@@ -122,6 +130,7 @@ export function readPlan(content) {
   const understood = String(j.understood || '').replace(/\s+/g, ' ').trim().slice(0, 240)
   if (!understood) return null
   const steps = (Array.isArray(j.steps) ? j.steps : [])
+    .filter((s) => !(s && typeof s === 'object' && s.asks === true))
     .map((s) => String(s && typeof s === 'object' ? s.text || s.step || '' : s ?? '').replace(/\s+/g, ' ').trim().slice(0, 120))
     .filter(Boolean).slice(0, 4)
   return {
@@ -131,6 +140,7 @@ export function readPlan(content) {
     certainty: CERTAINTY.includes(j.certainty) ? j.certainty : 'likely',
     ...(j.memory === true ? { memory: true } : {}),
     ...(j.dates === true ? { dates: true } : {}),
+    ...(j.talk === true ? { talk: true } : {}),
   }
 }
 
@@ -238,11 +248,11 @@ async function runFront(v, text, files, open = null) {
   const signal = AbortSignal.any([v.abort.signal, v.turn.abort.signal, v.front.signal])
   const p = await frontPlan({ text, files, hist, tasks, ...room, open, signal }).catch(() => null)
   if (v.ended) return null
-  // (the turn resumes an asked one meanwhile: its plan is that turn's — resume)
-  if (v.resumed) return v.plan
+  // (the turn resumes an asked one meanwhile: its plan is that turn's — resume; or the router answered it itself — answeredHere)
+  if (v.resumed || v.answered) return v.plan
   if (p) {
-    console.log(`[turn-plan] model=${p.model} ms=${p.ms}${p.hedge ? ` hedge=${p.hedge}` : ''} tier=${p.tier} certainty=${p.certainty} steps=${p.steps.length} thread=${String(v.threadId).slice(0, 8)}`)
-    v.plan = { understood: p.understood, steps: p.steps, tier: p.tier, certainty: p.certainty, model: p.model, ms: p.ms, source: 'front', ...(p.memory ? { memory: true } : {}), ...(p.dates ? { dates: true } : {}) }
+    console.log(`[turn-plan] model=${p.model} ms=${p.ms}${p.hedge ? ` hedge=${p.hedge}` : ''} tier=${p.tier} certainty=${p.certainty} steps=${p.steps.length}${p.talk ? ' talk' : ''} thread=${String(v.threadId).slice(0, 8)}`)
+    v.plan = { understood: p.understood, steps: p.steps, tier: p.tier, certainty: p.certainty, model: p.model, ms: p.ms, source: 'front', ...(p.memory ? { memory: true } : {}), ...(p.dates ? { dates: true } : {}), ...(p.talk ? { talk: true } : {}) }
   } else {
     if (v.turn.stopped) return null
     console.log(`[turn-plan] fallback after ${Date.now() - v.startedAt} ms thread=${String(v.threadId).slice(0, 8)}`)
@@ -261,8 +271,12 @@ async function projectPlanOf(v) {
   const PN = await import('./projectNote.js')
   return { project: true, note: PN.noteText((await PN.noteRow(t.user_id, v.threadId).catch(() => null))?.note) }
 }
+// A message the front call read as only conversation (talk): its plan waits for the router's handler — the router may answer it itself
+// (answeredHere: then it is never shown); handed on, it is shown with the handler line (handler). Not a flash of 「인사에 짧게 답하기 · 원하는
+// 작업이 무엇인지 확인하기」 before the answer (change router-short-answers)
+const held = (v) => !!v.plan?.talk && !v.handler && config.llm.routerReply
 function sendPlan(v) {
-  if (!v.plan) return
+  if (!v.plan || held(v)) return
   send(v, 'turn.plan', { understood: v.plan.understood, steps: v.plan.steps, handler: v.handler, tier: v.plan.tier, certainty: v.plan.certainty,
     alternatives: [], source: v.plan.source })
 }
@@ -309,6 +323,21 @@ export function resume(turn, plan) {
     v.todos = shown.map((s, i) => ({ id: `t${i + 1}`, text: s.text, state: s.state === 'done' ? 'done' : s.state === 'active' ? 'active' : 'pending' }))
     send(v, 'turn.todos', { todos: v.todos })
   }
+}
+
+// The front router answered the message itself — a short conversation that needs no tool, no material and no steps (lib/agent.js reply,
+// change router-short-answers; 2026-12-12 「안녕?」 showed a plan card 「인사에 짧게 답하기 · 원하는 작업이 무엇인지 확인하기」 and waited 7 s
+// for the agent). Its answer is the whole turn: no plan — the front call is not wanted any more, a plan already shown goes, and none comes
+// later. h: the handler line.
+export function answeredHere(turn, h) {
+  const v = viewOf(turn)
+  if (!v || v.ended) return
+  v.answered = true
+  v.front.abort()
+  v.plan = null
+  v.planState = 'off'
+  if (h) v.handler = { kind: h.kind, label: h.label || '' }
+  send(v, 'turn.plan', { none: true, handler: v.handler })
 }
 
 // Part of the agent's work done by another handler it called (the built-in browser — lib/agentBrowser.js): the handler line says so —
@@ -486,8 +515,8 @@ export async function planBlock(turn, { ask = true } = {}) {
 // the live state of this person's turns in a thread (the page opened mid-turn)
 export function snapshot(userId, threadId) {
   return [...views.values()].filter((v) => v.userId === userId && v.threadId === threadId && !v.ended).map((v) => ({
-    ...base(v), msgId: v.msgId, startedAt: v.startedAt, lastAt: v.lastAt, planState: v.planState,
-    plan: v.plan ? { understood: v.plan.understood, steps: v.plan.steps, tier: v.plan.tier, certainty: v.plan.certainty, source: v.plan.source, alternatives: [] } : null,
+    ...base(v), msgId: v.msgId, startedAt: v.startedAt, lastAt: v.lastAt, planState: held(v) ? 'reading' : v.planState,
+    plan: v.plan && !held(v) ? { understood: v.plan.understood, steps: v.plan.steps, tier: v.plan.tier, certainty: v.plan.certainty, source: v.plan.source, alternatives: [] } : null,
     handler: v.handler, stage: v.stage, todos: v.todos, steps: v.steps.slice(-KEEP_STEPS), notes: v.notes, open: v.open,
   }))
 }

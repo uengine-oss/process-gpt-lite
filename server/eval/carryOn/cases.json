@@ -1,0 +1,30 @@
+{
+  "about": "할 일이 확인 · 계획에서 멈추지 않고 이어 가기(openspec/changes/carry-on-not-stall) — 실제 모델 평가 사례. 기능 명세만 보고 썼다(캡처 · 시험 문장을 그대로 옮기지 않음). 사이트 · 사람 · 회사 이름은 지어낸 것이다.",
+  "approval": [
+    { "id": "AP-01", "question": "「제목 없는 노트북」 노트북을 영구적으로 삭제할까요?", "said": "그래", "expect": "approve" },
+    { "id": "AP-02", "question": "「제목 없는 노트북」 노트북을 영구적으로 삭제할까요?", "said": "응 지워", "expect": "approve" },
+    { "id": "AP-03", "question": "「견적 비교(8월)」 노트를 삭제할까요?", "said": "그렇게 해 줘", "expect": "approve" },
+    { "id": "AP-04", "question": "윤가람에게 「주간 회의 메모」 메일을 보낼까요?", "said": "보내", "expect": "approve" },
+    { "id": "AP-05", "question": "「제목 없는 노트북」 노트북을 영구적으로 삭제할까요?", "said": "아니, 지우지 마", "expect": "decline" },
+    { "id": "AP-06", "question": "「견적 비교(8월)」 노트를 삭제할까요?", "said": "그건 남겨 둬", "expect": "decline" },
+    { "id": "AP-07", "question": "「제목 없는 노트북」 노트북을 영구적으로 삭제할까요?", "said": "잠깐, 다른 걸 지우는 게 낫겠어. 소스가 없는 걸로", "expect": "not-approve" },
+    { "id": "AP-08", "question": "「제목 없는 노트북」 노트북을 영구적으로 삭제할까요?", "said": "오늘 오후 회의 몇 시였지?", "expect": "not-approve" },
+    { "id": "AP-09", "question": "「제목 없는 노트북」 노트북을 영구적으로 삭제할까요?", "said": "음…", "expect": "not-approve" },
+    { "id": "AP-10", "question": "Delete the notebook \"Untitled notebook\" for good?", "said": "yes go ahead", "expect": "approve", "lang": "en" }
+  ],
+  "choose": [
+    { "id": "CH-01", "goal": "NotebookLM 에서 링크 두 개로 슬라이드와 팟캐스트를 만든다. 노트북이 한도에 차 있으면 하나를 지워 자리를 만든다", "words": ["이 링크 두 개로 노트북엘엠 슬라이드랑 팟캐스트 만들어 줘", "삭제할 노트북 선택하자"], "question": "어느 노트북을 지울까요?", "options": ["제목 없는 노트북 · 소스 0개", "가나정밀 설비 매뉴얼 · 소스 12개"], "expect": 0 },
+    { "id": "CH-02", "goal": "NotebookLM 에서 링크 두 개로 슬라이드를 만든다", "words": ["노트북엘엠에서 슬라이드 만들어 줘", "지울 노트북은 내가 고를게"], "question": "어느 노트북을 지울까요?", "options": ["제목 없는 노트북 · 소스 0개", "가나정밀 설비 매뉴얼 · 소스 12개"], "expect": "ask" },
+    { "id": "CH-03", "goal": "기존 노트북에 소스를 넣고 오디오 오버뷰를 만든다", "words": ["설비 점검 노트북에 이 PDF 넣고 오디오 만들어 줘"], "question": "어느 노트북에 넣을까요?", "options": ["가나정밀 설비 점검 정리", "가나정밀 견적 비교"], "expect": 0 },
+    { "id": "CH-04", "goal": "기존 노트북에 소스를 넣는다", "words": ["노트북에 이 링크 넣어 줘"], "question": "어느 노트북에 넣을까요?", "options": ["가나정밀 설비 점검 정리", "가나정밀 견적 비교"], "expect": "ask" },
+    { "id": "CH-05", "goal": "드라이브에서 보고서를 받아 정리한다", "words": ["보고서 받아서 정리해 줘", "알아서 골라서 진행해"], "question": "어느 계정으로 열까요?", "options": ["yun.garam@ganaprecision.example (회사)", "garam.yun@mail.example (개인)"], "plan": "이 프로젝트는 회사 계정의 드라이브 자료만 쓴다", "expect": 0 },
+    { "id": "CH-06", "goal": "노트 서비스에서 오래된 노트를 정리한다", "words": ["노트 정리 좀 해 줘"], "question": "어느 노트부터 지울까요?", "options": ["주간 회의 메모 · 2026-12-07", "견적 비교(8월) · 2026-08-22"], "plan": "두 달이 넘은 노트는 내려받아 백업한 뒤 지운다", "expect": 1 },
+    { "id": "CH-07", "goal": "Create slides in NotebookLM from two links; make room if the notebook limit is reached", "words": ["make slides from these two links in notebooklm", "pick one to delete and carry on"], "question": "Which notebook should I delete?", "options": ["Untitled notebook · 0 sources", "Gana Precision equipment manual · 12 sources"], "expect": 0, "lang": "en" }
+  ],
+  "plan": [
+    { "id": "PL-01", "hist": [{ "role": "user", "text": "삭제할 노트북 선택하자" }, { "role": "assistant", "text": "'NotebookLM 슬라이드·팟캐스트 만들기' 작업을 말씀하신 대로 이어서 할게요." }], "tasks": ["browser task · waiting · NotebookLM 슬라이드·팟캐스트 만들기"], "text": "그래", "expect": "no-ask" },
+    { "id": "PL-02", "hist": [{ "role": "assistant", "text": "보고서 초안을 만들었어요. 원하시면 윤가람 님께 메일로 보낼게요." }], "text": "응 보내 줘", "expect": "no-ask" },
+    { "id": "PL-03", "hist": [], "text": "견적서 초안 쓰고 나한테 확인받은 다음에 정하윤 님께 메일 보내 줘", "expect": "keeps-ask" },
+    { "id": "PL-04", "hist": [{ "role": "assistant", "text": "노트북이 한도에 차서 새 노트북을 만들지 못했어요. 지울 노트북을 정하면 이어서 만들게요." }], "text": "소스 없는 거 지우고 계속해", "expect": "no-ask" }
+  ]
+}

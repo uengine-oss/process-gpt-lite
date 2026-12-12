@@ -24,4 +24,4 @@
 ## 4. 문서 · 회귀
 - [x] 4.1 한 · 영 사전, 설정 문서(`PRO_FILE_SEND_MAX_FILES` 는 고른 것의 수)
 - [x] 4.2 회귀: `fileSend.test.js` · `answerShareProject.integration.test.js` · `file-multi-select.spec.js`(파일 메뉴 보조 글 바뀜) · `i18n-dictionary.test.js`
-- [x] 4.3 스펙 델타 · design.md · spec-check · e2e/README 180절
+- [x] 4.3 스펙 델타 · design.md · spec-check · e2e/README 182절

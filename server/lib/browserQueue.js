@@ -22,6 +22,9 @@ import { L } from './lang.js'
 import { judge } from './judge.js'
 
 export const ANSWER_BAR = 0.7
+// an approval card answered in words (「그래」 · 「응 지워」 · 「아니, 하지 마」 while it waits): a higher bar than an answer — what it lets go on
+// may not be undone (openspec/changes/carry-on-not-stall, 2026-12-12 capture: 「그래」 typed under a waiting approval went nowhere)
+export const APPROVE_BAR = Number(process.env.PRO_QUEUE_APPROVE_BAR) || 0.85
 // these are asked on messages in a room with a task, before anything else answers: a short wait (the message goes its usual way without)
 export const JUDGE_MS = Number(process.env.PRO_QUEUE_JUDGE_MS || 4000)
 export const RESUME_BAR = 0.7
@@ -32,11 +35,20 @@ export const WAIT_QUESTION = () => L('사용자가 입력창에 쓴 말은 지�
 // w: { title, waiting, question, options, vault, step, doing } (lib/browser.js activeIn · waitingIn). An answer is offered only when the
 // task waits on a question; a login, card or one-time code is never answered from the composer (it would sit in the chat, and the
 // judge would read it).
+// An approval card the person may also answer in words (w.typable — lib/browser.js: not a payment or a step of buying, not a change of the
+// account, not a sign-in, a value of the vault or a check on the screen): 「그래」 typed while it waits agrees to what it asks, 「아니, 지우지 마」
+// declines it. What the words mean is the judge's reading, with the card's question beside them (2026-12-12 capture: the composer's 「그래」
+// under the deletion's approval card became steering words the task could not read until the card was pressed, and a new request).
+export const typedApproval = (w, { files = 0 } = {}) => !!(w?.waiting && w.approval && w.typable && !w.vault && !files)
+export const approvalOptions = (prefix = '', t = '') => [
+  { key: `${prefix}approve`, label: L(`${t ? `작업 ${t}의 ` : '작업 '}카드가 묻는 승인에 그렇게 하라고 동의하는 말이다`, `It agrees to what ${t ? `task ${t}'s` : "the task's"} card asks to approve: go ahead`) },
+  { key: `${prefix}decline`, label: L(`${t ? `작업 ${t}의 ` : '작업 '}카드가 묻는 것을 하지 말라는 말이다`, `It says not to do what ${t ? `task ${t}'s` : "the task's"} card asks`) },
+]
 export function waitOptions(w, { files = 0 } = {}) {
-  // (a wait the person answers only by pressing its card — an approval, a login, a card, a code, a check on the screen — gets no answer
-  // from the composer: w.locked, lib/browser.js waitingIn)
+  // (a wait the person answers only by pressing its card — a login, a card, a code, a check on the screen, a payment's approval — gets no
+  // answer from the composer: w.locked, lib/browser.js waitingIn; an approval that may be answered in words offers approve · decline)
   const asks = w.waiting && !w.vault && !w.locked && !files
-  const answers = asks ? [
+  const answers = typedApproval(w, { files }) ? approvalOptions() : asks ? [
     ...(w.options || []).map((o, i) => ({ key: `o${i}`, label: L(`작업이 물은 질문의 보기 「${cap(o, 80)}」를 고른 답이다`, `It picks the option "${cap(o, 80)}" of the task's question`) })),
     { key: 'answer', label: L('작업이 물은 질문에 대한 답이다(보기에 없는 답을 자기 말로 하거나, 보기 대신 다른 방법을 고르는 답 포함)', "It answers the task's question in its own words (an answer not among the options, or another way instead of them)") },
   ] : []
@@ -50,7 +62,7 @@ export function waitState(w, text, { files = 0 } = {}) {
   return [
     L(`지금 하고 있는 브라우저 작업: 「${cap(w.title, 120)}」${w.step ? ` · 하는 단계: ${cap(w.step, 120)}` : ''}${w.doing ? ` · 지금: ${cap(w.doing, 120)}` : ''}`,
       `Browser task under way: "${cap(w.title, 120)}"${w.step ? ` · step: ${cap(w.step, 120)}` : ''}${w.doing ? ` · now: ${cap(w.doing, 120)}` : ''}`),
-    w.waiting ? L(`작업이 사람에게 물은 것: ${cap(w.question, 500) || '(직접 확인을 기다림)'}`, `What the task asked the person: ${cap(w.question, 500) || '(waiting for them to look at the page)'}`)
+    w.waiting ? L(`작업이 사람에게 물은 것${w.approval ? '(승인 카드)' : ''}: ${cap(w.question, 500) || '(직접 확인을 기다림)'}`, `What the task asked the person${w.approval ? ' (an approval card)' : ''}: ${cap(w.question, 500) || '(waiting for them to look at the page)'}`)
       : L('작업은 사람을 기다리지 않고 진행 중이다.', 'The task is going on; it is not waiting for the person.'),
     ...(w.waiting && w.options?.length ? [L(`카드의 보기: ${w.options.map((o, i) => `${i + 1}) ${cap(o, 80)}`).join(' ')}`, `Options on the card: ${w.options.map((o, i) => `${i + 1}) ${cap(o, 80)}`).join(' ')}`)] : []),
     L(`사용자가 입력창에 쓴 말: ${cap(text, 600)}`, `What the person typed: ${cap(text, 600)}`),
@@ -61,14 +73,20 @@ export function waitState(w, text, { files = 0 } = {}) {
 // The answer's share is every option's and the own-words one together, taken at bar — but an option is given as the person's pick only
 // when that one option alone is at bar; anything less goes in the person's own words, never as an option they did not pick. A wait that
 // is locked (an approval, a login …) never takes an answer from here. (2026-11-25 review: a confused judge's o0 at 0.5 approved a payment.)
-export function waitPick(probabilities, w, { bar = ANSWER_BAR } = {}) {
+// An approval answered in words (typedApproval): approve or decline only at APPROVE_BAR, and only the one the judge weighs above the other —
+// anything less goes its usual way (steering words the task reads once the card is pressed, or a request of its own); the card still waits.
+export function waitPick(probabilities, w, { bar = ANSWER_BAR, approveBar = APPROVE_BAR } = {}) {
   const pr = probabilities || {}
-  const opts = (w.options || []).map((_, i) => Number(pr[`o${i}`]) || 0)
-  const answer = opts.reduce((x, y) => x + y, 0) + (Number(pr.answer) || 0)
+  const typed = typedApproval(w)
+  const opts = typed ? [] : (w.options || []).map((_, i) => Number(pr[`o${i}`]) || 0)
+  const yes = typed ? Number(pr.approve) || 0 : 0, no = typed ? Number(pr.decline) || 0 : 0
+  const answer = opts.reduce((x, y) => x + y, 0) + (typed ? yes + no : Number(pr.answer) || 0)
   const p = { answer, steer: Number(pr.steer) || 0, replace: Number(pr.replace) || 0, other: Number(pr.other) || 0 }
+  if (typed && yes >= approveBar && yes > no) return { pick: 'approve', option: null, p }
+  if (typed && no >= approveBar && no > yes) return { pick: 'decline', option: null, p }
   const best = opts.length ? opts.indexOf(Math.max(...opts)) : -1
   const option = best >= 0 && opts[best] >= bar ? best : null
-  if (!w.locked && !w.vault && answer >= bar && answer >= p.steer) return { pick: 'answer', option, p }
+  if (!typed && !w.locked && !w.vault && answer >= bar && answer >= p.steer) return { pick: 'answer', option, p }
   if (p.steer >= bar) return { pick: 'steer', option: null, p }
   return { pick: 'other', option: null, p }
 }
@@ -93,7 +111,7 @@ export function tasksOptions(list, { files = 0 } = {}) {
     ...list.flatMap((w, i) => {
       const n = i + 1, t = cap(w.title, 80)
       return [
-        ...(asksOf(w, files) ? [
+        ...(typedApproval(w, { files }) ? approvalOptions(`t${n}`, `${n}(「${t}」)`) : asksOf(w, files) ? [
           ...(w.options || []).map((o, j) => ({ key: `t${n}o${j}`, label: L(`작업 ${n}(「${t}」)이 물은 질문의 보기 「${cap(o, 80)}」를 고른 답이다`, `It picks the option "${cap(o, 80)}" of the question task ${n} ("${t}") asked`) })),
           { key: `t${n}answer`, label: L(`작업 ${n}(「${t}」)이 물은 질문에 대한 답이다(보기에 없는 답을 자기 말로 하거나, 보기 대신 다른 방법을 고르는 답 포함)`, `It answers the question task ${n} ("${t}") asked, in its own words (an answer not among the options, or another way instead of them)`) },
         ] : []),
@@ -111,7 +129,7 @@ export function tasksState(list, text, { files = 0 } = {}) {
       const n = i + 1
       const head = L(`${n}. 「${cap(w.title, 120)}」${w.step ? ` · 하는 단계: ${cap(w.step, 120)}` : ''}${w.doing ? ` · 지금: ${cap(w.doing, 120)}` : ''}`,
         `${n}. "${cap(w.title, 120)}"${w.step ? ` · step: ${cap(w.step, 120)}` : ''}${w.doing ? ` · now: ${cap(w.doing, 120)}` : ''}`)
-      const asked = w.waiting ? L(` · 사람에게 물은 것: ${cap(w.question, 300) || '(직접 확인을 기다림)'}`, ` · asked the person: ${cap(w.question, 300) || '(waiting for them to look at the page)'}`)
+      const asked = w.waiting ? L(` · 사람에게 물은 것${w.approval ? '(승인 카드)' : ''}: ${cap(w.question, 300) || '(직접 확인을 기다림)'}`, ` · asked the person${w.approval ? ' (an approval card)' : ''}: ${cap(w.question, 300) || '(waiting for them to look at the page)'}`)
         : L(' · 사람을 기다리지 않고 진행 중', ' · going on, not waiting for the person')
       const opts = w.waiting && w.options?.length ? L(` · 카드의 보기: ${w.options.map((o, j) => `${j + 1}) ${cap(o, 60)}`).join(' ')}`, ` · options on its card: ${w.options.map((o, j) => `${j + 1}) ${cap(o, 60)}`).join(' ')}`) : ''
       return `${head}${asked}${opts}`
@@ -127,9 +145,9 @@ export function tasksPick(probabilities, list, { bar = ANSWER_BAR } = {}) {
   const pr = probabilities || {}
   const per = list.map((w, i) => {
     const n = i + 1
-    const one = { answer: Number(pr[`t${n}answer`]) || 0, steer: Number(pr[`t${n}steer`]) || 0 }
+    const one = { answer: Number(pr[`t${n}answer`]) || 0, steer: Number(pr[`t${n}steer`]) || 0, approve: Number(pr[`t${n}approve`]) || 0, decline: Number(pr[`t${n}decline`]) || 0 }
     ;(w.options || []).forEach((_, j) => { one[`o${j}`] = Number(pr[`t${n}o${j}`]) || 0 })
-    const answer = (w.options || []).reduce((x, _, j) => x + one[`o${j}`], 0) + one.answer
+    const answer = typedApproval(w) ? one.approve + one.decline : (w.options || []).reduce((x, _, j) => x + one[`o${j}`], 0) + one.answer
     return { w, i, one, answer, steer: one.steer }
   })
   const p = { answer: per.reduce((x, t) => x + t.answer, 0), steer: per.reduce((x, t) => x + t.steer, 0), replace: Number(pr.replace) || 0, other: Number(pr.other) || 0 }
@@ -251,3 +269,8 @@ export const resumeText = (title) => L(`'${short(title)}' 작업을 멈춘 자�
 export const answeredText = (title) => L(`'${short(title)}' 작업의 답으로 전했어요.`, `I passed that on to '${short(title)}' as its answer.`)
 export const steeredText = (title) => L(`'${short(title)}' 작업에 그대로 전했어요. 그 말대로 이어서 해요.`, `I passed that on to '${short(title)}'. It goes on that way.`)
 export const continueText = (title) => L(`'${short(title)}' 작업을 말씀하신 대로 이어서 할게요.`, `I'll go on with '${short(title)}' the way you said.`)
+// an approval card answered in words (typedApproval) — and words for a task that waits on a press only (a payment, a sign-in): they are kept for
+// it, but nothing goes on until its card is pressed, and the reply says so (never 「그 말대로 이어서 해요」 — 2026-12-12 capture)
+export const approvedText = (title) => L(`'${short(title)}' 작업의 승인 카드에 「승인」으로 답했어요. 이어서 해요.`, `I answered "Approve" on '${short(title)}''s approval card. It goes on.`)
+export const declinedText = (title) => L(`'${short(title)}' 작업의 승인 카드에 「취소」로 답했어요. 하지 않아요.`, `I answered "Cancel" on '${short(title)}''s approval card. It won't do it.`)
+export const heldText = (title) => L(`'${short(title)}' 작업에 전했어요. 이 작업은 카드에서 누르는 답을 기다리고 있어요 — 작업 카드에서 눌러 주세요.`, `I passed that on to '${short(title)}'. It is waiting for a press on its card — please answer it there.`)

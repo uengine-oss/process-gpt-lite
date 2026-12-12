@@ -5189,7 +5189,55 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run fsl -- env RT_WORKERS=1 npx playwr
 | 나이 확인(사용자 결정 12-12 (나)): 처음 안내를 마치지 않은 사람은 파일 전에 태어난 해(올해−14 부터, 처음 안내와 같은 규칙) — 확인 전 428 · 기록 없음, 「올해−13년 이후」는 「만 14세 이상만 볼 수 있어요」 · 아무것도 남지 않음, 확인하면 열리고 기록, 처음 안내를 마친 사람은 묻지 않음 | 사용자 결정 | F-FSL-04 · F-FSL-10 · FSL-I-14 · U-05 | feature · 통합 · 단위 | ✅ |
 | 실제 카톡 · 실제 휴대폰 공유 창 · 운영 게이트웨이(Google · 다른 회사 계정) · 실제 아이폰 카톡의 Safari 열기 | — | — | — | ✗ |
 
-### 180. 글도 여러 개 고르기 — AI 답 · 내 글을 파일과 섞어 골라, 대화 차례대로 「고른 맥락」 하나로 새 프로젝트 · 프로젝트로 보내기 · 팀원에게 공유, 내려받기는 파일만 · 고른 것으로 만든 프로젝트는 그 방의 첫 말로 이름 짓기 · 프로젝트 이름 바꾸기 (스펙 `file-multi-select` 추가 2 · 수정 8, `chat-to-project` 추가 1 · 수정 1, `answer-share` 수정 1, `project-room` 추가 1, `project-thread-delete` 수정 1, 변경 `openspec/changes/multi-select-messages`(ADR `design.md`))
+### 180. 인사 · 짧은 질문은 앞단 라우터가 바로 답하고 딥에이전트로 넘기지 않는다 — 라우터 도구 `reply` · 계획 카드 없음 · 애매하면 에이전트 (스펙 `turn-plan` 추가 「짧은 대화는 처리 방법 판단이 바로 답하고 끝낸다」 · 수정 「메시지를 보내면 몇 초 안에 …」, 변경 `openspec/changes/router-short-answers`(ADR `design.md`))
+
+근거: 2026-12-12 휴대폰 캡처 — 「안녕?」에 딥에이전트 계획 카드(「인사에 짧게 답하기 · 원하는 작업이 무엇인지 확인하기」)와 「에이전트가 준비하는 중 7초」. 사용자: 「짧은 이러한 질문에는 기본 라우터에서 간단히 답하고 끝내도됨. 딥에이전트까지 갈게 아닌」. 짧은 대화인지는 라우터 모델이 뜻으로 읽는다 — 아래 시험의 모델은 대역이라 정해 둔 문장에만 `reply` 로 답하고(배관을 본다), 실제 판정은 실제 모델 평가로 잰다. 자체 스택(이 작업 트리의 BFF · Vite, 회사 `router-short`)에서 돌고, 사람 · 회사는 지어낸 것이다(윤가람 · Mira Song · 가나정밀). Vite 가 저장소를 지켜보므로 Playwright 산출물은 저장소 밖(`--output`)에 둔다 — 안에 두면 trace 파일이 페이지를 다시 불러 턴이 끊긴다.
+
+```bash
+cd server && node --test test/routerShortAnswers.test.js                                             # RSA-U-01~06
+cd server && node --test --test-concurrency=1 test/routerShortAnswers.integration.test.js            # RSA-I-01~07 (개발 DB · 대역 모델 · 대역 deepagents)
+cd e2e && ~/.claude/tools/lite/reclock.sh run rsa -- env RT_WORKERS=1 npx playwright test --project=feature --output=/tmp/rsa-pw-out tests/feature/router-short-answers.spec.js   # F-RSA-01~05
+cd server && NODE_PATH=<word-extractor> node eval/shortAnswers/live.mjs <env 파일> 2 --front          # 실제 모델 판정(사례 30 — 잘못 답함 0 · 바로 답함 80% 이상), 이 change 에서는 돌리지 않음
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 그 사람이 직접 친 말이고 파일 · 페이지 맥락 · 가리킨 자료가 없을 때만 라우터에 `reply`(인자 `answer` 하나)와 시스템 한 줄 — 지어낸 말 · 습관 · 되돌림 · 루틴 · 다시 보내기 · 카드 선택 · 파일이 있으면 없음, 다른 도구 · 시스템 글은 그대로 | 헌법(규칙 금지 — 구조 조건만) | RSA-U-01 · 02 | 단위 | ✅ |
+| 「안녕?」: 라우터의 답 한 줄(`content.front`)로 끝, 에이전트 0, 계획 카드에는 「바로 답」만(먼저 온 앞단 계획도 안 보임), 답에 계획 없음 · 접힌 계획 줄 없음 | 캡처 | RSA-I-01 · F-RSA-01 | 통합 · feature | ✅ |
+| 일을 시키는 짧은 말 「이거 PDF 로」: 라우터 DELEGATE → 계획 카드에 「에이전트」와 단계, 에이전트가 답함 | proposal 회귀 | RSA-I-02 · F-RSA-02 | 통합 · feature | ✅ |
+| 앞단 계획의 `talk`: 대화로 읽은 말의 계획은 처리 주체가 정해질 때까지 안 보임(스냅샷 「요청을 읽는 중」), 에이전트로 가면 「에이전트」와 함께, 라우터가 답하면 끝까지 안 보임 · 늦게 온 계획도 안 보임 | 깜빡임 없음 | RSA-U-04 · 05 · 06 · RSA-I-03 | 단위 · 통합 | ✅ |
+| 앞단 답도 방 맥락을 읽음: 최근 대화 · 프로젝트 원칙이 라우터 호출에 실리고, 「고마워!」 · 「방금 뭐 만들었지?」에 앞의 대화와 맞는 답 | 위임 판단 | RSA-U-03 · RSA-I-04 · F-RSA-03 · 04 | 단위 · 통합 · feature | ✅ |
+| 빈 답 · 라우터 늦음(시간 초과) · 오류 → 에이전트, 빈 말풍선 없음 | 애매하면 에이전트 | RSA-I-05 · 06 | 통합 | ✅ |
+| 영어 화면: 영어 시스템 줄 · `answer` 설명, 처리 주체 「Answered here」, 영어 답, 계획 카드 없음 | i18n | RSA-U-02 · RSA-I-07 · F-RSA-05 | 단위 · 통합 · feature | ✅ |
+| 실제 라우터 모델이 짧은 대화를 가르는 정도(잘못 답함 · 바로 답함 · 시간) · 앞단 talk 읽기 | — | `eval/shortAnswers/live.mjs` | 실제 모델 | 오케스트레이터 |
+
+### 181. 할 일이 확인 · 계획에서 멈추지 않고 이어 간다 — 내 항목을 지우는 승인 카드에 입력창으로 쓴 「그래」 · 「아니, 지우지 마」는 그 카드의 답(결제 · 해지 · 계정 · 보내기 카드는 누름만), 맥락이 정한 고르기는 묻지 않고 작업 카드에 「맥락으로 골랐어요」, 앞단 계획에서 묻기만 하는 단계 빼기, 그 작업에 간 말은 이어 하기를 막지 않음 (스펙 `browser-handoff` ADDED 「맥락이 정한 고르기는 묻지 않고 이어 간다」 · MODIFIED 3, `agent-browser` MODIFIED 4, `turn-plan` MODIFIED 2, 변경 `openspec/changes/carry-on-not-stall`(ADR `design.md`, 조사 `research/stall-points.md`))
+
+근거: 2026-12-12 휴대폰 캡처 — 한도로 멈춘 NotebookLM 작업에 「삭제할 노트북 선택하자」 → 「…이어서 할게요」 → 「그래」 → 계획 카드 「① 지울 노트북 선택 확인」 · 「요청을 읽는 중」에서 멈춤. 「추측하여 이어서 목적에 맞게 수행하도록 하자. 어떤 부분에서 저렇게 멈추는 일이 벌어진걸까」. 판정 · 모델은 가짜(가짜 판정 서버 · 가짜 브라우저 모델), 사이트는 지어낸 노트북 목록(`server/test/fixtures/notebooks.mjs`), 브라우저 작업은 실제 Chromium. 실제 모델 평가는 `server/eval/carryOn/measure.mjs`(사례 `cases.json` — AP 승인 답 10 · CH 고르기 7 · PL 계획 4).
+
+```bash
+cd server && node --test test/carryOn.test.js                                                  # CO-U-01~10 (08 · 09 는 개발 DB)
+cd server && ~/.claude/tools/lite/reclock.sh run co -- node --test --test-concurrency=1 test/carry-on.test.js   # CO-I-01~04 · CO-P-01 (개발 DB · Chromium)
+cd e2e && ~/.claude/tools/lite/reclock.sh run co -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/carry-on-not-stall.spec.js   # F-CO-01~03 (자체 스택 8975~ · 5375~)
+cd server && NODE_PATH=<word-extractor> node eval/carryOn/measure.mjs <env 파일> 2               # 실제 모델(회사 게이트웨이) — 오케스트레이터가 돌림
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 멈춘 작업 + 「삭제할 노트북 선택하자」 → 같은 카드에서 이어서, 지울 노트북은 맥락으로(보기 카드 없음 · 작업 카드 「맥락으로 골랐어요」), 첫 지우기는 승인 카드 한 번 | 캡처 | CO-I-01 · F-CO-01 | 통합 · feature | ✅ |
+| 승인 카드를 기다리는 작업에 입력창의 「그래」 → 그 카드의 「승인 · 채팅으로 답함」, 지우고 끝까지, 라우터 · 새 작업 없음(1280 · 밤) | 캡처 | CO-I-01 · F-CO-01 | 통합 · feature | ✅ |
+| 「아니, 지우지 마」 → 「취소 · 채팅으로 답함」, 지우지 않고 끝남(390) | 스펙 | CO-I-02 · F-CO-02 | 통합 · feature | ✅ |
+| 내 항목 지우기가 아닌 승인 카드(결제 · 해지 · 남의 것 · 판정 없음 · 앞단 모델 없음): 승인 보기 없음, 카드 그대로, 「작업 카드에서 눌러 주세요」 · 카드의 단추는 그대로 | 2026-11-25 결정 · 검증 5차 | CO-I-03 · F-CO-03 · CO-U-01 · 10 | 통합 · feature · 단위 | ✅ |
+| 승인은 0.85 이상이고 반대보다 높을 때만 · 작업이 여럿일 때도 같은 기준 | 스펙 | CO-U-02 · 03 | 단위 | ✅ |
+| 사람이 고르겠다고 하면 예전처럼 보기 카드 · 판정이 늦거나 꺼져 있으면 묻기 | 스펙 | CO-I-04 · CO-U-04 | 통합 · 단위 | ✅ |
+| 고르기 판정이 읽는 것(작업 · 목표 · 사람의 말 · 원칙 · 질문 · 보기, 자료로만) · 스킬 `carry-on` 기본 판 | 원칙(규칙 금지) | CO-U-04 · 05 | 단위 | ✅ |
+| 앞단 계획에서 묻기만 하는 단계(asks) 빼기 | 캡처 | CO-U-06 | 단위 | ✅ |
+| 작업에 하는 말이 아니면 「어떻게 할지 정하는 중」(판정 1.2초씩일 때 고치기 전 4.1초 「요청을 읽는 중」) | 캡처 | CO-P-01 | 통합(측정) | ✅ |
+| 이어 하기: 그 작업에 간 말은 「그 뒤에 쓴 말」이 아님 · 다른 턴이 돌면 끝난 뒤 한 번 더(그사이 사람 말이 있으면 안 함) | 조사 S7 · S8 | CO-U-08 · 09 | 단위(DB) | ✅ |
+| 실제 판정 모델의 승인 답 · 고르기 · 계획 표시 | — | `eval/carryOn` | 실제 모델 | ✗(오케스트레이터가 돌림) |
+| 이어서 하는 카드가 채팅 위쪽에 있어 보이지 않음(S4) · 앞단 판정 나란히(S6) | 조사 | — | — | ✗(후속) |
+
+### 182. 글도 여러 개 고르기 — AI 답 · 내 글을 파일과 섞어 골라, 대화 차례대로 「고른 맥락」 하나로 새 프로젝트 · 프로젝트로 보내기 · 팀원에게 공유, 내려받기는 파일만 · 고른 것으로 만든 프로젝트는 그 방의 첫 말로 이름 짓기 · 프로젝트 이름 바꾸기 (스펙 `file-multi-select` 추가 2 · 수정 8, `chat-to-project` 추가 1 · 수정 1, `answer-share` 수정 1, `project-room` 추가 1, `project-thread-delete` 수정 1, 변경 `openspec/changes/multi-select-messages`(ADR `design.md`))
 
 근거: 2026-12-12 대시보드(PO) — 「멀티셀렉트에는 파일이외에 생성된 글, 내가 쓴글 모두가 대상이 된다. 그걸 통으로 컨텍스트로 넘겨서 프로젝트를 만들거나 전달할 수 있는 것이다」. 같은 날 병합한 178절(파일 여러 개 고르기)의 재작업이다. 답 메뉴 · 내 글의 새 메뉴에 「여러 개 고르기」, PC 는 말풍선 모서리의 체크 칸 · Shift 범위(대화 차례). 고른 글은 대화 차례대로 Markdown 문서 하나(「고른 맥락」 — 누가 썼는지 · 쓴 그대로)로, 파일은 지금처럼 사본으로. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB · 로컬 저장소 · 메신저, 모델 · 에이전트 없음 — 카드 이름은 내 첫 글).
 
@@ -5215,4 +5263,4 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run msm -- env NODE_PATH=<word-extract
 | (PO 피드백 12-12) 프로젝트 이름 바꾸기 — 「산출물 · 원칙」 상자의 「이름 바꾸기」, PC 목록 오른쪽 클릭 · 휴대폰 길게 누르기(밤)의 「이름 바꾸기」(「삭제」 앞), 취소 · 빈 이름, 함께하는 사람에게는 없음 · 403 `not_owner`, 남 · 채팅 404, 한 줄 · 40자 | PO 피드백 · 헌법(서버 권한) | F-MSM-09 · MSM-I-06 · MSM-U-03 | feature · 통합 · 단위 | ✅ |
 | 실제 안드로이드 · iOS 기기의 길게 누르기, 실제 모델이 쓴 카드 글 · 실제 모델이 첫 말의 의도를 읽는 정확도 · 첫 턴에 에이전트가 「고른 맥락」을 읽는지, 여러 서버에서 동시에 같은 묶음 | — | — | — | ✗ |
 
-사례 JSON `server/test/multi-select-messages-cases.json` — 메시지 꼴마다 고를 수 있는지(화면 `isWords` 와 서버 `isWordsRow` 가 같은 답)와 동작, 섞은 묶음의 띠를 단위 MSM-U-01 과 F-MSM-05 가 그대로 돈다. 모델 판단은 새로 더하지 않았다(카드 글은 기존 chat-to-project 초안이 고른 글을 읽음).
+사례 JSON `server/test/multi-select-messages-cases.json` — 메시지 꼴마다 고를 수 있는지(화면 `isWords` 와 서버 `isWordsRow` 가 같은 답)와 동작, 섞은 묶음의 띠를 단위 MSM-U-01 과 F-MSM-05 가 그대로 돈다. 모델 판단은 하나 더했다 — 그 방의 첫 말이 프로젝트의 의도를 드러내는지 읽고 이름 짓기(스킬 `chat-to-project` 의 `title-from-words`). 시험은 모델 대역으로 흐름만 보고, 실제 모델의 정확도는 재지 않았다(카드 글은 기존 chat-to-project 초안이 고른 글을 읽음).
