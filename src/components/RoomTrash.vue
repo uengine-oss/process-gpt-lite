@@ -28,7 +28,7 @@ const phone = computed(() => !!menu.value?.touch)
 const menuStyle = computed(() => {
   const m = menu.value
   if (!m || m.touch) return {}
-  const W = 220, H = m.move ? 104 : 56
+  const W = 220, H = 8 + 48 * (1 + (m.move ? 1 : 0) + (m.rename ? 1 : 0))
   const vw = window.innerWidth, vh = window.innerHeight
   let x = m.at ? m.at.x : (m.rect ? m.rect.right - W : 16)
   let y = m.at ? m.at.y : (m.rect ? m.rect.bottom + 6 : 16)
@@ -39,6 +39,8 @@ const menuStyle = computed(() => {
 watch(menu, (m) => { if (m) nextTick(() => menuEl.value?.querySelector('button')?.focus()) })
 function closeMenu() { app.trashMenu = null }
 function menuMove() { const f = menu.value?.move; closeMenu(); f?.() }
+// 이름 바꾸기 (a project of one's own — ProjectRenameSheet.vue, change multi-select-messages)
+function menuRename() { const f = menu.value?.rename; closeMenu(); f?.() }
 function menuDelete() { const it = menu.value?.item; closeMenu(); if (it) ask(it, 'delete') }
 function menuLeave() { const it = menu.value?.item; closeMenu(); if (it) ask(it, 'leave') }
 function menuKey(e) {
@@ -143,6 +145,7 @@ watch(() => app.trashGone?.at, () => {
       <div ref="menuEl" class="menu" :class="{ sheet: phone }" :style="menuStyle" role="menu" :aria-label="`「${menu.item.title || ''}」 메뉴`" data-testid="row-menu"
         :data-type="menu.item.type" @keydown.esc.stop.prevent="closeMenu" @keydown="menuKey">
         <p v-if="phone" class="mt" data-no-i18n>{{ menu.item.title }}</p>
+        <button v-if="menu.rename" class="mi press" role="menuitem" data-testid="row-menu-rename" @click="menuRename"><Icon name="edit" :size="17" /><span>이름 바꾸기</span></button>
         <button v-if="menu.move" class="mi press" role="menuitem" data-testid="row-menu-move" @click="menuMove"><Icon name="folder-move" :size="17" /><span>프로젝트로 옮기기</span></button>
         <!-- (someone else's project I am in: only its owner deletes it — I leave it) -->
         <button v-if="menu.leave" class="mi press danger" role="menuitem" data-testid="row-menu-leave" @click="menuLeave"><Icon name="leave" :size="17" /><span>프로젝트에서 나가기</span></button>

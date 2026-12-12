@@ -51,12 +51,22 @@ const filesLine = computed(() => {
   const names = files.value.map((f) => f.name).filter(Boolean)
   return names.length > 3 ? `${names.slice(0, 3).join(', ')} 외 ${names.length - 3}개` : names.join(', ')
 })
+// 고른 글(change multi-select-messages): the messages it brings, in the chat's order — who wrote each and its first line (2 named, 「외 N개」);
+// they go in as one document 「고른 맥락」, the project's first context
+const words = computed(() => (Array.isArray(c.value.source?.words) ? c.value.source.words : []))
+const wordsLine = computed(() => {
+  const list = words.value.map((w) => `${w.by || ''} · ${w.line || ''}`)
+  return list.length > 2 ? `${list.slice(0, 2).join(' / ')} 외 ${list.length - 2}개` : list.join(' / ')
+})
 const filesMade = computed(() => {
   const f = c.value.files
-  if (!f) return ''
-  const left = Array.isArray(f.skipped) ? f.skipped.length : 0
-  return `파일 ${f.count || 0}개를 담았어요${left ? ` · ${left}개는 담지 못했어요` : ''}`
+  const w = c.value.words
+  if (!f && !w) return ''
+  const left = (Array.isArray(f?.skipped) ? f.skipped.length : 0) + (Array.isArray(w?.skipped) ? w.skipped.length : 0)
+  const what = [w ? `글 ${w.count || 0}개(「고른 맥락」 문서)` : '', f ? `파일 ${f.count || 0}개` : ''].filter(Boolean).join(' · ')
+  return `${what}를 담았어요${left ? ` · ${left}개는 담지 못했어요` : ''}`
 })
+const madeSkipped = computed(() => [...(c.value.words?.skipped || []), ...(c.value.files?.skipped || [])])
 const mailLine = computed(() => (c.value.source?.mail ? `받은 메일 「${c.value.source.mail.subject}」${c.value.source.mail.from ? ` · ${c.value.source.mail.from}` : ''}` : ''))
 // (one sentence with the template's name in it — the English screen's pattern keeps the name)
 const startedFrom = computed(() => (c.value.template ? `템플릿 「${c.value.template.name}」${ro(c.value.template.name)} 시작해요` : ''))
@@ -132,6 +142,7 @@ const open = () => {
       </div>
       <dl class="facts">
         <template v-if="mailLine"><dt>출처</dt><dd data-test="offer-source" data-no-i18n>{{ mailLine }}</dd></template>
+        <template v-if="words.length"><dt>가져갈 글</dt><dd data-test="offer-words"><span data-no-i18n>{{ wordsLine }}</span><small class="fnote">대화에 나온 차례대로 문서 하나(「고른 맥락」)로 들어가요 · 프로젝트의 첫 맥락이 돼요</small></dd></template>
         <template v-if="files.length"><dt>가져갈 파일</dt><dd data-test="offer-files"><span data-no-i18n>{{ filesLine }}</span><small class="fnote">사본으로 들어가요 · 원래 파일은 그대로예요</small></dd></template>
         <template v-if="c.source?.answer"><dt>첫 문서</dt><dd data-test="offer-doc"><span data-no-i18n>「{{ c.source.answer.title }}」</span> 답을 문서로 남겨요</dd></template>
         <template v-if="moving"><dt>옮길 대화</dt><dd data-test="offer-move-conv"><span data-no-i18n>「{{ c.move.title }}」</span> · 메시지 {{ c.move.count }}개</dd></template>
@@ -170,8 +181,8 @@ const open = () => {
       <small v-else-if="moving && c.moveError" class="err" data-test="offer-move-error">{{ c.moveError }}</small>
       <!-- (made from a mail — 「프로젝트로 시작」 in the mail sheet: there was no conversation to keep; the mail is in the project's room) -->
       <small v-else-if="c.via === 'mail'" data-test="offer-from-mail">메일은 프로젝트 방에 붙어 있어요</small>
-      <template v-else-if="c.via === 'files'"><small data-test="offer-files-made">{{ filesMade || '파일을 담았어요' }}</small><small>원래 파일은 그대로 있어요</small>
-        <small v-for="(x, i) in (c.files?.skipped || []).slice(0, 5)" :key="i" class="err" data-test="offer-files-skipped"><span data-no-i18n>{{ x.name }}</span> — {{ skipWhy(x.why) }}</small></template>
+      <template v-else-if="c.via === 'files'"><small data-test="offer-files-made">{{ filesMade || '파일을 담았어요' }}</small><small>{{ words.length ? '원래 글과 파일은 그대로 있어요' : '원래 파일은 그대로 있어요' }}</small>
+        <small v-for="(x, i) in madeSkipped.slice(0, 5)" :key="i" class="err" data-test="offer-files-skipped"><span data-no-i18n>{{ x.name }}</span> — {{ skipWhy(x.why) }}</small></template>
       <small v-else>원래 대화는 그대로 있어요</small>
       <button class="go press" data-test="offer-open" @click="open">프로젝트 열기 <Icon name="chevron" :size="13" /></button>
     </div>

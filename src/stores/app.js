@@ -102,6 +102,8 @@ export const useApp = defineStore('app', {
     // ProjectMembers.vue reads them again); the invite sheet open ({threadId, step: 'members' | 'pick'} — ProjectInviteSheet.vue), or null
     membersTick: {},
     projectInvite: null,
+    // 프로젝트 이름 바꾸기 (ProjectRenameSheet.vue — change multi-select-messages): {id, title, from}
+    projectRename: null,
     // 프로젝트 마일스톤(server lib/projectMilestones.js): threadId -> bumps when its milestones changed (server event projectMilestones —
     // ProjectMilestones.vue reads them again); 「마일스톤 보기」 on a change chip asks the panel to show them ({threadId, at}), or null
     milestonesTick: {},
@@ -1275,6 +1277,13 @@ export const useApp = defineStore('app', {
     // 고른 파일을 프로젝트로 (server lib/fileSend.js — change file-multi-select): the files' confirm card, the person's projects to send to, the send
     filesProjectOffer(ids, threadId) { return api('/files/project-offer', { method: 'POST', body: { ids, threadId } }) },
     fileProjectTargets() { return api('/files/project-targets') },
+    // 프로젝트 이름 바꾸기 (server lib/projectTitle.js rename — its owner only): the list and the room take the new name at once (the 'thread' event too)
+    async renameProject(id, title) {
+      const r = await api(`/threads/${encodeURIComponent(id)}`, { method: 'PATCH', body: { title } })
+      const i = this.projects.findIndex((p) => p.id === id)
+      if (i >= 0 && r?.thread) this.projects[i] = { ...this.projects[i], title: r.thread.title }
+      return r
+    },
     sendFilesToProject(ids, body) { return api('/files/to-project', { method: 'POST', body: { ids, ...body } }) },
     // 「채팅에서 이어서」 · 「프로젝트에서 이어서」: the mail as a chip in the composer of the chat or the project open now (src/fileDrag.js mailItem —
     // the agent turn reads it), the composer focused
