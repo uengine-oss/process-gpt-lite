@@ -15,7 +15,7 @@
 //   KT-I-11 자리가 차 있으면 미뤘다가 정한다 — GitHub 받기 자리 1 · 「올리는 중」 자리 2
 //   KT-I-12 지식을 스킬로 바꿔도 같은 항목이다 — 주소 · 이력 · 구성원 · 변형 그대로, 스킬 목록(구성원 공개)
 //   KT-I-13 바꿀 수 없는 상태 — 403 · 409 kit · 400 no_description · 409 name_taken(다른 이름이면 됨) · 409 referenced(참조 자리 · 레인) · 동시에 둘 ·
-//           409 open_seats · 409 attached — 거절되면 아무것도 바뀌지 않음
+//           409 open_seats · 409 attached — 거절되면 아무것도 바뀌지 않음, 요청한 사람이 볼 수 없는 지식 · 대화는 이름 없이 수로만
 //   KT-I-14 스킬을 지식으로 되돌린다 — 같은 항목 · 이름이 비고, 회사 공유 409 · 열린 fork 409 · 작성자가 아니면 403
 // Run: node --test --test-concurrency=1 test/knowledgeTypes.integration.test.js  (the local database; tenant "kt-test")
 import test, { after, before } from 'node:test'
@@ -547,6 +547,15 @@ test('KT-I-13 유형을 스킬로 바꿀 수 없는 상태 — 거절되면 아�
   const rf = await refused(f, '409 referenced')
   assert.deepEqual(rf.places.map((p) => [p.kind, p.name]), [['ref', sales.name]])
   await q('delete from pro_folder_refs where folder_id=$1', [sales.id])
+  // (마') a reference slot in a knowledge 정하윤 has no role in: counted, never named
+  const park = await person('박도윤')
+  const hers = await knowledge(park, `박도윤 메모 ${tag()}`, { 'a.md': 'a' })
+  await q(`insert into pro_folder_refs (tenant_id, folder_id, slot, label, source_folder_id, source_type) values ($1,$2,'참고','참고',$3,'folder')`, [TENANT, hers.id, f.id])
+  const rh = await refused(f, '409 referenced')
+  assert.deepEqual(rh.places, [{ kind: 'ref', hidden: true, n: 1 }])
+  assert.match(rh.error, /볼 수 없는 지식의 참조 자리 1곳/)
+  assert.ok(!JSON.stringify(rh).includes(hers.name) && !JSON.stringify(rh).includes(hers.slug), 'her knowledge is not named')
+  await q('delete from pro_folder_refs where folder_id=$1', [hers.id])
   if (lanes) {
     await q(`insert into pro_lane_agents (tenant_id, proc_key, role, folders) values ($1,'견적','견적 작성',$2)`, [TENANT, JSON.stringify([{ folderId: f.id, label: '회의록' }])])
     const rl = await refused(f, '409 referenced')
@@ -563,6 +572,14 @@ test('KT-I-13 유형을 스킬로 바꿀 수 없는 상태 — 거절되면 아�
   await q(`insert into pro_thread_folders (thread_id, user_id, folder_id, mode) values ($1,$2,$3,'ref')`, [th.id, jung.id, f.id])
   assert.match((await refused(f, '409 attached')).error, /대화 「주간 회의 정리」에 붙어 있어요 — 먼저 떼어 주세요/)
   await q('delete from pro_thread_folders where thread_id=$1', [th.id])
+  // (차) 박도윤's own chat 「납기 문의」 — 정하윤 cannot see it: 409 with a count, its title nowhere in the answer; only 박도윤 detaches it
+  const [th2] = await q(`insert into pro_threads (user_id, kind, title) values ($1,'chat','납기 문의') returning *`, [park.id])
+  await q(`insert into pro_thread_folders (thread_id, user_id, folder_id, mode) values ($1,$2,$3,'ref')`, [th2.id, park.id, f.id])
+  const rc = await refused(f, '409 attached')
+  assert.deepEqual(rc.places, [{ kind: 'chat', hidden: true, n: 1 }])
+  assert.match(rc.error, /다른 사람의 대화 1개에 붙어 있어요/)
+  assert.ok(!JSON.stringify(rc).includes('납기 문의'), 'her chat is not named')
+  await q('delete from pro_thread_folders where thread_id=$1', [th2.id])
   // (라) a company skill with that name: 409 name_taken — another name goes, SKILL.md as it was
   const other = await person('김서연')
   await O.importSkill(other, { files: files({ 'SKILL.md': MD(name) }), share: true, companyOk: true, jwt: 'jwt' })

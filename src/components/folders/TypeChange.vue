@@ -2,6 +2,15 @@
 // a place that stands in the way of a type change, as people read it (the list's 「살펴보기」 says them too)
 export function placeText(p) {
   const n = p?.name || ''
+  // (what the asking person may not see comes counted, never named — server lib/folders/knowledgeType.js hiddenOf)
+  if (p?.hidden) {
+    switch (p.kind) {
+      case 'ref': return `볼 수 없는 지식의 참조 자리 ${p.n}곳`
+      case 'project': return `다른 사람의 프로젝트 ${p.n}개`
+      case 'meeting': return `다른 사람의 회의 자료 ${p.n}개`
+      default: return `다른 사람의 대화 ${p.n}개`
+    }
+  }
   switch (p?.kind) {
     case 'ref': return `지식 「${n}」의 참조 자리`
     case 'lane': return p.process ? `레인 「${n}」 · ${p.process}` : `레인 「${n}」`

@@ -1083,6 +1083,7 @@ h1 .kb { flex: none; align-items: center; line-height: 1; }
 .fic.folder { background: #e2a93b; } .fic.folder.linked { background: #4a5f9a; }
 .fic.hwp { background: #1f6fd1; } .fic.doc { background: #2b579a; } .fic.xls { background: #217346; } .fic.ppt { background: #c43e1c; } .fic.pdf { background: #d93025; } .fic.cad { background: #0b6f88; } .fic.vec { background: #c2570c; } .fic.img { background: #7b3fbf; } .fic.snd { background: #0f8a5f; } .fic.vid { background: #b0223c; } .fic.md { background: #3d4f6b; } .fic.code { background: #2d333b; }
 .banner.ask { border: 1px solid rgba(123 92 214 / .45); }
+.banner.ask > button { flex: none; white-space: nowrap; }
 .banner.fork { border: 1px solid rgba(123 92 214 / .45); }
 .banner.fork small { display: block; color: var(--text-secondary); font-size: 12.5px; margin-top: 2px; }
 .sm2 { height: 36px; padding: 0 16px; font-size: 13.5px; }

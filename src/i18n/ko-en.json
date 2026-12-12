@@ -11471,6 +11471,22 @@
    "the open working copy “{0}”"
   ],
   [
+   "볼 수 없는 지식의 참조 자리 {0}곳",
+   "{0} reference slot(s) in knowledge you can't see"
+  ],
+  [
+   "다른 사람의 프로젝트 {0}개",
+   "{0} of other people's projects"
+  ],
+  [
+   "다른 사람의 회의 자료 {0}개",
+   "{0} of other people's meeting materials"
+  ],
+  [
+   "다른 사람의 대화 {0}개",
+   "{0} of other people's chats"
+  ],
+  [
    "「{0}」의 내 fork",
    "“{0}”’s fork"
   ],
