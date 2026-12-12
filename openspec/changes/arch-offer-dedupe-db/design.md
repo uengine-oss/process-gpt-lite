@@ -4,7 +4,7 @@
 - 결정 기록: 없음 — 아키텍처 점검 V-43(규칙 C4 「정확성에 필요한 상태는 공유 저장소에」)을 PO 가 채택(조사 R-1213-06), 작업 보드의 위임 판단 「동작은 그대로(한 서버일 때와 같은 결과) — 자리만 공유 저장소로」 · 「moveOffering · mailOffering 도 같은 방식으로」. 요청자가 PO 라 proposal 승인 없이 곧바로 구현했다(길 A). 스펙 델타와 이 문서는 구현 뒤 실제 코드에 맞춰 썼다.
 - 스펙: `openspec/specs/chat-to-project` 「파일 묶음 · 메일 · 대화마다 열린 카드는 서버가 여러 대여도 하나다」(ADDED) · 「고른 파일로 시작하는 카드는 파일을 사본으로 담는다」(MODIFIED), `openspec/specs/file-multi-select` 「고른 파일로 새 프로젝트를 시작한다」(MODIFIED — 「한 서버 안에서는」 문장)
 - 설계 노트: 이 문서 · 운영 SQL `server/sql/087_offer_once.sql`(확인 질의 `server/sql/verify/087_offer_once.sql`, deploy.json)
-- PR: uengine-oss/process-gpt-lite — 가지 `feat/arch-offer-dedupe-db`
+- PR: uengine-oss/process-gpt-lite#286 (가지 `feat/arch-offer-dedupe-db`)
 - 작업 보드: lite/arch-offer-dedupe-db
 
 ## Context
