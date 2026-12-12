@@ -176,7 +176,7 @@ test('PSP-I-02 처음부터 스킬인 항목을 골라 시작 — 같은 연결,
   assert.equal(w.v.source.thread_id, String(t.id))
   assert.ok(!w.v.source.skill_fork, '프로젝트 변형은 「내 fork」가 아니다')
   assert.match(w.note, /지식 '.+' 에서 작업해요/, '지식과 같은 안내')
-  assert.match(w.note, /이 지식의 유형은 스킬이에요 — 작업 폴더 맨 위의 SKILL\.md 가 이 스킬의 지침이에요/)
+  assert.match(w.note, /이 지식의 유형은 스킬이에요 — 맨 위의 SKILL\.md 가 이 스킬의 지침이에요/)
   assert.match(w.note, /SKILL\.md/)
   assert.ok(w.note.includes('양식.md'), '작업 폴더의 파일')
   // the turn fixes the form in the project's working folder

@@ -124,6 +124,8 @@ export async function payloadOf(l) {
   const own = !!l.folder_settings?.project && String(l.folder_settings.project) === String(l.thread_id)
   return {
     id: l.folder_id, slug: l.slug, name: l.name, mode: l.mode, ...(own ? { own: true } : {}),
+    // (a skill the project works in — its bar says so with the skill's icon: openspec/changes/project-start-pick-types)
+    ...(l.folder_kind === 'skill' ? { skill: true } : {}),
     variation: v ? { id: v.id, branch: v.branch, title: v.title, status: v.status, ahead: ab?.ahead || 0, behind: ab?.behind || 0, url: `/folders/${l.slug}/v/${v.id}` } : null,
     working: live,
     template: t ? { slug: l.slug, name: l.name, commit: String(t.commit || '').slice(0, 7), outputs: TPL.outputsOf(t.outputs), requests: (v.source.requests || []).length } : null,
@@ -458,8 +460,8 @@ export function seatHint(e) {
 // (the type is structure: S.fromKnowledge or made as a skill alike — 「유형이 바뀌어도 영향 없음」, the link is the same)
 export function skillNote(folder) {
   if (folder?.kind !== 'skill') return ''
-  return L(`\n(이 지식의 유형은 스킬이에요 — 작업 폴더 맨 위의 SKILL.md 가 이 스킬의 지침이에요. 일을 맡으면 먼저 SKILL.md 를 읽고 그 방법대로 하세요. SKILL.md 와 스킬의 다른 파일은 사용자가 스킬 자체를 고쳐 달라고 할 때만 고치세요.)`,
-    `\n(This item is a skill — the SKILL.md at the top of the working folder is its instructions. When you take on work, read SKILL.md first and work the way it says. Change SKILL.md and the skill's other files only when the user asks for the skill itself to change.)`)
+  return L(`\n(이 지식의 유형은 스킬이에요 — 맨 위의 SKILL.md 가 이 스킬의 지침이에요. 일을 맡으면 먼저 SKILL.md 를 읽고 그 방법대로 하세요. SKILL.md 와 스킬의 다른 파일은 사용자가 스킬 자체를 고쳐 달라고 할 때만 고치세요.)`,
+    `\n(This item is a skill — the SKILL.md at its top is its instructions. When you take on work, read SKILL.md first and work the way it says. Change SKILL.md and the skill's other files only when the user asks for the skill itself to change.)`)
 }
 
 function workspaceNote(folder, v, container, files) {

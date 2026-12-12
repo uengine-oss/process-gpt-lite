@@ -95,7 +95,7 @@ watch(() => props.thread?.status, (s, was) => { if (was === 'working' && !s) ref
   <div v-else-if="f" class="pfb glass-thin" :class="{ over }" data-testid="project-folder-bar" @dragenter="enter" @dragover="move" @dragleave="leave" @drop="drop">
     <span v-if="over" class="dropword" data-test="project-folder-drop">{{ zoneWords('folder') }}</span>
     <button class="fold press" :title="`${f.name} 지식 열기`" @click="router.push(`/folders/${f.slug}`)">
-      <FIcon name="folder" :size="17" /><b data-no-i18n>{{ f.name }}</b>
+      <FIcon :name="f.skill ? 'agent' : 'folder'" :size="17" /><small v-if="f.skill" class="tk sk" data-test="project-skill-mark">스킬</small><b data-no-i18n>{{ f.name }}</b>
     </button>
     <span class="var">
       <FIcon name="branch" :size="15" />
