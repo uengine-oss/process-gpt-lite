@@ -1,0 +1,57 @@
+{
+ "tool": "read_file",
+ "file": "slides-ko.pdf",
+ "second_request": [
+  {
+   "role": "tool",
+   "content": "/workspace/slides-ko.pdf: 전체 3쪽 중 1-3쪽을 그림으로 바로 다음 메시지에 실었습니다. 그림을 직접 보고 읽으세요 — 글자 인식(OCR)이나 다른 도구가 필요 없습니다. 읽은 내용은 쪽 번호와 함께 메모해 두세요(오래된 쪽 그림은 뒤의 요청에서 빠집니다)."
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "text": "[read_file] /workspace/slides-ko.pdf — 1-3쪽 (전체 3쪽)"
+    },
+    {
+     "text": "1쪽"
+    },
+    {
+     "image_url": "data:image/jpeg;base64,/9j/4AA…(63207 자)"
+    },
+    {
+     "text": "2쪽"
+    },
+    {
+     "image_url": "data:image/jpeg;base64,/9j/4AA…(76915 자)"
+    },
+    {
+     "text": "3쪽"
+    },
+    {
+     "image_url": "data:image/jpeg;base64,/9j/4AA…(62535 자)"
+    }
+   ]
+  }
+ ]
+}
+{
+ "tool": "read_file",
+ "file": "page-2.png",
+ "second_request": [
+  {
+   "role": "tool",
+   "content": "/workspace/page-2.png: 전체 1장 중 1장을 그림으로 바로 다음 메시지에 실었습니다. 그림을 직접 보고 읽으세요 — 글자 인식(OCR)이나 다른 도구가 필요 없습니다. 읽은 내용은 쪽 번호와 함께 메모해 두세요(오래된 쪽 그림은 뒤의 요청에서 빠집니다)."
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "text": "[read_file] /workspace/page-2.png — 1장 (전체 1장)"
+    },
+    {
+     "image_url": "data:image/jpeg;base64,/9j/4AA…(54939 자)"
+    }
+   ]
+  }
+ ]
+}
