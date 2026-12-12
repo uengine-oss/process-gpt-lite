@@ -619,6 +619,11 @@ test('KT-I-18 다른 사람의 대화 · 일하는 프로젝트에 붙어 있어
   const src2 = await knowledge(jung, `견적 참고 ${tag()}`, { 'c.md': 'c' })
   await REFS.add(await S.folderById(f.id), 'owner', jung, { source: src2.slug, slot: '참고2' })
   assert.equal((await REFS.resolve(await S.folderById(f.id), '참고2/c.md', jung))?.state, 'ok')
+  // and a working copy of it opens as before — 정하윤 opens her variation in the workroom
+  const jv = await S.createVariation(await S.folderById(f.id), { title: '정하윤 작업', kind: 'person', holder: { type: 'user', id: jung.id, name: jung.name }, createdBy: jung.id })
+  const opened = await api(jung, 'POST', `/folders/${f.slug}/variations/${jv.id}/checkout`)
+  assert.equal(opened.status, 200, JSON.stringify(opened.body))
+  assert.ok(opened.body.workroom)
   const pureName = `순수-스킬-${tag()}`
   const made = await O.importSkill(park, { files: files({ 'SKILL.md': MD(pureName) }) })
   const pure = await SK.skillFolder(made.name)
