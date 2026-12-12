@@ -2,11 +2,16 @@
 // The composer's folder: on 새 프로젝트 the folder the project will work in (its own variation of it),
 // in a chat the folder attached for reference (「+」 › 폴더 붙이기) — 「참고」, or 「변형 작업 중」 while a change
 // asked of it waits in a variation. The list opens from the chip or from the composer's 「+」 menu (app.folderPicker — ComposerPlus.vue).
+// 새 프로젝트 lists knowledge, skills and work kits alike, each with its type's icon, and 「전체 · 지식 · 스킬 · 업무 키트」 narrows it
+// (openspec/changes/project-start-pick-types — src/projectPick.js): the one picked is linked the same way whatever its type (a kit: the
+// project's own workspace of it — server lib/folders/templates.js).
 import { ref, computed, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import FIcon from './FIcon.vue'
 import { useApp } from '../../stores/app.js'
 import { folders as F } from '../../foldersApi.js'
+import { TYPE_ICON } from '../../knowledgeType.js'
+import { pickRows, rowsOfType, typeCounts, chipWord, audienceWord, PICK_TYPES } from '../../projectPick.js'
 
 const app = useApp()
 const router = useRouter()
@@ -14,30 +19,50 @@ const newProject = computed(() => app.mode === 'project' && !app.activeId && !ap
 const link = computed(() => (newProject.value ? null : app.active?.folder || null))
 const chosen = computed(() => (newProject.value ? app.newProjectFolder : null))
 const list = ref(null)
+const skills = ref(null)
 const loading = ref(false)
 const error = ref('')
 const naming = ref(false)
 const newName = ref('')
 const nameBox = ref(null)
+const pickType = ref('all')
+const opening = ref('')
 
-// a project's folder needs a role that may make a variation; a reference only reading
-const CAN_VARY = ['owner', 'editor', 'runner']
-const shown = computed(() => (list.value || []).filter((f) => !newProject.value || CAN_VARY.includes(f.role)))
+// a project's item needs a role that may make a variation (and a skill, one who may use it — the skills list says who); a reference only
+// reading: anything in the knowledge list (skills are not attached to a chat)
+const rows = computed(() => (newProject.value ? pickRows(list.value, skills.value) : pickRows(list.value, null, { roles: null })))
+const counts = computed(() => typeCounts(rows.value))
+const shown = computed(() => (newProject.value ? rowsOfType(rows.value, pickType.value) : rows.value))
+const EMPTY = { skill: '작업할 수 있는 스킬이 없어요.', kit: '작업할 수 있는 업무 키트가 없어요.' }
 
 watch(() => app.folderPicker, async (open) => {
   if (!open) { naming.value = false; error.value = ''; return }
   loading.value = true
-  try { list.value = await F.list() } catch (e) { error.value = e.message } finally { loading.value = false }
+  // (the skills list on 새 프로젝트 only; when it cannot be read the knowledge list is still there)
+  const asks = [F.list(), newProject.value ? F.skills().catch(() => []) : Promise.resolve(null)]
+  try { [list.value, skills.value] = await Promise.all(asks) } catch (e) { error.value = e.message } finally { loading.value = false }
 }, { immediate: true })
 // leaving the screen closes the list
 watch(() => [app.activeId, app.mode], () => { app.folderPicker = false })
 
-async function pick(f) {
+async function pick(r) {
   error.value = ''
-  // (a template: the project gets its own workspace of it — server lib/folders/templates.js)
-  if (newProject.value) { app.newProjectFolder = { id: f.id, slug: f.slug, name: f.name, template: !!f.settings?.template }; app.folderPicker = false; return }
-  try { await app.attachFolder(f); app.folderPicker = false } catch (e) { error.value = e.message }
+  if (newProject.value) {
+    // (an installed skill no one opened yet: its item is made now, as the 「스킬」 tab makes it when opened)
+    let slug = r.slug
+    if (!slug && r.type === 'skill') {
+      opening.value = r.key
+      try { slug = await F.openSkill(r.skillName) } catch (e) { error.value = e.message; return } finally { opening.value = '' }
+    }
+    // (a kit: the project gets its own workspace of it — server lib/folders/templates.js)
+    app.newProjectFolder = { id: r.id, slug, name: r.name, type: r.type, template: r.type === 'kit' }
+    app.folderPicker = false
+    return
+  }
+  try { await app.attachFolder(r.folder); app.folderPicker = false } catch (e) { error.value = e.message }
 }
+const chosenIcon = computed(() => (chosen.value?.type ? TYPE_ICON[chosen.value.type] : TYPE_ICON.knowledge) || 'folder')
+const isOn = (r) => (r.id && (link.value?.id === r.id || chosen.value?.id === r.id)) || (!!r.slug && chosen.value?.slug === r.slug)
 async function startNaming() { naming.value = true; await nextTick(); nameBox.value?.focus() }
 function makeNew() {
   const n = newName.value.trim()
@@ -59,8 +84,8 @@ const roleText = { owner: '소유자', editor: '편집', runner: '실행', viewe
   <div class="fa">
     <!-- 새 프로젝트: pick the folder before starting -->
     <div v-if="newProject" class="chips">
-      <span v-if="chosen" class="fchip glass-thin" data-testid="project-folder-chip">
-        <FIcon name="folder" :size="15" /><b data-no-i18n>{{ chosen.name }}</b><small>{{ chosen.newName ? '· 새 지식' : chosen.template ? '· 업무 키트로 시작' : '· 이 지식에서 작업' }}</small>
+      <span v-if="chosen" class="fchip glass-thin" data-testid="project-folder-chip" :data-type="chosen.type || 'knowledge'">
+        <span class="cic" :class="`kt-${chosen.type || 'knowledge'}`"><FIcon :name="chosenIcon" :size="12" /></span><b data-no-i18n>{{ chosen.name }}</b><small>{{ chipWord(chosen) }}</small>
         <button class="x" aria-label="지식 빼기" @click="remove">×</button>
       </span>
       <button v-else class="fchip pick glass-thin press" data-testid="project-folder-pick" @click="app.folderPicker = !app.folderPicker">
@@ -83,17 +108,27 @@ const roleText = { owner: '소유자', editor: '편집', runner: '실행', viewe
           <button class="x" aria-label="닫기" @click="app.folderPicker = false">×</button>
         </div>
         <p class="hint">{{ newProject ? '프로젝트는 이 지식의 변형에서 작업하고, 「반영」해야 원본에 들어가요.' : '에이전트가 이 지식을 읽어요. 바꿔 달라고 할 때만 변형을 만들어요.' }}</p>
-        <div class="rows">
-          <p v-if="loading" class="muted">불러오는 중…</p>
-          <p v-else-if="!shown.length && !naming" class="muted">{{ newProject ? '작업할 수 있는 지식이 없어요. 새 지식을 만들어 보세요.' : '쓸 수 있는 지식이 없어요.' }}</p>
-          <button v-for="f in shown" :key="f.id" class="row press" :class="{ on: link?.id === f.id || chosen?.id === f.id }" @click="pick(f)">
-            <FIcon name="folder" :size="17" />
-            <span class="nm" data-no-i18n>{{ f.name }}</span>
-            <small v-if="f.settings?.template" class="tplk" data-test="picker-template">업무 키트</small>
-            <small>{{ roleText[f.role] || f.role }}</small>
+        <!-- 유형 고르기: 전체 · 지식 · 스킬 · 업무 키트, each with its type's icon -->
+        <div v-if="newProject" class="types" role="radiogroup" aria-label="유형" data-test="picker-types">
+          <button v-for="t in PICK_TYPES" :key="t.v" type="button" role="radio" class="ty press" :class="{ on: pickType === t.v, none: !loading && !counts[t.v] }" :aria-checked="pickType === t.v"
+            :data-test="`picker-type-${t.v}`" @click="pickType = t.v">
+            <span v-if="t.v !== 'all'" class="tyi" :class="`kt-${t.v}`"><FIcon :name="TYPE_ICON[t.v]" :size="11" /></span>{{ t.label }}
           </button>
         </div>
-        <template v-if="newProject">
+        <div class="rows">
+          <p v-if="loading" class="muted">불러오는 중…</p>
+          <p v-else-if="!shown.length && !naming" class="muted" data-test="picker-empty">{{ !newProject ? '쓸 수 있는 지식이 없어요.' : EMPTY[pickType] || '작업할 수 있는 지식이 없어요. 새 지식을 만들어 보세요.' }}</p>
+          <button v-for="r in shown" :key="r.key" class="row press" :class="{ on: isOn(r) }" data-test="picker-row" :data-type="r.type" :disabled="!!opening" @click="pick(r)">
+            <span class="ric" :class="r.linked ? 'kt-linked' : `kt-${r.type}`"><FIcon :name="r.icon" :size="14" /></span>
+            <span class="nm" data-no-i18n>{{ r.name }}</span>
+            <small v-if="r.type === 'kit'" class="tplk" data-test="picker-template">업무 키트</small>
+            <small v-else-if="r.type === 'skill'" class="skk" data-test="picker-skill">스킬</small>
+            <small v-if="opening === r.key">여는 중…</small>
+            <small v-else-if="r.type === 'skill'">{{ audienceWord(r) }}</small>
+            <small v-else>{{ roleText[r.role] || r.role }}</small>
+          </button>
+        </div>
+        <template v-if="newProject && (pickType === 'all' || pickType === 'knowledge')">
           <form v-if="naming" class="new" @submit.prevent="makeNew">
             <input ref="nameBox" v-model="newName" maxlength="80" placeholder="새 지식 이름" aria-label="새 지식 이름" />
             <button class="mk press" :disabled="!newName.trim()">만들기</button>
@@ -117,6 +152,21 @@ const roleText = { owner: '소유자', editor: '편집', runner: '실행', viewe
 .fchip.working small { color: var(--color-info); }
 .tplk { color: #6b4fc8; font-weight: 600; }
 :root[data-theme="dark"] .tplk { color: #c3b2ff; }
+.skk { color: #7b5cd6; font-weight: 600; }
+:root[data-theme="dark"] .skk { color: #c9b8ff; }
+/* a type's icon: the same icon and colour as the knowledge list's (지식 #e2a93b · 연결형 #4a5f9a · 스킬 #7b5cd6) and the type pick's (업무 키트 #6b4fc8) */
+.ric, .cic, .tyi { flex: none; display: grid; place-items: center; color: #fff; background: #e2a93b; }
+.ric { width: 26px; height: 26px; border-radius: 8px; }
+.cic { width: 20px; height: 20px; border-radius: 6px; }
+.tyi { width: 18px; height: 18px; border-radius: 5px; }
+.kt-linked { background: #4a5f9a; } .kt-skill { background: #7b5cd6; } .kt-kit { background: #6b4fc8; }
+.types { display: flex; gap: 6px; margin: 0 4px 8px; overflow-x: auto; scrollbar-width: none; flex: none; }
+.types::-webkit-scrollbar { display: none; }
+.ty { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 12px; border-radius: 16px; font-size: 13px; font-weight: 500; white-space: nowrap;
+  border: 1.5px solid var(--hairline); background: var(--field-bg); color: var(--text-primary); }
+.ty.on { border-color: #2a78d6; box-shadow: 0 0 0 2px rgba(42 120 214 / .18); color: #1a56c4; }
+:root[data-theme="dark"] .ty.on { border-color: #8cc1ff; color: #9cc7ff; }
+.ty.none:not(.on) { color: var(--text-tertiary); }
 .fname { display: inline-flex; align-items: center; gap: 6px; min-width: 0; cursor: default; }
 .fchip.working .fname { cursor: pointer; }
 .x { width: 22px; height: 22px; flex: none; border-radius: 11px; color: var(--text-secondary); font-size: 16px; line-height: 20px; }
@@ -128,6 +178,7 @@ const roleText = { owner: '소유자', editor: '편집', runner: '실행', viewe
 .rows { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
 .row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px; border-radius: 12px; text-align: left; font-size: 14.5px; color: var(--text-primary); }
 .row:hover, .row.on { background: var(--cell-bg); }
+.row:disabled { opacity: .6; }
 .row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row small { color: var(--text-tertiary); font-size: 12px; flex: none; }
 .row.add { color: var(--text-secondary); margin-top: 4px; border-top: 1px solid var(--hairline); border-radius: 0 0 12px 12px; }

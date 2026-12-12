@@ -147,21 +147,27 @@ export async function announce(userId, threadId) {
   if (t) await emitToRoom(userId, t.id, 'thread', { ...t, folder: await folderPayload(threadId).catch(() => null) })
 }
 
-async function folderFrom(user, key, need) {
+// project: the item a new project works in — a skill made as one is chosen there too (openspec/changes/project-start-pick-types)
+async function folderFrom(user, key, need, { project = false } = {}) {
   const k = String(key || '').trim()
   if (!k) throw err(400, L('지식을 골라 주세요.', 'Please choose a knowledge item.'))
   const folder = /^[0-9a-f-]{36}$/.test(k) ? await S.folderById(k) : await S.folderBySlug(k)
   if (!folder || folder.tenant_id !== T()) throw err(404, L('지식을 찾지 못했어요.', "I couldn't find that knowledge."))
-  // (a skill that was a knowledge item is attached as before — S.fromKnowledge; one made as a skill is not)
-  if (folder.kind === 'skill' && !S.fromKnowledge(folder)) throw err(400, L('스킬은 붙일 수 없어요.', "A skill's folder can't be attached."))
+  // (a skill that was a knowledge item is attached as before — S.fromKnowledge; one made as a skill is not attached to a chat, but a new
+  // project may work in it, on its own variation, as in any knowledge)
+  const madeSkill = folder.kind === 'skill' && !S.fromKnowledge(folder)
+  if (madeSkill && !project) throw err(400, L('스킬은 붙일 수 없어요.', "A skill's folder can't be attached."))
   // (a project's own folder is that project's only: never attached to anything else, nor chosen for another project)
   if (S.projectOf(folder)) throw err(404, L('지식을 찾지 못했어요.', "I couldn't find that knowledge."))
   const { role } = await S.access(folder.slug, user, need)
+  // (such a skill: those who may use it — and make their own variation of it, a fork — as now: its author, the company when shared, an agent
+  // owner's, a 「구성원 공개」 skill's members with the run role — lib/folders/skills.js runAccess)
+  if (madeSkill && !(await (await import('./skills.js')).runAccess(folder, user))) throw err(403, L('이 스킬은 쓸 수 없어요.', "You can't use this skill."))
   return { folder, role }
 }
 
-// 새 프로젝트: the folder it works in — one the person may propose changes to (runner and up), or a new one
-// they own. Checked before the project is made, so a refusal makes no project.
+// 새 프로젝트: the item it works in — a knowledge, a skill or a work kit the person may propose changes to (runner and up; a skill, one they
+// may use), or a new knowledge they own. Checked before the project is made, so a refusal makes no project.
 export async function projectFolder(user, { folder, newFolder } = {}) {
   if (newFolder && String(newFolder).trim()) {
     const f = await S.createFolder(user, { name: String(newFolder).trim().slice(0, 80) })
@@ -169,7 +175,7 @@ export async function projectFolder(user, { folder, newFolder } = {}) {
     return f
   }
   if (!folder) return null
-  return (await folderFrom(user, folder, 'runner')).folder
+  return (await folderFrom(user, folder, 'runner', { project: true })).folder
 }
 
 // A project's link to a folder in the trash (folders/trash.js) is kept as it is while the folder is there — it is the project's, and comes
@@ -380,7 +386,7 @@ ${listing(files) || '(아직 파일 없음)'}
   `\n\n(This project works in the shared folder '${folder.name}'. The project's variation '${v.branch}' is open in the working folder: ${container}
 Files in this folder:
 ${listing(files) || '(no files yet)'}
-Read and change the folder's files in this working folder. ${rules()} What you change here goes into the project's variation, not the original (main); a person merges it with 「반영」 above the project. So do not say "I updated it" as if the original changed — say "I put it in the project's variation".)`) + slots
+Read and change the folder's files in this working folder. ${rules()} What you change here goes into the project's variation, not the original (main); a person merges it with 「반영」 above the project. So do not say "I updated it" as if the original changed — say "I put it in the project's variation".)`) + skillNote(folder) + slots
   return { user, thread, conv, folder, v, dir, container, seeded, before, note, run }
 }
 
@@ -447,6 +453,15 @@ export function seatHint(e) {
     `\n\n(This project's knowledge working copy is in ${where} right now, so this turn only reads the knowledge's files and does not change or create any. If a file needs changing, tell the user the working copy is in ${where}, and ask them to finish there or send it to the "My PC" agent.)`)
 }
 // what a project of a template tells its agent: its own workspace, where outputs go, and that the template does not change
+// a project working in a skill (openspec/changes/project-start-pick-types): the same variation as any knowledge's, and the skill is its way of
+// working — its top SKILL.md is read first and followed; its files are changed only when the person asks for the skill itself to change
+// (the type is structure: S.fromKnowledge or made as a skill alike — 「유형이 바뀌어도 영향 없음」, the link is the same)
+export function skillNote(folder) {
+  if (folder?.kind !== 'skill') return ''
+  return L(`\n(이 지식의 유형은 스킬이에요 — 작업 폴더 맨 위의 SKILL.md 가 이 스킬의 지침이에요. 일을 맡으면 먼저 SKILL.md 를 읽고 그 방법대로 하세요. SKILL.md 와 스킬의 다른 파일은 사용자가 스킬 자체를 고쳐 달라고 할 때만 고치세요.)`,
+    `\n(This item is a skill — the SKILL.md at the top of the working folder is its instructions. When you take on work, read SKILL.md first and work the way it says. Change SKILL.md and the skill's other files only when the user asks for the skill itself to change.)`)
+}
+
 function workspaceNote(folder, v, container, files) {
   const out = TPL.outputsOf(v.source.template.outputs)
   return L(`\n\n(이 프로젝트는 업무 키트 '${folder.name}' 에서 시작했어요. 이 프로젝트 전용 작업 공간 '${v.branch}' 이 작업 폴더에 열려 있어요: ${container}

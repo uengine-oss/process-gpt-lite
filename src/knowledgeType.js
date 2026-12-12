@@ -65,3 +65,8 @@ export function typeOf(paths, types) {
 // a judgment's kit signals as they are said — 「에이전트 N · 스킬 N · 명령 N」, a group of none left out → ['에이전트 1', '스킬 2']
 const SIGNAL_WORD = [['agents', '에이전트'], ['skills', '스킬'], ['commands', '명령']]
 export const signalParts = (signals) => SIGNAL_WORD.filter(([k]) => Number(signals?.[k]) > 0).map(([k, w]) => `${w} ${Number(signals[k])}`)
+
+// ---------- a type as the screens show it ----------
+// one icon per type, the same on every screen that tells the types apart — 유형 고르기 (TypePick), 새 프로젝트의 「작업할 지식」
+// (FolderAttach — openspec/changes/project-start-pick-types). Its colour is the screen's (.kt-<type>).
+export const TYPE_ICON = { knowledge: 'folder', skill: 'agent', kit: 'branch' }

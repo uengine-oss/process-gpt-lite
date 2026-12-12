@@ -171,7 +171,7 @@ export const useApp = defineStore('app', {
     mentionFile: null,         // 「언급하기」 on a file's menu (FileCardMenu.vue): {item} (src/fileDrag.js mentionItem) — the chat composer takes it as a file chip
     composers: 0,              // chat composers on the page (Composer.vue, not an overlay's): none — a merged working copy's room — no 「언급하기」 on a file
     attachments: [],           // files waiting in the composer: {id, name, size, state, result, error}
-    newProjectFolder: null,    // 새 프로젝트: the folder it will work in — {id, slug, name} or {newName}
+    newProjectFolder: null,    // 새 프로젝트: the item it will work in — {id, slug, name, type: knowledge|skill|kit, template} or {newName} (a skill picked before its item was made: no id, its slug)
     folderPicker: false,       // the composer's folder list is open (「+」 › 폴더 붙이기, 새 프로젝트's chip)
     conversations: [],         // what the context router told apart in the main chat (context_threads)
     convFilter: null,          // conversation id the main chat is narrowed to (/chat/c/:cid)
@@ -1107,7 +1107,7 @@ export const useApp = defineStore('app', {
       draftJob = (async () => {
         let t
         try {
-          t = await api('/threads', { method: 'POST', body: { text, ...(f?.newName ? { newFolder: f.newName } : f?.id ? { folder: f.id } : {}) } })
+          t = await api('/threads', { method: 'POST', body: { text, ...(f?.newName ? { newFolder: f.newName } : f?.id || f?.slug ? { folder: f.id || f.slug } : {}) } })
         } catch (e) {
           delete this.messages[tmp]
           delete this.drafts[tmp]
