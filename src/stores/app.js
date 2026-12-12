@@ -168,7 +168,8 @@ export const useApp = defineStore('app', {
     folderJump: null,
     mentionPerson: null,       // 「언급하기」 on a person of 「사람」 (ProjectMembers.vue): {id, name, thread} — the chat composer takes it as their @ chip
     mentionFolder: null,       // 「언급하기」 on a folder's menu (FolderView.vue): {thread, path, name} — the chat composer takes it as the folder's chip
-    mentionFile: null,         // 「언급하기」 on a file's menu (FileCardMenu.vue): {item} (src/fileDrag.js mentionItem) — the chat composer takes it as a file chip
+    mentionFile: null,         // 「언급하기」 on a file's menu (FileCardMenu.vue): {item} (src/fileDrag.js mentionItem) — the chat composer takes it as a file chip;
+                               // on a message's menu (AnswerShareSheet.vue): {item} (src/fileDrag.js wordsItem) — a chip of that message in the same row
     composers: 0,              // chat composers on the page (Composer.vue, not an overlay's): none — a merged working copy's room — no 「언급하기」 on a file
     attachments: [],           // files waiting in the composer: {id, name, size, state, result, error}
     newProjectFolder: null,    // 새 프로젝트: the folder it will work in — {id, slug, name} or {newName}
@@ -839,7 +840,8 @@ export const useApp = defineStore('app', {
       this.fileRefs = [...this.fileRefs, ...fresh.map((it, i) => ({ key: keys[i], item: it, name: it.name || '파일', folder: it.folder || '', as: it.as || 'link', ...(it.src === 'mail' ? { from: it.from || '' } : {}),
         ...(it.src === 'mailatt' ? { subject: it.subject || '' } : {}), wait: true, error: '' }))]
       let res = []
-      try { res = (await api('/files/resolve', { method: 'POST', body: { items: fresh } })).items } catch (e) { res = fresh.map(() => ({ ok: false, error: e.message })) }
+      // (room: the chat's room the chips are for — a private message of mine is not pointed at where others read: server lib/fileRefs.js)
+      try { res = (await api('/files/resolve', { method: 'POST', body: { items: fresh, ...(this.activeId ? { room: this.activeId } : {}) } })).items } catch (e) { res = fresh.map(() => ({ ok: false, error: e.message })) }
       this.fileRefs = this.fileRefs.map((r) => {
         const i = keys.indexOf(r.key)
         if (i < 0) return r
@@ -849,6 +851,8 @@ export const useApp = defineStore('app', {
         if (x.as === 'mail') return { ...r, wait: false, name: x.name || r.name, as: 'mail', from: x.mail?.from || r.item?.from || '', mail: x.mail || null }
         // an attachment of a mail of mine (server lib/mailAttachments.js): its chip names the file and the mail it came with
         if (x.as === 'mailatt') return { ...r, wait: false, name: x.name || r.name, as: 'mailatt', att: x.att || null, subject: x.att?.subject || r.subject || '' }
+        // a message in words (its menu's 「언급하기」 — server lib/fileRefs.js wordsRef): its chip names its first line and who wrote it
+        if (x.as === 'words') return { ...r, wait: false, name: x.name || r.name, as: 'words', words: x.words || null }
         return { ...r, wait: false, name: x.name || r.name, as: x.as, folder: x.ref?.folder || '', variation: x.ref?.variation || null }
       })
     },

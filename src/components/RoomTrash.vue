@@ -38,6 +38,9 @@ const menuStyle = computed(() => {
 })
 watch(menu, (m) => { if (m) nextTick(() => menuEl.value?.querySelector('button')?.focus()) })
 function closeMenu() { app.trashMenu = null }
+// a right-click beside the menu puts it away, as a press there does — not a finger's long press there (a phone's own long press, change
+// tablet-longpress-menus: the press that opened the menu is never one — components/holdMenu.js cancels its contextmenu)
+function onVeilMenu(e) { if (e.pointerType !== 'touch') closeMenu() }
 function menuMove() { const f = menu.value?.move; closeMenu(); f?.() }
 // 이름 바꾸기 (a project of one's own — ProjectRenameSheet.vue, change multi-select-messages)
 function menuRename() { const f = menu.value?.rename; closeMenu(); f?.() }
@@ -141,7 +144,7 @@ watch(() => app.trashGone?.at, () => {
 <template>
   <Teleport to="body">
     <!-- the row's menu -->
-    <div v-if="menu" class="mveil" :class="{ phone }" data-testid="row-menu-veil" @click.self="closeMenu" @contextmenu.prevent.self="closeMenu">
+    <div v-if="menu" class="mveil" :class="{ phone }" data-testid="row-menu-veil" @click.self="closeMenu" @contextmenu.prevent.self="onVeilMenu">
       <div ref="menuEl" class="menu" :class="{ sheet: phone }" :style="menuStyle" role="menu" :aria-label="`「${menu.item.title || ''}」 메뉴`" data-testid="row-menu"
         :data-type="menu.item.type" @keydown.esc.stop.prevent="closeMenu" @keydown="menuKey">
         <p v-if="phone" class="mt" data-no-i18n>{{ menu.item.title }}</p>

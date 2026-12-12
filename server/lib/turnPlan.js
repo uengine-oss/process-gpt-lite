@@ -116,11 +116,13 @@ export function frontMessages({ text, files = [], hist = [], tasks = [], project
     '- The earlier messages are background; the message now decides.',
   ].join('\n')
   const earlier = hist.slice(-4).map((m) => `${m.role === 'user' ? 'Person' : 'Assistant'}: ${String(m.text || '').replace(/\s+/g, ' ').slice(0, 300)}`)
-  const names = files.map((f) => f?.name).filter(Boolean).slice(0, 10)
+  // (a message in words the person pointed at — its menu's 「언급하기」, lib/fileRefs.js: not a file — named as what it is)
+  const names = files.filter((f) => f?.as !== 'words').map((f) => f?.name).filter(Boolean).slice(0, 10)
+  const pointed = files.filter((f) => f?.as === 'words' && f.name).map((f) => `"${f.name}"${f.who ? ` (${f.who})` : ''}`).slice(0, 10)
   const user = [note ? `${note}\n` : '', earlier.length ? `Earlier messages:\n${earlier.join('\n')}\n` : '', tasks.length ? `Recent task cards in this chat (oldest first):\n${tasks.map((l) => `- ${l}`).join('\n')}\n` : '',
     open ? `Open in the editor beside the chat: ${open.file} (${open.kind}${open.inPlace ? ', edited in place' : ', changed as a new version'})\n` : '',
     `The message now:\n${String(text || '').slice(0, 2000)}`,
-    names.length ? `(attached: ${names.join(', ')})` : ''].filter(Boolean).join('\n')
+    names.length ? `(attached: ${names.join(', ')})` : '', pointed.length ? `(pointed at messages of the chat: ${pointed.join(', ')})` : ''].filter(Boolean).join('\n')
   return [{ role: 'system', content: system }, { role: 'user', content: user }]
 }
 

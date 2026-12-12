@@ -8,9 +8,18 @@ export const isCard = (m) => m?.kind === 'file' && UUID.test(String(m?.id || '')
 // a message in words that can be picked (change multi-select-messages): an AI answer (its words, a document answer — the ones with the
 // answer's menu, src/answerActions.js isAnswer) or a person's own words in the room (theirs, or a teammate's in a shared project) — never a
 // stopped answer, a note, a card of another kind. The server reads the same shape (lib/pickedWords.js isWordsRow).
+// (Lite's own line in the person's place — a browser task handed back to the agent, 「Lite 가 보냄」 — is nobody's words: change
+// tablet-longpress-menus)
 export function isWords(m) {
-  if (!UUID.test(String(m?.id || '')) || !String(m?.content?.text || '').trim() || m.content.stopped || m.content.note) return false
+  if (!UUID.test(String(m?.id || '')) || !String(m?.content?.text || '').trim() || m.content.stopped || m.content.note || m.content.handback) return false
   return (m.role === 'agent' && (m.kind === 'text' || m.kind === 'doc')) || (m.role === 'user' && m.kind === 'text')
+}
+// a message's first line, without Markdown's marks (a link reads as its label), cut at n — the server's lib/pickedWords.js firstLine alike:
+// the name of a message in words where it is named (the picked things' menu, a mention's chip — change tablet-longpress-menus)
+export function wordsLine(m, n = 60) {
+  const line = String(m?.content?.text || '').split('\n').map((l) => l.replace(/^#{1,6}\s*/, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_`>|]/g, '').trim()).find(Boolean) || ''
+  const t = line.replace(/\s+/g, ' ').trim()
+  return t.length > n ? `${t.slice(0, n - 1)}…` : t
 }
 // anything the selection takes: a file card or a message in words
 export const isPickable = (m) => isCard(m) || isWords(m)

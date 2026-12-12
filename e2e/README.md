@@ -5383,6 +5383,28 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run kt-e2e -- env NODE_PATH=<word-extr
 
 12-12 결과(이 작업 트리, origin/main 1a792042 병합 뒤): 단위 KT-U-01~05 · KT-U-03 · KNW-U-01 8/8 · i18n 3/3 · 통합 KT-I-01~18 14/14 · SA-I 4/4 · F-KT-01~10 10/10 · F-KT-00(origin/main 코드) 1/1 · `vite build` 통과. 이웃 Playwright: answer-share-project 13/13 · champion-folders 7/7 · folder-trash 3/3 · knowledge-name 5/5 · skill-fork 7/7 · template-mark 3/3 · folder-drop 10/10 · folder-from-github 9/9 · folder-github-sync 9/9 · folder-skill 13/13 · skill-size 4/4 · template-folders 7/7 · process-formal 19/20 — 기대 문구는 #264 뒤 남은 「폴더」(F-DR-02 · F-GH-04 · F-GS-01 · F-TF-03)와 맨 위 SKILL.md(F-SSN-01)를 고침. F-PO-32 · F-PCP-01 은 origin/main 코드에서도 같은 실패(F-PCP-02 같은 까닭, F-PCP-03~05 못 돌림). 이웃 서버 시험 136개 파일 1,330 통과 · 9 실패(모듈 모의 플래그 5 · `cfb` 1 · origin/main 에서도 같은 F-PFH-50 · ontology-evidence · PM-I-23). 사진: `openspec/specs/knowledge-types/e2e/results/f-kt-*` · `knowledge-types-demo-ko-frame-*`. 영상: 데모 `QfddtUayoRA` · 설명 `ueUYlD5Fi60`.
 
+### 187. 태블릿 길게 누르기 메뉴 — 긴 메뉴는 안에서 스크롤, 기기의 길게 누르기가 막 뜬 메뉴를 닫지 않음, Lite 의 줄은 글이 아님, 답 · 글 메뉴의 「언급하기」로 글 칩 → 에이전트 맥락 (스펙 `answer-share` 수정 1 · 추가 2, `file-multi-select` 수정 1, 변경 `openspec/changes/tablet-longpress-menus`(ADR `design.md`))
+
+근거: 2026-12-13 대시보드(PO) 태블릿 가로 녹화 — 「여기에도 스크롤이 안됩니다 … 길게 눌러서 밑에 메뉴를 선택할 수 없다」 · 「왼쪽 … 길게 눌렀을때 이게 그냥 갑자기 사라져버립니다」 · 「글에도 컨텍스트 메뉴가 나와야 합니다」 · 「저게 선택이 되었으면 이게 그 해당 글이 여기 언급이 되야 됩니다」. 녹화 2분 전에 184절이 병합돼, 먼저 그 코드(origin/main c1e1601f)에서 재현했다(`TLM_REPRO=1`). 데스크톱 Chrome 의 터치 흉내는 길게 누르기 끝에 `contextmenu` 를 보내지 않아, 시험이 안드로이드처럼 그때 손가락 아래 요소로 보낸다(380 · 520 · 800 ms).
+
+```bash
+cd server && NODE_PATH=<word-extractor> node --test --test-concurrency=1 test/wordsMention.test.js    # TLM-U-01 · 02 · TLM-I-01 (개발 DB)
+cd e2e && ~/.claude/tools/lite/reclock.sh run tlm -- env NODE_PATH=<word-extractor> RT_WORKERS=1 npx playwright test --project=feature tests/feature/tablet-longpress-menus.spec.js   # F-TLM-01~04 (자체 스택 9120~ · 5520~ · 대역 모델 9170~ · 대역 에이전트 9180~)
+# 고치기 전 코드(origin/main 작업 트리에 이 파일을 두고): TLM_REPRO=1 — 실패를 적고 다음 크기로, 사진 before-*
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 파일 메뉴(추천 정리 포함) · 답 메뉴가 화면보다 길면 제목 아래 목록만 스크롤 — 맨 아래 「다른 지식 고르기」 · 「글 복사」를 밀어 올려 누름, 태블릿 1180×820 · 820×1180 · 1180×640 · 휴대폰 390 | 녹화 0:00 · 재현(1180×640 실패) | F-TLM-01 | feature | ✅ |
+| 목록 줄 메뉴: 기기의 길게 누르기(contextmenu)가 0.38 · 0.52 · 0.8초 어느 때 와도 메뉴가 남음, 밖을 누르면 닫힘, 아무것도 지워지지 않음 — 넓은 칸 · 좁은 칸 · 휴대폰 목록 | 녹화 0:13 · 재현(9번 중 7번 사라짐) | F-TLM-02 | feature | ✅ |
+| AI 답(대답 단추 · 문서 답 · 짧은 답) · 내 글은 길게 누르면 메뉴, Lite 가 보낸 줄(브라우저 작업 넘김)은 메뉴 없음 · 고르기 없음 | 녹화 0:31 · proposal(시스템 알림 줄 제외) | F-TLM-03 · TLM-U-01 · MSM-U-01 | feature · 단위 | ✅ |
+| 답 · 내 글 메뉴 맨 위 「언급하기」 → 칩 줄에 글 칩(첫 줄 · 「AI 답」 · 「내가 쓴 글」) · 같은 글은 칩 하나 → 보내면 보낸 글 아래 칩 · 에이전트가 「가리킨 글」 묶음(쓴 사람 · 쓴 그대로)을 받음 | 녹화 1:32 · 위임 판단(파일 칩과 같은 길) | F-TLM-04 · TLM-U-01 · 02 | feature · 단위 | ✅ |
+| 읽는 권한: 내 방 · 함께하는 방의 글만, 남의 글 · 남의 비공개 글 · Lite 의 줄은 「글을 찾지 못했어요.」만, 같은 글은 한 번, 내 비공개 글은 남도 보는 방에서 403 | spec-check 2차 | TLM-I-01 | 통합 | ✅ |
+| 키보드로 열면 첫 항목 「언급하기」 · ↓ 「대화방 · 사람에게 보내기」(답 메뉴) | 스펙 수정 | F-CM-03 · 04 | feature | ✅ |
+| 실제 안드로이드 · iOS 기기의 길게 누르기, 실제 모델이 「가리킨 글」을 쓰는 품질 | — | — | — | ✗ |
+
+12-13 결과(이 작업 트리): F-TLM-01~04 4/4 · 고치기 전 코드 F-TLM-01 · 02 · 04 실패(03 은 Lite 의 줄만) · TLM-U-01 · 02 · TLM-I-01 3/3 · 회귀 `multi-select-messages` 9/9 · `file-multi-select` 10/10 · `folder-menu-mention` 8/8 · `project-thread-delete` 6/6 · `context-menu-actions` 6/6(「폴더 → 지식」 옛 말 두 곳 고침) · 서버 `pickedWords` · `fileSend` · `fileMention` · `turnPlan` · `i18n-dictionary` 66/66 · `vite build`. 사진: `openspec/changes/tablet-longpress-menus/e2e/results/f-tlm-*` · `before-*`.
+
 ### 188. 「프로젝트로 시작」 카드 중복 방지는 DB 에서 — 같은 파일 묶음 · 메일 · 대화로 서버 두 대가 동시에 만들어도 열린 카드 하나, 서버 메모리 Map 셋(filesOffering · mailOffering · moveOffering)을 없애고 부분 고유 색인 셋 + insert … on conflict do nothing (스펙 `chat-to-project` 「파일 묶음 · 메일 · 대화마다 열린 카드는 서버가 여러 대여도 하나다」 추가 · 「고른 파일로 시작하는 카드는 파일을 사본으로 담는다」 수정, `file-multi-select` 「고른 파일로 새 프로젝트를 시작한다」 수정, 변경 `openspec/changes/arch-offer-dedupe-db`(ADR `design.md`, 운영 SQL `server/sql/087_offer_once.sql`))
 
 근거: 아키텍처 점검 V-43(규칙 C4 「정확성에 필요한 상태는 공유 저장소에」, PO 채택). 바꾸기 전 코드로 OD-I-02~04 를 돌리면 세 경우 모두 카드 두 장(`openspec/changes/arch-offer-dedupe-db/evidence/before-two-servers.txt`).

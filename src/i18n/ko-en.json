@@ -5179,7 +5179,10 @@
   "태어난 해가 언제인가요?": "What year were you born?",
   "확인하고 보기": "Confirm and view",
   "이 파일은 보여 드릴 수 없어요.": "This file can't be shown to you.",
-  "확인하지 못했어요. 다시 눌러 주세요.": "Couldn't confirm. Please press it again."
+  "확인하지 못했어요. 다시 눌러 주세요.": "Couldn't confirm. Please press it again.",
+  "AI 답": "AI answer",
+  "입력창에 이 답을 넣어요 · 보내면 AI가 이 답을 두고 일해요": "Puts this answer in the message box · send it and the AI works on it",
+  "입력창에 이 글을 넣어요 · 보내면 AI가 이 글을 두고 일해요": "Puts this message in the message box · send it and the AI works on it"
  },
  "patterns": [
   [
