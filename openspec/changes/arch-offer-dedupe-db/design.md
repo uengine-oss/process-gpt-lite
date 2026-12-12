@@ -1,8 +1,10 @@
 # ADR: 「프로젝트로 시작」 카드 중복 방지를 서버 메모리에서 DB 로 — 부분 고유 색인 셋 + insert … on conflict do nothing
 
-- 상태: 구현 · 2026-12-13. 아키텍처 점검 V-43(규칙 C4 「정확성에 필요한 상태는 공유 저장소에」)을 PO 가 채택했다. 요청자가 PO 라 proposal 승인 없이 곧바로 구현했다(길 A). 스펙 델타와 이 문서는 구현 뒤 실제 코드에 맞춰 썼다.
-- 스펙: `chat-to-project` ADDED 1(「파일 묶음 · 메일 · 대화마다 열린 카드 하나는 서버가 여러 대여도 하나다」) · MODIFIED 1(「고른 파일로 시작하는 카드는 파일을 사본으로 담는다」 — 「한 서버 안에서는」 문장)
-- 운영 SQL: `server/sql/087_offer_once.sql` · 확인 질의 `server/sql/verify/087_offer_once.sql`(deploy.json). 개발 DB(:54322)에만 적용했다.
+- 상태: 채택 · 2026-12-13
+- 결정 기록: 없음 — 아키텍처 점검 V-43(규칙 C4 「정확성에 필요한 상태는 공유 저장소에」)을 PO 가 채택(조사 R-1213-06), 작업 보드의 위임 판단 「동작은 그대로(한 서버일 때와 같은 결과) — 자리만 공유 저장소로」 · 「moveOffering · mailOffering 도 같은 방식으로」. 요청자가 PO 라 proposal 승인 없이 곧바로 구현했다(길 A). 스펙 델타와 이 문서는 구현 뒤 실제 코드에 맞춰 썼다.
+- 스펙: `openspec/specs/chat-to-project` 「파일 묶음 · 메일 · 대화마다 열린 카드는 서버가 여러 대여도 하나다」(ADDED) · 「고른 파일로 시작하는 카드는 파일을 사본으로 담는다」(MODIFIED), `openspec/specs/file-multi-select` 「고른 파일로 새 프로젝트를 시작한다」(MODIFIED — 「한 서버 안에서는」 문장)
+- 설계 노트: 이 문서 · 운영 SQL `server/sql/087_offer_once.sql`(확인 질의 `server/sql/verify/087_offer_once.sql`, deploy.json)
+- PR: uengine-oss/process-gpt-lite — 가지 `feat/arch-offer-dedupe-db`
 - 작업 보드: lite/arch-offer-dedupe-db
 
 ## Context
@@ -78,18 +80,65 @@
 - 진 쪽도 모델을 부르므로 카드 수 한도(`PRO_PROJECT_OFFERS_PER_MIN`, 기본 1분 8장)를 한 장 더 쓴다. 한도 끝에서 동시에 두 번 누르면 두 번째가 429 일 수 있다(예전에는 첫 요청을 기다렸다). 두 화면에서 같은 순간에 누르는 드문 경우라 받아들인다.
 - 첫 요청이 실패하면(모델 오류는 카드가 그대로 생기고, 한도 · 대화 없음은 그 요청만) 두 번째 요청은 제 결과를 받는다. 예전에는 같은 약속을 기다려 같은 실패를 받았다.
 
-### 6. 여러 대 · 여러 사용자
-
-- 상태는 데이터베이스 한 곳뿐이다. 서버를 늘려도 바뀌는 것이 없고, 서버가 쓰는 도중에 죽어도 남는 표지가 없다(넣지 못한 카드는 없는 카드).
-- 색인은 조건이 좁아(열린 확인 카드만) 작다. 카드 쓰기마다 색인 셋 확인이 더해지지만 `project_offer` 가 아닌 줄은 조건에서 빠진다.
-- 회사(테넌트) 구분: `pro_messages` 의 방 id 가 회사마다 다르므로 열쇠에 회사를 넣지 않는다.
-
 ### 재사용한 모듈
 - 열린 카드 찾기 `openOfferForFiles` · `openOfferForMail` · `openMoveOffer` 를 그대로 쓰고, 색인을 그 모양에 맞췄다.
 - `lib/store.js` `addMessage`(곁들인 줄 옮기기 · 보낸 사람 · 알림)에 `once` 하나만 더했다. `lib/answerShare.js` `addInto` 는 옵션을 넘긴다.
 - 부분 고유 색인으로 「살아 있는 것은 하나」를 지키는 방법은 `085_share_links.sql`(`pro_share_links_live`)과 같다.
 
-## 흐름
+## 그림
+
+구조 — 바뀐 모듈과 테이블(「고침」 · 「새로 만듦」).
+
+```mermaid
+classDiagram
+  class chatProject {
+    <<module>>
+    offer(user, files|mail|move) 고침
+    openOfferForFiles(threadId, key)
+    openOfferForMail(threadId, actionId)
+    openMoveOffer(threadId, conv)
+    draftCard(claim, openOf) 고침
+  }
+  class store {
+    <<module>>
+    addMessage(userId, threadId, role, kind, content, once) 고침
+  }
+  class answerShare {
+    <<module>>
+    addInto(userId, threadId, role, kind, content, opts) 고침
+  }
+  class pro_messages {
+    <<table>>
+    id uuid
+    thread_id uuid
+    kind text
+    content jsonb
+  }
+  class offer_files_open {
+    <<index 새로 만듦>>
+    unique (thread_id, source.filesKey)
+    where via=files and state in offered,making
+  }
+  class offer_mail_open {
+    <<index 새로 만듦>>
+    unique (thread_id, source.mail.actionId)
+    where via=mail and state in offered,making
+  }
+  class offer_move_open {
+    <<index 새로 만듦>>
+    unique (thread_id, move.conversationId)
+    where content ? move and state in offered,making
+  }
+  chatProject --> answerShare : addInto(once)
+  answerShare --> store : addMessage(once)
+  store --> pro_messages : insert … on conflict do nothing
+  chatProject --> pro_messages : 열린 카드 찾기
+  pro_messages *-- offer_files_open
+  pro_messages *-- offer_mail_open
+  pro_messages *-- offer_move_open
+```
+
+흐름 — 서버 두 대가 같은 묶음으로 동시에(주 흐름과 다른 길).
 
 ```mermaid
 sequenceDiagram
@@ -98,41 +147,51 @@ sequenceDiagram
   participant M as 모델
   participant D as DB pro_messages
   A->>D: 열린 카드? (openOfferForFiles)
-  B->>D: 열린 카드? (openOfferForFiles)
-  D-->>A: 없음
-  D-->>B: 없음
-  A->>M: 카드 글
-  B->>M: 카드 글
-  M-->>A: 글
-  M-->>B: 글
-  A->>D: insert … on conflict do nothing
-  D-->>A: 카드 X (들어감)
-  B->>D: insert … on conflict do nothing
-  D-->>B: 아무것도 (색인이 막음)
-  B->>D: 열린 카드? (once)
-  D-->>B: 카드 X
-  Note over A,B: 두 응답 모두 카드 X
+  B->>D: 열린 카드?
+  alt 열린 카드가 있음
+    D-->>A: 카드 X
+    Note over A: 모델을 부르지 않고 카드 X
+  else 없음
+    D-->>A: 없음
+    D-->>B: 없음
+    A->>M: 카드 글
+    B->>M: 카드 글
+    M-->>A: 글
+    M-->>B: 글
+    A->>D: insert … on conflict do nothing
+    D-->>A: 카드 X (들어감 · 알림)
+    B->>D: insert … on conflict do nothing
+    D-->>B: 아무것도 (색인이 막음)
+    B->>D: 열린 카드? (once — 넣으려던 방)
+    alt 찾음
+      D-->>B: 카드 X
+      Note over B: 로그 kept=X · 두 응답 모두 카드 X
+    else 그사이 닫힘(실제로는 생기지 않음)
+      B->>D: 다시 넣기(세 번까지)
+      Note over B: 그래도 못 받으면 409 busy
+    end
+  end
 ```
 
-```mermaid
-flowchart LR
-  U[누름: 파일 · 메일 · 대화] --> O{열린 카드 있나}
-  O -- 있음 --> R[그 카드]
-  O -- 없음 --> W[모델이 카드 글]
-  W --> I[insert … on conflict do nothing]
-  I -- 들어감 --> C[새 카드 · 알림]
-  I -- 막힘 --> F[once: 그 방의 열린 카드]
-  F -- 있음 --> R
-  F -- 없음 · 3번까지 --> I
-```
+배포 변화 없음 — 서비스 · 파드 · 외부 의존 · 환경 설정은 그대로이고, 운영 Supabase 에 색인 셋(운영 SQL 087)만 더한다.
+
+## 여러 사용자 · 여러 대일 때
+
+- 상태를 두는 곳: 데이터베이스 한 곳(`pro_messages` 의 부분 고유 색인)뿐이다. 서버를 늘리거나 줄여도 바뀌는 것이 없다.
+- 파드 장애: 서버가 카드를 쓰는 도중에 죽어도 남는 표지가 없다(넣지 못한 카드는 없는 카드). 예전 Map 처럼 그 서버와 함께 사라져 다른 서버가 모르는 상태가 없다. 만드는 중(making)에 멈춘 카드는 지금처럼 2분 뒤 이어받는다(바뀌지 않음).
+- 소유 · 임대: 필요 없다 — 한 문장 점유라 붙잡는 것이 없다. 모델이 글을 쓰는 동안 데이터베이스 연결을 잡지 않는다.
+- 상한: 카드 수 한도(1분에 몇 장)는 그대로 서버마다 센다(아래 Risks). 색인 확인은 `project_offer` 의 열린 카드에만 걸려 다른 메시지 쓰기에는 비용이 없다.
+- 회사(테넌트): 방 id 가 회사마다 다르므로 열쇠에 회사를 넣지 않는다.
 
 ## Risks / Trade-offs
 
-- **진 쪽의 모델 호출** — 동시 두 요청에서 모델을 두 번 부른다(5). 드물고, 대신 연결을 잡지 않는다.
-- **배포 순서** — 운영 SQL 을 먼저 돌리고(수집기 — Accept 때, 병합 전) 새 코드가 나간다. 그 사이 예전 코드는 평범한 insert 라, 동시 두 번째 카드가 색인에 막혀 500(23505)이 날 수 있다(예전에는 카드 두 장). 배포가 끝나면 사라진다.
-- **색인 만드는 동안** — `concurrently` 없이 만든다(SQL 편집기가 한 묶음으로 돌림). 만드는 동안 `pro_messages` 쓰기가 잠깐 기다린다. 조건이 좁아 색인은 작지만 표 전체를 한 번 읽는다.
-- **대화 옮기기 · 방 휴지통** — 대화를 다른 방으로 옮기는 문장(`conversationMove` · `roomTrash` 의 `update pro_messages set thread_id`)은 카드도 함께 옮긴다. 옮겨 가는 방에 같은 열쇠의 열린 카드가 이미 있으면 그 문장이 색인에 걸린다. 파일 묶음 열쇠는 그 방에서 고른 파일의 id, 메일 카드는 채팅에만, 「새 프로젝트로」 카드는 채팅에만 생기고 옮길 때 닫히므로(`conversationMove` 「a 「새 프로젝트로」 card still open for it is closed」) 실제로는 생기지 않는다고 보았다. 생기면 그 옮기기가 실패로 끝나고(아무것도 옮겨지지 않음) 로그에 23505 가 남는다.
-- **같은 규칙의 다른 자리** — 카드 수 한도 `offered` Map(1분 몇 장)과 파일 사본 자리 `going` Set 은 여전히 서버 메모리다. 서버가 늘면 한도가 대수만큼 느슨해진다. 정확성(겹친 카드)이 아니라 비용 한도라 이번 범위에서 뺐다. 아키텍처 점검 장부에 따로 남기도록 보고한다.
+- [진 쪽의 모델 호출 — 동시 두 요청이면 모델을 두 번 부르고, 카드 수 한도를 한 장 더 쓴다(한도 끝이면 두 번째가 429 일 수 있음)] → 두 화면이 같은 순간에 누르는 드문 경우라 받아들인다. 대신 연결을 잡지 않는다(결정 1 · 5).
+- [배포 순서 — 운영 SQL 을 먼저 돌리고(Accept 때 수집기, 병합 전) 새 코드가 나간다. 그 사이 예전 코드는 평범한 insert 라 동시 두 번째 카드가 색인에 막혀 500(23505)이 날 수 있다(예전에는 카드 두 장)] → 배포가 끝나면 사라진다. 사이가 짧다.
+- [색인 만드는 동안 — `concurrently` 없이 만든다(SQL 편집기가 한 묶음으로 돌림). 만드는 동안 `pro_messages` 쓰기가 잠깐 기다린다] → 조건이 좁아 색인은 작다. 표 전체를 한 번 읽는 시간만큼이다.
+- [정리와 색인 사이 — 정리를 마친 뒤 색인을 만들기 전에 예전 서버가 새로 겹친 카드를 쓰면 색인이 실패한다] → 같은 파일을 한 번 더 돌린다(여러 번 돌려도 된다).
+- [만드는 중인 카드가 둘 — 087 정리에서 같은 열쇠의 making 카드가 둘이면 하나(더 오래된 것)를 닫는다. 그 카드의 「만들기」는 다음 단계에서 자기 표지를 잃어 409 `taken` 으로 끝나고, 이미 만든 프로젝트는 지금의 이어받기 규칙처럼 버린다] → 예전 코드에서 두 서버가 같은 묶음의 카드 둘을 만들고 둘 다 동시에 「만들기」를 누른 경우에만 생긴다.
+- [대화 옮기기 · 방 휴지통 — 대화를 다른 방으로 옮기는 문장은 카드도 함께 옮긴다. 옮겨 가는 방에 같은 열쇠의 열린 카드가 이미 있으면 그 문장이 색인에 걸린다] → 파일 묶음 열쇠는 그 방에서 고른 메시지의 id 이고, 메일 카드와 「새 프로젝트로」 카드는 채팅에만 생기며 「새 프로젝트로」 카드는 옮길 때 닫힌다. 그래서 실제로는 생기지 않는다고 보았다(시험하지 않음). 생기면 그 옮기기가 실패로 끝나고(아무것도 옮겨지지 않음) 로그에 23505 가 남는다.
+- [같은 규칙의 다른 자리 — 카드 수 한도 `offered` Map(1분 몇 장)과 파일 사본 자리 `going` Set 은 여전히 서버 메모리다. 서버가 늘면 한도가 대수만큼 느슨해진다] → 정확성(겹친 카드)이 아니라 비용 한도라 이번 범위에서 뺐다. 아키텍처 점검 장부에 따로 올리도록 보고한다.
 
 ## Migration Plan
 
@@ -140,11 +199,14 @@ flowchart LR
 2. Accept 때 수집기가 deploy.json 의 운영 SQL 087 을 돌리고 확인 질의를 본다(병합 전).
 3. 병합 · 배포. 되돌릴 때는 코드만 되돌려도 된다(색인은 예전 코드에서도 맞는 상태를 지킨다 — 위 「배포 순서」의 500 만 생김). 색인을 없애려면 `drop index if exists pro_messages_offer_files_open, pro_messages_offer_mail_open, pro_messages_offer_move_open`.
 
-## 시험
+## 결과
 
-- `server/test/offerOnce.integration.test.js`
+- 달라진 것: 서버 두 대가 같은 묶음 · 메일 · 대화로 동시에 「프로젝트로 시작」을 받아도 카드는 하나이고 두 응답이 같은 카드다(바꾸기 전에는 두 장 — `evidence/before-two-servers.txt`). 서버 한 대일 때 사람이 보는 결과는 같다.
+- 시험 `server/test/offerOnce.integration.test.js`
   - OD-U-01 색인의 열쇠 · 조건과 찾는 질의가 같다 · `chatProject.js` 에 `…Offering` 이 없다.
   - OD-I-01 색인 셋(확인 질의) · 같은 방 같은 열쇠 두 번째 열린 카드는 23505 · 닫힌 카드 · 다른 방 · 다른 종류(답 카드)는 들어감 · `addMessage once` 는 먼저 들어간 카드를 돌려주고 아무것도 쓰지 않음 · `once` 가 못 찾으면 세 번 뒤 null.
-  - OD-I-02~04 **서버 두 대(두 프로세스 — `test/fixtures/offerServer.mjs`, 실제 라우트)**, 가짜 모델이 두 서버의 글 요청을 둘 다 올 때까지 붙잡아 둘 다 「열린 카드 없음」을 지난 상태에서 같은 파일 묶음 · 같은 메일 · 같은 대화로 동시에 → 카드 하나, 두 응답 같은 카드, 한 대는 `kept=` 를 남김, 다시 누르면 같은 카드(모델 안 부름). 바꾸기 전 코드에서는 셋 다 카드 두 장(`evidence/before-two-servers.txt`).
+  - OD-I-02~04 **서버 두 대(두 프로세스 — `test/fixtures/offerServer.mjs`, 실제 라우트)**, 가짜 모델이 두 서버의 글 요청을 둘 다 올 때까지 붙잡아 둘 다 「열린 카드 없음」을 지난 상태에서 같은 파일 묶음 · 같은 메일 · 같은 대화로 동시에 → 카드 하나, 두 응답 같은 카드, 한 대는 `kept=` 를 남김, 다시 누르면 같은 카드(모델 안 부름).
   - OD-I-05 087 을 임시 테이블(같은 이름 — 세션의 pg_temp 가 먼저)에 두 번: 겹친 열린 카드 정리(만드는 중 → 가장 새것), 다른 방 · 닫힌 카드 · 답 카드는 그대로, 색인 셋, 두 번째는 바뀌는 것 없음.
-- 회귀: `answerShareProject.integration` · `conversationMove.integration` · `conversations` · `fileSend` · `mailProject.integration` · `projectMilestones.integration` · `weekdayFromDate`.
+- 회귀: `answerShareProject.integration` · `conversationMove.integration` · `conversations` · `fileSend` · `mailProject.integration` · `projectMilestones.integration` · `weekdayFromDate` 외(`evidence/regression.txt`). PMS-I-01 하나는 origin/main 에서도 같게 실패한다(이 변경과 무관).
+- 시험하지 않은 것: 409 `busy`(먼저 들어간 카드가 세 번 다 그사이 닫힘 — 저장 단계의 null 까지만 OD-I-01), 대화 옮기기가 색인에 걸리는 경우(위 Risks), 운영 DB 에서의 색인 만들기 시간.
+- 지켜볼 것: 운영 로그의 `[chat-project] offer … kept=`(동시 요청이 실제로 얼마나 있나), 23505 가 대화 옮기기 · 방 휴지통에서 나오는지.
