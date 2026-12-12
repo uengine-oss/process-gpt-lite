@@ -21,6 +21,9 @@ import { L } from '../lang.js'
 import { ro } from '../josa.js'
 import * as G from './git.js'
 import * as S from './service.js'
+// the kinds whose reference slots are read: a managed knowledge, and one whose type became a skill (its slots stay — openspec/changes/
+// knowledge-types: changing the type changes nothing of what the item already has). New slots are still kept in a managed one only.
+const KEEPS_SLOTS = new Set(['managed', 'skill'])
 
 const T = () => config.tenantId
 const err = (status, message, code) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) })
@@ -107,7 +110,8 @@ function sourceOf(sid, cache) {
       const [f] = await q('select * from pro_folders where id=$1 and tenant_id=$2', [sid, T()])
       // (a source in the trash — folders/trash.js: the slot says so, nothing of it is read; it reads again once the folder is restored)
       if (f?.settings?.trash) return { trashed: true }
-      return f && f.kind !== 'skill' && (f.kind !== 'linked' || S.linkingOn()) ? f : null
+      // (a knowledge item whose type became a skill stays the source of the slots that read it — openspec/changes/knowledge-types)
+      return f && (f.kind !== 'linked' || S.linkingOn()) ? f : null
     })())
   }
   return cache.get(key)
@@ -174,7 +178,7 @@ async function states(rows, user, { cache = new Map(), check = true } = {}) {
 //   {ref, state: 'locked' | 'dangling'}                   nothing of the source
 // The slot wins over a file of this folder at that path (one a commit from elsewhere put there after the slot was made).
 export async function resolve(folder, rel, user, { rows, cache } = {}) {
-  if (!folder || folder.kind !== 'managed') return null
+  if (!folder || !KEEPS_SLOTS.has(folder.kind)) return null
   const p = S.safeRel(rel)
   rows = rows || await rowsOf(folder.id)
   const r = slotOf(rows, p)
@@ -402,7 +406,8 @@ async function assertFree(folder, slot, rows, exceptId = null) {
   if (hit) throw err(409, L(`열린 변형 ‘${hit.title}’에 그 경로의 파일이 있어요. 다른 이름을 적거나, 그 변형을 먼저 반영하거나 정리해 주세요.`, `The open variation ‘${hit.title}’ has a file at that path. Choose another name, or merge or tidy that variation first.`), 'ref_taken')
 }
 const mayCompose = (folder, role) => {
-  if (folder.kind !== 'managed') throw err(400, L('참조는 관리형 지식에만 둘 수 있어요.', 'References can only be kept in a managed knowledge.'))
+  // (a skill that was a knowledge item keeps its slots and takes new ones as before — S.writesAsKnowledge)
+  if (!S.writesAsKnowledge(folder)) throw err(400, L('참조는 관리형 지식에만 둘 수 있어요.', 'References can only be kept in a managed knowledge.'))
   if (S.RANK[role] < S.RANK.editor) throw err(403, L("참조를 바꾸려면 이 지식의 'editor' 권한이 필요해요.", "Changing references needs the 'editor' role in this knowledge."))
 }
 
@@ -417,7 +422,7 @@ export async function add(folder, role, user, { source, path: srcRel = '', slot,
   // the same answer — whether it exists, and what kind it is, is said only to its members)
   const usable = src && src.tenant_id === T() && !src.settings?.trash && (src.kind !== 'linked' || S.linkingOn()) && await S.roleOf(src, user)
   if (!usable) throw err(404, L('원본 지식을 찾지 못했어요. 내가 구성원인 지식만 참조로 더할 수 있어요.', "I couldn't find the original knowledge. Only knowledge items you are a member of can be referenced."))
-  if (src.kind === 'skill') throw err(400, L('스킬은 참조할 수 없어요.', "A skill's folder can't be referenced."))
+  if (src.kind === 'skill' && !S.fromKnowledge(src)) throw err(400, L('스킬은 참조할 수 없어요.', "A skill's folder can't be referenced."))
   if (String(src.id) === String(folder.id)) throw err(400, L('지식이 자기 자신을 참조할 수는 없어요.', "A knowledge item can't reference itself."))
   const p = sourcePathOf(srcRel)
   let type = 'folder'
@@ -531,7 +536,7 @@ export async function assertWritable(folder, rel) {
 // the same check for many paths of one request (a folder going up — folders/service.js uploadMany): the folder's slots read once →
 // (rel) => nothing, or throws as assertWritable does
 export async function writableCheck(folder) {
-  if (!folder || folder.kind !== 'managed') return () => {}
+  if (!folder || !KEEPS_SLOTS.has(folder.kind)) return () => {}
   const rows = await rowsOf(folder.id)
   return (rel) => {
     const p = S.safeRel(rel)
@@ -541,7 +546,7 @@ export async function writableCheck(folder) {
 }
 // the slots a new file may not take (filing picks another name beside them)
 export async function slotPaths(folder) {
-  if (!folder || folder.kind !== 'managed') return []
+  if (!folder || !KEEPS_SLOTS.has(folder.kind)) return []
   return (await rowsOf(folder.id)).map((r) => r.slot)
 }
 // The paths a commit of this work tree leaves out for these slots: each in both Unicode forms (a Mac may have written the other), none
@@ -571,7 +576,7 @@ export async function slotGuard(cwd) {
   try {
     ;[v] = await guardDeps.q('select * from pro_folder_variations where worktree_path=$1 limit 1', [cwd])
     ;[folder] = v ? await guardDeps.q('select * from pro_folders where id=$1', [v.folder_id]) : await guardDeps.q('select * from pro_folders where repo_path=$1 limit 1', [cwd])
-    if (!folder || folder.kind !== 'managed') return []
+    if (!folder || !KEEPS_SLOTS.has(folder.kind)) return []
     rows = await guardDeps.q('select slot from pro_folder_refs where folder_id=$1', [folder.id])
   } catch (e) {
     if (missing(e)) return []

@@ -189,7 +189,8 @@ test('F-DR-02 폴더 목록에 놓으면 그 이름으로 새 폴더 — 그 안
   const name = `고객 세미나 자료 ${Date.now().toString(36)}`
   // while it is over the list: where it goes
   await dropOn(p, '[data-test="folder-list"]', name, { 'README.md': '# 세미나\n' }, ['dragenter', 'dragover'])
-  await expect(p.locator('[data-test="folder-list-dropzone"]')).toContainText('같은 이름으로 새 폴더를 만들어요')
+  // (「지식」 — folders-to-knowledge #264 renamed the screen's words; this file had kept the old ones)
+  await expect(p.locator('[data-test="folder-list-dropzone"]')).toContainText('같은 이름으로 새 지식을 만들어요')
   await shot(p, 'f-dr-02-list-dropzone')
   await dropOn(p, '[data-test="folder-list"]', name, { 'README.md': '# 세미나\n', '안내문': { '1차.md': '# 1차 안내\n' }, '.DS_Store': 'x', 'node_modules': { 'a.js': '1' } }, ['drop'])
   const sheet = p.locator('[data-test="drop-sheet"][data-mode="new"]')
@@ -206,9 +207,9 @@ test('F-DR-02 폴더 목록에 놓으면 그 이름으로 새 폴더 — 그 안
   await expect(p.locator('[data-test="folder-file"][data-file="README.md"]')).toBeVisible({ timeout: 20_000 })
   await expect(p.locator('h1 .hn')).toHaveText(name)
   expect((await mainFiles(slug)).filter((x) => x !== '.gitattributes').sort()).toEqual(['README.md', '안내문/1차.md'])
-  // 「새 폴더」 창: what is typed there names it
+  // 「새 지식」 창: what is typed there names it
   await p.goto('/folders')
-  await p.getByRole('button', { name: '새 폴더' }).first().click()
+  await p.getByRole('button', { name: '새 지식', exact: true }).first().click()
   await expect(p.locator('[data-test="folder-new-drop-hint"]')).toBeVisible()
   const typed = `세미나 2차 ${Date.now().toString(36)}`
   await p.locator('.box input.fld').first().fill(typed)
@@ -216,7 +217,7 @@ test('F-DR-02 폴더 목록에 놓으면 그 이름으로 새 폴더 — 그 안
   await dropOn(p, '.box', '다른 이름', { 'a.md': 'a' })
   await expect(p.locator('[data-test="drop-name"]')).toHaveValue(typed)
   await expect(p.locator('[data-test="drop-description"]')).toHaveValue('세미나 자료 모음')
-  // closing the sheet brings 「새 폴더」 back with what was typed
+  // closing the sheet brings 「새 지식」 back with what was typed
   await p.locator('[data-test="drop-cancel"]').click()
   await expect(p.locator('.box input.fld').first()).toHaveValue(typed)
   await expect(p.locator('.box input.fld').nth(1)).toHaveValue('세미나 자료 모음')
@@ -228,7 +229,7 @@ test('F-DR-02 폴더 목록에 놓으면 그 이름으로 새 폴더 — 그 안
     const ev = new Event('drop', { bubbles: true, cancelable: true }); Object.defineProperty(ev, 'dataTransfer', { value: dt })
     document.querySelector('[data-test="folder-list"]').dispatchEvent(ev)
   })
-  await expect(p.locator('[data-test="folder-filed"]')).toContainText('폴더를 놓으면 같은 이름으로 새 폴더를 만들어요')
+  await expect(p.locator('[data-test="folder-filed"]')).toContainText('폴더를 놓으면 같은 이름으로 새 지식을 만들어요')
   expect(p.errors).toEqual([])
   await p.context().close()
 })

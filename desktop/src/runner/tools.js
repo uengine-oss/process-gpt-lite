@@ -519,7 +519,7 @@ class ToolDesk extends EventEmitter {
     const pick = await fs_.pick(f.real)
     if (pick.error) return fail(why(run.lang, pick.error))
     const pv = pick.preview || {}
-    for (const w of ['empty', 'too_big', 'too_many']) if ((pv.warnings || []).includes(w)) return fail(why(run.lang, w === 'empty' ? 'empty' : w, w === 'empty' ? '' : T(run.lang, ' — 챔피언 폴더 한도(200 MB · 파일 2만 개)를 넘어요', ' — over the folder limits (200 MB, 20,000 files)')))
+    for (const w of ['empty', 'too_big', 'too_many']) if ((pv.warnings || []).includes(w)) return fail(why(run.lang, w === 'empty' ? 'empty' : w, w === 'empty' ? '' : T(run.lang, ' — 내 PC 폴더 올리기 한도(200 MB · 파일 2만 개)를 넘어요', ' — over the limits of uploading a folder from a PC (200 MB, 20,000 files)')))
     const r = await this.api(run, '/folders/propose', { method: 'POST', body: { pickId: pick.pickId, label: pick.label, name: String(name || pick.label).trim().slice(0, 80), preview: pv } })
     if (r.error) return fail(r.error === 'server' ? r.message : why(run.lang, r.error))
     for (const [k, x] of this.proposed) if (Date.now() - x.at > 2 * 3600_000) this.proposed.delete(k)

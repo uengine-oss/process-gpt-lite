@@ -231,7 +231,7 @@ test('AP-U-01 순수: 제목 · 문서 이름 · 문서 글 · 방 순서 · 카
   assert.equal(CP.draftOf(null, { fallbackTitle: '데이터 분석 실무 교육안' }).title, '데이터 분석 실무 교육안')
   const T = [{ slug: 'a', name: '교육 과정', description: '교육 과정 설계' }, { slug: 'b', name: '제안서', description: '' }]
   assert.deepEqual(CP.recommend(T, { picks: [{ key: 'a', p: 0.8123 }], why: { a: '교안 양식이 있어요' } }), [{ slug: 'a', name: '교육 과정', description: '교육 과정 설계', why: '교안 양식이 있어요', p: 0.812 }])
-  assert.equal(CP.recommend(T, { picks: [{ key: 'b', p: 0.5 }] })[0].why, '이 일과 관련된 템플릿이에요', '까닭이 없으면 기본 문장')
+  assert.equal(CP.recommend(T, { picks: [{ key: 'b', p: 0.5 }] })[0].why, '이 일과 관련된 업무 키트예요', '까닭이 없으면 기본 문장')
   assert.deepEqual(CP.recommend(T, { picks: null, why: { b: '제안서 양식' } }).map((x) => [x.slug, x.p]), [['b', null]], '판정을 못 읽으면 모델이 고른 것')
   assert.deepEqual(CP.recommend(T, { picks: [] }), [], '판정이 아무것도 고르지 않음')
   const label = CP.templateLabel({ name: '교육 과정', description: '교육 과정 설계', templateMd: '교안을 만들 때', kit: [{ type: 'skill', name: 'curriculum-builder', description: '교안을 만들어요' }] })

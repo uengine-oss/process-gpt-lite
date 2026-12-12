@@ -59,7 +59,7 @@ const filesMade = computed(() => {
 })
 const mailLine = computed(() => (c.value.source?.mail ? `받은 메일 「${c.value.source.mail.subject}」${c.value.source.mail.from ? ` · ${c.value.source.mail.from}` : ''}` : ''))
 // (one sentence with the template's name in it — the English screen's pattern keeps the name)
-const startedFrom = computed(() => (c.value.template ? `템플릿 「${c.value.template.name}」${ro(c.value.template.name)} 시작해요` : ''))
+const startedFrom = computed(() => (c.value.template ? `업무 키트 「${c.value.template.name}」${ro(c.value.template.name)} 시작해요` : ''))
 async function make() {
   if (busy.value) return
   const title = draft.value.title.trim()
@@ -101,8 +101,8 @@ const open = () => {
       <div class="ph">
         <b v-if="moving">{{ state === 'made' ? (c.moved ? '프로젝트를 만들고 대화를 옮겼어요' : '프로젝트를 만들었어요') : state === 'declined' ? (c.closed === 'moved' ? '이 대화는 다른 프로젝트로 옮겼어요' : '옮기지 않았어요') : '이 대화를 새 프로젝트로 옮길까요?' }}</b>
         <b v-else>{{ state === 'made' ? '프로젝트를 만들었어요' : state === 'declined' ? '프로젝트를 만들지 않았어요' : '프로젝트로 시작할까요?' }}</b>
-        <small v-if="(state === 'offered' || state === 'making') && moving">아직 만들지 않았어요 · 이름과 템플릿을 확인하고 「만들고 옮기기」를 눌러 주세요</small>
-        <small v-else-if="state === 'offered' || state === 'making'">아직 만들지 않았어요 · 이름과 템플릿을 확인하고 「만들기」를 눌러 주세요</small>
+        <small v-if="(state === 'offered' || state === 'making') && moving">아직 만들지 않았어요 · 이름과 업무 키트를 확인하고 「만들고 옮기기」를 눌러 주세요</small>
+        <small v-else-if="state === 'offered' || state === 'making'">아직 만들지 않았어요 · 이름과 업무 키트를 확인하고 「만들기」를 눌러 주세요</small>
       </div>
     </header>
 
@@ -139,16 +139,16 @@ const open = () => {
       <p v-if="moving" class="mvn" role="note" data-test="offer-move-notice">{{ moveNotice }}</p>
       <!-- the template folders that fit (the judge's picks, each with why) — none at all: no row -->
       <section v-if="recs.length" class="tpls" data-test="offer-templates">
-        <p class="cap">템플릿 폴더 추천 <small>템플릿을 고르면 해당 자료 · 양식 · 스킬로 시작해요</small></p>
+        <p class="cap">업무 키트 추천 <small>업무 키트를 고르면 해당 자료 · 양식 · 스킬로 시작해요</small></p>
         <button v-for="t in recs" :key="t.slug" class="tpl press" :class="{ on: picked === t.slug }" role="radio" :aria-checked="picked === t.slug" :disabled="busy"
           data-test="offer-template" :data-slug="t.slug" @click="picked = picked === t.slug ? null : t.slug">
           <span class="rd"><Icon v-if="picked === t.slug" name="check" :size="13" /></span>
           <span class="tt"><b data-no-i18n>{{ t.name }}</b><small data-test="offer-template-why" data-no-i18n>{{ t.why }}</small></span>
-          <i class="tag">템플릿</i>
+          <i class="tag">업무 키트</i>
         </button>
         <button class="tpl press" :class="{ on: !picked }" role="radio" :aria-checked="!picked" :disabled="busy" data-test="offer-template-none" @click="picked = null">
           <span class="rd"><Icon v-if="!picked" name="check" :size="13" /></span>
-          <span class="tt"><b>빈 프로젝트로</b><small>템플릿 없이 시작해요</small></span>
+          <span class="tt"><b>빈 프로젝트로</b><small>업무 키트 없이 시작해요</small></span>
         </button>
       </section>
       <p v-if="err" class="err" role="alert" data-test="offer-error">{{ err }}</p>

@@ -136,9 +136,12 @@ async function askWhom(folder, rel, by) {
 
 // New SKILL.md files in main (indexer.reindex: paths that were not there before) → ask, unless the folder said 「이 폴더는 묻지 않기」, the
 // sub-folder is registered already, or the person chose it in the preview a moment ago (it is being registered). by: the uploader
+// Never in a work kit (its skills are used where its work starts — openspec/changes/knowledge-types 결정 11) and never the item's own top:
+// a knowledge with a SKILL.md at its top is offered 「유형을 스킬로 바꾸기」 instead (결정 7 — knowledgeType.js typeOfferFor)
 export async function noticeAdded(folder, added, { by = null } = {}) {
-  if (folder?.kind !== 'managed' || folder.settings?.project || !added?.length) return null
-  const dirs = [...new Set(added.filter(isSkillMd).map(dirOf))]
+  if (folder?.kind !== 'managed' || folder.settings?.project || folder.settings?.template || !added?.length) return null
+  const dirs = [...new Set(added.filter(isSkillMd).map(dirOf))].filter((d) => d !== '')
+  if (!dirs.length) return null
   let asked = null
   await withState(folder, async (s) => {
     const now = Date.now()
@@ -183,8 +186,9 @@ async function closeCard(st, state, extra = {}) {
 // A change in main (indexer.reindex — added, changed and removed paths; present: what main holds now):
 //   - a SKILL.md being asked about that went away: no longer asked about (the card closes as 'gone' when none is left)
 //   - a sub-folder registered as a skill that changed: its new content becomes that skill's candidate to merge (proposeFromSource)
+// (an item whose own type became a skill keeps making the candidates of the sub-folders it registered before — openspec/changes/knowledge-types)
 export async function noticeChanged(folder, changed, { by = null, present = null } = {}) {
-  if (folder?.kind !== 'managed' || folder.settings?.project || !changed?.length) return
+  if (!['managed', 'skill'].includes(folder?.kind) || folder.settings?.project || !changed?.length) return
   const st0 = await stateOf(folder)
   const there = (d) => [...present].some((p) => isSkillMd(p) && dirOf(p) === d)
   if ((st0.pending || []).length && present && (st0.pending || []).some((d) => !there(d))) {
@@ -205,19 +209,25 @@ export async function noticeChanged(folder, changed, { by = null, present = null
 
 // ---------- what the band · the card show (GET /folders/:slug/skill-offer) ----------
 // all: every skill in main (the folder menu's 「스킬로 등록」), not only the ones being asked about
+// The item's own top (dir '') is never one of `skills` here (openspec/changes/knowledge-types 결정 7): its 「유형을 스킬로 바꾸기」 comes as
+// typeOffer (knowledgeType.js typeOfferFor — its owner may change it, an editor is told the owner does) — a top registered as a copy before
+// this change is still listed with its copy (registered), as it goes on. A work kit is never asked (its menu's 「스킬로 등록」 still lists its
+// SKILL.md files).
 export async function offerView(folder, user, role, { all = false } = {}) {
   const st = await stateOf(folder)
-  const pending = new Set(st.pending || [])
+  const pending = new Set((st.pending || []).filter((d) => d !== ''))
   const every = await mainSkills(folder)
   const skills = []
-  for (const s of every.filter((x) => all || pending.has(x.dir))) skills.push({ ...s, registered: (st.registered || {})[s.dir] || null, taken: s.name && !(st.registered || {})[s.dir] ? await takenOf(s.name, user) : null })
+  const legacyTop = (d) => d === '' && !!(st.registered || {})['']
+  for (const s of every.filter((x) => (x.dir !== '' || legacyTop(x.dir)) && (all || pending.has(x.dir)))) skills.push({ ...s, registered: (st.registered || {})[s.dir] || null, taken: s.name && !(st.registered || {})[s.dir] ? await takenOf(s.name, user) : null })
   // only editors are asked (the band and the card): one who may only look gets ask:false — they cannot register (403) anyway
   const canRegister = S.RANK[role] >= S.RANK.editor
   // here: the names of every skill in the folder (what the skills' calls are looked up among first — skillDeps)
   // limits: what 'too_big' means here (the band says it with these numbers)
   const max = skillLimits()
-  return { folder: folder.slug, name: folder.name, ask: canRegister && !all && !st.never && skills.length > 0, never: !!st.never, all, skills,
-    canRegister, here: every.map((s) => s.name).filter(Boolean), limits: { files: max.files, bytes: max.bytes } }
+  const typeOffer = await (await import('./knowledgeType.js')).typeOfferFor(folder, user, role).catch(() => null)
+  return { folder: folder.slug, name: folder.name, ask: canRegister && !all && !st.never && !folder.settings?.template && skills.length > 0, never: !!st.never, all, skills,
+    canRegister, here: every.map((s) => s.name).filter(Boolean), limits: { files: max.files, bytes: max.bytes }, typeOffer }
 }
 // a name already a skill's that this person can see (a company skill, or their own private one — what 「설정 › 스킬」 lists for them):
 // whether they may put new content into it (its author, or the boss of an agent that uses it). Someone else's private skill is not told
@@ -265,6 +275,8 @@ async function filesUnder(folder, dir) {
 // POST /folders/:slug/skill-offer/register {dir, name, share, companyOk, replace} — one sub-folder of main (editors and up)
 export async function registerFrom(folder, user, { dir = '', name = null, share = false, companyOk = false, replace = false, needs = null, jwt = null } = {}) {
   const d = String(dir ?? '')
+  // (the item's own top is not copied into a second item: its type changes in place — POST /folders/:slug/type, openspec/changes/knowledge-types)
+  if (d === '') throw err(400, L('맨 위의 SKILL.md 는 따로 등록하지 않아요 — 이 지식의 유형을 스킬로 바꿔 주세요(소유자).', 'The top SKILL.md is not registered apart — change this knowledge\'s type to a skill instead (its owner).'), 'use_type_change')
   const s = (await mainSkills(folder)).find((x) => x.dir === d)
   if (!s) throw err(404, L('그 자리에서 SKILL.md 를 찾지 못했어요.', "I couldn't find a SKILL.md there."), 'no_skill')
   const want = name != null && String(name).trim() ? skillName(name) : s.name

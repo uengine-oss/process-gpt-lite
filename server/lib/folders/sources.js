@@ -9,7 +9,7 @@
 //                                        head (line.js intoMainNow — a fast-forward, else a merge, else main stays) → the index and the
 //                                        folder's agent assets (kit.js) → sync:taken {folderId, main} | sync:behind | sync:refused
 //   sync:unbind {folderId}            → sync:unbound {folderId}
-// why: not_editor · no_folder · not_managed · not_empty · device_revoked · source_removed · paused · secret · structure · too_big ·
+// why: not_editor · no_folder · not_managed · skill_main (a skill item's main — only those who may merge it) · not_empty · device_revoked · source_removed · paused · secret · structure · too_big ·
 //      unchecked (what came in could not be looked at — refused all the same) · conflict · rate_limited
 import { config } from '../../config.js'
 import { q } from '../supa.js'
@@ -43,17 +43,20 @@ export const handles = (msg) => typeof msg?.type === 'string' && msg.type.starts
 
 // ---------- who may ----------
 // the link's person on the link's device, for a champion folder of the link's company → {folder, role} | {why}
-async function allowed(link, folderId, need = 'editor') {
+async function allowed(link, folderId, need = 'editor', { push = false } = {}) {
   if (!UUID.test(String(folderId || ''))) return { why: 'no_folder' }
   const [d] = await q('select revoked_at from pro_local_devices where id=$1 and tenant_id=$2', [link.id, link.tenant])
   if (!d || d.revoked_at) return { why: 'device_revoked' }
   const [folder] = await q('select * from pro_folders where id=$1 and tenant_id=$2', [folderId, link.tenant])
   // (a folder in the trash takes nothing from a computer — folders/trash.js)
   if (!folder || folder.settings?.trash) return { why: 'no_folder' }
-  if (folder.kind !== 'managed' || !folder.settings?.champion) return { why: 'not_managed' }
+  // (a skill item keeps its computer: a knowledge whose type became a skill goes on being uploaded from there — openspec/changes/knowledge-types)
+  if (!['managed', 'skill'].includes(folder.kind) || !folder.settings?.champion) return { why: 'not_managed' }
   const role = await S.roleOf(folder, { id: link.userId })
   if (!role) return { why: 'no_folder' }
   if (S.RANK[role] < S.RANK[need]) return { why: 'not_editor' }
+  // (a skill's main is what runs read: only those who may merge it push into it — 결정 6; the others send theirs as a variation)
+  if (push && folder.kind === 'skill' && !(await (await import('./skills.js')).canMerge(folder, { id: link.userId }).catch(() => false))) return { why: 'skill_main' }
   return { folder, role }
 }
 const sourceOf = async (folderId, deviceId) => (await q('select * from pro_folder_sources where folder_id=$1 and device_id=$2', [folderId, deviceId]))[0] || null
@@ -227,7 +230,7 @@ export async function afterPush(claims, folder, commands) {
 }
 
 async function pushed(link, folderId, msg, refuse) {
-  const ok = await allowed(link, folderId)
+  const ok = await allowed(link, folderId, 'editor', { push: true })
   if (ok.why) return refuse(ok.why)
   const head = String(msg.head || '')
   if (!OID.test(head)) return refuse('conflict')

@@ -1189,5 +1189,5 @@ export async function workroomChoices(folder, me, role) {
   const devices = (await D.list(me).catch(() => [])).filter((d) => !d.revoked).map((d) => ({ name: d.name, online: on.has(String(d.id)),
     clis: Object.entries(d.caps?.clis || {}).filter(([, c]) => c.installed).map(([k]) => k), seats: !!d.caps?.seats }))
   return { mine: vs.map((v) => ({ id: v.id, title: v.title, branch: v.branch, status: v.status, seat: views.get(String(v.id)) })), devices,
-    canMain: (S.RANK[role] || 0) >= S.RANK.editor && folder.kind === 'managed', ...room(folder) }
+    canMain: (S.RANK[role] || 0) >= S.RANK.editor && S.writesAsKnowledge(folder), ...room(folder) }
 }

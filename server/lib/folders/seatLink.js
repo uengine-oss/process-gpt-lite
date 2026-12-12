@@ -130,7 +130,8 @@ async function lookup(link, vid) {
   const [v] = await q('select v.* from pro_folder_variations v join pro_folders f on f.id=v.folder_id where v.id=$1 and f.tenant_id=$2', [vid, link.tenant])
   if (!v) return { why: 'no_variation' }
   const folder = await S.folderById(v.folder_id)
-  if (!folder || folder.tenant_id !== link.tenant || folder.kind !== 'managed') return { why: 'no_variation' }
+  // (a working copy of a knowledge item whose type became a skill keeps working — openspec/changes/knowledge-types)
+  if (!folder || folder.tenant_id !== link.tenant || !['managed', 'skill'].includes(folder.kind)) return { why: 'no_variation' }
   return { v, folder, role: await S.roleOf(folder, { id: link.userId }) }
 }
 // whether a seat is this computer's working copy (not a chat run's — those have their job) — and at the epoch the computer says

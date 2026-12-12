@@ -59,7 +59,9 @@ export function viewOf(o, at = Date.now()) {
 export async function statusOf(folder, view, { user = null, role = null } = {}) {
   const o = folder.settings?.origin
   if (!o || o.mode !== 'sync') return view
-  const may = { pull: !!role && S.RANK[role] >= S.RANK.editor && !!o.commit, push: !!user && role === 'owner' && String(o.by) === String(user.id) && !!o.commit,
+  // (a skill's 받기: those who may merge it — its author and the owners of agents using it, openspec/changes/knowledge-types 결정 6)
+  const pullOk = folder.kind === 'skill' ? !!user && await (await import('./skills.js')).canMerge(folder, user).catch(() => false) : !!role && S.RANK[role] >= S.RANK.editor
+  const may = { pull: pullOk && !!o.commit, push: !!user && role === 'owner' && String(o.by) === String(user.id) && !!o.commit,
     relink: role === 'owner' && !!user && String(o.by) !== String(user.id), consent: role === 'owner' }
   if (!o.commit) return { ...view, may }
   const repo = folder.repo_path
@@ -249,6 +251,8 @@ export async function registerJob(folder, o, set, { aside = 0 } = {}) {
   await IMP.room(seen.bytes, aside)
   await set({ state: 'saving', ...facts })
   await S.serial(folder.id, () => landRegistered(folder, o, sha))
+  // (the new item's type from this first content, in the import's turn — gitImport.js applyType; the same item goes on syncing)
+  await IMP.applyType(folder.id)
   // (the index before 「done」: a screen that reloads when it sees 「done」 lists every file)
   await afterLand(folder, folder.slug)
   await set({ state: 'done', commit: sha, upstream: sha, remote_tip: sha, local: sha, at: IMP.now(), checked_at: IMP.now(), error: null, progress: null, imports: 1 })

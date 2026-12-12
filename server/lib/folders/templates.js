@@ -77,9 +77,9 @@ export async function infoOf(folder, rev = null) {
 // refused for a folder that may not be a template (the PATCH route and setTemplate both go through it)
 export function templateSettings(folder, user, on) {
   // (a work folder of an instance started from a mail — lib/mailWork.js — is that instance's, never a starting point)
-  if (on && (folder.kind !== 'managed' || folder.settings?.work)) throw err(400, L('관리형 지식만 템플릿으로 쓸 수 있어요.', 'Only a managed knowledge can be a template.'))
+  if (on && (folder.kind !== 'managed' || folder.settings?.work)) throw err(400, L('관리형 지식만 업무 키트로 쓸 수 있어요.', 'Only a managed knowledge item can be a work kit.'))
   // (a project's own folder — folders/projectFolder.js — is that project's alone: never a starting point for another)
-  if (on && folder.settings?.project) throw err(400, L('프로젝트의 지식은 템플릿으로 쓰지 않아요.', "A project's own knowledge isn't used as a template."))
+  if (on && folder.settings?.project) throw err(400, L('프로젝트의 지식은 업무 키트로 쓰지 않아요.', "A project's own knowledge isn't used as a work kit."))
   const settings = { ...(folder.settings || {}) }
   if (on) settings.template = folder.settings?.template || { by: String(user.id), at: new Date().toISOString() }
   else delete settings.template
@@ -98,7 +98,7 @@ export async function setTemplate(folder, user, on) {
 const branchOf = (thread, n) => `${S.WORKSPACE_PREFIX}${String(thread.id).replace(/-/g, '')}${n > 1 ? `-${n}` : ''}`
 // The project's workspace: a variation of the template from its main now, held by the project's person, ready (nothing changed yet).
 export async function makeWorkspace(user, thread, folder) {
-  if (!isTemplate(folder)) throw err(400, L('템플릿이 아닌 지식이에요.', "That knowledge isn't a template."))
+  if (!isTemplate(folder)) throw err(400, L('업무 키트가 아닌 지식이에요.', "That knowledge isn't a work kit."))
   const info = await infoOf(folder)
   const commit = await G.head(folder.repo_path, folder.default_branch)
   const [{ n }] = await q(`select count(*)::int as n from pro_folder_variations where folder_id=$1 and source->>'thread_id'=$2`, [folder.id, String(thread.id)])
@@ -110,7 +110,7 @@ export async function makeWorkspace(user, thread, folder) {
   const v = await S.createVariation(folder, {
     title: thread.title || L('프로젝트', 'Project'), kind: 'person', branch: branchOf(thread, k), base: commit,
     holder: { type: 'user', id: user.id, name: user.name }, createdBy: user.id,
-    source: { label: L(`${user.name} 님의 프로젝트 「${thread.title || ''}」 · 템플릿 「${folder.name}」에서 시작`, `${user.name}'s project "${thread.title || ''}" · started from the template "${folder.name}"`),
+    source: { label: L(`${user.name} 님의 프로젝트 「${thread.title || ''}」 · 업무 키트 「${folder.name}」에서 시작`, `${user.name}'s project "${thread.title || ''}" · started from the work kit "${folder.name}"`),
       thread_id: String(thread.id), project: true, engine: 'deepagents',
       template: { folder_id: String(folder.id), slug: folder.slug, name: folder.name, commit, outputs: info.outputs, at: new Date().toISOString() } },
   })
@@ -135,7 +135,7 @@ export async function dropWorkspaces(threadId) {
 }
 // 「템플릿으로 시작」 on the template's screen: the project (named as asked) with its folder link and its workspace
 export async function startProject(user, folder, { title } = {}) {
-  if (!isTemplate(folder) || folder.settings?.project) throw err(400, L('템플릿으로 지정된 지식에서만 시작할 수 있어요.', 'You can start a project only from a knowledge item marked as a template.'))
+  if (!isTemplate(folder) || folder.settings?.project) throw err(400, L('업무 키트에서만 이 키트로 일을 시작할 수 있어요.', 'Work can start only from a work kit.'))
   const name = String(title || '').replace(/[\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60)
   if (!name) throw err(400, L('프로젝트 이름을 적어 주세요.', 'Please enter a project name.'))
   const [thread] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning *`, [user.id, name])
@@ -157,7 +157,7 @@ const inside = (dir, p) => !!dir && (p === dir || p.startsWith(`${dir}/`))
 // The files a workspace may send to its template: changed (or deleted) files that were in the template at the start commit, outside the
 // outputs folder → {files: [{path, change, add?, del?, binary?}], outputs: [{path, change}], template, start}
 export async function candidates(folder, v) {
-  if (!isWorkspace(v)) throw err(400, L('템플릿에서 시작한 프로젝트의 작업 공간이 아니에요.', "This isn't a workspace of a project started from a template."))
+  if (!isWorkspace(v)) throw err(400, L('업무 키트에서 시작한 프로젝트의 작업 공간이 아니에요.', "This isn't a workspace of a project started from a work kit."))
   const start = v.source.template.commit || v.base_commit
   const outputs = outputsOf(v.source.template.outputs)
   const changes = await G.changes(folder.repo_path, start, v.branch)
@@ -219,14 +219,14 @@ async function resolveFile(repo, { start, main, head }, rel, tmp) {
 
 // POST …/variations/:vid/propose {paths, title?, note?} — the project's person. → {variation, files}
 export async function propose(folder, v, user, { paths, title, note } = {}) {
-  if (!isWorkspace(v)) throw err(400, L('템플릿에서 시작한 프로젝트의 작업 공간에서만 보낼 수 있어요.', 'Only a workspace of a project started from a template can send this.'))
+  if (!isWorkspace(v)) throw err(400, L('업무 키트에서 시작한 프로젝트의 작업 공간에서만 보낼 수 있어요.', 'Only a workspace of a project started from a work kit can send this.'))
   if (!mayView(v, user)) throw err(404, L('변형을 찾지 못했어요.', "I couldn't find that variation."))
   const want = [...new Set((Array.isArray(paths) ? paths : []).map((p) => S.safeRel(p)))].slice(0, 200)
   if (!want.length) throw err(400, L('원본에 보낼 파일을 골라 주세요.', 'Please choose the files to send to the original.'))
   const c = await candidates(folder, v)
   const allowed = new Map(c.files.map((f) => [f.path, f]))
   const refused = want.filter((p) => !allowed.has(p))
-  if (refused.length) throw err(400, L(`템플릿에서 온 파일만 보낼 수 있어요 — 결과물은 이 프로젝트에만 남아요: ${refused.slice(0, 3).join(', ')}`, `Only files that came from the template can be sent — the outputs stay in this project: ${refused.slice(0, 3).join(', ')}`), 'tpl_not_template_file')
+  if (refused.length) throw err(400, L(`업무 키트에서 온 파일만 보낼 수 있어요 — 결과물은 이 프로젝트에만 남아요: ${refused.slice(0, 3).join(', ')}`, `Only files that came from the work kit can be sent — the outputs stay in this project: ${refused.slice(0, 3).join(', ')}`), 'tpl_not_template_file')
   const repo = folder.repo_path
   const main = await G.head(repo, folder.default_branch)
   const head = await G.head(repo, `refs/heads/${v.branch}`)
@@ -239,9 +239,9 @@ export async function propose(folder, v, user, { paths, title, note } = {}) {
     const odd = done.filter((x) => x.odd).map((x) => x.path)
     if (odd.length) throw err(400, L(`보통 파일만 보낼 수 있어요(링크 · 하위 저장소는 안 돼요): ${odd.slice(0, 3).join(', ')}`, `Only plain files can be sent (no link, no sub-repository): ${odd.slice(0, 3).join(', ')}`), 'tpl_not_plain')
     const clash = done.filter((x) => x.conflict).map((x) => x.path)
-    if (clash.length) throw err(409, L(`템플릿에서도 그 사이 같은 곳이 바뀌었어요: ${clash.join(', ')} — 템플릿 주인과 먼저 맞춰 주세요.`, `The template changed the same place meanwhile: ${clash.join(', ')} — please settle it with the template's owner first.`), 'tpl_conflict')
+    if (clash.length) throw err(409, L(`업무 키트에서도 그 사이 같은 곳이 바뀌었어요: ${clash.join(', ')} — 업무 키트 주인과 먼저 맞춰 주세요.`, `The work kit changed the same place meanwhile: ${clash.join(', ')} — please settle it with the work kit's owner first.`), 'tpl_conflict')
     const changed = done.filter((x) => !x.same)
-    if (!changed.length) throw err(409, L('템플릿에 이미 같은 내용이 있어요.', 'The template already has the same content.'), 'tpl_same')
+    if (!changed.length) throw err(409, L('업무 키트에 이미 같은 내용이 있어요.', 'The work kit already has the same content.'), 'tpl_same')
     // the commit: main's tree with these files as decided — built in a temporary index (no work tree, nothing else of the workspace —
     // folders/pickCommit.js, shared with a skill's 「고른 파일 반영」)
     const name = String(title || '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || L(`${v.title}에서 온 개선`, `Improvement from ${v.title}`)
@@ -268,7 +268,7 @@ async function notifyOwners(folder, user, v, paths, note) {
   const owners = (await q(`select principal_id as id from pro_folder_members where folder_id=$1 and principal_type='user' and role='owner'`, [folder.id])).map((x) => x.id)
   const shown = paths.slice(0, 3).join(', ') + (paths.length > 3 ? L(` 외 ${paths.length - 3}개`, ` and ${paths.length - 3} more`) : '')
   for (const id of owners.filter((x) => x && x !== String(user.id))) {
-    const title = L(`${user.name}님이 템플릿 「${folder.name}」에 반영을 요청했어요`, `${user.name} asked to merge into the template "${folder.name}"`)
+    const title = L(`${user.name}님이 업무 키트 「${folder.name}」에 반영을 요청했어요`, `${user.name} asked to merge into the work kit "${folder.name}"`)
     const text = L(`${shown}${note ? ` — ${String(note).slice(0, 200)}` : ''} · 검토하고 「이 변형 반영」으로 넣을 수 있어요.`, `${shown}${note ? ` — ${String(note).slice(0, 200)}` : ''} · Review it and merge it with "Merge this variation".`)
     await q(`insert into notifications(id,user_id,title,type,description,url,from_user_id,tenant_id) values (gen_random_uuid(),$1,$2,'folder_request',$3,$4,$5,$6)`,
       [id, title.slice(0, 200), text, `/folders/${folder.slug}/v/${v.id}`, user.email || String(user.id), T()]).catch((e) => console.warn('[templates] notice', e.message))

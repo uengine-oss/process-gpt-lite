@@ -417,14 +417,16 @@ export async function targetFolder(user, { slug = '', newFolder = '', why = '' }
           throw e.status === 403 ? fail(409, L(`같은 이름의 지식 ‘${name}’가 이미 있어요. 다른 이름을 적어 주세요.`, `A knowledge item named ‘${name}’ already exists. Please choose another name.`)) : e
         })).folder, made: false }
       }
-      return { folder: await S.createFolder({ id: user.id, name: user.name, email: user.email }, { name, description: why ? L(`「${why}」를 정리하며 만든 지식`, `Made while filing "${why}"`) : '' }), made: true }
+      // (made: made while filing a document — its type is never judged nor suggested: openspec/changes/knowledge-types)
+      return { folder: await S.createFolder({ id: user.id, name: user.name, email: user.email }, { name, description: why ? L(`「${why}」를 정리하며 만든 지식`, `Made while filing "${why}"`) : '', made: why ? 'filing' : null }), made: true }
     })
     folder = out.folder; made = out.made
   } else {
     if (!slug) throw fail(400, L('정리할 지식을 골라 주세요.', 'Please choose a knowledge item.'))
     folder = (await S.access(String(slug), user, 'editor')).folder
   }
-  if (folder.kind !== 'managed') throw fail(400, L('이 지식에는 정리할 수 없어요(연결형 지식 · 스킬).', "Documents can't be filed into this knowledge (linked or skill)."))
+  // (a skill that was a knowledge item is filed into as before — S.writesAsKnowledge)
+  if (!S.writesAsKnowledge(folder)) throw fail(400, L('이 지식에는 정리할 수 없어요(연결형 지식 · 스킬).', "Documents can't be filed into this knowledge (linked or skill)."))
   return { folder, made }
 }
 

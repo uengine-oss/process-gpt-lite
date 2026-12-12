@@ -28,6 +28,6 @@ export const backNotice = () => '채팅으로 되돌렸어요 · 채팅 목록�
 // a project's line under its name in the list: the folder it works in (and whose it is)
 export function projectLine(p) {
   if (!p?.folder) return ''
-  if (p.folder.workspace) return `템플릿 「${p.folder.name}」의 전용 작업 공간`
+  if (p.folder.workspace) return `업무 키트 「${p.folder.name}」의 전용 작업 공간`
   return `지식 「${p.folder.name}」`
 }
