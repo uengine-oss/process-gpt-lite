@@ -9,3 +9,7 @@
 - 데모 장면 사진: `openspec/changes/router-short-answers/e2e/results/router-short-answers-demo-ko-frame-01~04.webp`(인사에 바로 답 · 일은 계획 카드와 에이전트 · 단계 진행 · 이 대화에 대한 물음), 화면 시험 사진은 `f-rsa-*.png`.
 - 녹화 중 찾은 결함: 없음. 관찰: 데스크톱 페이지가 막 열려 Home 패널 요청이 몰린 순간에는 공유 개발 DB 가 바빠 턴의 앞 단계가 수 초 늦었다(F-RSA-04 — 페이지가 자리 잡은 뒤 0.8초). 같은 시간대에 공유 개발 DB 가 메모리 부족으로 두 번 복구 모드에 들어갔다(이 change 와 무관).
 - 제작 파일 삭제 · 2026-12-12 20:43 · 지운 곳 25곳 · 약 53 MB (pgpt-pro/demo/product/router-short-answers-demo-ko · router-short-answers-explain-ko, demo/explain 의 diagrams · extra · narration · preview · out · scripts 의 router-short-answers-ko, 업로드 화면 사진 6장, /tmp 의 나레이션 초안 · Playwright 산출물 · trace)
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-12 20:45
