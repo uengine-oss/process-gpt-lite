@@ -66,16 +66,18 @@ const session = { access_token: 'test' }
 const toolNames = (body) => (body.tools || []).map((t) => t.function.name)
 const events = (lines) => lines.map((l) => ({ type: /^event: (.*)$/m.exec(l)[1], data: JSON.parse(/^data: (.*)$/m.exec(l)[1]) }))
 
-test('RSA-U-01 reply 를 주는 때 — 그 사람이 직접 친 말이고 함께 넘긴 것이 없을 때만', () => {
-  const own = { typed: '안녕?' }
+test('RSA-U-01 reply 를 주는 때 — 그 사람이 직접 친 말이고 함께 넘긴 것이 없을 때만, PRO_ROUTER_REPLY=off 면 없음', () => {
+  const own = { store: { typed: '안녕?' } }
   assert.equal(A.replyOffered(own), true)
-  assert.equal(A.replyOffered({ typed: '' }), false, 'files or references alone: no words of their own')
-  assert.equal(A.replyOffered({ typed: '   ' }), false)
+  assert.equal(A.replyOffered({ store: { typed: '' } }), false, 'files or references alone: no words of their own')
+  assert.equal(A.replyOffered({ store: { typed: '   ' } }), false)
+  assert.equal(A.replyOffered({}), false, 'no turn store')
   assert.equal(A.replyOffered({ ...own, files: 1 }), false, 'a file handed over is material to read')
   assert.equal(A.replyOffered({ ...own, context: '(이 단계의 입력: …)' }), false, 'page context or pointed-at material')
-  for (const [k, v] of [['composed', true], ['habitId', 'h1'], ['handback', { taskId: 't' }], ['again', true]]) assert.equal(A.replyOffered({ ...own, [k]: v }), false, k)
-  assert.equal(A.replyOffered({ ...own, store: { auto: true } }), false, 'a routine done without asking')
-  assert.equal(A.replyOffered({ ...own, store: { accepted: true } }), false, 'a card choice accepted')
+  for (const [k, v] of [['composed', true], ['habitId', 'h1'], ['handback', { taskId: 't' }], ['again', true], ['auto', true], ['accepted', true]]) {
+    assert.equal(A.replyOffered({ store: { ...own.store, [k]: v } }), false, k)
+  }
+  assert.equal(A.replyOffered({ ...own, on: false }), false, 'PRO_ROUTER_REPLY=off')
   // routerToolOffered: reply only with the flag; the other tools as they were
   const reply = { function: { name: 'reply' } }
   assert.equal(A.routerToolOffered({ reply: true })(reply), true)

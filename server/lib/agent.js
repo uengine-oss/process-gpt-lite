@@ -1297,7 +1297,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       // (the person's PC, for my_pc — only for their own typed words: not words Lite composed, a habit's, a routine's, a message run again, or
       // words sent back from a run on that PC — lib/localAgents/handoff.js)
       pc: pcOffered({ typed, composed, habitId, handback, again, noPc, store }) ? () => import('./localAgents/handoff.js').then((PH) => PH.routerHint(user, threadId)) : null,
-      reply: replyOffered({ typed, files: files.length, context, composed, habitId, handback, again, store }) })),
+      reply: replyOffered({ store, files: files.length, context }) })),
     signal: store?.turn?.abort.signal,
   })
   checkpoint(store?.turn)
@@ -1680,11 +1680,11 @@ export function pcOffered({ typed = '', composed = false, habitId = null, handba
   return !!String(typed || '').trim() && !composed && !habitId && !handback && !again && !noPc && !store?.auto && !store?.accepted
 }
 // Whether the router may answer the message itself — reply, a short conversation (change router-short-answers): the person's own typed
-// words with nothing handed over with them — no files, no page context or pointed-at material (context) — and not words Lite composed, a
-// habit's, a handback's, a routine done without asking, a message run again or one a card's choice accepted: those are work handed over,
-// never conversation. Whether the words are only conversation is the router model's reading, not this
-export function replyOffered({ typed = '', files = 0, context = '', composed = false, habitId = null, handback = null, again = false, store = null } = {}) {
-  return !!String(typed || '').trim() && !files && !String(context || '').trim() && !composed && !habitId && !handback && !again && !store?.auto && !store?.accepted
+// words (typedBy — not words Lite composed, a habit's, a handback's, a routine done without asking, a message run again or one a card's
+// choice accepted: those are work handed over, never conversation) with nothing handed over with them — no files, no page context or
+// pointed-at material (context). Whether the words are only conversation is the router model's reading, not this. PRO_ROUTER_REPLY=off: never
+export function replyOffered({ store = null, files = 0, context = '', on = config.llm.routerReply } = {}) {
+  return !!on && !!typedBy(store) && !files && !String(context || '').trim()
 }
 // The person's own typed message of this turn ({msgId, said}) — not words Lite composed, a habit's, a handback's, a routine done without
 // asking, a message run again or one of files only (store.typed: their words as typed). null otherwise

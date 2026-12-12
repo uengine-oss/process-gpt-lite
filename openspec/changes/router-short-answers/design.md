@@ -1,9 +1,12 @@
 # ADR: 짧은 대화는 앞단 라우터가 바로 답한다 — 라우터 도구 reply · 계획 카드 없음 · 애매하면 에이전트
 
 - 상태: 구현 · 2026-12-12. 기본 길 A(곧바로 구현, 스펙 · 설계는 구현 뒤에 씀)로 진행했다. 요청자는 PO 라서 proposal 승인은 필요 없다.
-- 스펙: `turn-plan` — ADDED 1 「짧은 대화는 처리 방법 판단이 바로 답하고 끝낸다」, MODIFIED 1 「메시지를 보내면 몇 초 안에 이해한 내용과 할 일 순서를 보여 준다」(짧은 대화로 읽은 말의 계획은 처리 주체를 기다린다)
+- 결정 기록: 위임 판단(오케스트레이터 전달 12-12 — 「앞단 답에도 방의 맥락(최근 대화 · 원칙)은 보이게」). 사용자 결정은 proposal 「요청」 그대로다. 나머지는 이 문서의 위임 판단이다.
+- 스펙: `turn-plan` — ADDED 1 「짧은 대화는 처리 방법 판단이 바로 답하고 끝낸다」, MODIFIED 2 「메시지를 보내면 몇 초 안에 이해한 내용과 할 일 순서를 보여 준다」(짧은 대화로 읽은 말의 계획은 처리 주체를 기다린다) · 「완료된 답 위에 계획이 남고, 각 단계의 결과가 보인다」(계획 없이 끝난 턴에는 줄이 없다)
 - 설계 노트: 이 문서
+- PR: uengine-oss/process-gpt-lite#NNN
 - 작업 보드: lite/router-short-answers
+- 배포 변화 없음(SQL · k8s 없음). 새 설정 `PRO_ROUTER_REPLY` 는 기본 켬이라 운영 설정을 바꾸지 않아도 된다.
 
 ## Context
 
@@ -15,6 +18,7 @@
 - 메시지가 저장되면 앞단 계획 호출(`server/lib/turnPlan.js` `frontPlan`, 앞단 모델)이 라우터와 나란히 돈다. 계획이 오면 카드에 바로 보인다(`turn.plan`). 라우터가 처리 주체를 정하면 카드의 처리 주체 줄이 바뀐다. 계획 호출은 보통 2초 안팎에 오고, 라우터는 지름길 판정과 힌트 수집을 지난 뒤에야 불린다. 그래서 계획 카드가 라우터의 결정보다 먼저 보인다.
 - 화면은 `turn.plan {none: true}` 를 「계획 없는 턴」으로 이미 처리한다(`src/turnState.js`). 이 길은 질문에 답해 이어 가는 턴(`resume`)이 쓰던 것이다. 계획이 없으면 카드는 600ms 가 지나야 「요청을 읽는 중」 · 현재 단계만 보인다(`src/turnView.js` `cardView`).
 - 규칙(메모리 lite-skill-routing, 2026-11-21 사용자 지시): 사람 말의 뜻을 정규식 · 낱말 목록 · 길이로 정하지 않는다. 모델이 읽거나 구조화 필드로 받는다.
+- Process GPT 본판(`process-gpt/services` 의 completion · context-router · deepagents · frontend)에는 앞단이 짧은 대화에 바로 답하는 길이 없다(12-12 코드 검색). 그래서 계승할 구현이 없다.
 
 ## Goals / Non-Goals
 
@@ -39,7 +43,7 @@
   - (c) 낱말 · 길이 규칙(「안녕」 · 5자 이하). 사용자 규칙 위반이고, 「이거 PDF 로」 같은 짧은 일을 놓친다.
 
 ### 2. reply 를 주는 때 = 그 사람이 직접 친 말 + 함께 넘긴 것 없음(`replyOffered`)
-구조 조건만 본다(뜻은 보지 않음). 그 사람이 직접 친 말이 있어야 하고, 파일 · 페이지 맥락 · 가리킨 자료(`context`)가 없어야 한다. 지어낸 말(composed) · 습관 · 되돌림(handback) · 루틴(auto) · 다시 보내기(again) · 카드 선택(accepted)이 아니어야 한다. `pcOffered`(내 PC)와 같은 꼴이다. `routeTurn` 은 파일 수(`attachments`)가 있으면 reply 를 빼서 한 번 더 막는다.
+구조 조건만 본다(뜻은 보지 않음). 「그 사람이 직접 친 말」은 기존 `typedBy(store)` 를 그대로 쓴다. 지어낸 말(composed) · 습관 · 되돌림(handback) · 루틴(auto) · 다시 보내기(again) · 카드 선택(accepted)이면 null 이다. 그 위에 파일 · 페이지 맥락 · 가리킨 자료(`context`)가 없어야 한다는 조건만 더한다. `routeTurn` 은 파일 수(`attachments`)가 있으면 reply 를 빼서 한 번 더 막는다. `PRO_ROUTER_REPLY=off`(기본 켬)면 주지 않는다.
 - 왜: 함께 넘긴 자료는 읽어야 할 재료다. 서버가 지어낸 말은 넘겨받은 일이지 대화가 아니다.
 
 ### 3. 계획 카드 — `answeredHere` 와 `talk` 보류
@@ -55,8 +59,57 @@
 - 라우터가 DELEGATE · 도구 없음 · 빈 답이면 에이전트가 맡는다.
 - 라우터 오류 · 6초 초과는 기존 요구 「처리 방법 판단이 실패하거나 늦어도 요청은 에이전트가 맡는다」를 따른다. 시간 초과 때 다시 묻는 판정(`toolWanted`)의 「도구가 필요한가」는 그대로다. 짧은 대화는 「agent」 쪽이라 다시 묻지 않고 에이전트로 간다. 애매하면 에이전트라는 원칙과 맞는다.
 
-### 6. 맥락(위임 판단: 앞단 답에도 방 맥락)
+### 6. 끄는 스위치 `PRO_ROUTER_REPLY`
+기본은 켬이다. 끄면 reply 를 주지 않고, 앞단 계획의 talk 보류도 하지 않는다(`held` 가 설정을 본다). 그러면 지금처럼 도구가 필요 없는 말은 모두 에이전트로 간다. 다른 앞단 기능(`PRO_FRONT_PLAN` · `PRO_PLAN_GUARD`)처럼 라우터가 잘못 답할 때 코드 배포 없이 되돌릴 길이다. `server/.env.example` 에 적었다.
+
+### 7. 맥락(위임 판단: 앞단 답에도 방 맥락)
 새로 모으는 것은 없다. 라우터가 이미 읽는 최근 메시지 8개(공유 프로젝트에서는 남의 말에 이름표), 최근 작업 카드, 프로젝트 원칙 블록을 그대로 쓴다. 시험 RSA-U-03 · RSA-I-04 · F-RSA-03 이 이것들이 라우터 호출에 실리는지 본다.
+
+## 구조
+
+```mermaid
+classDiagram
+  class agent_js["server/lib/agent.js"] {
+    <<module>>
+    ROUTER_TOOLS + reply(answer)
+    ARG_EN.answer
+    routerToolOffered(appHint, scenarios, inProject, pc, reply)
+    replyOffered(store, files, context, on) bool
+    typedBy(store)
+    routeTurn(..., reply) call or null
+    handleTurn() reply → answeredHere → noAgentTurn → ack
+  }
+  class turnPlan_js["server/lib/turnPlan.js"] {
+    <<module>>
+    frontMessages() JSON + talk
+    readPlan() talk
+    held(view) talk and no handler and routerReply
+    sendPlan(view)
+    snapshot() reading while held
+    handler(turn, h) sends a held plan
+    answeredHere(turn, h) none
+  }
+  class TurnView {
+    plan
+    handler
+    planState
+    answered
+    front AbortController
+  }
+  class config_js["server/config.js"] {
+    <<module>>
+    llm.routerReply ← PRO_ROUTER_REPLY
+  }
+  class screen["src/turnState.js · TurnPlanCard.vue"] {
+    <<module>>
+    turn.plan none → planState off
+  }
+  agent_js --> turnPlan_js : answeredHere · handler
+  agent_js --> config_js : routerReply
+  turnPlan_js --> config_js : routerReply
+  turnPlan_js *-- TurnView : views Map
+  turnPlan_js ..> screen : turn.plan 이벤트
+```
 
 ## 흐름
 
@@ -103,15 +156,30 @@ flowchart TD
 |---|---|
 | `server/lib/agent.js` | 도구 `reply`(ROUTER_TOOLS 끝) · `ARG_EN.answer` · `routerToolOffered({reply})` · `replyOffered()` · `routeTurn({reply})` 의 한 줄 · `handleTurn` 의 reply 처리(약 15줄) |
 | `server/lib/turnPlan.js` | 계획 JSON `talk` · `readPlan` · `held` 보류(`sendPlan` · `snapshot`) · `answeredHere()` · `runFront` 의 `answered` |
+| `server/config.js` · `server/.env.example` | `llm.routerReply` ← `PRO_ROUTER_REPLY`(기본 켬) |
 | 화면(`src/`) | 바꾸지 않음 — `turn.plan none` · 처리 주체 줄은 이미 있던 길 |
 
 다시 쓴 것: `routeTurn` · 도구 목록 · `routerToolOffered`(내 PC 와 같은 꼴) · `noAgentTurn` · `checkpoint` · ack 자리 · `ackTag` · `TP.handler` · `turn.plan none`(`resume` 이 쓰던 화면 길) · `toolWanted` 시간 초과 처리.
 
-## 여러 사용자 · 여러 대 · 비용
+## 여러 사용자 · 여러 대
 
-- 새 저장소 · SQL · 설정이 없다. 상태는 턴 하나의 메모리 뷰(`views`)뿐이고, 원래 그 턴을 처리하는 서버의 것이다. 여러 대에서도 바뀌는 것이 없다. 운영 SQL 이 없어 `deploy.json` 도 없다.
-- 비용 · 시간: 짧은 대화는 deepagents 실행(세션 · 모델 · 도구)을 통째로 건너뛴다. 답은 라우터 한 번(보통 1~3초)이다. 라우터 출력은 한두 문장 늘지만 상한(1,500 토큰)은 그대로다. 앞단 계획 호출은 그대로 돈다(talk 필드 하나 늘어남). 짧은 대화는 라우터가 답하는 순간 그 호출을 멈춘다.
-- 잘못 답할 위험: 라우터가 일을 대화로 읽으면 그 일은 하지 않고 짧은 답만 남는다. 사람이 다시 말하면 된다. 이 위험은 도구 설명의 「확실하지 않으면 DELEGATE」와 실제 모델 평가(아래)로 본다.
+- 새 저장소 · SQL 이 없다. 새 설정은 `PRO_ROUTER_REPLY` 하나(기본 켬)다. 운영 SQL 이 없어 `deploy.json` 도 없다.
+- 상태는 턴 하나의 메모리 뷰(`views` Map)뿐이다. `held` 와 `answered` 도 여기에 붙는다. 이 뷰는 원래 그 턴을 처리하는 서버의 것이다. 지금 Lite 는 앱 서버 한 대로 돈다(기존 한계 — `GET /api/threads/:id/turn` 스냅샷과 `turn.*` 이벤트가 그 서버의 메모리에서 나온다). 앱 서버를 늘리면 다른 서버로 간 새로고침은 진행 중 턴을 못 본다. 그 한계는 계획 카드 전체의 것이고, 이 change 가 더하는 상태는 그 뷰 안의 깃발 두 개뿐이다. 늘릴 때는 턴 뷰를 공유 저장소(또는 턴을 가진 서버로 보내기)로 옮기는 일이 계획 카드 전체에 필요하다.
+- 사람 · 회사 경계: 라우터는 원래 읽던 맥락(그 사람의 방 · 공유 프로젝트의 이름표 · 원칙)만 읽는다. 새로 읽는 자료는 없다.
+
+## Risks / Trade-offs
+
+- **일을 대화로 잘못 읽음**: 그 일은 하지 않고 짧은 답만 남는다. 사람이 다시 말하면 된다. 막는 것은 세 가지다. 도구 설명의 「해야 할 일이면 아무리 짧아도 · 확실하지 않으면 DELEGATE」, 구조 조건(파일 · 맥락 · 지어낸 말은 아예 길이 없음), 끄는 스위치. 실제 모델 평가(잘못 답함 0 이 기준)는 오케스트레이터가 돌린다. 기준에 못 미치면 병합하지 않거나 `PRO_ROUTER_REPLY=off` 로 내보낸다.
+- **대화를 일로 읽음**(지금과 같음): 에이전트가 맡는다. 느릴 뿐 잃는 것은 없다.
+- **앞단 계획과 라우터가 다르게 읽음**: talk 는 보여 주는 때만 정한다. talk 인데 라우터가 에이전트로 보내면 계획이 라우터 시간만큼 늦게 보인다. talk 가 아닌데 라우터가 답하면 계획이 잠깐 보였다가 답과 함께 사라진다(answeredHere).
+- **라우터의 답 품질**: 라우터는 빠른 모델이다. 깊은 지식 질문에는 짧은 답이 모자랄 수 있다. 「상식으로 답하는 간단한 질문」으로 범위를 좁혔고, 모델 바꾸기는 범위 밖이다.
+
+## 결과
+
+- 「안녕?」 · 「고마워!」 · 이 대화에 대한 짧은 물음은 라우터 한 번(대역 시험에서 0.7초 + 서버 앞 단계)으로 답이 오고, 계획 카드 · 「에이전트」 · 에이전트 실행이 없다(F-RSA-01 · 03 · 04).
+- 일을 시키는 짧은 말은 지금처럼 계획 카드와 에이전트로 간다(F-RSA-02 · RSA-I-02).
+- 비용: 짧은 대화는 deepagents 실행(세션 · 모델 · 도구)을 통째로 건너뛴다. 라우터 출력은 한두 문장 늘지만 상한(1,500 토큰)은 그대로다. 앞단 계획 호출은 그대로 돈다(talk 필드 하나 늘어남). 라우터가 답하는 순간 그 호출을 멈춘다.
+- 스펙 `turn-plan` Purpose 의 「처리 방법 판단」 정의(「에이전트에게 맡길지, 다른 도구로 바로 처리할지 결정하는 모델 호출」)에 「짧은 대화에는 직접 답하기도 한다」를 아카이브할 때 더한다.
 
 ## 헌법 · 규칙
 

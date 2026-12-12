@@ -267,7 +267,7 @@ async function projectPlanOf(v) {
 // A message the front call read as only conversation (talk): its plan waits for the router's handler — the router may answer it itself
 // (answeredHere: then it is never shown); handed on, it is shown with the handler line (handler). Not a flash of 「인사에 짧게 답하기 · 원하는
 // 작업이 무엇인지 확인하기」 before the answer (change router-short-answers)
-const held = (v) => !!v.plan?.talk && !v.handler
+const held = (v) => !!v.plan?.talk && !v.handler && config.llm.routerReply
 function sendPlan(v) {
   if (!v.plan || held(v)) return
   send(v, 'turn.plan', { understood: v.plan.understood, steps: v.plan.steps, handler: v.handler, tier: v.plan.tier, certainty: v.plan.certainty,
