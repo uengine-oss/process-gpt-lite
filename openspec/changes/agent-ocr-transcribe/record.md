@@ -37,3 +37,9 @@
   - `cd <process-gpt-deepagents> && LLM_PROXY_URL=… LLM_PROXY_API_KEY=… LLM_MODEL=claude-opus-5-5 .venv/bin/python tests/live/eval_view_pages.py --n 3` — read_file · view_pages 로 열고(OCR 없이) 질문 3개 모두 맞으면 통과
 - 검증 · 2026-12-12 20:19 · 단계 A+B · 고칠 것 3 · 물을 것 1 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
 - 검증 · 2026-12-12 20:26 · 단계 A+B · 통과 (verify.md)
+
+## 영상
+- 데모: https://youtu.be/eCwL8NBLCD4 (일부 공개, 1:09) — 윤가람(가상)이 글이 그림으로만 든 슬라이드 PDF(3쪽)와 오디오 오버뷰 녹음을 붙여 「여기서 언급된 AI 광고 자판기 시스템을 설계해 봐」 → 계획 → 에이전트가 `chat_file_read` 로 슬라이드를 읽음(서버가 쪽 세 장을 그려 모델로) → 답에 [1쪽]~[3쪽] 글 → 받아쓰기는 두 모델 모두 401 → 「다시 불러도 같아요 · 관리자가 받아쓰기 설정(키)을」 → 「어떻게 했나요」에 파일 살펴보기 · 녹음 받아쓰기 한 번.
+  - 대역: 에이전트(시험 F-AOT-01 과 같은 순서로 Lite 도구를 부름) · 모델(그림을 읽지 못하고 쪽 머리마다 정해 둔 글로 답함) · 받아쓰기 서비스(언제나 401). 나레이션 첫 절과 영상 설명에 밝혔다. Lite 서버 · 화면(이 작업 트리) · 개발 DB · 저장소 · 쪽 그리기(poppler)는 실제다. 실제 모델은 부르지 않았다.
+- 구현 설명: https://youtu.be/MLf4o-rk73w (일부 공개, 3:06) — 문제(운영 캡처를 슬라이드로) · Claude Code 와 비교 · 받아쓰기 401 의 원인 · 구성도(두 저장소) · 흐름 · 정한 것과 독립 검토에서 고친 것 · 실제 화면(F-AOT-01 · 02) · 시험과 시험하지 않은 것.
+- 데모 장면 사진: `openspec/specs/chat-file-read/e2e/results/agent-ocr-transcribe-demo-ko-frame-01~04.webp`(첨부 · 쪽 글 · 키 거절 · 어떻게 했나요)
