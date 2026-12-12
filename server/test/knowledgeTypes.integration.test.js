@@ -615,6 +615,10 @@ test('KT-I-18 다른 사람의 대화 · 일하는 프로젝트에 붙어 있어
   const memo = await knowledge(park, `박도윤 메모2 ${tag()}`, { 'b.md': 'b' })
   await REFS.add(await S.folderById(memo.id), 'owner', park, { source: f.slug, slot: '견적' })
   assert.equal((await REFS.resolve(await S.folderById(memo.id), '견적/양식.md', park))?.state, 'ok')
+  // the skill that was knowledge keeps composing reference slots as a knowledge item: its owner adds one, renames it, takes it out
+  const src2 = await knowledge(jung, `견적 참고 ${tag()}`, { 'c.md': 'c' })
+  await REFS.add(await S.folderById(f.id), 'owner', jung, { source: src2.slug, slot: '참고2' })
+  assert.equal((await REFS.resolve(await S.folderById(f.id), '참고2/c.md', jung))?.state, 'ok')
   const pureName = `순수-스킬-${tag()}`
   const made = await O.importSkill(park, { files: files({ 'SKILL.md': MD(pureName) }) })
   const pure = await SK.skillFolder(made.name)

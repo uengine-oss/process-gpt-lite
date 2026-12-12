@@ -406,7 +406,8 @@ async function assertFree(folder, slot, rows, exceptId = null) {
   if (hit) throw err(409, L(`열린 변형 ‘${hit.title}’에 그 경로의 파일이 있어요. 다른 이름을 적거나, 그 변형을 먼저 반영하거나 정리해 주세요.`, `The open variation ‘${hit.title}’ has a file at that path. Choose another name, or merge or tidy that variation first.`), 'ref_taken')
 }
 const mayCompose = (folder, role) => {
-  if (folder.kind !== 'managed') throw err(400, L('참조는 관리형 지식에만 둘 수 있어요.', 'References can only be kept in a managed knowledge.'))
+  // (a skill that was a knowledge item keeps its slots and takes new ones as before — S.writesAsKnowledge)
+  if (!S.writesAsKnowledge(folder)) throw err(400, L('참조는 관리형 지식에만 둘 수 있어요.', 'References can only be kept in a managed knowledge.'))
   if (S.RANK[role] < S.RANK.editor) throw err(403, L("참조를 바꾸려면 이 지식의 'editor' 권한이 필요해요.", "Changing references needs the 'editor' role in this knowledge."))
 }
 
