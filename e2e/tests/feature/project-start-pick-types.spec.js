@@ -3,10 +3,10 @@
 // 고르기가 나오는데 여기에 지금 보면 지식 유형만 나와있어요 … 스킬도 고를 수가 있고 … 워크키트도 선택을 할 수 있어야 돼요 여기에 뭐 이렇게 아이콘이
 // 있든지 선택 버튼이 있든지」.
 //   F-PSP-01 태블릿 가로 1280×800(터치): 정하윤의 「지식 고르기」 → 유형 고르기 「전체 · 지식 · 스킬 · 업무 키트」와 세 유형의 행(행마다 유형 아이콘) →
-//            「스킬」 → 스킬만 → 「견적서-쓰기」(처음부터 스킬) → 칩 「· 이 스킬로 작업」 → 보내면 프로젝트는 자기 프로젝트 지식에서 일하고 스킬은 그
-//            지식의 참조 자리(「스킬 · 견적서-쓰기 · 읽기만」 띠), 턴은 스킬이 일하는 방법이라는 안내를 받고, 스킬에는 변형이 생기지 않는다(사용자 12-13)
+//            「스킬」 → 스킬만 → 「견적서-쓰기」(체크) + 지식 「가나정밀 견적 안내」(체크) → 「완료」 → 칩 둘 「· 참조」 → 보내면 프로젝트는 자기 프로젝트 지식에서 일하고 스킬 · 지식은 그
+//            지식의 참조 자리(띠 「스킬 · 지식 · 참조는 읽기만」), 턴은 짧은 스킬 목록(이름 · 설명 · SKILL.md 자리)을 받고, 스킬에는 변형이 생기지 않는다(사용자 · PO 12-13)
 //   F-PSP-02 휴대폰 390(밝은 · 밤): 김서연 — 정하윤의 비공개 스킬은 없고 구성원 공개 「회의록-정리」는 있다 → 「업무 키트」 → 키트 → 칩 「· 업무 키트로
-//            시작」 → 프로젝트 지식이 키트를 참조 자리로 읽는다(작업 공간 없음), 유형 고르기가 화면 밖으로 넘치지 않음
+//            시작」 → 업무 키트는 라디오(하나) + 스킬 「회의록-정리」 → 키트가 프로젝트 지식의 바탕으로 깔린다(작업 공간 없음), 유형 고르기가 넘치지 않음
 //   F-PSP-03 PC 1280: 박도윤 — 보기 권한인 「회의록-정리」는 없고, 아무도 열지 않은 설치 스킬 「회사-발표」를 고르면 항목이 생기고 프로젝트 지식이 읽는다 ·
 //            영어 화면(All · Knowledge · Skill · Work kit)
 //   F-PSP-04 채팅의 「지식 붙이기」는 그대로 — 유형 고르기 · 스킬 없음
@@ -220,7 +220,7 @@ async function startWith(p, text, touch = false) {
   return p.url().split('/').pop()
 }
 
-test('F-PSP-01 태블릿 가로: 유형 고르기와 유형 아이콘 → 「스킬」 → 처음부터 스킬인 「견적서-쓰기」로 시작하면 프로젝트 지식이 그 스킬을 읽는다(결과물은 프로젝트에)', async ({ browser }) => {
+test('F-PSP-01 태블릿 가로: 유형 고르기와 유형 아이콘 → 「스킬」 → 처음부터 스킬인 「견적서-쓰기」와 지식을 여럿 골라 시작하면 프로젝트 지식이 참조로 읽는다(결과물은 프로젝트에)', async ({ browser }) => {
   const p = await open(browser, J, TABLET)
   await openPicker(p, true)
   // the type pick: 전체 · 지식 · 스킬 · 업무 키트 — 전체 first, chosen
@@ -245,36 +245,47 @@ test('F-PSP-01 태블릿 가로: 유형 고르기와 유형 아이콘 → 「스
   await picker(p).locator('[data-test="picker-type-skill"]').tap()
   await expect(picker(p).locator('[data-test="picker-type-skill"]')).toHaveAttribute('aria-checked', 'true')
   expect(new Set((await rowTypes(p)).map((t) => t.split(':')[0]))).toEqual(new Set(['skill']))
-  await expect(picker(p).getByTestId('folder-new')).toHaveCount(0)
-  await expect(picker(p).locator('[data-test="picker-hint"]')).toContainText('결과물은 이 프로젝트에 남고')
+  await expect(picker(p).locator('[data-test="picker-hint"]')).toContainText('지식 · 스킬은 여러 개 골라 참조로 읽어요')
   await shot(p, 'f-psp-01-skills-tablet')
   // 「업무 키트」 and 「지식」 each its own
   await picker(p).locator('[data-test="picker-type-kit"]').tap()
   await expect(picker(p).locator('[data-test="picker-row"]')).toHaveCount(1)
   await picker(p).locator('[data-test="picker-type-knowledge"]').tap()
   expect(new Set((await rowTypes(p)).map((t) => t.split(':')[0]))).toEqual(new Set(['knowledge']))
-  await expect(picker(p).getByTestId('folder-new')).toBeVisible()
   await picker(p).locator('[data-test="picker-type-skill"]').tap()
+  // knowledge · skills: any number, each a check — the list stays open
   await rowIn(p, QUOTE).tap()
-  const chip = p.getByTestId('project-folder-chip')
-  await expect(chip).toHaveAttribute('data-type', 'skill')
-  await expect(chip).toContainText(QUOTE)
-  await expect(chip).toContainText('이 스킬로 작업')
-  await expect(chip.locator('.cic.kt-skill')).toHaveCount(1)
+  await expect(rowIn(p, QUOTE)).toHaveAttribute('aria-checked', 'true')
+  await expect(rowIn(p, QUOTE)).toHaveAttribute('role', 'checkbox')
+  await picker(p).locator('[data-test="picker-type-knowledge"]').tap()
+  await rowIn(p, GUIDE).tap()
+  await expect(picker(p).locator('[data-test="picker-count"]')).toHaveText('참조 2')
+  await picker(p).locator('[data-test="picker-done"]').tap()
+  await expect(picker(p)).toHaveCount(0)
+  const chips = p.getByTestId('project-folder-chip')
+  await expect(chips).toHaveCount(2)
+  await expect(chips.nth(0)).toHaveAttribute('data-type', 'skill')
+  await expect(chips.nth(0)).toContainText(QUOTE)
+  await expect(chips.nth(0)).toContainText('· 참조')
+  await expect(chips.nth(0).locator('.cic.kt-skill')).toHaveCount(1)
+  await expect(chips.nth(1)).toHaveAttribute('data-type', 'knowledge')
+  await expect(p.getByTestId('project-folder-pick')).toContainText('더 고르기')
   await shot(p, 'f-psp-01-chip-tablet')
   const id = await startWith(p, '다라테크 견적서 써 줘 — 도면 검토 2건', true)
   const bar = p.locator('[data-test="project-source-bar"]')
   await expect(bar).toContainText(QUOTE, { timeout: 30_000 })
-  await expect(bar.locator('[data-test="project-source-type"]')).toHaveText('스킬')
-  await expect(bar).toContainText('읽기만 · 결과물은 이 프로젝트에')
+  await expect(bar.locator('[data-test="project-source-type"]')).toHaveText(['스킬', '지식'])
+  await expect(bar).toContainText('참조는 읽기만 · 결과물은 이 프로젝트에')
   // the project's own folder; the skill a reference slot of it — read only
   const l = await linkOf(id)
   expect(l.mode).toBe('project')
   expect(String(l.folder_id)).not.toBe(String(quote.id))
   expect((await ownOf(id))?.settings?.project).toBe(id)
-  expect(await slotsOf(l.folder_id)).toEqual([[QUOTE, String(quote.id)]])
+  expect(await slotsOf(l.folder_id)).toEqual([[QUOTE, String(quote.id)], [GUIDE, String(guide.id)]])
   // the turn: in the project's folder, told the skill is how it works; nothing made of the skill
-  await waitFor(async () => agent.bodies.some((b) => String(b.message || '').includes(`참조 자리 '${QUOTE}' 은 스킬이에요`)), 30_000, 'skill source note')
+  // the turn gets the short index (name · description · where its SKILL.md is) and reads one when the work needs it
+  await waitFor(async () => agent.bodies.some((b) => String(b.message || '').includes(`- '${QUOTE}': 가나정밀 견적서를 회사 양식(양식.md)으로 써요 — SKILL.md:`)), 30_000, 'skill index')
+  expect(agent.bodies.some((b) => String(b.message || '').includes('[이 프로젝트가 고른 지식]'))).toBe(true)
   expect(await varsOf(quote.id)).toBe(0)
   await shot(p, 'f-psp-01-project-tablet')
   await noSideways(p, 'tablet')
@@ -282,7 +293,7 @@ test('F-PSP-01 태블릿 가로: 유형 고르기와 유형 아이콘 → 「스
   await p.context().close()
 })
 
-test('F-PSP-02 휴대폰 390: 김서연의 목록(남의 비공개 스킬 없음 · 구성원 공개 스킬 있음) → 「업무 키트」로 시작하면 프로젝트 지식이 키트를 읽는다', async ({ browser }) => {
+test('F-PSP-02 휴대폰 390: 김서연의 목록(남의 비공개 스킬 없음 · 구성원 공개 스킬 있음) → 업무 키트 하나(바탕) + 스킬 참조로 시작', async ({ browser }) => {
   for (const theme of ['dark', 'light']) {
     const p = await open(browser, K, PHONE, { theme })
     await openPicker(p, true)
@@ -303,18 +314,32 @@ test('F-PSP-02 휴대폰 390: 김서연의 목록(남의 비공개 스킬 없음
     await picker(p).locator('[data-test="picker-type-kit"]').tap()
     await expect(rowIn(p, KIT)).toHaveAttribute('data-type', 'kit')
     await shot(p, 'f-psp-02-kits-phone')
+    // a work kit: one — a radio; tapped again it is off, tapped once more on
     await rowIn(p, KIT).tap()
-    const chip = p.getByTestId('project-folder-chip')
+    await expect(rowIn(p, KIT)).toHaveAttribute('role', 'radio')
+    await expect(rowIn(p, KIT)).toHaveAttribute('aria-checked', 'true')
+    await rowIn(p, KIT).tap()
+    await expect(rowIn(p, KIT)).toHaveAttribute('aria-checked', 'false')
+    await rowIn(p, KIT).tap()
+    await picker(p).locator('[data-test="picker-type-skill"]').tap()
+    await rowIn(p, MEETING).tap()
+    await expect(picker(p).locator('[data-test="picker-count"]')).toHaveText('업무 키트 1 · 참조 1')
+    await picker(p).locator('[data-test="picker-done"]').tap()
+    const chip = p.getByTestId('project-folder-chip').first()
     await expect(chip).toHaveAttribute('data-type', 'kit')
-    await expect(chip).toContainText('업무 키트로 시작')
+    await expect(chip).toContainText('· 바탕')
+    await noSideways(p, 'phone chips')
     await shot(p, 'f-psp-02-chip-phone')
     const id = await startWith(p, '다라테크 4분기 제안 준비', true)
     const bar = p.locator('[data-test="project-source-bar"]')
-    await expect(bar).toContainText(KIT, { timeout: 30_000 })
-    await expect(bar.locator('[data-test="project-source-type"]')).toHaveText('업무 키트')
+    await expect(bar.locator('[data-test="project-kit-base"]')).toContainText(KIT, { timeout: 30_000 })
+    await expect(bar.locator('[data-test="project-source-type"]')).toHaveText('스킬')
     await expect(p.locator('[data-test="project-workspace-bar"]')).toHaveCount(0)
     const l = await linkOf(id)
-    expect(await slotsOf(l.folder_id)).toEqual([[KIT, String(kit.id)]])
+    // the kit laid down in the project's own folder (its files, its origin), the skill a reference; nothing made of the kit
+    expect((await ownOf(id)).settings?.kit?.slug).toBe(kit.slug)
+    await waitFor(async () => (await S.q('select 1 from pro_folder_files where folder_id=$1 and path=$2', [l.folder_id, '양식/견적서.md'])).length > 0, 30_000, 'kit files in the project')
+    expect(await slotsOf(l.folder_id)).toEqual([[MEETING, String(meeting.id)]])
     expect(await varsOf(kit.id)).toBe(0)
     await shot(p, 'f-psp-02-project-phone')
     await noSideways(p, 'phone project')
@@ -331,8 +356,9 @@ test('F-PSP-03 PC 1280: 박도윤 — 보기 권한 스킬은 없고, 아무도 
   await expect(rowIn(p, PITCH)).toContainText('전사 공유')
   await shot(p, 'f-psp-03-all-desk')
   await rowIn(p, PITCH).click()
+  await picker(p).locator('[data-test="picker-done"]').click()
   const chip = p.getByTestId('project-folder-chip')
-  await expect(chip).toContainText('이 스킬로 작업')
+  await expect(chip).toContainText('· 참조')
   const made = await waitFor(() => bySkill(PITCH), 10_000, 'installed skill item')
   const id = await startWith(p, '4분기 실적 발표 자료 만들어 줘')
   const bar = p.locator('[data-test="project-source-bar"]')
@@ -348,7 +374,8 @@ test('F-PSP-03 PC 1280: 박도윤 — 보기 권한 스킬은 없고, 아무도 
   await expect(picker(e).locator('[data-test="picker-types"]').locator('[role="radio"]')).toHaveText(['All', 'Knowledge', 'Skill', 'Work kit'])
   await picker(e).locator('[data-test="picker-type-skill"]').click()
   await rowIn(e, QUOTE).click()
-  await expect(e.getByTestId('project-folder-chip')).toContainText('work with this skill')
+  await picker(e).locator('[data-test="picker-done"]').click()
+  await expect(e.getByTestId('project-folder-chip')).toContainText('reference')
   await shot(e, 'f-psp-03-chip-desk-en')
   await S.api(J.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } }).catch(() => {})
   expect(e.errors).toEqual([])

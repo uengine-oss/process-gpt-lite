@@ -334,30 +334,31 @@ test('F-TF-04 「원본에 반영 요청」 — 템플릿 파일만 · 결과물
   await a.context().close()
 })
 
-// (openspec/changes/project-start-pick-types — 사용자 12-13: 새 프로젝트에서 고른 업무 키트는 읽는 원본이다. 프로젝트는 자기 프로젝트 지식에서
-// 일하고(결과물은 거기에만), 키트는 그 지식의 참조 자리 — 「이 키트로 일 시작」의 작업 공간은 F-TF-02 그대로)
-test('F-TF-05 「새 프로젝트」에서 같은 업무 키트를 고르면 — 프로젝트 지식이 키트의 고친 main 을 참조 자리로 읽고, 앞 프로젝트는 보이지 않음', async ({ browser }) => {
+// (openspec/changes/project-start-pick-types — 사용자 · PO 12-13: 새 프로젝트에서 고른 업무 키트는 하나, 그 프로젝트 지식의 바탕으로 깔린다.
+// 결과물은 프로젝트 지식에만 — 「이 키트로 일 시작」의 작업 공간은 F-TF-02 그대로)
+test('F-TF-05 「새 프로젝트」에서 같은 업무 키트를 고르면 — 키트의 고친 main 이 프로젝트 지식의 바탕으로 깔리고(참조 자리 포함), 앞 프로젝트는 보이지 않음', async ({ browser }) => {
   const p = await open(browser, C, DESK)
   await p.goto('/projects')
   await p.locator('[data-testid="project-folder-pick"]').click()
   const row = p.locator('[data-testid="folder-picker"] .row').filter({ hasText: '제안서 템플릿' })
   await expect(row.locator('[data-test="picker-template"]')).toHaveText('업무 키트')
   await row.click()
-  await expect(p.locator('[data-testid="project-folder-chip"]')).toContainText('업무 키트로 시작')
+  await p.locator('[data-test="picker-done"]').click()
+  await expect(p.locator('[data-testid="project-folder-chip"]')).toContainText('바탕')
   await shot(p, 'f-tf-05-new-project')
   await box(p).fill('다라테크 4분기 제안 준비')
   await box(p).press('Enter')
   await expect(p).toHaveURL(/\/projects\/[0-9a-f-]{36}$/, { timeout: 30000 })
   const bar = p.locator('[data-test="project-source-bar"]')
-  await expect(bar).toContainText('제안서 템플릿', { timeout: 30000 })
-  await expect(bar.locator('[data-test="project-source-type"]')).toHaveText('업무 키트')
+  await expect(bar.locator('[data-test="project-kit-base"]')).toContainText('제안서 템플릿', { timeout: 30000 })
   await expect(p.locator('[data-test="project-workspace-bar"]')).toHaveCount(0)
   const id = p.url().split('/').pop()
   const pf = (await call(C, 'GET', `/threads/${id}/folder`)).body.folder
   expect(pf.own).toBe(true)
-  expect(pf.sources.map((x) => [x.label, x.type])).toEqual([['제안서 템플릿', 'kit']])
-  // the kit's fixed main, read through the project's slot; no workspace of the kit for this project
-  expect(await raw(C, pf.slug, '제안서 템플릿/제안서 양식.md')).toContain(NEW)
+  expect(pf.kit).toEqual({ name: '제안서 템플릿', slug: TPL.slug })
+  // the kit's fixed main laid down in the project's own folder — and its reference slots with it; no workspace of the kit for this project
+  expect(await raw(C, pf.slug, '제안서 양식.md')).toContain(NEW)
+  expect(pf.sources.map((x) => x.label).sort()).toEqual(['납품 실적', '회사 소개 자료'])
   expect(Number((await S.q(`select count(*)::int n from pro_folder_variations where folder_id=$1 and source->>'thread_id'=$2`, [TPL.id, id]))[0].n)).toBe(0)
   expect((await call(C, 'GET', `/folders/${TPL.slug}/variations/${WS_B.id}`)).status).toBe(404)
   await shot(p, 'f-tf-05-next')
