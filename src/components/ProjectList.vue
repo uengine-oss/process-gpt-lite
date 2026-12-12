@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, markRaw } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import Icon from './Icon.vue'
 import PersonAvatar from './PersonAvatar.vue'
@@ -29,7 +29,9 @@ const rectOf = (el) => { const r = el?.getBoundingClientRect?.(); return r ? { l
 const sharedWithMe = (p) => !!p.member
 function openMenu(p, el, at) {
   const shared = sharedWithMe(p)
-  app.trashMenu = { item: { type: 'project', id: p.id, title: p.title || '제목 없는 프로젝트', ...(shared ? { owner: p.owner?.name || '' } : {}) }, leave: shared,
+  // (이름 바꾸기 — its owner only, as 삭제: change multi-select-messages)
+  const rename = shared ? null : () => { app.projectRename = { id: p.id, title: p.title || '', from: el && !at?.touch ? markRaw(el) : null } }
+  app.trashMenu = { item: { type: 'project', id: p.id, title: p.title || '제목 없는 프로젝트', ...(shared ? { owner: p.owner?.name || '' } : {}) }, leave: shared, ...(rename ? { rename } : {}),
     touch: !!at?.touch, at: at && Number.isFinite(at.x) ? { x: at.x, y: at.y } : null, rect: !at || at.key ? rectOf(el) : null }
 }
 </script>

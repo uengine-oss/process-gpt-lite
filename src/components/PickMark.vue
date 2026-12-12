@@ -3,12 +3,14 @@
 // picked, empty when it is not. Outside of picking it shows only under a mouse pointer (a computer), and pressing it starts picking with
 // this file — the way a computer starts it at once (Google Photos · Gmail). It takes no focus and says nothing to a screen reader: the file's
 // own button carries aria-pressed while picking, and the keyboard starts picking from the file's menu (「여러 개 고르기」).
+// A message in words (an AI answer, a person's words — change multi-select-messages) has it too, on its bubble's corner (data-pick-at
+// 「badge」 · 「badge-end」 — Message.vue); its bubble carries aria-pressed while picking.
 import { computed } from 'vue'
 import { pick, startPick, isPicked } from '../fileSelect.js'
-import { isCard } from '../fileSelectRules.js'
+import { isPickable } from '../fileSelectRules.js'
 
 const props = defineProps({ msg: Object })
-const can = computed(() => isCard(props.msg) && pick.hosts > 0)
+const can = computed(() => isPickable(props.msg) && pick.hosts > 0)
 const picked = computed(() => isPicked(props.msg?.id))
 function press(e) {
   // (while picking, the press goes on to the file's button — it picks or unpicks there)
@@ -37,4 +39,7 @@ function press(e) {
 [data-pick-host][data-picked] { outline: 2px solid var(--color-info, #2a78d6); outline-offset: 1px; }
 /* a tile (the pile, the folder view's grid): the mark at its top-left corner, over the tile */
 [data-pick-at="corner"] .pgl-pmk { top: 2px; left: 2px; translate: none; }
+/* a message's bubble (an answer, a document answer — its left; a person's words — its right): on its corner, half over it */
+[data-pick-at="badge"] > .pgl-pmk { top: -7px; left: -7px; translate: none; }
+[data-pick-at="badge-end"] > .pgl-pmk { top: -7px; left: auto; right: -7px; translate: none; }
 </style>

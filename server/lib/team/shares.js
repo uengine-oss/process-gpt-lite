@@ -45,7 +45,7 @@ const inWorkroom = (c) => /^\/workspace\//.test(String(c?.path || '')) && !Strin
 export async function myFiles(me, ids, { lenient = false } = {}) {
   const list = [...new Set((ids || []).map(String))].filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 10)
   if (!list.length) return []
-  const rows = await q(`select m.id, m.thread_id, m.content from pro_messages m join pro_threads t on t.id=m.thread_id
+  const rows = await q(`select m.id, m.thread_id, m.content, m.created_at from pro_messages m join pro_threads t on t.id=m.thread_id
                         where m.id = any($1::uuid[]) and t.user_id=$2 and m.kind='file' order by m.created_at`, [list, me.id])
   if (rows.length !== list.length) throw new TeamError(404, L('공유할 산출물을 찾지 못했어요.', "I couldn't find the outputs to share."))
   return rows.flatMap((r) => {

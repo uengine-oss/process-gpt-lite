@@ -4,11 +4,13 @@
 // picked, what happens in words: copies go into that project's room, the files stay where they are; the people who read that room (its
 // invited and accepted members) are named, and a box to tick says it is seen (the server refuses without it — 409 confirm_members).
 // Sent: the bar says where they went, and what was left out.
+// 글도 (change multi-select-messages): picked words go with the files as one context — one document of the words in the chat's order (who wrote
+// each) in the project's room, the files' copies after it (server lib/fileSend.js toProject · lib/pickedWords.js).
 import { computed, ref, onMounted, nextTick } from 'vue'
 import Icon from './Icon.vue'
 import { useApp } from '../stores/app.js'
 import { ro } from '../josa.js'
-import { leftOutText } from '../fileSelectRules.js'
+import { leftOutText, isWords, pickedText } from '../fileSelectRules.js'
 
 const props = defineProps({ msgs: { type: Array, default: () => [] } })
 const emit = defineEmits(['close', 'new', 'sent'])
@@ -30,8 +32,12 @@ const projects = computed(() => {
   // (plain text, to find a row in a long list — never a reading of what anyone means)
   return w ? all.filter((p) => String(p.title || '').toLowerCase().includes(w)) : all
 })
-const names = computed(() => props.msgs.map((m) => m.content?.name).filter(Boolean))
-const head = computed(() => (picked.value ? `「${picked.value.title}」${ro(picked.value.title)} 파일 ${names.value.length}개를 보내요` : ''))
+// (a message in words: 「AI」 or 「나」 and its first line — the chat's order)
+const firstLine = (m) => { const t = String(m.content?.text || '').split('\n').map((l) => l.replace(/^#{1,6}\s*/, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').trim()).find(Boolean) || ''; return t.length > 40 ? `${t.slice(0, 39)}…` : t }
+const words = computed(() => props.msgs.some(isWords))
+const names = computed(() => props.msgs.map((m) => (isWords(m) ? `${m.role === 'agent' ? 'AI' : m.content?.by?.name || '나'} · ${firstLine(m)}` : m.content?.name)).filter(Boolean))
+const what = computed(() => pickedText(props.msgs))
+const head = computed(() => (picked.value ? `「${picked.value.title}」${ro(picked.value.title)} ${words.value ? what.value : `파일 ${names.value.length}개`}를 보내요` : ''))
 const whoText = computed(() => people.value.map((p) => p.name || '이름 없음').join(', '))
 const canGo = computed(() => !!picked.value && !busy.value && (!people.value.length || ok.value))
 async function load() {
@@ -63,14 +69,14 @@ async function send() {
           <button v-if="step === 'confirm'" class="x press" aria-label="뒤로" data-test="send-project-back" @click="back"><Icon name="back" :size="17" /></button>
           <div class="hd">
             <h2>{{ step === 'confirm' ? '보내기 전에 확인해 주세요' : '프로젝트로 보내기' }}</h2>
-            <p class="sub">고른 파일 {{ names.length }}개</p>
+            <p class="sub">{{ words ? `고른 ${what}` : `고른 파일 ${names.length}개` }}</p>
           </div>
           <button class="x press" aria-label="닫기" data-test="send-project-close" @click="emit('close')"><Icon name="close" :size="17" /></button>
         </header>
 
         <template v-if="step === 'pick'">
           <button class="opt new press" data-test="send-project-new" @click="emit('new')">
-            <span class="ic"><Icon name="plus" :size="17" /></span><span class="nm"><b>새 프로젝트로</b><small>고른 파일을 담아 새 프로젝트를 시작해요</small></span>
+            <span class="ic"><Icon name="plus" :size="17" /></span><span class="nm"><b>새 프로젝트로</b><small>{{ words ? '고른 글과 파일을 한 맥락으로 담아 새 프로젝트를 시작해요' : '고른 파일을 담아 새 프로젝트를 시작해요' }}</small></span>
           </button>
           <p v-if="loadErr" class="err" role="alert" data-test="send-project-load-error">{{ loadErr }}</p>
           <p v-else-if="!data" class="wait shimmer-text" role="status">프로젝트를 불러오는 중…</p>
@@ -89,10 +95,11 @@ async function send() {
         <template v-else-if="step === 'confirm'">
           <p class="headline" data-test="send-project-head">{{ head }}</p>
           <ul class="files" data-test="send-project-files"><li v-for="(x, i) in names" :key="i" data-no-i18n>{{ x }}</li></ul>
-          <p class="note">프로젝트에는 사본이 들어가요 · 원래 파일은 이 자리에 그대로 있어요</p>
+          <p v-if="words" class="note" data-test="send-project-words-note">글은 차례대로 문서 하나(「고른 맥락」)로, 파일은 사본으로 들어가요 · 원래 자리의 것은 그대로 있어요</p>
+          <p v-else class="note">프로젝트에는 사본이 들어가요 · 원래 파일은 이 자리에 그대로 있어요</p>
           <div v-if="people.length" class="people" data-test="send-project-people">
             <p><b data-no-i18n>{{ whoText }}</b></p>
-            <p>이 프로젝트를 함께 보는 사람이에요. 이 사람들도 이 파일을 보게 돼요.</p>
+            <p>{{ words ? '이 프로젝트를 함께 보는 사람이에요. 이 사람들도 고른 글과 파일을 보게 돼요.' : '이 프로젝트를 함께 보는 사람이에요. 이 사람들도 이 파일을 보게 돼요.' }}</p>
             <label class="ok"><input v-model="ok" type="checkbox" data-test="send-project-ok" /> 확인했어요</label>
           </div>
         </template>
