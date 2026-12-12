@@ -5188,3 +5188,25 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run fsl -- env RT_WORKERS=1 npx playwr
 | SVG 는 내려받기만(octet-stream · attachment · sandbox), 글은 text/plain | 보안 | FSL-I-11 | 통합 | ✅ |
 | 나이 확인(사용자 결정 12-12 (나)): 처음 안내를 마치지 않은 사람은 파일 전에 태어난 해(올해−14 부터, 처음 안내와 같은 규칙) — 확인 전 428 · 기록 없음, 「올해−13년 이후」는 「만 14세 이상만 볼 수 있어요」 · 아무것도 남지 않음, 확인하면 열리고 기록, 처음 안내를 마친 사람은 묻지 않음 | 사용자 결정 | F-FSL-04 · F-FSL-10 · FSL-I-14 · U-05 | feature · 통합 · 단위 | ✅ |
 | 실제 카톡 · 실제 휴대폰 공유 창 · 운영 게이트웨이(Google · 다른 회사 계정) · 실제 아이폰 카톡의 Safari 열기 | — | — | — | ✗ |
+
+### 180. 인사 · 짧은 질문은 앞단 라우터가 바로 답하고 딥에이전트로 넘기지 않는다 — 라우터 도구 `reply` · 계획 카드 없음 · 애매하면 에이전트 (스펙 `turn-plan` 추가 「짧은 대화는 처리 방법 판단이 바로 답하고 끝낸다」 · 수정 「메시지를 보내면 몇 초 안에 …」, 변경 `openspec/changes/router-short-answers`(ADR `design.md`))
+
+근거: 2026-12-12 휴대폰 캡처 — 「안녕?」에 딥에이전트 계획 카드(「인사에 짧게 답하기 · 원하는 작업이 무엇인지 확인하기」)와 「에이전트가 준비하는 중 7초」. 사용자: 「짧은 이러한 질문에는 기본 라우터에서 간단히 답하고 끝내도됨. 딥에이전트까지 갈게 아닌」. 짧은 대화인지는 라우터 모델이 뜻으로 읽는다 — 아래 시험의 모델은 대역이라 정해 둔 문장에만 `reply` 로 답하고(배관을 본다), 실제 판정은 실제 모델 평가로 잰다. 자체 스택(이 작업 트리의 BFF · Vite, 회사 `router-short`)에서 돌고, 사람 · 회사는 지어낸 것이다(윤가람 · Mira Song · 가나정밀). Vite 가 저장소를 지켜보므로 Playwright 산출물은 저장소 밖(`--output`)에 둔다 — 안에 두면 trace 파일이 페이지를 다시 불러 턴이 끊긴다.
+
+```bash
+cd server && node --test test/routerShortAnswers.test.js                                             # RSA-U-01~06
+cd server && node --test --test-concurrency=1 test/routerShortAnswers.integration.test.js            # RSA-I-01~07 (개발 DB · 대역 모델 · 대역 deepagents)
+cd e2e && ~/.claude/tools/lite/reclock.sh run rsa -- env RT_WORKERS=1 npx playwright test --project=feature --output=/tmp/rsa-pw-out tests/feature/router-short-answers.spec.js   # F-RSA-01~05
+cd server && NODE_PATH=<word-extractor> node eval/shortAnswers/live.mjs <env 파일> 2 --front          # 실제 모델 판정(사례 30 — 잘못 답함 0 · 바로 답함 80% 이상), 이 change 에서는 돌리지 않음
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 그 사람이 직접 친 말이고 파일 · 페이지 맥락 · 가리킨 자료가 없을 때만 라우터에 `reply`(인자 `answer` 하나)와 시스템 한 줄 — 지어낸 말 · 습관 · 되돌림 · 루틴 · 다시 보내기 · 카드 선택 · 파일이 있으면 없음, 다른 도구 · 시스템 글은 그대로 | 헌법(규칙 금지 — 구조 조건만) | RSA-U-01 · 02 | 단위 | ✅ |
+| 「안녕?」: 라우터의 답 한 줄(`content.front`)로 끝, 에이전트 0, 계획 카드에는 「바로 답」만(먼저 온 앞단 계획도 안 보임), 답에 계획 없음 · 접힌 계획 줄 없음 | 캡처 | RSA-I-01 · F-RSA-01 | 통합 · feature | ✅ |
+| 일을 시키는 짧은 말 「이거 PDF 로」: 라우터 DELEGATE → 계획 카드에 「에이전트」와 단계, 에이전트가 답함 | proposal 회귀 | RSA-I-02 · F-RSA-02 | 통합 · feature | ✅ |
+| 앞단 계획의 `talk`: 대화로 읽은 말의 계획은 처리 주체가 정해질 때까지 안 보임(스냅샷 「요청을 읽는 중」), 에이전트로 가면 「에이전트」와 함께, 라우터가 답하면 끝까지 안 보임 · 늦게 온 계획도 안 보임 | 깜빡임 없음 | RSA-U-04 · 05 · 06 · RSA-I-03 | 단위 · 통합 | ✅ |
+| 앞단 답도 방 맥락을 읽음: 최근 대화 · 프로젝트 원칙이 라우터 호출에 실리고, 「고마워!」 · 「방금 뭐 만들었지?」에 앞의 대화와 맞는 답 | 위임 판단 | RSA-U-03 · RSA-I-04 · F-RSA-03 · 04 | 단위 · 통합 · feature | ✅ |
+| 빈 답 · 라우터 늦음(시간 초과) · 오류 → 에이전트, 빈 말풍선 없음 | 애매하면 에이전트 | RSA-I-05 · 06 | 통합 | ✅ |
+| 영어 화면: 영어 시스템 줄 · `answer` 설명, 처리 주체 「Answered here」, 영어 답, 계획 카드 없음 | i18n | RSA-U-02 · RSA-I-07 · F-RSA-05 | 단위 · 통합 · feature | ✅ |
+| 실제 라우터 모델이 짧은 대화를 가르는 정도(잘못 답함 · 바로 답함 · 시간) · 앞단 talk 읽기 | — | `eval/shortAnswers/live.mjs` | 실제 모델 | 오케스트레이터 |
