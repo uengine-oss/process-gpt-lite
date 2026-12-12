@@ -15,3 +15,4 @@
 - 데모 장면 사진: `openspec/changes/arch-env-docs/e2e/results/arch-env-docs-demo-ko-frame-01~04.webp`(비밀값 줄 · Compose 한도 · `docker compose config` 512 · 시험 실패). 시험 출력은 같은 폴더의 `envExample-unit.txt` · `envExample-missing.txt` · `compose-config.txt` 에 있습니다.
 - 녹화 중 찾은 결함: 없음.
 - 제작 파일 삭제 · 2026-12-13 06:24 · 지운 곳 25곳 · 약 155 MB (pgpt-pro/demo/product/arch-env-docs-demo-ko · arch-env-docs-explain-ko, demo/explain 의 diagrams · extra · narration · preview · out(segments 포함) · scripts 의 arch-env-docs-ko, 업로드 화면 사진 6장, /tmp 의 나레이션 초안 · 녹화용 사본)
+- 검증 · 2026-12-13 06:25 · 단계 A+B · 통과 (verify.md)
