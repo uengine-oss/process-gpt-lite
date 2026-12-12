@@ -693,9 +693,9 @@ const ix = computed(() => folder.value?.index_state || {})
         <button class="mem press" :title="folder.members.map((m) => `${m.name}(${roleLabel[m.role]})`).join(', ')" @click="sharing = true">
           <Avatar v-for="m in folder.members.slice(0, 6)" :key="m.type + m.id" :who="whoOf(m)" :size="30" />
         </button>
- <button v-if="!isSkill" class="pill-btn hbtn" @click="sharing = true"><FIcon name="people" :size="16" /> 공유</button>
+ <button v-if="!isSkill || writesMain" class="pill-btn hbtn" @click="sharing = true"><FIcon name="people" :size="16" /> 공유</button>
         <button v-if="mayTemplate && !tpl && !laneUse" class="pill-btn hbtn" data-test="folder-template-on" title="이 키트로 일을 시작할 수 있게 해요" @click="openType({ to: 'kit' })"><FIcon name="branch" :size="16" /> 업무 키트로 바꾸기</button>
-        <button v-if="can('runner') && folder.kind === 'managed'" class="pill-btn hbtn" data-test="folder-workroom" title="내 작업본 · main 을 어디서 열지 고르기" @click="choosing = true"><FIcon name="terminal" :size="16" /> 작업실</button>
+        <button v-if="can('runner') && writesMain" class="pill-btn hbtn" data-test="folder-workroom" title="내 작업본 · main 을 어디서 열지 고르기" @click="choosing = true"><FIcon name="terminal" :size="16" /> 작업실</button>
         <button v-if="isSkill ? typeItems.length && can('editor') : can('editor') || can('owner')" class="pill-btn hbtn morebtn" data-test="folder-more" :title="isSkill ? '유형' : '유형 · 휴지통 · 지식 지우기'" :aria-expanded="!!more" @click="openMore"><FIcon name="more" :size="18" /><span class="mtx">더 보기</span></button>
       </div>
 
@@ -950,7 +950,7 @@ const ix = computed(() => folder.value?.index_state || {})
           <div class="vh">
             <b>변형</b><span class="cnt">{{ live.length }}</span>
             <span class="sp" />
-            <button v-if="can('runner') && folder.kind === 'managed'" class="tb press" @click="newVariation"><FIcon name="branch" :size="15" /> 새 변형</button>
+            <button v-if="can('runner') && writesMain" class="tb press" @click="newVariation"><FIcon name="branch" :size="15" /> 새 변형</button>
           </div>
           <div class="vl scroll">
             <div v-for="v in live" :key="v.id" class="vc" :class="{ sel: picked.includes(v.id) }">
@@ -963,7 +963,7 @@ const ix = computed(() => folder.value?.index_state || {})
                 <span class="vmeta">
                   <Avatar :who="whoOf({ id: v.holder_id, name: holderName(v), type: v.holder_type })" :size="20" /> {{ holderName(v) }}
                   <span class="src" :class="v.kind">{{ sourceLabel[v.kind] }}</span>
-                  <SeatPill v-if="v.seat && folder.kind === 'managed'" :seat="v.seat" :here="v.seat.mine && v.seat.place === 'device' ? pcSeatOf(v.id) : null" compact />
+                  <SeatPill v-if="v.seat && writesMain" :seat="v.seat" :here="v.seat.mine && v.seat.place === 'device' ? pcSeatOf(v.id) : null" compact />
                   <span class="ab" title="main 보다 앞선 커밋 / 뒤처진 커밋">↑{{ v.ahead }} ↓{{ v.behind }}</span>
                   <span class="when">{{ ago(v.updated_at) }}</span>
                 </span>

@@ -123,7 +123,7 @@ async function folderCandidates(speaker) {
   const out = []
   for (const id of ids) {
     const f = await F.folderById(id)
-    if (!f || f.kind === 'skill') continue
+    if (!f || (f.kind === 'skill' && !F.fromKnowledge(f))) continue
     const vs = await q(`select id, title, status from pro_folder_variations v where folder_id=$1 and status <> 'discarded' and ${F.UNLISTED} order by updated_at desc limit 8`, [f.id]).catch(() => [])
     for (const v of vs) out.push({ kind: 'folder', id: v.id, title: `${f.name} · ${v.title}`, ref: { folderId: f.id, slug: f.slug, variationId: v.id } })
   }
@@ -137,7 +137,7 @@ async function folderFileCandidates(speaker) {
   if (!ids.length) return []
   const rows = await q(`select f.folder_id::text as folder_id, p.slug, p.name as folder_name, f.path, f.card->'keywords' as keywords
                         from pro_folder_files f join pro_folders p on p.id=f.folder_id
-                        where f.folder_id = any($1) and p.kind is distinct from 'skill'
+                        where f.folder_id = any($1) and (p.kind is distinct from 'skill' or p.settings ? 'from_knowledge')
                         order by f.mtime desc nulls last limit 600`, [ids]).catch(() => [])
   // (a file under its folder's reference slot is not one of its files while the slot is there — folders/refs.js)
   const slots = await slotsOf([...new Set(rows.map((r) => r.folder_id))]).catch(() => new Map())
@@ -244,7 +244,7 @@ export async function resolve(key, ctx) {
     const folderId = id.slice(0, id.indexOf(':')), path = id.slice(id.indexOf(':') + 1)
     if (!UUID.test(folderId)) return null
     const f = await F.folderById(folderId).catch(() => null)
-    if (!f || f.kind === 'skill') return null
+    if (!f || (f.kind === 'skill' && !F.fromKnowledge(f))) return null
     try { await F.access(f.slug, ctx.speaker) } catch { return null }
     if (underSlot((await slotsOf([f.id]).catch(() => new Map())).get(String(f.id)), path)) return null
     const [row] = await q('select path from pro_folder_files where folder_id=$1 and path=$2', [f.id, path])

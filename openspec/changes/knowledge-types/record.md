@@ -97,6 +97,7 @@
   - 관리형만 보던 쓰기 경로를 `writesAsKnowledge`로 넓혔다: 폴더째 올리기(`service.js`), 대화에서 넣기(`fileRefs.js dropInto`), 편집기 저장 가능 표시(`fileRefs.js canEdit`), 문서 정리(`filing.js`), 메일 첨부(`mailAttachments.js`). 화면은 `FolderDetail writesMain`으로 「올리기 ▾」 · 놓기 칸을 보이고, 확인 창 줄은 「편집자 이상 구성원은 지금처럼 … 반영을 해요」로 바꿨다.
   - 스펙: 「스킬 항목의 main이 반영 밖의 경로로 바뀔 때 — 지식에서 온 스킬은 지식일 때처럼, 처음부터 스킬인 항목은 반영 권한만」으로 고치고, KT-I-04 · KT-I-12 · KT-I-15 시나리오와 SA-I-02를 새로 적었다. `folder-github-sync` 받기와 proposal도 고쳤다. design 결정 6을 다시 썼고, 고르지 않은 안 (가) · (다)도 적었다.
   - 시험: 통합 KT-I-04(편집자가 받기 → 앞으로 감기 · 사본 · fork, 편집자가 바로 올리기), KT-I-12(편집자 `canMerge`), KT-I-16(편집자는 실행 설정을 켜고, 실행 구성원 김서연은 끄고 한 번 알림), SA-I-02(지식에서 온 스킬 — 편집자가 올리기 · 지우기 · 편집기 저장 확인 통과 · 대화에서 넣기 · 내 PC 밀어 넣기 · 반영 / 처음부터 스킬 — 편집자 403 skill_main). Playwright F-KT-10에 편집자 김서연이 「올리기 ▾」를 보고 파일을 올리고 대화에서 넣는 장면(모두 2xx · 화면에 보임)을 더했다.
+  - spec-check 22:32(고칠 것 2) 반영: 「스킬이 된 뒤 새로 하지 않는 것」 문장이 편집자의 폴더째 올리기 · main 작업실 허용과 어긋났다. 이를 「지식에서 온 스킬은 지식이 하던 일을 모두 그대로 한다」로 정리했고, 대화 · 프로젝트에 새로 붙이기 · 작업본 열기 · 참조 원본 되기 · 회의 자료 · 멘션 · 레인의 업무 키트가 해당한다. 코드: `threadFolders.js` · `refs.js` · `fileRefs.js` 멘션 · `meetings/materials.js` · `ontology/lanes.js` · `storageCopies.js`, 화면은 작업실 · 새 변형 · 작업본 알약 · 공유를 `writesMain`으로 보인다. 다른 것은 「스킬」 탭에 보이는 것과, 휴지통 대신 「지식으로 되돌리기」뿐이다. KT-I-16 시나리오는 편집자는 실행 설정을 켜고, 실행 구성원 김서연은 끄는 것으로 고쳤다. KT-I-18에는 새로 붙이기 · 새 참조 자리, 그리고 처음부터 스킬인 항목은 붙이기가 400인 경우를 더했다.
 - CI 실패(PO Accept 뒤 수집기 「검수 끝 · CI 실패」): `Desktop app` 워크플로의 `desktop/test/policy.test.js` 「앱 창에서 여는 화면은 웹 앱 라우터의 경로 그대로」가 mac · windows 둘 다 실패했다. main에 들어온 파일 공유 링크 화면 `/s/:token`(file-share-external-link)이 `desktop/src/policy.js APP_SCREENS`에 없었기 때문이다. 이 PR이 `desktop/`을 고쳐 그 워크플로가 돌면서 드러났다. `s`를 더해 고쳤다(로컬 policy 시험 13/13).
 
 ## 영상
@@ -124,3 +125,4 @@
 ## 검수 요청
 
 - 검수 요청 · 2026-12-12 22:07
+- 검증 · 2026-12-12 22:32 · 단계 A+B · 고칠 것 2 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)

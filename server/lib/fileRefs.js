@@ -87,7 +87,7 @@ export function projectPath(p) {
 // a shared folder's file → the reference a message keeps: {folderId, slug, folder, path, name, commit, blob, variation}
 export async function folderRef(user, it) {
   const { folder } = await S.access(it.slug, user)
-  if (folder.kind === 'skill') throw fail(400, L('스킬의 파일은 멘션하지 않아요.', "Files of a skill's folder aren't mentioned."))
+  if (folder.kind === 'skill' && !S.fromKnowledge(folder)) throw fail(400, L('스킬의 파일은 멘션하지 않아요.', "Files of a skill's folder aren't mentioned."))
   const p = S.safeRel(it.path)
   let v = null, commit = null, blob = ''
   // (only what this person may read: a variation they may see — never a project's workspace that is not theirs — and a commit they may

@@ -608,6 +608,18 @@ test('KT-I-18 다른 사람의 대화 · 일하는 프로젝트에 붙어 있어
   assert.deepEqual((await visRows(name)).map((v) => v.visibility), ['private'])
   assert.equal(row.settings.skill_audience, 'members')
   assert.ok(fs.existsSync(SK.privateDir(jung.id, name)))
+  // and it is attached and referenced anew as a knowledge item (a skill that was knowledge — user 12-12 (나)); a skill made as a skill is not
+  const [chat2] = await q(`insert into pro_threads (user_id, kind, title) values ($1,'chat','새 대화') returning *`, [park.id])
+  const att = await TF.attach({ id: park.id, name: park.name, email: park.email }, chat2, f.slug)
+  assert.equal(att.slug, f.slug)
+  const memo = await knowledge(park, `박도윤 메모2 ${tag()}`, { 'b.md': 'b' })
+  await REFS.add(await S.folderById(memo.id), 'owner', park, { source: f.slug, slot: '견적' })
+  assert.equal((await REFS.resolve(await S.folderById(memo.id), '견적/양식.md', park))?.state, 'ok')
+  const pureName = `순수-스킬-${tag()}`
+  const made = await O.importSkill(park, { files: files({ 'SKILL.md': MD(pureName) }) })
+  const pure = await SK.skillFolder(made.name)
+  const [chat3] = await q(`insert into pro_threads (user_id, kind, title) values ($1,'chat','또 다른 대화') returning *`, [park.id])
+  await assert.rejects(TF.attach({ id: park.id, name: park.name, email: park.email }, chat3, pure.slug), (e) => e.status === 400)
   if (lanes) await q(`delete from pro_lane_agents where tenant_id=$1 and proc_key='견적'`, [TENANT])
 }))
 

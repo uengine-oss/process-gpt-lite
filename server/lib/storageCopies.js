@@ -83,7 +83,8 @@ async function folderHolds(filed, ownerId, deps, trees = null) {
   const G = deps.G || await import('./folders/git.js')
   const [f] = await q('select * from pro_folders where id=$1', [filed.folderId])
   // (a folder in the trash holds nothing for this: its card keeps its own copy — lib/folders/trash.js gives one back to those that lost it)
-  if (!f || f.kind !== 'managed' || f.settings?.trash) return false
+  // (a knowledge item, or one whose type became a skill — folders/service.js writesAsKnowledge, written out here: deps.S may be a test's stand-in)
+  if (!f || !(f.kind === 'managed' || (f.kind === 'skill' && f.settings?.from_knowledge)) || f.settings?.trash) return false
   if (!(await S.roleOf(f, { id: ownerId }))) return false
   let blobs = trees?.get(f.id)
   if (!blobs) {

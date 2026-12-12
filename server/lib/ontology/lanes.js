@@ -279,10 +279,10 @@ async function checkFolders(folders, me, kept = []) {
   if (!added.length) return folders
   const rows = await q(`select * from pro_folders where tenant_id=$1 and id = any($2::uuid[])`, [T(), added.map((f) => f.folderId)])
   const by = new Map(rows.map((r) => [String(r.id), r]))
-  const { roleOf } = await import('../folders/service.js')
+  const { roleOf, writesAsKnowledge } = await import('../folders/service.js')
   for (const f of added) {
     const r = by.get(f.folderId)
-    if (!r || r.kind !== 'managed') throw err(400, L('업무 키트로 쓸 수 없는 지식이에요 — 이 회사의 지식(관리형)만 골라요.', 'That knowledge cannot be a work kit — pick one of this company\'s shared (managed) knowledge items.'))
+    if (!r || !writesAsKnowledge(r)) throw err(400, L('업무 키트로 쓸 수 없는 지식이에요 — 이 회사의 지식(관리형)만 골라요.', 'That knowledge cannot be a work kit — pick one of this company\'s shared (managed) knowledge items.'))
     if (!me?.id || !(await roleOf(r, { id: String(me.id) }))) throw err(400, L(`업무 키트 「${clean(r.name)}」을 읽을 수 없어요 — 내가 읽을 수 있는 지식만 레인에 둘 수 있어요.`, `You cannot read the work kit "${clean(r.name)}" — a lane can only hold knowledge items you can read.`))
     if (!f.label) f.label = clean(r.name).slice(0, 80)
     if (badTemplateLabel(f.label)) throw err(400, L(`지식 이름 「${f.label}」은 업무 키트 이름으로 쓸 수 없어요 — 이름(label)을 따로 적어 주세요.`, `The knowledge name "${f.label}" cannot name a work kit — give it a label.`))

@@ -421,7 +421,7 @@ export async function add(folder, role, user, { source, path: srcRel = '', slot,
   // the same answer — whether it exists, and what kind it is, is said only to its members)
   const usable = src && src.tenant_id === T() && !src.settings?.trash && (src.kind !== 'linked' || S.linkingOn()) && await S.roleOf(src, user)
   if (!usable) throw err(404, L('원본 지식을 찾지 못했어요. 내가 구성원인 지식만 참조로 더할 수 있어요.', "I couldn't find the original knowledge. Only knowledge items you are a member of can be referenced."))
-  if (src.kind === 'skill') throw err(400, L('스킬은 참조할 수 없어요.', "A skill's folder can't be referenced."))
+  if (src.kind === 'skill' && !S.fromKnowledge(src)) throw err(400, L('스킬은 참조할 수 없어요.', "A skill's folder can't be referenced."))
   if (String(src.id) === String(folder.id)) throw err(400, L('지식이 자기 자신을 참조할 수는 없어요.', "A knowledge item can't reference itself."))
   const p = sourcePathOf(srcRel)
   let type = 'folder'
