@@ -82,9 +82,13 @@ watch(() => props.thread?.status, (s, was) => { if (was === 'working' && !s) ref
     </button>
   </div>
   <div v-else-if="f && own && sources.length" class="pfb glass-thin srcs" data-test="project-source-bar">
-    <button v-for="x in sources" :key="x.id" class="fold press" :data-type="x.type" :title="`${x.label} 열기`" @click="router.push(`/folders/${x.slug}`)">
-      <FIcon :name="x.type === 'skill' ? 'agent' : 'branch'" :size="17" /><small class="tk" data-test="project-source-type">{{ SOURCE_WORD[x.type] }}</small><b data-no-i18n>{{ x.label }}</b>
-    </button>
+    <template v-for="x in sources" :key="x.id">
+      <!-- (an original this person may not read: its slot's name only, locked — spec folder-refs) -->
+      <span v-if="x.locked" class="fold lockd" data-test="project-source-locked" title="볼 수 없는 참조예요"><FIcon name="lock" :size="16" /><b data-no-i18n>{{ x.label }}</b></span>
+      <button v-else class="fold press" :data-type="x.type" :title="`${x.label} 열기`" @click="router.push(`/folders/${x.slug}`)">
+        <FIcon :name="x.type === 'skill' ? 'agent' : 'branch'" :size="17" /><small class="tk" data-test="project-source-type">{{ SOURCE_WORD[x.type] }}</small><b data-no-i18n>{{ x.label }}</b>
+      </button>
+    </template>
     <small class="srcw">읽기만 · 결과물은 이 프로젝트에</small>
   </div>
   <div v-else-if="f && own" hidden />
@@ -134,6 +138,7 @@ watch(() => props.thread?.status, (s, was) => { if (was === 'working' && !s) ref
 :root[data-theme="dark"] .merge { background: #f5f5f7; color: #1d1d1f; }
 .merge:disabled { opacity: .35; cursor: default; }
 .srcs { flex-wrap: wrap; row-gap: 4px; }
+.lockd { color: var(--text-secondary); }
 .srcw { color: var(--text-secondary); font-size: 12.5px; margin-left: auto; white-space: nowrap; }
 .tk { flex: none; padding: 1px 7px; border-radius: 8px; font-size: 11.5px; font-weight: 600; background: rgba(124 92 214 / .15); color: #6b4fc8; }
 :root[data-theme="dark"] .tk { color: #c3b2ff; }

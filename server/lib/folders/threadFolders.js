@@ -112,8 +112,9 @@ export async function linkOf(threadId) {
 }
 
 // what a thread payload carries: {id, slug, name, mode, variation, working}
-// sources: the skills · work kits a project's own folder reads (sourcesOf) — given by withFolders for many rows at once, else read here
-export async function payloadOf(l, sources = null) {
+// sources: the skills · work kits a project's own folder reads (sourcesOf) — given by withFolders for many rows at once, else read here;
+// viewer: whose view of them (sourcesFor — the project's owner's when none is given: a member's copy of a room event is locked by memberView)
+export async function payloadOf(l, sources = null, viewer = null) {
   if (!l) return null
   const v = l.variation_id ? await S.variationById(l.variation_id) : null
   const live = !!v && LIVE.includes(v.status)
@@ -128,23 +129,25 @@ export async function payloadOf(l, sources = null) {
     // (a skill the project works in — a project linked to one before: its bar says so with the skill's icon)
     ...(l.folder_kind === 'skill' ? { skill: true } : {}),
     // (the skills · work kits its own folder reads — picked on 새 프로젝트: openspec/changes/project-start-pick-types)
-    ...(own ? { sources: sources ? (sources.get(String(l.folder_id)) || []) : ((await sourcesOf([l.folder_id]).catch(() => new Map())).get(String(l.folder_id)) || []) } : {}),
+    ...(own ? { sources: await sourcesFor(sources ? (sources.get(String(l.folder_id)) || []) : ((await sourcesOf([l.folder_id]).catch(() => new Map())).get(String(l.folder_id)) || []),
+      viewer || (l.user_id ? { id: l.user_id } : null)) } : {}),
     variation: v ? { id: v.id, branch: v.branch, title: v.title, status: v.status, ahead: ab?.ahead || 0, behind: ab?.behind || 0, url: `/folders/${l.slug}/v/${v.id}` } : null,
     working: live,
     template: t ? { slug: l.slug, name: l.name, commit: String(t.commit || '').slice(0, 7), outputs: TPL.outputsOf(t.outputs), requests: (v.source.requests || []).length } : null,
   }
 }
-export const folderPayload = async (threadId) => payloadOf(await linkOf(threadId))
+export const folderPayload = async (threadId, viewer = null) => payloadOf(await linkOf(threadId), null, viewer)
 
 // thread rows with their folder (GET /api/threads)
-export async function withFolders(rows) {
+// viewer: the person the rows are for (their view of a project's sources — sourcesFor)
+export async function withFolders(rows, viewer = null) {
   if (!rows?.length) return rows
   const links = await q(`select l.*, f.slug, f.name, f.kind as folder_kind, f.repo_path, f.default_branch, f.settings as folder_settings
                          from pro_thread_folders l join pro_folders f on f.id=l.folder_id where l.thread_id = any($1) and ${S.notTrashed('f')}`, [rows.map((r) => r.id)])
   const by = new Map(links.map((l) => [String(l.thread_id), l]))
   // (the sources of every project's own folder here, in one query)
   const sources = await sourcesOf(links.filter((l) => l.mode === 'project' && l.folder_settings?.project).map((l) => l.folder_id)).catch(() => new Map())
-  return Promise.all(rows.map(async (r) => ({ ...r, folder: await payloadOf(by.get(String(r.id)), sources).catch(() => null) })))
+  return Promise.all(rows.map(async (r) => ({ ...r, folder: await payloadOf(by.get(String(r.id)), sources, viewer).catch(() => null) })))
 }
 
 // ---------- 새 프로젝트: a picked skill or work kit is a source the project reads ----------
@@ -179,6 +182,17 @@ export async function sourcesOf(folderIds) {
   for (const r of rows) {
     if (!out.has(r.folder_id)) out.set(r.folder_id, [])
     out.get(r.folder_id).push({ id: r.id, slot: r.slot, label: r.label || r.slot, type: r.kind === 'skill' ? 'skill' : 'kit', slug: r.slug })
+  }
+  return out
+}
+// a source as one person sees it (spec folder-refs 「원본을 볼 수 없는 구성원에게는 잠긴 자리…」 — RF-E-05): one who may read the original gets its
+// type and address; anyone else its slot's name only ({locked: true}), as the folder screen shows a locked slot. Asked of the database each time.
+export async function sourcesFor(list, viewer) {
+  const out = []
+  for (const x of list || []) {
+    const src = viewer?.id ? await S.folderBySlug(x.slug).catch(() => null) : null
+    const ok = !!src && !src.settings?.trash && !!(await S.roleOf(src, viewer).catch(() => null))
+    out.push(ok ? x : { id: x.id, slot: x.slot, label: x.label, locked: true })
   }
   return out
 }

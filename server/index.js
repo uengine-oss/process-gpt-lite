@@ -715,12 +715,12 @@ app.get('/api/threads/:id/topics', auth, async (req, res) => {
 // ---------- threads ----------
 app.get('/api/threads', auth, async (req, res) => {
   // (each with its folder: lib/folders/threadFolders.js)
-  if (req.query.kind !== 'project') return res.json(await TF.withFolders([await mainThread(req.user.id)]).catch(async () => [await mainThread(req.user.id)]))
+  if (req.query.kind !== 'project') return res.json(await TF.withFolders([await mainThread(req.user.id)], req.user).catch(async () => [await mainThread(req.user.id)]))
   const own = await q(`select * from pro_threads where user_id=$1 and kind='project' order by updated_at desc`, [req.user.id])
   // (and the projects others invited this person into, once accepted — marked member, with whose they are: lib/projectMembers.js)
   const theirs = await PM.memberProjects(req.user.id).catch((e) => { console.warn('[project-members] list', e.message); return [] })
   const rows = theirs.length ? [...own, ...theirs].sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)) : own
-  res.json(await TF.withFolders(rows).catch(() => rows))
+  res.json(await TF.withFolders(rows, req.user).catch(() => rows))
 })
 app.post('/api/threads', auth, async (req, res) => {
   // the folder the project works in (an existing one, or a new one by name) — checked first, so a refusal makes no project

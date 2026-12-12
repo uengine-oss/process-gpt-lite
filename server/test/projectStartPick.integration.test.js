@@ -205,6 +205,14 @@ test('PSP-I-02 처음부터 스킬인 항목을 골라 시작 — 프로젝트 �
   assert.equal(await variationsOf(quote), varsBefore, '스킬에 변형이 생기지 않는다')
   assert.equal(await fsp.readFile(copy, 'utf8'), copyBefore, '실행용 사본도 그대로')
   quoteRun = { t, own }
+  // the bar's sources as each person may see them (spec folder-refs RF-E-05): 박도윤 — no right in the private skill — gets the slot's name
+  // only, locked, whichever way the payload reaches him (his own GET, his thread list, a room event's member copy)
+  const locked = [{ id: pay.sources[0].id, slot: quoteName, label: quoteName, locked: true }]
+  assert.deepEqual((await TF.folderPayload(t.id, park)).sources, locked)
+  assert.deepEqual((await TF.withFolders([t], park))[0].folder.sources, locked)
+  const PA = await import('../lib/projectAudience.js')
+  assert.deepEqual(PA.memberView({ ...t, folder: pay }).folder.sources, locked)
+  assert.equal((await TF.folderPayload(t.id, jung)).sources[0].slug, quote.slug, '읽을 수 있는 사람에게는 유형 · 주소')
 })
 
 test('PSP-I-03 권한은 지금과 같다 — 거절되면 연결도 변형도 없음, 채팅 붙이기는 여전히 400', { skip: !db }, async () => {
