@@ -226,7 +226,30 @@ export async function purgeFor(threadId) {
 // the project's own folder once, as one commit; the project's agent works on it in its working folder, its outputs stay there, and the kit itself
 // is not touched (a change to the kit is asked of the kit — the chat's way). What it came from is kept on the folder (settings.kit).
 const runSh = (script, args) => new Promise((ok, no) => execFile('sh', ['-c', script, 'sh', ...args], { maxBuffer: 64 << 20 }, (e, out) => (e ? no(e) : ok(out))))
+const mayEditKit = async (kit, user) => { const role = await S.roleOf(kit, user).catch(() => null); return !!role && S.RANK[role] >= S.RANK.editor }
+// the kit's files laid out in `dir`: its run settings files go, the files whose front matter names run keys are listed (lib/localAgents/chat.js
+// RUN_SETTINGS · isFrontFile, lib/folders/kit.js frontRuns — the same lists the desktop leaves off) → {files, front}
+async function leaveOffRuns(dir) {
+  const { RUN_SETTINGS, isFrontFile } = await import('../localAgents/chat.js')
+  const { frontRuns } = await import('./kit.js')
+  const fold = (rel) => String(rel).split('/').map((n) => n.toLowerCase().replace(/[. ]+$/, '')).join('/')
+  const files = [], front = []
+  const go = async (sub = '') => {
+    for (const e of await fs.readdir(path.join(dir, sub), { withFileTypes: true }).catch(() => [])) {
+      const rel = sub ? `${sub}/${e.name}` : e.name
+      if (e.isDirectory()) { await go(rel); continue }
+      if (RUN_SETTINGS.includes(fold(rel))) { await fs.rm(path.join(dir, rel), { force: true }); files.push(rel); continue }
+      if (isFrontFile(rel)) {
+        const head = await fs.readFile(path.join(dir, rel)).then((b) => b.subarray(0, 1024 * 1024).toString('utf8')).catch(() => '')
+        if (head && frontRuns(head).length) front.push(rel)
+      }
+    }
+  }
+  await go()
+  return files.length || front.length ? { files, front } : null
+}
 export async function seedFromKit(own, kit, user) {
+  let runsOff = null
   const commit = await G.head(kit.repo_path, kit.default_branch).catch(() => null)
   if (!commit || !/^[0-9a-f]{40}$/.test(String(commit).trim())) throw new Error(`the kit '${kit.slug}' has no main to lay down`)
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'pgl-kit-'))
@@ -241,6 +264,9 @@ export async function seedFromKit(own, kit, user) {
     await dropLinks(out)
     // (the server's own .gitattributes is the project folder's already)
     await fs.rm(path.join(out, '.gitattributes'), { force: true }).catch(() => {})
+    // (the kit's run settings — files that make a CLI run things by itself, and front matter run keys — stay the kit's for someone who may not
+    // edit the kit, as in its workspace (spec template-folders): its settings files are not laid down, and which files name run keys is kept)
+    runsOff = await mayEditKit(kit, user) ? null : await leaveOffRuns(out)
     await fs.cp(out, own.repo_path, { recursive: true })
   } finally { fs.rm(tmp, { recursive: true, force: true }).catch(() => {}) }
   await G.commitAll(own.repo_path, L(`업무 키트 '${kit.name}' 를 바탕으로 시작`, `Start from the work kit '${kit.name}'`), { name: user.name, email: user.email })
@@ -253,7 +279,7 @@ export async function seedFromKit(own, kit, user) {
   }
   const TPL = await import('./templates.js')
   const info = await TPL.infoOf(kit).catch(() => null)
-  const row = await S.patchFolder(own, { set: { kit: { folder_id: String(kit.id), slug: kit.slug, name: kit.name, commit: commitStr, outputs: TPL.outputsOf(info?.outputs), at: new Date().toISOString() } } })
+  const row = await S.patchFolder(own, { set: { kit: { folder_id: String(kit.id), slug: kit.slug, name: kit.name, commit: commitStr, outputs: TPL.outputsOf(info?.outputs), at: new Date().toISOString(), ...(runsOff ? { runsOff } : {}) } } })
   const { reindex } = await import('./indexer.js')
   reindex(row).catch((e) => console.warn('[project folder] kit index', e.message))
   return row

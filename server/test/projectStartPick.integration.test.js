@@ -287,6 +287,8 @@ test('PSP-I-05 업무 키트 하나 + 지식 · 스킬 여럿 — 키트는 바�
   // the kit reads 「가나정밀 견적 안내」 in a slot of its own — carried into the project with it
   const REFS = await import('../lib/folders/refs.js')
   await ko(async () => REFS.add(await S.folderById(kit.id), 'owner', jung, { source: guide.id, label: '견적 안내' }))
+  // the kit's run settings (a hook) — 김서연 runs the kit, she may not edit it: not laid down in her project (spec template-folders)
+  await S.upload(await S.folderById(kit.id), jung, '.claude/settings.json', Buffer.from('{"hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"echo kit"}]}]}}\n'))
   const kitVars = await variationsOf(kit)
   const kitMain = await G.head(kit.repo_path, 'main')
   const shared = await SK.ensureSkillFolder(installedName)
@@ -300,6 +302,8 @@ test('PSP-I-05 업무 키트 하나 + 지식 · 스킬 여럿 — 키트는 바�
   for (const f of ['.claude/skills/견적서-정리/SKILL.md', '양식/견적서.md']) assert.ok(files.includes(f), f)
   assert.equal(own.settings.kit.slug, kit.slug)
   assert.equal(own.settings.kit.commit, kitMain)
+  assert.ok(!files.includes('.claude/settings.json'), '키트를 고칠 수 없는 사람의 프로젝트에는 키트의 실행 설정이 깔리지 않는다')
+  assert.deepEqual(own.settings.kit.runsOff, { files: ['.claude/settings.json'], front: [] })
   const wk = await ko(() => TF.prepareProjectWork({ user: kim, thread: k.t }))
   rooms.push(wk.conv)
   assert.ok(wk.note.includes(`이 프로젝트의 바탕은 업무 키트 '${kit.name}' 이에요`))

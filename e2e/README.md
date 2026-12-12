@@ -5405,9 +5405,10 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run psp-e2e -- env NODE_PATH=<word-ext
 | 그 스킬 자체를 고쳐 달라고 할 때만 그 사람의 변형(내 fork · 짧은 변형)과 반영 요청(개선 후보 「내 fork」 · 「프로젝트에서」), 스킬 main · 프로젝트 지식은 그대로 | 사용자 답 12-13 | PSP-I-06 | 통합 | ✅ |
 | 아무도 열지 않은 설치 스킬은 고를 때 항목이 생기고(두 번 골라도 하나) 참조 자리가 된다 | 위임 판단 | PSP-I-04 · F-PSP-03 | 통합 · feature | ✅ |
 | 권한 — 키트는 실행 이상, 지식은 보기 이상(읽기만), 스킬은 쓸 수 있는 사람, 거절이면 프로젝트 없음, 키트가 아닌 것 · 참조 21개는 400 | 스펙 | PSP-U-02 · PSP-I-01 · 03 · F-PSP-02 · 03 | 단위 · 통합 · feature | ✅ |
+| 업무 키트를 깔지 못하면 프로젝트를 만들지 않음(409 · 방 · 프로젝트 지식 · 연결이 남지 않음) | 검증 7회차 | PSP-I-05 | 통합 | ✅ |
 | 예전 한 항목(`folder`) 지식은 지금처럼 그 지식의 프로젝트 변형 · 「이 키트로 일 시작」은 지금처럼 작업 공간 | 위임 판단 | PSP-I-05 · F-TF-02 | 통합 · feature | ✅ |
 | 채팅의 「지식 붙이기」는 그대로 — 유형 고르기 · 스킬 없음, 처음부터 스킬인 항목 400 | 범위 | PSP-U-06 · PSP-I-03 · F-PSP-04 | 단위 · 통합 · feature | ✅ |
 | 태블릿 가로 1280×800(터치) · 휴대폰 390 밝은 · 밤(가로 넘침 없음) · PC 1280 | 녹화 · 스펙 | F-PSP-01 · 02 · 03 | feature | ✅ |
 | 「내 PC」 CLI 실행의 「고른 스킬 · 지식」 목록 줄, 실제 모델이 짧은 목록에서 필요한 것을 골라 읽는지, 실제 모델의 「고쳐 달라」 읽기(skillMention · folderFor)를 거친 화면 흐름 | — | — | — | ✗ |
 
-12-13 결과(이 작업 트리, origin/main d5fca4cf 병합 뒤, PO 피드백 반영 3판): 단위 PSP-U-01~07 7/7 · i18n 3/3 · KNW-U-01 · KT-U-01~05 통과 · 통합 PSP-I-00~06 7/7 · F-PSP-01~04 4/4 · F-TF-01~07 7/7 · 이웃 서버 시험 · `vite build` 통과. 사진: `openspec/changes/project-start-pick-types/e2e/results/f-psp-*` · `openspec/specs/template-folders/e2e/results/f-tf-05-*`.
+12-13 결과(이 작업 트리, origin/main d5fca4cf 병합 뒤, PO 피드백 반영 3판): 단위 PSP-U-01~07 7/7 · i18n 3/3 · KNW-U-01 · KT-U-01~05 통과 · 통합 PSP-I-00~06 9/9(키트를 깔지 못한 경우 포함) · F-PSP-01~04 4/4 · F-TF-01~07 7/7 · 이웃 서버 시험 · `vite build` 통과. 사진: `openspec/changes/project-start-pick-types/e2e/results/f-psp-*` · `openspec/specs/template-folders/e2e/results/f-tf-05-*`.
