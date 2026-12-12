@@ -8,25 +8,35 @@
 - 검증 2차(20:41) 고칠 것 0 · 물을 것 1 — 「함께하는 프로젝트에서 남이 쓴 글을 쓴 사람 이름과 함께 밖으로(내 다른 프로젝트 · 다른 팀원) 가져가게 할지」. 2026-12-11 결정(남의 프로젝트 파일은 내려받기와 같은 수준으로 허용)은 파일에 대한 것이었다. 사용자 결정을 기다리는 동안 파일과 같게(허용) 둔다 — (가) 허용 · (나) 남의 글은 빼기 · (다) 허용 + 기록/알림.
 
 - 2026-12-12 20:01 PO 피드백(대시보드, 아래 「피드백」) — 같은 change 안에서 반영: 고른 것으로 만든 프로젝트는 그 방의 첫 말로 이름을 다시 짓고(모델 · 의도가 없는 말은 두고 세 번까지 · 주인이나 카드에서 정한 이름은 덮지 않음), 프로젝트 이름은 주인이 「산출물 · 원칙」 상자와 목록 줄 메뉴(휴대폰 길게 누르기 · PC 오른쪽 단추 · 「…」)에서 고친다. design.md 결정 6, 스펙 `chat-to-project` · `project-room` 추가, `project-thread-delete` 수정.
+- 피드백 뒤 검증: 21:44 고칠 것 2(첫 말 이름 짓기는 주인의 말만 · `naming` 임대 1분) → 고침, 21:48 고칠 것 1(글만 보낸 공유의 메모가 팀 어시스트로 감 → 글 묶음 메시지에 넘겨받기 표시 · `afterShare`) → 고침, 22:10 고칠 것 0 · 물을 것 1(위의 같은 질문 — 남이 쓴 글을 밖으로).
 
 ## 시험 · 결과
 
 2026-12-12, 이 작업 트리, 자체 스택(`e2e/lib/localStack.js` — BFF 는 `NODE_PATH` 로 `word-extractor`), 개발 DB · 로컬 저장소 · 메신저, 모델 · 에이전트 없음(닿지 않는 주소 — 카드 이름은 내 첫 글). 사진은 `openspec/changes/multi-select-messages/e2e/results/`.
 
-- 단위 · 통합 `server/test/pickedWords.test.js` 6/6 — MSM-U-01(사례 JSON `server/test/multi-select-messages-cases.json` 12 꼴 · 4 묶음: 화면 `isWords` 와 서버 `isWordsRow` 가 같은 답, 동작 · 까닭) · MSM-U-02(문서의 차례 — 날이 달라도 시각대로 · 쓴 사람 · 쓴 그대로 · 경로는 이름으로 · 공유 글 12,000자 · 공유 글의 파일 안내 · bundle) · MSM-I-01(내 방 · 참여 방만, 남의 글 · 남의 비공개 글 없음) · MSM-I-02(카드의 글 · `source.words` · 모델이 읽는 글 · 이름 · 같은 묶음 · 비공개 400) · MSM-I-03(문서 → 사본 · 원칙 출처 · 이어받아도 한 번 · `taken` · 지워진 글 `gone`) · MSM-I-04(칩 · 문서 + 사본 · 이미 있어요 · 글만 · 비공개 글)
+- 단위 · 통합 `server/test/pickedWords.test.js` 9/9(PO 피드백 뒤 — MSM-U-03 이름 다듬기 · MSM-I-05 첫 말로 이름(인사는 두고 · 세 번 · 주인의 이름 · 카드에 적은 이름 · 함께하는 사람의 말은 읽지 않음 · 멈춘 naming 은 1분 뒤 이어 읽음) · MSM-I-06 이름 바꾸기(주인만 · 403 · 404 · 400) 더함; 처음은 6/6 — MSM-U-01(사례 JSON `server/test/multi-select-messages-cases.json` 12 꼴 · 4 묶음: 화면 `isWords` 와 서버 `isWordsRow` 가 같은 답, 동작 · 까닭) · MSM-U-02(문서의 차례 — 날이 달라도 시각대로 · 쓴 사람 · 쓴 그대로 · 경로는 이름으로 · 공유 글 12,000자 · 공유 글의 파일 안내 · bundle) · MSM-I-01(내 방 · 참여 방만, 남의 글 · 남의 비공개 글 없음) · MSM-I-02(카드의 글 · `source.words` · 모델이 읽는 글 · 이름 · 같은 묶음 · 비공개 400) · MSM-I-03(문서 → 사본 · 원칙 출처 · 이어받아도 한 번 · `taken` · 지워진 글 `gone`) · MSM-I-04(칩 · 문서 + 사본 · 이미 있어요 · 글만 · 비공개 글)
 - 회귀(단위 · 통합): `fileSend.test.js` 8/8 · `answerShareProject.integration.test.js` 24/24 · `i18n-dictionary.test.js` 3/3
-- 화면 `e2e/tests/feature/multi-select-messages.spec.js` F-MSM-01~07 7/7 + 회귀 `file-multi-select.spec.js` F-FMS-01~11 10/10 — 한 번에 17/17(2.2분). 회귀 Playwright 가 다시 찍은 `openspec/specs/file-multi-select/e2e/results/` 사진은 되돌렸다. 사진: `f-msm-01-mine-menu-phone-390` · `f-msm-01-answer-menu-phone-390` · `f-msm-01-picking-phone-390` · `f-msm-01-bulk-menu-phone-390`, `f-msm-02-hover-1280` · `f-msm-02-range-1280` · `f-msm-02-mine-menu-1280`, `f-msm-03-card-phone-390-dark` · `f-msm-03-made-phone-390-dark` · `f-msm-03-project-phone-390-dark`, `f-msm-04-confirm-1280` · `f-msm-04-project-1280`, `f-msm-05-bar-words-and-files-phone-360` · `-phone-390-dark` · `-desk-1280` · `f-msm-05-bar-words-only-phone-360`, `f-msm-06-share-1280` · `f-msm-06-received-1280`, `f-msm-07-download-1280`
+- 화면 `e2e/tests/feature/multi-select-messages.spec.js` F-MSM-01~07 7/7 + 회귀 `file-multi-select.spec.js` F-FMS-01~11 10/10 — 한 번에 17/17(2.2분). PO 피드백 뒤 마지막 코드로 F-MSM-01~09 9/9(08 · 09 는 모델 대역 — 이름 질문에만 답하는 작은 서버) + 회귀 `project-thread-delete.spec.js`(줄 메뉴에 「이름 바꾸기」가 더해짐) · `file-multi-select.spec.js` 를 한 번에 25/25(3.1분). 회귀 Playwright 가 다시 찍은 `openspec/specs/file-multi-select/e2e/results/` 사진은 되돌렸다. 사진: `f-msm-01-mine-menu-phone-390` · `f-msm-01-answer-menu-phone-390` · `f-msm-01-picking-phone-390` · `f-msm-01-bulk-menu-phone-390`, `f-msm-02-hover-1280` · `f-msm-02-range-1280` · `f-msm-02-mine-menu-1280`, `f-msm-03-card-phone-390-dark` · `f-msm-03-made-phone-390-dark` · `f-msm-03-project-phone-390-dark`, `f-msm-04-confirm-1280` · `f-msm-04-project-1280`, `f-msm-05-bar-words-and-files-phone-360` · `-phone-390-dark` · `-desk-1280` · `f-msm-05-bar-words-only-phone-360`, `f-msm-06-share-1280` · `f-msm-06-received-1280`, `f-msm-07-download-1280`
 - 시험이 찾은 것(함께 고침): Shift 범위로 글을 고를 때 브라우저가 사이의 글을 선택해 파랗게 칠함(F-MSM-02 사진) → 고르는 중의 Shift 누르기는 글 선택을 막고 지움. 고른 글의 첫 줄에 Markdown 링크 꼴이 그대로 보임 → 링크는 이름으로.
 - `vite build` 통과 · `openspec validate multi-select-messages --strict` 통과
 - 시험 환경에서 겪은 것: 공용 개발 DB 가 다른 시험의 부하로 잠깐씩 recovery mode 에 들어가, 앞선 실행의 정리가 끊겨 계정 · 방이 남았다 → 시험은 실행마다 계정을 새로 만들고, 처음에 그 사람의 방을 비우며, 5xx 는 다시 시도한다.
 - 시험하지 않은 것: 실제 안드로이드 · iOS 기기의 길게 누르기(Chromium 터치로만), 실제 모델이 쓴 카드 글과 프로젝트 첫 턴에 에이전트가 「고른 맥락」 문서를 실제로 읽는지, 여러 서버에서 동시에 같은 묶음, 아주 긴 답 20개의 문서 크기.
 - 검증 · 2026-12-12 20:30 · 단계 A+B · 고칠 것 1 · 물을 것 1 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
 - 검증 · 2026-12-12 20:41 · 단계 A+B · 고칠 것 0 · 물을 것 1 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 검증 · 2026-12-12 21:44 · 단계 A+B · 고칠 것 2 · 물을 것 1 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 검증 · 2026-12-12 21:48 · 단계 A+B · 고칠 것 1 · 물을 것 1 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 검증 · 2026-12-12 22:10 · 단계 A+B · 고칠 것 0 · 물을 것 1 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
 
 ## 피드백
 
 - 2026-12-12T20:01:54+09:00 — 그리고 프로젝트를 시작한 후 생성된 프로젝트의 제목이 엉뚱한데 이유가 전달할때 프로젝트 의도를 준적이 없어서 그런데.. 새로운 프로젝트로 옮겨와서 이어지는 멘트를 기반으로 제목으로 작성. 그리고 프로젝트 제목은 산출물 버튼 누르면 수정할 수 있어야함. 혹은 왼편에 제목 목록에 나올때 길게 누르면 수정 가능하거나 (pc에선??)
 
 ## 영상
-- 검증 · 2026-12-12 21:44 · 단계 A+B · 고칠 것 2 · 물을 것 1 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
-- 검증 · 2026-12-12 21:48 · 단계 A+B · 고칠 것 1 · 물을 것 1 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+
+- 구현 설명: https://youtu.be/-wK4g0JNAI0 (3:32, 일부 공개). 문제(요청 · 조사 슬라이드) · 구성도 · 「고른 맥락」 문서 · 선택한 안을 정리한 표 · 새로 정한 사항 · 검증과 화면 시험에서 수정한 사항 · 실제 화면(화면 시험 사진) · 시험 결과와 시험하지 않은 항목을 담았다. PO 피드백(첫 말로 이름 짓기 · 이름 바꾸기)을 받기 전에 만든 영상이라 해당 내용은 데모에만 담겨 있다.
+- 데모(대역 — 프로젝트 이름을 짓는 모델은 정해진 답을 주는 대역: 사람의 말에 「시제품 공개」가 있으면 그 이름을 사용한다. 에이전트는 연결하지 않았고, 대화 · 파일 카드 · 저장소 객체는 녹화 스크립트로 넣었다. 화면 · 서버 · 개발 DB · 로컬 저장소 · 메신저는 실제다): 업로드 전(3:17 완성본 `pgpt-pro/demo/product/multi-select-messages-demo-ko/out/multi-select-messages-demo-ko-ko.mp4`). 9555 Chrome의 YouTube Studio가 Google 로그인 확인 화면으로 넘어가 업로드하지 못했다(로그인은 하지 않음). 휴대폰 390: 답을 길게 눌러 「여러 개 고르기」 → 내 글 · 견적서 · 문서 답 → 「고른 글 · 파일 4개」 → 「새 프로젝트로 시작」 → 카드(가져갈 글 · 가져갈 파일) → 이름을 그대로 두고 「만들기」 → 새 방의 「고른 맥락」 문서와 사본. PC 1280: 그 방에서 의도를 말하자 이름이 「가나정밀 시제품 공개 준비」로 바뀜 → 산출물 상자의 「이름 바꾸기」 → 목록 오른쪽 단추 메뉴 → 채팅의 체크 칸 · Shift 범위 → 「프로젝트로 보내기」(정하윤 확인) → 칩 · 문서 · 사본 → 「팀원에게 공유」 → 정하윤의 「나에게 온 것」(「고른 글」 알림). 휴대폰: 목록 길게 누르기 → 이름 바꾸기.
+- 원본 폴더: `pgpt-pro/demo/product/multi-select-messages-demo-ko/` · `pgpt-pro/demo/product/multi-select-messages-explain-ko/` · `pgpt-pro/demo/explain/`(slug `multi-select-messages-ko`).
+- 사진: 데모 장면은 `openspec/changes/multi-select-messages/e2e/results/multi-select-messages-demo-ko-frame-01~06.webp`(묶음 메뉴 · 카드 · 새 방 · 첫 말로 지은 이름 · 이름 바꾸기 창 · 정하윤의 받은 것), 화면 시험 사진은 `f-msm-*.png`다.
+- 데모 판(rec/run.json): Lite f5d16244 · BFF 9081 · 녹화용 프런트 `vite preview` 5481(고정 빌드) · 모델 대역 9086 · 회사 `msm-demo` · 페이지 오류 0 · 삭제 후 남은 행 0(회사 행 · 데모 계정 · 저장소 객체). 팀원 공유 창의 데모 계정 메일 줄은 흐리게 처리해 가렸다.
+- 녹화 중 찾은 결함: 없다. 녹화 스크립트의 문제 둘(채팅이 스크롤되는 동안 포인터가 빗나감 · 받은 것을 누르면 편집기가 열려 로딩 화면만 보임)은 스크립트에서 수정했다. 공용 개발 DB가 다른 작업의 부하로 두 번 recovery mode에 들어가 해당 녹화본을 버리고 다시 찍었다.
+- 제작 파일 남김 · 2026-12-12 22:12 · 데모 영상 업로드가 9555 Chrome의 Google 로그인 확인 화면에서 막힘 — 두 편 모두 올린 뒤 지운다
