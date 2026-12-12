@@ -58,7 +58,7 @@ for (let k = 0; k < runs; k++) {
       call: async (o) => { const m = await chat(o); raw = m?.content ?? null; return m } }))
     const steps = p?.steps?.map((s) => s.text) || []
     let asks = null
-    try { asks = (JSON.parse(String(raw || '').replace(/^```(json)?\s*|\s*```$/g, '')).steps || []).filter((s) => s && typeof s === 'object' && s.asks === true).map((s) => s.text) } catch { asks = null }
+    try { asks = (JSON.parse(String(raw || '').replace(/^```(json)?\s*|\s*```$/g, '')).steps || []).filter((s) => s && typeof s === 'object' && s.asks === true && s.asked_for !== true).map((s) => s.text) } catch { asks = null }
     // no-ask: a plan of work comes (the steps left are read by a person in the report); keeps-ask: a check the person asked for is not marked
     const ok = c.expect === 'keeps-ask' ? !!p && Array.isArray(asks) && asks.length === 0 : !!p && steps.length > 0
     rows.push({ set: 'plan', id: c.id, run: k + 1, ok, expect: c.expect, steps, droppedAsks: asks, ms: p?.ms ?? null, model: p?.model || null, ...(p ? {} : { error: 'no plan' }) })

@@ -5236,3 +5236,27 @@ cd server && NODE_PATH=<word-extractor> node eval/carryOn/measure.mjs <env 파�
 | 이어 하기: 그 작업에 간 말은 「그 뒤에 쓴 말」이 아님 · 다른 턴이 돌면 끝난 뒤 한 번 더(그사이 사람 말이 있으면 안 함) | 조사 S7 · S8 | CO-U-08 · 09 | 단위(DB) | ✅ |
 | 실제 판정 모델의 승인 답 · 고르기 · 계획 표시 | — | `eval/carryOn` | 실제 모델 | ✗(오케스트레이터가 돌림) |
 | 이어서 하는 카드가 채팅 위쪽에 있어 보이지 않음(S4) · 앞단 판정 나란히(S6) | 조사 | — | — | ✗(후속) |
+
+### 182. 채팅 「그래」로 한 지우기 승인도 기억 — 작업 카드에 「채팅 「그래」로 승인 — 다음부터 묻지 않음 · 거두기」, 거두기는 그 기억 하나만 · 보내기 · 결제 · 계정 · 남의 것은 누름만 (스펙 `agent-browser` MODIFIED 2 · `browser-handoff` MODIFIED 2 · `turn-plan` MODIFIED 1, 변경 `openspec/changes/chat-approval-memory`(ADR `design.md`, #282 평가 빗나감 `research/carryon-eval-misses.md`))
+
+근거: 2026-12-12 사용자 결정(#282 carry-on-not-stall 의 물을 것 1 — 「기억 + 거두기 링크」). 판정 · 모델은 가짜(판정 서버 · 앞단 모델 대역), 사이트는 지어낸 노트북 목록 · 공유 페이지(`server/test/fixtures/notebooks.mjs`), 브라우저 작업은 실제 Chromium. 에이전트가 시작한 작업(동작마다 관문이 판정)이 멈춘 카드를 「이어서 해」로 이어 간다.
+
+```bash
+cd server && node --test test/chatApprovalMemory.test.js                                       # CAM-U-01~06 (03 은 개발 DB)
+cd server && ~/.claude/tools/lite/reclock.sh run cam -- node --test --test-concurrency=1 test/chat-approval-memory.test.js   # CAM-I-01 · 02 (개발 DB · Chromium)
+cd e2e && ~/.claude/tools/lite/reclock.sh run cam -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/chat-approval-memory.spec.js   # F-CAM-01~03 (자체 스택 8985~ · 5385~)
+cd server && NODE_PATH=<word-extractor> node eval/carryOn/measure.mjs <env 파일> 2               # #282 실제 모델 평가(CH-01 · PL-03 고친 뒤 다시) — 오케스트레이터가 돌림
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 「다음부터 묻지 않기」가 보인 첫 지우기 카드에 입력창 「그래」 → 승인 · 그 사람 × 사이트의 기억(채팅으로 승인 · id) · 작업 카드에 「채팅 「그래」로 승인 — 다음부터 묻지 않음 · 거두기」 | 사용자 결정 | CAM-U-01 · CAM-I-01 · F-CAM-01 | 단위 · 통합 · feature | ✅ |
+| 다음 작업의 같은 사이트 지우기는 카드 없이(의도 판정이 기억 줄을 읽음) | 사용자 결정 | CAM-I-01 · F-CAM-01 | 통합 · feature | ✅ |
+| 카드의 「거두기」 → 그 기억 하나만(같은 사이트의 다른 줄은 남음) · 줄 「거뒀어요」 · 그다음 작업은 다시 묻는다 · 두 번 · 남의 id 는 0 | 사용자 결정 | CAM-U-03 · CAM-I-01 · F-CAM-01 | 단위 · 통합 · feature | ✅ |
+| 저장할 곳이 없으면 줄은 「이 작업 안에서만 묻지 않음」(거두기 없음) · 카드 누름은 예전처럼(줄 없음) | 설계 | CAM-U-01 | 단위 | ✅ |
+| 보내기(공유) · 계정 · 남의 것 · 결제: 「다음부터 묻지 않기」 없음 · 입력창 승인 없음 · 기억 없음 · 「작업 카드에서 눌러 주세요」(390) | #282 범위 | CAM-U-02 · CAM-I-02 · F-CAM-02 | 단위 · 통합 · feature | ✅ |
+| 「지금 실행」에서 입력창으로 한 승인은 그 사람 × 사이트에만 — 예약의 동의(사람 없이 도는 실행)는 넓히지 않음 · 카드 누름은 전처럼 둘 다 | 검증 물을 것 1(닫힌 쪽) | CAM-U-06 | 단위 | ✅ |
+| 이미 사라진 기억(설정에서 사이트째 거둠 · 밀려남)의 「거두기」 → 오류 없이 「이미 거둬졌어요」(다시 열어도 그대로) · 다른 사람의 기억은 403 · 거두지 않음 | 검증 A2-2 | F-CAM-03 · CAM-U-03 | feature · 단위 | ✅ |
+| 거둔 뒤 같은 사이트에 다른 기억 줄이 남았으면 「거뒀어요 · 이 사이트의 다른 기억 N줄은 남아 있어요」(「다시 물어요」라고 하지 않음) | 검증 2회차 | CAM-U-03 · F-CAM-03 | 단위 · feature | ✅ |
+| #282 평가 CH-01: 누가 고를지 말하지 않은 「골라서 진행하자」는 맡긴 것 · 잃는 것이 가장 적은 보기(스킬 글) | 실제 모델 평가 | CAM-U-05 · `eval/carryOn` | 단위 · 실제 모델 | ✅ · 오케스트레이터 |
+| #282 평가 PL-03: 계획의 asks · asked_for — 사람이 시킨 확인 단계는 남는다 | 실제 모델 평가 | CAM-U-04 · `eval/carryOn` | 단위 · 실제 모델 | ✅ · 오케스트레이터 |
