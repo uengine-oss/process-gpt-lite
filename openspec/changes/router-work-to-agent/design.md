@@ -6,7 +6,7 @@
 - 설계 노트: 이 문서
 - PR: uengine-oss/process-gpt-lite#NNN
 - 작업 보드: lite/router-work-to-agent
-- 배포 변화 없음(SQL · k8s 없음). 새 설정 `PRO_ROUTER_TALK_BAR`(기본 0.7) · `PRO_ROUTER_TALK_MS`(기본 6000)는 기본값으로 둔다.
+- 배포 변화 없음(SQL · k8s 없음). 새 설정 `PRO_ROUTER_TALK_BAR`(기본 0.7) · `PRO_ROUTER_TALK_MS`(기본 6000)는 `server/config.js` 에서 읽고 `server/.env.example` 에 적었다. 운영은 기본값 그대로다.
 
 ## Context
 
@@ -55,8 +55,8 @@
 - 보이는 것: 이 대화의 마지막 네 줄(오래된 것부터)과 이번 메시지뿐이다. 도구가 없고 답을 쓸 수도 없다.
 - `work` 선택지에는 「말이 짧거나, 이 대화에 보이는 글을 두고 하는 말이어도 일이다」를 적었다.
 - `talk` 확률이 `TALK_BAR`(0.7) 이상일 때만 「대화」다.
-- 묻는 때: reply 를 주는 턴(`replyOffered`)에서 라우터 호출과 **나란히** 시작한다(`handleTurn`). 그래서 보통은 턴을 늦추지 않는다. 시간 한도는 라우터와 같은 6초다.
-- 거두는 때: 라우터가 reply 를 불렀을 때만 기다려 읽는다. 다른 길로 간 턴에서는 버린다.
+- 묻는 때: reply 를 주는 턴(`replyOffered`)에서 라우터 호출과 **나란히** 시작한다(`handleTurn`). 그래서 보통은 턴을 늦추지 않는다. 시간 한도는 라우터와 같은 6초다. `judge()` 는 판정 서버와 빠른 모델에 기다림을 따로 주므로, `readTalk` 가 둘을 합친 전체에 기한 하나를 건다(판정 서버가 있는 설치에서도 6초).
+- 거두는 때: 라우터가 reply 를 불렀을 때만 기다려 읽는다. 다른 길로 간 턴에서는 결과만 버리고, 호출은 끝까지 돈다(취소하지 않음 — 비용은 Risks).
 - 실패: 판정 오류 · 시간 초과 · 확률 없음이면 「읽지 못함」이고 에이전트가 맡는다(애매하면 에이전트).
 
 `replyVerdict({args, read})` 는 다음 순서로 거른다.
@@ -102,7 +102,7 @@ classDiagram
   class shortAnswer_js["server/lib/shortAnswer.js"] {
     <<module>>
     REPLY_KINDS
-    TALK_BAR 0.7 · TALK_MS 6000
+    TALK_BAR · TALK_MS ← config.llm
     TALK_QUESTION() · TALK_OPTIONS() talk/work
     talkState(text, recent)
     readTalk(text, recent, ask) talk p via
@@ -161,6 +161,7 @@ flowchart TD
 | `server/lib/shortAnswer.js` | 새로 만듦 — REPLY_KINDS · TALK_BAR · TALK_MS · TALK_QUESTION · TALK_OPTIONS · talkState · readTalk · replyVerdict |
 | `server/lib/agent.js` | reply 도구(kind 먼저 · 설명) · ARG_EN.answer · 시스템 한 줄 · handleTurn 의 두 번째 읽기(나란히)와 replyVerdict |
 | `server/lib/turnPlan.js` | 앞단 계획 talk 정의 한 줄 |
+| `server/config.js` · `server/.env.example` | `llm.routerTalkBar` ← `PRO_ROUTER_TALK_BAR`(0.7) · `llm.routerTalkMs` ← `PRO_ROUTER_TALK_MS`(6000) |
 | `server/eval/shortAnswers/*` | 사례 15개 추가 · 문 전체로 판정 · 라우터 혼자의 수 따로 |
 
 다시 쓴 것: `judge()`(판정 서버 → 빠른 모델, 다른 앞단 판정과 같은 길) · `replyOffered` · `answeredHere` · `delegate`. 화면은 바뀌지 않았다.

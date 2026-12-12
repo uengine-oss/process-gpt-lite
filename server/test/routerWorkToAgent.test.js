@@ -75,6 +75,12 @@ test('RWA-U-02 readTalk — 기준 이상일 때만 대화, 읽지 못하면 실
   assert.equal(r.failed, true)
   r = await SA.readTalk({ text: '고마워!', ask: async () => { throw new Error('judge 500') } })
   assert.equal(r.failed, true); assert.match(r.error, /judge 500/)
+  // one deadline for the whole reading (the judge server, then the fast model): past it, unread — the agent's
+  const t0 = Date.now()
+  r = await SA.readTalk({ text: '고마워!', ask: () => new Promise(() => {}), timeoutMs: 80 })
+  assert.equal(r.failed, true); assert.match(r.error, /no reading in 80 ms/)
+  assert.ok(Date.now() - t0 < 1000)
+  assert.equal(SA.TALK_MS, 6000)
   // what the judge reads: the last four lines, oldest first, and the message now — no tool, no way to answer
   seen.length = 0
   const recent = [1, 2, 3, 4, 5].map((i) => ({ role: i % 2 ? 'user' : 'assistant', content: `줄 ${i}` }))

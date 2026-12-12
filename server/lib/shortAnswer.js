@@ -7,15 +7,17 @@
 //   2. a second one beside the router (readTalk): the judge (lib/judge.js — the judge server, else the fast model) only says which of two the
 //      message is, with no way to answer it — the router's pull to be helpful with the text in front of it does not reach this reading
 // Unsure or unread is the agent's (TALK_BAR; no reading at all — the judge failed — is the agent's too).
+import { config } from '../config.js'
 import { judge as askJudge } from './judge.js'
 import { L } from './lang.js'
 
 // the reply tool's kinds that are only conversation; anything else (work, or a kind the model made up) is no reply
 export const REPLY_KINDS = ['greeting', 'thanks', 'small_talk', 'general_knowledge', 'fact_in_chat']
-// how sure the second reading must be that the message is only conversation
-export const TALK_BAR = Number(process.env.PRO_ROUTER_TALK_BAR) || 0.7
-// the second reading's wait: it runs beside the router (whose limit is 6 s), so it seldom adds to the turn
-export const TALK_MS = Number(process.env.PRO_ROUTER_TALK_MS) || 6000
+// how sure the second reading must be that the message is only conversation (PRO_ROUTER_TALK_BAR — server/config.js)
+export const TALK_BAR = config.llm.routerTalkBar
+// the whole second reading's wait — the judge server and then the fast model together, one deadline (PRO_ROUTER_TALK_MS): it runs beside
+// the router (whose limit is 6 s too), so it seldom adds to the turn
+export const TALK_MS = config.llm.routerTalkMs
 
 export const TALK_QUESTION = () => L('이 메시지는 비서에게 하는 대화일 뿐인가, 아니면 무엇을 해 달라는 말인가?', 'Is this message only conversation with the assistant, or does it ask for something to be done?')
 export const TALK_OPTIONS = () => [
@@ -33,15 +35,20 @@ export function talkState({ text, recent = [] }) {
 }
 
 // → {talk, p, via, ms} — talk: the message is only conversation, as sure as TALK_BAR; {talk: false, failed: true} when nothing could be read
+// (one deadline for the whole reading: judge() gives the judge server and then the fast model a wait each — past it, unread)
 export async function readTalk({ text, recent = [], ask = askJudge, timeoutMs = TALK_MS } = {}) {
   const t0 = Date.now()
+  let timer = null
   try {
-    const r = await ask({ state: talkState({ text, recent }), question: TALK_QUESTION(), options: TALK_OPTIONS(), timeoutMs })
+    const late = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error(`no reading in ${timeoutMs} ms`), { name: 'TimeoutError' })), timeoutMs); timer.unref?.() })
+    const r = await Promise.race([ask({ state: talkState({ text, recent }), question: TALK_QUESTION(), options: TALK_OPTIONS(), timeoutMs }), late])
     const p = Number(r?.probabilities?.talk)
     if (!Number.isFinite(p)) return { talk: false, failed: true, ms: Date.now() - t0 }
     return { talk: p >= TALK_BAR, p, via: r.via || 'server', ms: Date.now() - t0 }
   } catch (e) {
     return { talk: false, failed: true, error: String(e?.message || e).slice(0, 120), ms: Date.now() - t0 }
+  } finally {
+    clearTimeout(timer)
   }
 }
 
