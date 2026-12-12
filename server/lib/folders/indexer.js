@@ -136,6 +136,9 @@ export function reindexSoon(folder, ms = 600, by = null) {
 let kitMissing = 0
 export async function reindex(folder, { cards = true, by = null } = {}) {
   const ref = folder.default_branch
+  // (the main commit this run reads — kept in index_state.head: a page that sees main ahead of it knows its index is still coming, e.g. the
+  // bands of an item just dropped — openspec/changes/knowledge-types; read before the files, so a commit landing meanwhile leaves it behind)
+  const head = await G.head(folder.repo_path, ref).catch(() => null)
   // (the .gitattributes this server writes is not a file of the folder — a champion folder's own one is: its attributes live elsewhere)
   const files = (await G.lsTree(folder.repo_path, ref)).filter((f) => f.path !== '.gitattributes' || ownAttributes(folder))
   const touched = await G.lastTouch(folder.repo_path, ref)
@@ -179,7 +182,7 @@ export async function reindex(folder, { cards = true, by = null } = {}) {
   // merge does after it, but its request bookkeeping — the run copies follow main (the author's or the company's install, the members'),
   // and main goes into the open forks. Once per main (settings.skill_main — a merge's own afterMerge did it already)
   if (folder.kind === 'skill' && changed.length && old.size) await afterMainMove(folder).catch((e) => console.warn('[skills] main moved', folder.slug, e.message))
-  await updateState(folder)
+  await updateState(folder, head ? { head } : {})
   if (cards && folder.kind !== 'linked') cardQueue(folder)
   else if (cards && folder.kind === 'linked') cardQueue(folder, { only: (p) => /(^|\/)(README|readme)\.md$|^docs\/[^/]+\.md$/.test(p) })
   return files.length
@@ -199,10 +202,11 @@ async function updateState(folder, extra = {}) {
                          count(*) filter (where kind = any($2))::int as docs,
                          coalesce(sum(length(card->>'abstract')),0)::int as card_chars, coalesce(sum(length(body)),0)::bigint as text_bytes
                        from pro_folder_files where folder_id=$1`, [folder.id, DOC_KINDS])
-  const [{ settings }] = await q('select settings from pro_folders where id=$1', [folder.id])
+  const [{ settings, index_state: was }] = await q('select settings, index_state from pro_folders where id=$1', [folder.id])
   const fulltext = !!settings?.fulltext || s.docs > FULLTEXT.docs || s.card_chars / 1.5 > FULLTEXT.cardTokens || Number(s.text_bytes) > FULLTEXT.textBytes
   const state = folder.kind === 'linked' && !s.cards ? 'list' : 'cards'
-  const index = { state, files: s.files, cards: s.cards, docs: s.docs, size: Number(s.size), fulltext, at: new Date().toISOString(), ...extra }
+  // (head: the main commit the last run read — the card runs keep it)
+  const index = { state, files: s.files, cards: s.cards, docs: s.docs, size: Number(s.size), fulltext, at: new Date().toISOString(), ...(was?.head ? { head: was.head } : {}), ...extra }
   await q('update pro_folders set index_state=$2 where id=$1', [folder.id, index])
   return index
 }

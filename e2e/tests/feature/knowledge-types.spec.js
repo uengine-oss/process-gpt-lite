@@ -301,13 +301,10 @@ async function noTemplateWord(loc, { en = false, where = '' } = {}) {
 // A screen opened right after a new item's upload does not follow its index (found 2026-12-10, the same on main: FolderDetail polls only while
 // index_state says 'indexing', and a new item's state still says what it was at its creation) — what the index brings shows on the screen's
 // next read. Waited for a while; still not there: the run says so (an annotation) and reads the screen again.
+// a new item's page follows its index by itself — main ahead of what the index read (index_state.head) keeps it reading (FolderDetail
+// indexBehind): the band comes without a reload (12-12: before, it came only after one)
 async function followIndex(p, loc, what) {
-  if (await loc.isVisible()) return
-  await loc.waitFor({ state: 'visible', timeout: 8000 }).catch(() => {})
-  if (await loc.isVisible()) return
-  test.info().annotations.push({ type: 'defect', description: `새로 올린 항목의 화면이 색인을 따라 다시 읽지 않아 ${what}이(가) 새로 고침 뒤에 보인다` })
-  await p.reload()
-  await expect(loc).toBeVisible({ timeout: 20_000 })
+  await expect(loc, `${what} — 새로 고침 없이`).toBeVisible({ timeout: 30_000 })
 }
 async function newSheet(p) {
   await p.goto('/folders')

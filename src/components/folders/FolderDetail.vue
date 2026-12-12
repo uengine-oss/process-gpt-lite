@@ -179,9 +179,17 @@ onMounted(() => {
   if (note) { say(note); setTimeout(load, 1500); window.history.replaceState({ ...window.history.state, dropNote: null }, '') }
 })
 defineExpose({ load })
-watch(() => props.slug, () => { folder.value = null; cand.value = null; offer.value = null; load() })
+watch(() => props.slug, () => { folder.value = null; cand.value = null; offer.value = null; openedAt = Date.now(); load() })
 // agents finish runs and cards get made in the background — and a new item's type is decided from its first content: keep the view fresh
-const busy = computed(() => folder.value && (folder.value.variations.some((v) => v.status === 'open') || folder.value.index_state?.state === 'indexing' || ['pending', 'running'].includes(folder.value.type_auto?.state)))
+// (main ahead of what its index read — server indexer.js index_state.head: an item just dropped, its files indexed a moment later, and with
+// them its bands (a work kit's composition, 「스킬이 포함된 지식입니다」, the top SKILL.md's offer). Followed for two minutes from opening — an index
+// that keeps failing is not polled for ever)
+let openedAt = Date.now()
+const indexBehind = computed(() => {
+  const f = folder.value, h = f?.index_state?.head
+  return !!(h && f.history?.[0]?.sha && f.history[0].sha !== h && Date.now() - openedAt < 120_000)
+})
+const busy = computed(() => folder.value && (folder.value.variations.some((v) => v.status === 'open') || folder.value.index_state?.state === 'indexing' || indexBehind.value || ['pending', 'running'].includes(folder.value.type_auto?.state)))
 let poll = setInterval(() => { if (busy.value && !merging.value) load() }, 4000)
 // (the files coming from GitHub: followed closely — the band's progress and the files as soon as they land)
 const ghPoll = setInterval(() => { if (origin.value?.running) load() }, 1500)
