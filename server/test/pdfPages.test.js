@@ -7,7 +7,7 @@
 //   PP-U-04 모델이 한 묶음에 답하지 않으면 그 쪽만 missing_pages, 아무 쪽도 못 읽으면 view_pages 를 가리키는 안내
 //   PP-U-05 정해진 시간 안에 시작하지 못한 묶음은 묻지 않고 missing 으로
 //   PP-U-06 실제 pdftoppm: 슬라이드 3쪽(그림만, server/fixtures/pages/slides-ko.pdf)이 긴 변 1568 의 JPEG 세 장으로
-//   PP-U-07 한 번에 도는 읽기: 한 사람 2개 · 서버 6개 — 넘으면 바로 busy(429 · 30초 뒤), 끝나면 자리를 돌려준다
+//   PP-U-07 한 번에 도는 일의 자리(lib/slots.js): 한 사람 · 한 서버 상한, 넘으면 거절, 돌려주면 다시 — 사람의 줄 · 회사 상한은 작업 일거리(AOT-I-05~09)
 //   cd server && node --test test/pdfPages.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -17,6 +17,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const PP = await import('../lib/pdfPages.js')
+const SL = await import('../lib/slots.js')
 const here = path.dirname(fileURLToPath(import.meta.url))
 const SLIDES = fs.readFileSync(path.join(here, '../fixtures/pages/slides-ko.pdf'))
 const has = (bin) => { try { execFileSync('which', [bin], { stdio: 'ignore' }); return true } catch { return false } }
@@ -102,20 +103,19 @@ test('PP-U-06 실제 pdftoppm: 그림만 든 슬라이드 3쪽이 긴 변 1568 �
   assert.deepEqual(r.read_pages, [1, 2, 3])
 })
 
-test('PP-U-07 한 번에 도는 읽기: 한 사람 2개 · 서버 6개 — 넘으면 바로 busy, 끝나면 다시', async () => {
-  const gates = []
-  const held = { draw: fakeDraw, ask: () => new Promise((ok) => gates.push(() => ok('[1쪽]\n가'))) }
-  const a = [PP.readPdfPages(SLIDES, { total: 1, who: 'u-a', deps: held }), PP.readPdfPages(SLIDES, { total: 1, who: 'u-a', deps: held })]
-  await new Promise((ok) => setImmediate(ok))
-  await assert.rejects(PP.readPdfPages(SLIDES, { total: 1, who: 'u-a', deps: held }), (e) => e.code === 'busy' && e.status === 429 && e.expose && e.retry_after_s === 30)
-  const others = ['u-b', 'u-b', 'u-c', 'u-c'].map((who) => PP.readPdfPages(SLIDES, { total: 1, who, deps: held }))
-  await new Promise((ok) => setImmediate(ok))
-  assert.deepEqual(PP.pdfReadsInFlight(), { all: 6, people: 3 })
-  await assert.rejects(PP.readPdfPages(SLIDES, { total: 1, who: 'u-d', deps: held }), (e) => e.code === 'busy')
-  while (gates.length < 6) await new Promise((ok) => setImmediate(ok))
-  gates.forEach((go) => go())
-  await Promise.all([...a, ...others])
-  assert.deepEqual(PP.pdfReadsInFlight(), { all: 0, people: 0 })
-  const again = await PP.readPdfPages(SLIDES, { total: 1, who: 'u-a', deps: { draw: fakeDraw, ask: async () => '[1쪽]\n나' } })
-  assert.deepEqual(again.read_pages, [1])
+test('PP-U-07 한 번에 도는 일의 자리(lib/slots.js — 받아쓰기 · 작업 파드의 쪽 읽기): 한 사람 · 한 서버 상한, 넘으면 까닭과 함께 거절, 돌려주면 다시', () => {
+  const { slots } = SL
+  const s = slots()
+  const a1 = s.take('u-a', { perUser: 2, atOnce: 3 })
+  const a2 = s.take('u-a', { perUser: 2, atOnce: 3 })
+  assert.deepEqual(s.take('u-a', { perUser: 2, atOnce: 3 }), { refused: 'person', mine: 2 })
+  const b1 = s.take('u-b', { perUser: 2, atOnce: 3 })
+  assert.deepEqual(s.take('u-c', { perUser: 2, atOnce: 3 }), { refused: 'server', mine: 0 })
+  assert.deepEqual(s.stats(), { all: 3, people: 2 })
+  a1.release(); a1.release() // (twice: once only)
+  assert.deepEqual(s.stats(), { all: 2, people: 2 })
+  a2.release(); b1.release()
+  assert.deepEqual(s.stats(), { all: 0, people: 0 })
+  assert.ok(s.take('worker', { perUser: Infinity, atOnce: 1 }).release)
+  assert.equal(s.take('worker', { perUser: Infinity, atOnce: 1 }).refused, 'server')
 })

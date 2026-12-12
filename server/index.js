@@ -18,6 +18,7 @@ import { projectNoteRoutes } from './routes/projectNote.js'
 import { projectMilestoneRoutes } from './routes/projectMilestones.js'
 import { driveSyncRoutes } from './routes/driveSync.js'
 import { startDriveSync } from './lib/driveSyncWorker.js'
+import { startPdfPageWorker, workerOn as pdfPageWorkerOn } from './lib/pdfPageJobs.js'
 // 프로젝트를 여럿이(lib/projectMembers.js): a project's owner and the members who accepted open its room — the chat stays its owner's
 import { projectMemberRoutes } from './routes/projectMembers.js'
 import * as PM from './lib/projectMembers.js'
@@ -1510,6 +1511,9 @@ const server = app.listen(config.port, async () => {
   // projects kept in step with their owner's Google Drive, archived once over (lib/driveSyncWorker.js — PRO_DRIVE_SYNC, PRO_DRIVE_SYNC_TICK_SEC;
   // a test stack without the background starts it by giving PRO_DRIVE_SYNC_TICK_SEC)
   if (background || process.env.PRO_DRIVE_SYNC_TICK_SEC) startDriveSync(forEachTenant)
+  // picture-PDF page reads (lib/pdfPageJobs.js — change agent-ocr-transcribe): a single install takes its own jobs in this process; in production the
+  // work pods do (server/workers/pdfPages.js, KEDA) and this server only puts them in — PRO_PDF_PAGES_WORKER=off. (A test stack too: its jobs.)
+  if (pdfPageWorkerOn()) startPdfPageWorker()
   // this server still holds the cards of its browser tasks under way: said every beat, with what each has done so far (lib/browserLease.js)
   repeatEvery(browserLease.LIMITS().beatMs, () => browser.beat(), { first: browserLease.LIMITS().beatMs })
   // (a development or test server sweeps the cards nobody holds too when asked — its own company's people only: PRO_BROWSER_SWEEP=1, e2e

@@ -11,8 +11,8 @@
 // the person) — never by fetching a public address, never through a browser task. What comes back is text:
 //   documents (PDF · Office · 한글 · old Office · .txt · .md · .csv — google.js fileKind's readable kinds)
 //                                                   the extracted text, kind document (folders/indexer.js extract — as drive_read · folder_read)
-//   a PDF of pictures (a scan, slides — no text)   its pages drawn and read by the company's model, page by page (lib/pdfPages.js —
-//                                                   2026-12-12; `pages` picks them, 20 a call)
+//   a PDF of pictures (a scan, slides — no text)   its pages drawn and read by the company's model, page by page, on a work pod
+//                                                   (lib/pdfPageJobs.js — 2026-12-12; `pages` picks them, 20 a call; pending: ask again)
 //   pictures (png · jpeg · gif · webp)              what the picture shows, written out by the company's model (llm.js chat — it reads
 //                                                   images, as review.js does): text-only, so it works whatever model the agent runs on
 //   recordings · videos                             not read here: the value to give transcribe_audio (its storage address, read there by key)
@@ -52,8 +52,9 @@ const real = {
   kind: async (name, buf) => (await import('./google.js')).fileKind(name, '', buf),
   answer: async (base, got, ext) => (await import('./google.js')).textAnswer(base, got, ext),
   speech: async (buf) => (await import('./fileSniff.js')).speechFormat(buf),
-  // a PDF whose pages are pictures: its pages drawn and read by the company's model (lib/pdfPages.js — 2026-12-12, change agent-ocr-transcribe)
-  pdfPages: async (buf, o) => (await import('./pdfPages.js')).readPdfPages(buf, o),
+  // a PDF whose pages are pictures: a job — a work pod draws its pages and the company's model writes them out (lib/pdfPageJobs.js — 2026-12-12,
+  // change agent-ocr-transcribe)
+  pdfPages: async (buf, o) => (await import('./pdfPageJobs.js')).readPdfPagesQueued(buf, o),
   look: async (buf, type, why) => {
     const { chat } = await import('./llm.js')
     const msg = await chat({ messages: [{ role: 'user', content: [{ type: 'text', text: LOOK(why) }, { type: 'image_url', image_url: { url: `data:${type};base64,${buf.toString('base64')}` } }] }],
@@ -92,6 +93,8 @@ async function readBytes(base, c, buf, d, why, pages = '', who = '-') {
       try {
         const r = await d.pdfPages(buf, { total: got.pages || 1, pages, why, who })
         if (r.read_pages?.length) return { ...base, kind: 'document', pages: got.pages || 1, ...r, text: String(r.text || '').slice(0, READ_LIMITS.pdfChars) }
+        // (still in line or under way on a work pod: say so — the same call a little later gets the kept result)
+        if (r.pending) return { ...base, kind: 'document', pages: got.pages || 1, text: '', pending: true, job: r.job, note: r.note }
         unread = r.note || ''
       } catch (e) {
         if (e.expose) throw e

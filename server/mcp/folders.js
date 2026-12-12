@@ -15,7 +15,8 @@ import { editable } from '../lib/office.js'
 import * as REFS from '../lib/folders/refs.js'
 import * as CF from '../lib/chatFolders.js'
 import * as CR from '../lib/chatFileRead.js'
-import { picturePdf, readPdfPages } from '../lib/pdfPages.js'
+import { picturePdf } from '../lib/pdfPages.js'
+import { readPdfPagesQueued } from '../lib/pdfPageJobs.js'
 import { conversationOf } from './mail.js'
 
 const TOOLS = [
@@ -81,12 +82,13 @@ const TOOLS = [
     }, required: ['name'] },
   },
 ]
-// a picture PDF's pages as text (lib/pdfPages.js); a page range that is not there goes back to the agent as it is, a model that did not
+// a picture PDF's pages as text (a work pod's job — lib/pdfPageJobs.js); a page range that is not there goes back to the agent as it is, a model that did not
 // answer leaves the old answer (no text — binary)
-export async function pdfPagesOf(buf, o, read = readPdfPages) {
+export async function pdfPagesOf(buf, o, read = readPdfPagesQueued) {
   try {
     const r = await read(buf, o)
-    return r.read_pages?.length ? { ...r, text: String(r.text || '').slice(0, 40000) } : null
+    // (pending: in line or under way on a work pod — said as it is, so the agent asks again)
+    return r.read_pages?.length || r.pending ? { ...r, text: String(r.text || '').slice(0, 40000) } : null
   } catch (e) {
     if (e.expose) return { error: e.message, code: e.code, ...(e.retry_after_s ? { retry_after_s: e.retry_after_s } : {}) }
     console.warn('[mcp] folder_read pdf pages', String(e.message || '').slice(0, 120))

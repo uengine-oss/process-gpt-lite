@@ -8,16 +8,14 @@
 // workspace — view_pages, process-gpt-deepagents core/chat/page_view.py).
 // Limits: PDF_PAGES.max pages per call (the rest: `pages`, e.g. "21-40"), perAsk pages per model call, atOnce calls at a time, and the whole
 // read within callMs (an MCP call is cut at 300 s on the agent's side) — pages not read by then are named in missing_pages.
-// Reads in flight: perUser a person and perServer on this server (several Lite pods: per pod) — past them the call is answered 「busy」 at once,
-// with the transcription tool's slots (lib/slots.js): a read is a few model calls with pictures.
+// Where it runs: in a work pod, as a job (lib/pdfPageJobs.js — the app server puts the job in and waits; the lines and caps are there).
 import { execFile } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { L } from './lang.js'
-import { slots } from './slots.js'
 
-export const PDF_PAGES = { max: 20, perAsk: 4, atOnce: 3, longSide: 1568, quality: 80, callMs: 200_000, askMs: 120_000, perUser: 2, perServer: 6 }
+export const PDF_PAGES = { max: 20, perAsk: 4, atOnce: 3, longSide: 1568, quality: 80, callMs: 200_000, askMs: 120_000 }
 
 const cut = (s, n = 80) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
 const bad = (message, code) => Object.assign(new Error(message), { status: 400, code, expose: true })
@@ -84,25 +82,10 @@ const real = {
   },
 }
 
-const flying = slots()
-export const pdfReadsInFlight = () => flying.stats()
-function takeSlot(who) {
-  const got = flying.take(who, { perUser: PDF_PAGES.perUser, atOnce: PDF_PAGES.perServer })
-  if (got.refused) {
-    throw Object.assign(new Error(L('지금 그림으로 된 PDF 를 읽는 일이 많아 바로 시작하지 못했어요. 30초쯤 뒤 다시 불러 주세요.', 'Too many picture PDFs are being read right now. Call again in about 30 seconds.')),
-      { status: 429, code: 'busy', expose: true, retry_after_s: 30 })
-  }
-  return got.release
-}
-
-// the pages of a picture PDF as text: { text, pages_total, read_pages, missing_pages?, more?, read_by, note }; who: the person reading (their place in line)
-export async function readPdfPages(buf, { total, pages = '', why = '', who = '-', deps = {} } = {}) {
+// the pages of a picture PDF as text: { text, pages_total, read_pages, missing_pages?, more?, read_by, note } — run by the work pod that took the
+// job (lib/pdfPageJobs.js runJob); the app server never runs it itself when the work pods are on (PRO_PDF_PAGES_WORKER=off there)
+export async function readPdfPages(buf, { total, pages = '', why = '', deps = {} } = {}) {
   const wanted = pickPages(pages, total)
-  const release = takeSlot(String(who))
-  try { return await readWanted(buf, wanted, { total, why, deps }) } finally { release() }
-}
-
-async function readWanted(buf, wanted, { total, why, deps }) {
   const d = { ...real, ...deps }
   const t0 = Date.now()
   const deadline = t0 + PDF_PAGES.callMs
