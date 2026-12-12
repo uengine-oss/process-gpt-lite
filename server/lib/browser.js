@@ -4026,22 +4026,32 @@ export async function storedAllows(task, host, { allowsOf = null, front = intent
   const sched = task.scheduleRef?.scheduleId ? await SL.allowLines(task.userId, task.scheduleRef, host).catch(() => []) : []
   return [...mine, ...sched]
 }
+// Where a remembered approval is kept — a consented run: its schedule's consent; a 「지금 실행」 the person typed: theirs and, when it has a
+// consent to use, its schedule's; any other task: theirs (person × company × host). An approval typed in the chat (via 'chat' — change
+// chat-approval-memory) is kept as the person's only: it never widens a schedule's consent, the runs nobody watches (those widen by a press
+// on a card only — a reading of words is not made a permission for them; and the task card's 「거두기」 then takes back all there is). A
+// consented run's card is not answered in the chat (consentApproval offers no typable), so none comes there. → the places
+export function allowScopes(task, via = 'card') {
+  if (task?.consent) return via === 'chat' ? [] : ['schedule']
+  return task?.scheduleRef?.scheduleId && via !== 'chat' ? ['person', 'schedule'] : ['person']
+}
 // What the person approved on a card with 「다음부터 묻지 않기」 on: this task's own line at once (the next item of this task), then where it is
-// kept — a consented run: its schedule's consent; a 「지금 실행」 the person typed: theirs and, when it has a consent to use, its schedule's;
-// any other task: theirs (person × company × host). keep (tests): instead of the stores. → what the store said
+// kept (allowScopes). keep (tests): instead of the stores. → what the store said
 export async function rememberAllow(task, { host, line, via = 'card' }, { keep = null } = {}) {
   const h = bareHost(host)
   const entry = { site: h, line: String(line || '').replace(/\s+/g, ' ').trim().slice(0, 300), at: new Date().toISOString(), ...(via === 'chat' ? { via } : {}) }
   ;(task.allows ||= []).push(entry)
   task.allows = task.allows.slice(-ALLOW_LINES)
-  const scope = task.consent ? 'schedule' : 'person'
-  jot(task, 'allow', { site: h, scope, ...(via === 'chat' ? { via } : {}), ...(task.consent?.scheduleId ? { scheduleId: String(task.consent.scheduleId) } : task.scheduleRef?.scheduleId ? { scheduleId: String(task.scheduleRef.scheduleId) } : {}) })
+  const where = allowScopes(task, via)
+  const sched = where.includes('schedule') ? (task.consent || task.scheduleRef) : null
+  jot(task, 'allow', { site: h, scope: task.consent ? 'schedule' : 'person', ...(via === 'chat' ? { via } : {}), ...(sched?.scheduleId ? { scheduleId: String(sched.scheduleId) } : {}) })
   if (keep) return keep(task, entry)
+  if (!where.length) return { stored: false, why: 'chat_on_consent' }
   const SL = await import('./scheduleLogins.js')
   if (task.consent) return SL.rememberAllow(task.userId, task.consent, { ...entry, by: String(task.userId) })
   const A = await import('./browserAllows.js')
   const r = await A.remember(task.userId, { host: h, line: entry.line, task: task.id, via })
-  if (task.scheduleRef?.scheduleId) await SL.rememberAllow(task.userId, task.scheduleRef, { ...entry, by: String(task.userId) }).catch(() => null)
+  if (where.includes('schedule')) await SL.rememberAllow(task.userId, task.scheduleRef, { ...entry, by: String(task.userId) }).catch(() => null)
   return r
 }
 // A removal approved in words in the chat and kept as the person's memory (change chat-approval-memory — 2026-12-12 user decision 「기억 +

@@ -24,8 +24,13 @@ const allowErr = ref('')
 async function takeBack(n) {
   allowBusy.value = n.id
   allowErr.value = ''
-  try { await api(`/browser/allows/${encodeURIComponent(n.id)}`, { method: 'DELETE' }); takenBack.value = new Set([...takenBack.value, n.id]) } catch (e) { allowErr.value = e.message } finally { allowBusy.value = '' }
+  // (404: that memory is gone already — taken back in Settings for the whole site, or pushed out by newer ones: the line says so, no error)
+  try { await api(`/browser/allows/${encodeURIComponent(n.id)}`, { method: 'DELETE' }); takenBack.value = new Set([...takenBack.value, n.id]) } catch (e) {
+    if (e.status === 404) goneAlready.value = new Set([...goneAlready.value, n.id])
+    else allowErr.value = e.message
+  } finally { allowBusy.value = '' }
 }
+const goneAlready = ref(new Set())
 // a task confined by the person's approval on its card (server lib/agentBrowser.js — no reading of their words came): where it works as them
 const approvedOn = computed(() => c.value?.confinedBy === 'approval' && Array.isArray(c.value?.confined) && c.value.confined.length > 0)
 const frame = computed(() => app.frames[props.msg.id] || (c.value.shot ? { data: c.value.shot } : null))
@@ -417,10 +422,11 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
     <p v-if="heard && !full" class="heard" data-testid="task-heard"><b>{{ heard.kind }}</b><span data-no-i18n>{{ heard.text }}</span></p>
     <!-- a pick-one question the person's words and the work already decided: not asked, and said here (server lib/carryOn.js — change carry-on-not-stall) -->
     <p v-if="c.chose?.label && !full" class="heard chose" data-testid="task-chose" :title="c.chose.question || ''"><b>맥락으로 골랐어요</b><span data-no-i18n>{{ c.chose.label }}</span></p>
-    <p v-for="n in allowNotes" :key="n.id || n.at" class="heard allow-note" data-testid="task-allow-note" :data-revoked="n.revoked || takenBack.has(n.id) ? '1' : null">
+    <p v-for="n in allowNotes" :key="n.id || n.at" class="heard allow-note" data-testid="task-allow-note" :data-revoked="n.revoked || takenBack.has(n.id) || goneAlready.has(n.id) ? '1' : null">
       <b data-no-i18n>{{ allowHead(n) }}</b>
       <span v-if="n.thisTask">이 작업 안에서만 묻지 않음</span>
       <template v-else-if="n.revoked || takenBack.has(n.id)"><span>거뒀어요 · 다음 지우기는 다시 물어요</span></template>
+      <template v-else-if="goneAlready.has(n.id)"><span>이미 거둬졌어요 · 다음 지우기는 다시 물어요</span></template>
       <template v-else><span>다음부터 묻지 않음</span><button type="button" class="take-back" data-testid="task-allow-revoke" :disabled="allowBusy === n.id" @click="takeBack(n)">거두기</button></template>
     </p>
     <p v-if="allowErr" class="aerr" data-testid="task-allow-error">{{ allowErr }}</p>

@@ -5,6 +5,7 @@
 //   CAM-U-03 (DB) 기억 하나에 id · via, 거두기는 그 id 하나만(같은 사이트의 다른 줄은 남음) — 다른 사람의 id · 잘못된 id 는 0
 //   CAM-U-04 앞단 계획: 묻기만 하는 단계라도 사람의 말이 그 단계를 시켰으면(asked_for) 남긴다 — #282 실제 모델 평가 PL-03
 //   CAM-U-05 맥락 고르기 스킬의 질문: 누가 고를지 말하지 않고 「골라서 진행하자」는 말은 작업에 맡긴 것, 잃는 것이 가장 적은 보기 — #282 평가 CH-01
+//   CAM-U-06 「지금 실행」에서 입력창으로 한 승인은 그 사람의 것만 — 예약의 동의(사람 없이 도는 실행)는 넓히지 않는다(allowScopes)
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
@@ -116,4 +117,13 @@ test('CAM-U-05 맥락 고르기 스킬: 누가 고를지 말하지 않은 「골
   assert.match(pack.prompts.choose, /사람이 직접 고르겠다고 분명히 했거나/)
   assert.match(pack.prompts['choose-en'], /without saying who picks/)
   assert.match(pack.prompts['choose-en'], /at the least loss/)
+})
+
+test('CAM-U-06 「지금 실행」(예약이 있는 작업)에서 채팅으로 한 승인은 그 사람의 것만 — 예약의 동의(사람 없이 도는 실행)는 넓히지 않는다, 카드 누름은 전처럼 둘 다', () => {
+  const now = { scheduleRef: { scheduleId: 's-1', consentId: 'c-1' } }
+  assert.deepEqual(BR.allowScopes(now, 'chat'), ['person'])
+  assert.deepEqual(BR.allowScopes(now, 'card'), ['person', 'schedule'])
+  assert.deepEqual(BR.allowScopes({}, 'chat'), ['person'])
+  assert.deepEqual(BR.allowScopes({ consent: { scheduleId: 's-1' } }, 'card'), ['schedule'])
+  assert.deepEqual(BR.allowScopes({ consent: { scheduleId: 's-1' } }, 'chat'), [], '동의받은 예약 실행의 카드는 입력창으로 답하지 않는다 — 와도 남기지 않음')
 })

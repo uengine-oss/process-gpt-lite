@@ -10,13 +10,14 @@
 - 2026-12-12 · 구현: 입력창 동의 승인도 기억(via chat · id) · 작업 카드의 줄 · 거두기(`DELETE /api/browser/allows/:id` — 그 기억 하나) · 설정 목록에 「채팅으로 승인」 · 한영 사전. #282 의 「그 작업 안에서만」(rememberInTask)은 걷어 냄.
 - 2026-12-12 · #282 평가: CH-01 · PL-03 모두 기대가 맞아 판정 쪽을 고침 — 스킬 `carry-on` 질문 · 계획의 `asks` / `asked_for`(`research/carryon-eval-misses.md`).
 - 2026-12-12 · 스펙 델타(agent-browser MODIFIED 2, browser-handoff MODIFIED 2, turn-plan MODIFIED 1) · design.md · `openspec validate --strict` 통과.
+- 2026-12-12 · 검증 1회차 고칠 것 3 · 경고를 고침: 델타에 남았던 옛 시나리오 둘(「기억은 남지 않아」 · 「줄이 생기지 않고」)을 새 요구에 맞춤 · 체크 칸 문구(「입력창의 답은 체크 칸과 상관없이 켜짐」) · 주소 · 거두기 줄에 `DELETE /api/browser/allows/:id` 와 작업 카드의 줄 · proposal What Changes(작업 카드 · CH-01 · PL-03) · 「지금 실행」의 채팅 승인은 예약의 동의에 남기지 않음(`allowScopes`, 물을 것 1 — 닫힌 쪽, design 결정 4) · 이미 사라진 기억의 거두기는 「이미 거둬졌어요」(404 — F-CAM-03) · design 「다른 길」 그림 둘로 · 머리말 결정 번호 없음.
 
 ## 시험
 
 사진: `openspec/specs/agent-browser/e2e/results/cam*.png`(PC 1280 낮 · 밤, 휴대폰 390 — 직접 열어 봄).
-- 단위 `server/test/chatApprovalMemory.test.js` CAM-U-01~05 5/5, 이웃(carryOn · delete-intent · browserIntent · notebooklm-gate · i18n-dictionary · turnPlan(단위 · 통합) · hitlResume · browser-queue-review · scheduleLogins) 함께 147/147.
+- 단위 `server/test/chatApprovalMemory.test.js` CAM-U-01~06 6/6, 이웃(carryOn · delete-intent · browserIntent · notebooklm-gate · i18n-dictionary · turnPlan(단위 · 통합) · hitlResume · browser-queue-review · scheduleLogins) 함께 147/147.
 - 통합 `server/test/chat-approval-memory.test.js` CAM-I-01 · 02 2/2, `carry-on.test.js` CO 5/5(개발 DB · 실제 Chromium · 가짜 판정 · 가짜 앞단 모델).
-- 화면 `e2e/tests/feature/chat-approval-memory.spec.js` F-CAM-01 · 02 2/2(자체 스택 8985~ · 5385~).
+- 화면 `e2e/tests/feature/chat-approval-memory.spec.js` F-CAM-01~03 3/3(자체 스택 8985~ · 5385~).
 - 실제 모델 평가: 돌리지 않음 — 아래 명령.
 
 ## 승인
@@ -24,3 +25,4 @@
 ## 결정
 
 - (사용자 결정 2026-12-12, 오케스트레이터 전달) 안 C: 채팅 동의도 카드처럼 기억, 결정 기록(작업 카드)에 한 줄 · 거두기(그 기억만), 대상은 내 항목 지우기만.
+- 검증 · 2026-12-12 22:31 · 단계 A+B · 고칠 것 3 · 물을 것 1 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)

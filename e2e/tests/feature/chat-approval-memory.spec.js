@@ -248,3 +248,21 @@ test('F-CAM-02 휴대폰: 보내기(공유) 승인 카드에 「그래」 → �
   expect(p.errors).toEqual([])
   await p.context().close()
 })
+
+test('F-CAM-03 이미 사라진 기억(설정에서 사이트째 거둠 · 밀려남)의 「거두기」 → 오류 없이 「이미 거둬졌어요」', async ({ browser }) => {
+  const p = await pageAs(browser, DESK)
+  const tid = await room('지난 정리 방')
+  const t = await agentTask(tid, '지난 노트북 정리', nb())
+  const gone = '00000000-0000-4000-8000-000000000000'
+  await S.q(`update pro_messages set content = content || $2::jsonb where id=$1`, [t, JSON.stringify({ state: 'done', summary: '노트북 하나를 지웠어요.', allowNotes: [{ site: '127.0.0.1', said: '응 지워', at: new Date().toISOString(), id: gone }] })])
+  await p.goto(`/projects/${tid}`)
+  const note = taskCard(p, t).getByTestId('task-allow-note')
+  await expect(note).toContainText('채팅 「응 지워」로 승인 —', { timeout: 20000 })
+  await note.getByTestId('task-allow-revoke').click()
+  await expect(note).toContainText('이미 거둬졌어요 · 다음 지우기는 다시 물어요', { timeout: 15000 })
+  await expect(p.getByTestId('task-allow-error')).toHaveCount(0)
+  await note.scrollIntoViewIfNeeded()
+  await shot(p, 'cam03-gone-already-1280')
+  expect(p.errors).toEqual([])
+  await p.context().close()
+})
