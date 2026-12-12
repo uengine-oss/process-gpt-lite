@@ -311,7 +311,7 @@ export async function send({ user, thread, text, agent, conversation = null, fil
   if (handoff) return sendRun({ user, thread, agent, conversation, handoff })
   // files dragged onto the composer (lib/fileRefs.js — read with the person's own access): by their addresses, since the CLI on the PC has
   // neither the folder tools nor the server's workspace; the message keeps them as chips, as the server agent's does
-  const pointed = Array.isArray(refs) && refs.length ? await (await import('../fileRefs.js')).turnRefs(user, refs, { copies: true }).catch((e) => { console.warn('[file-refs] local', e.message); return null }) : null
+  const pointed = Array.isArray(refs) && refs.length ? await (await import('../fileRefs.js')).turnRefs(user, refs, { copies: true, room: thread.id }).catch((e) => { console.warn('[file-refs] local', e.message); return null }) : null
   let words = wordsOf(text, files)
   if (pointed?.context) words = [words || L('첨부한 파일을 확인해 줘', 'Please look at the attached files'), pointed.context].join('\n\n')
   if (!words) throw err(400, 'empty')

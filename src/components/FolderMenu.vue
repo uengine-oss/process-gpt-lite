@@ -69,7 +69,7 @@ async function answer(action) {
           <button class="x press" aria-label="닫기" data-test="folder-menu-close" @click="close(true)"><Icon name="close" :size="17" /></button>
         </header>
 
-        <div class="menu" role="menu" @keydown="menuKeys">
+        <div class="menu menu-scroll" role="menu" @keydown="menuKeys">
           <button class="mi press" role="menuitem" data-test="folder-menu-open" @click="emit('open')">
             <span class="ic"><Icon name="folder" :size="18" /></span><span class="mt"><b>열기</b><small>이 폴더의 파일을 봐요</small></span>
           </button>

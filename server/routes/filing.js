@@ -33,7 +33,7 @@ export function filingRoutes(auth) {
   })))
   // a dropped file (src/fileDrag.js items) → a link (a shared folder's file) or a share (an artifact of mine), or why it is refused —
   // the messenger's and the AI chat's chips
-  r.post('/files/resolve', auth, h(async (req) => ({ items: await FR.resolve(req.user, req.body?.items) })))
+  r.post('/files/resolve', auth, h(async (req) => ({ items: await FR.resolve(req.user, req.body?.items, { room: req.body?.room || null }) })))
   // files dropped on a folder (its file list, or its row in the list): each becomes a file of that folder — editor of the folder,
   // a commit in my name, the same content not twice (filing.js file). dir: a sub-folder of it
   r.post('/folders/:slug/drop', auth, h(async (req) => ({ items: await FR.dropInto(req.user, String(req.params.slug), req.body?.items, { dir: req.body?.dir ? String(req.body.dir).slice(0, 200) : '' }) })))
