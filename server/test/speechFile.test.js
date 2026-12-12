@@ -25,6 +25,8 @@
 //   TA-U-19 실패의 답: 사람에게 보일 거절은 그 말 그대로, 그 밖(파일 시스템 오류 등)은 경로 · 주소 없는 일반 문장(code server)
 //   (TA-U-01 에 HEIC · HEIF · AVIF · CR3 사진 — 소리 · 영상이 아니고, 브라우저가 준 image/* 는 바꾸지 않는다; application/mp4 · ogg 는 「그냥 파일」)
 //   TA-U-20 크기를 묻는 저장소가 답하지 않아도 PRO_TRANSCRIBE_SIZE_MS 안에 끝나고(timeout) 자리를 돌려준다
+//   TA-U-21 키를 받지 않음(두 모델 모두 401 · 403): 「다시 불러도 같다 · 관리자가 받아쓰기 키를 고쳐야 한다」(code key_refused, retry: false), 하나만 401 이면
+//           지금처럼 failed — 2026-12-12 운영: 「잠시 뒤 다시 해 보고」를 보고 에이전트가 두 번 더 불렀다(change agent-ocr-transcribe)
 //   (TA-U-14 에 deepagents 공통 목록: 시간 초과 · 오류는 unknown 이고 10초 뒤 다시 읽음, 이름이 없는 목록은 not_wired)
 //   cd server && node --test test/speechFile.test.js
 import test, { after } from 'node:test'
@@ -614,4 +616,37 @@ test('TA-U-19 실패의 답: 사람에게 보일 거절은 그대로, 그 밖은
   const own = Object.assign(new Error('이 사람의 파일만 받아쓸 수 있어요.'), { code: 'not_allowed', status: 403, expose: true })
   assert.deepEqual(publicError(own), { error: '이 사람의 파일만 받아쓸 수 있어요.', code: 'not_allowed' })
   assert.deepEqual(publicError(Object.assign(new Error('이 폴더를 볼 권한이 없어요.'), { status: 403 })), { error: '이 폴더를 볼 권한이 없어요.' })
+})
+
+test('TA-U-21 키를 받지 않음: 두 모델 모두 401 이면 key_refused · retry false — 하나만이면 failed 그대로', async () => {
+  seen.length = 0
+  answer = () => ({ status: 401, body: { error: { message: 'Authentication Error, key not allowed', type: 'auth_error' } } })
+  const err = await withLang('ko', () => SF.transcribeFile(me, { buf: mp3() }, { deps: quiet }).catch((e) => e))
+  assert.equal(err.code, 'key_refused')
+  assert.equal(err.retry, false)
+  assert.deepEqual([err.reason, err.first], ['http-401', 'http-401'])
+  assert.match(err.message, /키를 받지 않았어요/)
+  assert.match(err.message, /다시 불러도 같아요/)
+  assert.match(err.message, /관리자/)
+  assert.match(err.message, /음성 인식 모델/)
+  assert.doesNotMatch(err.message, /잠시 뒤 다시/)
+  assert.deepEqual(seen.map((c) => c.model), ['gpt-4o-mini-transcribe', 'whisper-1'], '두 모델을 한 번씩만')
+  // what the agent reads (mcp/models.js publicError): the code, the reason and retry: false — no address, no key
+  const shown = publicError(err, 'transcribe_audio')
+  assert.deepEqual([shown.code, shown.reason, shown.retry], ['key_refused', 'http-401', false])
+  assert.doesNotMatch(JSON.stringify(shown), /test-key|127\.0\.0\.1/)
+  const en = await withLang('en', () => SF.transcribeFile(me, { buf: mp3() }, { deps: quiet }).catch((e) => e))
+  assert.match(en.message, /refused this server's key/)
+  // 403 too
+  answer = () => ({ status: 403, body: 'forbidden' })
+  assert.equal((await SF.transcribeFile(me, { buf: mp3() }, { deps: quiet }).catch((e) => e)).code, 'key_refused')
+  // the first one timed out (or 5xx), only the second refused: not the key — failed, as before (no retry: false)
+  answer = (c) => (c.model === 'whisper-1' ? { status: 401, body: 'key not allowed to access model' } : { status: 503, body: 'busy' })
+  const mixed = await SF.transcribeFile(me, { buf: mp3() }, { deps: quiet }).catch((e) => e)
+  assert.equal(mixed.code, 'failed')
+  assert.equal(mixed.retry, undefined)
+  assert.equal(SF.keyRefused('http-401'), true)
+  assert.equal(SF.keyRefused('http-401', 'timeout'), false)
+  assert.equal(SF.keyRefused('http-500', 'http-401'), false)
+  answer = () => ({ status: 200, body: { text: '여보세요, 달빛 커피 김하늘입니다.' } })
 })

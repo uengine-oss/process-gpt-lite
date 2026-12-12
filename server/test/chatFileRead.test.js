@@ -10,6 +10,8 @@
 //   CR-U-06 다른 방의 작업 폴더 경로는 이 대화의 파일이 아니다
 //   CR-U-07 파일 위치 규칙: 첨부가 작업 공간에 놓이지 않는 곳에서는 /workspace/uploads 를 가리키지 않고 chat_file_read 를 말한다(도구가 없으면 말하지 않는다)
 //   CR-U-08 도구 서버: chat_file_read 가 pgpt-folders 에 있고, 이름 없이 부르면 잘못 부른 것으로 돌려준다
+//   CR-U-09 그림으로 된 PDF(글이 거의 없음)는 쪽을 그림으로 읽어 쪽마다 글로 — pages · why 가 그대로 가고, 글이 있는 PDF 는 그대로 글(2026-12-12 agent-ocr-transcribe)
+//   CR-U-10 지식(folder_read)의 그림 PDF: 쪽 글, 없는 쪽은 까닭을 그대로, 모델이 답하지 않으면 옛 답(글 없음)
 //   cd server && NODE_PATH=<node_modules with word-extractor> node --test test/chatFileRead.test.js
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -170,4 +172,42 @@ test('CR-U-07 파일 위치 규칙: 첨부가 작업 공간에 없는 곳에서�
 test('CR-U-08 도구 서버: chat_file_read 가 pgpt-folders 에 있고, 이름 없이 부르면 잘못 부른 것', async () => {
   const MCP = await import('../mcp/folders.js')
   await assert.rejects(MCP.callTool(ME, 'chat_file_read', {}, { conv: 'c' }), (e) => e.code === 'chat_file_bad_call')
+})
+
+test('CR-U-09 그림으로 된 PDF 는 쪽을 그림으로 읽어 쪽마다 글로 — 글이 있는 PDF 는 그대로 글', async () => {
+  const SLIDES = cardOf('aaaaaaaa-0000-4000-8000-000000000009', '온라인 현금 자판기 슬라이드.pdf', 'pdf')
+  const bytes = { ...BYTES, [keyOf(PDF_CARD)]: Buffer.from('%PDF-1.7\n공문 본문 — 자판기 설치 장소는 지하철 역사 매장 세 곳입니다.\n'), [keyOf(SLIDES)]: Buffer.from('%PDF-1.7\n') }
+  const { d } = deps({ cards: [IMG_CARD, PDF_CARD, SLIDES], bytes })
+  const asked = []
+  d.kind = async (name) => (String(name).endsWith('.pdf') ? 'pdf' : '')
+  // (pdftotext finds nothing on the slides — 13 pages of pictures; the notice has its text)
+  d.extract = async (_name, buf) => (buf.length > 10 ? { text: buf.toString('utf8').replace(/^%PDF-1\.7\n/, ''), pages: 1 } : { text: '\f\f', pages: 13 })
+  d.pdfPages = async (_buf, o) => { asked.push(o); return { text: '[1쪽]\nAI 광고 자판기 시스템\n\n[2쪽]\n한 대 월 광고비 14,000원', pages_total: 13, read_pages: [1, 2], read_by: 'model', more: '3-13', note: '그림으로 된 PDF 라 2쪽을 …' } }
+  const r = await CR.readChatFile(ME, { name: '온라인 현금 자판기 슬라이드.pdf', why: 'AI 광고 자판기 설계', pages: '1-2' }, { conv: 'c' }, d)
+  assert.equal(r.kind, 'document')
+  assert.equal(r.read_by, 'model')
+  assert.match(r.text, /14,000원/)
+  assert.deepEqual([r.pages, r.read_pages, r.more], [13, [1, 2], '3-13'])
+  assert.deepEqual(asked, [{ total: 13, pages: '1-2', why: 'AI 광고 자판기 설계' }])
+  assert.equal(r.no_text, undefined)
+  const text = await CR.readChatFile(ME, { name: '공문(수신처 가림).pdf' }, { conv: 'c' }, d)
+  assert.match(text.text, /공문 본문/)
+  assert.equal(asked.length, 1, '글이 있는 PDF 는 모델에 보내지 않는다')
+  // the pages could not be drawn (no poppler): the old answer — no text, and why
+  d.pdfPages = async () => { throw new Error('spawn pdftoppm ENOENT') }
+  const old = await CR.readChatFile(ME, { name: '온라인 현금 자판기 슬라이드.pdf' }, { conv: 'c' }, d)
+  assert.equal(old.no_text, true)
+  // a page range that is not there goes back to the agent as it is
+  d.pdfPages = async () => { throw Object.assign(new Error('그런 쪽이 없어요: 40 (전체 13쪽)'), { code: 'bad_pages', expose: true }) }
+  await assert.rejects(CR.readChatFile(ME, { name: '온라인 현금 자판기 슬라이드.pdf', pages: '40' }, { conv: 'c' }, d), (e) => e.code === 'bad_pages')
+})
+
+test('CR-U-10 지식(folder_read)의 그림 PDF: 쪽 글 · 없는 쪽은 까닭 · 모델이 답하지 않으면 옛 답', async () => {
+  const MCP = await import('../mcp/folders.js')
+  const r = await MCP.pdfPagesOf(Buffer.from('%PDF'), { total: 13 }, async (_b, o) => ({ text: '[1쪽]\n가', pages_total: o.total, read_pages: [1], read_by: 'model' }))
+  assert.deepEqual([r.text, r.pages_total, r.read_pages], ['[1쪽]\n가', 13, [1]])
+  const bad = await MCP.pdfPagesOf(Buffer.from('%PDF'), { total: 13, pages: '40' }, async () => { throw Object.assign(new Error('그런 쪽이 없어요'), { code: 'bad_pages', expose: true }) })
+  assert.deepEqual(bad, { error: '그런 쪽이 없어요', code: 'bad_pages' })
+  assert.equal(await MCP.pdfPagesOf(Buffer.from('%PDF'), { total: 2 }, async () => ({ text: '', read_pages: [] })), null)
+  assert.equal(await MCP.pdfPagesOf(Buffer.from('%PDF'), { total: 2 }, async () => { throw new Error('spawn pdftoppm ENOENT') }), null)
 })

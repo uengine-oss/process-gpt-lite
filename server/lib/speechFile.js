@@ -54,6 +54,9 @@ export const limits = () => ({
 const fail = (code, message, extra = {}) => Object.assign(new Error(message), { code, status: 400, expose: true, ...extra })
 const mb = (n) => Math.round((n / 1024 / 1024) * 10) / 10
 const clock = (s) => { const t = Math.max(0, Math.round(s)); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}` }
+// a refusal of the key itself: 401 · 403 from every model tried (the first one's code too, when a second was asked) — a timeout or a 5xx is not
+const REFUSED = new Set(['http-401', 'http-403'])
+export const keyRefused = (code, first) => REFUSED.has(code) && (!first || REFUSED.has(first))
 const NO_MODEL = () => L('샌드박스에 음성 인식 모델을 설치하거나 내려받아 대신하지 말고, 사람에게 이 사정을 그대로 알리세요.', 'Do not install or download a speech model in the sandbox instead — tell the person exactly this.')
 
 // ---------- ffmpeg on this machine (PRO_FFMPEG: its path, or 0 for none) ----------
@@ -301,6 +304,13 @@ export async function transcribeFile(user, src, { language = '', deps = {}, dead
     console.log(`[speech] ${fmt.ext} ${mb(src.buf.length)} MB · ${parts.length} part(s) · ${done.length} done · ${cut ? 'split' : 'as is'} · ${spoken} · ${Date.now() - t0} ms`)
     if (!done.length) {
       const why = failed[0]?.error || 'failed'
+      // the transcription service refused this server's key (401 · 403 — every model tried): a setup to fix, not a moment to wait. 2026-12-12
+      // production: 「잠시 뒤 다시 해 보고」 had the agent call twice more; the server's own self-test (/api/config transcribe) said http-401 too.
+      if (keyRefused(why, failed[0]?.first)) {
+        throw fail('key_refused', L(`받아쓰기 서비스가 이 서버의 키를 받지 않았어요(${why}). 다시 불러도 같아요 — 사람에게 「관리자가 받아쓰기 설정(받아쓰기 모델의 키 · 서비스 키가 쓸 수 있는 모델)을 고쳐야 한다」고 전하고, 녹음 없이 할 수 있는 일은 계속하세요. ${NO_MODEL()}`,
+          `The transcription service refused this server's key (${why}). Calling again gives the same — tell the person an administrator has to fix the transcription setup (the transcription model's key, the models the service key may use), and go on with what can be done without the recording. ${NO_MODEL()}`),
+        { status: 502, reason: why, retry: false, ...(failed[0]?.first ? { first: failed[0].first } : {}) })
+      }
       throw fail(why === 'time' ? 'timeout' : 'failed', why === 'time'
         ? L(`${Math.round(lim.callMs / 1000)}초 안에 받아쓰지 못했어요. 녹음을 더 짧게 나눠 다시 해 보세요. ${NO_MODEL()}`, `It could not be transcribed within ${Math.round(lim.callMs / 1000)} s. Split the recording into shorter parts and try again. ${NO_MODEL()}`)
         : L(`받아쓰기 서비스가 이 녹음을 받아쓰지 못했어요(${why}). 잠시 뒤 다시 해 보고, 계속 안 되면 관리자에게 받아쓰기 설정(모델 · 키)을 확인해 달라고 하세요. ${NO_MODEL()}`,
