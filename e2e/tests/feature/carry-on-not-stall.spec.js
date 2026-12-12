@@ -89,6 +89,8 @@ function deleter({ goal = G, money = false } = {}) {
 async function pageAs(browser, opts, { night = false } = {}) {
   const ctx = await browser.newContext({ ...opts, baseURL: S.web, ...(night ? { colorScheme: 'dark' } : {}) })
   await ctx.addInitScript((s) => { if (window.top === window) localStorage.setItem('pgpt-pro-session', s) }, JSON.stringify(P.session))
+  // (the app's own theme setting: day for the shots, night for the one night shot — whatever the hour the test runs)
+  await ctx.addInitScript((t) => { localStorage.setItem('pgpt-pro-theme', t) }, night ? 'dark' : 'light')
   const p = await ctx.newPage()
   p.errors = []
   p.on('pageerror', (e) => p.errors.push(String(e?.message || e)))

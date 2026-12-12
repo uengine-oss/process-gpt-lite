@@ -21,14 +21,24 @@
 - 2026-12-12 · 조사(S1~S11) · 고치기 전 재현.
 - 2026-12-12 · 구현: 승인 카드의 입력창 답(0.85, 결제 · 계정 · 보관함 · 로그인 · 사람 확인 제외) · 누름만 받는 카드의 답 문구 · 맥락이 정한 고르기(스킬 `carry-on`) · 앞단 계획의 asks · 「어떻게 할지 정하는 중」 · 이어 하기(toTask · 다른 턴 뒤 한 번 더) · 이어 가기 실패의 한 줄 · 작업 카드 「맥락으로 골랐어요」 · 한영 사전.
 - 2026-12-12 · 스펙 델타(browser-handoff ADDED 1 · MODIFIED 2, agent-browser MODIFIED 1, turn-plan MODIFIED 2) · design.md · `openspec validate --strict` 통과.
+- 검증 · 2026-12-12 20:21 · 단계 A+B · 고칠 것 3 · 물을 것 1 → 곧바로 구현하는 change(verify.md)
+- 2026-12-12 · 검증 1차 반영: ① 새 환경 변수 `PRO_QUEUE_APPROVE_BAR` · `PRO_HANDBACK_BUSY_MS` 를 `server/.env.example` 에 ② 입력창 승인은 그 작업 안에서만 덮고, 그 사람 × 사이트의 승인 기억은 카드에서 눌렀을 때만(기억 계약을 바꾸지 않는 닫힌 쪽 — 물을 것 1로 보고) ③ 사람이 시킨 작업의 승인 카드가 결제일 수 있는지를 목표 글의 정규식이 아니라 동작 판정(카드가 묻는 것을 한 번 읽음, 판정이 없으면 누름만)으로. 그 밖: 맥락 고르기 시나리오의 지우기는 「의도 판정이 시키지 않으면 한 번 묻는다」로, 꺼짐 시나리오, 스펙에서 내부 필드 이름 걷기, design 에 여러 대 한계 · 결정 기록 줄.
+- 검증 · 2026-12-12 20:34 · 2차 · 고칠 것 0 · 물을 것 1(채팅 승인의 기억 범위 — 보고).
 
 ## 시험
 
-- (아래에 채움)
+사진은 `openspec/specs/browser-handoff/e2e/results/co*.png`(PC 1280 낮 · 밤, 휴대폰 390 — 직접 열어 봄: 빈 화면 · 넘침 · 가림 없음).
+- 단위 `server/test/carryOn.test.js` CO-U-01~10 10/10(08 · 09 는 개발 DB).
+- 통합 `server/test/carry-on.test.js` CO-I-01~04 · CO-P-01 5/5(개발 DB · 실제 Chromium · 가짜 판정 · 가짜 모델) — `research/after.txt`. 같은 시험을 고치기 전 코드에서 돌린 것이 `research/before.txt`(문제 5개 기록 · CO-I-01~03 실패 · CO-P-01 「요청을 읽는 중」 4.1초 → 고친 뒤 1.2초 뒤 「어떻게 할지 정하는 중」).
+- 화면 `e2e/tests/feature/carry-on-not-stall.spec.js` F-CO-01~03 3/3(자체 스택 8975~ · 5375~).
+- 이웃 회귀: delete-intent · browserIntent · notebooklm-gate · i18n-dictionary · turnPlan(단위 · 통합) · hitlResume · browser-queue-review 126/126. agentBrowser.test.js 47개 중 1개 실패(「판정을 기억하는 범위」 5 !== 4)는 main(고치기 전 스냅숏)에서도 같은 실패 — 이 change 와 무관.
+- 실제 모델 평가: 돌리지 않음(오케스트레이터가 돌림) — `cd server && NODE_PATH=<word-extractor> node eval/carryOn/measure.mjs <env 파일> 2`(사례 `eval/carryOn/cases.json`: 승인 답 AP 10 · 고르기 CH 7 · 계획 PL 4).
 
 ## 승인
 
 ## 결정
 
+- (물을 것 1, 사람에게) 채팅의 「그래」로 한 지우기 승인을 그 사람 × 사이트의 승인 기억(다음 작업까지)으로도 남길까 — 지금은 닫힌 쪽(안 B: 그 작업 안에서만). 안 A(카드처럼 기억) · 안 C(기억 + 결정 원장 줄 + 거두기 링크)는 결정을 기다림.
 - (위임 판단, proposal) 지우기는 처음 한 번 묻고 승인 뒤엔 막지 않는다 — 처음 한 번의 승인 카드는 그대로 두고, 그 답을 입력창으로도 받게 했다. 결제 · 계정 승인은 2026-11-25 결정대로 누름만.
 - 검증 · 2026-12-12 20:21 · 단계 A+B · 고칠 것 3 · 물을 것 1 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 검증 · 2026-12-12 20:34 · 단계 A+B · 고칠 것 0 · 물을 것 1 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
