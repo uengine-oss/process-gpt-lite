@@ -1,9 +1,15 @@
 # 기록
 
 ## 묶인 PR
-- Lite: uengine-oss/process-gpt-lite#279 `feat/agent-ocr-transcribe` — 그림 PDF 쪽 읽기(`chat_file_read` · `folder_read`, `server/lib/pdfPages.js`), 받아쓰기 키 거절(`key_refused` · `retry: false`), 시험 · 회귀 §180 · 스펙 · ADR · 비교 보고서
-- deepagents: uengine-oss/process-gpt-deepagents#21 `feat/agent-see-pdf-pages` — `view_pages` · `PageViewMiddleware`(read_file 의 PDF · 그림도 쪽 그림, 사용자 메시지로) · 위생 안내 · 시스템 스킬 `media-reading` · `tests/test_page_view.py` · `tests/live/eval_view_pages.py`
+- Lite: uengine-oss/process-gpt-lite#279 `feat/agent-ocr-transcribe` — 그림 PDF 쪽 읽기(`chat_file_read` · `folder_read` → 작업 파드의 일거리 `server/lib/pdfPageJobs.js` · `server/workers/pdfPages.js` · 운영 SQL 086), 받아쓰기 키 거절(`key_refused` · `retry: false`), 시험 · 회귀 §180 · 스펙 · ADR · 비교 보고서
+- 함께 가는 PR(companion): uengine-oss/process-gpt-deepagents#21 `feat/agent-see-pdf-pages` — 사용자가 이 change 를 Accept 할 때 병합한다 — `view_pages` · `PageViewMiddleware`(read_file 의 PDF · 그림도 쪽 그림, 사용자 메시지로) · 위생 안내 · 시스템 스킬 `media-reading` · `tests/test_page_view.py` · `tests/live/eval_view_pages.py`
 - 둘은 따로 배포해도 된다: Lite 만 나가면 Lite 도구가 쪽 글을 주고(에이전트 쪽은 지금과 같음), deepagents 만 나가면 작업 공간의 PDF · 그림을 모델이 본다. 스킬 `media-reading` 의 「folder_read · chat_file_read 가 쪽 글을 주기도 한다」는 Lite 가 나가야 맞는다.
+
+## 사용자 결정
+- 2026-12-12(오케스트레이터 전달): 그림 PDF 쪽 읽기는 **이번 change 에서 작업 파드로** — 상태는 공유 저장소, 무거운 일은 KEDA 작업 파드 + 웜 풀, 임대. 앱 파드는 넣고 기다리고, 작업 파드가 pdftoppm + 모델 쪽 읽기. 서버별 동시 수는 지킴이로만. k8s 는 건드리지 않고 매니페스트를 change 폴더에 적어 보고(→ `k8s/process-gpt-lite-pdf-worker.yaml`, 오케스트레이터가 process-gpt-k8s 초안 PR · deploy.json). spec-check 20:19 의 물을 것 1 이 이것으로 풀렸다.
+- 2026-12-12(오케스트레이터 전달): 받아쓰기 키 거절에 다시 부르지 않는 코드는 그대로 둔다. 운영은 아래 「운영: 새 OpenAI 키 필요」.
+- 2026-12-12(오케스트레이터 전달): deepagents #21 은 사용자가 Accept 할 때 병합 — 이 change 의 함께 가는 PR.
+- 위임 판단(구현자, 같은 날): Lite 에는 Redis 일거리 줄이 없어서, Lite 가 여러 서버에 나누는 일에 써 온 Postgres 행 + `for update skip locked` + 임대 + claim 잠금(`lib/driveSyncWorker.js`)과 플랫폼의 KEDA postgresql 트리거(process-gpt-k8s `keda/`)를 다시 썼다(design 결정 6).
 
 ## 위임 판단
 - 2026-12-12 · 고칠 곳이 deepagents 저장소(하네스)라 그 저장소에 새 작업 트리(`/Users/uengine/uengine-platform/deepagents-see-pages`, origin/master c60be2c = 운영 이미지)로 PR 을 만들었다(병합 안 함) — proposal 「위임 판단」대로.
@@ -14,12 +20,14 @@
 - 운영 `/lite/api/config` 의 `transcribe`(서버 자체 시험 — 같은 키 · 같은 두 모델, 도구 · MCP 를 거치지 않음)가 같은 `http-401` 이었다(2026-12-12 저녁) → 도구 코드 문제가 아니다. 회의 자막 · 입력창 받아쓰기도 같은 이유로 멈춰 있다.
 - 같은 서비스 키로 채팅 모델은 답한다 → 키 자체가 아니라 LiteLLM 의 받아쓰기 모델 설정(모델별 상류 키 · 서비스 키가 쓸 수 있는 모델)이다.
 - 바꿀 값은 오케스트레이터에게 따로 보고했다(운영 세부는 공개 저장소에 적지 않음). 확인: `/lite/api/config` 의 `transcribe.ok` 가 true(실패 뒤에는 1분마다 다시 시험), 배포 점검 D-STT-01~03.
+- 운영: 새 OpenAI 키 필요 — 사용자에게 요청함(2026-12-12 — 오케스트레이터가 받아쓰기 모델 둘에 넣은 키도 OpenAI 가 「Incorrect API key」로 거절. 새 키가 올 때까지 운영 받아쓰기는 멈춰 있고, 도구는 `key_refused` · `retry: false`로 한 번에 알린다).
 
 ## 사람에게 물을 것(오케스트레이터 경유)
-- spec-check 20:19 물을 것 1: 그림 PDF 쪽 읽기를 어디서 돌릴지 — (가) 지금처럼 Lite 앱 서버 파드(받아쓰기와 같은 상한 모듈) · (나) 작업 파드 + Redis 상한 · 줄 · (다) 이번엔 (가), 받아쓰기와 함께 (나)로 옮기는 후속 change. 구현은 (가)로 했고 까닭은 design 결정 6.
+- (풀림) spec-check 20:19 물을 것 1 「그림 PDF 쪽 읽기를 어디서」 → 사용자 결정 2026-12-12 「작업 파드로」(위).
 
 ## 운영 반영(Accept 때)
-- 운영 SQL 없음(deploy.json 을 만들지 않음).
+- 운영 SQL: `server/sql/086_pdf_page_jobs.sql`(확인 `server/sql/verify/086_pdf_page_jobs.sql`) — 테이블 하나 · 색인 넷 · RLS, 더하기만 · 여러 번 돌려도 됨. 개발 DB(:54322)에만 두 번 적용하고 확인 질의 통과. `deploy.json` prod_sql.
+- k8s(오케스트레이터 — 초안 PR): `k8s/process-gpt-lite-pdf-worker.yaml` — process-gpt-lite.yaml 에 작업 파드 Deployment(서버 이미지 · `node workers/pdfPages.js`) + KEDA ScaledObject(postgresql, queued + running ÷ 2, 1~5) 를 붙이고, 앱 서버 env 에 `PRO_PDF_PAGES_WORKER=off`. 순서: SQL 086 → 작업 파드 → 앱 서버 off. Lite 의 deploy.yml 이 작업 파드 이미지도 서버 이미지로 바꾼다(이 change 에서 한 줄 더함).
 - Lite 이미지: 그대로 배포(서버 이미지에 poppler-utils 가 이미 있음 — `install/docker/pgpt.Dockerfile`).
 - deepagents 이미지: PR 병합 → 이미지 → 배포 저장소의 이미지 태그(대화별 실행 파드는 유휴 정리 뒤 새 이미지).
 - 받아쓰기: LiteLLM 의 받아쓰기 모델 설정(오케스트레이터 — 코드와 무관하게 먼저 해도 된다).

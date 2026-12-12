@@ -5194,10 +5194,10 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run fsl -- env RT_WORKERS=1 npx playwr
 근거: 2026-12-12 운영(휴대폰) — 「여기서 언급된 AI 광고 자판기 시스템을 설계해 봐」가 계획 1단계에서 멈춤. 슬라이드 PDF 13쪽이 모두 그림이라 샌드박스 OCR(한국어 데이터 없음)이 깨졌고 「그림을 직접 보는 것도 이 환경에서는 안 돼요」, 오디오 오버뷰 m4a 는 http-401 로 두 번 실패. 사용자 「claude code 로는 잘 됐었는데 … 어떤 툴, 스킬이 부족한지 … 가능한 스킬로 해결」. 비교 결과: deepagents 의 `read_file`은 PDF 를 `file` 블록으로 만들고 위생 미들웨어가 「텍스트로 읽을 수 없는 내용」으로 바꿈(쪽을 볼 길 없음), Lite 읽기 도구는 「글을 찾지 못했어요」, 받아쓰기 401 은 운영 LiteLLM 의 받아쓰기 모델 설정(서버 자체 시험도 401). 에이전트 쪽(view_pages · read_file · 스킬 `media-reading`)은 process-gpt-deepagents PR `feat/agent-see-pdf-pages` 의 `tests/test_page_view.py` 가 맡는다. 실제 모델은 부르지 않는다(가짜 모델 · 가짜 받아쓰기 서비스). 사람 · 회사는 지어낸 것(윤가람 · 가나정밀). 새 SQL 없음.
 
 ```bash
-cd server && node --test test/pdfPages.test.js                                                       # PP-U-01~07 (pdftoppm 이 없으면 PP-U-06 건너뜀)
+cd server && node --test test/pdfPages.test.js                                                       # PP-U-01~07 (pdftoppm 이 없으면 PP-U-06 건너뜀, PP-U-07 은 lib/slots.js)
 cd server && NODE_PATH=<…> node --test test/chatFileRead.test.js                                       # CR-U-01~10 (CR-U-09 · 10 이 이 절)
 cd server && NODE_PATH=<…> node --test test/speechFile.test.js                                         # TA-U-01~21 (TA-U-21 이 이 절)
-cd server && NODE_PATH=<…> node --test --test-concurrency=1 test/agentOcrTranscribe.integration.test.js  # AOT-I-01~04 (poppler · 로컬 저장소, 가짜 LiteLLM)
+cd server && NODE_PATH=<…> node --test --test-concurrency=1 test/agentOcrTranscribe.integration.test.js  # AOT-I-01~09 (poppler · 로컬 저장소 · 개발 DB 에 sql/086, 가짜 LiteLLM, 작업 파드 프로세스 하나 띄움)
 cd e2e && ~/.claude/tools/lite/reclock.sh run aot -- env NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tests/feature/agent-ocr-transcribe.spec.js   # F-AOT-01 · 02 (자체 스택 8894 · 5294, 가짜 모델 59994 · 에이전트 59995 · 받아쓰기 59996)
 cd <process-gpt-deepagents> && .venv/bin/python -m pytest tests/test_page_view.py                     # deepagents 24개(가짜 모델로 한 턴 포함)
 # 실제 모델 평가(손으로 — 키 필요): cd server && AOT_EVAL_ENV=<.env> node eval/pdfPages/measure.mjs --n 3
@@ -5211,7 +5211,11 @@ cd <process-gpt-deepagents> && .venv/bin/python -m pytest tests/test_page_view.p
 | 쪽 고르기 `pages`(「3」 · 「1-5」 · 「2,4,7-9」 · 「11-」), 비우면 20쪽 · 나머지 `more`, 없는 쪽 · 잘못된 값은 `bad_pages` | 설계 | PP-U-02 · 03 · AOT-I-03 · CR-U-09 | 단위 · 통합 | ✅ |
 | 모델이 답하지 않은 묶음 · 200초 안에 시작 못 한 묶음은 `missing_pages`, 하나도 못 읽거나 쪽을 못 그리면 옛 답(`no_text`) — 지어내지 않음 | 설계 | PP-U-04 · 05 · CR-U-09 · 10 | 단위 | ✅ |
 | `folder_read`(지식)도 같은 쪽 글 · `bad_pages` | 설계 | CR-U-10 | 단위 | ✅ |
-| 한 번에 도는 그림 PDF 읽기: 한 사람 2개 · 파드 6개, 넘으면 바로 `busy`(429 · 30초 뒤) | 헌법(여러 사용자) | PP-U-07 | 단위 | ✅ |
+| 쪽 읽기는 작업 파드의 일거리(사용자 결정 12-12): 앱이 `pro_pdf_page_jobs`에 넣고 기다림 → 작업 파드가 집어(임대 · 표지) 읽고 결과 · 사본 지움, 따로 도는 작업 파드 프로세스(`workers/pdfPages.js`)도 같고 SIGTERM 에 일을 마치고 끝남 | 사용자 결정 · 헌법 | AOT-I-05 · 09 | 통합 | ✅ |
+| 같은 읽기는 한 일거리 · 남은 결과(모델을 다시 부르지 않음), 작업 파드가 없으면 `pending`(다시 부르면) → 돌아오면 그 결과 | 설계 | AOT-I-05 · 06 · CR-U-09 · 10 | 통합 · 단위 | ✅ |
+| 줄과 상한: 한 사람 2개 · 줄 전체는 넣을 때 바로 `busy`(429 · 30초), 회사 상한은 집을 때(줄에서 기다림), 파드 하나는 지킴이(`lib/slots.js`) | 헌법(여러 사용자) | AOT-I-07 · 08 · PP-U-07 | 통합 · 단위 | ✅ |
+| 사라진 작업 파드: 임대가 끝난 일은 한 번 더, 두 번이면 `lease` 실패 · 사본 지움 | 헌법(여러 대) | AOT-I-08 | 통합 | ✅ |
+| 운영 작업 파드(KEDA ScaledObject · Deployment) | 운영 설정 | `k8s/process-gpt-lite-pdf-worker.yaml`(초안 PR) | deploy | ✗(운영 반영 뒤) |
 | 받아쓰기: 두 모델 모두 401 · 403 → `key_refused` · `retry: false` · 「다시 불러도 같아요 — 관리자가 …」, 모델마다 한 번씩, 주소 · 키 없음 / 한쪽만 401 이면 `failed` 그대로 | 운영 기록 | TA-U-21 · AOT-I-04 | 단위 · 통합 | ✅ |
 | 화면: 그림 PDF 와 녹음을 붙여 설계를 맡기면 쪽 글로 답하고, 받아쓰기는 한 번만 불러 「관리자가 받아쓰기 설정(키)을 고쳐야 해요」 — PC 밝은 · 휴대폰 390 밤 | 운영 기록 | F-AOT-01 · 02 | feature | ✅ |
 | 에이전트(deepagents): `read_file` · `view_pages`로 연 PDF · 그림이 도구 결과 뒤 사용자 메시지의 그림으로(OpenAI 호환 `image_url` user), 함께 부른 도구 뒤로, 모델 요청엔 최근 20쪽, 없는 파일 · 암호 · 손상 · 다른 형식은 도구 오류, 위생 안내가 view_pages 를 가리킴, 스킬 `media-reading` | 비교 | deepagents `test_page_view.py` | 단위 · 통합(가짜 모델) | ✅ |
