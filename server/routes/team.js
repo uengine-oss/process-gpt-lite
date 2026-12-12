@@ -26,6 +26,8 @@ import * as MM from '../lib/mailMention.js'
 import * as MA from '../lib/mailAttachments.js'
 import * as AI from '../lib/team/aiHelp.js'
 import { named } from '../lib/people.js'
+// the words picked with files (change multi-select-messages)
+import * as PW from '../lib/pickedWords.js'
 // a request the AI sent for someone (팀원에게 물어 채우기): the asked teammate's reply in words is read as its answer (lib/askTeammate.js)
 import * as AT from '../lib/askTeammate.js'
 // 자리 비움 대신 답: a 1:1 message to someone away is answered for them within what they allowed (lib/awayReply/service.js)
@@ -81,14 +83,23 @@ export function teamRoutes(auth) {
 
   // ---- shares ----
   // one artifact (or a few) to one or more teammates, each in our 1:1 thread
+  // 글도 (change multi-select-messages): messageIds may name messages in words picked with the files (an AI answer, a person's words — read as
+  // reading their room is, lib/pickedWords.js): they go first as one message of them in the chat's order (kind 'answer' — who wrote each, each
+  // file named where it was), then the files as before. A private message never goes.
   r.post('/team/share', auth, h(async (req) => {
     const recipients = await resolveRecipients(req.user, req.body.to)
-    const files = await S.myFiles(req.user, req.body.messageIds)
-    if (!files.length) throw new TeamError(400, L('공유할 산출물을 골라 주세요.', 'Please choose the outputs to share.'))
+    const ids = Array.isArray(req.body.messageIds) ? req.body.messageIds.map(String).slice(0, 40) : []
+    const said = await PW.wordsFor(req.user, ids)
+    const words = ids.map((x) => said.get(x.toLowerCase())).filter((r) => r && !r.content?.private)
+    const files = await S.myFiles(req.user, ids.filter((x) => !said.has(x.toLowerCase())))
+    if (!files.length && !words.length) throw new TeamError(400, L('공유할 산출물을 골라 주세요.', 'Please choose the outputs to share.'))
     rateLimit(req.user.id, recipients.length)
     const note = text(req.body.note, 1000)
+    const wordsMsg = words.length
+      ? PW.shareText(PW.inOrder([...words.map((r) => ({ at: r.created_at, words: r })), ...files.map((f) => ({ at: f.card?.created_at, file: { name: f.name } }))]), { title: PW.titleOf(words) })
+      : null
     // one fork for everyone in this send: every branch starts from the same commit (one batch)
-    const forked = await S.fork(req.user, files, { choices: req.body.choices || {} }).catch((e) => {
+    const forked = !files.length ? null : await S.fork(req.user, files, { choices: req.body.choices || {} }).catch((e) => {
       if (e instanceof TeamError || (e.code !== '42P01' && e.code !== '42883')) throw e
       return null
     })
@@ -98,12 +109,14 @@ export function teamRoutes(auth) {
     const sent = []
     for (const p of recipients) {
       const t = await M.directThread(req.user, p.id)
-      const m = await M.post(req.user, t.id, { kind: 'share', body: note, ...(readNote ? { context: { intent: 'handover' } } : {}), attach: (rs, mid, rid) => S.grant(req.user, rs, files, { note, dmMessageId: mid, roomId: rid, forked }) })
-      sent.push({ to: { id: p.id, name: p.name, via: p.via }, threadId: t.id, messageId: m.id })
+      // (the words first — with the note when no file goes; the files then, with the note as before)
+      const w = wordsMsg ? await M.post(req.user, t.id, { kind: 'answer', body: files.length ? '' : note, answer: wordsMsg }) : null
+      const m = files.length ? await M.post(req.user, t.id, { kind: 'share', body: note, ...(readNote ? { context: { intent: 'handover' } } : {}), attach: (rs, mid, rid) => S.grant(req.user, rs, files, { note, dmMessageId: mid, roomId: rid, forked }) }) : w
+      sent.push({ to: { id: p.id, name: p.name, via: p.via }, threadId: t.id, messageId: m.id, ...(w ? { wordsMessageId: w.id } : {}) })
     }
-    if (readNote) HI.afterShare(req.user, { sent, note, files: files.map((f) => f.name) })
+    if (readNote && files.length) HI.afterShare(req.user, { sent, note, files: files.map((f) => f.name) })
     // a share of a mail case's drafts is that case's next handover (process mining, lib/mining)
-    import('../lib/mining/recorder.js').then((m) => m.recordShare(req.user, files, recipients, note, forked)).catch((e) => console.warn('[mining] share', e.message))
+    if (files.length) import('../lib/mining/recorder.js').then((m) => m.recordShare(req.user, files, recipients, note, forked)).catch((e) => console.warn('[mining] share', e.message))
     return { sent, batch: forked ? { id: forked.batchId, baseCommitId: forked.baseCommitId } : null }
   }))
   // a folder of a project's files, as a link (폴더 메뉴의 「팀원에게 공유」 — lib/projectFolderRef.js): {to, threadId, path, note} → each in our 1:1

@@ -39,7 +39,9 @@ import { useFiling } from './folders/useFiling.js'
 import FileCardMenu from './FileCardMenu.vue'
 // 파일 여러 개 고르기(change file-multi-select): while files are picked, the card presses to pick, holds to the picked files' menu
 import PickMark from './PickMark.vue'
-import { pressFile, holdFile, moreFile, isPicked, pressedAttr } from '../fileSelect.js'
+import { pick, pressFile, holdFile, moreFile, isPicked, pressedAttr, pressWords, togglePick } from '../fileSelect.js'
+// 글도 고른다(change multi-select-messages): an AI answer and a person's words are picked as the files are
+import { isWords } from '../fileSelectRules.js'
 import HoldHint from './HoldHint.vue'
 import ImproveCard from './improve/ImproveCard.vue'
 import ReferChips from './context/ReferChips.vue'
@@ -330,6 +332,24 @@ const openShare = (step = 'menu', el = null, from = null) => {
 }
 const onHold = (el, at) => { closeHint(); openShare('menu', el, at?.touch ? null : focusBack()) }
 const onMore = (e, el) => openShare('menu', el, e.currentTarget)
+// a person's own words (theirs, or a teammate's in a shared project) have a menu too (change multi-select-messages): held on a phone,
+// right-clicked or its ⋯ on a computer — 여러 개 고르기 · 글 선택 · 글 복사 (AnswerShareSheet.vue, its 「mine」 items)
+const mine = computed(() => props.msg.role === 'user' && props.msg.kind === 'text' && isWords(props.msg))
+const userEl = ref(null)
+const openMine = (el = null, from = null) => { app.answerShare = { msg: props.msg, step: 'menu', mine: true, ...(el ? { el: markRaw(el) } : {}), ...(from ? { from: markRaw(from) } : {}) } }
+const onMineHold = (el, at) => openMine(el, at?.touch ? null : focusBack())
+// 여러 개 고르기 of words: while picking, pressing the message anywhere picks or unpicks it (src/fileSelect.js pressWords — its links open
+// nothing then), Enter · Space too on the focused message; held or its ⋯ opens the picked things' menu (holdFile · moreFile)
+const pickable = computed(() => isWords(props.msg))
+const picking = computed(() => pick.on && pickable.value)
+const picked = computed(() => isPicked(props.msg.id))
+const wordsAttrs = computed(() => (picking.value ? { tabindex: 0, role: 'button', 'aria-pressed': picked.value ? 'true' : 'false' } : {}))
+const onWordsPress = (e) => { pressWords(props.msg, e) }
+function onWordsKey(e) {
+  if (!picking.value || (e.key !== 'Enter' && e.key !== ' ') || e.target !== e.currentTarget) return
+  e.preventDefault()
+  togglePick(props.msg, { shift: e.shiftKey })
+}
 
 // a file card's menu (FileCardMenu.vue): 열기 · 팀원에게 공유 · 폴더에 정리 — pressing the card still opens the file; held (a phone) or
 // right-clicked · its ⋯ · Shift+F10 (a computer) it opens the menu. No share button beside the card: 팀원에게 공유 is in the menu
@@ -388,7 +408,11 @@ onMounted(async () => {
     <template v-else-if="msg.kind === 'text' && msg.role === 'user'">
       <span v-if="byOther" class="byline" data-test="msg-by" :data-person="byOther.id"><PersonAvatar :id="byOther.id" :name="byOther.name" size="xs" /><b data-no-i18n>{{ byOther.name }}</b></span>
       <span v-if="panelReq" class="req">새 패널 만들기</span>
-      <div class="bubble user" :class="{ other: !!byOther }">{{ panelReq ?? c.text }}</div>
+      <div class="hbox mine" :data-pick-host="pickable ? '' : null" data-pick-at="badge-end" @click.capture="onWordsPress">
+        <button v-if="mine" class="mbtn press" data-pick-keep data-test="mine-more" aria-haspopup="dialog" aria-label="이 메시지의 메뉴 열기" title="여러 개 고르기 · 복사" @click="moreFile(msg, $event, (m, e) => openMine(userEl, e.currentTarget))"><Icon name="more" :size="16" /></button>
+        <div ref="userEl" v-hold="mine ? holdFile(msg, onMineHold) : null" class="bubble user" :class="{ other: !!byOther, holdable: mine }" :data-picked="picked ? '' : null" v-bind="wordsAttrs" @keydown="onWordsKey">{{ panelReq ?? c.text }}</div>
+        <PickMark v-if="pickable" :msg="msg" />
+      </div>
       <!-- sent to a CLI on the sender's own PC from the composer's picker (server lib/localAgents/chat.js) -->
       <small v-if="c.agent?.label" class="to-agent" data-test="msg-agent-tag">→ {{ c.agent.label }} · {{ c.agent.where || '내 PC' }}</small>
       <!-- the files dragged in with this message (server lib/fileRefs.js turnRefs): what it is about -->
@@ -424,9 +448,10 @@ onMounted(async () => {
     <template v-else-if="msg.kind === 'text'">
       <!-- the answer of a CLI on my PC (its last words at the end of a turn) -->
       <small v-if="c.localAgent?.label" class="via" data-test="msg-local-answer">{{ c.localAgent.label }} · {{ c.localAgent.where || '내 PC' }}<template v-if="c.localAgent.handoff"><span v-if="c.localAgent.device" data-no-i18n>({{ c.localAgent.device }})</span> · <span data-test="msg-local-handoff">Lite 가 넘김</span></template></small>
-      <div class="hbox">
-        <div ref="bubbleEl" v-hold="holdable ? onHold : null" class="bubble agent md" :class="{ holdable }" v-html="md(replies ? replies.body : c.text)" />
-        <button v-if="holdable" class="mbtn press" data-test="msg-more" aria-haspopup="dialog" aria-label="이 답의 메뉴 열기" title="공유 · 프로젝트로 시작 · 복사" @click="onMore($event, bubbleEl)"><Icon name="more" :size="16" /></button>
+      <div class="hbox" :data-pick-host="pickable ? '' : null" data-pick-at="badge" @click.capture="onWordsPress">
+        <div ref="bubbleEl" v-hold="holdable ? holdFile(msg, onHold) : null" class="bubble agent md" :class="{ holdable }" :data-picked="picked ? '' : null" v-bind="wordsAttrs" @keydown="onWordsKey" v-html="md(replies ? replies.body : c.text)" />
+        <button v-if="holdable" class="mbtn press" data-pick-keep data-test="msg-more" aria-haspopup="dialog" aria-label="이 답의 메뉴 열기" title="공유 · 프로젝트로 시작 · 복사" @click="moreFile(msg, $event, (m, e) => onMore(e, bubbleEl))"><Icon name="more" :size="16" /></button>
+        <PickMark v-if="pickable" :msg="msg" />
       </div>
       <!-- the words above are the summary; what the browser kept for them, as cards with their sources, under it -->
       <EvidenceCards v-if="c.evidence?.items?.length" :evidence="c.evidence" />
@@ -482,15 +507,16 @@ onMounted(async () => {
     </template>
 
     <template v-else-if="doc">
-    <div class="hbox">
-      <div ref="docEl" v-hold="holdable ? onHold : null" class="doc" :class="{ open: expanded, holdable }">
+    <div class="hbox" :data-pick-host="pickable ? '' : null" data-pick-at="badge" @click.capture="onWordsPress">
+      <div ref="docEl" v-hold="holdable ? holdFile(msg, onHold) : null" class="doc" :class="{ open: expanded, holdable }" :data-picked="picked ? '' : null" v-bind="wordsAttrs" @keydown="onWordsKey">
         <h3 class="serif">{{ doc.title }}</h3>
         <div class="inner md" v-html="doc.body" />
-        <button class="more press" :aria-label="expanded ? '접기' : '펼치기'" @click="expanded = !expanded">
+        <button class="more press" data-pick-keep :aria-label="expanded ? '접기' : '펼치기'" @click="expanded = !expanded">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" :style="{ rotate: expanded ? '180deg' : '0deg' }"><path d="M6 9l6 6 6-6" /></svg>
         </button>
       </div>
-      <button v-if="holdable" class="mbtn press" data-test="msg-more" aria-haspopup="dialog" aria-label="이 답의 메뉴 열기" title="공유 · 프로젝트로 시작 · 복사" @click="onMore($event, docEl)"><Icon name="more" :size="16" /></button>
+      <button v-if="holdable" class="mbtn press" data-pick-keep data-test="msg-more" aria-haspopup="dialog" aria-label="이 답의 메뉴 열기" title="공유 · 프로젝트로 시작 · 복사" @click="moreFile(msg, $event, (m, e) => onMore(e, docEl))"><Icon name="more" :size="16" /></button>
+      <PickMark v-if="pickable" :msg="msg" />
     </div>
     <EvidenceCards v-if="c.evidence?.items?.length" class="evdoc" :evidence="c.evidence" />
     </template>
@@ -969,6 +995,13 @@ button.uref { text-align: left; }
 /* an answer (its bubble · its document card) and the ⋯ beside it */
 .hbox { display: flex; align-items: flex-start; gap: 6px; max-width: 100%; min-width: 0; }
 .hbox > .bubble, .hbox > .doc { min-width: 0; }
+/* a person's words: the ⋯ on the bubble's left (the bubble keeps the row's right edge) */
+.hbox.mine { justify-content: flex-end; }
+/* 여러 개 고르기 of words (change multi-select-messages): picked — the bubble's outline (both themes, the info blue as a picked file's); the
+   round mark on its corner (PickMark.vue — data-pick-at) */
+.bubble[data-picked], .doc[data-picked] { outline: 2px solid var(--color-info, #2a78d6); outline-offset: 1px; }
+.bubble[role="button"], .doc[role="button"] { cursor: pointer; }
+.bubble[role="button"]:focus-visible, .doc[role="button"]:focus-visible { outline: 2px solid var(--color-info, #2a78d6); outline-offset: 3px; }
 /* what follows a document answer clears its ⌄ (it hangs 14px below the card — a long 「「…」에 공유했어요 · 방 열기」 ran under it) */
 .row.k-doc > .hbox + * { margin-top: 20px; }
 /* ⋯ — the message's menu on a computer: shown by the message under the pointer, and to the keyboard */

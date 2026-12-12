@@ -11,10 +11,16 @@
 //                pointing back at where it came from (fromChat); a file already brought there from the same message is not brought again
 // Limits (settings): files a request, one file's size, a request's total; one copy at a time per person and PRO_FILE_SEND_AT_ONCE on this
 // server (a 「만들기」 waits its turn, a send is refused with 409 busy); sends a minute per person. Nothing here writes a file's name to the log.
+// 글도 (change multi-select-messages — 2026-12-12 「멀티셀렉트에는 파일이외에 생성된 글, 내가 쓴글 모두가 대상이 된다. 그걸 통으로 컨텍스트로 넘겨서
+// 프로젝트를 만들거나 전달할 수 있는 것이다」): the ids may name messages in words too (an AI answer, a person's words — lib/pickedWords.js, read
+// as reading their room is). They go with the files as one context: the card names them, 「만들기」 · a send put one document of them in the
+// chat's order (who wrote each, each file named where it was) into the project's room, the files' copies beside it. The limit of a request
+// (PRO_FILE_SEND_MAX_FILES) counts everything picked; the bytes' limits are the files'.
 import crypto from 'node:crypto'
 import { q } from './supa.js'
 import { L } from './lang.js'
 import { addMessage, getThread, mainThread } from './store.js'
+import * as PW from './pickedWords.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MB = 1024 * 1024
@@ -34,7 +40,7 @@ const mbText = (n) => `${(n / MB).toFixed(n < 10 * MB ? 1 : 0)} MB`
 // the ids asked for: UUIDs only, each once, in the order given → [] when none; over the limit → 413 too-many
 export function idsOf(raw, max = limits().files) {
   const ids = [...new Set((Array.isArray(raw) ? raw : []).map((x) => String(x || '').toLowerCase()).filter((x) => UUID.test(x)))]
-  if (ids.length > max) throw fail(413, L(`한 번에 ${max}개까지 보낼 수 있어요. 나눠서 보내 주세요.`, `You can send up to ${max} files at once. Send them in parts.`), 'too-many')
+  if (ids.length > max) throw fail(413, L(`한 번에 ${max}개까지 보낼 수 있어요. 나눠서 보내 주세요.`, `You can send up to ${max} items at once. Send them in parts.`), 'too-many')
   return ids
 }
 // one key for a set of files, whatever their order (the card still open for the same files is that card)
@@ -105,6 +111,12 @@ async function readable(user, ids) {
   const FC = await import('./fileCards.js')
   const rows = await FC.cardsFor(user, ids)
   return ids.map((id) => rows.get(id)).filter(Boolean)
+}
+// the picked ids the person may read: the file cards (as opening them checks) and the messages in words (as reading their room — lib/pickedWords.js),
+// each in the order asked → {rows (files), words}
+async function readPicked(user, ids) {
+  const [rows, said] = await Promise.all([readable(user, ids), PW.wordsFor(user, ids)])
+  return { rows, words: ids.map((id) => said.get(id)).filter(Boolean) }
 }
 // where each card's bytes are and how many (as a download reads them — lib/artifactsZip.js), null when it cannot be read now
 async function sourceOf(user, row) {
@@ -178,24 +190,34 @@ export async function copyInto(user, projectId, items, { step = null, deps = {} 
 export async function offerFiles(user, { ids: raw, threadId = null } = {}, deps = {}) {
   const ids = idsOf(raw)
   if (!ids.length) throw fail(400, L('프로젝트로 시작할 파일을 골라 주세요.', 'Choose the files to start a project with.'))
-  const rows = await readable(user, ids)
-  if (!rows.length) throw fail(404, L('파일을 찾지 못했어요.', "I couldn't find the files."))
+  const { rows, words } = await readPicked(user, ids)
+  if (!rows.length && !words.length) throw fail(404, L('파일을 찾지 못했어요.', "I couldn't find the files."))
   const picks = plan(rows)
   const ok = picks.filter((x) => !x.why).map((x) => x.row)
   const skipped = picks.filter((x) => x.why).map((x) => ({ id: String(x.row.id), name: String(x.row.content?.name || ''), why: x.why }))
-  if (!ok.length) {
+  // (a private message — its person's only — never goes where others read: as a private file)
+  const said = words.filter((r) => !r.content?.private)
+  for (const r of words) if (r.content?.private) skipped.push({ id: String(r.id), name: PW.firstLine(r, 40), why: 'private' })
+  if (!ok.length && !said.length) {
     throw fail(400, skipped.every((x) => x.why === 'private') ? L('비공개 파일은 프로젝트로 보낼 수 없어요.', "Private files can't go to a project.")
       : L('프로젝트로 가져갈 수 있는 파일이 없어요.', 'None of these files can go to a project.'), 'none', { skipped })
   }
   const own = threadId && UUID.test(String(threadId)) ? await getThread(user.id, String(threadId)) : null
   const t = own && (own.kind === 'chat' || own.kind === 'project') ? own : await mainThread(user.id)
-  const list = [...ok].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
-  const newest = list[list.length - 1]
+  const byTime = (a, b) => PW.timeOf(a.created_at) - PW.timeOf(b.created_at)
+  const list = [...ok].sort(byTime)
+  const wordsList = [...said].sort(byTime)
+  const all = [...list, ...wordsList].sort(byTime)
+  const newest = all[all.length - 1]
   const CP = await import('./chatProject.js')
+  const { lineChars } = (await CP.projectSkill()).rules
   const offer = await CP.offer(user, { threadId: t.id, via: 'files', files: {
     list: list.map((r) => ({ messageId: String(r.id), name: String(r.content?.name || '') })),
-    key: filesKey(list.map((r) => r.id)),
-    // (the conversation it is about: the newest file's, when that file is in this room)
+    // the words picked, in the chat's order: who wrote each and its first line (the card) — and its words for the card's model only (cut)
+    words: wordsList.map((r) => ({ messageId: String(r.id), role: r.role, by: PW.authorOf(r, { ownerName: r.owner_name }), line: PW.firstLine(r, 80), text: PW.wordsOf(r).slice(0, lineChars) })),
+    key: filesKey(all.map((r) => r.id)),
+    title: PW.titleOf(wordsList),
+    // (the conversation it is about: the newest picked one's, when it is in this room)
     newest: String(newest.thread_id) === String(t.id) ? String(newest.id) : null,
   } }, deps)
   return { offer, skipped }
@@ -228,25 +250,41 @@ export async function toProject(user, { ids: raw, project, membersOk = false } =
   budget(user.id)
   const release = await turn(user)
   try {
-    const rows = await readable(user, ids)
-    if (!rows.length) throw fail(404, L('파일을 찾지 못했어요.', "I couldn't find the files."))
+    const { rows, words } = await readPicked(user, ids)
+    if (!rows.length && !words.length) throw fail(404, L('파일을 찾지 못했어요.', "I couldn't find the files."))
     const { items, skipped } = await measure(user, rows, { already: await broughtInto(p.id), total: 'refuse' })
+    // the words: a private one is not sent, one already brought into this project (a document of picked words there) not again
+    const before = words.length ? await PW.wordsBrought(p.id) : new Set()
+    const said = []
+    for (const r of words) {
+      const why = r.content?.private ? 'private' : before.has(String(r.id).toLowerCase()) ? 'already' : null
+      if (why) skipped.push({ id: String(r.id), name: PW.firstLine(r, 40), why })
+      else said.push(r)
+    }
     let copied = []
-    if (items.length) {
-      // (where they came from, over them — the chat's conversation, or the project they were in)
-      const first = items[0].row
+    let doc = null
+    if (items.length || said.length) {
+      // (where they came from, over them — the chat's conversation, or the project they were in: the first picked in the chat's order)
+      const order = PW.inOrder([...said.map((r) => ({ at: r.created_at, words: r })), ...items.map((x) => ({ at: x.row.created_at, file: { name: String(x.row.content?.name || '') }, row: x.row }))])
+      const first = order[0].words || order[0].row
       const [from] = await q('select id, kind, title, user_id from pro_threads where id=$1', [first.thread_id])
       const n = items.length
+      const what = PW.whatText(said.length, n)
+      const counts = { filesIn: { count: n }, ...(said.length ? { wordsIn: { count: said.length } } : {}) }
+      const conv = first.content?.context?.conversationId || first.content?.conv || null
       // (a project of someone else's — the person only takes part in it: its name is not told to the people of this room)
       const own = from && String(from.user_id) === String(user.id)
       await addMessage(user.id, p.id, 'agent', 'chip', from?.kind === 'project' && own
-        ? { icon: 'folder', text: L(`「${String(from.title || '').slice(0, 40)}」에서 파일 ${n}개를 가져왔어요`, `Brought ${n} file(s) from "${String(from.title || '').slice(0, 40)}"`), project: { id: String(from.id), title: from.title || '' }, filesIn: { count: n } }
+        ? { icon: 'folder', text: L(`「${String(from.title || '').slice(0, 40)}」에서 ${what}를 가져왔어요`, `Brought ${what} from "${String(from.title || '').slice(0, 40)}"`), project: { id: String(from.id), title: from.title || '' }, ...counts }
         : from?.kind === 'project'
-          ? { icon: 'folder', text: L(`다른 프로젝트에서 파일 ${n}개를 가져왔어요`, `Brought ${n} file(s) from another project`), filesIn: { count: n } }
-          : { icon: 'chat', text: L(`채팅에서 파일 ${n}개를 가져왔어요`, `Brought ${n} file(s) from the chat`), fromChat: { threadId: String(first.thread_id), messageId: String(first.id), ...(first.content?.context?.conversationId ? { conversationId: String(first.content.context.conversationId) } : {}) }, filesIn: { count: n } })
+          ? { icon: 'folder', text: L(`다른 프로젝트에서 ${what}를 가져왔어요`, `Brought ${what} from another project`), ...counts }
+          : { icon: 'chat', text: L(`채팅에서 ${what}를 가져왔어요`, `Brought ${what} from the chat`), fromChat: { threadId: String(first.thread_id), messageId: String(first.id), ...(conv ? { conversationId: String(conv) } : {}) }, ...counts })
+      // the words first, as one document in the chat's order (each file named where it was), then the files' copies
+      if (said.length) doc = await PW.intoProject(user, p.id, order, { title: PW.titleOf(said), conversationId: conv, deps })
       copied = await copyInto(user, p.id, items, { deps })
     }
-    console.log(`[file-send] to project ${String(p.id).slice(0, 8)}: ${copied.length} copied, ${skipped.length} left out (${skipped.map((s) => s.why).join(',') || '-'})`)
-    return { project: { id: String(p.id), title: p.title || '' }, copied: copied.map((x) => x.name), skipped: skipped.map(({ name, why }) => ({ name, why, text: whyText(why) })) }
+    console.log(`[file-send] to project ${String(p.id).slice(0, 8)}: ${copied.length} copied, ${said.length} message(s) in ${doc ? 'one document' : 'none'}, ${skipped.length} left out (${skipped.map((s) => s.why).join(',') || '-'})`)
+    return { project: { id: String(p.id), title: p.title || '' }, copied: copied.map((x) => x.name), words: doc ? said.length : 0, ...(doc ? { doc: { messageId: doc.id, name: doc.content?.name } } : {}),
+      skipped: skipped.map(({ name, why }) => ({ name, why, text: whyText(why) })) }
   } finally { release() }
 }

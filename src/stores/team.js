@@ -11,6 +11,8 @@ import { maybeOther } from '../i18n/mainLangs.js'
 import { load as loadDock, save as saveDock, reduce as reduceDock, effective as dockIn } from '../messengerDock.js'
 import { openPlan, closesMessenger } from '../openPlan.js'
 import { craftMissing } from '../officeEditor.js'
+// the words picked with files (change multi-select-messages)
+import { isWords } from '../fileSelectRules.js'
 import { viewW } from '../viewport.js'
 // one copy per message id when what came live and what was asked for are put together
 import { merged } from '../messageMerge.js'
@@ -482,10 +484,14 @@ export const useTeam = defineStore('team', {
       return { ...plan, opened, reason: opened ? '' : '열린 문서를 아직 저장하지 못해 그대로 두었어요. 한 번 더 누르면 바꿔요.' }
     },
 
+    // files — and words picked with them (change multi-select-messages: an AI answer, a person's words): the words go first as one message of
+    // them in the chat's order, then the files (server routes/team.js /team/share — lib/pickedWords.js)
     startShare(messages) {
+      const words = messages.filter(isWords).filter((m) => !m.content?.private)
       const list = messages.filter(shareable)
-      if (!list.length) return this.say('이 파일은 아직 공유할 수 없어요(작업실 파일).')
-      this.sharing = { messageIds: list.map((m) => m.id), names: list.map((m) => m.content.name) }
+      if (!list.length && !words.length) return this.say('이 파일은 아직 공유할 수 없어요(작업실 파일).')
+      const line = (m) => { const t = String(m.content?.text || '').split('\n').map((l) => l.replace(/^#{1,6}\s*/, '').trim()).find(Boolean) || ''; return `「${t.length > 24 ? `${t.slice(0, 23)}…` : t}」` }
+      this.sharing = { messageIds: [...words, ...list].map((m) => m.id), names: [...words.map(line), ...list.map((m) => m.content.name)], ...(words.length ? { words: words.length } : {}) }
     },
     // a folder of a project's files (폴더 메뉴의 「팀원에게 공유」 — FolderView.vue): a link to it, the same picker (server lib/projectFolderRef.js)
     startFolderShare({ threadId, path, title = '' }) {

@@ -27,6 +27,37 @@
   "프로젝트에는 사본이 들어가요 · 원래 파일은 이 자리에 그대로 있어요": "Copies go into the project · The files stay where they are",
   "이 프로젝트를 함께 보는 사람이에요. 이 사람들도 이 파일을 보게 돼요.": "They are in this project. They will see these files too.",
   "가져갈 파일": "Files to bring",
+  "이 파일을 고르고, 다른 파일이나 글을 눌러 더 골라요": "Select this file, then tap other files or messages to add them",
+  "이 답을 고르고, 다른 글이나 파일을 눌러 더 골라요": "Select this answer, then tap other messages or files to add them",
+  "이 글을 고르고, 다른 글이나 파일을 눌러 더 골라요": "Select this message, then tap other messages or files to add them",
+  "글이나 파일을 누르면 더 고르거나 빼요": "Tap a message or file to add or remove it",
+  "메시지 메뉴": "Message menu",
+  "내가 쓴 글": "Written by me",
+  "글을 골라 일부만 복사해요": "Select part of it to copy",
+  "이 글을 클립보드에 복사해요": "Copy this message to the clipboard",
+  "이 메시지의 메뉴 열기": "Open this message's menu",
+  "여러 개 고르기 · 복사": "Select several · Copy",
+  "이 글의 메뉴": "This message's menu",
+  "고른 글": "Selected messages",
+  "고른 글 · 파일": "Selected messages and files",
+  "고른 글 메뉴": "Selected messages menu",
+  "고른 글 · 파일 메뉴": "Selected messages and files menu",
+  "고른 글과 파일을 한 맥락으로 담아 새 프로젝트를 만들어요 · 만들기 전에 한 번 더 물어봐요": "Start a new project with the selected messages and files as one context · You'll be asked once more before it's made",
+  "내 다른 프로젝트에 한 맥락으로 넣어요 · 글은 문서 하나로, 파일은 사본으로": "Put them into another project of yours as one context · the messages as one document, the files as copies",
+  "팀원을 골라 고른 글과 파일을 차례대로 보내요": "Pick teammates to send the selected messages and files to, in order",
+  "고른 파일만 저장해요 · 글은 빼요": "Saves the selected files only · messages are left out",
+  "글은 내려받지 않아요 · 파일만 받아요": "Messages aren't downloaded · only files are",
+  "비공개라 할 수 없어요": "Not possible: private",
+  "고른 것으로는 할 수 없어요": "Not possible for what's selected",
+  "고른 글과 파일을 한 맥락으로 담아 새 프로젝트를 시작해요": "Start a new project with the selected messages and files as one context",
+  "글은 차례대로 문서 하나(「고른 맥락」)로, 파일은 사본으로 들어가요 · 원래 자리의 것은 그대로 있어요": "The messages go in order as one document (“Picked context”), the files as copies · the originals stay where they are",
+  "이 프로젝트를 함께 보는 사람이에요. 이 사람들도 고른 글과 파일을 보게 돼요.": "These people are in this project. They will see the selected messages and files too.",
+  "고른 글은 차례대로 메시지 하나로, 파일은 받는 분만 열 수 있게 보내요": "The selected messages go in order as one message; the files only the recipients can open",
+  "가져갈 글": "Messages to bring",
+  "대화에 나온 차례대로 문서 하나(「고른 맥락」)로 들어가요 · 프로젝트의 첫 맥락이 돼요": "They go in the conversation's order as one document (“Picked context”) · it becomes the project's first context",
+  "원래 글과 파일은 그대로 있어요": "The original messages and files stay as they are",
+  "보낸 것이 없어요": "Nothing was sent",
+  "내려받았어요 · 글은 빼고 파일만 받아요": "Downloaded · messages left out, files only",
   "사본으로 들어가요 · 원래 파일은 그대로예요": "Copies go in · The files stay as they are",
   "원래 파일은 그대로 있어요": "The files stay where they were",
   "파일을 담았어요": "Files brought in",
@@ -5036,6 +5067,78 @@
   "확인하지 못했어요. 다시 눌러 주세요.": "Couldn't confirm. Please press it again."
  },
  "patterns": [
+  [
+   "고른 글 {0}개",
+   "{0} selected messages"
+  ],
+  [
+   "고른 글 · 파일 {0}개",
+   "{0} selected messages and files"
+  ],
+  [
+   "글 {0}개 · 파일 {1}개",
+   "{0} message(s) · {1} file(s)"
+  ],
+  [
+   "고른 글 {0}개 · 파일 {1}개",
+   "{0} selected message(s) · {1} file(s)"
+  ],
+  [
+   "{0}님이 쓴 글",
+   "Written by {0}"
+  ],
+  [
+   "「{0}」 프로젝트로 글 {1}개 · 파일 {2}개를 보냈어요 · {3}",
+   "Sent {1} message(s) and {2} file(s) to the project “{0}” · {3}"
+  ],
+  [
+   "「{0}」 프로젝트로 글 {1}개 · 파일 {2}개를 보냈어요",
+   "Sent {1} message(s) and {2} file(s) to the project “{0}”"
+  ],
+  [
+   "「{0}」 프로젝트로 글 {1}개를 보냈어요 · {2}",
+   "Sent {1} message(s) to the project “{0}” · {2}"
+  ],
+  [
+   "「{0}」 프로젝트로 글 {1}개를 보냈어요",
+   "Sent {1} message(s) to the project “{0}”"
+  ],
+  [
+   "「{0}」로 글 {1}개 · 파일 {2}개를 보내요",
+   "Send {1} message(s) and {2} file(s) to “{0}”"
+  ],
+  [
+   "「{0}」으로 글 {1}개 · 파일 {2}개를 보내요",
+   "Send {1} message(s) and {2} file(s) to “{0}”"
+  ],
+  [
+   "「{0}」로 글 {1}개를 보내요",
+   "Send {1} message(s) to “{0}”"
+  ],
+  [
+   "「{0}」으로 글 {1}개를 보내요",
+   "Send {1} message(s) to “{0}”"
+  ],
+  [
+   "글 {0}개(「고른 맥락」 문서) · 파일 {1}개를 담았어요 · {2}개는 담지 못했어요",
+   "Brought {0} message(s) (the “Picked context” document) and {1} file(s) · {2} couldn't be brought"
+  ],
+  [
+   "글 {0}개(「고른 맥락」 문서) · 파일 {1}개를 담았어요",
+   "Brought {0} message(s) (the “Picked context” document) and {1} file(s)"
+  ],
+  [
+   "글 {0}개(「고른 맥락」 문서)를 담았어요 · {1}개는 담지 못했어요",
+   "Brought {0} message(s) (the “Picked context” document) · {1} couldn't be brought"
+  ],
+  [
+   "글 {0}개(「고른 맥락」 문서)를 담았어요",
+   "Brought {0} message(s) (the “Picked context” document)"
+  ],
+  [
+   "{0} · 글은 빼고 파일만 받아요",
+   "{0} · messages left out, files only"
+  ],
   [
    "고른 파일 {0}개",
    "{0} selected files"

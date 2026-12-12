@@ -6,7 +6,11 @@
 // Each action is what the app already does: the share picker of 「모두 공유」, the download of the file menu or the zip of 「모두 내려받기」, the
 // confirm card of 「프로젝트로 시작」 (src/fileBatch.js), the person's projects (FileToProjectSheet.vue). Done, the picking ends; failed, it
 // stays and says why here.
-import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
+// 글도 (change multi-select-messages — 2026-12-12 「멀티셀렉트에는 파일이외에 생성된 글, 내가 쓴글 모두가 대상이 된다. 그걸 통으로 컨텍스트로 넘겨서
+// 프로젝트를 만들거나 전달할 수 있는 것이다」): AI answers and a person's words are picked with the files. 새 프로젝트로 · 프로젝트로 보내기 · 팀원에게
+// 공유 carry them all as one context, in the chat's order (server lib/pickedWords.js — the words as written, who wrote each; the files as
+// copies); 내려받기 takes the files only (the words go with the context actions — the proposal's delegated judgment).
+import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount, markRaw } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
 import FileItemMenu from './FileItemMenu.vue'
@@ -14,7 +18,7 @@ import FileToProjectSheet from './FileToProjectSheet.vue'
 import { useApp } from '../stores/app.js'
 import { useTeam, shareable } from '../stores/team.js'
 import { pick, endPick, pickedMsgs, viewKeyOf, keepOnly } from '../fileSelect.js'
-import { abilities, canShare, canDownload, canProject, zipNameFor } from '../fileSelectRules.js'
+import { abilities, canShare, canDownload, canProject, zipNameFor, isWords, pickedText } from '../fileSelectRules.js'
 import { saveArtifact, useZipDownload, FAILED } from '../artifactsZip.js'
 import { openArtifact } from '../artifacts.js'
 import { startFilesProject } from '../fileBatch.js'
@@ -27,6 +31,11 @@ const router = useRouter()
 const msgs = computed(() => (pick.on ? pickedMsgs() : []))
 const n = computed(() => msgs.value.length)
 const can = computed(() => abilities(msgs.value, { shareable }))
+// what is picked, in a word: 파일 · 글 · 글 · 파일 (the bar's name, the menu's head)
+const kindWord = computed(() => (!can.value.words ? '파일' : can.value.files ? '글 · 파일' : '글'))
+// a message's words as its name in a list: its first line, short
+const wordsName = (m) => { const t = String(m.content?.text || '').split('\n').map((l) => l.replace(/^#{1,6}\s*/, '').trim()).find(Boolean) || ''; return t.length > 30 ? `${t.slice(0, 29)}…` : t }
+const nameOf = (m) => (isWords(m) ? `「${wordsName(m)}」` : m.content?.name || '')
 const busy = ref('')            // the action going: project · share · download
 const err = ref('')
 const dl = useZipDownload()
@@ -70,9 +79,11 @@ const sheet = ref(false)
 function toProject() { if (busy.value || !can.value.project) return; closeMenu(); err.value = ''; sheet.value = true }
 function sent(r) {
   sheet.value = false
-  const n = r?.copied?.length || 0
+  const f = r?.copied?.length || 0
+  const w = r?.words || 0
+  const what = [w ? `글 ${w}개` : '', f ? `파일 ${f}개` : ''].filter(Boolean).join(' · ')
   const left = r?.leftOut || ''
-  app.notice = { text: n ? `「${r.project.title}」 프로젝트로 파일 ${n}개를 보냈어요${left ? ` · ${left}` : ''}` : left || '보낸 파일이 없어요', tone: n ? 'ok' : 'warn' }
+  app.notice = { text: what ? `「${r.project.title}」 프로젝트로 ${what}를 보냈어요${left ? ` · ${left}` : ''}` : left || '보낸 것이 없어요', tone: what ? 'ok' : 'warn' }
   endPick('done')
 }
 // 팀원에게 공유: the share picker of 「모두 공유」 with the ones it takes
@@ -91,22 +102,31 @@ async function download() {
   closeMenu()
   const list = msgs.value.filter(canDownload)
   busy.value = 'download'; err.value = ''
+  // (words picked too: they are not downloaded — said with the notice)
+  const wordsLeft = can.value.words ? ' · 글은 빼고 파일만 받아요' : ''
   try {
     if (list.length === 1) {
       await saveArtifact(list[0])
-      if (!gone) { app.notice = { text: '내려받았어요', tone: 'ok' }; endPick('done') }
+      if (!gone) { app.notice = { text: `내려받았어요${wordsLeft}`, tone: 'ok' }; endPick('done') }
     } else {
       const ok = await dl.start({ ids: list.map((m) => m.id), name: zipNameFor(list.length, isEnglish) })
       if (gone) return
-      if (ok) { app.notice = { text: dl.st.text || '내려받기를 시작했어요', tone: 'ok' }; endPick('done') } else err.value = dl.st.text || FAILED
+      if (ok) { app.notice = { text: `${dl.st.text || '내려받기를 시작했어요'}${wordsLeft}`, tone: 'ok' }; endPick('done') } else err.value = dl.st.text || FAILED
     }
   } catch (e) { if (!gone) err.value = e?.message || FAILED } finally { busy.value = '' }
 }
 const dlLabel = computed(() => (busy.value === 'download' ? (dl.st.button || '내려받는 중…') : '내려받기'))
 
-// one picked: its own menu (열기 · 언급하기 · 지식에 정리 …)
+// one picked: its own menu (a file's: 열기 · 언급하기 · 지식에 정리 …; an answer's or a person's words: their message menu — AnswerShareSheet.vue)
 const one = ref(null)
-function oneMenu(e) { closeMenu(); const m = msgs.value[0]; if (m) one.value = { msg: m, from: e?.currentTarget || null } }
+function oneMenu(e) {
+  closeMenu()
+  const m = msgs.value[0]
+  if (!m) return
+  const from = e?.currentTarget || null
+  if (isWords(m)) app.answerShare = { msg: m, step: 'menu', ...(m.role === 'user' ? { mine: true } : {}), ...(from ? { from: markRaw(from) } : {}) }
+  else one.value = { msg: m, from }
+}
 const openOne = () => { const m = one.value?.msg; if (m) openArtifact(app, router, m) }
 
 // the picked files' menu (held · right-clicked · ⋯ while picking — src/fileSelect.js holdFile · moreFile)
@@ -126,14 +146,14 @@ const say = (k) => (can.value[k] ? null : can.value.why[k])
 </script>
 
 <template>
-  <div class="fsel glass" role="toolbar" aria-label="고른 파일" data-test="pick-bar" :data-count="n">
+  <div class="fsel glass" role="toolbar" :aria-label="`고른 ${kindWord}`" data-test="pick-bar" :data-count="n" :data-words="can.words || null">
     <div class="top">
       <button class="x press" aria-label="고르기 끝내기" title="고르기 끝내기" data-test="pick-close" @click="endPick('close')"><Icon name="close" :size="16" /></button>
       <div class="hd">
         <p class="n" role="status" aria-live="polite" data-test="pick-count">{{ n }}개 골랐어요</p>
-        <small class="tip">파일을 누르면 더 고르거나 빼요</small>
+        <small class="tip">글이나 파일을 누르면 더 고르거나 빼요</small>
       </div>
-      <button v-if="n === 1" class="x press" aria-label="이 파일의 메뉴" title="이 파일의 메뉴" aria-haspopup="dialog" data-test="pick-more" @click="oneMenu"><Icon name="more" :size="16" /></button>
+      <button v-if="n === 1" class="x press" :aria-label="can.words ? '이 글의 메뉴' : '이 파일의 메뉴'" :title="can.words ? '이 글의 메뉴' : '이 파일의 메뉴'" aria-haspopup="dialog" data-test="pick-more" @click="oneMenu"><Icon name="more" :size="16" /></button>
     </div>
     <div class="acts">
       <button class="act press" data-test="pick-new-project" :aria-disabled="!can.project || !!busy ? 'true' : null" :aria-busy="busy === 'project' ? 'true' : null" :title="say('project')" @click="toNew">
@@ -155,23 +175,23 @@ const say = (k) => (can.value[k] ? null : can.value.why[k])
   <!-- the picked files' menu: the same actions in words -->
   <Teleport to="body">
     <div v-if="pick.menu" class="fsveil" data-test="pick-menu-veil" @click.self="closeMenu(true)">
-      <div ref="menuEl" class="fsmenu glass blur-in" role="dialog" aria-modal="true" aria-label="고른 파일 메뉴" tabindex="-1" data-test="pick-menu" @keydown.esc.stop.prevent="closeMenu(true)">
+      <div ref="menuEl" class="fsmenu glass blur-in" role="dialog" aria-modal="true" :aria-label="`고른 ${kindWord} 메뉴`" tabindex="-1" data-test="pick-menu" @keydown.esc.stop.prevent="closeMenu(true)">
         <header>
-          <div class="hd"><h2>고른 파일 {{ n }}개</h2><p class="sub" data-no-i18n>{{ msgs.map((m) => m.content?.name).join(' · ') }}</p></div>
+          <div class="hd"><h2>고른 {{ kindWord }} {{ n }}개</h2><p v-if="can.words && can.files" class="kinds" data-test="pick-menu-kinds">{{ pickedText(msgs) }}</p><p class="sub" data-no-i18n>{{ msgs.map(nameOf).join(' · ') }}</p></div>
           <button class="x press" aria-label="닫기" data-test="pick-menu-close" @click="closeMenu(true)"><Icon name="close" :size="17" /></button>
         </header>
         <div class="menu" role="menu" @keydown="menuKeys">
           <button class="mi press" role="menuitem" data-test="pick-menu-new-project" :aria-disabled="!can.project ? 'true' : null" @click="toNew">
-            <span class="ic"><Icon name="plus" :size="18" /></span><span class="mt"><b>새 프로젝트로 시작</b><small>{{ say('project') || '고른 파일을 담아 새 프로젝트를 만들어요 · 만들기 전에 한 번 더 물어봐요' }}</small></span>
+            <span class="ic"><Icon name="plus" :size="18" /></span><span class="mt"><b>새 프로젝트로 시작</b><small>{{ say('project') || (can.words ? '고른 글과 파일을 한 맥락으로 담아 새 프로젝트를 만들어요 · 만들기 전에 한 번 더 물어봐요' : '고른 파일을 담아 새 프로젝트를 만들어요 · 만들기 전에 한 번 더 물어봐요') }}</small></span>
           </button>
           <button class="mi press" role="menuitem" data-test="pick-menu-to-project" :aria-disabled="!can.project ? 'true' : null" @click="toProject">
-            <span class="ic"><Icon name="folder" :size="18" /></span><span class="mt"><b>프로젝트로 보내기</b><small>{{ say('project') || '내 다른 프로젝트에 사본을 넣어요' }}</small></span><Icon name="chevron" :size="14" />
+            <span class="ic"><Icon name="folder" :size="18" /></span><span class="mt"><b>프로젝트로 보내기</b><small>{{ say('project') || (can.words ? '내 다른 프로젝트에 한 맥락으로 넣어요 · 글은 문서 하나로, 파일은 사본으로' : '내 다른 프로젝트에 사본을 넣어요') }}</small></span><Icon name="chevron" :size="14" />
           </button>
           <button class="mi press" role="menuitem" data-test="pick-menu-share" :aria-disabled="!can.share ? 'true' : null" @click="share">
-            <span class="ic"><Icon name="team" :size="18" /></span><span class="mt"><b>팀원에게 공유</b><small>{{ say('share') || '팀원을 골라 고른 파일을 보내요' }}</small></span><Icon name="chevron" :size="14" />
+            <span class="ic"><Icon name="team" :size="18" /></span><span class="mt"><b>팀원에게 공유</b><small>{{ say('share') || (can.words ? '팀원을 골라 고른 글과 파일을 차례대로 보내요' : '팀원을 골라 고른 파일을 보내요') }}</small></span><Icon name="chevron" :size="14" />
           </button>
           <button class="mi press" role="menuitem" data-test="pick-menu-download" :aria-disabled="!can.download ? 'true' : null" @click="download">
-            <span class="ic"><Icon name="down" :size="18" /></span><span class="mt"><b>내려받기</b><small>{{ say('download') || (n > 1 ? '고른 파일을 zip 하나로 저장해요' : '이 파일을 기기에 저장해요') }}</small></span>
+            <span class="ic"><Icon name="down" :size="18" /></span><span class="mt"><b>내려받기</b><small>{{ say('download') || (can.words ? '고른 파일만 저장해요 · 글은 빼요' : n > 1 ? '고른 파일을 zip 하나로 저장해요' : '이 파일을 기기에 저장해요') }}</small></span>
           </button>
           <button class="mi press" role="menuitem" data-test="pick-menu-stop" @click="stop">
             <span class="ic"><Icon name="close" :size="18" /></span><span class="mt"><b>고르기 끝내기</b><small>고른 것을 모두 풀어요</small></span>
@@ -215,6 +235,7 @@ const say = (k) => (can.value[k] ? null : can.value.why[k])
 .fsmenu:focus { outline: none; }
 .fsmenu header { display: flex; align-items: flex-start; gap: 8px; }
 .fsmenu h2 { margin: 2px 0 0; font-size: 17px; font-weight: 600; }
+.fsmenu .kinds { margin: 3px 0 0; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); }
 .fsmenu .sub { margin: 3px 0 0; font-size: 12.5px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fsmenu .x { width: 32px; height: 32px; }
 .menu { display: flex; flex-direction: column; gap: 2px; }
