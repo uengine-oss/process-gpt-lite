@@ -1,47 +1,60 @@
-# 검증 — project-start-pick-types (2026-12-13 08:01 · 단계 A+B)
+# 검증 — project-start-pick-types (2026-12-13 08:05 · 단계 A+B)
 
 ## 요약
-proposal, 스펙 델타 4개(knowledge-types · skill-lifecycle · template-folders · folder-refs), design, tasks를 읽었습니다. 관련 기존 스펙과 바뀐 서버 코드(`threadFolders.js` · `refs.js` · `service.js` · `skills.js` · `projectPick.js`)도 대조했습니다. 고른 스킬 · 업무 키트를 「읽는 원본」으로 두는 2판은 사용자 결정과 기존 모듈 재사용에 맞습니다. 다만 고칠 것이 하나 있습니다. 프로젝트 연결 정보의 `sources` 에는 원본 slug와 이름이 실리는데, 이것이 읽을 권한을 따지지 않고 방의 모든 사람에게 갑니다. 이는 `folder-refs` 의 「원본을 못 읽는 사람에게는 slug를 보이지 않는다」 약속(RF-E-05)과 부딪칩니다.
+읽은 것: proposal, 스펙 델타 4개(knowledge-types · skill-lifecycle · template-folders · folder-refs), design, tasks, 이전 verify.md. 관련 기존 스펙 `folder-refs` · `project-room` · `knowledge-types` · `skill-lifecycle` · `template-folders` · `chat-artifacts`와 바뀐 코드 `threadFolders.js` · `refs.js` · `service.js` · `projectPick.js`도 대조했다. 고른 스킬 · 업무 키트를 「읽는 원본」으로 두는 2판은 사용자 결정에 맞고, 기존 모듈을 다시 쓴다. 지난 검증의 A4-3(띠의 원본 권한)도 고쳐졌다.
+
+남은 지적은 셋이다.
+- **folder-refs:** 「스킬은 참조 원본이 될 수 없다」는 요구 본문이 그대로이고, 프로젝트 예외는 시나리오에만 적혀 있다.
+- **project-room:** 「업무 키트를 고르면 그 작업 공간이 프로젝트 폴더」라는 요구를 MODIFIED로 고치지 않았다.
+- **knowledge-types:** 「지식에서 온 스킬은 지식처럼 프로젝트에 붙는다」는 문장과 새 동작(모든 스킬은 읽는 원본)이 부딪친다.
 
 ## A. 요구사항
 | # | 항목 | 근거(파일 · 요구) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| A1-1 | proposal과 스펙 델타가 같은 말을 함 | proposal 「사용자 결정(2026-12-13)」 ↔ knowledge-types ADDED 「…지식 · 스킬 · 업무 키트를 고른다」의 「스킬 · 업무 키트는 읽는 원본이다」 ↔ design 결정 3 · 6-1 | ✅ | — |
-| A1-2 | 「처음부터 스킬인 항목은 참조 원본이 될 수 없다」의 예외가 세 곳에서 같음 | knowledge-types MODIFIED 「등록한 뒤에도 사람이 유형을 바꿀 수 있다」(「다만 새 프로젝트의 …에서 고를 수 있다」) · folder-refs MODIFIED 「참조는 구성하는 폴더의 편집자가…」 시나리오 · `refs.js:427`(`S.projectOf(folder)`일 때만 풂) | ✅ | — |
-| A1-3 | 사용자 말은 「지식이나 스킬이나 워크키트」 모두를 말하는데, 지식을 고른 프로젝트는 지금처럼 변형에서 일함 | proposal 「위임 판단(같은 날 — 범위)」 · design 「Risks」 첫 항목 | ⚠️ | 위임 판단으로 까닭이 적혀 있음. 후속 change에서 사용자가 정하도록 보고만 하면 됨 |
-| A2-1 | 주 흐름 · 빈 상태 · 실패 · 권한 없음 · 두 번 고르기 시나리오 | knowledge-types ADDED 「실패할 때」 · 「유형 고르기」(빈 문구) · PSP-I-03 · PSP-I-04(두 번 골라도 항목 하나) · F-PSP-01~04 | ✅ | — |
-| A2-2 | 참조 자리를 못 만들면 경고만 남기고 프로젝트는 고른 스킬 없이 시작됨. 사용자는 이를 알 수 없음 | design 결정 3의 2번(「자리를 못 만들면(드묾) 경고만」) · `threadFolders.js:166`(`.catch(console.warn)`). 스펙 「실패할 때」에는 이 경우가 없음 | ⚠️ | 스펙 「실패할 때」에 이 경우의 결과를 적기. 예: 띠가 없고 방에 「스킬을 연결하지 못했어요」 안내 |
-| A3-1 | 다국어 · 휴대폰 · 밤 화면 · 태블릿 터치 | ADDED 「유형 고르기」(영어 · 휴대폰 단추 줄) · F-PSP-02(390, 단추 높이 30px 이상) · F-PSP-03(영어) | ✅ | — |
-| A3-2 | 권한을 서버에서도 확인함 | ADDED 「권한은 지금과 같다」(직접 요청하면 403, 프로젝트 · 연결이 생기지 않음) · PSP-I-03 · `folderFrom(..., {project:true})` + `runAccess`(design 결정 2) | ✅ | — |
-| A3-3 | 「내 PC」 CLI 실행에는 일하는 방법 안내가 없고, 키트의 `.claude` 가 작업 폴더에 펼쳐지지 않음 | ADDED 「이 안내는 서버 에이전트의 턴에 붙는다」 · design 「Risks」 3·4번째 항목 | ⚠️ | 범위 밖으로 까닭이 적혀 있음. 그대로 두어도 됨 |
-| A3-4 | 아무도 열지 않은 설치 스킬을 두 사람이 동시에 처음 고를 때 | `skills.js:110-134` `ensureSkillFolder` — 이름으로 찾은 뒤 insert하며 유일 제약을 확인하지 않음(이 change 전부터 있던 코드) | ⚠️ | 확인 못 함. 이 change가 새로 낸 문제는 아니지만 입구가 하나 늘었으니 PSP-I-04에 동시 요청 사례를 더하면 좋음 |
-| A4-1 | MODIFIED 델타가 원래 요구를 빠짐없이 옮겼는가 | 다섯 요구 모두 원문 + 추가 문장 꼴이고 시나리오도 모두 옮겨짐: `specs/knowledge-types` 「지식 목록의 탭은…」 · 「등록한 뒤에도…」, `skill-lifecycle` 「메인 스킬에 개선 후보가 저절로 모인다」, `template-folders` 「템플릿으로 시작하면…」, `folder-refs` 「참조는 구성하는 폴더의 편집자가…」 | ✅ | — |
-| A4-2 | 고르기 목록의 지식 줄에서 유형 낱말 「지식」이 빠지고 역할 표시로 바뀜 | 기존 「지식 목록의 탭은…」(「지식 고르기 목록에는 유형 낱말(「지식」 · 「업무 키트」)」) → 델타(아이콘 + 스킬 · 업무 키트 낱말만) · ADDED 「지식 줄에는 내 역할」 | ✅ | 의도된 변경이고 서로 맞음 |
-| A4-3 | 원본을 못 읽는 프로젝트 구성원에게도 원본 slug와 이름이 「읽는 원본 띠」로 보임 | `folder-refs` 「참조는 구성하는 폴더의 편집자가…」(자리 이름은 모든 구성원에게 보이므로 기본값은 「참조 N」) · RF-E-05(「윤도하가 받는 자리 목록 … 원본의 slug가 하나도 없다」) · 「읽을 때마다 보는 사람의 원본 권한을 확인한다」 ↔ ADDED 「프로젝트 위에는 … 읽는 원본 띠 … 이름」(권한 조건 없음) · `threadFolders.js:116-131,171-183`(`payloadOf` 와 `sourcesOf` 에 보는 사람이 없고 `slug` · `label` 을 실음) · `announce` → `emitToRoom` 으로 방 전체에 보냄 | ❌ | 띠와 `sources` 를 보는 사람의 원본 권한으로 거르기(원본을 못 읽으면 slug를 빼고 「볼 수 없는 참조」로 보이기). 스펙 ADDED의 띠 항목과 F-PSP 시나리오에 이 조건을 적기 |
-| A4-4 | `template-folders` 의 두 입구(고르기 창은 참조, 「이 키트로 일 시작」 · 채팅 카드는 작업 공간)가 모양이 다름 | template-folders MODIFIED · 「채팅에서 프로젝트로 올릴 때…」(바뀌지 않음) · design 결정 5 · 「Risks」 | ⚠️ | 위임 판단(후속)으로 적혀 있음 |
-| A5-1 | 열린 다른 change와 겹침 | `openspec/changes/*/proposal.md` 에는 이 change뿐임 | ✅ | — |
+| A1-1 | proposal · 스펙 델타 · design이 「스킬 · 업무 키트는 읽는 원본, 결과물은 프로젝트 지식에만」으로 같은 말을 함 | proposal 「사용자 결정(2026-12-13)」 ↔ knowledge-types ADDED 「…지식 · 스킬 · 업무 키트를 고른다」 ↔ design 결정 3 · 6-1 | ✅ | — |
+| A1-2 | 지식에서 온 스킬을 고르면 어떻게 되는지 델타 안에서 서로 다름. MODIFIED 쪽은 「지식에서 온 스킬은 지식이 하던 일을 모두 그대로 한다 — 대화 · 프로젝트에 붙이기」(사용자 12-12 「타입이 바뀐다고 … 영향이 없어야 한다」). 그런데 ADDED 「스킬이나 업무 키트를 고르면 … 참조 자리」와 design 결정 3 「스킬(지식에서 온 스킬 포함)」은 읽는 원본으로 둠. 코드 `threadFolders.js:160` `readsAsSource = kind==='skill'`도 그렇게 함. 같은 항목이 지식일 때는 변형에서 일하고, 스킬로 바꾼 뒤에는 읽기만 하게 됨 | knowledge-types MODIFIED 「등록한 뒤에도 사람이 유형을 바꿀 수 있다」 ↔ ADDED 「스킬 · 업무 키트는 읽는 원본이다」 · 「권한」(「지식에서 바뀐 스킬은 지식일 때처럼」) | ❌ | 한쪽으로 맞춰 적기(아래 「물을 것」 1) |
+| A1-3 | 사용자 말은 「지식이나 스킬이나 워크키트」 모두를 말하는데, 지식을 고른 프로젝트는 지금처럼 변형에서 일함 | proposal 「위임 판단(같은 날 — 범위)」 · design 「Risks」 | ⚠️ | 위임 판단으로 까닭이 적혀 있음. 후속 change로 보고 |
+| A2-1 | 주 흐름 · 빈 유형 · 실패 · 권한 없음 · 두 번 고르기 · 원본을 못 읽는 사람의 띠 | ADDED 「유형 고르기」 · 「실패할 때」 · PSP-I-02 · 03 · 04 · F-PSP-01~04 | ✅ | — |
+| A2-2 | 참조 자리를 못 만들면 경고만 남기고, 프로젝트는 고른 스킬 · 키트 없이 시작됨. 사용자는 알 수 없음. `PF.createFor`가 실패하면(own=null) 연결도 없음 | design 결정 3의 2번 · `threadFolders.js:165-169` · ADDED 「실패할 때」에는 이 경우가 없음(지난 검증 A2-2가 그대로 남음) | ⚠️ | 「실패할 때」에 결과(띠 없음 + 방 안내 등)를 적기 |
+| A3-1 | 권한을 서버에서도 확인 · 다국어 · 휴대폰 · 밤 화면 · 태블릿 | ADDED 「권한은 지금과 같다」 · `folderFrom(...,{project:true})` + `runAccess`(`threadFolders.js:241`) · F-PSP-02 · 03 | ✅ | — |
+| A3-2 | 참조 자리 이름을 스킬 · 키트 이름으로 자동으로 정함. 그래서 원본을 못 읽는 함께하는 사람에게도 남의 비공개 스킬 이름이 보임. folder-refs는 이 노출 때문에 기본값을 「참조 N」으로 두고, 이름을 적는 사람에게 「모든 구성원에게 보여요」 안내를 보여 줌 | folder-refs 「참조는 구성하는 폴더의 편집자가…」 · PSP-I-02(「자리 이름 「견적서-쓰기」만 잠긴 채」) · `threadFolders.js:167` | ⚠️ | 의도된 동작이면 design에 「위임 판단」으로 까닭을 적고, 고르기 창 안내에 「함께하는 사람에게 이름이 보여요」를 더하기 |
+| A3-3 | 아무도 열지 않은 설치 스킬을 두 사람이 동시에 처음 고를 때 | `ensureSkillFolder`(이 change 전부터 있던 코드) · PSP-I-04는 차례대로 두 번만 시험함 | ⚠️ | 확인 못 함. 동시 요청 사례를 더하면 좋음 |
+| A4-1 | folder-refs가 스스로 부딪침. 「참조 자리는 … 가리키기만 한다」(수정 안 함)는 「스킬 폴더는 원본이 될 수 없다(지식에서 온 스킬만 예외)」라고 함. MODIFIED 「참조는 구성하는 폴더의 편집자가…」 본문도 「스킬 폴더(지식에서 온 스킬은 빼고)… 거절한다」를 그대로 둠. 프로젝트 자체 지식 예외는 시나리오 「더할 수 없는 참조」에만 있음. 코드 `refs.js:427`은 이 예외를 풂 | `openspec/specs/folder-refs/spec.md` 18행 · 36행 ↔ 델타 시나리오 | ❌ | 두 요구의 본문에 「프로젝트 자체 지식이 그 프로젝트가 고른 스킬을 읽는 자리는 예외」를 적고, 「참조 자리는…」 요구를 MODIFIED로 더하기 |
+| A4-2 | project-room의 요구들이 새 동작과 부딪침 | ① 「프로젝트마다 프로젝트 폴더가 하나 있다」 — 「업무 키트를 고르면 그 프로젝트의 작업 공간이 프로젝트 폴더다」, 「아무 폴더도 고르지 않은 프로젝트에는 전용 폴더」 ② 「「포크하기」로 내 작업본…」 F-PF-06 — 「업무 키트로 시작한 프로젝트에서는 「포크하기」를 보여 주지 않는다」 ③ 「함께하는 사람의 턴은 자기 폴더 권한으로만…」 — 「업무 키트로 만든 프로젝트의 작업 공간은 주인의 것」. 새 동작은 고르기 창에서 고른 키트 · 스킬도 전용 폴더 + 참조 자리임 | ❌ | project-room 세 요구를 MODIFIED로 델타에 더하기. 「고르기 창에서 고른 스킬 · 업무 키트 → 전용 폴더」, 이 프로젝트의 포크 · 함께하는 사람의 규칙을 적기 |
+| A4-3 | 키트의 스킬이 「작업 공간에 그대로 있으므로 그 일에서 쓰인다」는 말과, 결과물이 「업무 키트가 정한 결과물 폴더」에 놓인다는 말이 고르기 창 입구에서는 맞지 않음(참조 자리로만 읽음) | knowledge-types 163행(업무 키트 요구) · chat-artifacts 244행 · 311행 · design 「Risks」 3번째(`.claude` 가 펼쳐지지 않음) | ⚠️ | 두 스펙 문장에 「「이 키트로 일 시작」 · 채팅 카드로 시작한 경우」로 범위를 적기 |
+| A4-4 | MODIFIED 델타가 원래 요구를 빠짐없이 옮김 | `skill-lifecycle` 「메인 스킬에 개선 후보…」(「프로젝트에서」 종류만 더함) · `template-folders` 「템플릿으로 시작하면…」 · knowledge-types 두 요구 — 원문 + 추가 꼴이고 시나리오도 모두 옮겨짐 | ✅ | — |
+| A4-5 | 고르기 목록의 지식 줄에서 유형 낱말 「지식」이 빠지고 역할 표시로 바뀜 | knowledge-types 「지식 목록의 탭은…」 원문 ↔ 델타 | ✅ | 의도된 변경이고 ADDED와 맞음 |
+| A5-1 | 열린 다른 change와 겹침 | `openspec/changes/*/proposal.md`에는 이 change뿐임 | ✅ | — |
 
 ## B. 설계
 | # | 항목 | 근거(파일 · 모듈) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| B1-1 | 프로젝트 자체 지식 · 참조 자리 · 항목 만들기 · 고침 경로를 모두 기존 것으로 씀 | `TF.linkPicked` → `PF.createFor` · `REFS.add`(`threadFolders.js:158-169`), `F.openSkill` → `ensureSkillFolder`, 고침은 `skillMention` · `work.startChatWork` · `SF.candidates` | ✅ | — |
-| B1-2 | 목록은 새 GET 없이 기존 두 목록을 합침. 아이콘 · 공개 범위 말은 한 곳에 둠 | design 결정 1 · 7 · 10, `src/projectPick.js`(`isKit` 재사용), `src/knowledgeType.js` `TYPE_ICON` · `audienceWord` | ✅ | — |
-| B2-1 | 같은 상태를 두 곳에서 다루지 않음. 연결은 `pro_thread_folders` 한 줄, 읽기는 `pro_folder_refs` | design 결정 3 「고르지 않은 안」의 3번째 · `refs.js:444` | ✅ | — |
-| B2-2 | 권한 판단이 `S.roleOf` 의 스킬 규칙(작성자 · 담당자 · 회사 공유 runner)과 같음 | `service.js:93-108` · `refs.js:423` · `sourceNote` 도 `roleOf` 로 거름(`threadFolders.js:191-194`) | ✅ | 띠에만 이 거르기가 없음 — A4-3 |
-| B3-1 | 설계 형식: classDiagram · sequenceDiagram 둘 · 「배포 변화 없음」 · 「여러 사용자 · 여러 대일 때」 | design.md 「그림」 · 「여러 사용자 · 여러 대일 때」(새 상태 없음, `sourcesOf` 한 질의, 캐시 없음) | ✅ | — |
-| B3-2 | 사람 말의 뜻을 코드로 읽지 않음 | 고침 판단은 모델 읽기(`skillMention` · `readFolderEdit` = 스킬 `folder-edit-request`). 새 코드의 `includes` · `test` 는 역할 · UUID 같은 구조만 봄(`projectPick.js:22,30` · `threadFolders.js:216`). 판단은 원본 종류로만 함(design 결정 6) | ✅ | — |
-| B3-3 | 새 환경 변수 · 비밀값 · 실제 이름 | 배포 · 설정 변화 없음. 시나리오 인물은 가상 이름 | ✅ | — |
-| B4-1 | 요구와 설계가 서로 맞음(권한 · 고르기 · 띠 · 안내 · 개선 후보 「프로젝트에서」) | design 결정 2 · 3 · 6 · 8 · 9 ↔ ADDED 각 항목 · skill-lifecycle 「프로젝트에서」 · `skillForks.js:258` · `work.js:151` | ✅ | — |
-| B4-2 | 참조 자리 만들기 실패를 설계는 경고만으로 처리하는데, 요구에는 이 경우가 없음 | design 결정 3의 2번 ↔ ADDED 「실패할 때」 | ⚠️ | A2-2와 같이 고치기 |
+| B1-1 | 자체 지식 · 참조 자리 · 항목 만들기 · 고침 경로를 기존 것으로 씀 | `TF.linkPicked` → `PF.createFor` · `REFS.add`(`threadFolders.js:161-172`) · `ensureSkillFolder` · `skillMention` · `work.startChatWork` · `SF.candidates` | ✅ | — |
+| B1-2 | 「업무 키트인가」의 판단이 서버에 둘 있음. `sourcesOf` SQL은 `settings ? 'template'`(키가 있으면 참), `TPL.isTemplate`는 `!!settings.template && kind==='managed'`. `template:false` 같은 값에서 갈릴 수 있음 | `threadFolders.js:177-179` ↔ `templates.js:35` | ⚠️ | SQL 조건을 `isTemplate`과 같은 뜻으로 맞추거나(`(settings->>'template') is not null and <> 'false'` 등), 판단이 한 곳에 있다는 주석 남기기 |
+| B1-3 | 목록은 새 GET 없이 두 목록을 합침. 아이콘 · 공개 범위 말은 한 곳에 둠 | design 결정 1 · 7 · 10 · `src/projectPick.js`(`isKit` · `TYPE_ICON` · `audienceOf` 재사용) | ✅ | — |
+| B2-1 | 연결은 `pro_thread_folders` 한 줄, 읽기는 `pro_folder_refs`. 같은 상태를 두 곳에서 다루지 않음 | design 결정 3 「고르지 않은 안」 · `refs.js:444` | ✅ | — |
+| B2-2 | 권한 판단이 `S.roleOf`의 스킬 규칙(작성자 · 담당자 · 회사 공유 runner)과 같음. 띠(`sourcesFor`) · 안내(`sourceNote`)도 같은 `roleOf` + 휴지통 확인(`folderBySlug` → `usable`)을 거침 | `service.js:46,93-108` · `threadFolders.js:190-208` | ✅ | — |
+| B3-1 | 설계 형식: classDiagram · sequenceDiagram 둘 · 「배포 변화 없음」 · 「여러 사용자 · 여러 대일 때」 | design.md 「그림」 · 「여러 사용자 · 여러 대일 때」 | ✅ | — |
+| B3-2 | 사람 말의 뜻을 코드로 읽지 않음. 고침 판단은 모델 읽기(`skillMention` · `readFolderEdit`)이고, 새 정규식 · `includes`는 UUID · 역할 · 원본 종류 같은 구조만 봄 | `threadFolders.js:160,230` · `projectPick.js:22,30` | ✅ | — |
+| B3-3 | 새 환경 변수 · 비밀값 · 실제 이름이 없음. 시나리오 인물은 가상 이름 | design 「배포 변화 없음」 | ✅ | — |
+| B4-1 | 요구와 설계가 맞음: 권한 · 고르기 · 띠(보는 사람 권한) · 안내 · 개선 후보 「프로젝트에서」 | design 결정 2 · 3 · 6 · 8 · 9 ↔ ADDED · skill-lifecycle 델타 | ✅ | — |
+| B4-2 | design은 「띠 목록은 방 목록에서 한 질의(`sourcesOf`)」라고 함. 그런데 `sourcesFor`는 출처 하나마다 `folderBySlug` + `roleOf`(스킬이면 질의 2~3개)를 차례로 부름. 프로젝트 목록에서는 방 수 × 출처 수만큼 질의가 늘어남 | design 「여러 사용자 · 여러 대일 때」 ↔ `threadFolders.js:190-197` · `withFolders` | ⚠️ | design 문구를 실제에 맞추거나, `sourcesFor`에서 같은 원본은 한 번만 보도록 묶기(`refs.js` `states`의 캐시처럼) |
+| B4-3 | 참조 자리 만들기 실패를 설계는 경고만으로 처리하는데, 요구에는 이 경우가 없음 | design 결정 3의 2번 ↔ ADDED 「실패할 때」 | ⚠️ | A2-2와 같이 고치기 |
 
 ## 고칠 것
-1. (A4-3) 「읽는 원본 띠」와 연결 정보의 `sources`(slug · 자리 이름)가 원본을 읽을 수 없는 프로젝트 구성원에게도 그대로 보내집니다. 이는 `folder-refs` 의 RF-E-05와 「읽을 때마다 보는 사람의 원본 권한을 확인한다」에 맞지 않습니다. 두 가지를 고쳐야 합니다.
-   - 띠와 `sources` 를 보는 사람의 원본 권한으로 걸러, 원본을 못 읽는 사람에게는 slug 없이 「볼 수 없는 참조」로 보이게 합니다.
-   - 스펙 ADDED의 띠 항목에 이 조건과 시나리오를 더합니다.
+1. **(A1-2)** knowledge-types 델타 안에서 지식에서 온 스킬의 동작이 부딪친다.
+   - MODIFIED 「등록한 뒤에도 사람이 유형을 바꿀 수 있다」: 「지식에서 온 스킬은 … 프로젝트에 붙이기를 그대로 한다」
+   - ADDED · design 결정 3 · `readsAsSource`: 지식에서 온 스킬도 읽는 원본
+
+   「물을 것」 1의 답에 따라 문장 · 코드 · 시나리오를 한쪽으로 맞춘다.
+2. **(A4-1)** folder-refs의 요구 본문이 아직 「스킬은 참조 원본이 될 수 없다」고 한다. 「참조 자리는 다른 폴더 · 하위 폴더 · 파일 하나를 가리키기만 한다」와 「참조는 구성하는 폴더의 편집자가…」 두 곳이다. 프로젝트 자체 지식 예외는 시나리오에만 있다. 두 요구의 본문에 예외를 적고, 앞의 요구를 MODIFIED로 더한다.
+3. **(A4-2)** project-room 세 요구가 새 동작과 맞지 않는데 델타에 없다. 「프로젝트마다 프로젝트 폴더가 하나 있다」(업무 키트를 고르면 작업 공간이 프로젝트 폴더) · 「「포크하기」로 내 작업본…」(F-PF-06) · 「함께하는 사람의 턴은 자기 폴더 권한으로만…」이다. 고르기 창에서 고른 스킬 · 업무 키트는 전용 폴더 + 참조 자리임을 적고, 그 프로젝트의 포크 · 함께하는 사람 규칙을 MODIFIED로 정한다.
 
 ## 사람에게 물을 것
-없음
+1. **지식에서 바꾼 스킬을 새 프로젝트에서 고르면 어떻게 할까?** 사용자의 12-12 원칙 「타입이 바뀐다고 본질이 바뀌면 안 된다」와 12-13 답 「스킬은 읽는 원본」이 이 경우에 서로 다른 답을 낸다.
+   - (가) 스킬처럼 읽는 원본(지금 구현). 결과물은 프로젝트 지식에만 남는다. 12-12 문장에 「새 프로젝트의 고르기는 예외」를 적는다.
+   - (나) 지식일 때처럼 그 항목의 프로젝트 변형에서 일하고 「반영」한다. `readsAsSource`를 처음부터 스킬로 만든 항목만으로 좁힌다.
 
-판정: 고칠 것 1 · 물을 것 0
+판정: 고칠 것 3 · 물을 것 1
 
-<!-- spec-check · 2026-12-13 08:01 · 단계 all · 모델 opus · 116초 · docs=1b2aa9d8063b9dac · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
+<!-- spec-check · 2026-12-13 08:05 · 단계 all · 모델 opus · 171초 · docs=867a2cbbd7979400 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->

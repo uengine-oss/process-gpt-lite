@@ -25,6 +25,7 @@
 
 - [x] 3.1 스펙 델타 · design.md 를 실제에 맞춤 → spec-check
 - [x] 3.2 영상 두 편(데모 · 구현 설명) → record.md 「영상」(1판)
-- [ ] 3.2b 2판(읽는 원본) 영상 다시
+- [x] 3.2b 3판 구현: 업무 키트 하나(바탕) · 지식 · 스킬 여럿(참조 · 짧은 목록) — 완료 기준: PSP-U-07 · PSP-I-02 · 04 · 05 · F-PSP-01~03 · F-TF-05
+- [ ] 3.2c 3판 영상 다시(고르기 창이 바뀜)
 - [x] 3.3 커밋 · `git merge origin/main` · push · PR #287 · review-request(1판)
-- [ ] 3.4 2판: spec-check · merge origin/main · push · review-request
+- [ ] 3.4 3판: spec-check · merge origin/main · push · review-request
