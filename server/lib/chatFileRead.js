@@ -11,6 +11,8 @@
 // the person) — never by fetching a public address, never through a browser task. What comes back is text:
 //   documents (PDF · Office · 한글 · old Office · .txt · .md · .csv — google.js fileKind's readable kinds)
 //                                                   the extracted text, kind document (folders/indexer.js extract — as drive_read · folder_read)
+//   a PDF of pictures (a scan, slides — no text)   its pages drawn and read by the company's model, page by page, on a work pod
+//                                                   (lib/pdfPageJobs.js — 2026-12-12; `pages` picks them, 20 a call; pending: ask again)
 //   pictures (png · jpeg · gif · webp)              what the picture shows, written out by the company's model (llm.js chat — it reads
 //                                                   images, as review.js does): text-only, so it works whatever model the agent runs on
 //   recordings · videos                             not read here: the value to give transcribe_audio (its storage address, read there by key)
@@ -20,8 +22,9 @@
 import fs from 'node:fs'
 import { L } from './lang.js'
 import { callerOf, ownRoomPath } from './chatFolders.js'
+import { picturePdf } from './pdfPages.js'
 
-export const READ_LIMITS = { bytes: 50 * 1024 * 1024, imageBytes: 5 * 1024 * 1024, chars: 20000 }
+export const READ_LIMITS = { bytes: 50 * 1024 * 1024, imageBytes: 5 * 1024 * 1024, chars: 20000, pdfChars: 40000 }
 const cut = (s, n = 80) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
 const fail = (message, code) => Object.assign(new Error(message), { status: 400, code })
 
@@ -49,6 +52,9 @@ const real = {
   kind: async (name, buf) => (await import('./google.js')).fileKind(name, '', buf),
   answer: async (base, got, ext) => (await import('./google.js')).textAnswer(base, got, ext),
   speech: async (buf) => (await import('./fileSniff.js')).speechFormat(buf),
+  // a PDF whose pages are pictures: a job — a work pod draws its pages and the company's model writes them out (lib/pdfPageJobs.js — 2026-12-12,
+  // change agent-ocr-transcribe)
+  pdfPages: async (buf, o) => (await import('./pdfPageJobs.js')).readPdfPagesQueued(buf, o),
   look: async (buf, type, why) => {
     const { chat } = await import('./llm.js')
     const msg = await chat({ messages: [{ role: 'user', content: [{ type: 'text', text: LOOK(why) }, { type: 'image_url', image_url: { url: `data:${type};base64,${buf.toString('base64')}` } }] }],
@@ -58,7 +64,7 @@ const real = {
 }
 
 // the bytes of a found file → what the agent gets (base: name, from, card)
-async function readBytes(base, c, buf, d, why) {
+async function readBytes(base, c, buf, d, why, pages = '', who = '-') {
   const type = imageType(buf)
   if (type) {
     if (buf.length > READ_LIMITS.imageBytes) return { ...base, kind: 'image', size: buf.length, text: '', too_big: true,
@@ -78,7 +84,28 @@ async function readBytes(base, c, buf, d, why) {
       note: L('녹음 · 영상 파일이에요. 말을 글로 옮기려면 transcribe_audio 도구의 file 에 이 file 값을 그대로 주세요.', 'A recording or a video. To turn its speech into text, give this file value to the transcribe_audio tool as it is.') }
   }
   const ext = await d.kind(c.name, buf)
-  if (ext) return d.answer({ ...base, kind: 'document' }, await d.extract(`file.${ext}`, buf).catch(() => ({ text: '', failed: 'parse' })), ext)
+  if (ext) {
+    const got = await d.extract(`file.${ext}`, buf).catch(() => ({ text: '', failed: 'parse' }))
+    // a PDF with (almost) no text — a scan, slides: its pages read as pictures, page by page (pages: which, at most 20 a call)
+    // (no page read — the model did not answer, or the pages could not be drawn: the old answer, no text, and where the agent can look itself)
+    let unread = ''
+    if (ext === 'pdf' && !got.failed && !got.encrypted && picturePdf(got.text, got.pages)) {
+      try {
+        const r = await d.pdfPages(buf, { total: got.pages || 1, pages, why, who })
+        if (r.read_pages?.length) return { ...base, kind: 'document', pages: got.pages || 1, ...r, text: String(r.text || '').slice(0, READ_LIMITS.pdfChars) }
+        // (still in line or under way on a work pod: say so — the same call a little later gets the kept result)
+        if (r.pending) return { ...base, kind: 'document', pages: got.pages || 1, text: '', pending: true, job: r.job, note: r.note }
+        unread = r.note || ''
+      } catch (e) {
+        if (e.expose) throw e
+        console.warn('[chat-file] pdf pages', cut(e.message, 120))
+        // (no jobs table yet, or no page reader: the agent still learns where it can look itself)
+        unread = (await import('./pdfPageJobs.js')).unreadNote('unavailable')
+      }
+    }
+    const answer = await d.answer({ ...base, kind: 'document' }, got, ext)
+    return unread && answer.no_text ? { ...answer, note: `${answer.note} ${unread}` } : answer
+  }
   if (!buf.subarray(0, 8000).includes(0)) {
     const s = buf.toString('utf8')
     return { ...base, kind: 'text', text: s.slice(0, READ_LIMITS.chars), ...(s.length > READ_LIMITS.chars ? { truncated: true, chars: s.length } : {}) }
@@ -118,7 +145,7 @@ export async function readChatFile(user, args = {}, ctx = {}, deps = {}) {
     }
     const st = await fs.promises.stat(copy.file)
     if (st.size > READ_LIMITS.bytes) return { ...base, size: st.size, text: '', too_big: true, note: L(`파일이 너무 커서 읽지 않았어요(최대 ${READ_LIMITS.bytes / 1024 / 1024}MB).`, `The file is too large to read (the limit is ${READ_LIMITS.bytes / 1024 / 1024} MB).`) }
-    const out = await readBytes(base, c, await fs.promises.readFile(copy.file), d, args.why)
+    const out = await readBytes(base, c, await fs.promises.readFile(copy.file), d, args.why, args.pages, String(user.id))
     console.log(`[chat-file] read user=${String(user.id).slice(0, 8)} from=${c.from} kind=${out.kind || '-'} chars=${String(out.text || '').length}`)
     return out
   } finally { await copy?.done?.() }

@@ -41,7 +41,9 @@ async function load() {
     const list = installed.map((s) => ({ ...s, folder: byName.get(s.name)?.folder || null, needs: byName.get(s.name)?.needs || [], visibility: 'tenant' }))
     for (const m of mine) {
       if (list.some((s) => s.name === m.name)) continue
-      list.push({ name: m.name, description: m.folder?.description || '', missions: [], folder: m.folder, needs: m.needs || [], visibility: m.visibility, mine: m.mine })
+      // (an item I am a member of whose type became a skill comes too — its audience: 「구성원 공개」 · 「비공개 — 작성자만 실행」 —
+      // openspec/changes/knowledge-types 결정 14)
+      list.push({ name: m.name, description: m.folder?.description || '', missions: [], folder: m.folder, needs: m.needs || [], visibility: m.visibility, audience: m.audience || m.visibility, mine: m.mine, member: !!m.member })
     }
     items.value = list
   }
@@ -94,7 +96,7 @@ async function remove() {
     <div class="list glass">
       <button v-for="s in items" :key="s.name" class="li" data-test="skill-item" :data-skill="s.name" @click="openItem(s)">
         <div class="main">
-          <b><span data-no-i18n>{{ s.name }}</span><span v-if="s.visibility === 'private'" class="tag" data-test="skill-item-private">내 스킬 · 비공개</span><span v-if="s.missions?.length" class="tag">예약 {{ s.missions.length }}</span><span v-if="s.needs?.length" class="tag need" data-test="skill-item-needs" :title="s.needs.map((n) => n.name).join(', ')">필요한 스킬 {{ s.needs.length }}개 없음</span></b>
+          <b><span data-no-i18n>{{ s.name }}</span><span v-if="s.audience === 'members'" class="tag" data-test="skill-item-members">구성원 공개</span><span v-else-if="s.visibility === 'private' && !s.mine && s.member" class="tag" data-test="skill-item-private">비공개 — 작성자만 실행</span><span v-else-if="s.visibility === 'private'" class="tag" data-test="skill-item-private">내 스킬 · 비공개</span><span v-if="s.missions?.length" class="tag">예약 {{ s.missions.length }}</span><span v-if="s.needs?.length" class="tag need" data-test="skill-item-needs" :title="s.needs.map((n) => n.name).join(', ')">필요한 스킬 {{ s.needs.length }}개 없음</span></b>
           <small data-no-i18n>{{ s.description }}</small>
         </div>
         <Icon name="chevron" :size="16" />

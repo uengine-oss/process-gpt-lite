@@ -13,12 +13,20 @@
 // it is then that skill alone (no plain folder beside it), one dropped into a folder goes up and is registered from there; others below it are
 // asked about after they went up (server lib/folders/skillOffer.js), unless checked here. skill: the sheet of 설정 › 스킬 › ＋ 스킬 추가 —
 // a folder or a ZIP of this computer as skills only. Which other skills one calls is the model's reading (SkillDeps.vue).
+// 유형 (openspec/changes/knowledge-types — 스펙 knowledge-types 「끌어다 놓아 새 지식으로 올리면 미리 보기에 유형이 보이고, 사람이 바꿀 수
+// 있다」): a new item (mode 'new') is judged by its files' structure (src/knowledgeType.js — the server's rules, the server's answer) and the
+// person keeps or changes it — 지식 (it goes up as before; its sub-folders' skills are asked about after, unless checked), 스킬 (only with a
+// SKILL.md at the top: that skill alone, no knowledge beside it — its front matter must do, or 「스킬로 등록」 stays off and says why) or
+// 업무 키트 (it goes up as a work kit from the start; the skills in it stay unchecked and are never asked about — used where its work starts).
+// Into an existing item nothing is judged (its files are added).
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from '../Icon.vue'
 import FIcon from './FIcon.vue'
 import SkillDeps from '../SkillDeps.vue'
+import TypePick from './TypePick.vue'
 import { folders as F } from '../../foldersApi.js'
+import { typeOf } from '../../knowledgeType.js'
 import { planOf, leftCount, shapesIn, sendPlan } from '../../folderDrop.js'
 import { GROUP, reasonText, fmtBytes } from '../../desktopFolders.js'
 import { skillsIn, filesOf, problemText } from '../../skillFind.js'
@@ -93,8 +101,22 @@ const overLines = computed(() => over.value.map((o) => (o.kind === 'files'
   ? `파일이 ${o.value.toLocaleString()}개${o.more ? '가 넘어요' : '예요'} — 한 번에 ${o.max.toLocaleString()}개까지 올릴 수 있어요`
   : `한 번에 올릴 수 있는 크기(${fmtBytes(o.max)})를 넘어요 — ${fmtBytes(o.value)}`)))
 const dest = computed(() => (isNew.value ? '' : `‘${props.folder?.name || ''}’ main 에 ${base.value ? `${base.value}/ ` : ''}그대로 올라가요 · 올린 사람과 시각이 이력에 남아요`))
-const canGo = computed(() => !busy.value && !checking.value && !(shareSkill.value && pick.value.size && !companyOk.value) && (props.skill || skillOnly.value ? !!pick.value.size && !over.value.length
-  : way.value === 'pc' || (plan.value.files > 0 && !over.value.length && (!isNew.value || fname.value.trim()))))
+const canGo = computed(() => !busy.value && !checking.value && !(shareSkill.value && pick.value.size && !companyOk.value) && (props.skill ? !!pick.value.size && !over.value.length
+  // (a new item as a skill: its own top checked and able to go — a SKILL.md whose front matter does not do keeps it off)
+  : skillOnly.value ? !!topSkill.value && pick.value.has(topSkill.value.dir) && canSkill(topSkill.value) && !over.value.length
+    : way.value === 'pc' || (plan.value.files > 0 && !over.value.length && (!isNew.value || fname.value.trim()))))
+
+// ---------- 유형 (a new item only) ----------
+const typing = computed(() => isNew.value && !props.skill)
+const typeRules = ref(null)          // upload-rules' types (server lib/folders/knowledge-types.json)
+onMounted(async () => { typeRules.value = await F.typeRules() })
+const judged = computed(() => typeOf(plan.value.up.map((u) => u.path), typeRules.value))
+const kind = ref('knowledge')        // the person's choice — the judged type until they pick one
+let kindPicked = false
+watch(() => [judged.value.type, !!judged.value.skillMd], () => {
+  if (!kindPicked || (kind.value === 'skill' && !judged.value.skillMd)) kind.value = judged.value.type
+}, { immediate: true })
+function pickKind(k) { kindPicked = true; kind.value = k }
 
 // ---------- 스킬 ----------
 const found = ref([])               // the skills in what goes up (skillFind.js skillsIn) — dir in the folder's terms
@@ -110,8 +132,13 @@ const known = ref(new Set())        // the skills this person can see already (a
 // the dropped folder's own top (its SKILL.md is 「맨 위」): '' when its contents are what goes up (a new folder · the skill sheet)
 const topDir = computed(() => (isNew.value || props.skill ? '' : base.value))
 const topSkill = computed(() => found.value.find((s) => s.dir === topDir.value) || null)
-// a new folder whose own top is checked: that skill alone — no plain folder is made beside it
-const skillOnly = computed(() => !props.skill && isNew.value && !!topSkill.value && pick.value.has(topSkill.value.dir))
+// a new item of the type 스킬: its own top alone — no knowledge is made beside it
+const skillOnly = computed(() => typing.value && kind.value === 'skill')
+// (the top's front matter does not do — not a name only another can fix: 「스킬로 등록」 stays off, and it can go up as 지식 · 업무 키트)
+const topBlocked = computed(() => skillOnly.value && !!topSkill.value?.problem && topSkill.value.problem !== 'bad_name')
+// the skills listed: a new item that is not a skill lists the ones under its top only (its own top is the type's — never a copy)
+const shownSkills = computed(() => (typing.value && kind.value !== 'skill' ? found.value.filter((s) => s.dir !== topDir.value) : found.value))
+const topOk = (s) => !!s && !s.problem && !known.value.has(s.name)
 const canSkill = (s) => !results.value[s.dir]?.ok && (!s.problem || (s.problem === 'bad_name' && String(skillNames.value[s.dir] || '').trim()))
 const skillName = (s) => String(skillNames.value[s.dir] ?? s.name ?? '').trim()
 const isTaken = (s) => known.value.has(skillName(s)) || results.value[s.dir]?.code === 'name_taken'
@@ -122,11 +149,20 @@ watch(() => plan.value.up, async (up) => {
   if (firstLook) {
     firstLook = false
     known.value = new Set((await F.skills().catch(() => [])).map((x) => x.name))
-    // (the skill sheet: every one that can go as it is · a dropped folder: its own top only — the rest are asked about after they went up)
-    pick.value = new Set(list.filter((s) => !s.problem && !known.value.has(s.name) && (props.skill || s.dir === topDir.value)).map((s) => s.dir))
+    // (the skill sheet: every one that can go as it is · dropped into an item: its own top only — the rest are asked about after they went
+    // up · a new item: its top when its type is 스킬, else none — a kit's skills stay unchecked, a knowledge's are asked about after)
+    pick.value = new Set(list.filter((s) => !s.problem && !known.value.has(s.name) && (props.skill || (s.dir === topDir.value && (!typing.value || kind.value === 'skill')))).map((s) => s.dir))
   } else pick.value = new Set([...pick.value].filter((d) => list.some((s) => s.dir === d)))
 }, { immediate: true })
 function togglePick(s, on) { const x = new Set(pick.value); on ? x.add(s.dir) : x.delete(s.dir); pick.value = x }
+// the type changed: 스킬 checks its top · 지식 leaves its top out (it becomes the knowledge's own — offered as a type change later) · 업무
+// 키트 starts with none checked
+watch(kind, (k, was) => {
+  if (k === was || firstLook) return
+  const top = topSkill.value
+  if (k === 'kit') pick.value = new Set()
+  else if (k === 'skill') { if (topOk(top)) pick.value = new Set([...pick.value, top.dir]) } else if (top) pick.value = new Set([...pick.value].filter((d) => d !== top.dir))
+})
 const pickedNames = computed(() => new Set(found.value.filter((s) => pick.value.has(s.dir)).map((s) => skillName(s))))
 function pickByName(name, on) { const s = found.value.find((x) => skillName(x) === name); if (s) togglePick(s, on) }
 // the calls of each checked skill, read once (one beside it is checked to go along)
@@ -143,7 +179,7 @@ watch(pick, async (set) => {
   }
 }, { deep: true })
 const missingOf = (dir) => (deps.value[dir]?.calls || []).filter((c) => c.state === 'missing').map((c) => ({ name: c.name, why: c.why }))
-const otherSkills = computed(() => found.value.filter((s) => !pick.value.has(s.dir)).length)
+const otherSkills = computed(() => shownSkills.value.filter((s) => !pick.value.has(s.dir)).length)
 // 「채팅으로 만들기」 (no SKILL.md here)
 function toChat() { emit('close'); router.push('/chat').then(() => { app.prefill = '스킬 만들어줘 — 하는 일: ' }) }
 // the checked skills straight to the server (the skill sheet · a new folder that is the skill itself): one request each
@@ -217,7 +253,8 @@ async function go() {
   let made = null
   progress.value = { done: 0, total: plan.value.files }
   try {
-    if (isNew.value) { made = await F.create({ name: fname.value.trim(), description: description.value.trim() }); slug = made.slug }
+    // (its type as kept or chosen: a work kit is made one from the start — server folders/knowledgeType.js settingsFor)
+    if (isNew.value) { made = await F.create({ name: fname.value.trim(), description: description.value.trim(), ...(typing.value ? { type: kind.value === 'kit' ? 'kit' : 'knowledge' } : {}) }); slug = made.slug }
     // (the ones checked here are registered right after they go up: not asked about)
     if (pick.value.size) await F.skillOfferExpect(slug, [...pick.value]).catch(() => {})
     const label = isNew.value ? made.name : base.value || `${plan.value.files}개`
@@ -259,16 +296,25 @@ function close() { if (busy.value) return stop(); emit('close') }
         </div>
         <p v-if="dest && !skill" class="fine dest" data-test="drop-dest">{{ dest }}</p>
 
+        <!-- 유형: what it is by its structure, and the person's choice -->
+        <template v-if="typing">
+          <div class="sec">유형</div>
+          <TypePick :model-value="kind" :judged="judged" :skill-name="topSkill?.name || base || fname" :files="plan.files" :disabled="!!busy" @update:model-value="pickKind" />
+          <p v-if="topBlocked" class="fine warnc" data-test="drop-skill-fix">SKILL.md 를 고친 뒤 다시 놓거나, 지식으로 올릴 수 있어요</p>
+        </template>
+
         <!-- 스킬: the SKILL.md files in what goes up -->
-        <template v-if="skill || found.length">
-          <div class="sec">스킬 <span v-if="found.length" class="cnt">{{ found.length }}</span></div>
+        <template v-if="skill || shownSkills.length">
+          <div v-if="typing && kind === 'kit'" class="sec" data-test="drop-kit-skills">키트 안의 스킬 {{ shownSkills.length }}개 — 이 키트로 일할 때 쓰여요</div>
+          <div v-else class="sec">스킬 <span v-if="shownSkills.length" class="cnt">{{ shownSkills.length }}</span></div>
           <div v-if="skill && !found.length" class="noskill" data-test="drop-skill-none" role="status">
             <p><b>SKILL.md 가 있어야 스킬이 돼요</b> — 이 폴더에는 SKILL.md 가 없어요. 스킬 폴더의 맨 위(또는 하위 폴더마다)에 front matter(name · description)가 있는 SKILL.md 를 두세요.</p>
             <button type="button" class="tb press" data-test="drop-skill-chat" @click="toChat">채팅으로 만들기</button>
           </div>
           <p v-else-if="!skill && skillOnly" class="fine" data-test="drop-skill-note">이 폴더 자체가 스킬이에요 — 「스킬로 등록」하면 스킬만 만들고, 지식은 따로 만들지 않아요</p>
-          <p v-else-if="!skill" class="fine" data-test="drop-skill-note">이 폴더에 스킬 {{ found.length }}개가 있어요 — 체크한 스킬은 올린 뒤 바로 등록해요{{ otherSkills ? ` · 체크하지 않은 ${otherSkills}개는 올린 뒤 등록할지 물어볼게요` : '' }}</p>
-          <div v-for="s in found" :key="s.dir" class="skl" data-test="drop-skill" :data-dir="s.dir" :data-name="s.name">
+          <p v-else-if="typing && kind === 'kit'" class="fine" data-test="drop-skill-note">체크한 스킬만 키트와 따로 스킬로 등록해요 — 올린 뒤에도 등록할지 묻지 않아요</p>
+          <p v-else-if="!skill" class="fine" data-test="drop-skill-note">이 폴더에 스킬 {{ shownSkills.length }}개가 있어요 — 체크한 스킬은 올린 뒤 바로 등록해요{{ otherSkills ? ` · 체크하지 않은 ${otherSkills}개는 올린 뒤 등록할지 물어볼게요` : '' }}</p>
+          <div v-for="s in shownSkills" :key="s.dir" class="skl" data-test="drop-skill" :data-dir="s.dir" :data-name="s.name">
             <label class="skt">
               <input type="checkbox" :checked="pick.has(s.dir)" :disabled="!!busy || !!results[s.dir]?.ok || (!!s.problem && s.problem !== 'bad_name')" data-test="drop-skill-check" @change="togglePick(s, $event.target.checked)" />
               <span class="skn"><b data-no-i18n>{{ skillName(s) || s.dir || '—' }}</b><small>스킬로 등록 · <span data-no-i18n>{{ s.dir ? `${s.dir}/` : '맨 위' }}</span> · 파일 {{ s.files }}개 · {{ fmtBytes(s.bytes) }}</small></span>
@@ -288,11 +334,11 @@ function close() { if (busy.value) return stop(); emit('close') }
             <button v-if="results[s.dir]?.ok && results[s.dir].out.replaced" type="button" class="link" data-test="drop-skill-variation" @click="emit('close'); router.push(`/folders/${results[s.dir].out.slug}/v/${results[s.dir].out.variation}`)">변형에서 보고 반영하기 →</button>
             <SkillDeps v-if="pick.has(s.dir) && !results[s.dir]?.ok" :deps="deps[s.dir] || null" :checked="pickedNames" @check="pickByName" @away="emit('close')" />
           </div>
-          <label v-if="found.length && pick.size" class="way share" :class="{ on: shareSkill }" data-test="drop-skill-share">
+          <label v-if="shownSkills.length && pick.size" class="way share" :class="{ on: shareSkill }" data-test="drop-skill-share">
             <input v-model="shareSkill" type="checkbox" :disabled="!!busy" />
             <span><b>회사에 공유</b><small>체크하지 않으면 「내 스킬」(나와 내 에이전트만)로 등록해요. 체크하면 회사 모든 사람의 에이전트가 써요 — 변경 사항은 작성자와 담당자만 반영해요.</small></span>
           </label>
-          <label v-if="found.length && pick.size && shareSkill" class="again" data-test="drop-skill-company-ok" :data-runs="runsPicked ? 'yes' : 'no'"><input v-model="companyOk" type="checkbox" :disabled="!!busy" /> {{ runsPicked ? '실행 설정이 회사 사람들의 PC에 적용된다는 점을 이해하고 등록해요' : '회사 사람들의 에이전트가 이 스킬을 사용하게 된다는 점을 확인했어요' }}</label>
+          <label v-if="shownSkills.length && pick.size && shareSkill" class="again" data-test="drop-skill-company-ok" :data-runs="runsPicked ? 'yes' : 'no'"><input v-model="companyOk" type="checkbox" :disabled="!!busy" /> {{ runsPicked ? '실행 설정이 회사 사람들의 PC에 적용된다는 점을 이해하고 등록해요' : '회사 사람들의 에이전트가 이 스킬을 사용하게 된다는 점을 확인했어요' }}</label>
         </template>
 
         <div class="sec">올릴 것</div>

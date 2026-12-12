@@ -4,11 +4,16 @@
 // to check (shaped like a key — the reason only, never the value), the agent assets found — then a name. 「올리기」 makes a Lite folder
 // and hands it to the app (pglDesktop.folders.bind), which asks once more in a system dialog and uploads; when that does not happen the
 // folder just made goes away again. The page never sees a path of this computer — only the folder's name (label) and paths inside it.
+// 유형 (openspec/changes/knowledge-types — 스펙 knowledge-types 「파일이 나중에 들어오는 등록은…」): what the app's preview shows (its agent
+// assets and top entries) is judged as the server will judge the first content (src/knowledgeType.js) and the person keeps or changes it —
+// sent as the item's type: a work kit from the start, or a skill · knowledge decided when the files are in (server applyFirst).
 import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from '../Icon.vue'
 import FIcon from './FIcon.vue'
+import TypePick from './TypePick.vue'
 import { folders as F } from '../../foldersApi.js'
+import { typeOf } from '../../knowledgeType.js'
 import { bridge, GROUP, INCLUDABLE, reasonText, WARNING, whyText, fmtBytes, PLATFORM, KIND } from '../../desktopFolders.js'
 
 const props = defineProps({ pick: { type: Object, required: true } }) // {pickId, label, preview}
@@ -47,6 +52,16 @@ const kitByPlatform = computed(() => {
   return [...m.entries()].map(([p, c]) => ({ platform: p, label: PLATFORM[p] || p, line: Object.keys(KIND).filter((t) => c[t]).map((t) => `${KIND[t]} ${c[t]}`).join(' · ') }))
 })
 const warnings = computed(() => (preview.value?.warnings || []).map((w) => WARNING[w]).filter(Boolean))
+// ---- 유형 ----
+const typeRules = ref(null)
+F.typeRules().then((t) => { typeRules.value = t })
+// (the paths the preview has: each agent asset's, and the top entries — a folder's ends in '/', a file at the top is its name)
+const judged = computed(() => typeOf([...(preview.value?.kit || []).map((k) => k.path), ...(preview.value?.top || []).map((t) => t.path)], typeRules.value))
+const kitSkills = computed(() => (preview.value?.kit || []).filter((k) => k.type === 'skill').length)
+const kind = ref('knowledge')
+let kindPicked = false
+watch(() => [judged.value.type, !!judged.value.skillMd], () => { if (!kindPicked || (kind.value === 'skill' && !judged.value.skillMd)) kind.value = judged.value.type }, { immediate: true })
+function pickKind(k) { kindPicked = true; kind.value = k }
 const tooBig = computed(() => (preview.value?.warnings || []).includes('too_big'))
 const canUpload = computed(() => !busy.value && name.value.trim() && (preview.value?.files || 0) > 0 && !tooBig.value)
 
@@ -69,7 +84,7 @@ async function upload() {
   busy.value = 'upload'
   let made = null
   try {
-    made = await F.create({ name: name.value.trim(), description: description.value.trim(), champion: true })
+    made = await F.create({ name: name.value.trim(), description: description.value.trim(), champion: true, type: kind.value })
     const r = await bridge().bind({ pickId: props.pick.pickId, folderId: made.id, folderName: made.name, include: sendInclude.value, exclude: sendExclude.value })
     // (pending: it went up, and the server's answer comes a little later — the folder screen shows it)
     if (r?.ok) { emit('done', made); router.push(`/folders/${made.slug}`); return }
@@ -143,6 +158,9 @@ async function upload() {
           </div>
           <p class="fine">폴더 안의 스킬 · 명령 · 지침은 그대로 함께 올라가고, 지식 화면의 「에이전트 자산」에 보여요.</p>
         </template>
+
+        <div class="sec">유형</div>
+        <TypePick :model-value="kind" :judged="judged" :skill-name="pick.label" :files="preview.files || 0" :inner="kitSkills" :disabled="!!busy" @update:model-value="pickKind" />
 
         <div class="sec">이름</div>
         <input v-model="name" class="fld" maxlength="80" data-test="source-name" placeholder="예: 영업 제안 키트" />

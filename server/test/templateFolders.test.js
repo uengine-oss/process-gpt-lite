@@ -111,7 +111,7 @@ test('TF-U-04 템플릿 지정: 소유자의 설정 · TEMPLATE.md 의 설명과
   assert.equal(info.description, '제안서를 쓸 때 시작하는 템플릿')
   assert.equal(info.outputs, '산출물')
   assert.equal(info.file, true)
-  await assert.rejects(TPL.startProject(ks, intro, { title: 'x' }), /템플릿으로 지정된 지식/)
+  await assert.rejects(TPL.startProject(ks, intro, { title: 'x' }), /업무 키트에서만 이 키트로 일을 시작할 수 있어요/)
 })
 
 test('TF-U-05 템플릿으로 시작: 프로젝트 + 전용 작업 공간(지금 main 에서) — 폴더 목록 · 변형 목록 · 다른 사람에게 없음', { skip: !db }, async () => {
@@ -157,7 +157,7 @@ test('TF-U-06 프로젝트 턴: 에이전트에게 작업 공간 · 결과물 �
   workK = await TF.prepareProjectWork({ user: ks, thread: threadK })
   rooms.push(workK.conv)
   assert.equal(workK.v.id, wsK.id)
-  assert.match(workK.note, /템플릿 '제안서 템플릿' 에서 시작했어요/)
+  assert.match(workK.note, /업무 키트 '제안서 템플릿' 에서 시작했어요/)
   assert.match(workK.note, /'산출물\/' 아래에 새 파일로/)
   assert.match(workK.note, /원본에 반영 요청/)
   assert.match(workK.note, /참조 자리/, '참조 자리를 알림(폴더 도구로 읽음)')
@@ -210,7 +210,7 @@ test('TF-U-08 원본에 반영 요청: 템플릿에서 온 파일만 고를 수 
   assert.ok(!(await G.lsTree(tpl.repo_path, reqV.branch)).some((f) => f.path.startsWith('산출물/')), '결과물은 따라가지 않음')
   assert.equal((await S.variationFor(tpl, reqV.id, ha)).id, reqV.id, '템플릿 주인이 열 수 있음')
   const [n] = await q(`select title, url from notifications where tenant_id=$1 and user_id=$2 and type='folder_request'`, [TENANT, ha.id])
-  assert.match(n.title, /김서연님이 템플릿 「제안서 템플릿」에 반영을 요청했어요/)
+  assert.match(n.title, /김서연님이 업무 키트 「제안서 템플릿」에 반영을 요청했어요/)
   assert.equal(n.url, `/folders/${tpl.slug}/v/${reqV.id}`)
   assert.equal((await S.variationById(ws.id)).source.requests.length, 1)
   assert.equal((await TF.folderPayload(threadK.id)).template.requests, 1)

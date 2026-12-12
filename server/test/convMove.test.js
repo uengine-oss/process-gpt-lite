@@ -86,7 +86,7 @@ test('TM-U-03 옮기기 전 알림 · 구성원 줄 · 옮긴 뒤 줄', () => {
   assert.equal(W.followedNotice('규정 검토 회의'), '이 대화는 프로젝트 「규정 검토 회의」로 옮겼어요')
   assert.equal(W.followedNotice('사내 교육 과정'), '이 대화는 프로젝트 「사내 교육 과정」으로 옮겼어요')
   assert.equal(W.projectLine({ folder: { name: '영업 자료' } }), '지식 「영업 자료」')
-  assert.equal(W.projectLine({ folder: { name: '교육 과정 템플릿', workspace: true } }), '템플릿 「교육 과정 템플릿」의 전용 작업 공간')
+  assert.equal(W.projectLine({ folder: { name: '교육 과정 템플릿', workspace: true } }), '업무 키트 「교육 과정 템플릿」의 전용 작업 공간')
   assert.equal(W.projectLine({ folder: null }), '')
 })
 

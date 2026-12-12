@@ -171,7 +171,7 @@ export async function folderFor(user, thread) {
       const workspace = TPL.isWorkspace(cur) ? TPL.mayView(cur, user) : !cur && TPL.isTemplate(folder)
       const role = await S.roleOf(folder, user)
       if (workspace) {
-        if (!role || S.RANK[role] < S.RANK.runner) throw err(403, L(`이 프로젝트의 템플릿 ${eulReul(`「${folder.name}」`)} 쓸 수 있는 사람(실행 이상)만 내 PC 에이전트로 보낼 수 있어요.`, `Only someone who may use this project's template "${folder.name}" (runner or above) can send to an agent on their PC.`))
+        if (!role || S.RANK[role] < S.RANK.runner) throw err(403, L(`이 프로젝트의 업무 키트 ${eulReul(`「${folder.name}」`)} 쓸 수 있는 사람(실행 이상)만 내 PC 에이전트로 보낼 수 있어요.`, `Only someone who may use this project's work kit "${folder.name}" (runner or above) can send to an agent on their PC.`))
       } else if (!role || S.RANK[role] < S.RANK.editor) throw err(403, L(`이 프로젝트의 지식 「${folder.name}」를 고칠 수 있는 사람(편집자 이상)만 내 PC 에이전트로 보낼 수 있어요.`, `Only someone who may edit this project's knowledge "${folder.name}" (editor or above) can send to an agent on their PC.`))
       const { v } = await TF.ensureProjectVariation(user, thread, link)
       const tpl = TPL.isWorkspace(v) ? { name: v.source.template.name || folder.name, outputs: TPL.outputsOf(v.source.template.outputs) } : null
@@ -276,8 +276,8 @@ async function promptFor({ person, folder, mode, recap, message, template = null
   try { tpl = await (await import('../ontology/discovery.js')).prompt('local-chat') } catch { /* the bundled skill has it */ }
   const fill = (s, v) => String(s || '').replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
   const where = template
-    ? L(` — 템플릿 「${template.name}」에서 시작한 이 프로젝트 전용 작업 공간이에요(여기서 바꾼 것은 이 프로젝트에만 남고 템플릿 원본은 바뀌지 않아요). 결과물은 '${template.outputs}/' 아래에 새 파일로 두고, 템플릿의 안내(TEMPLATE.md) · 양식 · 스킬(.claude/skills)을 따라 일하세요. 템플릿 파일 자체(양식 · 스킬)를 고쳐야 하면 작업 공간의 그 파일을 고치고, ${person.name || '사용자'} 님이 프로젝트 위의 「원본에 반영 요청」으로 그 파일만 보낼 수 있다고 알려 주세요`,
-      ` — this project's own workspace, started from the template "${template.name}" (what changes here stays in this project; the template's original does not change). Put outputs as new files under '${template.outputs}/' and follow the template's notes (TEMPLATE.md), forms and skills (.claude/skills). If a template file itself (a form, a skill) needs fixing, fix it in the workspace and tell ${person.name || 'the user'} they can send just that file with 「원본에 반영 요청」 above the project`)
+    ? L(` — 업무 키트 「${template.name}」에서 시작한 이 프로젝트 전용 작업 공간이에요(여기서 바꾼 것은 이 프로젝트에만 남고 업무 키트 원본은 바뀌지 않아요). 결과물은 '${template.outputs}/' 아래에 새 파일로 두고, 업무 키트의 안내(TEMPLATE.md) · 양식 · 스킬(.claude/skills)을 따라 일하세요. 키트 파일 자체(양식 · 스킬)를 고쳐야 하면 작업 공간의 그 파일을 고치고, ${person.name || '사용자'} 님이 프로젝트 위의 「원본에 반영 요청」으로 그 파일만 보낼 수 있다고 알려 주세요`,
+      ` — this project's own workspace, started from the work kit "${template.name}" (what changes here stays in this project; the work kit's original does not change). Put outputs as new files under '${template.outputs}/' and follow the work kit's notes (TEMPLATE.md), forms and skills (.claude/skills). If a kit file itself (a form, a skill) needs fixing, fix it in the workspace and tell ${person.name || 'the user'} they can send just that file with 「원본에 반영 요청」 above the project`)
     : mode === 'project' ? L(' — 이 프로젝트의 변형이에요(원본은 사람이 「반영」으로 바꿔요)', " — this project's variation (a person merges it into the original)") : ''
   const roomPart = room ? `${room}\n\n` : ''
   const base = tpl || '{recap}{room}[{person} 님의 메시지]\n{message}'
@@ -403,7 +403,7 @@ async function sendRun({ user, thread, agent, conversation = null, msg = null, w
 // who may not edit the folder (the desktop's runSettings.js — the same list)
 export const RUN_SETTINGS = ['.claude/settings.json', '.claude/settings.local.json', '.mcp.json', '.codex/config.toml']
 // a desktop too old to leave them off (no leaveOffSettings in its caps) does not get such a run
-export const OUTDATED = () => L('이 PC 앱은 템플릿의 실행 설정을 끄고 실행할 수 없어요 — PC 앱을 새 버전으로 올려 주세요.', "This desktop app can't leave a template's run settings off — please update the desktop app.")
+export const OUTDATED = () => L('이 PC 앱은 업무 키트의 실행 설정을 끄고 실행할 수 없어요 — PC 앱을 새 버전으로 올려 주세요.', "This desktop app can't leave a work kit's run settings off — please update the desktop app.")
 // said once in the chat (the first run that left them off)
 // a path's names as a file system that ignores case (macOS, Windows) takes them — `.Claude/Agents/x.md` is where the CLI finds
 // .claude/agents: case folded, the dots and spaces Windows drops from a name's end dropped (the desktop's runSettings.js fold)
@@ -448,8 +448,8 @@ async function settingsNote(job, folder, { files, front }) {
     })
   })
 }
-const SETTINGS_OFF_KO = '이번 실행에서는 템플릿 「{folder}」의 실행 설정({what})을 켜지 않았어요. 실행 설정은 템플릿을 고칠 수 있는 사람(편집자 이상)의 PC에서만 켜져요. 스킬의 내용과 CLAUDE.md는 그대로 사용하지만, 도구를 쓸 때 PC가 허용 여부를 물어볼 수 있어요.'
-const SETTINGS_OFF_EN = 'This run left the run settings of the template "{folder}" ({what}) off. Run settings turn on only on the PCs of people who can edit the template (editors and above). The skills\' content and CLAUDE.md are used as usual, but your PC may ask before a tool is used.'
+const SETTINGS_OFF_KO = '이번 실행에서는 업무 키트 「{folder}」의 실행 설정({what})을 켜지 않았어요. 실행 설정은 업무 키트를 고칠 수 있는 사람(편집자 이상)의 PC에서만 켜져요. 스킬의 내용과 CLAUDE.md는 그대로 사용하지만, 도구를 쓸 때 PC가 허용 여부를 물어볼 수 있어요.'
+const SETTINGS_OFF_EN = 'This run left the run settings of the work kit "{folder}" ({what}) off. Run settings turn on only on the PCs of people who can edit the work kit (editors and above). The skills\' content and CLAUDE.md are used as usual, but your PC may ask before a tool is used.'
 // A run not started yet, with the room's part brought up to date: its hand-over and — a run that resumes a session — its message get the plan
 // and rule as they are now (in place of the ones it was made with); its chat keeps what it was given (roomSig · roomText). The message of a
 // run not started was never taken, so changing it does not part it from what the desktop took. → the job as it is now

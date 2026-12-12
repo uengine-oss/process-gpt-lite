@@ -14,7 +14,7 @@
 //     GET  /api/pc-proposals/:id                     what the card shows, with a confirmation bound to it
 //     POST /api/pc-proposals/:id/register            {scope: mine | company, confirm, companyOk, name} — 「등록」 (a skill; 「회사 스킬」 needs
 //                                                     companyOk — the card's second check — always)
-//     POST /api/pc-proposals/:id/upload              {confirm, name} — 「올리기」 (a folder: the PC uploads it)
+//     POST /api/pc-proposals/:id/upload              {confirm, name, type} — 「올리기」 (a folder: the PC uploads it)
 //     POST /api/pc-proposals/:id/drop                「그만두기」
 import express from 'express'
 import * as P from '../lib/localAgents/pcTools.js'
@@ -96,7 +96,9 @@ export function pcProposalRoutes(auth) {
   r.post('/pc-proposals/:id/register', auth, h((req) => P.register(user(req), req.params.id, {
     scope: req.body?.scope === 'company' ? 'company' : 'mine', confirm: req.body?.confirm, companyOk: req.body?.companyOk === true,
     name: typeof req.body?.name === 'string' ? req.body.name : null, jwt: req.session?.access_token || null })))
-  r.post('/pc-proposals/:id/upload', auth, h((req) => P.upload(user(req), req.params.id, { confirm: req.body?.confirm, name: typeof req.body?.name === 'string' ? req.body.name : null })))
+  // (type: the item's type as the card's preview showed it or the person chose — openspec/changes/knowledge-types)
+  r.post('/pc-proposals/:id/upload', auth, h((req) => P.upload(user(req), req.params.id, { confirm: req.body?.confirm, name: typeof req.body?.name === 'string' ? req.body.name : null,
+    type: typeof req.body?.type === 'string' ? req.body.type : null })))
   r.post('/pc-proposals/:id/drop', auth, h((req) => P.drop(user(req), req.params.id)))
   return r
 }

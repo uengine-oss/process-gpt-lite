@@ -46,9 +46,11 @@ async function load() {
       if (e.status === 404 || e.status === 403) throw Object.assign(new Error('이 지식을 열 수 없어요 — 휴지통에 있거나 권한이 없어요.'), { gone: true })
       throw e
     })
-    view.value = v
+    // (the item's own top is never copied into a second item — its type changes instead (openspec/changes/knowledge-types 결정 7): only one
+    // registered so before that change is still listed, with its copy)
+    view.value = { ...v, skills: (v.skills || []).filter((s) => s.dir !== '' || s.registered) }
     // (the ones that can go as they are, checked at first — a name already taken waits for the person's choice)
-    checked.value = new Set(v.skills.filter((s) => can(s) && !s.taken && s.name).map((s) => s.dir))
+    checked.value = new Set(view.value.skills.filter((s) => can(s) && !s.taken && s.name).map((s) => s.dir))
   } catch (e) { err.value = e.message }
 }
 onMounted(load)
@@ -106,7 +108,8 @@ defineExpose({ load })
     <p v-if="err" class="bad" role="alert">{{ err }}</p>
     <p v-else-if="!view" class="fine">살피는 중…</p>
     <template v-else>
-      <p v-if="!view.skills.length" class="fine" data-test="skill-offer-none">이 지식에는 SKILL.md 가 없어요 — SKILL.md 가 있어야 스킬이 돼요. 채팅에서 「○○ 스킬 만들어줘」라고 하면 만들 수 있어요.</p>
+      <p v-if="!view.skills.length && view.typeOffer" class="fine" data-test="skill-offer-top">맨 위의 SKILL.md 는 따로 등록하지 않아요 — 이 지식의 유형을 스킬로 바꿔 주세요(소유자).</p>
+      <p v-else-if="!view.skills.length" class="fine" data-test="skill-offer-none">이 지식에는 SKILL.md 가 없어요 — SKILL.md 가 있어야 스킬이 돼요. 채팅에서 「○○ 스킬 만들어줘」라고 하면 만들 수 있어요.</p>
       <p v-else class="fine">고른 폴더만 스킬이 돼요 · 처음에는 나만 쓰는 「내 스킬」로 등록되고, 원래 지식은 그대로예요</p>
       <div v-for="s in view.skills" :key="s.dir" class="sk" :class="{ off: !can(s) }" data-test="skill-offer-item" :data-dir="s.dir" :data-name="s.name">
         <label class="top">

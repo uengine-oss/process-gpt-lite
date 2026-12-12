@@ -150,8 +150,8 @@ export function simulate({ view, entry, theta, defs = new Map(), facts = new Map
       const readable = canRead(f, person)
       s.folders.push({ folderId: f.folderId, label: f.label || '', readable })
       const label = f.label || '이름 없는 지식'
-      if (!readable) warn('folder_unreadable', f.folderId, L(`템플릿 폴더 「${label}」${eul(label)} 읽을 수 없어요 — ${person?.name ? `${person.name}님에게 ` : ''}권한이 없거나 지식이 없어졌을 수 있어요.`,
-        `The template folder "${label}" cannot be read — ${person?.name ? `${person.name} may have no access to it, ` : 'nobody may have access to it, '}or it is gone.`))
+      if (!readable) warn('folder_unreadable', f.folderId, L(`업무 키트 「${label}」${eul(label)} 읽을 수 없어요 — ${person?.name ? `${person.name}님에게 ` : ''}권한이 없거나 지식이 없어졌을 수 있어요.`,
+        `The work kit "${label}" cannot be read — ${person?.name ? `${person.name} may have no access to it, ` : 'nobody may have access to it, '}or it is gone.`))
     }
     const form = (Array.isArray(d.outputs) ? d.outputs : []).map((o) => (typeof o === 'string' ? o : o?.template || o?.name || '')).find(Boolean)
     if (form) s.form = form

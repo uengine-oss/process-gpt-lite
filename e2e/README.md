@@ -5310,3 +5310,75 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run msm -- env NODE_PATH=<word-extract
 | 실제 안드로이드 · iOS 기기의 길게 누르기, 실제 모델이 쓴 카드 글 · 실제 모델이 첫 말의 의도를 읽는 정확도 · 첫 턴에 에이전트가 「고른 맥락」을 읽는지, 여러 서버에서 동시에 같은 묶음 | — | — | — | ✗ |
 
 사례 JSON `server/test/multi-select-messages-cases.json` — 메시지 꼴마다 고를 수 있는지(화면 `isWords` 와 서버 `isWordsRow` 가 같은 답)와 동작, 섞은 묶음의 띠를 단위 MSM-U-01 과 F-MSM-05 가 그대로 돈다. 모델 판단은 하나 더했다 — 그 방의 첫 말이 프로젝트의 의도를 드러내는지 읽고 이름 짓기(스킬 `chat-to-project` 의 `title-from-words`). 시험은 모델 대역으로 흐름만 보고, 실제 모델의 정확도는 재지 않았다(카드 글은 기존 chat-to-project 초안이 고른 글을 읽음).
+
+### 185. 그림으로 된 PDF 는 쪽을 그림으로 읽고(Lite 도구 · 에이전트), 받아쓰기 키 거절은 다시 부르지 않는다 — Claude Code 와 견주어 모자란 도구 · 스킬 (스펙 `chat-file-read` 「그림으로 된 PDF 는 쪽을 그림으로 읽어 쪽마다 글로 돌려준다」 추가 · 「이 대화방에 올라온 파일은 …」 수정, `folder-find-open` 「문서 본문을 읽는다」 수정, `speech-to-text` 「받아쓰기 서비스가 서버의 키를 받지 않으면 다시 부르지 말라고 알린다」 추가, `agent-page-view`(새 capability) 「에이전트는 작업 공간의 PDF 쪽과 그림 파일을 그림으로 직접 본다」, 변경 `openspec/changes/agent-ocr-transcribe`(ADR `design.md`, 비교 `research/compare.md`) — 고치는 change `litellm-models-tool-server` §112)
+
+근거: 2026-12-12 운영(휴대폰) — 「여기서 언급된 AI 광고 자판기 시스템을 설계해 봐」가 계획 1단계에서 멈춤. 슬라이드 PDF 13쪽이 모두 그림이라 샌드박스 OCR(한국어 데이터 없음)이 깨졌고 「그림을 직접 보는 것도 이 환경에서는 안 돼요」, 오디오 오버뷰 m4a 는 http-401 로 두 번 실패. 사용자 「claude code 로는 잘 됐었는데 … 어떤 툴, 스킬이 부족한지 … 가능한 스킬로 해결」. 비교 결과: deepagents 의 `read_file`은 PDF 를 `file` 블록으로 만들고 위생 미들웨어가 「텍스트로 읽을 수 없는 내용」으로 바꿈(쪽을 볼 길 없음), Lite 읽기 도구는 「글을 찾지 못했어요」, 받아쓰기 401 은 운영 LiteLLM 의 받아쓰기 모델 설정(서버 자체 시험도 401). 에이전트 쪽(view_pages · read_file · 스킬 `media-reading`)은 process-gpt-deepagents PR `feat/agent-see-pdf-pages` 의 `tests/test_page_view.py` 가 맡는다. 실제 모델은 부르지 않는다(가짜 모델 · 가짜 받아쓰기 서비스). 사람 · 회사는 지어낸 것(윤가람 · 가나정밀). 운영 SQL `server/sql/086_pdf_page_jobs.sql`(일거리 줄 — 개발 DB 에 있어야 AOT-I-05~11 · PJ-G-01 · F-AOT 가 돈다).
+
+```bash
+cd server && node --test test/pdfPages.test.js                                                       # PP-U-01~07 (pdftoppm 이 없으면 PP-U-06 건너뜀, PP-U-07 은 lib/slots.js)
+cd server && NODE_PATH=<…> node --test test/chatFileRead.test.js                                       # CR-U-01~10 (CR-U-09 · 10 이 이 절)
+cd server && NODE_PATH=<…> node --test test/speechFile.test.js                                         # TA-U-01~21 (TA-U-21 이 이 절)
+cd server && NODE_PATH=<…> node --test --test-concurrency=1 test/agentOcrTranscribe.integration.test.js  # AOT-I-01~11 (poppler · 로컬 저장소 · 개발 DB 에 sql/086, 가짜 LiteLLM, 작업 파드 프로세스 하나 띄움)
+cd server && node --test test/pdfPageJobs.gateway.test.js                                           # PJ-G-01 (게이트웨이 모드 · 회사 둘에 속한 사람 — 개발 DB)
+cd e2e && ~/.claude/tools/lite/reclock.sh run aot -- env NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tests/feature/agent-ocr-transcribe.spec.js   # F-AOT-01 · 02 (자체 스택 8894 · 5294, 가짜 모델 59994 · 에이전트 59995 · 받아쓰기 59996)
+cd <process-gpt-deepagents> && .venv/bin/python -m pytest tests/test_page_view.py                     # deepagents 24개(가짜 모델로 한 턴 포함)
+# 실제 모델 평가(손으로 — 키 필요): cd server && AOT_EVAL_ENV=<.env> node eval/pdfPages/measure.mjs --n 3
+#                                   cd <process-gpt-deepagents> && LLM_PROXY_URL=… LLM_PROXY_API_KEY=… LLM_MODEL=claude-opus-5-5 .venv/bin/python tests/live/eval_view_pages.py
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 글이 쪽당 10글자 미만인 PDF 만 그림 PDF — 글 있는 PDF 는 그대로 글, 모델을 부르지 않음 | 운영 기록 | PP-U-01 · CR-U-09 · AOT-I-02 | 단위 · 통합 | ✅ |
+| `chat_file_read`: 그림 PDF 의 쪽을 pdftoppm 으로 JPEG(긴 변 1568) → 회사 모델에 [n쪽] 머리와 4쪽씩 → 쪽 순서대로 옮긴 글(`read_by: model` · `read_pages`), 「글을 찾지 못했어요」가 아님 | 운영 기록 · 비교 | CR-U-09 · AOT-I-01 · PP-U-06 · F-AOT-01 | 단위 · 통합 · feature | ✅ |
+| 쪽 고르기 `pages`(「3」 · 「1-5」 · 「2,4,7-9」 · 「11-」), 비우면 20쪽 · 나머지 `more`, 없는 쪽 · 잘못된 값은 `bad_pages` | 설계 | PP-U-02 · 03 · AOT-I-03 · CR-U-09 | 단위 · 통합 | ✅ |
+| 모델이 답하지 않은 묶음 · 200초 안에 시작 못 한 묶음은 `missing_pages`, 하나도 못 읽거나 쪽을 못 그리면 옛 답(`no_text`) — 지어내지 않음 | 설계 | PP-U-04 · 05 · CR-U-09 · 10 | 단위 | ✅ |
+| `folder_read`(지식)도 같은 쪽 글 · `bad_pages` | 설계 | CR-U-10 | 단위 | ✅ |
+| 쪽 읽기는 작업 파드의 일거리(사용자 결정 12-12): 앱이 `pro_pdf_page_jobs`에 넣고 기다림 → 작업 파드가 집어(임대 · 표지) 읽고 결과 · 사본 지움, 따로 도는 작업 파드 프로세스(`workers/pdfPages.js`)도 같고 SIGTERM 에 일을 마치고 끝남 | 사용자 결정 · 헌법 | AOT-I-05 · 09 | 통합 | ✅ |
+| 같은 읽기는 한 일거리 · 남은 결과(모델을 다시 부르지 않음), 작업 파드가 없으면 `pending`(다시 부르면) → 돌아오면 그 결과 | 설계 | AOT-I-05 · 06 · CR-U-09 · 10 | 통합 · 단위 | ✅ |
+| 줄과 상한: 한 사람 2개 · 줄 전체는 넣을 때 바로 `busy`(429 · 30초), 회사 상한은 집을 때(줄에서 기다림), 파드 하나는 지킴이(`lib/slots.js`) | 헌법(여러 사용자) | AOT-I-07 · 08 · PP-U-07 | 통합 · 단위 | ✅ |
+| 사라진 작업 파드: 임대가 끝난 일은 한 번 더, 두 번이면 `lease` 실패 · 사본 지움 | 헌법(여러 대) | AOT-I-08 | 통합 | ✅ |
+| 작업 파드는 일거리의 회사 문맥에서 읽는다(여러 회사에 속한 사람도 — 게이트웨이 모드) | 헌법(여러 회사) · spec-check | PJ-G-01 | 통합 | ✅ |
+| 아무도 집지 않은 일거리(30분)는 넣는 쪽의 정리가 `no-worker`로 끝냄 — 작업 파드가 없어도 줄이 영원히 차지 않음, 한 쪽도 못 읽은 읽기는 `unread` 실패(다시 쓰지 않음) | spec-check 12-12 | AOT-I-10 · 11 | 통합 | ✅ |
+| 운영 작업 파드(KEDA ScaledObject · Deployment) | 운영 설정 | `k8s/process-gpt-lite-pdf-worker.yaml`(초안 PR) | deploy | ✗(운영 반영 뒤) |
+| 받아쓰기: 두 모델 모두 401 · 403 → `key_refused` · `retry: false` · 「다시 불러도 같아요 — 관리자가 …」, 모델마다 한 번씩, 주소 · 키 없음 / 한쪽만 401 이면 `failed` 그대로 | 운영 기록 | TA-U-21 · AOT-I-04 | 단위 · 통합 | ✅ |
+| 화면: 그림 PDF 와 녹음을 붙여 설계를 맡기면 쪽 글로 답하고, 받아쓰기는 한 번만 불러 「관리자가 받아쓰기 설정(키)을 고쳐야 해요」 — PC 밝은 · 휴대폰 390 밤 | 운영 기록 | F-AOT-01 · 02 | feature | ✅ |
+| 에이전트(deepagents): `read_file` · `view_pages`로 연 PDF · 그림이 도구 결과 뒤 사용자 메시지의 그림으로(OpenAI 호환 `image_url` user), 함께 부른 도구 뒤로, 모델 요청엔 최근 20쪽, 없는 파일 · 암호 · 손상 · 다른 형식은 도구 오류, 위생 안내가 view_pages 를 가리킴, 스킬 `media-reading` | 비교 | deepagents `test_page_view.py` | 단위 · 통합(가짜 모델) | ✅ |
+| 실제 모델이 쪽 그림을 읽는지(Lite 회사 모델 · 에이전트 모델) | — | AOT-EV-01(`eval/pdfPages`) · `tests/live/eval_view_pages.py` | 평가 | ✗(돌리지 않음) |
+| 운영 받아쓰기 복구(LiteLLM 받아쓰기 모델의 키 · 서비스 키 허용 목록) | 운영 설정 | `/lite/api/config transcribe.ok` · D-STT | deploy | ✗(운영 반영 뒤) |
+
+### 186. 지식 · 스킬 · 업무 키트 — 등록하면 파일 구조로 유형이 저절로, 유형은 한 항목에서 그 자리에서 바뀐다, 「템플릿」 → 「업무 키트」 (스펙 `knowledge-types`(새 capability) · `folder-skills` · `folder-github-sync` · `skill-lifecycle` · `knowledge-naming` · `template-folders` · `chat-to-project` · `process-map-formal` · `local-agents` · `project-room` · `thread-to-project` · `variation-seats` · `chat-artifacts` · `folder-trash` · `mail-card-actions` · `project-drive-sync` 델타, 변경 `openspec/changes/knowledge-types`(ADR `design.md`))
+
+근거: 2026-12-10 채팅 요청 「지식으로 그냥 새 지식 등록을 했는데 내용을 봤더니 스킬 파일이면 그냥 바로 스킬로 등록하는 걸로 가면 돼 … 세 가지 종류가 있는 거지 … 그 타입에 따라서 알아서 유형이 정해지는 거야」 · 사용자 답 「그냥 타입만 바뀌는 구조로 생각을 했다」 · 이름은 사용자가 고른 「업무 키트」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB, 회사 `knowledge-types`)에서 실행한다. GitHub 은 대역(`server/test/fixtures/fakeGithub.mjs`), 모델 · deepagents 도 시험 파일의 대역이다 — 판정은 파일 구조라 모델을 쓰지 않는다. 사람 · 회사는 지어낸 것(가나정밀 · 윤가람 · 정하윤 · 서하린 · 김서연).
+
+```bash
+cd server && NODE_PATH=<word-extractor> node --test test/knowledgeTypes.test.js test/knowledgeTypeSame.test.js test/knowledgeTemplateWords.test.js test/knowledgeNaming.test.js   # KT-U-01~05 · KT-U-03 · KNW-U-01 (사례 test/knowledge-types-cases.json)
+cd server && NODE_PATH=<word-extractor> node --test --test-concurrency=1 test/knowledgeTypes.integration.test.js test/skillAudience.integration.test.js   # KT-I-01~18 · SA-I (개발 DB · git · 대역 GitHub · 대역 PC)
+cd e2e && ~/.claude/tools/lite/reclock.sh run kt-e2e -- env NODE_PATH=<word-extractor> npx playwright test --project=feature tests/feature/knowledge-types.spec.js --workers=1   # F-KT-01~10 (8951~ · 5351~ · 대역 8955 · 59951)
+# 고치기 전 코드(origin/main 작업 트리에 이 파일을 두고): KT_BEFORE=1 — F-KT-00 · 사진 f-kt-00-before-*
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 고치기 전: GitHub 스킬 저장소를 가져오면 지식이 되고 「스킬이 포함된 지식입니다…」 띠가 다시 묻는다 | 요청 12-10 | F-KT-00 | feature(고치기 전 코드) | ✅ |
+| 판정은 파일 구조만: 업무 키트(맨 위 `.claude/agents` · `skills` · `commands` · Codex · agents 스킬 자리) > 스킬(맨 위 `SKILL.md`) > 지식, `CLAUDE.md` · `AGENTS.md` 만이면 지식, 화면과 서버가 같은 데이터로 같은 답 | 사용자 결정 12-10 · 위임 판단 | KT-U-01 · KT-U-02(사례 JSON 15건) | 단위 | ✅ |
+| 놓기 미리 보기: 근거 줄 · 유형 고르기 · 키트 안 스킬은 체크 없음 → 업무 키트로 올라감, 띠 · 「이 키트로 일 시작」, 묻는 카드 없음, 「업무 키트」 탭에만 | 요청 · 스펙 | F-KT-01 | feature | ✅ |
+| 스킬 폴더를 놓으면 스킬 항목 하나만(이름 칸 없음 · 내 스킬 · 비공개), 지식은 생기지 않음 | 요청 | F-KT-02 | feature | ✅ |
+| 키트 폴더에서 「스킬」은 고를 수 없음 → 「지식」으로 올리면 「지식」 탭, 하위 스킬 둘을 묻는 띠 | 스펙 | F-KT-03 | feature | ✅ |
+| GitHub 스킬 저장소 「내용을 보고 정하기」 · 동기화 → 같은 항목이 스킬(공개 범위 구성원), 동기화 띠 그대로, PC 1280 · 휴대폰 390 밝은 · 밤 | 요청 · 스펙 | F-KT-04 · KT-I-01 · 02 | feature · 통합 | ✅ |
+| 첫 내용 판정은 한 번만(두 연결 동시 · 10분 이어받기), 자리가 차면 미뤘다가, 채팅 「폴더를 올릴까요?」도 처음부터 키트 | 위임 판단 · 여러 대 | KT-I-03 · KT-I-05 · KT-I-11 | 통합 | ✅ |
+| 키트 띠의 구성(에이전트 · 스킬 · 지침 · 참고 지식) → 파일 열기 → 「이 키트로 일 시작」 → 작업 공간 막대 「업무 키트」, 휴대폰 390 · 밤 | 스펙 | F-KT-05 | feature | ✅ |
+| 탭 「지식 · 스킬 · 업무 키트 · 휴지통」 · 유형 표시, 영어 Knowledge · Skills · Work Kits · Trash, 휴대폰 390 밝은 · 밤 | 요청 | F-KT-06 · F-TR-02 | feature | ✅ |
+| 이미 있는 지식의 제안 「살펴보기」(소유자에게만, 하나씩 바꾸기 · 지식으로 두기, 어느 연결에서 읽어도 같음) | 위임 판단 | F-KT-07 · KT-I-08 | feature · 통합 | ✅ |
+| 맨 위 `SKILL.md` 에 description 이 없으면 「스킬로 등록」 꺼짐 → 지식으로 → 띠가 까닭과 함께 → 고친 뒤 유형을 스킬로 | 스펙 | F-KT-08 · KT-I-10 | feature · 통합 | ✅ |
+| 유형 바꾸기 · 되돌리기: 같은 항목(주소 · 이력 · 구성원 · 변형), 거절 403 · 409 kit · name_taken · shared · live_forks, 거절되면 아무것도 바뀌지 않음 | 사용자 답 12-10 · 위임 판단 | KT-I-07 · 12 · 13 · 14 | 통합 | ✅ |
+| 유형은 이름표 — 다른 사람의 대화 · 일하는 프로젝트 · 회의 자료 · 참조 자리 · 레인 · 열린 작업본이 있어도 바뀌고, 그 연결 · 자리 · 작업본은 그대로 둘 다 동작(대화 · 프로젝트가 읽고, 참조 자리가 읽고, PC 작업본이 저장되고, 스킬 공개 범위 · 실행용 사본은 옆에 더함) | 사용자 12-12 「영향이 없어야 한다」 | KT-I-18 · F-KT-10 | 통합 · feature | ✅ |
+| 지식에서 온 스킬의 편집자는 지식일 때처럼 main 에 쓰고 반영(편집기 저장 · 올리기 · 받기 · 내 PC 올리기 · 대화에서 넣기), 처음부터 스킬인 항목은 편집자 403 skill_main | 사용자 12-12 (나) | KT-I-04 · 12 · 16 · SA-I-02 · F-KT-10 | 통합 · feature | ✅ |
+| 스킬 화면의 「이 스킬을 전사에 공유하시겠어요?」 띠가 띠 모양(PC 1280 — 참조 자리 요청 단추의 알약 스타일이 걸려 26px 줄로 눌리던 것) | 녹화 12-12 | F-KT-02 | feature | ✅ |
+| 처음부터 스킬인 항목의 main 에 바로 쓰기(GitHub 받기 · 내 PC 올리기 · 파일 · 편집기 · 작업실)는 반영 권한만, 사본 · fork 가 main 을 따라감 | 위임 판단 | KT-I-04 · 15 | 통합 | ✅ |
+| 공개 범위 「구성원」: 실행 이상 구성원의 실행 안내 · fork, 구성원별 사본(쓸 때 만듦), 빠지거나 보기 · 비공개가 되면 지움 | 사용자가 고른 안 12-10 | KT-I-16 · 17 · SA-I | 통합 | ✅ |
+| 「템플릿」 낱말이 화면에 남지 않음 — 키트 화면 · 작업 공간 막대 · 반영 요청 시트 · 알림 · 채팅 카드 · 레인 시트 · 시뮬레이션, 영어 Work kit, 남은 「템플릿」은 고정 목록과 같음 | 사용자 결정 12-10 | F-KT-09 · KT-U-03 · F-TF · F-TM | feature · 단위 | ✅ |
+| 놓아 올린 항목 화면이 색인을 따라 다시 읽음(main 이 `index_state.head` 보다 앞서면 2분 동안) — 띠가 새로 고침 없이 | 구현 중 발견 12-12 | F-KT-01 · 03 · 08 | feature | ✅ |
+| 실제 GitHub · 실제 deepagents 의 「구성원」 스킬 실행, 운영 여러 대에서 첫 내용 판정이 겹칠 때 | — | — | — | ✗ |
+
+12-12 결과(이 작업 트리, origin/main 1a792042 병합 뒤): 단위 KT-U-01~05 · KT-U-03 · KNW-U-01 8/8 · i18n 3/3 · 통합 KT-I-01~18 14/14 · SA-I 4/4 · F-KT-01~10 10/10 · F-KT-00(origin/main 코드) 1/1 · `vite build` 통과. 이웃 Playwright: answer-share-project 13/13 · champion-folders 7/7 · folder-trash 3/3 · knowledge-name 5/5 · skill-fork 7/7 · template-mark 3/3 · folder-drop 10/10 · folder-from-github 9/9 · folder-github-sync 9/9 · folder-skill 13/13 · skill-size 4/4 · template-folders 7/7 · process-formal 19/20 — 기대 문구는 #264 뒤 남은 「폴더」(F-DR-02 · F-GH-04 · F-GS-01 · F-TF-03)와 맨 위 SKILL.md(F-SSN-01)를 고침. F-PO-32 · F-PCP-01 은 origin/main 코드에서도 같은 실패(F-PCP-02 같은 까닭, F-PCP-03~05 못 돌림). 이웃 서버 시험 136개 파일 1,330 통과 · 9 실패(모듈 모의 플래그 5 · `cfb` 1 · origin/main 에서도 같은 F-PFH-50 · ontology-evidence · PM-I-23). 사진: `openspec/specs/knowledge-types/e2e/results/f-kt-*` · `knowledge-types-demo-ko-frame-*`. 영상: 데모 `QfddtUayoRA` · 설명 `ueUYlD5Fi60`.

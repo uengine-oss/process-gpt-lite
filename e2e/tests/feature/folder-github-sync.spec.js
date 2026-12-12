@@ -151,7 +151,7 @@ test('F-GS-01 「GitHub 와 동기화」를 골라 등록 — 커밋 번호 그�
   await expect(p.locator('[data-test="folder-gh-mode-sync"]')).toHaveAttribute('aria-checked', 'true')
   await expect(p.locator('[data-test="folder-gh-mode-sync"]')).toContainText('GitHub 와 동기화')
   await expect(p.locator('[data-test="folder-gh-mode-snapshot"]')).toContainText('한 번 가져오기')
-  await expect(p.locator('[data-test="folder-gh-sync-note"]')).toContainText('토큰은 폴더에 남지 않아요')
+  await expect(p.locator('[data-test="folder-gh-sync-note"]')).toContainText('토큰은 지식에 남지 않아요')   // (「지식」 — #264)
   await expect(p.locator('[data-test="folder-gh-mode-readonly"]')).toHaveCount(0)
   const submit = p.locator('[data-test="folder-new-submit"]')
   await expect(submit).toHaveText('동기화 지식 만들기')

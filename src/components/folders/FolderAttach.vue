@@ -60,7 +60,7 @@ const roleText = { owner: '소유자', editor: '편집', runner: '실행', viewe
     <!-- 새 프로젝트: pick the folder before starting -->
     <div v-if="newProject" class="chips">
       <span v-if="chosen" class="fchip glass-thin" data-testid="project-folder-chip">
-        <FIcon name="folder" :size="15" /><b data-no-i18n>{{ chosen.name }}</b><small>{{ chosen.newName ? '· 새 지식' : chosen.template ? '· 템플릿으로 시작' : '· 이 지식에서 작업' }}</small>
+        <FIcon name="folder" :size="15" /><b data-no-i18n>{{ chosen.name }}</b><small>{{ chosen.newName ? '· 새 지식' : chosen.template ? '· 업무 키트로 시작' : '· 이 지식에서 작업' }}</small>
         <button class="x" aria-label="지식 빼기" @click="remove">×</button>
       </span>
       <button v-else class="fchip pick glass-thin press" data-testid="project-folder-pick" @click="app.folderPicker = !app.folderPicker">
@@ -89,7 +89,7 @@ const roleText = { owner: '소유자', editor: '편집', runner: '실행', viewe
           <button v-for="f in shown" :key="f.id" class="row press" :class="{ on: link?.id === f.id || chosen?.id === f.id }" @click="pick(f)">
             <FIcon name="folder" :size="17" />
             <span class="nm" data-no-i18n>{{ f.name }}</span>
-            <small v-if="f.settings?.template" class="tplk" data-test="picker-template">템플릿</small>
+            <small v-if="f.settings?.template" class="tplk" data-test="picker-template">업무 키트</small>
             <small>{{ roleText[f.role] || f.role }}</small>
           </button>
         </div>
