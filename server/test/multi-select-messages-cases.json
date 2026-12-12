@@ -11,6 +11,7 @@
     { "id": "note", "role": "agent", "kind": "text", "content": { "text": "메모", "note": true }, "pickable": false, "project": false, "share": false, "download": false, "why": "메모 줄" },
     { "id": "empty", "role": "agent", "kind": "text", "content": { "text": "   " }, "pickable": false, "project": false, "share": false, "download": false, "why": "글이 없는 메시지" },
     { "id": "chip", "role": "agent", "kind": "chip", "content": { "text": "프로젝트를 만들었어요" }, "pickable": false, "project": false, "share": false, "download": false, "why": "칩 — 메시지 꼴이 아니다" },
+    { "id": "handback", "role": "user", "kind": "text", "content": { "text": "브라우저 작업이 끝났어요. 에이전트가 결과를 읽고 남은 일을 이어서 해요.", "handback": true }, "pickable": false, "project": false, "share": false, "download": false, "why": "Lite 가 사람 자리에 보낸 줄(브라우저 작업 넘김) — 아무도 쓰지 않은 글이라 메뉴도 고르기도 없다(change tablet-longpress-menus)" },
     { "id": "user-doc", "role": "user", "kind": "doc", "content": { "text": "# 사람의 문서" }, "pickable": false, "project": false, "share": false, "download": false, "why": "사람의 글은 text 꼴뿐" },
     { "id": "file", "role": "agent", "kind": "file", "content": { "name": "견적서_가나정밀.md", "url": "http://x/storage/v1/object/public/files/q.md" }, "pickable": true, "project": true, "share": true, "download": true, "why": "파일 카드(파일 고르기 그대로)" }
   ],
