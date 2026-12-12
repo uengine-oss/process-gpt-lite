@@ -8,6 +8,8 @@
 //   CO-U-07 답 문구: 승인 · 거절 · 눌러야 하는 카드
 //   CO-U-08 (DB) 이어 하기: 그 작업에 간 말(입력창의 답 · 승인 · 지시)은 「그 뒤에 쓴 말」이 아니다 — 다른 말은 그대로 막는다
 //   CO-U-09 (DB) 이어 하기: 다른 턴이 돌고 있으면 버리지 않고, 그 턴이 끝난 뒤 한 번 더 본다
+//   CO-U-10 사람이 시킨 작업의 승인 카드: 카드가 묻는 것을 동작 판정으로 읽어 결제 · 구매 단계면(또는 판정이 없으면) 누름만 —
+//           입력창 승인은 그 작업 안에서만 덮고, 사람의 승인 기억은 남기지 않는다
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
@@ -21,6 +23,7 @@ const { q, pool } = await import('../lib/supa.js')
 const turns = await import('../lib/turns.js')
 await import('../lib/agent.js')
 const AB = await import('../lib/agentBrowser.js')
+const BR = await import('../lib/browser.js')
 const up = await q('select 1').then(() => true, () => false)
 const A = crypto.randomUUID()
 const made = []
@@ -181,4 +184,21 @@ test('CO-U-09 이어 하기: 다른 턴이 돌고 있으면 버리지 않고, �
   assert.deepEqual(await out3.later, { started: false, why: 'busy' })
   t3.finish()
   assert.equal(ran.length, 1)
+})
+
+test('CO-U-10 사람이 시킨 작업의 승인 카드: 동작 판정이 결제 · 구매로 읽거나 판정이 없으면 누름만 — 입력창 승인은 그 작업 안에서만', async () => {
+  const task = { id: 't', stats: {}, notes: [], lastSnap: { title: '노트북', text: '노트북 목록' }, trail: [] }
+  const asked = []
+  const ask = (p) => async (x) => { asked.push(x); return { probabilities: p, via: 'scripted' } }
+  assert.equal(await BR.approvalTypable(task, '「제목 없는 노트북」 노트북을 영구적으로 삭제할까요?', 'notes.example', { ask: ask({ irreversible: 0.9, look: 0.1 }) }), true)
+  assert.match(asked[0].state, /「제목 없는 노트북」 노트북을 영구적으로 삭제할까요\?/)
+  assert.ok(asked[0].options.some((o) => o.key === 'payment'), '동작 판정의 보기')
+  assert.equal(await BR.approvalTypable(task, '노트북 플러스(월 9,900원)를 결제할까요?', 'notes.example', { ask: ask({ payment: 0.9, irreversible: 0.1 }) }), false)
+  assert.equal(await BR.approvalTypable(task, '플러스 요금제를 고를까요?', 'notes.example', { ask: ask({ shop: 0.2, own: 0.8 }) }), false, '구매 단계의 무게가 기준을 넘음')
+  assert.equal(await BR.approvalTypable(task, '삭제할까요?', 'notes.example', { ask: async () => { throw new Error('timeout') } }), false, '판정이 없으면 닫힌 쪽')
+  assert.equal(await BR.approvalTypable(task, '', 'notes.example', { ask: ask({ irreversible: 1 }) }), false)
+  assert.equal(task.judging, 0)
+  // an approval answered in words: the task's own line only (no remembered approval of the person's)
+  BR.rememberInTask(task, { host: 'notes.example', line: 'notes.example에서 「삭제」을(를) 누를까요?' })
+  assert.deepEqual(task.allows.map((x) => [x.site, x.line]), [['notes.example', 'notes.example에서 「삭제」을(를) 누를까요?']])
 })

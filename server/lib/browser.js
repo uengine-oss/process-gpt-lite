@@ -3962,7 +3962,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   task.rememberNow = false
   // (an answer in words in the chat may approve it — lib/browserQueue.js typedApproval — unless it may pay or change the account: the reading's
   // class, its weight on paying and the intent question's money · account at EFFECT_ASK_LIMIT, or a purchase approved a moment ago)
-  const typable = !paid && !['payment', 'account'].includes(cls) && massOf(weightsOf(read), ['payment', 'account']) < EFFECT_ASK_LIMIT
+  const typable = !paid && read.via !== 'error' && !['payment', 'account'].includes(cls) && massOf(weightsOf(read), ['payment', 'shop']) < EFFECT_ASK_LIMIT
     && !(checked && checked.via !== 'error' && massOf(weightsOf(checked), ['money', 'account']) >= EFFECT_ASK_LIMIT)
   const answer = approve ? await approve(summary, remember ? { remember } : undefined) : await act(s, task, 'approve', { summary, [FROM_GATE]: true, [TYPABLE]: typable, ...(remember ? { [REMEMBER]: remember } : {}) })
   task.target = target
@@ -3975,7 +3975,9 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
     keepApproved(task, { kind, what, around, card: summary, host, read, checked, modes, paid })
     // (kept only when the server offered it on this card and the answer said so — task.rememberNow, set by the card's own answer)
     if (remember && task.rememberNow) await rememberAllow(task, { host, line: question }, { keep: keepAllow }).catch((e) => console.warn('[browser] remember', String(e?.message || e).slice(0, 80)))
+    else if (remember && task.rememberTask) rememberInTask(task, { host, line: question })
     task.rememberNow = false
+    task.rememberTask = false
     return null
   }
   // (declined — or no answer: what they declined is kept for this task, and the picks they made before it no longer count — declineOf)
@@ -3991,6 +3993,19 @@ const FROM_GATE = Symbol('effect gate')
 const REMEMBER = Symbol('remember')
 // (whether an answer in words in the chat may approve the gate's card — never in a model's arguments)
 const TYPABLE = Symbol('typable')
+// The model's own approve (a task the person started): may its card be answered in words in the chat? The effect reading (the judge — what
+// the action does) of what the card asks, on this page: not when it leans to paying or a shopping step (EFFECT_ASK_LIMIT), nor when no reading
+// comes (closed — a press, as before). → true | false
+export async function approvalTypable(task, summary, host, { ask = null } = {}) {
+  const snap = task.lastSnap || {}
+  const what = String(summary || '').replace(/\s+/g, ' ').trim().slice(0, 300)
+  if (!what) return false
+  task.judging = (task.judging || 0) + 1
+  try {
+    const read = await readEffect({ kind: 'press', control: what, typed: '', around: what, site: host || '', title: snap.title || '', page: snap.text || '', said: [] }, ask ? { ask } : {})
+    return read.via !== 'error' && massOf(weightsOf(read), ['payment', 'shop']) < EFFECT_ASK_LIMIT
+  } catch { return false } finally { task.judging -= 1 }
+}
 
 // The stored remembered approvals of this host (2026-12-10 D-1210-01): a consented run reads its schedule's (lib/scheduleLogins.js allowLines —
 // that schedule's consent only), a 「지금 실행」 the person typed the person's and its schedule's, any other task the person's (lib/browserAllows.js —
@@ -4022,6 +4037,14 @@ export async function rememberAllow(task, { host, line }, { keep = null } = {}) 
   const r = await A.remember(task.userId, { host: h, line: entry.line, task: task.id })
   if (task.scheduleRef?.scheduleId) await SL.rememberAllow(task.userId, task.scheduleRef, { ...entry, by: String(task.userId) }).catch(() => null)
   return r
+}
+// An approval answered in words in the chat (change carry-on-not-stall): the same kind of removal on this site goes on within this task — the
+// task's own line only, never the person's remembered approvals (those are kept from a press on the card — rememberAllow)
+export function rememberInTask(task, { host, line }) {
+  const h = bareHost(host)
+  ;(task.allows ||= []).push({ site: h, line: String(line || '').replace(/\s+/g, ' ').trim().slice(0, 300), at: new Date().toISOString() })
+  task.allows = task.allows.slice(-ALLOW_LINES)
+  jot(task, 'allow', { site: h, scope: 'task', via: 'chat' })
 }
 // 거두기 of a host in Settings (DELETE /api/browser/allows): this person's tasks under way on this server forget their own lines of it
 export function forgetAllows(userId, host) {
@@ -4332,10 +4355,11 @@ async function doAct(s, task, name, a) {
       }
       const card = task.picked.wallet && (await candidates(task.userId, 'card', 'wallet')).find((r) => r.id === task.picked.wallet)
       task.answerMeta = null
-      // (may the person also answer it in words in the chat — 「그래」 · 「아니, 지우지 마」? Not when it may pay: a payment card picked, a goal that
-      // asks to buy, or the effect gate's reading of the action as paying or a change of the account — those stay a press on the card, as since
-      // 2026-11-25 (a typed message could approve a payment). By structure only: the card, the goal, the gate's class — never the summary's words)
-      const typable = !card && !asksToBuy(task.goal) && (a[FROM_GATE] ? a[TYPABLE] === true : true)
+      // (may the person also answer it in words in the chat — 「그래」 · 「아니, 지우지 마」? Not when it may pay or change the account: a payment
+      // card picked, the effect gate's class and weights (its own card), or — the model's own approve — the same effect reading of what the card
+      // asks, closed when none comes. Those stay a press on the card, as since 2026-11-25 (a typed message could approve a payment). The model's
+      // reading, never words matched in code — change carry-on-not-stall)
+      const typable = !card && (a[FROM_GATE] ? a[TYPABLE] === true : await approvalTypable(task, a.summary, host))
       const answer = await waitForUser(s, task, {
         need: 'approve', site,
         reason: `${a.summary || L('이 단계는 승인이 필요해요.', 'This step needs your approval.')} ${L('카드에서 「승인」을 누르면 진행하고, 「취소」를 누르면 하지 않아요.', 'Press "Approve" on the card to go ahead, or "Cancel" to skip it.')}`,
@@ -4345,6 +4369,8 @@ async function doAct(s, task, name, a) {
       const yes = /chose: (승인|Approve)\./.test(String(answer))
       // (「다음부터 묻지 않기」: only on a card the server offered it on, and only when the card's own answer kept it on)
       task.rememberNow = !!(yes && a[REMEMBER] && task.answerMeta?.remember === true)
+      // (an answer in words: within this task only — answerWaiting)
+      task.rememberTask = !!(yes && a[REMEMBER] && task.answerMeta?.remember === 'task')
       task.answerMeta = null
       // (what the person did on this card: approved, or pressed 「취소」 — anything else, a stop or no answer, is neither)
       task.approvalAnswer = yes ? 'yes' : /chose: (취소|Cancel)\./.test(String(answer)) ? 'no' : 'none'
@@ -5221,7 +5247,9 @@ export async function answerWaiting(userId, taskId, { text = '', option = null, 
     const label = approve ? String(a.options?.[0] ?? L('승인', 'Approve')) : String(a.refusal || a.options?.[1] || L('취소', 'Cancel'))
     const typed = String(text || '').trim()
     if (typed) hear(t, typed)
-    if (approve && a.remember) t.answerMeta = { remember: true }
+    // (「다음부터 묻지 않기」: an answer in words covers the same kind of removal within this task only — the person's remembered approval
+    // (그 사람 × 사이트, kept for later tasks) is kept only from a press on the card: an open question for the person, change carry-on-not-stall)
+    if (approve && a.remember) t.answerMeta = { remember: 'task' }
     if (a.card) await settleTyped(userId, a.card, label)
     console.log(`[browser] task ${t.id}: approval ${approve ? 'approved' : 'declined'} in words from the chat`)
     t.waiting?.(choseLine(label))

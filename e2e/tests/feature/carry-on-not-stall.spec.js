@@ -41,7 +41,7 @@ const tool = (res, name, args) => reply(res, { content: null, tool_calls: [{ id:
 const lastPage = (b) => { const m = [...b.messages].reverse().find((x) => x.role === 'user' && typeof x.content === 'string' && x.content.startsWith('{')); return m ? JSON.parse(m.content.split('\n')[0]) : { els: [], text: '' } }
 const lastTool = (b) => String([...b.messages].reverse().find((m) => m.role === 'tool')?.content || '')
 const el = (b, text) => lastPage(b).els.find((e) => e.text === text)
-const kindOf = (keys) => keys.includes('set_rule') ? 'room' : keys.includes('steer') && keys.includes('replace') ? 'active'
+const kindOf = (keys) => keys.includes('set_rule') ? 'room' : keys.includes('steer') && keys.includes('replace') ? 'active' : keys.includes('payment') && keys.includes('look') ? 'effect'
   : keys.includes('none') && keys.some((k) => /^(then|only|more)\d+$/.test(k)) ? 'resume' : keys.includes('ask') && keys.some((k) => /^o\d+$/.test(k)) ? 'choose'
     : keys.includes('login_needed') ? 'wall' : keys.includes('idle') ? 'busy' : 'other'
 const fakes = http.createServer(async (req, res) => {
@@ -52,7 +52,7 @@ const fakes = http.createServer(async (req, res) => {
     calls.judge.push({ kind, keys, state: b.state })
     const v = verdicts.find((x) => x.kind === kind && String(b.state).includes(x.said) && (!x.when || x.when(keys)))
     if (v) verdicts.splice(verdicts.indexOf(v), 1)
-    const p = kind === 'wall' ? { ok: 1 } : kind === 'busy' ? { busy: 1 } : v?.p || (kind === 'room' ? { other: 1 } : kind === 'resume' ? { none: 1 } : kind === 'choose' ? { ask: 1 } : kind === 'active' ? { other: 1 } : { new: 1 })
+    const p = kind === 'wall' ? { ok: 1 } : kind === 'busy' ? { busy: 1 } : v?.p || (kind === 'room' ? { other: 1 } : kind === 'resume' ? { none: 1 } : kind === 'choose' ? { ask: 1 } : kind === 'active' ? { other: 1 } : kind === 'effect' ? { irreversible: 0.9, look: 0.1 } : { new: 1 })
     res.writeHead(200, { 'content-type': 'application/json' })
     return res.end(JSON.stringify({ probabilities: p, model: 'fake' }))
   }
@@ -229,6 +229,8 @@ test('F-CO-03 결제가 될 수 있는 작업의 승인 카드에 「그래」 �
   await p.goto(`/projects/${tid}`)
   await expect(box(p)).toBeVisible({ timeout: 20000 })
   verdicts.push({ kind: 'resume', said: '이어서 해', p: { only0: 0.88, none: 0.1 } })
+  // (the effect question reads what its card asks as paying — so the card takes a press only)
+  verdicts.push({ kind: 'effect', said: '결제할까요', p: { payment: 0.92, shop: 0.04, look: 0.04 } })
   await say(p, '이어서 해')
   await expect.poll(async () => (await approvalCard(tid))?.content.state, { timeout: 40000 }).toBe('pending')
   const asked = await approvalCard(tid)

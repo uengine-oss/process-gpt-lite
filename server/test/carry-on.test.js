@@ -22,10 +22,10 @@ import { startNotebooks } from './fixtures/notebooks.mjs'
 process.env.PRO_BROWSER_PRIVATE_ALLOW ??= '127.0.0.1,localhost'
 
 // ---- the judge: scripted answers by what is asked (its option keys) ----
-const judged = { active: [], resume: [], room: [], choose: [] }
+const judged = { active: [], resume: [], room: [], choose: [], effect: [] }
 const judgeDelay = {} // kind → ms
 const judgeCalls = []
-const kindOf = (keys) => keys.includes('set_rule') ? 'room' : keys.includes('steer') && keys.includes('replace') ? 'active'
+const kindOf = (keys) => keys.includes('set_rule') ? 'room' : keys.includes('steer') && keys.includes('replace') ? 'active' : keys.includes('payment') && keys.includes('look') ? 'effect'
   : keys.includes('none') && keys.some((k) => /^(then|only|more)\d+$/.test(k)) ? 'resume' : keys.includes('ask') && keys.some((k) => /^o\d+$/.test(k)) ? 'choose'
     : keys.includes('login_needed') ? 'wall' : keys.includes('idle') ? 'busy' : 'other'
 const judgeServer = await new Promise((r) => {
@@ -42,7 +42,8 @@ const judgeServer = await new Promise((r) => {
       // (a scripted answer names the keys it is for: an answer for keys the question does not offer is not given — the question as it was)
       const i = (judged[kind] || []).findIndex((x) => !x.when || x.when(keys))
       const v = i >= 0 ? judged[kind].splice(i, 1)[0].p : null
-      const p = kind === 'wall' ? { ok: 1 } : kind === 'busy' ? { busy: 1 } : v || (kind === 'room' ? { other: 1 } : kind === 'resume' ? { none: 1 } : kind === 'choose' ? { ask: 1 } : kind === 'active' ? { other: 1 } : { new: 1 })
+      // (what the card asks, read by the effect question — lib/browser.js approvalTypable: a removal unless a test says it pays)
+      const p = kind === 'wall' ? { ok: 1 } : kind === 'busy' ? { busy: 1 } : v || (kind === 'room' ? { other: 1 } : kind === 'resume' ? { none: 1 } : kind === 'choose' ? { ask: 1 } : kind === 'active' ? { other: 1 } : kind === 'effect' ? { irreversible: 0.9, look: 0.1 } : { new: 1 })
       setTimeout(() => { call.doneAt = Date.now(); res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ probabilities: p, model: 'scripted' })) }, judgeDelay[kind] ?? judgeDelay.all ?? 0)
     })
   })
@@ -159,7 +160,7 @@ function deleterScript({ options = ['제목 없는 노트북 · 소스 0개', 'A
 }
 const waitingCard = (tid) => until(async () => (await msgs(tid)).find((m) => m.kind === 'choice' && m.content.state === 'pending' && m.content.approval), 30000)
 // (each test starts with no task of this person's under way: one left waiting by a test before would hold the browser — PARALLEL.person = 1)
-const clear = async () => { browser.cancel(user.id, null, { all: true }); await until(() => !browser.activeAllIn(user.id, null).length, 10000) }
+const clear = async () => { browser.cancel(user.id, null, { all: true }); await until(() => !browser.activeAllIn(user.id, null).length, 10000); for (const k of Object.keys(judged)) judged[k].length = 0 }
 
 before(async () => { site = await startNotebooks() })
 after(async () => {
@@ -266,6 +267,8 @@ test('CO-I-03 결제가 될 수 있는 작업의 승인 카드: 입력창의 말
   scripts[goal] = { i: 0, moves: [(b) => ['click', { i: lastPage(b).els.find((e) => e.text === 'more_vert').i }], ['approve', { summary: '노트북 플러스(월 9,900원)를 결제할까요?' }], (b) => ['finish', { summary: /approved/.test(lastTool(b)) ? '결제했어요.' : '결제하지 않았어요.' }]] }
   const [m] = await q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'agent','task',$2) returning id`, [tid, JSON.stringify({ title: '플러스 구독', goal, url, startUrl: url, state: 'needs_review', need: 'other', summary: '결제 전에 멈췄어요.', did: [{ text: '요금제 열기' }], notes: [] })])
   judged.resume.push({ p: { only0: 0.88, none: 0.1 } })
+  // (the effect question reads what its card asks as paying)
+  judged.effect.push({ p: { payment: 0.92, shop: 0.04, look: 0.04 } })
   await runTurn({ user, session, threadId: tid, text: '이어서 해' })
   const approval = await waitingCard(tid)
   assert.ok(approval)
