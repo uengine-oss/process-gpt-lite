@@ -11,7 +11,8 @@
 
 ## 운영 반영(Accept 때)
 - 운영 SQL: `server/sql/085_share_links.sql` — 새 테이블 둘 + `pro_profile.birth_year`(더하기만 · 여러 번 돌려도 됨). 개발 DB(:54322)에만 적용했다.
-- 운영 설정: PRO_SHARE_LINK_START_URL=https://www.process-gpt.io/ (k8s)
+- 운영 설정: PRO_SHARE_LINK_START_URL=https://www.process-gpt.io/ (k8s) → k8s PR uengine-oss/process-gpt-k8s#20(초안 — Accept 때 수집기가 병합)
+- Accept 반영 목록은 `deploy.json`(운영 SQL 085 + 확인 질의 `server/sql/verify/085_share_links.sql` · k8s PR #20 · 배포 확인) — 오케스트레이터가 12-12 더함(확인 질의는 개발 DB 에서 통과 · 빠지면 raise 확인)
 
 ## 시험
 2026-12-12, 이 작업 트리, 개발 DB · 로컬 저장소 · 로컬 인증(GoTrue), BFF 는 `NODE_PATH` 로 `word-extractor`. `server/sql/085_share_links.sql` 은 개발 DB 에만 두 번 실행(운영 실행 안 함).
