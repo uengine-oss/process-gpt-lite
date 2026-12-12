@@ -304,8 +304,9 @@ test('CO-P-01 측정: 기다리는 작업이 있는 프로젝트 방에서 답�
   judged.resume.push({ p: { more0: 0.86, none: 0.1 } })
   judged.choose.push({ p: { o0: 0.84, o1: 0.06, ask: 0.1 } })
   await runTurn({ user, session, threadId: tid, text: '삭제할 노트북 선택하자' })
-  const approval = await waitingCard(tid)
-  assert.ok(approval)
+  // (the task waits on the person — its approval card, or, on the code before this change, the pick-one card)
+  const waiting = await until(async () => (await msgs(tid)).find((m) => m.kind === 'choice' && m.content.state === 'pending'), 30000)
+  assert.ok(waiting)
   judgeDelay.all = 1200
   const st = stages()
   const t0 = Date.now()

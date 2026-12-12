@@ -995,6 +995,10 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       return addMessage(userId, threadId, 'agent', 'text', { text: ok, continued: r.task.id })
     }
   }
+  // the words were none of a browser task's here: what follows — the room's judge, the plan, the readings beside the router — is deciding how to
+  // do it, and the card says so (2026-12-12 change carry-on-not-stall: 「요청을 읽는 중」 stood through every judgment in a row, 4 s with three
+  // judgments of 1.2 s in a project room, and read as a stop)
+  if (activeRead || endedRead) TP.stage(store?.turn, 'routing')
   for (const f of files) await addMessage(userId, threadId, 'user', 'file', { name: f.name, url: f.url, path: f.path, attached: true })
   if (files.length) {
     // 회사 프로세스 지도(lib/ontology/events.js): a file someone attaches is an event too — the processes it is the work of are offered

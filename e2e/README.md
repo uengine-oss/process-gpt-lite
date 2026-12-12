@@ -5188,3 +5188,29 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run fsl -- env RT_WORKERS=1 npx playwr
 | SVG 는 내려받기만(octet-stream · attachment · sandbox), 글은 text/plain | 보안 | FSL-I-11 | 통합 | ✅ |
 | 나이 확인(사용자 결정 12-12 (나)): 처음 안내를 마치지 않은 사람은 파일 전에 태어난 해(올해−14 부터, 처음 안내와 같은 규칙) — 확인 전 428 · 기록 없음, 「올해−13년 이후」는 「만 14세 이상만 볼 수 있어요」 · 아무것도 남지 않음, 확인하면 열리고 기록, 처음 안내를 마친 사람은 묻지 않음 | 사용자 결정 | F-FSL-04 · F-FSL-10 · FSL-I-14 · U-05 | feature · 통합 · 단위 | ✅ |
 | 실제 카톡 · 실제 휴대폰 공유 창 · 운영 게이트웨이(Google · 다른 회사 계정) · 실제 아이폰 카톡의 Safari 열기 | — | — | — | ✗ |
+
+### 180. 할 일이 확인 · 계획에서 멈추지 않고 이어 간다 — 승인 카드에 입력창으로 쓴 「그래」 · 「아니, 지우지 마」는 그 카드의 답(결제가 될 수 있는 카드는 누름만), 맥락이 정한 고르기는 묻지 않고 작업 카드에 「맥락으로 골랐어요」, 앞단 계획에서 묻기만 하는 단계 빼기, 그 작업에 간 말은 이어 하기를 막지 않음 (스펙 `browser-handoff` ADDED 「맥락이 정한 고르기는 묻지 않고 이어 간다」 · MODIFIED 2, `agent-browser` MODIFIED 「에이전트의 턴이 먼저 끝나면 …」, `turn-plan` MODIFIED 2, 변경 `openspec/changes/carry-on-not-stall`(ADR `design.md`, 조사 `research/stall-points.md`))
+
+근거: 2026-12-12 휴대폰 캡처 — 한도로 멈춘 NotebookLM 작업에 「삭제할 노트북 선택하자」 → 「…이어서 할게요」 → 「그래」 → 계획 카드 「① 지울 노트북 선택 확인」 · 「요청을 읽는 중」에서 멈춤. 「추측하여 이어서 목적에 맞게 수행하도록 하자. 어떤 부분에서 저렇게 멈추는 일이 벌어진걸까」. 판정 · 모델은 가짜(가짜 판정 서버 · 가짜 브라우저 모델), 사이트는 지어낸 노트북 목록(`server/test/fixtures/notebooks.mjs`), 브라우저 작업은 실제 Chromium. 실제 모델 평가는 `server/eval/carryOn/measure.mjs`(사례 `cases.json` — AP 승인 답 10 · CH 고르기 7 · PL 계획 4).
+
+```bash
+cd server && node --test test/carryOn.test.js                                                  # CO-U-01~09 (08 · 09 는 개발 DB)
+cd server && ~/.claude/tools/lite/reclock.sh run co -- node --test --test-concurrency=1 test/carry-on.test.js   # CO-I-01~04 · CO-P-01 (개발 DB · Chromium)
+cd e2e && ~/.claude/tools/lite/reclock.sh run co -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/carry-on-not-stall.spec.js   # F-CO-01~03 (자체 스택 8975~ · 5375~)
+cd server && NODE_PATH=<word-extractor> node eval/carryOn/measure.mjs <env 파일> 2               # 실제 모델(회사 게이트웨이) — 오케스트레이터가 돌림
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 멈춘 작업 + 「삭제할 노트북 선택하자」 → 같은 카드에서 이어서, 지울 노트북은 맥락으로(보기 카드 없음 · 작업 카드 「맥락으로 골랐어요」), 첫 지우기는 승인 카드 한 번 | 캡처 | CO-I-01 · F-CO-01 | 통합 · feature | ✅ |
+| 승인 카드를 기다리는 작업에 입력창의 「그래」 → 그 카드의 「승인 · 채팅으로 답함」, 지우고 끝까지, 라우터 · 새 작업 없음(1280 · 밤) | 캡처 | CO-I-01 · F-CO-01 | 통합 · feature | ✅ |
+| 「아니, 지우지 마」 → 「취소 · 채팅으로 답함」, 지우지 않고 끝남(390) | 스펙 | CO-I-02 · F-CO-02 | 통합 · feature | ✅ |
+| 결제가 될 수 있는 승인 카드: 승인 보기 없음, 카드 그대로, 「작업 카드에서 눌러 주세요」 · 카드의 단추는 그대로 | 2026-11-25 결정 | CO-I-03 · F-CO-03 · CO-U-01 | 통합 · feature · 단위 | ✅ |
+| 승인은 0.85 이상이고 반대보다 높을 때만 · 작업이 여럿일 때도 같은 기준 | 스펙 | CO-U-02 · 03 | 단위 | ✅ |
+| 사람이 고르겠다고 하면 예전처럼 보기 카드 · 판정이 늦거나 꺼져 있으면 묻기 | 스펙 | CO-I-04 · CO-U-04 | 통합 · 단위 | ✅ |
+| 고르기 판정이 읽는 것(작업 · 목표 · 사람의 말 · 원칙 · 질문 · 보기, 자료로만) · 스킬 `carry-on` 기본 판 | 원칙(규칙 금지) | CO-U-04 · 05 | 단위 | ✅ |
+| 앞단 계획에서 묻기만 하는 단계(asks) 빼기 | 캡처 | CO-U-06 | 단위 | ✅ |
+| 작업에 하는 말이 아니면 「어떻게 할지 정하는 중」(판정 1.2초씩일 때 고치기 전 4.1초 「요청을 읽는 중」) | 캡처 | CO-P-01 | 통합(측정) | ✅ |
+| 이어 하기: 그 작업에 간 말은 「그 뒤에 쓴 말」이 아님 · 다른 턴이 돌면 끝난 뒤 한 번 더(그사이 사람 말이 있으면 안 함) | 조사 S7 · S8 | CO-U-08 · 09 | 단위(DB) | ✅ |
+| 실제 판정 모델의 승인 답 · 고르기 · 계획 표시 | — | `eval/carryOn` | 실제 모델 | ✗(오케스트레이터가 돌림) |
+| 이어서 하는 카드가 채팅 위쪽에 있어 보이지 않음(S4) · 앞단 판정 나란히(S6) | 조사 | — | — | ✗(후속) |
