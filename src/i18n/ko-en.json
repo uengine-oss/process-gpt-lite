@@ -4981,7 +4981,59 @@
   "드라이브에서 산출물을 되받는 중이에요": "Bringing the outputs back from Drive",
   "되살렸어요. 이어서 말해 주세요.": "Restored. Please go on.",
   "Drive 에 올리기 허용": "Allow Drive uploads",
-  "드라이브 폴더": "Drive folder"
+  "드라이브 폴더": "Drive folder",
+  "카톡 · 문자 · SNS 로 링크를 보내요 · 받은 사람은 로그인하면 봐요": "Send a link via KakaoTalk, text or social apps · they sign in to view it",
+  "링크를 만드는 중…": "Making the link…",
+  "링크를 껐어요. 이 링크로는 아무도 볼 수 없어요.": "The link is off. Nobody can view the file through it now.",
+  "새 링크 만들기": "Make a new link",
+  "새 주소로 다시 30일 동안 열려요": "A new address, open for another 30 days",
+  "카톡 · 문자 · SNS 로 보내기": "Send via KakaoTalk, text or social apps",
+  "휴대폰의 공유 창에서 앱을 골라요": "Pick an app in your phone's share sheet",
+  "링크 복사": "Copy link",
+  "글과 링크를 복사해 붙여 넣어요": "Copy the message and the link to paste",
+  "링크 끄기": "Turn off the link",
+  "이 링크로는 더 볼 수 없게 해요": "Nobody can view through this link any more",
+  "끌까요? 이 링크로는 아무도 볼 수 없게 돼요.": "Turn it off? Nobody will be able to view through this link.",
+  "열어 본 사람": "Opened by",
+  "아직 열어 본 사람이 없어요": "Nobody has opened it yet",
+  "받은 사람은 로그인하면 지금 이 파일의 내용을 봐요. 누가 열었는지는 나만 봐요.": "Whoever signs in sees this file as it is now. Only you see who opened it.",
+  "링크를 복사했어요": "Link copied",
+  "다른 앱으로 보내지 못했어요. 「링크 복사」로 복사해 붙여 넣어 주세요.": "Couldn't send it to another app. Use \"Copy link\" and paste it.",
+  "복사하지 못했어요. 주소를 길게 눌러 복사해 주세요.": "Couldn't copy. Press and hold the address to copy it.",
+  "링크를 만들지 못했어요.": "Couldn't make the link.",
+  "링크를 끄지 못했어요.": "Couldn't turn off the link.",
+  "파일을 여는 중…": "Opening the file…",
+  "이 링크는 꺼졌거나 기간이 끝났어요.": "This link was turned off or has ended.",
+  "보낸 사람에게 새 링크를 부탁해 주세요.": "Ask the sender for a new link.",
+  "이 파일은 더 이상 볼 수 없어요.": "This file can no longer be viewed.",
+  "파일이 지워졌거나 옮겨졌어요. 보낸 사람에게 다시 부탁해 주세요.": "The file was deleted or moved. Ask the sender again.",
+  "님이 파일을 보냈어요": " sent you a file",
+  "로그인하면 볼 수 있어요": "Sign in to view it",
+  "Chrome 에서 열기": "Open in Chrome",
+  "Safari 에서 열기": "Open in Safari",
+  "오른쪽 위나 아래의 ⋯ 메뉴에서 「다른 브라우저로 열기」를 누르거나, 주소를 복사해 열어 주세요.": "Use \"Open in another browser\" in the ⋯ menu at the top or bottom, or copy the address and open it there.",
+  "주소를 복사했어요": "Address copied",
+  "주소를 복사하지 못했어요.": "Couldn't copy the address.",
+  "로그인하고 보기": "Sign in to view",
+  "처음이면 같은 화면에서 가입돼요.": "New here? You sign up on the same screen.",
+  "이 회사 계정이 없으면 Google 로 계속해 주세요.": "No account at this company? Continue with Google.",
+  "님이 보낸 파일": " sent this file",
+  "내가 보낸 링크예요 · 내가 연 것은 「열어 본 사람」에 들어가지 않아요": "Your own link · your views are not counted in \"Opened by\"",
+  "PDF 열기(새 창)": "Open PDF (new window)",
+  "앞부분만 보여요 · 전체는 내려받아 주세요": "Only the beginning is shown · download it for the whole file",
+  "이 파일은 여기서 미리 볼 수 없어요. 내려받아 열어 주세요.": "This file can't be previewed here. Download it to open.",
+  "Process GPT Lite 로 이런 파일을 만들고 함께 일해요.": "Make files like this and work together with Process GPT Lite.",
+  "내 회사로 시작하기": "Start with my company",
+  "님이 보낸 파일을 보려면 로그인해 주세요.": " sent you a file — sign in to view it.",
+  "받은 파일을 보려면 로그인해 주세요.": "Sign in to view the file you received.",
+  "이 회사 주소에서는 이 회사 계정으로만 로그인할 수 있어요.": "At this company's address, only the company's accounts can sign in.",
+  "내가 연 것은 보낸 사람에게 내 이름 · 주소와 함께 보여요": "The sender sees that you opened it, with your name and address",
+  "님이 보낸 파일을 보기 전에": "'s file — before you view it",
+  "파일을 보기 전에": "Before you view the file",
+  "태어난 해가 언제인가요?": "What year were you born?",
+  "확인하고 보기": "Confirm and view",
+  "이 파일은 보여 드릴 수 없어요.": "This file can't be shown to you.",
+  "확인하지 못했어요. 다시 눌러 주세요.": "Couldn't confirm. Please press it again."
  },
  "patterns": [
   [
@@ -11359,6 +11411,42 @@
   [
    "드라이브 사본이 서버 사본과 달라요 — {0}",
    "The Drive copy doesn't match the server's — {0}"
+  ],
+  [
+   "{0}월 {1}일까지 열려요 · 로그인한 사람만 볼 수 있어요",
+   "Open until {0}/{1} · signed-in people only"
+  ],
+  [
+   "{0}월 {1}일까지 열려요",
+   "Open until {0}/{1}"
+  ],
+  [
+   "열어 보면 보낸 사람에게 내 이름과 주소가 보여요 · {0}월 {1}일까지 열려요",
+   "The sender sees your name and address when you open it · open until {0}/{1}"
+  ],
+  [
+   "{0} · {1}월 {2}일까지 열려요",
+   "{0} · open until {1}/{2}"
+  ],
+  [
+   "· 열어 봄 · {0} · {1}번",
+   "· opened {0} · {1} time(s)"
+  ],
+  [
+   "열어 봄 · {0} · {1}번",
+   "Opened {0} · {1} time(s)"
+  ],
+  [
+   "{0} 안의 브라우저에서는 Google 로그인이 되지 않아요. Chrome · Safari 에서 열어 주세요.",
+   "Google sign-in doesn't work inside {0}'s browser. Open this in Chrome or Safari."
+  ],
+  [
+   "{0}년 이후",
+   "{0} or later"
+  ],
+  [
+   "만 {0}세 이상만 볼 수 있어요.",
+   "Only people aged {0} or over can view this."
   ]
  ],
  "context": [

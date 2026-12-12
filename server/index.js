@@ -112,6 +112,8 @@ import { mailAttachmentRoutes } from './routes/mailAttachments.js'
 import { zipRoutes } from './routes/zip.js'
 // a view's files as one zip (「모두 내려받기」) and one file of it — read where they are (routes/artifacts.js, lib/artifactsZip.js)
 import { artifactRoutes } from './routes/artifacts.js'
+// 파일 하나를 보는 바깥 링크 — 파일 메뉴의 「다른 앱으로 보내기」, 받은 사람은 로그인한 뒤 그 파일만 본다(change file-share-external-link)
+import { shareLinkRoutes } from './routes/shareLinks.js'
 import { savePrivateCard, saveKindOf } from './lib/mailAttachments.js'
 import { keepVersion, saveCardAs, savedCopyOk, startCopiesGc } from './lib/cardCopies.js'
 import { linkPreviewRoutes } from './routes/linkPreview.js'
@@ -297,7 +299,10 @@ app.get('/api/config', async (req, res) => {
     agentTools: at.tools, agentToolsVia: at.via, transcribe: transcribeHealth(),
     // this server's own addresses (its public one — a tunnel's when that is it — and the tenant's): the desktop app's agent browser keeps
     // off them by whichever address the app is connected at (desktop/src/server.js appOriginsOf)
-    appOrigins: ownOrigins() })
+    appOrigins: ownOrigins(),
+    // the file link page (/s/<값> — change file-share-external-link): behind the ProcessGPT gateway (a company address: its e-mail codes go to its
+    // people only — someone from outside signs in with Google) and where 「내 회사로 시작하기」 goes (PRO_SHARE_LINK_START_URL, '' = no button)
+    gateway: !!config.tenantFromHeader, shareLinkStart: config.shareLinkStartUrl })
 })
 
 // ---------- Google: the installed sign-in, and connecting a signed-in person's account (lib/googleConnect.js) ----------
@@ -634,6 +639,7 @@ app.use('/api', mailAttachmentRoutes(auth))
 app.use('/api', zipRoutes(auth))
 // 「모두 내려받기」 · a file menu's 「내려받기」: each card checked as opening it, nothing published for it
 app.use('/api', artifactRoutes(auth))
+app.use('/api', shareLinkRoutes(auth))
 // link preview cards under messages with links, and the company switch (lib/linkPreview.js)
 app.use('/api', linkPreviewRoutes(auth))
 // the day's background photos on Home: candidates, the person's choice, the company switch and photo-site keys (lib/background)
