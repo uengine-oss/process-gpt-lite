@@ -382,6 +382,20 @@ test('MSM-I-05 고른 것으로 만든 프로젝트는 그 방의 첫 말로 이
   await PTL.rename(GARAM, p3.id, '내가 정한 이름')
   assert.equal(await PTL.fromFirstWords({ user: GARAM, thread: t3, text: '시제품 일정 계획' }, { call: call('모델 이름') }), null)
   assert.equal((await q('select title from pro_threads where id=$1', [p3.id]))[0].title, '내가 정한 이름')
+  // a member's words are not read for it (the name is the owner's); a claim left in 'naming' (a server gone) is taken again after a minute
+  const HAYUN = await person('정하윤', 'member5')
+  const p5 = await make([q1, a1])
+  const [t5] = await q('select * from pro_threads where id=$1', [p5.id])
+  asked = []
+  assert.equal(await PTL.fromFirstWords({ user: HAYUN, thread: t5, text: '시제품 공개 준비를 하자' }, { call: call('정하윤의 이름') }), null)
+  assert.equal(asked.length, 0, '함께하는 사람의 말로는 묻지 않는다')
+  await q(`update pro_messages set content = jsonb_set(jsonb_set(content, '{titleAuto,state}', '"naming"'), '{titleAuto,at}', to_jsonb(now() - interval '5 minutes')) where thread_id=$1 and kind='chip' and content ? 'titleAuto'`, [p5.id])
+  assert.equal(await PTL.fromFirstWords({ user: GARAM, thread: t5, text: '시제품 공개 일정을 다시 잡자' }, { call: call('가나정밀 시제품 공개 일정') }), '가나정밀 시제품 공개 일정', '멈춘 naming 은 다음 말이 이어서 읽는다')
+  // (a fresh 'naming' — another server reading now: not taken)
+  const p6 = await make([q1])
+  const [t6] = await q('select * from pro_threads where id=$1', [p6.id])
+  await q(`update pro_messages set content = jsonb_set(jsonb_set(content, '{titleAuto,state}', '"naming"'), '{titleAuto,at}', to_jsonb(now())) where thread_id=$1 and kind='chip' and content ? 'titleAuto'`, [p6.id])
+  assert.equal(await PTL.fromFirstWords({ user: GARAM, thread: t6, text: '시제품 공개 준비' }, { call: call('다른 이름') }), null)
   // the name written on the card by the person: no waiting at all
   const { offer } = await FS.offerFiles(GARAM, { ids: [q1, a1], threadId: chat.id }, deps)
   const p4 = (await CP.make(GARAM, offer.id, { title: '가나정밀 시제품' }, { publish, milestones: false })).project

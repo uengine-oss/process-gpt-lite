@@ -71,11 +71,16 @@ Write in the language the person wrote in. Answer in JSON only: {"title": "…"}
 // The first message said in the project (lib/agent.js turn — called beside it, never waited for): the card that made the project, its name
 // still waiting for these words (claimed in one statement — two messages at once, two servers: one reads), the model's name, the project
 // renamed while its name is still the provisional one. deps.call (tests). → the new name, or null
+// Only the owner's words name it (the project is theirs — a member's message is not read for it, as only the owner renames it). A claim
+// left in 'naming' (a server gone in the middle) is taken again by the next words after NAMING_STALE_S.
+export const NAMING_STALE_S = 60
 export async function fromFirstWords({ user, thread, text, messageId = null } = {}, deps = {}) {
   if (!thread || thread.kind !== 'project' || !String(text || '').trim()) return null
+  if (!user?.id || String(thread.user_id) !== String(user.id)) return null
   // (the waiting mark is on the room's own 「채팅에서 이어 온 프로젝트예요」 chip — found by the room, claimed in one statement)
-  const [card] = await q(`update pro_messages set content = jsonb_set(content, '{titleAuto,state}', '"naming"')
-    where thread_id=$1 and kind='chip' and content->'titleAuto'->>'state' = 'waiting' returning id, content`, [thread.id])
+  const [card] = await q(`update pro_messages set content = jsonb_set(jsonb_set(content, '{titleAuto,state}', '"naming"'), '{titleAuto,at}', to_jsonb(now()))
+    where thread_id=$1 and kind='chip' and (content->'titleAuto'->>'state' = 'waiting' or (content->'titleAuto'->>'state' = 'naming'
+      and coalesce((content->'titleAuto'->>'at')::timestamptz, to_timestamp(0)) < now() - make_interval(secs => $2))) returning id, content`, [thread.id, NAMING_STALE_S])
   if (!card) return null
   const ta = card.content.titleAuto || {}
   const picked = (Array.isArray(ta.picked) ? ta.picked : []).map((x) => `- ${x}`)
