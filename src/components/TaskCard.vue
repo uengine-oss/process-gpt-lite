@@ -14,6 +14,28 @@ const props = defineProps({ msg: Object, full: Boolean })
 const app = useApp()
 const showPlan = ref(false)
 const c = computed(() => props.msg.content)
+// A removal approved in words in the chat and kept as my memory (server lib/browser.js noteChatAllow — change chat-approval-memory): one line each,
+// 「채팅 「그래」로 승인 — 다음부터 묻지 않음 · 거두기」; 「거두기」 takes that one memory back (DELETE /api/browser/allows/:id)
+const allowNotes = computed(() => (Array.isArray(c.value?.allowNotes) ? c.value.allowNotes.filter((n) => n && (n.id || n.thisTask)) : []))
+const allowHead = (n) => (isEnglish ? `Approved in the chat (“${n.said || 'yes'}”) —` : `채팅 「${n.said || '그래'}」로 승인 —`)
+// id → how many lines of that site are still remembered after it (server revokeAllowById left)
+const takenBack = ref(new Map())
+const allowBusy = ref('')
+const allowErr = ref('')
+async function takeBack(n) {
+  allowBusy.value = n.id
+  allowErr.value = ''
+  // (404: that memory is gone already — taken back in Settings for the whole site, or pushed out by newer ones: the line says so, no error)
+  try { const r = await api(`/browser/allows/${encodeURIComponent(n.id)}`, { method: 'DELETE' }); takenBack.value = new Map([...takenBack.value, [n.id, Number(r?.left) || 0]]) } catch (e) {
+    if (e.status === 404) goneAlready.value = new Set([...goneAlready.value, n.id])
+    else allowErr.value = e.message
+  } finally { allowBusy.value = '' }
+}
+const goneAlready = ref(new Set())
+const revokedOf = (n) => n.revoked || takenBack.value.has(n.id)
+const leftOf = (n) => (takenBack.value.has(n.id) ? takenBack.value.get(n.id) : Number(n.left) || 0)
+// (other lines of that site still remembered — a card's approval, an older one: the next removal there may still not ask; say so, and where)
+const leftText = (k) => (isEnglish ? `Taken back · ${k} other remembered approval${k > 1 ? 's' : ''} for this site still stand${k > 1 ? '' : 's'} (Settings › remembered approvals)` : `거뒀어요 · 이 사이트의 다른 기억 ${k}줄은 남아 있어요(설정 › 지우기 승인 기억)`)
 // a task confined by the person's approval on its card (server lib/agentBrowser.js — no reading of their words came): where it works as them
 const approvedOn = computed(() => c.value?.confinedBy === 'approval' && Array.isArray(c.value?.confined) && c.value.confined.length > 0)
 const frame = computed(() => app.frames[props.msg.id] || (c.value.shot ? { data: c.value.shot } : null))
@@ -405,6 +427,15 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
     <p v-if="heard && !full" class="heard" data-testid="task-heard"><b>{{ heard.kind }}</b><span data-no-i18n>{{ heard.text }}</span></p>
     <!-- a pick-one question the person's words and the work already decided: not asked, and said here (server lib/carryOn.js — change carry-on-not-stall) -->
     <p v-if="c.chose?.label && !full" class="heard chose" data-testid="task-chose" :title="c.chose.question || ''"><b>맥락으로 골랐어요</b><span data-no-i18n>{{ c.chose.label }}</span></p>
+    <p v-for="n in allowNotes" :key="n.id || n.at" class="heard allow-note" data-testid="task-allow-note" :data-revoked="revokedOf(n) || n.gone || goneAlready.has(n.id) ? '1' : null">
+      <b data-no-i18n>{{ allowHead(n) }}</b>
+      <span v-if="n.thisTask">이 작업 안에서만 묻지 않음</span>
+      <template v-else-if="revokedOf(n) && leftOf(n) > 0"><span data-no-i18n data-testid="task-allow-left">{{ leftText(leftOf(n)) }}</span></template>
+      <template v-else-if="revokedOf(n)"><span>거뒀어요 · 다음 지우기는 다시 물어요</span></template>
+      <template v-else-if="n.gone || goneAlready.has(n.id)"><span>이미 거둬졌어요</span></template>
+      <template v-else><span>다음부터 묻지 않음</span><button type="button" class="take-back" data-testid="task-allow-revoke" :disabled="allowBusy === n.id" @click="takeBack(n)">거두기</button></template>
+    </p>
+    <p v-if="allowErr" class="aerr" data-testid="task-allow-error">{{ allowErr }}</p>
     <!-- signing in with the vault's login: which way it is going in (also in the full view) -->
     <div v-if="vaultIn && !stall" class="ask vaultin" :class="{ inFull: full }" data-testid="task-vault-signin" role="status">
       <p class="why"><Icon name="key" :size="16" /><b>보관함의 로그인으로 들어가는 중</b><span class="vsite">· {{ vaultIn.site }}</span></p>
@@ -532,6 +563,9 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
 .prog { position: absolute; right: 12px; top: 12px; height: 28px; padding: 0 12px; border-radius: 9999px; display: inline-flex; align-items: center; background: rgba(15 157 88 / .92); color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 2px 10px rgba(0 0 0 / .12); pointer-events: none; }
 .heard { margin: 8px 4px 0; display: flex; gap: 8px; align-items: baseline; font-size: 13.5px; line-height: 1.45; color: var(--text-secondary); overflow-wrap: anywhere; }
 .heard b { flex: none; font-weight: 600; color: #0F9D58; }
+.allow-note b { color: var(--text-secondary); }
+.allow-note .take-back { flex: none; margin-left: auto; border: 0; background: none; padding: 0 2px; font: inherit; font-weight: 600; color: var(--accent, #3b5bdb); text-decoration: underline; cursor: pointer; }
+.allow-note .take-back:disabled { opacity: .5; cursor: default; }
 .heard.sites b { color: var(--text-secondary); font-weight: 500; }
 .ask.vaultin { box-shadow: inset 0 0 0 1.5px rgba(15 157 88 / .45), var(--shadow-card); }
 .ask.vaultin.inFull { width: min(92vw, 1024px, 112vh); margin: 12px auto 0; }

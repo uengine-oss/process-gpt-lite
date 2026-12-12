@@ -3975,10 +3975,13 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
     approvedOnCard(task, { kind, what, around, host })
     keepApproved(task, { kind, what, around, card: summary, host, read, checked, modes, paid })
     // (kept only when the server offered it on this card and the answer said so — task.rememberNow, set by the card's own answer)
-    if (remember && task.rememberNow) await rememberAllow(task, { host, line: question }, { keep: keepAllow }).catch((e) => console.warn('[browser] remember', String(e?.message || e).slice(0, 80)))
-    else if (remember && task.rememberTask) rememberInTask(task, { host, line: question })
+    if (remember && task.rememberNow) {
+      const via = task.rememberVia
+      const kept = await rememberAllow(task, { host, line: question, via: via?.via || 'card' }, { keep: keepAllow }).catch((e) => { console.warn('[browser] remember', String(e?.message || e).slice(0, 80)); return null })
+      if (via) await noteChatAllow(task, { host, kept, said: via.said })
+    }
     task.rememberNow = false
-    task.rememberTask = false
+    task.rememberVia = null
     return null
   }
   // (declined — or no answer: what they declined is kept for this task, and the picks they made before it no longer count — declineOf)
@@ -4023,31 +4026,97 @@ export async function storedAllows(task, host, { allowsOf = null, front = intent
   const sched = task.scheduleRef?.scheduleId ? await SL.allowLines(task.userId, task.scheduleRef, host).catch(() => []) : []
   return [...mine, ...sched]
 }
+// Where a remembered approval is kept — a consented run: its schedule's consent; a 「지금 실행」 the person typed: theirs and, when it has a
+// consent to use, its schedule's; any other task: theirs (person × company × host). An approval typed in the chat (via 'chat' — change
+// chat-approval-memory) is kept as the person's only: it never widens a schedule's consent, the runs nobody watches (those widen by a press
+// on a card only — a reading of words is not made a permission for them; and the task card's 「거두기」 then takes back all there is). A
+// consented run's card is not answered in the chat (consentApproval offers no typable), so none comes there. → the places
+export function allowScopes(task, via = 'card') {
+  if (task?.consent) return via === 'chat' ? [] : ['schedule']
+  return task?.scheduleRef?.scheduleId && via !== 'chat' ? ['person', 'schedule'] : ['person']
+}
 // What the person approved on a card with 「다음부터 묻지 않기」 on: this task's own line at once (the next item of this task), then where it is
-// kept — a consented run: its schedule's consent; a 「지금 실행」 the person typed: theirs and, when it has a consent to use, its schedule's;
-// any other task: theirs (person × company × host). keep (tests): instead of the stores. → what the store said
-export async function rememberAllow(task, { host, line }, { keep = null } = {}) {
+// kept (allowScopes). keep (tests): instead of the stores. → what the store said
+export async function rememberAllow(task, { host, line, via = 'card' }, { keep = null } = {}) {
   const h = bareHost(host)
-  const entry = { site: h, line: String(line || '').replace(/\s+/g, ' ').trim().slice(0, 300), at: new Date().toISOString() }
+  const entry = { site: h, line: String(line || '').replace(/\s+/g, ' ').trim().slice(0, 300), at: new Date().toISOString(), ...(via === 'chat' ? { via } : {}) }
   ;(task.allows ||= []).push(entry)
   task.allows = task.allows.slice(-ALLOW_LINES)
-  const scope = task.consent ? 'schedule' : 'person'
-  jot(task, 'allow', { site: h, scope, ...(task.consent?.scheduleId ? { scheduleId: String(task.consent.scheduleId) } : task.scheduleRef?.scheduleId ? { scheduleId: String(task.scheduleRef.scheduleId) } : {}) })
+  const where = allowScopes(task, via)
+  const sched = where.includes('schedule') ? (task.consent || task.scheduleRef) : null
+  jot(task, 'allow', { site: h, scope: task.consent ? 'schedule' : 'person', ...(via === 'chat' ? { via } : {}), ...(sched?.scheduleId ? { scheduleId: String(sched.scheduleId) } : {}) })
   if (keep) return keep(task, entry)
+  if (!where.length) return { stored: false, why: 'chat_on_consent' }
   const SL = await import('./scheduleLogins.js')
   if (task.consent) return SL.rememberAllow(task.userId, task.consent, { ...entry, by: String(task.userId) })
   const A = await import('./browserAllows.js')
-  const r = await A.remember(task.userId, { host: h, line: entry.line, task: task.id })
-  if (task.scheduleRef?.scheduleId) await SL.rememberAllow(task.userId, task.scheduleRef, { ...entry, by: String(task.userId) }).catch(() => null)
+  const r = await A.remember(task.userId, { host: h, line: entry.line, task: task.id, via })
+  if (where.includes('schedule')) await SL.rememberAllow(task.userId, task.scheduleRef, { ...entry, by: String(task.userId) }).catch(() => null)
   return r
 }
-// An approval answered in words in the chat (change carry-on-not-stall): the same kind of removal on this site goes on within this task — the
-// task's own line only, never the person's remembered approvals (those are kept from a press on the card — rememberAllow)
-export function rememberInTask(task, { host, line }) {
+// A removal approved in words in the chat and kept as the person's memory (change chat-approval-memory — 2026-12-12 user decision 「기억 +
+// 거두기 링크」): a line on the task card, the decision's record where it was made — 「채팅 「<words>」로 승인 — 다음부터 묻지 않음」 with
+// 「거두기」 for that one memory (its id — DELETE /api/browser/allows/:id, lib/browserAllows.js revokeOne). A memory that could not be kept (no
+// column, no profile) gets a line that says it holds for this task only, with nothing to take back. Never the person's words beyond the few
+// they typed (said, ≤40 characters).
+export async function noteChatAllow(task, { host, kept = null, said = '' } = {}) {
+  const note = { site: bareHost(host), said: String(said || '').replace(/\s+/g, ' ').trim().slice(0, 40), at: new Date().toISOString(),
+    ...(kept?.stored && kept.id ? { id: String(kept.id) } : { thisTask: true }) }
+  // (the card's lines so far — an earlier run of this card, resumed, kept its own)
+  if (!task.allowNotes && task.id && !task.noChat) {
+    const [m] = await q(`select content->'allowNotes' as n from pro_messages where id::text=$1 and kind='task'`, [String(task.id)]).catch(() => [])
+    task.allowNotes = Array.isArray(m?.n) ? m.n : []
+  }
+  task.allowNotes = [...(task.allowNotes || []), note].slice(-4)
+  jot(task, 'allow_note', { site: note.site, via: 'chat', ...(note.id ? { kept: true } : { kept: false }) })
+  if (task.id && task.userId && !task.noChat) await updateMessage(task.userId, task.id, { allowNotes: task.allowNotes }).catch(() => {})
+  return note
+}
+// 거두기 on a task card's line (DELETE /api/browser/allows/:id): that one memory of this person's goes (lib/browserAllows.js revokeOne), their
+// tasks under way here forget that line, and the card's line says it was taken back — and whether other lines of that host are still
+// remembered (left: then the next removal there may still not ask, and the line says so). → { removed, host, left }
+export async function revokeAllowById(userId, id) {
+  const A = await import('./browserAllows.js')
+  const r = await A.revokeOne(userId, id)
+  if (!r.removed) {
+    // (that memory is gone already — taken back in Settings for the whole site, or pushed out by newer ones: the person's card line that
+    // holds it says so, for good — not 「다음부터 묻지 않음 · 거두기」 again after a reload)
+    if (/^[0-9a-f-]{36}$/i.test(String(id || ''))) {
+      // (another person's memory still there — a project room shows its members' task cards: not theirs to take back, nothing marked)
+      const [held] = await q(`select 1 as x from pro_profile where browser_allows @> $1::jsonb limit 1`, [JSON.stringify([{ id: String(id) }])]).catch(() => [])
+      if (held) return { removed: 0, notYours: true }
+      const rows = await q(`select m.id::text as id, m.content->'allowNotes' as n from pro_messages m join pro_threads t on t.id=m.thread_id
+        where t.user_id::text=$1 and m.kind='task' and m.content->'allowNotes' @> $2::jsonb limit 2`, [String(userId), JSON.stringify([{ id: String(id) }])]).catch(() => [])
+      const at = new Date().toISOString()
+      for (const m of rows) if (Array.isArray(m.n)) await updateMessage(userId, m.id, { allowNotes: m.n.map((n) => (n?.id === String(id) && !n.revoked ? { ...n, gone: at } : n)) }).catch(() => {})
+    }
+    return { removed: 0 }
+  }
+  forgetAllowLine(userId, r.host, r.line)
+  const at = new Date().toISOString()
+  const left = Number(r.left) || 0
+  const mark = (list) => (Array.isArray(list) ? list.map((n) => (n?.id === String(id) ? { ...n, revoked: at, left } : n)) : list)
+  const s0 = sessions.get([...sessions.keys()].find((k) => String(k) === String(userId)))
+  const live = s0 && r.task ? taskById(s0, String(r.task)) : null
+  if (live?.allowNotes) live.allowNotes = mark(live.allowNotes)
+  if (r.task) {
+    const [m] = await q(`select m.content->'allowNotes' as n from pro_messages m join pro_threads t on t.id=m.thread_id where m.id::text=$1 and t.user_id::text=$2 and m.kind='task'`, [String(r.task), String(userId)]).catch(() => [])
+    if (Array.isArray(m?.n)) await updateMessage(userId, r.task, { allowNotes: mark(m.n) }).catch(() => {})
+  }
+  console.log(`[browser] remembered approval taken back from a task card's line: ${r.host}`)
+  return { removed: 1, host: r.host, left }
+}
+// 거두기 of one memory (DELETE /api/browser/allows/:id — a task card's chat line): this person's tasks under way on this server forget that line
+// of that host only
+export function forgetAllowLine(userId, host, line) {
+  const key = [...sessions.keys()].find((k) => String(k) === String(userId))
+  const s = key != null ? sessions.get(key) : null
   const h = bareHost(host)
-  ;(task.allows ||= []).push({ site: h, line: String(line || '').replace(/\s+/g, ' ').trim().slice(0, 300), at: new Date().toISOString() })
-  task.allows = task.allows.slice(-ALLOW_LINES)
-  jot(task, 'allow', { site: h, scope: 'task', via: 'chat' })
+  const l = String(line || '').replace(/\s+/g, ' ').trim()
+  if (!s || !h || !l) return 0
+  let n = 0
+  for (const t of tasksOf(s)) if (Array.isArray(t.allows) && !t.consent) { const before = t.allows.length; t.allows = t.allows.filter((x) => !(x.site === h && x.line === l)); n += before - t.allows.length }
+  return n
 }
 // 거두기 of a host in Settings (DELETE /api/browser/allows): this person's tasks under way on this server forget their own lines of it
 export function forgetAllows(userId, host) {
@@ -4372,8 +4441,8 @@ async function doAct(s, task, name, a) {
       const yes = /chose: (승인|Approve)\./.test(String(answer))
       // (「다음부터 묻지 않기」: only on a card the server offered it on, and only when the card's own answer kept it on)
       task.rememberNow = !!(yes && a[REMEMBER] && task.answerMeta?.remember === true)
-      // (an answer in words: within this task only — answerWaiting)
-      task.rememberTask = !!(yes && a[REMEMBER] && task.answerMeta?.remember === 'task')
+      // (an answer in words in the chat — answerWaiting: the memory says so, and the card gets its line with 「거두기」)
+      task.rememberVia = task.rememberNow && task.answerMeta?.via === 'chat' ? { via: 'chat', said: String(task.answerMeta.said || '') } : null
       task.answerMeta = null
       // (what the person did on this card: approved, or pressed 「취소」 — anything else, a stop or no answer, is neither)
       task.approvalAnswer = yes ? 'yes' : /chose: (취소|Cancel)\./.test(String(answer)) ? 'no' : 'none'
@@ -5250,9 +5319,10 @@ export async function answerWaiting(userId, taskId, { text = '', option = null, 
     const label = approve ? String(a.options?.[0] ?? L('승인', 'Approve')) : String(a.refusal || a.options?.[1] || L('취소', 'Cancel'))
     const typed = String(text || '').trim()
     if (typed) hear(t, typed)
-    // (「다음부터 묻지 않기」: an answer in words covers the same kind of removal within this task only — the person's remembered approval
-    // (그 사람 × 사이트, kept for later tasks) is kept only from a press on the card: an open question for the person, change carry-on-not-stall)
-    if (approve && a.remember) t.answerMeta = { remember: 'task' }
+    // (「다음부터 묻지 않기」: an answer in words keeps it as the card shows it — on by default — like a press: the person's remembered approval
+    // (그 사람 × 사이트, kept for later tasks), with a line on the task card that says it came from the chat and a 「거두기」 for that one memory
+    // (2026-12-12 user decision, change chat-approval-memory — it was this task only in carry-on-not-stall))
+    if (approve && a.remember) t.answerMeta = { remember: true, via: 'chat', said: typed.slice(0, 40) }
     if (a.card) await settleTyped(userId, a.card, label)
     console.log(`[browser] task ${t.id}: approval ${approve ? 'approved' : 'declined'} in words from the chat`)
     t.waiting?.(choseLine(label))
