@@ -1,45 +1,46 @@
-# 검증 — tablet-longpress-menus (2026-12-13 06:56 · 단계 A+B)
+# 검증 — tablet-longpress-menus (2026-12-13 07:06 · 단계 A+B)
 
 ## 요약
-이 change 의 proposal · 스펙 델타 2개(answer-share 수정 1 · 추가 2, file-multi-select 수정 1) · design · tasks 를 읽었습니다. 기존 스펙도 대조했습니다: answer-share, file-multi-select, chat-artifacts, project-thread-delete, room-reactions. 바뀐 코드도 확인했습니다: `holdMenu.js`, `RoomTrash.vue`, `fileRefs.js`, `pickedWords.js`, `fileSelectRules.js`, `Message.vue`, `app.js`.
-글 언급은 파일 언급의 같은 길(`mentionFile` → `addFileRefs` → `turnRefs`)과 같은 읽기 규칙(`wordsFor`)을 다시 써서, 두 번째 구현이 없습니다. 서버가 칩을 붙일 때와 보낼 때 모두 그 사람의 권한으로 다시 읽습니다.
-❌ 는 없습니다. 주의할 것은 세 가지입니다: 칩을 붙일 때 방이 빠지면 비공개 검사를 건너뜀(보낼 때 막힘), 공용 `v-hold` 변경이 메신저 반응 막대 회귀에서 빠짐, 보낸 글 칩의 첫 줄이 방 사람 모두에게 보임(위임 판단).
+읽은 것: proposal, 델타 두 개(answer-share 수정 1 · 추가 2, file-multi-select 수정 1), design, tasks. 비교한 기존 스펙: `answer-share`, `file-multi-select`, `chat-artifacts`. 확인한 코드: `fileRefs.js` · `pickedWords.js` · `fileSelectRules.js` · `holdMenu.js` · `.menu-scroll` · `/files/resolve`.
+- 수정 델타 두 개는 원래 요구를 빠짐없이 옮겼습니다.
+- 글 언급은 이미 있는 파일 언급 경로를 그대로 다시 씁니다(`app.mentionFile` → `addFileRefs` → `fileRefs.turnRefs`).
+- 글을 읽는 권한은 서버가 칩을 붙일 때와 보낼 때 모두 다시 확인합니다.
+- ❌ 는 없습니다. 「길게 누르기 · 스크롤」 요구가 `answer-share` 에 놓인 것, 메신저 말풍선이 요구의 메뉴 목록에서 빠진 것은 ⚠️ 입니다.
 
 ## A. 요구사항
 | # | 항목 | 근거(파일 · 요구) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| A1-1 | proposal ↔ 델타 일치 | proposal 「What Changes」 4항목이 각각 델타로 옮겨짐: answer-share 추가 「길게 눌러 연 메뉴는 …」, 추가 「답 · 글 메뉴의 「언급하기」 …」, 수정 「답의 행동은 …」(Lite 의 줄 제외) | ✅ | — |
-| A1-2 | 「언급하기」 위치 · 조건 | answer-share 수정 요구는 「맨 위, 입력창이 있을 때만」. 추가 요구와 file-multi-select 수정(메뉴 항목 차례)도 같은 말을 함 | ✅ | — |
-| A1-3 | 칩을 붙일 때 403 ↔ 코드 | 추가 요구는 「칩을 붙일 때와 보낼 때 모두 403」. design 결정 5 는 「누가 있는지 모르면 남도 보는 방으로 여긴다」. 그런데 `server/lib/fileRefs.js:216` 은 `room` 이 없으면 비공개 검사를 건너뜀(`/files/resolve` 의 room 은 골라서 넣는 값). 보낼 때는 `agent.js:817` 이 `room: threadId` 를 넘기므로 에이전트에게는 가지 않음 | ⚠️ | 스펙에 「칩 단계 검사는 방을 알 때, 마지막 확인은 보낼 때」라고 적거나, room 없는 비공개 글 칩을 거절 |
-| A2-1 | 흐름: 취소 · 중복 · 빈 말 · 권한 없음 · 사이에 바뀜 | ✕ 로 빼기, 같은 글은 칩 하나, 칩만 있으면 「가리킨 글을 확인해 줘」, 읽을 수 없으면 「글을 찾지 못했어요.」, 보낼 때 다시 읽음(design 순서도 7번째) — 모두 요구 · 시나리오(F-TLM-04, TLM-I-01)에 있음 | ✅ | — |
-| A2-2 | 보낸 칩을 눌렀지만 열 수 없는 사람 | 추가 요구 「칩을 눌러 원래 글로 가는 것은 … 볼 수 있는 사람에게만 열린다」. 못 여는 사람에게 무엇이 보이는지(누를 수 없음 / 알림)는 적혀 있지 않고 시나리오도 없음 | ⚠️ | 결과 한 줄과 시나리오 한 줄 더하기 |
-| A2-3 | 길게 누르기 · 스크롤 | F-TLM-01~03 이 세 크기 × 기기 길게 누르기 시간 세 가지를 덮음. 메뉴 밖을 탭하면 닫힘도 적혀 있음 | ✅ | — |
-| A3-1 | 권한 · 개인정보 | 서버가 다시 읽음(`wordsRef` → `PW.wordsFor`). 남의 비공개 글은 없음. 남도 보는 방의 내 비공개 글은 403. 「그 방이나 글을 말하지 않음」. 남이 쓴 글은 「자료로 읽기」 묶음으로 감쌈 | ✅ | — |
-| A3-2 | 보낸 칩의 첫 줄이 방 사람에게 보임 | 추가 요구 다섯째 점과 design 결정 5 에 「위임 판단」으로 까닭(파일 칩 이름과 같음)이 적혀 있음 | ⚠️ | 위임 판단이므로 그대로 둬도 됨. PO 검수 때 한 번 보여 주면 좋음 |
-| A3-3 | 한도 | 칩 10개 × 한 글 12,000자, 합계 상한 없음(위임 판단, design 결정 5 · Risks) | ⚠️ | — (까닭이 적혀 있음) |
-| A3-4 | 다국어 · 휴대폰 · 접근성 | 사전(`src/i18n/ko-en.json`)에 새 문구가 있고 영어 문구는 `L()` 로 감쌈. 터치에서 초점 안 줌, 초점 테두리 안 잘림, 390 시나리오 있음 | ✅ | — |
-| A4-1 | MODIFIED 를 빠짐없이 옮겼나 | answer-share 「답의 행동은 …」: 원래 6개 시나리오(F-AS-01 · 03, F-CM-01 · 03 · 04, F-MSM-01)와 본문 단락이 모두 있음. 안내 문구 「폴더 정리 → 지식 정리」 변경은 `HoldHint.vue:32` 와 같음. file-multi-select 「대화의 글 …도 고른다」의 본문과 시나리오 2개도 다 있음 | ✅ | — |
-| A4-2 | chat-artifacts 「파일 메뉴의 「언급하기」로 파일 칩을 …」와의 관계 | 그 요구의 「파일 칩은 모두 10개까지」와, 새 요구의 「파일 · 메일 칩과 합쳐 10개」가 같은 상한임. 입력창이 없으면 안 보임, 터치 초점 규칙도 같음 | ✅ | — |
-| A4-3 | project-thread-delete · chat-thread-list (목록 줄 길게 누르기) | 두 스펙 모두 「가림막의 contextmenu 로 닫힘」을 정하지 않아 부딪치지 않음. PC 오른쪽 클릭으로 닫는 것은 그대로 남음(`RoomTrash.vue:43`) | ✅ | — |
-| A4-4 | room-reactions 「반응 막대 … 길게 누르면(약 0.45초)」 | 바뀐 `holdMenu.js` 를 메신저 말풍선도 씀(파일 머리 주석 · design 결정 1). 기기의 contextmenu 가 먼저 오면 0.45초보다 일찍 열림. 그 스펙의 「약 0.45초」와 어긋나지는 않지만 이 change 의 델타 · 회귀 목록에 없음 | ⚠️ | design 「시험」의 회귀 목록에 room-reactions 를 넣거나, 해당 없다는 까닭을 한 줄 적기 |
-| A5 | 열린 다른 change | `openspec/changes/*` 에 이 change 말고 다른 change 가 없음 | ✅ | — |
+| A1 | proposal 의 네 문제와 델타가 같은 말을 함 | proposal 「What Changes」 ↔ answer-share 추가 2 · 수정 1, file-multi-select 수정 | ✅ | — |
+| A1 | Lite 의 줄에 메뉴 없음: 같은 결과로 적힘 | answer-share 수정 「… 브라우저 기본 동작」 ↔ F-TLM-03 「Lite 의 메뉴가 열리지 않는다」 | ✅ | — |
+| A1 | 안내 문구 「폴더 정리」→「지식 정리」가 델타에서 말없이 바뀜(코드 `HoldHint.vue:32` 와는 맞춤) | answer-share 수정 요구의 안내 문단 | ⚠️ | design 또는 proposal 에 「folders-to-knowledge 에서 남은 옛 말을 맞춤」 한 줄 |
+| A2 | 언급하기: 실패(404 「글을 찾지 못했어요.」 · 403 비공개) · 같은 글 두 번 · 칩만 보내기 · ✕ 로 빼기 · 입력창 없음 · 10개 상한 시나리오가 있음 | 「답 · 글 메뉴의 「언급하기」로 …」 F-TLM-04 · TLM-I-01 · TLM-U-01 | ✅ | — |
+| A2 | 칩을 붙인 뒤, 보내기 전에 원래 글이 지워지거나 권한이 바뀌는 흐름: design 의 그림에만 있고 시나리오가 없음 | design 시퀀스 「보낼 때마다 다시 읽기」 | ⚠️ | TLM-I-01 에 「붙인 뒤 지움 → 보낼 때 그 칩은 까닭만」 AND 추가 |
+| A2 | 길게 누르기와 스크롤: 기기의 길게 누르기 시간 세 가지 · 메뉴 밖 탭으로 닫기 · 가로 · 세로 · 짧은 가로 시나리오 | F-TLM-01 · 02 | ✅ | — |
+| A3 | 권한 · 개인정보: 서버가 다시 읽음, 비공개 글은 남도 보는 방에서 403, 방을 모르면 남도 보는 방으로 여김 | 추가 요구 3번째 줄 · `fileRefs.js:216,223-230` | ✅ | — |
+| A3 | 한도: 10칩 × 12,000자, 합계 상한 없음(위임 판단) | 추가 요구 마지막 줄 · design 결정 5 | ⚠️ | 위임 판단으로 적혀 있음 — 그대로 둠 |
+| A3 | 다국어: 새 보조 글 2줄은 `ko-en.json:5184-5185` 에 있음, 서버 문구는 `L()` | `fileRefs.js:215-216,516,551` | ✅ | — |
+| A3 | 보낸 글 칩(첫 줄 · 쓴 사람)이 그 방의 다른 사람에게 보임(위임 판단, 파일 칩과 같음) | 추가 요구 「보낸 글 아래의 칩 …」 · design 결정 5 | ⚠️ | 위임 판단으로 적혀 있음 |
+| A4 | 수정 델타가 원래 요구를 빠짐없이 옮김(항목 · 시나리오 F-AS-01 · 03, F-CM-01 · 03 · 04, F-MSM-01 · 02) | `openspec/specs/answer-share/spec.md:12-57`, `file-multi-select/spec.md:159-180` | ✅ | — |
+| A4 | 파일 언급과 같은 규칙(칩 하나 · 10개 · 터치는 초점 안 줌 · 입력창 없으면 숨김) | `chat-artifacts` 「파일 메뉴의 「언급하기」로 파일 칩을 입력창에 넣는다」 | ✅ | — |
+| A4 | 「길게 눌러 연 메뉴 …」 요구가 파일 · 폴더 · 산출물 · 목록 줄 메뉴까지 정하는데 `answer-share` 에만 있음(그 메뉴들의 주인 스펙은 `chat-artifacts` · `file-multi-select` 등) | answer-share 추가 요구 2 | ⚠️ | 관련 스펙(`chat-artifacts` 파일 메뉴, 목록 삭제 스펙)에 「answer-share 의 이 요구를 따른다」는 참조 한 줄 |
+| A5 | 열린 다른 change 없음 | `openspec/changes/*`(archive 제외) | ✅ | — |
 
 ## B. 설계
 | # | 항목 | 근거(파일 · 모듈) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| B1-1 | 글 칩 = 파일 칩과 같은 길 | `app.mentionFile` → `Composer` → `app.addFileRefs`(`src/stores/app.js:844`) → `fileRefs.resolveOne` / `turnRefs`(`server/lib/fileRefs.js:188, 450`). 새 신호 · 새 경로가 없음 | ✅ | — |
-| B1-2 | 글 읽기 · 첫 줄 · 정리 | `pickedWords.wordsFor` · `firstLine` · `wordsOf` · `authorOf` 를 다시 씀(`fileRefs.js:214-219, 526`). 한도도 대화방 공유의 `SHARE_LIMIT` 를 그대로 씀 | ✅ | — |
-| B1-3 | 스크롤 | 공용 `.menu-scroll`(`styles/base.css`) 하나를 다섯 메뉴가 씀(Grep 결과 6개 파일) | ✅ | — |
-| B1-4 | 화면 · 서버의 「글」 규칙이 두 벌 | `src/fileSelectRules.js isWords` 와 `server/lib/pickedWords.js isWordsRow`. 원래 있던 꼴이고 사례 JSON 이 둘을 같이 돌림(design 「Risks / Trade-offs」에 적혀 있음) | ⚠️ | — (까닭이 적혀 있음) |
-| B2-1 | 공용 `v-hold` 동작 변경 | contextmenu 가 먼저 오면 바로 엶 + `quiet(2000)`. Shift+F10 의 `quiet` 를 다시 씀. 앱의 모든 길게 누르기 메뉴가 영향을 받음 | ⚠️ | A4-4 와 같음(메신저 반응 막대 회귀) |
-| B2-2 | 메신저 · 지식에서 거절 | `fileRefs.js:551` 은 지식에 놓을 때 400. 메신저 `forSend` 에는 `words` 분기가 없음(`fileRefs.js:250~`). 요구와 같음 | ✅ | — |
-| B3-1 | 뜻을 코드로 읽지 않음 | 「Lite 의 줄」은 `content.handback` 구조 표시, 첫 줄은 Markdown 기호를 빼는 형식 규칙(`fileSelectRules.js:20`). 사람 말의 뜻을 정규식 · 낱말로 읽는 코드가 없음 | ✅ | — |
-| B3-2 | 여러 사용자 · 여러 대 | 새 테이블 · 서버 메모리 없음. 요청마다 DB 를 읽음. 칩 상한은 화면과 서버가 같음(design 「여러 사용자 · 여러 대일 때」) | ✅ | — |
-| B3-3 | 권한은 서버가 확인 | 비공개 · 남의 방은 서버가 거름. `othersRead` 는 DB 오류면 「남도 봄」으로 닫힌 쪽(`fileRefs.js:224`) | ✅ | (A1-3 의 room 이 없을 때만 주의) |
-| B3-4 | design 형식 | ADR 머리말, Context · Goals · Decisions(고르지 않은 안) · classDiagram · sequenceDiagram 2개 · 「배포 변화 없음」 · 여러 대 · Risks · 결과가 있음. 「D 번호 없음」과 작업 보드가 M-… 가 아닌 것은 까닭(갈래 A)과 함께 적혀 있음 | ⚠️ | — |
-| B3-5 | 설정 값 · 공개 저장소 | 새 환경 변수 없음(2초 · 450 ms 는 코드 상수). 사람 이름은 기존 스펙의 가상 인물. 녹화 링크는 이전 change 들과 같은 관행 | ✅ | — |
-| B4-1 | 요구 ↔ 설계 | 길게 누르기(결정 1), 스크롤(결정 2), Lite 의 줄(결정 3), 언급(결정 4), 공개 범위 · 한도(결정 5)가 요구와 하나씩 맞음. 설계에만 있는 일 — 폴더 · 산출물 · 고른 것 메뉴도 스크롤 — 은 요구 「길게 눌러 연 메뉴 …」의 대상 목록에 들어 있음 | ✅ | — |
-| B4-2 | 시트 높이 | 요구는 「화면의 80%(휴대폰 86%)까지」, 코드는 `min(80dvh, 640/680px)`(`FileCardMenu.vue:198`, `AnswerShareSheet.vue:390`). 「까지」라 어긋나지는 않지만 px 상한은 스펙에 없음 | ⚠️ | 스펙에 px 상한도 적기(선택) |
+| B1 | 글 언급은 새 신호 · 새 경로를 만들지 않고 `app.mentionFile` · `addFileRefs` · `/files/resolve` · `turnRefs` 를 다시 씀 | `fileRefs.js:68,188,213,449-453`, `routes/filing.js:36` | ✅ | — |
+| B1 | 글 읽기 권한은 `pickedWords.wordsFor` · `wordsOf` · `firstLine` 을 다시 씀(두 번째 읽기 규칙 없음) | `fileRefs.js:214,219,527` | ✅ | — |
+| B1 | 스크롤은 공용 `.menu-scroll` 하나를 메뉴 다섯 개가 같이 씀 | `base.css:149-150`, `AnswerShareSheet.vue:285,300` · `FileCardMenu.vue:125` · `FileSelectBar.vue:183` · `FolderMenu.vue:72` · `PileMenu.vue:35` | ✅ | — |
+| B1 | 화면 · 서버에 「글」 · 「첫 줄」 규칙이 두 벌(이미 있던 구조). 사례 JSON 으로 같이 시험함 | design 「Risks」 · `fileSelectRules.js:14` · `pickedWords.js:28` | ⚠️ | 이미 있던 이중화. 사례 JSON 유지 |
+| B2 | 길게 누르기 고침은 공용 `holdMenu.js` 한 곳에서 함. 가림막의 PC 오른쪽 클릭 닫기는 유지 | `holdMenu.js:10-29,50,77` · design 결정 1 | ✅ | — |
+| B2 | answer-share 의 첫 항목이 「언급하기」로 바뀜: F-CM-03 · 04 기대값을 같이 고침 | 델타 F-CM-03 · F-CM-04 | ✅ | — |
+| B3 | 사람 말의 뜻을 코드로 읽지 않음: Lite 의 줄은 구조 플래그 `content.handback` 으로 가림 | `pickedWords.js:28`, `fileSelectRules.js:14` | ✅ | — |
+| B3 | 여러 사용자 · 여러 대: 새 상태 · 테이블 · 메모리 없음, 요청마다 DB 에서 다시 읽음. 「배포 변화 없음」 · 클래스 그림 · 시퀀스 그림 · 「여러 사용자 · 여러 대일 때」 절이 있음 | design 「그림」 · 「여러 사용자 …」 | ✅ | — |
+| B3 | 권한을 화면에서만 감추지 않음: 칩을 붙일 때와 보낼 때(turn room) 모두 서버가 확인 | `fileRefs.js:235,438` | ✅ | — |
+| B3 | 새 환경 변수 없음 | design 「운영 SQL · 설정 값은 없다」 | ✅ | — |
+| B4 | 요구의 메뉴 목록(답 · 글 · 파일 · 폴더 · 산출물 · 고른 것 · 목록 줄)에 메신저 말풍선이 없음. 설계는 `v-hold` 를 쓰는 메신저 말풍선에도 같은 고침이 간다고 적음 | design 결정 1 ↔ answer-share 추가 요구 2 | ⚠️ | 요구 목록에 메신저 말풍선을 넣거나, 「공용 코드라 따라서 바뀜」 한 줄 |
+| B4 | design 이 TLM-U-02 시험을 대지만 스펙 델타에는 그 시나리오가 없음 | design 「시험」 · tasks 4.2 | ⚠️ | 시나리오를 더하거나 시험 ID 를 스펙의 것과 맞춤 |
+| B4 | 메뉴 시트 높이(80% · 휴대폰 86%)는 요구에 있고 설계는 `.menu-scroll` 만 말함. 시트 높이 값은 확인 못 함 | answer-share 추가 요구 2 「스크롤」 | ⚠️ | 확인 못 함 — design 에 시트 높이 값의 자리(파일 · 값)를 적기 |
 
 ## 고칠 것
 없음
@@ -49,4 +50,4 @@
 
 판정: 통과
 
-<!-- spec-check · 2026-12-13 06:56 · 단계 all · 모델 opus · 118초 · docs=dfb4bb941c780205 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
+<!-- spec-check · 2026-12-13 07:06 · 단계 all · 모델 opus · 76초 · docs=a2cb5c4cd5c5d339 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
