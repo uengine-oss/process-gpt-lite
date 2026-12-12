@@ -182,8 +182,10 @@ function offerBudgetLeft(userId, n = Number(process.env.PRO_PROJECT_OFFERS_PER_M
   const now = Date.now()
   if ((offered.get(userId) || []).filter((t) => now - t < ms).length >= n) throw fail(429, L('잠시 후에 다시 해 주세요.', 'Please try again in a moment.'), 'busy')
 }
-// the 「새 프로젝트로」 옮기기 card still open for this conversation (one per conversation), and the ones being written now (this server)
-const moveOffering = new Map()
+// One open card per conversation 「새 프로젝트로」, per set of files in a room, per mail — each a partial unique index on pro_messages with the same
+// key and the same condition as the query that finds it below (server/sql/087_offer_once.sql — change arch-offer-dedupe-db, V-43 · rule C4: no
+// server's memory holds who is writing one). The card goes in with insert … on conflict do nothing (lib/store.js addMessage once).
+// the 「새 프로젝트로」 옮기기 card still open for this conversation (one per conversation)
 async function openMoveOffer(threadId, conv) {
   const [m] = await q(`select * from pro_messages where thread_id=$1 and kind='project_offer' and content->'move'->>'conversationId' = $2
     and content->>'state' in ('offered','making') order by created_at desc limit 1`, [threadId, String(conv)])
@@ -195,16 +197,13 @@ async function openOfferFor(threadId, answerId) {
     and not (content ? 'move') and content->>'state' in ('offered','making') order by created_at desc limit 1`, [threadId, String(answerId)])
   return m || null
 }
-// the card still open for this set of files in this room (lib/fileSend.js filesKey), and the ones being written now (this server)
-const filesOffering = new Map()
+// the card still open for this set of files in this room (lib/fileSend.js filesKey)
 async function openOfferForFiles(threadId, key) {
   const [m] = await q(`select * from pro_messages where thread_id=$1 and kind='project_offer' and content->>'via' = 'files' and content->'source'->>'filesKey' = $2
     and content->>'state' in ('offered','making') order by created_at desc limit 1`, [threadId, String(key)])
   return m || null
 }
-// the card still open for this mail (one per mail: 「프로젝트로 시작」 twice on its sheet, two screens — the same card), and the ones being written
-// now (this server)
-const mailOffering = new Map()
+// the card still open for this mail (one per mail: 「프로젝트로 시작」 twice on its sheet, two screens — the same card)
 async function openOfferForMail(threadId, actionId) {
   const [m] = await q(`select * from pro_messages where thread_id=$1 and kind='project_offer' and content->>'via' = 'mail' and content->'source'->'mail'->>'actionId' = $2
     and content->>'state' in ('offered','making') order by created_at desc limit 1`, [threadId, String(actionId)])
@@ -243,47 +242,17 @@ export async function offer(user, { threadId, messageId = null, said = '', title
     : fromFiles ? filesFrom(list, fromFiles.newest, { lines: R.lines, project })
       : pickFrom(list, { pressed, conversationId: moving ? moving.conversationId : conversationId ? String(conversationId) : null, lines: R.lines, project })
   let charged = false
-  // (a mail's card: the one still open for it, or the one being written for it now — two presses, two screens)
-  if (fromMail) {
-    const open = await openOfferForMail(t.id, fromMail.ref.actionId)
+  // (a mail's card · a set of files' card · a conversation's 「새 프로젝트로」 card: one open card each — the one still open comes back as it is;
+  // else this caller writes one, and it goes in only if no open card of the same thing got in meanwhile. Two callers at once — two presses, two
+  // screens, two servers — may both write it: the database keeps the first (once — lib/store.js addMessage), and that one is the other's card too)
+  const openOf = fromMail ? (tid) => openOfferForMail(tid, fromMail.ref.actionId) : fromFiles ? (tid) => openOfferForFiles(tid, fromFiles.key)
+    : moving ? (tid) => openMoveOffer(tid, moving.conversationId) : null
+  if (openOf) {
+    const open = await openOf(t.id)
     if (open) return open
-    const key = `${user.id}:${fromMail.ref.actionId}`
-    if (mailOffering.has(key)) return mailOffering.get(key)
-    const job = (async () => {
-      const card = await draftCard(null)
-      if (!card) throw fail(404, L('대화를 찾지 못했어요.', "I couldn't find that conversation."))
-      return card
-    })().finally(() => mailOffering.delete(key))
-    mailOffering.set(key, job)
-    return job
-  }
-  if (fromFiles) {
-    // (one card per set of files in this room: the one still open, or the one being written for it now — two presses, two screens)
-    const open = await openOfferForFiles(t.id, fromFiles.key)
-    if (open) return open
-    const key = `${user.id}:${t.id}:${fromFiles.key}`
-    if (filesOffering.has(key)) return filesOffering.get(key)
-    const job = (async () => {
-      const card = await draftCard(null)
-      if (!card) throw fail(404, L('대화를 찾지 못했어요.', "I couldn't find that conversation."))
-      return card
-    })().finally(() => filesOffering.delete(key))
-    filesOffering.set(key, job)
-    return job
-  }
-  if (moving) {
-    // (one card per conversation: the one still open, or the one being written for it now — two presses, two screens)
-    const open = await openMoveOffer(t.id, moving.conversationId)
-    if (open) return open
-    const key = `${user.id}:${moving.conversationId}`
-    if (moveOffering.has(key)) return moveOffering.get(key)
-    const job = (async () => {
-      const card = await draftCard(null)
-      if (!card) throw fail(404, L('대화를 찾지 못했어요.', "I couldn't find that conversation."))
-      return card
-    })().finally(() => moveOffering.delete(key))
-    moveOffering.set(key, job)
-    return job
+    const card = await draftCard(null, openOf)
+    if (!card) throw fail(404, L('대화를 찾지 못했어요.', "I couldn't find that conversation."))
+    return card
   }
   // one card per answer: the one still open, or the one another caller is making now (a claim on the answer's row — PR #118 review 2)
   // (the budget is spent once per card asked for, however many rounds; an answer gone meanwhile is 404 at once — PR #122 review)
@@ -317,8 +286,9 @@ export async function offer(user, { threadId, messageId = null, said = '', title
     if (!(await answerStill(user.id, answer.id))) throw answerGone()
   }
   throw fail(409, L('카드를 준비하고 있어요. 잠시 후 다시 해 주세요.', "The card is being prepared. Please try again in a moment."), 'busy')
-  // → the card, or null when it did not go in (the re-check right before it)
-  async function draftCard(claim) {
+  // → the card, or null when it did not go in (the re-check right before it). openOf: one open card of this thing only (insert … on conflict
+  // do nothing — the one that got in first, another caller's maybe, is the card)
+  async function draftCard(claim, openOf = null) {
     if (!charged) { offerBudget(user.id); charged = true }
     const [mail, templates] = await Promise.all([fromMail ? fromMail.ref : mailOf(user, [...rows, ...(answer ? [answer] : [])]).catch(() => null), deps.templates ? deps.templates() : templatesFor(user, R.templates)])
     const conversation = rows.map((r) => lineText(r, R.lineChars)).join('\n')
@@ -373,7 +343,14 @@ export async function offer(user, { threadId, messageId = null, said = '', title
       return null
     }
     console.log(`[chat-project] offer thread=${String(t.id).slice(0, 8)} via=${via} conv=${target ? String(target).slice(0, 12) : '-'} templates=${templates.length} picks=${recs.map((r) => `${r.slug}:${r.p ?? '-'}`).join(',') || '-'} by=${content.read.by} draft=${!!j}`)
-    const card = await AS.addInto(user.id, t.id, 'agent', 'project_offer', content)
+    const once = openOf && (async (tid) => {
+      const other = await openOf(tid)
+      if (other) console.log(`[chat-project] offer thread=${String(tid).slice(0, 8)} via=${via} kept=${String(other.id).slice(0, 8)}: an open card of the same got in first`)
+      return other
+    })
+    const card = await AS.addInto(user.id, t.id, 'agent', 'project_offer', content, once ? { once } : {})
+    // (lost to another card three times over, each closed again at once — not seen in practice)
+    if (!card) throw fail(409, L('카드를 준비하고 있어요. 잠시 후 다시 해 주세요.', 'The card is being prepared. Please try again in a moment.'), 'busy')
     if (claim) await q(`update pro_messages set content = jsonb_set(content, '{offering}', jsonb_build_object('token', $2::text, 'offerId', $3::text, 'at', now()))
       where id=$1 and content->'offering'->>'token' = $2`, [answer.id, claim, card.id])
     return card
