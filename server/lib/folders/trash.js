@@ -103,7 +103,7 @@ export async function whyNotTrash(folder, role) {
     return L(`작업본이 열려 있는 변형이 있어요 — ${who}. 작업본을 돌려놓은 뒤에 지울 수 있어요.`, `A variation's working copy is out — ${who}. Put it back first.`)
   }
   const [w] = await q(`select count(*)::int as n from pro_folder_variations v where v.folder_id=$1 and coalesce(v.source, '{}'::jsonb) ? 'template' and v.status in ('open','ready','conflicted')`, [folder.id])
-  if (w?.n) return L(`이 템플릿으로 시작한 프로젝트 ${w.n}개가 이 지식에서 일하고 있어요 — 다른 사람의 작업이라 지우지 않아요.`, `${w.n} project(s) started from this template still work in it — that is other people's work, so it is not deleted.`)
+  if (w?.n) return L(`이 업무 키트로 시작한 프로젝트 ${w.n}개가 이 지식에서 일하고 있어요 — 다른 사람의 작업이라 지우지 않아요.`, `${w.n} project(s) started from this work kit still work in it — that is other people's work, so it is not deleted.`)
   return null
 }
 
@@ -609,6 +609,8 @@ const parentsOf = (p) => { const out = []; for (let i = p.indexOf('/'); i > 0; i
 // → {commit, path, kind, files}
 export async function trashPath(folder, user, rel) {
   if (folder.kind === 'linked') throw err(400, L('연결형 지식의 파일은 지울 수 없어요.', "Files of a linked knowledge can't be deleted."))
+  // (a skill's main is what runs read: only those who may merge it remove a file of it — openspec/changes/knowledge-types 결정 6)
+  await (await import('./skills.js')).assertMainWrite(folder, user)
   const p = S.safeRel(String(rel ?? '').replace(/\/+$/, ''))
   if (p === '.gitattributes') throw err(400, L('.gitattributes 는 지우지 않아요 — 지식의 속성은 서버가 정해요.', "The .gitattributes isn't deleted — the server keeps the knowledge's attributes."))
   try { await REFS.assertWritable(folder, p) } catch (e) {
@@ -768,6 +770,7 @@ async function unwrite(repo, to) {
 // → {commit, path (where it was), to (where it is now), beside, kind, files}
 export async function restoreItem(folder, user, sha) {
   if (folder.kind === 'linked') throw err(400, L('연결형 지식에는 되살리지 않아요.', "Nothing is restored into a linked knowledge."))
+  await (await import('./skills.js')).assertMainWrite(folder, user)
   return S.serial(folder.id, async () => {
     const it = await itemOf(folder, sha)
     const repo = folder.repo_path

@@ -209,11 +209,11 @@ test('F-TR-02 1280 · 하위 폴더: 지우기 → 이 폴더의 휴지통 → �
 
 test('F-TR-03 390×844 · 휴대폰에서 두 흐름 — 아래에서 올라오는 창, 옆으로 넘치지 않음', async ({ browser }) => {
   const p = await open(browser, PHONE)
-  // the pill row 폴더 · 스킬 · 휴지통 keeps its pills whole
+  // the pill row 지식 · 스킬 · 업무 키트 · 휴지통 keeps its pills whole (knowledge-types: 「업무 키트」 between 스킬 and 휴지통)
   await p.goto('/folders?tab=trash')
   const pills = p.locator('.tabs .seg button')
-  await expect(pills).toHaveCount(3)
-  for (let i = 0; i < 3; i++) expect((await pills.nth(i).boundingBox()).width).toBeGreaterThan(48)
+  await expect(pills).toHaveCount(4)
+  for (let i = 0; i < 4; i++) expect((await pills.nth(i).boundingBox()).width).toBeGreaterThan(48)
   await noSideways(p, 'trash tab')
   await wholeFolder(p, { phone: true, tag: 'phone' })
   await subFolder(p, { phone: true, tag: 'phone' })

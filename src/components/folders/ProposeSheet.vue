@@ -20,7 +20,7 @@ onMounted(async () => {
   try {
     info.value = await F.proposal(props.slug, props.vid)
     picked.value = new Set(info.value.files.map((f) => f.path))
-    title.value = info.value.files.length === 1 ? `${baseName(info.value.files[0].path)} 고침` : '템플릿 고침'
+    title.value = info.value.files.length === 1 ? `${baseName(info.value.files[0].path)} 고침` : '업무 키트 고침'
   } catch (e) { err.value = e.message }
 })
 const toggle = (p) => { const s = new Set(picked.value); s.has(p) ? s.delete(p) : s.add(p); picked.value = s }
@@ -38,17 +38,17 @@ async function submit() {
 <template>
   <div class="veil" data-test="propose-sheet" @click.self="emit('close')">
     <div class="box glass">
-      <header class="hd"><FIcon name="merge" :size="19" /><b>원본에 반영 요청<template v-if="info"> — 템플릿 「{{ info.template.name }}」</template></b><span class="sp" /><button class="ic press" title="닫기" @click="emit('close')"><Icon name="close" :size="16" /></button></header>
+      <header class="hd"><FIcon name="merge" :size="19" /><b>원본에 반영 요청<template v-if="info"> — 업무 키트 「{{ info.template.name }}」</template></b><span class="sp" /><button class="ic press" title="닫기" @click="emit('close')"><Icon name="close" :size="16" /></button></header>
       <div class="body scroll">
         <p v-if="!info && !err" class="fine">불러오는 중…</p>
         <template v-if="info">
-          <div class="sec">템플릿에서 온 파일 중 이 프로젝트에서 바뀐 것</div>
+          <div class="sec">업무 키트에서 온 파일 중 이 프로젝트에서 바뀐 것</div>
           <label v-for="f in info.files" :key="f.path" class="fr" :class="{ on: picked.has(f.path) }" data-test="propose-file" :data-file="f.path">
             <input type="checkbox" :checked="picked.has(f.path)" @change="toggle(f.path)" />
             <span class="nm"><b>{{ baseName(f.path) }}</b><small>{{ dirName(f.path) || '/' }} · {{ CH[f.change] || f.change }}</small></span>
             <span v-if="!f.binary && f.add != null" class="pm"><i class="a">+{{ f.add }}</i> <i class="d">−{{ f.del }}</i></span>
           </label>
-          <p v-if="!info.files.length" class="fine" data-test="propose-none">템플릿에서 온 파일 가운데 바뀐 것이 없어요.</p>
+          <p v-if="!info.files.length" class="fine" data-test="propose-none">업무 키트에서 온 파일 가운데 바뀐 것이 없어요.</p>
           <div class="sec">이 프로젝트에만 남는 결과물 · 보내지 않아요</div>
           <div v-for="f in info.outputs" :key="f.path" class="fr out" data-test="propose-output" :data-file="f.path">
             <FIcon name="lock" :size="15" /><span class="nm"><b>{{ baseName(f.path) }}</b><small>{{ dirName(f.path) || '/' }}</small></span>
@@ -56,9 +56,9 @@ async function submit() {
           <p v-if="!info.outputs.length" class="fine">아직 결과물이 없어요.</p>
           <div class="sec">요청 제목</div>
           <input v-model="title" class="fld" maxlength="80" aria-label="요청 제목" />
-          <div class="sec">템플릿 주인에게 한마디 (선택)</div>
+          <div class="sec">업무 키트 주인에게 한마디 (선택)</div>
           <textarea v-model="note" class="fld ta" placeholder="예: 회사 주소가 옛 주소라 새 주소로 바꿨어요" aria-label="한마디" />
-          <p class="fine">고른 파일만 템플릿의 지금 main 위에 새 변형으로 올라가요. 템플릿 주인이 그 변형을 보고 반영하면 다음 프로젝트부터 고친 내용으로 시작해요.</p>
+          <p class="fine">고른 파일만 업무 키트의 지금 main 위에 새 변형으로 올라가요. 업무 키트 주인이 그 변형을 보고 반영하면 다음 프로젝트부터 고친 내용으로 시작해요.</p>
         </template>
         <p v-if="err" class="bad" data-test="propose-error">{{ err }}</p>
       </div>

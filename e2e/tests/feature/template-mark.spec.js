@@ -2,10 +2,11 @@
 // 없어졌느냐?」, 폴더 목록 사진: 「작업 폴더」 표시만 있고 「템플릿」은 어디에도 없음). 12-01 세 프로세스의 레인에 「템플릿 폴더」로 붙인 폴더들은
 // 스크립트가 만들고(POST /folders) 레인에 붙였을 뿐(PUT /ontology/processes/:proc/lanes) 「템플릿으로 지정」은 하지 않았다. 이 시험은 그 길을
 // 그대로 밟고, 목록 · 폴더 화면이 이제 그 폴더를 「레인 템플릿」으로 보여 주며 소유자가 그 자리에서 지정할 수 있는지 본다.
-//   F-TM-01 1280 · 소유자: 「폴더」 목록 — 지정한 폴더는 「템플릿」, 레인이 읽는 폴더는 「레인 템플릿」(어느 레인인지 풍선 글), 나머지는 표시 없음 →
-//           「레인 템플릿」 폴더를 열면 띠 「레인 템플릿 · 프로세스 레인이 이 폴더를 템플릿 폴더로 읽어요 — 「<프로세스>」 <역할>」 · 「템플릿으로 지정」 →
-//           누르면 「템플릿」 띠(레인도 읽는다는 줄과 함께) · 「템플릿으로 시작」 → 목록에 「템플릿」
-//   F-TM-02 1280 · 편집자(소유자 아님): 같은 「레인 템플릿」 표시, 띠는 「지정은 폴더 소유자가 해요」, 지정 단추 없음
+//   F-TM-01 1280 · 소유자: 목록 — 지정한 폴더는 「업무 키트」 탭에 「업무 키트」, 레인이 읽는 폴더는 「지식」 탭에 「레인 키트」(어느 레인인지 풍선 글),
+//           나머지는 표시 없음 → 「레인 키트」 지식을 열면 띠 「레인 키트 · 프로세스 레인이 이 지식을 업무 키트로 읽어요 — 「<프로세스>」 <역할>」 ·
+//           「업무 키트로 바꾸기」(한 번 묻는 창) → 「업무 키트」 띠(레인도 읽는다는 줄과 함께) · 「이 키트로 일 시작」 → 「업무 키트」 탭에
+//           (2026-12-10 knowledge-types: 「템플릿」 → 「업무 키트」, 목록 탭 「지식 · 스킬 · 업무 키트 · 휴지통」)
+//   F-TM-02 1280 · 편집자(소유자 아님): 같은 「레인 키트」 표시, 띠는 「유형은 지식 소유자가 바꿔요」, 바꾸기 단추 없음
 //   F-TM-03 390×844 휴대폰 · 밝은 · 밤: 목록의 표시와 폴더 화면의 띠가 화면 안에, 옆으로 넘치지 않음
 // 자기 스택(lib/localStack.js: 회사 tpl-mark-web 의 BFF + Vite, 8980 · 5380 부근의 빈 포트, 회사 지도는 메모리 대역 — 그래프 문은 8981 부근)을 띄우고
 // 지운다. 모델은 부르지 않는다. 사람 · 회사 · 프로세스 이름은 지어낸 것이다.
@@ -106,62 +107,71 @@ const shot = async (p, name) => { await calm(p); await p.waitForTimeout(200); aw
 const noSideways = async (p, where = '') => expect(await p.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth), `sideways ${where}`).toBeLessThanOrEqual(1)
 const row = (p, f) => p.locator(`[data-test=folder-row][data-slug="${f.slug}"]`)
 
+// (knowledge-types: a work kit — the marked one — is listed in the 「업무 키트」 tab, the rest in 「지식」)
 async function listShowsKinds(p) {
   await p.goto('/folders')
   await expect(row(p, F.notes)).toBeVisible({ timeout: 20_000 })
-  await expect(row(p, F.proposal).locator('[data-test=folder-template-badge]')).toHaveText('템플릿')
   for (const f of [F.review, F.build]) {
-    await expect(row(p, f).locator('[data-test=folder-lane-template-badge]')).toHaveText('레인 템플릿')
+    await expect(row(p, f).locator('[data-test=folder-lane-template-badge]')).toHaveText('레인 키트')
     await expect(row(p, f).locator('[data-test=folder-template-badge]')).toHaveCount(0)
   }
   await expect(row(p, F.notes).locator('[data-test=folder-template-badge], [data-test=folder-lane-template-badge]')).toHaveCount(0)
+  await expect(row(p, F.proposal)).toHaveCount(0)
   // which lanes read it — the badge's own words (a phone has no hover: the folder's screen says it in full)
-  await expect(row(p, F.build).locator('[data-test=folder-lane-template-badge]')).toHaveAttribute('title', /프로세스 레인이 템플릿 폴더로 읽어요 — 구축 엔지니어 · 구축 PM · 아직 「템플릿으로 지정」 전이에요/)
-  await expect(row(p, F.proposal).locator('[data-test=folder-template-badge]')).toHaveAttribute('title', /레인도 템플릿 폴더로 읽어요 — 구축 PM · 영업/)
+  await expect(row(p, F.build).locator('[data-test=folder-lane-template-badge]')).toHaveAttribute('title', /프로세스 레인이 업무 키트로 읽어요 — 구축 엔지니어 · 구축 PM · 아직 업무 키트로 바꾸기 전이에요/)
+  await p.goto('/folders?tab=kits')
+  await expect(row(p, F.proposal).locator('[data-test=folder-template-badge]')).toHaveText('업무 키트', { timeout: 20_000 })
+  await expect(row(p, F.proposal).locator('[data-test=folder-template-badge]')).toHaveAttribute('title', /레인도 업무 키트로 읽어요 — 구축 PM · 영업/)
+  await expect(row(p, F.notes)).toHaveCount(0)
 }
 
-test('F-TM-01 소유자: 목록의 「템플릿」 · 「레인 템플릿」 → 폴더 화면의 띠에서 「템플릿으로 지정」 → 목록에 「템플릿」', async ({ browser }) => {
+test('F-TM-01 소유자: 목록의 「업무 키트」 · 「레인 키트」 → 지식 화면의 띠에서 「업무 키트로 바꾸기」 → 「업무 키트」 탭에', async ({ browser }) => {
   const p = await open(browser, DESK)
   await listShowsKinds(p)
+  await p.goto('/folders')
   await shot(p, 'tm01-desk-01-list')
-  // the 「레인 템플릿」 folder: which lanes, of which processes (the map's names), and its owner's 「템플릿으로 지정」 right there
+  // the 「레인 키트」 folder: which lanes, of which processes (the map's names), and its owner's 「업무 키트로 바꾸기」 right there
   await row(p, F.review).click()
   const band = p.locator('[data-test=folder-lane-template]')
   await expect(band).toBeVisible({ timeout: 20_000 })
-  await expect(p.locator('[data-test=folder-lane-template-badge]')).toHaveText('레인 템플릿')
-  await expect(p.locator('[data-test=folder-lane-template-who]')).toHaveText('프로세스 레인이 이 지식을 템플릿 폴더로 읽어요 — 「신규 요구 설계 검토」 구축 PM · 연구')
-  await expect(band).toContainText('아직 템플릿으로 지정하지 않아 이 폴더에서 프로젝트를 시작할 수는 없어요')
+  await expect(p.locator('[data-test=folder-lane-template-badge]')).toHaveText('레인 키트')
+  await expect(p.locator('[data-test=folder-lane-template-who]')).toHaveText('프로세스 레인이 이 지식을 업무 키트로 읽어요 — 「신규 요구 설계 검토」 구축 PM · 연구')
+  await expect(band).toContainText('아직 업무 키트가 아니라 이 지식으로 일을 시작할 수는 없어요')
   await expect(p.locator('[data-test=folder-template-start]')).toHaveCount(0)
   await shot(p, 'tm01-desk-02-lane-band')
+  // (「업무 키트로 바꾸기」 asks once — knowledge-types TypeChange.vue)
   await band.locator('[data-test=folder-lane-template-on]').click()
+  await p.locator('[data-test=type-change][data-to=kit] [data-test=type-change-ok]').click()
   await expect(p.locator('[data-test=folder-template]')).toBeVisible()
-  await expect(p.locator('[data-test=folder-template-badge]')).toHaveText('템플릿')
-  await expect(p.locator('[data-test=folder-template-lanes]')).toHaveText('프로세스 레인도 템플릿 폴더로 읽어요 — 「신규 요구 설계 검토」 구축 PM · 연구')
+  await expect(p.locator('[data-test=folder-template-badge]')).toHaveText('업무 키트')
+  await expect(p.locator('[data-test=folder-template-lanes]')).toHaveText('프로세스 레인도 업무 키트로 읽어요 — 「신규 요구 설계 검토」 구축 PM · 연구')
   await expect(p.locator('[data-test=folder-template-start]')).toBeVisible()
   await expect(band).toHaveCount(0)
   await shot(p, 'tm01-desk-03-marked')
   // the row in the database: only the mark was added (the lanes are untouched — they were never the folder's)
   const [r] = await S.q('select settings from pro_folders where id=$1', [F.review.id])
   expect(r.settings.template?.by).toBe(String(OWNER.id))
-  // back to the list: 「템플릿」 now
-  await p.goto('/folders')
-  await expect(row(p, F.review).locator('[data-test=folder-template-badge]')).toHaveText('템플릿', { timeout: 20_000 })
+  // back to the list: 「업무 키트」 now — in its own tab
+  await p.goto('/folders?tab=kits')
+  await expect(row(p, F.review).locator('[data-test=folder-template-badge]')).toHaveText('업무 키트', { timeout: 20_000 })
   await expect(row(p, F.review).locator('[data-test=folder-lane-template-badge]')).toHaveCount(0)
-  await expect(row(p, F.build).locator('[data-test=folder-lane-template-badge]')).toHaveText('레인 템플릿')
+  await p.goto('/folders')
+  await expect(row(p, F.build).locator('[data-test=folder-lane-template-badge]')).toHaveText('레인 키트', { timeout: 20_000 })
+  await expect(row(p, F.review)).toHaveCount(0)
   await shot(p, 'tm01-desk-04-list-after')
   expect(p.errors).toEqual([])
   await p.context().close()
 })
 
-test('F-TM-02 편집자: 같은 「레인 템플릿」 표시, 띠는 「지정은 폴더 소유자가 해요」, 지정 단추 없음', async ({ browser }) => {
+test('F-TM-02 편집자: 같은 「레인 키트」 표시, 띠는 「유형은 지식 소유자가 바꿔요」, 바꾸기 단추 없음', async ({ browser }) => {
   const p = await open(browser, DESK, EDITOR)
   await p.goto('/folders')
-  await expect(row(p, F.build).locator('[data-test=folder-lane-template-badge]')).toHaveText('레인 템플릿', { timeout: 20_000 })
+  await expect(row(p, F.build).locator('[data-test=folder-lane-template-badge]')).toHaveText('레인 키트', { timeout: 20_000 })
   await row(p, F.build).click()
   const band = p.locator('[data-test=folder-lane-template]')
   await expect(band).toBeVisible({ timeout: 20_000 })
-  await expect(p.locator('[data-test=folder-lane-template-who]')).toHaveText('프로세스 레인이 이 지식을 템플릿 폴더로 읽어요 — 「제안 · 구축 · 운영」 구축 엔지니어 · 구축 PM')
-  await expect(band).toContainText('아직 템플릿으로 지정되지 않았어요 — 지정은 지식 소유자가 해요')
+  await expect(p.locator('[data-test=folder-lane-template-who]')).toHaveText('프로세스 레인이 이 지식을 업무 키트로 읽어요 — 「제안 · 구축 · 운영」 구축 엔지니어 · 구축 PM')
+  await expect(band).toContainText('아직 업무 키트가 아니에요 — 유형은 지식 소유자가 바꿔요')
   await expect(band.locator('[data-test=folder-lane-template-on]')).toHaveCount(0)
   await expect(p.locator('[data-test=folder-template-on]')).toHaveCount(0)
   // and the API refuses the editor's mark as before (owner only)
@@ -175,9 +185,14 @@ test('F-TM-02 편집자: 같은 「레인 템플릿」 표시, 띠는 「지정�
 test('F-TM-03 휴대폰 390 밝은 · 밤: 목록의 표시와 폴더 화면의 띠가 화면 안에', async ({ browser }) => {
   for (const theme of ['light', 'dark']) {
     const p = await open(browser, PHONE, OWNER, theme)
+    // (the work kits — F.proposal, and F.review since F-TM-01 — in the 「업무 키트」 tab)
+    await p.goto('/folders?tab=kits')
+    await expect(row(p, F.proposal).locator('[data-test=folder-template-badge]')).toBeVisible({ timeout: 20_000 })
+    await noSideways(p, `kits ${theme}`)
+    const k = await row(p, F.proposal).locator('[data-test=folder-template-badge]').boundingBox()
+    expect(k.x + k.width).toBeLessThanOrEqual(390)
     await p.goto('/folders')
     await expect(row(p, F.build).locator('[data-test=folder-lane-template-badge]')).toBeVisible({ timeout: 20_000 })
-    await expect(row(p, F.proposal).locator('[data-test=folder-template-badge]')).toBeVisible()
     await noSideways(p, `list ${theme}`)
     const b = await row(p, F.build).locator('[data-test=folder-lane-template-badge]').boundingBox()
     expect(b.x + b.width).toBeLessThanOrEqual(390)

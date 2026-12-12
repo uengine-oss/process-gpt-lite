@@ -20,6 +20,8 @@ const c = computed(() => props.msg.content || {})
       <p v-if="c.state === 'done'">{{ c.registered?.length ? `스킬로 등록했어요 — ${c.registered.join(', ')}` : '스킬로 등록했어요' }}</p>
       <p v-else-if="c.state === 'handed'" data-test="skill-offer-card-handed">다른 사람에게 넘겼어요 — 이 지식에 새로 올린 <b data-no-i18n>{{ c.to || '다른 사람' }}</b> 님에게 물었어요</p>
       <p v-else-if="c.state === 'gone'">물어보던 SKILL.md 가 지식에서 빠졌어요</p>
+      <!-- the item's type changed (openspec/changes/knowledge-types): a work kit · a skill is never asked about -->
+      <p v-else-if="c.state === 'typed'" data-test="skill-offer-card-typed" :data-to="c.to">{{ c.to === 'kit' ? '업무 키트로 바뀌어 묻지 않아요' : '스킬로 바뀌어 묻지 않아요' }}</p>
       <p v-else-if="c.state === 'never'">이 지식은 등록할지 다시 묻지 않아요 — 지식의 ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요</p>
       <p v-else>나중에 — 지식의 ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요</p>
     </template>

@@ -145,7 +145,7 @@ async function saveProcFolders() {
   try {
     view.value = await call(procPath.value, { method: 'PUT', body: { role: '*', scope: 'process', folders: pf.value } })
     reset()
-    note.value = '프로세스 전체 템플릿 폴더를 저장했어요. 새 건의 작업 폴더 곁에 읽기 전용으로 붙어요.'
+    note.value = '프로세스 전체 업무 키트를 저장했어요. 새 건의 작업 폴더 곁에 읽기 전용으로 붙어요.'
     emit('saved', view.value)
   } catch (e) { err.value = e.message } finally { busy.value = '' }
 }
@@ -158,9 +158,9 @@ const badgeOf = (l) => laneBadge(l, catalog.value)
 
     <!-- 레인 목록: 고르면 그 레인 -->
     <template v-else-if="!role">
-      <p class="muted">{{ procName ? `「${procName}」의 레인(역할)마다 누가 하는지, 어떤 에이전트를 어떤 순서로 쓰는지, 어떤 템플릿 폴더를 보는지 정해요.` : '역할마다 누가 하는지 정해요.' }}</p>
+      <p class="muted">{{ procName ? `「${procName}」의 레인(역할)마다 누가 하는지, 어떤 에이전트를 어떤 순서로 쓰는지, 어떤 업무 키트를 보는지 정해요.` : '역할마다 누가 하는지 정해요.' }}</p>
       <button v-for="l in view?.lanes || []" :key="l.role" class="lrow press" data-testid="onto-lane-item" :data-role="l.role" @click="emit('pick', l.role)">
-        <span class="ln"><b>{{ l.role }}<i v-if="l.extra" class="xtra">지도에 없는 역할</i></b><small>{{ modeKo(l.mode) }}<template v-if="badgeOf(l).agents"> · {{ badgeOf(l).agents }}</template><template v-if="l.folders?.length"> · 폴더 {{ l.folders.length }}</template></small></span>
+        <span class="ln"><b>{{ l.role }}<i v-if="l.extra" class="xtra">지도에 없는 역할</i></b><small>{{ modeKo(l.mode) }}<template v-if="badgeOf(l).agents"> · {{ badgeOf(l).agents }}</template><template v-if="l.folders?.length"> · 키트 {{ l.folders.length }}</template></small></span>
         <span class="from" :class="{ none: !l.from }">{{ fromKo(l.from) }}</span>
         <Icon name="chevron" :size="13" />
       </button>
@@ -222,16 +222,16 @@ const badgeOf = (l) => laneBadge(l, catalog.value)
 
       <!-- 템플릿 폴더 -->
       <div class="sec">
-        <h4>이 레인의 템플릿 폴더 <small>에이전트가 일할 때 읽기 전용으로 곁에 둬요</small></h4>
+        <h4>이 레인의 업무 키트 <small>에이전트가 일할 때 읽기 전용으로 곁에 둬요</small></h4>
         <div class="chips" data-testid="onto-lane-folders">
           <span v-for="x in f.folders" :key="x.folderId" class="fchip"><Icon name="folder" :size="12" />{{ x.label }}
             <button v-if="!ro" class="x press" :aria-label="`${x.label} 빼기`" @click="f.folders = f.folders.filter((y) => y.folderId !== x.folderId)"><Icon name="close" :size="10" /></button></span>
-          <button v-if="!ro" class="ghost2 sm press" data-testid="onto-lane-folder-add" @click="picking = picking === 'lane' ? '' : 'lane'">＋ 템플릿 폴더</button>
+          <button v-if="!ro" class="ghost2 sm press" data-testid="onto-lane-folder-add" @click="picking = picking === 'lane' ? '' : 'lane'">＋ 업무 키트</button>
           <small v-if="!f.folders.length && ro" class="muted sm">없음</small>
         </div>
       </div>
       <div v-if="picking" class="picker" data-testid="onto-lane-folder-picker">
-        <p v-if="templates && !templates.length" class="muted sm">템플릿으로 지정한 지식이 없어요. 지식 화면에서 「템플릿으로 지정」을 누르면 여기 나와요.</p>
+        <p v-if="templates && !templates.length" class="muted sm">아직 업무 키트가 없어요. 지식 화면에서 「업무 키트로 바꾸기」를 누르면 여기 나와요.</p>
         <button v-for="x in templates || []" :key="x.id" class="opt press" :class="{ on: chosenIds.has(x.id) }" data-testid="onto-lane-folder-opt" :data-folder="x.id" @click="pickFolder(x)">
           <span class="ck"><Icon v-if="chosenIds.has(x.id)" name="check" :size="12" /></span><b>{{ x.name }}</b><small>{{ x.description }}</small>
         </button>
@@ -267,14 +267,14 @@ const badgeOf = (l) => laneBadge(l, catalog.value)
 
       <!-- 프로세스 전체 템플릿 폴더 -->
       <div v-if="!company" class="sec whole" data-testid="onto-lane-proc-folders">
-        <h4>프로세스 전체 템플릿 폴더 <small>{{ procName ? `「${procName}」의 모든 레인` : '모든 레인' }}이 함께 봐요</small></h4>
+        <h4>프로세스 전체 업무 키트 <small>{{ procName ? `「${procName}」의 모든 레인` : '모든 레인' }}이 함께 봐요</small></h4>
         <div class="chips">
           <span v-for="x in pf" :key="x.folderId" class="fchip"><Icon name="folder" :size="12" />{{ x.label }}
             <button v-if="!ro" class="x press" :aria-label="`${x.label} 빼기`" @click="pf = pf.filter((y) => y.folderId !== x.folderId)"><Icon name="close" :size="10" /></button></span>
-          <button v-if="!ro" class="ghost2 sm press" data-testid="onto-lane-proc-folder-add" @click="picking = picking === 'proc' ? '' : 'proc'">＋ 템플릿 폴더</button>
+          <button v-if="!ro" class="ghost2 sm press" data-testid="onto-lane-proc-folder-add" @click="picking = picking === 'proc' ? '' : 'proc'">＋ 업무 키트</button>
           <small v-if="!pf.length && ro" class="muted sm">없음</small>
         </div>
-        <div v-if="admin && pfDirty" class="btns"><button class="go press" :disabled="!!busy" data-testid="onto-lane-proc-folders-save" @click="saveProcFolders">{{ busy === 'pf' ? '저장하는 중…' : '프로세스 폴더 저장' }}</button></div>
+        <div v-if="admin && pfDirty" class="btns"><button class="go press" :disabled="!!busy" data-testid="onto-lane-proc-folders-save" @click="saveProcFolders">{{ busy === 'pf' ? '저장하는 중…' : '프로세스 전체 업무 키트 저장' }}</button></div>
       </div>
     </template>
 

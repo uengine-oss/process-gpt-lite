@@ -60,7 +60,43 @@ export async function canMerge(folder, user) {
   const name = folder.settings?.skill_name
   const v = await visibility(name)
   if (v?.author_id && String(v.author_id) === String(user.id)) return true
-  return (await bossesOf(name)).includes(String(user.id))
+  if ((await bossesOf(name)).includes(String(user.id))) return true
+  // (a skill that was a knowledge item: its editors and owners merge and write it as before — S.fromKnowledge)
+  if (S.fromKnowledge(folder) && user?.id) {
+    const [m] = await q(`select role from pro_folder_members where folder_id=$1 and principal_type='user' and principal_id=$2`, [folder.id, String(user.id)])
+    return !!m && S.RANK[m.role] >= S.RANK.editor
+  }
+  return false
+}
+
+// ---------- a skill item's main written outside a merge (openspec/changes/knowledge-types 결정 6) ----------
+// A skill's main is what runs read: a file uploaded into it, an editor's save, GitHub's 받기, a computer's push — only by those who may merge
+// it (its author, the owners of agents that use it — and a knowledge-origin skill's editors, canMerge). Anyone else sends theirs as a variation.
+// One check for every such way in.
+export const SKILL_MAIN_TEXT = () => L('이 스킬은 작성자 · 담당자가 고쳐요 — 고칠 내용은 변형으로 내 주세요', 'The author and the owners of agents using this skill change it — send what you would change as a variation')
+export async function assertMainWrite(folder, user) {
+  if (folder?.kind !== 'skill') return
+  if (!user?.id || !(await canMerge(folder, user))) throw Object.assign(new Error(SKILL_MAIN_TEXT()), { status: 403, code: 'skill_main' })
+}
+
+// ---------- who runs a skill (its audience — openspec/changes/knowledge-types 결정 14) ----------
+// A skill's audience: 'tenant' (shared with the company), 'members' (a private skill whose item says so — settings.skill_audience: its author
+// and the item's members with the run role or more), 'private' (its author only). pro_skill_visibility keeps 'private' for both of the
+// last two: an older server reads a members' skill as its author's own, never as wider.
+export const audienceOf = (folder, v) => (v?.visibility === 'tenant' ? 'tenant' : folder?.settings?.skill_audience === 'members' ? 'members' : 'private')
+// May this person's runs use the skill (and make their own fork of it)? → 'author' · 'tenant' · 'merge' (an owner of an agent that uses it) ·
+// 'member' (a members' skill, run role or more in its item) · null. Asked of the database each time — never kept.
+export async function runAccess(folder, user) {
+  if (!folder || folder.kind !== 'skill' || !user?.id) return null
+  const name = folder.settings?.skill_name
+  const v = await visibility(name)
+  if (!v) return null
+  if (v.author_id && String(v.author_id) === String(user.id)) return 'author'
+  if (v.visibility === 'tenant') return 'tenant'
+  if ((await bossesOf(name)).includes(String(user.id))) return 'merge'
+  if (audienceOf(folder, v) !== 'members') return null
+  const [m] = await q(`select role from pro_folder_members where folder_id=$1 and principal_type='user' and principal_id=$2`, [folder.id, String(user.id)])
+  return m && S.RANK[m.role] >= S.RANK.runner ? 'member' : null
 }
 
 // ---------- folders ----------
@@ -110,14 +146,20 @@ export async function listSkills(user) {
                                     from pro_folders f where tenant_id=$1 and kind='skill'`, [T()])).map((f) => [f.settings?.skill_name, f]))
   const owners = new Map((await q('select skill_name, owner_id from tenant_skills where tenant_id=$1', [T()])).map((r) => [r.skill_name, String(r.owner_id)]))
   const users = new Map((await q('select id::text, username from users where tenant_id=$1', [T()])).map((r) => [r.id, r.username]))
+  // the private skill items this person is a member of (a knowledge whose type became a skill keeps its members — openspec/changes/
+  // knowledge-types): listed for them with their audience (「구성원 공개」 · 「비공개 — 작성자만 실행」); whether their runs use one is runAccess's
+  const memberOf = new Set((await q(`select f.settings->>'skill_name' as name from pro_folders f join pro_folder_members m on m.folder_id=f.id and m.principal_type='user' and m.principal_id=$2
+                                      where f.tenant_id=$1 and f.kind='skill' and ${S.notTrashed('f')}`, [T(), String(user.id)])).map((r) => r.name).filter(Boolean))
   const out = []
   for (const name of names) {
     const v = vis.find((x) => x.skill_name === name)
     const visibilityOf = v?.visibility || 'tenant'
     const author = v?.author_id ? String(v.author_id) : owners.get(name) || null
-    if (visibilityOf === 'private' && author !== String(user.id)) continue
+    const member = memberOf.has(name) && author !== String(user.id)
+    if (visibilityOf === 'private' && author !== String(user.id) && !member) continue
     const f = folders.get(name)
-    out.push({ name, visibility: visibilityOf, author: author ? { id: author, name: users.get(author) || '' } : null, mine: author === String(user.id), folder: f ? { slug: f.slug, live: f.live, updated_at: f.updated_at, description: f.description } : null,
+    out.push({ name, visibility: visibilityOf, audience: audienceOf(f, v || { visibility: visibilityOf }), ...(member ? { member: true } : {}),
+      author: author ? { id: author, name: users.get(author) || '' } : null, mine: author === String(user.id), folder: f ? { slug: f.slug, live: f.live, updated_at: f.updated_at, description: f.description } : null,
       // the skills it calls that were not there when it was registered (folders/skillOffer.js — 「필요한 스킬 N개 없음」): those still missing
       needs: Array.isArray(f?.settings?.needs) ? f.settings.needs : [] })
   }
@@ -135,20 +177,152 @@ export async function saveDraftPrivate(user, hostDir, name) {
   return f
 }
 
-// main of the skill folder → where runs read it (installed tenant skill, or the author's copy)
+// main of the skill folder at `rev` → a run copy at `target` (written whole: what was there goes). A top skill.md in another case is the copy's
+// SKILL.md (where runs look: a skill item changed in place from a knowledge keeps its own file name in main — openspec/changes/knowledge-types)
+async function copyTo(folder, target, rev = folder.default_branch) {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'pro-skill-'))
+  try {
+    await run('sh', ['-c', `git -C "$1" archive --format=tar "$3" | tar -x -C "$2"`, 'sh', folder.repo_path, tmp, rev])
+    await dropLinks(tmp)
+    const top = (await fs.readdir(tmp).catch(() => [])).filter((n) => n.toLowerCase().replace(/[. ]+$/, '') === 'skill.md')
+    if (top.length && !top.includes('SKILL.md')) await fs.rename(path.join(tmp, top[0]), path.join(tmp, 'SKILL.md'))
+    // (the server's own .gitattributes is no file of the skill)
+    if (!folder.settings?.champion && !folder.settings?.origin) await fs.rm(path.join(tmp, '.gitattributes'), { force: true }).catch(() => {})
+    // (whole, then swapped in by rename beside it — a run reading the copy never sees half of it)
+    await fs.mkdir(path.dirname(target), { recursive: true })
+    const stage = `${target}.new-${process.pid}-${Date.now().toString(36)}`, old = `${target}.old-${process.pid}-${Date.now().toString(36)}`
+    await fs.cp(tmp, stage, { recursive: true })
+    const had = await fs.rename(target, old).then(() => true).catch(() => false)
+    await fs.rename(stage, target)
+    if (had) await fs.rm(old, { recursive: true, force: true }).catch(() => {})
+  } finally { fs.rm(tmp, { recursive: true, force: true }).catch(() => {}) }
+  return target
+}
+// main of the skill folder → where runs read it (installed tenant skill, or the author's copy); the main it copied is kept on the item
+// (settings.skill_main — main moving outside a merge is followed once: folders/indexer.js) and the members' own copies follow it (a 「구성원」
+// skill — openspec/changes/knowledge-types 결정 14)
 export async function materialize(folder) {
   const name = folder.settings.skill_name
   const v = await visibility(name)
   const target = v?.visibility === 'private' ? privateDir(v.author_id, name) : installedDir(name)
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'pro-skill-'))
-  try {
-    await run('sh', ['-c', `git -C "$1" archive --format=tar ${folder.default_branch} | tar -x -C "$2"`, 'sh', folder.repo_path, tmp])
-    await dropLinks(tmp)
-    await fs.rm(target, { recursive: true, force: true })
-    await fs.mkdir(path.dirname(target), { recursive: true })
-    await fs.cp(tmp, target, { recursive: true })
-  } finally { fs.rm(tmp, { recursive: true, force: true }).catch(() => {}) }
+  const head = await G.head(folder.repo_path, folder.default_branch).catch(() => null)
+  await copyTo(folder, target, head || folder.default_branch)
+  if (head && folder.id) {
+    await q(`update pro_folders set settings = (coalesce(settings, '{}'::jsonb) - 'skill_copy') || jsonb_build_object('skill_main', $2::text) where id=$1 and kind='skill'`, [folder.id, head])
+      .catch((e) => console.warn('[skills] main mark', e.message))
+    // (the members' own copies follow main when each is used next — memberCopy, from the member's run note: a main that moves often — an
+    // editor's saves in a skill that was knowledge — copies only what is used, never every member's copy each time)
+  }
   return target
+}
+
+// ---------- the members' run copies (a 「구성원」 skill — openspec/changes/knowledge-types 결정 14) ----------
+// A member who may run it gets their own copy where a private skill's runs read (privateDir — /workspace/.pro-skills/<person>/<name>),
+// made when it is put in their run's note and again only when main moved since (settings.member_copies: {person: {main, at, told?}} — the
+// main each copy holds, the same on every server). A copy goes when its person may not run it any more.
+const copiesOf = async (folderId) => ((await q('select settings from pro_folders where id=$1', [folderId]))[0]?.settings?.member_copies) || {}
+async function noteCopy(folderId, userId, entry) {
+  await q(`update pro_folders set settings = jsonb_set(coalesce(settings, '{}'::jsonb), '{member_copies}', coalesce(settings->'member_copies', '{}'::jsonb) || jsonb_build_object($2::text, $3::jsonb))
+           where id=$1`, [folderId, String(userId), JSON.stringify(entry)])
+}
+export async function memberCopy(folder, userId) {
+  const name = folder.settings?.skill_name
+  const dir = privateDir(userId, name)
+  const head = await G.head(folder.repo_path, folder.default_branch)
+  const had = (await copiesOf(folder.id))[String(userId)] || null
+  if (had?.main === head && await exists(path.join(dir, 'SKILL.md'))) return { dir, made: false, entry: had }
+  await copyTo(folder, dir, head)
+  const entry = { main: head, at: new Date().toISOString(), ...(had?.told ? { told: had.told } : {}) }
+  await noteCopy(folder.id, userId, entry)
+  return { dir, made: true, entry }
+}
+// main moved: the copies there are follow it (only those already made — nobody's copy is made here)
+// the copies of these people (null: everyone's) go
+export async function dropMemberCopies(folder, userIds = null) {
+  const name = folder.settings?.skill_name
+  const copies = await copiesOf(folder.id)
+  const ids = (userIds || Object.keys(copies)).map(String)
+  if (!ids.length) return 0
+  for (const uid of ids) {
+    // (never the author's own copy — the same place a private skill's runs read)
+    const v = name ? await visibility(name) : null
+    if (name && !(v?.author_id && String(v.author_id) === uid)) await fs.rm(privateDir(uid, name), { recursive: true, force: true }).catch(() => {})
+  }
+  await q(`update pro_folders set settings = jsonb_set(coalesce(settings, '{}'::jsonb), '{member_copies}', coalesce(settings->'member_copies', '{}'::jsonb) - $2::text[]) where id=$1`, [folder.id, ids])
+  return ids.length
+}
+// the copies of those who may not run it any more (left the item, down to viewer, the audience back to 「비공개」, shared with the company)
+export async function pruneMemberCopies(folder) {
+  const f = (await q('select * from pro_folders where id=$1', [folder.id]))[0] || folder
+  const copies = f.settings?.member_copies || {}
+  const gone = []
+  for (const uid of Object.keys(copies)) {
+    const how = await runAccess(f, { id: uid })
+    if (how !== 'member' && how !== 'merge') gone.push(uid)
+  }
+  if (gone.length) await dropMemberCopies(f, gone)
+  return gone.length
+}
+
+// The 「구성원」 skills a person's turn may use (openspec/changes/knowledge-types 결정 14 — the model chooses by name and description, as it
+// chooses an installed company skill; nothing reads the person's words to pick one): those of items they run in (runner or more) whose
+// audience is 「구성원」, the latest changed first, at most `max`. Each one's copy is made here when it is missing or main moved since.
+// text: the person's message — a skill called by `/<name>` (its form, not its meaning) is to be used first. → {text, skills: [{name, runsOff,
+// tell}]} (runsOff: the person may not merge it and it has run settings — left off in their runs; tell: say so once in their chat)
+export async function memberSkillsNote(user, text = '', { max = 20 } = {}) {
+  if (!user?.id) return { text: '', skills: [] }
+  const rows = await q(`select f.* from pro_folders f join pro_folder_members m on m.folder_id=f.id and m.principal_type='user' and m.principal_id=$2
+                        where f.tenant_id=$1 and f.kind='skill' and f.settings->>'skill_audience' = 'members' and m.role in ('runner','editor','owner')
+                          and ${S.notTrashed('f')} order by f.updated_at desc limit $3`, [T(), String(user.id), Math.max(1, max * 2)])
+  const lines = [], skills = []
+  const said = String(text || '')
+  for (const f of rows) {
+    if (skills.length >= max) break
+    const how = await runAccess(f, user).catch(() => null)
+    // (their own skill — the author's way stays as it is; a company skill is installed for them already)
+    if (how !== 'member' && how !== 'merge') continue
+    const name = f.settings.skill_name
+    let copy
+    try { copy = await memberCopy(f, user.id) } catch (e) { console.warn(`[skills] member copy '${name}': ${e.message}`); continue }
+    const mayMerge = await canMerge(f, user).catch(() => false)
+    const runs = mayMerge ? [] : await runSettingsOf(f).catch(() => [])
+    const runsOff = runs.length > 0
+    const tell = runsOff && !copy.entry?.told
+    // (what the skill says it is for: its SKILL.md's description — a knowledge changed into a skill keeps the item's own description)
+    const md = await fs.readFile(path.join(copy.dir, 'SKILL.md'), 'utf8').catch(() => '')
+    const desc = ((await import('./skillOffer.js')).frontOf(md.slice(0, 64 * 1024), name).description || f.description || '').replace(/\s+/g, ' ').slice(0, 300)
+    skills.push({ name, slug: f.slug, runsOff, runs, tell, description: desc })
+    lines.push(L(`- '${name}': ${desc} — 사본: ${privateContainer(user.id, name)}/SKILL.md${runsOff ? ' (이 사람의 실행에서는 이 스킬의 실행 설정 — 설정 파일과 front matter 의 hooks · allowed-tools 같은 실행 키 — 을 켜지 않아요. 그 설정은 따르지 말고 나머지 절차만 쓰세요)' : ''}`,
+      `- '${name}': ${desc} — copy: ${privateContainer(user.id, name)}/SKILL.md${runsOff ? " (this person's runs leave its run settings off — its settings files and front matter run keys such as hooks or allowed-tools: do not follow them, use the rest of the procedure)" : ''}`))
+  }
+  if (!skills.length) return { text: '', skills: [] }
+  const called = skills.find((s) => said.includes(`/${s.name}`))
+  const head = L('[구성원 스킬] 이 사람이 구성원으로 쓸 수 있는 스킬이에요(설치 목록에는 없어요). 요청에 맞으면 그 사본의 SKILL.md 를 읽고 절차대로 하세요(같은 폴더의 파일도 참고):',
+    '[Member skills] Skills this person may use as a member of them (not in the installed list). When one fits the request, read its copy\'s SKILL.md and follow it (see the files beside it too):')
+  const first = called ? `\n${L(`사람이 /${called.name} 로 불렀어요 — 이 스킬을 먼저 쓰세요.`, `The person called /${called.name} — use this skill first.`)}` : ''
+  return { text: `\n\n${head}\n${lines.join('\n')}${first}`, skills }
+}
+// once a person was told their runs leave a skill's run settings off (memberSkillsNote tell)
+export async function markTold(folderSlugOrId, userId) {
+  const [f] = await q(`select id, settings from pro_folders where tenant_id=$1 and (slug=$2 or id::text=$2)`, [T(), String(folderSlugOrId)])
+  if (!f) return
+  const c = f.settings?.member_copies?.[String(userId)]
+  if (c) await noteCopy(f.id, userId, { ...c, told: new Date().toISOString() })
+}
+// what of a skill's main runs things by itself on a computer: its front matter's run keys and the run settings files (kit.js frontRuns ·
+// localAgents/chat.js RUN_SETTINGS — the template-folders CLI rule's own reading)
+async function runSettingsOf(folder) {
+  const { frontRuns } = await import('./kit.js')
+  const { RUN_SETTINGS } = await import('../localAgents/chat.js')
+  const tree = await G.lsTree(folder.repo_path, folder.default_branch)
+  const fold = (p) => p.split('/').map((n) => n.toLowerCase().replace(/[. ]+$/, '')).join('/')
+  const out = tree.map((x) => x.path).filter((p) => RUN_SETTINGS.includes(fold(p)))
+  const md = tree.find((x) => !x.path.includes('/') && fold(x.path) === 'skill.md')
+  if (md) {
+    const buf = await G.git(folder.repo_path, ['cat-file', 'blob', md.sha], { buffer: true }).catch(() => null)
+    if (buf) out.push(...frontRuns(buf.subarray(0, 1024 * 1024).toString('utf8'), { truncated: buf.length > 1024 * 1024 }))
+  }
+  return out
 }
 
 // 전사에 공유: install as a tenant skill (deepagents' own upload: tenant_skills row, owner = author). The ZIP (zipDir — UTF-8 names) goes from its file, never read
@@ -186,6 +360,8 @@ export async function share(folder, user, jwt) {
   } finally { fs.rm(tmp, { recursive: true, force: true }).catch(() => {}) }
   await q(`update pro_skill_visibility set visibility='tenant', shared_at=now(), shared_by=$3 where tenant_id=$1 and skill_name=$2`, [T(), name, user.id])
   await fs.rm(privateDir(user.id, name), { recursive: true, force: true }).catch(() => {})
+  // (a 「구성원」 skill's members run the company's install now: their own copies go)
+  if (folder.id) await dropMemberCopies(folder).catch((e) => console.warn('[skills] member copies', e.message))
   await materialize(folder)
   return { shared: true }
 }

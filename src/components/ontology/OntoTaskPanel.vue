@@ -247,7 +247,7 @@ watch(defOpen, (v) => writeOpen('onto.taskDefOpen', v))
           </div>
         </div>
         <div v-if="procKey" class="hrow top">
-          <span class="hk">템플릿 폴더</span>
+          <span class="hk">업무 키트</span>
           <div class="chips" data-testid="onto-task-folders">
             <span v-for="x in procFolders" :key="`p-${x.folderId}`" class="fchip" title="프로세스 전체"><Icon name="folder" :size="12" />{{ x.label }}</span>
             <span v-for="x in lane?.folders || []" :key="`l-${x.folderId}`" class="fchip"><Icon name="folder" :size="12" />{{ x.label }}</span>

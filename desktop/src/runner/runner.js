@@ -53,8 +53,8 @@ function refusedWhy(lang, e) {
     inner: T(lang, `작업 폴더 안의 다른 저장소(${at})에 파일이 너무 많아요`, `the repository inside the work folder (${at}) has too many files`),
     write: T(lang, `${at} 파일에서 실행 설정을 지우려 했지만 변경 내용을 저장하지 못했어요`, `${at} could not be rewritten`),
   }[e.why] || e.message
-  return T(lang, `이 템플릿 작업 폴더의 실행 설정을 모두 찾아 끌 수 있는지 확인하지 못해 실행하지 않았어요 — ${why}`,
-    `Not run: the run settings in this template's work folder could not all be found and left off — ${why}`)
+  return T(lang, `이 업무 키트 작업 폴더의 실행 설정을 모두 찾아 끌 수 있는지 확인하지 못해 실행하지 않았어요 — ${why}`,
+    `Not run: the run settings in this work kit's work folder could not all be found and left off — ${why}`)
 }
 // a chat's own name on this computer (its folder, its session record): its key, hashed (a thread id and a conversation's)
 const chatHash = (job) => crypto.createHash('sha1').update(String(job.chat?.key || job.id)).digest('hex').slice(0, 16)
@@ -465,9 +465,9 @@ class Runner extends EventEmitter {
     // the step's template folders (its lane's and its process's), read only in .pgl-templates/ (templates.js — 0.2.9)
     for (const t of job.templates || []) if (t?.token) this.secrets.add(t.token)
     st.templates = await TPL.place({ dir, templates: job.templates || [], server: this.server, cacheRoot: path.join(this.dataDir, 'templates', key), log: (m) => this.log(m) })
-    if (st.templates.names.length) this.progress(st, 'status', T(lang, `템플릿 폴더 ${st.templates.names.length}개를 받았어요(읽기 전용): ${st.templates.names.join(', ')}`, `Got ${st.templates.names.length} template folder(s), read only: ${st.templates.names.join(', ')}`))
+    if (st.templates.names.length) this.progress(st, 'status', T(lang, `업무 키트 ${st.templates.names.length}개를 받았어요(읽기 전용): ${st.templates.names.join(', ')}`, `Got ${st.templates.names.length} work kit(s), read only: ${st.templates.names.join(', ')}`))
     // (one that could not be brought in is left out — the step goes on with the rest, and says so)
-    for (const s of st.templates.skipped || []) this.progress(st, 'status', T(lang, `템플릿 폴더 「${s.label}」 — 가져오지 못해 빼고 시작해요`, `Template folder "${s.label}" could not be brought in — starting without it`))
+    for (const s of st.templates.skipped || []) this.progress(st, 'status', T(lang, `업무 키트 「${s.label}」 — 가져오지 못해 빼고 시작해요`, `Work kit "${s.label}" could not be brought in — starting without it`))
     if (st.resumeFrom?.outDir) job.outDir = st.resumeFrom.outDir
     const out = this.outPath(job, dir)
     fs.mkdirSync(out, { recursive: true })

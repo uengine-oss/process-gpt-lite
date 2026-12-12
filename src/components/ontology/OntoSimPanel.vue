@@ -197,7 +197,7 @@ function adopt(st) {
               <template v-if="cur.agent">{{ agentLabel(cur.agent) }}</template><template v-else>부르지 않음</template>
               <ul v-if="cur.tried?.length" class="tried"><li v-for="t in cur.tried" :key="t.agent">{{ agentLabel(t.agent) }} 건너뜀 — {{ whyKo(t.why) }}</li></ul>
             </dd>
-            <template v-if="cur.folders?.length"><dt>템플릿 폴더</dt><dd><span v-for="(f, i) in cur.folders" :key="f.folderId || f" :class="{ wtxt: f.readable === false }" :title="f.readable === false ? '읽을 수 없어요' : ''">{{ i ? ' · ' : '' }}{{ f.label || f }}<template v-if="f.readable === false"> (읽을 수 없음)</template></span></dd></template>
+            <template v-if="cur.folders?.length"><dt>업무 키트</dt><dd><span v-for="(f, i) in cur.folders" :key="f.folderId || f" :class="{ wtxt: f.readable === false }" :title="f.readable === false ? '읽을 수 없어요' : ''">{{ i ? ' · ' : '' }}{{ f.label || f }}<template v-if="f.readable === false"> (읽을 수 없음)</template></span></dd></template>
             <template v-if="cur.form"><dt>양식</dt><dd>{{ cur.form.name || cur.form }}</dd></template>
             <dt>체크포인트</dt><dd data-testid="onto-sim-checkpoints"><ul v-if="cur.checkpoints?.length" class="lst done"><li v-for="c in cur.checkpoints" :key="c">{{ c }}</li></ul><span v-else class="wtxt">없음</span></dd>
             <template v-if="cur.stop || cur.why"><dt>멈추는 곳</dt><dd class="why">{{ cur.why || '여기서 멈춰요' }}</dd></template>

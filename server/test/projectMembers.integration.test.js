@@ -854,7 +854,7 @@ test('PM-I-13 함께하는 사람의 차례는 프로젝트 폴더를 자기 폴
   assert.match(line.content.text, /'가람 제안 폴더'를 쓸 권한이 윤하람 님에게 없어서 AI에게 이 일을 맡기지 않았어요/)
   assert.equal((await q('select count(*)::int as n from pro_folder_variations where folder_id=$1', [f.id]))[0].n, 0, '변형을 만들지 않는다')
   assert.equal((await q('select variation_id from pro_thread_folders where thread_id=$1', [t.id]))[0].variation_id, null)
-  assert.match(TF.closedTurnText({ name: '', template: true }, '윤하람'), /템플릿으로 시작한 이 프로젝트의 작업 공간은 프로젝트 주인만 쓰는 곳이라, 윤하람 님이 보낸 말은/)
+  assert.match(TF.closedTurnText({ name: '', template: true }, '윤하람'), /업무 키트로 시작한 이 프로젝트의 작업 공간은 프로젝트 주인만 쓰는 곳이라, 윤하람 님이 보낸 말은/)
   // editor 가 아니게 되면(runner) 문태오의 차례도 같다
   await q(`update pro_folder_members set role='runner' where folder_id=$1 and principal_type='user' and principal_id=$2`, [f.id, TAEO.id])
   assert.equal(await TF.folderOpenTo(meOf(TAEO), await roomOf(TAEO), link), false, 'runner 는 프로젝트 변형을 쓰지 않는다')

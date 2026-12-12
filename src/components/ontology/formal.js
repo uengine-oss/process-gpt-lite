@@ -205,7 +205,7 @@ export function simSummary(s = {}) {
 // 경고 종류(B 가 정하는 kind) → 짧은 이름. 모르는 종류는 서버 글(text)만
 export const WARN_KO = {
   no_person: '맡을 사람 없는 레인', several: '맡을 사람을 건마다 골라야 하는 레인', no_agent: '돌릴 에이전트 없는 단계', no_checkpoints: '체크포인트(완료 기준) 없는 단계',
-  folder_unreadable: '읽을 수 없는 템플릿 폴더', no_condition: '조건 없는 갈림', loop: '되풀이 상한', no_handoff: '넘길 사람 없는 AI 레인',
+  folder_unreadable: '읽을 수 없는 업무 키트', no_condition: '조건 없는 갈림', loop: '되풀이 상한', no_handoff: '넘길 사람 없는 AI 레인',
 }
 // 서버가 경고하지 않는 것: 레인의 모든 단계를 서버 에이전트가 끝까지 하고(kind agent) 그 레인에 사람이 없으면, 체크포인트를 못 채운
 // 초안을 넘길 사람이 없다
