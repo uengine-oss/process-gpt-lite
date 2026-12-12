@@ -7,8 +7,11 @@
 //   remember — one line more (a single statement: lines are added, never read and written back — two servers at once lose none)
 //   linesFor — the lines of this person, this company, this host (the newest KEEP, the same question once)
 //   list · revoke — Settings › 계정 › 「지우기 승인 기억」 (GET · DELETE /api/browser/allows; the person's own only)
+//   revokeOne — one memory by its id: the 「거두기」 on a task card's line for a removal approved in words in the chat (DELETE
+//   /api/browser/allows/:id — change chat-approval-memory). Each line has an id and says how it was approved (via: 'chat' | 'card')
 // No column (sql/081 not run): nothing is kept (stored: false) and the list is empty with kept: false — the task's own lines still count
 // (lib/browser.js task.allows).
+import crypto from 'node:crypto'
 import { q } from './supa.js'
 import { config } from '../config.js'
 
@@ -21,15 +24,16 @@ const noColumn = (e) => e?.code === '42703' || /browser_allows/.test(String(e?.m
 const clean = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n)
 
 // → { stored } — the person's row must be there (made at sign-in); none, nothing is kept
-export async function remember(userId, { host, line = '', task = null, cls = CLS } = {}, { query = q } = {}) {
+export async function remember(userId, { host, line = '', task = null, cls = CLS, via = 'card' } = {}, { query = q } = {}) {
   const h = bare(host)
   if (!userId || !h) return { stored: false, why: 'no host' }
-  const entry = { tenant: T(), host: h, cls, line: clean(line, 300), at: new Date().toISOString(), by: String(userId), ...(task ? { task: String(task) } : {}) }
+  const id = crypto.randomUUID()
+  const entry = { id, tenant: T(), host: h, cls, line: clean(line, 300), at: new Date().toISOString(), by: String(userId), via: via === 'chat' ? 'chat' : 'card', ...(task ? { task: String(task) } : {}) }
   try {
     // (the newest ROW_MAX lines of every company and host stay — each read takes the newest KEEP of one host)
     const rows = await query(`update pro_profile set browser_allows = (select coalesce(jsonb_agg(e order by e->>'at'), '[]'::jsonb) from (select e from jsonb_array_elements(coalesce(browser_allows, '[]'::jsonb) || $2::jsonb) e
       order by e->>'at' desc limit ${ROW_MAX}) s) where user_id=$1 returning user_id`, [userId, JSON.stringify([entry])])
-    return { stored: rows.length > 0, ...(rows.length ? {} : { why: 'no profile' }) }
+    return { stored: rows.length > 0, ...(rows.length ? { id } : { why: 'no profile' }) }
   } catch (e) {
     if (noColumn(e)) return { stored: false, why: 'no_column' }
     throw e
@@ -65,7 +69,7 @@ export async function list(userId, { query = q } = {}) {
   const { kept, all } = await entriesOf(userId, query)
   const by = new Map()
   for (const x of all.filter((y) => mine(y))) (by.get(x.host) || by.set(x.host, []).get(x.host)).push(x)
-  const hosts = [...by].map(([host, xs]) => { const n = newest(xs); return { host, lines: n.map((x) => ({ line: x.line, at: x.at })), at: n[0]?.at || null } })
+  const hosts = [...by].map(([host, xs]) => { const n = newest(xs); return { host, lines: n.map((x) => ({ line: x.line, at: x.at, ...(x.via === 'chat' ? { via: 'chat' } : {}) })), at: n[0]?.at || null } })
     .sort((a, b) => String(b.at).localeCompare(String(a.at)))
   return { kept, hosts }
 }
@@ -78,6 +82,25 @@ export async function revoke(userId, host, { query = q } = {}) {
     const rows = await query(`update pro_profile set browser_allows = coalesce((select jsonb_agg(e) from jsonb_array_elements(coalesce(browser_allows, '[]'::jsonb)) e
       where not (e->>'tenant' = $2 and e->>'host' = $3 and e->>'cls' = $4)), '[]'::jsonb) where user_id=$1 returning user_id`, [userId, T(), h, CLS])
     return { removed: rows.length }
+  } catch (e) {
+    if (noColumn(e)) return { removed: 0, why: 'no_column' }
+    throw e
+  }
+}
+
+// 거두기 of one memory (a task card's line for a removal approved in words in the chat): this company's line with that id goes, nothing else —
+// one statement. → { removed, host, line, task } (removed 0: none of this person's, or gone already)
+export async function revokeOne(userId, id, { query = q } = {}) {
+  const key = String(id || '')
+  if (!userId || !/^[0-9a-f-]{36}$/i.test(key)) return { removed: 0 }
+  try {
+    const [r] = await query(`with cur as (select browser_allows b from pro_profile where user_id=$1 for update),
+        hit as (select e from cur, jsonb_array_elements(coalesce(cur.b, '[]'::jsonb)) e where e->>'id' = $2 and e->>'tenant' = $3 and e->>'cls' = $4 limit 1)
+      update pro_profile set browser_allows = coalesce((select jsonb_agg(e) from jsonb_array_elements(coalesce(browser_allows, '[]'::jsonb)) e
+        where not (e->>'id' = $2 and e->>'tenant' = $3)), '[]'::jsonb)
+      where user_id=$1 and exists (select 1 from hit) returning (select e from hit) as e`, [userId, key, T(), CLS])
+    const e = r?.e || null
+    return e ? { removed: 1, host: e.host, line: e.line, task: e.task || null } : { removed: 0 }
   } catch (e) {
     if (noColumn(e)) return { removed: 0, why: 'no_column' }
     throw e
