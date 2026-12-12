@@ -5188,3 +5188,31 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run fsl -- env RT_WORKERS=1 npx playwr
 | SVG 는 내려받기만(octet-stream · attachment · sandbox), 글은 text/plain | 보안 | FSL-I-11 | 통합 | ✅ |
 | 나이 확인(사용자 결정 12-12 (나)): 처음 안내를 마치지 않은 사람은 파일 전에 태어난 해(올해−14 부터, 처음 안내와 같은 규칙) — 확인 전 428 · 기록 없음, 「올해−13년 이후」는 「만 14세 이상만 볼 수 있어요」 · 아무것도 남지 않음, 확인하면 열리고 기록, 처음 안내를 마친 사람은 묻지 않음 | 사용자 결정 | F-FSL-04 · F-FSL-10 · FSL-I-14 · U-05 | feature · 통합 · 단위 | ✅ |
 | 실제 카톡 · 실제 휴대폰 공유 창 · 운영 게이트웨이(Google · 다른 회사 계정) · 실제 아이폰 카톡의 Safari 열기 | — | — | — | ✗ |
+
+### 180. 그림으로 된 PDF 는 쪽을 그림으로 읽고(Lite 도구 · 에이전트), 받아쓰기 키 거절은 다시 부르지 않는다 — Claude Code 와 견주어 모자란 도구 · 스킬 (스펙 `chat-file-read` 「그림으로 된 PDF 는 쪽을 그림으로 읽어 쪽마다 글로 돌려준다」 추가 · 「이 대화방에 올라온 파일은 …」 수정, `speech-to-text` 「받아쓰기 서비스가 서버의 키를 받지 않으면 다시 부르지 말라고 알린다」 추가, `agent-tools` 「에이전트는 작업 공간의 PDF 쪽과 그림 파일을 그림으로 직접 본다」 추가, 변경 `openspec/changes/agent-ocr-transcribe`(ADR `design.md`, 비교 `research/compare.md`) — 고치는 change `litellm-models-tool-server` §112)
+
+근거: 2026-12-12 운영(휴대폰) — 「여기서 언급된 AI 광고 자판기 시스템을 설계해 봐」가 계획 1단계에서 멈춤. 슬라이드 PDF 13쪽이 모두 그림이라 샌드박스 OCR(한국어 데이터 없음)이 깨졌고 「그림을 직접 보는 것도 이 환경에서는 안 돼요」, 오디오 오버뷰 m4a 는 http-401 로 두 번 실패. 사용자 「claude code 로는 잘 됐었는데 … 어떤 툴, 스킬이 부족한지 … 가능한 스킬로 해결」. 비교 결과: deepagents 의 `read_file`은 PDF 를 `file` 블록으로 만들고 위생 미들웨어가 「텍스트로 읽을 수 없는 내용」으로 바꿈(쪽을 볼 길 없음), Lite 읽기 도구는 「글을 찾지 못했어요」, 받아쓰기 401 은 운영 LiteLLM 의 받아쓰기 모델 설정(서버 자체 시험도 401). 에이전트 쪽(view_pages · read_file · 스킬 `media-reading`)은 process-gpt-deepagents PR `feat/agent-see-pdf-pages` 의 `tests/test_page_view.py` 가 맡는다. 실제 모델은 부르지 않는다(가짜 모델 · 가짜 받아쓰기 서비스). 사람 · 회사는 지어낸 것(윤가람 · 가나정밀). 새 SQL 없음.
+
+```bash
+cd server && node --test test/pdfPages.test.js                                                       # PP-U-01~06 (pdftoppm 이 없으면 PP-U-06 건너뜀)
+cd server && NODE_PATH=<…> node --test test/chatFileRead.test.js                                       # CR-U-01~10 (CR-U-09 · 10 이 이 절)
+cd server && NODE_PATH=<…> node --test test/speechFile.test.js                                         # TA-U-01~21 (TA-U-21 이 이 절)
+cd server && NODE_PATH=<…> node --test --test-concurrency=1 test/agentOcrTranscribe.integration.test.js  # AOT-I-01~04 (poppler · 로컬 저장소, 가짜 LiteLLM)
+cd e2e && ~/.claude/tools/lite/reclock.sh run aot -- env NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tests/feature/agent-ocr-transcribe.spec.js   # F-AOT-01 · 02 (자체 스택 8894 · 5294, 가짜 모델 59994 · 에이전트 59995 · 받아쓰기 59996)
+cd <process-gpt-deepagents> && .venv/bin/python -m pytest tests/test_page_view.py                     # deepagents 24개(가짜 모델로 한 턴 포함)
+# 실제 모델 평가(손으로 — 키 필요): cd server && AOT_EVAL_ENV=<.env> node eval/pdfPages/measure.mjs --n 3
+#                                   cd <process-gpt-deepagents> && LLM_PROXY_URL=… LLM_PROXY_API_KEY=… LLM_MODEL=claude-opus-5-5 .venv/bin/python tests/live/eval_view_pages.py
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 글이 쪽당 10글자 미만인 PDF 만 그림 PDF — 글 있는 PDF 는 그대로 글, 모델을 부르지 않음 | 운영 기록 | PP-U-01 · CR-U-09 · AOT-I-02 | 단위 · 통합 | ✅ |
+| `chat_file_read`: 그림 PDF 의 쪽을 pdftoppm 으로 JPEG(긴 변 1568) → 회사 모델에 [n쪽] 머리와 4쪽씩 → 쪽 순서대로 옮긴 글(`read_by: model` · `read_pages`), 「글을 찾지 못했어요」가 아님 | 운영 기록 · 비교 | CR-U-09 · AOT-I-01 · PP-U-06 · F-AOT-01 | 단위 · 통합 · feature | ✅ |
+| 쪽 고르기 `pages`(「3」 · 「1-5」 · 「2,4,7-9」 · 「11-」), 비우면 20쪽 · 나머지 `more`, 없는 쪽 · 잘못된 값은 `bad_pages` | 설계 | PP-U-02 · 03 · AOT-I-03 · CR-U-09 | 단위 · 통합 | ✅ |
+| 모델이 답하지 않은 묶음 · 200초 안에 시작 못 한 묶음은 `missing_pages`, 하나도 못 읽거나 쪽을 못 그리면 옛 답(`no_text`) — 지어내지 않음 | 설계 | PP-U-04 · 05 · CR-U-09 · 10 | 단위 | ✅ |
+| `folder_read`(지식)도 같은 쪽 글 · `bad_pages` | 설계 | CR-U-10 | 단위 | ✅ |
+| 받아쓰기: 두 모델 모두 401 · 403 → `key_refused` · `retry: false` · 「다시 불러도 같아요 — 관리자가 …」, 모델마다 한 번씩, 주소 · 키 없음 / 한쪽만 401 이면 `failed` 그대로 | 운영 기록 | TA-U-21 · AOT-I-04 | 단위 · 통합 | ✅ |
+| 화면: 그림 PDF 와 녹음을 붙여 설계를 맡기면 쪽 글로 답하고, 받아쓰기는 한 번만 불러 「관리자가 받아쓰기 설정(키)을 고쳐야 해요」 — PC 밝은 · 휴대폰 390 밤 | 운영 기록 | F-AOT-01 · 02 | feature | ✅ |
+| 에이전트(deepagents): `read_file` · `view_pages`로 연 PDF · 그림이 도구 결과 뒤 사용자 메시지의 그림으로(OpenAI 호환 `image_url` user), 함께 부른 도구 뒤로, 모델 요청엔 최근 20쪽, 없는 파일 · 암호 · 손상 · 다른 형식은 도구 오류, 위생 안내가 view_pages 를 가리킴, 스킬 `media-reading` | 비교 | deepagents `test_page_view.py` | 단위 · 통합(가짜 모델) | ✅ |
+| 실제 모델이 쪽 그림을 읽는지(Lite 회사 모델 · 에이전트 모델) | — | AOT-EV-01(`eval/pdfPages`) · `tests/live/eval_view_pages.py` | 평가 | ✗(돌리지 않음) |
+| 운영 받아쓰기 복구(LiteLLM 받아쓰기 모델의 키 · 서비스 키 허용 목록) | 운영 설정 | `/lite/api/config transcribe.ok` · D-STT | deploy | ✗(운영 반영 뒤) |
