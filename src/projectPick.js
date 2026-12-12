@@ -5,7 +5,8 @@
 // project in it now (the server's TF.projectFolder: a role that may make a variation — and for a skill, one who may use it: SK.runAccess).
 // Plain functions, nothing of the page: the server's tests import this file.
 import { isKit } from './components/folders/templateMark.js'
-import { TYPE_ICON } from './knowledgeType.js'
+import { TYPE_ICON, audienceOf, audienceWord } from './knowledgeType.js'
+export { audienceWord }
 
 // a project works on its own variation of the item: a role that may make one (a viewer only reads)
 export const CAN_VARY = ['owner', 'editor', 'runner']
@@ -35,7 +36,7 @@ export function pickRows(folders, skills, { roles = CAN_VARY } = {}) {
     if (!skillMayWork(k)) continue
     // (an installed skill no one opened yet has no item: it is made when it is picked — POST /folders/skills/:name/open)
     out.push({ key: `s:${k.name}`, type: 'skill', icon: TYPE_ICON.skill, name: k.name, id: null, slug: k.folder?.slug || null, skillName: k.name,
-      audience: k.audience || (k.visibility === 'tenant' ? 'tenant' : 'private'), mine: !!k.mine })
+      audience: audienceOf(k), mine: !!k.mine })
   }
   // (stable: within a type, each list's own order — the knowledge list's latest first, the skills list's mine first)
   return out.map((r, i) => [r, i]).sort((a, b) => (ORDER[a[0].type] - ORDER[b[0].type]) || (a[1] - b[1])).map(([r]) => r)
@@ -59,6 +60,3 @@ export function chipWord(chosen) {
   if (chosen.type === 'skill') return '· 이 스킬로 작업'
   return '· 이 지식에서 작업'
 }
-
-// a skill row's audience as the 「스킬」 tab says it (FolderList audienceWord)
-export const audienceWord = (r) => ({ tenant: '전사 공유', members: '구성원 공개' })[r?.audience] || (r?.mine ? '내 스킬' : '비공개')

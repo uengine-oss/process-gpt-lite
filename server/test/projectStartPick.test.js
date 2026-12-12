@@ -93,7 +93,8 @@ test('PSP-U-04 칩의 말 · 스킬의 공개 범위 말', () => {
   assert.equal(audienceWord({ audience: 'tenant' }), '전사 공유')
   assert.equal(audienceWord({ audience: 'members' }), '구성원 공개')
   assert.equal(audienceWord({ audience: 'private', mine: true }), '내 스킬')
-  assert.equal(audienceWord({ audience: 'private' }), '비공개')
+  assert.equal(audienceWord({ audience: 'private' }), '비공개 — 작성자만 실행', '「스킬」 탭과 같은 말')
+  assert.equal(audienceWord({ visibility: 'tenant' }), '전사 공유')
 })
 
 test('PSP-U-05 아이콘은 한 곳의 것 — 유형 고르기 · 지식 목록과 같은 아이콘', () => {

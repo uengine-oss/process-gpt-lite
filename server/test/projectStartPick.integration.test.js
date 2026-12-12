@@ -8,7 +8,7 @@
 //   PSP-I-03 권한은 지금과 같다 — 남의 비공개 스킬 403 · 비공개로 둔 스킬의 구성원 403 · 지식에서 온 스킬의 보기 구성원 403 / 실행 구성원은 됨,
 //            채팅의 「지식 붙이기」는 처음부터 스킬인 항목을 여전히 받지 않는다(400), 거절되면 연결도 변형도 없음
 //   PSP-I-04 아무도 열지 않은 설치 스킬 — 고를 때 항목이 생기고(POST /folders/skills/:name/open 과 같은 ensureSkillFolder) 주소로 연결된다,
-//            반영 권한이 없는 사람의 프로젝트 변형은 스킬 main 을 바꾸지 않는다
+//            반영 권한이 없는 사람의 프로젝트 변형은 스킬 main 을 바꾸지 않고, 그 변형의 반영 요청은 개선 후보에 「프로젝트에서」로
 //   PSP-I-05 업무 키트 · 지식도 같은 부름 — 키트는 그 프로젝트 전용 작업 공간(기존 「이 키트로 일 시작」과 같은 연결), 지식은 지금처럼(스킬 안내 없음)
 // Run: node --test --test-concurrency=1 test/projectStartPick.integration.test.js  (the local database; tenant "psp-test")
 import test, { after } from 'node:test'
@@ -233,6 +233,14 @@ test('PSP-I-04 아무도 열지 않은 설치 스킬 — 고를 때 항목이 �
   assert.deepEqual(r.changed.map((c) => c.path), ['발표 순서.md'])
   assert.equal(await G.head(made.repo_path, 'main'), main)
   assert.equal(await SK.canMerge(made, kim), false, '반영은 작성자 · 담당자 — 김서연의 변형은 제안으로 남는다')
+  // her 「반영 요청」 from the project's variation: a candidate of the skill, said as 「프로젝트에서」 (not 「옛 후보」)
+  const SF = await import('../lib/folders/skillForks.js')
+  assert.deepEqual((await SF.candidates(made, kim)).map((c) => c.id), [], '요청하기 전에는 후보가 아니다')
+  const pv = await S.variationById(w.v.id)
+  await ko(() => SK.requestMerge(made, pv, kim))
+  const cands = await SF.candidates(made, kim)
+  assert.deepEqual(cands.map((c) => [String(c.id), c.kind]), [[String(w.v.id), 'project']])
+  assert.deepEqual(cands[0].files.map((f) => f.path), ['발표 순서.md'])
   // (the item made by the pick is in the skills list as an item now)
   assert.equal((await SK.listSkills(kim)).find((k) => k.name === installedName).folder.slug, made.slug)
 })

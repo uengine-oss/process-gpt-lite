@@ -57,7 +57,7 @@ function answerLlm(b) {
   else if (/known_tasks/.test(all)) content = JSON.stringify({ items: [] })
   else if (sys.includes('what you understood and how the work will go')) content = JSON.stringify({ understood: '고른 스킬의 방법대로 견적서를 쓸게요.', steps: ['SKILL.md 읽기', '견적서 쓰기'], tier: 'light', certainty: 'sure' })
   else if (b.tools) content = 'DELEGATE'
-  else if (/제목을|A title for/.test(sys)) content = '다라테크 견적'
+  else if (/제목을|A title for|프로젝트 제목|project title/.test(sys)) content = '다라테크 견적'
   return { id: 'x', object: 'chat.completion', created: 0, model: b.model || 'stand-in', choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }
 }
 const agent = { bodies: [] }
@@ -221,7 +221,7 @@ test('F-PSP-01 태블릿 가로: 유형 고르기와 유형 아이콘 → 「스
   const p = await open(browser, J, TABLET)
   await openPicker(p, true)
   // the type pick: 전체 · 지식 · 스킬 · 업무 키트 — 전체 first, chosen
-  const types = picker(p).getByTestId('picker-types').locator('[role="radio"]')
+  const types = picker(p).locator('[data-test="picker-types"]').locator('[role="radio"]')
   await expect(types).toHaveText(['전체', '지식', '스킬', '업무 키트'])
   await expect(picker(p).locator('[data-test="picker-type-all"]')).toHaveAttribute('aria-checked', 'true')
   // the three types in one list, each with its type's icon (지식 → 스킬 → 업무 키트)
@@ -338,7 +338,7 @@ test('F-PSP-03 PC 1280: 박도윤 — 보기 권한 스킬은 없고, 아무도 
   // English: All · Knowledge · Skill · Work kit, and the chip's words
   const e = await open(browser, J, DESK, { lang: 'en' })
   await openPicker(e)
-  await expect(picker(e).getByTestId('picker-types').locator('[role="radio"]')).toHaveText(['All', 'Knowledge', 'Skill', 'Work kit'])
+  await expect(picker(e).locator('[data-test="picker-types"]').locator('[role="radio"]')).toHaveText(['All', 'Knowledge', 'Skill', 'Work kit'])
   await picker(e).locator('[data-test="picker-type-skill"]').click()
   await rowIn(e, QUOTE).click()
   await expect(e.getByTestId('project-folder-chip')).toContainText('work with this skill')
@@ -355,7 +355,7 @@ test('F-PSP-04 채팅의 「지식 붙이기」는 그대로 — 유형 고르�
   await p.getByTestId('plus-folder').click()
   await expect(picker(p)).toBeVisible()
   await expect(picker(p).locator('[data-test="picker-row"]').first()).toBeVisible()
-  await expect(picker(p).getByTestId('picker-types')).toHaveCount(0)
+  await expect(picker(p).locator('[data-test="picker-types"]')).toHaveCount(0)
   await expect(picker(p).locator('[data-test="picker-row"][data-type="skill"]')).toHaveCount(0)
   await expect(rowIn(p, GUIDE)).toHaveAttribute('data-type', 'knowledge')
   await expect(rowIn(p, KIT)).toHaveAttribute('data-type', 'kit')

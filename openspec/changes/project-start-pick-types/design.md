@@ -1,10 +1,12 @@
 # ADR: 새 프로젝트의 「작업할 지식」은 지식 · 스킬 · 업무 키트를 한 목록으로 — 유형 아이콘 · 유형 고르기, 고른 것은 같은 연결
 
-- 상태: 구현 · 2026-12-13
-- 요청: 2026-12-13 05:53 대시보드(PO — proposal 승인 없이 곧바로 구현), 태블릿 가로 녹화 31초 `Screen_Recording_20261213_054844_Chrome.mp4`
-- 스펙: `openspec/specs/knowledge-types` 「새 프로젝트의 「작업할 지식」에서 지식 · 스킬 · 업무 키트를 고른다」(추가) · 「지식 목록의 탭은 「지식 · 스킬 · 업무 키트 · 휴지통」 순서이고, 유형이 보인다」(유형 표시 한 줄 수정)
-- 앞선 change: `knowledge-types`(PR #271 — 지식 · 스킬 · 업무 키트는 한 항목의 유형, 「유형이 바뀌어도 영향 없음」). 이 change 는 그 위에서 만들었다.
+- 상태: 구현 · 2026-12-13 (구현 뒤에 쓴 설계 — 갈래 A)
+- 결정 기록: D-1213-NN. 따로 결정 기록 파일은 없다. 요청자(PO)의 요구는 Context 에 원문 그대로 두었다. 결정 1 · 2 · 4 · 6 · 9 는 위임받아 내린 판단, 결정 3 · 5 · 7 · 8 은 조사로 정했다. 결정 9 와 「공개 범위 말 한 곳」은 독립 검증(verify.md A4-3 · B1-2)을 받고 더했다.
+- 스펙: `openspec/specs/knowledge-types` 「새 프로젝트의 「작업할 지식」에서 지식 · 스킬 · 업무 키트를 고른다」(추가) · 「지식 목록의 탭은 …」(유형 표시 한 줄) · 「등록한 뒤에도 사람이 유형을 바꿀 수 있다」(처음부터 스킬인 항목의 예외 한 줄), `openspec/specs/skill-lifecycle` 「메인 스킬에 개선 후보가 저절로 모인다」(종류 「프로젝트에서」)
+- 설계 노트: 이 파일. 요청 녹화: 2026-12-13 05:53 대시보드(PO — proposal 승인 없이 곧바로 구현), 태블릿 가로 31초
+- PR: `feat/project-start-pick-types`(process-gpt-lite)
 - 작업 보드: change `lite/project-start-pick-types`
+- 앞선 change: `knowledge-types`(PR #271 — 지식 · 스킬 · 업무 키트는 한 항목의 유형, 「유형이 바뀌어도 영향 없음」). 이 change 는 그 위에서 만들었다.
 
 ## Context
 
@@ -88,13 +90,95 @@
 
 연결 페이로드(`payloadOf`)에 항목이 스킬이면 `skill: true` 를 싣고, `ProjectFolderBar` 가 에이전트 아이콘과 「스킬」 표시(업무 키트 막대의 「업무 키트」와 같은 모양)를 보인다. 어느 유형에서 일하는지 막대에서 알 수 있다.
 
-## 여러 사용자 · 여러 대
+### 9. 스킬에서 일한 프로젝트 변형의 반영 요청은 개선 후보에 「프로젝트에서」 (위임 판단 — 독립 검증 A4-3)
+
+스킬의 개선 후보 목록(`skill-lifecycle`)은 반영 요청이 있는 살아 있는 변형을 모두 보이고 종류를 붙인다(내 fork · 옛 후보 · 내 PC 노하우 · 원래 지식에서). 이 change 로 프로젝트 변형도 스킬 항목에 생기므로, 반영 권한이 없는 사람이 그 변형에서 반영 요청을 보내면 후보에 오른다. 종류를 정하지 않으면 「옛 후보」로 보이므로, 변형의 `source.project` 로 「프로젝트에서」를 더했다(`kindOf` 한 줄 · 후보 화면 낱말 하나). 반영 요청을 보내지 않은 프로젝트 변형은 지금처럼 후보가 아니다.
+
+고르지 않은 안: 프로젝트 변형을 후보에서 아예 빼기 — 반영 권한이 없는 사람이 프로젝트에서 고친 스킬을 작성자에게 보낼 길이 없어진다.
+
+### 10. 스킬의 공개 범위 말은 한 곳 (독립 검증 B1-2)
+
+「전사 공유 · 구성원 공개 · 내 스킬 · 비공개 — 작성자만 실행」을 `src/knowledgeType.js` 의 `audienceOf` · `audienceWord` 하나로 두고, 「스킬」 탭(`FolderList`)과 「작업할 지식」(`projectPick`)이 같이 읽는다. 스킬 화면 머리의 표시(「전사 공유 스킬」)는 낱말이 달라 그대로 두었다.
+
+## 여러 사용자 · 여러 대일 때
 
 - 새 상태가 없다. 목록은 두 GET 의 결과를 화면에서 합치고, 권한은 매 요청 DB(구성원 · 공개 범위 · 담당자)로 확인한다(`runAccess` 는 캐시하지 않음).
 - 항목 만들기(`ensureSkillFolder`)와 연결(`linkProject` 의 upsert)은 지금 코드 그대로라, 두 사람이 같은 설치 스킬을 동시에 골라도 지금 「스킬」 탭에서 동시에 여는 것과 같다.
 - 무거운 일이 늘지 않는다 — 목록을 열 때 GET 하나(`/folders/skills`)가 더해질 뿐이다.
 
 ## 그림
+
+구조(지금 코드에 있는 것만):
+
+```mermaid
+classDiagram
+  class FolderAttach {
+    +rows : pickRows(list, skills)
+    +pickType : all|knowledge|skill|kit
+    +pick(row)
+  }
+  class projectPick {
+    +CAN_VARY
+    +PICK_TYPES
+    +skillMayWork(k)
+    +pickRows(folders, skills, roles)
+    +rowsOfType(rows, type)
+    +chipWord(chosen)
+  }
+  class knowledgeType {
+    +TYPE_ICON
+    +audienceOf(k)
+    +audienceWord(k)
+  }
+  class appStore {
+    +newProjectFolder : id, slug, name, type, template
+    +newProject(text)
+  }
+  class threadFolders {
+    +projectFolder(user, folder, newFolder)
+    -folderFrom(user, key, need, project)
+    +linkProject(user, thread, folder)
+    +prepareProjectWork(user, thread)
+    +skillNote(folder)
+    +payloadOf(link) skill
+  }
+  class skills {
+    +listSkills(user) role, fromKnowledge
+    +runAccess(folder, user)
+    +ensureSkillFolder(name)
+    +canMerge(folder, user)
+  }
+  class skillForks {
+    +kindOf(v) project
+    +candidates(folder, viewer)
+  }
+  class templates {
+    +makeWorkspace(user, thread, folder)
+  }
+  class pro_thread_folders {
+    thread_id
+    folder_id
+    mode : project|ref
+    variation_id
+  }
+  class pro_folder_variations {
+    folder_id
+    source.project
+    source.thread_id
+    source.pr_id
+  }
+  FolderAttach --> projectPick
+  projectPick --> knowledgeType
+  FolderAttach --> appStore
+  appStore ..> threadFolders : POST /api/threads
+  threadFolders --> skills : runAccess
+  threadFolders --> templates : kit
+  threadFolders --> pro_thread_folders
+  threadFolders --> pro_folder_variations
+  skillForks --> pro_folder_variations
+```
+
+배포 변화 없음 — 새 서비스 · 파드 · 작업자 · 외부 의존 · 환경 설정이 없다. Lite BFF 와 화면만 바뀐다.
 
 ```mermaid
 flowchart LR
@@ -135,13 +219,39 @@ sequenceDiagram
   end
 ```
 
+다른 길 — 아직 항목이 없는 설치 스킬, 그리고 실패:
+
+```mermaid
+sequenceDiagram
+  participant 박도윤 as 박도윤(화면)
+  participant BFF
+  participant DB
+  박도윤->>BFF: POST /folders/skills/회사-발표/open
+  alt 스킬 파일이 없음 · 볼 수 없음
+    BFF-->>박도윤: 404 — 칩 없음, 목록 아래 까닭
+  else
+    BFF->>DB: ensureSkillFolder(이름으로 먼저 찾고, 없으면 만듦)
+    BFF-->>박도윤: slug
+    박도윤->>BFF: POST /api/threads {folder: slug}
+    BFF->>DB: access · runAccess(회사 공유 → 쓸 수 있음)
+    BFF-->>박도윤: 프로젝트(지식 막대 「스킬」)
+  end
+  Note over 박도윤,BFF: 스킬 목록 GET 이 실패하면 스킬 줄 없이 지식 · 업무 키트만
+```
+
 ## 재사용한 것
 
-- `S.listFolders` · `SK.listSkills`(구성원 줄에 역할만 더함) · `templateMark.isKit` · `knowledgeType.js`(아이콘 표 추가) · `FolderList` 의 공개 범위 말.
+- `S.listFolders` · `SK.listSkills`(구성원 줄에 역할 · 지식에서 온 표시만 더함) · `templateMark.isKit` · `knowledgeType.js`(아이콘 표와, `FolderList` 에서 옮긴 공개 범위 말).
+- `SF.candidates` · `kindOf`(종류 「프로젝트에서」 한 줄) · `SK.requestMerge`(변형 화면의 반영 요청).
 - `TF.projectFolder` · `folderFrom` · `linkProject` · `ensureProjectVariation` · `prepareProjectWork` · `finishProjectWork` · `payloadOf` — 새 연결 없음.
 - `SK.runAccess`(fork 와 같은 판단) · `SK.ensureSkillFolder`(「스킬」 탭의 열기) · `TPL.makeWorkspace`(이 키트로 일 시작).
 
-## 남은 것 · 위험
+## Risks / Trade-offs
 
 - 「내 PC」 실행(로컬 CLI)의 프로젝트 안내에는 SKILL.md 한 줄이 없다. 맨 위 SKILL.md 는 작업 폴더에 그대로 있어 CLI 가 읽을 수 있지만 먼저 읽으라는 말은 없다. 필요하면 후속으로 같은 `skillNote` 를 그쪽 안내에 붙인다.
 - 스킬 프로젝트의 결과물도 프로젝트 변형에 쌓이므로, 반영 화면에서는 결과물과 스킬 파일의 변경이 함께 보인다. 반영은 반영 권한이 있는 사람이 차이를 보고 한다. 결과물을 스킬 밖에 따로 두는 일(예: 프로젝트 자체 지식에 결과물)은 연결이 둘이 되므로 이번에는 하지 않았고, 필요하면 후속 change 로 정한다.
+
+## 결과
+
+- 시험: 단위 PSP-U-01~06, 통합 PSP-I-00~05(개발 DB · git · 저장소), Playwright F-PSP-01~04(태블릿 가로 1280×800 터치 · 휴대폰 390 밝은 · 밤 · PC 1280 · 영어). 결과와 사진은 `e2e/README.md` 187절과 이 폴더 `e2e/results/`.
+- 독립 검증(verify.md)의 고칠 것 둘(처음부터 스킬인 항목의 예외 · design 형식)과 ⚠️ 다섯(범위 문구 · 실패 흐름 · 후보 종류 · 서버 턴 한정 · 공개 범위 말 한 곳)을 반영했다. 물을 것 하나(스킬 프로젝트의 결과물 자리)는 오케스트레이터에게 넘겼고, 답이 오기 전까지는 (가) 지금 설계(결과물도 프로젝트 변형, 반영할 때 사람이 본다)로 둔다.

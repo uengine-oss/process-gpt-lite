@@ -5382,3 +5382,29 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run kt-e2e -- env NODE_PATH=<word-extr
 | 실제 GitHub · 실제 deepagents 의 「구성원」 스킬 실행, 운영 여러 대에서 첫 내용 판정이 겹칠 때 | — | — | — | ✗ |
 
 12-12 결과(이 작업 트리, origin/main 1a792042 병합 뒤): 단위 KT-U-01~05 · KT-U-03 · KNW-U-01 8/8 · i18n 3/3 · 통합 KT-I-01~18 14/14 · SA-I 4/4 · F-KT-01~10 10/10 · F-KT-00(origin/main 코드) 1/1 · `vite build` 통과. 이웃 Playwright: answer-share-project 13/13 · champion-folders 7/7 · folder-trash 3/3 · knowledge-name 5/5 · skill-fork 7/7 · template-mark 3/3 · folder-drop 10/10 · folder-from-github 9/9 · folder-github-sync 9/9 · folder-skill 13/13 · skill-size 4/4 · template-folders 7/7 · process-formal 19/20 — 기대 문구는 #264 뒤 남은 「폴더」(F-DR-02 · F-GH-04 · F-GS-01 · F-TF-03)와 맨 위 SKILL.md(F-SSN-01)를 고침. F-PO-32 · F-PCP-01 은 origin/main 코드에서도 같은 실패(F-PCP-02 같은 까닭, F-PCP-03~05 못 돌림). 이웃 서버 시험 136개 파일 1,330 통과 · 9 실패(모듈 모의 플래그 5 · `cfb` 1 · origin/main 에서도 같은 F-PFH-50 · ontology-evidence · PM-I-23). 사진: `openspec/specs/knowledge-types/e2e/results/f-kt-*` · `knowledge-types-demo-ko-frame-*`. 영상: 데모 `QfddtUayoRA` · 설명 `ueUYlD5Fi60`.
+
+### 187. 새 프로젝트의 「작업할 지식」에 스킬 · 업무 키트도 — 유형 아이콘 · 유형 고르기(전체 · 지식 · 스킬 · 업무 키트), 고른 스킬 · 업무 키트는 지식과 같은 연결 (스펙 `knowledge-types` 추가 1 · 수정 2, `skill-lifecycle` 수정 1, 변경 `openspec/changes/project-start-pick-types`(ADR `design.md`))
+
+근거: 2026-12-13 태블릿 가로 녹화(대시보드 · PO) 「프로젝트를 시작할 때 지식을 고르기가 나오는데 여기에 지금 보면 지식 유형만 나와있어요 … 스킬도 고를 수가 있고 … 워크키트도 선택을 할 수 있어야 돼요 여기에 뭐 이렇게 아이콘이 있든지 선택 버튼이 있든지」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB, 회사 `project-start-pick-types`)에서 실행한다. 모델 · deepagents 는 시험 파일의 대역이다 — 고르기 · 연결 · 권한은 모델을 쓰지 않는다. 사람 · 회사는 지어낸 것(가나정밀 · 정하윤 · 김서연 · 박도윤).
+
+```bash
+cd server && node --test test/projectStartPick.test.js   # PSP-U-01~06 (목록 합치기 · 권한 거르기 · 유형 고르기 · 칩 · 아이콘 · 채팅 붙이기)
+cd server && NODE_PATH=<word-extractor> node --test --test-concurrency=1 test/projectStartPick.integration.test.js   # PSP-I-00~05 (개발 DB · git · 저장소)
+cd e2e && ~/.claude/tools/lite/reclock.sh run psp-e2e -- env NODE_PATH=<word-extractor> npx playwright test --project=feature tests/feature/project-start-pick-types.spec.js --workers=1   # F-PSP-01~04 (8961~ · 5361~ · 대역 59961~)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 「작업할 지식」에 지식 · 스킬 · 업무 키트가 한 목록(지식 → 스킬 → 업무 키트), 줄마다 유형 아이콘(지식 목록 · 유형 고르기와 같은 아이콘), 스킬 줄 「스킬 · 공개 범위」, 키트 줄 「업무 키트」 | 녹화 12-13 | PSP-U-01 · 05 · F-PSP-01 | 단위 · feature | ✅ |
+| 유형 고르기 「전체 · 지식 · 스킬 · 업무 키트」(아이콘과 함께, 처음 「전체」), 「＋ 새 지식」은 전체 · 지식에서만, 영어 All · Knowledge · Skill · Work kit | 녹화 12-13 | PSP-U-03 · F-PSP-01 · 03 | 단위 · feature | ✅ |
+| 칩: 스킬 「· 이 스킬로 작업」 · 키트 「· 업무 키트로 시작」 · 지식 「· 이 지식에서 작업」, 유형 아이콘 | 스펙 | PSP-U-04 · F-PSP-01 · 02 · 03 | 단위 · feature | ✅ |
+| 고른 스킬(처음부터 스킬 · 지식에서 온 스킬)은 지식과 같은 연결(프로젝트 변형), 지식 막대 「스킬」, 턴 안내에 SKILL.md 한 줄, 바꾼 것은 변형에만(스킬 main · 실행용 사본 그대로) | proposal 「같은 연결」 | PSP-I-02 · F-PSP-01 | 통합 · feature | ✅ |
+| 고른 업무 키트는 기존 「이 키트로 일 시작」과 같은 전용 작업 공간 | proposal | PSP-I-05 · F-PSP-02 | 통합 · feature | ✅ |
+| 아무도 열지 않은 설치 스킬은 고를 때 항목이 생기고(두 번 골라도 하나) 그 항목에 연결 | 위임 판단 | PSP-I-04 · F-PSP-03 | 통합 · feature | ✅ |
+| 권한은 지금과 같다 — 남의 비공개 스킬 · 보기 구성원 · 「비공개」로 둔 처음부터 스킬의 구성원은 목록에 없고 403(프로젝트 · 연결 · 변형 없음), 실행 구성원은 됨 | proposal 「권한은 지금과 같다」 | PSP-U-02 · PSP-I-01 · 03 · F-PSP-02 · 03 | 단위 · 통합 · feature | ✅ |
+| 채팅의 「지식 붙이기」는 그대로 — 유형 고르기 · 스킬 없음, 처음부터 스킬인 항목 400 | 범위 | PSP-U-06 · PSP-I-03 · F-PSP-04 | 단위 · 통합 · feature | ✅ |
+| 스킬 프로젝트 변형의 반영 요청은 개선 후보에 「프로젝트에서」(요청 전에는 후보 아님) | 독립 검증 A4-3 | PSP-I-04 | 통합 | ✅ |
+| 태블릿 가로 1280×800(터치) · 휴대폰 390 밝은 · 밤(유형 단추가 목록 창 안, 가로 넘침 없음) · PC 1280 | 녹화 · 스펙 | F-PSP-01 · 02 · 03 | feature | ✅ |
+| 「내 PC」 CLI 실행의 스킬 안내, 실제 모델이 SKILL.md 를 따라 일하는지 | — | — | — | ✗ |
+
+12-13 결과(이 작업 트리, origin/main d5fca4cf 병합 뒤): 단위 PSP-U-01~06 6/6 · i18n 3/3 · KNW-U-01 · KT-U-03 · KT-U-01~05 통과 · 통합 PSP-I-00~05 6/6 · F-PSP-01~04 4/4 · `vite build` 통과. 사진: `openspec/changes/project-start-pick-types/e2e/results/f-psp-*`.

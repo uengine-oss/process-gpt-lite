@@ -1,6 +1,6 @@
 <script setup>
 // 「개선 후보」 — a skill's improvement candidates (server lib/folders/skillForks.js candidates — change skill-fork-lifecycle): the forks of the
-// people who refined it at work and the 반영 요청 from elsewhere (옛 후보 · 내 PC 노하우 · 원래 폴더에서), each with what it still changes, its
+// people who refined it at work and the 반영 요청 from elsewhere (옛 후보 · 내 PC 노하우 · 원래 폴더에서 · 프로젝트에서), each with what it still changes, its
 // runs, overlap with main. The skill's reviewers tick files across candidates and merge just those (「고른 파일 반영」 → MergeSheet); a
 // candidate's person shares its outputs or not; a reviewer asks to see them.
 import { computed, ref, watch } from 'vue'
@@ -12,7 +12,7 @@ const props = defineProps({ slug: String, data: Object, focus: String })
 const emit = defineEmits(['merge', 'reload'])
 const list = computed(() => props.data?.candidates || [])
 const canMerge = computed(() => !!props.data?.canMerge)
-const kindText = { fork: '내 fork', old: '옛 후보', pc: '내 PC 노하우', folder: '원래 지식에서' }
+const kindText = { fork: '내 fork', old: '옛 후보', pc: '내 PC 노하우', folder: '원래 지식에서', project: '프로젝트에서' }
 const changeText = { A: '추가', M: '수정', D: '삭제' }
 // ticked files: {candidateId: Set(paths)}
 const ticks = ref({})
