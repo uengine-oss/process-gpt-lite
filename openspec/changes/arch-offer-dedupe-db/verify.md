@@ -1,43 +1,43 @@
-# 검증 — arch-offer-dedupe-db (2026-12-13 06:02 · 단계 A+B)
+# 검증 — arch-offer-dedupe-db (2026-12-13 06:04 · 단계 A+B)
 
 ## 요약
-proposal · 스펙 델타 2개(chat-to-project ADDED 1 · MODIFIED 1, file-multi-select MODIFIED 1) · design · tasks · deploy.json을 읽었습니다. 변경된 코드(`server/lib/chatProject.js` · `server/lib/store.js` · `server/sql/087_offer_once.sql`)와 기존 스펙(chat-to-project · file-multi-select · mail-card-actions · thread-to-project)도 맞춰 보았습니다. 메모리 Map 셋은 실제로 없어졌습니다. 부분 고유 색인 셋과 `on conflict do nothing`이 열린 카드를 찾는 질의와 같은 열쇠 · 조건을 써서 여러 대 문제를 해결합니다. 모순이나 원칙 위반은 없습니다. 주의할 점은 세 가지입니다:
-- proposal의 Capabilities에 file-multi-select MODIFIED가 빠졌습니다.
-- 카드 수 한도(`offered` Map)가 아직 서버 메모리에 있습니다. design의 Non-Goals · Risks에 까닭과 함께 적혀 있습니다.
-- 대화 옮기기 · 되돌리기가 색인에 걸리는 경우는 시험하지 않았습니다.
+proposal · 스펙 델타 2개(chat-to-project ADDED 1 · MODIFIED 1, file-multi-select MODIFIED 1) · design · tasks를 읽었습니다. 기존 스펙 chat-to-project · file-multi-select · mail-card-actions · thread-to-project와 비교했고, 변경 코드(`chatProject.js` · `store.js` · `answerShare.js` · `087_offer_once.sql`)도 확인했습니다. 모순이나 원칙 위반은 없습니다. MODIFIED 두 개는 원문을 빠짐없이 옮겼고, 「한 서버 안에서는」 문장만 바뀌었습니다. 주의할 점은 세 가지입니다. chat-to-project Purpose의 「새 테이블과 SQL은 없다」가 이제 사실과 다릅니다. 대화 옮기기가 새 색인에 걸리는 경우는 시험하지 않았습니다. 카드 수 한도는 여전히 서버 메모리에 있습니다(범위 밖으로 까닭이 적혀 있음).
 
 ## A. 요구사항
 | # | 항목 | 근거(파일 · 요구) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| A1 | proposal과 델타가 같은 말을 함 | proposal 「What Changes」(색인 + on conflict, 세 갈래 모두) = chat-to-project ADDED 「파일 묶음 · 메일 · 대화마다 열린 카드는 서버가 여러 대여도 하나다」 | ✅ | — |
-| A1 | proposal의 Capabilities가 델타와 다름 | proposal 「Capabilities」는 `chat-to-project`만 적음. 실제 델타에는 `file-multi-select` 「고른 파일로 새 프로젝트를 시작한다」 MODIFIED도 있음(design 머리말 「스펙」에는 적혀 있음) | ⚠️ | proposal Capabilities · Impact에 file-multi-select MODIFIED를 더하기 |
-| A1 | 「카드 하나」와 「모델 두 번」이 맞물림 | ADDED 둘째 줄(두 요청 모두 모델을 부를 수 있음) ↔ file-multi-select 「다시 누르면 … 모델도 다시 부르지 않는다」. 뒤의 것은 차례로 누를 때의 말이라 부딪치지 않음 | ✅ | — |
-| A2 | 시나리오가 있음 | OD-I-01~05: 서버 두 대에서 파일 · 메일 · 대화, DB 거절, 이미 겹친 카드 정리, 다시 돌리기 | ✅ | — |
-| A2 | 진 쪽이 끝내 카드를 못 받는 경우 | design 결정 3(세 번 뒤 409 `busy`)은 있지만 ADDED 요구 · 시나리오에는 없음. design 「결과」에 「시험하지 않은 것」으로 적힘 | ⚠️ | ADDED에 「먼저 들어간 카드가 그사이 닫히길 거듭하면 409 `busy`(답 카드와 같은 말)」 한 줄 더하기 |
-| A3 | 여러 대 · 공유 저장소 | ADDED 본문 「데이터베이스의 고유 제약이 지킨다」, design 「여러 사용자 · 여러 대일 때」 | ✅ | — |
-| A3 | 카드 수 한도가 대수만큼 느슨해짐 | file-multi-select MODIFIED 「카드는 한 사람이 1분에 8장까지다」인데 `offered` Map은 서버마다 셈(`chatProject.js:185`). design Non-Goals · Risks에 「범위 밖」으로 까닭이 적힘 | ⚠️ | 아키텍처 점검 장부에 따로 올리기(design에 적은 대로). 스펙 문장에 「지금은 서버마다 셈」을 적어 두면 좋음 |
-| A3 | 운영 반영 중 실패 · 복구 | design Risks: 배포 사이의 500(23505), `concurrently` 없이 색인을 만드는 동안 쓰기가 기다림, 정리와 색인 사이의 경쟁은 다시 돌려 해결. Migration Plan에 되돌리는 법이 있음 | ✅ | — |
-| A3 | 개인정보 · 공개 저장소 | 시나리오의 「윤가람」 · 「한빛상사」는 기존 스펙에도 쓰는 예시 이름. 비밀값 · 이메일 없음 | ✅ | — |
-| A4 | MODIFIED가 원래 요구를 빠짐없이 옮김 | `openspec/specs/chat-to-project/spec.md:133-171`과 델타를 맞춰 봄. 바뀐 곳은 「한 서버 안에서는」 문장 하나뿐이고 시나리오 4개도 그대로임. file-multi-select `:88-104`도 같음 | ✅ | — |
-| A4 | 다른 스펙과의 관계 | mail-card-actions 「같은 메일에서 다시 누르거나 동시에 눌러도 열린 카드는 하나다」, thread-to-project 「대화마다 열린 카드는 하나만 둔다」를 ADDED가 여러 대로 넓힘. 부딪치지 않음 | ✅ | — |
-| A4 | thread-to-project의 옮기기 · 되돌리기와 색인 | thread-to-project 「동시 요청은 한 문장의 조건부 갱신으로…」 · 「「채팅으로 되돌리기」는…」은 카드 행도 함께 옮김. 옮겨 가는 방에 같은 열쇠의 열린 카드가 있으면 23505로 옮기기가 실패할 수 있음. design Risks에 「실제로는 생기지 않는다고 봄 · 시험하지 않음」으로 적힘 | ⚠️ | 되돌리기(프로젝트에서 채팅으로)에서 열린 files 카드가 겹치는 경우를 시험 하나로 확인하기. 아니면 thread-to-project에 「겹치면 옮기지 않음」 결과를 적기 |
-| A5 | 열린 다른 change | `openspec/changes/*` 가운데 이 change 말고는 열린 것이 없음 | ✅ | — |
+| A1 | proposal · 델타 · design이 같은 말을 함 | proposal 「What Changes」·「확인할 것」 결정 5 ↔ chat-to-project ADDED 「파일 묶음 · 메일 · 대화마다 열린 카드는 서버가 여러 대여도 하나다」 둘째 항목(모델 두 번 · 한도 요청마다) | ✅ | — |
+| A1 | 「동작은 그대로」와 「모델 두 번」 | proposal 위임 판단 「동작은 그대로」 ↔ design 결정 5 표(동시 두 요청이면 모델 두 번, 한도 끝에서 429 가능) | ⚠️ | 사람이 보는 결과는 같고 달라진 점은 문서에 적혀 있습니다. 위임 판단으로 받아들일 만합니다 |
+| A1 | 정리할 때 「만드는 중인 것」이 둘인 경우 | ADDED 넷째 항목은 「만드는 중인 것(없으면 가장 새것) 하나만 남기고」라고만 적음. 둘 다 making이면 어느 쪽을 남기는지는 design Risks와 SQL `order by … created_at desc`에만 있음 | ⚠️ | 요구 문장에 「만드는 중인 것이 여럿이면 가장 새것」을 한 마디 더하면 좋겠습니다 |
+| A2 | 시나리오 · 관찰 가능한 결과 | OD-I-01~05(DB 거절 · 서버 두 대에서 파일 묶음 · 메일 · 대화 · 이미 겹친 카드 정리와 다시 돌리기) | ✅ | — |
+| A2 | 동시에 · 두 번 · 만든 뒤 다시 누름 · 답 카드와 섞임 | ADDED 각 항목, OD-I-01 「같은 메일이 출처인 답 카드는 들어간다」 | ✅ | — |
+| A2 | 409 `busy`(세 번 다 짐) | design 결정 3 · 「결과」의 「시험하지 않은 것」 | ⚠️ | 생기기 어려운 길이라는 판단이 적혀 있습니다. 그대로 두어도 됩니다 |
+| A3 | 여러 대 · 파드 장애 · 테넌트 | design 「여러 사용자 · 여러 대일 때」(상태는 DB 한 곳, 남는 표지 없음, 방 id가 회사마다 다름) | ✅ | — |
+| A3 | 카드 수 한도가 서버 메모리에 있음 | `server/lib/chatProject.js:176` `offered` Map, `server/lib/fileSend.js:68` `going` Set. design Non-Goals · Risks에 「범위 밖」으로 까닭과 함께 적혀 있음 | ⚠️ | 말한 대로 아키텍처 점검 장부에 따로 올려 주세요 |
+| A3 | 기존 설정 문서 | `PRO_PROJECT_OFFERS_PER_MIN`(기본 8)이 `.env.example` · 설치 문서에 없음. 이 change가 새로 만든 값은 아님 | ⚠️ | 이번 PR이나 다음 PR에서 `.env.example`에 기본값과 함께 적기를 권합니다 |
+| A3 | 운영 반영 · 복구 | deploy.json prod_sql(file + verify), 087은 여러 번 돌려도 됨(`if not exists` · 겹친 것이 없으면 아무것도 바꾸지 않음). 되돌리기 방법은 design Migration Plan 3 | ✅ | — |
+| A4 | MODIFIED가 원문을 다 옮겼는지 | `openspec/specs/chat-to-project/spec.md:133-171` 「고른 파일로 시작하는 카드는 파일을 사본으로 담는다」, `openspec/specs/file-multi-select/spec.md:88-104` 「고른 파일로 새 프로젝트를 시작한다」를 줄마다 맞춰 봄. 「한 서버 안에서는」 문장 말고는 같고 시나리오도 모두 있음 | ✅ | — |
+| A4 | chat-to-project의 Purpose와 어긋남 | `openspec/specs/chat-to-project/spec.md:8` 「새 테이블과 SQL은 없다」 ↔ 이 change의 `server/sql/087_offer_once.sql` | ⚠️ | 아카이브할 때 Purpose 문장을 「SQL 087(부분 고유 색인 셋)」으로 고쳐 주세요 |
+| A4 | mail-card-actions · thread-to-project와 맞는지 | mail-card-actions 「메일에서 프로젝트를 시작하거나 기존 프로젝트에서 이어 간다」(「같은 메일에서 … 열린 카드는 하나다」), thread-to-project 「「새 프로젝트로 옮기기」는 「프로젝트로 시작」의 확인 카드를 다시 쓰고, 만든 뒤 곧바로 옮긴다」(「대화마다 열린 카드는 하나만」)와 같은 뜻을 여러 대로 넓힘. 부딪치지 않음 | ✅ | — |
+| A4 | thread-to-project 대화 옮기기가 색인에 걸릴 수 있음 | thread-to-project 「…대화를 한 프로젝트에만 옮겨야 한다」(CTE 한 문장으로 행과 메시지를 함께 옮김) ↔ design Risks 「대화 옮기기 · 방 휴지통」(23505가 나면 옮기기 실패, 시험하지 않음) | ⚠️ | 위임 판단으로 적혀 있습니다. 운영 로그 지켜보기 말고도 옮기기 하나가 색인에 걸리는 경우를 단위 시험으로 하나 남기면 좋겠습니다 |
+| A5 | 열린 다른 change | `openspec/changes/*/proposal.md`에는 이 change만 있음 | ✅ | — |
 
 ## B. 설계
 | # | 항목 | 근거(파일 · 모듈) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| B1 | 기존 찾는 질의를 다시 씀 | `chatProject.js:193-215` `openOfferForFiles` · `openOfferForMail` · `openMoveOffer`를 그대로 쓰고, 색인 조건을 그 모양에 맞춤 | ✅ | — |
-| B1 | 기존 쓰기 경로 · 방식을 다시 씀 | `store.js:45` `addMessage`에 `once` 옵션만 더함. 「살아 있는 것은 하나」 방식은 `085_share_links.sql`과 같음. 두 번째 구현이 없음 | ✅ | — |
-| B1 | 답 카드의 표지(`claimOffer`)를 쓰지 않은 까닭 | design Context · 결정 1(파일 묶음 · 대화에는 표지를 걸 행이 없음) | ✅ | — |
-| B2 | 같은 상태를 두 곳에서 다룸 | Map 셋을 없앰(Grep: `server/` 안에 `filesOffering` · `mailOffering` · `moveOffering`는 시험과 SQL 주석에만 남음). 상태는 `pro_messages` 한 곳 | ✅ | — |
-| B2 | 대상 없는 `on conflict do nothing` | `pro_messages`의 고유 색인은 087의 셋뿐이고(Grep `server/sql`) 기본 키는 uuid라 다른 충돌을 삼키지 않음. 나중에 고유 색인이 늘면 조용히 `busy`가 될 수 있음 | ⚠️ | `store.js:41` 주석에 「pro_messages에 다른 고유 색인을 더하면 once 경로를 다시 볼 것」을 남기기 |
-| B3 | config 형식 | ADR 머리말 · Context · Goals · Decisions(고르지 않은 안) · classDiagram · sequenceDiagram(alt 다른 길) · 「배포 변화 없음」 · 여러 사용자 · 여러 대 · Risks · 결과가 모두 있음(`openspec/config.yaml:33-34,59-60`) | ✅ | — |
-| B3 | 뜻을 정규식 · 낱말로 읽는 코드 | 바뀐 코드는 SQL · 저장 경로뿐이고 사람 말의 뜻을 판정하는 코드는 없음 | ✅ | — |
-| B3 | 규칙 C4의 남은 자리 | `offered` Map(`chatProject.js:185`)과 `lib/fileSend.js`의 `going`이 아직 서버 메모리에 있음. design Non-Goals · Risks에 「비용 한도라 범위 밖」으로 까닭이 적힘 | ⚠️ | 장부에 V-항목으로 따로 올리기 |
-| B3 | 새 환경 변수 | 없음(`PRO_PROJECT_OFFERS_PER_MIN`은 기존 값) | ✅ | — |
-| B3 | 운영 SQL | `deploy.json` prod_sql에 file과 verify가 있고, 087은 여러 번 돌려도 됨(`if not exists`, 정리 update는 겹친 것이 없으면 바뀌는 것 없음) | ✅ | — |
-| B4 | 요구가 설계에 들어감 | ADDED 다섯 줄이 각각 design 결정 1~5와 맞물림. 정리 규칙(making 먼저, 없으면 가장 새것, `closed: duplicate`)이 `087_offer_once.sql:17-39`와 같음 | ✅ | — |
-| B4 | 설계가 요구에 없는 일을 함 | 409 `busy` 길(결정 3)은 요구에 없음(A2와 같은 지적) | ⚠️ | A2 조치와 함께 고치기 |
+| B1 | 열린 카드 찾기를 다시 씀 | `server/lib/chatProject.js:193-215` `openMoveOffer` · `openOfferForFiles` · `openOfferForMail`을 그대로 쓰고, `openOf` 하나로 묶음(256행) | ✅ | — |
+| B1 | 메시지 쓰기를 다시 씀 | `server/lib/store.js:45` `addMessage`에 `once` 옵션만 더함, `server/lib/answerShare.js:125` `addInto`는 옵션을 넘김. 두 번째 쓰기 경로를 만들지 않음 | ✅ | — |
+| B1 | 「살아 있는 것은 하나」 방식을 다시 씀 | `server/sql/085_share_links.sql` `pro_share_links_live`와 같은 부분 고유 색인 방식 | ✅ | — |
+| B2 | 이름 없는 `on conflict do nothing` | `store.js:57`. `pro_messages`의 고유 색인은 087의 셋뿐이고(`server/sql` Grep), `once`는 그 세 갈래만 넘김 | ✅ | 나중에 `pro_messages`에 다른 고유 색인이 생기면 이 문장이 그것도 조용히 삼킨다는 주석을 `store.js`에 한 줄 남기면 좋겠습니다 |
+| B2 | 답 카드와 메일 카드가 서로 막지 않음 | 색인 조건 `via = 'mail'`(087:43-44) · 답 카드 `openOfferFor`는 따로(chatProject.js:199). OD-I-01이 확인함 | ✅ | — |
+| B2 | 같은 상태를 두 곳에서 다룸 | Map 셋 없앰(chatProject.js에 `…Offering` 없음, OD-U-01). 상태는 DB 한 곳 | ✅ | — |
+| B3 | config의 design 형식 | `openspec/config.yaml:33-34,59-60` ↔ design에 classDiagram · sequenceDiagram(다른 길 alt) · 「배포 변화 없음」 · 「여러 사용자 · 여러 대일 때」 · 고르지 않은 안 · 결과가 있음 | ✅ | — |
+| B3 | ADR 머리말 | design 4행 「결정 기록: 없음」, 작업 보드 `lite/arch-offer-dedupe-db`(config는 D-MMDD-NN · M-… 꼴) | ⚠️ | 결정 기록 번호가 없는 까닭(PO가 점검 V-43 채택, 조사 R-1213-06)은 적혀 있습니다. 보드 id 꼴만 맞추면 됩니다 |
+| B3 | 뜻을 정규식 · 낱말로 읽는 코드 | 바뀐 코드는 DB 열쇠(`filesKey` · `actionId` · `conversationId`)와 `state`만 봄. 사람 말을 읽는 코드는 더해지지 않음 | ✅ | — |
+| B3 | 여러 대 · 임대 · 연결 잡지 않기 | 한 문장으로 점유하고, 모델 호출 동안 DB 연결을 잡지 않음(design 결정 1, answerShare 전례 인용) | ✅ | — |
+| B3 | 비밀값 · 고객 이름 | 시나리오의 이름(윤가람 · 한빛상사)은 기존 스펙 대역과 같은 꼴. 운영 보안 빈틈은 없음 | ✅ | — |
+| B4 | 요구 ↔ 설계 ↔ 코드 | ADDED 각 항목(열린 카드 돌려주기 · 진 쪽이 받는 카드 · 닫힌 카드는 색인 밖 · 겹친 카드 정리 · 답 카드는 따로)이 design 결정 1-4, `087_offer_once.sql:17-46`, `chatProject.js:256-263,358-365`와 하나씩 맞음 | ✅ | — |
+| B4 | 요구에 없는 일 | 진 쪽 로그 `kept=`, 409 `busy` 세 번 제한은 운영 관찰과 안전장치이고 요구와 부딪치지 않음 | ✅ | — |
 
 ## 고칠 것
 없음
@@ -47,4 +47,4 @@ proposal · 스펙 델타 2개(chat-to-project ADDED 1 · MODIFIED 1, file-multi
 
 판정: 통과
 
-<!-- spec-check · 2026-12-13 06:02 · 단계 all · 모델 opus · 84초 · docs=d7984c43962f330e · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
+<!-- spec-check · 2026-12-13 06:04 · 단계 all · 모델 opus · 87초 · docs=7bd5d0bd4cde6d3a · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
