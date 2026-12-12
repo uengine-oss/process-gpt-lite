@@ -72,6 +72,9 @@ export async function tableMissing() {
 }
 
 // ---------- the app: put a job in, wait for it ----------
+// what the agent is told when the pages were not read (a failed job, no jobs table, no page reader): look at them itself
+export const unreadNote = (why) => L(`그림으로 된 PDF 의 쪽을 읽지 못했어요(${why}). 작업 공간에 받아 view_pages 로 쪽을 직접 보세요.`,
+  `The pages of this picture PDF could not be read (${why}). Download it to the workspace and look at its pages with view_pages.`)
 const LIVE = `status in ('queued','running')`
 export async function enqueue(userId, buf, { total, pages = '', why = '' } = {}) {
   pickPages(pages, total) // (pages that are not there: refused here, before anything is put in)
@@ -128,8 +131,7 @@ export async function readPdfPagesQueued(buf, { total, pages = '', why = '', who
         'The page read is still in line or under way (a work pod). Call again with the same file and pages in about a minute to get its result — it is not read twice.') }
   }
   if (r?.failed) {
-    return { failed: r.failed, pages_total: total, read_pages: [],
-      note: L(`그림으로 된 PDF 의 쪽을 읽지 못했어요(${r.failed}). 작업 공간에 받아 view_pages 로 쪽을 직접 보세요.`, `The pages of this picture PDF could not be read (${r.failed}). Download it to the workspace and look at its pages with view_pages.`) }
+    return { failed: r.failed, pages_total: total, read_pages: [], note: unreadNote(r.failed) }
   }
   return r
 }

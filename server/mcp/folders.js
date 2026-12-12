@@ -16,7 +16,7 @@ import * as REFS from '../lib/folders/refs.js'
 import * as CF from '../lib/chatFolders.js'
 import * as CR from '../lib/chatFileRead.js'
 import { picturePdf } from '../lib/pdfPages.js'
-import { readPdfPagesQueued } from '../lib/pdfPageJobs.js'
+import { readPdfPagesQueued, unreadNote } from '../lib/pdfPageJobs.js'
 import { conversationOf } from './mail.js'
 
 const TOOLS = [
@@ -82,17 +82,19 @@ const TOOLS = [
     }, required: ['name'] },
   },
 ]
-// a picture PDF's pages as text (a work pod's job — lib/pdfPageJobs.js); a page range that is not there goes back to the agent as it is, a model that did not
-// answer leaves the old answer (no text — binary)
+// a picture PDF's pages as text (a work pod's job — lib/pdfPageJobs.js), as chat_file_read answers: the pages written out, or pending (in line or
+// under way — the agent asks again), or no text with where to look itself (the job failed, no jobs table, no page reader); a page range that is
+// not there and a full line go back to the agent as they are
 export async function pdfPagesOf(buf, o, read = readPdfPagesQueued) {
+  const pages = o.total || 1
   try {
     const r = await read(buf, o)
-    // (pending: in line or under way on a work pod — said as it is, so the agent asks again)
-    return r.read_pages?.length || r.pending ? { ...r, text: String(r.text || '').slice(0, 40000) } : null
+    if (r.read_pages?.length || r.pending) return { ...r, pages, text: String(r.text || '').slice(0, 40000) }
+    return { pages, text: '', no_text: true, ...(r.failed ? { unreadable: r.failed } : {}), note: r.note || unreadNote(r.failed || 'unread') }
   } catch (e) {
     if (e.expose) return { error: e.message, code: e.code, ...(e.retry_after_s ? { retry_after_s: e.retry_after_s } : {}) }
     console.warn('[mcp] folder_read pdf pages', String(e.message || '').slice(0, 120))
-    return null
+    return { pages, text: '', no_text: true, note: unreadNote('unavailable') }
   }
 }
 const BINARY = /\.(docx?|xlsx?|pptx?|hwpx?|pdf|png|jpe?g|gif|webp|psd|mp4|mov|webm|wav|mp3|zip|dxf)$/i

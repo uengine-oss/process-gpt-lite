@@ -11,7 +11,7 @@
 //   CR-U-07 파일 위치 규칙: 첨부가 작업 공간에 놓이지 않는 곳에서는 /workspace/uploads 를 가리키지 않고 chat_file_read 를 말한다(도구가 없으면 말하지 않는다)
 //   CR-U-08 도구 서버: chat_file_read 가 pgpt-folders 에 있고, 이름 없이 부르면 잘못 부른 것으로 돌려준다
 //   CR-U-09 그림으로 된 PDF(글이 거의 없음)는 쪽을 그림으로 읽어 쪽마다 글로 — pages · why 가 그대로 가고, 글이 있는 PDF 는 그대로 글(2026-12-12 agent-ocr-transcribe)
-//   CR-U-10 지식(folder_read)의 그림 PDF: 쪽 글, 없는 쪽은 까닭을 그대로, 모델이 답하지 않으면 옛 답(글 없음)
+//   CR-U-10 지식(folder_read)의 그림 PDF: 쪽 글, 없는 쪽은 까닭을 그대로, 못 읽으면(일거리 실패 · 테이블 없음) 글 없음과 view_pages 안내, pages 는 전체 쪽 수
 //   cd server && NODE_PATH=<node_modules with word-extractor> node --test test/chatFileRead.test.js
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -195,10 +195,11 @@ test('CR-U-09 그림으로 된 PDF 는 쪽을 그림으로 읽어 쪽마다 글�
   const text = await CR.readChatFile(ME, { name: '공문(수신처 가림).pdf' }, { conv: 'c' }, d)
   assert.match(text.text, /공문 본문/)
   assert.equal(asked.length, 1, '글이 있는 PDF 는 모델에 보내지 않는다')
-  // the pages could not be drawn (no poppler): the old answer — no text, and why
-  d.pdfPages = async () => { throw new Error('spawn pdftoppm ENOENT') }
+  // no jobs table yet (or no page reader): the old answer — no text — and where the agent can look itself
+  d.pdfPages = async () => { throw new Error('pdf page jobs: table missing (server/sql/086)') }
   const old = await CR.readChatFile(ME, { name: '온라인 현금 자판기 슬라이드.pdf' }, { conv: 'c' }, d)
   assert.equal(old.no_text, true)
+  assert.match(old.note, /view_pages/)
   // the model answered no group (the real reader — pages drawn, every ask fails): no text, never an empty 「read」, and view_pages named
   const PP = await import('../lib/pdfPages.js')
   d.pdfPages = (buf, o) => PP.readPdfPages(buf, { ...o, deps: { draw: async (_b, ps) => ps.map((n) => ({ n, jpg: Buffer.from([0xff, 0xd8, 0xff]) })), ask: async () => { throw new Error('model 503') } } })
@@ -217,15 +218,23 @@ test('CR-U-09 그림으로 된 PDF 는 쪽을 그림으로 읽어 쪽마다 글�
   await assert.rejects(CR.readChatFile(ME, { name: '온라인 현금 자판기 슬라이드.pdf', pages: '40' }, { conv: 'c' }, d), (e) => e.code === 'bad_pages')
 })
 
-test('CR-U-10 지식(folder_read)의 그림 PDF: 쪽 글 · 없는 쪽은 까닭 · 모델이 답하지 않으면 옛 답', async () => {
+test('CR-U-10 지식(folder_read)의 그림 PDF: 쪽 글 · 없는 쪽은 까닭 · 못 읽으면 글 없음과 view_pages 안내', async () => {
   const MCP = await import('../mcp/folders.js')
   const r = await MCP.pdfPagesOf(Buffer.from('%PDF'), { total: 13 }, async (_b, o) => ({ text: '[1쪽]\n가', pages_total: o.total, read_pages: [1], read_by: 'model' }))
   assert.deepEqual([r.text, r.pages_total, r.read_pages], ['[1쪽]\n가', 13, [1]])
   const bad = await MCP.pdfPagesOf(Buffer.from('%PDF'), { total: 13, pages: '40' }, async () => { throw Object.assign(new Error('그런 쪽이 없어요'), { code: 'bad_pages', expose: true }) })
   assert.deepEqual(bad, { error: '그런 쪽이 없어요', code: 'bad_pages' })
-  assert.equal(await MCP.pdfPagesOf(Buffer.from('%PDF'), { total: 2 }, async () => ({ text: '', read_pages: [] })), null)
-  assert.equal(await MCP.pdfPagesOf(Buffer.from('%PDF'), { total: 2 }, async () => ({ text: '', read_pages: [], missing_pages: [1, 2], incomplete: true })), null, '한 쪽도 못 읽으면 옛 답')
+  // no page read · the job failed (no work pod · lease · unread) · no jobs table: no text, the whole page count, and where to look itself
+  const unread = await MCP.pdfPagesOf(Buffer.from('%PDF'), { total: 2 }, async () => ({ text: '', read_pages: [], missing_pages: [1, 2], incomplete: true }))
+  assert.deepEqual([unread.no_text, unread.text, unread.pages], [true, '', 2], '한 쪽도 못 읽으면 글 없음')
+  assert.match(unread.note, /view_pages/)
+  const failed = await MCP.pdfPagesOf(Buffer.from('%PDF'), { total: 2 }, async () => ({ failed: 'no-worker', read_pages: [], note: '그림으로 된 PDF 의 쪽을 읽지 못했어요(no-worker). 작업 공간에 받아 view_pages 로 쪽을 직접 보세요.' }))
+  assert.deepEqual([failed.no_text, failed.pages, failed.unreadable], [true, 2, 'no-worker'])
+  assert.match(failed.note, /view_pages/)
+  const none = await MCP.pdfPagesOf(Buffer.from('%PDF'), { total: 2 }, async () => { throw new Error('pdf page jobs: table missing') })
+  assert.deepEqual([none.no_text, none.pages], [true, 2])
+  assert.match(none.note, /view_pages/)
   const pend = await MCP.pdfPagesOf(Buffer.from('%PDF'), { total: 2 }, async () => ({ pending: true, job: 'j', read_pages: [], note: '아직' }))
-  assert.deepEqual([pend.pending, pend.job], [true, 'j'], '작업 파드에서 아직 — 그대로 알림')
-  assert.equal(await MCP.pdfPagesOf(Buffer.from('%PDF'), { total: 2 }, async () => { throw new Error('spawn pdftoppm ENOENT') }), null)
+  assert.deepEqual([pend.pending, pend.job, pend.pages], [true, 'j', 2], '작업 파드에서 아직 — 그대로 알림')
+  assert.equal((await MCP.pdfPagesOf(Buffer.from('%PDF'), { total: 13 }, async (_b, o) => ({ text: '[1쪽]', pages_total: o.total, read_pages: [1] }))).pages, 13, 'pages 는 전체 쪽 수')
 })

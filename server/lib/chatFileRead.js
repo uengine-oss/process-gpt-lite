@@ -99,6 +99,8 @@ async function readBytes(base, c, buf, d, why, pages = '', who = '-') {
       } catch (e) {
         if (e.expose) throw e
         console.warn('[chat-file] pdf pages', cut(e.message, 120))
+        // (no jobs table yet, or no page reader: the agent still learns where it can look itself)
+        unread = (await import('./pdfPageJobs.js')).unreadNote('unavailable')
       }
     }
     const answer = await d.answer({ ...base, kind: 'document' }, got, ext)
