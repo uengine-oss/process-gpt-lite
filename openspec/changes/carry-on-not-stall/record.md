@@ -48,3 +48,4 @@
 - 데모: https://youtu.be/5esDk0aE1eY · 1:34 · 일부 공개 · 휴대폰 390 밤 — 한도로 멈춘 작업에 「삭제할 노트북 선택하자」 → 맥락으로 고름 → 첫 지우기 승인 카드 → 입력창 「그래」로 승인 → 지우고 새 노트북까지. 대역: 판정 모델 · 앞단 계획 · 브라우저 모델의 손놀림(정해 둔 답 — 시험 F-CO 와 같음), 지어낸 노트북 사이트(나레이션 첫 절 · 설명에 밝힘). 원본 `pgpt-pro/demo/product/carry-on-not-stall-demo-ko/`
 - 구현 설명: https://youtu.be/XRhDU6aJe-M · 3:01 · 일부 공개 — 문제(캡처를 다시 그린 슬라이드) → 원인(멈추는 자리 열한 곳) → 구성 → 판단 순서 → 새로 정한 것 · 검증에서 고친 것 → 실제 화면(F-CO 사진) → 시험 → 맺음. 원본 `pgpt-pro/demo/explain/`(scripts · diagrams `carry-on-not-stall-ko*`)
 - 장면 사진: `openspec/specs/browser-handoff/e2e/results/carry-on-not-stall-demo-ko-frame-01~04.webp`
+- 제작 파일 삭제 · 2026-12-12 20:44 · 8곳(데모 폴더 · 설명 업로드 폴더 · explain 의 diagrams · extra · narration · preview · out · scripts) · 66.1MB
