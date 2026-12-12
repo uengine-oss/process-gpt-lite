@@ -10,6 +10,7 @@
 // (user content, a language's own name). Inline <code> only when the dictionary has it word for word.
 // Based on the tutorial-video-studio translator; the built-in rules below (relative time, Korean
 // dates, 만/억 and 원 amounts, counters and durations) are what this app's screens need.
+import { weekday, isDay } from '../milestones.js'
 const HANGUL = /[가-힣]/
 
 const plural = (n, one, many) => (Number(String(n).replace(/,/g, '')) === 1 ? one : many)
@@ -22,7 +23,17 @@ const SINGULAR = { people: 'person', processes: 'process', times: 'time', ...Obj
   'months', 'years', 'minutes', 'seconds', 'suggestions', 'materials', 'pages', 'images', 'entries', 'branches', 'commits'].map((w) => [w, w.endsWith('ies') ? w.slice(0, -3) + 'y' : w.endsWith('ches') ? w.slice(0, -2) : w.slice(0, -1)])) }
 const singular = (s) => s.replace(/(^|[^\d.,])1 ([a-z]+)\b/g, (m, pre, w) => (SINGULAR[w] ? `${pre}1 ${SINGULAR[w]}` : m))
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const WEEKDAYS = { 일: 'Sun', 월: 'Mon', 화: 'Tue', 수: 'Wed', 목: 'Thu', 금: 'Fri', 토: 'Sat' }
+// a day's weekday by its date (src/milestones.js — the screens' one computation); no year: the nearest such day (last year · this year · next
+// year) to today. '' when there is no such day (2월 30일)
+const weekdayOfDay = (year, month, day, now = new Date()) => {
+  const p2 = (n) => String(n).padStart(2, '0')
+  const ys = year ? [Number(year)] : [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1]
+  const at = (y) => `${y}-${p2(month)}-${p2(day)}`
+  const days = ys.map(at).filter(isDay)
+  if (!days.length) return ''
+  const near = days.reduce((a, b) => (Math.abs(Date.parse(b) - now.getTime()) < Math.abs(Date.parse(a) - now.getTime()) ? b : a))
+  return weekday(near, true)
+}
 const UNIT = { 만: 1e4, 억: 1e8, 천: 1e3 }
 const num = (s) => Number(String(s).replace(/,/g, ''))
 const grouped = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
@@ -48,8 +59,11 @@ const BUILTIN = [
     return m[3] === '전' ? `${m[1]} ${u} ago` : `in ${m[1]} ${u}`
   }],
   // 2026년 10월 28일 (화) 오후 3:20 · 10월 28일 · 10월 28일 15:20 · 2026년 10월
+  // (the weekday is the date's own, never the one written — change weekday-from-date: 「12월 18일 (목)」 is a Friday in 2026; with no year, the
+  // nearest such day to today)
   [/^(?:(\d{4})년\s?)?(\d{1,2})월\s?(\d{1,2})일(?:\s?\(?([일월화수목금토])(?:요일)?\)?)?(?:\s+(오전|오후)?\s?(\d{1,2}):(\d{2}))?$/, (m) => {
-    let s = `${m[4] ? WEEKDAYS[m[4]] + ', ' : ''}${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}${m[1] ? ', ' + m[1] : ''}`
+    const wd = m[4] ? weekdayOfDay(m[1], m[2], m[3]) : ''
+    let s = `${wd ? wd + ', ' : ''}${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}${m[1] ? ', ' + m[1] : ''}`
     if (m[6]) s += `, ${hm(m[6], m[7], m[5])}`
     return s
   }],

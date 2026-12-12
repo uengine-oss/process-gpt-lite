@@ -25,6 +25,7 @@ import { L, isEn } from './lang.js'
 import { skillPack } from './skillPack.js'
 import { isReplyCard, originalOf, formatAddress } from './mailReply.js'
 import * as E from './calendarEvent.js'
+import * as DC from './dayCalendar.js'
 
 export const SKILL = 'mail-card-actions'
 export const KINDS = ['calendar', 'reply', 'task']
@@ -124,9 +125,12 @@ export async function readEvent({ card, mail, tz, now = new Date() }, { skill, j
   const zone = E.validTz(tz) || E.validTz(sk.rules.timezone) || E.DEFAULT_TZ
   const got = E.localParts(mail?.date ? new Date(mail.date) : now, zone)
   const today = E.localParts(now, zone)
+  const cal = (await DC.calendarSkill()).rules
   const input = {
     today: `${today.date} (${E.WEEKDAY_EN[today.weekday]})`, timezone: zone,
     mailReceived: `${got.date} (${E.WEEKDAY_EN[got.weekday]}) ${got.time}`,
+    // the months around today, every weekday counted by the server, in the same zone (change weekday-from-date — lib/dayCalendar.js)
+    months: DC.monthLines({ now, tz: zone, en: true, before: cal.monthsBefore, after: cal.monthsAfter }),
     card: { button: card.verb, text: card.text, todo: card.prompt || '' },
     mail: mail ? { from: mail.from ? formatAddress(mail.from) : card.source?.from || '', subject: mail.subject || '', text: String(mail.text || '').slice(0, sk.rules.textChars || 6000) }
       : { from: card.source?.from || '', subject: card.source?.subject || '', text: '' },

@@ -44,6 +44,7 @@ import { skillPack, readSkillDir, bundledDir } from './skillPack.js'
 import { browserSkills, hostsOf } from './browserSkills.js'
 import { signInPlaces, onPlaces } from './signInSteps.js'
 import { taskLine } from './turnPlan.js'
+import * as DC from './dayCalendar.js'
 
 export const SKILL = 'project-plan'
 export const KINDS = ['browser_skill', 'connector', 'service', 'app', 'agent_skill', 'local_agent']
@@ -575,6 +576,8 @@ export async function draftNote({ user, threadId, mode = 'update', prev = null, 
     ...(mode === 'backfill' ? [`${L('하위 대화(제목 — 요지)', 'Sub-conversations (title — gist)')}:\n${topics.join('\n') || L('(없음)', '(none)')}`] : [`${L('지금 계획', 'Current plan')}:\n${noteForModel(prev)}`]),
     `${mode === 'backfill' ? L('메시지(오래된 것부터)', 'Messages (oldest first)') : L('그 뒤의 메시지(오래된 것부터)', 'Messages since (oldest first)')}:\n${since.map((m) => m.line).join('\n') || L('(없음)', '(none)')}`,
     reason ? `${L('방금 일', 'Just now')}: ${reason}` : '',
+    // (the server's calendar — lib/dayCalendar.js, change weekday-from-date: a date's weekday in the plan is taken from it, never copied wrong)
+    await DC.readCalendarSafe(),
   ].filter(Boolean).join('\n\n')
   const j = await call(promptOf(sk, mode), content, { model: R.model || config.llm.frontModel, temperature: 0, maxTokens: R.maxTokens, effort: 'low', timeoutMs: R.timeoutMs })
   const a = fromModel(j)
@@ -700,7 +703,7 @@ export async function addFromMessage({ user, threadId, text, fromId = null, call
   const marks = [...base0.constraints.map((x, i) => `c${i + 1}. ${x.text}`), ...base0.decisions.map((x, i) => `d${i + 1}. ${x.text}`)]
   const content = [`${L('지금 계획의 목적', "The plan's purpose now")}: ${base0.intent || L('(없음)', '(none)')}`,
     `${L('지금 계획의 지킬 것 · 정한 것', 'What the plan keeps to and has decided now')}:\n${marks.join('\n') || L('(없음)', '(none)')}`,
-    `${L('사람이 한 말', 'What the person said')}: ${clean(text, 800)}`].join('\n\n')
+    `${L('사람이 한 말', 'What the person said')}: ${clean(text, 800)}`, await DC.readCalendarSafe()].filter(Boolean).join('\n\n')
   const j = await call(promptOf(sk, 'add'), content, { model: sk.rules.model || config.llm.frontModel, temperature: 0, maxTokens: 1500, effort: 'low', timeoutMs: sk.rules.timeoutMs })
     .catch((e) => { console.warn('[project-plan] add', e.message); return null })
   // (no answer: the person's own words go in as they said them)

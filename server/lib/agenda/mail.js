@@ -6,6 +6,7 @@
 // be read leaves the mail unread for plans. One owner's mails are read one after another (review #2: two read at once both saw no plan
 // yet and both made it).
 import * as R from './read.js'
+import * as DC from '../dayCalendar.js'
 import * as S from './store.js'
 import * as TR from './trip.js'
 import { config } from '../../config.js'
@@ -67,7 +68,7 @@ async function readMail(userId, mail, { actionId = null, deps = {} } = {}) {
   const scope = { kind: 'mail', owner: userId, mail: { id: mail.id, subject: mail.subject || '', from: mail.from || '', sender, thread: mail.thread || null, actionId,
     ...(sharedSender(mail) ? { shared: true } : {}) } }
   const plans = await S.livePlans(scope, { now })
-  const { input, keys } = R.inputFor({ where: 'mail', now, tz, plans, mail, rules: sk.rules })
+  const { input, keys } = R.inputFor({ where: 'mail', now, tz, plans, mail, rules: sk.rules, calendar: (await DC.calendarSkill()).rules })
   stats.read++
   const g = await R.gate(input, { skill: sk, ...(deps.decide ? { decide: deps.decide } : {}) })
   if (!g) { stats.failed++; return { skipped: 'gate_unreadable' } }

@@ -1,0 +1,1 @@
+Take weekdays from this calendar. When a text gives a date and a weekday that disagree (check them here), follow the date (month and day). When it gives only a weekday ("next Thursday"), find its date in this calendar from when it was said. When you write a weekday next to a date, use this calendar's, never a wrong one copied from the text.

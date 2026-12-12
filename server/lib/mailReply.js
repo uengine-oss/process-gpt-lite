@@ -20,6 +20,7 @@ import { mainThread, addMessage } from './store.js'
 import { L, langOf } from './lang.js'
 import { readSubmit } from './stepUi/values.js'
 import { googleAccessToken, demoMailById } from './mail.js'
+import * as DC from './dayCalendar.js'
 
 const TEXT_MAX = 20000
 const ATTACH_MAX = 20 * 1024 * 1024 // all files of one reply together
@@ -253,6 +254,9 @@ async function draftInput(user, a, acc) {
     // a teammate's answers the AI asked for (팀원에게 물어 채우기 — skills/ask-teammate): what the reply may say instead of a blank
     known: (Array.isArray(a.source.teammate_answers) ? a.source.teammate_answers : []).flatMap((x) => (x.items || []).map((i) => ({ label: i.label, value: i.value, from: x.by }))).slice(0, 40),
   }
+  // the calendar the reply's dates take their weekdays from (lib/dayCalendar.js — change weekday-from-date); none when it cannot be made
+  const calendar = await DC.readCalendarSafe()
+  if (calendar) input.calendar = calendar
   return { original, files, input }
 }
 const setAsk = async (userId, id, ask) => {
