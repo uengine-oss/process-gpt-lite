@@ -1,7 +1,7 @@
 # ADR: 파일 하나를 보는 바깥 링크 — 로그인한 누구나 그 파일만 본다(손님 보기), 서명한 링크 값 · 30일 · 끄기 · 열어 본 사람
 
-- 상태: 구현 · 2026-12-12. 2026-12-11 사용자 결정(오케스트레이터 전달)에 따랐다: 회사 밖 사람은 Google 로그인으로만 들어오고, 앱 안의 브라우저는 바깥 브라우저로 보낸다(`src/installEnv.js` 재사용). Process GPT 본판은 바꾸지 않는다. 링크 = 로그인한 누구나 보는 파일 하나의 초대, 손님 보기(어느 회사에도 넣지 않음) · 만든 회사 주소에서만, 30일 · 보낸 사람 × 파일마다 살아 있는 링크 하나, 서버 키로 서명한 링크 값, 미리보기는 고정 제품 카드(파일 이름 없음). 첫 검증(12-11 22:11)의 고칠 것 4개는 결정 6 · 10 · 13 과 스펙 델타에 반영했다.
-- 결정 기록: D-1211-NN. 사용자 요청은 proposal.md 「요청」에 그대로 있다. 결정 1 · 2 · 10 은 사용자가 정했고, 나머지는 조사와 위임 판단으로 정했다.
+- 상태: 구현 · 2026-12-12. 12-12 사용자 결정으로 결정 14(처음 보는 사람의 나이 확인)를 더했다. 2026-12-11 사용자 결정(오케스트레이터 전달)에 따랐다: 회사 밖 사람은 Google 로그인으로만 들어오고, 앱 안의 브라우저는 바깥 브라우저로 보낸다(`src/installEnv.js` 재사용). Process GPT 본판은 바꾸지 않는다. 링크 = 로그인한 누구나 보는 파일 하나의 초대, 손님 보기(어느 회사에도 넣지 않음) · 만든 회사 주소에서만, 30일 · 보낸 사람 × 파일마다 살아 있는 링크 하나, 서버 키로 서명한 링크 값, 미리보기는 고정 제품 카드(파일 이름 없음). 첫 검증(12-11 22:11)의 고칠 것 4개는 결정 6 · 10 · 13 과 스펙 델타에 반영했다.
+- 결정 기록: D-1211-NN. 사용자 요청은 proposal.md 「요청」에 그대로 있다. 결정 1 · 2 · 10 · 14 는 사용자가 정했고, 나머지는 조사와 위임 판단으로 정했다.
 - 스펙: `file-share-link`(ADDED 10), `chat-artifacts` 「파일 공유는 파일 메뉴에 있다」(MODIFIED)
 - 설계 노트: 이 문서
 - PR: uengine-oss/process-gpt-lite#NNN
@@ -113,6 +113,17 @@ Process GPT 회사 주소에서 회사 밖 사람은 Process GPT 프로젝트의
 ### 아카이브할 때
 - `answer-share` Purpose 의 「Lite에는 공개 공유 링크가 없다」 뒤에 「로그인해야 보는 파일 링크는 스펙 `file-share-link`」 한 줄을 더한다(이 링크는 공개가 아니라 모순은 아님).
 
+### 14. 처음 보는 사람은 파일을 보기 전에 태어난 해만 확인한다(사용자 결정 12-11 (나))
+링크로 처음 가입한 사람, Lite 를 처음 쓰는 다른 회사 계정처럼 처음 안내(생년월일)를 마치지 않은 사람은, 링크 화면에서 파일을 처음 보기 전에 태어난 해만 확인한다. 규칙은 처음 안내의 것을 그대로 쓴다. 만 14세 이상을 태어난 해로 보고(올해 − 14 부터 90개), 문구도 같다. 규칙을 화면 모듈 하나(`src/ageRule.js`)로 옮겨 처음 안내와 링크 화면이 같이 쓰고, 서버의 같은 확인(`oldEnough`)은 단위 시험이 화면 규칙과 견준다.
+- 서버가 판단한다. 열기(`open`)는 확인하지 않은 사람에게 428 `age` 를 주고 「열어 본 사람」 기록을 쓰지 않는다. 확인(`POST …/t/:token/age {year}`)은 살아 있는 링크에서만 받는다. 만 14세 미만이면 403 `under-age` 이고 아무것도 남기지 않는다. 그 이상이면 `pro_profile.birth_year` 에 남긴 뒤 화면이 열기를 다시 부른다.
+- 처음 안내의 `birth` 가 아니라 따로 둔다. `birth` 가 있으면 처음 안내가 이름 묻기까지 건너뛰기 때문이다. 이름과 나머지 처음 안내는 그 사람이 앱 화면을 열 때 지금처럼 받는다. 처음 안내를 마친 사람(`birth` · `onboarded_at`)은 묻지 않는다.
+- 화면의 해 고르기 끝에는 「<올해 − 13>년 이후」를 둔다. 처음 안내는 이 해를 고를 수 없게만 하지만, 링크 화면은 거절을 분명히 보여야 하기 때문이다(규칙은 같다).
+
+**선택하지 않은 안:** 처음 안내 전체(생년월일 · 이름 · 소개)를 거치게 하기 — 「로그인하면 바로 그 파일」이라는 요청과 어긋난다. 처음 안내의 `birth` 에 1월 1일로 남기기 — 생년월일을 지어내게 되고, 처음 안내가 이름을 묻지 않게 된다. 「열어 본 사람」 기록을 남기기 전에만 확인하기 — 확인하지 않은 사람에게 파일을 보이게 된다.
+
+### 아카이브할 때
+- `answer-share` Purpose 의 「Lite에는 공개 공유 링크가 없다」 뒤에 「로그인해야 보는 파일 링크는 스펙 `file-share-link`」 한 줄을 더한다(이 링크는 공개가 아니라 모순은 아님).
+
 ### 14. 링크로 처음 가입한 사람에게 처음 안내(나이 확인 · 이름)를 지금 묻지 않는다(위임 판단 — 사람 확인 요청)
 링크에서 온 로그인은 앱의 처음 안내(`/welcome/age` — 만 14세 이상 확인 · 이름)를 거치지 않고 그 파일로 간다. 손님 보기는 앱을 쓰지 않고 파일 하나만 보기 때문이다. 계정을 만드는 일 자체는 기존 가입과 같다(기존 흐름도 처음 안내 전에 계정이 생긴다). 그 사람이 나중에 앱 화면을 열면 그때 처음 안내를 받는다. 보낸 사람에게 보이는 것은 그 사람이 로그인에 쓴 이름 · 주소이며, 로그인 전 화면과 보기 화면에서 미리 알린다. Process GPT 회사 주소의 회사 밖 사람은 Process GPT 계정(그쪽 가입 절차를 이미 거침)이다.
 법 · 사업 검토에서 나이 확인이 필요하다고 정하면 고칠 길은 둘이다 — 링크 화면에서 처음 볼 때 생년만 확인하기, 또는 「열어 본 사람」 기록(이름 · 주소)을 남기기 전에만 확인하기. 이번에는 오케스트레이터에게 확인을 요청하고 지금 동작으로 둔다.
@@ -165,6 +176,7 @@ classDiagram
     DELETE /share-links/:id
     GET /share-links/t/:token
     POST /share-links/t/:token/open
+    POST /share-links/t/:token/age
     GET /share-links/:id/raw
     here() · signedIn()
   }
@@ -172,8 +184,8 @@ classDiagram
     <<module>>
     tokenFor() · idFromToken()
     create() · viewers() · revoke()
-    peek() · open() · rawPath() · checkRaw() · bytes()
-    viewOf() · shareText()
+    peek() · open() · confirmAge() · rawPath() · checkRaw() · bytes()
+    viewOf() · shareText() · oldEnough()
   }
   class MediaLink["lib/team/mediaLink.js"] {
     <<module>>
@@ -204,6 +216,11 @@ classDiagram
     name text
     created_at · expires_at · revoked_at
   }
+  class Profile["pro_profile"] {
+    <<table>>
+    birth · onboarded_at (처음 안내)
+    birth_year (링크 화면)
+  }
   class ViewRow["pro_share_link_views"] {
     <<table>>
     link_id uuid → pro_share_links (cascade)
@@ -226,6 +243,7 @@ classDiagram
   ShareLinks --> MediaLink : 링크 값 · 6시간 주소 서명
   ShareLinks --> LinkRow
   ShareLinks --> ViewRow
+  ShareLinks --> Profile : 나이 확인
 ```
 
 ### 흐름 — 만들고 보내기
@@ -290,6 +308,16 @@ sequenceDiagram
   L->>V: takeLink() — /api/me 없이 /s/:token
   V->>S: POST /api/share-links/t/:token/open (Bearer)
   S->>S: signedIn — 토큰만 확인(회사 사람인지 묻지 않음 · 팀에 넣지 않음)
+  alt 처음 안내 · 태어난 해 없음
+    S-->>V: 428 age (기록 없음) → 「태어난 해가 언제인가요?」
+    V->>S: POST …/t/:token/age {year}
+    alt 만 14세 미만
+      S-->>V: 403 under-age (아무것도 남기지 않음) → 「만 14세 이상만 볼 수 있어요.」
+    else 그 이상
+      S->>D: pro_profile.birth_year
+      V->>S: POST …/open 다시
+    end
+  end
   S->>D: 다시 확인 · 보낸 사람이 아니면 views upsert(opens+1, 이름 · 주소)
   S-->>V: {name, mode, size, from, raw, download} (6시간 서명 주소)
   opt 30분 뒤 다시 보이면
@@ -326,7 +354,7 @@ sequenceDiagram
 
 ### 배포
 
-배포 단위(파드 · 서비스 · 작업자)는 바뀌지 않는다. 바뀌는 것은 데이터베이스 테이블 둘(`server/sql/085_share_links.sql`, 운영은 Accept 뒤 반영 절차로 실행)과 선택 설정 하나(`PRO_SHARE_LINK_START_URL`, 기본 빈 값)다.
+배포 단위(파드 · 서비스 · 작업자)는 바뀌지 않는다. 바뀌는 것은 데이터베이스 테이블 둘과 `pro_profile.birth_year`(`server/sql/085_share_links.sql`, 운영은 Accept 뒤 반영 절차로 실행)와 선택 설정 하나(`PRO_SHARE_LINK_START_URL`, 기본 빈 값 — Process GPT 운영은 `https://www.process-gpt.io/`, k8s)다.
 
 ```mermaid
 flowchart LR
@@ -374,12 +402,12 @@ flowchart LR
 
 ## 운영 SQL
 
-새 테이블 둘(`server/sql/085_share_links.sql`). 더하기만 하고 여러 번 돌려도 된다. RLS 는 켜고 정책은 두지 않으며 anon · authenticated 권한은 거둔다. 이 change 는 운영 DB 에서 실행하지 않았다(개발 DB 에서 두 번 돌려 확인). 운영 반영은 Accept 뒤 반영 절차가 한다. 반영 전에는 「다른 앱으로 보내기」가 「지금은 링크를 만들 수 없어요」(503)로 거절된다.
+새 테이블 둘과 `pro_profile.birth_year`(`server/sql/085_share_links.sql`). 더하기만 하고 여러 번 돌려도 된다. RLS 는 켜고 정책은 두지 않으며 anon · authenticated 권한은 거둔다. 이 change 는 운영 DB 에서 실행하지 않았다(개발 DB 에서 두 번 돌려 확인). 운영 반영은 Accept 뒤 반영 절차가 한다. 반영 전에는 「다른 앱으로 보내기」가 「지금은 링크를 만들 수 없어요」(503)로 거절된다.
 
 ## 결과
 
 2026-12-12, 이 작업 트리, 개발 DB · 로컬 Storage · 로컬 인증.
-- 단위 `server/test/shareLinks.test.js` FSL-U-01~04 4/4 — 링크 값(바꾼 글자 · 다른 회사 · 다른 키 · 다른 용도의 키 · 다른 철자), 무엇으로 보이나, 화면 규칙(이 창 30분 · 한 번), 이어 받기(작업 공간 파일 · git 구간).
-- 통합 `server/test/shareLinks.integration.test.js` FSL-I-01~13 13/13 — Process GPT 회사 주소처럼(`PRO_TENANT_FROM_HEADER=1`) 실제 Express 경로 · 실제 로그인 토큰: 만들기 · 동시 12번 · 만들 수 없는 것 · 로그인 전 응답 · 같은 404 · 다른 회사 사람이 본다 · 서명 주소 · Range 206 · 416 · 403 · 401 · 연 기록 · 팀에 들지 않음 · 끄기 · 30일 · 팀에서 빠짐 · 카드 지움 · 한도 · 서버 두 대 · SVG · 글 · 미리보기 HTML.
+- 단위 `server/test/shareLinks.test.js` FSL-U-01~05 5/5 — 링크 값(바꾼 글자 · 다른 회사 · 다른 키 · 다른 용도의 키 · 다른 철자), 무엇으로 보이나, 화면 규칙(이 창 30분 · 한 번), 이어 받기(작업 공간 파일 · git 구간).
+- 통합 `server/test/shareLinks.integration.test.js` FSL-I-01~14 14/14 — Process GPT 회사 주소처럼(`PRO_TENANT_FROM_HEADER=1`) 실제 Express 경로 · 실제 로그인 토큰: 만들기 · 동시 12번 · 만들 수 없는 것 · 로그인 전 응답 · 같은 404 · 다른 회사 사람이 본다 · 서명 주소 · Range 206 · 416 · 403 · 401 · 연 기록 · 팀에 들지 않음 · 끄기 · 30일 · 팀에서 빠짐 · 카드 지움 · 한도 · 서버 두 대 · SVG · 글 · 미리보기 HTML.
 - 화면 `e2e/tests/feature/file-share-external-link.spec.js` F-FSL-00~09 — 결과와 사진은 record.md 「시험」.
 - 이웃 회귀 · 빌드는 record.md 「시험」.

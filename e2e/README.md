@@ -5106,9 +5106,9 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run lsi -- env NODE_PATH=<word-extract
 근거: 2026-12-11 휴대폰 녹화 — 「팀원에게 공유도 있지만 이거를 그냥 카톡이나 이런 걸로 공유할 수도 있잖아 그러면 우리 플랫폼으로 끌어오는 효과가 있지」 · 「로그인을 해야만 이 컨텐츠를 볼 수 있지」. 사용자 결정(12-11): 로그인한 누구나 보는 파일 하나의 초대, 손님 보기(어느 회사에도 넣지 않음), 회사 주소의 회사 밖 사람은 Google 로만 — 앱 안의 브라우저는 바깥 브라우저로. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB · 로컬 저장소 · 로컬 인증, 회사 `file-share-external-link`, `PRO_TENANT_HOSTS=localhost=fsl-other-co` 로 「다른 회사 주소」)에서 실행한다. 모델은 쓰지 않는다. 사람 · 회사는 지어낸 것이다(정하윤 · 서도윤 · 가나정밀). 통합 시험은 Process GPT 회사 주소처럼(`PRO_TENANT_FROM_HEADER=1`) 돌고 실제 로그인 토큰을 쓴다.
 
 ```bash
-cd server && node --test test/shareLinks.test.js                                              # FSL-U-01~04
-cd server && node --test --test-concurrency=1 test/shareLinks.integration.test.js              # FSL-I-01~13 (개발 DB · sql/085 · 로컬 인증)
-cd e2e && ~/.claude/tools/lite/reclock.sh run fsl -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/file-share-external-link.spec.js   # F-FSL-00~09 (자체 스택 8941~ · 5341~)
+cd server && node --test test/shareLinks.test.js                                              # FSL-U-01~05
+cd server && node --test --test-concurrency=1 test/shareLinks.integration.test.js              # FSL-I-01~14 (개발 DB · sql/085 · 로컬 인증)
+cd e2e && ~/.claude/tools/lite/reclock.sh run fsl -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/file-share-external-link.spec.js   # F-FSL-00~10 (자체 스택 8941~ · 5341~)
 ```
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
@@ -5132,4 +5132,5 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run fsl -- env RT_WORKERS=1 npx playwr
 | 카드는 남고 저장소의 파일만 지워지면 열기 · 받아 둔 서명 주소 410(`file-gone`) · 화면 「이 파일은 더 이상 볼 수 없어요.」, 이미 로그인한 사람의 보기 화면에도 「이름 · 주소가 보여요」 안내 | spec-check 12-12 | FSL-I-13 · F-FSL-05 | 통합 · feature | ✅ |
 | 한도 1분 20개(21번째 429 · 이미 있는 링크는 아님) · 서버 두 대(끈 링크 곧바로 404 · 동시 열기 횟수 2) | 헌법(여러 대) | FSL-I-09 · 10 | 통합 | ✅ |
 | SVG 는 내려받기만(octet-stream · attachment · sandbox), 글은 text/plain | 보안 | FSL-I-11 | 통합 | ✅ |
+| 나이 확인(사용자 결정 12-11 (나)): 처음 안내를 마치지 않은 사람은 파일 전에 태어난 해(올해−14 부터, 처음 안내와 같은 규칙) — 확인 전 428 · 기록 없음, 「올해−13년 이후」는 「만 14세 이상만 볼 수 있어요」 · 아무것도 남지 않음, 확인하면 열리고 기록, 처음 안내를 마친 사람은 묻지 않음 | 사용자 결정 | F-FSL-04 · F-FSL-10 · FSL-I-14 · U-05 | feature · 통합 · 단위 | ✅ |
 | 실제 카톡 · 실제 휴대폰 공유 창 · 운영 게이트웨이(Google · 다른 회사 계정) · 실제 아이폰 카톡의 Safari 열기 | — | — | — | ✗ |
