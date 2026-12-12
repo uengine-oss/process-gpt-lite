@@ -9,6 +9,7 @@
 - 시험 사진: `e2e/results/f-psp-01~04-*`(태블릿 가로 · 휴대폰 밝은 · 밤 · PC · 영어) · 데모 장면 `e2e/results/project-start-pick-types-v3-demo-ko-frame-01~06.webp`
 - 시험(3판): 단위 PSP-U-01~07 7/7 · 통합 PSP-I-00~06 9/9 · Playwright F-PSP-01~04 4/4 + template-folders F-TF-01~07 7/7 · 이웃 서버 시험 167/167 · `vite build`
 - 제작 파일 삭제 · 2026-12-13 06:49 · 지운 곳 13곳(1판 데모 · 설명) · 크기 합 115MB
+- 제작 파일 삭제 · 2026-12-13 08:38 · 지운 곳 14곳(3판 데모 · 설명 업로드 폴더, explain narration · preview · out · diagrams · extra · scripts, /tmp 작업 폴더) · 크기 합 134MB
 
 ## 검수 요청
 
