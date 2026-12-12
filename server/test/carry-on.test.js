@@ -22,10 +22,10 @@ import { startNotebooks } from './fixtures/notebooks.mjs'
 process.env.PRO_BROWSER_PRIVATE_ALLOW ??= '127.0.0.1,localhost'
 
 // ---- the judge: scripted answers by what is asked (its option keys) ----
-const judged = { active: [], resume: [], room: [], choose: [], effect: [] }
+const judged = { active: [], resume: [], room: [], choose: [] }
 const judgeDelay = {} // kind → ms
 const judgeCalls = []
-const kindOf = (keys) => keys.includes('set_rule') ? 'room' : keys.includes('steer') && keys.includes('replace') ? 'active' : keys.includes('payment') && keys.includes('look') ? 'effect'
+const kindOf = (keys) => keys.includes('set_rule') ? 'room' : keys.includes('steer') && keys.includes('replace') ? 'active'
   : keys.includes('none') && keys.some((k) => /^(then|only|more)\d+$/.test(k)) ? 'resume' : keys.includes('ask') && keys.some((k) => /^o\d+$/.test(k)) ? 'choose'
     : keys.includes('login_needed') ? 'wall' : keys.includes('idle') ? 'busy' : 'other'
 const judgeServer = await new Promise((r) => {
@@ -42,8 +42,7 @@ const judgeServer = await new Promise((r) => {
       // (a scripted answer names the keys it is for: an answer for keys the question does not offer is not given — the question as it was)
       const i = (judged[kind] || []).findIndex((x) => !x.when || x.when(keys))
       const v = i >= 0 ? judged[kind].splice(i, 1)[0].p : null
-      // (what the card asks, read by the effect question — lib/browser.js approvalTypable: a removal unless a test says it pays)
-      const p = kind === 'wall' ? { ok: 1 } : kind === 'busy' ? { busy: 1 } : v || (kind === 'room' ? { other: 1 } : kind === 'resume' ? { none: 1 } : kind === 'choose' ? { ask: 1 } : kind === 'active' ? { other: 1 } : kind === 'effect' ? { irreversible: 0.9, look: 0.1 } : { new: 1 })
+      const p = kind === 'wall' ? { ok: 1 } : kind === 'busy' ? { busy: 1 } : v || (kind === 'room' ? { other: 1 } : kind === 'resume' ? { none: 1 } : kind === 'choose' ? { ask: 1 } : kind === 'active' ? { other: 1 } : { new: 1 })
       setTimeout(() => { call.doneAt = Date.now(); res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ probabilities: p, model: 'scripted' })) }, judgeDelay[kind] ?? judgeDelay.all ?? 0)
     })
   })
@@ -51,7 +50,10 @@ const judgeServer = await new Promise((r) => {
 })
 process.env.PRO_CONTEXT_ROUTER_URL = ''
 process.env.PRO_JUDGE_URL = `http://127.0.0.1:${judgeServer.address().port}/judge`
-process.env.PRO_JUDGE_LLM = '0'
+// (the judge server for every question it takes; the LLM — a front model of its own — only for a weight on every option: whether an approval
+// card deletes one of the person's own items, lib/browser.js approvalTypable — answered by the scripted model below)
+process.env.PRO_JUDGE_LLM = '1'
+process.env.PRO_LLM_FRONT_MODEL = 'front-scripted'
 const skillsDir = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'co-skills-'))
 process.env.PRO_BROWSER_SKILLS_DIR = skillsDir
 const { config } = await import('../config.js')
@@ -68,6 +70,7 @@ const answer = (message) => json({ choices: [{ message: { role: 'assistant', ...
 const call = (name, args) => answer({ content: null, tool_calls: [{ id: `c_${crypto.randomUUID().slice(0, 8)}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
 const goalOf = (body) => (/Goal: (.*)/.exec(String(body.messages?.[0]?.content || ''))?.[1] || '').trim()
 const agentCalls = []
+const ownCalls = [] // the own-removal question's LLM calls
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url)
   if (u.startsWith(config.deepagentsUrl)) { if (u.endsWith('/chat/stream')) agentCalls.push(JSON.parse(opts.body || '{}')); return json([]) }
@@ -76,6 +79,16 @@ globalThis.fetch = async (url, opts = {}) => {
     const sys = String(body.messages?.[0]?.content || '')
     if (/Break a web task/.test(sys)) return answer({ content: JSON.stringify({ title: String(body.messages[1].content).split('\n')[0].slice(0, 30), steps: ['하나', '둘'] }) })
     if (/^Name the website\(s\) the person's own words ask/.test(sys)) return answer({ content: JSON.stringify({ sites: [], skills: [] }) })
+    // (does the approval card delete one of the person's own items? — lib/browser.js approvalTypable)
+    if (sys.startsWith('You weigh one situation for an assistant.')) {
+      const user = String(body.messages?.[1]?.content || '')
+      const q = /Question: (.*)/.exec(user)?.[1] || ''
+      ownCalls.push({ q, user })
+      const keys = (user.split('\nOptions:\n')[1] || '').split('\n').map((l) => /^- ([a-z_0-9]+):/.exec(l)?.[1]).filter(Boolean)
+      // (the card that pays is no removal of the person's own items — read from what the card asks, as a front model would)
+      const p = user.includes('결제할까요') ? { own_item: 0.03, account: 0.05, others: 0.02, other: 0.9 } : { own_item: 0.92, account: 0.02, others: 0.02, other: 0.04 }
+      return answer({ content: JSON.stringify({ probabilities: Object.fromEntries(keys.map((k) => [k, Number(p[k]) || 0])) }) })
+    }
     const names = (body.tools || []).map((t) => t.function.name)
     if (names.includes('browser_task')) { routerCalls.push(body); return answer({ content: 'DELEGATE' }) }
     if (names.includes('finish')) {
@@ -274,8 +287,6 @@ test('CO-I-03 결제가 될 수 있는 작업의 승인 카드: 입력창의 말
   scripts[goal] = { i: 0, moves: [(b) => ['click', { i: lastPage(b).els.find((e) => e.text === 'more_vert').i }], ['approve', { summary: '노트북 플러스(월 9,900원)를 결제할까요?' }], (b) => ['finish', { summary: /approved/.test(lastTool(b)) ? '결제했어요.' : '결제하지 않았어요.' }]] }
   const [m] = await q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'agent','task',$2) returning id`, [tid, JSON.stringify({ title: '플러스 구독', goal, url, startUrl: url, state: 'needs_review', need: 'other', summary: '결제 전에 멈췄어요.', did: [{ text: '요금제 열기' }], notes: [] })])
   judged.resume.push({ p: { only0: 0.88, none: 0.1 } })
-  // (the effect question reads what its card asks as paying)
-  judged.effect.push({ p: { payment: 0.92, shop: 0.04, look: 0.04 } })
   await runTurn({ user, session, threadId: tid, text: '이어서 해' })
   const approval = await waitingCard(tid)
   assert.ok(approval)

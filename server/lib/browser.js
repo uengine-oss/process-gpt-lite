@@ -3960,9 +3960,10 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   const summary = question + tail
   const was = task.approved, target = task.target
   task.rememberNow = false
-  // (an answer in words in the chat may approve it — lib/browserQueue.js typedApproval — unless it may pay or change the account: the reading's
-  // class, its weight on paying and the intent question's money · account at EFFECT_ASK_LIMIT, or a purchase approved a moment ago)
-  const typable = !paid && read.via !== 'error' && !['payment', 'account'].includes(cls) && massOf(weightsOf(read), ['payment', 'shop']) < EFFECT_ASK_LIMIT
+  // (an answer in words in the chat may approve it — lib/browserQueue.js typedApproval — only when it deletes one of the person's own items:
+  // the card the server offers 「다음부터 묻지 않기」 on — never a payment, sending, publishing, a subscription ended, the account, another's item)
+  // (only a card that deletes one of the person's own items — the one the server offers 「다음부터 묻지 않기」 on: remember, by the same reading)
+  const typable = !!remember && !paid && read.via !== 'error' && massOf(weightsOf(read), ['payment', 'shop']) < EFFECT_ASK_LIMIT
     && !(checked && checked.via !== 'error' && massOf(weightsOf(checked), ['money', 'account']) >= EFFECT_ASK_LIMIT)
   const answer = approve ? await approve(summary, remember ? { remember } : undefined) : await act(s, task, 'approve', { summary, [FROM_GATE]: true, [TYPABLE]: typable, ...(remember ? { [REMEMBER]: remember } : {}) })
   task.target = target
@@ -3993,17 +3994,19 @@ const FROM_GATE = Symbol('effect gate')
 const REMEMBER = Symbol('remember')
 // (whether an answer in words in the chat may approve the gate's card — never in a model's arguments)
 const TYPABLE = Symbol('typable')
-// The model's own approve (a task the person started): may its card be answered in words in the chat? The effect reading (the judge — what
-// the action does) of what the card asks, on this page: not when it leans to paying or a shopping step (EFFECT_ASK_LIMIT), nor when no reading
-// comes (closed — a press, as before). → true | false
-export async function approvalTypable(task, summary, host, { ask = null } = {}) {
+// The model's own approve (a task the person started): may its card be answered in words in the chat? Only a card that deletes one of the
+// person's own items — the same question as the card's 「다음부터 묻지 않기」 (readOwnRemoval, on the front model): not a payment, sending,
+// publishing, a subscription ended, the account, another person's item; nor when there is no front model or no reading comes (closed — a
+// press, as before). → true | false
+export async function approvalTypable(task, summary, host, { ask = null, front = intentModel() } = {}) {
   const snap = task.lastSnap || {}
   const what = String(summary || '').replace(/\s+/g, ' ').trim().slice(0, 300)
-  if (!what) return false
+  if (!what || (!ask && (!front || !judgeLlm()))) return false
   task.judging = (task.judging || 0) + 1
   try {
-    const read = await readEffect({ kind: 'press', control: what, typed: '', around: what, site: host || '', title: snap.title || '', page: snap.text || '', said: [] }, ask ? { ask } : {})
-    return read.via !== 'error' && massOf(weightsOf(read), ['payment', 'shop']) < EFFECT_ASK_LIMIT
+    const read = await readOwnRemoval({ kind: 'press', control: what, typed: '', around: what, site: host || '', title: snap.title || '', page: snap.text || '', said: [] },
+      { ...(ask ? { ask } : {}), ...(front ? { model: front } : {}), ms: intentMs(front, gateModel()) })
+    return ownRemoval(read)
   } catch { return false } finally { task.judging -= 1 }
 }
 
@@ -4355,10 +4358,10 @@ async function doAct(s, task, name, a) {
       }
       const card = task.picked.wallet && (await candidates(task.userId, 'card', 'wallet')).find((r) => r.id === task.picked.wallet)
       task.answerMeta = null
-      // (may the person also answer it in words in the chat — 「그래」 · 「아니, 지우지 마」? Not when it may pay or change the account: a payment
-      // card picked, the effect gate's class and weights (its own card), or — the model's own approve — the same effect reading of what the card
-      // asks, closed when none comes. Those stay a press on the card, as since 2026-11-25 (a typed message could approve a payment). The model's
-      // reading, never words matched in code — change carry-on-not-stall)
+      // (may the person also answer it in words in the chat — 「그래」 · 「아니, 지우지 마」? Only a card that deletes one of the person's own items:
+      // the effect gate's own card when it offered 「다음부터 묻지 않기」, or — the model's own approve — the same own-removal reading of what the card
+      // asks (approvalTypable), closed when none comes; never with a payment card picked. Anything else stays a press on the card, as since
+      // 2026-11-25 (a typed message could approve a payment). The model's reading, never words matched in code — change carry-on-not-stall)
       const typable = !card && (a[FROM_GATE] ? a[TYPABLE] === true : await approvalTypable(task, a.summary, host))
       const answer = await waitForUser(s, task, {
         need: 'approve', site,

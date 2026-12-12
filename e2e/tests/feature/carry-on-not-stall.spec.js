@@ -41,7 +41,7 @@ const tool = (res, name, args) => reply(res, { content: null, tool_calls: [{ id:
 const lastPage = (b) => { const m = [...b.messages].reverse().find((x) => x.role === 'user' && typeof x.content === 'string' && x.content.startsWith('{')); return m ? JSON.parse(m.content.split('\n')[0]) : { els: [], text: '' } }
 const lastTool = (b) => String([...b.messages].reverse().find((m) => m.role === 'tool')?.content || '')
 const el = (b, text) => lastPage(b).els.find((e) => e.text === text)
-const kindOf = (keys) => keys.includes('set_rule') ? 'room' : keys.includes('steer') && keys.includes('replace') ? 'active' : keys.includes('payment') && keys.includes('look') ? 'effect'
+const kindOf = (keys) => keys.includes('set_rule') ? 'room' : keys.includes('steer') && keys.includes('replace') ? 'active'
   : keys.includes('none') && keys.some((k) => /^(then|only|more)\d+$/.test(k)) ? 'resume' : keys.includes('ask') && keys.some((k) => /^o\d+$/.test(k)) ? 'choose'
     : keys.includes('login_needed') ? 'wall' : keys.includes('idle') ? 'busy' : 'other'
 const fakes = http.createServer(async (req, res) => {
@@ -52,13 +52,20 @@ const fakes = http.createServer(async (req, res) => {
     calls.judge.push({ kind, keys, state: b.state })
     const v = verdicts.find((x) => x.kind === kind && String(b.state).includes(x.said) && (!x.when || x.when(keys)))
     if (v) verdicts.splice(verdicts.indexOf(v), 1)
-    const p = kind === 'wall' ? { ok: 1 } : kind === 'busy' ? { busy: 1 } : v?.p || (kind === 'room' ? { other: 1 } : kind === 'resume' ? { none: 1 } : kind === 'choose' ? { ask: 1 } : kind === 'active' ? { other: 1 } : kind === 'effect' ? { irreversible: 0.9, look: 0.1 } : { new: 1 })
+    const p = kind === 'wall' ? { ok: 1 } : kind === 'busy' ? { busy: 1 } : v?.p || (kind === 'room' ? { other: 1 } : kind === 'resume' ? { none: 1 } : kind === 'choose' ? { ask: 1 } : kind === 'active' ? { other: 1 } : { new: 1 })
     res.writeHead(200, { 'content-type': 'application/json' })
     return res.end(JSON.stringify({ probabilities: p, model: 'fake' }))
   }
   if (!req.url.includes('/chat/completions')) { res.writeHead(404); return res.end() }
   const sys = String(b.messages?.[0]?.content || '')
   if (b.logprobs) return reply(res, { content: 'B' })
+  // (does the approval card delete one of the person's own items? — the front model's weight on every option: a payment card is not)
+  if (sys.startsWith('You weigh one situation for an assistant.')) {
+    const user = String(b.messages?.[1]?.content || '')
+    const keys = (user.split('\nOptions:\n')[1] || '').split('\n').map((l) => /^- ([a-z_0-9]+):/.exec(l)?.[1]).filter(Boolean)
+    const p = user.includes('결제할까요') ? { other: 0.9, account: 0.05, others: 0.02, own_item: 0.03 } : { own_item: 0.92, account: 0.02, others: 0.02, other: 0.04 }
+    return reply(res, { content: JSON.stringify({ probabilities: Object.fromEntries(keys.map((k) => [k, Number(p[k]) || 0])) }) })
+  }
   if (/Break a web task/.test(sys)) return reply(res, { content: JSON.stringify({ title: T, steps: ['노트북 정리', '새 노트북 만들기', '슬라이드 · 팟캐스트'] }) })
   const names = (b.tools || []).map((t) => t.function.name)
   if (names.includes('browser_task')) { calls.router++; return reply(res, { content: 'DELEGATE' }) }
@@ -131,7 +138,7 @@ test.beforeAll(async () => {
   const { startNotebooks } = await import(pathToFileURL(path.join(SERVER, 'test/fixtures/notebooks.mjs')).href)
   site = await startNotebooks(freePort(8996, 20))
   S = await startStack({ tenant: 'carryon-ui', apiFrom: 8975, webFrom: 5375, env: {
-    PRO_JUDGE_URL: `http://127.0.0.1:${FAKE_PORT}/judge`, PRO_JUDGE_LLM: '0', PRO_LLM_BASE_URL: `http://127.0.0.1:${FAKE_PORT}/v1`, PRO_LLM_API_KEY: 'test',
+    PRO_JUDGE_URL: `http://127.0.0.1:${FAKE_PORT}/judge`, PRO_JUDGE_LLM: '1', PRO_LLM_FRONT_MODEL: 'front-scripted', PRO_LLM_BASE_URL: `http://127.0.0.1:${FAKE_PORT}/v1`, PRO_LLM_API_KEY: 'test',
     PRO_CONTEXT_ROUTER_URL: '', PRO_DEEPAGENTS_URL: NOWHERE, PRO_COMPLETION_URL: NOWHERE, PRO_MCP_HUB_URL: NOWHERE, PRO_MEMENTO_URL: NOWHERE, PRO_OFFICE_MCP_URL: NOWHERE,
     PRO_BROWSER_PRIVATE_ALLOW: '127.0.0.1,localhost', PRO_BROWSER_PARALLEL: '1',
     PRO_ONTOLOGY_BOLT_URL: 'bolt://127.0.0.1:9', PRO_BROWSER_PROFILES: fs.mkdtempSync(path.join(os.tmpdir(), 'co-profiles-')), PRO_BROWSER_SKILLS_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'co-skills-')) } })
@@ -231,8 +238,6 @@ test('F-CO-03 결제가 될 수 있는 작업의 승인 카드에 「그래」 �
   await p.goto(`/projects/${tid}`)
   await expect(box(p)).toBeVisible({ timeout: 20000 })
   verdicts.push({ kind: 'resume', said: '이어서 해', p: { only0: 0.88, none: 0.1 } })
-  // (the effect question reads what its card asks as paying — so the card takes a press only)
-  verdicts.push({ kind: 'effect', said: '결제할까요', p: { payment: 0.92, shop: 0.04, look: 0.04 } })
   await say(p, '이어서 해')
   await expect.poll(async () => (await approvalCard(tid))?.content.state, { timeout: 40000 }).toBe('pending')
   const asked = await approvalCard(tid)
