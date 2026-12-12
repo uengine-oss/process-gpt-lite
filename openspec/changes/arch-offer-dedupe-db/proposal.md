@@ -51,3 +51,11 @@
 
 ## 확인할 것 · 위임 판단
 - 위임 판단: 동작은 그대로(한 서버일 때와 같은 결과) — 자리만 공유 저장소로 옮긴다.
+
+## Capabilities(구현 뒤 역으로)
+- Modified: `chat-to-project` — ADDED 「파일 묶음 · 메일 · 대화마다 열린 카드는 서버가 여러 대여도 하나다」, MODIFIED 「고른 파일로 시작하는 카드는 파일을 사본으로 담는다」(「한 서버 안에서는」 문장).
+
+## Impact
+- 코드: `server/lib/chatProject.js`(Map 셋 없앰) · `server/lib/store.js`(`addMessage` 의 `once`) · `server/lib/answerShare.js`(`addInto` 옵션).
+- 운영 SQL: `server/sql/087_offer_once.sql` + 확인 질의(deploy.json) — `pro_messages` 부분 고유 색인 셋, 겹친 열린 카드 정리.
+- 화면 · API 응답 모양은 그대로.
