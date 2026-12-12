@@ -3,7 +3,7 @@
 - 상태: 채택 · 2026-12-12 (결함 수정, 요청자 PO — 곧바로 구현, 스펙 · 설계는 구현 뒤에 씀)
 - 결정 기록: 사용자 결정 없음(PO 요청의 결함 수정 — 아래 「위임 판단」은 구현자가 정함)
 - 고치는 change: `lite/litellm-models-tool-server`(같은 문제 다시 — 녹음 받아쓰기 실패)
-- 스펙: `chat-file-read` 「그림으로 된 PDF 는 쪽을 그림으로 읽어 쪽마다 글로 돌려준다」(추가) · 「이 대화방에 올라온 파일은 다시 첨부하지 않아도 에이전트가 읽는다」(수정), `speech-to-text` 「받아쓰기 서비스가 서버의 키를 받지 않으면 다시 부르지 말라고 알린다」(추가), `agent-page-view`(새 capability) 「에이전트는 작업 공간의 PDF 쪽과 그림 파일을 그림으로 직접 본다」
+- 스펙: `chat-file-read` 「그림으로 된 PDF 는 쪽을 그림으로 읽어 쪽마다 글로 돌려준다」(추가) · 「이 대화방에 올라온 파일은 다시 첨부하지 않아도 에이전트가 읽는다」(수정), `folder-find-open` 「문서 본문을 읽는다」(수정 — 색인 본문은 비고 에이전트 읽기는 쪽 글), `speech-to-text` 「받아쓰기 서비스가 서버의 키를 받지 않으면 다시 부르지 말라고 알린다」(추가), `agent-page-view`(새 capability) 「에이전트는 작업 공간의 PDF 쪽과 그림 파일을 그림으로 직접 본다」
 - 비교 보고서: `research/compare.md`(Claude Code 와 deepagents 하네스, 같은 자료)
 - PR: uengine-oss/process-gpt-lite#279 · uengine-oss/process-gpt-deepagents#21(record.md 에 둘을 묶어 적음)
 

@@ -30,6 +30,7 @@
 - Lite 통합(가짜 LiteLLM · 실제 poppler · 실제 /mcp/models): `agentOcrTranscribe.integration.test.js` AOT-I-01~04 4/4. 첫 실행은 개발 DB 가 복구 모드라 AOT-I-04 가 건너뛰어졌고, DB 가 돌아온 뒤 다시 돌려 4/4.
 - 화면: `e2e/tests/feature/agent-ocr-transcribe.spec.js` F-AOT-01 · 02 — 자체 스택 8894 · 5294(가짜 모델 59994 · 가짜 에이전트 59995 · 가짜 받아쓰기 59996). F-AOT-01 은 두 번 통과(4.3분 · 2.1분). F-AOT-02 는 두 번 개발 DB 의 복구 모드(「the database system is in recovery mode」 — 맥의 Docker VM 메모리 부족, 이 변경과 무관)로 첨부 올리기 · 조회가 끊겨 실패했고, DB 가 돌아온 뒤 따로 돌려 통과(25초).
 - 사진 `openspec/specs/chat-file-read/e2e/results/`: `f-aot-01-pages-and-key-light.png`(PC 1280 밝은 테마) · `f-aot-02-pages-and-key-phone-dark.png`(휴대폰 390 밤 테마) — 직접 열어 봄(쪽 글 · 키 거절 줄이 화면 안, 넘침 · 가림 없음).
+- 이웃 회귀(단위): `modelsMcp` · `transcribeSelfTest` · `folderEditRead` · `agentTools` 40/40.
 - deepagents: `tests/test_page_view.py` 24/24. 전체 913개 중 실패 15개(`test_input_data_offload` · `test_process_generation_validation` · `test_skill_upload_api` · `test_skills_router_repo_api`)는 origin/master 에서도 같은 15개가 실패한다(이 변경과 무관 — 환경 · DB 의존).
 - 비교 탐침: `research/probe-before.txt`(운영 판) · `probe-after-*.txt`(고친 판).
 - 실제 모델 평가(돌리지 않음, 명령만):
@@ -44,3 +45,4 @@
 - 구현 설명: https://youtu.be/MLf4o-rk73w (일부 공개, 3:06) — 문제(운영 캡처를 슬라이드로) · Claude Code 와 비교 · 받아쓰기 401 의 원인 · 구성도(두 저장소) · 흐름 · 정한 것과 독립 검토에서 고친 것 · 실제 화면(F-AOT-01 · 02) · 시험과 시험하지 않은 것.
 - 데모 장면 사진: `openspec/specs/chat-file-read/e2e/results/agent-ocr-transcribe-demo-ko-frame-01~04.webp`(첨부 · 쪽 글 · 키 거절 · 어떻게 했나요)
 - 제작 파일 삭제 · 2026-12-12 20:40 · 11곳 · 81 MB (pgpt-pro/demo/product/agent-ocr-transcribe-demo-ko · agent-ocr-transcribe-explain-ko, demo/explain 의 narration · preview · diagrams · extra · out · scripts 의 agent-ocr-transcribe-ko, scratch 의 나레이션 초안 · 장면 사진)
+- 검증 · 2026-12-12 20:41 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
