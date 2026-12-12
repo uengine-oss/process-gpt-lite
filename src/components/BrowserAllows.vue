@@ -27,7 +27,7 @@ onMounted(load)
     <div v-for="h in data.hosts" :key="h.host" class="li" data-test="browser-allow-row" :data-host="h.host">
       <div class="main">
         <b data-no-i18n>{{ h.host }}</b>
-        <small v-for="(l, i) in h.lines.slice(0, 2)" :key="i" class="line"><span data-no-i18n>{{ l.line }}</span> · {{ dayText(l.at) }}</small>
+        <small v-for="(l, i) in h.lines.slice(0, 2)" :key="i" class="line"><span data-no-i18n>{{ l.line }}</span> · {{ dayText(l.at) }}<template v-if="l.via === 'chat'"> · 채팅으로 승인</template></small>
       </div>
       <button class="pill-btn sm" :disabled="busy === h.host" data-test="browser-allow-revoke" @click="revoke(h.host)">거두기</button>
     </div>
