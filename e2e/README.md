@@ -5198,6 +5198,7 @@ cd server && node --test test/pdfPages.test.js                                  
 cd server && NODE_PATH=<…> node --test test/chatFileRead.test.js                                       # CR-U-01~10 (CR-U-09 · 10 이 이 절)
 cd server && NODE_PATH=<…> node --test test/speechFile.test.js                                         # TA-U-01~21 (TA-U-21 이 이 절)
 cd server && NODE_PATH=<…> node --test --test-concurrency=1 test/agentOcrTranscribe.integration.test.js  # AOT-I-01~11 (poppler · 로컬 저장소 · 개발 DB 에 sql/086, 가짜 LiteLLM, 작업 파드 프로세스 하나 띄움)
+cd server && node --test test/pdfPageJobs.gateway.test.js                                           # PJ-G-01 (게이트웨이 모드 · 회사 둘에 속한 사람 — 개발 DB)
 cd e2e && ~/.claude/tools/lite/reclock.sh run aot -- env NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tests/feature/agent-ocr-transcribe.spec.js   # F-AOT-01 · 02 (자체 스택 8894 · 5294, 가짜 모델 59994 · 에이전트 59995 · 받아쓰기 59996)
 cd <process-gpt-deepagents> && .venv/bin/python -m pytest tests/test_page_view.py                     # deepagents 24개(가짜 모델로 한 턴 포함)
 # 실제 모델 평가(손으로 — 키 필요): cd server && AOT_EVAL_ENV=<.env> node eval/pdfPages/measure.mjs --n 3
@@ -5215,6 +5216,7 @@ cd <process-gpt-deepagents> && .venv/bin/python -m pytest tests/test_page_view.p
 | 같은 읽기는 한 일거리 · 남은 결과(모델을 다시 부르지 않음), 작업 파드가 없으면 `pending`(다시 부르면) → 돌아오면 그 결과 | 설계 | AOT-I-05 · 06 · CR-U-09 · 10 | 통합 · 단위 | ✅ |
 | 줄과 상한: 한 사람 2개 · 줄 전체는 넣을 때 바로 `busy`(429 · 30초), 회사 상한은 집을 때(줄에서 기다림), 파드 하나는 지킴이(`lib/slots.js`) | 헌법(여러 사용자) | AOT-I-07 · 08 · PP-U-07 | 통합 · 단위 | ✅ |
 | 사라진 작업 파드: 임대가 끝난 일은 한 번 더, 두 번이면 `lease` 실패 · 사본 지움 | 헌법(여러 대) | AOT-I-08 | 통합 | ✅ |
+| 작업 파드는 일거리의 회사 문맥에서 읽는다(여러 회사에 속한 사람도 — 게이트웨이 모드) | 헌법(여러 회사) · spec-check | PJ-G-01 | 통합 | ✅ |
 | 아무도 집지 않은 일거리(30분)는 넣는 쪽의 정리가 `no-worker`로 끝냄 — 작업 파드가 없어도 줄이 영원히 차지 않음, 한 쪽도 못 읽은 읽기는 `unread` 실패(다시 쓰지 않음) | spec-check 12-12 | AOT-I-10 · 11 | 통합 | ✅ |
 | 운영 작업 파드(KEDA ScaledObject · Deployment) | 운영 설정 | `k8s/process-gpt-lite-pdf-worker.yaml`(초안 PR) | deploy | ✗(운영 반영 뒤) |
 | 받아쓰기: 두 모델 모두 401 · 403 → `key_refused` · `retry: false` · 「다시 불러도 같아요 — 관리자가 …」, 모델마다 한 번씩, 주소 · 키 없음 / 한쪽만 401 이면 `failed` 그대로 | 운영 기록 | TA-U-21 · AOT-I-04 | 단위 · 통합 | ✅ |
