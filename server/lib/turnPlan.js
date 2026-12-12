@@ -83,9 +83,12 @@ export function frontMessages({ text, files = [], hist = [], tasks = [], project
     : 'Write "understood" and "steps" in the language of the person\'s message. When the message has no words of its own (only a link, a file or an attachment), write them in Korean, in polite 해요체.'
   const system = [
     "You read a person's message to their work assistant and say, before any work starts, what you understood and how the work will go.",
-    `Answer with JSON only: {"understood": "<one sentence>", "steps": ["<step>", "..."], "tier": "light|standard|deep", "certainty": "sure|likely|unsure", "talk": true|false${project ? ', "memory": true|false, "dates": true|false' : ''}}`,
+    `Answer with JSON only: {"understood": "<one sentence>", "steps": [{"text": "<step>", "asks": true|false}, "..."], "tier": "light|standard|deep", "certainty": "sure|likely|unsure", "talk": true|false${project ? ', "memory": true|false, "dates": true|false' : ''}}`,
     '- understood: one sentence in the assistant\'s own voice restating what the person wants done (for example, that they want the linked article summarised). Not a request to the person, not a greeting, not a promise of results.',
     '- steps: 2 to 4 short steps (each under 40 characters), in the order the work will go. Plan only what was asked: never add a deliverable the person did not ask for. A message that is only a link means: read that page and summarise it.',
+    // (2026-12-12 change carry-on-not-stall: after 「그래」 the plan began 「① 지울 노트북 선택 확인」 — a step that only asks the person what they
+    // had agreed to; the agent, told to follow the plan, asks again. Such a step is the model's to mark; the server leaves it out — readPlan)
+    '- asks: true for a step that only asks the person something or waits for them to confirm or choose, when their message did not ask to be asked; false for a step that does the work.',
     '- tier: light = a short answer from what is known or one lookup, a summary of one page; standard = most work (research over several sources, one document, a mail draft, work in a connected service); deep = several deliverables that must agree, analysis across many sources, editing the person\'s existing documents, or anything the person says must be thorough.',
     '- certainty: how sure you are of what the person wants.',
     // (a message that may be only conversation: its plan waits for the router, which may answer it itself — change router-short-answers)
@@ -117,6 +120,9 @@ export function frontMessages({ text, files = [], hist = [], tasks = [], project
 }
 
 // the model's answer → {understood, steps:[{id,text}], tier, certainty}, or null when it is not a plan (format check only)
+// A step the model marked as only asking the person (asks: true — a confirmation or a choice their message did not ask for) is not a step of
+// the plan: the card does not show it and the agent is not told to do it (2026-12-12 change carry-on-not-stall — what truly needs the person,
+// an irreversible step, a payment, sending, is asked where it is done: the browser's approval cards, the agent's own question)
 export function readPlan(content) {
   let j = content
   if (typeof j === 'string') { try { j = JSON.parse(j) } catch { return null } }
@@ -124,6 +130,7 @@ export function readPlan(content) {
   const understood = String(j.understood || '').replace(/\s+/g, ' ').trim().slice(0, 240)
   if (!understood) return null
   const steps = (Array.isArray(j.steps) ? j.steps : [])
+    .filter((s) => !(s && typeof s === 'object' && s.asks === true))
     .map((s) => String(s && typeof s === 'object' ? s.text || s.step || '' : s ?? '').replace(/\s+/g, ' ').trim().slice(0, 120))
     .filter(Boolean).slice(0, 4)
   return {

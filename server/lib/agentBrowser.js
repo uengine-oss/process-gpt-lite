@@ -1233,17 +1233,33 @@ export function handbackMessage(rec) {
 }
 
 // Once, when the person has written nothing in that thread since the turn's own message was sent (not even during the turn), the turn was not
-// stopped, and nothing else runs there.
+// stopped, and nothing else runs there. Words the person sent to this very task while it ran — an answer to its card typed in the chat, an
+// approval in words, steering (content.toTask, lib/agent.js markToTask) — are not 「wrote since」: they were the task's, and the agent still
+// goes on with the rest of its plan (2026-12-12 change carry-on-not-stall: answering the task in the chat left the agent's plan stopped).
+// A turn under way there: once it is over, the same checks once more (busyMs at most) — never dropped for good because something ran then.
 // deps (tests): runTurn — lib/agent.js; sessionOf — a fresh session of the person's (lib/supa.js sessionOfUser); jwt — the call's token
-export async function handback(rec, { runTurn = null, sessionOf = null, asUser = null, jwt = '' } = {}) {
+export const HANDBACK_BUSY_MS = Number(process.env.PRO_HANDBACK_BUSY_MS) || 15 * 60_000
+export async function handback(rec, deps = {}) {
+  const { runTurn = null, sessionOf = null, asUser = null, jwt = '', again = false, busyMs = HANDBACK_BUSY_MS } = deps
   if (rec.handedBack || rec.delivered || rec.stopped || !rec.turn || rec.turn.stopped || rec.turn.reason || !rec.attended) return { started: false, why: 'not this one' }
   rec.handedBack = true
-  // (after the turn's own message — by the database's clock; without it, after the task started)
+  // (after the turn's own message — by the database's clock; without it, after the task started; not the words that went to this task)
   const [n] = rec.msgId
-    ? await q(`select count(*)::int as said from pro_messages where thread_id=$1 and role='user' and id<>$2 and created_at > (select created_at from pro_messages where id=$2)`, [rec.threadId, rec.msgId])
-    : await q(`select count(*)::int as said from pro_messages where thread_id=$1 and role='user' and created_at > $2`, [rec.threadId, new Date(rec.startedAt || Date.now())])
+    ? await q(`select count(*)::int as said from pro_messages where thread_id=$1 and role='user' and id<>$2 and created_at > (select created_at from pro_messages where id=$2) and coalesce(content->>'toTask', '') <> $3`, [rec.threadId, rec.msgId, String(rec.id)])
+    : await q(`select count(*)::int as said from pro_messages where thread_id=$1 and role='user' and created_at > $2 and coalesce(content->>'toTask', '') <> $3`, [rec.threadId, new Date(rec.startedAt || Date.now()), String(rec.id)])
   if ((n?.said || 0) > 0) { console.log(`[agent-browser] no handback for ${rec.id}: the person wrote since`); return { started: false, why: 'wrote' } }
-  if (turns.unsettled({ userId: rec.userId, threadId: rec.threadId }).length) { console.log(`[agent-browser] no handback for ${rec.id}: a turn is under way there`); return { started: false, why: 'busy' } }
+  const busy = turns.unsettled({ userId: rec.userId, threadId: rec.threadId })
+  if (busy.length) {
+    if (again) { console.log(`[agent-browser] no handback for ${rec.id}: a turn is under way there again`); return { started: false, why: 'busy' } }
+    // (once those turns are over — or busyMs at most: the same checks once more; a message of the person's among them is 「wrote since」)
+    rec.handedBack = false
+    const over = Promise.all(busy.map((t) => t.done))
+    const timer = new Promise((r) => { const h = setTimeout(r, busyMs); h.unref?.() })
+    const later = Promise.race([over, timer]).then(() => new Promise((r) => setTimeout(r, 300))).then(() => handback(rec, { ...deps, again: true }))
+      .catch((e) => { console.warn('[agent-browser] handback later', e.message); return { started: false, why: 'error' } })
+    console.log(`[agent-browser] handback for ${rec.id} waits: a turn is under way there`)
+    return { started: false, why: 'busy', later }
+  }
   const A = runTurn ? { runTurn } : await import('./agent.js')
   const S = sessionOf || (await import('./supa.js')).sessionOfUser
   const as = asUser || (await import('./lang.js')).asUser

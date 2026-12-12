@@ -1,0 +1,10 @@
+# 고치기 전 코드 — CO-P-01(판정 하나 1.2초) 앞단 단계
+[browser-queue] resume more 'NotebookLM 슬라이드·팟캐스트 만들기' {"more0":0.86,"none":0.1} via server 25 ms thread=ca8c4007
+[browser-queue] other {"other":1} via server 1205 ms thread=ca8c4007
+[room] other {"other":1} via server 1206 ms thread=ca8c4007
+[skill-refine] none '-' 0.00 via server 1206 ms thread=ca8c4007
+[observe] 답: 에이전트가 아무 내용 없이 답을 끝냈어요. 같은 요청을 다시 보내 주세요.
+[observe] 앞단 단계: [{"ms":34,"stage":"reading","text":"요청을 읽는 중"},{"ms":4136,"stage":"routing","text":"어떻게 할지 정하는 중"},{"ms":4483,"stage":"preparing","text":"에이전트가 준비하는 중"},{"ms":6252,"stage":"done","text":"끝났어요"},{"ms":6252,"stage":"end","text":"done"}]
+[observe] 턴 시간 ms: 6252
+[observe] 「요청을 읽는 중」 ms: 4136
+✔ CO-P-01 측정: 기다리는 작업이 있는 프로젝트 방에서 답이 아닌 말 — 앞단 단계와 시간(판정마다 1.2 초) (7468.967875ms)
