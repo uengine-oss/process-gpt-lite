@@ -5310,3 +5310,21 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run msm -- env NODE_PATH=<word-extract
 | 실제 안드로이드 · iOS 기기의 길게 누르기, 실제 모델이 쓴 카드 글 · 실제 모델이 첫 말의 의도를 읽는 정확도 · 첫 턴에 에이전트가 「고른 맥락」을 읽는지, 여러 서버에서 동시에 같은 묶음 | — | — | — | ✗ |
 
 사례 JSON `server/test/multi-select-messages-cases.json` — 메시지 꼴마다 고를 수 있는지(화면 `isWords` 와 서버 `isWordsRow` 가 같은 답)와 동작, 섞은 묶음의 띠를 단위 MSM-U-01 과 F-MSM-05 가 그대로 돈다. 모델 판단은 하나 더했다 — 그 방의 첫 말이 프로젝트의 의도를 드러내는지 읽고 이름 짓기(스킬 `chat-to-project` 의 `title-from-words`). 시험은 모델 대역으로 흐름만 보고, 실제 모델의 정확도는 재지 않았다(카드 글은 기존 chat-to-project 초안이 고른 글을 읽음).
+
+### 185. 서버가 읽는 설정은 모두 설명서에 — 코드의 `PRO_*` ⊆ `server/.env.example`(시험 전용 주소 17개는 까닭과 함께 허용 목록), 설명서 표 ⊆ Compose, Compose 키 ⊆ `install/.env.example` (스펙 `install-settings` 추가 1, 변경 `arch-env-docs`)
+
+근거: 2026-12-13 대시보드(PO) — 아키텍처 점검 V-44 · 규칙 U3 「설정 값과 설계 기록은 문서에」 채택. `PRO_ARTIFACTS_ZIP_*` · `PRO_FILE_SEND_*` · `PRO_HANDBACK_BUSY_MS` 가 설치 설정에 없었다. 조사하니 코드가 읽는 353개 중 208개가 `server/.env.example` 에 없었고, 설명서 표의 19개는 Compose 가 넘기지 않았다. 코드 동작은 바꾸지 않았다(문서 · 설치 설정만).
+
+```bash
+cd server && node --test test/envExample.test.js    # 네 단언 · DB · 네트워크 없음(0.4초)
+cd install && LITE_INSTALL_DIR=/tmp LITE_DATA_DIR=/tmp docker compose --env-file .env.example --profile lite config | grep PRO_ARTIFACTS_ZIP_MAX_MB
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 서버 코드(`server/*.js` · `lib` · `routes` · `mcp`)가 읽는 `PRO_*` 는 모두 `server/.env.example` 에 `PRO_X=` 줄(주석이어도)로 — 빠지면 이름과 처음 읽는 파일을 알리며 실패 | V-44 · 스펙 | envExample 1 · `e2e/results/envExample-missing.txt` | 단위 | ✅ |
+| 시험 전용 주소 17개(Google API 9 · Gmail · 프로필 사진 호스트 · 배경 사진 3 · 링크 카드 로컬 · 푸시 주소 · GitHub 대역)는 허용 목록에 까닭과 함께 — 코드가 더는 읽지 않거나 `.env.example` 에 생기면 실패 | 위임 판단(비밀값 · 요청이 바뀌는 주소는 싣지 않음) | envExample 2 | 단위 | ✅ |
+| `.env.example` · Compose 의 `PRO_*` 는 코드가 읽는 이름(오타 · 낡은 이름 없음) | 스펙 | envExample 3 | 단위 | ✅ |
+| 설명서 표의 `PRO_*` 는 Compose 로 넘어가고, 표의 `.env` 키가 Compose 의 키와 같고, Compose 키는 `install/.env.example` 에 | 스펙 | envExample 4 | 단위 | ✅ |
+| `.env` 에 `ARTIFACTS_ZIP_MAX_MB=512` · `HANDBACK_BUSY_MS=600000` → 서버 컨테이너 환경이 그 값, 넣지 않으면 코드 기본값(1024 · 900000) | 스펙 | `e2e/results/compose-config.txt` | `docker compose config` | ✅ |
+| 실제 Compose 설치에서 서버를 다시 띄워 바뀐 한도가 화면에 나타나는지, Kubernetes Deployment 의 환경 변수 목록 | — | — | — | ✗ |
