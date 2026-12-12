@@ -122,8 +122,15 @@ export async function inUse(user, { max = 10 } = {}) {
             order by v.updated_at desc limit $4`, [T(), String(user.id), LIVE, Math.max(0, Number(max) || 0)])
 }
 // what the turn is told: per fork, follow it instead of the installed skill, and how to read it → {text, forks: [{id, slug, skill}]}
+// (only the forks of skills the person may still run — a 「구성원」 skill's member who left it, or went down to viewer, or whose skill went
+// back to 「비공개」, is not told to follow their fork: openspec/changes/knowledge-types 결정 14)
 export async function turnNote(user) {
-  const forks = await inUse(user, { max: (await rules()).maxForksInTurn })
+  const SK = await import('./skills.js')
+  const forks = []
+  for (const f of await inUse(user, { max: (await rules()).maxForksInTurn })) {
+    const folder = await S.folderById(f.folder_id).catch(() => null)
+    if (folder && await SK.runAccess(folder, user).catch(() => null)) forks.push(f)
+  }
   if (!forks.length) return { text: '', forks: [] }
   const lines = forks.map((f) => L(
     `- 스킬 '${f.skill}': 설치된 판 대신 이 사람의 내 fork 를 따르세요. folder_read 도구로 읽으세요 — folder "${f.slug}", line "${LINE}", path "SKILL.md"(같은 fork 의 다른 파일도 같은 방법으로).`,
@@ -132,13 +139,17 @@ export async function turnNote(user) {
     text: `\n\n${L('[내 fork] 이 사람은 아래 스킬의 고친 판(내 fork)을 쓰는 중이에요. 그 스킬을 쓸 때만 따르세요:', "[My fork] This person uses an edited version (their fork) of the skills below. Follow it only when you use that skill:")}\n${lines.join('\n')}` }
 }
 // folder_read({folder, path, line: 'my-fork'}) — the skill folder by its slug (not the member list: a shared skill is run by everyone in the
-// company with the run role, not its members), the caller's role (runner and up), the caller's own fork, its branch → {folder, v, p, buf} | {error}
+// company with the run role, not its members), whether the caller may run the skill now (skills.js runAccess — its author, the company when
+// shared, a 「구성원」 skill's members with the run role), the caller's own fork, its branch → {folder, v, p, buf} | {error}
 export async function readForkFile(user, key, rel) {
   const none = { error: L(`'${key}' 스킬을 찾지 못했어요.`, `I couldn't find the skill folder '${key}'.`) }
   const folder = await S.folderBySlug(String(key || '').trim()).catch(() => null)
   if (!folder || folder.kind !== 'skill') return none
-  const role = await S.roleOf(folder, user).catch(() => null)
-  if (!role || S.RANK[role] < S.RANK.runner) return none
+  const may = await (await import('./skills.js')).runAccess(folder, user).catch(() => null)
+  if (!may) {
+    // (a fork of one who may not run the skill any more — left its item, down to viewer, its audience back to 「비공개」: said so, never read)
+    return (await forkOf(folder, user.id)) ? { error: L('이 스킬은 지금 쓸 수 없어요.', "This skill can't be used right now."), unusable: true } : none
+  }
   const v = await forkOf(folder, user.id)
   if (!v) return { error: L('이 스킬에 내 fork 가 없어요 — 메인(설치된 판)을 쓰세요.', 'There is no fork of this skill — use the main (installed) one.'), noFork: true }
   const p = S.safeRel(rel)

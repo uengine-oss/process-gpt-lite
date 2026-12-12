@@ -141,11 +141,11 @@ test('LA-L-03 prepare: 읽을 수 있는 템플릿 폴더만 · 읽기만 하는
   // templates are
   assert.match(p.prompt, /\[체크포인트\(완료 기준\)\][^\n]*\n- 품목마다 단가\n- 고객사 이름과 담당자가 적혀 있다\n- 합계가 품목 금액의 합과 같다/)
   assert.doesNotMatch(p.prompt, /\[완료 기준\]|\[점검 항목\]/, '두 칸이 아니라 하나')
-  assert.match(p.prompt, /\[템플릿 폴더\][^\n]*「견적 템플릿」\(\.pgl-templates\/견적 템플릿\/\)/)
+  assert.match(p.prompt, /\[업무 키트\][^\n]*「견적 템플릿」\(\.pgl-templates\/견적 템플릿\/\)/)
   // an older desktop (no caps.templates): the folders go along, the prompt does not name a place it will not have
   const old = await ST.prepare(job, { id: job.device_id, caps: {} })
   assert.equal(old.templates.length, 1)
-  assert.doesNotMatch(old.prompt, /템플릿 폴더/)
+  assert.doesNotMatch(old.prompt, /\[업무 키트\]/)
   // the work folder made for the case (its owner's — 김도현, who reads them all) has the case's template folders as read-only reference slots
   // (the work folder holds every lane's; a desktop run gets its own lane's and the process's — above)
   const W = await (await import('../lib/mailWork.js')).workFolderOf(inst)
@@ -166,7 +166,7 @@ test('LA-L-04 작업 토큰으로 템플릿 폴더 읽기: 받은 폴더만 · �
   await q(`update pro_local_jobs set device_id=$2, sent_templates=$3, folder_id=$4 where id=$1`, [job.id, device.id, JSON.stringify(test.sentTemplates.map((t) => ({ folderId: t.folderId, label: t.label }))), crypto.randomUUID()])
   const claims = (folder) => ({ tenant: TENANT, folder, device: device.id, job: job.id, scope: 'device', push: '' })
   assert.equal(await D.gitAccess(claims(F.quote.id)), null, '받은 템플릿 폴더는 읽는다')
-  assert.equal(await D.gitAccess(claims(F.quote.id), { push: true }), 'a template folder is read only')
+  assert.equal(await D.gitAccess(claims(F.quote.id), { push: true }), 'a work kit is read only')
   assert.equal(await D.gitAccess(claims(F.rules.id)), 'this job does not use that folder', '받지 않은 폴더')
   // 정하윤 no longer a member of 견적 템플릿: refused on the next read
   await q(`delete from pro_folder_members where folder_id=$1 and principal_id=$2`, [F.quote.id, sales.id])

@@ -459,6 +459,8 @@ services:
       PRO_FOLDERS_IMPORT_KEEP_FREE_PCT: ${FOLDERS_IMPORT_KEEP_FREE_PCT:-0}
       PRO_FOLDERS_IMPORT_PARALLEL: ${FOLDERS_IMPORT_PARALLEL:-2}
       PRO_FOLDERS_IMPORT: ${FOLDERS_IMPORT:-1}
+      # a new knowledge's type (지식 · 스킬 · 업무 키트) being settled from its first content: taken over by another server past this (ms)
+      PRO_TYPE_STALE_MS: ${TYPE_STALE_MS:-600000}
       # a skill being registered: how long the fast model may take to say which other skills it calls (README 「스킬이 든 폴더」)
       PRO_SKILL_DEPS_TIMEOUT_MS: ${SKILL_DEPS_TIMEOUT_MS:-20000}
       PRO_MCP_HUB_URL: http://mcp-hub:8500

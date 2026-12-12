@@ -108,10 +108,14 @@ export async function createFolder(user, { name, description = '', github = '' }
   await caller(user, ctx, d)
   const me = await d.author(user)
   if (String(github || '').trim()) {
-    const f = await d.github(me, { url: String(github), name: String(name || '').trim(), description: String(description || '').trim() })
+    // (no choice to make in a chat: 「내용을 보고 정하기」 — the first content decides whether it is a knowledge, a skill or a work kit, and the
+    // folder's screen and notice say what it became: openspec/changes/knowledge-types)
+    const f = await d.github(me, { url: String(github), name: String(name || '').trim(), description: String(description || '').trim(), type: 'auto' })
     const o = f.settings?.origin || {}
     console.log(`[chat-folders] github user=${String(user.id).slice(0, 8)} repo=${o.full}`)
-    return { folder: { name: f.name, slug: f.slug }, made: true, importing: true, from: { repository: o.full, branch: o.branch, address: o.web }, url: `/folders/${f.slug}` }
+    return { folder: { name: f.name, slug: f.slug }, made: true, importing: true, from: { repository: o.full, branch: o.branch, address: o.web }, url: `/folders/${f.slug}`,
+      type: 'auto', note: L('가져온 내용을 보고 지식 · 스킬 · 업무 키트 가운데 유형을 정해요 — 가져오기가 끝나면 그 지식 화면에서 결과를 알려 줘요. 사람은 등록한 뒤에도 유형을 바꿀 수 있어요.',
+        'Its type — knowledge, skill or work kit — is decided from what comes in; the knowledge screen says what it became once the import ends. The person can change the type afterwards too.') }
   }
   const { folder, made } = await d.target(me, { newFolder: String(name), why: '' })
   if (made && String(description || '').trim()) {

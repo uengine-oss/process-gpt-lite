@@ -71,7 +71,7 @@ test('F-PF-06 어디서 포크하나: 전용 폴더(또는 아직 폴더 없는 
   assert.deepEqual(PK.forkPlace({ link: { mode: 'project', folder_settings: { template: {} } }, threadId: t, template: true }), { ok: false, why: 'template' })
   assert.deepEqual(PK.forkPlace({ link: { mode: 'project', folder_settings: {} }, threadId: t }), { ok: false, why: 'shared' })
   assert.deepEqual(PK.forkPlace({ link: { mode: 'ref', folder_settings: {} }, threadId: t }), { ok: false, why: 'none' })
-  assert.match(PK.placeText('template'), /템플릿/)
+  assert.match(PK.placeText('template'), /업무 키트/)
   assert.equal(PK.branchOf('11111111-2222-3333-4444-555555555555', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'), 'var/f/11111111/aaaaaaaa')
   assert.equal(PK.titleOf('', '문태오'), '문태오의 작업본')
   assert.equal(PK.titleOf('  견적\n작업 ', '문태오'), '견적 작업')

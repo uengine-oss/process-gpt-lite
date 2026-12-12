@@ -134,7 +134,7 @@ const canSave = computed(() => !!defText.value.trim() && comps.value.some((c) =>
 
       <!-- 레인: 누가 · 에이전트 우선순위 · 템플릿 폴더 -->
       <button v-if="!r.outside" class="lane press" data-testid="onto-role-lane" @click="emit('lane', roleKey)">
-        <span><b>레인 설정</b><small>{{ procName ? `「${procName}」에서 ` : '회사 기본 — ' }}누가 하는지 · 에이전트 우선순위 · 템플릿 폴더</small></span>
+        <span><b>레인 설정</b><small>{{ procName ? `「${procName}」에서 ` : '회사 기본 — ' }}누가 하는지 · 에이전트 우선순위 · 업무 키트</small></span>
         <span class="chev" aria-hidden="true">›</span>
       </button>
 

@@ -14,9 +14,9 @@ const REPO = path.join(SERVER, '..')
 const NAME = /\bPRO_[A-Z0-9_]*[A-Z0-9]\b/g
 const read = (p) => fs.readFileSync(p, 'utf8')
 
-// 서버가 실제로 도는 코드: server/ 바로 아래 .js · lib · routes · mcp. 시험(test) · 개발 스크립트(scripts) · 평가(eval) · 고정 자료(fixtures)
+// 서버가 실제로 도는 코드: server/ 바로 아래 .js · lib · routes · mcp · workers(작업 파드 — 앱 서버와 같은 설정을 읽는다). 시험(test) · 개발 스크립트(scripts) · 평가(eval) · 고정 자료(fixtures)
 // · SQL · node_modules 는 서버가 읽는 설정이 아니다.
-const CODE_DIRS = ['lib', 'routes', 'mcp']
+const CODE_DIRS = ['lib', 'routes', 'mcp', 'workers']
 function codeFiles() {
   const out = fs.readdirSync(SERVER).filter((f) => /\.(m?js|cjs)$/.test(f)).map((f) => path.join(SERVER, f))
   const walk = (dir) => {

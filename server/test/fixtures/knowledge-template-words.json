@@ -1,0 +1,82 @@
+{
+ "about": "KT-U-03 (server/test/knowledgeTemplateWords.test.js) — 소스 · 기본 스킬 문서에 남은 「템플릿」 글과 그대로 둔 까닭. change knowledge-types(2026-12-10): 폴더 템플릿 뜻의 「템플릿」은 모두 「업무 키트」로 바꿨다.",
+ "reasons": [
+  "문서 이름 — 사람이 지은 지식 · 문서 이름(「제안서 템플릿」 · 「견적 템플릿」 · 「회의록 템플릿」 같은 예시 데이터)",
+  "다른 뜻 — 문서 양식(hwpx · office · docfill 의 템플릿, 이름에서 빼는 일반 낱말), macOS 「템플릿 이미지」",
+  "안쪽 이름 — TEMPLATE.md · template 필드 · 작업 공간 가지 var/t/… · 작업 폴더 안 참조 경로 「템플릿/<이름>」",
+  "사용자 원문 인용"
+ ],
+ "words": [
+  {
+   "text": "\"genericNames\": \"^(고객사?|회사|업체명?|기업|기관|양식|템플릿|서식|최종|수정|사본|초안|복사본|버전|자료|문서|파일|첨부|제출|작성|new|copy|final|draft)\",",
+   "why": "다른 뜻 — 문서 양식(hwpx · office · docfill 의 템플릿, 이름에서 빼는 일반 낱말), macOS 「템플릿 이미지」",
+   "files": [
+    "skills/process-discovery/rules.json"
+   ]
+  },
+  {
+   "text": "{}에게 보내는 {}. 메일 요구사항을 모두 반영: {}. 표의 행 수는 템플릿 그대로 두고 칸을 이 고객에 맞게 채우세요. 그림은 그대로 둡니다.{}",
+   "why": "다른 뜻 — 문서 양식(hwpx · office · docfill 의 템플릿, 이름에서 빼는 일반 낱말), macOS 「템플릿 이미지」",
+   "files": [
+    "server/lib/mail.js"
+   ]
+  },
+  {
+   "text": "^(고객사?|회사|업체명?|기업|기관|양식|템플릿|서식|최종|수정|사본|초안|복사본|버전|자료|문서|파일|첨부|제출|작성|new|copy|final|draft)",
+   "why": "다른 뜻 — 문서 양식(hwpx · office · docfill 의 템플릿, 이름에서 빼는 일반 낱말), macOS 「템플릿 이미지」",
+   "files": [
+    "server/lib/ontology/docfill.js"
+   ]
+  },
+  {
+   "text": "1. 앞 단계가 그린 평면도가 있으면 템플릿의 그림 자리에 넣은 템플릿을 먼저 만들어요.",
+   "why": "다른 뜻 — 문서 양식(hwpx · office · docfill 의 템플릿, 이름에서 빼는 일반 낱말), macOS 「템플릿 이미지」",
+   "files": [
+    "skills/process-discovery/step-skills/hwpx-proposal.md"
+   ]
+  },
+  {
+   "text": "2. 메일의 요구사항을 모두 반영하라고 알려 주고, 표의 행 수는 템플릿 그대로 두고 칸만 이 고객에 맞게 채워요.",
+   "why": "다른 뜻 — 문서 양식(hwpx · office · docfill 의 템플릿, 이름에서 빼는 일반 낱말), macOS 「템플릿 이미지」",
+   "files": [
+    "skills/process-discovery/step-skills/hwpx-proposal.md"
+   ]
+  },
+  {
+   "text": "견적 템플릿",
+   "why": "문서 이름 — 사람이 지은 지식 · 문서 이름(「제안서 템플릿」 · 「견적 템플릿」 · 「회의록 템플릿」 같은 예시 데이터)",
+   "files": [
+    "server/scripts/formal-demo.mjs",
+    "src/components/ontology/mock-formal.js"
+   ]
+  },
+  {
+   "text": "되겠다 그래서 프로젝트로 갈 거잖아」 · 「이 프로젝트에 폴더 적절한 이 템플릿 폴더가 좀 우리가 추천이 좀 필요할 수도 있고 … 교육과정 만드는 템플릿",
+   "why": "사용자 원문 인용",
+   "files": [
+    "skills/chat-to-project/SKILL.md"
+   ]
+  },
+  {
+   "text": "템플릿",
+   "why": "안쪽 이름 — TEMPLATE.md · template 필드 · 작업 공간 가지 var/t/… · 작업 폴더 안 참조 경로 「템플릿/<이름>」",
+   "files": [
+    "server/lib/mailWork.js"
+   ]
+  },
+  {
+   "text": "한글(hwpx)은 한국 표준 문서 형식입니다. 도구 목록에 generate_hwpx 가 있으면 그것을 호출하고(template_url=\"{}\", report_topic 에 문서 제목, report_description 에 넣을 내용 전부), 없으면 샌드박스에서 템플릿을 {} 로 받아 이 대화 전용 산출물 폴더(📁 섹션의 base, /workspace/.bpmn/<대화>/)에 .hwpx 파일로 만든 뒤 답에 그 경로를 적으세요. 도구가 있는지 없는지는 답에 쓰지 마세요.",
+   "why": "다른 뜻 — 문서 양식(hwpx · office · docfill 의 템플릿, 이름에서 빼는 일반 낱말), macOS 「템플릿 이미지」",
+   "files": [
+    "server/lib/office.js"
+   ]
+  },
+  {
+   "text": "회사의 한글 제안서 템플릿을 office-mcp 의 `generate_hwpx` 로 채워 `<고객> 제안서.hwpx` 를 만들어요.",
+   "why": "다른 뜻 — 문서 양식(hwpx · office · docfill 의 템플릿, 이름에서 빼는 일반 낱말), macOS 「템플릿 이미지」",
+   "files": [
+    "skills/process-discovery/step-skills/hwpx-proposal.md"
+   ]
+  }
+ ]
+}

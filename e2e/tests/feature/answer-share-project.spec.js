@@ -450,7 +450,7 @@ test('F-CP-02 답의 「프로젝트로 시작」 → 추천 템플릿을 고르
   await shot(p, 'project', 'f-cp-02-pick-template')
   await card.locator('[data-test="offer-make"]').click()
   const made = p.locator('[data-test="offer-made"]').last()
-  await expect(made.locator('[data-test="offer-started-from"]')).toHaveText('템플릿 「교육 과정 만들기 템플릿」으로 시작해요', { timeout: 30000 })
+  await expect(made.locator('[data-test="offer-started-from"]')).toHaveText('업무 키트 「교육 과정 만들기 템플릿」으로 시작해요', { timeout: 30000 })
   await made.locator('[data-test="offer-open"]').click()
   await expect(p).toHaveURL(/\/projects\/[0-9a-f-]{36}$/)
   const bar = p.locator('[data-test="project-workspace-bar"]')

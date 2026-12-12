@@ -12,10 +12,10 @@
 ## Context
 
 V-44 는 `PRO_ARTIFACTS_ZIP_*` · `PRO_FILE_SEND_*` · `PRO_HANDBACK_BUSY_MS` 가 설치 Compose 에 없다고 짚었다. 조사해 보니 같은 꼴의 빈틈이 더 컸다.
-- 서버 코드가 읽는 `PRO_*` 는 353개였다. 그중 208개가 `server/.env.example` 에 `PRO_X=` 줄로 없었다.
+- 서버 코드(앱 서버와 작업 파드)가 읽는 `PRO_*` 는 353개였다. 그중 208개가 `server/.env.example` 에 `PRO_X=` 줄로 없었다.
 - 설치 설명서 표에 적은 `PRO_*` 중 19개는 Compose 가 넘기지 않았다. 설명서는 「`.env` 에 넣고 `./install.sh`」라고 했지만, Compose 설치에서는 바꿀 수 없었다.
 - Compose 가 서버로 넘기는 `.env` 키 49개는 `install/.env.example` 에 없었다.
-- 데스크톱 앱은 `PRO_*` 를 읽지 않는다(`PGL_*` 만 읽는다). 일꾼(드라이브 동기화 · 브라우저 · 마이닝)은 서버 코드 안에 있으므로 대상에 들어간다.
+- 데스크톱 앱은 `PRO_*` 를 읽지 않는다(`PGL_*` 만 읽는다). 일꾼(드라이브 동기화 · 브라우저 · 마이닝)은 서버 코드 안에 있으므로 대상에 들어간다. 이 change 를 하는 동안 main 에 들어온 작업 파드(`workers/` — 그림 PDF 쪽 읽기)도 대상에 넣었다. 그 설정은 그 change 가 이미 예시 파일에 적었다.
 
 ## Goals / Non-Goals
 
@@ -50,7 +50,7 @@ V-44 는 `PRO_ARTIFACTS_ZIP_*` · `PRO_FILE_SEND_*` · `PRO_HANDBACK_BUSY_MS` �
 ```mermaid
 classDiagram
   class envExample_test_js {
-    +codeFiles() 서버 최상위 js · lib · routes · mcp
+    +codeFiles() 서버 최상위 js · lib · routes · mcp · workers
     +codeNames() Map 이름→처음 읽는 파일
     +assigned(text) Set PRO_X=
     +NOT_DOCUMENTED 17 이름→까닭

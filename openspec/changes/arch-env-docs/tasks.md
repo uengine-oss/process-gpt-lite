@@ -3,7 +3,7 @@
 대시보드(PO) 요청 · 개선(아키텍처 점검 V-44)이다. 기본 길 A 로 진행했다: 곧바로 구현하고, 스펙 델타 · design 은 구현 뒤에 썼다. 코드 동작은 바꾸지 않았다. 시험 ID 옆 괄호는 그 시험이 검증하는 시나리오다(스펙 `install-settings` 델타).
 
 ## 1. 문서 · 설치 설정
-- [x] 1.1 서버 코드(`server/*.js` · `lib` · `routes` · `mcp`)가 읽는 `PRO_*` 353개를 모으고, 빠진 208개를 코드를 읽어 판단 — 191개는 `server/.env.example` 에 기본값 · 한 줄 설명(비밀값은 「설정 필요」), 17개는 시험 전용 주소라 허용 목록
+- [x] 1.1 서버 코드(`server/*.js` · `lib` · `routes` · `mcp` · 나중에 main 에 들어온 작업 파드 `workers`)가 읽는 `PRO_*` 353개를 모으고, 빠진 208개를 코드를 읽어 판단 — 191개는 `server/.env.example` 에 기본값 · 한 줄 설명(비밀값은 「설정 필요」), 17개는 시험 전용 주소라 허용 목록
 - [x] 1.2 `install/docker-compose.yml` — 설명서 표에 있던 19개 + `PRO_HANDBACK_BUSY_MS` 를 `.env` 키로 넘김(기본값은 코드와 같음, `docker compose config` 로 확인)
 - [x] 1.3 `install/.env.example` — Compose 가 서버로 넘기는 키 49개(주석, 기본값)
 - [x] 1.4 `install/README.md` — `.env` 키 열 채움 · 「브라우저 작업 — 결과를 대화로 넘겨줄 때」 · 「그 밖의 서버 설정 — `server/.env.example`」(override 파일), `install/.gitignore` 에 override 파일
@@ -16,4 +16,4 @@
 - [x] 3.1 스펙 델타 `install-settings`(ADDED 1) · design.md · spec-check
 - [x] 3.2 CHANGELOG · e2e/README 185절
 - [x] 3.3 영상 두 편(데모 QvFNai0sA5Q · 구현 설명 bbLpeo5tz9E, 일부 공개) → record.md 「## 영상」 · 제작 파일 지움
-- [ ] 3.4 PR · 검수 요청
+- [x] 3.4 PR #285 · 검수 요청

@@ -49,15 +49,15 @@ test('TM-U-01 laneUsesOf: 레인마다 지금 설정만 · 비운 설정 없음 
   assert.equal(LU.laneUsesOf(many, [A]).get(A).length, LU.MAX_SHOWN, '너무 많으면 앞의 몇 개만')
 })
 
-test('TM-U-02 templateBadge: 지정하면 「템플릿」, 레인이 읽기만 하면 「레인 템플릿」, 둘 다 아니면 없음', () => {
+test('TM-U-02 templateBadge: 업무 키트면 「업무 키트」, 레인이 읽기만 하면 「레인 키트」, 둘 다 아니면 없음 (change knowledge-types — 「템플릿」은 「업무 키트」)', () => {
   const lanes = [{ proc: 'said:p1', role: '영업' }, { proc: 'said:p1', role: '*' }]
   assert.equal(templateBadge({ kind: 'managed', settings: {} }), null)
   assert.equal(templateBadge({ kind: 'managed', settings: { template: { at: 'x' } } }).kind, 'template')
-  assert.match(templateBadge({ kind: 'managed', settings: { template: { at: 'x' } }, lanes }).title, /레인도 템플릿 폴더로 읽어요 — 영업 · 프로세스 전체/)
+  assert.match(templateBadge({ kind: 'managed', settings: { template: { at: 'x' } }, lanes }).title, /레인도 업무 키트로 읽어요 — 영업 · 프로세스 전체/)
   const lane = templateBadge({ kind: 'managed', settings: {}, lanes })
-  assert.deepEqual([lane.kind, lane.text], ['lane', '레인 템플릿'])
-  assert.match(lane.title, /아직 「템플릿으로 지정」 전/)
-  assert.equal(templateBadge({ kind: 'linked', settings: {}, lanes }), null, '연결형은 레인 템플릿도 아님')
+  assert.deepEqual([lane.kind, lane.text], ['lane', '레인 키트'])
+  assert.match(lane.title, /아직 업무 키트로 바꾸기 전/)
+  assert.equal(templateBadge({ kind: 'linked', settings: {}, lanes }), null, '연결형은 레인 키트도 아님')
   assert.equal(isTemplate({ kind: 'linked', settings: { template: {} } }), false)
   assert.equal(laneNames([{ proc: 'p', name: '패치 대응', role: '*' }, { proc: 'p', name: '패치 대응', role: 'CS 엔지니어' }, { proc: 'q', name: '설계 검토', role: '연구' }]), '「패치 대응」 프로세스 전체 · CS 엔지니어 / 「설계 검토」 연구')
   assert.equal(laneNames(Array.from({ length: 6 }, (_, i) => ({ role: `역할${i}` }))), '역할0 · 역할1 · 역할2 · 역할3 외 2')

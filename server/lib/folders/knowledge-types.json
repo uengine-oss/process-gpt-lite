@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "order": ["kit", "skill", "knowledge"],
+  "kit": [".claude/agents/*.md", ".claude/skills/*/SKILL.md", ".claude/commands/**/*.md", ".codex/skills/*/SKILL.md", ".agents/skills/*/SKILL.md"],
+  "skill": ["SKILL.md"]
+}
