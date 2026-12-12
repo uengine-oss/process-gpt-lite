@@ -11,4 +11,4 @@
 - [x] 2.1 단위 `server/test/chatApprovalMemory.test.js`, 통합 `server/test/chat-approval-memory.test.js`, 화면 `e2e/tests/feature/chat-approval-memory.spec.js`, 카탈로그 §182
 - [x] 2.2 스펙 델타 · design.md(구현 뒤)
 - [x] 2.3 spec-check(고칠 것 고침 · 물을 것 1 은 오케스트레이터에)
-- [ ] 2.4 데모 · 구현 설명 영상
+- [x] 2.4 데모 · 구현 설명 영상(znXUVAR8TEk · UcZc4suwCpc)

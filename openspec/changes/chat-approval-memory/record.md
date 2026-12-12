@@ -22,6 +22,12 @@
 - 화면 `e2e/tests/feature/chat-approval-memory.spec.js` F-CAM-01~03 3/3(자체 스택 8985~ · 5385~).
 - 실제 모델 평가: 돌리지 않음 — 아래 명령.
 
+## 영상
+
+- 데모(1:14 · 일부 공개 · uEngine): https://youtu.be/znXUVAR8TEk — 「그래」로 승인 → 작업 카드의 한 줄 → 다음 작업은 묻지 않음 → 거두기 → 다시 묻는다. 판정 · 앞단 모델과 브라우저의 손놀림은 시험 대역, 노트북 사이트는 시험용(나레이션 첫 단락 · 설명란). 장면: `openspec/specs/agent-browser/e2e/results/chat-approval-memory-demo-ko-frame-01~04.webp`
+- 구현 설명(2:29 · 일부 공개 · uEngine): https://youtu.be/UcZc4suwCpc — 결정 · 구조 · 화면 · 「지금 실행」의 예약 동의 · #282 평가 빗나감 둘 · 시험
+- 영상은 검증 2회차 전에 찍었다: 거둔 뒤의 줄 「거뒀어요 · 다음 지우기는 다시 물어요」는 같은 사이트에 남은 기억이 없는 경우(영상 그대로 맞음). 남은 줄이 있을 때의 문구 · 「이미 거둬졌어요」 · 남의 기억 403 은 시험 F-CAM-03 · CAM-U-03 사진으로.
+
 ## 승인
 
 ## 결정
