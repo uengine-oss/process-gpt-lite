@@ -92,7 +92,8 @@ export function frontMessages({ text, files = [], hist = [], tasks = [], project
     '- tier: light = a short answer from what is known or one lookup, a summary of one page; standard = most work (research over several sources, one document, a mail draft, work in a connected service); deep = several deliverables that must agree, analysis across many sources, editing the person\'s existing documents, or anything the person says must be thorough.',
     '- certainty: how sure you are of what the person wants.',
     // (a message that may be only conversation: its plan waits for the router, which may answer it itself — change router-short-answers)
-    '- talk: true only when the message is just conversation that asks for no work — a greeting, thanks, small talk, or a simple question answered in a sentence or two from common knowledge or this conversation, with nothing to look up; false for anything else.',
+    // (change router-work-to-agent: a request about text shown here — 「요약해 줘」 under a memo — is work, not talk)
+    '- talk: true only when the message is just conversation that asks for nothing to be done — a greeting, thanks, small talk, a question common knowledge answers, or a question about a fact already shown in this conversation; false for any request to do or make something (summarise, translate, tidy, put into a table, rewrite, send, look up …), however short and even about text shown in this conversation, and false for anything else.',
     ...(project ? [
       '- memory: true when the message states what this project is for, what it makes or a tool it uses from now on; false for one piece of work, a question or thanks.',
       // (the project's milestones are updated after such a turn — lib/projectMilestones.js afterTurn, 2026-12-06 change project-milestones)

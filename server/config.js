@@ -133,6 +133,10 @@ export const config = {
     // a short conversation answered by the router itself (lib/agent.js reply — change router-short-answers): on by default; off sends
     // every message the router does not give a tool to the agent again, as before
     routerReply: !/^(off|0|false|no)$/i.test(String(get('PRO_ROUTER_REPLY', 'on')).trim()),
+    // the second reading of 「only conversation?」 beside the router (lib/shortAnswer.js readTalk — change router-work-to-agent): how sure the
+    // judge must be that the message is only conversation, and how long the whole reading may take (then the agent takes the turn)
+    routerTalkBar: Math.min(1, Math.max(0, Number(get('PRO_ROUTER_TALK_BAR', '0.7')) || 0.7)),
+    routerTalkMs: Math.max(500, Number(get('PRO_ROUTER_TALK_MS', '6000')) || 6000),
     // the model that answers with log-probabilities (lib/llm.js firstTokenTop — decide.js odds, judges): when the main
     // model gives none (Claude), the readings stay on one that does. Unset: the main model, as before.
     oddsModel: get('PRO_LLM_ODDS_MODEL', ''),

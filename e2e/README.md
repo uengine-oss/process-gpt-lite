@@ -5236,3 +5236,25 @@ cd server && NODE_PATH=<word-extractor> node eval/carryOn/measure.mjs <env 파�
 | 이어 하기: 그 작업에 간 말은 「그 뒤에 쓴 말」이 아님 · 다른 턴이 돌면 끝난 뒤 한 번 더(그사이 사람 말이 있으면 안 함) | 조사 S7 · S8 | CO-U-08 · 09 | 단위(DB) | ✅ |
 | 실제 판정 모델의 승인 답 · 고르기 · 계획 표시 | — | `eval/carryOn` | 실제 모델 | ✗(오케스트레이터가 돌림) |
 | 이어서 하는 카드가 채팅 위쪽에 있어 보이지 않음(S4) · 앞단 판정 나란히(S6) | 조사 | — | — | ✗(후속) |
+
+### 182. 짧아도 일은 에이전트로 — 라우터는 인사 · 감사 · 상식 질문 · 보이는 사실 물음만 바로 답, reply 의 kind 와 곁의 두 번째 읽기(판정)가 둘 다 「대화」일 때만 (스펙 `turn-plan` 수정 「짧은 대화는 처리 방법 판단이 바로 답하고 끝낸다」 · 「메시지를 보내면 몇 초 안에 …」, 변경 `openspec/changes/router-work-to-agent`(ADR `design.md`) — 180절의 고침)
+
+근거: 2026-12-12 실제 모델 평가(180절의 `eval/shortAnswers/live.mjs`, 운영과 같은 빠른 모델) — 넘겨야 할 32사례 중 2건, 둘 다 회의 메모 아래 「요약해 줘」를 라우터가 요약으로 0.8초 만에 직접 답함. 사용자 결정: 「일은 에이전트로」. 아래 시험의 라우터 · 판정은 대역이다 — 대역 라우터는 평가의 실수 그대로 「요약해 줘」 · 「표로 정리해 줘」를 직접 답하고, 대역 판정이 「일」로 읽는다(문이 그 실수를 막는지 본다). 실제 판정은 실제 모델 평가로 잰다(사례 45 — 보이는 글에 대한 짧은 일 12 추가). 사람 · 회사는 지어낸 것이다(윤가람 · 서하린 · 가나정밀).
+
+```bash
+cd server && node --test test/routerWorkToAgent.test.js                                            # RWA-U-01~04
+cd server && node --test --test-concurrency=1 test/routerWorkToAgent.integration.test.js           # RWA-I-01~05 (개발 DB · 대역 모델 · 대역 판정 · 대역 deepagents)
+cd e2e && ~/.claude/tools/lite/reclock.sh run rsa -- env RT_WORKERS=1 npx playwright test --project=feature --output=/tmp/rsa-pw-out tests/feature/router-short-answers.spec.js   # F-RSA-01~05 · F-RWA-01~02
+cd server && NODE_PATH=<word-extractor> node eval/shortAnswers/live.mjs <env 파일> 2 --front         # 실제 모델 — 문 전체(라우터 reply · kind · 두 번째 읽기)로 판정, 잘못 답함 0 · 바로 답함 80% 이상
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| replyVerdict: 빈 답 · kind 가 일(work) · 모르는 kind · 두 번째 읽기 없음 · 실패 · 「일」(talk 0.7 미만) → 에이전트, 둘 다 「대화」일 때만 바로 답 | 사용자 결정 「일은 에이전트로」 | RWA-U-01 · RWA-I-03 · 05 | 단위 · 통합 | ✅ |
+| 두 번째 읽기: 판정(판정 서버, 없으면 빠른 모델)에 talk · work 둘 중 하나만, 마지막 네 줄과 이번 메시지만, 도구 없음, 라우터와 나란히 | 설계 결정 2 | RWA-U-02 · 04 | 단위 | ✅ |
+| reply 의 kind 가 먼저(대화 다섯 + work), 설명 · 시스템 줄 · answer 설명: 보이는 글에 대한 요약 · 번역 · 표 · 다듬기도 일, 영어 화면 | 평가의 실수 | RWA-U-03 | 단위 | ✅ |
+| 앞단 계획의 talk: 보이는 글에 대한 일은 talk 아님 | 설계 결정 3 | RWA-U-03 | 단위 | ✅ |
+| 회의 메모 아래 「요약해 줘」: 라우터가 요약을 써도 에이전트, 라우터의 요약은 채팅에 한 번도 없음, 계획은 「에이전트」와 함께 | 평가의 실수 | RWA-I-01 · F-RWA-01 | 통합 · feature | ✅ |
+| 짧은 일 여러 말(번역 · 표로 · 다듬기)도 모두 에이전트 | 사용자 결정 | RWA-I-02 · F-RWA-02 | 통합 · feature | ✅ |
+| 인사 · 감사 · 보이는 사실 물음은 지금처럼 바로 답(라우터 답 한 줄 · 에이전트 없음) | 180절 회귀 | RWA-I-04 · F-RSA-01~05 · F-RWA-02 | 통합 · feature | ✅ |
+| 실제 라우터 · 판정 모델이 짧은 일을 넘기는 정도(잘못 답함 · 바로 답함 · 라우터 혼자의 수 · 시간) | — | `eval/shortAnswers/live.mjs` | 실제 모델 | 오케스트레이터 |

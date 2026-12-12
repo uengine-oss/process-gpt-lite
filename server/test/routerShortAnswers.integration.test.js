@@ -25,7 +25,11 @@ const json = (res, o, status = 200) => { if (res.writableEnded) return; res.writ
 const message = (res, m) => json(res, { choices: [{ message: { role: 'assistant', ...m }, finish_reason: 'stop' }] })
 const fakes = http.createServer(async (req, res) => {
   const b = await bodyOf(req)
-  if (req.url.startsWith('/judge')) return json(res, { probabilities: { other: 1 }, model: 'stand-in' })
+  // (the second reading of 「only conversation?」 — change router-work-to-agent: these messages are, to the stand-in judge)
+  if (req.url.startsWith('/judge')) {
+    if ((b.options || []).some((o) => o.key === 'talk')) return json(res, { probabilities: { talk: 0.95, work: 0.05 }, model: 'stand-in' })
+    return json(res, { probabilities: { other: 1 }, model: 'stand-in' })
+  }
   const sys = String(b.messages?.[0]?.content || '')
   const names = (b.tools || []).map((t) => t.function?.name)
   if (b.logprobs) return message(res, { content: 'B' })
@@ -42,7 +46,7 @@ const fakes = http.createServer(async (req, res) => {
     // (after the front plan: the plan is in when the router decides — what the screen would have shown first)
     await new Promise((ok) => setTimeout(ok, r?.delayMs ?? 400))
     if (r?.status) return json(res, { error: { message: 'down' } }, r.status)
-    if (r && 'answer' in r) return message(res, { content: null, tool_calls: [{ id: `c_${crypto.randomUUID().slice(0, 8)}`, type: 'function', function: { name: 'reply', arguments: JSON.stringify({ answer: r.answer }) } }] })
+    if (r && 'answer' in r) return message(res, { content: null, tool_calls: [{ id: `c_${crypto.randomUUID().slice(0, 8)}`, type: 'function', function: { name: 'reply', arguments: JSON.stringify({ kind: r.kind || 'greeting', answer: r.answer }) } }] })
     return message(res, { content: 'DELEGATE' })
   }
   return message(res, { content: b.response_format ? '{}' : 'OK' })
