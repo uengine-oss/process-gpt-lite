@@ -141,8 +141,10 @@ test('F-GH-01 주소를 붙여 넣으면 저장소 카드와 이름 · 설명 �
   const detail = await S.api(OWNER.token, '/folders/team-handbook')
   expect(detail.history[0].msg).toBe(`GitHub 에서 가져옴: gana-lab/team-handbook · main @ ${sha.slice(0, 7)}`)
   expect(detail.origin.state).toBe('done')
-  // the list: a 「GitHub」 badge
-  await p.goto('/folders')
+  // the list: a 「GitHub」 badge — in the 「업무 키트」 tab: its top holds .claude/skills/weekly-report/SKILL.md, so its first content made it a
+  // work kit (「유형 — 내용을 보고 정하기」, the default — openspec/changes/knowledge-types)
+  expect((await folderNamed('team-handbook')).settings.template?.by).toBe(String(OWNER.id))
+  await p.goto('/folders?tab=kits')
   await expect(p.locator('[data-test="folder-row"][data-slug="team-handbook"] [data-test="folder-github-badge"]')).toBeVisible()
   expect(p.errors).toEqual([])
   await p.context().close()
