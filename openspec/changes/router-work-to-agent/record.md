@@ -9,3 +9,11 @@
 - 데모 장면 사진: `openspec/changes/router-work-to-agent/e2e/results/router-work-to-agent-demo-ko-frame-01~04.webp`(요약 → 계획 카드 「에이전트」 · 에이전트의 요약 · 표 · 보이는 사실 바로 답). 화면 시험 사진은 `f-rwa-*.png` 입니다.
 - 녹화 중 찾은 결함: 없음.
 - 제작 파일 삭제 · 2026-12-12 22:37 · 지운 곳 23곳 · 약 50 MB (pgpt-pro/demo/product/router-work-to-agent-demo-ko · router-work-to-agent-explain-ko, demo/explain 의 diagrams · extra · narration · preview · out · scripts 의 router-work-to-agent-ko, 업로드 화면 사진, /tmp 의 나레이션 초안 · Playwright 산출물)
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-12 22:37
+
+## 실제 모델 평가(오케스트레이터가 돌림)
+
+- 결과 · 2026-12-12 23:09 · `eval/shortAnswers/live.mjs` n=2 --front · frentis-ai-model: **잘못 답함 0/56 · 바로 답함 32/34(94%) → 통과**(기준: 잘못 답함 0 · 바로 답함 80% 이상). 라우터만 보면 not-reply 2/56 을 reply 로 골랐지만 두 번째 읽기(kind)가 막음. 병합 전 판(#280)은 「요약해 줘」 2건을 잘못 답해 미달이었다.
