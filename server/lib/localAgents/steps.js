@@ -215,7 +215,8 @@ export async function templatesFor(job, act = {}, link = null) {
   const out = []
   for (const f of list) {
     const folder = await S.folderById(f.folderId).catch(() => null)
-    if (!folder || String(folder.tenant_id) !== String(T()) || folder.kind !== 'managed') continue
+    // (a lane's work kit whose type became a skill is still read — openspec/changes/knowledge-types)
+    if (!folder || String(folder.tenant_id) !== String(T()) || !['managed', 'skill'].includes(folder.kind)) continue
     if (!(await S.roleOf(folder, { id: String(job.user_id) }))) continue
     const p = `/api/local-git/${folder.id}.git`
     const url = gitPublic() ? `${gitPublic()}${p}` : null

@@ -18,6 +18,9 @@
 //           확인 카드 · 프로세스 레인 시트 · 시뮬레이션 — PC 1280 · 휴대폰 390 · 영어(「Work kit」 · 「Start work with this kit」)
 //           (일을 시작해 반영 요청을 보내는 사람은 실행 구성원 김서연, 알림 · 채팅 카드 · 레인 시트를 보는 사람은 키트 소유자이자 관리자 정하윤이다 —
 //           소유자 자신의 반영 요청에는 알림이 가지 않는다: server lib/folders/templates.js notifyOwners)
+//   F-KT-10 정하윤의 지식 「가나정밀 견적 안내」(맨 위 SKILL.md)가 김서연의 대화에 붙어 있고 정하윤의 프로젝트가 그 지식에서 일한다 → 유형을 스킬로
+//           바꾸기는 막히지 않고, 확인 창은 「이미 붙은 대화 · 프로젝트 … 그대로 이어지고 그대로 동작해요」 → 바뀐 뒤에도 김서연의 대화 칩과 프로젝트의
+//           지식 막대가 그대로, 붙은 연결의 행도 그대로(사용자 12-12 「타입이 바뀐다고 그 본질이 바뀌는게 없어야 한다. 영향이 없어야 한다.」)
 // 자기 스택(lib/localStack.js: 회사 knowledge-types 의 BFF + Vite, 회사 지도는 BFF 안의 대역 — RT_KT_PORTS=<BFF>,<Vite>,<GitHub 대역>,<그래프 문>,<모델 대역>
 // 기본 8951,5351,8955,8957,59951 부터 빈 곳)를 띄우고 지운다. GitHub 은 대역(server/test/fixtures/fakeGithub.mjs — github.com 에 닿지 않음), 모델과
 // deepagents 도 이 파일의 대역이다(판정은 정해 둔 답, 프로젝트 턴은 작업 공간의 양식만 고친다). 사람 · 회사는 지어낸 것(가나정밀 · 윤가람 · 정하윤 · 서하린 ·
@@ -298,9 +301,6 @@ async function noTemplateWord(loc, { en = false, where = '' } = {}) {
   expect(t, `「템플릿」 ${where}`).not.toContain('템플릿')
   if (en) expect(t, `"template" ${where}`).not.toMatch(/template/i)
 }
-// A screen opened right after a new item's upload does not follow its index (found 2026-12-10, the same on main: FolderDetail polls only while
-// index_state says 'indexing', and a new item's state still says what it was at its creation) — what the index brings shows on the screen's
-// next read. Waited for a while; still not there: the run says so (an annotation) and reads the screen again.
 // a new item's page follows its index by itself — main ahead of what the index read (index_state.head) keeps it reading (FolderDetail
 // indexBehind): the band comes without a reload (12-12: before, it came only after one)
 async function followIndex(p, loc, what) {
@@ -961,4 +961,65 @@ test('F-KT-09 「템플릿」 낱말이 화면에 남지 않는다 — PC 1280 �
     expect(m.errors).toEqual([])
     await m.context().close()
   }
+})
+
+test('F-KT-10 대화 · 프로젝트에 붙어 있어도 유형이 바뀌고, 붙은 것은 그대로 동작한다 — PC 1280 · 휴대폰 390', async ({ browser }) => {
+  test.skip(BEFORE)
+  test.setTimeout(300_000)
+  const NAME = '가나정밀 견적 안내'
+  const SK_NAME = '견적-안내'
+  const f = await knowledge(B, NAME, {
+    'SKILL.md': `---\nname: ${SK_NAME}\ndescription: 가나정밀 견적 요청에 회사 양식으로 답해요\n---\n# 견적 안내\n\n1. 양식.md 를 따라요.\n`,
+    '양식.md': '# 견적 안내 양식\n\n- 품목\n- 납기\n',
+  })
+  await member(B, f, D, 'viewer')
+  // 김서연's chat refers to it; 정하윤's project 「가나정밀 3분기 견적」 works in it
+  const [main] = await S.api(D.token, '/threads')
+  await S.api(D.token, `/threads/${main.id}/folder`, { method: 'POST', body: { folder: f.slug } })
+  const pj = await S.api(B.token, '/threads', { method: 'POST', body: { folder: f.slug, text: '가나정밀 3분기 견적' } })
+  const links = () => S.q('select thread_id::text, folder_id::text, mode from pro_thread_folders where folder_id=$1 order by thread_id', [f.id])
+  const before = await links()
+  expect(before.map((l) => l.mode).sort()).toEqual(['project', 'ref'])
+  // 정하윤 changes its type from the item's band — nothing stands in the way, and the dialog says what stays
+  const p = await open(browser, B, DESK)
+  await p.goto(`/folders/${f.slug}`)
+  const offer = p.locator('[data-test="folder-type-offer"]')
+  await expect(offer).toHaveAttribute('data-owner', '1', { timeout: 30_000 })
+  await expect(offer.locator('[data-test="folder-type-offer-problem"]')).toHaveCount(0)
+  await offer.locator('[data-test="folder-type-offer-go"]').click()
+  const dlg = p.locator('[data-test="type-change"][data-action="skill"]')
+  await expect(dlg).toBeVisible()
+  await expect(dlg.locator('[data-test="type-change-lines"]')).toContainText('이미 붙은 대화 · 프로젝트 · 회의 자료, 이 지식을 읽는 참조 자리 · 프로세스 레인, 열린 작업본은 그대로 이어지고 그대로 동작해요')
+  await shot(p, 'f-kt-10-type-change-1280')
+  await dlg.locator('[data-test="type-change-ok"]').click()
+  await expect(dlg).toHaveCount(0, { timeout: 30_000 })
+  await expect(p.locator('h1 [data-test="folder-skill-audience"]')).toHaveAttribute('data-audience', 'members', { timeout: 20_000 })
+  await shot(p, 'f-kt-10-skill-1280')
+  const row = await folderRow(f.id)
+  expect([row.slug, row.kind, row.settings.skill_name]).toEqual([f.slug, 'skill', SK_NAME])
+  // nothing that used it was detached or re-pointed
+  expect(await links()).toEqual(before)
+  // the project still works in it — its room's knowledge bar, as before
+  await p.goto(`/projects/${pj.id}`)
+  const bar = p.locator('[data-testid="project-folder-bar"]')
+  await expect(bar).toContainText(NAME, { timeout: 20_000 })
+  await shot(p, 'f-kt-10-project-1280')
+  expect(p.errors).toEqual([])
+  await p.context().close()
+  // 김서연's chat still has it attached — the chip, on the PC and on a phone
+  const d = await open(browser, D, DESK)
+  await d.goto('/chat')
+  await expect(d.locator('[data-testid="chat-folder-chip"]')).toContainText(NAME, { timeout: 20_000 })
+  await shot(d, 'f-kt-10-chat-chip-1280')
+  expect(d.errors).toEqual([])
+  await d.context().close()
+  const m = await open(browser, D, PHONE)
+  await m.goto('/chat')
+  await expect(m.locator('[data-testid="chat-folder-chip"]')).toContainText(NAME, { timeout: 20_000 })
+  await noSideways(m, 'chat chip 390')
+  await shot(m, 'f-kt-10-chat-chip-390')
+  expect(m.errors).toEqual([])
+  await m.context().close()
+  // and she still reads its files (a viewer of the same item)
+  expect((await call(D, 'GET', `/folders/${enc(f.slug)}/file?path=${encodeURIComponent('양식.md')}`)).status).toBe(200)
 })

@@ -5195,8 +5195,8 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run fsl -- env RT_WORKERS=1 npx playwr
 
 ```bash
 cd server && NODE_PATH=<word-extractor> node --test test/knowledgeTypes.test.js test/knowledgeTypeSame.test.js test/knowledgeTemplateWords.test.js test/knowledgeNaming.test.js   # KT-U-01~05 · KT-U-03 · KNW-U-01 (사례 test/knowledge-types-cases.json)
-cd server && NODE_PATH=<word-extractor> node --test --test-concurrency=1 test/knowledgeTypes.integration.test.js test/skillAudience.integration.test.js   # KT-I-01~17 · SA-I (개발 DB · git · 대역 GitHub · 대역 PC)
-cd e2e && ~/.claude/tools/lite/reclock.sh run kt-e2e -- env NODE_PATH=<word-extractor> npx playwright test --project=feature tests/feature/knowledge-types.spec.js --workers=1   # F-KT-01~09 (8951~ · 5351~ · 대역 8955 · 59951)
+cd server && NODE_PATH=<word-extractor> node --test --test-concurrency=1 test/knowledgeTypes.integration.test.js test/skillAudience.integration.test.js   # KT-I-01~18 · SA-I (개발 DB · git · 대역 GitHub · 대역 PC)
+cd e2e && ~/.claude/tools/lite/reclock.sh run kt-e2e -- env NODE_PATH=<word-extractor> npx playwright test --project=feature tests/feature/knowledge-types.spec.js --workers=1   # F-KT-01~10 (8951~ · 5351~ · 대역 8955 · 59951)
 # 고치기 전 코드(origin/main 작업 트리에 이 파일을 두고): KT_BEFORE=1 — F-KT-00 · 사진 f-kt-00-before-*
 ```
 
@@ -5213,8 +5213,8 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run kt-e2e -- env NODE_PATH=<word-extr
 | 탭 「지식 · 스킬 · 업무 키트 · 휴지통」 · 유형 표시, 영어 Knowledge · Skills · Work Kits · Trash, 휴대폰 390 밝은 · 밤 | 요청 | F-KT-06 · F-TR-02 | feature | ✅ |
 | 이미 있는 지식의 제안 「살펴보기」(소유자에게만, 하나씩 바꾸기 · 지식으로 두기, 어느 연결에서 읽어도 같음) | 위임 판단 | F-KT-07 · KT-I-08 | feature · 통합 | ✅ |
 | 맨 위 `SKILL.md` 에 description 이 없으면 「스킬로 등록」 꺼짐 → 지식으로 → 띠가 까닭과 함께 → 고친 뒤 유형을 스킬로 | 스펙 | F-KT-08 · KT-I-10 | feature · 통합 | ✅ |
-| 유형 바꾸기 · 되돌리기: 같은 항목(주소 · 이력 · 구성원 · 변형), 거절 403 · 409 kit · referenced · attached · open_seats · name_taken · shared · live_forks, 거절되면 아무것도 바뀌지 않음 | 사용자 답 12-10 · 위임 판단 | KT-I-07 · 12 · 13 · 14 | 통합 | ✅ |
-| 거절에는 요청한 사람이 볼 수 있는 자리만 이름으로(다른 사람의 대화 · 볼 수 없는 지식의 참조 자리는 수로만), 이 지식에서 일하는 프로젝트는 「뗄 수 없어 그동안 바꿀 수 없어요」 | spec-check 12-12 | KT-I-13 (마') · (차) · (카) | 통합 | ✅ |
+| 유형 바꾸기 · 되돌리기: 같은 항목(주소 · 이력 · 구성원 · 변형), 거절 403 · 409 kit · name_taken · shared · live_forks, 거절되면 아무것도 바뀌지 않음 | 사용자 답 12-10 · 위임 판단 | KT-I-07 · 12 · 13 · 14 | 통합 | ✅ |
+| 유형은 이름표 — 다른 사람의 대화 · 일하는 프로젝트 · 회의 자료 · 참조 자리 · 레인 · 열린 작업본이 있어도 바뀌고, 그 연결 · 자리 · 작업본은 그대로 둘 다 동작(대화 · 프로젝트가 읽고, 참조 자리가 읽고, PC 작업본이 저장되고, 스킬 공개 범위 · 실행용 사본은 옆에 더함) | 사용자 12-12 「영향이 없어야 한다」 | KT-I-18 · F-KT-10 | 통합 · feature | ✅ |
 | 스킬 화면의 「이 스킬을 전사에 공유하시겠어요?」 띠가 띠 모양(PC 1280 — 참조 자리 요청 단추의 알약 스타일이 걸려 26px 줄로 눌리던 것) | 녹화 12-12 | F-KT-02 | feature | ✅ |
 | 스킬 항목 main 에 바로 쓰기(GitHub 받기 · 내 PC 올리기 · 파일 · 편집기 · 작업실)는 반영 권한만, 사본 · fork 가 main 을 따라감 | 위임 판단 | KT-I-04 · 15 | 통합 | ✅ |
 | 공개 범위 「구성원」: 실행 이상 구성원의 실행 안내 · fork, 구성원별 사본(쓸 때 만듦), 빠지거나 보기 · 비공개가 되면 지움 | 사용자가 고른 안 12-10 | KT-I-16 · 17 · SA-I | 통합 | ✅ |
@@ -5222,4 +5222,4 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run kt-e2e -- env NODE_PATH=<word-extr
 | 놓아 올린 항목 화면이 색인을 따라 다시 읽음(main 이 `index_state.head` 보다 앞서면 2분 동안) — 띠가 새로 고침 없이 | 구현 중 발견 12-12 | F-KT-01 · 03 · 08 | feature | ✅ |
 | 실제 GitHub · 실제 deepagents 의 「구성원」 스킬 실행, 운영 여러 대에서 첫 내용 판정이 겹칠 때 | — | — | — | ✗ |
 
-12-12 결과(이 작업 트리, origin/main 1a792042 병합 뒤): 단위 KT-U-01~05 · KT-U-03 · KNW-U-01 8/8 · i18n 3/3 · 통합 KT-I-01~17 13/13 · SA-I 4/4 · F-KT-01~09 9/9 · F-KT-00(origin/main 코드) 1/1 · `vite build` 통과. 이웃 Playwright: answer-share-project 13/13 · champion-folders 7/7 · folder-trash 3/3 · knowledge-name 5/5 · skill-fork 7/7 · template-mark 3/3 · folder-drop 10/10 · folder-from-github 9/9 · folder-github-sync 9/9 · folder-skill 13/13 · skill-size 4/4 · template-folders 7/7 · process-formal 19/20 — 기대 문구는 #264 뒤 남은 「폴더」(F-DR-02 · F-GH-04 · F-GS-01 · F-TF-03)와 맨 위 SKILL.md(F-SSN-01)를 고침. F-PO-32 · F-PCP-01 은 origin/main 코드에서도 같은 실패(F-PCP-02 같은 까닭, F-PCP-03~05 못 돌림). 이웃 서버 시험 136개 파일 1,330 통과 · 9 실패(모듈 모의 플래그 5 · `cfb` 1 · origin/main 에서도 같은 F-PFH-50 · ontology-evidence · PM-I-23). 사진: `openspec/specs/knowledge-types/e2e/results/f-kt-*` · `knowledge-types-demo-ko-frame-*`. 영상: 데모 `QfddtUayoRA` · 설명 `ueUYlD5Fi60`.
+12-12 결과(이 작업 트리, origin/main 1a792042 병합 뒤): 단위 KT-U-01~05 · KT-U-03 · KNW-U-01 8/8 · i18n 3/3 · 통합 KT-I-01~18 14/14 · SA-I 4/4 · F-KT-01~10 10/10 · F-KT-00(origin/main 코드) 1/1 · `vite build` 통과. 이웃 Playwright: answer-share-project 13/13 · champion-folders 7/7 · folder-trash 3/3 · knowledge-name 5/5 · skill-fork 7/7 · template-mark 3/3 · folder-drop 10/10 · folder-from-github 9/9 · folder-github-sync 9/9 · folder-skill 13/13 · skill-size 4/4 · template-folders 7/7 · process-formal 19/20 — 기대 문구는 #264 뒤 남은 「폴더」(F-DR-02 · F-GH-04 · F-GS-01 · F-TF-03)와 맨 위 SKILL.md(F-SSN-01)를 고침. F-PO-32 · F-PCP-01 은 origin/main 코드에서도 같은 실패(F-PCP-02 같은 까닭, F-PCP-03~05 못 돌림). 이웃 서버 시험 136개 파일 1,330 통과 · 9 실패(모듈 모의 플래그 5 · `cfb` 1 · origin/main 에서도 같은 F-PFH-50 · ontology-evidence · PM-I-23). 사진: `openspec/specs/knowledge-types/e2e/results/f-kt-*` · `knowledge-types-demo-ko-frame-*`. 영상: 데모 `QfddtUayoRA` · 설명 `ueUYlD5Fi60`.

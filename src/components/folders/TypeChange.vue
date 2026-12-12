@@ -2,15 +2,6 @@
 // a place that stands in the way of a type change, as people read it (the list's 「살펴보기」 says them too)
 export function placeText(p) {
   const n = p?.name || ''
-  // (what the asking person may not see comes counted, never named — server lib/folders/knowledgeType.js hiddenOf)
-  if (p?.hidden) {
-    switch (p.kind) {
-      case 'ref': return `볼 수 없는 지식의 참조 자리 ${p.n}곳`
-      case 'project': return `다른 사람의 프로젝트 ${p.n}개`
-      case 'meeting': return `다른 사람의 회의 자료 ${p.n}개`
-      default: return `다른 사람의 대화 ${p.n}개`
-    }
-  }
   switch (p?.kind) {
     case 'ref': return `지식 「${n}」의 참조 자리`
     case 'lane': return p.process ? `레인 「${n}」 · ${p.process}` : `레인 「${n}」`
@@ -30,8 +21,8 @@ export function placeText(p) {
 // 유형 바꾸기 — 한 번 더 묻는 창 (openspec/changes/knowledge-types — 스펙 knowledge-types 「등록한 뒤에도 사람이 유형을 바꿀 수 있다」, design 결정
 // 4 · 5 · 13): the item's ⋯ › 「유형」 and its bands open it. The same item changes in place (POST /folders/:slug/type — server lib/folders/
 // knowledgeType.js): 지식 → 업무 키트 · 스킬, 업무 키트 → 지식, 스킬 → 지식. What changes is said before (for a skill: 「스킬이 되면 달라지는
-// 것」, and how many members' agents will use it); a refusal is said with its reason and the places that stand in its way (another
-// knowledge's reference slot, a process lane, a chat · project · meeting it is attached to, an open working copy, a live fork …); a
+// 것」 — what already uses it stays as it is and keeps working — and how many members' agents will use it); a refusal is said with its
+// reason and the places that stand in its way (for 「지식으로 되돌리기」: a live fork, a merge request, an agent using it …); a
 // skill name that is taken (or one its front matter cannot give) asks for another name — SKILL.md is not changed.
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
@@ -67,7 +58,8 @@ const lines = computed(() => {
     '공개 범위는 「구성원」이에요 — 내가 작성자가 되고, 회사 공유는 스킬 화면의 「전사에 공유」로 해요',
     ...(runners.value ? [`구성원 ${runners.value}명의 에이전트가 이 스킬을 써요`] : []),
     'main 에 바로 쓰는 일(파일 올리기 · 편집기 저장 · GitHub 받기 · 내 PC 올리기)은 작성자 · 담당자만 해요 — 다른 사람은 변형으로 내요',
-    '작업실 · PC 작업본 열기와 다른 지식의 참조 원본 되기는 하지 않아요',
+    '이미 붙은 대화 · 프로젝트 · 회의 자료, 이 지식을 읽는 참조 자리 · 프로세스 레인, 열린 작업본은 그대로 이어지고 그대로 동작해요',
+    '스킬이 된 뒤 새로 대화에 붙이기 · 새 참조 원본 되기 · 새 작업본 열기는 하지 않아요',
     '하위 스킬을 등록할지 묻던 질문은 닫히고, 「지식」 탭에서 빠져 「스킬」 탭에 보여요']
 })
 // (and where a place opens, when it is something to open)

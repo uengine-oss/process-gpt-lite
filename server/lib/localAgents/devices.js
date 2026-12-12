@@ -5,6 +5,9 @@
 import crypto from 'node:crypto'
 import { config } from '../../config.js'
 import { q } from '../supa.js'
+// the kinds a working copy · a lane's kit is served for over git: a managed knowledge, and one whose type became a skill — what was open on
+// it keeps working (openspec/changes/knowledge-types). A skill's main still takes a push only from those who may merge it (checkSync).
+const SERVED = new Set(['managed', 'skill'])
 
 const T = () => config.tenantId
 export const PREFIX = 'pld1_'
@@ -65,7 +68,7 @@ export async function gitAccess(claims, { push = false } = {}) {
     if (push) return 'a work kit is read only'
     if (!['offered', 'running'].includes(j.state)) return 'this job is over'
     const [f] = await q('select * from pro_folders where id=$1 and tenant_id=$2', [claims.folder, claims.tenant])
-    if (!f || f.kind !== 'managed') return 'this folder is not served over git'
+    if (!f || !SERVED.has(f.kind)) return 'this folder is not served over git'
     const { roleOf } = await import('../folders/service.js')
     return (await roleOf(f, { id: String(j.user_id) })) ? null : 'this folder is not shared with you'
   }
@@ -115,7 +118,7 @@ export async function seatAccess(claims, { push = false } = {}) {
   if (String(s.user_id) !== String(d.user_id)) return 'this working copy is someone else\'s on this desktop'
   if (push && s.state === 'moving') return 'this working copy is still being prepared'
   const [f] = await q('select * from pro_folders where id=$1 and tenant_id=$2', [claims.folder, claims.tenant])
-  if (!f || f.kind !== 'managed') return 'this folder is not served over git'
+  if (!f || !SERVED.has(f.kind)) return 'this folder is not served over git'
   const { roleOf, RANK, projectOf, projectVariationRule, variationById } = await import('../folders/service.js')
   const role = await roleOf(f, { id: String(d.user_id) })
   if (!role || RANK[role] < RANK.runner) return 'working on this folder needs the runner role'
@@ -157,7 +160,7 @@ export async function leftAccess(claims, { push = false } = {}) {
   const [d] = await q('select user_id, revoked_at from pro_local_devices where id=$1 and tenant_id=$2', [claims.device, claims.tenant])
   if (!d || d.revoked_at) return 'this desktop is not linked any more'
   const [f] = await q('select * from pro_folders where id=$1 and tenant_id=$2', [claims.folder, claims.tenant])
-  if (!f || f.kind !== 'managed') return 'this folder is not served over git'
+  if (!f || !SERVED.has(f.kind)) return 'this folder is not served over git'
   const [v] = await q('select holder_type, holder_id from pro_folder_variations where id=$1 and folder_id=$2', [claims.seat, claims.folder])
   if (!v) return 'this token is for another folder'
   if (!(v.holder_type === 'user' && String(v.holder_id) === String(d.user_id))) {

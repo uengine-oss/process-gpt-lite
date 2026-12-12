@@ -83,69 +83,9 @@ const owners = async (folder, user) => (await q(`select role from pro_folder_mem
 const plainManaged = (f) => f.kind === 'managed' && !f.settings?.work && !f.settings?.project
 const NOT_MANAGED = () => L('관리형 지식만 유형을 바꿀 수 있어요 — 작업 지식 · 프로젝트 지식 · 연결형은 바꾸지 않아요.', "Only a managed knowledge item's type changes — not a work folder's, a project's own, or a linked one's.")
 const OWNER_ONLY = () => L('유형은 소유자가 바꿔요.', 'The owner changes the type.')
-// What a refusal names (spec knowledge-types KT-I-13): only what the person asking may see — a knowledge item they have a role in, their own
-// chat, a project they are in, a meeting they started; the rest is said as a count per kind ({kind, hidden: true, n}), never its name.
-// The process lanes are the company's map, which everyone in it reads.
-const hiddenOf = (kind, n) => (n ? [{ kind, hidden: true, n }] : [])
-// the other knowledge items whose reference slots read it, and the process lanes that read it as their work kit → [{kind, name, slug?}]
-async function readBy(folder, viewer = null) {
-  const places = []
-  const refs = await q(`select f.*, r.slot as ref_slot from pro_folder_refs r join pro_folders f on f.id=r.folder_id
-                        where r.source_folder_id=$1 and r.tenant_id=$2 and ${S.notTrashed('f')} order by f.name limit 20`, [folder.id, T()]).catch((e) => { if (e.code === '42P01') return []; throw e })
-  let unseen = 0
-  for (const r of refs) {
-    if (viewer && (await S.roleOf(r, viewer).catch(() => null))) places.push({ kind: 'ref', name: r.name, slug: r.slug, slot: r.ref_slot })
-    else unseen++
-  }
-  places.push(...hiddenOf('ref', unseen))
-  const { laneUses, withProcessNames } = await import('./laneUses.js')
-  const uses = await withProcessNames((await laneUses([folder.id])).get(String(folder.id)) || []).catch(() => [])
-  for (const u of uses) places.push({ kind: 'lane', name: u.role === '*' ? (u.name || u.proc) : u.role, proc: u.proc, ...(u.name ? { process: u.name } : {}) })
-  return places
-}
-// the chats · projects it is attached to, and the live meetings it is a material of → [{kind, name}] (others': counted)
-async function attachedTo(folder, viewer = null) {
-  const places = []
-  const me = viewer?.id != null ? String(viewer.id) : ''
-  const hid = { chat: 0, project: 0, meeting: 0 }
-  let working = 0
-  for (const t of await q(`select t.title, t.kind, t.user_id::text as owner, x.mode,
-                                  exists (select 1 from pro_project_members pm where pm.thread_id=t.id and pm.user_id::text=$2 and pm.state='accepted') as member
-                           from pro_thread_folders x join pro_threads t on t.id=x.thread_id where x.folder_id=$1 order by t.updated_at desc nulls last limit 20`, [folder.id, me]).catch(() => [])) {
-    const kind = t.kind === 'project' ? 'project' : 'chat'
-    // (a project that works in it — mode 'project': its variation lives as long as the project; nobody detaches it)
-    if (t.mode === 'project') working++
-    if (me && (t.owner === me || (kind === 'project' && t.member))) places.push({ kind, name: t.title || '', ...(t.mode === 'project' ? { working: true } : {}) })
-    else hid[kind]++
-  }
-  for (const m of await q(`select mm.title, m.started_by::text as host from pro_meeting_materials mm join pro_meetings m on m.id=mm.meeting_id
-                           where mm.kind='folder' and mm.ref->>'folderId'=$1 and m.state='live' and m.tenant_id=$2 limit 20`, [String(folder.id), T()]).catch(() => [])) {
-    if (me && m.host === me) places.push({ kind: 'meeting', name: m.title || '' })
-    else hid.meeting++
-  }
-  places.push(...hiddenOf('chat', hid.chat), ...hiddenOf('project', hid.project), ...hiddenOf('meeting', hid.meeting))
-  places.working = working
-  return places
-}
-// the variations whose working copy is out (a server workroom, a computer, a run) → [{kind: 'variation', name, id}]
-async function openSeats(folder) {
-  const seats = await q(`select v.id, v.title from pro_variation_seats s join pro_folder_variations v on v.id=s.variation_id where s.folder_id=$1`, [folder.id])
-    .catch((e) => { if (e.code === '42P01') return []; throw e })
-  const out = new Map(seats.map((v) => [String(v.id), v]))
-  for (const v of await q(`select id, title from pro_folder_variations where folder_id=$1 and worktree_path is not null and status in ('open','ready','conflicted')`, [folder.id])) out.set(String(v.id), v)
-  return [...out.values()].map((v) => ({ kind: 'variation', name: v.title || '', id: v.id }))
-}
-const hiddenWord = (p) => (p.kind === 'ref' ? L(`볼 수 없는 지식의 참조 자리 ${p.n}곳`, `${p.n} reference slot(s) in knowledge you can't see`)
-  : p.kind === 'project' ? L(`다른 사람의 프로젝트 ${p.n}개`, `${p.n} of other people's projects`) : p.kind === 'meeting' ? L(`다른 사람의 회의 자료 ${p.n}개`, `${p.n} of other people's meeting materials`)
-    : L(`다른 사람의 대화 ${p.n}개`, `${p.n} of other people's chats`))
-const placeWord = (p) => p.hidden ? hiddenWord(p) : (p.kind === 'ref' ? L(`지식 「${p.name}」의 참조 자리`, `a reference slot of "${p.name}"`) : p.kind === 'lane' ? L(`레인 「${p.name}」`, `the lane "${p.name}"`)
-  : p.kind === 'project' ? L(`프로젝트 「${p.name}」`, `the project "${p.name}"`) : p.kind === 'meeting' ? L(`회의 자료 「${p.name}」`, `the meeting material "${p.name}"`)
-    : p.kind === 'chat' ? L(`대화 「${p.name}」`, `the chat "${p.name}"`) : p.name)
-const listed = (places) => places.slice(0, 3).map(placeWord).join(' · ') + (places.length > 3 ? L(` 외 ${places.length - 3}곳`, ` and ${places.length - 3} more`) : '')
-
 // The top SKILL.md of main and whether the item may be a skill now — every check of 「유형을 스킬로 바꾸기」 (design 결정 4) but the owner and the
 // name's row (the caller's). → {name, md, files, bytes}; throws 400 · 409 · 413 with its code (and places)
-async function skillPlan(f, { name = null, viewer = null } = {}) {
+async function skillPlan(f, { name = null } = {}) {
   if (f.kind === 'skill') throw err(409, L('이미 스킬이에요.', 'It is a skill already.'), 'skill')
   if (!plainManaged(f)) throw err(400, NOT_MANAGED(), 'not_managed')
   if (f.settings?.template) throw err(409, L('업무 키트예요 — 먼저 지식으로 바꿔 주세요.', 'It is a work kit — change it to knowledge first.'), 'kit')
@@ -163,16 +103,10 @@ async function skillPlan(f, { name = null, viewer = null } = {}) {
   const max = skillLimits()
   const bytes = tree.reduce((a, x) => a + (Number(x.size) || 0), 0)
   if (tree.length > max.files || bytes > max.bytes) throw err(413, overText(max), 'too_big')
-  const read = await readBy(f, viewer)
-  if (read.length) throw err(409, L(`이 지식을 다른 곳에서 읽고 있어요 — ${listed(read)}. 먼저 그 자리에서 빼 주세요.`, `This knowledge is read elsewhere — ${listed(read)}. Take it out there first.`), 'referenced', { places: read })
-  const att = await attachedTo(f, viewer)
-  // (a project working in it cannot be detached by anyone — it lasts as long as the project: said so, not 「떼어 주세요」 — design 결정 4)
-  if (att.length) {
-    throw err(409, att.working ? L(`${listed(att)}에 붙어 있어요 — 이 지식에서 일하는 프로젝트는 뗄 수 없어, 그 프로젝트가 이 지식에서 일하는 동안에는 스킬로 바꿀 수 없어요.`, `It is attached to ${listed(att)} — a project working in this knowledge cannot be detached, so it cannot become a skill while that project works in it.`)
-      : L(`${listed(att)}에 붙어 있어요 — 먼저 떼어 주세요.`, `It is attached to ${listed(att)} — detach it first.`), 'attached', { places: [...att], ...(att.working ? { working: att.working } : {}) })
-  }
-  const seats = await openSeats(f)
-  if (seats.length) throw err(409, L(`열린 작업본 ${seats.length}개를 먼저 저장하고 돌려주세요.`, `Save and give back the ${seats.length} open working cop${seats.length === 1 ? 'y' : 'ies'} first.`), 'open_seats', { places: seats })
+  // (what already uses it — a chat or a project it is attached to, a project working in it, a meeting's material, another knowledge's
+  // reference slot, a process lane's work kit, an open working copy — is not a condition: the type is the item's label, and all of that
+  // stays as it is and keeps working; the skill's own needs are added beside it — openspec/changes/knowledge-types, user 12-12 「타입이
+  // 바뀐다고 그 본질이 바뀌는게 없어야 한다. 영향이 없어야 한다.」)
   // (the name: any skill of the company, anyone's private one, or a skill folder with that name — the visibility row's key decides at last)
   if (await SK.visibility(want) || await SK.skillFolder(want)) throw err(409, L('같은 이름의 스킬이 이미 있어요 — 다른 이름을 적어 주세요.', 'A skill with that name already exists — enter another name.'), 'name_taken', { skillName: want })
   return { name: want, md: top.path, files: tree.length, bytes }
@@ -220,7 +154,7 @@ export async function toSkill(folder, user, { name = null } = {}) {
   let plan
   const row = await locked(folder.id, async (f, c) => {
     if (!(await owners(f, user))) throw err(403, OWNER_ONLY(), 'owner_only')
-    plan = await skillPlan(f, { name, viewer: user })
+    plan = await skillPlan(f, { name })
     try {
       await c.query(`insert into pro_skill_visibility (tenant_id, skill_name, visibility, author_id, folder_id) values ($1,$2,'private',$3,$4)`, [T(), plan.name, user.id, f.id])
     } catch (e) {
@@ -465,7 +399,7 @@ export async function typeOfferFor(folder, user, role) {
   if (!typeOf(tops).skillMd) return null
   const canChange = role === 'owner'
   if (!canChange) return { to: 'skill', canChange }
-  try { await skillPlan(folder, { viewer: user }) } catch (e) { return { to: 'skill', canChange, problem: e.code || 'failed', ...(e.places ? { places: e.places } : {}), message: e.message } }
+  try { await skillPlan(folder) } catch (e) { return { to: 'skill', canChange, problem: e.code || 'failed', ...(e.places ? { places: e.places } : {}), message: e.message } }
   return { to: 'skill', canChange }
 }
 // what GET /folders/:slug says of the type (type_auto as the page shows it)

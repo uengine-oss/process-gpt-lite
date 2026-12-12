@@ -62,6 +62,7 @@
 - [x] 7.3 Playwright: F-KT-01 ~ F-KT-09 — PC 1280 · 휴대폰 390 · 밤 화면 · 영어(12-12 9/9). 시험이 찾은 결함 — 놓아 올린 항목 화면이 색인 뒤 다시 읽지 않아 띠가 새로 고침 뒤에만 보임 — 을 고침(색인의 `index_state.head` · 화면 `indexBehind`)
 - [x] 7.4 회귀: folder-skill(F-FSK) · skill-lifecycle(fork — 회사 공유 · 비공개 스킬의 fork 조건이 그대로인지) · folder-drop · folder-from-github · folder-github-sync · champion-folders · template-folders(F-TF · F-TM) · chat-to-project · process-map-formal(레인 · 시뮬레이션) · project-room · pc-proposals · folder-trash, `vite build`. 기존에 발생하던 실패는 따로 기록한다 — 12-12 결과는 record.md 「구현」 · e2e/README 180절. 기존 실패(F-PO-32 · F-PCP-01 · F-PFH-50 · ontology-evidence · 모듈 모의 플래그 없는 시험)는 origin/main 코드에서도 같음
 
+- [x] 7.5 (12-12 사용자 답 「영향이 없어야 한다」) 유형 바꾸기가 쓰는 곳(대화 · 프로젝트 · 회의 자료 · 참조 자리 · 레인 · 작업본)에 막히지 않고, 쓰던 것은 그대로 동작한다 — 409 `attached` · `referenced` · `open_seats` 없앰, 관리형만 보던 확인을 스킬 유형까지, KT-I-18 · F-KT-10
 ## 8. 문서 · 기록
 
 - [x] 8.1 스펙 델타 · design.md를 실제 구현에 맞추고 spec-check를 다시 돌린다 — spec-check 18:07 고칠 것 0 · 물을 것 1(record.md 「물을 것」)

@@ -14,9 +14,10 @@
 //   KT-I-09 지식을 업무 키트로 바꾸면 묻던 카드가 「업무 키트로 바뀌어 묻지 않아요」로 닫힌다
 //   KT-I-11 자리가 차 있으면 미뤘다가 정한다 — GitHub 받기 자리 1 · 「올리는 중」 자리 2
 //   KT-I-12 지식을 스킬로 바꿔도 같은 항목이다 — 주소 · 이력 · 구성원 · 변형 그대로, 스킬 목록(구성원 공개)
-//   KT-I-13 바꿀 수 없는 상태 — 403 · 409 kit · 400 no_description · 409 name_taken(다른 이름이면 됨) · 409 referenced(참조 자리 · 레인) · 동시에 둘 ·
-//           409 open_seats · 409 attached — 거절되면 아무것도 바뀌지 않음, 요청한 사람이 볼 수 없는 지식 · 대화는 이름 없이 수로만
+//   KT-I-13 바꿀 수 없는 상태 — 403 · 409 kit · 400 no_description · 409 name_taken(다른 이름이면 됨) · 동시에 둘 — 거절되면 아무것도 바뀌지 않음
 //   KT-I-14 스킬을 지식으로 되돌린다 — 같은 항목 · 이름이 비고, 회사 공유 409 · 열린 fork 409 · 작성자가 아니면 403
+//   KT-I-18 쓰는 곳이 있어도 바뀌고, 쓰던 것은 그대로 둘 다 동작한다 — 다른 사람의 대화 · 일하는 프로젝트 · 다른 지식의 참조 자리 · 레인 · 열린 작업본
+//           (사용자 12-12 「타입이 바뀐다고 그 본질이 바뀌는게 없어야 한다. 영향이 없어야 한다.」)
 // Run: node --test --test-concurrency=1 test/knowledgeTypes.integration.test.js  (the local database; tenant "kt-test")
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
@@ -517,7 +518,7 @@ test('KT-I-12 지식을 스킬로 바꿔도 같은 항목이다', { skip: !db },
   assert.equal(read.v.id, fork.id)
 }))
 
-test('KT-I-13 유형을 스킬로 바꿀 수 없는 상태 — 거절되면 아무것도 바뀌지 않는다', { skip: !db }, async () => ko(async () => {
+test('KT-I-13 유형을 스킬로 바꿀 수 없는 상태 — 거절되면 아무것도 바뀌지 않는다(쓰는 곳은 조건이 아니다 — KT-I-18)', { skip: !db }, async () => ko(async () => {
   const jung = await person('정하윤')
   const seo = await person('서하린')
   const name = `회의록-정리-${tag()}`
@@ -541,52 +542,6 @@ test('KT-I-13 유형을 스킬로 바꿀 수 없는 상태 — 거절되면 아�
   // (다) no description
   const nod = await mk({ 'SKILL.md': `---\nname: ${name}\n---\n본문\n` })
   assert.match((await refused(nod, '400 no_description')).error, /front matter 에 description 이 없어요/)
-  // (마) another knowledge's reference slot reads it · (바) a process lane reads it as its kit
-  const sales = await knowledge(jung, `영업 자료 ${tag()}`, { 'a.md': 'a' })
-  await q(`insert into pro_folder_refs (tenant_id, folder_id, slot, label, source_folder_id, source_type) values ($1,$2,'참고/회의록','회의록',$3,'folder')`, [TENANT, sales.id, f.id])
-  const rf = await refused(f, '409 referenced')
-  assert.deepEqual(rf.places.map((p) => [p.kind, p.name]), [['ref', sales.name]])
-  await q('delete from pro_folder_refs where folder_id=$1', [sales.id])
-  // (마') a reference slot in a knowledge 정하윤 has no role in: counted, never named
-  const park = await person('박도윤')
-  const hers = await knowledge(park, `박도윤 메모 ${tag()}`, { 'a.md': 'a' })
-  await q(`insert into pro_folder_refs (tenant_id, folder_id, slot, label, source_folder_id, source_type) values ($1,$2,'참고','참고',$3,'folder')`, [TENANT, hers.id, f.id])
-  const rh = await refused(f, '409 referenced')
-  assert.deepEqual(rh.places, [{ kind: 'ref', hidden: true, n: 1 }])
-  assert.match(rh.error, /볼 수 없는 지식의 참조 자리 1곳/)
-  assert.ok(!JSON.stringify(rh).includes(hers.name) && !JSON.stringify(rh).includes(hers.slug), 'her knowledge is not named')
-  await q('delete from pro_folder_refs where folder_id=$1', [hers.id])
-  if (lanes) {
-    await q(`insert into pro_lane_agents (tenant_id, proc_key, role, folders) values ($1,'견적','견적 작성',$2)`, [TENANT, JSON.stringify([{ folderId: f.id, label: '회의록' }])])
-    const rl = await refused(f, '409 referenced')
-    assert.deepEqual(rl.places.map((p) => [p.kind, p.name]), [['lane', '견적 작성']])
-    await q(`delete from pro_lane_agents where tenant_id=$1`, [TENANT])
-  }
-  // (아) 서하린's variation is open on her PC
-  const v = await S.createVariation(await S.folderById(f.id), { title: '서하린 작업', kind: 'person', holder: { type: 'user', id: seo.id, name: seo.name }, createdBy: seo.id })
-  await q(`insert into pro_variation_seats (variation_id, tenant_id, folder_id, place, state, user_id, device_id, epoch) values ($1,$2,$3,'device','held',$4,$5,1)`, [v.id, TENANT, f.id, seo.id, crypto.randomUUID()])
-  assert.match((await refused(f, '409 open_seats')).error, /열린 작업본 1개를 먼저 저장하고 돌려주세요/)
-  await q('delete from pro_variation_seats where variation_id=$1', [v.id])
-  // (자) attached to 정하윤's chat 「주간 회의 정리」
-  const [th] = await q(`insert into pro_threads (user_id, kind, title) values ($1,'chat','주간 회의 정리') returning *`, [jung.id])
-  await q(`insert into pro_thread_folders (thread_id, user_id, folder_id, mode) values ($1,$2,$3,'ref')`, [th.id, jung.id, f.id])
-  assert.match((await refused(f, '409 attached')).error, /대화 「주간 회의 정리」에 붙어 있어요 — 먼저 떼어 주세요/)
-  await q('delete from pro_thread_folders where thread_id=$1', [th.id])
-  // (차) 박도윤's own chat 「납기 문의」 — 정하윤 cannot see it: 409 with a count, its title nowhere in the answer; only 박도윤 detaches it
-  const [th2] = await q(`insert into pro_threads (user_id, kind, title) values ($1,'chat','납기 문의') returning *`, [park.id])
-  await q(`insert into pro_thread_folders (thread_id, user_id, folder_id, mode) values ($1,$2,$3,'ref')`, [th2.id, park.id, f.id])
-  const rc = await refused(f, '409 attached')
-  assert.deepEqual(rc.places, [{ kind: 'chat', hidden: true, n: 1 }])
-  assert.match(rc.error, /다른 사람의 대화 1개에 붙어 있어요/)
-  assert.ok(!JSON.stringify(rc).includes('납기 문의'), 'her chat is not named')
-  await q('delete from pro_thread_folders where thread_id=$1', [th2.id])
-  // (카) 정하윤's project works in it (mode 'project' — nobody detaches that): 409 that says so, not 「먼저 떼어 주세요」
-  const [pj] = await q(`insert into pro_threads (user_id, kind, title) values ($1,'project','3분기 견적') returning *`, [jung.id])
-  await q(`insert into pro_thread_folders (thread_id, user_id, folder_id, mode) values ($1,$2,$3,'project')`, [pj.id, jung.id, f.id])
-  const rp = await refused(f, '409 attached')
-  assert.match(rp.error, /프로젝트 「3분기 견적」에 붙어 있어요 — 이 지식에서 일하는 프로젝트는 뗄 수 없어, 그 프로젝트가 이 지식에서 일하는 동안에는 스킬로 바꿀 수 없어요/)
-  assert.deepEqual(rp.places, [{ kind: 'project', name: '3분기 견적', working: true }])
-  await q('delete from pro_thread_folders where thread_id=$1', [pj.id])
   // (라) a company skill with that name: 409 name_taken — another name goes, SKILL.md as it was
   const other = await person('김서연')
   await O.importSkill(other, { files: files({ 'SKILL.md': MD(name) }), share: true, companyOk: true, jwt: 'jwt' })
@@ -602,6 +557,63 @@ test('KT-I-13 유형을 스킬로 바꿀 수 없는 상태 — 거절되면 아�
   assert.equal(row.kind, 'skill')
   assert.equal((await G.show(f.repo_path, 'main', 'SKILL.md')).toString(), MD(name), 'SKILL.md is not changed')
   assert.equal((await q(`select count(*)::int as n from pro_skill_visibility where tenant_id=$1 and folder_id=$2`, [TENANT, f.id]))[0].n, 1)
+}))
+
+test('KT-I-18 다른 사람의 대화 · 일하는 프로젝트에 붙어 있어도 유형이 바뀌고, 쓰던 것은 그대로 둘 다 동작한다', { skip: !db }, async () => ko(async () => {
+  const jung = await person('정하윤')
+  const park = await person('박도윤')
+  const seo = await person('서하린')
+  const name = `견적-검토-${tag()}`
+  const f = await knowledge(jung, `견적 검토 ${tag()}`, { 'SKILL.md': MD(name), '양식.md': '# 견적 양식\n' }, { editor: seo, viewer: park })
+  // 박도윤's chat refers to it · 정하윤's project works in it (its own variation) · 박도윤's knowledge reads it in a reference slot · a process
+  // lane reads it as its work kit · 서하린's variation is open on her PC
+  const [chat] = await q(`insert into pro_threads (user_id, kind, title) values ($1,'chat','납기 문의') returning *`, [park.id])
+  await q(`insert into pro_thread_folders (thread_id, user_id, folder_id, mode) values ($1,$2,$3,'ref')`, [chat.id, park.id, f.id])
+  const [pj] = await q(`insert into pro_threads (user_id, kind, title) values ($1,'project','3분기 견적') returning *`, [jung.id])
+  const pv = await S.createVariation(await S.folderById(f.id), { title: '3분기 견적', kind: 'person', holder: { type: 'user', id: jung.id, name: jung.name }, createdBy: jung.id })
+  await q(`insert into pro_thread_folders (thread_id, user_id, folder_id, mode, variation_id) values ($1,$2,$3,'project',$4)`, [pj.id, jung.id, f.id, pv.id])
+  const hers = await knowledge(park, `박도윤 메모 ${tag()}`, { 'a.md': 'a' })
+  await q(`insert into pro_folder_refs (tenant_id, folder_id, slot, label, source_folder_id, source_type) values ($1,$2,'참고/견적','견적',$3,'folder')`, [TENANT, hers.id, f.id])
+  if (lanes) await q(`insert into pro_lane_agents (tenant_id, proc_key, role, folders) values ($1,'견적','견적 작성',$2)`, [TENANT, JSON.stringify([{ folderId: f.id, label: '견적' }])])
+  const sv = await S.createVariation(await S.folderById(f.id), { title: '서하린 작업', kind: 'person', holder: { type: 'user', id: seo.id, name: seo.name }, createdBy: seo.id })
+  const [dev] = await q(`insert into pro_local_devices (tenant_id, user_id, name, token_hash) values ($1,$2,'서하린 PC',$3) returning id`, [TENANT, seo.id, crypto.randomBytes(16).toString('hex')])
+  await q(`insert into pro_variation_seats (variation_id, tenant_id, folder_id, place, state, user_id, device_id, epoch) values ($1,$2,$3,'device','held',$4,$5,1)`, [sv.id, TENANT, f.id, seo.id, dev.id])
+  const DEV = await import('../lib/localAgents/devices.js')
+  const seatClaims = { scope: 'seat', device: String(dev.id), seat: String(sv.id), epoch: 1, folder: String(f.id), tenant: TENANT }
+  assert.equal(await DEV.seatAccess(seatClaims, { push: true }), null, 'her working copy is served before')
+  const uses = async () => ({
+    links: await q('select thread_id::text, folder_id::text, mode, variation_id::text from pro_thread_folders where folder_id=$1 order by thread_id', [f.id]),
+    refs: await q('select folder_id::text, slot, source_folder_id::text from pro_folder_refs where source_folder_id=$1', [f.id]),
+    lanes: lanes ? await q(`select folders from pro_lane_agents where tenant_id=$1 and proc_key='견적'`, [TENANT]) : [],
+    seats: await q('select variation_id::text, place, state, user_id::text, epoch from pro_variation_seats where folder_id=$1', [f.id]),
+    variations: await q('select id::text, branch, status from pro_folder_variations where folder_id=$1 order by created_at', [f.id]),
+  })
+  const before = await uses()
+  // the owner changes its type — nothing stands in the way
+  const r = await api(jung, 'POST', `/folders/${f.slug}/type`, { to: 'skill' })
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  const row = await rowOf(f)
+  assert.deepEqual([row.kind, row.slug, row.settings.skill_name], ['skill', f.slug, name])
+  // nothing that used it was detached, blocked, copied or re-pointed
+  assert.deepEqual(await uses(), before)
+  // the knowledge side still works: 박도윤's chat still has it and he still reads its files; the project still works in its variation;
+  // 박도윤's reference slot still reads it; 서하린's working copy is still served to her computer
+  const TF = await import('../lib/folders/threadFolders.js')
+  const pc = await TF.folderPayload(chat.id)
+  assert.deepEqual([pc.slug, pc.mode], [f.slug, 'ref'])
+  const pp = await TF.folderPayload(pj.id)
+  assert.deepEqual([pp.slug, pp.mode, pp.variation?.id], [f.slug, 'project', String(pv.id)])
+  const read = await api(park, 'GET', `/folders/${f.slug}/file?path=${encodeURIComponent('양식.md')}`)
+  assert.equal(read.status, 200, JSON.stringify(read.body))
+  const REFS = await import('../lib/folders/refs.js')
+  const slot = await REFS.resolve(await S.folderById(hers.id), '참고/견적/양식.md', park)
+  assert.equal(slot?.state, 'ok', JSON.stringify(slot))
+  assert.equal(await DEV.seatAccess(seatClaims, { push: true }), null, 'her working copy is still served — saving back into her variation')
+  // the skill side is added beside it: its audience row (구성원), the author's run copy
+  assert.deepEqual((await visRows(name)).map((v) => v.visibility), ['private'])
+  assert.equal(row.settings.skill_audience, 'members')
+  assert.ok(fs.existsSync(SK.privateDir(jung.id, name)))
+  if (lanes) await q(`delete from pro_lane_agents where tenant_id=$1 and proc_key='견적'`, [TENANT])
 }))
 
 test('KT-I-14 스킬을 지식으로 되돌린다', { skip: !db }, async () => ko(async () => {

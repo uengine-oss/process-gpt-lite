@@ -21,6 +21,9 @@ import { L } from '../lang.js'
 import { ro } from '../josa.js'
 import * as G from './git.js'
 import * as S from './service.js'
+// the kinds whose reference slots are read: a managed knowledge, and one whose type became a skill (its slots stay — openspec/changes/
+// knowledge-types: changing the type changes nothing of what the item already has). New slots are still kept in a managed one only.
+const KEEPS_SLOTS = new Set(['managed', 'skill'])
 
 const T = () => config.tenantId
 const err = (status, message, code) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) })
@@ -107,7 +110,8 @@ function sourceOf(sid, cache) {
       const [f] = await q('select * from pro_folders where id=$1 and tenant_id=$2', [sid, T()])
       // (a source in the trash — folders/trash.js: the slot says so, nothing of it is read; it reads again once the folder is restored)
       if (f?.settings?.trash) return { trashed: true }
-      return f && f.kind !== 'skill' && (f.kind !== 'linked' || S.linkingOn()) ? f : null
+      // (a knowledge item whose type became a skill stays the source of the slots that read it — openspec/changes/knowledge-types)
+      return f && (f.kind !== 'linked' || S.linkingOn()) ? f : null
     })())
   }
   return cache.get(key)
@@ -174,7 +178,7 @@ async function states(rows, user, { cache = new Map(), check = true } = {}) {
 //   {ref, state: 'locked' | 'dangling'}                   nothing of the source
 // The slot wins over a file of this folder at that path (one a commit from elsewhere put there after the slot was made).
 export async function resolve(folder, rel, user, { rows, cache } = {}) {
-  if (!folder || folder.kind !== 'managed') return null
+  if (!folder || !KEEPS_SLOTS.has(folder.kind)) return null
   const p = S.safeRel(rel)
   rows = rows || await rowsOf(folder.id)
   const r = slotOf(rows, p)
@@ -531,7 +535,7 @@ export async function assertWritable(folder, rel) {
 // the same check for many paths of one request (a folder going up — folders/service.js uploadMany): the folder's slots read once →
 // (rel) => nothing, or throws as assertWritable does
 export async function writableCheck(folder) {
-  if (!folder || folder.kind !== 'managed') return () => {}
+  if (!folder || !KEEPS_SLOTS.has(folder.kind)) return () => {}
   const rows = await rowsOf(folder.id)
   return (rel) => {
     const p = S.safeRel(rel)
@@ -541,7 +545,7 @@ export async function writableCheck(folder) {
 }
 // the slots a new file may not take (filing picks another name beside them)
 export async function slotPaths(folder) {
-  if (!folder || folder.kind !== 'managed') return []
+  if (!folder || !KEEPS_SLOTS.has(folder.kind)) return []
   return (await rowsOf(folder.id)).map((r) => r.slot)
 }
 // The paths a commit of this work tree leaves out for these slots: each in both Unicode forms (a Mac may have written the other), none
@@ -571,7 +575,7 @@ export async function slotGuard(cwd) {
   try {
     ;[v] = await guardDeps.q('select * from pro_folder_variations where worktree_path=$1 limit 1', [cwd])
     ;[folder] = v ? await guardDeps.q('select * from pro_folders where id=$1', [v.folder_id]) : await guardDeps.q('select * from pro_folders where repo_path=$1 limit 1', [cwd])
-    if (!folder || folder.kind !== 'managed') return []
+    if (!folder || !KEEPS_SLOTS.has(folder.kind)) return []
     rows = await guardDeps.q('select slot from pro_folder_refs where folder_id=$1', [folder.id])
   } catch (e) {
     if (missing(e)) return []
