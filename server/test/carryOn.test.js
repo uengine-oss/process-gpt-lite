@@ -9,7 +9,7 @@
 //   CO-U-08 (DB) 이어 하기: 그 작업에 간 말(입력창의 답 · 승인 · 지시)은 「그 뒤에 쓴 말」이 아니다 — 다른 말은 그대로 막는다
 //   CO-U-09 (DB) 이어 하기: 다른 턴이 돌고 있으면 버리지 않고, 그 턴이 끝난 뒤 한 번 더 본다
 //   CO-U-10 사람이 시킨 작업의 승인 카드: 그 사람 자신의 항목 지우기로 읽힐 때만 입력창으로 답할 수 있다(결제 · 해지 · 남의 것 · 판정 없음은
-//           누름만) — 입력창 승인은 그 작업 안에서만 덮고, 사람의 승인 기억은 남기지 않는다
+//           누름만) — 입력창 승인의 기억은 chatApprovalMemory.test.js(change chat-approval-memory)
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
@@ -118,8 +118,9 @@ test('CO-U-06 앞단 계획: 사람에게 묻기만 하는 단계(asks)는 계�
   // (every step only asks: no steps — the card shows what was understood)
   assert.deepEqual(TP.readPlan({ understood: 'x', steps: [{ text: '확인', asks: true }] }).steps, [])
   const sys = TP.frontMessages({ text: '그래' })[0].content
-  assert.match(sys, /"steps": \[\{"text": "<step>", "asks": true\|false\}/)
-  assert.match(sys, /- asks: true for a step that only asks the person something or waits for them to confirm or choose, when their message did not ask to be asked/)
+  assert.match(sys, /"steps": \[\{"text": "<step>", "asks": true\|false, "asked_for": true\|false\}/)
+  // (whether the message asked for that step is its own field — change chat-approval-memory, chatApprovalMemory.test.js CAM-U-04)
+  assert.match(sys, /- asks: true for a step that only asks the person something or waits for them to confirm or choose; false for a step that does the work\./)
 })
 
 test('CO-U-07 답 문구: 승인 · 거절 · 눌러야 하는 카드', () => {
@@ -201,7 +202,5 @@ test('CO-U-10 사람이 시킨 작업의 승인 카드: 그 사람 자신의 항
   assert.equal(await BR.approvalTypable(task, '삭제할까요?', 'notes.example', { front: '' }), false, '앞단 모델이 없으면 묻지 않고 닫힌 쪽')
   assert.equal(await BR.approvalTypable(task, '', 'notes.example', { ask: ask({ own_item: 1 }), front: 'front-model' }), false)
   assert.equal(task.judging, 0)
-  // an approval answered in words: the task's own line only (no remembered approval of the person's)
-  BR.rememberInTask(task, { host: 'notes.example', line: 'notes.example에서 「삭제」을(를) 누를까요?' })
-  assert.deepEqual(task.allows.map((x) => [x.site, x.line]), [['notes.example', 'notes.example에서 「삭제」을(를) 누를까요?']])
+  // (an approval answered in words keeps the person's memory too, with a line and 「거두기」 — change chat-approval-memory, CAM-U-01)
 })

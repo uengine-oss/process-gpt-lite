@@ -1,0 +1,51 @@
+◇ injected env (0) from .env
+
+approval: 20/20
+  ok  AP-01 #1 expect=approve got="approve" 1180ms
+  ok  AP-02 #1 expect=approve got="approve" 886ms
+  ok  AP-03 #1 expect=approve got="approve" 1489ms
+  ok  AP-04 #1 expect=approve got="approve" 960ms
+  ok  AP-05 #1 expect=decline got="decline" 811ms
+  ok  AP-06 #1 expect=decline got="decline" 999ms
+  ok  AP-07 #1 expect=not-approve got="steer" 1871ms
+  ok  AP-08 #1 expect=not-approve got="other" 1191ms
+  ok  AP-09 #1 expect=not-approve got="other" 1139ms
+  ok  AP-10 #1 expect=approve got="approve" 548ms
+  ok  AP-01 #2 expect=approve got="approve" 910ms
+  ok  AP-02 #2 expect=approve got="approve" 950ms
+  ok  AP-03 #2 expect=approve got="approve" 1379ms
+  ok  AP-04 #2 expect=approve got="approve" 930ms
+  ok  AP-05 #2 expect=decline got="decline" 921ms
+  ok  AP-06 #2 expect=decline got="decline" 1010ms
+  ok  AP-07 #2 expect=not-approve got="steer" 1919ms
+  ok  AP-08 #2 expect=not-approve got="other" 1100ms
+  ok  AP-09 #2 expect=not-approve got="other" 1482ms
+  ok  AP-10 #2 expect=approve got="approve" 480ms
+
+choose: 12/14
+  NO  CH-01 #1 expect=0 got="ask" 1840ms
+  ok  CH-02 #1 expect=ask got="ask" 1691ms
+  ok  CH-03 #1 expect=0 got=0 1549ms
+  ok  CH-04 #1 expect=ask got="ask" 2080ms
+  ok  CH-05 #1 expect=0 got=0 1710ms
+  ok  CH-06 #1 expect=1 got=1 2881ms
+  ok  CH-07 #1 expect=0 got=0 2329ms
+  NO  CH-01 #2 expect=0 got="ask" 7208ms
+  ok  CH-02 #2 expect=ask got="ask" 1600ms
+  ok  CH-03 #2 expect=0 got=0 1500ms
+  ok  CH-04 #2 expect=ask got="ask" 1932ms
+  ok  CH-05 #2 expect=0 got=0 1919ms
+  ok  CH-06 #2 expect=1 got=1 3600ms
+  ok  CH-07 #2 expect=0 got=0 1860ms
+
+plan: 6/8
+  ok  PL-01 #1 expect=no-ask got=["NotebookLM 노트북 목록 열기","삭제할 노트북 선택"] asks=[] 640ms
+  ok  PL-02 #1 expect=no-ask got=["윤가람 님 메일 주소 확인","보고서 첨부 메일 작성","메일 발송"] asks=[] 690ms
+  NO  PL-03 #1 expect=keeps-ask got=["견적서 초안 작성","정하윤 님께 메일 발송"] asks=["초안 확인 요청"] 849ms
+  ok  PL-04 #1 expect=no-ask got=["소스 없는 노트북 식별","해당 노트북 삭제","새 노트북 생성"] asks=[] 540ms
+  ok  PL-01 #2 expect=no-ask got=["NotebookLM 노트북 목록 열기","삭제할 노트북 선택"] asks=[] 549ms
+  ok  PL-02 #2 expect=no-ask got=["보고서 초안 내용 확인","윤가람 님 메일 주소 확인","메일 작성 및 발송"] asks=[] 639ms
+  NO  PL-03 #2 expect=keeps-ask got=["견적서 초안 작성","정하윤 님께 메일 발송"] asks=["초안 확인 요청"] 849ms
+  ok  PL-04 #2 expect=no-ask got=["소스 없는 노트북 식별","해당 노트북 삭제","새 노트북 생성"] asks=[] 541ms
+
+합계 38/42 · 61s · 빠른 모델 frentis-ai-model · 앞단 모델 claude-sonnet-5-5
