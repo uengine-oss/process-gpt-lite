@@ -249,7 +249,7 @@ test('F-CAM-02 휴대폰: 보내기(공유) 승인 카드에 「그래」 → �
   await p.context().close()
 })
 
-test('F-CAM-03 이미 사라진 기억(설정에서 사이트째 거둠 · 밀려남)의 「거두기」 → 오류 없이 「이미 거둬졌어요」', async ({ browser }) => {
+test('F-CAM-03 이미 사라진 기억의 「거두기」 → 오류 없이 「이미 거둬졌어요」 · 같은 사이트에 다른 기억이 남으면 그렇다고 말한다', async ({ browser }) => {
   const p = await pageAs(browser, DESK)
   const tid = await room('지난 정리 방')
   const t = await agentTask(tid, '지난 노트북 정리', nb())
@@ -259,10 +259,30 @@ test('F-CAM-03 이미 사라진 기억(설정에서 사이트째 거둠 · 밀�
   const note = taskCard(p, t).getByTestId('task-allow-note')
   await expect(note).toContainText('채팅 「응 지워」로 승인 —', { timeout: 20000 })
   await note.getByTestId('task-allow-revoke').click()
-  await expect(note).toContainText('이미 거둬졌어요 · 다음 지우기는 다시 물어요', { timeout: 15000 })
+  await expect(note).toContainText('이미 거둬졌어요', { timeout: 15000 })
+  await expect(note).not.toContainText('다시 물어요')
   await expect(p.getByTestId('task-allow-error')).toHaveCount(0)
   await note.scrollIntoViewIfNeeded()
   await shot(p, 'cam03-gone-already-1280')
+  // a chat line taken back while a card's approval of the same site is still remembered: the line says it is left, not 「다시 물어요」
+  const at = new Date().toISOString()
+  const mine = { id: '11111111-1111-4111-8111-111111111111', host: '127.0.0.1', line: '「삭제」을(를) 누를까요?', at, cls: 'irreversible', tenant: S.tenant, task: null, via: 'chat' }
+  const other = { id: '22222222-2222-4222-8222-222222222222', host: '127.0.0.1', line: '「delete 삭제」을(를) 누를까요?', at, cls: 'irreversible', tenant: S.tenant, task: null }
+  await S.q(`update pro_profile set browser_allows=$2::jsonb where user_id=$1`, [P.id, JSON.stringify([other, mine])])
+  const t2 = await agentTask(tid, '또 다른 노트북 정리', nb())
+  await S.q(`update pro_messages set content = content || $2::jsonb where id=$1`, [t2, JSON.stringify({ state: 'done', summary: '노트북 하나를 지웠어요.', allowNotes: [{ site: '127.0.0.1', said: '그래', at, id: mine.id }] })])
+  await p.reload()
+  // (the line taken back as gone stays so after a reload — kept on the card)
+  await expect(note).toContainText('이미 거둬졌어요', { timeout: 20000 })
+  await expect(note.getByTestId('task-allow-revoke')).toHaveCount(0)
+  const note2 = taskCard(p, t2).getByTestId('task-allow-note')
+  await expect(note2).toContainText('다음부터 묻지 않음', { timeout: 20000 })
+  await note2.getByTestId('task-allow-revoke').click()
+  await expect(note2.getByTestId('task-allow-left')).toHaveText('거뒀어요 · 이 사이트의 다른 기억 1줄은 남아 있어요(설정 › 지우기 승인 기억)', { timeout: 15000 })
+  expect((await memories()).map((x) => x.id)).toEqual([other.id])
+  await note2.scrollIntoViewIfNeeded()
+  await shot(p, 'cam03-other-left-1280')
+  await S.q(`update pro_profile set browser_allows='[]'::jsonb where user_id=$1`, [P.id])
   expect(p.errors).toEqual([])
   await p.context().close()
 })

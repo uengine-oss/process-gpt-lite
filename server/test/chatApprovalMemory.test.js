@@ -2,7 +2,7 @@
 //   CAM-U-01 관문: 입력창으로 승인한 카드(「다음부터 묻지 않기」가 보인 내 항목 지우기)는 카드 누름처럼 그 사람의 기억을 남기고(via chat), 작업의
 //            줄에 「채팅 「그래」로 승인」 — 기억을 남기지 못하면(열 없음) 「이 작업 안에서만」
 //   CAM-U-02 보내기 · 계정 · 남의 것 · 결제: 「다음부터 묻지 않기」가 없어(입력창으로 답할 수 없는 카드) 기억도 줄도 없다
-//   CAM-U-03 (DB) 기억 하나에 id · via, 거두기는 그 id 하나만(같은 사이트의 다른 줄은 남음) — 다른 사람의 id · 잘못된 id 는 0
+//   CAM-U-03 (DB) 기억 하나에 id · via, 거두기는 그 id 하나만(같은 사이트의 다른 줄은 남음 — 남은 줄 수 left) — 다른 사람의 id · 잘못된 id 는 0
 //   CAM-U-04 앞단 계획: 묻기만 하는 단계라도 사람의 말이 그 단계를 시켰으면(asked_for) 남긴다 — #282 실제 모델 평가 PL-03
 //   CAM-U-05 맥락 고르기 스킬의 질문: 누가 고를지 말하지 않고 「골라서 진행하자」는 말은 작업에 맡긴 것, 잃는 것이 가장 적은 보기 — #282 평가 CH-01
 //   CAM-U-06 「지금 실행」에서 입력창으로 한 승인은 그 사람의 것만 — 예약의 동의(사람 없이 도는 실행)는 넓히지 않는다(allowScopes)
@@ -89,10 +89,14 @@ test('CAM-U-03 기억 하나에 id · via — 거두기는 그 id 하나만(같�
   const l = await BA.list(a)
   assert.deepEqual(l.hosts[0].lines.map((x) => x.via || 'card').sort(), ['card', 'chat'])
   assert.deepEqual(await BA.revokeOne(b, chat.id), { removed: 0 }, '다른 사람의 id')
+  assert.deepEqual(await BR.revokeAllowById(b, card.id), { removed: 0, notYours: true }, '다른 사람의 기억 — 거두지도, 「이미 거둬졌어요」로 표시하지도 않음')
   assert.deepEqual(await BA.revokeOne(a, 'not-an-id'), { removed: 0 })
-  assert.deepEqual(await BA.revokeOne(a, chat.id), { removed: 1, host: HOST, line: '「삭제」을(를) 누를까요?', task: 'task-1' })
+  // (left: the card's line of the same host is still remembered — the task card says so, not 「다시 물어요」)
+  assert.deepEqual(await BR.revokeAllowById(a, chat.id), { removed: 1, host: HOST, left: 1 })
   assert.deepEqual((await BA.linesFor(a, HOST)).map((x) => x.line), ['「delete 삭제」을(를) 누를까요?'], '다른 줄은 남는다')
   assert.deepEqual(await BA.revokeOne(a, chat.id), { removed: 0 }, '두 번은 없음')
+  assert.deepEqual(await BA.revokeOne(a, card.id), { removed: 1, host: HOST, line: '「delete 삭제」을(를) 누를까요?', task: 'task-2', left: 0 })
+  assert.deepEqual(await BR.revokeAllowById(a, card.id), { removed: 0 }, '이미 사라진 기억')
   // a memory under way in a task of this server: that line only is forgotten
   assert.equal(BR.forgetAllowLine(a, HOST, '없는 줄'), 0)
   assert.equal(config.tenantId.length > 0, true)

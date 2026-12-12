@@ -4073,14 +4073,29 @@ export async function noteChatAllow(task, { host, kept = null, said = '' } = {})
   return note
 }
 // 거두기 on a task card's line (DELETE /api/browser/allows/:id): that one memory of this person's goes (lib/browserAllows.js revokeOne), their
-// tasks under way here forget that line, and the card's line says it was taken back. → { removed, host }
+// tasks under way here forget that line, and the card's line says it was taken back — and whether other lines of that host are still
+// remembered (left: then the next removal there may still not ask, and the line says so). → { removed, host, left }
 export async function revokeAllowById(userId, id) {
   const A = await import('./browserAllows.js')
   const r = await A.revokeOne(userId, id)
-  if (!r.removed) return { removed: 0 }
+  if (!r.removed) {
+    // (that memory is gone already — taken back in Settings for the whole site, or pushed out by newer ones: the person's card line that
+    // holds it says so, for good — not 「다음부터 묻지 않음 · 거두기」 again after a reload)
+    if (/^[0-9a-f-]{36}$/i.test(String(id || ''))) {
+      // (another person's memory still there — a project room shows its members' task cards: not theirs to take back, nothing marked)
+      const [held] = await q(`select 1 as x from pro_profile where browser_allows @> $1::jsonb limit 1`, [JSON.stringify([{ id: String(id) }])]).catch(() => [])
+      if (held) return { removed: 0, notYours: true }
+      const rows = await q(`select m.id::text as id, m.content->'allowNotes' as n from pro_messages m join pro_threads t on t.id=m.thread_id
+        where t.user_id::text=$1 and m.kind='task' and m.content->'allowNotes' @> $2::jsonb limit 2`, [String(userId), JSON.stringify([{ id: String(id) }])]).catch(() => [])
+      const at = new Date().toISOString()
+      for (const m of rows) if (Array.isArray(m.n)) await updateMessage(userId, m.id, { allowNotes: m.n.map((n) => (n?.id === String(id) && !n.revoked ? { ...n, gone: at } : n)) }).catch(() => {})
+    }
+    return { removed: 0 }
+  }
   forgetAllowLine(userId, r.host, r.line)
   const at = new Date().toISOString()
-  const mark = (list) => (Array.isArray(list) ? list.map((n) => (n?.id === String(id) ? { ...n, revoked: at } : n)) : list)
+  const left = Number(r.left) || 0
+  const mark = (list) => (Array.isArray(list) ? list.map((n) => (n?.id === String(id) ? { ...n, revoked: at, left } : n)) : list)
   const s0 = sessions.get([...sessions.keys()].find((k) => String(k) === String(userId)))
   const live = s0 && r.task ? taskById(s0, String(r.task)) : null
   if (live?.allowNotes) live.allowNotes = mark(live.allowNotes)
@@ -4089,7 +4104,7 @@ export async function revokeAllowById(userId, id) {
     if (Array.isArray(m?.n)) await updateMessage(userId, r.task, { allowNotes: mark(m.n) }).catch(() => {})
   }
   console.log(`[browser] remembered approval taken back from a task card's line: ${r.host}`)
-  return { removed: 1, host: r.host }
+  return { removed: 1, host: r.host, left }
 }
 // 거두기 of one memory (DELETE /api/browser/allows/:id — a task card's chat line): this person's tasks under way on this server forget that line
 // of that host only

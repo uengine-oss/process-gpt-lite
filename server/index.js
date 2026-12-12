@@ -1435,7 +1435,7 @@ app.delete('/api/browser/allows', auth, async (req, res) => {
 // 거두기 on a task card's line — a removal approved in words in the chat and kept as the person's memory (change chat-approval-memory): that one
 // memory, the person's own only (lib/browser.js revokeAllowById)
 app.delete('/api/browser/allows/:id', auth, async (req, res) => {
-  try { const r = await browser.revokeAllowById(req.user.id, req.params.id); res.status(r.removed ? 200 : 404).json({ ok: !!r.removed, ...r }) } catch (e) { console.warn('[browser-allows]', e.message); res.status(500).json({ error: e.message }) }
+  try { const r = await browser.revokeAllowById(req.user.id, req.params.id); if (r.notYours) return res.status(403).json({ error: L('다른 사람의 승인 기억이라 거둘 수 없어요.', "That remembered approval is someone else's — it cannot be taken back here.") }); res.status(r.removed ? 200 : 404).json({ ok: !!r.removed, ...r }) } catch (e) { console.warn('[browser-allows]', e.message); res.status(500).json({ error: e.message }) }
 })
 // 「다시 하기」 on a task card cut off by a restart (lib/browserLease.js again, need 'restart'): claimed in one statement — queued, held by
 // this server — then that task again on its own card, from where it stopped (lib/agent.js resumeTask — the result goes to the chat as any

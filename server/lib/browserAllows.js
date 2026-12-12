@@ -98,9 +98,11 @@ export async function revokeOne(userId, id, { query = q } = {}) {
         hit as (select e from cur, jsonb_array_elements(coalesce(cur.b, '[]'::jsonb)) e where e->>'id' = $2 and e->>'tenant' = $3 and e->>'cls' = $4 limit 1)
       update pro_profile set browser_allows = coalesce((select jsonb_agg(e) from jsonb_array_elements(coalesce(browser_allows, '[]'::jsonb)) e
         where not (e->>'id' = $2 and e->>'tenant' = $3)), '[]'::jsonb)
-      where user_id=$1 and exists (select 1 from hit) returning (select e from hit) as e`, [userId, key, T(), CLS])
+      where user_id=$1 and exists (select 1 from hit) returning (select e from hit) as e,
+        (select count(*) from jsonb_array_elements(browser_allows) x where x->>'host' = (select e->>'host' from hit) and x->>'tenant' = $3 and x->>'cls' = $4)::int as left`, [userId, key, T(), CLS])
     const e = r?.e || null
-    return e ? { removed: 1, host: e.host, line: e.line, task: e.task || null } : { removed: 0 }
+    // (left: the lines of that host still remembered — another card's approval, an older line: the next removal there may still not ask)
+    return e ? { removed: 1, host: e.host, line: e.line, task: e.task || null, left: Number(r.left) || 0 } : { removed: 0 }
   } catch (e) {
     if (noColumn(e)) return { removed: 0, why: 'no_column' }
     throw e
