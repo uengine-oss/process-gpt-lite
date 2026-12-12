@@ -88,24 +88,32 @@ test('server/.env.example · install/docker-compose.yml 의 PRO_* 는 서버 코
   assert.deepEqual(staleCompose, [], `install/docker-compose.yml 에만 있는 이름: ${staleCompose.join(', ')}`)
 })
 
-test('설치 설명서 표의 PRO_* 는 Compose 로도 넘어가고, 그 .env 키는 install/.env.example 에 있다', () => {
+test('설치 설명서 표의 PRO_* 는 Compose 로도 넘어가고(같은 .env 키 · 같은 기본값), 그 .env 키는 install/.env.example 에 있다', () => {
   const composeText = read(path.join(REPO, 'install', 'docker-compose.yml'))
   const compose = new Set(composeText.match(NAME) || [])
-  // 서버 환경 변수 ← Compose 의 .env 키:  PRO_X: ${KEY:-기본}
-  const keyOf = new Map([...composeText.matchAll(/^\s+(PRO_[A-Z0-9_]+):\s*\$\{([A-Z][A-Z0-9_]*)/gm)].map((m) => [m[1], m[2]]))
+  // 서버 환경 변수 ← Compose 의 .env 키와 기본값:  PRO_X: ${KEY:-기본}
+  const passed = [...composeText.matchAll(/^\s+(PRO_[A-Z0-9_]+):\s*\$\{([A-Z][A-Z0-9_]*)(?::-([^}]*))?\}/gm)]
+  const keyOf = new Map(passed.map((m) => [m[1], m[2]]))
+  const defaultOf = new Map(passed.map((m) => [m[1], m[3] ?? null]))
   const envExample = read(path.join(REPO, 'install', '.env.example'))
   const listed = new Set([...envExample.matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]))
   const rows = read(path.join(REPO, 'install', 'README.md')).split('\n').filter((l) => l.startsWith('|'))
   const notPassed = new Set()
   const wrongKey = []
+  const wrongDefault = []
   for (const row of rows) {
     for (const n of row.match(NAME) || []) if (!compose.has(n)) notPassed.add(n)
-    // 「| `KEY` | `PRO_X` | …」 — 설명서가 적은 .env 키가 Compose 에서 그 변수로 이어지는가
-    const m = row.match(/^\|\s*`([A-Z][A-Z0-9_]*)`\s*\|\s*`(PRO_[A-Z0-9_]+)`\s*\|/)
-    if (m && keyOf.get(m[2]) !== m[1]) wrongKey.push(`${m[1]} → ${m[2]} (Compose: ${keyOf.get(m[2]) || '없음'})`)
+    // 「| `KEY` | `PRO_X` | `기본` … |」 — 설명서가 적은 .env 키가 Compose 에서 그 변수로 이어지고, 기본값 칸이 값으로 시작하면 Compose 의 기본값과 같은가
+    // (「켬(`1`)」 · 「(빈 값)」처럼 글로 시작하는 칸은 값을 견주지 않는다)
+    const m = row.match(/^\|\s*`([A-Z][A-Z0-9_]*)`\s*\|\s*`(PRO_[A-Z0-9_]+)`\s*\|\s*([^|]*)\|/)
+    if (!m) continue
+    if (keyOf.get(m[2]) !== m[1]) wrongKey.push(`${m[1]} → ${m[2]} (Compose: ${keyOf.get(m[2]) || '없음'})`)
+    const shown = m[3].trim().match(/^`([^`]*)`/)
+    if (shown && keyOf.get(m[2]) === m[1] && defaultOf.get(m[2]) !== shown[1]) wrongDefault.push(`${m[2]}: 설명서 ${shown[1]} · Compose ${defaultOf.get(m[2])}`)
   }
   assert.deepEqual([...notPassed], [], `설명서 표에는 있지만 install/docker-compose.yml 이 넘기지 않는 PRO_*: ${[...notPassed].join(', ')}`)
   assert.deepEqual(wrongKey, [], `설명서의 .env 키와 Compose 가 다르다:\n  ${wrongKey.join('\n  ')}`)
+  assert.deepEqual(wrongDefault, [], `설명서의 기본값과 Compose 의 기본값이 다르다:\n  ${wrongDefault.join('\n  ')}`)
   const unlisted = [...keyOf.values()].filter((k) => !listed.has(k))
   assert.deepEqual(unlisted, [], `Compose 가 서버 PRO_* 로 넘기는데 install/.env.example 에 없는 키: ${unlisted.join(', ')}`)
 })
