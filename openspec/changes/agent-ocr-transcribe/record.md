@@ -36,6 +36,7 @@
 2026-12-12, 이 작업 트리 · deepagents 작업 트리, 개발 DB · 로컬 저장소, BFF 는 `NODE_PATH=…/process-gpt-lite-mailatt/server/node_modules`. 실제 모델은 부르지 않았다.
 - Lite 단위: `pdfPages.test.js` PP-U-01~07 7/7 · `chatFileRead.test.js` CR-U-01~10 10/10 · `speechFile.test.js` TA-U-01~21 21/21.
 - Lite 통합(가짜 LiteLLM · 실제 poppler · 실제 /mcp/models): `agentOcrTranscribe.integration.test.js` AOT-I-01~04 4/4. 첫 실행은 개발 DB 가 복구 모드라 AOT-I-04 가 건너뛰어졌고, DB 가 돌아온 뒤 다시 돌려 4/4.
+- (작업 파드 판, 같은 날 저녁) 통합 `agentOcrTranscribe.integration.test.js` AOT-I-01~11 11/11 — 쪽 읽기가 일거리 줄(`pro_pdf_page_jobs`, 개발 DB 에 sql/086)을 거치고, AOT-I-09 는 `server/workers/pdfPages.js` 를 다른 프로세스로 띄워 그 프로세스가 집어 읽고 SIGTERM 에 0 으로 끝나는 것까지. 단위 · 이웃 회귀(`speechFile` · `modelsMcp` · `transcribeSelfTest` · `folderEditRead` · `agentTools` · `pdfPages` · `chatFileRead`) 78/78. 화면 F-AOT-01 · 02 2/2(11.6초 — 시험 스택의 서버 프로세스가 일거리를 집음, 로그 `[pdf-pages] worker job=… done`).
 - 화면: `e2e/tests/feature/agent-ocr-transcribe.spec.js` F-AOT-01 · 02 — 자체 스택 8894 · 5294(가짜 모델 59994 · 가짜 에이전트 59995 · 가짜 받아쓰기 59996). F-AOT-01 은 두 번 통과(4.3분 · 2.1분). F-AOT-02 는 두 번 개발 DB 의 복구 모드(「the database system is in recovery mode」 — 맥의 Docker VM 메모리 부족, 이 변경과 무관)로 첨부 올리기 · 조회가 끊겨 실패했고, DB 가 돌아온 뒤 따로 돌려 통과(25초).
 - 사진 `openspec/specs/chat-file-read/e2e/results/`: `f-aot-01-pages-and-key-light.png`(PC 1280 밝은 테마) · `f-aot-02-pages-and-key-phone-dark.png`(휴대폰 390 밤 테마) — 직접 열어 봄(쪽 글 · 키 거절 줄이 화면 안, 넘침 · 가림 없음).
 - 이웃 회귀(단위): `modelsMcp` · `transcribeSelfTest` · `folderEditRead` · `agentTools` 40/40.
@@ -55,3 +56,4 @@
 - 제작 파일 삭제 · 2026-12-12 20:40 · 11곳 · 81 MB (pgpt-pro/demo/product/agent-ocr-transcribe-demo-ko · agent-ocr-transcribe-explain-ko, demo/explain 의 narration · preview · diagrams · extra · out · scripts 의 agent-ocr-transcribe-ko, scratch 의 나레이션 초안 · 장면 사진)
 - 검증 · 2026-12-12 20:41 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
 - 검증 · 2026-12-12 20:43 · 단계 A+B · 통과 (verify.md)
+- 검증 · 2026-12-12 22:30 · 단계 A+B · 고칠 것 2 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)

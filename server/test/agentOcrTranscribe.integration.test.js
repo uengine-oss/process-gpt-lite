@@ -13,6 +13,8 @@
 //   AOT-I-06 작업자가 없으면 정해진 시간 뒤 pending(일거리 id · 「다시 부르면」) — 작업자가 돌아오면 같은 호출이 그 일거리의 결과를 받는다(새 일거리 없음)
 //   AOT-I-07 사람의 줄: 한 사람 PRO_PDF_PAGES_PER_PERSON 개를 넘으면 바로 busy(429 · 30초 뒤), 줄 전체 PRO_PDF_PAGES_QUEUE 도
 //   AOT-I-08 회사 상한 · 임대: 회사에 running 이 상한이면 다음 것은 집지 않음, 임대가 끝난 running 은 한 번 더 집고, 두 번 끝나면 sweep 이 failed(lease)
+//   AOT-I-10 아무도 집지 않은 일거리(30분)는 넣는 쪽의 sweep 이 no-worker 로 끝낸다 — 작업 파드가 없어도 사람의 줄이 영원히 차지 않는다
+//   AOT-I-11 모델이 한 쪽도 답하지 않은 읽기는 failed(unread) — 남겨 다시 쓰지 않고, 다음 호출은 다시 읽는다
 //   AOT-I-09 따로 도는 작업 파드: server/workers/pdfPages.js 를 다른 프로세스로 띄우면 그 프로세스가 집어 읽고(행의 worker 가 그 프로세스),
 //            SIGTERM 에 일을 마치고 끝난다
 // Run: cd server && NODE_PATH=<node_modules with word-extractor> node --test --test-concurrency=1 test/agentOcrTranscribe.integration.test.js
@@ -299,4 +301,41 @@ test('AOT-I-09 따로 도는 작업 파드(server/workers/pdfPages.js)가 집어
     assert.match(out, /stopped — 0 job\(s\) left/)
   }
   PJ.startPdfPageWorker({ tickMs: 200 })
+})
+
+test('AOT-I-10 아무도 집지 않은 일거리는 넣는 쪽의 sweep 이 끝낸다 — 사람의 줄이 영원히 차지 않는다', { skip: !jobsUp && 'no jobs table' }, async () => {
+  await PJ.stopPdfPageWorker({ graceMs: 5000 })
+  await clearOpen()
+  const who = someone()
+  await withEnv({ PRO_PDF_PAGES_PER_PERSON: '1', PRO_PDF_PAGES_WAIT_MS: '300' }, async () => {
+    const a = await PJ.readPdfPagesQueued(SLIDES, { total: 3, pages: '1', who })
+    assert.equal(a.pending, true)
+    // 31 minutes in line, no work pod took it (an app server with the worker off, no pod)
+    await q(`update pro_pdf_page_jobs set created_at=now() - interval '31 minutes' where id=$1`, [a.job])
+    await PJ.sweep({ force: true }).catch(() => {})
+    const stale = await jobOf(a.job)
+    assert.deepEqual([stale.status, stale.error], ['failed', 'no-worker'])
+    assert.equal(await objectThere(stale.object_key), false)
+    // the person's place is free again
+    const b = await PJ.readPdfPagesQueued(SLIDES, { total: 3, pages: '2', who })
+    assert.equal(b.pending, true)
+  })
+  await clearOpen()
+  PJ.startPdfPageWorker({ tickMs: 200 })
+})
+
+test('AOT-I-11 한 쪽도 못 읽은 읽기는 failed(unread) — 다음 호출은 다시 읽는다', { skip: !jobsUp && 'no jobs table' }, async () => {
+  await PJ.stopPdfPageWorker({ graceMs: 5000 })
+  await clearOpen()
+  const who = someone()
+  const nothing = async (_buf, o) => ({ text: '', pages_total: o.total, read_pages: [], missing_pages: [1], incomplete: true, read_by: 'model', note: '' })
+  PJ.startPdfPageWorker({ tickMs: 200, read: nothing })
+  const first = await PJ.readPdfPagesQueued(SLIDES, { total: 3, pages: '1', who })
+  assert.equal(first.failed, 'unread')
+  assert.match(first.note, /view_pages/)
+  await PJ.stopPdfPageWorker({ graceMs: 5000 })
+  PJ.startPdfPageWorker({ tickMs: 200 })
+  const again = await PJ.readPdfPagesQueued(SLIDES, { total: 3, pages: '1', who })
+  assert.deepEqual(again.read_pages, [1])
+  assert.equal((await q(`select count(*)::int as n from pro_pdf_page_jobs where user_id=$1`, [who]))[0].n, 2, '실패한 것은 다시 쓰지 않고 새로 읽었다')
 })

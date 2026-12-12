@@ -15,8 +15,9 @@
 //                 PRO_PDF_PAGES_PER_COMPANY running in its company; its lease (90 s) is renewed every 30 s while it works. In production
 //                 the work pods run it (server/workers/pdfPages.js, a Deployment scaled by KEDA) and the app server does not
 //                 (PRO_PDF_PAGES_WORKER=off); a single install (Docker, a development server) runs it in its own server process.
-//   the sweep     once a minute: a running job whose lease ran out twice, and a job nobody took for 30 minutes, fail; finished ones are
-//                 removed after the keep time; the PDF copies of all of them go.
+//   the sweep     at most once a minute, where jobs are put in and where they are taken: a running job whose lease ran out twice, and a job
+//                 nobody took for 30 minutes, fail; finished ones are removed after the keep time; the PDF copies of all of them go.
+//   kept results  only a read with pages read is kept (done); a read whose model answered no page fails (unread) — the next call reads again
 // Which companies a process serves (lib/tenant.js): behind the gateway all of them; else its own — a test or development server never
 // takes another one's jobs. Nothing here logs a person's or a file's name.
 import crypto from 'node:crypto'
@@ -80,6 +81,9 @@ export async function enqueue(userId, buf, { total, pages = '', why = '' } = {})
   const kept = `(${LIVE} or (status='done' and finished_at > now() - make_interval(secs => $3)))`
   const [same] = await q(`select * from pro_pdf_page_jobs where tenant_id=$1 and job_key=$2 and ${kept} order by created_at desc limit 1`, [T(), key, J.keepMs / 1000])
   if (same) return same
+  // (the line is counted after the sweep: a job nobody took, or one whose pod is gone, does not hold a person's place for ever — wherever
+  // jobs are put in, also on an app server that takes none)
+  await sweep().catch((e) => console.warn('[pdf-pages] sweep', String(e.message || e).slice(0, 80)))
   const [{ mine, all }] = await q(`select count(*) filter (where tenant_id=$1 and user_id=$2)::int as mine, count(*)::int as all from pro_pdf_page_jobs where ${LIVE}`, [T(), userId])
   if (mine >= J.perPerson) throw busy(L(`이 사람의 그림 PDF 읽기가 이미 ${mine}개 진행 중이에요. 그것이 끝난 뒤(30초쯤 뒤) 다시 불러 주세요.`, `${mine} picture-PDF reads of this person are already under way. Call again once they are done (in about 30 seconds).`))
   if (all >= J.queueMax) throw busy(L('지금 그림 PDF 를 읽는 일이 많아 줄이 찼어요. 30초쯤 뒤 다시 불러 주세요.', 'The line of picture-PDF reads is full right now. Call again in about 30 seconds.'))
@@ -167,6 +171,8 @@ export async function runJob(job, { read = readPdfPages } = {}) {
     const { buf } = await P.bytes(job.object_key)
     // (as the person: their company's model and keys, the language the job was asked in)
     const result = await asUser(job.user_id, () => withLang(job.lang || 'ko', () => read(buf, { total: job.total, pages: job.pages, why: job.why })))
+    // (no page read — the model answered none: a failure, never a result kept for the next call to get again)
+    if (!result?.read_pages?.length) throw Object.assign(new Error('no page was read'), { code: 'unread' })
     await q(`update pro_pdf_page_jobs set status='done', result=$3, finished_at=now(), lease_until=null where id=$1 and worker=$2`, [job.id, WORKER_ID, result])
     console.log(`[pdf-pages] worker job=${String(job.id).slice(0, 8)} done read=${result?.read_pages?.length ?? 0}/${job.total} ${Date.now() - t0} ms`)
     return { done: true }
