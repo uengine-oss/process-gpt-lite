@@ -6,7 +6,8 @@
 //   F-AOT-01 PC · 밝은 테마: 그림만 든 슬라이드 PDF 와 녹음을 붙여 설계를 맡기면 → 가짜 에이전트가 chat_file_read 로 PDF 를 읽고(서버가 쪽을 그려 가짜
 //            모델에 [1쪽]…[3쪽] 그림으로 — 답은 쪽마다 옮긴 글), transcribe_audio 를 한 번 부른다 → 받아쓰기 서비스가 두 모델 모두 401 → 도구는
 //            key_refused · retry false → 에이전트는 다시 부르지 않고 슬라이드 내용으로 답하며 「관리자가 받아쓰기 키를 고쳐야 한다」고 알린다
-//   F-AOT-02 휴대폰 390 · 밤 테마: 같은 흐름, 답이 화면 안에 있고 옆으로 넘치지 않음
+//   F-AOT-02 휴대폰 390 · 밤 테마: 같은 흐름, 답이 화면 안에 있고 옆으로 넘치지 않음(같은 읽기라 F-AOT-01 의 남은 결과를 받는다 — 쪽을 다시 그리지 않음)
+// 쪽 읽기는 작업 파드의 일거리(lib/pdfPageJobs.js): 이 스택의 서버 프로세스가 일거리를 집는다(PRO_PDF_PAGES_WORKER 기본 on — 개발 DB 에 sql/086).
 // 자기 스택(lib/localStack.js: 회사 agent-ocr-web 의 BFF 8894 + Vite 5294 — 쓰이고 있으면 멈춘다; RT_AOT_API_PORT · RT_AOT_WEB_PORT)을 띄우고 지운다.
 // 가짜 모델(59994 — 그림을 읽지 못하고, 받은 쪽 머리마다 정해 둔 글로 답하는 대역) · 가짜 deepagents(59995) · 가짜 받아쓰기 서비스(59996, 언제나 401)는
 // 이 파일이 띄운다. 실제 모델 · 에이전트는 부르지 않는다. PDF 는 server/fixtures/pages/slides-ko.pdf(지어낸 가나정밀 기획안), 녹음은
@@ -148,6 +149,8 @@ test.beforeAll(async () => {
   if (S.apiPort !== API_PORT || S.webPort !== WEB_PORT) throw new Error(`the stack is not on ${API_PORT} · ${WEB_PORT}`)
   A = await S.person(`pro-rt-${TENANT}-a@uengine.org`, '윤가람')
   await S.join(A)
+  // (a read kept from an earlier run — the same person, file and pages — would answer without drawing the pages: start from none)
+  await S.q('delete from pro_pdf_page_jobs where tenant_id=$1', [TENANT]).catch(() => {})
 })
 test.afterAll(async () => {
   for (const s of servers) await new Promise((ok) => s.close(ok))
@@ -157,6 +160,7 @@ test.afterAll(async () => {
   fs.writeFileSync(path.join(REPO, 'e2e/reports', `bff-${TENANT}.log`), S.logs.join(''))
   if (A) await S.q('delete from pro_messages where thread_id in (select id from pro_threads where user_id=$1)', [A.id]).catch(() => {})
   await S.q('delete from pro_team_members where tenant_id=$1', [TENANT]).catch(() => {})
+  await S.q('delete from pro_pdf_page_jobs where tenant_id=$1', [TENANT]).catch(() => {})
   await S.q('delete from users where tenant_id=$1', [TENANT]).catch(() => {})
   await S.stop()
 })
