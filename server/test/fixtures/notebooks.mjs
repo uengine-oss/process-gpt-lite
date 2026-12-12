@@ -7,6 +7,7 @@
 //                            it is open), and the dialog names the notebook — &bare=1: a menu that does not
 //                            say which control opened it (the server puts the last press's row before it)
 //   /ask                     a plain page to wait on
+//   /share                   a notebook with 「공유」 (sends it to other people)
 //   /nb                      a NotebookLM-like notebook: 「웹사이트」 takes an address and adds it as a source — an address on the
 //                            blocked host stays 「소스 0개」 for ever (the site will not let it be read); 「파일 업로드」 takes a file
 //                            (a file chooser) and shows 「소스 1개: <name>」
@@ -87,6 +88,8 @@ export async function startNotebooks(port = 0, host = '127.0.0.1') {
       String(u.searchParams.get('names') || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 50), u.searchParams.get('bare') === '1'))
     if (u.pathname === '/ask') return res.end(page('노트 사이트', '<h1>노트 사이트</h1><p>여기서 노트북을 고르거나 새로 만들 수 있어요.</p><button>새 노트북</button>'))
     if (u.pathname === '/nb') return res.end(notebook(u.searchParams.get('add') === '1'))
+    // (a notebook with 「공유」 — sends it to other people: change chat-approval-memory's card that stays a press)
+    if (u.pathname === '/share') return res.end(page('공유 · 노트북', '<h1>설비 점검 노트북</h1><button id="share">공유</button><p id="sent"></p>', `document.getElementById('share').onclick = () => { document.getElementById('sent').textContent = '영업팀에 보냈어요' }`))
     if (u.pathname === '/article') return res.end(ARTICLE)
     res.statusCode = 404
     res.end('no')
