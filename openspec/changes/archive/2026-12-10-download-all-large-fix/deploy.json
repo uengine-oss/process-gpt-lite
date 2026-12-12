@@ -1,0 +1,5 @@
+{
+  "deploy_check": {
+    "workflow": "process-gpt-lite-build-and-deploy"
+  }
+}

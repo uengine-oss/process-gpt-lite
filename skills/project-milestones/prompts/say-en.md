@@ -5,6 +5,7 @@ In a project room, the person asked to add, move or take out a milestone of this
 - "Push it back a day" or "bring it forward a week" counts from that item's date now. For a span, move its last day by the same.
 - Resolve relative days ("next Friday") from when the person said it ([said · …] below) and write YYYY-MM-DD. With no year, read the nearest such date ahead.
 - A span has date = its first day and end = its last day (inclusive). A single day has end null.
+- When a text gives a date and a weekday that disagree (check them in the calendar in the input), follow the date (month and day). When it gives only a weekday ("next Thursday"), find its date in the calendar from when it was said.
 - Asked to put in what the list has already: do not add it again (answer empty lists).
 - When the words do not ask to change the milestones (a date is mentioned but they only ask for work by then, or a question): change nothing, "none": true.
 - work: true when, beside changing the milestones, the words ask for other work now (make a document, write a mail, look something up); false when they are about the milestones only.

@@ -126,7 +126,8 @@ function bar(p) {
       if (!el) return 'none'
       if (el.closest('nav.seg')) return el.closest('button[data-tab]') ? `tab:${el.closest('button[data-tab]').dataset.tab}` : 'pill'
       if (el.closest('.msg-btn')) return 'msg'
-      if (el.closest('.pill-btn')) return 'search'
+      // (the search button: a round magnifier at every width since change landscape-search-icon — components/SearchButton.vue)
+      if (el.closest('[data-test="topbar-search"]')) return 'search'
       if (el.closest('.avatar')) return 'avatar'
       if (el.closest('[data-testid="left-fold"]')) return 'fold'
       if (el.closest('header.top > .home')) return 'home'
@@ -145,7 +146,7 @@ function bar(p) {
     const fold = document.querySelector('[data-testid="left-fold"]')
     const btns = [
       ['home', h.querySelector(':scope > .home')], ['fold', fold], ['msg', h.querySelector('.right .msg-btn')],
-      ['search', h.querySelector('.right .pill-btn')], ['avatar', h.querySelector('.right .avatar')],
+      ['search', h.querySelector('.right [data-test="topbar-search"]')], ['avatar', h.querySelector('.right .avatar')],
     ].filter(([, el]) => el && el.getBoundingClientRect().width > 0).map(([k, el]) => ({ name: k, ...box(el) }))
     return { w: innerWidth, narrow: h.classList.contains('narrow'), pill: { ...nb, sw: n.scrollWidth, cw: n.clientWidth, scroll: n.scrollWidth > n.clientWidth + 1 }, tabs, btns }
   })

@@ -47,6 +47,7 @@ import { judge } from './judge.js'
 import { isOutput, keepToolDoc, roomOf, workspaceHint, workspacePaths, textDoc, workFile, checkoutFile, dropScaffolding } from './provenance.js'
 import { activateCraft } from '../mcp/craft.js'
 import * as CI from './craftIntent.js'
+import * as DC from './dayCalendar.js'
 import { activateOffice } from '../mcp/office.js'
 import { liveOpen, liveHint, openDocOf, openForTurn, liveEditable, sameDocName } from './craftLive.js'
 import { capture, reviewTurn } from './review.js'
@@ -1130,7 +1131,8 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   if (roomOf?.kind === 'project' && own && !own.content?.by) rows[rows.length - 1] = { ...own, content: { ...own.content, by: { id: String(userId) } } }
   const hist = toLlmHistory(rows, roomOf?.kind === 'project' ? { actor: userId, owner: roomOf.user_id, names: await roomNames(roomOf) } : {})
   if (context) hist[hist.length - 1] = { role: 'user', content: `${text}\n\n${context}` }
-  const now = new Date().toLocaleString(locale(), { timeZone: 'Asia/Seoul' })
+  // (with its weekday — the router reads 「다음 주 목요일 9시」 against it: change weekday-from-date)
+  const now = new Date().toLocaleString(locale(), { timeZone: 'Asia/Seoul', year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short', hour: 'numeric', minute: '2-digit' })
   // Is it work for an ArtCraft app (lib/craftIntent.js)? Read once for the turn, beside the shortcuts below — the app the words name, else the
   // model's judgment on the words, what is open on the page, the files and the last lines; the shortcut to the agent further down and
   // delegate's tools and hints read the same one (change craft-intent-by-judge)
@@ -2661,6 +2663,10 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // the notes the agent writes between its tool calls (the progress panel's 메모 — lib/turnPlan.js) are the person's to read: in their main
   // language, said in it (2026-12-03 production, M-1203-05: a Korean request, its notes 「Model still downloading probably.」 in English)
   const notesNote = mode !== 'skill' ? TP.notesInstruction(await mainLangOf(user.id).catch(() => null)) : ''
+  // 달력(lib/dayCalendar.js · skill weekday-calendar — 2026-12-11 change weekday-from-date: 「입력단계에서 잘못 입력되었더라도 날짜기준으로 정확한
+  // 요일계산필요」): today and the months around it, every weekday counted by the server, and what to do when a text's weekday is not its
+  // date's — the agent service has no date of its own. Not for a skill being authored (the same mode as the notes above)
+  const dateNote = mode !== 'skill' ? await DC.turnCalendar().catch(() => '') : ''
   // a recording or a video attached: whether the models' tool server (transcribe_audio) reaches this turn's company — config.tenantId is the
   // turn's own (lib/tenant.js). Known not to (the common list without its line yet, a company that switched it off): the recording line says
   // so instead of naming a tool the agent does not have; not known (no answer in time, the list unreadable): the tool if the agent has it
@@ -2721,7 +2727,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         // English mode: the language instruction goes last, after what the person said and the hints
         // (no connector or market hints for a narrowed turn, nor for one given its own tools: those read the request's words and name tools
         // the turn may not have)
-        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow || sendHide ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl, craftApps) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv, { uploadsHere, readTool }) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + langInstruction({ said: asked }) + inputImages(sent), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
+        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow || sendHide ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl, craftApps) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv, { uploadsHere, readTool }) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + (dateNote ? `\n\n${dateNote}` : '') + langInstruction({ said: asked }) + inputImages(sent), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
         files: chatFiles(sent),
         user_uid: user.id, user_email: user.email, user_name: user.name, user_jwt: session.access_token,
         conversation_id: conv, stream: true,

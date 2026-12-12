@@ -163,6 +163,7 @@ export async function sourcesOf(user, ids, under = '') {
   const rows = await FC.cardsFor(user, ids)
   const want = ids.map((id) => rows.get(id)).filter(Boolean)
   const out = new Array(want.length).fill(null)
+  const gone = new Array(want.length).fill(null)
   let skipped = 0
   let next = 0
   const one = async () => {
@@ -172,12 +173,12 @@ export async function sourcesOf(user, ids, under = '') {
       if (!parts) continue
       const src = await FC.cardSource(user, row).catch(() => null)
       const size = src ? await sizeOf(src).catch(() => null) : null
-      if (size == null) { skipped++; continue }
+      if (size == null) { skipped++; gone[i] = String(row.content?.name || parts.at(-1)); continue }
       out[i] = { id: String(row.id), name: String(row.content?.name || parts.at(-1)), parts, size, src }
     }
   }
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, want.length) }, one))
-  return { entries: out.filter(Boolean), skipped, readable: want.length }
+  return { entries: out.filter(Boolean), skipped, skippedNames: gone.filter(Boolean), readable: want.length }
 }
 
 // ---------- the zip ----------
@@ -218,8 +219,15 @@ export async function artifactsZip(user, body = {}, { check = false, deps = {} }
     const plan = zipPlan(got.entries)
     const open = deps.open || openOf
     // (each file's stream is made now and reads only when the zip comes to it — opening it waits for that too)
-    const lazy = (e) => Readable.from((async function* () { yield* await open(e.src, e.size) })(), { objectMode: false })
-    const stream = await SE.zipOut(plan.map((e) => ({ rel: e.rel, store: stored(e.rel), open: () => lazy(e) })), { onClose: () => going.delete(me) })
+    // (a file that fails once the zip is going ends the zip — its step, place, card, source and bytes go to the log: never its name)
+    const lazy = (e, i) => Readable.from((async function* () {
+      let got = 0
+      try { for await (const c of await open(e.src, e.size)) { got += c.length; yield c } } catch (err) {
+        console.warn(`[artifacts] zip send ${i + 1}/${plan.length} card ${e.id} ${e.src?.kind || '?'} ${got}/${e.size} B ${err?.code || err?.name || 'error'}`)
+        throw err
+      }
+    })(), { objectMode: false })
+    const stream = await SE.zipOut(plan.map((e, i) => ({ rel: e.rel, store: stored(e.rel), open: () => lazy(e, i) })), { onClose: () => going.delete(me) })
     handed = true
     return { stream, name: zipName(body.name), count: plan.length, skipped: got.skipped, bytes }
   } finally { if (!handed) going.delete(me) }

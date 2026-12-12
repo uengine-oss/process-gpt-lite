@@ -1,0 +1,251 @@
+{
+ "about": "2026-12-11 실제 Google 동의 화면 탐침(change drive-sync-consent-scope research/google-scope-probe.md). 운영 회사 OAuth 클라이언트 · 등록된 리디렉션 주소, 계정은 YouTube 읽기 · Gmail · 캘린더 · Drive 읽기를 앞서 허용(drive.file 없음). 동의 단추는 누르지 않았다. result: blocked = 「액세스 차단됨: 승인 오류 — This request contains scopes that cannot be requested together」 400, consent = 동의 화면 · 계정 선택. 가짜 Google(fixtures/fake-google.mjs)의 규칙이 이 결과를 그대로 맞혀야 한다(googleConsentScopes.test.js).",
+ "earlierGrant": [
+  "openid",
+  "email",
+  "profile",
+  "https://www.googleapis.com/auth/gmail.readonly",
+  "https://www.googleapis.com/auth/calendar.events",
+  "https://www.googleapis.com/auth/gmail.compose",
+  "https://www.googleapis.com/auth/drive.readonly",
+  "https://www.googleapis.com/auth/youtube.readonly"
+ ],
+ "cases": [
+  {
+   "id": "A",
+   "what": "지금까지의 「Drive 에 올리기 허용」(기본 범위 + drive.file 중복)",
+   "scope": [
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/calendar.events",
+    "https://www.googleapis.com/auth/gmail.compose",
+    "https://www.googleapis.com/auth/drive.readonly",
+    "https://www.googleapis.com/auth/drive.file",
+    "https://www.googleapis.com/auth/youtube.readonly",
+    "https://www.googleapis.com/auth/drive.file"
+   ],
+   "include_granted_scopes": true,
+   "result": "blocked"
+  },
+  {
+   "id": "B",
+   "what": "11-30 부터의 새 연결(기본 범위에 drive.file)",
+   "scope": [
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/calendar.events",
+    "https://www.googleapis.com/auth/gmail.compose",
+    "https://www.googleapis.com/auth/drive.readonly",
+    "https://www.googleapis.com/auth/drive.file",
+    "https://www.googleapis.com/auth/youtube.readonly"
+   ],
+   "include_granted_scopes": true,
+   "result": "blocked"
+  },
+  {
+   "id": "C",
+   "what": "B 에서 include_granted_scopes 만 뺌",
+   "scope": [
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/calendar.events",
+    "https://www.googleapis.com/auth/gmail.compose",
+    "https://www.googleapis.com/auth/drive.readonly",
+    "https://www.googleapis.com/auth/drive.file",
+    "https://www.googleapis.com/auth/youtube.readonly"
+   ],
+   "include_granted_scopes": false,
+   "result": "blocked"
+  },
+  {
+   "id": "D",
+   "what": "기본 범위에서 YouTube 를 뺌",
+   "scope": [
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/calendar.events",
+    "https://www.googleapis.com/auth/gmail.compose",
+    "https://www.googleapis.com/auth/drive.readonly",
+    "https://www.googleapis.com/auth/drive.file"
+   ],
+   "include_granted_scopes": false,
+   "result": "consent"
+  },
+  {
+   "id": "D2",
+   "what": "D + include_granted_scopes — 앞서 허용한 YouTube 가 합쳐짐",
+   "scope": [
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/calendar.events",
+    "https://www.googleapis.com/auth/gmail.compose",
+    "https://www.googleapis.com/auth/drive.readonly",
+    "https://www.googleapis.com/auth/drive.file"
+   ],
+   "include_granted_scopes": true,
+   "result": "blocked"
+  },
+  {
+   "id": "E",
+   "what": "11-30 전 기본 연결(drive.file 없음)",
+   "scope": [
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/calendar.events",
+    "https://www.googleapis.com/auth/gmail.compose",
+    "https://www.googleapis.com/auth/drive.readonly",
+    "https://www.googleapis.com/auth/youtube.readonly"
+   ],
+   "include_granted_scopes": false,
+   "result": "consent"
+  },
+  {
+   "id": "F",
+   "what": "E + include_granted_scopes",
+   "scope": [
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/calendar.events",
+    "https://www.googleapis.com/auth/gmail.compose",
+    "https://www.googleapis.com/auth/drive.readonly",
+    "https://www.googleapis.com/auth/youtube.readonly"
+   ],
+   "include_granted_scopes": true,
+   "result": "consent"
+  },
+  {
+   "id": "G",
+   "what": "drive.file 만",
+   "scope": [
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/drive.file"
+   ],
+   "include_granted_scopes": false,
+   "result": "consent"
+  },
+  {
+   "id": "H",
+   "what": "drive.file 만 + include_granted_scopes",
+   "scope": [
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/drive.file"
+   ],
+   "include_granted_scopes": true,
+   "result": "blocked"
+  },
+  {
+   "id": "I",
+   "what": "시트 쓰기 + YouTube",
+   "scope": [
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/spreadsheets",
+    "https://www.googleapis.com/auth/youtube.readonly"
+   ],
+   "include_granted_scopes": false,
+   "result": "consent"
+  },
+  {
+   "id": "K",
+   "what": "시트 쓰기 + drive.file",
+   "scope": [
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/spreadsheets",
+    "https://www.googleapis.com/auth/drive.file"
+   ],
+   "include_granted_scopes": false,
+   "result": "consent"
+  },
+  {
+   "id": "N",
+   "what": "E + 시트 쓰기",
+   "scope": [
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/calendar.events",
+    "https://www.googleapis.com/auth/gmail.compose",
+    "https://www.googleapis.com/auth/drive.readonly",
+    "https://www.googleapis.com/auth/youtube.readonly",
+    "https://www.googleapis.com/auth/spreadsheets"
+   ],
+   "include_granted_scopes": false,
+   "result": "consent"
+  },
+  {
+   "id": "M",
+   "what": "YouTube 만",
+   "scope": [
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/youtube.readonly"
+   ],
+   "include_granted_scopes": false,
+   "result": "consent"
+  },
+  {
+   "id": "O",
+   "what": "profile + drive.file",
+   "scope": [
+    "openid",
+    "email",
+    "profile",
+    "https://www.googleapis.com/auth/drive.file"
+   ],
+   "include_granted_scopes": false,
+   "result": "consent"
+  },
+  {
+   "id": "fixed-main",
+   "what": "고친 뒤 기본 연결",
+   "scope": [
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/calendar.events",
+    "https://www.googleapis.com/auth/gmail.compose",
+    "https://www.googleapis.com/auth/drive.readonly",
+    "https://www.googleapis.com/auth/youtube.readonly"
+   ],
+   "include_granted_scopes": false,
+   "result": "consent"
+  },
+  {
+   "id": "fixed-drive-upload",
+   "what": "고친 뒤 「Drive 에 올리기 허용」",
+   "scope": [
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/drive.file"
+   ],
+   "include_granted_scopes": false,
+   "result": "consent"
+  },
+  {
+   "id": "fixed-sheets-held",
+   "what": "고친 뒤 시트 쓰기(이미 있는 시트 쓰기 포함)",
+   "scope": [
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/calendar.events",
+    "https://www.googleapis.com/auth/gmail.compose",
+    "https://www.googleapis.com/auth/drive.readonly",
+    "https://www.googleapis.com/auth/youtube.readonly",
+    "https://www.googleapis.com/auth/spreadsheets"
+   ],
+   "include_granted_scopes": false,
+   "result": "consent"
+  }
+ ]
+}

@@ -4999,6 +4999,32 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run srj -- npx playwright test --proje
 
 12-10 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 5/5 · 통합 2/2 · F-SRJ-00~07 8/8 · `vite build` 통과. 수정 전 코드(origin/main `aea5e41f`)에서 F-SRJ-00은 실패했다(결과를 눌러도 주소 `/chat` · 목록 맨 아래 유지 · 강조 없음 — `srj-00-before.txt`). 관련 시험: 단위 · 통합 93/93(convOf · projectTopics · fileGroups · i18n-dictionary · topBarFit · appWindow · roomTrash 통합 · conversationMove 통합 포함), Playwright guardrails 4/4(F-GR-03 `?m=` 링크), project-milestones F-PMS-06~10 5/5(F-PMS-07 날짜 → 해당 메시지). F-PMS-01은 오늘부터 22일 뒤가 2027년이라 날짜 표시에 연도가 붙어 실패한다(이 변경에서 수정하지 않은 부분).
 
+### 173. 「모두 내려받기」 큰 묶음(동영상) — 서버가 임시 zip 을 만들고 브라우저가 서명 주소로 직접 받는다, 진행은 서버 상태(「만드는 중 N/M」 · 「묶는 중 N%」), 읽지 못한 파일은 빼고 이름으로 알림 (스펙 `chat-artifacts` 「산출물을 한꺼번에 zip 하나로 내려받는다」 · 「파일 메뉴와 폴더 메뉴의 「내려받기」」 수정, 변경 `openspec/changes/download-all-large-fix`(ADR `design.md`) — 고치는 change `artifacts-download-all` §166)
+
+근거: 2026-12-10 19:17 운영 태블릿 화면 사진 — 동영상 셋(demo.mp4 둘 · demo.webm)이 든 산출물 59개에서 「모두 내려받기」 → 「내려받지 못했어요 — 연결을 확인하고 다시 시도해 주세요.」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB · 로컬 저장소, 회사 `download-all-large-fix`)에서 같은 규모(59개 · 동영상 셋 약 140 MB, 둘째 턴 뒤 63개 · 약 320 MB)로 실행한다. 동영상은 무작위 바이트(로컬 저장소는 파일 하나 50 MB 까지 — 동영상 하나 45 MB). 모델 · deepagents 는 이 파일이 띄우는 대역이고, 사람 · 회사는 지어낸 것(윤가람 · 정하윤 · 문태오, 가나정밀).
+
+```bash
+cd server && node --test test/artifactsZipJobs.test.js                                                     # DLF-U-01~08 · DLF-I-01 (개발 DB · 로컬 저장소 · HTTP)
+cd e2e && ~/.claude/tools/lite/reclock.sh run dlf -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/download-all-large-fix.spec.js   # F-DLF-00~04 (자체 스택 8870~ · 5270~)
+# 고치기 전 코드와 비교: origin/main(63aec594)을 꺼낸 작업 트리에 같은 파일을 두고(mode 'default') DLF_DIAG=1 DLF_TAG=before — 결과 `openspec/specs/chat-artifacts/e2e/results/download-all-large-fix-before.txt`
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 59개 · 동영상 셋(약 140 MB) · 느린 연결 · 받는 도중 탭이 2분 20초 멈춤(백그라운드) → 「연결을 확인」 없이 zip 이 새 창 없이 받아짐, 59개 내용 그대로, 페이지 메모리 증가 < 40 MB (고치기 전: 같은 묶음에서 페이지 메모리 +160 MB) | 운영 사진 12-10 19:17 | F-DLF-00 | feature | ✅ |
+| 받는 도중 저장소의 파일 하나가 사라짐 → 나머지 59개는 받아지고, 그 파일은 끝까지 읽혀 들어가거나 「1개는 읽지 못해 뺐어요 · 지난주 메모.md」 (고치기 전: 서버가 zip 을 끊었고 페이지는 「받는 중 99%」에 멈춤) | 운영 사진 · 원인 후보 (다) | F-DLF-01 · DLF-U-04 · DLF-I-01 | feature · 단위 · 통합 | ✅ |
+| 동영상 넷을 더한 63개 · 약 320 MB(예전 한도 200 MB 초과) — 「만드는 중 N/M」 · 「묶는 중 N%」 뒤 브라우저의 내려받기, 휴대폰 390 밝은 · 밤 | 브리프 | F-DLF-02 | feature | ✅ |
+| 진행 · 결과 글이 태블릿 1200 밤 · PC 1280 에서 상자 안 · 더미 옆에 읽힘 | 브리프 | F-DLF-03 | feature | ✅ |
+| 서명 주소 — 로그인 없이 그 zip 만 · 바꾼 서명 403 · Range 206 · 416 · 남의 상태 404 · 새 묶음 뒤 예전 주소 410 · 만료 뒤 410 · 임시 파일 지움 | 스펙 · 검증 A1-1 | F-DLF-04 · DLF-U-02 · DLF-I-01 | feature · 단위 · 통합 | ✅ |
+| 임시 zip 경로 · UTF-8 이름 · STORE · 다 쓰면 자리 반환 | 고치는 change 계승 | DLF-U-01 | 단위 | ✅ |
+| 권한 — 남의 상태 404 · 열 수 있는 카드 없음 404 · 400 · 413 | 헌법 | DLF-U-03 · DLF-I-01 | 단위 · 통합 | ✅ |
+| 한도 — 파일 하나 · 전체(그 파일 이름) · 임시 자리의 절반 | 브리프 · 검증 A1-2 | DLF-U-05 · F-ADA-06 | 단위 · feature | ✅ |
+| 여러 요청 — mine · 같은 묶음 · 줄(queued → 이어서) · 줄 가득 409 busy · 10분 → busy, 임시 자리가 모자라면 기다림 | 헌법(상한 · 줄) · 검증 A2-3 | DLF-U-06 · 07 · F-ADA-07 | 단위 · feature | ✅ |
+| 정리 — 실패 바로 · 남는 시간 뒤 · 보내는 중이면 끝난 뒤 · 새 묶음이면 예전 zip(사람별 하나) | 브리프 · 검증 A3-1 | DLF-U-08 | 단위 | ✅ |
+| 실제 휴대폰 · 태블릿(안드로이드 Chrome 백그라운드 · iOS Safari) · 데스크톱 앱 · 운영 게이트웨이 경로 | — | — | — | ✗ |
+
+12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 · 통합 `artifactsZipJobs.test.js` 9/9 · `artifactsZip.test.js` 9/9 · 바꾼 모듈을 쓰는 단위(「따로 남긴 파일」 zip `variationSeats.review2~6` · `mediaLink` · `tempDirs` · 내려받기 · 폴더 보기 · 사전) 합계 107/107 · F-DLF-00~04 5/5(4.0분 — F-DLF-00 페이지 메모리 +33 MB · F-DLF-02 +19 · +17 MB, zip 134 MB · 314 MB) · `vite build` 통과. 고치기 전 코드(63aec594)에서는 F-DLF-00(페이지 메모리 +160 MB) · F-DLF-01(서버가 zip 을 끊고 「받는 중 99%」에서 10분 멈춤) 실패 — `openspec/specs/chat-artifacts/e2e/results/download-all-large-fix-before.txt`. 이웃 화면 시험: F-ADA-01~07 7/7(바뀐 결과 글 「내려받기를 시작했어요」 · 바쁨은 `POST /api/artifacts/zip/jobs` 409 · F-ADA-05 는 묶음의 `skippedNames` · F-ADA-06 은 `PRO_ARTIFACTS_ZIP_MAX_MB=1`) · 내려받기(file-download) F-FD 11/11 · F-ZIP-01 실패(메일 시트가 「vault KEK … is not in the keyring」 — 이 맥 개발 DB 의 메일 금고 열쇠 문제로 이 변경과 무관, 그 뒤 F-ZIP-02~07 은 직렬이라 돌지 않음). 사진은 `openspec/specs/chat-artifacts/e2e/results/f-dlf-*.png`(고치기 전 `f-dlf-0N-before-*`).
+
 ### 174. 내 PC 에서만 알 수 있는 일은 기본 에이전트가 그 사람의 PC 의 CLI 에 넘겨 답한다 — 읽기는 바로, 바꾸기 · 비밀 파일 · 시키지 않은 지우기는 카드, 꺼져 있으면 기다렸다 이어서 (스펙 `local-agents` 델타, 변경 `openspec/changes/my-pc-handoff`(ADR `design.md`))
 
 근거: 2026-12-09 사용자가 Lite 의 답 「제가 노트북에서 시리얼 넘버를 직접 읽어 올 수는 없어요 … 이 방에서 「내 PC」 에이전트(Claude Code·Codex)를 쓰고 계시니, 그 에이전트에게 위 명령을 실행해 달라고 하면 …」을 붙여 넣고, 다음 날 「내 pc 시리얼 넘버 확인했나?」. 원인은 앞단 라우터에 PC 로 가는 도구가 없던 것이다. 사용자 선택(12-10): 회사 브라우저 가드레일은 PC 에 쓰지 않음, 묻지 않는 읽기는 장치 정보와 사람이 말한 경로만, 비밀값은 대화에 올리지 않음. PC 의 Claude Code 는 대역(desktop/test/fixtures/fake-tui.js — 받은 글의 지시만 흉내), 라우터 모델 · 서버 에이전트도 시험 파일의 대역이다. 시리얼 넘버는 지어낸 값(C02ZK0FAKE9X), 사람은 지어낸 윤가람 · 서하린.
@@ -5026,3 +5052,77 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run mph -- env NODE_PATH=<word-extract
 
 12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 14/14 · 통합 7/7 · F-MPH-01~05 5/5 · 고치기 전 코드 F-MPH-00 1/1 · MPH_BEFORE 1/1 · `vite build` 통과. 이웃 chatAgents 18/18 · localAgents 41/41 · pcProposals 13/13 · composerPlus 6/6 · routerFallback 9/9 · localStartWait 15/15 · turnPlan 23/23 · projectMining 42/42 · desktop 49/49. 사진 `openspec/specs/local-agents/e2e/results/my-pc-handoff/`.
 
+
+### 175. 「구글 드라이브와 동기화」 · 「Drive 에 올리기 허용」이 Google 승인 오류(400 invalid_request — drive.file 과 youtube.readonly 를 함께 요청)에 막히던 것 — 기본 연결과 따로 된 Drive 올리기 동의 (스펙 `google-connect` ADDED 「Google 이 함께 받지 않는 권한은 한 동의 화면에 묻지 않는다」 · MODIFIED 2, `project-drive-sync` MODIFIED 2, 변경 `openspec/changes/drive-sync-consent-scope`(ADR `design.md`))
+
+근거: 2026-12-11 대시보드 요청(휴대폰 녹화 — 산출물 「구글 드라이브와 동기화」 → 「Drive 에 올리기 허용」 → Google 「액세스 차단됨: 승인 오류」). 같은 날 실제 동의 화면에서 조합을 바꿔 확인했다(`openspec/changes/drive-sync-consent-scope/research/google-scope-probe.md`, 동의 단추는 누르지 않음). 정기 시험은 가짜 Google(`server/test/fixtures/fake-google.mjs`)이 실제와 같은 거절 규칙(그리고 `include_granted_scopes=true` 면 그 계정이 앞서 허용한 범위를 합치는 것)으로 돈다. 실제 Google 확인은 사람 · 계정이 필요해 구현 뒤 한 번(고친 주소 3개 모두 동의 화면 — 같은 기록).
+
+```bash
+cd server && node --test test/googleConsentScopes.test.js                                                     # GS-SC-00~03 · GS-SC-10(실제 탐침 사례 17개를 가짜 규칙이 맞힘)
+cd server && node --test test/googleAccount.test.js test/sheetPanels.test.js test/driveWrite.test.js           # 옛 계약(include_granted_scopes · 기본 범위의 drive.file)을 새 계약으로
+cd server && NODE_PATH=… node --test --test-concurrency=1 --test-timeout=180000 test/googleConnectSso.integration.test.js   # GS-I-09 · GS-I-10 (개발 DB · 가짜 Google)
+cd server && NODE_PATH=… node --test --test-concurrency=1 --test-timeout=300000 test/driveSync.integration.test.js          # DS-I-26 (Drive 올리기 연결만 거두어짐)
+cd e2e && NODE_PATH=… ~/.claude/tools/lite/reclock.sh run drive-consent -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/drive-sync-consent.spec.js tests/feature/drive-sync.spec.js   # F-DSC-01~02 · F-ADS-01~07
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 가짜 Google 이 실제 Google 처럼 drive.file + YouTube 범위를 한 요청에 거절(화면 · 허용 모두 400), `include_granted_scopes=true` 면 앞서 허용한 범위를 합쳐 판단 — 실제 탐침 사례 17개를 그대로 맞힘 | 탐침 12-11 | GS-SC-00 · GS-SC-10 | 단위 | ✅ |
+| 기본 연결은 Gmail · 캘린더 · Drive 읽기 · YouTube 읽기, drive.file · include_granted_scopes 없음 → 동의 화면이 열림(새로 연결하는 사람 포함) | 스펙 GS-SC-01 | GS-SC-01 · GS-I-10 · F-DSC-02 | 단위 · 통합 · feature | ✅ |
+| 「Drive 에 올리기 허용」은 openid · email · drive.file 만(오프라인 갱신 · 동의 화면), YouTube 를 이미 허용한 계정에도 승인 오류 없음 → 허용하면 따로 된 보관함 항목, 기본 연결(메일 · 일정 · YouTube · 시트 쓰기)은 그대로 | 녹화 12-11 · 스펙 GS-SC-02 | GS-SC-02 · GS-I-09 · GS-I-10 · F-DSC-01 | 단위 · 통합 · feature | ✅ |
+| 휴대폰 390: 옛 연결의 주인이 「동기화 켜기」 → 확인 창 → 동의 화면(오류 없음) → 허용 → 같은 프로젝트로 → 「동기화 켜기」 → 드라이브 폴더 · 파일 · 띠 「드라이브 · 방금 맞춤」 | 녹화 12-11 · DS-I-25 | F-DSC-01 | feature | ✅ |
+| 같은 계정으로 다시 연결하면 이미 있는 시트 쓰기를 직접 다시 묻고(drive.file · include_granted_scopes 없음), 다른 계정으로 옮기는 연결에는 넣지 않음 | 스펙 GS-SC-03 | GS-SC-03 · GS-I-10 | 단위 · 통합 | ✅ |
+| 다시 허용하면 항목 하나를 새 토큰으로 · 다른 계정으로 허용하면 consent_other_account(아무것도 안 바뀜) · 기본 연결을 다른 계정으로 옮기면 쓰지 않고 돌아오면 다시 씀 · 보관함에서 지우면 upload 거짓 | 스펙 GS-SC-04 · 05 · 07 | GS-I-10 | 통합 | ✅ |
+| Drive 올리기 연결만 Google 에서 거두어짐(갱신 invalid_grant) → 보관함에서 지우고 drive_upload_scope(「Drive 에 올리기 허용」, google_expired 아님) · 동기화 띠도 같은 까닭 · 다시 허용하면 이어서 | 스펙 GS-SC-08 · DS-I-26 | GS-I-10 · DS-I-26 | 통합 | ✅ |
+| 기본 연결 없이 409 google_not_connected · 다른 권한과 함께 · 서버 브라우저 연결 400 — Google 에 보내지 않음, 휴대폰 방식은 받음 | 스펙 GS-SC-09 | GS-I-10 | 통합 | ✅ |
+| Drive 쓰기(에이전트 올리기 · 폴더 · 동기화)는 Drive 올리기 연결, 동기화 읽기 · 계정 확인은 기본 연결 — 기존 동기화 시험 그대로 | design 결정 4 | F-ADS-01~07 · DS-I-01~24 | feature · 통합 | ✅ |
+| 실제 Google 동의 화면: 고친 코드가 만든 주소 3개(기본 연결 · Drive 올리기 · 시트 쓰기)가 운영 클라이언트에서 모두 동의 화면 · 계정 선택(승인 오류 없음) | proposal 회귀 | 탐침(`research/google-scope-probe.md` 「고친 뒤」) | 사람 몫 · 한 번 | ✅ |
+
+12-11 실행 결과(이 작업 트리, 맥 부하 평균 16~18): 단위 116/116(`googleConsentScopes` 5 포함) · `googleConnectSso.integration` 10/10(GS-I-07 · 09 는 main 에서도 가짜 Google 의 Drive 환경 때문에 실패하던 것 — 이 파일의 Drive 를 자기 대역으로 돌려 고침) · `driveSync.integration` 7/7(DS-I-26 포함) · Playwright F-DSC-01~02 · F-ADS-01~07 8/8(사진 `openspec/changes/drive-sync-consent-scope/e2e/f-dsc-*.png`). `mailAttachments.integration` 의 2건(정리된 메일 · 팩스 TIFF)은 main 에서도 같은 실패로 이번 변경과 무관.
+
+### 176. 머리줄의 검색 단추는 어느 폭에서나 같은 돋보기 단추 — 펼친 휴대폰 가로 · 태블릿 · PC 에서 「검색」 글자 알약 대신 휴대폰 세로와 같은 둥근 돋보기 (스펙 `top-tabs` 델타, 변경 `openspec/changes/landscape-search-icon`(ADR `design.md`))
+
+근거: 2026-12-11 검토자(대시보드) 펼친 휴대폰 가로 화면 사진(CSS 폭 약 924px)과 「검색은 세로모드로 볼때의 ㅡ 모바일에서 ㅡ 나오던 돋보기 버튼으로...」. 넓은 화면은 `.pill-btn` 「검색」, 휴대폰은 왼쪽 둥근 돋보기 — 같은 일을 하는 단추가 두 벌이었다. 한 컴포넌트(`SearchButton.vue`)를 두 자리에 둔다. PO 승인: 검색만(「메시지」 그대로) · 넓은 폭 전부. 폭 사례는 `server/test/landscape-search-icon-cases.json` 하나를 단위 시험과 F-LSI-02 가 같이 돈다.
+
+```bash
+cd server && node --test test/landscapeSearchIcon.test.js test/topBarFit.test.js        # LSI-U-01~02 · HTO-U-01~07(오른쪽 묶음 측정값 ko 212 · en 243)
+cd e2e && ~/.claude/tools/lite/reclock.sh run lsi -- env NODE_PATH=<word-extractor> RT_WORKERS=1 npx playwright test --project=feature tests/feature/header-search-icon.spec.js   # F-LSI-01~05 (자체 스택 9241~ · 5641~)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 사용자 상황 924×610 터치: 「메시지」와 프로필 사이 48px 둥근 돋보기(글자 없음) · 「메시지」 그대로 · 누르면 검색 창(커서) · Esc | 검토자 12-11 | F-LSI-01 | feature | ✅ |
+| 폭 사례 9가지(390 · 760 · 761 · 768 · 800 · 924 · 1000 · 1280 · 1440) × 한 · 영: 같은 단추 · 이름 · 풀이, ≤ 760 왼쪽 · 761 부터 오른쪽, 글자 알약 없음, 탭과 겹치지 않음 | 스펙 · 사례 JSON | F-LSI-02 · LSI-U-01 · 02 | feature · 단위 | ✅ |
+| PC 1280 마우스: 풀이 「검색」 / 「Search」 · 누르면 검색 창 · Esc | 스펙 | F-LSI-03 | feature | ✅ |
+| 밤 · 밝은 테마 대비 ≥ 3:1(화면 사진 화소 — 밤 13.64 · 밝은 3.49), 바탕은 Home 과 같음 | 스펙 · 검토 | F-LSI-04 | feature | ✅ |
+| 휴대폰에서 프로젝트를 연 동안 왼쪽은 ≡ · 검색 단추 없음(그대로), 목록으로 돌아가면 돋보기 | 검증 A1-3 | F-LSI-05 | feature | ✅ |
+| 오른쪽 묶음이 좁아져도 탭 알약은 겹치지 않음 — 영어 스크롤 761~815(전 761~854), 한국어 가운데 845 부터(전 881) | 스펙 `top-tabs` 겹침 요구 | F-HTO-00~07 · HTO-U-02 · 04 | feature · 단위 | ✅ |
+| 실제 접는 휴대폰 기기 · 데스크톱 앱 넓은 창 | — | — | — | ✗ |
+
+12-11 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 25/25(LSI-U · HTO-U · appWindow · i18n 사전) · F-LSI-01~05 5/5 · 이웃 34/34(header-tabs F-HTO-00~07 — 넓은 화면 검색 단추를 `[data-test="topbar-search"]` 로 찾게 고침, top-tabs F-NAV-01~04, search-result-jump F-SRJ-00~07, left-list-width F-LLT-01~08, home-dock-width F-HW-01~06) · 스모크 screens 15/15(자체 개발 스택) · `vite build` 통과. 사진 `openspec/changes/landscape-search-icon/e2e/results/`.
+
+### 177. 요일은 입력 글이 아니라 날짜로 계산 — 에이전트 턴 · 날짜 읽기는 서버가 계산한 달력을 받고 날짜를 따르며, 마일스톤 · 약속 · 메일 일정은 날짜의 요일만 보인다(글의 틀린 요일을 작게 남기지 않음) (스펙 `date-weekday`(새 capability) · `project-room` MODIFIED 「마일스톤은 대화와 … AI 가 채우고 고친다」, 변경 `openspec/changes/weekday-from-date`(ADR `design.md`))
+
+근거: 2026-12-11 대시보드 요청 「요일이 질못됨. 입력단계에서 잘못 입력되었더라도 날짜기준으로 정확한 요일계산필요」. 조사해 보니 에이전트(deepagents)는 오늘 날짜조차 받지 않았고(입력 글의 요일을 옮기거나 짐작), 영어 화면은 한국어 날짜 글의 요일을 원문 그대로 옮겼으며, 날짜를 읽는 모델들은 날짜와 요일이 어긋날 때의 지시가 없었다.
+
+```bash
+cd server && node --test test/weekdayFromDate.test.js                                                                                        # WD-U-01~06 (모델 · DB 없음)
+cd server && NODE_PATH=<word-extractor> node --test --test-concurrency=1 --test-timeout=180000 test/weekdayFromDate.integration.test.js      # WD-I-01~05 (개발 DB, 가짜 판정 · 모델 · 에이전트)
+cd e2e && ~/.claude/tools/lite/reclock.sh run weekday -- env NODE_PATH=<word-extractor> RT_WORKERS=1 npx playwright test --project=feature tests/feature/weekday-from-date.spec.js   # F-WD-01~03 (자기 스택 8810~ · 5210~, 테넌트 weekday-ui)
+cd server && WD_EVAL_ENV=<.env> node eval/weekday/measure.mjs --n 1    # WD-EV-01 실제 모델(에이전트 답 10 · 마일스톤 5, 기준 90%) — 운영자가 돌림
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 에이전트로 가는 턴 메시지에 달력(오늘 · 지난달~3달 뒤 날짜별 요일 · 스킬 `turn.md` 지시), 스킬 만드는 턴에는 없음 | 요청 · 조사 | WD-I-01 · F-WD-03 | 통합 · feature | ✅ |
+| 앞단 라우터의 지금 시각에 요일 | 조사 | WD-I-02 | 통합 | ✅ |
+| 마일스톤: 모델 입력에 12달 달력 · 「날짜를 따른다」, 칩 · 패널 · 열린 줄은 날짜의 요일만 — 글의 틀린 요일은 받지도 남기지도 않음(12-12 PO 피드백), 예전 `said` 는 읽을 때 버림 | 요청 · PO 피드백 | WD-I-03 · F-WD-01 · 02 · WD-U-05 | 통합 · feature · 단위 | ✅ |
+| 말로 고치기: 사람의 말에 틀린 요일이 있어도 칩은 날짜의 요일뿐 · 모델은 달력을 읽음 | 스펙 | WD-I-05 | 통합 | ✅ |
+| 약속 알림 메모 · 메일 일정 설명에도 글의 틀린 요일을 옮겨 적지 않음(프롬프트) | PO 피드백 | WD-U-06 | 단위 | ✅ |
+| 약속 알림(그 사람의 시간대로 오늘 · 3주 · 달 단위가 같은 날) · 메일 일정 · 대신 답 · 맡기기 의도 입력에 달력, 원칙 · 시작 카드 · 메일 답장 · 단계 초안 · 문서 채우기 · 단계 화면 · 브라우저 작업도 | 스펙 | WD-U-03 | 단위 | ✅ |
+| 영어 화면의 한국어 날짜 글은 날짜의 요일로(연도 없으면 가장 가까운 해) | 조사 | WD-U-01 | 단위 | ✅ |
+| 서버의 요일 계산은 `dayCalendar` 한 곳(마일스톤 · 캘린더 일정 · 약속은 다시 내보냄) | spec-check B1 | WD-U-02 | 단위 | ✅ |
+| 스킬 범위(-3 → 0 · 100 → 24 · 글자 → 기본값) · `turns` false · 못 읽으면 기본값 | 스펙 | WD-U-04 | 단위 | ✅ |
+| 실제 모델이 달력을 보고 틀린 요일을 바로잡고 알리는지 · 마일스톤이 날짜를 따르는지(기준 90%) | 스펙 | WD-EV-01 | 실제 모델 | ✅ 12-11 운영자 실행 답 10/10 · 마일스톤 5/5(피드백 뒤 마일스톤 묶음은 날짜 · 끝날만) |
+
+12-11 실행 결과(이 작업 트리): 단위 6/6 · 통합 3/3 · F-WD-01~03 3/3. 12-12 피드백 반영 뒤 다시: 단위 6/6 · 통합 3/3(WD-I-01 · 02 · 03 · 05) · F-WD-01~03 3/3(사진 `openspec/changes/weekday-from-date/e2e/f-wd-*.png`). 기존 마일스톤 통합 PMS-I-01~10 10/10.

@@ -25,6 +25,7 @@ import { L, isEn } from '../lang.js'
 import { oddsOf } from '../decide.js'
 import { judge } from '../judge.js'
 import * as E from '../calendarEvent.js'
+import * as DC from '../dayCalendar.js'
 import { withTenant } from '../tenant.js'
 import { startOf, isOver, whenWords, hideUrls, sourceWords } from './remind.js'
 
@@ -86,9 +87,8 @@ export function wordsOf(input, rules = TRIP_DEFAULTS) {
   return lines.join('\n').slice(-n)
 }
 
-const KO_DAY = '일월화수목금토'
 const DEFAULT_LENGTH = 60 // lib/agenda/read.js DEFAULTS.defaultDurationMin
-const dayWord = (date) => KO_DAY[new Date(`${date}T00:00:00Z`).getUTCDay()]
+const dayWord = (date) => DC.weekdayName(date, false)
 // item: lib/agenda/store.js itemOf; base: baseText ('' = not known); words: wordsOf
 export function tripState(item, { base = '', words = '' } = {}) {
   // (a length the words did not give is the reading's default — not said to the model as if it were known)
@@ -451,8 +451,7 @@ export async function rearm(userId, { now = new Date() } = {}) {
 const badgeOf = (date) => {
   if (!date) return null
   const [, m, d] = date.split('-').map(Number)
-  const wd = new Date(`${date}T00:00:00Z`).getUTCDay()
-  return { d: `${m}/${d}`, w: L(KO_DAY[wd], E.WEEKDAY_EN[wd]) }
+  return { d: `${m}/${d}`, w: DC.weekdayName(date, isEn()) }
 }
 // a look still 'running' with no sign of life for long: the server running it stopped before it ended (a restart) — taken as over, so the card
 // offers it again. A look under way says it is alive every BEAT_MS (run.beat — however long it waits in line or works)

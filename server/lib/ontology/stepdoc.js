@@ -7,6 +7,7 @@
 import { chatJson } from '../llm.js'
 import { prompt, rules } from './discovery.js'
 import { checkpointsOf } from './checkpoints.js'
+import * as DC from '../dayCalendar.js'
 
 const DOC = ['docx', 'xlsx', 'pptx', 'hwpx']
 export const outputFormat = (act) => (act?.outputs || []).map((o) => String(o?.format || '').toLowerCase().replace(/^\./, '')).find((f) => DOC.includes(f)) || ''
@@ -72,7 +73,7 @@ export async function formStep({ row, act, owner, threadId, status, form, extra 
   const { c, intake, earlier } = await caseOf(row)
   const fr = await F.formatOf(task, form.name, form.ofTask || null)
   const keep = (fr?.items || []).filter((x) => x.mandatory && !['image', 'filename'].includes(x.kind)).flatMap((x) => (x.fixed?.length ? x.fixed : [x.text]))
-  const input = { form: form.name, step: task, today: new Date().toLocaleDateString('sv-SE', { timeZone: process.env.PRO_TZ || 'Asia/Seoul' }),
+  const input = { form: form.name, step: task, today: new Date().toLocaleDateString('sv-SE', { timeZone: process.env.PRO_TZ || 'Asia/Seoul' }), calendar: await DC.readCalendarSafe(),
     case: { subject: intake.subject || c?.trigger?.subject || '', body: String(intake.body || '').slice(0, 3000), customer: intake.customer || c?.trigger?.customer || '' },
     definition: { description: act.description || '', instruction: String(act.instruction || '').slice(0, 2000), checkpoints: checkpointsOf(act), extra: String(extra || '').slice(0, 1500) },
     earlier: earlier.slice(-4).map((x) => ({ step: x.task, text: String(x.text || '').slice(0, 1200) })) }

@@ -22,6 +22,7 @@ import { ORCH as LOCAL_ORCH } from '../localAgents/agents.js'
 import { laneFor, laneRoleOf, stepPlan, freezeLanes, isLaneDriven, keepLanes, modeOfKind } from './lanes.js'
 import { ledger } from './review.js'
 import { L } from '../lang.js'
+import * as DC from '../dayCalendar.js'
 
 export const ORCH = 'pgpt-pro-onto'
 const T = () => config.tenantId
@@ -548,7 +549,8 @@ export const ONTO_SKILLS = {
     const intake = c ? await caseIntake(c) : {}
     const earlier = c ? await RM.earlierOfCase(c) : []
     const chars = R.textChars || 2500
-    const input = { today: new Date().toLocaleDateString('sv-SE', { timeZone: process.env.PRO_TZ || 'Asia/Seoul' }), step: row.activity_name, role: act.role || '', kind,
+    // (calendar: every weekday counted by the server — lib/dayCalendar.js, change weekday-from-date)
+    const input = { today: new Date().toLocaleDateString('sv-SE', { timeZone: process.env.PRO_TZ || 'Asia/Seoul' }), calendar: await DC.readCalendarSafe(), step: row.activity_name, role: act.role || '', kind,
       definition: { description: act.description || '', instruction: String(act.instruction || '').slice(0, 2000), checkpoints: checkpointsOf(act) },
       request: { subject: intake.subject || c?.trigger?.subject || '', body: String(intake.body || '').slice(0, chars), from: intake.sender || c?.trigger?.from || '' },
       earlier: earlier.slice(-4).map((x) => ({ step: x.task, text: String(x.text || '').slice(0, 1200) })),

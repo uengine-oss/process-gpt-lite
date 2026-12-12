@@ -17,6 +17,8 @@ import { L } from './lang.js'
 const norm = (s) => String(s || '').trim().toLowerCase()
 // whether both addresses are known and differ (case and surrounding spaces aside): an unknown one is never "another account"
 export const otherAccount = (connected, login) => !!(norm(connected) && norm(login) && norm(connected) !== norm(login))
+// whether two addresses are known and the same account (case and surrounding spaces aside): an unknown one is never the same
+export const sameAccount = (a, b) => !!norm(a) && norm(a) === norm(b)
 
 // what: 'sheet' (the sheet panels, settings) · 'file' (Drive)
 export function otherAccountText(connected, login, what = 'sheet') {

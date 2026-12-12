@@ -4,6 +4,7 @@ import { useRouter, useRoute } from 'vue-router'
 import Icon from './Icon.vue'
 import TeamLayer from './team/TeamLayer.vue'
 import PersonAvatar from './PersonAvatar.vue'
+import SearchButton from './SearchButton.vue'
 import { useTeam } from '../stores/team.js'
 import { useApp } from '../stores/app.js'
 import { narrow, wideLayout } from '../viewport.js'
@@ -130,9 +131,9 @@ watch([narrow, () => aside?.value], async () => { await nextTick(); measure(); w
     <button v-else-if="narrow && app.mode === 'routine' && route.params.instId" class="home press" aria-label="닫기" data-test="instance-close" @click="close">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
     </button>
-    <button v-else-if="narrow" class="home press" aria-label="페이지와 메일 검색" @click="app.searchOpen = true">
-      <Icon name="search" :size="22" />
-    </button>
+    <!-- the search: the same round magnifier at every width (components/SearchButton.vue) — here at the left on a phone, between
+         「메시지」 and the profile wider (change landscape-search-icon) -->
+    <SearchButton v-else-if="narrow" class="home" />
     <button v-else class="home press" :class="{ on: app.dockOpen && app.mode === 'chat' }" :aria-label="app.dockOpen ? 'Home 접기' : 'Home 펼치기'"
       @click="app.mode === 'chat' ? (app.dockOpen = !app.dockOpen) : router.push('/chat')">
       <Icon name="home" :size="22" />
@@ -147,7 +148,7 @@ watch([narrow, () => aside?.value], async () => { await nextTick(); measure(); w
     <div ref="right" class="right">
       <!-- team messenger: unread badge, inbox, shares (components/team) -->
       <TeamLayer :narrow="narrow" :button="!narrow" />
-      <button v-if="!narrow" class="pill-btn" aria-label="페이지와 메일 검색" @click="app.searchOpen = true">검색</button>
+      <SearchButton v-if="!narrow" />
       <!-- my picture (users.profile, the one Process GPT shows too), else my initial -->
       <button class="avatar press" aria-label="설정" data-test="topbar-avatar" @click="router.push(route.path.startsWith('/settings') ? '/chat' : '/settings')"><PersonAvatar :id="app.me?.user?.id" :name="app.me?.user?.name" :picture="app.me?.user?.picture ?? null" size="fill" /></button>
     </div>

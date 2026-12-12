@@ -56,6 +56,7 @@ import { SERVER_ID, heldNow, hold, interruptRows, uuids, OPEN as OPEN_STATES } f
 // what a research task keeps for its answer — the item, its values, a picture of that part of the page, the page itself (change
 // web-answer-evidence)
 import * as WE from './webEvidence.js'
+import * as DC from './dayCalendar.js'
 
 export { STEP } from './browserSteps.js'
 export { PARALLEL } from './browserCapacity.js'
@@ -2057,6 +2058,10 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   await pushFrame(userId, ln)
 
   const messages = [{ role: 'system', content: agentPrompt({ goal, steps: p.steps, files, evidence: !task.evidenceOff, byAgent: !!task.byAgent }) }]
+  // today and this month and the next, every weekday counted by the server (lib/dayCalendar.js — change weekday-from-date): a site's date
+  // picker is chosen by the date, never by a weekday guessed from it; as data after the goal, as the plan below
+  const calendar = await DC.readCalendarSafe({ use: 'browser', en: true })
+  if (calendar) messages.push({ role: 'user', content: calendar })
   // the project's plan, as data after the goal (not in the system prompt the goal's rules are written from)
   if (background) messages.push({ role: 'user', content: hide(task, backgroundNote(background)) })
   // a task that goes on from an earlier one hears what that one did, noted and where it stopped
