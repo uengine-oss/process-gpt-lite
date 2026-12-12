@@ -110,6 +110,7 @@ jobs:
           yq eval -i '
             (select(.kind == "Deployment" and .metadata.name == "process-gpt-lite-web") | .spec.template.spec.containers[0].image) = "'$WEB_IMAGE'" |
             (select(.kind == "Deployment" and .metadata.name == "process-gpt-lite-server") | .spec.template.spec.containers[0].image) = "'$SERVER_IMAGE'" |
+            (select(.kind == "Deployment" and .metadata.name == "process-gpt-lite-pdf-worker") | .spec.template.spec.containers[0].image) = "'$SERVER_IMAGE'" |
             (select(.kind == "Deployment" and .metadata.name == "process-gpt-lite-bridge") | .spec.template.spec.containers[0].image) = "'$BRIDGE_IMAGE'"
           ' deployments/process-gpt-lite.yaml
           grep -n "image:" deployments/process-gpt-lite.yaml

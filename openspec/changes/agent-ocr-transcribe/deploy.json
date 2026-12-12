@@ -1,0 +1,11 @@
+{
+  "prod_sql": [
+    {
+      "file": "server/sql/086_pdf_page_jobs.sql",
+      "verify": "server/sql/verify/086_pdf_page_jobs.sql"
+    }
+  ],
+  "deploy_check": {
+    "workflow": "process-gpt-lite-build-and-deploy"
+  }
+}

@@ -15,6 +15,8 @@ import { editable } from '../lib/office.js'
 import * as REFS from '../lib/folders/refs.js'
 import * as CF from '../lib/chatFolders.js'
 import * as CR from '../lib/chatFileRead.js'
+import { picturePdf } from '../lib/pdfPages.js'
+import { readPdfPagesQueued, unreadNote } from '../lib/pdfPageJobs.js'
 import { conversationOf } from './mail.js'
 
 const TOOLS = [
@@ -30,8 +32,8 @@ const TOOLS = [
   },
   {
     name: 'folder_read',
-    description: '[지식] 한 지식의 기준본(main)에 있는 파일 하나의 내용을 읽습니다(읽기 전용). 텍스트 파일은 본문을, 워드·한글·파워포인트·엑셀·PDF(옛 .doc · .xls · .ppt 도) 는 추출한 본문을, 이미지 같은 파일은 문서 카드 요약을 돌려줍니다. 내용을 참고해 답할 때 쓰세요. 사용자가 파일을 "열어 줘/보여 줘" 하면 folder_open 을 쓰세요. line 에 "my-fork" 를 주면 기준본 대신 이 사용자가 고쳐 쓰는 스킬의 「내 fork」에서 읽습니다(folder 는 그 스킬의 slug — 턴 안내의 [내 fork] 에 나온 그대로).',
-    inputSchema: { type: 'object', properties: { folder: { type: 'string', description: '지식 이름 또는 slug' }, path: { type: 'string', description: '파일 경로(folder_files 의 path)' }, line: { type: 'string', enum: ['my-fork'], description: '선택 — "my-fork": 이 사용자의 스킬 내 fork 에서 읽기' } }, required: ['folder', 'path'] },
+    description: '[지식] 한 지식의 기준본(main)에 있는 파일 하나의 내용을 읽습니다(읽기 전용). 텍스트 파일은 본문을, 워드·한글·파워포인트·엑셀·PDF(옛 .doc · .xls · .ppt 도) 는 추출한 본문을, 글이 그림으로 든 PDF(스캔 · 슬라이드)는 쪽을 그림으로 읽어 쪽마다 글로 옮긴 것을(한 번에 20쪽, 나머지는 pages 로 — 샌드박스 OCR 을 쓰지 마세요), 이미지 같은 파일은 문서 카드 요약을 돌려줍니다. 내용을 참고해 답할 때 쓰세요. 사용자가 파일을 "열어 줘/보여 줘" 하면 folder_open 을 쓰세요. line 에 "my-fork" 를 주면 기준본 대신 이 사용자가 고쳐 쓰는 스킬의 「내 fork」에서 읽습니다(folder 는 그 스킬의 slug — 턴 안내의 [내 fork] 에 나온 그대로).',
+    inputSchema: { type: 'object', properties: { folder: { type: 'string', description: '지식 이름 또는 slug' }, path: { type: 'string', description: '파일 경로(folder_files 의 path)' }, line: { type: 'string', enum: ['my-fork'], description: '선택 — "my-fork": 이 사용자의 스킬 내 fork 에서 읽기' }, pages: { type: 'string', description: '그림으로 된 PDF 에서 읽을 쪽(선택) — "3", "1-5", "21-40". 비우면 첫 쪽부터 20쪽' } }, required: ['folder', 'path'] },
   },
   {
     name: 'folder_open',
@@ -71,14 +73,30 @@ const TOOLS = [
     name: 'chat_file_read',
     description: '[이 대화방의 파일] 이 대화방에 파일 카드로 올라온 파일 하나의 내용을 읽습니다(읽기 전용). 사용자가 올린 첨부(이번 메시지의 것, 앞선 메시지의 것, 다른 주제로 나뉜 대화의 것 모두), 에이전트가 만든 파일, 브라우저 작업이 받아 온 파일, 동료가 공유한 파일을 읽을 수 있어요. '
       + '사용자가 올린 파일이나 메시지 아래 「[이 방의 최근 결과물]」에 보이는 파일은 사람에게 다시 올려 달라고 하기 전에 먼저 이 도구로 읽으세요. 파일 주소를 브라우저 작업(browser_task)이나 직접 내려받기로 열지 마세요 — 이 도구가 서버에 보관된 사본을 읽습니다. '
-      + '문서(PDF · 워드 · 한글 · 엑셀 · 파워포인트)는 추출한 본문을, 그림은 그림에 보이는 글 · 숫자 · 표를 글로 옮긴 것을 돌려줍니다. 녹음 · 영상은 transcribe_audio 에 줄 file 값을 돌려줍니다. '
+      + '문서(PDF · 워드 · 한글 · 엑셀 · 파워포인트)는 추출한 본문을, 그림은 그림에 보이는 글 · 숫자 · 표를 글로 옮긴 것을 돌려줍니다. 글이 그림으로 든 PDF(스캔 · 슬라이드)는 쪽을 그림으로 읽어 쪽마다 글로 옮겨 돌려줍니다(한 번에 20쪽, 나머지는 pages 로) — 샌드박스 OCR 을 쓰지 마세요. 녹음 · 영상은 transcribe_audio 에 줄 file 값을 돌려줍니다. '
       + '찾지 못했다고 하면(found: false) 그때 사람에게 그 파일을 다시 올려 달라고 하세요.',
     inputSchema: { type: 'object', properties: {
       name: { type: 'string', description: '파일 이름이나 card(「[이 방의 최근 결과물]」에 나온 그대로, 또는 첨부의 이름)' },
       why: { type: 'string', description: '무엇을 찾으려고 읽는지 한 줄(선택 — 그림을 읽을 때 참고)' },
+      pages: { type: 'string', description: '그림으로 된 PDF 에서 읽을 쪽(선택) — "3", "1-5", "21-40". 비우면 첫 쪽부터 20쪽' },
     }, required: ['name'] },
   },
 ]
+// a picture PDF's pages as text (a work pod's job — lib/pdfPageJobs.js), as chat_file_read answers: the pages written out, or pending (in line or
+// under way — the agent asks again), or no text with where to look itself (the job failed, no jobs table, no page reader); a page range that is
+// not there and a full line go back to the agent as they are
+export async function pdfPagesOf(buf, o, read = readPdfPagesQueued) {
+  const pages = o.total || 1
+  try {
+    const r = await read(buf, o)
+    if (r.read_pages?.length || r.pending) return { ...r, pages, text: String(r.text || '').slice(0, 40000) }
+    return { pages, text: '', no_text: true, ...(r.failed ? { unreadable: r.failed } : {}), note: r.note || unreadNote(r.failed || 'unread') }
+  } catch (e) {
+    if (e.expose) return { error: e.message, code: e.code, ...(e.retry_after_s ? { retry_after_s: e.retry_after_s } : {}) }
+    console.warn('[mcp] folder_read pdf pages', String(e.message || '').slice(0, 120))
+    return { pages, text: '', no_text: true, note: unreadNote('unavailable') }
+  }
+}
 const BINARY = /\.(docx?|xlsx?|pptx?|hwpx?|pdf|png|jpe?g|gif|webp|psd|mp4|mov|webm|wav|mp3|zip|dxf)$/i
 const DOC = /\.(docx?|xlsx?|pptx?|hwpx|pdf)$/i
 
@@ -190,7 +208,13 @@ export async function callTool(user, name, args = {}, ctx = {}) {
     if (BINARY.test(p) || buf.subarray(0, 8000).includes(0)) {
       const [row] = await q('select card, body from pro_folder_files where folder_id=$1 and path=$2', [folder.id, p]).catch(() => [])
       // the text of a document is read now when the index kept none (full text is kept only for big folders)
-      const body = row?.body || (DOC.test(p) ? (await extract(p, buf).catch(() => ({ text: '' }))).text : '')
+      const got = row?.body ? { text: row.body } : DOC.test(p) ? await extract(p, buf).catch(() => ({ text: '' })) : { text: '' }
+      const body = got.text || ''
+      // a PDF with (almost) no text — a scan, slides: its pages read as pictures by the company's model (lib/pdfPages.js — 2026-12-12)
+      if (p.toLowerCase().endsWith('.pdf') && !got.encrypted && picturePdf(body, got.pages)) {
+        const pdf = await pdfPagesOf(buf, { total: got.pages || 1, pages: args.pages, who: String(user.id) })
+        if (pdf) return text({ folder: own.name, path: asked, ...from, binary: false, kind: 'document', summary: row?.card?.abstract || null, ...pdf })
+      }
       return text({ folder: own.name, path: asked, ...from, binary: !body, summary: row?.card?.abstract || null, keywords: row?.card?.keywords || [],
         text: body ? String(body).slice(0, 30000) : null, ...(body && body.length > 30000 ? { truncated: true } : {}) })
     }

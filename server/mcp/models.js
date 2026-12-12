@@ -35,7 +35,7 @@ export const MODEL_KINDS = [
     tool: {
       name: 'transcribe_audio',
       description: '[받아쓰기] 사람이 준 녹음 · 영상 파일의 말을 글로 옮깁니다(음성 → 글, 사람의 주 언어로). 통화 녹음 · 회의 녹음 · 음성 메모 · 영상의 말을 글로 옮기거나, 그것으로 요약 · 회의록을 만들 때는 늘 이 도구를 쓰세요. '
-        + '샌드박스에 음성 인식 모델(whisper 등)이나 그 패키지를 설치하거나 내려받지 마세요. 이 도구가 실패하면 그 까닭을 사람에게 그대로 알리세요. '
+        + '샌드박스에 음성 인식 모델(whisper 등)이나 그 패키지를 설치하거나 내려받지 마세요. 이 도구가 실패하면 그 까닭을 사람에게 그대로 알리세요. 실패에 retry: false(예: code key_refused — 서버의 받아쓰기 키 문제)가 있으면 다시 부르지 마세요. '
         + 'file 에는 메시지의 「첨부 파일」에 있는 그 파일의 주소나 경로(/workspace/uploads/…)를 그대로 줍니다. 지식의 파일은 folder 와 path 로 줍니다. 다른 사이트의 주소는 읽지 않습니다. '
         + '형식은 파일 내용으로 알아봅니다(m4a · mp3 · mp4 · wav · webm · ogg · flac · mpeg). 긴 녹음은 서버가 나눠 받아쓰고 [분:초] 로 이어 붙입니다. '
         + '돌려주는 것: text(받아쓴 글) · duration_s · model · language, 일부가 비면 incomplete · missing.',
@@ -92,7 +92,7 @@ const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] != null).ma
 // HTTP status below 500) in its own words, with its code; anything else — a file system error names this machine's paths, a library's may
 // name an address — only as a generic line, its details in the server's log (review 2026-12-03)
 export function publicError(e, tool = '') {
-  if (e?.expose) return { error: e.message, code: e.code, ...pick(e, ['reason', 'first', 'size_mb', 'limit_mb', 'retry_after_s']) }
+  if (e?.expose) return { error: e.message, code: e.code, ...pick(e, ['reason', 'first', 'size_mb', 'limit_mb', 'retry_after_s', 'retry']) }
   const status = Number(e?.status)
   if (status >= 400 && status < 500 && !e?.syscall && e?.errno == null) return { error: String(e.message || ''), ...(typeof e.code === 'string' && !/^E[A-Z]+$/.test(e.code) ? { code: e.code } : {}) }
   console.warn(`[mcp] models.${tool} failed: ${e?.name || 'Error'}${e?.code ? ` ${e.code}` : ''} ${String(e?.message || '').slice(0, 300)}`)

@@ -1,0 +1,137 @@
+# process-gpt-k8s 에 넣을 것 — change agent-ocr-transcribe(그림 PDF 쪽 읽기를 작업 파드로, 사용자 결정 2026-12-12). 이 파일은 Lite 저장소의 기록이고,
+# 실제 반영은 오케스트레이터가 process-gpt-k8s 의 초안 PR 로 한다(이 change 는 k8s 저장소를 건드리지 않음).
+#
+# 1) deployments/process-gpt-lite.yaml 끝에 아래 두 문서(Deployment · ScaledObject)를 붙인다.
+#    - 이미지는 Lite 서버와 같은 것(같은 SHA). Lite 의 .github/workflows/deploy.yml 이 이번 change 부터 process-gpt-lite-pdf-worker 의 이미지도
+#      서버 이미지로 바꾼다(yq 한 줄) — 처음 넣을 때는 지금 서버 이미지 태그를 그대로 적는다.
+#    - PVC(/data)는 쓰지 않는다: 일거리 · PDF 사본 · 결과는 공유 DB(pro_pdf_page_jobs, sql/086) · 비공개 버킷(lite-private)에만 있다.
+# 2) 같은 파일의 Deployment process-gpt-lite-server 의 env 에 한 줄을 더한다(앱 서버는 일거리를 넣고 기다리기만 — 집지 않음):
+#            - name: PRO_PDF_PAGES_WORKER
+#              value: "off"
+#    (순서: 작업 파드가 뜬 뒤에 off 로. 작업 파드 없이 off 만 나가면 그림 PDF 읽기는 30분 뒤 no-worker 로 실패한다. 둘 다 없이 Lite 이미지만 나가면
+#     앱 서버가 자기 프로세스에서 집는다 — 예전처럼 동작.)
+# 3) 운영 SQL server/sql/086_pdf_page_jobs.sql(확인 server/sql/verify/086_pdf_page_jobs.sql)이 먼저 — deploy.json prod_sql.
+# 4) KEDA: ScaledObject 는 KEDA CRD 가 있는 클러스터에서만(kubectl get crd scaledobjects.keda.sh). 없으면 ScaledObject 문서를 빼고 Deployment 의
+#    replicas: 1 로 둔다(웜 풀 1, 늘리기는 손으로). TriggerAuthentication supabase-postgres-auth 는 keda/keda-trigger-auth.yaml 의 것을 쓴다.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: process-gpt-lite-pdf-worker
+  labels:
+    app.kubernetes.io/name: process-gpt-lite-pdf-worker
+spec:
+  # KEDA 가 1~5 사이로 맞춘다(ScaledObject 아래). KEDA 가 없으면 이 값 그대로
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: process-gpt-lite-pdf-worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: process-gpt-lite-pdf-worker
+    spec:
+      # SIGTERM 뒤 진행 중인 읽기를 마칠 시간(PRO_PDF_PAGES_GRACE_MS 25초 + 여유). 끝내지 못한 일은 임대(90초)가 끝나면 다른 파드가 다시 집는다
+      terminationGracePeriodSeconds: 40
+      containers:
+        - name: process-gpt-lite-pdf-worker
+          image: ghcr.io/uengine-oss/process-gpt-lite-server:REPLACE_WITH_SERVER_TAG
+          imagePullPolicy: Always
+          command: ["/usr/bin/tini", "--", "node", "workers/pdfPages.js"]
+          env:
+            # 모든 회사의 일거리를 집는다
+            - name: PRO_TENANT_FROM_HEADER
+              value: "1"
+            # 이 파드가 동시에 읽는 일거리(지킴이) — KEDA 의 targetQueryValue 와 같게
+            - name: PRO_PDF_PAGES_PARALLEL
+              value: "2"
+            - name: PRO_PDF_PAGES_PER_COMPANY
+              value: "4"
+            - name: PRO_LLM_BASE_URL
+              value: http://litellm-proxy:4000/v1
+            # 쪽 그림을 읽는 모델 — 앱 서버의 그림 읽기(chat_file_read)와 같은 회사 모델
+            - name: PRO_LLM_MODEL
+              value: claude-opus-5-5
+            - name: PRO_LLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: litellm-proxy-secret
+                  key: LLM_PROXY_API_KEY
+            - name: PRO_SUPABASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: my-config
+                  key: SUPABASE_URL
+            - name: ANON_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: my-secrets
+                  key: SUPABASE_KEY
+            - name: SERVICE_ROLE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: my-secrets
+                  key: SERVICE_ROLE_KEY
+            - name: PRO_DB_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: my-secrets
+                  key: DB_HOST
+            - name: PRO_DB_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: my-secrets
+                  key: DB_PORT
+            - name: PRO_DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: my-secrets
+                  key: DB_NAME
+            - name: PRO_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: my-secrets
+                  key: DB_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: my-secrets
+                  key: DB_PASSWORD
+          resources:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              # 20쪽 × 1568px JPEG(쪽마다 pdftoppm 한 번) + 모델 호출 3묶음
+              memory: 1Gi
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: process-gpt-lite-pdf-worker-scaledobject
+spec:
+  scaleTargetRef:
+    kind: Deployment
+    name: process-gpt-lite-pdf-worker
+  pollingInterval: 5
+  cooldownPeriod: 120
+  # 웜 풀 1 — 첫 읽기가 파드가 뜨기를 기다리지 않게
+  minReplicaCount: 1
+  maxReplicaCount: 5
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 120
+        scaleUp:
+          stabilizationWindowSeconds: 10
+  triggers:
+  - type: postgresql
+    authenticationRef:
+      name: supabase-postgres-auth
+    metadata:
+      sslmode: require
+      # 열린 일거리(줄 + 진행 중) ÷ 파드 하나의 동시 수(PRO_PDF_PAGES_PARALLEL)
+      query: "SELECT COALESCE(COUNT(*), 0) FROM pro_pdf_page_jobs WHERE status IN ('queued', 'running');"
+      targetQueryValue: '2'
+      activationTargetQueryValue: '0'
