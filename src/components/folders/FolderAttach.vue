@@ -107,7 +107,7 @@ const roleText = { owner: '소유자', editor: '편집', runner: '실행', viewe
           <b>{{ newProject ? '이 프로젝트가 작업할 지식' : '지식 붙이기' }}</b>
           <button class="x" aria-label="닫기" @click="app.folderPicker = false">×</button>
         </div>
-        <p class="hint">{{ newProject ? '프로젝트는 이 지식의 변형에서 작업하고, 「반영」해야 원본에 들어가요.' : '에이전트가 이 지식을 읽어요. 바꿔 달라고 할 때만 변형을 만들어요.' }}</p>
+        <p class="hint" data-test="picker-hint">{{ !newProject ? '에이전트가 이 지식을 읽어요. 바꿔 달라고 할 때만 변형을 만들어요.' : pickType === 'skill' || pickType === 'kit' ? '스킬 · 업무 키트는 일하는 방법으로 읽기만 해요. 결과물은 이 프로젝트에 남고, 고쳐 달라고 할 때만 변형으로 반영 요청이 돼요.' : '지식은 그 변형에서 작업하고 「반영」해야 원본에 들어가요. 스킬 · 업무 키트는 읽기만 하고 결과물은 이 프로젝트에 남아요.' }}</p>
         <!-- 유형 고르기: 전체 · 지식 · 스킬 · 업무 키트, each with its type's icon -->
         <div v-if="newProject" class="types" role="radiogroup" aria-label="유형" data-test="picker-types">
           <button v-for="t in PICK_TYPES" :key="t.v" type="button" role="radio" class="ty press" :class="{ on: pickType === t.v, none: !loading && !counts[t.v] }" :aria-checked="pickType === t.v"

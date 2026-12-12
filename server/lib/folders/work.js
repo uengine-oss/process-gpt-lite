@@ -142,9 +142,13 @@ export async function startChatWork({ user, folder, text, threadId }) {
     const seat = await SE.seatOf(v.id).catch(() => null)
     if (seat && seat.place === 'server' && seat.run === 'agent') throw Object.assign(new Error(L('내 fork 에서 다른 다듬기가 진행 중이에요 — 끝난 뒤에 다시 보내 주세요.', 'Another refinement is running on your fork — please send it again when it is done.')), { status: 409, code: 'fork_busy' })
   } else {
+    // (asked in a project's room — a change to a skill or work kit the project reads, openspec/changes/project-start-pick-types: its 반영 요청
+    // says it came from a project — a skill's candidate 「프로젝트에서」, skillForks.js kindOf)
+    const [t] = threadId ? await q('select kind from pro_threads where id=$1', [threadId]).catch(() => []) : []
     v = await S.createVariation(folder, {
       title: text.replace(/\s+/g, ' ').slice(0, 40), kind: 'chat', holder: { type: 'user', id: user.id, name: user.name },
-      source: { label: L(`${user.name} 님의 채팅 요청`, `Chat request from ${user.name}`), room_id: room, thread_id: threadId, engine: 'deepagents', request: text.slice(0, 500) }, createdBy: user.id,
+      source: { label: L(`${user.name} 님의 채팅 요청`, `Chat request from ${user.name}`), room_id: room, thread_id: threadId, engine: 'deepagents', request: text.slice(0, 500),
+        ...(t?.kind === 'project' ? { from_project: true } : {}) }, createdBy: user.id,
     })
   }
   const dir = S.runCheckoutDir(room, folder)

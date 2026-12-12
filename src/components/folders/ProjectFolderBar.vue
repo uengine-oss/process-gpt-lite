@@ -42,6 +42,10 @@ const state = computed(() => {
 const own = computed(() => !!f.value?.own)
 // (resolved on the folder screen, which merges: the project's owner's — a member is told in the room's chip)
 const stuck = computed(() => own.value && !props.thread?.member && live.value && v.value.status !== 'open' && v.value.ahead > 0)
+// the skills · work kits the project's own folder reads (picked on 새 프로젝트 — openspec/changes/project-start-pick-types): a thin bar says what
+// the project works by; outputs stay in the project, the item is only read
+const sources = computed(() => (own.value && Array.isArray(f.value?.sources) ? f.value.sources : []))
+const SOURCE_WORD = { skill: '스킬', kit: '업무 키트' }
 const canMerge = computed(() => live.value && v.value.status !== 'open' && (v.value.ahead > 0 || v.value.status === 'conflicted'))
 // the payload in the list can be older than the folder (merged in 폴더, a turn just committed)
 async function refresh() {
@@ -76,6 +80,12 @@ watch(() => props.thread?.status, (s, was) => { if (was === 'working' && !s) ref
     <button class="merge press" data-test="project-landing-open" title="같은 파일을 어느 쪽으로 둘지 골라 프로젝트 지식에 넣어요" @click="router.push(v.url)">
       <FIcon name="merge" :size="15" />충돌 풀기
     </button>
+  </div>
+  <div v-else-if="f && own && sources.length" class="pfb glass-thin srcs" data-test="project-source-bar">
+    <button v-for="x in sources" :key="x.id" class="fold press" :data-type="x.type" :title="`${x.label} 열기`" @click="router.push(`/folders/${x.slug}`)">
+      <FIcon :name="x.type === 'skill' ? 'agent' : 'branch'" :size="17" /><small class="tk" data-test="project-source-type">{{ SOURCE_WORD[x.type] }}</small><b data-no-i18n>{{ x.label }}</b>
+    </button>
+    <small class="srcw">읽기만 · 결과물은 이 프로젝트에</small>
   </div>
   <div v-else-if="f && own" hidden />
   <div v-else-if="f && tpl" class="pfb glass-thin tpl" data-testid="project-folder-bar" data-test="project-workspace-bar">
@@ -123,6 +133,8 @@ watch(() => props.thread?.status, (s, was) => { if (was === 'working' && !s) ref
 .merge { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 17px; margin-left: auto; background: #1d1d1f; color: #fff; font-size: 13.5px; font-weight: 500; flex: none; }
 :root[data-theme="dark"] .merge { background: #f5f5f7; color: #1d1d1f; }
 .merge:disabled { opacity: .35; cursor: default; }
+.srcs { flex-wrap: wrap; row-gap: 4px; }
+.srcw { color: var(--text-secondary); font-size: 12.5px; margin-left: auto; white-space: nowrap; }
 .tk { flex: none; padding: 1px 7px; border-radius: 8px; font-size: 11.5px; font-weight: 600; background: rgba(124 92 214 / .15); color: #6b4fc8; }
 :root[data-theme="dark"] .tk { color: #c3b2ff; }
 .var.ws { text-align: left; border-radius: 12px; padding: 4px 6px; margin: -4px 0; overflow: hidden; }

@@ -252,9 +252,10 @@ export async function candidateFiles(folder, v) {
   const differs = new Set(now.split('\0').filter(Boolean))
   return changed.filter((c) => differs.has(c.path))
 }
-// (a project working in the skill — 새 프로젝트's 「작업할 지식」, openspec/changes/project-start-pick-types: its variation's 반영 요청 is 「프로젝트에서」)
+// (a change asked of the skill in a project's room — openspec/changes/project-start-pick-types: the project reads the skill, and only a request to
+// change it makes a variation of it (folders/work.js from_project) — or a project that worked in the skill itself before: 「프로젝트에서」)
 export const kindOf = (v) => (isFork(v) ? 'fork' : v.source?.local_job ? 'pc' : (v.source?.candidate === 'source' || v.source?.from?.slug) ? 'folder'
-  : v.source?.project ? 'project' : 'old')
+  : (v.source?.project || v.source?.from_project) ? 'project' : 'old')
 
 async function runCounts(ids) {
   if (!ids.length || !(await ready())) return new Map()
