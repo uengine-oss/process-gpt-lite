@@ -39,3 +39,16 @@
 - 2026-12-10T21:11:51+09:00 · proposal · PO · 검토자
 - 2026-12-10T21:11:51+09:00 · spec · 비즈니스 · 검토자
 - 2026-12-10T21:11:51+09:00 · design · 아키텍트 · 검토자
+
+## 영상
+
+- 데모(대역 — 폴더 끌어 놓기는 녹화 도구가 브라우저에 폴더를 건넴 · 문서 카드 요약 등 모델 호출 10번은 정해 둔 답 · 회사 지도는 graphBoot 대역, 유형 판정은 모델 없이 파일 구조 · 화면 · 서버 · 개발 DB 는 실제): https://youtu.be/QfddtUayoRA (1:35, 일부 공개)
+- 구현 설명: https://youtu.be/ueUYlD5Fi60 (3:20, 일부 공개, 14장면 — 문제 → 판정 규칙 → 구성도 → 첫 내용 판정 흐름 → 유형 바꾸기 · 거절 → 공개 범위 「구성원」 → 결정 · 설계와 달라진 것 표 → 실제 화면 → 시험)
+- 원본 폴더: `pgpt-pro/demo/product/knowledge-types-demo-ko/`(record.mjs · sections.json · cut.json · upload.json · NOTES.md) · `pgpt-pro/demo/explain/`(slug `knowledge-types`) · `pgpt-pro/demo/product/knowledge-types-explain-ko/`. 채널 확인(oEmbed): 둘 다 @uengine5309. 녹화 코드는 b19560ef.
+- 데모 장면: 가나정밀(가상) 윤가람이 PC 폴더 셋을 지식 목록에 놓는다 — 「가나정밀 영업 키트」(.claude 묶음 → 「업무 키트예요 — 에이전트 1 · 스킬 2」 → 키트 띠의 구성 · 「이 키트로 일 시작」) · 「견적서-쓰기」(맨 위 SKILL.md → 스킬 하나, 다시 묻지 않음) · 「가나정밀 참고 자료」(→ 지식) → 탭 「지식 · 스킬 · 업무 키트 · 휴지통」 → ⋯ › 「유형」 확인 창 → 휴대폰 390 밤 · 영어 화면(Work kit).
+- 스펙 증거: `openspec/specs/knowledge-types/e2e/results/knowledge-types-demo-ko-frame-01~05.webp`, 화면 시험 사진 `f-kt-*.png`
+- 녹화 중 찾은 결함: (1) 스킬 화면의 「이 스킬을 전사에 공유하시겠어요?」 띠가 PC 1280 에서 26px 검은 줄로 눌림 — 참조 자리의 요청 단추 알약 스타일 `.ask` 가 띠의 class 에도 걸림(main 에도 있던 것). `button.ask` 로 좁혀 고침 · F-KT-02 에 띠 모양 확인을 더함. 데모 0:40 무렵 화면은 고치기 전 모습이다. (2) 휴대폰 390 지식 화면의 파일 칸 머리줄에서 「올리기」가 오른쪽 밖에 있음 — 그 줄은 옆으로 밀어 닿는 줄(`.ph` overflow-x)이라 그대로 둠(main 과 같음).
+
+## 영상 요청
+
+- 영상 · 2026-12-12 17:25 · 만드는 중 · 에이전트가 녹화
