@@ -14,6 +14,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { config } from '../../config.js'
+import { asJob } from '../usage.js'
 import { q } from '../supa.js'
 import { chatJson } from '../llm.js'
 import { maskPii } from '../policy/pii.js'
@@ -253,7 +254,8 @@ export async function startMailHistory(me, { days = 90 } = {}) {
   if (running) return { job: running.id, already: true }
   const [job] = await q(`insert into pro_onto_jobs (tenant_id, user_id, kind, detail) values ($1,$2,'mail_history',$3) returning id`, [T(), me.id, { days }])
   const tenant = T()
-  runMailHistory(me, job.id, days).catch(async (e) => {
+  // (its model calls count as reading the mail history for the map — lib/usage.js)
+  asJob('map_mail_history', () => runMailHistory(me, job.id, days)).catch(async (e) => {
     console.warn('[ontology] mail history', e.message)
     await q(`update pro_onto_jobs set status='failed', error=$2, finished_at=now() where id=$1`, [job.id, String(e.message).slice(0, 500)]).catch(() => {})
   }).finally(() => emit(me.id, 'ontology', { job: job.id, tenant }))

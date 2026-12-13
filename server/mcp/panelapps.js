@@ -9,6 +9,7 @@ import { signedIn } from '../lib/people.js'
 import * as P from '../lib/panelApps/service.js'
 import { sheetRefIn, createSheetPanel } from '../lib/sheetPanels/service.js'
 import { L, asUser } from '../lib/lang.js'
+import { jobOf } from '../lib/usage.js'
 
 const TOOLS = [
   {
@@ -110,7 +111,7 @@ function buildServer(user) {
     try {
       console.log(`[mcp] panelapps.${params.name} user=${user.id.slice(0, 8)}`)
       // an agent's call carries no language header: the caller's saved language (lib/lang.js)
-      return await asUser(user.id, () => callTool(user, params.name, params.arguments || {}))
+      return await asUser(user.id, () => callTool(user, params.name, params.arguments || {}), jobOf('agent_tool', { feature: 'panel_app' }))
     } catch (e) { return { isError: true, ...text(e.message) } }
   })
   return server

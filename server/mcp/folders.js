@@ -10,6 +10,7 @@ import { mcpUser } from '../lib/agentTokens.js'
 import { catalog, extract } from '../lib/folders/indexer.js'
 import * as S from '../lib/folders/service.js'
 import { L, asUser } from '../lib/lang.js'
+import { jobOf } from '../lib/usage.js'
 import { editable } from '../lib/office.js'
 // reference slots: read through the one resolver, with the caller's role in the source (lib/folders/refs.js)
 import * as REFS from '../lib/folders/refs.js'
@@ -259,7 +260,7 @@ function buildServer(user, ctx = {}) {
     try {
       console.log(`[mcp] folders.${params.name} user=${user.id.slice(0, 8)}`)
       // an agent's call carries no language header: the caller's saved language (lib/lang.js)
-      return await asUser(user.id, () => callTool(user, params.name, params.arguments || {}, ctx))
+      return await asUser(user.id, () => callTool(user, params.name, params.arguments || {}, ctx), jobOf('agent_tool', { feature: 'knowledge' }))
     } catch (e) { return { isError: true, ...text(e.code ? { error: e.message, code: e.code, ...(e.folders ? { folders: e.folders } : {}) } : e.message) } }
   })
   return server

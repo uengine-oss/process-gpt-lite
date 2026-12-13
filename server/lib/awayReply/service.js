@@ -18,7 +18,7 @@ import { config } from '../../config.js'
 import { q } from '../supa.js'
 import { emit } from '../bus.js'
 import { L, langOf, withLang } from '../lang.js'
-import { withUsage } from '../usage.js'
+import { withUsage, jobOf } from '../usage.js'
 import { withTenant } from '../tenant.js'
 import { skillPack } from '../skillPack.js'
 import { OPEN as ASK_OPEN } from '../team/askView.js'
@@ -245,7 +245,7 @@ export async function preview(me, body = {}, deps = {}) {
   if (list.length >= 20) throw new AwayError(429, L('미리 보기를 너무 자주 눌렀어요. 잠시 뒤에 다시 해 주세요.', 'Too many previews. Try again in a moment.'))
   list.push(now); previewed.set(me.id, list)
   const calendar = await withLang(lang, () => DC.readCalendarSafe())
-  const r = await withLang(lang, () => withUsage({ userId: me.id }, () => answer({
+  const r = await withLang(lang, () => withUsage({ userId: me.id, ...jobOf('away_reply') }, () => answer({
     owner, allowTopics: v.allowTopics, neverTopics: v.neverTopics, today: C.dayOf(now, TZ()), question, kept, rules: R, text: t, prompts: sk.prompts, calendar,
     relation: L(`같은 회사 팀원 · 함께 있는 허락 프로젝트: ${mine.map((p) => p.title).join(', ')}`, `A teammate in the same company · allowed projects they are in: ${mine.map((p) => p.title).join(', ')}`),
     noteLabel: L('자리 비움 메모', 'Away note'), chat: deps.chat || (async (a) => (await import('../llm.js')).chat(a)), model: config.llm.fastModel,
@@ -387,7 +387,7 @@ async function work({ id, uuid, roomId, senderId, ownerId, ownerP, mode, shared,
   const lang = await langOf(senderId)
   const owner = await nameOf(ownerId, ownerP.username || ownerP.name)
   // the reply is in the asker's language; the model calls are the owner's (their agent — lib/usage.js)
-  return withLang(lang, () => withUsage({ userId: ownerId }, async () => {
+  return withLang(lang, () => withUsage({ userId: ownerId, ...jobOf('away_reply') }, async () => {
     const t = C.textOf(R, lang)
     // the company's policy: its allow policy must match (on), nothing may refuse — a ledger line either way, none of the words in it
     let pd = null

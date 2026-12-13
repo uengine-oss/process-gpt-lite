@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import { config } from '../config.js'
 import { isEn, ENGLISH_NOTE } from './lang.js'
 import * as llmKeys from './llmKeys.js'
+import { labels, usageHeaders } from './usage.js'
 import { jsonBody, unfenceJson } from './jsonReply.js'
 
 // A model call that never answers would hold its caller forever (the browser worker runs one job
@@ -59,14 +60,17 @@ function learn(model, status, text) {
   return JSON.stringify(q) !== before
 }
 async function post(payload, signal) {
+  // what the call is for — feature · job · project · company · person tags (lib/usage.js): LiteLLM keeps its tokens and spend under each
+  // (change llm-usage-tags), whatever PRO_LLM_KEYS is. The body is left as it was (no user field — the person is a tag)
+  const lab = labels()
   for (let tries = 0; ; tries++) {
     const asked = JSON.stringify(adapt(payload))
-    // with PRO_LLM_KEYS=litellm: the person's key in their company, the call's feature tag (lib/llmKeys.js)
+    // with PRO_LLM_KEYS=litellm: the person's key in their company, the same tags in the body too (lib/llmKeys.js)
     const res = await llmKeys.send((auth) => fetch(`${config.llm.baseUrl}/chat/completions`, {
       method: 'POST',
       // (a time limit per try: learning what a model refuses takes several tries the first time)
       signal: typeof signal === 'function' ? signal() : signal,
-      headers: { Authorization: `Bearer ${auth.key}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${auth.key}`, 'Content-Type': 'application/json', ...usageHeaders(lab, auth.tags || lab.tags) },
       body: JSON.stringify({ ...adapt(payload), ...llmKeys.bodyTags(auth) }),
     }))
     if (res.ok) return res
