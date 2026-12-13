@@ -17,6 +17,7 @@
 import crypto from 'node:crypto'
 import WebSocket from 'ws'
 import { openaiKey, openaiBase } from '../openai.js'
+import { labelsWith, usageHeaders } from '../usage.js'
 import * as P from './pcm.js'
 import { langName } from '../mainLang.js'
 
@@ -119,7 +120,9 @@ class Session {
     const t0 = Date.now()
     this.ready = new Promise((resolve, reject) => {
       const ws = new WebSocket(`${openaiBase().replace(/^http/, 'ws')}/realtime/translations?model=${encodeURIComponent(TRANSLATE_MODEL())}`, {
-        headers: { Authorization: `Bearer ${openaiKey()}`, 'OpenAI-Safety-Identifier': crypto.createHash('sha256').update(String(this.speakerId)).digest('hex').slice(0, 32) },
+        headers: { Authorization: `Bearer ${openaiKey()}`, 'OpenAI-Safety-Identifier': crypto.createHash('sha256').update(String(this.speakerId)).digest('hex').slice(0, 32),
+          // (labelled for LiteLLM — lib/usage.js: the meeting, the speaker as a user: tag)
+          ...usageHeaders(labelsWith({ feature: 'meeting', userId: String(this.speakerId) })) },
       })
       this.ws = ws
       const fail = (e) => { reject(e); this.close() }
@@ -205,7 +208,7 @@ async function chain(meetingId, speakerId, lang, text, piece) {
   const t0 = Date.now()
   const r = await fetch(`${openaiBase()}/audio/speech`, {
     method: 'POST', signal: AbortSignal.timeout(30000),
-    headers: { Authorization: `Bearer ${openaiKey()}`, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${openaiKey()}`, 'Content-Type': 'application/json', ...usageHeaders(labelsWith({ feature: 'meeting', userId: String(speakerId) })) },
     body: JSON.stringify({ model: TTS_MODEL(), voice: voiceFor(speakerId), input: text.slice(0, 1200), response_format: 'pcm',
       instructions: `You are a meeting interpreter speaking ${langName(lang)}. Say it naturally and a little quickly, in the first person, like the speaker would.` }),
   })

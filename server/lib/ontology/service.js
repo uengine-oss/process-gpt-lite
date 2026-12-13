@@ -2,6 +2,7 @@
 // graph, and the map a person sees (θ, a point in time, the automatic values with their evidence).
 import { shownRoutine } from './structure.js'
 import { config } from '../../config.js'
+import { asJob } from '../usage.js'
 import { q } from '../supa.js'
 import { emit } from '../bus.js'
 import { mainThread, addMessage } from '../store.js'
@@ -29,7 +30,8 @@ export async function status(me) {
 export async function startBuild(me, reason = '온톨로지 다시 셈하기') {
   const [job] = await q(`insert into pro_onto_jobs (tenant_id, user_id, kind) values ($1,$2,'build') returning id`, [T(), me?.id || null])
   const tenant = T()
-  rebuild({ actor: me?.email || 'system', reason, job: job.id })
+  // (its model calls count as the map's build — lib/usage.js)
+  asJob('map_build', () => rebuild({ actor: me?.email || 'system', reason, job: job.id }))
     .then((r) => q(`update pro_onto_jobs set status='done', finished_at=now(), detail = detail || $2, found=$3 where id=$1`, [job.id, r, r.tasks || 0]))
     .catch((e) => { console.warn('[ontology] build', e.message); return q(`update pro_onto_jobs set status='failed', error=$2, finished_at=now() where id=$1`, [job.id, String(e.message).slice(0, 500)]) })
     .finally(() => { if (me?.id) emit(me.id, 'ontology', { job: job.id, kind: 'build', tenant }) })
@@ -42,7 +44,7 @@ export async function startConditions(me, { force = false } = {}) {
   const tenant = T()
   const { judgeConditions } = await import('./conditions.js')
   const { sayer } = await import('./feed.js')
-  judgeConditions({ say: sayer(job.id, 40), force })
+  asJob('map_conditions', () => judgeConditions({ say: sayer(job.id, 40), force }))
     .then((r) => q(`update pro_onto_jobs set status='done', finished_at=now(), detail = detail || $2, found=$3 where id=$1`, [job.id, r, r.clear || 0]))
     .catch((e) => { console.warn('[ontology] conditions', e.message); return q(`update pro_onto_jobs set status='failed', error=$2, finished_at=now() where id=$1`, [job.id, String(e.message).slice(0, 500)]) })
     .finally(() => { if (me?.id) emit(me.id, 'ontology', { job: job.id, kind: 'conditions', tenant }) })
@@ -55,7 +57,7 @@ export async function startCandidates(me, { all = false } = {}) {
   const tenant = T()
   const { judgeCandidates } = await import('./candidates.js')
   const { sayer } = await import('./feed.js')
-  judgeCandidates({ say: sayer(job.id, 30), all })
+  asJob('map_candidates', () => judgeCandidates({ say: sayer(job.id, 30), all }))
     .then((r) => q(`update pro_onto_jobs set status='done', finished_at=now(), detail = detail || $2, found=$3 where id=$1`, [job.id, r, (r.high || 0) + (r.mid || 0)]))
     .catch((e) => { console.warn('[ontology] candidates', e.message); return q(`update pro_onto_jobs set status='failed', error=$2, finished_at=now() where id=$1`, [job.id, String(e.message).slice(0, 500)]) })
     .finally(() => { if (me?.id) emit(me.id, 'ontology', { job: job.id, kind: 'candidates', tenant }) })
@@ -72,7 +74,7 @@ export async function startRefine(me, procKey) {
   const [job] = await q(`insert into pro_onto_jobs (tenant_id, user_id, kind, detail) values ($1,$2,'refine',$3) returning id`, [T(), me?.id || null, { proc: procKey }])
   const tenant = T()
   const { sayer } = await import('./feed.js')
-  RF.runReview(me, procKey, { say: sayer(job.id, 20) })
+  asJob('map_refine', () => RF.runReview(me, procKey, { say: sayer(job.id, 20) }))
     .then((r) => q(`update pro_onto_jobs set status='done', finished_at=now(), detail = detail || $2, found=$3 where id=$1`, [job.id, r, r.issues || 0]))
     .catch((e) => { console.warn('[ontology] refine', e.message); return q(`update pro_onto_jobs set status='failed', error=$2, finished_at=now() where id=$1`, [job.id, String(e.message).slice(0, 500)]) })
     .finally(() => { if (me?.id) emit(me.id, 'ontology', { job: job.id, kind: 'refine', proc: procKey, tenant }) })

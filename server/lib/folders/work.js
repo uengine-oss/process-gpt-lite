@@ -26,6 +26,7 @@ import * as SK from './skills.js'
 // a skill refined in chat goes to the person's fork of it (change skill-fork-lifecycle) where that is on
 import * as SF from './skillForks.js'
 import { L, asUser, withLang, langOf } from '../lang.js'
+import { jobOf } from '../usage.js'
 import { pushRoomDir, pullRoomChanges } from '../roomStore.js'
 import { projectStepFolders } from './threadFolders.js'
 import { projectRepoFor } from './gitHttp.js'
@@ -429,7 +430,7 @@ async function recoverChatRuns() {
           return
         }
         await finishChatWork({ user, folder, v, threadId: v.source.thread_id })
-      })
+      }, jobOf('folder_steps'))
       console.log('[folders] recovered chat run', v.id)
     } catch (e) { console.warn('[folders] recover', v.id, e.message) }
   }

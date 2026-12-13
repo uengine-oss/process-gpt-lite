@@ -5405,7 +5405,34 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run tlm -- env NODE_PATH=<word-extract
 
 12-13 결과(이 작업 트리): F-TLM-01~04 4/4 · 고치기 전 코드 F-TLM-01 · 02 · 04 실패(03 은 Lite 의 줄만) · TLM-U-01 · 02 · TLM-I-01 3/3 · 회귀 `multi-select-messages` 9/9 · `file-multi-select` 10/10 · `folder-menu-mention` 8/8 · `project-thread-delete` 6/6 · `context-menu-actions` 6/6(「폴더 → 지식」 옛 말 두 곳 고침) · 서버 `pickedWords` · `fileSend` · `fileMention` · `turnPlan` · `i18n-dictionary` 66/66 · `vite build`. 사진: `openspec/changes/tablet-longpress-menus/e2e/results/f-tlm-*` · `before-*`.
 
-### 188. 새 프로젝트의 「작업할 지식」 — 유형 아이콘 · 유형 고르기, 업무 키트 하나는 프로젝트 지식의 바탕으로 깔리고 지식 · 스킬 여럿은 참조(짧은 목록 · 필요할 때 읽기), 결과물은 프로젝트에만, 고쳐 달라고 할 때만 그 사람의 변형과 반영 요청 (스펙 `knowledge-types` 추가 1 · 수정 2, `project-room` · `skill-lifecycle` · `template-folders` · `folder-refs` 수정 1, 변경 `openspec/changes/project-start-pick-types`(ADR `design.md`))
+### 188. 모델 사용량 꼬리표 — 모든 모델 호출에 기능 · 일 · 프로젝트 · 회사 꼬리표와 사람, LiteLLM 이 꼬리표 · 사람별로 토큰 · 비용을 모음 (스펙 `llm-usage-tags`(새 capability) 추가 6, 변경 `openspec/changes/archive/2026-12-13-llm-usage-tags`(ADR `design.md`), 운영 문서 `docs/llm-usage-tags/README.md`, deepagents uengine-oss/process-gpt-deepagents#23)
+
+근거: 2026-12-13 채팅(PO) — 「각 기능별, 워크별로 어떤 것이 얼마큼 토큰을 사용했는지 확인할 방법이 있나? 예를 들어 메일 확인, 예약작업, 프로젝트별」 · 「litellm 에 던질때 뭔가 키를 줘서 미터링되게」. 운영 LiteLLM 사용 기록에는 `User-Agent` 꼬리표뿐이고 `end_user` 가 비어 있었다. 화면이 바뀌지 않아 Playwright 시험은 없다 — 「단계별 시험 수」 표는 그대로다.
+
+```bash
+cd server && node --test test/llm-usage-tags.test.js                      # UT-01~07 (흉내 끝점, DB 없음)
+cd server && DEEPAGENTS=<deepagents 작업 트리> DEEPAGENTS_PY=<그 venv 의 python> bash test/llm-usage-tags.litellm.sh   # LUT-E-01 — 이 시험만의 LiteLLM v1.82.3 + Postgres(Docker, :4199 · :55498 · 흉내 모델 :4198), KEEP=1 이면 남겨 관리 화면 확인
+cd <deepagents> && python -m pytest tests/test_llm_usage_tags.py           # DA-UT-01 (4)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 사람의 요청: 머리 `x-litellm-tags`(`feature:<영역>` · `tenant:` · `user:<id>`)만, 본문 그대로(`user` · `metadata` 없음), end user 머리 없음, 영역 표(ontology · local-agents · agenda · mail-out …) | 요청 · design 결정 1 · 2 | UT-01 | 단위 | ✅ |
+| 뒷일: `job:` 과 그 일의 기능 — 메일 확인 · 예약 작업 · 타이머가 이어받음 · 일 안의 그 사람 · 도구 서버(`agent_tool`), 사람 없으면 `user:system` | 요청 「메일 확인, 예약작업」 | UT-02 | 단위 | ✅ |
+| 프로젝트 방의 턴 · 계획 갱신은 `project:` — 턴 밖으로 번지지 않음, deepagents metadata `llm_tags`(사람 포함)도 같음 | 요청 「프로젝트별」 | UT-03 | 단위 | ✅ |
+| 개인정보 없음: 주소 · 한글 · 쉼표가 든 값은 다듬지 않고 뺌(사람 → `user:system`, 기능 → `other`) | 공개 저장소 · 위임 판단 | UT-04 · LUT-E-01 | 단위 · 통합 | ✅ |
+| `user` 를 받지 않는 엄격한 끝점에도 한 번에 — 본문에 `user` 가 없음 | 위임 판단(OpenAI 직결 설치판) · 결정 2 | UT-05 | 단위 | ✅ |
+| `PRO_LLM_KEYS=litellm`: 같은 꼬리표(`user:` 포함)가 본문 `metadata.tags` 에도, `pool:extra` 까지 머리와 같음, 키는 그 사람의 것 | design 결정 1 | UT-06 | 단위 | ✅ |
+| 일 이름은 한 목록에서만, 주요 뒷일 시작점에 이름 | 위임 판단 | UT-07 | 단위 | ✅ |
+| 실제 LiteLLM v1.82.3(가상 키): 일별 꼬리표 집계 · `/tag/daily/activity` · 사람별(`user:` 꼬리표) 집계 · 사용 기록의 꼬리표, 회사 둘 · 사람 셋 · 일 셋 · 프로젝트 하나 · deepagents 한 번 | 요청 「litellm … 미터링」 | LUT-E-01 | 통합 | ✅ |
+| LiteLLM 은 end user 가 없는 호출에 그 키가 처음 본 사람을 붙임(시험이 찾음) → 사람은 `user:` 꼬리표, end user 는 대지 않음 — 기록의 `end_user` 모두 비어 있음 · 사람별 end user 집계 없음 | 사용자 결정 12-13(채팅) | LUT-E-01 · UT-01~05 | 통합 · 단위 | ✅ |
+| deepagents: metadata `llm_tags` → 모델 머리 `x-litellm-tags`, 꼴 검사(`user:` 포함), 동시 요청이 섞이지 않음, end user 머리 없음, 꼬리표 없는 요청은 머리 없음 | 스펙 | DA-UT-01 · LUT-E-01 | 단위 · 통합 | ✅ |
+| 관리 화면 Usage › Tag Usage(기능 · 일 · 프로젝트 · 사람(`user:`) 거르기) · Logs 한 줄의 Tags | 운영 문서 | 사진 `ui-*.webp` | 손 확인 | ◐ |
+| 운영 LiteLLM 에 배포한 뒤의 실제 꼬리표 | — | — | — | ✗ |
+
+12-13 결과(이 작업 트리): UT-01~07 7/7 · LUT-E-01 통과(7단계 — 꼬리표 15종의 호출 수 · 토큰 · 비용, 관리 API 4 호출, 사람 `user:` 4 · 3 · 1 · `user:system` 2, `end_user` 모두 비어 있음) · deepagents DA 4/4(전체 902 통과, 실패 15 는 master 에서도 같음) · 이웃 서버 시험 20개 파일 242/242 · 전체 서버 시험의 실패 파일 41개를 origin/main 과 견줘 40개 같음, `agentBrowser.integration` 은 동시 실행의 흔들림(이 가지에서만 실패한 넷은 따로 돌리면 통과). 첫 판의 LUT-E-01 은 사람 없는 호출이 윤가람으로 셈해져 실패 → 사용자 결정(12-13)으로 사람은 `user:` 꼬리표, end user 는 대지 않음. 사진 · 출력: `openspec/changes/archive/2026-12-13-llm-usage-tags/e2e/results/`(`lut-e-01.txt` · `ui-features.webp` · `ui-jobs.webp` · `ui-people.webp` · `ui-log-row.webp`).
+
+### 189. 새 프로젝트의 「작업할 지식」 — 유형 아이콘 · 유형 고르기, 업무 키트 하나는 프로젝트 지식의 바탕으로 깔리고 지식 · 스킬 여럿은 참조(짧은 목록 · 필요할 때 읽기), 결과물은 프로젝트에만, 고쳐 달라고 할 때만 그 사람의 변형과 반영 요청 (스펙 `knowledge-types` 추가 1 · 수정 2, `project-room` · `skill-lifecycle` · `template-folders` · `folder-refs` 수정 1, 변경 `openspec/changes/project-start-pick-types`(ADR `design.md`))
 
 근거: 2026-12-13 태블릿 가로 녹화(대시보드 · PO)와 사용자 답 「프로젝트는 각 프로젝트별 실제 저장소 폴더가 남는다. 당연히 거기에만 결과가 남는다. 지식이나 스킬이나 워크키트에 대한 변경을 요구할때만 내 변형으로 남고 PR이 된다」 · PO 피드백 「업무 키트는 … 한 개만 선택할 수 있고 … 프로젝트의 구조가 된다 … 지식과 스킬은 하나 이상 … progressive disclosure」 — 「프로젝트를 시작할 때 지식을 고르기가 나오는데 여기에 지금 보면 지식 유형만 나와있어요 … 스킬도 고를 수가 있고 … 워크키트도 선택을 할 수 있어야 돼요 여기에 뭐 이렇게 아이콘이 있든지 선택 버튼이 있든지」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB, 회사 `project-start-pick-types`)에서 실행한다. 모델 · deepagents 는 시험 파일의 대역이다 — 고르기 · 연결 · 권한은 모델을 쓰지 않는다. 사람 · 회사는 지어낸 것(가나정밀 · 정하윤 · 김서연 · 박도윤).
 

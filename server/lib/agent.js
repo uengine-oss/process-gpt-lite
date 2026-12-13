@@ -35,6 +35,7 @@ import { displayName, documentFrom, documentsOfRun, editable, officeHint, parseT
 import { UUID, keepName, roomFileNames } from './fileNames.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import * as llmKeys from './llmKeys.js'
+import { withUsage, setUsage } from './usage.js'
 import * as turns from './turns.js'
 import { agentMetadata, bothAllow, hiddenLists, hiddenRun } from './agentMeta.js'
 import { refer as referContext } from './context/refer.js'
@@ -423,7 +424,8 @@ export function runTurn(args) {
   const turn = turns.enqueue({ userId: args.user.id, threadId: args.threadId })
   turn.front = true
   // source: what the turn was started from (a mail's Home card — {actionId}): a teammate's answer asked for in it fills that card's reply too
-  return turnCtx.run({ turn, userMsgId: null, adopted: false, auto: !!args.auto, onRetract: args.onRetract || null, source: args.source || null, handback: args.handback || null }, async () => {
+  // (the turn's own usage labels — lib/usage.js: a project room's turn adds its project there, never to the request or job that started it)
+  return withUsage({}, () => turnCtx.run({ turn, userMsgId: null, adopted: false, auto: !!args.auto, onRetract: args.onRetract || null, source: args.source || null, handback: args.handback || null }, async () => {
     // (the view ends however the turn does — a failure to write the 「멈췄어요」 message must not leave a card running for good)
     let state = 'failed'
     try {
@@ -461,7 +463,7 @@ export function runTurn(args) {
       // its reading; a taken one is over already)
       turnCtx.getStore()?.folderRead?.drop()
     }
-  }).finally(() => turn.finish())
+  })).finally(() => turn.finish())
 }
 // tests: a handler run inside a given turn (server/test/turnPlan.test.js)
 export const _test = { inTurn: (turn, fn) => turnCtx.run({ turn, userMsgId: null, adopted: false, auto: false }, fn), processTurn: (...a) => processTurn(...a),
@@ -792,6 +794,8 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     console.warn(`[turn] not a room of this person's: thread=${String(threadId || '').slice(0, 8)} user=${String(userId).slice(0, 8)}`)
     return null
   }
+  // a project room's turn: its model calls — and the agent's (lib/agentMeta.js labelMeta) — count under the project too (lib/usage.js)
+  if (room0.kind === 'project') setUsage({ project: String(room0.id || threadId) })
   // (the page's own context — an instance page's, a mention's — or its open document came with the message: a resumed run would not get
   // them, so such a message is never an answer that resumes one — lib/hitlResume.js eligible)
   const fromPage = !!String(context ?? '').trim() || !!openDoc

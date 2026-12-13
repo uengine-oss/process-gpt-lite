@@ -6,10 +6,11 @@ import { TeamError, requireMember } from '../lib/team/access.js'
 import * as S from '../lib/meetings/service.js'
 import { runAs } from './teamAssist.js'
 import { L } from '../lib/lang.js'
+import { asJob } from '../lib/usage.js'
 
 export function meetingRoutes(auth) {
   const r = express.Router()
-  if (process.env.PRO_BACKGROUND !== '0') S.startSweeper()
+  if (process.env.PRO_BACKGROUND !== '0') asJob('meeting_sweep', () => S.startSweeper())
   const h = (fn) => async (req, res) => {
     try {
       if (!S.enabled()) throw new TeamError(404, L('회의 기능이 꺼져 있어요.', 'Meetings are turned off.'))

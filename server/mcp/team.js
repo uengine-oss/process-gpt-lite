@@ -13,6 +13,7 @@ import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprot
 import { mcpUser } from '../lib/agentTokens.js'
 import { signedIn } from '../lib/people.js'
 import { asUser, langOf } from '../lib/lang.js'
+import { jobOf } from '../lib/usage.js'
 import * as AT from '../lib/askTeammate.js'
 import * as PP from '../lib/projectPrinciple.js'
 
@@ -60,7 +61,7 @@ function buildServer(user) {
     try {
       console.log(`[mcp] team.${params.name} user=${user.id.slice(0, 8)}`)
       // an agent's call carries no language header: the caller's saved language and company (lib/lang.js)
-      return await asUser(user.id, () => callTool(user, params.name, params.arguments || {}))
+      return await asUser(user.id, () => callTool(user, params.name, params.arguments || {}), jobOf('agent_tool', { feature: 'team' }))
     } catch (e) { return { isError: true, ...text(e.message) } }
   })
   return server

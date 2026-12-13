@@ -39,6 +39,7 @@ import { q } from './supa.js'
 import { emit } from './bus.js'
 import { L, isEn } from './lang.js'
 import { chatJson } from './llm.js'
+import { forProject } from './usage.js'
 import { addMessage, emitToRoom } from './store.js'
 import { skillPack, readSkillDir, bundledDir } from './skillPack.js'
 import { browserSkills, hostsOf } from './browserSkills.js'
@@ -556,7 +557,7 @@ async function postChange(userId, threadId, saved, prevId, d, { backfill = false
 
 // ---------- the model writes the note ----------
 // mode 'backfill' (no note yet) or 'update'. → the next note (not saved), or null when the model gave nothing usable
-export async function draftNote({ user, threadId, mode = 'update', prev = null, reason = '', sk: given = null, call = chatJson }) {
+export async function draftNote({ user, threadId, mode = 'update', prev = null, reason = '', sk: given = null, call = forProject(threadId, chatJson) }) {
   const sk = given || await planSkill()
   const R = sk.rules
   const [t] = await q('select title from pro_threads where id=$1', [threadId])
@@ -695,7 +696,7 @@ export async function afterTurn({ user, threadId, memory = false, call } = {}) {
 // → {saved, chip, item, to} · {already, item, to} (the same item is there) · {full, item, to, items} (that list is full and every item in it is
 // pinned: nothing is dropped to make room — the person picks one to replace, replaceItem: review PR #105 #5) · null (not this person's project)
 // The model is asked outside the room's lane; in it the item goes onto the note as it is then.
-export async function addFromMessage({ user, threadId, text, fromId = null, call = chatJson } = {}) {
+export async function addFromMessage({ user, threadId, text, fromId = null, call = forProject(threadId, chatJson) } = {}) {
   if (!(await ownedProject(user.id, threadId))) return null
   const sk = await planSkill()
   const cur0 = await noteRow(user.id, threadId)

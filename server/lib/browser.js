@@ -21,6 +21,7 @@ import { q, qQuick, admin } from './supa.js'
 import { decide, sure } from './decide.js'
 import { config } from '../config.js'
 import { L, isEn } from './lang.js'
+import { withUsage } from './usage.js'
 import * as mailCode from './mailCode.js'
 import { saveAttachment } from './attachments.js'
 import * as DN from './downloadNames.js'
@@ -1557,7 +1558,12 @@ export const backgroundNote = (background) => `Background — this project's pla
 // actions. from + instruction: a new task that carries on from that one's goal, inputs and page, with the person's new instruction.
 // after: a task id this one comes after (「① … 마저 끝내고 → ② …」). queue: { asked, default } — the person's words that started it and
 // the first action its card offers if it has to wait behind a task that is waiting for them.
-export async function runBrowserTask(args) {
+// (its model calls count under the browser, as the person's, keeping the job and project of the work that asked for it — lib/usage.js; a task
+// the agent asked for through the browser tool server has no person's context of its own)
+export function runBrowserTask(args) {
+  return withUsage({ userId: args.userId, feature: 'browser' }, () => runBrowserTaskOf(args))
+}
+async function runBrowserTaskOf(args) {
   const k = `${args.userId}:${args.threadId}`
   started.set(k, (started.get(k) || 0) + 1)
   const s = sessionRec(args.userId)

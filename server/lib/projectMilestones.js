@@ -29,6 +29,7 @@ import { q } from './supa.js'
 import { emit } from './bus.js'
 import { L, isEn } from './lang.js'
 import { chatJson } from './llm.js'
+import { forProject } from './usage.js'
 import { addMessage, emitToRoom } from './store.js'
 import { skillPack, readSkillDir, bundledDir } from './skillPack.js'
 import { taskLine } from './turnPlan.js'
@@ -440,7 +441,7 @@ const cardText = (c) => [c?.title ? `${L('이름', 'Name')}: ${clean(c.title, 80
 // The model's call: mode fill · update · say. → { ops, upTo, from } or null (no usable answer)
 // start: {card, mail: {actionId}} — what the project was made from (lib/chatProject.js make), else found in the room
 // text · at · fromId: the person's words (say), when they said them
-export async function draft({ user, threadId, mode, cur = null, start = null, text = '', at = null, fromId = null, call = chatJson, deps = {} }) {
+export async function draft({ user, threadId, mode, cur = null, start = null, text = '', at = null, fromId = null, call = forProject(threadId, chatJson), deps = {} }) {
   const sk = await milestoneSkill()
   const R = sk.rules
   const { owner, title } = await ownerOf(threadId)

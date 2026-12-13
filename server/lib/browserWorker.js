@@ -16,6 +16,7 @@ import { addMessage } from './store.js'
 import { getForm } from './processes.js'
 import { emit } from './bus.js'
 import { L, isEn, asUser } from './lang.js'
+import { jobOf } from './usage.js'
 
 const ORCH = 'browser-automation-agent'
 const CONSUMER = `pgpt-pro-browser-${process.pid}`
@@ -45,7 +46,8 @@ async function handle(row) {
   const owner = await ownerOf(row)
   if (!owner) throw new Error('no human participant to act for')
   const [u] = await q('select id::text as id from users where (id::text=$1 or email=$1) limit 1', [owner]).catch(() => [])
-  return asUser(u?.id || owner, () => handleAs(row, owner))
+  // (an owner known only by an address is no person id: labels() leaves it out — lib/usage.js)
+  return asUser(u?.id || owner, () => handleAs(row, owner), jobOf('browser_step'))
 }
 async function handleAs(row, owner) {
   const job = crypto.randomUUID()

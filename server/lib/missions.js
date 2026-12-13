@@ -23,6 +23,7 @@ import { PGPT_ROOT } from './paths.js'
 import { fetchRoomDir, rmRoomCopy } from './roomStore.js'
 import { L, isEn, locale, asUser, langInstruction } from './lang.js'
 import { withTenant } from './tenant.js'
+import { jobOf } from './usage.js'
 import { sendsToTelegram } from './scheduleIntent.js'
 import { marketHint } from './marketHint.js'
 import { alarmOf, NOTICE_TYPE } from './alarms.js'
@@ -354,7 +355,8 @@ async function deliverTelegram(s, text, threadId, tag = {}) {
 // the person, and the run's chat lines and notification belong there. Older schedules without one: the
 // person's own tenant (lib/tenant.js asTenantOf)
 export function inScheduleTenant(s, fn) {
-  const run = () => asUser(s.user_id, fn)
+  // (its model calls — and its agent's — count as a scheduled run: lib/usage.js)
+  const run = () => asUser(s.user_id, fn, jobOf('schedule_run'))
   return s.tenant_id ? withTenant(s.tenant_id, run) : run()
 }
 async function runMissionAs(s, trigger, opts = {}) {
