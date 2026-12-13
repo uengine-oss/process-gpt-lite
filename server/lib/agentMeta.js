@@ -7,6 +7,7 @@
 // the hidden lists still apply on top (a name on both is hidden). Sent only to a service that says it reads them (GET /mcp/common
 // capabilities — lib/agentTools.js).
 import { config } from '../config.js'
+import { labels } from './usage.js'
 
 // how many names deepagents reads of each list (core/llm/mcp.py _HIDDEN_MAX): a longer list would be cut there without a word
 export const HIDDEN_MAX = 50
@@ -42,9 +43,13 @@ export const hiddenMeta = (extra = null) => {
     // (both keys, even empty: either one as a list turns the allow-list on, and an empty one allows nothing of that kind)
     ...(allow ? { allowed_tool_servers: allow.servers, allowed_tools: allow.tools } : {}) }
 }
-// metadata for an agent request: the call site's own fields, then the tool lists (a call site cannot leave the hidden ones out); extra: the
-// turn's own additions ({tools, servers}) and its allow-list ({allow: {servers, tools}})
-export const agentMetadata = (own = {}, extra = null) => ({ ...own, ...hiddenMeta(extra) })
+// what the agent's own model calls count under in LiteLLM (change llm-usage-tags): the request's labels (lib/usage.js — feature · job ·
+// project · company · person tags), which deepagents puts on each model call of the run (core/llm/usage_tags.py: x-litellm-tags).
+// Ids and fixed words only.
+export const labelMeta = (l = labels()) => ({ llm_tags: l.tags })
+// metadata for an agent request: the call site's own fields, then the labels and the tool lists (a call site cannot leave the hidden ones
+// out); extra: the turn's own additions ({tools, servers}) and its allow-list ({allow: {servers, tools}})
+export const agentMetadata = (own = {}, extra = null) => ({ ...own, ...labelMeta(), ...hiddenMeta(extra) })
 
 // A tool name as the agent reports it: the name itself, or with its server's name in front (`gmail-mcp_send_email`,
 // `server__send_email`, `server.send_email`) — the same tool (deepagents core/llm/mcp.py is_hidden_name reads it the same way)

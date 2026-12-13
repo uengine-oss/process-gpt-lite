@@ -3,6 +3,7 @@
 // Design: process-gpt/openspec/changes/pgpt-pro-team-sharing/design.md
 import express from 'express'
 import { L } from '../lib/lang.js'
+import { asJob } from '../lib/usage.js'
 import { getThread, mainThread, addMessage } from '../lib/store.js'
 import { runTurn } from '../lib/agent.js'
 import { TeamError, requireMember, resolveRecipients, rateLimit, notOnTeam } from '../lib/team/access.js'
@@ -53,16 +54,17 @@ export function teamRoutes(auth) {
   const r = express.Router()
   // messages written anywhere (process-gpt's UI, agents, here) reach pgpt-pro clients live
   // (not on a PRO_BACKGROUND=0 development server: the main server already listens and assists)
+  // (each watcher's model calls count under its own kind of work — lib/usage.js; what it starts keeps that)
   if (process.env.PRO_BACKGROUND !== '0') {
-    M.startRoomFeed()
+    asJob('team_feed', () => M.startRoomFeed())
     // team assist watches every new person-written message in a room (lib/team/assist.js)
-    watchRooms()
+    asJob('team_feed', () => watchRooms())
     // …and so do plans agreed there (lib/agenda/rooms.js — a message written in Process GPT's own screens too)
-    import('../lib/agenda/rooms.js').then((A) => A.watch()).catch((e) => console.warn('[agenda] watch', e.message))
+    import('../lib/agenda/rooms.js').then((A) => asJob('agenda_rooms', () => A.watch())).catch((e) => console.warn('[agenda] watch', e.message))
     // …and the answer to a request the AI sent for someone, written in Process GPT's own UI
-    AT.watchAnswers()
+    asJob('ask_teammate', () => AT.watchAnswers())
     // …and a 1:1 message to someone who is away (자리 비움 대신 답), written in Process GPT's own UI too
-    AW.watch()
+    asJob('away_reply', () => AW.watch())
   }
   const h = (fn) => async (req, res) => {
     try {

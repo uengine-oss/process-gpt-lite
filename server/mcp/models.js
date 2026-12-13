@@ -20,6 +20,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { mcpUser } from '../lib/agentTokens.js'
 import { asUser, L } from '../lib/lang.js'
+import { jobOf } from '../lib/usage.js'
 import { transcribeConfigured } from '../lib/meetings/transcribe.js'
 import * as SF from '../lib/speechFile.js'
 
@@ -82,7 +83,7 @@ function buildServer(user) {
     try {
       console.log(`[mcp] models.${params.name} user=${user.id.slice(0, 8)}`)
       // an agent's call carries no language header: the caller's saved language and company (lib/lang.js)
-      return await asUser(user.id, () => callTool(user, params.name, params.arguments || {}))
+      return await asUser(user.id, () => callTool(user, params.name, params.arguments || {}), jobOf('agent_tool', { feature: 'speech' }))
     } catch (e) { return { isError: true, ...text(publicError(e, params.name)) } }
   })
   return server

@@ -13,6 +13,7 @@ import { getSecret, putItem, deleteItem } from './vault.js'
 import { emit } from './bus.js'
 import { mainThread, addMessage } from './store.js'
 import { L, isEn, asUser, langInstruction } from './lang.js'
+import { jobOf } from './usage.js'
 import { CUSTOMER_STAND_IN } from './mining/recorder.js'
 import { clientFor, clientById } from './googleClient.js'
 import { sameAccount } from './googleAccount.js'
@@ -526,7 +527,8 @@ export async function mailTenantOf(userId, provider) {
 // 2026-11-23 — the card 「…초안 검토하고 회신하기」 came with no drafts). Then in the owner's language.
 export async function pollInTenant(userId, provider) {
   const t = await mailTenantOf(userId, provider).catch(() => null)
-  const run = () => asUser(userId, () => pollUser(userId))
+  // (its model calls count as mail checking — lib/usage.js)
+  const run = () => asUser(userId, () => pollUser(userId), jobOf('mail_poll'))
   return t ? withTenant(t, run) : run()
 }
 
@@ -587,7 +589,7 @@ export async function resumeDrafts() {
     asUser(j.user_id, () => runHwpxJob(j.id, j.user_id, j.thread_id, j.args.tool, j.args.name, j.args.mail_id, j.args.tag || {}).catch(async (e) => {
       console.warn('[mail] resumed draft', e.message)
       await addMessage(j.user_id, j.thread_id, 'agent', 'text', { text: L(`${j.args.name} 초안을 만들지 못했어요: ${e.message}`, `I couldn't make the draft of ${j.args.name}: ${e.message}`), ...(j.args.tag || {}) })
-    }))
+    }), jobOf('mail_draft'))
   }
 }
 // A design request (a floor plan with the proposal): CADCraft draws it first (the agent, through

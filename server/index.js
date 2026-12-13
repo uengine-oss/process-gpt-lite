@@ -169,7 +169,7 @@ import { googleAccountRoutes } from './routes/googleAccount.js'
 import { googleConnectRoutes, stateCookie, baseOf, googlePage } from './routes/googleConnect.js'
 import * as googleClient from './lib/googleClient.js'
 import { tenantMiddleware, withTenant, multiTenant, tenantOfAuthUser, forEachTenant } from './lib/tenant.js'
-import { withUsage, featureOf } from './lib/usage.js'
+import { withUsage, featureOf, asJob, jobOf } from './lib/usage.js'
 import * as llmKeys from './lib/llmKeys.js'
 import * as llmUsage from './lib/llmUsage.js'
 
@@ -330,7 +330,7 @@ app.get('/api/auth/google/start', async (req, res) => {
 // and where Google comes back (GET /api/auth/google/callback) — routes/googleConnect.js, with this server's side effects
 app.use('/api', googleConnectRoutes({
   auth, browser, mainThread, finishLogin, rememberGooglePicture, ensureHubBinding, onboardConnected, fromAgentBrowser,
-  pollMail: (userId) => asUser(userId, () => mail.pollUser(userId, { announce: true })),
+  pollMail: (userId) => asUser(userId, () => mail.pollUser(userId, { announce: true }), jobOf('mail_poll')),
 }))
 
 // The server browser's last page after the consent (the card says the rest)
@@ -541,7 +541,7 @@ app.post('/api/mail/poll', auth, async (req, res) => res.json(await mail.pollUse
 // PRO_BACKGROUND=0: a second server for development (another port) that must not run the pollers,
 // workers and registries the main one already runs (mail, cron callbacks, agent workers, mcp-hub sync)
 const background = process.env.PRO_BACKGROUND !== '0'
-if (background) setTimeout(() => mail.resumeDrafts().catch((e) => console.warn('[mail] resume', e.message)), 5000)
+if (background) setTimeout(() => asJob('mail_draft', () => mail.resumeDrafts()).catch((e) => console.warn('[mail] resume', e.message)), 5000)
 // 연습 메일 받기 (Settings): the fictional mails a demo mailbox can be sent ({template: id} below)
 app.get('/api/mail/demo-templates', auth, (req, res) => res.json(mail.demoTemplates().map(({ id, label, hint, from, subject }) => ({ id, label, hint, from, subject }))))
 // 메일 보관함(lib/mailArchive.js): 읽은 메일 — 주인만 보고 지운다
@@ -618,7 +618,7 @@ try {
 } catch (e) { if (!(e.code === 'ERR_MODULE_NOT_FOUND' && /Cannot find module '[^']*\/routes\/ontologyFormal\.js'/.test(String(e.message)))) throw e }
 // the ontology's agent steps (orchestration pgpt-pro-onto) and habit questions run here even with PRO_BACKGROUND=0:
 // no other server polls that orchestration, so nothing races for them (PRO_ONTOLOGY_WORKER=0 turns it off)
-import('./lib/ontology/run.js').then((m) => m.startOntologyWorker()).catch((e) => console.warn('[onto-worker]', e.message))
+import('./lib/ontology/run.js').then((m) => asJob('map_step', () => m.startOntologyWorker())).catch((e) => console.warn('[onto-worker]', e.message))
 // the assignees' own CLI agents on their desktops (lib/localAgents, docs/local-agents/design.md): devices, a step's local runs, steering;
 // the desktops' links (WebSocket /api/local-agents/link) and the step worker (orchestration pgpt-pro-local) start with the server below
 app.use('/api', localAgentRoutes(auth))
@@ -1519,17 +1519,17 @@ const server = app.listen(config.port, async () => {
   // server may run it too (PRO_BILLING_METER=1)
   if (background || process.env.PRO_BILLING_METER === '1') startMeter()
   // is there a transcription model behind PRO_TRANSCRIBE_*? (/api/config transcribe) — a development server checks once
-  startSelfTest({ repeat: background })
+  asJob('transcribe_check', () => startSelfTest({ repeat: background }))
   // (a development or test server with PRO_NOTIFY_FEED=1 sends its own tenant's notices to its subscriptions — e2e push-hitl's fake push service)
   if (!background && process.env.PRO_NOTIFY_FEED === '1') notify.startNotificationFeed()
   // the reminders of plans (lib/agenda/fire.js): every minute; a test stack with PRO_BACKGROUND=0 runs it with PRO_AGENDA_TICK_MS
-  if (background || process.env.PRO_AGENDA_TICK_MS) startAgendaTicker(forEachTenant)
+  if (background || process.env.PRO_AGENDA_TICK_MS) asJob('agenda_tick', () => startAgendaTicker(forEachTenant))
   // projects kept in step with their owner's Google Drive, archived once over (lib/driveSyncWorker.js — PRO_DRIVE_SYNC, PRO_DRIVE_SYNC_TICK_SEC;
   // a test stack without the background starts it by giving PRO_DRIVE_SYNC_TICK_SEC)
-  if (background || process.env.PRO_DRIVE_SYNC_TICK_SEC) startDriveSync(forEachTenant)
+  if (background || process.env.PRO_DRIVE_SYNC_TICK_SEC) asJob('drive_sync', () => startDriveSync(forEachTenant))
   // picture-PDF page reads (lib/pdfPageJobs.js — change agent-ocr-transcribe): a single install takes its own jobs in this process; in production the
   // work pods do (server/workers/pdfPages.js, KEDA) and this server only puts them in — PRO_PDF_PAGES_WORKER=off. (A test stack too: its jobs.)
-  if (pdfPageWorkerOn()) startPdfPageWorker()
+  if (pdfPageWorkerOn()) asJob('pdf_pages', () => startPdfPageWorker())
   // this server still holds the cards of its browser tasks under way: said every beat, with what each has done so far (lib/browserLease.js)
   repeatEvery(browserLease.LIMITS().beatMs, () => browser.beat(), { first: browserLease.LIMITS().beatMs })
   // (a development or test server sweeps the cards nobody holds too when asked — its own company's people only: PRO_BROWSER_SWEEP=1, e2e
@@ -1552,7 +1552,7 @@ const server = app.listen(config.port, async () => {
   // turns wait their turn in memory (lib/turns.js): a message still marked 대기 will not be answered now
   await q(`update pro_messages set content = (content - 'queued') || '{"dropped":true}'::jsonb where role='user' and content ? 'queued'`)
     .catch((e) => console.warn('[start] queued turns reset', String(e?.message || e).slice(0, 80)))
-  mail.startPoller()
+  asJob('mail_poll', () => mail.startPoller())
   // what grows by itself on this server and in storage (2026-11-30): people's browser profiles emptied of all but their sign-ins when too
   // big or long unused (lib/browserProfiles.js), and a file card's own copy in storage once a shared folder holds the same content
   // (lib/storageCopies.js) — a minute or two after start, then every PRO_BROWSER_PROFILE_SWEEP_HOURS / PRO_STORAGE_SWEEP_HOURS (0: never)
@@ -1582,28 +1582,28 @@ const server = app.listen(config.port, async () => {
   }
   // every company's plan, re-applied to LiteLLM every ten minutes (lib/plans/apply.js)
   startPlanSync(forEachTenant)
-  startBrowserWorker()
-  startSkillWorker()
+  asJob('browser_step', () => startBrowserWorker())
+  asJob('skill_step', () => startSkillWorker())
   // proposals from a PC (「스킬을 등록할까요?」 · 「폴더를 올릴까요?」) past their hour, and a skill's files once its proposal no longer waits
   startPcProposalSweep(forEachTenant)
-  startMiningScan()
+  asJob('mining_scan', () => startMiningScan())
   // registering Lite's connectors in the tenant's system list changes what ProcessGPT shows: not
   // behind the ProcessGPT gateway, where the tenants are ProcessGPT's own
   if (!config.tenantFromHeader) startSystemRegistry()
   notify.startNotificationFeed()
-  startScheduleTicker(fire)
-  startFolderSteps()
+  asJob('schedule_run', () => startScheduleTicker(fire))
+  asJob('folder_steps', () => startFolderSteps())
   // the folders' repositories packed at night, one at a time (lib/folders/gc.js)
   startFolderGc()
   startCopiesGc()
   // shared folders' documents the old image could not read get their cards now (lib/folders/indexer.js)
-  setTimeout(() => retryUnreadCards().then((n) => n && console.log(`[folders] cards again in ${n} folder(s)`)).catch((e) => console.warn('[folders] cards again', e.message)), 30_000)
-  startConstraintSweep()
+  asJob('folder_index', () => setTimeout(() => retryUnreadCards().then((n) => n && console.log(`[folders] cards again in ${n} folder(s)`)).catch((e) => console.warn('[folders] cards again', e.message)), 30_000))
+  asJob('constraint_sweep', () => startConstraintSweep())
   // agent steps stopped by a passing error are queued again (lib/stepRetry.js)
-  startStepRetry()
+  asJob('step_retry', () => startStepRetry())
   // a teammate the AI asked for someone who has not answered in a day: the person hears of it (lib/askTeammate.js)
   // (one query for every company — lib/askTeammate.js sweep)
-  askTeammate.startSweep()
+  asJob('ask_teammate', () => askTeammate.startSweep())
 })
 // how long one request may take to arrive whole (Node's own default is five minutes): an upload of 200 MB on a slow line takes longer.
 // A folder going up request by request gives up on its own when a body stops coming (lib/folders/batchBody.js, 30 s).
@@ -1616,7 +1616,7 @@ guardUpgrades(server)
 workroom.attachTerminal(server)
 // the desktops' links for local CLI agents (websocket upgrade on /api/local-agents/link) and their step worker — like the business
 // agent's, even with PRO_BACKGROUND=0 (PRO_LOCAL_AGENT_WORKER=0 turns the worker off)
-startLocalAgents(server)
+asJob('local_agent_step', () => startLocalAgents(server))
 // variations' seats (lib/folders/seats.js): moves that ran out of time end as 보관 중; the main server also puts away the server agents'
 // working copies whose run died with the last process
 startSeatSweep(forEachTenant, { restart: background })

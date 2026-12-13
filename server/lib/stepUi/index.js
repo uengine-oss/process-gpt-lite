@@ -105,7 +105,7 @@ export async function ensure(todoId, { redo = false, chatFn, odds } = {}) {
     const input = await inputOf(t, s, act, draft, R, lang)
     const { makeSurface } = await import('./generate.js')
     const judge = odds || (R.secretCheck === false ? null : (await import('../decide.js')).oddsOf)
-    const out = await asUser(person, () => makeSurface(input, { surfaceId: surfaceIdOf(t.id), R, ...(chatFn ? { chatFn } : {}), odds: judge }))
+    const out = await asUser(person, () => makeSurface(input, { surfaceId: surfaceIdOf(t.id), R, ...(chatFn ? { chatFn } : {}), odds: judge }), (await import('../usage.js')).jobOf('step_ui'))
     const status = out.msg ? 'ready' : 'fallback'
     await q(`update pro_step_ui set status=$2, surface=$3, lang=$4, model=$5, tries=$6, ms=$7, errors=$8, updated_at=now() where todo_id=$1`,
       [t.id, status, out.msg, lang, out.model || null, out.tries || 0, out.ms || null, out.errors?.length ? JSON.stringify(out.errors) : null])
