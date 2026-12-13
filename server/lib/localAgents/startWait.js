@@ -15,6 +15,7 @@ import crypto from 'node:crypto'
 import { judge, judgeLlm } from '../judge.js'
 import { asUser, L } from '../lang.js'
 import { withTenant } from '../tenant.js'
+import { jobOf, asJob } from '../usage.js'
 import { josa } from '../josa.js'
 
 // the keys the card may offer (the run card's 「대화」 sends the same input frames as the terminal's key bar)
@@ -87,5 +88,5 @@ export async function judgeScreen({ text, agent, userId, tenant, person = '', sp
     if (!c) return { ...out, key: null, checked: 'skipped' }
     return yes >= CONSENT_SURE ? { ...out, key: 'consent', p: 1, checked: 'consent' } : { ...out, checked: 'not' }
   }
-  return withTenant(tenant, () => (userId ? asUser(userId, run) : run()))
+  return withTenant(tenant, () => (userId ? asUser(userId, run, jobOf('pc_screen_read')) : asJob('pc_screen_read', run)))
 }

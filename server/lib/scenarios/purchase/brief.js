@@ -28,6 +28,7 @@ import { canSeeInstance } from '../../processes.js'
 import { liveModel, remainingOf, predicted, liveQueue, span, approvalProcessesOf } from '../../improve/live.js'
 import { percentile, numberOf } from '../../improve/analyze.js'
 import { withTenant } from '../../tenant.js'
+import { jobOf } from '../../usage.js'
 import { DEF_ID, DEF_NAME, ACT, FINANCE_THRESHOLD, formId, APPROVE, REJECT, ROLES } from './process.js'
 import { liveOrder, orderView, adjustDraft } from './orders.js'
 
@@ -341,7 +342,7 @@ export async function ensureBrief(todoId) {
         const f = await factsOf(t.proc_inst_id)
         const m = await liveModel(DEF_ID, { fresh: true })
         return t.activity_id === ACT.order ? buildHandover(t, f, m, approverId) : buildDecision(t, f, m, approverId)
-      })
+      }, jobOf('purchase_brief'))
       const [row] = await q(`update pro_decision_briefs set brief=$2, speculative=$3 where id=$1 returning *`, [claim.id, JSON.stringify(built.brief), JSON.stringify(built.spec)])
       await asUser(approverId, () => postCard(row))
       return (await q('select * from pro_decision_briefs where id=$1', [claim.id]))[0]

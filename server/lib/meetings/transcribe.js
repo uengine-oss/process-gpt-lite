@@ -13,6 +13,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { lang, L } from '../lang.js'
 import { transcribeKey as apiKey } from '../openai.js'
+import { usageHeaders } from '../usage.js'
 import { normMain } from '../mainLang.js'
 
 const BASE = () => (process.env.PRO_TRANSCRIBE_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '')
@@ -36,7 +37,8 @@ async function ask(model, buf, { type = 'audio/wav', language = 'ko', prompt = '
   form.append('language', language)
   form.append('response_format', 'json')
   if (prompt) form.append('prompt', prompt.slice(0, 600))
-  const r = await fetch(`${BASE()}/audio/transcriptions`, { method: 'POST', headers: { Authorization: `Bearer ${apiKey()}` }, body: form, signal: AbortSignal.timeout(ms) })
+  // (labelled for LiteLLM like every model call — lib/usage.js; a form has no tags field: headers only)
+  const r = await fetch(`${BASE()}/audio/transcriptions`, { method: 'POST', headers: { Authorization: `Bearer ${apiKey()}`, ...usageHeaders() }, body: form, signal: AbortSignal.timeout(ms) })
   if (!r.ok) throw Object.assign(new Error(`transcription ${r.status}: ${(await r.text()).slice(0, 200)}`), { status: 502, http: r.status })
   return r.json()
 }

@@ -10,6 +10,7 @@ import { mcpUser } from '../lib/agentTokens.js'
 import { signedIn } from '../lib/people.js'
 import { propose, toolResult } from '../lib/mailOut.js'
 import { L, isEn, langOf, withLang } from '../lib/lang.js'
+import { withUsage, jobOf } from '../lib/usage.js'
 
 export const MAIL_TOOL = 'send_mail_as_me'
 const schema = (en) => ({
@@ -81,12 +82,13 @@ export function mountMail(app) {
     if (jwt && !u) return res.status(401).json({ jsonrpc: '2.0', error: { code: -32001, message: 'unauthorized: invalid or expired user JWT' }, id: null })
     const user = u ? { id: u.id, email: u.email, name: (await signedIn(u)).name } : null
     // an agent calls this without the page's X-PGL-Lang: the caller's saved language decides
-    await withLang(isEn() ? 'en' : user ? await langOf(user.id) : 'ko', async () => {
+    // (and its model calls count as the agent's use of this tool server, as the caller's — lib/usage.js)
+    await withLang(isEn() ? 'en' : user ? await langOf(user.id) : 'ko', () => withUsage({ userId: user?.id, ...jobOf('agent_tool', { feature: 'mail' }) }, async () => {
       const server = buildServer(user, conversationOf(req.headers['x-conversation-id']))
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
       res.on('close', () => { transport.close(); server.close() })
       await server.connect(transport)
       await transport.handleRequest(req, res, req.body)
-    })
+    }))
   })
 }

@@ -14,6 +14,7 @@ import { config } from '../config.js'
 // (the database is loaded when first needed: the pure parts work without one — test/interp.test.js)
 const q = async (...a) => (await import('./supa.js')).q(...a)
 import { openaiKey, openaiBase } from './openai.js'
+import { labels, labelsWith, usageHeaders } from './usage.js'
 import { langName, normMain } from './mainLang.js'
 
 export const enabled = () => process.env.PRO_TRANSLATE !== '0' && !!openaiKey()
@@ -106,9 +107,11 @@ const PROMPT = {
 
 async function callModel({ text, from, to, kind }) {
   const t0 = Date.now()
+  // (labelled for LiteLLM like every model call — lib/usage.js: a meeting's spoken line under the meeting)
+  const lab = kind === 'speech' ? labelsWith({ feature: 'meeting' }) : labels()
   const r = await fetch(`${openaiBase()}/chat/completions`, {
     method: 'POST', signal: AbortSignal.timeout(20000),
-    headers: { Authorization: `Bearer ${openaiKey()}`, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${openaiKey()}`, 'Content-Type': 'application/json', ...usageHeaders(lab) },
     body: JSON.stringify({ model: MODEL(), temperature: 0, max_tokens: Math.min(2000, 200 + text.length * 3), response_format: { type: 'json_object' },
       messages: [{ role: 'system', content: PROMPT[kind === 'speech' ? 'speech' : 'chat'](from, to) }, { role: 'user', content: text }] }),
   })
