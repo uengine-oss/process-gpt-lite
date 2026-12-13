@@ -1,51 +1,45 @@
-# 검증 — llm-usage-tags (2026-12-13 19:42 · 단계 A+B)
+# 검증 — llm-usage-tags (2026-12-13 20:54 · 단계 A+B)
 
 ## 요약
-proposal · 스펙 델타(새 capability, ADDED 6) · design.md · tasks.md를 읽었습니다. 관련 기존 스펙(`llm-model-compat`, `chat-file-read`, `mail-reply-review`의 deepagents metadata)과 구현 코드(`server/lib/usage.js` · `llm.js` · `config.js`)도 대조했습니다. 모순이나 원칙 위반은 없습니다. 가장 중요한 지적은 하나입니다. 운영은 LiteLLM 가상 키 하나를 여러 서비스가 같이 쓰기 때문에 사람별 집계가 흐려질 수 있습니다. design도 이것을 「사용자 결정」으로 남겼으므로 사람에게 물어야 합니다.
+proposal · 스펙 델타(6개 요구) · design · tasks, 관련 기존 스펙(`llm-model-compat` · `speech-to-text` · `chat-file-read`), 그리고 변경된 코드(`server/lib/usage.js` · `llm.js` · `llmKeys.js` · `agentMeta.js`), `docs/llm-usage-tags/README.md`, `server/.env.example` 를 읽었습니다. 원칙 위반이나 기존 스펙과의 충돌은 찾지 못했습니다. 가장 큰 지적은 proposal 이 아직 「사람 = OpenAI `user` 필드(end_user)」라고 말한다는 점입니다. 스펙과 design 결정 2 는 사용자 결정에 따라 「사람 = `user:` 꼬리표, end user 는 대지 않음」으로 바뀌었는데, proposal 만 옛 내용으로 남았습니다. 이 결정은 design 에 까닭과 함께 적혀 있어 ⚠️ 로 봤습니다.
 
 ## A. 요구사항
 | # | 항목 | 근거(파일 · 요구) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| A1-1 | proposal과 스펙의 싣는 길 | proposal은 「본문 `metadata.tags` 또는 `x-litellm-tags`, 확인해 고른다」고 했습니다. 스펙 「모든 모델 호출은 … 꼬리표와 사람을 달고」는 머리로 정했고, 키 모드에서만 본문에도 넣습니다. | ✅ | proposal이 열어 둔 선택을 스펙이 확정한 것이라 모순이 아닙니다. |
-| A1-2 | 이어받기 규칙과 시나리오 | 「사람이 지금 부르지 않은 일은…」에는 「안쪽 이름이 이긴다 · 주지 않으면 이어받음」이 있습니다. UT-02의 4번째 호출은 `feature:mail,job:mail_poll`입니다. | ✅ | 규칙과 시나리오가 서로 맞습니다. |
-| A1-3 | 키 모드에서 deepagents 꼬리표 | 「에이전트(deepagents)에 맡긴 일도 같은 꼬리표로」는 「그 요청의 꼬리표」를 넘긴다고 합니다. design 결정 6에 따르면 키 모드에서 `llm_tags`에는 `pool:extra`가 없어 Lite 자신의 호출과 다릅니다. | ⚠️ | design에는 위임 판단으로 적혀 있습니다. 스펙 본문에도 「키 모드의 `pool:extra`는 넘기지 않는다」를 한 줄 적으면 좋습니다. |
-| A1-4 | 회사 꼴이 정의되지 않음 | 「꼬리표와 사람에는 id와 정해진 낱말만」에는 「회사: 회사 id 꼴」이라고만 있고 꼴을 정의하지 않습니다. 기능 · 사람은 길이와 문자를 적었습니다. | ⚠️ | 허용 문자와 길이를 적어 시험할 수 있게 합니다. 코드에서는 영문 · 숫자 · `._-`, 64자입니다. |
-| A2-1 | 요구마다 시나리오가 있는가 | UT-01~07, LUT-E-01, DA-UT-01이 있습니다. 빈 값 · 개인정보(UT-04), 거절하는 끝점(UT-05), 동시 요청(DA-UT-01), 예전 deepagents(본문)를 다룹니다. | ✅ | — |
-| A2-2 | 시나리오가 빠진 SHALL | 요구 1의 「받아쓰기 · 회의 통역 음성 · 실시간 번역(본문 JSON 없음 → 머리만)」에 시나리오가 없습니다. 요구 2의 「브라우저 작업은 어디서 시작했든 `browser`, 주인이 사람」도 UT-07이 이름의 존재만 봅니다. | ⚠️ | 음성 호출의 머리를 보는 시나리오 1개와 예약 작업에서 시작한 브라우저 단계의 꼬리표를 보는 시나리오 1개를 더합니다. |
-| A2-3 | LiteLLM이 아닌 끝점(OpenAI 직결) | 요구 1의 본문(「모르는 머리를 무시」)과 UT-01의 「본문에 `metadata`가 없다」가 있습니다. | ✅ | 설치판의 기본 경로가 깨지지 않는다는 점은 이 둘로 확인됩니다. |
-| A3-1 | 개인정보 | 요구 「꼬리표와 사람에는 id와 정해진 낱말만」, UT-04, LUT-E-01 AND(「`@` · 이름 · 한글이 없다」)가 있습니다. 사람 id(UUID)는 `user`로 제공자(Anthropic `metadata.user_id`)까지 갑니다. design 결정 2가 「무작위 UUID」라고 까닭을 적었습니다. | ✅ | — |
-| A3-2 | 여러 사용자 · 여러 대 | 맥락은 요청마다 다릅니다(AsyncLocalStorage / contextvar). 회사는 요청마다 `config.tenantId` getter로 정해집니다(`server/config.js:34`). `noUser`는 서버마다 메모리에서 배우는데, 기존 temperature 학습과 같아 손해는 400 한 번입니다. | ✅ | — |
-| A3-3 | 저장 공간 · 꼬리표 수 | design 「여러 사용자 · 여러 대일 때」와 Risks에 하루 수백 줄 수준, 보관은 LiteLLM 설정을 따른다고 적혀 있습니다. | ✅ | — |
-| A3-4 | 운영 설정 · 문서 | 새 환경 변수는 없습니다. `server/.env.example:39` 안내와 `docs/llm-usage-tags/README.md`(보는 법 · 공유 키 주의)가 있습니다. | ✅ | — |
-| A3-5 | 공개 저장소의 운영 정보 | proposal · design · 운영 문서에 운영 비용($121), 운영 LiteLLM 설정값(`reject_clientside_metadata_tags` 꺼짐), 「서비스 키 `process-gpt` 하나를 여러 서비스가 같이 씀」이 적혀 있습니다. 비밀값은 아니지만 운영 구성 정보입니다. | ⚠️ | 공개 문서에서는 키 별칭과 운영 설정 상태를 「운영 설치에서는」 정도로 일반화하는 것을 검토합니다. |
-| A4-1 | 기존 스펙과의 충돌 | `llm-model-compat` 「모델이 거절한 temperature는 빼고 다시 보내며 이를 기억한다」와 같은 방식(UT-05)이라 충돌하지 않습니다. `chat-file-read` 「작업 파드는 … 회사 B의 문맥(모델 · 키 · 사용량)」은 「대기열 일은 회사 · 사람 · 일 이름만 잇는다」와 맞습니다. | ✅ | — |
-| A4-2 | deepagents metadata | `mail-reply-review`의 `metadata.hidden_tools` 계약에 `llm_tags` · `llm_user`를 더하기만 합니다. | ✅ | MODIFIED 델타가 없어 옮겨 적은 것을 따로 볼 필요도 없습니다. |
-| A5 | 열린 다른 change | `openspec/changes/*`에는 이 change뿐입니다. | ✅ | — |
+| A1-1 | proposal 과 스펙이 사람을 다르게 보냄 | proposal 「What Changes」 1 은 사람을 `user` 필드(→ LiteLLM end_user)로 보낸다고 함. 스펙 「사람은 LiteLLM 의 end user 가 아니라 user 꼬리표로 센다」와 design 결정 2(2026-12-13 사용자 결정)는 반대로 정함 | ⚠️ | proposal 의 해당 줄을 고치거나 「사용자 결정으로 바뀜(design 결정 2)」이라는 주석을 단다 |
+| A1-2 | 꼬리표 값과 시나리오 수치가 맞는가 | LUT-E-01 의 호출 수를 더해 봄: feature 합 10 = tenant 7+3 = user 4+3+1+2. UT-01~06 의 꼬리표 순서는 `labels()` 순서(feature·job·project·tenant·user)와 같음 | ✅ | — |
+| A1-3 | 일 → 기능 표의 기준이 두 곳 | 요구 1 은 「운영 문서의 목록이 기준」이라 하고, 요구 2 는 스펙 안에 목록을 직접 둠. 코드 `JOBS` 까지 셋이 따로 있음(UT-07 은 코드와 스펙 목록만 견줌) | ⚠️ | 기준 하나를 정해 적는다(예: 스펙 목록이 기준, 운영 문서는 옮겨 적은 것) |
+| A2-1 | 주요 흐름의 시나리오 | 사람의 요청 UT-01, 뒷일 · 타이머 · 도구 서버 UT-02, 프로젝트 UT-03, 개인정보 UT-04, `user` 필드를 거절하는 끝점 UT-05, 키 모드 UT-06, deepagents 동시 요청 · 꼬리표 없음 DA-UT-01 | ✅ | — |
+| A2-2 | 번역 · 받아쓰기 · 회의 통역의 시나리오 없음 | 요구 1 의 적용 대상에 들어 있음. tasks 1.4 에는 시험 ID 가 없음 | ⚠️ | UT 하나를 더하거나, 기존 UT 에 「음성 · 번역 호출도 같은 머리」를 AND 로 넣는다 |
+| A2-3 | 예전 deepagents · LiteLLM 이 아닌 끝점(실패 · 다른 길) | 요구 「에이전트(deepagents)에 맡긴 일도…」의 「예전 deepagents 는 무시」, 요구 1 「모르는 머리를 무시」 | ✅ | — |
+| A3-1 | 개인정보 | 요구 「꼬리표에는 id 와 정해진 낱말만 간다」, 코드의 `usage.js` 꼴 검사(WORD · ID · TENANT)는 뺄 뿐 다듬지 않음 | ✅ | — |
+| A3-2 | 사람 id 의 보관 · 삭제 | `user:<id>` 가 LiteLLM SpendLogs · DailyTagSpend 에 남음. 운영 문서 137행은 보관 설정만 안내하고, 사람(계정)을 지울 때의 처리는 적혀 있지 않음 | ⚠️ | 운영 문서에 「계정을 지워도 LiteLLM 집계에 id 가 남는다 — 가명 id 이며 보관 기간은 LiteLLM 설정을 따른다」를 한 줄 적는다 |
+| A3-3 | 여러 회사 · 여러 대 | 회사는 요청별 맥락(`config.tenantId` = tenantStore)에서 오고, 사람 · 기능은 AsyncLocalStorage 에서 옴. design 「여러 사용자 · 여러 대일 때」 | ✅ | — |
+| A3-4 | 운영 설정 · 문서 | 새 환경 변수 없음. `server/.env.example` 38–39행과 운영 문서가 보는 법 · `enable_tag_filtering` · `reject_clientside_metadata_tags` 를 안내함 | ✅ | — |
+| A4-1 | 기존 스펙과 충돌 | `openspec/specs` 를 LiteLLM · 사용량 · `PRO_LLM_KEYS` · `metadata.tags` 로 Grep 함. 사용량 · 꼬리표 capability 는 없음. `llm-model-compat` 「모델이 거절한 temperature 는 빼고 다시 보내며…」와 겹치지 않음(이번 판은 다시 보내지 않음) | ✅ | — |
+| A4-2 | 기존 스펙과 이어지는 곳 | `chat-file-read` 의 「회사 B 의 문맥(모델 · 키 · 사용량)」은 이 change 의 「작업 파드는 회사 · 사람 · 일 이름을 잇는다」와 맞음. `speech-to-text` 의 받아쓰기는 머리만 하나 더 붙음. MODIFIED 델타는 없음(ADDED 만) | ✅ | — |
+| A5 | 열린 다른 change | `openspec/changes/*`(archive 제외)에 다른 change 없음 | ✅ | — |
 
 ## B. 설계
 | # | 항목 | 근거(파일 · 모듈) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| B1-1 | 맥락 재사용 | 이미 있는 AsyncLocalStorage(`server/lib/usage.js` `withUsage` · `featureOf`)를 넓혔고 새 저장소는 없습니다(design 결정 3). | ✅ | — |
-| B1-2 | 키 모드 · deepagents 길 재사용 | 키 모드 꼬리표는 `llmKeys.js`가 같은 `labels()`를 씁니다. deepagents에는 이미 있는 metadata 도우미(`agentMeta.js`)로 넘깁니다. 「거절하면 빼고 기억」은 기존 `quirks`(`server/lib/llm.js:23-63`)에 `noUser`만 더했습니다. | ✅ | — |
-| B1-3 | Process GPT 본판의 같은 장치 | design은 deepagents에 X-LLM-Tags를 읽는 곳이 없음을 확인했습니다. 본판의 다른 서비스에 비슷한 꼬리표 장치가 있는지는 문서에 없습니다. | ⚠️ | 확인하지 못했습니다. 본판에 사용량 꼬리표 규약이 있으면 이름 규칙(`feature:`/`job:`)을 맞출지 한 줄 적습니다. |
-| B2-1 | 상태 · 책임 중복 | 꼬리표는 `labels()` 한 곳에서 만들고, 머리 · 본문 · deepagents metadata는 그 결과를 씁니다. 집계는 LiteLLM에만 있습니다. | ✅ | — |
-| B2-2 | 기존 사용량 읽기(키 모드 `feature:%`) | design 결정 7은 「그대로 둔다. 키가 꺼진 운영에서는 0」이라고 합니다. proposal What Changes 3은 「키 모드가 아니어도 읽히는지 본다」고 했습니다. | ⚠️ | 확인한 결과(읽히지 않음 · 화면은 범위 밖)가 design에 까닭과 함께 있습니다. 기존 사용량 화면이 운영에서 0으로 보인다는 점을 운영 문서에도 적으면 좋습니다. |
-| B3-1 | 뜻을 코드로 읽는가 | 기능 · 일은 주소 영역 표와 고정된 일 이름 목록으로 정합니다. 둘 다 구조입니다. 사람 말에서 짐작하는 안은 design 결정 3에서 거절했습니다. `noUser` 정규식은 API 오류의 기계 문구를 읽는 것이라 기존 quirks와 같은 부류입니다(design 결정 2에 까닭이 있음). | ✅ | — |
-| B3-2 | design 형식 | ADR 머리말, Context, Goals/Non-Goals, 결정마다 「고르지 않은 안」, classDiagram, sequenceDiagram(user 거절 · 키 모드 · 예전 deepagents · LiteLLM이 아닌 끝점), 「배포 변화 없음」, 여러 사용자 · 여러 대 절, Risks, 결과가 모두 있습니다. | ✅ | — |
-| B3-3 | 스펙 작성 규칙 | 스펙에는 내부 함수 · 경로가 없습니다. 외부(LiteLLM) 테이블 이름 · 설정 키 · 머리 이름만 있습니다. | ✅ | — |
-| B4-1 | 설계와 요구의 일치 | 요구 6개가 결정 1~7에 대응합니다. 프로젝트가 번지지 않는 것은 결정 4와 UT-03, `system`은 결정 2와 LUT-E-01이 맞춥니다. 대기열 일에서 프로젝트를 잇지 않는다는 점은 스펙과 Risks가 같은 말을 합니다. | ✅ | — |
-| B4-2 | 설계에만 있는 동작 | 「웹소켓 · LISTEN으로 들어온 일은 만든 맥락을 이어받고, 아니면 `other`」가 Risks에만 있습니다. | ⚠️ | 결과는 `feature:other`로 관찰할 수 있습니다. 스펙 요구 1의 「모르면 `other`」로 덮이지만 한 줄 예시를 두면 좋습니다. |
+| B1-1 | 이미 있는 맥락을 다시 씀 | `server/lib/usage.js` 의 AsyncLocalStorage · `featureOf` 를 넓힘. `asUser` 에 인자 하나를 더함. 키 모드 `llmKeys.js current()` 의 tags 도 `labels()` 에서 옴(40행). 두 번째 구현 없음 | ✅ | — |
+| B1-2 | deepagents 로 넘기는 길 | 모든 `/chat/stream` 이 지나는 `agentMeta.js` 도우미 하나에 `labelMeta()` 를 넣음(49행). 이미 있는 metadata 길을 다시 씀 | ✅ | — |
+| B1-3 | deepagents 쪽 구현 | `core/llm/usage_tags.py` 는 다른 저장소(PR #23)라 직접 읽지 못함 | ⚠️ | 확인 못 함 — deepagents PR 검수에서 확인한다 |
+| B2-1 | 키 모드의 계약 변화 | 키 모드의 본문 `metadata.tags` 가 `feature:` 하나에서 job · project · tenant · user 까지 늘어남. 이를 다룬 기존 스펙은 없음. 예산 확인이 늦어질 위험은 design 「Risks」에 적힘 | ⚠️ | 키 모드를 켜는 change 에서 지연을 잰다(design 에 적힌 대로) |
+| B2-2 | 같은 상태를 두 곳에서 다룸 | 꼬리표는 `labels()` 한 곳이 만들고, 머리(`usageHeaders`) · 본문(`bodyTags`) · deepagents(`labelMeta`)는 그 결과만 씀 | ✅ | — |
+| B3-1 | 뜻을 규칙으로 읽는가 | `usage.js` 70–72행의 정규식은 id · 낱말의 꼴(구조) 검사. `featureOf` 는 URL 경로의 영역(구조). 사람 말을 읽는 코드는 없음 | ✅ | — |
+| B3-2 | design 형식 | ADR 머리말 · Context · Goals/Non-Goals · Decisions · classDiagram · sequenceDiagram(키 모드 · 예전 deepagents · 다른 끝점의 alt/opt) · 「배포 변화 없음」 · 여러 사용자 · 여러 대 · Risks · 결과가 모두 있음. 다만 결정 5(개인정보)와 결정 7(보는 법)에는 「고르지 않은 안」이 없음 | ⚠️ | 두 결정에 「고르지 않은 안」을 한두 줄씩 더한다(예: 다듬어 보내기, 사용량 화면 만들기) |
+| B3-3 | 공개 저장소에 운영 정보 | design 「Context」가 운영 LiteLLM 의 서비스 키 이름(`process-gpt`, 비밀값 아님), 여러 서비스가 키 하나를 같이 쓴다는 것, 그리고 LiteLLM end user 캐시의 동작을 적음. 비밀값 · 실제 사람 이름은 없음(시험 이름은 꾸민 것) | ⚠️ | 키 이름은 「공유 서비스 키」로 일반화하는 것을 검토한다 |
+| B4-1 | 요구와 설계의 대응 | 요구 1 → 결정 1, 사람 요구 → 결정 2, 일(job) 요구 → 결정 3, 프로젝트 요구 → 결정 4, 개인정보 요구 → 결정 5, deepagents 요구 → 결정 6, 보는 법 → 결정 7. 설계에만 있는 일은 없음 | ✅ | — |
+| B4-2 | 키 모드의 deepagents 꼬리표 | design 결정 6 은 「키 모드에서 deepagents 로 가는 `llm_tags` 에 `pool:extra` 가 없다」고 함. 스펙 deepagents 요구는 「그 요청의 꼬리표」라고만 해서 그 차이가 드러나지 않음 | ⚠️ | 스펙 deepagents 요구에 「`pool:extra` 는 넘기지 않는다」를 한 줄 적는다 |
 
 ## 고칠 것
 없음
 
 ## 사람에게 물을 것
-1. **사람별 집계를 믿으려면 Lite에 전용 가상 키를 줄 것인가** (design Risks 「공유 키에서 사람별 보기가 흐려짐」, 「사용자 결정」으로 남김)
-   - 배경: 운영에서는 Lite, deepagents, 다른 Process GPT 서비스가 LiteLLM 가상 키 하나를 같이 씁니다. 이 키로 사람을 밝히지 않은 다른 서비스의 호출은 LiteLLM이 그 키에서 처음 본 Lite의 한 사람 몫으로 셀 수 있습니다. 꼬리표와 비용 합계는 영향을 받지 않습니다.
-   - 안 A: Lite(와 deepagents)에 전용 가상 키(`PRO_LLM_API_KEY`)를 발급합니다. 사람별 Customer Usage를 믿을 수 있지만 운영 키 관리가 늘어납니다.
-   - 안 B: 사람을 end user 대신 꼬리표 `user:<id>`로 보냅니다. 다른 서비스와 섞이지 않지만 LiteLLM의 Customer Usage와 사람별 예산을 쓰지 못합니다. proposal의 「사람은 `user` 필드로」와도 다릅니다.
-   - 안 C: 지금대로 둡니다. 사람별 보기는 참고용으로만 쓰고 운영 문서의 경고로 대신합니다.
+없음
 
-판정: 고칠 것 0 · 물을 것 1
+판정: 통과
 
-<!-- spec-check · 2026-12-13 19:42 · 단계 all · 모델 opus · 94초 · docs=53df54ae279a018d · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
+<!-- spec-check · 2026-12-13 20:54 · 단계 all · 모델 opus · 90초 · docs=d4ddc2e722323caf · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->

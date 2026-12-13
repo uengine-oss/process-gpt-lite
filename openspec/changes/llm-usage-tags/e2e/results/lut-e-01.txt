@@ -20,6 +20,10 @@ job:schedule_run                                       2회    562 토큰  $0.00
 project:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d           2회    574 토큰  $0.002682
 tenant:gana                                            7회   1967 토큰  $0.009261
 tenant:hanul                                           3회    841 토큰  $0.003963
+user:2b7d4e10-6a3c-4f8e-b1d2-7c9e0a1f3b5d              3회    842 토큰  $0.003966
+user:8f0c2a8e-3b1d-4c55-9a7e-1f2d3c4b5a6e              4회   1136 토큰  $0.005328
+user:c4e1a9b2-0d3f-4e6a-8b7c-5d2e1f0a9b8c              1회    280 토큰  $0.001320
+user:system                                            2회    550 토큰  $0.002610
 
 ── 관리 API GET /tag/daily/activity?tags=job:mail_poll,job:schedule_run
 {"total":4,"spend":0.005286,"by":{"job:schedule_run":2,"job:mail_poll":2}}
@@ -29,13 +33,14 @@ feature:chat         4회 1136 토큰 $0.005328
 feature:mail         2회 560 토큰 $0.002640
 feature:other        1회 271 토큰 $0.001293
 
-── 사람별 (LiteLLM_SpendLogs.end_user · LiteLLM_DailyEndUserSpend)
-2b7d4e10-6a3c-4f8e-b1d2-7c9e0a1f3b5d   3회 $0.003966
-8f0c2a8e-3b1d-4c55-9a7e-1f2d3c4b5a6e   4회 $0.005328
-c4e1a9b2-0d3f-4e6a-8b7c-5d2e1f0a9b8c   1회 $0.001320
-system                                 2회 $0.002610
+── 사람별 (user: 꼬리표 — LiteLLM_DailyTagSpend)
+user:2b7d4e10-6a3c-4f8e-b1d2-7c9e0a1f3b5d      3회 842 토큰 $0.003966
+user:8f0c2a8e-3b1d-4c55-9a7e-1f2d3c4b5a6e      4회 1136 토큰 $0.005328
+user:c4e1a9b2-0d3f-4e6a-8b7c-5d2e1f0a9b8c      1회 280 토큰 $0.001320
+user:system                                    2회 550 토큰 $0.002610
+end_user: [["-","10"]]
 
 ── 사용 기록 한 줄(프로젝트 방 턴)
-["feature:chat", "project:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", "tenant:gana", "User-Agent: node"]	8f0c2a8e-3b1d-4c55-9a7e-1f2d3c4b5a6e
+["feature:chat", "project:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", "tenant:gana", "user:8f0c2a8e-3b1d-4c55-9a7e-1f2d3c4b5a6e", "User-Agent: node"]
 
 LUT-E-01 통과 — 7단계

@@ -72,12 +72,12 @@ const ID = /^[A-Za-z0-9-]{1,64}$/
 const TENANT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 const ok = (re, v) => (v != null && re.test(String(v)) ? String(v) : '')
 
-// The labels of a call made now: tags (feature:<area> · job:<kind> · project:<room id> · tenant:<company id>) and the person (user:
-// their id, or 'system' when the work is no one's — the company's own, as lib/llmKeys.js SYSTEM). LiteLLM keeps each tag's tokens and
-// spend a day (LiteLLM_DailyTagSpend) and every call's tags (LiteLLM_SpendLogs.request_tags); the person is its end user (end_user).
-// Every call names one: LiteLLM v1.82.3 gives a call that names no end user the end user its key's cached sign-in first saw — a
-// company's folder indexing was counted as a person's (LUT-E-01, 2026-12-13). (Other services on the same key that name none are still
-// counted so — docs/llm-usage-tags/README.md.)
+// The labels of a call made now: tags feature:<area> · job:<kind> · project:<room id> · tenant:<company id> · user:<person id> (user:system
+// when the work is no one's — the company's own, as lib/llmKeys.js SYSTEM, or the value is no person id). LiteLLM keeps each tag's tokens
+// and spend a day (LiteLLM_DailyTagSpend) and every call's tags (LiteLLM_SpendLogs.request_tags).
+// The person is a tag, not LiteLLM's end user (2026-12-13 사용자 결정(채팅) — design.md 결정 2): production's one virtual key is shared
+// with other services, and LiteLLM v1.82.3 gives a call that names no end user the end user its key's cached sign-in first saw — other
+// services' calls would be counted as a Lite person's (found by LUT-E-01). A tag belongs to its own call only.
 export const NO_ONE = 'system'
 export function labels() {
   const u = usage()
@@ -86,15 +86,15 @@ export function labels() {
   if (job) tags.push(`job:${job}`)
   if (project) tags.push(`project:${project}`)
   if (tenant) tags.push(`tenant:${tenant}`)
-  return { tags, user: ok(ID, u.userId) || NO_ONE }
+  tags.push(`user:${ok(ID, u.userId) || NO_ONE}`)
+  return { tags }
 }
 
-// The request headers that carry them to LiteLLM, for any model call (chat, speech, voice): x-litellm-tags (LiteLLM's tags, on every
-// route it serves) and x-litellm-end-user-id (its end user). An OpenAI-compatible server that is not LiteLLM ignores both — the body
-// is left as it was (OpenAI refuses a metadata.tags list: see design.md). tags: a call's own list instead (lib/llmKeys.js with
-// PRO_LLM_KEYS=litellm adds pool:extra to it).
 // the labels as they would be with ctx on top (a call whose context does not say what it is for — a meeting's voice)
 export const labelsWith = (ctx) => withUsage(ctx, labels)
+// The request header that carries them to LiteLLM, for any model call (chat, speech, voice): x-litellm-tags (LiteLLM's tags, on every
+// route it serves). An OpenAI-compatible server that is not LiteLLM ignores it — the body is left as it was (OpenAI refuses a
+// metadata.tags list: see design.md). tags: a call's own list instead (lib/llmKeys.js with PRO_LLM_KEYS=litellm adds pool:extra to it).
 export function usageHeaders(l = labels(), tags = l.tags) {
-  return { 'x-litellm-tags': tags.join(','), 'x-litellm-end-user-id': l.user || NO_ONE }
+  return { 'x-litellm-tags': tags.join(',') }
 }

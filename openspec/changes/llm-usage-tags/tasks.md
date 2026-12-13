@@ -8,10 +8,10 @@
 
 ## 1. Lite — 꼬리표 만들기 · 싣기
 - [x] 1.1 `lib/usage.js`: `labels()` · `usageHeaders()` · `setUsage` · `JOBS` · `jobOf` · `asJob` · `forProject` · 꼴 검사, `featureOf` 영역 넓히기 — UT-01 · 04 · 07
-- [x] 1.2 `lib/llm.js post`: 머리 + `user`, `user` 를 거절하는 끝점은 빼고 다시(`noUser`) — UT-01 · 05
+- [x] 1.2 `lib/llm.js post`: 머리 `x-litellm-tags` 만, 본문 그대로(`user` 필드 없음 — 처음 판의 `noUser` 다시 보내기는 없앰) — UT-01 · 05
 - [x] 1.3 `lib/llmKeys.js current`: 키 모드 본문 꼬리표 = labels + pool:extra, 머리도 같게 — UT-06
-- [x] 1.4 번역 · 받아쓰기 · 통역 음성 · 실시간 번역도 머리(번역은 `user` 도)
-- [x] 1.5 사람이 없으면 `system`(LUT-E-01 에서 찾은 LiteLLM 의 end user 이어 붙이기) — UT-02 · 04 · LUT-E-01
+- [x] 1.4 번역 · 받아쓰기 · 통역 음성 · 실시간 번역도 같은 머리
+- [x] 1.5 사람은 `user:<id>` 꼬리표, 없으면 `user:system` — end user 는 대지 않음(LUT-E-01 에서 찾은 end user 이어 붙이기 → 2026-12-13 사용자 결정 (나)) — UT-01~04 · LUT-E-01
 
 ## 2. Lite — 뒷일 · 프로젝트에 이름 달기
 - [x] 2.1 `asUser(id, fn, labels)` 셋째 인자
@@ -20,7 +20,7 @@
 - [x] 2.4 프로젝트: 턴은 저만의 맥락 + 방이 프로젝트면 `setUsage`, 계획 · 마일스톤은 `forProject` — UT-03
 
 ## 3. deepagents
-- [x] 3.1 Lite `agentMetadata` 에 `llm_tags` · `llm_user` — UT-03
+- [x] 3.1 Lite `agentMetadata` 에 `llm_tags`(사람의 `user:` 포함) — UT-03
 - [x] 3.2 deepagents `core/llm/usage_tags.py` · `executor.py` · `core/llm/model.py`, 시험 4 — DA-UT-01 (uengine-oss/process-gpt-deepagents#23)
 
 ## 4. 시험 · 문서

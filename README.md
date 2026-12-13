@@ -263,7 +263,7 @@ process-gpt에 넣은 작은 변경(공통 기능):
 | `PRO_TENANT_ID` | localhost | process-gpt 테넌트 |
 | `PRO_DEMO_LOGIN` | 켜짐 | `0`이면 코드 `000000`을 막습니다 |
 
-모델 호출마다 기능 · 일 · 프로젝트 · 회사 꼬리표와 사람 id 가 LiteLLM 으로 갑니다(설정 없음). 기능별 · 일별 · 프로젝트별 토큰과 비용을 보는 법은 [docs/llm-usage-tags/README.md](docs/llm-usage-tags/README.md)에 있습니다.
+모델 호출마다 기능 · 일 · 프로젝트 · 회사 · 사람(`user:<id>`) 꼬리표가 LiteLLM 으로 갑니다(설정 없음). 기능별 · 일별 · 프로젝트별 · 사람별 토큰과 비용을 보는 법은 [docs/llm-usage-tags/README.md](docs/llm-usage-tags/README.md)에 있습니다.
 
 ### 보관함 설계
 

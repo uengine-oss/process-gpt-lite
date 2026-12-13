@@ -5417,17 +5417,17 @@ cd <deepagents> && python -m pytest tests/test_llm_usage_tags.py           # DA-
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
 |---|---|---|---|---|
-| 사람의 요청: 머리 `x-litellm-tags`(`feature:<영역>` · `tenant:`) · `x-litellm-end-user-id` · 본문 `user`, 키가 꺼져 있으면 본문 `metadata` 없음, 영역 표(ontology · local-agents · agenda · mail-out …) | 요청 · design 결정 1 | UT-01 | 단위 | ✅ |
-| 뒷일: `job:` 과 그 일의 기능 — 메일 확인 · 예약 작업 · 타이머가 이어받음 · 일 안의 그 사람 · 도구 서버(`agent_tool`), 사람 없으면 `system` | 요청 「메일 확인, 예약작업」 | UT-02 | 단위 | ✅ |
-| 프로젝트 방의 턴 · 계획 갱신은 `project:` — 턴 밖으로 번지지 않음, deepagents metadata `llm_tags` · `llm_user` 도 같음 | 요청 「프로젝트별」 | UT-03 | 단위 | ✅ |
-| 개인정보 없음: 주소 · 한글 · 쉼표가 든 값은 다듬지 않고 뺌(사람 → `system`, 기능 → `other`) | 공개 저장소 · 위임 판단 | UT-04 · LUT-E-01 | 단위 · 통합 | ✅ |
-| `user` 를 거절하는 끝점: 그 모델은 `user` 없이 다시, 사람은 머리로 | 위임 판단(OpenAI 직결 설치판) | UT-05 | 단위 | ✅ |
-| `PRO_LLM_KEYS=litellm`: 같은 꼬리표가 본문 `metadata.tags` 에도, `pool:extra` 까지 머리와 같음 | design 결정 1 | UT-06 | 단위 | ✅ |
+| 사람의 요청: 머리 `x-litellm-tags`(`feature:<영역>` · `tenant:` · `user:<id>`)만, 본문 그대로(`user` · `metadata` 없음), end user 머리 없음, 영역 표(ontology · local-agents · agenda · mail-out …) | 요청 · design 결정 1 · 2 | UT-01 | 단위 | ✅ |
+| 뒷일: `job:` 과 그 일의 기능 — 메일 확인 · 예약 작업 · 타이머가 이어받음 · 일 안의 그 사람 · 도구 서버(`agent_tool`), 사람 없으면 `user:system` | 요청 「메일 확인, 예약작업」 | UT-02 | 단위 | ✅ |
+| 프로젝트 방의 턴 · 계획 갱신은 `project:` — 턴 밖으로 번지지 않음, deepagents metadata `llm_tags`(사람 포함)도 같음 | 요청 「프로젝트별」 | UT-03 | 단위 | ✅ |
+| 개인정보 없음: 주소 · 한글 · 쉼표가 든 값은 다듬지 않고 뺌(사람 → `user:system`, 기능 → `other`) | 공개 저장소 · 위임 판단 | UT-04 · LUT-E-01 | 단위 · 통합 | ✅ |
+| `user` 를 받지 않는 엄격한 끝점에도 한 번에 — 본문에 `user` 가 없음 | 위임 판단(OpenAI 직결 설치판) · 결정 2 | UT-05 | 단위 | ✅ |
+| `PRO_LLM_KEYS=litellm`: 같은 꼬리표(`user:` 포함)가 본문 `metadata.tags` 에도, `pool:extra` 까지 머리와 같음, 키는 그 사람의 것 | design 결정 1 | UT-06 | 단위 | ✅ |
 | 일 이름은 한 목록에서만, 주요 뒷일 시작점에 이름 | 위임 판단 | UT-07 | 단위 | ✅ |
-| 실제 LiteLLM v1.82.3(가상 키): 일별 꼬리표 집계 · `/tag/daily/activity` · 사용 기록의 꼬리표와 사람 · 사람별 집계, 회사 둘 · 사람 셋 · 일 셋 · 프로젝트 하나 · deepagents 한 번 | 요청 「litellm … 미터링」 | LUT-E-01 | 통합 | ✅ |
-| 사람을 대지 않으면 LiteLLM 이 그 키가 처음 본 사람을 붙임 → 늘 하나(`system`) | 시험이 찾음 12-13 | LUT-E-01 · UT-02 | 통합 · 단위 | ✅ |
-| deepagents: metadata → 모델 머리, 꼴 검사, 동시 요청이 섞이지 않음, 꼬리표 없는 요청은 `system` 만 | 스펙 | DA-UT-01 · LUT-E-01 | 단위 · 통합 | ✅ |
-| 관리 화면 Usage › Tag Usage(기능 · 일 · 프로젝트 거르기) · Customer Usage · Logs 한 줄의 Tags | 운영 문서 | 사진 `ui-*.webp` | 손 확인 | ◐ |
-| 운영 LiteLLM 에 배포한 뒤의 실제 꼬리표 · 공유 키의 사람별 보기 | — | — | — | ✗ |
+| 실제 LiteLLM v1.82.3(가상 키): 일별 꼬리표 집계 · `/tag/daily/activity` · 사람별(`user:` 꼬리표) 집계 · 사용 기록의 꼬리표, 회사 둘 · 사람 셋 · 일 셋 · 프로젝트 하나 · deepagents 한 번 | 요청 「litellm … 미터링」 | LUT-E-01 | 통합 | ✅ |
+| LiteLLM 은 end user 가 없는 호출에 그 키가 처음 본 사람을 붙임(시험이 찾음) → 사람은 `user:` 꼬리표, end user 는 대지 않음 — 기록의 `end_user` 모두 비어 있음 · 사람별 end user 집계 없음 | 사용자 결정 12-13(채팅) | LUT-E-01 · UT-01~05 | 통합 · 단위 | ✅ |
+| deepagents: metadata `llm_tags` → 모델 머리 `x-litellm-tags`, 꼴 검사(`user:` 포함), 동시 요청이 섞이지 않음, end user 머리 없음, 꼬리표 없는 요청은 머리 없음 | 스펙 | DA-UT-01 · LUT-E-01 | 단위 · 통합 | ✅ |
+| 관리 화면 Usage › Tag Usage(기능 · 일 · 프로젝트 · 사람(`user:`) 거르기) · Logs 한 줄의 Tags | 운영 문서 | 사진 `ui-*.webp` | 손 확인 | ◐ |
+| 운영 LiteLLM 에 배포한 뒤의 실제 꼬리표 | — | — | — | ✗ |
 
-12-13 결과(이 작업 트리): UT-01~07 7/7 · LUT-E-01 통과(7단계 — 꼬리표 11종의 호출 수 · 토큰 · 비용, 관리 API 4 호출, 사람 4 · 3 · 1 · `system` 2) · deepagents DA 4/4(전체 902 통과, 실패 15 는 master 에서도 같음) · 이웃 서버 시험 19개 파일 237/237 · 전체 서버 시험의 실패 파일 41개를 origin/main 과 견줘 40개 같음, `agentBrowser.integration` 은 동시 실행의 흔들림(이 가지에서만 실패한 넷은 따로 돌리면 통과). 첫 판의 LUT-E-01 은 사람 없는 호출이 윤가람으로 셈해져 실패 → `system` 을 대도록 고침. 사진 · 출력: `openspec/changes/llm-usage-tags/e2e/results/`(`lut-e-01.txt` · `ui-features.webp` · `ui-jobs.webp` · `ui-people.webp` · `ui-log-row.webp`).
+12-13 결과(이 작업 트리): UT-01~07 7/7 · LUT-E-01 통과(7단계 — 꼬리표 15종의 호출 수 · 토큰 · 비용, 관리 API 4 호출, 사람 `user:` 4 · 3 · 1 · `user:system` 2, `end_user` 모두 비어 있음) · deepagents DA 4/4(전체 902 통과, 실패 15 는 master 에서도 같음) · 이웃 서버 시험 20개 파일 242/242 · 전체 서버 시험의 실패 파일 41개를 origin/main 과 견줘 40개 같음, `agentBrowser.integration` 은 동시 실행의 흔들림(이 가지에서만 실패한 넷은 따로 돌리면 통과). 첫 판의 LUT-E-01 은 사람 없는 호출이 윤가람으로 셈해져 실패 → 사용자 결정(12-13)으로 사람은 `user:` 꼬리표, end user 는 대지 않음. 사진 · 출력: `openspec/changes/llm-usage-tags/e2e/results/`(`lut-e-01.txt` · `ui-features.webp` · `ui-jobs.webp` · `ui-people.webp` · `ui-log-row.webp`).

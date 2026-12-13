@@ -121,7 +121,7 @@ class Session {
     this.ready = new Promise((resolve, reject) => {
       const ws = new WebSocket(`${openaiBase().replace(/^http/, 'ws')}/realtime/translations?model=${encodeURIComponent(TRANSLATE_MODEL())}`, {
         headers: { Authorization: `Bearer ${openaiKey()}`, 'OpenAI-Safety-Identifier': crypto.createHash('sha256').update(String(this.speakerId)).digest('hex').slice(0, 32),
-          // (labelled for LiteLLM — lib/usage.js: the meeting, the speaker)
+          // (labelled for LiteLLM — lib/usage.js: the meeting, the speaker as a user: tag)
           ...usageHeaders(labelsWith({ feature: 'meeting', userId: String(this.speakerId) })) },
       })
       this.ws = ws

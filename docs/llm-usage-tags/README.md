@@ -14,7 +14,9 @@ Process GPT Lite 는 모델을 부를 때마다 그 호출이 **어디에 쓰였
 | `job:<일 종류>` | 사람이 지금 부르지 않은 일(타이머 · 대기열 · 작업 파드)의 종류. 사람의 요청에는 없습니다 | `job:mail_poll` · `job:schedule_run` |
 | `project:<id>` | 프로젝트 방 안의 일이면 그 방의 id. 그 방의 턴, 에이전트의 호출, 계획 · 마일스톤 갱신에 붙습니다 | `project:0a1b2c3d-…` |
 | `tenant:<id>` | 회사(테넌트) id | `tenant:uengine` |
-| 사람(end user) | 호출이 누구의 것인지. 사람 id(`pro_profile.user_id`), 누구의 것도 아닌 회사의 일은 `system` | `8f0c2a8e-…` · `system` |
+| `user:<id>` | 호출이 누구의 것인지. 사람 id(`pro_profile.user_id`), 누구의 것도 아닌 회사의 일(과 사람 id 꼴이 아닌 값)은 `user:system` | `user:8f0c2a8e-…` · `user:system` |
+
+사람은 LiteLLM 의 end user 가 아니라 꼬리표입니다(아래 「왜 end user 가 아닌가」).
 
 `feature` 값: `chat` · `browser` · `mail` · `mission`(예약 작업) · `team`(메신저 · 자리 비움 · 팀원에게 묻기) · `meeting` · `speech`(받아쓰기) · `process`(정식 프로세스 · 업무 단계) · `process_map`(회사 프로세스 지도) · `mining` · `improve` · `knowledge`(공유 폴더 · 지식) · `panel_app` · `skill` · `workroom` · `office_doc` · `craft` · `context` · `agenda` · `local_agent`(내 PC 에이전트) · `strategy` · `policy` · `other`
 
@@ -48,18 +50,18 @@ Process GPT Lite 는 모델을 부를 때마다 그 호출이 **어디에 쓰였
 
 ```mermaid
 flowchart LR
-  R["사람의 요청<br/>/api/&lt;영역&gt;/…"] -->|"feature · 사람"| S["lib/usage.js<br/>(요청 · 일마다 한 맥락)"]
+  R["사람의 요청<br/>/api/&lt;영역&gt;/…"] -->|"feature · user"| S["lib/usage.js<br/>(요청 · 일마다 한 맥락)"]
   J["뒷일 시작점<br/>asJob · asUser(…, jobOf)"] -->|"feature · job"| S
   T["프로젝트 방의 턴<br/>runTurn → setUsage"] -->|project| S
-  S --> L["lib/llm.js 등 모든 모델 호출<br/>x-litellm-tags · x-litellm-end-user-id · user"]
-  S --> M["deepagents 요청 metadata<br/>llm_tags · llm_user"]
+  S --> L["lib/llm.js 등 모든 모델 호출<br/>머리 x-litellm-tags"]
+  S --> M["deepagents 요청 metadata<br/>llm_tags"]
   M --> D["deepagents 모델<br/>(같은 머리)"]
-  L --> X[("LiteLLM<br/>SpendLogs · DailyTagSpend · DailyEndUserSpend")]
+  L --> X[("LiteLLM<br/>SpendLogs.request_tags · DailyTagSpend")]
   D --> X
 ```
 
-- Lite 서버: `x-litellm-tags`(쉼표로 이은 꼬리표) · `x-litellm-end-user-id`(사람) 머리, 그리고 OpenAI 호환 `user` 필드(사람). 받아쓰기 · 통역 음성처럼 본문이 JSON 이 아닌 호출은 머리만.
-- deepagents: Lite 가 일을 맡길 때 요청 metadata 의 `llm_tags` · `llm_user` 로 넘기고, deepagents 가 그 요청 동안 만드는 모델에 같은 머리를 붙입니다(`core/llm/usage_tags.py`).
+- Lite 서버: 머리 `x-litellm-tags`(쉼표로 이은 꼬리표 — 사람도 `user:` 꼬리표로). 본문은 건드리지 않습니다(OpenAI 호환 `user` 필드 · `x-litellm-end-user-id` 머리를 보내지 않음).
+- deepagents: Lite 가 일을 맡길 때 요청 metadata 의 `llm_tags` 로 넘기고, deepagents 가 그 요청 동안 만드는 모델에 같은 머리를 붙입니다(`core/llm/usage_tags.py`).
 - `PRO_LLM_KEYS=litellm` 일 때는 같은 꼬리표가 본문 `metadata.tags` 에도 들어갑니다(LiteLLM 이 기능별 예산을 본문에서만 확인하기 때문).
 
 ## 보는 법
@@ -73,8 +75,9 @@ flowchart LR
   - 일별: `job:mail_poll` · `job:schedule_run` …
   - 프로젝트별: `project:<id>` (프로젝트 id 는 Lite 주소 `/projects/<id>`)
   - 회사별: `tenant:<id>`
+  - 사람별: `user:<id>` · `user:system`(회사의 일)
   - 「Select Time Range」로 기간을 바꿉니다.
-- **Usage → 「Customer Usage」**: 사람(end user)별. `system` 은 회사의 일(사람 없음).
+- 사람별은 「Customer Usage」(LiteLLM 의 end user)가 아니라 위 Tag Usage 의 `user:` 꼬리표로 봅니다 — Lite 는 end user 를 대지 않습니다.
 - **Logs → 한 줄을 누르면** 그 호출의 Tags(feature · job · project · tenant · User-Agent)가 보입니다.
 
 여러 꼬리표를 함께 고르면 위 「Total」은 한 호출을 꼬리표 수만큼 셉니다(LiteLLM 이 꼬리표마다 따로 모으기 때문). 겹치지 않는 꼬리표끼리(예: `job:*`끼리) 고르거나 아래 SQL 로 묶어 보세요.
@@ -85,11 +88,12 @@ flowchart LR
 # 꼬리표별 하루 단위 토큰 · 비용 (LiteLLM 관리 키)
 curl -s "$LITELLM/tag/daily/activity?tags=job:mail_poll,job:schedule_run&start_date=2026-12-13&end_date=2026-12-14" \
   -H "Authorization: Bearer $LITELLM_ADMIN_KEY"
-# 사람별
-curl -s "$LITELLM/customer/daily/activity?start_date=2026-12-13&end_date=2026-12-14" -H "Authorization: Bearer $LITELLM_ADMIN_KEY"
+# 사람별 — user: 꼬리표
+curl -s "$LITELLM/tag/daily/activity?tags=user:<id>,user:system&start_date=2026-12-13&end_date=2026-12-14" \
+  -H "Authorization: Bearer $LITELLM_ADMIN_KEY"
 ```
 
-응답의 `results[].breakdown.entities` 가 꼬리표(사람)별 `metrics`(spend · prompt_tokens · completion_tokens · api_requests)입니다.
+응답의 `results[].breakdown.entities` 가 꼬리표별 `metrics`(spend · prompt_tokens · completion_tokens · api_requests)입니다.
 
 ### 3) SQL (LiteLLM 의 테이블 — 운영은 같은 Postgres 의 `litellm` 스키마)
 
@@ -106,30 +110,39 @@ select t feature, count(*) calls, sum(total_tokens) tokens, round(sum(spend)::nu
  where s.request_tags ? 'tenant:uengine' and t like 'feature:%' and s."startTime" >= now() - interval '1 day'
  group by t order by usd desc;
 
--- 한 프로젝트 안에서 일별 · 사람별
-select coalesce(nullif(end_user, ''), '-') person, count(*), round(sum(spend)::numeric, 4) usd
-  from litellm."LiteLLM_SpendLogs" where request_tags ? 'project:<id>' group by 1 order by 3 desc;
+-- 한 프로젝트 안에서 사람별
+select t person, count(*), round(sum(spend)::numeric, 4) usd
+  from litellm."LiteLLM_SpendLogs" s, jsonb_array_elements_text(s.request_tags) t
+ where s.request_tags ? 'project:<id>' and t like 'user:%' group by 1 order by 3 desc;
 
 -- 사람별(하루 단위)
-select end_user_id, sum(api_requests), round(sum(spend)::numeric, 4) from litellm."LiteLLM_DailyEndUserSpend"
- where date >= '2026-12-13' group by 1 order by 3 desc;
+select tag, sum(api_requests), round(sum(spend)::numeric, 4) usd from litellm."LiteLLM_DailyTagSpend"
+ where date >= '2026-12-13' and tag like 'user:%' group by 1 order by 3 desc;
 ```
 
-사람 id 를 이름으로 바꾸려면 Lite 의 `pro_profile`(user_id → name)을 붙입니다 — 이름은 LiteLLM 에 가지 않습니다.
+사람 id 를 이름으로 바꾸려면 Lite 의 `pro_profile`(user_id → name)을 붙입니다(`replace(tag, 'user:', '')`) — 이름은 LiteLLM 에 가지 않습니다.
+
+## 왜 end user 가 아닌가
+
+LiteLLM 에는 사람별로 모으는 end user(`user` 필드 · `x-litellm-end-user-id` 머리 → Customer Usage)가 따로 있지만, Lite 는 쓰지 않습니다(2026-12-13 사용자 결정 — 채팅).
+
+- LiteLLM v1.82.3 은 end user 를 대지 않은 호출에 **그 키의 인증 캐시가 처음 본 end user** 를 붙입니다. 시험 LUT-E-01 과 따로 돌린 확인: 같은 키로 사람 A → B → 없음 → C → 없음 이면 「없음」 두 번이 모두 A 로 남았습니다.
+- 운영은 가상 키 `process-gpt` 하나를 Lite · deepagents · 다른 Process GPT 서비스가 같이 씁니다. Lite 가 end user 를 대기 시작하면, end user 를 대지 않는 다른 서비스의 호출이 Customer Usage 에서 Lite 의 한 사람 것으로 셈해집니다.
+- 꼬리표는 그 호출에만 붙으므로 섞이지 않습니다. 대신 LiteLLM 의 Customer Usage 화면 · 사람별 예산(end user budget)은 쓰지 않습니다.
+- 고르지 않은 안: Lite 전용 가상 키를 따로 두고 end user 를 쓰기(운영 키가 늘어남), end user 를 그대로 두고 사람별 보기를 참고용으로만 쓰기.
 
 ## 알아 둘 것
 
 - 꼬리표가 생기는 것은 이 판(PR)이 배포된 뒤의 호출부터입니다. 그 전 기록에는 `User-Agent: node`(Lite) · `User-Agent: OpenAI/Python`(deepagents)만 있습니다.
-- 사용 기록(`LiteLLM_SpendLogs` — 호출마다 꼬리표 · 사람 id)은 LiteLLM 의 보관 설정(`general_settings.maximum_spend_logs_retention_period`, 없으면 지우지 않음)을 따릅니다. 일별 집계 테이블은 날짜별 합계라 보관 설정과 상관없이 남습니다.
-- `LiteLLM_DailyTagSpend` 는 (꼬리표, 날짜, 키, 모델, …)마다 한 줄입니다. 프로젝트가 많으면 그 날 쓰인 프로젝트 수만큼 줄이 늘어납니다(하루 수백 줄 수준).
+- 사용 기록(`LiteLLM_SpendLogs` — 호출마다 꼬리표, 사람 id 는 `user:` 꼬리표로)은 LiteLLM 의 보관 설정(`general_settings.maximum_spend_logs_retention_period`, 없으면 지우지 않음)을 따릅니다. 일별 집계 테이블은 날짜별 합계라 보관 설정과 상관없이 남습니다.
+- `LiteLLM_DailyTagSpend` 는 (꼬리표, 날짜, 키, 모델, …)마다 한 줄입니다. 프로젝트 · 사람이 많으면 그 날 쓰인 프로젝트 · 사람 수만큼 줄이 늘어납니다(하루 수백 줄 수준).
 - 운영 LiteLLM 에는 꼬리표로 모델을 고르는 설정(`enable_tag_filtering`)이 없습니다 — 꼬리표는 경로를 바꾸지 않습니다. 켜게 되면 Lite 의 꼬리표와 겹치지 않는 이름을 쓰세요. 요청이 준 꼬리표를 거절하는 설정(`reject_clientside_metadata_tags`)을 켜면 `PRO_LLM_KEYS=litellm` 의 본문 꼬리표가 거절됩니다(머리의 꼬리표는 그 설정이 보지 않습니다).
 - 그림 PDF 쪽 읽기처럼 작업 파드가 하는 일은 회사 · 사람 · 일 이름만 잇고 프로젝트 꼬리표는 없습니다.
-- **end user 를 대지 않은 호출은 그 키가 처음 본 사람으로 셈해집니다**(LiteLLM v1.82.3 — 키의 인증 캐시가 처음 요청의 end user 를 지니고, end user 가 없는 요청에 그대로 붙임. 시험 LUT-E-01 과 따로 돌린 확인: 사람 A → B → 없음 → C → 없음 이면 「없음」 두 번이 모두 A). 그래서 Lite 와 deepagents 는 늘 한 사람을 댑니다 — 사람이 없으면 `system`.
-  - 운영처럼 **한 가상 키를 여러 서비스가 같이 쓰면**(Lite · deepagents · 그 밖의 Process GPT 서비스가 `process-gpt` 키 하나), 사람을 대지 않는 다른 서비스의 호출이 Customer Usage 에서 Lite 의 한 사람으로 보일 수 있습니다. 꼬리표 · 비용 합계에는 영향이 없습니다. 사람별 보기를 믿고 쓰려면 Lite 에 전용 가상 키를 따로 주세요(`PRO_LLM_API_KEY`).
-- deepagents 에 Lite 를 거치지 않고 들어온 일(Process GPT 본판의 업무 실행)은 꼬리표가 없고 end user 는 `system` 입니다.
+- deepagents 에 Lite 를 거치지 않고 들어온 일(Process GPT 본판의 업무 실행)은 꼬리표가 없습니다.
+- `PRO_LLM_KEYS=litellm`(사람 · 회사별 키 — 한도 집행) 모드는 그대로입니다. 그 모드의 사람별 사용량은 사람의 키로 셉니다.
 - context-router(대화 나누기)와 office-host 같은 다른 서비스가 직접 부르는 모델 호출에는 아직 꼬리표가 없습니다.
 
 ## 시험
 
 - 단위: `cd server && node --test test/llm-usage-tags.test.js` (UT-01~07)
-- LiteLLM 과 함께: `cd server && bash test/llm-usage-tags.litellm.sh` — 이 시험만의 LiteLLM v1.82.3(Docker)을 띄워 Lite 의 코드로 부르고, 꼬리표 · 사람별 집계를 되읽습니다(LUT-E-01). `DEEPAGENTS=<deepagents 작업 트리>` 를 주면 deepagents 의 모델 호출도 함께.
+- LiteLLM 과 함께: `cd server && bash test/llm-usage-tags.litellm.sh` — 이 시험만의 LiteLLM v1.82.3(Docker)을 띄워 Lite 의 코드로 부르고, 꼬리표 · 사람(`user:`)별 집계를 되읽고 end user 가 비어 있는지 봅니다(LUT-E-01). `DEEPAGENTS=<deepagents 작업 트리>` 를 주면 deepagents 의 모델 호출도 함께.

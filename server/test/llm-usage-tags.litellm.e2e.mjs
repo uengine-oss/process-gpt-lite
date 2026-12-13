@@ -1,8 +1,9 @@
 // LUT-E-01 (change llm-usage-tags) — run by test/llm-usage-tags.litellm.sh, which starts a LiteLLM v1.82.3 of its own. Lite's own code
 // (lib/llm.js, lib/usage.js, lib/lang.js asUser, lib/agentMeta.js) calls it the ways the server does — a person's request, a project
 // room's turn, mail checking, a scheduled run, the company's own work, in two companies — through a virtual key, as production does.
-// Then what LiteLLM kept is read back: per tag (GET /tag/daily/activity and LiteLLM_DailyTagSpend), per call (LiteLLM_SpendLogs
-// request_tags · end_user), per person (LiteLLM_DailyEndUserSpend). Ids and companies are made up (가나 · 한울).
+// Then what LiteLLM kept is read back: per tag (GET /tag/daily/activity and LiteLLM_DailyTagSpend), per person (the user:<id> tags — the
+// person is a tag, never LiteLLM's end user: 2026-12-13 사용자 결정), per call (LiteLLM_SpendLogs.request_tags, end_user left empty).
+// Ids and companies are made up (가나 · 한울).
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { execFileSync, execFile } from 'node:child_process'
@@ -71,7 +72,7 @@ await step('한울 · 폴더 색인(회사의 일)', () => withTenant('hanul', (
 await step('주소 · 낱말은 꼬리표가 되지 않음', () => withTenant('gana', () => U.withUsage({ userId: 'kim@corp.com', feature: '메일 확인' }, () => ask('x'))))
 fs.writeFileSync(process.env.LUT_META_OUT || '/tmp/lut-agent-meta.json', JSON.stringify(meta))
 
-// 7. deepagents: its own model, with the labels Lite handed it (metadata.llm_tags · llm_user → core/llm/usage_tags.py)
+// 7. deepagents: its own model, with the labels Lite handed it (metadata.llm_tags → core/llm/usage_tags.py)
 if (process.env.DEEPAGENTS) {
   const py = `${process.env.DEEPAGENTS_PY || 'python3'}`
   // (not execFileSync: the stand-in upstream answering LiteLLM lives in this process's event loop)
@@ -80,8 +81,7 @@ import json, os, sys
 sys.path.insert(0, os.environ['DEEPAGENTS'])
 from core.llm.usage_tags import labels_from_metadata, set_llm_labels
 from core.llm.model import _build_model
-tags, user = labels_from_metadata(json.load(open(os.environ['META'])))
-set_llm_labels(tags, user)
+set_llm_labels(labels_from_metadata(json.load(open(os.environ['META']))))
 m = _build_model()
 print(m.invoke('에이전트가 프로젝트 일을 이어서').content)
 `], { env: { ...process.env, META: process.env.LUT_META_OUT || '/tmp/lut-agent-meta.json', LLM_PROXY_URL: `${BASE}/v1`, LLM_PROXY_API_KEY: key, LLM_MODEL: 'demo-sonnet', LLM_USE_RESPONSES_API: '' }, encoding: 'utf8' })
@@ -101,8 +101,10 @@ const byTag = rows(`select tag, sum(api_requests)::int, sum(prompt_tokens + comp
 for (const [t, n, tok, usd] of byTag) console.log(`${t.padEnd(52)} ${String(n).padStart(3)}회 ${String(tok).padStart(6)} 토큰  $${usd}`)
 const tag = Object.fromEntries(byTag.map(([t, n, tok, usd]) => [t, { n: +n, tok: +tok, usd: +usd }]))
 const expect = { 'feature:chat': 3, 'feature:mail': 2, 'feature:mission': 2, 'feature:knowledge': 1, 'feature:other': 1, 'job:mail_poll': 2, 'job:schedule_run': 2,
-  'job:folder_index': 1, [`project:${ROOM}`]: 1, 'tenant:gana': 6, 'tenant:hanul': 3 }
-if (process.env.DEEPAGENTS) { expect['feature:chat'] += 1; expect[`project:${ROOM}`] += 1; expect['tenant:gana'] += 1 }
+  'job:folder_index': 1, [`project:${ROOM}`]: 1, 'tenant:gana': 6, 'tenant:hanul': 3,
+  // per person: the user: tags — the company's own work and the address that is no person id are user:system
+  [`user:${PEOPLE.yoon}`]: 3, [`user:${PEOPLE.han}`]: 3, [`user:${PEOPLE.seo}`]: 1, 'user:system': 2 }
+if (process.env.DEEPAGENTS) { expect['feature:chat'] += 1; expect[`project:${ROOM}`] += 1; expect['tenant:gana'] += 1; expect[`user:${PEOPLE.yoon}`] += 1 }
 for (const [t, n] of Object.entries(expect)) {
   assert.equal(tag[t]?.n, n, `${t}: ${tag[t]?.n} calls (want ${n})`)
   assert.ok(tag[t].tok > 0 && tag[t].usd > 0, `${t} has tokens and spend`)
@@ -119,23 +121,19 @@ console.log('\n── 묶어 보기: 회사 가나 안에서 기능별 (LiteLLM_
 const ganaByFeature = rows(`select t, count(*), sum(total_tokens)::int, round(sum(spend)::numeric, 6) from "LiteLLM_SpendLogs" s, jsonb_array_elements_text(s.request_tags) t
   where s.request_tags ? 'tenant:gana' and t like 'feature:%' group by t order by t`)
 for (const r of ganaByFeature) console.log(`${r[0].padEnd(20)} ${r[1]}회 ${r[2]} 토큰 $${r[3]}`)
-console.log('\n── 사람별 (LiteLLM_SpendLogs.end_user · LiteLLM_DailyEndUserSpend)')
-const byPerson = rows(`select coalesce(nullif(end_user, ''), '(사람 없음)'), count(*), round(sum(spend)::numeric, 6) from "LiteLLM_SpendLogs" group by 1 order by 1`)
-for (const r of byPerson) console.log(`${r[0].padEnd(38)} ${r[1]}회 $${r[2]}`)
-const person = Object.fromEntries(byPerson.map(([u, n]) => [u, +n]))
-assert.equal(person[PEOPLE.yoon], 3 + (process.env.DEEPAGENTS ? 1 : 0))
-assert.equal(person[PEOPLE.han], 3)
-assert.equal(person[PEOPLE.seo], 1)
-// the company's own work and the address that is no person id: 'system', never someone else (LiteLLM keeps a key's last end user)
-assert.equal(person.system, 2)
-assert.equal(person['(사람 없음)'], undefined)
-assert.ok(+sql(`select count(*) from "LiteLLM_DailyEndUserSpend" where end_user_id='${PEOPLE.yoon}'`) >= 1)
+console.log('\n── 사람별 (user: 꼬리표 — LiteLLM_DailyTagSpend)')
+for (const [t, n, tok, usd] of byTag.filter(([t]) => t.startsWith('user:'))) console.log(`${t.padEnd(46)} ${n}회 ${tok} 토큰 $${usd}`)
+// LiteLLM's end user is never named: every call's end_user stays empty, nothing per end user is kept
+const endUsers = rows(`select coalesce(nullif(end_user, ''), '-'), count(*) from "LiteLLM_SpendLogs" group by 1`)
+console.log(`end_user: ${JSON.stringify(endUsers)}`)
+assert.deepEqual(endUsers.map(([u]) => u), ['-'], 'end_user 는 모두 비어 있다')
+assert.equal(+sql(`select count(*) from "LiteLLM_DailyEndUserSpend"`), 0)
 
 // nothing but ids and fixed words reached LiteLLM
-const all = sql(`select string_agg(request_tags::text || ' ' || coalesce(end_user, ''), ' ') from "LiteLLM_SpendLogs"`)
+const all = sql(`select string_agg(request_tags::text, ' ') from "LiteLLM_SpendLogs"`)
 assert.doesNotMatch(all, /@|kim|corp|메일 확인|견적|윤가람/)
 console.log('\n── 사용 기록 한 줄(프로젝트 방 턴)')
-console.log(sql(`select request_tags::text, end_user from "LiteLLM_SpendLogs" where request_tags ? 'project:${ROOM}' order by "startTime" limit 1`))
+console.log(sql(`select request_tags::text from "LiteLLM_SpendLogs" where request_tags ? 'project:${ROOM}' order by "startTime" limit 1`))
 console.log(`\nLUT-E-01 통과 — ${steps.length}단계`)
 upstream.close()
 process.exit(0)

@@ -3,7 +3,7 @@
 # shared with a live server), with one model behind a stand-in upstream (test/llm-usage-tags.litellm.e2e.mjs answers as it, with
 # token counts and a price per token so LiteLLM has spend to keep). Lite's own code makes calls as a request, a project turn, mail
 # checking, a scheduled run and the company's own work, through a virtual key; then what LiteLLM kept is read back — per tag
-# (/tag/daily/activity · LiteLLM_DailyTagSpend), per call (LiteLLM_SpendLogs.request_tags · end_user) and per person.
+# (/tag/daily/activity · LiteLLM_DailyTagSpend), per person (user: tags) and per call (LiteLLM_SpendLogs.request_tags; end_user stays empty).
 #   cd server && bash test/llm-usage-tags.litellm.sh            # KEEP=1 leaves the containers up
 #   DEEPAGENTS=<deepagents worktree> — its own model (core/llm/model.py) is called too, with the labels Lite hands it
 set -euo pipefail

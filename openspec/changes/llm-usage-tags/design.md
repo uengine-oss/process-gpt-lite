@@ -1,10 +1,10 @@
-# ADR: 모델 호출마다 기능 · 일 · 프로젝트 · 회사 꼬리표와 사람을 요청 머리로 실어 LiteLLM 이 모으게 한다
+# ADR: 모델 호출마다 기능 · 일 · 프로젝트 · 회사 · 사람 꼬리표를 요청 머리로 실어 LiteLLM 이 모으게 한다
 
 - 상태: 채택 · 2026-12-13 (구현 · 시험 끝, 검수 요청)
-- 결정 기록: D 번호 없음 — 채팅(PO) 요청이라 proposal 승인 없이 곧바로 구현했다(갈래 A — 스펙 · 설계는 구현 뒤 역으로). 아래 결정은 모두 구현자의 위임 판단이다. 「사람별 보기를 믿으려면 Lite 전용 가상 키」는 사용자 결정으로 남긴다(Risks / Trade-offs).
-- 스펙: `openspec/specs/llm-usage-tags`(새 capability) 「모든 모델 호출은 기능 · 일 · 프로젝트 · 회사 꼬리표와 사람을 달고 LiteLLM 에 간다」 외 5
+- 결정 기록: D 번호 없음 — 채팅(PO) 요청이라 proposal 승인 없이 곧바로 구현했다(갈래 A — 스펙 · 설계는 구현 뒤 역으로). 결정 2(사람은 end user 가 아니라 `user:` 꼬리표)는 **2026-12-13 사용자 결정(채팅)** — PO 가 검증의 물음 (가) · (나) · (다) 가운데 (나)를 골랐다. 나머지 결정은 구현자의 위임 판단이다.
+- 스펙: `openspec/specs/llm-usage-tags`(새 capability) 「모든 모델 호출은 기능 · 일 · 프로젝트 · 회사 · 사람 꼬리표를 달고 LiteLLM 에 간다」 · 「사람은 LiteLLM 의 end user 가 아니라 user 꼬리표로 센다」 외 4
 - 설계 노트: 운영 문서 `docs/llm-usage-tags/README.md`(이름 목록 · 보는 법 — 관리 화면 · 관리 API · SQL)
-- PR: uengine-oss/process-gpt-lite 가지 `feat/llm-usage-tags` · uengine-oss/process-gpt-deepagents#23
+- PR: uengine-oss/process-gpt-lite#289 · uengine-oss/process-gpt-deepagents#23
 - 작업 보드: change `lite/llm-usage-tags`
 - 바탕: origin/main 5a33c0e6 · LiteLLM v1.82.3(운영과 같은 판 — 휠 소스를 읽고, 같은 판 이미지로 시험)
 
@@ -23,9 +23,9 @@
 
 ## Goals / Non-Goals
 
-**Goals:** Lite 의 모든 모델 호출(과 Lite 가 맡긴 deepagents 의 호출)이 기능 · 일 · 프로젝트 · 회사 꼬리표와 사람을 달고, LiteLLM 이 꼬리표 · 사람별로 토큰 · 비용을 모은다. 운영자가 그것을 보는 길을 문서로 남긴다. 개인정보는 싣지 않는다.
+**Goals:** Lite 의 모든 모델 호출(과 Lite 가 맡긴 deepagents 의 호출)이 기능 · 일 · 프로젝트 · 회사 · 사람 꼬리표를 달고, LiteLLM 이 꼬리표(사람 포함)별로 토큰 · 비용을 모은다. 공유 키를 쓰는 다른 서비스의 집계를 흐리지 않는다. 운영자가 그것을 보는 길을 문서로 남긴다. 개인정보는 싣지 않는다.
 
-**Non-Goals:** PRO_LLM_KEYS 를 운영에서 켜기(한도 집행), 사용량 화면 새로 만들기, 다른 서비스(대화 나누기 라우터 · 문서 편집 서버 · Process GPT 본판 서비스)의 호출에 꼬리표 달기.
+**Non-Goals:** PRO_LLM_KEYS 를 운영에서 켜기(한도 집행), 사용량 화면 새로 만들기, 다른 서비스(대화 나누기 라우터 · 문서 편집 서버 · Process GPT 본판 서비스)의 호출에 꼬리표 달기, LiteLLM 의 end user 화면 · 예산 쓰기.
 
 ## Decisions
 
@@ -53,17 +53,18 @@ LiteLLM v1.82.3 에서 꼬리표가 들어가는 길은 셋이다. 휠 `litellm-
 - 본문 맨 위 `tags`: LiteLLM 은 읽고 `drop_params` 로 제공자에 보내지 않는다. 하지만 LiteLLM 이 아닌 끝점에는 모르는 필드라 엄격한 서버가 거절한다.
 - 꼬리표 대신 기능마다 키를 나누기: 키 관리가 늘고, 프로젝트처럼 많은 단위에는 맞지 않는다.
 
-### 2. 사람은 `user` 필드와 `x-litellm-end-user-id` 머리로 보내고, 늘 하나를 댄다(없으면 `system`)
+### 2. 사람은 LiteLLM 의 end user 가 아니라 `user:<id>` 꼬리표다 — 2026-12-13 사용자 결정(채팅)
 
-LiteLLM 의 end user 는 `litellm/proxy/auth/auth_utils.py get_end_user_id_from_request_body`(709행~)가 정한다. 머리 `x-litellm-customer-id` · `x-litellm-end-user-id`(`constants.py` 1251행)를 먼저 보고, 다음으로 본문 `user` 를 본다. 정한 end user 는 사용 기록의 `end_user` 와 `LiteLLM_DailyEndUserSpend` 로 간다. 채팅 호출은 OpenAI 호환 `user` 필드(요청대로)와 머리를 함께 보내고, 본문이 JSON 이 아닌 받아쓰기 · 음성은 머리만 보낸다. Anthropic 모델로 가면 LiteLLM 이 `user` 를 Anthropic 의 `metadata.user_id` 로 옮긴다(이메일 꼴은 빼고). 무작위 UUID 라 사람을 드러내지 않는다.
+사람도 같은 머리의 꼬리표 하나로 보낸다: `user:<사람 id>`, 누구의 것도 아닌 일(회사의 일 · 사람 id 꼴이 아닌 값)은 `user:system`(키 모드의 SYSTEM 과 같은 낱말). OpenAI 호환 `user` 필드와 `x-litellm-end-user-id` 머리는 보내지 않는다. deepagents 도 같다. 사람별 사용량은 일별 꼬리표 집계의 `user:` 꼬리표로 본다.
 
-**`user` 를 거절하는 끝점(위임 판단):** 끝점이 400 으로 `user` 필드를 거절하면 그 모델의 호출을 `user` 없이 다시 보내고 기억한다. 거절은 끝점이 내는 기계 문구(OpenAI 의 「Unrecognized request argument supplied: user」, 엄격한 서버의 `('body', 'user')` 「Extra inputs are not permitted」)를 읽어 안다. 이는 사람의 말이 아니라 API 오류의 꼴이고, 모델 호환(`llm-model-compat` 「모델이 거절한 temperature는 빼고 다시 보내며 이를 기억한다」)이 같은 자리에서 같은 방식으로 한다. 「400 이면 `user` 를 빼고 한 번 더」처럼 문구를 보지 않는 규칙은 다른 까닭의 400(잘못된 모델 이름 등)에도 사람을 버리게 되어 고르지 않았다.
+**어떻게 이 결정에 이르렀나.** 처음 판은 요청대로 사람을 LiteLLM 의 end user 로 보냈다. LiteLLM 의 end user 는 `litellm/proxy/auth/auth_utils.py get_end_user_id_from_request_body`(709행~)가 정한다 — 머리 `x-litellm-customer-id` · `x-litellm-end-user-id`(`constants.py` 1251행)를 먼저, 다음으로 본문 `user`. 그런데 시험 LUT-E-01 에서 한울의 폴더 색인(사람 없음)이 가나 윤가람의 것으로 셈해졌다. 따로 확인하니, 같은 키로 사람 A → B → 없음 → C → 없음 을 부르면 「없음」 두 번이 모두 A 였다. LiteLLM 이 키의 인증 캐시를 처음 채운 요청의 end user 를 캐시된 객체에 지니고, end user 가 없는 요청에 그대로 쓰는 것으로 보인다(`user_api_key_auth.py` 1152행은 캐시를 놓친 길에서만 다시 정한다). Lite 는 사람이 없으면 `system` 을 대게 고칠 수 있었지만, 운영의 가상 키 `process-gpt` 는 Lite · deepagents · 다른 Process GPT 서비스가 같이 쓴다. Lite 가 end user 를 대기 시작하면, end user 를 대지 않는 다른 서비스의 호출이 Lite 의 한 사람 것으로 셈해진다. 검증(spec-check)이 이를 사람에게 물을 것으로 올렸고, 사용자가 (나)를 골랐다.
 
-**늘 하나를 대는 까닭(시험에서 찾음):** 처음 판은 사람이 없는 호출에 아무것도 대지 않았다. 그러자 LUT-E-01 에서 한울의 폴더 색인(사람 없음)이 가나 윤가람의 것으로 셈해졌다. 따로 확인해 보니, 같은 키로 사람 A → B → 없음 → C → 없음 을 부르면 「없음」 두 번이 모두 A 였다. LiteLLM 이 키의 인증 캐시를 처음 채운 요청의 end user 를 캐시된 객체에 지니고, end user 가 없는 요청에 그대로 쓰는 것으로 보인다(`user_api_key_auth.py` 1152행은 캐시를 놓친 길에서만 다시 정한다). 그래서 Lite 는 사람이 없으면 `system`(키 모드의 SYSTEM 과 같은 낱말)을 대고, deepagents 는 꼬리표가 없는 요청에도 늘 `system` 을 댄다.
+꼬리표는 그 호출에만 붙으므로 섞이지 않는다. 본문을 건드리지 않게 되어, 처음 판에 있던 「`user` 필드를 거절하는 끝점이면 빼고 다시 보내기」(모델별 기억)도 없앴다 — 이제 어떤 끝점에도 호출이 한 번에 간다(UT-05).
 
 **고르지 않은 안:**
-- 사람을 end user 대신 꼬리표 `user:<id>` 로: 다른 서비스를 흐리지 않는다. 하지만 요청(「사람은 user 필드로」)과 다르고, LiteLLM 의 Customer Usage · 사람별 예산을 못 쓴다. 사용자가 고르면 꼬리표를 만드는 한 곳만 바꾸면 된다.
-- 사람이 없을 때 비워 두기: 위처럼 잘못 셈해진다.
+- (가) Lite(와 deepagents)에 전용 가상 키를 주고 end user 를 쓰기: LiteLLM 의 Customer Usage 화면 · end user 예산을 쓸 수 있지만, 운영 키가 늘고 키를 나누는 운영 작업이 든다. 또 같은 키 안의 사람 없는 호출은 여전히 `system` 을 대야 한다.
+- (다) end user 를 그대로 두고 사람별 보기는 참고용으로만: 다른 서비스의 호출이 Lite 의 한 사람 것으로 셈해지는 것을 알면서 둔다.
+- 사람이 없을 때 end user 를 비워 두기: 위처럼 그 키가 처음 본 사람으로 셈해진다.
 
 ### 3. 맥락은 하나다 — 이미 있는 요청 · 일 맥락을 넓힌다
 
@@ -92,11 +93,11 @@ LiteLLM 의 end user 는 `litellm/proxy/auth/auth_utils.py get_end_user_id_from_
 
 ### 5. 개인정보 — 꼴이 아니면 뺀다
 
-기능 · 일은 소문자 낱말, 프로젝트 · 사람은 id 꼴, 회사는 회사 id 꼴만 보낸다. 다듬지 않고 뺀다. 그래서 「kim@corp.com」 은 사람 `system` 이 되고, 「메일 확인」 은 `other` 가 된다. 브라우저 단계의 주인을 주소로만 아는 경우(users 행이 없을 때)에도 주소가 나가지 않는다. 쉼표가 든 값은 머리에서 두 꼬리표로 갈라지므로 뺀다.
+기능 · 일은 소문자 낱말, 프로젝트 · 사람은 id 꼴, 회사는 회사 id 꼴만 보낸다. 다듬지 않고 뺀다. 그래서 「kim@corp.com」 은 `user:system` 이 되고, 「메일 확인」 은 `other` 가 된다. 브라우저 단계의 주인을 주소로만 아는 경우(users 행이 없을 때)에도 주소가 나가지 않는다. 쉼표가 든 값은 머리에서 두 꼬리표로 갈라지므로 뺀다.
 
 ### 6. deepagents — 요청 metadata 로 받아, 그 요청 동안 만드는 모델의 머리로 싣는다
 
-Lite 는 에이전트 요청 metadata 에 `llm_tags` · `llm_user` 를 넣는다. 모든 `/chat/stream` 요청이 한 도우미를 지나고, 시험이 이를 확인한다. deepagents 는 요청을 시작할 때(숨길 도구 목록을 읽는 자리) metadata 를 읽어 요청마다의 contextvar 에 두고, 요청이 끝나면 되돌린다. 모델은 요청마다 만들어지므로 `ChatOpenAI(default_headers=…)` 로 그 요청의 머리를 싣는다. 꼴이 아닌 값은 버린다. 꼬리표가 없는 요청(본판 업무 실행)은 꼬리표 없이 사람만 `system` 으로 댄다.
+Lite 는 에이전트 요청 metadata 에 `llm_tags`(사람의 `user:` 꼬리표 포함)를 넣는다. 모든 `/chat/stream` 요청이 한 도우미를 지나고, 시험이 이를 확인한다. deepagents 는 요청을 시작할 때(숨길 도구 목록을 읽는 자리) metadata 를 읽어 요청마다의 contextvar 에 두고, 요청이 끝나면 되돌린다. 모델은 요청마다 만들어지므로 `ChatOpenAI(default_headers=…)` 로 그 요청의 머리를 싣는다. 꼴이 아닌 값은 버린다. end user 는 대지 않는다. 꼬리표가 없는 요청(본판 업무 실행)은 머리도 없다.
 
 키 모드의 머리 X-LLM-Key · X-LLM-Tags 는 그대로 둔다. deepagents 가 사람 키를 쓰게 하는 일은 키 모드의 몫이라 이번 범위 밖이다. 그래서 키 모드에서는 deepagents 로 가는 `llm_tags` 에 `pool:extra` 가 없다. Lite 자신의 호출과 다른 점이다.
 
@@ -107,9 +108,9 @@ Lite 는 에이전트 요청 metadata 에 `llm_tags` · `llm_user` 를 넣는다
 ### 7. 보는 법 — 화면은 만들지 않고 문서로 남긴다
 
 운영 문서에 세 길을 적었다.
-- LiteLLM 관리 화면: Usage › Tag Usage · Customer Usage, Logs 의 한 줄.
-- 관리 API: `/tag/daily/activity` · `/customer/daily/activity`.
-- SQL: `LiteLLM_DailyTagSpend`, `LiteLLM_SpendLogs.request_tags`, `LiteLLM_DailyEndUserSpend`.
+- LiteLLM 관리 화면: Usage › Tag Usage(사람은 `user:` 꼬리표), Logs 의 한 줄.
+- 관리 API: `/tag/daily/activity`.
+- SQL: `LiteLLM_DailyTagSpend`, `LiteLLM_SpendLogs.request_tags`.
 
 여러 꼬리표를 함께 걸러 보면 LiteLLM 의 합계가 한 호출을 꼬리표 수만큼 센다(`tag_management_endpoints.py` 의 주석대로). 「한 회사 안에서 기능별」 같은 묶음은 SpendLogs SQL 로 본다. 키 모드의 월 사용량 읽기(회사 팀의 키에 묶인 `feature:%`)는 그대로 둔다. 키가 꺼진 운영에서는 회사 팀이 없어 0 이고, 키 모드에서는 그대로 맞다.
 
@@ -127,7 +128,7 @@ classDiagram
     jobOf(kind, ctx)
     asJob(kind, fn, ctx)
     forProject(id, fn)
-    labels() tags, user
+    labels() tags incl. user
     usageHeaders(labels, tags)
   }
   class lang_js {
@@ -136,8 +137,7 @@ classDiagram
   }
   class llm_js {
     <<module>>
-    post(payload) user, x-litellm-tags, x-litellm-end-user-id
-    learn() noUser
+    post(payload) x-litellm-tags, body as is
   }
   class llmKeys_js {
     <<module>>
@@ -146,7 +146,7 @@ classDiagram
   }
   class agentMeta_js {
     <<module>>
-    labelMeta() llm_tags, llm_user
+    labelMeta() llm_tags
     agentMetadata(own, extra)
   }
   class agent_js {
@@ -157,7 +157,7 @@ classDiagram
   class usage_tags_py {
     <<module deepagents>>
     labels_from_metadata(metadata)
-    set_llm_labels(tags, user)
+    set_llm_labels(tags)
     llm_label_headers()
   }
   class model_py {
@@ -167,7 +167,7 @@ classDiagram
   class LiteLLM_SpendLogs {
     <<table LiteLLM>>
     request_tags jsonb
-    end_user
+    end_user (비어 있음)
     spend
     total_tokens
   }
@@ -182,12 +182,6 @@ classDiagram
     spend
     api_requests
   }
-  class LiteLLM_DailyEndUserSpend {
-    <<table LiteLLM>>
-    end_user_id
-    date
-    spend
-  }
   lang_js --> usage_js : withUsage
   agent_js --> usage_js : withUsage · setUsage
   llm_js --> usage_js : labels · usageHeaders
@@ -195,12 +189,11 @@ classDiagram
   llm_js --> llmKeys_js : send · bodyTags
   agentMeta_js --> usage_js : labels
   agent_js --> agentMeta_js : metadata
-  usage_tags_py <.. agentMeta_js : metadata.llm_tags · llm_user
+  usage_tags_py <.. agentMeta_js : metadata.llm_tags
   model_py --> usage_tags_py : llm_label_headers
   llm_js ..> LiteLLM_SpendLogs : 호출마다
   model_py ..> LiteLLM_SpendLogs : 호출마다
   LiteLLM_SpendLogs ..> LiteLLM_DailyTagSpend : 꼬리표마다 더함
-  LiteLLM_SpendLogs ..> LiteLLM_DailyEndUserSpend : 사람마다 더함
 ```
 
 ```mermaid
@@ -213,17 +206,13 @@ sequenceDiagram
   participant X as LiteLLM
   T->>M: 그 분의 예약 작업
   M->>U: asUser(주인, fn, jobOf('schedule_run'))
-  Note over U: feature:mission · job:schedule_run · tenant · 사람
+  Note over U: feature:mission · job:schedule_run · tenant · user:<주인>
   M->>L: 앞단 판정
-  L->>X: 머리 x-litellm-tags · x-litellm-end-user-id, 본문 user
-  alt 끝점이 user 필드를 거절(400)
-    X-->>L: Unrecognized request argument supplied: user
-    L->>X: user 없이 다시(머리는 그대로), 그 모델은 그 뒤로 빼고
-  end
+  L->>X: 머리 x-litellm-tags (본문 그대로 — user 필드 · end user 머리 없음)
   alt PRO_LLM_KEYS=litellm
     L->>X: 같은 꼬리표를 본문 metadata.tags 에도(예산 확인)
   end
-  M->>D: /chat/stream metadata.llm_tags · llm_user
+  M->>D: /chat/stream metadata.llm_tags
   alt 이 metadata 를 아는 deepagents
     D->>X: 모델 호출마다 같은 머리
   else 예전 deepagents
@@ -232,36 +221,36 @@ sequenceDiagram
   opt 끝점이 LiteLLM 이 아님(OpenAI · 게이트웨이)
     Note over L,X: 머리는 무시되고 호출은 그대로 — 집계는 없음
   end
-  X-->>X: SpendLogs(request_tags · end_user), DailyTagSpend 꼬리표마다, DailyEndUserSpend
+  X-->>X: SpendLogs(request_tags, end_user 비어 있음), DailyTagSpend 꼬리표마다(user: 포함)
 ```
 
-배포 변화 없음 — 새 서비스 · 파드 · 환경 변수 없음. Lite 서버와 deepagents 가 같은 LiteLLM 에 머리 두 개를 더 보낼 뿐이다.
+배포 변화 없음 — 새 서비스 · 파드 · 환경 변수 없음. Lite 서버와 deepagents 가 같은 LiteLLM 에 머리 하나를 더 보낼 뿐이다.
 
 ## 여러 사용자 · 여러 대일 때
 
 - 맥락은 요청 · 일마다 있다(Lite 의 AsyncLocalStorage, deepagents 의 contextvar). 그래서 서버 여러 대와 동시 요청이 섞이지 않는다(UT-03, DA-UT-01 의 동시 요청). 공유 상태는 없다.
-- 모으기는 LiteLLM(DB)이 한다. `LiteLLM_DailyTagSpend` 는 꼬리표 × 날짜 × 키 × 모델마다 한 줄이다. 하루 줄 수는 고정 낱말 수(수십)에 그 날 쓰인 프로젝트 수만큼 더 늘어, 하루 수백 줄 수준이다. 사용 기록(`LiteLLM_SpendLogs`)은 호출마다 한 줄인데, 이는 전과 같다. 보관 기간은 LiteLLM 설정을 따른다.
-- 비용은 호출마다 머리 두 줄이다. 키 모드에서만 LiteLLM 이 본문 꼬리표의 예산을 캐시 → DB 로 찾는다(이미 그랬다).
+- 모으기는 LiteLLM(DB)이 한다. `LiteLLM_DailyTagSpend` 는 꼬리표 × 날짜 × 키 × 모델마다 한 줄이다. 하루 줄 수는 고정 낱말 수(수십)에 그 날 쓰인 프로젝트 · 사람 수만큼 더 늘어, 하루 수백 줄 수준이다. 사용 기록(`LiteLLM_SpendLogs`)은 호출마다 한 줄인데, 이는 전과 같다. 보관 기간은 LiteLLM 설정을 따른다.
+- 비용은 호출마다 머리 한 줄이다. 키 모드에서만 LiteLLM 이 본문 꼬리표의 예산을 캐시 → DB 로 찾는다(이미 그랬다).
 - 작업 파드(PDF 쪽 읽기)도 같은 맥락 규칙으로 꼬리표를 단다.
 
 ## Risks / Trade-offs
 
-- [공유 키에서 사람별 보기가 흐려짐] 운영은 `process-gpt` 키 하나를 Lite · deepagents · 다른 서비스가 같이 쓴다. 사람을 대지 않는 다른 서비스의 호출은 그 키가 처음 본 사람(이제는 Lite 의 한 사람일 수 있음)으로 셈해질 수 있다. 꼬리표 · 비용 합계에는 영향이 없다. → Lite 와 deepagents 는 늘 사람을 댄다. 운영 문서에 적었다. Lite 전용 가상 키(`PRO_LLM_API_KEY`)를 주거나 사람을 꼬리표로 바꾸는 것은 **사용자 결정**이다.
-- [꼬리표 수가 늘어남] 프로젝트가 많으면 일별 꼬리표 줄이 는다. → 하루 수백 줄 수준이라 지켜보기만 한다. 줄이려면 프로젝트 꼬리표만 SpendLogs 로 보는 길이 있다.
+- [LiteLLM 의 사람 기능을 못 씀] 사람이 꼬리표라 Customer Usage 화면 · end user 예산을 쓰지 않는다. → 사람별 보기는 Tag Usage 의 `user:` 꼬리표 · SQL 로 한다(운영 문서). 사람별 한도는 키 모드(`PRO_LLM_KEYS=litellm`, 사람별 키)의 몫으로 그대로다.
+- [공유 키에서 다른 서비스를 흐림] end user 를 대지 않으므로 생기지 않는다(결정 2). LUT-E-01 이 `end_user` 가 모두 비어 있음을 확인한다.
+- [꼬리표 수가 늘어남] 프로젝트 · 사람이 많으면 일별 꼬리표 줄이 는다. → 하루 수백 줄 수준이라 지켜보기만 한다. 줄이려면 프로젝트 꼬리표만 SpendLogs 로 보는 길이 있다.
 - [꼬리표 없는 호출이 남음] 대화 나누기 라우터 · 문서 편집 서버 · 지도의 문서 읽기 프로그램 · Process GPT 본판 서비스. → 범위 밖이다. 운영 문서에 적었고, 필요하면 같은 머리를 다는 후속 change 로 한다.
-- [끝점이 `user` 를 거절] → 그 모델은 `user` 없이 다시 보내고 기억한다(UT-05). 사람은 머리로 남는다.
-- [키 모드의 꼬리표가 늘어남] 키 모드에서 본문 꼬리표가 `feature:` 하나에서 job · project · tenant 까지 늘어, LiteLLM 의 꼬리표 예산 확인이 꼬리표마다 캐시 → DB(꼬리표 테이블 한 번의 묶음 조회)를 본다. → 운영은 키 모드가 꺼져 있다. 켤 때 예산 확인 지연을 재고, 필요하면 키 모드 본문에는 `feature:` · `pool:` 만 두고 나머지는 머리로만 보낸다.
+- [`user` 필드를 받지 않는 끝점] 본문에 `user` 를 넣지 않으므로 생기지 않는다(UT-05).
+- [키 모드의 꼬리표가 늘어남] 키 모드에서 본문 꼬리표가 `feature:` 하나에서 job · project · tenant · user 까지 늘어, LiteLLM 의 꼬리표 예산 확인이 꼬리표마다 캐시 → DB(꼬리표 테이블 한 번의 묶음 조회)를 본다. → 운영은 키 모드가 꺼져 있다. 켤 때 예산 확인 지연을 재고, 필요하면 키 모드 본문에는 `feature:` · `pool:` 만 두고 나머지는 머리로만 보낸다.
 - [대기열을 지나는 일은 프로젝트를 잇지 않음] 그림 PDF 쪽 읽기처럼 작업 파드가 하는 일은 회사 · 사람 · 일 이름만 일거리 행에서 되살린다. → 범위 밖(스펙에 적음). 필요하면 일거리 행에 프로젝트를 담는다.
 - [LiteLLM 의 꼬리표 설정] `enable_tag_filtering` 을 켜면 꼬리표가 모델 고르기에 쓰이고, `reject_clientside_metadata_tags` 를 켜면 키 모드의 본문 꼬리표가 거절된다. → 운영은 둘 다 꺼져 있다(Context). 운영 문서에 적었다.
 - [웹소켓 · LISTEN 으로 들어오는 일] 그 연결을 만든 맥락을 이어받는다. → 대부분 서버가 시작할 때 일 이름으로 감싼 자리에서 만들어진다. 아닌 것은 `other` 로 셈해진다.
 
 ## 결과
 
-- Lite 의 모델 호출과 Lite 가 맡긴 deepagents 의 호출이 기능 · 일 · 프로젝트 · 회사 꼬리표와 사람을 단다. 배포 뒤 운영 LiteLLM 관리 화면 Usage › Tag Usage 에서 `feature:` · `job:` · `project:` 를 걸러 하루 단위 토큰 · 비용을 본다.
+- Lite 의 모델 호출과 Lite 가 맡긴 deepagents 의 호출이 기능 · 일 · 프로젝트 · 회사 · 사람 꼬리표를 단다. 배포 뒤 운영 LiteLLM 관리 화면 Usage › Tag Usage 에서 `feature:` · `job:` · `project:` · `user:` 를 걸러 하루 단위 토큰 · 비용을 본다. LiteLLM 의 end user 는 비어 있다.
 - 시험
   - Lite 단위 UT-01~07.
-  - 실제 LiteLLM v1.82.3 과 함께 돌린 LUT-E-01. 회사 둘 · 사람 셋 · 일 셋 · 프로젝트 하나 · deepagents 한 번을 돌려, 꼬리표별 · 사람별 집계와 관리 API 를 되읽었다. 관리 화면 사진도 남겼다.
+  - 실제 LiteLLM v1.82.3 과 함께 돌린 LUT-E-01. 회사 둘 · 사람 셋 · 일 셋 · 프로젝트 하나 · deepagents 한 번을 돌려, 꼬리표별 · 사람(`user:`)별 집계와 관리 API 를 되읽고 end user 가 비어 있음을 확인했다. 관리 화면 사진도 남겼다.
   - deepagents DA-UT-01(4).
 - 지켜볼 것
   - 배포 다음 날 운영의 `LiteLLM_DailyTagSpend` 에서 `feature:other` 비율이 높은지 본다. 높으면 영역 표나 일 이름을 더한다.
-  - 공유 키 결정(위)도 지켜본다.

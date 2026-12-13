@@ -44,9 +44,9 @@ export const hiddenMeta = (extra = null) => {
     ...(allow ? { allowed_tool_servers: allow.servers, allowed_tools: allow.tools } : {}) }
 }
 // what the agent's own model calls count under in LiteLLM (change llm-usage-tags): the request's labels (lib/usage.js — feature · job ·
-// project · company tags, and the person), which deepagents puts on each model call of the run (core/llm/usage_tags.py: x-litellm-tags ·
-// x-litellm-end-user-id). Ids and fixed words only.
-export const labelMeta = (l = labels()) => ({ llm_tags: l.tags, llm_user: l.user })
+// project · company · person tags), which deepagents puts on each model call of the run (core/llm/usage_tags.py: x-litellm-tags).
+// Ids and fixed words only.
+export const labelMeta = (l = labels()) => ({ llm_tags: l.tags })
 // metadata for an agent request: the call site's own fields, then the labels and the tool lists (a call site cannot leave the hidden ones
 // out); extra: the turn's own additions ({tools, servers}) and its allow-list ({allow: {servers, tools}})
 export const agentMetadata = (own = {}, extra = null) => ({ ...own, ...labelMeta(), ...hiddenMeta(extra) })

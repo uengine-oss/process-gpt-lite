@@ -20,12 +20,11 @@ function trace(messages) {
 
 // Reasoning models refuse some chat/completions parameters (temperature other than 1, max_tokens,
 // tools while reasoning). What a model refused is learned from its 400 and left out from then on.
-const quirks = new Map() // model → { noTemperature, completionTokens, noReasoning, noEffort, noTemplateKwargs, topLogprobs, minTokens, noSchema, noUser }
+const quirks = new Map() // model → { noTemperature, completionTokens, noReasoning, noEffort, noTemplateKwargs, topLogprobs, minTokens, noSchema }
 function adapt(payload) {
   const q = quirks.get(payload.model) || {}
   const b = { ...payload }
   if (q.noTemperature) delete b.temperature
-  if (q.noUser) delete b.user
   // (a model or endpoint that refuses a JSON schema gets the plain JSON request it took before — its answer is read as before)
   if (q.noSchema && b.response_format?.type === 'json_schema') b.response_format = { type: 'json_object' }
   if (q.minTokens && b.max_tokens < q.minTokens) b.max_tokens = q.minTokens
@@ -57,17 +56,13 @@ function learn(model, status, text) {
   if (top) q.topLogprobs = Number(top[1])
   // an endpoint that does not take a JSON schema (response_format json_schema) refuses it by name
   if (/json_schema/.test(text)) q.noSchema = true
-  // the person's id (user — lib/usage.js labels): an endpoint that refuses the field by name (OpenAI's unknown-argument wording, a strict
-  // server's extra-field error on ('body', 'user')) gets the call without it; LiteLLM reads the person from its header as well
-  if (/argument supplied: user\b|['"]user['"]\)?[^\n]{0,40}(extra|not permitted|unsupported|not supported)/i.test(text)) q.noUser = true
   quirks.set(model, q)
   return JSON.stringify(q) !== before
 }
 async function post(payload, signal) {
-  // what the call is for — feature · job · project · company tags and the person (lib/usage.js): LiteLLM keeps its tokens and spend
-  // under each (change llm-usage-tags), whatever PRO_LLM_KEYS is
+  // what the call is for — feature · job · project · company · person tags (lib/usage.js): LiteLLM keeps its tokens and spend under each
+  // (change llm-usage-tags), whatever PRO_LLM_KEYS is. The body is left as it was (no user field — the person is a tag)
   const lab = labels()
-  if (lab.user) payload = { ...payload, user: lab.user }
   for (let tries = 0; ; tries++) {
     const asked = JSON.stringify(adapt(payload))
     // with PRO_LLM_KEYS=litellm: the person's key in their company, the same tags in the body too (lib/llmKeys.js)
