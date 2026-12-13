@@ -11,7 +11,7 @@
 // person, the membership and the key (admin key PRO_LITELLM_ADMIN_KEY), applies the plan to it, and is sent again.
 import crypto from 'node:crypto'
 import { config } from '../config.js'
-import { usage } from './usage.js'
+import { usage, labels } from './usage.js'
 import { L, locale } from './lang.js'
 import { q } from './supa.js'
 
@@ -28,14 +28,16 @@ export const keyOf = (tenant, userId, pool = 'seat') =>
 // how LiteLLM keeps a key (LiteLLM_VerificationToken.token)
 export const tokenOf = (key) => crypto.createHash('sha256').update(key).digest('hex')
 
-// the key and tags for a call made now; a person's own key, else the company's
+// the key and tags for a call made now; a person's own key, else the company's. Off: the one key — the call's tags go out all the same
+// (lib/usage.js labels, as headers — lib/llm.js); on: these tags (the same, and pool:extra) also go in the body, where LiteLLM checks a
+// feature tag's own budget (auth_checks _tag_max_budget_check reads the body only)
 export function current(pool = 'seat') {
   if (!enabled()) return { key: config.llm.apiKey }
   if (!config.llmKeys.secret) throw new Error('PRO_LLM_KEYS=litellm needs PRO_LLM_KEY_SECRET')
   const tenant = config.tenantId
-  const { userId, feature } = usage()
+  const { userId } = usage()
   const who = userId || SYSTEM
-  return { key: keyOf(tenant, who, pool), tenant, userId: who, pool, tags: [`feature:${feature || 'other'}`, ...(pool === 'extra' ? ['pool:extra'] : [])] }
+  return { key: keyOf(tenant, who, pool), tenant, userId: who, pool, tags: [...labels().tags, ...(pool === 'extra' ? ['pool:extra'] : [])] }
 }
 
 export async function admin(path, body) {

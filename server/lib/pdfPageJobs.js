@@ -25,6 +25,7 @@ import os from 'node:os'
 import { config } from '../config.js'
 import { q, pool, admin } from './supa.js'
 import { L, lang, withLang, asUser } from './lang.js'
+import { jobOf } from './usage.js'
 import * as P from './privateStore.js'
 import { slots } from './slots.js'
 import { readPdfPages, pickPages, PDF_PAGES } from './pdfPages.js'
@@ -174,7 +175,7 @@ export async function runJob(job, { read = readPdfPages } = {}) {
     // (in the job's company — a person of several companies behind the gateway has no one company of their own — as the person: their
     // company's model, keys and usage, the language the job was asked in)
     const { withTenant } = await import('./tenant.js')
-    const result = await withTenant(job.tenant_id, () => asUser(job.user_id, () => withLang(job.lang || 'ko', () => read(buf, { total: job.total, pages: job.pages, why: job.why }))))
+    const result = await withTenant(job.tenant_id, () => asUser(job.user_id, () => withLang(job.lang || 'ko', () => read(buf, { total: job.total, pages: job.pages, why: job.why })), jobOf('pdf_pages')))
     // (no page read — the model answered none: a failure, never a result kept for the next call to get again)
     if (!result?.read_pages?.length) throw Object.assign(new Error('no page was read'), { code: 'unread' })
     await q(`update pro_pdf_page_jobs set status='done', result=$3, finished_at=now(), lease_until=null where id=$1 and worker=$2`, [job.id, WORKER_ID, result])

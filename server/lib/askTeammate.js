@@ -23,6 +23,7 @@ import { emit } from './bus.js'
 import { addMessage, emitToRoom } from './store.js'
 import { privateSeenBy } from './privateStore.js'
 import { L, langOf, withLang, asUser } from './lang.js'
+import { jobOf } from './usage.js'
 import { skillPack } from './skillPack.js'
 import { choose } from './decide.js'
 import { chatJson } from './llm.js'
@@ -506,7 +507,7 @@ async function settle({ row, card, kind, values = {}, note = '', by, via, messag
 const pending = new Set()
 function back(card, result, { wait = false } = {}) {
   const owner = card.content.ask.owner
-  const p = asUser(owner, () => returned(card.id, result)).catch((e) => console.warn('[ask-teammate] return', e.message)).finally(() => pending.delete(p))
+  const p = asUser(owner, () => returned(card.id, result), jobOf('ask_teammate')).catch((e) => console.warn('[ask-teammate] return', e.message)).finally(() => pending.delete(p))
   pending.add(p)
   return wait ? p : undefined
 }

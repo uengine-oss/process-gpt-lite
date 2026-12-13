@@ -5404,3 +5404,30 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run tlm -- env NODE_PATH=<word-extract
 | 실제 안드로이드 · iOS 기기의 길게 누르기, 실제 모델이 「가리킨 글」을 쓰는 품질 | — | — | — | ✗ |
 
 12-13 결과(이 작업 트리): F-TLM-01~04 4/4 · 고치기 전 코드 F-TLM-01 · 02 · 04 실패(03 은 Lite 의 줄만) · TLM-U-01 · 02 · TLM-I-01 3/3 · 회귀 `multi-select-messages` 9/9 · `file-multi-select` 10/10 · `folder-menu-mention` 8/8 · `project-thread-delete` 6/6 · `context-menu-actions` 6/6(「폴더 → 지식」 옛 말 두 곳 고침) · 서버 `pickedWords` · `fileSend` · `fileMention` · `turnPlan` · `i18n-dictionary` 66/66 · `vite build`. 사진: `openspec/changes/tablet-longpress-menus/e2e/results/f-tlm-*` · `before-*`.
+
+### 188. 모델 사용량 꼬리표 — 모든 모델 호출에 기능 · 일 · 프로젝트 · 회사 꼬리표와 사람, LiteLLM 이 꼬리표 · 사람별로 토큰 · 비용을 모음 (스펙 `llm-usage-tags`(새 capability) 추가 6, 변경 `openspec/changes/llm-usage-tags`(ADR `design.md`), 운영 문서 `docs/llm-usage-tags/README.md`, deepagents uengine-oss/process-gpt-deepagents#23)
+
+근거: 2026-12-13 채팅(PO) — 「각 기능별, 워크별로 어떤 것이 얼마큼 토큰을 사용했는지 확인할 방법이 있나? 예를 들어 메일 확인, 예약작업, 프로젝트별」 · 「litellm 에 던질때 뭔가 키를 줘서 미터링되게」. 운영 LiteLLM 사용 기록에는 `User-Agent` 꼬리표뿐이고 `end_user` 가 비어 있었다. 화면이 바뀌지 않아 Playwright 시험은 없다 — 「단계별 시험 수」 표는 그대로다.
+
+```bash
+cd server && node --test test/llm-usage-tags.test.js                      # UT-01~07 (흉내 끝점, DB 없음)
+cd server && DEEPAGENTS=<deepagents 작업 트리> DEEPAGENTS_PY=<그 venv 의 python> bash test/llm-usage-tags.litellm.sh   # LUT-E-01 — 이 시험만의 LiteLLM v1.82.3 + Postgres(Docker, :4199 · :55498 · 흉내 모델 :4198), KEEP=1 이면 남겨 관리 화면 확인
+cd <deepagents> && python -m pytest tests/test_llm_usage_tags.py           # DA-UT-01 (4)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 사람의 요청: 머리 `x-litellm-tags`(`feature:<영역>` · `tenant:`) · `x-litellm-end-user-id` · 본문 `user`, 키가 꺼져 있으면 본문 `metadata` 없음, 영역 표(ontology · local-agents · agenda · mail-out …) | 요청 · design 결정 1 | UT-01 | 단위 | ✅ |
+| 뒷일: `job:` 과 그 일의 기능 — 메일 확인 · 예약 작업 · 타이머가 이어받음 · 일 안의 그 사람 · 도구 서버(`agent_tool`), 사람 없으면 `system` | 요청 「메일 확인, 예약작업」 | UT-02 | 단위 | ✅ |
+| 프로젝트 방의 턴 · 계획 갱신은 `project:` — 턴 밖으로 번지지 않음, deepagents metadata `llm_tags` · `llm_user` 도 같음 | 요청 「프로젝트별」 | UT-03 | 단위 | ✅ |
+| 개인정보 없음: 주소 · 한글 · 쉼표가 든 값은 다듬지 않고 뺌(사람 → `system`, 기능 → `other`) | 공개 저장소 · 위임 판단 | UT-04 · LUT-E-01 | 단위 · 통합 | ✅ |
+| `user` 를 거절하는 끝점: 그 모델은 `user` 없이 다시, 사람은 머리로 | 위임 판단(OpenAI 직결 설치판) | UT-05 | 단위 | ✅ |
+| `PRO_LLM_KEYS=litellm`: 같은 꼬리표가 본문 `metadata.tags` 에도, `pool:extra` 까지 머리와 같음 | design 결정 1 | UT-06 | 단위 | ✅ |
+| 일 이름은 한 목록에서만, 주요 뒷일 시작점에 이름 | 위임 판단 | UT-07 | 단위 | ✅ |
+| 실제 LiteLLM v1.82.3(가상 키): 일별 꼬리표 집계 · `/tag/daily/activity` · 사용 기록의 꼬리표와 사람 · 사람별 집계, 회사 둘 · 사람 셋 · 일 셋 · 프로젝트 하나 · deepagents 한 번 | 요청 「litellm … 미터링」 | LUT-E-01 | 통합 | ✅ |
+| 사람을 대지 않으면 LiteLLM 이 그 키가 처음 본 사람을 붙임 → 늘 하나(`system`) | 시험이 찾음 12-13 | LUT-E-01 · UT-02 | 통합 · 단위 | ✅ |
+| deepagents: metadata → 모델 머리, 꼴 검사, 동시 요청이 섞이지 않음, 꼬리표 없는 요청은 `system` 만 | 스펙 | DA-UT-01 · LUT-E-01 | 단위 · 통합 | ✅ |
+| 관리 화면 Usage › Tag Usage(기능 · 일 · 프로젝트 거르기) · Customer Usage · Logs 한 줄의 Tags | 운영 문서 | 사진 `ui-*.webp` | 손 확인 | ◐ |
+| 운영 LiteLLM 에 배포한 뒤의 실제 꼬리표 · 공유 키의 사람별 보기 | — | — | — | ✗ |
+
+12-13 결과(이 작업 트리): UT-01~07 7/7 · LUT-E-01 통과(7단계 — 꼬리표 11종의 호출 수 · 토큰 · 비용, 관리 API 4 호출, 사람 4 · 3 · 1 · `system` 2) · deepagents DA 4/4(전체 902 통과, 실패 15 는 master 에서도 같음). 첫 판의 LUT-E-01 은 사람 없는 호출이 윤가람으로 셈해져 실패 → `system` 을 대도록 고침. 사진 · 출력: `openspec/changes/llm-usage-tags/e2e/results/`(`lut-e-01.txt` · `ui-features.webp` · `ui-jobs.webp` · `ui-people.webp` · `ui-log-row.webp`).

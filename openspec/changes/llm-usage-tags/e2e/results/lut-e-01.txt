@@ -1,0 +1,41 @@
+WARNING: The requested image's platform (linux/amd64) does not match the detected host platform (linux/arm64/v8) and no specific platform was requested
+waiting for LiteLLM on :4199 …
+✓ 가나 · 윤가람의 채팅 요청 2번
+✓ 가나 · 윤가람의 프로젝트 방 턴
+✓ 가나 · 한지수 · 서도윤의 메일 확인
+✓ 한울 · 한지수의 예약 작업
+✓ 한울 · 폴더 색인(회사의 일)
+✓ 주소 · 낱말은 꼬리표가 되지 않음
+✓ deepagents 의 모델 호출(프로젝트 방 턴이 넘긴 꼬리표)
+
+── 꼬리표별 (LiteLLM_DailyTagSpend — 관리 화면 Usage › Tag 와 같은 표)
+feature:chat                                           4회   1136 토큰  $0.005328
+feature:knowledge                                      1회    279 토큰  $0.001317
+feature:mail                                           2회    560 토큰  $0.002640
+feature:mission                                        2회    562 토큰  $0.002646
+feature:other                                          1회    271 토큰  $0.001293
+job:folder_index                                       1회    279 토큰  $0.001317
+job:mail_poll                                          2회    560 토큰  $0.002640
+job:schedule_run                                       2회    562 토큰  $0.002646
+project:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d           2회    574 토큰  $0.002682
+tenant:gana                                            7회   1967 토큰  $0.009261
+tenant:hanul                                           3회    841 토큰  $0.003963
+
+── 관리 API GET /tag/daily/activity?tags=job:mail_poll,job:schedule_run
+{"total":4,"spend":0.005286,"by":{"job:schedule_run":2,"job:mail_poll":2}}
+
+── 묶어 보기: 회사 가나 안에서 기능별 (LiteLLM_SpendLogs.request_tags)
+feature:chat         4회 1136 토큰 $0.005328
+feature:mail         2회 560 토큰 $0.002640
+feature:other        1회 271 토큰 $0.001293
+
+── 사람별 (LiteLLM_SpendLogs.end_user · LiteLLM_DailyEndUserSpend)
+2b7d4e10-6a3c-4f8e-b1d2-7c9e0a1f3b5d   3회 $0.003966
+8f0c2a8e-3b1d-4c55-9a7e-1f2d3c4b5a6e   4회 $0.005328
+c4e1a9b2-0d3f-4e6a-8b7c-5d2e1f0a9b8c   1회 $0.001320
+system                                 2회 $0.002610
+
+── 사용 기록 한 줄(프로젝트 방 턴)
+["feature:chat", "project:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", "tenant:gana", "User-Agent: node"]	8f0c2a8e-3b1d-4c55-9a7e-1f2d3c4b5a6e
+
+LUT-E-01 통과 — 7단계

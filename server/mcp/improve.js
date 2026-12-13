@@ -12,6 +12,7 @@ import { config } from '../config.js'
 import * as S from '../lib/improve/service.js'
 import { dur } from '../lib/improve/focus.js'
 import { L, isEn, langOf, withLang } from '../lib/lang.js'
+import { withUsage, jobOf } from '../lib/usage.js'
 
 const P = { process: { type: 'string', description: '프로세스 이름 또는 id (예: 달빛커피 제안)' } }
 const CHANGE = {
@@ -110,12 +111,13 @@ export function mountImprove(app) {
       user = { id: u.id, email: u.email, name: (await signedIn(u)).name }
     }
     // an agent calls this without the page's X-PGL-Lang: the caller's saved language decides
-    await withLang(isEn() ? 'en' : user ? await langOf(user.id) : 'ko', async () => {
+    // (and its model calls count as the agent's use of this tool server, as the caller's — lib/usage.js)
+    await withLang(isEn() ? 'en' : user ? await langOf(user.id) : 'ko', () => withUsage({ userId: user?.id, ...jobOf('agent_tool', { feature: 'improve' }) }, async () => {
       const server = buildServer(user)
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
       res.on('close', () => { transport.close(); server.close() })
       await server.connect(transport)
       await transport.handleRequest(req, res, req.body)
-    })
+    }))
   })
 }

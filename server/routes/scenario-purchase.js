@@ -5,6 +5,7 @@ import express from 'express'
 import { q } from '../lib/supa.js'
 import { config } from '../config.js'
 import { L } from '../lib/lang.js'
+import { asJob } from '../lib/usage.js'
 import { startProcess } from '../lib/engine.js'
 import { forEachTenant } from '../lib/tenant.js'
 import { DEF_ID, ACT } from '../lib/scenarios/purchase/process.js'
@@ -30,7 +31,7 @@ export function scenarioPurchaseRoutes(auth) {
   const r = express.Router()
   // briefs are made as steps come up for instances started or decided here (follow); with background jobs on
   // (or PRO_PURCHASE_WATCH=1) a sweep also catches the rest — a development server (PRO_BACKGROUND=0) leaves it off
-  if (process.env.PRO_BACKGROUND !== '0' || process.env.PRO_PURCHASE_WATCH === '1') startSweep(forEachTenant)
+  if (process.env.PRO_BACKGROUND !== '0' || process.env.PRO_PURCHASE_WATCH === '1') asJob('purchase_brief', () => startSweep(forEachTenant))
 
   // a purchase request (the start form of 「구매 요청」), as the person signed in
   r.post('/purchase/requests', auth, (req, res) => send(res, (async () => {
