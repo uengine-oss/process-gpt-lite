@@ -5430,4 +5430,4 @@ cd <deepagents> && python -m pytest tests/test_llm_usage_tags.py           # DA-
 | 관리 화면 Usage › Tag Usage(기능 · 일 · 프로젝트 거르기) · Customer Usage · Logs 한 줄의 Tags | 운영 문서 | 사진 `ui-*.webp` | 손 확인 | ◐ |
 | 운영 LiteLLM 에 배포한 뒤의 실제 꼬리표 · 공유 키의 사람별 보기 | — | — | — | ✗ |
 
-12-13 결과(이 작업 트리): UT-01~07 7/7 · LUT-E-01 통과(7단계 — 꼬리표 11종의 호출 수 · 토큰 · 비용, 관리 API 4 호출, 사람 4 · 3 · 1 · `system` 2) · deepagents DA 4/4(전체 902 통과, 실패 15 는 master 에서도 같음). 첫 판의 LUT-E-01 은 사람 없는 호출이 윤가람으로 셈해져 실패 → `system` 을 대도록 고침. 사진 · 출력: `openspec/changes/llm-usage-tags/e2e/results/`(`lut-e-01.txt` · `ui-features.webp` · `ui-jobs.webp` · `ui-people.webp` · `ui-log-row.webp`).
+12-13 결과(이 작업 트리): UT-01~07 7/7 · LUT-E-01 통과(7단계 — 꼬리표 11종의 호출 수 · 토큰 · 비용, 관리 API 4 호출, 사람 4 · 3 · 1 · `system` 2) · deepagents DA 4/4(전체 902 통과, 실패 15 는 master 에서도 같음) · 이웃 서버 시험 19개 파일 237/237 · 전체 서버 시험의 실패 파일 41개를 origin/main 과 견줘 40개 같음, `agentBrowser.integration` 은 동시 실행의 흔들림(이 가지에서만 실패한 넷은 따로 돌리면 통과). 첫 판의 LUT-E-01 은 사람 없는 호출이 윤가람으로 셈해져 실패 → `system` 을 대도록 고침. 사진 · 출력: `openspec/changes/llm-usage-tags/e2e/results/`(`lut-e-01.txt` · `ui-features.webp` · `ui-jobs.webp` · `ui-people.webp` · `ui-log-row.webp`).
