@@ -5405,7 +5405,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run tlm -- env NODE_PATH=<word-extract
 
 12-13 결과(이 작업 트리): F-TLM-01~04 4/4 · 고치기 전 코드 F-TLM-01 · 02 · 04 실패(03 은 Lite 의 줄만) · TLM-U-01 · 02 · TLM-I-01 3/3 · 회귀 `multi-select-messages` 9/9 · `file-multi-select` 10/10 · `folder-menu-mention` 8/8 · `project-thread-delete` 6/6 · `context-menu-actions` 6/6(「폴더 → 지식」 옛 말 두 곳 고침) · 서버 `pickedWords` · `fileSend` · `fileMention` · `turnPlan` · `i18n-dictionary` 66/66 · `vite build`. 사진: `openspec/changes/tablet-longpress-menus/e2e/results/f-tlm-*` · `before-*`.
 
-### 188. 모델 사용량 꼬리표 — 모든 모델 호출에 기능 · 일 · 프로젝트 · 회사 꼬리표와 사람, LiteLLM 이 꼬리표 · 사람별로 토큰 · 비용을 모음 (스펙 `llm-usage-tags`(새 capability) 추가 6, 변경 `openspec/changes/llm-usage-tags`(ADR `design.md`), 운영 문서 `docs/llm-usage-tags/README.md`, deepagents uengine-oss/process-gpt-deepagents#23)
+### 188. 모델 사용량 꼬리표 — 모든 모델 호출에 기능 · 일 · 프로젝트 · 회사 꼬리표와 사람, LiteLLM 이 꼬리표 · 사람별로 토큰 · 비용을 모음 (스펙 `llm-usage-tags`(새 capability) 추가 6, 변경 `openspec/changes/archive/2026-12-13-llm-usage-tags`(ADR `design.md`), 운영 문서 `docs/llm-usage-tags/README.md`, deepagents uengine-oss/process-gpt-deepagents#23)
 
 근거: 2026-12-13 채팅(PO) — 「각 기능별, 워크별로 어떤 것이 얼마큼 토큰을 사용했는지 확인할 방법이 있나? 예를 들어 메일 확인, 예약작업, 프로젝트별」 · 「litellm 에 던질때 뭔가 키를 줘서 미터링되게」. 운영 LiteLLM 사용 기록에는 `User-Agent` 꼬리표뿐이고 `end_user` 가 비어 있었다. 화면이 바뀌지 않아 Playwright 시험은 없다 — 「단계별 시험 수」 표는 그대로다.
 
@@ -5430,4 +5430,4 @@ cd <deepagents> && python -m pytest tests/test_llm_usage_tags.py           # DA-
 | 관리 화면 Usage › Tag Usage(기능 · 일 · 프로젝트 · 사람(`user:`) 거르기) · Logs 한 줄의 Tags | 운영 문서 | 사진 `ui-*.webp` | 손 확인 | ◐ |
 | 운영 LiteLLM 에 배포한 뒤의 실제 꼬리표 | — | — | — | ✗ |
 
-12-13 결과(이 작업 트리): UT-01~07 7/7 · LUT-E-01 통과(7단계 — 꼬리표 15종의 호출 수 · 토큰 · 비용, 관리 API 4 호출, 사람 `user:` 4 · 3 · 1 · `user:system` 2, `end_user` 모두 비어 있음) · deepagents DA 4/4(전체 902 통과, 실패 15 는 master 에서도 같음) · 이웃 서버 시험 20개 파일 242/242 · 전체 서버 시험의 실패 파일 41개를 origin/main 과 견줘 40개 같음, `agentBrowser.integration` 은 동시 실행의 흔들림(이 가지에서만 실패한 넷은 따로 돌리면 통과). 첫 판의 LUT-E-01 은 사람 없는 호출이 윤가람으로 셈해져 실패 → 사용자 결정(12-13)으로 사람은 `user:` 꼬리표, end user 는 대지 않음. 사진 · 출력: `openspec/changes/llm-usage-tags/e2e/results/`(`lut-e-01.txt` · `ui-features.webp` · `ui-jobs.webp` · `ui-people.webp` · `ui-log-row.webp`).
+12-13 결과(이 작업 트리): UT-01~07 7/7 · LUT-E-01 통과(7단계 — 꼬리표 15종의 호출 수 · 토큰 · 비용, 관리 API 4 호출, 사람 `user:` 4 · 3 · 1 · `user:system` 2, `end_user` 모두 비어 있음) · deepagents DA 4/4(전체 902 통과, 실패 15 는 master 에서도 같음) · 이웃 서버 시험 20개 파일 242/242 · 전체 서버 시험의 실패 파일 41개를 origin/main 과 견줘 40개 같음, `agentBrowser.integration` 은 동시 실행의 흔들림(이 가지에서만 실패한 넷은 따로 돌리면 통과). 첫 판의 LUT-E-01 은 사람 없는 호출이 윤가람으로 셈해져 실패 → 사용자 결정(12-13)으로 사람은 `user:` 꼬리표, end user 는 대지 않음. 사진 · 출력: `openspec/changes/archive/2026-12-13-llm-usage-tags/e2e/results/`(`lut-e-01.txt` · `ui-features.webp` · `ui-jobs.webp` · `ui-people.webp` · `ui-log-row.webp`).
