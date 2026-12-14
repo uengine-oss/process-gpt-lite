@@ -209,6 +209,7 @@ test('F-DSD-01 연결 왕복 뒤 「동기화 켜기」가 이어지고, 끝나�
   await expect(sheet(p)).toBeVisible({ timeout: 30000 })
   await expect(p.locator('[data-test="pile-box"] [data-test="drive-sync-band"]')).toBeVisible()
   await expect(sheet(p).locator('[data-test="drive-sync-account"]')).toHaveText(SEO.email, { timeout: 30000 })
+  await expect(sheet(p).locator('[data-test="drive-sync-done"]')).toContainText('Google 연결을 마쳤어요. 누르던 것을 이어서 해요.')
   await shot(p, 'f-dsd-01-3-back-resumed-390')
   await expect(sheet(p).locator('[data-test="drive-sync-result"]')).toContainText('드라이브에 파일 2개를 올렸어요', { timeout: 60000 })
   await expect(sheet(p).locator('[data-test="drive-sync-result-link"]')).toHaveAttribute('href', /drive\.google\.com\/drive\/folders\//)
@@ -289,6 +290,7 @@ test('F-DSD-03a · 03b 멈추면 까닭과 고칠 단추가 그 자리에 — �
   await p.waitForURL((u) => u.pathname === `/projects/${PRJ}`, { timeout: 60000 })
   // back: 「지금 동기화」 goes on by itself
   await expect(sheet(p)).toBeVisible({ timeout: 30000 })
+  await expect(sheet(p).locator('[data-test="drive-sync-done"]')).toContainText('Google 연결을 마쳤어요. 누르던 것을 이어서 해요.')
   await expect(sheet(p).locator('[data-test="drive-sync-result"]')).toContainText('드라이브에 파일 1개를 올렸어요', { timeout: 60000 })
   expect(p.presses).toEqual(['now', 'now'])
   expect(Object.keys(await driveTree(PRJ))).toContain('회의록/25.md')

@@ -112,11 +112,12 @@ const GOOGLE = new Set(['google_not_connected', 'drive_upload_scope'])
 // resumed: the record of a press picked up after Google's screen (src/driveSyncResume.js) — the same refusal again is said here with the button,
 // never another round to Google by itself
 async function act(what, path, { method = 'POST', body, say = '', resumed = null } = {}) {
-  busy.value = what; err.value = ''; done.value = ''; needs.value = null
+  // (a press picked up after Google's screen keeps the 「Google 연결을 마쳤어요 …」 line pickUp put up, and adds its own)
+  busy.value = what; err.value = ''; if (!resumed) done.value = ''; needs.value = null
   let away = false
   try {
     s.value = await api(`/threads/${id.value}/drive-sync${path}`, { method, body })
-    done.value = say
+    done.value = resumed ? [done.value, say].filter(Boolean).join(' ') : say
     if (FOLLOWED.has(what)) follow(id.value, what, s.value)
     arm()
     return true
