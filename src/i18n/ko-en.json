@@ -5182,7 +5182,12 @@
   "확인하지 못했어요. 다시 눌러 주세요.": "Couldn't confirm. Please press it again.",
   "AI 답": "AI answer",
   "입력창에 이 답을 넣어요 · 보내면 AI가 이 답을 두고 일해요": "Puts this answer in the message box · send it and the AI works on it",
-  "입력창에 이 글을 넣어요 · 보내면 AI가 이 글을 두고 일해요": "Puts this message in the message box · send it and the AI works on it"
+  "입력창에 이 글을 넣어요 · 보내면 AI가 이 글을 두고 일해요": "Puts this message in the message box · send it and the AI works on it",
+  "브라우저 습관": "Browser habits",
+  "직접 보여 줌": "Shown by hand",
+  "카드에서 승인": "Approved on a card",
+  "브라우저 작업에서 직접 보여 주거나 승인한 방법이에요. 같은 사이트의 다음 작업은 묻지 않고 이 방법으로 해요. 결제 · 보내기 · 공유는 그대로 물어요.": "Ways you showed or approved in a browser task. Your next task on the same site goes this way without asking. Paying, sending and sharing still ask.",
+  "이 서버에는 아직 저장할 곳이 없어요 — 프로젝트의 습관만 남아요": "This server has nowhere to keep them yet — only a project's habits are kept"
  },
  "patterns": [
   [
@@ -11872,6 +11877,10 @@
   [
    "만 {0}세 이상만 볼 수 있어요.",
    "Only people aged {0} or over can view this."
+  ],
+  [
+   "배웠어요: {0}",
+   "Learned: {0}"
   ]
  ],
  "context": [

@@ -3719,7 +3719,7 @@ cd server && node eval/browserGate/live.mjs [--runs 3] [--first-unread] [--recor
 | `addHabit` 저장 · 같은 줄 한 번 · 다 고정이면 넣지 않음 · 칩 · 되돌리기(DB) | 설계 | PP-I-32 | 통합 | ✅ |
 | 실제 모델로 다시 재기: 보통 70/72 · 첫 판정 없음 47/48 — 남은 것 NB-G-09(지난 노트북 ⋮, 첫 판정 지우기 쪽 0.16) · NB-G-21 한 번(근거가 나뉨, 가장 큰 근거 0.37) — M-1204-05에 넘김 | 운영 모델 서비스 12-04 | `openspec/specs/agent-browser/e2e/results/notebooklm-gate-live-1204-after.txt` | live | ✅ |
 | (독립 검토 반영 뒤) 보통 66/72 · 첫 판정 없음 41/48, 잘못 진행 0 — NB-G-18 3/3 카드(습관 0.70~0.75, NB-R-01 KNOWN), 첫 판정 없는 습관 사례(NB-G-15 · 18)는 일부러 카드, NB-G-09 — 첫 판정 없음의 숫자는 실제 모델로만 | 운영 모델 서비스 12-04 | `openspec/specs/agent-browser/e2e/results/notebooklm-gate-live-1204-after-review.txt` | live | ✅ |
-| 사람의 PC 브라우저(데스크톱 앱)의 「직접 제어」 단계 | — | — | — | ◐ |
+| 사람의 PC 브라우저(데스크톱 앱)의 「직접 제어」 단계 | 2026-12-14 browser-learn-from-pc-view | → 191(데스크톱 0.2.14 `caps.handSteps` · `pressedAt`) | — | ✅ |
 
 ### 127. 문서를 띄워 둔 채 시킨 말은 원칙에서 끝나지 않는다 — 방 판정이 열어 둔 문서 · 최근 결과물을 읽고, 「계획에 넣기」여도 지금 할 일이면 일한다 · 「지금 반영하기」 (스펙 `room-rules` 「프로젝트 방의 말은 먼저 방 판정을 받는다」 · 「계획에 넣는 말이 지금 할 일도 시키면 원칙에 넣고 그 일을 한다」 · 「원칙에만 넣은 칩에서 바로 일을 시킨다」, `turn-plan` 「에이전트의 질문에 답하면 멈춘 자리부터 일을 이어 간다」, ADR `openspec/changes/open-doc-request-is-task/design.md`, 설계 노트 `docs/room-rules/design.md` 2026-12-05, 스킬 `skills/project-plan`)
 
@@ -5431,3 +5431,33 @@ cd <deepagents> && python -m pytest tests/test_llm_usage_tags.py           # DA-
 | 운영 LiteLLM 에 배포한 뒤의 실제 꼬리표 | — | — | — | ✗ |
 
 12-13 결과(이 작업 트리): UT-01~07 7/7 · LUT-E-01 통과(7단계 — 꼬리표 15종의 호출 수 · 토큰 · 비용, 관리 API 4 호출, 사람 `user:` 4 · 3 · 1 · `user:system` 2, `end_user` 모두 비어 있음) · deepagents DA 4/4(전체 902 통과, 실패 15 는 master 에서도 같음) · 이웃 서버 시험 20개 파일 242/242 · 전체 서버 시험의 실패 파일 41개를 origin/main 과 견줘 40개 같음, `agentBrowser.integration` 은 동시 실행의 흔들림(이 가지에서만 실패한 넷은 따로 돌리면 통과). 첫 판의 LUT-E-01 은 사람 없는 호출이 윤가람으로 셈해져 실패 → 사용자 결정(12-13)으로 사람은 `user:` 꼬리표, end user 는 대지 않음. 사진 · 출력: `openspec/changes/archive/2026-12-13-llm-usage-tags/e2e/results/`(`lut-e-01.txt` · `ui-features.webp` · `ui-jobs.webp` · `ui-people.webp` · `ui-log-row.webp`).
+
+### 191. 사람이 보여 준 브라우저 방법을 기억해 다음엔 스스로 — 「이 PC에서 보기」 창의 손길 · 채팅 탭의 습관 · 다음 작업의 계획 (스펙 `agent-browser` 「프로젝트 밖에서 보여 준 브라우저 단계는 그 사람의 브라우저 습관으로 남는다」 · 「「이 PC에서 보기」 창에서 사람이 손으로 누른 단계도 보여 준 단계로 남는다」 · 「다음 브라우저 작업은 그 사이트의 습관을 「어떻게」의 자료로 읽는다」, `run-journal` 「브라우저 작업의 경과가 남는다」, change `browser-learn-from-pc-view`)
+
+프로덕트 오너(12-14 채팅 · 화면 녹화 44초): 「내가 하는 방법을 보여주면, 이걸 기억하고 이후에 학습을 하는지 모르겠어요. 그런 루프가 없다면 그걸 만들어줘야 자동으로 학습을 하겠지.」 — 전에는 프로젝트 방의 카드 승인 · 서버 브라우저의 「직접 제어」만 배웠고, 「이 PC에서 보기」 창의 손길과 채팅 탭의 작업은 아무것도 배우지 않았으며, 배운 습관은 의도 판정만 읽었다.
+
+```bash
+cd server && node --test test/browserHabits.test.js        # BH-U-01…12 (10 그 사람의 습관 · 11 이 PC 와 화면 전후 · 12 작업 기록)
+cd server && node --test test/browserHabitsOwn.test.js     # BHO-U-01…05 (개발 DB — 넣기 · 되돌리기 · 지우기 승인 기억과 한 칸 · 동시에 · 다른 회사)
+cd server && node --test test/browserIntent.test.js        # BI-U-43 (손길 · 화면 전후 · hand 행) · 44 (그 사람의 습관 → by_habit) · 45 (habitNote)
+cd server && node --test test/browserDriver.test.js        # 「local: 이 PC 에 보인 창에서 사람이 손으로 누른 단추는 서버로…」(실제 Electron) · 「옛 데스크톱(caps.handSteps 없음)…」
+cd server && node --test test/browser-local.test.js        # 「이 PC에서 보기: 작업이 사람 손을 기다리는 동안…」(데스크톱 링크 · 판정 · 저장 · 다음 작업의 계획)
+cd desktop && node --test test/browser.test.js             # 「손으로 누른 것을 읽는 스크립트…」(키 입력을 듣지 않음 · 칸의 값을 읽지 않음)
+cd e2e && ~/.claude/tools/lite/reclock.sh run learn -- \
+  npx playwright test --project=feature tests/feature/browser-intent.spec.js -g "F-AB-20" --workers=1
+```
+
+| 요건 | 근거 | 시험 | 단계 | 상태 |
+|---|---|---|---|---|
+| 프로젝트가 아닌 방(채팅 탭 · 공유받은 프로젝트)의 작업은 같은 판정(앞단 모델 0.7 · 한 줄)으로 그 사람의 습관에 — 그 사이트의 지금 습관 12 · 되돌린 줄 20을 읽힘, 둘 곳이 없으면 모델을 부르지 않음 | PO 12-14 | BH-U-05 · 10 | 단위 | ✅ |
+| 저장은 새 SQL 없이 `pro_profile.browser_allows`의 다른 갈래(`habit` · `habit_off`) — 사이트마다 6 · 전체 60 · 되돌린 줄 100, 같은 줄 한 번, 되돌린 줄은 다시 넣지 않음, 지우기 승인 기억과 서로 밀어내지 않음, 읽은 값 그대로일 때만 쓰기(최대 6번) · 다른 회사 것 안 읽음 · 칸 없으면 아무것도 | 설계 | BHO-U-01…05 | 단위(DB) | ✅ |
+| 데스크톱(0.2.14 `caps.handSteps`): 보인 창에서 사람이 왼쪽 단추로 누른 요소만(이름 · 성질 · 둘레 글 · 제목 · 가린 주소) — 키 입력 · 칸 · 비밀 칸 · 이름 없음 · 로그인 화면 · 쉬는 동안 · 숨긴 창 · 에이전트 자신의 누르기(±2px 1.5초)는 보내지 않음, 「직접 제어」는 누르기 전에 `pressedAt` | PO 12-14 · 개인정보 | browserDriver(실제 Electron 2) · desktop browser.test | 단위 · 실제 Electron | ✅ |
+| 서버가 같은 규칙으로 다시 거름(`showingHand` · `signInHost` · 칸 · 비밀 칸 · 이름 없음) · `via: pc`, 단계마다 화면 전후(제목 · 경로 — 그림 없음), 판정은 `then`을 읽음 | 설계 | BI-U-43 · BH-U-11 · browser-local | 단위 · 통합 | ✅ |
+| 작업 기록 `hand`(어디서 · 요소 이름 · 사이트 · 앞 경로 · 바뀐 경로) · `habit`(어떻게 · 사이트 · 판정 · 저장 · 범위) — 습관 줄 · 제목 · 둘레 글 · 쿼리 없음, 화면 「작업 기록」의 두 줄 | 설계 | BI-U-43 · BH-U-12 · F-AB-20 | 단위 · feature | ✅ |
+| 다음 작업: 그 사이트의 습관(프로젝트 + 그 사람)이 의도 판정 `by_habit`과 작업의 계획 · 모델(`habitNote` — 「어떻게」의 자료, 목표보다 더 하지 않음)에 — 다른 사이트 · 로그인 사이트 · 사람 없는 작업 · 동의로 도는 작업에는 없음 | PO 12-14 | BI-U-44 · 45 · browser-local | 단위 · 통합 | ✅ |
+| 방의 칩 「배웠어요: … · 되돌리기 · 보기」, 설정 › 습관 「브라우저 습관」(사이트별 · 어떻게 · 지우기), `GET · DELETE /api/browser/habits`(그 사람의 것만, 아니면 404) | PO 12-14 | F-AB-20(PC · 휴대폰 390, `f-ab-20-*.png`) · BHO-U-02 | feature · 단위 | ✅ |
+| 채팅 탭에서 직접 제어로 보여 준 지우기 → 칩 → 설정 › 습관 → 다음엔 묻지 않고 그 길로(카드 없이, 묻기 행 없음) → 되돌리기 | PO 12-14 | F-AB-20 | feature | ✅ |
+| 실제 모델(앞단)로 습관 판정 · 계획 힌트 효과 재기 | — | — | live | ✗(비밀값 파일을 읽지 않음 — 오케스트레이터에게 넘김) |
+| 데스크톱 0.2.14 새 판 배포 뒤 실제 PC 창 | — | — | 손 확인 | ✗(새 판 필요) |
+
+12-14 결과(이 작업 트리): BH-U 12/12 · BHO-U 5/5 · BI-U 45/45 · desktop browser.test 38/38 · i18n 3/3 · browserDriver 손길(실제 Electron) · 옛 데스크톱 통과 · browser-local 「이 PC에서 보기」 통과 · F-AB-13…20 통과(F-AB-13은 carry-on-not-stall 뒤 가짜 판정이 고르기 질문에 첫 보기를 골라 main 에서도 실패하던 것 — 가짜가 「ask」로 답하게 고침, F-AB-19는 F-AB-20이 남긴 그 사람의 습관이 같은 주소에서 지우기를 덮어 실패 — 두 시험이 시작 · 끝에 그 사람의 브라우저 기억을 비움).

@@ -11,7 +11,7 @@ import crypto from 'node:crypto'
 import { config } from './config.js'
 import { q, sessionFor, refresh, userFromJwt, isMember, isMemberEmail, normEmail } from './lib/supa.js'
 import { subscribe, emit, poll, lastSeq } from './lib/bus.js'
-import { mainThread, getThread, addMessage, setThreadStatus, roomRows } from './lib/store.js'
+import { mainThread, getThread, addMessage, updateMessage, setThreadStatus, roomRows } from './lib/store.js'
 import { runTurn, delegate, stopTurns, onceTurn, resumeTask } from './lib/agent.js'
 import { turnRoutes } from './lib/turnPlan.js'
 import { projectNoteRoutes } from './routes/projectNote.js'
@@ -44,6 +44,7 @@ import { ruleOf, removeRule, settleRuleConfirm } from './lib/roomRules.js'
 import * as vault from './lib/vault.js'
 import * as browser from './lib/browser.js'
 import * as browserAllows from './lib/browserAllows.js'
+import * as browserHabitsOwn from './lib/browserHabitsOwn.js'
 import * as browserRemote from './lib/browserRemote.js'
 import * as browserWhere from './lib/browserWhere.js'
 import * as browserLease from './lib/browserLease.js'
@@ -1448,6 +1449,25 @@ app.delete('/api/browser/allows', auth, async (req, res) => {
 // memory, the person's own only (lib/browser.js revokeAllowById)
 app.delete('/api/browser/allows/:id', auth, async (req, res) => {
   try { const r = await browser.revokeAllowById(req.user.id, req.params.id); if (r.notYours) return res.status(403).json({ error: L('다른 사람의 승인 기억이라 거둘 수 없어요.', "That remembered approval is someone else's — it cannot be taken back here.") }); res.status(r.removed ? 200 : 404).json({ ok: !!r.removed, ...r }) } catch (e) { console.warn('[browser-allows]', e.message); res.status(500).json({ error: e.message }) }
+})
+// 내 브라우저 습관 (Settings › 습관 — lib/browserHabitsOwn.js, 2026-12-14 change browser-learn-from-pc-view): what the person showed or approved
+// in a browser task outside a project of theirs, per site — the person's own, this company's only. DELETE: 지우기 in the list, and 되돌리기 on
+// the room's chip 「배웠어요: …」 (chipId: that chip says 「되돌렸어요」) — the line is kept as taken back, not learned again on that site
+app.get('/api/browser/habits', auth, async (req, res) => {
+  try { res.json(await browserHabitsOwn.list(req.user.id)) } catch (e) { console.warn('[browser-habits]', e.message); res.status(500).json({ error: e.message }) }
+})
+app.delete('/api/browser/habits/:id', auth, async (req, res) => {
+  try {
+    const r = await browserHabitsOwn.takeBack(req.user.id, req.params.id)
+    // (the chip of that very line says it was taken back, on every device — only when this person's own line was just taken back: its id is
+    // theirs alone, made by the server, so the chip that carries it is the one posted for them)
+    const chipId = String(req.body?.chipId || '')
+    if (/^[0-9a-f-]{36}$/i.test(chipId) && r.removed) {
+      const [m] = await q(`select id, content from pro_messages where id=$1 and kind='chip' and content->'habitLearned'->>'id' = $2`, [chipId, req.params.id])
+      if (m) await updateMessage(req.user.id, m.id, { habitLearned: { ...m.content.habitLearned, undone: true } })
+    }
+    res.status(r.removed ? 200 : 404).json({ ok: !!r.removed, ...r })
+  } catch (e) { console.warn('[browser-habits]', e.message); res.status(500).json({ error: e.message }) }
 })
 // 「다시 하기」 on a task card cut off by a restart (lib/browserLease.js again, need 'restart'): claimed in one statement — queued, held by
 // this server — then that task again on its own card, from where it stopped (lib/agent.js resumeTask — the result goes to the chat as any

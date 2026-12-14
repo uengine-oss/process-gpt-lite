@@ -157,3 +157,25 @@ cd e2e && npx playwright test --project=feature tests/feature/retry-to-agent.spe
 | (google-connect) 회사가 연결한 드라이브 도구가 함께 있다 | RA-U-05(도구 설명) |
 
 수정 전 코드(origin/main)에서 RA-U-01…06 · BQ-R-15i · F-RA-01이 실패하는 것을 확인했다(F-RA-01: 답변에 계약서 조항이 나오지 않음 — 「… 이어서 할게요」와 함께 같은 브라우저 작업이 다시 실행됨).
+
+## 사람이 보여 준 방법을 기억해 다음엔 스스로 — 「이 PC에서 보기」 창의 손길 · 그 사람의 브라우저 습관 · 다음 작업의 계획 (2026-12-14, change browser-learn-from-pc-view — 단위 · 실제 Electron · 통합 · 화면)
+
+```bash
+cd server && node --test test/browserHabits.test.js test/browserHabitsOwn.test.js test/browserIntent.test.js
+cd server && node --test test/browserDriver.test.js test/browser-local.test.js
+cd desktop && node --test test/browser.test.js
+cd e2e && npx playwright test --project=feature tests/feature/browser-intent.spec.js -g "F-AB-20" --workers=1
+```
+
+| 스펙 시나리오 | 시험 |
+|---|---|
+| 채팅 탭에서 「직접 제어」로 보여 준 지우기가 그 사람의 습관이 된다 | F-AB-20(PC · 휴대폰 390 — `f-ab-20-pc-asks-for-a-hand.png` · `f-ab-20-pc-shows-by-hand.png` · `f-ab-20-pc-learned-chip.png` · `f-ab-20-pc-settings-habits.png` · `f-ab-20-pc-next-time-no-question.png` · `f-ab-20-pc-undone.png` · `f-ab-20-phone-chip.png` · `f-ab-20-phone-settings-habits.png`) · BH-U-10 |
+| 되돌린 줄 · 다른 사람의 줄 | BHO-U-02 · F-AB-20(되돌리기 → `habit_off`) |
+| 지우기 승인 기억과 한 칸 · 동시에 끝난 작업 | BHO-U-03 · BHO-U-04 |
+| 다른 회사의 것 · 칸이 없는 서버 | BHO-U-05 |
+| PC 창에서 「검색」을 누른다 | browser-local 「이 PC에서 보기: 작업이 사람 손을 기다리는 동안…」 |
+| 칸 · 친 글자 · 에이전트의 누르기 · 로그인 화면은 보내지 않는다 | browserDriver 「local: 이 PC 에 보인 창에서 사람이 손으로 누른 단추는 서버로…」(실제 Electron) · desktop 「손으로 누른 것을 읽는 스크립트…」 |
+| 옛 데스크톱 | browserDriver 「옛 데스크톱(caps.handSteps 없음)…」 · 「local」 묶음의 `caps.handSteps` 확인 |
+| 화면 전후 | BI-U-43 · BH-U-11 · BH-U-12 |
+| 배운 길로 묻지 않고 | BI-U-44 · BI-U-45 · F-AB-20 |
+| (바꾼 요구) 습관으로 남기지 않는 것 — 사람 없는 작업 · 프로젝트가 아니면 그 사람의 습관으로 | BH-U-05 · BH-U-10 |

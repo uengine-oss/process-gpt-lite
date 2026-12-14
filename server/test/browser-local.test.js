@@ -35,6 +35,9 @@ const pick = (body, pred) => {
 }
 // a plan held until the test lets it go (a task cancelled while it plans)
 const planHold = { goal: null, wait: null }
+// the judgments a test answers itself (lib/judge.js on the LLM — a judgment with a model of its own: the habit question, the reading of a
+// step shown by hand): fn(body) → the answer's JSON, or null (not this test's)
+const judgeHook = { fn: null }
 const llm = http.createServer((req, res) => {
   let raw = ''
   req.on('data', (c) => { raw += c })
@@ -43,7 +46,9 @@ const llm = http.createServer((req, res) => {
     bodies.push(body)
     let message
     if (body.response_format && planHold.goal && JSON.stringify(body.messages).includes(planHold.goal)) await planHold.wait
-    if (body.response_format) message = { role: 'assistant', content: JSON.stringify({ title: 'PC 브라우저 작업', steps: ['열기', '하기', '정리'] }) }
+    const judged = judgeHook.fn && /^You (classify one remark|weigh one situation) for an assistant\./.test(String(body.messages?.[0]?.content || '')) ? judgeHook.fn(body) : null
+    if (judged) message = { role: 'assistant', content: JSON.stringify(judged) }
+    else if (body.response_format) message = { role: 'assistant', content: JSON.stringify({ title: 'PC 브라우저 작업', steps: ['열기', '하기', '정리'] }) }
     else {
       const goal = /Goal: (.*)/.exec(body.messages[0].content)?.[1] || ''
       const s = scripts[goal]
@@ -752,5 +757,88 @@ test('앞 작업이 남긴 페이지 · 이 PC 에서 내려 둔 창: 다음 작
     off()
     await pc.window('restore').catch(() => {})
     await browser.showOnPc(user, null, false).catch(() => {})
+  }
+})
+
+// ---- 사람이 보여 준 손 단계(change browser-learn-from-pc-view, 2026-12-14): 「이 PC에서 보기」 창에서 사람이 손으로 누른 것 ----
+// (the desktop's own part — a press by hand in the shown window becomes browser-event hand, never a key, a field or a sign-in page — is
+// server/test/browserDriver.test.js with the real window. Here the server's part, from that event on: the PC's link says what the desktop
+// says. An agent's task never opens this PC's own network — lib/browser.js noPrivateFor — so the made-up site is a public name that does
+// not resolve here: what matters is the task waiting for the person, the window shown, and the event.)
+test('이 PC에서 보기: 작업이 사람 손을 기다리는 동안 그 창에서 손으로 누른 단추가 그 작업의 단계로(via pc · 일지 「hand」) — 끝나면 그 사람의 브라우저 습관과 칩, 다음 작업의 계획 · 모델에 그 습관이 데이터로', { skip }, async () => {
+  const J = await import('../lib/runJournal.js')
+  const OH = await import('../lib/browserHabitsOwn.js')
+  const LINE = '검색어 칸 옆의 「검색」 단추로 찾는다'
+  const SHOP = 'https://shop.example'
+  const was = process.env.PRO_LLM_FRONT_MODEL
+  process.env.PRO_LLM_FRONT_MODEL = config.llm.fastModel === 'front-test' ? 'front-test-2' : 'front-test'
+  await q(`insert into pro_profile (user_id, name, email) values ($1, '손 시험', 'pro-hand-test@uengine.org') on conflict (user_id) do nothing`, [user])
+  await q(`update pro_profile set browser_allows = null where user_id=$1`, [user])
+  const asked = []
+  const keysOf = (b) => (String(b.messages?.[1]?.content || '').split('\nOptions:\n')[1] || '').split('\n').map((l) => /^- ([a-z_0-9]+):/.exec(l)?.[1]).filter(Boolean)
+  judgeHook.fn = (b) => {
+    const u = String(b.messages?.[1]?.content || '')
+    if (u.includes('Question: Should what the person did here become one of their own browser habits')) { asked.push(u); return { key: 'habit', confidence: 0.9, say: LINE } }
+    // (the reading of a step shown by hand, as the gate reads an action: their own workspace)
+    const keys = keysOf(b)
+    if (keys.includes('irreversible')) return { probabilities: Object.fromEntries(keys.map((k) => [k, k === 'own' ? 0.94 : 0.06 / (keys.length - 1)])) }
+    return null
+  }
+  J._test.reset()
+  if (!pcLink()) await startPc()
+  try {
+    const goal = 'PC 에서 보여 주기'
+    scripts[goal] = { i: 0, moves: [['need_user', { reason: '어느 단추로 찾는지 모르겠어요 — 이 PC 창에서 한 번 보여 주세요', need: 'stuck' }], ['note', { text: '찾은 것: 사과' }], ['finish', { summary: '보여 주신 단추로 찾았어요.' }]] }
+    const r = browser.runBrowserTask({ userId: user, threadId, goal, startUrl: `${SHOP}/`, gates: false, byAgent: true, said: ['가상 상점에서 사과 찾아 줘'], sites: ['shop.example'] })
+    const w = await until(() => browser.waitingIn(user, threadId), 30_000)
+    assert.ok(w, '작업이 사람 손을 기다린다')
+    const c = await card(goal)
+    assert.equal(c.content.where.kind, 'local', 'PC 에서 도는 작업')
+    assert.equal(await browser.showOnPc(user, c.id), true, '「이 PC에서 보기」')
+    // the desktop tells what the person pressed there (as host.js hand sends it) — and a press on a sign-in page, a field: nothing kept
+    const at = { url: `${SHOP}/search?q=x&token=abc`, title: '가상 상점', vp: { width: 1280, height: 800 }, tab: 1, tabs: 1 }
+    H.receive(pcLink(), { type: 'browser-event', kind: 'hand', el: { name: '로그인', what: '로그인', field: false, secret: false, signIn: true, pageTitle: '가상 상점' }, at })
+    H.receive(pcLink(), { type: 'browser-event', kind: 'hand', el: { name: '검색어', what: '', field: true, secret: false, signIn: false, pageTitle: '가상 상점' }, at })
+    H.receive(pcLink(), { type: 'browser-event', kind: 'hand', el: { name: '검색', what: '검색', field: false, secret: false, signIn: false, pageTitle: '가상 상점', around: '검색어 검색' }, at })
+    await sleep(200)
+    assert.equal(await browser.answerWaiting(user, c.id, { text: '이렇게 하면 돼요', seq: w.seq }), true)
+    const out = await r
+    assert.equal(out.state, 'done', JSON.stringify(out).slice(0, 300))
+    await browser.showOnPc(user, c.id, false).catch(() => {})
+    // the run journal: the press of their hand in the PC window — the control, the site, the path; never the page's title, its query
+    const hands = J._test.pending().filter((x) => x.kind === 'hand' && x.task_id === c.id)
+    assert.deepEqual(hands.map((x) => [x.data.via, x.data.control, x.data.host, x.data.from]), [['pc', '검색', 'shop.example', '/search']])
+    assert.doesNotMatch(JSON.stringify(hands), /가상 상점|token|abc/)
+    // learned (the task ended done, in the person's chat — not a project of theirs): their own habit, its chip in the room, the judgment's row
+    assert.ok(await until(async () => (await OH.habitList(user)).length > 0 || null, 15_000), '그 사람의 브라우저 습관으로')
+    assert.deepEqual(await OH.habitList(user), [{ site: 'shop.example', text: LINE }])
+    assert.equal(asked.length, 1)
+    assert.match(asked[0], /they pressed controls by their own hand \(in the browser window on their own computer\)/)
+    assert.match(asked[0], /"control":"검색"/)
+    assert.doesNotMatch(asked[0], /"control":"(로그인|검색어)"/, '로그인 화면 · 칸은 후보가 아니다')
+    const [chip] = await q(`select content from pro_messages where thread_id=$1 and kind='chip' and content ? 'habitLearned' order by created_at desc limit 1`, [threadId])
+    assert.deepEqual([chip?.content.habitLearned.host, chip?.content.habitLearned.line, chip?.content.habitLearned.how], ['shop.example', LINE, 'shown'])
+    assert.match(chip.content.text, /배웠어요: shop\.example — /)
+    const judged = J._test.pending().filter((x) => x.kind === 'habit' && x.task_id === c.id)
+    assert.deepEqual(judged.map((x) => [x.data.how, x.data.via, x.data.pick, x.data.saved, x.data.scope]), [['shown', 'pc', 'habit', true, 'own']])
+    // the next task there: its plan and its model read the habit — data, after the goal (the person's habits come with the task as
+    // lib/agentBrowser.js gives them)
+    const n0 = bodies.length
+    const goal2 = 'PC 에서 다시 찾기'
+    scripts[goal2] = { i: 0, moves: [['note', { text: '찾은 것: 배' }], ['finish', { summary: '찾았어요.' }]] }
+    const r2 = await browser.runBrowserTask({ userId: user, threadId, goal: goal2, startUrl: `${SHOP}/`, gates: false, byAgent: true, said: ['가상 상점에서 배 찾아 줘'], sites: ['shop.example'], ownHabits: await OH.habitList(user) })
+    assert.equal(r2.state, 'done')
+    const later = bodies.slice(n0).map((b) => JSON.stringify(b.messages))
+    assert.ok(later.some((m) => m.includes('How the person did steps on this site before') && m.includes(LINE) && m.includes(goal2)), '다음 작업의 계획 · 모델에 습관이')
+    // a task nobody watches: none
+    const n1 = bodies.length
+    scripts['PC 에서 혼자 찾기'] = { i: 0, moves: [['note', { text: '찾은 것: 감' }], ['finish', { summary: '찾았어요.' }]] }
+    await browser.runBrowserTask({ userId: user, threadId, goal: 'PC 에서 혼자 찾기', startUrl: `${SHOP}/`, gates: false, unattended: true, ownHabits: await OH.habitList(user) })
+    assert.ok(!bodies.slice(n1).some((b) => JSON.stringify(b.messages).includes(LINE)), '사람이 없는 작업에는 없다')
+  } finally {
+    judgeHook.fn = null
+    if (was === undefined) delete process.env.PRO_LLM_FRONT_MODEL
+    else process.env.PRO_LLM_FRONT_MODEL = was
+    J._test.reset()
   }
 })

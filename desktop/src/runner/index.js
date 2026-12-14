@@ -47,6 +47,10 @@ function createLocalRunner({ server, token, dataDir, device = {}, prefs, ask, lo
       // (0.2.13: the browser's pictures are of the page its task is on — never a frame of an earlier page, and a tab that draws nothing
       // is captured: browser/host.js freshFrame · the server stops asking for the strict picture instead, lib/browserRemote.js frameShot)
       freshFrames: !!browser,
+      // (0.2.14: a press the person makes by hand in a window of this browser shown here — 「이 PC에서 보기」 — is told to the server: what was
+      // pressed, never a key or a value, never on a sign-in page — for the person's browser habits; and the 「직접 제어」 press is read first,
+      // as the server's own browser does: browser/host.js hand · pressedAt — change browser-learn-from-pc-view)
+      handSteps: !!browser,
       // (0.2.8: a chat run's CLI gets the Process GPT tools — 「스킬을 등록할까요?」 · 「폴더를 올릴까요?」; liteFolders: it can upload the
       // folder a card names — the champion folders' engine is on)
       liteTools: !!desk, liteFolders: !!(desk && folderStore) },
