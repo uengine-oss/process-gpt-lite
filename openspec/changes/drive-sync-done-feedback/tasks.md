@@ -17,4 +17,4 @@
 
 ## 4. 문서 · 영상
 - [x] 4.1 스펙 델타(ADDED 2 · MODIFIED 2) · design.md(ADR) — 구현 뒤 역으로, spec-check
-- [ ] 4.2 데모 영상 · 구현 설명 영상, record.md 「## 영상」
+- [x] 4.2 데모 영상 · 구현 설명 영상, record.md 「## 영상」
