@@ -7,6 +7,7 @@
 //   DS-U-05  되살린 「드라이브에서 온 파일」 — 같으면 건너뛰고, 바뀌거나 변환된 것은 Lite 사본을 새로, 지워져도 원래 파일은 둠
 //   DS-U-06  멈춘 까닭 문구 — 켠 사람에게는 할 일, 다른 사람에게는 이름만(계정 주소 없음), 구글 하루 한도
 //   DS-U-07  SQL 의 상태 어휘가 서버 상수와 같다(헌법 제7조)
+//   DS-U-08  한 차례가 한 일(last) — 올린 수 · 휴지통 수, 차례 상한에 걸린 차례는 다음 차례가 이어 더함, 바뀐 것 없음(change drive-sync-done-feedback)
 //   cd server && node --test test/driveSync.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -164,4 +165,21 @@ test('DS-U-07 SQL 의 상태 어휘가 서버 상수와 같다', () => {
   assert.deepEqual(inList('pro_drive_sync_files_state_check'), DS.FILE_STATES)
   const forks = fs.readFileSync(path.join(here, '../sql/078_project_forks.sql'), 'utf8')
   for (const s of DS.OPEN_FORKS) assert.match(forks, new RegExp(`'${s}'`))
+})
+
+test('DS-U-08 한 차례가 한 일을 적는다 — 상한에 걸린 차례는 이어 더한다', () => {
+  const at = DS.deps.now
+  DS.deps.now = () => Date.parse('2026-12-14T10:00:00Z')
+  try {
+    assert.deepEqual(DS.lastOf({ progress: {} }, { sent: 3, trashed: 1 }), { at: '2026-12-14T10:00:00.000Z', sent: 3, trashed: 1, more: false })
+    // (the per-pass cap: the next pass adds to it — the run a person started is told as one)
+    const first = DS.lastOf({ progress: {} }, { sent: 200, more: true })
+    assert.equal(first.more, true)
+    assert.deepEqual(DS.lastOf({ progress: { last: first } }, { sent: 42 }), { at: '2026-12-14T10:00:00.000Z', sent: 242, trashed: 0, more: false })
+    // a finished run is not added to
+    assert.equal(DS.lastOf({ progress: { last: { sent: 5, more: false } } }, { sent: 1 }).sent, 1)
+    // nothing changed since the last pass
+    assert.deepEqual(DS.lastOf({ progress: { last: { sent: 5 } } }, { same: true }), { at: '2026-12-14T10:00:00.000Z', sent: 0, trashed: 0, more: false, same: true })
+    assert.equal(DS.lastOf(null, { sent: 2 }).sent, 2)
+  } finally { DS.deps.now = at }
 })

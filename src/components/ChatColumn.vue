@@ -348,7 +348,8 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
     <div ref="footEl" class="foot">
       <!-- a notice over the composer (it stands in for the progress pill while it shows) -->
       <Transition name="pill">
-        <div v-if="app.notice" ref="noticeEl" key="notice" class="notice" :class="{ ok: app.notice.tone === 'ok' }" :role="app.notice.tone === 'ok' ? 'status' : 'alert'" data-testid="chat-notice">{{ app.notice.text }}</div>
+        <!-- (a done thing may carry where to see it — 드라이브 동기화: 「드라이브에서 열기」, src/driveSyncRun.js) -->
+        <div v-if="app.notice" ref="noticeEl" key="notice" class="notice" :class="{ ok: app.notice.tone === 'ok' }" :role="app.notice.tone === 'ok' ? 'status' : 'alert'" data-testid="chat-notice"><span>{{ app.notice.text }}</span><a v-if="app.notice.link?.href" class="nlink" :href="app.notice.link.href" target="_blank" rel="noopener" :data-testid="app.notice.link.test || 'chat-notice-link'">{{ app.notice.link.text }}</a></div>
       </Transition>
       <TurnProgress v-if="panelTurn" :turn="panelTurn" :now="now" :stopping="stopping" @close="app.turnPanel = null" @stop="stop" />
       <button v-if="needsInput && !browsing" class="attn press" aria-label="조치 필요" @click="toPending"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 3 2 20h20L12 3z" /></svg></button>
@@ -410,6 +411,8 @@ button.working { padding: 0 10px 0 14px; cursor: pointer; color: var(--text-seco
   background: var(--color-attention); box-shadow: 0 4px 16px rgba(0 0 0 / .14); word-break: keep-all; overflow-wrap: anywhere; }
 /* a done thing said (a conversation moved into a project, or back): not a warning */
 .notice.ok { background: var(--regular-solid-bg, #1d1d1f); color: var(--text-primary); border: 1px solid var(--hairline); }
+.notice .nlink { margin-left: 10px; color: var(--color-info); font-weight: 600; white-space: nowrap; }
+.notice:not(.ok) .nlink { color: inherit; text-decoration: underline; }
 .pill-enter-active, .pill-leave-active { transition: opacity .25s, translate .25s; }
 .pill-enter-from, .pill-leave-to { opacity: 0; translate: 0 6px; }
 .readonly { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 10px 18px; border-radius: 26px; font-size: 14px; color: var(--text-secondary);
