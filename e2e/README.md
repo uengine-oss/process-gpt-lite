@@ -5506,3 +5506,22 @@ cd install && LITE_INSTALL_DIR=/tmp LITE_DATA_DIR=/tmp docker compose --env-file
 | 설명서 표의 `PRO_*` 는 Compose 로 넘어가고, 표의 `.env` 키가 Compose 의 키와 같고, Compose 키는 `install/.env.example` 에 | 스펙 | envExample 4 | 단위 | ✅ |
 | `.env` 에 `ARTIFACTS_ZIP_MAX_MB=512` · `HANDBACK_BUSY_MS=600000` → 서버 컨테이너 환경이 그 값, 넣지 않으면 코드 기본값(1024 · 900000) | 스펙 | `e2e/results/compose-config.txt` | `docker compose config` | ✅ |
 | 실제 Compose 설치에서 서버를 다시 띄워 바뀐 한도가 화면에 나타나는지, Kubernetes Deployment 의 환경 변수 목록 | — | — | — | ✗ |
+
+### 192. 「프로젝트로 시작」 카드 중복 방지는 DB 에서 — 같은 파일 묶음 · 메일 · 대화로 서버 두 대가 동시에 만들어도 열린 카드 하나, 서버 메모리 Map 셋(filesOffering · mailOffering · moveOffering)을 없애고 부분 고유 색인 셋 + insert … on conflict do nothing (스펙 `chat-to-project` 「파일 묶음 · 메일 · 대화마다 열린 카드는 서버가 여러 대여도 하나다」 추가 · 「고른 파일로 시작하는 카드는 파일을 사본으로 담는다」 수정, `file-multi-select` 「고른 파일로 새 프로젝트를 시작한다」 수정, 변경 `openspec/changes/arch-offer-dedupe-db`(ADR `design.md`, 운영 SQL `server/sql/087_offer_once.sql`))
+
+근거: 아키텍처 점검 V-43(규칙 C4 「정확성에 필요한 상태는 공유 저장소에」, PO 채택). 바꾸기 전 코드로 OD-I-02~04 를 돌리면 세 경우 모두 카드 두 장(`openspec/changes/arch-offer-dedupe-db/evidence/before-two-servers.txt`).
+
+```bash
+cd server && NODE_PATH=<…> node --test --test-concurrency=1 --test-timeout=180000 test/offerOnce.integration.test.js   # OD-U-01 · OD-I-01~05 (개발 DB 에 sql/087, 시험 서버 두 프로세스 test/fixtures/offerServer.mjs, 가짜 모델)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 서버 두 대(두 프로세스 · 같은 DB)가 같은 파일 묶음으로 동시에 — 둘 다 모델에게 묻는 중이어도 열린 카드 하나, 두 응답이 같은 카드, 한 대는 `kept=` 를 남김, 다시 누르면 같은 카드(모델 안 부름) | V-43 | OD-I-02 | 통합 | ✅ |
+| 같은 메일 · 같은 대화(「새 프로젝트로」)도 같음 | V-43(같은 꼴) | OD-I-03 · 04 | 통합 | ✅ |
+| 같은 방 · 같은 열쇠의 열린 카드 둘째는 데이터베이스가 거절(23505), 만든 · 닫은 카드 · 다른 방 · 같은 메일이 출처인 답 카드는 들어감, `addMessage once` 는 먼저 들어간 카드를 돌려주고 아무것도 쓰지 않음 · 못 찾으면 세 번 뒤 null | 설계 | OD-I-01 | 통합 | ✅ |
+| 색인의 열쇠 · 조건 = 열린 카드를 찾는 질의, `chatProject.js` 에 카드 점유 Map 없음 | 규칙 C4 | OD-U-01 | 단위 | ✅ |
+| 이미 겹친 열린 카드: 087 이 만드는 중 → 가장 새것 하나만 남기고 닫음(`closed: duplicate`) · 색인 셋 · 두 번 돌려도 같음(임시 테이블) | 운영 반영 | OD-I-05 | 통합 | ✅ |
+| 화면: 두 창(서버 A · 서버 B)에서 동시에 「프로젝트로 시작」 → 같은 카드 한 장, 다시 눌러도 같은 카드 | 데모 | 데모 영상 `offer-once-demo-ko` | 녹화 | ✅ |
+| 회귀: chat-to-project · 메일 · 옮기기 · 파일 고르기 | — | answerShareProject · conversationMove · conversations · fileSend · mailProject · projectMilestones 외 | 통합 | ✅(origin/main 과 같은 실패만) |
+| 운영 DB 의 087(색인 만드는 시간 · 겹친 행) | 운영 반영 | `server/sql/verify/087_offer_once.sql` | deploy | ✗(Accept 뒤) |
