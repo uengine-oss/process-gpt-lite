@@ -1,5 +1,15 @@
 {
  "exact": {
+  "내 숙소 선호": "My lodging preference",
+  "선택 안 함": "No preference",
+  "마일스톤 종류": "Milestone type",
+  "프로젝트 마일스톤": "Project milestone",
+  "약속과 프로젝트 마일스톤을 아침 8시에, 시간이 정해진 약속은 시작 전에도 알려 드려요. 출장은 7일 전과 3일 전에도 준비를 챙겨요.": "Plans and milestones at 8 am, timed plans also before they start. Trip reminders also come 7 and 3 days ahead.",
+  "저장하면 다음 숙소 조회에만 반영해요. 예약과 결제는 별도 승인이 필요해요.": "This applies to future lodging searches. Booking and payment require separate approval.",
+  "숙소 선호를 불러오지 못했어요.": "Could not load your lodging preference.",
+  "출장 · 숙소 준비": "Business trip \u00b7 lodging",
+  "완료 · 모두의 알림 종료": "Complete \u00b7 end reminders for everyone",
+  "삭제했어요": "Deleted",
   "여러 개 고르기": "Select several",
   "이 파일을 고르고, 다른 파일을 눌러 더 골라요": "Select this file, then tap others to add them",
   "이 파일을 담아 새 프로젝트를 만들어요 · 만들기 전에 한 번 더 물어봐요": "Start a new project with this file · You'll be asked once more before it's made",

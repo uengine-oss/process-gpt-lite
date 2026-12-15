@@ -18,6 +18,8 @@
 //   tripsOf · answer · ask · endTrips · rearm · retryUnread — what the screens, the settings and the ticker ask
 // Nothing here reads meaning from words: the model weighs, the rules count (test/agenda-trip.test.js · test/agenda-trip-cases.json).
 import crypto from 'node:crypto'
+import { lodgingOf, styles } from './lodging.js'
+import { currentRows } from './projectAccess.js'
 import { config } from '../../config.js'
 import { q } from '../supa.js'
 import { emit } from '../bus.js'
@@ -443,7 +445,7 @@ export async function rearm(userId, { now = new Date() } = {}) {
   const rows = await q(`select ${COLS} from pro_agenda_items i join pro_agenda_trips t on t.item_id = i.id and t.tenant_id = i.tenant_id
                         where ${S.VISIBLE('$1', '$2')} and i.status in ('active', 'changed') and t.user_id=$2 and t.state='open'`, [T(), userId])
   let n = 0
-  for (const it of rows.map(S.itemOf)) if (!isOver(it, now)) n += await armTrip(it, String(userId), { now, fresh: null, rules })
+  for (const it of (await currentRows(rows, userId)).map(S.itemOf)) if (!isOver(it, now)) n += await armTrip(it, String(userId), { now, fresh: null, rules })
   return n
 }
 
@@ -474,7 +476,7 @@ export function tripView(item, t, { now = new Date() } = {}) {
       ...(run.limit && !stale ? { limit: true } : {}),
       ...(stale ? { stale: true, error: L('오래 끝나지 않아 멈춘 것으로 봤어요.', "It didn't finish for a long time, so it was taken as stopped.") }
         : run.error ? { error: String(run.error).slice(0, 160) } : {}) } } : {}),
-    source: item.kind === 'room' ? { kind: 'room', roomId: item.roomId, messageId: item.messageIds[item.messageIds.length - 1] || null }
+    source: item.kind === 'project' ? { kind: 'project', url: `/projects/${item.source.project}` } : item.kind === 'room' ? { kind: 'room', roomId: item.roomId, messageId: item.messageIds[item.messageIds.length - 1] || null }
       : { kind: 'mail', mailId: item.mailId, actionId: item.source.actionId || null, subject: hide(item.source.subject || '') },
   }
 }
@@ -484,12 +486,13 @@ export async function tripsOf(viewer, { now = new Date() } = {}) {
   if (S.absent('trip')) return []
   const rows = await q(`select ${COLS}, row_to_json(t.*) as trip from pro_agenda_items i join pro_agenda_trips t on t.item_id = i.id and t.tenant_id = i.tenant_id
                         where ${S.VISIBLE('$1', '$2')} and i.status in ('active', 'changed') and t.user_id=$2 and t.state in ${OPEN}
-                        order by coalesce(i.starts_at, i.all_day_date::timestamptz) limit 20`, [T(), viewer.id]).catch((e) => {
+                          and coalesce(i.starts_at + make_interval(mins => coalesce(i.duration_min,60)), i.all_day_date::timestamptz + interval '2 days') > $3
+                        order by coalesce(i.starts_at, i.all_day_date::timestamptz) limit 20`, [T(), viewer.id, new Date(now)]).catch((e) => {
     // (a database without SQL 067's trips yet: no cards — said once, lib/agenda/store.js missing)
     if (S.missing(e, 'trip')) return []
     throw e
   })
-  return rows.map((r) => ({ item: S.itemOf(r), t: r.trip })).filter(({ item }) => !isOver(item, now)).map(({ item, t }) => tripView(item, t, { now }))
+  return (await currentRows(rows, viewer.id)).map((r) => ({ item: S.itemOf(r), t: r.trip })).filter(({ item }) => !isOver(item, now)).map(({ item, t }) => tripView(item, t, { now }))
 }
 
 async function mine(viewer, itemId) {
@@ -523,12 +526,14 @@ const datum = (s, n) => clean(String(s ?? '').replace(/`/g, "'"), n)
 // data — its title and place (a mail's addresses hidden), when, how long, and where the person usually is (home: their profile's place as
 // words — a city — never its coordinates). Never the plan's notes, and nothing read from the words it came from: what a mail says is not an
 // instruction to the look (independent review).
-export function askGoal(item, t, { lang = 'ko', template = '', home = '' } = {}) {
+export function askGoal(item, t, { lang = 'ko', template = '', home = '', style = null } = {}) {
   const fromMail = item.kind === 'mail'
   const hide = (s) => (fromMail ? hideUrls(s, lang) : s)
   const en = lang === 'en'
   const len = Number(item.durationMin) && Number(item.durationMin) !== DEFAULT_LENGTH ? Number(item.durationMin) : null
   const data = {
+    ...(item.kind === 'project' && item.source.end ? { end_date: item.source.end } : {}),
+    ...(t.needs?.includes('lodging') && Object.hasOwn(styles, style) ? { lodging_preference: styles[style][en ? 1 : 0] } : {}),
     plan: datum(hide(item.title), 120),
     date: item.date,
     ...(item.allDay ? { all_day: true } : { starts: item.start }),
@@ -562,6 +567,7 @@ export async function ask(viewer, session, itemId, deps = {}) {
   const lang = isEn() ? 'en' : 'ko'
   const head = headOf(it, { lang, fromMail: it.kind === 'mail' })
   const lodging = (t.needs || []).includes('lodging')
+  const style = lodging ? await lodgingOf(viewer.id) : null
   const title = clean(`${lodging ? L('숙소 알아보기', 'Places to stay') : L('교통편 알아보기', 'Transport')} · ${head}`, 80)
   const { mainThread, addMessage } = await import('../store.js')
   const threadId = (await mainThread(viewer.id)).id
@@ -582,7 +588,7 @@ export async function ask(viewer, session, itemId, deps = {}) {
   emit(viewer.id, 'agenda', {})
   // where I usually am, as words only (the profile's place — never its coordinates)
   const [pf] = await q('select place from pro_profile where user_id=$1', [viewer.id]).catch(() => [])
-  const goal = askGoal(it, t, { lang, template: sk.prompts[lang === 'en' ? 'trip-ask.en' : 'trip-ask'], home: pf?.place || '' })
+  const goal = askGoal(it, t, { lang, style, template: sk.prompts[lang === 'en' ? 'trip-ask.en' : 'trip-ask'], home: pf?.place || '' })
   // (my line in the chat is the button I pressed — nothing read from the mail or the room is put in my mouth; the plan goes in the data block)
   const said = lodging ? L('숙소 알아봐 줘', 'Find me a place to stay') : L('교통편 알아봐 줘', 'Look into transport')
   // (this run's writes only while it is still the card's run — conv: a press that took over a stale one has its own)

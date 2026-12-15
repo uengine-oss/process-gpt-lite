@@ -11,7 +11,8 @@ In a project room, the person asked to add, move or take out a milestone of this
 - work: true when, beside changing the milestones, the words ask for other work now (make a document, write a mail, look something up); false when they are about the milestones only.
 
 Answer:
-{"add": [{"title": "<what the date is for, short>", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD or null", "kind": "due or event"}],
+- Use trip for a business trip that may need advance lodging. Include the destination in the title. Keep day trips and online events as event.
+{"add": [{"title": "<what the date is for, short>", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD or null", "kind": "due, event or trip"}],
  "change": [{"id": "k2", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD or null", "title": "<the new name; leave out when unchanged>"}],
  "remove": [{"id": "k3"}],
  "work": false, "none": false}

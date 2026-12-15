@@ -68,10 +68,10 @@ const label = (it) => dayParts(it.date, { today: today.value, en })
 const folded = computed(() => foldedOf('milestones', { chosen: app.panelFolds.chosen, auto: props.place === 'list' ? app.panelAuto : [] }))
 const toggleFold = () => app.setPanelFold('milestones', !folded.value)
 const bodyId = computed(() => `pms-body-${props.place}-${id.value || ''}`)
-const next = computed(() => shownRows(items.value, { today: today.value, soonDays: soon.value }).rows[0] || null)
+const next = computed(() => shownRows(items.value.filter(it => !it.done), { today: today.value, soonDays: soon.value }).rows[0] || null)
 const summary = computed(() => (next.value ? `${dayLabel(next.value.date, { today: today.value, en })} ${badgeOf(next.value, today.value, soon.value, en)}` : ''))
 const endOf = (it) => endLabel(it, { today: today.value, en })
-const status = (it) => statusOf(it, today.value, soon.value).status
+const status = (it) => it.done ? 'done' : statusOf(it, today.value, soon.value).status
 const badge = (it) => badgeOf(it, today.value, soon.value, en)
 const whereText = (it) => (it.from?.mail ? '받은 메일에서' : it.from?.messageId ? '대화에서' : it.by === 'person' ? '직접 넣은 날짜' : '')
 const canGo = (it) => !!(it.from?.messageId || (it.from?.mail && mine.value))
@@ -98,6 +98,7 @@ async function go(it) {
 // 「+ 더하기」: the first day, the last day when it lasts several (optional — 「21일에서 23일까지」), what it is for (pinned — the AI never
 // moves it by itself)
 const adding = ref(false)
+const nk = ref('event')
 const nd = ref('')
 const ne = ref('')
 const nt = ref('')
@@ -116,10 +117,11 @@ async function add() {
   err.value = ''
   const at = id.value
   try {
-    const r = await app.addMilestone(at, { date: nd.value, ...(ne.value && ne.value !== nd.value ? { end: ne.value } : {}), title: nt.value.trim() })
+    const r = await app.addMilestone(at, { kind: nk.value, date: nd.value, ...(ne.value && ne.value !== nd.value ? { end: ne.value } : {}), title: nt.value.trim() })
     if (id.value !== at) return
     data.value = { ...(data.value || {}), items: r.items, id: r.id, history: r.history }
     nt.value = ''
+    nk.value = 'event'
     ne.value = ''
     adding.value = false
   } catch (e) { err.value = e.message || '넣지 못했어요' } finally { busy.value = false }
@@ -156,6 +158,8 @@ async function undoRemove() {
 // 「고쳐 달라고 말하기」; 「말한 곳 보기」 when it came from a message or the mail. Pressed again (or 「취소」 · Esc): closed.
 const editing = ref(null)
 const et = ref('')
+const ek = ref('event')
+const done = ref(false)
 const ed = ref('')
 const ee = ref('')
 const editEl = ref(null)
@@ -164,6 +168,8 @@ async function toggle(it) {
   if (editing.value === it.id) { editing.value = null; return }
   editing.value = it.id
   adding.value = false
+  ek.value = it.kind
+  done.value = !!it.done
   et.value = it.title
   ed.value = it.date
   ee.value = it.end || ''
@@ -172,7 +178,7 @@ async function toggle(it) {
   const f = Array.isArray(editEl.value) ? editEl.value[0] : editEl.value
   if (canChange(it) && !window.matchMedia?.('(hover: none)').matches) f?.focus()
 }
-const dirty = (it) => et.value.trim() !== it.title || ed.value !== it.date || (ee.value || '') !== (it.end || '')
+const dirty = (it) => ek.value !== it.kind || done.value !== !!it.done || et.value.trim() !== it.title || ed.value !== it.date || (ee.value || '') !== (it.end || '')
 async function saveEdit(it) {
   if (!et.value.trim() || !ed.value || !endOk(ed.value, ee.value) || busy.value) return
   if (!dirty(it)) { editing.value = null; return }
@@ -180,7 +186,7 @@ async function saveEdit(it) {
   err.value = ''
   const at = id.value
   try {
-    const r = await app.editMilestone(at, it.id, { title: et.value.trim(), date: ed.value, end: ee.value && ee.value !== ed.value ? ee.value : null })
+    const r = await app.editMilestone(at, it.id, { kind: ek.value, done: done.value, title: et.value.trim(), date: ed.value, end: ee.value && ee.value !== ed.value ? ee.value : null })
     if (id.value !== at) return
     data.value = { ...(data.value || {}), items: r.items, id: r.id, history: r.history }
     editing.value = null
@@ -235,6 +241,9 @@ watch(() => app.milestonesFocus, async (f) => {
         <label class="dl"><small>끝 · 선택</small><input v-model="ne" type="date" class="fd" :min="nd || undefined" aria-label="끝나는 날(여러 날이면)" data-test="milestone-add-end" /></label>
       </span>
       <input v-model="nt" class="ft" maxlength="60" required placeholder="무엇의 날짜인가요" aria-label="무엇의 날짜인가요" data-test="milestone-add-title" />
+      <select v-model="nk" class="ft wide" aria-label="마일스톤 종류" data-test="milestone-add-kind">
+        <option value="event">일정</option><option value="due">마감</option><option value="trip">출장 · 숙소 준비</option>
+      </select>
       <small v-if="!endOk(nd, ne)" class="bad" data-test="milestone-add-endbad">끝나는 날은 시작하는 날 뒤여야 해요</small>
       <span class="fa">
         <button type="button" class="fb press" data-test="milestone-add-cancel" @click="adding = false">취소</button>
@@ -247,14 +256,18 @@ watch(() => app.milestonesFocus, async (f) => {
         <div class="mline">
           <button class="mgo press" :aria-expanded="editing === it.id" :title="whereText(it)" data-test="milestone-go" @click="toggle(it)">
             <span class="md" :class="{ en }" data-no-i18n><b data-test="milestone-day"><span v-if="label(it).year" class="yr">{{ label(it).year }}</span>{{ label(it).main }}</b><small v-if="endOf(it)" data-test="milestone-end">{{ endOf(it) }}</small></span>
-            <span class="mt"><span class="mtt" data-no-i18n data-test="milestone-title">{{ it.title }}</span><em v-if="it.kind === 'due'" class="due">마감</em></span>
-            <span class="mb" data-no-i18n data-test="milestone-badge">{{ badge(it) }}</span>
+            <span class="mt"><span class="mtt" data-no-i18n data-test="milestone-title">{{ it.title }}</span><em v-if="it.done" class="due">완료</em><em v-else-if="it.kind === 'trip'" class="due">출장</em><em v-else-if="it.kind === 'due'" class="due">마감</em></span>
+            <span v-if="!it.done" class="mb" data-no-i18n data-test="milestone-badge">{{ badge(it) }}</span>
           </button>
           <button v-if="canChange(it)" class="mx press" :aria-label="`「${it.title}」 빼기`" title="빼기" data-test="milestone-remove" @click="remove(it)"><Icon name="close" :size="12" /></button>
         </div>
         <!-- opened: change it (the owner, or whoever added it) — or, for anyone else, who may and 「고쳐 달라고 말하기」 -->
         <form v-if="editing === it.id && canChange(it)" class="addf edf" data-test="milestone-edit-form" @submit.prevent="saveEdit(it)" @keydown.esc="editing = null">
           <input ref="editEl" v-model="et" class="ft wide" maxlength="60" required aria-label="무엇의 날짜인가요" data-test="milestone-edit-title" />
+          <select v-model="ek" class="ft wide" aria-label="마일스톤 종류" data-test="milestone-edit-kind">
+            <option value="event">일정</option><option value="due">마감</option><option value="trip">출장 · 숙소 준비</option>
+          </select>
+          <label class="complete"><input v-model="done" type="checkbox" data-test="milestone-done" /> 완료 · 모두의 알림 종료</label>
           <span class="days">
             <label class="dl"><small>시작</small><input v-model="ed" type="date" class="fd" required aria-label="시작하는 날" data-test="milestone-edit-date" /></label>
             <span class="tilde" aria-hidden="true">~</span>
@@ -346,8 +359,9 @@ watch(() => app.milestonesFocus, async (f) => {
 .empty { margin: 2px 6px 0; font-size: 12px; line-height: 1.45; color: var(--text-tertiary); word-break: keep-all; }
 /* 「+ 더하기」: the day and what it is for, then 취소 · 넣기 */
 .addf { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 2px 2px; padding: 8px; border-radius: 14px; background: var(--field-bg); }
-.addf input { min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--hairline, rgba(127, 127, 127, .25)); border-radius: 10px; font: inherit; font-size: 13px;
+.addf input:not([type=checkbox]), .addf select { min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--hairline, rgba(127, 127, 127, .25)); border-radius: 10px; font: inherit; font-size: 13px;
   color: var(--text-primary); background: var(--regular-solid-bg, #fff); color-scheme: light dark; }
+.complete { display:flex; align-items:center; gap:6px; font-size:13px; }
 .addf .ft { flex: 1 1 100%; }
 /* the days: first ~ last (optional), side by side — also at 390 (two narrow date fields) */
 .days { flex: 1 1 100%; display: flex; align-items: flex-end; gap: 6px; min-width: 0; }

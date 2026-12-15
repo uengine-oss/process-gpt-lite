@@ -1,0 +1,6 @@
+[
+  {"name":"출장 추출", "input":"trip", "kind":"trip"},
+  {"name":"마감 유지", "input":"due", "kind":"due"},
+  {"name":"일반 일정", "input":"event", "kind":"event"},
+  {"name":"허용하지 않은 동작", "input":"book", "kind":"event"}
+]

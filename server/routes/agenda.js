@@ -13,7 +13,8 @@
 //        proxy or tunnel in between (X-Forwarded-For · Forwarded · CF-Connecting-IP — a tunnel on the same host looks like this machine:
 //        403), signed in (401) as an administrator of the company (403). Review #6.
 import express from 'express'
-import { L } from '../lib/lang.js'
+import { lodgingOf, saveLodging, styles } from '../lib/agenda/lodging.js'
+import { L, isEn } from '../lib/lang.js'
 import { q } from '../lib/supa.js'
 import * as S from '../lib/agenda/store.js'
 import { agendaSkill } from '../lib/agenda/read.js'
@@ -58,6 +59,11 @@ export function agendaRoutes(auth, { isAdmin = teamAdmin, fire = fireDue, ask = 
   r.post('/agenda/:id/trip/ask', auth, h((req) => TR.ask(req.user, req.session, req.params.id, ask), 'trip'))
   r.post('/agenda/:id/trip/done', auth, h((req) => answer(req.user, req.params.id, 'done'), 'trip'))
   r.post('/agenda/:id/trip/skip', auth, h((req) => answer(req.user, req.params.id, 'not_needed'), 'trip'))
+  r.get('/agenda/lodging', auth, h(async req => ({
+    style: await lodgingOf(req.user.id),
+    choices: Object.entries(styles).map(([value, labels]) => ({ value, label: labels[isEn() ? 1 : 0] })),
+  }), 'lodging'))
+  r.put('/agenda/lodging', auth, h(req => saveLodging(req.user.id, req.body?.style), 'lodging'))
   r.get('/agenda/prefs', auth, h(async (req) => {
     const [p, sk] = await Promise.all([S.prefsOf(req.user.id), agendaSkill()])
     return { on: p.on, leadMin: p.leadMin, choices: sk.rules.leadChoices }

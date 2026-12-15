@@ -11,7 +11,8 @@
 - work: 마일스톤을 고치라는 말과 함께 지금 다른 일(문서 만들기, 메일 쓰기, 찾아보기 등)도 시키면 true, 마일스톤만이면 false.
 
 답의 꼴:
-{"add": [{"title": "<무엇의 날짜인지 짧게>", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD 또는 null", "kind": "due 또는 event"}],
+- 숙소를 미리 준비할 수 있는 출장은 trip으로 쓰고 목적지를 제목에 넣는다. 당일치기와 온라인 행사는 event로 둔다.
+{"add": [{"title": "<무엇의 날짜인지 짧게>", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD 또는 null", "kind": "due, event 또는 trip"}],
  "change": [{"id": "k2", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD 또는 null", "title": "<바뀐 이름, 그대로면 빼기>"}],
  "remove": [{"id": "k3"}],
  "work": false, "none": false}

@@ -36,6 +36,7 @@ async function press(kind) {
 function openResult() { if (run.value?.conv) openRun(app, router, run.value, { phone: narrow.value }) }
 async function openSource() {
   const s = props.t.source || {}
+  if (s.kind === 'project') return router.push(s.url)
   if (s.kind === 'room' && s.roomId) return team.openMessenger(s.roomId, s.messageId || undefined)
   if (s.kind === 'mail') { try { await app.openMailCard({ actionId: s.actionId, mailId: s.mailId }, 'home') } catch (e) { err.value = e.message || '메일을 열지 못했어요' } }
 }
@@ -64,9 +65,9 @@ watch(() => app.tripFocus, async (id) => {
         <p v-if="t.changed" class="sub">약속이 바뀌었어요 — 예약도 확인해 보세요.</p>
         <p v-if="t.guess" class="sub guess" data-no-i18n data-test="trip-guess">{{ t.guess }}</p>
         <p class="sub" data-no-i18n>{{ t.when }}</p>
-        <button class="src press" :title="t.source?.kind === 'room' ? '약속을 정한 메시지를 열어요' : '약속 메일을 열어요'" data-test="trip-source" @click="openSource">
-          <Icon :name="t.source?.kind === 'room' ? 'team' : 'mail'" :size="13" />
-          <span class="lbl">{{ t.source?.kind === 'room' ? '약속을 정한 대화' : '약속 메일' }}</span>
+        <button class="src press" :title="t.source?.kind === 'project' ? '프로젝트 열기' : t.source?.kind === 'room' ? '약속을 정한 메시지를 열어요' : '약속 메일을 열어요'" data-test="trip-source" @click="openSource">
+          <Icon :name="t.source?.kind === 'project' ? 'calendar' : t.source?.kind === 'room' ? 'team' : 'mail'" :size="13" />
+          <span class="lbl">{{ t.source?.kind === 'project' ? '프로젝트 마일스톤' : t.source?.kind === 'room' ? '약속을 정한 대화' : '약속 메일' }}</span>
           <Icon name="chevron" :size="12" />
         </button>
         <!-- the look: 「알아보는 중…」, then where the result is -->
