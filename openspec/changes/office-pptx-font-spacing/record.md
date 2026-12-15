@@ -47,9 +47,9 @@
 
 ## 영상
 
-- 데모(실제 화면, 대역 없음) · 1분 52초. 같은 시험 문서에서 굵은 제목과 두 보통체를 비교했다.
-- 구현 설명 · 2분 22초. 빌드 변경과 글꼴 선택 순서, 화면에 그리는 과정, 시험 결과와 한계를 설명한다.
-- 두 편 모두 한국어 나레이션과 자막을 넣었다. 지정한 YouTube 채널의 권한 문제로 파일 전송 전에 중단했다. 일부 공개 링크와 ID 확인은 보류 중이다.
+- 데모: https://youtu.be/arbOxw8xvzY (1분 52초) · 실제 시험 문서에서 굵은 제목과 보통체를 비교했다.
+- 구현 설명: https://youtu.be/kXG-0Cb02_Y (2분 22초) · 글꼴 선택과 화면에 그리는 과정, 시험 결과와 한계를 설명한다.
+- 두 편 모두 한국어 나레이션과 자막을 넣었다. 지정 채널에 일부 공개로 올리고 두 영상 ID를 확인했다.
 - 원본 폴더: `pgpt-pro/demo/product/office-pptx-font-spacing-demo-ko/` · `pgpt-pro/demo/explain/` (slug `office-pptx-font-spacing-ko`) · `pgpt-pro/demo/product/office-pptx-font-spacing-explain-ko/`
 - 제작 파일 남김 · 2026-12-15 09:43 · 사용자 지시로 보존(삭제 승인 범위 밖)
 
