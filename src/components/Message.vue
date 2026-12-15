@@ -874,7 +874,7 @@ onMounted(async () => {
    move with their row so later replies cannot scroll behind their text. The dock stays available
    once the task has passed, and on short screens where the preview would cover the controls. */
 @media (min-height: 640px) {
-  .row.pinned :deep(.task > .screen) { position: sticky; top: 0; z-index: 1; }
+  .row.pinned :deep(.task > .screen) { position: sticky; top: var(--preview-top, 0px); z-index: 1; }
 }
 .row.k-task { align-self: stretch; }
 .ts { position: absolute; right: calc(100% + 24px); top: 50%; translate: 0 -50%; white-space: nowrap; font-size: 14px; color: var(--text-secondary); opacity: 0; transition: opacity .2s; pointer-events: none; text-align: right; }

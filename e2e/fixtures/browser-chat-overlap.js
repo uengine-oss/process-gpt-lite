@@ -3,10 +3,11 @@ import { createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { useApp } from '/src/stores/app.js'
 import ChatColumn from '/src/components/ChatColumn.vue'
+import ConversationBar from '/src/components/ConversationBar.vue'
 import HandoffView from '/src/components/HandoffView.vue'
 import '/src/styles/base.css'
 document.body.style.background = '#23283b'
-const app = createApp({ render: () => [h(ChatColumn), h(HandoffView)] })
+const app = createApp({ render: () => [h(ChatColumn, null, { header: () => h(ConversationBar, { project: store.projectOpen ? store.active : null }) }), h(HandoffView)] })
 app.use(createPinia()).use(createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: ChatColumn }] }))
 const store = window.store = useApp()
 const image = document.createElement('canvas')

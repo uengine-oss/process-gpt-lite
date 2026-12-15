@@ -1,4 +1,4 @@
-// F-BCO-01: render the actual project column with local messages and no BFF or external sites.
+// F-BCO-01/02: render the actual project column with local messages and no BFF or external sites.
 import { test, expect } from '@playwright/test'
 import { createServer } from 'vite'
 import vue from '@vitejs/plugin-vue'
@@ -21,7 +21,8 @@ test.beforeAll(async () => {
 test.afterAll(() => server?.close())
 
 for (const [width, height] of [[1280, 800], [390, 844], [844, 390]]) {
-  test(`F-BCO-01 진행 중인 미리보기 · 전달 내용 · 다음 답 · 승인 (${width})`, async ({ page }, info) => {
+  const id = height < 640 ? 'F-BCO-02' : 'F-BCO-01'
+  test(`${id} 진행 중인 미리보기 · 전달 내용 · 다음 답 · 승인 (${width})`, async ({ page }, info) => {
     const base = server.resolvedUrls.local[0]
     const decisions = []
     await page.setViewportSize({ width, height })
@@ -81,8 +82,52 @@ for (const [width, height] of [[1280, 800], [390, 844], [844, 390]]) {
     expect(await bottom(approve)).toBeLessThan(await top(foot))
     expect(await bottom(live)).toBeLessThanOrEqual(await top(after))
     await info.attach('approval', { path: await snap(page, info, 'approval') })
+    await approve.focus()
+    await page.keyboard.press('Tab')
+    await expect(live.getByTestId('task-decline')).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(approve).toBeFocused()
+    await approve.click({ trial: true })
     const decline = width === 390
     await (decline ? live.getByTestId('task-decline') : approve).click()
     await expect.poll(() => decisions).toEqual([decline ? '취소' : '승인'])
+
+    // A filtered project has its own pinned topic bar. Its controls must remain usable.
+    await page.evaluate(() => {
+      const store = window.store
+      store.messages.project.pop()
+      for (const m of store.messages.project) m.content.conv = 'training'
+      store.messages.project.find(m => m.id === 'live').content.state = 'running'
+      store.topics.project = [{ id: 'training', title: '연수 자료' }]
+      store.topicFilter = 'training'
+    })
+    await expect(page.getByTestId('cbar-all')).toBeVisible()
+    await place(25)
+    if (height >= 640) {
+      const bar = page.getByTestId('cbar')
+      expect(await top(preview)).toBeGreaterThan(await bottom(bar))
+      // The bar can grow when its content wraps.
+      await bar.evaluate(el => { el.style.minHeight = '68px' })
+      await expect.poll(async () => await top(preview) - await bottom(bar)).toBeGreaterThan(0)
+    }
+    await page.getByTestId('cbar-all').click({ trial: true })
+    await page.getByTestId('cbar-current').click({ trial: true })
+    await info.attach('topic', { path: await snap(page, info, 'topic') })
+    await page.getByTestId('cbar').evaluate(el => el.style.removeProperty('min-height'))
+    await page.evaluate(() => {
+      const store = window.store
+      store.$patch({ activeId: 'main', mode: 'chat', mainThread: { id: 'main', kind: 'chat' },
+        messages: { main: store.thread.map(m => ({ ...m, thread_id: 'main', content: { ...m.content, context: { conversationId: 'training', action: 'continue' } } })) },
+        conversations: [{ id: 'training', title: '연수 자료' }], topicFilter: null, convFilter: 'training' })
+    })
+    const chatBar = page.getByTestId('cbar')
+    await expect(chatBar).toHaveAttribute('data-scope', 'chat')
+    await place(25)
+    if (height >= 640) expect(await top(preview)).toBeGreaterThan(await bottom(chatBar))
+    await page.getByTestId('cbar-all').click({ trial: true })
+    await info.attach('filtered-chat', { path: await snap(page, info, 'filtered-chat') })
+    await page.evaluate(() => { window.store.convFilter = null })
+    await place(25)
+    if (height >= 640) expect(await top(preview)).toBeCloseTo(96, 0)
   })
 }

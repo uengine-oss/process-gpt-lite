@@ -326,6 +326,24 @@ watch(asideRoom, () => nextTick(() => { const el = scroller.value; if (el && sti
 // shows only its messages; null for the whole chat or room
 const narrowed = computed(() => (app.convFilter && app.activeId === app.mainThread?.id ? app.convFilter
   : app.topicFilter && app.mode === 'project' && app.projectOpen ? app.topicFilter : null))
+// A filtered view has its own sticky strip. Leave room for its actual height (compact,
+// keyboard, wrapping) above the live preview, using the same scrollport as the strip.
+watch([inner, narrowed, pinnedTask, () => app.activeId, () => app.forkNow?.id], ([listEl, filter, task], _, cleanup) => {
+  if (!filter || !task) return
+  const bar = listEl?.querySelector(':scope > .cbar.inside, :scope > .fbar.inside')
+  if (!bar) return
+  const measure = () => {
+    const top = parseFloat(getComputedStyle(bar).top) || 0
+    listEl.style.setProperty('--preview-top', `${Math.max(0, top + bar.offsetHeight + 8)}px`)
+  }
+  const observer = new ResizeObserver(measure)
+  observer.observe(bar)
+  measure()
+  cleanup(() => {
+    observer.disconnect()
+    listEl.style.removeProperty('--preview-top')
+  })
+}, { flush: 'post' })
 // a conversation's messages arriving (none before) go straight to the bottom; a new message after that scrolls there.
 // Narrowing to a conversation, back to the whole chat or to another one opens a view too: at its newest message from the first frame
 // (2026-11-28 phone recording: 「맨 위로 스크롤을 하려고 하는데 … 맨 아래로 다시 해줘야 되고」 — the bar is at the top of the list, so
