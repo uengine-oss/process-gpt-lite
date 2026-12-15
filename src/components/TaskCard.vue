@@ -8,7 +8,7 @@ import { connectInBrowser, connectOnPhone } from '../googleConnect.js'
 // 「작업 기록」: what this task did, as the server kept it (server lib/runJournal.js) — folded under the card
 import RunJournal from './RunJournal.vue'
 // one place to answer it: the task card carries its pending pick-one card's answer (src/inlineAnswer.js)
-import { inlineCard } from '../inlineAnswer.js'
+import { inlineCard, inlineQuestion } from '../inlineAnswer.js'
 
 const props = defineProps({ msg: Object, full: Boolean })
 const app = useApp()
@@ -456,7 +456,7 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
     <!-- waiting or stopped: why, in full, and the one thing that gets it going again -->
     <!-- (a pick-one question of the task — an approval, a choice, a file to upload: answered right here, also in the full view) -->
     <div v-if="inline" ref="askEl" class="ask urgent inline" :class="{ inFull: full }" data-testid="task-ask" :data-card="inline.id">
-      <p v-if="why || inline.content.question" class="why" data-testid="task-reason">{{ why || inline.content.question }}</p>
+      <p v-if="why || inline.content.question" class="why" data-testid="task-reason">{{ inlineQuestion(inline.content, why) }}</p>
       <!-- (a scheduled run's approval waits until its deadline: unanswered by then, that step is skipped) -->
       <p v-if="inline.content.until" class="hint" data-testid="task-deadline">{{ `${new Date(inline.content.until).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}까지 답하지 않으면 이 단계는 건너뛰어요` }}</p>
       <label v-if="inline.content.approval && inline.content.remember" class="remember" data-testid="task-remember-label"><input v-model="remember" type="checkbox" data-testid="task-remember" /><span data-no-i18n>{{ inline.content.remember.label }}</span></label>

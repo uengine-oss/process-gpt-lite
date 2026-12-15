@@ -398,8 +398,15 @@ class PageDriver {
   // signed-in one) — bounded like an action
   pdf() { return within(this.page.pdf({ format: 'A4', printBackground: true }), STEP.actMs, null) }
   // a file (a path on this machine) into a file field, or through the file picker the control opens
-  async attach(i, file) {
-    if (await this.el(i).evaluate((e) => e.tagName === 'INPUT' && e.type === 'file', undefined, { timeout: 3000 })) { await this.el(i).setInputFiles(file); return }
+  async attach(i, file, _name, expectedUrl = '') {
+    const page = this.page
+    const check = (frame) => {
+      if (!expectedUrl) return
+      if (frame === undefined) frame = this.frameOf.get(Number(i))
+      if (page !== this.page || page.url() !== expectedUrl || (frame !== undefined && frame !== page.mainFrame())) throw new Error('upload destination changed')
+    }
+    check()
+    if (await this.el(i).evaluate((e) => e.tagName === 'INPUT' && e.type === 'file', undefined, { timeout: 3000 })) { check(); await this.el(i).setInputFiles(file); return }
     // the file fields already there (in the control's frame) are marked first: if no picker comes, only a field this press made is used
     const scope = this.frameOf.get(Number(i)) || this.page
     const fields = scope.locator('input[type=file]')
@@ -408,10 +415,15 @@ class PageDriver {
     await Promise.resolve().then(() => fields.evaluateAll((els) => { for (const e of els) e.__proFieldBefore = true })).then(() => { marked = true }, () => {})
     const urlOf = () => { try { return scope.url() } catch { return '' } }
     const before = urlOf()
+    check()
     const opened = this.page.waitForEvent('filechooser', { timeout: 8000 }).catch(() => null)
     await this.el(i).click({ timeout: 8000 })
     const chooser = await opened
-    if (chooser) { await chooser.setFiles(file); return }
+    if (chooser) {
+      if (expectedUrl) check(await chooser.element().ownerFrame())
+      await chooser.setFiles(file)
+      return
+    }
     // no picker came: the control made its file field in the page instead (hidden) — exactly one new field, else nothing is filled.
     // Not when the press moved the page to another view (a single-page site's route: its fields are not this control's)
     if (!marked || urlOf() !== before) throw new Error('the control opened no file picker and made no file field of its own')
@@ -419,6 +431,7 @@ class PageDriver {
     const n = await fields.count()
     for (let k = 0; k < n; k++) if (!(await fields.nth(k).evaluate((e) => !!e.__proFieldBefore).catch(() => true))) fresh.push(k)
     if (fresh.length !== 1) throw new Error('the control opened no file picker and made no file field of its own')
+    check()
     await fields.nth(fresh[0]).setInputFiles(file)
   }
   // Takeover: raw input forwarded from the live view (coords are 0..1 of the viewport).

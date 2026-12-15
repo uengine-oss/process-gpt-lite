@@ -46,6 +46,7 @@ import * as BL from './localAgents/browserLink.js'
 import * as H from './localAgents/hub.js'
 import { BLOCK, HARD, turnOf, progressOf, budgetAfter } from './browserProgress.js'
 import * as BF from './browserFiles.js'
+import * as Batch from './browserUploadBatch.js'
 import * as P from './privateStore.js'
 // the person hears of a wait on them on their phone too, even with Lite closed (lib/askPerson.js — 2026-11-26)
 import * as ASK from './askPerson.js'
@@ -3876,7 +3877,7 @@ export function stopConsented(userId, scheduleId) {
 // gate (tests): the model the action's judgment goes to first (gateModel — none: the fast model only, as before)
 // allowsOf (tests): the stored remembered approvals of this host (storedAllows); keepAllow (tests): where an approval with 「다음부터 묻지 않기」 is
 // kept instead of the stores (rememberAllow keep)
-export async function effectGate(s, task, { kind, control, typed = '', host, url = '', paid = false, around = '' }, { ask, approve, policy, intentJudge, front = intentModel(), gate = gateModel(), allowsOf = null, keepAllow = null } = {}) {
+export async function effectGate(s, task, { kind, control, typed = '', host, url = '', paid = false, around = '', upload = null }, { ask, approve, policy, intentJudge, front = intentModel(), gate = gateModel(), allowsOf = null, keepAllow = null } = {}) {
   if (!task.byAgent) return null
   const snap = task.lastSnap || {}
   // (the company's classes first — kept 30 s, lib/browserApprovals.js: a judgment that let an action go on is kept under the classes it
@@ -3892,6 +3893,15 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   // one — closePicks; confirmation review 2026-12-04: a kept press did not count, and the confirm could come several presses later)
   task.pressN = (task.pressN || 0) + 1
   closePicks(task)
+  // Only the picker press within attach_file carries a server-issued batch grant. A raw click
+  // cannot spend one. Keep the ordinary gate for an administrator's explicit modes and refusals.
+  if (kind === 'press' && upload && !paid && Batch.picker(upload.scope?.dest, upload.target) &&
+      Batch.stillAllowed(upload.scope, s, task, upload.file) && modeIn(modes, 'asked') === 'auto' &&
+      !GUARD_CLASSES.some(c => explicitAsk(modes, c) || ['deny', 'audit'].includes(modeIn(modes, c))) &&
+      !declinedHit(task, { cls: null, what: controlLabel(control), around })) {
+    jot(task, 'effect', { kind, site: host, decision: 'ok', via: 'upload_picker' })
+    return null
+  }
   if (key && task.effectOk?.has(key)) return null
   const judgedAt = Date.now()
   // (the action's time limit stands still while it is judged — actWithin)
@@ -4366,6 +4376,9 @@ async function doAct(s, task, name, a) {
       // (what is pressed, kept here: a card on the way — an approval — reads the next action's target afresh)
       const target = task.target
       const what = target.what || ''
+      if (task.files?.some(Batch.eligible) && Batch.picker(Batch.destination(task, d.url()), target)) {
+        return `not pressed: this menu item opens the file picker. Use attach_file with i ${a.i} and the requested task file name directly.`
+      }
       const gate = purchaseGate(task, what)
       // (the person approved this very press as a payment on the purchase card: the effect gate does not ask again for the payment class —
       // one card per payment; any other class it reads still asks)
@@ -4439,17 +4452,26 @@ async function doAct(s, task, name, a) {
       const signal = task.signal
       // a file the person did not attach to this task: it goes up in the person's own task, and in an agent's task on the sites their
       // words name — anywhere else it is asked first (uploadAllowed)
+      const target = task.target
       const ok = await uploadAllowed(s, task, f, signal)
       if (!ok.yes) return `not uploaded: ${ok.why}`
       // (a task the agent started: a control that is not a file field is pressed to open the picker — that press goes through the effect gate)
-      if (task.byAgent && !task.target?.field) {
-        const held = await effectGate(s, task, { kind: 'press', control: task.target?.what || task.target?.name || '', host, url: d.url(), around: aroundOf(task, task.target || {}) })
+      if (task.byAgent && !target?.field) {
+        const held = await effectGate(s, task, { kind: 'press', control: target?.what || target?.name || '', host, url: d.url(), around: aroundOf(task, target || {}),
+          upload: ok.scope ? { scope: ok.scope, file: f, target } : null })
         if (held) return held
       }
+      if (ok.scope && !await bounded(Batch.accessible(task, f), 15000, { signal, label: 'files' })) return 'not uploaded: this file is no longer available in this conversation'
       const { file, done } = await bounded(localCopy(f, task.userId), 60000, { signal, label: 'file copy' })
       try {
         await point(s, task, a.i, 'click')
-        await bounded(d.attach(a.i, file, f.name), 30000, { signal, label: 'upload' })
+        if (ok.scope) {
+          const now = await d.describe(a.i, { strict: true, ms: 2000 }).catch(() => null)
+          if (!now || target?.name !== now.name || target?.field !== now.field || target?.to !== now.to ||
+              (Batch.picker(ok.scope.dest, target) && !Batch.picker(ok.scope.dest, now)) ||
+              !Batch.stillAllowed(ok.scope, s, task, f)) return 'not uploaded: destination or upload control changed; look at the page again'
+        }
+        await bounded(d.attach(a.i, file, f.name, ok.scope?.dest.url), 30000, { signal, label: 'upload' })
         return `attached ${f.name}`
       } finally { await done() }
     }
@@ -4752,7 +4774,8 @@ async function pickFile(s, task, want = '') {
     chosen = offer.find((c) => String(answer).includes(`chose: ${c.name}.`)) || null
     if (!chosen) return `none: the person did not pick a file (${String(answer).slice(0, 200)})`
     confirmed = !!host
-    if (confirmed) task.uploadOk.add(uploadKey(chosen.id, host))
+    // A selection on a folder page must not create a host-wide grant.
+    if (confirmed && !(Batch.destination(task, s.driver.url()) && Batch.eligible({ ...BF.asTaskFile(chosen), origin: 'picked' }))) task.uploadOk.add(uploadKey(chosen.id, host))
   }
   task.files = [...(task.files || []), { ...BF.asTaskFile(chosen), origin: 'picked' }]
   return `picked "${chosen.name}" (${chosen.kind || 'file'}${chosen.size ? `, ${Math.max(1, Math.round(chosen.size / 1024))} KB` : ''}, ${BF.fromText(chosen.from)}) — one of this task's files now: give it with attach_file name "${chosen.name}"`
@@ -4783,11 +4806,14 @@ const UPLOAD_OPTIONS = () => [
 export async function uploadAllowed(s, task, f, signal, { ask = judge, wait = waitForUser } = {}) {
   if (!f.origin || f.origin === 'attached') return { yes: true }
   const host = hostOf(s.driver?.url?.() || '')
+  const namedSite = onNamedSite(host, task.uploadSites || task.sites)
+  const batch = await Batch.folderUpload(s, task, f, signal, { ask, wait, choseLine, namedSite })
+  if (batch) return batch
   const key = uploadKey(fileId(f), host)
   if (task.uploadOk.has(key)) return { yes: true }
   if ((task.unattended && !task.consent) || !host) return { yes: false, why: 'this file was not attached to this task and nobody is here to allow uploading it; do not upload it' }
   // (uploadSites: the named sites minus hosts where other people's documents open — lib/agentBrowser.js startTask)
-  if (task.byAgent ? onNamedSite(host, task.uploadSites || task.sites) : !!task.own) { task.uploadOk.add(key); return { yes: true } }
+  if (task.byAgent ? namedSite : !!task.own) { task.uploadOk.add(key); return { yes: true } }
   if (task.consent) return { yes: false, why: 'this scheduled run uploads only to the sites permitted for it; do not upload it here' }
   const said = [task.asked, ...(task.heard || [])].map((x) => String(x || '').trim()).filter(Boolean)
   // (a host where other people's documents and forms open — a skill's shared_content: the judge's 「where to」 would be the page's own name,

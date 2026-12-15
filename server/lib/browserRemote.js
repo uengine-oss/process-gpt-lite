@@ -268,9 +268,10 @@ export class RemoteDriver {
   async text() { return String(await this.quiet('text', {}, { timeoutMs: STEP.snapMs }, '') || '') }
   stop() { return this.quiet('stop', {}, { timeoutMs: 2000 }, null) }
   // a file this server has (a path) into the page's file field on the PC: its bytes go over the link
-  async attach(i, file, name = '') {
+  async attach(i, file, name = '', expectedUrl = '') {
     const data = await fs.promises.readFile(file)
-    return this.call('attach', { i, name: name || path.basename(file), data: data.toString('base64') }, { timeoutMs: 30000 })
+    if (expectedUrl && this.url() !== expectedUrl) throw new Error('upload destination changed')
+    return this.call('attach', { i, ...(expectedUrl ? { expectedUrl } : {}), name: name || path.basename(file), data: data.toString('base64') }, { timeoutMs: 30000 })
   }
   input(ev) { return this.call('input', ev, { timeoutMs: 5000 }) }
   // 「직접 제어」 (the card's live view): what a press at (x, y) — 0..1 of the viewport — is about to press, read on the PC before the press is

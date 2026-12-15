@@ -25,3 +25,8 @@ export function shownFor(list, id) {
   const m = (list || []).find((x) => x?.id === id)
   return m && answeredInline(list, m) ? m.content.taskId : id
 }
+
+// Upload approvals keep filenames and the folder on the private choice, out of the public task reason.
+export function inlineQuestion({ question, upload }, reason) {
+  return upload && question ? question : reason || question
+}
