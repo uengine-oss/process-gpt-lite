@@ -2,7 +2,7 @@
 // What runs inside the pages of the browser on this PC (host.js — the server's browser agent drives it over the link, desktop 0.2.3).
 // The desktop runs only its own code: the server names an operation, never sends code to run.
 //
-// SECRET_SELECTOR · IS_SECRET_JS · DESCRIBE_JS · PAGE_WORDS_JS · SNAPSHOT_JS are the server's own (server/lib/browserSteps.js), copied
+// SECRET_SELECTOR · IS_SECRET_JS · SIGN_IN_JS · DESCRIBE_JS · PAGE_WORDS_JS · SNAPSHOT_JS are the server's own (server/lib/browserSteps.js), copied
 // as they are — the agent reads this PC's pages exactly as it reads its own browser's; server/test/browserDriver.test.js fails when the
 // two differ. Masking happens here, before anything leaves the PC: a secret field shows only that it is filled in a look (SNAPSHOT_JS),
 // its value is not among the page's words (PAGE_WORDS_JS), it shows dots in the live view (GUARD_JS) and is painted over in the model's
@@ -12,6 +12,15 @@
 const SECRET_SELECTOR = 'input[type=password], [data-pro-secret], input[autocomplete^="cc-"], input[autocomplete="one-time-code"]'
 
 const IS_SECRET_JS = (e, sel) => e.matches(sel) || /card.?(no|num)|cardnumber|cvc|cvv|csc|otp/i.test(`${e.name} ${e.id}`)
+
+// (a sign-in page by its structure — the server's own, desktop 0.2.14: a press the person makes by hand in a window shown here is not told
+// to the server on such a page — hostHand)
+const SIGN_IN_JS = (e) => {
+  const SEL = 'input[type=password i], input[autocomplete~="one-time-code" i], input[autocomplete~="username" i], input[autocomplete~="current-password" i], input[autocomplete~="new-password" i], input[autocomplete~="webauthn" i]'
+  const form = e && e.closest ? e.closest('form') : null
+  if (form && form.querySelector(SEL)) return true
+  return !!document.querySelector(SEL)
+}
 
 const DESCRIBE_JS = (e, o) => {
   const tag = e.tagName.toLowerCase()
@@ -276,6 +285,15 @@ const FOCUS_JS = (i, value) => {
 const MARK_SECRET_JS = (i) => { const e = document.querySelector(`[data-pro-idx="${i}"]`); if (e) e.setAttribute('data-pro-secret', '') }
 const IS_FILE_JS = (i) => { const e = document.querySelector(`[data-pro-idx="${i}"]`); return !!e && e.tagName === 'INPUT' && e.type === 'file' }
 const ELEMENT_AT_JS = (i) => document.querySelector(`[data-pro-idx="${i}"]`)
+// What a press of the person's at (x, y) of the main frame lands on (desktop 0.2.14 — the server's PageDriver.pressedAt, the same reading):
+// the nearest control holding the element there — a button, a link, a menu item, an option, a tab or a field — as DESCRIBE_JS reads it,
+// without the text typed in an editor; signIn: the page is a sign-in page by its structure; pageTitle: the page's title now. Never a value.
+const PRESS_AT = 'button,a[href],[role=button],[role=link],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=option],[role=tab],[role=checkbox],[role=radio],[role=switch],input,select,textarea,summary'
+const PRESSED_AT_JS = (D, SI, press, px, py) => {
+  const e = document.elementFromPoint(px, py)
+  const el = (e && e.closest && e.closest(press)) || e
+  return el ? { ...D(el, { noEditable: true }), signIn: SI(el), pageTitle: String(document.title || '') } : null
+}
 // an iframe's content box in its parent's pixels (called on the iframe element)
 const OWNER_BOX_JS = function () {
   const r = this.getBoundingClientRect()
@@ -283,5 +301,5 @@ const OWNER_BOX_JS = function () {
   return { x: r.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft), y: r.top + parseFloat(s.borderTopWidth) + parseFloat(s.paddingTop), width: r.width, height: r.height }
 }
 
-module.exports = { SECRET_SELECTOR, IS_SECRET_JS, DESCRIBE_JS, PAGE_WORDS_JS, SNAPSHOT_JS, GUARD_JS, DIALOGS_JS, MASK_ON_JS, MASK_OFF_JS, ELEMENT_JS, FOCUS_JS, MARK_SECRET_JS,
-  IS_FILE_JS, ELEMENT_AT_JS, OWNER_BOX_JS }
+module.exports = { SECRET_SELECTOR, IS_SECRET_JS, SIGN_IN_JS, DESCRIBE_JS, PAGE_WORDS_JS, SNAPSHOT_JS, GUARD_JS, DIALOGS_JS, MASK_ON_JS, MASK_OFF_JS, ELEMENT_JS, FOCUS_JS, MARK_SECRET_JS,
+  IS_FILE_JS, ELEMENT_AT_JS, OWNER_BOX_JS, PRESS_AT, PRESSED_AT_JS }

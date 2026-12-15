@@ -100,7 +100,7 @@ const join = (...parts) => parts.filter((p) => p !== '' && p != null && p !== fa
 // why the agent judged words a principle (server lib/projectPrinciple.js WHY)
 const PRINCIPLE_WHY = { asked: ['넣으라고 함', 'asked to'], standing: ['앞으로 늘 지킬 것', 'a standing rule'], recurring: ['되풀이할 뜻', 'meant to recur'] }
 // what covered an action of an agent's task (server lib/browser.js coveredBy): [ko, en]
-const COVERED_BY = { answer: ['카드에서 고른 답', 'your answer on a card'], confirm: ['고른 답 · 승인한 동작의 확인', 'the confirm of what you picked or approved'], words: ['사람의 말', 'your words'], rule: ['방 규칙', 'the room rule'], plan: ['프로젝트 원칙', 'the project principles'], habit: ['프로젝트의 브라우저 습관', "the project's browser habits"], schedule: ['예약의 할 일', "the schedule's work"], approval: ['기억된 승인', 'a remembered approval'], look: ['보기만', 'only looking'] }
+const COVERED_BY = { answer: ['카드에서 고른 답', 'your answer on a card'], confirm: ['고른 답 · 승인한 동작의 확인', 'the confirm of what you picked or approved'], words: ['사람의 말', 'your words'], rule: ['방 규칙', 'the room rule'], plan: ['프로젝트 원칙', 'the project principles'], habit: ['브라우저 습관', 'browser habits'], schedule: ['예약의 할 일', "the schedule's work"], approval: ['기억된 승인', 'a remembered approval'], look: ['보기만', 'only looking'] }
 // what it waited for (the card's own words: TaskCard.vue label)
 const NEED = {
   login: () => L('로그인 필요', 'sign-in needed'), blocked: () => L('로그인을 막음', 'sign-in blocked'), captcha: () => L('사람 확인 필요', 'human check needed'),
@@ -171,6 +171,16 @@ const LINES = {
   budget: (d) => join(L('동작 한도 늘림', 'Action limit raised'), num(d.actions) != null ? L(`동작 ${d.actions}번 뒤`, `after ${d.actions} actions`) : '',
     num(d.progress) ? L(`처리 ${d.progress}개`, `${d.progress} done`) : '', num(d.budget) != null ? L(`새 한도 ${d.budget}`, `new limit ${d.budget}`) : ''),
   error: (d) => join(L('오류', 'Error'), d.error),
+  // (change browser-learn-from-pc-view) a press of the person's own hand while the task waited for them — in the window of 「이 PC에서 보기」 or
+  // through 「직접 제어」 — and where the page went (paths only: never the page's title or words)
+  hand: (d) => join(d.via === 'pc' ? L('이 PC 창에서 손으로 누름', 'Pressed by hand in the PC window') : L('직접 제어로 누름', 'Pressed by hand (take control)'),
+    d.control ? `'${d.control}'` : '', d.host, d.from ? `${d.from}${d.to ? ` → ${d.to}` : ''}` : ''),
+  // the habit judgment at the task's end (server lib/browserHabits.js learnHabits): what was asked, how it was read, where it went
+  habit: (d) => join(L('습관 판정', 'Habit check'), d.how === 'shown' ? L('직접 보여 줌', 'shown by hand') + (d.via === 'pc' ? L('(이 PC 창)', ' (PC window)') : '') : L('카드에서 승인', 'approved on a card'),
+    d.host, d.pick ? `${d.pick} ${num(d.p) ?? ''}`.trim() : '',
+    d.saved ? (d.scope === 'own' ? L('내 브라우저 습관으로 남김', 'kept as my browser habit') : L('프로젝트 원칙에 남김', 'kept in the project principles'))
+      : d.already ? L('이미 있는 습관', 'already a habit') : d.undone ? L('되돌린 습관이라 남기지 않음', 'taken back before — not kept') : d.full ? L('습관이 가득 참', 'habits full')
+        : d.why ? L(`남기지 않음(${d.why})`, `not kept (${d.why})`) : ''),
   // an agent's task: an action judged before it was done (server lib/browser.js effectGate) — what it was read as, whether the person's words
   // ask for it (the second question), and what came of it
   // (unread_why: what each try that gave nothing came to — timeout · model service 5xx · not JSON …; intent: whether what the person asked

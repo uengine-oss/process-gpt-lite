@@ -5525,3 +5525,33 @@ cd server && NODE_PATH=<…> node --test --test-concurrency=1 --test-timeout=180
 | 화면: 두 창(서버 A · 서버 B)에서 동시에 「프로젝트로 시작」 → 같은 카드 한 장, 다시 눌러도 같은 카드 | 데모 | 데모 영상 `offer-once-demo-ko` | 녹화 | ✅ |
 | 회귀: chat-to-project · 메일 · 옮기기 · 파일 고르기 | — | answerShareProject · conversationMove · conversations · fileSend · mailProject · projectMilestones 외 | 통합 | ✅(origin/main 과 같은 실패만) |
 | 운영 DB 의 087(색인 만드는 시간 · 겹친 행) | 운영 반영 | `server/sql/verify/087_offer_once.sql` | deploy | ✗(Accept 뒤) |
+
+### 193. 사람이 보여 준 브라우저 방법을 기억해 다음엔 스스로 — 「이 PC에서 보기」 창의 손길 · 채팅 탭의 습관 · 다음 작업의 계획 (스펙 `agent-browser` 「프로젝트 밖에서 보여 준 브라우저 단계는 그 사람의 브라우저 습관으로 남는다」 · 「「이 PC에서 보기」 창에서 사람이 손으로 누른 단계도 보여 준 단계로 남는다」 · 「다음 브라우저 작업은 그 사이트의 습관을 「어떻게」의 자료로 읽는다」, `run-journal` 「브라우저 작업의 경과가 남는다」, change `browser-learn-from-pc-view`)
+
+프로덕트 오너(12-14 채팅 · 화면 녹화 44초): 「내가 하는 방법을 보여주면, 이걸 기억하고 이후에 학습을 하는지 모르겠어요. 그런 루프가 없다면 그걸 만들어줘야 자동으로 학습을 하겠지.」 — 전에는 프로젝트 방의 카드 승인 · 서버 브라우저의 「직접 제어」만 배웠고, 「이 PC에서 보기」 창의 손길과 채팅 탭의 작업은 아무것도 배우지 않았으며, 배운 습관은 의도 판정만 읽었다.
+
+```bash
+cd server && node --test test/browserHabits.test.js        # BH-U-01…12 (10 그 사람의 습관 · 11 이 PC 와 화면 전후 · 12 작업 기록)
+cd server && node --test test/browserHabitsOwn.test.js     # BHO-U-01…05 (개발 DB — 넣기 · 되돌리기 · 지우기 승인 기억과 한 칸 · 동시에 · 다른 회사)
+cd server && node --test test/browserIntent.test.js        # BI-U-43 (손길 · 화면 전후 · hand 행) · 44 (그 사람의 습관 → by_habit) · 45 (habitNote)
+cd server && node --test test/browserDriver.test.js        # 「local: 이 PC 에 보인 창에서 사람이 손으로 누른 단추는 서버로…」(실제 Electron) · 「옛 데스크톱(caps.handSteps 없음)…」
+cd server && node --test test/browser-local.test.js        # 「이 PC에서 보기: 작업이 사람 손을 기다리는 동안…」(데스크톱 링크 · 판정 · 저장 · 다음 작업의 계획)
+cd desktop && node --test test/browser.test.js             # 「손으로 누른 것을 읽는 스크립트…」(키 입력을 듣지 않음 · 칸의 값을 읽지 않음)
+cd e2e && ~/.claude/tools/lite/reclock.sh run learn -- \
+  npx playwright test --project=feature tests/feature/browser-intent.spec.js -g "F-AB-20" --workers=1
+```
+
+| 요건 | 근거 | 시험 | 단계 | 상태 |
+|---|---|---|---|---|
+| 프로젝트가 아닌 방(채팅 탭 · 공유받은 프로젝트)의 작업은 같은 판정(앞단 모델 0.7 · 한 줄)으로 그 사람의 습관에 — 그 사이트의 지금 습관 12 · 되돌린 줄 20을 읽힘, 둘 곳이 없으면 모델을 부르지 않음 | PO 12-14 | BH-U-05 · 10 | 단위 | ✅ |
+| 저장은 새 SQL 없이 `pro_profile.browser_allows`의 다른 갈래(`habit` · `habit_off`) — 사이트마다 6 · 전체 60 · 되돌린 줄 100, 같은 줄 한 번, 되돌린 줄은 다시 넣지 않음, 지우기 승인 기억과 서로 밀어내지 않음, 읽은 값 그대로일 때만 쓰기(최대 6번) · 다른 회사 것 안 읽음 · 칸 없으면 아무것도 | 설계 | BHO-U-01…05 | 단위(DB) | ✅ |
+| 데스크톱(0.2.14 `caps.handSteps`): 보인 창에서 사람이 왼쪽 단추로 누른 요소만(이름 · 성질 · 둘레 글 · 제목 · 가린 주소) — 키 입력 · 칸 · 비밀 칸 · 이름 없음 · 로그인 화면 · 쉬는 동안 · 숨긴 창 · 에이전트 자신의 누르기(±2px 1.5초)는 보내지 않음, 「직접 제어」는 누르기 전에 `pressedAt` | PO 12-14 · 개인정보 | browserDriver(실제 Electron 2) · desktop browser.test | 단위 · 실제 Electron | ✅ |
+| 서버가 같은 규칙으로 다시 거름(`showingHand` · `signInHost` · 칸 · 비밀 칸 · 이름 없음) · `via: pc`, 단계마다 화면 전후(제목 · 경로 — 그림 없음), 판정은 `then`을 읽음 | 설계 | BI-U-43 · BH-U-11 · browser-local | 단위 · 통합 | ✅ |
+| 작업 기록 `hand`(어디서 · 요소 이름 · 사이트 · 앞 경로 · 바뀐 경로) · `habit`(어떻게 · 사이트 · 판정 · 저장 · 범위) — 습관 줄 · 제목 · 둘레 글 · 쿼리 없음, 화면 「작업 기록」의 두 줄 | 설계 | BI-U-43 · BH-U-12 · F-AB-20 | 단위 · feature | ✅ |
+| 다음 작업: 그 사이트의 습관(프로젝트 + 그 사람)이 의도 판정 `by_habit`과 작업의 계획 · 모델(`habitNote` — 「어떻게」의 자료, 목표보다 더 하지 않음)에 — 다른 사이트 · 로그인 사이트 · 사람 없는 작업 · 동의로 도는 작업에는 없음 | PO 12-14 | BI-U-44 · 45 · browser-local | 단위 · 통합 | ✅ |
+| 방의 칩 「배웠어요: … · 되돌리기 · 보기」, 설정 › 습관 「브라우저 습관」(사이트별 · 어떻게 · 지우기), `GET · DELETE /api/browser/habits`(그 사람의 것만, 아니면 404) | PO 12-14 | F-AB-20(PC · 휴대폰 390, `f-ab-20-*.png`) · BHO-U-02 | feature · 단위 | ✅ |
+| 채팅 탭에서 직접 제어로 보여 준 지우기 → 칩 → 설정 › 습관 → 다음엔 묻지 않고 그 길로(카드 없이, 묻기 행 없음) → 되돌리기 | PO 12-14 | F-AB-20 | feature | ✅ |
+| 실제 모델(앞단)로 습관 판정 · 계획 힌트 효과 재기 | — | — | live | ✗(비밀값 파일을 읽지 않음 — 오케스트레이터에게 넘김) |
+| 데스크톱 0.2.14 새 판 배포 뒤 실제 PC 창 | — | — | 손 확인 | ✗(새 판 필요) |
+
+12-14 결과(이 작업 트리): BH-U 12/12 · BHO-U 5/5 · BI-U 45/45 · desktop browser.test 38/38 · i18n 3/3 · browserDriver 손길(실제 Electron) · 옛 데스크톱 통과 · browser-local 「이 PC에서 보기」 통과 · F-AB-13…20 통과(F-AB-13은 carry-on-not-stall 뒤 가짜 판정이 고르기 질문에 첫 보기를 골라 main 에서도 실패하던 것 — 가짜가 「ask」로 답하게 고침, F-AB-19는 F-AB-20이 남긴 그 사람의 습관이 같은 주소에서 지우기를 덮어 실패 — 두 시험이 시작 · 끝에 그 사람의 브라우저 기억을 비움).
