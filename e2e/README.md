@@ -3721,7 +3721,7 @@ cd server && node eval/browserGate/live.mjs [--runs 3] [--first-unread] [--recor
 | `addHabit` 저장 · 같은 줄 한 번 · 다 고정이면 넣지 않음 · 칩 · 되돌리기(DB) | 설계 | PP-I-32 | 통합 | ✅ |
 | 실제 모델로 다시 재기: 보통 70/72 · 첫 판정 없음 47/48 — 남은 것 NB-G-09(지난 노트북 ⋮, 첫 판정 지우기 쪽 0.16) · NB-G-21 한 번(근거가 나뉨, 가장 큰 근거 0.37) — M-1204-05에 넘김 | 운영 모델 서비스 12-04 | `openspec/specs/agent-browser/e2e/results/notebooklm-gate-live-1204-after.txt` | live | ✅ |
 | (독립 검토 반영 뒤) 보통 66/72 · 첫 판정 없음 41/48, 잘못 진행 0 — NB-G-18 3/3 카드(습관 0.70~0.75, NB-R-01 KNOWN), 첫 판정 없는 습관 사례(NB-G-15 · 18)는 일부러 카드, NB-G-09 — 첫 판정 없음의 숫자는 실제 모델로만 | 운영 모델 서비스 12-04 | `openspec/specs/agent-browser/e2e/results/notebooklm-gate-live-1204-after-review.txt` | live | ✅ |
-| 사람의 PC 브라우저(데스크톱 앱)의 「직접 제어」 단계 | 2026-12-14 browser-learn-from-pc-view | → 191(데스크톱 0.2.14 `caps.handSteps` · `pressedAt`) | — | ✅ |
+| 사람의 PC 브라우저(데스크톱 앱)의 「직접 제어」 단계 | — | — | — | ◐ |
 
 ### 127. 문서를 띄워 둔 채 시킨 말은 원칙에서 끝나지 않는다 — 방 판정이 열어 둔 문서 · 최근 결과물을 읽고, 「계획에 넣기」여도 지금 할 일이면 일한다 · 「지금 반영하기」 (스펙 `room-rules` 「프로젝트 방의 말은 먼저 방 판정을 받는다」 · 「계획에 넣는 말이 지금 할 일도 시키면 원칙에 넣고 그 일을 한다」 · 「원칙에만 넣은 칩에서 바로 일을 시킨다」, `turn-plan` 「에이전트의 질문에 답하면 멈춘 자리부터 일을 이어 간다」, ADR `openspec/changes/open-doc-request-is-task/design.md`, 설계 노트 `docs/room-rules/design.md` 2026-12-05, 스킬 `skills/project-plan`)
 
@@ -5458,6 +5458,36 @@ cd e2e && NODE_PATH=… ~/.claude/tools/lite/reclock.sh run drive-done -- env RT
 | 실제 Google 동의 화면을 다녀온 뒤의 이어 하기, 실제 Drive 로 큰 폴더를 맞추는 동안의 진행 | — | — | — | ✗ |
 
 12-14 결과(이 작업 트리, 맥 부하 평균 11~28): 단위 `driveSync` 8/8 · `i18n-dictionary` 3/3 · `driveSync.integration` 8/8(DS-I-27 포함) · Playwright F-DSD-01~05 · F-DSC-01~02 · F-ADS-01~07 13/13(맥 부하 평균 21~28, 모든 반영 뒤 다시 13/13) · `vite build`. 첫 판에 Supabase 인증 DB 연결이 한 번 끊겨(`/auth/email/verify` 500) 다시 돌려 통과. 사진: `openspec/changes/drive-sync-done-feedback/e2e/f-dsd-*.png` · `openspec/specs/project-drive-sync/e2e/results/f-ads-01-on.png` · `f-ads-02-synced-390-dark.png`. spec-check 1 · 2 · 3차(모두 통과)의 ⚠️ — 멈춘 뒤 이어 더하기 · `onDrive` 화면 · 취소와 오래된 기억 · 그만둔 왕복 · 줄에 넣지 않은 누름 — 를 반영했다. 「단계별 시험 수」 표는 다음 집계 때 반영한다(이 묶음은 feature 5개 · 통합 1개 · 단위 1개가 새로).
+
+### 190. 새 프로젝트의 「작업할 지식」 — 유형 아이콘 · 유형 고르기, 업무 키트 하나는 프로젝트 지식의 바탕으로 깔리고 지식 · 스킬 여럿은 참조(짧은 목록 · 필요할 때 읽기), 결과물은 프로젝트에만, 고쳐 달라고 할 때만 그 사람의 변형과 반영 요청 (스펙 `knowledge-types` 추가 1 · 수정 2, `project-room` · `skill-lifecycle` · `template-folders` · `folder-refs` 수정 1, 변경 `openspec/changes/project-start-pick-types`(ADR `design.md`))
+
+근거: 2026-12-13 태블릿 가로 녹화(대시보드 · PO)와 사용자 답 「프로젝트는 각 프로젝트별 실제 저장소 폴더가 남는다. 당연히 거기에만 결과가 남는다. 지식이나 스킬이나 워크키트에 대한 변경을 요구할때만 내 변형으로 남고 PR이 된다」 · PO 피드백 「업무 키트는 … 한 개만 선택할 수 있고 … 프로젝트의 구조가 된다 … 지식과 스킬은 하나 이상 … progressive disclosure」 — 「프로젝트를 시작할 때 지식을 고르기가 나오는데 여기에 지금 보면 지식 유형만 나와있어요 … 스킬도 고를 수가 있고 … 워크키트도 선택을 할 수 있어야 돼요 여기에 뭐 이렇게 아이콘이 있든지 선택 버튼이 있든지」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB, 회사 `project-start-pick-types`)에서 실행한다. 모델 · deepagents 는 시험 파일의 대역이다 — 고르기 · 연결 · 권한은 모델을 쓰지 않는다. 사람 · 회사는 지어낸 것(가나정밀 · 정하윤 · 김서연 · 박도윤).
+
+```bash
+cd server && node --test test/projectStartPick.test.js   # PSP-U-01~07 (목록 합치기 · 권한 거르기 · 유형 고르기 · 칩 · 아이콘 · 채팅 붙이기 · 키트 하나 · 참조 여럿)
+cd server && NODE_PATH=<word-extractor> node --test --test-concurrency=1 test/projectStartPick.integration.test.js   # PSP-I-00~06 (개발 DB · git · 저장소)
+cd e2e && ~/.claude/tools/lite/reclock.sh run psp-e2e -- env NODE_PATH=<word-extractor> npx playwright test --project=feature tests/feature/project-start-pick-types.spec.js --workers=1   # F-PSP-01~04 (8961~ · 5361~ · 대역 59961~)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 「작업할 지식」에 지식 · 스킬 · 업무 키트가 한 목록(지식 → 스킬 → 업무 키트), 줄마다 유형 아이콘, 스킬 줄 「스킬 · 공개 범위」, 키트 줄 「업무 키트」 | 녹화 12-13 | PSP-U-01 · 05 · F-PSP-01 | 단위 · feature | ✅ |
+| 유형 고르기 「전체 · 지식 · 스킬 · 업무 키트」, 영어 All · Knowledge · Skill · Work kit | 녹화 12-13 | PSP-U-03 · F-PSP-01 · 03 | 단위 · feature | ✅ |
+| 업무 키트는 하나(라디오 — 다른 키트는 바꾸고 같은 키트는 뺌), 지식 · 스킬은 여러 개(체크), 「업무 키트 1 · 참조 N」 · 「완료」, 칩 여럿(「· 바탕」 · 「· 참조」 · ×) · 「＋ 더 고르기」, 「＋ 새 지식」 없음 | PO 12-13 | PSP-U-04 · 07 · F-PSP-01 · 02 · F-TF-05 | 단위 · feature | ✅ |
+| 새 프로젝트는 언제나 자기 프로젝트 지식, 결과물은 거기 main 에만(키트 · 지식 · 스킬 원본의 main · 변형 · 작업 공간 · 실행용 사본 그대로) | 사용자 답 12-13 | PSP-I-02 · 04 · 05 · F-PSP-01 · 02 | 통합 · feature | ✅ |
+| 업무 키트는 바탕으로 깔림 — 키트 main 의 파일 · 키트의 참조 자리 · 어디서 왔는지(settings.kit), 턴 안내 「바탕은 업무 키트 …」 | PO 12-13 | PSP-I-05 · F-PSP-02 · F-TF-05 | 통합 · feature | ✅ |
+| 지식 · 스킬은 참조 자리, 턴은 짧은 목록(참조 자리 · 스킬 이름 · 설명 · SKILL.md 자리)만 받고 본문은 필요할 때 읽음, 고르지 않은 스킬도 그대로 쓰임 | PO 12-13 | PSP-I-02 · 04 · 05 · F-PSP-01 | 통합 · feature | ✅ |
+| 띠 「업무 키트 · 바탕」 · 참조(지식 · 스킬) · 「참조는 읽기만 · 결과물은 이 프로젝트에」, 원본을 읽을 수 없는 사람에게는 자리 이름만 잠금 | 사용자 답 · 검증 | PSP-I-02 · F-PSP-01 · 02 · 03 | 통합 · feature | ✅ |
+| 그 스킬 자체를 고쳐 달라고 할 때만 그 사람의 변형(내 fork · 짧은 변형)과 반영 요청(개선 후보 「내 fork」 · 「프로젝트에서」), 스킬 main · 프로젝트 지식은 그대로 | 사용자 답 12-13 | PSP-I-06 | 통합 | ✅ |
+| 아무도 열지 않은 설치 스킬은 고를 때 항목이 생기고(두 번 골라도 하나) 참조 자리가 된다 | 위임 판단 | PSP-I-04 · F-PSP-03 | 통합 · feature | ✅ |
+| 권한 — 키트는 실행 이상, 지식은 보기 이상(읽기만), 스킬은 쓸 수 있는 사람, 거절이면 프로젝트 없음, 키트가 아닌 것 · 참조 21개는 400 | 스펙 | PSP-U-02 · PSP-I-01 · 03 · F-PSP-02 · 03 | 단위 · 통합 · feature | ✅ |
+| 업무 키트를 깔지 못하면 프로젝트를 만들지 않음(409 · 방 · 프로젝트 지식 · 연결이 남지 않음) | 검증 7회차 | PSP-I-05 | 통합 | ✅ |
+| 예전 한 항목(`folder`) 지식은 지금처럼 그 지식의 프로젝트 변형 · 「이 키트로 일 시작」은 지금처럼 작업 공간 | 위임 판단 | PSP-I-05 · F-TF-02 | 통합 · feature | ✅ |
+| 채팅의 「지식 붙이기」는 그대로 — 유형 고르기 · 스킬 없음, 처음부터 스킬인 항목 400 | 범위 | PSP-U-06 · PSP-I-03 · F-PSP-04 | 단위 · 통합 · feature | ✅ |
+| 태블릿 가로 1280×800(터치) · 휴대폰 390 밝은 · 밤(가로 넘침 없음) · PC 1280 | 녹화 · 스펙 | F-PSP-01 · 02 · 03 | feature | ✅ |
+| 「내 PC」 CLI 실행의 「고른 스킬 · 지식」 목록 줄, 실제 모델이 짧은 목록에서 필요한 것을 골라 읽는지, 실제 모델의 「고쳐 달라」 읽기(skillMention · folderFor)를 거친 화면 흐름 | — | — | — | ✗ |
+
+12-13 결과(이 작업 트리, origin/main d5fca4cf 병합 뒤, PO 피드백 반영 3판): 단위 PSP-U-01~07 7/7 · i18n 3/3 · KNW-U-01 · KT-U-01~05 통과 · 통합 PSP-I-00~06 8/8(키트를 깔지 못한 경우 포함) · F-PSP-01~04 4/4 · F-TF-01~07 7/7 · 이웃 서버 시험 · `vite build` 통과. 사진: `openspec/changes/project-start-pick-types/e2e/results/f-psp-*` · `openspec/specs/template-folders/e2e/results/f-tf-05-*`.
 
 ### 191. 사람이 보여 준 브라우저 방법을 기억해 다음엔 스스로 — 「이 PC에서 보기」 창의 손길 · 채팅 탭의 습관 · 다음 작업의 계획 (스펙 `agent-browser` 「프로젝트 밖에서 보여 준 브라우저 단계는 그 사람의 브라우저 습관으로 남는다」 · 「「이 PC에서 보기」 창에서 사람이 손으로 누른 단계도 보여 준 단계로 남는다」 · 「다음 브라우저 작업은 그 사이트의 습관을 「어떻게」의 자료로 읽는다」, `run-journal` 「브라우저 작업의 경과가 남는다」, change `browser-learn-from-pc-view`)
 

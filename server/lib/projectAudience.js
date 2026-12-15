@@ -36,6 +36,9 @@ export function memberView(thread) {
   if (!thread || typeof thread !== 'object') return thread
   const out = { ...thread }
   for (const k of INTERNAL) delete out[k]
+  // (the skills · work kits the project's own folder reads: a member sees them locked here — their own view of each comes with
+  // GET /threads/:id/folder, by their own role in the original: folders/threadFolders.js sourcesFor)
+  if (out.folder && Array.isArray(out.folder.sources)) out.folder = { ...out.folder, sources: out.folder.sources.map((x) => ({ id: x.id, slot: x.slot, label: x.label, locked: true })) }
   return out
 }
 
