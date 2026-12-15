@@ -30,6 +30,8 @@ import Icon from './Icon.vue'
 import ProjectPlanView from './ProjectPlanView.vue'
 import ProjectMembers from './ProjectMembers.vue'
 import DriveSyncBand from './DriveSyncBand.vue'
+// a drive-sync press that went to Google's screen first: back in its project, the box opens on its band (src/driveSyncResume.js)
+import { waiting as driveSyncWaiting } from '../driveSyncResume.js'
 // the project's milestones, between the principles and the people (2026-12-06 change project-milestones)
 import ProjectMilestones from './ProjectMilestones.vue'
 import FileItemMenu from './FileItemMenu.vue'
@@ -221,6 +223,8 @@ window.addEventListener('drop', dragOver, true)
 onBeforeUnmount(() => window.removeEventListener('drop', dragOver, true))
 // a folder link opened (MainView.vue app.folderJump): the box opens, its folder view at that folder (FolderView.vue takes the jump)
 watch(() => app.folderJump, (j) => { if (freshJump(j, app.activeId)) nextTick(() => { open.value = true }) })
+// back from Google's screen with a drive-sync press to pick up in this project: the box opens on its files, where the band is (it takes the press)
+watch(() => !!project.value && !app.forkNow && driveSyncWaiting(project.value.id), (v) => { if (v) nextTick(() => { view.value = 'files'; open.value = true }) }, { immediate: true })
 // Esc: from the plan back to the files, from the files the box closes
 const onKey = (e) => { if (e.key !== 'Escape') return; if (view.value === 'plan') showFiles(); else open.value = false }
 watch(open, (v) => {
@@ -240,7 +244,7 @@ watch(open, (v) => {
 watch(tall, (t) => { if (open.value) lifted.value = t })
 watch(view, () => { if (open.value) nextTick(measure) })
 // (closed when the view changes — compared as one key: a new array each time a message changed, e.g. a card's folder suggestion came, closed it)
-watch(() => [app.artifacts.scope, app.activeId, app.convFilter, app.topicFilter].join('\u0000'), () => { open.value = freshJump(app.folderJump, app.activeId) })
+watch(() => [app.artifacts.scope, app.activeId, app.convFilter, app.topicFilter].join('\u0000'), () => { open.value = freshJump(app.folderJump, app.activeId) || (!!project.value && driveSyncWaiting(project.value.id)) })
 onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.removeEventListener('click', barKey, true); boxObs?.disconnect(); if (frame) cancelAnimationFrame(frame) })
 </script>
 

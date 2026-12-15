@@ -5432,7 +5432,32 @@ cd <deepagents> && python -m pytest tests/test_llm_usage_tags.py           # DA-
 
 12-13 결과(이 작업 트리): UT-01~07 7/7 · LUT-E-01 통과(7단계 — 꼬리표 15종의 호출 수 · 토큰 · 비용, 관리 API 4 호출, 사람 `user:` 4 · 3 · 1 · `user:system` 2, `end_user` 모두 비어 있음) · deepagents DA 4/4(전체 902 통과, 실패 15 는 master 에서도 같음) · 이웃 서버 시험 20개 파일 242/242 · 전체 서버 시험의 실패 파일 41개를 origin/main 과 견줘 40개 같음, `agentBrowser.integration` 은 동시 실행의 흔들림(이 가지에서만 실패한 넷은 따로 돌리면 통과). 첫 판의 LUT-E-01 은 사람 없는 호출이 윤가람으로 셈해져 실패 → 사용자 결정(12-13)으로 사람은 `user:` 꼬리표, end user 는 대지 않음. 사진 · 출력: `openspec/changes/archive/2026-12-13-llm-usage-tags/e2e/results/`(`lut-e-01.txt` · `ui-features.webp` · `ui-jobs.webp` · `ui-people.webp` · `ui-log-row.webp`).
 
-### 189. 새 프로젝트의 「작업할 지식」 — 유형 아이콘 · 유형 고르기, 업무 키트 하나는 프로젝트 지식의 바탕으로 깔리고 지식 · 스킬 여럿은 참조(짧은 목록 · 필요할 때 읽기), 결과물은 프로젝트에만, 고쳐 달라고 할 때만 그 사람의 변형과 반영 요청 (스펙 `knowledge-types` 추가 1 · 수정 2, `project-room` · `skill-lifecycle` · `template-folders` · `folder-refs` 수정 1, 변경 `openspec/changes/project-start-pick-types`(ADR `design.md`))
+### 189. 드라이브 동기화가 끝난 것이 보이지 않아 같은 단추를 되풀이해 누르던 것 — Google 동의를 다녀오면 누르던 동작을 이어서 하고, 끝나면 「드라이브에 파일 N개를 올렸어요」 + 「드라이브에서 열기」, 맞추는 동안은 진행 x/y · 다시 눌리지 않음 (스펙 `project-drive-sync` ADDED 2 · MODIFIED 2, 변경 `openspec/changes/drive-sync-done-feedback`(ADR `design.md`))
+
+근거: 2026-12-14 대시보드 요청(PO, 휴대폰 사진) — 「구글드라이브 동기화를 시켰는데 성공적으로 동기화가 되었다면 뭔가 표시가 되어야 하는데.. 안 되니 동기화 버튼을 계속 누르게 되는」. 원인은 둘: ① 동의 화면에서 돌아오는 주소에는 query 가 실리지 않고 페이지가 새로 열려, 휴대폰은 상자가 닫힌 채 「Google을 연결했어요」만 뜨고 「동기화 켜기」는 다시 보내지지 않음(띠는 켜기 전 「구글 드라이브와 동기화」 그대로) ② 끝난 것이 띠의 작은 글 · 시트 한 줄로만 보이고, 서버는 그 차례의 결과(올린 수)를 적지 않음 — 바뀐 것 없이 「지금 동기화」를 누르면 띠가 옛 「N시간 전 맞춤」에 머묾. Google 은 가짜 Google(`server/test/fixtures/fake-google.mjs`, Drive 올리기를 늦추는 `slowMs` 추가)로 돈다.
+
+```bash
+cd server && node --test test/driveSync.test.js                                                                                  # DS-U-08 lastOf(이어지는 차례는 더해 셈 · 바뀐 것 없음)
+cd server && NODE_PATH=… node --test --test-concurrency=1 --test-timeout=300000 test/driveSync.integration.test.js               # DS-I-27 (그 차례의 결과 last · onDrive · 함께하는 사람은 폴더 링크 없음 · 멈춤)
+cd server && node --test test/i18n-dictionary.test.js                                                                           # 새 문구 영어
+cd e2e && NODE_PATH=… ~/.claude/tools/lite/reclock.sh run drive-done -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/drive-sync-done.spec.js tests/feature/drive-sync-consent.spec.js tests/feature/drive-sync.spec.js   # F-DSD-01~05 · F-DSC-01~02 · F-ADS-01~07
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 휴대폰 390: 「동기화 켜기」 → 확인 창 → 동의 → 같은 프로젝트로 돌아오면 상자 · 시트가 저절로 열리고 「Google 연결을 마쳤어요. 누르던 것을 이어서 해요.」 + 켜기를 이어서(사람이 누른 것은 한 번, 폴더 하나) → 「드라이브에 파일 2개를 올렸어요」 + 「드라이브에서 열기」, 띠 초록 체크 | 요청 사진 · 원인 ① | F-DSD-01 | feature | ✅ |
+| PC 1280: 「지금 동기화」 → 띠 · 시트 「맞추는 중 · x/24」 + 진행 막대, 그동안 단추가 눌리지 않음(누른 것 한 번) → 끝나면 시트에 결과 + 입력창 위 알림 「드라이브에 파일 N개를 올렸어요」 + 「드라이브에서 열기」 | 요청 「계속 누르게 되는」 | F-DSD-02 | feature | ✅ |
+| 멈추면(Drive 올리기 허용이 거두어짐) 띠 · 시트 그 자리에 까닭과 고칠 단추, 입력창 위 「드라이브 동기화를 마치지 못했어요 — …」 → 허용하고 돌아오면 「지금 동기화」를 이어서 (휴대폰 · 밤) | proposal 실패 표시 | F-DSD-03 | feature | ✅ |
+| 동의를 거절하고 돌아오면 까닭 + 「Drive 에 올리기 허용」 단추 — 저절로 다시 떠나지 않음(3초 동안 동의 요청 없음), 누르고 허용하면 켜기를 이어서 · 폴더 하나 | design 결정 2 | F-DSD-04 | feature | ✅ |
+| 확인 창에서 「취소」하면 떠나지 않고 까닭 + 「Drive 에 올리기 허용」, 기억 남기지 않음 · 다른 프로젝트의 기억 · 15분 지난 기억 · 동의 화면의 답 없이 다시 열린 화면(뒤로 가기로 그만둔 왕복)의 기억은 이어 하지 않음(요청 없음 · 시트 안 열림 · 폴더 없음), 누른 답이 차례를 줄에 넣지 않았으면(이미 켜짐) 앞선 결과를 알리지 않음 | spec-check 1 · 2 · 3차 ⚠️ | F-DSD-05 | feature | ✅ |
+| 서버가 그 차례의 결과를 적음: 나눠 도는 차례(PRO_DRIVE_SYNC_FILES_PER_RUN)는 더해 셈 · 바뀐 것 없는 「지금 동기화」도 「이미 맞아요」 · 파일 하나 바꾸고 하나 지우면 올림 1 · 휴지통 1 · 드라이브에 있는 파일 수(시트 「드라이브에 있는 파일 N개」), 함께하는 사람은 결과는 보되 폴더 링크 없음, 멈추면 phase 쉼 + 까닭, 멈춘 뒤 다시 누른 차례는 앞의 수를 더하지 않음 | 원인 ② · design 결정 3 | DS-I-27 · DS-U-08 | 통합 · 단위 | ✅ |
+| 함께하는 사람이 「지금 동기화」 → 띠 체크 · 알림 「드라이브에 파일 1개를 올렸어요」, 「드라이브에서 열기」 없음 | 스펙 F-ADS-02(MODIFIED) | F-ADS-02 | feature | ✅ |
+| 옛 연결의 주인이 돌아온 뒤 다시 누르지 않아도 시트에 계정 · 켜짐(앞 시험의 「다시 열고 다시 누르기」를 지움) | 스펙 요건 1(MODIFIED) | F-DSC-01 | feature | ✅ |
+| 실제 Google 동의 화면을 다녀온 뒤의 이어 하기, 실제 Drive 로 큰 폴더를 맞추는 동안의 진행 | — | — | — | ✗ |
+
+12-14 결과(이 작업 트리, 맥 부하 평균 11~28): 단위 `driveSync` 8/8 · `i18n-dictionary` 3/3 · `driveSync.integration` 8/8(DS-I-27 포함) · Playwright F-DSD-01~05 · F-DSC-01~02 · F-ADS-01~07 13/13(맥 부하 평균 21~28, 모든 반영 뒤 다시 13/13) · `vite build`. 첫 판에 Supabase 인증 DB 연결이 한 번 끊겨(`/auth/email/verify` 500) 다시 돌려 통과. 사진: `openspec/changes/drive-sync-done-feedback/e2e/f-dsd-*.png` · `openspec/specs/project-drive-sync/e2e/results/f-ads-01-on.png` · `f-ads-02-synced-390-dark.png`. spec-check 1 · 2 · 3차(모두 통과)의 ⚠️ — 멈춘 뒤 이어 더하기 · `onDrive` 화면 · 취소와 오래된 기억 · 그만둔 왕복 · 줄에 넣지 않은 누름 — 를 반영했다. 「단계별 시험 수」 표는 다음 집계 때 반영한다(이 묶음은 feature 5개 · 통합 1개 · 단위 1개가 새로).
+
+### 190. 새 프로젝트의 「작업할 지식」 — 유형 아이콘 · 유형 고르기, 업무 키트 하나는 프로젝트 지식의 바탕으로 깔리고 지식 · 스킬 여럿은 참조(짧은 목록 · 필요할 때 읽기), 결과물은 프로젝트에만, 고쳐 달라고 할 때만 그 사람의 변형과 반영 요청 (스펙 `knowledge-types` 추가 1 · 수정 2, `project-room` · `skill-lifecycle` · `template-folders` · `folder-refs` 수정 1, 변경 `openspec/changes/project-start-pick-types`(ADR `design.md`))
 
 근거: 2026-12-13 태블릿 가로 녹화(대시보드 · PO)와 사용자 답 「프로젝트는 각 프로젝트별 실제 저장소 폴더가 남는다. 당연히 거기에만 결과가 남는다. 지식이나 스킬이나 워크키트에 대한 변경을 요구할때만 내 변형으로 남고 PR이 된다」 · PO 피드백 「업무 키트는 … 한 개만 선택할 수 있고 … 프로젝트의 구조가 된다 … 지식과 스킬은 하나 이상 … progressive disclosure」 — 「프로젝트를 시작할 때 지식을 고르기가 나오는데 여기에 지금 보면 지식 유형만 나와있어요 … 스킬도 고를 수가 있고 … 워크키트도 선택을 할 수 있어야 돼요 여기에 뭐 이렇게 아이콘이 있든지 선택 버튼이 있든지」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB, 회사 `project-start-pick-types`)에서 실행한다. 모델 · deepagents 는 시험 파일의 대역이다 — 고르기 · 연결 · 권한은 모델을 쓰지 않는다. 사람 · 회사는 지어낸 것(가나정밀 · 정하윤 · 김서연 · 박도윤).
 

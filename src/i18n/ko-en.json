@@ -3045,6 +3045,8 @@
   "기본으로 다시 보내기": "Send to Default instead",
   "기본 에이전트에게 다시 보냈어요": "Sent to the default agent instead",
   "이어서 말하려면 아래 입력창에 쓰세요 — 같은 세션에 들어가요": "To go on, write in the box below — it goes into the same session",
+  "끝내는 중이에요 — 결과를 올려요": "Finishing — sending the result",
+  "MCP 서버 기다림": "Waiting for MCP servers",
   "첫 메시지 · 대화 요약과 폴더 안내 포함": "First message · with a recap of the chat and the folder note",
   "넘겨준 내용 — 프로젝트 원칙 · 규칙 · 대화 요약 · 작업 폴더 안내": "What was handed over — the project principles and the room's rule, a recap of the chat, the folder note",
   "넘겨준 내용 — 프로젝트 원칙 · 규칙": "What was handed over — the project principles and the room's rule",
@@ -5014,7 +5016,11 @@
   "30일 동안 바뀐 것이 없으면 7일 전에 알린 뒤 아카이브해요. 드라이브 사본을 크기 · MD5 로 대조한 뒤에만 하고, 서버 사본은 30일 뒤 지워요. 언제든 되살릴 수 있고, 방에 말을 보내면 저절로 되살려요. 회사 Google 계정으로 켠 동기화에서만 해요.": "When nothing has changed for 30 days, it is archived after a notice 7 days before — only once the Drive copy matches by size and MD5; the server's copy goes 30 days later. You can restore it any time, and a message in the room restores it by itself. Only for sync turned on with a company Google account.",
   "드라이브": "Drive",
   "마지막으로 맞춘 때": "Last synced",
+  "드라이브에 있는 파일": "Files on Drive",
   "드라이브에서 열기": "Open in Drive",
+  "드라이브와 맞췄어요": "Synced with Drive",
+  "드라이브와 이미 맞아요": "Already in step with Drive",
+  "Google 연결을 마쳤어요. 누르던 것을 이어서 해요.": "Google is connected. Picking up where you left off.",
   "서버 판으로 덮기": "Overwrite with the server's version",
   "새 폴더로 다시 시작": "Start again with a new folder",
   "그 계정으로 다시 연결": "Connect that account again",
@@ -6435,6 +6441,10 @@
   [
    "하위 에이전트 {0}",
    "Subagents {0}"
+  ],
+  [
+   "{0}에 이어서 말하기 — 같은 세션에 들어가요",
+   "Keep talking to {0} — it goes into the same session"
   ],
   [
    "진행 중 변경 {0}",
@@ -11615,6 +11625,18 @@
   [
    "맞추는 중 · {0}/{1}",
    "Syncing · {0}/{1}"
+  ],
+  [
+   "드라이브에 파일 {0}개를 올렸어요",
+   "Uploaded {0} files to Drive"
+  ],
+  [
+   "드라이브에서 파일 {0}개를 휴지통으로 옮겼어요",
+   "Moved {0} files to the Drive trash"
+  ],
+  [
+   "드라이브 동기화를 마치지 못했어요 — {0}",
+   "Drive sync did not finish — {0}"
   ],
   [
    "아카이브하는 중 · {0}/{1}",

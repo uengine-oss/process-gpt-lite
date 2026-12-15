@@ -2,7 +2,8 @@
 // 서버 lib/driveSync.js · driveSyncWorker.js, 화면 DriveSyncBand.vue). 진짜 구글에는 아무것도 보내지 않는다 — 가짜 구글(server/test/fixtures/
 // fake-google.mjs 의 드라이브 대역)이 사용자 정보 · 드라이브를 맡고, 사람의 Google 연결은 시험이 보관함에 직접 넣는다(동의 화면 없음).
 //   F-ADS-01 PC 1280 · 밝은: 주인이 「구글 드라이브와 동기화」 → 시트 → 「동기화 켜기」 → 띠 「드라이브 · 방금 맞춤」, 드라이브에 같은 경로의 파일
-//   F-ADS-02 휴대폰 390 · 밤: 함께하는 사람 — 새 파일이 생기면 띠 「드라이브보다 앞선 파일 1개 · 지금 동기화」 → 누르면 맞춰짐, 옆으로 밀리지 않음
+//   F-ADS-02 휴대폰 390 · 밤: 함께하는 사람 — 새 파일이 생기면 띠 「드라이브보다 앞선 파일 1개 · 지금 동기화」 → 누르면 맞춰짐(입력창 위 「드라이브에
+//            파일 1개를 올렸어요」, 주인의 드라이브 링크는 없음 — change drive-sync-done-feedback), 옆으로 밀리지 않음
 //   F-ADS-05 시트 — PC 밝은 · 휴대폰 밤 · 영어(「Sync with Google Drive」 · 「Sync now」 · 「Archive now」), 함께하는 사람에게 계정 주소 없음
 //   F-ADS-03 PC: 「지금 아카이브」 → 확인 창(드라이브 폴더 · 지울 날 · 남는 것 · 이력 없음) → 「아카이브」 → 띠 「아카이브됨 · 드라이브 사본으로 열어요」
 //   F-ADS-04 · F-ADS-06 휴대폰 390 · 밤: 아카이브한 프로젝트의 카드를 누르면 드라이브 사본(비공개 주소)이 열림
@@ -210,6 +211,10 @@ test('F-ADS-02 뒤처진 것을 보고 「지금 동기화」 (휴대폰 390 · 
   await b.locator('[data-test="drive-sync-now"]').click()
   await waitFor(async () => !!(await driveTree())['회의록.md'], 60000, '회의록.md on Drive')
   await expect(b.locator('[data-test="drive-sync-text"]')).toHaveText(/드라이브 · (방금|\d+분 전) 맞춤/, { timeout: 30000 })
+  // the pass a press started, told when it ends (change drive-sync-done-feedback) — a member gets no link to the owner's Drive folder
+  await expect(b).toHaveAttribute('data-kind', 'ok')
+  await expect(p.locator('[data-testid="chat-notice"]')).toContainText('드라이브에 파일 1개를 올렸어요', { timeout: 30000 })
+  await expect(p.locator('[data-testid="drive-sync-notice-link"]')).toHaveCount(0)
   await shot(p, 'f-ads-02-synced-390-dark')
   await p.context().close()
 })

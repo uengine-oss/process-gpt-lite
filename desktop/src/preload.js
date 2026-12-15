@@ -66,6 +66,32 @@ const localRunner = local ? undefined : Object.freeze({
     return () => ipcRenderer.removeListener('pgl:runner:state', h)
   },
 })
+// A run's terminal straight from this computer's PTY (main's localTerm.js — change local-agent-run-view): for a run this app's runner holds,
+// the page's terminal gets the screen so far and every chunk the PTY writes, and the owner's keys go into it — not through the server and
+// back. attach(jobId, onEvent) → {token, replay, cols, rows, exited} | null (not a run of this computer, or its CLI is not on);
+// onEvent({token, type: 'data', data} | {type: 'exit', code} | {type: 'gone'}); input(token, data); detach(token).
+const termEvents = new Map() // token → the page's callback
+const termEarly = new Map()  // token → what came before its attach answered (kept a moment)
+ipcRenderer.on('pgl:term:event', (_e, m) => {
+  const cb = termEvents.get(m?.token)
+  if (cb) { try { cb(m) } catch { /* the page's own */ } if (m.type !== 'data') termEvents.delete(m.token); return }
+  if (m?.token) { const a = termEarly.get(m.token) || []; if (a.length < 200) a.push(m); termEarly.set(m.token, a) }
+})
+const localTerm = local ? undefined : Object.freeze({
+  attach: async (jobId, onEvent) => {
+    const r = await ipcRenderer.invoke('pgl:term:attach', String(jobId || '').slice(0, 80))
+    if (!r?.token) return null
+    if (typeof onEvent === 'function') {
+      termEvents.set(r.token, onEvent)
+      const early = termEarly.get(r.token) || []
+      termEarly.delete(r.token)
+      setTimeout(() => { for (const m of early) { try { onEvent(m) } catch { /* the page's own */ } } }, 0)
+    }
+    return { token: r.token, replay: String(r.replay || ''), cols: Number(r.cols) || 0, rows: Number(r.rows) || 0, exited: !!r.exited }
+  },
+  input: (token, data) => ipcRenderer.send('pgl:term:input', String(token || ''), String(data ?? '').slice(0, 64 * 1024)),
+  detach: (token) => { termEvents.delete(String(token || '')); termEarly.delete(String(token || '')); ipcRenderer.send('pgl:term:detach', String(token || '')) },
+})
 // 챔피언 폴더 (0.2.5 — main's runner/sync.js): a folder of this computer kept as a Lite folder. The page never sends or receives a path —
 // main picks the folder in the system's dialog (pick → {pickId, label, preview} | null), shows what would go up (preview), and asks the
 // person once more in a system dialog before the first upload (bind). Paths in include/exclude are inside the picked folder.
@@ -160,6 +186,7 @@ const session = local ? undefined : Object.freeze({
   },
 })
 contextBridge.exposeInMainWorld('pglDesktop', Object.freeze({ app: 'process-gpt-lite', version: arg('version'), platform: process.platform, ...badge, ...(localRunner ? { localRunner } : {}),
+  ...(localTerm ? { localTerm } : {}),
   ...(folders ? { folders } : {}), ...(seats ? { seats } : {}), ...(session ? { session } : {}) }))
 
 if (local) {

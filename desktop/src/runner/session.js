@@ -615,14 +615,10 @@ function codexMcp(tools) {
 }
 
 // A paste as Claude Code records it: 2.1.332 keeps a bracketed paste in its session jsonl inside <pasted_content id="…">…</pasted_content>
-// (measured 2026-11-29 — a chat run's first message came back as `<pasted_content id="16b5">[이 대화의 앞부분 …`). The wrapper is the
-// CLI's own markup around the words, not part of them: it is taken off before the words are compared — only a wrapper that starts the
-// message (and its closing tag at the end); the same tag inside what a person wrote stays.
-const unwrapPaste = (v) => {
-  const s = String(v ?? '')
-  const open = /^\s*<pasted_content\b[^>]*>\n?/.exec(s)
-  return open ? s.slice(open[0].length).replace(/\n?<\/pasted_content>\s*$/, '') : s
-}
+// (measured 2026-11-29 — a chat run's first message came back as `<pasted_content id="16b5">[이 대화의 앞부분 …`); 2.1.341 closes it with
+// the id too (`</pasted_content id="df70">`). The marks are the CLI's own markup around the words, not part of them: taken off before the
+// words are compared — the same rule as the conversation's items (transcript.js unpaste; a raw record read here goes through it too).
+const unwrapPaste = (v) => TX.unpaste(v)
 // the step's first message as the CLI recorded it (its first words — a paste may come back with its line breaks changed, or wrapped)
 const sameStart = (a, b) => { const n = (x) => unwrapPaste(x).replace(/\s+/g, ' ').trim().slice(0, 60); return !!n(b) && n(a).startsWith(n(b)) }
 const PROMPT_POINTER = 'Read .pgl-run/prompt.md in this folder and do the work it describes. / 이 폴더의 .pgl-run/prompt.md 를 읽고 거기 적힌 일을 하세요.'

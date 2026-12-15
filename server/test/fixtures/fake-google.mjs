@@ -212,7 +212,8 @@ const md5 = (b) => crypto.createHash('md5').update(b).digest('hex')
 export function makeDrive() {
   const files = new Map() // id -> { id, owner, name, mimeType, parents, bytes, md5, size, modifiedTime, trashed, byApp }
   const sessions = new Map()
-  const d = { files, log: [], noRead: new Set(), noUpload: new Set(), full: false, quota: false, apiOff: false, seq: 0 }
+  // slowMs: every upload answered this much later (a pass long enough to be seen under way — change drive-sync-done-feedback)
+  const d = { files, log: [], noRead: new Set(), noUpload: new Set(), full: false, quota: false, apiOff: false, seq: 0, slowMs: 0 }
   const newId = () => `f${String(++d.seq).padStart(4, '0')}${crypto.randomBytes(8).toString('hex')}`
   const stamp = () => new Date(Date.now() + d.seq).toISOString()
   const view = (f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, parents: f.parents, trashed: !!f.trashed, modifiedTime: f.modifiedTime,
@@ -255,8 +256,9 @@ export function makeDrive() {
     return { meta: JSON.parse(String(parts[0] || '{}')), bytes: parts[1] || Buffer.alloc(0) }
   }
   // scopes: the token's (null: a token given without one — only the account sets below decide)
-  d.handle = (req, res, u, who, raw, base, scopes = null) => {
+  d.handle = async (req, res, u, who, raw, base, scopes = null) => {
     d.log.push(`${req.method} ${u.pathname}${u.search}`)
+    if (d.slowMs && u.pathname.startsWith('/upload/')) await new Promise((ok) => setTimeout(ok, d.slowMs))
     if (!who) return refuse(res, 401, 'Request had invalid authentication credentials.', 'authError')
     if (d.apiOff) return refuse(res, 403, 'Google Drive API has not been used in project', 'SERVICE_DISABLED')
     if (d.quota) return refuse(res, 403, 'User rate limit exceeded.', 'userRateLimitExceeded')
