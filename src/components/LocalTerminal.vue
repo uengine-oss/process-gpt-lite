@@ -13,16 +13,25 @@
 // full (the run card's 「전체 화면」): the box takes the window's height. The owner's CLI takes the size of that box (a resize — the relay
 // passes only the owner's; the CLI redraws to it, every viewer gets the new size) at about 12 px letters, so a phone reads it without
 // scrolling sideways; closing gives the CLI back its size from before. Everyone else: the letters grow to fill the box (up to 18 px).
+// Its own computer (change local-agent-run-view — 2026-12-14 사용자 「터미널이 엄청 느리던데 … 로컬에서 보는 건 곧바로」): inside the desktop app
+// whose runner runs this very CLI (window.pglDesktop.localTerm — desktop/src/localTerm.js), the owner's screen and keys go straight
+// between this page and that PTY through the app (attach: the screen so far, then every chunk as the PTY writes it; input: into the PTY)
+// — never through the server and back. The server still gets the same bytes from the runner for every other viewer (its own stream, as
+// before); the session, its size, the 「대화」 and what the CLI waits for still come from the relay. When the CLI ends the view takes the
+// server's kept screen (the last turn's — relay.js term-keep). Another computer's run, a browser, an older app: the relay as before.
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { TERM_FONT, MIN_CONTRAST, themeFor, themeMode, watchTheme } from '../localTermTheme.js'
 import { TERM_KEYS } from '../localRelay.js'
 
-const props = defineProps({ relay: { type: Object, required: true }, agent: String, full: Boolean })
+// jobId · mine: the run, and whether it is this person's own (the card's worker) — only then is the app asked for its PTY
+const props = defineProps({ relay: { type: Object, required: true }, agent: String, full: Boolean, jobId: String, mine: Boolean })
 const el = ref(null)
 const box = ref(null)
-const owner = computed(() => !!props.relay.st.owner)
+const local = ref(null)   // {token} while this view shows the PTY straight from the app (below)
+// (the owner: the relay says so — or this view shows their own CLI from their own computer, even while the server is away)
+const owner = computed(() => !!props.relay.st.owner || !!local.value)
 const state = computed(() => props.relay.st.state) // connecting · live · detached · ended · failed
 const why = computed(() => props.relay.st.why)
 const mode = ref(themeMode())
@@ -31,6 +40,47 @@ let term, ro, stopTheme, size = { cols: 80, rows: 28 }
 const offs = []
 
 const send = (m) => props.relay.send(m)
+// ---------- the owner's own computer: the PTY through the app (window.pglDesktop.localTerm), else the relay ----------
+const bridge = () => (typeof window !== 'undefined' ? window.pglDesktop?.localTerm || null : null)
+const way = computed(() => (local.value ? 'local' : 'relay'))
+let localOff = false      // the CLI ended (or the app let go): the relay's kept screen from now on
+let attaching = null
+async function attachLocal() {
+  const b = bridge()
+  if (!b || !props.mine || !props.jobId || local.value || localOff || attaching) return false
+  attaching = (async () => {
+    let r = null
+    try { r = await b.attach(props.jobId, onLocal) } catch { r = null }
+    if (!r?.token) return false
+    if (!term || r.exited) { try { b.detach(r.token) } catch { /* gone */ } return false }
+    local.value = { token: r.token }
+    if (r.cols) fitTo(r.cols, r.rows)
+    term.reset()
+    if (r.replay) term.write(r.replay)
+    return true
+  })().finally(() => { attaching = null })
+  return attaching
+}
+function onLocal(m) {
+  if (!local.value || m?.token !== local.value.token) return
+  if (m.type === 'data' && typeof m.data === 'string') term?.write(m.data)
+  else if (m.type === 'exit' || m.type === 'gone') dropLocal()
+}
+// back to the relay (the CLI ended, or the app let go of it): its stream from the start — the kept screen of the last turn once the server
+// has the CLI's end (relay.js term-exit sends it again)
+function dropLocal() {
+  const l = local.value
+  if (!l) return
+  local.value = null
+  localOff = true
+  try { bridge()?.detach(l.token) } catch { /* gone */ }
+  props.relay.subscribe(['term'], { replay: true })
+}
+// what the owner types: into the PTY here, or through the relay (the server passes only theirs on)
+function typeIn(data) {
+  if (local.value) { try { bridge()?.input(local.value.token, data) } catch { /* the app went */ } return true }
+  return send({ type: 'input', data })
+}
 // the theme's colours; the cursor only for the owner (nobody else types here)
 function paint() {
   const t = themeFor(mode.value)
@@ -95,7 +145,7 @@ function guardExitKey(data) {
   if (twice) { notice.value = `${data === '\x03' ? 'Ctrl+C' : 'Ctrl+D'}를 잇달아 누르면 CLI가 꺼져 실행이 끝나서 두 번째는 막았어요. 멈추려면 Esc 를 누르세요.`; setTimeout(() => { notice.value = '' }, 5000) }
   return twice
 }
-function key(k) { if (!owner.value) return; if (!guardExitKey(KEYS[k])) send({ type: 'input', data: KEYS[k] }); term.focus() }
+function key(k) { if (!owner.value) return; if (!guardExitKey(KEYS[k])) typeIn(KEYS[k]); term.focus() }
 
 // ---------- touch: inertia scroll, and a tap on Claude Code's 「/」 list (agent-share static/index.html) ----------
 function touch(host) {
@@ -161,29 +211,36 @@ function pickFromSlashMenu(clientY) {
   if (items.length < 2 || selected < 0 || target < 0 || items[0] <= b.baseY + b.cursorY) return
   const diff = target - selected
   const keys = [...Array(Math.abs(diff)).fill(diff > 0 ? KEYS['↓'] : KEYS['↑']), KEYS.tab]
-  keys.forEach((k, i) => setTimeout(() => send({ type: 'input', data: k }), i * 40))
+  keys.forEach((k, i) => setTimeout(() => typeIn(k), i * 40))
 }
 
-defineExpose({ text: () => { const b = term.buffer.active; const out = []; for (let y = 0; y < b.length; y++) out.push(b.getLine(y)?.translateToString(true) ?? ''); return out.join('\n') } })
+defineExpose({ way: () => way.value, text: () => { const b = term.buffer.active; const out = []; for (let y = 0; y < b.length; y++) out.push(b.getLine(y)?.translateToString(true) ?? ''); return out.join('\n') } })
 
 onMounted(() => {
   term = new Terminal({ fontFamily: TERM_FONT, fontSize: 11, lineHeight: 1.12, cols: 80, rows: 28, scrollback: 4000, cursorBlink: false, disableStdin: true,
     theme: themeFor(mode.value), minimumContrastRatio: MIN_CONTRAST, allowProposedApi: false })
   term.open(el.value)
   paint()
-  term.onData((d) => { if (owner.value && !guardExitKey(d)) send({ type: 'input', data: d }) })
+  term.onData((d) => { if (owner.value && !guardExitKey(d)) typeIn(d) })
   touch(el.value)
   ro = new ResizeObserver(() => { fitTo(); if (props.full) fitCli() })
   ro.observe(box.value)
   stopTheme = watchTheme((m) => { mode.value = m; paint() })
   const r = props.relay
-  offs.push(r.on('session', (m) => { fitTo(m.cols, m.rows); paint() }))
-  offs.push(r.on('output', (m) => { if (m.replay) term.reset(); term.write(m.data) }))
+  // (the terminal opened — maybe after this view did: the owner's own computer is asked for it then)
+  offs.push(r.on('signed-out', () => term?.reset()))
+  offs.push(r.on('session', (m) => { fitTo(m.cols, m.rows); paint(); if (m.live !== false && !local.value) attachLocal() }))
+  // (the screen from the app: what the relay sends of it is not written twice)
+  offs.push(r.on('output', (m) => { if (local.value) return; if (m.replay) term.reset(); term.write(m.data) }))
   offs.push(r.on('size', (m) => fitTo(m.cols, m.rows)))
+  // (the CLI ended: the relay's kept screen — the last turn's, not the one the CLI leaves when it closes)
+  offs.push(r.on('exit', () => { if (local.value) dropLocal() }))
   if (r.st.cols) fitTo(r.st.cols, r.st.rows)
-  // (the screen so far, from the start — this view may come after the card's connection did)
-  r.subscribe(['term'], { replay: true })
+  // (the screen so far, from the start — this view may come after the card's connection did; the owner's own computer first)
+  attachLocal().then((ok) => { if (!ok) r.subscribe(['term'], { replay: true }) })
 })
+// (the cursor and the keyboard follow who may type — the app's own PTY makes this view its owner's)
+watch(local, () => { if (term) paint() })
 watch(() => props.full, (on) => nextTick(() => {
   if (!term) return
   if (on) fitCli(); else giveBack()
@@ -194,16 +251,16 @@ watch(state, (v) => {
   if (v !== 'live') return
   if (props.full) { owed = null; fitCli() } else if (owed && owner.value) { send({ type: 'resize', cols: owed.cols, rows: owed.rows }); owed = null }
 })
-onBeforeUnmount(() => { giveBack(); for (const off of offs) off(); ro?.disconnect(); stopTheme?.(); term?.dispose() })
+onBeforeUnmount(() => { giveBack(); for (const off of offs) off(); if (local.value) { try { bridge()?.detach(local.value.token) } catch { /* gone */ } local.value = null } ro?.disconnect(); stopTheme?.(); term?.dispose(); term = null })
 </script>
 
 <template>
-  <div class="lt" :class="[state, mode, { full }]" data-test="local-run-terminal" :data-term-state="state" :data-owner="owner ? 'yes' : 'no'" :data-theme-mode="mode">
+  <div class="lt" :class="[state, mode, { full }]" data-test="local-run-terminal" :data-term-state="state" :data-owner="owner ? 'yes' : 'no'" :data-theme-mode="mode" :data-term-way="way">
     <div ref="box" class="box"><div ref="el" class="xt" /></div>
-    <div v-if="owner && state === 'live'" class="keys" data-test="local-run-keys">
+    <div v-if="owner && (state === 'live' || local)" class="keys" data-test="local-run-keys">
       <button v-for="(v, k) in KEYS" :key="k" type="button" class="k press" @click="key(k)">{{ k }}</button>
     </div>
-    <small v-if="state !== 'live' || notice" class="note" data-test="local-run-term-note">{{ notice || { connecting: '터미널에 연결하는 중…', detached: '데스크톱 연결이 끊겼어요 — 다시 이어지면 계속 보여요', ended: '끝난 화면이에요 — 마지막 턴이 끝났을 때의 화면', failed: why || '터미널을 열지 못했어요' }[state] }}</small>
+    <small v-if="(state !== 'live' && !local) || notice" class="note" data-test="local-run-term-note">{{ notice || { connecting: '터미널에 연결하는 중…', detached: '데스크톱 연결이 끊겼어요 — 다시 이어지면 계속 보여요', ended: '끝난 화면이에요 — 마지막 턴이 끝났을 때의 화면', failed: why || '터미널을 열지 못했어요' }[state] }}</small>
   </div>
 </template>
 
@@ -222,4 +279,14 @@ onBeforeUnmount(() => { giveBack(); for (const off of offs) off(); ro?.disconnec
 .note { color: var(--text-secondary); font-size: 11.5px; }
 .connecting .note::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; vertical-align: -1px; }
 @media (max-width: 760px), (pointer: coarse) { .keys { display: flex; } }
+</style>
+
+<style>
+/* The Mac's Hangul in the terminal, drawn so a syllable fills its two cells (src/localTermTheme.js TERM_HANGUL · TERM_HANGUL_SCALE — 125 %:
+   the system face's 「가」 is 0.865 of the font size, two Menlo cells 1.204). Only the Hangul ranges: the Latin letters and the cell grid keep
+   Menlo's. */
+@font-face { font-family: "PGL Term Hangul"; src: local("Apple SD Gothic Neo"), local("AppleSDGothicNeo-Regular"); font-weight: 400;
+  unicode-range: U+1100-11FF, U+3130-318F, U+A960-A97F, U+AC00-D7AF, U+D7B0-D7FF; size-adjust: 125%; }
+@font-face { font-family: "PGL Term Hangul"; src: local("Apple SD Gothic Neo Bold"), local("AppleSDGothicNeo-Bold"); font-weight: 700;
+  unicode-range: U+1100-11FF, U+3130-318F, U+A960-A97F, U+AC00-D7AF, U+D7B0-D7FF; size-adjust: 125%; }
 </style>

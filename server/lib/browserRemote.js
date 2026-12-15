@@ -188,7 +188,8 @@ export class RemoteDriver {
     }
     if (ev.kind === 'moved') { this.at(ev.at || {}); this.on.moved?.(this, hostOf(ev.at?.url || '')); return }
     if (ev.kind === 'navigated') { this.at(ev.at || {}); return }
-    if (ev.kind === 'shown' || ev.kind === 'hidden') { this.on.shown?.(this, ev.kind === 'shown'); return }
+    // (shown: its window is on the PC's screen now — a wait asked while it is offers 「계속하기」 at once: lib/browser.js waitForUser)
+    if (ev.kind === 'shown' || ev.kind === 'hidden') { this.shown = ev.kind === 'shown'; this.on.shown?.(this, this.shown); return }
     // a press of the person's own hand in the window shown on the PC (「이 PC에서 보기」 — desktop caps.handSteps, host.js handPress): what it
     // pressed, read there (never a key, a field's value, anything of a sign-in page — the PC does not send those), and where the page is
     if (ev.kind === 'hand') { this.at(ev.at || {}); this.on.hand?.(this, { el: ev.el || null, at: ev.at || {} }); return }

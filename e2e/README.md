@@ -10,6 +10,8 @@
 
 `npm run test:all` 은 세 단계를 한 번에 돌립니다.
 
+[브라우저 작업 인계와 실행 중단 회귀 시험](browser-stuck-handoff.md)
+
 ## 실행
 
 ```bash

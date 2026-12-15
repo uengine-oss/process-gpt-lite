@@ -23,6 +23,7 @@ import { api } from '../api.js'
 import { safeMarkdown } from '../safeMarkdown.js'
 import { josa } from '../josa.js'
 import { TERM_KEYS } from '../localRelay.js'
+import { unpaste } from '../pasteMarks.js'
 
 const props = defineProps({ relay: { type: Object, required: true }, run: { type: Object, required: true } })
 const emit = defineEmits(['terminal'])
@@ -82,6 +83,8 @@ function toolOf(it) {
     WebSearch: ['웹 검색', i.query || ''], web_search: ['웹 검색', i.query || ''], TodoWrite: ['할 일 정리', ''], update_plan: ['할 일 정리', ''],
     Task: ['하위 에이전트', i.description || ''], Agent: ['하위 에이전트', i.description || ''], AskUserQuestion: ['물음', i.questions?.[0]?.question || ''],
     ToolSearch: ['도구 찾음', ''], ExitPlanMode: ['계획', ''],
+    // (Claude Code 2.1.341 waits for its MCP servers before its first tool — the 2026-12-14 recording showed the bare name)
+    WaitForMcpServers: ['MCP 서버 기다림', ''],
   }
   const [label, target] = map[n] || [n, i.path ? base(i.path) : i.command || '']
   return { label, target, res, state: res ? (res.ok === false ? 'bad' : 'ok') : live.value ? 'run' : 'gone' }
@@ -101,14 +104,8 @@ const hasDetail = (it) => {
   return !!(diffOf(it).length || i.content || i.command || res?.out || i.todos?.length || res?.answers || i.questions?.length)
 }
 const firstLines = (t, n = 2) => { const ls = String(t || '').split('\n').filter((l) => l.trim()); return ls.slice(0, n).join('\n') + (ls.length > n ? ' …' : '') }
-// a pasted message as Claude Code records it (2.1.332: <pasted_content id="…">…</pasted_content>) → the words that were pasted. Only the
-// CLI's own wrapper is taken off — one that starts the item (and its closing tag at the end): the same tag in the middle of what a person
-// wrote stays as they wrote it
-const unwrap = (t) => {
-  const s = String(t || '')
-  const open = /^\s*<pasted_content\b[^>]*>\n?/.exec(s)
-  return open ? s.slice(open[0].length).replace(/\n?<\/pasted_content>\s*$/, '') : s
-}
+// a pasted message as Claude Code records it → the words that were pasted, the CLI's marks off (src/pasteMarks.js — the desktop's own rule)
+const unwrap = (t) => unpaste(t || '')
 const flat = (t) => String(t || '').replace(/\s+/g, ' ').trim()
 // Our hand-over's own markers only — never a keyword in the person's words (server lib/localAgents/chat.js promptFor · wordsOf, lib/fileRefs.js
 // turnRefs, lib/lang.js langInstruction):

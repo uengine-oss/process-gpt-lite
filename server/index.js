@@ -12,7 +12,7 @@ import { config } from './config.js'
 import { q, sessionFor, refresh, userFromJwt, isMember, isMemberEmail, normEmail } from './lib/supa.js'
 import { subscribe, emit, poll, lastSeq } from './lib/bus.js'
 import { mainThread, getThread, addMessage, updateMessage, setThreadStatus, roomRows } from './lib/store.js'
-import { runTurn, delegate, stopTurns, onceTurn, resumeTask } from './lib/agent.js'
+import { runTurn, delegate, stopTurns, onceTurn, resumeTask, taskWordsOf } from './lib/agent.js'
 import { turnRoutes } from './lib/turnPlan.js'
 import { projectNoteRoutes } from './routes/projectNote.js'
 import { projectMilestoneRoutes } from './routes/projectMilestones.js'
@@ -890,8 +890,13 @@ async function postMessage(req, res, t, clientId) {
     if (place) return res.status(409).json({ error: L(`이 대화는 프로젝트 「${String(place.project.title || '').slice(0, 40)}」로 옮겼어요. 그 프로젝트에서 이어서 질문해 주세요.`, `This conversation moved to the project "${String(place.project.title || '').slice(0, 40)}". Ask there to go on.`), code: 'moved', place })
   }
   // the composer's picker named a CLI on the sender's own PC (lib/localAgents/chat.js): the message goes to their desktop — the server
-  // agent is not called for it; a refusal (a project folder they may not edit, no desktop at all) is said in the chat under the message
-  if (req.body?.agent && req.body.agent !== 'default') {
+  // agent is not called for it; a refusal (a project folder they may not edit, no desktop at all) is said in the chat under the message.
+  // Words for a browser task of theirs in this room (one under way, waiting, or stopped — 「다시해봐」) are that task's all the same: read by
+  // the same judgments as any message, only in such a room (lib/agent.js taskWordsOf), and taken the default way (2026-12-14 recording)
+  const local = req.body?.agent && req.body.agent !== 'default'
+  const hasFiles = (Array.isArray(req.body?.files) && req.body.files.length > 0) || (Array.isArray(req.body?.refs) && req.body.refs.length > 0)
+  const taskRead = local && !hasFiles ? await taskWordsOf(req.user.id, t.id, req.body?.text).catch((e) => { console.warn('[local-agents] browser task words', e.message); return null }) : null
+  if (local && !taskRead) {
     const { send, end } = openStream(res)
     try { send('done', { local: true, ...(await chatToLocal({ user: req.user, thread: t, text: req.body.text, agent: String(req.body.agent), conversation: req.body.conversation, files: pageFiles(req.user.id, req.body.files), refs: Array.isArray(req.body.refs) ? req.body.refs.slice(0, 10) : undefined, clientId })) }) } catch (e) {
       if (!e.status || e.status >= 500) console.warn('[local-agents] chat send', e.message)
@@ -901,7 +906,7 @@ async function postMessage(req, res, t, clientId) {
     return end()
   }
   // an instance's conversation while a local CLI agent runs one of its steps: what its person types steers that run (lib/localAgents)
-  const steered = await steerFromThread(req.user, t, req.body?.text, { clientId }).catch((e) => { console.warn('[local-agents] steer', e.message); return null })
+  const steered = taskRead ? null : await steerFromThread(req.user, t, req.body?.text, { clientId }).catch((e) => { console.warn('[local-agents] steer', e.message); return null })
   if (steered) { const { send, end } = openStream(res); send('done', { steered: true, steer: steered.steer, delivered: steered.delivered }); return end() }
   // headers and a comment now, one every 20 s: a slow first word is not cut by a proxy (lib/sse.js)
   const { send, end } = openStream(res)
@@ -910,7 +915,7 @@ async function postMessage(req, res, t, clientId) {
     const answers = typeof req.body?.answers === 'string' && /^[0-9a-f-]{36}$/i.test(req.body.answers) ? req.body.answers : null
     // (a project made from picked things names itself from the first words said in it — beside the turn, never waited for: lib/projectTitle.js)
     if (t.kind === 'project' && String(req.body?.text || '').trim()) PTL.fromFirstWords({ user: req.user, thread: t, text: String(req.body.text) }).catch((e) => console.warn('[project-title] first words', e.message))
-    const final = await runTurn({ user: req.user, session: req.session, threadId: t.id, text: req.body.text, context: req.body.context, files: pageFiles(req.user.id, req.body.files), conversation: req.body.conversation, fresh: !!req.body.fresh, openDoc: req.body.openDoc, noPc: req.body?.noPc === true, refs: Array.isArray(req.body.refs) ? req.body.refs.slice(0, 10) : undefined, clientId, answers, onDelta: (d) => send('delta', { d }),
+    const final = await runTurn({ user: req.user, session: req.session, threadId: t.id, text: req.body.text, context: req.body.context, files: pageFiles(req.user.id, req.body.files), conversation: req.body.conversation, fresh: !!req.body.fresh, openDoc: req.body.openDoc, noPc: req.body?.noPc === true, refs: Array.isArray(req.body.refs) ? req.body.refs.slice(0, 10) : undefined, clientId, answers, taskRead, onDelta: (d) => send('delta', { d }),
       // the draft answer turned out to be an interim text (a tool call followed it): the page clears the draft (lib/turnPlan.js)
       onRetract: () => send('retract', {}) })
     send('done', final)
