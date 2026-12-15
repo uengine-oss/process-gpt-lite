@@ -8,6 +8,8 @@ import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { connectWithCare, googleStatus } from '../googleConnect.js'
 import { googleErrorText } from '../googleBackWords.js'
+// a press that went to Google's screen (드라이브 동기화 켜기 · 지금 동기화 — src/driveSyncResume.js): told that the person is back, so it is picked up
+import { cameBack } from '../driveSyncResume.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -18,6 +20,7 @@ watch(() => [route.path, route.query.google, route.query.google_error], async ([
   if (path === '/settings/accounts' || (!ok && !error)) return
   const said = ok === 'connected' ? { ok: true, text: 'Google을 연결했어요.', notice: '' } : googleErrorText(error) ? { ok: false, text: googleErrorText(error), notice: '' } : null
   if (said) shown.value = said
+  cameBack(ok === 'connected' ? 'connected' : `error:${error || 'failed'}`)
   // (the page's address without them: a reload does not say it again)
   const { google, google_error: _e, ...rest } = route.query
   router.replace({ query: rest }).catch(() => {})
