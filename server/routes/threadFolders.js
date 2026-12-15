@@ -16,7 +16,7 @@ export function threadFolderRoutes(auth) {
       res.status(e.status || 500).json({ error: e.message })
     }
   }
-  r.get('/threads/:id/folder', auth, h((req, t) => TF.folderPayload(t.id)))
+  r.get('/threads/:id/folder', auth, h((req, t) => TF.folderPayload(t.id, req.user)))
   r.post('/threads/:id/folder', auth, h((req, t) => TF.attach({ id: req.user.id, name: req.user.name, email: req.user.email }, t, req.body?.folder)))
   r.delete('/threads/:id/folder', auth, h((req, t) => TF.detach(req.user, t)))
   return r
