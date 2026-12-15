@@ -1,5 +1,4 @@
 -- Requires 067_agenda + 077_project_members. No copying of message text or preference into projects.
-begin;
 alter table pro_agenda_items drop constraint if exists pro_agenda_items_kind,
   drop constraint if exists pro_agenda_items_source;
 alter table pro_agenda_items add constraint pro_agenda_items_kind check (source_kind in ('room','mail','project')),
@@ -38,4 +37,3 @@ where t.kind='project' and coalesce(t.status,'') not in ('done','completed','can
   and m->>'id' ~ '^[0-9a-f]{8}$' and m->>'title' <> '' and m->>'date' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
   and m->>'done' is distinct from 'true';
 revoke all on pro_current_milestones from public, anon, authenticated;
-commit;

@@ -10,6 +10,10 @@
 
 `npm run test:all` 은 세 단계를 한 번에 돌립니다.
 
+**프로젝트 마감과 출장 준비, 개인 숙소 선호**
+
+MTR-01은 실제 패널·설정·홈 카드를 격리된 로컬 API에 연결한다. [환경과 실행 순서](../openspec/changes/milestone-trip-reminders/e2e/README.md)에 따라 전용 설정으로 돌린다. 일반 회귀 실행에서는 가상 DB와 화면 서버가 없으므로 건너뛴다.
+
 ## 실행
 
 ```bash
@@ -5456,7 +5460,3 @@ cd e2e && NODE_PATH=… ~/.claude/tools/lite/reclock.sh run drive-done -- env RT
 | 실제 Google 동의 화면을 다녀온 뒤의 이어 하기, 실제 Drive 로 큰 폴더를 맞추는 동안의 진행 | — | — | — | ✗ |
 
 12-14 결과(이 작업 트리, 맥 부하 평균 11~28): 단위 `driveSync` 8/8 · `i18n-dictionary` 3/3 · `driveSync.integration` 8/8(DS-I-27 포함) · Playwright F-DSD-01~05 · F-DSC-01~02 · F-ADS-01~07 13/13(맥 부하 평균 21~28, 모든 반영 뒤 다시 13/13) · `vite build`. 첫 판에 Supabase 인증 DB 연결이 한 번 끊겨(`/auth/email/verify` 500) 다시 돌려 통과. 사진: `openspec/changes/drive-sync-done-feedback/e2e/f-dsd-*.png` · `openspec/specs/project-drive-sync/e2e/results/f-ads-01-on.png` · `f-ads-02-synced-390-dark.png`. spec-check 1 · 2 · 3차(모두 통과)의 ⚠️ — 멈춘 뒤 이어 더하기 · `onDrive` 화면 · 취소와 오래된 기억 · 그만둔 왕복 · 줄에 넣지 않은 누름 — 를 반영했다. 「단계별 시험 수」 표는 다음 집계 때 반영한다(이 묶음은 feature 5개 · 통합 1개 · 단위 1개가 새로).
-
-### 190. 프로젝트 마감과 출장 준비, 본인만 쓰는 숙소 선호
-
-MTR-01은 실제 패널·설정·홈 카드를 격리된 로컬 API에 연결한다. [환경과 실행 순서](../openspec/changes/milestone-trip-reminders/e2e/README.md)에 따라 전용 설정으로 돌린다. 일반 회귀 실행에서는 가상 DB와 화면 서버가 없으므로 건너뛴다.
