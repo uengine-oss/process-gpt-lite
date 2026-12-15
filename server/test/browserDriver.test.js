@@ -20,6 +20,7 @@ const require = createRequire(import.meta.url)
 const { jpegjs } = require('playwright-core/lib/utilsBundle')
 process.env.PRO_LOCAL_BROWSER_MAX_MESSAGE = String(8 * 1024 * 1024) // (the link's cap, small here: the cap test sends up to it)
 process.env.PRO_LOCAL_BROWSER_MAX_TOTAL = String(12 * 1024 * 1024) // (the cap across all links: two links of 7 MB go over it)
+const Batch = await import('../lib/browserUploadBatch.js')
 const S = await import('../lib/browserSteps.js')
 const SV = await import('../lib/browserServer.js')
 const { ServerDriver } = SV
@@ -425,6 +426,23 @@ for (const kind of ['server', 'local']) {
     snap = await d().look()
     assert.match(snap.text, /받은 파일: hello\.txt 8/)
     assert.match(snap.text, /고른 파일: hello\.txt/)
+  })
+
+  test(`${kind}: 폴더 승인 후 고르개가 열릴 때 주소가 바뀌면 전송하지 않는다`, { skip }, async () => {
+    const url = `${site.url}/file`
+    await d().navigate(url)
+    const snap = await d().look()
+    const i = el(snap, '파일 업로드…')
+    const control = await d().describe(i)
+    assert.ok(control.menuItem)
+    assert.ok(Batch.picker({ pickers: ['파일 업로드'] }, control))
+    await assert.rejects(d().attach(i, upload, 'hello.txt', url + '/wrong'), /upload destination changed/)
+    await d().attach(i, upload, 'hello.txt', url)
+    assert.match((await d().look()).text, /고른 파일: hello\.txt/)
+    await d().navigate(url)
+    const change = el(await d().look(), '폴더 바꾸기')
+    await assert.rejects(d().attach(change, upload, 'hello.txt', url), /upload destination changed/)
+    assert.match((await d().look()).text, /아직 안 고름/)
   })
 
   test(`${kind}: 새 탭을 여는 링크 → 일은 그 탭에서, 스스로 닫히는 창이 닫히면 연 페이지로 돌아온다`, { skip }, async () => {

@@ -1043,12 +1043,17 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
     text: () => tab().cdp.call(tab().cdp.main, () => (document.body ? document.body.innerText.slice(0, 6000) : ''), [], { ms: state.step.snapMs }),
     async stop() { await tab().cdp.send('Page.stopLoading').catch(() => {}); return true },
     // a file the task was given, into the page's file field — or through the file picker the control opens
-    async attach({ i, name, data }) {
+    async attach({ i, name, data, expectedUrl }) {
       const t = tab()
+      const check = fid => {
+        if (expectedUrl && (t !== tab() || t.wc.getURL() !== expectedUrl || fid !== t.cdp.main)) throw new Error('upload destination changed')
+      }
+      check(state.frameOf.get(Number(i)) || t.cdp.main)
       const file = await writeTemp(name, Buffer.from(String(data || ''), 'base64'))
       const e = await element(i)
       if (await t.cdp.call(e.fid, P.IS_FILE_JS, [Number(i)], { ms: 3000 })) {
         const { objectId, session } = await t.cdp.call(e.fid, P.ELEMENT_AT_JS, [Number(i)], { ms: 3000, byValue: false })
+        check(e.fid)
         await t.cdp.send('DOM.setFileInputFiles', { files: [file], objectId }, session)
         return true
       }
@@ -1056,8 +1061,10 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
       await Promise.all(sessions.map((s) => t.cdp.send('Page.setInterceptFileChooserDialog', { enabled: true }, s).catch(() => {})))
       try {
         const opened = new Promise((resolve) => { t.chooser = resolve })
+        check(e.fid)
         await pressAt(i)
         const c = await withTimeout(opened, 8000, 'the file picker')
+        check(c.frameId)
         await t.cdp.send('DOM.setFileInputFiles', { files: [file], backendNodeId: c.backendNodeId }, c.session || '')
         return true
       } finally {

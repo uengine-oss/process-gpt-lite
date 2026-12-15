@@ -83,7 +83,7 @@ const DESCRIBE_JS = (e, o) => {
   const from = opener ? holder(opener) : null
   const around = `${from ? `${T(from)} › ` : ''}${T(box)}`.slice(0, 200)
   return { name: name.length > 30 ? `${name.slice(0, 29)}…` : name, field: !!field && !button, secret, what, ...(to ? { to: String(to).slice(0, 2000) } : {}),
-    ...(around ? { around } : {}), ...(menu && !from ? { inMenu: true } : {}) }
+    ...(around ? { around } : {}), ...(menu && e.getAttribute('role') === 'menuitem' ? { menuItem: true } : {}), ...(menu && !from ? { inMenu: true } : {}) }
 }
 const PAGE_WORDS_JS = () => {
   const b = document.body
