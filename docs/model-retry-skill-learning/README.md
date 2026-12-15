@@ -1,4 +1,18 @@
-# 글 추출 실패에서 배운 절차를 내 스킬로 저장하기
+# 단계별 답변과 승인한 절차 재사용
+
+## 채팅에서 시작하기
+
+기본 채팅 입력창의 **+ → 이번 답변 방식**을 열어 질문에 답하기, 초안 작성, 계획 수립 중 하나를 선택한다. 지원하는 사용자에게만 이 선택이 나타난다.
+
+1. 필요한 조건을 이번 글에 4,000자 이내로 적는다. 예를 들어 「금요일까지 시제품 공개 준비 계획을 세워 줘」라고 요청한다. 이전 대화와 첨부 자료를 읽지 않으며 실제 일정 등록이나 외부 작업도 하지 않는다.
+2. 기본은 로컬이다. 필요하면 글을 모두 작성한 뒤 이번 글의 외부 전달을 허용한다. 내용을 수정하거나 전송하면 동의가 해제된다. 민감한 자료는 입력하지 않는다.
+3. 계획에 목표, 실행 순서, 완료 조건 중 빠진 항목이 있으면 그 이유와 허용된 다음 모델의 결과를 보여 준다. 질문은 답변과 근거, 초안은 초안과 검토할 점을 확인한다. 항목 누락·중복·형식 오류나 명시된 풀이 미완성만 전환한다. 모델의 거절, 권한 오류, 도구 또는 정보 부족, 중단과 통신 장애에는 다시 시도하지 않는다. 검증은 답의 사실성을 보장하지 않는다.
+4. 전환 후 성공하면 어떤 절차를 사용했는지 읽고 승인 또는 거절한다. 다음에 같은 유형을 선택하면 승인한 절차로 로컬부터 시작한다. 이 절차는 서버가 정한 풀이 방법이며 모델의 사고 과정이나 답변 내용을 저장하지 않는다.
+5. **답 멈추기**를 누르면 현재 응답과 이후 호출을 중단한다. 글과 답은 본인의 대화에 남는다. 채팅 메시지와 별도로 관리하는 실행 기록과 스킬에는 질문·응답을 담지 않는다.
+
+프로젝트·선택한 개별 대화·내 PC 에이전트·파일·멘션·열린 문서를 포함한 요청은 지원하지 않는다. 기본 에이전트가 이미 시작한 작업을 다시 실행하지 않는다.
+
+## 설정에서 글 추출하기
 
 설정 → 스킬 → **글에서 항목 추출하기**를 연다. 권한이 없으면 이 항목은 보이지 않는다.
 
@@ -9,7 +23,7 @@
 
 ## 설치 조건
 
-기본은 꺼짐이다. 서버의 기존 비공개 스킬 저장소와 모델 게이트웨이가 필요하다. SQL 087은 BFF 전용 실행 기록을 추가한다. 별도 운영 변경 없이 시험할 때는 아래 격리 시험만 사용한다.
+기본은 꺼짐이다. LiteLLM 좌석을 쓰면 단계마다 기존 요금제에 허용된 모델과 대조한다. 현재 좌석별 별칭은 최대 3개로, 아래 형식 예시를 입력해도 허용 범위를 벗어나면 그 단계에서 멈춘다. 서버의 기존 비공개 스킬 저장소와 모델 게이트웨이가 필요하다. SQL 087은 BFF 전용 실행 기록을 추가한다. 별도 운영 변경 없이 시험할 때는 아래 격리 시험만 사용한다.
 
 `PRO_MODEL_RETRY_POLICY`는 BFF 프로세스에 주입하는 JSON 배열이다. 아래는 형식 설명용 가상 값이다.
 
@@ -32,9 +46,15 @@
 Node 24.5 이상, 루트와 server 및 e2e 패키지, Playwright Chromium이 필요하다. 실제 설정 모듈을 로드하지 않는다. 화면 시험은 기존 공용 회귀 실행기의 초기화·정리 절차를 거치지 않는 전용 설정으로 실행한다.
 
 ```sh
-node --test --test-reporter=spec server/test/model-retry*.test.js server/test/model-retry.e2e.mjs
+node --test --test-reporter=spec server/test/model-retry*.test.js server/test/model-retry.e2e.mjs server/test/composerPlus.test.js server/test/sendQueue.test.js
 RETRY_DEMO=1 ~/.claude/tools/lite/reclock.sh run model-retry-skill-learning -- e2e/node_modules/.bin/playwright test -c e2e/model-retry.config.js
 RECLOCK_LOCK=render ~/.claude/tools/lite/reclock.sh run model-retry-skill-learning -- python3 docs/model-retry-skill-learning/render.py
 ```
 
-화면 시험은 19521, HTTP는 19520을 사용한다. macOS의 한국어 음성 Yuna와 Pillow, FFmpeg로 만든 영상은 `e2e/reports/model-retry-videos/`에 둔다.
+실제 대화 경로 시험은 PostgreSQL의 initdb와 pg_ctl을 PATH에 넣고 별도로 실행한다. 임시 디렉터리에 Unix 소켓으로만 접속하는 빈 클러스터를 만들며 완료하면 정리한다. 모델 호출은 대역을 사용한다.
+
+```sh
+node --test server/test/model-retry-turn.mjs
+```
+
+화면 시험은 19521·19522, HTTP는 19520, PostgreSQL 소켓은 19529를 사용한다. macOS의 한국어 음성 Yuna와 Pillow, FFmpeg로 만든 영상은 `e2e/reports/model-retry-videos/`에 둔다.

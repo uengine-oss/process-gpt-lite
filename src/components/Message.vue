@@ -6,6 +6,7 @@ import { connectWithCare } from '../googleConnect.js'
 import { api } from '../api.js'
 // (sandbox and host paths in an answer read as file names: src/paths.js)
 import { hidePaths } from '../paths.js'
+import ModelRetryReply from './ModelRetryReply.vue'
 import SkillShareCard from './SkillShareCard.vue'
 // 스킬의 「내 fork」 카드 · 「내 fork 에 담을까요?」 (change skill-fork-lifecycle)
 import SkillForkCard from './skills/SkillForkCard.vue'
@@ -458,6 +459,7 @@ onMounted(async () => {
       <!-- 팀 맥락 공유: 이 요청에 붙인 다른 대화 맥락(답 위 칩) -->
       <ReferChips v-if="c.refer" part="used" :refer="c.refer" :thread="msg.thread_id" :key="c.refer.refer_id || 'off'" />
     </template>
+    <ModelRetryReply v-else-if="msg.kind === 'text' && c.modelRetry" :key="c.modelRetry.id" :content="c" />
     <template v-else-if="msg.kind === 'text'">
       <!-- the answer of a CLI on my PC (its last words at the end of a turn) -->
       <small v-if="c.localAgent?.label" class="via" data-test="msg-local-answer">{{ c.localAgent.label }} · {{ c.localAgent.where || '내 PC' }}<template v-if="c.localAgent.handoff"><span v-if="c.localAgent.device" data-no-i18n>({{ c.localAgent.device }})</span> · <span data-test="msg-local-handoff">Lite 가 넘김</span></template></small>

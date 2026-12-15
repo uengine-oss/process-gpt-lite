@@ -1,4 +1,5 @@
 <script setup>
+import { api } from '../api.js'
 import { imeModel } from '../imeModel.js'
 import { ref, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import Icon from './Icon.vue'
@@ -137,13 +138,22 @@ watch(() => app.mentionFile, (m) => {
 // an instance's page or a panel being made; the chat's key is what the choice is kept under (src/chatAgent.js · src/composerPlus.js)
 const agentKey = computed(() => agentKeyOf({ overlay: props.overlay, panelMode: app.panelMode, mode: app.mode, activeId: app.activeId, mainId: app.mainThread?.id,
   conv: app.convFilter, projectIds: app.projects.map((p) => p.id) }))
+const retryPolicy = ref(null)
+const retryJob = ref('')
+const retryExternal = ref(false)
+const retryHere = computed(() => app.mode === 'chat' && agentKey.value && !app.convFilter && agentFor(agentKey.value) === 'default')
+watch(retryHere, async (here) => {
+  retryJob.value = ''
+  retryPolicy.value = here ? await api('/model-retry').catch(() => null) : null
+}, { immediate: true })
+watch([text, retryJob], () => { retryExternal.value = false })
 const dictShown = computed(() => dict.on || !!dict.error)
 // The 「+」's menu here (src/composerPlus.js plusItems): 에이전트 변경 where who answers can be chosen, 파일 첨부 (with 폴더 붙이기 · 고르기
 // where a folder fits — the 📎's menu), 패널 등록 in 채팅 — not while an answer is written here (■ has the box then: the ＋ that stood by the
 // mic was hidden then too). The + itself is the box's first button and never moves, so nothing comes under a finger on the right.
 const newProject = computed(() => app.mode === 'project' && !app.activeId && !app.instance)
 const plusList = computed(() => plusItems({ agentKey: agentKey.value, overlay: props.overlay, panelMode: app.panelMode, mode: app.mode, busy: props.stoppable || props.stopping,
-  folder: folderOffer({ overlay: props.overlay, instance: !!app.instance, newProject: newProject.value, kind: app.active?.kind, folderMode: app.active?.folder?.mode }) }))
+  retry: retryHere.value && retryPolicy.value?.enabled, folder: folderOffer({ overlay: props.overlay, instance: !!app.instance, newProject: newProject.value, kind: app.active?.kind, folderMode: app.active?.folder?.mode }) }))
 function onPlus(id) {
   // (파일 첨부: the file chooser opens from the same press)
   if (id === 'files') picker.value?.click()
@@ -263,13 +273,17 @@ const backNote = ref('')
 function intoBox(id) {
   const back = app.takeBackUnsent(id)
   if (!back?.text) return
+  if (back.modelRetry) {
+    retryJob.value = back.modelRetry.job
+    retryExternal.value = false
+  }
   text.value = text.value.trim() ? `${text.value.trimEnd()}\n${back.text}` : back.text
   nextTick(() => ta.value?.focus())
 }
 watch(() => `${lines.value.filter((u) => u.state === 'failed').map((u) => u.id).join(',')}|${app.composerKey(app.activeId)}`, () => {
   const key = app.composerKey(app.activeId)
   const u = lines.value.find((x) => x.state === 'failed' && x.key === key)
-  if (!u || text.value.trim()) return
+  if (!u || u.modelRetry || text.value.trim()) return
   backNote.value = `${u.error} · 입력창에 다시 넣어 두었어요`
   intoBox(u.id)
 }, { immediate: true })
@@ -282,6 +296,22 @@ async function submit() {
   const v = text.value.trim() || (app.panelMode ? suggestions[si.value].t : '')
   const fchip = folderChips.value[0]
   if (!v && !app.attachments.length && !app.fileRefs.some((r) => !r.error) && !fchip) return
+  if (retryJob.value) {
+    if (!retryHere.value || !retryPolicy.value?.enabled || !v || v.length > 4000 || fchip || app.attachments.length
+      || app.fileRefs.length || tm.chips.value.length || app.mentions.length || app.docSelChip || app.officeDoc) {
+      app.notice = { text: '단계별 답변은 첨부·멘션 없이 기본 채팅에서 글만 4,000자까지 보낼 수 있어요.' }
+      return
+    }
+    const modelRetry = { job: retryJob.value, external: retryExternal.value }
+    dictation?.cancel()
+    ime.sent(v)
+    text.value = ''
+    retryJob.value = ''
+    retryExternal.value = false
+    app.nextAgent = null
+    emit('send', v, { modelRetry })
+    return
+  }
   // sending ends dictation first: nothing heard afterwards comes back into the emptied box
   dictation?.cancel()
   // a folder chip (spec chat-artifacts 「폴더를 끌어다 멘션해서 맡긴다」), or someone chipped with a file of this project (「사람을 끌어다 놓아 폴더와
@@ -444,7 +474,25 @@ defineExpose({ focus: () => ta.value?.focus() })
       <input ref="picker" type="file" multiple hidden @change="picked" />
       <span v-if="app.panelMode && !text" :key="si" class="icons blur-in"><i v-for="(ic, k) in suggestions[si].icons" :key="k">{{ ic }}</i></span>
       <!-- 「+」: the box's first button — the 📎 it replaces stood right of the words, and its menus open over the box from here -->
-      <ComposerPlus v-if="plusList.length" :items="plusList" :agent-key="agentKey" @pick="onPlus" />
+      <ComposerPlus v-if="plusList.length" :items="plusList" :agent-key="agentKey" :retry-job="retryJob" @pick="onPlus">
+        <template #retry>
+          <div class="retry-options">
+            <select v-model="retryJob" aria-label="이번 답변 방식">
+              <option value="">기본 에이전트</option>
+              <optgroup label="단계별 답변 · 도구 없이">
+                <option value="answer">질문에 답하기</option>
+                <option value="draft">초안 작성</option>
+                <option value="plan">계획 수립</option>
+              </optgroup>
+            </select>
+            <template v-if="retryJob">
+              <span>이번 글만 사용 · 로컬부터 · 실제 작업은 실행하지 않아요.</span>
+              <label v-if="retryPolicy.external"><input type="checkbox" v-model="retryExternal" :disabled="!text.trim()">
+                검증 실패 시 이번 글을 외부 모델에 보내기 (비용 발생 가능)</label>
+            </template>
+          </div>
+        </template>
+      </ComposerPlus>
       <textarea ref="ta" :value="text" rows="1" :placeholder="ph" @input="ime.onInput" @compositionstart="ime.onStart" @compositionend="ime.onEnd" @keydown="onKey" @paste="onPaste" @focus="focused = true" @blur="focused = false" />
       <button v-if="sendable" class="send press" :class="{ last: sendLast }" aria-label="보내기" @click="submit"><Icon name="up" :size="20" /></button>
       <!-- 멈추기 (the answer being written here): in the box, as in other chat apps — so it stays in reach while the row over the box is
@@ -464,6 +512,10 @@ defineExpose({ focus: () => ta.value?.focus() })
 </template>
 
 <style scoped>
+.retry-options { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; padding:6px 10px; font-size:13px; line-height:1.5 }
+.retry-options select { color:inherit; background:var(--surface, transparent); border:1px solid #8390ac80; border-radius:8px; padding:5px 9px; font:inherit }
+.retry-options label { cursor:pointer }
+
 /* objects pointed at in an open document (OfficeEditorFrame "@ 가리키기"), and what is selected in it (the chip with the cursor bar).
    Light: deep violet on a pale violet (the light lilac it had was nearly invisible on a light composer); dark: as before. */
 .mentions { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 0; }

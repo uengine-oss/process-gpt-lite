@@ -110,7 +110,7 @@ export async function chat({ messages, tools, toolChoice, model, json, schema, t
   if (!singleAttempt) trace(messages)
   const res = await post({
     model: model || config.llm.model,
-    messages, temperature,
+    messages, ...(singleAttempt ? {} : { temperature }),
     ...(tools?.length ? { tools, tool_choice: toolChoice || 'auto', parallel_tool_calls: false } : {}),
     ...(schema?.schema ? { response_format: { type: 'json_schema', json_schema: { name: schema.name || 'answer', strict: true, schema: schema.schema } } }
       : json ? { response_format: { type: 'json_object' } } : {}),

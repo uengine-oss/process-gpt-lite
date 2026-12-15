@@ -51,6 +51,7 @@ import { every as repeatEvery } from './lib/every.js'
 import { listSchedules, deleteSchedule, ontoTimer, startScheduleTicker } from './lib/scheduler.js'
 import { generatePanel, revisePanel, savePanelData, proxyFetch } from './lib/panels.js'
 import { chat } from './lib/llm.js'
+import { retryForChat } from './lib/modelRetryRuns.js'
 import { modelRetryRoutes } from './routes/modelRetry.js'
 import { show as showSkillFile } from './lib/folders/git.js'
 import * as mail from './lib/mail.js'
@@ -107,7 +108,7 @@ import { ontologyLaneRoutes } from './routes/ontologyLanes.js'
 import { scenarioMailRoutes } from './routes/scenario-mail.js'
 import { scenarioPurchaseRoutes } from './routes/scenario-purchase.js'
 import { scenarioReleaseRoutes } from './routes/scenario-release.js'
-import { startPlanSync } from './lib/plans/apply.js'
+import { startPlanSync, limitsFor } from './lib/plans/apply.js'
 import { startMeter } from './lib/plans/meter.js'
 import { telegramRoutes } from './routes/telegram.js'
 import { mailReplyRoutes } from './routes/mailReply.js'
@@ -890,6 +891,20 @@ async function postMessage(req, res, t, clientId) {
     const place = await movedPlaceOf(req.user, String(req.body.conversation.id)).catch(() => null)
     if (place) return res.status(409).json({ error: L(`이 대화는 프로젝트 「${String(place.project.title || '').slice(0, 40)}」로 옮겼어요. 그 프로젝트에서 이어서 질문해 주세요.`, `This conversation moved to the project "${String(place.project.title || '').slice(0, 40)}". Ask there to go on.`), code: 'moved', place })
   }
+  if (Object.hasOwn(req.body, 'modelRetry')) {
+    const retry = retryForChat(modelRetryDeps, req.user, t, req.body, clientId)
+    if (!retry) return res.status(403).json({ error: '단계별 답변은 권한이 있는 기본 채팅에서 글만 보낼 수 있어요.' })
+    const { send, end } = openStream(res)
+    const disconnect = new AbortController()
+    res.once('close', () => disconnect.abort())
+    try {
+      const final = await runTurn({ user: req.user, threadId: t.id, text: req.body.text, clientId, retry, disconnect: disconnect.signal })
+      send('done', final)
+    } catch {
+      send('error', { message: '단계별 답변을 완료하지 못했어요.' })
+    } finally { end() }
+    return
+  }
   // the composer's picker named a CLI on the sender's own PC (lib/localAgents/chat.js): the message goes to their desktop — the server
   // agent is not called for it; a refusal (a project folder they may not edit, no desktop at all) is said in the chat under the message
   if (req.body?.agent && req.body.agent !== 'default') {
@@ -1197,9 +1212,13 @@ app.post('/api/cron/fire', async (req, res) => {
   fire(req.body.id)
 })
 
-app.use(modelRetryRoutes(auth, {
+const modelRetryDeps = {
   tenant: () => config.tenantId, policy: () => process.env.PRO_MODEL_RETRY_POLICY,
   q, call: chat,
+  async modelAllowed(tenant, userId, model) {
+    if (!llmKeys.enabled()) return true
+    return (await limitsFor(tenant, userId))?.models?.includes(model) === true
+  },
   save: (user, dir, name) => skills.saveDraftPrivate(user, dir, name, { cards: false }),
   async readPrivate(user, name) {
     const v = await skills.visibility(name)
@@ -1208,7 +1227,8 @@ app.use(modelRetryRoutes(auth, {
     if (!f || f.settings?.trash || String(f.id) !== String(v.folder_id) || String(f.created_by) !== user.id) return
     return showSkillFile(f.repo_path, 'main', 'SKILL.md').then(b => b.toString('utf8')).catch(() => null)
   },
-}))
+}
+app.use(modelRetryRoutes(auth, modelRetryDeps))
 
 // ---------- missions (scheduled skills) ----------
 const ownSchedule = async (req) => (await q('select * from pro_schedules where id=$1 and user_id=$2', [req.params.id, req.user.id]))[0]

@@ -20,6 +20,7 @@ test('실제 클라이언트 • 권한·예산·호환성 거부에서 같은 �
   const sent = []
   let status
   t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.ok(!Object.hasOwn(JSON.parse(init.body), 'temperature'))
     sent.push(init.headers['x-litellm-tags'])
     return new Response(status === 401 ? 'invalid api key' : status === 400 ? 'temperature unsupported' : 'quota', { status })
   })
@@ -40,5 +41,6 @@ test('기존 호출은 호환성 재시도를 유지한다', async t => {
   })
   assert.equal((await chat({ model: 'local', messages: [] })).content, 'ok')
   assert.equal(sent.length, 2)
+  assert.equal(sent[0].temperature, 0.4)
   assert.equal(sent[1].temperature, undefined)
 })

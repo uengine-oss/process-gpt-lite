@@ -108,3 +108,10 @@ test('CPL-U-06 「+」의 이름: 기본이면 「추가 메뉴」, 아니면 �
   assert.equal(plusName('off', 'Codex · 내 PC', 'PC 앱이 꺼져 있어요'), '추가 메뉴 · 에이전트 Codex · 내 PC — PC 앱이 꺼져 있어요')
   assert.equal(plusName('on', 'Codex · 내 PC', 'PC 앱이 꺼져 있어요'), '추가 메뉴 · 에이전트 Codex · 내 PC')
 })
+
+test('이번 답변 방식은 권한 있는 기본 채팅의 추가 메뉴에서만 연다', () => {
+  const at = { agentKey: MAIN, mode: 'chat', retry: true }
+  const available = opts => plusItems({ ...at, ...opts }).some(item => item.id === 'retry')
+  assert.equal(available({}), true)
+  for (const change of [{ retry: false }, { mode: 'project' }, { panelMode: true }, { overlay: true }, { agentKey: null }]) assert.equal(available(change), false)
+})

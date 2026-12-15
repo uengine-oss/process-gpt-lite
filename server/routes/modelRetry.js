@@ -1,16 +1,13 @@
 import { Router } from 'express'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { extract, markdown, policyFor, procedure, validJob } from '../lib/modelRetry.js'
+import { chatJob, markdown, policyFor, validJob } from '../lib/modelRetry.js'
+import { executeRetry, fingerprint, key, validId } from '../lib/modelRetryRuns.js'
 
-// A rolling upgrade must not save instructions different from the ones shown.
-const fingerprint = (job, method) => createHash('sha256').update(markdown(job, method, '')).digest('hex')
-const key = 'tenant_id=$1 and user_id=$2 and run_id=$3'
-const validId = id => typeof id === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)
-
-export function modelRetryRoutes(auth, { tenant, policy, q, call, save, readPrivate }) {
+export function modelRetryRoutes(auth, deps) {
+  const { tenant, policy, q, save } = deps
   const router = Router()
   const base = '/api/model-retry'
   const access = [auth, (req, res, next) => {
@@ -29,22 +26,14 @@ export function modelRetryRoutes(auth, { tenant, policy, q, call, save, readPriv
     if (!validId(id) || !validJob(job) || typeof text !== 'string' || !text.trim() || text.length > 4000) return res.sendStatus(400)
     const abort = new AbortController()
     res.once('close', () => abort.abort())
-    const owner = [tenant(), req.user.id]
-    const args = [...owner, id]
-    const claimed = await q(`insert into pro_model_retry(tenant_id,user_id,run_id,job,state)
-      values($1,$2,$3,$4,'running') on conflict do nothing returning run_id`, [...args, job])
-    if (!claimed.length) return res.sendStatus(409)
+    const result = await executeRetry(deps, { user: req.user, id, job, text, external, signal: abort.signal, policy: req.retryPolicy })
+    return result ? res.json(result) : res.sendStatus(409)
+  })
 
-    const [prior] = await q(`select skill,method from pro_model_retry where tenant_id=$1 and user_id=$2
-      and job=$3 and state='saved' order by created_at desc,run_id desc limit 1`, [...owner, job])
-    let learned
-    if (prior && await readPrivate(req.user, prior.skill) === markdown(job, prior.method, prior.skill)) learned = prior.method
-    const outcome = await extract({ job, text, external, signal: abort.signal, policy: req.retryPolicy, call, learned })
-    const { method, ...report } = outcome
-    const state = method ? 'pending' : report.reason ? 'stopped' : 'done'
-    await q(`update pro_model_retry set state=$4, method=$5, recipe_hash=$6 where ${key}`,
-      [...args, state, method ?? null, method ? fingerprint(job, method) : null])
-    res.json({ ...report, state, ...(method ? { steps: procedure(job, method) } : {}) })
+  router.get(base + '/:id', access, async (req, res) => {
+    if (!validId(req.params.id)) return res.sendStatus(400)
+    const [row] = await q(`select state from pro_model_retry where ${key}`, [tenant(), req.user.id, req.params.id.toLowerCase()])
+    return row ? res.json({ state: row.state }) : res.sendStatus(404)
   })
 
   router.post(base + '/:id/decision', access, async (req, res) => {
@@ -65,7 +54,7 @@ export function modelRetryRoutes(auth, { tenant, policy, q, call, save, readPriv
     const saving = await q(`update pro_model_retry set state='saving' where ${key} and state='pending'
       and recipe_hash=$4 returning run_id`, [...args, fingerprint(job, method)])
     if (!saving.length) return res.sendStatus(409)
-    const name = `extract-${job}-${randomUUID()}`
+    const name = `${chatJob(job) ? 'answer' : 'extract'}-${job}-${randomUUID()}`
     const dir = await mkdtemp(join(tmpdir(), 'retry-skill-'))
     try {
       await writeFile(join(dir, 'SKILL.md'), markdown(job, method, name), { mode: 0o600 })
