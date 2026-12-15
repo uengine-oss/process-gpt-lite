@@ -137,6 +137,27 @@ async function verify(){
   assert.equal((await TR.tripsOf({id:a},{now:new Date('2032-03-20')})).length,0)
   assert.deepEqual(await tick('2032-04-04T00:00Z'),[])
   console.log('PASS same-day catch-up, rename deduplication, cancellation before next tick')
+  const revised = await add({title:'부산 워크숍',kind:'trip',date:'2032-05-12'})
+  const refresh = () => syncMilestones(new Date('2032-04-05T00:00Z'))
+  await refresh()
+  const [personal] = await TR.tripsOf({id:a},{now:new Date('2032-04-05')})
+  const state = async () => (await q('select state from pro_agenda_trips where item_id=$1 and user_id=$2',[personal.id,a]))[0]?.state
+  await api('/agenda/'+personal.id+'/trip/done','POST',{})
+  await edit(revised,{title:'부산 현장 교육'})
+  await refresh()
+  assert.equal(await state(),'done')
+  await edit(revised,{date:'2032-05-13'})
+  await refresh()
+  assert.equal(await state(),'open')
+  await api('/agenda/'+personal.id+'/trip/skip','POST',{})
+  await edit(revised,{date:'2032-05-14'})
+  await refresh()
+  assert.equal(await state(),'not_needed')
+  await edit(revised,{kind:'event'})
+  await refresh()
+  assert.equal(await state(),undefined)
+  assert.equal((await q('select 1 from pro_agenda_reminders where item_id=$1 and sent_at is null and cancelled_at is null and slot like \'trip%\'',[personal.id])).length,0)
+  console.log('PASS trip rename, reschedule, personal opt-out and conversion to event')
 }
 try {
   if (process.argv.includes('--screen')) {
