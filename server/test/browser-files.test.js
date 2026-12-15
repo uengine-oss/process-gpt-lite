@@ -166,7 +166,7 @@ test('BQ-F-06 한 이름이 여러 파일에 맞으면 어느 것도 주지 않�
     // (a card's id too — 12-08, change open-doc-apply-in-office: what the agent gives to pick one of them again)
     { name: '보고서.pdf', from: 'made by the AI in this room', card: 'card:1', size: 2048, path: '/workspace/.bpmn/r1/a/보고서.pdf' },
     { name: '보고서.pdf', from: 'posted in the chat', card: 'card:2', size: 900, path: '/workspace/uploads/보고서.pdf' },
-    { name: '보고서.pdf', from: "in the room's folder", path: 'docs/보고서.pdf' }], cards: 2 }])
+    { name: '보고서.pdf', from: "in the room's linked knowledge", path: 'docs/보고서.pdf' }], cards: 2 }])
   assert.deepEqual(r.missing, [])
   // (a basename that fits two files is just as unsure)
   assert.equal((await BF.namedFiles(me, 't1', ['/tmp/보고서.pdf'], { list })).ambiguous.length, 1)
@@ -216,4 +216,17 @@ test('BQ-F-08 이름으로 찾기에는 30개 한도가 없다 — 오래된 카
   assert.deepEqual(r.missing, [])
   assert.equal(capped.find((c) => c.name === '고친 첨부.docx')?.from, 'mail', '「이 방에서 AI 가 만든 파일」이 아니다')
   assert.equal(BF.fromText('mail'), '메일 첨부 파일')
+})
+
+test('BQ-F-09 브라우저에서 받은 ZIP은 같은 방의 소유자에게만 다운로드로 표시한다', { skip: !up }, async () => {
+  const tid = await room(me)
+  await card(tid, 'agent', { name: '모의.zip', key: 'demo/key', taskId: 'demo', fromTask: { by: 'agent' } })
+  for (let i = 0; i < 6; i++) await card(tid, 'user', { name: i + '.pdf' })
+  const { candidates } = await import('../lib/browserFilePicker.js')
+  const read = (user, id) => BF.fileCandidates(user, id, { deps: noFolder })
+  const list = await candidates({ userId: me.id, threadId: tid }, read)
+  assert.equal(list.length, 7)
+  assert.equal(list[0].name, '모의.zip')
+  assert.equal(list[0].download, true)
+  assert.deepEqual(await candidates({ userId: other.id, threadId: tid }, read), [])
 })

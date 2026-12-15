@@ -1445,17 +1445,20 @@ app.post('/api/choices/:msgId', auth, async (req, res) => {
   const gone = L('이 물음은 더 이상 기다리지 않아요. 작업 카드에서 「다시 하기」를 누르면 이어서 해요.', 'This question is no longer waiting. Press "Do it again" on the task card to go on.')
   if (m.content?.state && m.content.state !== 'pending') return res.status(409).json({ error: gone, state: m.content.state })
   const taskId = m.content?.taskId ? String(m.content.taskId) : null
-  if (taskId && !browser.waitingFor(req.user.id, taskId)) {
+  const fileCard = m.content?.files ? m.id : null
+  if (taskId && !browser.waitingFor(req.user.id, taskId, fileCard)) {
     const [x] = await q(`update pro_messages set content = content || '{"state":"expired","cutOff":true}'::jsonb where id=$1 and content->>'state'='pending' returning *`, [m.id])
     if (x) emit(req.user.id, 'message', x)
     return res.status(409).json({ error: gone, state: 'expired' })
   }
   const value = String(req.body.value || '')
+  if (fileCard && !m.content.options?.includes(value)) return res.status(400).json({ error: gone })
   // (「다음부터 묻지 않기」 on an approval card the server offered it on — content.remember; on any other card it is not read: lib/browser.js)
   const remember = !!m.content?.remember && req.body?.remember === true
   const [u] = await q(`update pro_messages set content = content || $2::jsonb where id=$1 and content->>'state'='pending' returning *`, [m.id, JSON.stringify({ state: 'answered', value, ...(m.content?.remember ? { remembered: remember } : {}) })])
   if (!u) return res.status(409).json({ error: gone })
   emit(req.user.id, 'message', u)
+  if (fileCard && !browser.waitingFor(req.user.id, taskId, fileCard)) return res.status(409).json({ error: gone })
   browser.resume(req.user.id, browser.choseLine(value), taskId, m.content?.remember ? { remember } : null)
   res.json({ ok: true })
 })

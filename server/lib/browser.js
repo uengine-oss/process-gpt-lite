@@ -46,6 +46,7 @@ import * as BL from './localAgents/browserLink.js'
 import * as H from './localAgents/hub.js'
 import { BLOCK, HARD, turnOf, progressOf, budgetAfter } from './browserProgress.js'
 import * as BF from './browserFiles.js'
+import * as Picker from './browserFilePicker.js'
 import * as Batch from './browserUploadBatch.js'
 import * as P from './privateStore.js'
 // the person hears of a wait on them on their phone too, even with Lite closed (lib/askPerson.js — 2026-11-26)
@@ -1759,7 +1760,7 @@ export const keptFiles = (files) => (files || []).filter((f) => f?.name && (f.ur
 // not 「read only」: the person's profile on this server (never a fresh browser, never their PC) with the vault, the permitted sites and their
 // sign-in hosts only (another host is not opened, nobody is asked — leaveGate), and what cannot be undone waits on an approval card with a
 // deadline (effectGate · approve). A sign-in it cannot finish stops it, and the person is told once (consentStop)
-async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', where: whereArg = '', joined = () => {}, confinedBy = '', onAsked = null, uploadSites = null, sharedHosts = null, carry = null, saidOwn = null, claim = null, projectPlan = '', projectHabits = null, ownHabits = null, context = null, lookOnly = false, consent = null, scheduleWork = '', scheduleRef = null, readOnlyHow = '' }) {
+async function runBrowserTaskNow({ userId, threadId, sourceTurnId = null, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', where: whereArg = '', joined = () => {}, confinedBy = '', onAsked = null, uploadSites = null, sharedHosts = null, carry = null, saidOwn = null, claim = null, projectPlan = '', projectHabits = null, ownHabits = null, context = null, lookOnly = false, consent = null, scheduleWork = '', scheduleRef = null, readOnlyHow = '' }) {
   const s = sessionRec(userId)
   const t0 = Date.now()
   // (a task with no chat in Lite has no thread, and no card to go on from)
@@ -1930,7 +1931,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // 브라우저 쪽으로 업로드를 못시키네」): one the judge is sure of goes with the task from the start; several, or none sure, are left to
   // pick_file, which asks on a card when it has to
   if (!files.length && own && !unattended && threadId && !earlier) {
-    const list = await BF.fileCandidates({ id: userId }, threadId).catch(() => [])
+    const list = await Picker.candidates({ userId, threadId, sourceTurnId }).catch(() => [])
     const r = list.length ? await BF.readFile(list, goal) : null
     if (r) console.log(`[browser] files for '${firstLine(goal)}': ${r.pick ? `'${r.pick.name}' (${r.pick.from})` : `none sure of ${list.length}`} via ${r.via || '-'} ${r.ms} ms`)
     if (r?.pick) files = [{ ...BF.asTaskFile(r.pick), origin: 'picked' }]
@@ -1977,7 +1978,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     abort: new AbortController(), retry: null, signal: null,
     // the person's words: the message that asked for it (its card can give them to the task ahead as its answer), what they said to it
     // in the chat while it ran (told: read on its next look); the budget of actions and the actions' trail (lib/browserProgress.js)
-    asked: String(queue?.asked || ''), told: resume && String(instruction || '').trim() ? [String(instruction).trim()] : [], afterTitle,
+    sourceTurnId, asked: String(queue?.asked || ''), told: resume && String(instruction || '').trim() ? [String(instruction).trim()] : [], afterTitle,
     ...(Array.isArray(said) ? { said: said.map((x) => String(x || '').slice(0, 2000)) } : {}),
     // (what the person asked for and agreed to, for the effect gate's intent question — intentOf: their own words apart from their rule's,
     // their project's plan alone (projectPlan — kept here only, never on the card, never read by any check of the goal or a purchase; the
@@ -4462,6 +4463,8 @@ async function doAct(s, task, name, a) {
         if (held) return held
       }
       if (ok.scope && !await bounded(Batch.accessible(task, f), 15000, { signal, label: 'files' })) return 'not uploaded: this file is no longer available in this conversation'
+      const activeOutput = f.origin === 'picked' && f.cid?.startsWith('turn:')
+      if (activeOutput && !Picker.currentOutput(task, f)) return 'not uploaded: this output expired; look up its file card again'
       const { file, done } = await bounded(localCopy(f, task.userId), 60000, { signal, label: 'file copy' })
       try {
         await point(s, task, a.i, 'click')
@@ -4471,6 +4474,7 @@ async function doAct(s, task, name, a) {
               (Batch.picker(ok.scope.dest, target) && !Batch.picker(ok.scope.dest, now)) ||
               !Batch.stillAllowed(ok.scope, s, task, f)) return 'not uploaded: destination or upload control changed; look at the page again'
         }
+        if (activeOutput && !Picker.currentOutput(task, f)) return 'not uploaded: this output expired; look up its file card again'
         await bounded(d.attach(a.i, file, f.name, ok.scope?.dest.url), 30000, { signal, label: 'upload' })
         return `attached ${f.name}`
       } finally { await done() }
@@ -4753,30 +4757,22 @@ function signedIn(ln) {
 async function pickFile(s, task, want = '') {
   if (task.unattended || !task.threadId) return 'error: nobody is here to pick a file of the conversation for this task'
   const signal = task.signal
-  // (a file the task holds already is told apart by where it is, not by its name: two files may share a name)
-  const have = new Set((task.files || []).map((f) => f.cid).filter(Boolean))
-  const list = ((await bounded(BF.fileCandidates({ id: task.userId }, task.threadId), 15000, { signal, label: 'files' }).catch((e) => { if (isStop(e)) throw e; return [] })) || []).filter((c) => !have.has(c.id))
-  const where = 'the files posted in this chat, what the AI made in this room, the room\'s linked folder and files teammates shared'
-  if (!list.length) return `none: no file of this conversation fits (looked in ${where}${task.files?.length ? `; this task already has ${task.files.map((f) => f.name).join(', ')}` : ''}). Tell the person with need_user which file the work needs and that you looked there; do not ask them to attach a file to this task`
-  const r = await bounded(BF.readFile(list, task.goal, { want }), 15000, { signal, label: 'judge' }).catch((e) => { if (isStop(e)) throw e; return { pick: null, maybe: [] } })
-  console.log(`[browser] task ${task.id}: pick_file ${r.pick ? `'${r.pick.name}'` : `${r.maybe.length} maybe`} ${JSON.stringify(r.probabilities || {})} via ${r.via || '-'}`)
-  let chosen = r.pick
-  let confirmed = false
-  if (!chosen) {
-    // (a step that was stopped meanwhile — 작업 취소, 다시 시도 — posts no card)
-    if (signal?.aborted || task.cancelled) return 'stopped: look at the page again'
-    const offer = (r.maybe.length ? r.maybe : list).slice(0, 6)
-    const host = hostOf(s.driver?.url?.() || '')
-    // the card names where the file goes: picking one is also saying it may go there
-    const answer = await waitForUser(s, task, { need: 'choice', site: host,
-      reason: L(`${host}에 올릴 파일을 골라 주세요. 이 대화의 파일(채팅 · 이 방의 산출물 · 연결된 지식 · 받은 공유)에서 찾았어요.`, `Pick the file to upload to ${host}. These are the files of this conversation (the chat, this room's outputs, the linked knowledge, shares).`),
-      message: ['choice', { site: host, files: true, question: L(`${host}에 올릴 파일 고르기${want ? ` · ${String(want).slice(0, 80)}` : ''}`, `Pick a file to upload to ${host}${want ? ` · ${String(want).slice(0, 80)}` : ''}`), options: offer.map((c) => c.name) }] })
-    chosen = offer.find((c) => String(answer).includes(`chose: ${c.name}.`)) || null
-    if (!chosen) return `none: the person did not pick a file (${String(answer).slice(0, 200)})`
-    confirmed = !!host
-    // A selection on a folder page must not create a host-wide grant.
-    if (confirmed && !(Batch.destination(task, s.driver.url()) && Batch.eligible({ ...BF.asTaskFile(chosen), origin: 'picked' }))) task.uploadOk.add(uploadKey(chosen.id, host))
-  }
+  const host = hostOf(s.driver?.url?.() || '')
+  const { chosen, confirmed, error } = await Picker.selectFile(task, want, {
+    load: () => bounded(Picker.candidates(task), 15000, { signal, label: 'files' }).catch(e => { if (isStop(e)) throw e; return [] }),
+    judge: (list, goal, want) => bounded(BF.readFile(list, goal, { want }), 15000, { signal, label: 'judge' }).catch(e => { if (isStop(e)) throw e; return { pick: null, maybe: [] } }),
+    ask: async (options, request) => {
+      const question = L(`${host}에 올릴 파일 고르기`, `Pick a file to upload to ${host}`)
+      const answer = await waitForUser(s, task, { need: 'choice', site: host,
+        reason: L(`${host}에 올릴 원본 파일을 골라 주세요. 찾는 파일이 없으면 채팅에서 요청을 고쳐 주세요.`, `Choose the source file to upload to ${host}. If it is missing, correct the request in the chat.`),
+        message: ['choice', { site: host, files: true, question: question + (request ? ' · ' + String(request).slice(0, 80) : ''), options }] })
+      return pickedOf(options, answer)
+    },
+  })
+  if (error) return error
+  if (!chosen || signal?.aborted || task.cancelled || task.over || host !== hostOf(s.driver?.url?.() || '')) return 'stopped: look at the page again'
+  // A selection on a folder page must not create a host-wide grant.
+  if (confirmed && host && !Batch.destination(task, s.driver.url())) task.uploadOk.add(uploadKey(chosen.id, host))
   task.files = [...(task.files || []), { ...BF.asTaskFile(chosen), origin: 'picked' }]
   return `picked "${chosen.name}" (${chosen.kind || 'file'}${chosen.size ? `, ${Math.max(1, Math.round(chosen.size / 1024))} KB` : ''}, ${BF.fromText(chosen.from)}) — one of this task's files now: give it with attach_file name "${chosen.name}"`
 }
@@ -4908,7 +4904,7 @@ export async function localCopy(f, userId = null) {
     // (a file of this conversation in the agent's workspace on other machines — its pods: the room's copy deepagents keeps in storage, as
     // opening its card reads it (lib/fileCards.js), else the copy the agent's own stream named for it this turn)
     const kept = inWorkspace && !root ? await import('./roomStore.js').then((R) => R.fetchRoomFile(f.path)).catch(() => null) : null
-    const got = kept?.buf || (f.origin === 'agent' && f.stream ? await streamCopy(f.stream) : null)
+    const got = kept?.buf || ((f.origin === 'agent' || (f.origin === 'picked' && f.cid?.startsWith('turn:'))) && f.stream ? await streamCopy(f.stream) : null)
     // (a file the agent's turn wrote on its own machines is stored only when that turn ends — lib/roomStore.js — so it cannot be had yet)
     if (!got) throw new Error(String(f.cid || '').startsWith('turn:') && inWorkspace && !root
       ? "the file is still only in the agent's workspace on another machine: it is stored when the agent's turn ends, so it cannot be given to the page yet"
@@ -5017,7 +5013,7 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   // 않기」 (on by default — an answer in words takes the card as it stands)
   task.asking = { seq: ++task.asks, need, reason: reason || '', question: String(message?.[1]?.question || ask || '').trim(), options: message?.[0] === 'choice' ? (message[1].options || []) : [],
     kind: message?.[0] || null, vault: vaultish, approval, locked: vaultish || approval || ['login', 'captcha', 'approve'].includes(need), card: null,
-    files: !!message?.[1]?.files, quick: message?.[1]?.quick === true, refusal: message?.[1]?.refusal || null,
+    files: !!message?.[1]?.files, fileRevision: task.heard?.length || 0, quick: message?.[1]?.quick === true, refusal: message?.[1]?.refusal || null,
     typable: approval && !vaultish && !!message?.[1]?.typable, remember: !!message?.[1]?.remember }
   // the card asks the person: not a stall the watchdog should report (nor what comes after it one more of a wait before it)
   task.waitRun = null
@@ -5084,7 +5080,10 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   if (timer) clearInterval(timer)
   // a card the user never answered (cancel, takeover) should not stay actionable
   // (a task let go because its card is no longer this server's — lose: its question closes as a cut-off one, 「다시 하기」 on the task card)
-  if (posted) await q(`update pro_messages set content = content || $2::jsonb where id=$1 and content->>'state'='pending'`, [posted.id, task.notOurs ? '{"state":"expired","cutOff":true}' : answer === EXPIRED ? '{"state":"expired","deadline":true}' : '{"state":"expired"}'])
+  if (posted) {
+    const [closed] = await q(`update pro_messages set content = content || $2::jsonb where id=$1 and content->>'state'='pending' returning *`, [posted.id, task.notOurs ? '{"state":"expired","cutOff":true}' : answer === EXPIRED ? '{"state":"expired","deadline":true}' : '{"state":"expired"}'])
+    if (closed && message?.[1]?.files) emit(task.userId, 'message', closed)
+  }
   // cancelled while it waited: the task's end writes its card (「취소함」) — this wait must not put 「진행 중」 back after it (the replay harness,
   // 2026-11-25: four runs left the card running)
   if (task.cancelled || task.over) return answer
@@ -5424,7 +5423,10 @@ export async function interruptHeld({ query = q, interrupt = interruptRows, me =
   return interrupt(rows, { query, by: 'stop', extra, questions, mine: me, ...(flush ? { flush } : {}) })
 }
 // Whether a task of this person's here waits for the person (its card's answer has somewhere to go): POST /api/choices
-export const waitingFor = (userId, taskId) => !!taskById(sessions.get(userId), String(taskId || ''))?.waiting
+export function waitingFor(userId, taskId, fileCard = null) {
+  const task = taskById(sessions.get(userId), String(taskId || ''))
+  return !!task?.waiting && (!fileCard || Picker.currentCard(task, fileCard))
+}
 
 // Words for a running task from the agent that asked for it (browser_task_say — mcp/connectors/browser.js). Unlike steer, they are not
 // the person's: they never count as what the person asked (the purchase gate — personWords), and they never end a wait on the person
@@ -5487,7 +5489,10 @@ export async function answerWaiting(userId, taskId, { text = '', option = null, 
   const also = label != null && typed && typed !== label ? typed : ''
   if (label == null) hear(t, value)
   else if (also) hear(t, also)
-  if (a.card) await settleTyped(userId, a.card, value)
+  if (a.card) {
+    await settleTyped(userId, a.card, value)
+    if (a.files && t.asking !== a) return false
+  }
   else {
     // a wait on the screen (a page that would not change): the model hears it on its next look
     t.told.push(value)
@@ -5506,14 +5511,17 @@ export async function steer(userId, taskId, text) {
   const t = taskId ? taskById(s, taskId) : tasksOf(s).at(-1)
   const said = String(text || '').trim()
   if (!t || t.cancelled || t.over || !said) return false
+  const waitingFile = t.asking?.files ? t.asking : null
   t.told.push(said)
   // (their words while it runs stand over the picks they made before: hear)
   hear(t, said)
   await updateMessage(userId, t.id, { steered: { text: said.slice(0, 300), at: new Date().toISOString() } })
   console.log(`[browser] task ${t.id}: steered from the chat${t.waiting ? ' (it was waiting)' : ''}`)
   // (a locked wait — an approval, a sign-in — is not ended by words: the task reads them once the card or the screen is done)
+  if (waitingFile && waitingFile !== t.asking) return true
   if (t.waiting && !t.asking?.vault && !t.asking?.locked) {
     if (t.asking?.card) await settleTyped(userId, t.asking.card, said)
+    if (waitingFile && waitingFile !== t.asking) return true
     t.told.pop()
     t.waiting(`The person said in the chat: "${said}". Follow that and go on.`)
   } else if (!t.waiting && t.retry && !t.retry.signal.aborted) {
