@@ -22,3 +22,7 @@
 - 데모 장면 사진: `openspec/changes/arch-offer-dedupe-db/e2e/results/offer-once-demo-ko-frame-01~06.webp`(두 창의 파일 · 두 창의 메뉴 · 두 창의 같은 카드 · 카드 번호 · DB 1장과 kept 기록 · 다시 눌러도 같은 카드). 화면 · 문구를 바꾸지 않은 change이므로, 별도 화면 시험 없이 데모 장면 사진만 남겼다(카드 화면은 F-FMS-09 · F-CP 그대로).
 - 제작 파일 삭제 · 2026-12-13 06:37 · 18곳 · 104 MB (pgpt-pro/demo/product/offer-once-demo-ko · offer-once-explain-ko, demo/explain 의 narration · preview · scripts · diagrams · extra · out 의 offer-once-ko, scratch /tmp/od-narr · /tmp/od-mmd — 녹화용 /tmp/od-rec 은 녹화 스크립트가 지움)
 - 검증 · 2026-12-13 06:46 · 단계 A+B · 통과 (verify.md)
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-13 06:48
