@@ -188,7 +188,8 @@ export class RemoteDriver {
     }
     if (ev.kind === 'moved') { this.at(ev.at || {}); this.on.moved?.(this, hostOf(ev.at?.url || '')); return }
     if (ev.kind === 'navigated') { this.at(ev.at || {}); return }
-    if (ev.kind === 'shown' || ev.kind === 'hidden') { this.on.shown?.(this, ev.kind === 'shown'); return }
+    // (shown: its window is on the PC's screen now — a wait asked while it is offers 「계속하기」 at once: lib/browser.js waitForUser)
+    if (ev.kind === 'shown' || ev.kind === 'hidden') { this.shown = ev.kind === 'shown'; this.on.shown?.(this, this.shown); return }
   }
   linkLost() {
     if (this.lost) return

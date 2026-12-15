@@ -4,8 +4,8 @@
 //   - frontPlan(): one model call started the moment the message is saved — what was understood and 2–4 steps, as JSON. It runs
 //     beside the existing path (the router still decides the handler); its tier is only logged in P0.
 //   - turn.* events on the user's bus (/api/events · long poll): the plan, the stage, the agent's to-dos, every trail entry, the
-//     interim texts, the end. They are turn state, not chat messages (an agent message clears the streaming draft). The plan and
-//     the notes are saved onto the answer at the end (saved()).
+//     interim texts, a to-do active for long (turn.notice), the end. They are turn state, not chat messages (an agent message clears
+//     the streaming draft). The plan and the notes are saved onto the answer at the end (saved()).
 //   - GET /api/threads/:id/turn: the same state from memory, for a page opened (or reloaded) mid-turn.
 import express from 'express'
 import { config } from '../config.js'
@@ -224,8 +224,22 @@ const STAGE = {
   stopped: () => L('멈췄어요', 'Stopped'),
   asked: () => L('물어볼 게 있어 멈췄어요', 'Stopped to ask you'),
   failed: () => L('처리하지 못했어요', "Couldn't finish"),
+  // (멈추기 pressed: the turn is being stopped — lib/agent.js stopTurns)
+  stopping: () => L('멈추는 중', 'Stopping'),
 }
+// the stages a turn ends in (end)
+const FINAL = ['done', 'stopped', 'asked', 'failed']
 export const nextStepText = () => L('다음 단계를 쓰는 중', 'Writing the next step')
+
+// The same to-do in progress for a long time (2026-12-14 recording: 47 minutes on 「링크 내용 확인」, news every few seconds, nobody told): the turn
+// gets a notice (turn.notice {longStep}) once that to-do has been active this long — counted from when it became active, never from the last
+// news. A notice only: the run goes on. PRO_TURN_STEP_NOTICE_MS; empty, not a number or under a second is the default, ten minutes (the same
+// bar as a browser task's stall card — lib/browserSteps.js stallMsOf)
+export const STEP_NOTICE_DEFAULT_MS = 10 * 60_000
+export function stepNoticeMsOf(env = process.env) {
+  const n = Number(env?.PRO_TURN_STEP_NOTICE_MS)
+  return Number.isFinite(n) && n >= 1000 ? Math.round(n) : STEP_NOTICE_DEFAULT_MS
+}
 
 // The message is saved: the turn's view opens (turn.start) and the front call starts beside the existing path.
 // files: what the message carries (names only reach the model); open: the document open beside the chat (openOf)
@@ -286,6 +300,7 @@ function sendPlan(v) {
   if (!v.plan || held(v)) return
   send(v, 'turn.plan', { understood: v.plan.understood, steps: v.plan.steps, handler: v.handler, tier: v.plan.tier, certainty: v.plan.certainty,
     alternatives: [], source: v.plan.source })
+  watchStep(v)
 }
 // the plan and the router can read a message differently (the plan says summarise, the router starts a browser task):
 // the handler line always comes from the router, and both readings are logged — their shape only, never what the person
@@ -316,6 +331,7 @@ export function resume(turn, plan) {
     v.plan = null
     v.planState = 'off'
     send(v, 'turn.plan', { none: true, handler: v.handler })
+    watchStep(v)
     return
   }
   const shown = (Array.isArray(p.steps) ? p.steps : []).slice(0, 20)
@@ -327,7 +343,7 @@ export function resume(turn, plan) {
   sendPlan(v)
   // (the asked turn's steps were the agent's to-dos: they stand as the agent left them — the done ones stay done)
   if (p.fromTodos && shown.length) {
-    v.todos = shown.map((s, i) => ({ id: `t${i + 1}`, text: s.text, state: s.state === 'done' ? 'done' : s.state === 'active' ? 'active' : 'pending' }))
+    setTodos(v, shown.map((s, i) => ({ id: `t${i + 1}`, text: s.text, state: s.state === 'done' ? 'done' : s.state === 'active' ? 'active' : 'pending' })))
     send(v, 'turn.todos', { todos: v.todos })
   }
 }
@@ -345,6 +361,7 @@ export function answeredHere(turn, h) {
   v.planState = 'off'
   if (h) v.handler = { kind: h.kind, label: h.label || '' }
   send(v, 'turn.plan', { none: true, handler: v.handler })
+  watchStep(v)
 }
 
 // Part of the agent's work done by another handler it called (the built-in browser — lib/agentBrowser.js): the handler line says so —
@@ -360,12 +377,16 @@ export function alongside(turn, label) {
 
 export function stage(turn, name, { text, detail } = {}) {
   const v = viewOf(turn)
-  if (!v || (v.ended && !['done', 'stopped', 'asked', 'failed'].includes(name))) return
+  if (!v || (v.ended && !FINAL.includes(name))) return
+  // (멈추기 pressed: 「멈추는 중」 stays until the turn ends — the agent's stream, still going for a moment, does not put 「다음 단계를 쓰는 중」 back)
+  if (v.stopping && !FINAL.includes(name)) return
+  if (name === 'stopping') { v.stopping = true; clearTimeout(v.stepTimer) }
   const t = text || STAGE[name]?.() || ''
   if (v.stage?.stage === name && v.stage.text === t && (v.stage.detail || null) === (detail || null)) return
   if (v.stage?.stage !== name) v.stages.push({ stage: name, ms: Date.now() - v.startedAt })
   v.stage = { stage: name, text: t, ...(detail ? { detail } : {}) }
   send(v, 'turn.stage', v.stage)
+  if (!v.ended) watchStep(v)
 }
 
 // deepagents plan_todos (the write_todos list, the whole list every time) → [{id, text, state}]
@@ -383,9 +404,47 @@ export function todos(turn, list) {
   if (!v || v.ended) return
   const next = todosOf(list)
   if (!next.length) return
-  v.todos = next
-  send(v, 'turn.todos', { todos: next })
+  setTodos(v, next)
+  send(v, 'turn.todos', { todos: v.todos })
   if (v.stage?.stage === 'preparing') stage(turn, 'working')
+}
+// The to-dos as they stand now: an active one keeps when it became active (since, ms) while the agent rewrites the whole list — the same
+// to-do is the one with the same words that was active before (deepagents sends the list again on every write_todos) — and the long-step
+// notice follows the first active one (watchStep)
+function setTodos(v, next, now = Date.now()) {
+  const was = new Map(v.todos.filter((t) => t.state === 'active' && t.since).map((t) => [t.text, t.since]))
+  v.todos = next.map((t) => (t.state === 'active' ? { ...t, since: was.get(t.text) || now } : t))
+  watchStep(v)
+}
+// The step the screen shows under way (src/turnView.js stepsOf): the first active to-do; with no to-dos from the agent (it may never write
+// any), the plan's first step once the turn is handed on or working — counted from then (planOnAt)
+const STARTED = ['queued', 'preparing', 'working', 'writing']
+function stepOn(v) {
+  if (v.todos.length) return v.todos.find((t) => t.state === 'active') || null
+  const first = v.plan?.steps?.[0]
+  if (!first?.text || held(v) || !(v.handler || STARTED.includes(v.stage?.stage))) return null
+  v.planOnAt ||= Date.now()
+  return { id: first.id || 'p1', text: first.text, since: v.planOnAt }
+}
+// The step under way (stepOn): a notice once it has been active stepNoticeMsOf() — then {longStep: {todo, id, since, after}} — and the notice taken
+// back ({longStep: null}) when another to-do becomes the active one, or none is. The turn's end (end) or its stop (stage stopping) ends the wait.
+function watchStep(v) {
+  const on = stepOn(v)
+  const key = on ? `${on.text}\n${on.since}` : ''
+  if (key === v.stepKey) return
+  v.stepKey = key
+  clearTimeout(v.stepTimer)
+  if (v.longStep) { v.longStep = null; send(v, 'turn.notice', { longStep: null }) }
+  if (!on || v.stopping) return
+  const after = stepNoticeMsOf()
+  v.stepTimer = setTimeout(() => {
+    if (v.ended || v.stopping || views.get(v.turnId) !== v || v.stepKey !== key) return
+    v.longStep = { todo: on.text, id: on.id, since: on.since, after }
+    send(v, 'turn.notice', { longStep: v.longStep })
+    // (its shape only — never the to-do's words)
+    console.log(`[turn-plan] long step: one to-do active over ${Math.round(after / 1000)} s (${on.id}) thread=${String(v.threadId).slice(0, 8)}`)
+  }, Math.max(0, on.since + after - Date.now()))
+  v.stepTimer.unref?.()
 }
 
 // a trail entry as it is added (lib/workTrail.js — the same redaction): {tool, phase, hosts?, query?, file?}
@@ -438,6 +497,7 @@ export function end(turn, state = 'done') {
   if (!v || v.ended) return
   stage(turn, state)
   v.ended = state
+  clearTimeout(v.stepTimer)
   v.abort.abort()
   send(v, 'turn.end', { state, ms: Date.now() - v.startedAt })
   views.delete(turn.id)
@@ -453,7 +513,8 @@ export function end(turn, state = 'done') {
 export function stepsOf(shown, { state = 'done', todos = false, outcomes = null, guard = null, checking = false } = {}) {
   const at = guard ? (guard.step ? guard.step - 1 : Math.max(0, shown.findIndex((s) => s.state !== 'done'))) : -1
   return shown.map((s, i) => {
-    const { why: _w, ...base } = s
+    // (when a to-do became active is the live card's — not kept on the answer)
+    const { why: _w, since: _s, ...base } = s
     if (guard) {
       if (i === at) return { ...base, state: guard.kind === 'changed' ? 'changed' : 'missed', why: String(guard.what || '').slice(0, 200) }
       if (i < at) return { ...base, state: todos ? (s.state === 'done' ? 'done' : 'pending') : 'done' }
@@ -524,7 +585,7 @@ export function snapshot(userId, threadId) {
   return [...views.values()].filter((v) => v.userId === userId && v.threadId === threadId && !v.ended).map((v) => ({
     ...base(v), msgId: v.msgId, startedAt: v.startedAt, lastAt: v.lastAt, planState: held(v) ? 'reading' : v.planState,
     plan: v.plan && !held(v) ? { understood: v.plan.understood, steps: v.plan.steps, tier: v.plan.tier, certainty: v.plan.certainty, source: v.plan.source, alternatives: [] } : null,
-    handler: v.handler, stage: v.stage, todos: v.todos, steps: v.steps.slice(-KEEP_STEPS), notes: v.notes, open: v.open,
+    handler: v.handler, stage: v.stage, todos: v.todos, steps: v.steps.slice(-KEEP_STEPS), notes: v.notes, open: v.open, longStep: v.longStep || null,
   }))
 }
 

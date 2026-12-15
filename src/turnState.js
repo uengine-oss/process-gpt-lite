@@ -38,6 +38,8 @@ export function applyTurnEvent(all, type, d, ended, now = Date.now()) {
     if (d.open) next.open = { seq: d.seq, text: d.text }
     else { next.open = null; next.notes = [...next.notes, { seq: d.seq, text: d.text }].slice(-10) }
   } else if (type === 'turn.call') next.call = d.state === 'end' ? null : d
+  // (one to-do active for long — {todo, id, since, after}; null once another is active: server lib/turnPlan.js watchStep)
+  else if (type === 'turn.notice' && 'longStep' in d) next.longStep = d.longStep || null
   return { ...all, [d.turnId]: next }
 }
 

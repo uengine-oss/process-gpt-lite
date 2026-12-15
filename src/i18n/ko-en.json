@@ -251,6 +251,7 @@
   "답 멈추기": "Stop reply",
   "멈추기": "Stop",
   "멈추는 중": "Stopping",
+  "에이전트는 계속 일하고 있어요. 그만하려면 멈춰 주세요.": "The agent is still working. Stop it if you want it to end.",
   "조치 필요": "Action needed",
   "확인 필요": "Needs confirmation",
   "취소": "Cancel",
@@ -845,6 +846,7 @@
   "풀고 나면 남은 변형을 이어서 합쳐요": "Once resolved, I'll keep merging the remaining variations",
   "그만두기": "Stop",
   "계속": "Continue",
+  "계속하기": "Continue",
   "main 편집·반영": "Edit and merge main",
   "구성원·지식 관리": "Manage members and knowledge",
   "변형 만들기·에이전트 실행": "Create variations and run agents",
@@ -2582,6 +2584,24 @@
   "· 없어도 돼요": "· optional",
   "· 새 지식": "· new knowledge",
   "· 이 지식에서 작업": "· work here",
+  "· 이 스킬로 작업": "· work with this skill",
+  "참조는 읽기만 · 결과물은 이 프로젝트에": "references read only · outputs stay in this project",
+  "업무 키트는 하나만 — 이 프로젝트의 바탕으로 깔려요. 결과물은 이 프로젝트에 남아요.": "One work kit only — it is laid down as this project's base. Outputs stay in this project.",
+  "업무 키트는 하나만 골라 프로젝트의 바탕으로, 지식 · 스킬은 여러 개 골라 참조로 읽어요. 결과물은 이 프로젝트에 남아요.": "Pick one work kit as the project's base, and any knowledge and skills to read as references. Outputs stay in this project.",
+  "고를 수 있는 지식이 없어요.": "Nothing to pick yet.",
+  "더 고르기": "Pick more",
+  "· 바탕": "· base",
+  "· 참조": "· reference",
+  "바탕": "base",
+  "참조는 읽기만 · ": "references read only · ",
+  "결과물은 이 프로젝트에": "outputs stay in this project",
+  "업무 키트 1 · ": "Work kit 1 · ",
+  "볼 수 없는 참조예요": "A reference you can't read",
+  "읽기만 · 결과물은 이 프로젝트에": "read only · outputs stay in this project",
+  "스킬 · 업무 키트는 일하는 방법으로 읽기만 해요. 결과물은 이 프로젝트에 남고, 고쳐 달라고 할 때만 변형으로 반영 요청이 돼요.": "Skills and work kits are only read, as the way of working. Outputs stay in this project; only when you ask to change one does it become a variation and a merge request.",
+  "지식은 그 변형에서 작업하고 「반영」해야 원본에 들어가요. 스킬 · 업무 키트는 읽기만 하고 결과물은 이 프로젝트에 남아요.": "Knowledge is worked on in its variation and goes into the original only with Merge. Skills and work kits are only read, and outputs stay in this project.",
+  "작업할 수 있는 스킬이 없어요.": "No skill you can work in yet.",
+  "작업할 수 있는 업무 키트가 없어요.": "No work kit you can start from yet.",
   "· 변형 작업 중": "· variation in progress",
   "· 참고": "· for reference",
   "지식 빼기": "Remove knowledge",
@@ -5191,6 +5211,7 @@
   "입력창에 이 글을 넣어요 · 보내면 AI가 이 글을 두고 일해요": "Puts this message in the message box · send it and the AI works on it"
  },
  "patterns": [
+    ["업무 키트 1 · 참조 {0}", "Work kit 1 · references {0}"],
   [
    "{0} / {1} · 목록 · 방 · 지식의 작업본 이름이 함께 바뀌어요",
    "{0} / {1} · the list, the room and the knowledge's working copy take the new name"
@@ -6386,6 +6407,10 @@
   [
    "마지막 소식 {0}초 전",
    "last update {0} s ago"
+  ],
+  [
+   "「{0}」 단계가 {1} 넘게 이어지고 있어요",
+   "“{0}” has been going on for over {1}"
   ],
   [
    "마지막으로 연 때 {0}",
