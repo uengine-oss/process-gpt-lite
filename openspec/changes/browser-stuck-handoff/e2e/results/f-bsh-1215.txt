@@ -1,0 +1,7 @@
+  ✓  1 [feature] › tests/feature/browser-stuck-handoff.spec.js:37:3 › 멈춘 브라우저 작업 · 사람에게 넘기고 다시 받기 › F-BSH-01 휴대폰: PC 의 「같은 화면에서 멈춤」 — 「이 PC에서 보기」로 창을 보인 뒤에는 「계속하기」가 첫 단추, 누르면 그 작업으로 (3.3s)
+  ✓  2 [feature] › tests/feature/browser-stuck-handoff.spec.js:75:3 › 멈춘 브라우저 작업 · 사람에게 넘기고 다시 받기 › F-BSH-02 휴대폰: PC 의 로그인 화면 · 저장된 로그인 없음 — 「직접 로그인 · 로그인 정보 저장 · 이 PC에서 보기 · 멈추기」, 넘치지 않음 (1.8s)
+[F-BSH-03] notice 4792 ms after the run began (bar 4000 ms, to-dos at 600 ms, news every 400 ms)
+  ✓  3 [feature] › tests/feature/turn-stop-long-step.spec.js:182:1 › F-BSH-03 390px · 같은 할 일이 기준 넘게 이어지면 — 소식이 계속 와도 알약에 호박색 점, 진행 상황에 알림과 「멈추기」, 다음 할 일이면 사라짐 (36.0s)
+[F-BSH-04] stop request answered 85 ms · stream to deepagents cut 1557 ms · 「멈췄어요」 1973 ms after 멈추기 (deepagents /chat/stop answers after 20000 ms) · pill · ■ over time [[84,"멈추는 중","멈추는 중"],[1601,null,null]]
+  ✓  4 [feature] › tests/feature/turn-stop-long-step.spec.js:231:1 › F-BSH-04 1280px · deepagents 가 멈추기에 늦게 답해도 — 요청은 곧바로, 「멈추는 중」은 끝날 때까지, 몇 초 안에 「멈췄어요」 (25.9s)
+  4 passed (1.2m)

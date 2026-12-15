@@ -583,7 +583,11 @@ function hooksFor(userId, s) {
     wantsDownload: (d) => !!laneByDriver(s, d)?.task,
     download: (d, file) => keepDownload(userId, laneByDriver(s, d), file).catch((e) => console.warn('[browser] download', e.message)),
     capture: (d, payload) => onCapture(userId, s, laneByDriver(s, d), payload),
-    moved: (d, host) => { const t = laneByDriver(s, d)?.task; if (t) say(t, L(`${host || '새 탭'}에서 이어서 하는 중`, `Going on in ${host || 'the new tab'}`)) },
+    // (only while it works: a task waiting for the person, or over, is not going on anywhere — its PC window shown and hidden, a tab the
+    // person opened there, the tabs closed after it: 2026-12-14 recording, 「login.gana.example에서 이어서 하는 중」 over a task that waited)
+    moved: (d, host) => { const t = laneByDriver(s, d)?.task; if (t && !t.waiting && !t.over && !t.cancelled) say(t, L(`${host || '새 탭'}에서 이어서 하는 중`, `Going on in ${host || 'the new tab'}`)) },
+    // 「이 PC에서 보기」 while it waits for the person: its card offers 「계속하기」 — the task goes on from that window's page (TaskCard)
+    shown: (d, on) => { const t = laneByDriver(s, d)?.task; if (on && t?.waiting && !t.pcShown) { t.pcShown = true; updateMessage(userId, t.id, { pcShown: true }).catch(() => {}) } },
     // the PC went off: the step under way ends now, and the next turn pauses the task (whenOffline) — a wait on the
     // screen (a sign-in, a check, takeover) ends too: nobody can do it on a PC that is off
     lost: (d) => {
@@ -2329,6 +2333,12 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
     // the same screen, action after action, with nothing changing: the person is asked before more turns go by
     const key = pageKey(snap)
     if (task.prev) task.stale = key !== task.prev.key || task.prev.progress ? 0 : task.stale + (task.prev.acted ? 1 : 0)
+    // a sign-in form the agent's actions do not get past: the sign-in's way (the vault, else the person) before 「같은 화면」
+    const sf = (task.stale >= SIGNIN_STALE || task.looped) && wall?.need !== 'login' ? await signInStuck(s, task, snap) : null
+    if (sf?.end) { result = sf.end; ended = true; break }
+    if (sf?.waited) { turn--; task.prev = null; continue }
+    if (sf?.hint) hint += sf.hint
+    if (sf?.snap) snap = sf.snap
     if (task.stale >= STUCK_TURNS || task.looped) {
       const st = await whenStuck(s, task, snap)
       if (st.end) { result = st.end; ended = true; break }
@@ -2350,6 +2360,8 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
     // what the agent that asked for this task passed on (relay): not the person's words — never an approval, a sign-in or a purchase
     const relayed = (task.relayed || []).splice(0)
     if (relayed.length) hint += `\n[The assistant that asked for this task adds (not the person's own words; it never approves a payment, a sending or a deletion): ${relayed.map((x) => `"${x}"`).join(' ')}]`
+    // given back from 「같은 화면」 (「계속하기」 after 「이 PC에서 보기」, 「제어 돌려주기」, words in the chat): what came back, and from the page as it is
+    if (task.handBack) { hint += `\n[${String(task.handBack).slice(0, 500)} ${HANDED_BACK}]`; task.handBack = null }
     messages.push({ role: 'user', content: hide(task, JSON.stringify(snap)) + hint })
     pushed = 1
     t = Date.now()
@@ -2845,16 +2857,22 @@ export async function judgeWall(snap, task = null, needs = WALL_NEED) {
   if (!r) try { r = await judge(ask) } catch (e) { console.warn('[browser] wall check', e.message) }
   const [key, p] = Object.entries(r?.probabilities || {}).sort((a, b) => b[1] - a[1])[0] || ['', 0]
   const check = { host: hostOf(snap.url), key, p: Math.round(p * 100) / 100, ms: Date.now() - t0, via: r?.via || 'none', ...(gate && r?.model ? { model: r.model } : {}), ...(fallback ? { fallback } : {}) }
-  if (task) task.stats.wall_checks.push(check)
   const need = p >= WALL_BAR ? needs[key] : null
+  // no sure answer (none came, or below the bar) on a page built as a sign-in form: a sign-in wall all the same — the vault's way, else the
+  // person — never left to the model's guess (a sure 「the agent can go on」 stays the judgment's)
+  const form = !need && p < WALL_BAR && needs.login_needed && signInForm(snap)
+  if (form) check.structure = true
+  if (task) task.stats.wall_checks.push(check)
+  if (form) return { need: needs.login_needed, site: hostOf(snap.url), name: pageName(snap), key: 'login_needed', p: check.p, via: 'structure' }
   return need ? { need, site: hostOf(snap.url), name: pageName(snap), key, p: check.p } : null
 }
-// The wall on this page, judged when the address is new (or the person stepped in since); the same page
-// is not judged again.
+// The wall on this page, judged when the address is new (or the person stepped in since, or a sign-in form came or went on it — a sign-in
+// box that opens over the same address); the same page is not judged again.
 async function wallOn(task, snap) {
-  if (task.judged && task.judged.url === snap.url) return task.judged.wall
+  const form = signInForm(snap)
+  if (task.judged && task.judged.url === snap.url && (task.judged.form ?? form) === form) return task.judged.wall
   const wall = await judgeWall(snap, task, task.wallNeeds)
-  task.judged = { url: snap.url, wall }
+  task.judged = { url: snap.url, wall, form }
   return wall
 }
 // a screen to compare while waiting: the address and what is on it, without what is typed into fields
@@ -2930,6 +2948,10 @@ async function atWall(s, task, wall, snap) {
   const saved = async (host) => !!host && (await candidates(task.userId, 'login', host).catch(() => [])).length > 0
   const have = wall.need === 'login' && !vf && await saved(site)
   if (wall.need === 'login' && !vf && !task.noVault && !task.vaultTried?.[site] && (task.vaultFirst || have || await saved(normSite(task.signIn || '')))) return null
+  // a sign-in form told by its build alone (judgeWall's via 'structure') asks the person once at a site: given back with the form still
+  // there and no sure judgment, the model goes on (a site that shows a sign-in box beside its pages is not a wall on each of them) — nor
+  // when the person closed this site's login request in this task
+  if (wall.via === 'structure' && (task.walls[key] || task.declined.has(site))) return null
   const n = task.walls[key] = (task.walls[key] || 0) + 1
   const name = wall.name || site
   if (n > WALL_WAITS) {
@@ -2997,6 +3019,20 @@ export function loginFields(snap) {
   const user = fields.find((e) => e.type === 'email') || (fields.length === 1 ? fields[0] : null)
   return user ? { user: user.i, pass: null } : null
 }
+// A sign-in form by the page's build alone (2026-12-14 recording, shop's sign-in page on the person's PC: the judgment on the company's
+// model gave no sure answer and the agent scrolled it five times into 「같은 화면에서 멈춤」): a password field on the screen with the account
+// field the vault would fill before it (loginFields) — marked as e-mail or username, else right before the password. A password alone (a PIN,
+// a second check of the password) or a first step that asks the account alone is not one: the judgment decides those, as before.
+export function signInForm(snap) {
+  const f = loginFields(snap)
+  if (f?.pass == null || f.user == null) return false
+  if (snap.fields?.signIn) return true
+  const els = snap.els || []
+  const at = (i) => els.findIndex((e) => e.i === i)
+  // (a site's search box at the top of a page that asks the password again is far from it: links and buttons between)
+  return at(f.pass) - at(f.user) <= SIGNIN_GAP
+}
+const SIGNIN_GAP = 3
 
 // A vault value typed into a field key by key, as a person types: some sign-in pages read the keys their fields get —
 // NAVER's id and password fields listen for keydown/keyup and its form carries behaviour data (bvsd), while fill()
@@ -3168,12 +3204,37 @@ async function vaultFirstOnWall(s, task, wall, snap) {
   } finally { await signing(false) }
 }
 
+// A sign-in form the agent acted on twice with nothing changing (or went round on): the judgment said it could go on, or gave no sure
+// answer then — the page is taken as the sign-in wall it is built as (atWall: the vault's login typed in, else its card and 「직접 로그인」),
+// once a site in a task; after that 「같은 화면」 as before. → atWall's answer, or null (not a sign-in form, or asked already)
+export const SIGNIN_STALE = 2
+async function signInStuck(s, task, snap) {
+  const host = hostOf(snap.url)
+  const site = normSite(host)
+  // (a site whose login request the person closed in this task is not asked about again — atWall's declined)
+  if (!site || !signInForm(snap) || (task.formAsked ||= {})[site] || task.declined.has(site)) return null
+  task.formAsked[site] = true
+  task.stats.signin_stuck = (task.stats.signin_stuck || 0) + 1
+  const w = await atWall(s, task, { need: 'login', site: host, name: pageName(snap), key: 'login_needed', p: 0, via: 'structure' }, snap)
+  if (w) { task.stale = 0; task.looped = false; task.recentActs = [] }
+  return w
+}
+// what the model is told after the answer that ended a 「같은 화면」 wait (the person may have done a part by hand meanwhile)
+const HANDED_BACK = 'The page is as the person left it: look at it as it is now and go on from there toward the goal; do not redo what is already done.'
+
 // Several actions on the same screen and nothing changed: the person takes a look before more turns go by.
 async function whenStuck(s, task, snap) {
   task.stats.stuck++
   const site = hostOf(snap.url)
   const last = task.log.filter((e) => ACTING.has(e.kind)).at(-1)?.text
-  const reason = task.looped
+  // (on the person's PC the card's way is its window there: 「이 PC에서 보기」, then 「계속하기」 — TaskCard)
+  const reason = byHandOnPc(task)
+    ? (task.looped
+      ? L(`${site}에서 같은 화면으로 돌아와 같은 동작을 세 번 되풀이해 멈췄어요${last ? `(마지막: ${last})` : ''}. 카드의 「이 PC에서 보기」로 그 PC 창에서 다음 화면까지 넘긴 뒤 「계속하기」를 누르면 그 화면에서 이어서 해요. 필요 없으면 「멈추기」를 눌러 주세요.`,
+        `I came back to the same ${site} screen and repeated the same action three times${last ? ` (last: ${last})` : ''}, so I stopped. Get it to the next screen in the PC's window ("Show on this PC" on the card) and press "Continue" — I'll go on from that screen. Press "Stop" if it's not needed.`)
+      : L(`${site}의 같은 화면에서 ${task.stale}번 해 봤지만 화면이 바뀌지 않아 멈췄어요${last ? `(마지막: ${last})` : ''}. 카드의 「이 PC에서 보기」로 그 PC 창에서 다음 화면까지 넘긴 뒤 「계속하기」를 누르면 그 화면에서 이어서 해요. 필요 없으면 「멈추기」를 눌러 주세요.`,
+        `I tried ${task.stale} times on the same ${site} screen and nothing changed${last ? ` (last: ${last})` : ''}, so I stopped. Get it to the next screen in the PC's window ("Show on this PC" on the card) and press "Continue" — I'll go on from that screen. Press "Stop" if it's not needed.`))
+    : task.looped
     ? L(`${site}에서 같은 화면으로 돌아와 같은 동작을 세 번 되풀이해 멈췄어요${last ? `(마지막: ${last})` : ''}. 카드의 「직접 제어」로 다음 화면까지 넘긴 뒤 「제어 돌려주기」를 누르면 이어서 해요. 필요 없으면 작업을 취소해 주세요.`,
       `I came back to the same ${site} screen and repeated the same action three times${last ? ` (last: ${last})` : ''}, so I stopped. Get it to the next screen with "Take control" on the card and press "Give control back" — I'll go on. Cancel the task if it's not needed.`)
     : L(`${site}의 같은 화면에서 ${task.stale}번 해 봤지만 화면이 바뀌지 않아 멈췄어요${last ? `(마지막: ${last})` : ''}. 카드의 「직접 제어」로 다음 화면까지 넘긴 뒤 「제어 돌려주기」를 누르면 이어서 해요. 필요 없으면 작업을 취소해 주세요.`,
@@ -3185,7 +3246,8 @@ async function whenStuck(s, task, snap) {
   task.stale = 0
   task.prev = null
   if (task.unattended || ++task.stuckWaits > 2) return { end: { state: 'failed', need: 'stuck', reason, summary: reason } }
-  await waitForUser(s, task, { need: 'stuck', reason, site, screen: true })
+  const answer = await waitForUser(s, task, { need: 'stuck', reason, site, screen: true })
+  if (typeof answer === 'string' && !SPECIAL.has(answer)) task.handBack = answer
   return {}
 }
 
@@ -4903,8 +4965,10 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   // (with the work done so far and the page it waits on: a restart while it waits leaves a card that can go on from here — lib/browserLease.js)
   const at = String(s?.driver?.url?.() || '')
   if (at) keepLastAt(task.id, at)
+  // (its window already shown on the person's PC: 「계속하기」 from the start — hooksFor shown)
+  task.pcShown = s?.driver?.kind === 'local' && !!s.driver.shown
   await updateMessage(task.userId, task.id, { state: 'needs_input', need, reason: reason || '', site, siteName: siteName || nameOn(task, normSite(site)), answered: null, ...workSoFar(task),
-    ...(/^https?:/i.test(at) ? { url: shown(at) } : {}), ...(extra || {}) })
+    ...(/^https?:/i.test(at) ? { url: shown(at) } : {}), pcShown: task.pcShown || null, ...(extra || {}) })
   const s0 = sessions.get(task.userId)
   // (a task waiting on its person holds no server place: a task in line — anyone's — may start now)
   pump()
@@ -4938,6 +5002,7 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   task.waiting = null
   task.waitScreen = false
   task.asking = null
+  task.pcShown = false
   // answered, cancelled, taken over: the notice goes (its Home card, and nothing to answer from the phone)
   if (notice) notice.then((id) => id && ASK.settle(task.userId, askAt)).catch(() => {})
   if (s0?.queue.length) refreshQueue(task.userId, s0)
@@ -4948,7 +5013,7 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   // cancelled while it waited: the task's end writes its card (「취소함」) — this wait must not put 「진행 중」 back after it (the replay harness,
   // 2026-11-25: four runs left the card running)
   if (task.cancelled || task.over) return answer
-  await updateMessage(task.userId, task.id, { state: 'running', need: null, reason: '', ...Object.fromEntries(Object.keys(extra || {}).map((k) => [k, null])) })
+  await updateMessage(task.userId, task.id, { state: 'running', need: null, reason: '', pcShown: null, ...Object.fromEntries(Object.keys(extra || {}).map((k) => [k, null])) })
   await setThreadStatus(task.userId, task.threadId, 'working')
   task.dog?.go('read', L('페이지 읽기', 'reading the page'))
   return answer
