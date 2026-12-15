@@ -65,3 +65,14 @@ export function typeOf(paths, types) {
 // a judgment's kit signals as they are said — 「에이전트 N · 스킬 N · 명령 N」, a group of none left out → ['에이전트 1', '스킬 2']
 const SIGNAL_WORD = [['agents', '에이전트'], ['skills', '스킬'], ['commands', '명령']]
 export const signalParts = (signals) => SIGNAL_WORD.filter(([k]) => Number(signals?.[k]) > 0).map(([k, w]) => `${w} ${Number(signals[k])}`)
+
+// ---------- a type as the screens show it ----------
+// one icon per type, the same on every screen that tells the types apart — 유형 고르기 (TypePick), 새 프로젝트의 「작업할 지식」
+// (FolderAttach — openspec/changes/project-start-pick-types). Its colour is the screen's (.kt-<type>).
+export const TYPE_ICON = { knowledge: 'folder', skill: 'agent', kit: 'branch' }
+
+// a skill's audience as the lists say it (openspec/changes/knowledge-types 결정 14): 전사 공유 · 「구성원 공개」 (a knowledge whose type became a
+// skill — its members' runs use it) · 내 스킬 (mine, private) · 「비공개 — 작성자만 실행」 (an item I am a member of, kept private). One table for
+// the 「스킬」 tab (FolderList) and 새 프로젝트's 「작업할 지식」 (src/projectPick.js). k: a row of GET /folders/skills ({audience, visibility, mine}).
+export const audienceOf = (k) => k?.audience || (k?.visibility === 'tenant' ? 'tenant' : 'private')
+export const audienceWord = (k) => ({ tenant: '전사 공유', members: '구성원 공개' })[audienceOf(k)] || (k?.mine ? '내 스킬' : '비공개 — 작성자만 실행')
