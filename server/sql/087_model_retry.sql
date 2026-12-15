@@ -7,4 +7,4 @@ create table if not exists pro_model_retry (
 );
 create index if not exists pro_model_retry_saved on pro_model_retry(tenant_id,user_id,job,created_at desc) where state='saved';
 alter table pro_model_retry enable row level security;
-revoke all on pro_model_retry from anon, authenticated;
+revoke all on pro_model_retry from public, anon, authenticated;
