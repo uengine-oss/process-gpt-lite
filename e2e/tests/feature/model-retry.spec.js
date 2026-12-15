@@ -2,8 +2,19 @@ import { test, expect } from '@playwright/test'
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
+import { readFileSync } from 'node:fs'
 import vue from '@vitejs/plugin-vue'
 import { fixture } from '../../../server/test/modelRetryFixture.mjs'
+
+// Keep fixture chrome responsive. Use the app's dark tokens locally without loading the remote font imports.
+const tokens = readFileSync(new URL('../../../src/styles/base.css', import.meta.url), 'utf8').match(/:root\s*\{[^}]*\}/)[0]
+const mobileShell = `<meta name="viewport" content="width=device-width, initial-scale=1"><style>
+@media(max-width:500px){body{padding:10px}main{padding:12px}}
+@media(prefers-color-scheme:dark){${tokens}
+  :root{color-scheme:dark;--sub:var(--text-primary);--muted:var(--text-primary)}
+  body{color:var(--text-primary);background:#101012}main,.pmenu{background:var(--surface-secondary)!important}
+  small{color:var(--text-primary)}.request{background:var(--chip-bg)}
+}</style>`
 
 // Mount the actual Skills settings component without loading app credentials or starting background services.
 test('F-MR-02 • 채팅 입력창에서 계획 검증 실패, 전환, 승인, 로컬 재사용', async ({ page }, info) => {
@@ -39,7 +50,7 @@ test('F-MR-02 • 채팅 입력창에서 계획 검증 실패, 전환, 승인, �
   const files = result.output.map(f => f.fileName)
   app.get('/', (_, res) => res.send(`<!doctype html><meta charset="utf-8">
     <link rel="stylesheet" href="/${files.find(f => f.endsWith('.css'))}">
-    <style>:root{--text:#202c46;--sub:#43506c;--ink:#202c46;--accent:#3546a3;--muted:#43506c} #app{display:flex;flex-direction:column;min-height:640px}.composer{order:1;margin-top:auto}.pmenu{background:white!important;box-shadow:0 8px 28px #23305633!important}.box{display:flex;align-items:center;border:1px solid #aab3ca;border-radius:15px;padding:10px;gap:8px} textarea{flex:1;font:inherit;resize:none;border:none} button{border:none;background:none} .request{padding:10px 15px;border-radius:14px;background:#ebeffd;text-align:right} .composer{margin-bottom:16px} body{font:16px system-ui;color:#202c46;background:#f2f5fa;margin:0 auto;padding:24px;max-width:820px}main{background:white;border-radius:18px;padding:22px}h2{margin:0 0 16px}small{color:#53618a}</style>
+    <style>:root{--text:#202c46;--sub:#43506c;--ink:#202c46;--accent:#3546a3;--muted:#43506c} #app{display:flex;flex-direction:column;min-height:640px}.composer{order:1;margin-top:auto}.pmenu{background:white!important;box-shadow:0 8px 28px #23305633!important}.box{display:flex;align-items:center;border:1px solid #aab3ca;border-radius:15px;padding:10px;gap:8px} textarea{flex:1;font:inherit;resize:none;border:none} button{border:none;background:none} .request{padding:10px 15px;border-radius:14px;background:#ebeffd;text-align:right} .composer{margin-bottom:16px} body{font:16px system-ui;color:#202c46;background:#f2f5fa;margin:0 auto;padding:24px;max-width:820px}main{background:white;border-radius:18px;padding:22px}h2{margin:0 0 16px}small{color:#53618a}</style>${mobileShell}
     <small>Process GPT Lite　 /　 채팅　　 ·　　 로컬 시험　모델 대역</small>
     <main><h2>단계별 답변</h2><div id="app"></div></main><script type="module" src="/${files.find(f => f.endsWith('.js'))}"></script>`))
   const server = app.listen(19522, '127.0.0.1')
@@ -49,8 +60,9 @@ test('F-MR-02 • 채팅 입력창에서 계획 검증 실패, 전환, 승인, �
     await page.route('**/*', r => r.request().url().startsWith(url + '/') ? r.continue() : r.abort())
     page.on('pageerror', e => console.error(e.message))
     const shot = async name => {
-      await page.screenshot({ path: info.outputPath(name + '.png'), fullPage: true })
-      if (process.env.RETRY_DEMO) await page.waitForTimeout(2600)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width)
+      await page.screenshot({ path: info.outputPath(name + '.png'), fullPage: true, animations: 'disabled' })
+      if (process.env.RETRY_DEMO && info.project.name === 'desktop') await page.waitForTimeout(2600)
     }
     page.setDefaultTimeout(6000)
     await page.goto(url)
@@ -58,8 +70,10 @@ test('F-MR-02 • 채팅 입력창에서 계획 검증 실패, 전환, 승인, �
       await expect(page.getByLabel('이번 답변 방식')).toHaveCount(0)
       await page.locator('[data-test=chat-composer] textarea').fill(text)
       await page.getByTestId('composer-plus').click()
+      if (process.env.RETRY_DEMO && info.project.name === 'desktop') await page.waitForTimeout(720)
       await page.getByTestId('plus-retry').click()
       await page.getByLabel('이번 답변 방식').selectOption('plan', { timeout: 5000 })
+      if (process.env.RETRY_DEMO && info.project.name === 'desktop') await page.waitForTimeout(840)
       if (external) {
         await page.getByRole('checkbox').check()
         await shot('chat-menu')
@@ -127,7 +141,7 @@ test('F-MR-01 • 외부 거절, 전환, 저장 거절, 승인, 다음 글에 �
   const files = result.output.map(f => f.fileName)
   app.get('/', (_, res) => res.send(`<!doctype html><meta charset="utf-8">
     <link rel="stylesheet" href="/${files.find(f => f.endsWith('.css'))}">
-    <style>body{font:16px system-ui;color:#202c46;background:#f2f5fa;margin:0 auto;padding:24px;max-width:820px}main{background:white;border-radius:18px;padding:22px}h2{margin:0 0 16px}small{color:#53618a}</style>
+    <style>body{font:16px system-ui;color:#202c46;background:#f2f5fa;margin:0 auto;padding:24px;max-width:820px}main{background:white;border-radius:18px;padding:22px}h2{margin:0 0 16px}small{color:#53618a}</style>${mobileShell}
     <small>Process GPT Lite　 /　 설정　 /　 스킬　　 ·　　 로컬 시험　모델 대역</small>
     <main><h2>스킬</h2><div id="app"></div></main><script type="module" src="/${files.find(f => f.endsWith('.js'))}"></script>`))
   const server = app.listen(19521, '127.0.0.1')
@@ -137,8 +151,9 @@ test('F-MR-01 • 외부 거절, 전환, 저장 거절, 승인, 다음 글에 �
     await page.route('**/*', r => r.request().url().startsWith(url + '/') ? r.continue() : r.abort())
     page.on('pageerror', e => console.error(e.message))
     const shot = async name => {
-      await page.screenshot({ path: info.outputPath(name + '.png'), fullPage: true })
-      if (process.env.RETRY_DEMO) await page.waitForTimeout(2600)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width)
+      await page.screenshot({ path: info.outputPath(name + '.png'), fullPage: true, animations: 'disabled' })
+      if (process.env.RETRY_DEMO && info.project.name === 'desktop') await page.waitForTimeout(2600)
     }
     page.setDefaultTimeout(6000)
     await page.goto(url)

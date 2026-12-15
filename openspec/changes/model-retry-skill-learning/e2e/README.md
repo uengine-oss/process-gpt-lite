@@ -28,3 +28,10 @@ F-MR-02 통과 · 14.9초 · 1 worker. 총 4회 모의 호출. 외부 전달 거
 
 F-CPL-08의 키보드 경로를 F-MR-02에 추가해 별도로 확인했다. 방향키로 다섯 항목 중 두 번째로 이동하고 Enter로 열었다. 계획 수립 선택 후 Tab으로 확인 단추로 옮겼다. 확인과 Esc 모두 추가 메뉴로 포커스가 돌아왔고 화면 낭독기용 이름에 선택한 방식이 들어갔다. 모의 호출은 총 4회로 유지됐다.
 두 화면 모두 승인 전에 본인의 일반 에이전트도 사용할 수 있다는 문구가 표시되는지 검사했다.
+
+## 12월 15일 승인 후 재검증
+
+두 경로를 데스크톱 1280×900과 휴대폰 390×844에서 각각 실행해 네 건이 통과했다. 휴대폰에서는 앱의 어두운 테마 색상과 시험용 배경을 사용했다. 캡처마다 가로 넘침을 확인하고 열리는 중인 메뉴는 전환이 끝난 모습으로 기록했다.
+
+- 채팅의 [외부 전달 차단](results/phone/chat-blocked.png), [선택 메뉴](results/phone/chat-menu.png), [승인 대기](results/phone/chat-pending.png), [저장](results/phone/chat-saved.png), [재사용](results/phone/chat-reused.png)
+- 설정의 [외부 전달 차단](results/phone/blocked.png), [저장 거절](results/phone/rejected.png), [승인 대기](results/phone/pending.png), [저장](results/phone/saved.png), [재사용](results/phone/reused.png)
