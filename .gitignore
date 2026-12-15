@@ -58,3 +58,6 @@ server/.forms/
 
 # eval runs write their results here (server/eval/planGuard/measure.mjs)
 server/eval/planGuard/out/
+
+# Private intake screenshots
+/openspec/changes/local-agent-browser-mcp/request/

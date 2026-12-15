@@ -326,7 +326,8 @@ export async function send({ user, thread, text, agent, conversation = null, fil
     // (the page's id for it — lib/sendOnce.js: the same message sent again is taken once)
     ...(clientId ? { clientId: String(clientId) } : {}) })
   for (const f of (Array.isArray(files) ? files : []).slice(0, 10)) if (f?.url || f?.name) await addMessage(user.id, thread.id, 'user', 'file', { name: f.name, url: f.url, ...(conv ? { conv } : {}) })
-  return sendRun({ user, thread, agent, conversation, msg, words, typed })
+  // (filler: a message of files only — its typed words are Lite's own 「첨부한 파일을 확인해 줘」, not the person's: pcBrowser.js runWords)
+  return sendRun({ user, thread, agent, conversation, msg, words, typed, filler: !String(text || '').trim() })
 }
 
 // (what was said, added to the run's own list of messages — $2 the new ones as a JSON array: a steer from the composer or from the card)
@@ -351,7 +352,7 @@ export async function noteCardSteer(user, job, text, steer) {
 }
 
 // The run part of send: into the chat's open run (a steer), onto the run that waits for the desktop, or a new run.
-async function sendRun({ user, thread, agent, conversation = null, msg = null, words = '', typed = '', handoff = null }) {
+async function sendRun({ user, thread, agent, conversation = null, msg = null, words = '', typed = '', handoff = null, filler = false }) {
   const conv = convOf(conversation)
   const convTitle = typeof conversation === 'object' && conversation?.title ? String(conversation.title).slice(0, 80) : null
   const key = handoff ? `${keyOf(thread.id, conv)}${HANDOFF_KEY}` : keyOf(thread.id, conv)
@@ -359,7 +360,7 @@ async function sendRun({ user, thread, agent, conversation = null, msg = null, w
   if (!words) throw err(400, 'empty')
   const open = await openJob(user, thread.id, key, agent)
   const where = open ? null : handoff ? await personalWhere(user) : await folderFor(user, thread)
-  const said = { id: msg?.id || null, text: words, typed, at: new Date().toISOString() }
+  const said = { id: msg?.id || null, text: words, typed, ...(filler && !handoff ? { filler: true } : {}), at: new Date().toISOString() }
   if (open && ['offered', 'running'].includes(open.state)) {
     // (the room's plan or rule changed since this run got them — or it began before runs got them: they go first, once — never to a run
     // the server handed over: the room's part is the picked CLI's)

@@ -449,7 +449,9 @@ class Runner extends EventEmitter {
       if (this.tools && job.tools?.token) {
         try {
           st.tools = await this.tools.open({ stateDir: path.join(this.dataDir, 'sessions', safePart(job.id, 40)), jobId: job.id, cwd: dir, lang,
-            env: { ...process.env, ...this.sessionEnv }, token: String(job.tools.token), skillBatch: job.tools.skillBatch === true })
+            env: { ...process.env, ...this.sessionEnv }, token: String(job.tools.token), skillBatch: job.tools.skillBatch === true,
+            // (the app's browser too, when the server says this run may — change local-agent-browser-mcp)
+            browser: job.tools.browser === true, agent: job.agent })
         } catch (e) { this.log(`[runner] ${job.activity}: tools — ${e.message}`) }
       }
       return this.finish(st, await this.runInteractive(st))
@@ -637,7 +639,7 @@ class Runner extends EventEmitter {
       st.endRun = end
       try {
         S = this.openSession({ kind: chat ? 'chat' : 'step', ref: job.id, agent: job.agent, cwd: st.dir, resume, prompt, lang,
-          stateDir: path.join(this.dataDir, 'sessions', safePart(job.id, 40)), start: false, tools: st.tools ? { program: st.tools.program } : null,
+          stateDir: path.join(this.dataDir, 'sessions', safePart(job.id, 40)), start: false, tools: st.tools ? { program: st.tools.program, browser: !!st.tools.browser } : null,
           env: chat ? this.toolSearchEnv(job.agent) : {},
           // a message the CLI took that was a steer: whose words it was (the conversation shows 「<제안한 사람> 제안 · <작업자> 입력」)
           annotate: (it) => {

@@ -158,6 +158,7 @@ await step('그녀의 PC 를 잇는다 — 데스크톱은 도구가 있다고 �
   const [d] = await q('select caps from pro_local_devices where id=$1', [device.device.id])
   assert.equal(d.caps.liteTools, true)
   assert.equal(d.caps.liteFolders, true)
+  assert.equal(d.caps.liteBrowser, true)
   return '정하윤의 맥 · 도구 있음'
 })
 
@@ -172,7 +173,10 @@ await step('「내 PC 의 견적-규칙 스킬을 등록해 줘」 → CLI 가 �
   assert.equal(skillCard.content.text, '스킬을 등록할까요? · 견적-규칙')
   const log = await cliLog()
   const calls = log.filter((l) => l.mcp)
-  assert.deepEqual(calls[0].tools, ['lite_list_pc_skills', 'lite_list_my_skills', 'lite_propose_skill', 'lite_list_my_folders', 'lite_propose_folder'])
+  // (the five, and — her PC's app having its browser tools: change local-agent-browser-mcp — the browser's after them)
+  assert.deepEqual(calls[0].tools, ['lite_list_pc_skills', 'lite_list_my_skills', 'lite_propose_skill', 'lite_list_my_folders', 'lite_propose_folder',
+    'browser_open', 'browser_look', 'browser_click', 'browser_type', 'browser_scroll', 'browser_fill_saved', 'browser_wait', 'browser_ask_person',
+    'browser_ask_code', 'browser_save_pdf', 'browser_done'])
   const listed = JSON.parse(calls[0].text).skills.map((s) => s.name).sort()
   assert.deepEqual(listed, ['견적-규칙', '회의록'])
   assert.equal(calls[1].isError, false, calls[1].text)

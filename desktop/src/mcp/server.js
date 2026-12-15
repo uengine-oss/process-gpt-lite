@@ -10,7 +10,9 @@
 // as the app's browser process (measured 2026-11-28, Electron 45.3.2 on macOS) it worked but registered with LaunchServices as a UI element,
 // started 3 processes and ~215 MB (node mode: 1 process, ~56 MB) per chat run, and a Windows GUI-subsystem main process writing stdout to a
 // pipe was not verified — the hook only reads stdin and leaves.
-//   node server.js --config <file>    the file (0600, in the run's own state folder): {ipc, key, lang}
+//   node server.js --config <file>    the file (0600, in the run's own state folder): {ipc, key, lang, browser?}
+// browser: the run may drive the app's browser (the server said so — change local-agent-browser-mcp): its tools are listed too, and an answer
+// may carry a picture of the page (an MCP image content)
 // MCP over stdio: JSON-RPC 2.0, one message per line (initialize · tools/list · tools/call · ping).
 const fs = require('node:fs')
 const net = require('node:net')
@@ -45,15 +47,23 @@ function ask(conf, tool, args, { ms = CALL_MS } = {}) {
       if (n < 0) return
       let m = null
       try { m = JSON.parse(buf.slice(0, n)) } catch { /* broken */ }
-      finish(m ? { text: String(m.text ?? ''), isError: !!m.isError } : { text: 'The desktop app answered something unreadable.', isError: true })
+      finish(m ? { text: String(m.text ?? ''), isError: !!m.isError, ...(typeof m.image === 'string' && m.image ? { image: m.image } : {}) }
+        : { text: 'The desktop app answered something unreadable.', isError: true })
     })
     sock.on('error', () => finish({ text: 'The Process GPT Lite desktop app is not reachable (it was closed, or this run ended).', isError: true }))
     sock.on('close', () => finish({ text: 'The desktop app closed the call.', isError: true }))
   })
 }
 
+// the tools this run's CLI is told (the browser's only when the server lets the run use it)
+const toolsOf = (conf) => (conf?.browser ? [...T.TOOLS, ...T.BROWSER_TOOLS] : T.TOOLS)
+const INSTRUCTIONS = 'Tools of the Process GPT Lite desktop app: list this computer\'s skills, and propose a skill or a folder of this computer to the person\'s Process GPT Lite server. A proposal only shows a confirmation card in the chat; the person presses its button to register or upload.'
+const BROWSER_INSTRUCTIONS = ' The browser_* tools drive the person\'s own Process GPT Lite browser (their sign-ins, live on a task card in the chat where they watch and take over): use them for any work on a website. Approvals for buying, paying, sending, sharing or deleting are asked on that card.'
+
 function serve({ input = process.stdin, output = process.stdout, conf }) {
   const out = (m) => output.write(`${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`)
+  const tools = toolsOf(conf)
+  const names = tools.map((t) => t.name)
   const rl = readline.createInterface({ input })
   rl.on('line', async (line) => {
     if (!line.trim()) return
@@ -67,15 +77,16 @@ function serve({ input = process.stdin, output = process.stdout, conf }) {
         const want = params?.protocolVersion
         return reply({ result: { protocolVersion: PROTOCOLS.includes(want) ? want : PROTOCOLS[0], capabilities: { tools: { listChanged: false } },
           serverInfo: { name: T.SERVER_NAME, title: 'Process GPT Lite', version: T.VERSION },
-          instructions: 'Tools of the Process GPT Lite desktop app: list this computer\'s skills, and propose a skill or a folder of this computer to the person\'s Process GPT Lite server. A proposal only shows a confirmation card in the chat; the person presses its button to register or upload.' } })
+          instructions: `${INSTRUCTIONS}${conf?.browser ? BROWSER_INSTRUCTIONS : ''}` } })
       }
       if (method === 'ping') return reply({ result: {} })
-      if (method === 'tools/list') return reply({ result: { tools: T.TOOLS } })
+      if (method === 'tools/list') return reply({ result: { tools } })
       if (method === 'tools/call') {
         const name = String(params?.name || '')
-        if (!T.NAMES.includes(name)) return reply({ result: { content: [{ type: 'text', text: `Unknown tool: ${name}` }], isError: true } })
+        if (!names.includes(name)) return reply({ result: { content: [{ type: 'text', text: `Unknown tool: ${name}` }], isError: true } })
         const r = await ask(conf, name, params?.arguments || {})
-        return reply({ result: { content: [{ type: 'text', text: r.text }], ...(r.isError ? { isError: true } : {}) } })
+        // (a picture of the page comes as an image content after the text)
+        return reply({ result: { content: [{ type: 'text', text: r.text }, ...(r.image ? [{ type: 'image', data: r.image, mimeType: 'image/jpeg' }] : [])], ...(r.isError ? { isError: true } : {}) } })
       }
       if (typeof method === 'string' && method.startsWith('notifications/')) return
       reply({ error: { code: -32601, message: `method not found: ${method}` } })
@@ -90,4 +101,4 @@ if (require.main === module) {
   serve({ conf })
 }
 
-module.exports = { serve, ask, readConfig, PROTOCOLS }
+module.exports = { serve, ask, readConfig, toolsOf, PROTOCOLS }
