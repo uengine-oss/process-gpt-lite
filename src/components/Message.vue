@@ -870,8 +870,12 @@ onMounted(async () => {
 .row.r-user.by-other .ts { left: auto; right: calc(100% + 24px); }
 .byline { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 5px 4px; font-size: 12.5px; color: var(--text-secondary); max-width: 100%; }
 .byline b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* the newest running browser task stays in view while the conversation scrolls under it (ChatColumn: pin — src/pinnedTask.js) */
-.row.pinned { position: sticky; top: 0; z-index: 4; }
+/* Only the opaque preview sticks within its own task. The site list, instructions and journal
+   move with their row so later replies cannot scroll behind their text. The dock stays available
+   once the task has passed, and on short screens where the preview would cover the controls. */
+@media (min-height: 640px) {
+  .row.pinned :deep(.task > .screen) { position: sticky; top: 0; z-index: 1; }
+}
 .row.k-task { align-self: stretch; }
 .ts { position: absolute; right: calc(100% + 24px); top: 50%; translate: 0 -50%; white-space: nowrap; font-size: 14px; color: var(--text-secondary); opacity: 0; transition: opacity .2s; pointer-events: none; text-align: right; }
 .row.r-user .ts { right: auto; left: -160px; }
