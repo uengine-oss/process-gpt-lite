@@ -5489,7 +5489,44 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run psp-e2e -- env NODE_PATH=<word-ext
 
 12-13 결과(이 작업 트리, origin/main d5fca4cf 병합 뒤, PO 피드백 반영 3판): 단위 PSP-U-01~07 7/7 · i18n 3/3 · KNW-U-01 · KT-U-01~05 통과 · 통합 PSP-I-00~06 8/8(키트를 깔지 못한 경우 포함) · F-PSP-01~04 4/4 · F-TF-01~07 7/7 · 이웃 서버 시험 · `vite build` 통과. 사진: `openspec/changes/project-start-pick-types/e2e/results/f-psp-*` · `openspec/specs/template-folders/e2e/results/f-tf-05-*`.
 
-### 191. 사람이 보여 준 브라우저 방법을 기억해 다음엔 스스로 — 「이 PC에서 보기」 창의 손길 · 채팅 탭의 습관 · 다음 작업의 계획 (스펙 `agent-browser` 「프로젝트 밖에서 보여 준 브라우저 단계는 그 사람의 브라우저 습관으로 남는다」 · 「「이 PC에서 보기」 창에서 사람이 손으로 누른 단계도 보여 준 단계로 남는다」 · 「다음 브라우저 작업은 그 사이트의 습관을 「어떻게」의 자료로 읽는다」, `run-journal` 「브라우저 작업의 경과가 남는다」, change `browser-learn-from-pc-view`)
+### 191. 서버가 읽는 설정은 모두 설명서에 — 코드의 `PRO_*` ⊆ `server/.env.example`(시험 전용 주소 17개는 까닭과 함께 허용 목록), 설명서 표 ⊆ Compose, Compose 키 ⊆ `install/.env.example` (스펙 `install-settings` 추가 1, 변경 `arch-env-docs`)
+
+근거: 2026-12-13 대시보드(PO) — 아키텍처 점검 V-44 · 규칙 U3 「설정 값과 설계 기록은 문서에」 채택. `PRO_ARTIFACTS_ZIP_*` · `PRO_FILE_SEND_*` · `PRO_HANDBACK_BUSY_MS` 가 설치 설정에 없었다. 조사하니 코드가 읽는 353개 중 208개가 `server/.env.example` 에 없었고, 설명서 표의 19개는 Compose 가 넘기지 않았다. 코드 동작은 바꾸지 않았다(문서 · 설치 설정만).
+
+```bash
+cd server && node --test test/envExample.test.js    # 네 단언 · DB · 네트워크 없음(0.4초)
+cd install && LITE_INSTALL_DIR=/tmp LITE_DATA_DIR=/tmp docker compose --env-file .env.example --profile lite config | grep PRO_ARTIFACTS_ZIP_MAX_MB
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 서버 코드(`server/*.js` · `lib` · `routes` · `mcp` · `workers`)가 읽는 `PRO_*` 는 모두 `server/.env.example` 에 `PRO_X=` 줄(주석이어도)로 — 빠지면 이름과 처음 읽는 파일을 알리며 실패 | V-44 · 스펙 | envExample 1 · `e2e/results/envExample-missing.txt` | 단위 | ✅ |
+| 시험 전용 주소 17개(Google API 9 · Gmail · 프로필 사진 호스트 · 배경 사진 3 · 링크 카드 로컬 · 푸시 주소 · GitHub 대역)는 허용 목록에 까닭과 함께 — 코드가 더는 읽지 않거나 `.env.example` 에 생기면 실패 | 위임 판단(비밀값 · 요청이 바뀌는 주소는 싣지 않음) | envExample 2 | 단위 | ✅ |
+| `.env.example` · Compose 의 `PRO_*` 는 코드가 읽는 이름(오타 · 낡은 이름 없음) | 스펙 | envExample 3 | 단위 | ✅ |
+| 설명서 표의 `PRO_*` 는 Compose 로 넘어가고, 표의 `.env` 키가 Compose 의 키와 같고, Compose 키는 `install/.env.example` 에 | 스펙 | envExample 4 | 단위 | ✅ |
+| `.env` 에 `ARTIFACTS_ZIP_MAX_MB=512` · `HANDBACK_BUSY_MS=600000` → 서버 컨테이너 환경이 그 값, 넣지 않으면 코드 기본값(1024 · 900000) | 스펙 | `e2e/results/compose-config.txt` | `docker compose config` | ✅ |
+| 실제 Compose 설치에서 서버를 다시 띄워 바뀐 한도가 화면에 나타나는지, Kubernetes Deployment 의 환경 변수 목록 | — | — | — | ✗ |
+
+### 192. 「프로젝트로 시작」 카드 중복 방지는 DB 에서 — 같은 파일 묶음 · 메일 · 대화로 서버 두 대가 동시에 만들어도 열린 카드 하나, 서버 메모리 Map 셋(filesOffering · mailOffering · moveOffering)을 없애고 부분 고유 색인 셋 + insert … on conflict do nothing (스펙 `chat-to-project` 「파일 묶음 · 메일 · 대화마다 열린 카드는 서버가 여러 대여도 하나다」 추가 · 「고른 파일로 시작하는 카드는 파일을 사본으로 담는다」 수정, `file-multi-select` 「고른 파일로 새 프로젝트를 시작한다」 수정, 변경 `openspec/changes/arch-offer-dedupe-db`(ADR `design.md`, 운영 SQL `server/sql/087_offer_once.sql`))
+
+근거: 아키텍처 점검 V-43(규칙 C4 「정확성에 필요한 상태는 공유 저장소에」, PO 채택). 바꾸기 전 코드로 OD-I-02~04 를 돌리면 세 경우 모두 카드 두 장(`openspec/changes/arch-offer-dedupe-db/evidence/before-two-servers.txt`).
+
+```bash
+cd server && NODE_PATH=<…> node --test --test-concurrency=1 --test-timeout=180000 test/offerOnce.integration.test.js   # OD-U-01 · OD-I-01~05 (개발 DB 에 sql/087, 시험 서버 두 프로세스 test/fixtures/offerServer.mjs, 가짜 모델)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 서버 두 대(두 프로세스 · 같은 DB)가 같은 파일 묶음으로 동시에 — 둘 다 모델에게 묻는 중이어도 열린 카드 하나, 두 응답이 같은 카드, 한 대는 `kept=` 를 남김, 다시 누르면 같은 카드(모델 안 부름) | V-43 | OD-I-02 | 통합 | ✅ |
+| 같은 메일 · 같은 대화(「새 프로젝트로」)도 같음 | V-43(같은 꼴) | OD-I-03 · 04 | 통합 | ✅ |
+| 같은 방 · 같은 열쇠의 열린 카드 둘째는 데이터베이스가 거절(23505), 만든 · 닫은 카드 · 다른 방 · 같은 메일이 출처인 답 카드는 들어감, `addMessage once` 는 먼저 들어간 카드를 돌려주고 아무것도 쓰지 않음 · 못 찾으면 세 번 뒤 null | 설계 | OD-I-01 | 통합 | ✅ |
+| 색인의 열쇠 · 조건 = 열린 카드를 찾는 질의, `chatProject.js` 에 카드 점유 Map 없음 | 규칙 C4 | OD-U-01 | 단위 | ✅ |
+| 이미 겹친 열린 카드: 087 이 만드는 중 → 가장 새것 하나만 남기고 닫음(`closed: duplicate`) · 색인 셋 · 두 번 돌려도 같음(임시 테이블) | 운영 반영 | OD-I-05 | 통합 | ✅ |
+| 화면: 두 창(서버 A · 서버 B)에서 동시에 「프로젝트로 시작」 → 같은 카드 한 장, 다시 눌러도 같은 카드 | 데모 | 데모 영상 `offer-once-demo-ko` | 녹화 | ✅ |
+| 회귀: chat-to-project · 메일 · 옮기기 · 파일 고르기 | — | answerShareProject · conversationMove · conversations · fileSend · mailProject · projectMilestones 외 | 통합 | ✅(origin/main 과 같은 실패만) |
+| 운영 DB 의 087(색인 만드는 시간 · 겹친 행) | 운영 반영 | `server/sql/verify/087_offer_once.sql` | deploy | ✗(Accept 뒤) |
+
+### 193. 사람이 보여 준 브라우저 방법을 기억해 다음엔 스스로 — 「이 PC에서 보기」 창의 손길 · 채팅 탭의 습관 · 다음 작업의 계획 (스펙 `agent-browser` 「프로젝트 밖에서 보여 준 브라우저 단계는 그 사람의 브라우저 습관으로 남는다」 · 「「이 PC에서 보기」 창에서 사람이 손으로 누른 단계도 보여 준 단계로 남는다」 · 「다음 브라우저 작업은 그 사이트의 습관을 「어떻게」의 자료로 읽는다」, `run-journal` 「브라우저 작업의 경과가 남는다」, change `browser-learn-from-pc-view`)
 
 프로덕트 오너(12-14 채팅 · 화면 녹화 44초): 「내가 하는 방법을 보여주면, 이걸 기억하고 이후에 학습을 하는지 모르겠어요. 그런 루프가 없다면 그걸 만들어줘야 자동으로 학습을 하겠지.」 — 전에는 프로젝트 방의 카드 승인 · 서버 브라우저의 「직접 제어」만 배웠고, 「이 PC에서 보기」 창의 손길과 채팅 탭의 작업은 아무것도 배우지 않았으며, 배운 습관은 의도 판정만 읽었다.
 
