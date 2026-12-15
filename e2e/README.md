@@ -10,10 +10,6 @@
 
 `npm run test:all` 은 세 단계를 한 번에 돌립니다.
 
-**프로젝트 마감과 출장 준비, 개인 숙소 선호**
-
-MTR-01은 실제 패널·설정·홈 카드를 격리된 로컬 API에 연결한다. [환경과 실행 순서](../openspec/changes/milestone-trip-reminders/e2e/README.md)에 따라 전용 설정으로 돌린다. 일반 회귀 실행에서는 가상 DB와 화면 서버가 없으므로 건너뛴다.
-
 ## 실행
 
 ```bash
@@ -30,6 +26,10 @@ npm run cleanup                     # 중간에 끊긴 실행이 남긴 시험 �
 - 실패한 시험은 스크린샷·화면 녹화·trace 를 `reports/<단계>/artifacts/` 에 남깁니다 (`npx playwright show-trace <trace.zip>`).
 - HTML 보고서 `reports/<단계>/html/index.html`, JUnit `reports/<단계>/junit.xml` (CI 에 그대로 연결).
 - 한 파일·한 시험만: `npx playwright test --project=feature tests/feature/folders.spec.js -g F-FO-05`.
+
+### 프로젝트 마감과 출장 준비, 개인 숙소 선호
+
+MTR-01은 실제 패널·설정·홈 카드를 격리된 로컬 API에 연결한다. [환경과 실행 순서](../openspec/changes/milestone-trip-reminders/e2e/README.md)에 따라 전용 설정으로 돌린다. 일반 회귀 실행에서는 가상 DB와 화면 서버가 없으므로 건너뛴다.
 
 ### 환경 변수
 
