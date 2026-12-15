@@ -233,7 +233,7 @@ class Runner extends EventEmitter {
     if (msg.type === 'accepted') { const st = this.jobs.get(msg.jobId); if (st?.awaiting) st.awaiting(true); return }
     // what the CLI's owner typed in a viewer of its terminal (the server sends only the owner's — anyone else's input is dropped there;
     // checked here again) and the size their view wants
-    if (msg.type === 'pty-input') { const x = this.sessions.get(String(msg.sid || '')); if (x && this.owns(msg.byId)) { x.S.write(String(msg.data || '')); x.typedAt = Date.now(); this.stirred(x) } return }
+    if (msg.type === 'pty-input') { const x = this.sessions.get(String(msg.sid || '')); if (x && this.owns(msg.byId)) this.typeInto(x, msg.data); return }
     if (msg.type === 'pty-resize') { const x = this.sessions.get(String(msg.sid || '')); if (x) x.S.resize(msg.cols, msg.rows); return }
     // the owner's answer to what the CLI asks (a permission, a choice) — pressed on a card of the conversation: the keys go into the PTY
     // while that ask is still open (session.answer)
@@ -756,6 +756,25 @@ class Runner extends EventEmitter {
     this.send({ type: 'idle', jobId: st.job.id, until: v ? new Date(v).toISOString() : null })
   }
   // the owner did something in a step's terminal (typed, answered): that run's wait starts again
+  // what the CLI's owner typed — relayed by the server (pty-input), or from this app's own window (localView — ../localTerm.js): into the
+  // PTY, and the run that waits after its turn hears that its person is there
+  typeInto(x, data) {
+    if (!x || x.S.exited) return false
+    const ok = x.S.write(String(data ?? '').slice(0, 64 * 1024))
+    x.typedAt = Date.now()
+    this.stirred(x)
+    return ok
+  }
+  // A run's terminal for this app's own window (change local-agent-run-view — 2026-12-14 사용자 「로컬에서 보는 건 곧바로」): the session of
+  // a run of this computer (kind step · chat, ref = its job), while its CLI is on → {S, x} or null. The window gets the PTY's bytes as they
+  // come and types into it (typeInto) without going through the server; the server keeps getting the same bytes over the link for every
+  // other viewer. Only runs of this runner — the person it is paired for.
+  localView(jobId) {
+    const id = String(jobId || '')
+    if (!id) return null
+    for (const x of this.sessions.values()) if ((x.kind === 'step' || x.kind === 'chat') && x.ref === id && !x.S.exited) return { S: x.S, x }
+    return null
+  }
   stirred(x) {
     if (x.kind !== 'step' && x.kind !== 'chat') return
     const st = this.jobs.get(x.ref)
@@ -803,7 +822,7 @@ class Runner extends EventEmitter {
       permission, offers: { permissionModes: cap.permissionModes || null, approveForMe: cap.approveForMe === true, approveForMeResume: cap.approveForMeResume === true } })
     const x = { S, kind, ref, out: '', timer: null, typedAt: 0, tx: [], txOut: [], txTimer: null }
     this.sessions.set(S.id, x)
-    const flush = () => { x.timer = null; if (x.out) { this.send({ type: 'pty', sid: S.id, data: x.out }); x.out = '' } }
+    const flush = () => { clearTimeout(x.timer); x.timer = null; if (x.out) { this.send({ type: 'pty', sid: S.id, data: x.out }); x.out = ''; x.sentAt = Date.now() } }
     // the conversation (transcript.js), item by item, a little at a time — and kept here to be announced again with the terminal
     const flushTx = () => { clearTimeout(x.txTimer); x.txTimer = null; if (x.txOut.length) this.send({ type: 'tx', sid: S.id, items: x.txOut.splice(0) }) }
     S.on('tx', (items) => {
@@ -815,7 +834,14 @@ class Runner extends EventEmitter {
     // the screen as it is now is the one to keep (a turn ended, the run is about to close the CLI): what the terminal showed so far goes
     // first, then the mark
     x.keep = () => { flush(); flushTx(); this.send({ type: 'term-keep', sid: S.id }) }
-    S.on('data', (d) => { x.out += d; if (!x.timer) x.timer = setTimeout(flush, OUT_FLUSH_MS) })
+    // (the PTY's bytes to the server: a chunk after a quiet moment goes at once — a keystroke's echo is not held back OUT_FLUSH_MS; what
+    // follows within OUT_FLUSH_MS of a send is gathered — a CLI drawing its whole screen is a few messages, not hundreds)
+    S.on('data', (d) => {
+      x.out += d
+      if (x.timer) return
+      const since = Date.now() - (x.sentAt || 0)
+      if (since >= OUT_FLUSH_MS) flush(); else x.timer = setTimeout(flush, OUT_FLUSH_MS - since)
+    })
     S.on('hook', (h) => this.send({ type: 'hook', sid: S.id, event: h.event, data: h.data }))
     S.on('files', (files) => this.send({ type: 'files', sid: S.id, files }))
     S.on('session', (id) => this.send({ type: 'term-session', sid: S.id, cli: id }))

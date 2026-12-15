@@ -22,6 +22,7 @@
 //   POST   /local-agents/jobs/:id/fallback — 「기본으로 다시 보내기」: a chat run's sender stops it; the words that got no answer come back
 //   POST   /local-agents/handoffs/:msgId — 「내 PC 에서 할까요?」 card ({choice: 'go' | 'no'}): its person only (404), once (409) — change my-pc-handoff
 import express from 'express'
+import { randomUUID } from 'node:crypto'
 import { config } from '../config.js'
 import * as A from '../lib/localAgents/agents.js'
 import * as D from '../lib/localAgents/devices.js'
@@ -32,6 +33,15 @@ import * as R from '../lib/localAgents/relay.js'
 import * as CH from '../lib/localAgents/chat.js'
 import { canSeeInstance } from '../lib/processes.js'
 import { L } from '../lib/lang.js'
+
+// Only Electron main requests this one-use grant, before it exposes any PTY bytes. It consumes the
+// response on this same authenticated request. There is no endpoint accepting a grant from a page.
+export function localTermGrant(user, job, S, body) {
+  if (!user?.id || !ST.isWorker(user, job) || job.state !== 'running' || !job.device_id ||
+      !S?.sid || S.exited || S.detached || S.userId !== String(user.id) || S.ref !== String(job.id) ||
+      S.deviceId !== String(job.device_id) || S.deviceId !== body?.deviceId || S.sid !== body?.sid) return null
+  return { token: randomUUID(), userId: S.userId, jobId: S.ref, deviceId: S.deviceId, sid: S.sid }
+}
 
 export function localAgentRoutes(auth) {
   const r = express.Router()
@@ -78,10 +88,12 @@ export function localAgentRoutes(auth) {
   const kindOf = (job) => job.kind || 'step'
   r.get('/local-agents/jobs/:id', auth, h(async (req) => ST.cardFor(req.user, await jobFor(req))))
   // the CLI's input: only the person whose computer runs it — their own words, or a suggestion they loaded (suggestionId; edited or not)
+  // (a chat's run — its card's own input in 「전체 화면」: the words are also the person's message in that chat — chat.js noteCardSteer)
   r.post('/local-agents/jobs/:id/steer', auth, h(async (req) => {
     const job = await jobFor(req)
     const out = await ST.steerAs(req.user, job, req.body?.text, req.body?.suggestionId ? String(req.body.suggestionId) : null)
-    return { delivered: out.delivered, steer: out.steer, job: await ST.cardFor(req.user, out.job) }
+    const j = job.kind === CH.KIND ? await CH.noteCardSteer(req.user, out.job, req.body?.text, out.steer) : out.job
+    return { delivered: out.delivered, steer: out.steer, job: await ST.cardFor(req.user, j) }
   }))
   // 「서버에 맡기기」: a run waiting for its desktop goes to the activity's server agent now
   r.post('/local-agents/jobs/:id/delegate', auth, h(async (req) => {
@@ -108,6 +120,13 @@ export function localAgentRoutes(auth) {
   // the run's terminal (relay.js): a one-time ticket for /api/local-agents/term — whoever sees the instance watches it, only the worker
   // types (owner); and what is on its screen now
   // (a run sent to a desktop that runs steps in a terminal gets a ticket before its terminal is open: the viewer waits for it there)
+  r.post('/local-agents/jobs/:id/term/local', auth, h(async (req, res) => {
+    res.set('Cache-Control', 'no-store')
+    const job = await jobFor(req)
+    const grant = localTermGrant(req.user, job, R.find(T(), kindOf(job), job.id), req.body)
+    if (!grant) throw Object.assign(new Error(L('이 PC에서 실행 중인 본인의 터미널만 열 수 있어요.', 'Only your live terminal on this computer can be opened.')), { status: 403 })
+    return grant
+  }))
   r.post('/local-agents/jobs/:id/term', auth, h(async (req) => {
     const job = await jobFor(req)
     const S = R.find(config.tenantId, kindOf(job), job.id)

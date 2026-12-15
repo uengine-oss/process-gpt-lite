@@ -1,0 +1,47 @@
+{
+  "baseline": false,
+  "keys": 30,
+  "at": "2026-12-14T21:02:43.792Z",
+  "rows": [
+    {
+      "delayEachWay": 0,
+      "where": "app",
+      "way": "local",
+      "n": 30,
+      "median": 2.8,
+      "p90": 6.9,
+      "max": 8.5,
+      "min": 1
+    },
+    {
+      "delayEachWay": 0,
+      "where": "browser",
+      "way": "relay",
+      "n": 30,
+      "median": 31.1,
+      "p90": 34.5,
+      "max": 49.5,
+      "min": 17.9
+    },
+    {
+      "delayEachWay": 25,
+      "where": "app",
+      "way": "local",
+      "n": 30,
+      "median": 3.1,
+      "p90": 5.4,
+      "max": 8.1,
+      "min": 1.2
+    },
+    {
+      "delayEachWay": 25,
+      "where": "browser",
+      "way": "relay",
+      "n": 30,
+      "median": 116.9,
+      "p90": 119.9,
+      "max": 134.1,
+      "min": 115.3
+    }
+  ]
+}
