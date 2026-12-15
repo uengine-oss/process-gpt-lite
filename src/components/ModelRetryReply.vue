@@ -37,7 +37,7 @@ async function decide(decision) {
     <div v-if="state === 'pending'" class="offer">
       <strong>선배님의 노하우를 배워 놓을까요?</strong>
       <ol><li v-for="step in report.steps" :key="step">{{ step }}</li></ol>
-      <p>질문과 답변은 빼고 이 절차만 비공개 스킬로 저장해요.</p>
+      <p>질문과 답변은 빼고 이 절차만 비공개 스킬로 저장해요. 내 일반 에이전트도 이 절차를 쓸 수 있어요.</p>
       <button type="button" :disabled="waiting" @click="decide('approve')">승인하고 내 스킬에 저장</button>
       <button type="button" :disabled="waiting" @click="decide('reject')">저장 안 함</button>
     </div>

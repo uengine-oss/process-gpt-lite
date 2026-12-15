@@ -59,7 +59,7 @@ export function modelRetryRoutes(auth, deps) {
     try {
       await writeFile(join(dir, 'SKILL.md'), markdown(job, method, name), { mode: 0o600 })
       await save(req.user, dir, name)
-      await q(`update pro_model_retry set state='saved',skill=$4 where ${key} and state='saving'`, [...args, name])
+      await q(`update pro_model_retry set state='saved',saved_at=current_timestamp,skill=$4 where ${key} and state='saving'`, [...args, name])
       res.json({ state: 'saved', name })
     } finally {
       await rm(dir, { recursive: true, force: true })

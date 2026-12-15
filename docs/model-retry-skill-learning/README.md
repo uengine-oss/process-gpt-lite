@@ -1,5 +1,7 @@
 # 단계별 답변과 승인한 절차 재사용
 
+승인한 절차는 내 비공개 스킬로 등록되어 본인의 일반 에이전트도 쓸 수 있다. 단계별 답변과 글 추출에서는 같은 유형에만 자동 적용된다.
+
 ## 채팅에서 시작하기
 
 기본 채팅 입력창의 **+ → 이번 답변 방식**을 열어 질문에 답하기, 초안 작성, 계획 수립 중 하나를 선택한다. 지원하는 사용자에게만 이 선택이 나타난다.
@@ -54,7 +56,8 @@ RECLOCK_LOCK=render ~/.claude/tools/lite/reclock.sh run model-retry-skill-learni
 실제 대화 경로 시험은 PostgreSQL의 initdb와 pg_ctl을 PATH에 넣고 별도로 실행한다. 임시 디렉터리에 Unix 소켓으로만 접속하는 빈 클러스터를 만들며 완료하면 정리한다. 모델 호출은 대역을 사용한다.
 
 ```sh
+bash server/test/model-retry-postgres.sh
 node --test server/test/model-retry-turn.mjs
 ```
 
-화면 시험은 19521·19522, HTTP는 19520, PostgreSQL 소켓은 19529를 사용한다. macOS의 한국어 음성 Yuna와 Pillow, FFmpeg로 만든 영상은 `e2e/reports/model-retry-videos/`에 둔다.
+권한 시험은 임시 DB에서 마이그레이션을 두 번 적용하고 직접 접근 차단과 실행 키 격리를 확인한다. 화면 시험은 19521·19522, HTTP는 19520, PostgreSQL 소켓은 19529를 사용한다. macOS의 한국어 음성 Yuna와 Pillow, FFmpeg로 만든 영상은 `e2e/reports/model-retry-videos/`에 둔다.

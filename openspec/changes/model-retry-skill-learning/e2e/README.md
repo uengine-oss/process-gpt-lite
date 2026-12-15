@@ -18,10 +18,13 @@
 
 ## 화면 시험 결과
 
-F-MR-01 통과 · 14.5초 · 1 worker. 총 6회 모의 호출. 동의를 생략한 첫 실행은 로컬 1회, 저장 거절과 승인 실행은 각각 로컬·Haiku 2회, 승인 후 다른 글은 로컬 1회였다.
+F-MR-01 통과 · 14.2초 · 1 worker. 총 6회 모의 호출. 동의를 생략한 첫 실행은 로컬 1회, 저장 거절과 승인 실행은 각각 로컬·Haiku 2회, 승인 후 다른 글은 로컬 1회였다.
 
 [외부 전달 차단](results/blocked.png) · [저장 거절](results/rejected.png) · [절차 미리보기](results/pending.png) · [내 스킬](results/saved.png) · [다음 글에 적용](results/reused.png)
 
-F-MR-02 통과 · 14.7초 · 1 worker. 총 4회 모의 호출. 외부 전달 거부 시 로컬 1회, 승인 전 계획은 로컬·Haiku 2회, 저장 후 회고 계획은 로컬 1회였다.
+F-MR-02 통과 · 14.9초 · 1 worker. 총 4회 모의 호출. 외부 전달 거부 시 로컬 1회, 승인 전 계획은 로컬·Haiku 2회, 저장 후 회고 계획은 로컬 1회였다.
 
 [+ 메뉴에서 답변 방식과 동의 선택](results/chat-menu.png) · [외부 전달 차단](results/chat-blocked.png) · [전환과 절차](results/chat-pending.png) · [저장 결과](results/chat-saved.png) · [다음 계획에 적용](results/chat-reused.png) · [실제 runTurn 회귀](results/turn.txt)
+
+F-CPL-08의 키보드 경로를 F-MR-02에 추가해 별도로 확인했다. 방향키로 다섯 항목 중 두 번째로 이동하고 Enter로 열었다. 계획 수립 선택 후 Tab으로 확인 단추로 옮겼다. 확인과 Esc 모두 추가 메뉴로 포커스가 돌아왔고 화면 낭독기용 이름에 선택한 방식이 들어갔다. 모의 호출은 총 4회로 유지됐다.
+두 화면 모두 승인 전에 본인의 일반 에이전트도 사용할 수 있다는 문구가 표시되는지 검사했다.

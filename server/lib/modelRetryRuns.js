@@ -15,7 +15,7 @@ export async function executeRetry({ tenant, q, call, readPrivate, modelAllowed 
   try {
     await onClaim?.()
     const [prior] = await q(`select skill,method from pro_model_retry where tenant_id=$1 and user_id=$2
-      and job=$3 and state='saved' order by created_at desc,run_id desc limit 1`, [...owner, job])
+      and job=$3 and state='saved' order by saved_at desc nulls last,run_id desc limit 1`, [...owner, job])
     let learned
     if (prior && await readPrivate(user, prior.skill) === markdown(job, prior.method, prior.skill)) learned = prior.method
     const { method, ...report } = await runSteps({ job, text, external, signal, policy, learned,
