@@ -1,0 +1,20 @@
+# 시험 증거
+
+2026-12-15 · macOS, Node 25.2.1. [재현 명령](../../../../docs/model-retry-skill-learning/README.md)
+
+| 대상 | 시험 | 격리 범위 |
+|---|---|---|
+| 전환 순서, 정책·비용 경계, 형식, 거부, 중단, 빈 답 | model-retry.test.js | JSON 사례와 모의 응답 |
+| 일반 호출 호환성, 키 거부, 사용량 태그 | model-retry-client.test.js | 실제 클라이언트, 설정·DB·fetch 대역 |
+| 중복·권한·회사 경계, 절차 지문, 승인·거절과 재사용 | model-retry.e2e.mjs | Express 19520, 메모리 SQLite, 인증·모델·폴더 대역 |
+| 비공개 저장과 실행 사본 | model-retry-private.test.js | 실제 저장 함수와 임시 Git, DB·색인 대역 |
+| 기존 스킬 다듬기 판정 | skillMention.test.js | 기존 판정 대역, 설정과 모델 모듈을 로드 훅으로 격리 |
+| 화면에서 전환·거절·승인·재사용 | F-MR-01 | Chromium, 실제 SkillList와 Express 19521, 모의 제공자 |
+
+PostgreSQL의 RLS와 실제 인증, 운영 모델의 비용과 품질은 시험하지 않았다. HTTP 시험은 SQL의 테이블과 색인 및 실행 쿼리를 사용하고 PostgreSQL 전용 권한문은 제외한다. 알림, 예약, 결제 도구 요청은 대역 응답으로만 주입하고 실행 경로가 없는지 검사한다.
+
+## 화면 시험 결과
+
+F-MR-01 통과 · 15.4초 · 1 worker. 총 6회 모의 호출. 동의를 생략한 첫 실행은 로컬 1회, 저장 거절과 승인 실행은 각각 로컬·Haiku 2회, 승인 후 다른 글은 로컬 1회였다.
+
+[외부 전달 차단](results/blocked.png) · [저장 거절](results/rejected.png) · [절차 미리보기](results/pending.png) · [내 스킬](results/saved.png) · [다음 글에 적용](results/reused.png)
