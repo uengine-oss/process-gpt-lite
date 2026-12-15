@@ -1,0 +1,9 @@
+PASS agenda-reminders 프로젝트에서 정한 날짜를 약속 알림으로 챙긴다 3
+PASS agenda-reminders 출장 마일스톤은 미리 준비한다 2
+PASS agenda-reminders 숙소 선호는 본인이 저장하고 관리한다 2
+PASS project-room 마일스톤의 용도와 완료를 관리한다 2
+PASS ADR structure
+Change 'milestone-trip-reminders' is valid
+OK   openspec/changes/milestone-trip-reminders/design.md#1 (line 42) class
+OK   openspec/changes/milestone-trip-reminders/design.md#2 (line 72) sequence
+2/2 ok

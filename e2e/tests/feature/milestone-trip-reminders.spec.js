@@ -1,0 +1,71 @@
+import { test, expect } from '@playwright/test'
+import { mkdirSync } from 'node:fs'
+
+test('MTR-01 마일스톤 → 출장 준비 → 개인 설정 → 완료', async ({ page }) => {
+  test.skip(!process.env.MTR_SHOTS, 'requires the disposable milestone fixture')
+  const out = process.env.MTR_SHOTS
+  mkdirSync(out, {recursive:true})
+  const origin = 'http://127.0.0.1:19510'
+  await page.route('**/*', r => r.request().url().startsWith(origin+'/') ? r.continue() : r.abort())
+  const errors = []
+  page.on('pageerror', e => errors.push(e.message))
+  page.on('response', r => { if (r.status() >= 400) errors.push(r.url()) })
+  const el = key => page.locator(`[data-test="${key}"]`)
+  const shot = async name => {
+    await page.waitForTimeout(550)
+    await page.screenshot({path:out+'/'+name+'.png',fullPage:true})
+    await page.waitForTimeout(1200)
+  }
+  try {
+    await page.goto(origin+'/e2e/fixtures/milestone-trip.html')
+    await expect(el('agenda-title')).toHaveText('교육 자료 제출')
+    await el('milestone-add-btn').click()
+    const day = n => new Date(Date.now()+n*86400000).toISOString().slice(0,10)
+    await el('milestone-add-date').fill(day(5))
+    await el('milestone-add-end').fill(day(7))
+    await el('milestone-add-title').fill('부산 현장 교육')
+    await el('milestone-add-kind').selectOption('trip')
+    await shot('01-add')
+    await el('milestone-add-save').click()
+    await expect(el('milestone-row')).toHaveCount(2)
+    await page.reload()
+    await expect(el('trip-head')).toContainText('부산 현장 교육')
+    await expect(el('trip-source')).toHaveText('프로젝트 마일스톤')
+    const select = el('lodging').locator('select')
+    await select.selectOption('quiet')
+    await el('lodging').getByText('저장',{exact:true}).click()
+    await expect(el('lodging')).toContainText('저장했어요')
+    await shot('02-home')
+    await page.reload()
+    await expect(select).toHaveValue('quiet')
+    await select.selectOption('station')
+    await el('lodging').getByText('저장',{exact:true}).click()
+    await expect(el('lodging')).toContainText('저장했어요')
+    await el('trip-ask').click()
+    await expect(el('trip-result')).toBeVisible()
+    await shot('03-look')
+    await el('trip-done').click()
+    await expect(el('trip-card')).toHaveCount(0)
+    await el('lodging').getByText('삭제',{exact:true}).click()
+    await expect(el('lodging')).toContainText('삭제했어요')
+    await el('milestone-go').filter({hasText:'부산'}).click()
+    await el('milestone-done').check()
+    await el('milestone-edit-save').click()
+    await expect(el('milestone-row').last()).toContainText('완료')
+    await page.reload()
+    await expect(el('agenda-title')).toHaveText('교육 자료 제출')
+    await expect(el('trip-card')).toHaveCount(0)
+    await expect(el('lodging').getByText('삭제',{exact:true})).toHaveCount(0)
+    await shot('04-complete')
+    await page.setViewportSize({width:390,height:844})
+    await el('milestone-go').last().click()
+    await expect(el('milestone-done')).toBeChecked()
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390)
+    await shot('05-mobile')
+    expect(errors).toEqual([])
+  } catch(e) {
+    console.error(errors,await page.locator('body').innerText())
+    await page.screenshot({path:out+'/error.png',fullPage:true})
+    throw e
+  }
+})

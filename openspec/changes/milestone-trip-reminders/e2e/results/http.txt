@@ -1,0 +1,5 @@
+PASS HTTP project writes, owner + accepted only, parallel tick, source links
+PASS preference isolation, edit/delete, read-only browser double
+PASS local D-7, answered D-3, reschedule, end-date deadline, mute
+PASS re-enable, DST, leave, completion, deletion
+PASS same-day catch-up, rename deduplication, cancellation before next tick

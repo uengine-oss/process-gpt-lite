@@ -1,0 +1,11 @@
+<!doctype html><html lang="ko" data-theme="light"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>마일스톤과 출장 준비 · Lite 화면 시험</title>
+<div id="app"></div>
+<script type="module">
+import { createApp } from 'vue'
+import { createPinia } from 'pinia'
+import { createRouter, createMemoryHistory } from 'vue-router'
+import Scene from './MilestoneTrip.vue'
+import '../../src/styles/base.css'
+createApp(Scene).use(createPinia()).use(createRouter({history:createMemoryHistory(),routes:[{path:'/:pathMatch(.*)*',component:Scene}]})).mount('#app')
+</script></html>
