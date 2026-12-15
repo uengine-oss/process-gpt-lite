@@ -112,6 +112,19 @@ test('페이지 스크립트: 비밀 칸의 값은 읽기에도 낱말에도 없
   assert.doesNotMatch(String(P.GUARD_JS), /__proVaultCapture/, 'PC 에서 친 로그인은 보고하지 않는다')
 })
 
+// ---- 2026-12-14 change browser-learn-from-pc-view: 사람이 손으로 누른 것(이 PC 에 보인 창) ----
+test('손으로 누른 것을 읽는 스크립트는 값 · 친 글자를 읽지 않고, 로그인 화면은 구조로 — 키는 듣지 않는다', () => {
+  assert.ok(OPS.has('pressedAt'), '「직접 제어」 누름을 먼저 읽는 동작')
+  // (what a press lands on: DESCRIBE_JS without an editor's text — noEditable; the page's own structure says sign-in)
+  assert.match(String(P.PRESSED_AT_JS), /noEditable: true/)
+  assert.match(String(P.PRESSED_AT_JS), /signIn: SI\(el\)/)
+  assert.doesNotMatch(String(P.PRESSED_AT_JS), /\.value\b/, '칸의 값은 읽지 않는다')
+  const host = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'browser', 'host.js'), 'utf8')
+  // (only the left button going down is looked at — never a key event of the window)
+  assert.match(host, /ev\?\.type === 'mouseDown'/)
+  assert.doesNotMatch(host, /type === 'keyDown'|type === 'char'|before-input-event/, '창의 키 입력은 듣지 않는다')
+})
+
 // ---- 2026-11-25 review ----
 const bytes = (m) => Buffer.byteLength(JSON.stringify(m))
 

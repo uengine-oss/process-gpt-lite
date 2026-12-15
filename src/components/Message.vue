@@ -265,6 +265,21 @@ async function pickAlarm(level) {
   alarmErr.value = ''
   try { await api(`/schedules/${encodeURIComponent(c.value.scheduleId)}/alarm`, { method: 'POST', body: { level } }); alarmPicked.value = level } catch (e) { alarmErr.value = e.message } finally { alarmBusy.value = false }
 }
+// 「배웠어요: … · 되돌리기 · 보기」(server lib/browserHabitsOwn.js — a browser habit of the person's own, learned from what they showed or approved
+// outside a project of theirs, change browser-learn-from-pc-view): 되돌리기 takes that line back (the chip says so — on every screen, from the
+// server), 보기 opens 설정 › 습관
+const habitUndone = ref(false)
+// (whose habit: in a project someone shared, the room's others see the chip as they see the task's card — 되돌리기 · 보기 are the person's own;
+// an older chip that names no one: as before)
+const myHabit = computed(() => !c.value.habitLearned?.who || c.value.habitLearned.who === meId.value)
+async function undoHabit() {
+  planBusy.value = true
+  planErr.value = ''
+  try {
+    await api(`/browser/habits/${encodeURIComponent(c.value.habitLearned.id)}`, { method: 'DELETE', body: { chipId: props.msg.id } })
+    habitUndone.value = true
+  } catch (e) { planErr.value = e.message } finally { planBusy.value = false }
+}
 async function undoPlan() {
   planBusy.value = true
   planErr.value = ''
@@ -696,6 +711,16 @@ onMounted(async () => {
         <!-- the words kept only — a document open or an output just made: they can run now (server lib/projectNote.js offerApply) -->
         <small v-if="c.planChange.apply?.state === 'applied'" class="pdone" data-testid="plan-change-applied">반영을 시작했어요</small>
         <button v-else-if="c.planChange.apply?.state === 'offered'" class="pbtn press pgo" :disabled="planBusy" data-testid="plan-change-apply" @click="applyPlan">지금 반영하기</button>
+      </span>
+      <small v-if="planErr" class="aerr">{{ planErr }}</small>
+    </div>
+    <!-- a browser habit of my own (server lib/browserHabitsOwn.js): 「배웠어요: <사이트> — <한 줄>」, 「되돌리기」 and 「보기」 (설정 › 습관) -->
+    <div v-else-if="msg.kind === 'chip' && c.habitLearned" class="chip planchg" data-testid="habit-learned">
+      <Icon name="check" :size="16" /> <span class="ct" data-testid="habit-learned-text">{{ c.text }}</span>
+      <span class="pacts">
+        <small v-if="c.habitLearned.undone || habitUndone" class="pdone" data-testid="habit-learned-undone">되돌렸어요</small>
+        <button v-else-if="myHabit" class="pbtn press" :disabled="planBusy" data-testid="habit-learned-undo" @click="undoHabit">되돌리기</button>
+        <button v-if="myHabit" class="pbtn press" data-testid="habit-learned-open" @click="router.push('/settings/habits')">보기</button>
       </span>
       <small v-if="planErr" class="aerr">{{ planErr }}</small>
     </div>

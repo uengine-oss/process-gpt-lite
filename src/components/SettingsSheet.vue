@@ -11,6 +11,7 @@ import UsagePlan from './UsagePlan.vue'
 import PolicyCenter from './PolicyCenter.vue'
 import ApprovalInbox from './ApprovalInbox.vue'
 import FollowupList from './FollowupList.vue'
+import BrowserHabits from './BrowserHabits.vue'
 import SharingCenter from './context/SharingCenter.vue'
 import MailConnect from './MailConnect.vue'
 import TelegramConnect from './TelegramConnect.vue'
@@ -253,6 +254,8 @@ const simLabel = computed(() => (sky.simHour == null ? '실시간' : `${Math.flo
       <SkillList v-if="page === 'skills'" :name="sub" />
 
       <!-- 후행 습관: 비서가 배운, 결과물 뒤에 시키는 일 (server lib/followups.js) -->
+      <!-- (my browser habits — what I showed an agent's browser task outside a project of mine: change browser-learn-from-pc-view) -->
+      <BrowserHabits v-if="page === 'habits'" />
       <FollowupList v-if="page === 'habits'" />
 
       <!-- accounts (vault) -->

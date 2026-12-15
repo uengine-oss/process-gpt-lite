@@ -11,7 +11,7 @@ import crypto from 'node:crypto'
 import { config } from './config.js'
 import { q, sessionFor, refresh, userFromJwt, isMember, isMemberEmail, normEmail } from './lib/supa.js'
 import { subscribe, emit, poll, lastSeq } from './lib/bus.js'
-import { mainThread, getThread, addMessage, setThreadStatus, roomRows } from './lib/store.js'
+import { mainThread, getThread, addMessage, updateMessage, setThreadStatus, roomRows } from './lib/store.js'
 import { runTurn, delegate, stopTurns, onceTurn, resumeTask, taskWordsOf } from './lib/agent.js'
 import { turnRoutes } from './lib/turnPlan.js'
 import { projectNoteRoutes } from './routes/projectNote.js'
@@ -44,6 +44,7 @@ import { ruleOf, removeRule, settleRuleConfirm } from './lib/roomRules.js'
 import * as vault from './lib/vault.js'
 import * as browser from './lib/browser.js'
 import * as browserAllows from './lib/browserAllows.js'
+import * as browserHabitsOwn from './lib/browserHabitsOwn.js'
 import * as browserRemote from './lib/browserRemote.js'
 import * as browserWhere from './lib/browserWhere.js'
 import * as browserLease from './lib/browserLease.js'
@@ -715,23 +716,42 @@ app.get('/api/threads/:id/topics', auth, async (req, res) => {
 // ---------- threads ----------
 app.get('/api/threads', auth, async (req, res) => {
   // (each with its folder: lib/folders/threadFolders.js)
-  if (req.query.kind !== 'project') return res.json(await TF.withFolders([await mainThread(req.user.id)]).catch(async () => [await mainThread(req.user.id)]))
+  if (req.query.kind !== 'project') return res.json(await TF.withFolders([await mainThread(req.user.id)], req.user).catch(async () => [await mainThread(req.user.id)]))
   const own = await q(`select * from pro_threads where user_id=$1 and kind='project' order by updated_at desc`, [req.user.id])
   // (and the projects others invited this person into, once accepted — marked member, with whose they are: lib/projectMembers.js)
   const theirs = await PM.memberProjects(req.user.id).catch((e) => { console.warn('[project-members] list', e.message); return [] })
   const rows = theirs.length ? [...own, ...theirs].sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)) : own
-  res.json(await TF.withFolders(rows).catch(() => rows))
+  res.json(await TF.withFolders(rows, req.user).catch(() => rows))
 })
 app.post('/api/threads', auth, async (req, res) => {
   // the folder the project works in (an existing one, or a new one by name) — checked first, so a refusal makes no project
   let folder = null
-  try { folder = await TF.projectFolder(req.user, { folder: req.body.folder, newFolder: req.body.newFolder }) } catch (e) { return res.status(e.status || 500).json({ error: e.message }) }
+  // 새 프로젝트's picks (openspec/changes/project-start-pick-types): one work kit as its structure, knowledge · skills as references — the
+  // project's own folder holds its outputs (TF.projectPicks · linkStart); {folder} — one item, as the page sent it before (TF.linkPicked)
+  const picked = req.body.kit || (Array.isArray(req.body.refs) && req.body.refs.length) ? { kit: req.body.kit || null, refs: Array.isArray(req.body.refs) ? req.body.refs : [] } : null
+  let picks = null
+  try {
+    if (picked) picks = await TF.projectPicks(req.user, picked)
+    else folder = await TF.projectFolder(req.user, { folder: req.body.folder, newFolder: req.body.newFolder })
+  } catch (e) { return res.status(e.status || 500).json({ error: e.message }) }
   // the room is made at once under the request's first words, and the model's title replaces them when it
   // comes: waiting for it first left a new project with nothing on screen for 20 s (recording 2026-11-21)
   const text = String(req.body.text || '')
   const draft = projectDraftTitle(text)
   const [row] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning *`, [req.user.id, draft])
-  if (folder) row.folder = await TF.linkProject(req.user, row, folder).catch((e) => { console.warn('[folders] project link', e.message); return null })
+  if (picks) {
+    // (a refusal while laying it down — the work kit could not be laid down: no project after all, the room goes and the person is told)
+    try { row.folder = await TF.linkStart(req.user, row, picks) } catch (e) {
+      console.warn('[folders] project start', e.message)
+      if (e.status && e.status < 500) {
+        await q('delete from pro_threads where id=$1', [row.id]).catch(() => {})
+        return res.status(e.status).json({ error: e.message, ...(e.code ? { code: e.code } : {}) })
+      }
+      row.folder = null
+    }
+  }
+  // (one item the old way: a skill · work kit read the new way, a knowledge worked in as before — TF.linkPicked)
+  else if (folder) row.folder = await TF.linkPicked(req.user, row, folder).catch((e) => { console.warn('[folders] project link', e.message); return null })
   // no folder chosen: the project's own folder (folders/projectFolder.js — in no folder list, its people the project's)
   else row.folder = await PF.createFor(req.user, row).then((f) => (f ? TF.folderPayload(row.id) : null)).catch((e) => { console.warn('[project folder] new', e.message); return null })
   emit(req.user.id, 'thread', row)
@@ -1453,6 +1473,25 @@ app.delete('/api/browser/allows', auth, async (req, res) => {
 // memory, the person's own only (lib/browser.js revokeAllowById)
 app.delete('/api/browser/allows/:id', auth, async (req, res) => {
   try { const r = await browser.revokeAllowById(req.user.id, req.params.id); if (r.notYours) return res.status(403).json({ error: L('다른 사람의 승인 기억이라 거둘 수 없어요.', "That remembered approval is someone else's — it cannot be taken back here.") }); res.status(r.removed ? 200 : 404).json({ ok: !!r.removed, ...r }) } catch (e) { console.warn('[browser-allows]', e.message); res.status(500).json({ error: e.message }) }
+})
+// 내 브라우저 습관 (Settings › 습관 — lib/browserHabitsOwn.js, 2026-12-14 change browser-learn-from-pc-view): what the person showed or approved
+// in a browser task outside a project of theirs, per site — the person's own, this company's only. DELETE: 지우기 in the list, and 되돌리기 on
+// the room's chip 「배웠어요: …」 (chipId: that chip says 「되돌렸어요」) — the line is kept as taken back, not learned again on that site
+app.get('/api/browser/habits', auth, async (req, res) => {
+  try { res.json(await browserHabitsOwn.list(req.user.id)) } catch (e) { console.warn('[browser-habits]', e.message); res.status(500).json({ error: e.message }) }
+})
+app.delete('/api/browser/habits/:id', auth, async (req, res) => {
+  try {
+    const r = await browserHabitsOwn.takeBack(req.user.id, req.params.id)
+    // (the chip of that very line says it was taken back, on every device — only when this person's own line was just taken back: its id is
+    // theirs alone, made by the server, so the chip that carries it is the one posted for them)
+    const chipId = String(req.body?.chipId || '')
+    if (/^[0-9a-f-]{36}$/i.test(chipId) && r.removed) {
+      const [m] = await q(`select id, content from pro_messages where id=$1 and kind='chip' and content->'habitLearned'->>'id' = $2`, [chipId, req.params.id])
+      if (m) await updateMessage(req.user.id, m.id, { habitLearned: { ...m.content.habitLearned, undone: true } })
+    }
+    res.status(r.removed ? 200 : 404).json({ ok: !!r.removed, ...r })
+  } catch (e) { console.warn('[browser-habits]', e.message); res.status(500).json({ error: e.message }) }
 })
 // 「다시 하기」 on a task card cut off by a restart (lib/browserLease.js again, need 'restart'): claimed in one statement — queued, held by
 // this server — then that task again on its own card, from where it stopped (lib/agent.js resumeTask — the result goes to the chat as any

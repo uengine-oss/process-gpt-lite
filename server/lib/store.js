@@ -38,7 +38,11 @@ async function byOf(userId, threadId, role, content) {
   return { id: String(userId), name: p?.name || '' }
 }
 
-export async function addMessage(userId, threadId, role, kind, content) {
+// once(threadId): a line there may be only one of (a partial unique index on pro_messages — the 「프로젝트로 시작」 card of a set of files, a mail,
+// a conversation: server/sql/087_offer_once.sql). It goes in with insert … on conflict do nothing, one statement on any server; when another
+// caller's got in first, once(the room it would have gone to) reads that one, and that one is the answer (nothing written, nothing emitted).
+// once() finding none (closed again meanwhile): the line is tried again — three rounds at most, then null.
+export async function addMessage(userId, threadId, role, kind, content, { once = null } = {}) {
   // a line filed aside into a conversation of the main chat that now lives in a project (lib/conversationMove.js — a mail's line, a
   // follow-up's): it goes there, under its sub-topic, so the conversation stays in one place
   const aside = content?.context?.action === 'aside' && content.context.conversationId ? String(content.context.conversationId) : null
@@ -48,12 +52,18 @@ export async function addMessage(userId, threadId, role, kind, content) {
   }
   const by = await byOf(userId, threadId, role, content)
   if (by) content = { ...content, by }
-  const [m] = await q(
-    `insert into pro_messages(thread_id,role,kind,content) values ($1,$2,$3,$4) returning *`,
-    [threadId, role, kind, content])
-  await q('update pro_threads set updated_at=now() where id=$1', [threadId])
-  await fanout(userId, threadId, 'message', m)
-  return m
+  for (let round = 0; ; round++) {
+    const [m] = await q(
+      `insert into pro_messages(thread_id,role,kind,content) values ($1,$2,$3,$4)${once ? ' on conflict do nothing' : ''} returning *`,
+      [threadId, role, kind, content])
+    if (m) {
+      await q('update pro_threads set updated_at=now() where id=$1', [threadId])
+      await fanout(userId, threadId, 'message', m)
+      return m
+    }
+    const other = await once(threadId)
+    if (other || round >= 2) return other || null
+  }
 }
 
 export async function updateMessage(userId, id, content) {

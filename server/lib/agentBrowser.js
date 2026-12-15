@@ -233,8 +233,9 @@ export const attendedBy = (turn) => !notAttended(turn)
 // effect gate's intent question — the steps were written by the front model for this turn, and are not theirs: independent review
 // 2026-12-04) }
 // …and habits (their project's browser habits, each with its site — lib/projectNote.js habitList: what they approved or showed on an earlier
-// task; only the intent question reads them, for the action's site, by_habit — 2026-12-04, M-1204-12). Neither the plan nor the text for the
-// browser's model holds them (noteText — independent review 2026-12-04).
+// task; the intent question reads them, for the action's site, by_habit — 2026-12-04, M-1204-12). Neither the plan's text nor the background
+// holds them (noteText — independent review 2026-12-04): the browser task gives its own planner and model the lines of its own sites apart,
+// as data (lib/browser.js habitNote — 2026-12-14 change browser-learn-from-pc-view).
 async function backgroundOf(userId, threadId, view) {
   const PN = await import('./projectNote.js')
   const note = await PN.noteRow(userId, threadId).then((r) => r?.note || null, () => null)
@@ -341,6 +342,9 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   let counted = true
   const uncount = () => { if (!counted) return; counted = false; const n = (starting.get(uid) || 1) - 1; if (n > 0) starting.set(uid, n); else starting.delete(uid) }
   const { text: background, plan: projectPlan, habits: projectHabits } = person ? await backgroundOf(user.id, who.threadId, view).catch(() => ({ text: '', plan: '', habits: [] })) : { text: '', plan: '', habits: [] }
+  // the person's own browser habits (lib/browserHabitsOwn.js — what they showed or approved on an earlier task outside a project of theirs,
+  // per site; 2026-12-14 change browser-learn-from-pc-view): read as the project's are, for the sites of each action (lib/browser.js habitsHere)
+  const ownHabits = person ? await import('./browserHabitsOwn.js').then((OH) => OH.habitList(user.id)).catch(() => []) : []
   // this person's own standing rule for this room (lib/roomRules.js — kept on the room's notice message, with their words as they said them:
   // roomRule.said). 2026-12-02 production (phone recording 05:54): a room whose rule says 「앞으로 이 방에 올리는 링크는 NotebookLM 으로
   // 슬라이드 만들어 줘」 got a link alone; the agent started a browser task for NotebookLM, which only read — the link names no site — and the
@@ -473,7 +477,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
     // the person's own: their words from the turn (never the goal the agent wrote) set what it may do; questions go to their card, and
     // paying, sending or sharing, and what cannot be undone wait for their approval (lib/browser.js effect gate, lib/browserApprovals.js)
     ? { userId: user.id, threadId: who.threadId, goal, startUrl, skill: sk?.name, own: true, unattended: false, said: words, ...(confined ? { confined } : {}),
-      queue: { asked: said, default: 'after' }, background, projectPlan, projectHabits, sites: workSites, saidOwn: [said], ...(given.length ? { files: given } : {}), ...(askFirst ? { askFirst } : {}),
+      queue: { asked: said, default: 'after' }, background, projectPlan, projectHabits, ownHabits, sites: workSites, saidOwn: [said], ...(given.length ? { files: given } : {}), ...(askFirst ? { askFirst } : {}),
       // (hosts where other people's documents open — a skill's metadata.shared_content, e.g. docs.google.com: forms and documents anyone
       // shares — are where the person's words point, but files go up there only after a card each: independent review)
       ...(sharedHosts.length && workSites.some((h) => sharedHosts.includes(h)) ? { uploadSites: workSites.filter((h) => !sharedHosts.includes(h)) } : {}),

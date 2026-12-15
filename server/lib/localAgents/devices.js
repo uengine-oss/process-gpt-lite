@@ -201,7 +201,11 @@ export function capsOf(raw = {}) {
     templates: raw?.templates === true,
     // (freshFrames: its browser's pictures are of the page the task is on — never an earlier page's frame, a tab that draws nothing is
     // captured — desktop 0.2.13, lib/browserRemote.js frameShot)
-    freshFrames: raw?.freshFrames === true }
+    freshFrames: raw?.freshFrames === true,
+    // (handSteps: its browser tells what the person pressed — 「직접 제어」 on the card, read before the press (pressedAt), and their own hand in
+    // the window of 「이 PC에서 보기」 (browser-event hand) — never a key, a field's value or a sign-in page; the next desktop after 0.2.13,
+    // lib/browser.js noteHand · lib/browserRemote.js pressedAt)
+    handSteps: raw?.handSteps === true }
 }
 // browser: 「브라우저 작업은 내 PC에서」 — this PC's own setting (desktop 0.2.3): 'own' (the person's own tasks, the default) · 'all' (also tasks
 // nobody watches) · 'off' (lib/browserRemote.js routeOf)

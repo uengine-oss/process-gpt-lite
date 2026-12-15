@@ -30,7 +30,7 @@ import { STEP, navigate, settleAfter, lookAll, throttledScreencast, releaseProfi
   SECRET_SELECTOR, IS_SECRET_JS, DESCRIBE_JS, SIGN_IN_JS, PAGE_WORDS_JS } from './browserSteps.js'
 import { clipOf, PIC } from './webEvidence.js'
 // what a press at a point lands on: the nearest control holding the element there (PageDriver.pressedAt)
-const PRESS_AT = 'button,a[href],[role=button],[role=link],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=option],[role=tab],[role=checkbox],[role=radio],[role=switch],input,select,textarea,summary'
+export const PRESS_AT = 'button,a[href],[role=button],[role=link],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=option],[role=tab],[role=checkbox],[role=radio],[role=switch],input,select,textarea,summary'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 

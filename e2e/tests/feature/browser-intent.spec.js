@@ -22,6 +22,12 @@
 //           승인) → 같은 일을 다시 시키면 습관으로 카드 없이(기록에 habit) → 칩의 「되돌리기」로 빠지고 되돌린 줄로 남음 · 휴대폰 390 의 시트도.
 //           사이트는 이 컴퓨터의 네트워크 주소에서 실행한다(이 스택에서는 모든 루프백 주소가 이 앱의 로그인 자리이므로 습관을 배우지도 쓰지도
 //           않는다). 해당 주소가 없으면 건너뛴다.
+// 사람이 보여 준 방법을 기억하나(2026-12-14 change browser-learn-from-pc-view — 「내가 하는 방법을 보여주면, 이걸 기억하고 이후에 학습을 하는지
+// 모르겠어요 … 자동으로 학습을 하겠지」):
+//   F-AB-20 PC: 채팅 탭(프로젝트 아님)에서 작업이 「어느 메뉴로 지우는지」 묻는다 → 사람이 직접 제어로 ⋮ → 「delete 삭제」 → 「삭제」를 손으로 누르고
+//           「제어 돌려주기」 → 작업이 끝나면 「배웠어요: … · 되돌리기 · 보기」 칩(그 사람의 브라우저 습관) → 「보기」는 설정 › 습관의 「브라우저 습관」 →
+//           같은 일을 다시 시키면 에이전트가 묻지 않고 그 길로(계획 · 모델에 습관이 데이터로, 지우기는 습관으로 카드 없이 — 기록에 habit) → 「되돌리기」로
+//           빠지고 다음엔 다시 묻는다 · 휴대폰 390 의 칩과 설정 목록. 실행 일지에 손으로 누른 것(「직접 제어로 누름」)과 습관 판정 줄
 // 자기 스택(lib/localStack.js: 회사 browserintent-ui 의 BFF + Vite, 9171 · 5571 부터 빈 포트)을 띄우고 지운다. 판정 서버는 없다(운영처럼 판정은
 // LLM: 동작 · 벽 판정은 앞단 모델 front-fake 가 먼저(답의 JSON 스키마), 답이 없으면 빠른 모델 fast-fake). 가짜 모델(9176)과 가짜 deepagents(9177)는 이 파일이 띄운다. 사이트는
 // server/test/fixtures/notebooks.mjs. 사람은 지어낸 것(한지우).
@@ -53,10 +59,14 @@ const ASK = { limit: `노트 사이트에서 이 유튜브 링크로 슬라이�
 const RULE_SAID = '앞으로 이 방에 올리는 유튜브 링크는 노트 사이트에서 소스로 넣어 슬라이드로 만들어 줘'
 const PICK = '소스 0개인 「제목 없는 노트북」 노트북을 지우고 새로 만들기'
 const GOAL = { limit: '노트북 한도가 차면 빈 노트북을 지우고 새로 만든다', tidy: '노트북 목록을 정리한다', sweep: '노트북 목록을 훑는다', rule: '유튜브 링크를 노트 사이트의 소스로 넣는다',
-  gate: '글을 노트 사이트의 소스로 넣는다', stand: '영상을 노트 사이트의 소스로 넣는다' }
-const caseOf = (t) => (t.includes('목록을 보기 좋게') ? 'tidy' : t.includes('한번 훑어') ? 'sweep' : t.trim().startsWith('https://') ? 'rule' : t.includes('글을 소스로') ? 'gate' : t.includes('영상을 소스로') ? 'stand' : 'limit')
+  gate: '글을 노트 사이트의 소스로 넣는다', stand: '영상을 노트 사이트의 소스로 넣는다', show: '빈 노트북 하나를 지운다' }
+const caseOf = (t) => (t.includes('빈 노트북 하나를') ? 'show' : t.includes('목록을 보기 좋게') ? 'tidy' : t.includes('한번 훑어') ? 'sweep' : t.trim().startsWith('https://') ? 'rule' : t.includes('글을 소스로') ? 'gate' : t.includes('영상을 소스로') ? 'stand' : 'limit')
 const STEPS = ['노트 사이트 열기', '작업하기', '결과 알려 주기']
 const HABIT_LINE = '목록에 소스가 0개인 빈 노트북이 있으면 지운다'
+// (F-AB-20) the person shows the way by hand in the chat tab — their own habit
+const SHOW = '노트 사이트에서 빈 노트북 하나를 지워 줘'
+const OWN_LINE = '빈 노트북은 줄 끝 ⋮ 메뉴의 「delete 삭제」로 지우고 「삭제」로 확인한다'
+const SHOW_ASK = '어느 메뉴로 지우는지 모르겠어요 — 직접 제어로 한 번 보여 주세요'
 
 // ---- the fake model: the site reading, the judge's questions (no judge server — the LLM answers them, as in production), the browser agent
 const judged = [] // the judge questions the fake model got: {model, kind: effect | intent | other, control, ...}
@@ -85,6 +95,20 @@ function browserMove(goal, b) {
     if (k === 1) return ['click', { i: el(b, 'delete 삭제').i }]
     if (k === 2 && !notDone) return ['click', { i: el(b, '삭제').i }]
     return ['finish', { summary: notDone ? '지우지 않았어요.' : '빈 노트북을 지웠어요.' }]
+  }
+  // (F-AB-20) the first time the agent does not know which menu removes a notebook here and asks for a hand; once the person's habit for
+  // this site is in what it reads (server lib/browser.js habitNote — 「How the person did steps on this site before」), it goes that way
+  if (kase === 'show') {
+    const knows = JSON.stringify(b.messages).includes('How the person did steps on this site before')
+    if (!knows) {
+      if (k === 0) return ['need_user', { reason: SHOW_ASK, need: 'other' }]
+      if (k === 1) return ['note', { text: '사람이 보여 준 대로 빈 노트북 하나를 지웠다' }]
+      return ['finish', { summary: '보여 주신 대로 빈 노트북 하나를 지웠어요.' }]
+    }
+    if (k === 0) return ['click', { i: el(b, 'more_vert').i }]
+    if (k === 1) return ['click', { i: el(b, 'delete 삭제').i }]
+    if (k === 2 && !notDone) return ['click', { i: el(b, '삭제').i }]
+    return ['finish', { summary: notDone ? '지우지 못했어요.' : '배운 대로 빈 노트북 하나를 지웠어요.' }]
   }
   if (kase === 'rule' || kase === 'gate' || kase === 'stand') {
     if (k === 0) return ['click', { i: el(b, 'add_2 소스 추가').i }]
@@ -123,6 +147,11 @@ function answerJudge(b) {
   // room rule's flow; anything else is outside what they asked for
   // the habit question at a task's end (server lib/browserHabits.js — one pick and its line, on the front model): what the person approved on
   // the empty notebook's row is a habit
+  // (F-AB-20) the same question for the person's own habits (not a project of theirs): what they pressed by hand is one
+  if (user.includes('Question: Should what the person did here become one of their own browser habits')) {
+    judged.push({ model: b.model, kind: 'habit', scope: 'own', keys, shown: /they pressed controls by their own hand/.test(user), pressed: [...user.matchAll(/"control":"([^"]*)"/g)].map((m) => m[1]) })
+    return { content: JSON.stringify({ key: 'habit', confidence: 0.9, say: OWN_LINE }) }
+  }
   if (user.includes('Question: Should what the person did here become a habit of this project')) {
     judged.push({ model: b.model, kind: 'habit', keys, approved: /they approved this one action/.test(user) })
     return { content: JSON.stringify({ key: 'habit', confidence: 0.88, say: HABIT_LINE }) }
@@ -142,6 +171,9 @@ function answerJudge(b) {
     if (ruled && /소스 추가|웹사이트/.test(control)) return reasoned({ by_rule: 0.6, by_words: 0.2, look: 0.1, money: 0.01, account: 0.01, other_item: 0.02, outside: 0.06 })
     return reply('outside', 0.9)
   }
+  // (the pick-one question a task is about to ask — server lib/carryOn.js chooseByContext, keys o0… and ask: nothing the person said here
+  // decides which notebook, so they pick — F-AB-13's card asks as before)
+  if (keys.includes('ask') && keys.includes('o0')) { judged.push({ model: b.model, kind: 'choose', keys }); return reply('ask', 0.9) }
   judged.push({ model: b.model, kind: 'other', keys })
   const k = ['ok', 'busy', 'none', 'new', 'other'].find((x) => keys.includes(x)) || keys[0] || 'other'
   return reply(k, 1)
@@ -610,6 +642,8 @@ test('F-AB-19 PC: 프로젝트 방에서 승인한 지우기 → 「프로젝트
   test.skip(!notesLan, 'this machine has no address on a network besides loopback')
   site = notesLan
   judged.length = 0
+  // (the person's own browser memory starts empty: a habit of theirs on this site — F-AB-20's, any room — would cover the removal here)
+  await S.q('update pro_profile set browser_allows = null where user_id=$1', [A.id])
   const plan = { v: 1, intent: '노트 사이트의 노트북 목록을 관리한다', deliverables: [], tools: [], constraints: [], decisions: [], editedBy: 'assistant' }
   const [{ id: room }] = await S.q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning id`, [A.id, '노트북 정리'])
   await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'system','note',$2)`, [room, { projectNote: plan }])
@@ -672,3 +706,118 @@ test('F-AB-19 PC: 프로젝트 방에서 승인한 지우기 → 「프로젝트
   expect(m.errors).toEqual([])
   await m.context().close()
 })
+
+// ---- 2026-12-14 change browser-learn-from-pc-view: 사람이 보여 준 방법을 기억한다 ----
+// where a control of the notebooks page is in the server browser's view (1280×800 — server lib/browserServer.js VIEW): the same page in a
+// page of this test's own, as fractions of the view (the live view on the card keeps that shape: a press lands where it is seen)
+async function spotsOn(browser, url) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'ko-KR' })
+  const pg = await ctx.newPage()
+  await pg.goto(url)
+  const at = async (name) => { const b = await pg.getByRole('button', { name, exact: true }).first().boundingBox(); return { x: (b.x + b.width / 2) / 1280, y: (b.y + b.height / 2) / 800 } }
+  const mv = await at('more_vert')
+  await pg.getByRole('button', { name: 'more_vert', exact: true }).first().click()
+  const del = await at('delete 삭제')
+  await pg.getByRole('button', { name: 'delete 삭제', exact: true }).click()
+  const yes = await at('삭제')
+  await ctx.close()
+  return { mv, del, yes }
+}
+const ownHabits = async (who) => ((await S.q('select browser_allows b from pro_profile where user_id=$1', [who.id]))[0]?.b || []).filter((e) => e.cls === 'habit' || e.cls === 'habit_off')
+
+test('F-AB-20 PC: 채팅 탭에서 사람이 직접 제어로 보여 준 지우기 → 「배웠어요」 칩 → 설정 › 습관 → 다음엔 묻지 않고 그 길로(습관으로 카드 없이) → 「되돌리기」', async ({ browser }) => {
+  test.setTimeout(300_000)
+  // (on this dev stack every loopback host is the app's own sign-in place, where nothing is learned: the site on this machine's network address)
+  test.skip(!notesLan, 'this machine has no address on a network besides loopback')
+  site = notesLan
+  judged.length = 0
+  const main = await clearMain(A)
+  await S.q('update pro_profile set browser_allows = null where user_id=$1', [A.id])
+  const spots = await spotsOn(browser, `${notesLan.url}/notebooks?n=3`)
+  const p = await open(browser, A, DESK)
+  await send(p, SHOW)
+  // the task asks: which menu removes a notebook here — the person shows it by hand (직접 제어 on the card's live view)
+  const row = taskRow(p)
+  await expect(row.getByTestId('task-ask')).toContainText('어느 메뉴로 지우는지', { timeout: 60_000 })
+  await shot(p, 'f-ab-20-pc-asks-for-a-hand')
+  await row.getByRole('button', { name: '확장' }).click()
+  const full = p.locator('.handoff')
+  await full.getByTestId('task-take-control').click()
+  await expect(full.getByTestId('task-give-back')).toBeVisible()
+  const screen = full.locator('.screen')
+  const press = async (spot) => {
+    const b = await screen.boundingBox()
+    await screen.click({ position: { x: spot.x * b.width, y: spot.y * b.height } })
+    await p.waitForTimeout(900)
+  }
+  await press(spots.mv)
+  await press(spots.del)
+  await shot(p, 'f-ab-20-pc-shows-by-hand')
+  await press(spots.yes)
+  await full.getByTestId('task-give-back').click()
+  await full.getByRole('button', { name: '닫기' }).click().catch(() => {})
+  await expect(answers(p).last().locator('.bubble')).toContainText('보여 주신 대로 빈 노트북 하나를 지웠어요.', { timeout: 60_000 })
+  // learned: the front model was asked about what they pressed by hand, and the line is the person's own habit for this site — its chip
+  const chip = p.getByTestId('habit-learned').last()
+  await expect(chip.getByTestId('habit-learned-text')).toContainText(`배웠어요: ${LAN} — ${OWN_LINE}`, { timeout: 30_000 })
+  expect(judged.filter((j) => j.kind === 'habit').map((j) => [j.model, j.scope, j.shown, j.pressed])).toEqual([['front-fake', 'own', true, ['more_vert', 'delete 삭제', '삭제']]])
+  expect((await ownHabits(A)).map((e) => [e.cls, e.host, e.line, e.how])).toEqual([['habit', LAN, OWN_LINE, 'shown']])
+  const first = await taskOf(main)
+  const jr = await journalOf(first.id)
+  expect(jr.filter((x) => x.kind === 'hand').map((x) => [x.data.via, x.data.control])).toEqual([['live', 'more_vert'], ['live', 'delete 삭제'], ['live', '삭제']])
+  expect(jr.filter((x) => x.kind === 'habit').map((x) => [x.data.how, x.data.pick, x.data.saved, x.data.scope])).toEqual([['shown', 'habit', true, 'own']])
+  await shot(p, 'f-ab-20-pc-learned-chip')
+  // the run journal says so — the presses by hand and the habit's judgment
+  await row.locator('.journal, [data-testid="run-journal"]').first().scrollIntoViewIfNeeded().catch(() => {})
+  // 보기: 설정 › 습관 — 「브라우저 습관」 with the site and how it came
+  await chip.getByTestId('habit-learned-open').click()
+  await expect(p).toHaveURL(/\/settings\/habits/)
+  const list = p.locator('[data-test="browser-habits"]')
+  await expect(list.locator('[data-test="browser-habit-row"]')).toHaveCount(1)
+  await expect(list.locator('[data-test="browser-habit-row"]').first()).toContainText(OWN_LINE)
+  await expect(list.locator('[data-test="browser-habit-row"]').first()).toContainText('직접 보여 줌')
+  await shot(p, 'f-ab-20-pc-settings-habits')
+  // the same work again: the agent goes that way without asking (its plan and model read the habit), the removal and its confirm are
+  // covered by the habit — no card, no question
+  await p.goto('/chat')
+  await p.locator('[data-test="chat-composer"] textarea').last().waitFor()
+  const tasksIn = async () => (await S.q(`select id from pro_messages where thread_id=$1 and kind='task' order by created_at`, [main])).map((r) => r.id)
+  const [before, said] = [(await tasksIn()).length, await answers(p).count()]
+  judged.length = 0
+  await send(p, SHOW)
+  await expect.poll(async () => (await tasksIn()).length, { timeout: 60_000 }).toBe(before + 1)
+  await expect.poll(() => answers(p).count(), { timeout: 90_000 }).toBeGreaterThan(said)
+  await expect(answers(p).last().locator('.bubble')).toContainText('배운 대로 빈 노트북 하나를 지웠어요.', { timeout: 60_000 })
+  const second = (await tasksIn()).at(-1)
+  expect(await choicesOf(second)).toEqual([])
+  const j2 = await journalOf(second)
+  expect(j2.filter((x) => x.kind === 'ask')).toEqual([])
+  expect(j2.filter((x) => x.kind === 'effect').map((x) => [x.data.control, x.data.decision, x.data.covered_by])).toEqual([['delete 삭제', 'intent', 'habit'], ['삭제', 'intent', 'habit']])
+  expect(judged.filter((j) => j.kind === 'intent').every((j) => j.keys.includes('by_habit'))).toBe(true)
+  await shot(p, 'f-ab-20-pc-next-time-no-question')
+  // 되돌리기 on the chip: the habit is out, kept as taken back (not learned again); the chip says so
+  const chip1 = p.getByTestId('habit-learned').first()
+  await chip1.scrollIntoViewIfNeeded()
+  await chip1.getByTestId('habit-learned-undo').click()
+  await expect(chip1.getByTestId('habit-learned-undone')).toHaveText('되돌렸어요', { timeout: 15_000 })
+  expect((await ownHabits(A)).map((e) => [e.cls, e.host, e.line])).toEqual([['habit_off', LAN, OWN_LINE]])
+  await shot(p, 'f-ab-20-pc-undone')
+  expect(p.errors).toEqual([])
+  await p.context().close()
+  // the phone: the chip and the settings list fit at 390
+  await S.q('update pro_profile set browser_allows = $2::jsonb where user_id=$1', [A.id, JSON.stringify([{ id: crypto.randomUUID(), tenant: TENANT, host: LAN, cls: 'habit', line: OWN_LINE, how: 'shown', at: new Date().toISOString(), by: A.id }])])
+  const m = await open(browser, A, PHONE)
+  const mchip = m.getByTestId('habit-learned').first()
+  await mchip.scrollIntoViewIfNeeded()
+  expect(await noOverflow(m)).toBe(true)
+  await shot(m, 'f-ab-20-phone-chip')
+  await m.goto('/settings/habits')
+  await expect(m.locator('[data-test="browser-habit-row"]')).toHaveCount(1)
+  expect(await noOverflow(m)).toBe(true)
+  await shot(m, 'f-ab-20-phone-settings-habits')
+  expect(m.errors).toEqual([])
+  await m.context().close()
+  // (the habit put there for the phone is the person's own, in any room: out again, for the tests after this one)
+  await S.q('update pro_profile set browser_allows = null where user_id=$1', [A.id])
+})
+
