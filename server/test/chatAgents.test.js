@@ -182,6 +182,8 @@ test('메시지 → 보낸 사람 자신의 데스크톱에만 가는 chat 일 �
   assert.deepEqual(ms.map((m) => m.kind), ['text', 'local_run'])
   assert.deepEqual(ms[0].content.agent, { id: 'claude-code', label: 'Claude Code', where: '내 PC' })
   assert.equal(ms[1].content.chat, true)
+  assert.equal(ms[1].content.followupMessageId, null)
+  assert.equal(ms[1].content.followupSteerId, null)
   assert.equal(ms[1].content.jobId, job.id)
   await H.gone(mine.link); await H.gone(hers.link)
 })
@@ -225,9 +227,101 @@ test('같은 대화 · 같은 에이전트: 열린 실행에는 이어서(입력
   await J.onMessage(mine.link, { type: 'steer-failed', jobId: r4.jobId, steerId: s4.steerId, reason: 'finishing' })
   await J.onMessage(mine.link, { type: 'done', jobId: r4.jobId, branch: '', pushed: false, files: [], summary: '', sessionId: 'sess-1' })
   const carried = await waitUntil(async () => (await q(`select * from pro_local_jobs where thread_id=$1 and kind='chat' and agent='claude-code' and state in ('queued','offered') order by created_at desc limit 1`, [t.id]))[0])
+  const closed = await J.byId(r4.jobId)
+  assert.equal(CH.cardOf(closed).followupMessageId, null, 'old card no longer follows carried input')
+  await CH.note(closed, 'done')
+  await CH.note(closed, 'done')
   assert.equal(carried.chat.message, '넷째 말')
+  assert.equal(carried.todo_id, 'chat:' + closed.id)
+  assert.equal(CH.cardOf(carried).followupMessageId, null)
   assert.equal(carried.chat.resumeOf, 'sess-1')
   await H.gone(mine.link)
+})
+
+test('Codex 추가 요청은 같은 카드에 차례로 연결하고 실패 후에도 마지막 입력이 보인다', { skip: !db }, async () => {
+  const a = await person('윤태호')
+  const t = await thread(a)
+  const mine = await desktop(a)
+  const { jobId } = await sendOf(a, t, '초안', 'codex')
+  await J.onMessage(mine.link, { type: 'accept', jobId })
+  await J.onMessage(mine.link, { type: 'reply', jobId, turn: 1, text: '초안 완료', files: [] })
+  for (const text of ['수정', '추가 수정']) {
+    const r = await sendOf(a, t, text, 'codex')
+    assert.equal(r.jobId, jobId)
+    const rows = await messagesOf(t)
+    const cards = rows.filter(m => m.kind === 'local_run')
+    assert.equal(cards.length, 1)
+    const c = cards[0].content
+    const user = rows.find(m => m.role === 'user' && m.content.text === text)
+    assert.equal(c.followupMessageId, user.id)
+    assert.equal(c.followupSteerId, mine.got.find(m => m.type === 'steer' && m.text === text).steerId)
+    assert.equal(c.steers.at(-1).text, text)
+    assert.equal(c.steers.at(-1).state, 'sent')
+    if (text === '수정') {
+      await J.onMessage(mine.link, { type: 'steered', jobId, steerId: c.followupSteerId, how: 'live' })
+      await J.onMessage(mine.link, { type: 'reply', jobId, turn: 2, text: '수정 완료', files: [] })
+    }
+  }
+  const running = await J.byId(jobId)
+  await J.onMessage(mine.link, { type: 'failed', jobId, error: 'test failure' })
+  await assert.rejects(J.steer(running, a, '종료 직후'), e => e.code === 'STEER_NOT_INSERTED' && e.status === 409)
+  const rows = await messagesOf(t)
+  const c = rows.find(m => m.kind === 'local_run').content
+  assert.equal(c.followupMessageId, rows.at(-1).id)
+  assert.equal(c.steers.find(s => s.id === c.followupSteerId).state, 'failed')
+  assert.equal(c.steers.length, 2)
+  assert.equal(mine.got.filter(m => m.type === 'steer').length, 2)
+  assert.equal(rows.filter(m => m.kind === 'text' && m.role === 'agent').length, 2)
+  await H.gone(mine.link)
+})
+
+test('Codex 종료와 추가 입력이 겹치면 이미 쓴 말풍선을 유지하고 같은 세션을 한 번만 잇는다', { skip: !db }, async () => {
+  const a = await person('윤태호')
+  const t = await thread(a)
+  const mine = await desktop(a)
+  const { jobId } = await sendOf(a, t, '초안', 'codex')
+  await J.onMessage(mine.link, { type: 'accept', jobId })
+  // Simulate a normal close committing between openJob and append. The second connection
+  // sees a running job until its conditional update waits for this transaction's row lock.
+  const closer = await pool.connect()
+  let pending
+  try {
+    await closer.query('begin')
+    await closer.query("update pro_local_jobs set state='done', session_id='codex-session' where id=$1", [jobId])
+    pending = sendOf(a, t, '종료와 동시에', 'codex')
+    // pg_stat_activity is a snapshot per transaction. Inspect waits from a separate connection.
+    const pid = (await closer.query('select pg_backend_pid() as pid')).rows[0].pid
+    await waitUntil(async () => (await q(
+      'select 1 from pg_stat_activity where $1::int = any(pg_blocking_pids(pid)) limit 1', [pid])).length)
+    await closer.query('commit')
+  } catch (e) {
+    await closer.query('rollback')
+    await pending?.catch(() => {})
+    throw e
+  } finally { closer.release() }
+  const next = await pending
+  assert.equal(next.started, true)
+  assert.notEqual(next.jobId, jobId)
+  assert.equal((await J.byId(next.jobId)).chat.resumeOf, 'codex-session')
+  assert.equal((await J.byId(jobId)).steers.length, 0)
+  const rows = await messagesOf(t)
+  assert.deepEqual(rows.map(m => m.kind), ['text', 'local_run', 'text', 'local_run'])
+  assert.equal(rows.at(-1).content.jobId, next.jobId)
+  assert.equal(mine.got.filter(m => m.type === 'steer').length, 0)
+  await H.gone(mine.link)
+})
+
+test('데스크톱 연결 대기 중의 추가 요청은 기존 작업의 마지막 말풍선만 가리킨다', { skip: !db }, async () => {
+  const a = await person('윤태호')
+  const t = await thread(a)
+  const first = await sendOf(a, t, '초안', 'codex')
+  const second = await sendOf(a, t, '계속', 'codex')
+  assert.equal(second.jobId, first.jobId)
+  assert.equal(second.queued, true)
+  const rows = await messagesOf(t)
+  const c = rows.find(m => m.kind === 'local_run').content
+  assert.equal(c.followupMessageId, rows.at(-1).id)
+  assert.equal(c.followupSteerId, null)
 })
 
 // change local-agent-run-view (2026-12-14 녹화 「여기에 또 입력창이 있어야 해」): the run card's own input — 「전체 화면」 covers the composer.
@@ -258,6 +352,9 @@ test('LAV-STEER 채팅 실행의 카드 입력창으로 친 말: 그 CLI 로 가
   assert.equal(said.typed, '금액은 부가세 포함으로')
   const card = CH.cardOf(j, { worker: true })
   assert.deepEqual(card.steers.map((x) => x.text), ['금액은 부가세 포함으로'])
+  assert.equal(card.followupMessageId, msgs.at(-1).id)
+  assert.equal(card.followupSteerId, out.steer.id)
+  assert.equal((await messagesOf(t)).find(m => m.kind === 'local_run').content.followupMessageId, msgs.at(-1).id)
   // the CLI took it, as a real one says
   await J.onMessage(mine.link, { type: 'steered', jobId: r1.jobId, steerId: out.steer.id, how: 'live' })
   // nobody else puts words into that CLI

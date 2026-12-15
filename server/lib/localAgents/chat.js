@@ -347,17 +347,25 @@ export async function noteCardSteer(user, job, text, steer) {
   const said = { id: msg?.id || null, text: typed, typed, at: new Date().toISOString(), steerId: steer.id, card: true }
   const [j] = await q(`update pro_local_jobs set chat = ${WITH_SAID} where id=$1 returning *`,
     [job.id, JSON.stringify([said])])
+  if (j) await note(j, 'steer')
   return j || job
 }
 
 // The run part of send: into the chat's open run (a steer), onto the run that waits for the desktop, or a new run.
-async function sendRun({ user, thread, agent, conversation = null, msg = null, words = '', typed = '', handoff = null }) {
+async function sendRun({ user, thread, agent, conversation = null, msg = null, words = '', typed = '', handoff = null, retries = 2 }) {
   const conv = convOf(conversation)
   const convTitle = typeof conversation === 'object' && conversation?.title ? String(conversation.title).slice(0, 80) : null
   const key = handoff ? `${keyOf(thread.id, conv)}${HANDOFF_KEY}` : keyOf(thread.id, conv)
   if (handoff) { msg = { id: handoff.msgId || null }; words = String(handoff.words || ''); typed = String(handoff.typed || '').slice(0, 8000) }
   if (!words) throw err(400, 'empty')
   const open = await openJob(user, thread.id, key, agent)
+  // Only retry the route if a state change prevented the write. The original message already
+  // exists. Once input is recorded, only carryOver may start another job for it.
+  const reroute = async () => {
+    const latest = await J.byId(open.id)
+    if (!retries || !latest || !['done', 'queued', 'running', 'offered'].includes(latest.state)) throw err(409, L('실행 상태가 바뀌었어요. 입력을 전달하지 못했어요.', 'Run changed before input could be passed.'))
+    return sendRun({ user, thread, agent, conversation, msg, words, typed, handoff, retries: retries - 1 })
+  }
   const where = open ? null : handoff ? await personalWhere(user) : await folderFor(user, thread)
   const said = { id: msg?.id || null, text: words, typed, at: new Date().toISOString() }
   if (open && ['offered', 'running'].includes(open.state)) {
@@ -367,18 +375,21 @@ async function sendRun({ user, thread, agent, conversation = null, msg = null, w
     const had = open.chat?.roomSig || ''
     const room = handoff || open.chat?.handoff ? { text: '', sig: had } : await withLang(lang, () => roomOf(user, thread, { was: had })).catch(() => ({ text: '', sig: had }))
     const joined = room.sig !== had && room.text ? withLang(lang, () => withRoom(words, room.text)) : { text: words, given: false }
-    const r = await J.steer(open, user, joined.text)
-    // (said.text stays the person's words — carryOver starts a run with them, never with an old room part)
-    await q(`update pro_local_jobs set chat = ${WITH_SAID}
-                                         || (case when $3::text is null then '{}'::jsonb else jsonb_build_object('roomSig', $3::text) end) where id=$1`,
-    [open.id, JSON.stringify([{ ...said, steerId: r.steer.id, ...(joined.given ? { roomWas: had } : {}) }]), joined.given ? room.sig : null])
-    return { jobId: open.id, steered: true, delivered: r.delivered }
+    try {
+      const chatInput = { said: joined.given ? { ...said, roomWas: had } : said, roomSig: joined.given ? room.sig : null }
+      const r = await J.steer(open, user, joined.text, { chatInput })
+      return { jobId: open.id, steered: true, delivered: r.delivered }
+    } catch (e) {
+      if (e.code === 'STEER_NOT_INSERTED') return reroute()
+      throw e
+    }
   }
   if (open) {
     // still waiting for the desktop: the message goes with the one it starts with
     const [j] = await q(`update pro_local_jobs set prompt = coalesce(prompt, '') || $2, chat = jsonb_set(jsonb_set(jsonb_set(coalesce(chat, '{}'::jsonb), '{messages}', coalesce(chat->'messages', '[]'::jsonb) || $3::jsonb),
-                           '{message}', to_jsonb(coalesce(chat->>'message', '') || $2)), '{typed}', to_jsonb(coalesce(chat->>'typed', '') || $4)), updated_at=now() where id=$1 returning *`,
+                           '{message}', to_jsonb(coalesce(chat->>'message', '') || $2)), '{typed}', to_jsonb(coalesce(chat->>'typed', '') || $4)), updated_at=now() where id=$1 and state='queued' returning *`,
     [open.id, `\n\n${words}`, JSON.stringify([said]), typed ? `\n\n${typed}` : ''])
+    if (!j) return reroute()
     await note(j, 'queued')
     return { jobId: open.id, queued: true }
   }
@@ -779,9 +790,11 @@ async function carryOver(job) {
   const chat = { ...c, roomSig: room.sig, roomText: room.text || undefined, message, typed, messages: lost.map((s) => ({ text: (c.messages || []).find((m) => m.steerId && m.steerId === s.id)?.text || s.text, typed: (c.messages || []).find((m) => m.steerId && m.steerId === s.id)?.typed || undefined, at: s.at })), replies: [], carded: [], line: where.line, variation: where.variation, folderId: where.folder.id,
     leaveOff: where.projectSettings === false || undefined,
     resumeOf: job.session_id || c.resumeOf || null }
+  // A repeated close notification for this job must not run the same unapplied inputs twice.
   let [j] = await q(`insert into pro_local_jobs (tenant_id, user_id, todo_id, kind, thread_id, activity_name, agent, mode, offline, server_agent, person_name, chat, prompt, folder_id, line)
-                     values ($1,$2,$3,'chat',$4,$5,$6,'complete','wait','onto',$7,$8,$9,$10,$11) returning *`,
-  [T(), job.user_id, `chat:${crypto.randomUUID()}`, job.thread_id, job.activity_name, job.agent, job.person_name, JSON.stringify(chat), prompt, where.folder.id, where.line])
+                     values ($1,$2,$3,'chat',$4,$5,$6,'complete','wait','onto',$7,$8,$9,$10,$11) on conflict (tenant_id,todo_id) do nothing returning *`,
+  [T(), job.user_id, `chat:${job.id}`, job.thread_id, job.activity_name, job.agent, job.person_name, JSON.stringify(chat), prompt, where.folder.id, where.line])
+  if (!j) return
   const card = await addMessage(String(job.user_id), job.thread_id, 'agent', 'local_run', cardOf(j, { worker: true }))
   ;[j] = await q('update pro_local_jobs set message_ids=$2 where id=$1 returning *', [j.id, JSON.stringify({ [String(job.user_id)]: card.id })])
   await J.route(j)
@@ -846,7 +859,14 @@ export function cardOf(job, { worker = false } = {}) {
   const base = ST.cardOf(job, { canSteer: false, canDelegate: false, worker })
   const live = ['running', 'offered'].includes(job.state)
   const stuck = (['failed', 'delegated'].includes(job.state) && job.why !== 'fallback') || (job.state === 'queued' && job.why !== 'busy') || linkLost(job)
+  // Only the message and steer ids go to the UI. Never expose CLI input, room context or file URLs.
+  // Once done, unapplied input belongs to the next card. On failure keep the reason by the request.
+  const last = c.messages?.length > 1 ? c.messages.at(-1) : null
+  const steer = last?.steerId && base.steers?.find((s) => s.id === last.steerId)
+  const anchor = last?.id && !(job.state === 'done' && steer?.failed && !steer.applied)
   return {
+    followupMessageId: anchor ? String(last.id) : null,
+    followupSteerId: anchor && steer ? steer.id : null,
     ...base, chat: true, kind: KIND, threadId: job.thread_id ? String(job.thread_id) : null, conv: c.conv || null, instId: null, activity: c.title || '',
     text: stateText(job),
     // (a run that lived before its kind was known by the card: the step's rule — its terminal is a 'chat' session here)
