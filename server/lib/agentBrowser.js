@@ -299,12 +299,15 @@ export async function asPersonMode(sites = []) {
 // file); gaveOf — personGave (the person gave that file in their chat)
 // consentOf — lib/scheduleLogins.js consentFor (a scheduled run's sign-in permission); schedPlanOf — lib/scheduleLogins.js planOf (the schedule's
 // sites, for a 「지금 실행」 the person typed in chat)
-export async function startTask({ user, conv = null, jwt = '', goal, startUrl = '', skill = '', files = [] }, { run = runBrowserTask, live, sitesOf = namedSites, cancel = null, room, filesOf = BF.namedFiles, ruleOf = roomRuleOf, guardOf = asPersonMode, skillsOf = browserSkills, planOf = planSkillsOf, apiOf = apiToolsFor, gaveOf = personGave, consentOf = SL.consentFor, schedPlanOf = SL.planOf } = {}) {
+// callerOf — the caller found already (resolveCaller's shape): a chat run of the person's own CLI (lib/localAgents/pcBrowser.js)
+export async function startTask({ user, conv = null, jwt = '', goal, startUrl = '', skill = '', files = [] }, { run = runBrowserTask, live, sitesOf = namedSites, cancel = null, room, filesOf = BF.namedFiles, ruleOf = roomRuleOf, guardOf = asPersonMode, skillsOf = browserSkills, planOf = planSkillsOf, apiOf = apiToolsFor, gaveOf = personGave, consentOf = SL.consentFor, schedPlanOf = SL.planOf, callerOf = null } = {}) {
   const sk = skill ? browserSkill(skill) : null
   if (skill && !sk) {
     throw Object.assign(new Error(`no browser skill named "${skill}" — use one of: ${browserSkills().map((s) => s.name).join(', ') || '(none)'}, or leave skill out`), { status: 400 })
   }
-  const who = await resolveCaller(user.id, conv, { ...(live ? { live } : {}), ...(room ? { room } : {}), email: user.email || '' })
+  // (callerOf: the caller is known already — a chat run of the person's own CLI on their PC, lib/localAgents/pcBrowser.js: its chat and the
+  // person's words to it; change local-agent-browser-mcp)
+  const who = callerOf ? await callerOf() : await resolveCaller(user.id, conv, { ...(live ? { live } : {}), ...(room ? { room } : {}), email: user.email || '' })
   if (who.refused) {
     console.warn(`[agent-browser] conversation is not this person's — refused user=${String(user.id).slice(0, 8)}`)
     // (the agent service tells its model to try a failed tool again: this says plainly that another call gives the same answer)

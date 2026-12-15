@@ -983,7 +983,13 @@ test('판정을 기억하는 범위: 같은 페이지 · 같은 이름 · 같은
   const calls = [], cards = []
   const answers = [{ look: 0.9 }, { irreversible: 0.92 }, { look: 0.9 }, { look: 0.9 }, { asked: 0.9 }, { send: 0.9 }]
   // (the intent question — 2026-12-03 — asked as production asks it, and answered 「none of theirs」: this test counts the effect judgments)
-  const ask = async (x) => { if (isIntent(x)) return { probabilities: { outside: 0.9 }, via: 'test' }; calls.push(x.state); return { probabilities: answers.shift(), via: 'test' } }
+  const ask = async (x) => {
+    if (isIntent(x)) return { probabilities: { outside: 0.9 }, via: 'test' }
+    // The removal card asks about ownership separately. Only effect judgments consume the scripted answers.
+    if (x.question === BR.OWN_REMOVAL_QUESTION) return { probabilities: { other: 1 }, via: 'test' }
+    calls.push(x.state)
+    return { probabilities: answers.shift(), via: 'test' }
+  }
   const approve = async (summary) => { cards.push(summary); return 'the user declined: do not do it' }
   const task = { id: 't', byAgent: true, unattended: false, said: ['노트 사이트에서 목록을 정리해 줘'], sites: ['notes.example'], stats: {}, notes: [], lastSnap: { title: '노트', text: '노트북 목록' } }
   const gate = (input) => BR.effectGate(null, task, { host: 'notes.example', url: page, ...input }, { ask, approve, policy: {}, front: FRONT_MODEL })

@@ -1894,7 +1894,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     : null
   // (a resumed task has its plan already: the steps on its card, done or not)
   const p = e && resume ? { title: e.title || firstLine(goal), steps: (e.steps || []).map((x) => x.text) }
-    : await plan(goal, background).catch((err) => { console.warn('[browser] plan', err.message); return { title: firstLine(goal), steps: [] } })
+    : pilots.has(String(card.id)) ? { title: firstLine(goal), steps: [] } : await plan(goal, background).catch((err) => { console.warn('[browser] plan', err.message); return { title: firstLine(goal), steps: [] } })
   // the file the words mean, among this conversation's (lib/browserFiles.js — 2026-11-25: 「AI 로 만든 문서나 대화창에 올려진 파일 내용을
   // 브라우저 쪽으로 업로드를 못시키네」): one the judge is sure of goes with the task from the start; several, or none sure, are left to
   // pick_file, which asks on a card when it has to
@@ -2515,9 +2515,21 @@ function actWithin(task, work, ms, signal, label) {
 // fired while they went on let a late card take another wait's place: 2026-11-25 review)
 export const LONG_TOOLS = new Set(['wait_for_page', 'fill_secret', 'login_failed', 'need_secret', 'approve', 'need_login', 'need_user', 'tell_user', 'pick_file', 'attach_file', 'save_pdf'])
 
+// A task the person's own CLI drives (Claude Code · Codex on their PC, through the desktop app's MCP server — lib/localAgents/pcBrowser.js,
+// change local-agent-browser-mcp): its pilot stands in for the model — it is given what the model would be (the page as read, its picture,
+// what came of the last action) and answers with the CLI's next action. Nothing else of the task changes: the gates, the cards, the vault,
+// the person's 「직접 제어」 and 「이 PC에서 보기」 are the same. Registered by the card's id as soon as the card is up (onCard), before its plan.
+const pilots = new Map()
+export function pilotTask(id, pilot = null) { if (pilot) pilots.set(String(id), pilot); else pilots.delete(String(id)) }
+const pilotOf = (task) => (task?.id ? pilots.get(String(task.id)) || null : null)
+
 // One model turn, within STEP.modelMs; asked once more when it runs out (a gateway that lost one request), then the
 // task stops saying the model did not answer.
 async function askModel(task, messages, signal) {
+  const pilot = pilotOf(task)
+  // (the CLI's own: no nudge to act — it may finish having only looked — and no limit of a model's turn: the CLI takes its time; the card
+  // says whose next action it waits for)
+  if (pilot) { task.nudged = task.piloted = true; if (pilot.line) phase(task, 'model', pilot.line); return bounded(pilot.next(messages, task), Infinity, { signal, label: 'pilot' }) }
   for (let tries = 0; ; tries++) {
     try {
       return await bounded(chat({ messages, tools: toolsOf(task), signal, timeoutMs: STEP.modelMs }), STEP.modelMs + 5000, { signal, label: 'model' })
@@ -2730,7 +2742,8 @@ export function honest(result, task, { moved = false } = {}) {
   const did = lines.slice(-HARD).map((e) => ({ kind: e.kind, text: e.text }))
   const facts = task.notes.length
   const folded = (r, head) => { const brief = briefOf(head); const whole = String(head || '').trim(); return { ...r, brief, did, detail: whole !== brief ? whole : '' } }
-  if (result.state === 'done' && !acted && !facts && !moved) {
+  // (a task the person's CLI drove — its pilot: the CLI read the pages itself, and its words are its account)
+  if (result.state === 'done' && !acted && !facts && !moved && !task.piloted) {
     const planned = (task.steps || []).map((x, i) => `${i + 1}. ${x}`).join('\n')
     const pc = byHandOnPc(task)
     const r = { ...result, state: 'needs_review', need: 'other',

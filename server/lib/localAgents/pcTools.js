@@ -547,6 +547,9 @@ export async function drop(user, id) {
 export function forRun(job, link) {
   if (!link?.caps?.liteTools) return null
   // skillBatch: a skill's files may come as one batch (the folder upload's form, within one upload's limits) — a newer desktop sends it so
-  return { token: mintToken({ user: String(job.user_id), device: String(link.id), job: String(job.id) }), minutes: TOKEN_MINUTES, skillBatch: true }
+  // browser: the CLI may drive the app's browser through these tools (lib/localAgents/pcBrowser.js — POST /browser; change
+  // local-agent-browser-mcp) — said to a desktop that can give them (caps liteBrowser)
+  return { token: mintToken({ user: String(job.user_id), device: String(link.id), job: String(job.id) }), minutes: TOKEN_MINUTES, skillBatch: true,
+    ...(link.caps?.liteBrowser ? { browser: true } : {}) }
 }
 export { KINDS }

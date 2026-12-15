@@ -49,7 +49,10 @@ function createLocalRunner({ server, token, dataDir, device = {}, prefs, ask, lo
       freshFrames: !!browser,
       // (0.2.8: a chat run's CLI gets the Process GPT tools — 「스킬을 등록할까요?」 · 「폴더를 올릴까요?」; liteFolders: it can upload the
       // folder a card names — the champion folders' engine is on)
-      liteTools: !!desk, liteFolders: !!(desk && folderStore) },
+      liteTools: !!desk, liteFolders: !!(desk && folderStore),
+      // (0.2.x — change local-agent-browser-mcp: a chat run's CLI may drive the person's browser through those tools — browser_open …; the
+      // server runs the task, on this PC's browser by its 「브라우저 작업」 setting, and says so for the run: job.tools.browser)
+      liteBrowser: !!desk },
     prefs: prefs(),
     active: runner.activeIds(),
   })

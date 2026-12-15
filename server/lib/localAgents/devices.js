@@ -195,6 +195,8 @@ export function capsOf(raw = {}) {
     // (liteTools: a chat run's CLI gets the Process GPT tools — 「스킬을 등록할까요?」 · 「폴더를 올릴까요?」, desktop 0.2.8, pcTools.js ·
     // liteFolders: it can upload the folder such a card names — its champion folders' engine is on)
     liteTools: raw?.liteTools === true, liteFolders: raw?.liteFolders === true,
+    // (liteBrowser: those tools give the CLI the app's browser too — browser_open · browser_click …, pcBrowser.js; change local-agent-browser-mcp)
+    liteBrowser: raw?.liteBrowser === true,
     // (templates: it places a step's template folders read only in the run — .pgl-templates/, desktop 0.2.12, lib/ontology/lanes.js)
     templates: raw?.templates === true,
     // (freshFrames: its browser's pictures are of the page the task is on — never an earlier page's frame, a tab that draws nothing is

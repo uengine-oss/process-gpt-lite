@@ -10,6 +10,8 @@
 //     GET  /api/local-agents/tools/folders           the shared folders they are a member of (read-only)
 //     POST /api/local-agents/tools/skills/propose    a skill folder's files → a proposal and its card (JSON 16 MB · a batch: one upload's limits)
 //     POST /api/local-agents/tools/folders/propose   a folder's preview (no path) → a proposal and its card
+//     POST /api/local-agents/tools/browser           {tool, args} — the CLI drives the app's browser, one action a call (lib/localAgents/
+//                                                     pcBrowser.js — change local-agent-browser-mcp): {text, image?, state, task_id}
 //   the card, signed in (only the proposal's person — anyone else's is 404)
 //     GET  /api/pc-proposals/:id                     what the card shows, with a confirmation bound to it
 //     POST /api/pc-proposals/:id/register            {scope: mine | company, confirm, companyOk, name} — 「등록」 (a skill; 「회사 스킬」 needs
@@ -18,6 +20,7 @@
 //     POST /api/pc-proposals/:id/drop                「그만두기」
 import express from 'express'
 import * as P from '../lib/localAgents/pcTools.js'
+import * as PB from '../lib/localAgents/pcBrowser.js'
 import { withTenant } from '../lib/tenant.js'
 import { withLang, langOf, normLang, L } from '../lib/lang.js'
 import { hidePaths } from './folders.js'
@@ -83,6 +86,8 @@ export function pcToolRoutes() {
   r.get('/folders', withRun((ctx) => P.myFolders(ctx)))
   r.post('/skills/propose', room, (req, res, next) => (isBatch(req) ? next() : express.json({ limit: '16mb' })(req, res, next)), withRun((ctx, req) => proposeSkill(ctx, req)))
   r.post('/folders/propose', express.json({ limit: '1mb' }), withRun((ctx, req) => P.proposeFolder(ctx, req.body || {})))
+  // (an action of the app's browser — its answer may carry the page's picture)
+  r.post('/browser', express.json({ limit: '64kb' }), withRun((ctx, req) => PB.call(ctx, req.body || {})))
   // (a body too large, or not JSON, for the one route that reads it)
   r.use((e, req, res, next) => (e?.type === 'entity.too.large' ? res.status(413).json({ error: 'too large', code: 'too_big' }) : e?.type === 'entity.parse.failed' ? res.status(400).json({ error: 'not JSON', code: 'bad_body' }) : next(e)))
   return r
