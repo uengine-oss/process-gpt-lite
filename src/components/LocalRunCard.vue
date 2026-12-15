@@ -16,8 +16,11 @@
 // After the CLI's turn the run waits for its people (the desktop's settle.js): its owner sees 「끝내기」 and when it ends by itself; the
 // others see that it waits for the owner.
 // A chat message's run (run.chat — server lib/localAgents/chat.js cardOf): the same card under the message in the chat, full size; its
-// input is the chat's composer (what its owner writes next goes into the same session), so the card has none; when the run cannot answer
-// now (the PC app is off, its link dropped, the CLI failed) its owner gets 「기본으로 다시 보내기」.
+// input is the chat's composer (what its owner writes next goes into the same session), so the card has none in the chat; when the run
+// cannot answer now (the PC app is off, its link dropped, the CLI failed) its owner gets 「기본으로 다시 보내기」.
+// 「전체 화면」 covers the composer (2026-12-14 사용자 「여기에 또 입력창이 있어야 해 … 터미널에 들어가야만 지금 입력을 할 수 있거든」): there
+// the card has its own input under both views while the run is on — its owner's words go straight into that CLI (…/steer — the server
+// also puts them in the chat as the person's message, change local-agent-run-view); everyone else suggests, as on a step's card.
 // 「전체 화면」 (2026-12-02 사용자 「전체보기 모드 있으면 좋겠고」 — on a phone the CLI's screen is small letters inside the card): the card
 // over the whole window, the terminal's letters as large as that allows (LocalTerminal full); closed by its own button only (Esc is the
 // CLI's — it stops the turn). A chat's run on a desktop app older than the one that starts its CLI in auto mode tells its person so, with
@@ -75,12 +78,16 @@ function setView(v) { chosen.value = v; try { localStorage.setItem(VIEW_KEY, v) 
 function showTerm() { chosen.value = 'term' }
 // the session: a terminal open now, about to open (sent to a desktop that runs steps in a terminal), or a finished run's kept one
 const session = computed(() => !props.compact && !!(r.value.terminal || r.value.terminalSoon || r.value.conversation))
+// (this page is in the desktop app and the run is this person's: the app may hold its PTY — desktop/src/localTerm.js)
+const ownPty = computed(() => !!r.value.worker && typeof window !== 'undefined' && !!window.pglDesktop?.localTerm)
 const relay = ref(null)
 // (the session's views go — the run went back to waiting, or failed before its terminal opened: the card comes back, its close button with them)
 watch(() => !!(session.value && relay.value), (on) => { if (!on && full.value) setFull(false) })
 watch(() => [session.value, r.value.jobId], ([on, id], old) => {
   if (old && old[1] !== id) { relay.value?.close(); relay.value = null }
-  if (on && !relay.value) relay.value = openRelay(id, { streams: [view.value === 'term' ? 'term' : 'tx'] })
+  // (the owner inside the desktop app that runs it: the terminal's bytes come from the app itself — LocalTerminal — so the relay starts
+  // with the conversation only; the terminal asks the relay for its bytes when the app does not have this run)
+  if (on && !relay.value) relay.value = openRelay(id, { streams: [view.value === 'term' && !ownPty.value ? 'term' : 'tx'] })
 }, { immediate: true })
 // ---------- waiting for its people after the turn ----------
 const idleLeft = computed(() => (r.value.idleUntil && r.value.state === 'running' ? Math.max(0, new Date(r.value.idleUntil).getTime() - now.value) : null))
@@ -146,11 +153,15 @@ async function decide(k, action) {
 }
 const kLabel = (k) => (k.kind === 'skill' ? `스킬 「${k.skill?.name}」 고침` : k.source === 'memory' ? '에이전트가 적은 기억 → 이 일의 방식' : '실행 중 조종 → 이 일의 방식')
 const kState = (k) => (k.state === 'applied' ? (k.kind === 'skill' ? '스킬에 반영 요청함' : '이 일의 정의에 반영함') : k.state === 'dismissed' ? '버림' : k.unjudged ? '판정 못 함 — 사람이 정해요' : `판정 ${Math.round((k.p || 0) * 100)}%`)
+const FINISHING = '끝내는 중이에요 — 결과를 올려요'
 // 「끝내기」: the owner ends the run now (it waits after the turn for the people on the instance)
 async function finish() {
   busy.value = 'finish'; said.value = ''
-  try { show(await api(`/local-agents/jobs/${encodeURIComponent(r.value.jobId)}/finish`, { method: 'POST' })); said.value = '끝내는 중이에요 — 결과를 올려요' } catch (e) { said.value = e.message } finally { busy.value = '' }
+  try { show(await api(`/local-agents/jobs/${encodeURIComponent(r.value.jobId)}/finish`, { method: 'POST' })); if (live.value) said.value = FINISHING } catch (e) { said.value = e.message } finally { busy.value = '' }
 }
+// (「끝내는 중이에요」 said under a run that has ended since: the card says how it ended — the line goes; the 2026-12-14 recording kept it
+// under 「끝남」)
+watch(() => r.value.state, (st) => { if (!['offered', 'running'].includes(st) && said.value === FINISHING) said.value = '' })
 // 「멈추기」 (2026-12-01 사용자 「그리고 cli 에이전트를 멈출 버튼」): while the CLI works, its owner stops it — Esc into its terminal
 // (the server: POST …/interrupt, owner only). The session stays: the owner says more in the same session, or 「끝내기」 once it waits.
 // Once per turn (review #181): a second Esc on Claude Code's empty prompt opens its rewind picker, which would take the next words — the
@@ -221,7 +232,7 @@ async function delegate() {
           </button>
         </div>
         <LocalConversation v-if="shown.chat" v-show="view === 'chat'" :key="`c-${r.jobId}`" :relay="relay" :run="r" @terminal="showTerm" />
-        <LocalTerminal v-if="shown.term" v-show="view === 'term'" :key="`t-${r.jobId}`" :relay="relay" :agent="r.agent" :full="full" />
+        <LocalTerminal v-if="shown.term" v-show="view === 'term'" :key="`t-${r.jobId}`" :relay="relay" :agent="r.agent" :full="full" :job-id="r.jobId" :mine="!!r.worker" />
       </template>
       <ol v-else-if="lines.length" ref="out" class="lines" data-test="local-run-lines">
         <li v-for="(l, i) in lines" :key="i" :class="l.kind"><span class="mk">{{ mark[l.kind] ?? '' }}</span><span>{{ l.text }}</span></li>
@@ -247,14 +258,14 @@ async function delegate() {
         </template>
         <small v-else data-test="local-run-idle-text">{{ r.person || '실행하는 사람' }}님이 끝내기를 기다려요 — 지금 제안하면 이어서 입력할 수 있어요 · {{ idleWords }} 뒤 저절로 끝나요</small>
       </div>
-      <!-- a chat's run: its input is the chat's composer -->
-      <small v-if="live && r.worker && r.chat" class="loaded" data-test="local-run-chat-hint">{{ full ? '이어서 말하려면 전체 화면을 닫고 아래 입력창에 쓰세요 — 같은 세션에 들어가요' : '이어서 말하려면 아래 입력창에 쓰세요 — 같은 세션에 들어가요' }}</small>
+      <!-- a chat's run in the chat: its input is the chat's composer under it (전체 화면 covers that: the card's own input then) -->
+      <small v-if="live && r.worker && r.chat && !full" class="loaded" data-test="local-run-chat-hint">이어서 말하려면 아래 입력창에 쓰세요 — 같은 세션에 들어가요</small>
       <!-- the worker: the CLI's input -->
-      <form v-else-if="live && r.worker" class="input" @submit.prevent="send">
+      <form v-else-if="live && r.worker" class="input" data-test="local-run-input" @submit.prevent="send">
         <small v-if="picked" class="loaded" data-test="local-run-loaded">{{ picked.name }}의 제안을 입력란에 넣었어요 — 고쳐서 보낼 수 있어요 <button type="button" class="lnk" @click="unload">취소</button></small>
         <div class="row">
           <span class="prompt">❯</span>
-          <input ref="input" v-model="text" maxlength="4000" enterkeyhint="send" placeholder="입력 — 실행 중에 방향 바꾸기" aria-label="입력" data-test="local-run-steer" />
+          <input ref="input" v-model="text" maxlength="4000" enterkeyhint="send" :placeholder="r.chat ? `${r.label}에 이어서 말하기 — 같은 세션에 들어가요` : '입력 — 실행 중에 방향 바꾸기'" aria-label="입력" data-test="local-run-steer" />
           <button class="press" :disabled="!text.trim() || !!busy" aria-label="입력" data-test="local-run-steer-send"><Icon name="up" :size="15" /></button>
         </div>
       </form>
