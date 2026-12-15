@@ -308,6 +308,9 @@ async function viewOf(r, { user, owner, thread }) {
     registrant: { id: String(r.by_user), name }, account: mine ? r.google_email : null, personal: !r.google_hd,
     folder: { name: r.drive_folder_name || null, link: mine && r.drive_folder_id ? `https://drive.google.com/drive/folders/${r.drive_folder_id}` : null },
     syncedAt: r.synced_at, checkedAt: r.checked_at, ahead, everyMin: L0.everyMin,
+    // the last pass (the run a person started ends with it: phase back to idle) and how many of the project's files are on Drive now
+    last: r.progress?.last ? { at: r.progress.last.at || null, sent: r.progress.last.sent || 0, trashed: r.progress.last.trashed || 0, more: !!r.progress.last.more, same: !!r.progress.last.same } : null,
+    onDrive: files.filter((f) => f.kind !== 'dir' && f.drive_id && f.state !== 'too_big').length,
     stop, driveChanged: count('drive_changed'), tooBig: count('too_big'), failed: count('failed'), fromDrive: files.filter((f) => f.origin === 'drive').length,
     archive: {
       ok: !!r.archive_ok, allowed: !!r.google_hd, idleDays: L0.idleDays, graceDays: L0.graceDays,
@@ -495,9 +498,10 @@ export async function takeLease(threadId) {
                          and (lease_until is null or lease_until < now()) returning *`, [threadId, leaseToken(), LIMITS().leaseMs, T()])
   return r || null
 }
-// still this work's? (renewed) — false: it went to another (the work stops where it is)
+// still this work's? (renewed) — false: it went to another (the work stops where it is). progress is laid over what the row has (the phase ·
+// done · total of this work; the last pass's result — `last` — and the account seen at a stop stay until a pass writes its own)
 export async function beat(threadId, token, progress = null) {
-  const [r] = await q(`update pro_drive_syncs set lease_until=now() + ($3::int * interval '1 millisecond')${progress ? ', progress=$4::jsonb' : ''} where thread_id=$1 and lease_owner=$2 returning 1`,
+  const [r] = await q(`update pro_drive_syncs set lease_until=now() + ($3::int * interval '1 millisecond')${progress ? ', progress = progress || $4::jsonb' : ''} where thread_id=$1 and lease_owner=$2 returning 1`,
     progress ? [threadId, token, LIMITS().leaseMs, JSON.stringify(progress)] : [threadId, token, LIMITS().leaseMs])
   return !!r
 }
@@ -518,13 +522,15 @@ async function underLease(threadId, token, phase, fn) {
 }
 
 // ---------- one pass (the worker calls it with the lease held) ----------
+// (a stop ends the run: a last pass that hit the per-pass cap is not carried into the next press — lastOf adds only to a run still going)
 async function setStop(r, e, extra = {}) {
   const s = stopOf(e)
   const state = NEEDS_OWNER.has(s.code) ? 'stopped' : r.state
   const L0 = LIMITS()
   const due = s.code === 'google_quota' ? 'now() + interval \'1 day\'' : `now() + (${Math.max(1, L0.everyMin)} * interval '1 minute')`
   await q(`update pro_drive_syncs set stop_code=$2, stop_message=$3, stopped_at=coalesce(stopped_at, now()), state=$4, requested_at=null, due_at=${due},
-           progress = progress || $5::jsonb, updated_at=now() where thread_id=$1`, [r.thread_id, s.code, s.message, state, JSON.stringify(extra)])
+           progress = case when progress ? 'last' then jsonb_set(progress || $5::jsonb, '{last,more}', 'false') else progress || $5::jsonb end,
+           updated_at=now() where thread_id=$1`, [r.thread_id, s.code, s.message, state, JSON.stringify(extra)])
   console.log(`[drive-sync] stopped thread=${String(r.thread_id).slice(0, 8)} code=${s.code}`)
   return { stopped: s.code }
 }
@@ -546,6 +552,13 @@ async function connection(r, { write = true } = {}) {
   return { G, token, read }
 }
 
+// What a pass did, for the band and the sheet to say when it ends (change drive-sync-done-feedback — 「드라이브에 파일 N개를 올렸어요」): files sent
+// (made · replaced · changed) and put in Drive's trash. A pass that stopped at the per-pass cap (more) is added to by the next one, so the run
+// a person started is told as one.
+export function lastOf(r, { sent = 0, trashed = 0, more = false, same = false } = {}) {
+  const prev = r?.progress?.last?.more ? r.progress.last : null
+  return { at: new Date(deps.now()).toISOString(), sent: (prev?.sent || 0) + sent, trashed: (prev?.trashed || 0) + trashed, more: !!more, ...(same && !prev ? { same: true } : {}) }
+}
 // Keep the project's Drive folder in step with its folder's main. → {skipped} | {done, more, ...counts} | {stopped}
 export async function syncOne(r0, { tick = async () => true } = {}) {
   const r = (await rowOf(r0.thread_id)) || r0
@@ -557,7 +570,8 @@ export async function syncOne(r0, { tick = async () => true } = {}) {
   const files = await fileRows(r.thread_id)
   const pending = files.some((f) => f.reason === 'overwrite' || f.state === 'failed')
   if (head === r.synced_commit && !pending) {
-    await q(`update pro_drive_syncs set requested_at=null, checked_at=now(), due_at=${nextDue} where thread_id=$1`, [r.thread_id])
+    await q(`update pro_drive_syncs set requested_at=null, checked_at=now(), due_at=${nextDue}, progress = progress || jsonb_build_object('last', $2::jsonb) where thread_id=$1`,
+      [r.thread_id, JSON.stringify(lastOf(r, { same: true }))])
     return { skipped: 'same' }
   }
   let G, token, read
@@ -614,10 +628,13 @@ export async function syncOne(r0, { tick = async () => true } = {}) {
   const live = new Set(tree.flatMap((f) => parentsOf(f.path)))
   for (const d of files.filter((f) => f.kind === 'dir' && !live.has(f.path))) await q('delete from pro_drive_sync_files where thread_id=$1 and path=$2', [r.thread_id, d.path])
   await clearStop(r.thread_id)
+  const last = JSON.stringify(lastOf(r, { sent: p.create.length + p.replace.length + p.update.length, trashed: p.trash.length, more: p.more }))
   if (p.more) {
-    await q(`update pro_drive_syncs set requested_at=coalesce(requested_at, now()), checked_at=now(), state='on', updated_at=now() where thread_id=$1`, [r.thread_id])
+    await q(`update pro_drive_syncs set requested_at=coalesce(requested_at, now()), checked_at=now(), state='on', updated_at=now(),
+             progress = progress || jsonb_build_object('last', $2::jsonb) where thread_id=$1`, [r.thread_id, last])
   } else {
-    await q(`update pro_drive_syncs set synced_commit=$2, synced_at=now(), checked_at=now(), requested_at=null, due_at=${nextDue}, state='on', updated_at=now() where thread_id=$1`, [r.thread_id, head])
+    await q(`update pro_drive_syncs set synced_commit=$2, synced_at=now(), checked_at=now(), requested_at=null, due_at=${nextDue}, state='on', updated_at=now(),
+             progress = progress || jsonb_build_object('last', $3::jsonb) where thread_id=$1`, [r.thread_id, head, last])
   }
   console.log(`[drive-sync] thread=${String(r.thread_id).slice(0, 8)} new=${p.create.length + p.replace.length} changed=${p.update.length} trashed=${p.trash.length} drive-edited=${p.changed.length}${p.more ? ' more' : ''}`)
   return { done: true, more: p.more, created: p.create.length + p.replace.length, updated: p.update.length, trashed: p.trash.length, changed: p.changed.length, tooBig: p.tooBig.length }

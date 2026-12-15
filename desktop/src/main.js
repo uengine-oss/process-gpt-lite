@@ -30,6 +30,7 @@ const CLIS = require('./runner/clis')
 const { createBrowserHost } = require('./browser/host')
 const { createTrayBadge } = require('./tray')
 const { createLogFile } = require('./logFile')
+const { createLocalTerm, requestGrant } = require('./localTerm')
 
 const MAC = process.platform === 'darwin'
 const DEV = !app.isPackaged || process.env.PGL_DESKTOP_DEV === '1'
@@ -509,7 +510,7 @@ const runnerLog = (...a) => {
 }
 // (PGL_RUNNER_DEVICE_NAME: a name of one's own — the tests' screenshots carry no machine name)
 const deviceName = () => (process.env.PGL_RUNNER_DEVICE_NAME || require('node:os').hostname().replace(/\.local$/i, '')).slice(0, 60) || 'Desktop'
-function stopRunner() { if (runner) { try { runner.stop() } catch { /* gone */ } runner = null; sendFolderState(); sendSeatState() } }
+function stopRunner() { if (runner) { localTerm?.stopAll(); try { runner.stop() } catch { /* gone */ } runner = null; sendFolderState(); sendSeatState() } }
 function startRunner() {
   stopRunner()
   const s = serverUrl()
@@ -584,6 +585,19 @@ ipcMain.handle('pgl:runner:status', async (e) => {
   if (!runner && !cliCache) cliCache = await CLIS.detect().catch(() => ({}))
   return runnerStatus()
 })
+// a run's terminal straight between this window and the PTY of this computer (localTerm.js — change local-agent-run-view): the owner's
+// screen and keys never go through the server and back; the server still gets the same bytes from the runner for everyone else
+let canAttach = true
+let localTerm = null
+localTerm = createLocalTerm({
+  ipc: ipcMain, runner: () => runner?.runner || null,
+  allowed: (e) => canAttach && fromServerPage(e) && e.senderFrame === e.sender.mainFrame && sessionOrigin(e) === policy.originOf(serverUrl()),
+  authorize: (e, jobId, sid, userId) => {
+    const server = serverUrl()
+    const session = JSON.parse(settings.webSession(sessionOrigin(e)) || 'null')?.session?.access_token
+    return requestGrant({ server, session, pair: settings.pairing(server), jobId, sid, userId, fetch: net.fetch })
+  },
+})
 ipcMain.handle('pgl:runner:may-pair', (e, userId) => (fromServerPage(e) ? !settings.optedOut(serverUrl(), String(userId || '')) : false))
 ipcMain.handle('pgl:runner:pair', (e, v) => {
   if (!fromServerPage(e)) return { ok: false, reason: 'denied' }
@@ -628,8 +642,13 @@ const sessionCall = (e, fn) => {
   try { e.returnValue = fromServerPage(e) && e.senderFrame === e.sender.mainFrame && sessionOrigin(e) ? fn(sessionOrigin(e)) : null } catch { e.returnValue = null }
 }
 ipcMain.on('pgl:session:get', (e) => sessionCall(e, (o) => (settings.canSealWeb() ? { sealed: true, value: settings.webSession(o), kept: settings.webSessionKept(o) } : { sealed: false })))
-ipcMain.on('pgl:session:set', (e, v) => sessionCall(e, (o) => (typeof v === 'string' && settings.setWebSession(o, v))))
-ipcMain.on('pgl:session:clear', (e) => sessionCall(e, (o) => settings.forgetWebSession(o)))
+ipcMain.on('pgl:session:set', (e, v) => sessionCall(e, (o) => {
+  canAttach = false
+  localTerm.stopAll()
+  canAttach = typeof v === 'string' && settings.setWebSession(o, v)
+  return canAttach
+}))
+ipcMain.on('pgl:session:clear', (e) => sessionCall(e, (o) => { canAttach = false; localTerm.stopAll(); return settings.forgetWebSession(o) }))
 
 // ---------- 챔피언 폴더: a folder of this computer kept as a Lite folder (runner/sync.js — desktop 0.2.5) ----------
 // The page asks (pglDesktop.folders); main picks the folder in the system's own dialog, and asks the person once more in a system dialog

@@ -21,7 +21,7 @@ import FileGroupCard from './FileGroupCard.vue'
 import { fileRuns } from '../fileGroups.js'
 import { useApp } from '../stores/app.js'
 import { useRoute, useRouter } from 'vue-router'
-import { dur, elapsed } from '../turnView.js'
+import { dur, elapsed, longStepOf, overText } from '../turnView.js'
 import { pinnedTaskId } from '../pinnedTask.js'
 import { answeredInline } from '../inlineAnswer.js'
 
@@ -80,11 +80,40 @@ function togglePanel() {
 // 멈추기: an answer is being written (streaming here, or the thread is working) — not while it only waits for input
 // (nothing to stop yet while 새 프로젝트's room is still being made); a turn still reading its message can be stopped too
 const stoppable = computed(() => !needsInput.value && app.activeId !== app.draftProject?.tmp && (draft.value != null || app.active?.status === 'working' || !!liveTurn.value))
-const stopping = ref(false)
+// 「멈추는 중」 stays until the turns 멈추기 reached have ended here (their turn.end — the server answers at once with their ids: lib/agent.js
+// stopTurns), at most STOP_HOLD_MS; nothing of an agent's stopped (a browser task, a turn already over, no answer): back in a moment. (It went
+// back 1.5 s after the request while the run went on for minutes — 2026-12-14 recording)
+const STOP_HOLD_MS = 15_000
+const held = ref(null) // {threadId, ids: Set | null (not answered yet)}
+let holdTimer = null
+const stopping = computed(() => !!held.value)
+function release() { clearTimeout(holdTimer); held.value = null }
+// A pending response from the previous room cannot disable Stop in another room.
+watch(() => app.activeId, release)
 async function stop() {
-  stopping.value = true
-  try { await app.stopTurn(app.activeId) } finally { setTimeout(() => { stopping.value = false }, 1500) }
+  if (held.value) return
+  const threadId = app.activeId
+  held.value = { threadId, ids: null }
+  const pending = held.value
+  holdTimer = setTimeout(release, STOP_HOLD_MS)
+  const r = await app.stopTurn(threadId).catch(() => null)
+  if (held.value !== pending) return
+  const ids = Array.isArray(r?.turnIds) ? r.turnIds : []
+  if (!ids.length) { clearTimeout(holdTimer); holdTimer = setTimeout(release, 1500); return }
+  held.value = { threadId, ids: new Set(ids) }
 }
+// (their turn.end come: back now — unless only the stopped answer's last bits are still here (its draft, the room still 'working' until the
+// 「멈췄어요」 message lands, a few tens of ms): then once they go, at most a second later — ■ does not flick back to 답 멈추기 on its way out.
+// Another turn under way here (a message sent while it answered) gets its own ■ at once)
+watch(() => [held.value, app.turns[held.value?.threadId], stoppable.value, liveTurn.value], ([h, live, can, other]) => {
+  if (!h?.ids || [...h.ids].some((id) => live?.[id])) return
+  if (!can || other) return release()
+  clearTimeout(holdTimer)
+  holdTimer = setTimeout(release, 1000)
+})
+onBeforeUnmount(() => clearTimeout(holdTimer))
+// one to-do of the turn here active for long (server lib/turnPlan.js — turn.notice): the pill says so in amber (TurnProgress says what and how long)
+const longStep = computed(() => longStepOf(liveTurn.value, now.value))
 // task: the browser task that waits (BrowserDock's orange ring) — its card says what to do
 function toPending(task) {
   // (only what still waits — `.needs`: a task card that waits, a card not yet answered; an answered choice is the record of its answer, and
@@ -348,7 +377,8 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
     <div ref="footEl" class="foot">
       <!-- a notice over the composer (it stands in for the progress pill while it shows) -->
       <Transition name="pill">
-        <div v-if="app.notice" ref="noticeEl" key="notice" class="notice" :class="{ ok: app.notice.tone === 'ok' }" :role="app.notice.tone === 'ok' ? 'status' : 'alert'" data-testid="chat-notice">{{ app.notice.text }}</div>
+        <!-- (a done thing may carry where to see it — 드라이브 동기화: 「드라이브에서 열기」, src/driveSyncRun.js) -->
+        <div v-if="app.notice" ref="noticeEl" key="notice" class="notice" :class="{ ok: app.notice.tone === 'ok' }" :role="app.notice.tone === 'ok' ? 'status' : 'alert'" data-testid="chat-notice"><span>{{ app.notice.text }}</span><a v-if="app.notice.link?.href" class="nlink" :href="app.notice.link.href" target="_blank" rel="noopener" :data-testid="app.notice.link.test || 'chat-notice-link'">{{ app.notice.link.text }}</a></div>
       </Transition>
       <TurnProgress v-if="panelTurn" :turn="panelTurn" :now="now" :stopping="stopping" @close="app.turnPanel = null" @stop="stop" />
       <button v-if="needsInput && !browsing" class="attn press" aria-label="조치 필요" @click="toPending"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 3 2 20h20L12 3z" /></svg></button>
@@ -360,8 +390,9 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
       <Composer v-else v-show="!pick.on" :placeholder="placeholder" :status="!!working && !app.notice" :stoppable="stoppable" :stopping="stopping" @stop="stop" @send="(t, o) => emit('send', t, o)">
         <template #status>
           <!-- the pill opens the progress panel of the turn running here (TurnProgress) -->
-          <button v-if="liveTurn" class="working press" data-testid="chat-working" :aria-expanded="!!panelTurn" aria-haspopup="dialog" @click="togglePanel">
-            <span class="shimmer-text wt" data-testid="turn-pill">{{ working }}</span><span class="el">{{ dur(elapsed(liveTurn, now)) }}</span><Icon name="chevron" :size="12" class="chev" :class="{ open: !!panelTurn }" />
+          <button v-if="liveTurn" class="working press" :class="{ long: !!longStep }" data-testid="chat-working" :data-long="longStep ? '1' : null"
+            :title="longStep ? `「${longStep.todo}」 단계가 ${overText(longStep.after)} 넘게 이어지고 있어요` : null" :aria-expanded="!!panelTurn" aria-haspopup="dialog" @click="togglePanel">
+            <i v-if="longStep" class="ldot" data-testid="turn-pill-long" aria-hidden="true" /><span class="shimmer-text wt" data-testid="turn-pill">{{ working }}</span><span class="el">{{ dur(elapsed(liveTurn, now)) }}</span><Icon name="chevron" :size="12" class="chev" :class="{ open: !!panelTurn }" />
           </button>
           <div v-else class="working" data-testid="chat-working"><span class="shimmer-text wt">{{ working }}</span></div>
         </template>
@@ -406,10 +437,15 @@ button.working { padding: 0 10px 0 14px; cursor: pointer; color: var(--text-seco
 .working .el { flex: none; font-size: 12px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .working .chev { flex: none; rotate: -90deg; transition: rotate .2s; }
 .working .chev.open { rotate: 90deg; }
+/* one to-do for long: the browser task's stall card ring (TaskCard .ask.stall) and an amber dot — the words stay as they are */
+.working.long { box-shadow: inset 0 0 0 1.5px rgba(178 80 0 / .4); }
+.working .ldot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--color-attention); }
 .notice { position: absolute; left: 4px; right: 4px; bottom: calc(100% + 12px); padding: 10px 16px; border-radius: 18px; font-size: 14px; line-height: 1.45; color: #fff;
   background: var(--color-attention); box-shadow: 0 4px 16px rgba(0 0 0 / .14); word-break: keep-all; overflow-wrap: anywhere; }
 /* a done thing said (a conversation moved into a project, or back): not a warning */
 .notice.ok { background: var(--regular-solid-bg, #1d1d1f); color: var(--text-primary); border: 1px solid var(--hairline); }
+.notice .nlink { margin-left: 10px; color: var(--color-info); font-weight: 600; white-space: nowrap; }
+.notice:not(.ok) .nlink { color: inherit; text-decoration: underline; }
 .pill-enter-active, .pill-leave-active { transition: opacity .25s, translate .25s; }
 .pill-enter-from, .pill-leave-to { opacity: 0; translate: 0 6px; }
 .readonly { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 10px 18px; border-radius: 26px; font-size: 14px; color: var(--text-secondary);

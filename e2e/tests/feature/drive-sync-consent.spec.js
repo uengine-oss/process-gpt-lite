@@ -3,7 +3,8 @@
 // Google 의 규칙을 그대로 가진다: drive.file 과 YouTube 범위를 한 요청에 묻거나, include_granted_scopes=true 로 그 계정이 앞서 허용한
 // youtube.readonly 가 합쳐지면 「액세스 차단됨: 승인 오류 … cannot be requested together」 400. 진짜 Google 에는 아무것도 보내지 않는다.
 //   F-DSC-01 휴대폰 390: YouTube 읽기를 허용한 옛 연결의 주인 — 「구글 드라이브와 동기화」 → 「동기화 켜기」 → 확인 창 → 동의 화면(승인 오류
-//            없음, openid email drive.file 만) → 허용 → 같은 프로젝트로 돌아옴 → 「동기화 켜기」 → 드라이브에 폴더 · 파일, 띠 「드라이브 · 방금 맞춤」
+//            없음, openid email drive.file 만) → 허용 → 같은 프로젝트로 돌아옴 → 시트가 다시 열리고 켜기를 이어서 함(change drive-sync-done-feedback
+//            — 전에는 「동기화 켜기」를 다시 눌러야 했다) → 드라이브에 폴더 · 파일, 띠 「드라이브 · 방금 맞춤」
 //   F-DSC-02 PC 1280: 고치기 전의 요청은 가짜 Google 도 실제처럼 막는다 · 새로 연결하는 사람의 동의 화면도 막히지 않고, 연결 뒤 설정에
 //            「Drive 에 올리기 허용」
 // 자기 스택(lib/localStack.js: 회사 drive-consent-ui 의 BFF + Vite, 8780 · 5170 부터 빈 포트, 일꾼 PRO_DRIVE_SYNC_TICK_SEC=2). 사람은 지어낸 것이다.
@@ -17,7 +18,8 @@ import { startStack, REPO, waitFor } from '../../lib/localStack.js'
 import { startFakeGoogle, TITLES } from '../../../server/test/fixtures/fake-google.mjs'
 
 test.describe.configure({ mode: 'serial' })
-const SHOTS = path.join(REPO, 'openspec/changes/drive-sync-consent-scope/e2e')
+// (the change is archived: its evidence folder moved with it)
+const SHOTS = path.join(REPO, 'openspec/changes/archive/2026-12-11-drive-sync-consent-scope/e2e')
 const DESK = { viewport: { width: 1280, height: 860 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }
 const NOWHERE = 'http://127.0.0.1:9'
@@ -207,11 +209,9 @@ test('F-DSC-01 YouTube 읽기를 허용한 옛 연결의 주인이 휴대폰에�
   const up = await vaultOf(SEO, M.driveUploadSite())
   expect(up.scope.split(' ')).toContain(FILE)
   expect(up.username).toBe(SEO.email)
-  // 「동기화 켜기」 again: the Drive folder, the files, the band
-  const b2 = await band(p)
-  await b2.locator('[data-test="drive-sync-open"]').click()
-  await sheet(p).locator('[data-test="drive-sync-turn-on"]').click()
+  // 「동기화 켜기」 goes on by itself (change drive-sync-done-feedback): the sheet open again, the Drive folder, the files, the band
   await expect(sheet(p).locator('[data-test="drive-sync-account"]')).toHaveText(SEO.email, { timeout: 30000 })
+  const b2 = p.locator('[data-test="pile-box"] [data-test="drive-sync-band"]')
   await waitFor(async () => Object.keys(await driveTree()).length === 2, 60000, 'first sync')
   expect(Object.keys(await driveTree()).sort()).toEqual(['견적.csv', '제안서/목차.md'].sort())
   await shot(p, 'f-dsc-01-4-on-sheet-390')

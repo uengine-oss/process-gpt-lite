@@ -177,6 +177,7 @@ export async function stopRequests({ userId, threadId, conv = null }, { cancel =
     Promise.resolve(stop(rec.userId, rec.id, { why: L('멈추기를 눌러 이 작업도 멈췄어요.', 'Stop was pressed, so this task stopped too.') })).catch(() => {})
     n++
   }
+  if (n) wakeWaits()
   await q(`update pro_messages m set content = m.content || jsonb_build_object('stopAt', now()) from pro_threads t
            where t.id=m.thread_id and t.user_id::text=$1 and m.thread_id=$2 and m.role='user' and m.kind='text'
              and m.created_at > now() - ($4::float8 * interval '1 millisecond')
@@ -971,19 +972,22 @@ export async function siteDecision({ said = '', rule = null, ruleRun = false, sk
   return { unread, again, fails, ruled, readSites, ruleSkill, ruleSites, linked, ownSites, standing, ruleOnly, planOnly, sites, skillForRule, forRule, confine, uncovered, words, linkConfine }
 }
 
-// 멈추기 (lib/agent.js stopTurn): the browser tasks the agent started in that turn stop too, and none of them is handed back
+// 멈추기 (lib/agent.js stopTurn): the browser tasks the agent started in that turn stop too, and none of them is handed back — and so does a
+// task the agent started earlier in its conversation that this turn was waiting on (follow — rec.followers). A task with no turn on the
+// person's request in the records is stopRequests' to stop unless this turn waited on it; a card the person started is never in these records
+// (ownTask), so 멈추기 only ends the agent's wait on it — the card has its own stop. Every open wait wakes at once (follow).
 export function stopTasksOf(turn, { cancel = null } = {}) {
   if (!turn) return 0
   let n = 0
   for (const rec of tasks.values()) {
-    // (a task with no turn — one on the person's request in the records — is stopRequests' to stop, never a turn's)
-    if (!rec.turn || rec.turn !== turn || rec.result) continue
+    if (rec.result || rec.stopped || !(rec.turn === turn || rec.followers?.has(turn))) continue
     rec.stopped = true
     const stop = cancel || ((u, id, o) => import('./browser.js').then((B) => B.cancel(u, id, o)))
     Promise.resolve(stop(rec.userId, rec.id, { why: L('에이전트의 답을 멈춰서 이 작업도 멈췄어요.', 'The agent\'s answer was stopped, so this task stopped too.') })).catch(() => {})
     n++
   }
-  if (n) console.log(`[agent-browser] the turn stopped: ${n} browser task(s) it started stopped too`)
+  wakeWaits()
+  if (n) console.log(`[agent-browser] the turn stopped: ${n} browser task(s) it started or waited on stopped too`)
   return n
 }
 
@@ -1096,31 +1100,83 @@ export function givenShape(rec) {
     ...(notGiven.length ? { files_not_given: notGiven } : {}), ...(notes.length ? { files_given_note: notes.join(' ') } : {}) }
 }
 
+// The open waits (follow): each wakes the moment a task or a turn is stopped (stopTasksOf, stopTask) and looks again whether it is its own
+const waits = new Set()
+function wakeWaits() { for (const w of waits) w.wake?.() }
+// The agent turn that waits on a task (browser_task_wait gives no turn — mcp/connectors/browser.js): the turn that started it while that turn
+// runs, else the person's one live agent turn on the task's conversation (a task an earlier turn started), else — a card's task, which has no
+// conversation here — their one live agent turn in its room. Two or more: none (nothing is guessed).
+export function waiterOf(rec) {
+  if (rec?.turn && !rec.turn.finished) return rec.turn
+  if (!rec?.userId) return null
+  const live = turns.agentTurnsOf(rec.userId)
+  const on = rec.conv ? live.filter((t) => t.conv === String(rec.conv)) : rec.threadId ? live.filter((t) => String(t.threadId) === String(rec.threadId)) : []
+  return on.length === 1 ? on[0] : null
+}
+// how long a wait on a task stopped by itself (its card's stop — stopTask) gives its run to settle, so the agent gets the task's own end
+const STOP_SETTLE_MS = 1500
+// what the agent gets when the wait ended on a stop: the turn's (멈추기 — its run is being stopped too) or the task's own
+const STOP_NOTE = {
+  turn: () => 'The person stopped your answer. Do not wait for this task again and start nothing new: end your turn now.',
+  task: () => 'The task was stopped before it finished.',
+}
+function stoppedShape(rec, live, by) {
+  if (rec.result) return resultShape(rec)
+  return rec.stopped ? { state: 'cancelled', task_id: rec.id, summary: '', notes: [], url: '', page_text: '', note: STOP_NOTE[by]() } : { ...liveShape(rec, live), note: STOP_NOTE[by]() }
+}
+
 // Follows a task for at most ms: back at once when it is over, or when it starts asking the person something the agent has not been
 // told of yet (its question's seq); else when the time is up, with how it stands. Meanwhile the plan card's live line follows the task.
 // signal: the agent's call went away (its connection closed) — nothing more to wait for
-export async function follow(rec, ms = WAIT_MS(), { state = taskState, signal = null } = {}) {
+// waiter: the agent turn waiting (waiterOf): 멈추기 on it ends the wait at once, and a task the agent started that it waited on stops with it
+// (stopTasksOf). The task stopped by itself ends the wait too, once its run settles (STOP_SETTLE_MS at most). (2026-12-14 recording: a wait
+// that went on for minutes after 멈추기 held the agent's own stop — its run sat in the tool call)
+export async function follow(rec, ms = WAIT_MS(), { state = taskState, signal = null, waiter = waiterOf(rec) } = {}) {
   const end = Date.now() + Math.max(0, Math.min(ms, WAIT_MS()))
+  // (only a task in these records — one the agent started; never a card the person started: ownTask)
+  if (waiter && tasks.get(rec.id) === rec) (rec.followers ||= new WeakSet()).add(waiter)
+  const w = { wake: null }
+  waits.add(w)
+  // One subscription per wait, not per poll (up to 600 polls for a four-minute wait).
+  const wake = () => w.wake?.()
+  signal?.addEventListener('abort', wake, { once: true })
+  rec.run?.then(wake, wake)
   let shown = ''
-  for (;;) {
-    if (rec.result) return resultShape(rec)
-    const live = state(rec.userId, rec.id)
-    if (!live && rec.fromCard) {
-      const card = await cardResult(rec.userId, rec.id)
-      if (card) { rec.result = card; return resultShape(rec) }
+  try {
+    for (;;) {
+      if (rec.result) return resultShape(rec)
+      const live = state(rec.userId, rec.id)
+      if (waiter?.stopped) return stoppedShape(rec, live, 'turn')
+      if (rec.stopped) {
+        if (rec.run) await Promise.race([rec.run.catch(() => {}), sleep(STOP_SETTLE_MS)])
+        await sleep(0)
+        // (not stopped after all — not under way on this server: stopTask — the wait goes on)
+        if (rec.result || rec.stopped) return stoppedShape(rec, live, 'task')
+        continue
+      }
+      if (!live && rec.fromCard) {
+        const card = await cardResult(rec.userId, rec.id)
+        if (card) { rec.result = card; return resultShape(rec) }
+      }
+      const asking = live?.state === 'waiting_for_person'
+      // (the live line: what the browser does now, or that it is asking the person — the agent's own tool step says only 「브라우저에서 하는 중」)
+      const line = asking ? L(`${rec.label} — 브라우저가 묻고 있어요. 작업 카드에서 답해 주세요.`, `${rec.label} — the browser is asking you something on its task card.`)
+        : live?.state === 'running' && (live.doing || live.progress?.at(-1)) ? `${rec.label} · ${live.doing || live.progress.at(-1)}` : ''
+      if (line && line !== shown) { shown = line; lineOf(rec, line) }
+      if (asking && live.seq > rec.seenSeq) {
+        rec.seenSeq = live.seq
+        return liveShape(rec, live)
+      }
+      if (Date.now() >= end || signal?.aborted) return liveShape(rec, live)
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, Math.min(POLL_MS, Math.max(10, end - Date.now())))
+        w.wake = () => { clearTimeout(timer); resolve() }
+      })
     }
-    const asking = live?.state === 'waiting_for_person'
-    // (the live line: what the browser does now, or that it is asking the person — the agent's own tool step says only 「브라우저에서 하는 중」)
-    const line = asking ? L(`${rec.label} — 브라우저가 묻고 있어요. 작업 카드에서 답해 주세요.`, `${rec.label} — the browser is asking you something on its task card.`)
-      : live?.state === 'running' && (live.doing || live.progress?.at(-1)) ? `${rec.label} · ${live.doing || live.progress.at(-1)}` : ''
-    if (line && line !== shown) { shown = line; lineOf(rec, line) }
-    if (asking && live.seq > rec.seenSeq) {
-      rec.seenSeq = live.seq
-      return liveShape(rec, live)
-    }
-    if (Date.now() >= end || signal?.aborted) return liveShape(rec, live)
-    await Promise.race([rec.run ? rec.run.catch(() => {}) : null, sleep(Math.min(POLL_MS, Math.max(10, end - Date.now()))),
-      signal ? new Promise((r) => signal.addEventListener('abort', r, { once: true })) : null].filter(Boolean))
+  } finally {
+    w.wake = null
+    signal?.removeEventListener('abort', wake)
+    waits.delete(w)
   }
 }
 function lineOf(rec, text) {
@@ -1195,6 +1251,8 @@ export async function stopTask(rec, { cancel = null, settleMs = 3000 } = {}) {
   console.log(`[agent-browser] stopped from the screen: ${rec.id} (${ok ? 'stopping' : 'not under way here'})`)
   // (not stopped after all — not under way on this server: it keeps its handback)
   if (!ok) rec.stopped = was
+  // (the agent's wait on it ends — follow)
+  else wakeWaits()
   if (ok && rec.run) await Promise.race([rec.run.catch(() => {}), sleep(settleMs)])
   // (the run's end is recorded right after it settles)
   if (ok) await sleep(0)

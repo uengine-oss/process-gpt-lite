@@ -6,6 +6,7 @@
 //   DS-U-02 드라이브에서 고친 파일은 덮지 않고 「서버 판으로 덮기」만       DS-I-04 드라이브 폴더가 지워짐
 //   DS-I-06 토큰은 어디에도 없다        DS-I-07 연결이 끊기거나 계정이 바뀜        DS-I-26 Drive 올리기 연결만 거두어짐        DS-I-08 한 차례 상한 · 임대를 쥔 서버 · 이어 하기
 //   DS-I-09 회사 상한과 줄        DS-I-18 개인 계정이면 아카이브 없음
+//   DS-I-27 한 차례가 끝나면 상태에 그 결과(last · onDrive) — 올린 수 · 상한에 걸린 차례 이어 더하기 · 바뀐 것 없음 · 멈춤(change drive-sync-done-feedback)
 //   DS-I-12 대조가 맞지 않으면 아카이브하지 않음(알림 한 번)        DS-I-20 대조하는 사이에 새 파일 → 미룸
 //   아카이브 → DS-I-14 열기 권한 · 목록 밖 경로 404        DS-I-22 영구 삭제 직전 대조 · DS-I-13 유예 뒤 영구 삭제(지워진 파일 카드 사본은 남김)
 //   DS-I-15 되살리기(유예 안 — 이력 위 · 드라이브 편집 · 사람이 넣은 구글 문서 → docx)        DS-I-19 되살린 뒤 드라이브에서 온 파일 맞추기
@@ -298,6 +299,73 @@ test('DS-I-08 · DS-I-09 한 차례 상한 · 임대 · 회사 상한과 줄', {
   assert.equal(qv.phase, 'queued'); assert.equal(qv.queue, 1)
   await q(`update pro_drive_syncs set lease_owner=null, lease_until=null where thread_id=$1`, [t.id])
   assert.equal((await pass(t2)).done, true)
+})
+
+test('DS-I-27 한 차례가 끝나면 상태가 그 결과를 말한다 — 올린 수 · 이어 더하기 · 바뀐 것 없음 · 멈춤', { skip: !db && 'no database' }, async () => {
+  await people()
+  const files = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`r/${i}.md`, `r${i}`]))
+  const { t, f } = await project(SEO, '결과', { members: [TAEO], files })
+  const on = await DS.turnOn(userOf(SEO), t.id)
+  // pressed: a pass is waiting (the screen follows it until the phase is idle again)
+  assert.notEqual(on.phase, 'idle'); assert.equal(on.last, null); assert.equal(on.onDrive, 0)
+  process.env.PRO_DRIVE_SYNC_FILES_PER_RUN = '3'
+  try {
+    assert.equal((await pass(t)).more, true)
+    const mid = await DS.status(userOf(SEO), t.id)
+    assert.notEqual(mid.phase, 'idle', '상한에 걸린 차례 뒤에도 아직 끝나지 않았다')
+    assert.equal(mid.last.more, true)
+    // the next pass: the run told as one (5 files), the lease's progress laid over — not wiped
+    assert.equal((await pass(t)).done, true)
+  } finally { delete process.env.PRO_DRIVE_SYNC_FILES_PER_RUN }
+  const done = await DS.status(userOf(SEO), t.id)
+  assert.equal(done.phase, 'idle')
+  assert.deepEqual([done.last.sent, done.last.trashed, done.last.more, done.onDrive], [5, 0, false, 5])
+  assert.ok(Date.parse(done.last.at) > Date.now() - 60_000)
+  // the person who pressed it may be anyone of the project: the same words, no link (the folder's link is the owner's)
+  const member = await DS.status(userOf(TAEO), t.id)
+  assert.equal(member.last.sent, 5); assert.equal(member.folder.link, null)
+  // 「지금 동기화」 with nothing new: told as such
+  await DS.requestNow(userOf(TAEO), t.id)
+  assert.equal((await pass(t)).skipped, 'same')
+  const same = await DS.status(userOf(SEO), t.id)
+  assert.deepEqual([same.phase, same.last.sent, same.last.same, same.onDrive], ['idle', 0, true, 5])
+  // one changed, one gone: 1 sent, 1 to Drive's trash
+  await put(f, SEO, { 'r/0.md': 'r0!' })
+  const cur = await S.folderById(f.id)
+  await G.git(cur.repo_path, ['rm', '-q', '--cached', 'r/4.md']).catch(() => {})
+  await G.git(cur.repo_path, ['commit', '-q', '-m', 'rm r4', '--author', 'x <x@x>'], { env: { GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'x@x' } }).catch(() => {})
+  await pass(t)
+  const two = await DS.status(userOf(SEO), t.id)
+  assert.deepEqual([two.last.sent, two.last.trashed, two.onDrive], [1, 1, 4])
+  // a pass that stops: idle with the reason (the screen says it where the button was), the earlier result left as it was
+  await put(f, SEO, { 'r/9.md': 'new' })
+  writeLost.add(String(SEO.id))
+  try {
+    assert.ok((await pass(t)).stopped)
+    const stop = await DS.status(userOf(SEO), t.id)
+    assert.equal(stop.phase, 'idle'); assert.equal(stop.stop.code, 'drive_upload_scope')
+    assert.match(stop.stop.message, /Drive 에 올리기 허용/)
+  } finally { writeLost.delete(String(SEO.id)) }
+  // a run cut short by a stop after a pass that hit the per-pass cap: the next press is told on its own (not added to the stopped one)
+  let fin
+  await DS.requestNow(userOf(SEO), t.id)
+  await put(f, SEO, { 'r/1.md': 'r1!', 'r/2.md': 'r2!' })
+  process.env.PRO_DRIVE_SYNC_FILES_PER_RUN = '2'
+  try {
+    assert.equal((await pass(t)).more, true)
+    const firstCut = await DS.status(userOf(SEO), t.id)
+    assert.deepEqual([firstCut.last.sent, firstCut.last.more], [2, true])
+    writeLost.add(String(SEO.id))
+    try { assert.ok((await pass(t)).stopped) } finally { writeLost.delete(String(SEO.id)) }
+    const cut = await DS.status(userOf(SEO), t.id)
+    assert.equal(cut.last.more, false, '멈춘 차례는 이어지지 않는다')
+    await DS.requestNow(userOf(SEO), t.id)
+    fin = await pass(t)
+  } finally { delete process.env.PRO_DRIVE_SYNC_FILES_PER_RUN }
+  const after = await DS.status(userOf(SEO), t.id)
+  assert.equal(after.phase, 'idle'); assert.equal(after.stop, null)
+  assert.equal(fin.done, true)
+  assert.equal(after.last.sent, fin.created + fin.updated, `멈춘 뒤 다시 누른 차례는 그 차례에 올린 것만(멈춘 차례의 2 를 더하지 않음): ${JSON.stringify(after.last)}`)
 })
 
 test('아카이브 · 열기 · 영구 삭제 · 되살리기 (DS-I-11 · 12 · 13 · 14 · 15 · 19 · 20 · 22)', { skip: !db && 'no database' }, async () => {

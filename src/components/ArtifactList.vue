@@ -28,6 +28,8 @@ import PickMark from './PickMark.vue'
 import { pressFile, holdFile, moreFile, isPicked, pressedAttr } from '../fileSelect.js'
 import ProjectMembers from './ProjectMembers.vue'
 import DriveSyncBand from './DriveSyncBand.vue'
+// a drive-sync press that went to Google's screen first: back in its project, a folded list unfolds for its band (src/driveSyncResume.js)
+import { waiting as driveSyncWaiting } from '../driveSyncResume.js'
 import ProjectMilestones from './ProjectMilestones.vue'
 // a project's files as folders — drill down, hand a folder to someone of the project (2026-12-07 change project-folder-view-handover)
 import FolderView from './FolderView.vue'
@@ -90,6 +92,7 @@ const startAt = computed(() => startOf(app.forkNow))
 const viewToggle = () => app.setArtifactView(app.artifactView === 'folders' ? 'recent' : 'folders')
 // 「마일스톤 보기」 on a change chip (app.showMilestones): a folded list unfolds (the section then brings itself into view)
 watch(() => app.milestonesFocus, (f) => { if (f && project.value && f.threadId === project.value.id && props.rail) app.foldArtifacts(false) })
+watch(() => !!project.value && props.rail && driveSyncWaiting(project.value.id), (v) => { if (v) app.foldArtifacts(false) }, { immediate: true })
 
 // The groups over the files fold (src/panelFolds.js): the principles' here, the milestones' and the people's in their own heads
 const planFolded = computed(() => foldedOf('plan', { chosen: app.panelFolds.chosen, auto: app.panelAuto }))
