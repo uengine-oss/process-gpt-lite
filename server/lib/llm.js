@@ -59,12 +59,13 @@ function learn(model, status, text) {
   quirks.set(model, q)
   return JSON.stringify(q) !== before
 }
-async function post(payload, signal) {
+async function post(payload, signal, singleAttempt = false) {
   // what the call is for — feature · job · project · company · person tags (lib/usage.js): LiteLLM keeps its tokens and spend under each
   // (change llm-usage-tags), whatever PRO_LLM_KEYS is. The body is left as it was (no user field — the person is a tag)
   const lab = labels()
   for (let tries = 0; ; tries++) {
     const asked = JSON.stringify(adapt(payload))
+    if (singleAttempt && quirks.get(payload.model)?.minTokens > payload.max_tokens) throw new Error("token cap")
     // with PRO_LLM_KEYS=litellm: the person's key in their company, the same tags in the body too (lib/llmKeys.js)
     const res = await llmKeys.send((auth) => fetch(`${config.llm.baseUrl}/chat/completions`, {
       method: 'POST',
@@ -72,11 +73,11 @@ async function post(payload, signal) {
       signal: typeof signal === 'function' ? signal() : signal,
       headers: { Authorization: `Bearer ${auth.key}`, 'Content-Type': 'application/json', ...usageHeaders(lab, auth.tags || lab.tags) },
       body: JSON.stringify({ ...adapt(payload), ...llmKeys.bodyTags(auth) }),
-    }))
+    }), { singleAttempt })
     if (res.ok) return res
     const text = await res.text()
     // (or a call running at the same time already learned it: the same refusal, nothing new, and it is worth one more try)
-    if (tries < 6 && (learn(payload.model, res.status, text) || JSON.stringify(adapt(payload)) !== asked)) continue
+    if (!singleAttempt && tries < 6 && (learn(payload.model, res.status, text) || JSON.stringify(adapt(payload)) !== asked)) continue
     throw new Error(`LLM ${res.status}: ${text.slice(0, 300)}`)
   }
 }
@@ -104,9 +105,9 @@ export function inLanguageMessages(messages) {
 // itself, never prose before it (2026-12-04, the judgments of lib/judge.js — json_object answers came as reasoning in prose with the JSON at
 // its end). Read like a JSON answer (json): a model that ignores the schema is still read as before. An endpoint that refuses it is asked
 // once more with json_object (learn · adapt — noSchema).
-export async function chat({ messages, tools, toolChoice, model, json, schema, temperature = 0.4, signal, timeoutMs = CALL_TIMEOUT_MS, maxTokens, effort, think }) {
+export async function chat({ messages, tools, toolChoice, model, json, schema, temperature = 0.4, signal, timeoutMs = CALL_TIMEOUT_MS, maxTokens, effort, think, singleAttempt = false }) {
   messages = inLanguageMessages(messages)
-  trace(messages)
+  if (!singleAttempt) trace(messages)
   const res = await post({
     model: model || config.llm.model,
     messages, temperature,
@@ -116,7 +117,7 @@ export async function chat({ messages, tools, toolChoice, model, json, schema, t
     ...(maxTokens ? { max_tokens: maxTokens } : {}),
     ...(effort ? { reasoning_effort: effort } : {}),
     ...(think === false ? { chat_template_kwargs: { enable_thinking: false } } : {}),
-  }, signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs))
+  }, signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs), singleAttempt)
   const data = await res.json()
   const msg = data.choices[0].message
   // a JSON answer fenced as ```json … ``` (Claude, with no schema), or ending a reasoning written out in prose (Claude 5.5 behind the

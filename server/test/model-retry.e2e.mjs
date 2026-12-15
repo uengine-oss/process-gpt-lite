@@ -1,0 +1,54 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { fixture } from './modelRetryFixture.mjs'
+
+test('HTTP • 동일 실행과 승인 경쟁, 거절, 본인만 저장하고 같은 유형에만 재사용', async t => {
+  const { app, db, calls, skills } = fixture()
+  const server = app.listen(19520, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => { server.close(); db.close() })
+  const task = { job: 'key', text: 'SYNTHETIC_ONLY', external: true }
+  const post = async (id, body = task, user = 'a', tenant = 'one') => {
+    const r = await fetch('http://127.0.0.1:19520/api/model-retry/' + id, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-test-user': user, 'x-test-tenant': tenant }, body: JSON.stringify(body) })
+    return r.ok ? r.json() : r.status
+  }
+  const id = crypto.randomUUID()
+  const pair = await Promise.all([post(id), post(id)])
+  assert.ok(pair.includes(409))
+  assert.equal(pair.find(x => x.state).state, 'pending')
+  assert.equal(calls.length, 2)
+  assert.equal(skills.size, 0)
+  const decide = id + '/decision'
+  const yes = { decision: 'approve', name: 'SYNTHETIC_ONLY' }
+  assert.equal(await post(decide, yes, 'b'), 409)
+  assert.equal(await post(decide, yes, 'a', 'two'), 409)
+  assert.equal(await post(decide, {}), 400)
+  assert.equal(await post(id.toUpperCase()), 409)
+  assert.equal(await post(id, task, 'unknown'), 403)
+  assert.equal(await post(id, { ...task, job: 'pay' }), 400)
+  const answers = await Promise.all([post(decide, yes), post(decide, yes)])
+  assert.ok(answers.includes(409))
+  assert.equal(skills.size, 1)
+  assert.ok(![...skills.values()][0].includes(task.text))
+  assert.ok(!JSON.stringify(db.prepare('select * from pro_model_retry').all()).includes(task.text))
+  const again = await post(crypto.randomUUID(), { ...task, external: false })
+  assert.equal(again.reused, true)
+  assert.equal(again.attempts.length, 1)
+  assert.equal(again.state, 'done')
+  assert.equal((await post(crypto.randomUUID(), { ...task, job: 'action' })).reused, false)
+  assert.equal((await post(id, task, 'b')).reused, false)
+  assert.equal((await post(decide, { decision: 'reject' }, 'b')).state, 'rejected')
+  assert.equal(await post(decide, yes, 'b'), 409)
+  assert.equal((await post(id, task, 'a', 'two')).reused, false)
+  skills.set([...skills.keys()][0], 'changed')
+  assert.equal((await post(crypto.randomUUID())).reused, false)
+  const stale = crypto.randomUUID()
+  assert.equal((await post(stale)).state, 'pending')
+  db.prepare("update pro_model_retry set recipe_hash='previous-version' where run_id=?").run(stale)
+  assert.equal(await post(stale + '/decision', yes), 409)
+  assert.equal(skills.size, 1)
+  skills.clear()
+  assert.equal((await post(crypto.randomUUID())).reused, false)
+})

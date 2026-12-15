@@ -51,6 +51,8 @@ import { every as repeatEvery } from './lib/every.js'
 import { listSchedules, deleteSchedule, ontoTimer, startScheduleTicker } from './lib/scheduler.js'
 import { generatePanel, revisePanel, savePanelData, proxyFetch } from './lib/panels.js'
 import { chat } from './lib/llm.js'
+import { modelRetryRoutes } from './routes/modelRetry.js'
+import { show as showSkillFile } from './lib/folders/git.js'
 import * as mail from './lib/mail.js'
 import { reviewFor, recordReview } from './lib/review.js'
 import { processRoutes } from './routes/process.js'
@@ -1194,6 +1196,19 @@ app.post('/api/cron/fire', async (req, res) => {
   res.json({ ok: true })
   fire(req.body.id)
 })
+
+app.use(modelRetryRoutes(auth, {
+  tenant: () => config.tenantId, policy: () => process.env.PRO_MODEL_RETRY_POLICY,
+  q, call: chat,
+  save: (user, dir, name) => skills.saveDraftPrivate(user, dir, name, { cards: false }),
+  async readPrivate(user, name) {
+    const v = await skills.visibility(name)
+    if (v?.visibility !== 'private' || String(v.author_id) !== user.id) return
+    const f = await skills.skillFolder(name)
+    if (!f || f.settings?.trash || String(f.id) !== String(v.folder_id) || String(f.created_by) !== user.id) return
+    return showSkillFile(f.repo_path, 'main', 'SKILL.md').then(b => b.toString('utf8')).catch(() => null)
+  },
+}))
 
 // ---------- missions (scheduled skills) ----------
 const ownSchedule = async (req) => (await q('select * from pro_schedules where id=$1 and user_id=$2', [req.params.id, req.user.id]))[0]

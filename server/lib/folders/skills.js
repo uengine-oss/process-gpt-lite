@@ -107,7 +107,7 @@ export async function skillFolder(name) {
 const slugFor = (name) => `skill-${String(name).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || crypto.createHash('sha1').update(name).digest('hex').slice(0, 8)}`
 
 // a skill's folder, made from its files the first time someone opens it (installed or private)
-export async function ensureSkillFolder(name, { fromDir, author } = {}) {
+export async function ensureSkillFolder(name, { fromDir, author, cards = true } = {}) {
   const found = await skillFolder(name)
   if (found) return found
   const vis = await visibility(name)
@@ -130,7 +130,7 @@ export async function ensureSkillFolder(name, { fromDir, author } = {}) {
                        values ($1,$2,$3,$4,'skill',$5,$6,$7) returning *`, [T(), slug, name, desc || L('스킬', 'Skill'), dir, { skill_name: name }, authorId])
   if (authorId) await q(`insert into pro_folder_members (folder_id, principal_type, principal_id, role, added_by) values ($1,'user',$2,'owner',$3) on conflict do nothing`, [f.id, String(authorId), authorId])
   if (vis && !vis.legacy) await q('update pro_skill_visibility set folder_id=$3 where tenant_id=$1 and skill_name=$2', [T(), name, f.id])
-  await reindex(f).catch(() => {})
+  await reindex(f, { cards }).catch(() => {})
   return f
 }
 
@@ -169,10 +169,10 @@ export async function listSkills(user) {
 }
 
 // ---------- a new skill (from skill-creator's draft) starts private ----------
-export async function saveDraftPrivate(user, hostDir, name) {
+export async function saveDraftPrivate(user, hostDir, name, { cards = true } = {}) {
   if (await visibility(name)) throw err(409, L(`'${name}' 이름의 스킬이 이미 있어요.`, `A skill named '${name}' already exists.`))
   await q(`insert into pro_skill_visibility (tenant_id, skill_name, visibility, author_id) values ($1,$2,'private',$3)`, [T(), name, user.id])
-  const f = await ensureSkillFolder(name, { fromDir: hostDir, author: user })
+  const f = await ensureSkillFolder(name, { fromDir: hostDir, author: user, cards })
   await materialize(f)
   return f
 }
