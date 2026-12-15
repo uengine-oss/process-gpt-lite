@@ -4,7 +4,8 @@
 //   cd server && node --test test/localTermTheme.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { TERM_THEMES, contrast, themeFor, MIN_CONTRAST } from '../../src/localTermTheme.js'
+import fs from 'node:fs'
+import { TERM_THEMES, contrast, themeFor, MIN_CONTRAST, TERM_FONT, TERM_HANGUL, TERM_HANGUL_SCALE } from '../../src/localTermTheme.js'
 
 const ANSI = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white', 'brightBlack', 'brightRed', 'brightGreen', 'brightYellow', 'brightBlue', 'brightMagenta', 'brightCyan', 'brightWhite']
 
@@ -24,4 +25,22 @@ test('바탕은 그 테마의 카드 색(base.css 토큰), 테마 이름이 이�
   assert.equal(themeFor('light'), TERM_THEMES.light)
   assert.equal(themeFor('sepia'), TERM_THEMES.dark)
   assert.equal(contrast('#000000', '#ffffff').toFixed(0), '21')
+})
+
+// change local-agent-run-view (the 2026-12-14 recording: every Hangul syllable a cell apart): the Mac's Hangul face, enlarged for the
+// Hangul ranges only, comes before the system face it enlarges — and the @font-face that draws it says the same size as the constant
+test('LAV-FONT 한글: 「PGL Term Hangul」이 시스템 한글 글꼴보다 앞에, 그 @font-face 는 한글 범위만 TERM_HANGUL_SCALE 크기로', () => {
+  const order = (name) => TERM_FONT.indexOf(`"${name}"`)
+  assert.ok(order(TERM_HANGUL) > order('Menlo'), 'after the monospace faces (the cell grid stays theirs)')
+  assert.ok(order(TERM_HANGUL) > order('D2Coding') && order(TERM_HANGUL) > order('Nanum Gothic Coding'), 'a coding font whose Hangul is two cells wide still wins')
+  assert.ok(order(TERM_HANGUL) < order('Apple SD Gothic Neo'), 'before the face it enlarges')
+  const vue = fs.readFileSync(new URL('../../src/components/LocalTerminal.vue', import.meta.url), 'utf8')
+  const faces = [...vue.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => m[1]).filter((f) => f.includes(`"${TERM_HANGUL}"`))
+  assert.equal(faces.length, 2, 'regular and bold')
+  for (const f of faces) {
+    assert.match(f, /unicode-range:\s*U\+1100-11FF, U\+3130-318F, U\+A960-A97F, U\+AC00-D7AF, U\+D7B0-D7FF;/)
+    assert.equal(Number(/size-adjust:\s*([\d.]+)%/.exec(f)[1]) / 100, TERM_HANGUL_SCALE)
+  }
+  // (about 90 % of the two cells at 125 %: 「가」 0.865 em · two Menlo cells 1.204 em)
+  assert.ok(Math.abs((0.865 * TERM_HANGUL_SCALE) / 1.204 - 0.9) < 0.01)
 })

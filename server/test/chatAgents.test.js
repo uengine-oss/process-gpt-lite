@@ -230,6 +230,44 @@ test('같은 대화 · 같은 에이전트: 열린 실행에는 이어서(입력
   await H.gone(mine.link)
 })
 
+// change local-agent-run-view (2026-12-14 녹화 「여기에 또 입력창이 있어야 해」): the run card's own input — 「전체 화면」 covers the composer.
+// The route (routes/localAgents.js POST /local-agents/jobs/:id/steer) does exactly this: steerAs, then — a chat's run — noteCardSteer.
+test('LAV-STEER 채팅 실행의 카드 입력창으로 친 말: 그 CLI 로 가고, 대화에 그 사람의 말로 남고, 카드의 입력은 친 그대로 — 주인이 아니면 403', { skip: !db }, async () => {
+  const a = await person('윤가람')
+  const b = await person('정하윤')
+  const t = await thread(a)
+  const mine = await desktop(a)
+  const r1 = await sendOf(a, t, '견적서 초안 써 줘')
+  await J.onMessage(mine.link, { type: 'accept', jobId: r1.jobId })
+  await J.onMessage(mine.link, { type: 'session', jobId: r1.jobId, sessionId: 'card-1' })
+  const job = await J.byId(r1.jobId)
+  // the owner types into the card's input
+  const out = await ST.steerAs(a, job, '  금액은 부가세 포함으로  ')
+  const j = await CH.noteCardSteer(a, out.job, '  금액은 부가세 포함으로  ', out.steer)
+  const sent = mine.got.find((m) => m.type === 'steer' && m.jobId === r1.jobId)
+  assert.ok(sent, 'the words went to that CLI')
+  assert.equal(sent.text.trim(), '금액은 부가세 포함으로')
+  // the chat: the person's message, tagged with the agent (the CLI's answer that follows has its question above it)
+  const msgs = (await messagesOf(t)).filter((m) => m.role === 'user')
+  const last = msgs[msgs.length - 1]
+  assert.equal(last.content.text, '금액은 부가세 포함으로')
+  assert.equal(last.content.agent?.id, 'claude-code')
+  // the run keeps it as what was typed for that steer: the card's steers show it, as the composer's would
+  const said = (j.chat.messages || []).find((m) => m.steerId === out.steer.id)
+  assert.ok(said?.card, 'marked as from the card')
+  assert.equal(said.typed, '금액은 부가세 포함으로')
+  const card = CH.cardOf(j, { worker: true })
+  assert.deepEqual(card.steers.map((x) => x.text), ['금액은 부가세 포함으로'])
+  // the CLI took it, as a real one says
+  await J.onMessage(mine.link, { type: 'steered', jobId: r1.jobId, steerId: out.steer.id, how: 'live' })
+  // nobody else puts words into that CLI
+  await assert.rejects(ST.steerAs(b, await J.byId(r1.jobId), '내 말'), (e) => e.status === 403)
+  // a step's run (not a chat) is left alone: no message, the job as it was
+  const notChat = { ...j, kind: 'step' }
+  assert.equal(await CH.noteCardSteer(a, notChat, '무엇', out.steer), notChat)
+  await H.gone(mine.link)
+})
+
 test('실행 카드의 words 는 사람이 친 말만 — 첨부 파일의 링크 · 넘김 글은 CLI 에 가는 것에만(기다리는 동안 더한 말 · 다음 실행으로 넘긴 말도)', { skip: !db }, async () => {
   const a = await person('윤태호')
   const t = await thread(a)
