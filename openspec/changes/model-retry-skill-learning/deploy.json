@@ -1,8 +1,8 @@
 {
   "prod_sql": [
     {
-      "file": "server/sql/087_model_retry.sql",
-      "verify": "server/sql/verify/087_model_retry.sql"
+      "file": "server/sql/090_model_retry.sql",
+      "verify": "server/sql/verify/090_model_retry.sql"
     }
   ],
   "deploy_check": {

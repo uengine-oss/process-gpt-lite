@@ -8,8 +8,8 @@ trap 'clean pg_ctl -D "$w/db" stop >/dev/null && rm -rf -- "$w"' EXIT
 clean pg_ctl -D "$w/db" -l "$w/server.log" -o "-p 19529 -k $w -h ''" start
 pg() { clean psql -X -v ON_ERROR_STOP=1 -U postgres -h "$w" -p 19529 -d postgres "$@"; }
 pg -c 'create role anon; create role authenticated;'
-apply=server/sql/087_model_retry.sql
-verify=server/sql/verify/087_model_retry.sql
+apply=server/sql/090_model_retry.sql
+verify=server/sql/verify/090_model_retry.sql
 pg -f "$apply" -f "$apply" -c 'begin read only' -f "$verify" -c 'commit'
 for role in anon authenticated; do
   for stmt in 'select * from pro_model_retry' "insert into pro_model_retry values ('x','a','1','key','running')" 'update pro_model_retry set state=null' 'delete from pro_model_retry'; do

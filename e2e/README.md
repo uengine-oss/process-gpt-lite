@@ -5568,4 +5568,4 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run learn -- \
 | F-MR-04 | 실제 Lite `/settings/skills` (PC 1280): 「글에서 항목 추출하기」 할 일 → 로컬 원문에 없는 인용 → Haiku 성공 → 저장 안 함 | ✅ feature 1건 |
 | F-MR-05 | 휴대폰 390 밤: 채팅 탭의 카드 세 장 · + 메뉴의 이번 답변 방식 · 설정 › 스킬, 가로 넘침 없음 | ✅ feature 1건 |
 
-[실행 방법](../docs/model-retry-skill-learning/README.md) · [격리 범위와 화면 증거](../openspec/changes/model-retry-skill-learning/e2e/README.md). 전용 설정에서 테스트용 서버를 직접 띄운다. F-MR-03 · 04 · 05는 `tests/feature/model-retry-live.spec.js` — 자기 스택(lib/localStack.js)과 개발 DB(SQL 087), 모델 대역으로 실제 Lite 화면을 밟는다(2026-12-17).
+[실행 방법](../docs/model-retry-skill-learning/README.md) · [격리 범위와 화면 증거](../openspec/changes/model-retry-skill-learning/e2e/README.md). 전용 설정에서 테스트용 서버를 직접 띄운다. F-MR-03 · 04 · 05는 `tests/feature/model-retry-live.spec.js` — 자기 스택(lib/localStack.js)과 개발 DB(SQL 090), 모델 대역으로 실제 Lite 화면을 밟는다(2026-12-17).

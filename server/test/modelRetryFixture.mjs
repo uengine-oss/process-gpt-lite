@@ -12,7 +12,7 @@ export const policy = { models, budget: 6, external: true, limit: 4 }
 export function fixture() {
   const app = express()
   const db = new DatabaseSync(':memory:')
-  const ddl = readFileSync(new URL('../sql/087_model_retry.sql', import.meta.url), 'utf8').split('alter table')[0]
+  const ddl = readFileSync(new URL('../sql/090_model_retry.sql', import.meta.url), 'utf8').split('alter table')[0]
   db.exec(ddl)
   db.exec(ddl)
   const q = async (sql, values) => {

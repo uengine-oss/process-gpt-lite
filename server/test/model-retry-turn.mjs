@@ -38,7 +38,7 @@ test('실제 runTurn · 임시 PostgreSQL에서 재시도, 중복 방지, 답 �
   const { q } = supa
   await q('create role anon; create role authenticated;')
   await q(readFileSync(new URL('../sql/001_pro.sql', import.meta.url), 'utf8').split('create table if not exists pro_actions')[0])
-  await q(readFileSync(new URL('../sql/087_model_retry.sql', import.meta.url), 'utf8'))
+  await q(readFileSync(new URL('../sql/090_model_retry.sql', import.meta.url), 'utf8'))
   const { runTurn, stopTurns } = await import('../lib/agent.js')
   const user = { id: crypto.randomUUID() }
   const [room] = await q("insert into pro_threads(user_id, kind) values ($1,'chat') returning *", [user.id])

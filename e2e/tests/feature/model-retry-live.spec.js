@@ -5,7 +5,7 @@
 //           → 「선배님의 노하우를 배워 놓을까요?」 승인 → 설정 › 스킬에 내 비공개 스킬 → 다음 계획은 승인한 절차로 로컬 첫 시도 성공
 //   F-MR-04 PC 1280: 설정 › 스킬 「글에서 항목 추출하기」 — 할 일 추출 · 로컬 실패(원문에 없는 인용) → Haiku 성공 → 저장 거절
 //   F-MR-05 휴대폰 390(밤): 같은 대화의 카드 · + 메뉴의 「이번 답변 방식」 · 설정 › 스킬
-// 자기 스택(lib/localStack.js: 회사 mrsl-live 의 BFF + Vite, 8840 · 5240 부터 빈 포트) · 개발 DB(SQL 087 적용). 모델은 이 파일이 띄우는 대역
+// 자기 스택(lib/localStack.js: 회사 mrsl-live 의 BFF + Vite, 8840 · 5240 부터 빈 포트) · 개발 DB(SQL 090 적용). 모델은 이 파일이 띄우는 대역
 // (OpenAI 호환 /v1/chat/completions — 로컬 별칭은 계획에서 「완료 조건」을 빠뜨리고, 승인한 절차의 지시를 받으면 채운다) — 실제 모델 · 게이트웨이는 부르지 않는다.
 // 정책 PRO_MODEL_RETRY_POLICY 는 이 시험 계정 한 명에게만(로컬 · haiku · sonnet · opus 별칭, 외부 허용). 지어낸 사람 · 회사: 윤가람 · 가나정밀.
 //   cd e2e && ~/.claude/tools/lite/reclock.sh run model-retry-live -- env RT_WORKERS=1 NODE_PATH=<word-extractor 있는 node_modules> npx playwright test --project=feature tests/feature/model-retry-live.spec.js

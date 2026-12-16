@@ -38,10 +38,16 @@ F-CPL-08의 키보드 경로를 F-MR-02에 추가해 별도로 확인했다. 방
 
 ## 12월 17일 실제 Lite 화면 시험
 
-위 F-MR-01 · 02는 구성 요소만 띄운 격리 화면이었다. 이번에는 [model-retry-live.spec.js](../../../../e2e/tests/feature/model-retry-live.spec.js)로 로그인한 실제 Lite의 `/chat` 기본 채팅과 `/settings/skills`에서 같은 흐름을 확인했다. 작업 트리 코드로 자기 스택(BFF + Vite, 회사 `mrsl-live`)을 띄우고 개발 DB에 SQL 087을 적용했다. 모델은 시험 파일이 띄운 OpenAI 호환 대역이다. 로컬 별칭은 계획에서 「완료 조건」을 빠뜨리고, 승인한 절차의 지시를 받으면 채운다.
+위 F-MR-01 · 02는 구성 요소만 띄운 격리 화면이었다. 이번에는 [model-retry-live.spec.js](../../../../e2e/tests/feature/model-retry-live.spec.js)로 로그인한 실제 Lite의 `/chat` 기본 채팅과 `/settings/skills`에서 같은 흐름을 확인했다. 작업 트리 코드로 자기 스택(BFF + Vite, 회사 `mrsl-live`)을 띄우고 개발 DB에 SQL 090을 적용했다. 모델은 시험 파일이 띄운 OpenAI 호환 대역이다. 로컬 별칭은 계획에서 「완료 조건」을 빠뜨리고, 승인한 절차의 지시를 받으면 채운다.
 
 F-MR-03 · 04 · 05 세 건 통과 · 21.6초 · 1 worker. 같은 날 단위 · HTTP 회귀 37건도 다시 통과했다.
 
 - F-MR-03 (PC 1280): 동의 없이 보내면 로컬 1회 후 「다음 모델 또는 외부 전달 미허용」으로 멈췄다. 동의하자 로컬 → Claude Haiku 순서로 호출했고, 승인 뒤 설정 › 스킬에 「내 스킬 · 비공개」가 생겼다. 다음 회고 계획은 승인한 절차로 로컬 첫 시도에 성공했다. [동의 없이 멈춤](results/live/f-mr-03-blocked-1280.png) · [+ 메뉴와 동의](results/live/f-mr-03-menu-1280.png) · [전환과 절차 제안](results/live/f-mr-03-pending-1280.png) · [저장](results/live/f-mr-03-saved-1280.png) · [설정 › 스킬](results/live/f-mr-03-skills-1280.png) · [다음 계획에 적용](results/live/f-mr-03-reused-1280.png)
 - F-MR-04 (PC 1280): 설정 › 스킬 「글에서 항목 추출하기」에서 할 일을 추출했다. 로컬이 원문에 없는 인용을 내 Haiku로 넘어갔고, 저장 안 함은 `rejected`로 남았다. 저장된 개인 스킬 수는 그대로였다. [추출 결과](results/live/f-mr-04-extract-1280.png)
 - F-MR-05 (휴대폰 390, 밤): 휴대폰은 홈에서 열려 채팅 탭으로 옮겼다. 카드 세 장과 + 메뉴의 「이번 답변 방식」, 설정 › 스킬 화면에서 가로 넘침이 없었다. [채팅](results/live/f-mr-05-chat-390-dark.png) · [+ 메뉴](results/live/f-mr-05-menu-390-dark.png) · [설정 › 스킬](results/live/f-mr-05-skills-390-dark.png)
+
+### main 병합 · SQL 090으로 번호 변경 뒤 다시 확인 (12월 17일)
+
+main(`087_offer_once.sql`)과 번호가 겹쳐 실행 기록 SQL을 `090_model_retry.sql`(확인 `verify/090_model_retry.sql`)로 옮긴 뒤 다시 돌렸다. 실제 Lite 화면 F-MR-03 · 04 · 05 3/3(위 사진을 새로 찍음), 격리 화면 F-MR-01 · 02 4/4(PC · 휴대폰), 임시 PostgreSQL 16 권한 시험(090을 두 번 적용 · anon · authenticated 직접 접근 거절 · 실행 키 · 열 권한 감지)과 실제 대화 경로 1/1이 모두 통과했다.
+
+같은 날 독립 검증(verify.md)이 찾은 고칠 것 1건 — 승인 뒤 스킬 저장이 실패하면 실행이 `saving`에 남아 화면이 「저장 처리 중」에서 멈추던 것 — 을 고쳤다. 저장이 실패하면 같은 절차의 승인 대기로 되돌리고 500과 안내를 돌려준다. 새 HTTP 시험 「승인 뒤 스킬 저장이 실패하면 승인 대기로 되돌리고 다시 승인할 수 있다」(포트 19524)를 더해 단위 · HTTP 50/50(위 37건 + 이 시험 + `envExample` · `skillMention`), 실제 화면 3/3(32.3초)이 다시 통과했다.

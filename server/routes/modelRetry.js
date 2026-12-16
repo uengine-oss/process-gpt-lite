@@ -59,11 +59,16 @@ export function modelRetryRoutes(auth, deps) {
     try {
       await writeFile(join(dir, 'SKILL.md'), markdown(job, method, name), { mode: 0o600 })
       await save(req.user, dir, name)
-      await q(`update pro_model_retry set state='saved',saved_at=current_timestamp,skill=$4 where ${key} and state='saving'`, [...args, name])
-      res.json({ state: 'saved', name })
+    } catch {
+      // The skill was not saved: back to the same pending candidate (same recipe hash), so the owner can approve again
+      // instead of a run left in 'saving' that no button can finish.
+      await q(`update pro_model_retry set state='pending' where ${key} and state='saving'`, args).catch(() => {})
+      return res.status(500).json({ state: 'pending', error: '스킬을 저장하지 못했어요. 다시 승인해 주세요.' })
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
+    await q(`update pro_model_retry set state='saved',saved_at=current_timestamp,skill=$4 where ${key} and state='saving'`, [...args, name])
+    res.json({ state: 'saved', name })
   })
   router.use(base, (err, req, res, next) => {
     if (res.headersSent) return next(err)

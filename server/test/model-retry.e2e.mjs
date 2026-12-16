@@ -65,3 +65,30 @@ test('HTTP • 동일 실행과 승인 경쟁, 거절, 본인만 저장하고 �
   skills.clear()
   assert.equal((await post(crypto.randomUUID())).reused, false)
 })
+
+// verify 2026-12-17 08:27 고칠 것 1: a failed skill save must not leave the run in 'saving' (no button could finish it).
+test('HTTP • 승인 뒤 스킬 저장이 실패하면 승인 대기로 되돌리고 다시 승인할 수 있다', async t => {
+  const { app, db, skills } = fixture()
+  const server = app.listen(19524, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => { server.close(); db.close() })
+  const post = async (p, body) => {
+    const r = await fetch('http://127.0.0.1:19524/api/model-retry/' + p, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-test-user': 'a', 'x-test-tenant': 'one' }, body: JSON.stringify(body) })
+    return { status: r.status, body: await r.json().catch(() => null) }
+  }
+  const id = crypto.randomUUID()
+  assert.equal((await post(id, { job: 'key', text: 'SYNTHETIC_ONLY', external: true })).body.state, 'pending')
+  // (the route took the fixture's save when it was made: fail inside it — the private store refuses the write)
+  const set = skills.set
+  skills.set = () => { throw new Error('disk full') }
+  const failed = await post(id + '/decision', { decision: 'approve' })
+  assert.equal(failed.status, 500)
+  assert.equal(failed.body.state, 'pending')
+  assert.equal(db.prepare('select state from pro_model_retry where run_id=?').get(id).state, 'pending')
+  assert.equal(skills.size, 0)
+  skills.set = set
+  const retried = await post(id + '/decision', { decision: 'approve' })
+  assert.equal(retried.body.state, 'saved')
+  assert.equal(skills.size, 1)
+})
