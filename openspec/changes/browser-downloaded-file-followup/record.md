@@ -34,6 +34,8 @@
 - 장면 사진: `openspec/specs/browser-handoff/e2e/results/browser-downloaded-file-followup-demo-ko-frame-01~04.webp`(카드 · 정정 후 새 카드 · 대역 드라이브 · 응답), 시험 사진은 `bdf0*-*.png`로 저장했다.
 - 데모 판(rec/run.json): 이 작업 트리 `fa1c9fb7` 코드 · 대역 드라이브가 받은 `ClaudeCode-Windows.zip` 440바이트(sha256 3a38457df6c5…, 에이전트가 받은 바이트와 동일) · 판정 file → active(정정) → file · 브라우저 동작 pick_file → attach_file → wait_for_page → finish를 확인했다.
 
+- 제작 파일 삭제 · 2026-12-17 06:39 · 지운 곳 50곳 · 약 121MB — `pgpt-pro/demo/product/browser-downloaded-file-followup-demo-ko/`(녹화 · 편집 · 나레이션 · 최종본) · `browser-downloaded-file-followup-explain-ko/`, `pgpt-pro/demo/explain/`의 `diagrams/bdff-ko-*.html` · `extra/bdff-ko-*.png` · `narration/bdff-ko/` · `preview/bdff-ko/` · `out/00-bdff-ko.*` · `scripts/bdff-ko.json`, 이 작업 트리의 시험 보고 폴더(`e2e/reports/bdf*`, git 제외), 임시 브라우저 프로필 · 프레임 · 업로드 화면 사진 · 기록. 두 링크 모두 oEmbed 200 · 일부 공개 · 재생 가능을 확인하고 링크를 push 한 뒤 지웠다. git 이 추적하는 시험 사진 · 장면 사진 · 스펙 증거는 남겼고, 데모 계정 행도 지웠다.
+
 ### 이전 버전
 
 - 12-16 판(격리 화면 두 편)은 22:19에 제작 파일을 삭제했다(10곳 · 약 8.2MB). 남아 있는 비공개 초안 하나(제목 없는 데모 Shorts 초안)는 수정하지 않았다.
