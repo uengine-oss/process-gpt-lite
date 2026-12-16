@@ -5561,7 +5561,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run learn -- \
 요청(12-16, change 보드 · PO): 라이트 안드로이드 앱을 상시 상황인식 앱으로 — VAD → 온디바이스 STT → 경량 LLM 3단계 트리거, 클라우드 없이, 전화 · 배터리 최적화 · 발열로 끊기지 않게, 충전 중 일괄 전사. 휴대폰 안의 판단은 JVM 시험, 서버 · 페이지 다리는 단위 시험, 페이지 ↔ 서버 ↔ Home 카드는 가짜 다리 Playwright, 실제 앱 · 실제 모델은 에뮬레이터(Android 14 arm64, 8 GB)에서 확인했다.
 
 ```bash
-cd android && JAVA_HOME=<JDK 17> ./gradlew testDebugUnitTest assembleDebug         # AW-J 37 (+AN-J 9)
+cd android && JAVA_HOME=<JDK 17> ./gradlew testDebugUnitTest assembleDebug         # AW-J 39 (+AN-J 9)
 cd server && node --test test/awareness.test.js test/androidAwareness.test.js       # AW-U 11
 cd e2e && PGPT_URL=http://localhost:5197 API_URL=http://localhost:8797 npx playwright test tests/feature/android-awareness.spec.js --project=feature   # AW-F 2
 ```
@@ -5580,4 +5580,4 @@ cd e2e && PGPT_URL=http://localhost:5197 API_URL=http://localhost:8797 npx playw
 | 다른 앱이 마이크를 쓰는 동안 쉼 · 시스템이 끝낸 서비스 다시 시작 | 원칙 「자동 재개」 | (코드 검토만) | — | ◐ |
 | 실기기 배터리 · 발열 실측, 하루 켜 두기, 화자 분리, iOS, 중요 상황 녹음 보관 | Non-Goal · 남은 일 | — | — | ✗ |
 
-12-16 실행 결과: AW-J 37/37(+AN-J 9/9), AW-U 11/11(+관련 16/16), AW-F 2/2(15초), 에뮬레이터 AW-E-01~06 — 결과는 `openspec/specs/android-app/e2e/README.md`. 에뮬레이터에서 VAD 가 어떤 소리에도 같은 확률을 낸 적이 있다(스트리밍 VAD 의 LSTM 상태를 처음에 비우지 않음 — 열자마자 비우게 고침).
+12-16 실행 결과: AW-J 39/39(+AN-J 9/9 — 12-17 `BackupRulesTest` 2 더함), AW-U 11/11(+관련 16/16), AW-F 2/2(15초), 에뮬레이터 AW-E-01~06 — 결과는 `openspec/specs/android-app/e2e/README.md`. 에뮬레이터에서 VAD 가 어떤 소리에도 같은 확률을 낸 적이 있다(스트리밍 VAD 의 LSTM 상태를 처음에 비우지 않음 — 열자마자 비우게 고침).

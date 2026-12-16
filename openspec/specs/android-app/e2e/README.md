@@ -39,7 +39,7 @@ cd server && node --test test/androidAlarm.test.js                              
 휴대폰 안의 판단(구간 나누기 · 계획 · 대화 묶기 · 판단 읽기 · 스킬 읽기)은 JVM 시험(AW-J), 서버와 페이지 다리는 단위 시험(AW-U, 모델 · DB 없음), 페이지 ↔ 서버 ↔ Home 카드는 가짜 `window.AndroidBridge` 로 Playwright(AW-F), 실제 앱 · 실제 모델(VAD · Whisper · LLM)은 에뮬레이터(Android 14, arm64, `pgpt` AVD 를 `-memory 8192` 로)에서 확인했다(AW-E). 한국어 대화는 맥의 음성(「Yuna」)으로 만든 16 kHz WAV 를 디버그 빌드의 수신기로 마이크 대신 넣었다.
 
 ```bash
-cd android && JAVA_HOME=<JDK 17> ./gradlew testDebugUnitTest assembleDebug     # AW-J 37 (+ 기존 AN-J 9), 디버그 APK (네이티브는 NDK r27 · CMake 3.22)
+cd android && JAVA_HOME=<JDK 17> ./gradlew testDebugUnitTest assembleDebug     # AW-J 39 (+ 기존 AN-J 9), 디버그 APK (네이티브는 NDK r27 · CMake 3.22)
 cd server && node --test test/awareness.test.js test/androidAwareness.test.js   # AW-U 11
 # AW-F: 개발 서버 둘째 판(PRO_PORT=8797 PRO_BACKGROUND=0) + vite(--port 5197, PRO_API_TARGET=http://127.0.0.1:8797)
 cd e2e && PGPT_URL=http://localhost:5197 API_URL=http://localhost:8797 npx playwright test tests/feature/android-awareness.spec.js --project=feature
@@ -55,6 +55,7 @@ cd e2e && PGPT_URL=http://localhost:5197 API_URL=http://localhost:8797 npx playw
 | 켜진 동안 늘 보이고, 끄면 바로 멈춘다 | AW-E-01 (`aw-e-04-on.png` — 상태 표시줄의 마이크 표시, 서비스 `types=0x80`(microphone)) |
 | 휴대폰 안의 모델을 돌릴 수 없는 휴대폰 | AW-J `WavTest.theLibraryNeedsDotProductAndHalfFloats` |
 | 한국어 대화가 받아쓴 글이 된다 | AW-E-02 · AW-J `SegmenterTest` |
+| 백업 · 기기 이전에도 들은 말 · 음성은 포함되지 않는다 | AW-J `BackupRulesTest`(2 — 매니페스트가 두 규칙 파일을 가리키고, 클라우드 백업 · 기기 이전 · 옛 자동 백업이 `files/awareness/` · `pgpt-awareness` 를 뺌) — 실제 백업 실행은 하지 않음 |
 | 조용하거나 짧은 소리는 받아쓰지 않는다 | AW-J `SegmenterTest.aCoughIsNotSpeech` |
 | 약속과 할 일이 있는 대화는 단서가 된다 | AW-E-02 (`aw-e-05-clue-headsup.png`) · 맥 실측 `changes/android-always-on-awareness/research/judge-models.md` · AW-J `JudgeTest` · `ConversationTest` |
 | 텔레비전 소리는 단서가 아니다 | 맥 실측(같은 모델 · 문법 · 기준 글, 0.00) · AW-E-03 |
@@ -78,7 +79,7 @@ cd e2e && PGPT_URL=http://localhost:5197 API_URL=http://localhost:8797 npx playw
 
 ### 결과 (2026-12-16)
 
-- AW-J 37/37 통과(+ 기존 AN-J 9/9 — spec-check 뒤 `ClueBookTest` 4 를 더함), `./gradlew assembleDebug` 통과(APK 3.2 MB → 15.4 MB, 네이티브 `libpgpt_ondevice.so` arm64).
+- AW-J 39/39 통과(+ 기존 AN-J 9/9 — spec-check 뒤 `ClueBookTest` 4 · `BackupRulesTest` 2 를 더함), `./gradlew assembleDebug` 통과(APK 3.2 MB → 15.4 MB, 네이티브 `libpgpt_ondevice.so` arm64).
 - AW-U 11/11 통과(`awareness` 6 · `androidAwareness` 5), 함께 돌린 `androidAlarm` · `alarms` · `i18n-dictionary` 16/16.
 - AW-F 2/2 통과(15초).
 - AW-E-01: 동의 창 → 마이크 허용 → 서비스 microphone 포그라운드 · 상태 표시줄 마이크 표시, 앱이 Whisper small q5_1(190 MB) · LLM 을 Hugging Face 에서 내려받아 SHA-256 확인(`.ok`).

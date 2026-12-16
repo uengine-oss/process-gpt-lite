@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older (auto backup): the same as data_extraction_rules.xml — 상시 상황인식's files are not backed up -->
+<full-backup-content>
+    <exclude domain="file" path="awareness/" />
+    <exclude domain="sharedpref" path="pgpt-awareness.xml" />
+</full-backup-content>

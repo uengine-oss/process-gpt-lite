@@ -1,38 +1,43 @@
-# 검증 — android-always-on-awareness (2026-12-17 00:11 · 단계 A+B)
+# 검증 — android-always-on-awareness (2026-12-17 06:10 · 단계 A+B)
 
 ## 요약
-proposal · android-app 스펙 델타 · design · tasks를 읽었습니다. 관련 스펙(android-app · mobile-push)과 바뀐 코드도 직접 봤습니다. 서버 · 웹 쪽은 `server/lib/awareness.js` · `routes/awareness.js` · `lib/notify.js` · `src/androidAwareness.js` · 카드 화면이고, 앱 쪽은 `ClueBook.kt` · `MainActivity.kt` · 스킬 `awareness-clue`입니다. 지난 검증에서 ❌ 였던 「단서가 서버 · 계정에 묶이지 않음」은 고쳐져 있습니다. 스펙 시나리오와 `ClueBook`이 있고, `pendingClues`가 앱의 서버와 로그인한 사람으로 거릅니다. 남은 것은 ⚠️ 뿐입니다. 가장 눈에 띄는 것은 두 가지입니다. 스킬 `SKILL.md`의 설명이 스펙과 다릅니다(기준값 0.6 대 0.7, 모델이 쓴 confidence 대 확률). 또 mobile-push 스펙에는 델타가 없습니다.
+proposal · 스펙 델타(android-app) · design · tasks를 기존 스펙(android-app · mobile-push)과 맞춰 봤습니다. 바뀐 코드도 읽었습니다: 서버 `lib/awareness.js` · `routes/awareness.js` · `notify.js`, 웹 `src/androidAwareness.js`, 앱 `awareness/*`, 매니페스트 · 백업 규칙. 지난 검증의 고칠 것(백업 · 기기 이전으로 들은 말 · 음성이 나감)은 고쳐졌습니다. `data_extraction_rules.xml` · `backup_rules.xml` 이 `files/awareness/` 와 `pgpt-awareness.xml` 을 빼고, 시나리오와 tasks 2.13이 더해졌습니다. 새 ❌ 는 없습니다. 남은 것은 ⚠️ 입니다: 끈 뒤에 남는 음성 큐, 다리 함수와 mobile-push 단추가 스펙에 없는 것, 회사 판이 서버별이 아닌 것.
 
 ## A. 요구사항
 | # | 항목 | 근거(파일 · 요구) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| A1-1 | proposal과 스펙의 VAD 크기 · 「저전력 때 모델 축소」가 다름 | proposal 「What Changes」(1.8MB · 모델 축소) ↔ 스펙 「모델은 처음 켤 때…」(0.9 MB) · 「배터리 · 발열에 따라…」(미루기 · 쉬기). 까닭은 design 결정 2 · 5에 있음 | ✅ | — |
-| A1-2 | 요구끼리 부딪치는지 | 배터리 20/10%, 열 보통/심각, LIVE/DEFER/PAUSE, 큐 상한, 끄기 때 내려받기 중지가 서로 맞음 | ✅ | — |
-| A1-3 | 스킬 설명이 스펙과 다름 | `skills/awareness-clue/SKILL.md` 「`clue: true` 이고 `confidence` 가 `minConfidence`(기본 0.6)」 · `notifyUrgency` 에 `off` 가 있음 ↔ 스펙 「상황 판단은…」(무게는 모델이 쓴 숫자가 아니라 확률, 기본 0.7). `rules.json` 은 0.7 | ⚠️ | 회사 관리자가 읽는 SKILL.md를 스펙 · rules.json에 맞추고, `off`를 스펙에 넣을지 SKILL.md에서 뺄지 정하기 |
-| A2-1 | 주 흐름 · 실패 · 같은 일 두 번 · 상한 · 권한 없음 · 빈 상태 | 스펙 「단서만 Lite 에…」(같은 단서 · 시간 상한 · 다른 서버 · 계정 · 401/400 · 로그인 안 함), 「모델은…」(SHA 불일치 · 저장 공간 · 끄면 멈춤), 「상황 판단은…」(꼴이 틀린 회사 판) | ✅ | — |
-| A2-2 | 끈 뒤에 모아 둔 말소리 | 스펙 「상시 상황인식은 사람이 켜고 끄며…」는 끄면 듣기를 멈춘다고만 말함. 큐(받아쓰기를 기다리는 음성)를 끌 때 지우는지 남기는지가 없음(「들은 말 지우기」만 지운다고 적힘) | ⚠️ | 끌 때 큐를 지우는지 남기는지 한 줄 적기(사생활) |
-| A3-1 | 사생활 · 소유 · 보이기 | 스펙 「단서만…」 MUST NOT 두 개, 동의 창 · 늘 보이는 알림 · 마이크 표시 · 24시간 · 지우기. 코드 `MainActivity.kt:210-217`, `ClueBook.kt` | ✅ | — |
-| A3-2 | 법무 · 실기기 배터리 | design Risks 「법적 위험」 위임 판단, tasks 4.3 · 4.4가 열려 있음 | ⚠️ | 배포(스토어 등록) 전에 닫기 |
-| A3-3 | 새 환경 변수 · 다국어 | 설정은 스킬 rules.json에 있고 새 env는 없음. 문구는 한국어 · 영어(tasks 2.11, `L()`) | ✅ | — |
-| A4-1 | MODIFIED가 원래 요구를 빠짐없이 옮겼는지 | `openspec/specs/android-app/spec.md` 「안드로이드 앱은 Lite 웹을 감싼다」의 본문 · 시나리오 「처음 켜면 서버 고르기」를 모두 옮기고 덧붙이기만 함 | ✅ | — |
-| A4-2 | mobile-push 행의 단추가 델타 없이 더해짐 | 델타 본문 「스펙 `mobile-push` 의 그 행에 단추 하나가 더해진다」 ↔ `openspec/specs/mobile-push/spec.md` 「…이 기기의 알림 상태를 보여 주어야 한다」(설정 › 계정 › 연결). 이 change에 mobile-push 델타가 없음 | ⚠️ | mobile-push 델타(MODIFIED)를 두거나, 그 요구에 참조 한 줄 더하기 |
-| A4-3 | 약속 추출이 agenda-reminders와 겹침 | design Non-Goals 「단서를 약속 알림의 약속으로 바로 만들기」에 위임 판단으로 까닭이 있음 | ⚠️ | 위임 판단으로 둠 |
-| A5-1 | 열린 다른 change | `openspec/changes/`(archive 제외)에는 이것뿐. design 머리말의 `android-context-app-links`는 「이 저장소에는 아직 없음」으로 바르게 적힘 | ✅ | — |
+| A1 | proposal 「저전력 때 모델 축소」 ↔ 델타는 미루기 · 쉬기 · 스레드 줄이기 | design 결정 5에 까닭이 적혀 있음 | ⚠️ | 위임 판단이므로 그대로 둡니다 |
+| A1 | 요청 글 5단계 「녹음 파일 잠금 저장」 ↔ 「받아쓴 뒤 바로 지운다」 | design Non-Goals, record.md 사용자 결정 2026-12-17 | ✅ | — |
+| A1 | 요구 제목 「모델은 처음 켤 때 한 번 내려받는다」 ↔ 본문은 목록이 바뀌면 다시 받고 옛 모델을 지움 | 델타 같은 요구 | ⚠️ | 제목을 「처음 필요할 때 내려받고, 목록이 바뀌면 바꾼다」로 바꿉니다 |
+| A1 | 「최근 들은 말」은 `transcriptHours`(24시간)만 남는다 ↔ 코드는 60줄 상한도 둠 | `AwarenessStore.kt` `MAX_LINES = 60` | ⚠️ | 스펙에 「최대 N줄」을 더하거나 상한을 없앱니다 |
+| A2 | 동의 · 권한 거부 · 돌릴 수 없는 CPU · 같은 단서 두 번 · 상한 · 400/401 · SHA 불일치 · 저장 공간 · 통화 · 배터리 · 열 · 업데이트 뒤 | 델타 각 요구의 시나리오 | ✅ | — |
+| A2 | 「끄기」 뒤 받아쓰기를 기다리던 음성을 어떻게 할지 정하지 않음. 코드는 「들은 말 지우기」에서만 큐를 비움 | 델타 「…켜진 동안 늘 보인다」, `AwarenessStore.forgetHeard` → `SpeechQueue.clear()` 만 | ⚠️ | 스펙에 한 줄로 정합니다(끄면 지움 / 다시 켤 때까지 두되 `queue.maxMinutes` 와 보관 기한 적용) |
+| A2 | 켜진 동안 마이크 권한을 거두는 경우 | 델타 「통화 · 다른 앱의 마이크…」에는 「다시 연다」만 있음. 서비스는 권한이 없으면 시작하지 않음(`AwarenessService.kt:133`) | ⚠️ | 「권한을 거두면 꺼짐과 안내」 시나리오를 더합니다 |
+| A3 | 개인정보: 음성 · 받아쓴 글은 휴대폰 밖으로 안 나감, 백업 · 이전에서도 뺌 | 델타 「말소리가 들릴 때만…」 시나리오 「백업 · 기기 이전…」, `res/xml/data_extraction_rules.xml` · `backup_rules.xml`, 매니페스트 `dataExtractionRules` · `fullBackupContent` | ✅ | — |
+| A3 | 단서의 상황 · 요약이 웹 푸시(다른 기기 · 휴대폰 알림)로도 나감 | 델타 「단서만 Lite 에 올라가…」, 동의 문구 `aw_consent_text` 는 「Lite 에는 단서만」 | ⚠️ | 법무 확인(tasks 4.4) 때 푸시 경로도 함께 봅니다 |
+| A3 | 여러 대 · 상한 · 「준비 중」(모델 내려받는 중) · 새 환경 변수 없음(설정은 스킬 `rules.json`) · 한 · 영 문구 | 델타, design 「여러 사용자 · 여러 대일 때」, tasks 2.11 | ✅ | — |
+| A4 | MODIFIED 「안드로이드 앱은 Lite 웹을 감싼다」가 원래 본문과 시나리오를 빠짐없이 옮김 | `openspec/specs/android-app/spec.md` 14–19행 ↔ 델타 | ✅ | — |
+| A4 | android-app 「웹과 앱은 다리로 알람을 주고받는다」는 다리 함수를 늘어놓는데, 새 함수(`awarenessSupport` · `pendingClues` · `cluesSent` · `setAwarenessSkill` · `openAwarenessSettings`, 이벤트 `pgl:awareness-clue`)가 어느 요구에도 없음 | 기존 스펙 39–40행 | ⚠️ | 그 요구를 MODIFIED 하거나 「단서만 Lite 에…」에 다리 계약을 적습니다 |
+| A4 | 델타가 「스펙 `mobile-push` 의 그 행에 단추 하나가 더해진다」고 적었지만 mobile-push 델타가 없음 | mobile-push 「…이 기기의 알림 상태를 보여 주어야 한다」(spec.md 140–144행) | ⚠️ | mobile-push MODIFIED 델타를 두거나, 문장을 「앱 안에서만」으로 android-app에만 둡니다 |
+| A4 | agenda-reminders와 겹침(약속 만들기) | design Non-Goals | ✅ | — |
+| A5 | 열린 다른 change | `openspec/changes/*` 에 이 change뿐. `android-context-app-links` 는 저장소 밖(design 머리말에 겹치지 않음이 적혀 있음) | ✅ | — |
 
 ## B. 설계
 | # | 항목 | 근거(파일 · 모듈) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| B1-1 | 카드 · 푸시 · 스킬 · 다리 · 다시 켜짐을 다시 씀 | 카드는 `server/lib/notify.js:241` notifyUser에 `once`만 더함(두 번째 insert 경로 없음). 스킬은 `lib/skillPack.js` 회사 판 병합, 다리는 `window.AndroidBridge`, 다시 켜짐은 `AlarmReceiver` | ✅ | — |
-| B1-2 | 확률로 판정하는 방식을 휴대폰에 따로 구현함 | design 결정 3 「서버의 판정 `lib/judge.js` 와 같은 생각」. 휴대폰 안에서 돌아야 해서 따로 둔 까닭이 있음 | ✅ | — |
-| B2-1 | 같은 단서가 동시에 와서 카드가 둘 생길 틈 · 시간당 상한이 대략적임 | design 「여러 사용자 · 여러 대일 때」 위임 판단(본판 테이블이라 색인 없음). `server/lib/awareness.js:103-115` 주석과 맞음 | ⚠️ | 위임 판단으로 둠 |
-| B2-2 | 단서 소유를 두 곳에서 다루는지 | 휴대폰(`ClueBook`: 서버 · 주인)과 서버(`addClues`: `req.user` · `config.tenantId`)의 책임이 나뉨. design 결정 6 | ✅ | — |
-| B3-1 | 사람 말의 뜻을 정규식 · 낱말로 읽는지 | Kotlin `awareness/*` 정규식은 모델 id · sha · 공백 · cpuinfo뿐. `server/lib/awareness.js`는 id · url · 시각 형식과 닫힌 집합(KINDS · URGENCY)만. 단서인지는 `prompts/judge.md`를 읽은 모델의 확률이 정함 | ✅ | — |
-| B3-2 | design 형식 | ADR 머리말 · Context · Goals/Non-Goals · 결정마다 고르지 않은 안 · classDiagram · sequenceDiagram 둘 · 배포 flowchart · 여러 사용자 절 · Risks · 결과가 모두 있음 | ✅ | — |
-| B3-3 | 권한을 서버가 확인하는지 | `server/routes/awareness.js` 두 라우트에 `auth`가 붙음. `addClues`는 `me.id`가 없으면 401, 목록이 아니면 400이고, 자기 user_id · tenant로만 넣음 | ✅ | — |
-| B3-4 | 스킬을 고칠 권한 = 모델 공급 권한 | design Risks에 적힘(허용할 호스트 목록은 두지 않은 까닭 있음) | ⚠️ | 위임 판단으로 둠 |
-| B3-5 | 공개 저장소의 비밀값 · 실명 | 스펙 · rules.json · SKILL.md에 비밀값 · 실제 고객이 없음(예시 「김 과장」만) | ✅ | — |
-| B4-1 | 요구와 설계가 맞는지 | 스펙 요구 8개가 design 결정 1–7과 그림에 대응함. 저장 공간 · 꼴이 틀린 판 · 끄면 내려받기 중지도 tasks 2.7 · 2.1에 있음 | ✅ | — |
-| B4-2 | 검증하지 못한 길 | design 「결과 › 하지 못한 것」: 실제 다리로 Home 카드까지, 다른 앱이 마이크를 쓸 때, 시스템이 끝낸 서비스 다시 시작 | ⚠️ | 실기기 시험(tasks 4.3)에 함께 넣기 |
+| B1 | Home 카드는 새 테이블 없이 `notifications` 에, 기존 `notifyUser` 에 `once` 만 더해 만듦 | `server/lib/notify.js:241`, design 결정 4 | ✅ | — |
+| B1 | 회사별 판단 기준은 기존 스킬 팩으로 받음 | `server/lib/awareness.js` `skillPack(SKILL)` | ✅ | — |
+| B1 | 「필요한 것」 행 · 다시 켜짐 수신기 · 토큰 없는 다리 방식은 강력 알람 것을 다시 씀 | `AlarmReceiver` · `AwarenessSetup.kt`, `src/androidAlarm.js` 방식 | ✅ | — |
+| B1 | 서버 받아쓰기(speech-to-text)가 이미 있지만 「클라우드 없이」 때문에 쓰지 않음 | design 결정 3 「고르지 않은 안 (b)」(서버 LLM만 적힘) | ⚠️ | 「고르지 않은 안」에 서버 받아쓰기도 한 줄 더합니다 |
+| B2 | 같은 단서의 중복 카드를 `insert … where not exists` 로만 막음(고유 색인 없음) · 시간당 상한이 대략적임 | design 「여러 사용자 · 여러 대일 때」에 위임 판단 | ⚠️ | 위임 판단으로 받아들입니다 |
+| B2 | 회사 판(판단 기준 · 모델 목록)을 서버와 상관없이 휴대폰에 하나만 저장함 → 서버를 바꾸면 새 서버의 페이지가 열릴 때까지 앞 회사의 기준 · 모델 목록으로 돎 | `AwarenessStore.putSkill` (`skill` 키 하나) | ⚠️ | 판을 서버별로 두거나 design에 한계를 적습니다 |
+| B3 | 뜻을 규칙으로 정하지 않음: 바뀐 코드의 `Regex` · `startsWith` 는 id · 날짜 · https · SHA · CPU 특징 같은 구조만 봄. 단서인지는 `prompts/judge.md` 를 읽은 모델이 정함 | `awareness.js:23,26,51`, `AwarenessRules.kt:109`, `Judge.kt:78`, `OnDevice.kt:19` | ✅ | — |
+| B3 | 권한은 서버가 확인함: 두 경로 모두 `auth`, 카드는 `req.user` 본인과 `config.tenantId` 로만 만듦 | `server/routes/awareness.js:16-17`, `addClues` | ✅ | — |
+| B3 | design 형식: ADR 머리말 · 결정마다 「고르지 않은 안」 · classDiagram · sequenceDiagram 둘 · 배포 flowchart · 여러 사용자 · 여러 대 절 | design.md | ✅ | — |
+| B3 | 스킬을 고칠 권한이 곧 모델 공급 권한(허용 호스트 목록 없음) | design Risks | ⚠️ | 위임 판단입니다. 운영 문서에 스킬 폴더 쓰기 권한을 적습니다 |
+| B3 | 공개 저장소에 실제 이름 · 비밀값 없음(예시는 가상 인물, 모델 주소는 공개 HF 리비전) | 델타 시나리오, `skills/awareness-clue/rules.json` | ✅ | — |
+| B4 | 요구와 설계가 맞음: VAD는 앱에 내장, 두 걸음 판단 · 확률 무게, 서버 · 사람별 단서(`ClueBook`), 상한, 통화 · 열 · 배터리 계획, 백업에서 뺌 | design 결정 1–7 ↔ 델타 8개 요구, tasks 2.x · 3.x, `e2e/README.md` §194 | ✅ | — |
+| B4 | 실기기 배터리 · 발열 실측과 동의 문구 법무 확인이 남음 | tasks 4.3 · 4.4(미완, Accept 전), design 「결과 · 하지 못한 것」 | ⚠️ | 그대로 추적합니다 |
 
 ## 고칠 것
 없음
@@ -42,4 +47,4 @@ proposal · android-app 스펙 델타 · design · tasks를 읽었습니다. 관
 
 판정: 통과
 
-<!-- spec-check · 2026-12-17 00:11 · 단계 all · 모델 opus · 94초 · docs=b16a0cd967f22d40 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
+<!-- spec-check · 2026-12-17 06:10 · 단계 all · 모델 opus · 90초 · docs=75c66a0f9df0d101 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->

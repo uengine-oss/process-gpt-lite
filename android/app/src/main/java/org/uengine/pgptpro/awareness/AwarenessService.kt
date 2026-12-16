@@ -316,8 +316,9 @@ class AwarenessService : Service() {
     }
 
     @Volatile private var feedMax = 0f
-    /** (debug builds — AwarenessDebugReceiver) a 16 kHz WAV played into the same path as the microphone, the mic paused meanwhile */
-    fun feed(file: File) {
+    /** (debug builds — AwarenessDebugReceiver) a 16 kHz WAV played into the same path as the microphone, the mic paused meanwhile;
+     *  realtime: a block every 256 ms, as the microphone gives them (a demo) — otherwise as fast as it goes (a test) */
+    fun feed(file: File, realtime: Boolean = false) {
         if (!debuggable || !alive) return
         Thread({
             feeding = true
@@ -333,6 +334,7 @@ class AwarenessService : Service() {
                 var q = 0
                 var i = 0
                 while (i + BLOCK <= all.size) {
+                    if (realtime) { val wait = base + (i + BLOCK) * 1000L / RATE - System.currentTimeMillis(); if (wait > 0) Thread.sleep(wait) }
                     q = process(all.copyOfRange(i, i + BLOCK), BLOCK, base + i * 1000L / RATE, seg, vad, q)
                     i += BLOCK
                 }

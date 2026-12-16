@@ -18,7 +18,8 @@
 - [x] 2.9 `SetupActivity` 「상시 상황인식」 절 — 동의 창 · 권한 · 필요한 것 · 받아쓰기 때 · 내려받기 망 · 모델 · 최근 단서 · 최근 들은 말 · 지우기
 - [x] 2.10 `MainActivity` 다리 — awarenessSupport · pendingClues · cluesSent · setAwarenessSkill · openAwarenessSettings, `pgl:awareness-clue`
 - [x] 2.11 `AlarmReceiver` — 휴대폰 재시작 · 앱 업데이트 뒤 「다시 켤까요?」, 매니페스트(`FOREGROUND_SERVICE_MICROPHONE`), 0.3.0, 한국어 · 영어 문구
-- [x] 2.12 디버그 빌드에만 WAV 넣기 수신기(`DUMP` 권한)
+- [x] 2.12 디버그 빌드에만 WAV 넣기 수신기(`DUMP` 권한, 데모용 실시간 속도 `realtime`)
+- [x] 2.13 백업 · 기기 이전에서 빼기 — `data_extraction_rules.xml` · `backup_rules.xml`(files/awareness/ · pgpt-awareness 설정) — AW-J `BackupRulesTest`(2) (spec-check 고칠 것, 12-17)
 
 ## 3. 스킬 · 서버 · 웹
 
@@ -33,4 +34,4 @@
 - [x] 4.1 에뮬레이터(AW-E): 동의 · 켜짐 알림 · 앱 안 모델 내려받기 · 한국어 받아쓰기 · 단서 · 급한 알림 · 통화 · 배터리 · 열 · 충전할 때만 일괄 · 업데이트 뒤 다시 켜기
 - [x] 4.2 스펙 델타 · design.md · 증거 README · 회귀 카탈로그 §194
 - [ ] 4.3 실기기(갤럭시 · 픽셀) 배터리 · 발열 실측, 하루 켜 두기 — 남은 일
-- [ ] 4.4 동의 문구 법무 확인 — 배포(스토어 등록) 전 남은 일
+- [ ] 4.4 동의 문구 법무 확인 — Accept(운영 반영) 전(사용자 결정 2026-12-17: 지금 초안 유지)
