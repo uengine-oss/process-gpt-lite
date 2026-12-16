@@ -23,7 +23,7 @@ import { useApp } from '../stores/app.js'
 import { useRoute, useRouter } from 'vue-router'
 import { dur, elapsed, longStepOf, overText } from '../turnView.js'
 import { pinnedTaskId } from '../pinnedTask.js'
-import { placeLocalRuns } from '../localFollowup.js'
+import { placeFollowups, placedUnder } from '../localFollowup.js'
 import { answeredInline } from '../inlineAnswer.js'
 
 // asideRoom: (foot) → how high over the bottom what the #aside slot shows floats over the list (the files' pile above the composer —
@@ -39,7 +39,9 @@ const scroller = ref(null)
 // (a project's plan is a row of its room, never a chat message — server lib/projectNote.js; the plan chip opens it)
 // (a browser task's pending pick-one card is answered on the task card itself — src/inlineAnswer.js: it is not shown twice; once answered
 // it stands in the chat as the record of the answer, 「✓ 승인」)
-const list = computed(() => placeLocalRuns((app.thread || []).filter((m) => m.kind !== 'note' && !answeredInline(app.thread, m))))
+// (a run that took more of the person's words — a CLI on their PC, or a browser task they steered, answered or went on with on its card — is
+// shown right under the latest of those words: src/localFollowup.js)
+const list = computed(() => placeFollowups((app.thread || []).filter((m) => m.kind !== 'note' && !answeredInline(app.thread, m))))
 const runs = computed(() => fileRuns(list.value))
 // (one running browser task card stays in view at the top while the chat scrolls: the newest one — with several tasks running side by side
 // (#154) every pinned card sat at the same spot on top of the others; the rest stay where they are in the conversation)
@@ -53,7 +55,7 @@ const dayOf = (m) => new Date(m.created_at).toLocaleDateString('ko-KR', { month:
 // A repositioned card belongs to the day of the request, even across midnight.
 const rowDay = (i) => {
   const m = list.value[i], prev = list.value[i - 1]
-  return dayOf(m.kind === 'local_run' && prev?.role === 'user' && m.content?.followupMessageId && String(m.content.followupMessageId) === String(prev.id) ? prev : m)
+  return dayOf(placedUnder(m, prev) ? prev : m)
 }
 const newDay = (i) => i > 0 && rowDay(i) !== rowDay(i - 1)
 const lastUser = computed(() => [...list.value].reverse().find((m) => m.role === 'user')?.id)

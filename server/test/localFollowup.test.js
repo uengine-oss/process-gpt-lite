@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { placeLocalRuns, followupStatus } from '../../src/localFollowup.js'
+import { placeLocalRuns, placeFollowups, placedUnder, followupStatus } from '../../src/localFollowup.js'
 
 const user = id => ({ id, role: 'user', kind: 'text' })
 const card = (id, followupMessageId) => ({ id, role: 'assistant', kind: 'local_run', content: { chat: true, followupMessageId } })
@@ -33,4 +33,35 @@ test('같은 실행의 다른 입력과 분리하고 PC 수신을 성공으로 �
   }
   assert.equal(followupStatus({ ...run, followupSteerId:null }), null)
   assert.equal(followupStatus({ ...run, chat:false }), null)
+})
+
+// 2026-12-17 사용자 「이 방식을 브라우저 유즈 창을 재사용하는 경우에도 적용하면 좋겠다」: a browser task card follows the person's latest words
+// for it (content.toTask — steering, an answer in the chat, going on on its own card)
+const task = (id, state = 'running') => ({ id, role: 'agent', kind: 'task', content: { state, title: '노트북에 넣기' } })
+const said = (id, toTask, key = 'toTask') => ({ id, role: 'user', kind: 'text', content: { text: id, ...(toTask ? { [key]: toTask } : {}) } })
+test('브라우저 작업 카드는 그 작업에 간 가장 최근 말 바로 아래로 — 앞선 말 · 다른 말 · 답 순서는 그대로', () => {
+  const t = task('t1')
+  const ack = { id: 'ack', role: 'agent', kind: 'text', content: { text: '그대로 전했어요', steered: 't1' } }
+  const rows = Object.freeze([said('ask'), t, said('w1', 't1'), ack, said('other'), said('w2', 't1'), reply])
+  const out = placeFollowups(rows)
+  assert.deepEqual(out.map(m => m.id), ['ask', 'w1', 'ack', 'other', 'w2', 't1', 'a'])
+  assert.equal(out[5], t)
+  assert.deepEqual(placeFollowups(out).map(m => m.id), out.map(m => m.id))
+  assert.equal(placedUnder(out[5], out[4]), true)
+  assert.equal(placedUnder(out[1], out[0]), false)
+})
+test('작업보다 앞선 말 · 없는 작업 · 다른 작업의 말이면 그대로, 실행 카드와 브라우저 카드가 함께 있어도 각자', () => {
+  const rows = [said('early', 't9'), task('t9'), said('x', 'nope'), reply]
+  assert.equal(placeFollowups(rows), rows)
+  const run = card('r', 'w')
+  const mixed = [said('go'), run, task('t2'), said('w'), said('s', 't2'), reply]
+  assert.deepEqual(placeFollowups(mixed).map(m => m.id), ['go', 'w', 'r', 's', 't2', 'a'])
+  assert.equal(placeLocalRuns, placeFollowups)
+})
+test('멈춘 작업을 이어서 한 말(toCard)도 그 카드를 아래로 — 지시(toTask)와 같은 규칙', () => {
+  const t = task('t3', 'cancelled')
+  const rows = [said('ask'), t, said('other'), said('again', 't3', 'toCard'), reply]
+  const out = placeFollowups(rows)
+  assert.deepEqual(out.map(m => m.id), ['ask', 'other', 'again', 't3', 'a'])
+  assert.equal(placedUnder(out[3], out[2]), true)
 })
