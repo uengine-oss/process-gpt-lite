@@ -121,10 +121,10 @@ export async function holdClaim(userId, rowId, { key, field, done }, mine) {
   return !!r
 }
 // A message into the person's conversation right after the re-check: a conversation deleted in between is refused by the database (its key) —
-// that reads 404, as a conversation not found, not a server error (PR #122 review)
-export async function addInto(userId, threadId, role, kind, content) {
+// that reads 404, as a conversation not found, not a server error (PR #122 review). opts: addMessage's (once — lib/store.js)
+export async function addInto(userId, threadId, role, kind, content, opts = {}) {
   try {
-    return await addMessage(userId, threadId, role, kind, content)
+    return await addMessage(userId, threadId, role, kind, content, opts)
   } catch (e) {
     if (e?.code === '23503') throw fail(404, L('대화를 찾지 못했어요.', "I couldn't find that conversation."), 'gone')
     throw e

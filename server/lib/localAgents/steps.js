@@ -579,7 +579,9 @@ export async function interruptNow(user, job) {
   // (still starting — its first message not taken: Esc on its first screens, a folder to trust, could close the CLI instead of a turn —
   // review #181; the 「터미널」 tab answers those)
   if (!S.took) throw Object.assign(new Error(L('CLI 가 아직 시작하는 중이에요 — 「터미널」에서 첫 화면에 답해 주세요.', 'The CLI is still starting — answer its first screen in the 「Terminal」 view.')), { status: 409 })
+  const browser = job.kind === 'chat' ? await import('./pcBrowser.js') : null
   if (!R.input(S, String(user.id), STOP_KEY)) throw Object.assign(new Error(L('데스크톱이 연결돼 있지 않아요 — 이어지면 다시 눌러 주세요.', 'The desktop is not linked — try again once it is back.')), { status: 409 })
+  browser?.interrupt(job.id, user.id)
   return job
 }
 // The worker's answer to what the CLI asks in the run's terminal (a permission, a choice — relay.js · the desktop's prompts.js): only

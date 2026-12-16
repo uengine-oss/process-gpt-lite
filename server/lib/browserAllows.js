@@ -30,9 +30,12 @@ export async function remember(userId, { host, line = '', task = null, cls = CLS
   const id = crypto.randomUUID()
   const entry = { id, tenant: T(), host: h, cls, line: clean(line, 300), at: new Date().toISOString(), by: String(userId), via: via === 'chat' ? 'chat' : 'card', ...(task ? { task: String(task) } : {}) }
   try {
-    // (the newest ROW_MAX lines of every company and host stay — each read takes the newest KEEP of one host)
-    const rows = await query(`update pro_profile set browser_allows = (select coalesce(jsonb_agg(e order by e->>'at'), '[]'::jsonb) from (select e from jsonb_array_elements(coalesce(browser_allows, '[]'::jsonb) || $2::jsonb) e
-      order by e->>'at' desc limit ${ROW_MAX}) s) where user_id=$1 returning user_id`, [userId, JSON.stringify([entry])])
+    // (the newest ROW_MAX lines of every company and host stay — each read takes the newest KEEP of one host. The same column keeps the
+    // person's own browser habits — lib/browserHabitsOwn.js, entries of another class: those stay as they are, never counted here)
+    const rows = await query(`update pro_profile set browser_allows = (select coalesce(jsonb_agg(e order by e->>'at'), '[]'::jsonb) from (
+        (select e from jsonb_array_elements(coalesce(browser_allows, '[]'::jsonb) || $2::jsonb) e where coalesce(e->>'cls', '') = $3 order by e->>'at' desc limit ${ROW_MAX})
+        union all (select e from jsonb_array_elements(coalesce(browser_allows, '[]'::jsonb)) e where coalesce(e->>'cls', '') <> $3)) s)
+      where user_id=$1 returning user_id`, [userId, JSON.stringify([entry]), cls])
     return { stored: rows.length > 0, ...(rows.length ? { id } : { why: 'no profile' }) }
   } catch (e) {
     if (noColumn(e)) return { stored: false, why: 'no_column' }

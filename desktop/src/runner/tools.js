@@ -27,6 +27,12 @@
 // path unchanged), and when what would go up is not what the proposal's first look found (each path with its size, inode and
 // modification time), nothing goes up — the card says the folder changed; the upload's own round holds to the same files once more,
 // before and after it reads them (FolderSync.round — strict).
+//   browser_*             the app's browser, driven by the CLI one action a call (change local-agent-browser-mcp): only for a run the
+//                         server says may (job.tools.browser); each call goes to the server with the run's token (POST /browser), which
+//                         hands it to a browser task of the person's as that task's model (server/lib/localAgents/pcBrowser.js). The page
+//                         is read and acted on where the person's browser tasks run — this PC's app browser (browser/host.js, over this
+//                         app's link, as for any browser task) by its 「브라우저 작업」 setting, else the server's. Nothing of the browser
+//                         is opened to the CLI here: no port, no debugger, no profile folder — only the tool calls, with this run's key.
 // The channel: one local socket of this app — a unix socket in a temporary folder only this user can open (0700), a named pipe on
 // Windows (which any local program may open: there the boundary is the key). Each chat run has its own key, 32 random bytes, in the MCP
 // server's config file (0600, in the run's own state folder) — a call without it gets nothing — and the run's token for the server stays in
@@ -51,6 +57,8 @@ const LEGACY_SKILL_MAX_FILES = 300
 const LEGACY_SKILL_MAX_BYTES = 8 * 1024 * 1024
 const LIST_MAX = 200
 const HTTP_MS = 120_000
+// a browser call: the server answers within its own wait (4 minutes at most — pcBrowser.js WAIT_MS) — a little more here
+const BROWSER_HTTP_MS = 270_000
 const nfc = (s) => String(s).normalize('NFC')
 const T = (lang, ko, en) => (lang === 'en' ? en : ko)
 const sizeText = (b) => (b >= 100 * 1024 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round((b || 0) / 1024))} KB`)
@@ -393,21 +401,25 @@ class ToolDesk extends EventEmitter {
       let m = null
       try { m = JSON.parse(line) } catch { /* broken */ }
       const r = m && typeof m === 'object' ? await this.call(String(m.key || ''), String(m.tool || ''), m.args || {}).catch((e) => fail(String(e?.message || e))) : fail('unreadable')
-      try { sock.end(`${JSON.stringify({ id: m?.id ?? null, text: r.text, isError: !!r.isError })}\n`) } catch { /* gone */ }
+      try { sock.end(`${JSON.stringify({ id: m?.id ?? null, text: r.text, isError: !!r.isError, ...(r.image ? { image: r.image } : {}) })}\n`) } catch { /* gone */ }
     })
   }
 
   // A chat run opens the tools for its CLI → {file, program} — the MCP server's config (its key; written 0600 in the run's state folder) and
   // how the CLI starts it. ctx: {jobId, cwd, lang, env (the CLI's), token (the server's tool token of this run)}
-  async open({ stateDir, jobId, cwd, lang = 'ko', env = process.env, token = null, skillBatch = false } = {}) {
+  // browser: the server lets this run drive the app's browser (job.tools.browser) — its tools are listed then · agent: the run's CLI (a
+  // picture of the page goes to Claude Code only: Codex gives a tool's answer to its model as text)
+  async open({ stateDir, jobId, cwd, lang = 'ko', env = process.env, token = null, skillBatch = false, browser = false, agent = '' } = {}) {
     const ipc = await this.listen()
     const key = crypto.randomBytes(32).toString('hex')
-    this.runs.set(key, { jobId: String(jobId || ''), cwd: cwd ? path.resolve(cwd) : null, lang: lang === 'en' ? 'en' : 'ko', env, token: token || null, skillBatch: !!skillBatch, at: Date.now() })
+    const web = !!browser && !!token
+    this.runs.set(key, { jobId: String(jobId || ''), cwd: cwd ? path.resolve(cwd) : null, lang: lang === 'en' ? 'en' : 'ko', env, token: token || null, skillBatch: !!skillBatch,
+      browser: web, pictures: agent !== 'codex', at: Date.now() })
     if (token) this.secrets.add(token)
     fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 })
     const file = path.join(stateDir, 'lite-tools.json')
-    fs.writeFileSync(file, JSON.stringify({ ipc, key, lang }), { mode: 0o600 })
-    return { key, file, program: mcpProgram(file) }
+    fs.writeFileSync(file, JSON.stringify({ ipc, key, lang, ...(web ? { browser: true } : {}) }), { mode: 0o600 })
+    return { key, file, program: mcpProgram(file), browser: web }
   }
   close(key) {
     const r = this.runs.get(key)
@@ -427,8 +439,9 @@ class ToolDesk extends EventEmitter {
   async call(key, tool, args = {}) {
     const run = this.runs.get(key)
     if (!run) return fail('This run\'s Process GPT tools are closed (the run ended). / 이 실행의 Process GPT 도구가 닫혔어요.')
-    if (!MT.NAMES.includes(tool)) return fail(`Unknown tool: ${tool}`)
     const a = args && typeof args === 'object' ? args : {}
+    if (run.browser && MT.BROWSER_NAMES.includes(tool)) { this.log(`[tools] ${tool} (${run.jobId.slice(0, 8)})`); return this.browserCall(run, tool, a) }
+    if (!MT.NAMES.includes(tool)) return fail(`Unknown tool: ${tool}`)
     this.log(`[tools] ${tool} (${run.jobId.slice(0, 8)})`)
     if (tool === 'lite_list_pc_skills') return this.listPcSkills(run, a)
     if (tool === 'lite_propose_skill') return this.proposeSkill(run, a)
@@ -463,13 +476,22 @@ class ToolDesk extends EventEmitter {
       note: list.some((s) => s.link) ? 'Entries with link: true are links; to propose one, pass the folder in pointsTo.' : undefined }) }
   }
 
-  // body: JSON · raw: bytes as they are (a skill's batch — type its Content-Type)
-  async api(run, p, { method = 'GET', body = null, raw = null, type = 'application/octet-stream' } = {}) {
+  // An action of the app's browser: the server does it (its browser task — pcBrowser.js) and answers with the page as read after it, and its
+  // picture when asked (only for Claude Code — pictures). Arguments are passed on as they are; the server takes only what each action takes.
+  async browserCall(run, tool, args) {
+    const r = await this.api(run, '/browser', { method: 'POST', body: { tool, args }, ms: BROWSER_HTTP_MS })
+    if (r.error) return fail(r.error === 'server' ? (r.status === 404 ? T(run.lang, '이 Process GPT 서버는 아직 앱 브라우저 도구를 모르는 판이에요.', 'This Process GPT server does not know the app\'s browser tools yet.') : r.message) : why(run.lang, r.error))
+    const d = r.data || {}
+    return { text: String(d.text ?? ''), ...(d.isError ? { isError: true } : {}), ...(run.pictures && typeof d.image === 'string' && d.image ? { image: d.image } : {}) }
+  }
+
+  // body: JSON · raw: bytes as they are (a skill's batch — type its Content-Type) · ms: how long the server may take
+  async api(run, p, { method = 'GET', body = null, raw = null, type = 'application/octet-stream', ms = HTTP_MS } = {}) {
     if (!run.token) return { error: 'no_token' }
     let r
     try {
       const sent = raw ? { headers: { 'Content-Type': type }, body: raw } : body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { headers: {} }
-      r = await this.fetch(`${this.server}/api/local-agents/tools${p}`, { method, signal: AbortSignal.timeout(HTTP_MS),
+      r = await this.fetch(`${this.server}/api/local-agents/tools${p}`, { method, signal: AbortSignal.timeout(ms),
         headers: { Authorization: `Bearer ${run.token}`, 'X-PGL-Lang': run.lang, ...sent.headers }, ...(sent.body ? { body: sent.body } : {}) })
     } catch (e) { this.log(`[tools] ${method} ${p}: ${e.message}`); return { error: 'offline' } }
     let j = null

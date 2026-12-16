@@ -31,6 +31,8 @@
 //   FAKE_TUI_FIRST_RUN=1    until its config has hasCompletedOnboarding: the theme choice (「Choose the text style …」), Enter, then its
 //                           security notes (「Press Enter to continue」), Enter — only then SessionStart ({onboarding} in the log)
 //   FAKE_TUI_PASTE_WRAP=1   a message that came as a bracketed paste is recorded as <pasted_content id="…">…</pasted_content>
+//   FAKE_TUI_PASTE_WRAP=id  as Claude Code 2.1.341 records it (the 2026-12-14 recording): the closing tag carries the id too —
+//                           <pasted_content id="df70">…</pasted_content id="df70">
 //   FAKE_TUI_SLOW_START=ms  a spinner for that long before it can take input (output keeps coming)
 const fs = require('node:fs')
 const path = require('node:path')
@@ -122,7 +124,11 @@ function think(text) {
 function took(text, pasted = false) {
   log({ session, received: text.slice(0, 600) })
   // (Claude Code 2.1.332 keeps a pasted message wrapped — the words inside are what was pasted)
-  if (kind === 'claude' && pasted && process.env.FAKE_TUI_PASTE_WRAP === '1') text = `<pasted_content id="${crypto.randomBytes(2).toString('hex')}">\n${text}\n</pasted_content>`
+  const wrap = process.env.FAKE_TUI_PASTE_WRAP
+  if (kind === 'claude' && pasted && (wrap === '1' || wrap === 'id')) {
+    const id = crypto.randomBytes(2).toString('hex')
+    text = `<pasted_content id="${id}">\n${text}\n</pasted_content${wrap === 'id' ? ` id="${id}"` : ''}>`
+  }
   if (kind === 'claude') record({ type: 'user', message: { role: 'user', content: text } })
   else record({ type: 'event_msg', payload: { type: 'user_message', message: text } })
 }

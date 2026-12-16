@@ -10,6 +10,8 @@
 
 `npm run test:all` 은 세 단계를 한 번에 돌립니다.
 
+[브라우저 작업 인계와 실행 중단 회귀 시험](browser-stuck-handoff.md)
+
 ## 실행
 
 ```bash
@@ -5460,3 +5462,100 @@ cd e2e && NODE_PATH=… ~/.claude/tools/lite/reclock.sh run drive-done -- env RT
 | 실제 Google 동의 화면을 다녀온 뒤의 이어 하기, 실제 Drive 로 큰 폴더를 맞추는 동안의 진행 | — | — | — | ✗ |
 
 12-14 결과(이 작업 트리, 맥 부하 평균 11~28): 단위 `driveSync` 8/8 · `i18n-dictionary` 3/3 · `driveSync.integration` 8/8(DS-I-27 포함) · Playwright F-DSD-01~05 · F-DSC-01~02 · F-ADS-01~07 13/13(맥 부하 평균 21~28, 모든 반영 뒤 다시 13/13) · `vite build`. 첫 판에 Supabase 인증 DB 연결이 한 번 끊겨(`/auth/email/verify` 500) 다시 돌려 통과. 사진: `openspec/changes/drive-sync-done-feedback/e2e/f-dsd-*.png` · `openspec/specs/project-drive-sync/e2e/results/f-ads-01-on.png` · `f-ads-02-synced-390-dark.png`. spec-check 1 · 2 · 3차(모두 통과)의 ⚠️ — 멈춘 뒤 이어 더하기 · `onDrive` 화면 · 취소와 오래된 기억 · 그만둔 왕복 · 줄에 넣지 않은 누름 — 를 반영했다. 「단계별 시험 수」 표는 다음 집계 때 반영한다(이 묶음은 feature 5개 · 통합 1개 · 단위 1개가 새로).
+
+### 190. 새 프로젝트의 「작업할 지식」 — 유형 아이콘 · 유형 고르기, 업무 키트 하나는 프로젝트 지식의 바탕으로 깔리고 지식 · 스킬 여럿은 참조(짧은 목록 · 필요할 때 읽기), 결과물은 프로젝트에만, 고쳐 달라고 할 때만 그 사람의 변형과 반영 요청 (스펙 `knowledge-types` 추가 1 · 수정 2, `project-room` · `skill-lifecycle` · `template-folders` · `folder-refs` 수정 1, 변경 `openspec/changes/project-start-pick-types`(ADR `design.md`))
+
+근거: 2026-12-13 태블릿 가로 녹화(대시보드 · PO)와 사용자 답 「프로젝트는 각 프로젝트별 실제 저장소 폴더가 남는다. 당연히 거기에만 결과가 남는다. 지식이나 스킬이나 워크키트에 대한 변경을 요구할때만 내 변형으로 남고 PR이 된다」 · PO 피드백 「업무 키트는 … 한 개만 선택할 수 있고 … 프로젝트의 구조가 된다 … 지식과 스킬은 하나 이상 … progressive disclosure」 — 「프로젝트를 시작할 때 지식을 고르기가 나오는데 여기에 지금 보면 지식 유형만 나와있어요 … 스킬도 고를 수가 있고 … 워크키트도 선택을 할 수 있어야 돼요 여기에 뭐 이렇게 아이콘이 있든지 선택 버튼이 있든지」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB, 회사 `project-start-pick-types`)에서 실행한다. 모델 · deepagents 는 시험 파일의 대역이다 — 고르기 · 연결 · 권한은 모델을 쓰지 않는다. 사람 · 회사는 지어낸 것(가나정밀 · 정하윤 · 김서연 · 박도윤).
+
+```bash
+cd server && node --test test/projectStartPick.test.js   # PSP-U-01~07 (목록 합치기 · 권한 거르기 · 유형 고르기 · 칩 · 아이콘 · 채팅 붙이기 · 키트 하나 · 참조 여럿)
+cd server && NODE_PATH=<word-extractor> node --test --test-concurrency=1 test/projectStartPick.integration.test.js   # PSP-I-00~06 (개발 DB · git · 저장소)
+cd e2e && ~/.claude/tools/lite/reclock.sh run psp-e2e -- env NODE_PATH=<word-extractor> npx playwright test --project=feature tests/feature/project-start-pick-types.spec.js --workers=1   # F-PSP-01~04 (8961~ · 5361~ · 대역 59961~)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 「작업할 지식」에 지식 · 스킬 · 업무 키트가 한 목록(지식 → 스킬 → 업무 키트), 줄마다 유형 아이콘, 스킬 줄 「스킬 · 공개 범위」, 키트 줄 「업무 키트」 | 녹화 12-13 | PSP-U-01 · 05 · F-PSP-01 | 단위 · feature | ✅ |
+| 유형 고르기 「전체 · 지식 · 스킬 · 업무 키트」, 영어 All · Knowledge · Skill · Work kit | 녹화 12-13 | PSP-U-03 · F-PSP-01 · 03 | 단위 · feature | ✅ |
+| 업무 키트는 하나(라디오 — 다른 키트는 바꾸고 같은 키트는 뺌), 지식 · 스킬은 여러 개(체크), 「업무 키트 1 · 참조 N」 · 「완료」, 칩 여럿(「· 바탕」 · 「· 참조」 · ×) · 「＋ 더 고르기」, 「＋ 새 지식」 없음 | PO 12-13 | PSP-U-04 · 07 · F-PSP-01 · 02 · F-TF-05 | 단위 · feature | ✅ |
+| 새 프로젝트는 언제나 자기 프로젝트 지식, 결과물은 거기 main 에만(키트 · 지식 · 스킬 원본의 main · 변형 · 작업 공간 · 실행용 사본 그대로) | 사용자 답 12-13 | PSP-I-02 · 04 · 05 · F-PSP-01 · 02 | 통합 · feature | ✅ |
+| 업무 키트는 바탕으로 깔림 — 키트 main 의 파일 · 키트의 참조 자리 · 어디서 왔는지(settings.kit), 턴 안내 「바탕은 업무 키트 …」 | PO 12-13 | PSP-I-05 · F-PSP-02 · F-TF-05 | 통합 · feature | ✅ |
+| 지식 · 스킬은 참조 자리, 턴은 짧은 목록(참조 자리 · 스킬 이름 · 설명 · SKILL.md 자리)만 받고 본문은 필요할 때 읽음, 고르지 않은 스킬도 그대로 쓰임 | PO 12-13 | PSP-I-02 · 04 · 05 · F-PSP-01 | 통합 · feature | ✅ |
+| 띠 「업무 키트 · 바탕」 · 참조(지식 · 스킬) · 「참조는 읽기만 · 결과물은 이 프로젝트에」, 원본을 읽을 수 없는 사람에게는 자리 이름만 잠금 | 사용자 답 · 검증 | PSP-I-02 · F-PSP-01 · 02 · 03 | 통합 · feature | ✅ |
+| 그 스킬 자체를 고쳐 달라고 할 때만 그 사람의 변형(내 fork · 짧은 변형)과 반영 요청(개선 후보 「내 fork」 · 「프로젝트에서」), 스킬 main · 프로젝트 지식은 그대로 | 사용자 답 12-13 | PSP-I-06 | 통합 | ✅ |
+| 아무도 열지 않은 설치 스킬은 고를 때 항목이 생기고(두 번 골라도 하나) 참조 자리가 된다 | 위임 판단 | PSP-I-04 · F-PSP-03 | 통합 · feature | ✅ |
+| 권한 — 키트는 실행 이상, 지식은 보기 이상(읽기만), 스킬은 쓸 수 있는 사람, 거절이면 프로젝트 없음, 키트가 아닌 것 · 참조 21개는 400 | 스펙 | PSP-U-02 · PSP-I-01 · 03 · F-PSP-02 · 03 | 단위 · 통합 · feature | ✅ |
+| 업무 키트를 깔지 못하면 프로젝트를 만들지 않음(409 · 방 · 프로젝트 지식 · 연결이 남지 않음) | 검증 7회차 | PSP-I-05 | 통합 | ✅ |
+| 예전 한 항목(`folder`) 지식은 지금처럼 그 지식의 프로젝트 변형 · 「이 키트로 일 시작」은 지금처럼 작업 공간 | 위임 판단 | PSP-I-05 · F-TF-02 | 통합 · feature | ✅ |
+| 채팅의 「지식 붙이기」는 그대로 — 유형 고르기 · 스킬 없음, 처음부터 스킬인 항목 400 | 범위 | PSP-U-06 · PSP-I-03 · F-PSP-04 | 단위 · 통합 · feature | ✅ |
+| 태블릿 가로 1280×800(터치) · 휴대폰 390 밝은 · 밤(가로 넘침 없음) · PC 1280 | 녹화 · 스펙 | F-PSP-01 · 02 · 03 | feature | ✅ |
+| 「내 PC」 CLI 실행의 「고른 스킬 · 지식」 목록 줄, 실제 모델이 짧은 목록에서 필요한 것을 골라 읽는지, 실제 모델의 「고쳐 달라」 읽기(skillMention · folderFor)를 거친 화면 흐름 | — | — | — | ✗ |
+
+12-13 결과(이 작업 트리, origin/main d5fca4cf 병합 뒤, PO 피드백 반영 3판): 단위 PSP-U-01~07 7/7 · i18n 3/3 · KNW-U-01 · KT-U-01~05 통과 · 통합 PSP-I-00~06 8/8(키트를 깔지 못한 경우 포함) · F-PSP-01~04 4/4 · F-TF-01~07 7/7 · 이웃 서버 시험 · `vite build` 통과. 사진: `openspec/changes/project-start-pick-types/e2e/results/f-psp-*` · `openspec/specs/template-folders/e2e/results/f-tf-05-*`.
+
+### 191. 서버가 읽는 설정은 모두 설명서에 — 코드의 `PRO_*` ⊆ `server/.env.example`(시험 전용 주소 17개는 까닭과 함께 허용 목록), 설명서 표 ⊆ Compose, Compose 키 ⊆ `install/.env.example` (스펙 `install-settings` 추가 1, 변경 `arch-env-docs`)
+
+근거: 2026-12-13 대시보드(PO) — 아키텍처 점검 V-44 · 규칙 U3 「설정 값과 설계 기록은 문서에」 채택. `PRO_ARTIFACTS_ZIP_*` · `PRO_FILE_SEND_*` · `PRO_HANDBACK_BUSY_MS` 가 설치 설정에 없었다. 조사하니 코드가 읽는 353개 중 208개가 `server/.env.example` 에 없었고, 설명서 표의 19개는 Compose 가 넘기지 않았다. 코드 동작은 바꾸지 않았다(문서 · 설치 설정만).
+
+```bash
+cd server && node --test test/envExample.test.js    # 네 단언 · DB · 네트워크 없음(0.4초)
+cd install && LITE_INSTALL_DIR=/tmp LITE_DATA_DIR=/tmp docker compose --env-file .env.example --profile lite config | grep PRO_ARTIFACTS_ZIP_MAX_MB
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 서버 코드(`server/*.js` · `lib` · `routes` · `mcp` · `workers`)가 읽는 `PRO_*` 는 모두 `server/.env.example` 에 `PRO_X=` 줄(주석이어도)로 — 빠지면 이름과 처음 읽는 파일을 알리며 실패 | V-44 · 스펙 | envExample 1 · `e2e/results/envExample-missing.txt` | 단위 | ✅ |
+| 시험 전용 주소 17개(Google API 9 · Gmail · 프로필 사진 호스트 · 배경 사진 3 · 링크 카드 로컬 · 푸시 주소 · GitHub 대역)는 허용 목록에 까닭과 함께 — 코드가 더는 읽지 않거나 `.env.example` 에 생기면 실패 | 위임 판단(비밀값 · 요청이 바뀌는 주소는 싣지 않음) | envExample 2 | 단위 | ✅ |
+| `.env.example` · Compose 의 `PRO_*` 는 코드가 읽는 이름(오타 · 낡은 이름 없음) | 스펙 | envExample 3 | 단위 | ✅ |
+| 설명서 표의 `PRO_*` 는 Compose 로 넘어가고, 표의 `.env` 키가 Compose 의 키와 같고, Compose 키는 `install/.env.example` 에 | 스펙 | envExample 4 | 단위 | ✅ |
+| `.env` 에 `ARTIFACTS_ZIP_MAX_MB=512` · `HANDBACK_BUSY_MS=600000` → 서버 컨테이너 환경이 그 값, 넣지 않으면 코드 기본값(1024 · 900000) | 스펙 | `e2e/results/compose-config.txt` | `docker compose config` | ✅ |
+| 실제 Compose 설치에서 서버를 다시 띄워 바뀐 한도가 화면에 나타나는지, Kubernetes Deployment 의 환경 변수 목록 | — | — | — | ✗ |
+
+### 192. 「프로젝트로 시작」 카드 중복 방지는 DB 에서 — 같은 파일 묶음 · 메일 · 대화로 서버 두 대가 동시에 만들어도 열린 카드 하나, 서버 메모리 Map 셋(filesOffering · mailOffering · moveOffering)을 없애고 부분 고유 색인 셋 + insert … on conflict do nothing (스펙 `chat-to-project` 「파일 묶음 · 메일 · 대화마다 열린 카드는 서버가 여러 대여도 하나다」 추가 · 「고른 파일로 시작하는 카드는 파일을 사본으로 담는다」 수정, `file-multi-select` 「고른 파일로 새 프로젝트를 시작한다」 수정, 변경 `openspec/changes/arch-offer-dedupe-db`(ADR `design.md`, 운영 SQL `server/sql/087_offer_once.sql`))
+
+근거: 아키텍처 점검 V-43(규칙 C4 「정확성에 필요한 상태는 공유 저장소에」, PO 채택). 바꾸기 전 코드로 OD-I-02~04 를 돌리면 세 경우 모두 카드 두 장(`openspec/changes/arch-offer-dedupe-db/evidence/before-two-servers.txt`).
+
+```bash
+cd server && NODE_PATH=<…> node --test --test-concurrency=1 --test-timeout=180000 test/offerOnce.integration.test.js   # OD-U-01 · OD-I-01~05 (개발 DB 에 sql/087, 시험 서버 두 프로세스 test/fixtures/offerServer.mjs, 가짜 모델)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 서버 두 대(두 프로세스 · 같은 DB)가 같은 파일 묶음으로 동시에 — 둘 다 모델에게 묻는 중이어도 열린 카드 하나, 두 응답이 같은 카드, 한 대는 `kept=` 를 남김, 다시 누르면 같은 카드(모델 안 부름) | V-43 | OD-I-02 | 통합 | ✅ |
+| 같은 메일 · 같은 대화(「새 프로젝트로」)도 같음 | V-43(같은 꼴) | OD-I-03 · 04 | 통합 | ✅ |
+| 같은 방 · 같은 열쇠의 열린 카드 둘째는 데이터베이스가 거절(23505), 만든 · 닫은 카드 · 다른 방 · 같은 메일이 출처인 답 카드는 들어감, `addMessage once` 는 먼저 들어간 카드를 돌려주고 아무것도 쓰지 않음 · 못 찾으면 세 번 뒤 null | 설계 | OD-I-01 | 통합 | ✅ |
+| 색인의 열쇠 · 조건 = 열린 카드를 찾는 질의, `chatProject.js` 에 카드 점유 Map 없음 | 규칙 C4 | OD-U-01 | 단위 | ✅ |
+| 이미 겹친 열린 카드: 087 이 만드는 중 → 가장 새것 하나만 남기고 닫음(`closed: duplicate`) · 색인 셋 · 두 번 돌려도 같음(임시 테이블) | 운영 반영 | OD-I-05 | 통합 | ✅ |
+| 화면: 두 창(서버 A · 서버 B)에서 동시에 「프로젝트로 시작」 → 같은 카드 한 장, 다시 눌러도 같은 카드 | 데모 | 데모 영상 `offer-once-demo-ko` | 녹화 | ✅ |
+| 회귀: chat-to-project · 메일 · 옮기기 · 파일 고르기 | — | answerShareProject · conversationMove · conversations · fileSend · mailProject · projectMilestones 외 | 통합 | ✅(origin/main 과 같은 실패만) |
+| 운영 DB 의 087(색인 만드는 시간 · 겹친 행) | 운영 반영 | `server/sql/verify/087_offer_once.sql` | deploy | ✗(Accept 뒤) |
+
+### 193. 사람이 보여 준 브라우저 방법을 기억해 다음엔 스스로 — 「이 PC에서 보기」 창의 손길 · 채팅 탭의 습관 · 다음 작업의 계획 (스펙 `agent-browser` 「프로젝트 밖에서 보여 준 브라우저 단계는 그 사람의 브라우저 습관으로 남는다」 · 「「이 PC에서 보기」 창에서 사람이 손으로 누른 단계도 보여 준 단계로 남는다」 · 「다음 브라우저 작업은 그 사이트의 습관을 「어떻게」의 자료로 읽는다」, `run-journal` 「브라우저 작업의 경과가 남는다」, change `browser-learn-from-pc-view`)
+
+프로덕트 오너(12-14 채팅 · 화면 녹화 44초): 「내가 하는 방법을 보여주면, 이걸 기억하고 이후에 학습을 하는지 모르겠어요. 그런 루프가 없다면 그걸 만들어줘야 자동으로 학습을 하겠지.」 — 전에는 프로젝트 방의 카드 승인 · 서버 브라우저의 「직접 제어」만 배웠고, 「이 PC에서 보기」 창의 손길과 채팅 탭의 작업은 아무것도 배우지 않았으며, 배운 습관은 의도 판정만 읽었다.
+
+```bash
+cd server && node --test test/browserHabits.test.js        # BH-U-01…12 (10 그 사람의 습관 · 11 이 PC 와 화면 전후 · 12 작업 기록)
+cd server && node --test test/browserHabitsOwn.test.js     # BHO-U-01…05 (개발 DB — 넣기 · 되돌리기 · 지우기 승인 기억과 한 칸 · 동시에 · 다른 회사)
+cd server && node --test test/browserIntent.test.js        # BI-U-43 (손길 · 화면 전후 · hand 행) · 44 (그 사람의 습관 → by_habit) · 45 (habitNote)
+cd server && node --test test/browserDriver.test.js        # 「local: 이 PC 에 보인 창에서 사람이 손으로 누른 단추는 서버로…」(실제 Electron) · 「옛 데스크톱(caps.handSteps 없음)…」
+cd server && node --test test/browser-local.test.js        # 「이 PC에서 보기: 작업이 사람 손을 기다리는 동안…」(데스크톱 링크 · 판정 · 저장 · 다음 작업의 계획)
+cd desktop && node --test test/browser.test.js             # 「손으로 누른 것을 읽는 스크립트…」(키 입력을 듣지 않음 · 칸의 값을 읽지 않음)
+cd e2e && ~/.claude/tools/lite/reclock.sh run learn -- \
+  npx playwright test --project=feature tests/feature/browser-intent.spec.js -g "F-AB-20" --workers=1
+```
+
+| 요건 | 근거 | 시험 | 단계 | 상태 |
+|---|---|---|---|---|
+| 프로젝트가 아닌 방(채팅 탭 · 공유받은 프로젝트)의 작업은 같은 판정(앞단 모델 0.7 · 한 줄)으로 그 사람의 습관에 — 그 사이트의 지금 습관 12 · 되돌린 줄 20을 읽힘, 둘 곳이 없으면 모델을 부르지 않음 | PO 12-14 | BH-U-05 · 10 | 단위 | ✅ |
+| 저장은 새 SQL 없이 `pro_profile.browser_allows`의 다른 갈래(`habit` · `habit_off`) — 사이트마다 6 · 전체 60 · 되돌린 줄 100, 같은 줄 한 번, 되돌린 줄은 다시 넣지 않음, 지우기 승인 기억과 서로 밀어내지 않음, 읽은 값 그대로일 때만 쓰기(최대 6번) · 다른 회사 것 안 읽음 · 칸 없으면 아무것도 | 설계 | BHO-U-01…05 | 단위(DB) | ✅ |
+| 데스크톱(0.2.14 `caps.handSteps`): 보인 창에서 사람이 왼쪽 단추로 누른 요소만(이름 · 성질 · 둘레 글 · 제목 · 가린 주소) — 키 입력 · 칸 · 비밀 칸 · 이름 없음 · 로그인 화면 · 쉬는 동안 · 숨긴 창 · 에이전트 자신의 누르기(±2px 1.5초)는 보내지 않음, 「직접 제어」는 누르기 전에 `pressedAt` | PO 12-14 · 개인정보 | browserDriver(실제 Electron 2) · desktop browser.test | 단위 · 실제 Electron | ✅ |
+| 서버가 같은 규칙으로 다시 거름(`showingHand` · `signInHost` · 칸 · 비밀 칸 · 이름 없음) · `via: pc`, 단계마다 화면 전후(제목 · 경로 — 그림 없음), 판정은 `then`을 읽음 | 설계 | BI-U-43 · BH-U-11 · browser-local | 단위 · 통합 | ✅ |
+| 작업 기록 `hand`(어디서 · 요소 이름 · 사이트 · 앞 경로 · 바뀐 경로) · `habit`(어떻게 · 사이트 · 판정 · 저장 · 범위) — 습관 줄 · 제목 · 둘레 글 · 쿼리 없음, 화면 「작업 기록」의 두 줄 | 설계 | BI-U-43 · BH-U-12 · F-AB-20 | 단위 · feature | ✅ |
+| 다음 작업: 그 사이트의 습관(프로젝트 + 그 사람)이 의도 판정 `by_habit`과 작업의 계획 · 모델(`habitNote` — 「어떻게」의 자료, 목표보다 더 하지 않음)에 — 다른 사이트 · 로그인 사이트 · 사람 없는 작업 · 동의로 도는 작업에는 없음 | PO 12-14 | BI-U-44 · 45 · browser-local | 단위 · 통합 | ✅ |
+| 방의 칩 「배웠어요: … · 되돌리기 · 보기」, 설정 › 습관 「브라우저 습관」(사이트별 · 어떻게 · 지우기), `GET · DELETE /api/browser/habits`(그 사람의 것만, 아니면 404) | PO 12-14 | F-AB-20(PC · 휴대폰 390, `f-ab-20-*.png`) · BHO-U-02 | feature · 단위 | ✅ |
+| 채팅 탭에서 직접 제어로 보여 준 지우기 → 칩 → 설정 › 습관 → 다음엔 묻지 않고 그 길로(카드 없이, 묻기 행 없음) → 되돌리기 | PO 12-14 | F-AB-20 | feature | ✅ |
+| 실제 모델(앞단)로 습관 판정 · 계획 힌트 효과 재기 | — | — | live | ✗(비밀값 파일을 읽지 않음 — 오케스트레이터에게 넘김) |
+| 데스크톱 0.2.14 새 판 배포 뒤 실제 PC 창 | — | — | 손 확인 | ✗(새 판 필요) |
+
+12-14 결과(이 작업 트리): BH-U 12/12 · BHO-U 5/5 · BI-U 45/45 · desktop browser.test 38/38 · i18n 3/3 · browserDriver 손길(실제 Electron) · 옛 데스크톱 통과 · browser-local 「이 PC에서 보기」 통과 · F-AB-13…20 통과(F-AB-13은 carry-on-not-stall 뒤 가짜 판정이 고르기 질문에 첫 보기를 골라 main 에서도 실패하던 것 — 가짜가 「ask」로 답하게 고침, F-AB-19는 F-AB-20이 남긴 그 사람의 습관이 같은 주소에서 지우기를 덮어 실패 — 두 시험이 시작 · 끝에 그 사람의 브라우저 기억을 비움).

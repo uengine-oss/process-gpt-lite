@@ -18,6 +18,22 @@ const OUT_MAX = 4_000
 const EDIT_MAX = 8_000
 const PATCH_LINES = 400
 const clip = (v, n) => { const s = String(v ?? ''); return s.length > n ? `${s.slice(0, n)}…` : s }
+// Claude Code's own marks around what was pasted into its prompt — markup of the CLI, never the person's words, so they are taken off here,
+// where the items are made (every view, the run's first-message check and a steer's acknowledgement get the words alone):
+//   · 2.1.332 (measured 2026-11-29): the whole message wrapped — `<pasted_content id="16b5">…</pasted_content>`
+//   · 2.1.341 (2026-12-14 recording — the 「대화」 bubble read 「다시해봐 </pasted_content id="df70">」): the closing tag carries the id too,
+//     `</pasted_content id="df70">`, and a paste may follow typed words in the same message; its own reader drops
+//     `</?pasted_content id="[0-9a-f]{4}">\n` (read from its binary)
+// So: the CLI's pairs (a 4-hex id, the same on both tags) wherever they stand; then a wrapper that starts the message (any attributes) with
+// its closing tag at the end (with or without the id). A tag of another shape in the middle of what a person wrote stays as they wrote it.
+const PASTE_PAIR = /<pasted_content id="([0-9a-f]{4})"[^>\n]*>\n?([\s\S]*?)\n?<\/pasted_content id="\1">/g
+function unpaste(v) {
+  let s = String(v ?? '')
+  if (!s.includes('pasted_content')) return s
+  s = s.replace(PASTE_PAIR, '$2')
+  const open = /^\s*<pasted_content\b[^>]*>\n?/.exec(s)
+  return open ? s.slice(open[0].length).replace(/\n?<\/pasted_content\b[^>]*>\s*$/, '') : s
+}
 const keep = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== ''))
 
 // the parts of a tool's input the view shows (by the input's own fields; paths made the folder's own)
@@ -101,7 +117,7 @@ function fromClaude(e, { rel = (s) => s } = {}) {
       }
       return out
     }
-    const text = textOf(content)
+    const text = unpaste(textOf(content))
     if (!text.trim()) return []
     // (written by the CLI itself, not by a person: the turn was stopped — Esc, or a tool use refused)
     if (e.rowSource === 'harness' || /^\[Request interrupted by user/.test(text)) return [{ id: base, t: 'note', at, kind: 'interrupted', text: clip(text, 300) }]
@@ -113,7 +129,7 @@ function fromClaude(e, { rel = (s) => s } = {}) {
   }
   if (e.type === 'attachment' && e.attachment?.type === 'queued_command') {
     const p = e.attachment.prompt
-    const text = typeof p === 'string' ? p : textOf(p)
+    const text = unpaste(typeof p === 'string' ? p : textOf(p))
     return text.trim() ? [{ id: base, t: 'user', at, text: clip(text, TEXT_MAX) }] : []
   }
   if (e.type === 'assistant' && Array.isArray(content)) {
@@ -185,4 +201,4 @@ function codexPatchItem(id, at, call, text, rel) {
     ...(f ? { patch: [{ a: 0, b: 0, lines: files.flatMap((x) => (files.length > 1 ? [`@@ ${rel(x.path)}`, ...x.lines] : x.lines)).slice(0, PATCH_LINES) }] } : {}) }
 }
 
-module.exports = { fromClaude, fromCodex, inputOf, patchOf, codexPatch, clip, LIMITS: { TEXT_MAX, OUT_MAX, EDIT_MAX, PATCH_LINES } }
+module.exports = { fromClaude, fromCodex, inputOf, patchOf, codexPatch, clip, unpaste, LIMITS: { TEXT_MAX, OUT_MAX, EDIT_MAX, PATCH_LINES } }

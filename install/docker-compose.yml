@@ -379,8 +379,15 @@ services:
       PRO_BROWSER_GATES: ${BROWSER_GATES:-off}
       # a browser task that has not moved for this long (ms) shows 「기다리는 중 · … 다시 시도 · 그만두기」 on its card (README 「브라우저 작업 — 「기다리는 중」 카드가 뜨는 때」)
       PRO_BROWSER_STALL_MS: ${BROWSER_STALL_MS:-600000}
+      # one to-do of an agent run active this long (ms) gets a notice and 멈추기 in its progress panel — a notice only (README 「에이전트 실행 — 같은 할 일이 오래 이어질 때」)
+      PRO_TURN_STEP_NOTICE_MS: ${TURN_STEP_NOTICE_MS:-600000}
       # a browser task that researched keeps evidence for its answer — cards with a picture, values and the page (README 「브라우저 작업 — 조사한 답의 근거 카드」); 0 = off
       PRO_BROWSER_EVIDENCE: ${BROWSER_EVIDENCE:-1}
+      # the agent's browser tasks: at once for one person · open on this server (waiting ones too), and how long a finished task's
+      # handback waits for another turn running in that room (ms) (README 「예약 실행의 내 계정 로그인」 · 「브라우저 작업 — 결과를 대화로 넘겨줄 때」)
+      PRO_BROWSER_AGENT_TASKS: ${BROWSER_AGENT_TASKS:-2}
+      PRO_BROWSER_OPEN_ALL: ${BROWSER_OPEN_ALL:-12}
+      PRO_HANDBACK_BUSY_MS: ${HANDBACK_BUSY_MS:-900000}
       # a schedule's sign-in permission (README 「예약 실행의 내 계정 로그인」): consent | off · how long it lasts (days) · its cap · how long an approval card of such a run waits (hours)
       PRO_SCHEDULE_LOGINS: ${SCHEDULE_LOGINS:-consent}
       PRO_SCHEDULE_LOGIN_DAYS: ${SCHEDULE_LOGIN_DAYS:-90}
@@ -424,6 +431,25 @@ services:
       PRO_ZIP_CACHE_MINUTES: ${ZIP_CACHE_MINUTES:-60}
       PRO_ZIP_CACHE_MAX_MB: ${ZIP_CACHE_MAX_MB:-1024}
       PRO_ZIP_CACHE_ENTRY_MB: ${ZIP_CACHE_ENTRY_MB:-20}
+      # empty: the server's temporary folder (pro-zip-cache)
+      PRO_ZIP_CACHE_DIR: ${ZIP_CACHE_DIR:-}
+      # 「모두 내려받기」 zips made on the server, and the kept files' zip (README 「zip 으로 내려받기 — 한도」)
+      PRO_ARTIFACTS_ZIP_MAX_MB: ${ARTIFACTS_ZIP_MAX_MB:-1024}
+      PRO_ARTIFACTS_ZIP_SPACE_MB: ${ARTIFACTS_ZIP_SPACE_MB:-2048}
+      PRO_ARTIFACTS_ZIP_KEEP_MINUTES: ${ARTIFACTS_ZIP_KEEP_MINUTES:-15}
+      PRO_ARTIFACTS_ZIP_QUEUE: ${ARTIFACTS_ZIP_QUEUE:-20}
+      PRO_KEPT_ZIPS_AT_ONCE: ${KEPT_ZIPS_AT_ONCE:-2}
+      PRO_KEPT_ZIP_MAX_FILES: ${KEPT_ZIP_MAX_FILES:-20000}
+      PRO_KEPT_ZIP_MAX_MB: ${KEPT_ZIP_MAX_MB:-200}
+      PRO_KEPT_FILE_MAX_MB: ${KEPT_FILE_MAX_MB:-100}
+      # chosen files sent to a project (README 「고른 파일을 프로젝트로 — 한도」)
+      PRO_FILE_SEND_MAX_FILES: ${FILE_SEND_MAX_FILES:-20}
+      PRO_FILE_SEND_FILE_MB: ${FILE_SEND_FILE_MB:-50}
+      PRO_FILE_SEND_TOTAL_MB: ${FILE_SEND_TOTAL_MB:-200}
+      PRO_FILE_SEND_AT_ONCE: ${FILE_SEND_AT_ONCE:-2}
+      PRO_FILE_SEND_PER_MIN: ${FILE_SEND_PER_MIN:-10}
+      # the file link page's 「내 회사로 시작하기」 button (README 「파일 바깥 링크」); empty = no button
+      PRO_SHARE_LINK_START_URL: ${SHARE_LINK_START_URL:-}
       # a project's working copies (포크하기) open at once — one person's, the whole project's (README 「프로젝트 작업본(포크) 상한」)
       PRO_FORKS_PER_PERSON: ${FORKS_PER_PERSON:-3}
       PRO_FORKS_PER_PROJECT: ${FORKS_PER_PROJECT:-20}
@@ -433,6 +459,10 @@ services:
       PRO_FOLDERS_IMPORT_TIMEOUT_S: ${FOLDERS_IMPORT_TIMEOUT_S:-900}
       PRO_FOLDERS_IMPORT_KEEP_FREE_MB: ${FOLDERS_IMPORT_KEEP_FREE_MB:-1024}
       PRO_FOLDERS_IMPORT_KEEP_FREE_PCT: ${FOLDERS_IMPORT_KEEP_FREE_PCT:-0}
+      PRO_FOLDERS_IMPORT_PARALLEL: ${FOLDERS_IMPORT_PARALLEL:-2}
+      PRO_FOLDERS_IMPORT: ${FOLDERS_IMPORT:-1}
+      # a new knowledge's type (지식 · 스킬 · 업무 키트) being settled from its first content: taken over by another server past this (ms)
+      PRO_TYPE_STALE_MS: ${TYPE_STALE_MS:-600000}
       # a skill being registered: how long the fast model may take to say which other skills it calls (README 「스킬이 든 폴더」)
       PRO_SKILL_DEPS_TIMEOUT_MS: ${SKILL_DEPS_TIMEOUT_MS:-20000}
       PRO_MCP_HUB_URL: http://mcp-hub:8500

@@ -6,7 +6,7 @@
 import { computed, ref } from 'vue'
 import Icon from './Icon.vue'
 import { narrow } from '../viewport.js'
-import { dur, elapsed, idle, stepsOf, stepText, liveLine } from '../turnView.js'
+import { dur, elapsed, idle, stepsOf, stepText, liveLine, longStepOf, overText } from '../turnView.js'
 
 const props = defineProps({ turn: Object, now: Number, stopping: Boolean })
 const emit = defineEmits(['close', 'stop'])
@@ -16,6 +16,9 @@ const current = computed(() => todos.value.find((s) => s.state === 'active')?.te
 const live = computed(() => liveLine(t.value, props.now))
 const since = computed(() => Math.floor(idle(t.value, props.now) / 1000))
 const notes = computed(() => t.value.notes || [])
+// one to-do active for long (server lib/turnPlan.js — turn.notice longStep): said in 「지금」 with how long, and 멈추기 right there — a notice
+// only, the run goes on (2026-12-14 recording: 47 minutes on 「링크 내용 확인」 and nobody told)
+const long = computed(() => longStepOf(t.value, props.now))
 
 // pulled down on a phone: it goes
 const pull = ref(0)
@@ -43,6 +46,11 @@ function up() { if (!from) return; from = null; if (pull.value > 90) emit('close
           <!-- (what the agent is writing right now, when it is a short text: the card's live line has the rest) -->
           <p v-if="live.raw" class="sub" data-no-i18n>{{ live.text }}</p>
           <p class="meta"><span>{{ dur(elapsed(t, now)) }}</span><span v-if="since >= 5"> · 마지막 소식 {{ since }}초 전</span></p>
+          <div v-if="long" class="long" data-testid="turn-long-step" role="status">
+            <p class="why"><b data-testid="turn-long-step-text">「{{ long.todo }}」 단계가 {{ overText(long.after) }} 넘게 이어지고 있어요</b> <span class="secs" data-testid="turn-long-step-time">{{ dur(long.ms) }}</span></p>
+            <p class="hint">에이전트는 계속 일하고 있어요. 그만하려면 멈춰 주세요.</p>
+            <button class="stop press" data-testid="turn-long-step-stop" :disabled="stopping" @click="emit('stop')"><span class="sq" />{{ stopping ? '멈추는 중' : '멈추기' }}</button>
+          </div>
         </section>
         <section data-testid="turn-todos">
           <h4>할 일</h4>
@@ -109,4 +117,11 @@ h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: .02em; 
 .stop { height: 38px; padding: 0 16px 0 14px; border-radius: 19px; display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--hairline); background: var(--button-bg); font-size: 14px; color: var(--text-primary); }
 .stop .sq { width: 10px; height: 10px; border-radius: 2px; background: currentColor; }
 .stop:disabled { opacity: .55; }
+/* one to-do for long: the browser task's stall card ring (TaskCard .ask.stall); words wrap, the time stays on one line, 멈추기 under them */
+.long { margin-top: 10px; padding: 10px 12px 12px; border-radius: 16px; background: var(--cell-bg); box-shadow: inset 0 0 0 1.5px rgba(178 80 0 / .4); min-width: 0; }
+.long .why { margin: 0; font-size: 13.5px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.long .why b { font-weight: 600; }
+.long .secs { color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.long .hint { margin: 4px 0 10px; font-size: 12.5px; line-height: 1.45; color: var(--text-secondary); word-break: keep-all; overflow-wrap: anywhere; }
+.long .stop { height: 32px; padding: 0 14px 0 12px; border-radius: 16px; font-size: 13px; }
 </style>

@@ -19,6 +19,10 @@
 //     lib/agentBrowserGuard.js); other sites never see it. What a Lite page left in this session before 0.2.6 is cleared once
 //     (clearAppStorage).
 //   · Between tasks (idle) it sends nothing: no frames, no downloads; the page is cleared (a vault value typed into it goes too).
+//   · A press the person makes by hand in a window shown here while a task holds this browser (desktop 0.2.14 — change
+//     browser-learn-from-pc-view): what it pressed goes to the server (browser-event hand — the control's name, the words around it by the
+//     page's structure, the page's title; for the person's browser habits). Never a key, a value or what is typed; nothing on a sign-in page
+//     (SIGN_IN_JS), for a field or a secret field, nor for a press this app made itself (the agent's, a 「직접 제어」 press from the live view).
 //   · A page's own alert · confirm · prompt never opens a box here (answered as nobody watching would, kept for the next look); no
 //     fullscreen, no sound while hidden, no paste from this PC's clipboard, at most POPUPS new windows a task.
 const path = require('node:path')
@@ -120,7 +124,7 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
   const state = { user: null, partition: null, tabs: [], active: null, live: { minMs: 333, width: 1024, height: 640 }, snap: { maxEls: 120, maxText: 3000, budgetMs: 1500 },
     step: { navMs: 20000, settleMs: 1500, snapMs: 6000, shotMs: 6000 }, frameOf: new Map(), shown: false, seq: 0, quitting: false, files: new Set(),
     busy: false, noPrivate: false, popups: 0, coming: 0, dialogs: [], refused: [], toldAt: 0, ensuring: null, replacing: null, names: new Map(), here: new Map(),
-    ends: new Map(), marked: new Map() }
+    ends: new Map(), marked: new Map(), selfPresses: [] }
   // (this PC's names: its own, and the names resolved to it a moment ago — here)
   const hereNames = () => { const now = Date.now(), out = []; for (const [h, x] of state.here) if (x.here && x.until > now) out.push(h); return out }
   const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [])
@@ -357,6 +361,8 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
       }
     })
     tab.cdp.on('navigated', () => { tab.doc++; if (tab === state.active) host.emit({ type: 'browser-event', kind: 'navigated', at: at() }) })
+    // (a press of the person's own hand in this window — the left button going down; keys are never looked at: hand)
+    wc.on('input-event', (_e, ev) => { if (ev?.type === 'mouseDown' && (!ev.button || ev.button === 'left')) hand(tab, ev.x, ev.y).catch(() => {}) })
     try { await tab.cdp.start() } catch {
       // (a popup with no renderer yet: once its document is there)
       await new Promise((r) => { const done = () => r(); wc.once('dom-ready', done); setTimeout(done, 3000) })
@@ -609,7 +615,41 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
   const typable = (e) => (e.tag === 'INPUT' ? !['color', 'date', 'time', 'datetime-local', 'month', 'range', 'week', 'checkbox', 'radio', 'file', 'button', 'submit', 'reset', 'image', 'hidden'].includes(String(e.type || 'text').toLowerCase())
     : e.tag === 'TEXTAREA' || e.editable)
   async function mouse(type, x, y, extra = {}) {
+    if (type === 'mousePressed') selfPress(x, y)
     await tab().cdp.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' || type === 'mouseWheel' ? 'none' : 'left', clickCount: type === 'mouseMoved' || type === 'mouseWheel' ? 0 : 1, ...extra })
+  }
+  // ---- a press by the person's own hand (0.2.14: the person's browser habits — the server keeps it only while its task waits for them) ----
+  // (presses this app makes itself — the agent's, a 「직접 제어」 press from the live view — reach the window as input too: the next one at
+  // that point is not the person's)
+  function selfPress(x, y) {
+    state.selfPresses.push({ x: Number(x) || 0, y: Number(y) || 0, at: Date.now() })
+    if (state.selfPresses.length > 8) state.selfPresses.shift()
+  }
+  function ownPress(x, y) {
+    const now = Date.now()
+    state.selfPresses = state.selfPresses.filter((p) => now - p.at < 1500)
+    const i = state.selfPresses.findIndex((p) => Math.abs(p.x - x) <= 2 && Math.abs(p.y - y) <= 2)
+    if (i >= 0) state.selfPresses.splice(i, 1)
+    return i >= 0
+  }
+  // what a press at (px, py) of the tab's main frame lands on, as the server's own browser reads it (pageScripts PRESSED_AT_JS) — only
+  // what names the control and its place: no address it goes to, no value
+  async function readPress(t, px, py, ms = 800) {
+    const fn = `(px, py) => (${P.PRESSED_AT_JS})(${P.DESCRIBE_JS}, ${P.SIGN_IN_JS}, ${JSON.stringify(P.PRESS_AT)}, px, py)`
+    const e = await withTimeout(t.cdp.call(t.cdp.main, fn, [Number(px) || 0, Number(py) || 0], { ms }), ms, 'the press').catch(() => null)
+    if (!e || typeof e !== 'object') return null
+    const str = (v, n) => String(v ?? '').slice(0, n)
+    return { name: str(e.name, 40), what: str(e.what, 40), field: !!e.field, secret: !!e.secret, signIn: e.signIn !== false, pageTitle: str(e.pageTitle, 200),
+      ...(e.around ? { around: str(e.around, 200) } : {}), ...(e.inMenu ? { inMenu: true } : {}) }
+  }
+  async function hand(t, x, y) {
+    if (ownPress(x, y)) return
+    if (!state.shown || !state.busy || state.active !== t || t.win.isDestroyed() || !t.win.isVisible()) return
+    const where = at()
+    const el = await readPress(t, x, y)
+    // (never told: a press on a sign-in page, in a field or a secret field, on a control with no name — nor one after the task let go)
+    if (!el || el.signIn || el.field || el.secret || !el.name.trim() || !state.busy || !where) return
+    host.emit({ type: 'browser-event', kind: 'hand', el, at: where })
   }
   async function press(key) {
     const t = tab()
@@ -1003,12 +1043,17 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
     text: () => tab().cdp.call(tab().cdp.main, () => (document.body ? document.body.innerText.slice(0, 6000) : ''), [], { ms: state.step.snapMs }),
     async stop() { await tab().cdp.send('Page.stopLoading').catch(() => {}); return true },
     // a file the task was given, into the page's file field — or through the file picker the control opens
-    async attach({ i, name, data }) {
+    async attach({ i, name, data, expectedUrl }) {
       const t = tab()
+      const check = fid => {
+        if (expectedUrl && (t !== tab() || t.wc.getURL() !== expectedUrl || fid !== t.cdp.main)) throw new Error('upload destination changed')
+      }
+      check(state.frameOf.get(Number(i)) || t.cdp.main)
       const file = await writeTemp(name, Buffer.from(String(data || ''), 'base64'))
       const e = await element(i)
       if (await t.cdp.call(e.fid, P.IS_FILE_JS, [Number(i)], { ms: 3000 })) {
         const { objectId, session } = await t.cdp.call(e.fid, P.ELEMENT_AT_JS, [Number(i)], { ms: 3000, byValue: false })
+        check(e.fid)
         await t.cdp.send('DOM.setFileInputFiles', { files: [file], objectId }, session)
         return true
       }
@@ -1016,8 +1061,10 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
       await Promise.all(sessions.map((s) => t.cdp.send('Page.setInterceptFileChooserDialog', { enabled: true }, s).catch(() => {})))
       try {
         const opened = new Promise((resolve) => { t.chooser = resolve })
+        check(e.fid)
         await pressAt(i)
         const c = await withTimeout(opened, 8000, 'the file picker')
+        check(c.frameId)
         await t.cdp.send('DOM.setFileInputFiles', { files: [file], backendNodeId: c.backendNodeId }, c.session || '')
         return true
       } finally {
@@ -1033,6 +1080,12 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
       if (ev.type === 'text') await tab().cdp.send('Input.insertText', { text: String(ev.text || '').slice(0, 2000) })
       if (ev.type === 'scroll') await mouse('mouseWheel', vp.width / 2, vp.height / 2, { deltaX: 0, deltaY: Number(ev.dy) || 0 })
       return true
+    },
+    // what a 「직접 제어」 press at (x, y) — 0..1 of the view, as input gets it — is about to press, read just before it is pressed (the
+    // server's PageDriver.pressedAt: lib/browser.js noteShown keeps it for the person's browser habits) → null: nothing there, no answer
+    async pressedAt({ x, y, ms = 800 } = {}) {
+      const vp = viewport()
+      return readPress(tab(), Number(x) * vp.width, Number(y) * vp.height, Math.min(Number(ms) || 800, 2000))
     },
     show: (a = {}) => show({ on: a.on !== false }),
     // (runner/index.js: the link to the server went down — nothing is sent and nothing is guarded for a task that is not here; the page

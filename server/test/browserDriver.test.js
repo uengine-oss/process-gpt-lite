@@ -20,8 +20,10 @@ const require = createRequire(import.meta.url)
 const { jpegjs } = require('playwright-core/lib/utilsBundle')
 process.env.PRO_LOCAL_BROWSER_MAX_MESSAGE = String(8 * 1024 * 1024) // (the link's cap, small here: the cap test sends up to it)
 process.env.PRO_LOCAL_BROWSER_MAX_TOTAL = String(12 * 1024 * 1024) // (the cap across all links: two links of 7 MB go over it)
+const Batch = await import('../lib/browserUploadBatch.js')
 const S = await import('../lib/browserSteps.js')
-const { ServerDriver } = await import('../lib/browserServer.js')
+const SV = await import('../lib/browserServer.js')
+const { ServerDriver } = SV
 const { RemoteDriver, routeOf, privateAddress } = await import('../lib/browserRemote.js')
 const BL = await import('../lib/localAgents/browserLink.js')
 const H = await import('../lib/localAgents/hub.js')
@@ -32,9 +34,11 @@ const desktopScripts = require('../../desktop/src/browser/pageScripts.js')
 
 // ---- the page scripts the desktop runs are the server's own ----
 test('데스크톱이 페이지 안에서 돌리는 읽기 스크립트는 서버의 것과 글자 하나 다르지 않다', () => {
-  for (const k of ['SECRET_SELECTOR', 'IS_SECRET_JS', 'DESCRIBE_JS', 'PAGE_WORDS_JS', 'SNAPSHOT_JS']) {
+  for (const k of ['SECRET_SELECTOR', 'IS_SECRET_JS', 'SIGN_IN_JS', 'DESCRIBE_JS', 'PAGE_WORDS_JS', 'SNAPSHOT_JS']) {
     assert.equal(String(desktopScripts[k]), String(S[k]), `${k}: desktop/src/browser/pageScripts.js 를 server/lib/browserSteps.js 와 같게`)
   }
+  // (what a press by hand lands on: the same controls on this PC as in the server's browser — change browser-learn-from-pc-view)
+  assert.equal(desktopScripts.PRESS_AT, SV.PRESS_AT, 'PRESS_AT: desktop/src/browser/pageScripts.js 를 server/lib/browserServer.js 와 같게')
 })
 
 // ---- where a task runs: each PC's own setting (prefs.browser), the person's own tasks only unless that PC says 'all' ----
@@ -201,6 +205,17 @@ test('링크: 같은 기기의 새 링크가 오가는 중이면, 옛 링크가 
   BL.linkGone(fresh)
 })
 
+test('옛 데스크톱(caps.handSteps 없음)에는 「직접 제어」의 누른 요소를 묻지 않는다 — null 이라 아무것도 남지 않는다(예전처럼), 새 판에는 그 자리를 묻는다', async () => {
+  const asked = []
+  const old = new RemoteDriver({ id: 'o', name: '옛 PC', userId: 'u', send: () => true, caps: { browser: true } }, 'u')
+  old.quiet = async (op, args) => { asked.push(op); return { name: '삭제', signIn: false } }
+  assert.equal(await old.pressedAt(0.5, 0.5), null)
+  assert.deepEqual(asked, [], '옛 판에는 보내지 않는다')
+  const neu = new RemoteDriver({ id: 'n', name: '새 PC', userId: 'u', send: () => true, caps: { browser: true, handSteps: true } }, 'u')
+  neu.quiet = async (op, args) => ({ op, args })
+  assert.deepEqual(await neu.pressedAt(0.25, 0.75), { op: 'pressedAt', args: { x: 0.25, y: 0.75 } })
+})
+
 test('링크가 끊기면 기다리던 호출은 바로 「연결 끊김」으로 끝나고, 드라이버는 그것을 안다', async () => {
   const fake = { id: crypto.randomUUID(), name: '끊길 PC', userId: 'u1', tenant: 't', send: () => true }
   let lost = 0
@@ -225,6 +240,8 @@ const seen = { server: { frames: 0, downloads: [] }, local: { frames: 0, downloa
 const hooks = (k) => ({
   frame: (_d, data, url) => { seen[k].frames++; (seen[k].pics ||= []).push({ data, url, at: Date.now() }); if (seen[k].pics.length > 200) seen[k].pics.shift() },
   wantsDownload: () => true,
+  // (a press the person makes by hand in the window shown on the PC — desktop host.js hand, caps.handSteps: change browser-learn-from-pc-view)
+  hand: (_d, ev) => (seen[k].hands ||= []).push(ev),
   download: async (_d, f) => {
     try { seen[k].downloads.push({ name: f.name, data: (await f.read()).toString('utf8') }) } catch (e) { seen[k].downloads.push({ name: f.name, error: e.message, status: e.status ?? null }) }
   },
@@ -409,6 +426,23 @@ for (const kind of ['server', 'local']) {
     snap = await d().look()
     assert.match(snap.text, /받은 파일: hello\.txt 8/)
     assert.match(snap.text, /고른 파일: hello\.txt/)
+  })
+
+  test(`${kind}: 폴더 승인 후 고르개가 열릴 때 주소가 바뀌면 전송하지 않는다`, { skip }, async () => {
+    const url = `${site.url}/file`
+    await d().navigate(url)
+    const snap = await d().look()
+    const i = el(snap, '파일 업로드…')
+    const control = await d().describe(i)
+    assert.ok(control.menuItem)
+    assert.ok(Batch.picker({ pickers: ['파일 업로드'] }, control))
+    await assert.rejects(d().attach(i, upload, 'hello.txt', url + '/wrong'), /upload destination changed/)
+    await d().attach(i, upload, 'hello.txt', url)
+    assert.match((await d().look()).text, /고른 파일: hello\.txt/)
+    await d().navigate(url)
+    const change = el(await d().look(), '폴더 바꾸기')
+    await assert.rejects(d().attach(change, upload, 'hello.txt', url), /upload destination changed/)
+    assert.match((await d().look()).text, /아직 안 고름/)
   })
 
   test(`${kind}: 새 탭을 여는 링크 → 일은 그 탭에서, 스스로 닫히는 창이 닫히면 연 페이지로 돌아온다`, { skip }, async () => {
@@ -842,4 +876,49 @@ test('server: 누르기 전에 읽기(pressedAt) — 로그인 화면인지 페�
     const got = await sd.pressedAt(b.x / b.w, b.y / b.h)
     assert.deepEqual([got?.name, got?.signIn, got?.pageTitle], [text, signIn, title], p)
   }
+})
+
+// ---- 사람이 보여 준 손 단계(change browser-learn-from-pc-view, 2026-12-14): 이 PC 에 보인 창에서 사람이 손으로 누른 것 ----
+test('local: 이 PC 에 보인 창에서 사람이 손으로 누른 단추는 서버로 — 이름 · 페이지 제목 · 주소만, 칸 · 친 글자 · 로그인 화면 · 앱이 누른 것 · 작업 사이는 오지 않는다', local, async () => {
+  const link = H.linksOf(T, userR)[0]
+  assert.equal(link.caps.handSteps, true, '0.2.14 데스크톱은 caps.handSteps 를 알린다')
+  seen.local.hands = []
+  const quiet = async (why) => { await new Promise((r) => setTimeout(r, 900)); assert.equal(seen.local.hands.length, 1, `${why}: ${JSON.stringify(seen.local.hands)}`) }
+  await rd.navigate(`${site.url}/inner`)
+  await rd.show(true)
+  try {
+    const b = await rd.box(el(await rd.look(), '안쪽 단추'))
+    const f = await rd.box(el(await rd.look(), '안쪽 칸'))
+    assert.ok(await pc.window(`hand ${b.x} ${b.y}`))
+    assert.ok(await until(() => seen.local.hands.length > 0, 5000), '손으로 누른 단추가 온다')
+    const h = seen.local.hands[0]
+    assert.deepEqual([h.el.name, h.el.signIn, h.el.field, h.el.secret, h.el.pageTitle], ['안쪽 단추', false, false, false, '안쪽'])
+    assert.ok(String(h.at.url).endsWith('/inner'), h.at.url)
+    assert.equal(h.el.to, undefined, '누른 것이 가는 주소는 보내지 않는다')
+    // a field pressed and typed into by hand: neither the press nor a key comes
+    assert.ok(await pc.window(`hand ${f.x} ${f.y}`))
+    assert.ok(await pc.window('keys sekret-123'))
+    await quiet('칸 · 친 글자')
+    assert.ok(!JSON.stringify(seen.local.hands).includes('sekret'), '친 글자는 어디에도 없다')
+    // the agent's own press and a 「직접 제어」 press from the live view: this app's, not the person's hand here
+    await rd.click(el(await rd.look(), '안쪽 단추'))
+    await rd.input({ type: 'click', x: b.x / b.w, y: b.y / b.h })
+    await quiet('에이전트 · 직접 제어의 누름')
+    // what a 「직접 제어」 press is about to press, read first (the server's own browser reads it the same way)
+    const got = await rd.pressedAt(b.x / b.w, b.y / b.h)
+    assert.deepEqual([got?.name, got?.signIn, got?.pageTitle], ['안쪽 단추', false, '안쪽'])
+    // a sign-in page (by its structure): not told
+    await rd.navigate(`${site.url}/picker`)
+    const p = await rd.box(el(await rd.look(), '김가나 gana@example.com'))
+    assert.ok(await pc.window(`hand ${p.x} ${p.y}`))
+    await quiet('로그인 화면')
+    assert.equal((await rd.pressedAt(p.x / p.w, p.y / p.h))?.signIn, true, '로그인 화면은 읽어도 signIn')
+    // between tasks (idle, the page kept and shown): not told
+    await rd.navigate(`${site.url}/inner`)
+    await rd.idle({ keep: true })
+    const b2 = await rd.box(el(await rd.look(), '안쪽 단추')).catch(() => b)
+    assert.ok(await pc.window(`hand ${b2.x} ${b2.y}`))
+    await quiet('작업 사이')
+  } finally { await rd.show(false).catch(() => {}) }
+  await rd.begin()
 })

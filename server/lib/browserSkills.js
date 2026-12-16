@@ -61,6 +61,8 @@ export function browserSkills() {
       // its tools for that; api_files: the addresses of those files — paths with {id} · {n}. A task the agent starts on such a file that would
       // only read, with no sign-in, is not run when the person has that account connected: lib/agentBrowser.js apiToolsFor · apiFileOf)
       list.push({ name: fields.name, description: fields.description || '', startUrl, signIn: fields.metadata.sign_in || '', label: fields.metadata.label || '', file, hosts: hostsOf(fields.metadata.hosts, startUrl),
+        uploadFolders: String(fields.metadata.upload_folders || '').split(/[\s,]+/).filter((t) => t.startsWith('/') && t.includes('{id}')),
+        uploadPickers: String(fields.metadata.upload_pickers || '').split('|').map((x) => x.trim()).filter(Boolean),
         sharedContent: hostsOf(fields.metadata.shared_content), api: String(fields.metadata.api || '').trim(),
         apiTools: [...new Set(String(fields.metadata.api_tools || '').split(/[\s,]+/).map((t) => t.trim()).filter(Boolean))],
         apiFiles: [...new Set(String(fields.metadata.api_files || '').split(/[\s,]+/).map((t) => t.trim()).filter((t) => t.startsWith('/')))] })

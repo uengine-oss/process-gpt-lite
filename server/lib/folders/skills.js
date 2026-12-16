@@ -148,8 +148,9 @@ export async function listSkills(user) {
   const users = new Map((await q('select id::text, username from users where tenant_id=$1', [T()])).map((r) => [r.id, r.username]))
   // the private skill items this person is a member of (a knowledge whose type became a skill keeps its members — openspec/changes/
   // knowledge-types): listed for them with their audience (「구성원 공개」 · 「비공개 — 작성자만 실행」); whether their runs use one is runAccess's
-  const memberOf = new Set((await q(`select f.settings->>'skill_name' as name from pro_folders f join pro_folder_members m on m.folder_id=f.id and m.principal_type='user' and m.principal_id=$2
-                                      where f.tenant_id=$1 and f.kind='skill' and ${S.notTrashed('f')}`, [T(), String(user.id)])).map((r) => r.name).filter(Boolean))
+  // (their role in it rides along — 새 프로젝트's 「작업할 지식」 lists it for a role that may make a variation: openspec/changes/project-start-pick-types)
+  const memberOf = new Map((await q(`select f.settings->>'skill_name' as name, m.role from pro_folders f join pro_folder_members m on m.folder_id=f.id and m.principal_type='user' and m.principal_id=$2
+                                      where f.tenant_id=$1 and f.kind='skill' and ${S.notTrashed('f')}`, [T(), String(user.id)])).filter((r) => r.name).map((r) => [r.name, r.role]))
   const out = []
   for (const name of names) {
     const v = vis.find((x) => x.skill_name === name)
@@ -158,7 +159,8 @@ export async function listSkills(user) {
     const member = memberOf.has(name) && author !== String(user.id)
     if (visibilityOf === 'private' && author !== String(user.id) && !member) continue
     const f = folders.get(name)
-    out.push({ name, visibility: visibilityOf, audience: audienceOf(f, v || { visibility: visibilityOf }), ...(member ? { member: true } : {}),
+    out.push({ name, visibility: visibilityOf, audience: audienceOf(f, v || { visibility: visibilityOf }), ...(member ? { member: true, role: memberOf.get(name) } : {}),
+      ...(S.fromKnowledge(f) ? { fromKnowledge: true } : {}),
       author: author ? { id: author, name: users.get(author) || '' } : null, mine: author === String(user.id), folder: f ? { slug: f.slug, live: f.live, updated_at: f.updated_at, description: f.description } : null,
       // the skills it calls that were not there when it was registered (folders/skillOffer.js — 「필요한 스킬 N개 없음」): those still missing
       needs: Array.isArray(f?.settings?.needs) ? f.settings.needs : [] })
