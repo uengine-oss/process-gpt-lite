@@ -49,9 +49,22 @@ Node 24.5 이상, 루트와 server 및 e2e 패키지, Playwright Chromium이 필
 
 ```sh
 node --test --test-reporter=spec server/test/model-retry*.test.js server/test/model-retry.e2e.mjs server/test/composerPlus.test.js server/test/sendQueue.test.js
-RETRY_DEMO=1 ~/.claude/tools/lite/reclock.sh run model-retry-skill-learning -- e2e/node_modules/.bin/playwright test -c e2e/model-retry.config.js
-RECLOCK_LOCK=render ~/.claude/tools/lite/reclock.sh run model-retry-skill-learning -- python3 docs/model-retry-skill-learning/render.py
+~/.claude/tools/lite/reclock.sh run model-retry-skill-learning -- e2e/node_modules/.bin/playwright test -c e2e/model-retry.config.js
 ```
+
+### 실제 Lite 화면 시험 (F-MR-03 · 04 · 05)
+
+위 F-MR-01 · 02는 구성 요소만 띄운 격리 화면이다. 로그인한 실제 Lite에서 같은 흐름을 확인하는 시험은 `e2e/tests/feature/model-retry-live.spec.js`다. 자기 스택(`e2e/lib/localStack.js`, 회사 `mrsl-live`, BFF 8840 · Vite 5240부터 빈 포트)과 개발 DB를 쓰며, 개발 DB에 SQL 087이 먼저 적용돼 있어야 한다. 모델은 시험 파일이 띄우는 OpenAI 호환 대역이고, 정책은 시험 계정 한 명에게만 준다.
+
+- F-MR-03 (PC 1280): `/chat` 기본 채팅의 + → 이번 답변 방식 → 계획 수립. 동의 없이 보내면 로컬 1회 후 멈추고, 동의하면 로컬 실패 → Claude Haiku 성공 → 승인 → `/settings/skills`에 「내 스킬 · 비공개」 → 다음 계획은 승인한 절차로 로컬 첫 시도 성공.
+- F-MR-04 (PC 1280): `/settings/skills`의 「글에서 항목 추출하기」에서 할 일 추출 → 로컬 실패(원문에 없는 인용) → Haiku 성공 → 저장 안 함.
+- F-MR-05 (휴대폰 390, 밤): 채팅 탭의 카드 세 장, + 메뉴의 「이번 답변 방식」, 설정 › 스킬.
+
+```sh
+cd e2e && ~/.claude/tools/lite/reclock.sh run model-retry-live -- env RT_WORKERS=1 NODE_PATH=<word-extractor 있는 node_modules> npx playwright test --project=feature tests/feature/model-retry-live.spec.js
+```
+
+화면 빌드에는 루트 `package.json`의 `pako` · `utif` · `@a2ui/*`가 있는 `node_modules`가 필요하다. 없으면 `/chat` 화면이 뜨지 않는다.
 
 실제 대화 경로 시험은 PostgreSQL의 initdb와 pg_ctl을 PATH에 넣고 별도로 실행한다. 임시 디렉터리에 Unix 소켓으로만 접속하는 빈 클러스터를 만들며 완료하면 정리한다. 모델 호출은 대역을 사용한다.
 
@@ -60,4 +73,4 @@ bash server/test/model-retry-postgres.sh
 node --test server/test/model-retry-turn.mjs
 ```
 
-권한 시험은 임시 DB에서 마이그레이션을 두 번 적용하고 직접 접근 차단과 실행 키 격리를 확인한다. 화면 시험은 19521·19522, HTTP는 19520, PostgreSQL 소켓은 19529를 사용한다. macOS의 한국어 음성 Yuna와 Pillow, FFmpeg로 만든 영상은 `e2e/reports/model-retry-videos/`에 둔다.
+권한 시험은 임시 DB에서 마이그레이션을 두 번 적용하고 직접 접근 차단과 실행 키 격리를 확인한다. 화면 시험은 19521·19522, HTTP는 19520, PostgreSQL 소켓은 19529를 사용한다. 데모와 구현 설명 영상은 실제 Lite 화면 녹화로 만들었고 링크는 변경 기록(`openspec/changes/model-retry-skill-learning/record.md` 「영상」)에 있다.

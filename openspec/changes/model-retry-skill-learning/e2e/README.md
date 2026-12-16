@@ -35,3 +35,13 @@ F-CPL-08의 키보드 경로를 F-MR-02에 추가해 별도로 확인했다. 방
 
 - 채팅의 [외부 전달 차단](results/phone/chat-blocked.png), [선택 메뉴](results/phone/chat-menu.png), [승인 대기](results/phone/chat-pending.png), [저장](results/phone/chat-saved.png), [재사용](results/phone/chat-reused.png)
 - 설정의 [외부 전달 차단](results/phone/blocked.png), [저장 거절](results/phone/rejected.png), [승인 대기](results/phone/pending.png), [저장](results/phone/saved.png), [재사용](results/phone/reused.png)
+
+## 12월 17일 실제 Lite 화면 시험
+
+위 F-MR-01 · 02는 구성 요소만 띄운 격리 화면이었다. 이번에는 [model-retry-live.spec.js](../../../../e2e/tests/feature/model-retry-live.spec.js)로 로그인한 실제 Lite의 `/chat` 기본 채팅과 `/settings/skills`에서 같은 흐름을 확인했다. 작업 트리 코드로 자기 스택(BFF + Vite, 회사 `mrsl-live`)을 띄우고 개발 DB에 SQL 087을 적용했다. 모델은 시험 파일이 띄운 OpenAI 호환 대역이다. 로컬 별칭은 계획에서 「완료 조건」을 빠뜨리고, 승인한 절차의 지시를 받으면 채운다.
+
+F-MR-03 · 04 · 05 세 건 통과 · 21.6초 · 1 worker. 같은 날 단위 · HTTP 회귀 37건도 다시 통과했다.
+
+- F-MR-03 (PC 1280): 동의 없이 보내면 로컬 1회 후 「다음 모델 또는 외부 전달 미허용」으로 멈췄다. 동의하자 로컬 → Claude Haiku 순서로 호출했고, 승인 뒤 설정 › 스킬에 「내 스킬 · 비공개」가 생겼다. 다음 회고 계획은 승인한 절차로 로컬 첫 시도에 성공했다. [동의 없이 멈춤](results/live/f-mr-03-blocked-1280.png) · [+ 메뉴와 동의](results/live/f-mr-03-menu-1280.png) · [전환과 절차 제안](results/live/f-mr-03-pending-1280.png) · [저장](results/live/f-mr-03-saved-1280.png) · [설정 › 스킬](results/live/f-mr-03-skills-1280.png) · [다음 계획에 적용](results/live/f-mr-03-reused-1280.png)
+- F-MR-04 (PC 1280): 설정 › 스킬 「글에서 항목 추출하기」에서 할 일을 추출했다. 로컬이 원문에 없는 인용을 내 Haiku로 넘어갔고, 저장 안 함은 `rejected`로 남았다. 저장된 개인 스킬 수는 그대로였다. [추출 결과](results/live/f-mr-04-extract-1280.png)
+- F-MR-05 (휴대폰 390, 밤): 휴대폰은 홈에서 열려 채팅 탭으로 옮겼다. 카드 세 장과 + 메뉴의 「이번 답변 방식」, 설정 › 스킬 화면에서 가로 넘침이 없었다. [채팅](results/live/f-mr-05-chat-390-dark.png) · [+ 메뉴](results/live/f-mr-05-menu-390-dark.png) · [설정 › 스킬](results/live/f-mr-05-skills-390-dark.png)
