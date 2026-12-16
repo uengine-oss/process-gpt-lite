@@ -25,6 +25,7 @@
 - 구현 설명(2:47 · 일부 공개 · uEngine): https://youtu.be/CFkbTzixdxw — 문제(녹화 상황을 슬라이드로 설명) · 원인 · 변경된 파일 구성도 · 추가 요청 한 건의 처리 흐름과 다섯 문구 · 결정한 사항과 검토에서 보완한 사항 · 실제 화면(이 데모 녹화에서 캡처한 사진) · 시험한 내용과 하지 않은 내용. 이전 버전: https://youtu.be/DPQGo-f1bsA
 - 시험: 로그인한 화면에서 채팅 에이전트 시험 F-CA 11건 통과(카드 위치를 확인하는 F-CA-03 포함 — 12-15에는 실행하지 않았던 시험), 단위 시험 4건 통과. 녹화에서는 받음 → 반영 상태 전환, 카드 아래의 답, 카드 한 장 유지, 새로 고침 뒤 같은 위치 유지, 화면 오류 0을 확인했다. 사진: `openspec/specs/local-agents/e2e/results/local-agent-followup-progress-demo-ko-frame-01~07.webp`(PC 1280 · 휴대폰 390 · 밤), F-CA 사진은 `…/results/chat-agent/`. 실제 화면에서 해당 기능을 직접 사용할 수 있어 제품 코드는 고치지 않았다.
 - 시험 환경: 이 맥의 공용 `server/node_modules`에 `word-extractor` · `@xterm/headless`가 없고 러너에 `js-yaml`이 없어 서버가 시작되지 않았다. 다른 작업 트리에 설치된 패키지를 `NODE_PATH`로 지정해 실행했으며, 공용 폴더에는 설치하지 않았다.
+- 제작 파일 삭제 · 2026-12-17 06:31 · 22곳 · 140.4MB (`pgpt-pro/demo/product/local-agent-followup-progress-demo-ko` 폴더 전체 — 녹화 · 편집 · 나레이션 · 장면 · 최종본 · record.mjs · 대역 스크립트, `pgpt-pro/demo/explain/`의 `local-agent-followup-progress-ko` 도해 3 · 그림 9 · 나레이션 · 미리 보기 · 최종본 4 · 대본, /tmp 녹화 빌드 · 시험 로그 2곳. 데모 계정의 행(auth.users 포함)도 지웠다. 작업 트리의 git 무시 폴더 `e2e/reports/followup-videos`(6.4MB, 12-15 제작본 조각)는 남겼다)
 
 ### 이전 버전
 
