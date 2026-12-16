@@ -1,0 +1,11 @@
+# 2026-12-17 실제 Lite 화면 시험(자기 스택: 작업 트리 BFF + Vite, 개발 DB에 SQL 087, 모델 · 판정 · 숙소 페이지는 대역)
+# cd e2e && ~/.claude/tools/lite/reclock.sh run milestone-trip-reminders -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/milestone-trip-reminders.spec.js
+Running 6 tests using 1 worker
+  ✓  1 [feature] › tests/feature/milestone-trip-reminders.spec.js:180:1 › F-MTR-01 프로젝트 패널 「+ 더하기」로 출장 기간을 「출장 · 숙소 준비」로 넣는다 (PC 1280) (4.4s)
+  ✓  2 [feature] › tests/feature/milestone-trip-reminders.spec.js:202:1 › F-MTR-02 설정 › 계정 › 약속 알림의 「내 숙소 선호」를 「역 근처」로 저장 — 나만의 기준 (PC 1280) (7.1s)
+  ✓  3 [feature] › tests/feature/milestone-trip-reminders.spec.js:227:1 › F-MTR-03 시험 시계 → 주인 · 참여자 둘 다 「출장 준비」 카드와 알림, 카드가 그 프로젝트를 연다 (PC 1280) (3.4s)
+  ✓  4 [feature] › tests/feature/milestone-trip-reminders.spec.js:258:1 › F-MTR-04 「숙소 알아봐 줘」 → 대역 숙소 페이지를 읽기만, 조회 자료에 내 숙소 선호 · 끝날 → 「알아본 결과 · 열기」 (PC 1280) (8.6s)
+  ✓  5 [feature] › tests/feature/milestone-trip-reminders.spec.js:282:1 › F-MTR-05 휴대폰 390(밤): 윤가람의 자기 카드 · 프로젝트 패널의 출장 줄, 옆으로 밀리지 않음 (11.7s)
+  ✓  6 [feature] › tests/feature/milestone-trip-reminders.spec.js:302:1 › F-MTR-06 「완료 · 모두의 알림 종료」 → 줄 「완료」, 두 사람의 카드가 사라지고 7일 전에도 알림 0건 (PC 1280 · 390) (5.6s)
+  6 passed (48.4s)
+exit 0

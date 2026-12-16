@@ -6,7 +6,7 @@
 
 - 구현 커밋 `694898fe`. 기존 프로젝트 메모와 홈의 약속·출장 준비 카드를 연결했다. 최초 제안서와 README는 원문 그대로 두었다.
 - 회귀 [86건](e2e/results/regression.txt) 통과. PostgreSQL을 임시 소켓에만 띄우고 SQL 087을 두 번 적용했다. [HTTP 시험](e2e/results/http.txt)에서 가상 세 계정, 두 회사, 동시 선점, 설정과 일광절약시간 전환을 확인했다.
-- [Chromium 화면 시험](e2e/results/screen.txt) 통과. 실제 Vue 컴포넌트를 시험용 화면에 함께 배치했다. [추가](e2e/results/01-add.png) · [홈](e2e/results/02-home.png) · [조회](e2e/results/03-look.png) · [완료](e2e/results/04-complete.png) · [모바일](e2e/results/05-mobile.png).
+- [Chromium 화면 시험](e2e/results/screen.txt) 통과. 실제 Vue 컴포넌트를 시험용 화면에 함께 배치했다. 12-17에 이 화면 시험과 고정 파일을 지우고, 로그인한 실제 Lite 화면 시험(F-MTR-01~06, 아래 「실제 Lite 화면 시험」)으로 바꿨다. [추가](e2e/results/01-add.png) · [홈](e2e/results/02-home.png) · [조회](e2e/results/03-look.png) · [완료](e2e/results/04-complete.png) · [모바일](e2e/results/05-mobile.png).
 - 초기 시험에서 참여자가 떠나면 다른 사람의 예정 알림이 사라지는 문제를 발견했다. 변경되지 않은 대기 행은 다음 버전에 유지한다. 첫 화면 시험의 설정 요청 오류는 가상 서버에 빈 설정 응답을 추가해 해결했다.
 - Vite 8로 프런트엔드 전체 진입점과 화면 시험을 각각 빌드했다. 운영 설정을 읽지 않도록 기본 설정 로딩을 제외하고 로컬 Vue 플러그인을 사용했다.
 
@@ -18,11 +18,26 @@
 
 ## 영상
 
-2026-12-15 재실행에서 녹화한 로컬 영상이다. 실제 Vue 구성 요소를 시험 화면에 배치했고 일정과 조회 결과는 가상이다. 두 영상에 한국어 자막과 macOS 유나 음성 해설을 넣었다. 로컬 작업 공간에만 보관하며 외부에 게시하지 않았다.
+2026-12-17에 다시 촬영했다. 이 작업 트리의 코드로 구동한 자체 스택에 로그인해 실제 Lite 화면(프로젝트 화면 · 설정 › 계정 · Home · 휴대폰)을 녹화했다. 나레이션에는 로컬 Qwen3-TTS(안치윤 복제)를 사용했다.
 
-- [기능 시연 · 47초](../../../../factory-1215/media/milestone-trip-reminders/demo.mp4) · 출장 등록, 숙소 기준 수정, 가상 조회, 완료, 모바일 확인
-- [구현 설명 · 2분 41초](../../../../factory-1215/media/milestone-trip-reminders/explain.mp4) · 최신 메모 동기화, 날짜와 수신자 판단, 개인 응답, 시험 결과
-- 이전 무음 원본은 docs/milestone-trip-reminders 아래에 유지했다.
+- 데모(대역 — AI 모델 · 동작 판정 · 숙소 안내 페이지(가상의 장소), 알림 시각은 시험 시계): https://youtu.be/HwNRgtxb07I (2:15, 일부 공개). 정하윤이 프로젝트 패널에 12. 29.~31. 「부산 2공장 설치 출장」을 「출장 · 숙소 준비」로 등록하고, 설정에서 내 숙소 선호를 「역 근처」로 저장한다. 시험 시계를 첫 안내 시각에 맞추면 Home에 「출장 준비」 카드와 알림이 뜬다. 「숙소 알아봐 줘」를 누르면 서버 브라우저가 대역 페이지를 읽기만 한다. 조회 자료에는 `lodging_preference` 「역 근처」와 `end_date`가 들어간다. 참여자 윤가람의 휴대폰에는 자기 카드가 따로 뜬다. 「완료 · 모두의 알림 종료」를 누르면 PC 카드가 바로 사라진다. 다음 1분 작업 후에는 휴대폰 카드도 사라진다. 7일 전 시각에도 전송된 알림은 0건이다.
+- 구현 설명: https://youtu.be/QaRwmh6ac-M (3:05, 일부 공개). 내용: 문제(요청 글을 그림으로 다시 씀) · 원인(끊긴 두 길) · 바뀐 파일 · 흐름 · 정한 것 · 찾아서 고친 것 · 남은 것 · 실제 화면(F-MTR 사진, Home 확대) · 시험 · 시험하지 않은 것. 대역은 없다.
+- 원본 폴더(업로드 후 삭제): `pgpt-pro/demo/product/milestone-trip-reminders-demo-ko/` · `pgpt-pro/demo/explain/`(slug `milestone-trip-reminders-ko`) · `pgpt-pro/demo/product/milestone-trip-reminders-explain-ko/`
+- 장면 사진: `e2e/results/milestone-trip-reminders-demo-ko-frame-01~05.webp`
+- 녹화에서 확인한 사항(수정하지 않음): 완료한 사람의 화면은 바로 바뀐다. 이미 열려 있는 다른 사람의 Home 카드는 다음 1분 알림 작업 때 사라진다(설계 1의 주기대로). 데모 2판에서 이 점을 확인했고, 그 뒤 판은 시험 시계로 작업을 한 번 더 실행해 촬영했다. 올린 것은 4판이다.
+- 녹화 중 본 다른 일(이 변경과 무관, 수정하지 않음): 3판 도중 공용 개발 DB가 연결을 한꺼번에 끊자 BFF가 `Connection terminated unexpectedly`의 처리되지 않은 `error` 이벤트로 종료됐다. 빌려 쓰는 pg 클라이언트(`pool.connect()`)에 오류 처리기가 없는 곳에서 생긴다. `lib/agenda/milestones.js`를 포함해 서버 여러 곳이 같은 모양이다.
+
+### 이전 버전
+
+- 2026-12-15 공장 회차 — 실제 Vue 구성 요소를 시험 화면에 배치하고 가상 일정과 macOS 유나 음성을 사용했다. 사용자가 「엉뚱한 곳에 구현 · 실제 Lite 를 구현해야 한다」고 판단해 위 영상으로 교체했다. 게시하지 않은 로컬 파일이었으며 12-17에 삭제했다: 기능 시연 · 47초 `factory-1215/media/milestone-trip-reminders/demo.mp4` · 구현 설명 · 2분 41초 `factory-1215/media/milestone-trip-reminders/explain.mp4`
+
+## 실제 Lite 화면 시험 (2026-12-17)
+
+- 스펙: `e2e/tests/feature/milestone-trip-reminders.spec.js`(F-MTR-01~06). 자체 스택(`e2e/lib/localStack.js`)을 사용했고, 개발 DB(:54322)에는 SQL 087을 적용했다(읽기 전용 확인 쿼리 통과). 모델 · 판정 · 숙소 페이지는 대역이다. 결과는 [6/6](e2e/results/real-screen.txt)이다.
+- 사진: [패널에서 출장 넣기](e2e/results/real-01-added-1280.png) · [내 숙소 선호](e2e/results/real-02-lodging-1280.png) · [Home 카드](e2e/results/real-03-home-1280.png) · [알아본 결과](e2e/results/real-04-look-1280.png) · [휴대폰 밤 · 참여자 카드](e2e/results/real-05-home-dark-390.png) · [휴대폰 밤 · 패널](e2e/results/real-05-project-dark-390.png) · [완료 1280](e2e/results/real-06-complete-1280.png) · [완료 390](e2e/results/real-06-complete-390.png). 모두 직접 열어 확인했다. 빈 화면 · 넘침 · 가림은 없었다.
+- 실제 화면에서 기능에 접근하는 경로: 프로젝트 화면 산출물 상자의 마일스톤(ArtifactStack · ArtifactList) · 설정 › 계정 › 연결의 약속 알림(SettingsSheet) · Home(HomeDock의 TripCard · 알림 카드)이다. 모두 연결되어 있어 제품 코드는 수정하지 않았다.
+- 삭제한 항목: 분리된 시험 화면(`e2e/fixtures/MilestoneTrip.vue` · `milestone-trip.html` · `milestone-build.mjs` · `milestone.config.js`). 같은 이름의 격리 스펙 MTR-01은 실제 화면 스펙으로 교체했다.
+- 병합 전 확인할 사항: `server/sql/087_milestone_reminders.sql`의 번호 087이 main의 `087_offer_once.sql`과 겹친다. 번호를 바꾸고 deploy.json도 맞춰야 한다.
 
 ## 승인 이후 로컬 재확인
 
@@ -48,3 +63,8 @@
 
 - 2026-12-15T22:06:49+09:00 · spec · 비즈니스 · 검토자
 - 2026-12-15T22:06:49+09:00 · design · 아키텍트 · 검토자
+
+## 영상 요청
+
+- 영상 요청 · 2026-12-16 22:00 · PO · (글 없음)
+- 영상 · 2026-12-17 05:40 · 만드는 중 · 에이전트가 실제 앱 화면으로 녹화(12-17 규칙)
