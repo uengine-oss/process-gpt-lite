@@ -31,7 +31,7 @@ npm run cleanup                     # 중간에 끊긴 실행이 남긴 시험 �
 
 ### 프로젝트 마감과 출장 준비, 개인 숙소 선호
 
-F-MTR-01~06(`tests/feature/milestone-trip-reminders.spec.js`)은 로그인한 실제 Lite 화면 — 프로젝트 패널 · 설정 › 계정 · Home · 휴대폰 — 을 자체 스택(`lib/localStack.js`)에서 시험한다. 모델 · 판정 · 숙소 페이지는 대역이며, 개발 DB에 SQL 089가 있어야 한다. [환경과 실행 순서](../openspec/changes/milestone-trip-reminders/e2e/README.md)
+F-MTR-01~07(`tests/feature/milestone-trip-reminders.spec.js`)은 로그인한 실제 Lite 화면 — 프로젝트 패널 · 설정 › 계정 · Home · 휴대폰 — 을 자체 스택(`lib/localStack.js`)에서 시험한다. 모델 · 판정 · 숙소 페이지는 대역이며, 개발 DB에 SQL 089가 있어야 한다. [환경과 실행 순서](../openspec/changes/milestone-trip-reminders/e2e/README.md)
 
 ### 환경 변수
 

@@ -45,7 +45,9 @@
 - origin/main(`f7978b33`, 100커밋)을 병합했다(rebase · force 없음). 충돌은 없었다. 양쪽에서 수정한 파일은 `CHANGELOG.md` · `e2e/README.md` · `src/i18n/ko-en.json` 세 개이며, 모두 자동으로 병합됐다. JSON이 정상적으로 읽히는 것도 확인했다.
 - 번호: main에는 `087_offer_once.sql`이 있고, 088은 다른 열린 변경(android-context-app-links)에서 사용한다. 따라서 이 변경의 번호는 089다. `git mv`로 `server/sql/089_milestone_reminders.sql` · `server/sql/verify/089_milestone_reminders.sql`로 옮겼다. 확인 질의의 예외 문구, deploy.json, HTTP 시험이 읽는 파일 이름, `projectAccess.js` 주석, 실제 화면 스펙 주석, design.md(뷰 · 배포), CHANGELOG, e2e README 두 곳을 이에 맞췄다. verify.md는 수정하지 않았다.
 - 적용 기록: 설치형(`install/db/migrate.sh`)과 운영 SQL 묶음(`install/db/prod-sql.sh`)은 파일 이름을 기준으로 `lite_migrations`에 적용 기록을 한 번씩 남긴다. `087_milestone_reminders.sql`은 main에 들어간 적이 없어 어느 설치에도 그 이름의 기록이 없다. 로컬 개발 DB의 `lite_migrations`에도 기록 행이 없다. SQL은 멱등이다(`if not exists` · `drop constraint if exists` · `create or replace view`). 로컬 개발 DB에 089를 두 번 다시 적용했고, 읽기 전용 확인 질의가 통과했다. 운영 DB는 건드리지 않았다.
-- 시험(병합 뒤): 단위 · 회귀 [86/86](e2e/results/regression.txt), HTTP [6/6](e2e/results/http.txt)(임시 PostgreSQL 16 클러스터, SQL 089 두 번), 실제 Lite 화면 F-MTR-01~06 [6/6](e2e/results/real-screen.txt). 사진(real-01~06)을 다시 찍어 직접 확인했다. 화면에 변화가 없어 영상은 다시 찍지 않았다.
+- 시험(병합 뒤): 단위 · 회귀 [86/86](e2e/results/regression.txt), HTTP [6/6](e2e/results/http.txt)(임시 PostgreSQL 16 클러스터, SQL 089 두 번), 실제 Lite 화면 F-MTR-01~07 [7/7](e2e/results/real-screen.txt). 사진(real-01~06)을 다시 찍어 직접 확인했다. 화면에 변화가 없어 영상은 다시 찍지 않았다.
+- 독립 검증(spec-check)에서 확인한 수정 사항을 반영했다. (A4-2) `agenda-reminders` 델타의 프로젝트 출장 규칙 단락을 요구 본문으로 옮겼다. (A4-1) 「그때가 되면 그 약속의 사람에게 알린다」를 MODIFIED로 옮겼다. 프로젝트 일정은 8:00가 지난 뒤 처음 반영되더라도 그날 한 번 알리고, 「열기」는 해당 프로젝트를 열며, 출처 줄은 「프로젝트 마일스톤」이다. (B1-2) 뷰가 받는 사람을 다시 정하는 이유와 의도된 차이(팀에서 빠진 주인)를 design 「2-1」에 위임 판단으로 기록했다. 두 규칙의 일치 여부는 F-MTR-07로 확인한다.
+- 시험 정리: 실제 화면 시험이 끝나면 시험 계정의 `users` 행(모든 회사)과 `auth.users` 행까지 삭제한다. 12-17 이전 실행에서 남긴 시험 계정 행은 수동으로 삭제했다.
 
 ## 승인 이후 로컬 재확인
 
@@ -76,3 +78,5 @@
 
 - 영상 요청 · 2026-12-16 22:00 · PO · (글 없음)
 - 영상 · 2026-12-17 05:40 · 만드는 중 · 에이전트가 실제 앱 화면으로 녹화(12-17 규칙)
+- 검증 · 2026-12-17 08:29 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 검증 · 2026-12-17 08:33 · 단계 A+B · 고칠 것 2 · 물을 것 1 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)

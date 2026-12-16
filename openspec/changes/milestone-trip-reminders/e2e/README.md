@@ -15,8 +15,9 @@
 | 「숙소 알아봐 줘」 — 읽기만 수행, 조회 자료에 `lodging_preference` · `end_date` 포함 | F-MTR-04, HTTP | `results/real-04-*.png` |
 | 휴대폰 390(밤) — 참여자 본인의 카드, 참여자가 수정할 수 없는 출장 줄 | F-MTR-05 | `results/real-05-*.png` |
 | 「완료 · 모두의 알림 종료」 — 두 사람의 카드가 사라지고 7일 전에도 알림 0건 | F-MTR-06 | `results/real-06-*.png` |
+| 받는 사람(뷰)은 방을 여는 사람(`projectFor`)과 같다 — 주인 · 수락 · 초대만 · 팀에서 빠진 참여자 | F-MTR-07 | `results/real-screen.txt` |
 
-결과: `results/real-screen.txt`(F-MTR-01~06, 6/6, 2026-12-17).
+결과: `results/real-screen.txt`(F-MTR-01~07, 7/7, 2026-12-17 main 병합 뒤).
 
 ## 실제 화면 시험(F-MTR) 실행
 

@@ -8,6 +8,8 @@
 //   F-MTR-04 PC 1280: 「숙소 알아봐 줘」 → 서버 브라우저가 대역 숙소 페이지를 읽기만 하고, 조회 자료에 내 숙소 선호 · 끝날 → 「알아본 결과 · 열기」
 //   F-MTR-05 휴대폰 390(밤): 윤가람 Home 의 자기 카드 · 프로젝트 패널의 출장 줄(윤가람은 고칠 수 없음), 옆으로 밀리지 않음
 //   F-MTR-06 PC 1280 · 휴대폰 390: 「완료 · 모두의 알림 종료」 → 줄 「완료」, 두 사람의 카드가 사라지고, 7일 전 시각이 와도 알림 0건
+//   F-MTR-07 받는 사람(뷰 pro_current_milestones.people)은 방을 여는 규칙(projectFor)과 같다 — 주인 · 수락 · 초대만 · 팀에서 빠진 참여자
+//           (design 2-1 위임 판단: 팀에서 빠진 주인만 다르다 — 그 프로젝트의 알림이 멈춘다)
 // 자기 스택(lib/localStack.js — 회사 mtr-ui, BFF 8861 · Vite 5261 부터 빈 포트, PRO_BACKGROUND=0). 모델 · 판정 · 숙소 페이지는 이 파일의 대역이다
 // (실제 모델 · 실제 숙소 사이트 · 실제 예약 없음). 시계는 PRO_AGENDA_TEST_CLOCK=1 의 시험 전용 길(POST /api/agenda/test/tick — 운영은 두지 않는다).
 // SQL 089 가 적용된 개발 DB 가 필요하다(server/sql/089_milestone_reminders.sql).
@@ -64,6 +66,15 @@ let servers = []
 const listen = (srv) => new Promise((ok, no) => srv.once('error', no).listen(0, '127.0.0.1', () => { servers.push(srv); ok(srv.address().port) }))
 const bodyOf = (req) => new Promise((ok) => { let raw = ''; req.on('data', (c) => { raw += c }); req.on('end', () => { try { ok(JSON.parse(raw)) } catch { ok({}) } }) })
 let S, HY, GR, PRJ
+const extra = []
+// a person signed in through the demo login code, on the team, Korean, usually in Seoul
+async function person(email, name) {
+  const P = await S.person(email, name)
+  await S.join(P)
+  await S.api(P.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } })
+  await S.q(`insert into pro_profile (user_id, email, place) values ($1,$2,'Seoul, KR') on conflict (user_id) do update set place=excluded.place`, [P.id, email])
+  return P
+}
 
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(420_000)
@@ -91,13 +102,6 @@ test.beforeAll(async ({ browser }) => {
     PRO_JUDGE_URL: `${FAKE}/judge`, PRO_JUDGE_LLM: '0', PRO_EMBED_URL: '', PRO_ONTOLOGY_BOLT_URL: '', PRO_TZ: 'Asia/Seoul',
     PRO_AGENDA_TEST_CLOCK: '1', PRO_BROWSER_PROFILES: fs.mkdtempSync(path.join(os.tmpdir(), 'mtr-profiles-')), PRO_BROWSER_PRIVATE_ALLOW: PAGES,
   } })
-  const person = async (email, name) => {
-    const P = await S.person(email, name)
-    await S.join(P)
-    await S.api(P.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } })
-    await S.q(`insert into pro_profile (user_id, email, place) values ($1,$2,'Seoul, KR') on conflict (user_id) do update set place=excluded.place`, [P.id, email])
-    return P
-  }
   HY = await person(`pro-rt-${TENANT}-a@uengine.org`, '정하윤')
   GR = await person(`pro-rt-${TENANT}-b@uengine.org`, '윤가람')
   // (the test clock is for administrators of the company only)
@@ -121,13 +125,15 @@ test.afterAll(async () => {
   if (!S) return
   fs.mkdirSync(path.join(REPO, 'e2e/reports'), { recursive: true })
   fs.writeFileSync(path.join(REPO, 'e2e/reports', `bff-${TENANT}.log`), S.logs.join(''))
-  for (const t of ['pro_agenda_feedback', 'pro_agenda_reminders', 'pro_agenda_trips', 'pro_agenda_items', 'pro_lodging_preferences', 'notifications', 'pro_project_members', 'pro_team_members']) {
+  for (const t of ['pro_agenda_feedback', 'pro_agenda_reminders', 'pro_agenda_trips', 'pro_agenda_items', 'pro_lodging_preferences', 'notifications', 'pro_project_members', 'pro_team_members', 'pro_team_removed']) {
     await S.q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch(() => {})
   }
-  for (const P of [HY, GR].filter(Boolean)) {
+  for (const P of [HY, GR, ...extra].filter(Boolean)) {
     await S.q('delete from pro_messages where thread_id in (select id from pro_threads where user_id=$1)', [P.id]).catch(() => {})
     for (const t of ['pro_threads', 'pro_browser_tasks', 'pro_actions', 'pro_followups', 'pro_profile']) await S.q(`delete from ${t} where user_id=$1`, [P.id]).catch(() => {})
-    await S.q('delete from users where id=$1 and tenant_id=$2', [P.id, TENANT]).catch(() => {})
+    // (the account itself — its row in every company and its sign-in: the demo login made both)
+    await S.q('delete from users where id=$1', [P.id]).catch(() => {})
+    await S.q('delete from auth.users where id=$1', [P.id]).catch(() => {})
   }
   await S.stop()
 })
@@ -331,4 +337,28 @@ test('F-MTR-06 「완료 · 모두의 알림 종료」 → 줄 「완료」, 두
   await shot(m, 'real-06-complete-390')
   expect(m.errors).toEqual([])
   await m.context().close()
+})
+
+// ---------- F-MTR-07: who is reminded is who may open the room ----------
+test('F-MTR-07 받는 사람은 방을 여는 규칙과 같다 — 주인 · 수락한 팀원 · 초대만 받은 사람 · 팀에서 빠진 참여자', async () => {
+  const HS = await person(`pro-rt-${TENANT}-c@uengine.org`, '한서윤')
+  const MT = await person(`pro-rt-${TENANT}-d@uengine.org`, '문태오')
+  extra.push(HS, MT)
+  await S.api(HY.token, `/threads/${PRJ}/members`, { method: 'POST', body: { userIds: [HS.id, MT.id] } })
+  await S.api(MT.token, `/threads/${PRJ}/members/answer`, { method: 'POST', body: { choice: 'accept' } })
+  // the view's people for this project (any of its open milestones — the deadline is still there after F-MTR-06), and who opens the room
+  const reminded = async () => new Set((await S.q('select people::text[] as p from pro_current_milestones where project_id=$1', [PRJ])).flatMap((r) => r.p))
+  const opens = (who) => S.api(who.token, `/threads/${PRJ}/milestones`).then(() => true, () => false)
+  const compare = async (want) => {
+    const ppl = await reminded()
+    for (const [who, yes] of want) {
+      expect(ppl.has(who.id), `${who.name} reminded`).toBe(yes)
+      expect(await opens(who), `${who.name} opens the room`).toBe(yes)
+    }
+  }
+  await compare([[HY, true], [GR, true], [HS, false], [MT, true]])
+  // an administrator takes 문태오 off the team: off the room and off the reminders alike
+  await S.q(`insert into pro_team_removed(tenant_id,user_id,removed_by) values ($1,$2,$3) on conflict (tenant_id,user_id) do update set removed_at=now()`, [TENANT, MT.id, HY.id])
+  await S.q('delete from pro_team_members where tenant_id=$1 and user_id=$2', [TENANT, MT.id])
+  await compare([[HY, true], [GR, true], [HS, false], [MT, false]])
 })
