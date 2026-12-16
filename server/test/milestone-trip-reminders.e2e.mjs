@@ -29,7 +29,7 @@ await q(`create table users(id uuid,tenant_id text);
   create table pro_mail_accounts(user_id uuid,provider text);
   alter table pro_profile add column lang text;`)
 await q(sql('067_agenda'))
-for (let n=0;n<2;n++) await q(sql('087_milestone_reminders'))
+for (let n=0;n<2;n++) await q(sql('089_milestone_reminders'))
 const [a,b,c,project] = Array.from({length:4},()=>randomUUID())
 for (const uid of [a,b,c]) {
   await q("insert into users values ($1,'fixture')",[uid])

@@ -10,7 +10,7 @@
 //   F-MTR-06 PC 1280 · 휴대폰 390: 「완료 · 모두의 알림 종료」 → 줄 「완료」, 두 사람의 카드가 사라지고, 7일 전 시각이 와도 알림 0건
 // 자기 스택(lib/localStack.js — 회사 mtr-ui, BFF 8861 · Vite 5261 부터 빈 포트, PRO_BACKGROUND=0). 모델 · 판정 · 숙소 페이지는 이 파일의 대역이다
 // (실제 모델 · 실제 숙소 사이트 · 실제 예약 없음). 시계는 PRO_AGENDA_TEST_CLOCK=1 의 시험 전용 길(POST /api/agenda/test/tick — 운영은 두지 않는다).
-// SQL 087 이 적용된 개발 DB 가 필요하다(server/sql/087_milestone_reminders.sql).
+// SQL 089 가 적용된 개발 DB 가 필요하다(server/sql/089_milestone_reminders.sql).
 //   cd e2e && ~/.claude/tools/lite/reclock.sh run milestone-trip -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/milestone-trip-reminders.spec.js
 import { test, expect } from '@playwright/test'
 import http from 'node:http'

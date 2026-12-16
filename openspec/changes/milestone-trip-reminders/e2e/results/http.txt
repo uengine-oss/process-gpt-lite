@@ -1,3 +1,5 @@
+# 2026-12-17 main 병합 뒤 다시 실행 — SQL 089(번호 변경). 임시 클러스터 http_test, SQL 089 두 번 적용
+[people] auth schema not readable, names and pictures without it: relation "auth.users" does not exist
 PASS HTTP project writes, owner + accepted only, parallel tick, source links
 PASS preference isolation, edit/delete, read-only browser double
 PASS local D-7, answered D-3, reschedule, end-date deadline, mute

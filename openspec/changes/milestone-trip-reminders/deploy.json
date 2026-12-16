@@ -1,8 +1,8 @@
 {
   "prod_sql": [
     {
-      "file": "server/sql/087_milestone_reminders.sql",
-      "verify": "server/sql/verify/087_milestone_reminders.sql"
+      "file": "server/sql/089_milestone_reminders.sql",
+      "verify": "server/sql/verify/089_milestone_reminders.sql"
     }
   ],
   "deploy_check": {

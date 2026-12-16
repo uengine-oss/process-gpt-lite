@@ -2,7 +2,7 @@ import { config } from '../../config.js'
 import { q } from '../supa.js'
 import { validTz } from '../calendarEvent.js'
 
-// A queue row is a snapshot, never an access grant. Keep old agenda installations working before 087.
+// A queue row is a snapshot, never an access grant. Keep old agenda installations working before 089.
 export async function currentRows(rows, userId) {
   const ids = rows.filter(r => r.source_kind === 'project').map(r => r.id)
   if (!ids.length) return rows

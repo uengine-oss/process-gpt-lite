@@ -20,7 +20,7 @@
 
 ## 실제 화면 시험(F-MTR) 실행
 
-자체 스택(`e2e/lib/localStack.js`)을 사용한다. 작업 트리의 BFF와 Vite를 사용하지 않는 포트에서 구동한다(BFF 8861 · Vite 5261부터). 개발 DB(:54322)에는 SQL 087이 적용돼 있어야 한다. 회사 `mtr-ui`와 계정 `pro-rt-mtr-ui-a/b@uengine.org`(정하윤 · 윤가람)는 시험 중 생성하고 시험이 끝나면 삭제한다.
+자체 스택(`e2e/lib/localStack.js`)을 사용한다. 작업 트리의 BFF와 Vite를 사용하지 않는 포트에서 구동한다(BFF 8861 · Vite 5261부터). 개발 DB(:54322)에는 SQL 089가 적용돼 있어야 한다. 회사 `mtr-ui`와 계정 `pro-rt-mtr-ui-a/b@uengine.org`(정하윤 · 윤가람)는 시험 중 생성하고 시험이 끝나면 삭제한다.
 
 ```bash
 cd e2e && ~/.claude/tools/lite/reclock.sh run milestone-trip-reminders -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/milestone-trip-reminders.spec.js

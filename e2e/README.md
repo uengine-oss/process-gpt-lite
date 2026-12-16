@@ -31,7 +31,7 @@ npm run cleanup                     # 중간에 끊긴 실행이 남긴 시험 �
 
 ### 프로젝트 마감과 출장 준비, 개인 숙소 선호
 
-MTR-01은 실제 패널·설정·홈 카드를 격리된 로컬 API에 연결한다. [환경과 실행 순서](../openspec/changes/milestone-trip-reminders/e2e/README.md)에 따라 전용 설정으로 돌린다. 일반 회귀 실행에서는 가상 DB와 화면 서버가 없으므로 건너뛴다.
+F-MTR-01~06(`tests/feature/milestone-trip-reminders.spec.js`)은 로그인한 실제 Lite 화면 — 프로젝트 패널 · 설정 › 계정 · Home · 휴대폰 — 을 자체 스택(`lib/localStack.js`)에서 시험한다. 모델 · 판정 · 숙소 페이지는 대역이며, 개발 DB에 SQL 089가 있어야 한다. [환경과 실행 순서](../openspec/changes/milestone-trip-reminders/e2e/README.md)
 
 ### 환경 변수
 

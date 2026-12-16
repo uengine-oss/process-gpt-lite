@@ -25,7 +25,7 @@
 - 원본 폴더(업로드 후 삭제): `pgpt-pro/demo/product/milestone-trip-reminders-demo-ko/` · `pgpt-pro/demo/explain/`(slug `milestone-trip-reminders-ko`) · `pgpt-pro/demo/product/milestone-trip-reminders-explain-ko/`
 - 장면 사진: `e2e/results/milestone-trip-reminders-demo-ko-frame-01~05.webp`
 - 녹화에서 확인한 사항(수정하지 않음): 완료한 사람의 화면은 바로 바뀐다. 이미 열려 있는 다른 사람의 Home 카드는 다음 1분 알림 작업 때 사라진다(설계 1의 주기대로). 데모 2판에서 이 점을 확인했고, 그 뒤 판은 시험 시계로 작업을 한 번 더 실행해 촬영했다. 올린 것은 4판이다.
-- 녹화 중 본 다른 일(이 변경과 무관, 수정하지 않음): 3판 도중 공용 개발 DB가 연결을 한꺼번에 끊자 BFF가 `Connection terminated unexpectedly`의 처리되지 않은 `error` 이벤트로 종료됐다. 빌려 쓰는 pg 클라이언트(`pool.connect()`)에 오류 처리기가 없는 곳에서 생긴다. `lib/agenda/milestones.js`를 포함해 서버 여러 곳이 같은 모양이다.
+- 따로 볼 결함(이 변경 밖, 고치지 않음): 3판 도중 공용 개발 DB가 연결을 한꺼번에 끊자 BFF가 `Connection terminated unexpectedly`의 처리되지 않은 `error` 이벤트로 종료됐다. 빌려 쓰는 pg 클라이언트(`pool.connect()`)에 오류 처리기가 없는 곳에서 생긴다. `lib/agenda/milestones.js`를 포함해 서버 여러 곳이 같은 모양이다.
 - 제작 파일 삭제 · 2026-12-17 08:15 · 25곳 · 208.4MB (데모 · 설명 제작 폴더, explain 의 그림 · 나레이션 · 미리 보기 · 출력 · 대본, factory-1215 옛 영상 2개, docs 옛 로컬 영상 2개, 녹화용 빌드 · 의존성 사본)
 
 ### 이전 버전
@@ -38,7 +38,14 @@
 - 사진: [패널에서 출장 넣기](e2e/results/real-01-added-1280.png) · [내 숙소 선호](e2e/results/real-02-lodging-1280.png) · [Home 카드](e2e/results/real-03-home-1280.png) · [알아본 결과](e2e/results/real-04-look-1280.png) · [휴대폰 밤 · 참여자 카드](e2e/results/real-05-home-dark-390.png) · [휴대폰 밤 · 패널](e2e/results/real-05-project-dark-390.png) · [완료 1280](e2e/results/real-06-complete-1280.png) · [완료 390](e2e/results/real-06-complete-390.png). 모두 직접 열어 확인했다. 빈 화면 · 넘침 · 가림은 없었다.
 - 실제 화면에서 기능에 접근하는 경로: 프로젝트 화면 산출물 상자의 마일스톤(ArtifactStack · ArtifactList) · 설정 › 계정 › 연결의 약속 알림(SettingsSheet) · Home(HomeDock의 TripCard · 알림 카드)이다. 모두 연결되어 있어 제품 코드는 수정하지 않았다.
 - 삭제한 항목: 분리된 시험 화면(`e2e/fixtures/MilestoneTrip.vue` · `milestone-trip.html` · `milestone-build.mjs` · `milestone.config.js`). 같은 이름의 격리 스펙 MTR-01은 실제 화면 스펙으로 교체했다.
-- 병합 전 확인할 사항: `server/sql/087_milestone_reminders.sql`의 번호 087이 main의 `087_offer_once.sql`과 겹친다. 번호를 바꾸고 deploy.json도 맞춰야 한다.
+- SQL 번호: 처음 만든 `087_milestone_reminders.sql`이 main의 `087_offer_once.sql`과 겹쳤다. 12-17에 `089_milestone_reminders.sql`(확인 질의도 089)로 바꾸고 deploy.json도 맞췄다(아래 「main 병합 · SQL 089」).
+
+## main 병합 · SQL 089 (2026-12-17)
+
+- origin/main(`f7978b33`, 100커밋)을 병합했다(rebase · force 없음). 충돌은 없었다. 양쪽에서 수정한 파일은 `CHANGELOG.md` · `e2e/README.md` · `src/i18n/ko-en.json` 세 개이며, 모두 자동으로 병합됐다. JSON이 정상적으로 읽히는 것도 확인했다.
+- 번호: main에는 `087_offer_once.sql`이 있고, 088은 다른 열린 변경(android-context-app-links)에서 사용한다. 따라서 이 변경의 번호는 089다. `git mv`로 `server/sql/089_milestone_reminders.sql` · `server/sql/verify/089_milestone_reminders.sql`로 옮겼다. 확인 질의의 예외 문구, deploy.json, HTTP 시험이 읽는 파일 이름, `projectAccess.js` 주석, 실제 화면 스펙 주석, design.md(뷰 · 배포), CHANGELOG, e2e README 두 곳을 이에 맞췄다. verify.md는 수정하지 않았다.
+- 적용 기록: 설치형(`install/db/migrate.sh`)과 운영 SQL 묶음(`install/db/prod-sql.sh`)은 파일 이름을 기준으로 `lite_migrations`에 적용 기록을 한 번씩 남긴다. `087_milestone_reminders.sql`은 main에 들어간 적이 없어 어느 설치에도 그 이름의 기록이 없다. 로컬 개발 DB의 `lite_migrations`에도 기록 행이 없다. SQL은 멱등이다(`if not exists` · `drop constraint if exists` · `create or replace view`). 로컬 개발 DB에 089를 두 번 다시 적용했고, 읽기 전용 확인 질의가 통과했다. 운영 DB는 건드리지 않았다.
+- 시험(병합 뒤): 단위 · 회귀 [86/86](e2e/results/regression.txt), HTTP [6/6](e2e/results/http.txt)(임시 PostgreSQL 16 클러스터, SQL 089 두 번), 실제 Lite 화면 F-MTR-01~06 [6/6](e2e/results/real-screen.txt). 사진(real-01~06)을 다시 찍어 직접 확인했다. 화면에 변화가 없어 영상은 다시 찍지 않았다.
 
 ## 승인 이후 로컬 재확인
 
@@ -48,7 +55,7 @@
 
 ## 배포 전 확인
 
-- SQL 087과 읽기 전용 확인 쿼리를 deploy.json에 등록했다. 운영 DB에는 적용하지 않았다.
+- SQL 087과 읽기 전용 확인 쿼리를 deploy.json에 등록했다(12-17에 번호를 089로 바꿈). 운영 DB에는 적용하지 않았다.
 - 2026-12-15 09:59 전용 로컬 PostgreSQL에서 SQL 087을 두 번 적용하고 HTTP 5개 흐름을 다시 확인했다. 확인 쿼리는 읽기 전용 트랜잭션에서 통과했다. 익명 역할에 뷰 읽기 권한을 주거나 중복 방지 인덱스를 뺀 두 경우 모두 예외로 감지했다. 각각 롤백한 뒤 재검증을 통과했다.
 - 검증 · 2026-12-15 10:00 · 단계 A+B · 고칠 것 2 · 물을 것 1 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
 - 검증 · 2026-12-15 10:03 · 단계 A+B · 고칠 것 1 · 물을 것 1 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)

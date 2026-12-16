@@ -11,10 +11,10 @@ begin
     or 2 <> (select count(*) from pg_constraint where conrelid=to_regclass('public.pro_agenda_items')
               and conname in ('pro_agenda_items_kind','pro_agenda_items_source')
               and convalidated and pg_get_constraintdef(oid) like '%project%')
-  then raise exception '087_milestone_reminders incomplete'; end if;
+  then raise exception '089_milestone_reminders incomplete'; end if;
   foreach r in array array['anon','authenticated'] loop
     if has_table_privilege(r,'public.pro_current_milestones','SELECT')
       or has_table_privilege(r,'public.pro_lodging_preferences','SELECT,INSERT,UPDATE,DELETE')
-    then raise exception '087_milestone_reminders unexpected access for %', r; end if;
+    then raise exception '089_milestone_reminders unexpected access for %', r; end if;
   end loop;
 end $$;
