@@ -18,17 +18,32 @@
 
 15시 15분 판정의 필수 수정 한 건을 반영했다. 설계 문서에 상태, 결정 근거와 대안을 기록했다. 추가 요청의 전달 단계, 일부 메시지만 불러온 경우와 정상 종료·취소의 차이를 명세에 보완했다. 변경 후 OpenSpec 엄격 검사와 임시 아카이브, 반영 뒤 규격 검증 및 독립 검증을 통과했다. 제품 코드와 영상은 변경하지 않았다. 상태 문구는 한국어로 제공하며 실제 PC 연결이 끊긴 뒤의 재접속은 확인하지 않았다. 외부 게시와 검수 요청은 진행하지 않았다.
 
+## 브라우저 작업으로 넓힘 (12-17 피드백 「이 방식을 브라우저 유즈 창을 재사용하는 경우에도 적용하면 좋겠다」)
+
+- main 합치기(97커밋): `sendRun` 충돌은 앞선 미리 보기처럼 `filler`와 `retries`를 함께 받고, 다시 시도할 때도 `filler`를 넘기도록 해결했다(6f32132f).
+- 바꾸기 전 코드로 실제 화면에서 먼저 재현했다. 프로젝트 방의 브라우저 작업에 지시를 보내자 작업 카드는 지시 위쪽에 남았고, 지시 직후 · 끝난 뒤 · 새로 고침 뒤 모두 해당 말 아래로 이동하지 않았다(F-BFP-01, `BFP_BEFORE=1`).
+- 바꾼 것: 화면은 내 PC 카드와 같은 규칙(`placeFollowups`)을 적용해 브라우저 작업 카드도 해당 작업에 보낸 가장 최근 말 바로 아래에 놓는다. 서버는 지시 · 답의 표시(`toTask`)를 `updateMessage`로 기록해 열린 화면에 바로 보내고, 멈춘 작업을 이어 가도록 보낸 말에는 카드 위치에만 쓰는 표시(`toCard`)를 남긴다. 끝난 작업을 이어서 하면 새 카드가 생기므로 옮기지 않는다.
+- spec-check 1회차에서는 수정 사항이 1건 나왔다. 이어서 보낸 말까지 `toTask`로 표시하면 결과를 에이전트에게 되돌리는 판단(스펙 `agent-browser`)도 바뀐다는 지적이었고, `toCard`로 구분해 2회차에 통과했다.
+- 시험: 실제 화면 F-BFP-01~04 4건 통과(지시 · 입력창 답 · 멈춘 작업 이어서 · 휴대폰 밝게/밤), 단위 7건과 이어 하기 · 규칙 28건 통과, 서버 시험 63건 통과(1건은 옛 DB에 해당해 건너뜀), F-CA 01~05와 F-BQ-01 통과.
+- 기존 문제: F-CA-06(PC가 꺼진 뒤 에이전트 목록이 열리지 않음)과 F-BQ-02(대기 중인 작업 카드가 보이지 않음)는 바꾸기 전 코드(main 합친 뒤)에서도 똑같이 실패했다. 이 변경과 무관하며, 둘 다 같은 파일의 다음 시험이 해당 상태에 의존하고 있어 F-CA-07~15와 F-BQ-03~08은 실행하지 못했다.
+- 시험 환경: 공용 `server/node_modules`에 `word-extractor` · `@xterm/headless`가 없고 데스크톱 러너의 `js-yaml`도 없어, 다른 작업 트리에 설치된 것을 `NODE_PATH`로 지정해 실행했다. 변경 전 비교용 작업 트리는 시험이 끝난 뒤 지웠다.
+
 ## 영상
 
-- 데모(1:41 · 일부 공개 · uEngine): https://youtu.be/aQMwM39j5I4 — 로그인한 실제 Lite 채팅 화면(이 작업 트리 b8e0ac60의 서버와 vite build로 고정한 화면)을 녹화했다. 윤가람(가상)이 「+」 › 에이전트 변경에서 「Codex · 내 PC」를 고르고 출장비 정리를 맡긴다. Codex가 일하는 동안 「교통비와 숙박비 합계도 맨 아래에 넣어 줘」를 보내면 같은 실행 카드가 해당 말풍선 바로 아래로 내려온다. 상태는 「PC에서 추가 요청을 받았어요」(약 10초) → 「세션에 추가 요청을 전달했어요」 순서로 바뀌고, 답은 카드 아래에 붙는다. 다음 요청에서도 카드가 다시 내려오며, 새로 고침 뒤에도 휴대폰 390px에서도 같은 위치를 유지한다. 영상은 가로 16:9이며 휴대폰 화면은 가로 틀 안에 넣었다. 나레이션은 로컬 Qwen3-TTS(안치윤 복제)로 만들었다. 이전 버전: https://youtu.be/ghAnOuPNuv4
-  - 대역: 「내 PC」는 데스크톱 앱의 실행기 코드(`desktop/src/runner`)를 이 맥에서 시험용으로 실행한 것이고, Codex는 시험 대역(`fake-tui.js`를 감싼 `standin-tui.cjs` — 입력한 말에 할 일을 붙이고 기록에서는 제외)이다. 실제 Codex를 실행하거나 외부 저장소로 작업을 보내지는 않았다. 이 사실은 나레이션 첫 부분과 설명란에 밝혔다.
-- 구현 설명(2:47 · 일부 공개 · uEngine): https://youtu.be/CFkbTzixdxw — 문제(녹화 상황을 슬라이드로 설명) · 원인 · 변경된 파일 구성도 · 추가 요청 한 건의 처리 흐름과 다섯 문구 · 결정한 사항과 검토에서 보완한 사항 · 실제 화면(이 데모 녹화에서 캡처한 사진) · 시험한 내용과 하지 않은 내용. 이전 버전: https://youtu.be/DPQGo-f1bsA
-- 시험: 로그인한 화면에서 채팅 에이전트 시험 F-CA 11건 통과(카드 위치를 확인하는 F-CA-03 포함 — 12-15에는 실행하지 않았던 시험), 단위 시험 4건 통과. 녹화에서는 받음 → 반영 상태 전환, 카드 아래의 답, 카드 한 장 유지, 새로 고침 뒤 같은 위치 유지, 화면 오류 0을 확인했다. 사진: `openspec/specs/local-agents/e2e/results/local-agent-followup-progress-demo-ko-frame-01~07.webp`(PC 1280 · 휴대폰 390 · 밤), F-CA 사진은 `…/results/chat-agent/`. 실제 화면에서 해당 기능을 직접 사용할 수 있어 제품 코드는 고치지 않았다.
-- 시험 환경: 이 맥의 공용 `server/node_modules`에 `word-extractor` · `@xterm/headless`가 없고 러너에 `js-yaml`이 없어 서버가 시작되지 않았다. 다른 작업 트리에 설치된 패키지를 `NODE_PATH`로 지정해 실행했으며, 공용 폴더에는 설치하지 않았다.
-- 제작 파일 삭제 · 2026-12-17 06:31 · 22곳 · 140.4MB (`pgpt-pro/demo/product/local-agent-followup-progress-demo-ko` 폴더 전체 — 녹화 · 편집 · 나레이션 · 장면 · 최종본 · record.mjs · 대역 스크립트, `pgpt-pro/demo/explain/`의 `local-agent-followup-progress-ko` 도해 3 · 그림 9 · 나레이션 · 미리 보기 · 최종본 4 · 대본, /tmp 녹화 빌드 · 시험 로그 2곳. 데모 계정의 행(auth.users 포함)도 지웠다. 작업 트리의 git 무시 폴더 `e2e/reports/followup-videos`(6.4MB, 12-15 제작본 조각)는 남겼다)
+- 데모(2:02 · 일부 공개 · uEngine): https://youtu.be/ngJiAdpUJLc — 로그인한 실제 Lite에서 두 경우를 녹화했다. ① 「Codex · 내 PC」에 출장비 정리를 맡긴 뒤 작업 도중 합계를 추가로 요청하면, 같은 실행 카드가 그 말풍선 아래로 이동해 「PC에서 추가 요청을 받았어요」(약 10초) → 「세션에 추가 요청을 전달했어요」로 바뀌고 답이 카드 아래에 붙는다. ② 프로젝트 방 「출장 자료 정리」의 브라우저 작업에 「이 사이트는 로그인이 필요하니, 글을 PDF로 저장해서 노트북에 파일로 올려 줘.」라고 지시하면, 같은 작업 카드가 그 지시 바로 아래로 이동해 「받은 지시」를 보여 주고, 끝난 뒤 · 새로 고침 뒤 · 휴대폰에서도 그 자리를 유지한다. 날씨 칸의 위치는 가상의 「가나시」로 설정했다. 이전 버전: https://youtu.be/aQMwM39j5I4 · https://youtu.be/ghAnOuPNuv4
+  - 대역: 「내 PC」는 데스크톱 앱의 실행기 코드를 이 맥에서 시험용으로 실행한 것이고, Codex는 시험 대역(`fake-tui.js`를 감싼 `standin-tui.cjs`)이다. 브라우저 작업은 서버의 실제 Chromium으로 가상의 노트 사이트(`server/test/fixtures/notebooks.mjs`)에서 수행했고, 무엇을 할지 정하는 모델과 판정에는 시험 대역을 썼다. 이 내용은 나레이션 첫 절과 설명란에 밝혔다.
+- 구현 설명(2:59 · 일부 공개 · uEngine): https://youtu.be/NnJ-1dc6Edc — 문제(녹화 상황을 슬라이드로 설명) · 변경 전 실제 화면 재현 · 원인 · 구성도 · 내 PC와 브라우저의 흐름 · 결정 사항과 독립 검토에서 수정한 사항 · 실제 화면(이 데모 녹화와 F-BFP 사진) · 시험과 수행하지 않은 항목. 이전 버전: https://youtu.be/CFkbTzixdxw · https://youtu.be/DPQGo-f1bsA
+- 사진: 내 PC `openspec/specs/local-agents/e2e/results/local-agent-followup-progress-demo-ko-frame-01~06.webp`, 브라우저 `openspec/specs/browser-handoff/shots/local-agent-followup-progress-demo-ko-br-01~06.webp`, 시험 `openspec/specs/browser-handoff/shots/bfp*.png`.
 
 ### 이전 버전
 
+- 12-17 아침 판(내 PC 경우만 — 브라우저 피드백 전):
+  - 데모(1:41 · 일부 공개 · uEngine): https://youtu.be/aQMwM39j5I4 — 로그인한 실제 Lite 채팅 화면(이 작업 트리 b8e0ac60의 서버와 vite build로 고정한 화면)을 녹화했다. 윤가람(가상)이 「+」 › 에이전트 변경에서 「Codex · 내 PC」를 고르고 출장비 정리를 맡긴다. Codex가 일하는 동안 「교통비와 숙박비 합계도 맨 아래에 넣어 줘」를 보내면 같은 실행 카드가 해당 말풍선 바로 아래로 내려온다. 상태는 「PC에서 추가 요청을 받았어요」(약 10초) → 「세션에 추가 요청을 전달했어요」 순서로 바뀌고, 답은 카드 아래에 붙는다. 다음 요청에서도 카드가 다시 내려오며, 새로 고침 뒤에도 휴대폰 390px에서도 같은 위치를 유지한다. 영상은 가로 16:9이며 휴대폰 화면은 가로 틀 안에 넣었다. 나레이션은 로컬 Qwen3-TTS(안치윤 복제)로 만들었다. 이전 버전: https://youtu.be/ghAnOuPNuv4
+  - 대역: 「내 PC」는 데스크톱 앱의 실행기 코드(`desktop/src/runner`)를 이 맥에서 시험용으로 실행한 것이고, Codex는 시험 대역(`fake-tui.js`를 감싼 `standin-tui.cjs` — 입력한 말에 할 일을 붙이고 기록에서는 제외)이다. 실제 Codex를 실행하거나 외부 저장소로 작업을 보내지는 않았다. 이 사실은 나레이션 첫 부분과 설명란에 밝혔다.
+  - 구현 설명(2:47 · 일부 공개 · uEngine): https://youtu.be/CFkbTzixdxw — 문제(녹화 상황을 슬라이드로 설명) · 원인 · 변경된 파일 구성도 · 추가 요청 한 건의 처리 흐름과 다섯 문구 · 결정한 사항과 검토에서 보완한 사항 · 실제 화면(이 데모 녹화에서 캡처한 사진) · 시험한 내용과 하지 않은 내용. 이전 버전: https://youtu.be/DPQGo-f1bsA
+  - 시험: 로그인한 화면에서 채팅 에이전트 시험 F-CA 11건 통과(카드 위치를 확인하는 F-CA-03 포함 — 12-15에는 실행하지 않았던 시험), 단위 시험 4건 통과. 녹화에서는 받음 → 반영 상태 전환, 카드 아래의 답, 카드 한 장 유지, 새로 고침 뒤 같은 위치 유지, 화면 오류 0을 확인했다. 사진: `openspec/specs/local-agents/e2e/results/local-agent-followup-progress-demo-ko-frame-01~07.webp`(PC 1280 · 휴대폰 390 · 밤), F-CA 사진은 `…/results/chat-agent/`. 실제 화면에서 해당 기능을 직접 사용할 수 있어 제품 코드는 고치지 않았다.
+  - 시험 환경: 이 맥의 공용 `server/node_modules`에 `word-extractor` · `@xterm/headless`가 없고 러너에 `js-yaml`이 없어 서버가 시작되지 않았다. 다른 작업 트리에 설치된 패키지를 `NODE_PATH`로 지정해 실행했으며, 공용 폴더에는 설치하지 않았다.
+  - 제작 파일 삭제 · 2026-12-17 06:31 · 22곳 · 140.4MB (`pgpt-pro/demo/product/local-agent-followup-progress-demo-ko` 폴더 전체 — 녹화 · 편집 · 나레이션 · 장면 · 최종본 · record.mjs · 대역 스크립트, `pgpt-pro/demo/explain/`의 `local-agent-followup-progress-ko` 도해 3 · 그림 9 · 나레이션 · 미리 보기 · 최종본 4 · 대본, /tmp 녹화 빌드 · 시험 로그 2곳. 데모 계정의 행(auth.users 포함)도 지웠다. 작업 트리의 git 무시 폴더 `e2e/reports/followup-videos`(6.4MB, 12-15 제작본 조각)는 남겼다)
 - 12-15 공장 제작본 두 편(데모 0:23 · 구현 설명 0:57)은 격리 시험 화면(`e2e/isolated`) 사진에 macOS 음성을 얹은 것이라 사용자가 「엉뚱한 곳에 구현」으로 봤다. 12-17 실제 Lite 화면으로 다시 찍었다. 옛 영상은 비공개로 돌리거나 지우지 않았고, 링크는 위 두 줄 끝의 「이전 버전:」에 있다.
 - 원본: 12-15 재점검 때 `factory-1215/media/local-agent-followup-progress/`에 복사해 둔 제작본(`demo.mp4` 23.44초 · `explain.mp4` 57.34초, H.264 · 한국어 AAC)을 다시 만들지 않고 올렸다. 업로드 전 끝까지 디코딩하고 음량(평균 -18.6 · -17.3dB)과 장면을 확인했다. 데모 첫 업로드는 Shorts 화면에서 도구가 링크를 읽지 못해 초안으로 남았으며, 해당 초안을 이어서 일부 공개로 저장했다(중복 영상 없음).
 - 제작 파일 삭제 · 2026-12-16 22:13 · 7곳 · 7.2MB (`factory-1215/media/local-agent-followup-progress/`의 `demo.mp4` · `explain.mp4`, 업로드용으로 만든 `pgpt-pro/demo/product/local-agent-followup-progress-demo-ko` · `-explain-ko`, /tmp 작업 사본 3곳. 같은 폴더의 `preview-vs-8a666cfc.patch`는 코드 비교 파일이라 남겼고, 작업 트리의 git 무시 폴더 `e2e/reports/followup-videos`(6.4MB, 처음 만든 조각)는 이번 범위 밖이라 남겼다)
@@ -60,3 +75,5 @@
 
 - 2026-12-17T07:29:45+09:00 — 이 방식을 브라우저 유즈  창을 재사용하는  경우에도 적용하면 좋겠다.
 - 검증 · 2026-12-17 08:14 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 검증 · 2026-12-17 08:32 · 단계 A+B · 통과 (verify.md)
+- 검증 · 2026-12-17 08:32 · 단계 A+B · 통과 (verify.md)

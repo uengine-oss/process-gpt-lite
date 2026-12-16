@@ -7,13 +7,16 @@
 - 채팅 에이전트 시험 F-CA(`e2e/tests/feature/chat-agent-picker.spec.js`) 11건 통과(1.4분). F-CA-03은 추가 요청 바로 다음 행이 실행 카드인지 확인한다. 화면 사진은 `openspec/specs/local-agents/e2e/results/chat-agent/`에 있다.
 - 데모 영상 녹화 중 확인한 것: 첫 요청 아래에 카드가 생긴다. Codex가 일하는 동안 보낸 추가 요청 아래로 같은 카드가 옮겨 간다. 상태는 「받음」(약 10초) → 「반영」 순서이고, 답은 카드 아래에 붙는다. 다음 요청에서도 카드가 다시 옮겨 간다. 새로 고침 뒤에도 같은 자리이고, 휴대폰 390px에서도 옆으로 넘치지 않는다. 실행 카드는 한 장뿐이고 화면 오류는 0건이다.
 
-| 장면 | PC 1280 | 휴대폰 390 |
+| 장면 (데모 영상 녹화, 2026-12-17 브라우저 경우를 더해 다시 찍음) | PC 1280 | 휴대폰 390 |
 |---|---|---|
-| 첫 요청 아래 카드 | [01](../../../specs/local-agents/e2e/results/local-agent-followup-progress-demo-ko-frame-01.webp) | |
-| 추가 요청 아래로 · PC에서 받음 | [02](../../../specs/local-agents/e2e/results/local-agent-followup-progress-demo-ko-frame-02.webp) | |
-| 세션에 전달 | [03](../../../specs/local-agents/e2e/results/local-agent-followup-progress-demo-ko-frame-03.webp) | |
-| 답은 카드 아래 | [04](../../../specs/local-agents/e2e/results/local-agent-followup-progress-demo-ko-frame-04.webp) | |
-| 새로 고침 뒤 같은 자리 | [05](../../../specs/local-agents/e2e/results/local-agent-followup-progress-demo-ko-frame-05.webp) | [06 밝게](../../../specs/local-agents/e2e/results/local-agent-followup-progress-demo-ko-frame-06.webp) · [07 밤](../../../specs/local-agents/e2e/results/local-agent-followup-progress-demo-ko-frame-07.webp) |
+| 내 PC · 첫 요청 아래 카드 | [01](../../../specs/local-agents/e2e/results/local-agent-followup-progress-demo-ko-frame-01.webp) | |
+| 내 PC · 추가 요청 아래로 · PC에서 받음 | [02](../../../specs/local-agents/e2e/results/local-agent-followup-progress-demo-ko-frame-02.webp) | |
+| 내 PC · 세션에 전달 | [03](../../../specs/local-agents/e2e/results/local-agent-followup-progress-demo-ko-frame-03.webp) | |
+| 내 PC · 답은 카드 아래 | [04](../../../specs/local-agents/e2e/results/local-agent-followup-progress-demo-ko-frame-04.webp) | [05 밝게](../../../specs/local-agents/e2e/results/local-agent-followup-progress-demo-ko-frame-05.webp) · [06 밤](../../../specs/local-agents/e2e/results/local-agent-followup-progress-demo-ko-frame-06.webp) |
+| 브라우저 · 페이지를 기다리는 작업 | [01](../../../specs/browser-handoff/shots/local-agent-followup-progress-demo-ko-br-01.webp) | |
+| 브라우저 · 지시 아래로 같은 카드 · 받은 지시 | [02](../../../specs/browser-handoff/shots/local-agent-followup-progress-demo-ko-br-02.webp) | |
+| 브라우저 · 끝난 뒤에도 지시 아래 | [03](../../../specs/browser-handoff/shots/local-agent-followup-progress-demo-ko-br-03.webp) | |
+| 브라우저 · 새로 고침 뒤 같은 자리 | [04](../../../specs/browser-handoff/shots/local-agent-followup-progress-demo-ko-br-04.webp) | [05 밝게](../../../specs/browser-handoff/shots/local-agent-followup-progress-demo-ko-br-05.webp) · [06 밤](../../../specs/browser-handoff/shots/local-agent-followup-progress-demo-ko-br-06.webp) |
 
 이 맥의 공용 `server/node_modules`에는 `word-extractor`, `@xterm/headless`가 없다. 데스크톱 러너의 `js-yaml`도 없다. 그래서 다른 작업 트리에 설치된 것을 `NODE_PATH`로 가리켜 돌렸다. 공용 폴더에는 설치하지 않았다.
 
