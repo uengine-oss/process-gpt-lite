@@ -554,3 +554,9 @@ Robo-DLC(`origin/feat/mcp-apps` 의 `server/lib/aidlc/*` — 서버 tmux 의 대
 | F2 | 시스템 폴더 안에 홈을 둔 경우 그 이웃 폴더까지 열리던 것: 홈 안만 열림 | `runner/tools.js systemFolderOf` |
 | F3 | `/var` 는 목록 대신 통째로 시스템의 것, 사람의 자리(`home` · `www` · `srv`)와 그 아래 홈만 예외 | `runner/tools.js VAR_OWN` |
 | F4 | 클라우드 드라이브: iCloud 는 iCloud Drive 와 앱의 `Documents` 안만, 드라이브 안의 숨은 폴더(캐시 · 휴지통)는 거절 | `runner/tools.js inCloudDrive` |
+
+### 13.7 같은 MCP 서버의 브라우저 도구 (2026-12-14, 가지 `feat/local-agent-browser-mcp`)
+채팅 실행의 CLI 가 `process_gpt_lite` 의 `browser_*` 열한 도구로 그 사람의 브라우저 작업을 한 동작씩 몬다. CLI 는 서버 브라우저 작업(`server/lib/browser.js`)의 「모델 자리」에 앉는다(조종사 — `server/lib/localAgents/pcBrowser.js`). 그래서 사이트 규칙 · 동작 판정 · 승인 카드 · 보관함 · 실시간 화면 · 「직접 제어」 · PC/서버 선택은 에이전트가 시작한 작업과 같다.
+- 앱이 `caps.liteBrowser` 를 알리면, 서버가 실행의 도구 정보에 `browser: true` 를 넣는다. 그러면 앱이 도구를 내놓는다. 경로는 `POST /api/local-agents/tools/browser`(같은 도구 토큰).
+- 설정은 지금처럼 `--mcp-config` 로 준다. 작업 폴더 `.mcp.json` 은 대화형 Claude Code 가 승인 창에서 멈추고 기본 선택이 쓰지 않기라 쓰지 않는다.
+- 결정 · 고르지 않은 안 · 보안 경계 · 그림은 `openspec/changes/local-agent-browser-mcp/design.md`(보관 뒤 `openspec/changes/archive/…-local-agent-browser-mcp/design.md`)에 있다.

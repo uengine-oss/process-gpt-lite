@@ -271,7 +271,7 @@ class CliSession extends EventEmitter {
     const prog = hookProgram()
     const cmd = (name) => ({ hooks: [{ type: 'command', command: prog.command, args: [...prog.args, name, this.hookFile] }] })
     const events = [...HOOKS, ...(newer(this.version, PERMISSION_HOOK_FROM) ? ['PermissionRequest'] : [])]
-    const settings = { hooks: Object.fromEntries(events.map((h) => [h, [cmd(h)]])), ...(this.tools ? { permissions: { allow: MT.NAMES.map(MT.claudeName) } } : {}) }
+    const settings = { hooks: Object.fromEntries(events.map((h) => [h, [cmd(h)]])), ...(this.tools ? { permissions: { allow: allowedTools(this.tools, this.permission).map(MT.claudeName) } } : {}) }
     this.settingsFile = path.join(this.stateDir, 'settings.json')
     fs.writeFileSync(this.settingsFile, JSON.stringify(settings, null, 2), { mode: 0o600 })
     // the app's MCP server, beside the person's own (no --strict-mcp-config)
@@ -604,6 +604,17 @@ class CliSession extends EventEmitter {
   }
 }
 
+// The app's tools Claude Code uses without asking (its permission rules): the five that only list or propose (the person's yes is the card in
+// the chat), and — when the run has the app's browser (change local-agent-browser-mcp) — its tools: what may buy, pay, send, share, delete or
+// type where the person did not say waits for their approval on the browser card (server/lib/localAgents/pcBrowser.js), so the terminal does
+// not ask a second time. A person whose desktop asks every time (「매번 묻기」 — permission 'ask') is asked by Claude Code for each browser
+// action but reading the page.
+function allowedTools(tools, permission) {
+  if (!tools) return []
+  const web = tools.browser ? (permission === 'ask' ? MT.BROWSER_READS : MT.BROWSER_NAMES) : []
+  return [...MT.NAMES, ...web]
+}
+
 // The app's MCP server for Codex, on its command line (TOML values: a JSON string or list is one too) — the person's config.toml is not
 // written. (tool_timeout_sec: a folder's first look may take longer than Codex's own minute)
 function codexMcp(tools) {
@@ -634,4 +645,4 @@ function briefOf(input = {}, rel = (s) => s) {
   return short(rel(String(i.file_path || i.path || i.command || i.pattern || i.description || i.url || '')), 120)
 }
 
-module.exports = { CliSession, codexMcp, Tail, inputLine, trustClaudeFolder, claudeConfigFile, claudeKey, codexRollouts, codexMeta, codexRolloutOf, cliRecordOf, sizeOf, tookFirst, samePath, hookProgram, PROMPT_POINTER, sameStart, unwrapPaste }
+module.exports = { CliSession, codexMcp, allowedTools, Tail, inputLine, trustClaudeFolder, claudeConfigFile, claudeKey, codexRollouts, codexMeta, codexRolloutOf, cliRecordOf, sizeOf, tookFirst, samePath, hookProgram, PROMPT_POINTER, sameStart, unwrapPaste }

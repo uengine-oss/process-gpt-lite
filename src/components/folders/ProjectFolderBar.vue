@@ -42,6 +42,12 @@ const state = computed(() => {
 const own = computed(() => !!f.value?.own)
 // (resolved on the folder screen, which merges: the project's owner's — a member is told in the room's chip)
 const stuck = computed(() => own.value && !props.thread?.member && live.value && v.value.status !== 'open' && v.value.ahead > 0)
+// what the project's own folder is built on and reads (picked on 새 프로젝트 — openspec/changes/project-start-pick-types): the work kit laid
+// down as its base, and the knowledge · skills it reads (its reference slots, as this person may see them). Outputs stay in the project.
+const sources = computed(() => (own.value && Array.isArray(f.value?.sources) ? f.value.sources : []))
+const base = computed(() => (own.value ? f.value?.kit || null : null))
+const SOURCE_WORD = { skill: '스킬', kit: '업무 키트', knowledge: '지식' }
+const SOURCE_ICON = { skill: 'agent', kit: 'branch', knowledge: 'folder' }
 const canMerge = computed(() => live.value && v.value.status !== 'open' && (v.value.ahead > 0 || v.value.status === 'conflicted'))
 // the payload in the list can be older than the folder (merged in 폴더, a turn just committed)
 async function refresh() {
@@ -77,6 +83,19 @@ watch(() => props.thread?.status, (s, was) => { if (was === 'working' && !s) ref
       <FIcon name="merge" :size="15" />충돌 풀기
     </button>
   </div>
+  <div v-else-if="f && own && (sources.length || base)" class="pfb glass-thin srcs" data-test="project-source-bar">
+    <button v-if="base" class="fold press" data-test="project-kit-base" :title="`${base.name} 열기`" @click="router.push(`/folders/${f.slug}`)">
+      <FIcon name="branch" :size="17" /><small class="tk">업무 키트</small><b data-no-i18n>{{ base.name }}</b><small class="srcw2">바탕</small>
+    </button>
+    <template v-for="x in sources" :key="x.id">
+      <!-- (an original this person may not read: its slot's name only, locked — spec folder-refs) -->
+      <span v-if="x.locked" class="fold lockd" data-test="project-source-locked" title="볼 수 없는 참조예요"><FIcon name="lock" :size="16" /><b data-no-i18n>{{ x.label }}</b></span>
+      <button v-else class="fold press" :data-type="x.type" :title="`${x.label} 열기`" @click="router.push(`/folders/${x.slug}`)">
+        <FIcon :name="SOURCE_ICON[x.type] || 'folder'" :size="17" /><small class="tk" :class="x.type" data-test="project-source-type">{{ SOURCE_WORD[x.type] }}</small><b data-no-i18n>{{ x.label }}</b>
+      </button>
+    </template>
+    <small class="srcw">{{ sources.length ? '참조는 읽기만 · ' : '' }}결과물은 이 프로젝트에</small>
+  </div>
   <div v-else-if="f && own" hidden />
   <div v-else-if="f && tpl" class="pfb glass-thin tpl" data-testid="project-folder-bar" data-test="project-workspace-bar">
     <button class="fold press" :title="`업무 키트 ${f.name} 열기`" @click="router.push(`/folders/${f.slug}`)">
@@ -95,7 +114,7 @@ watch(() => props.thread?.status, (s, was) => { if (was === 'working' && !s) ref
   <div v-else-if="f" class="pfb glass-thin" :class="{ over }" data-testid="project-folder-bar" @dragenter="enter" @dragover="move" @dragleave="leave" @drop="drop">
     <span v-if="over" class="dropword" data-test="project-folder-drop">{{ zoneWords('folder') }}</span>
     <button class="fold press" :title="`${f.name} 지식 열기`" @click="router.push(`/folders/${f.slug}`)">
-      <FIcon name="folder" :size="17" /><b data-no-i18n>{{ f.name }}</b>
+      <FIcon :name="f.skill ? 'agent' : 'folder'" :size="17" /><small v-if="f.skill" class="tk sk" data-test="project-skill-mark">스킬</small><b data-no-i18n>{{ f.name }}</b>
     </button>
     <span class="var">
       <FIcon name="branch" :size="15" />
@@ -123,6 +142,12 @@ watch(() => props.thread?.status, (s, was) => { if (was === 'working' && !s) ref
 .merge { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 17px; margin-left: auto; background: #1d1d1f; color: #fff; font-size: 13.5px; font-weight: 500; flex: none; }
 :root[data-theme="dark"] .merge { background: #f5f5f7; color: #1d1d1f; }
 .merge:disabled { opacity: .35; cursor: default; }
+.srcs { flex-wrap: wrap; row-gap: 4px; }
+.lockd { color: var(--text-secondary); }
+.srcw2 { color: var(--text-secondary); font-size: 12px; }
+.tk.knowledge { background: rgba(226 169 59 / .18); color: #a06d10; }
+:root[data-theme="dark"] .tk.knowledge { color: #f1c56a; }
+.srcw { color: var(--text-secondary); font-size: 12.5px; margin-left: auto; white-space: nowrap; }
 .tk { flex: none; padding: 1px 7px; border-radius: 8px; font-size: 11.5px; font-weight: 600; background: rgba(124 92 214 / .15); color: #6b4fc8; }
 :root[data-theme="dark"] .tk { color: #c3b2ff; }
 .var.ws { text-align: left; border-radius: 12px; padding: 4px 6px; margin: -4px 0; overflow: hidden; }

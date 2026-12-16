@@ -51,9 +51,24 @@ process.stdin.on('data', (d) => {
   for (let i; (i = lines.indexOf('\n')) >= 0;) {
     const line = lines.slice(0, i).trim()
     lines = lines.slice(i + 1)
-    if (!['minimize', 'restore', 'cover', 'uncover', 'hide-app', 'show-app', 'state'].includes(line)) continue
+    // (2026-12-14, change browser-learn-from-pc-view: 「hand <x> <y>」 — the person presses the left button at that point of the shown window
+    // by hand, as the system sends it (not the debugger's input: host.js hand); 「keys <text>」 — they type that text there, key by key)
+    const hand = /^hand (\d+) (\d+)$/.exec(line), keys = /^keys (.+)$/.exec(line)
+    if (!hand && !keys && !['minimize', 'restore', 'cover', 'uncover', 'hide-app', 'show-app', 'state'].includes(line)) continue
     const w = global.__pglHost?.state.active?.win
     if (!w || w.isDestroyed()) { console.log(`window ${line}: none`); continue }
+    if (hand) {
+      const [x, y] = [Number(hand[1]), Number(hand[2])]
+      w.webContents.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 })
+      w.webContents.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 })
+      setTimeout(() => console.log(`window ${line}: ok ${said(w)}`), 400)
+      continue
+    }
+    if (keys) {
+      for (const ch of keys[1]) w.webContents.sendInputEvent({ type: 'char', keyCode: ch })
+      setTimeout(() => console.log(`window ${line}: ok ${said(w)}`), 200)
+      continue
+    }
     if (line === 'minimize' || line === 'restore') {
       if (line === 'minimize') w.minimize()
       else w.restore()

@@ -8,7 +8,7 @@ import { connectInBrowser, connectOnPhone } from '../googleConnect.js'
 // 「작업 기록」: what this task did, as the server kept it (server lib/runJournal.js) — folded under the card
 import RunJournal from './RunJournal.vue'
 // one place to answer it: the task card carries its pending pick-one card's answer (src/inlineAnswer.js)
-import { inlineCard } from '../inlineAnswer.js'
+import { inlineCard, inlineQuestion } from '../inlineAnswer.js'
 
 const props = defineProps({ msg: Object, full: Boolean })
 const app = useApp()
@@ -136,6 +136,14 @@ async function showOnPc() {
     const r = await api('/browser/show', { method: 'POST', body: { taskId: props.msg.id } })
     if (!r?.ok) pcErr.value = 'PC 앱에 닿지 않았어요. PC 앱이 켜져 있는지 확인해 주세요.'
   } catch (e) { pcErr.value = e.message }
+}
+// 「계속하기」: the person did it by hand in the window 「이 PC에서 보기」 opened (server lib/browser.js hooksFor shown → content.pcShown) and gives
+// the task back — it goes on from that window's page as it is now (2026-12-14 recording: 「작업을 되돌려 줄 방법이 없어」)
+const continuing = ref(false)
+async function continueOnPc() {
+  pcErr.value = ''
+  continuing.value = true
+  try { await api('/browser/resume', { method: 'POST', body: { taskId: props.msg.id, text: 'The person did this part by hand in the window on their PC and pressed Continue.' } }) } catch (e) { pcErr.value = e.message } finally { continuing.value = false }
 }
 // the PC went off (need 'offline'): 「서버에서 이어서」 — this server's browser takes it from the same page — or 「PC가 다시 켜지면」
 const offline = computed(() => (needs.value && need.value === 'offline' ? c.value.offline || {} : null))
@@ -329,6 +337,10 @@ const acts = computed(() => {
     // on the person's PC: its window there is the other way to do it by hand
     if (onPc.value && ['login', 'captcha', 'stuck', 'other', 'blocked'].includes(need.value)) {
       const pc = { key: 'pc', label: '이 PC에서 보기', run: showOnPc }
+      // (its window shown there while it waits: 「계속하기」 first — the task goes on from that window's page)
+      if (c.value.pcShown && need.value !== 'blocked') return [{ key: 'continue', label: '계속하기', icon: 'check', run: continueOnPc }, pc, stop]
+      // (no login saved for the sign-in form: the vault's card beside it asks for one — as off the PC)
+      if (need.value === 'login' && saveCard.value) return [{ key: 'login', label: '직접 로그인', icon: 'hand', run: takeOver }, { key: 'save', label: '로그인 정보 저장', run: toAnswer }, pc, stop]
       if (need.value === 'login') return [{ key: 'login', label: '직접 로그인', icon: 'hand', run: takeOver }, pc, stop]
       if (need.value !== 'blocked') return [{ key: 'look', label: '직접 확인', icon: 'hand', run: takeOver }, pc, stop]
     }
@@ -444,7 +456,7 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
     <!-- waiting or stopped: why, in full, and the one thing that gets it going again -->
     <!-- (a pick-one question of the task — an approval, a choice, a file to upload: answered right here, also in the full view) -->
     <div v-if="inline" ref="askEl" class="ask urgent inline" :class="{ inFull: full }" data-testid="task-ask" :data-card="inline.id">
-      <p v-if="why || inline.content.question" class="why" data-testid="task-reason">{{ why || inline.content.question }}</p>
+      <p v-if="why || inline.content.question" class="why" data-testid="task-reason">{{ inlineQuestion(inline.content, why) }}</p>
       <!-- (a scheduled run's approval waits until its deadline: unanswered by then, that step is skipped) -->
       <p v-if="inline.content.until" class="hint" data-testid="task-deadline">{{ `${new Date(inline.content.until).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}까지 답하지 않으면 이 단계는 건너뛰어요` }}</p>
       <label v-if="inline.content.approval && inline.content.remember" class="remember" data-testid="task-remember-label"><input v-model="remember" type="checkbox" data-testid="task-remember" /><span data-no-i18n>{{ inline.content.remember.label }}</span></label>
@@ -465,7 +477,7 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
       <p v-if="why" class="why" data-testid="task-reason">{{ why }}</p>
       <p v-if="cut?.question" class="asked" data-testid="task-cut-question"><small>끊기기 전에 묻던 것</small><span data-no-i18n>{{ cut.question }}</span></p>
       <div v-if="acts.length" class="acts">
-        <button v-for="(a, i) in acts" :key="a.key" class="press" :class="i ? 'sub' : 'go'" :data-testid="`task-${a.key}`" :disabled="a.key === 'resume' && againBusy" @click="a.run"><Icon v-if="a.icon && !i" :name="a.icon" :size="18" />{{ a.label }}</button>
+        <button v-for="(a, i) in acts" :key="a.key" class="press" :class="i ? 'sub' : 'go'" :data-testid="`task-${a.key}`" :disabled="(a.key === 'resume' && againBusy) || (a.key === 'continue' && continuing)" @click="a.run"><Icon v-if="a.icon && !i" :name="a.icon" :size="18" />{{ a.label }}</button>
       </div>
       <p v-if="err" class="aerr" data-testid="task-error">{{ err }}</p>
       <p v-if="pcErr" class="aerr" data-testid="task-pc-error">{{ pcErr }}</p>

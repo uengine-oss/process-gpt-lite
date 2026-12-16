@@ -188,7 +188,11 @@ export class RemoteDriver {
     }
     if (ev.kind === 'moved') { this.at(ev.at || {}); this.on.moved?.(this, hostOf(ev.at?.url || '')); return }
     if (ev.kind === 'navigated') { this.at(ev.at || {}); return }
-    if (ev.kind === 'shown' || ev.kind === 'hidden') { this.on.shown?.(this, ev.kind === 'shown'); return }
+    // (shown: its window is on the PC's screen now — a wait asked while it is offers 「계속하기」 at once: lib/browser.js waitForUser)
+    if (ev.kind === 'shown' || ev.kind === 'hidden') { this.shown = ev.kind === 'shown'; this.on.shown?.(this, this.shown); return }
+    // a press of the person's own hand in the window shown on the PC (「이 PC에서 보기」 — desktop caps.handSteps, host.js handPress): what it
+    // pressed, read there (never a key, a field's value, anything of a sign-in page — the PC does not send those), and where the page is
+    if (ev.kind === 'hand') { this.at(ev.at || {}); this.on.hand?.(this, { el: ev.el || null, at: ev.at || {} }); return }
   }
   linkLost() {
     if (this.lost) return
@@ -264,11 +268,19 @@ export class RemoteDriver {
   async text() { return String(await this.quiet('text', {}, { timeoutMs: STEP.snapMs }, '') || '') }
   stop() { return this.quiet('stop', {}, { timeoutMs: 2000 }, null) }
   // a file this server has (a path) into the page's file field on the PC: its bytes go over the link
-  async attach(i, file, name = '') {
+  async attach(i, file, name = '', expectedUrl = '') {
     const data = await fs.promises.readFile(file)
-    return this.call('attach', { i, name: name || path.basename(file), data: data.toString('base64') }, { timeoutMs: 30000 })
+    if (expectedUrl && this.url() !== expectedUrl) throw new Error('upload destination changed')
+    return this.call('attach', { i, ...(expectedUrl ? { expectedUrl } : {}), name: name || path.basename(file), data: data.toString('base64') }, { timeoutMs: 30000 })
   }
   input(ev) { return this.call('input', ev, { timeoutMs: 5000 }) }
+  // 「직접 제어」 (the card's live view): what a press at (x, y) — 0..1 of the viewport — is about to press, read on the PC before the press is
+  // sent (as PageDriver.pressedAt: DESCRIBE_JS without an editor's text, SIGN_IN_JS, the page's title) — a desktop with caps.handSteps; an
+  // older one does not know it: null (nothing is kept, as before)
+  async pressedAt(x, y, { ms = 800 } = {}) {
+    if (!this.link.caps?.handSteps) return null
+    return this.quiet('pressedAt', { x: Number(x), y: Number(y) }, { timeoutMs: ms }, null)
+  }
   // 「이 PC에서 보기」: the browser's window on the PC, in front (hidden again with show(false))
   show(on = true) { return this.call('show', { on: !!on }, { timeoutMs: 5000 }) }
   async addCookies() { throw new Error('cookies are set only in this server\'s browser') }

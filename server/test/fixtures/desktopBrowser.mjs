@@ -37,7 +37,8 @@ export function startDesktopBrowser({ server, token, userData = fs.mkdtempSync(p
     proc, ready, userData,
     output: () => out,
     // what the person does to the window of the tab the work is in on that PC: 'minimize' · 'restore' — and 'cover' · 'uncover' (another
-    // window over all of it), 'hide-app' · 'show-app' (⌘H), 'state' (nothing) (helpers/browser-host.js) → what, or null: no window
+    // window over all of it), 'hide-app' · 'show-app' (⌘H), 'state' (nothing); 'hand <x> <y>' (a press by hand there), 'keys <text>' (typed
+    // by hand) (helpers/browser-host.js) → what, or null: no window
     window: (what) => new Promise((resolve, reject) => {
       const from = out.length
       const t = setTimeout(() => reject(new Error(`the desktop browser did not ${what} its window:\n${out.slice(-500)}`)), 5000)

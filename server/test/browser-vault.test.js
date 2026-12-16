@@ -38,6 +38,20 @@ const llm = http.createServer((req, res) => {
 })
 await new Promise((r) => llm.listen(0, '127.0.0.1', r))
 process.env.PRO_LLM_BASE_URL = `http://127.0.0.1:${llm.address().port}`
+// ---- the page check: sure the agent can go on (the model drives these sign-ins: need_login · fill_secret · takeover). A check that gives
+// no answer would make the shop's sign-in form a wall by its build (change browser-stuck-handoff) — the vault signing in first; other
+// questions get no answer, as before ----
+const judgeServer = http.createServer((req, res) => {
+  let raw = ''
+  req.on('data', (c) => { raw += c })
+  req.on('end', () => {
+    const keys = (JSON.parse(raw).options || []).map((o) => o.key)
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ probabilities: keys.includes('login_needed') ? Object.fromEntries(keys.map((k) => [k, k === 'ok' ? 0.9 : 0.02])) : {}, model: 'scripted' }))
+  })
+})
+await new Promise((r) => judgeServer.listen(0, '127.0.0.1', r))
+process.env.PRO_JUDGE_URL = `http://127.0.0.1:${judgeServer.address().port}/judge`
 process.env.PRO_LLM_API_KEY = 'test'
 
 // throwaway keyring, as in vault.test.js
@@ -72,6 +86,7 @@ after(async () => {
   await browser.close(user)
   await shop.close()
   llm.close()
+  judgeServer.close()
   for (const t of ['pro_vault_items', 'pro_vault_keys', 'pro_vault_audit', 'pro_threads']) await q(`delete from ${t} where user_id=$1`, [user])
   await pool.end()
   fs.rmSync(dir, { recursive: true, force: true })

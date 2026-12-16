@@ -18,7 +18,7 @@ import { templateBadge, isKit, kitLineParts } from './templateMark.js'
 // 지식 · 스킬 · 업무 키트 (openspec/changes/knowledge-types): what an owner's knowledge is by its structure (the list's `suggest`), and
 // its change — the same item, in place (TypeChange.vue's place words for what stands in the way)
 import { placeText } from './TypeChange.vue'
-import { signalParts } from '../../knowledgeType.js'
+import { signalParts, audienceOf, audienceWord } from '../../knowledgeType.js'
 import { desktopApp, runner, pairThis } from '../../localRunner.js'
 // a folder of the computer dropped on the list (or on 「새 폴더」): a new folder by its name, its contents up once — previewed first
 // (src/folderDrop.js, FolderDropSheet.vue); in the desktop app with its bridge it can instead become a 「내 PC 폴더」 (pickPcFolder)
@@ -43,10 +43,7 @@ const skillFilter = ref('all')
 async function loadSkills() { try { skills.value = await F.skills() } catch (e) { err.value = e.message } }
 watch(tab, (t) => { if (t === 'skills' && !skills.value) loadSkills() }, { immediate: true })
 const shownSkills = computed(() => (skills.value || []).filter((k) => skillFilter.value === 'all' || (skillFilter.value === 'mine' ? k.mine : audienceOf(k) === 'tenant')))
-// a skill's audience as the tab says it (openspec/changes/knowledge-types 결정 14): 전사 공유 · 「구성원 공개」 (a knowledge whose type
-// became a skill — its members' runs use it) · 내 스킬 (mine, private) · 「비공개 — 작성자만 실행」 (an item I am a member of, kept private)
-const audienceOf = (k) => k.audience || (k.visibility === 'tenant' ? 'tenant' : 'private')
-const audienceWord = (k) => ({ tenant: '전사 공유', members: '구성원 공개' })[audienceOf(k)] || (k.mine ? '내 스킬' : '비공개 — 작성자만 실행')
+// (a skill's audience as the tab says it: src/knowledgeType.js audienceOf · audienceWord — the same words on 새 프로젝트's 「작업할 지식」)
 async function openSkill(k) {
   try { router.push(`/folders/${k.folder?.slug || await F.openSkill(k.name)}`) } catch (e) { err.value = e.message }
 }

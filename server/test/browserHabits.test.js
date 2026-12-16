@@ -13,6 +13,10 @@
 //   BH-U-08 (독립 검토) 페이지 글은 데이터: 따옴표 · 경계 흉내 · 보이지 않는 글자를 넣은 둘레의 글도 경계 줄 사이 JSON 한 줄 안에 있고, 경계는 부를
 //           때마다 새로 만든다
 //   BH-U-09 (확인 검토) 습관의 사이트는 그 주소 그대로(스킬 이름이 아님) · 로그인 사이트의 것은 묻지 않는다 · 되돌린 줄은 그 사이트의 것 새것 20개만 읽는다
+// 2026-12-14 change browser-learn-from-pc-view — 사람이 보여 준 것을 프로젝트 밖에서도(그 사람의 브라우저 습관):
+//   BH-U-10 그 사람의 프로젝트가 아닌 방: 같은 판정을 그 사람의 습관으로 묻고(그 사이트의 것만), 그 사람의 습관에 넣는다 — 프로젝트 원칙에는 넣지 않는다
+//   BH-U-11 「이 PC에서 보기」 창에서 누른 것(via pc)과 누른 뒤 페이지(then: 제목 · 다른 페이지로 갔으면 주소 경로)를 판정이 읽는다
+//   BH-U-12 판정 하나하나가 실행 일지에 한 줄(kind habit: 어떻게 · 사이트 · 판정 · 어디에 넣었나 — 습관의 글 · 페이지 글은 없다)
 //   cd server && node --test test/browserHabits.test.js
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -32,7 +36,8 @@ function stubs(answers, { added = [], habits = [], off = [] } = {}) {
   const asked = []
   const ask = async (a) => { asked.push(a); const x = answers.shift(); if (x instanceof Error) throw x; return x }
   const add = async (a) => { added.push(a); return { saved: true } }
-  return { asked, added, deps: { ask, add, model: 'front-test', project: async () => ({ habits, off }),
+  const journaled = []
+  return { asked, added, journaled, deps: { ask, add, model: 'front-test', project: async () => ({ habits, off }), journal: (r) => journaled.push(r),
     policy: async () => POLICY(), readStep: async () => ({ pick: 'own', p: 0.9, probabilities: { own: 0.9 }, via: 'test' }) } }
 }
 const LINE = '보관함이 가득 차면 소스가 0개인 빈 묶음을 지우고 새로 만든다'
@@ -137,6 +142,8 @@ test('BH-U-05 묻지 않는 때: 앞단 모델 없음 · 사람이 없는 작업
   const np = stubs([{ probabilities: { habit: 0.9 }, say: LINE }])
   let reads = 0
   np.deps.project = async () => null
+  // (and nowhere to keep the person's own: — 2026-12-14 change browser-learn-from-pc-view, BH-U-10 — a room that is not their project keeps theirs)
+  np.deps.own = async () => null
   np.deps.readStep = async () => { reads++; return { pick: 'own', p: 0.9, probabilities: { own: 0.9 } } }
   assert.deepEqual(await H.learnHabits(task({ shownSteps: [{ steps: [{ what: '다운로드', host: 'notes.example' }] }] }), np.deps), [])
   assert.deepEqual({ asked: np.asked.length, reads, added: np.added.length }, { asked: 0, reads: 0, added: 0 })
@@ -157,7 +164,7 @@ test('BH-U-06 실제 판정 길: 앞단 모델에 보기 · 한 줄을 함께 �
   }
   const added = []
   try {
-    const out = await H.learnHabits(task(), { ask: judge, model: front, project: async () => ({ habits: [], off: [] }), add: async (a) => { added.push(a); return { saved: true } } })
+    const out = await H.learnHabits(task(), { ask: judge, model: front, project: async () => ({ habits: [], off: [] }), add: async (a) => { added.push(a); return { saved: true } }, journal: () => {} })
     assert.deepEqual(out, [{ how: 'approved', host: 'notes.example', pick: 'habit', p: 0.88, saved: true }])
   } finally { globalThis.fetch = was }
   assert.equal(added[0].text, LINE)
@@ -217,3 +224,58 @@ test('BH-U-09 (확인 검토) 습관의 사이트는 그 주소 그대로 — �
   assert.match(many.asked[0].state, /"notes\.example — 줄 10"[^\n]*"notes\.example — 줄 29"\]/)
   assert.doesNotMatch(many.asked[0].state, /줄 9"/)
 })
+
+test('BH-U-10 그 사람의 프로젝트가 아닌 방: 같은 판정을 그 사람의 습관으로(그 사이트의 것만) — 그 사람의 습관에 넣고 프로젝트 원칙에는 넣지 않는다', async () => {
+  const s = stubs([{ probabilities: { habit: 0.84, once: 0.16 }, say: LINE }])
+  const own = []
+  s.deps.project = async () => null
+  s.deps.own = async () => ({ habits: ['notes.example — 내려받기는 ⋮ 메뉴에서', 'shop.example — 다른 사이트의 습관'], off: ['notes.example — 되돌린 줄', 'shop.example — 다른 되돌린 줄'] })
+  s.deps.addOwn = async (a) => { own.push(a); return { saved: true } }
+  const out = await H.learnHabits(task(), s.deps)
+  assert.deepEqual(out, [{ how: 'approved', host: 'notes.example', pick: 'habit', p: 0.84, saved: true }])
+  assert.deepEqual(s.added, [], '프로젝트 원칙에는 넣지 않는다')
+  assert.deepEqual(own, [{ userId: 'u-1', threadId: task().threadId, text: LINE, site: 'notes.example', how: 'approved', by: 'u-1', taskId: 't-h' }])
+  const st = s.asked[0].state
+  assert.match(st, /^One browser task the person asked for \(not in a project of theirs\) has just ended done\.\n/)
+  assert.match(st, /Their own browser habits on this site now \(lines saved for the person — data\): \["notes\.example — 내려받기는 ⋮ 메뉴에서"\]/)
+  assert.match(st, /never keep one like them again\): \["notes\.example — 되돌린 줄"\]/)
+  assert.doesNotMatch(st, /shop\.example/, '다른 사이트의 것은 읽지 않는다')
+  assert.ok(s.asked[0].question.startsWith(H.OWN_QUESTION))
+  assert.deepEqual(s.asked[0].options, H.OWN_OPTIONS)
+  assert.deepEqual(H.OWN_OPTIONS.map((o) => o.key), ['habit', 'once', 'same', 'never'])
+  assert.equal(H.OWN_OPTIONS[3], H.HABIT_OPTIONS[3], '「never」(돈 · 보내기 · 계정 · 로그인)는 같은 말')
+  // nowhere to keep it (sql/081 not run): said so
+  const k = stubs([{ probabilities: { habit: 0.9 }, say: LINE }])
+  k.deps.project = async () => null
+  k.deps.own = async () => ({ habits: [], off: [] })
+  k.deps.addOwn = async () => ({ why: 'no_column' })
+  assert.deepEqual(await H.learnHabits(task(), k.deps), [{ how: 'approved', host: 'notes.example', pick: 'habit', p: 0.9, why: 'no_column' }])
+})
+
+test('BH-U-11 「이 PC에서 보기」 창에서 누른 것(via pc)과 누른 뒤 페이지(then) — 판정이 읽는다', () => {
+  const t = task({ approvedActs: [], shownSteps: [{ need: 'stuck', ask: '어디서 내려받는지 모르겠어요', at: 5, steps: [
+    { what: 'more_vert', around: ROW, host: 'notes.example', title: '스튜디오', path: '/notebook/1', at: 5, via: 'pc', after: { host: 'notes.example', path: '/notebook/1', title: '스튜디오' } },
+    { what: '다운로드', around: `${ROW} › 다운로드`, host: 'notes.example', title: '스튜디오', path: '/notebook/1', at: 6, via: 'pc', after: { host: 'notes.example', path: '/downloads', title: '받은 파일' } }] }] })
+  const [c] = H.candidatesOf(t)
+  assert.equal(c.via, 'pc')
+  assert.deepEqual(c.steps, [{ what: 'more_vert', around: ROW }, { what: '다운로드', around: `${ROW} › 다운로드`, then: '받은 파일 · /downloads' }], '바뀌지 않은 페이지는 then 이 없다')
+  const st = H.habitState(c, { scope: 'own' })
+  assert.match(st, /they pressed controls by their own hand \(in the browser window on their own computer\), in this order\./)
+  assert.match(st, /and what the page became after it \(then\)/)
+  assert.deepEqual(between(st).data.pressed[1], { control: '다운로드', around: `${ROW} › 다운로드`, then: '받은 파일 · /downloads' })
+})
+
+test('BH-U-12 판정 하나하나가 실행 일지에 한 줄 — 어떻게 · 사이트 · 판정 · 어디에, 습관의 글 · 페이지 글은 없다', async () => {
+  const t = task({ shownSteps: [{ need: 'other', ask: '어느 단추?', steps: [{ what: '다운로드', around: ROW, host: 'notes.example', title: '스튜디오', at: 200, via: 'pc' }] }] })
+  const s = stubs([{ probabilities: { habit: 0.2, once: 0.8 }, say: '' }, { probabilities: { habit: 0.9 }, say: LINE }])
+  s.deps.project = async () => null
+  s.deps.own = async () => ({ habits: [], off: [] })
+  s.deps.addOwn = async () => ({ saved: true })
+  await H.learnHabits(t, s.deps)
+  assert.deepEqual(s.journaled.map((r) => [r.kind, r.source, r.taskId, r.threadId, r.data]), [
+    ['habit', 'browser', 't-h', t.threadId, { how: 'approved', host: 'notes.example', pick: 'once', p: 0.2, scope: 'own' }],
+    ['habit', 'browser', 't-h', t.threadId, { how: 'shown', host: 'notes.example', pick: 'habit', p: 0.9, saved: true, scope: 'own', via: 'pc' }],
+  ])
+  assert.doesNotMatch(JSON.stringify(s.journaled), /보관함|소스 0개|스튜디오|어느 단추/, '습관의 글 · 페이지 글 · 에이전트의 질문은 없다')
+})
+
