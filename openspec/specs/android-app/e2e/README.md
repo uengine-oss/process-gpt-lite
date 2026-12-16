@@ -33,3 +33,59 @@ cd server && node --test test/androidAlarm.test.js                              
 
 - AN-J 9/9 통과(`testDebugUnitTest --rerun`, JDK 17)
 - 서버 단위 `alarms` · `androidAlarm` · `i18n-dictionary` 16/16 통과, `vite build` 통과
+
+## 상시 상황인식 (change `android-always-on-awareness`, 2026-12-16)
+
+휴대폰 안의 판단(구간 나누기 · 계획 · 대화 묶기 · 판단 읽기 · 스킬 읽기)은 JVM 시험(AW-J), 서버와 페이지 다리는 단위 시험(AW-U, 모델 · DB 없음), 페이지 ↔ 서버 ↔ Home 카드는 가짜 `window.AndroidBridge` 로 Playwright(AW-F), 실제 앱 · 실제 모델(VAD · Whisper · LLM)은 에뮬레이터(Android 14, arm64, `pgpt` AVD 를 `-memory 8192` 로)에서 확인했다(AW-E). 한국어 대화는 맥의 음성(「Yuna」)으로 만든 16 kHz WAV 를 디버그 빌드의 수신기로 마이크 대신 넣었다.
+
+```bash
+cd android && JAVA_HOME=<JDK 17> ./gradlew testDebugUnitTest assembleDebug     # AW-J 37 (+ 기존 AN-J 9), 디버그 APK (네이티브는 NDK r27 · CMake 3.22)
+cd server && node --test test/awareness.test.js test/androidAwareness.test.js   # AW-U 11
+# AW-F: 개발 서버 둘째 판(PRO_PORT=8797 PRO_BACKGROUND=0) + vite(--port 5197, PRO_API_TARGET=http://127.0.0.1:8797)
+cd e2e && PGPT_URL=http://localhost:5197 API_URL=http://localhost:8797 npx playwright test tests/feature/android-awareness.spec.js --project=feature
+# AW-E: adb install -r …/app-debug.apk → 설정 › 상시 상황인식 켜기 → (모델 내려받기) →
+#   adb push clue.wav /sdcard/Android/data/org.uengine.pgptpro/files/
+#   adb shell am broadcast -a org.uengine.pgptpro.awareness.FEED -n org.uengine.pgptpro/.awareness.AwarenessDebugReceiver --es wav clue.wav
+#   통화: adb emu gsm call / accept / cancel · 배터리: dumpsys battery unplug · set level 15 / 5 · 열: cmd thermalservice override-status 3 / 2
+```
+
+| 시나리오 | 시험 |
+|---|---|
+| 처음 켤 때 동의를 받는다 | AW-E-01 (`results/aw-e-02-consent.png` · `aw-e-03-mic-permission.png`) |
+| 켜진 동안 늘 보이고, 끄면 바로 멈춘다 | AW-E-01 (`aw-e-04-on.png` — 상태 표시줄의 마이크 표시, 서비스 `types=0x80`(microphone)) |
+| 휴대폰 안의 모델을 돌릴 수 없는 휴대폰 | AW-J `WavTest.theLibraryNeedsDotProductAndHalfFloats` |
+| 한국어 대화가 받아쓴 글이 된다 | AW-E-02 · AW-J `SegmenterTest` |
+| 조용하거나 짧은 소리는 받아쓰지 않는다 | AW-J `SegmenterTest.aCoughIsNotSpeech` |
+| 약속과 할 일이 있는 대화는 단서가 된다 | AW-E-02 (`aw-e-05-clue-headsup.png`) · 맥 실측 `changes/android-always-on-awareness/research/judge-models.md` · AW-J `JudgeTest` · `ConversationTest` |
+| 텔레비전 소리는 단서가 아니다 | 맥 실측(같은 모델 · 문법 · 기준 글, 0.00) · AW-E-03 |
+| 위험은 바로 알린다 | 맥 실측(1.00, high) · AW-J `AwarenessRulesTest`(notifies) |
+| 앱을 열면 단서가 Home 카드로 | AW-F-02 (`aw-f-02-home-card.png`) · AW-U syncClues |
+| 같은 단서는 카드 하나 | AW-F-01 · AW-U addClues |
+| 다른 서버 · 다른 계정에는 넘기지 않는다 | AW-J `ClueBookTest`(4) · AW-U syncClues(로그인 전엔 묻지 않음 · 그 사람으로 묻고 알림) · AW-F-02(페이지가 로그인한 사람의 id 로 묻고 알림) |
+| 꼴이 맞지 않는 회사 판은 쓰지 않는다 | AW-J `AwarenessRulesTest`(회사 판 · 범위 · 모델 항목 검사) — 저장 거절은 코드 검토(`putSkill`) |
+| 끄면 내려받기도 멈추고, 다시 켜면 이어 받는다 | (코드 검토 — 내려받기의 멈춤 조건 · `.part` 이어 받기; 에뮬레이터 시험 없음) |
+| 저장 공간이 모자라면 받지 않고 알린다 | (코드 검토 — 남은 공간 검사; 에뮬레이터 시험 없음) |
+| 한 시간의 상한에 걸리면 휴대폰에서 기다린다 | AW-U addClues(maxPerRequest · maxPerHour → later) · syncClues(later 는 남음) |
+| 「대화로 이어 가기」 | AW-F-02 (`aw-f-02-chat-draft.png`) |
+| 처음 켜면 모델을 받는 동안 말소리를 모아 둔다 | AW-E-01 (`aw-e-04-on.png` 「모델 내려받는 중 · whisper-small-q5_1 6%」), AW-E-06(목록이 바뀌어 4B 를 받는 동안 「모델 내려받는 중 · qwen3-4b… 9% → 90%」), AW-E-07(마지막 빌드 — 4B 를 받는 동안 `clue.wav` 가 큐에 1개 「받아쓰기를 기다리는 말 1개」 `aw-e-11-models-waiting-speech.png`, 「끄기」 → 서비스 · 알림 사라짐) |
+| 내용이 다른 모델 파일은 쓰지 않는다 | (코드 검토 — SHA-256 이 다르면 지움; 실기기 · 에뮬레이터 시험 없음) |
+| 전화가 끝나면 다시 듣는다 | AW-E-04 (`aw-e-06-call-paused.png`) · AW-J `AwarenessPolicyTest.aCallPausesAndItComesBackAfter` |
+| 앱이 업데이트된 뒤 | AW-E-05 (`aw-e-08-resume-notice.png`) |
+| 「충전할 때만」은 충전할 때 한꺼번에 | AW-E-04 (`aw-e-07-charge-only-waiting.png`) · AW-J `AwarenessPolicyTest` |
+| 배터리가 거의 없으면 쉬고, 충전하면 다시 | AW-E-04 · AW-J `AwarenessPolicyTest` |
+| 뜨거우면 쉬고, 따뜻하면 미룬다 | AW-E-04 · AW-J `AwarenessPolicyTest` |
+| (요구사항) 다른 앱이 마이크를 쓰는 동안 · 시스템이 끝낸 서비스 다시 시작 | 코드 검토만(에뮬레이터 시험 없음 — 남은 일) |
+
+### 결과 (2026-12-16)
+
+- AW-J 37/37 통과(+ 기존 AN-J 9/9 — spec-check 뒤 `ClueBookTest` 4 를 더함), `./gradlew assembleDebug` 통과(APK 3.2 MB → 15.4 MB, 네이티브 `libpgpt_ondevice.so` arm64).
+- AW-U 11/11 통과(`awareness` 6 · `androidAwareness` 5), 함께 돌린 `androidAlarm` · `alarms` · `i18n-dictionary` 16/16.
+- AW-F 2/2 통과(15초).
+- AW-E-01: 동의 창 → 마이크 허용 → 서비스 microphone 포그라운드 · 상태 표시줄 마이크 표시, 앱이 Whisper small q5_1(190 MB) · LLM 을 Hugging Face 에서 내려받아 SHA-256 확인(`.ok`).
+- AW-E-02: `clue.wav`(18.6초) → 구간 1개 17.2초 → 받아쓰기 5.0초 「김 과장님 내일 오후 3시에 본사 회의실에서 계약서 검토 회의를 하기로 했습니다. 그 전에 견적서를 수정해서 오늘 저녁 6시까지 메일로 보내주세요. 네 알겠습니다. 6시까지 꼭 보내드리겠습니다.」 → 대화가 조용해진 뒤 판단(그때 모델 Qwen2.5-1.5B, 9.7초) → 단서 · 「상황 · …」 알림. 이 실행 앞뒤로 VAD 가 어떤 소리에도 0.3487 을 낸 적이 있다 — 스트리밍 VAD 의 LSTM 상태를 처음에 비우지 않아 앱 프로세스의 메모리 찌꺼기로 포화된 것(새 프로세스의 단독 실행 파일 `vadtest` 는 맞았음). VAD 를 열자마자 비우게 고쳤다.
+- AW-E-04: 전화 울림 · 통화 중 「통화 중이라 쉬어요」 → 끊으면 「듣는 중」, 배터리 15% 「배터리를 아끼는 중」 · 5% 「배터리가 거의 없어 쉬어요」 · 50% 「듣는 중」, 열 심각 「뜨거워 쉬어요」 · 보통 「따뜻해 받아쓰기를 미뤄요」 · 해제 「듣는 중」, 「충전할 때만」 + 충전기 뺌 → `chatter.wav` 가 큐에 1개(「기다리는 말 1개」) → 충전기 꽂음 → 받아쓰기 「오늘 점심은 뭐 먹을까요? 김치찌개 어때요? 좋아요. 그럼 12시에 내려가요.」.
+- AW-E-05: 앱 업데이트(`adb install -r`) 뒤 「상시 상황인식을 다시 켤까요?」 → 누르면 다시 듣기.
+- 판단 모델을 맥에서 다섯 대화로 잰 뒤(`research/judge-models.md`) 목록을 Qwen3-4B-Instruct-2507(메모리 ≥ 7 GB) · Qwen3-1.7B 로 바꾸고 판단을 두 걸음 · 확률로 바꿨다. AW-E-06: 앱이 바뀐 목록으로 옛 모델을 지우고 4B(2.5 GB)를 받음.
+- AW-E-03(12-16 23:52~23:59, Qwen3-4B-Instruct-2507): `clue.wav` → 받아쓰기 4.3초 → 판단 22.4초 「true high 1.00」 → 항목 2개 14.3초 · 「상황 · 본사 회의실에서의 계약서 검토 회의」 알림, `tv.wav` → 판단 19.9초 「false low 0.00」(단서 없음), `fire.wav` → 판단 18.3초 「true high 1.00」 → 항목 1개 · 「상황 · …연기 발생 상황」 알림 (`aw-e-09-clues-4b.png` · `aw-e-10-settings-clues.png`).
+- AW-E-07(12-17 00:14, 마지막 빌드 — 계획을 블록마다 읽던 시스템 질의를 1초 · 10초 캐시로 바꾼 뒤): 동의 → 켜짐 → Whisper 받음 · 4B 받는 중에 `clue.wav` → VAD 최고 확률 0.99999964 · 구간 1개 큐로 → 「끄기」 → 서비스 0 · 알림 없음. 시험 뒤 앱의 상시 상황인식 데이터(모델 · 단서 · 들은 말)를 지웠다.
+- 하지 못한 것: 에뮬레이터 WebView 로 실제 서버에 로그인한 다리 → Home 카드(가짜 다리 AW-F-02 로 대신 — 앱이 넘기는 단서의 꼴은 AW-J `JudgeTest.theClueCarriesTheVerdictNotWhatWasHeard` 와 AW-U `checkClue` 가 같은 칸을 본다), 실기기 배터리 · 발열.
