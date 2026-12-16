@@ -1,0 +1,39 @@
+{
+ "first": [
+  "Day 3 강의자료.pptx",
+  "Day 2 강의자료.pptx",
+  "Day 1 강의자료.pptx",
+  "Day 3 강의자료.pdf",
+  "Day 2 강의자료.pdf",
+  "Day 1 강의자료.pdf"
+ ],
+ "afterFix": [],
+ "choices": [
+  {
+   "state": "answered",
+   "question": "127.0.0.1에 올릴 파일 고르기 · 드라이브 교육 자료 폴더에 올릴 파일",
+   "options": [
+    "Day 3 강의자료.pptx",
+    "Day 2 강의자료.pptx",
+    "Day 1 강의자료.pptx",
+    "Day 3 강의자료.pdf",
+    "Day 2 강의자료.pdf",
+    "Day 1 강의자료.pdf"
+   ]
+  }
+ ],
+ "task": "needs_review",
+ "moves": [
+  "pick_file",
+  "finish",
+  "finish"
+ ],
+ "judge": [
+  "other",
+  "other",
+  "file",
+  "wall",
+  "file",
+  "active"
+ ]
+}
