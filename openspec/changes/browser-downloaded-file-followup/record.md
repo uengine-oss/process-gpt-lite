@@ -13,4 +13,12 @@
 
 ## 영상
 
-공장 작업 공간의 `factory-1215/media/browser-downloaded-file-followup/`에 한국어 음성의 `demo.mp4`(19.08초)와 `explain.mp4`(57.16초)를 보관했다. 로컬 생성 스크립트는 `docs/browser-downloaded-file-followup/render.py`이다. 두 파일 모두 H.264/AAC 디코딩과 장면을 확인했다. 외부 게시 없음.
+- 데모(모의 화면 — 실제 Lite 채팅 구성 요소에 모의 실행 데이터, 실제 Drive 업로드 없음): https://youtu.be/ESEuRVw7cu8 (0:19, 일부 공개, 세로 390×844라 유튜브가 Shorts로 분류). 강의자료 여섯 개만 보이던 선택창에서 지시를 수정하면 ZIP이 「이번 작업」 표시와 함께 맨 위에 나타나고 이전 선택은 해제되며, 마지막에는 모의 승인 카드가 나온다.
+- 구현 설명: https://youtu.be/MYr8LgGCXqE (0:57, 일부 공개). 파일 카드 생성 전, 정정 후 재계산, 이번 실행의 파일 찾기, 파일 선택과 재확인, 전송 전 대상 확인까지 다섯 장면으로 구성되며, 모두 모의 화면이다.
+- 원본: 2026-12-15 공장 작업 공간 `factory-1215/media/browser-downloaded-file-followup/`의 `demo.mp4`(19.08초)와 `explain.mp4`(57.16초), 한국어 음성, 생성 스크립트 `docs/browser-downloaded-file-followup/render.py`. 2026-12-16 다시 만들지 않고 그대로 업로드했다(9555 Chrome 내 탭, 구독자 알림 끔).
+- 대역: 모의 실행 데이터와 모의 승인 카드. 외부로 전송한 파일은 없다.
+
+## 영상 요청
+
+- 영상 요청 · 2026-12-16 21:59 · PO · (글 없음)
+- 영상 · 2026-12-16 21:59 · 만드는 중 · 에이전트가 업로드(기존 제작본)
