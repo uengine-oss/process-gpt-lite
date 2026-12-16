@@ -24,6 +24,7 @@
   - 대역: 실제 Lite 채팅 화면 구성 요소에 모의 실행 이벤트를 넣었다. 실제 Codex를 실행하거나 외부 저장소로 작업을 보내지는 않았다(화면 상단의 「모의 실행」과 제목 · 설명란에 명시).
 - 구현 설명(0:57 · 일부 공개 · uEngine): https://youtu.be/DPQGo-f1bsA — 추가 요청 아래 카드 한 장 · 수신과 완료의 구분 · 다시 열어도 유지되는 위치 · 세션이 닫힌 뒤의 요청 · 요청 옆에 표시되는 전달 실패를 담은 다섯 장면. 같은 모의 실행 데이터를 사용했다.
 - 원본: 12-15 재점검 때 `factory-1215/media/local-agent-followup-progress/`에 복사해 둔 제작본(`demo.mp4` 23.44초 · `explain.mp4` 57.34초, H.264 · 한국어 AAC)을 다시 만들지 않고 올렸다. 업로드 전 끝까지 디코딩하고 음량(평균 -18.6 · -17.3dB)과 장면을 확인했다. 데모 첫 업로드는 Shorts 화면에서 도구가 링크를 읽지 못해 초안으로 남았으며, 해당 초안을 이어서 일부 공개로 저장했다(중복 영상 없음).
+- 제작 파일 삭제 · 2026-12-16 22:13 · 7곳 · 7.2MB (`factory-1215/media/local-agent-followup-progress/`의 `demo.mp4` · `explain.mp4`, 업로드용으로 만든 `pgpt-pro/demo/product/local-agent-followup-progress-demo-ko` · `-explain-ko`, /tmp 작업 사본 3곳. 같은 폴더의 `preview-vs-8a666cfc.patch`는 코드 비교 파일이라 남겼고, 작업 트리의 git 무시 폴더 `e2e/reports/followup-videos`(6.4MB, 처음 만든 조각)는 이번 범위 밖이라 남겼다)
 
 ## 재개 후 검증
 
