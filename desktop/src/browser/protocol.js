@@ -16,10 +16,11 @@ const MAX_MESSAGE = 72 * 1024 * 1024
 const MAX_PARTS = Math.ceil(MAX_MESSAGE / PART)
 const OPEN = 2
 // begin · idle: a task takes this browser and gives it back (host.js: frames and downloads only in between, the page cleared after)
+// pressedAt: what a 「직접 제어」 press is about to press, read just before it (0.2.14 — the person's browser habits)
 const OPS = new Set(['open', 'begin', 'idle', 'healthy', 'closeTabs', 'navigate', 'look', 'describe', 'isSecret', 'box', 'click', 'fill', 'fillSecret', 'press', 'scroll',
-  'shot', 'frameShot', 'words', 'text', 'stop', 'attach', 'input', 'show', 'close'])
+  'shot', 'frameShot', 'words', 'text', 'stop', 'attach', 'input', 'pressedAt', 'show', 'close'])
 // operations logged only when they fail or take longer than QUIET_SLOW_MS (took)
-const QUIET = new Set(['input', 'frameShot'])
+const QUIET = new Set(['input', 'pressedAt', 'frameShot'])
 const QUIET_SLOW_MS = 2000
 
 // a message out, in pieces when it is long → false when the link would not take it
@@ -96,7 +97,7 @@ class BrowserService {
         .then((value) => { this.took(op, t0, t1, null); this.reply(id, true, value) }, (e) => { this.took(op, t0, t1, e); this.reply(id, false, null, e) })
         .finally(() => { if (process.env.PGL_BROWSER_TRACE === '1') console.log(`[browser] ${op} waited ${t1 - t0}ms ran ${Date.now() - t1}ms`) })
     }
-    if (['stop', 'input', 'show', 'frameShot', 'close'].includes(op)) return run()
+    if (['stop', 'input', 'pressedAt', 'show', 'frameShot', 'close'].includes(op)) return run()
     this.queue = this.queue.then(run, run)
     return this.queue
   }

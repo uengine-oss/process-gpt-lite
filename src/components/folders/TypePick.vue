@@ -5,7 +5,7 @@
 // places: a dropped folder (FolderDropSheet), 「내 PC 폴더 올리기」 (SourceSheet) and the chat's 「폴더를 올릴까요?」 (PcProposalCard).
 import { computed } from 'vue'
 import FIcon from './FIcon.vue'
-import { signalParts } from '../../knowledgeType.js'
+import { signalParts, TYPE_ICON } from '../../knowledgeType.js'
 
 const props = defineProps({
   judged: { type: Object, required: true },       // typeOf(…) → {type, signals, skillMd}
@@ -17,7 +17,6 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:modelValue'])
 const HEAD = { kit: '업무 키트예요', skill: '스킬이에요', knowledge: '지식이에요' }
-const ICON = { kit: 'branch', skill: 'agent', knowledge: 'folder' }
 const OPTS = [{ v: 'knowledge', label: '지식' }, { v: 'skill', label: '스킬' }, { v: 'kit', label: '업무 키트' }]
 // (each part its own text — the English page translates them one by one)
 const parts = computed(() => {
@@ -31,7 +30,7 @@ const parts = computed(() => {
 <template>
   <div class="tpk" data-test="type-pick" :data-judged="judged.type" :data-type="modelValue">
     <p class="ev" data-test="type-evidence">
-      <span class="evi" :class="judged.type"><FIcon :name="ICON[judged.type] || 'folder'" :size="15" /></span>
+      <span class="evi" :class="judged.type"><FIcon :name="TYPE_ICON[judged.type] || TYPE_ICON.knowledge" :size="15" /></span>
       <span class="evt"><b>{{ HEAD[judged.type] || HEAD.knowledge }}</b><template v-if="parts.length"> — <template v-for="(x, i) in parts" :key="x">{{ i ? ' · ' : '' }}<span>{{ x }}</span></template></template></span>
     </p>
     <div class="opts" role="radiogroup" aria-label="유형">

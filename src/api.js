@@ -219,8 +219,9 @@ export async function stream(path, body, onEvent, { onAccepted, signal } = {}) {
 }
 
 const EVENT_TYPES = ['message', 'thread', 'action', 'panel', 'panel.deleted', 'panelapp', 'panelapp.rows', 'panelapp.deleted', 'panelapp.changed', 'status', 'browser.frame', 'browser.click', 'process', 'mission', 'notifications', 'agenda', 'team', 'meeting', 'local_presence',
-  // a chat turn while it runs: its plan, stage, to-dos, steps and notes (server lib/turnPlan.js — the plan card and the progress panel)
-  'turn.start', 'turn.plan', 'turn.stage', 'turn.todos', 'turn.step', 'turn.note', 'turn.call', 'turn.end',
+  // a chat turn while it runs: its plan, stage, to-dos, steps and notes (server lib/turnPlan.js — the plan card and the progress panel), and a
+  // to-do active for long (turn.notice — its line in the panel and the pill's amber dot)
+  'turn.start', 'turn.plan', 'turn.stage', 'turn.todos', 'turn.step', 'turn.note', 'turn.call', 'turn.notice', 'turn.end',
   // a project's plan changed (server lib/projectNote.js — an automatic update, 계획에 넣기, an undo): its chip and sheet load it again
   'projectNote',
   // a conversation of the chat moved into a project, or back (server lib/conversationMove.js): every screen of the person follows

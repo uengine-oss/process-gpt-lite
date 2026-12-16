@@ -784,7 +784,34 @@ export function storageNamer(files = []) {
 const planOpen = (o) => TP.openOf(o, !!o && (o.app !== 'ieumoffice' || liveEditable(o)))
 // skillFork: {skill} — 「내 fork 에 담을까요?」 answered 「담기」 (routes/folders.js): the words go to that skill's fork, no reading of them
 // noPc: words sent again with 「기본으로 다시 보내기」 from a run on the person's PC — never handed back there (change my-pc-handoff)
-async function handleTurn({ user, session, retry, disconnect, threadId, text, context, onDelta, files, conversation, noFolder, fresh, habitId, openDoc, refs, again = false, composed = false, clientId = null, handback = null, answers = null, applying = null, skillFork = null, noPc = false }) {
+// The judgments on words typed in a room with a browser task of the person's (lib/browserQueue.js): the tasks under way or waiting there and the
+// ones that stopped or just ended (only asked about when this room has one that stopped with work done, or one that just finished — structure;
+// asked side by side, both with a short wait: JUDGE_MS). reads: false — none (a composed turn, a habit's, one with files)
+async function readTaskWords(userId, threadId, text, reads = true) {
+  const actives = reads ? activeAllIn(userId, threadId) : []
+  const one = actives.length === 1 ? actives[0] : null
+  const ended = reads ? await BQ.recentEnded(userId, threadId).catch(() => []) : []
+  const w0 = one ? (one.waiting ? { ...one, ...waitingIn(userId, threadId) } : one) : null
+  const [activeRead, endedRead] = await Promise.all([w0 ? BQ.readWaiting(w0, text) : actives.length > 1 ? BQ.readActive(actives, text) : null, ended.length ? BQ.readResume(ended, text) : null])
+  return { actives, ended, activeRead, endedRead }
+}
+// Words typed while the composer names a CLI on the person's PC (Claude Code · Codex — lib/localAgents/chat.js), in a room where a browser task
+// of theirs runs, waits or stopped (2026-12-14 recording: 「다시해봐」 after 「AI 모델이 제때 답하지 않아 브라우저 작업을 멈췄어요」 went to Claude
+// Code, which has no way to that browser and said so): read by the same judgments as any message — the ones for that task (an answer, words
+// for it, go on with it) are the task's (runTurn with taskRead); anything else — and a room with no such task, where nothing is read — goes to
+// the CLI as picked. → the reading for runTurn, or null
+export async function taskWordsOf(userId, threadId, text) {
+  if (!String(text || '').trim()) return null
+  if (!activeAllIn(userId, threadId).length && !(await BQ.recentEnded(userId, threadId).catch(() => [])).length) return null
+  const r = await readTaskWords(userId, threadId, text)
+  const one = r.actives.length === 1 ? r.actives[0] : null
+  const onActive = !!r.activeRead && !!(one || r.activeRead.task) && ['answer', 'approve', 'decline', 'steer'].includes(r.activeRead.pick)
+  // (「① 그 작업을 마치고 → ② …」: ② is the picked CLI's — the person's choice — so the words stay with it)
+  const onEnded = !!r.endedRead?.pick && r.endedRead.pick !== 'then'
+  console.log(`[local-agents] words in a room with a browser task: ${onActive ? `for the task (${r.activeRead.pick})` : onEnded ? `go on with the task (${r.endedRead.pick})` : 'for the picked agent'} thread=${String(threadId).slice(0, 8)}`)
+  return onActive || onEnded ? r : null
+}
+async function handleTurn({ user, session, retry, disconnect, threadId, text, context, onDelta, files, conversation, noFolder, fresh, habitId, openDoc, refs, again = false, composed = false, clientId = null, handback = null, answers = null, applying = null, skillFork = null, noPc = false, taskRead = null }) {
   const userId = user.id
   // a room this person can no longer reach (a shared project they left or were taken out of, or whose owner is off the team) gets nothing of
   // theirs — not their line, not a router's reading: a server-started turn (a handback, a queued follow-up, a habit's routine) reaches here
@@ -966,13 +993,11 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
   // (a composed turn's words never answer, steer or resume a browser task — they are not the person's)
   // (several tasks of the person's may run in this room side by side — tabs of their one browser: the judge reads which one the words are
   // for, with all of them listed — lib/browserQueue.js readActive; one task is read as before)
-  const actives = !habitId && !again && !composed && !files.length ? activeAllIn(userId, threadId) : []
+  // (taskRead: the same judgments, made already for words typed while a CLI on the person's PC was picked — taskWordsOf)
+  const reads = !habitId && !again && !composed && !files.length
+  const { actives, ended, activeRead, endedRead } = taskRead || await readTaskWords(userId, threadId, text, reads)
   const one = actives.length === 1 ? actives[0] : null
-  // (the tasks that ended: only asked about when this room has one that stopped with work done, or one that just finished — structure;
-  // asked alongside the judgment on the task under way, both with a short wait: lib/browserQueue.js JUDGE_MS)
-  const ended = !habitId && !again && !composed && !files.length ? await BQ.recentEnded(userId, threadId).catch(() => []) : []
   const w0 = one ? (one.waiting ? { ...one, ...waitingIn(userId, threadId) } : one) : null
-  const [activeRead, endedRead] = await Promise.all([w0 ? BQ.readWaiting(w0, text) : actives.length > 1 ? BQ.readActive(actives, text) : null, ended.length ? BQ.readResume(ended, text) : null])
   // the task the words are for: the one under way, or the one the judge named among several
   const active = one || activeRead?.task || null
   const w = one ? w0 : active
@@ -2183,17 +2208,26 @@ async function askStop(session, conv) {
   }).then((x) => x.json()).catch((e) => ({ stopped: false, error: e.message }))
   return !!r.stopped
 }
+// Lite cuts its own stream of a stopped turn this long after asking deepagents, whatever deepagents answers: a quick cancel ends the stream with
+// "turn cancelled" first (the answer and its files are collected as usual). A slow /chat/stop, or a run sitting in a long tool call (a browser
+// wait), held 멈추기 for 15 s and more (2026-12-14 recording; test/turnStop.integration.test.js) — deepagents still gets its stop, in the background
+const STOP_GRACE_MS = 1500
 // why: what its answer says instead (a turn replaced by a correction); a turn still waiting its turn
-// never reaches the agent (delegate)
+// never reaches the agent (delegate). The turn is marked stopped, its tasks stopped and its stream cut on time whether or not this is awaited.
+// → whether deepagents said it stopped the run
 async function stopTurn(t, session, why) {
   t.stopped = true
   if (why) t.reason = why
-  // the browser tasks the agent started in this turn stop with it, and none is handed back (lib/agentBrowser.js)
+  // the browser tasks the agent started in this turn — or was waiting on — stop with it, none is handed back, and the agent's open waits on
+  // tasks end now (lib/agentBrowser.js)
   AB.stopTasksOf(t)
-  // the stream ends with "turn cancelled" once deepagents stops it; if it does not, stop waiting
-  const ok = t.started ? await askStop(session, t.conv) : false
-  if (!ok) t.abort.abort()
-  else setTimeout(() => { if (!t.finished) t.abort.abort() }, 8000).unref?.()
+  if (!t.started) { t.abort.abort(); return false }
+  const cut = setTimeout(() => { if (!t.finished) t.abort.abort() }, STOP_GRACE_MS)
+  cut.unref?.()
+  const ok = await askStop(session, t.conv)
+  // (a turn deepagents does not know — already over, or held elsewhere: cut off now)
+  if (!ok) { clearTimeout(cut); if (!t.finished) t.abort.abort() }
+  return ok
 }
 // (what is stopped is only ever this person's own turns — turns.running; in a project's room its owner's 멈추기 reaches every person's turn
 // there — turns.runningInThread. A conversation named by the page is asked of deepagents — which stops a conversation by its id alone —
@@ -2201,13 +2235,19 @@ async function stopTurn(t, session, why) {
 // (ownsConversation with the room). With none of their turns to stop and a conversation that is not theirs: refused, the route answers
 // 404. A member of a project stops nothing by conversation: the room's conversation may be answering someone else. A message of theirs still
 // in its front stage — sent from that view, its conversation not taken — is stopped all the same: design turnplan, TP-I-03)
+// The turns are marked stopped and say 「멈추는 중」 at once; deepagents is asked about all of them at the same time, in the background, and the
+// page is not held for its answers (stopTurn). → {stopped, turnIds (the turns stopped — the page holds 「멈추는 중」 until their turn.end), waiting}
 export async function stopTurns({ user, session, threadId, conversation }) {
   const room = await getThread(user.id, threadId).catch(() => null)
   const theirs = !conversation || !!(await ownsConversation(user.id, conversation, { threadId }).catch(() => null))
   const ownerOfProject = room?.kind === 'project' && !room.member
   const conv = conversation || null
   const list = turns.toStop(ownerOfProject ? turns.runningInThread({ threadId, conv }) : turns.running({ userId: user.id, threadId, conv }))
-  for (const t of list) await stopTurn(t, session)
+  for (const t of list) {
+    // (a turn the guard already stopped to ask keeps its 「물어볼 게 있어 멈췄어요」)
+    if (!t.stopped) TP.stage(t, 'stopping')
+    stopTurn(t, session).catch((e) => console.warn('[turn] stop', e.message))
+  }
   if (!list.length && !theirs) return { stopped: 0, refused: true, waiting: turns.waiting({ userId: user.id, threadId }).length }
   if (!list.length) {
     // (a member of a shared project stops only their own turns: the room's conversation may be answering someone else's — lib/projectMembers.js)
@@ -2224,7 +2264,7 @@ export async function stopTurns({ user, session, threadId, conversation }) {
     await setThreadStatus(user.id, threadId, null)
     return { stopped: ok ? 1 : 0, waiting: turns.waiting({ userId: user.id, threadId }).length }
   }
-  return { stopped: list.length, waiting: turns.waiting({ userId: user.id, threadId }).length }
+  return { stopped: list.length, turnIds: list.map((t) => t.id), waiting: turns.waiting({ userId: user.id, threadId }).length }
 }
 
 // pin: the conversation this turn goes to, given by the caller ({conversationId, title} — a mail's follow-up action, lib/mailFollow.js):
@@ -2723,6 +2763,10 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       : L(`에이전트에 연결하지 못했어요. 잠시 후 다시 보내 주세요. (${causeOf(e)})`, `I couldn't reach the agent. Please send it again in a moment. (${causeOf(e)})`) })
   } finally {
     clearTimeout(idleTimer)
+    // (stopped: its 「멈췄어요」 is written — its card and pill go now, not after the folder work below (pull, commit, land), which may take a
+    // while; the turn still holds its place in line until that is done. The guard's stop is a question: its end is runTurn's, which reads the
+    // plan after it)
+    if ((turn.stopped || turn.abort.signal.aborted) && turn.stoppedBy !== 'guard') TP.end(turn, 'stopped')
     // what the agent changed goes into the project's variation (commit; no merge card — the header's 반영 merges)
     // (its person out of the room meanwhile — on this server or another: what the turn made is not put into the project — lib/projectMembers.js)
     if (projectWork) {
@@ -3137,6 +3181,10 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   if (offPlan) body = PG.askText(offPlan)
   else if (ended && turn.stoppedBy === 'follow') body = `(${FOLLOW_CONV_TEXT(true)})`
   else if (ended) body = turn.reason || [body, `(${turn.stoppedBy === 'tool' ? HELD_TOOL_TEXT(turn.heldTool) : turn.stopped ? stoppedText() : supersededText()})`].filter(Boolean).join('\n\n')
+  // (stopped: what the answer keeps of the plan is taken now and its card and pill go — the file checks and cards below, and the project's
+  // folder work after them, must not hold them (2026-12-14 recording). The guard's stop is a question: its end is runTurn's)
+  const stoppedPlan = ended && !offPlan ? TP.saved(turn, 'stopped', body) : null
+  if (stoppedPlan) TP.end(turn, 'stopped')
   let kind = /^#\s/.test(body) ? 'doc' : 'text'
   const structured = (body.match(/^\s*([-*]|\d+\.)\s/gm) || []).length >= 4
   if (kind === 'text' && !ended && body.length > 600 && structured) {
@@ -3221,7 +3269,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   const msg = await addMessage(user.id, threadId, 'agent', kind, { text: body, silent, ...(evidence ? { evidence } : {}), ...(asks ? { ask: { question: asks.question, options: asks.options, ...(asks.quick ? { quick: true } : {}), ...(asks.refusal ? { refusal: asks.refusal } : {}), ...resumeOf } } : {}), ...(work.length ? { work } : {}), ...(context ? { context } : {}), ...(convNow ? { conv: convNow } : {}), ...(refer?.refer_id ? { refer_id: refer.refer_id } : {}),
     // (the question this answer resumed — lib/hitlResume.js)
     ...(resume ? { resumes: resume.id } : {}),
-    ...TP.saved(turn, offPlan || (hitl && !ended) ? 'asked' : ended ? 'stopped' : 'done', body, { guard: offPlan, checking }),
+    ...(stoppedPlan || TP.saved(turn, offPlan || (hitl && !ended) ? 'asked' : ended ? 'stopped' : 'done', body, { guard: offPlan, checking })),
     ...(offPlan ? { guard: { kind: offPlan.kind, step: offPlan.step, what: offPlan.what, stopped: true }, partial: partialText } : {}),
     ...(editedDoc ? { openDoc: { file: String(live.file).slice(0, 200), app: live.app, ...(page?.msgId ? { msgId: page.msgId } : {}), ...(page?.url ? { url: page.url } : {}) } } : {}),
     ...(ended && !offPlan ? { stopped: true, ...(turn.stopped && !turn.reason ? {} : { superseded: true }), ...(turn.reason ? { replaced: true, partial: partialText } : {}) } : {}) })

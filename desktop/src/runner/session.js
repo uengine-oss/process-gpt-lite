@@ -271,7 +271,7 @@ class CliSession extends EventEmitter {
     const prog = hookProgram()
     const cmd = (name) => ({ hooks: [{ type: 'command', command: prog.command, args: [...prog.args, name, this.hookFile] }] })
     const events = [...HOOKS, ...(newer(this.version, PERMISSION_HOOK_FROM) ? ['PermissionRequest'] : [])]
-    const settings = { hooks: Object.fromEntries(events.map((h) => [h, [cmd(h)]])), ...(this.tools ? { permissions: { allow: MT.NAMES.map(MT.claudeName) } } : {}) }
+    const settings = { hooks: Object.fromEntries(events.map((h) => [h, [cmd(h)]])), ...(this.tools ? { permissions: { allow: allowedTools(this.tools, this.permission).map(MT.claudeName) } } : {}) }
     this.settingsFile = path.join(this.stateDir, 'settings.json')
     fs.writeFileSync(this.settingsFile, JSON.stringify(settings, null, 2), { mode: 0o600 })
     // the app's MCP server, beside the person's own (no --strict-mcp-config)
@@ -604,6 +604,17 @@ class CliSession extends EventEmitter {
   }
 }
 
+// The app's tools Claude Code uses without asking (its permission rules): the five that only list or propose (the person's yes is the card in
+// the chat), and — when the run has the app's browser (change local-agent-browser-mcp) — its tools: what may buy, pay, send, share, delete or
+// type where the person did not say waits for their approval on the browser card (server/lib/localAgents/pcBrowser.js), so the terminal does
+// not ask a second time. A person whose desktop asks every time (「매번 묻기」 — permission 'ask') is asked by Claude Code for each browser
+// action but reading the page.
+function allowedTools(tools, permission) {
+  if (!tools) return []
+  const web = tools.browser ? (permission === 'ask' ? MT.BROWSER_READS : MT.BROWSER_NAMES) : []
+  return [...MT.NAMES, ...web]
+}
+
 // The app's MCP server for Codex, on its command line (TOML values: a JSON string or list is one too) — the person's config.toml is not
 // written. (tool_timeout_sec: a folder's first look may take longer than Codex's own minute)
 function codexMcp(tools) {
@@ -615,14 +626,10 @@ function codexMcp(tools) {
 }
 
 // A paste as Claude Code records it: 2.1.332 keeps a bracketed paste in its session jsonl inside <pasted_content id="…">…</pasted_content>
-// (measured 2026-11-29 — a chat run's first message came back as `<pasted_content id="16b5">[이 대화의 앞부분 …`). The wrapper is the
-// CLI's own markup around the words, not part of them: it is taken off before the words are compared — only a wrapper that starts the
-// message (and its closing tag at the end); the same tag inside what a person wrote stays.
-const unwrapPaste = (v) => {
-  const s = String(v ?? '')
-  const open = /^\s*<pasted_content\b[^>]*>\n?/.exec(s)
-  return open ? s.slice(open[0].length).replace(/\n?<\/pasted_content>\s*$/, '') : s
-}
+// (measured 2026-11-29 — a chat run's first message came back as `<pasted_content id="16b5">[이 대화의 앞부분 …`); 2.1.341 closes it with
+// the id too (`</pasted_content id="df70">`). The marks are the CLI's own markup around the words, not part of them: taken off before the
+// words are compared — the same rule as the conversation's items (transcript.js unpaste; a raw record read here goes through it too).
+const unwrapPaste = (v) => TX.unpaste(v)
 // the step's first message as the CLI recorded it (its first words — a paste may come back with its line breaks changed, or wrapped)
 const sameStart = (a, b) => { const n = (x) => unwrapPaste(x).replace(/\s+/g, ' ').trim().slice(0, 60); return !!n(b) && n(a).startsWith(n(b)) }
 const PROMPT_POINTER = 'Read .pgl-run/prompt.md in this folder and do the work it describes. / 이 폴더의 .pgl-run/prompt.md 를 읽고 거기 적힌 일을 하세요.'
@@ -638,4 +645,4 @@ function briefOf(input = {}, rel = (s) => s) {
   return short(rel(String(i.file_path || i.path || i.command || i.pattern || i.description || i.url || '')), 120)
 }
 
-module.exports = { CliSession, codexMcp, Tail, inputLine, trustClaudeFolder, claudeConfigFile, claudeKey, codexRollouts, codexMeta, codexRolloutOf, cliRecordOf, sizeOf, tookFirst, samePath, hookProgram, PROMPT_POINTER, sameStart, unwrapPaste }
+module.exports = { CliSession, codexMcp, allowedTools, Tail, inputLine, trustClaudeFolder, claudeConfigFile, claudeKey, codexRollouts, codexMeta, codexRolloutOf, cliRecordOf, sizeOf, tookFirst, samePath, hookProgram, PROMPT_POINTER, sameStart, unwrapPaste }

@@ -6,6 +6,8 @@ metadata:
   label: Google 드라이브
   start_url: https://drive.google.com/
   hosts: drive.google.com, docs.google.com
+  upload_folders: /drive/folders/{id}, /drive/u/{n}/folders/{id}
+  upload_pickers: 파일 업로드|File upload
   shared_content: docs.google.com
   sign_in: accounts.google.com
   api: google
@@ -25,6 +27,7 @@ metadata:
 - 문서 · 시트 · 슬라이드를 열면 docs.google.com에서 열린다. 본문은 페이지 글로 읽는다. 고치라는 말이 없으면 고치지 않는다.
 
 ## 올리기
+- 여러 파일을 같은 폴더에 올릴 때는 처음에 `browser_task.files`로 이 방의 대상 파일을 모두 지정한다. 지정한 폴더를 먼저 연 뒤 각 파일에 `attach_file`을 사용한다. 한 번 확인한 목록 밖의 파일을 더하거나 다른 폴더로 바꾸지 않는다.
 - 왼쪽 위 「새로 만들기」를 누르고 「파일 업로드」를 고른다. 그 메뉴 항목의 번호를 attach_file의 i로 주면 attach_file이 항목을 누르고 파일을 넣는다. 그냥 누르면 파일을 고르는 창만 열리고 파일은 들어가지 않는다.
 - 사람이 폴더를 말했으면 그 폴더를 먼저 열고 올린다. 오른쪽 아래에 「업로드 완료」가 보일 때까지 wait_for_page로 기다린다.
 

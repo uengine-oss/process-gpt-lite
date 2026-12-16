@@ -326,11 +326,33 @@ export async function send({ user, thread, text, agent, conversation = null, fil
     // (the page's id for it — lib/sendOnce.js: the same message sent again is taken once)
     ...(clientId ? { clientId: String(clientId) } : {}) })
   for (const f of (Array.isArray(files) ? files : []).slice(0, 10)) if (f?.url || f?.name) await addMessage(user.id, thread.id, 'user', 'file', { name: f.name, url: f.url, ...(conv ? { conv } : {}) })
-  return sendRun({ user, thread, agent, conversation, msg, words, typed })
+  // (filler: a message of files only — its typed words are Lite's own 「첨부한 파일을 확인해 줘」, not the person's: pcBrowser.js runWords)
+  return sendRun({ user, thread, agent, conversation, msg, words, typed, filler: !String(text || '').trim() })
+}
+
+// (what was said, added to the run's own list of messages — $2 the new ones as a JSON array: a steer from the composer or from the card)
+const WITH_SAID = `jsonb_set(coalesce(chat, '{}'::jsonb), '{messages}', coalesce(chat->'messages', '[]'::jsonb) || $2::jsonb)`
+
+// Words its owner put in from the run card itself — its own input in 「전체 화면」, which covers the composer (change local-agent-run-view,
+// 2026-12-14 사용자 「여기에 또 입력창이 있어야 해」): they went into that very CLI as a steer (steps.js steerAs — its owner only, a run that is
+// on). Here they become the person's message in the chat, as the composer's words would be (tagged with the agent — the CLI's answer that
+// follows has its question above it), and the run keeps them as what was typed for that steer (typedOf: the card's steers, the 「대화」
+// bubble). Not the room's plan or rule — the composer's next message carries those when they changed. → the job as it is now
+export async function noteCardSteer(user, job, text, steer) {
+  const typed = String(text || '').trim().slice(0, 8000)
+  if (!typed || !steer?.id || job.kind !== KIND || !job.thread_id) return job
+  const conv = job.chat?.conv || null
+  const tag = { id: job.agent, label: LABEL(job.agent), where: HERE() }
+  const msg = await addMessage(user.id, job.thread_id, 'user', 'text', { text: typed, agent: tag, ...(conv ? { conv } : {}) })
+    .catch((e) => { console.warn('[local-agents] card steer message', e.message); return null })
+  const said = { id: msg?.id || null, text: typed, typed, at: new Date().toISOString(), steerId: steer.id, card: true }
+  const [j] = await q(`update pro_local_jobs set chat = ${WITH_SAID} where id=$1 returning *`,
+    [job.id, JSON.stringify([said])])
+  return j || job
 }
 
 // The run part of send: into the chat's open run (a steer), onto the run that waits for the desktop, or a new run.
-async function sendRun({ user, thread, agent, conversation = null, msg = null, words = '', typed = '', handoff = null }) {
+async function sendRun({ user, thread, agent, conversation = null, msg = null, words = '', typed = '', handoff = null, filler = false }) {
   const conv = convOf(conversation)
   const convTitle = typeof conversation === 'object' && conversation?.title ? String(conversation.title).slice(0, 80) : null
   const key = handoff ? `${keyOf(thread.id, conv)}${HANDOFF_KEY}` : keyOf(thread.id, conv)
@@ -338,7 +360,7 @@ async function sendRun({ user, thread, agent, conversation = null, msg = null, w
   if (!words) throw err(400, 'empty')
   const open = await openJob(user, thread.id, key, agent)
   const where = open ? null : handoff ? await personalWhere(user) : await folderFor(user, thread)
-  const said = { id: msg?.id || null, text: words, typed, at: new Date().toISOString() }
+  const said = { id: msg?.id || null, text: words, typed, ...(filler && !handoff ? { filler: true } : {}), at: new Date().toISOString() }
   if (open && ['offered', 'running'].includes(open.state)) {
     // (the room's plan or rule changed since this run got them — or it began before runs got them: they go first, once — never to a run
     // the server handed over: the room's part is the picked CLI's)
@@ -348,7 +370,7 @@ async function sendRun({ user, thread, agent, conversation = null, msg = null, w
     const joined = room.sig !== had && room.text ? withLang(lang, () => withRoom(words, room.text)) : { text: words, given: false }
     const r = await J.steer(open, user, joined.text)
     // (said.text stays the person's words — carryOver starts a run with them, never with an old room part)
-    await q(`update pro_local_jobs set chat = jsonb_set(coalesce(chat, '{}'::jsonb), '{messages}', coalesce(chat->'messages', '[]'::jsonb) || $2::jsonb)
+    await q(`update pro_local_jobs set chat = ${WITH_SAID}
                                          || (case when $3::text is null then '{}'::jsonb else jsonb_build_object('roomSig', $3::text) end) where id=$1`,
     [open.id, JSON.stringify([{ ...said, steerId: r.steer.id, ...(joined.given ? { roomWas: had } : {}) }]), joined.given ? room.sig : null])
     return { jobId: open.id, steered: true, delivered: r.delivered }

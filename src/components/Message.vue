@@ -266,6 +266,21 @@ async function pickAlarm(level) {
   alarmErr.value = ''
   try { await api(`/schedules/${encodeURIComponent(c.value.scheduleId)}/alarm`, { method: 'POST', body: { level } }); alarmPicked.value = level } catch (e) { alarmErr.value = e.message } finally { alarmBusy.value = false }
 }
+// 「배웠어요: … · 되돌리기 · 보기」(server lib/browserHabitsOwn.js — a browser habit of the person's own, learned from what they showed or approved
+// outside a project of theirs, change browser-learn-from-pc-view): 되돌리기 takes that line back (the chip says so — on every screen, from the
+// server), 보기 opens 설정 › 습관
+const habitUndone = ref(false)
+// (whose habit: in a project someone shared, the room's others see the chip as they see the task's card — 되돌리기 · 보기 are the person's own;
+// an older chip that names no one: as before)
+const myHabit = computed(() => !c.value.habitLearned?.who || c.value.habitLearned.who === meId.value)
+async function undoHabit() {
+  planBusy.value = true
+  planErr.value = ''
+  try {
+    await api(`/browser/habits/${encodeURIComponent(c.value.habitLearned.id)}`, { method: 'DELETE', body: { chipId: props.msg.id } })
+    habitUndone.value = true
+  } catch (e) { planErr.value = e.message } finally { planBusy.value = false }
+}
 async function undoPlan() {
   planBusy.value = true
   planErr.value = ''
@@ -701,6 +716,16 @@ onMounted(async () => {
       </span>
       <small v-if="planErr" class="aerr">{{ planErr }}</small>
     </div>
+    <!-- a browser habit of my own (server lib/browserHabitsOwn.js): 「배웠어요: <사이트> — <한 줄>」, 「되돌리기」 and 「보기」 (설정 › 습관) -->
+    <div v-else-if="msg.kind === 'chip' && c.habitLearned" class="chip planchg" data-testid="habit-learned">
+      <Icon name="check" :size="16" /> <span class="ct" data-testid="habit-learned-text">{{ c.text }}</span>
+      <span class="pacts">
+        <small v-if="c.habitLearned.undone || habitUndone" class="pdone" data-testid="habit-learned-undone">되돌렸어요</small>
+        <button v-else-if="myHabit" class="pbtn press" :disabled="planBusy" data-testid="habit-learned-undo" @click="undoHabit">되돌리기</button>
+        <button v-if="myHabit" class="pbtn press" data-testid="habit-learned-open" @click="router.push('/settings/habits')">보기</button>
+      </span>
+      <small v-if="planErr" class="aerr">{{ planErr }}</small>
+    </div>
     <!-- a change of the project's milestones (server lib/projectMilestones.js): what changed, 「되돌리기」 and 「마일스톤 보기」 (the panel shows them) -->
     <div v-else-if="msg.kind === 'chip' && c.milestoneChange" class="chip planchg" data-testid="milestone-change">
       <Icon name="calendar" :size="16" /> <span class="ct" data-testid="milestone-change-text">{{ c.text }}</span>
@@ -847,8 +872,12 @@ onMounted(async () => {
 .row.r-user.by-other .ts { left: auto; right: calc(100% + 24px); }
 .byline { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 5px 4px; font-size: 12.5px; color: var(--text-secondary); max-width: 100%; }
 .byline b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* the newest running browser task stays in view while the conversation scrolls under it (ChatColumn: pin — src/pinnedTask.js) */
-.row.pinned { position: sticky; top: 0; z-index: 4; }
+/* Only the opaque preview sticks within its own task. The site list, instructions and journal
+   move with their row so later replies cannot scroll behind their text. The dock stays available
+   once the task has passed, and on short screens where the preview would cover the controls. */
+@media (min-height: 640px) {
+  .row.pinned :deep(.task > .screen) { position: sticky; top: var(--preview-top, 0px); z-index: 1; }
+}
 .row.k-task { align-self: stretch; }
 .ts { position: absolute; right: calc(100% + 24px); top: 50%; translate: 0 -50%; white-space: nowrap; font-size: 14px; color: var(--text-secondary); opacity: 0; transition: opacity .2s; pointer-events: none; text-align: right; }
 .row.r-user .ts { right: auto; left: -160px; }

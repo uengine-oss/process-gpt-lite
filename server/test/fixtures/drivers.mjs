@@ -68,7 +68,10 @@ const page = (origin2) => ({
   '/file': html('파일 올리기', `<div style="padding:12px"><input id="up" type="file" aria-label="파일" onchange="document.getElementById('got').textContent = '받은 파일: ' + this.files[0].name + ' ' + this.files[0].size">
 <p id="got">아직 없음</p>
 <input id="hidden" type="file" style="display:none" onchange="document.getElementById('got2').textContent = '고른 파일: ' + this.files[0].name">
-<button id="pick" onclick="document.getElementById('hidden').click()">파일 고르기</button><p id="got2">아직 안 고름</p></div>`),
+<button id="pick" onclick="document.getElementById('hidden').click()">파일 고르기</button><p id="got2">아직 안 고름</p>
+<div role="row"><button aria-expanded="true" aria-controls="upmenu">새로 만들기</button></div>
+<div role="menu" id="upmenu"><button role="menuitem" onclick="document.getElementById('hidden').click()">파일 업로드…</button>
+<button role="menuitem" onclick="history.pushState({},'', '/other-folder'); document.getElementById('hidden').click()">폴더 바꾸기</button></div></div>`),
   // a link that opens a new tab, and a popup that closes itself (the work goes back to the page that opened it)
   '/tabs': html('탭', `<p style="padding:12px"><a href="/long" target="_blank">새 탭으로 긴 페이지</a></p>
 <p style="padding:12px"><a href="/closer" target="_blank">닫히는 창 열기</a></p>`),

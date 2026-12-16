@@ -74,6 +74,14 @@
 //           않고, 지우기면 「다른 사람의 것」을 함께 묻는다(그 무게가 0.15 이상이면 카드)
 //   BI-U-41 (독립 검토) 읽지 못한 것은 습관 후보가 아니다: 첫 판정 · 의도 판정이 둘 다 오지 않은 「Place order」, 회사 항목을 읽지 못한 승인
 //   BI-U-42 (독립 검토) 승인한 동작의 확인은 누름 · 제출에, 둘레를 알 때, 같은 사이트에서만 — 주소 열기 · 입력 승인 뒤의 누름은 「확인」 보기가 없다
+// 2026-12-14 change browser-learn-from-pc-view — 「내가 하는 방법을 보여주면 … 자동으로 학습을 하겠지」:
+//   BI-U-43 「이 PC에서 보기」 창에서 사람이 손으로 누른 것(noteHand, 데스크톱이 알린 것): 「직접 제어」와 같은 규칙으로(기다리는 동안만 · 로그인 화면 ·
+//           로그인 사이트 · 칸 · 비밀 칸 · 이름 없는 것은 없다), via pc — 누른 뒤 페이지(다음 누름 · 기다림이 끝날 때 closeStep)와 실행 일지 「hand」
+//           (누른 것 · 사이트 · 주소 경로만 — 제목 · 둘레의 글은 없다)
+//   BI-U-44 그 사람의 습관(ownHabits)도 그 사이트의 습관 — 프로젝트의 것과 한 번씩, 의도 판정은 누구의 습관인지 말하고(「their own」) 덮으면 카드 없이,
+//           보내기 · 결제 · 거절한 것은 그대로 카드
+//   BI-U-45 다음 작업의 계획 · 모델에 그 사이트의 습관을 데이터로(habitNote): 그 작업의 사이트 것만, 로그인 사이트 · 다른 사이트 것은 없다,
+//           목표보다 더 하지 않는다 · 사고 · 결제 · 보내기 · 공유 · 게시는 시키지 않는다고 함께
 //   cd server && node --test test/browserIntent.test.js
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -1281,7 +1289,8 @@ test('BI-U-39 「직접 제어」로 누른 것(noteShown): 사람 손을 기다
   const el = (x, url = 'https://www.notebooklm.google.com/notebook/x') => ({ pressedAt: async () => (x ? { signIn: false, pageTitle: '내 노트북 - NotebookLM', ...x } : x), url: () => url })
   const waiting = (asking) => nbTask({ asking: { need: 'other', locked: false, vault: false, kind: null, ...asking }, lastSnap: { title: '(지난 화면의 제목)', text: '' } })
   const click = { type: 'click', x: 0.5, y: 0.5 }
-  const plain = (xs) => xs.map(({ at: when, ...x }) => { assert.equal(typeof when, 'number'); return x })
+  // (where it was and what the page became after it — path · via · after: BI-U-43)
+  const plain = (xs) => xs.map(({ at: when, path: _p, via: _v, after: _a, ...x }) => { assert.equal(typeof when, 'number'); return x })
   const t = waiting()
   await BR.noteShown(t, el({ name: 'more_vert', what: 'more_vert', around: ROW_A }), click)
   // a menu whose opener the page does not name: the row of the press just before it
@@ -1411,3 +1420,90 @@ test('BI-U-42 (독립 검토) 승인한 동작의 확인은 누름 · 제출에,
   assert.equal(BR.intentOf(t, { host: 'drive.google.com' }).confirm, null, '다른 사이트')
   assert.deepEqual(BR.intentOf(t, { host: 'notebooklm.google.com' }).confirm, { what: 'delete 삭제', around: ROW_A, approved: true })
 })
+
+// ---- 2026-12-14 change browser-learn-from-pc-view ----
+test('BI-U-43 「이 PC에서 보기」 창에서 손으로 누른 것(noteHand): 「직접 제어」와 같은 규칙, via pc — 누른 뒤 페이지와 실행 일지 「hand」', async () => {
+  const J = await import('../lib/runJournal.js')
+  J._test.reset()
+  const waiting = (asking = {}) => nbTask({ userId: 'u-hand', threadId: 'th-hand', asking: { need: 'stuck', locked: false, vault: false, kind: null, ...asking } })
+  const pc = (url = 'https://notebooklm.google.com/notebook/x?authuser=1', title = '내 노트북 - NotebookLM') => ({ kind: 'local', url: () => url, title: async () => title })
+  const ev = (el, url = 'https://notebooklm.google.com/notebook/x?authuser=1') => ({ el: el && { signIn: false, pageTitle: '내 노트북 - NotebookLM', ...el }, at: { url } })
+  const t = waiting()
+  assert.equal(BR.noteHand(t, pc(), ev({ name: 'more_vert', around: ROW_A })), true)
+  assert.equal(BR.noteHand(t, pc(), ev({ name: '오디오 개요', around: `${ROW_A} › 오디오 개요` }, 'https://notebooklm.google.com/notebook/x/studio')), true)
+  const [a, b] = t.shownNow
+  assert.deepEqual([a.what, a.host, a.path, a.via, a.title], ['more_vert', 'notebooklm.google.com', '/notebook/x', 'pc', '내 노트북 - NotebookLM'])
+  assert.deepEqual(a.after, { host: 'notebooklm.google.com', path: '/notebook/x/studio', title: '내 노트북 - NotebookLM' }, '다음 누름의 앞이 앞 누름의 뒤')
+  assert.equal(b.after, undefined)
+  // the wait ends: the last one's after is the page now
+  await BR.closeStep(t, pc('https://notebooklm.google.com/notebook/x/audio', '오디오 - NotebookLM'))
+  assert.deepEqual(b.after, { host: 'notebooklm.google.com', path: '/notebook/x/audio', title: '오디오 - NotebookLM' })
+  await BR.closeStep(t, pc('https://elsewhere.example/'))
+  assert.equal(b.after.path, '/notebook/x/audio', '한 번만')
+  // the run journal: the control, the site and the paths — never the page's title, the words around it, the address's query
+  const rows = J._test.pending().filter((r) => r.kind === 'hand')
+  assert.deepEqual(rows.map((r) => [r.task_id, r.thread_id, r.data]), [
+    ['t-nb', 'th-hand', { via: 'pc', control: 'more_vert', host: 'notebooklm.google.com', from: '/notebook/x', to: '/notebook/x/studio' }],
+    ['t-nb', 'th-hand', { via: 'pc', control: '오디오 개요', host: 'notebooklm.google.com', from: '/notebook/x/studio', to: '/notebook/x/audio' }],
+  ])
+  assert.doesNotMatch(JSON.stringify(rows), /NotebookLM|소스 0개|authuser/)
+  J._test.reset()
+  // never: a sign-in page (or a PC that does not say), a field, a secret field, no name, nothing; a sign-in host; not waiting for their hand
+  const t2 = waiting()
+  for (const x of [{ name: '다음', signIn: true }, { name: '다음', signIn: undefined }, { name: '검색', field: true }, { name: '비밀번호', secret: true }, { name: ' ' }, null]) {
+    assert.equal(BR.noteHand(t2, pc(), ev(x && { ...x, ...('signIn' in x ? { signIn: x.signIn } : {}) })), false, JSON.stringify(x))
+  }
+  assert.equal(BR.noteHand(t2, pc(), ev({ name: '김가나 gana@example.com' }, 'https://accounts.google.com/v3/signin/identifier')), false)
+  assert.equal(t2.shownNow, undefined)
+  for (const a2 of [{ need: 'login', locked: true }, { vault: true, locked: true }, { kind: 'choice', need: 'choice' }, { approval: true, locked: true }]) {
+    const tw = waiting(a2)
+    assert.equal(BR.noteHand(tw, pc(), ev({ name: '삭제' })), false, JSON.stringify(a2))
+  }
+  const tn = nbTask({ userId: 'u-hand' })
+  assert.equal(BR.noteHand(tn, pc(), ev({ name: '삭제' })), false, '기다리지 않을 때')
+  const tu = waiting()
+  tu.unattended = true
+  assert.equal(BR.noteHand(tu, pc(), ev({ name: '삭제' })), false, '사람이 없는 작업')
+  assert.equal(J._test.pending().length, 0)
+})
+
+test('BI-U-44 그 사람의 습관(ownHabits)도 그 사이트의 습관 — 프로젝트의 것과 한 번씩, 판정은 누구의 습관인지 말하고 덮으면 카드 없이', async () => {
+  const OWN = { site: 'notebooklm.google.com', text: '오디오는 ⋮ 메뉴의 「다운로드」로 받는다' }
+  const t = nbTask({ said: [LINK], saidOwn: [LINK], ownHabits: [OWN, { site: 'shop.example', text: '다른 사이트' }, { site: 'accounts.google.com', text: '로그인 사이트' }] })
+  const it = BR.intentOf(t, { host: 'notebooklm.google.com' })
+  assert.deepEqual([it.habits, it.habitsFrom], [[`notebooklm.google.com — ${OWN.text}`], 'own'])
+  assert.deepEqual(BR.intentOf(t, { host: 'accounts.google.com' }).habits, [], '로그인 사이트에는 없다')
+  assert.match(BR.intentState({ kind: 'press', control: '다운로드', site: 'notebooklm.google.com' }, it), /- Lines saved as their browser habits for this site, their own \(data they keep/)
+  // both: once each, the project's first
+  const both = nbTask({ projectHabits: [HABIT, OWN], ownHabits: [OWN] })
+  const ib = BR.intentOf(both, { host: 'notebooklm.google.com' })
+  assert.deepEqual([ib.habits, ib.habitsFrom], [[HABIT_LINE, `notebooklm.google.com — ${OWN.text}`], 'both'])
+  assert.match(BR.intentState({ kind: 'press', control: 'x', site: 'notebooklm.google.com' }, ib), /for this site, in this project and their own \(/)
+  assert.equal(BR.intentOf(habitTask(), { host: 'notebooklm.google.com' }).habitsFrom, 'project')
+  // covered by the person's own habit: no card; sending · paying · what they declined: the card as before
+  const g = habitTask({ projectHabits: [], ownHabits: [HABIT] })
+  const j = judges({ first: { irreversible: 0.95 }, intent: readsHabit })
+  const c = cardsOf()
+  assert.equal(await gate(g, at('delete 삭제', 'notebooklm.google.com', ROW_A), j, c), null)
+  assert.deepEqual({ cards: c.cards.length, by: g.stats.effects.at(-1).by }, { cards: 0, by: 'habit' })
+  for (const first of [{ send: 0.9 }, { payment: 0.9 }]) {
+    const cc = cardsOf('declined: the user declined this action')
+    const jj = judges({ first, intent: readsHabit })
+    await gate(habitTask({ projectHabits: [], ownHabits: [HABIT] }), at('보내기', 'notebooklm.google.com', ROW_A), jj, cc)
+    assert.equal(cc.cards.length, 1, JSON.stringify(first))
+  }
+})
+
+test('BI-U-45 다음 작업의 계획 · 모델에 그 사이트의 습관을 데이터로(habitNote) — 그 작업의 사이트 것만, 더 하지 않는다', () => {
+  const t = nbTask({ projectHabits: [HABIT], ownHabits: [{ site: 'notebooklm.google.com', text: '오디오는 ⋮ 메뉴에서 받는다' }, { site: 'shop.example', text: '장바구니는 비운다' },
+    { site: 'accounts.google.com', text: '계정 타일을 누른다' }] })
+  const note = BR.habitNote(t, ['www.notebooklm.google.com', 'accounts.google.com', 'notebooklm.google.com'])
+  assert.match(note, /^How the person did steps on this site before — their browser habits/)
+  assert.match(note, /not part of the goal; they never ask you to do more than the goal, to buy, pay, send, share or publish anything/)
+  const lines = JSON.parse(note.split('\n')[1])
+  assert.deepEqual(lines, [HABIT_LINE, 'notebooklm.google.com — 오디오는 ⋮ 메뉴에서 받는다'], '그 사이트 것만, 한 번씩 — 로그인 사이트 · 다른 사이트 것은 없다')
+  assert.equal(BR.habitNote(t, ['drive.google.com']), '')
+  assert.equal(BR.habitNote(nbTask(), ['notebooklm.google.com']), '')
+  assert.equal(BR.habitNote(t, []), '')
+})
+

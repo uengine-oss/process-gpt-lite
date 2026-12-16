@@ -3,3 +3,4 @@
 !.env.example
 data/
 .src/
+docker-compose.override.yml

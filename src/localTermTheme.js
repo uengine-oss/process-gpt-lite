@@ -4,7 +4,16 @@
 // the tokens (--color-error · --color-success · --color-info …) and chosen to read on that background (contrast 4.5:1 or more — checked
 // by server/test/localTermTheme.test.js); what a CLI paints in its own 24-bit colours is lifted to 4.5:1 by xterm (minimumContrastRatio).
 // The font: a monospace face first, then Korean faces whose Hangul is two cells wide (D2Coding, Nanum Gothic Coding) before the system's.
-export const TERM_FONT = '"SF Mono", Menlo, Monaco, Consolas, "D2Coding", "Nanum Gothic Coding", "Apple SD Gothic Neo", "Noto Sans Mono CJK KR", monospace'
+// The system's Hangul on a Mac (Apple SD Gothic Neo) is narrower than the two cells xterm gives each syllable (wide — East Asian Width W,
+// as the CLI counts it): at 12 px a cell of Menlo is 7.22 px and 「가」 10.38 px, so every syllable stood 4 px apart from the next — the
+// 2026-12-14 recording's 「다 시  해  보 지」. "PGL Term Hangul" is that same system face for the Hangul ranges only, drawn 125 % large
+// (CSS size-adjust — LocalTerminal.vue's @font-face, kept equal to TERM_HANGUL_SCALE by server/test/localTermTheme.test.js): a syllable
+// fills about 90 % of its two cells, as Korean reads in a coding font (116 % still left a gap; 139 % — exactly two cells — grew taller than
+// the row and was cut at the top), and the Latin letters and the cell grid stay as they were. A computer without it (Windows: Malgun
+// Gothic) goes on down the list.
+export const TERM_HANGUL = 'PGL Term Hangul'
+export const TERM_HANGUL_SCALE = 1.25
+export const TERM_FONT = `"SF Mono", Menlo, Monaco, Consolas, "D2Coding", "Nanum Gothic Coding", "${TERM_HANGUL}", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans Mono CJK KR", monospace`
 export const MIN_CONTRAST = 4.5
 
 export const TERM_THEMES = {

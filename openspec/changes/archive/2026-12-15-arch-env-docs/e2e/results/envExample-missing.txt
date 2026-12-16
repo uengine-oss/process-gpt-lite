@@ -1,0 +1,9 @@
+$ server/.env.example 에서 PRO_HANDBACK_BUSY_MS= 줄을 지우고 돌림(시험 뒤 되돌림)
+✖ 서버 코드가 읽는 PRO_* 는 모두 server/.env.example 에 기본값과 함께 있다(일부러 뺀 것은 까닭과 함께 위 목록에) (59.784166ms)
+✔ 일부러 뺀 목록은 지금도 코드에 있고 .env.example 에는 없다(목록이 낡지 않게) (46.54575ms)
+✔ server/.env.example · install/docker-compose.yml 의 PRO_* 는 서버 코드가 읽는 이름이다(오타 · 낡은 이름 없음) (51.14425ms)
+✔ 설치 설명서 표의 PRO_* 는 Compose 로도 넘어가고(같은 .env 키 · 같은 기본값), 그 .env 키는 install/.env.example 에 있다 (1.852625ms)
+ℹ pass 3
+ℹ fail 1
+✖ failing tests:
+    PRO_HANDBACK_BUSY_MS (server/lib/agentBrowser.js)

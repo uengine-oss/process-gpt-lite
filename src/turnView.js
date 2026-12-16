@@ -12,6 +12,18 @@ export const elapsed = (t, now = Date.now()) => Math.max(0, now - (t.skew || 0) 
 // since the last event came
 export const idle = (t, now = Date.now()) => Math.max(0, now - (t.seenAt || now))
 
+// One to-do active for long (server lib/turnPlan.js — turn.notice longStep: {todo, since, after}): → {todo, after, ms} — ms: how long it has
+// been active, on this clock (never less than the bar it passed) — or null; not while the turn is being stopped (its 「멈추는 중」 says enough)
+export function longStepOf(t, now = Date.now()) {
+  const l = t?.longStep
+  if (!l?.todo || t.stage?.stage === 'stopping') return null
+  const after = Math.max(0, Number(l.after) || 0)
+  const since = Number(l.since) || 0
+  return { todo: String(l.todo), after, ms: Math.max(after, since ? now - (t.skew || 0) - since : after) }
+}
+// the bar as the line says it: 「10분」 · 「90초」 (the screen's translator reads both)
+export const overText = (ms) => (ms >= 60_000 ? `${Math.floor(ms / 60_000)}분` : `${Math.max(1, Math.round(ms / 1000))}초`)
+
 // the handler started: the first planned step is the one being done
 const STARTED = ['queued', 'preparing', 'working', 'writing']
 // The steps as they stand: the agent's to-dos once it wrote them (they are the truth from then on), else the plan's — the first one
