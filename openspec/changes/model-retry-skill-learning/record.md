@@ -41,8 +41,27 @@
 - [F-MR-01·02 화면 시험](e2e/README.md)을 1280과 390에서 실행해 네 건 모두 통과했다. 이 변경의 OpenSpec 엄격 검증도 통과했다.
 - 승인된 설계 범위에서 도구 없는 응답과 추출, 요청별 외부 전달 동의 및 별도 저장 승인을 유지했다. 운영 활성화, 기록 보관 기한과 여러 서버 사이의 중단 처리는 별도 확인이 필요하다. 운영 설정과 데이터는 바꾸지 않았다.
 
+## 12월 17일 실제 Lite 화면 확인
+
+- 12월 15일 영상은 구성 요소만 띄운 격리 화면이었다. 이번에는 이 작업 트리의 코드로 자체 스택(`e2e/lib/localStack.js`)을 띄우고, 로그인한 실제 Lite의 `/chat` 기본 채팅과 `/settings/skills`에서 기능을 확인했다. 입력창 「+」의 「이번 답변 방식」, 대화의 단계별 답변 카드와 승인, 설정 › 스킬의 「내 스킬 · 비공개」와 「글에서 항목 추출하기」, 지식의 내 스킬 폴더(SKILL.md)까지 실제 화면에서 연결돼 있었다. 따라서 제품 코드는 수정하지 않았다.
+- [F-MR-03 · 04 · 05 실제 화면 시험](e2e/README.md) 세 건이 통과했다(21.6초). 같은 날 단위 · HTTP 회귀 37건도 통과했다. 사진은 `e2e/results/live/`에 저장했으며 PC 1280과 휴대폰 390의 밤 테마로 촬영했다. 모델은 시험 파일이 띄운 대역을 사용했다.
+- 환경: 개발 DB(:54322)에 SQL 087을 적용하고 verify를 통과했다. 화면 빌드에 필요한 `pako`가 공용 `pgpt-pro/node_modules`에 없어 `/chat`이 열리지 않았다. 그래서 작업 트리의 `node_modules` 링크를 다른 작업 트리와 같은 `process-gpt-lite-videos/node_modules`로 바꿨다. 이 링크는 git이 추적하지 않는다.
+- 설정 › 스킬의 항목 이름은 `answer-plan-<UUID>`처럼 사람이 읽기 어렵다. 설명은 「계획 수립」으로 표시된다. 결함은 아니지만 검수 때 살펴볼 부분이다.
+
 ## 영상
 
-- 데모: `factory-1215/media/model-retry-skill-learning/demo.mp4` · 49초
-- 구현 설명: `factory-1215/media/model-retry-skill-learning/explain.mp4` · 2분 17초
-- 작업 공간에 보관한 로컬 파일이다. 실제 Vue 컴포넌트의 격리 화면과 가상 입력·모의 모델을 사용했으며 한국어 자막과 오프라인 합성 음성을 넣었다. 외부에 게시하지 않았다.
+- 데모(대역 — AI 모델 게이트웨이만 모의 응답, 화면 · Lite 서버 · 개발 DB · 개인 스킬 저장은 실제): https://youtu.be/bu7B3jvEHRM (2:34, 일부 공개). 로그인한 실제 Lite에서 기본 채팅 「+」 → 「이번 답변 방식」 계획 수립 → 동의 없이 보내면 로컬에서 멈춤 → 이번 글 외부 전달 동의 → 로컬 프렌티스 실패 → Claude Haiku 성공 → 「선배님의 노하우를 배워 놓을까요?」 승인 → 설정 › 스킬 「내 스킬 · 비공개」 → 지식의 SKILL.md 절차 → 다음 회고 계획은 승인한 절차로 로컬 첫 시도 성공 → 설정 「글에서 항목 추출하기」 할 일 → 저장 안 함.
+- 구현 설명: https://youtu.be/ihbYmuT3jv8 (2:54, 일부 공개). 요청과 지난 영상의 문제 슬라이드, 턴을 다시 돌리지 않는 이유, 구성도(`diagrams/model-retry-skill-learning-ko-3-arch.html`), 단계별 판단 순서, 저장 모양, 바뀐 것 표, 실제 화면(F-MR-03 · 04 사진), 시험과 시험하지 않은 것.
+- 나레이션은 로컬 Qwen3-TTS(안치윤 복제)로 만들었고, 글은 codex gpt-6-astra로 다듬었다. 화면은 가로 16:9(1920×1080)다.
+- 원본 폴더: `pgpt-pro/demo/product/model-retry-skill-learning-demo-ko/` · `pgpt-pro/demo/explain/` (slug `model-retry-skill-learning-ko`) · `pgpt-pro/demo/product/model-retry-skill-learning-explain-ko/`
+- 스펙 증거: `e2e/results/live/model-retry-skill-learning-demo-ko-frame-01~06.webp`(멈춤 · 전환 카드 · 절차 제안 · SKILL.md · 재사용 · 추출), 화면 시험 사진 `e2e/results/live/f-mr-*.png`
+- 데모 판 4(rec/run.json): Lite `cc9fb41d` · 회사 `mrsl-live` · 모델 호출 local · local · haiku(계획) → local(계획, 승인한 절차) → local · haiku(추출) · 페이지 오류 0
+
+### 이전 버전
+
+- 12-15 공장 판: 실제 Vue 컴포넌트의 격리 화면 · 가상 입력 · 모의 모델 · 오프라인 합성 음성, 로컬 파일 `factory-1215/media/model-retry-skill-learning/` demo.mp4(49초) · explain.mp4(2분 17초), 게시 안 함 — 12-17 사용자 「엉뚱한 곳」 지적으로 쓰지 않음
+
+## 영상 요청
+
+- 영상 요청 · 2026-12-16 22:00 · PO · (글 없음)
+- 영상 · 2026-12-17 05:40 · 만드는 중 · 에이전트가 실제 앱 화면으로 녹화(12-17 규칙)
