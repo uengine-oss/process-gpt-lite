@@ -67,3 +67,12 @@
 - 영상 요청 · 2026-12-16 22:00 · PO · (글 없음)
 - 영상 · 2026-12-17 05:40 · 만드는 중 · 에이전트가 실제 앱 화면으로 녹화(12-17 규칙)
 - 검증 · 2026-12-17 08:27 · 단계 A+B · 고칠 것 1 · 물을 것 3 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 검증 · 2026-12-17 08:36 · 단계 A+B · 고칠 것 0 · 물을 것 2 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+
+## 12월 17일 main 병합 · SQL 090 · 저장 실패 처리
+
+- main을 병합했다(`git merge origin/main`, 3419c2bc). `server/lib/agent.js`의 `handleTurn`에는 main의 `taskRead`와 이 변경의 `retry` · `disconnect`를 함께 두었다. `.env.example`과 `e2e/README.md`는 두 변경을 모두 반영했고, 이 변경의 시험 절은 194로 옮겼다.
+- main의 `087_offer_once.sql`과 번호가 겹쳐 실행 기록 SQL을 `server/sql/090_model_retry.sql`로 옮겼다. 확인 SQL은 `server/sql/verify/090_model_retry.sql`이다. 열린 change에서는 088 android-context-app-links, 089 milestone-trip-reminders, 090 이 변경으로 번호를 나눴다. deploy.json과 시험 · 문서의 참조도 맞췄다. verify.md는 손으로 고치지 않았다.
+- 08:27 독립 검증의 고칠 것 1건을 고쳤다. 승인 뒤 스킬 저장이 실패하면 실행이 `saving`에 남던 문제다. 이제 같은 절차의 승인 대기로 되돌리고 500과 안내를 보낸다. 스펙 시나리오 「승인했지만 스킬 저장이 실패한다」와 HTTP 시험을 추가했다. `.env.example` 주석과 tasks 번호 겹침도 바로잡았다.
+- 다시 시험했다. 단위 · HTTP 50/50, 실제 Lite 화면 F-MR-03 · 04 · 05 3/3, 격리 화면 F-MR-01 · 02 4/4, 임시 PostgreSQL 16 권한 시험(090 두 번 적용)과 실제 대화 경로 1/1이 통과했다. OpenSpec 엄격 검증도 통과했다.
+- 08:36 독립 검증 결과는 고칠 것 0 · 물을 것 2다. 운영 정책을 둘 곳 · Opus 단계 여부와 실행 기록 보관 기한을 정해야 한다. 그래서 `review-request.sh`는 「판정이 통과가 아님」으로 검수 요청을 거절했다(끝 코드 4). `--skip-verify`는 쓰지 않았다.
