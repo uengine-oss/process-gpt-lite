@@ -34,6 +34,7 @@
   - 대역: 「내 PC」는 데스크톱 앱의 실행기 코드를 이 맥에서 시험용으로 실행한 것이고, Codex는 시험 대역(`fake-tui.js`를 감싼 `standin-tui.cjs`)이다. 브라우저 작업은 서버의 실제 Chromium으로 가상의 노트 사이트(`server/test/fixtures/notebooks.mjs`)에서 수행했고, 무엇을 할지 정하는 모델과 판정에는 시험 대역을 썼다. 이 내용은 나레이션 첫 절과 설명란에 밝혔다.
 - 구현 설명(2:59 · 일부 공개 · uEngine): https://youtu.be/NnJ-1dc6Edc — 문제(녹화 상황을 슬라이드로 설명) · 변경 전 실제 화면 재현 · 원인 · 구성도 · 내 PC와 브라우저의 흐름 · 결정 사항과 독립 검토에서 수정한 사항 · 실제 화면(이 데모 녹화와 F-BFP 사진) · 시험과 수행하지 않은 항목. 이전 버전: https://youtu.be/CFkbTzixdxw · https://youtu.be/DPQGo-f1bsA
 - 사진: 내 PC `openspec/specs/local-agents/e2e/results/local-agent-followup-progress-demo-ko-frame-01~06.webp`, 브라우저 `openspec/specs/browser-handoff/shots/local-agent-followup-progress-demo-ko-br-01~06.webp`, 시험 `openspec/specs/browser-handoff/shots/bfp*.png`.
+- 제작 파일 삭제 · 2026-12-17 19:13 · 41곳 · 약 667MB (`pgpt-pro/demo/product/local-agent-followup-progress-demo-ko` 폴더 전체 — 녹화 · 편집 · 나레이션 · 장면 · 최종본 · record.mjs · 대역 스크립트, `pgpt-pro/demo/explain/`의 `local-agent-followup-progress-v2-ko` 도해 4 · 그림 13 · 나레이션 · 미리 보기 · 최종본 4 · 대본, 바뀌기 전 비교용 작업 트리(516MB, `git worktree remove`), /tmp 녹화 빌드 · 시험용 브라우저 프로필 · 로그. 데모 계정 행은 녹화 스크립트가 끝에서 지웠다)
 
 ### 이전 버전
 
@@ -53,9 +54,7 @@
 - OpenSpec 엄격 검사, 단위 시험 4건과 Chromium 390·1280px 화면 시험 2건을 다시 통과했다.
 - 기준 브랜치 301d6a09와의 통합 미리 보기에서 `sendRun` 인자 한 곳이 충돌했다. 임시 사본에서 첨부만 보낸 메시지의 `filler`와 상태 경합 재시도 횟수 `retries`를 함께 받고 재시도할 때도 `filler`를 전달했다. 해당 사본에서 소켓 전용 PostgreSQL 채팅·로컬 에이전트 시험 64건이 통과했다. 작업 브랜치에는 병합하지 않았다.
 
-## 검수 요청
 
-- 검수 요청 · 2026-12-15 22:15
 
 ## 승인
 
@@ -77,3 +76,7 @@
 - 검증 · 2026-12-17 08:14 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
 - 검증 · 2026-12-17 08:32 · 단계 A+B · 통과 (verify.md)
 - 검증 · 2026-12-17 08:32 · 단계 A+B · 통과 (verify.md)
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-17 19:14
