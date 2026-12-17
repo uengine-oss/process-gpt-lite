@@ -420,7 +420,7 @@ const turnCtx = new AsyncLocalStorage()
 export function runTurn(args) {
   // the person wrote in this thread again: a question the agent asked in it is past (its notice and Home card go — lib/askPerson.js)
   // (a handback is not the person writing)
-  if (!args.auto && !args.handback) ASK.settle(args.user.id, { via: 'chat', threadId: args.threadId }).catch(() => {})
+  if (!args.auto && !args.handback && !args.retry) ASK.settle(args.user.id, { via: 'chat', threadId: args.threadId }).catch(() => {})
   const turn = turns.enqueue({ userId: args.user.id, threadId: args.threadId })
   turn.front = true
   // source: what the turn was started from (a mail's Home card — {actionId}): a teammate's answer asked for in it fills that card's reply too
@@ -811,7 +811,7 @@ export async function taskWordsOf(userId, threadId, text) {
   console.log(`[local-agents] words in a room with a browser task: ${onActive ? `for the task (${r.activeRead.pick})` : onEnded ? `go on with the task (${r.endedRead.pick})` : 'for the picked agent'} thread=${String(threadId).slice(0, 8)}`)
   return onActive || onEnded ? r : null
 }
-async function handleTurn({ user, session, threadId, text, context, onDelta, files, conversation, noFolder, fresh, habitId, openDoc, refs, again = false, composed = false, clientId = null, handback = null, answers = null, applying = null, skillFork = null, noPc = false, taskRead = null }) {
+async function handleTurn({ user, session, retry, disconnect, threadId, text, context, onDelta, files, conversation, noFolder, fresh, habitId, openDoc, refs, again = false, composed = false, clientId = null, handback = null, answers = null, applying = null, skillFork = null, noPc = false, taskRead = null }) {
   const userId = user.id
   // a room this person can no longer reach (a shared project they left or were taken out of, or whose owner is off the team) gets nothing of
   // theirs — not their line, not a router's reading: a server-started turn (a handback, a queued follow-up, a habit's routine) reaches here
@@ -820,6 +820,27 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   if (!room0) {
     console.warn(`[turn] not a room of this person's: thread=${String(threadId || '').slice(0, 8)} user=${String(userId).slice(0, 8)}`)
     return null
+  }
+  // A read-only answer has no agent routing, history lookup, tool calls or resumable side effects.
+  if (retry) {
+    if (room0.kind !== 'chat') return null
+    const turn = turnCtx.getStore().turn
+    const signal = AbortSignal.any([turn.abort.signal, disconnect])
+    let claimed = false
+    try {
+      const reply = await retry({ signal, onClaim: async () => {
+        await addMessage(userId, threadId, 'user', 'text', { text, clientId, readOnlyAnswer: true })
+        claimed = true
+        await setThreadStatus(userId, threadId, 'working')
+      } })
+      if (reply.duplicate || turn.gone) return reply.duplicate ? reply : null
+      return await addMessage(userId, threadId, 'agent', 'text', reply)
+    } catch (e) {
+      if (!claimed) throw e
+      return addMessage(userId, threadId, 'agent', 'text', { text: '단계별 답변을 완료하지 못했어요.', failed: true })
+    } finally {
+      if (claimed) await setThreadStatus(userId, threadId, null)
+    }
   }
   // a project room's turn: its model calls — and the agent's (lib/agentMeta.js labelMeta) — count under the project too (lib/usage.js)
   if (room0.kind === 'project') setUsage({ project: String(room0.id || threadId) })

@@ -52,6 +52,11 @@ import { every as repeatEvery } from './lib/every.js'
 import { listSchedules, deleteSchedule, ontoTimer, startScheduleTicker } from './lib/scheduler.js'
 import { generatePanel, revisePanel, savePanelData, proxyFetch } from './lib/panels.js'
 import { chat } from './lib/llm.js'
+import { retryForChat } from './lib/modelRetryRuns.js'
+import { policyOf as retryPolicyOf, stepAllowed } from './lib/modelRetry.js'
+import * as retrySettings from './lib/modelRetrySettings.js'
+import { modelRetryRoutes } from './routes/modelRetry.js'
+import { show as showSkillFile } from './lib/folders/git.js'
 import * as mail from './lib/mail.js'
 import { reviewFor, recordReview } from './lib/review.js'
 import { processRoutes } from './routes/process.js'
@@ -908,6 +913,20 @@ async function postMessage(req, res, t, clientId) {
     const place = await movedPlaceOf(req.user, String(req.body.conversation.id)).catch(() => null)
     if (place) return res.status(409).json({ error: L(`이 대화는 프로젝트 「${String(place.project.title || '').slice(0, 40)}」로 옮겼어요. 그 프로젝트에서 이어서 질문해 주세요.`, `This conversation moved to the project "${String(place.project.title || '').slice(0, 40)}". Ask there to go on.`), code: 'moved', place })
   }
+  if (Object.hasOwn(req.body, 'modelRetry')) {
+    const retry = retryForChat(modelRetryDeps, req.user, t, req.body, clientId, retryPolicyOf(await modelRetryDeps.settings(config.tenantId).catch(() => null)))
+    if (!retry) return res.status(403).json({ error: '단계별 답변은 권한이 있는 기본 채팅에서 글만 보낼 수 있어요.' })
+    const { send, end } = openStream(res)
+    const disconnect = new AbortController()
+    res.once('close', () => disconnect.abort())
+    try {
+      const final = await runTurn({ user: req.user, threadId: t.id, text: req.body.text, clientId, retry, disconnect: disconnect.signal })
+      send('done', final)
+    } catch {
+      send('error', { message: '단계별 답변을 완료하지 못했어요.' })
+    } finally { end() }
+    return
+  }
   // the composer's picker named a CLI on the sender's own PC (lib/localAgents/chat.js): the message goes to their desktop — the server
   // agent is not called for it; a refusal (a project folder they may not edit, no desktop at all) is said in the chat under the message.
   // Words for a browser task of theirs in this room (one under way, waiting, or stopped — 「다시해봐」) are that task's all the same: read by
@@ -1219,6 +1238,27 @@ app.post('/api/cron/fire', async (req, res) => {
   res.json({ ok: true })
   fire(req.body.id)
 })
+
+// 단계별 모델 전환 (change model-retry-skill-learning): the company's settings (lib/modelRetrySettings.js — 설정 › 시스템 설정, administrators),
+// each step checked against the person's plan seat right before it is called
+const modelRetryDeps = {
+  tenant: () => config.tenantId, q, call: chat,
+  settings: (tenant) => retrySettings.settingsOf(q, tenant),
+  saveSettings: (tenant, input, by) => retrySettings.saveSettings(q, tenant, input, by),
+  isAdmin: (user) => team.isAdmin(user),
+  async modelAllowed(tenant, userId, step) {
+    return stepAllowed(step, await retrySettings.seatTiersOf(tenant, userId))
+  },
+  save: (user, dir, name) => skills.saveDraftPrivate(user, dir, name, { cards: false }),
+  async readPrivate(user, name) {
+    const v = await skills.visibility(name)
+    if (v?.visibility !== 'private' || String(v.author_id) !== user.id) return
+    const f = await skills.skillFolder(name)
+    if (!f || f.settings?.trash || String(f.id) !== String(v.folder_id) || String(f.created_by) !== user.id) return
+    return showSkillFile(f.repo_path, 'main', 'SKILL.md').then(b => b.toString('utf8')).catch(() => null)
+  },
+}
+app.use(modelRetryRoutes(auth, modelRetryDeps))
 
 // ---------- missions (scheduled skills) ----------
 const ownSchedule = async (req) => (await q('select * from pro_schedules where id=$1 and user_id=$2', [req.params.id, req.user.id]))[0]
@@ -1623,6 +1663,12 @@ const server = app.listen(config.port, async () => {
       const n = await journal.sweep()
       if (n) console.log(`[journal] ${n} row(s) past ${journal.LIMITS().days} days removed`)
     }, { first: 150_000 })
+    // 단계별 모델 전환의 실행 기록 past each company's retention (90 days unless its administrator set it) — once a day, every company in one
+    // statement; saved runs (the ones that became a skill) stay (lib/modelRetrySettings.js)
+    every(24 * 3600_000, async () => {
+      const n = await retrySettings.sweepExpired(q)
+      if (n) console.log(`[model-retry] ${n} run record(s) past their retention removed`)
+    }, { first: 160_000 })
   }
   // every company's plan, re-applied to LiteLLM every ten minutes (lib/plans/apply.js)
   startPlanSync(forEachTenant)

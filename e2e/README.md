@@ -550,6 +550,8 @@ ProcessGPT 포털의 설정 › 테마 설정 「휴대폰 화면」에서 「�
 
 ## 단계별 시험 수
 
+2026-12-15 · 12-17 추가분은 feature 2파일 5건(F-MR-01 · 02는 전용 설정의 격리 화면, F-MR-03 · 04 · 05는 실제 Lite 화면)이다. 아래 과거 집계와 별도로 검증했다.
+
 | 단계 | 파일 | 시험 수 |
 |---|---|---|
 | smoke | `tests/smoke/*.spec.js` (6개) | 74 |
@@ -5555,3 +5557,15 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run learn -- \
 | 데스크톱 0.2.14 새 판 배포 뒤 실제 PC 창 | — | — | 손 확인 | ✗(새 판 필요) |
 
 12-14 결과(이 작업 트리): BH-U 12/12 · BHO-U 5/5 · BI-U 45/45 · desktop browser.test 38/38 · i18n 3/3 · browserDriver 손길(실제 Electron) · 옛 데스크톱 통과 · browser-local 「이 PC에서 보기」 통과 · F-AB-13…20 통과(F-AB-13은 carry-on-not-stall 뒤 가짜 판정이 고르기 질문에 첫 보기를 골라 main 에서도 실패하던 것 — 가짜가 「ask」로 답하게 고침, F-AB-19는 F-AB-20이 남긴 그 사람의 습관이 같은 주소에서 지우기를 덮어 실패 — 두 시험이 시작 · 끝에 그 사람의 브라우저 기억을 비움).
+
+### 194. 채팅과 글 추출의 단계별 모델 전환과 승인 후 스킬 재사용 (스펙 `model-retry-skill-learning`)
+
+| 시험 | 화면과 기대 결과 | 단계 |
+|---|---|---|
+| F-MR-02 | 채팅 입력창에서 계획 수립 선택 → 이번 글의 외부 전달 허용 여부, 전환과 승인·재사용 확인 | ✅ feature 1건 |
+| F-MR-01 | 외부 전달 미동의 시 중단 → 전환 뒤 저장 거절 → 다시 실행해 승인 → 내 스킬 목록과 다음 글 로컬 성공 확인 | ✅ feature 1건 |
+| F-MR-03 | 실제 Lite (PC 1280): 꺼진 회사는 + 메뉴에 없음 → 관리자가 `/settings/system` 「단계별 모델 전환」을 켜고 로컬 · 중간 · Haiku 모델을 적음(Opus 기본 꺼짐 · 보관 90일) → `/chat` 계획 수립 · 미동의 시 로컬에서 멈춤 → 동의 → 로컬 · 중간 실패 → Claude Haiku 성공 → 승인 → `/settings/skills` 「내 스킬 · 비공개」 → 다음 계획 로컬 첫 시도 성공 · Opus 호출 없음 | ✅ feature 1건 |
+| F-MR-04 | 실제 Lite `/settings/skills` (PC 1280): 「글에서 항목 추출하기」 할 일 → 로컬 원문에 없는 인용 → 중간 모델 성공 → 저장 안 함 | ✅ feature 1건 |
+| F-MR-05 | 휴대폰 390 밤: 채팅 탭의 카드 세 장 · + 메뉴의 이번 답변 방식 · 시스템 설정의 단계 · 설정 › 스킬, 가로 넘침 없음 | ✅ feature 1건 |
+
+[실행 방법](../docs/model-retry-skill-learning/README.md) · [격리 범위와 화면 증거](../openspec/changes/model-retry-skill-learning/e2e/README.md). 전용 설정에서 테스트용 서버를 직접 띄운다. F-MR-03 · 04 · 05는 `tests/feature/model-retry-live.spec.js` — 자기 스택(lib/localStack.js)과 개발 DB(SQL 090), 모델 대역으로 실제 Lite 화면을 밟는다(2026-12-17).

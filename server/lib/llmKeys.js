@@ -184,9 +184,9 @@ async function attempt(make, auth) {
 // send(auth) makes the request with {key, tags}. A spent limit the plan lets overflow (the company's pool on a
 // pooled plan, a person's own limits elsewhere) goes on in the company's extra usage pool when it is open;
 // otherwise (or once the pool is spent) it is a QuotaError. Other answers come back as they are.
-export async function send(make) {
+export async function send(make, { singleAttempt = false } = {}) {
   const auth = current()
-  if (!enabled()) return make(auth)
+  if (singleAttempt || !enabled()) return make(auth)
   let r = await attempt(make, auth)
   if (r.res) return r.res
   // the person's own period (a week, the billing month, or an administrator's monthly limit) words the refusal

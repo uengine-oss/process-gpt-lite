@@ -925,7 +925,7 @@ export const useApp = defineStore('app', {
       const back = takenBack.get(`${key}\n${text}`)
       takenBack.delete(`${key}\n${text}`)
       const again = back && Date.now() - back.at < TAKEN_BACK_MS ? back.id : null
-      const entry = { id: again || newId(), threadId, key, conv: conversation || null, text, context, files, refs, openDoc, agent, fresh: !!opts.fresh, ...(opts.noPc ? { noPc: true } : {}), ...(opts.answers ? { answers: String(opts.answers) } : {}), at: Date.now(), tries: 0 }
+      const entry = { id: again || newId(), ...(opts.modelRetry ? { modelRetry: opts.modelRetry } : {}), threadId, key, conv: conversation || null, text, context, files, refs, openDoc, agent, fresh: !!opts.fresh, ...(opts.noPc ? { noPc: true } : {}), ...(opts.answers ? { answers: String(opts.answers) } : {}), at: Date.now(), tries: 0 }
       tookChips.set(entry.id, pending)
       // behind a message of this room not taken yet: it waits its turn (the server answers them in the order they reach it)
       if (this.unsent.some((u) => u.threadId === threadId && u.state !== 'failed')) { this.keepUnsent({ ...entry, state: 'waiting' }); this.runUnsent(threadId); return }
@@ -960,7 +960,7 @@ export const useApp = defineStore('app', {
       const tookIt = new Promise((ok) => { took = ok })
       const run = stream(`/threads/${threadId}/messages`, { text: entry.text, context: entry.context, files: entry.files, conversation: entry.conv || undefined, openDoc: entry.openDoc,
         ...(entry.refs?.length ? { refs: entry.refs } : {}), ...(entry.fresh ? { fresh: true } : {}), ...(entry.agent && entry.agent !== 'default' ? { agent: entry.agent } : {}),
-        ...(entry.answers ? { answers: entry.answers } : {}), ...(entry.noPc ? { noPc: true } : {}), clientId: entry.id }, (ev, data) => {
+        ...(entry.modelRetry ? { modelRetry: entry.modelRetry } : {}), ...(entry.answers ? { answers: entry.answers } : {}), ...(entry.noPc ? { noPc: true } : {}), clientId: entry.id }, (ev, data) => {
         if (ev === 'delta' && this.drafts[threadId] != null) this.drafts[threadId] += data.d
         // the draft was an interim text after all (a tool call followed it — server lib/turnPlan.js): back to 「생각하는 중」
         if (ev === 'retract' && this.drafts[threadId] != null) this.drafts[threadId] = ''
@@ -1067,7 +1067,7 @@ export const useApp = defineStore('app', {
       tookChips.delete(id)
       if (chips.length) this.attachments = [...this.attachments, ...chips.filter((a) => !this.attachments.some((b) => b.id === a.id))]
       if (u.refs?.length) this.addFileRefs(u.refs)
-      return { text: u.text, threadId: u.threadId, key: u.key }
+      return { text: u.text, threadId: u.threadId, key: u.key, ...(u.modelRetry ? { modelRetry: u.modelRetry } : {}) }
     },
     // 다시 보내기 on a message kept for the person: asked again (a new window), in its place in the room's order
     retryUnsent(id) {
