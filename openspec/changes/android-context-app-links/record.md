@@ -103,3 +103,7 @@
 - 제작 파일 삭제 · 2026-12-17 19:21 · 81곳 · 136.6MB (`pgpt-pro/demo/product/context-app-links-demo-ko` 폴더 전체 — 녹화 · 편집 · 나레이션 · 장면 · 최종본 · stack.mjs · record.mjs · android.mjs, 업로드용 `context-app-links-explain-ko`, `pgpt-pro/demo/explain/` 의 `context-app-links-ko` 도해 5 · 그림 8 · 나레이션 · 미리 보기 · 최종본 4 · 대본, /tmp 의 지도 대역 앱 프로젝트 · APK 둘 · 휴대폰 녹화 사본 · 녹화용 웹 빌드 · 스택 임시 폴더 · 로그와 화면 사진. 데모 계정 둘(pro-rt-context-app-links-a · b)의 행 — 약속 4 · 알림 · 대화방 · 스레드 · 팀 · 프로필 · users 4 · auth.users 2 — 도 지웠다. 에뮬레이터 harkalarm-test 는 읽기 전용 인스턴스라 AVD 는 그대로다)
 - 검증 · 2026-12-17 19:21 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 계획 검토 change — 세 승인(proposal · spec · design) 전에는 구현하지 않음 (verify.md)
 - 검증 · 2026-12-17 19:23 · 단계 A+B · 통과 (verify.md)
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-17 19:26
