@@ -17,3 +17,17 @@
 **시험**: `android` JVM `ServerAddressTest` · `AlarmPolicyTest`, 서버 `test/alarms.test.js`(AL-U) · `test/androidAlarm.test.js`, 에뮬레이터 확인(카탈로그 §126, 스펙 증거 `openspec/specs/android-app/e2e/README.md` · `openspec/specs/strong-alarm/e2e/README.md`).
 
 **빌드**: `cd android && JAVA_HOME=<JDK 17> ./gradlew testDebugUnitTest assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk`(디버그 서명 — 배포용 아님). `android/local.properties` 에 `sdk.dir` 를 둔다(커밋하지 않음).
+
+## 2026-12-16 — 상시 상황인식 (change 보드 `android-always-on-awareness`, PO 요청)
+
+**무엇을 왜**: 「라이트버전의 안드로이드앱을 … 상시 상황인식이 가능한 앱으로」 — VAD → 온디바이스 STT → 경량 LLM 3단계 트리거, 클라우드 없이. 결정의 까닭 · 고르지 않은 안 · 그림 · 판단 모델 실측은 ADR `openspec/changes/android-always-on-awareness/design.md`(병합 때 archive 로) 와 `research/judge-models.md`.
+
+**구성 요소와 흐름**
+- 네이티브 `app/src/main/cpp`: whisper.cpp 1.9.6(Silero VAD · Whisper) + llama.cpp b13372 를 ggml 하나로 `libpgpt_ondevice.so`(arm64, dotprod · fp16 — `OnDevice.cpuOk` 가 먼저 본다). 소스는 빌드 때 고정 태그 + SHA-256 으로 받는다.
+- 앱 `awareness/`: `AwarenessService`(microphone 포그라운드 — 받기 · 일 · 내려받기 스레드, 켜짐 알림) ← `AwarenessPolicy`(LIVE · DEFER · PAUSE) · `Segmenter` · `SpeechQueue`(휴대폰 파일) · `Conversation` · `Judge`(두 걸음, `clue` 자리 확률) · `ModelStore`(내려받기 · SHA-256) · `AwarenessStore` · `AwarenessRules`(스킬). 설정은 `SetupActivity` 의 「상시 상황인식」 절, 다시 켜짐 · 앱 업데이트는 `AlarmReceiver`.
+- 다리 · 서버: 페이지(`src/androidAwareness.js`)가 `pendingClues` → `POST /api/awareness/clues` → `cluesSent`, 회사 기준 `GET /api/awareness/skill` → `setAwarenessSkill`. 서버 `lib/awareness.js` 가 단서마다 `notifications`(종류 `awareness`) 하나, Home 「상황」 카드.
+- 스킬 `skills/awareness-clue` — 기준 · 항목 프롬프트, 문턱 · VAD · 배터리 · 상한 · 모델 목록. APK 에는 빌드 때 복사(`copyAwarenessSkill`).
+
+**빌드**: NDK r27(27.2.12479018) · CMake 3.22.1 이 필요하다 — `android/local.properties` 에 `ndk.dir` · `cmake.dir`(또는 SDK 의 `ndk/27.2.12479018` · `cmake/3.22.1`). 첫 빌드는 소스를 받고 ggml 을 컴파일하느라 몇 분 걸린다. 디버그 빌드에만 WAV 를 마이크 대신 넣는 수신기(`src/debug`)가 있다.
+
+**함정**: whisper.cpp 의 스트리밍 VAD 는 LSTM 상태를 처음에 비우지 않는다 — 열자마자 `whisper_vad_reset_state`. 앱 프로세스에서는 비우지 않으면 어떤 소리에도 같은 확률이 나온다(단독 실행 파일에서는 메모리가 0 이라 드러나지 않음).

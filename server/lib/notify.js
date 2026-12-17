@@ -236,10 +236,15 @@ export async function notifyMember(me, member, { title, text }) {
 }
 
 // A result for one person (a scheduled skill run): same table, so the bell and push carry it too. → the row's id
-export async function notifyUser(userId, { type, title, text, url }) {
-  const rows = await q(`insert into notifications(id,user_id,title,type,description,url,tenant_id) values (gen_random_uuid(),$1,$2,$3,$4,$5,$6) returning id`,
-    [userId, title, type, text, url, T()])
-  emit(userId, 'notifications', {})
+// once: the url names one thing (a phone's clue — lib/awareness.js) — a row with that url for that person already there means none is added
+// (→ null), checked in the insert itself so two servers asked at once mostly agree
+export async function notifyUser(userId, { type, title, text, url }, { once = false, query = q } = {}) {
+  const rows = once
+    ? await query(`insert into notifications(id,user_id,title,type,description,url,tenant_id) select gen_random_uuid(),$1,$2,$3,$4,$5,$6
+                   where not exists (select 1 from notifications where tenant_id=$6 and user_id=$1 and url=$5) returning id`, [userId, title, type, text, url, T()])
+    : await query(`insert into notifications(id,user_id,title,type,description,url,tenant_id) values (gen_random_uuid(),$1,$2,$3,$4,$5,$6) returning id`,
+      [userId, title, type, text, url, T()])
+  if (rows?.length) emit(userId, 'notifications', {})
   return rows?.[0]?.id || null
 }
 

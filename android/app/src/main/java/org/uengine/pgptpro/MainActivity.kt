@@ -28,6 +28,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import org.uengine.pgptpro.awareness.AwarenessService
+import org.uengine.pgptpro.awareness.AwarenessSetup
+import org.uengine.pgptpro.awareness.AwarenessStore
 
 /**
  * Process GPT Lite's mobile web, full screen, from the server the user chose (SetupActivity — the desktop app's way of choosing).
@@ -111,10 +114,18 @@ class MainActivity : AppCompatActivity() {
         inApp(intent.getStringExtra(EXTRA_OPEN).orEmpty())?.let { if (::web.isInitialized) web.loadUrl(prefs.serverUrl + it) }
     }
 
-    // answered on the alarm screen while the page was behind it: the page sends them to the server now
+    // answered on the alarm screen while the page was behind it: the page sends them to the server now — and the clues 상시 상황인식
+    // judged meanwhile (src/androidAwareness.js)
     override fun onResume() {
         super.onResume()
-        if (::web.isInitialized) web.evaluateJavascript("window.dispatchEvent(new Event('pgl:alarm-acked'))", null)
+        if (::web.isInitialized) web.evaluateJavascript("window.dispatchEvent(new Event('pgl:alarm-acked'));window.dispatchEvent(new Event('pgl:awareness-clue'))", null)
+    }
+
+    // a clue judged while the page is open: the page gives it to the server now
+    private val clueReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: Intent) {
+            if (::web.isInitialized) web.evaluateJavascript("window.dispatchEvent(new Event('pgl:awareness-clue'))", null)
+        }
     }
 
     private val askPost = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -190,11 +201,36 @@ class MainActivity : AppCompatActivity() {
         /** What this phone allows for a strong alarm (the page's settings show it). */
         @JavascriptInterface fun alarmSupport(): String = AlarmSetup.support(applicationContext).toString()
         @JavascriptInterface fun openAlarmSettings() { runOnUiThread { startActivity(Intent(this@MainActivity, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_ALARM, true)) } }
+
+        // ---- 상시 상황인식 (src/androidAwareness.js) ----
+        /** what this phone can and does: {awareness, supported, on, state, reason, pending, skill} */
+        @JavascriptInterface fun awarenessSupport(): String = AwarenessSetup.support(applicationContext).toString()
+        /** the clues judged here for this server and the person signed in on the page (`user` — the session's subject), not given to the
+         *  server yet (a JSON array) — kept until cluesSent. No one signed in: none. Another server's or another person's: never. */
+        @JavascriptInterface fun pendingClues(user: String?): String =
+            if (user.isNullOrBlank()) "[]" else AwarenessStore(applicationContext).pendingFor(prefs.serverUrl, user.trim()).toString()
+        /** the ids the server took (a JSON array) → no longer pending; → how many */
+        @JavascriptInterface fun cluesSent(json: String?, user: String?): Int {
+            val a = try { org.json.JSONArray(json ?: "[]") } catch (e: Exception) { return 0 }
+            if (user.isNullOrBlank()) return 0
+            return AwarenessStore(applicationContext).sent((0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }, prefs.serverUrl, user.trim())
+        }
+        /** the company's awareness-clue skill ({version, rules, prompts}, GET /api/awareness/skill) → "new" | "same" | "bad" */
+        @JavascriptInterface fun setAwarenessSkill(json: String?): String {
+            val s = AwarenessStore(applicationContext)
+            if (json.isNullOrBlank()) return "bad"
+            val before = s.skillVersion()
+            return if (s.putSkill(json)) { AwarenessService.instance?.kick(); "new" } else if (before.isNotEmpty()) "same" else "bad"
+        }
+        @JavascriptInterface fun openAwarenessSettings() { runOnUiThread { startActivity(Intent(this@MainActivity, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_AWARENESS, true)) } }
     }
 
     @Volatile private var isFront = false
-    override fun onStart() { super.onStart(); isFront = true }
-    override fun onStop() { super.onStop(); isFront = false }
+    override fun onStart() {
+        super.onStart(); isFront = true
+        ContextCompat.registerReceiver(this, clueReceiver, android.content.IntentFilter(AwarenessService.BROADCAST_CLUE), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+    override fun onStop() { super.onStop(); isFront = false; try { unregisterReceiver(clueReceiver) } catch (_: Exception) {} }
 
     private fun showError(text: String) {
         val dp = resources.displayMetrics.density
@@ -211,4 +247,4 @@ class MainActivity : AppCompatActivity() {
 }
 
 /** Version string without enabling the BuildConfig feature. */
-object BuildConfigLite { const val VERSION = "0.2.0" }
+object BuildConfigLite { const val VERSION = "0.3.0" }
