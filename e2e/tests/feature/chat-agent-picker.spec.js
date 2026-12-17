@@ -168,6 +168,8 @@ test('F-CA-03 이어서 보낸 메시지는 같은 세션에 들어간다 — �
   await expect(desk.locator('[data-test=local-run]')).toHaveCount(1)
   expect((await chatJobs()).length).toBe(1)
   expect(new Set(cliLog().filter((l) => l.received).map((l) => l.session)).size).toBe(1)
+  const followup = desk.locator('.row.r-user.k-text').filter({ hasText: '견적서 보내기' }).last()
+  await expect(followup.locator('xpath=following-sibling::*[@data-id][1]')).toHaveClass(/k-local_run/)
   await shot(desk, 'ca03-follow-up')
 })
 

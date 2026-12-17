@@ -23,6 +23,7 @@ import { useApp } from '../stores/app.js'
 import { useRoute, useRouter } from 'vue-router'
 import { dur, elapsed, longStepOf, overText } from '../turnView.js'
 import { pinnedTaskId } from '../pinnedTask.js'
+import { placeFollowups, placedUnder } from '../localFollowup.js'
 import { answeredInline } from '../inlineAnswer.js'
 
 // asideRoom: (foot) → how high over the bottom what the #aside slot shows floats over the list (the files' pile above the composer —
@@ -38,7 +39,9 @@ const scroller = ref(null)
 // (a project's plan is a row of its room, never a chat message — server lib/projectNote.js; the plan chip opens it)
 // (a browser task's pending pick-one card is answered on the task card itself — src/inlineAnswer.js: it is not shown twice; once answered
 // it stands in the chat as the record of the answer, 「✓ 승인」)
-const list = computed(() => (app.thread || []).filter((m) => m.kind !== 'note' && !answeredInline(app.thread, m)))
+// (a run that took more of the person's words — a CLI on their PC, or a browser task they steered, answered or went on with on its card — is
+// shown right under the latest of those words: src/localFollowup.js)
+const list = computed(() => placeFollowups((app.thread || []).filter((m) => m.kind !== 'note' && !answeredInline(app.thread, m))))
 const runs = computed(() => fileRuns(list.value))
 // (one running browser task card stays in view at the top while the chat scrolls: the newest one — with several tasks running side by side
 // (#154) every pinned card sat at the same spot on top of the others; the rest stay where they are in the conversation)
@@ -49,7 +52,12 @@ const status = computed(() => app.status[app.activeId] || (app.active?.status ==
 const md = (t) => safeMarkdown(hidePaths(t || ''), { html: 'text' })
 // hark: a quiet date line where the day changes, and "읽음" under the last thing the user said
 const dayOf = (m) => new Date(m.created_at).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })
-const newDay = (i) => i > 0 && dayOf(list.value[i]) !== dayOf(list.value[i - 1])
+// A repositioned card belongs to the day of the request, even across midnight.
+const rowDay = (i) => {
+  const m = list.value[i], prev = list.value[i - 1]
+  return dayOf(placedUnder(m, prev) ? prev : m)
+}
+const newDay = (i) => i > 0 && rowDay(i) !== rowDay(i - 1)
 const lastUser = computed(() => [...list.value].reverse().find((m) => m.role === 'user')?.id)
 // (not under a message the server has not saved yet: 새 프로젝트's first message while its room is made)
 const seen = (m) => m.id === lastUser.value && !m.content?.local && (status.value || draft.value != null || list.value[list.value.length - 1]?.id !== m.id)
@@ -348,7 +356,7 @@ watch([inner, narrowed, pinnedTask, () => app.activeId, () => app.forkNow?.id], 
 // Narrowing to a conversation, back to the whole chat or to another one opens a view too: at its newest message from the first frame
 // (2026-11-28 phone recording: 「맨 위로 스크롤을 하려고 하는데 … 맨 아래로 다시 해줘야 되고」 — the bar is at the top of the list, so
 // the new view kept that place, the top; back in the whole chat a smooth scroll then ran down all of it, blank cards flashing by)
-watch(() => [list.value.length, draft.value, narrowed.value], ([n, , v], old) => toBottom(!props.keepTop && n > 0 && (!old?.[0] || v !== old[2])))
+watch(() => [list.value.length, draft.value, narrowed.value, list.value.at(-1)?.id], ([n, , v], old) => toBottom(!props.keepTop && n > 0 && (!old?.[0] || v !== old[2])))
 // a task card that starts waiting or ends grows by its reason and the button that answers it: on a phone that part fell
 // under the composer while the card above it said 「로그인 필요」 (2026-11-21) — keep it in sight (again once the frame loads)
 const settled = computed(() => list.value.filter((m) => m.kind === 'task' && ['needs_input', 'failed', 'needs_review', 'done'].includes(m.content?.state))

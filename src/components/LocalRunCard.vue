@@ -1,4 +1,5 @@
 <script setup>
+import { followupStatus } from '../localFollowup.js'
 // A step run by a CLI agent on its assignee's own computer (server lib/localAgents): who runs it on which computer, the step, where it is
 // (waiting for the PC app · sent · running · steering · done · handed to the server), how long, and the CLI's session — its own terminal
 // (LocalTerminal: the person's interactive CLI, the same screen for every viewer), the suggestions stacked at its input, then the input.
@@ -39,6 +40,7 @@ import { lockPage } from '../pageLock.js'
 const props = defineProps({ run: { type: Object, required: true }, compact: Boolean })
 const app = useApp()
 const r = computed(() => props.run)
+const followup = computed(() => followupStatus(r.value))
 const text = ref('')
 const picked = ref(null) // the suggestion loaded into the line
 const proposal = ref('')
@@ -212,6 +214,9 @@ async function delegate() {
         title="지금 하는 일을 멈춰요(터미널의 Esc). 세션은 그대로라 이어서 말할 수 있어요" @click="stop"><i aria-hidden="true"></i>멈추기</button>
     </div>
     <p class="st" data-test="local-run-text">{{ r.text }}</p>
+    <p v-if="followup" class="followup" role="status" data-test="local-run-followup" :data-state="followup.state">
+      {{ followup.label }} <span v-if="followup.reason">{{ followup.reason }}</span>
+    </p>
     <p v-if="r.pcUpdate" class="upd" data-test="local-run-pc-update">
       <span>{{ r.pcUpdate.text }}</span>
       <a :href="r.pcUpdate.download" target="_blank" rel="noopener" data-test="local-run-pc-update-link">새 버전 받기</a>
@@ -219,7 +224,7 @@ async function delegate() {
 
     <!-- the CLI's session: its conversation or its terminal (or its last lines), the steers that went in, the suggestions waiting at its
          input, the input -->
-    <div v-if="lines.length || r.steers?.length || live || session" class="term" data-test="local-run-term">
+    <div v-if="lines.length || (!r.chat && r.steers?.length) || r.suggestions?.length || live || session" class="term" data-test="local-run-term">
       <template v-if="session && relay">
         <div class="vrow">
           <div class="views" role="tablist" data-test="local-run-views">
@@ -316,6 +321,8 @@ async function delegate() {
 .ok .pill { background: color-mix(in srgb, var(--color-success) 30%, transparent); }
 .bad .pill { background: var(--color-error); color: #fff; }
 .wait .pill { background: color-mix(in srgb, var(--color-attention) 26%, transparent); }
+.followup { margin: 0; font-size: 13px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.followup[data-state="failed"] { color: var(--color-error); }
 .st { margin: 0; color: var(--text-primary); line-height: 1.45; overflow-wrap: anywhere; }
 /* the session: the two views, then what went in, the suggestions, the input — in Lite's tokens (light and dark) */
 .term { border-radius: 16px; background: var(--cell-bg); color: var(--text-primary); font-size: 13px; padding: 8px; border: 1px solid var(--hairline);
