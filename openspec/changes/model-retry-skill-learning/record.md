@@ -57,6 +57,7 @@
 - 스펙 증거: `e2e/results/live/model-retry-skill-learning-demo-ko-frame-01~07.webp`(관리자 설정 · 멈춤 · 전환 카드 · 절차 제안 · SKILL.md · 재사용 · 추출), 화면 시험 사진 `e2e/results/live/f-mr-*.png`
 - 데모 2판(rec/run.json): Lite `4b2b3096` · 회사 `mrsl-live` · 모델 호출 local · local · mid · haiku(계획) → local(계획, 승인한 절차) → local · mid(추출) · Opus 호출 없음 · 페이지 오류 0
 - 제작 파일 삭제 · 2026-12-17 08:23 · 6곳 · 216.5 MB(1판 — 데모 폴더 · 설명 올린 폴더 · explain 의 slug 파일 · factory-1215 사본 · 작업 트리 e2e/reports 옛 영상과 격리 화면 녹화 · 녹화용 scratch)
+- 제작 파일 삭제 · 2026-12-17 20:06 · 4곳 · 211.7 MB(2판 — 데모 폴더 · 설명 올린 폴더 · explain 의 slug 파일 · 녹화용 scratch, 시험 계정 행도 지움)
 
 ### 이전 버전
 
