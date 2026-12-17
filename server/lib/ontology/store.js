@@ -11,6 +11,7 @@ import neo4j from 'neo4j-driver'
 import pg from 'pg'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { config } from '../../config.js'
+import { guardClient } from '../dbGuard.js'
 
 const env = (k, d = '') => process.env[k] ?? d
 export const ontologyConfig = () => ({
@@ -143,7 +144,7 @@ async function installGraph(g) {
   const c = ontologyConfig()
   if (!c.admin && c.install === 'bolt') { await ensureGraphOverBolt(g); made.add(g); return g }
   if (!c.admin) { made.add(g); return g } // an install whose graphs were made by its installer
-  const db = new pg.Client({ connectionString: c.admin })
+  const db = guardClient(new pg.Client({ connectionString: c.admin }), 'graph admin')
   await db.connect()
   try {
     const have = await db.query(`select 1 from og_catalog.graph where name=$1`, [g]).catch(() => ({ rows: [] }))
@@ -174,7 +175,7 @@ export async function dropGraph(tenant = config.tenantId) {
     finally { await s.close().catch(() => {}) }
   }
   if (!c.admin) return false
-  const db = new pg.Client({ connectionString: c.admin })
+  const db = guardClient(new pg.Client({ connectionString: c.admin }), 'graph admin')
   await db.connect()
   try {
     const have = await db.query(`select 1 from og_catalog.graph where name=$1`, [g]).catch(() => ({ rows: [] }))
