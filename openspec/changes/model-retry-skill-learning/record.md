@@ -50,13 +50,13 @@
 
 ## 영상
 
-- 데모(대역 — AI 모델 게이트웨이만 모의 응답, 화면 · Lite 서버 · 개발 DB · 개인 스킬 저장은 실제): https://youtu.be/bu7B3jvEHRM (2:34, 일부 공개). 로그인한 실제 Lite에서 기본 채팅 「+」 → 「이번 답변 방식」 계획 수립 → 동의 없이 보내면 로컬에서 멈춤 → 이번 글 외부 전달 동의 → 로컬 프렌티스 실패 → Claude Haiku 성공 → 「선배님의 노하우를 배워 놓을까요?」 승인 → 설정 › 스킬 「내 스킬 · 비공개」 → 지식의 SKILL.md 절차 → 다음 회고 계획은 승인한 절차로 로컬 첫 시도 성공 → 설정 「글에서 항목 추출하기」 할 일 → 저장 안 함.
-- 구현 설명: https://youtu.be/ihbYmuT3jv8 (2:54, 일부 공개). 요청과 지난 영상의 문제 슬라이드, 턴을 다시 돌리지 않는 이유, 구성도(`diagrams/model-retry-skill-learning-ko-3-arch.html`), 단계별 판단 순서, 저장 모양, 바뀐 것 표, 실제 화면(F-MR-03 · 04 사진), 시험과 시험하지 않은 것.
+- 데모(대역 — AI 모델 게이트웨이만 모의 응답, 화면 · Lite 서버 · 개발 DB · 개인 스킬 저장은 실제): https://youtu.be/QEhLHAQM52M (2:46, 일부 공개). 회사 설정판이다. 꺼진 회사는 + 메뉴에 「이번 답변 방식」이 없다 → 관리자가 설정 › 시스템 설정 「단계별 모델 전환」을 켜고 로컬 · 중간 · Haiku 모델을 적음(Opus 꺼 둠 · 보관 90일) → 기본 채팅 계획 수립, 동의 없이 보내면 로컬에서 멈춤 → 동의 → 로컬 · 중간 모델 실패 → Claude Haiku 성공 → 「선배님의 노하우를 배워 놓을까요?」 승인 → 설정 › 스킬 「내 스킬 · 비공개」 → 지식의 SKILL.md 절차 → 다음 회고 계획은 로컬 첫 시도 성공, Opus 미호출 → 설정 「글에서 항목 추출하기」(로컬 실패 → 중간 모델 성공) → 저장 안 함. 이전 버전: https://youtu.be/bu7B3jvEHRM (2:34, 사람별 환경 변수판)
+- 구현 설명: https://youtu.be/6eqAkW9I1eg (3:05, 일부 공개). 회사 설정판이다. 요청과 12-17 결정, 턴을 다시 돌리지 않는 이유, 구성도(입구 셋 · 회사 설정 · 요금제 좌석), 단계별 판단 순서, 저장 모양(실행 기록 · 회사 설정 · 내 스킬), 새로 정한 것 표, 실제 화면(관리자 설정 · 채팅 · 추출 사진), 시험과 시험하지 않은 것. 이전 버전: https://youtu.be/ihbYmuT3jv8 (2:54, 사람별 환경 변수판)
 - 나레이션은 로컬 Qwen3-TTS(안치윤 복제)로 만들었고, 글은 codex gpt-6-astra로 다듬었다. 화면은 가로 16:9(1920×1080)다.
 - 원본 폴더: `pgpt-pro/demo/product/model-retry-skill-learning-demo-ko/` · `pgpt-pro/demo/explain/` (slug `model-retry-skill-learning-ko`) · `pgpt-pro/demo/product/model-retry-skill-learning-explain-ko/`
-- 스펙 증거: `e2e/results/live/model-retry-skill-learning-demo-ko-frame-01~06.webp`(멈춤 · 전환 카드 · 절차 제안 · SKILL.md · 재사용 · 추출), 화면 시험 사진 `e2e/results/live/f-mr-*.png`
-- 데모 판 4(rec/run.json): Lite `cc9fb41d` · 회사 `mrsl-live` · 모델 호출 local · local · haiku(계획) → local(계획, 승인한 절차) → local · haiku(추출) · 페이지 오류 0
-- 제작 파일 삭제 · 2026-12-17 08:23 · 6곳 · 216.5 MB(데모 폴더 · 설명 올린 폴더 · explain 의 slug 파일 · factory-1215 사본 · 작업 트리 e2e/reports 옛 영상과 격리 화면 녹화 · 녹화용 scratch)
+- 스펙 증거: `e2e/results/live/model-retry-skill-learning-demo-ko-frame-01~07.webp`(관리자 설정 · 멈춤 · 전환 카드 · 절차 제안 · SKILL.md · 재사용 · 추출), 화면 시험 사진 `e2e/results/live/f-mr-*.png`
+- 데모 2판(rec/run.json): Lite `4b2b3096` · 회사 `mrsl-live` · 모델 호출 local · local · mid · haiku(계획) → local(계획, 승인한 절차) → local · mid(추출) · Opus 호출 없음 · 페이지 오류 0
+- 제작 파일 삭제 · 2026-12-17 08:23 · 6곳 · 216.5 MB(1판 — 데모 폴더 · 설명 올린 폴더 · explain 의 slug 파일 · factory-1215 사본 · 작업 트리 e2e/reports 옛 영상과 격리 화면 녹화 · 녹화용 scratch)
 
 ### 이전 버전
 
