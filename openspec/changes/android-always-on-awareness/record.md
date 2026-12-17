@@ -18,6 +18,7 @@
 - 구현 설명(2:31 · 일부 공개 · uEngine): https://youtu.be/bKDQMa2S4LU — 요청 · 당시 구현된 내용(슬라이드) · 구성도(네이티브 라이브러리 하나 · 서비스 · 스킬 · 페이지 연결부 · 서버) · 듣기 → 받아쓰기 → 판단 흐름과 실행 계획(통화 · 발열 · 배터리 · 충전 때 일괄 처리) · 판단 모델 비교와 두 단계 · 확률 0.7 · 설계와 달라진 점(단서의 소유자 · 백업에서 제외 · VAD 상태 초기화) · 실제 앱 화면(이 데모 녹화의 동의 · 켜짐 알림 · Home 카드) · 시험 결과와 미확인 사항(실기기 배터리 · 발열, 동의 문구 법무 확인).
 - 사진: `openspec/specs/android-app/e2e/results/android-awareness-demo-ko-frame-01~06.webp`(최종본에서 추출 — 계정 설정의 「상시 상황인식 설정」 · 동의 창 · 켜짐 알림 · 받아쓴 말 · 단서 · Home 「상황」 카드), 시험 사진 `aw-e-*.png` · `aw-f-02-*.png`.
 - 녹화 중 발견한 점: 맥 부하(부하 평균 최대 600 이상)로 기존 AVD `pgpt`가 부팅되지 않아(zygote 중단) 새 AVD를 만들었고, 시스템 UI에 「응답하지 않음」이 떠 에뮬레이터를 다시 켰다. 녹화 스크립트 결함 두 가지(계정 경로 확인식의 `\/` 이스케이프, 휴대폰 설정 시트의 「닫기」가 position: fixed라 offsetParent가 없음)를 고쳤다. 제품 결함은 없었다 — 단서는 Lite로 돌아오는 순간 서버로 전송돼 카드 하나로 표시됐다.
+- 제작 파일 삭제 · 2026-12-17 19:48 · 25곳 · 15.2GB (`pgpt-pro/demo/product/android-awareness-demo-ko` 폴더 전체 — 녹화 · 편집 · 나레이션 · 최종본 · record.mjs · compose.py, 업로드용 `android-awareness-explain-ko`, `pgpt-pro/demo/explain/` 의 `android-awareness-explain-ko` 도해 6 · 그림 7 · 나레이션 · 최종본 4 · 대본, /tmp 의 녹화용 웹 빌드 · 대화 녹음 · 로그 · 업로드 목록, 모델 파일 사본(/tmp/aw-models), 녹화용 AVD `pgpt-aware`(앱 데이터 · 모델 포함). 데모 계정 pro-rt-android-awareness-a 의 행 — 알림 · 프로필 · 스레드 · 팀 · users 2 · auth.users — 도 지웠다)
 
 ## 사용자 결정 · 2026-12-17
 
