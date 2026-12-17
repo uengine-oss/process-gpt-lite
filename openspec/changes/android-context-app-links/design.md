@@ -1,10 +1,10 @@
 # ADR: 약속 장소는 모델이 판단하고, 길 안내는 Android 앱이 정해 둔 지도 앱의 공식 검색 링크로만 연다
 
-- 상태: 제안 · 2026-12-16 (계획 검토 — 구현 전 초안. 구현 뒤 실제 코드에 맞춰 고친다)
-- 결정 기록: 아직 없음 — 승인 때 D-1216-NN 으로 남긴다. 아래 결정 1~9 는 구현자의 위임 판단 초안이다
+- 상태: 채택 · 2026-12-17 (계획 검토 2026-12-16 → spec · design 승인 2026-12-17 07:16 → 구현. 이 문서는 구현에 맞춰 고친 판)
+- 결정 기록: 사용자 결정 2026-12-17 — 1차 길 안내 앱은 네이버 지도 · 카카오맵 · 휴대폰에 맡기기(Q1 (가), record.md 「사용자 결정」). 나머지 결정 1~9 는 구현자의 위임 판단(승인됨)
 - 스펙: `openspec/specs/context-app-links`(새 능력 — 「가는 곳이 있는 약속에는 「길 안내」가 있다」 외), `openspec/specs/android-app` 「앱은 정해 둔 길 안내 앱만 연다」
 - 설계 노트: 이 문서
-- PR: 없음(구현 전)
+- PR: 검수 요청 때 만든다(가지 `feat/android-context-app-links`)
 - 작업 보드: change `android-context-app-links`
 
 ## Context
@@ -97,7 +97,7 @@
 
 판정 모델에 세 보기(찾아 갈 곳 · 가는 곳 없음 · 어디인지 모름)의 확률을 묻는다. 출장 판단(D-AG-26)과 같이 첫 글자 확률(`oddsOf`)을 먼저, 안 되면 보기마다 JSON(`judge` `all`)을 쓴다. 서버는 `place.goMin` · `place.noneMin`(기본 0.6)만 적용한다. 「첫 글자 확률 → 안 되면 JSON」 대체와 「서버 프로세스마다 동시에 몇 개까지」 상한은 출장 판단(검토 대상 `server/lib/agenda/trip.js` 의 출장 판단 · `judges` 상한)에 이미 있으므로, 그 둘을 약속 판단이 함께 쓰는 작은 함수로 빼서 출장 판단과 장소 판단이 같이 쓴다(같은 일을 하는 두 번째 구현을 만들지 않음 — 독립 검증 B1-3). 질문 글은 약속 알림 스킬의 프롬프트(`prompts/place.md`), 기준값은 `rules.json` 의 `place` 에 둔다. 모델에는 셋만 보낸다: 제목, 장소 글(둘 다 글 속 주소는 기존 `hideUrls` 로 「(링크: 도메인)」), 참여 주소의 유무(주소 자체는 보내지 않음). 메모 · 원문 · 참여자 · 좌표는 보내지 않는다. 제목은 같은 판정 모델이 약속을 읽을 때 이미 본 글이라 새로 나가는 정보가 아니다. 스펙의 두 요구(「장소는 모델이…」 · 「길 안내는 … 검색어로만…」)가 이 셋을 같은 말로 적는다.
 
-판단은 Home 이 약속을 보일 때 판단이 없거나(장소 글이 바뀐) 약속에 대해 뒤에서 시작한다. Home 의 응답은 기다리지 않고, 끝나면 그 약속을 볼 수 있는 사람 모두(방 약속은 참여자, 메일 약속은 주인 — 기존 보이는 범위)에게 `agenda` 사건을 보낸다. 사건 통로(`server/lib/bus.js`)는 그 서버 프로세스에 붙은 연결로만 가므로, 판단한 서버에 붙은 화면은 그 자리에서 바뀌고 다른 서버에 붙은 화면은 다음에 Home 을 읽을 때 바뀐다. 기존 약속 알림의 `agenda` 사건도 같은 한계다. 그동안 그 화면의 단추는 묻는 단추로 동작하므로 틀린 링크가 생기지 않는다. 서버 사이 사건 전달(Redis 등)은 이 change 의 범위가 아니다 — 필요해지면 모든 사건에 함께 적용할 일이다. 결과는 약속 행의 새 열(`place` jsonb)에 「판단한 장소 글 · 결과 · 확률 · 모델」로 저장하고, 장소 글이 그대로면 다시 판단하지 않는다.
+판단은 Home 이 약속을 보일 때(「다가오는 약속」과 「출장 준비」 목록을 만들 때) 판단이 없거나(장소 글이 바뀐) 약속에 대해 뒤에서 시작한다. Home 의 응답은 기다리지 않고, 끝나면 그 약속을 볼 수 있는 사람 모두(방 약속은 참여자, 메일 약속은 주인 — 기존 보이는 범위)에게 `agenda` 사건을 보낸다. 사건 통로(`server/lib/bus.js`)는 그 서버 프로세스에 붙은 연결로만 가므로, 판단한 서버에 붙은 화면은 그 자리에서 바뀌고 다른 서버에 붙은 화면은 다음에 Home 을 읽을 때 바뀐다. 기존 약속 알림의 `agenda` 사건도 같은 한계다. 그동안 그 화면의 단추는 묻는 단추로 동작하므로 틀린 링크가 생기지 않는다. 서버 사이 사건 전달(Redis 등)은 이 change 의 범위가 아니다 — 필요해지면 모든 사건에 함께 적용할 일이다. 결과는 약속 행의 새 열(`place` jsonb)에 「판단한 장소 글 · 결과 · 확률 · 모델」로 저장하고, 장소 글이 그대로면 다시 판단하지 않는다.
 
 **고르지 않은 안:**
 - 낱말 · 정규식(「온라인」 · 「Zoom」 · 「회의실」 목록) — 저장소 원칙 위반(사람 말의 뜻을 코드로 읽지 않는다). 「강남 위워크 (온라인 병행)」 같은 글을 가르지 못한다.
@@ -108,7 +108,7 @@
 
 ### 4. 모르면 묻는다 — 단추는 두되 누를 때 묻고, 답은 그 사람 · 그 장소 글에만 쓴다
 
-「어디인지 모름」 · 판단 없음 · 판단 실패인 약속의 단추는 누르면 「어디로 안내할까요?」를 보인다. 입력 칸에는 장소 글을 그대로 넣는다(추측해 채우지 않음). 「이 곳으로 안내」는 같은 누름으로 앱을 열고 그 글을 그 사람의 답으로 저장한다(누름과 열기가 한 번이라 저장이 늦어도 열기는 막히지 않는다). 답은 `place.people[<사람>]` 에 「답한 때의 장소 글」과 함께 두고, 약속의 장소 글이 바뀌면 쓰지 않는다. 「안내할 곳 없어요」도 같은 자리에 둔다.
+「어디인지 모름」 · 판단 없음 · 판단 실패인 약속의 단추는 누르면 「어디로 안내할까요?」를 보인다. 입력 칸에는 장소 글을 그대로 넣는다(추측해 채우지 않음). 「이 곳으로 안내」는 같은 누름으로 앱을 열고 그 글을 그 사람의 답으로 저장한다(누름과 열기가 한 번이라 저장이 늦어도 열기는 막히지 않는다). 답은 `place_nav.people[<사람>]` 에 「답한 때의 장소 글」과 함께 두고, 약속의 장소 글이 바뀌면 쓰지 않는다. 「안내할 곳 없어요」도 같은 자리에 둔다.
 
 **고르지 않은 안:**
 - 묻는 약속마다 카드에 질문을 미리 띄우기 — 사무실 회의실 약속(「3층 회의실」)처럼 안내가 필요 없는 약속마다 질문이 쌓여 Home 이 시끄럽다. 길 안내를 원하는 사람만 누를 때 답하면 된다.
@@ -132,13 +132,14 @@
 - 네이버 지도 웹 주소 — 공식 문서에서 웹 검색 주소 꼴을 찾지 못했다.
 - 휴대폰 Chrome 의 `intent://` — 웹에 두 번째 링크 생성기가 필요하다. 2차(#15).
 
-### 7. 저장은 새 열 하나(SQL)이고, SQL 전에는 「약속 알림」처럼 조용히 기다린다
+### 7. 저장은 새 열 하나(SQL 088)이고, SQL 전에는 「약속 알림」처럼 조용히 기다린다
 
-`pro_agenda_items` 에 `place jsonb not null default '{}'` 를 더한다(SQL 번호는 병합 때 main 의 다음 빈 번호 — 지금 가안 088. milestone-trip-reminders 가 087 을 쓰고 main 에도 087 이 있어 그 change 가 먼저 번호를 바꿀 수 있다). 열이 없을 때의 오류(42703 — 이 열만)는 「place」 부분으로 한 번 경고하고 10분 동안 그 부분만 쉰다(D-AG-31 · 38 의 `missing` · `absent` 틀을 다시 쓰되, 부분 이름과 경고 문구는 067 과 따로 둔다). 그동안 단추는 늘 묻고 답은 저장하지 않는다(답 저장은 503 `place_off`).
+`pro_agenda_items` 에 `place_nav jsonb not null default '{}'` 를 더한다(번호 088 확정 — `server/sql/088_agenda_place.sql` · 확인 쿼리 `server/sql/verify/088_agenda_place.sql` · change 의 `deploy.json`). 열 이름을 `place` 로 하지 않은 것은 `pro_profile.place`(평소 있는 곳)와 열 없음 오류(42703)의 열 이름으로 헷갈리지 않게 하려는 것이다. 칸의 모양은 `{judged: {loc, state, p, by, model, at}, judging: <맡은 때>, retry: {loc, tries, next}, people: {<사람>: {loc, query | none, at}}}` 이다.
 
-주의할 점 둘(독립 검증 B2-2 · B2-3):
-- 지금 약속 목록은 열 없음(42703)을 「067 전체가 없음」으로 보고 Home 목록을 비운다. 그래서 `place` 는 약속을 읽는 기존 열 목록에 넣지 않고 따로 읽는다(목록을 읽은 뒤 그 약속들의 `place` 만 한 번 더 읽고, 그 읽기가 열 없음이면 「place」 부분만 쉬고 목록은 그대로 낸다). 「SQL 전에도 Home 목록이 비지 않는다」를 PL-U 로 시험한다.
-- 판단 결과(`place.judged` · `judging` · `tries` · `next`)와 사람별 답(`place.people.<사람>`)은 한 칸에 있으므로, 쓸 때는 늘 경로별 `jsonb_set`(또는 `||` 로 그 키만)으로 쓴다. 칸 전체를 읽어 고쳐 쓰지 않는다 — 판단 결과를 쓰는 서버가 그 사이 저장된 다른 사람의 답을 지우지 않게 하기 위해서다(스펙 「다른 사람의 답과 장소 판단 결과는 지워지지 않는다」).
+SQL 전에 대한 두 가지(독립 검증 B2-2 · B2-3 을 구현에서 확인한 것):
+- 약속은 원래 `i.*` 로 읽으므로 이 열을 이름으로 부르는 읽기가 없다. 열이 없으면 `placeNav` 가 빈 값이 되어 단추는 묻는 단추가 되고, 「다가오는 약속」 · 「출장 준비」 목록은 비지 않는다(시험 PL-NS-01 — 개발 DB 에 088 을 돌리기 전에 실제로 확인). 처음 설계의 「따로 읽기」는 필요 없었다.
+- 열 없음(42703 — `place_nav` 만)은 판단을 맡는 쓰기와 답 저장에서만 난다. 「place」 부분으로 경고를 한 번 남기고(067 의 경고와 따로) 10분 동안 판단을 쉰다. 판단 모델은 맡기(쓰기) 뒤에 부르므로 SQL 전에는 모델을 부르지 않는다. 답 저장은 503 `place_off`.
+- 판단 결과와 사람별 답은 한 칸에 있으므로, 모든 쓰기는 지금 행의 값에 그 키만 `||` 로 더하거나 뺀다(맡기 · 결과 · 다시 묻기 · 답). 칸 전체를 읽어 고쳐 쓰지 않는다(시험 PL-I-04 — 답 쓰기와 판단 쓰기를 동시에).
 
 **고르지 않은 안:**
 - `created_by_model` jsonb 에 끼워 넣기 — 「약속을 읽은 모델의 기록」과 「장소 판단 · 사람의 답」이 한 칸에 섞인다.
@@ -146,15 +147,17 @@
 
 ### 8. 단추는 컴포넌트 하나로 세 카드에 끼운다
 
-「다가오는 약속」 · 「출장 준비」 · 알림 카드는 같은 단추 컴포넌트(가칭 `PlaceButton`)와 페이지 모듈(가칭 `src/navLink.js` — 다리 유무, 시트, 웹 지도 주소, 알림 → 약속 찾기)을 쓴다. 다리를 찾는 일은 새로 만들지 않고 강력 알람의 기존 감지(`src/androidAlarm.js` 의 다리 찾기 — 시험에서 가짜 다리를 넘기는 방식 포함)를 함께 쓴다. 「길 안내를 열 수 있는가」는 그 다리에 `openNav` 가 있는지로만 본다(옛 0.2.0 앱은 다리는 있어도 `openNav` 가 없다). 알림 카드는 알림의 `url` 이 「다가오는 약속」 목록의 약속 `source.url` 과 같은 것이 **하나**일 때만 단추를 보인다(같은 메시지에서 정한 약속이 둘이면 보이지 않음). `agenda_trip` 알림은 `url` 의 약속 id 를 쓴다. 알림 행에 새 칸을 더하지 않는다(`notifications` 는 Process GPT 본판의 테이블).
+「다가오는 약속」 · 「출장 준비」 · 알림 카드는 같은 단추 컴포넌트(`src/components/PlaceButton.vue`)와 페이지 모듈(`src/navLink.js` — 다리 유무, 이 휴대폰에 있는 앱, 웹 지도 주소, 알림 → 약속 찾기)을 쓴다. 「어느 앱으로 열까요?」 · 「어디로 안내할까요?」 · 「…이 이 휴대폰에 없어요」는 떠 있는 창이 아니라 그 카드 안에 펼쳐진다(휴대폰에서 다른 카드를 가리지 않음). 다리를 찾는 일은 새로 만들지 않고 강력 알람의 기존 감지(`src/androidAlarm.js` 의 다리 찾기 — 시험에서 가짜 다리를 넘기는 방식 포함)를 함께 쓴다. 「길 안내를 열 수 있는가」는 그 다리에 `openNav` 가 있는지로만 본다(옛 0.2.0 앱은 다리는 있어도 `openNav` 가 없다). 알림 카드는 알림의 `url` 이 「다가오는 약속」 목록의 약속 `source.url` 과 같은 것이 **하나**일 때만 단추를 보인다(같은 메시지에서 정한 약속이 둘이면 보이지 않음). `agenda_trip` 알림은 `url` 의 약속 id 를 쓴다. 알림 행에 새 칸을 더하지 않는다(`notifications` 는 Process GPT 본판의 테이블).
 
 **고르지 않은 안:**
 - 알림 `url` 에 약속 id 를 붙이기 — 알림 카드의 「열기」는 그 `url` 을 끝까지 정확히 맞춰 메시지 · 메일을 열고, 푸시(`public/sw.js`)도 같은 `url` 을 페이지에 넘기므로 기존 열기를 깨뜨릴 수 있다.
 - 카드마다 단추를 따로 만들기 — 같은 일을 하는 구현이 셋이 된다.
 
-### 9. 티맵 · 카카오내비는 1차에 넣지 않고 묻는다
+### 9. 티맵 · 카카오내비 · 바로 길 안내는 1차에 넣지 않는다(사용자 결정 2026-12-17)
 
-티맵은 공식 URL Scheme 문서가 없고(공식은 앱 키가 필요한 SDK), 커뮤니티의 `tmap://` 꼴은 좌표가 필요하거나(`route`) Android 에서 확인된 적이 없다(`search?name=`). 카카오내비는 공식 SDK 가 있지만 카카오 디벨로퍼스 앱 등록(네이티브 앱 키 · 키 해시)과 좌표가 필요하다. 둘 다 1차의 「키 · 비용 · 추측 없음」을 벗어나므로 Q1 로 묻는다.
+티맵은 공식 URL Scheme 문서가 없고(공식은 앱 키가 필요한 SDK), 커뮤니티의 `tmap://` 꼴은 좌표가 필요하거나(`route`) Android 에서 확인된 적이 없다(`search?name=`). 카카오내비는 공식 SDK 가 있지만 카카오 디벨로퍼스 앱 등록(네이티브 앱 키 · 키 해시)과 좌표가 필요하다. 계획 검토에서 이것을 Q1 로 물었고, 사용자는 (가) — 공식 규격이 있고 키 · 비용이 없는 네이버 지도 · 카카오맵 · 휴대폰에 맡기기만 — 를 골랐다. 서버는 길 안내 앱 값으로 이 셋과 「매번 묻기」만 받고(`tmap` 은 400), 앱의 허용 목록도 이 셋뿐이다. 「휴대폰에 맡기기」(`geo:`)로 휴대폰에 있는 다른 지도 앱을 고를 수는 있으나, 티맵이 `geo:` 를 받는지는 확인하지 못했다.
+
+**고르지 않은 안:** (나) 티맵을 문서 없는 꼴로 「실험」 표시와 함께, (다) 장소 → 좌표 변환 키를 두고 바로 길 안내 · 티맵 · 카카오내비 — 둘 다 사용자 결정으로 2차(비교표 #5~#7).
 
 ## 근거 — 딥링크 규격 조사(2026-12-16)
 
@@ -175,36 +178,49 @@
 
 ## 그림
 
-구현 전 초안이라 `<<planned>>` 는 만들 것, 나머지는 지금 코드에 있는 것이다. 구현 뒤 실제 이름으로 다시 그린다.
+지금 코드에 있는 것이다(구현 뒤 다시 그림).
 
 ### 구조
 
 ```mermaid
 classDiagram
   class AgendaPlace["lib/agenda/place.js"] {
-    <<planned>>
+    <<module>>
     +placeRules(skill) rules
-    +placeOptions() options
-    +judgePlace(item) weights
+    +placeOn(rules) bool
+    +placeState(item) text
+    +placeOptions() go_none_unclear
+    +judgePlace(item, deps) weights
     +decidePlace(p, rules) go_none_ask
-    +owePlaces(items, viewer)
-    +navOf(item, viewer) nav
-    +answerPlace(viewer, itemId, body)
     +searchWords(text) query
+    +navOf(item, userId, rules) nav
+    +owed(item, rules, now) bool
+    +owePlaces(items, opts) job
+    -claim(item, rules) bool
+    -judgeOne(item, opts)
+    +answerPlace(viewer, itemId, body) nav
+    +placeMissing(e) bool
+    +placeAbsent() bool
+  }
+  class Weigh["lib/agenda/weigh.js"] {
+    <<module>>
+    +weighOptions(state, question, options) weights
+    +limiter() run_track_idle
   }
   class AgendaStore["lib/agenda/store.js"] {
     <<module>>
-    +upcoming(viewer) items
-    +viewOf(item, viewer) view
-    +prefsOf(userId) prefs
+    +itemOf(row) item_placeNav
+    +upcoming(viewer, place) views
+    +viewOf(item, viewer, place) view_nav
+    +prefsOf(userId) on_leadMin_nav
     +savePrefs(viewer, prefs)
-    +missing(e, part) bool
-    +absent(part) bool
+    +saveNav(viewer, nav)
   }
   class AgendaTrip["lib/agenda/trip.js"] {
     <<module>>
-    +tripsOf(viewer) cards
-    +tripView(item, row, now) card
+    +judgeTrip(item) weights
+    +tripsOf(viewer, place) cards
+    +tripView(item, t, place) card_nav
   }
   class Routes["routes/agenda.js"] {
     <<module>>
@@ -214,50 +230,59 @@ classDiagram
   }
   class Decide["lib/decide.js"] {
     <<module>>
-    +oddsOf(state, question, options) probabilities
+    +oddsOf(state, question, options)
   }
   class Judge["lib/judge.js"] {
     <<module>>
-    +judge(state, question, options, all) probabilities
+    +judge(state, question, options, all)
   }
   class Bus["lib/bus.js"] {
     <<module>>
-    +emit(userId, kind)
+    +emit(userId, agenda)
   }
   class NavLink["src/navLink.js"] {
-    <<planned>>
-    +canOpenApps() bool
-    +openPlace(nav, prefs) outcome
+    <<module>>
+    +canOpenApps(bridge) bool
+    +navApps(bridge) apps
+    +openApp(app, query, bridge) outcome
+    +openStore(app, bridge)
     +webMapUrl(query) url
-    +planOfNotice(notice, items) plan
+    +planOfNotice(n, items, trips) plan
   }
   class PlaceButton["src/components/PlaceButton.vue"] {
-    <<planned>>
+    <<component>>
     +press()
-    +askWhere()
-    +pickApp()
+    +here()
+    +nowhere()
+    +pick(id)
   }
-  class Cards["AgendaCard · TripCard · NotificationCard"] {
-    <<module>>
+  class Cards["AgendaCard · TripCard · NotificationCard · AgendaSettings"] {
+    <<component>>
   }
   class Bridge["MainActivity.Bridge"] {
-    <<module>>
-    +raiseAlarm(json) outcome
+    <<android>>
     +navApps() json
     +openNav(json) opened_missing_bad
     +openNavStore(id)
   }
   class NavApps["NavApps.kt"] {
-    <<planned>>
-    +known ids naver_kakaomap_system
-    +linkFor(id, query, appId) uri
-    +check(json) id_query_or_bad
+    <<android>>
+    +KNOWN naver_kakaomap_system
+    +check(json) Ask
+    +linkFor(app, query, appId) uri
+    +storeLinks(id) uris
+  }
+  class NavLauncher["NavLauncher.kt"] {
+    <<android>>
+    +installed(ctx) json
+    +open(activity, ask) outcome
+    +openStore(activity, id) outcome
   }
   class Items["pro_agenda_items"] {
     <<table>>
     id uuid
     location text
-    place jsonb
+    place_nav jsonb
   }
   class Profile["pro_profile"] {
     <<table>>
@@ -265,16 +290,21 @@ classDiagram
   }
   Routes --> AgendaStore
   Routes --> AgendaTrip
-  Routes --> AgendaPlace : 판단 시작 · 답 저장
-  AgendaPlace --> Decide : 첫 글자 확률
-  AgendaPlace --> Judge : JSON 대체
-  AgendaPlace --> Items : place 판단 · 사람별 답
+  Routes --> AgendaPlace : 답 저장
+  AgendaStore --> AgendaPlace : navOf · owePlaces
+  AgendaTrip --> AgendaPlace : navOf · owePlaces
+  AgendaTrip --> Weigh
+  AgendaPlace --> Weigh
+  Weigh --> Decide : 첫 글자 확률
+  Weigh --> Judge : JSON 대체
+  AgendaPlace --> Items : place_nav 키별 쓰기
   AgendaPlace --> Bus : agenda 사건
   AgendaStore --> Profile : agenda.nav
   Cards --> PlaceButton
   PlaceButton --> NavLink
   NavLink --> Bridge : 앱 안
   Bridge --> NavApps : 허용 목록 · 링크 꼴
+  Bridge --> NavLauncher : 열기
 ```
 
 ### 흐름 — 판단과 길 안내
@@ -293,13 +323,13 @@ sequenceDiagram
   S->>D: 약속 · place 읽기
   S-->>W: items[].nav (go · ask · 없음), prefs.nav
   opt 판단이 없거나 장소 글이 바뀐 약속
-    S->>D: 판단 맡음 표시(조건부 update — 다른 서버가 맡았으면 건너뜀)
+    S->>D: 맡기 — place_nav.judging(조건부 update: 이 장소 글을 이미 판단했거나 2분 안에 다른 서버가 맡았으면 건너뜀)
     S->>M: 제목 · 장소 글 · 참여 주소 유무 → 세 보기 확률
     alt 받음
-      S->>D: place.judged (장소 글 · 결과 · 확률) — 경로별 jsonb_set
+      S->>D: place_nav.judged (장소 글 · 결과 · 확률) — 그 키만 (judging · retry 는 뺌)
       S-->>W: 볼 수 있는 사람 모두에게 agenda 사건(이 서버에 붙은 화면만) → 카드가 그 자리에서 바뀜
     else 못 받음
-      S->>D: tries +1, next = 10분 뒤 (카드는 묻는 단추)
+      S->>D: place_nav.retry (tries +1, next = 10분 뒤) — 카드는 묻는 단추
     end
   end
   P->>W: 「길 안내」 누름
@@ -320,7 +350,7 @@ sequenceDiagram
     P->>W: 「이 곳으로 안내」
     W->>A: openNav({app, query: 입력한 글})
     W->>S: POST /api/agenda/:id/place {query}
-    S->>D: place.people[나] = {장소 글, 답}
+    S->>D: place_nav.people[나] = {장소 글, 답} — 그 키만
   end
 ```
 
@@ -341,7 +371,7 @@ sequenceDiagram
     W->>K: 새 창 /link/search/{입력한 글}
     W->>S: POST /api/agenda/:id/place
     alt place 열 없음(SQL 전)
-      S-->>W: 503 place_off — 저장 안 함(열기는 이미 함)
+      S-->>W: 503 place_off — 저장 안 함(열기는 이미 함) · 경고 한 번
     end
   end
 ```
@@ -351,7 +381,7 @@ sequenceDiagram
 ```mermaid
 flowchart LR
   subgraph Phone["휴대폰"]
-    App["Lite Android 앱 0.3.0<br/>WebView + Bridge"]
+    App["Lite Android 앱 0.3.0<br/>WebView + Bridge · NavApps"]
     Naver["네이버 지도"]
     Kakao["카카오맵"]
     Geo["geo: 처리 지도 앱"]
@@ -364,7 +394,7 @@ flowchart LR
     Odds["첫 글자 확률 / JSON"]
   end
   subgraph Db["Supabase PostgreSQL(기존)"]
-    Col["pro_agenda_items.place (SQL 새 열)"]
+    Col["pro_agenda_items.place_nav (SQL 088)"]
   end
   subgraph Web["카카오 지도 웹(앱 밖)"]
     Link["map.kakao.com/link/search"]
@@ -379,14 +409,14 @@ flowchart LR
   App -.->|앱 밖 · 옛 앱| Link
 ```
 
-새 서비스 · 파드 · 환경 설정은 없다. 바뀌는 것: SQL 한 줄(새 열), 끄는 스위치 `PRO_AGENDA_PLACE=0`(기본 켬 — `server/.env.example` 에 적음), APK 0.3.0, 휴대폰의 지도 앱과 카카오 지도 웹이라는 바깥 의존.
+새 서비스 · 파드는 없다. 바뀌는 것: SQL 088 한 줄(새 열 — deploy.json), 끄는 스위치 `PRO_AGENDA_PLACE=0`(기본 켬 — `server/.env.example` 에 적음), APK 0.3.0, 휴대폰의 지도 앱과 카카오 지도 웹이라는 바깥 의존.
 
 ## 여러 사용자 · 여러 대일 때
 
-- **상태**: 판단 결과 · 사람별 답은 `pro_agenda_items.place`, 길 안내 앱은 `pro_profile.agenda.nav` — 모두 데이터베이스. 어느 서버가 받아도 같은 단추다. 서버 메모리에는 「지금 판단 중인 개수」만 둔다.
+- **상태**: 판단 결과 · 사람별 답은 `pro_agenda_items.place_nav`, 길 안내 앱은 `pro_profile.agenda.nav` — 모두 데이터베이스. 어느 서버가 받아도 같은 단추다. 서버 메모리에는 「지금 판단 중인 개수」만 둔다.
 - **화면 갱신의 한계**: 판단 뒤의 `agenda` 사건은 그 서버에 붙은 연결로만 간다(기존 사건 통로가 프로세스 안). 다른 서버에 붙은 화면은 다음 Home 읽기에서 바뀌고, 그 사이 단추는 묻는 단추로 동작한다. 서버 사이 사건 전달은 모든 사건에 걸린 별도 일이다.
-- **소유(임대)**: 판단을 시작하는 서버가 `place.judging` 에 시각을 조건부 update 로 먼저 적는다(`calendar` 의 「추가 중」 5분 규칙과 같은 방식). 다른 서버는 그 표시가 2분 안이면 건너뛴다. 맡은 서버가 멈추면 2분 뒤 다른 서버가 이어받는다. 한 번의 판단은 첫 글자 확률 · JSON 대체 각각 `place.timeoutMs`(8초)로 끊으므로 2분 임대보다 늘 짧다 — 살아 있는 판단을 두 번 하지 않는다.
-- **상한과 줄**: 서버 프로세스마다 동시에 `place.judges`(3)개. 넘는 약속은 다음에 Home 을 볼 때 한다(따로 줄을 두지 않음 — 볼 때 다시 고르므로 잃는 일이 없다). 장소 글마다 실패는 `place.tries`(3)번, 다음 시도는 `place.retryMin`(10분) 뒤.
+- **소유(임대)**: 판단을 시작하는 서버가 `place_nav.judging` 에 시각을 조건부 update 로 먼저 적는다(`calendar` 의 「추가 중」 5분 규칙과 같은 방식). 다른 서버는 그 표시가 2분 안이면 건너뛴다. 맡은 서버가 멈추면 2분 뒤 다른 서버가 이어받는다. 한 번의 판단 전체는 `place.timeoutMs` 의 두 배(16초)와 「임대 − 10초」 가운데 짧은 쪽(최소 1초)으로 끊고(그 뒤에 온 답은 버림 — 판정 서버 → 모델의 두 단계가 길어져도), 그래서 늘 임대보다 짧다 — 살아 있는 판단을 두 번 하지 않는다(독립 검증 B4-1 뒤 더함, 시험 PL-U-10).
+- **상한과 줄**: 서버 프로세스마다 동시에 스킬 규칙 `place.judges`(3)개(출장 판단과 같은 `weigh.js` 의 limiter 를 따로 하나). 넘는 약속은 다음에 Home 을 볼 때 한다(따로 줄을 두지 않음 — 볼 때 다시 고르므로 잃는 일이 없다). 장소 글마다 실패는 `place.tries`(3)번, 다음 시도는 `place.retryMin`(10분) 뒤.
 - **비용의 상한**: 모델 호출은 「약속의 장소 글 하나에 한 번(실패 시 세 번까지)」. 같은 방의 사람이 몇 명이든, 몇 번 Home 을 열든 늘지 않는다. Home 한 번이 판단 대상으로 내놓는 약속은 「다가오는 약속」 30개까지 + 그 사람의 열린 「출장 준비」 카드 수이고, 그 가운데 실제로 동시에 판단하는 것은 프로세스마다 셋이다.
 - **늘고 줄 때**: 무거운 일이 없다(모델 호출 한 번, 브라우저 · CLI 없음). 작업 파드를 쓰지 않는다. 서버를 늘려도 판단은 임대로 한 번이다.
 - **기기**: 「설치됐는가」는 누를 때 그 기기에서 본다(서버에 두지 않음). 같은 사람의 여러 기기는 같은 길 안내 앱 설정을 쓴다.
@@ -399,23 +429,22 @@ flowchart LR
 - [지도 앱이 업데이트로 스킴을 바꿈] → 「opened」인데 검색이 안 되는 경우는 앱이 알 수 없다. 공식 문서의 꼴만 쓰고, 앱의 허용 목록은 앱 버전과 함께 고친다. 「휴대폰에 맡기기」(Android 공식)가 늘 남는다.
 - [메일 약속의 장소 글은 바깥 사람이 쓴 말이다] → 지도 앱의 검색어로만 쓰이고(결과는 사람이 고름), 글 속 주소는 빼며, 앱 · 화면은 앱이 정한 것만 열린다. 모델 판단은 링크 · 글을 만들지 않고 세 보기의 확률만 낸다.
 - [always-on-awareness 와 같은 파일(`MainActivity` · 매니페스트)을 동시에 고침] → 다리 함수 셋 · `<queries>` 만 더하는 작은 변경으로 두고, 먼저 병합되는 쪽 기준으로 다시 맞춘다.
-- [milestone-trip-reminders 와 같은 카드 · SQL 번호] → 카드에는 컴포넌트 하나만 끼우고, SQL 번호는 병합 때 정한다. 그 change 의 `agenda-reminders` 델타와 겹치지 않도록 이 change 는 새 능력에만 적는다.
+- [milestone-trip-reminders 와 같은 카드] → 카드에는 컴포넌트 하나만 끼운다(그 change 가 먼저 병합되면 main 을 합칠 때 AgendaCard · TripCard 충돌을 푼다). SQL 번호는 열린 change 사이에 나눠 088 로 확정(2026-12-17 — 089 milestone-trip-reminders · 090 model-retry-skill-learning). 그 change 의 `agenda-reminders` 델타와 겹치지 않도록 이 change 는 새 능력에만 적는다.
 - [묻는 약속의 「안내할 곳 없어요」를 잘못 누름] → 그 약속 · 그 장소 글에만 적용되고 장소가 바뀌면 다시 묻는다. 1차에는 되돌리기 단추가 없다(같은 약속의 남은 날이 짧음).
 - [Google 을 고를 수 없음] → 한국에서는 길찾기가 아직 안 된다는 보도(공식 미확인)가 있어 1차 선택지에서 뺐다. 「휴대폰에 맡기기」로 구글 지도도 열 수 있다.
 
-## 열린 질문(승인 때 정할 것)
+## 정한 것(계획 검토 뒤)
 
-- **Q1. 1차에 넣을 길 안내 앱(범위 · 비용 · 권한이 달라짐)**
-  - (가) 추천 — 네이버 지도 · 카카오맵 · 휴대폰에 맡기기(이 초안). 장점: 공식 규격만, 키 · 비용 · 계정 등록 없음, 장소를 추측하지 않음. 단점: 「바로 길 안내」가 아니라 검색 → 사람이 고름(한 번 더 누름), 티맵 · 카카오내비 사용자는 「휴대폰에 맡기기」로 우회해야 하고 그마저 그 앱이 `geo:` 를 받는지 확인 못 함.
-  - (나) (가) + 티맵을 공식 문서 없는 `tmap://search?name=` 로 「실험」 표시와 함께. 장점: 티맵 사용자에게 바로 열림. 단점: Android 확인 사례가 없고 앱 버전에 따라 조용히 깨질 수 있음, 공식 지원 없음.
-  - (다) (가) + 장소 → 좌표 변환(카카오 로컬 키워드 검색 REST — 키 하나)으로 네이버 지도 · 카카오맵 「바로 길 안내」, 티맵(커뮤니티 `route` 꼴), 카카오내비(공식 SDK — 카카오 디벨로퍼스 앱 등록 · 네이티브 앱 키 · 키 해시). 장점: 누르면 바로 안내. 단점: 외부 API 키 발급 · 쿼터 · 운영 키 관리(운영 공용 키냐 회사별 키냐도 정해야 함), 장소 글이 Lite 서버에서 카카오로 나가는 새 개인정보 흐름(고지 필요), 첫 결과 자동 선택의 오안내 위험(확인 단계 필요), 작업량 약 두 배.
+- **Q1 1차 길 안내 앱 — (가)**(사용자 2026-12-17): 네이버 지도 · 카카오맵 · 휴대폰에 맡기기. 티맵 · 카카오내비 · 좌표 변환 · 바로 길 안내는 2차(결정 9).
 
 ## 결과
 
-구현 전이다. 승인 뒤 구현하면 아래 시험으로 확인하고 이 절을 실제 결과로 바꾼다(tasks.md).
-- PL-U: 장소 판단 기준값 · 사례 파일(경계값 0.6 · 0.59), 사람별 답 · 장소 글이 바뀔 때, SQL 전 조용히, 두 서버 한 번 판단.
-- PL-W: 페이지 모듈(다리 유무 · 시트 · 웹 지도 주소 · 알림 → 약속 하나 찾기).
-- AN-J: `NavApps` 허용 목록 · 링크 꼴 · 인코딩 · 「bad」 사례.
-- AN-E: 에뮬레이터 · 실기기에서 네이버 지도 · 카카오맵 · `geo:` 열림, 없는 앱 「missing」.
-- PL-S: Playwright 화면(390px 낮 · 밤, 1280px, 영어).
-- PL-M: 실제 판정 모델로 장소 글 사례 판단, 지도 검색 적중.
+2026-12-17 구현 · 시험(증거 `e2e/README.md` · `e2e/results/`):
+- 서버 단위 PL-U-01~10 10/10(사례 `server/test/agenda-place-cases.json` 10건 — 경계 0.6 · 0.59), 페이지 모듈 PL-W-01~05 5/5.
+- 개발 DB: SQL 088 전 PL-NS-01 1/1(모델을 부르지 않음 · 목록 그대로 · 답 저장 503), 088 을 두 번 적용하고 확인 쿼리 통과, 088 뒤 PL-I-01~06 6/6(두 서버 한 번 판단 · 2분 이어받기 · 세 번 다시 · 답과 판단이 서로 지우지 않음 · 설정 두 방향 · Home 이 기다리지 않음).
+- 출장 판단을 `weigh.js` 로 옮긴 뒤 `agenda-trip.test.js` 12/12. 약속 단위 묶음은 부하 평균 235 에서 10초 fetch 시간 초과 둘(AG-NS-03 · PL-U-08)이 있었고, PL-U-08 은 부하가 낮을 때 세 번 모두 통과.
+- 앱 AN-J 14/14(NavAppsTest 5), 디버그 APK 0.3.0.
+- 실제 Lite 화면(이 작업 트리로 띄운 BFF · Vite, 장소 판단은 가짜 모델의 첫 글자 확률) Playwright F-PL-01~05 5/5 — 1280 · 390 낮 · 밤 · 영어, Android 앱의 다리는 가짜.
+- 에뮬레이터 AN-E(실제 앱 0.3.0 · WebView, 작업 트리 BFF + 빌드한 웹): 이 휴대폰에 있는 앱 `navApps` = 네이버 지도(시험용 대역 — 같은 패키지 이름) · 휴대폰에 맡기기(Google 지도) 있음, 카카오맵 없음 → 「어느 앱으로 열까요?」 → 네이버 지도: 대역이 받은 링크 `nmap://search?query=%EA%B0%95…&appname=org.uengine.pgptpro`(로그) → 알림 카드에서 묻지 않고 바로 → 휴대폰에 맡기기: 실제 Google 지도가 `geo:0,0?q=대전역` 검색 결과로(사람이 고를 목록) → 카카오맵: 「카카오맵이 이 휴대폰에 없어요」 · 설치 · 다른 앱으로 · 웹 지도로 → `openNav({app:'tmap'})` 은 bad.
+- 하지 않은 것: PL-M(실제 판정 모델 정확도 — 이 작업 트리의 서버 설정은 모델 401, 회사 게이트웨이 설정으로 돌릴 일), 실제 네이버 지도 · 카카오맵 앱에서의 열림(에뮬레이터에 두 앱이 없음 — 실기기 확인 남음), 카카오맵 검색에서 `p` 를 빼도 되는지(같은 까닭).
+- 지켜볼 것: 장소 글 그대로의 지도 검색 적중(Google 지도는 지어낸 「대전 가람연수원」을 다른 곳으로 잡았다 — 사람이 결과에서 고르는 설계의 까닭), 판단을 받지 못한 약속의 묻는 단추 비율.

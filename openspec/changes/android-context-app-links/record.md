@@ -60,3 +60,27 @@
 ## 사용자 결정 · 2026-12-17
 
 - Q1 1차 내비 앱 범위: **(가) 네이버지도 · 카카오맵 · 「휴대폰에 맡기기」(geo)** — 공식 규격만, 키 · 비용 없음. 티맵(문서 없는 `tmap://search`)과 좌표 변환 · 바로 길 안내(카카오 로컬 키 · 티맵 · 카카오내비 SDK)는 1차에서 뺀다.
+
+## 승인
+
+- 2026-12-17T07:16:10+09:00 · spec · 비즈니스 · 검토자
+- 2026-12-17T07:16:10+09:00 · design · 아키텍트 · 검토자
+
+## 구현 (2026-12-17 · plan-approved 07:17 뒤)
+
+- 서버: `server/lib/agenda/place.js`(새로 — 장소 판단 · 단추 · 답 · 맡기 · SQL 전 조용히), `server/lib/agenda/weigh.js`(새로 — 출장 판단의 「첫 글자 확률 → JSON」과 프로세스당 상한을 빼서 두 판단이 함께 씀), `store.js`(itemOf 의 placeNav · prefsOf 의 nav · savePrefs 를 병합 저장으로 · saveNav · viewOf/upcoming 의 nav), `trip.js`(weigh.js 사용 · tripView/tripsOf 의 nav), `remind.js`(dropUrls), `routes/agenda.js`(GET /agenda 의 nav · POST /agenda/:id/place · prefs 의 nav), 스킬 `agenda-reminders` 에 `prompts/place.md` · `rules.json` `place` · SKILL.md 8절, `server/.env.example` 에 `PRO_AGENDA_PLACE`.
+- SQL: `server/sql/088_agenda_place.sql`(새 열 `pro_agenda_items.place_nav`) · `server/sql/verify/088_agenda_place.sql` · change `deploy.json`. 개발 DB(:54322)에만 두 번 적용하고 읽기 전용 확인(`e2e/results/sql-088-dev.txt`). 운영에는 적용하지 않았다.
+- 웹: `src/components/PlaceButton.vue`(새로), `src/navLink.js`(새로), `AgendaCard` · `TripCard` · `NotificationCard` 에 단추, `AgendaSettings` 에 「길 안내 앱」 줄, 스토어 `answerPlace` · `saveNav`, `androidAlarm.js` 의 다리 찾기를 내보냄(재사용), 아이콘 `pin`, 영어 사전 23줄.
+- 안드로이드: `NavApps.kt` · `NavLauncher.kt`(새로), `MainActivity` 다리 `navApps` · `openNav` · `openNavStore`, 매니페스트 `<queries>`(두 패키지 · geo · market · play.google.com), 0.3.0(versionCode 3).
+- 설계와 달라진 것: 열 이름은 `place` 대신 `place_nav`(프로필의 `place` 와 헷갈림 방지). SQL 전 「따로 읽기」는 필요 없었다 — 약속은 `i.*` 로 읽어 열이 없으면 빈 값이고 목록이 비지 않는다(PL-NS-01). 「어느 앱으로 열까요?」는 카드 안에 펼친다. 앱이 없을 때의 문장은 앱마다 따로(조사가 이름에 맞게).
+- 사용자 결정(가) 반영: 스펙 「길 안내 앱은 사람이 고른다」 · android-app 에 티맵 · 카카오내비 · 바로 길 안내는 1차 범위 밖, design 결정 9 · 「정한 것」.
+
+### 시험
+
+- 서버 단위 `test/agenda-place.test.js` PL-U-01~09 9/9(사례 `test/agenda-place-cases.json` 10건), 페이지 모듈 `test/navLink.test.js` PL-W-01~05 5/5, `androidAlarm` · `i18n-dictionary` 함께 통과.
+- 실제 DB `test/agenda-place.integration.test.js`: 088 전 PL-NS-01 1/1(`e2e/results/integration-before-088.txt`), 088 뒤 PL-I-01~06 6/6(`e2e/results/integration-after-088.txt`).
+- 회귀(출장 판단을 weigh.js 로 옮김): `agenda-trip.test.js` 12/12, 약속 단위 묶음 91 중 89 — 실패 둘(`agenda-nosql` AG-NS-03 · `agenda-place` PL-U-08)은 맥 부하 평균 235 에서 10초 fetch 시간 초과였고, PL-U-08 은 부하가 낮을 때 세 번 모두 통과.
+- 앱 JVM `./gradlew testDebugUnitTest assembleDebug`(JDK 17): AN-J 14/14(NavAppsTest 5 · AlarmPolicyTest 5 · ServerAddressTest 4), 디버그 APK 0.3.0.
+- PL-M(실제 판정 모델): `test/agenda-place-eval.test.js` 를 만들었으나 이 작업 트리의 서버 설정으로는 모델이 401(만료 키)이라 돌지 않았다 — 회사 게이트웨이 설정으로 돌릴 일(남은 일).
+- 검증 · 2026-12-17 08:50 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 계획 검토 change — 세 승인(proposal · spec · design) 전에는 구현하지 않음 (verify.md)
+- 검증 · 2026-12-17 08:53 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 계획 검토 change — 세 승인(proposal · spec · design) 전에는 구현하지 않음 (verify.md)

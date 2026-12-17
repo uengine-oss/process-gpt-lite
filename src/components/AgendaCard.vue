@@ -6,6 +6,7 @@
 // 어떤 날 모이기로 했으면 그 날짜 근처가 됐을 때 그 오늘 모임은 어디에서 하기로 했어요 뭐 이런 식으로 노티가 들어온단 말이야」.
 import { computed, ref } from 'vue'
 import Icon from './Icon.vue'
+import PlaceButton from './PlaceButton.vue'
 import { useApp } from '../stores/app.js'
 import { useTeam } from '../stores/team.js'
 
@@ -57,6 +58,8 @@ async function add(x) {
             <span class="lbl" data-no-i18n>{{ x.source.label }}</span>
             <Icon name="chevron" :size="12" />
           </button>
+          <!-- 길 안내 (PlaceButton — server lib/agenda/place.js): only when the plan's place is somewhere to go, or asked -->
+          <PlaceButton :plan="x" />
           <div class="btns">
             <template v-if="canAdd">
               <a v-if="x.calendar?.link" class="b press" :href="x.calendar.link" target="_blank" rel="noopener" data-test="agenda-in-calendar">캘린더에 있어요</a>

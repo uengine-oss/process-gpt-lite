@@ -28,6 +28,8 @@ import * as E from '../calendarEvent.js'
 import * as DC from '../dayCalendar.js'
 import { withTenant } from '../tenant.js'
 import { startOf, isOver, whenWords, hideUrls, sourceWords } from './remind.js'
+import { weighOptions, limiter } from './weigh.js'
+import * as PL from './place.js'
 
 export const TRIP_DEFAULTS = {
   on: true,
@@ -124,18 +126,10 @@ export function decideTrip(p, rules = TRIP_DEFAULTS) {
 export async function judgeTrip(item, { base = '', words = '', skill = null, odds = oddsOf, weigh = judge } = {}) {
   const sk = skill || await (await import('./read.js')).agendaSkill()
   const rules = tripRules(sk)
-  const state = tripState(item, { base, words })
-  const question = sk.prompts?.trip || DEFAULT_QUESTION
-  const options = tripOptions()
-  const fromOdds = await odds(state, question, options, { timeoutMs: Math.min(rules.timeoutMs, 8000) }).catch(() => null)
-  if (fromOdds?.probabilities) return { p: roundAll(fromOdds.probabilities), by: 'logprob', model: fromOdds.model || null }
-  try {
-    const j = await weigh({ state, question, options, all: true, timeoutMs: rules.timeoutMs })
-    if (j?.probabilities) return { p: roundAll(j.probabilities), by: j.via || 'llm', model: j.model || null }
-  } catch (e) { console.warn('[agenda] trip', String(e.message).slice(0, 120)) }
-  return null
+  // (the first token's odds, else every option weighed in JSON — lib/agenda/weigh.js, shared with 길 안내's place judgment)
+  return weighOptions({ state: tripState(item, { base, words }), question: sk.prompts?.trip || DEFAULT_QUESTION, options: tripOptions(),
+    oddsMs: rules.timeoutMs, timeoutMs: rules.timeoutMs, odds, weigh, tag: 'trip' })
 }
-const roundAll = (p) => Object.fromEntries(tripOptions().map((o) => [o.key, r3(Math.max(0, Number(p?.[o.key]) || 0))]))
 const DEFAULT_QUESTION = '이 약속에 가려고 이 사람이 미리 잡아 둘 것이 있습니까?'
 
 // ---------- when (pure) ----------
@@ -316,16 +310,9 @@ export async function endTrips(itemId, { userId = null, keep = [], why = 'ended'
 }
 
 // the judgments made after the readings: a few at a time per server (rules.judges), tracked so a test can wait for them (idle)
-const inflight = new Set()
-let judging = 0
-const waiters = []
-async function slot(fn, max) {
-  while (judging >= max) await new Promise((r) => waiters.push(r))
-  judging++
-  try { return await fn() } finally { judging--; waiters.shift()?.() }
-}
-// (tests) every judgment started after a reading, finished
-export async function idle() { while (inflight.size) await Promise.allSettled([...inflight]) }
+const judges = limiter()
+const slot = (fn, max) => judges.run(fn, max)
+export const idle = () => judges.idle()
 
 const WHEN_WHERE = ['date', 'start', 'allDay', 'location', 'durationMin']
 // the ops a reading applied (lib/agenda/store.js applyOps: [{op, item}] — an update's changed fields are on the op) → trips: a judgment owed
@@ -353,8 +340,7 @@ export async function afterOps(done, { words = '', now = new Date(), skill = nul
       const S = await import('./store.js')
       if (!S.missing(e, 'trip')) console.warn('[agenda] trip judge', String(e.message).slice(0, 160))
     })
-    inflight.add(job)
-    job.finally(() => inflight.delete(job))
+    judges.track(job)
     if (deps.wait) await job
   }
   return out
@@ -458,7 +444,8 @@ const badgeOf = (date) => {
 export const STALE_MS = 20 * 60_000
 export const BEAT_MS = 5 * 60_000
 export const staleRun = (run, now = new Date()) => run?.status === 'running' && new Date(now).getTime() - Date.parse(run.beat || run.at || 0) > STALE_MS
-export function tripView(item, t, { now = new Date() } = {}) {
+// place: the 길 안내 rules (lib/agenda/place.js) — the card's 「길 안내」 (`nav`) for the person whose card it is (viewerId)
+export function tripView(item, t, { now = new Date(), place = null, viewerId = null } = {}) {
   const lang = isEn() ? 'en' : 'ko'
   // (a plan read from a mail: its addresses are not shown as they are — remind.js hideUrls, as in the notices)
   const fromMail = item.kind === 'mail'
@@ -476,10 +463,11 @@ export function tripView(item, t, { now = new Date() } = {}) {
         : run.error ? { error: String(run.error).slice(0, 160) } : {}) } } : {}),
     source: item.kind === 'room' ? { kind: 'room', roomId: item.roomId, messageId: item.messageIds[item.messageIds.length - 1] || null }
       : { kind: 'mail', mailId: item.mailId, actionId: item.source.actionId || null, subject: hide(item.source.subject || '') },
+    ...(place ? { nav: PL.navOf(item, viewerId, place) } : {}),
   }
 }
 // 출장 준비 on Home: my open trips (and the ones being looked into), soonest first
-export async function tripsOf(viewer, { now = new Date() } = {}) {
+export async function tripsOf(viewer, { now = new Date(), place = null } = {}) {
   const S = await import('./store.js')
   if (S.absent('trip')) return []
   const rows = await q(`select ${COLS}, row_to_json(t.*) as trip from pro_agenda_items i join pro_agenda_trips t on t.item_id = i.id and t.tenant_id = i.tenant_id
@@ -489,7 +477,10 @@ export async function tripsOf(viewer, { now = new Date() } = {}) {
     if (S.missing(e, 'trip')) return []
     throw e
   })
-  return rows.map((r) => ({ item: S.itemOf(r), t: r.trip })).filter(({ item }) => !isOver(item, now)).map(({ item, t }) => tripView(item, t, { now }))
+  const list = rows.map((r) => ({ item: S.itemOf(r), t: r.trip })).filter(({ item }) => !isOver(item, now))
+  // (길 안내: a trip's place with no judgment yet is judged in the background too — lib/agenda/place.js)
+  if (place) PL.owePlaces(list.map((x) => x.item), { sk: place.sk, rules: place.rules, now })
+  return list.map(({ item, t }) => tripView(item, t, { now, place: place?.rules || null, viewerId: viewer.id }))
 }
 
 async function mine(viewer, itemId) {

@@ -6,7 +6,8 @@
 // The functions take the bridge (and api) as arguments so the tests give fakes (server/test/androidAlarm.test.js).
 const raised = new Set() // ids handed to the app in this page session
 
-const bridgeOf = (w = typeof window !== 'undefined' ? window : null) => w?.AndroidBridge || null
+// (also the 길 안내 bridge's way in — src/navLink.js)
+export const bridgeOf = (w = typeof window !== 'undefined' ? window : null) => w?.AndroidBridge || null
 
 /** the page runs inside the Android app (its bridge can raise an alarm) */
 export function inAndroidApp(bridge = bridgeOf()) {
