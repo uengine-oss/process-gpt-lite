@@ -265,6 +265,8 @@ test('F-MTR-03 시험 시계 → 마일스톤마다 그 일의 준비(출장 · 
   // the first tick reads the projects (lib/agenda/milestones.js) and the model judges each new milestone (lib/agenda/prep.js); the first
   // notice is at the next daytime moment
   await tick(Date.now())
+  // (a server judges up to `judges` (3) milestones a run — the rest at the next run, a minute later)
+  for (let i = 0; i < 3 && prepAsked.length < 4; i++) await tick(Date.now())
   // (the deadline that was there before is judged too — the model says it needs nothing: no card)
   expect([...prepAsked].sort()).toEqual([DELIVERY, TALK, TRIP, '설치 완료 보고서 제출'].sort())
   const [first] = await S.q(`select min(r.due_at) as at from pro_agenda_reminders r join pro_agenda_items i on i.id=r.item_id
@@ -300,6 +302,11 @@ test('F-MTR-03 시험 시계 → 마일스톤마다 그 일의 준비(출장 · 
   await expect(card(CARDS.talk).locator('[data-test="trip-ask"]')).toHaveCount(0)
   await expect(card(CARDS.talk).locator('[data-test="trip-done"]')).toBeVisible()
   await expect(card(CARDS.trip).locator('[data-test="trip-source"]')).toContainText('프로젝트 마일스톤')
+  // the notices on Home: one 「준비」 mark for every kind — a delivery's notice never says 출장
+  const marks = p.locator('[data-test="notice-card"].agenda_trip .verb')
+  await expect(marks.first()).toBeAttached()
+  expect(new Set(await marks.allTextContents())).toEqual(new Set(['준비']))
+  await expect(p.locator('[data-test="notice-card"].agenda_trip').filter({ hasText: DELIVERY }).first()).not.toContainText('출장')
   await shot(p, 'real-03-home-1280')
   await card(CARDS.delivery).scrollIntoViewIfNeeded()
   await shot(p, 'real-03-home-delivery-1280')
