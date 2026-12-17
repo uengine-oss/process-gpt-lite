@@ -5581,3 +5581,26 @@ cd e2e && PGPT_URL=http://localhost:5197 API_URL=http://localhost:8797 npx playw
 | 실기기 배터리 · 발열 실측, 하루 켜 두기, 화자 분리, iOS, 중요 상황 녹음 보관 | Non-Goal · 남은 일 | — | — | ✗ |
 
 12-16 실행 결과: AW-J 39/39(+AN-J 9/9 — 12-17 `BackupRulesTest` 2 더함), AW-U 11/11(+관련 16/16), AW-F 2/2(15초), 에뮬레이터 AW-E-01~06 — 결과는 `openspec/specs/android-app/e2e/README.md`. 에뮬레이터에서 VAD 가 어떤 소리에도 같은 확률을 낸 적이 있다(스트리밍 VAD 의 LSTM 상태를 처음에 비우지 않음 — 열자마자 비우게 고침).
+
+### 196. DB 연결이 한꺼번에 끊겨도 Lite 서버가 살아 있고, 다시 이어지면 화면이 그대로 동작한다 (스펙 `db-resilience` 「데이터베이스가 연결을 끊어도 Lite 서버는 계속 응답한다」 · 「끊긴 동안의 요청은 그 요청만 실패하고, 다시 이어지면 서버가 스스로 회복한다」, change `db-disconnect-no-crash`(ADR `design.md`))
+
+근거: 2026-12-17 lite/milestone-trip-reminders 영상 녹화 중 개발 DB 연결이 한꺼번에 끊기자 BFF가 처리되지 않은 pg `error` 이벤트로 종료됐다. 원인은 `pool.connect()`로 꺼내 쥔 연결에 리스너가 없었던 것이다. 끊는 시험은 공용 DB(Supabase 컨테이너)를 끄지 않는다. 단위 시험은 시험이 직접 띄운 임시 PostgreSQL(소켓 전용)에서 끊는다. 화면 시험은 이 시험의 BFF와 개발 DB 사이에 둔 자기 TCP 중계(`lib/dbSwitch.js`)만 끊는다. 사람은 가상이다(정하윤 · 김서연 · 박도윤).
+
+```bash
+cd server && PGL_TEST_PG_BIN=<PostgreSQL bin 폴더> node --test test/dbDisconnect.test.js       # DBX-U-01~03 (임시 PostgreSQL — pg_ctl · initdb, 없으면 건너뜀)
+cd e2e && ~/.claude/tools/lite/reclock.sh run dbx -- npx playwright test --project=feature tests/feature/db-disconnect.spec.js --workers=1   # F-DBX-01 · 02 (자체 스택 8971~ · 5371~)
+# 고치기 전 코드와 비교: origin/main 작업 트리에 lib/dbSwitch.js 와 이 spec 을 두고 DBX_BEFORE=1 DBX_SHOTS=<이 저장소>/openspec/specs/db-resilience/e2e/results — 사진 f-dbx-00-before-* · 서버 기록 f-dbx-00-before-01-bff.txt
+```
+
+pg · pg-pool 을 올릴 때는 DBX-U 를 반드시 돌린다 — 질의할 수 없게 된 연결을 묶음이 돌려받을 때 버리는 동작(pg-pool 내부 `_queryable`)에 기대기 때문이다.
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 데이터베이스가 프로세스의 연결을 모두 끊어도(`pg_terminate_backend` — 묶음에서 쉬던 연결 포함) 서버는 살아 있음. 쥐고 있던 트랜잭션 · 짧은 연결 · 잠금 연결과 진행 중 질의 둘은 각각 그 요청만 오류로 끝나고, 끊긴 연결은 묶음에 돌아가지 않으며, 다음 질의는 새 연결로 답함(고치기 전 코드에서는 실패: FATAL 57P01 · `Unhandled 'error' event`) | 12-17 녹화 | DBX-U-01 | 단위 | ✅ |
+| 데이터베이스 재시작(빠른 멈춤 → 멈춘 동안의 요청 → 다시 시작): 서버가 처음부터 끝까지 살아 있고, 멈춘 동안의 질의는 실패하며, 다시 시작하면 재시작 없이 답함. 연결마다 `[db] connection lost (<묶음>)` 한 줄 | 12-17 녹화 | DBX-U-02 | 단위 | ✅ |
+| 묶음 밖에서 따로 연 연결(대화방 알림 수신 · 회사 그래프 설치)도 같은 보호를 받아 끊겨도 서버가 끝나지 않음 | 설계 | DBX-U-03 | 단위 | ✅ |
+| PC 1280: 단체방 이름 저장 요청이 행 잠금을 기다리는 순간 연결이 모두 끊김 → 그 요청만 「처리하지 못했어요.」, 설정 창과 입력은 그대로, 이름은 바뀌지 않음. `/api/config`는 계속 답하고 `/api/me`는 끊긴 동안 실패. 서버 기록에 `[db] connection lost` → 다시 이은 뒤 같은 화면에서 저장하면 머리 · 시스템 줄 · 새로 고친 목록에 새 이름, 페이지 오류 없음(고치기 전 코드에서는 「서버가 살아 있음」에서 실패) | 12-17 녹화 | F-DBX-01 | feature | ✅ |
+| 휴대폰 390 밤: 같은 흐름, 옆으로 넘치지 않음 | 12-17 녹화 | F-DBX-02 | feature | ✅ |
+| 운영 Supabase(풀러 Supavisor) 앞에서 일어나는 실제 재시작 | — | — | deploy | ✗(운영 DB 접근 금지) |
+
+12-17 결과(이 작업 트리): 단위 DBX-U 3/3(고치기 전 3/3 실패) · Playwright F-DBX-01 · 02 2/2(고치기 전 F-DBX-01 실패) · 관련 회귀 `projectMining.integration` 15/15 · `roomRenameReactions` · `roomInvite` 11/11 · `variationSeats.review6` · `authEmailOf` · `roomReactions` 18/18 · `projectRoom.integration` 1/2(PM-I-23은 origin/main에서도 같은 실패). 화면 증거는 `openspec/specs/db-resilience/e2e/results/f-dbx-*`이다.
