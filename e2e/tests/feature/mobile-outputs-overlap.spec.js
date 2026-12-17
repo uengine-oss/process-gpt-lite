@@ -253,7 +253,8 @@ test('F-MOO-04 휴대폰 390 채팅 — 실행에 추가 요청을 보내 카드
   await chat(p)
   const w0 = await where(p)
   expect(w0.fromEnd).toBeLessThanOrEqual(2)
-  expect(w0.card.bottom, 'the card is higher up before the follow-up').toBeLessThan(w0.H / 2)
+  // (the talk under it: the card ends well over the pile before the follow-up)
+  expect(w0.card.bottom, 'the card is higher up before the follow-up').toBeLessThan(w0.pile.top - 100)
   // the person's follow-up to the run, and the card naming it (as the server's message events would bring them — lib/localAgents/chat.js)
   await p.evaluate((id) => {
     const app = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('app')
