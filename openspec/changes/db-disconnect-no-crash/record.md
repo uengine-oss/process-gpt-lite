@@ -35,3 +35,8 @@ pg 연결 묶음은 연결의 `error` 이벤트를 쉬고 있는 동안에만 �
 - 계정: `pro-rt-db-disconnect-no-crash-{a,b,c}@uengine.org`, 테넌트 `dbx-demo` · `dbx-demo-before`. 녹화가 끝난 뒤 모두 지웠다(남은 행 0).
 - 장면 사진: `openspec/specs/db-resilience/e2e/results/db-disconnect-no-crash-demo-ko-frame-01~05.webp`
 - 원본 폴더: `pgpt-pro/demo/product/db-disconnect-no-crash-demo-ko/` · `pgpt-pro/demo/explain/`(slug `db-disconnect-no-crash-ko`)
+- 제작 파일 삭제 · 2026-12-17 20:28 · 8곳 · 약 117MB(데모 폴더 · 설명 narration · preview · diagrams · extra · out · scripts · 녹화용 빌드 사본)
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-17 20:28
