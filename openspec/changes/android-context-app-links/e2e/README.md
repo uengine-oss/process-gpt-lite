@@ -3,7 +3,7 @@
 스펙 델타 `specs/context-app-links` · `specs/android-app`. 서버 규칙은 모델 · DB 없이, DB 동작은 개발 DB(:54322)에서 SQL 088 전후로, 화면은 이 작업 트리로 띄운 실제 Lite(Playwright — 가짜 모델이 장소 판단의 첫 글자 확률만 답함), 앱은 JVM 시험과 에뮬레이터(AVD `harkalarm-test` 읽기 전용 인스턴스 · Android 14)에서 확인했다. 사람 · 곳은 지어낸 것이다.
 
 ```bash
-cd server && node --test test/agenda-place.test.js test/navLink.test.js                     # PL-U-01~09 · PL-W-01~05 (모델 · DB 없음)
+cd server && node --test test/agenda-place.test.js test/navLink.test.js                     # PL-U-01~11 · PL-W-01~05 (모델 · DB 없음)
 cd server && node --test --test-concurrency=1 test/agenda-place.integration.test.js           # 088 전 PL-NS-01, 088 뒤 PL-I-01~06 (개발 DB, 회사 agenda-place-it)
 cd server && AGENDA_PLACE_EVAL=1 node --test test/agenda-place-eval.test.js                  # PL-M 실제 판정 모델(서버 설정의 게이트웨이) — 아직 못 돌림
 cd android && JAVA_HOME=<JDK 17> ./gradlew testDebugUnitTest assembleDebug                    # AN-J NavAppsTest 5 (+ 기존 9)
@@ -32,6 +32,6 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/conte
 | PC 에서 지도에서 보기 · 길 안내를 모르는 옛 앱 | F-PL-01 · PL-W-01 | `f-pl-01-desk.png` |
 | 메일 약속의 장소에 주소가 섞여 있다 | PL-U-02 · PL-U-04 | — |
 | SQL 실행 전에 배포된 서버 | PL-NS-01(088 전 실제 DB) · PL-U-07 | `integration-before-088.txt` · `sql-088-dev.txt` |
-| 두 서버가 동시에 같은 약속을 본다 · 판단하던 서버가 멈춘다 | PL-I-01 · PL-I-02 | `integration-after-088.txt` |
+| 두 서버가 동시에 같은 약속을 본다 · 판단하던 서버가 멈춘다 | PL-I-01 · PL-I-02 · PL-U-10(판단 시간 상한) · PL-U-11(프로세스당 상한 · 줄 없음) | `integration-after-088.txt` |
 | 영어를 고른 김서연 | F-PL-05 | `f-pl-05-phone-dark-en.png` |
 | (android-app) 네이버 지도가 있는 휴대폰 · 없는 앱 · 정해 두지 않은 앱 · 검색어 속 글자 | AN-J NavAppsTest · AN-E | `an-e.txt` |

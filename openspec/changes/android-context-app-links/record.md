@@ -91,6 +91,8 @@
 - 실제 DB `agenda-place.integration` PL-I-01~06 6/6(PL-NS-01 은 열이 있어 건너뜀 — 088 전 결과는 `integration-before-088.txt`), 출장 판단을 옮긴 뒤 `agenda-trip.integration` TP-I 17/17.
 - spec-check(독립 검증)가 찾은 두 가지를 고쳤다: 한 번의 판단 전체를 맡은 시간(2분)보다 짧게 끊음(`budgetOf` · `judgeWithin`, PL-U-10), 프로세스당 상한을 넘는 판단은 줄 세우지 않고 다음 Home 으로 · 판단 중인 약속은 두 번 넣지 않음 · 하나가 실패해도 나머지가 끝날 때까지 셈(PL-U-11).
 
+- spec-check(19:40)가 찾은 것: `place.js` 의 42703 열 이름 읽기가 `store.js` `columnOf` 의 복사본이었다 → `store.js` 의 것을 가져다 씀(재사용). 다시 돌림: 단위 47/47 · PL-I 6/6.
+
 ## 영상
 
 - 데모(1:51 · 일부 공개 · uEngine): https://youtu.be/tbutI5QmZ1A — 이 작업 트리로 띄운 실제 Lite(BFF :9041 · vite build 로 고정한 웹 :5441)에 정하윤(가상)으로 로그인해 녹화했다. PC 1280: 「다가오는 약속」의 시니어그룹 모임 「지도에서 보기」 → 새 창의 카카오 지도 웹 「강남역 스타벅스」 검색(실제 카카오 지도), 온라인 회의는 단추 없음, 분기 리뷰(본사 7층 대회의실)는 「어디로 안내할까요?」 → 「판교 알파돔타워」 → 「이 곳으로 안내」 → 기억되어 다음엔 바로. 안드로이드: 에뮬레이터(AVD harkalarm-test 읽기 전용 인스턴스, Android 14)의 실제 Lite 앱 0.3.0 WebView — 「길 안내」 → 「어느 앱으로 열까요?」(카카오맵은 「설치」) → 네이버 지도 → 다음엔 알림 카드에서 바로 → 휴대폰에 맡기기 → 출장 준비 카드의 「대전역」이 실제 Google 지도 검색 결과로 → 카카오맵을 고르면 「카카오맵이 이 휴대폰에 없어요」 · 설치 · 다른 앱으로 · 웹 지도로. 가로 16:9(휴대폰은 가로 틀 안), 나레이션은 로컬 Qwen3-TTS(안치윤 복제), 글은 codex astra 로 다듬음.
@@ -99,3 +101,5 @@
 - 사진: `e2e/results/context-app-links-demo-ko-frame-01~06.webp`(최종본에서 — PC 지도에서 보기 · 카카오 지도 · 어디로 안내할까요 · 어느 앱으로 · Google 지도 · 없어요), 시험 사진 `e2e/results/f-pl-*.png`(1280 · 390 · 밤 · 영어) · `an-e-*.png`.
 - 녹화 중 찾은 것: 부하가 큰 에뮬레이터에서 스크립트의 탭이 움직이는 화면을 빗나가 다시 누르게 했다(제품 결함 아님 — `tapUntil`). 지어낸 곳(「대전 가람연수원」)은 Google 지도가 다른 곳으로 잡아, 데모는 실제 지명 「대전역」으로 바꿨다 — 장소 글 그대로 검색하고 사람이 고르는 설계의 까닭이기도 하다.
 - 제작 파일 삭제 · 2026-12-17 19:21 · 81곳 · 136.6MB (`pgpt-pro/demo/product/context-app-links-demo-ko` 폴더 전체 — 녹화 · 편집 · 나레이션 · 장면 · 최종본 · stack.mjs · record.mjs · android.mjs, 업로드용 `context-app-links-explain-ko`, `pgpt-pro/demo/explain/` 의 `context-app-links-ko` 도해 5 · 그림 8 · 나레이션 · 미리 보기 · 최종본 4 · 대본, /tmp 의 지도 대역 앱 프로젝트 · APK 둘 · 휴대폰 녹화 사본 · 녹화용 웹 빌드 · 스택 임시 폴더 · 로그와 화면 사진. 데모 계정 둘(pro-rt-context-app-links-a · b)의 행 — 약속 4 · 알림 · 대화방 · 스레드 · 팀 · 프로필 · users 4 · auth.users 2 — 도 지웠다. 에뮬레이터 harkalarm-test 는 읽기 전용 인스턴스라 AVD 는 그대로다)
+- 검증 · 2026-12-17 19:21 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 계획 검토 change — 세 승인(proposal · spec · design) 전에는 구현하지 않음 (verify.md)
+- 검증 · 2026-12-17 19:23 · 단계 A+B · 통과 (verify.md)

@@ -5561,7 +5561,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run learn -- \
 요청(12-16): 「모바일앱에서 ㅡ 일단 안드로이드 ㅡ 출장지라던가 미리 예측된 일들이 있다면 알려진 국내 네비 앱으로 바로 연결하는 링크를 만들어준다던가 하여 …」. 1차 범위는 사용자 결정(12-17): 공식 규격이 있는 네이버 지도 · 카카오맵 · 휴대폰에 맡기기(geo:), 앱 밖은 카카오 지도 웹. 장소의 뜻(찾아 갈 곳 · 가는 곳 없음 · 어디인지 모름)은 판정 모델의 첫 글자 확률, 서버는 기준값 0.6 만. 증거 `openspec/changes/android-context-app-links/e2e/README.md`.
 
 ```bash
-cd server && node --test test/agenda-place.test.js test/navLink.test.js                     # PL-U-01~09 · PL-W-01~05
+cd server && node --test test/agenda-place.test.js test/navLink.test.js                     # PL-U-01~11 · PL-W-01~05
 cd server && node --test --test-concurrency=1 test/agenda-place.integration.test.js           # PL-NS-01(088 전) · PL-I-01~06(088 뒤)
 cd android && JAVA_HOME=<JDK 17> ./gradlew testDebugUnitTest assembleDebug                    # AN-J NavAppsTest 5
 cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/context-app-links.spec.js   # F-PL-01~05

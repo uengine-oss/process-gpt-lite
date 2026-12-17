@@ -22,6 +22,8 @@ import { L } from '../lang.js'
 import { withTenant } from '../tenant.js'
 import { hideUrls, dropUrls } from './remind.js'
 import { weighOptions, limiter } from './weigh.js'
+// (the column a 42703 names — the agenda's one reading of it; store.js imports this module too, used only inside functions both ways)
+import { columnOf } from './store.js'
 
 export const PLACE_DEFAULTS = {
   on: true,
@@ -45,7 +47,6 @@ export const placeOn = (rules = PLACE_DEFAULTS) => rules?.on !== false && proces
 
 // ---------- a database where sql/088_agenda_place.sql has not run yet ----------
 const COLUMN = 'place_nav'
-const columnOf = (e) => /column "?(?:\w+\.)?(\w+)"?/.exec(String(e?.message || ''))?.[1] || ''
 export const notYet = (e) => e?.code === '42703' && columnOf(e) === COLUMN
 let gone = 0
 let told = false

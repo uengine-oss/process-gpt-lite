@@ -1,51 +1,51 @@
-# 검증 — android-context-app-links (2026-12-17 08:53 · 단계 A+B)
+# 검증 — android-context-app-links (2026-12-17 19:23 · 단계 A+B)
 
 ## 요약
-proposal, 스펙 델타 두 개(`context-app-links` 새 능력, `android-app` ADDED), design, tasks를 읽었습니다. 이것을 기존 `agenda-reminders` · `android-app` 스펙, 그리고 구현 코드(`server/lib/agenda/place.js` · `weigh.js` · `store.js`, `server/routes/agenda.js`, `src/navLink.js` · `PlaceButton.vue`, `NavApps.kt`, 매니페스트)와 맞춰 봤습니다. 지난 검증의 ❌(판단 시간을 임대 안에 맞추기)는 `place.js` 의 `budgetOf` · `judgeWithin` 로 고쳐졌습니다.
-
-남은 ❌ 는 하나입니다. 스펙과 design 은 「서버 프로세스마다 3개까지만 판단하고 나머지는 다음에 Home 을 볼 때 한다(따로 줄을 두지 않음)」라고 합니다. 그런데 코드의 `limiter.run` 은 남은 판단을 프로세스 메모리에서 끝없이 기다리게 합니다. 그래서 Home 을 열 때마다 같은 약속이 다시 쌓일 수 있습니다.
+proposal · 델타 두 개(context-app-links 새 능력, android-app ADDED) · design · tasks를 읽었습니다. 관련 기존 스펙(agenda-reminders, android-app)과 구현 코드(`server/lib/agenda/place.js` · `weigh.js` · `store.js`, `server/routes/agenda.js`, `src/navLink.js`, `AndroidManifest.xml`, 스킬 `agenda-reminders`)를 맞대어 봤습니다. 모순 · 원칙 위반(❌)은 찾지 못했습니다. 가장 큰 주의점은 기존 스펙 agenda-reminders 「사람마다 약속 알림을 켜고 끄며…」의 「다른 값은 받지 않는다」를 델타 없이 넓힌 것입니다. 아카이브 때 고치기로 tasks 5.4b에 적혀 있습니다. 그 밖에는 design 본문의 작은 어긋남 몇 가지입니다.
 
 ## A. 요구사항
 | # | 항목 | 근거(파일 · 요구) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| A1-1 | proposal 과 스펙 델타가 같은 말을 하는가 | proposal 「Impact」 1차 범위(네이버 지도 · 카카오맵 · 휴대폰에 맡기기) ↔ context-app-links 「길 안내 앱은 사람이 고른다」 ↔ android-app 「앱은 정해 둔 길 안내 앱만 연다」 | ✅ | — |
-| A1-2 | 바로 여는 단추 · 단추 없음 · 묻는 단추가 겹치지 않는가 | 「가는 곳이 있는 약속에는 「길 안내」가 있다」의 세 갈래 ↔ 「장소는 모델이 판단하고…」(go 먼저, 그다음 none, 나머지는 ask) | ✅ | — |
-| A1-3 | 검색어 100자는 스펙에서 고정값인데, 회사 규칙으로 바꿀 수 있음 | 스펙 「…검색어로만 건넨다」(100자) ↔ `skills/agenda-reminders/rules.json` `place.queryChars` ↔ `NavApps.kt` `MAX_QUERY = 100` | ⚠️ | 회사가 100보다 크게 두면 서버는 답을 받지만 앱은 「bad」로 거절합니다. 규칙에서 빼거나, 서버가 100 이하로 줄여 쓰게 하세요(지난 검증에서도 지적한 것). |
-| A1-4 | 067 전 + 잘못된 `nav` 값일 때 무엇을 먼저 돌려주는가 | 스펙 「길 안내 앱은 사람이 고른다」(067 전이면 503 `agenda_off`) ↔ `routes/agenda.js:78-80`(값 확인이 먼저라 400) | ⚠️ | 둘 다 거절이라 피해는 없습니다. 어느 쪽을 먼저 돌려줄지 스펙에 한 줄 적으세요. |
-| A2-1 | 실패 · 권한 없음 · 같은 일을 두 번 · 동시에 · 꺼짐 | 「모델이 없어도 Home 은 기다리지 않는다」 · 「다른 사람의 약속」(404) · 「받지 않는 답」(400) · 「회사가 길 안내를 껐다」(409) · 「두 서버가 동시에 같은 약속을 본다」 · 「판단하던 서버가 멈춘다」 | ✅ | — |
-| A2-2 | 「안내할 곳 없어요」를 되돌릴 수 없음 | design 「Risks」(위임 판단, 까닭 있음) | ⚠️ | 2차 후보로 남기세요. |
-| A2-3 | 앱이 「bad」를 돌려줄 때 화면이 할 일이 스펙에 없음 | `PlaceButton.vue:51`(「이 곳으로는 열 수 없어요.」)은 구현됨 ↔ 스펙 「길 안내 앱은 사람이 고른다」에는 missing 때의 안내만 있음 | ⚠️ | 스펙에 한 줄과 영어 문구를 더하세요. |
-| A3-1 | 개인정보 · 보안 | 「장소는 모델이…」(모델에는 셋만 감, 주소는 도메인만) · 「…검색어로만 건넨다」(위치 권한 없음) · `place.js:76-82` `placeState` | ✅ | — |
-| A3-2 | 여러 서버 · 회사 · 설정 문서 | 「여러 서버 · 여러 사람이어도…」(DB 임대 2분) · `server/.env.example:465` `PRO_AGENDA_PLACE` · deploy.json SQL 088 | ✅ | — |
-| A3-3 | 다른 서버에 붙은 화면에는 판단이 늦게 보임 | 스펙 「여러 서버…」 · design 「여러 사용자 · 여러 대일 때」(범위 밖으로 적힘, 까닭 있음) | ⚠️ | 위임 판단이므로 그대로 둬도 됩니다. |
-| A3-4 | 영어 문구가 스펙과 다르고, 번역 열쇠를 다른 기능과 함께 씀 | 스펙 「휴대폰 · 낮과 밤 · 영어 화면」은 「Show on map」 ↔ `src/i18n/ko-en.json:4300` 「Show on the map」(프로세스 지도의 「지도에서 보기」와 같은 열쇠) | ⚠️ | 스펙 문구를 실제 번역에 맞추거나, 길 안내 쪽 열쇠를 따로 두세요. |
-| A4-1 | `agenda-reminders` 설정 요구에 `nav` 가 더해짐 | agenda-reminders 「사람마다 약속 알림을 켜고 끄며…」(「다른 값은 받지 않는다」) ↔ context-app-links 「길 안내 앱은 사람이 고른다」(「더해지는 값」) · tasks 5.4b | ⚠️ | milestone-trip-reminders 와 겹치지 않으려고 미룬다는 까닭이 적혀 있습니다. 아카이브 때 5.4b 를 꼭 하세요. |
-| A4-2 | 「다가오는 약속」 · SQL 067 전 동작과 부딪치는가 | agenda-reminders 「Home의 「다가오는 약속」」 · 「SQL 067을 아직 실행하지 않은…」 ↔ context-app-links 「장소 판단을 저장할 SQL 전에도…」(088 은 따로 다룸) | ✅ | — |
-| A4-3 | android-app 기존 요구와의 관계 | 「안드로이드 앱은 Lite 웹을 감싼다」 · 「웹과 앱은 다리로 알람을 주고받는다」는 그대로, 새 요구는 ADDED, MODIFIED 없음 | ✅ | — |
-| A5-1 | 열린 다른 change 와의 겹침 | `openspec/changes/` 에는 이 change 하나뿐입니다(Glob). 저장소 밖 change 와 같은 파일을 고치는 일은 design 「Risks」 · tasks 4.3 에 적혀 있습니다. | ✅ | — |
+| A1-1 | proposal과 스펙의 앱 범위 | proposal 「What Changes」는 국내 내비 앱 전반을 말합니다. 스펙 「길 안내 앱은 사람이 고른다」는 naver · kakaomap · system · ask만 받습니다. 줄어든 범위는 Impact와 design 결정 9에 사용자 결정(2026-12-17 Q1 (가))으로 적혀 있습니다 | ✅ | — |
+| A1-2 | 「없으면 웹 지도 대체」 표현 | proposal 「What Changes」는 자동 대체처럼 읽힙니다. 스펙은 고른 앱이 없으면 아무것도 열지 않고 「설치 · 다른 앱으로 · 웹 지도로」 중에서 사람이 고르게 합니다. design 결정 5가 이를 proposal의 「웹 지도 대체」로 설명합니다 | ⚠️ | proposal 문구를 「고를 수 있게 웹 지도를 함께 보인다」로 맞추면 오해가 없습니다 |
+| A1-3 | 단추 조건 서로 맞음 | 「가는 곳이 있는 약속에는…」의 세 갈래, 「장소는 모델이…」의 기준값, 「SQL 전에도…」의 「늘 묻는 단추」, 「여러 서버…」의 「판단 전 묻는 단추」가 서로 맞습니다 | ✅ | — |
+| A1-4 | 주소만 있는 장소 글 | 구현 `navOf`는 URL을 빼면 검색어가 비므로 단추를 내지 않습니다. 스펙 「가는 곳이 있는…」의 단추 없음 조건에는 「장소 칸이 비어 있으면」만 있습니다 | ⚠️ | 「주소(URL)만 있는 장소 글」도 단추 없음에 한 줄 더하면 좋습니다 |
+| A2-1 | 흐름 덮기 | 권한 없음(404), 꺼짐(409), SQL 전(503), 빈 글 · 101자 · URL만(400), 동시에 두 답(나중 것), 판단 실패 · 다시 시도 · 세 번 상한, 장소 바뀜 · 시각만 바뀜, 옛 앱, 앱 미설치가 모두 시나리오로 있습니다 | ✅ | — |
+| A2-2 | 「안내할 곳 없어요」 되돌리기 | 스펙에는 되돌리는 길이 없습니다. design Risks에 「1차에는 되돌리기 단추가 없다」와 까닭이 적혀 있습니다 | ⚠️ | 스펙에 「장소 글이 바뀌기 전에는 되돌릴 수 없다」를 밝혀 두면 좋습니다 |
+| A2-3 | 「다음부터 이 앱으로」 저장 실패 | `PUT /api/agenda/prefs {nav}`가 네트워크 · 서버 오류로 실패할 때의 결과(앱은 열리는지, 다음에 다시 묻는지)가 스펙에 없습니다 | ⚠️ | 「이번에는 열고, 저장되지 않으면 다음에 다시 묻는다」 같은 한 줄을 더하면 좋습니다 |
+| A3-1 | 개인정보 · 보안 | 「장소는 모델이…」가 모델에 보내는 것을 셋으로 좁히고, 「길 안내는 … 검색어로만…」이 위치 권한 · 좌표를 막습니다. android-app 「앱은 정해 둔 길 안내 앱만 연다」가 `intent:` · 페이지가 준 주소를 막습니다. `GET /api/agenda`의 `nav`에서 다른 사람의 답과 판단 원본이 빠집니다 | ✅ | — |
+| A3-2 | 여러 대 · 한도 · 운영 설정 | 「여러 서버 · 여러 사람이어도…」에 임대 2분, 판단 시간 상한, 프로세스마다 3개가 있습니다. `PRO_AGENDA_PLACE`는 `server/.env.example:465`에 기본값과 함께 적혀 있습니다 | ✅ | — |
+| A3-3 | 회사별 · 사람별 상한 | 모델 호출은 「장소 글마다 한 번(최대 세 번)」과 프로세스마다 3개로 묶이지만 회사별 상한은 없습니다. design 「비용의 상한」이 Home 열기 횟수나 사람 수가 늘어도 호출이 늘지 않는다는 까닭을 적었습니다 | ⚠️ | 그대로 둬도 됩니다(위임 판단으로 적혀 있음) |
+| A3-4 | 휴대폰 · 다국어 | 「휴대폰 · 낮과 밤 · 영어 화면」이 390px 낮 · 밤과 영어 문구를 정합니다. 접근성(읽어 주기 이름)은 기존 스펙들처럼 따로 정하지 않았습니다 | ✅ | — |
+| A4-1 | agenda-reminders와의 계약 | agenda-reminders 「사람마다 약속 알림을 켜고 끄며…」는 「다른 값은 받지 않는다」고 합니다. 새 스펙 「길 안내 앱은 사람이 고른다」는 같은 `PUT /api/agenda/prefs`에 `nav`를 더합니다. 델타는 없고, tasks 5.4b(아카이브 때 한 줄 더함)와 proposal에 milestone-trip-reminders와 겹치지 않게 하려는 까닭이 적혀 있습니다 | ⚠️ | 아카이브 때 5.4b를 꼭 하세요. 하지 않으면 두 스펙이 서로 다른 말을 하게 됩니다 |
+| A4-2 | 보이는 범위 | agenda-reminders 「약속은 그 약속의 사람에게만 보인다」(다른 사람의 약속은 404)를 새 스펙이 그대로 따릅니다(`answerPlace`가 기존 `visible` 사용) | ✅ | — |
+| A4-3 | SQL 전 동작 | agenda-reminders 「SQL 067을 아직 실행하지 않은…」의 503 `agenda_off` 와 새 스펙의 088 전 503 `place_off`가 따로 정해져 있고 부딪치지 않습니다 | ✅ | — |
+| A4-4 | android-app ADDED | 기존 「안드로이드 앱은 Lite 웹을 감싼다」와 「웹과 앱은 다리로 알람을 주고받는다」를 바꾸지 않고 다리 함수 셋을 더합니다. 기존 요구를 고치지 않으므로 MODIFIED로 옮길 것이 없습니다 | ✅ | — |
+| A5-1 | 열린 change | `openspec/changes/`에 열린 다른 change가 없습니다. 다른 가지의 milestone-trip-reminders(같은 카드, agenda-reminders 델타)와 always-on-awareness(같은 MainActivity · 매니페스트)는 design Risks와 tasks 4.3 · 5.4b에 병합 순서로 적혀 있습니다 | ⚠️ | 병합 순서에 따라 다시 맞추면 됩니다(적혀 있음) |
 
 ## B. 설계
 | # | 항목 | 근거(파일 · 모듈) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| B1-1 | 판단 틀을 다시 쓰는가 | `server/lib/agenda/weigh.js` `weighOptions` · `limiter` 를 `trip.js:313` 과 `place.js:89,136` 이 함께 씀 | ✅ | — |
-| B1-2 | 주소 감추기 · 다리 찾기 · 설정 저장 자리 · 임대 방식을 다시 쓰는가 | `remind.js` `hideUrls` · `dropUrls`, `src/androidAlarm.js` `bridgeOf`, `pro_profile.agenda` jsonb, `calendar` 칸과 같은 조건부 update | ✅ | — |
-| B1-3 | 허용 목록이 세 곳에 있음 | `place.js:36` `NAV_CHOICES` · `navLink.js:10` `NAV_APPS` · `NavApps.kt:19` `KNOWN` | ⚠️ | 맡은 일이 달라 받아들일 만합니다. 다만 세 곳을 함께 고쳐야 한다는 점을 design 결정 2에 적으세요. |
-| B2-1 | 한 칸의 판단과 답이 서로 지우는가 | `place.js:156,171,179,217`(모든 쓰기가 자기 키만 `||` / `-` 로 바꿈) · `store.js:338,355`(설정은 병합) | ✅ | — |
-| B2-2 | 알림 행 · 알림 URL 계약을 건드리는가 | `navLink.js:53` `planOfNotice`(URL 이 같은 것이 하나일 때만 단추, `notifications` 에 새 칸 없음) | ✅ | — |
-| B3-1 | 사람 말의 뜻을 코드로 읽는가 | `place.js` 의 정규식은 오류 속 열 이름 · 공백만 봄. `dropUrls` 는 URL 꼴, `navLink.js:56` 은 경로 꼴만 봄. 뜻은 `decidePlace` 가 확률에 기준값만 적용 | ✅ | — |
-| B3-2 | design 형식(헌법) | classDiagram, sequenceDiagram 둘, 배포 flowchart, 「여러 사용자 · 여러 대일 때」, 결정마다 「고르지 않은 안」 | ✅ | — |
-| B3-3 | 권한을 서버가 확인하는가 | `answerPlace` 의 `S.visible` → 404, `placeOn` → 409. `routes/agenda.js:78-80` 의 409 · 400. `NavApps.check` 는 intent · 패키지를 거절. 매니페스트는 `<queries>` 만 더하고 새 권한 없음 | ✅ | — |
-| B4-1 | 판단 시간을 임대 안에 맞추기(지난 ❌) | 스펙 「여러 서버…」 ↔ `place.js:124-133` `budgetOf` · `judgeWithin`(2×timeoutMs 와 claimMin−10초 중 짧은 쪽) | ✅ | — |
-| B4-2 | 프로세스당 상한을 넘은 판단이 메모리에 쌓임 | 스펙 「여러 서버…」(「나머지는 다음에 Home 을 볼 때 한다」) · design 「상한과 줄」(「따로 줄을 두지 않음」) ↔ `weigh.js:30-35` `run` 이 자리가 날 때까지 끝없이 기다림. `place.js:190-193` 은 아직 맡지 않은 약속을 Home 을 열 때마다 다시 넣음 | ❌ | 자리가 차 있으면(`judges.busy >= rules.judges`) 넣지 말고 건너뛰세요(다음 Home 에서 다시 고름). 아니면 기다릴 수 있는 수에 상한을 두고 같은 약속이 두 번 들어가지 않게 하고, 그에 맞춰 스펙 · design 문구를 고치세요. |
-| B4-3 | 끝났다고 표시한 작업이 실제로는 안 됨 | tasks 5.1 `[x]`(「카카오맵 `p` 생략 확인」) ↔ design 「결과」의 「하지 않은 것」(에뮬레이터에 카카오맵이 없음) | ⚠️ | 5.1 을 확인한 부분과 남은 부분으로 나누고, 남은 부분은 체크를 푸세요. |
-| B4-4 | 요구와 설계가 하나씩 이어지는가 | 스펙 요구 9개 ↔ design 결정 1~9 · tasks 1.1~1.8 · 2~5 | ✅ | — |
+| B1-1 | 판정 틀 재사용 | 첫 글자 확률 → JSON 대체를 `server/lib/agenda/weigh.js`의 `weighOptions`로 빼서 `trip.js:130`과 `place.js:90`이 함께 씁니다 | ✅ | — |
+| B1-2 | 동시 판단 상한의 두 갈래 | design 결정 3은 「limiter 를 함께 쓴다」고 합니다. 그런데 `place.js:191-196`은 상한을 자기 `judging` Set으로 세고 limiter는 `track`만 씁니다. trip은 `judges.run`을 씁니다. 「기다리지 않고 버린다」는 뜻이 달라서 생긴 차이입니다 | ⚠️ | design 결정 3 문구를 「상한은 기다리지 않는 별도 셈, limiter는 추적만」으로 고치거나, limiter에 「자리 없으면 건너뛰기」 방식을 더해 하나로 합칩니다 |
+| B1-3 | URL 숨기기 · 다리 찾기 · 보이는 범위 재사용 | `remind.js`의 `hideUrls` · `dropUrls`, `src/navLink.js:6`의 `androidAlarm.js` `bridgeOf`, `store.js`의 `visible`을 그대로 씁니다. 알림 테이블(본판 `notifications`)에는 칸을 더하지 않습니다 | ✅ | — |
+| B2-1 | 설정 저장 계약 | `store.js:338`의 `savePrefs`를 jsonb 병합으로 바꾸고, `saveNav`(`store.js:352`)는 `nav` 키만 씁니다. 「두 설정은 서로 지우지 않는다」와 기존 「시작 전 알림을 바꾸면 옮긴다」가 함께 지켜집니다 | ✅ | — |
+| B2-2 | 한 칸의 동시 쓰기 | `place_nav`의 모든 쓰기(`place.js:157` · `172` · `180` · `230`)가 키 단위 `\|\|`로 쓰고, 결과 쓰기는 `location=$4` 조건으로 늦게 온 판단을 막습니다 | ✅ | — |
+| B2-3 | design 본문 열 이름 | design 결정 3은 「새 열(`place` jsonb)」, 결정 7과 코드는 `place_nav`입니다 | ⚠️ | 결정 3의 열 이름을 `place_nav`로 고치세요 |
+| B2-4 | design 본문 `<queries>` 범위 | design 결정 2는 「두 패키지와 `geo:` 보기만」이라 합니다. 매니페스트(`AndroidManifest.xml:22-38`)와 android-app 스펙에는 `market:`과 `play.google.com`도 있습니다 | ⚠️ | 결정 2 문구를 스펙에 맞추세요 |
+| B3-1 | 뜻을 코드로 읽지 않음 | 장소의 뜻은 `weighOptions` 확률과 `decidePlace` 기준값으로 정합니다. `place.js` · `navLink.js`의 정규식은 공백 정리와 URL 빼기(구조)뿐입니다 | ✅ | — |
+| B3-2 | 회사가 고쳐 쓰는 판정 글 | 질문과 판단 기준은 `skills/agenda-reminders/prompts/place.md`, 기준값은 `rules.json`의 `place`에 있습니다. 보기 이름표 셋(`placeOptions`, `place.js:67`)은 코드에 있어 스펙의 「보기 설명 … 회사가 고쳐 쓸 수 있다」와 일부만 맞습니다. trip의 `tripOptions`도 같은 방식입니다 | ⚠️ | 스펙을 「보기의 판단 기준은 프롬프트에」로 좁히거나, 이름표를 스킬로 옮기세요 |
+| B3-3 | 여러 대 · 임대 · 상태 | DB 조건부 update로 맡고(2분), 판단 시간이 늘 임대보다 짧습니다(`budgetOf`). 상태는 DB에만 두고, 진행 중 표시는 tenant 접두를 씁니다. design에 「여러 사용자 · 여러 대일 때」 절과 서버 사이 사건 전달의 한계가 적혀 있습니다 | ✅ | — |
+| B3-4 | 서버 권한 확인 · 설정 문서 · 형식 | 404 · 409 · 400은 서버(`routes/agenda.js:74-84`, `answerPlace`)가 확인합니다. design에 classDiagram · sequenceDiagram 둘 · 배포 flowchart가 있고, 새 env는 `.env.example`에 있습니다. 공개 금지 정보는 보이지 않습니다(시나리오의 사람 이름은 기존 스펙과 같은 예시) | ✅ | — |
+| B4-1 | 요구와 설계의 일치 | 요구마다 design 결정이 있습니다: 세 카드(결정 8), 묻기(결정 4), 앱 선택(결정 5), 앱 밖 웹 지도(결정 6), 검색어만 건넴(결정 2 · 3), SQL 전(결정 7), 여러 서버(「여러 사용자…」 절). design에만 있고 요구에 없는 일은 보이지 않습니다 | ✅ | — |
+| B4-2 | 끄기의 순서 | 스펙은 「꺼져 있으면서 SQL 전이어도 409 먼저」라고 합니다. `answerPlace`는 `placeOn`을 먼저 보고 `placeAbsent` 503을 뒤에 봅니다. `PUT /prefs`도 409를 400보다 먼저 냅니다 | ✅ | — |
 
 ## 고칠 것
-1. **B4-2** 스펙 「여러 서버 · 여러 사람이어도 장소 판단은 약속마다 한 번이다」는 「서버 프로세스마다 동시에 `place.judges` 개까지만 판단하고, 나머지는 다음에 Home 을 볼 때 한다」고 정합니다. design 도 「따로 줄을 두지 않음」이라고 적었습니다. 하지만 `weigh.js` 의 `limiter.run` 은 남은 판단을 프로세스 메모리에서 기다리게 하고, 그 수에 상한이 없습니다. `owePlaces` 는 아직 맡지 않은 약속을 Home 을 열 때마다 다시 넣기 때문에, 같은 약속이 여러 번 쌓일 수 있습니다. 자리가 없으면 건너뛰도록 고치거나, 기다리는 수의 상한과 중복 막기를 두고 스펙 · design 을 맞추세요.
+없음
 
 ## 사람에게 물을 것
 없음
 
-판정: 고칠 것 1 · 물을 것 0
+판정: 통과
 
-<!-- spec-check · 2026-12-17 08:53 · 단계 all · 모델 opus · 104초 · docs=9a25b0c022b96074 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
+<!-- spec-check · 2026-12-17 19:23 · 단계 all · 모델 opus · 137초 · docs=9a25b0c022b96074 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
