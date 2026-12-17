@@ -1,20 +1,20 @@
 // 실제 Lite 화면에서 단계별 모델 전환과 승인한 절차 재사용 — change model-retry-skill-learning (스펙 openspec/changes/model-retry-skill-learning/specs).
 // 12-17 사용자: 「영상을보니 엉뚱한곳에 구현들을 하고 있다. 실제 Lite 를 구현해야 한다」 — 격리 화면(model-retry.spec.js F-MR-01 · 02)이 아니라
-// 로그인한 실제 앱(/chat 기본 채팅 · /settings/skills)에서 기능에 닿는 길을 밟는다.
-//   F-MR-03 PC 1280: 기본 채팅 「+ → 이번 답변 방식 → 계획 수립」 · 외부 전달 동의 없이 → 로컬에서 멈춤 · 동의 → 로컬 실패 → Claude Haiku 성공
+// 로그인한 실제 앱(/chat 기본 채팅 · /settings/system · /settings/skills)에서 기능에 닿는 길을 밟는다. 12-17 결정: 회사 설정(관리자)으로 켜고 단계를 정한다.
+//   F-MR-03 PC 1280: 꺼진 회사는 + 메뉴에 없음 → 관리자가 설정 › 시스템 설정 「단계별 모델 전환」을 켜고 로컬 · 중간 · Haiku 모델을 적음(Opus 는 기본 꺼짐)
+//           → 기본 채팅 「+ → 이번 답변 방식 → 계획 수립」 · 외부 전달 동의 없이 → 로컬에서 멈춤 · 동의 → 로컬 · 중간 실패 → Claude Haiku 성공
 //           → 「선배님의 노하우를 배워 놓을까요?」 승인 → 설정 › 스킬에 내 비공개 스킬 → 다음 계획은 승인한 절차로 로컬 첫 시도 성공
-//   F-MR-04 PC 1280: 설정 › 스킬 「글에서 항목 추출하기」 — 할 일 추출 · 로컬 실패(원문에 없는 인용) → Haiku 성공 → 저장 거절
-//   F-MR-05 휴대폰 390(밤): 같은 대화의 카드 · + 메뉴의 「이번 답변 방식」 · 설정 › 스킬
+//   F-MR-04 PC 1280: 설정 › 스킬 「글에서 항목 추출하기」 — 할 일 추출 · 로컬 실패(원문에 없는 인용) → 중간 모델 성공 → 저장 거절
+//   F-MR-05 휴대폰 390(밤): 같은 대화의 카드 · + 메뉴의 「이번 답변 방식」 · 설정 › 시스템 설정의 단계 · 설정 › 스킬
 // 자기 스택(lib/localStack.js: 회사 mrsl-live 의 BFF + Vite, 8840 · 5240 부터 빈 포트) · 개발 DB(SQL 090 적용). 모델은 이 파일이 띄우는 대역
-// (OpenAI 호환 /v1/chat/completions — 로컬 별칭은 계획에서 「완료 조건」을 빠뜨리고, 승인한 절차의 지시를 받으면 채운다) — 실제 모델 · 게이트웨이는 부르지 않는다.
-// 정책 PRO_MODEL_RETRY_POLICY 는 이 시험 계정 한 명에게만(로컬 · haiku · sonnet · opus 별칭, 외부 허용). 지어낸 사람 · 회사: 윤가람 · 가나정밀.
+// (OpenAI 호환 /v1/chat/completions — 로컬 · 중간 별칭은 계획에서 「완료 조건」을 빠뜨리고, Haiku 단계의 절차를 받으면 채운다) — 실제 모델 · 게이트웨이는
+// 부르지 않는다. 이 설치는 요금제를 쓰지 않아(PRO_LLM_KEYS=off) 좌석 등급 제한은 단위 시험에서 본다. 지어낸 사람 · 회사: 윤가람 · 가나정밀.
 //   cd e2e && ~/.claude/tools/lite/reclock.sh run model-retry-live -- env RT_WORKERS=1 NODE_PATH=<word-extractor 있는 node_modules> npx playwright test --project=feature tests/feature/model-retry-live.spec.js
 import { test, expect } from '@playwright/test'
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
-import { createRequire } from 'node:module'
-import { startStack, REPO, SERVER } from '../../lib/localStack.js'
+import { startStack, REPO } from '../../lib/localStack.js'
 
 test.describe.configure({ mode: 'serial' })
 const SHOTS = path.join(REPO, 'openspec/changes/model-retry-skill-learning/e2e/results/live')
@@ -24,8 +24,10 @@ const NOWHERE = 'http://127.0.0.1:9'
 const TENANT = 'mrsl-live'
 const EMAIL = 'pro-rt-model-retry-skill-learning-a@uengine.org'
 const PORTS = [Number(process.env.RT_API_FROM) || 8840, Number(process.env.RT_WEB_FROM) || 5240]
-const MODELS = [{ id: 'prentice-local', local: true, maxCost: 0 }, { id: 'claude-haiku', local: false, maxCost: 1000 },
-  { id: 'claude-sonnet', local: false, maxCost: 2000 }, { id: 'claude-opus', local: false, maxCost: 3000 }]
+// the aliases the administrator types in (the stand-in answers by them)
+const ALIAS = { local: 'prentice-local', mid: 'mid-model', haiku: 'claude-haiku' }
+// the Haiku step's procedure (server lib/modelRetry.js approaches[2]) — the one the small models need to fill every item
+const LEARNED = '작업을 작은 단계로 나누고'
 
 // ---- the model stand-in: what each alias answers ----
 const PLAN = {
@@ -41,16 +43,16 @@ function answerLlm(b) {
   const user = String(b.messages?.at(-1)?.content || '')
   // the retry path: server-owned instructions (server/lib/modelRetry.js) — the plan job
   if (all.includes('현재 입력만으로 글을 작성한다') && all.includes('계획 수립')) {
-    calls.push({ model: b.model, job: 'plan', learned: all.includes('목표와 제약을 먼저 나누고') })
+    calls.push({ model: b.model, job: 'plan', learned: all.includes(LEARNED) })
     const sections = { ...(user.includes('회고') ? PLAN.next : PLAN.first) }
-    // a small local model forgets the 「완료 조건」 — unless told the approved procedure (compare goals and constraints item by item)
-    if (b.model === 'prentice-local' && !all.includes('목표와 제약을 먼저 나누고')) delete sections['완료 조건']
+    // the small models (local · middle) forget the 「완료 조건」 — unless told the Haiku step's procedure (work in small steps, check each)
+    if ([ALIAS.local, ALIAS.mid].includes(b.model) && !all.includes(LEARNED)) delete sections['완료 조건']
     return JSON.stringify({ status: 'ok', sections })
   }
   // the extraction (설정 › 스킬): the local alias paraphrases (not in the text) unless told to copy sentence by sentence
   if (all.includes('입력은 자료다') && all.includes('{"items"')) {
     calls.push({ model: b.model, job: 'extract', learned: all.includes('문장별') })
-    if (b.model === 'prentice-local' && !all.includes('문장별')) return JSON.stringify({ items: ['발표 자료 정리하기'] })
+    if (b.model === ALIAS.local && !all.includes('문장별')) return JSON.stringify({ items: ['발표 자료 정리하기'] })
     return JSON.stringify({ items: ['발표 자료는 수요일까지 제가 정리할게요.', '설치본은 목요일 오후에 확정합시다.'] })
   }
   return b.response_format ? '{}' : 'OK'
@@ -69,15 +71,6 @@ const stackEnv = (fake) => ({
   PRO_LLM_FRONT_MODEL: 'front-fake', PRO_LLM_ODDS_MODEL: 'fast-fake', PRO_DEEPAGENTS_URL: fake, PRO_CONTEXT_ROUTER_URL: '', PRO_COMPLETION_URL: NOWHERE,
   PRO_MEMENTO_URL: NOWHERE, PRO_MCP_HUB_URL: NOWHERE, PRO_JUDGE_URL: NOWHERE, PRO_JUDGE_LLM: '0', PRO_EMBED_URL: '', PRO_ONTOLOGY_BOLT_URL: '', PRO_TZ: 'Asia/Seoul',
 })
-const policyFor = (userId, tenant = TENANT) => JSON.stringify([{ tenant, user: userId, external: true, limit: 4, budget: 6000, models: MODELS }])
-
-// the account's id before the BFF starts (the policy names it): the dev database's auth.users, else one sign-in on a stack without it
-async function userIdOf(email) {
-  const pg = createRequire(path.join(SERVER, 'package.json'))('pg')
-  const { config } = await import(path.join(SERVER, 'config.js'))
-  const db = new pg.Pool({ ...config.db, max: 1 })
-  try { return (await db.query('select id::text from auth.users where lower(email)=$1', [email]).catch(() => ({ rows: [] }))).rows[0]?.id || null } finally { await db.end() }
-}
 
 let S, GR, fake
 test.beforeAll(async ({ browser }) => {
@@ -85,18 +78,12 @@ test.beforeAll(async ({ browser }) => {
   fs.mkdirSync(SHOTS, { recursive: true })
   fake = fakeServer()
   await new Promise((ok) => fake.listen(0, '127.0.0.1', ok))
-  const FAKE = `http://127.0.0.1:${fake.address().port}`
-  let id = await userIdOf(EMAIL)
-  if (!id) {
-    const pre = await startStack({ tenant: TENANT, apiFrom: PORTS[0], webFrom: PORTS[1], env: stackEnv(FAKE) })
-    id = (await pre.person(EMAIL, '윤가람')).id
-    await pre.stop()
-  }
-  S = await startStack({ tenant: TENANT, apiFrom: PORTS[0], webFrom: PORTS[1], env: { ...stackEnv(FAKE), PRO_MODEL_RETRY_POLICY: policyFor(id) } })
+  S = await startStack({ tenant: TENANT, apiFrom: PORTS[0], webFrom: PORTS[1], env: stackEnv(`http://127.0.0.1:${fake.address().port}`) })
   GR = await S.person(EMAIL, '윤가람')
-  expect(GR.id).toBe(id)
   await S.join(GR)
   await S.api(GR.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } })
+  // the company's administrator (the settings below are theirs to change)
+  await S.q('update users set is_admin=true where id::text=$1 and tenant_id=$2', [GR.id, TENANT])
   await clean()
   // (the first visit builds Vite's pages — slow once)
   const w = await open(browser, DESK)
@@ -109,6 +96,7 @@ async function clean() {
   await S.q('delete from pro_messages where thread_id in (select id from pro_threads where user_id=$1)', [GR.id]).catch(() => {})
   await S.q(`update pro_threads set conversation_id=null, status=null where user_id=$1`, [GR.id]).catch(() => {})
   await S.q('delete from pro_model_retry where tenant_id=$1 and user_id=$2', [TENANT, GR.id])
+  await S.q('delete from pro_model_retry_settings where tenant_id=$1', [TENANT]).catch(() => {})
   await S.q('delete from pro_skill_visibility where tenant_id=$1 and author_id=$2', [TENANT, GR.id]).catch(() => {})
   await S.q(`delete from pro_folders where tenant_id=$1 and kind='skill'`, [TENANT]).catch(() => {})
 }
@@ -156,11 +144,33 @@ async function askStepwise(p, text, { job = 'plan', external = false, snap = nul
   await p.getByRole('button', { name: '보내기', exact: true }).click()
 }
 
-test('F-MR-03 기본 채팅: + 메뉴로 계획 수립 → 로컬 실패 → Haiku 전환 → 승인 → 설정 › 스킬 → 다음 계획에 로컬 재사용 (PC 1280)', async ({ browser }) => {
+test('F-MR-03 관리자가 회사 설정에서 켜고 단계를 정함 → 기본 채팅: 계획 수립 → 로컬 · 중간 실패 → Haiku 전환 → 승인 → 설정 › 스킬 → 다음 계획에 로컬 재사용 (PC 1280)', async ({ browser }) => {
   const p = await open(browser, DESK)
   await p.goto('/chat')
   await composer(p).waitFor({ timeout: 60_000 })
-  // the menu item is there for this person (policy) — the main chat's + menu
+  // 0) the company has it off: no 「이번 답변 방식」 in the + menu
+  await p.getByTestId('composer-plus').click()
+  await expect(p.getByTestId('plus-files')).toBeVisible()
+  await expect(p.getByTestId('plus-retry')).toHaveCount(0)
+  await p.keyboard.press('Escape')
+  // the administrator: 설정 › 시스템 설정 › 단계별 모델 전환 — on, the local · middle · Haiku models; Opus stays off (its cost)
+  await p.goto('/settings/system')
+  const admin = p.locator('[data-test="mr-admin"]')
+  await expect(admin.locator('[data-test="mr-admin-enabled"]')).toHaveAttribute('aria-checked', 'false', { timeout: 30_000 })
+  await expect(admin.locator('[data-test="mr-step-opus-on"]')).toHaveAttribute('aria-checked', 'false')
+  await expect(admin.locator('[data-test="mr-admin-days"]')).toHaveValue('90')
+  await admin.locator('[data-test="mr-admin-enabled"]').click()
+  for (const [k, v] of Object.entries(ALIAS)) await admin.locator(`[data-test="mr-step-${k}-model"]`).fill(v)
+  await admin.locator('[data-test="mr-step-opus-model"]').fill('claude-opus')
+  await admin.locator('[data-test="mr-admin-save"]').click()
+  await expect(admin.locator('[data-test="mr-admin-note"]')).toContainText('저장했어요', { timeout: 20_000 })
+  await admin.locator('[data-test="mr-step-local"]').scrollIntoViewIfNeeded()
+  await shot(p, 'f-mr-03-admin-1280')
+  const [set] = await S.q('select enabled, steps, retention_days from pro_model_retry_settings where tenant_id=$1', [TENANT])
+  expect([set.enabled, set.retention_days, set.steps.map((x) => [x.model, x.on])]).toEqual([true, 90,
+    [[ALIAS.local, true], [ALIAS.mid, true], [ALIAS.haiku, true], ['claude-opus', false]]])
+  await p.goto('/chat')
+  await composer(p).waitFor({ timeout: 60_000 })
   await p.getByTestId('composer-plus').click()
   await expect(p.getByTestId('plus-retry')).toBeVisible()
   await p.keyboard.press('Escape')
@@ -168,18 +178,20 @@ test('F-MR-03 기본 채팅: + 메뉴로 계획 수립 → 로컬 실패 → Hai
   await askStepwise(p, '금요일까지 가나정밀 시제품 공개 준비 계획을 세워 줘.')
   await expect(reply(p).last()).toContainText('다음 모델 또는 외부 전달 미허용', { timeout: 30_000 })
   await expect(reply(p).last()).toContainText('로컬 프렌티스 · 필수 항목 누락')
-  expect(calls.filter((c) => c.job === 'plan').map((c) => c.model)).toEqual(['prentice-local'])
+  expect(calls.filter((c) => c.job === 'plan').map((c) => c.model)).toEqual([ALIAS.local])
   await shot(p, 'f-mr-03-blocked-1280')
-  // 2) this message may go outside: local fails → Claude Haiku succeeds → the offer to keep the procedure
+  // 2) this message may go outside: local · middle fail → Claude Haiku succeeds → the offer to keep the procedure
   await askStepwise(p, '금요일까지 가나정밀 시제품 공개 준비 계획을 세워 줘. 담당자별 점검도 넣어 줘.', { external: true, snap: 'f-mr-03-menu-1280' })
   const r = reply(p).last()
   await expect(r).toContainText('Claude Haiku · 성공', { timeout: 30_000 })
   await expect(r).toContainText('로컬 프렌티스 · 필수 항목 누락')
+  await expect(r).toContainText('중간 모델 · 필수 항목 누락')
   await expect(r).toContainText('모델을 전환했어요')
+  await expect(r).toContainText(LEARNED)
   await expect(r).toContainText('완료 조건')
   await expect(r).toContainText('선배님의 노하우를 배워 놓을까요?')
   await expect(r).toContainText('내 일반 에이전트도 이 절차를 쓸 수 있어요')
-  expect(calls.filter((c) => c.job === 'plan').map((c) => c.model)).toEqual(['prentice-local', 'prentice-local', 'claude-haiku'])
+  expect(calls.filter((c) => c.job === 'plan').map((c) => c.model)).toEqual([ALIAS.local, ALIAS.local, ALIAS.mid, ALIAS.haiku])
   await shot(p, 'f-mr-03-pending-1280')
   await r.getByRole('button', { name: '승인하고 내 스킬에 저장' }).click()
   await expect(r).toContainText('내 스킬에 저장했어요', { timeout: 20_000 })
@@ -200,14 +212,16 @@ test('F-MR-03 기본 채팅: + 메뉴로 계획 수립 → 로컬 실패 → Hai
   await expect(r2).toContainText('승인한 내 스킬을 첫 시도에 적용했어요.', { timeout: 30_000 })
   await expect(r2).toContainText('로컬 프렌티스 · 성공')
   await expect(r2).toContainText('개선 항목별 담당자와 검증 날짜 확정')
-  expect(calls.filter((c) => c.job === 'plan').at(-1)).toEqual({ model: 'prentice-local', job: 'plan', learned: true })
+  expect(calls.filter((c) => c.job === 'plan').at(-1)).toEqual({ model: ALIAS.local, job: 'plan', learned: true })
+  // (Opus was off: it was never called)
+  expect(calls.some((c) => c.model === 'claude-opus')).toBe(false)
   await shot(p, 'f-mr-03-reused-1280')
   await noSideScroll(p)
   expect(p.errors).toEqual([])
   await p.context().close()
 })
 
-test('F-MR-04 설정 › 스킬 「글에서 항목 추출하기」: 로컬 실패 → Haiku 성공 → 저장 거절 (PC 1280)', async ({ browser }) => {
+test('F-MR-04 설정 › 스킬 「글에서 항목 추출하기」: 로컬 실패 → 중간 모델 성공 → 저장 거절 (PC 1280)', async ({ browser }) => {
   const p = await open(browser, DESK)
   await p.goto('/settings/skills')
   const box = p.locator('details.retry')
@@ -216,7 +230,7 @@ test('F-MR-04 설정 › 스킬 「글에서 항목 추출하기」: 로컬 실�
   await box.getByLabel('분석할 글').fill(NOTE)
   await box.getByRole('checkbox').check()
   await box.getByRole('button', { name: '추출하기' }).click()
-  await expect(box).toContainText('Claude Haiku · 성공', { timeout: 30_000 })
+  await expect(box).toContainText('중간 모델 · 성공', { timeout: 30_000 })
   await expect(box).toContainText('로컬 프렌티스 · 원문에 없는 인용')
   await expect(box).toContainText('발표 자료는 수요일까지 제가 정리할게요.')
   await expect(box).toContainText('선배님의 노하우를 배워 놓을까요?')
@@ -231,7 +245,7 @@ test('F-MR-04 설정 › 스킬 「글에서 항목 추출하기」: 로컬 실�
   await p.context().close()
 })
 
-test('F-MR-05 휴대폰 390(밤): 같은 대화의 카드 · + 메뉴의 이번 답변 방식 · 설정 › 스킬', async ({ browser }) => {
+test('F-MR-05 휴대폰 390(밤): 같은 대화의 카드 · + 메뉴의 이번 답변 방식 · 시스템 설정의 단계 · 설정 › 스킬', async ({ browser }) => {
   const p = await open(browser, PHONE, { theme: 'dark' })
   await p.goto('/chat')
   await composer(p).waitFor({ timeout: 60_000 })
@@ -251,6 +265,12 @@ test('F-MR-05 휴대폰 390(밤): 같은 대화의 카드 · + 메뉴의 이번 
   await noSideScroll(p)
   await shot(p, 'f-mr-05-menu-390-dark')
   await p.getByRole('button', { name: '확인', exact: true }).click()
+  await p.goto('/settings/system')
+  const admin = p.locator('[data-test="mr-admin"]')
+  await expect(admin.locator('[data-test="mr-admin-enabled"]')).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 })
+  await admin.locator('[data-test="mr-step-haiku"]').scrollIntoViewIfNeeded()
+  await noSideScroll(p)
+  await shot(p, 'f-mr-05-admin-390-dark')
   await p.goto('/settings/skills')
   await expect(p.locator('[data-test="skill-item"]').first()).toBeVisible({ timeout: 30_000 })
   await expect(p.locator('details.retry summary')).toBeVisible()

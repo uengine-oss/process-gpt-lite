@@ -44,8 +44,8 @@ test('실제 runTurn · 임시 PostgreSQL에서 재시도, 중복 방지, 답 �
   const [room] = await q("insert into pro_threads(user_id, kind) values ($1,'chat') returning *", [user.id])
   const body = { text: '새 기능 출시 안내를 작성해 줘', modelRetry: { job:'draft', external:true } }
   const calls = []
-  const deps = { q, tenant: () => config.tenantId, policy: () => JSON.stringify([{ user:user.id, tenant:config.tenantId,
-    limit:2, budget:1, external:true, models:[{id:'local',local:true,maxCost:0},{id:'haiku',local:false,maxCost:1}] }]),
+  const policy = { limit:2, budget:1, external:true, models:[{id:'local',local:true,maxCost:0},{id:'haiku',local:false,maxCost:1}] }
+  const deps = { q, tenant: () => config.tenantId,
     async call(opts) {
       calls.push(opts.model)
       assert.equal(opts.tools, undefined)
@@ -54,7 +54,7 @@ test('실제 runTurn · 임시 PostgreSQL에서 재시도, 중복 방지, 답 �
         {status:'ok',sections:{ '초안':'이번 주 새 기능을 공개합니다.', '검토할 점':'일정 확인' }}) }
     } }
   const run = (clientId) => runTurn({ user, threadId:room.id, text:body.text, clientId,
-    disconnect:new AbortController().signal, retry:retryForChat(deps, user, room, body, clientId) })
+    disconnect:new AbortController().signal, retry:retryForChat(deps, user, room, body, clientId, policy) })
   const id = crypto.randomUUID()
   const results = await Promise.all([run(id), run(id)])
   assert.equal(results.filter(x => x.duplicate).length, 1)
@@ -77,4 +77,19 @@ test('실제 runTurn · 임시 PostgreSQL에서 재시도, 중복 방지, 답 �
   assert.deepEqual(calls, ['local','haiku','local'])
   assert.equal((await q('select status from pro_threads'))[0].status, null)
   assert.equal(globalThis.fetch.mock.callCount(), 0)
+
+  // 보관 기한(회사 설정, 기본 90일): 지난 기록은 지우고 저장된(스킬이 된) 기록은 남긴다 — 회사마다 자기 기한
+  const { sweepExpired, saveSettings, settingsOf } = await import('../lib/modelRetrySettings.js')
+  await q('delete from pro_model_retry')
+  assert.equal((await settingsOf(q, 'short')).enabled, false)
+  await saveSettings(q, 'short', { enabled: false, retentionDays: 30 }, null)
+  assert.equal((await settingsOf(q, 'short')).retentionDays, 30)
+  const old = (tenant, run, state, days) => q(`insert into pro_model_retry(tenant_id,user_id,run_id,job,state,created_at)
+    values ($1,'a',$2,'plan',$3, now() - make_interval(days => $4))`, [tenant, run, state, days])
+  for (const [tenant, days] of [['short', 45], ['default', 45], ['default', 120]])
+    for (const state of ['pending', 'done', 'stopped', 'rejected', 'saving', 'saved']) await old(tenant, `${days}-${state}`, state, days)
+  assert.equal(await sweepExpired(q), 10)
+  const left = (await q('select tenant_id, run_id from pro_model_retry order by 1,2')).map(r => `${r.tenant_id}:${r.run_id}`)
+  assert.deepEqual(left, ['default:120-saved', ...['done','pending','rejected','saved','saving','stopped'].map(s => `default:45-${s}`), 'short:45-saved'])
+  assert.equal(await sweepExpired(q), 0)
 })

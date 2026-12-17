@@ -5564,8 +5564,8 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run learn -- \
 |---|---|---|
 | F-MR-02 | 채팅 입력창에서 계획 수립 선택 → 이번 글의 외부 전달 허용 여부, 전환과 승인·재사용 확인 | ✅ feature 1건 |
 | F-MR-01 | 외부 전달 미동의 시 중단 → 전환 뒤 저장 거절 → 다시 실행해 승인 → 내 스킬 목록과 다음 글 로컬 성공 확인 | ✅ feature 1건 |
-| F-MR-03 | 실제 Lite `/chat` (PC 1280): + → 이번 답변 방식 → 계획 수립 · 미동의 시 로컬에서 멈춤 → 동의 → 로컬 실패 → Claude Haiku 성공 → 승인 → `/settings/skills` 「내 스킬 · 비공개」 → 다음 계획 로컬 첫 시도 성공 | ✅ feature 1건 |
-| F-MR-04 | 실제 Lite `/settings/skills` (PC 1280): 「글에서 항목 추출하기」 할 일 → 로컬 원문에 없는 인용 → Haiku 성공 → 저장 안 함 | ✅ feature 1건 |
-| F-MR-05 | 휴대폰 390 밤: 채팅 탭의 카드 세 장 · + 메뉴의 이번 답변 방식 · 설정 › 스킬, 가로 넘침 없음 | ✅ feature 1건 |
+| F-MR-03 | 실제 Lite (PC 1280): 꺼진 회사는 + 메뉴에 없음 → 관리자가 `/settings/system` 「단계별 모델 전환」을 켜고 로컬 · 중간 · Haiku 모델을 적음(Opus 기본 꺼짐 · 보관 90일) → `/chat` 계획 수립 · 미동의 시 로컬에서 멈춤 → 동의 → 로컬 · 중간 실패 → Claude Haiku 성공 → 승인 → `/settings/skills` 「내 스킬 · 비공개」 → 다음 계획 로컬 첫 시도 성공 · Opus 호출 없음 | ✅ feature 1건 |
+| F-MR-04 | 실제 Lite `/settings/skills` (PC 1280): 「글에서 항목 추출하기」 할 일 → 로컬 원문에 없는 인용 → 중간 모델 성공 → 저장 안 함 | ✅ feature 1건 |
+| F-MR-05 | 휴대폰 390 밤: 채팅 탭의 카드 세 장 · + 메뉴의 이번 답변 방식 · 시스템 설정의 단계 · 설정 › 스킬, 가로 넘침 없음 | ✅ feature 1건 |
 
 [실행 방법](../docs/model-retry-skill-learning/README.md) · [격리 범위와 화면 증거](../openspec/changes/model-retry-skill-learning/e2e/README.md). 전용 설정에서 테스트용 서버를 직접 띄운다. F-MR-03 · 04 · 05는 `tests/feature/model-retry-live.spec.js` — 자기 스택(lib/localStack.js)과 개발 DB(SQL 090), 모델 대역으로 실제 Lite 화면을 밟는다(2026-12-17).

@@ -142,10 +142,15 @@ const retryPolicy = ref(null)
 const retryJob = ref('')
 const retryExternal = ref(false)
 const retryHere = computed(() => app.mode === 'chat' && agentKey.value && !app.convFilter && agentFor(agentKey.value) === 'default')
-watch(retryHere, async (here) => {
+const loadRetryPolicy = async () => { retryPolicy.value = retryHere.value ? await api('/model-retry').catch(() => null) : null }
+watch(retryHere, async () => {
   retryJob.value = ''
-  retryPolicy.value = here ? await api('/model-retry').catch(() => null) : null
+  await loadRetryPolicy()
 }, { immediate: true })
+// an administrator changed the company's 단계별 모델 전환 (ModelRetryAdmin.vue): the + menu follows without a reload
+const onRetrySettings = () => { loadRetryPolicy() }
+onMounted(() => window.addEventListener('pgl:model-retry-changed', onRetrySettings))
+onBeforeUnmount(() => window.removeEventListener('pgl:model-retry-changed', onRetrySettings))
 watch([text, retryJob], () => { retryExternal.value = false })
 const dictShown = computed(() => dict.on || !!dict.error)
 // The 「+」's menu here (src/composerPlus.js plusItems): 에이전트 변경 where who answers can be chosen, 파일 첨부 (with 폴더 붙이기 · 고르기

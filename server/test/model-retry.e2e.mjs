@@ -26,7 +26,8 @@ test('HTTP • 동일 실행과 승인 경쟁, 거절, 본인만 저장하고 �
   assert.equal(await post(decide, yes, 'a', 'two'), 409)
   assert.equal(await post(decide, {}), 400)
   assert.equal(await post(id.toUpperCase()), 409)
-  assert.equal(await post(id, task, 'unknown'), 403)
+  // (a company with the feature off — no settings row: nobody there may run it)
+  assert.equal(await post(id, task, 'a', 'three'), 403)
   assert.equal(await post(id, { ...task, job: 'pay' }), 400)
   const answers = await Promise.all([post(decide, yes), post(decide, yes)])
   assert.ok(answers.includes(409))
@@ -91,4 +92,27 @@ test('HTTP • 승인 뒤 스킬 저장이 실패하면 승인 대기로 되돌�
   const retried = await post(id + '/decision', { decision: 'approve' })
   assert.equal(retried.body.state, 'saved')
   assert.equal(skills.size, 1)
+})
+
+test('HTTP • 회사 설정은 관리자만 보고 바꾸며, 잘못된 값은 이유와 함께 거절', async t => {
+  const { app, db } = fixture()
+  const server = app.listen(19525, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => { server.close(); db.close() })
+  const call = async (method, user, body) => {
+    const r = await fetch('http://127.0.0.1:19525/api/admin/model-retry', { method, headers: { 'content-type': 'application/json', 'x-test-user': user, 'x-test-tenant': 'one' },
+      ...(body ? { body: JSON.stringify(body) } : {}) })
+    return { status: r.status, body: await r.json().catch(() => null) }
+  }
+  assert.equal((await call('GET', 'b')).status, 403)
+  assert.equal((await call('PUT', 'b', { enabled: false })).status, 403)
+  const got = await call('GET', 'a')
+  assert.equal(got.status, 200)
+  assert.deepEqual(got.body.steps.map(x => [x.name, x.tier]), [['로컬 프렌티스', null], ['중간 모델', 'fast'], ['Claude Haiku', 'standard'], ['Claude Opus', 'pro']])
+  const bad = await call('PUT', 'a', { enabled: true, steps: [] })
+  assert.equal(bad.status, 400)
+  assert.match(bad.body.error, /로컬 프렌티스/)
+  const ok = await call('PUT', 'a', { enabled: true, retentionDays: 30, steps: [{ key: 'local', model: 'l' }] })
+  assert.equal(ok.status, 200)
+  assert.deepEqual([ok.body.retentionDays, ok.body.steps[3].on], [30, false])
 })

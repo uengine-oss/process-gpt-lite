@@ -1,5 +1,18 @@
 // Only text transformations and read-only chat. Never replay a turn, accept tools, or put provider/user text in a skill.
-export const tiers = ['로컬 프렌티스', 'Claude Haiku', 'Claude Sonnet', 'Claude Opus']
+// The four steps a company may turn on (설정 › 시스템 설정 › 단계별 모델 전환, administrators — lib/modelRetrySettings.js). model: the
+// gateway alias the administrator names; maxCost: its guaranteed upper charge for one bounded request (micro-USD); tier: the plan's
+// model tier a person's seat must have for the step (lib/plans/catalog.js fast · standard · pro; the local step needs none). Opus is
+// off until an administrator turns it on (its cost — design 결정 6).
+export const STEPS = [
+  { key: 'local', name: '로컬 프렌티스', tier: null, maxCost: 0, on: true },
+  { key: 'mid', name: '중간 모델', tier: 'fast', maxCost: 500, on: true },
+  { key: 'haiku', name: 'Claude Haiku', tier: 'standard', maxCost: 1000, on: true },
+  { key: 'opus', name: 'Claude Opus', tier: 'pro', maxCost: 3000, on: false },
+]
+export const tiers = STEPS.map(s => s.name)
+export const RETENTION_DAYS = 90
+export const DEFAULTS = { enabled: false, budget: 6000, retentionDays: RETENTION_DAYS,
+  steps: STEPS.map(s => ({ key: s.key, model: '', maxCost: s.maxCost, on: s.on })) }
 const jobs = { key: '핵심 문장', action: '할 일', decision: '결정 사항' }
 // Stable, server-owned recipes. A model can never supply a new instruction or a skill name.
 const tasks = {
@@ -32,27 +45,49 @@ export function markdown(job, method, name) {
     ...procedure(job, method).map((s, i) => (i + 1) + '. ' + s), ''].join('\n')
 }
 
-// Per-person policy. Each entry is a gateway alias with a guaranteed upper charge
-// (micro-USD for the entire bounded request). Missing stages stop the chain.
-export function policyFor(raw, tenant, user) {
-  let rows
-  try { rows = JSON.parse(raw) } catch { return null }
-  if (!Array.isArray(rows)) return null
-  const matches = rows.filter(x => x?.tenant === tenant && x?.user === user)
-  if (!tenant || !user || matches.length !== 1) return null
-  const [p] = matches
-  if (!p || !Number.isSafeInteger(p.budget) || p.budget < 0 || !Number.isInteger(p.limit)
-    || p.limit < 1 || p.limit > 4 || !Array.isArray(p.models) || p.models.length > 4 || !p.models[0]) return null
+// A company's settings as stored or as an administrator sent them → the checked shape; a wrong value throws (status 400)
+export function checkSettings(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {}
+  const bad = m => Object.assign(new Error(m), { status: 400 })
+  const budget = r.budget ?? DEFAULTS.budget
+  const retentionDays = r.retentionDays ?? RETENTION_DAYS
+  if (!Number.isSafeInteger(budget) || budget < 0 || budget > 1e9) throw bad('한 번 실행의 비용 한도를 확인해 주세요.')
+  if (!Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 3650) throw bad('보관 기한은 1일에서 3,650일 사이예요.')
+  const given = Array.isArray(r.steps) ? r.steps : []
   const ids = new Set()
-  for (const [i, m] of p.models.entries()) {
-    if (m === null) continue
-    if (typeof m.id !== 'string' || !m.id.trim() || m.id !== m.id.trim() || ids.has(m.id)
-      || !Number.isSafeInteger(m.maxCost) || m.maxCost < 0 || (i && !m.maxCost)
-      || m.local !== (i === 0)) return null
-    ids.add(m.id)
-  }
-  return p
+  const steps = STEPS.map((d, i) => {
+    const g = given.find(x => x?.key === d.key) || {}
+    const model = typeof g.model === 'string' ? g.model.trim() : ''
+    // (the local step is the start of every run: it cannot be turned off, only the feature as a whole)
+    const on = i === 0 || (typeof g.on === 'boolean' ? g.on : d.on)
+    const maxCost = g.maxCost ?? d.maxCost
+    if (model.length > 120 || /\s/.test(model)) throw bad(`${d.name}의 모델 이름을 확인해 주세요.`)
+    if (!Number.isSafeInteger(maxCost) || maxCost < 0 || maxCost > 1e9 || (i && on && model && !maxCost)) throw bad(`${d.name}의 1회 최대 비용을 확인해 주세요.`)
+    if (on && model) {
+      if (ids.has(model)) throw bad('단계마다 다른 모델을 골라 주세요.')
+      ids.add(model)
+    }
+    return { key: d.key, model, maxCost, on }
+  })
+  const enabled = r.enabled === true
+  if (enabled && !steps[0].model) throw bad('로컬 프렌티스 모델을 먼저 적어 주세요.')
+  return { enabled, budget, retentionDays, steps }
 }
+
+// The company's settings → what one run may do: the steps turned on that name a model, in order (a step turned off is skipped, not a
+// stop), each with its plan tier; null when the company has it off or its settings do not check.
+export function policyOf(settings) {
+  let s
+  try { s = checkSettings(settings) } catch { return null }
+  if (!s.enabled) return null
+  const models = s.steps.map((x, i) => ({ ...x, i })).filter(x => x.on && x.model)
+    .map(x => ({ id: x.model, local: x.i === 0, maxCost: x.maxCost, name: STEPS[x.i].name, tier: STEPS[x.i].tier }))
+  if (!models[0]?.local) return null
+  return { models, budget: s.budget, limit: models.length, external: models.length > 1 }
+}
+
+// May this person's seat use the step? The plan's tiers of their seat (null: no plans on this install — every step).
+export const stepAllowed = (step, seatTiers) => !step?.tier || seatTiers == null || seatTiers.includes(step.tier)
 
 function instructions(job, method) {
   const steps = procedure(job, method)
@@ -107,11 +142,11 @@ export async function runSteps({ job, text, external, signal, policy, call, lear
     if (model.maxCost > remaining) return stop('비용 한도')
     remaining -= model.maxCost
     const method = i || learned || 0
-    const row = { model: tiers[i], outcome: '중단' }
+    const row = { model: model.name || tiers[i], outcome: '중단' }
     attempts.push(row)
     let verdict
     try {
-      const msg = await call({ model: model.id, signal, json: true, maxTokens: 1024, timeoutMs: 30000, singleAttempt: true,
+      const msg = await call({ model: model.id, step: model, signal, json: true, maxTokens: 1024, timeoutMs: 30000, singleAttempt: true,
         messages: [{ role: 'system', content: instructions(job, method) },
           { role: 'user', content: text }] })
       if (signal.aborted) return stop('사용자 중단')

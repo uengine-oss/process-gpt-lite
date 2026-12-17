@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { chatJob, markdown, policyFor, procedure, runSteps } from './modelRetry.js'
+import { chatJob, markdown, procedure, runSteps } from './modelRetry.js'
 
 export const fingerprint = (job, method) => createHash('sha256').update(markdown(job, method, '')).digest('hex')
 export const key = 'tenant_id=$1 and user_id=$2 and run_id=$3'
@@ -19,8 +19,9 @@ export async function executeRetry({ tenant, q, call, readPrivate, modelAllowed 
     let learned
     if (prior && await readPrivate(user, prior.skill) === markdown(job, prior.method, prior.skill)) learned = prior.method
     const { method, ...report } = await runSteps({ job, text, external, signal, policy, learned,
-      async call(opts) {
-        if (modelAllowed && !await modelAllowed(...owner, opts.model)) throw new Error('model denied')
+      async call({ step, ...opts }) {
+        // (the person's plan, read again before each step: a seat without the step's tier is not called — lib/modelRetrySettings.js)
+        if (modelAllowed && !await modelAllowed(...owner, step)) throw new Error('model denied')
         signal.throwIfAborted()
         return call(opts)
       } })
@@ -40,9 +41,9 @@ export async function executeRetry({ tenant, q, call, readPrivate, modelAllowed 
 
 // Only an explicit plain-text request in the owner's main chat. Reject mixed payloads instead
 // of falling back to the normal router (which could execute the requested action).
-export function retryForChat(deps, user, room, body, clientId) {
+// policy: the company's (modelRetry.js policyOf of its settings, read by the caller for this request); null — off
+export function retryForChat(deps, user, room, body, clientId, policy) {
   const { job, external } = body?.modelRetry || {}
-  const policy = policyFor(deps.policy(), deps.tenant(), user.id)
   if (!policy || room.kind !== 'chat' || String(room.user_id) !== user.id || !validId(clientId)
     || !chatJob(job) || typeof external !== 'boolean' || typeof body.text !== 'string'
     || !body.text.trim() || body.text.length > 4000 || body.files?.length || body.refs?.length

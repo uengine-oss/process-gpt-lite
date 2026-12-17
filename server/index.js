@@ -53,6 +53,8 @@ import { listSchedules, deleteSchedule, ontoTimer, startScheduleTicker } from '.
 import { generatePanel, revisePanel, savePanelData, proxyFetch } from './lib/panels.js'
 import { chat } from './lib/llm.js'
 import { retryForChat } from './lib/modelRetryRuns.js'
+import { policyOf as retryPolicyOf, stepAllowed } from './lib/modelRetry.js'
+import * as retrySettings from './lib/modelRetrySettings.js'
 import { modelRetryRoutes } from './routes/modelRetry.js'
 import { show as showSkillFile } from './lib/folders/git.js'
 import * as mail from './lib/mail.js'
@@ -109,7 +111,7 @@ import { ontologyLaneRoutes } from './routes/ontologyLanes.js'
 import { scenarioMailRoutes } from './routes/scenario-mail.js'
 import { scenarioPurchaseRoutes } from './routes/scenario-purchase.js'
 import { scenarioReleaseRoutes } from './routes/scenario-release.js'
-import { startPlanSync, limitsFor } from './lib/plans/apply.js'
+import { startPlanSync } from './lib/plans/apply.js'
 import { startMeter } from './lib/plans/meter.js'
 import { telegramRoutes } from './routes/telegram.js'
 import { mailReplyRoutes } from './routes/mailReply.js'
@@ -912,7 +914,7 @@ async function postMessage(req, res, t, clientId) {
     if (place) return res.status(409).json({ error: L(`이 대화는 프로젝트 「${String(place.project.title || '').slice(0, 40)}」로 옮겼어요. 그 프로젝트에서 이어서 질문해 주세요.`, `This conversation moved to the project "${String(place.project.title || '').slice(0, 40)}". Ask there to go on.`), code: 'moved', place })
   }
   if (Object.hasOwn(req.body, 'modelRetry')) {
-    const retry = retryForChat(modelRetryDeps, req.user, t, req.body, clientId)
+    const retry = retryForChat(modelRetryDeps, req.user, t, req.body, clientId, retryPolicyOf(await modelRetryDeps.settings(config.tenantId).catch(() => null)))
     if (!retry) return res.status(403).json({ error: '단계별 답변은 권한이 있는 기본 채팅에서 글만 보낼 수 있어요.' })
     const { send, end } = openStream(res)
     const disconnect = new AbortController()
@@ -1237,12 +1239,15 @@ app.post('/api/cron/fire', async (req, res) => {
   fire(req.body.id)
 })
 
+// 단계별 모델 전환 (change model-retry-skill-learning): the company's settings (lib/modelRetrySettings.js — 설정 › 시스템 설정, administrators),
+// each step checked against the person's plan seat right before it is called
 const modelRetryDeps = {
-  tenant: () => config.tenantId, policy: () => process.env.PRO_MODEL_RETRY_POLICY,
-  q, call: chat,
-  async modelAllowed(tenant, userId, model) {
-    if (!llmKeys.enabled()) return true
-    return (await limitsFor(tenant, userId))?.models?.includes(model) === true
+  tenant: () => config.tenantId, q, call: chat,
+  settings: (tenant) => retrySettings.settingsOf(q, tenant),
+  saveSettings: (tenant, input, by) => retrySettings.saveSettings(q, tenant, input, by),
+  isAdmin: (user) => team.isAdmin(user),
+  async modelAllowed(tenant, userId, step) {
+    return stepAllowed(step, await retrySettings.seatTiersOf(tenant, userId))
   },
   save: (user, dir, name) => skills.saveDraftPrivate(user, dir, name, { cards: false }),
   async readPrivate(user, name) {
@@ -1658,6 +1663,12 @@ const server = app.listen(config.port, async () => {
       const n = await journal.sweep()
       if (n) console.log(`[journal] ${n} row(s) past ${journal.LIMITS().days} days removed`)
     }, { first: 150_000 })
+    // 단계별 모델 전환의 실행 기록 past each company's retention (90 days unless its administrator set it) — once a day, every company in one
+    // statement; saved runs (the ones that became a skill) stay (lib/modelRetrySettings.js)
+    every(24 * 3600_000, async () => {
+      const n = await retrySettings.sweepExpired(q)
+      if (n) console.log(`[model-retry] ${n} run record(s) past their retention removed`)
+    }, { first: 160_000 })
   }
   // every company's plan, re-applied to LiteLLM every ten minutes (lib/plans/apply.js)
   startPlanSync(forEachTenant)

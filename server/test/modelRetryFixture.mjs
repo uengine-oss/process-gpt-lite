@@ -7,8 +7,13 @@ import { retryForChat } from '../lib/modelRetryRuns.js'
 import { openStream } from '../lib/sse.js'
 import { modelRetryRoutes } from '../routes/modelRetry.js'
 
-export const models = ['local', 'haiku', 'sonnet', 'opus'].map((id, i) => ({ id, local: !i, maxCost: i }))
-export const policy = { models, budget: 6, external: true, limit: 4 }
+import { policyOf, STEPS, checkSettings } from '../lib/modelRetry.js'
+
+// the company settings the fixture's companies have (one · two on, all four steps; three · others off — no row)
+export const settings = { enabled: true, budget: 6, retentionDays: 90,
+  steps: STEPS.map((s, i) => ({ key: s.key, model: ['local', 'mid', 'haiku', 'opus'][i], maxCost: i, on: true })) }
+export const policy = policyOf(settings)
+export const models = policy.models
 export function fixture() {
   const app = express()
   const db = new DatabaseSync(':memory:')
@@ -25,7 +30,9 @@ export function fixture() {
   const auth = (req, res, next) => { req.user = { id: req.get('x-test-user') || 'a' }; context.run(req.get('x-test-tenant') || 'one', next) }
   const deps = {
     tenant: () => context.getStore(),
-    policy: () => JSON.stringify(['one', 'two'].flatMap(tenant => ['a', 'b'].map(user => ({ tenant, user, ...policy })))),
+    settings: async (tenant) => (['one', 'two'].includes(tenant) ? structuredClone(settings) : { enabled: false }),
+    saveSettings: async (tenant, input) => checkSettings(input),
+    isAdmin: async (user) => user.id === 'a',
     q,
     async call(opts) {
       calls.push(opts)
@@ -51,7 +58,7 @@ export function fixture() {
   app.get('/api/folders/skills', (_, res) => res.json([...skills.keys()].map(name => ({ name, visibility: 'private', mine: true, folder: { slug: name, description: '핵심 문장 추출' } }))))
   const lines = []
   app.post('/api/threads/chat/messages', auth, async (req, res) => {
-    const run = retryForChat(deps, req.user, { user_id: 'a', kind: 'chat' }, req.body, req.body.clientId)
+    const run = retryForChat(deps, req.user, { user_id: 'a', kind: 'chat' }, req.body, req.body.clientId, policyOf(await deps.settings(deps.tenant())))
     if (!run) return res.sendStatus(403)
     const { send, end } = openStream(res)
     const content = await run({ signal: new AbortController().signal, onClaim() { lines.push({ text: req.body.text }) } })

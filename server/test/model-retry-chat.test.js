@@ -20,7 +20,7 @@ test('승급 경계 • 거절, 도구, 추가 입력, 인식 불가 응답은 �
     assert.equal(out.method, undefined)
   }
 })
-test('로컬·Haiku·Sonnet·Opus 순서, 이전 제공자 응답은 다음 요청에 포함하지 않는다', async () => {
+test('로컬·중간·Haiku·Opus 순서, 이전 제공자 응답은 다음 요청에 포함하지 않는다', async () => {
   const replies = [{status:'incomplete'}, {status:'ok', sections:{답변:'사라질 글'}},
     {status:'ok', sections:{답변:'중복',근거:'중복'}}, ok]
   const sent = []
@@ -32,7 +32,8 @@ test('로컬·Haiku·Sonnet·Opus 순서, 이전 제공자 응답은 다음 요�
     assert.equal(opts.tools, undefined)
     return response(replies.shift())
   } })
-  assert.deepEqual(sent, ['local','haiku','sonnet','opus'])
+  assert.deepEqual(sent, ['local','mid','haiku','opus'])
+  assert.deepEqual(out.attempts.map(x=>x.model), ['로컬 프렌티스','중간 모델','Claude Haiku','Claude Opus'])
   assert.deepEqual(out.attempts.map(x=>x.outcome), ['풀이 미완성','필수 항목 누락','항목 내용 중복','성공'])
   assert.equal(out.method, 3)
 })
@@ -40,15 +41,15 @@ test('채팅 • 본인 기본 채팅 이외, 섞인 요청, 모호한 동의, �
   const { deps, db } = fixture()
   t.after(()=>db.close())
   deps.tenant = () => 'one'
-  const check = (data, r = room) => retryForChat(deps, user, r, {...body, ...data}, crypto.randomUUID())
+  const check = (data, r = room, p = policy) => retryForChat(deps, user, r, {...body, ...data}, crypto.randomUUID(), p)
   assert.ok(check({}))
   for (const data of [{ agent:'codex' }, {context:'첨부'}, {conversation:{id:'c'}}, {answers:'id'}, {files:[{}]},
     {refs:[{}]}, {openDoc:{}}, {text:'가'.repeat(4001)}, {modelRetry:{job:'pay',external:true}}, {modelRetry:{job:'plan',external:'true'}}])
     assert.equal(check(data), null)
   assert.equal(check({}, {...room, kind:'project'}), null)
   assert.equal(check({}, {...room, user_id:'b'}), null)
-  deps.tenant = () => 'other'
-  assert.equal(check({}), null)
+  // (a company with the feature off: no policy for the request)
+  assert.equal(check({}, room, null), null)
 })
 test('전송 대기열을 다시 읽어도 같은 요청으로 유지되어 일반 에이전트로 넘어가지 않는다', () => {
   const map = new Map()
@@ -61,7 +62,7 @@ test('채팅 • 동일 요청은 한 번만 처리하고 절차에 사용자 �
   const { deps, db, calls } = fixture()
   t.after(()=>db.close())
   deps.tenant = () => 'one'
-  const run = retryForChat(deps, user, room, body, crypto.randomUUID())
+  const run = retryForChat(deps, user, room, body, crypto.randomUUID(), policy)
   let count = 0
   const results = await Promise.all([1,2].map(() => run({signal: request.signal, onClaim:()=>++count})))
   assert.equal(count, 1)
@@ -85,9 +86,9 @@ test('전환 전 본인 요금제 재확인 • 허용 범위 밖, 조회 실패
       if (mode === 'cancel') controller.abort()
       return mode === 'cancel'
     }
-    const run = retryForChat(deps, user, room, body, crypto.randomUUID())
+    const run = retryForChat(deps, user, room, body, crypto.randomUUID(), policy)
     const { modelRetry } = await run({signal:controller.signal})
-    assert.deepEqual(checks, policy.models.slice(0,2).map(m => ['one','a',m.id]))
+    assert.deepEqual(checks, policy.models.slice(0,2).map(m => ['one','a',m]))
     assert.equal(modelRetry.state, 'stopped')
     assert.equal(calls.length, 1)
   }

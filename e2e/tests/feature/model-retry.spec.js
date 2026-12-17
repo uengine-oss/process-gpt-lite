@@ -85,7 +85,7 @@ test('F-MR-02 • 채팅 입력창에서 계획 검증 실패, 전환, 승인, �
     await expect(page.getByText('다음 모델 또는 외부 전달 미허용')).toBeVisible()
     await shot('chat-blocked')
     await submit('금요일까지 시제품 공개 준비 계획을 세워 줘.', true)
-    await expect(page.getByText('Claude Haiku · 성공')).toBeVisible()
+    await expect(page.getByText('중간 모델 · 성공')).toBeVisible()
     await expect(page.getByText('로컬 프렌티스 · 필수 항목 누락')).toBeVisible()
     await expect(page.getByText(/내 일반 에이전트도 이 절차를 쓸 수 있어요/)).toBeVisible()
     await shot('chat-pending')
@@ -168,7 +168,7 @@ test('F-MR-01 • 외부 거절, 전환, 저장 거절, 승인, 다음 글에 �
     for (const yes of [false, true]) {
       await page.getByRole('checkbox').check()
       await click('추출하기')
-      await expect(page.getByText('Claude Haiku · 성공')).toBeVisible()
+      await expect(page.getByText('중간 모델 · 성공')).toBeVisible()
       expect(skills.size).toBe(0)
       await expect(page.getByText(/내 일반 에이전트도 이 절차를 쓸 수 있어요/)).toBeVisible()
       if (yes) await shot('pending')
