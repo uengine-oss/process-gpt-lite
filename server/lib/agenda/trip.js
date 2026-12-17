@@ -18,7 +18,7 @@
 //   tripsOf · answer · ask · endTrips · rearm · retryUnread — what the screens, the settings and the ticker ask
 // Nothing here reads meaning from words: the model weighs, the rules count (test/agenda-trip.test.js · test/agenda-trip-cases.json).
 import crypto from 'node:crypto'
-import { lodgingOf, styles } from './lodging.js'
+import { prepRules, prefsOfUser, choiceLabel } from './prep.js'
 import { currentRows } from './projectAccess.js'
 import { config } from '../../config.js'
 import { q } from '../supa.js'
@@ -196,6 +196,17 @@ export function headOf(item, { lang = 'ko', fromMail = false } = {}) {
   const what = place && !title.includes(place) ? (lang === 'en' ? `${title} at ${place}` : `${place} ${title}`) : title
   return `${day} ${what}`.trim()
 }
+// a project card's preparation (pro_agenda_trips.prep — the plan's things to prepare as the model judged them: lib/agenda/prep.js) → the card's
+// name (「납품 준비」), its line (「준비할 것: 출하 서류 · 운송 예약」) and the look's button (「운송 예약 알아봐 줘」 — the first thing the model
+// said public pages can help with; none: no look). Mail and room trips keep their own words (숙소 · 교통).
+export const prepItems = (t) => (Array.isArray(t?.prep?.items) ? t.prep.items.filter((x) => x?.label) : [])
+export const prepLine = (t, lang = 'ko') => `${lang === 'en' ? 'To prepare' : '준비할 것'}: ${prepItems(t).map((x) => x.label).join(' · ')}`
+export const lookItem = (t) => prepItems(t).find((x) => x.look) || null
+export const askLabelOf = (t, lang = 'ko') => {
+  if (t?.prep) { const x = lookItem(t); return x ? (lang === 'en' ? `Look into ${x.label}` : `${x.label} 알아봐 줘`) : '' }
+  return (t?.needs || []).includes('lodging') ? (lang === 'en' ? 'Find a place to stay' : '숙소 알아봐 줘') : (lang === 'en' ? 'Look into transport' : '교통편 알아봐 줘')
+}
+export const topicOf = (t, lang = 'ko') => (t?.prep?.topic ? String(t.prep.topic) : (lang === 'en' ? 'Trip prep' : '출장 준비'))
 // a notice: slot 'trip' (soon after the card) · 'trip<n>' (n days before) → {title, text}
 export function tripText(item, trip, slot, { now = new Date(), tz = null, lang = 'ko', source = null } = {}) {
   const fromMail = (source || item.source)?.kind === 'mail'
@@ -203,14 +214,14 @@ export function tripText(item, trip, slot, { now = new Date(), tz = null, lang =
   const n = Number(/^trip(\d+)$/.exec(slot)?.[1] || 0)
   const left = n ? (lang === 'en' ? `${n} days to go, and it isn't marked done yet.` : `${n}일 남았어요. 아직 「이미 했어요」를 누르지 않으셨어요.`) : ''
   const lines = [
-    `${head}: ${needLine(trip.needs || [], { sure: !!trip.base, lang })}`,
+    `${head}: ${trip.prep ? prepLine(trip, lang) : needLine(trip.needs || [], { sure: !!trip.base, lang })}`,
     trip.changed ? (lang === 'en' ? 'The plan changed — check your bookings too.' : '약속이 바뀌었어요 — 예약도 확인해 보세요.') : '',
     trip.base ? '' : guessLine(lang),
     left,
     `${lang === 'en' ? 'When' : '때'}: ${whenWords(item, { now, tz, lang })}`,
     sourceWords(source || item.source, lang),
   ]
-  return { title: `${lang === 'en' ? 'Trip prep' : '출장 준비'} · ${head}`.slice(0, 200), text: lines.filter(Boolean).join('\n').slice(0, 600) }
+  return { title: `${topicOf(trip, lang)} · ${head}`.slice(0, 200), text: lines.filter(Boolean).join('\n').slice(0, 600) }
 }
 
 // ---------- the rows ----------
@@ -470,8 +481,9 @@ export function tripView(item, t, { now = new Date() } = {}) {
   return {
     id: item.id, tripId: t.id, title: hide(item.title), location: hide(item.location), date: item.date, badge: badgeOf(item.date),
     when: whenWords(item, { now, lang }), head: headOf(item, { lang, fromMail }), state: t.state, needs: t.needs || [], changed: !!t.changed, sure: !!t.base,
-    line: needLine(t.needs || [], { sure: !!t.base, lang }), ...(t.base ? {} : { guess: guessLine(lang) }),
-    lodging: (t.needs || []).includes('lodging'),
+    line: t.prep ? prepLine(t, lang) : needLine(t.needs || [], { sure: !!t.base, lang }), ...(t.base ? {} : { guess: guessLine(lang) }),
+    lodging: (t.needs || []).includes('lodging'), topic: topicOf(t, lang), askLabel: askLabelOf(t, lang),
+    ...(t.prep ? { items: prepItems(t).map((x) => ({ label: x.label, ...(x.look ? { look: true } : {}) })) } : {}),
     ...(run ? { run: { status: stale ? 'failed' : run.status, conv: run.conv || null, title: run.title || '', at: run.at || null, endedAt: run.endedAt || null,
       ...(run.limit && !stale ? { limit: true } : {}),
       ...(stale ? { stale: true, error: L('오래 끝나지 않아 멈춘 것으로 봤어요.', "It didn't finish for a long time, so it was taken as stopped.") }
@@ -500,7 +512,7 @@ async function mine(viewer, itemId) {
   const it = await S.visible(viewer.id, itemId)
   if (!it || !['active', 'changed'].includes(it.status)) throw fail(404, L('약속을 찾지 못했어요.', "That plan couldn't be found."))
   const [t] = await q('select * from pro_agenda_trips where tenant_id=$1 and item_id=$2 and user_id=$3', [T(), it.id, viewer.id])
-  if (!t || !['open', 'asked'].includes(t.state)) throw fail(404, L('준비할 출장이 없어요.', 'There is no trip to prepare.'), 'no_trip')
+  if (!t || !['open', 'asked'].includes(t.state)) throw fail(404, L('준비할 것이 없어요.', 'There is nothing to prepare.'), 'no_trip')
   return { it, t }
 }
 
@@ -526,14 +538,15 @@ const datum = (s, n) => clean(String(s ?? '').replace(/`/g, "'"), n)
 // data — its title and place (a mail's addresses hidden), when, how long, and where the person usually is (home: their profile's place as
 // words — a city — never its coordinates). Never the plan's notes, and nothing read from the words it came from: what a mail says is not an
 // instruction to the look (independent review).
-export function askGoal(item, t, { lang = 'ko', template = '', home = '', style = null } = {}) {
+export function askGoal(item, t, { lang = 'ko', template = '', home = '', style = null, prefs = {}, rules = null } = {}) {
+  if (t?.prep) return prepGoal(item, t, { lang, template, home, prefs, rules })
   const fromMail = item.kind === 'mail'
   const hide = (s) => (fromMail ? hideUrls(s, lang) : s)
   const en = lang === 'en'
   const len = Number(item.durationMin) && Number(item.durationMin) !== DEFAULT_LENGTH ? Number(item.durationMin) : null
   const data = {
     ...(item.kind === 'project' && item.source.end ? { end_date: item.source.end } : {}),
-    ...(t.needs?.includes('lodging') && Object.hasOwn(styles, style) ? { lodging_preference: styles[style][en ? 1 : 0] } : {}),
+    ...(t.needs?.includes('lodging') && style && choiceLabel(rules || prepRules(null), 'lodging', style, { en }) ? { lodging_preference: choiceLabel(rules || prepRules(null), 'lodging', style, { en }) } : {}),
     plan: datum(hide(item.title), 120),
     date: item.date,
     ...(item.allDay ? { all_day: true } : { starts: item.start }),
@@ -542,6 +555,31 @@ export function askGoal(item, t, { lang = 'ko', template = '', home = '', style 
     usually_from: datum(home, 80) || (en ? '(not known — suggest from the plan alone)' : '(모름 — 약속만 보고 제안)'),
   }
   return fill(template || DEFAULT_ASK[en ? 'en' : 'ko'], { needs: needWords(t.needs || [], lang), data: JSON.stringify(data, null, 2) })
+}
+// a project card's look (prompts prep-ask · prep-ask.en): the plan, what to find (each thing the model said public pages help with), and this
+// person's own choices for those things (preferences — their words, 「숙소 기준: 역 근처」; only the topics the things name). Never the project's
+// conversation, and nothing written in the milestone is an instruction to the look.
+export function prepGoal(item, t, { lang = 'ko', template = '', home = '', prefs = {}, rules = null } = {}) {
+  const en = lang === 'en'
+  const r = rules || prepRules(null)
+  const looks = prepItems(t).filter((x) => x.look)
+  const preferences = {}
+  for (const x of looks) {
+    const label = x.pref && prefs[x.pref] ? choiceLabel(r, x.pref, prefs[x.pref], { en }) : null
+    const topic = x.pref ? (r.preferences?.[x.pref]?.label?.[en ? 1 : 0] || x.pref) : ''
+    if (label) preferences[datum(topic, 40)] = datum(label, 60)
+  }
+  const data = {
+    plan: datum(item.title, 120),
+    date: item.date,
+    ...(item.source?.end ? { end_date: item.source.end } : {}),
+    preparing: datum(topicOf(t, lang), 30),
+    look_for: looks.map((x) => datum(x.look, 120)),
+    ...(Object.keys(preferences).length ? { preferences } : {}),
+    usually_from: datum(home, 80) || (en ? '(not known)' : '(모름)'),
+  }
+  return fill(template || (en ? 'Look into what is needed for the plan below.\n\n```json\n{{data}}\n```' : '다음 일정 준비에 필요한 것을 알아봐 주세요.\n\n```json\n{{data}}\n```'),
+    { data: JSON.stringify(data, null, 2) })
 }
 // The look itself: one browser task of this server's own, and nothing else — none of the person's tools (mail, Gmail, Slack, GitHub,
 // calendar, Drive, folders, asking a teammate …). It only reads (unattended: nobody is there for it), in a browser of its
@@ -566,9 +604,12 @@ export async function ask(viewer, session, itemId, deps = {}) {
   const sk = await (await import('./read.js')).agendaSkill()
   const lang = isEn() ? 'en' : 'ko'
   const head = headOf(it, { lang, fromMail: it.kind === 'mail' })
-  const lodging = (t.needs || []).includes('lodging')
-  const style = lodging ? await lodgingOf(viewer.id) : null
-  const title = clean(`${lodging ? L('숙소 알아보기', 'Places to stay') : L('교통편 알아보기', 'Transport')} · ${head}`, 80)
+  const lodging = !t.prep && (t.needs || []).includes('lodging')
+  const look = t.prep ? lookItem(t) : null
+  if (t.prep && !look) throw fail(409, L('웹에서 알아볼 것이 없는 준비예요.', 'Nothing of this preparation is looked up on the web.'), 'no_look')
+  const prefs = await prefsOfUser(viewer.id)
+  const style = lodging ? prefs.lodging || null : null
+  const title = clean(`${look ? L(`${look.label} 알아보기`, `Looking into ${look.label}`) : lodging ? L('숙소 알아보기', 'Places to stay') : L('교통편 알아보기', 'Transport')} · ${head}`, 80)
   const { mainThread, addMessage } = await import('../store.js')
   const threadId = (await mainThread(viewer.id)).id
   const conv = `trip-${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`
@@ -588,9 +629,9 @@ export async function ask(viewer, session, itemId, deps = {}) {
   emit(viewer.id, 'agenda', {})
   // where I usually am, as words only (the profile's place — never its coordinates)
   const [pf] = await q('select place from pro_profile where user_id=$1', [viewer.id]).catch(() => [])
-  const goal = askGoal(it, t, { lang, style, template: sk.prompts[lang === 'en' ? 'trip-ask.en' : 'trip-ask'], home: pf?.place || '' })
+  const goal = askGoal(it, t, { lang, style, prefs, rules: prepRules(sk), template: sk.prompts[t.prep ? (lang === 'en' ? 'prep-ask.en' : 'prep-ask') : (lang === 'en' ? 'trip-ask.en' : 'trip-ask')], home: pf?.place || '' })
   // (my line in the chat is the button I pressed — nothing read from the mail or the room is put in my mouth; the plan goes in the data block)
-  const said = lodging ? L('숙소 알아봐 줘', 'Find me a place to stay') : L('교통편 알아봐 줘', 'Look into transport')
+  const said = askLabelOf(t, lang) || L('알아봐 줘', 'Look into it')
   // (this run's writes only while it is still the card's run — conv: a press that took over a stale one has its own)
   const setRun = async (patch, { quiet = false } = {}) => {
     const [row] = await q(`update pro_agenda_trips set run = run || $3::jsonb, updated_at=now() where id=$1 and tenant_id=$2 and run->>'conv' = $4 returning id`,

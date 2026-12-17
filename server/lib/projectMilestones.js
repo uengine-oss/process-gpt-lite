@@ -4,7 +4,7 @@
 //
 // 저장은 프로젝트 원칙(lib/projectNote.js)과 같은 방식이다 — SQL 없음: 방의 메시지 행 하나(role system, kind note, content.projectMilestones).
 // kind note 라 채팅 목록 · 휴지통 · 대화 옮기기 · 방 중계가 이미 건너뛴다. 가장 새 행이 지금 목록이고 그 앞의 keepRows 개가 바뀐 기록이다.
-//   { v: 1, items: [{ id, title, date: 'YYYY-MM-DD', end?: 'YYYY-MM-DD', kind: 'due'|'event'|'trip', done?, confidence?, from?: {messageId?, mail?, text?},
+//   { v: 1, items: [{ id, title, date: 'YYYY-MM-DD', end?: 'YYYY-MM-DD', kind: 'due'|'event', done?, confidence?, from?: {messageId?, mail?, text?},
 //     by: 'assistant'|'person', pinned?, at }], upTo: <읽은 마지막 메시지 id>, updatedAt, editedBy, change: {kind, by, at, text, from?, prevId,
 //     added: [item], removed: [item], changed: [{before, after}], of?, reverted?} }
 // 뜻은 모델이 읽는다(규칙 · 정규식 · 낱말 목록 금지 — 무엇이 마일스톤인가, 그 날짜가 언제인가, 「다음 주 금요일」이 며칠인가). 질문과 프롬프트는
@@ -37,7 +37,7 @@ import { ownLine } from './projectNote.js'
 import * as DC from './dayCalendar.js'
 
 export const SKILL = 'project-milestones'
-export const KINDS = ['due', 'event', 'trip']
+export const KINDS = ['due', 'event']
 export const DEFAULTS = { model: '', timeoutMs: 30000, maxTokens: 2000, first: 6, last: 40, chars: 800, sinceMessages: 16, recent: 10, everyTurns: 5,
   keepRows: 20, max: 30, minConfidence: 0.6, soonDays: 7, failMinutes: 10, mailChars: 4000, titleMax: 60,
   // the calendar the model reads (2026-12-11 change weekday-from-date — lib/dayCalendar.js): this many months ahead of this one
@@ -249,7 +249,7 @@ export function opsFromModel(j, { keys = new Map(), refs = new Map(), min = DEFA
 }
 
 // ---------- pure: words for people ----------
-const kindLabel = it => it.kind === 'trip' ? L('출장', 'business trip') : it.kind === 'due' ? L('마감', 'deadline') : L('일정', 'event')
+const kindLabel = it => it.kind === 'due' ? L('마감', 'deadline') : L('일정', 'event')
 const one = (it, opts) => `${spanLabel(it, opts)} ${it.title}`
 const more = (n) => (n > 1 ? L(` 외 ${n - 1}개`, ` and ${n - 1} more`) : '')
 // the chip's words: what the change did (fill: what was found)

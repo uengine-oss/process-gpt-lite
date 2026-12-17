@@ -1,4 +1,5 @@
 -- Requires 067_agenda + 077_project_members. No copying of message text or preference into projects.
+-- 2026-12-17: preparation generalized (출장 is one case) — prep columns and pro_prep_preferences in place of the lodging-only table.
 alter table pro_agenda_items drop constraint if exists pro_agenda_items_kind,
   drop constraint if exists pro_agenda_items_source;
 alter table pro_agenda_items add constraint pro_agenda_items_kind check (source_kind in ('room','mail','project')),
@@ -11,12 +12,22 @@ create unique index if not exists pro_agenda_milestone on pro_agenda_items
 create index if not exists pro_latest_milestones on pro_messages(thread_id,created_at desc,id desc)
   where kind='note' and jsonb_typeof(content->'projectMilestones')='object';
 
-create table if not exists pro_lodging_preferences (
-  tenant_id text not null, user_id uuid not null, style text not null check(style in ('business','quiet','station','budget','kitchen')),
-  primary key (tenant_id,user_id)
+-- 준비(prep): a project milestone's preparation as the model judged it (lib/agenda/prep.js) — on the plan (shared: what to prepare), and a copy
+-- on each person's card (their own answer). Which kinds of preparation there are is the model's and the skill's, never a column or a list here.
+alter table pro_agenda_items add column if not exists prep jsonb;
+alter table pro_agenda_trips add column if not exists prep jsonb;
+
+-- A person's remembered preparation choices (준비 선호), one per topic. The topics and their choices live in the skill (agenda-reminders
+-- rules.prep.preferences — the server accepts only those); here only their shape.
+create table if not exists pro_prep_preferences (
+  tenant_id text not null, user_id uuid not null,
+  topic text not null check (topic ~ '^[a-z][a-z0-9_]{0,39}$'),
+  value text not null check (value ~ '^[a-z][a-z0-9_]{0,39}$'),
+  updated_at timestamptz not null default now(),
+  primary key (tenant_id, user_id, topic)
 );
-alter table pro_lodging_preferences enable row level security;
-revoke all on pro_lodging_preferences from public, anon, authenticated;
+alter table pro_prep_preferences enable row level security;
+revoke all on pro_prep_preferences from public, anon, authenticated;
 
 -- Same ordering as projectMilestones.rowOf. Rechecked at read/delivery, including before the next tick.
 create or replace view pro_current_milestones as

@@ -17,8 +17,7 @@
 - 같은 일을 여러 번 말했으면 마지막으로 정한 날짜 하나만 쓴다.
 
 답의 꼴:
-- 숙소를 미리 준비할 수 있는 출장은 trip으로 쓰고 목적지를 제목에 넣는다. 당일치기와 온라인 행사는 event로 둔다.
-{"milestones": [{"title": "<무엇의 날짜인지 짧게>", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD 또는 null", "kind": "due, event 또는 trip", "from": "<근거: m3 같은 메시지 번호, 메일이면 mail>", "confidence": 0.0}]}
+{"milestones": [{"title": "<무엇의 날짜인지 짧게>", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD 또는 null", "kind": "due 또는 event", "from": "<근거: m3 같은 메시지 번호, 메일이면 mail>", "confidence": 0.0}]}
 - title: 40자 안. 사람 이름 · 메일 주소를 넣지 않고, 날짜를 되풀이하지 않는다.
 - kind: due 는 그날까지 끝내야 하는 마감, event 는 그날 무엇이 열리거나 시작하는 날이다.
 - confidence: 이 날짜가 이 프로젝트의 마일스톤이 맞다고 얼마나 확신하는지(0~1).

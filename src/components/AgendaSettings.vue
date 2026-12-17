@@ -3,7 +3,7 @@
 // me, and how long before a plan's start the second reminder comes (the first is the morning of the day, 08:00). Changing it moves my
 // reminders not sent yet; off takes them back.
 import { onMounted, ref } from 'vue'
-import LodgingPreference from './LodgingPreference.vue'
+import PrepPreferences from './PrepPreferences.vue'
 import { api } from '../api.js'
 
 const on = ref(true)
@@ -41,7 +41,7 @@ async function save(body) {
     <div class="line">
       <div class="main">
         <b>{{ on ? '약속 알림 · 켜짐' : '약속 알림 · 꺼짐' }}</b>
-        <small>약속과 프로젝트 마일스톤을 아침 8시에, 시간이 정해진 약속은 시작 전에도 알려 드려요. 출장은 7일 전과 3일 전에도 준비를 챙겨요.</small>
+        <small>약속과 프로젝트 마일스톤을 아침 8시에, 시간이 정해진 약속은 시작 전에도 알려 드려요. 미리 준비할 것이 있는 일정은 7일 전과 3일 전에도 챙겨요.</small>
       </div>
       <button class="switch" :class="{ on }" role="switch" :aria-checked="on" aria-label="약속 알림" :disabled="busy" data-test="agenda-switch" @click="save({ on: !on })"><i /></button>
     </div>
@@ -51,7 +51,7 @@ async function save(body) {
         <option v-for="n in choices" :key="n" :value="n">{{ label(n) }}</option>
       </select>
     </div>
-    <LodgingPreference />
+    <PrepPreferences />
     <small v-if="err" class="err" role="status">{{ err }}</small>
   </div>
 </template>

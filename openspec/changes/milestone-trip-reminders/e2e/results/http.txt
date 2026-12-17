@@ -1,8 +1,11 @@
-# 2026-12-17 main 병합 뒤 다시 실행 — SQL 089(번호 변경). 임시 클러스터 http_test, SQL 089 두 번 적용
+# 2026-12-17 준비 일반화 뒤 — HTTP(임시 클러스터 http_test, SQL 089 두 번, 준비 판단은 시험의 대역 모델)
 [people] auth schema not readable, names and pictures without it: relation "auth.users" does not exist
-PASS HTTP project writes, owner + accepted only, parallel tick, source links
+PASS HTTP project writes, owner + accepted only, judged once, parallel tick, source links
 PASS preference isolation, edit/delete, read-only browser double
 PASS local D-7, answered D-3, reschedule, end-date deadline, mute
 PASS re-enable, DST, leave, completion, deletion
 PASS same-day catch-up, rename deduplication, cancellation before next tick
-PASS trip rename, reschedule, personal opt-out and conversion to event
+PASS rename re-judged, reschedule, personal opt-out, a rename that needs nothing
+PASS a delivery and a presentation: their own preparation, look only where the model says the web helps
+[agenda] prep b782d4a5-089f-4e2b-b483-19a191fae4b4 model down
+PASS a judgment that did not come: asked again after retryMin

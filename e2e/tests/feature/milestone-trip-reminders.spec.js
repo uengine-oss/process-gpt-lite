@@ -1,13 +1,15 @@
-// 프로젝트 마감·출장 준비 알림과 개인별 숙소 선호 — change milestone-trip-reminders(스펙 openspec/changes/milestone-trip-reminders/specs/
+// 프로젝트 마일스톤의 준비 알림과 개인별 준비 선호 — change milestone-trip-reminders(스펙 openspec/changes/milestone-trip-reminders/specs/
 // agenda-reminders · project-room). 2026-12-15 요청: 「마일스톤 대드라인 중요일정 때 알림이나 챙김이 동작안하는듯?? 프로젝트내 중요일정 특히 특히
-// 출장지 호텔 미리예약. 기존 선택한 숙소스타일 기억」. 2026-12-17 사용자: 「실제 Lite 를 구현해야 한다」 — 그래서 이 시험은 구성 요소를 떼어 놓은
-// 시험 화면이 아니라, 로그인한 실제 Lite(프로젝트 화면 · 설정 · Home)를 그대로 쓴다. 지어낸 회사 · 사람: 가나정밀, 정하윤(주인) · 윤가람(참여자).
-//   F-MTR-01 PC 1280: 프로젝트 패널 「+ 더하기」로 출장 기간을 「출장 · 숙소 준비」로 넣는다 → 줄에 「출장」, 칩 「마일스톤에 넣었어요」, 서버 목록 kind trip · end
-//   F-MTR-02 PC 1280: 설정 › 계정 › 약속 알림 › 「내 숙소 선호」를 「역 근처」로 저장 → 나만의 기준(윤가람은 없음), 허용하지 않은 값은 400
-//   F-MTR-03 PC 1280: 시험 시계 → 주인 · 수락한 참여자 둘 다 「출장 준비」 카드와 알림 → 카드의 「프로젝트 마일스톤」이 그 프로젝트를 연다
-//   F-MTR-04 PC 1280: 「숙소 알아봐 줘」 → 서버 브라우저가 대역 숙소 페이지를 읽기만 하고, 조회 자료에 내 숙소 선호 · 끝날 → 「알아본 결과 · 열기」
-//   F-MTR-05 휴대폰 390(밤): 윤가람 Home 의 자기 카드 · 프로젝트 패널의 출장 줄(윤가람은 고칠 수 없음), 옆으로 밀리지 않음
-//   F-MTR-06 PC 1280 · 휴대폰 390: 「완료 · 모두의 알림 종료」 → 줄 「완료」, 두 사람의 카드가 사라지고, 7일 전 시각이 와도 알림 0건
+// 출장지 호텔 미리예약. 기존 선택한 숙소스타일 기억」. 2026-12-17 사용자: 「실제 Lite 를 구현해야 한다」 — 로그인한 실제 Lite(프로젝트 화면 · 설정 · Home)
+// 를 그대로 쓴다. 같은 날 「이게 이 출장에만 특화되면 안되고 일반화 되어서 적용되어야함」 — 마일스톤마다 그 일에 맞는 준비(모델이 판단: 대역)이고
+// 출장은 그 한 경우다. 지어낸 회사 · 사람: 가나정밀, 정하윤(주인) · 윤가람(참여자).
+//   F-MTR-01 PC 1280: 프로젝트 패널 「+ 더하기」로 출장 · 납품(마감) · 발표 세 마일스톤 — 종류를 고르는 칸은 일정 · 마감뿐(출장 종류 없음)
+//   F-MTR-02 PC 1280: 설정 › 계정 › 약속 알림 › 「내 준비 선호」의 「숙소 기준」을 「역 근처」로 저장 → 나만의 기준(윤가람은 없음), 스킬에 없는 값 · 주제는 400
+//   F-MTR-03 PC 1280: 시험 시계 → 모델(대역)이 마일스톤마다 준비를 판단 → 주인 · 수락한 참여자에게 「출장 준비」(숙소 · 교통편) · 「납품 준비」(출하 서류 ·
+//           운송 예약) · 「발표 준비」(알아볼 것 없음 — 알아보기 단추 없음) 카드와 알림, 카드의 「프로젝트 마일스톤」이 그 프로젝트를 연다
+//   F-MTR-04 PC 1280: 출장 카드 「숙소 알아봐 줘」 → 서버 브라우저가 대역 숙소 페이지를 읽기만 하고, 조회 자료에 찾을 것 · 내 숙소 기준 · 끝날 → 결과
+//   F-MTR-05 휴대폰 390(밤): 윤가람 Home 의 자기 카드 셋 · 프로젝트 패널(윤가람은 고칠 수 없음), 옆으로 밀리지 않음
+//   F-MTR-06 PC 1280 · 휴대폰 390: 출장을 「완료 · 모두의 알림 종료」 → 그 카드만 사라지고(납품 · 발표는 남음) 7일 전 시각이 와도 알림 0건
 //   F-MTR-07 받는 사람(뷰 pro_current_milestones.people)은 방을 여는 규칙(projectFor)과 같다 — 주인 · 수락 · 초대만 · 팀에서 빠진 참여자
 //           (design 2-1 위임 판단: 팀에서 빠진 주인만 다르다 — 그 프로젝트의 알림이 멈춘다)
 // 자기 스택(lib/localStack.js — 회사 mtr-ui, BFF 8861 · Vite 5261 부터 빈 포트, PRO_BACKGROUND=0). 모델 · 판정 · 숙소 페이지는 이 파일의 대역이다
@@ -34,7 +36,15 @@ const PORTS = [Number(process.env.RT_API_FROM) || 8861, Number(process.env.RT_WE
 const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 const D = (n) => new Date(Date.parse(`${TODAY}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
 const START = D(12), END = D(14)
-const TRIP = '부산 2공장 설치 출장'
+const TRIP = '부산 2공장 설치 출장', DELIVERY = '가나정밀 1차 납품', TALK = '고객사 착수 발표'
+// the model's stand-in for 「what does this milestone need」 (skill agenda-reminders prompts/prep.md): by the exact title it was given — the
+// product never reads titles; these answers are what a model would say
+const PREP = {
+  [TRIP]: { prep: true, topic: '출장 준비', items: [{ label: '숙소', look: '부산 가나정밀 2공장 근처 숙소', pref: 'lodging' }, { label: '교통편', look: '서울에서 부산 가는 기차', pref: '' }] },
+  [DELIVERY]: { prep: true, topic: '납품 준비', items: [{ label: '출하 서류', look: '', pref: '' }, { label: '운송 예약', look: '부산 화물 운송 업체', pref: '' }, { label: '검수 일정 확인', look: '', pref: '' }] },
+  [TALK]: { prep: true, topic: '발표 준비', items: [{ label: '발표 자료', look: '', pref: '' }, { label: '리허설', look: '', pref: '' }] },
+}
+const prepAsked = []
 
 // ---- stand-ins: the model (the look's turns), the action judge, a made-up lodging page ----
 const look = { goals: [], opened: [], turns: 0, bad: '' }
@@ -43,6 +53,7 @@ const STAY = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>
 <p>시연용 대역 페이지 · 지어낸 숙소예요(실제 예약 사이트가 아니에요)</p><h1>부산 가나정밀 2공장 근처 숙소</h1>
 <h2>서면역 스테이 가나</h2><p>서면역 2번 출구에서 걸어서 2분 · 1박 92,000원부터</p><h2>부전역 비즈 호텔</h2><p>부전역에서 걸어서 4분 · 1박 81,000원부터</p></body></html>`
 let PAGES = ''
+const PREP_PROMPT = fs.readFileSync(path.join(REPO, 'skills/agenda-reminders/prompts/prep.md'), 'utf8').trim()
 const tc = (name, args) => ({ choices: [{ message: { role: 'assistant', content: null, tool_calls: [{ id: `c_${Math.random().toString(36).slice(2, 10)}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] }, finish_reason: 'tool_calls' }] })
 const said = (content) => ({ choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] })
 function answerLlm(b) {
@@ -60,6 +71,11 @@ function answerLlm(b) {
     return tc('note', { text: '서면역 스테이 가나: 서면역 2분, 1박 92,000원부터. 부전역 비즈 호텔: 부전역 4분, 1박 81,000원부터', done: 1 })
   }
   if (/^Break a web task/.test(sys)) return said(JSON.stringify({ title: '부산 출장 숙소 알아보기', steps: ['숙소 안내 페이지 열기', '역 근처 숙소 읽기', '가격과 거리 정리'] }))
+  if (sys.trim() === PREP_PROMPT || sys.startsWith(PREP_PROMPT.slice(0, 40))) {
+    const title = /^마일스톤: (.*)$/m.exec(String(msgs.at(-1)?.content || ''))?.[1] || ''
+    prepAsked.push(title)
+    return said(JSON.stringify(PREP[title] || { prep: false, items: [] }))
+  }
   return said(b.response_format ? '{}' : 'OK')
 }
 let servers = []
@@ -183,85 +199,118 @@ async function home(p, phone = false) {
 let ITEM = null
 
 // ---------- F-MTR-01: the trip added on the project's panel ----------
-test('F-MTR-01 프로젝트 패널 「+ 더하기」로 출장 기간을 「출장 · 숙소 준비」로 넣는다 (PC 1280)', async ({ browser }) => {
+test('F-MTR-01 프로젝트 패널 「+ 더하기」로 출장 · 납품 · 발표 — 종류는 일정 · 마감뿐 (PC 1280)', async ({ browser }) => {
   const p = await open(browser, DESK, HY)
   await p.goto(`/projects/${PRJ}`)
   const g = await milestones(p)
-  await g.locator('[data-test="milestone-add-btn"]').click()
-  await g.locator('[data-test="milestone-add-date"]').fill(START)
-  await g.locator('[data-test="milestone-add-end"]').fill(END)
-  await g.locator('[data-test="milestone-add-title"]').fill(TRIP)
-  await g.locator('[data-test="milestone-add-kind"]').selectOption('trip')
+  const addOne = async (title, date, end, kind) => {
+    await g.locator('[data-test="milestone-add-btn"]').click()
+    await g.locator('[data-test="milestone-add-date"]').fill(date)
+    if (end) await g.locator('[data-test="milestone-add-end"]').fill(end)
+    await g.locator('[data-test="milestone-add-title"]').fill(title)
+    await g.locator('[data-test="milestone-add-kind"]').selectOption(kind)
+  }
+  await addOne(TRIP, START, END, 'event')
+  await expect(g.locator('[data-test="milestone-add-kind"] option')).toHaveText(['일정', '마감'])
   await shot(p, 'real-01-add-form-1280')
   await g.locator('[data-test="milestone-add-save"]').click()
-  await expect(row(g, TRIP).locator('em.due')).toHaveText('출장')
+  await expect(row(g, TRIP)).toHaveCount(1)
+  await addOne(DELIVERY, D(18), '', 'due')
+  await g.locator('[data-test="milestone-add-save"]').click()
+  await expect(row(g, DELIVERY).locator('em.due')).toHaveText('마감')
+  await addOne(TALK, D(9), '', 'event')
+  await g.locator('[data-test="milestone-add-save"]').click()
+  await expect(row(g, TALK)).toHaveCount(1)
   await expect(p.getByTestId('milestone-change-text').last()).toContainText(`마일스톤에 넣었어요`)
   const list = await S.api(HY.token, `/threads/${PRJ}/milestones`)
-  const it = list.items.find((x) => x.title === TRIP)
-  expect(it).toMatchObject({ kind: 'trip', date: START, end: END })
+  expect(list.items.find((x) => x.title === TRIP)).toMatchObject({ kind: 'event', date: START, end: END })
+  expect(list.items.find((x) => x.title === DELIVERY)).toMatchObject({ kind: 'due', date: D(18) })
   await shot(p, 'real-01-added-1280')
   expect(p.errors).toEqual([])
   await p.context().close()
 })
 
-// ---------- F-MTR-02: my lodging preference, in Settings ----------
-test('F-MTR-02 설정 › 계정 › 약속 알림의 「내 숙소 선호」를 「역 근처」로 저장 — 나만의 기준 (PC 1280)', async ({ browser }) => {
+// ---------- F-MTR-02: my preparation choices, in Settings ----------
+test('F-MTR-02 설정 › 계정 › 약속 알림의 「내 준비 선호」 — 「숙소 기준」을 「역 근처」로 저장, 나만의 기준 (PC 1280)', async ({ browser }) => {
   const p = await open(browser, DESK, HY)
   await p.goto('/chat')
   await p.locator('[data-test="topbar-avatar"]').click()
   await p.getByText('계정', { exact: true }).click()
-  const l = p.locator('[data-test="lodging"]')
-  await l.scrollIntoViewIfNeeded()
+  const box = p.locator('[data-test="prep-prefs"]')
+  await box.scrollIntoViewIfNeeded()
+  const l = box.locator('[data-test="prep-pref"][data-topic="lodging"]')
+  await expect(l.locator('.name')).toHaveText('숙소 기준')
   await expect(l.locator('select option')).toHaveText(['선택 안 함', '비즈니스 호텔', '조용한 숙소', '역 근처', '가성비 우선', '취사 가능'])
   await l.locator('select').selectOption('station')
   await l.getByRole('button', { name: '저장' }).click()
   await expect(l.getByRole('status')).toHaveText('저장했어요')
   await expect(l.getByRole('button', { name: '삭제' })).toBeVisible()
   await shot(p, 'real-02-lodging-1280')
-  expect((await S.api(HY.token, '/agenda/lodging')).style).toBe('station')
-  expect((await S.api(GR.token, '/agenda/lodging')).style).toBe(null)
-  await expect(S.api(HY.token, '/agenda/lodging', { method: 'PUT', body: { style: '5성급 아무 데나' } })).rejects.toMatchObject({ status: 400 })
+  const mine = (await S.api(HY.token, '/agenda/prep-prefs')).topics
+  expect(mine.map((t) => [t.topic, t.value])).toEqual([['lodging', 'station']])
+  expect((await S.api(GR.token, '/agenda/prep-prefs')).topics[0].value).toBe(null)
+  await expect(S.api(HY.token, '/agenda/prep-prefs', { method: 'PUT', body: { topic: 'lodging', value: '5성급 아무 데나' } })).rejects.toMatchObject({ status: 400 })
+  await expect(S.api(HY.token, '/agenda/prep-prefs', { method: 'PUT', body: { topic: 'airline', value: 'any' } })).rejects.toMatchObject({ status: 400 })
   // (kept: the page read again shows it)
   await p.reload()
-  await p.locator('[data-test="lodging"]').scrollIntoViewIfNeeded()
-  await expect(p.locator('[data-test="lodging"] select')).toHaveValue('station')
+  await p.locator('[data-test="prep-prefs"]').scrollIntoViewIfNeeded()
+  await expect(p.locator('[data-test="prep-pref"][data-topic="lodging"] select')).toHaveValue('station')
   expect(p.errors).toEqual([])
   await p.context().close()
 })
 
-// ---------- F-MTR-03: the reminders reach the owner and the accepted member ----------
-test('F-MTR-03 시험 시계 → 주인 · 참여자 둘 다 「출장 준비」 카드와 알림, 카드가 그 프로젝트를 연다 (PC 1280)', async ({ browser }) => {
-  // the first tick reads the projects (lib/agenda/milestones.js); the first notice is at the next daytime moment
+// ---------- F-MTR-03: each milestone's own preparation reaches the owner and the accepted member ----------
+let CARDS = {}
+test('F-MTR-03 시험 시계 → 마일스톤마다 그 일의 준비(출장 · 납품 · 발표) 카드와 알림이 주인 · 참여자에게, 카드가 그 프로젝트를 연다 (PC 1280)', async ({ browser }) => {
+  // the first tick reads the projects (lib/agenda/milestones.js) and the model judges each new milestone (lib/agenda/prep.js); the first
+  // notice is at the next daytime moment
   await tick(Date.now())
+  // (the deadline that was there before is judged too — the model says it needs nothing: no card)
+  expect([...prepAsked].sort()).toEqual([DELIVERY, TALK, TRIP, '설치 완료 보고서 제출'].sort())
   const [first] = await S.q(`select min(r.due_at) as at from pro_agenda_reminders r join pro_agenda_items i on i.id=r.item_id
                              where i.tenant_id=$1 and i.source_kind='project' and r.slot='trip'`, [TENANT])
-  expect(first?.at, 'a first 출장 준비 notice is planned').toBeTruthy()
+  expect(first?.at, 'a first preparation notice is planned').toBeTruthy()
   if (new Date(first.at) > new Date()) await tick(new Date(first.at).getTime() + 30_000)
+  // (judged once: the second tick asks the model nothing)
+  expect(prepAsked).toHaveLength(4)
   const [hy, gr] = await Promise.all([agenda(HY), agenda(GR)])
   for (const a of [hy, gr]) {
-    expect(a.trips).toHaveLength(1)
-    expect(a.trips[0]).toMatchObject({ lodging: true, source: { kind: 'project', url: `/projects/${PRJ}` } })
-    expect(a.trips[0].head).toContain(TRIP)
+    expect(a.trips.map((t) => t.topic).sort()).toEqual(['납품 준비', '발표 준비', '출장 준비'].sort())
+    for (const t of a.trips) expect(t.source).toMatchObject({ kind: 'project', url: `/projects/${PRJ}` })
   }
-  ITEM = hy.trips[0].id
-  const notices = await S.q(`select user_id::text as u from notifications where tenant_id=$1 and type='agenda_trip'`, [TENANT]).catch(() => [])
+  const by = (title) => hy.trips.find((t) => t.title === title)
+  expect(by(TRIP)).toMatchObject({ line: '준비할 것: 숙소 · 교통편', askLabel: '숙소 알아봐 줘' })
+  expect(by(DELIVERY)).toMatchObject({ line: '준비할 것: 출하 서류 · 운송 예약 · 검수 일정 확인', askLabel: '운송 예약 알아봐 줘' })
+  expect(by(TALK)).toMatchObject({ line: '준비할 것: 발표 자료 · 리허설', askLabel: '' })
+  CARDS = { trip: by(TRIP).id, delivery: by(DELIVERY).id, talk: by(TALK).id }
+  ITEM = CARDS.trip
+  const notices = await S.q(`select user_id::text as u, title from notifications where tenant_id=$1 and type='agenda_trip'`, [TENANT]).catch(() => [])
   expect(new Set(notices.map((x) => x.u))).toEqual(new Set([HY.id, GR.id]))
+  expect(new Set(notices.map((x) => x.title.split(' · ')[0]))).toEqual(new Set(['출장 준비', '납품 준비', '발표 준비']))
   const p = await open(browser, DESK, HY)
   await home(p)
-  const card = p.locator(`[data-test="trip-card"][data-id="${ITEM}"]`)
-  await expect(card.locator('[data-test="trip-head"]')).toContainText(TRIP)
-  await expect(card.locator('[data-test="trip-source"]')).toContainText('프로젝트 마일스톤')
-  await expect(card.locator('[data-test="trip-ask"]')).toHaveText('숙소 알아봐 줘')
-  await expect(p.locator('[data-test="notice-card"]').filter({ hasText: TRIP }).first()).toBeVisible()
+  const card = (id) => p.locator(`[data-test="trip-card"][data-id="${id}"]`)
+  await expect(card(CARDS.trip).locator('[data-test="trip-topic"]')).toHaveText('출장 준비')
+  await expect(card(CARDS.trip).locator('[data-test="trip-head"]')).toContainText(TRIP)
+  await expect(card(CARDS.trip).locator('[data-test="trip-ask"]')).toHaveText('숙소 알아봐 줘')
+  await expect(card(CARDS.delivery).locator('[data-test="trip-topic"]')).toHaveText('납품 준비')
+  await expect(card(CARDS.delivery).locator('[data-test="trip-line"]')).toHaveText('준비할 것: 출하 서류 · 운송 예약 · 검수 일정 확인')
+  await expect(card(CARDS.delivery).locator('[data-test="trip-ask"]')).toHaveText('운송 예약 알아봐 줘')
+  await expect(card(CARDS.talk).locator('[data-test="trip-topic"]')).toHaveText('발표 준비')
+  await expect(card(CARDS.talk).locator('[data-test="trip-ask"]')).toHaveCount(0)
+  await expect(card(CARDS.talk).locator('[data-test="trip-done"]')).toBeVisible()
+  await expect(card(CARDS.trip).locator('[data-test="trip-source"]')).toContainText('프로젝트 마일스톤')
   await shot(p, 'real-03-home-1280')
-  await card.locator('[data-test="trip-source"]').click()
+  await card(CARDS.delivery).scrollIntoViewIfNeeded()
+  await shot(p, 'real-03-home-delivery-1280')
+  await card(CARDS.trip).locator('[data-test="trip-source"]').click()
   await expect(p).toHaveURL(new RegExp(`/projects/${PRJ}$`))
   expect(p.errors).toEqual([])
   await p.context().close()
 })
 
 // ---------- F-MTR-04: 「숙소 알아봐 줘」 takes my preference along ----------
-test('F-MTR-04 「숙소 알아봐 줘」 → 대역 숙소 페이지를 읽기만, 조회 자료에 내 숙소 선호 · 끝날 → 「알아본 결과 · 열기」 (PC 1280)', async ({ browser }) => {
+test('F-MTR-04 출장 카드 「숙소 알아봐 줘」 → 대역 숙소 페이지를 읽기만, 조회 자료에 찾을 것 · 내 숙소 기준 · 끝날 → 「알아본 결과 · 열기」 (PC 1280)', async ({ browser }) => {
   test.skip(!ITEM, 'F-MTR-03 first')
   const p = await open(browser, DESK, HY)
   await home(p)
@@ -272,7 +321,8 @@ test('F-MTR-04 「숙소 알아봐 줘」 → 대역 숙소 페이지를 읽기�
   expect(look.bad).toBe('')
   expect(look.opened).toEqual(['stay'])
   expect(look.goals).toHaveLength(1)
-  expect(look.goals[0]).toContain('"lodging_preference": "역 근처"')
+  expect(look.goals[0]).toContain('"숙소 기준": "역 근처"')
+  expect(look.goals[0]).toContain('"부산 가나정밀 2공장 근처 숙소"')
   expect(look.goals[0]).toContain(`"end_date": "${END}"`)
   const tasks = await S.q(`select m.content from pro_messages m join pro_threads t on t.id=m.thread_id where t.user_id=$1 and m.kind='task'`, [HY.id])
   expect(tasks.map((x) => x.content.lookOnly)).toEqual([true])
@@ -285,18 +335,20 @@ test('F-MTR-04 「숙소 알아봐 줘」 → 대역 숙소 페이지를 읽기�
 })
 
 // ---------- F-MTR-05: the member's phone ----------
-test('F-MTR-05 휴대폰 390(밤): 윤가람의 자기 카드 · 프로젝트 패널의 출장 줄, 옆으로 밀리지 않음', async ({ browser }) => {
+test('F-MTR-05 휴대폰 390(밤): 윤가람의 자기 카드(출장 · 납품 · 발표) · 프로젝트 패널, 옆으로 밀리지 않음', async ({ browser }) => {
   test.skip(!ITEM, 'F-MTR-03 first')
   const p = await open(browser, PHONE, GR, { theme: 'dark' })
   await home(p, true)
   const card = p.locator(`[data-test="trip-card"][data-id="${ITEM}"]`)
   await expect(card.locator('[data-test="trip-ask"]')).toHaveText('숙소 알아봐 줘')
   await expect(card.locator('[data-test="trip-skip"]')).toBeVisible()
+  await expect(p.locator(`[data-test="trip-card"][data-id="${CARDS.delivery}"] [data-test="trip-topic"]`)).toHaveText('납품 준비')
+  await expect(p.locator(`[data-test="trip-card"][data-id="${CARDS.talk}"] [data-test="trip-topic"]`)).toHaveText('발표 준비')
   await noSideScroll(p)
   await shot(p, 'real-05-home-dark-390')
   await p.goto(`/projects/${PRJ}`)
   const g = await milestones(p)
-  await expect(row(g, TRIP).locator('em.due')).toHaveText('출장')
+  await expect(row(g, DELIVERY).locator('em.due')).toHaveText('마감')
   await expect(row(g, TRIP)).toHaveAttribute('data-editable', '0')
   await noSideScroll(p)
   await shot(p, 'real-05-project-dark-390')
@@ -305,21 +357,20 @@ test('F-MTR-05 휴대폰 390(밤): 윤가람의 자기 카드 · 프로젝트 �
 })
 
 // ---------- F-MTR-06: done — everyone's reminders end ----------
-test('F-MTR-06 「완료 · 모두의 알림 종료」 → 줄 「완료」, 두 사람의 카드가 사라지고 7일 전에도 알림 0건 (PC 1280 · 390)', async ({ browser }) => {
+test('F-MTR-06 출장을 「완료 · 모두의 알림 종료」 → 그 카드만 사라지고(납품 · 발표는 남음) 7일 전에도 알림 0건 (PC 1280 · 390)', async ({ browser }) => {
   test.skip(!ITEM, 'F-MTR-03 first')
   const p = await open(browser, DESK, HY)
   await p.goto(`/projects/${PRJ}`)
   const g = await milestones(p)
   await row(g, TRIP).locator('[data-test="milestone-go"]').click()
-  await expect(row(g, TRIP).locator('[data-test="milestone-edit-kind"]')).toHaveValue('trip')
+  await expect(row(g, TRIP).locator('[data-test="milestone-edit-kind"]')).toHaveValue('event')
   await row(g, TRIP).locator('[data-test="milestone-done"]').check()
   await row(g, TRIP).locator('[data-test="milestone-edit-save"]').click()
   await expect(row(g, TRIP).locator('em.due')).toHaveText('완료')
   await expect(p.getByTestId('milestone-change-text').last()).toContainText('마일스톤을 완료했어요')
   await shot(p, 'real-06-complete-1280')
   // gone at once for both (the reminders read the project's list as it is now), and nothing goes out at D-7
-  expect((await agenda(HY)).trips).toHaveLength(0)
-  expect((await agenda(GR)).trips).toHaveLength(0)
+  for (const who of [HY, GR]) expect((await agenda(who)).trips.map((t) => t.topic).sort()).toEqual(['납품 준비', '발표 준비'].sort())
   const sent = (await tick(new Date(`${D(5)}T09:00:30+09:00`))).filter((x) => x.item === ITEM)
   expect(sent).toEqual([])
   const [{ n }] = await S.q(`select count(*)::int as n from pro_agenda_reminders r join pro_agenda_items i on i.id=r.item_id

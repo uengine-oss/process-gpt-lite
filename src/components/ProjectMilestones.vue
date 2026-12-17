@@ -242,7 +242,7 @@ watch(() => app.milestonesFocus, async (f) => {
       </span>
       <input v-model="nt" class="ft" maxlength="60" required placeholder="무엇의 날짜인가요" aria-label="무엇의 날짜인가요" data-test="milestone-add-title" />
       <select v-model="nk" class="ft wide" aria-label="마일스톤 종류" data-test="milestone-add-kind">
-        <option value="event">일정</option><option value="due">마감</option><option value="trip">출장 · 숙소 준비</option>
+        <option value="event">일정</option><option value="due">마감</option>
       </select>
       <small v-if="!endOk(nd, ne)" class="bad" data-test="milestone-add-endbad">끝나는 날은 시작하는 날 뒤여야 해요</small>
       <span class="fa">
@@ -256,7 +256,7 @@ watch(() => app.milestonesFocus, async (f) => {
         <div class="mline">
           <button class="mgo press" :aria-expanded="editing === it.id" :title="whereText(it)" data-test="milestone-go" @click="toggle(it)">
             <span class="md" :class="{ en }" data-no-i18n><b data-test="milestone-day"><span v-if="label(it).year" class="yr">{{ label(it).year }}</span>{{ label(it).main }}</b><small v-if="endOf(it)" data-test="milestone-end">{{ endOf(it) }}</small></span>
-            <span class="mt"><span class="mtt" data-no-i18n data-test="milestone-title">{{ it.title }}</span><em v-if="it.done" class="due">완료</em><em v-else-if="it.kind === 'trip'" class="due">출장</em><em v-else-if="it.kind === 'due'" class="due">마감</em></span>
+            <span class="mt"><span class="mtt" data-no-i18n data-test="milestone-title">{{ it.title }}</span><em v-if="it.done" class="due">완료</em><em v-else-if="it.kind === 'due'" class="due">마감</em></span>
             <span v-if="!it.done" class="mb" data-no-i18n data-test="milestone-badge">{{ badge(it) }}</span>
           </button>
           <button v-if="canChange(it)" class="mx press" :aria-label="`「${it.title}」 빼기`" title="빼기" data-test="milestone-remove" @click="remove(it)"><Icon name="close" :size="12" /></button>
@@ -265,7 +265,7 @@ watch(() => app.milestonesFocus, async (f) => {
         <form v-if="editing === it.id && canChange(it)" class="addf edf" data-test="milestone-edit-form" @submit.prevent="saveEdit(it)" @keydown.esc="editing = null">
           <input ref="editEl" v-model="et" class="ft wide" maxlength="60" required aria-label="무엇의 날짜인가요" data-test="milestone-edit-title" />
           <select v-model="ek" class="ft wide" aria-label="마일스톤 종류" data-test="milestone-edit-kind">
-            <option value="event">일정</option><option value="due">마감</option><option value="trip">출장 · 숙소 준비</option>
+            <option value="event">일정</option><option value="due">마감</option>
           </select>
           <label class="complete"><input v-model="done" type="checkbox" data-test="milestone-done" /> 완료 · 모두의 알림 종료</label>
           <span class="days">

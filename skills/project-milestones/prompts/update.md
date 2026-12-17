@@ -17,8 +17,7 @@
 - 글에 날짜와 요일이 함께 있는데 서로 다르면(입력의 달력으로 확인) 날짜(몇 월 며칠)를 따른다. 요일만 있으면(「다음 주 목요일」) 그 말을 한 때를 기준으로 달력에서 날짜를 찾는다.
 
 답의 꼴:
-- 숙소를 미리 준비할 수 있는 출장은 trip으로 쓰고 목적지를 제목에 넣는다. 당일치기와 온라인 행사는 event로 둔다.
-{"add": [{"title": "<무엇의 날짜인지 짧게>", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD 또는 null", "kind": "due, event 또는 trip", "from": "<근거 메시지 번호>", "confidence": 0.0}],
+{"add": [{"title": "<무엇의 날짜인지 짧게>", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD 또는 null", "kind": "due 또는 event", "from": "<근거 메시지 번호>", "confidence": 0.0}],
  "change": [{"id": "k2", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD 또는 null", "title": "<바뀐 이름, 그대로면 빼기>", "from": "<근거 메시지 번호>", "confidence": 0.0}],
  "remove": [{"id": "k3", "from": "<근거 메시지 번호>", "confidence": 0.0}]}
 - title 에는 사람 이름 · 메일 주소를 넣지 않고 날짜를 되풀이하지 않는다.

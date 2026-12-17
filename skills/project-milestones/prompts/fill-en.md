@@ -17,8 +17,7 @@ Reading dates:
 - When the same thing was said several times, write one date: the latest one set.
 
 Answer:
-- Use trip for a business trip that may need advance lodging. Include the destination in the title. Keep day trips and online events as event.
-{"milestones": [{"title": "<what the date is for, short>", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD or null", "kind": "due, event or trip", "from": "<its source: a message number such as m3, or mail>", "confidence": 0.0}]}
+{"milestones": [{"title": "<what the date is for, short>", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD or null", "kind": "due or event", "from": "<its source: a message number such as m3, or mail>", "confidence": 0.0}]}
 - title: under 40 characters, no person's names or mail addresses, without repeating the date.
 - kind: due is a deadline to finish by that day; event is a day something takes place or starts.
 - confidence: how sure you are this date is one of this project's milestones (0–1).

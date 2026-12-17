@@ -6,6 +6,10 @@
 // am, the card says it is a guess. A look that never ended (the server started again meanwhile) comes as failed (run.stale), so it can be
 // asked again.
 // 2026-12-04 사용자 요청(요지): 강의 출장처럼 다른 지역에 가는 약속이면 숙소 같은 예약을 미리 하라고 알려 달라.
+// 2026-12-17 「이게 이 출장에만 특화되면 안되고 일반화 되어서 적용되어야함」: a project milestone's card is its preparation, whatever the
+// milestone is — 「납품 준비 — 출하 서류 · 운송 예약」, 「발표 준비」, 「출장 준비 — 숙소 · 교통편」 (server lib/agenda/prep.js — the model reads what it
+// is). Its name (t.topic), its things (t.line) and the look's button (t.askLabel — none when nothing of it is looked up on the web) come
+// from the server; a trip read from a mail or a room keeps 「출장 준비」 · 「숙소 알아봐 줘」.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
@@ -25,8 +29,8 @@ const flash = ref(false)
 
 const badge = computed(() => props.t.badge || { d: '', w: '' })
 const run = computed(() => props.t.run || null)
-// 「숙소 알아봐 줘」 when a place to stay is among the needs, else 「교통편 알아봐 줘」
-const askLabel = computed(() => (props.t.lodging ? '숙소 알아봐 줘' : '교통편 알아봐 줘'))
+// the look's button as the server words it (「숙소 알아봐 줘」 · 「운송 예약 알아봐 줘」); '' — nothing to look up: no button
+const askLabel = computed(() => props.t.askLabel ?? (props.t.lodging ? '숙소 알아봐 줘' : '교통편 알아봐 줘'))
 
 async function press(kind) {
   busy.value = kind
@@ -53,8 +57,8 @@ watch(() => app.tripFocus, async (id) => {
 <template>
   <section ref="el" class="trip glass" :class="{ flash }" data-test="trip-card" :data-id="t.id" :data-state="t.state">
     <header class="head">
-      <span class="ic" aria-hidden="true"><Icon name="trip" :size="15" /></span>
-      <b>출장 준비</b>
+      <span class="ic" aria-hidden="true"><Icon :name="t.items ? 'check' : 'trip'" :size="15" /></span>
+      <b data-no-i18n data-test="trip-topic">{{ t.topic || '출장 준비' }}</b>
       <i v-if="t.changed" class="tag" data-test="trip-changed">바뀜</i>
     </header>
     <div class="body">
@@ -62,7 +66,7 @@ watch(() => app.tripFocus, async (id) => {
       <div class="main">
         <p class="what" data-no-i18n data-test="trip-head">{{ t.head }}</p>
         <p class="need" data-no-i18n data-test="trip-line">{{ t.line }}</p>
-        <p v-if="t.changed" class="sub">약속이 바뀌었어요 — 예약도 확인해 보세요.</p>
+        <p v-if="t.changed" class="sub">{{ t.items ? '일정이 바뀌었어요 — 준비한 것도 확인해 보세요.' : '약속이 바뀌었어요 — 예약도 확인해 보세요.' }}</p>
         <p v-if="t.guess" class="sub guess" data-no-i18n data-test="trip-guess">{{ t.guess }}</p>
         <p class="sub" data-no-i18n>{{ t.when }}</p>
         <button class="src press" :title="t.source?.kind === 'project' ? '프로젝트 열기' : t.source?.kind === 'room' ? '약속을 정한 메시지를 열어요' : '약속 메일을 열어요'" data-test="trip-source" @click="openSource">
@@ -79,11 +83,11 @@ watch(() => app.tripFocus, async (id) => {
           <template v-else>알아보지 못했어요</template>
         </p>
         <div class="btns">
-          <button v-if="!run || run.status === 'failed'" class="b main press" :disabled="!!busy" data-test="trip-ask" @click="press('ask')">
-            {{ busy === 'ask' ? '맡기는 중…' : run?.status === 'failed' ? '다시 알아봐 줘' : askLabel }}
+          <button v-if="askLabel && (!run || run.status === 'failed')" class="b main press" :disabled="!!busy" data-test="trip-ask" @click="press('ask')">
+            <template v-if="busy === 'ask'">맡기는 중…</template><template v-else-if="run?.status === 'failed'">다시 알아봐 줘</template><span v-else data-no-i18n>{{ askLabel }}</span>
           </button>
           <button class="b press" :disabled="!!busy" data-test="trip-done" @click="press('done')">이미 했어요</button>
-          <button class="b ghost press" :disabled="!!busy" title="이 약속은 출장 준비를 알리지 않아요" data-test="trip-skip" @click="press('skip')">필요 없어요</button>
+          <button class="b ghost press" :disabled="!!busy" title="이 일정의 준비는 더 알리지 않아요" data-test="trip-skip" @click="press('skip')">필요 없어요</button>
         </div>
         <small v-if="err" class="err" role="status">{{ err }}</small>
       </div>

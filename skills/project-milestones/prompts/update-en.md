@@ -17,8 +17,7 @@ Reading dates:
 - When a text gives a date and a weekday that disagree (check them in the calendar in the input), follow the date (month and day). When it gives only a weekday ("next Thursday"), find its date in the calendar from when it was said.
 
 Answer:
-- Use trip for a business trip that may need advance lodging. Include the destination in the title. Keep day trips and online events as event.
-{"add": [{"title": "<what the date is for, short>", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD or null", "kind": "due, event or trip", "from": "<the source message number>", "confidence": 0.0}],
+{"add": [{"title": "<what the date is for, short>", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD or null", "kind": "due or event", "from": "<the source message number>", "confidence": 0.0}],
  "change": [{"id": "k2", "date": "YYYY-MM-DD", "end": "YYYY-MM-DD or null", "title": "<the new name; leave out when unchanged>", "from": "<the source message number>", "confidence": 0.0}],
  "remove": [{"id": "k3", "from": "<the source message number>", "confidence": 0.0}]}
 - No person's names or mail addresses in a title, and no date repeated in it.

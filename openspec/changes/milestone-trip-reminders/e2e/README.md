@@ -1,23 +1,25 @@
-# 프로젝트 마감과 출장 준비 회귀 시험
+# 프로젝트 마일스톤의 알림과 준비 회귀 시험
 
 세 단계로 확인한다. 단위 · HTTP 시험은 2026-12-15에 임시 PostgreSQL 클러스터에서 실행했다. 화면 시험은 2026-12-17부터 로그인한 실제 Lite 화면에서 실행한다. 프로젝트 화면, 설정 › 계정, Home, 휴대폰 화면을 그대로 사용한다. 12-15의 화면 시험(MTR-01)은 구성 요소를 분리해 한 페이지에 모은 시험용 화면이었다. 사용자가 「실제 Lite 를 구현해야 한다」고 지적해 그 화면과 고정 파일(`e2e/fixtures/MilestoneTrip.vue` 등 네 개)은 삭제했다. 당시 사진(`results/01~05-*.png`)은 기록으로만 남긴다.
 
-모델 응답, 동작 판정, 숙소 안내 페이지는 대역이다. 알림 시각은 시험 시계(`PRO_AGENDA_TEST_CLOCK=1`, 운영에는 없음)로 옮긴다. 실제 예약 · 결제 · 푸시 경로는 호출하지 않는다.
+모델 응답(마일스톤마다 준비 판단 · 알아보기), 동작 판정, 숙소 안내 페이지는 대역이다. 대역 모델은 시험에서 제공한 제목마다 정해 둔 준비 항목을 응답한다(제품 코드는 제목을 읽지 않는다). 12-17 피드백(「이게 이 출장에만 특화되면 안되고 일반화 되어서 적용되어야함」)에 따라 출장 외에 납품 · 발표 사례를 넣었다. 알림 시각으로 시험 시계(`PRO_AGENDA_TEST_CLOCK=1`, 운영에는 없음)를 옮긴다. 실제 예약 · 결제 · 푸시 경로는 호출하지 않는다.
 
 | 확인할 동작 | 시험 | 증거 |
 |---|---|---|
-| 모델 분류 응답 처리와 완료 되돌리기 | milestone-trip.test.js, milestone-trip-cases.json | `results/regression.txt` |
+| 모델 분류 응답 처리와 완료 되돌리기 · 준비 판단 답의 꼴(항목 수 · 글자 수 · 스킬에 있는 기준 주제만) | milestone-trip.test.js, milestone-trip-cases.json | `results/regression.txt` |
+| 출장 · 납품 · 발표가 각자의 준비 — 한 번만 판단, 이름이 바뀌면 다시, 날짜만 바뀌면 그대로, 판단 실패는 10분 뒤 | milestone-trip-reminders.e2e.mjs | `results/http.txt` |
+| 메일 · 대화방 출장 준비(기존 경로) 그대로 | agenda-trip.integration.test.js | `results/agenda-trip-integration.txt` |
 | 7일·3일 전, DST와 오전 경계 | milestone-trip.test.js, HTTP | `results/regression.txt`, `results/http.txt` |
 | 수락 전·탈퇴·동시 처리·변경·완료·삭제 | milestone-trip-reminders.e2e.mjs | `results/http.txt` |
-| 프로젝트 패널에서 출장 등록(종류 `trip` · 종료일) | F-MTR-01 | `results/real-01-*.png` |
-| 설정 › 계정 › 약속 알림 › 내 숙소 선호 — 저장 · 나만의 기준 · 허용하지 않은 값 400 | F-MTR-02, HTTP | `results/real-02-lodging-1280.png` |
-| 주인 · 수락한 참여자 모두에게 「출장 준비」 카드와 알림 표시, 출처 단추로 해당 프로젝트 열기 | F-MTR-03 | `results/real-03-home-1280.png` |
-| 「숙소 알아봐 줘」 — 읽기만 수행, 조회 자료에 `lodging_preference` · `end_date` 포함 | F-MTR-04, HTTP | `results/real-04-*.png` |
-| 휴대폰 390(밤) — 참여자 본인의 카드, 참여자가 수정할 수 없는 출장 줄 | F-MTR-05 | `results/real-05-*.png` |
-| 「완료 · 모두의 알림 종료」 — 두 사람의 카드가 사라지고 7일 전에도 알림 0건 | F-MTR-06 | `results/real-06-*.png` |
+| 프로젝트 패널에서 출장 · 납품(마감) · 발표 등록 — 종류는 일정 · 마감뿐 | F-MTR-01 | `results/real-01-*.png` |
+| 설정 › 계정 › 약속 알림 › 내 준비 선호(숙소 기준) — 저장 · 나만의 기준 · 스킬에 없는 주제 · 값 400 | F-MTR-02, HTTP | `results/real-02-lodging-1280.png` |
+| 주인 · 수락한 참여자 모두에게 「출장 준비」 · 「납품 준비」 · 「발표 준비」 카드와 알림, 알아볼 것이 없는 발표 카드에는 단추 없음, 출처 단추로 프로젝트 열기 | F-MTR-03 | `results/real-03-home-*.png` |
+| 「숙소 알아봐 줘」 — 읽기만 수행, 조회 자료에 찾을 것(`look_for`) · 내 기준(`preferences`) · `end_date` | F-MTR-04, HTTP | `results/real-04-*.png` |
+| 휴대폰 390(밤) — 참여자 본인의 카드 셋, 참여자가 수정할 수 없는 줄 | F-MTR-05 | `results/real-05-*.png` |
+| 출장을 「완료 · 모두의 알림 종료」 — 그 카드만 사라지고 7일 전에도 알림 0건 | F-MTR-06 | `results/real-06-*.png` |
 | 받는 사람(뷰)은 방을 여는 사람(`projectFor`)과 같다 — 주인 · 수락 · 초대만 · 팀에서 빠진 참여자 | F-MTR-07 | `results/real-screen.txt` |
 
-결과: `results/real-screen.txt`(F-MTR-01~07, 7/7, 2026-12-17 main 병합 뒤).
+결과: `results/real-screen.txt`(F-MTR-01~07, 7/7, 2026-12-17 준비 일반화 뒤).
 
 ## 실제 화면 시험(F-MTR) 실행
 

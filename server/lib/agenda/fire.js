@@ -14,6 +14,7 @@
 // that fails) loses that one reminder — it is never sent twice (its outcome says error:… or stays empty); the plan's next reminder still goes.
 import { currentRows } from './projectAccess.js'
 import { syncMilestones } from './milestones.js'
+import { judgePrepOwed } from './prep.js'
 import { config } from '../../config.js'
 import { q } from '../supa.js'
 import { langOf, withLang } from '../lang.js'
@@ -29,6 +30,8 @@ export async function fireDue({ now = new Date(), limit = 50, deps = {} } = {}) 
   await syncMilestones(now).catch(e => {
     if (e.code !== '42P01') console.warn('[agenda] milestones', e.code || 'failed')
   })
+  // (the preparation owed by new or renamed milestones — the model reads them here, outside the sync's transaction: lib/agenda/prep.js)
+  await judgePrepOwed({ now, deps: deps.prep || {} }).catch((e) => console.warn('[agenda] prep', String(e.message).slice(0, 120)))
   const claimed = await q(`update pro_agenda_reminders r set sent_at = now()
                            where r.id in (select r2.id from pro_agenda_reminders r2 join pro_agenda_items i on i.id = r2.item_id and i.tenant_id = r2.tenant_id
                                           where r2.tenant_id = $1 and r2.sent_at is null and r2.cancelled_at is null and r2.due_at <= $2
