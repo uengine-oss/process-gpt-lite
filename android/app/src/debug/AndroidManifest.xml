@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- debug builds only: play a WAV into 상시 상황인식 as if the microphone heard it (the emulator test — openspec/specs/android-app/e2e) -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver android:name=".awareness.AwarenessDebugReceiver" android:exported="true" android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="org.uengine.pgptpro.awareness.FEED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

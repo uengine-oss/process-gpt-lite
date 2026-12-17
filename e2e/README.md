@@ -5556,7 +5556,33 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run learn -- \
 
 12-14 결과(이 작업 트리): BH-U 12/12 · BHO-U 5/5 · BI-U 45/45 · desktop browser.test 38/38 · i18n 3/3 · browserDriver 손길(실제 Electron) · 옛 데스크톱 통과 · browser-local 「이 PC에서 보기」 통과 · F-AB-13…20 통과(F-AB-13은 carry-on-not-stall 뒤 가짜 판정이 고르기 질문에 첫 보기를 골라 main 에서도 실패하던 것 — 가짜가 「ask」로 답하게 고침, F-AB-19는 F-AB-20이 남긴 그 사람의 습관이 같은 주소에서 지우기를 덮어 실패 — 두 시험이 시작 · 끝에 그 사람의 브라우저 기억을 비움).
 
-### 194. DB 연결이 한꺼번에 끊겨도 Lite 서버가 살아 있고, 다시 이어지면 화면이 그대로 동작한다 (스펙 `db-resilience` 「데이터베이스가 연결을 끊어도 Lite 서버는 계속 응답한다」 · 「끊긴 동안의 요청은 그 요청만 실패하고, 다시 이어지면 서버가 스스로 회복한다」, change `db-disconnect-no-crash`(ADR `design.md`))
+### 194. 안드로이드 앱의 상시 상황인식 — 말소리가 들릴 때만 휴대폰 안에서 받아쓰고(Silero VAD → whisper.cpp), 휴대폰 안의 경량 LLM(llama.cpp)이 회사의 기준으로 단서를 판단, 단서만 Home 「상황」 카드로 (스펙 `android-app` 수정 1 · 추가 7, 변경 `openspec/changes/android-always-on-awareness`(ADR `design.md`, 판단 모델 실측 `research/judge-models.md`), 스킬 `skills/awareness-clue`, 스펙 증거 `openspec/specs/android-app/e2e/README.md` 「상시 상황인식」)
+
+요청(12-16, change 보드 · PO): 라이트 안드로이드 앱을 상시 상황인식 앱으로 — VAD → 온디바이스 STT → 경량 LLM 3단계 트리거, 클라우드 없이, 전화 · 배터리 최적화 · 발열로 끊기지 않게, 충전 중 일괄 전사. 휴대폰 안의 판단은 JVM 시험, 서버 · 페이지 다리는 단위 시험, 페이지 ↔ 서버 ↔ Home 카드는 가짜 다리 Playwright, 실제 앱 · 실제 모델은 에뮬레이터(Android 14 arm64, 8 GB)에서 확인했다.
+
+```bash
+cd android && JAVA_HOME=<JDK 17> ./gradlew testDebugUnitTest assembleDebug         # AW-J 39 (+AN-J 9)
+cd server && node --test test/awareness.test.js test/androidAwareness.test.js       # AW-U 11
+cd e2e && PGPT_URL=http://localhost:5197 API_URL=http://localhost:8797 npx playwright test tests/feature/android-awareness.spec.js --project=feature   # AW-F 2
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 처음 켤 때 동의 창(휴대폰 밖으로 안 나감 · 알림이 늘 보임 · 참여하지 않은 대화 금지) → 마이크 허용 → 켜짐 알림(상태 · 「끄기」) · 마이크 표시 | 요청 · 원칙 「켜짐 표시 · 사용자가 끄고 켬」 | AW-E-01 | 에뮬레이터 | ✅ |
+| 말소리 구간만(시작 문턱 · 앞 0.5초 · 끝 침묵 1.5초 · 최대 28초 · 짧은 소리 버림 · 조용하면 VAD 도 쉼), 받아쓴 뒤 음성 지움 | 요청 「말소리가 들릴 때만 STT」 | AW-J SegmenterTest · AW-E-02 | 단위 · 에뮬레이터 | ✅ |
+| 한국어 받아쓰기(whisper small q5_1, 17초 구간 5초) | 요청 | AW-E-02 | 에뮬레이터 | ✅ |
+| 판단은 두 걸음(판단 → 단서일 때 항목), 무게는 `clue` 자리 확률 ≥ 0.7, 기준은 스킬 글(낱말 규칙 없음), 회사 판은 페이지가 앱에 | 원칙 「모델 판단」 | AW-J JudgeTest · AwarenessRulesTest · AW-U skillForApp · AW-F-02(setAwarenessSkill) · 맥 실측 | 단위 · feature · 실측 | ✅ |
+| 단서만 서버로(글 · 음성 없음), 같은 id 는 카드 하나, 요청당 20 · 시간당 30, 넘친 것은 휴대폰에서 기다림 | 원칙 「음성 원본은 기기 밖으로 안 보냄」 · 「상태는 공유 저장소」 | AW-U addClues · syncClues · AW-F-01 | 단위 · feature | ✅ |
+| 단서는 판단한 때의 서버 · 그 서버에 로그인한 사람의 것 — 다른 서버 · 계정의 페이지에는 넘기지 않음, 로그인 전엔 묻지 않음 | spec-check 고칠 것(개인정보 · 여러 회사) | AW-J ClueBookTest · AW-U syncClues · AW-F-02 | 단위 · feature | ✅ |
+| Home 「상황」 카드(요약 · 항목 · 들은 때) · 「대화로 이어 가기」 · 새 단서는 `pgl:awareness-clue` 로 바로 | 위임 판단 「단서를 올릴 곳은 기존 구현 — Home 알림」 | AW-F-02 | feature | ✅ |
+| 모델은 처음 켤 때 한 번(메모리별, https · SHA-256 · 이어 받기 · Wi‑Fi 만 기본), 받는 동안 말소리 모아 둠, 목록이 바뀌면 옛 모델 지움 | 위임 판단 「모델 배포 방식」 | AW-E-01 · AW-E-06 · AW-J AwarenessRulesTest | 에뮬레이터 · 단위 | ✅ |
+| 통화 중 쉬고 끝나면 다시, 배터리 15% 미룸 · 5% 쉼, 열 보통 미룸 · 심각 쉼, 「충전할 때만」 → 충전 때 일괄, 앱 업데이트 · 재시작 뒤 「다시 켤까요?」 | 요청 「중단 요인」 · 원칙 「자동 재개 · 배터리 · 발열 보호」 | AW-E-04 · AW-E-05 · AW-J AwarenessPolicyTest | 에뮬레이터 · 단위 | ✅ |
+| 다른 앱이 마이크를 쓰는 동안 쉼 · 시스템이 끝낸 서비스 다시 시작 | 원칙 「자동 재개」 | (코드 검토만) | — | ◐ |
+| 실기기 배터리 · 발열 실측, 하루 켜 두기, 화자 분리, iOS, 중요 상황 녹음 보관 | Non-Goal · 남은 일 | — | — | ✗ |
+
+12-16 실행 결과: AW-J 39/39(+AN-J 9/9 — 12-17 `BackupRulesTest` 2 더함), AW-U 11/11(+관련 16/16), AW-F 2/2(15초), 에뮬레이터 AW-E-01~06 — 결과는 `openspec/specs/android-app/e2e/README.md`. 에뮬레이터에서 VAD 가 어떤 소리에도 같은 확률을 낸 적이 있다(스트리밍 VAD 의 LSTM 상태를 처음에 비우지 않음 — 열자마자 비우게 고침).
+
+### 196. DB 연결이 한꺼번에 끊겨도 Lite 서버가 살아 있고, 다시 이어지면 화면이 그대로 동작한다 (스펙 `db-resilience` 「데이터베이스가 연결을 끊어도 Lite 서버는 계속 응답한다」 · 「끊긴 동안의 요청은 그 요청만 실패하고, 다시 이어지면 서버가 스스로 회복한다」, change `db-disconnect-no-crash`(ADR `design.md`))
 
 근거: 2026-12-17 lite/milestone-trip-reminders 영상 녹화 중 개발 DB 연결이 한꺼번에 끊기자 BFF가 처리되지 않은 pg `error` 이벤트로 종료됐다. 원인은 `pool.connect()`로 꺼내 쥔 연결에 리스너가 없었던 것이다. 끊는 시험은 공용 DB(Supabase 컨테이너)를 끄지 않는다. 단위 시험은 시험이 직접 띄운 임시 PostgreSQL(소켓 전용)에서 끊는다. 화면 시험은 이 시험의 BFF와 개발 DB 사이에 둔 자기 TCP 중계(`lib/dbSwitch.js`)만 끊는다. 사람은 가상이다(정하윤 · 김서연 · 박도윤).
 

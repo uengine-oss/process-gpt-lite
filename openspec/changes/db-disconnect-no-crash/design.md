@@ -137,7 +137,7 @@ sequenceDiagram
 ## Risks / Trade-offs
 - 데이터베이스가 오래 돌아오지 않으면 요청마다 연결 시도가 실패한다. 기본 묶음에는 연결 시간 제한이 없으므로 응답할 수 없는 주소(패킷이 버려지는 경우)라면 요청이 오래 기다릴 수 있다. 이번 범위 밖이며 기존 동작과 같다.
 - 리스너가 기록만 하고 다시 던지지 않으므로 쥐고 있던 쪽은 다음 질의에서야 끊긴 것을 안다. 진행 중이던 질의는 바로 오류가 된다. 쉬는 사이(질의 사이)에 끊기면 다음 질의가 「Client has encountered a connection error and is not queryable」로 바로 실패한다. 오래 매달리지 않는다.
-- pg-pool이 질의할 수 없는 연결을 돌려받을 때 버리는 동작(`_queryable`)은 pg-pool 3.x의 내부 필드에 기댄다. pg를 올릴 때 DBX-U-01의 「다음 질의는 새 연결」과 「묶음에 남은 연결 수」 검사가 이 동작이 바뀌었는지 잡는다. 그래서 pg · pg-pool을 올릴 때는 `server/test/dbDisconnect.test.js`를 반드시 돌린다(회귀 카탈로그 194에도 적음).
+- pg-pool이 질의할 수 없는 연결을 돌려받을 때 버리는 동작(`_queryable`)은 pg-pool 3.x의 내부 필드에 기댄다. pg를 올릴 때 DBX-U-01의 「다음 질의는 새 연결」과 「묶음에 남은 연결 수」 검사가 이 동작이 바뀌었는지 잡는다. 그래서 pg · pg-pool을 올릴 때는 `server/test/dbDisconnect.test.js`를 반드시 돌린다(회귀 카탈로그 196에도 적음).
 - 서버 기록 줄에는 `error` 이벤트의 오류 문구만 200자까지 남긴다. 연결된 뒤에 나는 이벤트의 문구는 pg가 만든 것(「Connection terminated unexpectedly」 · 「read ECONNRESET」)이거나 데이터베이스가 보낸 것(「terminating connection due to administrator command」 등)이다. 이 문구에는 접속 설정(주소 · 계정 · 비밀번호)이 들어가지 않는다. 접속 실패(`connect ECONNREFUSED <주소>`)는 이벤트가 아니라 그 요청의 오류로 돌아가므로 이 줄에 남지 않는다.
 
 ## 결과

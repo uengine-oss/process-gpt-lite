@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { picksBody } from '../projectPick.js'
 import { runner as localRunner, startDesktopRunner, disconnectThis } from '../localRunner.js'
-import { api, stream, events, auth, uploadAttachment } from '../api.js'
+import { api, stream, events, auth, uploadAttachment, sessionUser } from '../api.js'
 import { newId, retryable, backoff, why, retryWindow, loadUnsent, saveUnsent, forgetAllUnsent, ATTEMPT_MS } from '../sendQueue.js'
 import { BASE } from '../base.js'
 import { forgetPlaces } from '../shareTarget.js'
@@ -9,6 +9,7 @@ import { syncLang, isEnglish } from '../i18n/lang.js'
 import { officeEditorFor, CRAFT_APPS } from '../officeEditor.js'
 import { announce } from '../browserNotify.js'
 import { inAndroidApp, raisePending, syncAcked, watchAcks } from '../androidAlarm.js'
+import { hasAwareness, syncClues, pushSkill, watchClues } from '../androidAwareness.js'
 import { keyOf as chatKeyOf } from '../chatAgent.js'
 import { readListOpen, saveListOpen } from '../threadList.js'
 import { homeAtStart } from '../leftColumn.js'
@@ -546,6 +547,13 @@ export const useApp = defineStore('app', {
         const acked = await syncAcked(api).catch(() => [])
         if (acked.length) this.notifications = await api('/notifications')
         raisePending(this.notifications)
+      }
+      // 상시 상황인식 (src/androidAwareness.js): the clues the phone judged meanwhile become Home cards; the company's criteria go to the phone
+      if (hasAwareness()) {
+        watchClues(api, () => this.loadNotifications(), sessionUser)
+        pushSkill(api).catch(() => {})
+        const made = await syncClues(api, undefined, sessionUser()).catch(() => [])
+        if (made.length) this.notifications = await api('/notifications')
       }
     },
     // 다가오는 약속 (server routes/agenda.js): the next days' plans of mine, soonest first; a server without it (older) leaves the list empty
