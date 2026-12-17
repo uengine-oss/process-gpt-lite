@@ -8,6 +8,7 @@ import { computed, ref } from 'vue'
 import Icon from './Icon.vue'
 import { permission, ask, sendTest, supported, iosNeedsHomeScreen } from '../browserNotify.js'
 import { inAndroidApp, canOpenAlarmSettings, openAlarmSettings } from '../androidAlarm.js'
+import { canOpenAwarenessSettings, openAwarenessSettings } from '../androidAwareness.js'
 import { api } from '../api.js'
 import { useApp } from '../stores/app.js'
 
@@ -40,6 +41,8 @@ async function test() {
 // the app raises it at once — and the app's own alarm settings (full screen, sound, battery)
 const android = inAndroidApp()
 const alarmSettings = canOpenAlarmSettings()
+// 상시 상황인식 (src/androidAwareness.js): its settings are the app's own screen (on · off, the models, what was heard on the phone)
+const awarenessSettings = canOpenAwarenessSettings()
 const app = useApp()
 async function alarmTest() {
   busy.value = true
@@ -80,6 +83,7 @@ const title = computed(() => (props.place === 'settings' ? SETTINGS_TITLE[state.
     <div v-if="place === 'settings' && android" class="row" data-test="alarm-row">
       <button class="pill-btn sm press" :disabled="busy" data-test="alarm-test" @click="alarmTest">강력 알람 시험</button>
       <button v-if="alarmSettings" class="pill-btn sm press" data-test="alarm-settings" @click="openAlarmSettings()">앱 알람 설정 열기</button>
+      <button v-if="awarenessSettings" class="pill-btn sm press" data-test="awareness-settings" @click="openAwarenessSettings()">상시 상황인식 설정</button>
     </div>
     <small v-if="said" class="said" role="status" data-test="notify-said">{{ said }}</small>
   </div>
