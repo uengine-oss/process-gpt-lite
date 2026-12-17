@@ -5581,3 +5581,22 @@ cd e2e && PGPT_URL=http://localhost:5197 API_URL=http://localhost:8797 npx playw
 | 실기기 배터리 · 발열 실측, 하루 켜 두기, 화자 분리, iOS, 중요 상황 녹음 보관 | Non-Goal · 남은 일 | — | — | ✗ |
 
 12-16 실행 결과: AW-J 39/39(+AN-J 9/9 — 12-17 `BackupRulesTest` 2 더함), AW-U 11/11(+관련 16/16), AW-F 2/2(15초), 에뮬레이터 AW-E-01~06 — 결과는 `openspec/specs/android-app/e2e/README.md`. 에뮬레이터에서 VAD 가 어떤 소리에도 같은 확률을 낸 적이 있다(스트리밍 VAD 의 LSTM 상태를 처음에 비우지 않음 — 열자마자 비우게 고침).
+
+### 195. 휴대폰에서 떠 있는 「산출물」 묶음이 맨 아래 실행 카드를 가리지 않는다 — 화면 자판이 올라와 있어도 (스펙 `chat-artifacts` 「좁으면 입력창을 가리지 않는 더미」, change `mobile-outputs-button-overlap`(ADR `design.md`))
+
+근거: 2026-12-17 lite/local-agent-followup-progress 영상 녹화 중, 휴대폰 대화 화면에서 「산출물」 묶음이 「내 PC」 실행 카드의 아래쪽을 가렸다. 묶음 자리는 pile-lower-more-room(158)의 결정 그대로 입력 상자 바로 위 오른쪽 구석에 둔다. 고치기 전에는 자판이 올라와 있는 동안 목록이 묶음 몫의 공간을 비우지 않아(0, PR #122 검토) 맨 아래 카드의 오른쪽 아래가 묶음 밑에 깔렸다. 이제는 자판과 상관없이 공간을 둔다. 자체 스택에서 실행한다(이 작업 트리의 BFF · Vite, 개발 DB). 실행 카드는 서버가 쓰는 `local_run` 카드 모양 그대로 DB에 넣는다(실제 PC 앱 · CLI 없음). F-MOO-04의 추가 요청은 서버 이벤트 대신 화면 상태에 넣는다. 사람 · 회사는 가상이다(윤가람, 가나정밀).
+
+```bash
+cd server && node --test test/chatArtifacts.test.js        # MOO-U-01 (자판이 올라와도 공간 그대로) · AS-U-05b · PLR-U-04
+cd e2e && ~/.claude/tools/lite/reclock.sh run moo -- npx playwright test --project=feature tests/feature/mobile-outputs-overlap.spec.js --workers=1   # F-MOO-01~04 (자체 스택 8986~ · 5386~)
+# 고치기 전 코드와 비교: origin/main 작업 트리에 이 spec 을 두고 MOO_BEFORE=1 MOO_SHOTS=<이 저장소>/openspec/specs/chat-artifacts/e2e/results — 사진 moo-00-before-*
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 휴대폰 390 채팅(산출물 2), 맨 아래 「내 PC」 실행 카드(실행 중 · 「끝내기」): 자판이 내려가 있으면 카드 아래 끝(662) < 묶음 위 끝(680), 카드의 오른쪽 아래 · 「끝내기」는 묶음에 가려지지 않음 · 밝은 · 밤 | 녹화 12-17 | F-MOO-01 | feature | ✅ |
+| 자판이 올라와도(보이는 높이 844 → 520) 목록은 맨 아래, 카드 아래 끝(338) < 묶음 위 끝(354), 묶음은 입력 상자 바로 위 그대로, 보내기 · 마이크 · 「+」 가리지 않음, 목록 아래 여백은 자판이 내려가 있을 때와 같음(182px) · 밝은 · 밤(고치기 전 코드에서는 실패 — 카드 390 > 묶음 354, `--aside-room` 0px) | 녹화 12-17 · proposal 「키보드 열림에서 확인」 | F-MOO-02 · MOO-U-01 | feature · 단위 | ✅ |
+| 프로젝트 방(산출물 3 · 「산출물 · 원칙」): 자판 올림 · 내림 모두 같은 조건(고치기 전 코드에서는 실패) | 녹화 12-17 | F-MOO-03 | feature | ✅ |
+| 실행 카드 아래로 다른 이야기가 이어진 뒤 그 실행에 추가 요청 → 카드가 그 말풍선 아래로 옮겨져도(#298) 목록은 맨 아래, 카드는 묶음 위 | 녹화 장면의 흐름 | F-MOO-04 | feature | ✅ |
+| 회귀: pile-lower-more-room F-PLR-01~07(F-PLR-06 은 새 규칙 — 자판이 올라와도 공간 그대로 · 맨 아래 카드가 묶음 위) · compact-composer | 158 | F-PLR-* · F-CC-* | feature | ✅(F-CC-05 는 origin/main 에서도 같은 실패) |
+| 실제 휴대폰(안드로이드 Chrome · iOS Safari)의 화면 자판 | — | — | 손 확인 | ✗ |
