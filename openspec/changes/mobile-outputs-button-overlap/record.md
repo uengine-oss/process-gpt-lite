@@ -21,3 +21,15 @@
   - compact-composer 10/10. F-CC-05는 origin/main(ce0ee2d3)에서도 같은 단언(790.9 > 728.5)으로 실패해 제외했다.
   - chat-artifacts F-AS-01은 공용 개발 서버(:8787)의 로그인에 기대는 시험이라 이 자기 스택 환경에서는 404로 시작하지 못했다(이 변경과 무관, 공용 서버는 건드리지 않음).
 - 시험하지 않은 것: 실제 휴대폰(안드로이드 Chrome · iOS Safari)의 화면 자판. 시험에서는 보이는 높이를 줄여 흉내 냈다(F-PLR-06과 같은 방법).
+- 검증 · 2026-12-17 21:09 · 단계 A+B · 통과 (verify.md)
+- 검증 · 2026-12-17 21:10 · 단계 A+B · 통과 (verify.md)
+
+## 영상
+
+- 데모: https://youtu.be/IAHdkbTvgFw (1분 9초) · 실제 Lite 휴대폰 390 채팅 화면이다. 고치기 전(origin/main ce0ee2d3) 화면에서 「내 PC」 Codex 실행 카드 아래 입력창을 눌러 자판을 올리면, 산출물 묶음이 카드의 오른쪽 아래를 가린다(빨간 표시, 측정 34px). 고친 뒤 화면에서는 같은 동작에도 카드가 묶음 위에서 끝난다(초록 표시, 간격 16px). 묶음은 입력 상자 바로 위 그대로이고, 자판을 내려도 그대로다. 프로젝트 방(「산출물 · 원칙」)도 같다.
+- 구현 설명: https://youtu.be/iw2OONxQZVw (2분 17초) · 문제(슬라이드) · 원인(자판이 올라오면 목록이 묶음 몫 공간 0, 측정 표) · 구성도(바뀐 규칙 한 줄) · 고른 안과 고르지 않은 안 · 실제 화면(F-MOO 사진) · 시험과 시험하지 않은 것.
+- 대역: 「내 PC」 실행 카드는 서버가 쓰는 `local_run` 카드 모양 그대로 DB에 넣었다(실제 PC 앱 · CLI 없음). 화면 자판은 보이는 높이를 줄여 흉내 냈고, 화면 아래 회색 부분이 그 자리다. 빨간 · 초록 표시는 녹화용으로 얹은 실제 측정값이다. 이 내용은 나레이션과 설명란에 밝혔다. 화면은 이 가지(main 병합 뒤)와 origin/main을 각각 `vite build`해 고정했고, 서버는 하나다(바뀐 것은 화면 코드뿐).
+- 나레이션: 로컬 Qwen3-TTS(안치윤 복제), 글은 codex astra로 다듬었다. 가로 1920×1080 틀 안에 휴대폰 화면을 넣었다.
+- 계정: `pro-rt-mobile-outputs-button-overlap-a@uengine.org`, 테넌트 `moo-demo`. 녹화가 끝난 뒤 모두 지웠다(남은 행 0).
+- 장면 사진: `openspec/specs/chat-artifacts/e2e/results/mobile-outputs-button-overlap-demo-ko-frame-01~04.webp`
+- 원본 폴더: `pgpt-pro/demo/product/mobile-outputs-button-overlap-demo-ko/` · `pgpt-pro/demo/explain/`(slug `mobile-outputs-overlap-ko`)

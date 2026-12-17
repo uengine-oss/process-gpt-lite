@@ -117,5 +117,5 @@ sequenceDiagram
 
 ## 결과
 - 단위: chatArtifacts 20/20(MOO-U-01 추가, AS-U-05b · PLR-U-04의 자판 줄 수정).
-- 화면(Playwright, 자기 스택): F-MOO-01 · 02 · 03 3/3 통과. 고치기 전 코드에서는 F-MOO-02 · 03이 「카드 아래 끝 390 > 묶음 위 끝 354」로 실패했다.
-- pile-lower 회귀 F-PLR-01~07은 F-PLR-06을 새 규칙(공간 그대로 · 맨 아래 카드가 묶음 위)으로 고쳐 돌렸다. 결과는 record.md에 있다.
+- 화면(Playwright, 자기 스택): F-MOO-01~04 4/4 통과(04는 main 병합 뒤 추가 요청으로 카드가 옮겨지는 흐름). 고치기 전 코드에서는 F-MOO-02 · 03이 「카드 아래 끝 390 > 묶음 위 끝 354」로 실패했다.
+- pile-lower 회귀 F-PLR-01~07 7/7(F-PLR-06은 새 규칙 — 공간 그대로 · 맨 아래 카드가 묶음 위), compact-composer 10/10(F-CC-05는 origin/main에서도 같은 실패라 제외).
