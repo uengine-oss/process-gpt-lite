@@ -33,3 +33,8 @@
 - 계정: `pro-rt-mobile-outputs-button-overlap-a@uengine.org`, 테넌트 `moo-demo`. 녹화가 끝난 뒤 모두 지웠다(남은 행 0).
 - 장면 사진: `openspec/specs/chat-artifacts/e2e/results/mobile-outputs-button-overlap-demo-ko-frame-01~04.webp`
 - 원본 폴더: `pgpt-pro/demo/product/mobile-outputs-button-overlap-demo-ko/` · `pgpt-pro/demo/explain/`(slug `mobile-outputs-overlap-ko`)
+- 제작 파일 삭제 · 2026-12-17 21:22 · 8곳 · 약 63MB(데모 폴더 · 설명 narration · preview · diagrams · extra · out · scripts · 녹화용 빌드 사본)
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-17 21:22
