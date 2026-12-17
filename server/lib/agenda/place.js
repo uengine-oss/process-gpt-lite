@@ -195,9 +195,13 @@ export function owePlaces(items, { sk = null, rules = PLACE_DEFAULTS, now = new 
   const list = (items || []).filter((it) => owed(it, rules, now) && !judging.has(`${tenant}:${it.id}`)).slice(0, free)
   if (!list.length) return null
   for (const it of list) judging.add(`${tenant}:${it.id}`)
-  const job = withTenant(tenant, () => Promise.all(list.map((item) => judgeOne(item, { sk, rules, deps })
+  // (every judgment settles before the job does — one that fails does not leave the others counted as under way)
+  const job = withTenant(tenant, () => Promise.allSettled(list.map((item) => judgeOne(item, { sk, rules, deps })
     .finally(() => judging.delete(`${tenant}:${item.id}`)))))
-    .catch((e) => { if (!placeMissing(e)) console.warn('[agenda] place judge', String(e.message).slice(0, 160)); return [] })
+    .then((rs) => {
+      for (const r of rs) if (r.status === 'rejected' && !placeMissing(r.reason)) console.warn('[agenda] place judge', String(r.reason?.message).slice(0, 160))
+      return rs.map((r) => (r.status === 'fulfilled' ? r.value : null))
+    })
   judges.track(job)
   return job
 }
