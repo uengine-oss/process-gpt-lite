@@ -146,11 +146,12 @@ export function pilePlace({ gutter = 0, footTop = 84, boxTop = footTop, rowH = 0
 // leaves that much room under its last message, so no card's buttons end up under the pile (2026-11-28: on a phone the confirm card's
 // 「만들기」 lay half under 「MD 1 산출물」 — and the list could not be scrolled any further). The pile, its name under it (6 + 16), the count's
 // badge over it (6) and its bob (4) — right over the box, a notice's room no longer kept (it follows the pile up while a notice shows). Beside
-// the composer it is clear of the list: 0 — a wide page is as it was. While the on-screen keyboard is up (src/viewport.js keyboardUp) the
-// chat is short and the person is typing: no room kept then (PR #122 review).
+// the composer it is clear of the list: 0 — a wide page is as it was. The same room while a phone's on-screen keyboard is up (change
+// mobile-outputs-button-overlap, 2026-12-17): it used to be 0 then (PR #122 review — the chat is short while typing), and the last card's
+// lower right — a 「내 PC」 run card's bottom, its 「끝내기」 — lay under the pile while the person typed to it.
 export const PILE_EXTRA = 32
-export function pileRoom(place, { keyboard = false } = {}) {
-  if (!place || place.mode !== 'above' || keyboard) return 0
+export function pileRoom(place) {
+  if (!place || place.mode !== 'above') return 0
   return Math.round(place.bottom + place.size + PILE_EXTRA)
 }
 
