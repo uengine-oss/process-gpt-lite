@@ -72,6 +72,8 @@ export function parsePrep(j, rules = PREP_DEFAULTS) {
 async function claim(rules, now, limit) {
   return q(`update pro_agenda_items i set prep = jsonb_build_object('state', 'judging', 'at', $2::timestamptz, 'tries', coalesce((i.prep->>'tries')::int, 0) + 1)
             where i.id in (select id from pro_agenda_items where tenant_id=$1 and source_kind='project' and status in ('active', 'changed')
+                             -- (a milestone already past is not asked about — no card would come of it; the sync's same two days)
+                             and (all_day_date is null or all_day_date + 2 >= ($2::timestamptz at time zone 'UTC')::date)
                              and (prep is null or (prep->>'state' in ('judging', 'failed') and coalesce((prep->>'tries')::int, 0) < $4
                                   and (prep->>'at')::timestamptz < $2::timestamptz - make_interval(mins => $3)))
                            order by updated_at limit $5 for update skip locked)

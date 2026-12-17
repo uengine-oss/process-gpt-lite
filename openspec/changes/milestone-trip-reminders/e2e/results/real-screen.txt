@@ -1,12 +1,12 @@
-# 2026-12-17 준비 일반화 뒤(알림 표시 「준비」 · 한 작업에 judges 3 — 남은 판단은 다음 작업) — 실제 Lite 화면(자기 스택: 작업 트리 BFF + Vite, 개발 DB에 SQL 089, 모델(준비 판단 · 알아보기) · 판정 · 숙소 페이지는 대역)
+# 2026-12-17 준비 일반화 뒤 · 저녁 재확인(지난 마일스톤은 판단하지 않음 · 알림 표시 「준비」 · 한 작업에 judges 3 — 남은 판단은 다음 작업) — 실제 Lite 화면(자기 스택: 작업 트리 BFF + Vite, 개발 DB에 SQL 089, 모델(준비 판단 · 알아보기) · 판정 · 숙소 페이지는 대역)
 # cd e2e && ~/.claude/tools/lite/reclock.sh run milestone-trip-reminders -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/milestone-trip-reminders.spec.js
 Running 7 tests using 1 worker
-  ✓  1 [feature] › tests/feature/milestone-trip-reminders.spec.js:202:1 › F-MTR-01 프로젝트 패널 「+ 더하기」로 출장 · 납품 · 발표 — 종류는 일정 · 마감뿐 (PC 1280) (8.0s)
-  ✓  2 [feature] › tests/feature/milestone-trip-reminders.spec.js:234:1 › F-MTR-02 설정 › 계정 › 약속 알림의 「내 준비 선호」 — 「숙소 기준」을 「역 근처」로 저장, 나만의 기준 (PC 1280) (10.5s)
-  ✓  3 [feature] › tests/feature/milestone-trip-reminders.spec.js:264:1 › F-MTR-03 시험 시계 → 마일스톤마다 그 일의 준비(출장 · 납품 · 발표) 카드와 알림이 주인 · 참여자에게, 카드가 그 프로젝트를 연다 (PC 1280) (7.5s)
-  ✓  4 [feature] › tests/feature/milestone-trip-reminders.spec.js:320:1 › F-MTR-04 출장 카드 「숙소 알아봐 줘」 → 대역 숙소 페이지를 읽기만, 조회 자료에 찾을 것 · 내 숙소 기준 · 끝날 → 「알아본 결과 · 열기」 (PC 1280) (7.3s)
-  ✓  5 [feature] › tests/feature/milestone-trip-reminders.spec.js:345:1 › F-MTR-05 휴대폰 390(밤): 윤가람의 자기 카드(출장 · 납품 · 발표) · 프로젝트 패널, 옆으로 밀리지 않음 (7.1s)
-  ✓  6 [feature] › tests/feature/milestone-trip-reminders.spec.js:367:1 › F-MTR-06 출장을 「완료 · 모두의 알림 종료」 → 그 카드만 사라지고(납품 · 발표는 남음) 7일 전에도 알림 0건 (PC 1280 · 390) (12.8s)
-  ✓  7 [feature] › tests/feature/milestone-trip-reminders.spec.js:401:1 › F-MTR-07 받는 사람은 방을 여는 규칙과 같다 — 주인 · 수락한 팀원 · 초대만 받은 사람 · 팀에서 빠진 참여자 (3.1s)
-  7 passed (1.2m)
+  ✓  1 [feature] › tests/feature/milestone-trip-reminders.spec.js:202:1 › F-MTR-01 프로젝트 패널 「+ 더하기」로 출장 · 납품 · 발표 — 종류는 일정 · 마감뿐 (PC 1280) (3.6s)
+  ✓  2 [feature] › tests/feature/milestone-trip-reminders.spec.js:234:1 › F-MTR-02 설정 › 계정 › 약속 알림의 「내 준비 선호」 — 「숙소 기준」을 「역 근처」로 저장, 나만의 기준 (PC 1280) (4.9s)
+  ✓  3 [feature] › tests/feature/milestone-trip-reminders.spec.js:264:1 › F-MTR-03 시험 시계 → 마일스톤마다 그 일의 준비(출장 · 납품 · 발표) 카드와 알림이 주인 · 참여자에게, 카드가 그 프로젝트를 연다 (PC 1280) (3.4s)
+  ✓  4 [feature] › tests/feature/milestone-trip-reminders.spec.js:320:1 › F-MTR-04 출장 카드 「숙소 알아봐 줘」 → 대역 숙소 페이지를 읽기만, 조회 자료에 찾을 것 · 내 숙소 기준 · 끝날 → 「알아본 결과 · 열기」 (PC 1280) (4.7s)
+  ✓  5 [feature] › tests/feature/milestone-trip-reminders.spec.js:345:1 › F-MTR-05 휴대폰 390(밤): 윤가람의 자기 카드(출장 · 납품 · 발표) · 프로젝트 패널, 옆으로 밀리지 않음 (19.6s)
+  ✓  6 [feature] › tests/feature/milestone-trip-reminders.spec.js:367:1 › F-MTR-06 출장을 「완료 · 모두의 알림 종료」 → 그 카드만 사라지고(납품 · 발표는 남음) 7일 전에도 알림 0건 (PC 1280 · 390) (9.6s)
+  ✓  7 [feature] › tests/feature/milestone-trip-reminders.spec.js:401:1 › F-MTR-07 받는 사람은 방을 여는 규칙과 같다 — 주인 · 수락한 팀원 · 초대만 받은 사람 · 팀에서 빠진 참여자 (2.2s)
+  7 passed (55.6s)
 exit 0

@@ -228,5 +228,16 @@ async function verify(){
   assert.equal(asked.filter(x=>x.title==='부산 출장').length,2)
   assert.ok((await TR.tripsOf({id:a},{now:new Date('2032-05-01')})).some(x=>x.title==='부산 출장' && x.topic==='출장 준비'))
   console.log('PASS a judgment that did not come: asked again after retryMin')
+  // a milestone already past (written down late, or there before the first deploy): the model is not asked — no card would come of it
+  const before = asked.length
+  const pastOne = await add({title:'지난 현장 점검',kind:'event',date:'2032-04-20'})
+  await refresh('2032-05-01T00:20Z')
+  assert.equal(asked.length,before)
+  assert.equal((await q("select prep from pro_agenda_items where source->>'milestone'=$1",[pastOne.id]))[0].prep,null)
+  // moved to a day ahead: owed again, and asked
+  await edit(pastOne,{date:'2032-06-20'})
+  await refresh('2032-05-01T00:21Z')
+  assert.deepEqual(asked.slice(before).map(x=>x.title),['지난 현장 점검'])
+  console.log('PASS a milestone already past is not asked about; moved ahead, it is')
 }
 try { await verify() } finally { server.close(); await pool.end() }

@@ -1,4 +1,4 @@
-# 2026-12-17 준비 일반화 뒤 — HTTP(임시 클러스터 http_test, SQL 089 두 번, 준비 판단은 시험의 대역 모델)
+# 2026-12-17 준비 일반화 뒤 — HTTP(임시 클러스터 http_test, SQL 089 두 번, 준비 판단은 시험의 대역 모델) · 12-17 저녁: 지난 마일스톤은 묻지 않음
 [people] auth schema not readable, names and pictures without it: relation "auth.users" does not exist
 PASS HTTP project writes, owner + accepted only, judged once, parallel tick, source links
 PASS preference isolation, edit/delete, read-only browser double
@@ -7,5 +7,6 @@ PASS re-enable, DST, leave, completion, deletion
 PASS same-day catch-up, rename deduplication, cancellation before next tick
 PASS rename re-judged, reschedule, personal opt-out, a rename that needs nothing
 PASS a delivery and a presentation: their own preparation, look only where the model says the web helps
-[agenda] prep b782d4a5-089f-4e2b-b483-19a191fae4b4 model down
+[agenda] prep 5fb45397-8048-487a-9af3-f8df0e3079d2 model down
 PASS a judgment that did not come: asked again after retryMin
+PASS a milestone already past is not asked about; moved ahead, it is
