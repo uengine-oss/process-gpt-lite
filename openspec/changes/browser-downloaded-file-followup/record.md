@@ -28,7 +28,7 @@
 
 ## 영상
 
-- 데모(대역 — 에이전트 · 드라이브 · 브라우저 에이전트 모델과 판정은 시험용, 화면 · 서버 · 서버 Chromium · DB는 실제, 실제 구글 드라이브에는 올리지 않음): https://youtu.be/sthatQeV1go (1:24, 일부 공개, 가로 1920×1080). 로그인한 실제 Lite 채팅에서 강의자료 여섯 개 → 「윈도우용 Claude Code 설치 ZIP을 받아서 구글 드라이브 교육 자료 폴더에 올려 줘」 → 진행 상황에 「윈도우용 설치 ZIP 받기」 → 작업 카드의 파일 선택 맨 위 「ClaudeCode-Windows.zip · 이번 작업」 → 강의자료를 선택한 채 채팅으로 정정 → 「받은 지시」와 선택이 해제된 새 카드 → ZIP 확인 → 펼친 작업 화면에서 대역 드라이브에 「방금 올림」 → 에이전트 응답을 확인했다. 나레이션은 로컬 Qwen3-TTS(안치윤 복제)로 제작했다. 이전 버전: https://youtu.be/ESEuRVw7cu8 (0:19, 격리 화면 · 세로라 Shorts · macOS 음성)
+- 데모(대역 — 에이전트 · 드라이브 · 브라우저 에이전트 모델과 판정은 시험용, 화면 · 서버 · 서버 Chromium · DB는 실제, 실제 구글 드라이브에는 올리지 않음): https://youtu.be/sthatQeV1go (1:24, 일부 공개, 가로 1920×1080). 로그인한 실제 Lite 채팅에서 강의자료 여섯 개 → 「윈도우용 Claude Code 설치 ZIP을 받아서 구글 드라이브 교육 자료 폴더에 올려 줘」 → 진행 상황에 「윈도우용 설치 ZIP 받기」 → 작업 카드의 파일 선택 맨 위 「ClaudeCode-Windows.zip · 이번 작업」 → 강의자료를 선택한 채 채팅으로 정정 → 「받은 지시」와 선택이 해제된 새 카드 → ZIP 확인 → 펼친 작업 화면에서 대역 드라이브에 「방금 올림」 → 에이전트 응답을 확인했다. 나레이션은 로컬 Qwen3-TTS(목소리 복제)로 제작했다. 이전 버전: https://youtu.be/ESEuRVw7cu8 (0:19, 격리 화면 · 세로라 Shorts · macOS 음성)
 - 구현 설명: https://youtu.be/836oNjK6EsE (3:12, 일부 공개). 문제(슬라이드) → 원인 두 가지 → 구성(실행 번호 · browserFilePicker) → 선택 순서 → 새로 정한 사항 · 설계와 달라진 사항 표 → 수정 전 코드의 실제 화면 → 수정 후 실제 화면(F-BDF-01 사진) → 시험 결과 · 시험하지 않은 항목 순으로 설명했다. 나레이션은 로컬 Qwen3-TTS로 제작했다. 이전 버전: https://youtu.be/MYr8LgGCXqE (0:57, 격리 화면)
 - 원본 폴더: `pgpt-pro/demo/product/browser-downloaded-file-followup-demo-ko/`(record.mjs — 환경은 시험과 같은 `e2e/lib/zipFollowupWorld.js`, 화면은 `vite build` → `vite preview`) · `pgpt-pro/demo/explain/`(slug `bdff-ko`) · 업로드한 사본은 `pgpt-pro/demo/product/browser-downloaded-file-followup-explain-ko/`에 저장했다.
 - 장면 사진: `openspec/specs/browser-handoff/e2e/results/browser-downloaded-file-followup-demo-ko-frame-01~04.webp`(카드 · 정정 후 새 카드 · 대역 드라이브 · 응답), 시험 사진은 `bdf0*-*.png`로 저장했다.
@@ -45,3 +45,9 @@
 - 영상 요청 · 2026-12-16 21:59 · PO · (글 없음)
 - 영상 · 2026-12-16 21:59 · 만드는 중 · 에이전트가 업로드(기존 제작본)
 - 영상 · 2026-12-17 05:40 · 만드는 중 · 에이전트가 실제 앱 화면으로 녹화(12-17 규칙)
+- 검증 · 2026-12-17 19:28 · 단계 A+B · 고칠 것 2 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 검증 · 2026-12-17 19:36 · 단계 A+B · 통과 (verify.md)
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-17 19:38
