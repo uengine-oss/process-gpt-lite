@@ -333,14 +333,24 @@ export async function onOffline(link) {
 // ---------- steering ----------
 // what a person types while the run goes: kept on the job (so a desktop that is reconnecting still gets it) and sent now when it can be
 // from: whose suggestion it was when the worker put a participant's suggested prompt into the input ({id, name, suggestionId})
-export async function steer(job, user, text, { from = null } = {}) {
+export async function steer(job, user, text, { from = null, chatInput = null } = {}) {
   const t = String(text || '').trim().slice(0, 4000)
   if (!t) throw Object.assign(new Error('empty'), { status: 400 })
   if (!['running', 'offered'].includes(job.state)) throw Object.assign(new Error('이 실행은 이미 끝났어요.'), { status: 409 })
   const s = { id: `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, text: t, by: String(user.id), name: user.name || '', at: new Date().toISOString(), sent: false,
     ...(from ? { from: { id: String(from.id || ''), name: String(from.name || ''), suggestionId: from.suggestionId || null } } : {}) }
-  // (each steer is changed in place in the database: a desktop's answer about one never overwrites another — see setSteer)
-  let [j] = await q(`update pro_local_jobs set steers = coalesce(steers, '[]'::jsonb) || jsonb_build_array($2::jsonb), updated_at=now() where id=$1 returning *`, [job.id, JSON.stringify(s)])
+  // The desktop can accept or finish before the next query. Record the composer's message and
+  // its steer atomically, while the job still accepts input. No step depends on the chat column.
+  const params = [job.id, JSON.stringify(s)]
+  let append = ''
+  if (chatInput && job.kind === 'chat') {
+    params.push(JSON.stringify([{ ...chatInput.said, steerId: s.id }]), chatInput.roomSig)
+    append = `, chat = jsonb_set(chat, '{messages}', coalesce(chat->'messages', '[]'::jsonb) || $3::jsonb)
+           || (case when $4::text is null then '{}'::jsonb else jsonb_build_object('roomSig', $4::text) end)`
+  }
+  let [j] = await q(`update pro_local_jobs set steers = coalesce(steers, '[]'::jsonb) || jsonb_build_array($2::jsonb), updated_at=now() ${append}
+                     where id=$1 and state in ('offered','running') returning *`, params)
+  if (!j) throw Object.assign(new Error('이 실행은 이미 끝났어요.'), { status: 409, code: 'STEER_NOT_INSERTED' })
   const link = j.device_id ? H.linkOf(T(), String(j.device_id)) : null
   if (link && j.state === 'running') j = await sendSteers(j, link)
   await hk(j).note(j, 'steer')
@@ -351,8 +361,19 @@ async function sendSteers(job, link) {
   if (!pending.length || job.state !== 'running') return job
   // marked sent first: the desktop's answer (received · steered) may come back before this returns
   let j = job
-  for (const s of pending) j = await setSteer(j, s.id, { sent: true, sentAt: new Date().toISOString() })
-  for (const s of pending) link.send({ type: 'steer', jobId: job.id, steerId: s.id, text: s.text, by: s.name, byId: s.by, ...(s.from ? { from: s.from.name } : {}) })
+  for (const s of pending) {
+    // A reconnect, an accept and another send may each have read this unsent input.
+    const [claimed] = await q(`update pro_local_jobs set steers = (
+        select jsonb_agg(case when e->>'id'=$2 then e || jsonb_build_object('sent',true,'sentAt',now()) else e end order by n)
+        from jsonb_array_elements(steers) with ordinality as x(e,n)), updated_at=now()
+      where id=$1 and state='running' and device_id=$3 and exists (
+        select 1 from jsonb_array_elements(steers) e where e->>'id'=$2 and not coalesce((e->>'sent')::boolean,false)
+        and not coalesce((e->>'failed')::boolean,false) and e->>'applied' is null)
+      returning *`, [job.id, s.id, link.id])
+    if (!claimed) { j = await byId(job.id) || j; continue }
+    j = claimed
+    link.send({ type: 'steer', jobId: job.id, steerId: s.id, text: s.text, by: s.name, byId: s.by, ...(s.from ? { from: s.from.name } : {}) })
+  }
   return j
 }
 

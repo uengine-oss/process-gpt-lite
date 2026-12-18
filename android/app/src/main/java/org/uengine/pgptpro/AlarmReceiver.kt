@@ -13,6 +13,8 @@ class AlarmReceiver : BroadcastReceiver() {
         val store = AlarmStore(c)
         val now = System.currentTimeMillis()
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            // 상시 상황인식 that was on: Android does not let the microphone start from here — a notification asks for one tap
+            org.uengine.pgptpro.awareness.AwarenessService.afterBoot(c)
             for (a in store.active().filter { it.until > now }) AlarmService.scheduleWake(c, a.alarm.id, a.until)
             if (store.ringingNow(now).isEmpty()) return
         }
