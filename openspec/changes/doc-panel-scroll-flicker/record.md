@@ -72,6 +72,7 @@
 - 구현 설명(2:40 · 일부 공개 · uEngine): https://youtu.be/fD3RlSCFRgA — 녹화 상황을 슬라이드로 옮겼다(1초마다 사라진 프레임 수 그래프 — 사용자 화면 · 문서는 쓰지 않음). 이어서 후보마다 잰 것 · 원인(사라진 것과 남은 것, 조건 둘) · 구성도 · 하늘 상태와 덮개 시점 · 정한 것과 고르지 않은 것 · spec-check 에서 고친 것 · 실제 데스크톱 앱 화면(F-DS-10 사진) · 바꾸기 전 · 뒤 시험 표와 시험하지 못한 것 · 검수할 때 볼 것을 담았다.
 - 나레이션: 로컬 Qwen3-TTS(안치윤 기준 녹음 복제), 글은 codex gpt-6-astra 로 다듬음. 16:9 · 1920×1080.
 - 사진: `openspec/specs/office-live-edit/e2e/results/doc-panel-scroll-flicker-demo-ko-frame-01~04.webp`(바꾸기 전 · 바꾼 뒤 · 하늘 멈춤 · 나란히), 시험 사진 `ds-01a~10b`.
+- 제작 파일 삭제 · 2026-12-19 01:14 · 29곳 · 약 750MB (`pgpt-pro/demo/product/doc-panel-scroll-flicker-demo-ko` 폴더 전체 — 녹화 4편 · 편집 · 나레이션 · 장면 · 최종본 · record.mjs · sections · cut · upload · NOTES, `pgpt-pro/demo/explain/` 의 `doc-panel-scroll-flicker-ko` 도해 8 · 그림 9 · 나레이션 · 미리 보기 · 최종본 4 · 대본, /tmp 의 녹화용 빌드 3 · 바꾸기 전 측정 · 업로드 기록 · 녹화 분석, 바꾸기 전 비교용 작업 트리(`git worktree remove`), e2e/reports 2. 데모 · 시험 계정 행은 각 스택의 stop() 이 지웠고 남은 행 0을 DB 에서 확인)
 
 ## 검수 요청
 
