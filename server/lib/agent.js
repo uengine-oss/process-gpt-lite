@@ -4,7 +4,7 @@ import * as DSY from './driveSync.js'
 import { config } from '../config.js'
 import { chat } from './llm.js'
 import { q } from './supa.js'
-import { addMessage, history, setThreadStatus } from './store.js'
+import { addMessage, history, setThreadStatus, updateMessage } from './store.js'
 // (the room a turn runs in: the owner's, or a project the person is an accepted member of — their turn runs as them in it; the chat stays
 // its owner's: lib/projectMembers.js)
 import { turnThread as getThread, membersNote } from './projectMembers.js'
@@ -505,8 +505,15 @@ const taskHandler = (what) => ({ kind: 'browser', label: `${L('브라우저', 'B
 // The person's message went to a browser task under way (an answer, an approval in words, steering): marked on the message (content.toTask), so
 // the agent that started that task is still handed its result back once it ends — words for the task itself are not 「the person wrote since」
 // (lib/agentBrowser.js handback; 2026-12-12 change carry-on-not-stall)
-const markToTask = (msgId, taskId) => (msgId && taskId ? q(`update pro_messages set content = content || jsonb_build_object('toTask', $2::text) where id=$1`, [msgId, String(taskId)])
+// (written through updateMessage: the person's open page gets the mark at once — the task's card is shown under these words,
+// src/localFollowup.js — change local-agent-followup-progress, 2026-12-17)
+const markToTask = (msgId, taskId, userId) => (msgId && taskId ? updateMessage(userId, msgId, { toTask: String(taskId) })
   .catch((e) => console.warn('[browser-queue] mark', e.message)) : Promise.resolve())
+// The person's words went on with a stopped task on its own card (goOn resume): content.toCard — only where its card is shown (under these
+// words, src/localFollowup.js). Not toTask: what the agent is handed back (lib/agentBrowser.js handback — spec agent-browser 「에이전트의 턴이
+// 먼저 끝나면 결과가 에이전트에게 돌아간다」) reads toTask, and these words stay 「the person wrote since」 there, as before (spec-check 12-17)
+const markGoesOn = (msgId, taskId, userId) => (msgId && taskId ? updateMessage(userId, msgId, { toCard: String(taskId) })
+  .catch((e) => console.warn('[browser-queue] mark card', e.message)) : Promise.resolve())
 // the browser tasks this server started, newest last (what the tests read: the skill is passed on as chosen)
 export const browserStarts = []
 // (the ack is already in the chat; the turn it replaces stops alongside — the card need not wait for that)
@@ -652,7 +659,7 @@ async function steerOrContinue({ user, session = null, threadId, text, onDelta, 
   const list = activeAllIn(userId, threadId)
   const active = list.length > 1 ? (await BQ.readActive(list, text))?.task || null : list[0] || null
   if (active && await steerBrowser(userId, active.taskId, text)) {
-    await markToTask(saidId, active.taskId)
+    await markToTask(saidId, active.taskId, userId)
     // (a task that waits on a press — a payment's approval, a sign-in: the words are kept for it, and the reply says the card still waits)
     const ok = active.waiting && active.locked ? BQ.heldText(active.title) : BQ.steeredText(active.title)
     onDelta?.(ok)
@@ -664,6 +671,9 @@ async function steerOrContinue({ user, session = null, threadId, text, onDelta, 
   const back = retry ? await retryRouteOf({ userId, threadId, task: t, words }) : { to: 'task' }
   if (back.to === 'agent') return retryTurn({ user, session, threadId, text, context, onDelta, task: t, back })
   goOn({ user, threadId, id: t.id, resume: !t.done, instruction: text, said: words, decided: back.decided || null })
+  // (a stopped task goes on on its own card with these words: its card is shown under them, src/localFollowup.js; a finished one carries on
+  // as a new card below them)
+  if (!t.done) await markGoesOn(saidId, t.id, userId)
   const ok = BQ.continueText(t.title)
   onDelta?.(ok)
   return addMessage(userId, threadId, 'agent', 'text', { text: ok, continued: t.id })
@@ -990,7 +1000,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     if (activeRead.pick === 'answer') checkpoint(store?.turn)
     if (activeRead.pick === 'answer' && await answerWaiting(userId, active.taskId, { text, option: activeRead.option, seq: w.seq ?? null })) {
       noAgentTurn(taskHandler(L('기다리는 작업에 답', 'answer to the waiting task')))
-      await markToTask(said.id, active.taskId)
+      await markToTask(said.id, active.taskId, userId)
       const ok = BQ.answeredText(active.title)
       onDelta?.(ok)
       return addMessage(userId, threadId, 'agent', 'text', { text: ok, answered: active.taskId })
@@ -1001,7 +1011,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     if (approves) checkpoint(store?.turn)
     if (approves && await answerWaiting(userId, active.taskId, { text, approve: activeRead.pick === 'approve', seq: w.seq ?? null })) {
       noAgentTurn(taskHandler(activeRead.pick === 'approve' ? L('승인 카드에 답', 'approval') : L('승인 카드에 거절', 'declined')))
-      await markToTask(said.id, active.taskId)
+      await markToTask(said.id, active.taskId, userId)
       const ok = activeRead.pick === 'approve' ? BQ.approvedText(active.title) : BQ.declinedText(active.title)
       onDelta?.(ok)
       return addMessage(userId, threadId, 'agent', 'text', { text: ok, answered: active.taskId })
@@ -1009,7 +1019,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     if (activeRead.pick === 'steer') checkpoint(store?.turn)
     if (activeRead.pick === 'steer' && await steerBrowser(userId, active.taskId, text)) {
       noAgentTurn(taskHandler(L('작업에 지시', 'words for the task')))
-      await markToTask(said.id, active.taskId)
+      await markToTask(said.id, active.taskId, userId)
       // (a task that waits on a press — a payment's approval, a sign-in: the words are kept for it, but nothing goes on until its card is
       // pressed — the reply says so, never 「그 말대로 이어서 해요」)
       const ok = w?.waiting && w.locked ? BQ.heldText(active.title) : BQ.steeredText(active.title)
@@ -1039,6 +1049,8 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     } else if (r.pick) {
       noAgentTurn(taskHandler(r.pick === 'more' ? L('말한 대로 이어서', 'go on as told') : L('멈춘 자리부터 이어서', 'go on from where it stopped')))
       goOn({ user, threadId, id: r.task.id, resume: !r.task.done, instruction: r.pick === 'more' ? text : '', queue, said: theirWords, decided })
+      // (the same card goes on with these words — a stopped task: its card is shown under them — src/localFollowup.js)
+      if (!r.task.done) await markGoesOn(said.id, r.task.id, userId)
       const ok = r.pick === 'more' ? BQ.continueText(r.task.title) : BQ.resumeText(r.task.title)
       onDelta?.(ok)
       return addMessage(userId, threadId, 'agent', 'text', { text: ok, continued: r.task.id })
