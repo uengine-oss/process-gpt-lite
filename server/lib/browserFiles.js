@@ -59,7 +59,7 @@ export async function fileCandidates(user, threadId, { deps = {}, all = false } 
     // (a 「내 PC」 run's card — lib/localAgents/chat.js fileCards: its published copy, by its address or private key)
     // (at: when the card came — two files of one name in a conversation, a person's upload and the AI's new versions of it, are told apart
     // by it: lib/officeOpen.js versions)
-    add({ id: `card:${m.id}`, name, size: Number(c.size) || 0, ...(m.created_at ? { at: new Date(m.created_at).toISOString() } : {}), from: m.role === 'user' ? 'chat' : c.mailAtt || c.gmailAtt ? 'mail' : c.localRun ? 'local' : 'artifact', src: { card: m.id, path: c.path || '', url: c.url || '', key: c.key || '', ...(c.private?.key ? { private: c.private.key } : {}),
+    add({ id: `card:${m.id}`, name, ...(m.role === 'agent' && c.fromTask && c.taskId ? { download: true } : {}), size: Number(c.size) || 0, ...(m.created_at ? { at: new Date(m.created_at).toISOString() } : {}), from: m.role === 'user' ? 'chat' : c.mailAtt || c.gmailAtt ? 'mail' : c.localRun ? 'local' : 'artifact', src: { card: m.id, path: c.path || '', url: c.url || '', key: c.key || '', ...(c.private?.key ? { private: c.private.key } : {}),
       ...(c.localRun?.path ? { local: { folder: String(c.localRun.folder || ''), path: String(c.localRun.path) } } : {}) } })
   }
   // the folder the room works in (its main), as a member
