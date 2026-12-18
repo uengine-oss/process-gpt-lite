@@ -64,7 +64,8 @@ const later = () => { newVersion.value = false }
 
 <template>
   <div class="stage">
-    <SkyCanvas />
+    <!-- (still while a document is open over the page: sky/SkyCanvas.vue) -->
+    <SkyCanvas :still="!!app.officeDoc" />
     <PhotoBackdrop v-if="photoHere" />
     <!-- the page: a docked team messenger takes a column from it (components/team/Messenger.vue, src/messengerDock.js) -->
     <div class="page">

@@ -88,8 +88,10 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); clearTimeo
 .clo > * { pointer-events: auto; }
 /* folded above the app's bottom row, where its own actions sit (FilmCraft's Export, a status bar, a
    command line): the corner itself stays the app's */
+/* The dial · the working pill · the answer bubble float over the document as it scrolls: solid, not glass (change doc-panel-scroll-flicker —
+   a glass layer over a page being scrolled is redone every frame, and Chromium on macOS at 120 Hz drops such layers for single frames) */
 .dial { position: absolute; right: 22px; bottom: 96px; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; color: #1d1d1f;
-  background: rgba(250, 250, 252, .86); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
+  background: rgba(250, 250, 252, .97);
   box-shadow: 0 8px 28px rgba(0, 0, 0, .4), inset 0 0 0 1px rgba(255, 255, 255, .6); animation: pop-in .4s var(--spring); }
 .dial:hover { background: #fff; }
 .dial.busy::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid rgba(160, 140, 255, .9); border-right-color: transparent; animation: spin 1.1s linear infinite; }
@@ -105,11 +107,11 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); clearTimeo
 .relink { padding: 0; font: inherit; color: #fff; text-decoration: underline; text-underline-offset: 2px; }
 .working { height: 38px; padding: 0 18px; border-radius: 19px; display: inline-flex; align-items: center; font-size: 14.5px; white-space: nowrap;
   --text-primary: rgb(245 245 247); --text-tertiary: rgba(245 245 247 / .45);
-  border: 1px solid rgba(255, 255, 255, .14); background: rgba(34, 38, 48, .82); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 4px 16px rgba(0, 0, 0, .3); }
+  border: 1px solid rgba(255, 255, 255, .14); background: rgba(34, 38, 48, .95); box-shadow: 0 4px 16px rgba(0, 0, 0, .3); }
 .col > .working { position: absolute; left: 4px; bottom: calc(100% + 12px); }
 .mini { position: absolute; right: 90px; bottom: max(105px, var(--lift, 0px)); }
 .reply { position: absolute; right: 90px; bottom: max(96px, var(--lift, 0px)); max-width: 420px; padding: 12px 16px; border-radius: 20px; font-size: 14px; line-height: 1.55; color: #f5f5f7; cursor: pointer;
-  background: rgba(34, 38, 48, .9); border: 1px solid rgba(255, 255, 255, .12); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); box-shadow: 0 8px 28px rgba(0, 0, 0, .35); }
+  background: rgba(34, 38, 48, .96); border: 1px solid rgba(255, 255, 255, .12); box-shadow: 0 8px 28px rgba(0, 0, 0, .35); }
 .reply :deep(p) { margin: 0 0 .5em; } .reply :deep(p:last-child) { margin: 0; }
 .reply :deep(ul) { margin: 0 0 .5em; padding-left: 18px; }
 .band-enter-active, .band-leave-active { transition: opacity .3s, transform .35s var(--spring); }

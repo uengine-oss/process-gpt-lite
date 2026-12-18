@@ -1,0 +1,103 @@
+{
+ "F-DS-01": {
+  "frames": 2753,
+  "ms": 45865,
+  "fps": 60,
+  "sheets": 1,
+  "editors": 1,
+  "editorPages": 1,
+  "hiddenFrames": 0,
+  "pageJumps": 0,
+  "pageBackwards": 0,
+  "lastPage": 17,
+  "pages": 17,
+  "glassAround": 0,
+  "glassEls": [],
+  "biggestGlass": null,
+  "skyDraws": 0,
+  "screencast": {
+   "frames": 659,
+   "dark": 0
+  },
+  "glassSeen": []
+ },
+ "F-DS-02": {
+  "frames": 2299,
+  "ms": 38299,
+  "fps": 60,
+  "sheets": 1,
+  "editors": 1,
+  "editorPages": 1,
+  "hiddenFrames": 0,
+  "pageJumps": 0,
+  "pageBackwards": 0,
+  "lastPage": 17,
+  "pages": 17,
+  "glassAround": 0,
+  "glassEls": [],
+  "biggestGlass": null,
+  "skyDraws": 0,
+  "skyBlue": 55,
+  "drawsAfterClose1s": 70
+ },
+ "F-DS-03": {
+  "frames": 2302,
+  "ms": 38349,
+  "fps": 60,
+  "sheets": 1,
+  "editors": 1,
+  "editorPages": 1,
+  "hiddenFrames": 0,
+  "pageJumps": 0,
+  "pageBackwards": 0,
+  "lastPage": 17,
+  "pages": 17,
+  "glassAround": 0,
+  "glassEls": [],
+  "biggestGlass": null,
+  "skyDraws": 0,
+  "panel": {
+   "bf": "none",
+   "bg": "rgba(255, 255, 255, 0.96)"
+  }
+ },
+ "F-DS-04": {
+  "frames": 1459,
+  "ms": 24299,
+  "fps": 60,
+  "sheets": 1,
+  "editors": 1,
+  "editorPages": 1,
+  "hiddenFrames": 0,
+  "pageJumps": 0,
+  "pageBackwards": 0,
+  "lastPage": 17,
+  "pages": 17,
+  "glassAround": 0,
+  "glassEls": [],
+  "biggestGlass": null,
+  "skyDraws": 0,
+  "panel": {
+   "bf": "none",
+   "w": 390
+  }
+ },
+ "F-DS-05": {
+  "frames": 1094,
+  "ms": 18216,
+  "fps": 60,
+  "sheets": 1,
+  "editors": 1,
+  "editorPages": 1,
+  "hiddenFrames": 1094,
+  "pageJumps": 0,
+  "pageBackwards": 0,
+  "lastPage": 10,
+  "pages": 17,
+  "glassAround": 0,
+  "glassEls": [],
+  "biggestGlass": null,
+  "skyDraws": 0,
+  "bf": "none"
+ }
+}

@@ -170,8 +170,8 @@ test('F-CH-06 넓은 화면의 「에이전트 자산」: 머리말의 이름 ·
   await expect(src).toContainText('올려 둠')
   // an item opens the file
   await skill.click()
-  await expect(p.locator('.sheet.glass')).toBeVisible()
-  await expect(p.locator('.sheet.glass')).toContainText('SKILL.md')
+  await expect(p.locator('[data-test="file-preview-sheet"]')).toBeVisible()
+  await expect(p.locator('[data-test="file-preview-sheet"]')).toContainText('SKILL.md')
   await shot(p, 'f-ch-06-kit-open')
   expect(p.errors).toEqual([])
   await p.context().close()

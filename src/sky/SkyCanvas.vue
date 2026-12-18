@@ -1,12 +1,14 @@
 <script setup>
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useSky } from '../stores/sky.js'
 import { VERT, FRAG } from './shader.js'
 import { sunPosition } from './solar.js'
 import { computePalette } from './palette.js'
 import { averageColumns } from '../appWindow.js'
+import { skyMode } from './skyFrames.js'
 
-const props = defineProps({ hour: { type: Number, default: null } })
+// still: the sky holds its picture (no new frames) — a document is open over the page (App.vue)
+const props = defineProps({ hour: { type: Number, default: null }, still: { type: Boolean, default: false } })
 const sky = useSky()
 const canvas = ref(null)
 let gl, prog, raf, u = {}
@@ -26,6 +28,17 @@ function target() {
 }
 // which sky is drawn (the store's: the real one, or the one that suits a theme the person chose) — for tests and the recorder
 const drawn = computed(() => (props.hour != null ? null : sky.palette.isDay ? 'day' : 'night'))
+// The sky draws a new frame only when one can be seen changing (change doc-panel-scroll-flicker, 2026-12-18 데스크톱 녹화 「엄청 껌뻑거리는
+// 현상」). Drawn on every frame it is a window-sized blurred layer that changes under every glass panel of the page, so each panel's blur
+// is done again every frame; while a document beside the chat scrolled, Chromium on macOS at 120 Hz dropped such panels for single frames.
+//   - covered: a chosen photo or colour has come in over the whole window (stores/sky.js covered — sky/PhotoBackdrop.vue): not drawn and
+//     out of the picture (hidden) — it was never seen there
+//   - still: a document is open over the page: the sky keeps the picture it has
+// It draws again the moment the photo or colour starts to go, or the document closes.
+const mode = computed(() => skyMode({ preview: props.hour != null, covered: sky.covered, still: props.still }))
+const hidden = computed(() => mode.value === 'covered')
+const idle = computed(() => mode.value !== 'drawing')
+watch(idle, (v) => { if (!v && gl && !raf) raf = requestAnimationFrame(frame) })
 
 function sunScreen(sun) {
   const x = 0.5 + Math.max(-0.7, Math.min(0.7, (sun.azimuth - 180) / 150))
@@ -48,9 +61,17 @@ function resize() {
   c.width = Math.max(2, Math.floor(c.clientWidth * scale))
   c.height = Math.max(2, Math.floor(c.clientHeight * scale))
   gl.viewport(0, 0, c.width, c.height)
+  // (a new size clears the canvas: one picture again when it is not drawing frames — still, not hidden)
+  if (idle.value && !hidden.value) draw(performance.now())
 }
 
 function frame(ts) {
+  if (idle.value) { raf = 0; return }
+  draw(ts)
+  raf = requestAnimationFrame(frame)
+}
+
+function draw(ts) {
   const t = target()
   const goal = {
     zenith: t.zenith, horizon: t.horizon, cloud: t.cloud, sun: t.sunColor,
@@ -74,7 +95,6 @@ function frame(ts) {
   gl.uniform1f(u.uWind, Math.min(1, (sky.wx?.wind ?? 8) / 25))
   gl.drawArrays(gl.TRIANGLES, 0, 6)
   sampleTop(ts)
-  raf = requestAnimationFrame(frame)
 }
 
 // The window's colour (src/appWindow.js theme-color): the sky's top edge as it shows, about once a second — read right after drawing
@@ -123,9 +143,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <canvas ref="canvas" class="sky" :data-test="hour == null ? 'sky' : null" :data-sky="drawn" />
+  <canvas ref="canvas" class="sky" :class="{ hidden }" :data-test="hour == null ? 'sky' : null" :data-sky="drawn" :data-mode="hour == null ? mode : null" />
 </template>
 
 <style scoped>
 .sky { position: absolute; inset: 0; width: 100%; height: 100%; display: block; filter: blur(14px) saturate(1.05); transform: scale(1.08); }
+.sky.hidden { visibility: hidden; }
 </style>

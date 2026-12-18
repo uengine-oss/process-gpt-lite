@@ -15,6 +15,8 @@ export const useSky = defineStore('sky', {
     themePref: 'auto',      // auto | light | dark
     solid: null,            // '#rrggbb': a solid colour drawn in place of the sky (Home's 「오늘의 배경」, App.vue)
     top: null,              // '#rrggbb': the sky's top edge as drawn (sky/SkyCanvas.vue samples it) — the window's colour (src/appWindow.js)
+    // the chosen photo or colour (sky/PhotoBackdrop.vue) has come in over the whole window: the sky under it is not drawn (sky/SkyCanvas.vue)
+    covered: false,
     now: new Date(),
   }),
   getters: {
@@ -87,6 +89,9 @@ export const useSky = defineStore('sky', {
       if ((hex || null) === this.solid) return
       this.solid = hex || null
       this.applyTheme()
+    },
+    setCovered(on) {
+      if (!!on !== this.covered) this.covered = !!on
     },
     // the sky canvas's sample of its top edge (only a change a person would see: the sky drifts a little every frame)
     setTop(hex) {

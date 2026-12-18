@@ -147,7 +147,7 @@ function ask() {
 
 <template>
   <div class="veil" :class="{ max: maximized }" @click.self="close">
-    <div class="sheet glass" :class="{ max: maximized }">
+    <div class="sheet" :class="{ max: maximized }" data-test="file-preview-sheet">
       <section class="main">
         <header class="hd">
           <span class="fic" :class="kindOf(file.path)">{{ kindLabel[kindOf(file.path)] }}</span>
@@ -217,7 +217,9 @@ function ask() {
 .zipin { padding: 14px 16px 16px; }
 .veil { position: fixed; inset: 0; z-index: 40; background: rgba(20, 24, 32, .22); display: flex; justify-content: flex-end; align-items: stretch; padding: 76px 16px 16px; animation: fade-in .2s both; }
 .veil.max { padding: 0; }
-.sheet { width: min(1180px, 92vw); border-radius: 22px; overflow: hidden; display: flex; box-shadow: 0 18px 60px rgba(0, 0, 0, .25); animation: blur-in .35s var(--spring) both; --regular-bg: var(--regular-solid-bg); }
+/* solid, not glass (change doc-panel-scroll-flicker — OfficeSheet.vue .sheet): it was 96 % opaque already, and its blur around a scrolling
+   document made it a render pass Chromium on macOS at 120 Hz drops for single frames while the page scrolls */
+.sheet { width: min(1180px, 92vw); border-radius: 22px; overflow: hidden; display: flex; background: var(--regular-solid-bg); box-shadow: 0 18px 60px rgba(0, 0, 0, .25); animation: blur-in .35s var(--spring) both; --regular-bg: var(--regular-solid-bg); }
 .sheet.max { width: 100%; border-radius: 0; }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .hd { display: flex; align-items: center; gap: 8px; height: 60px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--hairline); flex: none; }
