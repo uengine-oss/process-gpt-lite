@@ -17,6 +17,8 @@ export const useSky = defineStore('sky', {
     top: null,              // '#rrggbb': the sky's top edge as drawn (sky/SkyCanvas.vue samples it) — the window's colour (src/appWindow.js)
     // the chosen photo or colour (sky/PhotoBackdrop.vue) has come in over the whole window: the sky under it is not drawn (sky/SkyCanvas.vue)
     covered: false,
+    // document editors open (an IeumOffice · ArtCraft frame — beside the chat, a folder's preview …): the sky keeps its picture (sky/SkyCanvas.vue)
+    holds: 0,
     now: new Date(),
   }),
   getters: {
@@ -92,6 +94,12 @@ export const useSky = defineStore('sky', {
     },
     setCovered(on) {
       if (!!on !== this.covered) this.covered = !!on
+    },
+    // an open document editor holds the sky still while it is open → the release (once)
+    hold() {
+      this.holds++
+      let done = false
+      return () => { if (!done) { done = true; this.holds = Math.max(0, this.holds - 1) } }
     },
     // the sky canvas's sample of its top edge (only a change a person would see: the sky drifts a little every frame)
     setTop(hex) {

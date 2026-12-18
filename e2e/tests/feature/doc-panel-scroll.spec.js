@@ -14,7 +14,8 @@
 //   F-DS-02 하늘 배경(사진 없음): 문서가 열려 있는 동안 하늘은 멈춰 있고(그린 프레임 0) 보인다 — 닫으면 바로 다시 움직인다
 //   F-DS-03 낮 테마 · 단색 배경: 패널은 흐림 없음 · 하늘은 숨음 — 사진 화면(1번)과 같은 판정
 //   F-DS-04 휴대폰 390 · 밤 · 사진 배경: 화면을 채운 문서 창도 유리 없이, 스크롤하는 동안 그대로, 화면이 옆으로 넘치지 않음
-//   F-DS-05 폴더 화면의 파일 미리 보기(같은 구조 — 창 안의 편집기): 유리 없이 열리고, 스크롤하는 동안 그대로
+//   F-DS-05 폴더 화면의 파일 미리 보기(같은 구조 — 창 안의 편집기, 하늘 배경): 유리 없이 열리고, 스크롤하는 동안 그대로, 하늘은 멈춤
+//   F-DS-06 문서를 연 채 사진 배경에서 「하늘」로(창 크기를 바꾼 뒤): 하늘은 그 자리에서 한 번 그려져 보이고(검지 않음) 멈춰 있다가, 문서를 닫으면 움직인다
 // 자기 스택(lib/docScroll.js — BFF 8951 · Vite 5481 · 이음오피스 5491 · 가짜 사진 사이트 59981 부터 빈 포트). 사람 · 회사는 지어낸 것.
 //   cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/doc-panel-scroll.spec.js
 import { test, expect } from '@playwright/test'
@@ -207,8 +208,8 @@ test('F-DS-04 휴대폰 390 · 밤 · 사진 배경: 화면을 채운 문서 창
   await p.context().close()
 })
 
-test('F-DS-05 폴더 화면의 파일 미리 보기: 유리 없이 열리고, 문서를 스크롤하는 동안 그대로', async ({ browser }) => {
-  await W.usePhoto()
+test('F-DS-05 폴더 화면의 파일 미리 보기(하늘 배경): 유리 없이 열리고, 문서를 스크롤하는 동안 그대로 · 하늘은 멈춤', async ({ browser }) => {
+  await W.useSky()
   const f = await W.S.api(W.ME.token, '/folders', { method: 'POST', body: { name: '가나정밀 설계 자료' } })
   const r = await fetch(`http://127.0.0.1:${W.S.apiPort}/api/folders/${f.slug}/files?path=${encodeURIComponent(DOC_NAME)}`, { method: 'POST', body: fs.readFileSync(path.join(REPO, 'e2e/fixtures/long-tables-doc.docx')),
     headers: { Authorization: `Bearer ${W.ME.token}`, 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' } })
@@ -240,7 +241,47 @@ test('F-DS-05 폴더 화면의 파일 미리 보기: 유리 없이 열리고, �
   expect(sum.pageJumps).toBe(0)
   expect(sum.pageBackwards).toBe(0)
   expect(sum.glassAround, `스크롤하는 문서를 감싼 유리: ${JSON.stringify(sum.glassEls)}`).toBe(0)
+  expect(sum.skyDraws, '미리 보기가 열려 있는 동안 하늘이 그린 프레임').toBe(0)
   await expect(p.locator('[data-test="file-preview-sheet"]')).toBeVisible()
+  await expect(p.locator('[data-test="sky"]')).toHaveAttribute('data-mode', 'still')
   expect(p.errors).toEqual([])
   await ctx.close()
+})
+
+test('F-DS-06 문서를 연 채 사진 배경에서 「하늘」로 돌아감(그사이 창 크기가 바뀜): 하늘은 한 번 그려져 보이고 멈춰 있다가, 닫으면 움직인다', async ({ browser }) => {
+  await W.usePhoto()
+  const p = await open(browser)
+  // the window changes size while the sky is hidden under the photo (a new size clears its canvas)
+  await p.setViewportSize({ width: 1600, height: 960 })
+  await p.waitForTimeout(800)
+  const before = await p.evaluate(() => window.__skyDraws)
+  // 「하늘」 — what Home's sky tile does (stores/background.js toSky), with the document open beside the chat
+  await p.evaluate(() => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('background').toSky())
+  await expect(p.locator('[data-test="photo-backdrop"]')).toHaveAttribute('data-photo', '', { timeout: 10_000 })
+  await p.waitForTimeout(2000)
+  const drawn = (await p.evaluate(() => window.__skyDraws)) - before
+  const { PNG } = await import('playwright-core/lib/utilsBundle')
+  const png = PNG.sync.read(await p.screenshot({ clip: { x: 40, y: 520, width: 200, height: 120 } }))
+  let blue = 0
+  for (let i = 0; i < png.data.length; i += 4) blue += png.data[i + 2]
+  const skyBlue = Math.round(blue / (png.data.length / 4))
+  await p.screenshot({ path: path.join(OUT, 'ds-06a-web-back-to-sky-still.png') })
+  results['F-DS-06'] = { drawnAfterSky2s: drawn, skyBlue }
+  console.log('[F-DS-06]', JSON.stringify(results['F-DS-06']))
+  expect(drawn, '하늘로 돌아간 뒤 2초 동안 그린 프레임(한 번 그림 · 문서가 열려 있어 멈춤)').toBeGreaterThanOrEqual(1)
+  expect(drawn).toBeLessThanOrEqual(3)
+  expect(skyBlue, '하늘이 보임(검은 빈 캔버스가 아님)').toBeGreaterThan(20)
+  const sky = p.locator('[data-test="sky"]')
+  await expect(sky).toHaveAttribute('data-mode', 'still')
+  expect(await sky.evaluate((c) => getComputedStyle(c).visibility)).toBe('visible')
+  // closing the document: the sky moves
+  const b2 = await p.evaluate(() => window.__skyDraws)
+  await p.locator('.oef .bar [data-fit-close]').click()
+  await expect(p.locator('.oef')).toHaveCount(0)
+  await p.waitForTimeout(1000)
+  const moved = (await p.evaluate(() => window.__skyDraws)) - b2
+  results['F-DS-06'].drawsAfterClose1s = moved
+  expect(moved, '닫은 뒤 1초 동안 하늘이 그린 프레임').toBeGreaterThan(20)
+  expect(p.errors).toEqual([])
+  await p.context().close()
 })

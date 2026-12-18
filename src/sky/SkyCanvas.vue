@@ -7,8 +7,7 @@ import { computePalette } from './palette.js'
 import { averageColumns } from '../appWindow.js'
 import { skyMode } from './skyFrames.js'
 
-// still: the sky holds its picture (no new frames) — a document is open over the page (App.vue)
-const props = defineProps({ hour: { type: Number, default: null }, still: { type: Boolean, default: false } })
+const props = defineProps({ hour: { type: Number, default: null } })
 const sky = useSky()
 const canvas = ref(null)
 let gl, prog, raf, u = {}
@@ -33,12 +32,16 @@ const drawn = computed(() => (props.hour != null ? null : sky.palette.isDay ? 'd
 // is done again every frame; while a document beside the chat scrolled, Chromium on macOS at 120 Hz dropped such panels for single frames.
 //   - covered: a chosen photo or colour has come in over the whole window (stores/sky.js covered — sky/PhotoBackdrop.vue): not drawn and
 //     out of the picture (hidden) — it was never seen there
-//   - still: a document is open over the page: the sky keeps the picture it has
+//   - still: a document editor is open (stores/sky.js holds — OfficeEditorFrame · CraftEditorFrame, beside the chat or in a folder's preview):
+//     the sky keeps the picture it has
 // It draws again the moment the photo or colour starts to go, or the document closes.
-const mode = computed(() => skyMode({ preview: props.hour != null, covered: sky.covered, still: props.still }))
+const mode = computed(() => skyMode({ preview: props.hour != null, covered: sky.covered, still: sky.holds > 0 }))
 const hidden = computed(() => mode.value === 'covered')
 const idle = computed(() => mode.value !== 'drawing')
 watch(idle, (v) => { if (!v && gl && !raf) raf = requestAnimationFrame(frame) })
+// back from under a photo or a colour while still (the sky chosen again with a document open): its picture once — the canvas kept the one
+// from before it hid, or nothing if the window changed size meanwhile (a new size clears it)
+watch(hidden, (h, was) => { if (was && !h && idle.value && gl) draw(performance.now()) })
 
 function sunScreen(sun) {
   const x = 0.5 + Math.max(-0.7, Math.min(0.7, (sun.azimuth - 180) / 150))
