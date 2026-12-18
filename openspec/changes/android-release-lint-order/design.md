@@ -4,7 +4,7 @@
 - 결정 기록: 별도 번호 없음 — proposal 의 위임 판단 참조
 - 스펙: 없음(사용자 동작 변화 없는 빌드 스크립트 고침 — 스펙 델타 없음)
 - 설계 노트: 이 문서 · `docs/android-app/design.md` 「상시 상황인식」 절의 작업 이름
-- PR: 아직 없음
+- PR: [#307](https://github.com/uengine-oss/process-gpt-lite/pull/307)
 - 작업 보드: lite/android-release-lint-order
 
 ## Context
