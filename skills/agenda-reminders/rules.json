@@ -42,18 +42,6 @@
     "timeoutMs": 20000,
     "retryMin": 10,
     "tries": 3,
-    "maxItems": 4,
-    "preferences": {
-      "lodging": {
-        "label": ["숙소 기준", "Places to stay"],
-        "choices": {
-          "business": ["비즈니스 호텔", "Business hotel"],
-          "quiet": ["조용한 숙소", "Quiet room"],
-          "station": ["역 근처", "Near a station"],
-          "budget": ["가성비 우선", "Budget-friendly"],
-          "kitchen": ["취사 가능", "Kitchen available"]
-        }
-      }
-    }
+    "maxItems": 4
   }
 }

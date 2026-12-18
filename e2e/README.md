@@ -29,9 +29,9 @@ npm run cleanup                     # 중간에 끊긴 실행이 남긴 시험 �
 - HTML 보고서 `reports/<단계>/html/index.html`, JUnit `reports/<단계>/junit.xml` (CI 에 그대로 연결).
 - 한 파일·한 시험만: `npx playwright test --project=feature tests/feature/folders.spec.js -g F-FO-05`.
 
-### 프로젝트 마일스톤의 알림과 준비, 개인 준비 선호
+### 프로젝트 마일스톤의 알림과 준비
 
-F-MTR-01~07(`tests/feature/milestone-trip-reminders.spec.js`)은 로그인한 실제 Lite 화면 — 프로젝트 패널 · 설정 › 계정 · Home · 휴대폰 — 을 자체 스택(`lib/localStack.js`)에서 시험한다. 마일스톤마다 그 일에 맞는 준비(출장 · 납품 · 발표)를 모델(대역)이 판단하고, 판정 · 숙소 페이지도 대역이다. 개발 DB에 SQL 089가 있어야 한다. [환경과 실행 순서](../openspec/changes/milestone-trip-reminders/e2e/README.md)
+F-MTR-01~07(`tests/feature/milestone-trip-reminders.spec.js`)은 로그인한 실제 Lite 화면 — 프로젝트 패널 · 설정 › 계정 · Home · 휴대폰 — 을 자체 스택(`lib/localStack.js`)에서 시험한다. 마일스톤마다 그 일에 맞는 준비(출장 · 납품 · 발표)를 모델(대역)이 상식으로 판단하고, 판정 · 숙소 페이지도 대역이다. 사람이 설정하는 준비 기준은 없다(F-MTR-02). 개발 DB에 SQL 089가 있어야 한다. [환경과 실행 순서](../openspec/changes/milestone-trip-reminders/e2e/README.md)
 
 ### 환경 변수
 

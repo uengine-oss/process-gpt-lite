@@ -8,14 +8,12 @@
 //   POST /agenda/:id/trip/done · /trip/skip → {ok, state}   「이미 했어요」 · 「필요 없어요」
 //   POST /agenda/:id/calendar   → {ok, plan, already?}
 //   GET  /agenda/prefs · PUT /agenda/prefs {on, leadMin} → {on, leadMin, choices}
-//   GET  /agenda/prep-prefs → {topics: [{topic, label, choices: [{value, label}], value}]} · PUT /agenda/prep-prefs {topic, value|null} → {topic, value}
 //   POST /agenda/test/tick {now} — a test stack's clock: the due reminders as of that moment are sent now (lib/agenda/fire.js fireDue).
 //        Only with PRO_AGENDA_TEST_CLOCK=1 (production never sets it; otherwise there is no such path — 404), from this machine with no
 //        proxy or tunnel in between (X-Forwarded-For · Forwarded · CF-Connecting-IP — a tunnel on the same host looks like this machine:
 //        403), signed in (401) as an administrator of the company (403). Review #6.
 import express from 'express'
-import { prefsView, savePref } from '../lib/agenda/prep.js'
-import { L, isEn } from '../lib/lang.js'
+import { L } from '../lib/lang.js'
 import { q } from '../lib/supa.js'
 import * as S from '../lib/agenda/store.js'
 import { agendaSkill } from '../lib/agenda/read.js'
@@ -60,9 +58,6 @@ export function agendaRoutes(auth, { isAdmin = teamAdmin, fire = fireDue, ask = 
   r.post('/agenda/:id/trip/ask', auth, h((req) => TR.ask(req.user, req.session, req.params.id, ask), 'trip'))
   r.post('/agenda/:id/trip/done', auth, h((req) => answer(req.user, req.params.id, 'done'), 'trip'))
   r.post('/agenda/:id/trip/skip', auth, h((req) => answer(req.user, req.params.id, 'not_needed'), 'trip'))
-  // 준비 선호 — my own preparation choices (topics and choices are the skill's: agenda-reminders rules.prep.preferences — lib/agenda/prep.js)
-  r.get('/agenda/prep-prefs', auth, h((req) => prefsView(req.user.id, { en: isEn() }), 'prep'))
-  r.put('/agenda/prep-prefs', auth, h((req) => savePref(req.user.id, String(req.body?.topic || ''), req.body?.value ?? null), 'prep'))
   r.get('/agenda/prefs', auth, h(async (req) => {
     const [p, sk] = await Promise.all([S.prefsOf(req.user.id), agendaSkill()])
     return { on: p.on, leadMin: p.leadMin, choices: sk.rules.leadChoices }

@@ -17,10 +17,9 @@ const { agendaRoutes } = await import('../routes/agenda.js')
 const { projectMilestoneRoutes } = await import('../routes/projectMilestones.js')
 const { syncMilestones } = await import('../lib/agenda/milestones.js')
 const { fireDue } = await import('../lib/agenda/fire.js')
-const { judgePrepOwed, prefsOfUser } = await import('../lib/agenda/prep.js')
+const { judgePrepOwed } = await import('../lib/agenda/prep.js')
 const S = await import('../lib/agenda/store.js')
 const TR = await import('../lib/agenda/trip.js')
-const { withTenant } = await import('../lib/tenant.js')
 const sql = name => fs.readFileSync(new URL('../sql/'+name+'.sql', import.meta.url), 'utf8')
 await q(sql('001_pro').split('create table if not exists pro_actions')[0])
 await q(`create table users(id uuid,tenant_id text);
@@ -41,15 +40,15 @@ await q("insert into pro_project_members values ('fixture',$1,$2,'accepted'),('f
 await q("insert into pro_messages(thread_id,role,kind,content) values ($1,'system','note',$2)",[project,{projectMilestones:{items:[]}}])
 
 // ---- the model's stand-in for 「what does this milestone need」 (skill prompts prep.md): by the exact title it was given ----
-const stay = (where) => ({prep:true,topic:'출장 준비',items:[{label:'숙소',look:`${where} 근처 숙소`,pref:'lodging'},{label:'교통편',look:`서울에서 ${where} 가는 기차`,pref:''}]})
+const stay = (where) => ({prep:true,topic:'출장 준비',items:[{label:'숙소',look:`${where}이나 가까운 역에서 걸어갈 수 있는 숙소`},{label:'교통편',look:`서울에서 ${where} 가는 기차`}]})
 const ANSWERS = {
   '교재 제출': {prep:false,items:[]},
   '부산 교육': stay('부산 연수원'),
   '부산 워크숍': stay('부산 해운대'),
   '부산 현장 교육': stay('부산 연수원'),
   '부산 워크숍 온라인 참석': {prep:false,items:[]},
-  '가나정밀 1차 납품': {prep:true,topic:'납품 준비',items:[{label:'출하 서류',look:'',pref:''},{label:'운송 예약',look:'부산 화물 운송 업체',pref:''},{label:'검수 일정 확인',look:'',pref:'nope'}]},
-  '고객사 착수 발표': {prep:true,topic:'발표 준비',items:[{label:'발표 자료',look:'',pref:''},{label:'리허설',look:'',pref:''}]},
+  '가나정밀 1차 납품': {prep:true,topic:'납품 준비',items:[{label:'출하 서류',look:''},{label:'운송 예약',look:'부산 화물 운송 업체'},{label:'검수 일정 확인',look:''}]},
+  '고객사 착수 발표': {prep:true,topic:'발표 준비',items:[{label:'발표 자료',look:''},{label:'리허설',look:''}]},
 }
 const asked = []
 let failing = new Set()
@@ -83,7 +82,6 @@ const api=async (path,method='GET',body,uid=0,status=200)=>{
 const panel='/threads/'+project+'/milestones'
 const add=async body=>(await api(panel,'POST',body)).item
 const edit=(it,body)=>api(panel+'/'+it.id,'PATCH',body)
-const prefs='/agenda/prep-prefs'
 async function verify(){
   const due=await add({title:'교재 제출',kind:'due',date:'2032-03-01',end:'2032-03-12'})
   const trip=await add({title:'부산 교육',kind:'event',date:'2032-03-12',end:'2032-03-14'})
@@ -93,7 +91,7 @@ async function verify(){
   await refresh('2032-03-01T01:00Z')
   await Promise.all([tick('2032-03-01T15:00Z'),tick('2032-03-01T15:00Z')])
   assert.deepEqual(asked.map(x=>x.title).sort(),['교재 제출','부산 교육'])
-  assert.match(asked[0].user,/lodging: 숙소 기준/)
+  assert.doesNotMatch(asked[0].user,/lodging|기준|선호/)
   assert.equal(notices.length,2)
   assert.ok(notices.every(n=>n.type==='agenda_trip' && n.title.startsWith('출장 준비 · ')))
   const [card]=await TR.tripsOf({id:a})
@@ -105,24 +103,15 @@ async function verify(){
   await api('/agenda/'+card.id+'/trip/done','POST',{},2,404)
   assert.equal((await S.upcoming({id:a},{now:new Date('2032-03-10')})).length,2)
   console.log('PASS HTTP project writes, owner + accepted only, judged once, parallel tick, source links')
-  // 준비 선호: mine only, the skill's topics and choices only
-  await api(prefs,'PUT',{topic:'lodging',value:'quiet',userId:b})
-  const seen = await api(prefs,'GET',undefined,1)
-  assert.deepEqual(seen.topics.map(t=>[t.topic,t.value]),[['lodging',null]])
-  assert.equal((await withTenant('elsewhere',()=>prefsOfUser(a))).lodging,undefined)
-  await api(prefs,'PUT',{topic:'lodging',value:'pay now'},0,400)
-  await api(prefs,'PUT',{topic:'pay',value:'now'},0,400)
-  await api(prefs,'PUT',{topic:'lodging',value:'station'})
+  // nobody sets a preparation choice (사용자 12-17 「복잡하게 개인설정을 하지 않아도 상식차원에서」): no such door, nothing of the kind in the look
+  for (const m of ['GET','PUT']) assert.equal((await fetch('http://127.0.0.1:'+port+'/api/agenda/prep-prefs',{method:m})).status,404)
   await api('/agenda/'+card.id+'/trip/ask','POST',{})
   assert.equal(looks.length,1)
-  assert.match(looks[0].goal,/역 근처/)
   assert.match(looks[0].goal,/2032-03-14/)
-  assert.match(looks[0].goal,/부산 연수원 근처 숙소/)
+  assert.match(looks[0].goal,/부산 연수원이나 가까운 역에서 걸어갈 수 있는 숙소/)
+  assert.doesNotMatch(looks[0].goal,/"preferences"|lodging_preference/)
   assert.ok(looks[0].lookOnly && looks[0].noVault && !looks[0].own)
-  await api(prefs,'PUT',{topic:'lodging',value:null})
-  assert.equal((await prefsOfUser(a)).lodging,undefined)
-  assert.ok(!JSON.stringify(notices).includes('역 근처'))
-  console.log('PASS preference isolation, edit/delete, read-only browser double')
+  console.log('PASS no preparation settings, common-sense look, read-only browser double')
   await tick('2032-03-05T13:59Z')
   assert.equal(notices.length,2)
   await tick('2032-03-05T14:00Z')

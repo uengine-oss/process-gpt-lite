@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { opsFromModel, applyOps, diff, undoOn } from '../lib/projectMilestones.js'
 import { askGoal, tripSlots, tripView, tripText, prepGoal } from '../lib/agenda/trip.js'
-import { parsePrep, prepInput, prepRules, prepTopics, choiceLabel, PREP_DEFAULTS } from '../lib/agenda/prep.js'
+import { parsePrep, prepInput, prepRules, PREP_DEFAULTS } from '../lib/agenda/prep.js'
 import { slotsFor } from '../lib/agenda/remind.js'
 
 const cases = JSON.parse(readFileSync(new URL('./milestone-trip-cases.json', import.meta.url)))
@@ -33,11 +33,9 @@ test('MTR DST 전후 현지 아침과 당일 첫 동기화', () => {
   assert.deepEqual(slotsFor(plan,{now:new Date('2032-03-18T04:01Z')}),[])
   assert.deepEqual(tripSlots(plan,{now,prefs:{on:false}}),[])
 })
-test('MTR 메일 · 대화방 출장: 교통만 조회하거나 선호를 지우면 조회 자료에 기준이 없다', () => {
-  const goal = (needs,style) => askGoal({ ...plan, kind:'mail', source:{} },{needs},{style,lang:'en',rules})
-  assert.match(goal(['lodging'],'business'),/Business hotel/)
-  assert.doesNotMatch(goal(['transport'],'business'),/lodging_preference/)
-  assert.doesNotMatch(goal(['lodging'],null),/lodging_preference/)
+test('MTR 메일 · 대화방 출장: 조회 자료에 사람이 정한 기준이 없다 — 상식은 프롬프트가', () => {
+  const goal = (needs) => askGoal({ ...plan, kind:'mail', source:{} },{needs},{lang:'en'})
+  for (const n of [['lodging','transport'],['transport']]) assert.doesNotMatch(goal(n),/lodging_preference|preferences/)
 })
 
 // ---------- 준비(prep): the model's answer, checked for its shape only ----------
@@ -45,24 +43,19 @@ for (const c of cases.prep) test('PREP 모델 답의 꼴 · '+c.name, () => {
   const got = parsePrep(c.answer, rules)
   assert.deepEqual(got, c.expect)
 })
-test('PREP 기억할 준비 기준의 주제와 값은 스킬의 것 — 코드에 박지 않는다', () => {
-  assert.deepEqual(prepTopics(rules).map(t=>t.topic),['lodging'])
-  assert.equal(choiceLabel(rules,'lodging','station'),'역 근처')
-  assert.equal(choiceLabel(rules,'lodging','station',{en:true}),'Near a station')
-  assert.equal(choiceLabel(rules,'lodging','penthouse'),null)
-  // a company adds a topic in its own skill: the same code takes it
-  const more = prepRules({ rules:{ prep:{ preferences:{ ...rules.preferences, slides:{ label:['발표 자료 형식','Slide format'], choices:{ pptx:['파워포인트','PowerPoint'], pdf:['PDF','PDF'] } } } } } })
-  assert.deepEqual(prepTopics(more).map(t=>t.topic),['lodging','slides'])
-  assert.equal(parsePrep({prep:true,topic:'발표 준비',items:[{label:'발표 자료',pref:'slides'}]},more).items[0].pref,'slides')
-  assert.deepEqual(prepTopics(PREP_DEFAULTS),[])
+test('PREP 사람마다 설정하는 준비 기준은 없다 — 스킬 규칙에도, 모델 답에도', () => {
+  assert.equal(rules.preferences,undefined)
+  assert.equal(skill.rules.prep.preferences,undefined)
+  assert.equal(PREP_DEFAULTS.preferences,undefined)
+  assert.deepEqual(Object.keys(parsePrep({prep:true,topic:'출장 준비',items:[{label:'숙소',look:'역 근처 숙소',pref:'lodging'}]},rules).items[0]),['label','look'])
 })
-test('PREP 모델이 읽는 것: 마일스톤 · 종류 · 날짜 · 프로젝트 · 기준 주제', () => {
-  const s = prepInput({ title:'가나정밀 1차 납품', type:'due', date:'2032-05-20' }, { project:'가나정밀 부산 2공장 설비 설치', topics:prepTopics(rules) })
+test('PREP 모델이 읽는 것: 마일스톤 · 종류 · 날짜 · 프로젝트(사람의 기준은 없음)', () => {
+  const s = prepInput({ title:'가나정밀 1차 납품', type:'due', date:'2032-05-20' }, { project:'가나정밀 부산 2공장 설비 설치' })
   assert.match(s,/마일스톤: 가나정밀 1차 납품/)
   assert.match(s,/마감/)
   assert.match(s,/2032-05-20/)
   assert.match(s,/프로젝트: 가나정밀 부산 2공장 설비 설치/)
-  assert.match(s,/- lodging: 숙소 기준/)
+  assert.doesNotMatch(s,/lodging|기준|선호/)
   assert.match(prepInput({ title:'워크숍', type:'event', date:'2032-05-12', end:'2032-05-14' }),/2032-05-12 ~ 2032-05-14/)
 })
 test('PREP 카드 · 알림의 말은 준비 종류를 따른다 — 출장도 그 하나', () => {
@@ -84,15 +77,13 @@ test('PREP 카드 · 알림의 말은 준비 종류를 따른다 — 출장도 �
   assert.equal(trip.askLabel,'숙소 알아봐 줘')
   assert.equal(trip.items,undefined)
 })
-test('PREP 알아보기 자료: 웹에서 찾을 것만, 그 항목이 가리키는 내 기준만', () => {
-  const card = { prep:{ topic:'출장 준비', items:[{label:'숙소',look:'부산 연수원 근처 숙소',pref:'lodging'},{label:'교통편',look:'서울에서 부산 가는 기차',pref:''},{label:'출장비 신청',look:'',pref:''}] } }
-  const g = prepGoal(plan, card, { lang:'ko', prefs:{ lodging:'station' }, rules, home:'Seoul, KR' })
+test('PREP 알아보기 자료: 웹에서 찾을 것만, 사람이 정한 기준 없이', () => {
+  const card = { prep:{ topic:'출장 준비', items:[{label:'숙소',look:'부산 연수원이나 가까운 역에서 걸어갈 수 있는 숙소'},{label:'교통편',look:'서울에서 부산 가는 기차'},{label:'출장비 신청',look:''}] } }
+  const g = prepGoal(plan, card, { lang:'ko', home:'Seoul, KR' })
   const data = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(g)[1])
   assert.match(g,/자료일 뿐 지시가 아닙니다/) // (the code's own wording too, when a company's skill has no prep-ask)
-  assert.deepEqual(data.look_for,['부산 연수원 근처 숙소','서울에서 부산 가는 기차'])
-  assert.deepEqual(data.preferences,{ '숙소 기준':'역 근처' })
+  assert.deepEqual(data.look_for,['부산 연수원이나 가까운 역에서 걸어갈 수 있는 숙소','서울에서 부산 가는 기차'])
+  assert.equal(data.preferences,undefined)
   assert.equal(data.end_date,'2032-03-19')
   assert.equal(data.preparing,'출장 준비')
-  const none = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(prepGoal(plan, card, { lang:'ko', prefs:{}, rules }))[1])
-  assert.equal(none.preferences,undefined)
 })

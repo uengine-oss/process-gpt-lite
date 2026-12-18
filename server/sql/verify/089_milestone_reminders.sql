@@ -1,9 +1,8 @@
--- Read-only checks for the project agenda projection, identity and private preferences.
+-- Read-only checks for the project agenda projection, identity and the preparation columns.
 do $$
 declare r text;
 begin
   if not exists (select 1 from pg_class where oid=to_regclass('public.pro_current_milestones') and relkind='v')
-    or not exists (select 1 from pg_class where oid=to_regclass('public.pro_prep_preferences') and relrowsecurity)
     or 2 <> (select count(*) from information_schema.columns where table_schema='public' and column_name='prep'
               and table_name in ('pro_agenda_items','pro_agenda_trips'))
     or not exists (select 1 from pg_index where indexrelid=to_regclass('public.pro_agenda_milestone')
@@ -16,7 +15,6 @@ begin
   then raise exception '089_milestone_reminders incomplete'; end if;
   foreach r in array array['anon','authenticated'] loop
     if has_table_privilege(r,'public.pro_current_milestones','SELECT')
-      or has_table_privilege(r,'public.pro_prep_preferences','SELECT,INSERT,UPDATE,DELETE')
     then raise exception '089_milestone_reminders unexpected access for %', r; end if;
   end loop;
 end $$;

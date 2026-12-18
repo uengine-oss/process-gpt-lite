@@ -1,21 +1,57 @@
-# 2026-12-17 준비 일반화 뒤 — 메일 · 대화방 출장 준비 회귀(server/test/agenda-trip.integration.test.js, 개발 DB)
-✔ TP-I-01 다른 도시 특강 메일 → 출장 준비 카드 · 곧 · D-7 · D-3 알림, 그때 알림이 카드로, 시작한 뒤에는 없음 (1122.057625ms)
-✔ TP-I-02 평소 있는 곳이 있으면 모델에 주고 카드는 짐작이라 하지 않는다 · 「이미 했어요」 → 카드가 사라지고 남은 알림을 거둔다 (115.192417ms)
-✔ TP-I-03 같은 도시 · 온라인 · 이미 마련됨 → 카드도 출장 알림도 없음(판정은 남김) (116.794083ms)
-✔ TP-I-04 「필요 없어요」 · 「숙소 알아봐 줘」 — 알림을 거두고, 알아본 결과가 있는 대화가 카드에, 남의 카드는 404 (833.509708ms)
-✔ TP-I-05 날짜가 옮겨지면 「이미 했어요」 카드가 「바뀜」으로 다시 열리고 곧 알림, 메모만 바뀌면 그대로 (292.750083ms)
-✔ TP-I-06 약속이 취소되면 카드가 끝나고 알림을 거둔다 (73.61025ms)
-✔ TP-I-07 대화방의 약속: 사람마다(같은 곳은 판정 한 번) · 이건 아니에요 · 방을 나간 사람 (567.407458ms)
-✔ TP-I-08 판정이 오지 않으면 unread — 알림 없음, retryMin 뒤 다시 물어 카드, 세 번까지 (84.701833ms)
-✔ TP-I-09 약속 알림을 끄면 출장 알림도 거두고, 다시 켜면 다시 — 보내지 않은 곧 알림도, 보낸 곧 알림은 다시 보내지 않음 (508.306375ms)
-✔ TP-I-10 판정은 읽기 밖에서 — 대화방 읽기는 판정을 기다리지 않고 끝나 방을 놓고, 판정은 그 뒤에 (369.710458ms)
-✔ TP-I-11 옮겨진 약속의 판정이 오지 않으면 판정할 일이 남아 다시 묻는다 — 답한 카드 · 알아본 카드 · 열린 카드 (594.999417ms)
-✔ TP-I-12 끝나지 않은 채 오래된 알아보기는 카드에서 「알아보지 못했어요」, 다시 누르면 새로 (465.219875ms)
-✔ TP-I-13 메일의 메모 · 주소는 알아보기에 지시로 가지 않는다 — 메모는 빠지고, 제목 · 곳의 주소는 가려 자료 칸에만 (330.544167ms)
-✔ TP-I-14 판정이 오는 동안 「숙소 알아봐 줘」를 누르면 카드는 알아보는 중 그대로 — 그 전에 시작한 판정이 덮지 않고 알림도 다시 걸지 않는다 (479.887ms)
-✔ TP-I-15 평소 있는 곳은 프로필의 곳 이름만 알아보기에 간다 — 좌표 없음 (292.506792ms)
-✔ TP-I-16 오래 걸리는 알아보기는 살아 있다고 알려 「알아보는 중」 그대로 · 그 사이 다른 알아보기가 맡았으면 늦게 끝난 쪽은 결과를 올리지 않는다 (571.812208ms)
-✔ TP-I-17 행동 한도로 멈춘 알아보기는 결과가 아니다 — 카드는 「알아보다가 멈췄어요」, 그 글은 올리지 않고 다시 누를 수 있다 (555.797042ms)
+# 2026-12-17 밤 설정 없이 상식으로 — 메일 · 대화방 출장 준비 회귀(server/test/agenda-trip.integration.test.js, 개발 DB)
+[agenda] mail m-55f1ecc5-8: create 「특강」
+✔ TP-I-01 다른 도시 특강 메일 → 출장 준비 카드 · 곧 · D-7 · D-3 알림, 그때 알림이 카드로, 시작한 뒤에는 없음 (1458.346417ms)
+[agenda] mail m-a5721629-f: create 「특강」
+✔ TP-I-02 평소 있는 곳이 있으면 모델에 주고 카드는 짐작이라 하지 않는다 · 「이미 했어요」 → 카드가 사라지고 남은 알림을 거둔다 (247.352667ms)
+[agenda] mail m-5a6fe259-1: create 「점심 미팅」
+[agenda] mail m-788a5d85-a: create 「주간 회의」
+[agenda] mail m-1850f8ea-0: create 「특강 리허설」
+✔ TP-I-03 같은 도시 · 온라인 · 이미 마련됨 → 카드도 출장 알림도 없음(판정은 남김) (187.30625ms)
+[agenda] mail m-c0d3ce28-7: create 「세미나」
+✔ TP-I-04 「필요 없어요」 · 「숙소 알아봐 줘」 — 알림을 거두고, 알아본 결과가 있는 대화가 카드에, 남의 카드는 404 (1253.657709ms)
+[agenda] mail m-b8d35f64-7: create 「워크숍」
+[agenda] mail m-637582d7-7: update 「워크숍」
+[agenda] mail m-8bb83bed-5: update 「워크숍」
+[agenda] mail m-f9d274b8-3: update 「워크숍」
+✔ TP-I-05 날짜가 옮겨지면 「이미 했어요」 카드가 「바뀜」으로 다시 열리고 곧 알림, 메모만 바뀌면 그대로 (463.277417ms)
+[agenda] mail m-15140778-4: create 「현장 점검」
+[agenda] mail m-bad4a20a-5: cancel 「현장 점검」
+✔ TP-I-06 약속이 취소되면 카드가 끝나고 알림을 거둔다 (115.888583ms)
+[agenda] room e504a762: create 「가람 특강」
+[agenda] room e504a762: update 「가람 특강」
+✔ TP-I-07 대화방의 약속: 사람마다(같은 곳은 판정 한 번) · 이건 아니에요 · 방을 나간 사람 (635.690916ms)
+[agenda] trip the model did not weigh every option
+[agenda] mail m-0e4d1dee-8: create 「컨퍼런스」
+✔ TP-I-08 판정이 오지 않으면 unread — 알림 없음, retryMin 뒤 다시 물어 카드, 세 번까지 (157.499834ms)
+[agenda] mail m-226095c6-9: create 「연말 강연」
+✔ TP-I-09 약속 알림을 끄면 출장 알림도 거두고, 다시 켜면 다시 — 보내지 않은 곧 알림도, 보낸 곧 알림은 다시 보내지 않음 (694.087708ms)
+[agenda] room 231445c1: create 「가람 답사」
+✔ TP-I-10 판정은 읽기 밖에서 — 대화방 읽기는 판정을 기다리지 않고 끝나 방을 놓고, 판정은 그 뒤에 (588.2235ms)
+[agenda] mail m-b1d25476-0: create 「연수 A」
+[agenda] trip the model did not weigh every option
+[agenda] mail m-847b4b81-9: update 「연수 A」
+[agenda] mail m-c6df7f56-a: create 「연수 B」
+[agenda] trip the model did not weigh every option
+[agenda] mail m-5ede4bde-d: update 「연수 B」
+[agenda] mail m-7c9afd98-5: create 「연수 C」
+[agenda] trip the model did not weigh every option
+[agenda] mail m-18ff12c8-e: update 「연수 C」
+✔ TP-I-11 옮겨진 약속의 판정이 오지 않으면 판정할 일이 남아 다시 묻는다 — 답한 카드 · 알아본 카드 · 열린 카드 (2381.805667ms)
+[agenda] mail m-054fa4bc-1: create 「연수 D」
+✔ TP-I-12 끝나지 않은 채 오래된 알아보기는 카드에서 「알아보지 못했어요」, 다시 누르면 새로 (384.860208ms)
+[agenda] mail m-9ba5e64e-d: create 「특강 안내 https://garam-consulting.example/apply?ref=1」
+✔ TP-I-13 메일의 메모 · 주소는 알아보기에 지시로 가지 않는다 — 메모는 빠지고, 제목 · 곳의 주소는 가려 자료 칸에만 (427.993ms)
+[agenda] mail m-25d0f1f3-3: create 「연수 E」
+[agenda] mail m-02f859bc-d: update 「연수 E」
+[agenda] mail m-4e67fb40-9: update 「연수 E」
+✔ TP-I-14 판정이 오는 동안 「숙소 알아봐 줘」를 누르면 카드는 알아보는 중 그대로 — 그 전에 시작한 판정이 덮지 않고 알림도 다시 걸지 않는다 (630.705417ms)
+[agenda] mail m-653943e0-0: create 「연수 F」
+✔ TP-I-15 평소 있는 곳은 프로필의 곳 이름만 알아보기에 간다 — 좌표 없음 (332.50775ms)
+[agenda] mail m-fccb3d3d-e: create 「연수 G」
+[agenda] trip look trip-55a2f66db53c4d4abeba ended after another took its place — its result is not posted
+✔ TP-I-16 오래 걸리는 알아보기는 살아 있다고 알려 「알아보는 중」 그대로 · 그 사이 다른 알아보기가 맡았으면 늦게 끝난 쪽은 결과를 올리지 않는다 (825.862541ms)
+[agenda] mail m-2e8963a1-3: create 「연수 H」
+✔ TP-I-17 행동 한도로 멈춘 알아보기는 결과가 아니다 — 카드는 「알아보다가 멈췄어요」, 그 글은 올리지 않고 다시 누를 수 있다 (562.152708ms)
 ℹ tests 17
 ℹ suites 0
 ℹ pass 17
@@ -23,4 +59,4 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 7786.118084
+ℹ duration_ms 12479.011333

@@ -12,14 +12,14 @@
 | 7일·3일 전, DST와 오전 경계 | milestone-trip.test.js, HTTP | `results/regression.txt`, `results/http.txt` |
 | 수락 전·탈퇴·동시 처리·변경·완료·삭제 | milestone-trip-reminders.e2e.mjs | `results/http.txt` |
 | 프로젝트 패널에서 출장 · 납품(마감) · 발표 등록 — 종류는 일정 · 마감뿐 | F-MTR-01 | `results/real-01-*.png` |
-| 설정 › 계정 › 약속 알림 › 내 준비 선호(숙소 기준) — 저장 · 나만의 기준 · 스킬에 없는 주제 · 값 400 | F-MTR-02, HTTP | `results/real-02-lodging-1280.png` |
+| 설정 › 계정 › 약속 알림 — 켜기 · 시작 전 알림뿐, 준비 기준을 정하는 칸도 API(`/agenda/prep-prefs` 404)도 없음 | F-MTR-02, HTTP | `results/real-02-settings-1280.png` |
 | 주인 · 수락한 참여자 모두에게 「출장 준비」 · 「납품 준비」 · 「발표 준비」 카드와 알림, 알아볼 것이 없는 발표 카드에는 단추 없음, 알림 표시는 종류와 상관없이 「준비」, 출처 단추로 프로젝트 열기 | F-MTR-03 | `results/real-03-home-*.png` |
-| 「숙소 알아봐 줘」 — 읽기만 수행, 조회 자료에 찾을 것(`look_for`) · 내 기준(`preferences`) · `end_date` | F-MTR-04, HTTP | `results/real-04-*.png` |
+| 「숙소 알아봐 줘」 — 읽기만 수행, 조회 자료에 찾을 것(`look_for`, 모델이 상식 조건을 적음) · `end_date`, 사람의 기준은 없음 | F-MTR-04, HTTP | `results/real-04-*.png` |
 | 휴대폰 390(밤) — 참여자 본인의 카드 셋, 참여자가 수정할 수 없는 줄 | F-MTR-05 | `results/real-05-*.png` |
 | 출장을 「완료 · 모두의 알림 종료」 — 그 카드만 사라지고 7일 전에도 알림 0건 | F-MTR-06 | `results/real-06-*.png` |
 | 받는 사람(뷰)은 방을 여는 사람(`projectFor`)과 같다 — 주인 · 수락 · 초대만 · 팀에서 빠진 참여자 | F-MTR-07 | `results/real-screen.txt` |
 
-결과: `results/real-screen.txt`(F-MTR-01~07, 7/7, 2026-12-17 준비 일반화 뒤).
+결과: `results/real-screen.txt`(F-MTR-01~07, 2026-12-17 밤 설정 없이 상식으로 바꾼 뒤).
 
 ## 실제 화면 시험(F-MTR) 실행
 

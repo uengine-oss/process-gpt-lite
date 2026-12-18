@@ -3,7 +3,6 @@
 // me, and how long before a plan's start the second reminder comes (the first is the morning of the day, 08:00). Changing it moves my
 // reminders not sent yet; off takes them back.
 import { onMounted, ref } from 'vue'
-import PrepPreferences from './PrepPreferences.vue'
 import { api } from '../api.js'
 
 const on = ref(true)
@@ -51,7 +50,6 @@ async function save(body) {
         <option v-for="n in choices" :key="n" :value="n">{{ label(n) }}</option>
       </select>
     </div>
-    <PrepPreferences />
     <small v-if="err" class="err" role="status">{{ err }}</small>
   </div>
 </template>

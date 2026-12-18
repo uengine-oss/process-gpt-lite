@@ -1,13 +1,14 @@
-// 프로젝트 마일스톤의 준비 알림과 개인별 준비 선호 — change milestone-trip-reminders(스펙 openspec/changes/milestone-trip-reminders/specs/
+// 프로젝트 마일스톤의 준비 알림 — change milestone-trip-reminders(스펙 openspec/changes/milestone-trip-reminders/specs/
 // agenda-reminders · project-room). 2026-12-15 요청: 「마일스톤 대드라인 중요일정 때 알림이나 챙김이 동작안하는듯?? 프로젝트내 중요일정 특히 특히
 // 출장지 호텔 미리예약. 기존 선택한 숙소스타일 기억」. 2026-12-17 사용자: 「실제 Lite 를 구현해야 한다」 — 로그인한 실제 Lite(프로젝트 화면 · 설정 · Home)
 // 를 그대로 쓴다. 같은 날 「이게 이 출장에만 특화되면 안되고 일반화 되어서 적용되어야함」 — 마일스톤마다 그 일에 맞는 준비(모델이 판단: 대역)이고
-// 출장은 그 한 경우다. 지어낸 회사 · 사람: 가나정밀, 정하윤(주인) · 윤가람(참여자).
+// 출장은 그 한 경우다. 그날 밤 「복잡하게 개인설정을 하지 않아도 상식차원에서 챙겨주면된다」 — 사람이 정하는 준비 기준은 없고, 무엇을 찾고 무엇이
+// 좋은지는 상식(스킬 프롬프트)이다. 지어낸 회사 · 사람: 가나정밀, 정하윤(주인) · 윤가람(참여자).
 //   F-MTR-01 PC 1280: 프로젝트 패널 「+ 더하기」로 출장 · 납품(마감) · 발표 세 마일스톤 — 종류를 고르는 칸은 일정 · 마감뿐(출장 종류 없음)
-//   F-MTR-02 PC 1280: 설정 › 계정 › 약속 알림 › 「내 준비 선호」의 「숙소 기준」을 「역 근처」로 저장 → 나만의 기준(윤가람은 없음), 스킬에 없는 값 · 주제는 400
+//   F-MTR-02 PC 1280: 설정 › 계정 › 약속 알림에는 켜기 · 시작 전 알림뿐 — 준비 기준을 정하는 칸도 그 API(/agenda/prep-prefs)도 없다
 //   F-MTR-03 PC 1280: 시험 시계 → 모델(대역)이 마일스톤마다 준비를 판단 → 주인 · 수락한 참여자에게 「출장 준비」(숙소 · 교통편) · 「납품 준비」(출하 서류 ·
 //           운송 예약) · 「발표 준비」(알아볼 것 없음 — 알아보기 단추 없음) 카드와 알림, 카드의 「프로젝트 마일스톤」이 그 프로젝트를 연다
-//   F-MTR-04 PC 1280: 출장 카드 「숙소 알아봐 줘」 → 서버 브라우저가 대역 숙소 페이지를 읽기만 하고, 조회 자료에 찾을 것 · 내 숙소 기준 · 끝날 → 결과
+//   F-MTR-04 PC 1280: 출장 카드 「숙소 알아봐 줘」 → 서버 브라우저가 대역 숙소 페이지를 읽기만 하고, 조회 자료에 찾을 것(상식 조건이 든) · 끝날 → 결과
 //   F-MTR-05 휴대폰 390(밤): 윤가람 Home 의 자기 카드 셋 · 프로젝트 패널(윤가람은 고칠 수 없음), 옆으로 밀리지 않음
 //   F-MTR-06 PC 1280 · 휴대폰 390: 출장을 「완료 · 모두의 알림 종료」 → 그 카드만 사라지고(납품 · 발표는 남음) 7일 전 시각이 와도 알림 0건
 //   F-MTR-07 받는 사람(뷰 pro_current_milestones.people)은 방을 여는 규칙(projectFor)과 같다 — 주인 · 수락 · 초대만 · 팀에서 빠진 참여자
@@ -38,11 +39,12 @@ const D = (n) => new Date(Date.parse(`${TODAY}T00:00:00Z`) + n * 86400000).toISO
 const START = D(12), END = D(14)
 const TRIP = '부산 2공장 설치 출장', DELIVERY = '가나정밀 1차 납품', TALK = '고객사 착수 발표'
 // the model's stand-in for 「what does this milestone need」 (skill agenda-reminders prompts/prep.md): by the exact title it was given — the
-// product never reads titles; these answers are what a model would say
+// product never reads titles; these answers are what a model would say (the look for a stay carries the common sense of the prompt)
+const STAY_LOOK = '부산 가나정밀 2공장이나 가까운 역에서 걸어갈 수 있는 숙소'
 const PREP = {
-  [TRIP]: { prep: true, topic: '출장 준비', items: [{ label: '숙소', look: '부산 가나정밀 2공장 근처 숙소', pref: 'lodging' }, { label: '교통편', look: '서울에서 부산 가는 기차', pref: '' }] },
-  [DELIVERY]: { prep: true, topic: '납품 준비', items: [{ label: '출하 서류', look: '', pref: '' }, { label: '운송 예약', look: '부산 화물 운송 업체', pref: '' }, { label: '검수 일정 확인', look: '', pref: '' }] },
-  [TALK]: { prep: true, topic: '발표 준비', items: [{ label: '발표 자료', look: '', pref: '' }, { label: '리허설', look: '', pref: '' }] },
+  [TRIP]: { prep: true, topic: '출장 준비', items: [{ label: '숙소', look: STAY_LOOK }, { label: '교통편', look: '서울에서 부산 가는 기차' }] },
+  [DELIVERY]: { prep: true, topic: '납품 준비', items: [{ label: '출하 서류', look: '' }, { label: '운송 예약', look: '납품일에 맞출 수 있는 부산 화물 운송 업체' }, { label: '검수 일정 확인', look: '' }] },
+  [TALK]: { prep: true, topic: '발표 준비', items: [{ label: '발표 자료', look: '' }, { label: '리허설', look: '' }] },
 }
 const prepAsked = []
 
@@ -141,7 +143,7 @@ test.afterAll(async () => {
   if (!S) return
   fs.mkdirSync(path.join(REPO, 'e2e/reports'), { recursive: true })
   fs.writeFileSync(path.join(REPO, 'e2e/reports', `bff-${TENANT}.log`), S.logs.join(''))
-  for (const t of ['pro_agenda_feedback', 'pro_agenda_reminders', 'pro_agenda_trips', 'pro_agenda_items', 'pro_lodging_preferences', 'notifications', 'pro_project_members', 'pro_team_members', 'pro_team_removed']) {
+  for (const t of ['pro_agenda_feedback', 'pro_agenda_reminders', 'pro_agenda_trips', 'pro_agenda_items', 'notifications', 'pro_project_members', 'pro_team_members', 'pro_team_removed']) {
     await S.q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch(() => {})
   }
   for (const P of [HY, GR, ...extra].filter(Boolean)) {
@@ -231,30 +233,23 @@ test('F-MTR-01 프로젝트 패널 「+ 더하기」로 출장 · 납품 · 발�
 })
 
 // ---------- F-MTR-02: my preparation choices, in Settings ----------
-test('F-MTR-02 설정 › 계정 › 약속 알림의 「내 준비 선호」 — 「숙소 기준」을 「역 근처」로 저장, 나만의 기준 (PC 1280)', async ({ browser }) => {
+test('F-MTR-02 설정 › 계정 › 약속 알림 — 켜기 · 시작 전 알림뿐, 준비 기준을 정하는 칸은 없다 (PC 1280)', async ({ browser }) => {
   const p = await open(browser, DESK, HY)
   await p.goto('/chat')
   await p.locator('[data-test="topbar-avatar"]').click()
   await p.getByText('계정', { exact: true }).click()
-  const box = p.locator('[data-test="prep-prefs"]')
-  await box.scrollIntoViewIfNeeded()
-  const l = box.locator('[data-test="prep-pref"][data-topic="lodging"]')
-  await expect(l.locator('.name')).toHaveText('숙소 기준')
-  await expect(l.locator('select option')).toHaveText(['선택 안 함', '비즈니스 호텔', '조용한 숙소', '역 근처', '가성비 우선', '취사 가능'])
-  await l.locator('select').selectOption('station')
-  await l.getByRole('button', { name: '저장' }).click()
-  await expect(l.getByRole('status')).toHaveText('저장했어요')
-  await expect(l.getByRole('button', { name: '삭제' })).toBeVisible()
-  await shot(p, 'real-02-lodging-1280')
-  const mine = (await S.api(HY.token, '/agenda/prep-prefs')).topics
-  expect(mine.map((t) => [t.topic, t.value])).toEqual([['lodging', 'station']])
-  expect((await S.api(GR.token, '/agenda/prep-prefs')).topics[0].value).toBe(null)
-  await expect(S.api(HY.token, '/agenda/prep-prefs', { method: 'PUT', body: { topic: 'lodging', value: '5성급 아무 데나' } })).rejects.toMatchObject({ status: 400 })
-  await expect(S.api(HY.token, '/agenda/prep-prefs', { method: 'PUT', body: { topic: 'airline', value: 'any' } })).rejects.toMatchObject({ status: 400 })
-  // (kept: the page read again shows it)
-  await p.reload()
-  await p.locator('[data-test="prep-prefs"]').scrollIntoViewIfNeeded()
-  await expect(p.locator('[data-test="prep-pref"][data-topic="lodging"] select')).toHaveValue('station')
+  const row = p.locator('[data-test="agenda-settings"]')
+  await row.scrollIntoViewIfNeeded()
+  await expect(row).toContainText('약속 알림 · 켜짐')
+  await expect(row).toContainText('미리 준비할 것이 있는 일정은 7일 전과 3일 전에도 챙겨요')
+  await expect(row.locator('[data-test="agenda-lead"]')).toBeVisible()
+  await expect(row.locator('select')).toHaveCount(1)
+  await expect(p.locator('[data-test="prep-prefs"], [data-test="prep-pref"]')).toHaveCount(0)
+  await expect(row).not.toContainText('선호')
+  await expect(row).not.toContainText('숙소 기준')
+  await shot(p, 'real-02-settings-1280')
+  // (no such door on the server either)
+  for (const method of ['GET', 'PUT']) await expect(S.api(HY.token, '/agenda/prep-prefs', { method, ...(method === 'PUT' ? { body: { topic: 'lodging', value: 'station' } } : {}) })).rejects.toMatchObject({ status: 404 })
   expect(p.errors).toEqual([])
   await p.context().close()
 })
@@ -316,8 +311,8 @@ test('F-MTR-03 시험 시계 → 마일스톤마다 그 일의 준비(출장 · 
   await p.context().close()
 })
 
-// ---------- F-MTR-04: 「숙소 알아봐 줘」 takes my preference along ----------
-test('F-MTR-04 출장 카드 「숙소 알아봐 줘」 → 대역 숙소 페이지를 읽기만, 조회 자료에 찾을 것 · 내 숙소 기준 · 끝날 → 「알아본 결과 · 열기」 (PC 1280)', async ({ browser }) => {
+// ---------- F-MTR-04: 「숙소 알아봐 줘」 — what to find, with common sense, no choice of mine ----------
+test('F-MTR-04 출장 카드 「숙소 알아봐 줘」 → 대역 숙소 페이지를 읽기만, 조회 자료에 찾을 것(상식 조건) · 끝날 → 「알아본 결과 · 열기」 (PC 1280)', async ({ browser }) => {
   test.skip(!ITEM, 'F-MTR-03 first')
   const p = await open(browser, DESK, HY)
   await home(p)
@@ -328,8 +323,8 @@ test('F-MTR-04 출장 카드 「숙소 알아봐 줘」 → 대역 숙소 페이
   expect(look.bad).toBe('')
   expect(look.opened).toEqual(['stay'])
   expect(look.goals).toHaveLength(1)
-  expect(look.goals[0]).toContain('"숙소 기준": "역 근처"')
-  expect(look.goals[0]).toContain('"부산 가나정밀 2공장 근처 숙소"')
+  expect(look.goals[0]).toContain(`"${STAY_LOOK}"`)
+  expect(look.goals[0]).not.toMatch(/"preferences"|lodging_preference/)
   expect(look.goals[0]).toContain(`"end_date": "${END}"`)
   const tasks = await S.q(`select m.content from pro_messages m join pro_threads t on t.id=m.thread_id where t.user_id=$1 and m.kind='task'`, [HY.id])
   expect(tasks.map((x) => x.content.lookOnly)).toEqual([true])
