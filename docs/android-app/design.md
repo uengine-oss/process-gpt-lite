@@ -26,7 +26,7 @@
 - 네이티브 `app/src/main/cpp`: whisper.cpp 1.9.6(Silero VAD · Whisper) + llama.cpp b13372 를 ggml 하나로 `libpgpt_ondevice.so`(arm64, dotprod · fp16 — `OnDevice.cpuOk` 가 먼저 본다). 소스는 빌드 때 고정 태그 + SHA-256 으로 받는다.
 - 앱 `awareness/`: `AwarenessService`(microphone 포그라운드 — 받기 · 일 · 내려받기 스레드, 켜짐 알림) ← `AwarenessPolicy`(LIVE · DEFER · PAUSE) · `Segmenter` · `SpeechQueue`(휴대폰 파일) · `Conversation` · `Judge`(두 걸음, `clue` 자리 확률) · `ModelStore`(내려받기 · SHA-256) · `AwarenessStore` · `AwarenessRules`(스킬). 설정은 `SetupActivity` 의 「상시 상황인식」 절, 다시 켜짐 · 앱 업데이트는 `AlarmReceiver`.
 - 다리 · 서버: 페이지(`src/androidAwareness.js`)가 `pendingClues` → `POST /api/awareness/clues` → `cluesSent`, 회사 기준 `GET /api/awareness/skill` → `setAwarenessSkill`. 서버 `lib/awareness.js` 가 단서마다 `notifications`(종류 `awareness`) 하나, Home 「상황」 카드.
-- 스킬 `skills/awareness-clue` — 기준 · 항목 프롬프트, 문턱 · VAD · 배터리 · 상한 · 모델 목록. APK 에는 빌드 때 복사(`copyAwarenessSkill`).
+- 스킬 `skills/awareness-clue` — 기준 · 항목 프롬프트, 문턱 · VAD · 배터리 · 상한 · 모델 목록. APK 에는 빌드 때 복사(변형마다 `copy<Variant>AwarenessSkill` — 생성 자산 폴더로 등록해 자산 병합 · lint 가 저절로 뒤에 선다, change `android-release-lint-order`).
 
 **빌드**: NDK r27(27.2.12479018) · CMake 3.22.1 이 필요하다 — `android/local.properties` 에 `ndk.dir` · `cmake.dir`(또는 SDK 의 `ndk/27.2.12479018` · `cmake/3.22.1`). 첫 빌드는 소스를 받고 ggml 을 컴파일하느라 몇 분 걸린다. 디버그 빌드에만 WAV 를 마이크 대신 넣는 수신기(`src/debug`)가 있다.
 
