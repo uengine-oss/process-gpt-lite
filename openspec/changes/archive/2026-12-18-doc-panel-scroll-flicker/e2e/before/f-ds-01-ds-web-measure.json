@@ -1,0 +1,35 @@
+{
+ "F-DS-01": {
+  "frames": 7808,
+  "ms": 135045,
+  "fps": 58,
+  "sheets": 1,
+  "editors": 1,
+  "editorPages": 1,
+  "hiddenFrames": 0,
+  "pageJumps": 0,
+  "pageBackwards": 0,
+  "lastPage": 17,
+  "pages": 17,
+  "glassAround": 1,
+  "biggestGlass": {
+   "el": "div.sheet.glass",
+   "w": 928,
+   "h": 906,
+   "f": "blur(50px)"
+  },
+  "skyDraws": 7808,
+  "screencast": {
+   "frames": 3695,
+   "dark": 0
+  },
+  "glassSeen": [
+   {
+    "el": "div.sheet.glass",
+    "w": 928,
+    "h": 906,
+    "f": "blur(50px)"
+   }
+  ]
+ }
+}

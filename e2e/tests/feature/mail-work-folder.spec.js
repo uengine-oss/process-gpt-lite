@@ -134,7 +134,7 @@ test.describe('일의 작업 폴더 — 메일과 단계 결과가 한곳에', (
     await shot(page, 'f-mw-01b.png')
     // the mail, to read
     await page.locator('.fr.file .nm', { hasText: `${stem}.md` }).click()
-    const pv = page.locator('.sheet.glass')
+    const pv = page.locator('[data-test="file-preview-sheet"]')
     await expect(pv).toContainText('보낸 사람: 이수민')
     await expect(pv).toContainText('sumin@hanbit.example')
     await expect(pv).toContainText('12월 세미나 30명 기준 견적을 부탁드립니다.')

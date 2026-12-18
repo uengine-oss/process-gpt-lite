@@ -15,6 +15,7 @@ import { useBackground } from '../stores/background.js'
 import { useSky } from '../stores/sky.js'
 import { shownColor } from './solid.js'
 import { narrow } from '../viewport.js'
+import { coverWatch, covers, topLayer } from './skyFrames.js'
 
 const bg = useBackground()
 const sky = useSky()
@@ -84,10 +85,16 @@ function failed(l) {
   layers.value = layers.value.filter((x) => x !== l)
 }
 // the layer on top that has come in: the scrim (and the credit) are a photo's — a colour is already drawn to be read on
-const topShown = computed(() => [...layers.value].reverse().find((l) => l.shown) || null)
+const topShown = computed(() => topLayer(layers.value))
 const on = computed(() => !!topShown.value?.photo)
 const shown = computed(() => topShown.value?.photo || null)
 const color = computed(() => topShown.value?.solid?.chosen || '')
+// The sky under it (sky/SkyCanvas.vue) is not drawn once the top layer — a photo that has loaded, or a colour — has fully come in over the
+// whole window (stores/sky.js covered), and is drawn again the moment it starts to go (going back to the sky: every layer unshown at once)
+// — change doc-panel-scroll-flicker, src/sky/skyFrames.js
+const cover = coverWatch({ fadeMs: reduced ? 0 : FADE, set: (on) => sky.setCovered(on) })
+watch(() => covers(topShown.value), (on) => cover.update(on), { immediate: true })
+onBeforeUnmount(() => cover.stop())
 </script>
 
 <template>

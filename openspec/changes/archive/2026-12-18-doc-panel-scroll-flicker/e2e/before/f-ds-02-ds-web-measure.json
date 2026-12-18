@@ -1,0 +1,23 @@
+{
+ "F-DS-02": {
+  "frames": 2995,
+  "ms": 49898,
+  "fps": 60,
+  "sheets": 1,
+  "editors": 1,
+  "editorPages": 1,
+  "hiddenFrames": 0,
+  "pageJumps": 0,
+  "pageBackwards": 0,
+  "lastPage": 17,
+  "pages": 17,
+  "glassAround": 1,
+  "biggestGlass": {
+   "el": "div.sheet.glass",
+   "w": 928,
+   "h": 906,
+   "f": "blur(50px)"
+  },
+  "skyDraws": 2995
+ }
+}

@@ -5581,3 +5581,26 @@ cd e2e && PGPT_URL=http://localhost:5197 API_URL=http://localhost:8797 npx playw
 | 실기기 배터리 · 발열 실측, 하루 켜 두기, 화자 분리, iOS, 중요 상황 녹음 보관 | Non-Goal · 남은 일 | — | — | ✗ |
 
 12-16 실행 결과: AW-J 39/39(+AN-J 9/9 — 12-17 `BackupRulesTest` 2 더함), AW-U 11/11(+관련 16/16), AW-F 2/2(15초), 에뮬레이터 AW-E-01~06 — 결과는 `openspec/specs/android-app/e2e/README.md`. 에뮬레이터에서 VAD 가 어떤 소리에도 같은 확률을 낸 적이 있다(스트리밍 VAD 의 LSTM 상태를 처음에 비우지 않음 — 열자마자 비우게 고침).
+
+### 195. 채팅 옆 문서 패널은 스크롤하는 동안 계속 보인다 — 패널 · 미리 보기에 유리(흐림) 없음, 보이지 않는 하늘은 그리지 않음 (스펙 `office-live-edit` 「채팅 옆 문서 패널은 스크롤하는 동안 계속 보인다」 · `daily-background` 「보이지 않거나 멈춰도 되는 하늘은 새로 그리지 않는다」, 변경 `openspec/changes/doc-panel-scroll-flicker`(설계 `design.md`))
+
+근거: 2026-12-18 23:31 데스크톱 앱 녹화 — 프로젝트 방 옆에 연 워드 문서(대화와 연결됨 · 글꼴 대체)를 스크롤하자 문서 패널과 위 막대의 유리 단추가 한 프레임씩 사라짐(「엄청 껌뻑거리는 현상」 · 「와우 거의 쓸 수가 없어요」, 스크롤한 동안 프레임의 48 %). 원인은 macOS 120 Hz 의 Chromium 이 스크롤 중 `backdrop-filter` 층을 빠뜨리는 것이고, 화면에 그 조건이 둘 있었다 — 편집기가 다 덮어 보이지 않던 패널 유리(`blur(50px)`, 928×906), 사진 아래에서 매 프레임 그려지던 하늘. 자기 스택(`lib/docScroll.js` — BFF · 실제 이음오피스 편집기 호스트 · 가짜 사진 사이트 · 지어낸 17쪽 표 많은 DOCX `fixtures/long-tables-doc.py`, 맥에 없는 글꼴). macOS 가 실제 화면에 내놓는 프레임은 화면 기록 권한이 없어 잴 수 없다 — 그 조건과 앱 쪽 안정성(같은 요소 · 매 프레임 보임 · 쪽은 하나씩 · 앱이 그려 낸 프레임)을 잰다.
+
+```bash
+cd server && node --test test/skyFrames.test.js                                                                    # U-SF-01~04
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/doc-panel-scroll.spec.js                 # F-DS-01~06 (웹 Chrome)
+cd e2e && npx playwright test --project=desktop tests/desktop/doc-panel-scroll.spec.js                              # F-DS-10 (데스크톱 앱 desktop/)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 사용자 상황(밤 사진 배경 · 프로젝트 방 옆 17쪽 · 대화와 연결됨 · 글꼴 대체, 1728×998 Retina): 끝 쪽까지 내렸다 올리는 동안 패널 · 편집기 · 편집기 페이지는 같은 것, 매 프레임 보임, 쪽은 하나씩 · 거꾸로 없음, 문서를 감싸거나 그 위에 놓인 흐림 층 0, 하늘이 그린 프레임 0, 화면 캡처에서 패널 자리가 배경인 프레임 0 | 녹화 12-18 | F-DS-01(웹) · F-DS-10(데스크톱 앱, 창이 그려 낸 프레임) | feature · desktop | ✅ |
+| 하늘 배경: 문서가 열려 있는 동안 하늘은 멈춤(그린 프레임 0, 검은 빈 화면 아님) · 닫으면 1초 안에 다시 움직임 | 설계 D2 | F-DS-02 | feature | ✅ |
+| 낮 테마 · 단색 배경 · 휴대폰 390 밤(문서 창이 화면 폭, 다이얼도 유리 없음, 옆 넘침 없음) | 회귀 방지 | F-DS-03 · F-DS-04 | feature | ✅ |
+| 폴더 화면 파일 미리 보기도 유리 없이, 스크롤 동안 편집기 그대로, 하늘 배경이면 하늘 멈춤 | 같은 구조 | F-DS-05 | feature | ✅ |
+| 문서를 연 채 사진 배경에서 「하늘」로(그사이 창 크기 바뀜): 한 번 그려 보이고(검지 않음) 멈춤 · 닫으면 움직임 | spec-check 지적 | F-DS-06 | feature | ✅ |
+| 덮개: 사진이 다 들어온 뒤(1.2초) 숨고, 하늘로 돌아가는 순간 다시 그림, 도중에 걷히면 숨지 않음 · 움직임 줄이기는 곧바로 | 설계 D2 | U-SF-01~04 | 단위 | ✅ |
+| `.sheet.glass` 로 찾던 시험 7개 파일 → `data-test` | 회귀 방지 | folder-open · folder-trash · folder-refs · file-download · folder-edit-save · mail-work-folder · champion-folders | feature | ◐(선택자만 바꿈 — 그 시험들은 돌리지 않았고, 같은 `data-test` 는 F-DS-01 · 05 가 확인) |
+| macOS 가 화면에 내놓는 프레임(녹화에 잡힌 깜빡임 자체) | 녹화 12-18 | — | 손 확인 | ✗(화면 기록 권한 없음 — 반영 뒤 120 Hz 맥에서) |
+
+12-19 실행 결과(바꾸기 전 = origin/main ce0ee2d3 를 따로 꺼낸 작업 트리, 같은 시험 파일): 바꾸기 전 F-DS-01 · 02 · 04 · 05 · 06 · 10 실패(문서를 감싼 `div.sheet.glass` blur(50px) · 하늘 매 프레임 — 데스크톱 3,004/3,004 · 웹 7,808/7,808, 휴대폰은 다이얼 유리까지 둘, 하늘로 돌아간 뒤 2초에 127프레임), 패널 · 쪽 안정성은 전 · 후 모두 0 결함. 바꾼 뒤 F-DS-01~06 6/6 · F-DS-10 1/1 · U-SF 4/4. 같은 휠 560번에 걸린 시간: 데스크톱 24.7 → 19.6초, 웹(화면 캡처를 함께 돌림) 135 → 46초.
