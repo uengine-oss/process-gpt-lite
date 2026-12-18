@@ -26,6 +26,7 @@
 - 장면 사진: `e2e/results/milestone-trip-reminders-demo-ko-frame-01~05.webp`(새 데모에서 추출)
 - 녹화에서 확인한 사항: 공용 개발 DB가 recovery mode에 들어가 1~5판이 멈췄다. 6판은 완료 뒤 Home이 카드를 읽기 전에 확인해 실패했다. 녹화가 카드를 기다리도록 고쳤다. 업로드한 영상은 7판이다.
 - 따로 볼 결함(이 변경 밖, 고치지 않음): 3판 도중 공용 개발 DB가 연결을 한꺼번에 끊자 BFF가 `Connection terminated unexpectedly`의 처리되지 않은 `error` 이벤트로 종료됐다. 빌려 쓰는 pg 클라이언트(`pool.connect()`)에 오류 처리기가 없는 곳에서 생긴다. `lib/agenda/milestones.js`를 포함해 서버 여러 곳이 같은 모양이다.
+- 제작 파일 삭제 · 2026-12-18 22:55 · 21곳 · 192.4MB (데모 · 설명 제작 폴더, explain 의 그림 · 나레이션 · 미리 보기 · 출력 · 대본, 녹화 · 렌더용 빌드 · 의존성 사본 · 윤문 · 복구 작업 폴더)
 
 ### 이전 버전
 
