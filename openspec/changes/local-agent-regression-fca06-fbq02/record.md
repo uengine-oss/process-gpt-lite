@@ -39,6 +39,7 @@
 - 구현 설명(3:23 · 일부 공개 · uEngine): https://youtu.be/7qvCefN_2ks — 문제(슬라이드) · 원인 추적 과정(지금 main 그대로 → 별도 작업 트리 git bisect --first-parent → 시간 · 환경 나눠 보기 → 원인 커밋의 스펙 · 설계 확인) · bisect 계보 그림 · 원인 셋(#154 의도한 변경 · 숨어 있던 환경 의존과 낡은 줄 · F-CA-06 시간) · 바꾼 것 구성도 · 정한 것과 고르지 않은 안 · 실제 화면(F-BQ-09 시험 사진 · 데모 장면 · F-CA-06 시험 사진) · 시험 결과와 하지 않은 것.
 - 사진: 데모 장면 `openspec/specs/browser-handoff/shots/regress-fca06-fbq02-demo-ko-frame-01~02.webp` · `openspec/specs/local-agents/e2e/results/regress-fca06-fbq02-demo-ko-frame-03~04.webp`, 시험 `openspec/specs/browser-handoff/shots/bq09-*.png` · `openspec/specs/local-agents/e2e/results/chat-agent/ca06-*.png`.
 - 업로드 전 9555 Chrome 에서 선택된 채널이 다른 uEngine 채널이라 「권한 없음」이 나와, 내 탭에서 채널 전환기로 제품 영상 채널(@uengine5309)을 골랐다(로그인은 하지 않음). 두 영상 ID 는 oEmbed 로 확인했다.
+- 제작 파일 삭제 · 2026-12-19 00:05 · 11곳 · 약 169MB (`pgpt-pro/demo/product/regress-fca06-fbq02-demo-ko` 폴더 전체 — 녹화 · 편집 · 나레이션 · 장면 · 최종본 · record.mjs · 대역 CLI · 업로드 기록, `pgpt-pro/demo/product/regress-fca06-fbq02-explain-ko`(업로드 기록), `pgpt-pro/demo/explain/` 의 `regress-fca06-fbq02-ko` 나레이션 · 미리 보기 · 최종본 4 · 도해 2 · 그림 5 · 대본, 작업 트리의 git 무시 폴더 `e2e/reports/` 시험 보고 6곳, /tmp 시험 로그 · BFF 로그. 원인 추적용 작업 트리 `/tmp/fca-bisect` 는 `git worktree remove` 로 지웠고, 데모 계정의 행(auth.users 포함)도 지웠다)
 - 검증 · 2026-12-19 00:02 · 단계 A+B · 통과 (verify.md)
 
 ## 검수 요청
