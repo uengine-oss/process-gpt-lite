@@ -1,7 +1,7 @@
 {
  "F-DS-01": {
-  "frames": 2753,
-  "ms": 45865,
+  "frames": 3124,
+  "ms": 52048,
   "fps": 60,
   "sheets": 1,
   "editors": 1,
@@ -16,14 +16,14 @@
   "biggestGlass": null,
   "skyDraws": 0,
   "screencast": {
-   "frames": 659,
+   "frames": 575,
    "dark": 0
   },
   "glassSeen": []
  },
  "F-DS-02": {
-  "frames": 2299,
-  "ms": 38299,
+  "frames": 2306,
+  "ms": 38415,
   "fps": 60,
   "sheets": 1,
   "editors": 1,
@@ -38,11 +38,11 @@
   "biggestGlass": null,
   "skyDraws": 0,
   "skyBlue": 55,
-  "drawsAfterClose1s": 70
+  "drawsAfterClose1s": 40
  },
  "F-DS-03": {
-  "frames": 2302,
-  "ms": 38349,
+  "frames": 2754,
+  "ms": 46115,
   "fps": 60,
   "sheets": 1,
   "editors": 1,
@@ -62,8 +62,8 @@
   }
  },
  "F-DS-04": {
-  "frames": 1459,
-  "ms": 24299,
+  "frames": 1571,
+  "ms": 26166,
   "fps": 60,
   "sheets": 1,
   "editors": 1,
@@ -83,13 +83,13 @@
   }
  },
  "F-DS-05": {
-  "frames": 1094,
-  "ms": 18216,
+  "frames": 1100,
+  "ms": 18316,
   "fps": 60,
   "sheets": 1,
   "editors": 1,
   "editorPages": 1,
-  "hiddenFrames": 1094,
+  "hiddenFrames": 1100,
   "pageJumps": 0,
   "pageBackwards": 0,
   "lastPage": 10,
@@ -99,5 +99,10 @@
   "biggestGlass": null,
   "skyDraws": 0,
   "bf": "none"
+ },
+ "F-DS-06": {
+  "drawnAfterSky2s": 1,
+  "skyBlue": 57,
+  "drawsAfterClose1s": 72
  }
 }

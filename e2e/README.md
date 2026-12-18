@@ -5588,7 +5588,7 @@ cd e2e && PGPT_URL=http://localhost:5197 API_URL=http://localhost:8797 npx playw
 
 ```bash
 cd server && node --test test/skyFrames.test.js                                                                    # U-SF-01~04
-cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/doc-panel-scroll.spec.js                 # F-DS-01~05 (웹 Chrome)
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/doc-panel-scroll.spec.js                 # F-DS-01~06 (웹 Chrome)
 cd e2e && npx playwright test --project=desktop tests/desktop/doc-panel-scroll.spec.js                              # F-DS-10 (데스크톱 앱 desktop/)
 ```
 
@@ -5597,9 +5597,10 @@ cd e2e && npx playwright test --project=desktop tests/desktop/doc-panel-scroll.s
 | 사용자 상황(밤 사진 배경 · 프로젝트 방 옆 17쪽 · 대화와 연결됨 · 글꼴 대체, 1728×998 Retina): 끝 쪽까지 내렸다 올리는 동안 패널 · 편집기 · 편집기 페이지는 같은 것, 매 프레임 보임, 쪽은 하나씩 · 거꾸로 없음, 문서를 감싸거나 그 위에 놓인 흐림 층 0, 하늘이 그린 프레임 0, 화면 캡처에서 패널 자리가 배경인 프레임 0 | 녹화 12-18 | F-DS-01(웹) · F-DS-10(데스크톱 앱, 창이 그려 낸 프레임) | feature · desktop | ✅ |
 | 하늘 배경: 문서가 열려 있는 동안 하늘은 멈춤(그린 프레임 0, 검은 빈 화면 아님) · 닫으면 1초 안에 다시 움직임 | 설계 D2 | F-DS-02 | feature | ✅ |
 | 낮 테마 · 단색 배경 · 휴대폰 390 밤(문서 창이 화면 폭, 다이얼도 유리 없음, 옆 넘침 없음) | 회귀 방지 | F-DS-03 · F-DS-04 | feature | ✅ |
-| 폴더 화면 파일 미리 보기도 유리 없이, 스크롤 동안 편집기 그대로 | 같은 구조 | F-DS-05 | feature | ✅ |
+| 폴더 화면 파일 미리 보기도 유리 없이, 스크롤 동안 편집기 그대로, 하늘 배경이면 하늘 멈춤 | 같은 구조 | F-DS-05 | feature | ✅ |
+| 문서를 연 채 사진 배경에서 「하늘」로(그사이 창 크기 바뀜): 한 번 그려 보이고(검지 않음) 멈춤 · 닫으면 움직임 | spec-check 지적 | F-DS-06 | feature | ✅ |
 | 덮개: 사진이 다 들어온 뒤(1.2초) 숨고, 하늘로 돌아가는 순간 다시 그림, 도중에 걷히면 숨지 않음 · 움직임 줄이기는 곧바로 | 설계 D2 | U-SF-01~04 | 단위 | ✅ |
 | `.sheet.glass` 로 찾던 시험 7개 파일 → `data-test` | 회귀 방지 | folder-open · folder-trash · folder-refs · file-download · folder-edit-save · mail-work-folder · champion-folders | feature | ◐(선택자만 바꿈 — 그 시험들은 돌리지 않았고, 같은 `data-test` 는 F-DS-01 · 05 가 확인) |
 | macOS 가 화면에 내놓는 프레임(녹화에 잡힌 깜빡임 자체) | 녹화 12-18 | — | 손 확인 | ✗(화면 기록 권한 없음 — 반영 뒤 120 Hz 맥에서) |
 
-12-19 실행 결과(바꾸기 전 = origin/main ce0ee2d3 를 따로 꺼낸 작업 트리, 같은 시험 파일): 바꾸기 전 F-DS-01 · 02 · 04 · 05 · 10 실패(문서를 감싼 `div.sheet.glass` blur(50px) · 하늘 매 프레임 — 데스크톱 3,004/3,004 · 웹 7,808/7,808, 휴대폰은 다이얼 유리까지 둘), 패널 · 쪽 안정성은 전 · 후 모두 0 결함. 바꾼 뒤 F-DS-01~05 5/5 · F-DS-10 1/1 · U-SF 4/4. 같은 휠 560번에 걸린 시간: 데스크톱 24.7 → 19.6초, 웹(화면 캡처를 함께 돌림) 135 → 46초.
+12-19 실행 결과(바꾸기 전 = origin/main ce0ee2d3 를 따로 꺼낸 작업 트리, 같은 시험 파일): 바꾸기 전 F-DS-01 · 02 · 04 · 05 · 06 · 10 실패(문서를 감싼 `div.sheet.glass` blur(50px) · 하늘 매 프레임 — 데스크톱 3,004/3,004 · 웹 7,808/7,808, 휴대폰은 다이얼 유리까지 둘, 하늘로 돌아간 뒤 2초에 127프레임), 패널 · 쪽 안정성은 전 · 후 모두 0 결함. 바꾼 뒤 F-DS-01~06 6/6 · F-DS-10 1/1 · U-SF 4/4. 같은 휠 560번에 걸린 시간: 데스크톱 24.7 → 19.6초, 웹(화면 캡처를 함께 돌림) 135 → 46초.
