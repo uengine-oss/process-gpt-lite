@@ -40,3 +40,7 @@
 - 사진: 데모 장면 `openspec/specs/browser-handoff/shots/regress-fca06-fbq02-demo-ko-frame-01~02.webp` · `openspec/specs/local-agents/e2e/results/regress-fca06-fbq02-demo-ko-frame-03~04.webp`, 시험 `openspec/specs/browser-handoff/shots/bq09-*.png` · `openspec/specs/local-agents/e2e/results/chat-agent/ca06-*.png`.
 - 업로드 전 9555 Chrome 에서 선택된 채널이 다른 uEngine 채널이라 「권한 없음」이 나와, 내 탭에서 채널 전환기로 제품 영상 채널(@uengine5309)을 골랐다(로그인은 하지 않음). 두 영상 ID 는 oEmbed 로 확인했다.
 - 검증 · 2026-12-19 00:02 · 단계 A+B · 통과 (verify.md)
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-19 00:03

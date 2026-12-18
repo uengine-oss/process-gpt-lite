@@ -16,4 +16,4 @@
 - [x] 3.2 관련 단위 · 통합 시험 — browser-queue-answers(상한 1) 24/24 · browser-parallel-tabs 17/17 · chatAgentPick 2/2 · conversation(턴 뒤 기다림) 9/9
 - [x] 3.3 스펙 델타 · design.md · spec-check(1회차 고칠 것 1 → 고쳐 통과)
 - [x] 3.4 영상 두 편 — 데모 x_UN6awQ62U · 구현 설명 7qvCefN_2ks(원인 추적 과정)
-- [ ] 3.5 검수 요청 · PR
+- [x] 3.5 검수 요청 · PR
