@@ -30,8 +30,6 @@ export async function fireDue({ now = new Date(), limit = 50, deps = {} } = {}) 
   await syncMilestones(now).catch(e => {
     if (e.code !== '42P01') console.warn('[agenda] milestones', e.code || 'failed')
   })
-  // (the preparation owed by new or renamed milestones — the model reads them here, outside the sync's transaction: lib/agenda/prep.js)
-  await judgePrepOwed({ now, deps: deps.prep || {} }).catch((e) => console.warn('[agenda] prep', String(e.message).slice(0, 120)))
   const claimed = await q(`update pro_agenda_reminders r set sent_at = now()
                            where r.id in (select r2.id from pro_agenda_reminders r2 join pro_agenda_items i on i.id = r2.item_id and i.tenant_id = r2.tenant_id
                                           where r2.tenant_id = $1 and r2.sent_at is null and r2.cancelled_at is null and r2.due_at <= $2
@@ -44,6 +42,9 @@ export async function fireDue({ now = new Date(), limit = 50, deps = {} } = {}) 
     await q('update pro_agenda_reminders set outcome=$2 where id=$1', [r.id, outcome])
     out.push({ id: r.id, item: r.item_id, user: r.user_id, slot: r.slot, outcome })
   }
+  // (the preparation owed by new or renamed milestones — the model reads them here, outside the sync's transaction and after the due
+  // reminders are out: a slow model never holds a reminder back; the cards' first notices go at the next run — lib/agenda/prep.js)
+  await judgePrepOwed({ now, deps: deps.prep || {} }).catch((e) => console.warn('[agenda] prep', String(e.message).slice(0, 120)))
   return out
 }
 

@@ -228,5 +228,16 @@ async function verify(){
   await refresh('2032-05-01T00:21Z')
   assert.deepEqual(asked.slice(before).map(x=>x.title),['지난 현장 점검'])
   console.log('PASS a milestone already past is not asked about; moved ahead, it is')
+  // a slow model never holds a due reminder back: the run sends first, then asks about the milestones owed (the new cards' first notices
+  // go at the next run)
+  const order = []
+  const slow = { ...deps, notifyUser: async (uid, notice) => { order.push('notice'); notices.push({ uid, ...notice }) },
+    prep: { ask: async (system, user) => { order.push('ask'); return ask(system, user) } } }
+  await add({ title:'부산 워크숍', kind:'event', date:'2032-06-24' })
+  await syncMilestones(new Date('2032-06-20T00:00Z'))
+  await fireDue({ now: new Date('2032-06-20T00:01Z'), deps: slow })
+  assert.ok(order.includes('notice') && order.includes('ask'), JSON.stringify(order))
+  assert.ok(order.lastIndexOf('notice') < order.indexOf('ask'), JSON.stringify(order))
+  console.log('PASS the due reminders go before the model is asked')
 }
 try { await verify() } finally { server.close(); await pool.end() }
