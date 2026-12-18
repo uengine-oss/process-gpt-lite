@@ -4,6 +4,7 @@
 - 결정 기록: 사용자 결정(proposal 「요청」) — 공개 다운로드 · 정식 릴리스 키 새로 만듦 · 판은 #299 병합 뒤 main 으로. 아래 1~6 은 구현자 위임 판단
 - 스펙: 없음(운영 도구 — 앱 동작 · 화면 변화 없음, 스펙 델타 없음)
 - 설명서: `docs/android-app/release.md`(키 위치 · 백업 원칙 · 지문 · 릴리스 순서 · 사용자 안내), 설계 노트 `docs/android-app/design.md` 2026-12-19 절
+- PR: [#309](https://github.com/uengine-oss/process-gpt-lite/pull/309)
 - 작업 보드: lite/android-release-publish
 
 ## Context
