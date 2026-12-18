@@ -5,10 +5,12 @@
 // 추가」. The reminders themselves come as notices (type 'agenda' — NotificationCard) on Home and the phone. 2026-11-26 사용자: 「메일에 뭐
 // 어떤 날 모이기로 했으면 그 날짜 근처가 됐을 때 그 오늘 모임은 어디에서 하기로 했어요 뭐 이런 식으로 노티가 들어온단 말이야」.
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
 import { useApp } from '../stores/app.js'
 import { useTeam } from '../stores/team.js'
 
+const router = useRouter()
 const app = useApp()
 const team = useTeam()
 const items = computed(() => app.agenda?.items || [])
@@ -20,6 +22,7 @@ const err = ref({})
 const badge = (x) => x.badge || { d: '', w: '' }
 async function open(x) {
   const s = x.source || {}
+  if (s.kind === 'project') return router.push(s.url)
   if (s.kind === 'room' && s.roomId) return team.openMessenger(s.roomId, s.messageId || undefined)
   if (s.kind === 'mail') {
     try { await app.openMailCard({ actionId: s.actionId, mailId: s.mailId }, 'home') } catch (e) { err.value = { ...err.value, [x.id]: e.message || '메일을 열지 못했어요' } }
@@ -52,8 +55,8 @@ async function add(x) {
             <a :href="x.link" target="_blank" rel="noopener noreferrer nofollow" :title="x.linkFrom ? '메일을 보낸 사람이 준 주소예요' : undefined"><span>링크</span> · <span data-no-i18n>{{ x.linkHost }}</span></a>
             <template v-if="x.linkFrom"> · <span>보낸 사람</span> <span data-no-i18n data-test="agenda-link-from">{{ x.linkFrom }}</span></template>
           </p>
-          <button class="src press" :title="x.source.kind === 'room' ? '약속을 정한 메시지를 열어요' : '약속 메일을 열어요'" data-test="agenda-source" @click="open(x)">
-            <Icon :name="x.source.kind === 'room' ? 'team' : 'mail'" :size="13" />
+          <button class="src press" :title="x.source.kind === 'project' ? '프로젝트 열기' : x.source.kind === 'room' ? '약속을 정한 메시지를 열어요' : '약속 메일을 열어요'" data-test="agenda-source" @click="open(x)">
+            <Icon :name="x.source.kind === 'project' ? 'calendar' : x.source.kind === 'room' ? 'team' : 'mail'" :size="13" />
             <span class="lbl" data-no-i18n>{{ x.source.label }}</span>
             <Icon name="chevron" :size="12" />
           </button>

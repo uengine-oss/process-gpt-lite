@@ -1,0 +1,13 @@
+# 2026-12-18 설정 없이 상식으로 · 판단은 알림을 보낸 뒤 — HTTP(임시 클러스터 http_test, SQL 089 두 번, 준비 판단은 시험의 대역 모델)
+[people] auth schema not readable, names and pictures without it: relation "auth.users" does not exist
+PASS HTTP project writes, owner + accepted only, judged once, parallel tick, source links
+PASS no preparation settings, common-sense look, read-only browser double
+PASS local D-7, answered D-3, reschedule, end-date deadline, mute
+PASS re-enable, DST, leave, completion, deletion
+PASS same-day catch-up, rename deduplication, cancellation before next tick
+PASS rename re-judged, reschedule, personal opt-out, a rename that needs nothing
+PASS a delivery and a presentation: their own preparation, look only where the model says the web helps
+[agenda] prep fb3f98e7-89c5-4eee-9888-2a23631afd71 model down
+PASS a judgment that did not come: asked again after retryMin
+PASS a milestone already past is not asked about; moved ahead, it is
+PASS the due reminders go before the model is asked
