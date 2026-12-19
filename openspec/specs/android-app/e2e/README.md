@@ -152,3 +152,26 @@ cd e2e && PGPT_URL=http://localhost:5243 API_URL=http://localhost:8843 npx playw
 - AG-E-03: 「Google로 계속하기」 → 탭에서 뒤로(로그인하지 않고 닫음) → 앱 `/login`, 안내 줄 없음, 세션 없음 → 다시 눌러 로그인 → `/chat`(가장 나중의 로그인).
 - AG-E-04: 로그인한 앱에 `adb shell am start -d 'pgptlite://signin?v=1&k=AAAA&iv=BBBB&c=CCCC'` → 첫 판은 `/login?error=…` 로 갔다(다른 페이지가 앱을 로그인 화면으로 보낼 수 있음) → 진행 중인 로그인이 없으면 앞으로 오기만 하도록 고친 뒤 `/chat` 그대로 · 세션 그대로. `pgptlite://open?path=/settings/accounts%3Ferror%3D…` → `/settings/accounts`(물음표 뒤 버림).
 - 하지 못한 것: 실제 Google · 운영 게이트웨이(ProcessGPT Supabase)로의 실기기 로그인(게이트웨이 흐름은 AG-F-02 가 Supabase 단계를 가로채 확인), Chrome 밖 브라우저(삼성 인터넷 등)가 페이지가 연 intent:// 를 저절로 여는지.
+
+## 상시 상황인식을 찾기 쉽게 · 켜져 있는지 늘 보이게 (change `awareness-discoverable`, 2026-12-19)
+
+앱 안의 Lite 화면이 앱의 상태(`awarenessSupport` — state · reason · detail)를 읽어 휴대폰 메뉴 맨 위 줄 · 아바타의 점 · Home 카드(처음 한 번 묻기 · 켜진 동안 상태와 「상황」 카드가 생기는 때)에 보인다. 짧은 말은 단위(AD-U), 화면은 가짜 다리로 Playwright(AD-F), 실제 앱은 에뮬레이터(AD-E, AVD `pgpt-signin`)에서 본다.
+
+```bash
+cd server && node --test test/awarenessStatus.test.js test/androidAwareness.test.js     # AD-U 3 (+ AW-U 5)
+cd e2e && PGPT_URL=http://localhost:5244 API_URL=http://localhost:8844 npx playwright test tests/feature/awareness-discoverable.spec.js tests/feature/android-awareness.spec.js --project=feature
+# AD-E: 앱(이 작업 트리의 APK) → 서버 localhost:5244 → 이메일 코드 로그인 → Home 「켜 볼까요?」 → 「켜러 가기」 → 앱 설정 → 켜기 · 동의 · 마이크 → Lite
+```
+
+| 시나리오 | 시험 |
+|---|---|
+| AD-F-01 처음 한 번 켜 볼지 묻는다 | AD-F-01 (`ad-f-01-offer.png`) · AD-U offerHere · answerOffer · AD-E-01 (`ad-e-01-home-offer.png`) |
+| AD-F-02 켜진 동안 상태가 보이고 바뀌면 따라간다 | AD-F-02 (`ad-f-02-status-models.png` · `ad-f-02-status-listening.png` · `ad-f-02-profile-row.png`) · AD-U stateOf |
+| AD-F-03 앱 밖에서는 없다 | AD-F-03 · AD-U readAwareness |
+| AD-E-01 실제 앱에서 | AD-E-01 (`ad-e-02-app-settings.png` · `ad-e-03-app-on-models.png` · `ad-e-04-home-status-models.png` · `ad-e-05-profile-row.png`) |
+| (수정) 다리의 `detail` | AD-E-01 — Home 카드의 「모델 내려받는 중 · whisper-base-q5_1 35%」 |
+
+### 결과 (2026-12-19)
+
+- AD-U 3/3(+ AW-U 5/5), 앱 JVM 48/48 · `assembleDebug` 통과.
+- AD-E-01(에뮬레이터, 실제 앱): 이메일 코드로 로그인(윤가람, 지어낸 사람) → Home 맨 위에 「상시 상황인식을 켜 볼까요?」 → 「켜러 가기」 → 앱의 상시 상황인식 절 → 「상시 상황인식 켜기」 → 동의 창 → 「앱 사용 중에만 허용」 → 「모델 내려받는 중 · whisper-base-q5_1 7%」 → 뒤로 → Lite Home 「상시 상황인식 · 모델 받는 중」 · 앱의 한 줄 「… 35%」 · 「상황」 카드가 생기는 때 · 아바타 주황 점 → 아바타 → 휴대폰 메뉴 맨 위 「상시 상황인식 · 모델 받는 중 ›」.

@@ -5652,3 +5652,22 @@ node e2e/android/sign-in-stack.mjs & ; cd e2e && PGPT_URL=http://localhost:5243 
 | 실제 Google · 운영 게이트웨이 실기기, Chrome 밖 브라우저의 intent 열기 | 남은 일 | — | — | ⏳ |
 
 12-19 실행 결과: AG-U 7/7(`installNudge` · `i18n-dictionary` 와 함께 24/24), AG-J 5/5(+ 기존 48/48), Playwright 9/9(AG-F-01~05 · F-AD-01~04, 1.1분), 에뮬레이터 AG-E-00(고치기 전 재현) · 01~04.
+
+### 198. 상시 상황인식을 찾기 쉽게 · 켜져 있는지 늘 보이게 — 처음 한 번 묻기 · Home 상태 카드 · 아바타의 점 · 휴대폰 메뉴 맨 위 줄 (스펙 `android-app` 추가 1 · 수정 1, 변경 `openspec/changes/awareness-discoverable`(ADR `design.md`), 스펙 증거 `openspec/specs/android-app/e2e/README.md` 「상시 상황인식을 찾기 쉽게」)
+
+근거: 2026-12-19 휴대폰 녹화 0:54~1:20 · 2:18~2:27 — 휴대폰 메뉴를 훑었지만 상시 상황인식을 찾지 못함(「켰는데 뭐 어떻게 하는데」 · 「어딘가 뜨든지 해야 될 거 같은데」). 그때는 「설정 › 계정 › 연결 › 이 기기의 알림 › 상시 상황인식 설정」 단추 하나뿐이었고, 켠 뒤 상태는 Android 상단 알림에만 있었다. 앱 다리(`awarenessSupport` · `openAwarenessSettings`)를 다시 쓴다.
+
+```bash
+cd server && node --test test/awarenessStatus.test.js test/androidAwareness.test.js     # AD-U 3 (+ AW-U 5)
+cd e2e && PGPT_URL=http://localhost:5244 API_URL=http://localhost:8844 npx playwright test tests/feature/awareness-discoverable.spec.js --project=feature   # AD-F-01~03
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 앱 안에서 처음 로그인하면 Home 에 한 번 「상시 상황인식을 켜 볼까요?」 — 「켜러 가기」는 앱 설정, 「괜찮아요」는 다시 묻지 않음(사람마다) | 녹화 12-19 | AD-F-01 · AD-U offerHere · answerOffer | feature · 단위 | ✅ |
+| 켜진 동안 Home 카드 「상시 상황인식 · 듣는 중 / 모델 받는 중 / 쉬는 중」 · 앱의 한 줄 · 「설정 · 최근 단서」, 상태가 바뀌면 따라감(화면이 보일 때 4초마다) | 녹화 12-19 | AD-F-02 · AD-U stateOf | feature · 단위 | ✅ |
+| 아바타의 작은 점 · 휴대폰 메뉴 맨 위 「상시 상황인식」 줄(상태 · 누르면 앱 설정) | 녹화 12-19 | AD-F-02 | feature | ✅ |
+| 앱 밖(브라우저 · 데스크톱)에서는 아무것도 없음 | 설계 | AD-F-03 · AD-U readAwareness | feature · 단위 | ✅ |
+| 실제 앱: 로그인 → 묻기 → 켜러 가기 → 켜기 · 동의 · 마이크 → Lite 에 「모델 받는 중」 · 점 · 메뉴 줄 | 녹화 12-19 | AD-E-01 | 에뮬레이터 | ✅ |
+
+12-19 실행 결과: AD-U 3/3(+ AW-U 5/5), AD-F 3/3, 앱 JVM 48/48, 에뮬레이터 AD-E-01(AVD `pgpt-signin`, Android 14). 함께 돌린 AW-F-02 통과, AW-F-01 은 공유 개발 DB 에 다른 회사로 이미 있는 시험 계정(`pro-rt-awareness@…`) 때문에 가입 단계에서 422(이 change 와 상관없는 환경 문제).
