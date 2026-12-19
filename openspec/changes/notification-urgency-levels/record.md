@@ -85,6 +85,17 @@
 - 시험: `alarmSpoken` 6/6(NL-S-09 settleAlarmTool · NL-S-10 routeTurn only), 서버 단위 44/44, Playwright F-NL-S-01~05 5/5(F-NL-S-05: 첫 읽기가 없는 예약 바꾸기 → 다시 읽어 새 예약 「주간 매출 정리」 참고, 이 대화의 「서버 점검 2」 · 「서버 점검」은 그대로, 「바꿀게요」 · 「찾지 못했어요」 없음), 라우터 관련 55~56/56(RSA-U-02 는 origin/main 에서도 6번 중 3번 실패 — 팀원 목록 힌트가 200 ms 안에 오느냐, 이 change 와 무관).
 - 검증 · 2026-12-19 19:21 · 단계 A+B · 통과 (verify.md)
 
+
+
+## 실제 모델 평가 4회차 뒤 고침(2026-12-19)
+
+- 4회차(오케스트레이터, 사례마다 3회): 이 change 48/51(FALLBACK 0), main 32/39(FALLBACK 7). 결과 `alarm-spoken-eval-r4.json` · `alarm-spoken-eval-baseline-r4.json`. 「매주 금요일 … 참고로만」 3/3 `schedule_task alarm=info (reasked)` — 다시 읽기 구조가 동작.
+- 위험한 실패: 「every morning at 9 check our server and alert me as urgent if anything is wrong」 3/3 — 라우터가 기존 「쇼핑몰 서버 점검」의 id 를 정확히 넣어 `set_schedule_alarm`(target 그 id, reasked 아님). 운영이었다면 새 예약 없이 기존 예약을 아주 긴급으로 바꿨을 것.
+- 고친 것(design 결정 6): 이미 있는 예약을 바꾸기 전 늘 곁의 판정 `confirmChange`(lib/alarms.js — 스킬 `alarm-level` 의 `prompts/change-*.md` 기준, 첫 토큰 확률 · 로그 확률이 없으면 JSON, 「바꾸기」 `changeMin` 0.8 이상만). 「새 일」 · 미만 · 판정 없음(오류 · 4초 초과)은 바꾸지 않고 예약 도구만 두고 다시 읽기, 그래도 아니면 「확실하지 않아 아무것도 바꾸지 않았어요」(라우터의 「바꿀게요」는 내지 않음). 이 대화의 예약으로 갈 때도 같은 판정.
+- 평가: 사례 20(기존 예약과 비슷한 새 일 3 — 「쇼핑몰 서버 로그도 점검 … 긴급」 · 영어 「shop server's disk space … urgent」 · 「노트 정리한 내용 요약 … 참고로만」, 기대: 새 예약 · 기존 그대로), 바꾸기 사례는 바꿀 예약까지 맞아야 통과, 「기존 예약을 잘못 바꿈」을 따로 세어 0 이어야 함. eval 도 운영과 같은 판정 · 이 대화의 예약 단계를 거친다.
+- 시험: `alarmSpoken` 7/7(NL-S-09 정확 일치 + 판정 · 판정 없음은 안 바꿈 · 이 대화의 예약도 판정, NL-S-11 confirmChange), 서버 단위 44/44, 라우터 관련 57/57, Playwright F-NL-S-01~06 6/6(F-NL-S-06: 라우터가 「서버 점검」 id 를 정확히 넣어도 판정 「새 일」 → 새 예약 「Morning server check」 아주 긴급 · 「서버 점검」 그대로, 다시 읽어도 새 일이 아니면 「확실하지 않아 …」 · 아무것도 안 바뀜).
+- 검증 · 2026-12-19 19:47 · 단계 A+B · 통과 (verify.md)
+
 ## 검수 요청
 
-- 검수 요청 · 2026-12-19 19:23
+- 검수 요청 · 2026-12-19 19:50

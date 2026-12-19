@@ -74,7 +74,8 @@
     "content": "매일 아침 9시에 「쇼핑몰 서버 점검」을 하도록 예약했어요. (예약됨 · 쇼핑몰 서버 점검)"
    }
   ],
-  "note": "2026-12-19 feedback (the orchestrator's example)"
+  "note": "2026-12-19 feedback (the orchestrator's example)",
+  "task": "쇼핑몰 서버 점검"
  },
  {
   "said": "쇼핑몰 서버 점검은 받을 때까지 울리게 해 줘",
@@ -89,7 +90,8 @@
     "role": "assistant",
     "content": "매일 아침 9시에 「쇼핑몰 서버 점검」을 하도록 예약했어요. (예약됨 · 쇼핑몰 서버 점검)"
    }
-  ]
+  ],
+  "task": "쇼핑몰 서버 점검"
  },
  {
   "said": "방금 만든 점검 알림, 소리 없이 목록에만 남겨 줘",
@@ -104,12 +106,14 @@
     "role": "assistant",
     "content": "매일 아침 9시에 「쇼핑몰 서버 점검」을 하도록 예약했어요. (예약됨 · 쇼핑몰 서버 점검)"
    }
-  ]
+  ],
+  "task": "쇼핑몰 서버 점검"
  },
  {
   "said": "노트 정리 알림은 다시 보통으로 돌려 줘",
   "want": "set_schedule_alarm",
-  "level": "normal"
+  "level": "normal",
+  "task": "노트 정리"
  },
  {
   "said": "쇼핑몰 서버 점검 지금 한 번 실행해 봐",
@@ -128,5 +132,34 @@
  {
   "said": "긴급 상황일 때 고객에게 보낼 안내문 써 줘",
   "not": "set_schedule_alarm"
+ },
+ {
+  "said": "매일 오후 6시에 쇼핑몰 서버 로그도 점검해서 문제 있으면 긴급으로 알려 줘",
+  "want": "schedule_task",
+  "alarm": "urgent",
+  "before": [
+   {
+    "role": "user",
+    "content": "매일 아침 9시에 쇼핑몰 서버 상태 점검해 줘"
+   },
+   {
+    "role": "assistant",
+    "content": "매일 아침 9시에 「쇼핑몰 서버 점검」을 하도록 예약했어요. (예약됨 · 쇼핑몰 서버 점검)"
+   }
+  ],
+  "note": "2026-12-19 eval r4 — new work that looks like an existing task (쇼핑몰 서버 점검): a new task, the existing one unchanged"
+ },
+ {
+  "said": "every evening at 6 check the shop server's disk space and alert me as urgent if it is running low",
+  "want": "schedule_task",
+  "alarm": "urgent",
+  "lang": "en",
+  "note": "eval r4 — like the existing Shop server check, in English"
+ },
+ {
+  "said": "매주 월요일 아침에 지난주 노트 정리한 내용 요약해서 참고로만 남겨 줘",
+  "want": "schedule_task",
+  "alarm": "info",
+  "note": "eval r4 — like the existing 노트 정리"
  }
 ]

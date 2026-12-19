@@ -16,6 +16,7 @@
 import { q } from './supa.js'
 import { L } from './lang.js'
 import { judge as askJudge, judgeAvailable } from './judge.js'
+import { choose } from './decide.js'
 import { skillPack } from './skillPack.js'
 import { addMessage } from './store.js'
 
@@ -26,7 +27,9 @@ export const LEVELS = ['urgent', 'normal', 'info', 'strong']
 export const NOTICE_TYPE = 'alarm_strong'
 // strongMin: the weight 'strong' needs; infoMin: the weight 'info' needs; askMin: what 'strong' and 'ask' need together for the question
 // (rules.json may change each)
-export const DEFAULTS = { strongMin: 0.7, infoMin: 0.7, askMin: 0.6, timeoutMs: 8000, textChars: 600 }
+// changeMin: the weight 「바꾸기」 needs before an existing routine's level is changed (confirmChange); changeTimeoutMs · changeJsonTimeoutMs:
+// its log-probability reading's wait, and the JSON answer's when the model gives no log-probabilities
+export const DEFAULTS = { strongMin: 0.7, infoMin: 0.7, askMin: 0.6, timeoutMs: 8000, textChars: 600, changeMin: 0.8, changeTimeoutMs: 4000, changeJsonTimeoutMs: 8000 }
 // what the model picks among (the chat's question is not a level of its own: it ends as one of the levels)
 const LEVELS_JUDGED = ['strong', 'ask', 'normal', 'info']
 
@@ -121,6 +124,30 @@ export async function afterSchedule({ userId, threadId, s, text, lang = '', said
   const chip = chipFor(d.level, s)
   if (chip) await add(userId, threadId, 'agent', 'chip', chip)
   return { level: d.level, chip, via: d.via }
+}
+
+/** before an existing routine's level is changed by words (the router's set_schedule_alarm — lib/agent.js settleAlarmTool): do these words
+ * ask to change THIS routine's level, or do they say new work? Read beside, by the first token's probability (lib/decide.js choose —
+ * the JSON answer when the model gives none), with the skill alarm-level's criteria (prompts/change-*.md, rules changeMin). → { change:
+ * true (at changeMin or above) | false (new work, or unsure) | null (no reading: an error, too slow), p, via }. Real-model eval r4: the
+ * router named an existing task's exact id for 「every morning at 9 check our server and alert me as urgent …」 — a new task */
+export async function confirmChange({ text, task, recent = false, lang = '' }, { pick = choose, pack = null } = {}) {
+  try {
+    const skill = pack || await alarmSkill()
+    const rules = { ...DEFAULTS, ...skill.rules }
+    const P = skill.prompts || {}
+    const state = [P['change-judge'] || '', '---', `사람이 한 말: «${clip(text, rules.textChars)}»`,
+      `이미 있는 예약: «${clip(task?.name, 120)}»${task?.prompt ? ` — 하는 일: «${clip(task.prompt, 300)}»` : ''}`,
+      `이 대화에서 그 예약을 방금 만들었거나 돌렸다: ${recent ? '예' : '아니오'}`, lang ? `사람의 언어: ${lang}` : ''].filter(Boolean).join('\n')
+    const options = [{ key: 'change', label: clip(P['change-option-change'] || 'change', 400) }, { key: 'new', label: clip(P['change-option-new'] || 'new', 400) }]
+    const r = await pick(state, clip(P['change-question'] || '', 300), options, { timeoutMs: rules.changeTimeoutMs, jsonTimeoutMs: rules.changeJsonTimeoutMs })
+    if (!r) return { change: null, p: 0, via: 'none' }
+    const p = Number.isFinite(Number(r.probabilities?.change)) ? Number(r.probabilities.change) : r.choice === 'new' ? 1 - Number(r.confidence ?? 1) : Number(r.confidence ?? 0)
+    return { change: p >= rules.changeMin, p, via: r.strategy || 'judge' }
+  } catch (e) {
+    console.warn('[alarm] confirm change', e.message)
+    return { change: null, p: 0, via: 'error' }
+  }
 }
 
 /** the person's words change an existing routine's level (the router's set_schedule_alarm) → { level } (null: not changed — said in the chat).

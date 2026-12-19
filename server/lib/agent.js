@@ -1424,10 +1424,20 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   checkpoint(store?.turn)
   // 「알림 등급 바꾸기」 only for a task the person has (settleAlarmTool): a task the router named that is not one of theirs is read again with
   // schedule_task alone — new work said with its level becomes that new task, never a change of some other task (real-model eval r3)
-  const routed = routed0?.call?.function?.name === 'set_schedule_alarm' && !about
-    ? await settleAlarmTool(routed0, { list: await listSchedules(userId).catch(() => []),
-      reask: () => routeTurn({ user, session, hist, now, plan: planText, signal: store?.turn?.abort.signal, attachments: files.length, inProject: project, only: ['schedule_task'] }) })
-    : routed0
+  let routed = routed0
+  if (routed0?.call?.function?.name === 'set_schedule_alarm' && !about) {
+    const list = await listSchedules(userId).catch(() => [])
+    const recentIds = recentScheduleIds(await history(threadId, 16).catch(() => []))
+    const AL = await import('./alarms.js')
+    routed = await settleAlarmTool(routed0, { list,
+      reask: () => routeTurn({ user, session, hist, now, plan: planText, signal: store?.turn?.abort.signal, attachments: files.length, inProject: project, only: ['schedule_task'] }),
+      // (the reading beside: do these words change THIS task's level — lib/alarms.js confirmChange; no reading is no change)
+      confirm: (task, o) => AL.confirmChange({ text, task, recent: !!o?.recent || recentIds.includes(task.id), lang: isEn() ? 'en' : 'ko' }).then((c) => {
+        console.log(`[alarm] change 「${String(task.name).slice(0, 30)}」? ${c.change === null ? 'no reading' : c.change ? 'yes' : 'no'} ${Number(c.p || 0).toFixed(2)} via ${c.via}`)
+        return c.change
+      }),
+      recent: async () => pickSchedule(list, '', recentIds, { only: false }) })
+  }
   checkpoint(store?.turn)
   if (about?.craft) return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta })
   if (about) {
@@ -1492,7 +1502,8 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // (a guardrail change has no acknowledgement of its own: its card is the answer — the model's line would promise a card to someone who
   // gets none, lib/guardrailChat.js offer)
   // (a short conversation's answer says it was answered here — content.front — for the log and the tests: nothing on the page reads it)
-  const ack = ['change_guardrail', 'my_pc'].includes(call.function.name) ? null : await addMessage(userId, threadId, 'agent', 'text', { text: args.ack, ...ackTag, ...(short ? { front: true } : {}) })
+  // (nor a change of a notice level that settled on no task: its message says what happened — settleAlarmTool)
+  const ack = ['change_guardrail', 'my_pc'].includes(call.function.name) || (call.function.name === 'set_schedule_alarm' && !routed.target) ? null : await addMessage(userId, threadId, 'agent', 'text', { text: args.ack, ...ackTag, ...(short ? { front: true } : {}) })
   if (ack) onDelta?.(args.ack)
 
   switch (call.function.name) {
@@ -1563,11 +1574,17 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       // the person's words change an existing routine's notice level (lib/alarms.js changeAlarm): the task the router's argument names
       // exactly (settleAlarmTool — routed.target); when it names none of theirs and the router, asked again with schedule_task alone, saw no
       // new task in the words: the task this conversation just set up or ran — never 「the only one the person has」
-      // (the fallback is this conversation's own task only — not a name inside the words: 「주간 매출 정리」 would find a task 「매출 정리」)
+      // (only the task settleAlarmTool settled on — named exactly or this conversation's own, and confirmed by the reading beside; never a
+      // name inside the words: 「주간 매출 정리」 would find a task 「매출 정리」)
       const list = await listSchedules(userId)
-      const s = routed.target ? list.find((x) => x.id === routed.target) || null
-        : routed.target === null ? pickSchedule(list, '', recentScheduleIds(await history(threadId, 16)), { only: false }) : null
-      if (!s) { await addMessage(userId, threadId, 'agent', 'text', { text: L('어느 예약 작업인지 찾지 못했어요. 작업 이름을 알려 주세요.', "I couldn't tell which scheduled task you mean. Tell me its name.") }); break }
+      const s = routed.target ? list.find((x) => x.id === routed.target) || null : null
+      if (!s) {
+        await addMessage(userId, threadId, 'agent', 'text', { text: routed.unsure
+          ? L('어느 예약의 알림을 바꾸라는 것인지 확실하지 않아 아무것도 바꾸지 않았어요. 예약 이름과 함께 다시 말해 주거나, 예약된 작업 화면의 「알림 등급」에서 바꿔 주세요.',
+            "I wasn't sure which scheduled task's notices you meant, so I changed nothing. Say it again with the task's name, or change it under 「Notice level」 on the task's screen.")
+          : L('어느 예약 작업인지 찾지 못했어요. 작업 이름을 알려 주세요.', "I couldn't tell which scheduled task you mean. Tell me its name.") })
+        break
+      }
       const A = await import('./alarms.js')
       const r = await A.changeAlarm({ userId, threadId, s, level: args.level })
       if (!r.level && !s.process_id) await addMessage(userId, threadId, 'agent', 'text', { text: L('알림 등급을 바꾸지 못했어요. 예약된 작업 화면의 「알림 등급」에서 바꿔 주세요.', "I couldn't change the notice level. Change it under 「Notice level」 on the scheduled task's screen.") })
@@ -1845,10 +1862,14 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
 // 「알림 등급 바꾸기」 (set_schedule_alarm) and the task it is for (change notification-urgency-levels — real-model eval r3: 「매주 금요일 …
 // 정리해서 알려 주는데, 이건 참고로만」, new work said with its level, went to set_schedule_alarm naming a task the person did not have — the
 // request would have ended as 「찾지 못했어요」, or changed the conversation's other task). A structure, not a reading of the words:
-//   the router's argument names one of the person's tasks exactly (its id, or its name) → that task (target);
-//   it names none of them → the router reads the same words again with schedule_task alone (reask — the model decides): a new task →
-//   that schedule_task call (reasked); no tool → target null: the handler takes the task this conversation just set up or ran (no task
-//   found → nothing changed, said so)
+//   the router's argument names one of the person's tasks exactly (its id, or its name) AND a reading beside says the words ask to change
+//   THAT task's level (confirm — lib/alarms.js confirmChange, at changeMin) → that task (target). (Real-model eval r4: the router named
+//   「쇼핑몰 서버 점검」's exact id for 「every morning at 9 check our server and alert me as urgent …」 — a new task: an exact name is
+//   not enough.)
+//   otherwise → the router reads the same words again with schedule_task alone (reask): a new task → that schedule_task call (reasked);
+//   no tool → the task this conversation just set up or ran (recent), if the reading beside confirms it too, when the router named none;
+//   anything else → nothing changed (target null; unsure when there was a task it might have been)
+// No reading (an error, too slow, no confirm given) is never a change.
 const normName = (v) => String(v || '').replace(/\s+/g, '').toLowerCase()
 /** the person's task an argument names exactly: its id (or its first 8+ characters) or its name, spaces aside → the task, or null */
 export function scheduleByArg(list, arg) {
@@ -1859,16 +1880,20 @@ export function scheduleByArg(list, arg) {
 }
 /** a set_schedule_alarm routing settled → the routing to act on: {…, target} (the task, or null — the conversation's own) or the
  * schedule_task call the second reading made ({…, reasked: true}). Any other routing as it came */
-export async function settleAlarmTool(routed, { list = [], reask }) {
+export async function settleAlarmTool(routed, { list = [], reask, confirm, recent }) {
   if (routed?.call?.function?.name !== 'set_schedule_alarm') return routed
+  const sure = async (task, o) => (confirm ? (await confirm(task, o).catch(() => null)) === true : false)
   const named = scheduleByArg(list, routed.args?.schedule)
-  if (named) return { ...routed, target: named.id }
+  if (named && await sure(named, { named: true })) return { ...routed, target: named.id }
   const again = reask ? await reask().catch(() => null) : null
   if (again?.call?.function?.name === 'schedule_task') {
-    console.log(`[router] set_schedule_alarm named no task of the person's ("${String(routed.args?.schedule || '').slice(0, 40)}") — read again: a new task`)
+    console.log(`[router] set_schedule_alarm ${named ? `named 「${named.name}」 but the words were not read as changing it` : `named no task of the person's ("${String(routed.args?.schedule || '').slice(0, 40)}")`} — read again: a new task`)
     return { ...again, reasked: true }
   }
-  return { ...routed, target: null }
+  if (named) return { ...routed, target: null, unsure: true }
+  const own = recent ? await recent().catch(() => null) : null
+  if (own && await sure(own, { recent: true })) return { ...routed, target: own.id }
+  return { ...routed, target: null, unsure: !!own }
 }
 
 // the person's scheduled tasks, for the router (run_schedule_now names one of these)

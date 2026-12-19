@@ -10,6 +10,10 @@
 //   F-NL-S-04 (390) 바꿀 루틴을 찾지 못하면 그렇게 말하고 아무것도 바꾸지 않는다(새 대화 · 이름 없음 — 하나뿐인 루틴도 고르지 않음)
 //   F-NL-S-05 (390) 라우터가 새 일을 「알림 등급 바꾸기」로 보내도(없는 예약 이름) — 같은 말을 예약 도구만 두고 다시 읽어 새 예약이 그 등급으로
 //             생기고, 이 대화의 다른 예약은 그대로(실제 모델 평가 3회차의 잘못된 도구 선택)
+//   F-NL-S-06 (390) 라우터가 이미 있는 예약의 id 를 정확히 넣어도, 곁의 판정이 「새 일」이면 바꾸지 않는다 — 다시 읽어 새 예약이 되거나(새 일),
+//             그것도 아니면 「확실하지 않아 아무것도 바꾸지 않았어요」(실제 모델 평가 4회차 — 영어 「every morning at 9 … urgent」)
+// The reading beside (lib/alarms.js confirmChange — 「바꾸라는 말인가, 새 일인가」) is answered here too: the next of `confirms`
+// (default 「바꾸기」), as the first token's log-probabilities or as JSON.
 // It starts its own stack (lib/localStack.js: a BFF in tenant notice-spoken-e2e and Vite, on free ports from 8860 · 5260).
 //   cd e2e && npx playwright test --project=feature tests/feature/notice-levels-spoken.spec.js
 import { test, expect } from '@playwright/test'
@@ -26,6 +30,9 @@ let S, HY, model
 const script = [] // the router's next answers, in order
 const routed = [] // what the router was asked (the person's last words)
 let alarmJudged = 0 // the alarm judge's questions (lib/alarms.js judgeInput — 「루틴이 할 일」)
+const confirms = [] // the reading beside's next answers: 'change' | 'new'
+const confirmed = [] // the tasks it was asked about
+const CONFIRM_Q = '알림 세기만 바꾸라는 것입니까'
 
 function startModel() {
   const srv = http.createServer(async (req, res) => {
@@ -35,6 +42,17 @@ function startModel() {
     const tools = (b.tools || []).map((t) => t.function?.name)
     const all = JSON.stringify(b.messages || [])
     if (all.includes('루틴이 할 일')) alarmJudged++
+    if (req.url.includes('/chat/completions') && all.includes(CONFIRM_Q)) {
+      confirmed.push(/이미 있는 예약: «([^»]*)»/.exec(all)?.[1] || '')
+      const want = confirms.shift() || 'change'
+      const [pa, pb] = want === 'change' ? [0.96, 0.04] : [0.04, 0.96]
+      res.writeHead(200, { 'content-type': 'application/json' })
+      if (b.logprobs) {
+        const top = [{ token: 'A', logprob: Math.log(pa) }, { token: 'B', logprob: Math.log(pb) }]
+        return res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: want === 'change' ? 'A' : 'B' }, logprobs: { content: [{ token: top[0].token, logprob: top[0].logprob, top_logprobs: top }] }, finish_reason: 'length' }] }))
+      }
+      return res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: JSON.stringify({ choice: want === 'change' ? 'A' : 'B', confidence: 0.96 }) }, finish_reason: 'stop' }] }))
+    }
     if (!req.url.includes('/chat/completions') || !tools.includes('schedule_task') || !script.length) { res.writeHead(503); return res.end('{}') }
     routed.push(String([...(b.messages || [])].reverse().find((m) => m.role === 'user')?.content || ''))
     const { name, args } = script.shift()
@@ -181,6 +199,34 @@ test('F-NL-S-05 새 일이 「알림 등급 바꾸기」로 와도 — 다시 �
   await expect(p.locator('.row.r-agent').filter({ hasText: '주간 매출 정리 알림을 참고로 바꿀게요' })).toHaveCount(0)
   await expect(p.locator('.row.r-agent').filter({ hasText: '찾지 못했어요' })).toHaveCount(0)
   await p.screenshot({ path: path.join(SHOTS, 'nl-s-05-reread-new-task.png') })
+  expect(p.errors).toEqual([])
+  await p.context().close()
+})
+
+test('F-NL-S-06 라우터가 이미 있는 예약의 id 를 정확히 넣어도 — 곁의 판정이 「새 일」이면 바꾸지 않는다', async ({ browser }) => {
+  await S.q('delete from pro_messages where thread_id in (select id from pro_threads where user_id=$1)', [HY.id])
+  const target = await scheduleOf('서버 점검')
+  const before = target.state?.alarm
+  const p = await page(browser, HY)
+  await p.goto('/chat')
+  // (a) the router names 「서버 점검」 by its exact id; the reading beside says new work; read again: a new task
+  confirms.push('new')
+  script.push({ name: 'set_schedule_alarm', args: { schedule: target.id, level: 'urgent', ack: 'Changing it to urgent.' } })
+  script.push({ name: 'schedule_task', args: { name: 'Morning server check', cron: '0 9 * * *', prompt: 'check our server, alert if anything is wrong', notify: 'on_change', alarm: 'urgent', ack: "I'll check the server every morning at 9." } })
+  await send(p, 'every morning at 9 check our server and alert me as urgent if anything is wrong')
+  await expect(p.locator('[data-test="alarm-strong-chip"]').filter({ hasText: 'Morning server check' })).toBeVisible({ timeout: 30_000 })
+  expect(confirmed.at(-1)).toBe('서버 점검')
+  expect((await scheduleOf('서버 점검')).state?.alarm, 'the existing task is left as it was').toBe(before)
+  await expect.poll(async () => (await scheduleOf('Morning server check'))?.state?.alarm, { timeout: 10_000 }).toBe('strong')
+  await expect(p.locator('.row.r-agent').filter({ hasText: 'Changing it to urgent.' })).toHaveCount(0)
+  // (b) the same, and the second reading sees no new task either: nothing changed, said so — no 「바꿀게요」 before it
+  confirms.push('new')
+  script.push({ name: 'set_schedule_alarm', args: { schedule: target.id, level: 'info', ack: '참고로 바꿀게요.' } })
+  await send(p, '서버 쪽은 요즘 조용하네')
+  await expect(p.locator('.row.r-agent').filter({ hasText: '확실하지 않아 아무것도 바꾸지 않았어요' })).toBeVisible({ timeout: 30_000 })
+  await expect(p.locator('.row.r-agent').filter({ hasText: '참고로 바꿀게요.' })).toHaveCount(0)
+  expect((await scheduleOf('서버 점검')).state?.alarm).toBe(before)
+  await p.screenshot({ path: path.join(SHOTS, 'nl-s-06-exact-id-not-changed.png') })
   expect(p.errors).toEqual([])
   await p.context().close()
 })

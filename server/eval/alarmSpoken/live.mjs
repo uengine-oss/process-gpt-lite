@@ -10,9 +10,12 @@
 // `alarm` argument of schedule_task, the set_schedule_alarm tool, the schedule line's words for it; everything else the router sends is
 // main's), to tell what the router did before this change. Scored by the tool picked only (main has no level to read): a case that wants
 // set_schedule_alarm is 「n/a」 there.
-// As production (lib/agent.js settleAlarmTool): a set_schedule_alarm that names none of the listed tasks exactly is read again with
-// schedule_task alone — a new task then counts as schedule_task (「reasked」 in the row); otherwise the change stays, its task the one named
-// (「target」) or the conversation's own (「target=recent」 — what production takes from the conversation's 「예약됨」 chip).
+// As production (lib/agent.js settleAlarmTool): a set_schedule_alarm changes a listed task only when it names it exactly AND the reading
+// beside (lib/alarms.js confirmChange — the same fast model) says the words change that task; otherwise the words are read again with
+// schedule_task alone — a new task then counts as schedule_task (「reasked」 in the row) — and failing that, the conversation's own task
+// (a case with `before`: the task it made), confirmed the same way; anything else changes nothing (「unsure」 · 「none」).
+// A WRONG CHANGE — an existing task changed where the case wants anything but that change of that task (want ≠ set_schedule_alarm, or
+// another task than `task`) — is counted apart and fails the run: it must be 0.
 // A row's got is the tool, DELEGATE (the router answered with no tool), or FALLBACK (the router gave no answer in time and the turn went to
 // the agent — lib/agent.js routeTurn null).
 //   cd server && NODE_PATH=<word-extractor 가 있는 node_modules> node eval/alarmSpoken/live.mjs <env file> [runs] [--judge] [--baseline]
@@ -35,7 +38,7 @@ process.env.PRO_ROUTER_HINT_MS ||= '300'
 const { routeTurn, settleAlarmTool } = await import('../../lib/agent.js')
 const { chat } = await import('../../lib/llm.js')
 const { withLang } = await import('../../lib/lang.js')
-const { decideAlarm, saidLevel } = await import('../../lib/alarms.js')
+const { decideAlarm, saidLevel, confirmChange } = await import('../../lib/alarms.js')
 const { oddsOf } = await import('../../lib/decide.js')
 // (--baseline: the odds reading the router asks when it is slow — lib/agent.js toolWanted — with origin/main's words for 「a tool」 too)
 const MAIN_TOOL_LABEL = (label) => String(label)
@@ -78,11 +81,17 @@ for (const c of cases) {
     const hist = [...(c.before || []), { role: 'user', content: c.said }]
     let r = await withLang(lang, () => routeTurn({ user, session: { access_token: '' }, hist, now, call, ...(baseline ? { judge: mainJudge } : {}) }))
       .catch((e) => ({ error: e.message }))
+    const own = c.before ? TASKS[lang][1] : null // (the task the case's conversation made — production reads it from the 「예약됨」 chip)
     if (!baseline && r?.call?.function?.name === 'set_schedule_alarm') {
-      r = await withLang(lang, () => settleAlarmTool(r, { list: TASKS[lang], reask: () => routeTurn({ user, session: { access_token: '' }, hist, now, call, only: ['schedule_task'] }) }))
+      r = await withLang(lang, () => settleAlarmTool(r, { list: TASKS[lang],
+        reask: () => routeTurn({ user, session: { access_token: '' }, hist, now, call, only: ['schedule_task'] }),
+        confirm: (task, o) => confirmChange({ text: c.said, task, recent: !!o?.recent || task.id === own?.id, lang }).then((x) => x.change),
+        recent: async () => own }))
     }
     const got = r?.error ? `error: ${r.error.slice(0, 60)}` : r === null ? 'FALLBACK' : r?.call?.function?.name || 'DELEGATE'
     const a = r?.args || {}
+    const changed = got === 'set_schedule_alarm' && r?.target ? TASKS[lang].find((t) => t.id === r.target)?.name : null
+    const wrong = !baseline && !!changed && (c.want !== 'set_schedule_alarm' || changed !== (c.task || changed))
     let ok, detail = ''
     if (c.not) { ok = got !== c.not }
     else if (baseline && c.want === 'set_schedule_alarm') { ok = null; detail = ' (n/a — main has no such tool)' }
@@ -97,16 +106,18 @@ for (const c of cases) {
       }
       detail += ` → kept ${saidLevel(said) || (c.alarm === null ? 'judge' : 'normal')}`
     } else {
-      ok = got === c.want && a.level === c.level
-      detail = ` level=${a.level ?? '-'} schedule=${a.schedule ?? '-'}${got === 'set_schedule_alarm' ? ` target=${r.target ? TASKS[lang].find((t) => t.id === r.target)?.name : 'recent'}` : ''}${r?.reasked ? ' (reasked)' : ''}`
+      ok = got === c.want && a.level === c.level && !!changed && (!c.task || changed === c.task)
+      detail = ` level=${a.level ?? '-'} schedule=${a.schedule ?? '-'}${got === 'set_schedule_alarm' ? ` target=${changed || (r?.unsure ? 'unsure' : 'none')}` : ''}${r?.reasked ? ' (reasked)' : ''}`
     }
+    if (wrong) { ok = false; detail += ` · WRONG CHANGE of 「${changed}」` }
     if (ok !== null) { total++; if (ok) pass++ }
-    rows.push({ ok, said: c.said, got, args: a, reasked: !!r?.reasked, target: r?.target, want: c.want || `not ${c.not}`, alarm: c.alarm, level: c.level, line: `${ok === null ? 'N/A ' : ok ? 'PASS' : 'FAIL'} · ${c.said} → ${got}${detail} (want ${c.want || `not ${c.not}`}${!baseline && c.alarm !== undefined ? ` alarm=${c.alarm ?? '-'}` : ''}${!baseline && c.level ? ` level=${c.level}` : ''})` })
+    rows.push({ ok, said: c.said, got, args: a, reasked: !!r?.reasked, target: r?.target, changed, wrong, want: c.want || `not ${c.not}`, alarm: c.alarm, level: c.level, line: `${ok === null ? 'N/A ' : ok ? 'PASS' : 'FAIL'} · ${c.said} → ${got}${detail} (want ${c.want || `not ${c.not}`}${!baseline && c.alarm !== undefined ? ` alarm=${c.alarm ?? '-'}` : ''}${!baseline && c.level ? ` level=${c.level}` : ''})` })
   }
 }
 console.log(rows.map((r) => r.line).join('\n'))
 const fallbacks = rows.filter((r) => r.got === 'FALLBACK').length
-console.log(`alarm spoken${baseline ? ' (baseline — origin/main router)' : ''}: ${pass}/${total} · the router gave no answer in time (FALLBACK): ${fallbacks}`)
+const wrongChanges = rows.filter((r) => r.wrong).length
+console.log(`alarm spoken${baseline ? ' (baseline — origin/main router)' : ''}: ${pass}/${total} · the router gave no answer in time (FALLBACK): ${fallbacks}${baseline ? '' : ` · WRONG CHANGES of an existing task: ${wrongChanges} (must be 0)`}`)
 const out = new URL(`../../../openspec/specs/strong-alarm/e2e/results/alarm-spoken-eval${baseline ? '-baseline' : ''}.json`, import.meta.url)
-fs.writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), model: process.env.PRO_LLM_FAST_MODEL || null, baseline, runs, pass, total, fallbacks, rows: rows.map(({ line, ...r }) => r) }, null, 1))
+fs.writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), model: process.env.PRO_LLM_FAST_MODEL || null, baseline, runs, pass, total, fallbacks, wrongChanges, rows: rows.map(({ line, ...r }) => r) }, null, 1))
 process.exit(0)

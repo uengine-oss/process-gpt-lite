@@ -9,6 +9,8 @@
 //           다시 읽어 새 예약이면 그것으로(실제 모델 평가 3회차: 「매주 금요일 … 정리해서 알려 주는데, 이건 참고로만」이 없는 예약 바꾸기로 감),
 //           아니면 이 대화의 예약(target null) — 이름이 겹친다고(「주간 매출 정리」 ⊃ 「매출 정리」) 다른 예약을 고르지 않음
 //   NL-S-10 routeTurn only — 다시 읽을 때 고를 수 있는 도구는 schedule_task 하나
+//   NL-S-11 confirmChange — 이미 있는 예약을 바꾸기 전 곁의 판정(실제 모델 평가 4회차: 라우터가 「every morning at 9 … urgent」에 기존 예약의
+//           id 를 정확히 넣음) — changeMin 이상의 「바꾸기」만, 읽지 못하면 바꾸지 않음
 //   NL-S-08 느린 라우터에 두 번째로 물을 때는 긴 생각이 들어갈 자리(토큰 상한 4,000), 상한에서 잘려 도구 없이 끝난 답은 DELEGATE 가 아니라
 //           라우터 실패(null) — 실제 모델 평가에서 두 번째 물음 뒤 DELEGATE 가 모두 같은 ~16초(1,500 토큰 상한)에 왔다
 //   cd server && NODE_PATH=<word-extractor 가 있는 node_modules> node --test test/alarmSpoken.test.js
@@ -121,7 +123,7 @@ test('NL-S-08 느린 라우터의 두 번째 물음 — 토큰 상한 4,000, 상
   assert.equal(r.call, null)
 })
 
-test('NL-S-09 settleAlarmTool — 꼭 같게 가리킨 예약만, 아니면 예약 도구만 두고 다시 읽기, 그래도 아니면 이 대화의 예약', async () => {
+test('NL-S-09 settleAlarmTool — 꼭 같게 가리키고 곁의 판정이 「바꾸기」일 때만 그 예약, 아니면 예약 도구만 두고 다시 읽기, 그래도 아니면 확인된 이 대화의 예약 — 판정이 없으면 바꾸지 않음', async () => {
   const list = [{ id: '9f3a2c71-1111-4000-8000-000000000001', name: '노트 정리' }, { id: '4b8e0d12-2222-4000-8000-000000000002', name: '매출 정리' }]
   assert.equal(A.scheduleByArg(list, '9f3a2c71-1111-4000-8000-000000000001').name, '노트 정리')
   assert.equal(A.scheduleByArg(list, '4b8e0d12').name, '매출 정리', 'the id\'s first 8 characters (the router\'s list shows them)')
@@ -129,29 +131,78 @@ test('NL-S-09 settleAlarmTool — 꼭 같게 가리킨 예약만, 아니면 예�
   assert.equal(A.scheduleByArg(list, '주간 매출 정리'), null, 'a name inside another is not that task')
   assert.equal(A.scheduleByArg(list, '그 알림'), null)
   assert.equal(A.scheduleByArg(list, ''), null)
-  const change = (schedule) => ({ call: { function: { name: 'set_schedule_alarm', arguments: '{}' } }, args: { schedule, level: 'info', ack: '바꿀게요.' } })
-  const newTask = { call: { function: { name: 'schedule_task', arguments: '{}' } }, args: { name: '주간 매출 정리', cron: '0 17 * * 5', prompt: '…', alarm: 'info', ack: '네' } }
-  // named exactly: that task, no second reading
+  const change = (schedule) => ({ call: { function: { name: 'set_schedule_alarm', arguments: '{}' } }, args: { schedule, level: 'urgent', ack: '바꿀게요.' } })
+  const newTask = { call: { function: { name: 'schedule_task', arguments: '{}' } }, args: { name: '서버 점검', cron: '0 9 * * *', prompt: '…', alarm: 'urgent', ack: '네' } }
+  const none = async () => ({ call: null, args: {} })
   let asked = 0
-  let r = await A.settleAlarmTool(change('노트 정리'), { list, reask: async () => { asked++; return newTask } })
+  const reask = (r) => async () => { asked++; return r }
+  const confirmed = (answer) => { const seen = []; const f = async (task, o) => { seen.push([task.name, o]); if (answer instanceof Error) throw answer; return answer }; f.seen = seen; return f }
+  // named exactly and the reading beside says 「바꾸기」: that task, no second reading
+  let c = confirmed(true)
+  let r = await A.settleAlarmTool(change('노트 정리'), { list, reask: reask(newTask), confirm: c })
   assert.equal(r.target, list[0].id)
   assert.equal(asked, 0)
-  // named none of the person's: read again with schedule_task alone — new work said with its level is that new task
-  r = await A.settleAlarmTool(change('주간 매출 정리'), { list, reask: async () => { asked++; return newTask } })
-  assert.equal(asked, 1)
-  assert.equal(r.call.function.name, 'schedule_task')
-  assert.equal(r.args.alarm, 'info')
-  assert.equal(r.reasked, true)
-  assert.equal(r.target, undefined)
-  // read again, no new task (no tool, no answer, an error): the conversation's own task (target null) — never another task by its name
-  for (const again of [async () => ({ call: null, args: {} }), async () => null, async () => { throw new Error('router down') }]) {
-    r = await A.settleAlarmTool(change('그 알림'), { list, reask: again })
+  assert.deepEqual(c.seen, [['노트 정리', { named: true }]])
+  // named exactly (by its id — eval r4) but the reading says new work, or is unsure, or gives none: never that change — read again
+  for (const answer of [false, null, new Error('odds down')]) {
+    asked = 0
+    r = await A.settleAlarmTool(change('4b8e0d12-2222-4000-8000-000000000002'), { list, reask: reask(newTask), confirm: confirmed(answer) })
+    assert.equal(asked, 1)
+    assert.equal(r.call.function.name, 'schedule_task', 'the new task')
+    assert.equal(r.reasked, true)
+    // …and when the second reading sees no new task either: nothing changed, said as unsure
+    r = await A.settleAlarmTool(change('4b8e0d12-2222-4000-8000-000000000002'), { list, reask: none, confirm: confirmed(answer) })
     assert.equal(r.call.function.name, 'set_schedule_alarm')
     assert.equal(r.target, null)
+    assert.equal(r.unsure, true)
   }
+  // no reading given at all: never a change
+  r = await A.settleAlarmTool(change('노트 정리'), { list, reask: none })
+  assert.equal(r.target, null)
+  // named none of the person's: read again — new work is that new task
+  asked = 0
+  r = await A.settleAlarmTool(change('주간 매출 정리'), { list, reask: reask(newTask), confirm: confirmed(true) })
+  assert.equal(r.reasked, true)
+  // …no new task: this conversation's own task, if the reading beside confirms it too (「그 알림 …로 바꿔」)
+  const own = list[1]
+  c = confirmed(true)
+  r = await A.settleAlarmTool(change('그 알림'), { list, reask: none, confirm: c, recent: async () => own })
+  assert.equal(r.target, own.id)
+  assert.deepEqual(c.seen, [['매출 정리', { recent: true }]])
+  r = await A.settleAlarmTool(change('그 알림'), { list, reask: none, confirm: confirmed(false), recent: async () => own })
+  assert.equal(r.target, null)
+  assert.equal(r.unsure, true)
+  // …no task of this conversation: not found (not unsure)
+  r = await A.settleAlarmTool(change('그 알림'), { list, reask: none, confirm: confirmed(true), recent: async () => null })
+  assert.equal(r.target, null)
+  assert.equal(r.unsure, false)
   // any other routing as it came
   const other = { call: { function: { name: 'run_schedule_now' } }, args: {} }
   assert.equal(await A.settleAlarmTool(other, { list, reask: async () => newTask }), other)
+})
+
+test('NL-S-11 confirmChange — 곁의 판정(첫 토큰 확률)으로 「이 예약의 세기만 바꾸라는 말인가, 새 일인가」, changeMin 이상일 때만 바꾸기, 읽지 못하면 null', async () => {
+  const AL = await import('../lib/alarms.js')
+  const task = { id: 't-1', name: '쇼핑몰 서버 점검', prompt: '쇼핑몰 서버 상태를 점검' }
+  let got = null
+  const pick = (probabilities, strategy = 'logprob') => async (state, question, options, o) => { got = { state, question, options, o }; return probabilities ? { choice: Object.entries(probabilities).sort((a, b) => b[1] - a[1])[0][0], probabilities, confidence: Math.max(...Object.values(probabilities)), strategy } : null }
+  let r = await AL.confirmChange({ text: '그 알림 긴급으로 바꿔', task, recent: true, lang: 'ko' }, { pick: pick({ change: 0.93, new: 0.07 }) })
+  assert.deepEqual([r.change, r.via], [true, 'logprob'])
+  assert.deepEqual(got.options.map((o) => o.key), ['change', 'new'])
+  assert.match(got.state, /사람이 말로 정한|이미 있는 예약의 세기를 바꾸면/)
+  assert.match(got.state, /사람이 한 말: «그 알림 긴급으로 바꿔»/)
+  assert.match(got.state, /이미 있는 예약: «쇼핑몰 서버 점검» — 하는 일: «쇼핑몰 서버 상태를 점검»/)
+  assert.match(got.state, /방금 만들었거나 돌렸다: 예/)
+  assert.match(got.question, /새로 할 일/)
+  assert.equal(got.o.timeoutMs, 4000)
+  // below changeMin (0.8), new work, no reading, an error: not a change
+  assert.equal((await AL.confirmChange({ text: '…', task }, { pick: pick({ change: 0.7, new: 0.3 }) })).change, false)
+  assert.equal((await AL.confirmChange({ text: 'every morning at 9 check our server and alert me as urgent', task }, { pick: pick({ change: 0.1, new: 0.9 }) })).change, false)
+  assert.equal((await AL.confirmChange({ text: '…', task }, { pick: pick(null) })).change, null)
+  assert.equal((await AL.confirmChange({ text: '…', task }, { pick: async () => { throw new Error('down') } })).change, null)
+  // a model with no log-probabilities answers in JSON (one choice, its confidence)
+  assert.equal((await AL.confirmChange({ text: '…', task }, { pick: async () => ({ choice: 'change', probabilities: { change: 0.9 }, confidence: 0.9, strategy: 'json' }) })).change, true)
+  assert.equal((await AL.confirmChange({ text: '…', task }, { pick: async () => ({ choice: 'new', probabilities: { new: 0.9 }, confidence: 0.9, strategy: 'json' }) })).change, false)
 })
 
 test('NL-S-10 routeTurn only — 다시 읽을 때는 schedule_task 하나만', async () => {

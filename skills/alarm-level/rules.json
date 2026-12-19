@@ -3,5 +3,8 @@
   "infoMin": 0.7,
   "askMin": 0.6,
   "timeoutMs": 8000,
-  "textChars": 600
+  "textChars": 600,
+  "changeMin": 0.8,
+  "changeTimeoutMs": 4000,
+  "changeJsonTimeoutMs": 8000
 }
