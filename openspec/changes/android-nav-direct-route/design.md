@@ -67,7 +67,7 @@
 
 ### 4. 결과는 약속 · 검색어마다 한 번 — `place_nav` 의 새 키, SQL 없음
 
-`place_nav.routing[<검색어>]`(맡은 때)와 `place_nav.routes[<검색어>]`(`{state, cands, n, p, by, model, at}`)를 #299 의 맡기 방식(조건부 update)으로 쓴다. 다른 서버는 `routes` 가 생기기를 `waitMs`(12초)까지 0.4초마다 읽어 기다리고, 없으면 그 누름은 검색 열기다. 맡은 서버가 멈추면 `claimSec`(30초) 뒤 이어받는다. 한 번 전체는 `min(waitMs, claimSec − 5초)` 안에 끝낸다. 카카오가 안 된 결과는 저장하지 않는다(다음 누름이 다시). 모든 쓰기는 그 키만 `||` 로 바꾼다.
+`place_nav.routing[<검색어>]`(맡은 때)와 `place_nav.routes[<검색어>]`(`{state, cands, n, p, by, model, at}`)를 #299 의 맡기 방식(조건부 update)으로 쓴다. 다른 서버는 `routes` 가 생기기를 `waitMs`(12초)까지 0.4초마다 읽어 기다리고, 없으면 그 누름은 검색 열기다. 맡은 서버가 멈추면 `claimSec`(30초) 뒤 이어받는다. 한 번 전체는 `min(waitMs, claimSec − 5초)` 안에 끝낸다. 카카오가 안 된 결과는 저장하지 않는다(다음 누름이 다시). 모든 쓰기는 그 키만 `||` 로 바꾼다 — 판단 · 사람들의 답 · 지금 쓰이는 다른 검색어의 결과는 그대로이고, 더는 쓰이지 않는 검색어의 결과만 아래처럼 지운다.
 
 남기는 결과는 지금 쓰이는 검색어(지금의 장소 글 · 사람들의 지금 답)의 것뿐이다 — 결과를 쓸 때 같은 update 안에서 그 밖의 키를 지운다(답을 바꾸면 옛 답의 결과가 쌓이지 않음, 독립 검증 B3-2). 사람마다 새 찾기는 서버 프로세스마다 한 시간에 `route.perHour`(30)번까지 — 넘으면 검색 열기(장소 판단의 `judges` 처럼 프로세스마다의 안전망, 실제 상한은 「장소 글이나 내 답만」이 정함).
 
@@ -81,7 +81,7 @@
 
 ### 6. 회사 지도 키 — 보관함(쓰기만), REST 키는 서버 밖으로 나가지 않음, 앱 키는 누름에만
 
-키 셋(`kakaoRest` · `tmap` · `kakaoNative`)을 `googleClient.js` 와 같은 회사 몫 보관함에 `apikey` 종류 · 키마다 한 site(`map-kakao-rest` 등)로 둔다(`server/lib/mapKeys.js`). 관리 화면(`src/components/MapKeysAdmin.vue`, 설정 › 시스템 설정)은 「저장됨 · 날짜」만 보인다. 관리자 판정은 기존 `team.isAdmin`. 경로는 `routes/agenda.js` 의 `/agenda/map-keys`(새 서버 파일 · `server/index.js` 변경 없음).
+키 셋(`kakaoRest` · `tmap` · `kakaoNative`)을 `googleClient.js` 와 같은 회사 몫 보관함에 `apikey` 종류 · 키마다 한 site(`map-kakao-rest` 등)로 둔다(`server/lib/mapKeys.js`). 보관함에 회사 키를 두고 읽는 일(캐시 · 저장 · 지우기)은 Home 배경 사진 사이트 키(`server/lib/background/service.js` — Unsplash · Pexels)와 같은 일이라 `server/lib/companyKeys.js` 하나로 묶고 두 기능이 함께 쓴다(독립 검증 B1-1 — 같은 일을 하는 두 번째 구현을 만들지 않음, 배경 시험 5/5 · 22 그대로 통과). 화면(`MapKeysAdmin.vue`)은 키 셋 · 등록 안내가 달라 `BackgroundAdmin.vue` 와 따로 둔다. 관리 화면(`src/components/MapKeysAdmin.vue`, 설정 › 시스템 설정)은 「저장됨 · 날짜」만 보인다. 관리자 판정은 기존 `team.isAdmin`. 경로는 `routes/agenda.js` 의 `/agenda/map-keys`(새 서버 파일 · `server/index.js` 변경 없음).
 
 - 카카오 REST 키: 서버의 카카오 요청 머리글에만. 응답 · 기록 · 오류 글에 없음(시험 RT-U-02 · 09 · RT-I-04 · 05 · F-RT-01 · 02).
 - 티맵 · 카카오 네이티브 앱 키: **업체 규격이 휴대폰에서 쓰게 한 키**라(아래 「회사별 키의 한계와 정한 것」 Q1 (가) — 「API 응답에 키 금지」의 유일한 예외) 그 앱으로 누른 그 회사 사람의 `POST /api/agenda/:id/route` 응답에만 `key` 로 담는다. 페이지는 그 누름에서 다리로 건네고 저장하지 않는다(`PlaceButton.vue` 의 지역 변수). Home · 설정 · 다른 앱의 응답에는 없다(F-RT-02 가 모든 응답을 확인).
@@ -136,6 +136,12 @@ classDiagram
   class Weigh["lib/agenda/weigh.js"] {
     <<module>>
     +weighOptions() weights
+  }
+  class CompanyKeys["lib/companyKeys.js"] {
+    <<module>>
+    +companyKey(site) key_savedAt
+    +saveCompanyKey(site, key)
+    +removeCompanyKey(site)
   }
   class MapKeys["lib/mapKeys.js"] {
     <<module>>
@@ -197,7 +203,8 @@ classDiagram
   Route --> Weigh
   Route --> MapKeys : kakaoRest · tmap · kakaoNative
   Route --> Place : searchWords · destOf · placeMissing
-  MapKeys --> Vault
+  MapKeys --> CompanyKeys
+  CompanyKeys --> Vault
   PlaceButton --> NavLink
   Admin --> Routes
   NavLink --> Bridge
@@ -314,4 +321,5 @@ flowchart LR
 - 앱 JVM 56/56(NavAppsTest 8), 디버그 APK 0.3.2. 병합된 매니페스트에 새 권한 없음 · 카카오톡 패키지 빠짐 확인.
 - 실제 Lite 화면 Playwright F-RT-01~05(`playwright-f-rt.txt`, 1280 · 390 · 밤 · 영어). 카카오 로컬 · 판정 모델 · Android 다리는 대역.
 - **RT-M 실제 판정 모델**(회사 게이트웨이, 오케스트레이터): 11/12, 모두 첫 토큰 확률, 틀린 곳으로 바로 연 것 0(`route-model-eval.json`). 경계 사례: 후보가 모두 다른 이름인 「가나정밀 본사」가 검색 열기 대신 고르기(없음 0.424 < 0.6)였다 — 사람이 후보를 보고 「여기 없어요 · 검색으로 열기」를 누르는 안전한 쪽이라 기준값은 그대로 둔다.
+- 에뮬레이터 AN-E(실제 앱 0.3.2 + 같은 패키지 이름의 대역 앱): 다섯 번 시도했으나 공용 잠금 대기 · 에뮬레이터 과부하(System UI 응답 없음)로 끝내지 못했다(record 「에뮬레이터 시험」). 실제 앱 흐름은 데모 영상 녹화로 확인하고, 링크 꼴은 AN-J 가 공식 꼴과 글자 그대로 맞춘다.
 - 하지 않은 것(사람 몫): 실제 카카오 REST 키 검색, 실제 티맵 · 카카오내비 · 네이버 지도 · 카카오맵 앱, 카카오내비 등록(정식 키 해시) 뒤 실제 실행, 실행 중 키 바꾸기.

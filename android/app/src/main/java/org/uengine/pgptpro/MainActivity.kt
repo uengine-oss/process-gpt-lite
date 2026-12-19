@@ -270,4 +270,4 @@ class MainActivity : AppCompatActivity() {
 }
 
 /** Version string without enabling the BuildConfig feature. */
-object BuildConfigLite { const val VERSION = "0.3.1" }
+object BuildConfigLite { const val VERSION = "0.3.2" }  // (with versionName in app/build.gradle.kts)
