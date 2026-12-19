@@ -5,6 +5,8 @@
 //   NL-S-05 라우터의 schedule_task 에 alarm(urgent · normal · info, 사람이 말했을 때만 — 필수 아님)
 //   NL-S-06 라우터의 set_schedule_alarm(schedule · level · ack) — 이미 있는 예약의 등급을 말로 바꾸기, 예약 목록 줄이 그 도구를 말함
 //   NL-S-07 라우터가 돌려준 인자가 그대로 온다(말로 정한 긴급 · 바꾸기)
+//   NL-S-08 느린 라우터에 두 번째로 물을 때는 긴 생각이 들어갈 자리(토큰 상한 4,000), 상한에서 잘려 도구 없이 끝난 답은 DELEGATE 가 아니라
+//           라우터 실패(null) — 실제 모델 평가에서 두 번째 물음 뒤 DELEGATE 가 모두 같은 ~16초(1,500 토큰 상한)에 왔다
 //   cd server && NODE_PATH=<word-extractor 가 있는 node_modules> node --test test/alarmSpoken.test.js
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
@@ -19,8 +21,12 @@ const server = http.createServer((req, res) => {
     const b = JSON.parse(raw || '{}')
     calls.push(b)
     const r = (await respond(b)) || {}
+    let closed = false
+    res.on('close', () => { closed = true })
+    if (r.delay) await new Promise((ok) => setTimeout(ok, r.delay))
+    if (closed) return
     res.writeHead(200, { 'Content-Type': 'application/json' })
-    res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: r.content ?? null, ...(r.tool_calls ? { tool_calls: r.tool_calls } : {}) }, finish_reason: 'stop' }] }))
+    res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: r.content ?? null, ...(r.tool_calls ? { tool_calls: r.tool_calls } : {}) }, finish_reason: r.finish || 'stop' }] }))
   })
 })
 
@@ -85,3 +91,29 @@ test('NL-S-07 라우터가 읽은 등급이 인자로 그대로 온다 — 새 �
   assert.equal(r.call.function.name, 'set_schedule_alarm')
   assert.deepEqual([r.args.schedule, r.args.level], ['서버 점검', 'info'])
 })
+
+test('NL-S-08 느린 라우터의 두 번째 물음 — 토큰 상한 4,000, 상한에서 잘려 도구 없이 끝나면 라우터 실패(null)', async () => {
+  const toolJudge = async () => ({ probabilities: { tool: 0.97, agent: 0.03 }, choice: 'tool' })
+  const hist = [{ role: 'user', content: '매일 9시에 서버 점검하고 문제 있으면 긴급으로 알려 줘' }]
+  // the first ask is slow (past its limit), the second one answers with the tool: asked with room for a long deliberation
+  let n = 0
+  respond = () => (n++ === 0 ? { delay: 800, content: 'DELEGATE' } : call('schedule_task', { name: '서버 점검', cron: '0 9 * * *', prompt: '서버 점검', alarm: 'urgent', ack: '네' }))
+  calls.length = 0
+  let r = await A.routeTurn({ user, session, hist, now: 'now', judge: toolJudge, limitMs: 300, retryMs: 5000 })
+  assert.equal(r.call.function.name, 'schedule_task')
+  const asks = calls.filter((b) => (b.tools || []).length)
+  assert.deepEqual(asks.map((b) => b.max_tokens), [A.ROUTER_TOKENS, A.ROUTER_RETRY_TOKENS])
+  assert.ok(A.ROUTER_RETRY_TOKENS > A.ROUTER_TOKENS)
+  // the second ask cut off at its cap mid-thought, no tool: not a DELEGATE — the router failed (null), counted
+  const before = A.routerStats.fallbacks
+  n = 0
+  respond = () => (n++ === 0 ? { delay: 800, content: 'DELEGATE' } : { content: '먼저 이 요청이 예약인지 지금 할 일인지', finish: 'length' })
+  r = await A.routeTurn({ user, session, hist, now: 'now', judge: toolJudge, limitMs: 300, retryMs: 5000 })
+  assert.equal(r, null)
+  assert.equal(A.routerStats.fallbacks, before + 1)
+  // a plain DELEGATE (the router's own answer, not cut off) stays a DELEGATE
+  respond = () => ({ content: 'DELEGATE' })
+  r = await A.routeTurn({ user, session, hist: [{ role: 'user', content: 'RDF 트리플이 뭐야?' }], now: 'now' })
+  assert.equal(r.call, null)
+})
+

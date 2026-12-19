@@ -1,46 +1,48 @@
-# 검증: notification-urgency-levels (2026-12-19 18:29 · 단계 A+B)
+# 검증 — notification-urgency-levels (2026-12-19 18:49 · 단계 A+B)
 
 ## 요약
-proposal · 델타 둘(strong-alarm · android-app) · design · tasks를 읽었습니다. 기존 `strong-alarm` · `android-app` · `mobile-push` 스펙과 견주었고, 서버 코드(`noticeLevels.js` · `notify.js` · `alarms.js` · `agent.js` · `scheduleIntent.js`), `src/androidAlarm.js`, 안드로이드 `Notices.kt`, SQL 093도 확인했습니다. 모순이나 원칙 위반(❌)은 찾지 못했습니다. 가장 큰 지적은 세 가지입니다:
-- 「참고는 푸시하지 않음」은 `mobile-push` 계약을 바꾸는데, 그 스펙은 고치지 않고 아카이브 때로 미뤄 두었습니다.
-- 실제 라우터 모델 평가 결과는 1회차(26/34)만 저장소에 있습니다.
-- 같은 등급이 「강력 알람」 · 「아주 긴급」 두 이름으로 보입니다.
+proposal, 스펙 델타 2개(strong-alarm · android-app), design, tasks를 읽었습니다. 관련 기존 스펙 strong-alarm · android-app · mobile-push · turn-plan · guardrails도 함께 봤습니다. 서버(`noticeLevels.js` · `notify.js` · `alarms.js` · `agent.js` · `missions.js`), 웹(`androidAlarm.js`), 앱(`Notices.kt` · `MainActivity` · `AwarenessService`), SQL 093도 직접 확인했습니다. MODIFIED 델타는 원래 요구와 시나리오를 빠짐없이 옮겼습니다. 권한(자기 루틴 · 프로세스 예약 400) · 테넌트 분리 · 「뜻은 모델이」 원칙도 코드에서 지켜집니다. 가장 큰 지적은 네 가지입니다. ① guardrails 스펙의 「서비스 이름이 든 말은 곧바로 에이전트로」 지름길에 예외가 생겼는데, 그 스펙은 고치지 않았습니다. ② 「기록만」 시나리오가 새 MUST NOT 규칙과 다른 길(판정 모델)을 적고 있습니다. ③ 실제 모델 평가의 합격 기준(NL-S)을 아직 다시 재지 않았습니다. ④ 앱의 보통 알림이 대화방 메시지를 방마다 묶지 않습니다.
 
 ## A. 요구사항
 | # | 항목 | 근거(파일 · 요구) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| A1 | proposal과 델타가 같은 말을 함: 세 등급, 만든 쪽이 정함, 말한 등급이 이김, 상황 단서 울림은 사람이 켤 때만 | proposal 「구현에서 정한 것」 · 「피드백 재작업」 ↔ strong-alarm 「알림마다 급함 등급이 있고, 만든 쪽이 정한다」 · 「세기는 모델이 사람 말에서 읽고, 애매하면 묻는다」 | ✅ | — |
-| A1 | 방해 금지 예외가 기본값까지 두 스펙에서 같음(아주 긴급은 기본 「그래도 울리기」) | strong-alarm MODIFIED 「강력 알람은 받을 때까지 울리고…」 ↔ android-app ADDED 「안드로이드 앱은 급함 등급대로 알리고…」 | ✅ | — |
-| A1 | 같은 등급의 이름이 둘임. 말로 정하면 칩이 「강력 알람 · 받을 때까지 울려요」, 말로 바꾸면 「아주 긴급으로 바꿨어요」. Home 꼬리표도 종류에 따라 「강력 알람」 · 「아주 긴급」으로 갈림 | strong-alarm F-NL-S-01 · F-NL-S-02 · NL-F-01a, `server/lib/alarms.js` chipFor | ⚠️ | 이름을 하나로 맞추거나, 옛 이름을 둔 까닭을 위임 판단으로 적기 |
-| A1 | PO는 「아주 긴급 = 전화처럼 울림」을 요청했는데, 상황 단서의 아주 긴급은 기본이 「알림만」 | proposal 「구현에서 정한 것」(위임 판단 · spec-check 1회차), design 결정 4 | ⚠️ | 위임 판단으로 적혀 있음. 검수 때 PO에게 알리기 |
-| A2 | 요구마다 시나리오가 있음: 찾지 못함 · 남의 루틴 404 · 잘못된 값 400 · 프로세스 예약 400 · 판정 실패 → 보통 · 테이블 없음 → 보통 · 두 번 알리지 않음(seen) · 옛 앱 | strong-alarm 「바꿀 루틴을 찾지 못했다」 · 「프로세스 예약의 세기는 API 로도 바꾸지 못한다」, android-app NL-J · NL-F-01c | ✅ | — |
-| A2 | 휴대폰 알림 허용(Android 13 POST_NOTIFICATIONS)을 거부했을 때 보통 · 참고 알림이 어떻게 되는지 정한 문장이 없음 | android-app ADDED 「안드로이드 앱은 급함 등급대로…」 | ⚠️ | 「알림 허용이 없으면 Home 목록에만」 같은 한 줄과 시나리오 |
-| A2 | 다른 기기에서 처리한 보통 · 참고 알림이 이 휴대폰 알림 창에 남음, 앱이 닫혀 있으면 오지 않음 | android-app ADDED(범위 밖 명시), design Risks | ⚠️ | 범위 밖으로 까닭과 함께 적혀 있음. 후속(FCM) |
-| A3 | 권한은 서버가 확인함: 자기 루틴만(`user_id` 조건 · 404), 등급 테이블은 RLS 켬 · anon/authenticated 권한 회수 · 회사로 나눔 | `server/lib/alarms.js` setAlarm, `server/sql/093_notice_levels.sql`, `noticeLevels.js` levelsOf(tenant_id) | ✅ | — |
-| A3 | 저장 공간: 알림 행이 지워져도 `pro_notice_levels` 행이 남음(정리 없음) | design Risks(후속 `notice-levels-cleanup`), tasks 9 | ⚠️ | 위임 판단으로 적혀 있음. 후속 change를 보드에 올리기 |
-| A3 | 다국어: 칩 · 문구가 한국어 · 영어 둘 다 있음. 새 환경 변수 없음(`infoMin`은 스킬 rules.json) | `alarms.js` L(...), design 「배포」 | ✅ | — |
-| A4 | MODIFIED 델타가 원래 요구를 빠짐없이 옮김. 「강력 알람」 스위치 → 「알림 등급」, `{level}`에 urgent · info 추가, 옛 값 strong도 받음. 원래 시나리오 모두 남음 | strong-alarm 「루틴마다 알림 세기가 있다」 · 「세기는 모델이…」 · 「강력 알람은 받을 때까지…」, android-app 「웹과 앱은 다리로…」 · 「상황 판단은…」 · 「단서만 Lite 에 올라가…」 | ✅ | — |
-| A4 | 「스킬 · 프로세스를 돌리는 루틴에는 묻지 않는다」가 「프로세스를 시작하는 루틴에는 묻지 않는다(스킬 주기 임무는 루틴과 같다)」로 바뀜. 뜻이 달라진 수정 | strong-alarm 「세기는 모델이 사람 말에서 읽고, 애매하면 묻는다」 | ✅ | design 결정 6에 까닭이 있음 |
-| A4 | 「참고는 웹 푸시하지 않음」 · 「아주 긴급은 requireInteraction」은 푸시 계약을 바꾸는데, `mobile-push` 스펙은 MODIFIED하지 않고 strong-alarm에 적음. `mobile-push` Purpose는 「행이 생기면 알림 피드가 기기로 푸시를 보낸다」 | `openspec/specs/mobile-push/spec.md` Purpose, strong-alarm ADDED NL-U, tasks 9(아카이브 때 Purpose 고침) | ⚠️ | 아카이브 때로 미룬 일로 적혀 있음. 할 수 있으면 지금 mobile-push 델타에 한 줄 더하기 |
-| A4 | 스펙 본문에 `pro_schedules.state.alarm` · 「운영 SQL 093」 같은 구현 세부가 있음(config rules.specs) | strong-alarm ADDED · MODIFIED 1 | ⚠️ | 앞의 것은 기존 스펙에도 있음. SQL 번호는 design으로 옮기는 것을 고려 |
-| A5 | 열린 다른 change 없음(`openspec/changes/*`에는 이 change만 있음). design에 열린 PR(#299 · #307 등)과 병합 충돌 가능성이 적혀 있음 | Glob `openspec/changes/*/proposal.md`, design Risks | ✅ | — |
+| A1-1 | proposal과 델타의 일치 | proposal 「Capabilities」(strong-alarm 추가 1 · 수정 3, android-app 추가 1 · 수정 3)가 델타와 같음. 「일정」 등급은 「구현에서 정한 것」에서 보통으로 정함 | ✅ | — |
+| A1-2 | 「기록만」 시나리오와 새 규칙 | strong-alarm 「세기는 모델이 사람 말에서 읽고…」 — 「사람이 말로 정한 등급이 이긴다 … 판정 모델에 묻지 않으며(MUST NOT)」. 그런데 시나리오 「「알림 없이 기록만」」은 사람이 분명히 말했는데도 「판정 모델이 참고를 0.7 이상으로 고른다」고 적음(「강력한 알람으로」 시나리오도 길이 적혀 있지 않음) | ⚠️ | 두 시나리오의 WHEN에 「라우터가 등급 인자를 넘기지 않은 때(두 번째 길)」를 적거나, 기대 결과를 「판정 없이 인자로」로 고치기 |
+| A1-3 | 아주 긴급 카드의 「받음」 · 「상황」 카드 예외 | strong-alarm 추가 요구 · 「강력 알람은 받을 때까지 울리고…」 둘째 문단 · NL-F-01a가 같은 말을 함 | ✅ | — |
+| A1-4 | 방해 금지 중 「알림만」 = 「소리 나는 알림」 | android-app 추가 요구. `Notices.kt`의 채널은 IMPORTANCE_HIGH이고 방해 금지를 뚫는 설정이 없음. 방해 금지 중에는 소리가 나지 않을 수 있음 | ⚠️ 확인 못 함 | 에뮬레이터에서 방해 금지를 켜고 확인한 뒤 문구를 「알림 하나」로 바꿀지 정하기 |
+| A2-1 | 실패 · 빈 상태 · 권한 · 찾지 못함 | 테이블 없음 → 보통(NL-U), 판정 실패 → 보통, 남의 루틴 404, 프로세스 예약 400, 「어느 예약 작업인지 찾지 못했어요」 시나리오가 모두 있음 | ✅ | — |
+| A2-2 | 두 번 · 동시에 | 같은 알림은 한 번만(`raiseAlarm` answered, `notifyNotice` seen · 300개 기억), 같은 단서는 카드 하나 | ✅ | — |
+| A2-3 | 방해 금지 「알림만」으로 바뀐 아주 긴급의 그 뒤 | android-app 「웹과 앱은 다리로…」 「notified」 — 방해 금지가 끝난 뒤 다시 울리는지, 「받음」이 서버로 가는지 적혀 있지 않음(코드는 `first(id)`로 다시 울리지 않음) | ⚠️ | 「방해 금지가 끝나도 다시 울리지 않음 · Home 카드의 「받음」으로 치움」을 한 줄로 적기 |
+| A2-4 | 다른 기기에서 처리한 보통 알림이 휴대폰 알림 창에 남음 | android-app 추가 요구 「범위 밖 — … 후속」 | ⚠️ | 이유가 적혀 있으므로 그대로 둠 |
+| A3-1 | 권한 · 보안 | SQL 093: RLS를 켜고 anon · authenticated 권한을 거둠. `setAlarm`은 `user_id` · `process_id is null`로 확인하고, API는 `ownSchedule`로 서버가 확인함 | ✅ | — |
+| A3-2 | 여러 회사 · 여러 대 | `pro_notice_levels.tenant_id`, `levelsOf`가 tenant로 거름. 상태는 DB에 있고, 프로세스 메모리 `missingAt`은 테이블이 있는지 기억해 두는 값일 뿐임 | ✅ | — |
+| A3-3 | 저장 공간 · 정리 | 알림 행이 지워져도 등급 행은 남음 — design Risks 「후속 change 후보 `notice-levels-cleanup`」 | ⚠️ | 후속 change를 보드에 올리기 |
+| A3-4 | 운영 설정 · 문서 | 새 환경 변수 없음(`ROUTER_RETRY_TOKENS`는 코드 상수). deploy.json에 SQL 093과 검증 SQL이 있음 | ✅ | — |
+| A3-5 | 다국어 | 칩 · 안내를 `L()`로 한국어 · 영어 둘 다 씀(`alarms.js` chipFor · changeAlarm, `agent.js` 찾지 못함) | ✅ | — |
+| A3-6 | 공개 저장소 | proposal에 요청 녹화의 Google Drive 링크가 있음. record.md에 「Qwen3-TTS(안치윤 복제)」라는 사람 이름이 있음. 실제 인물 · 녹화 내용인지 확인 못 함 | ⚠️ 확인 못 함 | 링크를 공개해도 되는지, 이름이 실명인지 확인하고, 실명이면 빼기 |
+| A4-1 | MODIFIED가 원래 요구를 옮겼는지 | strong-alarm 수정 3개 · android-app 수정 3개를 `openspec/specs/*/spec.md`와 대조함. 원래 문장 · 시나리오가 모두 남아 있고, 바뀐 것(스위치 → 「알림 등급」, 스킬 주기 임무도 판정, 등급 셋)은 뜻이 있는 변경임 | ✅ | — |
+| A4-2 | guardrails 지름길과 겹침 | guardrails 「관리자는 채팅으로도 가드레일을 바꾼다」 셋째 문단: 「연결된 서비스 이름이 들어간 메시지는 곧바로 에이전트로 간다」. 이 change(strong-alarm 수정 「세기는 모델이…」 · `agent.js` `namedTask`)는 사람의 루틴 이름이 든 말이면 그 지름길을 건너뜀. 같은 지름길을 두 스펙이 다르게 정함 | ⚠️ | guardrails 또는 turn-plan의 지름길 문장에 「그 사람의 예약 작업 이름이 든 말은 라우터로(스펙 strong-alarm)」를 더하는 MODIFIED를 넣기 |
+| A4-3 | 라우터 두 번째 물음의 상한 · 잘린 답 | turn-plan 「처리 방법 판단이 실패하거나 늦어도 요청은 에이전트가 맡는다」 — 잘린 답을 「라우터 실패」로 둬도 결과(에이전트 · 바로 답)는 그 요구와 같음 | ✅ | — |
+| A4-4 | mobile-push · strong-alarm Purpose 문장 | mobile-push Purpose 「행이 생기면 … 푸시를 보낸다」(참고는 이제 빠짐), strong-alarm Purpose 「새 테이블 · SQL 은 없다」 — tasks 9에 「아카이브할 때 고치기」로 적혀 있음 | ⚠️ | 아카이브 PR에서 꼭 고치기 |
+| A4-5 | 앱 보통 알림과 mobile-push 「대화방 메시지는 방마다 알림 하나로 묶는다」 | `androidAlarm.js` notifyPending은 `chat` 행도 보통으로 하나씩 넘기고, `Notices.kt` post는 알림 id마다 따로 띄움. 앱에서는 대화방 메시지가 메시지마다 하나씩 뜸(웹 푸시 요구와 다르게 동작함) | ⚠️ | android-app 추가 요구에 「대화방 알림은 방마다 하나(같은 태그)」를 적거나, 지금은 범위 밖이라고 밝히기 |
+| A5 | 열린 다른 change | `openspec/changes/*` 중 archive를 빼면 이 change 하나뿐(Glob) | ✅ | — |
 
 ## B. 설계
 | # | 항목 | 근거(파일 · 모듈) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| B1 | 기존 것을 다시 씀: 아주 긴급은 기존 강력 알람(`raiseAlarm` · AlarmService), 루틴 찾기는 기존 `pickSchedule` · `recentScheduleIds`, 판정은 기존 `judge` · 스킬 `alarm-level`, 웹 푸시는 기존 feedOnce · pushRows | `server/lib/scheduleIntent.js:29`, `server/lib/agent.js:1555`, `server/lib/notify.js:299-346` | ✅ | — |
-| B1 | 본판 `notifications`에 등급 열이 없어서 Lite 테이블을 새로 만든 까닭과 나중에 옮길 길이 적혀 있음 | design 결정 1 | ✅ | — |
-| B1 | 등급 이름(strong ↔ urgent)을 바꾸는 작은 함수가 여러 곳에 흩어져 있음: `urgencyOf`, `saidLevel`, `alarmOf`, `setAlarm` 안의 keep | `server/lib/noticeLevels.js:14`, `server/lib/alarms.js:34,42,62` | ⚠️ | 한 곳(noticeLevels)의 함수로 모으기 |
-| B1 | 앱의 보통 · 참고 알림 채널(`NoticeNotifier`)이 AlarmService · AwarenessService 채널과 따로 있음. 쓰임새(소리 · 조용히)가 달라서 두 번째 구현으로 보지 않음 | `android/.../Notices.kt:88`, `AlarmService.kt:177`, `AwarenessService.kt:75` | ✅ | — |
-| B2 | 아주 긴급이 두 곳(`alarm_strong` 종류와 `level='urgent'`)으로 나타남. 읽는 곳은 `withLevels` 하나이고, 옛 앱 · 옛 웹과 맞물리게 하려는 까닭과 후속이 적혀 있음 | design 결정 1, `noticeLevels.js:58` | ⚠️ | 위임 판단으로 적혀 있음 |
-| B2 | 「상황」 카드는 어느 다리로도 넘기지 않음(종류로 가림). 한 단서가 두 번 알려지는 길이 없음 | `src/androidAlarm.js:22-45`, design 결정 4 | ✅ | — |
-| B2 | 루틴 이름이 말에 들어 있으면 커넥터 · 문서 지름길을 건너뛰고 라우터로 감. 기존 라우팅 결과가 바뀜(이름 4자 이상 · 부분 일치) | `server/lib/agent.js:1269-1274` | ⚠️ | 회귀 시나리오(이름에 서비스 이름이 든 루틴 + 커넥터를 쓰라는 말)를 하나 더하기 |
-| B3 | 말의 뜻(세기)은 라우터 모델 · 판정 모델이 읽음. 서버 코드에는 세기를 정하는 정규식 · 낱말 목록이 없음. 루틴 찾기의 `includes`는 기존 이름 일치(뜻 읽기가 아님)이고 design에 그렇게 적혀 있음 | `alarms.js` decideAlarm · saidLevel(정해진 enum만), `scheduleIntent.js:33` | ✅ | — |
-| B3 | design 형식을 지킴: classDiagram · sequenceDiagram 둘(주 흐름 · 테이블 없음 · 옛 앱 · 프로세스 예약), 배포 그림, 「여러 사용자 · 여러 대」 절, 결정마다 「선택하지 않은 안」. 결정 번호가 6 → 5 순서로 놓인 것은 겉모습 문제 | design.md | ✅ | — |
-| B3 | 여러 대: 등급은 DB에 있고 회사로 나뉨, 등급 행을 알림 행보다 먼저 씀(피드가 등급 없이 읽는 틈 없음). 「테이블 없음」만 파드 메모리에 두고 5분마다 다시 찾음 | `noticeLevels.js:19-35`, `notify.js:249-265` | ✅ | — |
-| B3 | 공개 저장소: 고객 · 사람 이름 · 비밀값 없음. 첨부 링크는 요청 원문의 Drive 링크 | proposal 「요청」 | ✅ | — |
-| B4 | 요구와 설계가 맞음. 요구마다 design 결정과 구현 위치가 있음(등급 저장 1, 만든 쪽 2, 다리 3, 상황 4, 설정 5, 말로 정함 6) | design Decisions ↔ 델타 ADDED · MODIFIED | ✅ | — |
-| B4 | 시나리오 「NL-S 실제 라우터 모델이 말의 세기를 읽는다」(예약을 에이전트에게 넘기는 일이 늘지 않음, 기준선 견주기)의 근거가 없음. design이 적은 결과 `alarm-spoken-eval.json`은 없고 `alarm-spoken-eval-r1.json`(1회차, design 기준 26/34)만 있음 | `openspec/specs/strong-alarm/e2e/results/`, design 「결과」 | ⚠️ | 오케스트레이터의 최종 평가와 `--baseline` 결과를 넣은 뒤 검수 닫기 |
+| B1-1 | 이미 있는 것을 다시 씀 | 아주 긴급 = `AlarmService.raise`, `Alarm.parse`. 루틴 찾기 = 기존 `scheduleIntent.js` pickSchedule. 판정 = `judge.js` · `skillPack`. 알림 쓰기 = 기존 `notifyUser`. 세기 저장 = 기존 `pro_schedules.state.alarm` | ✅ | — |
+| B1-2 | 새 테이블 `pro_notice_levels` | process-gpt `notifications`에 등급 열이 없어 옆에 둠. 고르지 않은 안(열 더하기 · type 섞기 · url)과 나중에 옮길 길(`levelsOf` 한 곳)이 design 결정 1에 있음. 본판에서 직접 확인하지는 못함 | ✅ | — |
+| B1-3 | 앱 알림 놓는 곳이 둘 | `Notices.kt` NoticeNotifier와 `AwarenessService` notifyClue가 따로 Builder · 채널을 둠. 뜻(일반 알림 · 상황 단서)이 달라 두 번째 구현으로 보지는 않음 | ✅ | — |
+| B2-1 | 아주 긴급을 나타내는 곳이 둘 | `alarm_strong` 종류와 `level='urgent'` 행. design 결정 1에 까닭과 후속(본판 열로 모으기)이 적혀 있음. 그런데 「읽는 곳은 `withLevels` 한 곳」이라는 말과 달리, `notify.js` pushable · pushPayloads도 따로 등급을 읽음 | ⚠️ | design 문장을 「목록은 `withLevels`, 푸시는 `pushable`」로 바로잡거나, 한 함수로 모으기 |
+| B2-2 | 「상황」 카드를 두 번 알리지 않음 | `androidAlarm.js` fromPhone(종류 `awareness` — 구조로 가림)이 raisePending · notifyPending 둘 다에서 빠짐. 앱 `decideNotice`는 urgent를 「bad」로 돌려줌 | ✅ | — |
+| B2-3 | 등급 행을 먼저 쓰고, 실패하면 지움 | `notify.js` notifyUser: keepLevel → insert → 실패하거나 건너뛰면 dropLevel. 피드가 등급 없이 읽는 틈이 없음 | ✅ | — |
+| B3-1 | 뜻을 코드로 읽지 않음 | 세기는 라우터 인자(`saidLevel` = 값 대조) 또는 판정 모델 · 스킬 `alarm-level`(judge.md에 「말한 등급이 이긴다」)이 정함. 서버는 알림 제목 · 본문을 읽지 않음. `pickSchedule`의 `includes`는 사람이 붙인 예약 이름(식별자)을 찾을 뿐이고, 결과는 지름길을 건너뛰어 모델(라우터)에게 보내는 쪽이라 원칙에 맞음 | ✅ | — |
+| B3-2 | design 형식 | ADR 머리말 · Context · Goals/Non-Goals · 결정마다 「선택하지 않은 안」 · classDiagram · sequenceDiagram 둘 · 배포 flowchart · 여러 사용자 · 여러 대 · Risks · 결과가 모두 있음. 다만 결정 번호가 1·2·3·4·6·5 순서임 | ⚠️ | 결정 5와 6의 순서를 바로잡기(사소함) |
+| B3-3 | 여러 사용자 · 여러 대 · 상한 | 등급 상태는 DB, 사람별 선택 · 알린 id 기억은 휴대폰에 있음. 아주 긴급이 몰리는 것은 만드는 쪽(루틴 = 사람의 선택, 단서 = `server.maxPerHour`)이 막음. 피드 한 번에 사람마다 질의 하나(30개 이하)가 더해짐 | ✅ | — |
+| B3-4 | 권한을 서버가 확인 | 예약 화면에서 「알림 등급」을 감추는 것과 별도로 API가 프로세스 예약을 400으로 막음(`setAlarm` · `index.js` 1308) | ✅ | — |
+| B4-1 | 요구 ↔ 설계 ↔ 코드 | 「하나뿐인 루틴」으로 고르지 않음(`only:false`), 프로세스 예약 안내, 스킬 주기 임무의 등급(`missions.js` 425–430), 웹 푸시 `requireInteraction`(`notify.js` 346), 참고는 푸시하지 않음(pushable)이 모두 요구와 맞음 | ✅ | — |
+| B4-2 | 실제 모델 평가의 합격 기준 | 스펙 시나리오 「NL-S 실제 라우터 모델이 말의 세기를 읽는다」 — 「main이 맞힌 사례를 틀리는 일 0」. design 「결과」: 2회차 뒤 고친 것은 「아직 실제 모델로 다시 재지 않았다」. tasks 15는 아직 체크되지 않음 | ⚠️ | 3회차(사례마다 3회, `--baseline` 함께)를 돌려 사례별로 비교한 결과를 남긴 뒤 병합하기 |
+| B4-3 | 설계에만 있는 일 | 라우터 두 번째 물음의 토큰 상한(4,000)과 잘린 답의 처리는 등급 기능 밖의 라우터 동작 변경임. design 결정 6에 까닭(평가 로그)이 적혀 있음 | ⚠️ | turn-plan 스펙에 반영할지 아카이브할 때 정하기(관찰할 수 있는 결과는 지금과 같음) |
 
 ## 고칠 것
 없음
@@ -50,4 +52,4 @@ proposal · 델타 둘(strong-alarm · android-app) · design · tasks를 읽었
 
 판정: 통과
 
-<!-- spec-check · 2026-12-19 18:29 · 단계 all · 모델 opus · 127초 · docs=e45d5a8ef86ed7cd · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
+<!-- spec-check · 2026-12-19 18:49 · 단계 all · 모델 opus · 206초 · docs=e1ddf16492cc7dd3 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->

@@ -157,7 +157,7 @@ const ROUTER_TOOLS = [
     type: 'function',
     function: {
       name: 'schedule_task',
-      description: 'User wants something NEW done repeatedly or at a time (매일, 매주, 30분마다, 장중에, 내일 아침…), in any language — keeping an eye on something on a schedule and telling them when a condition is met is this too (each run checks it). A new task that also says how to be told about it (urgent, or no alert at all) is still this tool, with that level in alarm. NOT for running a task that is already scheduled (listed in the system message) right now — that is run_schedule_now — nor for changing an existing task\'s level — set_schedule_alarm.',
+      description: 'User wants something NEW done repeatedly or at a time (매일, 매주, 30분마다, 장중에, 내일 아침…), in any language. The work each run does — checking, collecting, summarising, watching for a condition and telling them when it is met — is part of the task, not work for now. If the request also says how to be told about the results (urgent, or no alert at all), it is still this tool, with that level in alarm. NOT for running a task that is already scheduled (listed in the system message) right now — that is run_schedule_now — nor for changing an existing task\'s level — set_schedule_alarm.',
       parameters: {
         type: 'object',
         properties: {
@@ -1726,6 +1726,12 @@ function skillsOf(userId, jwt) {
 // structural signs those tools take — an address, an attached file — decide. (A link alone is the commonest message and usually
 // a summary: the judge, not the address, says whether to wait.)
 export const ROUTER_RETRY_MS = Number(process.env.PRO_ROUTER_RETRY_MS) || 20_000
+// the router's token caps: a routing answer is a tool call or one word (send_mail's body is the longest argument) — but a reasoning model
+// counts its thinking in max_tokens too. The first ask's time limit binds long before its cap; the second ask (a slow router, a message that
+// needs a tool) gets room for a long deliberation, its time limit still binding (change notification-urgency-levels: in the real-model
+// eval every DELEGATE after a second ask came at the same ~16 s — the 1,500-token cap reached mid-thought, not the router's decision)
+export const ROUTER_TOKENS = 1500
+export const ROUTER_RETRY_TOKENS = 4000
 export const routerStats = { calls: 0, fallbacks: 0, timeouts: 0, errors: 0, badArgs: 0, retried: 0, answeredOnRetry: 0 }
 const routerCounts = () => `fallbacks ${routerStats.fallbacks} of ${routerStats.calls} (timeouts ${routerStats.timeouts}, errors ${routerStats.errors}, bad arguments ${routerStats.badArgs}; asked again ${routerStats.retried}, answered then ${routerStats.answeredOnRetry})`
 const isTimeout = (e) => /TimeoutError/.test(e?.name || '') || /timeout|timed out/i.test(String(e?.message || ''))
@@ -1778,11 +1784,11 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
   const model = config.llm.fastModel
   routerStats.calls++
   const fallback = (why) => { routerStats.fallbacks++; console.warn(`[router] model=${model} ${why} after ${Date.now() - t0} ms (hints ${hintMs} ms) → delegate · ${routerCounts()}`); return null }
-  const ask = (ms) => call({
+  const ask = (ms, tokens = ROUTER_TOKENS) => call({
       model,
       temperature: 0,
-      // (a cap: a routing answer is a tool call or one word — send_mail's body is the longest argument)
-      maxTokens: 1500, timeoutMs: ms, signal,
+      // (a cap: a routing answer is a tool call or one word — send_mail's body is the longest argument; ROUTER_RETRY_TOKENS on the second ask)
+      maxTokens: tokens, timeoutMs: ms, signal,
       // with no apps to name, a small router model still reaches for panel_record ("'문서 작성' 패널을 찾지 못했어요")
       // (send_mail is the demo scenarios' — the demo outbox, config.scenarios; off, a mail request goes where it went before them)
       tools: routerTools(ROUTER_TOOLS.filter(routerToolOffered({ appHint, scenarios: config.scenarios, inProject, pc: !!pcHint, reply: short }))),
@@ -1805,7 +1811,7 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
     if (!w.want) return fallback(`gave no answer in ${limitMs} ms (no tool needed: ${w.via}${w.p != null ? ` ${w.p.toFixed(2)}` : ''})`)
     routerStats.retried++
     console.warn(`[router] model=${model} gave no answer in ${limitMs} ms; the message needs a tool (${w.via}${w.p != null ? ` ${w.p.toFixed(2)}` : ''}) — asking again for up to ${retryMs} ms`)
-    try { route = await ask(retryMs); routerStats.answeredOnRetry++ } catch (e2) {
+    try { route = await ask(retryMs, ROUTER_RETRY_TOKENS); routerStats.answeredOnRetry++ } catch (e2) {
       if (signal?.aborted) return null
       if (isTimeout(e2)) return fallback(`gave no answer again in ${retryMs} ms`)
       routerStats.errors++
@@ -1813,6 +1819,8 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
     }
   }
   const tc = route?.tool_calls?.[0] || null
+  // an answer cut off at its token cap with no tool in it is no answer (not a DELEGATE): the agent takes the turn, said as the router's failure
+  if (!tc && route?.finish === 'length') { routerStats.errors++; return fallback('was cut off at its token cap with no tool') }
   let args = {}
   if (tc) {
     try { args = JSON.parse(tc.function.arguments || '{}') || {} } catch (e) {

@@ -18,4 +18,5 @@
 - [x] 11. 말로 정한 등급이 이긴다 — 라우터 `schedule_task.alarm` · `set_schedule_alarm`, `afterSchedule(said)` · `changeAlarm`, 스킬 주기 임무에도 등급, 스킬 `alarm-level` 기준(NL-S-01~07)
 - [x] 12. 실제 화면 F-NL-S-01~04(가짜 라우터) 4/4 — 프로세스 예약 400 · 찾지 못함, 루틴 이름의 서비스 이름이 커넥터 지름길로 새던 것 고침
 - [x] 13. 실제 모델 평가 사례 `server/eval/alarmSpoken`(사례 17 · live.mjs) — 실제 모델로 돌리는 것은 오케스트레이터
+- [ ] 15. 실제 모델 평가 3회차(사례마다 3회, `--baseline` 함께 — 오케스트레이터): 2회차 뒤 고친 두 번째 물음의 토큰 상한 · 설명을 잰다. 합격 기준은 스펙 NL-S
 - [x] 14. 스펙 · design 고침 · spec-check(재작업 2회차 통과) · 영상(말로 정한 등급 데모 https://youtu.be/cx6BTAjN0kE) · 검수 요청

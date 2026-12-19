@@ -62,6 +62,19 @@
 - DELEGATE 길 확인: 에이전트(deepagents)에는 Lite 예약을 만드는 도구가 없다(Lite MCP · deepagents 소스) — 그 길에서는 예약 자체가 생기지 않으므로 등급이 사라지는 길은 없다. (2)~(4)가 이 change 전에도 그랬는지는 `live.mjs --baseline`(origin/main 의 라우터 요청 — 이 change 의 라우터 추가분을 뺀 것)으로 견준다(오케스트레이터가 돌림).
 - 시험: 서버 단위 44/44 · `alarmSpoken` 3/3(두 설명의 경계 문구 확인 더함) · 라우터 관련 56/56(routerShortAnswers · routerWorkToAgent · turnPlan · myPcHandoff · quickAnswer). spec-check 통과.
 
+
+
+## 실제 모델 평가 2회차 뒤 고침(2026-12-19)
+
+- 2회차(오케스트레이터, 17사례 × 2): 이 change 28/34, origin/main 라우터 기준선 20/26(바꾸기 사례 8 은 N/A). 결과 `alarm-spoken-eval-r2.json` · `alarm-spoken-eval-baseline-r2.json`.
+  - 좋아진 것: 경쟁사 기사(목록에만) — main 은 FALLBACK, 이 change 는 schedule_task. 테슬라 감시. 「참고로만」 새 예약을 바꾸기 도구로 보내던 것 없어짐.
+  - 남은 실패: 「매일 9시에 서버 점검하고 문제 있으면 긴급으로 알려 줘」 DELEGATE(1회차 · main 은 통과 — 회귀), 「매주 금요일 … 참고로만」 DELEGATE(main 도), 영어 「every morning at 9 … urgent」 DELEGATE(main 도).
+- 원인: 라우터 기록에서 실패한 DELEGATE 는 모두 첫 물음 6초 초과 → 두 번째 물음이 늘 같은 ~16초에 도구 없이 끝남(1회차 · main 기준선도 같은 모양). 생각을 `max_tokens` 에 세는 라우터 모델이 1,500 토큰 상한에 생각 도중 닿아 잘린 답을 DELEGATE 로 읽은 것 — 결정이 아니다. 같은 말이 13초에 끝나면 schedule_task(main 기준선), 16초면 DELEGATE.
+- 고친 것: 두 번째 물음에는 토큰 상한 4,000(`ROUTER_RETRY_TOKENS`, 시간 한도 20초는 그대로), 상한에서 잘려 도구 없이 끝난 답은 라우터 실패(DELEGATE 아님 · 기록에 남김). `schedule_task` 설명을 짧게 다시 — 각 실행이 하는 일(점검 · 모으기 · 정리 · 조건 감시)은 예약의 일. 정규식 · 낱말 목록 없음.
+- 시험: `alarmSpoken` 4/4(NL-S-08 — 두 번째 물음의 상한 4,000, 잘린 답은 null, 그냥 DELEGATE 는 그대로), 서버 단위 44/44, 라우터 관련 56/56(RSA-U-02 는 팀원 목록 힌트가 200 ms 안에 오느냐에 따라 흔들림 — 다시 돌려 통과, 이 change 와 무관).
+- 검증 · 2026-12-19 18:46 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 검증 · 2026-12-19 18:49 · 단계 A+B · 통과 (verify.md)
+
 ## 검수 요청
 
-- 검수 요청 · 2026-12-19 18:32
+- 검수 요청 · 2026-12-19 18:56

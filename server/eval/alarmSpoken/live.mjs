@@ -93,7 +93,8 @@ for (const c of cases) {
   }
 }
 console.log(rows.map((r) => r.line).join('\n'))
-console.log(`alarm spoken${baseline ? ' (baseline — origin/main router)' : ''}: ${pass}/${total}`)
+const fallbacks = rows.filter((r) => r.got === 'FALLBACK').length
+console.log(`alarm spoken${baseline ? ' (baseline — origin/main router)' : ''}: ${pass}/${total} · the router gave no answer in time (FALLBACK): ${fallbacks}`)
 const out = new URL(`../../../openspec/specs/strong-alarm/e2e/results/alarm-spoken-eval${baseline ? '-baseline' : ''}.json`, import.meta.url)
-fs.writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), model: process.env.PRO_LLM_FAST_MODEL || null, baseline, runs, pass, total, rows: rows.map(({ line, ...r }) => r) }, null, 1))
+fs.writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), model: process.env.PRO_LLM_FAST_MODEL || null, baseline, runs, pass, total, fallbacks, rows: rows.map(({ line, ...r }) => r) }, null, 1))
 process.exit(0)

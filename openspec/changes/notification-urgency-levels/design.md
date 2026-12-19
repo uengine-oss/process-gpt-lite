@@ -75,6 +75,7 @@
 - 스킬의 주기 임무: 같은 세기를 갖는다 — 만들 때 판정 · 말한 등급, 알릴 때 아주 긴급은 `alarm_strong` 행 · 참고는 등급 참고, 루틴 화면 「알림 등급」. 프로세스를 시작하는 예약은 세기가 없다(그 알림은 프로세스의 단계가 낸다 — 말로 바꾸라 하면 그렇게 말한다).
 - 판정 기준(스킬 `alarm-level`)에도 「사람이 말한 세기가 이긴다 · 묻지 않는다」를 적었다 — 라우터가 인자를 못 읽은 때의 두 번째 길.
 - 두 도구의 경계는 도구 설명에 적는다: 새 일을 시키며 세기를 함께 말하면 `schedule_task`(alarm), 이미 있는 예약(목록의 이름 · 이 대화의 예약)에 세기만 말하면 `set_schedule_alarm`. 실제 모델 평가 1회차(26/34)에서 「…알려 주는데, 이건 참고로만」 같은 새 예약을 바꾸기 도구로 보낸 것을 보고 두 설명과 스킬 기준에 경계를 적었다. 예약 · 감시(조건이 맞으면 알림)도 schedule_task 라고 적고, 라우터가 늦을 때 묻는 「도구가 필요한가」 판정의 보기에도 「알림 없이 목록에만 두기까지 말해도 예약」을 적었다.
+- 2회차(28/34, main 기준선 20/26)의 라우터 기록: 실패한 DELEGATE 는 모두 첫 물음이 6초를 넘기고 두 번째 물음이 **늘 같은 ~16초**에 도구 없이 끝난 것이었다(오케스트레이터의 실행 기록 — 저장소 밖 로그: 이 change 2회차의 DELEGATE 여섯 번이 15.8 · 15.8 · 16.2 · 16.2 · 15.8 · 15.8초, 1회차의 넷이 16.1 · 16.0 · 16.8 · 16.8초, main 기준선 2회차의 「주간 매출 … 참고로만」 둘이 15.8 · 15.8초. 같은 첫 사례가 main 기준선에서는 11.7 · 13.1초에 끝나 schedule_task). 이 게이트웨이의 라우터 모델은 생각을 `max_tokens` 에 넣어 세므로, 1,500 토큰 상한에 생각 도중 닿아 잘린 답을 DELEGATE 로 읽은 것이다 — 라우터의 결정이 아니다. 그래서 두 번째 물음(느린 라우터 · 도구가 필요하다는 판정 뒤)에는 상한 4,000(`ROUTER_RETRY_TOKENS` — 시간 한도 20초가 여전히 먼저 묶음), 상한에서 잘려 도구 없이 끝난 답은 DELEGATE 가 아니라 라우터 실패(기록에 「cut off at its token cap」)로 둔다. 첫 물음의 상한(1,500)은 그대로다(6초 한도가 먼저 묶음). `schedule_task` 설명은 짧게 다시 썼다 — 각 실행이 하는 일(점검 · 모으기 · 정리 · 조건 감시)은 예약의 일이지 지금 할 일이 아니라는 것 하나를 더했다.
 - 라우터가 예약 대신 DELEGATE 하면: 에이전트(deepagents)에는 Lite 예약을 만드는 도구가 없다(확인 — Lite MCP · deepagents 소스에 없음). 그래서 그 길에서 등급이 사라지는 일은 없지만 예약 자체가 생기지 않는다. 그것이 이 change 의 회귀인지는 `live.mjs --baseline`(이 change 의 라우터 추가분 — `alarm` · `set_schedule_alarm` · 예약 목록 줄 · 다듬은 설명 · 판정 보기 — 을 뺀 origin/main 의 라우터 요청)으로 같은 사례를 견준다.
 - 말에서 세기를 읽는 것은 모델이다(정규식 · 낱말 목록 없음). 실제 라우터 모델이 읽는지는 평가 사례 `server/eval/alarmSpoken`(새 루틴 · 스킬 임무에 말함 · 말하지 않음 · 바꿈 · 바꾸기 아님, 한국어 · 영어)로 잰다 — 오케스트레이터가 실제 모델로 돌린다.
 
@@ -255,6 +256,6 @@ flowchart LR
 - 앱 JVM: `NoticePolicyTest` 7/7(`notifyNotice` 는 아주 긴급에 「bad」 포함, + 기존 48/48 — 모두 55/55).
 - 화면(Playwright): `e2e/tests/feature/notice-levels.spec.js` NL-F-01a · b · c · 02, 피드백 재작업 `e2e/tests/feature/notice-levels-spoken.spec.js` F-NL-S-01~04 4/4(가짜 라우터가 실제 모델의 읽기를 대신함 — 말한 긴급 · 말로 참고 · 스킬 주기 임무 · 프로세스 예약 400 · 찾지 못함).
 - 피드백 재작업 단위: `noticeLevels.test.js` NL-S-01~04(말한 등급 · 판정 안 함 · 바꾸기 · 프로세스 예약), `alarms.test.js` setAlarm(프로세스 예약 400), `alarmSpoken.test.js` NL-S-05~07(라우터 도구의 꼴 · 인자) — 서버 단위 모두 34/34 + 3/3.
-- 실제 모델 평가: 사례 `server/eval/alarmSpoken/cases.json` 17개 · `live.mjs` — 오케스트레이터가 돌림(결과 `openspec/specs/strong-alarm/e2e/results/alarm-spoken-eval.json`).
+- 실제 모델 평가: 사례 `server/eval/alarmSpoken/cases.json` 17개 · `live.mjs`(`--baseline` — origin/main 의 라우터 요청) — 오케스트레이터가 돌림. 결과 `openspec/specs/strong-alarm/e2e/results/`: 1회차 `alarm-spoken-eval-r1.json`(26/34), 2회차 `alarm-spoken-eval-r2.json`(28/34) · `alarm-spoken-eval-baseline-r2.json`(main 20/26), 다음 실행은 `alarm-spoken-eval.json` · `alarm-spoken-eval-baseline.json`. **2회차 뒤 고친 것(두 번째 물음의 토큰 상한 · 설명)은 아직 실제 모델로 다시 재지 않았다** — 합격 기준은 스펙 NL-S(사례마다 3회, main 이 맞힌 사례를 틀리는 일 0).
 - 에뮬레이터: NL-E-00(아주 긴급 루틴 → 알람 화면 · 「받음」) · 01(설정 「알림 등급」) · 02(앱이 뒤에 있을 때 보통 알림 · 참고는 없음 · Home 꼬리표) — `openspec/specs/android-app/e2e/README.md`.
 - 운영 SQL 093: 로컬 DB 에 두 번 돌리고 검증 SQL 통과.
