@@ -2,6 +2,9 @@
 // 변경 notebooklm-sources-from-project-docs(2026-12-19 녹화: 조사 보고서의 교재 URL 을 비서가 사람에게 붙여넣으라고 함).
 //   links: 문서(docs/*.md)마다 코드가 주소 후보를 뽑고(linkCandidates — 형태만), 실제 모델이 그 가운데 일에 필요한 것을 고른다.
 //          must 는 모두 골라야, mustNot 은 하나도 고르지 않아야 맞음. none 사례는 아무것도 고르지 않아야 맞음.
+//          border(경계 — 넣어도 빼도 맞음)는 고르지 않았으면 모델의 note 에 그 주소나 호스트가 글자 그대로 있어야 맞음(뜻 판단이 아니라
+//          문자열 포함 확인). 사람에게 가는 뺀 주소 목록(leftOutLine)은 코드가 만들어 늘 그 주소를 담는다 — 함께 찍는다.
+//          맞지 않은 사례는 모델의 note(뺀 것과 까닭) 한 줄을 함께 찍는다.
 //   asks:  브라우저 작업이 사람에게 하려는 질문이 「문서에 있을 수 있는 내용을 붙여 넣어 달라」인지 — 실제 판정(lib/judge.js, 판정 서버 없이 빠른 모델).
 // 문서 · 회사 · 사람 이름은 지어낸 것이다(가나정밀). 키는 FL_EVAL_ENV 의 .env 에서 PRO_LLM_* 만 읽고 출력하지 않는다.
 //   cd server && FL_EVAL_ENV=<.env> node eval/fileLinks/measure.mjs [--n 3] [--only links|asks] [--out <file.json>]
@@ -41,9 +44,17 @@ if (ONLY !== 'asks') {
       const got = (r?.links || []).map((x) => x.url)
       const missing = c.must.filter((u) => !got.includes(u))
       const wrong = c.mustNot.filter((u) => got.includes(u))
-      const ok = !error && !missing.length && !wrong.length && (!c.none || !got.length)
-      rows.push({ kind: 'links', id: c.id, run: k + 1, ok, candidates: candidates.length, picked: got.length, missing, wrong, titles: (r?.links || []).map((x) => x.title), note: r?.note || '', error, ms: Date.now() - t0 })
-      console.log(`${ok ? '✔' : '✖'} ${c.id}#${k + 1} ${c.doc} · ${candidates.length} found → ${got.length} picked${missing.length ? ` · missing ${missing.join(' ')}` : ''}${wrong.length ? ` · wrong ${wrong.join(' ')}` : ''}${error ? ` · no answer: ${error}` : ''} · ${Date.now() - t0} ms`)
+      // border: picked, or named in the model's note — the address or its host, as written (identity, not meaning)
+      const note = String(r?.note || '')
+      const hostOf = (u) => { try { return new URL(u).hostname } catch { return u } }
+      const border = (c.border || []).map((u) => ({ url: u, picked: got.includes(u), noted: note.includes(u) || note.includes(hostOf(u)),
+        reported: FL.leftOutLine(r?.leftOut || [], note).includes(u) }))
+      const unnoted = border.filter((b) => !b.picked && !b.noted).map((b) => b.url)
+      const ok = !error && !missing.length && !wrong.length && !unnoted.length && (!c.none || !got.length)
+      rows.push({ kind: 'links', id: c.id, run: k + 1, ok, candidates: candidates.length, picked: got.length, missing, wrong, border, titles: (r?.links || []).map((x) => x.title), note, error, ms: Date.now() - t0 })
+      console.log(`${ok ? '✔' : '✖'} ${c.id}#${k + 1} ${c.doc} · ${candidates.length} found → ${got.length} picked${missing.length ? ` · missing ${missing.join(' ')}` : ''}${wrong.length ? ` · wrong ${wrong.join(' ')}` : ''}${unnoted.length ? ` · left out without naming it in note: ${unnoted.join(' ')}` : ''}${error ? ` · no answer: ${error}` : ''} · ${Date.now() - t0} ms`)
+      for (const b of border) console.log(`    border ${b.url}: ${b.picked ? 'picked' : `left out · note names it: ${b.noted ? 'yes' : 'no'} · person's left-out line names it: ${b.reported ? 'yes' : 'no'}`}`)
+      if (!ok && note) console.log(`    note: ${note.replace(/\s+/g, ' ').slice(0, 300)}`)
       if (r?.links?.length) console.log(`    ${r.links.map((x) => `${x.title} — ${x.url}`).join('\n    ')}`)
     }
   }

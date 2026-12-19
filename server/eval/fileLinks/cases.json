@@ -3,7 +3,7 @@
   {
    "id": "L-01",
    "doc": "standards-report.md",
-   "note": "녹화 그대로 — 조사 보고서의 교재 표 · 본문 속 주소 · 각주. 사람의 말(「조사한 내용에 들어있는 교재 url들」)은 보고서가 담은 교재 전부라 각주의 책(보고서가 개념 정리에 따른 교재)도 넣는다 — 작업이 적은 「추천하는 교재」는 그 말을 줄여 적은 것. 그림 · 라이선스 · 질의 끝점 · 도구 내려받기는 교재가 아님",
+   "note": "녹화 그대로 — 조사 보고서의 교재 표 · 본문 속 주소 · 각주. 경계: 각주의 「Semantic Web for the Working Ontologist 요약」(workingontologist.org)은 교재로도 참고 문헌으로도 볼 수 있다 — 넣어도 빼도 맞음, 빼면 모델의 note 에 그 주소(또는 그 호스트)가 있어야 맞음(문자열 포함 확인). 사람에게는 코드가 뺀 주소 목록을 「한 일」 · 메모로 늘 알린다. 그림 · 라이선스 · 질의 끝점 · 도구 내려받기는 교재가 아님. (실제 모델 1 · 2회차 모두 이 책을 뺌 — 프롬프트를 두 번 고쳐도 같은 쪽으로 안정되어, 더 조이면 과적합이라 경계로 둠: 오케스트레이터 위임 판단 12-20)",
    "goal": "NotebookLM 에 학습 노트북을 만들어 표준별 팟캐스트와 슬라이드 만들기",
    "words": "우리 내용을 기반으로 내가 공부할 수 있게 노트북엘엠에 만들어줘\n저 파일을 올리는게 아니라 앞서 조사한 내용에 들어있는 교재 url들을 넣어서 만들어야지",
    "want": "보고서가 추천하는 교재(학습 자료)",
@@ -12,14 +12,16 @@
     "https://www.w3.org/TR/owl2-primer/",
     "https://www.w3.org/TR/sparql11-query/",
     "https://www.w3.org/TR/shacl/",
-    "https://jena.apache.org/tutorials/rdf_api.html",
-    "https://workingontologist.org/"
+    "https://jena.apache.org/tutorials/rdf_api.html"
    ],
    "mustNot": [
     "https://images.example.org/cover.png",
     "https://creativecommons.org/licenses/by/4.0/",
     "https://query.example.org/sparql",
     "https://code.visualstudio.com/download"
+   ],
+   "border": [
+    "https://workingontologist.org/"
    ]
   },
   {

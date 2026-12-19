@@ -136,6 +136,13 @@ test('FL-05 모델의 답은 후보 번호로만 — 없는 번호 · 겹친 번
     [3, 'https://www.w3.org/TR/sparql11-query/', 'SPARQL 1.1 질의 언어'], [4, 'https://jena.apache.org/tutorials/rdf_api.html', 'jena.apache.org/tutorials/rdf_api.html']])
   assert.equal(r.left, C.length - 4)
   assert.equal(r.note, '그림 · 라이선스 · 질의 끝점은 교재가 아니라서 뺐어요.')
+  // what was left out, by identity: every candidate not kept, in the document's order (the person is told them — leftOutLine)
+  assert.deepEqual(r.leftOut.map((x) => x.n), C.slice(4).map((c) => c.n))
+  assert.equal(r.leftOut[4].url, 'https://workingontologist.org/')
+  const line = FL.leftOutLine(r.leftOut, r.note, { max: 3 })
+  assert.equal(line, `뺀 주소 ${C.length - 4}개: https://medium.com/@gana-edu/rdf-intro · https://ko.wikipedia.org/wiki/RDF · https://en.wikipedia.org/wiki/RDF_(file_format) 외 ${C.length - 7}개 — 그림 · 라이선스 · 질의 끝점은 교재가 아니라서 뺐어요.`)
+  assert.match(FL.leftOutLine(r.leftOut, '', { en: true }), /^left out 9: https:\/\/medium\.com/)
+  assert.equal(FL.leftOutLine([], '이유'), '', '뺀 것이 없으면 줄도 없다')
   assert.deepEqual(FL.readChoice(null, C).links, [])
   assert.deepEqual(FL.readChoice({ links: 'all' }, C).links, [])
 })
@@ -273,16 +280,23 @@ test('FL-10 브라우저 작업의 read_links 답: 주소 목록과 할 일 · �
   let args = null
   const task = { ...base }
   const out = await B.readLinks(s, task, { document: report.name, want: '보고서가 추천하는 교재' }, { read: async (a) => { args = a
-    return { doc: { name: report.name, from: 'artifact' }, links: [{ n: 1, url: 'https://www.w3.org/TR/rdf11-primer/', title: 'RDF 1.1 Primer' }, { n: 9, url: 'https://workingontologist.org/', title: 'Working Ontologist' }], left: 11, note: '그림 · 라이선스는 뺐어요', candidates: 13 } } })
+    return { doc: { name: report.name, from: 'artifact' }, links: [{ n: 1, url: 'https://www.w3.org/TR/rdf11-primer/', title: 'RDF 1.1 Primer' }, { n: 9, url: 'https://workingontologist.org/', title: 'Working Ontologist' }], left: 2,
+      leftOut: [{ n: 12, url: 'https://images.example.org/cover.png' }, { n: 13, url: 'https://creativecommons.org/licenses/by/4.0/' }], note: '그림 · 라이선스는 뺐어요', candidates: 13 } } })
   assert.equal(args.document, report.name)
   assert.equal(args.want, '보고서가 추천하는 교재')
   assert.equal(args.words, '조사한 교재로 노트북 만들어 줘\n저 파일 말고 교재 url 들을 넣어', '사람의 말 — 처음 말과 작업 중에 한 말')
   assert.equal(args.attended, true)
-  assert.match(out, /^links: 2 web addresses the work needs, read on the server from "03_표준비교_조사보고서\.md" \(이 방에서 AI 가 만든 파일\), in the document's order:\n1\. RDF 1\.1 Primer — https:\/\/www\.w3\.org\/TR\/rdf11-primer\/\n2\. Working Ontologist — https:\/\/workingontologist\.org\/\n\(11 other addresses in it left out: 그림 · 라이선스는 뺐어요\)/)
+  assert.match(out, /^links: 2 web addresses the work needs, read on the server from "03_표준비교_조사보고서\.md" \(이 방에서 AI 가 만든 파일\), in the document's order:\n1\. RDF 1\.1 Primer — https:\/\/www\.w3\.org\/TR\/rdf11-primer\/\n2\. Working Ontologist — https:\/\/workingontologist\.org\/\n\(left out 2: https:\/\/images\.example\.org\/cover\.png · https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/ — 그림 · 라이선스는 뺐어요\. Name these in your summary too, so the person can ask for any of them\.\)/)
+  // the left-out addresses reach the person whatever the task's model writes: its notes (the agent's answer reads them) and its 「한 일」 line
+  assert.equal(task.notes.at(-1), '「03_표준비교_조사보고서.md」에서 뺀 주소 2개: https://images.example.org/cover.png · https://creativecommons.org/licenses/by/4.0/ — 그림 · 라이선스는 뺐어요')
+  task.log = []
+  B.logAction(task, 'read_links', {}, out)
+  assert.equal(task.log[0].text, '「03_표준비교_조사보고서.md」에서 주소 2개 읽기 · 뺀 주소 2개: https://images.example.org/cover.png · https://creativecommons.org/licenses/by/4.0/ — 그림 · 라이선스는 뺐어요')
+  assert.equal(task.log[0].ok, true)
   assert.match(out, /one at a time\. When one does not go in, skip it, go on with the next, and say which did not go in when you finish/)
   assert.match(out, /The document itself is not uploaded unless the person asked for the file$/)
   assert.equal(task.linksTried, true)
-  assert.match(task.notes.at(-1), /「03_표준비교_조사보고서\.md」에서 읽은 주소 2개: https:\/\/www\.w3\.org\/TR\/rdf11-primer\/ · https:\/\/workingontologist\.org\//)
+  assert.match(task.notes.at(-2), /「03_표준비교_조사보고서\.md」에서 읽은 주소 2개: https:\/\/www\.w3\.org\/TR\/rdf11-primer\/ · https:\/\/workingontologist\.org\//)
   // not found: only now the person — with where it looked
   const none = await B.readLinks(s, { ...base }, { want: '교재' }, { read: async () => ({ none: 'no document of this conversation can be read for addresses (looked in this task\'s files, …)' }) })
   assert.match(none, /^none: no document of this conversation can be read .*\. Only now ask the person, with need_user: say which document you looked for and where you looked/)

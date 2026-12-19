@@ -188,7 +188,24 @@ export function readChoice(j, candidates) {
     links.push({ n, url: c.url, title })
   }
   links.sort((a, b) => a.n - b.n)
-  return { links: links.slice(0, LINKS.links), left: candidates.length - Math.min(links.length, LINKS.links), note: cap(j?.note, 300) }
+  const kept = links.slice(0, LINKS.links)
+  // (what was left out, by identity — every candidate not kept, in the document's order: the person is told these addresses with the
+  // model's reason, so they can say 「그것도 넣어」 — leftOutLine)
+  const keptN = new Set(kept.map((x) => x.n))
+  const leftOut = candidates.filter((c) => !keptN.has(c.n)).map((c) => ({ n: c.n, url: c.url }))
+  return { links: kept, left: leftOut.length, leftOut, note: cap(j?.note, 300) }
+}
+
+// The line the person reads about what was left out (the task card's 「한 일」, the task's notes, the answer the agent gets): the addresses
+// themselves — at most `max`, then how many more — and the model's reason as it gave it. Built here from the list, never from the model's
+// words alone, so an address left out is always named. → '' when nothing was left out
+export function leftOutLine(leftOut = [], note = '', { max = 8, en = false } = {}) {
+  const urls = (Array.isArray(leftOut) ? leftOut : []).map((x) => String(x?.url || x || '')).filter(Boolean)
+  if (!urls.length) return ''
+  const shown = urls.slice(0, max).join(' · '), more = urls.length - Math.min(urls.length, max)
+  const why = cap(note, 200)
+  return en ? `left out ${urls.length}: ${shown}${more ? ` (and ${more} more)` : ''}${why ? ` — ${why}` : ''}`
+    : `뺀 주소 ${urls.length}개: ${shown}${more ? ` 외 ${more}개` : ''}${why ? ` — ${why}` : ''}`
 }
 // → { links, left, note, ms } — throws when the model gives no answer it can be read by (the caller then hands the candidates themselves on)
 export async function chooseLinks({ candidates, goal = '', words = '', want = '', doc = '' }, { ask = askModel } = {}) {

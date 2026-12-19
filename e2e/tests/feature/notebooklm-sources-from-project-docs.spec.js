@@ -91,7 +91,12 @@ async function flow(p, tag) {
   expect(tried.find((s) => s.url === BLOCKED).ok).toBe(false)
   const t = (await taskRow()).content
   expect(t.title).toBe(TITLE)
-  expect(t.did.map((d) => d.text)).toContain(`「${DOC}」에서 주소 ${MATERIALS.length}개 읽기`)
+  // (what was left out reaches the person: named in the 「한 일」 line with the reason — they can say 「그것도 넣어」)
+  const read = t.did.map((d) => d.text).find((x) => x.startsWith(`「${DOC}」에서 주소 ${MATERIALS.length}개 읽기 · 뺀 주소 3개: `))
+  expect(read).toBeTruthy()
+  for (const u of ['https://query.example.org/sparql', 'https://images.example.org/cover.png', 'https://creativecommons.org/licenses/by/4.0/']) expect(read).toContain(u)
+  expect(read).toContain('교재가 아니라서 뺐어요')
+  expect((t.notes || []).some((n) => n.includes('뺀 주소 3개'))).toBe(true)
   expect(t.did.some((d) => d.kind === 'need_user')).toBe(false)
   expect(String(t.summary || t.brief)).toContain(`교재 ${ADDED.length}개를 웹사이트 소스로 넣었어요`)
   // the agent's answer: what went in, and the address skipped
