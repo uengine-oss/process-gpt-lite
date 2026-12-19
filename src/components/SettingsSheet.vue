@@ -27,6 +27,9 @@ import LocalAgentsSettings from './LocalAgentsSettings.vue'
 import PersonAvatar from './PersonAvatar.vue'
 import ProfilePictureSheet from './ProfilePictureSheet.vue'
 import LangSwitch from '../i18n/LangSwitch.vue'
+// 상시 상황인식 in the Android app: its row at the top of this list — the state, and its own settings (change awareness-discoverable)
+import { awareness, stateOf } from '../awarenessStatus.js'
+import { openAwarenessSettings } from '../androidAwareness.js'
 import { MAIN_LANGS, uiLangFor } from '../i18n/mainLangs.js'
 import { lang as uiLang, setLang } from '../i18n/lang.js'
 import { api } from '../api.js'
@@ -218,6 +221,9 @@ const simLabel = computed(() => (sky.simHour == null ? '실시간' : `${Math.flo
       <h2>{{ app.me?.user?.name }}</h2>
       <p class="mail">{{ app.me?.user?.email }}</p>
       <div class="plan"><Wordmark :size="18" /></div>
+      <div v-if="awareness.app" class="list glass">
+        <button class="aw-row" data-test="settings-awareness" @click="openAwarenessSettings()"><span class="aw-name"><i class="aw-dot" :class="stateOf(awareness).tone" />상시 상황인식</span><span class="aw-state">{{ stateOf(awareness).label }}<Icon name="chevron" :size="16" /></span></button>
+      </div>
       <div class="list glass">
         <button v-for="(t, k) in titles" :key="k" @click="router.push(`/settings/${k}`)">{{ t }}<Icon name="chevron" :size="16" /></button>
       </div>
@@ -534,4 +540,8 @@ b.sm { font-size: 15px; }
 .seg button { height: 32px; padding: 0 14px; border-radius: 9999px; font-size: 14px; color: var(--text-secondary); }
 .seg button.on { background: var(--ink); color: var(--ink-inverse); }
 input[type=range] { width: 100%; accent-color: var(--text-primary); }
+.aw-row .aw-name { display: inline-flex; align-items: center; gap: 10px; }
+.aw-row .aw-state { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 14px; }
+.aw-dot { width: 9px; height: 9px; border-radius: 5px; background: #8e8e93; display: inline-block; }
+.aw-dot.live { background: #34c759; } .aw-dot.wait { background: #ff9f0a; } .aw-dot.error { background: #ff453a; }
 </style>

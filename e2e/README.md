@@ -5582,7 +5582,97 @@ cd e2e && PGPT_URL=http://localhost:5197 API_URL=http://localhost:8797 npx playw
 
 12-16 실행 결과: AW-J 39/39(+AN-J 9/9 — 12-17 `BackupRulesTest` 2 더함), AW-U 11/11(+관련 16/16), AW-F 2/2(15초), 에뮬레이터 AW-E-01~06 — 결과는 `openspec/specs/android-app/e2e/README.md`. 에뮬레이터에서 VAD 가 어떤 소리에도 같은 확률을 낸 적이 있다(스트리밍 VAD 의 LSTM 상태를 처음에 비우지 않음 — 열자마자 비우게 고침).
 
-### 195. 길 안내 — 약속 · 출장 · 약속 알림 카드에서 휴대폰의 네이버 지도 · 카카오맵 · 지도 앱으로, 장소는 모델이 판단하고 모르면 묻는다 (새 스펙 `context-app-links`, `android-app` ADDED, 변경 `openspec/changes/android-context-app-links`(ADR `design.md`, 운영 SQL `server/sql/088_agenda_place.sql`))
+### 195. 채팅 옆 문서 패널은 스크롤하는 동안 계속 보인다 — 패널 · 미리 보기에 유리(흐림) 없음, 보이지 않는 하늘은 그리지 않음 (스펙 `office-live-edit` 「채팅 옆 문서 패널은 스크롤하는 동안 계속 보인다」 · `daily-background` 「보이지 않거나 멈춰도 되는 하늘은 새로 그리지 않는다」, 변경 `openspec/changes/doc-panel-scroll-flicker`(설계 `design.md`))
+
+근거: 2026-12-18 23:31 데스크톱 앱 녹화 — 프로젝트 방 옆에 연 워드 문서(대화와 연결됨 · 글꼴 대체)를 스크롤하자 문서 패널과 위 막대의 유리 단추가 한 프레임씩 사라짐(「엄청 껌뻑거리는 현상」 · 「와우 거의 쓸 수가 없어요」, 스크롤한 동안 프레임의 48 %). 원인은 macOS 120 Hz 의 Chromium 이 스크롤 중 `backdrop-filter` 층을 빠뜨리는 것이고, 화면에 그 조건이 둘 있었다 — 편집기가 다 덮어 보이지 않던 패널 유리(`blur(50px)`, 928×906), 사진 아래에서 매 프레임 그려지던 하늘. 자기 스택(`lib/docScroll.js` — BFF · 실제 이음오피스 편집기 호스트 · 가짜 사진 사이트 · 지어낸 17쪽 표 많은 DOCX `fixtures/long-tables-doc.py`, 맥에 없는 글꼴). macOS 가 실제 화면에 내놓는 프레임은 화면 기록 권한이 없어 잴 수 없다 — 그 조건과 앱 쪽 안정성(같은 요소 · 매 프레임 보임 · 쪽은 하나씩 · 앱이 그려 낸 프레임)을 잰다.
+
+```bash
+cd server && node --test test/skyFrames.test.js                                                                    # U-SF-01~04
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/doc-panel-scroll.spec.js                 # F-DS-01~06 (웹 Chrome)
+cd e2e && npx playwright test --project=desktop tests/desktop/doc-panel-scroll.spec.js                              # F-DS-10 (데스크톱 앱 desktop/)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 사용자 상황(밤 사진 배경 · 프로젝트 방 옆 17쪽 · 대화와 연결됨 · 글꼴 대체, 1728×998 Retina): 끝 쪽까지 내렸다 올리는 동안 패널 · 편집기 · 편집기 페이지는 같은 것, 매 프레임 보임, 쪽은 하나씩 · 거꾸로 없음, 문서를 감싸거나 그 위에 놓인 흐림 층 0, 하늘이 그린 프레임 0, 화면 캡처에서 패널 자리가 배경인 프레임 0 | 녹화 12-18 | F-DS-01(웹) · F-DS-10(데스크톱 앱, 창이 그려 낸 프레임) | feature · desktop | ✅ |
+| 하늘 배경: 문서가 열려 있는 동안 하늘은 멈춤(그린 프레임 0, 검은 빈 화면 아님) · 닫으면 1초 안에 다시 움직임 | 설계 D2 | F-DS-02 | feature | ✅ |
+| 낮 테마 · 단색 배경 · 휴대폰 390 밤(문서 창이 화면 폭, 다이얼도 유리 없음, 옆 넘침 없음) | 회귀 방지 | F-DS-03 · F-DS-04 | feature | ✅ |
+| 폴더 화면 파일 미리 보기도 유리 없이, 스크롤 동안 편집기 그대로, 하늘 배경이면 하늘 멈춤 | 같은 구조 | F-DS-05 | feature | ✅ |
+| 문서를 연 채 사진 배경에서 「하늘」로(그사이 창 크기 바뀜): 한 번 그려 보이고(검지 않음) 멈춤 · 닫으면 움직임 | spec-check 지적 | F-DS-06 | feature | ✅ |
+| 덮개: 사진이 다 들어온 뒤(1.2초) 숨고, 하늘로 돌아가는 순간 다시 그림, 도중에 걷히면 숨지 않음 · 움직임 줄이기는 곧바로 | 설계 D2 | U-SF-01~04 | 단위 | ✅ |
+| `.sheet.glass` 로 찾던 시험 7개 파일 → `data-test` | 회귀 방지 | folder-open · folder-trash · folder-refs · file-download · folder-edit-save · mail-work-folder · champion-folders | feature | ◐(선택자만 바꿈 — 그 시험들은 돌리지 않았고, 같은 `data-test` 는 F-DS-01 · 05 가 확인) |
+| macOS 가 화면에 내놓는 프레임(녹화에 잡힌 깜빡임 자체) | 녹화 12-18 | — | 손 확인 | ✗(화면 기록 권한 없음 — 반영 뒤 120 Hz 맥에서) |
+
+12-19 실행 결과(바꾸기 전 = origin/main ce0ee2d3 를 따로 꺼낸 작업 트리, 같은 시험 파일): 바꾸기 전 F-DS-01 · 02 · 04 · 05 · 06 · 10 실패(문서를 감싼 `div.sheet.glass` blur(50px) · 하늘 매 프레임 — 데스크톱 3,004/3,004 · 웹 7,808/7,808, 휴대폰은 다이얼 유리까지 둘, 하늘로 돌아간 뒤 2초에 127프레임), 패널 · 쪽 안정성은 전 · 후 모두 0 결함. 바꾼 뒤 F-DS-01~06 6/6 · F-DS-10 1/1 · U-SF 4/4. 같은 휠 560번에 걸린 시간: 데스크톱 24.7 → 19.6초, 웹(화면 캡처를 함께 돌림) 135 → 46초.
+
+### 196. 개념 · 비교 · 의견 질문과 이 방의 자료를 읽기만 하면 되는 질문은 계획 카드 · 보고서 없이 곧바로 — 경계는 스킬 `quick-answer` 의 판정(대화 · 아는 것 · 이 방의 자료 · 일), 답은 앞단 모델이 흘려 쓰고 「더 깊게 조사할까요?」로 에이전트에게 (스펙 `turn-plan` 추가 1 · 수정 3, 변경 `openspec/changes/router-quick-knowledge-answers`(ADR `design.md`), 스킬 `skills/quick-answer`)
+
+근거: 2026-12-19 휴대폰 녹화(프로젝트 방) — RDF 트리플 저장 방식과 그래프 RAG 의 컨텍스트 최적화를 물었더니 계획 카드(「RDF 트리플 저장 구조 분석 → 그래프 RAG 컨텍스트 최적화 비교 → 장단점 및 적합성 결론 도출」)와 1분 넘는 딥 에이전트의 보고서. 사용자: 「곧바로 상식선에서 답을 하면 되거든」 · 「이렇게 거창하게 항상 레포트를 쓰고 있단 말이야」. 원인은 라우터의 DELEGATE(도구가 필요 없는 모든 질문의 기본값)가 곧 에이전트였고, 곁의 판정에 「아는 것으로 답하는 질문」 보기가 없던 것. 대역(라우터는 녹화처럼 DELEGATE · 판정 · 바로 답을 쓰는 앞단 모델 · deepagents)으로 — 실제 모델의 판정 정확도는 `QUICK_ANSWER_EVAL=1`(오케스트레이터가 회사 게이트웨이로).
+
+```bash
+cd server && node --test test/quickAnswer.test.js                                                     # QKA-U-01~09
+cd server && node --test --test-concurrency=1 test/quickAnswer.integration.test.js                    # QKA-I-01~12 (DB)
+cd server && QUICK_ANSWER_EVAL=1 QUICK_ANSWER_EVAL_RUNS=2 node --test test/quickAnswer.test.js         # 실제 모델 판정(server/.env, 사례 81 · 예전 문 나란히)
+cd e2e && ~/.claude/tools/lite/reclock.sh run qka -- env RT_WORKERS=1 npx playwright test --project=feature --output=/tmp/qka-pw-out tests/feature/router-quick-knowledge.spec.js   # F-QKA-01~05
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 개념 · 비교 질문(라우터 DELEGATE · 읽기 knowledge) → 앞단 모델의 답이 흘러 오고 끝남, 계획 단계 · 이해한 문장 · 「에이전트」는 한 번도 없음, 에이전트 0, 답 아래 「더 깊게 조사할까요?」 | 녹화 12-19 | QKA-I-01 · F-QKA-01(휴대폰 390 밤) | 통합 · feature | ✅ |
+| 「더 깊게 조사할까요?」 → 내 말 「더 깊게 조사해 줘」, 계획 카드 「에이전트」 · 단계, 에이전트가 처음 질문 · 앞의 답(자료)을 받음, 「이미 한 요청」 아님, 단추는 한 번(서버가 차지) → 「맡겼어요」 | 브리프 | QKA-I-03 · F-QKA-02 | 통합 · feature | ✅ |
+| 진짜 일(출처 붙인 보고서로) → 에이전트 · 계획 카드, 바로 답 · 단추 없음 | 반대 실패 | QKA-I-02 · F-QKA-03(PC 1280) | 통합 · feature | ✅ |
+| 프로젝트 지식의 문서를 읽기만 하면 되는 질문 → 판정이 자료 목록(이름 · 요약)을 보고 room, 같은 문서의 본문을 「자료일 뿐」 블록으로 읽고 바로 답 | 브리프 | QKA-I-04 · F-QKA-04(실제 프로젝트 · 지식 올리기 · 색인) | 통합 · feature | ✅ |
+| 자료의 글을 하나도 읽지 못함(50MB · 색인 본문 없음) → 쓰지 않고 에이전트 · 계획 카드 | spec-check A1-2 | QKA-I-11 · QKA-U-05 | 통합 · 단위 | ✅ |
+| 쓰기가 한 글자도 못 씀 → 에이전트(빈 말풍선 없음) · 쓰다 끊김 → 「…」 · 쓰는 동안 멈추기 → 「멈췄어요」 | 실패 길 | QKA-I-05 · 09 · 10 | 통합 | ✅ |
+| 대화 + 라우터 DELEGATE → 에이전트(두 읽기 그대로) · 라우터가 도구를 고르면 그 도구 · 라우터 오류 + knowledge → 바로 답 | #283 · 스펙 수정 | QKA-I-06 · 08 · QKA-U-03 | 통합 · 단위 | ✅ |
+| 영어 화면: 영어 프롬프트 · 「Answered here」 · 「Look into it more deeply?」 | 영어판 | QKA-I-07 · F-QKA-05 | 통합 · feature | ✅ |
+| 스킬: 보기 넷(자료가 있을 때만 room) · 세 보기의 합 ≥ 문턱 · 회사 문턱 · 끔 · 서버 한도 · 참조 자리 아래 파일 뺌 · 읽을 수 없는 사람은 자료 없음 | 설계 결정 1 · 4 | QKA-U-01 · 02 · 06 · 09 | 단위 | ✅ |
+| 예전 시험(인사 · 짧은 일 · 보이는 사실 — 라우터의 짧은 답, 두 읽기) | 회귀 | RSA-U/I · RWA-U/I · F-RSA-01~05 · F-RWA-01~02 | 단위 · 통합 · feature | ✅ |
+| 이 앱의 쓰는 법 · 이 회사에만 있는 사실(「공유 폴더는 어떻게 만들어?」)은 판정 보기 service → 에이전트, 다른 회사 도구의 일반론은 아는 것 | 실제 모델 1회차 | QKA-I-12 · QKA-U-01 · 02 | 통합 · 단위 | ✅ |
+| 실제 모델 판정: 잘못 답함 0 · 바로 답함 80% 이상, 아는 것 · 자료 질문 바로 답 비율, 예전 문의 같은 수(녹화 실패 재현) | 브리프 | QUICK_ANSWER_EVAL | 실제 모델 | ✅ 2회차(12-19) 통과 — 바로 답 68/68 · 아는 것 · 자료 34/34(예전 문 27/34) · 잘못 답함 0/94 (1회차 미달: 잘못 답함 2/82 이 앱 사용법 → service 보기 · 사례 고침) |
+
+### 197. 안드로이드 앱의 Google 로그인 — 휴대폰 브라우저 탭에서 하고, 봉한 세션으로 앱에 돌아온다 · Chrome 의 「앱에서 열기」 (스펙 `android-app` 추가 2 · `google-connect` 수정 1 · `install-nudge` 수정 2, 변경 `openspec/changes/android-google-login-in-app`(ADR `design.md`), 스펙 증거 `openspec/specs/android-app/e2e/README.md` 「앱의 Google 로그인」)
+
+요청(12-19, 채팅 · PO): 안드로이드 앱에서 Google 로 로그인하면 Chrome 으로 빠져 거기서 Lite 를 쓰게 되고 앱 전용 단추(상시 상황인식 · 강력 알람)가 보이지 않는다. 가짜 Google(`server/test/fixtures/fake-google.mjs` — WebView 를 막는 판)과 시험 스택 `e2e/android/sign-in-stack.mjs`(BFF :8843 · 웹 :5243 · 가짜 Google :8941)로 돌린다.
+
+```bash
+cd server && node --test test/appSignIn.test.js                                           # AG-U 7
+cd android && JAVA_HOME=<JDK 17> ./gradlew testDebugUnitTest                               # AG-J SignInHandoffTest 5
+node e2e/android/sign-in-stack.mjs & ; cd e2e && PGPT_URL=http://localhost:5243 API_URL=http://localhost:8843 npx playwright test tests/feature/android-sign-in.spec.js tests/feature/auth-done.spec.js --project=feature
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 앱 로그인 화면의 「Google로 계속하기」는 WebView 안에서 Google 로 가지 않고 앱에 부탁(그 탭의 값 n) · 안내 줄 | 요청 | AG-F-01 | feature | ✅ |
+| 휴대폰 브라우저 탭 `/auth/app#k=` → 설치형 · 게이트웨이 Google 로그인 → `/auth/done` 이 세션을 앱의 키로 봉해 `intent://signin`(이 앱 패키지만), 브라우저는 로그인 안 됨 | 요청 · 설계 결정 2 · 3 | AG-F-01 · 02 · AG-U · AG-J · AG-E-01 | 단위 · feature · 에뮬레이터 | ✅ |
+| 그 탭이 시작하지 않은 로그인 · 키 꼴이 틀림 → 세션 없이 실패만 | 스펙 google-connect | AG-F-03 · AG-U | 단위 · feature | ✅ |
+| 앱은 개인 키로만 열고 Lite 자신의 돌아오는 길로 WebView 에(웹의 검사 그대로), 진행 중인 로그인이 없으면 앞으로 오기만 · 탭을 닫으면 다시 누름 | 설계 결정 4 · 에뮬레이터에서 찾은 것 | AG-J · AG-E-01 · 03 · 04 | 단위 · 에뮬레이터 | ✅ |
+| 앱이 거쳐 간 안드로이드 브라우저에 「앱에서 열기」(그때는 「앱 설치」 카드 대신, 포털 앱 창은 그대로) | 요청 「앱에서 열기」 | AG-F-04 · 05 · AG-U · AG-E-02 | 단위 · feature · 에뮬레이터 | ✅ |
+| 기존 로그인 완료 화면(시작하지 않은 링크 · 이미 로그인한 사람) | 회귀 | F-AD-01~04 | feature | ✅ |
+| 실제 Google · 운영 게이트웨이 실기기, Chrome 밖 브라우저의 intent 열기 | 남은 일 | — | — | ⏳ |
+
+12-19 실행 결과: AG-U 7/7(`installNudge` · `i18n-dictionary` 와 함께 24/24), AG-J 5/5(+ 기존 48/48), Playwright 9/9(AG-F-01~05 · F-AD-01~04, 1.1분), 에뮬레이터 AG-E-00(고치기 전 재현) · 01~04.
+
+### 198. 상시 상황인식을 찾기 쉽게 · 켜져 있는지 늘 보이게 — 처음 한 번 묻기 · Home 상태 카드 · 아바타의 점 · 휴대폰 메뉴 맨 위 줄 (스펙 `android-app` 추가 1 · 수정 1, 변경 `openspec/changes/awareness-discoverable`(ADR `design.md`), 스펙 증거 `openspec/specs/android-app/e2e/README.md` 「상시 상황인식을 찾기 쉽게」)
+
+근거: 2026-12-19 휴대폰 녹화 0:54~1:20 · 2:18~2:27 — 휴대폰 메뉴를 훑었지만 상시 상황인식을 찾지 못함(「켰는데 뭐 어떻게 하는데」 · 「어딘가 뜨든지 해야 될 거 같은데」). 그때는 「설정 › 계정 › 연결 › 이 기기의 알림 › 상시 상황인식 설정」 단추 하나뿐이었고, 켠 뒤 상태는 Android 상단 알림에만 있었다. 앱 다리(`awarenessSupport` · `openAwarenessSettings`)를 다시 쓴다.
+
+```bash
+cd server && node --test test/awarenessStatus.test.js test/androidAwareness.test.js     # AD-U 3 (+ AW-U 5)
+cd e2e && PGPT_URL=http://localhost:5244 API_URL=http://localhost:8844 npx playwright test tests/feature/awareness-discoverable.spec.js --project=feature   # AD-F-01~03
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 앱 안에서 처음 로그인하면 Home 에 한 번 「상시 상황인식을 켜 볼까요?」 — 「켜러 가기」는 앱 설정, 「괜찮아요」는 다시 묻지 않음(사람마다) | 녹화 12-19 | AD-F-01 · AD-U offerHere · answerOffer | feature · 단위 | ✅ |
+| 켜진 동안 Home 카드 「상시 상황인식 · 듣는 중 / 모델 받는 중 / 쉬는 중」 · 앱의 한 줄 · 「설정 · 최근 단서」, 상태가 바뀌면 따라감(화면이 보일 때 4초마다) | 녹화 12-19 | AD-F-02 · AD-U stateOf | feature · 단위 | ✅ |
+| 아바타의 작은 점 · 휴대폰 메뉴 맨 위 「상시 상황인식」 줄(상태 · 누르면 앱 설정) | 녹화 12-19 | AD-F-02 | feature | ✅ |
+| 앱 밖(브라우저 · 데스크톱)에서는 아무것도 없음 | 설계 | AD-F-03 · AD-U readAwareness | feature · 단위 | ✅ |
+| 실제 앱: 로그인 → 묻기 → 켜러 가기 → 켜기 · 동의 · 마이크 → Lite 에 「모델 받는 중」 · 점 · 메뉴 줄 | 녹화 12-19 | AD-E-01 | 에뮬레이터 | ✅ |
+
+12-19 실행 결과: AD-U 3/3(+ AW-U 5/5), AD-F 3/3, 앱 JVM 48/48, 에뮬레이터 AD-E-01(AVD `pgpt-signin`, Android 14). 함께 돌린 AW-F-02 통과, AW-F-01 은 공유 개발 DB 에 다른 회사로 이미 있는 시험 계정(`pro-rt-awareness@…`) 때문에 가입 단계에서 422(이 change 와 상관없는 환경 문제).
+
+### 199. 길 안내 — 약속 · 출장 · 약속 알림 카드에서 휴대폰의 네이버 지도 · 카카오맵 · 지도 앱으로, 장소는 모델이 판단하고 모르면 묻는다 (새 스펙 `context-app-links`, `android-app` ADDED, 변경 `openspec/changes/android-context-app-links`(ADR `design.md`, 운영 SQL `server/sql/088_agenda_place.sql`))
 
 요청(12-16): 「모바일앱에서 ㅡ 일단 안드로이드 ㅡ 출장지라던가 미리 예측된 일들이 있다면 알려진 국내 네비 앱으로 바로 연결하는 링크를 만들어준다던가 하여 …」. 1차 범위는 사용자 결정(12-17): 공식 규격이 있는 네이버 지도 · 카카오맵 · 휴대폰에 맡기기(geo:), 앱 밖은 카카오 지도 웹. 장소의 뜻(찾아 갈 곳 · 가는 곳 없음 · 어디인지 모름)은 판정 모델의 첫 글자 확률, 서버는 기준값 0.6 만. 증거 `openspec/changes/android-context-app-links/e2e/README.md`.
 

@@ -1,0 +1,49 @@
+{
+ "frames": 3004,
+ "ms": 24744,
+ "fps": 121,
+ "sheets": 1,
+ "editors": 1,
+ "editorPages": 1,
+ "hiddenFrames": 0,
+ "pageJumps": 0,
+ "pageBackwards": 0,
+ "lastPage": 17,
+ "pages": 17,
+ "glassAround": 1,
+ "biggestGlass": {
+  "el": "div.sheet.glass",
+  "w": 928,
+  "h": 906,
+  "f": "blur(50px)"
+ },
+ "skyDraws": 3004,
+ "windowFrames": 747,
+ "windowFramesDark": 0,
+ "windowFrameMin": 235,
+ "glassSeen": [
+  {
+   "el": "div.sheet.glass",
+   "w": 928,
+   "h": 906,
+   "f": "blur(50px)"
+  }
+ ],
+ "electron": "45.3.2",
+ "gpu": {
+  "2d_canvas": "enabled",
+  "direct_rendering_display_compositor": "disabled_off_ok",
+  "gpu_compositing": "enabled",
+  "multiple_raster_threads": "enabled_on",
+  "opengl": "enabled_on",
+  "rasterization": "enabled",
+  "raw_draw": "disabled_off_ok",
+  "skia_graphite": "enabled_on",
+  "trees_in_viz": "disabled_off",
+  "video_decode": "enabled",
+  "video_encode": "enabled",
+  "webgl": "enabled",
+  "webgpu": "enabled",
+  "webnn": "disabled_off"
+ }
+}

@@ -10,6 +10,8 @@ import { useApp } from '../stores/app.js'
 import { narrow, wideLayout } from '../viewport.js'
 import { chatTaps } from '../chatTabTaps.js'
 import { segBounds, segRoom } from '../topBarFit.js'
+// 상시 상황인식 on in the Android app: a dot on the avatar (green — listening, amber — models · waiting, grey — resting)
+import { awareness, stateOf } from '../awarenessStatus.js'
 
 const app = useApp()
 const team = useTeam()
@@ -150,7 +152,7 @@ watch([narrow, () => aside?.value], async () => { await nextTick(); measure(); w
       <TeamLayer :narrow="narrow" :button="!narrow" />
       <SearchButton v-if="!narrow" />
       <!-- my picture (users.profile, the one Process GPT shows too), else my initial -->
-      <button class="avatar press" aria-label="설정" data-test="topbar-avatar" @click="router.push(route.path.startsWith('/settings') ? '/chat' : '/settings')"><PersonAvatar :id="app.me?.user?.id" :name="app.me?.user?.name" :picture="app.me?.user?.picture ?? null" size="fill" /></button>
+      <button class="avatar press" aria-label="설정" data-test="topbar-avatar" @click="router.push(route.path.startsWith('/settings') ? '/chat' : '/settings')"><PersonAvatar :id="app.me?.user?.id" :name="app.me?.user?.name" :picture="app.me?.user?.picture ?? null" size="fill" /><span v-if="awareness.app && awareness.on" class="aw-dot" :class="stateOf(awareness).tone" data-test="topbar-awareness" :title="`상시 상황인식 · ${stateOf(awareness).label}`" /></button>
     </div>
   </header>
 </template>
@@ -188,4 +190,7 @@ watch([narrow, () => aside?.value], async () => { await nextTick(); measure(); w
 .thumb { position: absolute; top: 2px; bottom: 2px; border-radius: 9999px; background: var(--ink); transition: left .45s var(--spring), width .45s var(--spring); }
 .right { margin-left: auto; display: flex; gap: 10px; align-items: center; }
 .avatar { width: 48px; height: 48px; border-radius: 9999px; font-size: 18px; display: grid; }
+.avatar { position: relative; }
+.aw-dot { position: absolute; right: 1px; bottom: 1px; width: 13px; height: 13px; border-radius: 7px; background: #8e8e93; box-shadow: 0 0 0 2.5px rgba(255 255 255 / .9); pointer-events: none; }
+.aw-dot.live { background: #34c759; } .aw-dot.wait { background: #ff9f0a; } .aw-dot.error { background: #ff453a; }
 </style>

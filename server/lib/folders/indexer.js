@@ -22,7 +22,8 @@ import { readAs, extractLegacy } from '../legacyOffice.js'
 const DOC = /\.(md|markdown|txt|csv|docx|xlsx|pptx|hwpx|pdf|doc|xls|ppt)$/i
 export const kindOf = (p) => (String(p).split('.').pop() || '').toLowerCase()
 const isDoc = (p) => DOC.test(p)
-const DOC_KINDS = ['md', 'markdown', 'txt', 'csv', 'docx', 'xlsx', 'pptx', 'hwpx', 'pdf', 'doc', 'xls', 'ppt']
+// (also what an answer written here reads of a room's materials — lib/quickAnswer.js materialsOf)
+export const DOC_KINDS = ['md', 'markdown', 'txt', 'csv', 'docx', 'xlsx', 'pptx', 'hwpx', 'pdf', 'doc', 'xls', 'ppt']
 // full-text tier thresholds (approved 2026-10-24)
 export const FULLTEXT = { docs: 200, cardTokens: 12000, textBytes: 5 * 1024 * 1024 }
 const MEMENTO = process.env.PRO_MEMENTO_URL || 'http://127.0.0.1:8005'

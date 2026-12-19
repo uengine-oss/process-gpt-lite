@@ -41,7 +41,13 @@ import org.uengine.pgptpro.awareness.AwarenessStore
  * 「길 안내」 opens 네이버 지도 · 카카오맵 · the phone's map apps on the words of its place (navApps · openNav · openNavStore — NavApps · NavLauncher).
  */
 class MainActivity : AppCompatActivity() {
-    companion object { const val EXTRA_OPEN = "open" }
+    companion object {
+        const val EXTRA_OPEN = "open"
+        /** the Google sign-in the app started came back (LinkActivity · SignInHandoff): the session's JSON, and the page's value for it */
+        const val EXTRA_SIGNED_IN = "signed_in"
+        const val EXTRA_SIGNED_IN_N = "signed_in_n"
+        const val EXTRA_SIGN_IN_FAILED = "sign_in_failed"
+    }
     private lateinit var web: WebView
     private lateinit var swipe: SwipeRefreshLayout
     private lateinit var prefs: Prefs
@@ -103,7 +109,9 @@ class MainActivity : AppCompatActivity() {
             override fun handleOnBackPressed() { if (web.canGoBack()) web.goBack() else finish() }
         })
         val open = intent.getStringExtra(EXTRA_OPEN).orEmpty()
-        if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(prefs.serverUrl + (inApp(open) ?: "/chat"))
+        val signedIn = signInPage(intent)
+        if (signedIn != null) web.loadUrl(signedIn)
+        else if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(prefs.serverUrl + (inApp(open) ?: "/chat"))
         askNotifications()
     }
 
@@ -112,7 +120,28 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        signInPage(intent)?.let { if (::web.isInitialized) web.loadUrl(it); return }
         inApp(intent.getStringExtra(EXTRA_OPEN).orEmpty())?.let { if (::web.isInitialized) web.loadUrl(prefs.serverUrl + it) }
+    }
+
+    // back from the phone's browser with the Google sign-in (LinkActivity): the page takes it on /auth/done as Lite's own sign-in — or the
+    // sign-in screen says it did not finish (the app's own words)
+    private fun signInPage(intent: Intent?): String? {
+        val login = intent?.getStringExtra(EXTRA_SIGNED_IN)
+        val n = intent?.getStringExtra(EXTRA_SIGNED_IN_N)
+        if (login != null && SignInHandoff.validNonce(n)) { intent.removeExtra(EXTRA_SIGNED_IN); return SignInHandoff.doneUrl(prefs.serverUrl, n!!, login) }
+        if (intent?.getBooleanExtra(EXTRA_SIGN_IN_FAILED, false) == true) {
+            intent.removeExtra(EXTRA_SIGN_IN_FAILED)
+            return prefs.serverUrl + "/login?error=" + Uri.encode(getString(R.string.sign_in_not_finished))
+        }
+        return null
+    }
+
+    /** the Google sign-in in the phone's browser — a Custom Tab, or any browser when none offers one (SignInHandoff) */
+    private fun openSignIn(url: String) {
+        val uri = Uri.parse(url)
+        try { androidx.browser.customtabs.CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this, uri) }
+        catch (e: Exception) { try { startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (_: Exception) { } }
     }
 
     // answered on the alarm screen while the page was behind it: the page sends them to the server now — and the clues 상시 상황인식
@@ -129,7 +158,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val askPost = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    // allowed: the strong alarm is told of once, in a line, here — its long explanation is in 「서버 · 알람 설정」, not on the first screen
+    // (change android-server-select-screen)
+    private val askPost = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) android.widget.Toast.makeText(this, R.string.alarm_after_allow, android.widget.Toast.LENGTH_LONG).show()
+    }
     // Android 13+: notifications are off until allowed — a strong alarm needs its notification (the full-screen one)
     private fun askNotifications() {
         if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS) && !prefs.askedNotifications) {
@@ -188,6 +221,16 @@ class MainActivity : AppCompatActivity() {
         /** process-gpt's frontend asks for a push token; empty until FCM is wired in. */
         @JavascriptInterface fun getFcmToken(): String = ""
         @JavascriptInterface fun openSettings() { runOnUiThread { startActivity(Intent(this@MainActivity, SetupActivity::class.java)) } }
+        /** 「Google로 계속하기」 (src/appSignIn.js): n — the page's value for this sign-in. A key pair for it, then the phone's browser opens
+         *  <server>/auth/app with the public key → "open" | "bad" */
+        @JavascriptInterface fun signInOutside(n: String?): String {
+            if (!SignInHandoff.validNonce(n)) return "bad"
+            val keys = SignInHandoff.newKeys()
+            SignInStore(applicationContext).put(n!!, keys.privateB64)
+            val url = SignInHandoff.startUrl(prefs.serverUrl, keys.publicB64)
+            runOnUiThread { openSignIn(url) }
+            return "open"
+        }
 
         /** A strong alarm (one `alarm_strong` notice as JSON {id, title, text, url, level}) → "ring" | "ringing" | "answered" | "bad". */
         @JavascriptInterface fun raiseAlarm(json: String?): String {
