@@ -42,3 +42,7 @@
 - 검증 · 2026-12-20 00:17 · 단계 A+B · 통과 (verify.md)
 
 - 제작 파일 삭제 · 2026-12-20 00:21 · 지운 곳 10곳 · 약 87MB — `pgpt-pro/demo/product/notebooklm-sources-from-project-docs-demo-ko/`(녹화 · 편집 · 나레이션 · 최종본), `pgpt-pro/demo/explain/` 의 `diagrams/nls-ko-*.html` · `extra/nls-ko-*.png` · `narration/nls-ko/` · `preview/nls-ko/` · `out/00-nls-ko.*` · `scripts/nls-ko.json`, 녹화용 빌드 · 업로드 기록 사본(scratch), 이 작업 트리의 시험 보고 폴더(`e2e/reports`, git 제외), 임시 브라우저 프로필. 두 링크 모두 oEmbed 200 · 일부 공개를 확인하고 링크를 push 한 뒤 지웠다. git 이 추적하는 시험 사진 · 장면 사진은 남겼다.
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-20 00:21
