@@ -1,45 +1,46 @@
-# 검증 — notification-urgency-levels (2026-12-19 20:13 · 단계 A+B)
+# 검증 — notification-urgency-levels (2026-12-19 20:33 · 단계 A+B)
 
 ## 요약
-proposal · 스펙 델타 2개(strong-alarm, android-app) · design · tasks · verify(19:47)를 읽었습니다. 기존 스펙 strong-alarm · android-app · mobile-push와 바뀐 코드도 함께 봤습니다(`server/lib/{agent,alarms,noticeLevels}.js`, `Notices.kt`, `AwarenessService.kt`, 평가 결과 r1~r5). MODIFIED 델타는 원래 요구를 빠짐없이 옮겼고 모순이나 원칙 위반은 없습니다. 가장 중요한 지적은 두 가지입니다. 5회차 뒤 고친 것(「id 앞 8자리 이름」 · REASK)은 아직 실제 모델로 다시 재지 않았습니다(tasks 21). 그리고 design 「결과」 절과 머리말이 2회차 상태에 멈춰 있습니다.
+proposal · 델타 두 개(strong-alarm 추가 1 · 수정 3, android-app 추가 1 · 수정 3) · design · tasks를 읽었습니다. 기존 스펙 `strong-alarm` · `android-app` · `mobile-push` · `scheduled-task-run-and-telegram`과 맞대어 보았고, 코드(`server/lib/noticeLevels.js` · `alarms.js` · `agent.js` · `notify.js` · `scheduleIntent.js`, `src/androidAlarm.js`, `android/…/Notices.kt`, `server/sql/093_notice_levels.sql`)도 확인했습니다.
+
+- MODIFIED 델타는 원래 요구와 시나리오를 빠짐없이 옮겼습니다.
+- 뜻을 정규식 · 낱말로 읽는 새 코드는 없습니다.
+- 권한은 서버가 확인합니다(`user_id`, tenant).
+- ❌는 없습니다. 주의할 점은 다음과 같습니다.
+  - design 안에 서로 맞지 않는 옛 문장이 남아 있습니다(「2회차 뒤 아직 재지 않았다」, 「run_schedule_now 와 같되」).
+  - 결정 6의 sequenceDiagram에 「곁의 판정 · 다시 읽기」 길이 빠져 있습니다.
+  - 프로세스 예약을 새로 만들며 말한 등급은 아무 말 없이 버려집니다.
 
 ## A. 요구사항
 | # | 항목 | 근거(파일 · 요구) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| A1-1 | 등급 셋 · 「만든 쪽이 정한다」 · 「상황」 카드 예외(꼬리표만 · 다리로 넘기지 않음 · 「받음」은 휴대폰에서 끝남)를 다섯 요구가 같은 말로 정함 | strong-alarm 「알림마다 급함 등급이…」 · 「강력 알람은 받을 때까지…」 · android-app 「웹과 앱은 다리로…」 · 「상황 판단은…」 · 「단서만 Lite 에…」 | ✅ | — |
-| A1-2 | 방해 금지 기본값(아주 긴급 「그래도 울리기」 · 상황 단서 「알림만」)이 두 스펙과 design 결정 4 · 5에서 같음 | android-app ADDED · strong-alarm 「강력 알람은…」 둘째 문단 · design 결정 5 | ✅ | — |
-| A1-3 | proposal은 「웹 · 데스크톱은 표시만」이라고 하는데, 스펙은 웹 푸시도 바꿈(참고는 푸시 안 함 · 아주 긴급은 `requireInteraction`) | proposal What Changes · strong-alarm NL-U 웹 푸시 | ⚠️ | proposal에 「웹 푸시는 등급을 따른다」 한 줄 더하기 |
-| A1-4 | 「확실하지 않아…」와 「찾지 못했어요」 가운데 무엇이 나오는지 본문만으로는 헷갈림. 코드는 「가리킨 예약 · 이 대화의 예약이 있었으면 확실하지 않아, 없었으면 찾지 못함」(`agent.js:1905-1908`) | strong-alarm 「세기는 모델이 사람 말에서 읽고…」 | ⚠️ | 본문에 이 갈림을 한 줄로 적기 |
-| A2-1 | 요구마다 관찰 가능한 결과와 시나리오가 있음: 남의 루틴 404, 잘못된 값 · 프로세스 예약 400, 판정 없음 → 보통, 같은 알림 두 번, 옛 앱, 테이블 없음 | 두 델타의 시나리오 | ✅ | — |
-| A2-2 | 「곁의 판정이 오류 · 시간 초과면 기존 루틴을 바꾸지 않는다」는 본문에만 있고 시나리오가 없음(F-NL-S-06은 「새 일」만 다룸). 시나리오 번호 F-NL-S-04가 비어 있음 | strong-alarm 「세기는…」 | ⚠️ | 「판정을 받지 못하면 그대로」 시나리오 더하기 · 번호 정리 |
-| A3-1 | 보안 · 테넌트: 등급 행에 `tenant_id` · RLS 켬 · anon/authenticated 권한 없음. 바꾸기는 본인 루틴만(API 404 · 라우터는 그 사람의 목록 안에서만) | design 「배포」 · strong-alarm 「루틴마다 알림 세기가 있다」 | ✅ | — |
-| A3-2 | 등급 행 정리: 알림 행이 지워져도 `pro_notice_levels` 행이 남음. 후속 `notice-levels-cleanup`으로 미룬다고 까닭과 함께 적음 | design Risks · tasks 9 | ⚠️ | 후속 change를 보드에 올리기 |
-| A3-3 | 「그 밖의 만드는 쪽이 아주 긴급을 주는」 계약에 사람별 상한이 없음. 「만드는 쪽이 막는다」고 위임함 | strong-alarm 「알림마다…」 둘째 문단 · design 「여러 사용자…」 | ⚠️ | 그 계약 문장에 「쓰는 기능이 사람별 상한을 둔다」 적기 |
-| A3-4 | 말로 바꾸는 턴의 시간 한도(곁의 판정 4초 · 다시 읽기 30초)가 스펙에 없음 | strong-alarm 「세기는…」 · `agent.js:1761` | ⚠️ | 「한도 안에 답이 없으면 바꾸지 않음」과 대략의 한도를 본문에 적기 |
-| A3-5 | 새 환경 변수 없음(`ROUTER_RETRY_TOKENS` · `ROUTER_REASK_MS`는 코드 상수, 문턱은 스킬 `rules.json`) | `agent.js:1757-1762` · design 「배포」 | ✅ | — |
-| A4-1 | MODIFIED 델타 6개가 원래 본문과 시나리오를 모두 옮김. 바뀐 것(스킬 주기 임무도 판정 · 「강력 알람」 스위치 → 「알림 등급」)은 design 결정 6에 까닭이 있음 | `openspec/specs/strong-alarm/spec.md` · `openspec/specs/android-app/spec.md:47,82,101` 대조 | ✅ | — |
-| A4-2 | strong-alarm Purpose의 「새 테이블 · SQL 은 없다」와 mobile-push Purpose의 「행이 생성되면 … 푸시」가 이제 틀림. mobile-push의 요구 본문은 이것을 약속하지 않으며, 아카이브 때 고친다고 적음 | strong-alarm · mobile-push Purpose · tasks 9 | ⚠️ | 아카이브 PR에서 꼭 고치기 |
-| A4-3 | android-app 「처음 화면 「서버 고르기」…」의 설정 절 목록에 새 「알림 등급」 절이 없음 | `openspec/specs/android-app/spec.md:173` · 델타 NL-E-01 | ⚠️ | 델타에 「처음 화면에는 없다」 한 줄 더하기 |
-| A5-1 | 열린 다른 change 없음 | `openspec/changes/*` Glob — 이 change만 있음 | ✅ | — |
+| A1-1 | proposal과 델타가 같은 말을 함 | proposal 「구현에서 정한 것」 · 「피드백 재작업」 ↔ strong-alarm 「알림마다 급함 등급이 있고…」 · 「세기는 모델이…」, android-app 「안드로이드 앱은 급함 등급대로…」. 기본값(아주 긴급 = 방해 금지도 울림, 상황 단서 = 알림만, 보통 = 소리, 참고 = 목록만)이 세 곳에서 같음 | ✅ | — |
+| A1-2 | 「상황」 카드를 다루는 규칙이 하나로 맞음 | strong-alarm 「강력 알람은 받을 때까지…」 둘째 문단 · android-app 「웹과 앱은 다리로…」 · 「단서만 Lite 에…」가 모두 「어느 다리로도 넘기지 않음 · 받음 없음 · 꼬리표만」 | ✅ | — |
+| A1-3 | 칩 문구에 두 이름이 섞임 | strong-alarm 「세기는 모델이…」: 새로 만들 때는 「강력 알람 · 받을 때까지 울려요」, 바꿀 때는 「아주 긴급으로 바꿨어요」. 루틴 화면은 「아주 긴급」 | ⚠️ | 옛 칩과 맞추려고 둔 것이면 그 까닭을 design 「위임 판단」에 한 줄 적기 |
+| A2-1 | 실패 · 빈 상태 · 권한 · 두 번 | 테이블 없음 → 보통(NL-U), 판정 없음 → 보통, 남의 루틴 → 404, 다른 값 → 400, 프로세스 예약 → 400, 같은 알림 → 한 번(「같은 알림은 한 번만 울린다」 · `seen`), 바꿀 루틴을 찾지 못함 · 확실하지 않음 시나리오가 모두 있음 | ✅ | — |
+| A2-2 | 프로세스 예약을 **새로 만들며** 등급을 말함 | 「세기는 모델이…」는 이미 있는 프로세스 예약만 「알림 등급이 따로 없어요」라고 말함. `agent.js:1548` `if (!proc)`이면 새 프로세스 예약에 말한 `alarm`은 아무 말 없이 버려짐 | ⚠️ | 「말한 등급이 이긴다」와 어긋나 보임. 같은 안내를 하든지, 「말하지 않음」으로 정했다고 시나리오로 적기 |
+| A2-3 | 휴대폰 알림 권한(Android 13+)을 거절했을 때 보통 · 참고 | android-app 「안드로이드 앱은 급함 등급대로…」에 `notifyNotice`가 그때 무엇을 돌려주는지 없음 | ⚠️ | 돌려주는 값(`none` 등)과 화면 안내 여부를 한 줄 적기 |
+| A3-1 | 저장 공간 · 정리 | `pro_notice_levels` 행은 알림 행이 지워져도 남음. design Risks와 tasks 9에 후속 `notice-levels-cleanup`으로 까닭과 함께 적힘 | ⚠️ | 위임 판단으로 받아들임. 후속 보드에 등록 |
+| A3-2 | 응답 시간 | 말로 등급을 바꿀 때 최악 약 60초(첫 라우팅 26 + 판정 4 + 다시 읽기 30, design 「결과」). 스펙에는 시간 한도와 그동안 보이는 화면이 없음 | ⚠️ | 스펙에 「시간이 넘으면 바꾸지 않음」과 기다리는 동안의 표시를 적기 |
+| A3-3 | 여러 대 · 운영 설정 · 다국어 · 개인정보 | 등급은 DB(tenant별), 사람별 선택은 휴대폰에. 새 환경 변수 없음(`ROUTER_RETRY_TOKENS` · `REASK`는 코드 상수). SQL 093은 RLS를 켜고 anon · authenticated 권한을 거둠. 안드로이드 `values` · `values-ko` 문자열 있음 | ✅ | — |
+| A4-1 | MODIFIED 델타가 원문을 빠짐없이 옮김 | strong-alarm 3개, android-app 3개 모두 원래 본문과 시나리오를 그대로 두고 덧붙임(`openspec/specs/strong-alarm/spec.md:14-65`, `android-app/spec.md:47-122`과 대조) | ✅ | — |
+| A4-2 | 다른 스펙의 머리말과 어긋남 | `strong-alarm` Purpose 「새 테이블 · SQL 은 없다」, `mobile-push` Purpose 「행이 생기면 … 푸시」 ↔ 참고는 푸시하지 않음. 요구 본문과는 부딪치지 않고, tasks 9 「아카이브할 때 고치기」에 적힘 | ⚠️ | 아카이브 PR에서 꼭 고치기. 웹 푸시 규칙의 주인이 `mobile-push`라면 그 스펙에도 한 줄 MODIFIED 두기 |
+| A4-3 | 대상 예약을 고르는 다른 스펙과 맞음 | `scheduled-task-run-and-telegram` 「이미 있는 예약 작업을 지금 한 번 실행한다」 · 「…텔레그램으로도 보낸다」(어느 작업인지 모르면 묻기, 다른 작업에 임의로 켜지 않기)와 같은 방향 | ✅ | — |
+| A5 | 열린 다른 change | `openspec/changes/*`(archive 제외)에 이 change뿐. design의 열린 PR 목록은 병합 순서 문제일 뿐 | ✅ | — |
 
 ## B. 설계
 | # | 항목 | 근거(파일 · 모듈) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| B1-1 | 아주 긴급은 기존 강력 알람을 다시 씀. 상황 단서의 울림도 기존 `AlarmService.raise`를 씀. 곁의 판정은 기존 `lib/decide.js choose`, 이 대화의 예약 찾기는 기존 `pickSchedule`을 씀 | `AwarenessService.kt:522-528` · `agent.js:1436` · design 결정 3 · 6 | ✅ | — |
-| B1-2 | 본판 `notifications`에 등급 열이 없음을 확인하고 옆 테이블을 둠. 읽는 곳을 한 곳에 모아 나중에 옮길 수 있게 함 | design 결정 1 | ✅ | — |
-| B1-3 | `scheduleByArg`의 id 찾기가 `run_schedule_now`의 id 찾기와 일부 겹침(이름은 「꼭 같음」으로 뜻이 달라 두 번째 구현까지는 아님) | `agent.js:1881-1891` | ⚠️ | id 앞자리 찾기를 한 함수로 모으기 |
-| B1-4 | 보통 · 참고 알림 채널(`Notices.kt`)을 상황 단서 채널과 따로 둠. 사람이 채널마다 소리를 조절할 수 있게 한 것으로, 겹치는 구현은 아님 | `Notices.kt:95-113` · `AwarenessService.kt:75-80` | ✅ | — |
-| B2-1 | 아주 긴급을 나타내는 곳이 둘(`alarm_strong` 종류와 등급 행). design은 「읽는 곳은 `withLevels` 한 곳」이라 하지만 웹 푸시는 따로 읽음(19:47 검증과 같은 지적) | design 결정 1 · `notify.js` 푸시 경로 | ⚠️ | design 문장을 「목록 · 푸시 두 곳」으로 고치거나 한 함수로 모으기 |
-| B2-2 | 기존 계약을 지킴: 옛 앱에는 `level: strong`, `strong`도 `urgent`로 받음, `notifyNotice`가 없는 앱에는 넘기지 않음, `notifyNotice`에 아주 긴급을 주면 「bad」 | android-app 「웹과 앱은 다리로…」 · `noticeLevels.js:14` | ✅ | — |
-| B3-1 | 이 change가 더한 코드에 사람 말의 뜻을 정규식 · 낱말로 읽는 곳이 없음. `alarms.js` · `noticeLevels.js`의 `includes`는 등급 값 확인, `agent.js:1888`의 정규식은 라우터 인자 꼴(「id 이름」) 나누기, `urgency == "high"`는 모델이 낸 값 비교로 모두 구조임 | Grep `server/lib/{alarms,noticeLevels}.js` · `agent.js:1888` · `AwarenessService.kt:428` | ✅ | — |
-| B3-2 | `namedTask`는 사람 말에 그 사람의 루틴 이름이 들어 있는지를 보고(`pickSchedule`) 기존 정규식 지름길을 건너뛰게 함. 식별자 찾기이고 결과도 「모델 라우터로 보냄」뿐이라 위반은 아님. design에 까닭이 있음 | `agent.js:1272-1274,1361,1388` · design 결정 6 | ⚠️ | 바로 옆의 기존 정규식 지름길(`DOC_REQUEST` 등)은 이 change 범위 밖이지만 원칙에 어긋나므로 후속 후보로 적기 |
-| B3-3 | design 형식: classDiagram · sequenceDiagram 둘 · 배포 그림(「새 서비스 · 파드 · 환경 변수 없음」) · 여러 사용자 · 여러 대 절이 다 있음 | design 「그림」 · 「여러 사용자 · 여러 대일 때」 | ✅ | — |
-| B3-4 | 「흐름 — 말로 정한 등급」 그림에 3~5회차에서 더한 안전한 길이 없음: 꼭 같은 예약 확인, 곁의 판정 `confirmChange`, 예약 도구만 두고 다시 읽기, 「확실하지 않아」. config rules.design은 「실패 · 다른 길」도 그리라고 함 | design 그림 · `openspec/config.yaml:59` | ⚠️ | `settleAlarmTool → confirmChange → reask → unsure` 갈래를 alt로 더하기 |
-| B3-5 | proposal에 내부 이름이 섞임(`set_schedule_alarm` · `notifyNotice` · `raiseAlarm` · `pro_notice_levels` · `server/eval/alarmSpoken`) | proposal 「구현에서 정한 것」 · 「피드백 재작업」 · `openspec/config.yaml:40` | ⚠️ | 화면 · API · 「알림 등급 바꾸기 도구」 수준으로 줄이기 |
-| B3-6 | 여러 대: 등급은 DB에 두고 tenant로 나눔. 「테이블 없음」 기억은 파드마다 두지만 5분마다 다시 찾음. 휴대폰의 선택과 알린 id는 그 휴대폰에만 있음 | design 결정 1 · 「여러 사용자 · 여러 대일 때」 | ✅ | — |
-| B4-1 | 요구와 설계가 맞음: 등급 저장 · 목록 `level` · 웹 푸시 · 루틴 세기 셋 · 말로 정한 등급 · 다리 · 휴대폰 선택이 결정 1~6에 다 있음 | design Decisions · 두 델타 | ✅ | — |
-| B4-2 | 스펙은 곁의 판정을 「첫 토큰 확률」이라고만 함. 코드와 design은 로그 확률이 없는 모델이면 JSON 답의 확신으로 대신함 | strong-alarm 「세기는…」 · design 결정 6 4회차 | ⚠️ | 스펙에도 대신 읽는 길을 한 줄 더하기 |
-| B4-3 | design이 낡음: 「결과」는 「2회차 뒤 고친 것은 아직 다시 재지 않았다」 · 사례 17개 · r1/r2만 적음(실제로는 r3~r5 결과와 사례 20개가 있음). 머리말은 「구현 · 시험 끝」인데 tasks 21(6회차)이 열려 있음. r5에서 「노트 정리 … 다시 보통으로」 3/3이 실패했고 그 뒤 고친 것은 실제 모델로 다시 재지 않아, NL-S 합격 기준(바꾸기 사례에서 말한 세기 그대로)을 지금 코드가 지키는지 증거가 없음 | design 머리말 · 「결과」 · tasks 19 · 21 · `alarm-spoken-eval-r5.json`(54/60, wrongChanges 0) | ⚠️ | 「결과」와 머리말을 고치고, 6회차로 NL-S 합격을 확인한 뒤 검수하기 |
+| B1-1 | 이미 있는 것을 다시 씀 | 아주 긴급 = 기존 강력 알람(`raiseAlarm` · `alarm_strong`). 곁의 판정 = `lib/decide.js choose`. 기준 = `skillPack('alarm-level')`. 이 대화의 예약 = `scheduleIntent.js pickSchedule`. 웹 푸시 = `notify.js` 피드(`pushable`). 본판 `notifications`에 등급 열이 없음을 확인한 뒤 새 테이블을 둠(design 결정 1) | ✅ | — |
+| B1-2 | 예약 id 찾기가 두 곳 | `agent.js:1881 scheduleByArg`(이름 · id가 꼭 같을 때만)와 `agent.js:1562 run_schedule_now`의 id 앞자리 찾기가 겹침. 엄격함이 일부러 다름 | ⚠️ | `run_schedule_now`도 `scheduleByArg`를 먼저 쓰게 모으는 것을 후속으로 검토 |
+| B2-1 | 아주 긴급을 나타내는 곳이 둘 | 종류 `alarm_strong`과 `pro_notice_levels.level='urgent'`. 읽는 곳은 `noticeLevels.withLevels` 한 곳이고, design 결정 1에 까닭과 후속이 적힘 | ⚠️ | 위임 판단으로 받아들임 |
+| B2-2 | 기존 계약 유지 | `POST /api/schedules/:id/alarm`은 예전 `'strong'`도 받음. `raiseAlarm`의 `level`은 `strong`, 앱은 `urgent`도 받음. 옛 앱은 `notifyNotice`가 없으면 넘기지 않음. SQL 093이 없어도 실패하지 않음(`noticeLevels.js:23-35`) | ✅ | — |
+| B3-1 | 뜻을 정규식 · 낱말로 읽지 않음 | 등급은 라우터 모델의 인자, 판정 모델, 휴대폰 모델의 급함에서 옴. `scheduleByArg`의 정규식은 라우터가 쓴 인자 꼴(「id 앞 8자리 이름」)만 나눔. `namedTask`(`agent.js:1272`)는 루틴 이름이 말에 들어 있는지(이름 찾기)로 지름길만 막고 판단은 라우터에 넘김. `craft-apps` 「앱 이름」과 같은 선례. 「상황」 카드는 종류(`type==='awareness'`)로 가림 | ✅ | — |
+| B3-2 | design 형식 | ADR 머리말 · Context · Goals/Non-Goals · 결정마다 「고르지 않은 안」 · classDiagram · sequenceDiagram 두 개 · 배포 flowchart(APK · SQL) · 「여러 사용자 · 여러 대일 때」 · Risks · 결과가 모두 있음. 그림에 그린 이름이 코드에 있음(`Notices.kt decideClue/decideNotice/NoticeStore/NoticeNotifier`, `AwarenessService.raiseUrgent`, `androidAlarm.js fromPhone…`) | ✅ | — |
+| B3-3 | 실패 · 다른 길 그림이 빠짐 | 결정 6의 sequenceDiagram에 `settleAlarmTool` → `confirmChange`(changeMin) → `reask`(schedule_task만) → 「확실하지 않아…」 길이 없음. 이 change에서 가장 중요한 안전 장치임 | ⚠️ | 결정 6 그림에 `alt` 둘 더하기: 판정이 「새 일」이거나 판정 없음일 때 다시 읽기, 그리고 이 대화의 예약일 때 |
+| B3-4 | 여러 대 · 상태 | 테이블 없음 기억(`missingAt`)은 파드마다 따로 있지만 5분마다 다시 찾으므로 결과는 같음. 알린 id는 휴대폰에(300개). 상한은 만든 쪽의 상한(`server.maxPerHour`)을 그대로 씀 | ✅ | — |
+| B4-1 | design 안의 옛 문장 | 결정 6: 「루틴을 찾는 법은 `run_schedule_now` 와 같되」 ↔ 3회차 뒤 「꼭 같을 때만 · 말 안의 이름으로 고르지 않음」. 「결과」: 「2회차 뒤 고친 것은 아직 실제 모델로 다시 재지 않았다」 ↔ 6회차 통과 표. 결정 번호도 1 · 2 · 3 · 4 · 6 · 5 차례임 | ⚠️ | 옛 문장을 지우거나 「(3회차에 바뀜)」 · 「(6회차에 잼)」으로 고치기. 결정 순서 바로잡기 |
+| B4-2 | 요구와 설계가 맞음 | 스펙의 모든 요구(등급 저장 · 목록 `level` · 웹 푸시 · 다리 · 휴대폰 설정 · 말로 정한 등급 · 곁의 판정 · 프로세스 예약 400)가 design 결정 1~6과 tasks 1~21에 이어짐. 설계가 요구에 없는 일을 하지 않음 | ✅ | — |
 
 ## 고칠 것
 없음
@@ -49,4 +50,4 @@ proposal · 스펙 델타 2개(strong-alarm, android-app) · design · tasks · 
 
 판정: 통과
 
-<!-- spec-check · 2026-12-19 20:13 · 단계 all · 모델 opus · 132초 · docs=c98c0898dd372202 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
+<!-- spec-check · 2026-12-19 20:33 · 단계 all · 모델 opus · 179초 · docs=15125213b8e9137d · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->

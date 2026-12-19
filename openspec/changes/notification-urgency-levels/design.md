@@ -265,6 +265,18 @@ flowchart LR
 - 앱 JVM: `NoticePolicyTest` 7/7(`notifyNotice` 는 아주 긴급에 「bad」 포함, + 기존 48/48 — 모두 55/55).
 - 화면(Playwright): `e2e/tests/feature/notice-levels.spec.js` NL-F-01a · b · c · 02, 피드백 재작업 `e2e/tests/feature/notice-levels-spoken.spec.js` F-NL-S-01~04 4/4(가짜 라우터가 실제 모델의 읽기를 대신함 — 말한 긴급 · 말로 참고 · 스킬 주기 임무 · 프로세스 예약 400 · 찾지 못함).
 - 피드백 재작업 단위: `noticeLevels.test.js` NL-S-01~04(말한 등급 · 판정 안 함 · 바꾸기 · 프로세스 예약), `alarms.test.js` setAlarm(프로세스 예약 400), `alarmSpoken.test.js` NL-S-05~07(라우터 도구의 꼴 · 인자) — 서버 단위 모두 34/34 + 3/3.
-- 실제 모델 평가: 사례 `server/eval/alarmSpoken/cases.json` 17개 · `live.mjs`(`--baseline` — origin/main 의 라우터 요청) — 오케스트레이터가 돌림. 결과 `openspec/specs/strong-alarm/e2e/results/`: 1회차 `alarm-spoken-eval-r1.json`(26/34), 2회차 `alarm-spoken-eval-r2.json`(28/34) · `alarm-spoken-eval-baseline-r2.json`(main 20/26), 다음 실행은 `alarm-spoken-eval.json` · `alarm-spoken-eval-baseline.json`. **2회차 뒤 고친 것(두 번째 물음의 토큰 상한 · 설명)은 아직 실제 모델로 다시 재지 않았다** — 합격 기준은 스펙 NL-S(사례마다 3회, main 이 맞힌 사례를 틀리는 일 0).
+- 실제 모델 평가(오케스트레이터 — 회사 게이트웨이 frentis-ai-model): **6회차 통과 — 60/60, 잘못 바꿈 0, FALLBACK 0**(main 의 라우터 36/48 · FALLBACK 15). 최종 결과 `openspec/specs/strong-alarm/e2e/results/alarm-spoken-eval.json` · `alarm-spoken-eval-baseline.json`, 회차별 `-r1`~`-r5`. 곁의 판정 점수는 새 일 0.00 · 0.08 · 0.11(no), 진짜 바꾸기 0.99~1.00(yes)으로 문턱 0.8 과 멀리 갈린다.
+
+| 회차 | 이 change | 잘못 바꿈 | main(도구 고르기) | 무엇을 고쳤나(그 회차 뒤) |
+|---|---|---|---|---|
+| 1 (17 × 2) | 26/34 | — | — | 두 도구의 경계를 설명에 · 「도구가 필요한가」 보기 · 기준선 비교(`--baseline`) |
+| 2 (17 × 2) | 28/34 | — | 20/26 | 두 번째 물음의 토큰 상한 4,000 · 상한에서 잘린 답은 라우터 실패 |
+| 3 (17 × 3) | 47/51 | — | 33/39 | 없는 예약의 바꾸기 → 예약 도구만 두고 다시 읽기(`settleAlarmTool`) |
+| 4 (17 × 3) | 48/51 | (3 — 셈 전) | 32/39 | 바꾸기 전 곁의 판정(`confirmChange`, changeMin 0.8) · 사례 20 · 잘못 바꿈 따로 셈 |
+| 5 (20 × 3) | 54/60 | 0 | 35/48 | 「id 앞 8자리 이름」 꼴 · 판정 입력에 지금 세기 · 바꿀 세기 · 다시 읽기는 한 번에 30초 |
+| **6 (20 × 3)** | **60/60** · FALLBACK 0 | **0** | 36/48 · FALLBACK 15 | — (통과) |
+
+  - 응답 시간: 6회차에서 가장 오래 걸린 것은 영어 「every morning at 9 … urgent」 — 첫 라우팅 21.4초 → 곁의 판정(1 토큰) → 다시 읽기 10.1초, 합쳐 약 32초. 이론상 최악은 첫 라우팅 26초(6 + 20) + 판정 4초 + 다시 읽기 30초(`REASK`) ≈ 60초이고, 그 경우에도 기존 예약은 바꾸지 않는다(시간이 넘으면 아무것도 바꾸지 않음).
+- 실제 모델 평가 사례: `server/eval/alarmSpoken/cases.json` 20개 · `live.mjs`(`--baseline` — origin/main 의 라우터 요청) — 오케스트레이터가 돌림. 결과 `openspec/specs/strong-alarm/e2e/results/`: 1회차 `alarm-spoken-eval-r1.json`(26/34), 2회차 `alarm-spoken-eval-r2.json`(28/34) · `alarm-spoken-eval-baseline-r2.json`(main 20/26), 다음 실행은 `alarm-spoken-eval.json` · `alarm-spoken-eval-baseline.json`. **2회차 뒤 고친 것(두 번째 물음의 토큰 상한 · 설명)은 아직 실제 모델로 다시 재지 않았다** — 합격 기준은 스펙 NL-S(사례마다 3회, main 이 맞힌 사례를 틀리는 일 0).
 - 에뮬레이터: NL-E-00(아주 긴급 루틴 → 알람 화면 · 「받음」) · 01(설정 「알림 등급」) · 02(앱이 뒤에 있을 때 보통 알림 · 참고는 없음 · Home 꼬리표) — `openspec/specs/android-app/e2e/README.md`.
 - 운영 SQL 093: 로컬 DB 에 두 번 돌리고 검증 SQL 통과.

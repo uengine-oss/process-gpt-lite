@@ -84,5 +84,5 @@ cd server && NODE_PATH=<…> node eval/alarmSpoken/live.mjs <env 파일> [runs] 
 - 서버 단위 34/34(`noticeLevels` 12 · `alarms` · `androidAlarm` · `awareness` · `i18n-dictionary`) + `alarmSpoken` 3/3.
 - F-NL-S-01~04 4/4(18초, 자기 스택 — 회사 `notice-spoken-e2e`, 라우터 자리는 정해진 답을 주는 시험용 대역).
 - 첫 실행에서 F-NL-S-03 이 찾은 것: 「경제 채널 요약은 긴급으로 바꿔 줘」가 라우터에 가지 않고 커넥터 지름길(서비스 이름 — 「채널」)로 에이전트에게 갔다. 말에 그 사람의 루틴 이름이 들어 있으면 그 지름길 · 문서 지름길을 건너뛰게 고침.
-- 실제 라우터 모델 평가: 아직(오케스트레이터).
+- 실제 라우터 모델 평가(오케스트레이터, 회사 게이트웨이): 6회차 통과 — 60/60 · 이미 있는 예약을 잘못 바꿈 0 · FALLBACK 0(origin/main 의 라우터 36/48 · FALLBACK 15). 회차별 26/34 → 28/34 → 47/51 → 48/51 → 54/60 → 60/60, 결과 `results/alarm-spoken-eval.json` · `alarm-spoken-eval-baseline.json`(회차별 `-r1`~`-r5`). 바꾸기 전 곁의 판정 점수 — 새 일 0.00~0.11, 진짜 바꾸기 0.99~1.00(문턱 0.8). 최장 응답 약 32초(이론상 최악 ≈ 60초).
 
