@@ -154,17 +154,21 @@ export async function chatJson(system, user, opts = {}) {
   }
 }
 
-// Streams text deltas; resolves with {content, tool_calls}.
-export async function chatStream({ messages, tools, model, onDelta, signal }) {
+// Streams text deltas; resolves with {content, tool_calls, finish} (finish: why the answer ended — "length" = cut off at maxTokens).
+// maxTokens · temperature · effort as chat's (an answer written here — lib/quickAnswer.js — caps its length; under 2,048 tokens the company's
+// proxy runs Claude 5.5 at effort low — see lib/judge.js OTHER_TOKENS)
+export async function chatStream({ messages, tools, model, onDelta, signal, maxTokens, temperature = 0.5, effort }) {
   messages = inLanguageMessages(messages)
   trace(messages)
   const res = await post({
-    model: model || config.llm.model, messages, stream: true, temperature: 0.5,
+    model: model || config.llm.model, messages, stream: true, temperature,
     ...(tools?.length ? { tools, tool_choice: 'auto' } : {}),
+    ...(maxTokens ? { max_tokens: maxTokens } : {}),
+    ...(effort ? { reasoning_effort: effort } : {}),
   }, signal)
   const reader = res.body.getReader()
   const dec = new TextDecoder()
-  let buf = '', content = ''
+  let buf = '', content = '', finish = null
   const calls = []
   for (;;) {
     const { done, value } = await reader.read()
@@ -176,7 +180,9 @@ export async function chatStream({ messages, tools, model, onDelta, signal }) {
       if (!line.startsWith('data:')) continue
       const payload = line.slice(5).trim()
       if (payload === '[DONE]') continue
-      const delta = JSON.parse(payload).choices?.[0]?.delta
+      const choice = JSON.parse(payload).choices?.[0]
+      if (choice?.finish_reason) finish = choice.finish_reason
+      const delta = choice?.delta
       if (!delta) continue
       if (delta.content) { content += delta.content; onDelta?.(delta.content) }
       for (const tc of delta.tool_calls || []) {
@@ -187,5 +193,5 @@ export async function chatStream({ messages, tools, model, onDelta, signal }) {
       }
     }
   }
-  return { content, tool_calls: calls.filter(Boolean) }
+  return { content, tool_calls: calls.filter(Boolean), finish }
 }

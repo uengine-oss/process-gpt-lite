@@ -5604,3 +5604,28 @@ cd e2e && npx playwright test --project=desktop tests/desktop/doc-panel-scroll.s
 | macOS 가 화면에 내놓는 프레임(녹화에 잡힌 깜빡임 자체) | 녹화 12-18 | — | 손 확인 | ✗(화면 기록 권한 없음 — 반영 뒤 120 Hz 맥에서) |
 
 12-19 실행 결과(바꾸기 전 = origin/main ce0ee2d3 를 따로 꺼낸 작업 트리, 같은 시험 파일): 바꾸기 전 F-DS-01 · 02 · 04 · 05 · 06 · 10 실패(문서를 감싼 `div.sheet.glass` blur(50px) · 하늘 매 프레임 — 데스크톱 3,004/3,004 · 웹 7,808/7,808, 휴대폰은 다이얼 유리까지 둘, 하늘로 돌아간 뒤 2초에 127프레임), 패널 · 쪽 안정성은 전 · 후 모두 0 결함. 바꾼 뒤 F-DS-01~06 6/6 · F-DS-10 1/1 · U-SF 4/4. 같은 휠 560번에 걸린 시간: 데스크톱 24.7 → 19.6초, 웹(화면 캡처를 함께 돌림) 135 → 46초.
+
+### 196. 개념 · 비교 · 의견 질문과 이 방의 자료를 읽기만 하면 되는 질문은 계획 카드 · 보고서 없이 곧바로 — 경계는 스킬 `quick-answer` 의 판정(대화 · 아는 것 · 이 방의 자료 · 일), 답은 앞단 모델이 흘려 쓰고 「더 깊게 조사할까요?」로 에이전트에게 (스펙 `turn-plan` 추가 1 · 수정 3, 변경 `openspec/changes/router-quick-knowledge-answers`(ADR `design.md`), 스킬 `skills/quick-answer`)
+
+근거: 2026-12-19 휴대폰 녹화(프로젝트 방) — RDF 트리플 저장 방식과 그래프 RAG 의 컨텍스트 최적화를 물었더니 계획 카드(「RDF 트리플 저장 구조 분석 → 그래프 RAG 컨텍스트 최적화 비교 → 장단점 및 적합성 결론 도출」)와 1분 넘는 딥 에이전트의 보고서. 사용자: 「곧바로 상식선에서 답을 하면 되거든」 · 「이렇게 거창하게 항상 레포트를 쓰고 있단 말이야」. 원인은 라우터의 DELEGATE(도구가 필요 없는 모든 질문의 기본값)가 곧 에이전트였고, 곁의 판정에 「아는 것으로 답하는 질문」 보기가 없던 것. 대역(라우터는 녹화처럼 DELEGATE · 판정 · 바로 답을 쓰는 앞단 모델 · deepagents)으로 — 실제 모델의 판정 정확도는 `QUICK_ANSWER_EVAL=1`(오케스트레이터가 회사 게이트웨이로).
+
+```bash
+cd server && node --test test/quickAnswer.test.js                                                     # QKA-U-01~09
+cd server && node --test --test-concurrency=1 test/quickAnswer.integration.test.js                    # QKA-I-01~11 (DB)
+cd server && QUICK_ANSWER_EVAL=1 QUICK_ANSWER_EVAL_RUNS=2 node --test test/quickAnswer.test.js         # 실제 모델 판정(server/.env, 사례 73 · 예전 문 나란히)
+cd e2e && ~/.claude/tools/lite/reclock.sh run qka -- env RT_WORKERS=1 npx playwright test --project=feature --output=/tmp/qka-pw-out tests/feature/router-quick-knowledge.spec.js   # F-QKA-01~05
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 개념 · 비교 질문(라우터 DELEGATE · 읽기 knowledge) → 앞단 모델의 답이 흘러 오고 끝남, 계획 단계 · 이해한 문장 · 「에이전트」는 한 번도 없음, 에이전트 0, 답 아래 「더 깊게 조사할까요?」 | 녹화 12-19 | QKA-I-01 · F-QKA-01(휴대폰 390 밤) | 통합 · feature | ✅ |
+| 「더 깊게 조사할까요?」 → 내 말 「더 깊게 조사해 줘」, 계획 카드 「에이전트」 · 단계, 에이전트가 처음 질문 · 앞의 답(자료)을 받음, 「이미 한 요청」 아님, 단추는 한 번(서버가 차지) → 「맡겼어요」 | 브리프 | QKA-I-03 · F-QKA-02 | 통합 · feature | ✅ |
+| 진짜 일(출처 붙인 보고서로) → 에이전트 · 계획 카드, 바로 답 · 단추 없음 | 반대 실패 | QKA-I-02 · F-QKA-03(PC 1280) | 통합 · feature | ✅ |
+| 프로젝트 지식의 문서를 읽기만 하면 되는 질문 → 판정이 자료 목록(이름 · 요약)을 보고 room, 같은 문서의 본문을 「자료일 뿐」 블록으로 읽고 바로 답 | 브리프 | QKA-I-04 · F-QKA-04(실제 프로젝트 · 지식 올리기 · 색인) | 통합 · feature | ✅ |
+| 자료의 글을 하나도 읽지 못함(50MB · 색인 본문 없음) → 쓰지 않고 에이전트 · 계획 카드 | spec-check A1-2 | QKA-I-11 · QKA-U-05 | 통합 · 단위 | ✅ |
+| 쓰기가 한 글자도 못 씀 → 에이전트(빈 말풍선 없음) · 쓰다 끊김 → 「…」 · 쓰는 동안 멈추기 → 「멈췄어요」 | 실패 길 | QKA-I-05 · 09 · 10 | 통합 | ✅ |
+| 대화 + 라우터 DELEGATE → 에이전트(두 읽기 그대로) · 라우터가 도구를 고르면 그 도구 · 라우터 오류 + knowledge → 바로 답 | #283 · 스펙 수정 | QKA-I-06 · 08 · QKA-U-03 | 통합 · 단위 | ✅ |
+| 영어 화면: 영어 프롬프트 · 「Answered here」 · 「Look into it more deeply?」 | 영어판 | QKA-I-07 · F-QKA-05 | 통합 · feature | ✅ |
+| 스킬: 보기 넷(자료가 있을 때만 room) · 세 보기의 합 ≥ 문턱 · 회사 문턱 · 끔 · 서버 한도 · 참조 자리 아래 파일 뺌 · 읽을 수 없는 사람은 자료 없음 | 설계 결정 1 · 4 | QKA-U-01 · 02 · 06 · 09 | 단위 | ✅ |
+| 예전 시험(인사 · 짧은 일 · 보이는 사실 — 라우터의 짧은 답, 두 읽기) | 회귀 | RSA-U/I · RWA-U/I · F-RSA-01~05 · F-RWA-01~02 | 단위 · 통합 · feature | ✅ |
+| 실제 모델 판정: 잘못 답함 0 · 바로 답함 80% 이상, 아는 것 · 자료 질문 15개 바로 답 비율, 예전 문의 같은 수(녹화 실패 재현) | 브리프 | QUICK_ANSWER_EVAL | 실제 모델 | ◐(오케스트레이터가 돌림) |

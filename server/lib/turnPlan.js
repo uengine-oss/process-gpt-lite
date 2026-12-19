@@ -97,7 +97,9 @@ export function frontMessages({ text, files = [], hist = [], tasks = [], project
     '- certainty: how sure you are of what the person wants.',
     // (a message that may be only conversation: its plan waits for the router, which may answer it itself — change router-short-answers)
     // (change router-work-to-agent: a request about text shown here — 「요약해 줘」 under a memo — is work, not talk)
-    '- talk: true only when the message is just conversation that asks for nothing to be done — a greeting, thanks, small talk, a question common knowledge answers, or a question about a fact already shown in this conversation; false for any request to do or make something (summarise, translate, tidy, put into a table, rewrite, send, look up …), however short and even about text shown in this conversation, and false for anything else.',
+    // (change router-quick-knowledge-answers: a question answered from what is known — a concept, a comparison, an opinion — or by reading this
+    // room's materials may be answered here too: its plan waits as well, never a flash of 「RDF 트리플 저장 구조 분석 → …」 before the answer)
+    '- talk: true only when the message can be answered right here with nothing to be done — a greeting, thanks, small talk, a question common knowledge answers, a question about a fact already shown in this conversation, a question answered from what is known (explaining a concept, comparing things, an opinion on which is better — even in a specialist field), or a question that reading this room\'s materials answers; false when the person wants research, a report, sources, a file, a check outside or several steps, false for any request to do or make something (summarise, translate, tidy, put into a table, rewrite, send, look up …), however short and even about text shown in this conversation, and false for anything else.',
     ...(project ? [
       '- memory: true when the message states what this project is for, what it makes or a tool it uses from now on; false for one piece of work, a question or thanks.',
       // (the project's milestones are updated after such a turn — lib/projectMilestones.js afterTurn, 2026-12-06 change project-milestones)
@@ -292,9 +294,10 @@ async function projectPlanOf(v) {
   const PN = await import('./projectNote.js')
   return { project: true, note: PN.noteText((await PN.noteRow(t.user_id, v.threadId).catch(() => null))?.note) }
 }
-// A message the front call read as only conversation (talk): its plan waits for the router's handler — the router may answer it itself
-// (answeredHere: then it is never shown); handed on, it is shown with the handler line (handler). Not a flash of 「인사에 짧게 답하기 · 원하는
-// 작업이 무엇인지 확인하기」 before the answer (change router-short-answers)
+// A message the front call read as one answered here (talk — a conversation, a question from what is known or from this room's materials):
+// its plan waits for the handler — the router or the answer written here may answer it (answeredHere: then it is never shown); handed on, it
+// is shown with the handler line (handler). Not a flash of 「인사에 짧게 답하기 · 원하는 작업이 무엇인지 확인하기」 before the answer (change
+// router-short-answers), nor of 「RDF 트리플 저장 구조 분석 → 그래프 RAG 컨텍스트 최적화 비교 → 결론 도출」 (router-quick-knowledge-answers)
 const held = (v) => !!v.plan?.talk && !v.handler && config.llm.routerReply
 function sendPlan(v) {
   if (!v.plan || held(v)) return
