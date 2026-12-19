@@ -1,8 +1,8 @@
 <resources>
     <string name="setup_title">서버 고르기</string>
     <string name="change_server">서버 · 알람 설정</string>
-    <string name="setup_intro">사용할 Lite 서버 주소를 넣어 주세요. 한 번 고르면 주소가 저장되고, 설정에서 언제든 바꿀 수 있어요.</string>
-    <string name="setup_company_ph">회사 이름만 넣어도 돼요 — 예: uengine</string>
+    <string name="setup_intro">회사 이름이나 Lite 서버 주소를 입력해 주세요. 나중에 설정에서 바꿀 수 있어요.</string>
+    <string name="setup_company_ph">예: uengine 또는 서버 주소</string>
     <string name="setup_company_hint">회사 주소: https://&lt;회사&gt;.process-gpt.io/lite · 다른 서버 주소도 돼요</string>
     <string name="setup_recent">최근</string>
     <string name="setup_auth_hint">공개 주소에 접근 암호가 걸려 있으면 (선택)</string>
@@ -10,7 +10,7 @@
     <string name="setup_pass">암호</string>
     <string name="setup_connect">연결</string>
     <string name="setup_cancel">취소</string>
-    <string name="setup_foot">서버에 연결한 뒤 해당 서버의 화면에서 로그인해요(이메일 코드 · Google).</string>
+    <string name="setup_foot">연결한 서버의 로그인 화면이 열려요(이메일 코드 · Google).</string>
     <string name="setup_need_url">주소를 넣어 주세요.</string>
     <string name="setup_checking">연결 확인 중…</string>
     <string name="setup_auth_failed">접근 암호가 필요하거나 맞지 않아요.</string>
@@ -39,6 +39,7 @@
     <string name="alarm_test_title">강력 알람 시험</string>
     <string name="alarm_test_text">이 소리가 들리면 이 휴대폰에서 강력 알람이 울려요. 「받음」을 누르면 멈춰요.</string>
     <string name="alarm_test_soon">5초 뒤 시험 알람이 울려요</string>
+    <string name="alarm_after_allow">알림을 켰어요. 받을 때까지 울리는 강력 알람은 설정에서 시험해 볼 수 있어요.</string>
     <string name="need_notifications">알림 허용</string>
     <string name="need_full_screen">잠금 화면 위 알람 화면</string>
     <string name="need_exact">정확한 시각 알람(「다시 알림」)</string>

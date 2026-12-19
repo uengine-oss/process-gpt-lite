@@ -157,7 +157,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val askPost = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    // allowed: the strong alarm is told of once, in a line, here — its long explanation is in 「서버 · 알람 설정」, not on the first screen
+    // (change android-server-select-screen)
+    private val askPost = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) android.widget.Toast.makeText(this, R.string.alarm_after_allow, android.widget.Toast.LENGTH_LONG).show()
+    }
     // Android 13+: notifications are off until allowed — a strong alarm needs its notification (the full-screen one)
     private fun askNotifications() {
         if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS) && !prefs.askedNotifications) {
