@@ -90,3 +90,29 @@ cd e2e && PGPT_URL=http://localhost:5197 API_URL=http://localhost:8797 npx playw
 - AW-E-03(12-16 23:52~23:59, Qwen3-4B-Instruct-2507): `clue.wav` → 받아쓰기 4.3초 → 판단 22.4초 「true high 1.00」 → 항목 2개 14.3초 · 「상황 · 본사 회의실에서의 계약서 검토 회의」 알림, `tv.wav` → 판단 19.9초 「false low 0.00」(단서 없음), `fire.wav` → 판단 18.3초 「true high 1.00」 → 항목 1개 · 「상황 · …연기 발생 상황」 알림 (`aw-e-09-clues-4b.png` · `aw-e-10-settings-clues.png`).
 - AW-E-07(12-17 00:14, 마지막 빌드 — 계획을 블록마다 읽던 시스템 질의를 1초 · 10초 캐시로 바꾼 뒤): 동의 → 켜짐 → Whisper 받음 · 4B 받는 중에 `clue.wav` → VAD 최고 확률 0.99999964 · 구간 1개 큐로 → 「끄기」 → 서비스 0 · 알림 없음. 시험 뒤 앱의 상시 상황인식 데이터(모델 · 단서 · 들은 말)를 지웠다.
 - 하지 못한 것: 에뮬레이터 WebView 로 실제 서버에 로그인한 다리 → Home 카드(가짜 다리 AW-F-02 로 대신 — 앱이 넘기는 단서의 꼴은 AW-J `JudgeTest.theClueCarriesTheVerdictNotWhatWasHeard` 와 AW-U `checkClue` 가 같은 칸을 본다), 실기기 배터리 · 발열.
+
+## 처음 화면 「서버 고르기」 — 모든 색을 화면이 정하고 Lite 로그인 화면처럼 (change `android-server-select-screen`, 2026-12-19)
+
+어두운 테마의 휴대폰에서 주소 칸 글자가 보이지 않던 것(테마의 흰 글자 · 흰 상자)을 고치고, 첫 화면을 로그인 화면처럼 다시 그렸다. 「글자가 보인다」는 JVM 시험(AS-J)이 WCAG 대비로 재고, 실제 앱은 에뮬레이터(AVD `pgpt-signin`, Android 14, `cmd uimode night yes|no`)에서 본다(AS-E).
+
+```bash
+cd android && JAVA_HOME=<JDK 17> ./gradlew testDebugUnitTest assembleDebug       # AS-J SetupLookTest 4 (+ 기존)
+# AS-E: adb shell cmd uimode night yes → pm clear org.uengine.pgptpro → 앱 → 주소 칸에 localhost:5243 (adb reverse) → 연결 → 알림 허용
+```
+
+| 시나리오 | 시험 |
+|---|---|
+| AS-E-00 고치기 전 — 어두운 테마에서 주소 칸 글자가 보이지 않았다 | AS-E-00 (`as-e-00-before-dark-field-invisible.png`, main 의 APK) · AS-J `theOldFieldWasUnreadableInTheDarkTheme` |
+| AS-E-01 어두운 테마에서도 주소가 보인다 | AS-E-01 (`as-e-01-dark-field-visible.png`) |
+| AS-E-02 밝은 테마 · 가로 화면 | AS-E-02 (`as-e-02-light-field-visible.png` · `as-e-02-landscape-kept.png`) |
+| AS-J 대비 | AS-J `SetupLookTest` 4 |
+| AS-E-03 알림을 허용하면 강력 알람을 한 줄로 | AS-E-03 (`as-e-03-allow-then-one-line.png` · `as-e-03-settings-sections.png`) |
+
+### 결과 (2026-12-19)
+
+- AS-J 4/4(+ 기존 48/48), `./gradlew assembleDebug` 통과. 처음 고른 밝은 하늘(위 #6E8CC6)에서는 보조 글 대비가 3.75:1 이라 AS-J 가 걸려 하늘 위를 #8AA3D3 로 밝히고 보조 · 흐림 글을 85% · 80% 로 진하게 고쳤다.
+- AS-E-00(main 의 APK, `cmd uimode night yes`): 주소 칸에 `localhost:5243` — 접근성 트리에는 있으나 화면은 빈 흰 칸(`as-e-00-before-dark-field-invisible.png`). 강력 알람 절이 첫 화면에 길게 이어짐.
+- AS-E-01(어두운 테마): 밤하늘 바탕 · 밝은 글자 · 흰 커서로 주소가 보이고, 첫 화면에 강력 알람 · 상시 상황인식 절이 없음(`as-e-01-dark-field-visible.png`).
+- AS-E-02(밝은 테마): `as-e-02-light-field-visible.png`. 가로로 돌리면 가운데 좁은 칸, 친 주소가 남음(`as-e-02-landscape-kept.png` — 첫 판은 돌리면 주소가 지워져 칸에 id 를 주어 고침).
+- AS-E-03: 연결 → 로그인 화면 위 알림 허용 「허용」 → 「알림을 켰어요. 받을 때까지 울리는 강력 알람은 설정에서 시험해 볼 수 있어요.」(`as-e-03-allow-then-one-line.png` — 첫 문구는 두 줄에서 잘려 「…」로 끝나 줄임), 앱 안 「서버 · 알람 설정」 → 서버 칸 아래 강력 알람 · 상시 상황인식 절이 같은 모습(`as-e-03-settings-top.png` · `as-e-03-settings-sections.png`).
+- 하지 못한 것: 실기기(삼성 One UI 의 글꼴 · 어두운 테마) 확인, 태블릿 실기기.
