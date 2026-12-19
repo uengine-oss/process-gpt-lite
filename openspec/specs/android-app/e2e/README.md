@@ -175,3 +175,28 @@ cd e2e && PGPT_URL=http://localhost:5244 API_URL=http://localhost:8844 npx playw
 
 - AD-U 3/3(+ AW-U 5/5), 앱 JVM 48/48 · `assembleDebug` 통과.
 - AD-E-01(에뮬레이터, 실제 앱): 이메일 코드로 로그인(윤가람, 지어낸 사람) → Home 맨 위에 「상시 상황인식을 켜 볼까요?」 → 「켜러 가기」 → 앱의 상시 상황인식 절 → 「상시 상황인식 켜기」 → 동의 창 → 「앱 사용 중에만 허용」 → 「모델 내려받는 중 · whisper-base-q5_1 7%」 → 뒤로 → Lite Home 「상시 상황인식 · 모델 받는 중」 · 앱의 한 줄 「… 35%」 · 「상황」 카드가 생기는 때 · 아바타 주황 점 → 아바타 → 휴대폰 메뉴 맨 위 「상시 상황인식 · 모델 받는 중 ›」.
+
+## 알림 급함 등급 — 앱 (change `notification-urgency-levels`, 2026-12-19)
+
+이 작업 트리의 디버그 APK 를 에뮬레이터(AVD `pgpt-signin`, Android 14)에서, 이 작업 트리의 BFF(:8845, `PRO_NOTIFY_FEED=1`, 회사 `urg-e2e`)와 `vite build` 웹(:5245)에 붙여 돌렸다. 알림 행은 루틴 실행 대신 녹화 스크립트(`pgpt-pro/demo/product/notification-urgency-demo-ko/record.mjs`)가 서버와 같은 꼴로 넣었다(등급 행 먼저 · 아주 긴급 루틴은 `alarm_strong` 종류). 사람은 지어낸 이름(정하윤), 날씨 자리는 지어낸 도시(가나시).
+
+```bash
+cd android && ./gradlew testDebugUnitTest   # NL-J NoticePolicyTest 7 (+ 48)
+```
+
+| 시나리오 | 시험 |
+|---|---|
+| NL-J 등급마다 할 일 | NL-J `NoticePolicyTest` 7/7 — 아주 긴급 · 방해 금지 선택, 보통(앞에 있으면 없음 · 조용히), 참고(목록에만 · 조용한 알림도), `notifyNotice` 는 아주 긴급에 「bad」, 상황 단서는 「울리기」일 때만, 다리 꼴 |
+| NL-E-01 설정의 「알림 등급」 | NL-E-01(`nl-e-01-settings-levels.png` — 아주 긴급 · 아주 긴급 · 상황 단서 · 보통 · 참고, 둘 중 하나씩, 기본값) |
+| NL-E-02 앱이 뒤에 있을 때 보통 알림 | NL-E-02(`nl-e-02-normal-notification.png` — 「아침 일정 요약」 알림, 참고 「경쟁사 소식 모음」은 알림 없음 — `dumpsys notification` 에 없음), 앱으로 돌아오면 Home 카드(`nl-e-02-home-cards-levels.png`) |
+| NL-F-01c 아주 긴급은 알람으로, 보통 · 참고는 notifyNotice 로, 「상황」은 넘기지 않음 | NL-F-01a · b · c(가짜 다리) · AA-U(`noticeLevels.test.js` 앱에 넘기기) · NL-E-00 · 02 |
+| 위험은 바로 알린다(「울리기」) | NL-J `anUrgentClueRingsOnlyWhenThePersonTurnedItOn` — 에뮬레이터에서 단서를 만들어 울리는 것은 하지 않음(모델 판단이 필요 — 상시 상황인식 AW-E-03 의 길 그대로) |
+| NL-U 급함 낮은 단서는 참고 — 푸시하지 않는다 | NL-U pushable · levelOfClue |
+
+### 결과 (2026-12-19)
+
+- NL-J 7/7(전체 JVM 55/55), `./gradlew assembleDebug` 통과.
+- NL-E-00: 루틴의 「알림 등급」을 아주 긴급으로 → 그 루틴의 알림(`alarm_strong`) → 잠금 화면 위 알람 화면 · 「받음」(`nl-e-00-urgent-alarm-screen.png`) → Home 에서 사라짐(서버에서 처리됨).
+- NL-E-02: 홈 버튼으로 앱을 뒤로 → 보통 알림 → 휴대폰 알림 「아침 일정 요약」(`nl-e-02-normal-notification.png`), 참고 알림 → 7초 뒤에도 알림 없음, 앱으로 돌아오면 「참고」 꼬리표 카드와 꼬리표 없는 보통 카드(`nl-e-02-home-cards-levels.png`).
+- NL-E-01: 「서버 · 알람 설정」 › 「알림 등급」 네 줄(`nl-e-01-settings-levels.png`).
+- 하지 못한 것: 앱이 닫혀 있을 때(FCM 없음 — 범위 밖), 실기기의 방해 금지 모드.

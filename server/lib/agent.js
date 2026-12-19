@@ -157,7 +157,7 @@ const ROUTER_TOOLS = [
     type: 'function',
     function: {
       name: 'schedule_task',
-      description: 'User wants something NEW done repeatedly or at a time (매일, 매주, 30분마다, 장중에, 내일 아침…). NOT for running a task that is already scheduled (listed in the system message) right now — that is run_schedule_now.',
+      description: 'User wants something NEW done repeatedly or at a time (매일, 매주, 30분마다, 장중에, 내일 아침…), in any language. The work each run does — checking, collecting, summarising, watching for a condition and telling them when it is met — is part of the task, not work for now. If the request also says how to be told about the results (urgent, or no alert at all), it is still this tool, with that level in alarm. NOT for running a task that is already scheduled (listed in the system message) right now — that is run_schedule_now — nor for changing an existing task\'s level — set_schedule_alarm.',
       parameters: {
         type: 'object',
         properties: {
@@ -170,6 +170,9 @@ const ROUTER_TOOLS = [
           skill: { type: 'string', description: 'If one of the available skills (listed in the system message) does this job, its exact name. The run then executes that skill as a mission. A skill is one person\'s job done by one agent: results go only to the person who set it up.' },
           process: { type: 'string', description: 'If one of the processes (listed in the system message) is the job to run on this schedule, its exact id. Each run then starts a new instance of that process. Use a process (not a skill) when the work passes between people or roles (검토·승인·결정을 다른 사람/역할이 함), branches on a decision, or chains several agents/skills — each step then goes to whoever holds its role.' },
           params: { type: 'object', description: 'Inputs taken from the request. For a skill, what the skill needs, e.g. {"channel":"@경제사냥꾼","sectors":["코스피","반도체"]}. For a process, its first-step fields (listed with the process), e.g. {"sources":"Facebook","topics":"AI 업무 자동화"}' },
+          // (알림 급함 등급 — change notification-urgency-levels, 2026-12-19 feedback: a level the person says is the level kept, lib/alarms.js
+          // afterSchedule; left out, the judge reads their words with the skill alarm-level)
+          alarm: { type: 'string', enum: ['urgent', 'normal', 'info'], description: "How the person wants to be told about this task's results — only when their own words in this request say it. urgent: rings on the phone until they answer it; info: no alert at all, only kept on Home's list; normal: an ordinary notification. Leave it out when they said nothing about how to be told." },
           ack: { type: 'string', description: '해요체 확인 문장 한두 개. 첫 실행 시각은 말하지 말 것(시스템이 따로 표시)' },
         },
         required: ['name', 'prompt', 'ack'],
@@ -182,6 +185,18 @@ const ROUTER_TOOLS = [
       name: 'run_schedule_now',
       description: 'Run one of the user\'s existing scheduled tasks (listed in the system message) right now, once, to try it: "지금 한 번 실행해 봐", "곧바로 돌려 봐", "테스트로 실행해 줘". Never make a new schedule for this. Only for a scheduled task — the one the message names, or the one this conversation just set up or ran. Not when the message asks to run something else it names (a script, code, a file, a program, a process, a skill, a command): that is not a scheduled task.',
       parameters: { type: 'object', properties: { schedule: { type: 'string', description: 'the id or exact name of the scheduled task' }, ack: { type: 'string', description: '해요체 한 문장' } }, required: ['schedule', 'ack'] },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'set_schedule_alarm',
+      // (change notification-urgency-levels, 2026-12-19 feedback: a level said later in words is kept too — lib/alarms.js changeAlarm)
+      description: "Change how the person is told about one of their EXISTING scheduled tasks — one listed in the system message by name, or the one this conversation just set up or ran: its notice level, as their words in this message say. The message asks for nothing new to be done. When the message describes work to be done at a time or repeatedly that is not one of those tasks, it is a new task: schedule_task with alarm, never this tool.",
+      parameters: { type: 'object', properties: {
+        schedule: { type: 'string', description: 'the id or exact name of the scheduled task' },
+        level: { type: 'string', enum: ['urgent', 'normal', 'info'], description: 'urgent: rings on the phone until they answer it; normal: an ordinary notification; info: no alert at all, only kept on Home\'s list' },
+        ack: { type: 'string', description: '해요체 한 문장' } }, required: ['schedule', 'level', 'ack'] },
     },
   },
   {
@@ -1251,6 +1266,12 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
 
   // an app's folder is named after the app: "휴가 일수 관리에 … 추가해줘" is a record, not a folder change
   const namedApp = await PanelApps.appNamed(user, text).catch(() => null)
+  // words that name one of the person's scheduled tasks (its own name in them, as pickSchedule finds it — not a reading of the words) are
+  // about that task — 「경제 채널 요약은 긴급으로 바꿔 줘」: the router's (set_schedule_alarm · run_schedule_now), not the connector or document
+  // shortcuts below that a service's or a document's name in the task's name would trip (change notification-urgency-levels feedback rework)
+  let namedTaskP = null
+  const namedTask = () => (namedTaskP ||= files.length ? Promise.resolve(false)
+    : listSchedules(userId).then((list) => !!pickSchedule(list, text, [], { only: false })).catch(() => false))
   // 스킬 다듬기 (change skill-fork-lifecycle): the reading settles here, before the skill-authoring shortcut — 「… 스킬 작성 규칙을 다듬어」 is
   // a refinement of that skill, not a new one. refine → the person's fork of it (folderTurn); mention → the words go on as any other, with
   // 「'<스킬>' 스킬의 내 fork 에 담을까요?」 beside them; nothing, late, under a bar → as any other, nothing asked
@@ -1337,7 +1358,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // (a request about one of the user's panel apps — "팀 공유 캘린더에서 …" — is not a Google Calendar question)
   if (!namedApp && !planTools.length && await connectorFirst(user, text) && !RECURRING.test(text) && !/브라우저|사이트에\s*접속|\bbrowser\b|log\s*in to/i.test(text) && !generationPending(threadId)
     // (an administrator changing the company's guardrails — 「유튜브에 올리는 건 묻지 말고」 names a service too: the router's card, not the agent)
-    && !(await guardrailWords())) {
+    && !(await guardrailWords()) && !(await namedTask())) {
     return delegate({ user, session, threadId, text, onDelta })
   }
   if (generationPending(threadId)) {
@@ -1364,7 +1385,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // (a process that names documents among its steps — "…제안서를 만들어" — is still the router's create;
   // "Make a process for the Moonlight Coffee proposal: …" is a new process, not a document: the router's
   // process tool designs it, as the Korean request always went)
-  if (!namedApp && !planTools.length && (DOC_REQUEST.test(text) || (DOC_REQUEST_EN.test(text) && !PROCESS_REQUEST_EN.test(text))) && !/패널|위젯|앱|프로세스|\b(panel|widget|app)\b/i.test(text) && !RECURRING.test(text)) {
+  if (!namedApp && !planTools.length && (DOC_REQUEST.test(text) || (DOC_REQUEST_EN.test(text) && !PROCESS_REQUEST_EN.test(text))) && !/패널|위젯|앱|프로세스|\b(panel|widget|app)\b/i.test(text) && !RECURRING.test(text) && !(await namedTask())) {
     return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta })
   }
   // An address plus a site action ("테스트 상점(http://…/login)에 로그인해서 …") is the browser agent's: the router
@@ -1391,7 +1412,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // (as many as the skill shows the reading — the same list the writing then reads: rules.json materials)
   const roomMats = replyOn ? SA.rulesOf().then((p) => QA.materialsOf({ userId, threadId, max: QA.materialsMax(p.rules) })).catch(() => []) : null
   const talkRead = replyOn ? SA.readTalk({ text: typed, recent: hist.slice(-5, -1), materials: roomMats }) : null
-  const { about, routed } = await TP.aboutOrRoute({
+  const { about, routed: routed0 } = await TP.aboutOrRoute({
     about: () => followsResult(threadId, said.id, text).catch(() => null).then((a) => a || craftBeside()),
     route: (signal) => TP.taskCards(threadId).then((tasks) => routeTurn({ user, session, hist, now, tasks, plan: planText, signal, attachments: files.length, inProject: project,
       // (the person's PC, for my_pc — only for their own typed words: not words Lite composed, a habit's, a routine's, a message run again, or
@@ -1400,6 +1421,20 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       reply: replyOn })),
     signal: store?.turn?.abort.signal,
   })
+  checkpoint(store?.turn)
+  // 「알림 등급 바꾸기」 only for a task the person has (settleAlarmTool): a task the router named that is not one of theirs is read again with
+  // schedule_task alone — new work said with its level becomes that new task, never a change of some other task (real-model eval r3)
+  let routed = routed0
+  if (routed0?.call?.function?.name === 'set_schedule_alarm' && !about) {
+    const list = await listSchedules(userId).catch(() => [])
+    const recentIds = recentScheduleIds(await history(threadId, 16).catch(() => []))
+    const AL = await import('./alarms.js')
+    routed = await settleAlarmTool(routed0, { list,
+      reask: () => routeTurn({ user, session, hist, now, plan: planText, signal: store?.turn?.abort.signal, attachments: files.length, inProject: project, ...REASK }),
+      // (the reading beside: do these words change THIS task's level — lib/alarms.js confirmChange; no reading is no change)
+      confirm: (task, o) => AL.confirmChange({ text, task, level: o?.level, recent: !!o?.recent || recentIds.includes(task.id), lang: isEn() ? 'en' : 'ko' }).then((c) => c.change),
+      recent: async () => pickSchedule(list, '', recentIds, { only: false }) })
+  }
   checkpoint(store?.turn)
   if (about?.craft) return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta })
   if (about) {
@@ -1464,7 +1499,8 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // (a guardrail change has no acknowledgement of its own: its card is the answer — the model's line would promise a card to someone who
   // gets none, lib/guardrailChat.js offer)
   // (a short conversation's answer says it was answered here — content.front — for the log and the tests: nothing on the page reads it)
-  const ack = ['change_guardrail', 'my_pc'].includes(call.function.name) ? null : await addMessage(userId, threadId, 'agent', 'text', { text: args.ack, ...ackTag, ...(short ? { front: true } : {}) })
+  // (nor a change of a notice level that settled on no task: its message says what happened — settleAlarmTool)
+  const ack = ['change_guardrail', 'my_pc'].includes(call.function.name) || (call.function.name === 'set_schedule_alarm' && !routed.target) ? null : await addMessage(userId, threadId, 'agent', 'text', { text: args.ack, ...ackTag, ...(short ? { front: true } : {}) })
   if (ack) onDelta?.(args.ack)
 
   switch (call.function.name) {
@@ -1507,7 +1543,9 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
         // a plain routine's alarm level, read by a model from the person's words (lib/alarms.js): a strong alarm asked for is set and said;
         // one that would be costly to miss is asked about; otherwise nothing. Not awaited — the turn ends now, the chip follows; a failure
         // stays in the log
-        if (!useSkill && !proc) import('./alarms.js').then((A) => A.afterSchedule({ userId, threadId, s, text, lang: isEn() ? 'en' : 'ko' }))
+        // (a skill's mission too — its runs tell the person as a routine's do, lib/missions.js; the level the person said — the router's alarm
+        // — wins over the judge: change notification-urgency-levels, 2026-12-19 feedback)
+        if (!proc) import('./alarms.js').then((A) => A.afterSchedule({ userId, threadId, s, text, lang: isEn() ? 'en' : 'ko', said: args.alarm }))
           .catch((e) => console.warn('[alarm] after schedule', e.message))
         // 예약마다 로그인 동의 (lib/scheduleLogins.js — spec scheduled-login-consent): a schedule whose work is the person's own account's on a
         // site asks once on a card whether its runs may sign in there. Not awaited — the chip goes up now, the card follows; a process never asks
@@ -1527,6 +1565,26 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       // (the router model read the person's typed words as 「run that one now」: that run is the person's own — spec agent-browser 「사람이 있을
       // 때만 …」. Only the router model picks a run now — no word rule: no sign-in rests on a regular expression's reading)
       await runScheduleNowTurn({ userId, threadId, s, acked: true, by: typedBy(turnCtx.getStore()) })
+      break
+    }
+    case 'set_schedule_alarm': {
+      // the person's words change an existing routine's notice level (lib/alarms.js changeAlarm): the task the router's argument names
+      // exactly (settleAlarmTool — routed.target); when it names none of theirs and the router, asked again with schedule_task alone, saw no
+      // new task in the words: the task this conversation just set up or ran — never 「the only one the person has」
+      // (only the task settleAlarmTool settled on — named exactly or this conversation's own, and confirmed by the reading beside; never a
+      // name inside the words: 「주간 매출 정리」 would find a task 「매출 정리」)
+      const list = await listSchedules(userId)
+      const s = routed.target ? list.find((x) => x.id === routed.target) || null : null
+      if (!s) {
+        await addMessage(userId, threadId, 'agent', 'text', { text: routed.unsure
+          ? L('어느 예약의 알림을 바꾸라는 것인지 확실하지 않아 아무것도 바꾸지 않았어요. 예약 이름과 함께 다시 말해 주거나, 예약된 작업 화면의 「알림 등급」에서 바꿔 주세요.',
+            "I wasn't sure which scheduled task's notices you meant, so I changed nothing. Say it again with the task's name, or change it under 「Notice level」 on the task's screen.")
+          : L('어느 예약 작업인지 찾지 못했어요. 작업 이름을 알려 주세요.', "I couldn't tell which scheduled task you mean. Tell me its name.") })
+        break
+      }
+      const A = await import('./alarms.js')
+      const r = await A.changeAlarm({ userId, threadId, s, level: args.level })
+      if (!r.level && !s.process_id) await addMessage(userId, threadId, 'agent', 'text', { text: L('알림 등급을 바꾸지 못했어요. 예약된 작업 화면의 「알림 등급」에서 바꿔 주세요.', "I couldn't change the notice level. Change it under 「Notice level」 on the scheduled task's screen.") })
       break
     }
     case 'create_panel':
@@ -1691,12 +1749,23 @@ function skillsOf(userId, jwt) {
 // structural signs those tools take — an address, an attached file — decide. (A link alone is the commonest message and usually
 // a summary: the judge, not the address, says whether to wait.)
 export const ROUTER_RETRY_MS = Number(process.env.PRO_ROUTER_RETRY_MS) || 20_000
+// the router's token caps: a routing answer is a tool call or one word (send_mail's body is the longest argument) — but a reasoning model
+// counts its thinking in max_tokens too. The first ask's time limit binds long before its cap; the second ask (a slow router, a message that
+// needs a tool) gets room for a long deliberation, its time limit still binding (change notification-urgency-levels: in the real-model
+// eval every DELEGATE after a second ask came at the same ~16 s — the 1,500-token cap reached mid-thought, not the router's decision)
+export const ROUTER_TOKENS = 1500
+export const ROUTER_RETRY_TOKENS = 4000
+// settleAlarmTool's second reading (schedule_task alone): it comes only after the router already took long over these words, so it is one
+// ask with the second ask's room — no 6 s first try (real-model eval r5: an English request's second reading spent 6 s, then ran out of
+// the 20 s retry — the request was lost where the router without set_schedule_alarm made it)
+export const ROUTER_REASK_MS = 30_000
+export const REASK = { only: ['schedule_task'], limitMs: ROUTER_REASK_MS, tokens: ROUTER_RETRY_TOKENS, retry: false }
 export const routerStats = { calls: 0, fallbacks: 0, timeouts: 0, errors: 0, badArgs: 0, retried: 0, answeredOnRetry: 0 }
 const routerCounts = () => `fallbacks ${routerStats.fallbacks} of ${routerStats.calls} (timeouts ${routerStats.timeouts}, errors ${routerStats.errors}, bad arguments ${routerStats.badArgs}; asked again ${routerStats.retried}, answered then ${routerStats.answeredOnRetry})`
 const isTimeout = (e) => /TimeoutError/.test(e?.name || '') || /timeout|timed out/i.test(String(e?.message || ''))
 export const TOOL_OPTIONS = () => [
-  { key: 'tool', label: L('지금 도구가 할 일이다: 예약 · 알림 · 팀원에게 알리기 · 사이트에서 하는 일(로그인 · 주문 · 신청) · 패널 기록 · 프로세스 시작 · 메일 보내기 · 이 대화로 프로젝트 시작 · 이 대화를 프로젝트로 옮기기 · 브라우저 에이전트의 회사 가드레일 바꾸기 · 내 PC 에서 하는 일(그 PC 의 장치 정보 · 파일 · 명령 결과 · 설치)',
-    'A tool must do it now: a schedule or reminder, notifying a teammate, work on a website (signing in, ordering, applying), a panel record, starting a process, sending a mail, starting a project from this conversation, moving this conversation into a project, changing the company guardrails of the browser agent, work on the person\'s own computer (its device details, files, command output, installing)') },
+  { key: 'tool', label: L('지금 도구가 할 일이다: 예약(정해진 때 · 되풀이해 할 일, 그 결과를 어떻게 받을지 — 알림 없이 목록에만 두기까지 — 함께 말해도) · 알림 · 팀원에게 알리기 · 사이트에서 하는 일(로그인 · 주문 · 신청) · 패널 기록 · 프로세스 시작 · 메일 보내기 · 이 대화로 프로젝트 시작 · 이 대화를 프로젝트로 옮기기 · 브라우저 에이전트의 회사 가드레일 바꾸기 · 내 PC 에서 하는 일(그 PC 의 장치 정보 · 파일 · 명령 결과 · 설치)',
+    'A tool must do it now: a schedule or reminder (work to do at a time or repeatedly, even with how to be told about it — or no alert at all), notifying a teammate, work on a website (signing in, ordering, applying), a panel record, starting a process, sending a mail, starting a project from this conversation, moving this conversation into a project, changing the company guardrails of the browser agent, work on the person\'s own computer (its device details, files, command output, installing)') },
   { key: 'agent', label: L('에이전트가 할 일이다: 답 · 조사 · 요약 · 문서나 파일 작성', 'Work for the agent: an answer, research, a summary, writing a document or file') },
 ]
 // does this message need one of the router's tools? → {want, via: 'odds'|'structure', p?}
@@ -1714,7 +1783,9 @@ export async function toolWanted({ text, attachments = 0, judge = oddsOf }) {
 // inProject: the turn is in a project thread (send_to_process_map is offered only there)
 // pc: () => the person's PC line (lib/localAgents/handoff.js routerHint), or null — my_pc is offered only with a line (change my-pc-handoff)
 // reply: the router may answer the message itself when it is only conversation (replyOffered — never with files: change router-short-answers)
-export async function routeTurn({ user, session, hist, now, tasks = [], plan = '', signal, attachments = 0, inProject = false, pc = null, reply = false, call = chat, judge = oddsOf, limitMs = ROUTER_MS, retryMs = ROUTER_RETRY_MS }) {
+// only: the names of the only tools this reading may pick (settleAlarmTool's second reading) — none of the others, no reply
+// tokens: the first ask's token cap; retry: false — a first ask that runs out of time is not asked again (the second reading: REASK)
+export async function routeTurn({ user, session, hist, now, tasks = [], plan = '', signal, attachments = 0, inProject = false, pc = null, reply = false, call = chat, judge = oddsOf, limitMs = ROUTER_MS, retryMs = ROUTER_RETRY_MS, only = null, tokens = ROUTER_TOKENS, retry = true }) {
   const userId = user.id
   const t0 = Date.now()
   const [skillList, processHint, teamHint, appHint, schedHint, pcHint] = await Promise.all([
@@ -1743,14 +1814,14 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
   const model = config.llm.fastModel
   routerStats.calls++
   const fallback = (why) => { routerStats.fallbacks++; console.warn(`[router] model=${model} ${why} after ${Date.now() - t0} ms (hints ${hintMs} ms) → delegate · ${routerCounts()}`); return null }
-  const ask = (ms) => call({
+  const ask = (ms, tokens = ROUTER_TOKENS) => call({
       model,
       temperature: 0,
-      // (a cap: a routing answer is a tool call or one word — send_mail's body is the longest argument)
-      maxTokens: 1500, timeoutMs: ms, signal,
+      // (a cap: a routing answer is a tool call or one word — send_mail's body is the longest argument; ROUTER_RETRY_TOKENS on the second ask)
+      maxTokens: tokens, timeoutMs: ms, signal,
       // with no apps to name, a small router model still reaches for panel_record ("'문서 작성' 패널을 찾지 못했어요")
       // (send_mail is the demo scenarios' — the demo outbox, config.scenarios; off, a mail request goes where it went before them)
-      tools: routerTools(ROUTER_TOOLS.filter(routerToolOffered({ appHint, scenarios: config.scenarios, inProject, pc: !!pcHint, reply: short }))),
+      tools: routerTools(ROUTER_TOOLS.filter(routerToolOffered({ appHint, scenarios: config.scenarios, inProject, pc: !!pcHint, reply: short })).filter((t) => !only || only.includes(t.function.name))),
       messages: [
         { role: 'system', content: isEn()
           ? PERSONA_EN.replace('{now}', now) + skillHint + browserHint + processHint + teamHint + appHint + schedHint + (pcHint || '') + taskHint + planHint + '\nCall a tool only when a specific tool is needed; for any other question, document writing, analysis or work, answer with the single word "DELEGATE" and no tool.' + replyHint
@@ -1759,18 +1830,19 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
       ],
     })
   let route
-  try { route = await ask(limitMs) } catch (e) {
+  try { route = await ask(limitMs, tokens) } catch (e) {
     // 멈추기 (the turn's own signal), or the message turned out to be about the last result: no fallback — the caller decides
     if (signal?.aborted) return null
     if (!isTimeout(e)) { routerStats.errors++; return fallback(`failed (${String(e.message || e).slice(0, 120)})`) }
     routerStats.timeouts++
+    if (!retry) return fallback(`gave no answer in ${limitMs} ms (not asked again)`)
     const said = hist[hist.length - 1]?.content
     const w = await toolWanted({ text: typeof said === 'string' ? said : '', attachments, judge })
     if (signal?.aborted) return null
     if (!w.want) return fallback(`gave no answer in ${limitMs} ms (no tool needed: ${w.via}${w.p != null ? ` ${w.p.toFixed(2)}` : ''})`)
     routerStats.retried++
     console.warn(`[router] model=${model} gave no answer in ${limitMs} ms; the message needs a tool (${w.via}${w.p != null ? ` ${w.p.toFixed(2)}` : ''}) — asking again for up to ${retryMs} ms`)
-    try { route = await ask(retryMs); routerStats.answeredOnRetry++ } catch (e2) {
+    try { route = await ask(retryMs, ROUTER_RETRY_TOKENS); routerStats.answeredOnRetry++ } catch (e2) {
       if (signal?.aborted) return null
       if (isTimeout(e2)) return fallback(`gave no answer again in ${retryMs} ms`)
       routerStats.errors++
@@ -1778,6 +1850,8 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
     }
   }
   const tc = route?.tool_calls?.[0] || null
+  // an answer cut off at its token cap with no tool in it is no answer (not a DELEGATE): the agent takes the turn, said as the router's failure
+  if (!tc && route?.finish === 'length') { routerStats.errors++; return fallback('was cut off at its token cap with no tool') }
   let args = {}
   if (tc) {
     try { args = JSON.parse(tc.function.arguments || '{}') || {} } catch (e) {
@@ -1789,12 +1863,57 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
   return { call: tc, args }
 }
 
+// 「알림 등급 바꾸기」 (set_schedule_alarm) and the task it is for (change notification-urgency-levels — real-model eval r3: 「매주 금요일 …
+// 정리해서 알려 주는데, 이건 참고로만」, new work said with its level, went to set_schedule_alarm naming a task the person did not have — the
+// request would have ended as 「찾지 못했어요」, or changed the conversation's other task). A structure, not a reading of the words:
+//   the router's argument names one of the person's tasks exactly (its id, or its name) AND a reading beside says the words ask to change
+//   THAT task's level (confirm — lib/alarms.js confirmChange, at changeMin) → that task (target). (Real-model eval r4: the router named
+//   「쇼핑몰 서버 점검」's exact id for 「every morning at 9 check our server and alert me as urgent …」 — a new task: an exact name is
+//   not enough.)
+//   otherwise → the router reads the same words again with schedule_task alone (reask): a new task → that schedule_task call (reasked);
+//   no tool → the task this conversation just set up or ran (recent), if the reading beside confirms it too, when the router named none;
+//   anything else → nothing changed (target null; unsure when there was a task it might have been)
+// No reading (an error, too slow, no confirm given) is never a change.
+const normName = (v) => String(v || '').replace(/\s+/g, '').toLowerCase()
+/** the person's task an argument names exactly: its id (or its first 8+ characters), its name (spaces aside), or both as the router's
+ * schedule line writes them — 「<first 8 of the id> <name>」 (scheduleCatalogHint; real-model eval r5: 「9f3a2c71 노트 정리」) — the id's
+ * start and the name must then be the same task's → the task, or null */
+export function scheduleByArg(list, arg) {
+  const a = String(arg || '').trim()
+  if (!a) return null
+  const L = list || []
+  const byId = (v) => (v.length >= 8 ? L.find((x) => x?.id && (x.id === v || x.id.startsWith(v))) : null)
+  const whole = byId(a) || L.find((x) => x?.name && normName(x.name) === normName(a))
+  if (whole) return whole
+  const m = /^(\S{8,})\s+(.+)$/.exec(a)
+  const t = m ? byId(m[1]) : null
+  return t && normName(t.name) === normName(m[2]) ? t : null
+}
+/** a set_schedule_alarm routing settled → the routing to act on: {…, target} (the task, or null — the conversation's own) or the
+ * schedule_task call the second reading made ({…, reasked: true}). Any other routing as it came */
+export async function settleAlarmTool(routed, { list = [], reask, confirm, recent }) {
+  if (routed?.call?.function?.name !== 'set_schedule_alarm') return routed
+  const level = routed.args?.level
+  const sure = async (task, o) => (confirm ? (await confirm(task, { ...o, level }).catch(() => null)) === true : false)
+  const named = scheduleByArg(list, routed.args?.schedule)
+  if (named && await sure(named, { named: true })) return { ...routed, target: named.id }
+  const again = reask ? await reask().catch(() => null) : null
+  if (again?.call?.function?.name === 'schedule_task') {
+    console.log(`[router] set_schedule_alarm ${named ? `named 「${named.name}」 but the words were not read as changing it` : `named no task of the person's ("${String(routed.args?.schedule || '').slice(0, 40)}")`} — read again: a new task`)
+    return { ...again, reasked: true }
+  }
+  if (named) return { ...routed, target: null, unsure: true }
+  const own = recent ? await recent().catch(() => null) : null
+  if (own && await sure(own, { recent: true })) return { ...routed, target: own.id }
+  return { ...routed, target: null, unsure: !!own }
+}
+
 // the person's scheduled tasks, for the router (run_schedule_now names one of these)
 async function scheduleCatalogHint(userId) {
   const list = await listSchedules(userId).catch(() => [])
   if (!list.length) return ''
   const items = list.slice(0, 12).map((s) => `${s.id.slice(0, 8)} ${s.name}${s.paused ? L('(멈춤)', ' (paused)') : ''}`).join(' / ')
-  return L(`\n내 예약 작업(지금 한 번 실행은 run_schedule_now, 새 예약이 아님): ${items}`, `\nMy scheduled tasks (run one now with run_schedule_now, not a new schedule): ${items}`)
+  return L(`\n내 예약 작업(지금 한 번 실행은 run_schedule_now, 알림 등급 바꾸기는 set_schedule_alarm — 새 예약이 아님): ${items}`, `\nMy scheduled tasks (run one now with run_schedule_now, change how one tells me with set_schedule_alarm — not a new schedule): ${items}`)
 }
 
 // Whether my_pc may be offered in this turn (change my-pc-handoff): the person's own typed words — not words Lite composed, a habit's, a
