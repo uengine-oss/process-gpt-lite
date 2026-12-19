@@ -90,3 +90,26 @@ cd e2e && PGPT_URL=http://localhost:5197 API_URL=http://localhost:8797 npx playw
 - AW-E-03(12-16 23:52~23:59, Qwen3-4B-Instruct-2507): `clue.wav` → 받아쓰기 4.3초 → 판단 22.4초 「true high 1.00」 → 항목 2개 14.3초 · 「상황 · 본사 회의실에서의 계약서 검토 회의」 알림, `tv.wav` → 판단 19.9초 「false low 0.00」(단서 없음), `fire.wav` → 판단 18.3초 「true high 1.00」 → 항목 1개 · 「상황 · …연기 발생 상황」 알림 (`aw-e-09-clues-4b.png` · `aw-e-10-settings-clues.png`).
 - AW-E-07(12-17 00:14, 마지막 빌드 — 계획을 블록마다 읽던 시스템 질의를 1초 · 10초 캐시로 바꾼 뒤): 동의 → 켜짐 → Whisper 받음 · 4B 받는 중에 `clue.wav` → VAD 최고 확률 0.99999964 · 구간 1개 큐로 → 「끄기」 → 서비스 0 · 알림 없음. 시험 뒤 앱의 상시 상황인식 데이터(모델 · 단서 · 들은 말)를 지웠다.
 - 하지 못한 것: 에뮬레이터 WebView 로 실제 서버에 로그인한 다리 → Home 카드(가짜 다리 AW-F-02 로 대신 — 앱이 넘기는 단서의 꼴은 AW-J `JudgeTest.theClueCarriesTheVerdictNotWhatWasHeard` 와 AW-U `checkClue` 가 같은 칸을 본다), 실기기 배터리 · 발열.
+
+## 상시 상황인식을 찾기 쉽게 · 켜져 있는지 늘 보이게 (change `awareness-discoverable`, 2026-12-19)
+
+앱 안의 Lite 화면이 앱의 상태(`awarenessSupport` — state · reason · detail)를 읽어 휴대폰 메뉴 맨 위 줄 · 아바타의 점 · Home 카드(처음 한 번 묻기 · 켜진 동안 상태와 「상황」 카드가 생기는 때)에 보인다. 짧은 말은 단위(AD-U), 화면은 가짜 다리로 Playwright(AD-F), 실제 앱은 에뮬레이터(AD-E, AVD `pgpt-signin`)에서 본다.
+
+```bash
+cd server && node --test test/awarenessStatus.test.js test/androidAwareness.test.js     # AD-U 3 (+ AW-U 5)
+cd e2e && PGPT_URL=http://localhost:5244 API_URL=http://localhost:8844 npx playwright test tests/feature/awareness-discoverable.spec.js tests/feature/android-awareness.spec.js --project=feature
+# AD-E: 앱(이 작업 트리의 APK) → 서버 localhost:5244 → 이메일 코드 로그인 → Home 「켜 볼까요?」 → 「켜러 가기」 → 앱 설정 → 켜기 · 동의 · 마이크 → Lite
+```
+
+| 시나리오 | 시험 |
+|---|---|
+| AD-F-01 처음 한 번 켜 볼지 묻는다 | AD-F-01 (`ad-f-01-offer.png`) · AD-U offerHere · answerOffer · AD-E-01 (`ad-e-01-home-offer.png`) |
+| AD-F-02 켜진 동안 상태가 보이고 바뀌면 따라간다 | AD-F-02 (`ad-f-02-status-models.png` · `ad-f-02-status-listening.png` · `ad-f-02-profile-row.png`) · AD-U stateOf |
+| AD-F-03 앱 밖에서는 없다 | AD-F-03 · AD-U readAwareness |
+| AD-E-01 실제 앱에서 | AD-E-01 (`ad-e-02-app-settings.png` · `ad-e-03-app-on-models.png` · `ad-e-04-home-status-models.png` · `ad-e-05-profile-row.png`) |
+| (수정) 다리의 `detail` | AD-E-01 — Home 카드의 「모델 내려받는 중 · whisper-base-q5_1 35%」 |
+
+### 결과 (2026-12-19)
+
+- AD-U 3/3(+ AW-U 5/5), 앱 JVM 48/48 · `assembleDebug` 통과.
+- AD-E-01(에뮬레이터, 실제 앱): 이메일 코드로 로그인(윤가람, 지어낸 사람) → Home 맨 위에 「상시 상황인식을 켜 볼까요?」 → 「켜러 가기」 → 앱의 상시 상황인식 절 → 「상시 상황인식 켜기」 → 동의 창 → 「앱 사용 중에만 허용」 → 「모델 내려받는 중 · whisper-base-q5_1 7%」 → 뒤로 → Lite Home 「상시 상황인식 · 모델 받는 중」 · 앱의 한 줄 「… 35%」 · 「상황」 카드가 생기는 때 · 아바타 주황 점 → 아바타 → 휴대폰 메뉴 맨 위 「상시 상황인식 · 모델 받는 중 ›」.
