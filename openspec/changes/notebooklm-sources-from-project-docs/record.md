@@ -40,3 +40,5 @@
 - 장면 사진: `openspec/specs/browser-handoff/e2e/results/notebooklm-sources-from-project-docs-demo-ko-frame-01~04.webp`(요청 · 읽기 · 건너뜀 · 답), 시험 사진은 `nls0*-*.png`.
 - 데모 판(rec/run.json): 대역 NotebookLM 이 받은 주소 6개(문서 순서, edu.gana.example 만 실패) · 브라우저 동작 need_user(서버가 막음) → read_links → 소스 추가 · 웹사이트 · 입력 · 삽입 반복 → finish · choice 카드 0. 데모 계정 행은 지웠다.
 - 검증 · 2026-12-20 00:17 · 단계 A+B · 통과 (verify.md)
+
+- 제작 파일 삭제 · 2026-12-20 00:21 · 지운 곳 10곳 · 약 87MB — `pgpt-pro/demo/product/notebooklm-sources-from-project-docs-demo-ko/`(녹화 · 편집 · 나레이션 · 최종본), `pgpt-pro/demo/explain/` 의 `diagrams/nls-ko-*.html` · `extra/nls-ko-*.png` · `narration/nls-ko/` · `preview/nls-ko/` · `out/00-nls-ko.*` · `scripts/nls-ko.json`, 녹화용 빌드 · 업로드 기록 사본(scratch), 이 작업 트리의 시험 보고 폴더(`e2e/reports`, git 제외), 임시 브라우저 프로필. 두 링크 모두 oEmbed 200 · 일부 공개를 확인하고 링크를 push 한 뒤 지웠다. git 이 추적하는 시험 사진 · 장면 사진은 남겼다.
