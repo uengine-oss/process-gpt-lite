@@ -587,7 +587,18 @@ export const useApp = defineStore('app', {
     // 길 안내 앱: ask | naver | kakaomap | system — the person's, on every device (saving it takes no reminder back)
     async saveNav(nav) {
       const p = await api('/agenda/prefs', { method: 'PUT', body: { nav } })
-      this.agenda = { ...this.agenda, prefs: { ...(this.agenda.prefs || {}), nav: p?.nav || nav } }
+      this.agenda = { ...this.agenda, prefs: { ...(this.agenda.prefs || {}), nav: p?.nav || nav, ...(p?.route ? { route: p.route } : {}) } }
+      return p
+    },
+    // 바로 길 안내 (server lib/agenda/route.js): where exactly these words are, for this press → {state: 'go', dest, key?} | {state: 'pick',
+    // cands, key?} | {state: 'search'}. The key (티맵 · 카카오내비 only) is the caller's for this one press — never put in the store.
+    async findRoute(plan, { query, app }) {
+      return api(`/agenda/${plan.id}/route`, { method: 'POST', body: { query, app } })
+    },
+    // 바로 길 안내, mine: {route: on | off} · {routeTold: true} (the first 바로 길 안내 said where the words go)
+    async saveRoute(body) {
+      const p = await api('/agenda/prefs', { method: 'PUT', body })
+      if (p?.route) this.agenda = { ...this.agenda, prefs: { ...(this.agenda.prefs || {}), route: p.route, nav: p.nav || this.agenda.prefs?.nav } }
       return p
     },
     // 「캘린더에 추가」: in my Google Calendar (a demo mailbox records it only) — the same event already there is not made twice

@@ -10,8 +10,8 @@ android {
         applicationId = "org.uengine.pgptpro"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.3.1"
+        versionCode = 5
+        versionName = "0.3.2"
         // 상시 상황인식's on-device models (src/main/cpp): phones are arm64; the library is built for it alone
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static") } }
@@ -41,6 +41,8 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation("androidx.webkit:webkit:1.11.0")
+    // 카카오내비 (바로 길 안내): the official SDK opens it on a route — initialised at the press with the company's native app key
+    implementation("com.kakao.sdk:v2-navi:2.26.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

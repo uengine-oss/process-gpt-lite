@@ -38,7 +38,8 @@ import org.uengine.pgptpro.awareness.AwarenessStore
  * pull to refresh, the server's basic-auth gate answered from settings, and window.AndroidBridge — among others the strong
  * alarm (강력 알람): the page hands over a routine's `alarm_strong` notice (src/androidAlarm.js) and the phone rings until
  * 「받음」 (AlarmService · AlarmActivity); the answered ids go back to the page (takeAcked), which tells the server — and 길 안내: a plan's
- * 「길 안내」 opens 네이버 지도 · 카카오맵 · the phone's map apps on the words of its place (navApps · openNav · openNavStore — NavApps · NavLauncher).
+ * 「길 안내」 opens 네이버 지도 · 카카오맵 · the phone's map apps on the words of its place (navApps · openNav · openNavStore — NavApps · NavLauncher),
+ * or on a route to the place itself — those three, 티맵, 카카오내비 (openRoute · navKeyHash — NavApps.checkRoute · NavLauncher.openRoute · KakaoNavi).
  */
 class MainActivity : AppCompatActivity() {
     companion object { const val EXTRA_OPEN = "open" }
@@ -236,6 +237,15 @@ class MainActivity : AppCompatActivity() {
         }
         /** the app's Play store page → "opened" | "missing" | "bad" */
         @JavascriptInterface fun openNavStore(id: String?): String = NavLauncher.openStore(this@MainActivity, id)
+        // 바로 길 안내 (change android-nav-direct-route): a route to a place the server found — the page names the app of NavApps.ROUTE, the
+        // place's name and coordinates, Kakao's place id, and 티맵 · 카카오내비's app key; the link (or the Kakao SDK call) is this app's own
+        /** {app, name, lat, lon, id?, key?} → "opened" | "missing" | "bad" */
+        @JavascriptInterface fun openRoute(json: String?): String {
+            val r = NavApps.checkRoute(json) ?: return "bad"
+            return NavLauncher.openRoute(this@MainActivity, r)
+        }
+        /** this app's key hash as Kakao reads it — what a company registers for 카카오내비 (설정 › 시스템 설정 › 지도 키) */
+        @JavascriptInterface fun navKeyHash(): String = KakaoNavi.keyHash(applicationContext)
     }
 
     @Volatile private var isFront = false

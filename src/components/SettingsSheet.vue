@@ -20,6 +20,7 @@ import AgendaSettings from './AgendaSettings.vue'
 import AwayReplySettings from './AwayReplySettings.vue'
 import DemoMailPractice from './DemoMailPractice.vue'
 import GoogleClientAdmin from './GoogleClientAdmin.vue'
+import MapKeysAdmin from './MapKeysAdmin.vue'
 import BackgroundAdmin from './BackgroundAdmin.vue'
 import BrowserApprovalAdmin from './BrowserApprovalAdmin.vue'
 import InstallNudge from './InstallNudge.vue'
@@ -403,6 +404,8 @@ const simLabel = computed(() => (sky.simHour == null ? '실시간' : `${Math.flo
         <BackgroundAdmin v-if="app.me?.admin" />
         <!-- administrators: the company's own Google OAuth client -->
         <GoogleClientAdmin v-if="app.me?.admin" />
+        <!-- administrators: the company's map keys for 바로 길 안내 (server lib/mapKeys.js) -->
+        <MapKeysAdmin v-if="app.me?.admin" />
         <!-- administrators: what a browser task the agent started asks first (server lib/browserApprovals.js) -->
         <BrowserApprovalAdmin v-if="app.me?.admin" />
       </template>
