@@ -59,6 +59,13 @@
 - 장면 사진: `openspec/specs/office-mobile/e2e/results/office-touch-text-select-demo-ko-frame-01~04.webp`
 - 제작 파일 삭제 · 2026-12-19 10:20 · 18곳 · 92MB(데모 폴더 · 설명 영상 그림 · 나레이션 · 미리 보기 · 완성본 · 대본, 녹화용 빌드 2 · 업로드 사본)
 
+
+
+## 피드백
+
+- 2026-12-19T16:41:58+09:00 — 지금 이 설명 영상의 배경 그림이 너무 좋다. (아마 그려넣은듯한 일러스트) 이 ai로 그려넣은 이미지도 테마에서 선택할 수 있게해줘.
+- 2026-12-19 — 피드백(일러스트 배경) → 새 change `lite/theme-ai-illustration-backgrounds` 로 옮김(가지 `feat/theme-ai-illustration-backgrounds`). 이 change 의 기능(워드 손가락 고르기)은 피드백 대상이 아니라 그대로 검수 대기로 둔다.
+
 ## 검수 요청
 
-- 검수 요청 · 2026-12-19 10:19
+- 검수 요청 · 2026-12-19 17:58
