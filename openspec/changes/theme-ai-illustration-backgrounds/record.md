@@ -45,3 +45,8 @@
 - 구현 설명: https://youtu.be/tDL8lnSaTP8 · 3:16 · 일부 공개 — 무엇을 원했나(슬라이드) → 그 그림은 무엇이었나(데모 장면과 시험 코드 원본) → 네 쌍 → 구성도 → 흐름 · WCAG AA → 새로 정한 것 · 독립 검토에서 고친 것 → 실제 화면(시험 사진) → 시험 → 남은 결정(AI 래스터 그림) → 맺음. 원본 `pgpt-pro/demo/explain/`(`scripts/theme-ai-illustration-ko.json` · `diagrams/theme-ai-illustration-ko-*.html`)
 - 장면 사진: `openspec/specs/daily-background/e2e/results/theme-ai-illustration-demo-ko-frame-01~05.webp`
 - 녹화에서 고친 것(제품 코드 아님): 설정 목록의 스크롤이 시스템 설정 화면에 남아 테마 칸이 화면 밖에 있었음 → 녹화 스크립트가 제목으로 올림. 녹화 중 `page.screenshot` 이 Playwright 영상에 크기가 다른 프레임을 끼워 넣음 → 녹화 중에는 찍지 않고 최종본에서 뽑음.
+- 제작 파일 삭제 · 2026-12-19 18:46 · 26곳 · 127MB(데모 폴더 · 설명 영상 그림 7 · 원본 그림 · 나레이션 · 미리 보기 · 완성본 4 · 대본, 녹화용 빌드 2 · 받은 영상 · 업로드 사본 · 작업 스크립트)
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-19 18:46
