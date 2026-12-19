@@ -4,8 +4,9 @@
 // chat-artifacts — FileItemMenu.vue).
 // v-hold="(el, at) => …": at is {x, y} for a right-click (and the keyboard's menu key, which browsers send as a contextmenu to what has the
 // focus), {touch: true} for a long press, {key: true} for Shift+F10 on the focused thing (a Mac's browser opens no menu for it).
-const HOLD_MS = 450
-const SLOP = 10
+// (also the Word editor's finger selection — src/officeTouchSelect.js: the same hold, the same slop)
+export const HOLD_MS = 450
+export const SLOP = 10
 const TOUCH_MEMORY_MS = 1000
 // An Android browser's own long press comes as a contextmenu while the finger is still down, when the phone's 「touch and hold delay」 is up
 // (0.3 – 1.5 s by its settings) — before or after the 450 ms above. Whichever comes first opens the menu (change tablet-longpress-menus:

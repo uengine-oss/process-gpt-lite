@@ -1,0 +1,594 @@
+{
+ "F-OT-01": {
+  "hold": {
+   "text": "현장",
+   "collapsed": false,
+   "rects": 1,
+   "menu": null,
+   "menuItems": [],
+   "menuCovers": null,
+   "copyOn": null,
+   "bar": {
+    "left": 189,
+    "top": 222,
+    "right": 327,
+    "bottom": 274
+   },
+   "barCovers": false,
+   "barButtons": [
+    "복사",
+    "메뉴"
+   ],
+   "policy": "manual",
+   "vk": {
+    "show": 0,
+    "hide": 1
+   },
+   "copied": [],
+   "focused": true
+  },
+  "drag": {
+   "text": "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+   "collapsed": false,
+   "rects": 60,
+   "menu": null,
+   "menuItems": [],
+   "menuCovers": null,
+   "copyOn": null,
+   "bar": {
+    "left": 111,
+    "top": 222,
+    "right": 249,
+    "bottom": 274
+   },
+   "barCovers": false,
+   "barButtons": [
+    "복사",
+    "메뉴"
+   ],
+   "policy": "manual",
+   "vk": {
+    "show": 0,
+    "hide": 2
+   },
+   "copied": [],
+   "focused": true
+  },
+  "menu": {
+   "text": "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+   "collapsed": false,
+   "rects": 60,
+   "menu": {
+    "left": 111,
+    "top": 8,
+    "right": 351,
+    "bottom": 274
+   },
+   "menuItems": [
+    "잘라내기",
+    "복사",
+    "붙여넣기",
+    "텍스트만 붙여넣기",
+    "글꼴…",
+    "단락…"
+   ],
+   "menuCovers": false,
+   "copyOn": true,
+   "bar": null,
+   "barCovers": null,
+   "barButtons": [],
+   "policy": "manual",
+   "vk": {
+    "show": 0,
+    "hide": 3
+   },
+   "copied": [],
+   "focused": true
+  },
+  "copied": {
+   "text": "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+   "collapsed": false,
+   "rects": 60,
+   "menu": null,
+   "menuItems": [],
+   "menuCovers": null,
+   "copyOn": null,
+   "bar": {
+    "left": 111,
+    "top": 222,
+    "right": 249,
+    "bottom": 274
+   },
+   "barCovers": false,
+   "barButtons": [
+    "복사",
+    "메뉴"
+   ],
+   "policy": "manual",
+   "vk": {
+    "show": 0,
+    "hide": 3
+   },
+   "copied": [
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를"
+   ],
+   "focused": true
+  },
+  "barCopy": {
+   "text": "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+   "collapsed": false,
+   "rects": 60,
+   "menu": null,
+   "menuItems": [],
+   "menuCovers": null,
+   "copyOn": null,
+   "bar": {
+    "left": 111,
+    "top": 222,
+    "right": 282,
+    "bottom": 274
+   },
+   "barCovers": false,
+   "barButtons": [
+    "복사했어요",
+    "메뉴"
+   ],
+   "policy": "manual",
+   "vk": {
+    "show": 0,
+    "hide": 3
+   },
+   "copied": [
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를"
+   ],
+   "focused": true
+  },
+  "holdOnSel": {
+   "text": "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+   "collapsed": false,
+   "rects": 60,
+   "menu": {
+    "left": 111,
+    "top": 8,
+    "right": 351,
+    "bottom": 274
+   },
+   "menuItems": [
+    "잘라내기",
+    "복사",
+    "붙여넣기",
+    "텍스트만 붙여넣기",
+    "글꼴…",
+    "단락…"
+   ],
+   "menuCovers": false,
+   "copyOn": true,
+   "bar": null,
+   "barCovers": null,
+   "barButtons": [],
+   "policy": "manual",
+   "vk": {
+    "show": 0,
+    "hide": 4
+   },
+   "copied": [
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를"
+   ],
+   "focused": true
+  },
+  "tapClose": {
+   "text": "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+   "collapsed": false,
+   "rects": 60,
+   "menu": null,
+   "menuItems": [],
+   "menuCovers": null,
+   "copyOn": null,
+   "bar": {
+    "left": 111,
+    "top": 222,
+    "right": 249,
+    "bottom": 274
+   },
+   "barCovers": false,
+   "barButtons": [
+    "복사",
+    "메뉴"
+   ],
+   "policy": "manual",
+   "vk": {
+    "show": 0,
+    "hide": 4
+   },
+   "copied": [
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를"
+   ],
+   "focused": true
+  },
+  "tapOpen": {
+   "text": "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+   "collapsed": false,
+   "rects": 60,
+   "menu": {
+    "left": 111,
+    "top": 8,
+    "right": 351,
+    "bottom": 274
+   },
+   "menuItems": [
+    "잘라내기",
+    "복사",
+    "붙여넣기",
+    "텍스트만 붙여넣기",
+    "글꼴…",
+    "단락…"
+   ],
+   "menuCovers": false,
+   "copyOn": true,
+   "bar": null,
+   "barCovers": null,
+   "barButtons": [],
+   "policy": "manual",
+   "vk": {
+    "show": 0,
+    "hide": 5
+   },
+   "copied": [
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를"
+   ],
+   "focused": true
+  },
+  "tap": {
+   "text": "",
+   "collapsed": true,
+   "rects": 0,
+   "menu": null,
+   "menuItems": [],
+   "menuCovers": null,
+   "copyOn": null,
+   "bar": null,
+   "barCovers": null,
+   "barButtons": [],
+   "policy": null,
+   "vk": {
+    "show": 0,
+    "hide": 5
+   },
+   "copied": [
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를"
+   ],
+   "focused": true
+  },
+  "cell": {
+   "text": "품질 검사 라인",
+   "collapsed": false,
+   "rects": 6,
+   "menu": null,
+   "menuItems": [],
+   "menuCovers": null,
+   "copyOn": null,
+   "bar": {
+    "left": 388,
+    "top": 313,
+    "right": 526,
+    "bottom": 365
+   },
+   "barCovers": false,
+   "barButtons": [
+    "복사",
+    "메뉴"
+   ],
+   "policy": "manual",
+   "vk": {
+    "show": 0,
+    "hide": 6
+   },
+   "copied": [
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를"
+   ],
+   "focused": true
+  }
+ },
+ "F-OT-02": {
+  "hold": {
+   "text": "현장",
+   "collapsed": false,
+   "rects": 1,
+   "menu": null,
+   "menuItems": [],
+   "menuCovers": null,
+   "copyOn": null,
+   "bar": {
+    "left": 121,
+    "top": 114,
+    "right": 259,
+    "bottom": 166
+   },
+   "barCovers": false,
+   "barButtons": [
+    "복사",
+    "메뉴"
+   ],
+   "policy": "manual",
+   "vk": {
+    "show": 0,
+    "hide": 1
+   },
+   "copied": [],
+   "focused": true
+  },
+  "drag": {
+   "text": "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+   "collapsed": false,
+   "rects": 60,
+   "menu": null,
+   "menuItems": [],
+   "menuCovers": null,
+   "copyOn": null,
+   "bar": {
+    "left": 77,
+    "top": 114,
+    "right": 215,
+    "bottom": 166
+   },
+   "barCovers": false,
+   "barButtons": [
+    "복사",
+    "메뉴"
+   ],
+   "policy": "manual",
+   "vk": {
+    "show": 0,
+    "hide": 2
+   },
+   "copied": [],
+   "focused": true
+  },
+  "menu": {
+   "text": "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+   "collapsed": false,
+   "rects": 60,
+   "menu": {
+    "left": 77,
+    "top": 223,
+    "right": 317,
+    "bottom": 552
+   },
+   "menuItems": [
+    "잘라내기",
+    "복사",
+    "붙여넣기",
+    "텍스트만 붙여넣기",
+    "글꼴…",
+    "단락…"
+   ],
+   "menuCovers": false,
+   "copyOn": true,
+   "bar": null,
+   "barCovers": null,
+   "barButtons": [],
+   "policy": "manual",
+   "vk": {
+    "show": 0,
+    "hide": 3
+   },
+   "copied": [],
+   "focused": true
+  },
+  "copied": {
+   "text": "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+   "collapsed": false,
+   "rects": 60,
+   "menu": null,
+   "menuItems": [],
+   "menuCovers": null,
+   "copyOn": null,
+   "bar": {
+    "left": 77,
+    "top": 114,
+    "right": 215,
+    "bottom": 166
+   },
+   "barCovers": false,
+   "barButtons": [
+    "복사",
+    "메뉴"
+   ],
+   "policy": "manual",
+   "vk": {
+    "show": 0,
+    "hide": 3
+   },
+   "copied": [
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를"
+   ],
+   "focused": true
+  },
+  "barCopy": {
+   "text": "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+   "collapsed": false,
+   "rects": 60,
+   "menu": null,
+   "menuItems": [],
+   "menuCovers": null,
+   "copyOn": null,
+   "bar": {
+    "left": 77,
+    "top": 114,
+    "right": 248,
+    "bottom": 166
+   },
+   "barCovers": false,
+   "barButtons": [
+    "복사했어요",
+    "메뉴"
+   ],
+   "policy": "manual",
+   "vk": {
+    "show": 0,
+    "hide": 3
+   },
+   "copied": [
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를"
+   ],
+   "focused": true
+  },
+  "holdOnSel": {
+   "text": "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+   "collapsed": false,
+   "rects": 60,
+   "menu": {
+    "left": 77,
+    "top": 223,
+    "right": 317,
+    "bottom": 552
+   },
+   "menuItems": [
+    "잘라내기",
+    "복사",
+    "붙여넣기",
+    "텍스트만 붙여넣기",
+    "글꼴…",
+    "단락…"
+   ],
+   "menuCovers": false,
+   "copyOn": true,
+   "bar": null,
+   "barCovers": null,
+   "barButtons": [],
+   "policy": "manual",
+   "vk": {
+    "show": 0,
+    "hide": 4
+   },
+   "copied": [
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를"
+   ],
+   "focused": true
+  },
+  "tapClose": {
+   "text": "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+   "collapsed": false,
+   "rects": 60,
+   "menu": null,
+   "menuItems": [],
+   "menuCovers": null,
+   "copyOn": null,
+   "bar": {
+    "left": 77,
+    "top": 114,
+    "right": 215,
+    "bottom": 166
+   },
+   "barCovers": false,
+   "barButtons": [
+    "복사",
+    "메뉴"
+   ],
+   "policy": "manual",
+   "vk": {
+    "show": 0,
+    "hide": 4
+   },
+   "copied": [
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를"
+   ],
+   "focused": true
+  },
+  "tapOpen": {
+   "text": "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+   "collapsed": false,
+   "rects": 60,
+   "menu": {
+    "left": 77,
+    "top": 223,
+    "right": 317,
+    "bottom": 552
+   },
+   "menuItems": [
+    "잘라내기",
+    "복사",
+    "붙여넣기",
+    "텍스트만 붙여넣기",
+    "글꼴…",
+    "단락…"
+   ],
+   "menuCovers": false,
+   "copyOn": true,
+   "bar": null,
+   "barCovers": null,
+   "barButtons": [],
+   "policy": "manual",
+   "vk": {
+    "show": 0,
+    "hide": 5
+   },
+   "copied": [
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를"
+   ],
+   "focused": true
+  },
+  "tap": {
+   "text": "",
+   "collapsed": true,
+   "rects": 0,
+   "menu": null,
+   "menuItems": [],
+   "menuCovers": null,
+   "copyOn": null,
+   "bar": null,
+   "barCovers": null,
+   "barButtons": [],
+   "policy": null,
+   "vk": {
+    "show": 0,
+    "hide": 5
+   },
+   "copied": [
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를"
+   ],
+   "focused": true
+  },
+  "cell": {
+   "text": "품질 검사 라인",
+   "collapsed": false,
+   "rects": 6,
+   "menu": null,
+   "menuItems": [],
+   "menuCovers": null,
+   "copyOn": null,
+   "bar": {
+    "left": 235,
+    "top": 167,
+    "right": 373,
+    "bottom": 219
+   },
+   "barCovers": false,
+   "barButtons": [
+    "복사",
+    "메뉴"
+   ],
+   "policy": "manual",
+   "vk": {
+    "show": 0,
+    "hide": 6
+   },
+   "copied": [
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를",
+    "나온 값을 표준 형식으로 바꾸어 이벤트 버스에 싣고, 정합성 검사를 거쳐 보관 계층과 질의 서비스로 보낸다. 각 구성 요소는 서로의 내부를"
+   ],
+   "focused": true
+  }
+ }
+}
