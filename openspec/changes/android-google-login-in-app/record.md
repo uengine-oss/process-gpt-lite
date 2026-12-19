@@ -18,6 +18,7 @@
   - 대역: Google 화면은 시험용 가짜 Google(`server/test/fixtures/fake-google.mjs`, 이 맥의 로컬 서버)이다 — 나레이션 첫 절과 설명란에 밝힘. 사람(윤가람)은 지어낸 이름. 에뮬레이터 WebView 의 로그인 화면 하늘이 어둡게 그려짐(에뮬레이터 그래픽 — 실기기 녹화 0811 에서는 정상).
 - 구현 설명(2:17 · 일부 공개 · uEngine): https://youtu.be/IkqNu7DpR-o — 문제(슬라이드) · 원인 · 구성도(앱 · 휴대폰 브라우저 탭 · 로그인 서버, 새로 만듦/고침/그대로) · 흐름 7단계 · 고르지 않은 안과 독립 검토 · 에뮬레이터에서 고친 것 · 실제 앱 화면 네 장 · 시험 결과와 하지 않은 것.
 - 사진: `openspec/specs/android-app/e2e/results/android-google-login-demo-ko-frame-01~04.webp`(최종본 — Custom Tab 의 Google · 앱으로 돌아와 로그인 · 앱 전용 단추 · Chrome 의 「앱에서 열기」), 시험 사진 `ag-e-*.png` · `ag-f-*.png`.
+- 제작 파일 삭제 · 2026-12-19 10:46 · 25곳 · 75MB (`pgpt-pro/demo/product/android-google-login-demo-ko` 폴더 전체 — 녹화 · 합성 · 나레이션 · 최종본 · record.mjs · compose.py, `pgpt-pro/demo/explain/` 의 `android-google-login-explain-ko` 도해 7 · 그림 7 · 나레이션 · 미리 보기 · 최종본 4 · 대본, 업로드 목록, /tmp 의 녹화용 웹 빌드)
 
 ## 검수 요청
 
