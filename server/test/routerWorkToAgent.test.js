@@ -88,7 +88,7 @@ test('RWA-U-02 readTalk — 기준 이상일 때만 대화, 읽지 못하면 실
   const recent = [1, 2, 3, 4, 5].map((i) => ({ role: i % 2 ? 'user' : 'assistant', content: `줄 ${i}` }))
   await SA.readTalk({ text: '요약해 줘', recent, ask: ask({ talk: 0.1, work: 0.9 }) })
   const q = seen[0]
-  assert.deepEqual(q.options.map((o) => o.key), ['talk', 'knowledge', 'work'], 'no room option: this room has no materials')
+  assert.deepEqual(q.options.map((o) => o.key), ['talk', 'knowledge', 'service', 'work'], 'no room option: this room has no materials')
   assert.match(q.state, /사람: 줄 3\n비서: 줄 4\n사람: 줄 5/)
   assert.doesNotMatch(q.state, /줄 1/)
   assert.match(q.state, /이번 메시지: 요약해 줘$/)
@@ -142,6 +142,6 @@ test('RWA-U-04 실제 judge(판정 서버 없음 → 빠른 모델)를 거친 �
   assert.equal(talk.talk, true); assert.equal(talk.p, 0.95)
   assert.equal(asked.length, 2, 'one classification each')
   assert.equal(asked[0].model, 'fast-m')
-  assert.match(String(asked[0].messages[1].content), /Options:\n- talk: 대화일 뿐이다[^\n]*\n- knowledge: 아는 것으로 바로 답하는 질문이다[^\n]*\n- work: 일을 시키는 말이다/)
+  assert.match(String(asked[0].messages[1].content), /Options:\n- talk: 대화일 뿐이다[^\n]*\n- knowledge: 아는 것으로 바로 답하는 질문이다[^\n]*\n- service: 지금 쓰는 이 업무 앱이나[^\n]*\n- work: 일을 시키는 말이다/)
   assert.equal(asked[0].tools, undefined, 'no tool: it only says which of two')
 })

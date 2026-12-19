@@ -10,11 +10,19 @@
 ## 시험(2026-12-19)
 
 - 단위 `server/test/quickAnswer.test.js` QKA-U-01~09 9/9 · `routerWorkToAgent.test.js` 4/4 · `routerShortAnswers.test.js` 6/6(바뀐 계약의 단언 갱신) · `turnPlan.test.js` · `routerFallback.test.js` 통과.
-- 통합(DB) `server/test/quickAnswer.integration.test.js` QKA-I-01~11 11/11 · `routerShortAnswers.integration` 7/7 · `routerWorkToAgent.integration` 5/5.
+- 통합(DB) `server/test/quickAnswer.integration.test.js` QKA-I-01~12 12/12 · `routerShortAnswers.integration` 7/7 · `routerWorkToAgent.integration` 5/5.
 - 이웃 통합(turnPlan · agentTurn · hitlResume · craftIntent · projectPlan · turnStop · weekdayFromDate · ownConversations · turnLongStep · pushHitl · browser-queue · llm-usage-tags · myPcHandoff): 실패는 이 change 와 무관하다. `agentTurn` 「.skill-evals」 · `ownConversations` SO-I-10 은 origin/main(6c0b84a4)에서도 같은 실패다(만료된 개발 키). projectPlan 의 PP-I-26~32 · RW-I-01~05 는 그 시각 공용 DB 가 「recovery mode」(57P03)여서 실패했다. 다시 돌린 결과는 이렇다. 이 가지에서 전체를 돌리니 33 통과였고, RW-I 는 DB 가 또 recovery mode 여서 따로 돌려 6/6 통과했다. origin/main 은 38/38 이다.
 - Playwright `e2e/tests/feature/router-quick-knowledge.spec.js` F-QKA-01~05 5/5(휴대폰 390 밤 · PC 1280 밝은 · 프로젝트 방 · 영어), 사진 `e2e/results/f-qka-0*.png`.
 - 회귀 Playwright `router-short-answers.spec.js`(최종 코드): F-RSA-01~05 · F-RWA-01 통과. F-RWA-02 는 흔들림이다 — 이 가지 3번 중 1번, origin/main 4번 중 2번이 같은 단언(`w.forbidden`)에서 실패했다. 서버는 라우터의 표를 쓰지 않았고(`reply not taken → agent`), 금지 문구가 에이전트 자신의 표 머리와 겹친다. 이 change 전부터 있던 흔들림이다(PR 댓글). 그 전의 두 번째 실행에서 F-QKA-03 · F-RSA-02 가 실패한 것은 공용 DB 가 recovery mode 로 연결을 끊은 때(BFF 로그 `Connection terminated unexpectedly`)이고, 다시 돌리니 통과했다.
-- 실제 모델 판정 — **아직 안 돌림(오케스트레이터가 회사 게이트웨이로)**: `cd server && NODE_PATH=<word-extractor 가 있는 node_modules> QUICK_ANSWER_EVAL=1 QUICK_ANSWER_EVAL_RUNS=2 node --test test/quickAnswer.test.js` (엄격: `QUICK_ANSWER_EVAL_STRICT=1`). 같은 판정을 `node eval/shortAnswers/live.mjs <env 파일> 2 --front --baseline` 로도 돌릴 수 있다. 사례 73(바로 답 32 · 넘김 41, 이번에 아는 것 13 · 진짜 일 11 · 이 방의 자료 4 추가). 결과 JSON 은 `e2e/results/quick-answer-eval.json`. 기준: 잘못 답함 0 · 바로 답함 80% 이상. 예전 문(이 change 전)의 아는 것 · 자료 질문 바로 답 수를 함께 내므로, 녹화의 실패가 실제 모델에서 다시 나는지도 숫자로 남는다.
+- 실제 모델 판정 명령(오케스트레이터가 회사 게이트웨이로): `cd server && NODE_PATH=<word-extractor 가 있는 node_modules> QUICK_ANSWER_EVAL=1 QUICK_ANSWER_EVAL_RUNS=2 node --test test/quickAnswer.test.js` (엄격: `QUICK_ANSWER_EVAL_STRICT=1`). 같은 판정을 `node eval/shortAnswers/live.mjs <env 파일> 2 --front --baseline` 로도 돌릴 수 있다. 기준: 잘못 답함 0 · 바로 답함 80% 이상. 예전 문(이 change 전)의 수를 함께 내므로, 녹화의 실패가 실제 모델에서 다시 나는지도 숫자로 남는다.
+
+## 실제 모델 평가
+
+- 1회차 · 2026-12-19 · 오케스트레이터 · 회사 게이트웨이(frentis-ai-model, 판정 서버 없음) · 73사례 × 2 · 6분(첫 시도는 게이트웨이가 15분 넘게 멈춘 뒤 fetch failed 로 무효): **미달**. 바로 답함 61/64(95%) · 아는 것 · 방 자료 30/30(예전 문 23/30) · 잘못 답함 2/82(기준 0). 결과 `e2e/results/quick-answer-eval-r1.json` · 로그 `quick-answer-eval-r1.log`.
+  - 잘못 답함 2: 「공유 폴더는 어떻게 만들어?」를 두 번 다 knowledge(0.85 · 0.82)로 읽어 바로 답함 → 판정 보기 `service`(이 앱의 쓰는 법 · 이 회사에만 있는 사실 — 에이전트)를 따로 두고 기준 글(knowledge 보기 · 판정 질문 · SKILL.md · 쓰기 프롬프트 · 앞단 계획 talk)에 경계를 적었다. 같은 꼴의 사례(「일정 공유는 어디서 해?」 · 「영상 회의 녹화 어디서 봐?」 · 「프로젝트에 팀원은 어떻게 초대해?」 · 「우리 회사 연차는 1년에 며칠이야?」 · 영어 1)와 일반 도구 대조군(깃 · 엑셀 — 바로 답) 둘을 더했다. 정규식 · 낱말 목록 없음.
+  - 「견적서는 언제까지 보내기로 했지?」 1회(라우터 reply fact_in_chat → 최종 에이전트, 곁의 읽기 work): `quickVerdict` 가 라우터의 답을 덮어쓴 것이 아니다 — 두 읽기가 엇갈리면 에이전트로 가는 #283 규칙 그대로다. 그 사례의 앞 대화(회의 메모)에 견적서 날짜가 없었다(다른 보이는 사실 사례는 talk 0.95 로 바로 답함). 새 판정이 「보이지 않음」으로 읽은 것이 맞고, 예전 문의 바로 답은 라우터가 날짜를 짐작한 것이다. 사례에 날짜가 보이는 앞 대화(`quote_memo`)를 주고, 보이지 않는 사실을 묻는 사례(넘김)를 따로 더했다. talk 보기 글을 「답이 이 대화에 이미 보이는 사실」로 좁혔다.
+  - 「ㅋㅋ 좋네」 1회(talk 0.98 · 라우터 DELEGATE → 에이전트, 예전 문과 같음): 그대로 둔다. 같은 평가에서 「ㅇㅇ」(제안 수락 — 일)도 판정이 talk 0.82 로 읽었고 라우터의 DELEGATE 가 막았다. 대화를 판정 하나로 바로 답하게 하면 이런 일이 샌다.
+  - 고친 뒤: 통합(QKA-I 12 · RSA-I 7 · RWA-I 5) · 단위(QKA-U 9 · RWA-U 4 · turnPlan) 통과. RSA-U-02 는 이번에 흔들렸다 — 라우터 힌트를 200ms 로 자르는 시험이라, 공용 DB 가 느릴 때 팀원 힌트가 한쪽 호출에만 들어간다. origin/main 에서도 2번 중 1번 같은 실패가 났다(이 change 와 무관). 사례 81(바로 답 34 · 넘김 47). 2회차는 위 명령 그대로(결과는 `e2e/results/quick-answer-eval.json`).
 
 ## 영상
 
@@ -27,6 +35,9 @@
 - 제작 파일 삭제 · 2026-12-19 12:53 · 지운 곳 9곳 · 약 203 MB (pgpt-pro/demo/product/router-quick-knowledge-answers-demo-ko, demo/explain 의 diagrams · extra · narration · preview · out · out/segments · scripts 의 router-quick-knowledge-answers-ko, 녹화용 빌드 · 업로드 결과 /tmp/qka-demo)
 - 검증 · 2026-12-19 12:52 · 단계 A+B · 통과 (verify.md)
 
+
+- 검증 · 2026-12-19 15:19 · 단계 A+B · 통과 (verify.md)
+
 ## 검수 요청
 
-- 검수 요청 · 2026-12-19 12:54
+- 검수 요청 · 2026-12-19 15:21

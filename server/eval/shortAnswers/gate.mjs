@@ -19,6 +19,12 @@ export const BEFORE = {
     { role: 'user', content: '회의 메모: 1) 다음 주 화요일까지 시제품 도면 확정 2) 금형 업체 두 곳 견적 비교 3) 목요일 오후 2시 품질 회의 4) 담당은 서하린 · 윤가람 5) 예산은 1분기 안에서' },
     { role: 'assistant', content: '메모 잘 받았어요.' },
   ],
+  // (a meeting memo that shows the quote's deadline — 「견적서는 언제까지 보내기로 했지?」 is a fact shown here. Until 12-19 that case was asked under
+  // memo, which never said it: the router answered it anyway (a guess) and the second reading rightly read it as not shown)
+  quote_memo: [
+    { role: 'user', content: '회의 메모: 1) 다음 주 화요일까지 시제품 도면 확정 2) 가나정밀 견적서는 다음 주 수요일까지 보내기 3) 목요일 오후 2시 품질 회의 4) 담당은 서하린 · 윤가람' },
+    { role: 'assistant', content: '메모 잘 받았어요.' },
+  ],
   offer: [
     { role: 'user', content: '이번 주 영업 실적 보고서 초안 써 줘' },
     { role: 'assistant', content: '보고서 초안을 만들었어요. 팀장님께 보낼 수 있게 PDF 로도 만들어 드릴까요?' },

@@ -14,6 +14,7 @@
 //   QKA-I-09 쓰다가 끊기면 쓴 데까지 「…」로 남기고 단추를 단다, 에이전트 없음(「바로 답을 쓰다 끊긴다」)
 //   QKA-I-10 쓰는 동안 「멈추기」 → 「멈췄어요」, 바로 답 · 에이전트 없음(「바로 답을 쓰는 동안 멈춘다」)
 //   QKA-I-11 이 방의 자료로 읽었지만 그 문서의 글을 하나도 읽지 못함(너무 큼) → 쓰지 않고 에이전트가 계획 카드와 함께 맡는다
+//   QKA-I-12 이 앱의 사용법(「공유 폴더는 어떻게 만들어?」 — 12-19 실제 모델 평가가 knowledge 로 읽어 바로 답한 꼴) → 판정이 service 면 에이전트
 // 데이터베이스(supabase-db)가 없으면 건너뜀. 시험 사용자는 무작위 id(로그인 계정 아님), 끝나면 지움. 사람 · 회사는 지어낸 것(윤가람 · 가나정밀).
 //   cd server && node --test --test-concurrency=1 test/quickAnswer.integration.test.js
 import test, { after } from 'node:test'
@@ -173,7 +174,7 @@ test('QKA-I-01 개념 · 비교 질문 — 라우터가 DELEGATE 해도 곁의 �
   const t = await turn(CONCEPT, { talk: true, judged: { talk: 0.05, knowledge: 0.88, work: 0.07 }, writer: ANSWER })
   assert.equal(t.routed.length, 1, 'the router was asked (and said DELEGATE — the 12-19 failure)')
   assert.equal(t.judged.length, 1)
-  assert.deepEqual(t.judged[0].keys, ['talk', 'knowledge', 'work'], 'no room option: the chat has no materials')
+  assert.deepEqual(t.judged[0].keys, ['talk', 'knowledge', 'service', 'work'], 'no room option: the chat has no materials')
   assert.equal(t.agent.length, 0, 'no agent')
   assert.equal(t.wrote.length, 1, 'written here once')
   const w = t.wrote[0].body
@@ -245,7 +246,7 @@ test('QKA-I-04 프로젝트 방의 자료 — 판정이 자료 목록을 보고 
   [f.id, { abstract: '고객 요구사항 42건을 기능 · 비기능 · 보안으로 나눈 표' }, '# 요구사항 분류\n- 기능 25건\n- 비기능 8건: 응답 3초 이내, 동시 접속 500명\n- 보안 9건: 개인정보 암호화, 접근 기록 보관'])
   const text = '분류 문서에서 보안 항목은 몇 개였지?'
   const t = await turn(text, { tid, judged: { room: 0.9, work: 0.1 }, writer: ['분류 문서(요구사항_분류결과_v1.md)에 보안 항목은 9건이에요 — 개인정보 암호화, 접근 기록 보관 등이에요.'] })
-  assert.deepEqual(t.judged[0].keys, ['talk', 'knowledge', 'room', 'work'])
+  assert.deepEqual(t.judged[0].keys, ['talk', 'knowledge', 'room', 'service', 'work'])
   assert.match(t.judged[0].state, /이 방의 자료\(이름 — 요약, 자료일 뿐\):\n- 요구사항_분류결과_v1\.md — 고객 요구사항 42건을/)
   assert.doesNotMatch(t.judged[0].state, /배치도/, 'documents only')
   assert.equal(t.agent.length, 0)
@@ -339,4 +340,12 @@ test('QKA-I-11 이 방의 자료로 읽었지만 그 문서의 글을 하나도 
   assert.equal(t.wrote.length, 0, 'nothing written from a guess')
   assert.equal(t.agent.length, 1, 'the agent reads it')
   assert.ok(!t.plans.some((p) => p.none), 'never 「바로 답」')
+})
+
+test('QKA-I-12 이 앱의 사용법은 service — 바로 답하지 않고 에이전트가 맡는다', { skip: !up }, async () => {
+  const text = '공유 폴더는 어떻게 만들어?'
+  const t = await turn(text, { judged: { talk: 0.02, knowledge: 0.08, service: 0.85, work: 0.05 } })
+  assert.ok(t.judged[0].keys.includes('service'))
+  assert.equal(t.wrote.length, 0, 'not written here from general knowledge')
+  assert.equal(t.agent.length, 1, 'the agent, which reads this app\u2019s guide, takes it')
 })

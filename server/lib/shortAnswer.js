@@ -11,7 +11,8 @@
 //     하면 되거든」 · 「이렇게 거창하게 항상 레포트를 쓰고 있단 말이야」. The boundary is the skill pack skills/quick-answer now (its
 //     SKILL.md is the criteria, rules.json the bar and the options, prompts/ the question and the writing): the second reading picks one
 //     of talk · knowledge (answered from what is known — a concept, a comparison, an opinion) · room (reading this room's materials answers
-//     it) · work. Answered here when talk + knowledge + room reach the bar (minHere 0.7):
+//     it) · service (this app's own use, this company's own facts — the agent's) · work. Answered here when talk + knowledge + room reach the
+//     bar (minHere 0.7):
 //       talk                 → the router's own short reply, as before (both readings must say conversation)
 //       knowledge · room     → written here (lib/quickAnswer.js — streamed, with 「더 깊게 조사할까요?」 under it), whatever the router said
 //                              unless it picked a tool or named the message work: the router's DELEGATE is its default for any question,
@@ -58,6 +59,9 @@ export function TALK_OPTIONS({ materials = [], R = DEFAULTS } = {}) {
     { key: 'talk', label: label('talk', '대화일 뿐이다 — 인사 · 감사 · 잡담, 짧은 상식 질문, 이 대화에 보이는 사실을 묻는 말', 'Only conversation — a greeting, thanks, small talk, a short common-knowledge question, a fact shown here') },
     { key: 'knowledge', label: label('knowledge', '아는 것으로 바로 답하는 질문이다 — 개념 설명 · 비교 · 의견', 'A question answered from what is known — a concept, a comparison, an opinion') },
     ...(materials.length ? [{ key: 'room', label: label('room', '이 방의 자료를 읽기만 하면 답이 나오는 질문이다', "A question that reading this room's materials answers") }] : []),
+    // (eval 12-19: 「공유 폴더는 어떻게 만들어?」 was read as knowledge twice — this app's own use and this company's own facts get an option
+    // of their own, the agent's: answered from general knowledge they would be made up)
+    { key: 'service', label: label('service', '지금 쓰는 이 업무 앱이나 이 회사 · 팀에만 있는 것을 묻는 말이다 — 이 앱을 어떻게 쓰는지, 이 회사의 사실', "It asks about what exists only in this work app or this company — how to use this app, this company's own facts") },
     { key: 'work', label: label('work', '일을 시키는 말이다 — 조사 · 보고서 · 출처 · 파일 · 바깥 확인 · 여러 단계 · 요약 · 번역 · 보내기', 'It asks for work — research, a report, sources, a file, a check outside, several steps, summarising, translating, sending') },
   ]
 }
@@ -95,7 +99,9 @@ export async function readTalk({ text, recent = [], materials = [], ask = askJud
     const here = HERE_KINDS.reduce((n, k) => n + (Number.isFinite(ps[k]) ? ps[k] : 0), 0)
     const best = HERE_KINDS.filter((k) => keys.includes(k)).reduce((a, k) => ((ps[k] || 0) > (ps[a] || 0) ? k : a), 'talk')
     const talk = here >= barOf(R)
-    return { talk, p: Math.round(here * 1000) / 1000, kind: talk ? best : 'work', probabilities: pr, via: r.via || 'server', ms: Date.now() - t0, materials: mats.length }
+    // (not answered here: the option that weighs most among the agent's — service or work — for the log)
+    const away = keys.filter((k) => !HERE_KINDS.includes(k)).reduce((a, k) => ((ps[k] || 0) > (ps[a] || 0) ? k : a), 'work')
+    return { talk, p: Math.round(here * 1000) / 1000, kind: talk ? best : away, probabilities: pr, via: r.via || 'server', ms: Date.now() - t0, materials: mats.length }
   } catch (e) {
     return { talk: false, failed: true, error: String(e?.message || e).slice(0, 120), ms: Date.now() - t0 }
   } finally {

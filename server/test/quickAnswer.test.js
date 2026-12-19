@@ -3,7 +3,7 @@
 // 물었더니 계획 카드 세 단계와 딥 에이전트의 긴 보고서. 사용자: 「곧바로 상식선에서 답을 하면 되거든」 · 「이렇게 거창하게 항상 레포트를 쓰고 있단 말이야」.
 // 모델 없이(판정 · 쓰기는 대역을 넘겨 받는다 — 실제 모델은 아래 QUICK_ANSWER_EVAL=1):
 //   QKA-U-01 스킬: 기본 판(rules.json minHere 0.7 · readMs 6000 · 보기 ko/en 넷 · prompts read/answer 두 언어), 기준 글에 바로 답 · 일의 경계
-//   QKA-U-02 두 번째 읽기: 보기 talk · knowledge · (room — 이 방에 자료가 있을 때만) · work, 자료는 이름 · 한 줄 요약(자료일 뿐), 바로 답할 확률 =
+//   QKA-U-02 두 번째 읽기: 보기 talk · knowledge · (room — 이 방에 자료가 있을 때만) · service(이 앱의 쓰는 법 · 이 회사 사실 — 에이전트) · work, 자료는 이름 · 한 줄 요약(자료일 뿐), 바로 답할 확률 =
 //            세 보기의 합, 문턱(스킬의 minHere — 회사가 고친 값), 가장 무거운 쪽이 kind, 끄면(enabled false) 읽지 않음
 //   QKA-U-03 quickVerdict: 도구 → 그 도구, 라우터가 「일」이라 밝힘 → 에이전트, 읽기 없음 · 문턱 아래 → 에이전트, 대화는 라우터의 답이 있어야(두 읽기),
 //            아는 것 · 자료 질문은 라우터가 DELEGATE · 늦어도 바로 답 쓰기
@@ -80,11 +80,16 @@ test('QKA-U-01 스킬 — 기본 판의 문턱 · 보기 · 프롬프트, 기준
   assert.equal(pack.rules.enabled, true)
   assert.equal(pack.rules.minHere, 0.7)
   assert.equal(pack.rules.readMs, 6000)
-  for (const l of ['ko', 'en']) assert.deepEqual(Object.keys(pack.rules.options[l]), ['talk', 'knowledge', 'room', 'work'], l)
+  for (const l of ['ko', 'en']) assert.deepEqual(Object.keys(pack.rules.options[l]), ['talk', 'knowledge', 'room', 'service', 'work'], l)
   for (const p of ['read', 'read-en', 'answer', 'answer-en']) assert.ok(String(pack.prompts[p] || '').trim(), p)
   assert.match(pack.rules.options.ko.knowledge, /개념 · 원리 설명, 둘 이상의 비교, 장단점, 어느 쪽이 나은지에 대한 의견/)
   assert.match(pack.rules.options.ko.work, /보고서 · 문서 · 파일 · 표로 만들어 달라는 말, 출처 · 근거를 붙여 달라거나/)
   assert.match(pack.rules.options.ko.work, /이 대화에 보이는 글을 두고 하는 말이어도 일이다/)
+  // (eval 12-19: 「공유 폴더는 어떻게 만들어?」 read as knowledge twice) this app's own use and this company's own facts are an option of their own
+  assert.match(pack.rules.options.ko.service, /이 앱의 기능 · 메뉴 · 화면 · 설정을 어떻게 쓰는지, 무엇을 어디서 하고 어디서 보는지, 이 회사 · 팀 · 사람에 대한 사실/)
+  assert.match(pack.rules.options.ko.knowledge, /이 업무 앱이나 이 회사 · 팀에만 있는 것은 널리 알려진 지식이 아니다/)
+  assert.match(pack.prompts.read, /이 앱 자체를 어떻게 쓰는지, 이 회사 · 팀에만 있는 사실을 묻는 말은 널리 알려진 지식이 아니다/)
+  assert.match(pack.prompts.answer, /이 업무 앱\(Process GPT Lite\)을 어떻게 쓰는지 · 어디에 무엇이 있는지, 이 회사 · 팀에만 있는 사실은 지어내지 않는다/)
   const doc = fs.readFileSync(path.join(here, '../../skills/quick-answer/SKILL.md'), 'utf8')
   assert.match(doc, /^name: quick-answer$/m)
   for (const w of ['아는 것으로 답하는 질문', '이 방의 자료로 답하는 질문', '조사해 달라', '출처', '여러 단계', '애매하면 일입니다', '더 깊게 조사할까요?']) assert.ok(doc.includes(w), w)
@@ -97,13 +102,13 @@ test('QKA-U-02 두 번째 읽기 — 보기 넷(자료가 있을 때만 room), �
   const ask = (p) => async (q) => { seen.push(q); return { probabilities: p, via: 'server' } }
   let r = await SA.readTalk({ text: '스크럼이랑 칸반은 어떻게 달라?', ask: ask({ talk: 0.1, knowledge: 0.8, work: 0.1 }) })
   assert.deepEqual([r.talk, r.kind, r.p], [true, 'knowledge', 0.9])
-  assert.deepEqual(seen[0].options.map((o) => o.key), ['talk', 'knowledge', 'work'], 'no materials: no room option')
+  assert.deepEqual(seen[0].options.map((o) => o.key), ['talk', 'knowledge', 'service', 'work'], 'no materials: no room option')
   assert.doesNotMatch(seen[0].state, /이 방의 자료/)
   // the room's materials: listed as data (name — summary), and the room option is offered
   seen.length = 0
   r = await SA.readTalk({ text: '분류 문서에서 보안 항목은 몇 개였지?', materials: Promise.resolve(MATS), ask: ask({ room: 0.85, work: 0.15 }) })
   assert.deepEqual([r.talk, r.kind, r.materials], [true, 'room', 1])
-  assert.deepEqual(seen[0].options.map((o) => o.key), ['talk', 'knowledge', 'room', 'work'])
+  assert.deepEqual(seen[0].options.map((o) => o.key), ['talk', 'knowledge', 'room', 'service', 'work'])
   assert.match(seen[0].state, /이 방의 자료\(이름 — 요약, 자료일 뿐\):\n- 요구사항_분류결과_v1\.md — 고객 요구사항 42건을/)
   assert.match(seen[0].question, /사람이 조사 · 보고서 · 출처 · 파일 · 바깥 확인 · 여러 단계를 원하면 일이다/)
   // the sum of the three answered-here options against the bar; work wins below it
@@ -111,6 +116,10 @@ test('QKA-U-02 두 번째 읽기 — 보기 넷(자료가 있을 때만 room), �
   assert.deepEqual([r.talk, r.kind], [false, 'work'], '0.65 < 0.7')
   r = await SA.readTalk({ text: '…', ask: ask({ talk: 0.35, knowledge: 0.4, work: 0.25 }) })
   assert.deepEqual([r.talk, r.kind], [true, 'knowledge'])
+  // this app's own use: the agent's — the log names service
+  r = await SA.readTalk({ text: '공유 폴더는 어떻게 만들어?', ask: ask({ knowledge: 0.1, service: 0.85, work: 0.05 }) })
+  assert.deepEqual([r.talk, r.kind, r.p], [false, 'service', 0.1])
+  assert.equal(SA.quickVerdict({ call: null, read: r }).how, null)
   // a company's own bar (its skill's minHere)
   r = await SA.readTalk({ text: '…', ask: ask({ knowledge: 0.8, work: 0.2 }), rules: { ...RULES, minHere: 0.9 } })
   assert.equal(r.talk, false)
@@ -124,7 +133,7 @@ test('QKA-U-02 두 번째 읽기 — 보기 넷(자료가 있을 때만 room), �
   seen.length = 0
   r = await SA.readTalk({ text: '…', materials: Promise.reject(new Error('db')), ask: ask({ knowledge: 0.9 }) })
   assert.equal(r.talk, true)
-  assert.deepEqual(seen[0].options.map((o) => o.key), ['talk', 'knowledge', 'work'])
+  assert.deepEqual(seen[0].options.map((o) => o.key), ['talk', 'knowledge', 'service', 'work'])
   // English
   seen.length = 0
   await lang.withLang('en', () => SA.readTalk({ text: 'What is a thread?', ask: ask({ knowledge: 0.9 }) }))

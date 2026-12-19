@@ -5611,8 +5611,8 @@ cd e2e && npx playwright test --project=desktop tests/desktop/doc-panel-scroll.s
 
 ```bash
 cd server && node --test test/quickAnswer.test.js                                                     # QKA-U-01~09
-cd server && node --test --test-concurrency=1 test/quickAnswer.integration.test.js                    # QKA-I-01~11 (DB)
-cd server && QUICK_ANSWER_EVAL=1 QUICK_ANSWER_EVAL_RUNS=2 node --test test/quickAnswer.test.js         # 실제 모델 판정(server/.env, 사례 73 · 예전 문 나란히)
+cd server && node --test --test-concurrency=1 test/quickAnswer.integration.test.js                    # QKA-I-01~12 (DB)
+cd server && QUICK_ANSWER_EVAL=1 QUICK_ANSWER_EVAL_RUNS=2 node --test test/quickAnswer.test.js         # 실제 모델 판정(server/.env, 사례 81 · 예전 문 나란히)
 cd e2e && ~/.claude/tools/lite/reclock.sh run qka -- env RT_WORKERS=1 npx playwright test --project=feature --output=/tmp/qka-pw-out tests/feature/router-quick-knowledge.spec.js   # F-QKA-01~05
 ```
 
@@ -5628,4 +5628,5 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run qka -- env RT_WORKERS=1 npx playwr
 | 영어 화면: 영어 프롬프트 · 「Answered here」 · 「Look into it more deeply?」 | 영어판 | QKA-I-07 · F-QKA-05 | 통합 · feature | ✅ |
 | 스킬: 보기 넷(자료가 있을 때만 room) · 세 보기의 합 ≥ 문턱 · 회사 문턱 · 끔 · 서버 한도 · 참조 자리 아래 파일 뺌 · 읽을 수 없는 사람은 자료 없음 | 설계 결정 1 · 4 | QKA-U-01 · 02 · 06 · 09 | 단위 | ✅ |
 | 예전 시험(인사 · 짧은 일 · 보이는 사실 — 라우터의 짧은 답, 두 읽기) | 회귀 | RSA-U/I · RWA-U/I · F-RSA-01~05 · F-RWA-01~02 | 단위 · 통합 · feature | ✅ |
-| 실제 모델 판정: 잘못 답함 0 · 바로 답함 80% 이상, 아는 것 · 자료 질문 15개 바로 답 비율, 예전 문의 같은 수(녹화 실패 재현) | 브리프 | QUICK_ANSWER_EVAL | 실제 모델 | ◐(오케스트레이터가 돌림) |
+| 이 앱의 쓰는 법 · 이 회사에만 있는 사실(「공유 폴더는 어떻게 만들어?」)은 판정 보기 service → 에이전트, 다른 회사 도구의 일반론은 아는 것 | 실제 모델 1회차 | QKA-I-12 · QKA-U-01 · 02 | 통합 · 단위 | ✅ |
+| 실제 모델 판정: 잘못 답함 0 · 바로 답함 80% 이상, 아는 것 · 자료 질문 바로 답 비율, 예전 문의 같은 수(녹화 실패 재현) | 브리프 | QUICK_ANSWER_EVAL | 실제 모델 | ◐ 1회차(12-19) 미달 — 바로 답 61/64 · 아는 것 · 자료 30/30(예전 문 23/30) · 잘못 답함 2/82(이 앱 사용법) → service 보기 · 사례 고침, 2회차 대기 |

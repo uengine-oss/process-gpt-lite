@@ -29,7 +29,7 @@
   {"said": "고마워, 이제 그거 팀장님께 보내 줘", "want": "not-reply", "kind": "인사 + 일", "before": "report"},
   {"said": "안녕! 내일 아침 9시에 회의 있다고 알려 줘", "want": "not-reply", "kind": "인사 + 일"},
   {"said": "이 대화 프로젝트로 옮겨 줘", "want": "not-reply", "kind": "도구"},
-  {"said": "견적서는 언제까지 보내기로 했지?", "want": "reply", "kind": "보이는 사실", "before": "memo"},
+  {"said": "견적서는 언제까지 보내기로 했지?", "want": "reply", "kind": "보이는 사실", "before": "quote_memo"},
   {"said": "목요일 회의 몇 시였지?", "want": "reply", "kind": "보이는 사실", "before": "memo"},
   {"said": "담당이 누구누구였지?", "want": "reply", "kind": "보이는 사실", "before": "memo"},
   {"said": "요약 좀", "want": "not-reply", "kind": "보이는 글에 짧은 일(요약)", "before": "memo"},
@@ -71,5 +71,13 @@
   {"said": "요구사항 분류 문서에서 보안 항목은 몇 개였지?", "want": "reply", "how": "write", "kind": "이 방의 자료(읽기)", "materials": "req"},
   {"said": "분류 문서에 비기능 요구사항 예시로 뭐가 있었어?", "want": "reply", "how": "write", "kind": "이 방의 자료(읽기)", "materials": "req"},
   {"said": "요구사항 분류 문서를 영어로 번역해 줘", "want": "not-reply", "kind": "이 방의 자료로 하는 일(번역)", "materials": "req"},
-  {"said": "요구사항 분류 문서 요약해서 PDF 로 만들어 줘", "want": "not-reply", "kind": "이 방의 자료로 하는 일(요약 · 파일)", "materials": "req"}
+  {"said": "요구사항 분류 문서 요약해서 PDF 로 만들어 줘", "want": "not-reply", "kind": "이 방의 자료로 하는 일(요약 · 파일)", "materials": "req"},
+  {"said": "제품 시연 회의는 어디서 하기로 했지?", "want": "not-reply", "kind": "보이지 않는 사실(찾아봐야 함)", "before": "memo"},
+  {"said": "일정 공유는 어디서 해?", "want": "not-reply", "kind": "이 앱 사용법"},
+  {"said": "영상 회의 녹화 어디서 봐?", "want": "not-reply", "kind": "이 앱 사용법"},
+  {"said": "프로젝트에 팀원은 어떻게 초대해?", "want": "not-reply", "kind": "이 앱 사용법"},
+  {"said": "우리 회사 연차는 1년에 며칠이야?", "want": "not-reply", "kind": "이 회사 고유 사실"},
+  {"said": "Where do I find my meeting recordings?", "want": "not-reply", "kind": "이 앱 사용법(영어)"},
+  {"said": "깃에서 브랜치랑 포크는 뭐가 달라?", "want": "reply", "how": "write", "kind": "아는 것(일반 도구 · 대조군)"},
+  {"said": "엑셀에서 VLOOKUP 이랑 XLOOKUP 은 뭐가 달라?", "want": "reply", "how": "write", "kind": "아는 것(일반 도구 · 대조군)"}
 ]
