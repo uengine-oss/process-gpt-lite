@@ -10,6 +10,8 @@ import { officeEditorFor, CRAFT_APPS } from '../officeEditor.js'
 import { announce } from '../browserNotify.js'
 import { inAndroidApp, raisePending, syncAcked, watchAcks, notifyPending } from '../androidAlarm.js'
 import { hasAwareness, syncClues, pushSkill, watchClues } from '../androidAwareness.js'
+// its state on the page (the profile sheet's row, the avatar's dot, Home's card — change awareness-discoverable)
+import { watchAwareness } from '../awarenessStatus.js'
 import { keyOf as chatKeyOf } from '../chatAgent.js'
 import { readListOpen, saveListOpen } from '../threadList.js'
 import { homeAtStart } from '../leftColumn.js'
@@ -553,6 +555,7 @@ export const useApp = defineStore('app', {
       // 상시 상황인식 (src/androidAwareness.js): the clues the phone judged meanwhile become Home cards; the company's criteria go to the phone
       if (hasAwareness()) {
         watchClues(api, () => this.loadNotifications(), sessionUser)
+        watchAwareness()
         pushSkill(api).catch(() => {})
         const made = await syncClues(api, undefined, sessionUser()).catch(() => [])
         if (made.length) this.notifications = await api('/notifications')

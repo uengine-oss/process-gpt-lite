@@ -5631,7 +5631,48 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run qka -- env RT_WORKERS=1 npx playwr
 | 이 앱의 쓰는 법 · 이 회사에만 있는 사실(「공유 폴더는 어떻게 만들어?」)은 판정 보기 service → 에이전트, 다른 회사 도구의 일반론은 아는 것 | 실제 모델 1회차 | QKA-I-12 · QKA-U-01 · 02 | 통합 · 단위 | ✅ |
 | 실제 모델 판정: 잘못 답함 0 · 바로 답함 80% 이상, 아는 것 · 자료 질문 바로 답 비율, 예전 문의 같은 수(녹화 실패 재현) | 브리프 | QUICK_ANSWER_EVAL | 실제 모델 | ✅ 2회차(12-19) 통과 — 바로 답 68/68 · 아는 것 · 자료 34/34(예전 문 27/34) · 잘못 답함 0/94 (1회차 미달: 잘못 답함 2/82 이 앱 사용법 → service 보기 · 사례 고침) |
 
-### 198. 알림 급함 등급 — 아주 긴급 · 보통 · 참고, 만든 쪽이 정하고 안드로이드 앱이 등급대로 알린다 (스펙 `strong-alarm` 추가 1 · 수정 3, `android-app` 추가 1 · 수정 3, 변경 `openspec/changes/notification-urgency-levels`(ADR `design.md`, 운영 SQL 093 · `deploy.json`), 스펙 증거 `openspec/specs/strong-alarm/e2e/README.md` · `openspec/specs/android-app/e2e/README.md` 「알림 급함 등급」)
+### 197. 안드로이드 앱의 Google 로그인 — 휴대폰 브라우저 탭에서 하고, 봉한 세션으로 앱에 돌아온다 · Chrome 의 「앱에서 열기」 (스펙 `android-app` 추가 2 · `google-connect` 수정 1 · `install-nudge` 수정 2, 변경 `openspec/changes/android-google-login-in-app`(ADR `design.md`), 스펙 증거 `openspec/specs/android-app/e2e/README.md` 「앱의 Google 로그인」)
+
+요청(12-19, 채팅 · PO): 안드로이드 앱에서 Google 로 로그인하면 Chrome 으로 빠져 거기서 Lite 를 쓰게 되고 앱 전용 단추(상시 상황인식 · 강력 알람)가 보이지 않는다. 가짜 Google(`server/test/fixtures/fake-google.mjs` — WebView 를 막는 판)과 시험 스택 `e2e/android/sign-in-stack.mjs`(BFF :8843 · 웹 :5243 · 가짜 Google :8941)로 돌린다.
+
+```bash
+cd server && node --test test/appSignIn.test.js                                           # AG-U 7
+cd android && JAVA_HOME=<JDK 17> ./gradlew testDebugUnitTest                               # AG-J SignInHandoffTest 5
+node e2e/android/sign-in-stack.mjs & ; cd e2e && PGPT_URL=http://localhost:5243 API_URL=http://localhost:8843 npx playwright test tests/feature/android-sign-in.spec.js tests/feature/auth-done.spec.js --project=feature
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 앱 로그인 화면의 「Google로 계속하기」는 WebView 안에서 Google 로 가지 않고 앱에 부탁(그 탭의 값 n) · 안내 줄 | 요청 | AG-F-01 | feature | ✅ |
+| 휴대폰 브라우저 탭 `/auth/app#k=` → 설치형 · 게이트웨이 Google 로그인 → `/auth/done` 이 세션을 앱의 키로 봉해 `intent://signin`(이 앱 패키지만), 브라우저는 로그인 안 됨 | 요청 · 설계 결정 2 · 3 | AG-F-01 · 02 · AG-U · AG-J · AG-E-01 | 단위 · feature · 에뮬레이터 | ✅ |
+| 그 탭이 시작하지 않은 로그인 · 키 꼴이 틀림 → 세션 없이 실패만 | 스펙 google-connect | AG-F-03 · AG-U | 단위 · feature | ✅ |
+| 앱은 개인 키로만 열고 Lite 자신의 돌아오는 길로 WebView 에(웹의 검사 그대로), 진행 중인 로그인이 없으면 앞으로 오기만 · 탭을 닫으면 다시 누름 | 설계 결정 4 · 에뮬레이터에서 찾은 것 | AG-J · AG-E-01 · 03 · 04 | 단위 · 에뮬레이터 | ✅ |
+| 앱이 거쳐 간 안드로이드 브라우저에 「앱에서 열기」(그때는 「앱 설치」 카드 대신, 포털 앱 창은 그대로) | 요청 「앱에서 열기」 | AG-F-04 · 05 · AG-U · AG-E-02 | 단위 · feature · 에뮬레이터 | ✅ |
+| 기존 로그인 완료 화면(시작하지 않은 링크 · 이미 로그인한 사람) | 회귀 | F-AD-01~04 | feature | ✅ |
+| 실제 Google · 운영 게이트웨이 실기기, Chrome 밖 브라우저의 intent 열기 | 남은 일 | — | — | ⏳ |
+
+12-19 실행 결과: AG-U 7/7(`installNudge` · `i18n-dictionary` 와 함께 24/24), AG-J 5/5(+ 기존 48/48), Playwright 9/9(AG-F-01~05 · F-AD-01~04, 1.1분), 에뮬레이터 AG-E-00(고치기 전 재현) · 01~04.
+
+### 198. 상시 상황인식을 찾기 쉽게 · 켜져 있는지 늘 보이게 — 처음 한 번 묻기 · Home 상태 카드 · 아바타의 점 · 휴대폰 메뉴 맨 위 줄 (스펙 `android-app` 추가 1 · 수정 1, 변경 `openspec/changes/awareness-discoverable`(ADR `design.md`), 스펙 증거 `openspec/specs/android-app/e2e/README.md` 「상시 상황인식을 찾기 쉽게」)
+
+근거: 2026-12-19 휴대폰 녹화 0:54~1:20 · 2:18~2:27 — 휴대폰 메뉴를 훑었지만 상시 상황인식을 찾지 못함(「켰는데 뭐 어떻게 하는데」 · 「어딘가 뜨든지 해야 될 거 같은데」). 그때는 「설정 › 계정 › 연결 › 이 기기의 알림 › 상시 상황인식 설정」 단추 하나뿐이었고, 켠 뒤 상태는 Android 상단 알림에만 있었다. 앱 다리(`awarenessSupport` · `openAwarenessSettings`)를 다시 쓴다.
+
+```bash
+cd server && node --test test/awarenessStatus.test.js test/androidAwareness.test.js     # AD-U 3 (+ AW-U 5)
+cd e2e && PGPT_URL=http://localhost:5244 API_URL=http://localhost:8844 npx playwright test tests/feature/awareness-discoverable.spec.js --project=feature   # AD-F-01~03
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 앱 안에서 처음 로그인하면 Home 에 한 번 「상시 상황인식을 켜 볼까요?」 — 「켜러 가기」는 앱 설정, 「괜찮아요」는 다시 묻지 않음(사람마다) | 녹화 12-19 | AD-F-01 · AD-U offerHere · answerOffer | feature · 단위 | ✅ |
+| 켜진 동안 Home 카드 「상시 상황인식 · 듣는 중 / 모델 받는 중 / 쉬는 중」 · 앱의 한 줄 · 「설정 · 최근 단서」, 상태가 바뀌면 따라감(화면이 보일 때 4초마다) | 녹화 12-19 | AD-F-02 · AD-U stateOf | feature · 단위 | ✅ |
+| 아바타의 작은 점 · 휴대폰 메뉴 맨 위 「상시 상황인식」 줄(상태 · 누르면 앱 설정) | 녹화 12-19 | AD-F-02 | feature | ✅ |
+| 앱 밖(브라우저 · 데스크톱)에서는 아무것도 없음 | 설계 | AD-F-03 · AD-U readAwareness | feature · 단위 | ✅ |
+| 실제 앱: 로그인 → 묻기 → 켜러 가기 → 켜기 · 동의 · 마이크 → Lite 에 「모델 받는 중」 · 점 · 메뉴 줄 | 녹화 12-19 | AD-E-01 | 에뮬레이터 | ✅ |
+
+12-19 실행 결과: AD-U 3/3(+ AW-U 5/5), AD-F 3/3, 앱 JVM 48/48, 에뮬레이터 AD-E-01(AVD `pgpt-signin`, Android 14). 함께 돌린 AW-F-02 통과, AW-F-01 은 공유 개발 DB 에 다른 회사로 이미 있는 시험 계정(`pro-rt-awareness@…`) 때문에 가입 단계에서 422(이 change 와 상관없는 환경 문제).
+
+### 199. 알림 급함 등급 — 아주 긴급 · 보통 · 참고, 만든 쪽이 정하고 안드로이드 앱이 등급대로 알린다 (스펙 `strong-alarm` 추가 1 · 수정 3, `android-app` 추가 1 · 수정 3, 변경 `openspec/changes/notification-urgency-levels`(ADR `design.md`, 운영 SQL 093 · `deploy.json`), 스펙 증거 `openspec/specs/strong-alarm/e2e/README.md` · `openspec/specs/android-app/e2e/README.md` 「알림 급함 등급」)
 
 근거: 2026-12-19 휴대폰 녹화 1:30~2:27 「알람도 알람 레벨이 좀 다르거든요 · 긴급 같은 경우에는 전화처럼 계속 울려야 · … 아주 긴급, 보통, 참고」. 고치는 change: `android-strong-alarm`. 등급은 Lite 의 `pro_notice_levels`(보통이 아닌 것만, process-gpt 의 `notifications` 는 그대로).
 

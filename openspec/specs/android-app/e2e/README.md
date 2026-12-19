@@ -117,6 +117,65 @@ cd android && JAVA_HOME=<JDK 17> ./gradlew testDebugUnitTest assembleDebug      
 - AS-E-03: 연결 → 로그인 화면 위 알림 허용 「허용」 → 「알림을 켰어요. 받을 때까지 울리는 강력 알람은 설정에서 시험해 볼 수 있어요.」(`as-e-03-allow-then-one-line.png` — 첫 문구는 두 줄에서 잘려 「…」로 끝나 줄임), 앱 안 「서버 · 알람 설정」 → 서버 칸 아래 강력 알람 · 상시 상황인식 절이 같은 모습(`as-e-03-settings-top.png` · `as-e-03-settings-sections.png`).
 - 하지 못한 것: 실기기(삼성 One UI 의 글꼴 · 어두운 테마) 확인, 태블릿 실기기.
 
+## 앱의 Google 로그인 — 휴대폰 브라우저에서 하고 앱으로 (change `android-google-login-in-app`, 2026-12-19)
+
+Google 은 앱의 WebView 안 로그인을 막는다. 그래서 앱은 휴대폰 브라우저 탭(Custom Tab)에서 로그인시키고, 그 브라우저의 `/auth/done` 은 세션을 앱의 공개 키로 봉해 이 앱의 패키지로만 넘긴다(`intent://signin`). 앱은 개인 키로 열어 WebView 에서 Lite 자신의 돌아오는 길로 넣는다. 봉함 · 여는 법은 웹 단위(AG-U, node:crypto 로 앱 몫) · 앱 JVM(AG-J, 웹의 seal 로 만든 벡터를 앱 코드가 염)으로 확인했다. 실제 Lite 화면의 흐름은 Playwright 두 브라우저 맥락(앱 WebView = 가짜 `window.AndroidBridge`, 휴대폰 브라우저)으로(AG-F), 실제 앱 · Chrome Custom Tab 은 에뮬레이터(새 AVD `pgpt-signin`, Android 14 arm64, Chrome 113)에서 가짜 Google(`server/test/fixtures/fake-google.mjs` — WebView 를 막는 판)로 확인했다(AG-E).
+
+```bash
+cd server && node --test test/appSignIn.test.js                                 # AG-U 7 (PGL_WRITE_SIGNIN_VECTOR=1 이면 JVM 벡터를 다시 만든다)
+cd android && JAVA_HOME=<JDK 17> ./gradlew testDebugUnitTest assembleDebug       # AG-J SignInHandoffTest 5 (+ 기존)
+node e2e/android/sign-in-stack.mjs &                                              # 가짜 Google :8941 · BFF :8843 · 웹(vite preview) :5243
+cd e2e && PGPT_URL=http://localhost:5243 API_URL=http://localhost:8843 npx playwright test tests/feature/android-sign-in.spec.js --project=feature   # AG-F 5
+# AG-E: adb reverse tcp:5243 tcp:5243 · tcp:8941 tcp:8941 → 앱 서버 localhost:5243 → 「Google로 계속하기」 → 가짜 Google 허용
+```
+
+| 시나리오 | 시험 |
+|---|---|
+| AG-E-01 앱에서 Google 로 로그인하면 앱으로 돌아와 로그인된다 | AG-E-01 (`ag-e-01-custom-tab-google.png` → `ag-e-02-back-in-app-signed-in.png` → `ag-e-03-app-settings-awareness.png`) · AG-F-01 |
+| AG-F-01 앱의 로그인 화면은 WebView 안에서 Google 로 가지 않는다 | AG-F-01 (`ag-f-01-app-login-outside.png`) |
+| AG-E-03 탭을 닫고 돌아오면 다시 누를 수 있다 | AG-E-03 (`ag-e-05-tab-closed-back-to-login.png`) |
+| AG-J 다른 키로 봉했거나 고친 것은 열리지 않는다 | AG-J `SignInHandoffTest` anotherKeyOrATouchedSealOpensNothing · onlyASessionWithBothTokensIsTaken |
+| AG-E-04 시작하지 않은 로그인 · 앱 주소에 실은 글 | AG-E-04 (adb 로 보낸 `pgptlite://signin` · `pgptlite://open?path=…?error=…`) |
+| AG-E-02 휴대폰 브라우저에서 앱으로 | AG-E-02 (`ag-e-04-chrome-open-in-app.png`) |
+| AG-F-04 앱 안 · 닫은 뒤에는 없다 | AG-F-04 (`ag-f-04-open-in-app.png`) · AG-U offerOpenInApp |
+| (install-nudge) AG-F-05 앱이 거쳐 간 Android Chrome | AG-F-05 (`ag-f-05-open-in-app-not-install.png`) · AG-U appInsteadOfInstall(포털 앱 창은 카드 그대로 — 포털 창의 Playwright F-IN-11 은 Lite 가 `/lite` 아래일 때만 돌아 이 스택(뿌리 경로)에서는 단위로 확인) |
+| (google-connect) AG-F-01 · AG-F-02 앱이 연 로그인은 앱으로 봉해 넘긴다 | AG-F-01 (`ag-f-01-browser-back-to-app.png`) · AG-F-02 게이트웨이(`ag-f-02-browser-back-to-app-dark.png`) · AG-U seal |
+| (google-connect) AG-F-03 앱이 연 탭이라도 그 탭이 시작하지 않은 로그인은 넘기지 않는다 | AG-F-03 · AG-U keepAppKey · takeAppKey |
+| (google-connect) 기존 「다른 곳에서 만든 링크」 · 「이미 로그인한 사람」 | 회귀 `auth-done.spec.js` F-AD-01~04 |
+
+### 결과 (2026-12-19)
+
+- 고치기 전 재현(AG-E-00, main 의 APK): 「Google로 계속하기」 → `ChromeTabbedActivity`(앱과 다른 작업)에 가짜 Google(`ag-e-00-before-chrome-opens.png` · `ag-e-00-before-google-in-chrome.png`) → 허용 → Chrome 의 콜백이 「이 브라우저에서 시작한 연결 요청이 아니에요」(설치형의 상태 쿠키는 WebView 에 있음, `ag-e-00-before-ends-in-chrome.png`) — 앱은 로그인되지 않음.
+- AG-U 7/7(`installNudge` · `i18n-dictionary` 와 함께 24/24), AG-J 5/5(+ 기존 48/48), AG-F 5/5 · 회귀 `auth-done.spec.js` 4/4.
+- AG-E-01: 「Google로 계속하기」 → 앱 작업(#12) 위의 `CustomTabActivity` 에 가짜 Google → 허용 → Chrome 113 이 페이지가 스스로 연 `intent://signin` 으로 앱을 바로 열었고(단추를 누르지 않음) Custom Tab 은 닫힘(작업의 활동 2 → 1) → WebView `http://localhost:5243/chat`, 세션 `pro-rt-applogin-a@uengine.org`, 설정 › 계정 › 연결에 「강력 알람 시험」 · 「앱 알람 설정 열기」 · 「상시 상황인식 설정」.
+- AG-E-02: 같은 휴대폰의 Chrome 에서 `localhost:5243/chat` → 로그인되지 않은 로그인 화면 + 「이 휴대폰에 Process GPT Lite 앱이 있어요. · 앱에서 열기」 → 누르면 앱이 앞으로(첫 판은 `/login` 을 열어 로그인 화면에서는 `/chat` 을 열도록 고친 뒤 다시: 앱이 `/settings/accounts` 에 있다가 `/chat` 으로). 그 브라우저의 로그인 화면에는 「앱 설치」 카드가 뜨지 않음.
+- AG-E-03: 「Google로 계속하기」 → 탭에서 뒤로(로그인하지 않고 닫음) → 앱 `/login`, 안내 줄 없음, 세션 없음 → 다시 눌러 로그인 → `/chat`(가장 나중의 로그인).
+- AG-E-04: 로그인한 앱에 `adb shell am start -d 'pgptlite://signin?v=1&k=AAAA&iv=BBBB&c=CCCC'` → 첫 판은 `/login?error=…` 로 갔다(다른 페이지가 앱을 로그인 화면으로 보낼 수 있음) → 진행 중인 로그인이 없으면 앞으로 오기만 하도록 고친 뒤 `/chat` 그대로 · 세션 그대로. `pgptlite://open?path=/settings/accounts%3Ferror%3D…` → `/settings/accounts`(물음표 뒤 버림).
+- 하지 못한 것: 실제 Google · 운영 게이트웨이(ProcessGPT Supabase)로의 실기기 로그인(게이트웨이 흐름은 AG-F-02 가 Supabase 단계를 가로채 확인), Chrome 밖 브라우저(삼성 인터넷 등)가 페이지가 연 intent:// 를 저절로 여는지.
+
+## 상시 상황인식을 찾기 쉽게 · 켜져 있는지 늘 보이게 (change `awareness-discoverable`, 2026-12-19)
+
+앱 안의 Lite 화면이 앱의 상태(`awarenessSupport` — state · reason · detail)를 읽어 휴대폰 메뉴 맨 위 줄 · 아바타의 점 · Home 카드(처음 한 번 묻기 · 켜진 동안 상태와 「상황」 카드가 생기는 때)에 보인다. 짧은 말은 단위(AD-U), 화면은 가짜 다리로 Playwright(AD-F), 실제 앱은 에뮬레이터(AD-E, AVD `pgpt-signin`)에서 본다.
+
+```bash
+cd server && node --test test/awarenessStatus.test.js test/androidAwareness.test.js     # AD-U 3 (+ AW-U 5)
+cd e2e && PGPT_URL=http://localhost:5244 API_URL=http://localhost:8844 npx playwright test tests/feature/awareness-discoverable.spec.js tests/feature/android-awareness.spec.js --project=feature
+# AD-E: 앱(이 작업 트리의 APK) → 서버 localhost:5244 → 이메일 코드 로그인 → Home 「켜 볼까요?」 → 「켜러 가기」 → 앱 설정 → 켜기 · 동의 · 마이크 → Lite
+```
+
+| 시나리오 | 시험 |
+|---|---|
+| AD-F-01 처음 한 번 켜 볼지 묻는다 | AD-F-01 (`ad-f-01-offer.png`) · AD-U offerHere · answerOffer · AD-E-01 (`ad-e-01-home-offer.png`) |
+| AD-F-02 켜진 동안 상태가 보이고 바뀌면 따라간다 | AD-F-02 (`ad-f-02-status-models.png` · `ad-f-02-status-listening.png` · `ad-f-02-profile-row.png`) · AD-U stateOf |
+| AD-F-03 앱 밖에서는 없다 | AD-F-03 · AD-U readAwareness |
+| AD-E-01 실제 앱에서 | AD-E-01 (`ad-e-02-app-settings.png` · `ad-e-03-app-on-models.png` · `ad-e-04-home-status-models.png` · `ad-e-05-profile-row.png`) |
+| (수정) 다리의 `detail` | AD-E-01 — Home 카드의 「모델 내려받는 중 · whisper-base-q5_1 35%」 |
+
+### 결과 (2026-12-19)
+
+- AD-U 3/3(+ AW-U 5/5), 앱 JVM 48/48 · `assembleDebug` 통과.
+- AD-E-01(에뮬레이터, 실제 앱): 이메일 코드로 로그인(윤가람, 지어낸 사람) → Home 맨 위에 「상시 상황인식을 켜 볼까요?」 → 「켜러 가기」 → 앱의 상시 상황인식 절 → 「상시 상황인식 켜기」 → 동의 창 → 「앱 사용 중에만 허용」 → 「모델 내려받는 중 · whisper-base-q5_1 7%」 → 뒤로 → Lite Home 「상시 상황인식 · 모델 받는 중」 · 앱의 한 줄 「… 35%」 · 「상황」 카드가 생기는 때 · 아바타 주황 점 → 아바타 → 휴대폰 메뉴 맨 위 「상시 상황인식 · 모델 받는 중 ›」.
+
 ## 알림 급함 등급 — 앱 (change `notification-urgency-levels`, 2026-12-19)
 
 이 작업 트리의 디버그 APK 를 에뮬레이터(AVD `pgpt-signin`, Android 14)에서, 이 작업 트리의 BFF(:8845, `PRO_NOTIFY_FEED=1`, 회사 `urg-e2e`)와 `vite build` 웹(:5245)에 붙여 돌렸다. 알림 행은 루틴 실행 대신 녹화 스크립트(`pgpt-pro/demo/product/notification-urgency-demo-ko/record.mjs`)가 서버와 같은 꼴로 넣었다(등급 행 먼저 · 아주 긴급 루틴은 `alarm_strong` 종류). 사람은 지어낸 이름(정하윤), 날씨 자리는 지어낸 도시(가나시).
