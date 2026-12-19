@@ -5671,3 +5671,23 @@ cd e2e && PGPT_URL=http://localhost:5244 API_URL=http://localhost:8844 npx playw
 | 실제 앱: 로그인 → 묻기 → 켜러 가기 → 켜기 · 동의 · 마이크 → Lite 에 「모델 받는 중」 · 점 · 메뉴 줄 | 녹화 12-19 | AD-E-01 | 에뮬레이터 | ✅ |
 
 12-19 실행 결과: AD-U 3/3(+ AW-U 5/5), AD-F 3/3, 앱 JVM 48/48, 에뮬레이터 AD-E-01(AVD `pgpt-signin`, Android 14). 함께 돌린 AW-F-02 통과, AW-F-01 은 공유 개발 DB 에 다른 회사로 이미 있는 시험 계정(`pro-rt-awareness@…`) 때문에 가입 단계에서 422(이 change 와 상관없는 환경 문제).
+
+### 199. 답 속 링크 글씨는 어느 테마 · 배경에서도 읽힌다 — 테마의 링크 색 두 가족 · 특이성 0 인 전역 규칙 · 흰 종이는 짙은 가족 (스펙 `markdown-rendering` 추가 1, 변경 `openspec/changes/chat-link-contrast-dark`(ADR `design.md`), 스펙 증거 `openspec/specs/markdown-rendering/e2e/README.md` 「링크 글씨의 색」)
+
+근거: 2026-12-19 22:58 휴대폰 화면(밤 테마 · 밤하늘 사진 · 프로젝트 채팅) — 「링크 글씨가 거의안보인다」. Markdown 이 그린 링크에 색이 없어 브라우저 기본 #0000ee 로 그려졌다(밤 테마 유리 위 1.0~1.9:1).
+
+```bash
+cd server && node --test test/linkColors.test.js     # LCD-U01~06
+cd e2e && ~/.claude/tools/lite/reclock.sh run link-contrast -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/chat-link-contrast.spec.js   # F-CLC-01~05 (자기 스택 9341 · 5741 부터)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 휴대폰 390 · 밤 테마 · 밤하늘 사진 · 프로젝트 방: 답 표 · 목록 · 문서 카드의 링크가 실제 화소로 4.5:1 이상 | 화면 12-19 | F-CLC-01 | feature | ✅ |
+| PC 1280 낮 · 밤 테마 | 요청 | F-CLC-02 | feature | ✅ |
+| 사진 둘 · 일러스트 넷 · 하늘 × 낮 · 밤 — 모두 4.5:1 이상, 계산으로는 모든 유리 · 안쪽 면 · 배경(사진 · 일러스트 · 단색 · 하늘) | 요청 | F-CLC-03 · LCD-U02 | feature · 단위 | ✅ |
+| 방문한 링크(다른 색) · 마우스 올림(밑줄 2px) · 키보드 포커스(2px 테두리, 3:1 이상) | 요청 | F-CLC-04 · LCD-U03 · U04 | feature · 단위 | ✅ |
+| 흰 종이(문서 미리 보기)는 밤 테마에서도 짙은 링크, 어두운 상자(작업실 · ArtCraft 라이브 답)는 옅은 링크 | 같은 원인 | F-CLC-05 · LCD-U05 | feature · 단위 | ✅ |
+| Markdown 화면이 링크 색을 따로 칠하지 않음(테마 토큰 · inherit 만) | 재발 방지 | LCD-U06 | 단위 | ✅ |
+
+12-19 실행 결과: LCD-U 6/6(고치기 전 0/6), F-CLC 5/5 — 고치기 전 작업 트리(origin/main)에서 같은 시험은 F-CLC-01~04 실패(밤 테마 1.00~1.86:1, 방문한 링크 #551a8b 1.01:1) · F-CLC-05 통과(흰 종이 위 #0000ee 9.4:1). 회귀 F-SH(safe-html) 6/6 — F-SH-06 은 nginx:1.27-alpine 이미지가 없어 건너뜀(이 change 와 무관) · 이웃 단위(배경 · 단색 · 일러스트 · 창의 색 · 터미널 색) 63/63.
