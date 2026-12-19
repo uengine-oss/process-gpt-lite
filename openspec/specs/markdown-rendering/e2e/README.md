@@ -36,7 +36,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run link-contrast -- env RT_WORKERS=1 
 | F-CLC-03 · LCD-U02 어느 배경이든 | F-CLC-03 · LCD-U02 | `results/clc-03-phone-*.png` · 가장 어려운 곳 밤 테마 눈밭 사진 6.84 (고치기 전 1.00) |
 | F-CLC-04 방문한 링크 · 마우스 올림 · 키보드 포커스 | F-CLC-04 · LCD-U03 · LCD-U04 | `results/clc-04a-*-visited.png` · `clc-04b-pc-light-hover.png` · `clc-04c-*-focus.png` |
 | F-CLC-05 · LCD-U05 흰 종이 위의 문서 미리 보기 | F-CLC-05 · LCD-U05 | `results/clc-05-pc-dark-doc-preview.png` · `clc-05-phone-dark-doc-preview.png` · 9.81 |
-| LCD-U06 Markdown 화면이 링크 색을 따로 칠하지 않는다 | LCD-U06 | — |
+| F-CLC-01 · F-CLC-05 · LCD-U06 어느 Markdown 화면이든 같은 면이면 같은 링크 색 | F-CLC-01 · F-CLC-05 · LCD-U06 | `results/clc-01-…` · `results/clc-05-…` |
 
 결과: `results/clc-unit.txt`(고치기 전 0/6 → 고친 뒤 6/6), `results/clc-e2e.txt`(5/5) · `results/clc-e2e-before.txt`(고치기 전 작업 트리 1/5 — F-CLC-05 만 통과), 링크마다의 수치 `results/clc-metrics.json` · `results/clc-00-before-metrics.json`.
 

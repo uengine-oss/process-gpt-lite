@@ -4,10 +4,10 @@
 
 > 링크 글씨가 거의안보인다
 
-- 받은 때: 2026-12-19 23:01 · 받은 곳: 대시보드 · 장진영
+- 받은 때: 2026-12-19 23:01 · 받은 곳: 대시보드 · PO
 - 요청자 역할: PO(proposal 승인 없이 곧바로 구현)
 - 유형: 결함 수정
-- 첨부: [Screenshot_20261219_225801_Chrome.jpg](https://drive.google.com/file/d/1iRCqYds7nd7BZcu0orTW3GSigOdwtr8I/view)
+- 첨부: [Screenshot_20261219_225801_Chrome.jpg](request/Screenshot_20261219_225801_Chrome.jpg) (공개 저장소라 프로필 사진은 흐리게 가린 사본)
 
 ## 해석한 의도
 Process GPT Lite 채팅(휴대폰 · 밤 테마 · 사진 배경, 22:58 화면)에서 답 속 **링크 글씨가 거의 보이지 않는다** — 표 안의 「RDF 1.1 Primer」 · 「OWL 2 Primer」 같은 링크가 짙은 파랑(브라우저 기본 링크 색에 가까움)이라 어두운 유리 카드 · 밤하늘 사진 위에서 대비가 매우 낮다.

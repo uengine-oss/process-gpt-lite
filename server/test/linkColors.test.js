@@ -159,9 +159,10 @@ test('LCD-U06 Markdown 을 그리는 곳은 링크 색을 따로 칠하지 않�
   walk(path.join(SRC, 'components')); walk(path.join(SRC, 'views'))
   const bad = []
   for (const f of files) {
-    const css = fs.readFileSync(f, 'utf8').split('<style')[1] || ''
-    // a rule on the links inside v-html (:deep(a …)) that sets a colour
-    for (const m of css.matchAll(/([^{}]*:deep\(a[\s:)][^{}]*)\{([^}]*)\}/g)) {
+    const css = fs.readFileSync(f, 'utf8').split('<style').slice(1).join('\n')
+    // a rule on the links inside v-html that sets a colour: :deep(a …) in a scoped block, or a Markdown host's links written plainly
+    // (.md a · .mdv a — an unscoped block reaches v-html too)
+    for (const m of css.matchAll(/([^{}]*(?::deep\(a[\s:)]|\.(?:md|mdv)\b[^{},]*\sa\b)[^{}]*)\{([^}]*)\}/g)) {
       const c = /(?:^|;)\s*color:\s*([^;]+)/.exec(m[2])?.[1]?.trim()
       if (c && !/^(var\(--link(-visited|-hover)?\)|inherit|currentColor)$/.test(c)) bad.push(`${path.relative(SRC, f)}: ${m[1].trim()} { color: ${c} }`)
     }

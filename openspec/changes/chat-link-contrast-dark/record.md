@@ -36,7 +36,16 @@
 
 - 방문한 링크는 Playwright 의 보통 컨텍스트(메모리 프로필)에서는 새 탭으로 열든 같은 탭에서 열든 `:visited` 로 칠해지지 않는다. 디스크에 프로필을 둔 브라우저(`launchPersistentContext` · `channel: 'chromium'`)에서만 칠해진다. F-CLC-04 는 그렇게 띄우고, 링크를 앱 화면에서 직접 눌러 연다.
 
+## 독립 검증(spec-check) 반영
+
+- 1차(00:01) 고칠 것 2. ① daily-background 의 「유리 패널의 글은 7:1 이상」과 기준이 다르다 → 스펙 델타에 링크 글씨 예외(4.5:1 · 까닭)를 밝혔다. ② proposal 에 요청자 실명과 외부 드라이브 주소가 있다 → 「PO」와 저장소 안 `request/` 경로로 바꿨다. 경고도 반영했다. LCD-U06 시나리오를 관찰할 수 있는 꼴로 바꿨고(「같은 면이면 같은 링크 색」), 틀 · Shadow DOM 제외, 적용 범위(색이 정해지지 않은 앱의 모든 링크), design 의 「배포 변화 없음」 · 결정 기록 줄, LCD-U06 이 `.md a` · `.mdv a` 꼴도 잡도록 시험을 넓혔다.
+- 2차(00:04) 고칠 것 1. 같은 글자에 두 스펙이 다른 기준을 두지 않도록 daily-background 「단색 위의 글은 …」 · 「일러스트는 테마의 그림으로 보이고 …」를 MODIFIED 델타로 옮기고, 그 안의 「유리 패널의 글 7:1」에 링크 글씨 예외를 적었다.
+- 3차(00:07) 통과.
+
 ## 환경 메모
 
 - 공용 `pgpt-pro/server/node_modules` 에 `word-extractor` · `@xterm/headless` 가 없어 BFF 가 뜨지 않았다. 시험 · 녹화 때만 `NODE_PATH=/Users/uengine/uengine-platform/process-gpt-lite-mailatt/server/node_modules` 로 찾게 했다(공용에는 설치하지 않음, 커밋되는 것 없음).
 - 루트 `node_modules` 는 `process-gpt-lite-tiff` 것, `e2e/node_modules` 는 `pgpt-pro/e2e` 것을 가리키는 임시 링크다(.gitignore — 커밋 안 됨).
+- 검증 · 2026-12-20 00:01 · 단계 A+B · 고칠 것 2 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 검증 · 2026-12-20 00:04 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 검증 · 2026-12-20 00:07 · 단계 A+B · 통과 (verify.md)
