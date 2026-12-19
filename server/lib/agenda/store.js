@@ -16,6 +16,7 @@ import { addrOf } from '../mailSelf.js'
 import * as E from '../calendarEvent.js'
 import * as DC from '../dayCalendar.js'
 import { slotsFor, isOver, startOf, leadOf, whenWords } from './remind.js'
+import * as P from './place.js'
 
 const T = () => config.tenantId
 const LIVE = `('active', 'changed')`
@@ -66,6 +67,8 @@ export function itemOf(r) {
     location: r.location || '', link: r.link || '', bring: r.bring || '', notes: r.notes || '',
     audience: r.audience, participants: (r.participants || []).map(String), dismissedBy: (r.dismissed_by || []).map(String),
     status: r.status, version: r.version, calendar: r.calendar || {}, history: r.history || [], model: r.created_by_model || {},
+    // 길 안내 (lib/agenda/place.js): the judgment of its place and the people's answers — {} where sql/088 has not run (the column is not there)
+    placeNav: r.place_nav || {},
     createdAt: r.created_at, updatedAt: r.updated_at,
   }
 }
@@ -84,7 +87,7 @@ export async function livePlans(scope, { now = new Date() } = {}) {
 export async function prefsOf(userId) {
   const [p] = await q('select agenda from pro_profile where user_id=$1', [userId]).catch(() => [])
   const a = p?.agenda || {}
-  return { on: a.on !== false, leadMin: leadOf(a), ...(E.validTz(a.tz) ? { tz: a.tz } : {}) }
+  return { on: a.on !== false, leadMin: leadOf(a), ...(E.validTz(a.tz) ? { tz: a.tz } : {}), nav: P.NAV_CHOICES.includes(a.nav) ? a.nav : 'ask' }
 }
 
 // ---------- reminders ----------
@@ -231,7 +234,8 @@ const badgeOf = (date) => {
   return { d: `${m}/${d}`, w: DC.weekdayName(date, isEn()) }
 }
 // a plan for one viewer (in the request's language)
-export async function viewOf(item, viewer, { now = new Date(), titles = null } = {}) {
+// place: the 길 안내 rules (lib/agenda/place.js placeRules) — the plan's 「길 안내」 for this person (`nav`, null: no button) is in the view
+export async function viewOf(item, viewer, { now = new Date(), titles = null, place = null } = {}) {
   const lang = isEn() ? 'en' : 'ko'
   const names = item.audience === 'people' ? await namesOf(item.participants).catch(() => ({})) : {}
   const roomTitle = item.kind === 'room' ? (titles || await roomTitles([item.roomId], viewer.id)).get(item.roomId) || item.source.title || '' : ''
@@ -252,11 +256,13 @@ export async function viewOf(item, viewer, { now = new Date(), titles = null } =
       : { kind: 'mail', subject: item.source.subject || '', from: item.source.from || '', label: L(`메일 · ${item.source.subject || '(제목 없음)'}`, `Mail · ${item.source.subject || '(no subject)'}`),
         mailId: item.mailId, actionId: item.source.actionId || null, url: sourceUrl(item) },
     calendar: mine?.via ? { via: mine.via, existing: !!mine.existing, link: mine.htmlLink || null } : null,
+    ...(place ? { nav: P.navOf(item, viewer.id, place) } : {}),
   }
 }
 
 // 다가오는 약속: my plans from now to `days` ahead (one going on now too), soonest first
-export async function upcoming(viewer, { now = new Date(), days = 7 } = {}) {
+// place: {rules, sk} — each plan's 「길 안내」, and the plans with no judgment of their place yet judged in the background (lib/agenda/place.js)
+export async function upcoming(viewer, { now = new Date(), days = 7, place = null } = {}) {
   const until = new Date(new Date(now).getTime() + days * 864e5)
   const rows = await q(`select ${COLS} from pro_agenda_items i where ${VISIBLE('$1', '$2')} and i.status in ${LIVE}
                           and coalesce(i.starts_at, i.all_day_date::timestamptz - interval '14 hours') < $3
@@ -264,7 +270,8 @@ export async function upcoming(viewer, { now = new Date(), days = 7 } = {}) {
                         order by coalesce(i.starts_at, i.all_day_date::timestamptz) limit 30`, [T(), viewer.id, until, new Date(now)])
   const items = rows.map(itemOf).filter((x) => !isOver(x, now) && startOf(x).getTime() < until.getTime())
   const titles = await roomTitles([...new Set(items.filter((x) => x.kind === 'room').map((x) => x.roomId))], viewer.id)
-  return Promise.all(items.map((x) => viewOf(x, viewer, { now, titles })))
+  if (place) P.owePlaces(items, { sk: place.sk, rules: place.rules, now })
+  return Promise.all(items.map((x) => viewOf(x, viewer, { now, titles, place: place?.rules || null })))
 }
 
 // 「이건 아니에요」: not mine — no reminders for me, off my list, and the reading recorded as wrong (feedback). The plan stays for the others
@@ -327,7 +334,8 @@ export async function savePrefs(viewer, { on, leadMin } = {}, { now = new Date()
   const cur = await prefsOf(viewer.id)
   const next = { on: on === undefined ? cur.on : on !== false, leadMin: choices.includes(Number(leadMin)) ? Number(leadMin) : cur.leadMin }
   await q('insert into pro_profile (user_id, email) values ($1,$2) on conflict (user_id) do nothing', [viewer.id, viewer.email || null])
-  await q('update pro_profile set agenda = $2 where user_id=$1', [viewer.id, next])
+  // (merged into what is there: the person's 길 안내 app — saveNav — and time zone stay)
+  await q(`update pro_profile set agenda = coalesce(agenda, '{}'::jsonb) || $2::jsonb where user_id=$1`, [viewer.id, JSON.stringify(next)])
   await q(`delete from pro_agenda_reminders r using pro_agenda_items i where r.item_id = i.id and r.tenant_id = i.tenant_id and i.tenant_id=$1 and r.user_id=$2
            and r.sent_at is null and r.cancelled_at is null`, [T(), viewer.id])
   if (next.on) {
@@ -337,6 +345,15 @@ export async function savePrefs(viewer, { on, leadMin } = {}, { now = new Date()
     await import('./trip.js').then((TR) => TR.rearm(viewer.id, { now })).catch((e) => { if (!missing(e, 'trip')) console.warn('[agenda] trip rearm', e.message) })
   }
   return next
+}
+
+// 길 안내 앱 (spec openspec/specs/context-app-links 「길 안내 앱은 사람이 고른다」): one of NAV_CHOICES, kept with the 약속 알림 settings
+// (pro_profile.agenda.nav) — only that key: my reminders are not taken back nor armed again, my other settings stay
+export async function saveNav(viewer, nav) {
+  if (!P.NAV_CHOICES.includes(nav)) throw fail(400, L('고를 수 없는 길 안내 앱이에요.', "That directions app can't be chosen."), 'bad_nav')
+  await q('insert into pro_profile (user_id, email) values ($1,$2) on conflict (user_id) do nothing', [viewer.id, viewer.email || null])
+  await q(`update pro_profile set agenda = coalesce(agenda, '{}'::jsonb) || jsonb_build_object('nav', $2::text) where user_id=$1`, [viewer.id, nav])
+  return nav
 }
 
 // a room's messages that made or changed a plan of mine there: a small mark under each (components/team/Messenger.vue)

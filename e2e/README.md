@@ -5671,3 +5671,27 @@ cd e2e && PGPT_URL=http://localhost:5244 API_URL=http://localhost:8844 npx playw
 | 실제 앱: 로그인 → 묻기 → 켜러 가기 → 켜기 · 동의 · 마이크 → Lite 에 「모델 받는 중」 · 점 · 메뉴 줄 | 녹화 12-19 | AD-E-01 | 에뮬레이터 | ✅ |
 
 12-19 실행 결과: AD-U 3/3(+ AW-U 5/5), AD-F 3/3, 앱 JVM 48/48, 에뮬레이터 AD-E-01(AVD `pgpt-signin`, Android 14). 함께 돌린 AW-F-02 통과, AW-F-01 은 공유 개발 DB 에 다른 회사로 이미 있는 시험 계정(`pro-rt-awareness@…`) 때문에 가입 단계에서 422(이 change 와 상관없는 환경 문제).
+
+### 199. 길 안내 — 약속 · 출장 · 약속 알림 카드에서 휴대폰의 네이버 지도 · 카카오맵 · 지도 앱으로, 장소는 모델이 판단하고 모르면 묻는다 (새 스펙 `context-app-links`, `android-app` ADDED, 변경 `openspec/changes/android-context-app-links`(ADR `design.md`, 운영 SQL `server/sql/088_agenda_place.sql`))
+
+요청(12-16): 「모바일앱에서 ㅡ 일단 안드로이드 ㅡ 출장지라던가 미리 예측된 일들이 있다면 알려진 국내 네비 앱으로 바로 연결하는 링크를 만들어준다던가 하여 …」. 1차 범위는 사용자 결정(12-17): 공식 규격이 있는 네이버 지도 · 카카오맵 · 휴대폰에 맡기기(geo:), 앱 밖은 카카오 지도 웹. 장소의 뜻(찾아 갈 곳 · 가는 곳 없음 · 어디인지 모름)은 판정 모델의 첫 글자 확률, 서버는 기준값 0.6 만. 증거 `openspec/changes/android-context-app-links/e2e/README.md`.
+
+```bash
+cd server && node --test test/agenda-place.test.js test/navLink.test.js                     # PL-U-01~11 · PL-W-01~05
+cd server && node --test --test-concurrency=1 test/agenda-place.integration.test.js           # PL-NS-01(088 전) · PL-I-01~06(088 뒤)
+cd android && JAVA_HOME=<JDK 17> ./gradlew testDebugUnitTest assembleDebug                    # AN-J NavAppsTest 5
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/context-app-links.spec.js   # F-PL-01~05
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 장소가 분명한 약속 · 출장 · 알림 카드에 「길 안내」(앱) · 「지도에서 보기」(앱 밖, 카카오 지도 웹), 온라인 약속은 없음 | 요청 | F-PL-01 · 02 · 04 · AN-E | feature · 에뮬레이터 | ✅ |
+| 판정 모델의 세 보기 → 기준값 0.6(사례 10건 · 경계), 모델 입력은 제목 · 장소 글(주소는 도메인) · 참여 주소 유무뿐 | 스펙 요구 | PL-U-01 · 02 · 03 | 단위 | ✅ |
+| 실제 판정 모델의 정확도 | 스펙 요구 | PL-M | 단위(실제 모델) | ✗ |
+| 모르면 묻기 — 장소 글을 채운 「어디로 안내할까요?」, 답은 나에게만 · 그 장소 글에만, 「안내할 곳 없어요」 | 사용자 확인할 것 「추측으로 채우지 않는다」 | F-PL-01 · PL-U-05 · PL-I-04 | 단위 · 통합 · feature | ✅ |
+| 길 안내 앱 고르기(처음 묻고 기억, 설정 줄), 없는 앱은 설치 · 다른 앱으로 · 웹 지도로, 정해진 값만 | 요청 「사용자가 기본 내비를 고르게」 | F-PL-02 · 03 · PL-U-08 · PL-I-05 · AN-E | 모두 | ✅ |
+| 앱은 정해 둔 세 앱만 공식 꼴로 — 페이지는 앱 id · 검색어만, intent · 모르는 앱 「bad」, 검색어는 인코딩 | 스펙 요구(android-app) | AN-J NavAppsTest · AN-E | 단위(JVM) · 에뮬레이터 | ✅ |
+| 실제 네이버 지도 · 카카오맵 앱에서 열림 | 스펙 요구 | (에뮬레이터에 두 앱이 없어 네이버 지도는 같은 패키지의 시험용 대역으로 링크만 확인, Google 지도는 실제) | 에뮬레이터 | ◐ |
+| 여러 서버에서 장소 판단 한 번 · 2분 지나면 이어받기 · 판단과 답이 서로 지우지 않음 | 설계 원칙 | PL-I-01 · 02 · 04 | 통합 | ✅ |
+| SQL 088 전 — 목록 그대로 · 늘 묻기 · 모델 안 부름 · 답 저장 503 | 스펙 요구 | PL-NS-01 · PL-U-07 | 통합 · 단위 | ✅ |
+| 390 낮 · 밤, 1280, 영어 | 스펙 요구 | F-PL-01~05 | feature | ✅ |

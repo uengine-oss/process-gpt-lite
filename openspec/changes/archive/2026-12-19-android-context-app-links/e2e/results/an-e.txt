@@ -1,0 +1,11 @@
+webTop 128 dpr 2.625
+bridge {"v":"0.3.0","apps":[{"id":"naver","installed":true},{"id":"kakaomap","installed":false},{"id":"system","installed":true}]}
+shot an-e-01-pick.png
+shot an-e-02-naver-standin.png
+logcat 12-17 08:36:40.006  8928  8928 I NAVSTUB : pkg=com.nhn.android.nmap data=nmap://search?query=%EA%B0%95%EB%82%A8%EC%97%AD%20%EC%8A%A4%ED%83%80%EB%B2%85%EC%8A%A4&appname=org.uengine.pgptpro words=강남역 스타벅스
+shot an-e-03-notice.png
+shot an-e-04-geo-maps.png
+geo: Intent { act=android.intent.action.VIEW dat=geo:0,0?q=%EB%8C%80%EC%A0%84%EC%97%AD flg=0x10000000 cmp=com.google.android.apps.maps/com.google.android.maps.MapsActivity }
+shot an-e-05-missing.png
+missing: 카카오맵이 이 휴대폰에 없어요 설치 다른 앱으로 웹 지도로
+openNav tmap → bad

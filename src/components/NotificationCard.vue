@@ -12,9 +12,13 @@ import AwayBack from './team/AwayBack.vue'
 import { noticeText } from '../noticeText.js'
 import { useSwipeAway } from '../swipeAway.js'
 import { api } from '../api.js'
+// 길 안내 on a 약속 · 출장 준비 notice: the plan it is about, when that is one plan of Home's list (src/navLink.js planOfNotice)
+import PlaceButton from './PlaceButton.vue'
+import { planOfNotice } from '../navLink.js'
 
 const props = defineProps({ n: Object })
 const app = useApp()
+const placePlan = computed(() => (['agenda', 'agenda_trip'].includes(props.n?.type) ? planOfNotice(props.n, app.agenda?.items, app.agenda?.trips) : null))
 // a step of this card's instance runs on someone's desktop now (server lib/localAgents): its state, live (stores/app.js localActive)
 const instOf = (n) => n?.instId || (() => { const m = /^\/(?:routines|projects\/p)\/([^/?#]+)/.exec(String(n?.url || '')); return m ? decodeURIComponent(m[1]) : null })()
 const localRun = computed(() => { const id = instOf(props.n); return id ? app.localActive[id] || null : null })
@@ -141,6 +145,7 @@ async function act(choice) {
       <button class="b press" :disabled="!!busy" data-test="project-invite-decline" @click="answerInvite('decline')">{{ busy === 'decline' ? '처리 중…' : '거절' }}</button>
       <p v-if="inviteErr" class="ierr" data-test="project-invite-error">{{ inviteErr }}</p>
     </div>
+    <PlaceButton v-if="placePlan" :plan="placePlan" class="nplace" />
     <!-- 자리 비움 대신 답: what the agent said for me while I was away — each one opens, or gets my correction -->
     <AwayBack v-else-if="n.type === 'away_back'" :n="n" />
     <div v-else class="btns">
@@ -159,6 +164,7 @@ async function act(choice) {
 .nc { border-radius: 24px; padding: 16px 16px 14px 20px; color: var(--text-primary); min-width: 0; max-width: 100%; overflow: hidden;
   touch-action: pan-y; }
 .nc.swiping { user-select: none; }
+.nplace { margin-top: 8px; }
 .head { display: flex; align-items: flex-start; gap: 8px; }
 .verb { flex: none; height: 30px; line-height: 30px; padding: 0 9px; border-radius: 8px; background: var(--color-attention); color: #fff; font-size: 15px; font-weight: 500; }
 .mention .verb, .team .verb { background: #2a78d6; }

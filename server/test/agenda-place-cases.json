@@ -1,0 +1,12 @@
+[
+  { "name": "강남역 스타벅스 — 찾아 갈 곳", "location": "강남역 스타벅스", "p": { "go": 0.91, "none": 0.03, "unclear": 0.06 }, "expect": "go" },
+  { "name": "대전 가람연수원 대강당 — 찾아 갈 곳", "location": "대전 가람연수원 대강당", "p": { "go": 0.84, "none": 0.02, "unclear": 0.14 }, "expect": "go" },
+  { "name": "Zoom(참여 주소 있음) — 가는 곳 없음", "location": "Zoom", "link": "https://zoom.example/j/1", "p": { "go": 0.04, "none": 0.93, "unclear": 0.03 }, "expect": "none" },
+  { "name": "3층 회의실 — 어디인지 모름", "location": "3층 회의실", "p": { "go": 0.12, "none": 0.08, "unclear": 0.8 }, "expect": "ask" },
+  { "name": "본사 7층 대회의실 — 어디인지 모름", "location": "본사 7층 대회의실", "p": { "go": 0.3, "none": 0.02, "unclear": 0.68 }, "expect": "ask" },
+  { "name": "경계: 찾아 갈 곳 0.6 — 바로 여는 단추", "location": "역삼역", "p": { "go": 0.6, "none": 0.1, "unclear": 0.3 }, "expect": "go" },
+  { "name": "경계: 찾아 갈 곳 0.59 — 묻는 단추", "location": "역삼역 근처", "p": { "go": 0.59, "none": 0.1, "unclear": 0.31 }, "expect": "ask" },
+  { "name": "경계: 가는 곳 없음 0.6 — 단추 없음", "location": "온라인", "p": { "go": 0.2, "none": 0.6, "unclear": 0.2 }, "expect": "none" },
+  { "name": "경계: 가는 곳 없음 0.59 — 묻는 단추", "location": "온라인 또는 사무실", "p": { "go": 0.2, "none": 0.59, "unclear": 0.21 }, "expect": "ask" },
+  { "name": "나뉜 가능성 — 묻는 단추(추측하지 않음)", "location": "거기", "p": { "go": 0.34, "none": 0.33, "unclear": 0.33 }, "expect": "ask" }
+]
