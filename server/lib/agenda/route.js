@@ -233,7 +233,8 @@ export async function routeFor(viewer, itemId, body = {}, { sk = null, deps = {}
   const raw = String(body?.query ?? '').replace(/\s+/g, ' ').trim()
   const words = searchWords(raw, n)
   if (!raw || raw.length > n || !words) throw fail(400, L(`안내할 곳을 ${n}자 안에서 적어 주세요(주소 링크만은 안 돼요).`, `Say where, in ${n} characters at most (a link alone won't do).`), 'bad_place')
-  const withKey = (r) => (appKey ? { ...r, key: appKey } : r)
+  // (the key only when the app may open now — a place found or to be picked; a press that searches as before is given none)
+  const withKey = (r) => (appKey && r.state !== 'search' ? { ...r, key: appKey } : r)
   // the words: the place's own, or my answer for the place as it is now — nothing else goes to Kakao
   const mine = it.placeNav?.people?.[String(viewer.id)]
   const answered = mine?.loc === it.location && mine.query ? String(mine.query) : null

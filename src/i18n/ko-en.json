@@ -5266,7 +5266,12 @@
   "넣으면 길 안내 앱 목록에 카카오내비가 나와요. 휴대폰의 카카오 SDK 가 이 키로 카카오내비를 열어요. 같은 카카오 앱의 Android 플랫폼에 아래 패키지 이름과 키 해시를 등록해요.": "With it, KakaoNavi joins the directions apps. The Kakao SDK on the phone opens KakaoNavi with this key. Register the package name and key hash below in the Android platform of the same Kakao app.",
   "패키지 이름": "Package name",
   "키 해시": "Key hash",
-  "Android 앱의 이 화면에서 보여요": "Shown on this screen in the Android app"
+  "Android 앱의 이 화면에서 보여요": "Shown on this screen in the Android app",
+  "카카오 디벨로퍼스의 그 앱에서 Android 플랫폼을 등록하고 아래 두 값을 넣어요.": "In that Kakao Developers app, add the Android platform and enter the two values below.",
+  "이 앱의 키 해시": "This app's key hash",
+  " · 개발용(디버그) 앱이라 정식 앱과 달라요 — 이 앱으로 시험하려면 이것도 등록해요": " · a development (debug) app, so it differs from the released app — register this one too to test with it",
+  "개발용(디버그) 앱은 키 해시가 달라요 — 그 앱에서 이 화면을 열면 보여요.": "A development (debug) app has a different key hash — open this screen in that app to see it.",
+  "넣으면 길 안내 앱 목록에 카카오내비가 나와요. 휴대폰의 카카오 SDK 가 이 키로 카카오내비를 열므로, 길 안내를 누른 사람의 휴대폰에 건네져요. 같은 카카오 앱의 Android 플랫폼에 아래 패키지 이름과 키 해시를 등록해요.": "With it, KakaoNavi joins the directions apps. The Kakao SDK on the phone opens KakaoNavi with this key, so it is handed to the phone of the person who presses 「Directions」. Register the package name and key hash below in the Android platform of the same Kakao app."
  },
  "patterns": [
   [

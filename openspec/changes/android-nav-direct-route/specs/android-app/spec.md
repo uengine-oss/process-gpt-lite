@@ -10,7 +10,7 @@ Android 앱은 페이지에 `window.AndroidBridge` 의 `navApps()` · `openNav(j
   - 카카오맵 — Kakao 지도 Android 「URL Scheme」의 장소 보기 `kakaomap://place?id=<카카오 곳 id>`, id 가 없으면 좌표 보기 `kakaomap://look?p=<위도>,<경도>`(출발지 없는 `route` 는 문서에 없어 쓰지 않음 — 길찾기는 카카오맵 화면에서 한 번 더)
   - 휴대폰에 맡기기 — Android 공통 인텐트 `geo:0,0?q=<위도>,<경도>(<이름>)`
   - 티맵 — TMAP API 「길안내」 앱 연동 `https://apis.openapi.sk.com/tmap/app/routes?appKey=<키>&goalname=&goalx=<경도>&goaly=<위도>&referrer=<applicationId>` 를 브라우저로 연다(티맵이 이 휴대폰에 없으면 열지 않고 「missing」)
-  - 카카오내비 — 링크가 아니라 공식 카카오 SDK(`v2-navi`)의 `NaviClient.navigateIntent(Location(이름, 경도, 위도), NaviOption(coordType = WGS84))`. SDK 는 건네받은 네이티브 앱 키로 그 자리에서 초기화하고(다른 키가 오면 다시), 카카오내비가 없으면 「missing」.
+  - 카카오내비 — 링크가 아니라 카카오내비 Android 공식 SDK 의 길 안내(도착지 이름 · 경도 · 위도, 좌표계 WGS84). SDK 는 건네받은 네이티브 앱 키로 그 자리에서 초기화하고(다른 키가 오면 다시), 카카오내비가 없으면 「missing」.
   결과는 「opened」 · 「missing」 · 「bad」(위에 맞지 않는 값) 가운데 하나다. 이름 · 키는 인코딩되어 그 값으로만 쓰인다(「a&goalx=1」은 도착지를 바꾸지 못한다).
 - `navKeyHash()` 는 카카오가 읽는 이 앱의 키 해시를 돌려준다(회사가 자기 카카오 앱에 등록하도록 시스템 설정 화면에 보임).
 - `openNavStore(id)` 는 그 앱의 Play 스토어 화면을 열고 「opened」를 돌려준다(Play 스토어 앱이 없으면 Play 스토어 웹 주소). 티맵 · 카카오내비도 된다. `system` 이나 모르는 id 면 아무것도 열지 않고 「bad」, 스토어도 브라우저도 열지 못하면 「missing」이다.

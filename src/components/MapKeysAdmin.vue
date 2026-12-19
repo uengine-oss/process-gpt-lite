@@ -10,15 +10,20 @@ import { bridgeOf } from '../androidAlarm.js'
 const KEYS = [
   { id: 'kakaoRest', label: '카카오 REST API 키', hint: '장소 글로 정확한 곳(좌표)을 찾을 때 이 서버만 써요. 이 키가 있어야 바로 길 안내를 써요. 카카오 디벨로퍼스 앱의 「앱 키」에서 복사하고, 그 앱의 「카카오맵」 사용 설정을 켜요.' },
   { id: 'tmap', label: '티맵 앱 키', hint: 'SK open API 의 「TMAP 연동」 앱 키예요. 넣으면 길 안내 앱 목록에 티맵이 나와요. 티맵의 공식 길 안내 주소가 이 키를 담아 열리므로, 길 안내를 누른 사람의 휴대폰에 건네져요.' },
-  { id: 'kakaoNative', label: '카카오 네이티브 앱 키', hint: '넣으면 길 안내 앱 목록에 카카오내비가 나와요. 휴대폰의 카카오 SDK 가 이 키로 카카오내비를 열어요. 같은 카카오 앱의 Android 플랫폼에 아래 패키지 이름과 키 해시를 등록해요.' },
+  { id: 'kakaoNative', label: '카카오 네이티브 앱 키', hint: '넣으면 길 안내 앱 목록에 카카오내비가 나와요. 휴대폰의 카카오 SDK 가 이 키로 카카오내비를 열므로, 길 안내를 누른 사람의 휴대폰에 건네져요. 같은 카카오 앱의 Android 플랫폼에 아래 패키지 이름과 키 해시를 등록해요.' },
 ]
 const info = ref(null)
 const vals = ref({ kakaoRest: '', tmap: '', kakaoNative: '' })
 const busy = ref(false)
 const err = ref('')
 const saved = ref('')
-// what 카카오내비 needs registered with the company's Kakao app (the key hash: from this Android app, when the page is in it)
+// what 카카오내비 needs registered with the company's Kakao app (사용자 결정 2026-12-19 Q2 (가) — 관리 화면 안내): the package name and the key
+// hash of the released app — Kakao's 「키 해시」 is the base64 of the signing certificate's SHA-1. Read from the release-signed APK
+// (apksigner verify --print-certs ProcessGPT-Lite-android-0.3.0.apk — certificate SHA-256 DC:F0:83:75:…:2F:EC, SHA-1 ed62518d…a321e9);
+// change it together with the release key. A debug build is signed with another key: inside the Android app this screen also shows that
+// app's own hash (navKeyHash), and says when it is not the released one.
 const pkg = 'org.uengine.pgptpro'
+const RELEASE_KEY_HASH = '7WJRjZs46H47hzf4ak5KWjCjIek='
 const keyHash = ref('')
 try { keyHash.value = String(bridgeOf()?.navKeyHash?.() || '') } catch { keyHash.value = '' }
 
@@ -66,9 +71,12 @@ const when = (iso) => (iso ? new Date(iso).toLocaleDateString('ko-KR') : '')
         <button v-if="info?.[k.id]?.saved" type="button" class="pill-btn sm danger" :disabled="busy" :data-testid="`map-key-${k.id}-remove`" @click="remove(k)">지우기</button>
       </div>
       <input v-model="vals[k.id]" class="in" type="password" :placeholder="info?.[k.id]?.saved ? `${k.label} (바꿀 때만)` : k.label" autocomplete="new-password" spellcheck="false" :aria-label="k.label" :data-testid="`map-key-${k.id}-input`" />
-      <div v-if="k.id === 'kakaoNative'" class="reg">
+      <div v-if="k.id === 'kakaoNative'" class="reg" data-testid="map-key-register">
+        <small>카카오 디벨로퍼스의 그 앱에서 Android 플랫폼을 등록하고 아래 두 값을 넣어요.</small>
         <small>패키지 이름 <code data-no-i18n>{{ pkg }}</code></small>
-        <small>키 해시 <code data-no-i18n data-testid="map-key-hash">{{ keyHash || 'Android 앱의 이 화면에서 보여요' }}</code></small>
+        <small>키 해시 <code data-no-i18n data-testid="map-key-hash-release">{{ RELEASE_KEY_HASH }}</code></small>
+        <small v-if="keyHash" class="dim2">이 앱의 키 해시 <code data-no-i18n data-testid="map-key-hash">{{ keyHash }}</code><template v-if="keyHash !== RELEASE_KEY_HASH"> · 개발용(디버그) 앱이라 정식 앱과 달라요 — 이 앱으로 시험하려면 이것도 등록해요</template></small>
+        <small v-else class="dim2" data-testid="map-key-hash-note">개발용(디버그) 앱은 키 해시가 달라요 — 그 앱에서 이 화면을 열면 보여요.</small>
       </div>
     </div>
     <div class="li col">
@@ -91,6 +99,7 @@ const when = (iso) => (iso ? new Date(iso).toLocaleDateString('ko-KR') : '')
 .state.ok { color: #1f8a4c; }
 .state.off { color: #c25400; }
 .reg { display: flex; flex-direction: column; gap: 4px; }
+.dim2 { color: var(--text-tertiary) !important; font-size: 13px !important; }
 .reg code { padding: 2px 6px; border-radius: 6px; background: var(--cell-bg); font-size: 12.5px; overflow-wrap: anywhere; user-select: all; }
 .pill-btn.sm { height: 34px; padding: 0 14px; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
 .in { width: 100%; box-sizing: border-box; height: 46px; border-radius: 9999px; border: 0; outline: 0; padding: 0 18px; background: var(--cell-bg); font-size: 15px; color: var(--text-primary); min-width: 0; }
