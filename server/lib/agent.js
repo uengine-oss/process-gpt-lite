@@ -157,7 +157,7 @@ const ROUTER_TOOLS = [
     type: 'function',
     function: {
       name: 'schedule_task',
-      description: 'User wants something NEW done repeatedly or at a time (매일, 매주, 30분마다, 장중에, 내일 아침…). NOT for running a task that is already scheduled (listed in the system message) right now — that is run_schedule_now.',
+      description: 'User wants something NEW done repeatedly or at a time (매일, 매주, 30분마다, 장중에, 내일 아침…), in any language — keeping an eye on something on a schedule and telling them when a condition is met is this too (each run checks it). A new task that also says how to be told about it (urgent, or no alert at all) is still this tool, with that level in alarm. NOT for running a task that is already scheduled (listed in the system message) right now — that is run_schedule_now — nor for changing an existing task\'s level — set_schedule_alarm.',
       parameters: {
         type: 'object',
         properties: {
@@ -192,7 +192,7 @@ const ROUTER_TOOLS = [
     function: {
       name: 'set_schedule_alarm',
       // (change notification-urgency-levels, 2026-12-19 feedback: a level said later in words is kept too — lib/alarms.js changeAlarm)
-      description: "Change how the person is told about one of their existing scheduled tasks (listed in the system message): its notice level, as their words in this message say. Only for a task that already exists — the one the message names, or the one this conversation just set up or ran. A new task with its level is schedule_task (alarm).",
+      description: "Change how the person is told about one of their EXISTING scheduled tasks — one listed in the system message by name, or the one this conversation just set up or ran: its notice level, as their words in this message say. The message asks for nothing new to be done. When the message describes work to be done at a time or repeatedly that is not one of those tasks, it is a new task: schedule_task with alarm, never this tool.",
       parameters: { type: 'object', properties: {
         schedule: { type: 'string', description: 'the id or exact name of the scheduled task' },
         level: { type: 'string', enum: ['urgent', 'normal', 'info'], description: 'urgent: rings on the phone until they answer it; normal: an ordinary notification; info: no alert at all, only kept on Home\'s list' },
@@ -1730,8 +1730,8 @@ export const routerStats = { calls: 0, fallbacks: 0, timeouts: 0, errors: 0, bad
 const routerCounts = () => `fallbacks ${routerStats.fallbacks} of ${routerStats.calls} (timeouts ${routerStats.timeouts}, errors ${routerStats.errors}, bad arguments ${routerStats.badArgs}; asked again ${routerStats.retried}, answered then ${routerStats.answeredOnRetry})`
 const isTimeout = (e) => /TimeoutError/.test(e?.name || '') || /timeout|timed out/i.test(String(e?.message || ''))
 export const TOOL_OPTIONS = () => [
-  { key: 'tool', label: L('지금 도구가 할 일이다: 예약 · 알림 · 팀원에게 알리기 · 사이트에서 하는 일(로그인 · 주문 · 신청) · 패널 기록 · 프로세스 시작 · 메일 보내기 · 이 대화로 프로젝트 시작 · 이 대화를 프로젝트로 옮기기 · 브라우저 에이전트의 회사 가드레일 바꾸기 · 내 PC 에서 하는 일(그 PC 의 장치 정보 · 파일 · 명령 결과 · 설치)',
-    'A tool must do it now: a schedule or reminder, notifying a teammate, work on a website (signing in, ordering, applying), a panel record, starting a process, sending a mail, starting a project from this conversation, moving this conversation into a project, changing the company guardrails of the browser agent, work on the person\'s own computer (its device details, files, command output, installing)') },
+  { key: 'tool', label: L('지금 도구가 할 일이다: 예약(정해진 때 · 되풀이해 할 일, 그 결과를 어떻게 받을지 — 알림 없이 목록에만 두기까지 — 함께 말해도) · 알림 · 팀원에게 알리기 · 사이트에서 하는 일(로그인 · 주문 · 신청) · 패널 기록 · 프로세스 시작 · 메일 보내기 · 이 대화로 프로젝트 시작 · 이 대화를 프로젝트로 옮기기 · 브라우저 에이전트의 회사 가드레일 바꾸기 · 내 PC 에서 하는 일(그 PC 의 장치 정보 · 파일 · 명령 결과 · 설치)',
+    'A tool must do it now: a schedule or reminder (work to do at a time or repeatedly, even with how to be told about it — or no alert at all), notifying a teammate, work on a website (signing in, ordering, applying), a panel record, starting a process, sending a mail, starting a project from this conversation, moving this conversation into a project, changing the company guardrails of the browser agent, work on the person\'s own computer (its device details, files, command output, installing)') },
   { key: 'agent', label: L('에이전트가 할 일이다: 답 · 조사 · 요약 · 문서나 파일 작성', 'Work for the agent: an answer, research, a summary, writing a document or file') },
 ]
 // does this message need one of the router's tools? → {want, via: 'odds'|'structure', p?}

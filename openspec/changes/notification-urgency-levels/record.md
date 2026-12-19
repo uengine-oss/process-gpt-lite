@@ -50,6 +50,18 @@
 - 사진: `openspec/specs/strong-alarm/e2e/results/notification-urgency-spoken-demo-ko-frame-01~04.webp`, 시험 사진 `nl-s-*.png`.
 - 제작 파일 삭제 · 2026-12-19 18:19 · 7곳 · 38MB (`pgpt-pro/demo/product/notification-urgency-spoken-demo-ko` 폴더 전체 — 녹화 두 번 · 합성 · 나레이션 · 최종본 · record.mjs · 대본, 업로드 목록, /tmp 의 프레임 · 녹화용 웹 빌드)
 
+
+- 검증 · 2026-12-19 18:29 · 단계 A+B · 통과 (verify.md)
+
+## 실제 모델 평가 1회차 뒤 고침(2026-12-19)
+
+- 1회차(오케스트레이터 — 회사 게이트웨이 frentis-ai-model, 17사례 × 2회): 26/34. 결과 `openspec/specs/strong-alarm/e2e/results/alarm-spoken-eval-r1.json`.
+  - 통과: 새 예약에서 말한 긴급 3종 · 보통 · 스킬 임무 긴급 · 참고 · 등급 바꾸기 4종 · 바꾸기가 아닌 말 2종.
+  - 실패: (1) 「매주 금요일 오후 5시에 주간 매출 정리해서 알려 주는데, 이건 참고로만 알려 줘」 → `set_schedule_alarm`(새 예약인데 바꾸기 도구 — 이 change 의 결함). (2) 「경쟁사 신제품 기사 매일 모아 줘. 알림은 필요 없고 목록에 쌓아만 둬」 → 라우터가 6초 안에 답하지 못하고 「도구가 필요한가」 판정이 0.32 · 0.27 로 「아니오」 → 에이전트(FALLBACK). (3) 영어 「every morning at 9 … alert me as urgent …」 · (4) 「테슬라 … 30분마다 확인해」 → 라우터가 늦어 다시 물은 뒤 DELEGATE.
+- 고친 것: 두 도구의 경계를 도구 설명에 — `schedule_task` 「새 일이 어떻게 알릴지도 말하면 여전히 이 도구(alarm), 어느 언어든, 조건이 맞으면 알리는 감시도 이 도구, 이미 있는 예약의 등급 바꾸기는 set_schedule_alarm」, `set_schedule_alarm` 「목록에 있는 · 이 대화의 이미 있는 예약에만, 새 일이면 절대 이 도구가 아님」. 라우터가 늦을 때의 「도구가 필요한가」 판정 보기에 「알림 없이 목록에만 두기까지 말해도 예약」. 스킬 `alarm-level` 에도 경계. 정규식 · 낱말 목록 없음.
+- DELEGATE 길 확인: 에이전트(deepagents)에는 Lite 예약을 만드는 도구가 없다(Lite MCP · deepagents 소스) — 그 길에서는 예약 자체가 생기지 않으므로 등급이 사라지는 길은 없다. (2)~(4)가 이 change 전에도 그랬는지는 `live.mjs --baseline`(origin/main 의 라우터 요청 — 이 change 의 라우터 추가분을 뺀 것)으로 견준다(오케스트레이터가 돌림).
+- 시험: 서버 단위 44/44 · `alarmSpoken` 3/3(두 설명의 경계 문구 확인 더함) · 라우터 관련 56/56(routerShortAnswers · routerWorkToAgent · turnPlan · myPcHandoff · quickAnswer). spec-check 통과.
+
 ## 검수 요청
 
-- 검수 요청 · 2026-12-19 18:17
+- 검수 요청 · 2026-12-19 18:32

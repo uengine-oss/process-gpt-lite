@@ -54,6 +54,9 @@ test('NL-S-05 schedule_task 에 alarm — 세 등급, 사람이 말했을 때만
   assert.deepEqual(st.parameters.properties.alarm.enum, ['urgent', 'normal', 'info'])
   assert.ok(!st.parameters.required.includes('alarm'), 'left out when nothing was said')
   assert.match(st.parameters.properties.alarm.description, /only when their own words/)
+  // (the boundary with set_schedule_alarm is in both descriptions — a new task that says its level is still a new task: real-model eval r1)
+  assert.match(st.description, /still this tool, with that level in alarm/)
+  assert.match(st.description, /set_schedule_alarm/)
 })
 
 test('NL-S-06 set_schedule_alarm — 이미 있는 예약의 등급을 말로, schedule · level · ack 필수', async () => {
@@ -64,6 +67,8 @@ test('NL-S-06 set_schedule_alarm — 이미 있는 예약의 등급을 말로, s
   assert.ok(sa, 'set_schedule_alarm offered')
   assert.deepEqual(sa.parameters.properties.level.enum, ['urgent', 'normal', 'info'])
   assert.deepEqual(sa.parameters.required, ['schedule', 'level', 'ack'])
+  assert.match(sa.description, /EXISTING/)
+  assert.match(sa.description, /it is a new task: schedule_task with alarm, never this tool/)
   // (English screen: the same tool, English words for what a person reads)
   calls.length = 0
   await lang.withLang('en', () => A.routeTurn({ user, session, hist: [{ role: 'user', content: 'change that' }], now: 'now' }))

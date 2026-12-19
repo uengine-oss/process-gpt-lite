@@ -22,6 +22,10 @@ description: 루틴(예약 작업)을 만들 때 사람의 말과 루틴 내용�
    인자(`urgent` · `normal` · `info`)로 넘깁니다. 그 인자가 있으면 그 등급으로 정하고 칩을 남기며, 아래 판정은 하지 않습니다(묻지도
    않습니다). 이미 있는 루틴의 등급을 말로 바꾸면(라우터의 `set_schedule_alarm`) 그 등급으로 바꾸고 「…로 바꿨어요」 칩을 남깁니다.
    프로세스를 시작하는 예약에는 등급이 없습니다(그 알림은 프로세스의 단계가 냄).
+   새 일을 시키면서 세기를 함께 말한 것은 새 예약입니다(그 등급과 함께 `schedule_task`). `set_schedule_alarm` 은 이미 있는 예약(사람의 예약
+   목록에 있는 이름, 또는 이 대화가 방금 만들거나 돌린 예약)에 대해 세기만 말할 때입니다. 라우터가 예약 대신 에이전트에게 넘기면(DELEGATE)
+   에이전트에는 Lite 의 예약 도구가 없어 예약 자체가 생기지 않습니다 — 등급이 사라지는 길은 없지만 예약이 안 생기므로, 예약을 잡는 말을
+   라우터가 놓치는지는 실제 모델 평가(`server/eval/alarmSpoken`, `--baseline` 으로 이 change 전의 라우터와 견줌)로 잽니다.
 1. 라우터가 등급을 넘기지 않았으면(사람이 등급을 말하지 않았거나 라우터가 못 읽음), 루틴이 만들어지면(「예약됨」 칩 바로 뒤) 서버(`server/lib/alarms.js`)가 판정 모델에 묻습니다. 입력은 기준(`prompts/judge.md`),
    사람이 한 말, 루틴 이름, 루틴이 할 일입니다. 질문은 `prompts/question.md`, 보기는 `prompts/option-strong.md` ·
    `prompts/option-ask.md` · `prompts/option-normal.md` · `prompts/option-info.md` 입니다.
