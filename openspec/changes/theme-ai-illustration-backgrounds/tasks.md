@@ -19,5 +19,5 @@
 
 ## 4. 문서 · 영상
 - [x] 4.1 스펙 델타 · design.md(Mermaid) · spec-check
-- [ ] 4.2 데모 · 구현 설명 영상
+- [x] 4.2 데모 · 구현 설명 영상(2qUNQwMqm3E · tDL8lnSaTP8)
 - [x] 4.3 office-touch-text-select record.md 에 옮긴 것 기록 · 검수 요청 다시

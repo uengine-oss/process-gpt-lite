@@ -38,3 +38,10 @@
 - 검증 · 2026-12-19 18:07 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
 - 검증 · 2026-12-19 18:14 · 단계 A+B · 고칠 것 0 · 물을 것 1 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
 - 검증 · 2026-12-19 18:19 · 단계 A+B · 통과 (verify.md)
+
+## 영상
+
+- 데모: https://youtu.be/2qUNQwMqm3E · 1:36 · 일부 공개 — 실제 Lite 화면(이 작업 트리 96441b96 을 `vite build` 해 `vite preview` 로 고정 · 자기 BFF). PC 1280(Home 「일러스트」 줄 → 능선 · 바다 · 숲 · 도시 → 설정 › 시스템 설정 › 테마 아래 → 낮 테마 → 자동 + 「하늘 미리보기」 12시 · 21시 → 「하늘로」)과 휴대폰 390(같은 계정 · 세로 그림 · 손가락으로 능선)을 16:9 안에. 나레이션은 로컬 Qwen3-TTS(안치윤 복제), 글은 codex astra 로 다듬음. 대역: 사진 띠의 사진 사이트(가짜 Wikimedia Commons, 지어낸 풍경 · 작가) — 나레이션 첫 절 · 설명에 밝힘. 모델 없음. 원본 `pgpt-pro/demo/product/theme-ai-illustration-demo-ko/`
+- 구현 설명: https://youtu.be/tDL8lnSaTP8 · 3:16 · 일부 공개 — 무엇을 원했나(슬라이드) → 그 그림은 무엇이었나(데모 장면과 시험 코드 원본) → 네 쌍 → 구성도 → 흐름 · WCAG AA → 새로 정한 것 · 독립 검토에서 고친 것 → 실제 화면(시험 사진) → 시험 → 남은 결정(AI 래스터 그림) → 맺음. 원본 `pgpt-pro/demo/explain/`(`scripts/theme-ai-illustration-ko.json` · `diagrams/theme-ai-illustration-ko-*.html`)
+- 장면 사진: `openspec/specs/daily-background/e2e/results/theme-ai-illustration-demo-ko-frame-01~05.webp`
+- 녹화에서 고친 것(제품 코드 아님): 설정 목록의 스크롤이 시스템 설정 화면에 남아 테마 칸이 화면 밖에 있었음 → 녹화 스크립트가 제목으로 올림. 녹화 중 `page.screenshot` 이 Playwright 영상에 크기가 다른 프레임을 끼워 넣음 → 녹화 중에는 찍지 않고 최종본에서 뽑음.
