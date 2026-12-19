@@ -1,7 +1,7 @@
 [1/5] [feature] › tests/feature/nav-direct-route.spec.js:181:1 › F-RT-01 PC · 관리자: 지도 키는 「저장됨」만 — 값은 다시 보이지 않는다
 [feature] › tests/feature/nav-direct-route.spec.js:181:1 › F-RT-01 PC · 관리자: 지도 키는 「저장됨」만 — 값은 다시 보이지 않는다
-[2/5] [feature] › tests/feature/nav-direct-route.spec.js:212:1 › F-RT-02 휴대폰 · 앱 0.3.2: 티맵 → 처음 한 번 알림 → 카카오 검색 · 1번이 맞음 → 티맵으로 바로 길 안내
-[3/5] [feature] › tests/feature/nav-direct-route.spec.js:254:1 › F-RT-03 밤 · 애매한 곳: 「어느 곳인가요?」 셋 중 고르면 나에게만 기억
-[4/5] [feature] › tests/feature/nav-direct-route.spec.js:284:1 › F-RT-04 끄기: 알림에서 「끄고 검색으로 열기」 · 설정 › 계정 › 연결의 「바로 길 안내」
-[5/5] [feature] › tests/feature/nav-direct-route.spec.js:317:1 › F-RT-05 옛 앱 0.3.1 은 검색 열기 그대로 · 영어 화면
-  5 passed (2.9m)
+[2/5] [feature] › tests/feature/nav-direct-route.spec.js:214:1 › F-RT-02 휴대폰 · 앱 0.3.2: 티맵 → 처음 한 번 알림 → 카카오 검색 · 1번이 맞음 → 티맵으로 바로 길 안내
+[3/5] [feature] › tests/feature/nav-direct-route.spec.js:256:1 › F-RT-03 밤 · 애매한 곳: 「어느 곳인가요?」 셋 중 고르면 나에게만 기억
+[4/5] [feature] › tests/feature/nav-direct-route.spec.js:286:1 › F-RT-04 끄기: 알림에서 「끄고 검색으로 열기」 · 설정 › 계정 › 연결의 「바로 길 안내」
+[5/5] [feature] › tests/feature/nav-direct-route.spec.js:323:1 › F-RT-05 옛 앱 0.3.1 은 검색 열기 그대로 · 영어 화면
+  5 passed (1.6m)

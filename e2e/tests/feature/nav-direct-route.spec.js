@@ -291,12 +291,16 @@ test('F-RT-04 끄기: 알림에서 「끄고 검색으로 열기」 · 설정 �
   await item(p, P.meet).locator('[data-test="place-go"]').click()
   const notice = item(p, P.meet).locator('[data-test="place-notice"]')
   await expect(notice).toBeVisible({ timeout: 20000 })
+  const saved = p.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/api/agenda/prefs') && r.request().method() === 'PUT', { timeout: 60000 })
   await notice.locator('[data-test="place-notice-off"]').click()
+  // (the page keeps 「off」 on the server — its answer, before the server is asked again)
+  const put = await saved
+  expect([put.status(), (await put.json()).route?.on]).toEqual([200, false])
   // the map app searches the words, as before — nothing went to Kakao
   expect((await p.evaluate(() => window.__nav)).at(-1)).toEqual({ app: 'naver', query: '강남역 스타벅스' })
   expect(await p.evaluate(() => window.__route.length)).toBe(0)
   expect(asked.length).toBe(before)
-  await expect.poll(async () => (await S.api(SY.token, '/agenda/prefs')).route.on, { timeout: 10000 }).toBe(false)
+  await expect.poll(async () => (await S.api(SY.token, '/agenda/prefs')).route.on, { timeout: 30000 }).toBe(false)
   // the setting row: off, and turned on again
   const booted = p.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/api/agenda/prefs'), { timeout: 45000 }).catch(() => null)
   await p.goto('/settings/accounts')
