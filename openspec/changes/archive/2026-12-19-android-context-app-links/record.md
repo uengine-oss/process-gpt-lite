@@ -104,10 +104,16 @@
 - 검증 · 2026-12-17 19:21 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 계획 검토 change — 세 승인(proposal · spec · design) 전에는 구현하지 않음 (verify.md)
 - 검증 · 2026-12-17 19:23 · 단계 A+B · 통과 (verify.md)
 
-## 검수 요청
 
-- 검수 요청 · 2026-12-17 19:26
 
 ## 실제 모델 장소 판단 정확도 · 2026-12-17
 
 - 오케스트레이터가 회사 게이트웨이 판정 모델로 `AGENDA_PLACE_EVAL=1 node --test test/agenda-place-eval.test.js` 를 돌림(PRO_LLM_* 만 그 프로세스 환경으로, 키는 출력 · 저장 안 함). **12/12 맞음**(길 안내 5 · 온라인 · 전화 3 · 되묻기 4), 모두 첫 토큰 확률(logprob)로 판단. 결과: [e2e/results/place-model-eval.json](e2e/results/place-model-eval.json).
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-17 19:36
+
+## 피드백
+
+- 2026-12-19T07:18:50+09:00 — 티맵과 바로길안내도 진행해
