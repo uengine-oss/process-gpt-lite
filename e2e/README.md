@@ -5630,3 +5630,25 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run qka -- env RT_WORKERS=1 npx playwr
 | 예전 시험(인사 · 짧은 일 · 보이는 사실 — 라우터의 짧은 답, 두 읽기) | 회귀 | RSA-U/I · RWA-U/I · F-RSA-01~05 · F-RWA-01~02 | 단위 · 통합 · feature | ✅ |
 | 이 앱의 쓰는 법 · 이 회사에만 있는 사실(「공유 폴더는 어떻게 만들어?」)은 판정 보기 service → 에이전트, 다른 회사 도구의 일반론은 아는 것 | 실제 모델 1회차 | QKA-I-12 · QKA-U-01 · 02 | 통합 · 단위 | ✅ |
 | 실제 모델 판정: 잘못 답함 0 · 바로 답함 80% 이상, 아는 것 · 자료 질문 바로 답 비율, 예전 문의 같은 수(녹화 실패 재현) | 브리프 | QUICK_ANSWER_EVAL | 실제 모델 | ✅ 2회차(12-19) 통과 — 바로 답 68/68 · 아는 것 · 자료 34/34(예전 문 27/34) · 잘못 답함 0/94 (1회차 미달: 잘못 답함 2/82 이 앱 사용법 → service 보기 · 사례 고침) |
+
+### 197. 안드로이드 앱의 Google 로그인 — 휴대폰 브라우저 탭에서 하고, 봉한 세션으로 앱에 돌아온다 · Chrome 의 「앱에서 열기」 (스펙 `android-app` 추가 2 · `google-connect` 수정 1 · `install-nudge` 수정 2, 변경 `openspec/changes/android-google-login-in-app`(ADR `design.md`), 스펙 증거 `openspec/specs/android-app/e2e/README.md` 「앱의 Google 로그인」)
+
+요청(12-19, 채팅 · PO): 안드로이드 앱에서 Google 로 로그인하면 Chrome 으로 빠져 거기서 Lite 를 쓰게 되고 앱 전용 단추(상시 상황인식 · 강력 알람)가 보이지 않는다. 가짜 Google(`server/test/fixtures/fake-google.mjs` — WebView 를 막는 판)과 시험 스택 `e2e/android/sign-in-stack.mjs`(BFF :8843 · 웹 :5243 · 가짜 Google :8941)로 돌린다.
+
+```bash
+cd server && node --test test/appSignIn.test.js                                           # AG-U 7
+cd android && JAVA_HOME=<JDK 17> ./gradlew testDebugUnitTest                               # AG-J SignInHandoffTest 5
+node e2e/android/sign-in-stack.mjs & ; cd e2e && PGPT_URL=http://localhost:5243 API_URL=http://localhost:8843 npx playwright test tests/feature/android-sign-in.spec.js tests/feature/auth-done.spec.js --project=feature
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 앱 로그인 화면의 「Google로 계속하기」는 WebView 안에서 Google 로 가지 않고 앱에 부탁(그 탭의 값 n) · 안내 줄 | 요청 | AG-F-01 | feature | ✅ |
+| 휴대폰 브라우저 탭 `/auth/app#k=` → 설치형 · 게이트웨이 Google 로그인 → `/auth/done` 이 세션을 앱의 키로 봉해 `intent://signin`(이 앱 패키지만), 브라우저는 로그인 안 됨 | 요청 · 설계 결정 2 · 3 | AG-F-01 · 02 · AG-U · AG-J · AG-E-01 | 단위 · feature · 에뮬레이터 | ✅ |
+| 그 탭이 시작하지 않은 로그인 · 키 꼴이 틀림 → 세션 없이 실패만 | 스펙 google-connect | AG-F-03 · AG-U | 단위 · feature | ✅ |
+| 앱은 개인 키로만 열고 Lite 자신의 돌아오는 길로 WebView 에(웹의 검사 그대로), 진행 중인 로그인이 없으면 앞으로 오기만 · 탭을 닫으면 다시 누름 | 설계 결정 4 · 에뮬레이터에서 찾은 것 | AG-J · AG-E-01 · 03 · 04 | 단위 · 에뮬레이터 | ✅ |
+| 앱이 거쳐 간 안드로이드 브라우저에 「앱에서 열기」(그때는 「앱 설치」 카드 대신, 포털 앱 창은 그대로) | 요청 「앱에서 열기」 | AG-F-04 · 05 · AG-U · AG-E-02 | 단위 · feature · 에뮬레이터 | ✅ |
+| 기존 로그인 완료 화면(시작하지 않은 링크 · 이미 로그인한 사람) | 회귀 | F-AD-01~04 | feature | ✅ |
+| 실제 Google · 운영 게이트웨이 실기기, Chrome 밖 브라우저의 intent 열기 | 남은 일 | — | — | ⏳ |
+
+12-19 실행 결과: AG-U 7/7(`installNudge` · `i18n-dictionary` 와 함께 24/24), AG-J 5/5(+ 기존 48/48), Playwright 9/9(AG-F-01~05 · F-AD-01~04, 1.1분), 에뮬레이터 AG-E-00(고치기 전 재현) · 01~04.

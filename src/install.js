@@ -5,6 +5,7 @@
 import { reactive } from 'vue'
 import { detect, guideKind, shouldNudge, answered, openInBrowser, windowStart, askInstalled, staleInstalledMark } from './installEnv.js'
 import { BASE } from './base.js'
+import { appInsteadOfInstall } from './appSignIn.js'
 
 const KEY = 'pgl-install' // this device's answers: { snoozeUntil, never, installedAt }
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {} } catch { return {} } }
@@ -56,6 +57,8 @@ export function currentEnv(win = window) {
 export const kindNow = (env = currentEnv()) => guideKind(env, { canPrompt: !!install.prompt, ownInstalled: install.asking ? null : install.related })
 /** Whether the card shows by itself on `place` ('login' | 'home'). */
 export function nudgeHere(place, env = currentEnv()) {
+  // the Lite Android app is on this phone (it signed in through this browser — src/appSignIn.js): 「앱에서 열기」 instead of an install card
+  if (appInsteadOfInstall(env)) return false
   return shouldNudge(kindNow(env), env, place, install.memo, Date.now(), install.related)
 }
 export const linkOut = (env = currentEnv(), href = location.href) => openInBrowser(env, href)

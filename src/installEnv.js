@@ -37,7 +37,8 @@ const INAPP = [
  * the portal forwarding a lite-mode phone), as recorded when Lite started in it.
  */
 export function detect({ ua = '', touchPoints = 0, standalone = false, desktopApp = false, androidBridge = false, fromOutside = false } = {}) {
-  const wrapper = /pgpt-pro-android\//.test(ua) || !!androidBridge
+  // (the Android app's user agent ends with both marks — pgpt-pro-android/<v> pgpt-lite-android/<v>, spec android-app)
+  const wrapper = /pgpt-(?:pro|lite)-android\//.test(ua) || !!androidBridge
   const electron = /\bElectron\//.test(ua) || !!desktopApp
   const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1)
   const android = !ios && /Android/i.test(ua)

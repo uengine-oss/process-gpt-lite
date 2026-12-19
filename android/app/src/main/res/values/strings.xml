@@ -21,6 +21,7 @@
     <string name="error_auth_needed">This server needs an access password. Enter the username and password in the server settings.</string>
     <string name="error_unreachable">Couldn\'t connect to the server.\n(%1$s)</string>
     <string name="error_retry">Try again</string>
+    <string name="sign_in_not_finished">Google sign-in did not finish. Please try again.</string>
 
     <string name="alarm_channel">Strong alarms</string>
     <string name="alarm_channel_desc">Rings until you answer — for alerts you must not miss</string>

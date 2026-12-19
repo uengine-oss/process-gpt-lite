@@ -19,6 +19,7 @@
     <string name="error_auth_needed">접근 암호가 필요해요. 서버 설정에서 아이디와 암호를 넣어 주세요.</string>
     <string name="error_unreachable">서버에 연결하지 못했어요.\n(%1$s)</string>
     <string name="error_retry">다시 시도</string>
+    <string name="sign_in_not_finished">Google 로그인을 마치지 못했어요. 다시 해 주세요.</string>
 
     <string name="alarm_channel">강력 알람</string>
     <string name="alarm_channel_desc">받을 때까지 울려요 — 놓치면 안 되는 알림</string>
