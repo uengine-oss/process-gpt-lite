@@ -76,7 +76,7 @@
 - 원본 폴더: `pgpt-pro/demo/product/notebooklm-sources-from-project-docs-demo-ko/`(record.mjs — 세계는 시험과 같은 `e2e/lib/notebookSourcesWorld.js`, 화면은 `vite build` → `vite preview` 고정) · `pgpt-pro/demo/explain/`(slug `nls2-ko`).
 - 장면 사진: `openspec/specs/browser-handoff/e2e/results/notebooklm-sources-from-project-docs-demo-ko-frame-01~04.webp`(계획 · 목록 · 건너뜀 · 답 — 2판으로 바꿔 둠), 시험 사진은 `nls0*-*.png`.
 - 데모 판(rec/run.json): 계획 모델이 받은 것에 스킬 절이 있음 · 브라우저 동작 read_skill → read_links → tell_user → 소스 추가 · 웹사이트 · 입력 · 삽입 반복 → finish · 대역 NotebookLM 이 받은 주소 6개(문서 순서, edu.gana.example 만 실패) · choice 카드 0. 데모 계정 행은 지웠다.
-- 제작 파일 삭제 · 2026-12-20 00:21 · 지운 곳 10곳 · 약 87MB — 1판(첫 방향)의 데모 · 구현 설명 제작 파일.
+- 제작 파일 삭제 · 2026-12-20 06:53 · 지운 곳 8곳 · 약 87MB — 2판의 `pgpt-pro/demo/product/notebooklm-sources-from-project-docs-demo-ko/`(녹화 · 편집 · 나레이션 · 최종본), `pgpt-pro/demo/explain/` 의 `diagrams/nls2-ko-*.html` · `extra/nls2-ko-*.png` · `narration/nls2-ko/` · `preview/nls2-ko/` · `out/00-nls2-ko.*` · `scripts/nls2-ko.json`, 녹화용 빌드 · 업로드 기록 사본(scratch). 두 링크 모두 oEmbed 200 · 일부 공개를 확인하고 링크를 push 한 뒤 지웠다. git 이 추적하는 시험 사진 · 장면 사진은 남겼다. (1판 제작 파일은 2026-12-20 00:21 에 지움 — 10곳 · 약 87MB)
 - 검증 · 2026-12-20 00:17 · 단계 A+B · 통과 (verify.md)
 
 ## 검수 요청
