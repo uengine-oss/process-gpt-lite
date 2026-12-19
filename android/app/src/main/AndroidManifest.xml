@@ -49,6 +49,23 @@
             android:label="@string/setup_title"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- the app's own addresses from the phone's browser (scheme pgptlite — Lite's pages send them for this package only, src/appSignIn.js):
+             the Google sign-in coming back from a Custom Tab, and 「앱에서 열기」. A trampoline into MainActivity's task -->
+        <activity
+            android:name=".LinkActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="pgptlite" android:host="signin" />
+                <data android:scheme="pgptlite" android:host="open" />
+            </intent-filter>
+        </activity>
+
         <!-- full screen over the lock screen; its own task so 「받음」 returns to whatever was in front -->
         <activity
             android:name=".AlarmActivity"

@@ -1,5 +1,17 @@
 {
  "exact": {
+  "이 주소(https 아님)에서는 Google 로그인을 앱으로 넘길 수 없어요. 앱에서 이메일로 계속해 주세요.": "This address is not https, so the Google sign-in cannot be handed to the app. Continue with email in the app.",
+  "브라우저에서 Google 로그인을 마치면 이 앱으로 돌아와요.": "Finish signing in to Google in the browser and you will come back to this app.",
+  "Google 로그인으로 가는 중…": "Going to Google sign-in…",
+  "앱에서 「Google로 계속하기」를 다시 눌러 주세요.": "Tap “Continue with Google” in the app again.",
+  "이 서버에는 Google 로그인이 없어요. 앱에서 이메일로 계속해 주세요.": "This server has no Google sign-in. Continue with email in the app.",
+  "로그인했어요. 앱으로 돌아가요.": "Signed in. Going back to the app.",
+  "로그인을 마치지 못했어요. 앱에서 다시 해 주세요.": "Sign-in did not finish. Please try again in the app.",
+  "앱으로 돌아가기": "Back to the app",
+  "앱이 열리지 않으면 단추를 눌러 주세요. 이 브라우저는 로그인되지 않아요.": "If the app does not open, tap the button. This browser is not signed in.",
+  "이 휴대폰에 Process GPT Lite 앱이 있어요.": "The Process GPT Lite app is on this phone.",
+  "앱에서 열기": "Open in app",
+  "Google 로그인을 마치지 못했어요. 다시 해 주세요.": "Google sign-in did not finish. Please try again.",
   "상황": "Clue",
   "휴대폰 상황인식": "Phone awareness",
   "대화로 이어 가기": "Continue in chat",
