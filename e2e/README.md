@@ -5627,4 +5627,4 @@ cd e2e && npx playwright test --project=feature tests/feature/office-pinch.spec.
 | 보기 전용 문서의 막대(「복사」만) · 화면 끝에서 굴림 · 칸을 넘는 손가락 선택(편집기가 첫 칸으로 줄임) | 스펙 · 설계 | — | 코드 검토 | ◐ |
 | 실제 안드로이드 기기(손잡이 · 자체 끌기 선택 · 탭의 키보드) · iOS Safari | Non-Goal · 남은 일 | — | 손 확인 | ✗(반영 뒤 사용자 기기) |
 
-12-19 실행 결과(바꾸기 전 = origin/main 6c0b84a4 를 따로 꺼낸 작업 트리, 같은 시험 파일): 바꾸기 전 F-OT-01 · F-OT-02 실패(길게 누르자 편집기 메뉴 · 잘라내기 · 복사 꺼짐 · 고른 낱말이 캐럿으로 풀림 — 녹화와 같은 화면), F-OT-03 통과. 바꾼 뒤 F-OT-01~03 3/3 · U-OT 13/13 · officeTouchPan 9/9 · 이웃 office 단위 34/34 · F-DS-01 · 04 2/2. 데스크톱 오른쪽 클릭 · 끌기 · 복사의 결과는 바꾸기 전과 낱낱이 같다(`ot-measure-before-desktop.json` · `ot-measure-after.json`). 엑셀 F-OM-07 은 record.md 「시험」.
+12-19 실행 결과(바꾸기 전 = origin/main 6c0b84a4 를 따로 꺼낸 작업 트리, 같은 시험 파일): 바꾸기 전 F-OT-01 · F-OT-02 실패(길게 누르자 편집기 메뉴 · 잘라내기 · 복사 꺼짐 · 고른 낱말이 캐럿으로 풀림 — 녹화와 같은 화면), F-OT-03 통과. 바꾼 뒤 F-OT-01~03 3/3 · U-OT 13/13 · officeTouchPan 9/9 · 이웃 office 단위 34/34 · F-DS-01 · 04 2/2. 데스크톱 오른쪽 클릭 · 끌기 · 복사의 결과는 바꾸기 전과 낱낱이 같다(`ot-measure-before-desktop.json` · `ot-measure-after.json`). 엑셀 F-OM-06 · 08 · 09 통과, F-OM-07 은 고치기 전(origin/main)에도 같은 모양(「C12」 기대 · 「C11」)으로 실패하는 기존 흔들림(A/B main 0/2 · change 0/2 — record.md 「시험」).

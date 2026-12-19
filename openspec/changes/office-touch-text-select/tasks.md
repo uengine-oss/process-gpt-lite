@@ -11,7 +11,7 @@
 ## 시험
 - [x] 3.1 단위 U-OT-01~13(`server/test/officeTouchSelect.test.js`)
 - [x] 3.2 화면 F-OT-01(태블릿 가로 · 밤) · F-OT-02(휴대폰 390 · 밤) · F-OT-03(데스크톱 마우스 회귀) — 고치기 전(origin/main) 실패 · 고친 뒤 통과, 회귀 카탈로그 196
-- [x] 3.3 이웃 회귀 — 엑셀 F-OM-06~09 · `officeTouchPan.test.js`, 문서 패널 F-DS-01 · 04
+- [x] 3.3 이웃 회귀 — 엑셀 F-OM-06 · 08 · 09 · `officeTouchPan.test.js`, 문서 패널 F-DS-01 · 04 (F-OM-07 은 origin/main 에서도 같은 모양으로 실패하는 기존 흔들림 — record.md)
 - [x] 3.4 스펙 델타(office-mobile) · design.md, spec-check
 - [x] 3.5 데모 · 구현 설명 영상(실제 Lite 화면 · 로컬 Qwen3-TTS · 일부 공개) — record.md 「영상」
 - [ ] 3.6 검수 요청 · PR
