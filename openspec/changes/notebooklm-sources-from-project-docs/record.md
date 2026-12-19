@@ -71,14 +71,13 @@
 
 ## 영상
 
-- 데모(대역 — 에이전트(deepagents) · NotebookLM 화면 · 브라우저 모델 · 주소 고르기 모델 · 판정은 시험용, 화면 · 서버 · 서버 Chromium · DB · 보고서 읽기 · 주소 찾기 · 붙여넣기 질문 막기는 실제 코드, 실제 NotebookLM 에는 넣지 않음): https://youtu.be/5YuAiZO2ghQ (1:15, 일부 공개, 가로 1920×1080). 로그인한 실제 Lite 채팅에 AI 가 만든 「03_표준비교_조사보고서.md」 → 「앞서 조사한 보고서에 나온 교재들을 NotebookLM 에 하나씩 넣어서 학습 노트북 만들어 줘」 → 계획 카드 · 작업 카드 → 펼친 작업 화면에서 대역 NotebookLM 에 교재가 하나씩 들어가고 사내 강의 노트는 「가져올 수 없음」 → 에이전트 답에 넣은 교재 5개와 건너뛴 주소. 나레이션은 로컬 Qwen3-TTS(목소리 복제).
-- 구현 설명: https://youtu.be/-chY-To8GDU (2:20, 일부 공개). 문제(녹화를 슬라이드로) → 원인 두 갈래 → 구성 → 판단 순서 → 보고서에서 주소를 찾는 모양 → 새로 정한 것 · 독립 검토에서 고친 것 → 실제 화면(F-NLS-01 사진) → 시험 · 하지 않은 것 → 검수 포인트. 나레이션은 로컬 Qwen3-TTS.
-- 원본 폴더: `pgpt-pro/demo/product/notebooklm-sources-from-project-docs-demo-ko/`(record.mjs — 세계는 시험과 같은 `e2e/lib/notebookSourcesWorld.js`, 화면은 `vite build` → `vite preview` 고정, rec.mjs 는 .env 를 읽어 쓰지 않음) · `pgpt-pro/demo/explain/`(slug `nls-ko`).
-- 장면 사진: `openspec/specs/browser-handoff/e2e/results/notebooklm-sources-from-project-docs-demo-ko-frame-01~04.webp`(요청 · 읽기 · 건너뜀 · 답), 시험 사진은 `nls0*-*.png`.
-- 데모 판(rec/run.json): 대역 NotebookLM 이 받은 주소 6개(문서 순서, edu.gana.example 만 실패) · 브라우저 동작 need_user(서버가 막음) → read_links → 소스 추가 · 웹사이트 · 입력 · 삽입 반복 → finish · choice 카드 0. 데모 계정 행은 지웠다.
+- 데모(2판 · 대역 — 에이전트(deepagents) · NotebookLM 화면 · 계획 · 브라우저 · 주소 고르기 모델 · 판정은 시험용, 화면 · 서버 · 서버 Chromium · DB · 스킬(저장소의 NotebookLM 스킬 본문) · 보고서 읽기 · 주소 찾기는 실제 코드, 실제 NotebookLM 에는 넣지 않음): https://youtu.be/uNZT1HW_-nQ (1:29, 일부 공개, 가로 1920×1080). 로그인한 실제 Lite 채팅에 AI 가 만든 「03_표준비교_조사보고서.md」 → 「앞서 조사한 보고서의 교재들로 NotebookLM 학습 노트북 만들어 줘」(「하나씩」 · 「링크」를 말하지 않음) → 작업 카드의 계획에 「보고서에서 교재 링크 목록 만들기 → 넣을 목록 알리기 → 하나씩 웹사이트 소스로 넣기 → 넣은 것과 건너뛴 것 알리기」(스킬에서 옴) → 채팅에 목록(교재 6 · 뺀 주소 3) → 펼친 작업 화면에서 하나씩 들어가고 사내 강의 노트는 「가져올 수 없음」 → 넣은 5개와 건너뛴 주소. 나레이션은 로컬 Qwen3-TTS(목소리 복제). 이전 버전: https://youtu.be/5YuAiZO2ghQ (1:15, 첫 방향 — 붙여넣기 막기와 주소 읽기를 보임)
+- 구현 설명: https://youtu.be/IB1Kil3fT7M (2:22, 일부 공개). 문제(녹화를 슬라이드로) → 첫 방향과 PO 피드백(과적합 · 계획 · 스킬 먼저 틀) → 원인(계획이 스킬 본문을 읽지 않음) → NotebookLM 스킬의 왜 · 어떻게 · 언제 아닌가 → 흐름 → 실제 화면(카드의 계획 · 채팅의 목록) → 평가를 바꿈(계획의 꼴 · 개발 / 평가 세트) → 시험 · 하지 않은 것 → 검수 포인트. 나레이션은 로컬 Qwen3-TTS. 이전 버전: https://youtu.be/-chY-To8GDU (2:20, 첫 방향)
+- 원본 폴더: `pgpt-pro/demo/product/notebooklm-sources-from-project-docs-demo-ko/`(record.mjs — 세계는 시험과 같은 `e2e/lib/notebookSourcesWorld.js`, 화면은 `vite build` → `vite preview` 고정) · `pgpt-pro/demo/explain/`(slug `nls2-ko`).
+- 장면 사진: `openspec/specs/browser-handoff/e2e/results/notebooklm-sources-from-project-docs-demo-ko-frame-01~04.webp`(계획 · 목록 · 건너뜀 · 답 — 2판으로 바꿔 둠), 시험 사진은 `nls0*-*.png`.
+- 데모 판(rec/run.json): 계획 모델이 받은 것에 스킬 절이 있음 · 브라우저 동작 read_skill → read_links → tell_user → 소스 추가 · 웹사이트 · 입력 · 삽입 반복 → finish · 대역 NotebookLM 이 받은 주소 6개(문서 순서, edu.gana.example 만 실패) · choice 카드 0. 데모 계정 행은 지웠다.
+- 제작 파일 삭제 · 2026-12-20 00:21 · 지운 곳 10곳 · 약 87MB — 1판(첫 방향)의 데모 · 구현 설명 제작 파일.
 - 검증 · 2026-12-20 00:17 · 단계 A+B · 통과 (verify.md)
-
-- 제작 파일 삭제 · 2026-12-20 00:21 · 지운 곳 10곳 · 약 87MB — `pgpt-pro/demo/product/notebooklm-sources-from-project-docs-demo-ko/`(녹화 · 편집 · 나레이션 · 최종본), `pgpt-pro/demo/explain/` 의 `diagrams/nls-ko-*.html` · `extra/nls-ko-*.png` · `narration/nls-ko/` · `preview/nls-ko/` · `out/00-nls-ko.*` · `scripts/nls-ko.json`, 녹화용 빌드 · 업로드 기록 사본(scratch), 이 작업 트리의 시험 보고 폴더(`e2e/reports`, git 제외), 임시 브라우저 프로필. 두 링크 모두 oEmbed 200 · 일부 공개를 확인하고 링크를 push 한 뒤 지웠다. git 이 추적하는 시험 사진 · 장면 사진은 남겼다.
 
 ## 검수 요청
 

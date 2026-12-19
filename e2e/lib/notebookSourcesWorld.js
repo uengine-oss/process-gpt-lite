@@ -17,7 +17,8 @@
 //     what it was given; the browser agent reads the skill, makes the list (read_links), tells it to the person (tell_user), adds the addresses
 //     one by one as website sources, skips the one that does not go in and reports it. The link chooser picks the report's study materials.
 //     Everything else — the chat, the task card and its steps, reading the report's file on the server, finding its addresses — is the app's own.
-// Names are made up (가나정밀 · 윤가람). Nothing leaves this machine: the addresses are typed into the stand-in page only.
+// Names are made up (가나정밀 · 윤가람). The addresses are typed into the stand-in page only; the chat's own link previews (an existing feature of
+// the app) read the public pages' titles when the list is posted.
 import http from 'node:http'
 import fs from 'node:fs'
 import os from 'node:os'
