@@ -21,6 +21,7 @@ import AwayReplySettings from './AwayReplySettings.vue'
 import DemoMailPractice from './DemoMailPractice.vue'
 import GoogleClientAdmin from './GoogleClientAdmin.vue'
 import BackgroundAdmin from './BackgroundAdmin.vue'
+import IllustrationTiles from './IllustrationTiles.vue'
 import BrowserApprovalAdmin from './BrowserApprovalAdmin.vue'
 import InstallNudge from './InstallNudge.vue'
 import LocalAgentsSettings from './LocalAgentsSettings.vue'
@@ -377,8 +378,12 @@ const simLabel = computed(() => (sky.simHour == null ? '실시간' : `${Math.flo
       <!-- system -->
       <template v-if="page === 'system'">
         <div class="list glass">
-          <div class="li"><div class="main"><b>테마</b><small>자동을 고르면 해가 질 때 밤 테마로 바뀌어요(단색 배경은 색의 밝기를 따라요). 낮이나 밤을 고르면 하늘과 단색 배경도 해당 테마에 맞춰져요.</small></div>
+          <div class="li"><div class="main"><b>테마</b><small>자동을 고르면 해가 질 때 밤 테마로 바뀌어요(단색 배경은 색의 밝기를 따라요). 낮이나 밤을 고르면 하늘 · 일러스트 · 단색 배경도 해당 테마에 맞춰져요.</small></div>
             <div class="seg"><button v-for="(t, k) in { auto: '자동', light: '낮', dark: '밤' }" :key="k" :class="{ on: sky.themePref === k }" @click="sky.setTheme(k)">{{ t }}</button></div>
+          </div>
+          <!-- Lite's own illustrations as the background (change theme-ai-illustration-backgrounds) — the same tiles as Home's 「오늘의 배경」 -->
+          <div class="li col" data-test="theme-arts"><div class="main"><b>배경 일러스트</b><small>테마에 맞춰 낮 그림이나 밤 그림으로 보여요. 하늘 · 사진 · 단색은 Home 의 날짜 · 날씨 패널에서 골라요.</small></div>
+            <IllustrationTiles back-to-sky />
           </div>
           <div class="li col"><div class="main"><b>하늘 미리보기 · {{ simLabel }}</b><small>시간을 바꿔 자동 테마의 하늘과 테마 전환을 확인해요</small></div>
             <input type="range" min="0" max="23.9" step="0.1" :value="sky.simHour ?? new Date().getHours()" @input="sky.setSim(Number($event.target.value))" />

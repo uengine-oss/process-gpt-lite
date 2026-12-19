@@ -245,3 +245,51 @@ test('I-BGC-01 단색: {color} 로 저장(pro_profile.background, 소문자) →
   assert.equal(none.body.color, null)
   assert.equal(none.body.active, null)
 })
+
+test('I-ART-01 일러스트(change theme-ai-illustration-backgrounds): {illustration} 로 저장 → 읽기 · 다음 날에도 · 모르는 이름 · 색이나 사진과 함께 오면 400 · 단색 · 사진으로 바꾸면 없어짐 · 회사가 사진을 꺼도 저장 · 하늘로', async () => {
+  svc._reset()
+  await svc.setEnabled(TENANT, true, null)
+  const me = person()
+  const d = today()
+  const put = await call(me, '/background', { method: 'PUT', body: { illustration: 'ridge' } })
+  assert.equal(put.status, 200)
+  assert.deepEqual(Object.keys(put.body.pref).sort(), ['at', 'illustration'])
+  const [row] = await q('select background from pro_profile where user_id=$1', [me])
+  assert.equal(row.background.illustration, 'ridge', 'pro_profile.background 에(sql/054 의 열 그대로 — 새 SQL 없음)')
+  const got = await call(me, `/background?date=${d}`)
+  assert.equal(got.body.illustration, 'ridge')
+  assert.equal(got.body.color, null)
+  assert.equal(got.body.active, null, '사진은 없다')
+  assert.equal((await call(me, `/background?date=${plus(d, 1)}`)).body.illustration, 'ridge', '바꿀 때까지 둔다')
+  for (const bad of ['aurora', 'Ridge', '', null, 3, { id: 'ridge' }]) {
+    const r = await call(me, '/background', { method: 'PUT', body: { illustration: bad } })
+    assert.equal(r.status, 400, JSON.stringify(bad))
+  }
+  // an illustration with a colour (or a photo) in one request: neither is saved
+  assert.equal((await call(me, '/background', { method: 'PUT', body: { illustration: 'coast', color: '#3b4a5e' } })).status, 400)
+  assert.equal((await call(me, '/background', { method: 'PUT', body: { illustration: 'coast', photo: { id: 'commons:1' } } })).status, 400)
+  assert.equal((await call(me, `/background?date=${d}`)).body.illustration, 'ridge', '거절된 값은 저장되지 않는다')
+  // a colour replaces it, and the illustration replaces the colour
+  await call(me, '/background', { method: 'PUT', body: { color: '#3b4a5e' } })
+  assert.equal((await call(me, `/background?date=${d}`)).body.illustration, null)
+  await call(me, '/background', { method: 'PUT', body: { illustration: 'coast' } })
+  const back = await call(me, `/background?date=${d}`)
+  assert.equal(back.body.illustration, 'coast')
+  assert.equal(back.body.color, null)
+  // a photo replaces it
+  const pick = (await call(me, `/background/today?date=${d}&hour=8&wx=45`)).body.candidates[0]
+  assert.equal((await call(me, '/background', { method: 'PUT', body: { photo: pick, keep: 'today', date: d } })).status, 200)
+  assert.equal((await call(me, `/background?date=${d}`)).body.illustration, null)
+  // the company turns internet photos off: an illustration can still be chosen (nothing is fetched for it)
+  await svc.setEnabled(TENANT, false, null)
+  try {
+    const off = await call(me, '/background', { method: 'PUT', body: { illustration: 'forest' } })
+    assert.equal(off.status, 200)
+    const g = await call(me, `/background?date=${d}`)
+    assert.equal(g.body.enabled, false)
+    assert.equal(g.body.illustration, 'forest')
+  } finally { await svc.setEnabled(TENANT, true, null) }
+  // back to the sky
+  assert.deepEqual((await call(me, '/background', { method: 'DELETE' })).body, { pref: null })
+  assert.equal((await call(me, `/background?date=${d}`)).body.illustration, null)
+})
