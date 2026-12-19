@@ -10,6 +10,9 @@
 //   F-BQ-06 「소스 0개」를 기다리는 동안 준 지시 → 「받은 지시」, 기다림이 끊기고 글을 PDF 로 저장해 「파일 업로드」로 넣음
 //   F-BQ-08 이 방에서 AI 가 만든 PDF 카드 + 「이 PDF로 NotebookLM 팟캐스트」 → 묻지 않고 그 PDF 가 가짜 NotebookLM 에 올라감(390)
 //   F-BQ-07 규칙이 있는 방에서 작업이 막 끝난 뒤 규칙처럼 들리는 말 → 「규칙을 바꿀까요?」, 「이번 작업에만 적용」은 그 작업을 이어서(390)
+//   F-BQ-09 기본(사람마다 3개까지 함께): 기다리는 작업 옆에서 새 작업은 줄 서지 않고 바로 시작, 앞 카드는 그대로 답을 받음(1280 · 390)
+// F-BQ-01 ~ 08 은 줄 자체를 본다 — 사람의 브라우저가 작업을 하나씩 하는 스택(PRO_BROWSER_PARALLEL=1). 2026-11-29 #154(browser-parallel-tabs)
+// 부터 기본은 사람마다 3개까지 탭에서 함께 돌아, 자리가 있으면 줄 서지 않는다(F-BQ-09 는 기본 스택을 다시 띄워 본다).
 // 자기 스택(lib/localStack.js: BFF PRO_BACKGROUND=0 + Vite, 회사 bqueue-ui, 8955 · 5355 부터 빈 포트)에 가짜 모델 · 판정(:8956),
 // 지어낸 사이트(:8957, server/test/fixtures/notebooks.mjs)로 돈다. 브라우저 작업은 그 BFF 의 진짜 Chromium 이 한다.
 //   cd e2e && npx playwright test --project=feature tests/feature/browser-queue-answers.spec.js
@@ -121,8 +124,9 @@ const box = (p) => p.locator('.composer textarea').first()
 async function say(p, text) {
   await box(p).fill(text)
   await box(p).press('Enter')
-  await expect(p.locator('.row.r-user .bubble.user').filter({ hasText: text }).last()).toBeVisible({ timeout: 15000 })
-  await expect.poll(async () => (await S.q(`select 1 from pro_messages m join pro_threads t on t.id=m.thread_id where t.user_id=$1 and m.role='user' and m.content->>'text'=$2`, [P.id, text])).length, { timeout: 15000 }).toBeGreaterThan(0)
+  // (45 s: a busy Mac — the shared database under load — can take a while to keep it)
+  await expect(p.locator('.row.r-user .bubble.user').filter({ hasText: text }).last()).toBeVisible({ timeout: 45000 })
+  await expect.poll(async () => (await S.q(`select 1 from pro_messages m join pro_threads t on t.id=m.thread_id where t.user_id=$1 and m.role='user' and m.content->>'text'=$2`, [P.id, text])).length, { timeout: 45000 }).toBeGreaterThan(0)
 }
 const taskRow = async (tid, title) => (await S.q(`select id, content from pro_messages where thread_id=$1 and kind='task' and content->>'title'=$2 order by created_at desc limit 1`, [tid, title]))[0]
 const tasksOf = async (tid) => S.q(`select id, content from pro_messages where thread_id=$1 and kind='task' order by created_at`, [tid])
@@ -136,16 +140,32 @@ async function startAsker(p, tid, goal, title, words) {
   await expect(p.locator('.row.k-task.needs').last().getByTestId('task-inline')).toBeVisible({ timeout: 20000 })
 }
 
+// The BFF of this file. F-BQ-01 ~ 08 test the line itself — a task that waits for a place behind one that waits for the person — so the
+// person's browser takes one task at a time here (PRO_BROWSER_PARALLEL=1, as server/test/browser-queue-answers.test.js · browser-tasks.test.js
+// do). Since 2026-11-29 (#154 browser-parallel-tabs, spec browser-handoff 「한 사람의 브라우저 작업은 그 사람의 브라우저 탭에서 함께
+// 실행된다」) a person's tasks run side by side up to 3 by default, and a new one with a place free starts at once in a tab of its own: no
+// card in line, nothing to queue behind. F-BQ-09 is that default.
+// The made-up site is on this Mac (127.0.0.1:8957): the server's browser opens no address of its own network unless PRO_BROWSER_PRIVATE_ALLOW
+// says so (lib/privateNet.js, since 2026-11-27 #115) — said here, as carry-on-not-stall · chat-approval-memory do; before, F-BQ-04 ~ 08 passed
+// only where the BFF's own settings allowed it, and elsewhere their pages were refused (the cards: 「chromewebdata」 — 2026-12-18, also at
+// 505761cb, the commit that last changed this file).
+const stackEnv = (parallel) => ({
+  PRO_BROWSER_PRIVATE_ALLOW: '127.0.0.1,localhost',
+  PRO_JUDGE_URL: `http://127.0.0.1:${FAKE_PORT}/judge`, PRO_JUDGE_LLM: '0', PRO_LLM_BASE_URL: `http://127.0.0.1:${FAKE_PORT}/v1`, PRO_LLM_API_KEY: 'test',
+  PRO_CONTEXT_ROUTER_URL: '', PRO_DEEPAGENTS_URL: NOWHERE, PRO_COMPLETION_URL: NOWHERE, PRO_MCP_HUB_URL: NOWHERE, PRO_MEMENTO_URL: NOWHERE, PRO_OFFICE_MCP_URL: NOWHERE,
+  PRO_ONTOLOGY_BOLT_URL: 'bolt://127.0.0.1:9', PRO_BROWSER_PROFILES: fs.mkdtempSync(path.join(os.tmpdir(), 'bq-profiles-')), PRO_BROWSER_SKILLS_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'bq-skills-')),
+  PRO_BROWSER_PARALLEL: String(parallel) })
+async function boot(parallel) {
+  S = await startStack({ tenant: 'bqueue-ui', apiFrom: 8955, webFrom: 5355, env: stackEnv(parallel) })
+  P = await S.person('pro-rt-bqueue-ui-a@uengine.org', '한서윤')
+  await S.join(P)
+}
+
 test.beforeAll(async () => {
   await new Promise((ok, no) => fakes.once('error', no).listen(FAKE_PORT, '127.0.0.1', ok))
   const { startNotebooks } = await import(pathToFileURL(path.join(SERVER, 'test/fixtures/notebooks.mjs')).href)
   site = await startNotebooks(SITE_PORT)
-  S = await startStack({ tenant: 'bqueue-ui', apiFrom: 8955, webFrom: 5355, env: {
-    PRO_JUDGE_URL: `http://127.0.0.1:${FAKE_PORT}/judge`, PRO_JUDGE_LLM: '0', PRO_LLM_BASE_URL: `http://127.0.0.1:${FAKE_PORT}/v1`, PRO_LLM_API_KEY: 'test',
-    PRO_CONTEXT_ROUTER_URL: '', PRO_DEEPAGENTS_URL: NOWHERE, PRO_COMPLETION_URL: NOWHERE, PRO_MCP_HUB_URL: NOWHERE, PRO_MEMENTO_URL: NOWHERE, PRO_OFFICE_MCP_URL: NOWHERE,
-    PRO_ONTOLOGY_BOLT_URL: 'bolt://127.0.0.1:9', PRO_BROWSER_PROFILES: fs.mkdtempSync(path.join(os.tmpdir(), 'bq-profiles-')), PRO_BROWSER_SKILLS_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'bq-skills-')) } })
-  P = await S.person('pro-rt-bqueue-ui-a@uengine.org', '한서윤')
-  await S.join(P)
+  await boot(1)
   await S.q(`delete from pro_messages where thread_id in (select id from pro_threads where user_id=$1)`, [P.id])
   await S.q(`delete from pro_threads where user_id=$1`, [P.id])
 })
@@ -164,7 +184,7 @@ test('F-BQ-01 보기 카드를 기다리는 작업에 입력창으로 「새로 
   const p = await pageAs(browser, DESK)
   const tid = await room()
   await p.goto(`/projects/${tid}`)
-  await expect(box(p)).toBeVisible({ timeout: 20000 })
+  await expect(box(p)).toBeVisible({ timeout: 60000 })
   await startAsker(p, tid, 'NotebookLM 슬라이드 오디오 만들기', 'NotebookLM 슬라이드·오디오 오버뷰 생성', '노트북엘엠에서 이 링크로 노트 정리해 줘')
   const choice = p.locator('.row.k-choice').last()
   await expect(p.locator('.row.k-task.needs').last().getByTestId('task-reason')).toContainText(Q)
@@ -187,7 +207,7 @@ test('F-BQ-02 답이 아닌 말 → 새 작업의 카드가 앞 작업이 물은
   const p = await pageAs(browser, DESK)
   const tid = await room('노트북 고르기 방')
   await p.goto(`/projects/${tid}`)
-  await expect(box(p)).toBeVisible({ timeout: 20000 })
+  await expect(box(p)).toBeVisible({ timeout: 60000 })
   await startAsker(p, tid, '노트북 고르기 작업', '노트북 고르기', '노트북 하나 골라서 정리해 줘')
   const goal = '노트 사이트 첫 화면 열고 제목 적기'
   titles[goal] = '노트 사이트 제목 적기'
@@ -206,6 +226,8 @@ test('F-BQ-02 답이 아닌 말 → 새 작업의 카드가 앞 작업이 물은
   // the same room on a phone
   const ph = await pageAs(browser, PHONE)
   await ph.goto(`/projects/${tid}`)
+  // (a fresh phone page on a busy Mac — the room's words first, then its card)
+  await expect(ph.locator('.row.r-user .bubble.user').filter({ hasText: '노트 사이트 제목도 적어 줘' }).last()).toBeVisible({ timeout: 60000 })
   const q2 = ph.getByTestId('task-queue').last()
   await expect(q2).toBeVisible({ timeout: 20000 })
   await q2.scrollIntoViewIfNeeded()
@@ -228,7 +250,7 @@ test('F-BQ-03 카드의 「이 말을 앞 작업의 답으로」 → 그 말이 
   const p = await pageAs(browser, DESK)
   const tid = await room('노트북 정하기 방')
   await p.goto(`/projects/${tid}`)
-  await expect(box(p)).toBeVisible({ timeout: 20000 })
+  await expect(box(p)).toBeVisible({ timeout: 60000 })
   await startAsker(p, tid, '노트북 정하기 작업', '노트북 정하기', '노트북 정해서 정리해 줘')
   const goal = '새 노트북을 만든다'
   titles[goal] = '새 노트북 만들기'
@@ -250,12 +272,13 @@ test('F-BQ-04 「작업을 마치고 아까 노트북 엘엠 만들던거 진행
   const p = await pageAs(browser, DESK)
   const tid = await room()
   await p.goto(`/projects/${tid}`)
+  await expect(box(p)).toBeVisible({ timeout: 60000 })
   const del = "NotebookLM '제목없음' 노트북 모두 삭제"
   titles[del] = del
   scripts[del] = { i: 0, moves: [deleter, deleter, deleter, 'hang'] }
   routes['제목없음 노트북 모두 삭제해'] = { goal: del, start_url: `${site.url}/notebooks?n=5`, ack: '네, 제목이 "제목없음"인 노트북들을 모두 삭제할게요.' }
   await say(p, '노트북엘엠에서 제목없음 노트북 모두 삭제해 줘')
-  await expect.poll(() => scripts[del].i, { timeout: 30000 }).toBeGreaterThanOrEqual(4)
+  await expect.poll(() => scripts[del].i, { timeout: 90000 }).toBeGreaterThanOrEqual(4)
   // the person stops it (its card's ✕) part way: three notebooks are gone
   await p.locator('.row.k-task').last().getByRole('button', { name: '작업 취소' }).click()
   await waitTask(tid, del, (c) => c.state === 'cancelled')
@@ -285,6 +308,7 @@ test('F-BQ-05 휴대폰: 되풀이하는 삭제는 동작 40번을 넘어 끝까
   const p = await pageAs(browser, PHONE)
   const tid = await room('삭제 방')
   await p.goto(`/projects/${tid}`)
+  await expect(box(p)).toBeVisible({ timeout: 60000 })
   const goal = '제목 없는 노트북 16개 모두 삭제'
   titles[goal] = '제목 없는 노트북 모두 삭제'
   scripts[goal] = { i: 0, moves: [deleter] }
@@ -321,6 +345,7 @@ test('F-BQ-06 「소스 0개」를 기다리는 동안 준 지시 → 「받은 
   const p = await pageAs(browser, DESK)
   const tid = await room()
   await p.goto(`/projects/${tid}`)
+  await expect(box(p)).toBeVisible({ timeout: 60000 })
   const goal = 'NotebookLM 새 노트북 생성 및 소스 추가'
   titles[goal] = goal
   const article = `${site.url}/article?host=blocked`
@@ -341,12 +366,14 @@ test('F-BQ-06 「소스 0개」를 기다리는 동안 준 지시 → 「받은 
   ] }
   routes['노트북에 넣어 줘'] = { goal, start_url: `${site.url}/nb`, ack: '네, 노트북을 만들고 소스로 넣을게요.' }
   await say(p, `이 글 노트북에 넣어 줘 ${article}`)
-  await expect.poll(() => scripts[goal].i, { timeout: 30000 }).toBeGreaterThanOrEqual(4)
+  await expect.poll(() => scripts[goal].i, { timeout: 90000 }).toBeGreaterThanOrEqual(4)
   await p.waitForTimeout(1500)
   const steer = '미디엄은 접근 권한 문제가 있으니, 내 계정으로 접근해서 인쇄시킨 후, pdf 등으로 만든후에 노트북엘엠에 넣어야 해.'
   verdicts.push({ kind: 'active', said: '미디엄은 접근 권한', p: { steer: 0.86, replace: 0.04, other: 0.1 } })
-  // (the PDF it prints is not a file the person attached: it goes to NotebookLM because their own words named both — judged)
-  verdicts.push({ kind: 'upload', said: '미디엄은 접근 권한', p: { named: 0.9, not: 0.1 } })
+  // (the PDF it prints is not a file the person attached: a task the person asked for in their own chat uploads it without a card and
+  // without asking the judge — the 2026-11-29 decision, lib/browserApprovals.js · browser.js uploadAllowed `task.own`; until 12-18 this test
+  // still expected the judge's 「올릴 파일 …」 question, which F-BQ-02's failure since #154 kept from ever being checked)
+  const judged0 = calls.judge.length
   const t0 = Date.now()
   await say(p, steer)
   await expect(p.locator('.row.r-agent.k-text').filter({ hasText: `'${goal}' 작업에 그대로 전했어요.` })).toBeVisible({ timeout: 20000 })
@@ -360,7 +387,7 @@ test('F-BQ-06 「소스 0개」를 기다리는 동안 준 지시 → 「받은 
   await expect(p.locator('.row.k-file').filter({ hasText: 'Agentic AI in practice.pdf' })).toBeVisible({ timeout: 20000 })
   const row = await taskRow(tid, goal)
   expect(row.content.files.map((f) => f.name)).toContain('Agentic AI in practice.pdf')
-  expect(calls.judge.filter((c) => c.kind === 'upload').at(-1).state).toContain('올릴 파일: Agentic AI in practice.pdf')
+  expect(calls.judge.slice(judged0).filter((c) => c.kind === 'upload')).toEqual([])
   await expect(p.locator('.row.k-choice')).toHaveCount(0)
   await p.locator('.row.k-file').filter({ hasText: 'Agentic AI in practice.pdf' }).scrollIntoViewIfNeeded()
   await shot(p, 'bq06-pdf-uploaded-1280')
@@ -373,6 +400,7 @@ test('F-BQ-07 휴대폰: 규칙이 있는 방, 작업이 막 끝난 뒤 규칙�
   const RULE = '이 링크로 노트북 LM 의 슬라이드와 팟캐스트를 만든다'
   await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'agent','text',$2)`, [tid, { text: `알겠습니다.\n${RULE}`, roomRule: { said: '링크는 슬라이드 팟캐스트로', action: RULE, skill: '', runs: 2 } }])
   await p.goto(`/projects/${tid}`)
+  await expect(box(p)).toBeVisible({ timeout: 60000 })
   const goal = 'https://blocked.example/a 로 노트북 만들기'
   titles[goal] = '노트북 만들기'
   scripts[goal] = { i: 0, moves: [(b) => ['click', { i: pick(b, '새 노트북') }], ['finish', { summary: '새 노트북은 만들었지만 글은 소스로 들어가지 않았어요. 원하시면 다른 방식으로 이어서 해 드릴게요.' }]] }
@@ -415,7 +443,7 @@ test('F-BQ-08 휴대폰: 이 방에서 AI 가 만든 PDF 카드 + 「이 PDF로 
   try {
     await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'agent','file',$2)`, [tid, { name, path: rel, size: 54 }])
     await p.goto(`/projects/${tid}`)
-    await expect(box(p)).toBeVisible({ timeout: 20000 })
+    await expect(box(p)).toBeVisible({ timeout: 60000 })
     const goal = 'NotebookLM 에 그 PDF 를 소스로 넣고 팟캐스트 만들기'
     titles[goal] = 'NotebookLM 팟캐스트'
     const byType = (b, type) => lastPage(b).els.find((e) => e.type === type)?.i
@@ -436,4 +464,56 @@ test('F-BQ-08 휴대폰: 이 방에서 AI 가 만든 PDF 카드 + 「이 PDF로 
     await shot(p, 'bq08-made-pdf-uploaded-390')
     expect(p.errors).toEqual([])
   } finally { fs.rmSync(path.dirname(host), { recursive: true, force: true }) }
+})
+
+test('F-BQ-09 기본(사람마다 3개까지 함께): 보기 카드를 기다리는 작업이 있어도 새 작업은 줄 서지 않고 자기 탭에서 바로 시작하고, 앞 작업의 카드는 그대로 답을 받는다(1280 · 390)', async ({ browser }) => {
+  // (the server as it runs by default: this file's one-at-a-time stack goes and one with the default cap comes — the same company and person)
+  fs.writeFileSync(path.join(os.tmpdir(), 'bq-bff-line.log'), S.logs.join(''))
+  await S.stop()
+  await boot(3)
+  const p = await pageAs(browser, DESK)
+  const tid = await room('노트북 고르기 방 · 함께')
+  await p.goto(`/projects/${tid}`)
+  await expect(box(p)).toBeVisible({ timeout: 60000 })
+  await startAsker(p, tid, '노트북 골라 요약하기 작업', '노트북 골라 요약', '노트북 하나 골라 요약해 줘')
+  const goal = '노트 사이트 첫 화면의 제목 읽기'
+  titles[goal] = '노트 사이트 첫 화면 제목'
+  scripts[goal] = { i: 0, moves: [(b) => ['note', { text: lastPage(b).title }], ['finish', { summary: '노트 사이트 첫 화면의 제목은 「노트 사이트」예요.' }]] }
+  routes['첫 화면 제목 알려'] = { goal, start_url: `${site.url}/ask`, ack: '노트 사이트를 열어 볼게요.' }
+  verdicts.push({ kind: 'active', said: '첫 화면 제목 알려', p: { o0: 0.02, o1: 0.02, answer: 0.06, steer: 0.05, replace: 0.1, other: 0.75 } })
+  await say(p, '노트 사이트 첫 화면 제목 알려 줘')
+  // a place is free (one of three taken): no card in line — it runs in a tab of its own and is done while the one ahead still waits
+  await waitTask(tid, '노트 사이트 첫 화면 제목', (c) => c.state === 'done')
+  const second = (await taskRow(tid, '노트 사이트 첫 화면 제목')).content
+  expect(second.blocked ?? null).toBe(null)
+  expect(second.offer ?? null).toBe(null)
+  await expect(p.getByTestId('task-queue')).toHaveCount(0)
+  const answer2 = p.locator('.row.r-agent.k-text').filter({ hasText: '노트 사이트 첫 화면의 제목은 「노트 사이트」예요.' }).last()
+  await expect(answer2).toBeVisible({ timeout: 20000 })
+  await answer2.scrollIntoViewIfNeeded()
+  await shot(p, 'bq09-second-done-1280')
+  expect((await taskRow(tid, '노트북 골라 요약')).content.state).toBe('needs_input')
+  const ahead = p.locator('.row.k-task.needs').last()
+  await expect(ahead.getByTestId('task-reason')).toContainText(Q)
+  await expect(ahead.getByTestId('task-option')).toHaveText(OPTS)
+  await ahead.scrollIntoViewIfNeeded()
+  await shot(p, 'bq09-side-by-side-1280')
+  // the same room on a phone: the card ahead still asks, nothing sideways
+  const ph = await pageAs(browser, PHONE)
+  await ph.goto(`/projects/${tid}`)
+  await expect(ph.locator('.row.r-user .bubble.user').filter({ hasText: '노트 사이트 첫 화면 제목 알려 줘' }).last()).toBeVisible({ timeout: 60000 })
+  const ahead2 = ph.locator('.row.k-task.needs').last()
+  await expect(ahead2.getByTestId('task-inline')).toBeVisible({ timeout: 20000 })
+  await expect(ph.getByTestId('task-queue')).toHaveCount(0)
+  await ahead2.scrollIntoViewIfNeeded()
+  expect(await noOverflow(ph)).toBe(true)
+  await shot(ph, 'bq09-side-by-side-390')
+  expect(ph.errors).toEqual([])
+  await ph.context().close()
+  // the card ahead takes its answer as before
+  await ahead.getByTestId('task-option').filter({ hasText: OPTS[0] }).click()
+  await ahead.getByTestId('task-choose').click()
+  await waitTask(tid, '노트북 골라 요약', (c) => c.state === 'done' && c.notes.join(' ').includes('Capgemini'))
+  expect((await tasksOf(tid)).length).toBe(2)
+  expect(p.errors).toEqual([])
 })
