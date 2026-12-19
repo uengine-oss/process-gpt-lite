@@ -15,6 +15,7 @@
 - 데모(1:07 · 일부 공개 · uEngine): https://youtu.be/uwyaiBB9m_k — 이 작업 트리의 디버그 APK 를 에뮬레이터(AVD `pgpt-signin`, Android 14)에서 `adb shell screenrecord` 로 찍었다. 고치기 전 첫 화면(같은 에뮬레이터의 main APK 사진 AS-E-00) → 어두운 테마로 처음 켬 · 주소를 치면 보임 → 연결 · 알림 허용 → 한 줄 안내 → 앱 안 「서버 · 알람 설정」의 두 절 → 밝은 테마로 처음 켬 → 가로로 돌려도 주소가 남음. 가로 16:9(휴대폰은 가로 틀 안), 나레이션은 로컬 Qwen3-TTS(안치윤 복제), 글은 codex astra 로 다듬음.
 - 구현 설명(1:46 · 일부 공개 · uEngine): https://youtu.be/fAE9n44yNT4 — 문제 · 원인(테마가 정한 글자색 · 코드가 정한 흰 칸) · 구성(SetupLook 한 곳 · 첫 실행과 설정의 차이) · 고르지 않은 안 · 대비 시험 · 실제 앱 화면 · 시험 결과.
 - 사진: `openspec/specs/android-app/e2e/results/android-server-select-demo-ko-frame-01~04.webp`(최종본 — 고치기 전 · 어두운 테마에서 보이는 주소 · 허용 뒤 한 줄 · 밝은 테마), 시험 사진 `as-e-*.png`.
+- 제작 파일 삭제 · 2026-12-19 11:41 · 24곳 · 79MB (`pgpt-pro/demo/product/android-server-select-demo-ko` 폴더 전체 — 녹화 · 합성 · 고치기 전 그림 · 나레이션 · 최종본 · record.mjs · 대본, `pgpt-pro/demo/explain/` 의 `android-server-select-explain-ko` 도해 6 · 그림 6 · 나레이션 · 미리 보기 · 최종본 4 · 대본, 업로드 목록, /tmp 의 프레임 · 시험 APK)
 
 ## 검수 요청
 
