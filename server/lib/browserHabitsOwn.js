@@ -63,6 +63,10 @@ async function change(userId, fn, query) {
   }
   return { why: 'busy' }
 }
+// the same column, for another class of the person's memory (lib/personWays.js — the ways they turned off for every project: 'way_off'):
+// read as it is, and changed with the same compare-and-set (each module reads and writes its own class only)
+export const readEntries = (userId, { query = q } = {}) => entriesOf(userId, query)
+export const changeEntries = (userId, fn, { query = q } = {}) => change(userId, fn, query)
 
 // One line more. → { saved, item, chip? } · { already, item } (that host has it) · { undone, item } (the person took it back) · { why }
 // threadId: the room the task ran in — the chip goes there (none: no chip). The host is the exact host the step happened on (lib/browser.js
