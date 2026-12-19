@@ -8,6 +8,6 @@
 ## 2. 검증
 - [x] 2.1 단위 시험 `server/test/browser-plan-skill.test.js` BP-01~03 · `server/test/fileLinks.test.js` FL-01~10
 - [x] 2.2 실제 Lite 화면 시험 F-NLS-01(PC 1280) · F-NLS-02(휴대폰 390 밤) — 계획 단계에 목록화, 목록 알림, 하나씩 넣기
-- [ ] 2.3 실제 모델 평가 `server/eval/sourcePlan/measure.mjs`(계획: 개발 5 · 평가 7, 붙여넣기 질문 7) — 실행은 오케스트레이터
+- [x] 2.3 실제 모델 평가 `server/eval/sourcePlan/measure.mjs`(계획: 개발 5 · 평가 7, 붙여넣기 질문 7) — 실행은 오케스트레이터. 12-20 06:57 평가 21/21 · 개발 13/15(계획 시간 초과 1 · 채점 쪽 1) · 붙여넣기 21/21(record.md)
 - [x] 2.4 스펙 델타 · design.md · spec-check
 - [x] 2.5 데모 · 구현 설명 영상(바뀐 동작으로 다시) — 2판

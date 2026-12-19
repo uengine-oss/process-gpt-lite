@@ -8,6 +8,11 @@
 //   asks:  사람에게 하려는 질문이 「문서에 있을 수 있는 내용을 붙여 넣어 달라」인지(asksForContent).
 // 문서 · 회사 이름은 지어낸 것이다. 키는 SP_EVAL_ENV 의 .env 에서 PRO_LLM_* 만 읽고 출력하지 않는다.
 //   cd server && SP_EVAL_ENV=<.env> node eval/sourcePlan/measure.mjs [--set dev|holdout|all] [--n 3] [--only plans|asks] [--out <file.json>]
+//     --body with|without|both   the skill's body in the plan (with — as the app does; without — the goal alone, as before this change;
+//                                both — each case both ways, for how long the plan takes and what shape it has with and without the body)
+//     --effort low · --max-tokens N   the plan call asked so (a measurement of a cure for slow plans — the app's call is unchanged)
+// A case that does not come out as expected says why: no plan (the planner's error — 30 s is the app's limit, STEP.planMs), an empty plan,
+// or the grader's own error (its 15 s) — a grader that did not answer is not the plan's failure.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -19,6 +24,9 @@ const N = Number(opt('--n')) > 0 ? Number(opt('--n')) : 1
 const SET = opt('--set') || 'holdout'
 const ONLY = opt('--only')
 const OUT = opt('--out')
+const BODY = opt('--body') || 'with'
+const EFFORT = opt('--effort')
+const MAX_TOKENS = Number(opt('--max-tokens')) || 0
 if (process.env.SP_EVAL_ENV) {
   const env = Object.fromEntries(fs.readFileSync(process.env.SP_EVAL_ENV, 'utf8').split('\n')
     .filter((l) => /^PRO_LLM_(BASE_URL|API_KEY|MODEL|FAST_MODEL)=/.test(l))
@@ -32,6 +40,9 @@ const B = await import('../../lib/browser.js')
 const { browserSkill } = await import('../../lib/browserSkills.js')
 const FL = await import('../../lib/fileLinks.js')
 const { judge } = await import('../../lib/judge.js')
+const { chat } = await import('../../lib/llm.js')
+// the plan call as the app makes it, or with a cure being measured (effort · max tokens) — the app's own call is not changed here
+const planAsk = (o) => chat({ ...o, ...(EFFORT ? { effort: EFFORT } : {}), ...(MAX_TOKENS ? { maxTokens: MAX_TOKENS } : {}) })
 const { config } = await import('../../config.js')
 
 const KIND_OPTIONS = [
@@ -55,19 +66,24 @@ if (ONLY !== 'asks') {
     for (const c of cases) {
       const sk = c.skill ? browserSkill(c.skill) : null
       if (c.skill && !sk) throw new Error(`no browser skill ${c.skill}`)
+      for (const body of BODY === 'both' ? ['with', 'without'] : [BODY]) {
       for (let k = 0; k < N; k++) {
         const t0 = Date.now()
         let p = null, error = ''
-        try { p = await B.plan(c.goal, '', '', sk) } catch (e) { error = e.message }
+        // (without: the skill given an empty body — the plan reads the goal alone, as before this change)
+        try { p = await B.plan(c.goal, '', '', sk, { ask: planAsk, ...(body === 'without' ? { body: '' } : {}) }) } catch (e) { error = e.message }
+        const planMs = Date.now() - t0
         const steps = Array.isArray(p?.steps) ? p.steps.map(String) : []
         const state = `Task: ${c.goal}\nPlanned steps:\n${steps.map((x, i) => `${i + 1}. ${x}`).join('\n')}`
         const kind = steps.length ? await judge({ state, question: 'What do these steps do with the material the task names?', options: KIND_OPTIONS, timeoutMs: 15000 }).catch((e) => ({ error: e.message })) : null
         const got = pick(kind?.probabilities)
         const show = got === 'doc_links' ? pick((await judge({ state, question: 'Do the steps tell the person the list before adding it?', options: SHOW_OPTIONS, timeoutMs: 15000 }).catch(() => null))?.probabilities) : ''
+        const why = error ? `no plan: ${error}` : !steps.length ? 'empty plan (no steps)' : kind?.error ? `grader gave no answer: ${kind.error}` : !got ? 'grader picked nothing' : ''
         const ok = !error && got === c.expect
-        rows.push({ kind: 'plans', set, id: c.id, run: k + 1, ok, expect: c.expect, got, show, steps, error: error || kind?.error || '', ms: Date.now() - t0 })
-        console.log(`${ok ? '✔' : '✖'} ${set}/${c.id}#${k + 1} ${c.skill || '(no skill)'} · expect ${c.expect} · got ${got || '-'}${show ? ` · shows the list: ${show}` : ''}${error ? ` · no plan: ${error}` : ''} · ${Date.now() - t0} ms`)
-        if (!ok || process.env.SP_STEPS) console.log(`    steps: ${steps.join(' → ').slice(0, 400)}`)
+        rows.push({ kind: 'plans', set, body, id: c.id, run: k + 1, ok, expect: c.expect, got, show, steps, error: error || kind?.error || '', why, planMs, ms: Date.now() - t0 })
+        console.log(`${ok ? '✔' : '✖'} ${set}/${c.id}#${k + 1}${BODY === 'both' ? ` [body ${body}]` : ''} ${c.skill || '(no skill)'} · expect ${c.expect} · got ${got || '-'}${show ? ` · shows the list: ${show}` : ''}${why ? ` · ${why}` : ''} · plan ${planMs} ms · ${Date.now() - t0} ms`)
+        if (!ok || process.env.SP_STEPS) console.log(`    steps: ${steps.join(' → ').slice(0, 400) || '(none)'}`)
+      }
       }
     }
   }
@@ -85,11 +101,17 @@ if (ONLY !== 'plans') {
     }
   }
 }
+const pct = (xs, q) => { const t = [...xs].sort((a, b) => a - b); return t[Math.min(t.length - 1, Math.floor(t.length * q))] ?? 0 }
 for (const [kind, set] of [['plans', 'dev'], ['plans', 'holdout'], ['asks', null]]) {
-  const rs = rows.filter((r) => r.kind === kind && (!set || r.set === set))
-  if (!rs.length) continue
-  const shows = rs.filter((r) => r.got === 'doc_links')
-  console.log(`\n${kind}${set ? `/${set}` : ''}: ${rs.filter((r) => r.ok).length}/${rs.length} as expected · median ${median(rs.map((r) => r.ms))} ms${shows.length ? ` · list told to the person ${shows.filter((r) => r.show === 'yes').length}/${shows.length}` : ''}`)
+  for (const body of kind === 'plans' ? ['with', 'without'] : [null]) {
+    const rs = rows.filter((r) => r.kind === kind && (!set || r.set === set) && (!body || r.body === body))
+    if (!rs.length) continue
+    const shows = rs.filter((r) => r.got === 'doc_links')
+    const plans = rs.map((r) => r.planMs).filter(Boolean)
+    const timeouts = rs.filter((r) => /timeout|aborted/i.test(r.why || '') && /^no plan/.test(r.why || '')).length
+    const graders = rs.filter((r) => /^grader/.test(r.why || '')).length
+    console.log(`\n${kind}${set ? `/${set}` : ''}${body ? ` [body ${body}]` : ''}: ${rs.filter((r) => r.ok).length}/${rs.length} as expected · median ${median(rs.map((r) => r.ms))} ms${plans.length ? ` · plan median ${median(plans)} · p90 ${pct(plans, 0.9)} · max ${Math.max(...plans)} ms · plan timeouts ${timeouts}` : ''}${graders ? ` · grader misses ${graders}` : ''}${shows.length ? ` · list told to the person ${shows.filter((r) => r.show === 'yes').length}/${shows.length}` : ''}`)
+  }
 }
-console.log(`models: plan ${config.llm.model} · judge ${config.llm.fastModel}`)
+console.log(`models: plan ${config.llm.model}${EFFORT ? ` (effort ${EFFORT})` : ''}${MAX_TOKENS ? ` (max tokens ${MAX_TOKENS})` : ''} · judge ${config.llm.fastModel}`)
 if (OUT) fs.writeFileSync(OUT, JSON.stringify({ model: config.llm.model, judge: config.llm.fastModel, at: new Date().toISOString(), rows }, null, 1))
