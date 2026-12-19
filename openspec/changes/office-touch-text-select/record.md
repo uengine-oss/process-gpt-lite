@@ -57,6 +57,7 @@
 - 데모: https://youtu.be/GaQJ5OPsPHE · 1:55 · 일부 공개 — 실제 Lite 화면(이 작업 트리 빌드를 `vite preview` 로 고정 · 「고치기 전」 장면만 origin/main 빌드), 자기 스택(`lib/docScroll.js` — BFF · 실제 이음오피스 편집기 호스트), 태블릿 가로(1432×1080 = CSS 955×720 ×1.5) · 휴대폰 390 · 데스크톱 1280 세션을 16:9 안에. 나레이션은 로컬 Qwen3-TTS(안치윤 복제). 대역: 배경 사진 사이트(지어낸 밤 SVG). 데스크톱 Chromium 의 터치 흉내라 화면 키보드는 보이지 않음(시험이 키보드 정책으로 잼). 손가락 동그라미는 녹화 스크립트가 그린 표시. 모델 없음. 원본 `pgpt-pro/demo/product/office-touch-text-select-demo-ko/`
 - 구현 설명: https://youtu.be/9bAs1V7xc2I · 3:20 · 일부 공개 — 문제(슬라이드) → 원인 계측 → 흐름 · 구성도 → 손짓 설계 → 구현하며 바꾼 것 → 실제 화면(시험 사진) → 시험(고치기 전 · 뒤) → 맺음. 원본 `pgpt-pro/demo/explain/`(`scripts/office-touch-text-select-ko.json` · `diagrams/office-touch-text-select-ko-*.html`)
 - 장면 사진: `openspec/specs/office-mobile/e2e/results/office-touch-text-select-demo-ko-frame-01~04.webp`
+- 제작 파일 삭제 · 2026-12-19 10:20 · 18곳 · 92MB(데모 폴더 · 설명 영상 그림 · 나레이션 · 미리 보기 · 완성본 · 대본, 녹화용 빌드 2 · 업로드 사본)
 
 ## 검수 요청
 
