@@ -43,6 +43,7 @@ const REPORT = '모은 자료를 표준별로 한 장씩 정리해 줘'
 const HEAD = '[내가 다른 프로젝트에서 쓰는 방식]'
 const NLM_GOAL = '그래프 DB 표준 자료로 학습 노트북 만들기'
 const FRONT_WAYS = { understood: '모은 그래프 DB 표준 자료로 다른 프로젝트에서처럼 NotebookLM 학습 노트북을 만들어 드릴게요.', steps: ['NotebookLM 에 새 노트북 만들기', '모은 자료를 소스로 넣기', '항목별 팟캐스트 · 슬라이드 만들기'] }
+const FRONT_REPORT = { understood: '모은 자료를 표준별로 한 장씩 정리해 드릴게요.', steps: ['표준별 자료 읽기', '표준마다 한 장으로 정리'] }
 const FRONT_PLAIN = { understood: '모은 자료로 학습용 노트북을 만들어 드릴게요.', steps: ['학습용 노트북 구조 설계', '항목별 팟캐스트 스크립트 작성', '항목별 슬라이드 초안 작성'] }
 const OOM = "litellm.InternalServerError: InternalServerError: OpenAIException - Internal server error: CUDA out of memory. Tried to allocate 466.00 MiB. GPU 0 has a total capacity of 23.52 GiB of which 256.00 MiB is free. See documentation for Memory Management (https://docs.pytorch.org/docs/stable/notes/cuda.html#environment-variables). Received Model Group=company-model\nAvailable Model Group Fallbacks=None (http://10.0.3.17:4000/v1) {'error': {'message': 'boom', 'type': None, 'param': None, 'code': '500'}}"
 const LEAKS = ['CUDA', 'company-model', 'litellm', 'OpenAIException', '10.0.3.17', 'docs.pytorch.org', 'Model Group']
@@ -76,7 +77,8 @@ const fakes = http.createServer(async (req, res) => {
     const ways = u.includes(HEAD)
     calls.front.push({ ways, now: u.split('The message now:\n').pop().split('\n')[0] })
     if (SLOW) await sleep(900)
-    return reply(res, { content: JSON.stringify({ ...(ways && u.includes(STUDY) ? FRONT_WAYS : FRONT_PLAIN), tier: 'standard', certainty: 'sure', talk: false, memory: false, dates: false }) })
+    const plan = u.includes(REPORT) ? FRONT_REPORT : ways && u.includes(STUDY) ? FRONT_WAYS : FRONT_PLAIN
+    return reply(res, { content: JSON.stringify({ ...plan, tier: 'standard', certainty: 'sure', talk: false, memory: false, dates: false }) })
   }
   const names = (b.tools || []).map((t) => t.function.name)
   // the router (lib/agent.js routeTurn): the person's ways are a data message before the message now — with them, the study request is NotebookLM's
@@ -117,13 +119,17 @@ const agentServer = http.createServer(async (req, res) => {
   const events = (agent.next.shift() || (() => [{ type: 'done', content: '정리했어요.' }]))(b)
   res.writeHead(200, { 'content-type': 'text/event-stream' })
   if (b.conversation_id) res.write(`event: metadata\ndata: ${JSON.stringify({ conversation_id: b.conversation_id })}\n\n`)
-  for (const e of events) { await sleep(SLOW ? 900 : 150); res.write(`data: ${JSON.stringify(e)}\n\n`) }
+  // ({wait: ms} — a pause of the agent's own: the person sees the card meanwhile)
+  for (const e of events) { if (e.wait) { await sleep(e.wait); continue } await sleep(SLOW ? 900 : 150); res.write(`data: ${JSON.stringify(e)}\n\n`) }
   res.end()
 })
 
 let S, P, site
-const skillsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'php-skills-'))
+// (made here, not when the file loads — Playwright loads it in more than one process — and gone in afterAll)
+let skillsDir = '', profilesDir = ''
 test.beforeAll(async () => {
+  skillsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'php-skills-'))
+  profilesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'php-profiles-'))
   for (const [srv, port] of [[fakes, FAKE_PORT], [agentServer, AGENT_PORT]]) await new Promise((ok, no) => srv.once('error', no).listen(port, '127.0.0.1', ok))
   const { startNotebooks } = await import(pathToFileURL(path.join(SERVER, 'test/fixtures/notebooks.mjs')).href)
   site = await startNotebooks(SITE_PORT)
@@ -135,7 +141,7 @@ test.beforeAll(async () => {
     PRO_JUDGE_URL: `http://127.0.0.1:${FAKE_PORT}/judge`, PRO_JUDGE_LLM: '0', PRO_LLM_BASE_URL: `http://127.0.0.1:${FAKE_PORT}/v1`, PRO_LLM_API_KEY: 'test', PRO_LLM_KEYS: 'off',
     PRO_LLM_MODEL: 'main-fake', PRO_LLM_FAST_MODEL: 'fast-fake', PRO_LLM_FRONT_MODEL: 'front-fake', PRO_LLM_ODDS_MODEL: 'fast-fake',
     PRO_CONTEXT_ROUTER_URL: '', PRO_DEEPAGENTS_URL: `http://127.0.0.1:${AGENT_PORT}`, PRO_COMPLETION_URL: NOWHERE, PRO_MCP_HUB_URL: NOWHERE, PRO_MEMENTO_URL: NOWHERE, PRO_OFFICE_MCP_URL: NOWHERE,
-    PRO_EMBED_URL: '', PRO_ONTOLOGY_BOLT_URL: 'bolt://127.0.0.1:9', PRO_BROWSER_PROFILES: fs.mkdtempSync(path.join(os.tmpdir(), 'php-profiles-')), PRO_BROWSER_SKILLS_DIR: skillsDir,
+    PRO_EMBED_URL: '', PRO_ONTOLOGY_BOLT_URL: 'bolt://127.0.0.1:9', PRO_BROWSER_PROFILES: profilesDir, PRO_BROWSER_SKILLS_DIR: skillsDir,
     PRO_BROWSER_PRIVATE_ALLOW: '127.0.0.1,localhost', PRO_ROUTER_HINT_MS: '1500' } })
   P = await S.person('pro-rt-person-habits-a@uengine.org', '윤가람')
   await S.join(P)
@@ -157,7 +163,7 @@ test.afterAll(async () => {
   }
   await site?.close()
   for (const srv of [fakes, agentServer]) await new Promise((ok) => { srv.closeAllConnections?.(); srv.close(ok) })
-  fs.rmSync(skillsDir, { recursive: true, force: true })
+  for (const d of [skillsDir, profilesDir].filter(Boolean)) fs.rmSync(d, { recursive: true, force: true })
 })
 async function wipe() {
   await S.q(`delete from pro_messages where thread_id in (select id from pro_threads where user_id=$1)`, [P.id])
@@ -296,9 +302,14 @@ test('F-PHP-04 에이전트 모델의 게이트웨이 오류 → 한 번 더 다
   await open(p, `/projects/${tid}`)
   const n0 = agent.calls.length
   agent.next.push(() => [{ type: 'token', content: '자료를 읽는 중이에요…' }, { type: 'error', message: OOM }])
-  agent.next.push(() => [{ type: 'done', content: '표준별로 한 장씩 정리했어요.\n\n- RDF 1.2: 트리플 · 리피케이션\n- SHACL: 모양 규칙으로 검증\n- SPARQL 1.1: 그래프 질의\n- GQL: 속성 그래프 질의 표준' }])
+  agent.next.push(() => [{ wait: 3000 }, { type: 'done', content: '표준별로 한 장씩 정리했어요.\n\n- RDF 1.2: 트리플 · 리피케이션\n- SHACL: 모양 규칙으로 검증\n- SPARQL 1.1: 그래프 질의\n- GQL: 속성 그래프 질의 표준' }])
   await say(p, REPORT)
+  // while it is sent once more, the card says so (not 「에이전트가 준비하는 중」 — the video's find, 12-20)
+  await expect(p.getByTestId('turn-card').last().getByTestId('turn-live')).toContainText('모델 서버 오류 — 다른 방법으로 다시 하는 중', { timeout: 30000 })
+  await shot(p, 'php04-retrying-1280')
   await expect(p.locator('.row.r-agent').filter({ hasText: '표준별로 한 장씩 정리했어요' }).last()).toBeVisible({ timeout: 40000 })
+  // …and the turn is over with the answer: its card goes (the video's find, 12-20 — it stayed until the next message)
+  await expect(p.getByTestId('turn-card')).toHaveCount(0, { timeout: 8000 })
   expect(agent.calls.length - n0).toBe(2)
   const [first, again] = agent.calls.slice(n0)
   expect(again.conversation_id).toBe(first.conversation_id)

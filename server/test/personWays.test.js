@@ -158,6 +158,17 @@ test('PW-U-03 forTurn · list · setAll — 새 프로젝트는 받고 채팅 �
   assert.deepEqual(await PW.setAll(user.id, { all: false }), { ok: false, why: 'nothing named' })
   // a project shared with someone: the browser tasks done there are not counted as the owner's way (a card does not say who started it —
   // a member's task is theirs; independent review A1-3)
+  // a habit line this room took back (its own principles' habitsOff), or the person took back as their own (habit_off), is not brought in
+  // again from another project (spec-check A1-2)
+  await PW.setAll(user.id, { site: 'notebooklm.google.com', text: '소스 추가 창의 「삽입」은 묻지 않고 누른다', all: true })
+  assert.equal((await PW.forTurn(user.id, fresh)).habits.length, 1)
+  await q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'system','note',$2)`, [fresh, { projectNote: { ...plan([], []), habitsOff: [{ text: '소스 추가 창의 「삽입」은 묻지 않고 누른다', site: 'notebooklm.google.com' }] } }])
+  assert.equal((await PW.forTurn(user.id, fresh)).habits.length, 0, 'this room took it back')
+  const other2 = await room('project', '표준 공부 셋')
+  assert.equal((await PW.forTurn(user.id, other2)).habits.length, 1)
+  await q(`update pro_profile set browser_allows = coalesce(browser_allows, '[]'::jsonb) || $2::jsonb where user_id=$1`,
+    [user.id, JSON.stringify([{ id: crypto.randomUUID(), tenant, host: 'notebooklm.google.com', cls: 'habit_off', line: '소스 추가 창의 「삽입」은 묻지 않고 누른다', at: new Date().toISOString() }])])
+  assert.equal((await PW.forTurn(user.id, other2)).habits.length, 0, 'the person took it back as their own')
   const shared = await room('project', '함께 쓰는 프로젝트')
   for (let i = 0; i < 3; i++) await q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'agent','task',$2)`, [shared, { state: 'done', skill: 'youtube-studio', title: '영상 올리기' }])
   PW.forget(user.id)
@@ -201,7 +212,10 @@ test('PW-U-04 앞단 계획 · 라우터 — 방식이 있을 때만 시스템 �
 })
 
 test('PW-U-05 standingSitesOf · siteDecision — 그 방식의 스킬로 시작한 작업만 그 사람으로, 가둠, 다른 스킬은 넓히지 않음, 원칙에 있으면 원칙의 것', async () => {
-  const ways = { ways: [{ skill: 'notebooklm', kind: 'browser_skill', all: true }], habits: [] }
+  const ways = { ways: [{ skill: 'notebooklm', kind: 'browser_skill', projects: 2, uses: 3, all: true }, { skill: 'youtube-studio', kind: 'browser_skill', projects: 0, uses: 4, all: true }], habits: [] }
+  // (a way from done tasks alone — no project's principles list it — helps the choice but widens nothing: spec-check 2026-12-19)
+  assert.deepEqual(PW.waySkills(ways), ['notebooklm', 'youtube-studio'])
+  assert.deepEqual(PW.waySkills(ways, { sites: true }), ['notebooklm'])
   const skillsOf = () => SKILLS
   const nlm = await AB.standingSitesOf('u', 't', NLM, { planOf: () => [], skillsOf, ways })
   assert.deepEqual(nlm, { names: ['notebooklm'], skills: [NLM], sites: ['notebooklm.google.com', 'notebook.google.com'], signIns: ['accounts.google.com'], from: 'ways' })

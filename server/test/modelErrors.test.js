@@ -152,6 +152,8 @@ test('ME-I-02 한 번 더도 실패 → 「한 번 더 해 봤지만」, 세 번
   h2.end()
   const m = await p
   assert.match(m.content.text, /한 번 더 해 봤지만/)
+  // (the failure is the whole answer: plain words, not wrapped in parentheses)
+  assert.match(m.content.text, /^회사 AI 모델 서버가/)
   noLeak(m.content.text)
   await new Promise((r) => setTimeout(r, 300))
   assert.equal(streams.length, n0 + 2, 'no third attempt')

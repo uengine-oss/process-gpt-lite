@@ -120,10 +120,19 @@ export function waysFrom({ projects = [], used = [] } = {}, { except = null, off
   return { ways, habits: habits.slice(0, LIMITS.habits).map((h) => ({ ...h, all: !offHabit(h) })) }
 }
 
-// the person's off marks (the column there, or none)
+// the person's off marks (the column there, or none), and the browser habit lines they took back as their own (lib/browserHabitsOwn.js — cls
+// 'habit_off': {host, line})
 async function offsOf(userId, { query = q } = {}) {
   const r = await readEntries(userId, { query }).catch(() => ({ kept: false, all: [] }))
-  return { kept: r.kept !== false, offs: (r.all || []).filter(mine) }
+  const all = r.all || []
+  return { kept: r.kept !== false, offs: all.filter(mine),
+    back: all.filter((x) => x?.tenant === T() && x.cls === 'habit_off' && x.host && x.line).map((x) => ({ site: bare(x.host), text: x.line })) }
+}
+// the habit lines this room's own principles took back (its latest plan's habitsOff — whoever owns the room)
+async function takenBackHere(userId, threadId, query) {
+  const [row] = await query(`select content->'projectNote'->'habitsOff' as off from pro_messages where thread_id=$1 and kind='note'
+    and jsonb_typeof(content->'projectNote') = 'object' order by created_at desc, id desc limit 1`, [threadId]).catch(() => [])
+  return (Array.isArray(row?.off) ? row.off : []).filter((x) => x?.site && x?.text).map((x) => ({ site: bare(x.site), text: clean(x.text, LIMITS.line) }))
 }
 
 // Settings › 습관 (「다른 프로젝트에서 익힌 내 방식」): every way and habit, on or off. → { kept, ways, habits }
@@ -140,16 +149,21 @@ export async function forTurn(userId, threadId, { project = null, query = q } = 
   try {
     const isProject = project ?? (await query(`select kind from pro_threads where id=$1`, [threadId]))[0]?.kind === 'project'
     if (!isProject) return none
-    const [src, o] = await Promise.all([sourcesOf(userId, { query }), offsOf(userId, { query })])
+    const [src, o, here] = await Promise.all([sourcesOf(userId, { query }), offsOf(userId, { query }), takenBackHere(userId, threadId, query)])
     const r = waysFrom(src, { except: threadId, offs: o.offs })
-    return { ways: r.ways.filter((w) => w.all), habits: r.habits.filter((h) => h.all) }
+    // (a habit line this room took back — its principles' habitsOff — or the person took back as their own — habit_off: this project wins, and
+    // what they took back is not brought in again from another project; spec-check 2026-12-19 A1-2)
+    const back = [...here, ...o.back]
+    return { ways: r.ways.filter((w) => w.all), habits: r.habits.filter((h) => h.all && !back.some((x) => x.site === h.site && same(x.text, h.text))) }
   } catch (e) {
     console.warn('[person-ways]', String(e?.message || e).slice(0, 120))
     return none
   }
 }
-// the browser skills of a turn's ways (lib/agentBrowser.js — a task the agent starts with one of them works on its sites as the person)
-export const waySkills = (r) => (r?.ways || []).filter((w) => w.kind === 'browser_skill').map((w) => w.skill)
+// the browser skills of a turn's ways. sites: only the ways their other projects' principles list (lib/agentBrowser.js standingSitesOf — a task
+// the agent starts with one of them works on its sites as the person): a way from done tasks alone is the system's guess, never words of the
+// person's own, so it helps the choice (the data block) but does not widen where their account works (spec-check 2026-12-19 · 위임 판단)
+export const waySkills = (r, { sites = false } = {}) => (r?.ways || []).filter((w) => w.kind === 'browser_skill' && (!sites || w.projects > 0)).map((w) => w.skill)
 // the other projects' habits as a browser task keeps them: [{site, text}] (lib/browser.js ownHabits — habitsHere matches each one's site)
 export const wayHabits = (r) => (r?.habits || []).map((h) => ({ site: h.site, text: h.text }))
 

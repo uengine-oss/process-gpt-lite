@@ -25,6 +25,6 @@
 ## 4. 스펙 · 설계 · 영상
 
 - [x] 4.1 스펙 델타(project-room · agent-browser · turn-plan) · design.md
-- [ ] 4.2 spec-check
-- [ ] 4.3 영상 두 편(데모 · 구현 설명) · record.md 「## 영상」
-- [ ] 4.4 PR · 검수 요청
+- [x] 4.2 spec-check
+- [x] 4.3 영상 두 편(데모 · 구현 설명) · record.md 「## 영상」 — 녹화가 찾은 결함 둘은 고치고 F-PHP-04 에 단언
+- [x] 4.4 PR #318 · 검수 요청

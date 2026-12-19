@@ -2620,8 +2620,17 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     if (!thread || turn.gone) return outOfRoom()
     // replaced while it waited (replaceEarlier): it never goes to the agent
     if (turn.abort.signal.aborted) return addMessage(user.id, threadId, 'agent', 'text', { text: turn.reason || `(${stoppedText()})`, stopped: true, ...(turn.reason ? { superseded: true, replaced: true } : {}), silent, ...convTag() })
-    return await runDelegated()
-  } finally { lease?.(); turn.finish() }
+    const out = await runDelegated()
+    // 한 번 더, 다른 길로 (lib/modelErrors.js — change person-habits-across-projects): the run ended on a passing failure of the agent's model.
+    // The same turn sends the request once more — to the same conversation, with the note — after this attempt is wholly over (its stream,
+    // its idle watch, its folder work); the turn is the next call's again (it takes it over as runTurn's), and ends once, after it
+    if (!out?.modelRetry) return out
+    lease?.()
+    lease = null
+    if (adopted) store.adopted = false
+    const r = out.modelRetry
+    return await delegate({ ...args0, text: r.text, files: r.files, pin: r.pin, modelRetry: { kind: r.kind, ...r.made } })
+  } finally { lease?.(); if (!turn.finished) turn.finish() }
 
   async function runDelegated() {
   // the main chat now stands in that conversation, so an unsure next message stays there too —
@@ -2643,7 +2652,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, routing.conversation_id])
   }
   await setThreadStatus(user.id, threadId, 'working')
-  TP.stage(turn, 'preparing')
+  // (sent once more after the model failed: the card keeps saying so until the agent works again)
+  TP.stage(turn, 'preparing', modelRetry ? { text: ME.retryingText() } : {})
   // tools that need no account (CADCraft) are bound once per user per server start
   if (!hubBound.has(user.id)) { hubBound.add(user.id); await ensureHubBinding(user.id, config.tenantId).catch(() => {}) }
   // the ArtCraft apps this message asks for list their tools to the agent (mcp/craft.js)
@@ -2802,6 +2812,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   }
   try {
     const msg = await streamTurn()
+    // (sent once more — the agent's model failed on the way: delegate does it, after this attempt's folder work below)
+    if (msg?.modelRetry) return msg
     // the document's editor changed nothing although the agent edited (every edit call failed or changed nothing): the
     // answer says so plainly instead of the agent's 「맞췄어요」 (lib/officeEdits.js — the editor's own report)
     const edits = live?.app === 'ieumoffice' ? editsSince(user.id, editsFrom) : []
@@ -2993,7 +3005,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     const m = await HR.markAnswered(resume.id, userMsgId)
     if (m) emit(user.id, 'message', m)
   }
-  TP.stage(turn, 'preparing')
+  TP.stage(turn, 'preparing', modelRetry ? { text: ME.retryingText() } : {})
   // the token this run was handed stays good for Lite's own tools while the run lives (lib/agentTokens.js — 2026-12-01: a token with
   // minutes left made the browser's waits fail mid-run); the run journal (lib/runJournal.js) keeps how the run went
   const unhand = AGT.hand(session?.access_token, { user, authUser: session?.authUser || null, alive: () => !turn.finished, conv: () => (turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : null) })
@@ -3009,7 +3021,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   let doneText = null, hitl = null, errors = '', all = ''
   // the agent's run ended on its model's failure (lib/modelErrors.js agentErrorOf — {kind, status, cls}): plain words for the person, the
   // details in the journal (masked), and a passing one sent once more (change person-habits-across-projects)
-  let modelFail = null
+  let modelFail = null, failText = ''
   let openAt = 0
   // keeping to the request and the plan the person was shown (lib/planGuard.js): when the work goes off in a way that matters — what a
   // step needs is not there and it goes on without it, or it does the work another way than asked — the run stops and the person is asked
@@ -3222,7 +3234,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         if (/turn cancelled/i.test(why)) cancelled = true
         // (never the error as it came — the gateway's own words, its addresses, the model group: 2026-12-19 recording — but what kind of failure
         // it was, in plain words; the first one decides)
-        else if (!modelFail) { modelFail = ME.agentErrorOf(why); errors += `\n\n(${ME.personText(modelFail, { retried: !!modelRetry })})` }
+        else if (!modelFail) { modelFail = ME.agentErrorOf(why); errors += `\n\n(${ME.personText(modelFail, { retried: !!modelRetry })})`; failText = ME.personText(modelFail, { retried: !!modelRetry }) }
         const e = cancelled ? null : ME.agentErrorOf(why)
         jot('error', { error: ME.masked(why, 200), ...(e ? { kind: e.kind, ...(e.status ? { status: e.status } : {}), ...(e.cls ? { error_class: e.cls } : {}) } : {}), ...(cancelled ? { cancelled: true } : {}), ...(modelRetry ? { retried: true } : {}) })
         if (e) console.warn(`[delegate] the agent's run ended on an error (${e.kind}${e.status ? ` ${e.status}` : ''}${e.cls ? ` ${e.cls}` : ''}): ${ME.masked(why, 160)} thread=${String(threadId).slice(0, 8)}`)
@@ -3244,22 +3256,27 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   if (await goneNow()) { await setThreadStatus(String(thread?.user_id || user.id), threadId, null).catch(() => {}); return outOfRoom() }
   await setThreadStatus(user.id, threadId, idleStatus())
   let body = `${mode === 'skill' ? all : TP.finalAnswer(hitl || doneText, segs).text}${errors}`.trim()
+  // (the model's failure is the whole answer: its plain words, not wrapped as an aside — the video's find, 12-20)
+  if (failText && body === `(${failText})`) body = failText
   const ended = cancelled || turn.stopped
   // 한 번 더, 다른 길로 (lib/modelErrors.js — change person-habits-across-projects): the run ended on a passing failure of the agent's model (the
   // gateway's 5xx, the GPU out of memory, too busy, too slow, too long) and nothing else ended it — sent once more to the same conversation, the
   // request with a note to go on another way (not the same large call again; the person's usual way where there is one). Only once: a failure
   // of that one is the answer, in plain words. The same turn goes on (its card says so); what this attempt wrote so far is not shown
+  // (handed up as { modelRetry } — delegate sends it once this attempt's folder work is done: runDelegated's finally)
   if (modelFail && ME.passing(modelFail) && !ended && !hitl && !modelRetry && mode !== 'skill' && !skillDraft && !workDir && !(await goneNow())) {
     jot('model_retry', { kind: modelFail.kind, ...(modelFail.status ? { status: modelFail.status } : {}) })
     console.warn(`[delegate] the agent's model failed (${modelFail.kind}) — sending the request once more, another way thread=${String(threadId).slice(0, 8)}`)
+    // (what the first attempt was writing is no answer: the draft goes, and its open line becomes a note — the live line says it is sent again)
+    retract?.()
+    const open = TP.viewOf(turn)?.open
+    if (open?.text) TP.note(turn, open.text)
     TP.stage(turn, 'working', { text: ME.retryingText() })
-    // (the same turn is this call's again — it took it over above)
-    if (adopted) store.adopted = false
     const conv = turn.conv && !String(turn.conv).startsWith('none:') ? String(turn.conv) : null
-    return delegate({ ...args0, text: `${text}\n\n${ME.retryNote(modelFail)}`, files: uploads,
+    return { modelRetry: { kind: modelFail.kind, text: `${text}\n\n${ME.retryNote(modelFail)}`, files: uploads,
       pin: args0.pin?.conversationId ? args0.pin : conv ? { conversationId: conv, title: pin?.title || '' } : null,
       // (what the first attempt wrote stays this turn's output — its cards come with the answer)
-      modelRetry: { kind: modelFail.kind, files, written: [...written], toolDocs } })
+      made: { files, written: [...written], toolDocs } } }
   }
   jot('end', { ms: Date.now() - started, state: ended ? (turn.stoppedBy === 'guard' ? 'guard' : 'stopped') : hitl ? 'asked' : 'done', tools: steps, ...(errors ? { errors: true } : {}), chars: body.length })
   // a turn that wrote a process definition ends with its draft card, not a skill card for a skill

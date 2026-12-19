@@ -26,10 +26,10 @@
 
 ## 시험
 
-- 단위 · DB `server/test/personWays.test.js` PW-U-01~06 6/6.
-- 단위 · 통합 `server/test/modelErrors.test.js` ME-U-01 · 02 · ME-I-01~04 6/6(DB · 흉내 낸 deepagents).
-- 회귀(같은 작업 트리): agentBrowser 46/46 · agentBrowser-room-rule 21/21 · agentBrowserGuard 8/8 · browserHabits 12/12 · browserHabitsOwn 5/5 · projectNote 18/18 · retryToAgent 7/7 · routerShortAnswers 6/6 · routerShortAnswers.integration 7/7 · turnPlan 23/23 · turnPlan.integration 9/9 · agentTurn.integration 10/11(1 실패는 개발 맥의 만료된 OpenAI 키 401 — 긴 답의 제목을 짓는 호출, 이 change 와 무관) · agentBrowser.integration 4/29(main 에서도 같은지 아래).
-- Playwright `e2e/tests/feature/person-habits-across-projects.spec.js` F-PHP-01~05 — 결과는 아래 「화면 시험」.
+- 단위 · DB `server/test/personWays.test.js` PW-U-01~06 6/6(함께 쓰는 프로젝트의 작업 · 되돌린 습관 · 끝낸 작업으로만 생긴 방식은 사이트를 넓히지 않음 — spec-check 반영 포함).
+- 단위 · 통합 `server/test/modelErrors.test.js` ME-U-01 · 02 · ME-I-01~04 6/6(DB · 흉내 낸 deepagents, 두 번 다 실패하면 괄호 없이 사람 말만).
+- 회귀(같은 작업 트리): agentBrowser 46/46 · agentBrowser-room-rule 21/21 · agentBrowserGuard 8/8 · browserHabits 12/12 · browserHabitsOwn 5/5 · projectNote 18/18 · retryToAgent 7/7 · routerShortAnswers 6/6 · routerShortAnswers.integration 7/7 · turnPlan 23/23 · turnPlan.integration 9/9 · agentTurn.integration 10/11(1 실패는 개발 맥의 만료된 OpenAI 키 401 — 긴 답의 제목을 짓는 호출, 이 change 와 무관) · agentBrowser.integration 4/29 — origin/main 을 따로 꺼낸 작업 트리에서도 4/29 · agentTurn.integration 10/11 로 같다(개발 DB 의 「내 계정으로 하는 작업」 가드레일이 묻기 · 만료된 키). 한 번 더를 옮긴 뒤(아래) 다시 돌려도 같은 수.
+- Playwright `e2e/tests/feature/person-habits-across-projects.spec.js` F-PHP-01~05 5/5(12-20 마지막 실행 36.6초) — 사진 `openspec/changes/person-habits-across-projects/e2e/results/php01~05-*.png`(PC 1280 밝은 · 휴대폰 390 밤). F-PHP-04 는 데모 녹화가 찾은 두 결함(아래 「## 영상」)을 단언한다: 다시 보내는 동안 카드의 진행 줄 「모델 서버 오류 — 다른 방법으로 다시 하는 중」(`php04-retrying-1280.png`), 답이 오면 카드가 8초 안에 사라짐.
 - 실제 모델 평가(사례 18 — 방식으로 고를 것 9 · 고르지 않을 것 9, 이 change 전과 비교): 오케스트레이터가 회사 게이트웨이로 실행.
 
 ```bash
@@ -40,6 +40,11 @@ NODE_PATH=<word-extractor 가 든 폴더> node eval/personWays/live.mjs /Users/u
 판정(이 change): 고르지 않아야 할 때 잘못 고름 0건 · 방식으로 고름 80% 이상. baseline 줄은 같은 사례를 내 방식 자료 없이(이 change 전의 문) 잰 것.
 - 검증 · 2026-12-19 23:50 · 단계 A+B · 고칠 것 2 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
 - 검증 · 2026-12-19 23:58 · 단계 A+B · 고칠 것 1 · 물을 것 1 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+
+## 데모 녹화가 찾은 결함 — 고침(12-20)
+
+- 한 번 더 보내는 동안 진행 줄이 「에이전트가 준비하는 중」으로 덮이던 것, 답이 온 뒤에도 카드가 다음 메시지까지 남던 것: 다시 보내기를 스트림 함수 안의 `delegate` 재호출에서, `runDelegated` 가 그 시도의 폴더 일 · 감시 타이머를 다 끝낸 뒤 `delegate` 가 같은 턴을 다시 맡는 자리로 옮겼다(스트림 함수는 `{ modelRetry }` 만 돌려줌). 다시 보내는 판의 「준비 중」 단계도 그 말을 쓰고, 첫 시도의 쓰던 초안과 열린 메모 줄은 걷는다. 두 번 다 실패해 오류 말이 답의 전부면 괄호로 싸지 않는다. 시험의 임시 폴더는 파일을 읽을 때가 아니라 beforeAll 에서 만들고 afterAll 에서 지운다.
+- 영상은 고치기 전(c32ad1e0)의 화면이다 — 데모의 오류 장면에서 진행 줄과 카드의 모습은 고친 뒤와 다르다(고친 뒤의 화면은 `e2e/results/php04-retrying-1280.png` · `php04-retried-1280.png`).
 
 ## 영상
 
@@ -52,3 +57,4 @@ NODE_PATH=<word-extractor 가 든 폴더> node eval/personWays/live.mjs /Users/u
   2. 한 번 더 시도해 답이 나온 턴의 실행 카드(「에이전트가 준비하는 중 NN초」 · 멈추기 단추)가 답이 나온 뒤에도 다음 메시지를 보낼 때까지 남는다(녹화에서 11초 넘게). 보통 턴에서는 1초 안에, 두 번 다 실패한 턴에서는 약 4초 뒤에 사라진다.
 - 녹화하며 고친 것(제품 코드 아님): 확장 화면을 Escape로 닫지 못해 닫기 단추로 닫았다. 계획 지킴이 대역이 답하지 않아 계획 줄이 「확인 못 함」으로 보이던 문제는 녹화 대역이 최종 판정에 답하도록 고쳤다(성공한 턴 ✓, 실패한 턴 ✗와 까닭). 두 번째 시도 전에 개발 DB의 journal 쿼리가 시간 초과로 약 29초 멈춘 구간은 편집에서 압축했다.
 - 제작 파일 삭제 · 2026-12-20 00:44 · 33곳 · 213MB(데모 폴더 · 설명 영상 그림 원본 8 · 그림 14 · 나레이션 · 미리 보기 · 완성본 4 · 대본, 녹화용 빌드 · 업로드 목록 · 작업 파일, 시험 임시 폴더 2)
+- 검증 · 2026-12-20 00:54 · 단계 A+B · 통과 (verify.md)

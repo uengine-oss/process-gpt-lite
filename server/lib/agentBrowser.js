@@ -917,15 +917,16 @@ export async function planSitesOf(userId, threadId, { planOf = planSkillsOf, ski
 }
 // The person's ways from their other projects (lib/personWays.js forTurn — a project room only, the ways they did not turn off for every project):
 // a task with one of those ways' browser skills works on that skill's sites as the person, as with a skill this project's own principles list
-// (planSitesOf) — the ways are their own projects' principles' tools (written from the owner's own lines only) and the skills their own tasks
-// finished with, shown in Settings › 습관 with 「모든 프로젝트에 적용」 to turn off (2026-12-19 change person-habits-across-projects). Only the task's
+// (planSitesOf) — only a way their own other projects' principles list (written from the owner's own lines only; a way from done tasks alone
+// helps the choice but widens nothing — PW.waySkills sites), shown in Settings › 습관 with 「모든 프로젝트에 적용」 to turn off (2026-12-19 change
+// person-habits-across-projects). Only the task's
 // own skill: no other way's sites are added, so a task the agent starts elsewhere is not widened by them, and a task that acts stays on the
 // skill's sites and its sign-in hosts (siteDecision confine). The project's own plan comes first: a skill it lists is the plan's.
 // → the plan's shape ({ names, skills, sites, signIns }), with from: 'ways' when the plan gave none (the card's and the notes' words)
 const personWaysOf = (userId, threadId) => PW.forTurn(userId, threadId)
 export async function standingSitesOf(userId, threadId, sk, { planOf = planSkillsOf, skillsOf = browserSkills, ways = null } = {}) {
   const plan = await planSitesOf(userId, threadId, { planOf, skillsOf })
-  if (!sk || !threadId || plan.names.includes(sk.name) || !PW.waySkills(ways).includes(sk.name)) return plan
+  if (!sk || !threadId || plan.names.includes(sk.name) || !PW.waySkills(ways, { sites: true }).includes(sk.name)) return plan
   const signInHosts = new Set((skillsOf() || []).flatMap(signInOf))
   const sites = cleanSites(sk.hosts || [], 8).filter((h) => !signInHosts.has(bareHostOf(h)))
   if (!sites.length) return plan

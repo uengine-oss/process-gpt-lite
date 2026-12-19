@@ -13,7 +13,7 @@
 > 그런 나의 습관을 잘 이해하지 못하고 있는 것 같아.
 > 그래서 그 언급을 굳이 해줘야만 지금 동작하고 있다.
 
-- 받은 때: 2026-12-19 23:06 · 받은 곳: 대시보드 · 장진영
+- 받은 때: 2026-12-19 23:06 · 받은 곳: 대시보드 · PO
 - 요청자 역할: PO(proposal 승인 없이 곧바로 구현)
 - 유형: 개선
 - 첨부: [Screen_Recording_20261219_230148_Chrome.mp4](https://drive.google.com/file/d/1lejoIicuAs-S80qW4Xb6akcghIy-OD7E/view)
