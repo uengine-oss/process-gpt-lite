@@ -19,7 +19,7 @@
 - [x] 3.3 회귀: routerShortAnswers · routerWorkToAgent(단위 · 통합, 바뀐 계약의 단언 갱신) · turnPlan · routerFallback 단위, 이웃 통합(turnPlan · agentTurn · hitlResume · craftIntent · projectPlan · turnStop …)
 - [x] 3.4 Playwright `e2e/tests/feature/router-quick-knowledge.spec.js` F-QKA-01~05(휴대폰 390 밤 · PC 1280 밝은 · 프로젝트 방 · 영어), 사진 `e2e/results/`
 - [x] 3.5 판정 사례 `server/eval/shortAnswers/cases.json` +36(아는 것 13 · 진짜 일 11 · 이 방의 자료 4 · 1회차 뒤 이 앱 사용법 4 · 회사 사실 1 · 일반 도구 대조군 2 · 보이지 않는 사실 1), `gate.mjs`(운영과 같은 문 · 예전 문 나란히), `live.mjs --baseline`
-- [ ] 3.6 실제 모델 평가(1회차 12-19 미달 — 잘못 답함 2/82, service 보기 · 사례 고침 → 2회차 대기) — 오케스트레이터가 회사 게이트웨이로: `cd server && NODE_PATH=<word-extractor> QUICK_ANSWER_EVAL=1 QUICK_ANSWER_EVAL_RUNS=2 node --test test/quickAnswer.test.js` (기준 잘못 답함 0 · 바로 답함 80% 이상)
+- [x] 3.6 실제 모델 평가(1회차 12-19 미달 — 잘못 답함 2/82 → service 보기 · 사례 고침, 2회차 12-19 통과 — 바로 답함 68/68 · 잘못 답함 0/94 · 아는 것 · 자료 34/34) — 오케스트레이터가 회사 게이트웨이로: `cd server && NODE_PATH=<word-extractor> QUICK_ANSWER_EVAL=1 QUICK_ANSWER_EVAL_RUNS=2 node --test test/quickAnswer.test.js` (기준 잘못 답함 0 · 바로 답함 80% 이상)
 
 ## 4. 스펙 · 기록
 - [x] 4.1 스펙 델타 `turn-plan`(ADDED 1 · MODIFIED 3) · design.md · spec-check
