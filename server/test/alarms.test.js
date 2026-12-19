@@ -28,10 +28,10 @@ test('LEVELS · alarmOf: 아주 긴급(strong · urgent) · 참고(info) · 그 
 
 test('setAlarm: 내 루틴만, 아주 긴급(urgent · strong)은 state.alarm = strong, 참고는 info, 보통은 지운다 · 다른 값은 400', async () => {
   const calls = []
-  const query = async (sql, params) => { calls.push({ sql, params }); return params[1] === 'me' ? [{ id: params[0] }] : [] }
+  const query = async (sql, params) => { calls.push({ sql, params }); return /^update/.test(sql) && params[1] === 'me' && params[0] !== 'p-1' ? [{ id: params[0] }] : /^select/.test(sql) && params[0] === 'p-1' ? [{ process_id: 'vacation' }] : [] }
   assert.equal(await A.setAlarm('me', 's-1', 'strong', { query }), 'strong')
   assert.match(calls[0].sql, /set state = coalesce\(state,'\{\}'::jsonb\) \|\| jsonb_build_object\('alarm',\$3::text\)/)
-  assert.match(calls[0].sql, /where id=\$1 and user_id=\$2/)
+  assert.match(calls[0].sql, /where id=\$1 and user_id=\$2 and process_id is null/)
   assert.deepEqual(calls[0].params, ['s-1', 'me', 'strong'])
   assert.equal(await A.setAlarm('me', 's-1', 'urgent', { query }), 'urgent')
   assert.deepEqual(calls[1].params, ['s-1', 'me', 'strong'], 'urgent is kept as the older strong')
@@ -42,7 +42,9 @@ test('setAlarm: 내 루틴만, 아주 긴급(urgent · strong)은 state.alarm = 
   // another person's routine: nothing changed, null
   assert.equal(await A.setAlarm('other', 's-1', 'strong', { query }), null)
   await assert.rejects(A.setAlarm('me', 's-1', 'loud', { query }), (e) => e.status === 400)
-  assert.equal(calls.length, 5, 'a bad level never reaches the database')
+  assert.equal(calls.length, 6, 'a bad level never reaches the database (another\'s routine: the update, then the look for a process)')
+  // a process's schedule: no level of its own — 400 (change notification-urgency-levels feedback rework)
+  await assert.rejects(A.setAlarm('me', 'p-1', 'urgent', { query }), (e) => e.status === 400)
 })
 
 test('스킬 alarm-level: 기준 · 질문 · 보기 세 개가 들어 있고, 판정 입력에 사람의 말과 루틴이 붙는다', () => {

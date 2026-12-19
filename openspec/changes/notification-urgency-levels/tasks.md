@@ -11,3 +11,11 @@
 - [x] 7. 스펙 델타 · design.md · spec-check
 - [x] 8. 영상 두 편(데모 · 구현 설명) — record.md 「## 영상」
 - [ ] 9. 아카이브할 때: `strong-alarm` Purpose(「새 테이블 · SQL 은 없다」 → 093) · `mobile-push` Purpose(참고는 푸시하지 않음) 고치기. 후속 change 후보: `notice-levels-cleanup`(남는 등급 행) · `notice-info-digest`(참고 하루 한 번 모아 보기)
+
+## 피드백 재작업 (2026-12-19 16:29 「말로 … 알람을 긴급 등으로 말로 설정하면 그렇게 설정되어야한다」)
+
+- [x] 10. main 합치기(#312 · android-release-publish · router-quick-knowledge-answers) — 충돌: strings · e2e 카탈로그 · android-app e2e README, 「알림 등급」 절도 설정에서만
+- [x] 11. 말로 정한 등급이 이긴다 — 라우터 `schedule_task.alarm` · `set_schedule_alarm`, `afterSchedule(said)` · `changeAlarm`, 스킬 주기 임무에도 등급, 스킬 `alarm-level` 기준(NL-S-01~07)
+- [x] 12. 실제 화면 F-NL-S-01~04(가짜 라우터) 4/4 — 프로세스 예약 400 · 찾지 못함, 루틴 이름의 서비스 이름이 커넥터 지름길로 새던 것 고침
+- [x] 13. 실제 모델 평가 사례 `server/eval/alarmSpoken`(사례 17 · live.mjs) — 실제 모델로 돌리는 것은 오케스트레이터
+- [x] 14. 스펙 · design 고침 · spec-check(재작업 2회차 통과) · 영상(말로 정한 등급 데모 https://youtu.be/cx6BTAjN0kE) · 검수 요청

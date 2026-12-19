@@ -24,6 +24,30 @@
 - 제작 파일 삭제 · 2026-12-19 11:57 · 27곳 · 91MB (`pgpt-pro/demo/product/notification-urgency-demo-ko` 폴더 전체 — 녹화 · 합성 · 나레이션 · 최종본 · record.mjs · 대본, `pgpt-pro/demo/explain/` 의 `notification-urgency-explain-ko` 도해 6 · 그림 6 · 나레이션 · 미리 보기 · 최종본 4 · 대본, 업로드 목록, /tmp 의 녹화용 웹 빌드 · 시험 APK · 프레임)
 - 검증 · 2026-12-19 11:54 · 단계 A+B · 통과 (verify.md)
 
+
+
+## 피드백
+
+- 2026-12-19T16:29:14+09:00 — 말로 주기적임무등을 줄때 (예약) 그 상황에 대한 알람을 긴급 등으로 말로 설정하면 그렇게 설정되어야한다.
+- 검증 · 2026-12-19 17:51 · 단계 A+B · 고칠 것 2 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 검증 · 2026-12-19 18:01 · 단계 A+B · 통과 (verify.md)
+
+## 피드백 재작업 · 구현 · 시험(2026-12-19 17:00~)
+
+- 피드백: 「말로 주기적임무등을 줄때 (예약) 그 상황에 대한 알람을 긴급 등으로 말로 설정하면 그렇게 설정되어야한다.」
+- 원인: 예약을 만든 뒤 판정 모델이 따로 한 번 더 말을 읽어 세기를 정했다 — 사람이 「긴급으로」라고 해도 판정의 무게가 문턱에 못 미치면 묻기 칩이 되거나 보통으로 남을 수 있었다. 스킬의 주기 임무는 판정 자체를 하지 않았고 알릴 때도 등급이 없었다. 이미 있는 루틴의 세기를 말로 바꾸는 길이 없었다.
+- 고친 것: 예약을 만드는 앞단 라우터 모델이 말에서 세기를 읽어 `schedule_task.alarm`(urgent · normal · info — 말했을 때만)으로 넘기면 판정 없이 그대로 저장 · 칩(`afterSchedule(said)`). 새 라우터 도구 `set_schedule_alarm`(이미 있는 루틴의 세기를 말로 — 이름 · 이 대화가 방금 만들거나 돌린 루틴, 「하나뿐인 루틴」은 고르지 않음). 스킬의 주기 임무에도 세기(만들 때 · 알릴 때 아주 긴급은 `alarm_strong` · 루틴 화면 「알림 등급」). 프로세스 예약은 세기 없음(말로 · API 400). 스킬 `alarm-level` 기준에 「사람이 말한 세기가 이긴다」. 말에 그 사람의 루틴 이름이 있으면 커넥터 · 문서 지름길이 라우터 앞에서 가져가지 않음(F-NL-S-03 이 찾음 — 「경제 채널 요약」의 「채널」).
+- main 합치기: #312 · android-release-publish · router-quick-knowledge-answers. 충돌 — strings(둘 다) · e2e 카탈로그 · android-app e2e README(main 의 절 뒤에 이 change 의 절). 「알림 등급」 절도 #312 의 다른 절처럼 설정에서만.
+- 시험: 서버 단위 34/34(+ NL-S-01~04 · setAlarm 프로세스 400) · `alarmSpoken` 3/3(NL-S-05~07), Playwright F-NL-S-01~04 4/4(자기 스택 · 가짜 라우터) · NL-F 2/2(합친 뒤 다시), 앱 JVM 55/55 · `assembleDebug`(합친 뒤).
+- 실제 모델 평가: 사례 `server/eval/alarmSpoken/cases.json` 17개 · `live.mjs`(결과 `openspec/specs/strong-alarm/e2e/results/alarm-spoken-eval.json`) — 오케스트레이터가 실제 모델로 돌림(이 에이전트는 .env 를 읽지 않음).
+- spec-check: 재작업 1회차 고칠 것 2(ADDED 의 「판정 모델이 그 세기로」 문장 · 스펙의 파일 경로) → 2회차 통과.
+- 운영 SQL 번호: 093 그대로 — main 은 087 까지, 다른 가지 088(context-app-links) · 089(milestone) · 090(model-retry), nav-direct-route 의 091 · 092 와 겹치지 않음.
+
+## 영상(피드백 재작업)
+
+- 데모(0:53 · 일부 공개 · uEngine): https://youtu.be/cx6BTAjN0kE — 이 작업 트리의 실제 Lite(자기 스택 — `e2e/lib/localStack.js`, 회사 notice-spoken-demo)를 휴대폰 크기(390)로 Playwright 녹화. 예약을 만들며 「…문제 있으면 긴급으로 알려 줘」 → 「강력 알람 · 받을 때까지 울려요」(묻지 않음) → 「그 알림은 참고로만 받을래」 → 「참고로 바꿨어요」 · 루틴 화면 참고 → 「경제 채널 요약도 긴급으로 바꿔 줘」 → 아주 긴급 · 임무 화면의 「알림 등급」. 라우터 모델 자리는 정해진 답을 주는 시험용 대역(나레이션 첫 절 · 설명란에 밝힘 — 실제 모델의 읽기는 평가 사례로 따로). 가로 16:9(휴대폰은 가로 틀 안), 나레이션은 로컬 Qwen3-TTS(안치윤 복제), 글은 codex astra 로 다듬음. 사람(정하윤) · 날씨 자리(가나시)는 지어낸 것.
+- 사진: `openspec/specs/strong-alarm/e2e/results/notification-urgency-spoken-demo-ko-frame-01~04.webp`, 시험 사진 `nl-s-*.png`.
+
 ## 검수 요청
 
-- 검수 요청 · 2026-12-19 11:56
+- 검수 요청 · 2026-12-19 18:17

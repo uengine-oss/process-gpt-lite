@@ -152,3 +152,70 @@ test('NL-U 웹 푸시: 아주 긴급 등급(종류와 상관없이)은 만질 �
   assert.equal(urgent.tag, 'pgl-alarm-n3')
   assert.equal(plain.requireInteraction, undefined)
 })
+
+// ---- 말로 정한 등급이 이긴다 (2026-12-19 피드백 「말로 주기적임무등을 줄때 (예약) 그 상황에 대한 알람을 긴급 등으로 말로 설정하면 그렇게
+// 설정되어야한다」): 라우터 모델이 사람의 말에서 읽어 schedule_task 의 alarm 으로 넘긴 등급은 판정 없이 그대로, 이미 있는 루틴은
+// set_schedule_alarm → changeAlarm. 실제 라우터 모델이 등급을 읽는지는 eval/alarmSpoken(사례 · 오케스트레이터가 돌림) ----
+test('NL-S-01 saidLevel: 라우터의 등급 이름 → 루틴의 이름, 그 밖은 null', () => {
+  assert.equal(A.saidLevel('urgent'), 'strong')
+  assert.equal(A.saidLevel('strong'), 'strong')
+  assert.equal(A.saidLevel('info'), 'info')
+  assert.equal(A.saidLevel('normal'), 'normal')
+  assert.equal(A.saidLevel(undefined), null)
+  assert.equal(A.saidLevel('loud'), null)
+})
+
+test('NL-S-02 afterSchedule: 말로 정한 등급이 있으면 판정을 묻지 않고 그대로 — 긴급 · 참고 · 보통(칩 없음, 묻지 않음)', async () => {
+  const s = { id: 's-9', name: '서버 점검', prompt: '매일 9시에 서버 상태를 확인' }
+  for (const [said, kept, chip] of [['urgent', 'strong', '강력 알람'], ['info', 'info', '참고 알림'], ['normal', null, null]]) {
+    const sets = [], adds = []
+    let asked = 0
+    const r = await A.afterSchedule({ userId: 'me', threadId: 't-1', s, text: '…', said }, {
+      decide: async () => { asked++; return { level: 'ask', p: 0.9 } },
+      set: async (...a) => { sets.push(a); return a[2] },
+      add: async (...a) => { adds.push(a) },
+    })
+    assert.equal(asked, 0, `${said}: the judge is not asked`)
+    assert.equal(r.via, 'said')
+    assert.equal(r.level, kept || 'normal')
+    assert.deepEqual(sets, kept ? [['me', 's-9', kept]] : [])
+    if (chip) assert.ok(adds[0][4].text.startsWith(chip), adds[0]?.[4]?.text)
+    else assert.equal(adds.length, 0, 'normal said: no chip, no question')
+  }
+})
+
+test('NL-S-03 afterSchedule: 말하지 않았으면 예전처럼 판정 — 묻기 칩', async () => {
+  const adds = []
+  const r = await A.afterSchedule({ userId: 'me', threadId: 't-1', s: { id: 's-3', name: '테슬라 감시', prompt: '…' }, text: '테슬라가 10% 떨어지면 알려줘' }, {
+    decide: async () => ({ level: 'ask', p: 0.8, via: 'fake' }), set: async () => { throw new Error('not set') }, add: async (...a) => { adds.push(a) },
+  })
+  assert.equal(r.level, 'ask')
+  assert.equal(r.via, 'fake')
+  assert.equal(adds[0][4].alarmAsk, true)
+})
+
+test('NL-S-04 changeAlarm: 이미 있는 루틴의 등급을 말로 바꾼다 — 바꾼 칩, 남의 루틴 · 프로세스 예약 · 등급 아님은 그대로', async () => {
+  const s = { id: 's-5', name: '재고 부족 감시' }
+  for (const [level, kept, text] of [['urgent', 'strong', '아주 긴급으로 바꿨어요'], ['info', 'info', '참고로 바꿨어요'], ['normal', 'normal', '보통 알림으로 바꿨어요']]) {
+    const sets = [], adds = []
+    const r = await A.changeAlarm({ userId: 'me', threadId: 't-1', s, level }, { set: async (...a) => { sets.push(a); return a[2] }, add: async (...a) => { adds.push(a) } })
+    assert.equal(r.level, kept)
+    assert.deepEqual(sets, [['me', 's-5', kept]])
+    assert.ok(adds[0][4].text.startsWith(text), adds[0][4].text)
+    assert.equal(adds[0][4].scheduleId, 's-5')
+  }
+  // not the person's routine (setAlarm → null): nothing said here (the caller says it could not)
+  const adds = []
+  assert.equal((await A.changeAlarm({ userId: 'me', threadId: 't', s, level: 'urgent' }, { set: async () => null, add: async (...a) => { adds.push(a) } })).level, null)
+  assert.equal(adds.length, 0)
+  // a process's schedule: no level of its own — said in the chat, nothing set
+  const said = []
+  let set = 0
+  assert.equal((await A.changeAlarm({ userId: 'me', threadId: 't', s: { id: 'p-1', name: '휴가 신청', process_id: 'vacation' }, level: 'urgent' }, { set: async () => { set++ }, add: async (...a) => { said.push(a) } })).level, null)
+  assert.equal(set, 0)
+  assert.equal(said[0][3], 'text')
+  // not a level
+  assert.equal((await A.changeAlarm({ userId: 'me', threadId: 't', s, level: 'loud' }, { set: async () => { set++ }, add: async () => {} })).level, null)
+  assert.equal(set, 0)
+})
+

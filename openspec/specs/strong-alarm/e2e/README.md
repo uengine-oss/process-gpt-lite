@@ -61,3 +61,28 @@ cd e2e && PGPT_URL=http://localhost:5245 API_URL=http://localhost:8845 PGPT_TENA
 - NL-F 2/2 통과(23초, BFF :8845 `PRO_NOTIFY_FEED=1` · 웹 :5245 · 회사 `urg-e2e`).
 - 운영 SQL 093: 로컬 DB 에 두 번 돌리고 검증 SQL(`server/sql/verify/093_notice_levels.sql`) 통과.
 
+### 말로 정한 등급이 그대로 (피드백 재작업 · 2026-12-19 「말로 주기적임무등을 줄때 (예약) 그 상황에 대한 알람을 긴급 등으로 말로 설정하면 그렇게 설정되어야한다」)
+
+```bash
+cd server && node --test test/noticeLevels.test.js test/alarms.test.js                                   # NL-S-01~04 · setAlarm(프로세스 예약 400)
+cd server && NODE_PATH=<word-extractor 가 있는 node_modules> node --test test/alarmSpoken.test.js        # NL-S-05~07 라우터 도구의 꼴 · 인자
+cd e2e && npx playwright test --project=feature tests/feature/notice-levels-spoken.spec.js             # F-NL-S-01~04 (자기 스택 · 가짜 라우터)
+cd server && NODE_PATH=<…> node eval/alarmSpoken/live.mjs <env 파일> [runs] [--judge]                    # 실제 라우터 모델 — 오케스트레이터가 돌림
+```
+
+| 시나리오 | 시험 |
+|---|---|
+| F-NL-S-01 새 루틴을 만들며 「긴급으로」라고 말했다 | F-NL-S-01(`nl-s-01-said-urgent.png` — 판정 0번 · 묻기 칩 없음 · `state.alarm = strong`) · NL-S-02 |
+| F-NL-S-02 이미 있는 루틴의 세기를 말로 바꾼다 | F-NL-S-02(`nl-s-02-changed-info.png` · 루틴 화면 참고) · NL-S-04 |
+| F-NL-S-03 스킬의 주기 임무도 말로 — 프로세스 예약은 세기가 없다 | F-NL-S-03(`nl-s-03-mission-urgent.png` — 임무 strong · 프로세스 예약은 말로도 API 로도 바뀌지 않음, 루틴 이름의 「채널」이 커넥터 지름길로 새지 않음) · NL-S-04 · AL-U setAlarm |
+| 바꿀 루틴을 찾지 못했다 | F-NL-S-04 |
+| 프로세스 예약의 세기는 API 로도 바꾸지 못한다 | F-NL-S-03 · AL-U setAlarm |
+| NL-S 실제 라우터 모델이 말의 세기를 읽는다 | `server/eval/alarmSpoken`(사례 17 — 새 루틴 · 스킬 임무에 말함 7 · 말하지 않음 2 · 바꿈 4 · 바꾸기 아님 2, 한국어 · 영어) — 결과 `results/alarm-spoken-eval.json`(오케스트레이터가 실제 모델로 돌린 뒤) |
+
+#### 결과 (2026-12-19 피드백 재작업)
+
+- 서버 단위 34/34(`noticeLevels` 12 · `alarms` · `androidAlarm` · `awareness` · `i18n-dictionary`) + `alarmSpoken` 3/3.
+- F-NL-S-01~04 4/4(18초, 자기 스택 — 회사 `notice-spoken-e2e`, 라우터 자리는 정해진 답을 주는 시험용 대역).
+- 첫 실행에서 F-NL-S-03 이 찾은 것: 「경제 채널 요약은 긴급으로 바꿔 줘」가 라우터에 가지 않고 커넥터 지름길(서비스 이름 — 「채널」)로 에이전트에게 갔다. 말에 그 사람의 루틴 이름이 들어 있으면 그 지름길 · 문서 지름길을 건너뛰게 고침.
+- 실제 라우터 모델 평가: 아직(오케스트레이터).
+

@@ -1,0 +1,82 @@
+// 말로 정한 알림 등급이 그대로 (change notification-urgency-levels — 2026-12-19 피드백 「말로 주기적임무등을 줄때 (예약) 그 상황에 대한 알람을
+// 긴급 등으로 말로 설정하면 그렇게 설정되어야한다」). 사람의 말에서 등급을 읽는 것은 앞단 라우터 모델이다(lib/agent.js routeTurn) — 이 시험은
+// 가짜 OpenAI 형식 서버로, 라우터에 가는 도구의 꼴과 돌아온 인자를 본다(실제 모델이 등급을 읽는지는 eval/alarmSpoken — 사례만, 오케스트레이터가
+// 실제 모델로 돌림). 저장 · 칩은 test/noticeLevels.test.js NL-S-02~04.
+//   NL-S-05 라우터의 schedule_task 에 alarm(urgent · normal · info, 사람이 말했을 때만 — 필수 아님)
+//   NL-S-06 라우터의 set_schedule_alarm(schedule · level · ack) — 이미 있는 예약의 등급을 말로 바꾸기, 예약 목록 줄이 그 도구를 말함
+//   NL-S-07 라우터가 돌려준 인자가 그대로 온다(말로 정한 긴급 · 바꾸기)
+//   cd server && NODE_PATH=<word-extractor 가 있는 node_modules> node --test test/alarmSpoken.test.js
+import test, { after, before } from 'node:test'
+import assert from 'node:assert/strict'
+import http from 'node:http'
+
+let respond = () => ({ content: 'DELEGATE' })
+const calls = []
+const server = http.createServer((req, res) => {
+  let raw = ''
+  req.on('data', (d) => { raw += d })
+  req.on('end', async () => {
+    const b = JSON.parse(raw || '{}')
+    calls.push(b)
+    const r = (await respond(b)) || {}
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: r.content ?? null, ...(r.tool_calls ? { tool_calls: r.tool_calls } : {}) }, finish_reason: 'stop' }] }))
+  })
+})
+
+let A, lang
+before(async () => {
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  Object.assign(process.env, { PRO_LLM_BASE_URL: `http://127.0.0.1:${server.address().port}/v1`, PRO_LLM_API_KEY: 'test', PRO_LLM_FAST_MODEL: 'fast-m',
+    PRO_LLM_FRONT_MODEL: 'front-m', PRO_LLM_KEYS: 'off', PRO_ROUTER_HINT_MS: '200', PRO_DEEPAGENTS_URL: 'http://127.0.0.1:9' })
+  A = await import('../lib/agent.js')
+  lang = await import('../lib/lang.js')
+})
+after(async () => {
+  server.close()
+  const { pool } = await import('../lib/supa.js')
+  await pool.end().catch(() => {})
+  const { closeOntology } = await import('../lib/ontology/store.js')
+  await closeOntology().catch(() => {})
+})
+
+const user = { id: '00000000-0000-0000-0000-0000000000ac', name: '정하윤' }
+const session = { access_token: 'test' }
+const tool = (body, name) => (body.tools || []).find((t) => t.function.name === name)?.function
+const call = (name, args) => ({ tool_calls: [{ id: 'c1', type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
+
+test('NL-S-05 schedule_task 에 alarm — 세 등급, 사람이 말했을 때만(필수 아님)', async () => {
+  respond = () => ({ content: 'DELEGATE' })
+  calls.length = 0
+  await A.routeTurn({ user, session, hist: [{ role: 'user', content: '매일 아침 9시에 서버 점검해 줘' }], now: 'now' })
+  const st = tool(calls.at(-1), 'schedule_task')
+  assert.ok(st, 'schedule_task offered')
+  assert.deepEqual(st.parameters.properties.alarm.enum, ['urgent', 'normal', 'info'])
+  assert.ok(!st.parameters.required.includes('alarm'), 'left out when nothing was said')
+  assert.match(st.parameters.properties.alarm.description, /only when their own words/)
+})
+
+test('NL-S-06 set_schedule_alarm — 이미 있는 예약의 등급을 말로, schedule · level · ack 필수', async () => {
+  respond = () => ({ content: 'DELEGATE' })
+  calls.length = 0
+  await A.routeTurn({ user, session, hist: [{ role: 'user', content: '그거 바꿔 줘' }], now: 'now' })
+  const sa = tool(calls.at(-1), 'set_schedule_alarm')
+  assert.ok(sa, 'set_schedule_alarm offered')
+  assert.deepEqual(sa.parameters.properties.level.enum, ['urgent', 'normal', 'info'])
+  assert.deepEqual(sa.parameters.required, ['schedule', 'level', 'ack'])
+  // (English screen: the same tool, English words for what a person reads)
+  calls.length = 0
+  await lang.withLang('en', () => A.routeTurn({ user, session, hist: [{ role: 'user', content: 'change that' }], now: 'now' }))
+  assert.ok(tool(calls.at(-1), 'set_schedule_alarm'))
+})
+
+test('NL-S-07 라우터가 읽은 등급이 인자로 그대로 온다 — 새 예약의 alarm, 이미 있는 예약의 level', async () => {
+  respond = () => call('schedule_task', { name: '서버 점검', cron: '0 9 * * *', prompt: '서버 상태 확인, 문제 있으면 알림', alarm: 'urgent', ack: '네, 매일 9시에 점검할게요.' })
+  let r = await A.routeTurn({ user, session, hist: [{ role: 'user', content: '매일 9시에 서버 점검하고 문제 있으면 긴급으로 알려 줘' }], now: 'now' })
+  assert.equal(r.call.function.name, 'schedule_task')
+  assert.equal(r.args.alarm, 'urgent')
+  respond = () => call('set_schedule_alarm', { schedule: '서버 점검', level: 'info', ack: '참고로 바꿀게요.' })
+  r = await A.routeTurn({ user, session, hist: [{ role: 'user', content: '서버 점검 알림은 참고로만 해 줘' }], now: 'now' })
+  assert.equal(r.call.function.name, 'set_schedule_alarm')
+  assert.deepEqual([r.args.schedule, r.args.level], ['서버 점검', 'info'])
+})

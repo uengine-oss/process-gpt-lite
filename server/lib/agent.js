@@ -170,6 +170,9 @@ const ROUTER_TOOLS = [
           skill: { type: 'string', description: 'If one of the available skills (listed in the system message) does this job, its exact name. The run then executes that skill as a mission. A skill is one person\'s job done by one agent: results go only to the person who set it up.' },
           process: { type: 'string', description: 'If one of the processes (listed in the system message) is the job to run on this schedule, its exact id. Each run then starts a new instance of that process. Use a process (not a skill) when the work passes between people or roles (검토·승인·결정을 다른 사람/역할이 함), branches on a decision, or chains several agents/skills — each step then goes to whoever holds its role.' },
           params: { type: 'object', description: 'Inputs taken from the request. For a skill, what the skill needs, e.g. {"channel":"@경제사냥꾼","sectors":["코스피","반도체"]}. For a process, its first-step fields (listed with the process), e.g. {"sources":"Facebook","topics":"AI 업무 자동화"}' },
+          // (알림 급함 등급 — change notification-urgency-levels, 2026-12-19 feedback: a level the person says is the level kept, lib/alarms.js
+          // afterSchedule; left out, the judge reads their words with the skill alarm-level)
+          alarm: { type: 'string', enum: ['urgent', 'normal', 'info'], description: "How the person wants to be told about this task's results — only when their own words in this request say it. urgent: rings on the phone until they answer it; info: no alert at all, only kept on Home's list; normal: an ordinary notification. Leave it out when they said nothing about how to be told." },
           ack: { type: 'string', description: '해요체 확인 문장 한두 개. 첫 실행 시각은 말하지 말 것(시스템이 따로 표시)' },
         },
         required: ['name', 'prompt', 'ack'],
@@ -182,6 +185,18 @@ const ROUTER_TOOLS = [
       name: 'run_schedule_now',
       description: 'Run one of the user\'s existing scheduled tasks (listed in the system message) right now, once, to try it: "지금 한 번 실행해 봐", "곧바로 돌려 봐", "테스트로 실행해 줘". Never make a new schedule for this. Only for a scheduled task — the one the message names, or the one this conversation just set up or ran. Not when the message asks to run something else it names (a script, code, a file, a program, a process, a skill, a command): that is not a scheduled task.',
       parameters: { type: 'object', properties: { schedule: { type: 'string', description: 'the id or exact name of the scheduled task' }, ack: { type: 'string', description: '해요체 한 문장' } }, required: ['schedule', 'ack'] },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'set_schedule_alarm',
+      // (change notification-urgency-levels, 2026-12-19 feedback: a level said later in words is kept too — lib/alarms.js changeAlarm)
+      description: "Change how the person is told about one of their existing scheduled tasks (listed in the system message): its notice level, as their words in this message say. Only for a task that already exists — the one the message names, or the one this conversation just set up or ran. A new task with its level is schedule_task (alarm).",
+      parameters: { type: 'object', properties: {
+        schedule: { type: 'string', description: 'the id or exact name of the scheduled task' },
+        level: { type: 'string', enum: ['urgent', 'normal', 'info'], description: 'urgent: rings on the phone until they answer it; normal: an ordinary notification; info: no alert at all, only kept on Home\'s list' },
+        ack: { type: 'string', description: '해요체 한 문장' } }, required: ['schedule', 'level', 'ack'] },
     },
   },
   {
@@ -1251,6 +1266,12 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
 
   // an app's folder is named after the app: "휴가 일수 관리에 … 추가해줘" is a record, not a folder change
   const namedApp = await PanelApps.appNamed(user, text).catch(() => null)
+  // words that name one of the person's scheduled tasks (its own name in them, as pickSchedule finds it — not a reading of the words) are
+  // about that task — 「경제 채널 요약은 긴급으로 바꿔 줘」: the router's (set_schedule_alarm · run_schedule_now), not the connector or document
+  // shortcuts below that a service's or a document's name in the task's name would trip (change notification-urgency-levels feedback rework)
+  let namedTaskP = null
+  const namedTask = () => (namedTaskP ||= files.length ? Promise.resolve(false)
+    : listSchedules(userId).then((list) => !!pickSchedule(list, text, [], { only: false })).catch(() => false))
   // 스킬 다듬기 (change skill-fork-lifecycle): the reading settles here, before the skill-authoring shortcut — 「… 스킬 작성 규칙을 다듬어」 is
   // a refinement of that skill, not a new one. refine → the person's fork of it (folderTurn); mention → the words go on as any other, with
   // 「'<스킬>' 스킬의 내 fork 에 담을까요?」 beside them; nothing, late, under a bar → as any other, nothing asked
@@ -1337,7 +1358,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // (a request about one of the user's panel apps — "팀 공유 캘린더에서 …" — is not a Google Calendar question)
   if (!namedApp && !planTools.length && await connectorFirst(user, text) && !RECURRING.test(text) && !/브라우저|사이트에\s*접속|\bbrowser\b|log\s*in to/i.test(text) && !generationPending(threadId)
     // (an administrator changing the company's guardrails — 「유튜브에 올리는 건 묻지 말고」 names a service too: the router's card, not the agent)
-    && !(await guardrailWords())) {
+    && !(await guardrailWords()) && !(await namedTask())) {
     return delegate({ user, session, threadId, text, onDelta })
   }
   if (generationPending(threadId)) {
@@ -1364,7 +1385,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // (a process that names documents among its steps — "…제안서를 만들어" — is still the router's create;
   // "Make a process for the Moonlight Coffee proposal: …" is a new process, not a document: the router's
   // process tool designs it, as the Korean request always went)
-  if (!namedApp && !planTools.length && (DOC_REQUEST.test(text) || (DOC_REQUEST_EN.test(text) && !PROCESS_REQUEST_EN.test(text))) && !/패널|위젯|앱|프로세스|\b(panel|widget|app)\b/i.test(text) && !RECURRING.test(text)) {
+  if (!namedApp && !planTools.length && (DOC_REQUEST.test(text) || (DOC_REQUEST_EN.test(text) && !PROCESS_REQUEST_EN.test(text))) && !/패널|위젯|앱|프로세스|\b(panel|widget|app)\b/i.test(text) && !RECURRING.test(text) && !(await namedTask())) {
     return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta })
   }
   // An address plus a site action ("테스트 상점(http://…/login)에 로그인해서 …") is the browser agent's: the router
@@ -1507,7 +1528,9 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
         // a plain routine's alarm level, read by a model from the person's words (lib/alarms.js): a strong alarm asked for is set and said;
         // one that would be costly to miss is asked about; otherwise nothing. Not awaited — the turn ends now, the chip follows; a failure
         // stays in the log
-        if (!useSkill && !proc) import('./alarms.js').then((A) => A.afterSchedule({ userId, threadId, s, text, lang: isEn() ? 'en' : 'ko' }))
+        // (a skill's mission too — its runs tell the person as a routine's do, lib/missions.js; the level the person said — the router's alarm
+        // — wins over the judge: change notification-urgency-levels, 2026-12-19 feedback)
+        if (!proc) import('./alarms.js').then((A) => A.afterSchedule({ userId, threadId, s, text, lang: isEn() ? 'en' : 'ko', said: args.alarm }))
           .catch((e) => console.warn('[alarm] after schedule', e.message))
         // 예약마다 로그인 동의 (lib/scheduleLogins.js — spec scheduled-login-consent): a schedule whose work is the person's own account's on a
         // site asks once on a card whether its runs may sign in there. Not awaited — the chip goes up now, the card follows; a process never asks
@@ -1527,6 +1550,18 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       // (the router model read the person's typed words as 「run that one now」: that run is the person's own — spec agent-browser 「사람이 있을
       // 때만 …」. Only the router model picks a run now — no word rule: no sign-in rests on a regular expression's reading)
       await runScheduleNowTurn({ userId, threadId, s, acked: true, by: typedBy(turnCtx.getStore()) })
+      break
+    }
+    case 'set_schedule_alarm': {
+      // the person's words change an existing routine's notice level (lib/alarms.js changeAlarm) — found as run_schedule_now finds one, but
+      // never 「the only one the person has」: a level is changed only on the task the words name or this conversation just set up or ran
+      const list = await listSchedules(userId)
+      const s = list.find((x) => x.id === args.schedule || x.id.startsWith(String(args.schedule || '')) && String(args.schedule || '').length >= 8)
+        || pickSchedule(list, `${args.schedule || ''} ${text}`, recentScheduleIds(await history(threadId, 16)), { only: false })
+      if (!s) { await addMessage(userId, threadId, 'agent', 'text', { text: L('어느 예약 작업인지 찾지 못했어요. 작업 이름을 알려 주세요.', "I couldn't tell which scheduled task you mean. Tell me its name.") }); break }
+      const A = await import('./alarms.js')
+      const r = await A.changeAlarm({ userId, threadId, s, level: args.level })
+      if (!r.level && !s.process_id) await addMessage(userId, threadId, 'agent', 'text', { text: L('알림 등급을 바꾸지 못했어요. 예약된 작업 화면의 「알림 등급」에서 바꿔 주세요.', "I couldn't change the notice level. Change it under 「Notice level」 on the scheduled task's screen.") })
       break
     }
     case 'create_panel':
@@ -1794,7 +1829,7 @@ async function scheduleCatalogHint(userId) {
   const list = await listSchedules(userId).catch(() => [])
   if (!list.length) return ''
   const items = list.slice(0, 12).map((s) => `${s.id.slice(0, 8)} ${s.name}${s.paused ? L('(멈춤)', ' (paused)') : ''}`).join(' / ')
-  return L(`\n내 예약 작업(지금 한 번 실행은 run_schedule_now, 새 예약이 아님): ${items}`, `\nMy scheduled tasks (run one now with run_schedule_now, not a new schedule): ${items}`)
+  return L(`\n내 예약 작업(지금 한 번 실행은 run_schedule_now, 알림 등급 바꾸기는 set_schedule_alarm — 새 예약이 아님): ${items}`, `\nMy scheduled tasks (run one now with run_schedule_now, change how one tells me with set_schedule_alarm — not a new schedule): ${items}`)
 }
 
 // Whether my_pc may be offered in this turn (change my-pc-handoff): the person's own typed words — not words Lite composed, a habit's, a

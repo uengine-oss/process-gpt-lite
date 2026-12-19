@@ -1,6 +1,6 @@
 # ADR: 알림 급함 등급 — 아주 긴급 · 보통 · 참고, 만든 쪽이 정하고 안드로이드 앱이 등급대로 알린다
 
-- 상태: 제안 · 2026-12-19 (구현 · 시험 끝, 검수 대기)
+- 상태: 제안 · 2026-12-19 (구현 · 시험 끝, 검수 대기) · 같은 날 피드백 재작업(결정 6 — 말로 정한 등급이 이긴다)
 - 결정 기록 번호: 없음(D-MMDD-NN 을 받지 않은 change) · 작업 보드 임무: 없음(change 보드만)
 - 결정 기록: change 보드 `notification-urgency-levels`(대시보드 요청 · PO — 구현 뒤 역으로 스펙 · 설계. 고치는 change: `android-strong-alarm`. 위임 판단: 등급을 둘 곳 · 사람마다 설정의 범위 · 상황 단서의 울림)
 - 스펙: `openspec/specs/strong-alarm` — 추가 「알림마다 급함 등급이 있고, 만든 쪽이 정한다」, 수정 「루틴마다 알림 세기가 있다」 · 「세기는 모델이 사람 말에서 읽고, 애매하면 묻는다」 · 「강력 알람은 받을 때까지 울리고, 받음은 서버까지 간다」. `openspec/specs/android-app` — 추가 「안드로이드 앱은 급함 등급대로 알리고, 사람이 등급마다 고른다」, 수정 「웹과 앱은 다리로 알람을 주고받는다」 · 「상황 판단은 휴대폰 안의 경량 모델이 회사의 기준으로 한다」 · 「단서만 Lite 에 올라가 Home 카드가 된다」(수정 3)
@@ -66,6 +66,18 @@
 
 **선택하지 않은 안:** 페이지가 카드를 넘길 때만 울리기 — 앱이 뒤에 있으면 늦는다. 카드를 `notifyNotice` 로 넘기고 앱이 「이미 알린 단서」를 가리기 — 단서 id 와 알림 id 가 달라 서버 왕복이 필요하고, 계약이 등급 말고 종류까지 알아야 한다.
 
+### 6. 사람이 말로 정한 등급이 이긴다 — 라우터가 읽어 도구 인자로, 이미 있는 예약은 「알림 등급 바꾸기」 도구로 (피드백 재작업)
+
+검수 피드백(2026-12-19 16:29): 「말로 주기적임무등을 줄때 (예약) 그 상황에 대한 알람을 긴급 등으로 말로 설정하면 그렇게 설정되어야한다.」 전에는 예약을 만든 뒤 판정 모델이 스킬 `alarm-level` 로 사람의 말과 루틴을 읽어 세기를 정했다. 사람이 「긴급으로」라고 말해도 판정의 무게가 문턱에 못 미치면 묻기 칩이 되거나 보통으로 남을 수 있었고, 스킬의 주기 임무는 판정 자체를 하지 않았으며, 이미 있는 루틴의 세기를 말로 바꾸는 길이 없었다.
+
+- 새 예약: 앞단 라우터 모델(예약을 만드는 바로 그 모델)이 사람의 말에서 세기를 읽어 `schedule_task` 의 `alarm`(urgent · normal · info — 사람이 말했을 때만, 필수 아님)으로 넘긴다. `afterSchedule` 은 그 인자가 있으면 그대로 저장하고(`saidLevel`) 판정을 부르지 않는다(묻기 칩도 없음). 인자가 없을 때만 예전처럼 판정한다.
+- 이미 있는 예약: 라우터 도구 `set_schedule_alarm`(schedule · level · ack). 루틴을 찾는 법은 `run_schedule_now` 와 같되(이름 · 이 대화가 방금 만들거나 돌린 루틴) 「하나뿐인 루틴」으로는 고르지 않는다 — 세기는 가리킨 루틴에만 바꾼다. 사람의 말에 그 사람의 루틴 이름이 들어 있으면(이름 찾기 — 뜻 읽기가 아님) 커넥터 · 문서 지름길이 그 말을 라우터 앞에서 가져가지 않는다(「경제 채널 요약」의 「채널」이 커넥터 지름길로 새던 것을 F-NL-S-03 이 찾음). `changeAlarm` 이 그 사람의 루틴이면 바꾸고 「…로 바꿨어요」 칩. 라우터의 예약 목록 줄이 이 도구를 말한다.
+- 스킬의 주기 임무: 같은 세기를 갖는다 — 만들 때 판정 · 말한 등급, 알릴 때 아주 긴급은 `alarm_strong` 행 · 참고는 등급 참고, 루틴 화면 「알림 등급」. 프로세스를 시작하는 예약은 세기가 없다(그 알림은 프로세스의 단계가 낸다 — 말로 바꾸라 하면 그렇게 말한다).
+- 판정 기준(스킬 `alarm-level`)에도 「사람이 말한 세기가 이긴다 · 묻지 않는다」를 적었다 — 라우터가 인자를 못 읽은 때의 두 번째 길.
+- 말에서 세기를 읽는 것은 모델이다(정규식 · 낱말 목록 없음). 실제 라우터 모델이 읽는지는 평가 사례 `server/eval/alarmSpoken`(새 루틴 · 스킬 임무에 말함 · 말하지 않음 · 바꿈 · 바꾸기 아님, 한국어 · 영어)로 잰다 — 오케스트레이터가 실제 모델로 돌린다.
+
+**선택하지 않은 안:** 판정의 문턱을 낮추거나 「사람이 말했다」 보기를 더하기 — 판정은 예약이 만들어진 뒤 따로 한 번 더 모델을 부르는 길이라, 예약을 만드는 라우터가 이미 읽은 말을 다시 읽게 된다(느리고 어긋날 수 있음). 예약 뒤에 사람에게 늘 세기를 묻기 — 말로 정한 사람에게 다시 묻는 것이 이번 피드백이 싫어한 것. 말에 든 낱말로 세기를 정하기 — 저장소 규칙(뜻은 모델이 읽음).
+
 ### 5. 사람마다 선택은 그 휴대폰에
 
 울리는 것은 안드로이드 앱뿐이라 선택을 앱의 「서버 · 알람 설정」 › 「알림 등급」에 둔다. 기본은 아주 긴급 「그래도 울리기」 · 아주 긴급 · 상황 단서 「알림만」 · 보통 「소리 내기」 · 참고 「목록에만」이고, 그 휴대폰에만 남는다.
@@ -95,7 +107,8 @@ classDiagram
   }
   class alarms["server lib/alarms.js"] {
     LEVELS alarmOf(s) urgencyOfRoutine(s)
-    setAlarm(level) levelOf(p) chipFor(level)
+    setAlarm(level) levelOf(p) chipFor(level, changed)
+    saidLevel(v) afterSchedule(said) changeAlarm(level)
   }
   class missions["server lib/missions.js"] {
     runPromptSchedule() level to notifyUser
@@ -112,6 +125,9 @@ classDiagram
     NoticeStore settings · first(id)
     NoticeNotifier post(notice, loud)
   }
+  class Router["server lib/agent.js 라우터 도구"] {
+    schedule_task(alarm) set_schedule_alarm(schedule, level)
+  }
   class Bridge["android MainActivity.Bridge"] {
     raiseAlarm(json) notifyNotice(json)
   }
@@ -121,6 +137,7 @@ classDiagram
   notify --> noticeLevels
   noticeLevels --> pro_notice_levels
   missions --> alarms
+  Router --> alarms
   missions --> notify
   awareness --> notify
   androidAlarm ..> Bridge
@@ -160,6 +177,36 @@ sequenceDiagram
     end
   end
   Note over A: 상황 단서: 급함이 notifyUrgency 이상이면 알림, 높음이고 「울리기」면 강력 알람도(raiseUrgent · decideClue)
+```
+
+### 흐름 — 말로 정한 등급 (결정 6)
+
+```mermaid
+sequenceDiagram
+  participant P as 사람(채팅 · 음성)
+  participant R as 앞단 라우터 모델
+  participant B as BFF (agent.js · alarms.js)
+  participant J as 판정 모델(스킬 alarm-level)
+  participant D as pro_schedules
+  P->>R: 「매일 9시에 서버 점검하고 문제 있으면 긴급으로 알려 줘」
+  R->>B: schedule_task({…, alarm: urgent})
+  B->>D: 예약(루틴 · 스킬 주기 임무)
+  alt alarm 이 있음(사람이 말함)
+    B->>D: state.alarm = strong (saidLevel)
+    B-->>P: 「예약됨」 · 「강력 알람 · 받을 때까지 울려요」 칩 — 판정 · 묻기 없음
+  else alarm 이 없음
+    B->>J: 사람의 말 · 루틴 → 강력 · 묻기 · 보통 · 참고
+    J-->>B: 확률
+    B-->>P: 칩 또는 묻기 칩(예전과 같음)
+  end
+  P->>R: 「그 알림은 참고로만 받을래」
+  R->>B: set_schedule_alarm({schedule, level: info})
+  alt 그 사람의 루틴 · 스킬 임무
+    B->>D: state.alarm = info (changeAlarm)
+    B-->>P: 「참고로 바꿨어요 · …」 칩
+  else 프로세스 예약
+    B-->>P: 「알림 등급이 따로 없어요」(바꾸지 않음)
+  end
 ```
 
 ### 배포
@@ -204,6 +251,8 @@ flowchart LR
 
 - 서버 단위: `noticeLevels.test.js` 8/8(등급 저장 · 테이블 없을 때와 5분 뒤 다시 · 등급 행을 먼저 쓰기 · 만든 쪽 · 참고 칩 · 앱에 넘기기(상황 카드는 넘기지 않음) · 웹 푸시), `alarms.test.js`(등급 셋 · 참고 판정), `androidAlarm` · `awareness` · `i18n-dictionary` 함께 30/30(급함 낮은 단서 = 참고는 푸시하지 않음 — `pushable`). 로컬 DB 에서 `notifyUser` 를 직접 불러 등급 행 먼저 · 건너뛰면 지움 · 남는 행 0 을 확인.
 - 앱 JVM: `NoticePolicyTest` 7/7(`notifyNotice` 는 아주 긴급에 「bad」 포함, + 기존 48/48 — 모두 55/55).
-- 화면(Playwright): `e2e/tests/feature/notice-levels.spec.js` NL-F-01a · b · c · 02.
+- 화면(Playwright): `e2e/tests/feature/notice-levels.spec.js` NL-F-01a · b · c · 02, 피드백 재작업 `e2e/tests/feature/notice-levels-spoken.spec.js` F-NL-S-01~04 4/4(가짜 라우터가 실제 모델의 읽기를 대신함 — 말한 긴급 · 말로 참고 · 스킬 주기 임무 · 프로세스 예약 400 · 찾지 못함).
+- 피드백 재작업 단위: `noticeLevels.test.js` NL-S-01~04(말한 등급 · 판정 안 함 · 바꾸기 · 프로세스 예약), `alarms.test.js` setAlarm(프로세스 예약 400), `alarmSpoken.test.js` NL-S-05~07(라우터 도구의 꼴 · 인자) — 서버 단위 모두 34/34 + 3/3.
+- 실제 모델 평가: 사례 `server/eval/alarmSpoken/cases.json` 17개 · `live.mjs` — 오케스트레이터가 돌림(결과 `openspec/specs/strong-alarm/e2e/results/alarm-spoken-eval.json`).
 - 에뮬레이터: NL-E-00(아주 긴급 루틴 → 알람 화면 · 「받음」) · 01(설정 「알림 등급」) · 02(앱이 뒤에 있을 때 보통 알림 · 참고는 없음 · Home 꼬리표) — `openspec/specs/android-app/e2e/README.md`.
 - 운영 SQL 093: 로컬 DB 에 두 번 돌리고 검증 SQL 통과.

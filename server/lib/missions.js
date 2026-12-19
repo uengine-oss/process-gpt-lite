@@ -422,7 +422,12 @@ async function runMissionAs(s, trigger, opts = {}) {
       await addMessage(s.user_id, t, 'agent', 'text', { text: said, ...(out.tools?.length ? { work: [...new Set(out.tools)].slice(0, 12).map((tool) => ({ tool })) } : {}), ...aside(own) })
       if (own) await listOwn(s.user_id, own, s.prompt, said).catch((e) => console.warn('[mission] list', e.message))
       // a skill run is the owner's own job: only the person who set it up hears about it
-      if (!(trigger === 'manual' && opts.test)) await notifyUser(s.user_id, { type: 'mission', title: s.name, text: summary, url: own ? chatUrl(own) : `/pro/threads/${t}` })
+      // (at the mission's level, as a routine's run — change notification-urgency-levels, 2026-12-19 feedback 「말로 주기적임무등을 줄때 …
+      // 긴급 등으로 말로 설정하면 그렇게」: 아주 긴급 is the strong alarm's own notice, 참고 stays on Home's list)
+      const url = own ? chatUrl(own) : `/pro/threads/${t}`
+      if (!(trigger === 'manual' && opts.test)) await notifyUser(s.user_id, alarmOf(s) === 'strong'
+        ? { type: NOTICE_TYPE, title: s.name, text: String(summary).slice(0, 300), url, level: 'urgent' }
+        : { type: 'mission', title: s.name, text: summary, url, level: urgencyOfRoutine(s) })
       const telegram = await deliverTelegram(s, said, t, aside(own))
       if (telegram) await q(`update pro_mission_runs set result = coalesce(result,'{}'::jsonb) || $2::jsonb where id=$1`, [run.id, JSON.stringify({ telegram })])
     }

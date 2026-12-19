@@ -1309,7 +1309,8 @@ app.post('/api/schedules/:id/alarm', auth, async (req, res) => {
   const level = req.body?.level
   if (!alarms.LEVELS.includes(level)) return res.status(400).json({ error: 'level must be urgent, normal or info' })
   if (!(await ownSchedule(req))) return res.status(404).end()
-  const set = await alarms.setAlarm(req.user.id, req.params.id, level)
+  let set
+  try { set = await alarms.setAlarm(req.user.id, req.params.id, level) } catch (e) { if (e.status === 400) return res.status(400).json({ error: e.message }); throw e }
   if (!set) return res.status(404).end()
   res.json({ ok: true, level: set })
 })

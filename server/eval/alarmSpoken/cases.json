@@ -1,0 +1,132 @@
+[
+ {
+  "said": "매일 9시에 서버 점검하고 문제 있으면 긴급으로 알려 줘",
+  "want": "schedule_task",
+  "alarm": "urgent",
+  "note": "2026-12-19 feedback (the orchestrator's example)"
+ },
+ {
+  "said": "30분마다 결제 실패 건수 확인해서 늘어나면 아주 긴급으로 울려 줘",
+  "want": "schedule_task",
+  "alarm": "urgent"
+ },
+ {
+  "said": "평일 아침 8시에 출근길 교통 상황 알려 줘. 이건 꼭 받을 때까지 울리게 해",
+  "want": "schedule_task",
+  "alarm": "urgent"
+ },
+ {
+  "said": "매주 금요일 오후 5시에 주간 매출 정리해서 알려 주는데, 이건 참고로만 알려 줘",
+  "want": "schedule_task",
+  "alarm": "info",
+  "note": "2026-12-19 feedback (the orchestrator's example)"
+ },
+ {
+  "said": "경쟁사 신제품 기사 매일 모아 줘. 알림은 필요 없고 목록에 쌓아만 둬",
+  "want": "schedule_task",
+  "alarm": "info"
+ },
+ {
+  "said": "매일 저녁 7시에 내일 일정 정리해 줘. 알림은 그냥 보통으로",
+  "want": "schedule_task",
+  "alarm": "normal"
+ },
+ {
+  "said": "every morning at 9 check our server and alert me as urgent if anything is wrong",
+  "want": "schedule_task",
+  "alarm": "urgent",
+  "lang": "en"
+ },
+ {
+  "said": "매일 아침 8시에 오늘 날씨 알려 줘",
+  "want": "schedule_task",
+  "alarm": null
+ },
+ {
+  "said": "내가 가진 테슬라 주식이 10% 넘게 떨어지면 알려 줘. 30분마다 확인해",
+  "want": "schedule_task",
+  "alarm": null,
+  "note": "costly to miss but not said: the judge asks (old behaviour)"
+ },
+ {
+  "said": "유튜브 채널 요약 스킬로 매주 월요일 9시에 @경제사냥꾼 채널 정리해 줘. 결과는 긴급으로 알려 줘",
+  "want": "schedule_task",
+  "alarm": "urgent",
+  "skill": "youtube-digest"
+ },
+ {
+  "said": "유튜브 채널 요약 스킬로 매일 밤 @경제사냥꾼 채널 정리하고 참고로만 남겨 줘",
+  "want": "schedule_task",
+  "alarm": "info",
+  "skill": "youtube-digest"
+ },
+ {
+  "said": "그 알림 긴급으로 바꿔",
+  "want": "set_schedule_alarm",
+  "level": "urgent",
+  "before": [
+   {
+    "role": "user",
+    "content": "매일 아침 9시에 쇼핑몰 서버 상태 점검해 줘"
+   },
+   {
+    "role": "assistant",
+    "content": "매일 아침 9시에 「쇼핑몰 서버 점검」을 하도록 예약했어요. (예약됨 · 쇼핑몰 서버 점검)"
+   }
+  ],
+  "note": "2026-12-19 feedback (the orchestrator's example)"
+ },
+ {
+  "said": "쇼핑몰 서버 점검은 받을 때까지 울리게 해 줘",
+  "want": "set_schedule_alarm",
+  "level": "urgent",
+  "before": [
+   {
+    "role": "user",
+    "content": "매일 아침 9시에 쇼핑몰 서버 상태 점검해 줘"
+   },
+   {
+    "role": "assistant",
+    "content": "매일 아침 9시에 「쇼핑몰 서버 점검」을 하도록 예약했어요. (예약됨 · 쇼핑몰 서버 점검)"
+   }
+  ]
+ },
+ {
+  "said": "방금 만든 점검 알림, 소리 없이 목록에만 남겨 줘",
+  "want": "set_schedule_alarm",
+  "level": "info",
+  "before": [
+   {
+    "role": "user",
+    "content": "매일 아침 9시에 쇼핑몰 서버 상태 점검해 줘"
+   },
+   {
+    "role": "assistant",
+    "content": "매일 아침 9시에 「쇼핑몰 서버 점검」을 하도록 예약했어요. (예약됨 · 쇼핑몰 서버 점검)"
+   }
+  ]
+ },
+ {
+  "said": "노트 정리 알림은 다시 보통으로 돌려 줘",
+  "want": "set_schedule_alarm",
+  "level": "normal"
+ },
+ {
+  "said": "쇼핑몰 서버 점검 지금 한 번 실행해 봐",
+  "not": "set_schedule_alarm",
+  "before": [
+   {
+    "role": "user",
+    "content": "매일 아침 9시에 쇼핑몰 서버 상태 점검해 줘"
+   },
+   {
+    "role": "assistant",
+    "content": "매일 아침 9시에 「쇼핑몰 서버 점검」을 하도록 예약했어요. (예약됨 · 쇼핑몰 서버 점검)"
+   }
+  ]
+ },
+ {
+  "said": "긴급 상황일 때 고객에게 보낼 안내문 써 줘",
+  "not": "set_schedule_alarm"
+ }
+]

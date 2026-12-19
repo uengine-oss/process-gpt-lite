@@ -5,8 +5,12 @@
 //                   words ask for it), ask (missing it would be costly but the person did not say — the chat asks with two buttons), or
 //                   normal. The criteria are the skill alarm-level (skills/alarm-level: SKILL.md, prompts/*.md, rules.json; a company's own
 //                   copy wins — lib/skillPack.js). No judgment (no judge, an error, unsure) → normal, nothing said.
-//   afterSchedule — what the chat gets right after 「예약됨」: a chip saying it is a strong alarm, or the question; nothing for normal
-//   setAlarm      — the person's choice (POST /api/schedules/:id/alarm), own routines only
+//   afterSchedule — what the chat gets right after 「예약됨」: a chip saying it is a strong alarm, or the question; nothing for normal.
+//                   A level the person said themselves wins (2026-12-19 feedback 「말로 … 알람을 긴급 등으로 말로 설정하면 그렇게 설정되어야
+//                   한다」): the router model reads it from their words into schedule_task's `alarm` argument (lib/agent.js) — that level is
+//                   kept as said and the judge is not asked; the judge reads the words only when the person said nothing about it
+//   changeAlarm   — the person's words about a routine that already exists (the router's set_schedule_alarm: 「그 알림 … 로 바꿔」)
+//   setAlarm      — the person's choice (POST /api/schedules/:id/alarm, the routine screen's 「알림 등급」), own routines only
 // A run of a strong routine that has something to say writes a notice of type 'alarm_strong' (lib/missions.js runPromptSchedule); the
 // Android app raises it (src/androidAlarm.js), and its 「받음」 is POST /api/notifications/:id/dismiss.
 import { q } from './supa.js'
@@ -31,15 +35,19 @@ export const alarmOf = (s) => (s?.state?.alarm === 'strong' || s?.state?.alarm =
 /** the same as a notice level (lib/noticeLevels.js): urgent · normal · info */
 export const urgencyOfRoutine = (s) => ({ strong: 'urgent', info: 'info' })[alarmOf(s)] || 'normal'
 
-/** sets (urgent · strong · info) or removes (normal) state.alarm of the person's own routine → the level as asked, or null when it is not theirs */
+/** sets (urgent · strong · info) or removes (normal) state.alarm of the person's own routine → the level as asked, or null when it is not theirs.
+ * A process's schedule has no level of its own (its notices are its steps') — 400, as the chat's words say (changeAlarm) */
 export async function setAlarm(userId, scheduleId, level, { query = q } = {}) {
   if (!LEVELS.includes(level)) throw Object.assign(new Error('level must be urgent, normal or info'), { status: 400 })
   const keep = level === 'urgent' || level === 'strong' ? 'strong' : level === 'info' ? 'info' : null
   const sql = keep
-    ? `update pro_schedules set state = coalesce(state,'{}'::jsonb) || jsonb_build_object('alarm',$3::text) where id=$1 and user_id=$2 returning id`
-    : `update pro_schedules set state = coalesce(state,'{}'::jsonb) - 'alarm' where id=$1 and user_id=$2 returning id`
+    ? `update pro_schedules set state = coalesce(state,'{}'::jsonb) || jsonb_build_object('alarm',$3::text) where id=$1 and user_id=$2 and process_id is null returning id`
+    : `update pro_schedules set state = coalesce(state,'{}'::jsonb) - 'alarm' where id=$1 and user_id=$2 and process_id is null returning id`
   const rows = await query(sql, keep ? [scheduleId, userId, keep] : [scheduleId, userId])
-  return rows?.length ? level : null
+  if (rows?.length) return level
+  const [proc] = await query(`select process_id from pro_schedules where id=$1 and user_id=$2 and process_id is not null`, [scheduleId, userId])
+  if (proc) throw Object.assign(new Error("a process's schedule has no notice level of its own"), { status: 400 })
+  return null
 }
 
 // the skill: rules (thresholds), the criteria the model reads (prompts/judge.md), the question and its options (prompts/question.md,
@@ -48,6 +56,10 @@ export async function alarmSkill() {
   const s = await skillPack(SKILL)
   return { ...s, rules: { ...DEFAULTS, ...s.rules } }
 }
+
+/** a level the person said (the router's argument: urgent · normal · info — the older 'strong' too) → the routine's own name for it
+ * ('strong' · 'normal' · 'info'), or null (nothing said, or not a level) */
+export const saidLevel = (v) => (v === 'urgent' || v === 'strong' ? 'strong' : v === 'info' || v === 'normal' ? v : null)
 
 const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
 
@@ -86,21 +98,44 @@ export async function decideAlarm({ text = '', name = '', prompt = '', lang = ''
   }
 }
 
-/** the chip the chat gets for a level (none for normal) */
-export function chipFor(level, s) {
+/** the chip the chat gets for a level (none for normal); changed: the person changed an existing routine's level by their words */
+export function chipFor(level, s, { changed = false } = {}) {
+  if (changed) {
+    if (level === 'strong') return { icon: 'bell', text: L(`아주 긴급으로 바꿨어요 · 받을 때까지 울려요 · ${s.name}`, `Now urgent · rings until you tap Got it · ${s.name}`), scheduleId: s.id, alarm: 'strong' }
+    if (level === 'info') return { icon: 'bell', text: L(`참고로 바꿨어요 · 소리 없이 Home 목록에만 · ${s.name}`, `Now for reference · on Home's list, without a sound · ${s.name}`), scheduleId: s.id, alarm: 'info' }
+    return { icon: 'bell', text: L(`보통 알림으로 바꿨어요 · ${s.name}`, `Now a normal notification · ${s.name}`), scheduleId: s.id, alarm: 'normal' }
+  }
   if (level === 'strong') return { icon: 'bell', text: L(`강력 알람 · 받을 때까지 울려요 · ${s.name}`, `Strong alarm · rings until you tap Got it · ${s.name}`), scheduleId: s.id, alarm: 'strong' }
   if (level === 'ask') return { icon: 'bell', text: L(`이 알림, 받을 때까지 울리는 강력 알람으로 할까요? · ${s.name}`, `Make this a strong alarm that rings until you tap Got it? · ${s.name}`), scheduleId: s.id, alarmAsk: true }
   if (level === 'info') return { icon: 'bell', text: L(`참고 알림 · 소리 없이 Home 목록에만 · ${s.name}`, `For reference · on Home's list, without a sound · ${s.name}`), scheduleId: s.id, alarm: 'info' }
   return null
 }
 
-/** right after a plain prompt routine is made (lib/agent.js schedule_task): its level, and the chip for it → { level, chip } */
-export async function afterSchedule({ userId, threadId, s, text, lang = '' }, { decide = decideAlarm, set = setAlarm, add = addMessage } = {}) {
-  const d = await decide({ text, name: s?.name, prompt: s?.prompt, lang })
-  if ((d.level === 'strong' || d.level === 'info') && !(await set(userId, s.id, d.level))) return { level: 'normal', chip: null }
+/** right after a routine is made (lib/agent.js schedule_task — a prompt routine or a skill's mission): its level, and the chip for it →
+ * { level, chip, via }. said: the level the person said (the router's `alarm` argument) — kept as said, the judge not asked; otherwise the
+ * judge reads the words */
+export async function afterSchedule({ userId, threadId, s, text, lang = '', said = null }, { decide = decideAlarm, set = setAlarm, add = addMessage } = {}) {
+  const spoken = saidLevel(said)
+  const d = spoken ? { level: spoken, p: 1, via: 'said' } : await decide({ text, name: s?.name, prompt: s?.prompt, lang })
+  if ((d.level === 'strong' || d.level === 'info') && !(await set(userId, s.id, d.level))) return { level: 'normal', chip: null, via: d.via }
   const chip = chipFor(d.level, s)
   if (chip) await add(userId, threadId, 'agent', 'chip', chip)
-  return { level: d.level, chip }
+  return { level: d.level, chip, via: d.via }
+}
+
+/** the person's words change an existing routine's level (the router's set_schedule_alarm) → { level } (null: not changed — said in the chat).
+ * A process's schedule has no level of its own (its notices are its steps' — lib/missions.js runProcessSchedule) */
+export async function changeAlarm({ userId, threadId, s, level }, { set = setAlarm, add = addMessage } = {}) {
+  const lv = saidLevel(level)
+  if (!s || !lv) return { level: null }
+  if (s.process_id) {
+    await add(userId, threadId, 'agent', 'text', { text: L(`「${s.name}」은 프로세스를 시작하는 예약이라 알림 등급이 따로 없어요. 프로세스의 단계가 알려요.`,
+      `「${s.name}」 starts a process, so it has no notice level of its own — the process's steps tell you.`) })
+    return { level: null }
+  }
+  if (!(await set(userId, s.id, lv))) return { level: null }
+  await add(userId, threadId, 'agent', 'chip', chipFor(lv, s, { changed: true }))
+  return { level: lv }
 }
 
 /** 「강력 알람 시험」: three a minute for one person (the same keeper as 「시험 알림 보내기」, a key of its own) */

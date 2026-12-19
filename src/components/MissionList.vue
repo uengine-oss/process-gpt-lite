@@ -87,7 +87,7 @@ async function toggleTelegram() {
   open.value = { ...open.value, state: { ...(open.value.state || {}), channels: r.channels } }
   load()
 }
-// a routine's 강력 알람 (state.alarm; server lib/alarms.js): on the Android app its results ring until 「받음」 — plain routines only
+// a routine's 강력 알람 (state.alarm; server lib/alarms.js): on the Android app its results ring until 「받음」 — routines and skills' missions
 // 알림 등급 (server lib/alarms.js): state.alarm 'strong' — 아주 긴급, 'info' — 참고, none — 보통
 const LEVEL_CHOICES = [
   { key: 'urgent', label: '아주 긴급', hint: '안드로이드 앱에서 받을 때까지 울려요' },
@@ -139,8 +139,9 @@ async function remove() {
       <div class="row"><span>텔레그램으로도</span>
         <button class="switch" :class="{ on: toTelegram(open) }" role="switch" :aria-checked="toTelegram(open)" aria-label="텔레그램으로도 보내기" data-test="mission-telegram" @click="toggleTelegram"><i /></button>
       </div>
-      <div v-if="!open.skill && !open.process_id" class="row"><span>알림 등급</span>
-        <!-- 아주 긴급 — rings on the Android app until 「받음」(the strong alarm) · 보통 · 참고 — Home's list only (change notification-urgency-levels) -->
+      <div v-if="!open.process_id" class="row"><span>알림 등급</span>
+        <!-- 아주 긴급 — rings on the Android app until 「받음」(the strong alarm) · 보통 · 참고 — Home's list only (change notification-urgency-levels);
+             a skill's mission too (2026-12-19 feedback) — a process's schedule has none: its steps tell people -->
         <span class="seg" role="radiogroup" aria-label="알림 등급" data-test="mission-level"><button v-for="l in LEVEL_CHOICES" :key="l.key" role="radio" :aria-checked="levelOf(open) === l.key" :class="{ on: levelOf(open) === l.key }" :data-level="l.key" :title="l.hint" @click="setLevel(l.key)">{{ l.label }}</button></span>
       </div>
       <div v-if="open.skill" class="row"><span>스킬</span><b>{{ open.skill }}</b></div>
