@@ -41,12 +41,14 @@
 - 시험: 서버 단위 34/34(+ NL-S-01~04 · setAlarm 프로세스 400) · `alarmSpoken` 3/3(NL-S-05~07), Playwright F-NL-S-01~04 4/4(자기 스택 · 가짜 라우터) · NL-F 2/2(합친 뒤 다시), 앱 JVM 55/55 · `assembleDebug`(합친 뒤).
 - 실제 모델 평가: 사례 `server/eval/alarmSpoken/cases.json` 17개 · `live.mjs`(결과 `openspec/specs/strong-alarm/e2e/results/alarm-spoken-eval.json`) — 오케스트레이터가 실제 모델로 돌림(이 에이전트는 .env 를 읽지 않음).
 - spec-check: 재작업 1회차 고칠 것 2(ADDED 의 「판정 모델이 그 세기로」 문장 · 스펙의 파일 경로) → 2회차 통과.
+- main 다시 합치기(같은 날 18:1x — #311 · #314 가 들어옴): 충돌 ko-en.json(둘 다) · e2e 카탈로그(이 change 의 절을 §199 로) · android-app e2e README. 합친 뒤 서버 단위 44/44 · `alarmSpoken` 3/3 · 앱 JVM 64/64 · `assembleDebug` · 웹 빌드.
 - 운영 SQL 번호: 093 그대로 — main 은 087 까지, 다른 가지 088(context-app-links) · 089(milestone) · 090(model-retry), nav-direct-route 의 091 · 092 와 겹치지 않음.
 
 ## 영상(피드백 재작업)
 
 - 데모(0:53 · 일부 공개 · uEngine): https://youtu.be/cx6BTAjN0kE — 이 작업 트리의 실제 Lite(자기 스택 — `e2e/lib/localStack.js`, 회사 notice-spoken-demo)를 휴대폰 크기(390)로 Playwright 녹화. 예약을 만들며 「…문제 있으면 긴급으로 알려 줘」 → 「강력 알람 · 받을 때까지 울려요」(묻지 않음) → 「그 알림은 참고로만 받을래」 → 「참고로 바꿨어요」 · 루틴 화면 참고 → 「경제 채널 요약도 긴급으로 바꿔 줘」 → 아주 긴급 · 임무 화면의 「알림 등급」. 라우터 모델 자리는 정해진 답을 주는 시험용 대역(나레이션 첫 절 · 설명란에 밝힘 — 실제 모델의 읽기는 평가 사례로 따로). 가로 16:9(휴대폰은 가로 틀 안), 나레이션은 로컬 Qwen3-TTS(안치윤 복제), 글은 codex astra 로 다듬음. 사람(정하윤) · 날씨 자리(가나시)는 지어낸 것.
 - 사진: `openspec/specs/strong-alarm/e2e/results/notification-urgency-spoken-demo-ko-frame-01~04.webp`, 시험 사진 `nl-s-*.png`.
+- 제작 파일 삭제 · 2026-12-19 18:19 · 7곳 · 38MB (`pgpt-pro/demo/product/notification-urgency-spoken-demo-ko` 폴더 전체 — 녹화 두 번 · 합성 · 나레이션 · 최종본 · record.mjs · 대본, 업로드 목록, /tmp 의 프레임 · 녹화용 웹 빌드)
 
 ## 검수 요청
 
