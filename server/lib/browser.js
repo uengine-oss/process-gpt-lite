@@ -830,7 +830,7 @@ export const TOOLS = [
   ['attach_file', 'Give one of this task\'s files (the person attached it, or you saved it with save_pdf) to the page: i is the file input or the control that opens the file picker (an upload button). Do not click that control first: a click only opens the picker with no file in it — attach_file presses it and puts the file in', { i: 'number', name: 'string' }],
   ['pick_file', 'Find a file of this conversation to give to a site: what the AI made in this room, what a CLI agent on the person\'s PC (Claude Code, Codex) made in it, files posted in its chat, its linked folder, files teammates shared with the person. Say in want which file the work needs (kind and what it is about); the server picks the one that fits (asking the person on a card when several do) and makes it one of this task\'s files for attach_file. Use it before telling the person a file is missing — never ask them to attach a file to this task', { want: 'string' }],
   // (2026-12-19 change notebooklm-sources-from-project-docs: the addresses a document holds, read on the server — lib/fileLinks.js)
-  ['read_links', 'Read the web addresses a document of this conversation cites — its links, the addresses written in its text and tables, its footnotes and references — to put them on a site one by one (website sources of a notebook, for instance) instead of uploading the document itself. The server reads the document (one of this task\'s files, or a file of this conversation: what the person posted, what the AI made in this room, the linked folder, shares) and gives back the addresses the work needs, each with a title, in the document\'s order. Say in want which addresses the work needs (e.g. "the study materials the report recommends") and in document the document\'s name when you know it. Use it before asking the person for addresses or a list: never ask them to paste what a document of this conversation holds', {
+  ['read_links', 'Read the web addresses a document of this conversation cites — its links, the addresses written in its text and tables, its footnotes and references — to put them on a site one by one (as its sources, for instance) instead of uploading the document itself. The server reads the document (one of this task\'s files, or a file of this conversation: what the person posted, what the AI made in this room, the linked folder, shares) and gives back the addresses the work needs, each with a title, in the document\'s order. Say in want which addresses the work needs (e.g. "the study materials the report recommends") and in document the document\'s name when you know it. Use it before asking the person for addresses or a list: never ask them to paste what a document of this conversation holds', {
     document: { type: 'string', description: 'The document\'s name as this task, the goal or the person names it (a file of this task, or of this conversation). Leave it out when no name is known: the server finds the document from want' },
     want: { type: 'string', description: 'Which addresses the work needs, in a few words' } }],
   ['save_pdf', 'Save the page now on screen as a PDF file, as the site prints it (in this browser, signed in as the person — sign in first where the site needs it). The file reaches the person as a file card and becomes one of this task\'s files, so attach_file can give it to another site', { name: 'string' }],
@@ -1559,12 +1559,23 @@ const firstLine = (goal) => String(goal).split('\n')[0].slice(0, 60)
 // (a plan that does not come within STEP.planMs is gone without: the task starts with no steps on its card)
 // background: the project's plan (lib/projectNote.js noteText) — context for the steps, never part of the goal (review PR #105 #1)
 // habits: the person's browser habits for the task's sites (habitNote — how they did a step there before), as data after it
-async function plan(goal, background = '', habits = '') {
-  const msg = await chat({
+// skill: the browser skill the task was routed to (lib/browserSkills.js) — its body is how work on that site is done, and the steps are
+// planned by it. Before 2026-12-20 the plan read the goal alone and the body was first read by the acting model (read_skill), so what a
+// skill knows about the work's shape — a step the work needs between the request and the site — never reached the steps (change
+// notebooklm-sources-from-project-docs, PO: 「노트북엘엠에 소스로 넣을때부터 본문 내용의 링크를 쪼개어 하나씩 넣을 목록화를 그 사이에
+// 한번 해줬어야하는 단계로 인식했느냐」 · 「스킬화를 통하여 … 관련한 유형의 작업을 위한 스킬 찾기를 우선하는 기본적인 틀」). The same body
+// the acting model reads; nothing of any one site is written here. ask (tests, the evaluation): the model call; body: the skill's body
+export const PLAN_SKILL_CHARS = 12000
+export const skillPlanNote = (sk, body = readBrowserSkill(sk?.name)) => (sk && body
+  ? `The browser skill this task uses — ${sk.name}${sk.label ? ` (${sk.label})` : ''}: how work on this site is done. Plan the steps by it, including any step it says the work needs before or between the site's own steps:\n${String(body).slice(0, PLAN_SKILL_CHARS)}`
+  : '')
+export async function plan(goal, background = '', habits = '', skill = null, { ask = chat, body } = {}) {
+  const how = skill ? skillPlanNote(skill, body) : ''
+  const msg = await ask({
     model: undefined, json: true, timeoutMs: STEP.planMs,
     messages: [
       { role: 'system', content: (isEn() ? 'Break a web task into 3-6 short English steps. Reply JSON {"title": "short task name in English", "steps": ["..."]}' : 'Break a web task into 3-6 short Korean steps. Reply JSON {"title": "짧은 작업명", "steps": ["..."]}') + PLAN_SCOPE },
-      { role: 'user', content: [goal, background ? backgroundNote(background) : '', habits].filter(Boolean).join('\n\n') },
+      { role: 'user', content: [goal, how, background ? backgroundNote(background) : '', habits].filter(Boolean).join('\n\n') },
     ],
   })
   return JSON.parse(msg.content)
@@ -1930,7 +1941,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     [hostnameOf(startUrl || ''), ...(Array.isArray(sites) ? sites : [])]) : ''
   // (a resumed task has its plan already: the steps on its card, done or not)
   const p = e && resume ? { title: e.title || firstLine(goal), steps: (e.steps || []).map((x) => x.text) }
-    : pilots.has(String(card.id)) ? { title: firstLine(goal), steps: [] } : await plan(goal, background, habitsOfStart).catch((err) => { console.warn('[browser] plan', err.message); return { title: firstLine(goal), steps: [] } })
+    : pilots.has(String(card.id)) ? { title: firstLine(goal), steps: [] } : await plan(goal, background, habitsOfStart, sk).catch((err) => { console.warn('[browser] plan', err.message); return { title: firstLine(goal), steps: [] } })
   // the file the words mean, among this conversation's (lib/browserFiles.js — 2026-11-25: 「AI 로 만든 문서나 대화창에 올려진 파일 내용을
   // 브라우저 쪽으로 업로드를 못시키네」): one the judge is sure of goes with the task from the start; several, or none sure, are left to
   // pick_file, which asks on a card when it has to

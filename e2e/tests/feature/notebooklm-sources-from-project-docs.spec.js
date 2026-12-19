@@ -1,13 +1,14 @@
-// 조사 보고서 속 교재 주소를 비서가 직접 NotebookLM 웹사이트 소스로 — 실제 Lite 채팅에서 (변경 openspec/changes/notebooklm-sources-from-project-docs,
-// 스펙 browser-handoff 「문서에 적힌 주소를 사이트에 하나씩 넣는다」).
-// 2026-12-19 녹화(휴대폰 23:14): 「… 채팅에 나보고 붙여넣으라고 하는거야 지금 … 이 작업을 어떻게 시켜야 돼 이거」 — 브라우저 작업이 「이 브라우저에서는
-// 파일 내용을 직접 읽을 수 없어서, 보고서에 적힌 교재 URL 목록을 채팅에 붙여넣어 주시면 …」이라고 사람에게 되떠넘겼다.
-//   F-NLS-01 PC 1280(밝은): 채팅에 AI 가 만든 조사 보고서(03_표준비교_조사보고서.md) → 「앞서 조사한 보고서에 나온 교재들을 NotebookLM 에 하나씩 넣어서
-//            학습 노트북 만들어 줘」 → 에이전트가 보고서를 목표에 적어 브라우저 작업을 맡김(파일로 올리지 않음) → 작업의 모델이 녹화처럼 붙여넣기를
-//            부탁하려 하자 서버가 묻지 않고 read_links 로 돌려보냄 → 서버가 보고서를 읽어 주소 후보(표 · 본문 · 각주)를 뽑고 모델(대역)이 교재 6개를
-//            고름 → 대역 NotebookLM 에 웹사이트로 하나씩 넣음 → 로그인이 필요한 사내 강의 노트 하나는 들어가지 않아 건너뜀 → 작업 끝, 에이전트 답에
-//            넣은 것 다섯과 건너뛴 주소. 사람에게 묻는 카드는 하나도 없다
-//   F-NLS-02 휴대폰 390(밤): 같은 흐름 — 카드가 옆으로 넘치지 않는다
+// 링크를 모아 둔 문서로 NotebookLM 노트북 — 계획이 맡은 스킬을 읽어 「목록 만들기 → 알리기 → 하나씩 넣기」 단계를 넣는다. 실제 Lite 채팅에서
+// (변경 openspec/changes/notebooklm-sources-from-project-docs, 스펙 browser-handoff 「브라우저 작업의 계획은 맡은 스킬을 읽고 세운다」 ·
+// 「문서에 적힌 웹 주소를 사이트에 하나씩 넣는다」).
+// 2026-12-20 PO 피드백: 「노트북엘엠에 소스로 넣을때부터 본뮨 내용의 링크를 쪼개어 하나씩 넣을 목록화를 그 사이에 한번 해줬어야하는 단계로
+// 인식했느냐」 — 사람은 「하나씩」도 「링크」도 말하지 않는다. 그 단계는 NotebookLM 스킬(왜 · 어떻게)에서 계획으로 온다.
+//   F-NLS-01 PC 1280(밝은): 채팅에 AI 가 만든 조사 보고서(03_표준비교_조사보고서.md) → 「앞서 조사한 보고서의 교재들로 NotebookLM 학습 노트북 만들어
+//            줘」 → 에이전트(대역)가 NotebookLM 스킬로 브라우저 작업을 맡김(보고서는 목표에, 파일로 넘기지 않음) → 계획 모델이 받은 것에 스킬의
+//            「링크를 모아 둔 문서로 노트북을 만들 때」 절이 있고, 작업 카드의 단계가 「목록 만들기 → 알리기 → 하나씩 넣기」 → 작업은 스킬을 읽고
+//            read_links 로 보고서의 주소를 서버에서 읽어 목록을 채팅에 알림(교재 6개 · 뺀 주소 3개) → 대역 NotebookLM 에 웹사이트로 하나씩
+//            → 로그인이 필요한 사내 강의 노트는 건너뜀 → 5개 들어감 → 끝 보고와 「한 일」에 뺀 주소 · 건너뛴 주소. 사람에게 묻는 카드 0
+//   F-NLS-02 휴대폰 390(밤): 같은 흐름 — 넘치지 않는다
 // 자기 스택과 대역(모델 · 판정 · deepagents · NotebookLM)은 lib/notebookSourcesWorld.js — 브라우저 작업은 그 BFF 의 진짜 Chromium 이 한다.
 // 사진: openspec/specs/browser-handoff/e2e/results/nls*.png
 //   cd e2e && ~/.claude/tools/lite/reclock.sh run nls -- npx playwright test --project=feature tests/feature/notebooklm-sources-from-project-docs.spec.js --workers=1
@@ -15,7 +16,7 @@ import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { REPO } from '../../lib/localStack.js'
-import { startWorld, seen, DOC, ASK, GOAL, TITLE, MATERIALS, ADDED, BLOCKED } from '../../lib/notebookSourcesWorld.js'
+import { startWorld, seen, DOC, ASK, GOAL, TITLE, MATERIALS, ADDED, BLOCKED, LIST_STEPS, SKILL_SECTION } from '../../lib/notebookSourcesWorld.js'
 
 test.use({ channel: 'chromium', trace: 'off', video: 'off' })
 test.describe.configure({ mode: 'serial' })
@@ -55,7 +56,7 @@ const rows = async () => W.S.q(`select kind, role, content from pro_messages whe
 const noOverflow = (p) => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
 
 async function flow(p, tag) {
-  const marks = { sources: seen.sources.length, moves: seen.moves.length, judge: seen.judge.length, chooser: seen.chooser.length, agent: seen.agent.length }
+  const marks = { sources: seen.sources.length, moves: seen.moves.length, judge: seen.judge.length, chooser: seen.chooser.length, agent: seen.agent.length, planner: seen.planner.length }
   await W.seed()
   await p.goto('/chat')
   await expect(box(p)).toBeVisible({ timeout: 30000 })
@@ -64,22 +65,28 @@ async function flow(p, tag) {
   await expect(p.locator('.row').filter({ hasText: DOC }).first()).toBeVisible({ timeout: 20000 })
   await box(p).fill(ASK)
   await box(p).press('Enter')
-  // the agent names the report in the goal — it does not hand the file over to be uploaded
+  // the agent hands the work to the NotebookLM skill, the report in the goal — not uploaded as a file
   const card = p.locator('.row.k-task').last()
   await expect(card).toBeVisible({ timeout: 90000 })
-  await expect.poll(() => seen.moves.slice(marks.moves).includes('read_links'), { timeout: 60000 }).toBe(true)
+  // the planner got the skill's body — its 「링크를 모아 둔 문서」 section — and the card's steps are the listing ones
+  await expect.poll(() => seen.planner.length - marks.planner, { timeout: 60000 }).toBeGreaterThan(0)
+  const given = seen.planner.slice(marks.planner).join('\n')
+  expect(given).toContain(GOAL)
+  expect(given).toContain('The browser skill this task uses — notebooklm (NotebookLM)')
+  for (const part of [SKILL_SECTION, '### 왜', '1. 목록 만들기', '2. 목록 알리기', '3. 하나씩 넣기']) expect(given).toContain(part)
+  await expect.poll(async () => ((await taskRow())?.content?.steps || []).map((x) => x.text), { timeout: 30000 }).toEqual(LIST_STEPS)
+  // the task reads the skill, makes the list on the server, tells it in the chat — before any address goes in
+  await expect.poll(() => seen.moves.slice(marks.moves).slice(0, 3), { timeout: 60000 }).toEqual(['read_skill', 'read_links', 'tell_user'])
+  const told = p.locator('.row.r-agent.k-text').filter({ hasText: `교재 ${MATERIALS.length}개를 찾았어요` }).last()
+  await expect(told).toBeVisible({ timeout: 30000 })
+  for (const [u] of MATERIALS) await expect(told).toContainText(u)
+  await expect(told).toContainText('뺀 주소 3개')
   await card.scrollIntoViewIfNeeded()
-  await shot(p, `nls${tag}-1-reading`)
-  // the paste request of the recording never reached the person: the server sent the task to read the report first
-  expect(seen.moves.slice(marks.moves).slice(0, 2)).toEqual(['need_user', 'read_links'])
-  const held = seen.judge.slice(marks.judge).filter((j) => j.kind === 'paste')
-  expect(held.length).toBe(1)
-  expect(held[0].state).toContain('붙여넣어 주시면')
+  await shot(p, `nls${tag}-1-listed`)
   // the addresses came from the report itself — a table, the running text, a footnote — found by the server and handed to the chooser
   const chose = seen.chooser.slice(marks.chooser).join('\n')
   expect(chose).toContain(`Document: ${DOC}`)
   for (const where of ['in a table cell', 'in the running text', 'in a footnote', 'in a code block', 'in an image link']) expect(chose).toContain(where)
-  expect(chose).toContain('What the person said: 앞서 조사한 보고서에 나온 교재들을')
   // one by one into the stand-in NotebookLM as website sources
   await expect.poll(() => seen.sources.length - marks.sources, { timeout: 120000 }).toBeGreaterThanOrEqual(3)
   await card.scrollIntoViewIfNeeded()
@@ -98,6 +105,7 @@ async function flow(p, tag) {
   expect(read).toContain('교재가 아니라서 뺐어요')
   expect((t.notes || []).some((n) => n.includes('뺀 주소 3개'))).toBe(true)
   expect(t.did.some((d) => d.kind === 'need_user')).toBe(false)
+  expect(t.did.some((d) => d.kind === 'attach_file')).toBe(false)
   expect(String(t.summary || t.brief)).toContain(`교재 ${ADDED.length}개를 웹사이트 소스로 넣었어요`)
   // the agent's answer: what went in, and the address skipped
   const answer = p.locator('.row.r-agent.k-text').filter({ hasText: '건너뛴 주소' }).last()
@@ -116,7 +124,7 @@ async function flow(p, tag) {
   expect(GOAL).toContain(DOC)
 }
 
-test('F-NLS-01 PC: 조사 보고서 속 교재 주소를 서버가 읽어 대역 NotebookLM 에 하나씩 넣고, 들어가지 않은 주소는 건너뛰어 알린다 — 사람에게 붙여넣기를 부탁하지 않는다', async ({ browser }) => {
+test('F-NLS-01 PC: 계획이 NotebookLM 스킬을 읽어 「목록 만들기 → 알리기 → 하나씩 넣기」를 넣고, 보고서 속 교재가 하나씩 들어가며 들어가지 않은 주소는 건너뛰어 알린다', async ({ browser }) => {
   test.setTimeout(300_000)
   const p = await pageAs(browser, DESK)
   await flow(p, '01')

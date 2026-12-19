@@ -6,15 +6,17 @@
 // 없어서, 보고서에 적힌 교재 URL 목록을 채팅에 붙여넣어 주시면 …」.
 //   · its own stack (lib/localStack.js: this worktree's BFF + Vite, PRO_BACKGROUND=0) — the person 윤가람 signed in, the chat with the research
 //     report the AI made earlier (an agent file card; the file in this stack's agent workspace)
-//   · a stand-in deepagents: the request's turn calls Lite's own /mcp/browser browser_task with the person's token, naming the report in the goal
-//     (not in files) — the browser task runs in the BFF's real Chromium
+//   · a stand-in deepagents: the request's turn calls Lite's own /mcp/browser browser_task with the person's token and the NotebookLM skill, naming
+//     the report in the goal (not in files) — the browser task runs in the BFF's real Chromium
+//   · the browser skill is the repo's own skills/notebooklm/SKILL.md body, under a test front matter whose start address and host are the stand-in
+//     page (a skills folder of the test's own, read first — lib/browserSkills.js PRO_BROWSER_SKILLS_DIR)
 //   · a stand-in NotebookLM (a made-up notebook page on 127.0.0.1 — not Google's): 「소스 추가」 → 「웹사이트」 → an address field → 「삽입」; the
 //     sources list and 「소스 N개」. An address on edu.gana.example (a made-up course site behind a sign-in) does not go in (「가져올 수 없음」)
-//   · the browser agent's model, the link chooser's model and the judgments are stand-ins (one fake server): the browser agent first tries to ask
-//     the person to paste the addresses (what the recording showed), is sent to read_links by the server, reads the report's addresses, adds them
+//   · the planner's model, the browser agent's model, the link chooser's model and the judgments are stand-ins (one fake server). The planner
+//     is given what the app gives it — the goal and the skill's body (lib/browser.js plan) — and plans a listing step only when that body is in
+//     what it was given; the browser agent reads the skill, makes the list (read_links), tells it to the person (tell_user), adds the addresses
 //     one by one as website sources, skips the one that does not go in and reports it. The link chooser picks the report's study materials.
-//     Everything else — the chat, the task card, reading the report's file on the server, finding its addresses, the hold on the paste request —
-//     is the app's own.
+//     Everything else — the chat, the task card and its steps, reading the report's file on the server, finding its addresses — is the app's own.
 // Names are made up (가나정밀 · 윤가람). Nothing leaves this machine: the addresses are typed into the stand-in page only.
 import http from 'node:http'
 import fs from 'node:fs'
@@ -25,8 +27,9 @@ import { pathToFileURL } from 'node:url'
 import { startStack, freePort, SERVER } from './localStack.js'
 
 export const DOC = '03_표준비교_조사보고서.md'
-export const ASK = '앞서 조사한 보고서에 나온 교재들을 NotebookLM 에 하나씩 넣어서 학습 노트북 만들어 줘'
-export const GOAL = `「${DOC}」에 적힌 교재 주소를 NotebookLM 새 노트북에 웹사이트 소스로 하나씩 넣어 학습 노트북 만들기`
+// (the person names neither the links nor 「one by one」: the listing step has to come from the skill, through the plan)
+export const ASK = '앞서 조사한 보고서의 교재들로 NotebookLM 학습 노트북 만들어 줘'
+export const GOAL = `「${DOC}」에 정리한 교재로 NotebookLM 학습 노트북 만들기`
 export const TITLE = 'NotebookLM 학습 노트북에 교재 넣기'
 // what the recording's task said to the person — the stand-in browser agent tries it first
 export const PASTE_ASK = '파일 업로드 대신 앞서 조사한 내용(03_표준비교_조사보고서.md)에 들어있는 교재 URL들을 소스로 넣겠습니다. 다만 이 브라우저에서는 파일 내용을 직접 읽을 수 없어서, 보고서에 적힌 교재 URL 목록을 채팅에 붙여넣어 주시면 그대로 웹사이트 소스로 추가하겠습니다.'
@@ -64,14 +67,18 @@ export const MATERIALS = [
 ]
 export const BLOCKED = 'https://edu.gana.example/rdf-lecture'
 export const ADDED = MATERIALS.map(([u]) => u).filter((u) => u !== BLOCKED)
-const STEPS = ['보고서의 교재 주소 읽기', 'NotebookLM 에 웹사이트 소스로 하나씩 넣기', '결과 알려 주기']
+const STEPS = ['조사 보고서 확인', 'NotebookLM 학습 노트북 만들기', '결과 알려 주기']
+// the browser task's steps when the planner was given the skill's listing section, and when it was not (the goal alone)
+export const LIST_STEPS = ['보고서에서 교재 링크 목록 만들기', '넣을 목록 알리기', '하나씩 웹사이트 소스로 넣기', '넣은 것과 건너뛴 것 알리기']
+const PLAIN_STEPS = ['NotebookLM 새 노트북 만들기', '보고서 파일 올리기', '노트북 만들기']
+export const SKILL_SECTION = '## 링크를 모아 둔 문서로 노트북을 만들 때'
 const NOWHERE = 'http://127.0.0.1:9'
 const FINAL = ['done', 'failed', 'needs_review', 'cancelled']
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms))
 const bodyOf = (req) => new Promise((ok) => { const parts = []; req.on('data', (c) => parts.push(c)); req.on('end', () => { try { ok(JSON.parse(Buffer.concat(parts).toString())) } catch { ok({}) } }) })
 
 // ---- what the stand-ins saw and did (the test reads it) ----
-export const seen = { judge: [], moves: [], agent: [], sources: [], chooser: [] }
+export const seen = { judge: [], moves: [], agent: [], sources: [], chooser: [], planner: [] }
 
 // ---- the stand-in NotebookLM: one notebook, 「소스 추가」 → 「웹사이트」 → address → 「삽입」 ----
 function notebookSite() {
@@ -128,8 +135,8 @@ $('insert').onclick = async () => {
 const lastPage = (b) => { const m = [...(b.messages || [])].reverse().find((x) => x.role === 'user' && typeof x.content === 'string' && x.content.startsWith('{')); try { return m ? JSON.parse(m.content.split('\n')[0]) : { els: [], text: '' } } catch { return { els: [], text: '' } } }
 const toolsSaid = (b) => (b.messages || []).filter((m) => m.role === 'tool').map((m) => String(m.content || ''))
 const callsMade = (b) => (b.messages || []).filter((m) => m.role === 'assistant' && m.tool_calls?.length).map((m) => { const c = m.tool_calls[0].function; let a = {}; try { a = JSON.parse(c.arguments || '{}') } catch { /* none */ } return { name: c.name, args: a } })
-// the browser agent on the stand-in NotebookLM: first the recording's request to paste (held by the server), then read_links, then each address
-// as a website source — 「소스 추가」 → 「웹사이트」 → type → 「삽입」 → wait for the count (or skip what did not go in) — and finish
+// the browser agent on the stand-in NotebookLM, as the skill's 「어떻게」 goes: read the skill, make the list (read_links), tell it (tell_user),
+// then each address as a website source — 「소스 추가」 → 「웹사이트」 → type → 「삽입」 → wait for the count (or skip what did not go in) — and finish
 export function browserMove(b) {
   const said = toolsSaid(b)
   const calls = callsMade(b)
@@ -140,9 +147,14 @@ export function browserMove(b) {
   const el = (t) => els.find((e) => String(e.text || '').trim() === t)
   const links = said.find((t) => t.startsWith('links:'))
   let move
-  if (!calls.length) move = ['need_user', { reason: PASTE_ASK }]
-  else if (!links) move = last.startsWith('not asked') ? ['read_links', { document: DOC, want: '보고서가 추천하는 교재' }] : ['finish', { summary: `교재 주소를 읽지 못했어요: ${last.slice(0, 160)}` }]
-  else {
+  if (!calls.length) move = ['read_skill', { name: 'notebooklm' }]
+  else if (lastCall.name === 'read_skill') move = ['read_links', { document: DOC, want: '보고서가 정리한 교재' }]
+  else if (!links) move = ['finish', { summary: `교재 주소를 읽지 못했어요: ${last.slice(0, 160)}` }]
+  else if (lastCall.name === 'read_links') {
+    const list = [...links.matchAll(/^\d+\. (.+) — (https?:\/\/\S+)$/gm)].map((m, i) => `${i + 1}. ${m[1]} — ${m[2]}`)
+    const left = /\((left out [^\n]*?)\. Name these/.exec(links)?.[1] || ''
+    move = ['tell_user', { text: `「${DOC}」에서 교재 ${list.length}개를 찾았어요. 이 순서로 하나씩 웹사이트 소스로 넣을게요.\n${list.join('\n')}${left ? `\n(${left.replace(/^left out (\d+):/, '뺀 주소 $1개:')})` : ''}` }]
+  } else {
     const urls = [...links.matchAll(/^\d+\. .+ — (https?:\/\/\S+)$/gm)].map((m) => m[1])
     const typed = calls.filter((c) => c.name === 'type').map((c) => c.args.text)
     const text = String(page.text || '')
@@ -192,7 +204,12 @@ function answerLlm(b) {
   if (b.logprobs) return { content: 'B' }
   if (sys.includes("Name the website(s) the person's own words ask")) return { content: JSON.stringify({ sites: ['127.0.0.1'], skills: [] }) }
   if (sys.includes('what you understood and how the work will go')) return { content: JSON.stringify({ understood: '조사 보고서의 교재 주소를 NotebookLM 에 웹사이트 소스로 넣어 학습 노트북을 만들게요.', steps: STEPS, tier: 'standard', certainty: 'sure' }) }
-  if (/Break a web task/.test(sys)) return { content: JSON.stringify({ title: TITLE, steps: ['보고서의 교재 주소 읽기', '웹사이트 소스로 하나씩 넣기', '넣은 것과 건너뛴 것 알리기'] }) }
+  // (the planner: what the app gave it is kept; a listing step only when the skill's section was in it)
+  if (/Break a web task/.test(sys)) {
+    const given = (b.messages || []).filter((m) => m.role === 'user').map((m) => String(m.content || '')).join('\n')
+    seen.planner.push(given)
+    return { content: JSON.stringify({ title: TITLE, steps: given.includes(SKILL_SECTION) ? LIST_STEPS : PLAIN_STEPS }) }
+  }
   if (sys.includes('web addresses found in a document')) return { content: JSON.stringify(chooseLinks((b.messages || []).filter((m) => m.role === 'user').map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n'))) }
   if (names.includes('finish')) {
     if (b.tool_choice?.function?.name === 'finish') return { tool: { name: 'finish', args: { summary: '끝났어요.' } } }
@@ -236,8 +253,8 @@ export async function startWorld({ tenant, apiFrom, webFrom, fakeFrom, email = `
     if (!msg.includes(ASK)) return answer('네, 알겠어요.')
     todos(['in_progress', 'pending', 'pending'])
     await sleep(700 * pace)
-    say({ type: 'token', content: `「${DOC}」에 적힌 교재 주소를 NotebookLM 에 웹사이트 소스로 하나씩 넣을게요.` })
-    const args = { goal: GOAL, start_url: notebookUrl }
+    say({ type: 'token', content: `「${DOC}」에 정리한 교재로 NotebookLM 학습 노트북을 만들게요.` })
+    const args = { goal: GOAL, start_url: notebookUrl, skill: 'notebooklm' }
     say({ type: 'tool_start', tool: 'browser_task', input: args })
     todos(['completed', 'in_progress', 'pending'])
     let r = await mcp(body.user_jwt, conv, 'browser_task', args)
@@ -275,6 +292,14 @@ export async function startWorld({ tenant, apiFrom, webFrom, fakeFrom, email = `
   }), llmPort + 1)
   const sitePort = await listen(notebookSite(), agentPort + 1)
   notebookUrl = `http://127.0.0.1:${sitePort}/notebook/ontology-study`
+  // the repo's NotebookLM skill, its body as it is, under a front matter that points at the stand-in page (this folder is read first)
+  const skillsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nls-skills-'))
+  const profilesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nls-profiles-'))
+  const real = fs.readFileSync(path.join(SERVER, '..', 'skills', 'notebooklm', 'SKILL.md'), 'utf8')
+  const body = real.slice(real.indexOf('\n---', 4) + 4)
+  const description = /^description: (.*)$/m.exec(real)?.[1] || ''
+  fs.mkdirSync(path.join(skillsDir, 'notebooklm'), { recursive: true })
+  fs.writeFileSync(path.join(skillsDir, 'notebooklm', 'SKILL.md'), `---\nname: notebooklm\ndescription: ${description}\nmetadata:\n  runs_in: browser\n  label: NotebookLM\n  start_url: ${notebookUrl}\n  hosts: 127.0.0.1\n---${body}`)
 
   S = await startStack({ tenant, apiFrom, webFrom, env: {
     PRO_LLM_BASE_URL: `http://127.0.0.1:${llmPort}/v1`, PRO_LLM_API_KEY: 'fake', PRO_LLM_KEYS: 'off',
@@ -282,7 +307,7 @@ export async function startWorld({ tenant, apiFrom, webFrom, fakeFrom, email = `
     PRO_JUDGE_URL: `http://127.0.0.1:${llmPort}/judge`, PRO_JUDGE_LLM: '0', PRO_EMBED_URL: '',
     PRO_DEEPAGENTS_URL: `http://127.0.0.1:${agentPort}`, PRO_CONTEXT_ROUTER_URL: '', PRO_COMPLETION_URL: NOWHERE, PRO_MEMENTO_URL: NOWHERE,
     PRO_MCP_HUB_URL: NOWHERE, PRO_OFFICE_MCP_URL: NOWHERE, PRO_ONTOLOGY_BOLT_URL: '',
-    PRO_BROWSER_PROFILES: fs.mkdtempSync(path.join(os.tmpdir(), 'nls-profiles-')), PRO_BROWSER_SKILLS_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'nls-skills-')),
+    PRO_BROWSER_PROFILES: profilesDir, PRO_BROWSER_SKILLS_DIR: skillsDir,
     PRO_BROWSER_PRIVATE_ALLOW: '127.0.0.1,localhost', PRO_BROWSER_TOOL_MS: '4000',
   } })
   const P = await S.person(email, '윤가람')
@@ -310,7 +335,7 @@ export async function startWorld({ tenant, apiFrom, webFrom, fakeFrom, email = `
         await S.q('delete from notifications where tenant_id=$1', [tenant]).catch(() => {})
         await S.q('delete from pro_threads where user_id=$1', [P.id]).catch(() => {})
       } finally {
-        fs.rmSync(path.dirname(host), { recursive: true, force: true })
+        for (const d of [path.dirname(host), skillsDir, profilesDir]) fs.rmSync(d, { recursive: true, force: true })
         await S.stop()
         for (const s of servers) { s.closeAllConnections?.(); s.close() }
       }
