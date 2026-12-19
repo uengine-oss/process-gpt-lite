@@ -82,3 +82,11 @@
 - 사진: `e2e/results/nav-direct-route-demo-ko-frame-01~06.webp`(최종본에서 추출 — 지도 키 저장됨 · 어느 앱으로(티맵 · 카카오내비) · 처음 한 번 알림 · 카카오내비 대역이 받은 도착지 · 어느 곳인가요 · 바로 길 안내 스위치).
 - 녹화 중 찾은 것: (1) 앱 다리의 `getAppVersion()`이 0.3.1을 반환했다 — `MainActivity.kt`의 `BuildConfigLite.VERSION = "0.3.1"`이 versionName 0.3.2와 다르다(바로 길 안내는 다리에 `openRoute`가 있는지로 판단하므로 동작에는 지장이 없었다 — 구현자가 0.3.2 로 고침). (2) 시험용 대역 앱 셋이 모든 지도 스킴을 받아 카카오 SDK의 암시적 intent가 안드로이드 「연결 프로그램」 선택으로 이어졌다 — 실제 휴대폰에서는 카카오내비만 받으므로 시험 도구의 문제이다. (3) Playwright `connectOverCDP`는 Android WebView가 `Browser.setDownloadBehavior`를 거절해 연결하지 못했다 — 페이지 대상 WebSocket(raw CDP)으로 조작했다. (4) e2e의 Vite dev 서버는 public-gate가 Host 10.0.2.2를 401로 차단했다 — 녹화는 vite preview로 했다.
 - 검증 · 2026-12-19 12:30 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 제작 파일 삭제 · 2026-12-19 12:35 · 42곳 · 150.8MB (파일 776개 — `pgpt-pro/demo/product/nav-direct-route-demo-ko` 폴더 전체(녹화 · 편집 · 나레이션 · 장면 · 최종본 · record.mjs · run.sh · hold.sh · compose.py), `pgpt-pro/demo/explain/` 의 `nav-direct-route-ko` 도해 5 · 그림 11 · 대본 · 나레이션 · 미리 보기 · 최종본 4, 슬라이드 캐시 7, /tmp 의 녹화용 웹 빌드 · 대역 앱 사본 · 로그 · 업로드 기록. 데모 계정 둘의 행은 녹화 끝에 지웠고, 에뮬레이터는 읽기 전용 인스턴스라 AVD 는 그대로)
+- 검증 · 2026-12-19 12:33 · 단계 A+B · 통과 (verify.md)
+
+## 검수 요청 · PR
+
+- `review-request.sh` 는 지금 거절된다(2026-12-19 12:4x): archive 미리 보기에서 `android-app MODIFIED … 「앱은 정해 둔 길 안내 앱만 연다」 not found` — 이 change 의 MODIFIED 다섯은 #299(android-context-app-links)가 ADDED 하는 요구라, #299 가 main 에서 archive 된 뒤 이 가지가 main 을 합쳐야 통과한다(미리 보기를 건너뛰는 인자는 없음). 그래서 초안이 아닌 PR 로 검수 대기에 올린다 — PR 본문에 「#299 다음에 병합」. #299 병합 · archive 뒤 main 을 합치고 `review-request.sh` 를 다시 부른다.
+- `server/node_modules` 링크는 원래(`pgpt-pro/server/node_modules`)로 되돌림 — 시험 동안 `word-extractor` 가 있는 다른 작업 트리를 잠깐 가리켰다.
+

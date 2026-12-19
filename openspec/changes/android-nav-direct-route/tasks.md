@@ -43,5 +43,5 @@
 
 - [x] 5.1 스펙 델타(context-app-links ADDED 6 · MODIFIED 4, android-app MODIFIED 1) · design.md
 - [x] 5.2 spec-check → 고치기(09:03 고칠 것 3 → 09:26 0)
-- [ ] 5.3 영상 두 편(데모 · 구현 설명)
-- [ ] 5.4 review-request → push → PR(#299 다음에 병합)
+- [x] 5.3 영상 두 편(데모 i6jbc3bxtss · 구현 설명 V9oVOHa45fY), 제작 파일 삭제
+- [x] 5.4 push → PR(#299 다음에 병합) — review-request 는 #299 archive 뒤(record 「검수 요청 · PR」)
