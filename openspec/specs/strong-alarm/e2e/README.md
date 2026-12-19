@@ -37,3 +37,27 @@ cd server && node --test --test-concurrency=1 test/notifyFeed.integration.test.j
 
 - 서버 단위 `alarms` · `androidAlarm` · `i18n-dictionary` 16/16 통과. 판정 모듈이 바뀐 main(#211)의 `judge-schema` · `browserIntent`, 이 PR 이 고친 `lib/missions.js` · `lib/notify.js` 를 불러오는 `convOf` · `fixes2` · `instanceContext` 까지 함께 74/74 통과
 - 통합(개발 DB) `notifyFeed` · `scheduleTicker` · `homeCards` 9/9 통과
+
+## 알림 급함 등급 — 아주 긴급 · 보통 · 참고 (change `notification-urgency-levels`, 2026-12-19)
+
+```bash
+cd server && node --test test/noticeLevels.test.js test/alarms.test.js test/androidAlarm.test.js test/awareness*.test.js test/i18n-dictionary.test.js   # NL-U · AL-U · AA-U
+cd e2e && PGPT_URL=http://localhost:5245 API_URL=http://localhost:8845 PGPT_TENANT=urg-e2e npx playwright test tests/feature/notice-levels.spec.js --project=feature   # NL-F
+```
+
+| 시나리오 | 시험 |
+|---|---|
+| NL-F-01a Home 카드의 등급 | NL-F-01a · b · c(`nl-f-01-home-levels.png`) — 강력 알람 카드 「강력 알람」 · 「받음」, 「상황」 카드 「아주 긴급」 꼬리표 · 「받음」 없음, 참고 「참고」, 보통 꼬리표 없음 · NL-E-02(`../../android-app/e2e/results/nl-e-02-home-cards-levels.png`) |
+| NL-U 만든 쪽이 정한 등급이 남는다 | NL-U keepLevel · levelsOf · withLevels · 테이블 없을 때(5분 뒤 다시) · notifyUser(등급 행 먼저 · 건너뛰면 · 실패하면 지움) · 루틴 · 단서의 등급 |
+| NL-U 웹 푸시는 등급을 따른다 | NL-U pushable(참고 · 급함 낮은 단서는 빠짐) · pushPayloads(아주 긴급 `requireInteraction`) |
+| NL-F-02 루틴 화면에서 등급을 고른다 | NL-F-02(`nl-f-02-routine-level.png`) · AL-U setAlarm |
+| 「알림 없이 기록만」 | NL-U afterSchedule(가짜 판정이 참고 → `state.alarm = info` · 「참고 알림」 칩) · AL-U levelOf(`infoMin`) |
+| NL-F-01b 아주 긴급 카드(강력 알람 종류가 아닌 것) | NL-F-01a · b · c(「받음」 → 서버에서 `is_checked`) · AA-U raisePending(`level: strong`) |
+| 루틴 결과가 잠긴 휴대폰을 울린다 | NL-E-00(아주 긴급 루틴의 알림 → 알람 화면 · 「받음」, `../../android-app/e2e/results/nl-e-00-urgent-alarm-screen.png`) |
+
+### 결과 (2026-12-19)
+
+- 서버 단위 30/30(`noticeLevels` 8 · `alarms` · `androidAlarm` · `awareness` · `i18n-dictionary`). 로컬 DB 에서 `notifyUser` 를 직접 불러 등급 행이 먼저 · 건너뛰면 지움 · 남는 등급 행 0 을 확인.
+- NL-F 2/2 통과(23초, BFF :8845 `PRO_NOTIFY_FEED=1` · 웹 :5245 · 회사 `urg-e2e`).
+- 운영 SQL 093: 로컬 DB 에 두 번 돌리고 검증 SQL(`server/sql/verify/093_notice_levels.sql`) 통과.
+

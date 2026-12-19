@@ -5604,3 +5604,28 @@ cd e2e && npx playwright test --project=desktop tests/desktop/doc-panel-scroll.s
 | macOS 가 화면에 내놓는 프레임(녹화에 잡힌 깜빡임 자체) | 녹화 12-18 | — | 손 확인 | ✗(화면 기록 권한 없음 — 반영 뒤 120 Hz 맥에서) |
 
 12-19 실행 결과(바꾸기 전 = origin/main ce0ee2d3 를 따로 꺼낸 작업 트리, 같은 시험 파일): 바꾸기 전 F-DS-01 · 02 · 04 · 05 · 06 · 10 실패(문서를 감싼 `div.sheet.glass` blur(50px) · 하늘 매 프레임 — 데스크톱 3,004/3,004 · 웹 7,808/7,808, 휴대폰은 다이얼 유리까지 둘, 하늘로 돌아간 뒤 2초에 127프레임), 패널 · 쪽 안정성은 전 · 후 모두 0 결함. 바꾼 뒤 F-DS-01~06 6/6 · F-DS-10 1/1 · U-SF 4/4. 같은 휠 560번에 걸린 시간: 데스크톱 24.7 → 19.6초, 웹(화면 캡처를 함께 돌림) 135 → 46초.
+
+### 198. 알림 급함 등급 — 아주 긴급 · 보통 · 참고, 만든 쪽이 정하고 안드로이드 앱이 등급대로 알린다 (스펙 `strong-alarm` 추가 1 · 수정 3, `android-app` 추가 1 · 수정 3, 변경 `openspec/changes/notification-urgency-levels`(ADR `design.md`, 운영 SQL 093 · `deploy.json`), 스펙 증거 `openspec/specs/strong-alarm/e2e/README.md` · `openspec/specs/android-app/e2e/README.md` 「알림 급함 등급」)
+
+근거: 2026-12-19 휴대폰 녹화 1:30~2:27 「알람도 알람 레벨이 좀 다르거든요 · 긴급 같은 경우에는 전화처럼 계속 울려야 · … 아주 긴급, 보통, 참고」. 고치는 change: `android-strong-alarm`. 등급은 Lite 의 `pro_notice_levels`(보통이 아닌 것만, process-gpt 의 `notifications` 는 그대로).
+
+```bash
+cd server && node --test test/noticeLevels.test.js test/alarms.test.js test/androidAlarm.test.js test/awareness*.test.js test/i18n-dictionary.test.js   # NL-U · AL-U · AA-U
+cd e2e && PGPT_URL=http://localhost:5245 API_URL=http://localhost:8845 PGPT_TENANT=urg-e2e npx playwright test tests/feature/notice-levels.spec.js --project=feature   # NL-F-01a·b·c · 02
+cd android && ./gradlew testDebugUnitTest   # NL-J NoticePolicyTest
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| Home 카드: 강력 알람 「강력 알람」 · 「받음」, 아주 긴급 「아주 긴급」 꼬리표 · 「받음」(「상황」 카드는 꼬리표만), 참고 「참고」, 보통은 없음 | 녹화 12-19 | NL-F-01a · b · c | feature | ✅ |
+| 앱 안 페이지: 아주 긴급 → `raiseAlarm`(`level: strong`), 보통 · 참고 → `notifyNotice`, 「상황」 카드는 어느 쪽으로도 넘기지 않음 · 한 페이지에서 한 번 | spec-check 2회차 | NL-F-01a · b · c · NL-U 앱에 넘기기 | feature · 단위 | ✅ |
+| 루틴 화면 「알림 등급」 셋 · 남의 루틴 404 · 다른 값 400 | 녹화 12-19 | NL-F-02 · AL-U setAlarm | feature · 단위 | ✅ |
+| 등급 저장(보통은 행 없음) · 테이블 없으면 모두 보통 · 5분 뒤 다시 · 등급 행을 알림 행보다 먼저(건너뛰거나 실패하면 지움) | 설계 D1 | NL-U | 단위 | ✅ |
+| 「알림 없이 기록만」 → 참고(판정 모델 · 스킬 `alarm-level` `infoMin`) | 녹화 12-19 | NL-U afterSchedule · AL-U levelOf | 단위 | ✅ |
+| 웹 푸시: 참고 · 급함 낮은 단서는 빠짐, 아주 긴급은 `requireInteraction` | spec-check 1회차 | NL-U pushable · pushPayloads | 단위 | ✅ |
+| 앱: 등급마다 할 일 · 방해 금지 선택 · `notifyNotice` 는 아주 긴급에 「bad」 · 상황 단서는 「울리기」일 때만 | 설계 D3 · D4 | NL-J 7/7 | JVM | ✅ |
+| 실제 앱: 아주 긴급 루틴 → 알람 화면 · 「받음」, 앱이 뒤에 있을 때 보통 알림 · 참고 없음, 설정 「알림 등급」 | 녹화 12-19 | NL-E-00 · 01 · 02 | 에뮬레이터 | ✅ |
+| 앱이 닫혀 있을 때의 알림(FCM) · 실기기 방해 금지 | — | — | — | ✗(범위 밖) |
+
+12-19 실행 결과: 서버 단위 30/30, NL-F 2/2(23초), NL-J 7/7(JVM 55/55), 에뮬레이터 NL-E-00 · 01 · 02(AVD `pgpt-signin`, Android 14), 운영 SQL 093 로컬 두 번 · 검증 SQL 통과.
+

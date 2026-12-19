@@ -1,5 +1,11 @@
 {
  "exact": {
+  "아주 긴급": "Urgent",
+  "참고": "For reference",
+  "알림 등급": "Notice level",
+  "안드로이드 앱에서 받을 때까지 울려요": "Rings on the Android app until you tap Got it",
+  "알림 한 번": "One notification",
+  "소리 없이 Home 목록에만": "On Home's list, without a sound",
   "상황": "Clue",
   "휴대폰 상황인식": "Phone awareness",
   "대화로 이어 가기": "Continue in chat",

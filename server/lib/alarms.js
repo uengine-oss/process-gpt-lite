@@ -16,23 +16,29 @@ import { skillPack } from './skillPack.js'
 import { addMessage } from './store.js'
 
 export const SKILL = 'alarm-level'
-export const LEVELS = ['normal', 'strong']
+// 알림 급함 등급 (change notification-urgency-levels): 아주 긴급 · 보통 · 참고 — 'strong' is the older name of urgent (the chat's chips, the
+// routine screen's switch, saved routines): still taken, and still how urgent is kept (state.alarm = 'strong')
+export const LEVELS = ['urgent', 'normal', 'info', 'strong']
 export const NOTICE_TYPE = 'alarm_strong'
-// strongMin: the weight 'strong' needs; askMin: what 'strong' and 'ask' need together for the question (rules.json may change both)
-export const DEFAULTS = { strongMin: 0.7, askMin: 0.6, timeoutMs: 8000, textChars: 600 }
-// what the model picks among (the chat's question is not a level of its own: it ends as one of LEVELS)
-const LEVELS_JUDGED = ['strong', 'ask', 'normal']
+// strongMin: the weight 'strong' needs; infoMin: the weight 'info' needs; askMin: what 'strong' and 'ask' need together for the question
+// (rules.json may change each)
+export const DEFAULTS = { strongMin: 0.7, infoMin: 0.7, askMin: 0.6, timeoutMs: 8000, textChars: 600 }
+// what the model picks among (the chat's question is not a level of its own: it ends as one of the levels)
+const LEVELS_JUDGED = ['strong', 'ask', 'normal', 'info']
 
-/** a routine's level: 'strong' or 'normal' */
-export const alarmOf = (s) => (s?.state?.alarm === 'strong' ? 'strong' : 'normal')
+/** a routine's level: 'strong' (아주 긴급 — rings until 「받음」), 'info' (참고 — Home's list only) or 'normal' */
+export const alarmOf = (s) => (s?.state?.alarm === 'strong' || s?.state?.alarm === 'urgent' ? 'strong' : s?.state?.alarm === 'info' ? 'info' : 'normal')
+/** the same as a notice level (lib/noticeLevels.js): urgent · normal · info */
+export const urgencyOfRoutine = (s) => ({ strong: 'urgent', info: 'info' })[alarmOf(s)] || 'normal'
 
-/** sets (strong) or removes (normal) state.alarm of the person's own routine → the level, or null when it is not theirs */
+/** sets (urgent · strong · info) or removes (normal) state.alarm of the person's own routine → the level as asked, or null when it is not theirs */
 export async function setAlarm(userId, scheduleId, level, { query = q } = {}) {
-  if (!LEVELS.includes(level)) throw Object.assign(new Error('level must be strong or normal'), { status: 400 })
-  const sql = level === 'strong'
-    ? `update pro_schedules set state = coalesce(state,'{}'::jsonb) || jsonb_build_object('alarm','strong') where id=$1 and user_id=$2 returning id`
+  if (!LEVELS.includes(level)) throw Object.assign(new Error('level must be urgent, normal or info'), { status: 400 })
+  const keep = level === 'urgent' || level === 'strong' ? 'strong' : level === 'info' ? 'info' : null
+  const sql = keep
+    ? `update pro_schedules set state = coalesce(state,'{}'::jsonb) || jsonb_build_object('alarm',$3::text) where id=$1 and user_id=$2 returning id`
     : `update pro_schedules set state = coalesce(state,'{}'::jsonb) - 'alarm' where id=$1 and user_id=$2 returning id`
-  const rows = await query(sql, [scheduleId, userId])
+  const rows = await query(sql, keep ? [scheduleId, userId, keep] : [scheduleId, userId])
   return rows?.length ? level : null
 }
 
@@ -55,11 +61,13 @@ export function judgeInput({ text, name, prompt, lang }, pack) {
   return { state, question: clip(P.question || '', 300), options }
 }
 
-/** the probabilities → the level: strong when it alone holds strongMin; ask when strong and ask together hold askMin; normal otherwise */
+/** the probabilities → the level: strong when it alone holds strongMin; info (참고) when it alone holds infoMin; ask when strong and ask
+ * together hold askMin; normal otherwise */
 export function levelOf(probabilities, rules = DEFAULTS) {
   const p = probabilities || {}
   const w = (k) => (Number.isFinite(Number(p[k])) ? Number(p[k]) : 0)
   if (w('strong') >= rules.strongMin) return { level: 'strong', p: w('strong') }
+  if (w('info') >= (rules.infoMin ?? DEFAULTS.infoMin)) return { level: 'info', p: w('info') }
   if (w('strong') + w('ask') >= rules.askMin) return { level: 'ask', p: w('strong') + w('ask') }
   return { level: 'normal', p: w('normal') }
 }
@@ -82,13 +90,14 @@ export async function decideAlarm({ text = '', name = '', prompt = '', lang = ''
 export function chipFor(level, s) {
   if (level === 'strong') return { icon: 'bell', text: L(`강력 알람 · 받을 때까지 울려요 · ${s.name}`, `Strong alarm · rings until you tap Got it · ${s.name}`), scheduleId: s.id, alarm: 'strong' }
   if (level === 'ask') return { icon: 'bell', text: L(`이 알림, 받을 때까지 울리는 강력 알람으로 할까요? · ${s.name}`, `Make this a strong alarm that rings until you tap Got it? · ${s.name}`), scheduleId: s.id, alarmAsk: true }
+  if (level === 'info') return { icon: 'bell', text: L(`참고 알림 · 소리 없이 Home 목록에만 · ${s.name}`, `For reference · on Home's list, without a sound · ${s.name}`), scheduleId: s.id, alarm: 'info' }
   return null
 }
 
 /** right after a plain prompt routine is made (lib/agent.js schedule_task): its level, and the chip for it → { level, chip } */
 export async function afterSchedule({ userId, threadId, s, text, lang = '' }, { decide = decideAlarm, set = setAlarm, add = addMessage } = {}) {
   const d = await decide({ text, name: s?.name, prompt: s?.prompt, lang })
-  if (d.level === 'strong' && !(await set(userId, s.id, 'strong'))) return { level: 'normal', chip: null }
+  if ((d.level === 'strong' || d.level === 'info') && !(await set(userId, s.id, d.level))) return { level: 'normal', chip: null }
   const chip = chipFor(d.level, s)
   if (chip) await add(userId, threadId, 'agent', 'chip', chip)
   return { level: d.level, chip }

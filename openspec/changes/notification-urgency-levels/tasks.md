@@ -1,0 +1,13 @@
+# 작업 — notification-urgency-levels
+
+구현 뒤 역으로 적은 검증 목록이다(PO 요청 — 곧바로 구현).
+
+- [x] 1. 등급 저장 · 읽기 · 테이블 없을 때 보통(5분 뒤 다시) · 등급 행을 알림 행보다 먼저 · 웹 푸시는 등급을 따름(NL-U `server/test/noticeLevels.test.js`) · 「알림마다 급함 등급이 있고, 만든 쪽이 정한다」 · 수정 「단서만 Lite 에 올라가 Home 카드가 된다」
+- [x] 2. 루틴 세기 셋 · 참고 판정 · 칩 · API(`server/test/alarms.test.js`) · 수정 「루틴마다 알림 세기가 있다」 · 「세기는 모델이 …」
+- [x] 3. 앱 할 일(NoticePolicy — `notifyNotice` 는 아주 긴급에 「bad」, 상황 단서는 「울리기」일 때만) · 다리 꼴(NL-J `NoticePolicyTest`) · 「안드로이드 앱은 급함 등급대로 …」
+- [x] 4. 실제 Lite 화면 — Home 카드 꼬리표 · 앱에 넘기는 길 · 루틴 화면 「알림 등급」(NL-F-01a · b · c · 02 — 「상황」 카드는 어느 다리로도 넘기지 않음)
+- [x] 5. 운영 SQL 093 — 로컬 두 번 · 검증 SQL · 알림 행 쓰기가 실패하면 등급 행도 지움(`noticeLevels.test.js` notifyUser)
+- [x] 6. 에뮬레이터 — 설정 「알림 등급」 · 앱이 뒤에 있을 때 보통 알림(NL-E-01 · 02)
+- [x] 7. 스펙 델타 · design.md · spec-check
+- [x] 8. 영상 두 편(데모 · 구현 설명) — record.md 「## 영상」
+- [ ] 9. 아카이브할 때: `strong-alarm` Purpose(「새 테이블 · SQL 은 없다」 → 093) · `mobile-push` Purpose(참고는 푸시하지 않음) 고치기. 후속 change 후보: `notice-levels-cleanup`(남는 등급 행) · `notice-info-digest`(참고 하루 한 번 모아 보기)

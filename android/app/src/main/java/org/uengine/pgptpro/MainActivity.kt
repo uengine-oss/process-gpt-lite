@@ -188,12 +188,29 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun getFcmToken(): String = ""
         @JavascriptInterface fun openSettings() { runOnUiThread { startActivity(Intent(this@MainActivity, SetupActivity::class.java)) } }
 
-        /** A strong alarm (one `alarm_strong` notice as JSON {id, title, text, url, level}) → "ring" | "ringing" | "answered" | "bad". */
+        /** A strong alarm (one 아주 긴급 notice as JSON {id, title, text, url, level}) → "ring" | "ringing" | "answered" | "bad" — or "notified"
+         *  when 방해 금지 is on and the person chose a notification only then (NoticePolicy) */
         @JavascriptInterface fun raiseAlarm(json: String?): String {
             val alarm = Alarm.parse(json) ?: return "bad"
+            if (NoticePolicy.decide(Notice.URGENT, NoticeStore(applicationContext).settings, NoticeNotifier.dndOn(applicationContext), isFront) == "loud") {
+                if (NoticeStore(applicationContext).first(alarm.id)) NoticeNotifier.post(applicationContext, Notice(alarm.id, alarm.title, alarm.text, alarm.url, Notice.URGENT), loud = true)
+                return "notified"
+            }
             val d = AlarmService.raise(applicationContext, alarm)
             // the page is in front: the alarm screen opens at once (from the background the full-screen notification opens it)
             if (d == "ring" && isFront) runOnUiThread { startActivity(AlarmActivity.intent(this@MainActivity, alarm.id)) }
+            return d
+        }
+        /** A 보통 · 참고 notice (JSON {id, title, text, url, level}) → what the phone did: "loud" · "quiet" · "none" · "seen" (handed over before)
+         *  · "bad" (not a notice, or 아주 긴급 — that is raiseAlarm's) — by the person's choices for each level (NoticePolicy ·
+         *  「서버 · 알람 설정」 › 알림 등급) */
+        @JavascriptInterface fun notifyNotice(json: String?): String {
+            val n = Notice.parse(json) ?: return "bad"
+            val store = NoticeStore(applicationContext)
+            val d = NoticePolicy.decideNotice(n.level, store.settings, isFront)
+            if (d == "bad") return d
+            if (!store.first(n.id)) return "seen"
+            if (d == "loud" || d == "quiet") NoticeNotifier.post(applicationContext, n, loud = d == "loud")
             return d
         }
         /** The alarm ids answered here that the page has not sent to the server yet, as a JSON array — each handed over once. */

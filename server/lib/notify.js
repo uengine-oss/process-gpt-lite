@@ -4,6 +4,7 @@
 // choices as buttons, so a decision is made without opening the form — and a way to ask a
 // teammate to look at something from chat.
 import { config } from '../config.js'
+import { randomUUID } from 'node:crypto'
 import { q, eachTenant } from './supa.js'
 import { emit } from './bus.js'
 import { getTodo } from './processes.js'
@@ -14,6 +15,8 @@ import { namesOf } from './people.js'
 import { authEmailOf } from './supa.js'
 import { L, langOf, withLang } from './lang.js'
 import * as PA from './pushActions.js'
+// 알림 급함 등급 — urgent · normal · info (change notification-urgency-levels)
+import { keepLevel, dropLevel, levelsOf, withLevels } from './noticeLevels.js'
 
 const T = () => config.tenantId
 const ids = (me) => [me.id, me.email].filter(Boolean)
@@ -96,6 +99,8 @@ export async function listFor(me) {
                         where n.tenant_id=$1 and coalesce(n.is_checked,false)=false and ${MINE}
                         order by n.time_stamp desc limit 30`, [T(), ids(me)])
   await fromNames(rows)
+  // each notice's level (urgent · normal · info): what its maker kept, an alarm_strong urgent by itself
+  const kept = await levelsOf(rows.map((n) => n.id), T())
   const out = []
   // a step of the company's process map that waits for its owner's 「진행」(단계마다 사람이 정함, lib/ontology/runmode.js) is not theirs yet —
   // left out, not checked off: it shows once the owner says go
@@ -134,7 +139,7 @@ export async function listFor(me) {
       out.push({ id: n.id, type: n.type, title: n.title, text: n.description, at: n.time_stamp, url: n.url, ...(from ? { from } : {}) })
     }
   }
-  return out
+  return withLevels(out, kept)
 }
 
 async function own(me, id) {
@@ -238,12 +243,24 @@ export async function notifyMember(me, member, { title, text }) {
 // A result for one person (a scheduled skill run): same table, so the bell and push carry it too. → the row's id
 // once: the url names one thing (a phone's clue — lib/awareness.js) — a row with that url for that person already there means none is added
 // (→ null), checked in the insert itself so two servers asked at once mostly agree
-export async function notifyUser(userId, { type, title, text, url }, { once = false, query = q } = {}) {
-  const rows = once
-    ? await query(`insert into notifications(id,user_id,title,type,description,url,tenant_id) select gen_random_uuid(),$1,$2,$3,$4,$5,$6
-                   where not exists (select 1 from notifications where tenant_id=$6 and user_id=$1 and url=$5) returning id`, [userId, title, type, text, url, T()])
-    : await query(`insert into notifications(id,user_id,title,type,description,url,tenant_id) values (gen_random_uuid(),$1,$2,$3,$4,$5,$6) returning id`,
-      [userId, title, type, text, url, T()])
+// level: 아주 긴급 'urgent' · 보통 'normal'(the default) · 참고 'info' — what the maker of the notice says (lib/noticeLevels.js)
+// The level is kept before the row is written: the feed (feedOnce) that pushes a new row never reads it without its level (a 참고 pushed,
+// an 아주 긴급 push that does not stay on screen). A row not written after all (once) drops its level again.
+export async function notifyUser(userId, { type, title, text, url, level = 'normal' }, { once = false, query = q } = {}) {
+  const id = randomUUID()
+  const kept = await keepLevel(id, level, T(), { query })
+  let rows
+  try {
+    rows = once
+      ? await query(`insert into notifications(id,user_id,title,type,description,url,tenant_id) select $7::uuid,$1,$2,$3,$4,$5,$6
+                     where not exists (select 1 from notifications where tenant_id=$6 and user_id=$1 and url=$5) returning id`, [userId, title, type, text, url, T(), id])
+      : await query(`insert into notifications(id,user_id,title,type,description,url,tenant_id) values ($7::uuid,$1,$2,$3,$4,$5,$6) returning id`,
+        [userId, title, type, text, url, T(), id])
+  } catch (e) {
+    if (kept) await dropLevel(id, T(), { query })
+    throw e
+  }
+  if (!rows?.length && kept) await dropLevel(id, T(), { query })
   if (rows?.length) emit(userId, 'notifications', {})
   return rows?.[0]?.id || null
 }
@@ -278,6 +295,8 @@ const pushTitle = (r) => String(r.type === 'chat' ? (r.from || '새 메시지') 
   : r.type === 'alarm_strong' ? L(`강력 알람 · ${r.title || ''}`, `Strong alarm · ${r.title || ''}`) : (r.title || 'process gpt')).slice(0, 120)
 // a row's user_id (an id, an address, or process-gpt's comma list of them) names one of `mine` (lower case)
 const addressed = (to, mine) => String(to || '').split(',').map((x) => x.trim().toLowerCase()).some((x) => x && mine.includes(x))
+/** a person's new rows with their kept levels → the ones to push: a 참고 one stays on Home's list (change notification-urgency-levels) */
+export const pushable = (rows, levels) => (rows || []).map((r) => ({ ...r, level: levels.get(String(r.id)) || null })).filter((r) => r.level !== 'info')
 async function pushRows(rows) {
   const byUser = new Map()
   for (const r of rows) if (r.uid) (byUser.get(r.uid) || byUser.set(r.uid, []).get(r.uid)).push(r)
@@ -292,7 +311,9 @@ async function pushRows(rows) {
     // rows name a person by id or by email — the address the auth server keeps for this account, never public.users.email (its owner can
     // change it to a colleague's and would get the colleague's notices: re-review 11-26 #2). The SQL's match is a candidate; this decides.
     const mine = [String(uid).toLowerCase(), await authEmailOf(uid)].filter(Boolean)
-    const own = list.filter((r) => addressed(r.to_user, mine))
+    // (알림 급함 등급 — change notification-urgency-levels: a 참고 notice stays on Home's list, no push; an urgent one stays on screen)
+    const levels = await levelsOf(list.map((r) => r.id), T())
+    const own = pushable(list.filter((r) => addressed(r.to_user, mine)), levels)
     if (!own.length) continue
     const [c] = await q(`select count(*)::int as n from notifications where tenant_id=$1 and coalesce(is_checked,false)=false and lower(user_id) = any($2)`,
       [T(), mine]).catch(() => [])
@@ -322,7 +343,7 @@ export async function pushPayloads(uid, mine, list) {
     const room = PA.isMention(r) ? PA.roomOf(r.url) : null
     // a strong alarm (lib/alarms.js) in a browser or an installed web app: kept on screen until it is touched — the Android app rings it
     // itself (src/androidAlarm.js)
-    const alarm = r.type === 'alarm_strong' ? { tag: `pgl-alarm-${r.id}`, renotify: true, requireInteraction: true } : {}
+    const alarm = r.type === 'alarm_strong' || r.level === 'urgent' ? { tag: `pgl-alarm-${r.id}`, renotify: true, requireInteraction: true } : {}
     out.push({ id: r.id, type: r.type?.startsWith('workitem') ? 'workitem' : r.type, title: pushTitle(r), body: pushBody(r), url: r.url || null, instId: r.inst_id || null,
       ...(room ? { room, mention: true, tag: `pgl-${r.id}`, renotify: true, actions: [reply] } : {}), ...alarm })
   }

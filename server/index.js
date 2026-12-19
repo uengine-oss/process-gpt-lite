@@ -1305,7 +1305,7 @@ app.post('/api/missions/:id/pause', auth, async (req, res) => {
 // 「강력 알람으로」 · 「보통 알림으로」 (components/Message.vue); nothing is posted to the chat
 app.post('/api/schedules/:id/alarm', auth, async (req, res) => {
   const level = req.body?.level
-  if (!alarms.LEVELS.includes(level)) return res.status(400).json({ error: 'level must be strong or normal' })
+  if (!alarms.LEVELS.includes(level)) return res.status(400).json({ error: 'level must be urgent, normal or info' })
   if (!(await ownSchedule(req))) return res.status(404).end()
   const set = await alarms.setAlarm(req.user.id, req.params.id, level)
   if (!set) return res.status(404).end()

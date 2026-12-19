@@ -1,0 +1,209 @@
+# ADR: 알림 급함 등급 — 아주 긴급 · 보통 · 참고, 만든 쪽이 정하고 안드로이드 앱이 등급대로 알린다
+
+- 상태: 제안 · 2026-12-19 (구현 · 시험 끝, 검수 대기)
+- 결정 기록 번호: 없음(D-MMDD-NN 을 받지 않은 change) · 작업 보드 임무: 없음(change 보드만)
+- 결정 기록: change 보드 `notification-urgency-levels`(대시보드 요청 · PO — 구현 뒤 역으로 스펙 · 설계. 고치는 change: `android-strong-alarm`. 위임 판단: 등급을 둘 곳 · 사람마다 설정의 범위 · 상황 단서의 울림)
+- 스펙: `openspec/specs/strong-alarm` — 추가 「알림마다 급함 등급이 있고, 만든 쪽이 정한다」, 수정 「루틴마다 알림 세기가 있다」 · 「세기는 모델이 사람 말에서 읽고, 애매하면 묻는다」 · 「강력 알람은 받을 때까지 울리고, 받음은 서버까지 간다」. `openspec/specs/android-app` — 추가 「안드로이드 앱은 급함 등급대로 알리고, 사람이 등급마다 고른다」, 수정 「웹과 앱은 다리로 알람을 주고받는다」 · 「상황 판단은 휴대폰 안의 경량 모델이 회사의 기준으로 한다」 · 「단서만 Lite 에 올라가 Home 카드가 된다」(수정 3)
+- 운영 SQL: `server/sql/093_notice_levels.sql`(검증 `server/sql/verify/093_notice_levels.sql`, deploy.json)
+- 설계 노트: 이 문서
+- PR: (이 change 의 PR)
+
+## Context
+
+사용자는 휴대폰 녹화(2026-12-19, 1:30~2:27)에서 알림에 급함 등급이 필요하다고 했다. 아주 긴급은 「전화처럼 받을 때까지 · 볼 때까지 계속 울림」, 보통은 「그냥 알림」, 참고는 「배치에 출력되는 수준」이다. 그리고 「안드로이드 폰에서만 가능하기 때문에 … 그런 기능들이 들어가야」 한다고 했다.
+
+- 이미 있던 것(change `android-strong-alarm`, 12-05): 루틴마다 세기 둘(보통 · 강력), 강력은 `alarm_strong` 종류의 알림 행 → 페이지가 앱에 `raiseAlarm` → 받을 때까지 울림. 세기는 판정 모델이 스킬 `alarm-level` 로 읽음.
+- 없던 것: 참고(소리 없이 목록에만), 루틴 밖 알림의 등급(상황 단서 · 약속 등), 앱이 보통 알림을 휴대폰 알림으로 띄우는 길(앱에는 FCM 이 없어, 강력 알람 말고는 휴대폰 알림이 없었음), 사람마다의 선택.
+- 알림 행은 process-gpt 의 `notifications` 테이블이고 Lite 가 바꾸지 않는다(그 테이블의 마이그레이션은 process-gpt 저장소에 있다).
+
+## Goals / Non-Goals
+
+**Goals:**
+- 알림마다 세 등급. 만든 쪽이 정하고 정하지 않으면 보통. 판단은 모델 · 스킬.
+- 안드로이드 앱이 등급대로: 아주 긴급 = 강력 알람(재사용), 보통 = 알림, 참고 = 목록에만.
+- 사람이 등급마다 고른다(방해 금지 중 아주 긴급 · 보통의 소리 · 참고의 조용한 알림).
+- 웹 · 데스크톱은 표시만. 기존 강력 알람의 동작 · 계약은 그대로(옛 앱 · 옛 웹과도 맞물림).
+
+**Non-Goals:**
+- iOS(범위 밖), 앱이 닫혀 있을 때 서버가 깨우는 푸시(FCM — 강력 알람 때부터 남은 일).
+- 「참고는 하루 한 번 모아 보기」(요약 묶음) — 이번에는 「목록에만 / 조용한 알림」 둘. 모아 보기는 후속 후보.
+
+## Decisions
+
+### 1. 등급은 알림 옆 Lite 의 테이블에 둔다(pro_notice_levels)
+
+보통이 아닌 등급만 `pro_notice_levels(notification_id, tenant_id, level)` 에 남긴다. `alarm_strong` 종류는 행 없이도 아주 긴급이다. `GET /api/notifications` 가 한 번의 질의로 붙여 준다. 테이블이 없으면(운영 SQL 전) 경고 한 번 뒤 모두 보통으로 읽고, 5분(`RETRY_MS`)마다 다시 찾아본다 — SQL 093 을 먼저 띄운 파드에 뒤늦게 돌려도 다시 시작하지 않고 쓰기 시작한다. 아주 긴급은 예전처럼 `alarm_strong` 으로 울리므로 배포 순서가 바뀌어도 깨지지 않는다. `notifyUser` 는 알림 id 를 먼저 만들고 등급 행을 알림 행보다 먼저 쓴다. 새 행을 몇 초마다 읽어 웹 푸시를 보내는 피드가 등급 없이 읽는 일이 없게 하려는 것이다(참고가 푸시되거나 아주 긴급이 화면에 남지 않는 틈). 한 번만 쓰는 알림(상황 단서)이 이미 있어 행이 생기지 않으면 등급 행을 지운다.
+
+본판 process-gpt 의 `notifications`(id · title · type · description · is_checked · time_stamp · user_id · url · consumer · from_user_id · tenant_id — 로컬 DB 에서 확인)에는 등급 · 우선순위 열이 없다. 그래서 새로 만든 것이고, 본판이 나중에 열을 더하면 그 열로 옮길 수 있게 읽는 곳을 `levelsOf` 한 곳에 두었다.
+
+아주 긴급을 나타내는 곳은 둘이다 — 종류 `alarm_strong`(옛 앱 · 옛 웹이 아는 강력 루틴의 행)과 `pro_notice_levels.level = 'urgent'`(그 밖). 읽는 곳은 `withLevels` 한 곳이다. 본판 `notifications` 에 등급 열이 생기면 둘을 그 열 하나로 모으는 것을 후속으로 남긴다.
+
+**선택하지 않은 안:** `notifications` 에 열 더하기 — process-gpt 의 테이블이라 그 저장소의 마이그레이션이 필요하다(포털 · FCM 도 같은 테이블). 알림 종류(type)에 등급을 섞기(`mission_info` 등) — 종류는 카드의 뜻(상황 · 약속 · 루틴)이라 등급과 겹친다. 주소(url)에 표시 — 포털이 url 로 알림을 묶는다.
+
+### 2. 만든 쪽이 정한다 — 루틴은 세기, 단서는 휴대폰 모델의 급함
+
+- 루틴: 세기 셋(아주 긴급 = 예전 강력, `state.alarm = 'strong'` 그대로 · 참고 `'info'` · 보통). 판정 모델이 「참고」 보기도 고른다(스킬 `alarm-level` 의 `option-info.md`, `infoMin` 0.7). 「긴급으로 알려 줘」는 예전처럼 강력(= 아주 긴급)이다.
+- 상황 단서: 휴대폰의 모델이 이미 판단하는 급함(high · normal · low)을 그대로 등급으로(high → 아주 긴급, low → 참고). 서버는 낱말을 읽지 않는다.
+- 그 밖(약속 알림 등): 보통.
+
+**선택하지 않은 안:** 알림 제목 · 본문을 서버가 읽어 등급 매기기 — 저장소 규칙(뜻을 낱말로 읽지 않음)과 「만든 쪽이 정한다」에 맞지 않고, 모델 호출이 알림마다 붙는다.
+
+### 3. 안드로이드: 아주 긴급은 강력 알람 재사용, 보통 · 참고는 새 다리 notifyNotice
+
+페이지는 아주 긴급(`alarm_strong` 이거나 `level == urgent`)을 `raiseAlarm` 으로 넘긴다. 넘기는 꼴의 `level` 은 옛 앱도 아는 `strong` 이다. 앱의 `Alarm.parse` 는 `urgent` 도 받는다. 보통 · 참고는 `notifyNotice` 로 넘기고, 앱이 사람의 선택 · 앞에 있는지로 할 일을 정한다(NoticePolicy — 순수 함수, JVM 시험). `notifyNotice` 는 보통 · 참고만 받는다. 아주 긴급을 받으면 아무것도 띄우지 않고 「bad」를 돌려준다(`decideNotice`). 그래서 한 알림이 알람과 알림으로 두 번 뜨는 길이 없다. 앱은 알린 id 300개를 기억해 페이지를 다시 열어도 두 번 알리지 않는다. 앱이 앞에 있으면 보통도 알리지 않는다(Home 에 보임).
+
+**선택하지 않은 안:** 보통 · 참고도 강력 알람 서비스에 등급 인자로 — 서비스는 포그라운드 미디어 서비스라 보통 알림에는 무겁다. FCM — 앱 서명 · Firebase 설정이 필요하고(강력 알람 때부터 남은 일), 페이지가 살아 있는 동안의 지금 길과 겹치지 않게 후속으로.
+
+### 4. 「상황」 단서는 휴대폰이 판단한 그 자리에서 알린다 — 울림은 사람이 켰을 때만, 페이지는 다시 넘기지 않는다
+
+규칙은 하나다. 상시 상황인식의 단서를 어떻게 알릴지는 휴대폰이 판단한 그 자리에서 정하고, 그 「상황」 카드는 등급과 상관없이 페이지가 어느 다리(`raiseAlarm` · `notifyNotice`)로도 넘기지 않는다(`src/androidAlarm.js` `fromPhone` — 종류로 가린다).
+
+- 급함이 회사 기준(`notifyUrgency`, 기본 high) 이상이면 휴대폰은 늘 바로 알림을 띄운다(기존).
+- 급함 높음(아주 긴급)이고 사람이 「알림 등급」 › 「아주 긴급 · 상황 단서」를 「울리기」로 골랐으면, 그 자리에서 강력 알람으로도 울린다(`decideClue` — 방해 금지 선택도 따름). 기본은 「알림만」이다. 그 급함은 사람이 고른 루틴과 달리 모델이 정했으므로, 방해 금지를 뚫고 받을 때까지 울리는 일은 사람이 켤 때만 한다(spec-check 1회차 물을 것 — 위험이 낮은 쪽을 기본으로).
+- 그 밖의 단서(급함 보통 · 낮음)는 Home 목록에만 있다. 페이지가 이것을 보통 알림으로 다시 띄우면 회사가 정한 `notifyUrgency` 를 넘어서게 된다.
+
+페이지가 단서를 서버에 올리고 카드가 생기기까지는 앱이 앞으로 와야 할 수 있어 늦다. 그 카드를 다시 넘기면 같은 단서가 두 번 알려진다(spec-check 2회차 고칠 것 — 예전 판은 아주 긴급 카드를 `notifyNotice` 로 넘겨, 방해 금지 + 「알림만」이면 알림이 두 번 떴다).
+
+**선택하지 않은 안:** 페이지가 카드를 넘길 때만 울리기 — 앱이 뒤에 있으면 늦는다. 카드를 `notifyNotice` 로 넘기고 앱이 「이미 알린 단서」를 가리기 — 단서 id 와 알림 id 가 달라 서버 왕복이 필요하고, 계약이 등급 말고 종류까지 알아야 한다.
+
+### 5. 사람마다 선택은 그 휴대폰에
+
+울리는 것은 안드로이드 앱뿐이라 선택을 앱의 「서버 · 알람 설정」 › 「알림 등급」에 둔다. 기본은 아주 긴급 「그래도 울리기」 · 아주 긴급 · 상황 단서 「알림만」 · 보통 「소리 내기」 · 참고 「목록에만」이고, 그 휴대폰에만 남는다.
+
+**선택하지 않은 안:** 서버의 사람 설정 — 웹 · 데스크톱은 표시만 하므로 쓸 곳이 없다. 휴대폰이 여러 대면 휴대폰마다 다르게 두는 편이 자연스럽다.
+
+## 그림
+
+### 구조
+
+```mermaid
+classDiagram
+  class noticeLevels["server lib/noticeLevels.js"] {
+    URGENCIES urgencyOf(v) levelOfType(type)
+    keepLevel(id, level, tenant) dropLevel(id, tenant)
+    levelsOf(ids, tenant) withLevels(list, kept)
+  }
+  class pro_notice_levels {
+    <<table>>
+    notification_id text
+    tenant_id text
+    level text
+  }
+  class notify["server lib/notify.js"] {
+    notifyUser(userId, notice with level)
+    listFor(me) with level
+  }
+  class alarms["server lib/alarms.js"] {
+    LEVELS alarmOf(s) urgencyOfRoutine(s)
+    setAlarm(level) levelOf(p) chipFor(level)
+  }
+  class missions["server lib/missions.js"] {
+    runPromptSchedule() level to notifyUser
+  }
+  class awareness["server lib/awareness.js"] {
+    levelOfClue(c) · addClues() level
+  }
+  class androidAlarm["src/androidAlarm.js"] {
+    fromPhone(n) · ringsHere(n) · raisePending(list) · notifyPending(list)
+  }
+  class NoticePolicy["android Notices.kt"] {
+    decide(level, settings, dnd, front)
+    decideNotice(level, settings, front) decideClue(settings, dnd)
+    NoticeStore settings · first(id)
+    NoticeNotifier post(notice, loud)
+  }
+  class Bridge["android MainActivity.Bridge"] {
+    raiseAlarm(json) notifyNotice(json)
+  }
+  class AwarenessService["android AwarenessService"] {
+    raiseUrgent(clue) when urgency high
+  }
+  notify --> noticeLevels
+  noticeLevels --> pro_notice_levels
+  missions --> alarms
+  missions --> notify
+  awareness --> notify
+  androidAlarm ..> Bridge
+  Bridge --> NoticePolicy
+  AwarenessService --> NoticePolicy
+```
+
+### 흐름
+
+```mermaid
+sequenceDiagram
+  participant R as 루틴 실행 · 상황 단서
+  participant N as notify (BFF)
+  participant T as notifications · pro_notice_levels
+  participant W as 앱 안 Lite 페이지
+  participant A as 앱 (Bridge · NoticePolicy)
+  R->>N: notifyUser({type, …, level})
+  N->>T: (보통이 아니면) 등급 행 먼저, 그다음 알림 행
+  alt pro_notice_levels 가 없음(SQL 093 전)
+    N-->>N: 등급 행 없이 알림 행만 · 5분 뒤 다시 찾음 — 모두 보통으로 읽힘
+  end
+  W->>N: GET /api/notifications
+  N-->>W: [{…, level}]
+  loop 알림마다 (한 페이지에서 한 번)
+    alt 「상황」 카드(종류 awareness) — 등급과 상관없이
+      W-->>W: 넘기지 않음(휴대폰이 판단한 자리에서 이미 알림)
+    else 아주 긴급(alarm_strong · level urgent)
+      W->>A: raiseAlarm({…, level:'strong'})
+      A-->>W: ring · ringing · answered · notified(방해 금지 + 「알림만」 → 소리 나는 알림 하나)
+    else 보통 · 참고
+      alt 앱에 notifyNotice 가 없음(옛 앱)
+        W-->>W: 넘기지 않음(예전과 같음)
+      else
+        W->>A: notifyNotice({…, level: normal · info})
+        A-->>W: seen(전에 받음) · loud · quiet · none
+      end
+    end
+  end
+  Note over A: 상황 단서: 급함이 notifyUrgency 이상이면 알림, 높음이고 「울리기」면 강력 알람도(raiseUrgent · decideClue)
+```
+
+### 배포
+
+```mermaid
+flowchart LR
+  subgraph Phone[안드로이드 앱 · APK]
+    B[Bridge raiseAlarm · notifyNotice]
+    P[NoticePolicy · NoticeStore]
+  end
+  subgraph Lite[Lite BFF · 웹 번들]
+    NL[noticeLevels]
+  end
+  subgraph DB[운영 Supabase]
+    NT[(notifications — 그대로)]
+    PL[(pro_notice_levels — 093 새로)]
+  end
+  B --> P
+  NL --> PL
+  NL --> NT
+```
+
+새 서비스 · 파드 · 환경 변수는 없다. 운영 SQL 093 하나(더하기만, 여러 번 돌려도 됨, RLS 켬 · anon/authenticated 권한 없음).
+
+## 여러 사용자 · 여러 대일 때
+
+- 등급은 DB(공유 저장소)에 있고 회사(tenant)로 나뉜다. 앱 서버를 늘려도 결과가 같다. 알림 목록마다 질의 한 번(id 목록 30개 이하)이 더해진다.
+- 사람마다 선택과 「알린 id」 기억은 그 휴대폰에 있다(서버 상태 없음).
+- 한 사람에게 아주 긴급이 몰리는 것은 만드는 쪽이 막는다. 루틴은 사람이 정한 세기, 단서는 서버의 한 시간 상한(`server.maxPerHour`)을 그대로 쓴다.
+
+## Risks / Trade-offs
+
+- 앱이 닫혀 있으면(프로세스 없음) 보통 알림도 오지 않는다 — FCM 전까지의 한계(강력 알람과 같음).
+- 상황 단서의 급함 높음이 곧 있을 약속에도 붙을 수 있다. 그래서 울림은 사람이 켤 때만 한다(기본 알림만). 판단 기준은 스킬 `awareness-clue` 에 있어 회사가 고친다.
+- 웹 푸시: 참고는 푸시하지 않고, 아주 긴급은 만질 때까지 화면에 남는다. 등급은 푸시를 보낼 때 한 번 더 읽는다(30개 이하 id). 등급 행을 알림 행보다 먼저 쓰므로 피드가 등급 없이 읽는 틈이 없다. 다만 `notifyUser` 를 거치지 않고 다른 곳(process-gpt 본판 · 트리거)이 쓴 알림은 모두 보통이다.
+- 아카이브할 때 기존 스펙의 머리말 두 곳을 고친다: `strong-alarm` Purpose 의 「새 테이블 · SQL 은 없다」(이제 093), `mobile-push` Purpose 의 「행이 생기면 푸시」(참고는 빼고).
+- 다른 기기에서 처리한 보통 알림도 이 휴대폰의 알림 창에는 남는다(범위 밖 — FCM 과 함께).
+- `pro_notice_levels` 행은 알림 행이 지워져도 남는다(작은 행 · 회사로 나뉨). 알림 행 쓰기가 실패하면 먼저 남긴 등급 행을 지운다. 정리는 후속 change 후보 `notice-levels-cleanup`(알림 정리와 함께 — 알림 행이 없는 등급 행 지우기). 한 번만 쓰는 알림이 건너뛰어진 때의 등급 행은 이번에 바로 지운다.
+- 같은 안드로이드 · 웹 파일을 고치는 열린 PR 들(#299 · #307 · android-nav-direct-route · android-release-publish · 같은 녹화의 세 change)과 병합 순서에 따라 충돌을 풀어야 한다. 운영 SQL 번호 093 은 열린 change 들의 088~090(그리고 nav-direct-route 가 쓸 수 있는 091 · 092)을 피했다.
+
+## 결과
+
+- 서버 단위: `noticeLevels.test.js` 8/8(등급 저장 · 테이블 없을 때와 5분 뒤 다시 · 등급 행을 먼저 쓰기 · 만든 쪽 · 참고 칩 · 앱에 넘기기(상황 카드는 넘기지 않음) · 웹 푸시), `alarms.test.js`(등급 셋 · 참고 판정), `androidAlarm` · `awareness` · `i18n-dictionary` 함께 30/30(급함 낮은 단서 = 참고는 푸시하지 않음 — `pushable`). 로컬 DB 에서 `notifyUser` 를 직접 불러 등급 행 먼저 · 건너뛰면 지움 · 남는 행 0 을 확인.
+- 앱 JVM: `NoticePolicyTest` 7/7(`notifyNotice` 는 아주 긴급에 「bad」 포함, + 기존 48/48 — 모두 55/55).
+- 화면(Playwright): `e2e/tests/feature/notice-levels.spec.js` NL-F-01a · b · c · 02.
+- 에뮬레이터: NL-E-00(아주 긴급 루틴 → 알람 화면 · 「받음」) · 01(설정 「알림 등급」) · 02(앱이 뒤에 있을 때 보통 알림 · 참고는 없음 · Home 꼬리표) — `openspec/specs/android-app/e2e/README.md`.
+- 운영 SQL 093: 로컬 DB 에 두 번 돌리고 검증 SQL 통과.
