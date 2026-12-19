@@ -21,6 +21,7 @@
 - 데모(1:05 · 일부 공개 · uEngine): https://youtu.be/IpfKMBt9zok — 이 작업 트리의 디버그 APK 를 에뮬레이터(AVD `pgpt-signin`, Android 14)에서, 이 작업 트리의 BFF(:8845 `PRO_NOTIFY_FEED=1`) · `vite build` 웹(:5245)에 붙여 `adb shell screenrecord` 로 찍었다. 루틴 「알림 등급」을 아주 긴급으로 → 그 루틴의 알림이 잠금 화면 위 알람 화면 · 「받음」 → 앱을 뒤로 두고 보통 알림은 휴대폰 알림, 참고는 알림 없음 → Home 카드의 꼬리표 → 앱 설정 「알림 등급」. 알림 행은 루틴 실행 대신 녹화 스크립트가 서버와 같은 꼴로 넣었다(설명란에 밝힘). 가로 16:9(휴대폰은 가로 틀 안), 나레이션은 로컬 Qwen3-TTS(안치윤 복제), 글은 codex astra 로 다듬음. 사람(정하윤) · 회사(가나정밀) · 날씨 자리(가나시)는 지어낸 것.
 - 구현 설명(2:03 · 일부 공개 · uEngine): https://youtu.be/zQIM_VPjL9o — 요청과 전 · 후 · 구성(만드는 쪽 · 서버 · DB · 앱, 새로 만듦/고침/그대로) · 흐름 · 정한 것과 고르지 않은 안 · 독립 검토 일곱 번에서 고친 것 · 운영 SQL 093 · 시험 결과와 하지 않은 것.
 - 사진: `openspec/specs/strong-alarm/e2e/results/notification-urgency-demo-ko-frame-01~05.webp`(최종본 — 루틴 「알림 등급」 · 알람 화면 · 보통 알림 · Home 꼬리표 · 앱 설정), 시험 사진 `nl-f-*.png` · `../../android-app/e2e/results/nl-e-*.png`.
+- 제작 파일 삭제 · 2026-12-19 11:57 · 27곳 · 91MB (`pgpt-pro/demo/product/notification-urgency-demo-ko` 폴더 전체 — 녹화 · 합성 · 나레이션 · 최종본 · record.mjs · 대본, `pgpt-pro/demo/explain/` 의 `notification-urgency-explain-ko` 도해 6 · 그림 6 · 나레이션 · 미리 보기 · 최종본 4 · 대본, 업로드 목록, /tmp 의 녹화용 웹 빌드 · 시험 APK · 프레임)
 - 검증 · 2026-12-19 11:54 · 단계 A+B · 통과 (verify.md)
 
 ## 검수 요청
