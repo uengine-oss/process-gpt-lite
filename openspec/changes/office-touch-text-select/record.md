@@ -58,3 +58,6 @@
 - 구현 설명: https://youtu.be/9bAs1V7xc2I · 3:20 · 일부 공개 — 문제(슬라이드) → 원인 계측 → 흐름 · 구성도 → 손짓 설계 → 구현하며 바꾼 것 → 실제 화면(시험 사진) → 시험(고치기 전 · 뒤) → 맺음. 원본 `pgpt-pro/demo/explain/`(`scripts/office-touch-text-select-ko.json` · `diagrams/office-touch-text-select-ko-*.html`)
 - 장면 사진: `openspec/specs/office-mobile/e2e/results/office-touch-text-select-demo-ko-frame-01~04.webp`
 
+## 검수 요청
+
+- 검수 요청 · 2026-12-19 10:19
