@@ -56,3 +56,8 @@
 - 구현 설명: https://youtu.be/snup20R7wTs · 3:12 · 일부 공개 — 무엇이 문제였나(슬라이드) → 고치기 전 화면(시험 사진) → 원인 → 구성도(두 가족 · 전역 규칙 · 고정 색 면) → 계산(겹치는 순서 · 후보 표) → 새로 정한 것 · 고르지 않은 안 → 고친 뒤 · 배경 7종 · 방문 · 포커스 · 흰 종이(시험 사진) → 시험 → 시험하지 않은 것 → 맺음. 원본은 `pgpt-pro/demo/explain/`(`scripts/chat-link-contrast-ko.json` · `diagrams/chat-link-contrast-ko-*.html`) 다.
 - 장면 사진: `openspec/specs/markdown-rendering/e2e/results/chat-link-contrast-demo-ko-frame-01~06.webp`
 - 녹화에서 찾은 결함: 없음. 녹화 스크립트의 결과 기록에서 `before` 세션 이름과 기록 키가 겹쳐, 고치기 전 커밋 줄이 세션 결과로 덮였다(제품 코드와 무관, 커밋은 위에 적음).
+- 제작 파일 삭제 · 2026-12-20 00:21 · 22곳 · 약 84MB(데모 폴더 · 설명 영상 그림 2 · 원본 그림 6 · 나레이션 · 미리 보기 · 완성본 4 · 대본, 업로드 사본 · 녹화용 빌드 · 나레이션 작업 폴더 · 회귀 사진 사본 · 방문 링크 실험 폴더, 고치기 전 작업 트리(git worktree remove))
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-20 00:21
