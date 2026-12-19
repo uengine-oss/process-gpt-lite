@@ -27,7 +27,7 @@ import { chatJson } from './llm.js'
 import { hostRefusal, signedLink } from './linkPreview.js'
 import * as BF from './browserFiles.js'
 
-export const LINKS = { textMax: 400_000, candidates: 150, line: 240, label: 120, title: 120, links: 40, bytes: 20 * 1024 * 1024, chooseMs: 45_000, fileMs: 8000 }
+export const LINKS = { textMax: 400_000, candidates: 150, line: 240, label: 120, title: 120, links: 40, chooseMs: 45_000, fileMs: 8000 }
 // the kinds read as they are (text) and the ones read by the document reader (lib/folders/indexer.js extract)
 const TEXT_KINDS = new Set(['md', 'markdown', 'txt', 'text', 'csv', 'tsv', 'html', 'htm', 'json', 'xml', 'rst', 'adoc', 'org'])
 const DOC_KINDS = new Set(['pdf', 'docx', 'pptx', 'xlsx', 'hwpx', 'doc', 'ppt', 'xls'])
@@ -153,7 +153,7 @@ export function candidateLines(list) {
     c.row ? `   row: ${c.row}` : `   line: ${c.line}`,
     ...(c.cited ? [`   cited at: ${c.cited}`] : [])].join('\n')).join('\n')
 }
-export const CHOOSE_SYSTEM = 'You read the web addresses found in a document of the person\'s, for an assistant that will put them on a website one by one. '
+export const CHOOSE_SYSTEM = 'You read the web addresses found in a document of the person\'s, for an assistant working on a website. '
   + 'You get the task, what the person said, which addresses the work needs, and the numbered '
   + 'addresses of the document, each with where it stands in it (its section, its link text, its table row, its footnote, its line). Pick the '
   + 'addresses the work needs, by their numbers, in the document\'s order, and give each a short title as the document names it (its link text, '
@@ -257,18 +257,31 @@ export async function whichDocument({ user, threadId, taskFiles = [], document =
   return { doc: offer.find((c) => c === chosen || c.id === chosen?.id) || chosen }
 }
 
-// The document's text (the bytes as the person may read them — copy: lib/browser.js localCopy — then as text, or through the document reader)
-export async function documentText(doc, userId, { copy, extract = async (n, b) => (await import('./folders/indexer.js')).extract(n, b) } = {}) {
+// The document's text (the bytes as the person may read them — copy: lib/browser.js localCopy — then as text, or through the document reader).
+// The same rules as reading a file of this conversation for the agent (lib/chatFileRead.js — chat_file_read): its size limit (READ_LIMITS.bytes),
+// its kind by name and bytes (lib/google.js fileKind), the document reader (lib/folders/indexer.js extract), a file with no NUL in its first
+// 8,000 bytes read as text, and a PDF whose pages are pictures told apart the same way (lib/pdfPages.js picturePdf). Two differences, on
+// purpose: no cut at READ_LIMITS.chars (a report's footnotes and references come last), and no reading of pictures — a picture, or a PDF of
+// pictures, is said so (chat_file_read reads those, by the company's model, page by page)
+export async function documentText(doc, userId, { copy, extract = async (n, b) => (await import('./folders/indexer.js')).extract(n, b),
+  kindOf = async (n, b) => (await import('./google.js')).fileKind(n, '', b), limits = null } = {}) {
+  const max = limits?.bytes || (await import('./chatFileRead.js')).READ_LIMITS.bytes
   const { file, done } = await copy(doc.file, userId)
   try {
     const st = await fs.promises.stat(file)
-    if (st.size > LINKS.bytes) throw new Error(`the document is larger than ${Math.round(LINKS.bytes / 1024 / 1024)} MB`)
+    if (st.size > max) throw new Error(`the document is larger than ${Math.round(max / 1024 / 1024)} MB`)
     const buf = await fs.promises.readFile(file)
-    const kind = doc.kind || BF.kindOf(doc.name || path.basename(file))
-    if (TEXT_KINDS.has(kind)) return buf.toString('utf8')
-    const r = await extract(doc.name || path.basename(file), buf)
-    if (r?.encrypted) throw new Error('the document is locked with a password')
-    return String(r?.text || '')
+    const ext = await kindOf(doc.name || path.basename(file), buf)
+    if (ext && ['md', 'markdown', 'txt', 'csv'].includes(ext)) return buf.toString('utf8')
+    if (ext) {
+      const r = await extract(`file.${ext}`, buf)
+      if (r?.encrypted) throw new Error('the document is locked with a password')
+      const { picturePdf } = await import('./pdfPages.js')
+      if (ext === 'pdf' && picturePdf(r?.text, r?.pages)) throw new Error("the PDF's pages are pictures (a scan, slides): its addresses cannot be read here")
+      return String(r?.text || '')
+    }
+    if (!buf.subarray(0, 8000).includes(0)) return buf.toString('utf8')
+    throw new Error('text cannot be read from this kind of file')
   } finally { await done?.().catch(() => {}) }
 }
 
