@@ -5,7 +5,7 @@
 // 작업 카드의 단계에 닿지 않았다.
 //   BP-01 스킬을 맡은 작업: 계획 모델이 그 스킬의 이름 · 이름표 · 본문을 목표 다음에 받는다 — 스킬이 없으면 아무것도 더하지 않는다
 //   BP-02 실제 NotebookLM 스킬의 「링크를 모아 둔 문서로 노트북을 만들 때」(왜 · 어떻게 · 언제 아닌가)가 계획에 닿는다 — 다른 사이트 스킬엔 없다
-//   BP-03 본문은 한도까지만, 계획 모델의 답(JSON)은 그대로 단계가 된다
+//   BP-03 본문은 한도까지만, 계획 모델의 답(JSON)은 그대로 단계가 된다 · 계획 호출은 판정처럼 effort low · 1,500 토큰(BP-01)
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -23,6 +23,10 @@ test('BP-01 스킬을 맡은 작업의 계획은 그 스킬의 본문을 목표 
   const sk = { name: 'demo-site', label: '데모 사이트' }
   const p = await B.plan('데모 사이트에서 보고서 만들기', '', '', sk, { ask, body: '## 이 사이트의 일\n1. 먼저 목록을 만든다' })
   assert.deepEqual(p, { title: '노트북 만들기', steps: ['a', 'b', 'c'] })
+  // the call is asked as the judgments are: effort low, a short answer (the plan is a small JSON)
+  assert.equal(asked[0].effort, 'low')
+  assert.equal(asked[0].maxTokens, 1500)
+  assert.equal(asked[0].json, true)
   const u = userOf(asked[0])
   assert.ok(u.startsWith('데모 사이트에서 보고서 만들기\n\nThe browser skill this task uses — demo-site (데모 사이트): how work on this site is done. Plan the steps by it, including any step it says the work needs before or between the site\'s own steps:\n## 이 사이트의 일\n1. 먼저 목록을 만든다'), u)
   // no skill: the goal alone (and the background · habits as before)
@@ -38,7 +42,7 @@ test('BP-02 실제 NotebookLM 스킬의 「링크를 모아 둔 문서」 절이
   assert.ok(nb, 'notebooklm skill')
   await B.plan('「연구 동향 정리.md」 의 참고 자료로 NotebookLM 노트북 만들기', '', '', nb, { ask })
   const u = userOf(asked[0])
-  for (const part of ['## 링크를 모아 둔 문서로 노트북을 만들 때', '### 왜', '### 어떻게 — 계획에 넣을 단계', '1. 목록 만들기', '2. 목록 알리기', '3. 하나씩 넣기', '### 언제 아닌가 — 문서 자체를 올릴 때']) assert.ok(u.includes(part), part)
+  for (const part of ['## 링크를 모아 둔 문서로 노트북을 만들 때', '### 왜', '### 어떻게 — 계획에 넣을 단계', '1. **목록 만들기**', '2. **목록 알리기(넣기 전에)**', '3. **하나씩 넣기**', '2(목록 알리기)는 사이트 일을 시작하기 전의 한 단계로 남긴다', '### 언제 아닌가 — 문서 자체를 올릴 때']) assert.ok(u.includes(part), part)
   // the description — what the router and the agent see before any body — says it too
   assert.match(nb.description, /링크를 모아 둔 문서는 통째로 올리지 않고 링크를 목록으로 만들어 하나씩 웹사이트 소스로 넣는다/)
   const drive = browserSkill('google-drive')

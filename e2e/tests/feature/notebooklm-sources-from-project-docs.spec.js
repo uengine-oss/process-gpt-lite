@@ -73,7 +73,7 @@ async function flow(p, tag) {
   const given = seen.planner.slice(marks.planner).join('\n')
   expect(given).toContain(GOAL)
   expect(given).toContain('The browser skill this task uses — notebooklm (NotebookLM)')
-  for (const part of [SKILL_SECTION, '### 왜', '1. 목록 만들기', '2. 목록 알리기', '3. 하나씩 넣기']) expect(given).toContain(part)
+  for (const part of [SKILL_SECTION, '### 왜', '1. **목록 만들기**', '2. **목록 알리기(넣기 전에)**', '3. **하나씩 넣기**']) expect(given).toContain(part)
   await expect.poll(async () => ((await taskRow())?.content?.steps || []).map((x) => x.text), { timeout: 30000 }).toEqual(LIST_STEPS)
   // the task reads the skill, makes the list on the server, tells it in the chat — before any address goes in
   await expect.poll(() => seen.moves.slice(marks.moves).slice(0, 3), { timeout: 60000 }).toEqual(['read_skill', 'read_links', 'tell_user'])

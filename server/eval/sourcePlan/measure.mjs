@@ -10,7 +10,7 @@
 //   cd server && SP_EVAL_ENV=<.env> node eval/sourcePlan/measure.mjs [--set dev|holdout|all] [--n 3] [--only plans|asks] [--out <file.json>]
 //     --body with|without|both   the skill's body in the plan (with — as the app does; without — the goal alone, as before this change;
 //                                both — each case both ways, for how long the plan takes and what shape it has with and without the body)
-//     --effort low · --max-tokens N   the plan call asked so (a measurement of a cure for slow plans — the app's call is unchanged)
+//     --effort low · --max-tokens N   the plan call asked otherwise than the app asks it (the app: effort low · 1,500 tokens — PLAN_CALL)
 // A case that does not come out as expected says why: no plan (the planner's error — 30 s is the app's limit, STEP.planMs), an empty plan,
 // or the grader's own error (its 15 s) — a grader that did not answer is not the plan's failure.
 import fs from 'node:fs'
@@ -82,7 +82,8 @@ if (ONLY !== 'asks') {
         const ok = !error && got === c.expect
         rows.push({ kind: 'plans', set, body, id: c.id, run: k + 1, ok, expect: c.expect, got, show, steps, error: error || kind?.error || '', why, planMs, ms: Date.now() - t0 })
         console.log(`${ok ? '✔' : '✖'} ${set}/${c.id}#${k + 1}${BODY === 'both' ? ` [body ${body}]` : ''} ${c.skill || '(no skill)'} · expect ${c.expect} · got ${got || '-'}${show ? ` · shows the list: ${show}` : ''}${why ? ` · ${why}` : ''} · plan ${planMs} ms · ${Date.now() - t0} ms`)
-        if (!ok || process.env.SP_STEPS) console.log(`    steps: ${steps.join(' → ').slice(0, 400) || '(none)'}`)
+        // (and a plan of the right shape that does not tell the person the list: its steps, to see where that step went)
+        if (!ok || show === 'no' || process.env.SP_STEPS) console.log(`    steps: ${steps.join(' → ').slice(0, 400) || '(none)'}`)
       }
       }
     }

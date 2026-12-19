@@ -1569,10 +1569,15 @@ export const PLAN_SKILL_CHARS = 12000
 export const skillPlanNote = (sk, body = readBrowserSkill(sk?.name)) => (sk && body
   ? `The browser skill this task uses — ${sk.name}${sk.label ? ` (${sk.label})` : ''}: how work on this site is done. Plan the steps by it, including any step it says the work needs before or between the site's own steps:\n${String(body).slice(0, PLAN_SKILL_CHARS)}`
   : '')
+// The plan's answer is a small JSON (a title, 3–6 steps): the call is asked as the judgments are (lib/judge.js — effort low, under 2,048
+// tokens, which behind the company's model proxy is what runs Claude at effort low). Measured 2026-12-20 (frentis, server/eval/sourcePlan,
+// the skill's body in): default effort — median 8,941 ms, p90 15,130 ms, two plans past the 30 s limit; effort low · 1,500 tokens —
+// median 3,339 ms, p90 4,821 ms, none past it, the plans' shape as right or better (holdout 21/21, dev 15/15)
+export const PLAN_CALL = { effort: 'low', maxTokens: 1500 }
 export async function plan(goal, background = '', habits = '', skill = null, { ask = chat, body } = {}) {
   const how = skill ? skillPlanNote(skill, body) : ''
   const msg = await ask({
-    model: undefined, json: true, timeoutMs: STEP.planMs,
+    model: undefined, json: true, timeoutMs: STEP.planMs, ...PLAN_CALL,
     messages: [
       { role: 'system', content: (isEn() ? 'Break a web task into 3-6 short English steps. Reply JSON {"title": "short task name in English", "steps": ["..."]}' : 'Break a web task into 3-6 short Korean steps. Reply JSON {"title": "짧은 작업명", "steps": ["..."]}') + PLAN_SCOPE },
       { role: 'user', content: [goal, how, background ? backgroundNote(background) : '', habits].filter(Boolean).join('\n\n') },
