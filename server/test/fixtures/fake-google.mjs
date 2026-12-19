@@ -40,7 +40,10 @@ export function refusedTogether(scopes) {
   return all.includes(FILE) && yt ? [FILE, yt] : null
 }
 
-export async function startFakeGoogle({ clients = {} } = {}) {
+// port: a fixed one (an Android emulator reaches it through `adb reverse`), 0 = any. refuseWebView: like Google, the consent screen refuses an
+// Android app's WebView (its user agent's 「; wv)」 — Google's disallowed_useragent) — the app's sign-in has to come through the phone's
+// browser (change android-google-login-in-app)
+export async function startFakeGoogle({ clients = {}, port = 0, refuseWebView = false } = {}) {
   const codes = new Map() // code -> { email, client_id, redirect_uri, challenge, scope }
   const tokens = new Map() // access token -> email
   const log = { auth: [], token: [], userinfo: 0, approve: [] }
@@ -82,7 +85,9 @@ ${['client_id', 'redirect_uri', 'state', 'code_challenge', 'scope', 'include_gra
       const pair = refusedTogether(weighed(u.searchParams, u.searchParams.get('login_hint')))
       log.auth.push({ ...Object.fromEntries(u.searchParams), ...(pair ? { blocked: pair } : {}) })
       res.writeHead(state.error || pair ? 400 : 200, { 'Content-Type': 'text/html; charset=utf-8' })
-      return res.end(state.error ? failed() : pair ? blocked(pair) : state.refuse ? refused() : consent(u.searchParams))
+      const webView = refuseWebView && /; wv\)/.test(String(req.headers['user-agent'] || ''))
+      if (webView) log.auth[log.auth.length - 1].webView = true
+      return res.end(state.error ? failed() : pair ? blocked(pair) : state.refuse || webView ? refused() : consent(u.searchParams))
     }
     if (u.pathname === '/approve' && req.method === 'POST') {
       const f = await body(req)
@@ -175,7 +180,7 @@ ${['client_id', 'redirect_uri', 'state', 'code_challenge', 'scope', 'include_gra
     }
     res.writeHead(404); res.end()
   })
-  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  await new Promise((r) => server.listen(port, '127.0.0.1', r))
   const url = `http://127.0.0.1:${server.address().port}`
   return {
     url, state, log, codes, mailbox, drive, hd, grants,

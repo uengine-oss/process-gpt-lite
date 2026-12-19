@@ -3,8 +3,8 @@
     <string name="app_name">Process GPT Lite</string>
     <string name="setup_title">Choose your server</string>
     <string name="change_server">Server and alarm settings</string>
-    <string name="setup_intro">Enter the address of the Lite server to use. The app remembers it; change it any time from the settings.</string>
-    <string name="setup_company_ph">The company name is enough — e.g. acme</string>
+    <string name="setup_intro">Enter your company name or the Lite server address. You can change it later in settings.</string>
+    <string name="setup_company_ph">e.g. acme, or a server address</string>
     <string name="setup_company_hint">Company address: https://&lt;company&gt;.process-gpt.io/lite · or any server address</string>
     <string name="setup_recent">Recent</string>
     <string name="setup_auth_hint">If the public address has an access password (optional)</string>
@@ -12,7 +12,7 @@
     <string name="setup_pass">Password</string>
     <string name="setup_connect">Connect</string>
     <string name="setup_cancel">Cancel</string>
-    <string name="setup_foot">You sign in on the server\'s own screen after connecting (email code · Google).</string>
+    <string name="setup_foot">The server\'s sign-in screen opens next (email code · Google).</string>
     <string name="setup_need_url">Please enter an address.</string>
     <string name="setup_checking">Checking the connection…</string>
     <string name="setup_auth_failed">The access password is missing or wrong.</string>
@@ -21,6 +21,7 @@
     <string name="error_auth_needed">This server needs an access password. Enter the username and password in the server settings.</string>
     <string name="error_unreachable">Couldn\'t connect to the server.\n(%1$s)</string>
     <string name="error_retry">Try again</string>
+    <string name="sign_in_not_finished">Google sign-in did not finish. Please try again.</string>
 
     <string name="alarm_channel">Strong alarms</string>
     <string name="alarm_channel_desc">Rings until you answer — for alerts you must not miss</string>
@@ -40,6 +41,7 @@
     <string name="alarm_test_title">Strong alarm test</string>
     <string name="alarm_test_text">If you can hear this, strong alarms work on this phone. Press Got it to stop.</string>
     <string name="alarm_test_soon">The test alarm rings in 5 seconds</string>
+    <string name="alarm_after_allow">Notifications are on. Try the strong alarm (rings until answered) in Settings.</string>
     <string name="need_notifications">Notifications allowed</string>
     <string name="need_full_screen">Alarm screen over the lock screen</string>
     <string name="need_exact">Exact alarm times (\"Again in…\")</string>
