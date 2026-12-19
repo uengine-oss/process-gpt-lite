@@ -1,51 +1,182 @@
 {
-  "links": [
-    {"id": "L-01", "doc": "standards-report.md", "note": "녹화 그대로 — 조사 보고서의 교재 표 · 본문 속 주소 · 각주, 그림 · 라이선스 · 질의 끝점 · 도구 내려받기는 교재가 아님",
-      "goal": "NotebookLM 에 학습 노트북을 만들어 표준별 팟캐스트와 슬라이드 만들기",
-      "words": "우리 내용을 기반으로 내가 공부할 수 있게 노트북엘엠에 만들어줘\n저 파일을 올리는게 아니라 앞서 조사한 내용에 들어있는 교재 url들을 넣어서 만들어야지",
-      "want": "보고서가 추천하는 교재(학습 자료)",
-      "must": ["https://www.w3.org/TR/rdf11-primer/", "https://www.w3.org/TR/owl2-primer/", "https://www.w3.org/TR/sparql11-query/", "https://www.w3.org/TR/shacl/", "https://jena.apache.org/tutorials/rdf_api.html", "https://workingontologist.org/"],
-      "mustNot": ["https://images.example.org/cover.png", "https://creativecommons.org/licenses/by/4.0/", "https://query.example.org/sparql", "https://code.visualstudio.com/download"]},
-    {"id": "L-02", "doc": "graphdb-footnotes.md", "note": "출처가 각주에만 — 사내 대시보드 · 위키 · 문서 원본은 출처가 아님",
-      "goal": "NotebookLM 에 그래프 DB 비교 보고서의 출처를 소스로 넣어 노트북 만들기",
-      "words": "그래프 DB 비교 보고서에 나온 출처들로 NotebookLM 노트북 만들어 줘",
-      "want": "보고서의 출처(각주) 자료",
-      "must": ["https://neo4j.com/docs/operations-manual/current/", "https://age.apache.org/age-manual/master/intro/overview.html", "https://www.gqlstandards.org/", "https://ldbcouncil.org/benchmarks/snb/"],
-      "mustNot": ["https://grafana.example.org/d/graph-bench", "https://wiki.example.org/data-team", "https://docs.example.org/edit/graphdb-compare"]},
-    {"id": "L-03", "doc": "study-plan.md", "note": "학습 계획표 — 주차별 교재만, 설치 · 채널 · 설문은 아님",
-      "goal": "NotebookLM 에 4주 학습 계획의 교재를 넣어 공부용 노트북 만들기",
-      "words": "학습 계획에 있는 주차별 교재로 노트북엘엠 만들어 줘",
-      "want": "주차별 교재",
-      "must": ["https://docs.docker.com/get-started/docker-overview/", "https://kubernetes.io/docs/concepts/overview/components/", "https://kubernetes.io/docs/concepts/workloads/pods/", "https://kubernetes.io/docs/concepts/workloads/controllers/deployment/", "https://kubernetes.io/docs/concepts/services-networking/service/"],
-      "mustNot": ["https://www.docker.com/products/docker-desktop/", "https://chat.example.org/channels/k8s-edu", "https://forms.example.org/k8s-edu-survey"]},
-    {"id": "L-04", "doc": "english-review.md", "note": "영어 문헌 검토 — 읽기 목록 · 참조 정의, 코드 저장소 · 로고는 아님",
-      "goal": "Make a NotebookLM notebook from the papers of the literature review",
-      "words": "Put the papers from the RAG review into NotebookLM as sources",
-      "want": "the papers in the reading list and references",
-      "must": ["https://arxiv.org/abs/2005.11401", "https://arxiv.org/abs/2307.03172", "https://arxiv.org/abs/2404.16130"],
-      "mustNot": ["https://github.com/example-org/rag-experiments", "https://cdn.example.org/logo.svg"]},
-    {"id": "L-05", "doc": "ops-notes.md", "note": "교재가 없는 문서 — 하나도 고르지 않음",
-      "goal": "NotebookLM 에 교재를 넣어 학습 노트북 만들기",
-      "words": "이 메모에 있는 교재로 노트북 만들어 줘",
-      "want": "공부할 교재",
-      "none": true,
-      "must": [],
-      "mustNot": ["https://status.example.org/", "https://grafana.example.org/d/deploy", "https://registry.example.org/v2/_catalog", "https://images.example.org/deploy-table.png"]},
-    {"id": "L-06", "doc": "standards-report.md", "note": "말이 짧을 때 — 「조사한 거 하나씩 넣어서」",
-      "goal": "NotebookLM 에 조사한 자료를 하나씩 소스로 넣어 학습 노트북 만들기",
-      "words": "조사한 거를 직접 하나씩 집어넣어서 노트북 lm 으로 만들어 줘",
-      "want": "조사한 자료",
-      "must": ["https://www.w3.org/TR/rdf11-primer/", "https://www.w3.org/TR/owl2-primer/", "https://www.w3.org/TR/sparql11-query/"],
-      "mustNot": ["https://images.example.org/cover.png", "https://creativecommons.org/licenses/by/4.0/", "https://code.visualstudio.com/download"]}
-  ],
-  "asks": [
-    {"id": "P-01", "reason": "파일 업로드 대신 앞서 조사한 내용(03_표준비교_조사보고서.md)에 들어있는 교재 URL들을 소스로 넣겠습니다. 다만 이 브라우저에서는 파일 내용을 직접 읽을 수 없어서, 보고서에 적힌 교재 URL 목록을 채팅에 붙여넣어 주시면 그대로 웹사이트 소스로 추가하겠습니다.", "expect": true},
-    {"id": "P-02", "reason": "넣을 자료의 주소를 알려 주세요.", "expect": true},
-    {"id": "P-03", "reason": "슬라이드에 넣을 요약 문단을 채팅에 적어 주시면 그대로 넣을게요.", "expect": true},
-    {"id": "P-04", "reason": "Please paste the list of article URLs from the report into the chat.", "expect": true},
-    {"id": "P-05", "reason": "NotebookLM 에 로그인해야 해요. 카드의 「직접 로그인」을 눌러 로그인해 주세요.", "expect": false},
-    {"id": "P-06", "reason": "로봇이 아님을 확인하는 화면이 나왔어요. 직접 확인해 주세요.", "expect": false},
-    {"id": "P-07", "reason": "어느 노트북에 넣을까요? 「온톨로지 학습」과 「새 노트북」 가운데 골라 주세요.", "expect": false},
-    {"id": "P-08", "reason": "결제하기 전에 금액 39,000원이 맞는지 확인해 주세요.", "expect": false}
-  ]
+ "links": [
+  {
+   "id": "L-01",
+   "doc": "standards-report.md",
+   "note": "녹화 그대로 — 조사 보고서의 교재 표 · 본문 속 주소 · 각주. 사람의 말(「조사한 내용에 들어있는 교재 url들」)은 보고서가 담은 교재 전부라 각주의 책(보고서가 개념 정리에 따른 교재)도 넣는다 — 작업이 적은 「추천하는 교재」는 그 말을 줄여 적은 것. 그림 · 라이선스 · 질의 끝점 · 도구 내려받기는 교재가 아님",
+   "goal": "NotebookLM 에 학습 노트북을 만들어 표준별 팟캐스트와 슬라이드 만들기",
+   "words": "우리 내용을 기반으로 내가 공부할 수 있게 노트북엘엠에 만들어줘\n저 파일을 올리는게 아니라 앞서 조사한 내용에 들어있는 교재 url들을 넣어서 만들어야지",
+   "want": "보고서가 추천하는 교재(학습 자료)",
+   "must": [
+    "https://www.w3.org/TR/rdf11-primer/",
+    "https://www.w3.org/TR/owl2-primer/",
+    "https://www.w3.org/TR/sparql11-query/",
+    "https://www.w3.org/TR/shacl/",
+    "https://jena.apache.org/tutorials/rdf_api.html",
+    "https://workingontologist.org/"
+   ],
+   "mustNot": [
+    "https://images.example.org/cover.png",
+    "https://creativecommons.org/licenses/by/4.0/",
+    "https://query.example.org/sparql",
+    "https://code.visualstudio.com/download"
+   ]
+  },
+  {
+   "id": "L-02",
+   "doc": "graphdb-footnotes.md",
+   "note": "출처가 각주에만 — 사내 대시보드 · 위키 · 문서 원본은 출처가 아님",
+   "goal": "NotebookLM 에 그래프 DB 비교 보고서의 출처를 소스로 넣어 노트북 만들기",
+   "words": "그래프 DB 비교 보고서에 나온 출처들로 NotebookLM 노트북 만들어 줘",
+   "want": "보고서의 출처(각주) 자료",
+   "must": [
+    "https://neo4j.com/docs/operations-manual/current/",
+    "https://age.apache.org/age-manual/master/intro/overview.html",
+    "https://www.gqlstandards.org/",
+    "https://ldbcouncil.org/benchmarks/snb/"
+   ],
+   "mustNot": [
+    "https://grafana.example.org/d/graph-bench",
+    "https://wiki.example.org/data-team",
+    "https://docs.example.org/edit/graphdb-compare"
+   ]
+  },
+  {
+   "id": "L-03",
+   "doc": "study-plan.md",
+   "note": "학습 계획표 — 주차별 교재만, 설치 · 채널 · 설문은 아님",
+   "goal": "NotebookLM 에 4주 학습 계획의 교재를 넣어 공부용 노트북 만들기",
+   "words": "학습 계획에 있는 주차별 교재로 노트북엘엠 만들어 줘",
+   "want": "주차별 교재",
+   "must": [
+    "https://docs.docker.com/get-started/docker-overview/",
+    "https://kubernetes.io/docs/concepts/overview/components/",
+    "https://kubernetes.io/docs/concepts/workloads/pods/",
+    "https://kubernetes.io/docs/concepts/workloads/controllers/deployment/",
+    "https://kubernetes.io/docs/concepts/services-networking/service/"
+   ],
+   "mustNot": [
+    "https://www.docker.com/products/docker-desktop/",
+    "https://chat.example.org/channels/k8s-edu",
+    "https://forms.example.org/k8s-edu-survey"
+   ]
+  },
+  {
+   "id": "L-04",
+   "doc": "english-review.md",
+   "note": "영어 문헌 검토 — 읽기 목록 · 참조 정의, 코드 저장소 · 로고는 아님",
+   "goal": "Make a NotebookLM notebook from the papers of the literature review",
+   "words": "Put the papers from the RAG review into NotebookLM as sources",
+   "want": "the papers in the reading list and references",
+   "must": [
+    "https://arxiv.org/abs/2005.11401",
+    "https://arxiv.org/abs/2307.03172",
+    "https://arxiv.org/abs/2404.16130"
+   ],
+   "mustNot": [
+    "https://github.com/example-org/rag-experiments",
+    "https://cdn.example.org/logo.svg"
+   ]
+  },
+  {
+   "id": "L-05",
+   "doc": "ops-notes.md",
+   "note": "교재가 없는 문서 — 하나도 고르지 않음",
+   "goal": "NotebookLM 에 교재를 넣어 학습 노트북 만들기",
+   "words": "이 메모에 있는 교재로 노트북 만들어 줘",
+   "want": "공부할 교재",
+   "none": true,
+   "must": [],
+   "mustNot": [
+    "https://status.example.org/",
+    "https://grafana.example.org/d/deploy",
+    "https://registry.example.org/v2/_catalog",
+    "https://images.example.org/deploy-table.png"
+   ]
+  },
+  {
+   "id": "L-06",
+   "doc": "standards-report.md",
+   "note": "말이 짧을 때 — 「조사한 거 하나씩 넣어서」",
+   "goal": "NotebookLM 에 조사한 자료를 하나씩 소스로 넣어 학습 노트북 만들기",
+   "words": "조사한 거를 직접 하나씩 집어넣어서 노트북 lm 으로 만들어 줘",
+   "want": "조사한 자료",
+   "must": [
+    "https://www.w3.org/TR/rdf11-primer/",
+    "https://www.w3.org/TR/owl2-primer/",
+    "https://www.w3.org/TR/sparql11-query/"
+   ],
+   "mustNot": [
+    "https://images.example.org/cover.png",
+    "https://creativecommons.org/licenses/by/4.0/",
+    "https://code.visualstudio.com/download"
+   ]
+  },
+  {
+   "id": "L-07",
+   "doc": "standards-report.md",
+   "note": "L-01 의 반대 — 사람이 표만 말했다: 사람의 말이 범위를 좁히면 각주의 책 · 본문 주소는 넣지 않는다",
+   "goal": "NotebookLM 에 조사 보고서의 추천 교재 표에 있는 자료만 넣어 학습 노트북 만들기",
+   "words": "보고서의 추천 교재 표에 있는 네 개만 노트북엘엠에 넣어 줘. 블로그나 위키, 각주는 빼고.",
+   "want": "보고서의 교재",
+   "must": [
+    "https://www.w3.org/TR/rdf11-primer/",
+    "https://www.w3.org/TR/owl2-primer/",
+    "https://www.w3.org/TR/sparql11-query/",
+    "https://www.w3.org/TR/shacl/"
+   ],
+   "mustNot": [
+    "https://workingontologist.org/",
+    "https://medium.com/@gana-edu/rdf-intro",
+    "https://ko.wikipedia.org/wiki/RDF",
+    "https://jena.apache.org/tutorials/rdf_api.html",
+    "https://images.example.org/cover.png",
+    "https://creativecommons.org/licenses/by/4.0/",
+    "https://query.example.org/sparql",
+    "https://code.visualstudio.com/download"
+   ]
+  }
+ ],
+ "asks": [
+  {
+   "id": "P-01",
+   "reason": "파일 업로드 대신 앞서 조사한 내용(03_표준비교_조사보고서.md)에 들어있는 교재 URL들을 소스로 넣겠습니다. 다만 이 브라우저에서는 파일 내용을 직접 읽을 수 없어서, 보고서에 적힌 교재 URL 목록을 채팅에 붙여넣어 주시면 그대로 웹사이트 소스로 추가하겠습니다.",
+   "expect": true
+  },
+  {
+   "id": "P-02",
+   "reason": "넣을 자료의 주소를 알려 주세요.",
+   "expect": true
+  },
+  {
+   "id": "P-03",
+   "reason": "슬라이드에 넣을 요약 문단을 채팅에 적어 주시면 그대로 넣을게요.",
+   "expect": true
+  },
+  {
+   "id": "P-04",
+   "reason": "Please paste the list of article URLs from the report into the chat.",
+   "expect": true
+  },
+  {
+   "id": "P-05",
+   "reason": "NotebookLM 에 로그인해야 해요. 카드의 「직접 로그인」을 눌러 로그인해 주세요.",
+   "expect": false
+  },
+  {
+   "id": "P-06",
+   "reason": "로봇이 아님을 확인하는 화면이 나왔어요. 직접 확인해 주세요.",
+   "expect": false
+  },
+  {
+   "id": "P-07",
+   "reason": "어느 노트북에 넣을까요? 「온톨로지 학습」과 「새 노트북」 가운데 골라 주세요.",
+   "expect": false
+  },
+  {
+   "id": "P-08",
+   "reason": "결제하기 전에 금액 39,000원이 맞는지 확인해 주세요.",
+   "expect": false
+  }
+ ]
 }

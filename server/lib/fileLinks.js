@@ -154,17 +154,23 @@ export function candidateLines(list) {
     ...(c.cited ? [`   cited at: ${c.cited}`] : [])].join('\n')).join('\n')
 }
 export const CHOOSE_SYSTEM = 'You read the web addresses found in a document of the person\'s, for an assistant that will put them on a website one by one '
-  + '(as sources of a notebook, for instance). You get the task, what the person said, which addresses the work needs, and the numbered '
+  + '(as sources of a notebook, for instance). You get the task, what the person said, the assistant\'s note on which addresses the work needs, and the numbered '
   + 'addresses of the document, each with where it stands in it (its section, its link text, its table row, its footnote, its line). Pick the '
   + 'addresses the work needs, by their numbers, in the document\'s order, and give each a short title as the document names it (its link text, '
   + 'the name in its row, the words of its footnote) in the document\'s language — when the document gives it no name, a short one from what '
-  + 'its line says. Leave out the addresses the work does not need. Answer JSON only: {"links": [{"n": <number>, "title": "<title>"}], '
+  + 'its line says. Leave out the addresses the work does not need. What the person said decides which addresses those are: the assistant\'s '
+  + 'note on what the work needs is its own short paraphrase of the person\'s words and may be narrower or wider than them — where the two '
+  + 'differ, follow the person. Where an address stands (a table, a section\'s heading, the running text, a footnote, a reference list) does '
+  + 'not by itself make it more or less one of the materials the person means; read what the document says of it. '
+  + 'Answer JSON only: {"links": [{"n": <number>, "title": "<title>"}], '
   + '"note": "<one line in the person\'s language: what was left out and why, or why none fits>"}.'
 const CHOOSE_SCHEMA = { name: 'links', schema: { type: 'object', additionalProperties: false, required: ['links', 'note'], properties: {
   links: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['n', 'title'], properties: { n: { type: 'integer' }, title: { type: 'string' } } } },
   note: { type: 'string' } } } }
 export function chooseInput({ candidates, goal = '', words = '', want = '', doc = '' }) {
-  return [`Task: ${cap(goal, 600)}`, ...(words ? [`What the person said: ${cap(words, 800)}`] : []), `Addresses the work needs: ${cap(want || goal, 300)}`,
+  // (the person's own words first; what the assistant wrote of the addresses it needs is its paraphrase — 2026-12-20 real-model run, L-01:
+  // 「보고서가 추천하는 교재」 narrowed 「조사한 내용에 들어있는 교재 url들」 to the 「추천 교재」 section and the book the report followed was left out)
+  return [`Task: ${cap(goal, 600)}`, ...(words ? [`What the person said: ${cap(words, 800)}`] : []), `The assistant's note on which addresses the work needs: ${cap(want || goal, 300)}`,
     `Document: ${cap(doc, 160)}`, '', `Addresses in it (${candidates.length}):`, candidateLines(candidates)].join('\n')
 }
 const askModel = (system, user) => chatJson(system, user, { temperature: 0, timeoutMs: LINKS.chooseMs, maxTokens: 4000, effort: 'low', ...(schemaOn() ? { schema: CHOOSE_SCHEMA } : {}) })
