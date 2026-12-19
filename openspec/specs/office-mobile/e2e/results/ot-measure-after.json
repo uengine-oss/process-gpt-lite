@@ -590,5 +590,109 @@
    ],
    "focused": true
   }
+ },
+ "F-OT-03": {
+  "right": {
+   "text": "현장",
+   "collapsed": false,
+   "rects": 1,
+   "menu": {
+    "left": 265,
+    "top": 100,
+    "right": 505,
+    "bottom": 429
+   },
+   "menuItems": [
+    "잘라내기",
+    "복사",
+    "붙여넣기",
+    "텍스트만 붙여넣기",
+    "글꼴…",
+    "단락…"
+   ],
+   "menuCovers": true,
+   "copyOn": true,
+   "bar": null,
+   "barCovers": null,
+   "barButtons": [],
+   "policy": null,
+   "vk": {
+    "show": 0,
+    "hide": 0
+   },
+   "copied": [],
+   "focused": true
+  },
+  "drag": {
+   "text": "나온 값을 표준 형식으",
+   "collapsed": false,
+   "rects": 9,
+   "menu": null,
+   "menuItems": [],
+   "menuCovers": null,
+   "copyOn": null,
+   "bar": null,
+   "barCovers": null,
+   "barButtons": [],
+   "policy": null,
+   "vk": {
+    "show": 0,
+    "hide": 0
+   },
+   "copied": [],
+   "focused": true
+  },
+  "rightOnSel": {
+   "text": "나온 값을 표준 형식으",
+   "collapsed": false,
+   "rects": 9,
+   "menu": {
+    "left": 418,
+    "top": 100,
+    "right": 658,
+    "bottom": 429
+   },
+   "menuItems": [
+    "잘라내기",
+    "복사",
+    "붙여넣기",
+    "텍스트만 붙여넣기",
+    "글꼴…",
+    "단락…"
+   ],
+   "menuCovers": true,
+   "copyOn": true,
+   "bar": null,
+   "barCovers": null,
+   "barButtons": [],
+   "policy": null,
+   "vk": {
+    "show": 0,
+    "hide": 0
+   },
+   "copied": [],
+   "focused": true
+  },
+  "copied": {
+   "text": "나온 값을 표준 형식으",
+   "collapsed": false,
+   "rects": 9,
+   "menu": null,
+   "menuItems": [],
+   "menuCovers": null,
+   "copyOn": null,
+   "bar": null,
+   "barCovers": null,
+   "barButtons": [],
+   "policy": null,
+   "vk": {
+    "show": 0,
+    "hide": 0
+   },
+   "copied": [
+    "나온 값을 표준 형식으"
+   ],
+   "focused": true
+  }
  }
 }
