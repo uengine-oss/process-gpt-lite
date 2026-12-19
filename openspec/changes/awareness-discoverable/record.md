@@ -14,6 +14,7 @@
 - 데모(0:53 · 일부 공개 · uEngine): https://youtu.be/U7KMHyzO_38 — 이 작업 트리의 디버그 APK 를 에뮬레이터(AVD `pgpt-signin`, Android 14)에서, 이 작업 트리의 BFF(:8844) · `vite build` 웹(:5244)에 붙여 `adb shell screenrecord` 로 찍었다. 앱에서 처음 로그인(이메일 코드) → Home 「상시 상황인식을 켜 볼까요?」 → 「켜러 가기」 → 앱 설정 → 켜기 · 동의 · 마이크 → Lite 로 돌아와 Home 카드 「모델 받는 중」 · 아바타 점 → 휴대폰 메뉴 맨 위 줄 → 앱 설정. 가로 16:9(휴대폰은 가로 틀 안), 나레이션은 로컬 Qwen3-TTS(안치윤 복제), 글은 codex astra 로 다듬음. 사람(윤가람) · 날씨 자리(가나시)는 지어낸 것.
 - 구현 설명(1:39 · 일부 공개 · uEngine): https://youtu.be/akKdoTL_0nk — 문제 · 원인 · 구성(앱 다리 재사용 · 새로 만듦/고침/그대로) · 흐름 · 정한 것과 고르지 않은 안 · 시험 결과.
 - 사진: `openspec/specs/android-app/e2e/results/awareness-discoverable-demo-ko-frame-01~04.webp`(최종본 — 묻기 · 켜기 · Home 상태 · 메뉴 줄), 시험 사진 `ad-e-*.png` · `ad-f-*.png`.
+- 제작 파일 삭제 · 2026-12-19 11:59 · 29곳 · 76MB (`pgpt-pro/demo/product/awareness-discoverable-demo-ko` 폴더 전체 — 녹화 두 번(날씨 자리를 지어낸 도시로 다시 찍음) · 합성 · 나레이션 · 최종본 · record.mjs · 대본, `pgpt-pro/demo/explain/` 의 `awareness-discoverable-explain-ko` 도해 · 그림 · 나레이션 · 미리 보기 · 최종본 4 · 대본, 업로드 목록, /tmp 의 녹화용 웹 빌드 · 시험 APK · 프레임)
 
 ## 검수 요청
 
