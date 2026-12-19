@@ -5,6 +5,8 @@
 //   RWA-U-02 readTalk: 판정 확률이 기준(0.7) 이상일 때만 대화, 확률 없음 · 오류 → 읽지 못함, 판정에 보이는 것(앞 대화 넷 · 이번 메시지), 영어 화면
 //   RWA-U-03 라우터 계약: reply 의 kind 가 먼저(대화 종류 다섯 + work), 설명 · 시스템 줄이 「보이는 글을 두고 하는 일도 일」, 앞단 계획의 talk 도 같게
 //   RWA-U-04 실제 judge(판정 서버 없음 → 빠른 모델)를 거친 두 번째 읽기: 분류 질문 하나, 「일」 0.9 → 대화 아님, 「대화」 0.95 → 대화
+// (change router-quick-knowledge-answers: 두 번째 읽기의 보기가 talk · knowledge · (room) · work 로 늘었다 — 스킬 skills/quick-answer. 「대화」는
+//  그대로 두 읽기가 모두 대화여야 라우터의 답이 턴의 답이고, 아는 것으로 답하는 질문은 test/quickAnswer.test.js 가 본다)
 //   cd server && node --test test/routerWorkToAgent.test.js
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
@@ -86,18 +88,18 @@ test('RWA-U-02 readTalk — 기준 이상일 때만 대화, 읽지 못하면 실
   const recent = [1, 2, 3, 4, 5].map((i) => ({ role: i % 2 ? 'user' : 'assistant', content: `줄 ${i}` }))
   await SA.readTalk({ text: '요약해 줘', recent, ask: ask({ talk: 0.1, work: 0.9 }) })
   const q = seen[0]
-  assert.deepEqual(q.options.map((o) => o.key), ['talk', 'work'])
+  assert.deepEqual(q.options.map((o) => o.key), ['talk', 'knowledge', 'service', 'work'], 'no room option: this room has no materials')
   assert.match(q.state, /사람: 줄 3\n비서: 줄 4\n사람: 줄 5/)
   assert.doesNotMatch(q.state, /줄 1/)
   assert.match(q.state, /이번 메시지: 요약해 줘$/)
-  assert.match(q.options[1].label, /이 대화에 보이는 글을 두고 하는 말이어도 일이다/)
+  assert.match(q.options.find((o) => o.key === 'work').label, /이 대화에 보이는 글을 두고 하는 말이어도 일이다/)
   assert.equal(q.timeoutMs, SA.TALK_MS)
   // English mode
   seen.length = 0
   await lang.withLang('en', () => SA.readTalk({ text: 'thanks', ask: ask({ talk: 0.9 }) }))
-  assert.match(seen[0].question, /only conversation/)
+  assert.match(seen[0].question, /finishes by answering right here/)
   assert.match(seen[0].state, /The message now: thanks/)
-  assert.match(seen[0].options[1].label, /even about text already shown/)
+  assert.match(seen[0].options.find((o) => o.key === 'work').label, /even about text already shown/)
 })
 
 test('RWA-U-03 라우터 계약 — kind 가 먼저, 보이는 글을 두고 하는 일도 일, 앞단 계획의 talk 도 같게', async () => {
@@ -140,6 +142,6 @@ test('RWA-U-04 실제 judge(판정 서버 없음 → 빠른 모델)를 거친 �
   assert.equal(talk.talk, true); assert.equal(talk.p, 0.95)
   assert.equal(asked.length, 2, 'one classification each')
   assert.equal(asked[0].model, 'fast-m')
-  assert.match(String(asked[0].messages[1].content), /Options:\n- talk: 대화일 뿐이다[^\n]*\n- work: 일을 시키는 말이다/)
+  assert.match(String(asked[0].messages[1].content), /Options:\n- talk: 대화일 뿐이다[^\n]*\n- knowledge: 아는 것으로 바로 답하는 질문이다[^\n]*\n- service: 지금 쓰는 이 업무 앱이나[^\n]*\n- work: 일을 시키는 말이다/)
   assert.equal(asked[0].tools, undefined, 'no tool: it only says which of two')
 })
