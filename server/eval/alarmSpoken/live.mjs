@@ -10,6 +10,9 @@
 // `alarm` argument of schedule_task, the set_schedule_alarm tool, the schedule line's words for it; everything else the router sends is
 // main's), to tell what the router did before this change. Scored by the tool picked only (main has no level to read): a case that wants
 // set_schedule_alarm is 「n/a」 there.
+// As production (lib/agent.js settleAlarmTool): a set_schedule_alarm that names none of the listed tasks exactly is read again with
+// schedule_task alone — a new task then counts as schedule_task (「reasked」 in the row); otherwise the change stays, its task the one named
+// (「target」) or the conversation's own (「target=recent」 — what production takes from the conversation's 「예약됨」 chip).
 // A row's got is the tool, DELEGATE (the router answered with no tool), or FALLBACK (the router gave no answer in time and the turn went to
 // the agent — lib/agent.js routeTurn null).
 //   cd server && NODE_PATH=<word-extractor 가 있는 node_modules> node eval/alarmSpoken/live.mjs <env file> [runs] [--judge] [--baseline]
@@ -29,7 +32,7 @@ for (const k of ['PRO_DEEPAGENTS_URL', 'PRO_CLI_AGENT_URL', 'PRO_JUDGE_URL', 'PR
 process.env.PRO_JUDGE_URL = ''
 process.env.PRO_BACKGROUND = '0'
 process.env.PRO_ROUTER_HINT_MS ||= '300'
-const { routeTurn } = await import('../../lib/agent.js')
+const { routeTurn, settleAlarmTool } = await import('../../lib/agent.js')
 const { chat } = await import('../../lib/llm.js')
 const { withLang } = await import('../../lib/lang.js')
 const { decideAlarm, saidLevel } = await import('../../lib/alarms.js')
@@ -58,6 +61,11 @@ const mainTools = (tools) => (tools || []).filter((t) => t.function?.name !== 's
   return { ...t, function: { ...t.function, description: MAIN_DESC.schedule_task, parameters: { ...t.function.parameters, properties: props } } }
 })
 const SKILLS = { ko: '\n사용 가능한 스킬(주기 작업에 쓸 수 있음): youtube-digest — 유튜브 채널의 새 영상을 찾아 요약한다', en: '\nAvailable skills (usable for recurring tasks): youtube-digest — finds a YouTube channel\'s new videos and summarises them' }
+// (the tasks the schedule line lists, as production's list holds them)
+const TASKS = {
+  ko: [{ id: '9f3a2c71-0000-4000-8000-000000000001', name: '노트 정리' }, { id: '4b8e0d12-0000-4000-8000-000000000002', name: '쇼핑몰 서버 점검' }],
+  en: [{ id: '9f3a2c71-0000-4000-8000-000000000001', name: 'Note cleanup' }, { id: '4b8e0d12-0000-4000-8000-000000000002', name: 'Shop server check' }],
+}
 const user = { id: '00000000-0000-4000-8000-000000000002', email: 'eval@example.test' }
 const now = new Date('2026-12-19T09:00:00+09:00').toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })
 
@@ -67,8 +75,12 @@ for (const c of cases) {
   const lang = c.lang === 'en' ? 'en' : 'ko'
   const call = (o) => chat({ ...o, ...(baseline && o.tools ? { tools: mainTools(o.tools) } : {}), messages: [{ ...o.messages[0], content: o.messages[0].content + HINT[lang] + SKILLS[lang] }, ...o.messages.slice(1)] })
   for (let i = 0; i < runs; i++) {
-    const r = await withLang(lang, () => routeTurn({ user, session: { access_token: '' }, hist: [...(c.before || []), { role: 'user', content: c.said }], now, call, ...(baseline ? { judge: mainJudge } : {}) }))
+    const hist = [...(c.before || []), { role: 'user', content: c.said }]
+    let r = await withLang(lang, () => routeTurn({ user, session: { access_token: '' }, hist, now, call, ...(baseline ? { judge: mainJudge } : {}) }))
       .catch((e) => ({ error: e.message }))
+    if (!baseline && r?.call?.function?.name === 'set_schedule_alarm') {
+      r = await withLang(lang, () => settleAlarmTool(r, { list: TASKS[lang], reask: () => routeTurn({ user, session: { access_token: '' }, hist, now, call, only: ['schedule_task'] }) }))
+    }
     const got = r?.error ? `error: ${r.error.slice(0, 60)}` : r === null ? 'FALLBACK' : r?.call?.function?.name || 'DELEGATE'
     const a = r?.args || {}
     let ok, detail = ''
@@ -78,7 +90,7 @@ for (const c of cases) {
     else if (c.want === 'schedule_task') {
       const said = a.alarm ?? null
       ok = got === 'schedule_task' && said === c.alarm && (!c.skill || a.skill === c.skill)
-      detail = ` alarm=${said ?? '-'}${c.skill ? ` skill=${a.skill ?? '-'}` : ''}`
+      detail = ` alarm=${said ?? '-'}${c.skill ? ` skill=${a.skill ?? '-'}` : ''}${r?.reasked ? ' (reasked)' : ''}`
       if (withJudge && got === 'schedule_task' && !said) {
         const d = await withLang(lang, () => decideAlarm({ text: c.said, name: a.name, prompt: a.prompt, lang }))
         detail += ` · judge=${d.level}(${d.p?.toFixed?.(2) ?? d.p})`
@@ -86,10 +98,10 @@ for (const c of cases) {
       detail += ` → kept ${saidLevel(said) || (c.alarm === null ? 'judge' : 'normal')}`
     } else {
       ok = got === c.want && a.level === c.level
-      detail = ` level=${a.level ?? '-'} schedule=${a.schedule ?? '-'}`
+      detail = ` level=${a.level ?? '-'} schedule=${a.schedule ?? '-'}${got === 'set_schedule_alarm' ? ` target=${r.target ? TASKS[lang].find((t) => t.id === r.target)?.name : 'recent'}` : ''}${r?.reasked ? ' (reasked)' : ''}`
     }
     if (ok !== null) { total++; if (ok) pass++ }
-    rows.push({ ok, said: c.said, got, args: a, want: c.want || `not ${c.not}`, alarm: c.alarm, level: c.level, line: `${ok === null ? 'N/A ' : ok ? 'PASS' : 'FAIL'} · ${c.said} → ${got}${detail} (want ${c.want || `not ${c.not}`}${!baseline && c.alarm !== undefined ? ` alarm=${c.alarm ?? '-'}` : ''}${!baseline && c.level ? ` level=${c.level}` : ''})` })
+    rows.push({ ok, said: c.said, got, args: a, reasked: !!r?.reasked, target: r?.target, want: c.want || `not ${c.not}`, alarm: c.alarm, level: c.level, line: `${ok === null ? 'N/A ' : ok ? 'PASS' : 'FAIL'} · ${c.said} → ${got}${detail} (want ${c.want || `not ${c.not}`}${!baseline && c.alarm !== undefined ? ` alarm=${c.alarm ?? '-'}` : ''}${!baseline && c.level ? ` level=${c.level}` : ''})` })
   }
 }
 console.log(rows.map((r) => r.line).join('\n'))

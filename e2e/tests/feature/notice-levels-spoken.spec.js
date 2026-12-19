@@ -8,6 +8,8 @@
 //   F-NL-S-03 (390) 스킬의 주기 임무에도 「알림 등급」, 말로 「긴급으로」 바꾸면 strong — 프로세스 예약에는 없음(말로도 API 로도 — 400).
 //             루틴 이름에 서비스 이름(채널)이 들어 있어도 라우터가 읽는다(커넥터 지름길로 새지 않음)
 //   F-NL-S-04 (390) 바꿀 루틴을 찾지 못하면 그렇게 말하고 아무것도 바꾸지 않는다(새 대화 · 이름 없음 — 하나뿐인 루틴도 고르지 않음)
+//   F-NL-S-05 (390) 라우터가 새 일을 「알림 등급 바꾸기」로 보내도(없는 예약 이름) — 같은 말을 예약 도구만 두고 다시 읽어 새 예약이 그 등급으로
+//             생기고, 이 대화의 다른 예약은 그대로(실제 모델 평가 3회차의 잘못된 도구 선택)
 // It starts its own stack (lib/localStack.js: a BFF in tenant notice-spoken-e2e and Vite, on free ports from 8860 · 5260).
 //   cd e2e && npx playwright test --project=feature tests/feature/notice-levels-spoken.spec.js
 import { test, expect } from '@playwright/test'
@@ -154,3 +156,32 @@ test('F-NL-S-04 바꿀 루틴을 찾지 못하면 — 「어느 예약 작업인
   expect(p.errors).toEqual([])
   await p.context().close()
 })
+
+test('F-NL-S-05 새 일이 「알림 등급 바꾸기」로 와도 — 다시 읽어 새 예약이 그 등급으로, 이 대화의 다른 예약은 그대로', async ({ browser }) => {
+  // a fresh conversation (F-NL-S-04's 「찾지 못했어요」 not in it); it sets up 「서버 점검 2」 first — the task a 「그 알림」 would mean
+  await S.q('delete from pro_messages where thread_id in (select id from pro_threads where user_id=$1)', [HY.id])
+  const before = (await scheduleOf('서버 점검')).state?.alarm
+  const p = await page(browser, HY)
+  await p.goto('/chat')
+  script.push({ name: 'schedule_task', args: { name: '서버 점검 2', cron: '0 8 * * *', prompt: '서버 상태 확인', alarm: 'urgent', ack: '네, 예약할게요.' } })
+  await send(p, '매일 8시에 서버 상태도 확인해서 문제 있으면 긴급으로')
+  await expect(p.locator('[data-test="alarm-strong-chip"]').filter({ hasText: '서버 점검 2' })).toBeVisible({ timeout: 30_000 })
+  const routedBefore = routed.length
+  // the router's first reading: 「알림 등급 바꾸기」 for a task the person does not have; read again with schedule_task alone: a new task
+  script.push({ name: 'set_schedule_alarm', args: { schedule: '주간 매출 정리', level: 'info', ack: '주간 매출 정리 알림을 참고로 바꿀게요.' } })
+  script.push({ name: 'schedule_task', args: { name: '주간 매출 정리', cron: '0 17 * * 5', prompt: '주간 매출을 정리해서 알려 주기', notify: 'always', alarm: 'info', ack: '매주 금요일 5시에 주간 매출을 정리해 참고로 남길게요.' } })
+  await send(p, '매주 금요일 오후 5시에 주간 매출 정리해서 알려 주는데, 이건 참고로만 알려 줘')
+  await expect(p.locator('[data-test="alarm-level-chip"][data-alarm="info"]').filter({ hasText: '주간 매출 정리' })).toBeVisible({ timeout: 30_000 })
+  expect(routed.length - routedBefore, 'read twice: the second time with schedule_task alone').toBe(2)
+  await expect.poll(async () => (await scheduleOf('주간 매출 정리'))?.state?.alarm, { timeout: 10_000 }).toBe('info')
+  // nothing else changed: neither the task this conversation just set up nor the earlier one
+  expect((await scheduleOf('서버 점검 2')).state?.alarm).toBe('strong')
+  expect((await scheduleOf('서버 점검')).state?.alarm).toBe(before)
+  // the first reading's 「바꿀게요」 is never said — the new task's own acknowledgement is
+  await expect(p.locator('.row.r-agent').filter({ hasText: '주간 매출 정리 알림을 참고로 바꿀게요' })).toHaveCount(0)
+  await expect(p.locator('.row.r-agent').filter({ hasText: '찾지 못했어요' })).toHaveCount(0)
+  await p.screenshot({ path: path.join(SHOTS, 'nl-s-05-reread-new-task.png') })
+  expect(p.errors).toEqual([])
+  await p.context().close()
+})
+

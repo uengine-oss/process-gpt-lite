@@ -5,6 +5,10 @@
 //   NL-S-05 라우터의 schedule_task 에 alarm(urgent · normal · info, 사람이 말했을 때만 — 필수 아님)
 //   NL-S-06 라우터의 set_schedule_alarm(schedule · level · ack) — 이미 있는 예약의 등급을 말로 바꾸기, 예약 목록 줄이 그 도구를 말함
 //   NL-S-07 라우터가 돌려준 인자가 그대로 온다(말로 정한 긴급 · 바꾸기)
+//   NL-S-09 settleAlarmTool — 「알림 등급 바꾸기」가 그 사람의 예약을 꼭 같게(id · 이름) 가리킬 때만 그 예약, 아니면 같은 말을 예약 도구만 두고
+//           다시 읽어 새 예약이면 그것으로(실제 모델 평가 3회차: 「매주 금요일 … 정리해서 알려 주는데, 이건 참고로만」이 없는 예약 바꾸기로 감),
+//           아니면 이 대화의 예약(target null) — 이름이 겹친다고(「주간 매출 정리」 ⊃ 「매출 정리」) 다른 예약을 고르지 않음
+//   NL-S-10 routeTurn only — 다시 읽을 때 고를 수 있는 도구는 schedule_task 하나
 //   NL-S-08 느린 라우터에 두 번째로 물을 때는 긴 생각이 들어갈 자리(토큰 상한 4,000), 상한에서 잘려 도구 없이 끝난 답은 DELEGATE 가 아니라
 //           라우터 실패(null) — 실제 모델 평가에서 두 번째 물음 뒤 DELEGATE 가 모두 같은 ~16초(1,500 토큰 상한)에 왔다
 //   cd server && NODE_PATH=<word-extractor 가 있는 node_modules> node --test test/alarmSpoken.test.js
@@ -115,5 +119,45 @@ test('NL-S-08 느린 라우터의 두 번째 물음 — 토큰 상한 4,000, 상
   respond = () => ({ content: 'DELEGATE' })
   r = await A.routeTurn({ user, session, hist: [{ role: 'user', content: 'RDF 트리플이 뭐야?' }], now: 'now' })
   assert.equal(r.call, null)
+})
+
+test('NL-S-09 settleAlarmTool — 꼭 같게 가리킨 예약만, 아니면 예약 도구만 두고 다시 읽기, 그래도 아니면 이 대화의 예약', async () => {
+  const list = [{ id: '9f3a2c71-1111-4000-8000-000000000001', name: '노트 정리' }, { id: '4b8e0d12-2222-4000-8000-000000000002', name: '매출 정리' }]
+  assert.equal(A.scheduleByArg(list, '9f3a2c71-1111-4000-8000-000000000001').name, '노트 정리')
+  assert.equal(A.scheduleByArg(list, '4b8e0d12').name, '매출 정리', 'the id\'s first 8 characters (the router\'s list shows them)')
+  assert.equal(A.scheduleByArg(list, ' 노트정리 ').name, '노트 정리', 'spaces aside')
+  assert.equal(A.scheduleByArg(list, '주간 매출 정리'), null, 'a name inside another is not that task')
+  assert.equal(A.scheduleByArg(list, '그 알림'), null)
+  assert.equal(A.scheduleByArg(list, ''), null)
+  const change = (schedule) => ({ call: { function: { name: 'set_schedule_alarm', arguments: '{}' } }, args: { schedule, level: 'info', ack: '바꿀게요.' } })
+  const newTask = { call: { function: { name: 'schedule_task', arguments: '{}' } }, args: { name: '주간 매출 정리', cron: '0 17 * * 5', prompt: '…', alarm: 'info', ack: '네' } }
+  // named exactly: that task, no second reading
+  let asked = 0
+  let r = await A.settleAlarmTool(change('노트 정리'), { list, reask: async () => { asked++; return newTask } })
+  assert.equal(r.target, list[0].id)
+  assert.equal(asked, 0)
+  // named none of the person's: read again with schedule_task alone — new work said with its level is that new task
+  r = await A.settleAlarmTool(change('주간 매출 정리'), { list, reask: async () => { asked++; return newTask } })
+  assert.equal(asked, 1)
+  assert.equal(r.call.function.name, 'schedule_task')
+  assert.equal(r.args.alarm, 'info')
+  assert.equal(r.reasked, true)
+  assert.equal(r.target, undefined)
+  // read again, no new task (no tool, no answer, an error): the conversation's own task (target null) — never another task by its name
+  for (const again of [async () => ({ call: null, args: {} }), async () => null, async () => { throw new Error('router down') }]) {
+    r = await A.settleAlarmTool(change('그 알림'), { list, reask: again })
+    assert.equal(r.call.function.name, 'set_schedule_alarm')
+    assert.equal(r.target, null)
+  }
+  // any other routing as it came
+  const other = { call: { function: { name: 'run_schedule_now' } }, args: {} }
+  assert.equal(await A.settleAlarmTool(other, { list, reask: async () => newTask }), other)
+})
+
+test('NL-S-10 routeTurn only — 다시 읽을 때는 schedule_task 하나만', async () => {
+  respond = () => ({ content: 'DELEGATE' })
+  calls.length = 0
+  await A.routeTurn({ user, session, hist: [{ role: 'user', content: '매주 금요일 오후 5시에 주간 매출 정리해서 알려 주는데, 이건 참고로만 알려 줘' }], now: 'now', only: ['schedule_task'] })
+  assert.deepEqual((calls.at(-1).tools || []).map((t) => t.function.name), ['schedule_task'])
 })
 
