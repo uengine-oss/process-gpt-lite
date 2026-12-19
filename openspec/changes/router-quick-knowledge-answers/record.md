@@ -13,6 +13,7 @@
 - 통합(DB) `server/test/quickAnswer.integration.test.js` QKA-I-01~11 11/11 · `routerShortAnswers.integration` 7/7 · `routerWorkToAgent.integration` 5/5.
 - 이웃 통합(turnPlan · agentTurn · hitlResume · craftIntent · projectPlan · turnStop · weekdayFromDate · ownConversations · turnLongStep · pushHitl · browser-queue · llm-usage-tags · myPcHandoff): 실패는 이 change 와 무관하다. `agentTurn` 「.skill-evals」 · `ownConversations` SO-I-10 은 origin/main(6c0b84a4)에서도 같은 실패다(만료된 개발 키). projectPlan 의 PP-I-26~32 · RW-I-01~05 는 그 시각 공용 DB 가 「recovery mode」(57P03)여서 실패했다 — 아래 다시 돌린 결과.
 - Playwright `e2e/tests/feature/router-quick-knowledge.spec.js` F-QKA-01~05 5/5(휴대폰 390 밤 · PC 1280 밝은 · 프로젝트 방 · 영어), 사진 `e2e/results/f-qka-0*.png`.
+- 회귀 Playwright `router-short-answers.spec.js`(최종 코드): F-RSA-01~05 · F-RWA-01 통과. F-RWA-02 는 흔들림이다 — 이 가지 3번 중 1번, origin/main 4번 중 2번이 같은 단언(`w.forbidden`)에서 실패했다. 서버는 라우터의 표를 쓰지 않았고(`reply not taken → agent`), 금지 문구가 에이전트 자신의 표 머리와 겹친다. 이 change 전부터 있던 흔들림이다(PR 댓글). 그 전의 두 번째 실행에서 F-QKA-03 · F-RSA-02 가 실패한 것은 공용 DB 가 recovery mode 로 연결을 끊은 때(BFF 로그 `Connection terminated unexpectedly`)이고, 다시 돌리니 통과했다.
 - 실제 모델 판정 — **아직 안 돌림(오케스트레이터가 회사 게이트웨이로)**: `cd server && NODE_PATH=<word-extractor 가 있는 node_modules> QUICK_ANSWER_EVAL=1 QUICK_ANSWER_EVAL_RUNS=2 node --test test/quickAnswer.test.js` (엄격: `QUICK_ANSWER_EVAL_STRICT=1`). 같은 판정을 `node eval/shortAnswers/live.mjs <env 파일> 2 --front --baseline` 로도 돌릴 수 있다. 사례 73(바로 답 32 · 넘김 41, 이번에 아는 것 13 · 진짜 일 11 · 이 방의 자료 4 추가). 결과 JSON 은 `e2e/results/quick-answer-eval.json`. 기준: 잘못 답함 0 · 바로 답함 80% 이상. 예전 문(이 change 전)의 아는 것 · 자료 질문 바로 답 수를 함께 내므로, 녹화의 실패가 실제 모델에서 다시 나는지도 숫자로 남는다.
 
 ## 영상
@@ -23,3 +24,9 @@
 - 나레이션: 로컬 Qwen3-TTS(안치윤 기준 녹음 복제), 글은 codex gpt-6-astra 로 다듬음. 16:9 · 1920×1080(휴대폰 장면은 가로 틀 안).
 - 데모 장면 사진: `openspec/changes/router-quick-knowledge-answers/e2e/results/router-quick-knowledge-answers-demo-ko-frame-01~06.webp`(휴대폰 바로 답 + 단추 · 「더 깊게」 계획 카드 · 깊은 답과 「…맡겼어요」 · PC 프로젝트 방 「9건」 · 일의 계획 카드 · 에이전트의 답). 화면 시험 사진은 `f-qka-0*.png` 이다.
 - 녹화 중 찾은 결함(확정 못 함): 휴대폰에서 「더 깊게 조사할까요?」를 누른 뒤 새 계획 카드가 입력창 아래에 가려져, 에이전트 답이 올 때까지(약 10초) 보이지 않은 판이 한 번 있었다(5차, 카드 top 724 · bottom 946 / 화면 844). 6차에서는 보였다. 짐작한 까닭은 `ChatColumn.vue` 의 바닥 따라가기다. 새 메시지의 부드러운 스크롤 뒤 600ms 동안은 목록이 자라도 바닥으로 당기지 않는데, 「더 깊게」 턴은 라우터를 거치지 않아 대역 계획 카드(0.2초)가 그 사이에 자란다. 운영의 앞단 계획은 약 2초 뒤에 오므로 이 창 밖이다. 이 change 에서는 고치지 않았다(기존 화면 코드의 타이밍 — 따로 볼 것). 녹화 환경 문제(제품 아님): `vite preview` 의 gzip 이 SSE 를 묶어, 흘려 쓰는 답이 한 번에 나타났다. 그래서 미리 빌드한 dist 를 내는 자체 정적 서버로 바꿔 찍었다.
+- 제작 파일 삭제 · 2026-12-19 12:53 · 지운 곳 9곳 · 약 203 MB (pgpt-pro/demo/product/router-quick-knowledge-answers-demo-ko, demo/explain 의 diagrams · extra · narration · preview · out · out/segments · scripts 의 router-quick-knowledge-answers-ko, 녹화용 빌드 · 업로드 결과 /tmp/qka-demo)
+- 검증 · 2026-12-19 12:52 · 단계 A+B · 통과 (verify.md)
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-19 12:54

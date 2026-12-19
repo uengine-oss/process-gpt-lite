@@ -23,5 +23,5 @@
 
 ## 4. 스펙 · 기록
 - [x] 4.1 스펙 델타 `turn-plan`(ADDED 1 · MODIFIED 3) · design.md · spec-check
-- [ ] 4.2 영상 두 편 → record.md 「## 영상」
-- [ ] 4.3 PR · 검수 요청
+- [x] 4.2 영상 두 편 → record.md 「## 영상」(데모 PyTCKj4cG3E · 구현 설명 7q2JK1AdI3Q, 일부 공개 · 제작 파일 지움)
+- [x] 4.3 PR #316 · 검수 요청
