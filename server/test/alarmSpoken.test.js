@@ -128,6 +128,10 @@ test('NL-S-09 settleAlarmTool — 꼭 같게 가리키고 곁의 판정이 「�
   assert.equal(A.scheduleByArg(list, '9f3a2c71-1111-4000-8000-000000000001').name, '노트 정리')
   assert.equal(A.scheduleByArg(list, '4b8e0d12').name, '매출 정리', 'the id\'s first 8 characters (the router\'s list shows them)')
   assert.equal(A.scheduleByArg(list, ' 노트정리 ').name, '노트 정리', 'spaces aside')
+  // the router's schedule line's own form 「<id 8> <name>」 (real-model eval r5) — the id's start and the name must be the same task's
+  assert.equal(A.scheduleByArg(list, '9f3a2c71 노트 정리').name, '노트 정리')
+  assert.equal(A.scheduleByArg(list, '9f3a2c71 매출 정리'), null, 'one task\'s id with another\'s name is neither')
+  assert.equal(A.scheduleByArg(list, '9f3a2c71 주간 노트 정리'), null)
   assert.equal(A.scheduleByArg(list, '주간 매출 정리'), null, 'a name inside another is not that task')
   assert.equal(A.scheduleByArg(list, '그 알림'), null)
   assert.equal(A.scheduleByArg(list, ''), null)
@@ -142,7 +146,7 @@ test('NL-S-09 settleAlarmTool — 꼭 같게 가리키고 곁의 판정이 「�
   let r = await A.settleAlarmTool(change('노트 정리'), { list, reask: reask(newTask), confirm: c })
   assert.equal(r.target, list[0].id)
   assert.equal(asked, 0)
-  assert.deepEqual(c.seen, [['노트 정리', { named: true }]])
+  assert.deepEqual(c.seen, [['노트 정리', { named: true, level: 'urgent' }]], 'the reading is told the level asked')
   // named exactly (by its id — eval r4) but the reading says new work, or is unsure, or gives none: never that change — read again
   for (const answer of [false, null, new Error('odds down')]) {
     asked = 0
@@ -168,7 +172,7 @@ test('NL-S-09 settleAlarmTool — 꼭 같게 가리키고 곁의 판정이 「�
   c = confirmed(true)
   r = await A.settleAlarmTool(change('그 알림'), { list, reask: none, confirm: c, recent: async () => own })
   assert.equal(r.target, own.id)
-  assert.deepEqual(c.seen, [['매출 정리', { recent: true }]])
+  assert.deepEqual(c.seen, [['매출 정리', { recent: true, level: 'urgent' }]])
   r = await A.settleAlarmTool(change('그 알림'), { list, reask: none, confirm: confirmed(false), recent: async () => own })
   assert.equal(r.target, null)
   assert.equal(r.unsure, true)
@@ -186,13 +190,17 @@ test('NL-S-11 confirmChange — 곁의 판정(첫 토큰 확률)으로 「이 �
   const task = { id: 't-1', name: '쇼핑몰 서버 점검', prompt: '쇼핑몰 서버 상태를 점검' }
   let got = null
   const pick = (probabilities, strategy = 'logprob') => async (state, question, options, o) => { got = { state, question, options, o }; return probabilities ? { choice: Object.entries(probabilities).sort((a, b) => b[1] - a[1])[0][0], probabilities, confidence: Math.max(...Object.values(probabilities)), strategy } : null }
-  let r = await AL.confirmChange({ text: '그 알림 긴급으로 바꿔', task, recent: true, lang: 'ko' }, { pick: pick({ change: 0.93, new: 0.07 }) })
+  let r = await AL.confirmChange({ text: '그 알림 긴급으로 바꿔', task: { ...task, state: { alarm: 'info' } }, level: 'urgent', recent: true, lang: 'ko' }, { pick: pick({ change: 0.93, new: 0.07 }) })
   assert.deepEqual([r.change, r.via], [true, 'logprob'])
   assert.deepEqual(got.options.map((o) => o.key), ['change', 'new'])
   assert.match(got.state, /사람이 말로 정한|이미 있는 예약의 세기를 바꾸면/)
   assert.match(got.state, /사람이 한 말: «그 알림 긴급으로 바꿔»/)
   assert.match(got.state, /이미 있는 예약: «쇼핑몰 서버 점검» — 하는 일: «쇼핑몰 서버 상태를 점검»/)
   assert.match(got.state, /방금 만들었거나 돌렸다: 예/)
+  assert.match(got.state, /그 예약의 지금 세기: 참고/)
+  assert.match(got.state, /라우터가 읽은 바꿀 세기: 아주 긴급/)
+  // (the criteria: words that say only how to be told, with no work in them, are a change — eval r5 「노트 정리 알림은 다시 보통으로 돌려 줘」)
+  assert.match(got.state, /알림을 받는 방식 · 세기만 말하면/)
   assert.match(got.question, /새로 할 일/)
   assert.equal(got.o.timeoutMs, 4000)
   // below changeMin (0.8), new work, no reading, an error: not a change
@@ -210,5 +218,28 @@ test('NL-S-10 routeTurn only — 다시 읽을 때는 schedule_task 하나만', 
   calls.length = 0
   await A.routeTurn({ user, session, hist: [{ role: 'user', content: '매주 금요일 오후 5시에 주간 매출 정리해서 알려 주는데, 이건 참고로만 알려 줘' }], now: 'now', only: ['schedule_task'] })
   assert.deepEqual((calls.at(-1).tools || []).map((t) => t.function.name), ['schedule_task'])
+})
+
+test('NL-S-12 두 번째 읽기(REASK)는 한 번에 길게 — 6초 첫 물음 없이 30초 · 토큰 상한 4,000, 시간이 넘으면 다시 묻지 않고 null', async () => {
+  assert.deepEqual(A.REASK.only, ['schedule_task'])
+  assert.equal(A.REASK.limitMs, A.ROUTER_REASK_MS)
+  assert.equal(A.REASK.tokens, A.ROUTER_RETRY_TOKENS)
+  assert.equal(A.REASK.retry, false)
+  const hist = [{ role: 'user', content: 'every morning at 9 check our server and alert me as urgent if anything is wrong' }]
+  // answers within its limit: one ask, the long cap, schedule_task alone
+  respond = () => call('schedule_task', { name: 'Morning server check', cron: '0 9 * * *', prompt: 'check', alarm: 'urgent', ack: 'OK' })
+  calls.length = 0
+  let r = await A.routeTurn({ user, session, hist, now: 'now', ...A.REASK })
+  assert.equal(r.call.function.name, 'schedule_task')
+  const asks = calls.filter((b) => (b.tools || []).length)
+  assert.deepEqual(asks.map((b) => [b.max_tokens, b.tools.map((t) => t.function.name)]), [[A.ROUTER_RETRY_TOKENS, ['schedule_task']]])
+  // runs out of its time: not asked again — null (nothing changed, said so)
+  respond = () => ({ delay: 800, content: 'DELEGATE' })
+  calls.length = 0
+  let judged = 0
+  r = await A.routeTurn({ user, session, hist, now: 'now', ...A.REASK, limitMs: 300, judge: async () => { judged++; return { probabilities: { tool: 0.99, agent: 0.01 } } } })
+  assert.equal(r, null)
+  assert.equal(calls.filter((b) => (b.tools || []).length).length, 1, 'one ask only')
+  assert.equal(judged, 0)
 })
 

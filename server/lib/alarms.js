@@ -131,19 +131,22 @@ export async function afterSchedule({ userId, threadId, s, text, lang = '', said
  * the JSON answer when the model gives none), with the skill alarm-level's criteria (prompts/change-*.md, rules changeMin). → { change:
  * true (at changeMin or above) | false (new work, or unsure) | null (no reading: an error, too slow), p, via }. Real-model eval r4: the
  * router named an existing task's exact id for 「every morning at 9 check our server and alert me as urgent …」 — a new task */
-export async function confirmChange({ text, task, recent = false, lang = '' }, { pick = choose, pack = null } = {}) {
+const LEVEL_WORD = { strong: '아주 긴급', urgent: '아주 긴급', info: '참고', normal: '보통' }
+export async function confirmChange({ text, task, level = '', recent = false, lang = '' }, { pick = choose, pack = null } = {}) {
   try {
     const skill = pack || await alarmSkill()
     const rules = { ...DEFAULTS, ...skill.rules }
     const P = skill.prompts || {}
     const state = [P['change-judge'] || '', '---', `사람이 한 말: «${clip(text, rules.textChars)}»`,
       `이미 있는 예약: «${clip(task?.name, 120)}»${task?.prompt ? ` — 하는 일: «${clip(task.prompt, 300)}»` : ''}`,
+      `그 예약의 지금 세기: ${LEVEL_WORD[alarmOf(task)] || '보통'}`, level ? `라우터가 읽은 바꿀 세기: ${LEVEL_WORD[level] || level}` : '',
       `이 대화에서 그 예약을 방금 만들었거나 돌렸다: ${recent ? '예' : '아니오'}`, lang ? `사람의 언어: ${lang}` : ''].filter(Boolean).join('\n')
     const options = [{ key: 'change', label: clip(P['change-option-change'] || 'change', 400) }, { key: 'new', label: clip(P['change-option-new'] || 'new', 400) }]
     const r = await pick(state, clip(P['change-question'] || '', 300), options, { timeoutMs: rules.changeTimeoutMs, jsonTimeoutMs: rules.changeJsonTimeoutMs })
-    if (!r) return { change: null, p: 0, via: 'none' }
-    const p = Number.isFinite(Number(r.probabilities?.change)) ? Number(r.probabilities.change) : r.choice === 'new' ? 1 - Number(r.confidence ?? 1) : Number(r.confidence ?? 0)
-    return { change: p >= rules.changeMin, p, via: r.strategy || 'judge' }
+    const p = !r ? 0 : Number.isFinite(Number(r.probabilities?.change)) ? Number(r.probabilities.change) : r.choice === 'new' ? 1 - Number(r.confidence ?? 1) : Number(r.confidence ?? 0)
+    const out = !r ? { change: null, p: 0, via: 'none' } : { change: p >= rules.changeMin, p, via: r.strategy || 'judge' }
+    console.log(`[alarm] change 「${clip(task?.name, 30)}」? ${out.change === null ? 'no reading' : out.change ? 'yes' : 'no'} ${p.toFixed(2)} (min ${rules.changeMin}) via ${out.via}`)
+    return out
   } catch (e) {
     console.warn('[alarm] confirm change', e.message)
     return { change: null, p: 0, via: 'error' }

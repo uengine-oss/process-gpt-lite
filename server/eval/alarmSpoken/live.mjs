@@ -35,7 +35,7 @@ for (const k of ['PRO_DEEPAGENTS_URL', 'PRO_CLI_AGENT_URL', 'PRO_JUDGE_URL', 'PR
 process.env.PRO_JUDGE_URL = ''
 process.env.PRO_BACKGROUND = '0'
 process.env.PRO_ROUTER_HINT_MS ||= '300'
-const { routeTurn, settleAlarmTool } = await import('../../lib/agent.js')
+const { routeTurn, settleAlarmTool, REASK } = await import('../../lib/agent.js')
 const { chat } = await import('../../lib/llm.js')
 const { withLang } = await import('../../lib/lang.js')
 const { decideAlarm, saidLevel, confirmChange } = await import('../../lib/alarms.js')
@@ -66,8 +66,9 @@ const mainTools = (tools) => (tools || []).filter((t) => t.function?.name !== 's
 const SKILLS = { ko: '\n사용 가능한 스킬(주기 작업에 쓸 수 있음): youtube-digest — 유튜브 채널의 새 영상을 찾아 요약한다', en: '\nAvailable skills (usable for recurring tasks): youtube-digest — finds a YouTube channel\'s new videos and summarises them' }
 // (the tasks the schedule line lists, as production's list holds them)
 const TASKS = {
-  ko: [{ id: '9f3a2c71-0000-4000-8000-000000000001', name: '노트 정리' }, { id: '4b8e0d12-0000-4000-8000-000000000002', name: '쇼핑몰 서버 점검' }],
-  en: [{ id: '9f3a2c71-0000-4000-8000-000000000001', name: 'Note cleanup' }, { id: '4b8e0d12-0000-4000-8000-000000000002', name: 'Shop server check' }],
+  // (노트 정리 was made 아주 긴급 some time ago — 「다시 보통으로」 is about it; the server check was just made, at its default)
+  ko: [{ id: '9f3a2c71-0000-4000-8000-000000000001', name: '노트 정리', prompt: '노트 서비스에서 2개월 넘은 노트 정리', state: { alarm: 'strong' } }, { id: '4b8e0d12-0000-4000-8000-000000000002', name: '쇼핑몰 서버 점검', prompt: '매일 아침 9시에 쇼핑몰 서버 상태 점검', state: {} }],
+  en: [{ id: '9f3a2c71-0000-4000-8000-000000000001', name: 'Note cleanup', prompt: 'clean up notes older than two months', state: { alarm: 'strong' } }, { id: '4b8e0d12-0000-4000-8000-000000000002', name: 'Shop server check', prompt: 'check the shop server every morning at 9', state: {} }],
 }
 const user = { id: '00000000-0000-4000-8000-000000000002', email: 'eval@example.test' }
 const now = new Date('2026-12-19T09:00:00+09:00').toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })
@@ -84,8 +85,8 @@ for (const c of cases) {
     const own = c.before ? TASKS[lang][1] : null // (the task the case's conversation made — production reads it from the 「예약됨」 chip)
     if (!baseline && r?.call?.function?.name === 'set_schedule_alarm') {
       r = await withLang(lang, () => settleAlarmTool(r, { list: TASKS[lang],
-        reask: () => routeTurn({ user, session: { access_token: '' }, hist, now, call, only: ['schedule_task'] }),
-        confirm: (task, o) => confirmChange({ text: c.said, task, recent: !!o?.recent || task.id === own?.id, lang }).then((x) => x.change),
+        reask: () => routeTurn({ user, session: { access_token: '' }, hist, now, call, ...REASK }),
+        confirm: (task, o) => confirmChange({ text: c.said, task, level: o?.level, recent: !!o?.recent || task.id === own?.id, lang }).then((x) => x.change),
         recent: async () => own }))
     }
     const got = r?.error ? `error: ${r.error.slice(0, 60)}` : r === null ? 'FALLBACK' : r?.call?.function?.name || 'DELEGATE'

@@ -1430,12 +1430,9 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     const recentIds = recentScheduleIds(await history(threadId, 16).catch(() => []))
     const AL = await import('./alarms.js')
     routed = await settleAlarmTool(routed0, { list,
-      reask: () => routeTurn({ user, session, hist, now, plan: planText, signal: store?.turn?.abort.signal, attachments: files.length, inProject: project, only: ['schedule_task'] }),
+      reask: () => routeTurn({ user, session, hist, now, plan: planText, signal: store?.turn?.abort.signal, attachments: files.length, inProject: project, ...REASK }),
       // (the reading beside: do these words change THIS task's level — lib/alarms.js confirmChange; no reading is no change)
-      confirm: (task, o) => AL.confirmChange({ text, task, recent: !!o?.recent || recentIds.includes(task.id), lang: isEn() ? 'en' : 'ko' }).then((c) => {
-        console.log(`[alarm] change 「${String(task.name).slice(0, 30)}」? ${c.change === null ? 'no reading' : c.change ? 'yes' : 'no'} ${Number(c.p || 0).toFixed(2)} via ${c.via}`)
-        return c.change
-      }),
+      confirm: (task, o) => AL.confirmChange({ text, task, level: o?.level, recent: !!o?.recent || recentIds.includes(task.id), lang: isEn() ? 'en' : 'ko' }).then((c) => c.change),
       recent: async () => pickSchedule(list, '', recentIds, { only: false }) })
   }
   checkpoint(store?.turn)
@@ -1758,6 +1755,11 @@ export const ROUTER_RETRY_MS = Number(process.env.PRO_ROUTER_RETRY_MS) || 20_000
 // eval every DELEGATE after a second ask came at the same ~16 s — the 1,500-token cap reached mid-thought, not the router's decision)
 export const ROUTER_TOKENS = 1500
 export const ROUTER_RETRY_TOKENS = 4000
+// settleAlarmTool's second reading (schedule_task alone): it comes only after the router already took long over these words, so it is one
+// ask with the second ask's room — no 6 s first try (real-model eval r5: an English request's second reading spent 6 s, then ran out of
+// the 20 s retry — the request was lost where the router without set_schedule_alarm made it)
+export const ROUTER_REASK_MS = 30_000
+export const REASK = { only: ['schedule_task'], limitMs: ROUTER_REASK_MS, tokens: ROUTER_RETRY_TOKENS, retry: false }
 export const routerStats = { calls: 0, fallbacks: 0, timeouts: 0, errors: 0, badArgs: 0, retried: 0, answeredOnRetry: 0 }
 const routerCounts = () => `fallbacks ${routerStats.fallbacks} of ${routerStats.calls} (timeouts ${routerStats.timeouts}, errors ${routerStats.errors}, bad arguments ${routerStats.badArgs}; asked again ${routerStats.retried}, answered then ${routerStats.answeredOnRetry})`
 const isTimeout = (e) => /TimeoutError/.test(e?.name || '') || /timeout|timed out/i.test(String(e?.message || ''))
@@ -1782,7 +1784,8 @@ export async function toolWanted({ text, attachments = 0, judge = oddsOf }) {
 // pc: () => the person's PC line (lib/localAgents/handoff.js routerHint), or null — my_pc is offered only with a line (change my-pc-handoff)
 // reply: the router may answer the message itself when it is only conversation (replyOffered — never with files: change router-short-answers)
 // only: the names of the only tools this reading may pick (settleAlarmTool's second reading) — none of the others, no reply
-export async function routeTurn({ user, session, hist, now, tasks = [], plan = '', signal, attachments = 0, inProject = false, pc = null, reply = false, call = chat, judge = oddsOf, limitMs = ROUTER_MS, retryMs = ROUTER_RETRY_MS, only = null }) {
+// tokens: the first ask's token cap; retry: false — a first ask that runs out of time is not asked again (the second reading: REASK)
+export async function routeTurn({ user, session, hist, now, tasks = [], plan = '', signal, attachments = 0, inProject = false, pc = null, reply = false, call = chat, judge = oddsOf, limitMs = ROUTER_MS, retryMs = ROUTER_RETRY_MS, only = null, tokens = ROUTER_TOKENS, retry = true }) {
   const userId = user.id
   const t0 = Date.now()
   const [skillList, processHint, teamHint, appHint, schedHint, pcHint] = await Promise.all([
@@ -1827,11 +1830,12 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
       ],
     })
   let route
-  try { route = await ask(limitMs) } catch (e) {
+  try { route = await ask(limitMs, tokens) } catch (e) {
     // 멈추기 (the turn's own signal), or the message turned out to be about the last result: no fallback — the caller decides
     if (signal?.aborted) return null
     if (!isTimeout(e)) { routerStats.errors++; return fallback(`failed (${String(e.message || e).slice(0, 120)})`) }
     routerStats.timeouts++
+    if (!retry) return fallback(`gave no answer in ${limitMs} ms (not asked again)`)
     const said = hist[hist.length - 1]?.content
     const w = await toolWanted({ text: typeof said === 'string' ? said : '', attachments, judge })
     if (signal?.aborted) return null
@@ -1871,18 +1875,26 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
 //   anything else → nothing changed (target null; unsure when there was a task it might have been)
 // No reading (an error, too slow, no confirm given) is never a change.
 const normName = (v) => String(v || '').replace(/\s+/g, '').toLowerCase()
-/** the person's task an argument names exactly: its id (or its first 8+ characters) or its name, spaces aside → the task, or null */
+/** the person's task an argument names exactly: its id (or its first 8+ characters), its name (spaces aside), or both as the router's
+ * schedule line writes them — 「<first 8 of the id> <name>」 (scheduleCatalogHint; real-model eval r5: 「9f3a2c71 노트 정리」) — the id's
+ * start and the name must then be the same task's → the task, or null */
 export function scheduleByArg(list, arg) {
   const a = String(arg || '').trim()
   if (!a) return null
-  return (list || []).find((x) => x?.id && (x.id === a || (a.length >= 8 && x.id.startsWith(a))))
-    || (list || []).find((x) => x?.name && normName(x.name) === normName(a)) || null
+  const L = list || []
+  const byId = (v) => (v.length >= 8 ? L.find((x) => x?.id && (x.id === v || x.id.startsWith(v))) : null)
+  const whole = byId(a) || L.find((x) => x?.name && normName(x.name) === normName(a))
+  if (whole) return whole
+  const m = /^(\S{8,})\s+(.+)$/.exec(a)
+  const t = m ? byId(m[1]) : null
+  return t && normName(t.name) === normName(m[2]) ? t : null
 }
 /** a set_schedule_alarm routing settled → the routing to act on: {…, target} (the task, or null — the conversation's own) or the
  * schedule_task call the second reading made ({…, reasked: true}). Any other routing as it came */
 export async function settleAlarmTool(routed, { list = [], reask, confirm, recent }) {
   if (routed?.call?.function?.name !== 'set_schedule_alarm') return routed
-  const sure = async (task, o) => (confirm ? (await confirm(task, o).catch(() => null)) === true : false)
+  const level = routed.args?.level
+  const sure = async (task, o) => (confirm ? (await confirm(task, { ...o, level }).catch(() => null)) === true : false)
   const named = scheduleByArg(list, routed.args?.schedule)
   if (named && await sure(named, { named: true })) return { ...routed, target: named.id }
   const again = reask ? await reask().catch(() => null) : null
