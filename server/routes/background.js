@@ -4,7 +4,7 @@ import { config } from '../config.js'
 import { L, isEn } from '../lib/lang.js'
 import * as team from '../lib/team.js'
 import { candidatesFor, enabledFor, setEnabled, keyInfo, saveKey, pingDownload, KEYED } from '../lib/background/service.js'
-import { loadPref, savePref, prefOf, colorPrefOf, activePhoto, activeColor, PrefError } from '../lib/background/prefs.js'
+import { loadPref, savePref, prefOf, colorPrefOf, artPrefOf, activePhoto, activeColor, activeArt, PrefError } from '../lib/background/prefs.js'
 import { parseDate, kstDate, addDays, fmtDate } from '../lib/background/calendar.js'
 import { MOODS } from '../lib/background/themes.js'
 
@@ -52,20 +52,31 @@ export function backgroundRoutes(auth) {
     } catch (e) { fail(res, e, 'today') }
   })
 
-  // my choice: {pref, active (the photo shown on that date, null = none), color (the solid colour, null = none), enabled}
+  // my choice: {pref, active (the photo shown on that date, null = none), color (the solid colour, null = none), illustration (the
+  // illustration's name, null = none), enabled}
   r.get('/background', auth, async (req, res) => {
     try {
       const pref = await loadPref(req.user.id)
       const on = await enabledFor()
-      res.json({ enabled: on, pref, active: on ? activePhoto(pref, personDate(req.query.date)) : null, color: activeColor(pref) })
+      res.json({ enabled: on, pref, active: on ? activePhoto(pref, personDate(req.query.date)) : null, color: activeColor(pref), illustration: activeArt(pref) })
     } catch (e) { fail(res, e, 'load') }
   })
-  // choose a photo: {photo, keep: 'today'|'always', date} — or a solid colour: {color: '#rrggbb'} (the company's switch is for
-  // internet photos; a colour fetches nothing, so it stays open when the switch is off)
+  // choose a photo: {photo, keep: 'today'|'always', date} — or a solid colour: {color: '#rrggbb'} — or one of Lite's illustrations:
+  // {illustration: '<name>'} (the company's switch is for internet photos; a colour or an illustration fetches nothing, so they stay
+  // open when the switch is off)
   r.put('/background', auth, async (req, res) => {
     try {
+      // (an illustration with a colour or a photo in the same request: which one was meant is not clear — neither is saved)
+      if (req.body?.illustration !== undefined && (req.body.color !== undefined || req.body.photo !== undefined)) {
+        return res.status(400).json({ error: L('배경은 하나만 골라 주세요.', 'Choose one background.') })
+      }
       if (req.body?.color !== undefined) {
         const pref = colorPrefOf({ color: req.body.color })
+        await savePref(req.user, pref)
+        return res.json({ pref })
+      }
+      if (req.body?.illustration !== undefined) {
+        const pref = artPrefOf({ illustration: req.body.illustration })
         await savePref(req.user, pref)
         return res.json({ pref })
       }

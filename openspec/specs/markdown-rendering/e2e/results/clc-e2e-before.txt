@@ -1,0 +1,32 @@
+# 고치기 전 작업 트리(origin/main 184b744a)에서 — CLC_BEFORE=1, 2026-12-19
+[F-CLC-01 answer] worst: 「예제 모음」 ink #0000ee on #3e3d40 → 1.15 (declared rgb(0, 0, 238))
+  ✘  1 [feature] › tests/feature/chat-link-contrast.spec.js:272:1 › F-CLC-01 휴대폰 390 · 밤 테마 · 밤하늘 사진 · 프로젝트 방: 답 표 안 링크와 문서 카드의 링크가 4.5:1 이상 (10.8s)
+[F-CLC-02 light] worst: 「RDF 1.1 Primer」 ink #0000ee on #fefefe → 9.32 (declared rgb(0, 0, 238))
+[F-CLC-02 dark] worst: 「RDF 1.1 Primer」 ink #0000ee on #3e3d40 → 1.15 (declared rgb(0, 0, 238))
+  ✘  2 [feature] › tests/feature/chat-link-contrast.spec.js:292:1 › F-CLC-02 PC 1280 · 낮 테마 · 같은 사진, PC 1280 · 밤 테마: 4.5:1 이상 (13.9s)
+[F-CLC-03 dark:night] worst 「RDF 1.1 Primer」 #0000ee on #3b3b41 → 1.18
+[F-CLC-03 light:night] worst 「RDF 1.1 Schema (RDFS) Primer」 #0000ee on #fcfcfc → 9.16
+[F-CLC-03 dark:snow] worst 「RDF 1.1 Primer」 #0000ee on #46464a → 1
+[F-CLC-03 light:snow] worst 「RDF 1.1 Primer」 #0000ee on #feffff → 9.38
+[F-CLC-03 dark:ridge] worst 「RDF 1.1 Primer」 #0000ee on #2f3037 → 1.4
+[F-CLC-03 light:ridge] worst 「RDF 1.1 Primer」 #0000ee on #fefefe → 9.32
+[F-CLC-03 dark:coast] worst 「RDF 1.1 Primer」 #0000ee on #191c26 → 1.81
+[F-CLC-03 light:coast] worst 「RDF 1.1 Primer」 #0000ee on #feffff → 9.38
+[F-CLC-03 dark:forest] worst 「RDF 1.1 Primer」 #0000ee on #181c21 → 1.82
+[F-CLC-03 light:forest] worst 「RDF 1.1 Primer」 #0000ee on #fefffe → 9.37
+[F-CLC-03 dark:city] worst 「RDF 1.1 Primer」 #0000ee on #181921 → 1.86
+[F-CLC-03 light:city] worst 「RDF 1.1 Primer」 #0000ee on #fefeff → 9.32
+[F-CLC-03 dark:sky] worst 「RDF 1.1 Primer」 #0000ee on #1c1e28 → 1.77
+[F-CLC-03 light:sky] worst 「RDF 1.1 Primer」 #0000ee on #fefeff → 9.32
+  ✘  3 [feature] › tests/feature/chat-link-contrast.spec.js:305:1 › F-CLC-03 배경마다(사진 둘 · 일러스트 넷 · 하늘) × 낮 · 밤, 휴대폰 390: 모두 4.5:1 이상 (1.6m)
+[F-CLC-04 phone-dark] unvisited #0000ee → 1.18 · visited #551a8b → 1.01
+  ✘  4 [feature] › tests/feature/chat-link-contrast.spec.js:328:1 › F-CLC-04 방문한 링크 · 마우스 올림 · 키보드 포커스도 읽힌다(밤 휴대폰 · 낮 PC) (6.7s)
+[F-CLC-05 pc] worst: 「RDF 1.1 Primer」 ink #0000ee on #ffffff → 9.4 (declared rgb(0, 0, 238))
+[F-CLC-05 phone] worst: 「RDF 1.1 Primer」 ink #0000ee on #ffffff → 9.4 (declared rgb(0, 0, 238))
+  ✓  5 [feature] › tests/feature/chat-link-contrast.spec.js:388:1 › F-CLC-05 공유 폴더의 Markdown 문서 미리 보기(흰 종이): 밤 테마에서도 종이에 맞는 짙은 링크 4.5:1 이상 — PC 1280 · 휴대폰 390 (8.7s)
+      266 |   const [t, v] = worst(m)
+      267 |   console.log(`[${label}] worst: 「${t}」 ink ${v.ink} on ${v.bg} → ${v.lowest} (declared ${v.declared})`)
+      266 |   const [t, v] = worst(m)
+      267 |   console.log(`[${label}] worst: 「${t}」 ink ${v.ink} on ${v.bg} → ${v.lowest} (declared ${v.declared})`)
+  4 failed
+  1 passed (3.6m)

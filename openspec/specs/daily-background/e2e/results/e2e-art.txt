@@ -1,0 +1,19 @@
+
+Running 8 tests using 1 worker
+
+  F-ART-01 밤 능선: 가장 낮은 대비 5.16 at [319,321,101,103,115] (1280×720)
+  ✓  1 [feature] › tests/feature/illustration-background.spec.js:115:1 › F-ART-01 PC 1280 · 밤: 「일러스트」 줄에서 「능선」을 누르면 바로 그 밤 그림이 배경(가림막) · 저장 · 새로 고쳐도 · 창의 색 · 모든 화소가 글자와 4.5:1 넘게 (7.7s)
+  F-ART-02 낮 바다: 가장 낮은 대비 9.60 at [0,466,169,200,220]
+  F-ART-02 밤 숲(설정): 가장 낮은 대비 6.74 at [594,186,80,87,93]
+  ✓  2 [feature] › tests/feature/illustration-background.spec.js:148:1 › F-ART-02 PC 1280 · 낮: 「바다」 낮 그림(화소 4.5:1) → 설정 › 시스템 설정 › 테마 아래 같은 칸 → 밤으로 바꾸면 같은 그림의 밤 그림 → 「숲」 → 「하늘로」 (9.7s)
+  F-ART-03 휴대폰 밤 도시: 가장 낮은 대비 6.73 at [233,972,83,86,96] (1170×2532)
+  ✓  3 [feature] › tests/feature/illustration-background.spec.js:188:1 › F-ART-03 휴대폰 390 · 밤 · 손가락: 칸 줄은 패널 안에서만 옆으로 · 화면은 밀리지 않음 → 「도시」 → 세로 그림 · 화소 4.5:1 (3.7s)
+  F-ART-04 자동 13시 숲(light): 가장 낮은 대비 8.43
+  F-ART-04 자동 2시 숲(dark): 가장 낮은 대비 6.63
+  ✓  4 [feature] › tests/feature/illustration-background.spec.js:222:1 › F-ART-04 「자동」 테마: 오후 1시는 낮 그림 · 낮 테마, 새벽 2시는 밤 그림 · 밤 테마(고른 그림은 같다) (8.0s)
+  ✓  5 [feature] › tests/feature/illustration-background.spec.js:241:1 › F-ART-05 회사 관리자가 인터넷 배경 사진을 꺼도 「일러스트」 줄과 고른 그림은 남는다 (4.3s)
+  ✓  6 [feature] › tests/feature/illustration-background.spec.js:263:1 › F-ART-06 영어 화면: 「Illustrations」 줄 · 그림 이름 · 안내 · 설정의 「Background illustration」 (3.9s)
+  ✓  7 [feature] › tests/feature/illustration-background.spec.js:281:1 › F-ART-07 다른 판의 앱이 저장한 이름(이 앱에 없는 그림)이면 하늘 · 「하늘」 칸이 고른 상태 · 일러스트 칸은 고르지 않은 상태 (3.9s)
+  ✓  8 [feature] › tests/feature/illustration-background.spec.js:296:1 › F-ART-08 움직임 줄이기: 「바다」를 누르면 그림이 서서히 나타나지 않고 바로 보인다(전환 시간 0) (2.9s)
+
+  8 passed (49.8s)

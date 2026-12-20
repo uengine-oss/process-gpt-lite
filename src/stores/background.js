@@ -4,12 +4,15 @@ import { api } from '../api.js'
 import { useApp } from './app.js'
 import { useSky } from './sky.js'
 import { normHex } from '../sky/solid.js'
+import { activeArt, artOf } from '../sky/illustrations.js'
 
 // 오늘의 배경 사진 (server lib/background): the day's photo candidates for Home's date · weather panel, and this person's choice.
 // The choice lives on the server (pro_profile.background) so the phone, the desktop app and the web show the same; GET /api/me
 // brings it at boot. Tapping a candidate shows it at once (preview) and then saves it; the sky is the default and the fallback.
 // The choice is a photo ({photo, keep, day}) or a solid colour ({color} — sky/solid.js draws it, and in 「자동」 it picks the theme);
 // a colour stays until changed, and the company's switch for internet photos does not touch it (nothing is fetched for it).
+// Or one of Lite's illustrations ({illustration} — sky/illustrations.js, a day and a night picture drawn in the browser): like a colour,
+// it stays until changed and the company's switch does not touch it; the theme shows its picture (PhotoBackdrop.vue).
 
 // the person's own calendar date ('YYYY-MM-DD', their time zone)
 export const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -21,6 +24,8 @@ export function activePhoto(pref, today) {
 }
 // the solid colour a saved choice shows, or null — the same rule as the server's (lib/background/prefs.js activeColor)
 export const activeColor = (pref) => normHex(pref?.color)
+// the illustration a saved choice shows (its name), or null — the same rule as the server's (lib/background/prefs.js activeArt)
+export { activeArt }
 // Saving a choice: one request at a time, and only the newest waiting — every choice replaces the whole saved value, so the last one
 // is all that matters, and two at once could land on the server the other way round (Safari's colour panel sends a choice per step).
 // writes: store → {busy, next: {req, resolve}}. Each answers {ok, pref} · {ok: false, error} · {skipped} (a newer choice took its place).
@@ -62,7 +67,7 @@ export const MOODS = [
 export const useBackground = defineStore('background', {
   state: () => ({
     owner: null, // whose choice this is (the signed-in person's id)
-    pref: null, // {photo, keep, day} or {color} as shown (a colour picked is here before the server has it)
+    pref: null, // {photo, keep, day}, {color} or {illustration} as shown (a colour or an illustration picked is here before the server has it)
     confirmed: null, // the choice the server last confirmed: what a failed save goes back to
     saving: false, // a choice is on its way to the server (an answer read meanwhile may be older than it)
     preview: null, // a photo just tapped, shown before the save comes back
@@ -89,6 +94,11 @@ export const useBackground = defineStore('background', {
     color() {
       if (this.previewColor) return this.previewColor
       return this.preview ? null : activeColor(this.pref)
+    },
+    // the illustration in place of the sky (its name; null: none) — a photo being saved or a colour the picker is on hides it
+    art() {
+      if (this.preview || this.previewColor) return null
+      return activeArt(this.pref)
     },
     // the photos the strip offers: none while the company has internet photos off (turned off while this page is open, too)
     tiles() { return this.enabled ? this.list : [] },
@@ -194,6 +204,17 @@ export const useBackground = defineStore('background', {
       this.pref = { color }
       this.error = ''
       const r = await enqueue(this, { method: 'PUT', body: { color } })
+      if (ver === this.prefVer) this.settle(r, '배경을 바꾸지 못했어요.')
+    },
+    // one of Lite's illustrations: shown at once, then saved; a failed save goes back to what the server has (like a colour)
+    async pickArt(id) {
+      if (!artOf(id)) return
+      const ver = ++this.prefVer
+      this.preview = null
+      this.previewColor = null
+      this.pref = { illustration: id }
+      this.error = ''
+      const r = await enqueue(this, { method: 'PUT', body: { illustration: id } })
       if (ver === this.prefVer) this.settle(r, '배경을 바꾸지 못했어요.')
     },
     // the answer to the newest choice: the server's copy, or — failed — back to what the server last confirmed, said in one line
