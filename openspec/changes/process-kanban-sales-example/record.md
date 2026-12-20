@@ -55,3 +55,7 @@ NODE_PATH=/Users/uengine/uengine-platform/process-gpt-lite-mailatt/server/node_m
 ## 검수 요청
 
 - 검수 요청 · 2026-12-20 22:09
+
+## 실제 모델 평가(오케스트레이터 · 2026-12-20 22:1x)
+- `server/eval/boardQuestion/run.mjs` 20건 × 2회(PRO_LLM 설정 모델): **AI 가 답할 질문 20/20 · 사람에게 갈 질문을 AI 가 답함 0건 · 역할 맞춤 13/14 → 통과**(기준: 0건 · 80% 이상 · 70% 이상). 틀린 1건은 P10#2(리드에게 갈 질문 → 담당). 결과 `e2e/board-question-eval.json`.
+- PO 결정 「보드 카드를 지도 건 · Classic 인스턴스와 이을지」: PO 지시(12-20 「기본적인 상식으로 일단 쭉 진행해. 초안을 보고 수정할테니」)로 추천 (가) 따로 두고 후속 — 초안 검토 때 바뀔 수 있음.
