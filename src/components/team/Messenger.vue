@@ -696,7 +696,7 @@ onBeforeUnmount(() => {
             <div v-if="aiWait" class="aiwait" data-test="ai-status" role="status"><span class="spark">✦</span><span class="shimmer-text">{{ aiWait.text }}</span></div>
           </div>
           <Transition name="fade"><div v-if="dragging" class="mdrop" data-test="msg-dropzone"><div><Icon name="clip" :size="30" /><p>{{ dropWords }}</p></div></div></Transition>
-          <footer class="cmp">
+          <footer class="cmp" data-keep-clear>
             <div v-if="attach.length || ups.length || refs.length" class="chips">
               <!-- a shared folder's file: a link (링크); an artifact of mine: shared as a copy for each (공유) -->
               <template v-for="r in refs" :key="r.key">

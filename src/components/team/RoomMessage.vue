@@ -57,6 +57,8 @@ const receipt = (r) => receiptOf(r, when)
 const sentLabel = (r) => labelOf(tagsFor([...(props.room?.members || []), ...sentTo.value]), r)
 const changedFiles = (b) => (b ? [...b.modified, ...b.added] : [])
 // 「이어서 작업」, one rule wherever the message shows: a share · mention sent to me, and my own share once someone's copy changed
+// where its sound · video plays (src/mediaDock.js): this message of this room — the mini player's 「원래 자리로」 opens the room at it
+const mediaOrigin = computed(() => ({ kind: 'room', msgId: props.m.id, roomId: props.room?.id || props.m.threadId || team.active, place: props.room?.title || '' }))
 const continues = computed(() => (!props.m.mine && (props.m.kind === 'share' || props.m.kind === 'mention')) || (props.m.mine && sentTo.value.some((r) => r.branch?.at)))
 const sys = computed(() => ['invite', 'rename'].includes(props.m.kind) || String(props.m.kind).startsWith('meeting'))
 // reactions are offered once this database is known to keep them (stores/team.js rxKnown · rxOff)
@@ -94,7 +96,7 @@ const grownHere = () => { if (!props.forme) x.grown() }
       </div>
       <!-- a picture to look at, a sound or a video that plays right here -->
       <div v-if="m.artifacts?.some((a) => x.mediaOf(a))" class="media">
-        <MediaPreview v-for="a in m.artifacts.filter((y) => x.mediaOf(y))" :key="'mp' + a.name + a.shareId" :kind="x.mediaOf(a)" :src="x.shareSrc(a)" :name="a.name" compact
+        <MediaPreview v-for="a in m.artifacts.filter((y) => x.mediaOf(y))" :key="'mp' + a.name + a.shareId" :kind="x.mediaOf(a)" :src="x.shareSrc(a)" :name="a.name" compact :origin="mediaOrigin"
           @open="x.viewShare(a)" @failed="x.relink(a)" @loaded="grownHere" @play="x.played(a)" />
       </div>
       <template v-for="a in m.artifacts || []" :key="'n' + a.name + a.shareId">
