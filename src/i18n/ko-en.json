@@ -5259,6 +5259,18 @@
   "능선": "Ridge",
   "바다": "Sea",
   "도시": "City",
+  "다른 프로젝트에서 익힌 내 방식": "My ways from my other projects",
+  "내 다른 프로젝트들이 일해 온 방식이에요. 새 프로젝트에서도 말하지 않아도 이 방식으로 해요. 그 프로젝트의 원칙이 다르면 원칙을 따라요.": "How my other projects have done their work. New projects work this way too, without my saying so. Where a project's principles differ, its principles win.",
+  "아직 없어요 — 프로젝트의 원칙에 쓰는 도구가 생기거나 같은 스킬로 일을 여러 번 끝내면 여기에 보여요": "Nothing yet — a way shows here once a project's principles list a tool, or work is finished with the same skill a few times",
+  "브라우저 스킬": "Browser skill",
+  "에이전트 스킬": "Agent skill",
+  "익힌 곳": "Learned in",
+  "왜": "Why",
+  "언제 쓰나": "When to use",
+  "언제": "When",
+  "이름 없는 프로젝트": "Untitled project",
+  "모든 프로젝트에 적용": "Apply to all projects",
+  "이 서버에는 끈 것을 저장할 곳이 없어요 — 모두 적용돼요": "This server has nowhere to keep what you turn off — all of them apply",
   "재생 중인 미디어": "Media playing",
   "일시 정지": "Pause",
   "재생": "Play",
@@ -11983,6 +11995,42 @@
   [
    "배웠어요: {0}",
    "Learned: {0}"
+  ],
+  [
+   "프로젝트 {0}곳 · 끝낸 작업 {1}번",
+   "{0} projects · {1} finished tasks"
+  ],
+  [
+   "프로젝트 {0}곳",
+   "{0} projects"
+  ],
+  [
+   "끝낸 작업 {0}번",
+   "{0} finished tasks"
+  ],
+  [
+   "브라우저 스킬 · 프로젝트 {0}곳 · 끝낸 작업 {1}번",
+   "Browser skill · {0} projects · {1} finished tasks"
+  ],
+  [
+   "브라우저 스킬 · 프로젝트 {0}곳",
+   "Browser skill · {0} projects"
+  ],
+  [
+   "브라우저 스킬 · 끝낸 작업 {0}번",
+   "Browser skill · {0} finished tasks"
+  ],
+  [
+   "에이전트 스킬 · 프로젝트 {0}곳",
+   "Agent skill · {0} projects"
+  ],
+  [
+   "브라우저 습관 · {0}",
+   "Browser habit · {0}"
+  ],
+  [
+   "{0} — 모든 프로젝트에 적용",
+   "{0} — apply to all projects"
   ]
  ],
  "context": [
