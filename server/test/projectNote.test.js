@@ -384,7 +384,10 @@ test('PP-U-22 브라우저 습관: 모양 · 모델은 손대지도 읽지도 �
   assert.deepEqual([N.fit(big, 300).decisions.length, N.fit(big, 300).habits.length], [1, 2])
   // the person changes its words in the sheet: pinned, and where it came from is the server's own (matched by how · when · task)
   const edited = N.markEdited(N.normalize({ ...note, habits: [{ ...h, text: '보관함이 가득 차면 빈 묶음부터 지운다' }, note.habits[1]] }), note)
-  assert.deepEqual(edited.habits[0], { text: '보관함이 가득 차면 빈 묶음부터 지운다', site: 'Fake Notes', how: 'approved', by: 'u-1', at, task: 't-1', pinned: true })
+  // (the words changed: modified now — change person-habits-across-projects, A-1220-03)
+  const { modified, ...editedRest } = edited.habits[0]
+  assert.ok(Date.parse(modified), 'the person changed the words: modified now')
+  assert.deepEqual(editedRest, { text: '보관함이 가득 차면 빈 묶음부터 지운다', site: 'Fake Notes', how: 'approved', by: 'u-1', at, task: 't-1', pinned: true })
   assert.equal(edited.habits[1].pinned, undefined, '그대로 둔 것은 표시도 그대로')
   // added and taken back as any item (the chip's 되돌리기 — undoOn): a habit taken out comes back with where it came from
   const d = N.diff(N.normalize({}), note)

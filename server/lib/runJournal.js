@@ -37,7 +37,8 @@ const BACKOFF_MS = 15_000
 
 // a value that reads as a sign-in token or a key: a JWT (three base64url parts), a bearer header, a long run of key-like characters
 const TOKENISH = [/eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/g, /\b(bearer|basic)\s+[\w.~+/=-]{12,}/gi, /\b(sk|pk|rk|ghp|gho|xox[abp])[-_][\w-]{12,}/g]
-const maskToken = (s) => TOKENISH.reduce((t, re) => t.replace(re, '[masked]'), s)
+// (lib/modelErrors.js masks an error's first line with the same)
+export const maskToken = (s) => TOKENISH.reduce((t, re) => t.replace(re, '[masked]'), s)
 // a key that names a secret is never kept, whatever its value
 // (the whole key: token_left_s is a number of seconds, access_token is the token)
 const SECRET_KEY = /^(.*pass(word)?|.*secret|(.*_)?token|jwt|cookies?|authorization|otp|code|cvv|cvc|card_?number|(.*_)?api_?key)$/i
