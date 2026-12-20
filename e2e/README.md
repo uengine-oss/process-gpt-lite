@@ -5695,3 +5695,43 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run link-contrast -- env RT_WORKERS=1 
 | Markdown 화면이 링크 색을 따로 칠하지 않음(테마 토큰 · inherit 만) | 재발 방지 | LCD-U06 | 단위 | ✅ |
 
 12-19 실행 결과: LCD-U 6/6(고치기 전 0/6), F-CLC 5/5 — 고치기 전 작업 트리(origin/main)에서 같은 시험은 F-CLC-01~04 실패(밤 테마 1.00~1.86:1, 방문한 링크 #551a8b 1.01:1) · F-CLC-05 통과(흰 종이 위 #0000ee 9.4:1). 회귀 F-SH(safe-html) 6/6 — F-SH-06 은 nginx:1.27-alpine 이미지가 없어 건너뜀(이 change 와 무관) · 이웃 단위(배경 · 단색 · 일러스트 · 창의 색 · 터미널 색) 63/63.
+
+### 200. 휴대폰에서 떠 있는 「산출물」 묶음이 맨 아래 실행 카드를 가리지 않는다 — 화면 자판이 올라와 있어도 (스펙 `chat-artifacts` 「좁으면 입력창을 가리지 않는 더미」, change `mobile-outputs-button-overlap`(ADR `design.md`))
+
+근거: 2026-12-17 lite/local-agent-followup-progress 영상 녹화 중, 휴대폰 대화 화면에서 「산출물」 묶음이 「내 PC」 실행 카드의 아래쪽을 가렸다. 묶음 자리는 pile-lower-more-room(158)의 결정 그대로 입력 상자 바로 위 오른쪽 구석에 둔다. 고치기 전에는 자판이 올라와 있는 동안 목록이 묶음 몫의 공간을 비우지 않아(0, PR #122 검토) 맨 아래 카드의 오른쪽 아래가 묶음 밑에 깔렸다. 이제는 자판과 상관없이 공간을 둔다. 자체 스택에서 실행한다(이 작업 트리의 BFF · Vite, 개발 DB). 실행 카드는 서버가 쓰는 `local_run` 카드 모양 그대로 DB에 넣는다(실제 PC 앱 · CLI 없음). F-MOO-04의 추가 요청은 서버 이벤트 대신 화면 상태에 넣는다. 사람 · 회사는 가상이다(윤가람, 가나정밀).
+
+```bash
+cd server && node --test test/chatArtifacts.test.js        # MOO-U-01 (자판이 올라와도 공간 그대로) · AS-U-05b · PLR-U-04
+cd e2e && ~/.claude/tools/lite/reclock.sh run moo -- npx playwright test --project=feature tests/feature/mobile-outputs-overlap.spec.js --workers=1   # F-MOO-01~04 (자체 스택 8986~ · 5386~)
+# 고치기 전 코드와 비교: origin/main 작업 트리에 이 spec 을 두고 MOO_BEFORE=1 MOO_SHOTS=<이 저장소>/openspec/specs/chat-artifacts/e2e/results — 사진 moo-00-before-*
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 휴대폰 390 채팅(산출물 2), 맨 아래 「내 PC」 실행 카드(실행 중 · 「끝내기」): 자판이 내려가 있으면 카드 아래 끝(662) < 묶음 위 끝(680), 카드의 오른쪽 아래 · 「끝내기」는 묶음에 가려지지 않음 · 밝은 · 밤 | 녹화 12-17 | F-MOO-01 | feature | ✅ |
+| 자판이 올라와도(보이는 높이 844 → 520) 목록은 맨 아래, 카드 아래 끝(338) < 묶음 위 끝(354), 묶음은 입력 상자 바로 위 그대로, 보내기 · 마이크 · 「+」 가리지 않음, 목록 아래 여백은 자판이 내려가 있을 때와 같음(182px) · 밝은 · 밤(고치기 전 코드에서는 실패 — 카드 390 > 묶음 354, `--aside-room` 0px) | 녹화 12-17 · proposal 「키보드 열림에서 확인」 | F-MOO-02 · MOO-U-01 | feature · 단위 | ✅ |
+| 프로젝트 방(산출물 3 · 「산출물 · 원칙」): 자판 올림 · 내림 모두 같은 조건(고치기 전 코드에서는 실패) | 녹화 12-17 | F-MOO-03 | feature | ✅ |
+| 실행 카드 아래로 다른 이야기가 이어진 뒤 그 실행에 추가 요청 → 카드가 그 말풍선 아래로 옮겨져도(#298) 목록은 맨 아래, 카드는 묶음 위 | 녹화 장면의 흐름 | F-MOO-04 | feature | ✅ |
+| 회귀: pile-lower-more-room F-PLR-01~07(F-PLR-06 은 새 규칙 — 자판이 올라와도 공간 그대로 · 맨 아래 카드가 묶음 위) · compact-composer | 158 | F-PLR-* · F-CC-* | feature | ✅(F-CC-05 는 origin/main 에서도 같은 실패) |
+| 실제 휴대폰(안드로이드 Chrome · iOS Safari)의 화면 자판 | — | — | 손 확인 | ✗ |
+
+### 201. 다른 프로젝트에서 익힌 내 방식을 새 프로젝트도 — 라우터 · 앞단 계획 · 에이전트가 「[내가 다른 프로젝트에서 쓰는 방식]」을 함께 보고, 설정 › 습관의 「모든 프로젝트에 적용」으로 끈다 · 모델 게이트웨이 오류는 사람 말로, 한 번 더 다른 길로 (스펙 `project-room` 추가 2 · `agent-browser` 추가 2 · `turn-plan` 추가 1, 변경 `openspec/changes/person-habits-across-projects`(ADR `design.md`))
+
+근거: 2026-12-19 휴대폰 녹화(23:01) — 다른 프로젝트들에서 NotebookLM 으로 팟캐스트 · 슬라이드를 만들어 온 사람이 새 프로젝트에서 「학습 노트북 … 팟캐스트와 슬라이드」를 시켰는데 비서가 다른 방식으로 갔다(「그 언급을 굳이 해줘야만 지금 동작하고 있다」). 같은 녹화의 답 화면에 모델 게이트웨이 오류(「CUDA out of memory … Received Model Group … 500」)가 그대로 보였다. 대역(라우터 · 앞단 모델 · 판정 · deepagents, NotebookLM 은 `server/test/fixtures/notebooks.mjs` 의 /nb)으로 — 실제 모델이 그 말을 그 방식으로 고르는지는 `server/eval/personWays`(오케스트레이터가 회사 게이트웨이로, 이 change 전과 비교).
+
+```bash
+cd server && node --test test/personWays.test.js                                   # PW-U-01~06 (03 은 DB)
+cd server && node --test test/modelErrors.test.js                                  # ME-U-01 · 02, ME-I-01~04 (DB · 흉내 낸 deepagents)
+cd server && node eval/personWays/live.mjs <PRO_LLM_* 가 든 env 파일> 2 --front --baseline --out <결과.json>   # 실제 모델(사례 18)
+cd e2e && ~/.claude/tools/lite/reclock.sh run php -- env RT_WORKERS=1 npx playwright test --project=feature --output=/tmp/php-pw-out tests/feature/person-habits-across-projects.spec.js   # F-PHP-01~05
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 새 프로젝트(원칙 없음)에서 NotebookLM 을 말하지 않고 학습 노트북 → 라우터 · 앞단 계획이 받은 글에 내 방식(라우터는 자료 메시지 · 시스템엔 읽는 법만), 계획 단계가 NotebookLM, NotebookLM 작업이 끝까지 | 녹화 12-19 | PW-U-04 · F-PHP-01(PC 1280) · F-PHP-03(휴대폰 390 밤) | 단위 · feature | ✅ |
+| 내 방식 = 다른 프로젝트 원칙의 스킬 도구 + 두 번 이상 끝낸 스킬, 이 방 · 없는 스킬 · 연결 서비스는 빼고, 다른 프로젝트의 브라우저 습관, 채팅 방 · 다른 사람은 없음 | 설계 결정 1 · 3 | PW-U-01 · 03 | 단위 · DB | ✅ |
+| 「모든 프로젝트에 적용」을 끄면 새 프로젝트의 같은 말에 자료가 가지 않고(에이전트로), 다시 켜면 돌아옴 · 같은 칸의 다른 기억은 그대로 | 요청 | PW-U-03 · F-PHP-02 | DB · feature | ✅ |
+| 그 방식의 스킬로 에이전트가 시작한 작업만 그 사이트에서 그 사람으로(가둠), 다른 스킬은 넓히지 않음, 원칙에 있으면 원칙의 것 · 다른 프로젝트의 습관은 그 사이트에서만 | 설계 결정 5 · 6 | PW-U-05 · 06 | 단위 | ✅ |
+| 이 프로젝트의 원칙이 다른 방식 · 외부 금지를 정하면 원칙을 따름 · 다른 일(요약 · 일정 · 질문 · 「노트북」 배터리)은 고르지 않음 | 설계 결정 4 | eval W01 · W02 · N01~N07 | 실제 모델 | ⏳(오케스트레이터 실행) |
+| 에이전트 모델의 게이트웨이 오류 → 같은 대화로 한 번 더(쪽지) → 두 번째 답만, 오류 글 · 주소 · 모델 이름 없음 · 작업 기록은 가린 첫 줄 | 녹화 12-19 | ME-I-01 · F-PHP-04 | 통합 · feature | ✅ |
+| 한 번 더도 실패 → 「한 번 더 해 봤지만」, 세 번째 없음 · 링크 미리보기 없음 · 401 은 다시 보내지 않음 · 첫 시도의 파일은 카드로 | 설계 결정 7 | ME-I-02~04 · F-PHP-05 | 통합 · feature | ✅ |
