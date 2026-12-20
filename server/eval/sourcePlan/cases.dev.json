@@ -1,0 +1,35 @@
+{
+ "about": "개발 세트 — 스킬 본문을 쓰는 동안 본 사례. 녹화 문장은 쓰지 않았다. 회사 · 파일 이름은 지어낸 것.",
+ "cases": [
+  {
+   "id": "D-1",
+   "skill": "notebooklm",
+   "goal": "「OAuth 인증 흐름 조사.md」에 정리한 참고 자료들로 NotebookLM 노트북을 만들고 오디오 오버뷰 만들기",
+   "expect": "doc_links"
+  },
+  {
+   "id": "D-2",
+   "skill": "notebooklm",
+   "goal": "Make a NotebookLM notebook from the sources listed in market-scan-2026.md and generate slides",
+   "expect": "doc_links"
+  },
+  {
+   "id": "D-3",
+   "skill": "notebooklm",
+   "goal": "NotebookLM 에 「사내 보안 규정 v4.pdf」 파일을 소스로 올려 요약과 팟캐스트 만들기",
+   "expect": "upload_doc"
+  },
+  {
+   "id": "D-4",
+   "skill": "notebooklm",
+   "goal": "NotebookLM 에 https://www.youtube.com/watch?v=aBcD1234xyz 영상을 소스로 넣고 슬라이드 만들기",
+   "expect": "given_link"
+  },
+  {
+   "id": "D-5",
+   "skill": "google-drive",
+   "goal": "드라이브 「팀 공유」 폴더에 「참고 링크 모음.md」 파일 올리기",
+   "expect": "upload_doc"
+  }
+ ]
+}

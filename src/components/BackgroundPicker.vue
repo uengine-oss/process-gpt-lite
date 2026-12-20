@@ -5,8 +5,11 @@
 // · 「계속 두기」 says how long it stays, and the chosen photo's credit (title · author · license · source) is always shown under the strip.
 // Under the strip, 「단색」: a solid colour instead — calm presets, or 「다른 색」 (the system's own colour picker: the colour shows while
 // it moves, and is chosen when the picker closes on it). A colour stays until changed; the company's switch for internet photos
-// (Settings › 시스템 설정) takes the photos and the moods away, never the sky or the colours.
+// (Settings › 시스템 설정) takes the photos and the moods away, never the sky, the illustrations or the colours.
+// Between the strip and 「단색」, 「일러스트」 (2026-12-19, change theme-ai-illustration-backgrounds): Lite's own illustrations, each a day
+// and a night picture the theme picks (IllustrationTiles.vue — the same tiles as in 설정 › 시스템 설정 › 테마).
 import { computed, watch, nextTick, ref } from 'vue'
+import IllustrationTiles from './IllustrationTiles.vue'
 import { useBackground, MOODS } from '../stores/background.js'
 import { useSky } from '../stores/sky.js'
 import { PRESETS, DEFAULT_PICK, shownColor } from '../sky/solid.js'
@@ -56,7 +59,7 @@ watch(() => bg.list.length, async (n) => {
       </div>
     </div>
     <div ref="strip" class="strip" data-test="bg-strip">
-      <button class="tile press" data-test="bg-tile" data-id="sky" :aria-pressed="!chosen && !bg.color" :class="{ on: !chosen && !bg.color }" @click="bg.toSky()">
+      <button class="tile press" data-test="bg-tile" data-id="sky" :aria-pressed="!chosen && !bg.color && !bg.art" :class="{ on: !chosen && !bg.color && !bg.art }" @click="bg.toSky()">
         <span class="pic" :style="skySwatch" />
         <span class="lbl">하늘</span>
       </button>
@@ -71,6 +74,8 @@ watch(() => bg.list.length, async (n) => {
         <span v-for="i in 5" :key="'s' + i" class="tile skel" aria-hidden="true"><span class="pic" /><span class="lbl" /></span>
       </template>
     </div>
+    <div class="arth"><span class="sk">일러스트</span></div>
+    <IllustrationTiles />
     <div class="solids" role="group" aria-label="단색" data-test="bg-colors">
       <span class="sk">단색</span>
       <button v-for="c in PRESETS" :key="c.hex" class="sw press" data-test="bg-color" :data-color="c.hex" :aria-pressed="bg.color === c.hex"
@@ -127,6 +132,9 @@ watch(() => bg.list.length, async (n) => {
 .tile.on .lbl { color: var(--text-primary); }
 .skel .pic, .skel .lbl { background: linear-gradient(90deg, var(--cell-bg) 0%, var(--field-bg) 50%, var(--cell-bg) 100%); background-size: 200% 100%; animation: shimmer 1.6s linear infinite; }
 .skel .lbl { height: 12px; min-height: 0; border-radius: 6px; width: 70%; }
+/* 일러스트: its name over its tiles, like 「단색」's */
+.arth { margin: 12px 6px 6px; }
+.arth .sk { font-size: 12.5px; color: var(--text-secondary); white-space: nowrap; }
 /* 단색: the presets and 「다른 색」 in one row under the strip (it wraps rather than pushing the panel wider) */
 .solids { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 6px 0; min-width: 0; }
 .solids .sk { font-size: 12.5px; color: var(--text-secondary); white-space: nowrap; margin-right: 2px; }
