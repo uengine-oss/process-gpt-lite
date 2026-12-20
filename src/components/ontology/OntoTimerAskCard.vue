@@ -1,5 +1,5 @@
 <script setup>
-// 들어온 메일이 정해진 때마다 하는 일일 때(design-v0.3 §15, server lib/ontology/timers.js recurFromMail): 「매주 월 9시 ·
+// 들어온 메일이 정해진 때마다 하는 일일 때(server lib/ontology/timers.js recurFromMail): 「매주 월 9시 ·
 // 주간 공정 보고 — 예약을 걸까요?」. 걸면 받은 사람의 예약이 되고, 그 예약은 회사 지도의 타이머 사건이다.
 import { computed, ref } from 'vue'
 import { api } from '../../api.js'

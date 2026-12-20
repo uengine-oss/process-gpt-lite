@@ -1,4 +1,4 @@
-// 온톨로지 셈하기(design-v0.2 §3.4 · §5.3): the facts (handover_events + pro_mail_history) → task names → cases →
+// 온톨로지 셈하기: the facts (handover_events + pro_mail_history) → task names → cases →
 // tasks, NEXT edges, processes and their automatic values → Ontological, written in one batch with only what changed.
 // The first build of a company also writes the weeks before (each week's graph with that week as its effective date),
 // so the map can be looked at as it was on a past day; later builds write today's.
@@ -283,17 +283,38 @@ async function writeState(st, validFrom, names, meta) {
   await writeStructure(st.structure, w)
 }
 
-// personal habits (후행 습관 pro_followups · 방 규칙 — 그 방 안내 메시지의 roomRule) → role routines (design-v0.3 §3.4): every habit is
-// counted — the setting only decides what the map shows (service.js) — and the graph gets the role, the task and how many
+// personal habits (후행 습관 pro_followups · 방 규칙 — 그 방 안내 메시지의 roomRule) → role routines: every habit is
+// counted, unless the company set 「개인 습관 공개」 to off (then none is written — spec followup-habits 「개인 습관을 회사 지도에 쓰는 것은 회사
+// 설정을 따른다」); the other settings only decide what the map shows (service.js). The graph gets the role, the task and how many
 // people, never a name or the words. A role's routine is a process of its own (kind routine) hung on the role.
 // 이/가 after a Korean word (받침)
 const iGa = (w) => { const c = String(w).charCodeAt(String(w).length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? '이' : '가' }
 const shaOf = (x) => crypto.createHash('sha1').update(String(x)).digest('hex').slice(0, 10)
 const roleEvent = (role, cls) => (cls === 'link' ? { key: `link:@${role}`, kind: 'link', cls: 'link', name: `${CLS_KO.link} 올림(${role})` }
   : { key: `artifact:@${role}:${cls}`, kind: 'artifact', cls, name: `${CLS_KO[cls] || cls} 결과물(${role})` })
+// The company's setting for personal habits (service.js habitSettings, pro_onto_settings.habit_publish): off means they are not put on the graph
+// at all — not only hidden when the map is read (spec followup-habits 「개인 습관을 회사 지도에 쓰는 것은 회사 설정을 따른다」)
+export async function habitPublishOff() {
+  const { habitSettings } = await import('./service.js')
+  return (await habitSettings()).mode === 'off'
+}
+// the routine steps in the graph that no habit counted now stands behind (pure): [{from, to, status, scope}] and the live `from>to` keys →
+// the ones to put away (a company's own trigger — a process timer, scope company — is not a habit and stays)
+export const staleRoutineTriggers = (before = [], live = new Set()) =>
+  before.filter((x) => String(x.scope || '').startsWith('role:') && !live.has(`${x.from}>${x.to}`) && x.status !== 'gone')
+async function retireHabitRoutines(w) {
+  const before = await cypher(`MATCH (e:Event)-[t:TRIGGERS]->(x:Task) WHERE t.source IN $sources RETURN e.key AS from, x.key AS to, t.status AS status, t.scope AS scope`, { sources: ['habit', 'told', 'rule'] }).catch(() => [])
+  for (const x of staleRoutineTriggers(before)) await cypher('MATCH (e:Event {key:$from})-[t:TRIGGERS]->(x:Task {key:$to}) SET t.status=$status RETURN e.key AS key', { from: x.from, to: x.to, status: 'gone' }, w)
+  await writeTimers([], () => 1, w)
+}
 async function habitRoutines(final, meta, assigned) {
+  // off: nothing of the people's habits is written, and what an earlier count wrote leaves the map (kept in the history)
+  if (await habitPublishOff()) {
+    await retireHabitRoutines({ validFrom: iso(final.now), actor: meta.actor, reason: `${meta.reason}(역할 루틴 끔)` })
+    return { keys: [], tasks: [], routines: 0, off: true }
+  }
   const rows = await q(`select id::text as id, user_id::text as user_id, event_cls as cls, action, seen, origin from pro_followups
-                          where tenant_id=$1 and (seen >= 2 or origin = 'told')`, [T()]).catch(() => [])
+                          where tenant_id=$1 and state <> 'removed' and (seen >= 2 or origin = 'told')`, [T()]).catch(() => [])
   // a room's rule is kept on the room's notice message (lib/roomRules.js content.roomRule), the person is the room's owner
   const rules = await q(`select m.id::text as id, t.user_id::text as user_id, m.content->'roomRule'->>'action' as action
                            from pro_messages m join pro_threads t on t.id = m.thread_id
@@ -305,7 +326,7 @@ async function habitRoutines(final, meta, assigned) {
   const played = new Map()
   for (const p of final.structure.plays) if (!played.has(p.from) || played.get(p.from).n < p.n) played.set(p.from, { role: p.to, n: p.n })
   const roleOf = (id) => [...(assigned.get(id)?.roles || [])][0] || played.get(id)?.role || null
-  // the schedules people keep (예약) are habits on a clock: timer events (timers.js, design-v0.3 §13)
+  // the schedules people keep (예약) are habits on a clock: timer events (timers.js)
   const timers = await timerHabits(roleOf)
   if (!rows.length && !rules.length && !timers.length) return { keys: [], routines: 0 }
   const goals = await nameHabits([...rows, ...rules].map((r) => r.action))
@@ -337,7 +358,7 @@ async function habitRoutines(final, meta, assigned) {
   const liveTrig = new Set(byEvent.map((r) => `${r.event}>${r.task}`))
   const before = await cypher(`MATCH (e:Event)-[t:TRIGGERS]->(x:Task) WHERE t.source IN $sources RETURN e.key AS from, x.key AS to, t.status AS status, t.scope AS scope`, { sources: ['habit', 'told', 'rule'] }).catch(() => [])
   // (a company's own trigger — a process timer, scope company — is not a habit and stays)
-  for (const x of before) if (String(x.scope || '').startsWith('role:') && !liveTrig.has(`${x.from}>${x.to}`) && x.status !== 'gone') await cypher('MATCH (e:Event {key:$from})-[t:TRIGGERS]->(x:Task {key:$to}) SET t.status=$status RETURN e.key AS key', { from: x.from, to: x.to, status: 'gone' }, w)
+  for (const x of staleRoutineTriggers(before, liveTrig)) await cypher('MATCH (e:Event {key:$from})-[t:TRIGGERS]->(x:Task {key:$to}) SET t.status=$status RETURN e.key AS key', { from: x.from, to: x.to, status: 'gone' }, w)
   const peopleOf = (h) => routines.find((r) => r.role === h.role && r.cls === 'timer' && r.task === h.task)?.people || 1
   await writeTimers(timers.filter((h) => h.role), peopleOf, w)
   const byRole = new Map()
@@ -402,7 +423,7 @@ async function doBuild({ actor = 'system', reason = '온톨로지 다시 셈하�
     if (r.dropped) await say(`회사 쪽에서 답장 · 전달한 적이 없는 메일 ${r.dropped.toLocaleString('ko-KR')}통은 받기만 한 안내 · 홍보라서 지도에서 뺐어요.`)
     if (r.moved) await say(`메일 ${r.moved.toLocaleString('ko-KR')}통의 건을 지금 규칙으로 다시 나눴어요.`)
   } catch (e) { console.warn('[ontology] mail cases', e.message) }
-  // cases cut apart (a mail thread, a chat subject) that are one piece of work are joined first (streams.js, design-v0.3 §22)
+  // cases cut apart (a mail thread, a chat subject) that are one piece of work are joined first (streams.js)
   try {
     const { linkCases } = await import('./streams.js')
     const own = (await q(`select distinct lower(split_part(email,'@',2)) as d from users where tenant_id=$1 and email like '%@%'`, [T()])).map((r) => r.d)

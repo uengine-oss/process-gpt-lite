@@ -1,4 +1,4 @@
--- 프로세스 온톨로지(spec pgpt-pro_process-ontology, docs/auto-ax-onboarding/design-v0.2.md).
+-- 프로세스 온톨로지(spec pgpt-pro_process-ontology — 설계 문서는 이 저장소에 없다).
 -- The ontology itself (tasks, NEXT edges, bundles, values) lives in Ontological DB (lib/ontology/store.js, over Bolt).
 -- These tables hold what is not knowledge: facts read from mail, the jobs that read them, the label → task cache,
 -- the cases a snapshot runs, and the answers to habit questions. New tables only: handover_events is shared with

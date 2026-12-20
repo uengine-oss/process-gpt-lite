@@ -1,0 +1,14 @@
+
+Running 9 tests using 1 worker
+
+  ✓  1 [feature] › tests/feature/followups.spec.js:29:3 › 후행 습관 (spec followup-habits) › F-FU-01 묻는 카드: 질문, 세 버튼, 근거 한 줄 (2.5s)
+  ✓  2 [feature] › tests/feature/followups.spec.js:40:3 › 후행 습관 (spec followup-habits) › F-FU-02 네: 답하는 요청이 가고 카드가 닫힌다(에이전트 실행은 가로챔) (3.3s)
+  ✓  3 [feature] › tests/feature/followups.spec.js:57:3 › 후행 습관 (spec followup-habits) › F-FU-03 아니요: 카드가 닫히고 거절이 쌓이며, 새로고침해도 그대로다 (2.5s)
+  ✓  4 [feature] › tests/feature/followups.spec.js:70:3 › 후행 습관 (spec followup-habits) › F-FU-04 연달아 세 번 거절하면 그만 묻는다(경계) (2.2s)
+  ✓  5 [feature] › tests/feature/followups.spec.js:80:3 › 후행 습관 (spec followup-habits) › F-FU-05 다시 묻지 않기: 끄고, 설정 › 습관에 꺼진 채 보이며, 다시 켤 수 있다 (2.9s)
+  ✓  6 [feature] › tests/feature/followups.spec.js:94:3 › 후행 습관 (spec followup-habits) › F-FU-06 설정 › 습관: 언제·무엇을·횟수, 다음에 물을지, 지우기, 빈 화면 안내 (3.0s)
+  ✓  7 [feature] › tests/feature/followups.spec.js:118:3 › 후행 습관 (spec followup-habits) › F-FU-07 설정 첫 화면에서 습관으로 들어간다 (2.1s)
+  ✓  8 [feature] › tests/feature/followups.spec.js:125:3 › 후행 습관 (spec followup-habits) › F-FU-08 휴대폰 폭에서 버튼이 화면 안에 들어온다 (1.3s)
+  ✓  9 [feature] › tests/feature/followups.spec.js:159:3 › 후행 습관 (spec followup-habits) › F-FU-09 영어 모드: 카드와 화면 이름이 영어다 (1.4s)
+
+  9 passed (22.4s)

@@ -1,5 +1,5 @@
 <script setup>
-// AI 후보(design-v0.3 §24): 지도의 일 가운데 AI(에이전트 · 스킬)에 맡길 수 있는 일과, 사람이 꼭 해야 하는 일.
+// AI 후보: 지도의 일 가운데 AI(에이전트 · 스킬)에 맡길 수 있는 일과, 사람이 꼭 해야 하는 일.
 // 자주 일어나고 맡기기 쉬운 순으로 보인다(맡길 수 있는 정도 × 한 달 횟수). 관리자는 「AI로 고르기」로 다시 묻고, 후보마다 채택 · 아님을 정한다.
 // emits marks(Map 일 → high|mid|human) 지도에 칠할 것 · task(일) 그 일 패널 열기
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'

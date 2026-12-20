@@ -131,7 +131,7 @@ export async function map({ validAt, systemAt } = {}) {
   if (!ontologyEnabled()) throw err(503, 'Ontological DB 가 연결되지 않았어요.')
   const g = await readGraph({ validAt, systemAt })
   const processes = g.processes.map((b) => ({ ...b, bandName: BAND_KO[b.band] || b.band }))
-  // personal habits are all counted; the map shows the role routines the setting lets through (design-v0.3 §4)
+  // personal habits are all counted; the map shows the role routines the setting lets through
   const settings = await habitSettings()
   const personal = (t) => ['habit', 'told', 'rule', 'timer'].includes(t.source) && String(t.scope || '').startsWith('role:')
   const triggers = g.triggers.filter((t) => !personal(t) || shownRoutine(t, settings))
@@ -144,7 +144,7 @@ export async function map({ validAt, systemAt } = {}) {
     .map((p) => ({ ...p, said: String(p.key).startsWith('said:'), opinions: counts[p.key] || { open: 0, conflicts: 0 } }))
   // 「새로 발견」(fresh.js): the ones that reached 제안 within the last two weeks — the map of now only
   if (!validAt && !systemAt) procs = await (await import('./fresh.js')).markFresh(procs).catch((e) => { console.warn('[ontology] fresh', e.message); return procs })
-  // the flow a case runs for the processes a person refined or made by words — the map draws it, not the found edges (design-v0.3 §30)
+  // the flow a case runs for the processes a person refined or made by words — the map draws it, not the found edges
   const refined = await (await import('./editmap.js')).refinedFlows(g, procs, { validAt }).catch((e) => { console.warn('[ontology] refined flows', e.message); return {} })
   const live = new Set(procs.map((p) => p.key))
   const routineKeys = new Set(procs.filter((p) => p.kind === 'routine').map((p) => p.key))

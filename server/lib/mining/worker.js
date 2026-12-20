@@ -55,7 +55,7 @@ export async function newFile(threadId, since, ext) {
 
 // (also run by the process ontology's step worker, lib/ontology/run.js)
 export const SKILLS = {
-  // 회사 양식 채우기(design-v0.3 §22): the latest file of the form this work uses, kept from the company's own mail
+  // 회사 양식 채우기: the latest file of the form this work uses, kept from the company's own mail
   // (lib/ontology/history.js), copied into the agent's workspace and filled for this case — the same sheets, labels,
   // layout, formatting and formulas; this case's values. Any office kind (xlsx · docx · pptx · hwpx).
   async 'form-fill'({ owner, threadId, prev, status, extra = '', template, step = '' }) {

@@ -1,4 +1,4 @@
-// AI 후보(design-v0.3 §24, lib/ontology/candidates.js): 사람이 꼭 해야 하는 일을 규칙으로 찾고(이름의 낱말 · 승인 비율), 모델 판단과 합친다. 모델 없이.
+// AI 후보(lib/ontology/candidates.js): 사람이 꼭 해야 하는 일을 규칙으로 찾고(이름의 낱말 · 승인 비율), 모델 판단과 합친다. 모델 없이.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { humanByRule, mergeHuman, scoreOf } from '../lib/ontology/candidates.js'

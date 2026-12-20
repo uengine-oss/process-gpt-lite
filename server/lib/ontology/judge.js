@@ -1,4 +1,4 @@
-// 중요한 판단을 더 센 모델로(design-v0.3 §24 · §25): AI 후보 · 갈림길 조건처럼 사람이 그대로 믿고 쓸 판단은 스킬 규칙의 judge 설정을 따른다.
+// 중요한 판단을 더 센 모델로: AI 후보 · 갈림길 조건처럼 사람이 그대로 믿고 쓸 판단은 스킬 규칙의 judge 설정을 따른다.
 // via: claude-cli 면 이 기기의 claude CLI 로 그 모델(기본 Fable)에 묻는다 — 회사 게이트웨이를 가리키는 환경값은 빼고, 빈 폴더에서, 도구 없이.
 // CLI 가 없거나 실패하면 fallback 이 gateway 일 때 Lite 의 모델로 묻는다. PRO_CANDIDATES_JUDGE=gateway 면 늘 Lite 의 모델. 누가 판단했는지 돌려준다.
 import { spawn } from 'node:child_process'
