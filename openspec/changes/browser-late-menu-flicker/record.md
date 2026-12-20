@@ -12,3 +12,4 @@
 - 시험(12-20 17:00 재실행, 결과는 임시 폴더에 저장 — 커밋된 증거는 그대로): U-BS-01~07 7/7 · AB-LM 5/5(300 · 800 · 1500 ms 선택 · 끝내 나타나지 않음 · 지시 문구) · F-BF-01~03 3/3(흐림 층 0 · 하늘 0 · 빈 프레임 0)
 - 데모 판(rec/run.json): 포트 BFF 19520 · 화면 19525(vite build + preview) · 대역 19516 · 사이트 19518 · 페이지 오류 0 · 데모 계정 행 삭제 후 남은 행 0
 - 녹화 중 발견한 점: 작업 기록의 settle 줄이 한국어 문구 없이 원문 그대로 표시된다(「settle · n=2 ms=1336 looks=14 still=true opened=true」 — `src/components/RunJournal.vue` LINES에 settle이 없음). 동작에는 영향이 없어 수정하지 않음.
+- 제작 파일 삭제 · 2026-12-20 17:34 · 5곳 · 약 700MB (데모 폴더 `browser-late-menu-flicker-demo-ko/` 114MB · 설명 업로드 폴더 1.8MB · explain 의 slug 파일 diagrams · extra · narration · preview · out · scripts 28MB · 녹화용 작업 트리 `/tmp/blmf-base` 554MB · 임시 파일 2MB)
