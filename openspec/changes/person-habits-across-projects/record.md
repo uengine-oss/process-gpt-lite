@@ -81,4 +81,4 @@ NODE_PATH=<word-extractor 가 든 폴더> node eval/personWays/live.mjs /Users/u
 
 ## 검수 요청
 
-- 검수 요청 · 2026-12-20 16:08
+- 검수 요청 · 2026-12-20 16:15
