@@ -43,6 +43,8 @@ dependencies {
     implementation("androidx.webkit:webkit:1.11.0")
     // 카카오내비 (바로 길 안내): the official SDK opens it on a route — initialised at the press with the company's native app key
     implementation("com.kakao.sdk:v2-navi:2.26.0")
+    // the Google sign-in in a Custom Tab (SignInHandoff — Google refuses a WebView)
+    implementation("androidx.browser:browser:1.8.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

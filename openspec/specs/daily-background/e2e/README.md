@@ -113,3 +113,40 @@ cd e2e && PGPT_URL=http://localhost:5287 API_URL=http://127.0.0.1:8887 RT_WORKER
 - 영어 화면. 주제 이름은 서버가 영어로 제공하고(`label_en`), 새 화면 문구는 `src/i18n/ko-en.json`에 넣었다. 영어 화면으로 실행해 보지는 않았다.
 - 단색(2026-12-03): Safari · iPhone의 색 고르기 창. 이 창이 `input` · `change`를 언제 보내는지는 확인하지 않았다(Playwright는 Chromium에서 `fill`로 두 사건을 보낸다). 실제 데스크톱 앱(Electron)의 창은 Chromium의 창과 같을 것으로 본다.
 - 단색(2026-12-03)의 영어 화면. 새 문구를 `src/i18n/ko-en.json`에 넣고 번역기(`translate.js`)를 통해 한 줄씩 옮겨지는 것만 확인했다. 영어 화면으로 실행해 보지는 않았다.
+
+## 일러스트 (2026-12-19, change theme-ai-illustration-backgrounds)
+
+```bash
+cd server && node --test test/backgroundArt.test.js                                        # 그림 목록 · 낮/밤 · WCAG AA 계산 · 영상의 그림과 같음 · 서버 값 · 창의 색
+cd server && node --test --experimental-test-module-mocks test/backgroundArtStore.test.js  # 화면의 상태(서버는 손으로 답함)
+cd server && node --test test/background.integration.test.js                               # I-ART-01 (실제 DB)
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/illustration-background.spec.js   # 자기 스택(이 작업 트리 코드)
+```
+
+| 스펙 시나리오 | 시험 |
+|---|---|
+| F-ART-01 PC 에서 「능선」을 고른다(바로 보임 · 저장 · 새로 고침 · 구석 출처 없음 · 창의 색) | F-ART-01, U-ART-11, I-ART-01, U-ART-07 |
+| F-ART-02 설정 › 시스템 설정에서 고르고 하늘로 돌아간다 · 테마를 바꾼다 | F-ART-02 |
+| 서버가 모르는 이름 · 색이나 사진과 함께 옴(400) | U-ART-06, I-ART-01 |
+| 다른 판의 앱이 저장한 이름(하늘) | F-ART-07, U-ART-06 |
+| 일러스트에서 단색으로 · 사진 · 하늘로 · 색 고르기 창 | U-ART-13, I-ART-01 |
+| 저장 실패 · 빠르게 여러 번 | U-ART-12 |
+| F-ART-08 움직임 줄이기 | F-ART-08 |
+| 화면의 모든 화소(WCAG AA) | U-ART-02(그림이 쓰는 모든 색, 계산) · U-ART-03(가림막 값) · F-ART-01~04(화소) |
+| 휴대폰 세로 그림 · 화면이 밀리지 않음 · F-ART-03 휴대폰을 가로로 돌린다 | F-ART-03, U-ART-05 |
+| F-ART-04 자동 테마는 해를 따른다 | F-ART-04 |
+| F-ART-05 회사 스위치를 꺼도 일러스트는 남는다 | F-ART-05, U-ART-14, I-ART-01 |
+| 「능선」의 밤 그림 = 영상의 그림(별만 흐리게) | U-ART-04 |
+| F-ART-06 영어 화면 | F-ART-06 |
+| 창의 색(installed-app-window 「창의 색은 화면 맨 위의 색을 따른다」 · 일러스트) | F-ART-01, U-ART-07 |
+
+결과(`results/unit-art.txt` · `results/e2e-art.txt`): 단위 7/7 · 화면 상태 4/4 · 통합 6/6 · 화면 8/8. 배경 화소의 가장 낮은 대비 — 밤 능선 5.16 · 낮 바다 9.60 · 밤 숲(설정) 6.74 · 휴대폰 밤 도시 6.73 · 자동 숲 낮 8.46 / 밤 6.63. 계산(가림막의 가장 옅은 곳, 반투명 점은 먼저 그린 모든 색 위)의 가장 낮은 값은 밤 능선의 가장 밝은 별 4.66. 회귀 F-BG-01~15 를 이 작업 트리의 자기 스택에서 15/15 통과.
+
+- `f-art-01a` PC 1280 · 밤 · 하늘 배경의 「일러스트」 줄(칸은 밤 그림), `f-art-01b` 「능선」을 고른 뒤
+- `f-art-02a` PC · 낮 · 「바다」, `f-art-02b` 설정 › 시스템 설정 · 밤 테마로 바꾼 뒤 「숲」(테마 아래 「배경 일러스트」 · 「하늘로」)
+- `f-art-03` 휴대폰 390 · 밤 · 「도시」(세로 그림)
+- `f-art-04a` 「자동」 · 오후 1시 · 숲의 낮 그림, `f-art-04b` 새벽 2시 · 밤 그림
+- `f-art-05` 회사가 인터넷 배경 사진을 끈 뒤(사진 칸 · 무드 없음, 일러스트는 남음)
+- `f-art-06` 영어 화면의 설정
+
+시험하지 않은 것: 실제 안드로이드 · iPhone 기기, 데스크톱 앱(Electron) 창, 화면을 연 채 해가 지는 순간의 바뀜(규칙은 `sky.isDay` 하나 — F-ART-04 는 두 시각에 각각 연다).

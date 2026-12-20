@@ -4,6 +4,9 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.content.res.Configuration
+import android.view.Gravity
+import android.widget.FrameLayout
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
@@ -38,6 +41,9 @@ import kotlin.concurrent.thread
  * Settings — the desktop app's way (desktop/src/pages/setup.html · server.js): which Lite server, typed as a company name alone,
  * a whole address or one copied from the address bar; checked at /api/config before it is saved (a typo shows here, not as a blank
  * page); servers used before; the basic-auth pair of a server published behind one. Signing in happens on the server's own page.
+ * It looks like Lite's sign-in screen (SetupLook — the sky, the wordmark, round fields and a round button), its colours set for the light
+ * and the dark phone alike. The first time (no server yet) that is all it shows: the strong alarm is explained after notifications are
+ * allowed (MainActivity) and here, when the screen is opened again from the app (「서버 · 알람 설정」).
  * Below it, the strong alarm (강력 알람): what the phone must allow for it, the snooze time, and a test alarm. Then 상시 상황인식
  * (always-on awareness): on · off (the first time with what it does and the person's consent), what the phone must allow, when it
  * transcribes, how the models come, the clues judged here and the lines heard (this phone only) with 「지우기」.
@@ -79,24 +85,28 @@ class SetupActivity : AppCompatActivity() {
     private var dp = 1f
     private fun px(v: Int) = (v * dp).toInt()
 
-    private val ink = Color.parseColor("#1D1D1B")
-    private val soft = Color.parseColor("#5C5B55")
-    private val faint = Color.parseColor("#8A897F")
-    private val red = Color.parseColor("#C62828")
+    private lateinit var look: SetupLook
+    private val ink get() = look.ink
+    private val soft get() = look.soft
+    private val faint get() = look.faint
+    private val red get() = look.attention
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         dp = resources.displayMetrics.density
+        look = SetupLook.of((resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
+        // the first time: the server alone, like Lite's sign-in screen; opened again from the app: the alarm and 상시 상황인식 below
+        val firstRun = prefs.serverUrl.isEmpty()
 
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(24), px(48), px(24), px(32)) }
-        col.addView(text(getString(R.string.app_name), 15f, faint, bold = true))
-        col.addView(text(getString(R.string.setup_title), 26f, ink, bold = true).apply { setPadding(0, px(6), 0, 0) })
-        col.addView(text(getString(R.string.setup_intro), 15f, soft).apply { setPadding(0, px(8), 0, px(8)) })
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(24), px(40), px(24), px(32)) }
+        col.addView(wordmark().apply { tag = "setup-wordmark" })
+        col.addView(text(getString(R.string.setup_title), 22f, ink, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, px(26), 0, 0) })
+        col.addView(text(getString(R.string.setup_intro), 15f, soft).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.25f); setPadding(0, px(8), 0, px(18)) })
 
-        url = field(getString(R.string.setup_company_ph), prefs.serverUrl, InputType.TYPE_TEXT_VARIATION_URI).apply { tag = "server-url" }
+        url = field(getString(R.string.setup_company_ph), prefs.serverUrl, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI).apply { tag = "server-url"; id = R.id.server_url }
         col.addView(url)
-        col.addView(text(getString(R.string.setup_company_hint), 13f, faint).apply { setPadding(px(4), px(6), 0, 0) })
+        col.addView(text(getString(R.string.setup_company_hint), 13f, faint).apply { gravity = Gravity.CENTER; setPadding(px(4), px(10), px(4), 0) })
 
         val recent = prefs.recent.filter { it != prefs.serverUrl }
         if (recent.isNotEmpty()) {
@@ -109,18 +119,18 @@ class SetupActivity : AppCompatActivity() {
         // the basic-auth pair: folded away unless one is kept (most servers have none)
         gate = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = if (prefs.authUser.isNotEmpty()) View.VISIBLE else View.GONE }
         col.addView(text("▸ " + getString(R.string.setup_auth_hint), 13f, faint).apply {
-            setPadding(0, px(16), 0, 0); setOnClickListener { gate.visibility = if (gate.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+            gravity = Gravity.CENTER; setPadding(0, px(16), 0, px(4)); setOnClickListener { gate.visibility = if (gate.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
         })
-        user = field(getString(R.string.setup_user), prefs.authUser, InputType.TYPE_CLASS_TEXT)
-        pass = field(getString(R.string.setup_pass), prefs.authPass, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        user = field(getString(R.string.setup_user), prefs.authUser, InputType.TYPE_CLASS_TEXT).apply { id = R.id.auth_user }
+        pass = field(getString(R.string.setup_pass), prefs.authPass, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD).apply { id = R.id.auth_pass }
         gate.addView(user); gate.addView(pass)
         col.addView(gate)
 
-        status = text("", 14f, soft).apply { setPadding(0, px(14), 0, 0); tag = "setup-status" }
+        status = text("", 14f, soft).apply { gravity = Gravity.CENTER; setPadding(0, px(12), 0, 0); tag = "setup-status" }
         col.addView(status)
         col.addView(primary(getString(R.string.setup_connect)) { check() }.apply { tag = "setup-connect" })
-        if (prefs.serverUrl.isNotEmpty()) col.addView(ghost(getString(R.string.setup_cancel)) { finish() })
-        col.addView(text(getString(R.string.setup_foot), 13f, faint).apply { setPadding(0, px(14), 0, 0) })
+        if (!firstRun) col.addView(ghost(getString(R.string.setup_cancel)) { finish() })
+        col.addView(text(getString(R.string.setup_foot), 13f, faint).apply { gravity = Gravity.CENTER; setPadding(0, px(14), 0, 0) })
 
         // ---- strong alarm ----
         val alarm = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, px(36), 0, 0) }
@@ -134,7 +144,7 @@ class SetupActivity : AppCompatActivity() {
         alarm.addView(snoozeRow)
         alarm.addView(primary(getString(R.string.alarm_test)) { testAlarm() }.apply { tag = "alarm-test" })
         alarm.addView(text(getString(R.string.alarm_test_hint), 13f, faint).apply { setPadding(0, px(8), 0, 0) })
-        col.addView(alarm)
+        if (!firstRun) col.addView(alarm)
 
         // ---- 상시 상황인식 (always-on awareness) ----
         aw = AwarenessStore(this)
@@ -163,9 +173,20 @@ class SetupActivity : AppCompatActivity() {
         awareness.addView(awLines)
         awareness.addView(ghost(getString(R.string.aw_forget)) { aw.forgetHeard(); drawAwareness() }.apply { tag = "aw-forget" })
         awareness.addView(text(getString(R.string.aw_privacy), 13f, faint).apply { setPadding(0, px(8), 0, 0) })
-        col.addView(awareness)
+        if (!firstRun) col.addView(awareness)
 
-        val scroll = ScrollView(this).apply { setBackgroundColor(Color.parseColor("#F4F4F1")); addView(col) }
+        // as wide as the sign-in screen's column (380 dp), in the middle of a tablet or a phone on its side; the sky behind it all
+        col.layoutParams = FrameLayout.LayoutParams(minOf(resources.displayMetrics.widthPixels, px(428)), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL)
+        val holder = FrameLayout(this).apply { addView(col) }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, look.sky)
+            addView(holder, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        // the first screen sits in the middle when it fits (as the sign-in screen does), from the top when it does not
+        if (firstRun) { holder.minimumHeight = resources.displayMetrics.heightPixels; (col.layoutParams as FrameLayout.LayoutParams).gravity = Gravity.CENTER }
+        window.statusBarColor = look.statusBar
+        window.navigationBarColor = look.sky.last()
         setContentView(scroll)
         if (intent.getBooleanExtra(EXTRA_ALARM, false)) scroll.post { scroll.scrollTo(0, alarm.top) }
         if (intent.getBooleanExtra(EXTRA_AWARENESS, false)) scroll.post { scroll.scrollTo(0, awareness.top) }
@@ -338,31 +359,43 @@ class SetupActivity : AppCompatActivity() {
         return ServerAddress.Probe(code, body)
     }
 
-    // ---- small views ----
+    // ---- small views (SetupLook — the sign-in screen's: round fields with the text in the middle, a round dark button) ----
     private fun text(s: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
         text = s; textSize = size; setTextColor(color); if (bold) setTypeface(typeface, Typeface.BOLD)
     }
+    /** 「process gpt」 — the sign-in screen's wordmark (a serif, 「gpt」 light and italic) */
+    private fun wordmark() = TextView(this).apply {
+        val word = android.text.SpannableString("process gpt")
+        word.setSpan(android.text.style.ForegroundColorSpan(look.mark), 8, 11, 0)
+        word.setSpan(android.text.style.StyleSpan(Typeface.ITALIC), 8, 11, 0)
+        text = word; textSize = 44f; setTextColor(ink); gravity = Gravity.CENTER
+        typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL); letterSpacing = -0.02f
+    }
+    // the text, the hint and the cursor in the look's colours — never the theme's (a dark phone's theme text is white)
     private fun field(hint: String, value: String, type: Int) = EditText(this).apply {
-        this.hint = hint; setText(value); inputType = type; textSize = 16f; setSingleLine()
-        setPadding(px(16), px(14), px(16), px(14))
-        background = GradientDrawable().apply { cornerRadius = px(14).toFloat(); setColor(Color.WHITE); setStroke(px(1), Color.parseColor("#D6D6D0")) }
-        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(10) }
+        this.hint = hint; setText(value); inputType = type; textSize = 16f; setSingleLine(); gravity = Gravity.CENTER
+        setTextColor(look.fieldText); setHintTextColor(look.fieldHint)
+        if (Build.VERSION.SDK_INT >= 29) textCursorDrawable = GradientDrawable().apply { setColor(look.fieldText); setSize(px(2), px(20)) }
+        highlightColor = (look.fieldText and 0x00FFFFFF) or 0x33000000
+        setPadding(px(20), px(14), px(20), px(14))
+        background = GradientDrawable().apply { cornerRadius = px(24).toFloat(); setColor(look.field); setStroke(px(1), look.fieldLine) }
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, px(52)).apply { topMargin = px(10) }
     }
     private fun primary(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label; textSize = 17f; isAllCaps = false; setTextColor(Color.WHITE)
-        background = GradientDrawable().apply { cornerRadius = px(26).toFloat(); setColor(ink) }
-        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, px(52)).apply { topMargin = px(18) }
+        text = label; textSize = 16f; isAllCaps = false; setTextColor(look.buttonText); stateListAnimator = null
+        background = GradientDrawable().apply { cornerRadius = px(26).toFloat(); setColor(look.button) }
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, px(52)).apply { topMargin = px(16) }
         setOnClickListener { onClick() }
     }
     private fun ghost(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label; textSize = 15f; isAllCaps = false; setTextColor(soft); setBackgroundColor(Color.TRANSPARENT)
+        text = label; textSize = 15f; isAllCaps = false; setTextColor(soft); setBackgroundColor(Color.TRANSPARENT); stateListAnimator = null
         layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(4) }
         setOnClickListener { onClick() }
     }
     private fun pill(label: String, on: Boolean = false, onClick: () -> Unit) = Button(this).apply {
-        text = label; textSize = 14f; isAllCaps = false; minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0
-        setPadding(px(14), px(8), px(14), px(8)); setTextColor(if (on) Color.WHITE else ink)
-        background = GradientDrawable().apply { cornerRadius = px(18).toFloat(); setColor(if (on) ink else Color.WHITE); setStroke(px(1), Color.parseColor("#D6D6D0")) }
+        text = label; textSize = 14f; isAllCaps = false; minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0; stateListAnimator = null
+        setPadding(px(14), px(8), px(14), px(8)); setTextColor(if (on) look.buttonText else ink)
+        background = GradientDrawable().apply { cornerRadius = px(18).toFloat(); setColor(if (on) look.button else look.chip); setStroke(px(1), look.fieldLine) }
         layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = px(8) }
         setOnClickListener { onClick() }
     }

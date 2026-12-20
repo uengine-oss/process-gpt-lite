@@ -406,7 +406,7 @@ test('F-RF-03 자리의 파일을 열면 「참조된 자료 · 원본 열기」
   await expect(band).toBeVisible()
   await expect(band).toContainText('참조된 자료')
   await expect(band).toContainText('원본: 영업 자료/가격 정책.md')
-  await expect(p.locator('.sheet.glass')).toContainText('대량 구매는 10% 할인해요')
+  await expect(p.locator('[data-test="file-preview-sheet"]')).toContainText('대량 구매는 10% 할인해요')
   await shot(p, 'f-rf-03-preview-light')
   // (11-27, found recording the feature video) the original changes a moment after the slot's file was opened: reopening it shows the
   // new text at once. A moving ref (main, a slot) is revalidated — no-cache with the file's git blob id as ETag, 304 while it is the same.
@@ -416,11 +416,11 @@ test('F-RF-03 자리의 파일을 열면 「참조된 자료 · 원본 열기」
   const tag = first.headers.get('etag')
   expect(tag).toMatch(/^"[0-9a-f]{40}"$/)
   expect((await fetch(rawAt, { headers: { Authorization: `Bearer ${A.token}`, 'If-None-Match': tag } })).status).toBe(304)
-  await p.locator('.sheet.glass button[title="닫기"]').click()
+  await p.locator('[data-test="file-preview-sheet"] button[title="닫기"]').click()
   await upload(A, SALES.slug, '가격 정책.md', MD.price.replace('10%', '15%'))
   try {
     await p.locator('[data-test="folder-file"][data-file="폴더1/가격 정책.md"] .fn').click()
-    await expect(p.locator('.sheet.glass')).toContainText('대량 구매는 15% 할인해요', { timeout: 10_000 })
+    await expect(p.locator('[data-test="file-preview-sheet"]')).toContainText('대량 구매는 15% 할인해요', { timeout: 10_000 })
     const changed = await fetch(rawAt, { headers: { Authorization: `Bearer ${A.token}`, 'If-None-Match': tag } })
     expect(changed.status).toBe(200)
     expect(changed.headers.get('etag')).not.toBe(tag)
@@ -429,12 +429,12 @@ test('F-RF-03 자리의 파일을 열면 「참조된 자료 · 원본 열기」
     expect(sha).toMatch(/^[0-9a-f]{40}$/)
     expect((await fetch(`http://127.0.0.1:${S.apiPort}/api/folders/${SALES.slug}/raw?ref=${sha}&path=${enc('가격 정책.md')}`, { headers: { Authorization: `Bearer ${A.token}` } })).headers.get('cache-control')).toBe('private, max-age=60')
   } finally { await upload(A, SALES.slug, '가격 정책.md', MD.price) }
-  await p.locator('.sheet.glass button[title="닫기"]').click()
+  await p.locator('[data-test="file-preview-sheet"] button[title="닫기"]').click()
   await p.locator('[data-test="folder-file"][data-file="폴더1/가격 정책.md"] .fn').click()
-  await expect(p.locator('.sheet.glass')).toContainText('대량 구매는 10% 할인해요', { timeout: 10_000 })
+  await expect(p.locator('[data-test="file-preview-sheet"]')).toContainText('대량 구매는 10% 할인해요', { timeout: 10_000 })
   await p.locator('[data-test="ref-open-source"]').click()
   await expect(p).toHaveURL(new RegExp(`/folders/${SALES.slug}\\?file=`))
-  await expect(p.locator('.sheet.glass .ttl small')).toContainText('영업 자료')
+  await expect(p.locator('[data-test="file-preview-sheet"] .ttl small')).toContainText('영업 자료')
   await expect(p.locator('[data-test="ref-band"]')).toHaveCount(0)
   await shot(p, 'f-rf-03-original-light')
   // a slot's menu: 원본 열기 · 이름 바꾸기 · 참조 빼기

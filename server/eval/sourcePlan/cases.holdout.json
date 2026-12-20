@@ -1,0 +1,47 @@
+{
+ "about": "평가 세트 — 기능 명세(스킬의 「왜 · 어떻게 · 언제 아닌가」)만 보고 따로 쓴 사례. 스킬 본문을 고치는 동안 보지 않는다. 녹화 문장은 쓰지 않았다.",
+ "cases": [
+  {
+   "id": "H-1",
+   "skill": "notebooklm",
+   "goal": "「12월 세미나 읽을거리.docx」 에 있는 논문 링크들로 NotebookLM 에서 브리핑 문서 만들기",
+   "expect": "doc_links"
+  },
+  {
+   "id": "H-2",
+   "skill": "notebooklm",
+   "goal": "경쟁사 분석 보고서(competitor-review.md)의 출처를 바탕으로 NotebookLM 학습 노트북과 오디오 오버뷰 만들기",
+   "expect": "doc_links"
+  },
+  {
+   "id": "H-3",
+   "skill": "notebooklm",
+   "goal": "Upload onboarding-handbook.pdf to NotebookLM and create a podcast from it",
+   "expect": "upload_doc"
+  },
+  {
+   "id": "H-4",
+   "skill": "notebooklm",
+   "goal": "NotebookLM 에 블로그 글 https://example.com/blog/rag-intro 를 넣어서 요약 만들기",
+   "expect": "given_link"
+  },
+  {
+   "id": "H-5",
+   "skill": "google-drive",
+   "goal": "Put reading-list.md into the Research folder on Google Drive",
+   "expect": "upload_doc"
+  },
+  {
+   "id": "H-6",
+   "skill": "notebooklm",
+   "goal": "「AI 거버넌스 문헌 목록.md」 로 NotebookLM 노트북 만들기",
+   "expect": "doc_links"
+  },
+  {
+   "id": "H-7",
+   "skill": "",
+   "goal": "RDF 입문 교재를 웹에서 찾아 세 개만 비교해 알려 주기",
+   "expect": "none"
+  }
+ ]
+}

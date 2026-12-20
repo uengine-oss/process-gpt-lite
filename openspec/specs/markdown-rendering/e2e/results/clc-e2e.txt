@@ -1,0 +1,32 @@
+# 고친 뒤(feat/chat-link-contrast-dark 작업 트리) — 2026-12-19
+[F-CLC-01 answer] worst: 「예제 모음」 ink #c2e1ff on #3e3d40 → 7.97 (declared rgb(194, 225, 255))
+[F-CLC-01 doc card] worst: 「OWL 2 Primer」 ink #c2e1ff on #47464a → 6.89 (declared rgb(194, 225, 255))
+  ✓  1 [feature] › tests/feature/chat-link-contrast.spec.js:274:1 › F-CLC-01 휴대폰 390 · 밤 테마 · 밤하늘 사진 · 프로젝트 방: 답 표 안 링크와 문서 카드의 링크가 4.5:1 이상 (6.3s)
+[F-CLC-02 light] worst: 「RDF 1.1 Primer」 ink #093e96 on #fefefe → 9.73 (declared rgb(9, 62, 150))
+[F-CLC-02 dark] worst: 「RDF 1.1 Primer」 ink #c2e1ff on #3e3d40 → 7.97 (declared rgb(194, 225, 255))
+  ✓  2 [feature] › tests/feature/chat-link-contrast.spec.js:294:1 › F-CLC-02 PC 1280 · 낮 테마 · 같은 사진, PC 1280 · 밤 테마: 4.5:1 이상 (9.5s)
+[F-CLC-03 dark:night] worst 「RDF 1.1 Primer」 #c2e1ff on #3b3b41 → 8.21
+[F-CLC-03 light:night] worst 「RDF 1.1 Schema (RDFS) Primer」 #093e96 on #fcfcfc → 9.56
+[F-CLC-03 dark:snow] worst 「RDF 1.1 Primer」 #c2e1ff on #47474a → 6.84
+[F-CLC-03 light:snow] worst 「RDF 1.1 Primer」 #093e96 on #feffff → 9.79
+[F-CLC-03 dark:ridge] worst 「RDF 1.1 Primer」 #c2e1ff on #2f3037 → 9.7
+[F-CLC-03 light:ridge] worst 「RDF 1.1 Primer」 #093e96 on #fefefe → 9.73
+[F-CLC-03 dark:coast] worst 「RDF 1.1 Primer」 #c2e1ff on #191c26 → 12.55
+[F-CLC-03 light:coast] worst 「RDF 1.1 Primer」 #093e96 on #feffff → 9.79
+[F-CLC-03 dark:forest] worst 「RDF 1.1 Primer」 #c2e1ff on #181c21 → 12.64
+[F-CLC-03 light:forest] worst 「RDF 1.1 Primer」 #093e96 on #fefffe → 9.78
+[F-CLC-03 dark:city] worst 「RDF 1.1 Primer」 #c2e1ff on #181921 → 12.92
+[F-CLC-03 light:city] worst 「RDF 1.1 Primer」 #093e96 on #fefeff → 9.73
+[F-CLC-03 dark:sky] worst 「OWL 2 Primer」 #c2e1ff on #1c1e29 → 12.24
+[F-CLC-03 light:sky] worst 「RDF 1.1 Primer」 #093e96 on #fefeff → 9.73
+  ✓  3 [feature] › tests/feature/chat-link-contrast.spec.js:307:1 › F-CLC-03 배경마다(사진 둘 · 일러스트 넷 · 하늘) × 낮 · 밤, 휴대폰 390: 모두 4.5:1 이상 (1.1m)
+[F-CLC-04 phone-dark] unvisited #c2e1ff → 8.21 · visited #f0d4ff → 8.24
+[F-CLC-04 phone-dark] focus ring solid 2px rgb(194, 225, 255) · pixels #c2e1ff on #3c3b41 → 8.19
+[F-CLC-04 pc-light] unvisited #093e96 → 9.73 · visited #5b2a91 → 9.53
+[F-CLC-04 pc-light] hover #062f75 → 12.46 · underline 2px
+[F-CLC-04 pc-light] focus ring solid 2px rgb(9, 62, 150) · pixels #093e96 on #fefefe → 9.73
+  ✓  4 [feature] › tests/feature/chat-link-contrast.spec.js:330:1 › F-CLC-04 방문한 링크 · 마우스 올림 · 키보드 포커스도 읽힌다(밤 휴대폰 · 낮 PC) (11.7s)
+[F-CLC-05 pc] worst: 「RDF 1.1 Primer」 ink #093e96 on #ffffff → 9.81 (declared rgb(9, 62, 150))
+[F-CLC-05 phone] worst: 「RDF 1.1 Primer」 ink #093e96 on #ffffff → 9.81 (declared rgb(9, 62, 150))
+  ✓  5 [feature] › tests/feature/chat-link-contrast.spec.js:390:1 › F-CLC-05 공유 폴더의 Markdown 문서 미리 보기(흰 종이): 밤 테마에서도 종이에 맞는 짙은 링크 4.5:1 이상 — PC 1280 · 휴대폰 390 (5.3s)
+  5 passed (1.8m)

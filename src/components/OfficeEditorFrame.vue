@@ -46,6 +46,7 @@ import { watchEdits, pressSave, editorClean, saveAsHideCss, saveKindOf } from '.
 import { installSheetTouchPan } from '../officeTouchPan.js'
 import { installSheetZoom, exposeSheetApi } from '../officeSheetZoom.js'
 import { KEEPALIVE_MS, SAVE_WAIT_MS, saveBadge } from '../officeSave.js'
+import { useSky } from '../stores/sky.js'
 
 const props = defineProps({
   fileUrl: { type: String, default: '' },
@@ -820,7 +821,10 @@ watch(moreItems, (m) => { if (!m.length) moreOpen.value = false })
 watch(() => props.fileUrl, (u) => { if (u && !savedUrls.has(u)) load() })
 watch(() => props.readOnly, load)
 watch(() => props.context, sendContext, { deep: true })
+// (the sky holds still while a document is open — stores/sky.js hold, change doc-panel-scroll-flicker)
+let releaseSky = null
 onMounted(() => {
+  releaseSky = useSky().hold()
   window.addEventListener('message', onMessage); document.addEventListener('fullscreenchange', onFs); load()
   document.addEventListener('visibilitychange', onHide); window.addEventListener('beforeunload', onLeave)
   coarseMq?.addEventListener?.('change', onCoarse)
@@ -828,6 +832,7 @@ onMounted(() => {
   boxObserver.observe(root.value)
 })
 onBeforeUnmount(() => {
+  releaseSky?.()
   window.removeEventListener('message', onMessage); document.removeEventListener('fullscreenchange', onFs); clearTimeout(timer); clearTimeout(busyTimer); alive = false; stopLive()
   document.removeEventListener('visibilitychange', onHide); window.removeEventListener('beforeunload', onLeave); unwatch?.(); clearTimeout(idleTimer); opened()
   coarseMq?.removeEventListener?.('change', onCoarse); boxObserver?.disconnect(); stopDeck(); clearInterval(exposeTimer)

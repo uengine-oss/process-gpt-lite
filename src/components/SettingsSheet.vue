@@ -22,12 +22,16 @@ import DemoMailPractice from './DemoMailPractice.vue'
 import GoogleClientAdmin from './GoogleClientAdmin.vue'
 import MapKeysAdmin from './MapKeysAdmin.vue'
 import BackgroundAdmin from './BackgroundAdmin.vue'
+import IllustrationTiles from './IllustrationTiles.vue'
 import BrowserApprovalAdmin from './BrowserApprovalAdmin.vue'
 import InstallNudge from './InstallNudge.vue'
 import LocalAgentsSettings from './LocalAgentsSettings.vue'
 import PersonAvatar from './PersonAvatar.vue'
 import ProfilePictureSheet from './ProfilePictureSheet.vue'
 import LangSwitch from '../i18n/LangSwitch.vue'
+// 상시 상황인식 in the Android app: its row at the top of this list — the state, and its own settings (change awareness-discoverable)
+import { awareness, stateOf } from '../awarenessStatus.js'
+import { openAwarenessSettings } from '../androidAwareness.js'
 import { MAIN_LANGS, uiLangFor } from '../i18n/mainLangs.js'
 import { lang as uiLang, setLang } from '../i18n/lang.js'
 import { api } from '../api.js'
@@ -219,6 +223,9 @@ const simLabel = computed(() => (sky.simHour == null ? '실시간' : `${Math.flo
       <h2>{{ app.me?.user?.name }}</h2>
       <p class="mail">{{ app.me?.user?.email }}</p>
       <div class="plan"><Wordmark :size="18" /></div>
+      <div v-if="awareness.app" class="list glass">
+        <button class="aw-row" data-test="settings-awareness" @click="openAwarenessSettings()"><span class="aw-name"><i class="aw-dot" :class="stateOf(awareness).tone" />상시 상황인식</span><span class="aw-state">{{ stateOf(awareness).label }}<Icon name="chevron" :size="16" /></span></button>
+      </div>
       <div class="list glass">
         <button v-for="(t, k) in titles" :key="k" @click="router.push(`/settings/${k}`)">{{ t }}<Icon name="chevron" :size="16" /></button>
       </div>
@@ -378,8 +385,12 @@ const simLabel = computed(() => (sky.simHour == null ? '실시간' : `${Math.flo
       <!-- system -->
       <template v-if="page === 'system'">
         <div class="list glass">
-          <div class="li"><div class="main"><b>테마</b><small>자동을 고르면 해가 질 때 밤 테마로 바뀌어요(단색 배경은 색의 밝기를 따라요). 낮이나 밤을 고르면 하늘과 단색 배경도 해당 테마에 맞춰져요.</small></div>
+          <div class="li"><div class="main"><b>테마</b><small>자동을 고르면 해가 질 때 밤 테마로 바뀌어요(단색 배경은 색의 밝기를 따라요). 낮이나 밤을 고르면 하늘 · 일러스트 · 단색 배경도 해당 테마에 맞춰져요.</small></div>
             <div class="seg"><button v-for="(t, k) in { auto: '자동', light: '낮', dark: '밤' }" :key="k" :class="{ on: sky.themePref === k }" @click="sky.setTheme(k)">{{ t }}</button></div>
+          </div>
+          <!-- Lite's own illustrations as the background (change theme-ai-illustration-backgrounds) — the same tiles as Home's 「오늘의 배경」 -->
+          <div class="li col" data-test="theme-arts"><div class="main"><b>배경 일러스트</b><small>테마에 맞춰 낮 그림이나 밤 그림으로 보여요. 하늘 · 사진 · 단색은 Home 의 날짜 · 날씨 패널에서 골라요.</small></div>
+            <IllustrationTiles back-to-sky />
           </div>
           <div class="li col"><div class="main"><b>하늘 미리보기 · {{ simLabel }}</b><small>시간을 바꿔 자동 테마의 하늘과 테마 전환을 확인해요</small></div>
             <input type="range" min="0" max="23.9" step="0.1" :value="sky.simHour ?? new Date().getHours()" @input="sky.setSim(Number($event.target.value))" />
@@ -537,4 +548,8 @@ b.sm { font-size: 15px; }
 .seg button { height: 32px; padding: 0 14px; border-radius: 9999px; font-size: 14px; color: var(--text-secondary); }
 .seg button.on { background: var(--ink); color: var(--ink-inverse); }
 input[type=range] { width: 100%; accent-color: var(--text-primary); }
+.aw-row .aw-name { display: inline-flex; align-items: center; gap: 10px; }
+.aw-row .aw-state { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 14px; }
+.aw-dot { width: 9px; height: 9px; border-radius: 5px; background: #8e8e93; display: inline-block; }
+.aw-dot.live { background: #34c759; } .aw-dot.wait { background: #ff9f0a; } .aw-dot.error { background: #ff453a; }
 </style>

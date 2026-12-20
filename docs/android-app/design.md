@@ -31,3 +31,9 @@
 **빌드**: NDK r27(27.2.12479018) · CMake 3.22.1 이 필요하다 — `android/local.properties` 에 `ndk.dir` · `cmake.dir`(또는 SDK 의 `ndk/27.2.12479018` · `cmake/3.22.1`). 첫 빌드는 소스를 받고 ggml 을 컴파일하느라 몇 분 걸린다. 디버그 빌드에만 WAV 를 마이크 대신 넣는 수신기(`src/debug`)가 있다.
 
 **함정**: whisper.cpp 의 스트리밍 VAD 는 LSTM 상태를 처음에 비우지 않는다 — 열자마자 `whisper_vad_reset_state`. 앱 프로세스에서는 비우지 않으면 어떤 소리에도 같은 확률이 나온다(단독 실행 파일에서는 메모리가 0 이라 드러나지 않음).
+
+## 2026-12-19 — 공개 릴리스 도구 (change 보드 `android-release-publish`, PO 요청)
+
+**무엇을 왜**: 「만든 안드로이드 앱 다운로드 링크를 우리 웹사이트에도」 — 정식 키(저장소 밖 `~/.config/process-gpt-lite-android/`)로 서명한 APK 를 GitHub 릴리스 `android-v<판>` 으로 낸다. 같은 키로 계속 서명해야 업데이트가 된다. 키 위치 · 백업 원칙 · 지문 · 릴리스 순서 · 사용자 안내는 [release.md](release.md), 결정의 까닭 · 고르지 않은 안은 ADR `openspec/changes/android-release-publish/design.md`(병합 때 archive 로).
+
+**구성**: `scripts/android-release.sh` — 설정 파일을 파이썬 도우미가 읽어 AGP injected signing 을 Gradle 자식의 환경 변수로만 넘기고(명령줄 · 임시 파일 없음, `--no-daemon` · Kotlin in-process), `clean assembleRelease`(lint 포함, `--skip-lint` 는 임시) → `apksigner` 지문 = 상수 확인 → `dist/android/`(APK · sha256 · 릴리스 본문) → `--publish` 면 초안. 시험 `scripts/android-release.test.sh`(`FULL=1` 이면 버림 키로 실제 빌드). `build.gradle.kts` 는 그대로 — 디버그 · 일상 빌드는 여전히 디버그 키다.
