@@ -71,6 +71,9 @@ NODE_PATH=<word-extractor 가 든 폴더> node eval/personWays/live.mjs /Users/u
 - 처리(재작업) · 2026-12-20 — PO 결정 A-1220-03(「추천선택」): **안 A 를 지금, 안 B 는 다음 change**, 「왜」는 사람의 인용이나 정해진 사건 이름만(모델이 쓴 문장 금지). 한 일: `why` · `how_to_apply` · `modified` 칸을 프로젝트 원칙의 도구 · 브라우저 습관 · 그 사람의 브라우저 습관에 더함(새 표 · **SQL 없음**, `deploy.json` 없음). 계획 모델은 `said` · `when` 에 옮긴 토막만 내고 서버가 그 사람의 줄에 실제로 있을 때만 받음(`lib/habitWhy.js`). 습관은 `why` = 사건 이름(카드에서 승인함 · 직접 보여 줌), `how_to_apply` = 그 작업을 시킨 사람의 말 인용. 내 방식은 원천 칸을 이어받고(끝낸 작업만의 방식은 「N번 같은 작업을 끝냄」), 설정 › 습관 · 원칙 시트에 「왜」 · 「언제 쓰나」 한 줄, 모델 자료 블록에 `why` · `when` · `modified` 를 짧게. 하지 않은 것: `description`(`line` · `how` 와 겹침) · `pro_followups`(열 필요). 안 B 계획: `research/person-memory-table-plan.md`.
 - 시험(재작업): `habitWhy.test.js` HW-U-01…05 5/5 · personWays · browserHabits(Own) · projectNote 41/41 · agentBrowser · agentBrowser-room-rule · agentBrowserGuard · turnPlan(통합 포함) · retryToAgent · routerShortAnswers(통합 포함) · modelErrors 133/133 · Playwright F-PHP-01~05 5/5(F-PHP-01 · 02 에 왜 · 언제 단언 추가, 사진 갱신). origin/main 은 이미 가지에 합쳐져 있음(병합 커밋 43893460).
 
+- 영상(재작업) · 2026-12-20 — 설명 영상 갱신은 아직 하지 않았다: 화면 변화는 설정 › 습관 · 원칙 시트의 「왜」 · 「언제 쓰나」 두 줄이고, 제작 파일(대본 · 그림 · 나레이션)이 지난 정리로 지워져 새로 만들어야 한다(Qwen3-TTS 안치윤 · 일부 공개 업로드 · 옛 링크는 「이전 버전:」). 새 사진은 `e2e/results/php02-settings-on-1280.png`. 오케스트레이터가 필요하다고 하면 만든다.
+
 ## 승인 요청
 
 - 2026-12-20T15:44:04+09:00 · A-1220-03 · 승인 · PO · 검토자 · Lite 습관 저장 방식 — Claude 메모 형식 맞추기(추천 A 지금 + B 다음) · 글: 추천선택
+- 검증 · 2026-12-20 15:59 · 단계 A+B · 통과 (verify.md)
