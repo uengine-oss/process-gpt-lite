@@ -12,6 +12,7 @@
 //     canvas draws it (stores/sky.js top, sampled by sky/SkyCanvas.vue). The same colour tints a phone's status bar and Safari's tab bar.
 // Pure rules first (server/test/appWindow.test.js), then the wiring (main.js).
 import { normHex, rgbOf, hexOf, over, shownColor, VEIL } from './sky/solid.js'
+import { artTop } from './sky/illustrations.js'
 
 // before the sky is drawn (and where it cannot be: no WebGL): the top of the sky by theme — the desktop app's SKY_TOP (desktop/src/main.js)
 export const SKY_TOP = { dark: '#0a0f24', light: '#4670ad' }
@@ -58,11 +59,14 @@ export function topColor({ solid = null, photo = null, sky = null, theme = 'dark
   return normHex(sky) || SKY_TOP[t]
 }
 
-// what the page shows at its top now (App.vue: the chosen photo · colour only on a signed-in page — the sign-in pages show the sky)
+// what the page shows at its top now (App.vue: the chosen photo · colour · illustration only on a signed-in page — the sign-in pages show
+// the sky). An illustration is a picture under the photo scrim: the top of the theme's picture counts as a photo's colour.
 //   me: GET /api/me (null: signed out) · route: the router's current route · bg: stores/background.js · sky: stores/sky.js
 export function windowColorOf({ me = null, route = null, bg = null, sky = null } = {}) {
   const mine = !!me && !!route?.matched?.length && !route?.meta?.public
-  return topColor({ photo: mine ? bg?.photo || null : null, solid: mine ? bg?.color || null : null, sky: sky?.top || null, theme: sky?.isDay ? 'light' : 'dark' })
+  const theme = sky?.isDay ? 'light' : 'dark'
+  const art = mine && bg?.art ? { color: artTop(bg.art, theme) } : null
+  return topColor({ photo: mine ? bg?.photo || art : null, solid: mine ? bg?.color || null : null, sky: sky?.top || null, theme })
 }
 
 // a colour another one is close enough to: no new theme-color for the sky's slow drift (each channel within `by`)
