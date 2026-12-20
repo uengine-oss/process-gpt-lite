@@ -74,6 +74,7 @@ import { showsActions, isAnswer } from '../answerActions.js'
 import { holdHint, claimHint, closeHint, touchOnly } from '../holdHint.js'
 import { useRouter } from 'vue-router'
 import { useApp } from '../stores/app.js'
+import { isEnglish } from '../i18n/lang.js'
 import { useTeam } from '../stores/team.js'
 import { topicPath } from '../projectTopics.js'
 import { officeEditorFor, craftMissing } from '../officeEditor.js'
@@ -151,6 +152,15 @@ const replies = computed(() => (props.msg.role === 'agent' && props.msg.kind ===
 // a reply button of the agent's own question says which card it answers: the server resumes the run that asked (server lib/hitlResume.js);
 // the plan guard's question has no run waiting and goes as before
 const reply = (label) => app.send(label, props.msg.thread_id, undefined, undefined, c.value.ask && !c.value.guard ? { answers: props.msg.id } : {})
+// 「더 깊게 조사할까요?」 under an answer written here (server lib/quickAnswer.js — change router-quick-knowledge-answers): pressed once, 「더 깊게
+// 조사해 줘」 goes as the person's message and the server hands the question and this answer to the agent; the server claims the button (one
+// press, on any screen) and the answer then says it was handed over
+const deeperBusy = ref(false)
+const goDeeper = () => {
+  if (deeperBusy.value) return
+  deeperBusy.value = true
+  app.send(isEnglish ? 'Look into it more deeply' : '더 깊게 조사해 줘', props.msg.thread_id, undefined, undefined, { deeper: props.msg.id })
+}
 const chipIcon = { clock: 'clock', panel: 'panel', check: 'check', bell: 'bell', refresh: 'refresh', folder: 'folder', send: 'up', branch: 'branch', trash: 'trash', warn: 'alert', undo: 'undo', leave: 'leave' }
 const sheetChip = computed(() => (props.msg.kind === 'chip' ? googleSheetUrl(c.value.source) : null))
 // a 병합 요청 card that is over: withdrawn · sent back · merged (server lib/projectForks.js rewrites the card)
@@ -531,6 +541,10 @@ onMounted(async () => {
       <div v-if="replies" class="replies">
         <button v-for="o in replies.options" :key="o.label" class="reply press" :title="o.hint" @click="reply(o.label)">{{ o.label }}</button>
       </div>
+      <div v-if="c.quick?.deeper" class="deeper" data-testid="quick-deeper">
+        <button v-if="c.quick.deeper === 'offer' && !deeperBusy" class="press" data-testid="quick-deeper-go" @click="goDeeper"><Icon name="search" :size="14" /><span>더 깊게 조사할까요?</span></button>
+        <small v-else data-testid="quick-deeper-taken"><Icon name="check" :size="12" /><span>더 깊게 조사하도록 에이전트에게 맡겼어요</span></small>
+      </div>
       <!-- what it did (no buttons — they are in its menu): 「「…」에 공유했어요 · 방 열기」 -->
       <p v-if="sharedTo" class="ashared" data-test="answer-shared"><Icon name="check" :size="12" /><span>{{ sharedLine }}</span>
         <button class="alink press" data-test="answer-shared-open" @click="openRoom(sharedTo.room)">방 열기</button></p>
@@ -897,6 +911,9 @@ onMounted(async () => {
 .taskdetail .tdtext { margin: 0 0 8px; white-space: pre-line; line-height: 1.5; font-size: 13px; overflow-wrap: anywhere; word-break: keep-all; }
 .taskdetail .tdh { display: block; margin: 6px 0 2px; font-weight: 600; font-size: 12.5px; color: var(--text-secondary); }
 .taskdetail ol { margin: 0; padding: 0 0 0 18px; background: none; }
+.deeper { margin-top: 8px; }
+.deeper button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 9999px; font-size: 14px; font-weight: 500; background: rgba(127 127 127 / .13); color: var(--text-primary); }
+.deeper small { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--text-secondary); }
 .ruleask { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; max-width: min(424px, 100%); }
 .ruleask button { height: 40px; padding: 0 16px; border-radius: 9999px; font-size: 14.5px; font-weight: 600; }
 .ruleask .go { background: var(--color-attention); color: #fff; }

@@ -10,15 +10,20 @@
 // A solid colour the person chose is a layer of the same kind (nothing to load: it fades in at once): drawn as the theme draws it
 // (sky/solid.js — in 「자동」 the colour picked the theme; a chosen theme may lay a veil of its own base over it so its ink reads), with
 // no scrim. Moving from one colour to another (the native picker's live colour) changes the layer's colour, which glides.
+// One of Lite's illustrations (sky/illustrations.js — change theme-ai-illustration-backgrounds) is a picture layer like a photo's, under the
+// same scrim: the theme's picture (the day one in the light theme, the night one in the dark — 「자동」 swaps them with the sun, fading
+// like a new photo), drawn in the browser at a landscape or a portrait size and cover-fitted. No credit in the corner: it is the app's own.
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { useBackground } from '../stores/background.js'
 import { useSky } from '../stores/sky.js'
 import { shownColor } from './solid.js'
+import { artSrc, artTop, sizeFor } from './illustrations.js'
 import { narrow } from '../viewport.js'
+import { coverWatch, covers, topLayer } from './skyFrames.js'
 
 const bg = useBackground()
 const sky = useSky()
-const layers = ref([]) // {key, photo, shown} — or {key, solid: {chosen, color, veil}, shown}
+const layers = ref([]) // {key, photo, shown} — or {key, solid: {chosen, color, veil}, shown} — or {key, art: {id, theme, src, top}, shown}
 let seq = 0
 const FADE = 1200
 const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -41,12 +46,22 @@ let timers = []
 const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t) }
 onBeforeUnmount(() => timers.forEach(clearTimeout))
 
-// what the backdrop shows: the chosen photo, else the chosen colour as this theme draws it, else nothing (the sky)
+// the window's shape (an illustration is drawn wide or tall: the phone's is a picture of its own, not a slice of the wide one)
+const shape = ref(sizeFor(window.innerWidth, window.innerHeight))
+const reshape = () => { shape.value = sizeFor(window.innerWidth, window.innerHeight) }
+window.addEventListener('resize', reshape)
+onBeforeUnmount(() => window.removeEventListener('resize', reshape))
+// what the backdrop shows: the chosen photo, else the chosen colour as this theme draws it, else the chosen illustration's picture for
+// this theme, else nothing (the sky)
 const want = computed(() => {
   if (bg.photo) return { photo: bg.photo }
-  if (!bg.color) return null
-  const s = shownColor(bg.color, sky.isDay ? 'light' : 'dark')
-  return { solid: { chosen: bg.color, color: s.color, veil: s.veil } }
+  if (bg.color) {
+    const s = shownColor(bg.color, sky.isDay ? 'light' : 'dark')
+    return { solid: { chosen: bg.color, color: s.color, veil: s.veil } }
+  }
+  if (!bg.art) return null
+  const t = sky.isDay ? 'light' : 'dark'
+  return { art: { id: bg.art, theme: t, src: artSrc(bg.art, t, shape.value), top: artTop(bg.art, t) } }
 })
 watch(want, (w) => {
   if (!w) {
@@ -55,6 +70,15 @@ watch(want, (w) => {
     return
   }
   const top = layers.value[layers.value.length - 1]
+  if (w.art) {
+    // the same picture at another shape (the window turned): the same layer, its picture swapped in place
+    if (top?.art && top.art.id === w.art.id && top.art.theme === w.art.theme) { top.art = w.art; if (top.loaded) top.shown = true; return }
+    const same = layers.value.find((l) => l.art?.id === w.art.id && l.art.theme === w.art.theme)
+    // (back to it from the sky or a colour before its layer went: shown again)
+    if (same) { same.art = w.art; if (same.loaded) same.shown = true; layers.value = layers.value.filter((l) => l === same); return }
+    layers.value = [...layers.value, { key: ++seq, photo: null, solid: null, art: w.art, shown: false }]
+    return
+  }
   if (w.solid) {
     // colour to colour: the same layer, its colour glides (back from the sky before it went: shown again)
     if (top?.solid) { top.solid = w.solid; top.shown = true; return }
@@ -80,21 +104,31 @@ function loaded(l) {
   later(() => { if (layers.value.includes(l)) layers.value = layers.value.filter((x) => x === l || x.key > l.key) }, reduced ? 0 : FADE + 100)
 }
 function failed(l) {
-  bg.markFailed(l.photo.id)
+  if (l.photo) bg.markFailed(l.photo.id)
   layers.value = layers.value.filter((x) => x !== l)
 }
-// the layer on top that has come in: the scrim (and the credit) are a photo's — a colour is already drawn to be read on
-const topShown = computed(() => [...layers.value].reverse().find((l) => l.shown) || null)
-const on = computed(() => !!topShown.value?.photo)
+// the layer on top that has come in: the scrim is a photo's and an illustration's (the credit only a photo's) — a colour is already
+// drawn to be read on
+const topShown = computed(() => topLayer(layers.value))
+const on = computed(() => !!topShown.value?.photo || !!topShown.value?.art)
+const art = computed(() => (topShown.value?.art ? `${topShown.value.art.id}:${topShown.value.art.theme}` : ''))
 const shown = computed(() => topShown.value?.photo || null)
 const color = computed(() => topShown.value?.solid?.chosen || '')
+// The sky under it (sky/SkyCanvas.vue) is not drawn once the top layer — a photo that has loaded, or a colour — has fully come in over the
+// whole window (stores/sky.js covered), and is drawn again the moment it starts to go (going back to the sky: every layer unshown at once)
+// — change doc-panel-scroll-flicker, src/sky/skyFrames.js
+const cover = coverWatch({ fadeMs: reduced ? 0 : FADE, set: (on) => sky.setCovered(on) })
+watch(() => covers(topShown.value), (on) => cover.update(on), { immediate: true })
+onBeforeUnmount(() => cover.stop())
 </script>
 
 <template>
-  <div class="backdrop" :class="{ on, still: reduced }" aria-hidden="true" data-test="photo-backdrop" :data-photo="shown?.id || ''" :data-color="color">
+  <div class="backdrop" :class="{ on, still: reduced }" aria-hidden="true" data-test="photo-backdrop" :data-photo="shown?.id || ''" :data-color="color" :data-art="art">
     <template v-for="l in layers" :key="l.key">
       <div v-if="l.solid" class="sol" :class="{ shown: l.shown }" data-test="bg-solid" :data-color="l.solid.chosen" :data-veil="l.solid.veil"
         :style="{ backgroundColor: l.solid.color }" />
+      <img v-else-if="l.art" class="ph" :class="{ shown: l.shown }" data-test="bg-art" :data-art="`${l.art.id}:${l.art.theme}`" :src="l.art.src" alt=""
+        decoding="async" :style="{ backgroundColor: l.art.top }" @load="loaded(l)" @error="failed(l)" />
       <img v-else class="ph" :class="{ shown: l.shown }" :data-id="l.photo.id"
         :src="fallbackSrc(l.photo)" :srcset="srcset(l.photo)" :sizes="sizes(l.photo)" alt="" referrerpolicy="no-referrer" decoding="async"
         :style="l.photo.color ? { backgroundColor: l.photo.color } : null" @load="loaded(l)" @error="failed(l)" />

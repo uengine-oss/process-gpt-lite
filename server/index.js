@@ -88,6 +88,8 @@ import { sheetPanelRoutes } from './routes/sheetPanels.js'
 import { teamRoutes } from './routes/team.js'
 // 자리 비움 대신 답 — 설정 · 미리 보기 · 기록 · 정정 (routes/away.js, lib/awayReply/)
 import { awayRoutes } from './routes/away.js'
+// 상시 상황인식 — 안드로이드 앱이 휴대폰 안에서 판단한 단서를 Home 카드로, 회사의 판단 기준을 앱에 (routes/awareness.js, lib/awareness.js)
+import { awarenessRoutes } from './routes/awareness.js'
 import { contextRoutes } from './routes/context.js'
 import { teamActivityRoutes } from './routes/teamActivity.js'
 import { contextGradeRoutes } from './routes/contextGrade.js'
@@ -589,6 +591,7 @@ app.use('/api', googleAccountRoutes(auth))
 // team sharing and messenger (routes/team.js)
 app.use('/api', teamRoutes(auth))
 app.use('/api', awayRoutes(auth))
+app.use('/api', awarenessRoutes(auth))
 app.use('/api', contextRoutes(auth))
 app.use('/api', teamActivityRoutes(auth))
 app.use('/api', contextGradeRoutes(auth))
@@ -951,9 +954,11 @@ async function postMessage(req, res, t, clientId) {
   try {
     // (answers: the agent question card the message was sent from — its reply buttons; the server checks that card itself: lib/hitlResume.js)
     const answers = typeof req.body?.answers === 'string' && /^[0-9a-f-]{36}$/i.test(req.body.answers) ? req.body.answers : null
+    // (deeper: the answer written here whose 「더 깊게 조사할까요?」 was pressed — the server claims that answer's button itself: lib/quickAnswer.js)
+    const deeper = typeof req.body?.deeper === 'string' && /^[0-9a-f-]{36}$/i.test(req.body.deeper) ? req.body.deeper : null
     // (a project made from picked things names itself from the first words said in it — beside the turn, never waited for: lib/projectTitle.js)
     if (t.kind === 'project' && String(req.body?.text || '').trim()) PTL.fromFirstWords({ user: req.user, thread: t, text: String(req.body.text) }).catch((e) => console.warn('[project-title] first words', e.message))
-    const final = await runTurn({ user: req.user, session: req.session, threadId: t.id, text: req.body.text, context: req.body.context, files: pageFiles(req.user.id, req.body.files), conversation: req.body.conversation, fresh: !!req.body.fresh, openDoc: req.body.openDoc, noPc: req.body?.noPc === true, refs: Array.isArray(req.body.refs) ? req.body.refs.slice(0, 10) : undefined, clientId, answers, taskRead, onDelta: (d) => send('delta', { d }),
+    const final = await runTurn({ user: req.user, session: req.session, threadId: t.id, text: req.body.text, context: req.body.context, files: pageFiles(req.user.id, req.body.files), conversation: req.body.conversation, fresh: !!req.body.fresh, openDoc: req.body.openDoc, noPc: req.body?.noPc === true, refs: Array.isArray(req.body.refs) ? req.body.refs.slice(0, 10) : undefined, clientId, answers, deeper, taskRead, onDelta: (d) => send('delta', { d }),
       // the draft answer turned out to be an interim text (a tool call followed it): the page clears the draft (lib/turnPlan.js)
       onRetract: () => send('retract', {}) })
     send('done', final)

@@ -28,6 +28,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import org.uengine.pgptpro.awareness.AwarenessService
+import org.uengine.pgptpro.awareness.AwarenessSetup
+import org.uengine.pgptpro.awareness.AwarenessStore
 
 /**
  * Process GPT Lite's mobile web, full screen, from the server the user chose (SetupActivity — the desktop app's way of choosing).
@@ -37,7 +40,13 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
  * 「받음」 (AlarmService · AlarmActivity); the answered ids go back to the page (takeAcked), which tells the server.
  */
 class MainActivity : AppCompatActivity() {
-    companion object { const val EXTRA_OPEN = "open" }
+    companion object {
+        const val EXTRA_OPEN = "open"
+        /** the Google sign-in the app started came back (LinkActivity · SignInHandoff): the session's JSON, and the page's value for it */
+        const val EXTRA_SIGNED_IN = "signed_in"
+        const val EXTRA_SIGNED_IN_N = "signed_in_n"
+        const val EXTRA_SIGN_IN_FAILED = "sign_in_failed"
+    }
     private lateinit var web: WebView
     private lateinit var swipe: SwipeRefreshLayout
     private lateinit var prefs: Prefs
@@ -99,7 +108,9 @@ class MainActivity : AppCompatActivity() {
             override fun handleOnBackPressed() { if (web.canGoBack()) web.goBack() else finish() }
         })
         val open = intent.getStringExtra(EXTRA_OPEN).orEmpty()
-        if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(prefs.serverUrl + (inApp(open) ?: "/chat"))
+        val signedIn = signInPage(intent)
+        if (signedIn != null) web.loadUrl(signedIn)
+        else if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(prefs.serverUrl + (inApp(open) ?: "/chat"))
         askNotifications()
     }
 
@@ -108,16 +119,49 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        signInPage(intent)?.let { if (::web.isInitialized) web.loadUrl(it); return }
         inApp(intent.getStringExtra(EXTRA_OPEN).orEmpty())?.let { if (::web.isInitialized) web.loadUrl(prefs.serverUrl + it) }
     }
 
-    // answered on the alarm screen while the page was behind it: the page sends them to the server now
-    override fun onResume() {
-        super.onResume()
-        if (::web.isInitialized) web.evaluateJavascript("window.dispatchEvent(new Event('pgl:alarm-acked'))", null)
+    // back from the phone's browser with the Google sign-in (LinkActivity): the page takes it on /auth/done as Lite's own sign-in — or the
+    // sign-in screen says it did not finish (the app's own words)
+    private fun signInPage(intent: Intent?): String? {
+        val login = intent?.getStringExtra(EXTRA_SIGNED_IN)
+        val n = intent?.getStringExtra(EXTRA_SIGNED_IN_N)
+        if (login != null && SignInHandoff.validNonce(n)) { intent.removeExtra(EXTRA_SIGNED_IN); return SignInHandoff.doneUrl(prefs.serverUrl, n!!, login) }
+        if (intent?.getBooleanExtra(EXTRA_SIGN_IN_FAILED, false) == true) {
+            intent.removeExtra(EXTRA_SIGN_IN_FAILED)
+            return prefs.serverUrl + "/login?error=" + Uri.encode(getString(R.string.sign_in_not_finished))
+        }
+        return null
     }
 
-    private val askPost = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    /** the Google sign-in in the phone's browser — a Custom Tab, or any browser when none offers one (SignInHandoff) */
+    private fun openSignIn(url: String) {
+        val uri = Uri.parse(url)
+        try { androidx.browser.customtabs.CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this, uri) }
+        catch (e: Exception) { try { startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (_: Exception) { } }
+    }
+
+    // answered on the alarm screen while the page was behind it: the page sends them to the server now — and the clues 상시 상황인식
+    // judged meanwhile (src/androidAwareness.js)
+    override fun onResume() {
+        super.onResume()
+        if (::web.isInitialized) web.evaluateJavascript("window.dispatchEvent(new Event('pgl:alarm-acked'));window.dispatchEvent(new Event('pgl:awareness-clue'))", null)
+    }
+
+    // a clue judged while the page is open: the page gives it to the server now
+    private val clueReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: Intent) {
+            if (::web.isInitialized) web.evaluateJavascript("window.dispatchEvent(new Event('pgl:awareness-clue'))", null)
+        }
+    }
+
+    // allowed: the strong alarm is told of once, in a line, here — its long explanation is in 「서버 · 알람 설정」, not on the first screen
+    // (change android-server-select-screen)
+    private val askPost = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) android.widget.Toast.makeText(this, R.string.alarm_after_allow, android.widget.Toast.LENGTH_LONG).show()
+    }
     // Android 13+: notifications are off until allowed — a strong alarm needs its notification (the full-screen one)
     private fun askNotifications() {
         if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS) && !prefs.askedNotifications) {
@@ -176,6 +220,16 @@ class MainActivity : AppCompatActivity() {
         /** process-gpt's frontend asks for a push token; empty until FCM is wired in. */
         @JavascriptInterface fun getFcmToken(): String = ""
         @JavascriptInterface fun openSettings() { runOnUiThread { startActivity(Intent(this@MainActivity, SetupActivity::class.java)) } }
+        /** 「Google로 계속하기」 (src/appSignIn.js): n — the page's value for this sign-in. A key pair for it, then the phone's browser opens
+         *  <server>/auth/app with the public key → "open" | "bad" */
+        @JavascriptInterface fun signInOutside(n: String?): String {
+            if (!SignInHandoff.validNonce(n)) return "bad"
+            val keys = SignInHandoff.newKeys()
+            SignInStore(applicationContext).put(n!!, keys.privateB64)
+            val url = SignInHandoff.startUrl(prefs.serverUrl, keys.publicB64)
+            runOnUiThread { openSignIn(url) }
+            return "open"
+        }
 
         /** A strong alarm (one `alarm_strong` notice as JSON {id, title, text, url, level}) → "ring" | "ringing" | "answered" | "bad". */
         @JavascriptInterface fun raiseAlarm(json: String?): String {
@@ -190,11 +244,36 @@ class MainActivity : AppCompatActivity() {
         /** What this phone allows for a strong alarm (the page's settings show it). */
         @JavascriptInterface fun alarmSupport(): String = AlarmSetup.support(applicationContext).toString()
         @JavascriptInterface fun openAlarmSettings() { runOnUiThread { startActivity(Intent(this@MainActivity, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_ALARM, true)) } }
+
+        // ---- 상시 상황인식 (src/androidAwareness.js) ----
+        /** what this phone can and does: {awareness, supported, on, state, reason, pending, skill} */
+        @JavascriptInterface fun awarenessSupport(): String = AwarenessSetup.support(applicationContext).toString()
+        /** the clues judged here for this server and the person signed in on the page (`user` — the session's subject), not given to the
+         *  server yet (a JSON array) — kept until cluesSent. No one signed in: none. Another server's or another person's: never. */
+        @JavascriptInterface fun pendingClues(user: String?): String =
+            if (user.isNullOrBlank()) "[]" else AwarenessStore(applicationContext).pendingFor(prefs.serverUrl, user.trim()).toString()
+        /** the ids the server took (a JSON array) → no longer pending; → how many */
+        @JavascriptInterface fun cluesSent(json: String?, user: String?): Int {
+            val a = try { org.json.JSONArray(json ?: "[]") } catch (e: Exception) { return 0 }
+            if (user.isNullOrBlank()) return 0
+            return AwarenessStore(applicationContext).sent((0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }, prefs.serverUrl, user.trim())
+        }
+        /** the company's awareness-clue skill ({version, rules, prompts}, GET /api/awareness/skill) → "new" | "same" | "bad" */
+        @JavascriptInterface fun setAwarenessSkill(json: String?): String {
+            val s = AwarenessStore(applicationContext)
+            if (json.isNullOrBlank()) return "bad"
+            val before = s.skillVersion()
+            return if (s.putSkill(json)) { AwarenessService.instance?.kick(); "new" } else if (before.isNotEmpty()) "same" else "bad"
+        }
+        @JavascriptInterface fun openAwarenessSettings() { runOnUiThread { startActivity(Intent(this@MainActivity, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_AWARENESS, true)) } }
     }
 
     @Volatile private var isFront = false
-    override fun onStart() { super.onStart(); isFront = true }
-    override fun onStop() { super.onStop(); isFront = false }
+    override fun onStart() {
+        super.onStart(); isFront = true
+        ContextCompat.registerReceiver(this, clueReceiver, android.content.IntentFilter(AwarenessService.BROADCAST_CLUE), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+    override fun onStop() { super.onStop(); isFront = false; try { unregisterReceiver(clueReceiver) } catch (_: Exception) {} }
 
     private fun showError(text: String) {
         val dp = resources.displayMetrics.density
@@ -211,4 +290,4 @@ class MainActivity : AppCompatActivity() {
 }
 
 /** Version string without enabling the BuildConfig feature. */
-object BuildConfigLite { const val VERSION = "0.2.0" }
+object BuildConfigLite { const val VERSION = "0.3.0" }

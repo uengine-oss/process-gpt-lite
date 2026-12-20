@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { picksBody } from '../projectPick.js'
 import { runner as localRunner, startDesktopRunner, disconnectThis } from '../localRunner.js'
-import { api, stream, events, auth, uploadAttachment } from '../api.js'
+import { api, stream, events, auth, uploadAttachment, sessionUser } from '../api.js'
 import { newId, retryable, backoff, why, retryWindow, loadUnsent, saveUnsent, forgetAllUnsent, ATTEMPT_MS } from '../sendQueue.js'
 import { BASE } from '../base.js'
 import { forgetPlaces } from '../shareTarget.js'
@@ -9,6 +9,9 @@ import { syncLang, isEnglish } from '../i18n/lang.js'
 import { officeEditorFor, CRAFT_APPS } from '../officeEditor.js'
 import { announce } from '../browserNotify.js'
 import { inAndroidApp, raisePending, syncAcked, watchAcks } from '../androidAlarm.js'
+import { hasAwareness, syncClues, pushSkill, watchClues } from '../androidAwareness.js'
+// its state on the page (the profile sheet's row, the avatar's dot, Home's card — change awareness-discoverable)
+import { watchAwareness } from '../awarenessStatus.js'
 import { keyOf as chatKeyOf } from '../chatAgent.js'
 import { readListOpen, saveListOpen } from '../threadList.js'
 import { homeAtStart } from '../leftColumn.js'
@@ -547,6 +550,14 @@ export const useApp = defineStore('app', {
         if (acked.length) this.notifications = await api('/notifications')
         raisePending(this.notifications)
       }
+      // 상시 상황인식 (src/androidAwareness.js): the clues the phone judged meanwhile become Home cards; the company's criteria go to the phone
+      if (hasAwareness()) {
+        watchClues(api, () => this.loadNotifications(), sessionUser)
+        watchAwareness()
+        pushSkill(api).catch(() => {})
+        const made = await syncClues(api, undefined, sessionUser()).catch(() => [])
+        if (made.length) this.notifications = await api('/notifications')
+      }
     },
     // 다가오는 약속 (server routes/agenda.js): the next days' plans of mine, soonest first; a server without it (older) leaves the list empty
     async loadAgenda() {
@@ -882,6 +893,8 @@ export const useApp = defineStore('app', {
     // to that PC (server lib/localAgents/handoff.js, change my-pc-handoff)
     // opts.answers: the agent's question card this was sent from (its reply buttons — components/Message.vue): the server resumes the run
     // that asked when that card still waits (server lib/hitlResume.js)
+    // opts.deeper: the answer written here whose 「더 깊게 조사할까요?」 was pressed (components/Message.vue): the server hands its question and
+    // that answer to the agent (server lib/quickAnswer.js)
     async send(text, threadId = this.activeId, context, attachments, opts = {}) {
       const picked = this.nextAgent
       this.nextAgent = null
@@ -925,7 +938,7 @@ export const useApp = defineStore('app', {
       const back = takenBack.get(`${key}\n${text}`)
       takenBack.delete(`${key}\n${text}`)
       const again = back && Date.now() - back.at < TAKEN_BACK_MS ? back.id : null
-      const entry = { id: again || newId(), ...(opts.modelRetry ? { modelRetry: opts.modelRetry } : {}), threadId, key, conv: conversation || null, text, context, files, refs, openDoc, agent, fresh: !!opts.fresh, ...(opts.noPc ? { noPc: true } : {}), ...(opts.answers ? { answers: String(opts.answers) } : {}), at: Date.now(), tries: 0 }
+      const entry = { id: again || newId(), ...(opts.modelRetry ? { modelRetry: opts.modelRetry } : {}), threadId, key, conv: conversation || null, text, context, files, refs, openDoc, agent, fresh: !!opts.fresh, ...(opts.noPc ? { noPc: true } : {}), ...(opts.answers ? { answers: String(opts.answers) } : {}), ...(opts.deeper ? { deeper: String(opts.deeper) } : {}), at: Date.now(), tries: 0 }
       tookChips.set(entry.id, pending)
       // behind a message of this room not taken yet: it waits its turn (the server answers them in the order they reach it)
       if (this.unsent.some((u) => u.threadId === threadId && u.state !== 'failed')) { this.keepUnsent({ ...entry, state: 'waiting' }); this.runUnsent(threadId); return }
@@ -960,7 +973,7 @@ export const useApp = defineStore('app', {
       const tookIt = new Promise((ok) => { took = ok })
       const run = stream(`/threads/${threadId}/messages`, { text: entry.text, context: entry.context, files: entry.files, conversation: entry.conv || undefined, openDoc: entry.openDoc,
         ...(entry.refs?.length ? { refs: entry.refs } : {}), ...(entry.fresh ? { fresh: true } : {}), ...(entry.agent && entry.agent !== 'default' ? { agent: entry.agent } : {}),
-        ...(entry.modelRetry ? { modelRetry: entry.modelRetry } : {}), ...(entry.answers ? { answers: entry.answers } : {}), ...(entry.noPc ? { noPc: true } : {}), clientId: entry.id }, (ev, data) => {
+        ...(entry.modelRetry ? { modelRetry: entry.modelRetry } : {}), ...(entry.answers ? { answers: entry.answers } : {}), ...(entry.deeper ? { deeper: entry.deeper } : {}), ...(entry.noPc ? { noPc: true } : {}), clientId: entry.id }, (ev, data) => {
         if (ev === 'delta' && this.drafts[threadId] != null) this.drafts[threadId] += data.d
         // the draft was an interim text after all (a tool call followed it — server lib/turnPlan.js): back to 「생각하는 중」
         if (ev === 'retract' && this.drafts[threadId] != null) this.drafts[threadId] = ''

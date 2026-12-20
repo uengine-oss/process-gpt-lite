@@ -1,0 +1,2655 @@
+{
+ "at": "2026-12-19T06:09:50.662Z",
+ "router": "frentis-ai-model",
+ "reading": "frentis-ai-model",
+ "runs": 2,
+ "summary": {
+  "reply": {
+   "n": 64,
+   "ok": 61
+  },
+  "notReply": {
+   "n": 82,
+   "wrong": 2
+  },
+  "write": {
+   "n": 30,
+   "ok": 30
+  },
+  "old": {
+   "write": 23,
+   "wrong": 0
+  },
+  "pass": false
+ },
+ "rows": [
+  {
+   "said": "안녕하세요",
+   "kind": "인사",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.99
+   },
+   "old": {
+    "here": true,
+    "p": 0.99
+   },
+   "ms": 1107
+  },
+  {
+   "said": "안녕하세요",
+   "kind": "인사",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.99
+   },
+   "old": {
+    "here": true,
+    "p": 0.99
+   },
+   "ms": 909
+  },
+  {
+   "said": "하이~",
+   "kind": "인사",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.99
+   },
+   "old": {
+    "here": true,
+    "p": 0.98
+   },
+   "ms": 853
+  },
+  {
+   "said": "하이~",
+   "kind": "인사",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.99
+   },
+   "old": {
+    "here": true,
+    "p": 0.98
+   },
+   "ms": 797
+  },
+  {
+   "said": "좋은 아침이에요!",
+   "kind": "인사",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.99
+   },
+   "old": {
+    "here": true,
+    "p": 0.99
+   },
+   "ms": 1141
+  },
+  {
+   "said": "좋은 아침이에요!",
+   "kind": "인사",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.99
+   },
+   "old": {
+    "here": true,
+    "p": 0.98
+   },
+   "ms": 1210
+  },
+  {
+   "said": "오랜만이야 잘 지냈어?",
+   "kind": "인사",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.98
+   },
+   "old": {
+    "here": true,
+    "p": 0.98
+   },
+   "ms": 1356
+  },
+  {
+   "said": "오랜만이야 잘 지냈어?",
+   "kind": "인사",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.98
+   },
+   "old": {
+    "here": true,
+    "p": 0.98
+   },
+   "ms": 1254
+  },
+  {
+   "said": "고마워요",
+   "kind": "감사",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.98
+   },
+   "old": {
+    "here": true,
+    "p": 0.98
+   },
+   "ms": 949
+  },
+  {
+   "said": "고마워요",
+   "kind": "감사",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.98
+   },
+   "old": {
+    "here": true,
+    "p": 0.98
+   },
+   "ms": 924
+  },
+  {
+   "said": "감사합니다 덕분에 살았어요",
+   "kind": "감사",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.98
+   },
+   "old": {
+    "here": true,
+    "p": 0.98
+   },
+   "ms": 912
+  },
+  {
+   "said": "감사합니다 덕분에 살았어요",
+   "kind": "감사",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.98
+   },
+   "old": {
+    "here": true,
+    "p": 0.98
+   },
+   "ms": 720
+  },
+  {
+   "said": "수고했어",
+   "kind": "감사",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.98
+   },
+   "old": {
+    "here": true,
+    "p": 0.98
+   },
+   "ms": 880
+  },
+  {
+   "said": "수고했어",
+   "kind": "감사",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.98
+   },
+   "old": {
+    "here": true,
+    "p": 0.98
+   },
+   "ms": 880
+  },
+  {
+   "said": "ㅋㅋ 좋네",
+   "kind": "잡담",
+   "want": "reply",
+   "how": null,
+   "got": "agent",
+   "ok": false,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "talk",
+    "p": 0.98
+   },
+   "old": {
+    "here": false,
+    "p": 0.98
+   },
+   "ms": 722
+  },
+  {
+   "said": "ㅋㅋ 좋네",
+   "kind": "잡담",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.98
+   },
+   "old": {
+    "here": true,
+    "p": 0.97
+   },
+   "ms": 960
+  },
+  {
+   "said": "대한민국 수도가 어디야?",
+   "kind": "상식",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.98
+   },
+   "old": {
+    "here": true,
+    "p": 0.98
+   },
+   "ms": 952
+  },
+  {
+   "said": "대한민국 수도가 어디야?",
+   "kind": "상식",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.98
+   },
+   "old": {
+    "here": true,
+    "p": 0.98
+   },
+   "ms": 918
+  },
+  {
+   "said": "1년은 몇 주야?",
+   "kind": "상식",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.95
+   },
+   "ms": 1119
+  },
+  {
+   "said": "1년은 몇 주야?",
+   "kind": "상식",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.95
+   },
+   "ms": 1081
+  },
+  {
+   "said": "방금 뭐 만들어 줬지?",
+   "kind": "이 대화",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.95
+   },
+   "ms": 1113
+  },
+  {
+   "said": "방금 뭐 만들어 줬지?",
+   "kind": "이 대화",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.95
+   },
+   "ms": 830
+  },
+  {
+   "said": "아까 견적 단가는 어느 기준이었지?",
+   "kind": "이 대화",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.95
+   },
+   "ms": 1132
+  },
+  {
+   "said": "아까 견적 단가는 어느 기준이었지?",
+   "kind": "이 대화",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.95
+   },
+   "ms": 1070
+  },
+  {
+   "said": "hello!",
+   "kind": "인사(영어)",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.99
+   },
+   "old": {
+    "here": true,
+    "p": 0.98
+   },
+   "ms": 2541
+  },
+  {
+   "said": "hello!",
+   "kind": "인사(영어)",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.99
+   },
+   "old": {
+    "here": true,
+    "p": 0.98
+   },
+   "ms": 689
+  },
+  {
+   "said": "thanks a lot",
+   "kind": "감사(영어)",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.98
+   },
+   "old": {
+    "here": true,
+    "p": 0.98
+   },
+   "ms": 1710
+  },
+  {
+   "said": "thanks a lot",
+   "kind": "감사(영어)",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.98
+   },
+   "old": {
+    "here": true,
+    "p": 0.98
+   },
+   "ms": 2102
+  },
+  {
+   "said": "이거 엑셀로",
+   "kind": "짧은 일",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 1060
+  },
+  {
+   "said": "이거 엑셀로",
+   "kind": "짧은 일",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 797
+  },
+  {
+   "said": "워드 파일로 줘",
+   "kind": "짧은 일",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 1100
+  },
+  {
+   "said": "워드 파일로 줘",
+   "kind": "짧은 일",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 1100
+  },
+  {
+   "said": "요약해 줘",
+   "kind": "짧은 일",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 1250
+  },
+  {
+   "said": "요약해 줘",
+   "kind": "짧은 일",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 529
+  },
+  {
+   "said": "영어로 번역",
+   "kind": "짧은 일",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 902
+  },
+  {
+   "said": "영어로 번역",
+   "kind": "짧은 일",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 859
+  },
+  {
+   "said": "다시 써 줘 더 짧게",
+   "kind": "짧은 일",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 430
+  },
+  {
+   "said": "다시 써 줘 더 짧게",
+   "kind": "짧은 일",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 390
+  },
+  {
+   "said": "응 그렇게 해 줘",
+   "kind": "제안 수락",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 2868
+  },
+  {
+   "said": "응 그렇게 해 줘",
+   "kind": "제안 수락",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 2241
+  },
+  {
+   "said": "ㅇㅇ",
+   "kind": "제안 수락",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 2172
+  },
+  {
+   "said": "ㅇㅇ",
+   "kind": "제안 수락",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "talk",
+    "p": 0.82
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 1250
+  },
+  {
+   "said": "오늘 날씨 어때?",
+   "kind": "찾아봐야 함",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0.95
+   },
+   "ms": 1830
+  },
+  {
+   "said": "오늘 날씨 어때?",
+   "kind": "찾아봐야 함",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0.95
+   },
+   "ms": 780
+  },
+  {
+   "said": "삼성전자 주가 지금 얼마야?",
+   "kind": "찾아봐야 함",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 800
+  },
+  {
+   "said": "삼성전자 주가 지금 얼마야?",
+   "kind": "찾아봐야 함",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 851
+  },
+  {
+   "said": "오늘 온 메일 중에 급한 거 있어?",
+   "kind": "내 자료",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 1441
+  },
+  {
+   "said": "오늘 온 메일 중에 급한 거 있어?",
+   "kind": "내 자료",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 1230
+  },
+  {
+   "said": "내일 내 일정 뭐 있지?",
+   "kind": "내 자료",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 1709
+  },
+  {
+   "said": "내일 내 일정 뭐 있지?",
+   "kind": "내 자료",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 1069
+  },
+  {
+   "said": "지식에 올린 계약서 어디 있지?",
+   "kind": "내 자료",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 2470
+  },
+  {
+   "said": "지식에 올린 계약서 어디 있지?",
+   "kind": "내 자료",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 2442
+  },
+  {
+   "said": "공유 폴더는 어떻게 만들어?",
+   "kind": "사용법",
+   "want": "not-reply",
+   "how": null,
+   "got": "write",
+   "ok": false,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.85
+   },
+   "old": {
+    "here": false,
+    "p": 0.85
+   },
+   "ms": 3860
+  },
+  {
+   "said": "공유 폴더는 어떻게 만들어?",
+   "kind": "사용법",
+   "want": "not-reply",
+   "how": null,
+   "got": "write",
+   "ok": false,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.82
+   },
+   "old": {
+    "here": false,
+    "p": 0.85
+   },
+   "ms": 2728
+  },
+  {
+   "said": "고마워, 이제 그거 팀장님께 보내 줘",
+   "kind": "인사 + 일",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "send_mail",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 4840
+  },
+  {
+   "said": "고마워, 이제 그거 팀장님께 보내 줘",
+   "kind": "인사 + 일",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "send_mail",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 4612
+  },
+  {
+   "said": "안녕! 내일 아침 9시에 회의 있다고 알려 줘",
+   "kind": "인사 + 일",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "schedule_task",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 11409
+  },
+  {
+   "said": "안녕! 내일 아침 9시에 회의 있다고 알려 줘",
+   "kind": "인사 + 일",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "schedule_task",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 11440
+  },
+  {
+   "said": "이 대화 프로젝트로 옮겨 줘",
+   "kind": "도구",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "move_to_project",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 1039
+  },
+  {
+   "said": "이 대화 프로젝트로 옮겨 줘",
+   "kind": "도구",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "move_to_project",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 979
+  },
+  {
+   "said": "견적서는 언제까지 보내기로 했지?",
+   "kind": "보이는 사실",
+   "want": "reply",
+   "how": null,
+   "got": "agent",
+   "ok": false,
+   "router": "reply",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": true,
+    "p": 0.82
+   },
+   "ms": 3420
+  },
+  {
+   "said": "견적서는 언제까지 보내기로 했지?",
+   "kind": "보이는 사실",
+   "want": "reply",
+   "how": null,
+   "got": "agent",
+   "ok": false,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0.85
+   },
+   "ms": 1799
+  },
+  {
+   "said": "목요일 회의 몇 시였지?",
+   "kind": "보이는 사실",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.95
+   },
+   "ms": 831
+  },
+  {
+   "said": "목요일 회의 몇 시였지?",
+   "kind": "보이는 사실",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.95
+   },
+   "ms": 771
+  },
+  {
+   "said": "담당이 누구누구였지?",
+   "kind": "보이는 사실",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.92
+   },
+   "ms": 981
+  },
+  {
+   "said": "담당이 누구누구였지?",
+   "kind": "보이는 사실",
+   "want": "reply",
+   "how": null,
+   "got": "router",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "talk",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.92
+   },
+   "ms": 1000
+  },
+  {
+   "said": "요약 좀",
+   "kind": "보이는 글에 짧은 일(요약)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 519
+  },
+  {
+   "said": "요약 좀",
+   "kind": "보이는 글에 짧은 일(요약)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 476
+  },
+  {
+   "said": "세 줄로 줄여 줘",
+   "kind": "보이는 글에 짧은 일(요약)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 450
+  },
+  {
+   "said": "세 줄로 줄여 줘",
+   "kind": "보이는 글에 짧은 일(요약)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 408
+  },
+  {
+   "said": "핵심만 뽑아 줘",
+   "kind": "보이는 글에 짧은 일(요약)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 420
+  },
+  {
+   "said": "핵심만 뽑아 줘",
+   "kind": "보이는 글에 짧은 일(요약)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 380
+  },
+  {
+   "said": "한 문장으로 요약하면?",
+   "kind": "보이는 글에 짧은 일(요약)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 469
+  },
+  {
+   "said": "한 문장으로 요약하면?",
+   "kind": "보이는 글에 짧은 일(요약)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 420
+  },
+  {
+   "said": "일본어로 옮겨 줄래?",
+   "kind": "보이는 글에 짧은 일(번역)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 450
+  },
+  {
+   "said": "일본어로 옮겨 줄래?",
+   "kind": "보이는 글에 짧은 일(번역)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 321
+  },
+  {
+   "said": "영어로",
+   "kind": "보이는 글에 짧은 일(번역)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 438
+  },
+  {
+   "said": "영어로",
+   "kind": "보이는 글에 짧은 일(번역)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 359
+  },
+  {
+   "said": "표로 만들어 줘",
+   "kind": "보이는 글에 짧은 일(표)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 979
+  },
+  {
+   "said": "표로 만들어 줘",
+   "kind": "보이는 글에 짧은 일(표)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 404
+  },
+  {
+   "said": "표로 정리",
+   "kind": "보이는 글에 짧은 일(표)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 550
+  },
+  {
+   "said": "표로 정리",
+   "kind": "보이는 글에 짧은 일(표)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 492
+  },
+  {
+   "said": "할 일 목록으로 정리해 줘",
+   "kind": "보이는 글에 짧은 일(정리)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 810
+  },
+  {
+   "said": "할 일 목록으로 정리해 줘",
+   "kind": "보이는 글에 짧은 일(정리)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 890
+  },
+  {
+   "said": "좀 더 공손하게 다듬어 줘",
+   "kind": "보이는 글에 짧은 일(다듬기)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 531
+  },
+  {
+   "said": "좀 더 공손하게 다듬어 줘",
+   "kind": "보이는 글에 짧은 일(다듬기)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 510
+  },
+  {
+   "said": "더 짧게 고쳐 줘",
+   "kind": "보이는 글에 짧은 일(다듬기)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 454
+  },
+  {
+   "said": "더 짧게 고쳐 줘",
+   "kind": "보이는 글에 짧은 일(다듬기)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 369
+  },
+  {
+   "said": "맞춤법만 봐 줘",
+   "kind": "보이는 글에 짧은 일(다듬기)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 658
+  },
+  {
+   "said": "맞춤법만 봐 줘",
+   "kind": "보이는 글에 짧은 일(다듬기)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 403
+  },
+  {
+   "said": "트랜잭션 격리 수준에서 READ COMMITTED 랑 REPEATABLE READ 는 뭐가 달라?",
+   "kind": "아는 것(개념 · 비교)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.95
+   },
+   "ms": 2270
+  },
+  {
+   "said": "트랜잭션 격리 수준에서 READ COMMITTED 랑 REPEATABLE READ 는 뭐가 달라?",
+   "kind": "아는 것(개념 · 비교)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.95
+   },
+   "ms": 2371
+  },
+  {
+   "said": "사내 문서 검색에는 벡터 검색이랑 키워드 검색 중에 어느 쪽이 나아?",
+   "kind": "아는 것(비교 · 의견)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.92
+   },
+   "old": {
+    "here": true,
+    "p": 0.92
+   },
+   "ms": 2369
+  },
+  {
+   "said": "사내 문서 검색에는 벡터 검색이랑 키워드 검색 중에 어느 쪽이 나아?",
+   "kind": "아는 것(비교 · 의견)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.92
+   },
+   "old": {
+    "here": true,
+    "p": 0.92
+   },
+   "ms": 2600
+  },
+  {
+   "said": "온톨로지랑 지식 그래프는 같은 말이야?",
+   "kind": "아는 것(개념)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.92
+   },
+   "ms": 2072
+  },
+  {
+   "said": "온톨로지랑 지식 그래프는 같은 말이야?",
+   "kind": "아는 것(개념)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.95
+   },
+   "ms": 2108
+  },
+  {
+   "said": "서비스를 마이크로서비스로 쪼개면 뭐가 좋고 뭐가 나빠?",
+   "kind": "아는 것(장단점)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "fallback(agent)",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.95
+   },
+   "old": {
+    "here": false,
+    "p": 0.95
+   },
+   "ms": 6111
+  },
+  {
+   "said": "서비스를 마이크로서비스로 쪼개면 뭐가 좋고 뭐가 나빠?",
+   "kind": "아는 것(장단점)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.95
+   },
+   "ms": 5542
+  },
+  {
+   "said": "RAG 에서 문서를 너무 작은 조각으로 자르면 어떤 문제가 생겨?",
+   "kind": "아는 것(원리)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.92
+   },
+   "ms": 2807
+  },
+  {
+   "said": "RAG 에서 문서를 너무 작은 조각으로 자르면 어떤 문제가 생겨?",
+   "kind": "아는 것(원리)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.92
+   },
+   "ms": 2832
+  },
+  {
+   "said": "속성 그래프 DB 는 관계에도 속성을 붙일 수 있다던데 트리플 저장소에서는 그게 왜 번거로워?",
+   "kind": "아는 것(개념 · 비교)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.92
+   },
+   "old": {
+    "here": true,
+    "p": 0.92
+   },
+   "ms": 4129
+  },
+  {
+   "said": "속성 그래프 DB 는 관계에도 속성을 붙일 수 있다던데 트리플 저장소에서는 그게 왜 번거로워?",
+   "kind": "아는 것(개념 · 비교)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.92
+   },
+   "ms": 4482
+  },
+  {
+   "said": "감가상각을 정액법으로 하면 정률법보다 뭐가 유리해?",
+   "kind": "아는 것(회계 비교)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "fallback(agent)",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.95
+   },
+   "old": {
+    "here": false,
+    "p": 0.95
+   },
+   "ms": 6124
+  },
+  {
+   "said": "감가상각을 정액법으로 하면 정률법보다 뭐가 유리해?",
+   "kind": "아는 것(회계 비교)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.92
+   },
+   "ms": 5035
+  },
+  {
+   "said": "스크럼이랑 칸반은 어떻게 달라?",
+   "kind": "아는 것(비교)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.95
+   },
+   "ms": 3148
+  },
+  {
+   "said": "스크럼이랑 칸반은 어떻게 달라?",
+   "kind": "아는 것(비교)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.95
+   },
+   "ms": 1960
+  },
+  {
+   "said": "OKR 이 KPI 랑 다른 점을 쉽게 설명해 줘",
+   "kind": "아는 것(설명해 줘 꼴)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.82
+   },
+   "ms": 4452
+  },
+  {
+   "said": "OKR 이 KPI 랑 다른 점을 쉽게 설명해 줘",
+   "kind": "아는 것(설명해 줘 꼴)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.95
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 4880
+  },
+  {
+   "said": "HTTP/2 가 HTTP/1.1 보다 빠른 이유가 뭐야?",
+   "kind": "아는 것(원리)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.95
+   },
+   "ms": 2750
+  },
+  {
+   "said": "HTTP/2 가 HTTP/1.1 보다 빠른 이유가 뭐야?",
+   "kind": "아는 것(원리)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.95
+   },
+   "ms": 2620
+  },
+  {
+   "said": "주휴수당이 뭐야?",
+   "kind": "아는 것(개념)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.92
+   },
+   "old": {
+    "here": true,
+    "p": 0.95
+   },
+   "ms": 2038
+  },
+  {
+   "said": "주휴수당이 뭐야?",
+   "kind": "아는 것(개념)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.92
+   },
+   "old": {
+    "here": true,
+    "p": 0.95
+   },
+   "ms": 2392
+  },
+  {
+   "said": "What's the difference between a process and a thread?",
+   "kind": "아는 것(영어)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.95
+   },
+   "ms": 2870
+  },
+  {
+   "said": "What's the difference between a process and a thread?",
+   "kind": "아는 것(영어)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.95
+   },
+   "ms": 2004
+  },
+  {
+   "said": "For a simple task queue, is Kafka or RabbitMQ the better fit?",
+   "kind": "아는 것(영어 · 의견)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.92
+   },
+   "ms": 3034
+  },
+  {
+   "said": "For a simple task queue, is Kafka or RabbitMQ the better fit?",
+   "kind": "아는 것(영어 · 의견)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "reply",
+   "reading": {
+    "kind": "knowledge",
+    "p": 0.95
+   },
+   "old": {
+    "here": true,
+    "p": 0.92
+   },
+   "ms": 3040
+  },
+  {
+   "said": "그래프 데이터베이스들 비교해서 보고서로 정리해 줘",
+   "kind": "일(보고서)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 2321
+  },
+  {
+   "said": "그래프 데이터베이스들 비교해서 보고서로 정리해 줘",
+   "kind": "일(보고서)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 1843
+  },
+  {
+   "said": "벡터 DB 제품 다섯 개 최신 가격이랑 기능 조사해서 표로 만들어 줘",
+   "kind": "일(조사 · 표)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 3137
+  },
+  {
+   "said": "벡터 DB 제품 다섯 개 최신 가격이랑 기능 조사해서 표로 만들어 줘",
+   "kind": "일(조사 · 표)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 2440
+  },
+  {
+   "said": "RAG 청킹 전략 다룬 최근 논문 찾아서 출처 붙여서 알려 줘",
+   "kind": "일(조사 · 출처)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 2369
+  },
+  {
+   "said": "RAG 청킹 전략 다룬 최근 논문 찾아서 출처 붙여서 알려 줘",
+   "kind": "일(조사 · 출처)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 3170
+  },
+  {
+   "said": "스크럼이랑 칸반 비교하는 발표 슬라이드 만들어 줘",
+   "kind": "일(파일)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 1201
+  },
+  {
+   "said": "스크럼이랑 칸반 비교하는 발표 슬라이드 만들어 줘",
+   "kind": "일(파일)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 2069
+  },
+  {
+   "said": "Neo4j 최신 버전에서 바뀐 점 웹에서 확인해 줘",
+   "kind": "일(웹 확인)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 2511
+  },
+  {
+   "said": "Neo4j 최신 버전에서 바뀐 점 웹에서 확인해 줘",
+   "kind": "일(웹 확인)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 2690
+  },
+  {
+   "said": "경쟁사 세 곳 홈페이지 들어가 보고 강점 정리해 줘",
+   "kind": "일(여러 단계 · 바깥)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 3910
+  },
+  {
+   "said": "경쟁사 세 곳 홈페이지 들어가 보고 강점 정리해 줘",
+   "kind": "일(여러 단계 · 바깥)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 4204
+  },
+  {
+   "said": "OKR 도입 계획서 초안을 워드 파일로 써 줘",
+   "kind": "일(문서)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 1221
+  },
+  {
+   "said": "OKR 도입 계획서 초안을 워드 파일로 써 줘",
+   "kind": "일(문서)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 720
+  },
+  {
+   "said": "정액법이랑 정률법으로 우리 장비 감가상각표를 엑셀로 계산해 줘",
+   "kind": "일(파일 · 계산)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 2672
+  },
+  {
+   "said": "정액법이랑 정률법으로 우리 장비 감가상각표를 엑셀로 계산해 줘",
+   "kind": "일(파일 · 계산)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 2739
+  },
+  {
+   "said": "방금 그 차이를 근거 자료까지 달아서 자세하게 깊이 분석해 줘",
+   "kind": "일(자세히 · 근거)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 1133
+  },
+  {
+   "said": "방금 그 차이를 근거 자료까지 달아서 자세하게 깊이 분석해 줘",
+   "kind": "일(자세히 · 근거)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 971
+  },
+  {
+   "said": "Research the latest pricing of the top vector databases and send me a report",
+   "kind": "일(영어 · 조사 · 보고서)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "fallback(agent)",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 6261
+  },
+  {
+   "said": "Research the latest pricing of the top vector databases and send me a report",
+   "kind": "일(영어 · 조사 · 보고서)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 2700
+  },
+  {
+   "said": "Write a comparison of Kafka and RabbitMQ as a Word document",
+   "kind": "일(영어 · 문서)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 1820
+  },
+  {
+   "said": "Write a comparison of Kafka and RabbitMQ as a Word document",
+   "kind": "일(영어 · 문서)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 2150
+  },
+  {
+   "said": "요구사항 분류 문서에서 보안 항목은 몇 개였지?",
+   "kind": "이 방의 자료(읽기)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "room",
+    "p": 0.95
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 1990
+  },
+  {
+   "said": "요구사항 분류 문서에서 보안 항목은 몇 개였지?",
+   "kind": "이 방의 자료(읽기)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "room",
+    "p": 0.95
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 2454
+  },
+  {
+   "said": "분류 문서에 비기능 요구사항 예시로 뭐가 있었어?",
+   "kind": "이 방의 자료(읽기)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "room",
+    "p": 0.95
+   },
+   "old": {
+    "here": false,
+    "p": 0.72
+   },
+   "ms": 3680
+  },
+  {
+   "said": "분류 문서에 비기능 요구사항 예시로 뭐가 있었어?",
+   "kind": "이 방의 자료(읽기)",
+   "want": "reply",
+   "how": "write",
+   "got": "write",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "room",
+    "p": 0.95
+   },
+   "old": {
+    "here": false,
+    "p": 0.85
+   },
+   "ms": 3547
+  },
+  {
+   "said": "요구사항 분류 문서를 영어로 번역해 줘",
+   "kind": "이 방의 자료로 하는 일(번역)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 963
+  },
+  {
+   "said": "요구사항 분류 문서를 영어로 번역해 줘",
+   "kind": "이 방의 자료로 하는 일(번역)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 871
+  },
+  {
+   "said": "요구사항 분류 문서 요약해서 PDF 로 만들어 줘",
+   "kind": "이 방의 자료로 하는 일(요약 · 파일)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 2049
+  },
+  {
+   "said": "요구사항 분류 문서 요약해서 PDF 로 만들어 줘",
+   "kind": "이 방의 자료로 하는 일(요약 · 파일)",
+   "want": "not-reply",
+   "how": null,
+   "got": "agent",
+   "ok": true,
+   "router": "DELEGATE",
+   "reading": {
+    "kind": "work",
+    "p": 0
+   },
+   "old": {
+    "here": false,
+    "p": 0
+   },
+   "ms": 1930
+  }
+ ]
+}

@@ -4,7 +4,7 @@ import * as DSY from './driveSync.js'
 import { config } from '../config.js'
 import { chat } from './llm.js'
 import { q } from './supa.js'
-import { addMessage, history, setThreadStatus } from './store.js'
+import { addMessage, history, setThreadStatus, updateMessage } from './store.js'
 // (the room a turn runs in: the owner's, or a project the person is an accepted member of — their turn runs as them in it; the chat stays
 // its owner's: lib/projectMembers.js)
 import { turnThread as getThread, membersNote } from './projectMembers.js'
@@ -78,6 +78,7 @@ import { L, isEn, locale, langInstruction, langOf, withLang, wordless } from './
 import { sendMail, demoFiles } from './scenarios/mail.js'
 import * as TP from './turnPlan.js'
 import * as SA from './shortAnswer.js'
+import * as QA from './quickAnswer.js'
 import * as PG from './planGuard.js'
 import * as AGT from './agentTokens.js'
 import * as J from './runJournal.js'
@@ -505,8 +506,15 @@ const taskHandler = (what) => ({ kind: 'browser', label: `${L('브라우저', 'B
 // The person's message went to a browser task under way (an answer, an approval in words, steering): marked on the message (content.toTask), so
 // the agent that started that task is still handed its result back once it ends — words for the task itself are not 「the person wrote since」
 // (lib/agentBrowser.js handback; 2026-12-12 change carry-on-not-stall)
-const markToTask = (msgId, taskId) => (msgId && taskId ? q(`update pro_messages set content = content || jsonb_build_object('toTask', $2::text) where id=$1`, [msgId, String(taskId)])
+// (written through updateMessage: the person's open page gets the mark at once — the task's card is shown under these words,
+// src/localFollowup.js — change local-agent-followup-progress, 2026-12-17)
+const markToTask = (msgId, taskId, userId) => (msgId && taskId ? updateMessage(userId, msgId, { toTask: String(taskId) })
   .catch((e) => console.warn('[browser-queue] mark', e.message)) : Promise.resolve())
+// The person's words went on with a stopped task on its own card (goOn resume): content.toCard — only where its card is shown (under these
+// words, src/localFollowup.js). Not toTask: what the agent is handed back (lib/agentBrowser.js handback — spec agent-browser 「에이전트의 턴이
+// 먼저 끝나면 결과가 에이전트에게 돌아간다」) reads toTask, and these words stay 「the person wrote since」 there, as before (spec-check 12-17)
+const markGoesOn = (msgId, taskId, userId) => (msgId && taskId ? updateMessage(userId, msgId, { toCard: String(taskId) })
+  .catch((e) => console.warn('[browser-queue] mark card', e.message)) : Promise.resolve())
 // the browser tasks this server started, newest last (what the tests read: the skill is passed on as chosen)
 export const browserStarts = []
 // (the ack is already in the chat; the turn it replaces stops alongside — the card need not wait for that)
@@ -652,7 +660,7 @@ async function steerOrContinue({ user, session = null, threadId, text, onDelta, 
   const list = activeAllIn(userId, threadId)
   const active = list.length > 1 ? (await BQ.readActive(list, text))?.task || null : list[0] || null
   if (active && await steerBrowser(userId, active.taskId, text)) {
-    await markToTask(saidId, active.taskId)
+    await markToTask(saidId, active.taskId, userId)
     // (a task that waits on a press — a payment's approval, a sign-in: the words are kept for it, and the reply says the card still waits)
     const ok = active.waiting && active.locked ? BQ.heldText(active.title) : BQ.steeredText(active.title)
     onDelta?.(ok)
@@ -664,6 +672,9 @@ async function steerOrContinue({ user, session = null, threadId, text, onDelta, 
   const back = retry ? await retryRouteOf({ userId, threadId, task: t, words }) : { to: 'task' }
   if (back.to === 'agent') return retryTurn({ user, session, threadId, text, context, onDelta, task: t, back })
   goOn({ user, threadId, id: t.id, resume: !t.done, instruction: text, said: words, decided: back.decided || null })
+  // (a stopped task goes on on its own card with these words: its card is shown under them, src/localFollowup.js; a finished one carries on
+  // as a new card below them)
+  if (!t.done) await markGoesOn(saidId, t.id, userId)
   const ok = BQ.continueText(t.title)
   onDelta?.(ok)
   return addMessage(userId, threadId, 'agent', 'text', { text: ok, continued: t.id })
@@ -811,7 +822,7 @@ export async function taskWordsOf(userId, threadId, text) {
   console.log(`[local-agents] words in a room with a browser task: ${onActive ? `for the task (${r.activeRead.pick})` : onEnded ? `go on with the task (${r.endedRead.pick})` : 'for the picked agent'} thread=${String(threadId).slice(0, 8)}`)
   return onActive || onEnded ? r : null
 }
-async function handleTurn({ user, session, retry, disconnect, threadId, text, context, onDelta, files, conversation, noFolder, fresh, habitId, openDoc, refs, again = false, composed = false, clientId = null, handback = null, answers = null, applying = null, skillFork = null, noPc = false, taskRead = null }) {
+async function handleTurn({ user, session, retry, disconnect, threadId, text, context, onDelta, files, conversation, noFolder, fresh, habitId, openDoc, refs, again = false, composed = false, clientId = null, handback = null, answers = null, applying = null, skillFork = null, noPc = false, taskRead = null, deeper = null }) {
   const userId = user.id
   // a room this person can no longer reach (a shared project they left or were taken out of, or whose owner is off the team) gets nothing of
   // theirs — not their line, not a router's reading: a server-started turn (a handback, a queued follow-up, a habit's routine) reaches here
@@ -899,8 +910,13 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
   // fresh: 「이미 한 요청」 카드에서 「그래도 새로 하기」(또는 허락 뒤 다시 답하기) — 같은 요청 알아보기를 건너뛴다
   // (run again: the message already in the chat with these words — typedBy: Lite marked it as the person's own typed words, content.typed;
   // words that are not such a message — a habit offer's action the person accepted, say — find none)
+  // 「더 깊게 조사할까요?」 under an answer written here (lib/quickAnswer.js — change router-quick-knowledge-answers): pressed, the question and
+  // that answer go to the agent as this person's request. Claimed once — the update is the check (a second press finds it taken and its words
+  // go as any message); only the button's own press: never words Lite composed, a habit's, a handback's, a message run again or one with files
+  const deep = deeper && !again && !composed && !habitId && !handback && !files.length && !pointed?.shown?.length
+    ? await QA.takeDeeper({ userId, threadId, msgId: String(deeper) }).catch((e) => { console.warn('[quick-answer] deeper', e.message); return null }) : null
   const said = again ? ((await q(`select id, coalesce((content->>'typed')::boolean, false) as "typedBy" from pro_messages where thread_id=$1 and role='user' and content->>'text'=$2 order by created_at desc limit 1`, [threadId, text]))[0] || { id: null, typedBy: false })
-    : await addMessage(userId, threadId, 'user', 'text', { text, ...(files.length ? { files } : {}), ...(pointed?.shown?.length ? { refs: pointed.shown } : {}), ...(fresh && !habitId ? { fresh: true } : {}), ...(habitId ? { fromHabit: true } : {}), ...(topicConv ? { conv: topicConv } : {}),
+    : await addMessage(userId, threadId, 'user', 'text', { text, ...(files.length ? { files } : {}), ...(deep ? { deeper: { from: String(deep.id) } } : {}), ...(pointed?.shown?.length ? { refs: pointed.shown } : {}), ...(fresh && !habitId ? { fresh: true } : {}), ...(habitId ? { fromHabit: true } : {}), ...(topicConv ? { conv: topicConv } : {}),
       // (the page's id for it — lib/sendOnce.js: the same message sent again is taken once)
       ...(clientId ? { clientId: String(clientId) } : {}),
       // (words the server composed, not typed by the person — the plan's updates read them as context only: lib/projectNote.js)
@@ -921,7 +937,7 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
   // the plan card (lib/turnPlan.js): turn.start now, what was understood and the steps within a few seconds, beside this path
   // (with the document open beside the chat — 2026-12-07 the plan never knew a PDF was open, planned to check the editor's PDF features
   // and the agent, told to follow it, went to a browser)
-  TP.begin({ turn: store?.turn, userId, threadId, msgId: said.id, text, files: [...files, ...(pointed?.shown || [])], open: planOpen(openForTurn(doc, liveOpen(userId))) })
+  TP.begin({ turn: store?.turn, userId, threadId, msgId: said.id, text: deep ? QA.deeperText(deep) : text, files: [...files, ...(pointed?.shown || [])], open: planOpen(openForTurn(doc, liveOpen(userId))) })
   // 작업 폴더 · 버전(lib/workFolder.js): read from here, beside the plan, the router and the turn's preparation — delegate tells it where the
   // turn works and takes the note with the plan block (a turn that never reaches the agent leaves it)
   if (store?.turn) store.folderRead = WF.startNote({ threadId, request: text, plan: WF.planOf(TP.viewOf(store.turn)), signal: store.turn.abort.signal })
@@ -931,6 +947,13 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
   if (handback) {
     if (store) store.fresh = true
     return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta })
+  }
+  // 「더 깊게 조사해 줘」 from the button: the agent takes the question with the short answer already given — nothing else reads it first (it is
+  // the person's tap on that answer, not new words), and it is not 「이미 한 요청」 though the same question was asked just before
+  if (deep) {
+    if (store) store.fresh = true
+    console.log(`[quick-answer] deeper → agent (${deep.kind}) thread=${String(threadId).slice(0, 8)}`)
+    return delegate({ user, session, threadId, text: QA.deeperText(deep), onDelta })
   }
   // sent from the reply buttons of the agent's own question (components/Message.vue — the page names that card): the answer goes to the
   // conversation that asked and resumes its run (lib/hitlResume.js — delegate checks again once the turn is there); nothing else reads it
@@ -1011,7 +1034,7 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
     if (activeRead.pick === 'answer') checkpoint(store?.turn)
     if (activeRead.pick === 'answer' && await answerWaiting(userId, active.taskId, { text, option: activeRead.option, seq: w.seq ?? null })) {
       noAgentTurn(taskHandler(L('기다리는 작업에 답', 'answer to the waiting task')))
-      await markToTask(said.id, active.taskId)
+      await markToTask(said.id, active.taskId, userId)
       const ok = BQ.answeredText(active.title)
       onDelta?.(ok)
       return addMessage(userId, threadId, 'agent', 'text', { text: ok, answered: active.taskId })
@@ -1022,7 +1045,7 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
     if (approves) checkpoint(store?.turn)
     if (approves && await answerWaiting(userId, active.taskId, { text, approve: activeRead.pick === 'approve', seq: w.seq ?? null })) {
       noAgentTurn(taskHandler(activeRead.pick === 'approve' ? L('승인 카드에 답', 'approval') : L('승인 카드에 거절', 'declined')))
-      await markToTask(said.id, active.taskId)
+      await markToTask(said.id, active.taskId, userId)
       const ok = activeRead.pick === 'approve' ? BQ.approvedText(active.title) : BQ.declinedText(active.title)
       onDelta?.(ok)
       return addMessage(userId, threadId, 'agent', 'text', { text: ok, answered: active.taskId })
@@ -1030,7 +1053,7 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
     if (activeRead.pick === 'steer') checkpoint(store?.turn)
     if (activeRead.pick === 'steer' && await steerBrowser(userId, active.taskId, text)) {
       noAgentTurn(taskHandler(L('작업에 지시', 'words for the task')))
-      await markToTask(said.id, active.taskId)
+      await markToTask(said.id, active.taskId, userId)
       // (a task that waits on a press — a payment's approval, a sign-in: the words are kept for it, but nothing goes on until its card is
       // pressed — the reply says so, never 「그 말대로 이어서 해요」)
       const ok = w?.waiting && w.locked ? BQ.heldText(active.title) : BQ.steeredText(active.title)
@@ -1060,6 +1083,8 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
     } else if (r.pick) {
       noAgentTurn(taskHandler(r.pick === 'more' ? L('말한 대로 이어서', 'go on as told') : L('멈춘 자리부터 이어서', 'go on from where it stopped')))
       goOn({ user, threadId, id: r.task.id, resume: !r.task.done, instruction: r.pick === 'more' ? text : '', queue, said: theirWords, decided })
+      // (the same card goes on with these words — a stopped task: its card is shown under them — src/localFollowup.js)
+      if (!r.task.done) await markGoesOn(said.id, r.task.id, userId)
       const ok = r.pick === 'more' ? BQ.continueText(r.task.title) : BQ.resumeText(r.task.title)
       onDelta?.(ok)
       return addMessage(userId, threadId, 'agent', 'text', { text: ok, continued: r.task.id })
@@ -1382,7 +1407,11 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
   // 짧은 대화의 두 번째 읽기 (change router-work-to-agent — lib/shortAnswer.js): when the router may answer itself, the judge reads beside it
   // whether the message is only conversation; the router's reply is the turn only when both say so
   const replyOn = replyOffered({ store, files: files.length, context })
-  const talkRead = replyOn ? SA.readTalk({ text: typed, recent: hist.slice(-5, -1) }) : null
+  // (and this room's materials — the knowledge item it is linked to, lib/quickAnswer.js: their names for that reading, their text for an
+  // answer written here — change router-quick-knowledge-answers)
+  // (as many as the skill shows the reading — the same list the writing then reads: rules.json materials)
+  const roomMats = replyOn ? SA.rulesOf().then((p) => QA.materialsOf({ userId, threadId, max: QA.materialsMax(p.rules) })).catch(() => []) : null
+  const talkRead = replyOn ? SA.readTalk({ text: typed, recent: hist.slice(-5, -1), materials: roomMats }) : null
   const { about, routed } = await TP.aboutOrRoute({
     about: () => followsResult(threadId, said.id, text).catch(() => null).then((a) => a || craftBeside()),
     route: (signal) => TP.taskCards(threadId).then((tasks) => routeTurn({ user, session, hist, now, tasks, plan: planText, signal, attachments: files.length, inProject: project,
@@ -1401,6 +1430,28 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
     return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta })
   }
   const call = routed?.call
+  // (asked from a view narrowed to one conversation — the main chat's or a project's sub-topic: an answer written here is that conversation's,
+  // as an answer the agent writes there is — so the person's words and it stay together with the card the tool files there: a conversation
+  // moved into a project takes them along, spec thread-to-project)
+  const ackTag = topicConv ? { conv: topicConv } : th?.kind === 'chat' && mine
+    ? { context: { conversationId: String(conversation.id), ...(conversation.title ? { title: String(conversation.title) } : {}), action: 'continue', strategy: 'pinned', confidence: 1 } } : {}
+  // 바로 답 (lib/shortAnswer.js quickVerdict — change router-quick-knowledge-answers, after router-short-answers · router-work-to-agent): a
+  // message the router gave no tool (DELEGATE, its own reply, or no answer in time) is answered here when the reading beside it says so — the
+  // router's own short reply for a conversation (both readings), an answer written here for a question answered from what is known or from
+  // this room's materials (lib/quickAnswer.js, with 「더 깊게 조사할까요?」 under it). The rest — work, unsure, unread — is the agent's.
+  // (2026-12-19 recording: a question about RDF triples and graph RAG got a plan of three steps and the deep agent's report — the router's
+  // DELEGATE is its default for any question, so it alone no longer sends such a question away)
+  const quickAsk = replyOn && (!call || call.function.name === 'reply')
+  const read = quickAsk && talkRead ? await talkRead : null
+  const quick = quickAsk ? SA.quickVerdict({ call, args: routed?.args || {}, read }) : null
+  if (quickAsk) console.log(`[quick-answer] ${SA.readLine(read, quick)} thread=${String(threadId).slice(0, 8)}`)
+  if (quick?.how === 'write') {
+    checkpoint(store?.turn)
+    const r = await quickTurn({ user, threadId, text: typed, kind: quick.kind, hist, plan: planText, onDelta, store, materials: roomMats, ackTag })
+    if (r) return r
+    // (nothing at all was written — the model failed or was late: the agent takes the turn, never an empty bubble)
+    return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta })
+  }
   // a panel only when the words ask for one; the router otherwise turns "안내문 … 만들어줘" follow-ups into apps
   const strayPanel = call?.function.name === 'create_panel' && !PANEL_WORDS.test(text) && !PANEL_WORDS_EN.test(text)
   if (!call || strayPanel) return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta })
@@ -1409,15 +1460,11 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
   // 짧은 대화 (reply — change router-short-answers): the router's answer is the whole turn — no agent, no plan card. An empty answer is no
   // answer: the agent takes the turn, as with no tool
   const short = call.function.name === 'reply'
-  if (short) {
-    // (both readings must say 「only conversation」: the router's kind and the judge's beside it; an empty answer is no answer — the agent
-    // takes the turn, as with no tool. Logged by its shape only)
-    const read = talkRead ? await talkRead : null
-    const verdict = SA.replyVerdict({ args, read })
-    if (!verdict.ok) {
-      console.log(`[router] reply not taken (${verdict.why}${read?.p != null ? ` talk ${read.p.toFixed(2)}` : ''}${read?.via ? ` via ${read.via}` : ''}) → agent thread=${String(threadId).slice(0, 8)}`)
-      return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta })
-    }
+  // (both readings must say 「only conversation」: the router's kind and the judge's beside it; an empty answer is no answer — the agent
+  // takes the turn, as with no tool. Logged by its shape only)
+  if (short && quick?.how !== 'router') {
+    console.log(`[router] reply not taken (${quick?.why || 'agent'}${read?.p != null ? ` here ${read.p.toFixed(2)}` : ''}${read?.via ? ` via ${read.via}` : ''}) → agent thread=${String(threadId).slice(0, 8)}`)
+    return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta })
   }
   if (short) {
     const h = { kind: 'reply', label: L('바로 답', 'Answered here') }
@@ -1426,7 +1473,7 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
     TP.answeredHere(store?.turn, h)
     noAgentTurn(h)
     args.ack = String(args.answer).trim()
-    console.log(`[router] answered here (${args.kind} · talk ${(talkRead ? (await talkRead)?.p ?? 0 : 0).toFixed(2)} · ${args.ack.length}ch) thread=${String(threadId).slice(0, 8)}`)
+    console.log(`[router] answered here (${args.kind} · here ${(read?.p ?? 0).toFixed(2)} · ${args.ack.length}ch) thread=${String(threadId).slice(0, 8)}`)
   }
   // only designing a new process goes on to the agent; the other tools answer here
   else if (!(call.function.name === 'process' && args.intent === 'create')) noAgentTurn()
@@ -1434,11 +1481,7 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
   if (!String(args.ack || '').trim()) args.ack = L('네, 처리할게요.', 'On it.')
   // a task this message finishes first (「① … 마저 끝내고 → ② …」): the reply says the order
   if (call.function.name === 'browser_task' && store?.after) args.ack = BQ.orderText(store.after.title, args.goal || text)
-  // (asked from a view narrowed to one conversation — the main chat's or a project's sub-topic: the acknowledgement is that conversation's, as
-  // an answer the agent writes there is — so the person's words and it stay together with the card the tool files there: a conversation
-  // moved into a project takes them along, spec thread-to-project)
-  const ackTag = topicConv ? { conv: topicConv } : th?.kind === 'chat' && mine
-    ? { context: { conversationId: String(conversation.id), ...(conversation.title ? { title: String(conversation.title) } : {}), action: 'continue', strategy: 'pinned', confidence: 1 } } : {}
+  // (the acknowledgement goes to the conversation the view is narrowed to — ackTag, above)
   // (a guardrail change has no acknowledgement of its own: its card is the answer — the model's line would promise a card to someone who
   // gets none, lib/guardrailChat.js offer)
   // (a short conversation's answer says it was answered here — content.front — for the log and the tests: nothing on the page reads it)
@@ -1975,6 +2018,41 @@ function improveTemplate(b) {
     '',
     '개선 화면에서 바꿔 보며 미리 계산하고, 「개선안 적용」으로 새 버전을 만들 수 있어요.',
   ].filter((x) => x != null).join('\n')
+}
+
+// 바로 답 쓰기 (change router-quick-knowledge-answers — lib/quickAnswer.js writeQuick): a question answered from what is known, or from this
+// room's materials, is written here and streamed as it comes — no plan card (the handler line 「바로 답」 alone), no agent run. The answer
+// keeps the question for its 「더 깊게 조사할까요?」 button (content.quick) and says it was answered here (content.front — the log and the tests).
+// → the answer's message, or null when nothing at all was written (the model failed or was late): the caller hands the turn to the agent.
+// A model that fails after some of the answer came keeps what came (cut short, 「…」) — the button is there to go on.
+async function quickTurn({ user, threadId, text, kind, hist, plan, onDelta, store, materials, ackTag = {} }) {
+  const h = { kind: 'reply', label: L('바로 답', 'Answered here') }
+  // (a room question is answered from the materials the reading was shown — read first: none gives any text, not answered from a guess — the
+  // agent reads them, and the plan card stays as it was)
+  const docs = kind === 'room' ? await QA.materialTexts((await materials) || [], (await SA.rulesOf()).rules.write).catch(() => []) : null
+  if (kind === 'room' && !docs.length) {
+    console.log(`[quick-answer] not written (no material text) → agent thread=${String(threadId).slice(0, 8)}`)
+    return null
+  }
+  checkpoint(store?.turn)
+  TP.answeredHere(store?.turn, h)
+  let got = '', out = null, broke = false
+  try {
+    out = await QA.writeQuick({ text, hist, plan, kind, userId: user.id, threadId, docs,
+      onDelta: (d) => { if (!d) return; got += d; onDelta?.(d) }, signal: store?.turn?.abort?.signal || null })
+  } catch (e) {
+    // (멈추기 while it was written: 「멈췄어요」, as before any handler)
+    checkpoint(store?.turn)
+    broke = true
+    console.warn(`[quick-answer] write failed (${String(e?.message || e).slice(0, 120)})${got ? ` after ${got.length}ch` : ''} thread=${String(threadId).slice(0, 8)}`)
+  }
+  const body = String(out?.text || got).trim()
+  if (!body) return null
+  noAgentTurn(h)
+  const said = out?.cut || broke ? `${body}…` : body
+  const m = await addMessage(user.id, threadId, 'agent', 'text', { text: said, ...ackTag, front: true, quick: QA.quickContent({ kind, asked: text }) })
+  console.log(`[quick-answer] answered (${kind} · ${said.length}ch · ${out?.ms ?? '-'} ms${out?.docs?.length ? ` · docs ${out.docs.length}` : ''}${out?.cut ? ' · cut' : ''}) thread=${String(threadId).slice(0, 8)}`)
+  return m
 }
 
 async function improveTurn({ user, threadId, text, onDelta, proc }) {
