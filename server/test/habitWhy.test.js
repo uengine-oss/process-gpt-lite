@@ -133,6 +133,10 @@ test('HW-U-04 draftNote 한 바퀴 · 시트 저장 — 사람의 줄에 없는 
   const t2 = out.note.tools[0]
   assert.equal(t2.why, '「파케스트를 잘 만들어주거든」', '시트가 보내지 않은 칸은 서버가 이어받는다')
   assert.ok(Date.parse(t2.modified) >= Date.parse(t.modified), '쓰는 방법이 바뀌었으니 modified 가 새로워진다')
+  // a sheet that sends its own why · when · modified: not taken, the server's stay
+  const forged = await N.editNote(u, th, { baseId: out.id, note: { ...out.note, tools: [{ ...out.note.tools[0], why: '「사람이 한 적 없는 말」', how_to_apply: '「지어낸 때」', modified: '2001-01-01T00:00:00.000Z' }] } })
+  assert.deepEqual([forged.note.tools[0].why, forged.note.tools[0].how_to_apply], [t2.why, t2.how_to_apply])
+  assert.notEqual(forged.note.tools[0].modified, '2001-01-01T00:00:00.000Z')
   const got = await N.getNote(u, th)
   assert.equal(got.note.tools[0].why, t2.why)
   // a second plan model answer without a quote does not drop it

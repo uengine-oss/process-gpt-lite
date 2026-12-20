@@ -939,8 +939,8 @@ export async function editNote(userId, threadId, body) {
       }
       merged = true
     }
-    // (a tool keeps its why · when · modified — the server's: carryTools)
-    next.tools = carryTools(next.tools, cur?.note)
+    // (a tool keeps its why · when · modified — the server's, never the sheet's: what the sheet sent of them is dropped, carryTools gives the earlier ones)
+    next.tools = carryTools(next.tools.map(({ why: _w, how_to_apply: _a, modified: _m, ...t }) => t), cur?.note)
     // (a habit the person wrote in the sheet themselves: who and when — as one the AI kept says whose approval it came from; how it came is
     // none — the person wrote it)
     next.habits = (next.habits || []).map((x) => (x.by ? x : { ...x, by: String(userId).slice(0, 64), at: x.at || new Date().toISOString(), modified: x.modified || new Date().toISOString() }))
