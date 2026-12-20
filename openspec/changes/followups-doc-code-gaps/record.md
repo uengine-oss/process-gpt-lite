@@ -15,7 +15,10 @@
 - 녹화 중 찾은 결함: 없었다. 도구 관련 사항: 이 작업 트리에는 node_modules 가 없어 시험하는 동안만 이웃 작업 트리의 것을 링크했다(`pgpt-pro/node_modules` 에는 pako · utif · @a2ui 가 없어 화면이 비었고, `process-gpt-lite-knowledge-types/node_modules` 로 바꿔 통과했다). 링크는 시험 후 삭제했다.
 - 제작 파일 삭제 · 2026-12-20 16:50 · 29곳 · 120.3MB (파일 327개 — `pgpt-pro/demo/product/followups-doc-code-gaps-demo-ko` 폴더 전체(녹화 · 편집 · 나레이션 · 장면 · 최종본 · record.mjs · sections.json · cut.json · upload.json · NOTES.md), `pgpt-pro/demo/explain/` 의 `followups-doc-code-gaps` 도해 7 · 그림 9 · 대본 · 나레이션 · 미리 보기 · 최종본 4, 슬라이드 캐시 3, /tmp 의 녹화용 웹 빌드 · 시험 실행 스크립트 · 업로드 기록 · 로그, 이 작업 트리의 시험 보고 폴더(`e2e/reports`, git 제외). 두 링크 모두 oEmbed 200 을 확인하고 링크를 push 한 뒤 지웠다. 데모 계정과 사진용 계정 둘(`pro-rt-fu-gaps-shot` · `pro-rt-fu-gaps-probe`)의 행도 지웠다. git 이 추적하는 시험 사진 · 장면 사진은 남겼다)
 
+
+- 검증 · 2026-12-20 16:55 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 검증 · 2026-12-20 16:57 · 단계 A+B · 통과 (verify.md)
+
 ## 검수 요청
 
-- 검수 요청 · 2026-12-20 16:51
-- 검증 · 2026-12-20 16:55 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 검수 요청 · 2026-12-20 16:59
