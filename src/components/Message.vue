@@ -334,6 +334,12 @@ function openCtx() {
 // 「… 로 편집」 does). One the agent left in its workspace has no address yet: it is published once (POST
 // /messages/:id/open-file, as opening it does) so the preview is ready before it is pressed.
 const media = computed(() => (props.msg.kind === 'file' ? mediaKindOf(c.value) : ''))
+// where its sound · video plays (src/mediaDock.js): this message on this page — the mini player's 「원래 자리로」 comes back here (?m=)
+const mediaOrigin = computed(() => {
+  const project = app.projects.find((p) => p.id === props.msg.thread_id)
+  return { kind: 'chat', msgId: props.msg.id, threadId: props.msg.thread_id, path: router.currentRoute.value.path,
+    place: project?.title || (props.msg.thread_id === app.mainThread?.id ? '채팅' : '') }
+})
 const resolved = ref('')
 const mediaErr = ref('')
 const mediaUrl = computed(() => c.value.url || resolved.value)
@@ -651,7 +657,7 @@ onMounted(async () => {
       <p v-if="c.fromTask?.title" class="ashared fromtask" data-testid="file-from-task">{{ c.fromTask.by === 'person' ? `「${c.fromTask.title}」 작업에서 받은 파일 · 직접 제어하며 받음` : `「${c.fromTask.title}」 작업에서 받은 파일` }}</p>
       <!-- a picture to look at, a sound or a video that plays right here (on the phone too) -->
       <!-- (held · right-clicked, the preview is the card too: its menu — never the phone's own callout on the picture) -->
-      <MediaPreview v-if="media && mediaUrl" v-hold="holdFile(msg, onFileHold)" hold-tap :kind="media" :src="mediaUrl" :name="c.name" @open="pressFile(msg, null, openFile)" @play="sawShare(c.shared?.shareId)" />
+      <MediaPreview v-if="media && mediaUrl" v-hold="holdFile(msg, onFileHold)" hold-tap :kind="media" :src="mediaUrl" :name="c.name" :origin="mediaOrigin" @open="pressFile(msg, null, openFile)" @play="sawShare(c.shared?.shareId)" />
       <small v-else-if="media && mediaErr" class="playerr">{{ mediaErr }}</small>
       <!-- 폴더에 정리 — what it did (the suggestion itself is in the card's menu): 「‘견적서’에 정리했어요 · 열기」 -->
       <p v-if="filing?.filed" class="ashared filed" data-test="filing-line"><Icon name="check" :size="12" />

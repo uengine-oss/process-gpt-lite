@@ -356,7 +356,7 @@ defineExpose({ focus: () => ta.value?.focus() })
 </script>
 
 <template>
-  <div class="composer" :class="{ panel: app.panelMode, pglarmed: pglArmed && !overlay, pglover: pglOver }" :data-folded="folded ? 'yes' : 'no'" data-test="chat-composer"
+  <div class="composer" :class="{ panel: app.panelMode, pglarmed: pglArmed && !overlay, pglover: pglOver }" :data-folded="folded ? 'yes' : 'no'" data-test="chat-composer" data-keep-clear
     @dragenter="pglEnter" @dragover="pglMove" @dragleave="pglLeave" @drop="pglDrop">
     <Transition name="fade">
       <div v-if="pglArmed && !overlay" class="pglhint" data-test="chat-dropzone" aria-hidden="true"><span>✦</span>{{ pglWords }}</div>
