@@ -78,3 +78,4 @@ NODE_PATH=<word-extractor 가 든 폴더> node eval/personWays/live.mjs /Users/u
 - 2026-12-20T15:44:04+09:00 · A-1220-03 · 승인 · PO · 검토자 · Lite 습관 저장 방식 — Claude 메모 형식 맞추기(추천 A 지금 + B 다음) · 글: 추천선택
 - 검증 · 2026-12-20 15:59 · 단계 A+B · 통과 (verify.md)
 - 검증 · 2026-12-20 16:02 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 검증 · 2026-12-20 16:05 · 단계 A+B · 통과 (verify.md)
