@@ -77,7 +77,9 @@ export function openOf(open, inPlace = false) {
 // whether the message is one the plan should keep (memory — design turnplan §4.2: the plan's purpose, deliverables and tools are rewritten after
 // such a turn; its principles — ways, conditions, decisions — are the working agent's to judge in the turn, lib/projectPrinciple.js, 2026-12-06)
 // open: the document open beside the chat (openOf) — the message is about it, and its steps work on it
-export function frontMessages({ text, files = [], hist = [], tasks = [], project = false, note = '', open = null }) {
+// ways: the person's ways from their other projects (lib/personWays.js waysNote — '' when none, or outside a project): background too — the work
+// one of them does is planned that way unless this project's principles say otherwise (2026-12-19 change person-habits-across-projects)
+export function frontMessages({ text, files = [], hist = [], tasks = [], project = false, note = '', open = null, ways = '' }) {
   const lang = isEn()
     ? 'Write "understood" and "steps" in English.'
     : 'Write "understood" and "steps" in the language of the person\'s message. When the message has no words of its own (only a link, a file or an attachment), write them in Korean, in polite 해요체.'
@@ -105,6 +107,8 @@ export function frontMessages({ text, files = [], hist = [], tasks = [], project
       // (the project's milestones are updated after such a turn — lib/projectMilestones.js afterTurn, 2026-12-06 change project-milestones)
       '- dates: true when the message, or the mail or material it hands over, names a date this project\'s work hangs on (a deadline, the day an event, a training or a meeting takes place, a stage such as delivery), relative ones too ("next Friday"); false otherwise.',
       '- The project plan, when given, is background: when the message is only a link or a file and the plan says what this project does with them, plan that work with the plan\'s tool; otherwise the message decides.',
+      // (the person's ways from their other projects — lib/personWays.js: a new project knows what their other projects made a habit of)
+      ...(ways ? ["- The person's ways from their other projects, when given, are background too: when the message asks for work one of those ways does (even without naming it) and this project's plan sets no other way for it, plan that work with that way's tool and name the tool in the steps; when this project's plan says otherwise, the plan wins."] : []),
       // (a project's done steps become the company's process-mining material — lib/projectMining.js: the names of the work, never of this case)
       '- In a project, name each step as the kind of work the company does again and again ("draft the quote", "review the contract"): no customer, company or person names, no project title, no dates or amounts — those belong in understood.',
     ] : []),
@@ -121,7 +125,7 @@ export function frontMessages({ text, files = [], hist = [], tasks = [], project
   // (a message in words the person pointed at — its menu's 「언급하기」, lib/fileRefs.js: not a file — named as what it is)
   const names = files.filter((f) => f?.as !== 'words').map((f) => f?.name).filter(Boolean).slice(0, 10)
   const pointed = files.filter((f) => f?.as === 'words' && f.name).map((f) => `"${f.name}"${f.who ? ` (${f.who})` : ''}`).slice(0, 10)
-  const user = [note ? `${note}\n` : '', earlier.length ? `Earlier messages:\n${earlier.join('\n')}\n` : '', tasks.length ? `Recent task cards in this chat (oldest first):\n${tasks.map((l) => `- ${l}`).join('\n')}\n` : '',
+  const user = [note ? `${note}\n` : '', ways ? `${ways}\n` : '', earlier.length ? `Earlier messages:\n${earlier.join('\n')}\n` : '', tasks.length ? `Recent task cards in this chat (oldest first):\n${tasks.map((l) => `- ${l}`).join('\n')}\n` : '',
     open ? `Open in the editor beside the chat: ${open.file} (${open.kind}${open.inPlace ? ', edited in place' : ', changed as a new version'})\n` : '',
     `The message now:\n${String(text || '').slice(0, 2000)}`,
     names.length ? `(attached: ${names.join(', ')})` : '', pointed.length ? `(pointed at messages of the chat: ${pointed.join(', ')})` : ''].filter(Boolean).join('\n')
@@ -156,10 +160,10 @@ export function readPlan(content) {
 // The front call: the front model first; if it errors, or has not answered by hedgeMs, the same call on the fast model — the first
 // plan to come back within limitMs wins (the other is aborted). → {understood, steps, tier, certainty, model, ms, hedge} or null.
 // (with no front model of its own — the default — a slow call is not asked twice; an error is retried once)
-export function frontPlan({ text, files = [], hist = [], tasks = [], project = false, note = '', open = null, signal, front = config.llm.frontModel, fast = config.llm.fastModel,
+export function frontPlan({ text, files = [], hist = [], tasks = [], project = false, note = '', open = null, ways = '', signal, front = config.llm.frontModel, fast = config.llm.fastModel,
   limitMs = FRONT_MS, hedgeMs = HEDGE_MS, call = chat } = {}) {
   const t0 = Date.now()
-  const messages = frontMessages({ text, files, hist, tasks, project, note, open })
+  const messages = frontMessages({ text, files, hist, tasks, project, note, open, ways })
   const deadline = AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(limitMs)])
   return new Promise((resolve) => {
     const runs = []
@@ -288,11 +292,13 @@ async function runFront(v, text, files, open = null) {
 }
 // a project room's message: its plan as text (lib/projectNote.js — the one there is now; a plan filled in on this turn is read from the next)
 // (a member of a project others share reads its owner's plan — lib/projectMembers.js)
+// (and the person's ways from their other projects — lib/personWays.js, change person-habits-across-projects: the person's, whoever owns the room)
 async function projectPlanOf(v) {
   const t = await import('./projectMembers.js').then((PM) => PM.projectFor(v.userId, v.threadId)).catch(() => null)
   if (t?.kind !== 'project') return { project: false }
-  const PN = await import('./projectNote.js')
-  return { project: true, note: PN.noteText((await PN.noteRow(t.user_id, v.threadId).catch(() => null))?.note) }
+  const [PN, PW] = await Promise.all([import('./projectNote.js'), import('./personWays.js')])
+  const [row, ways] = await Promise.all([PN.noteRow(t.user_id, v.threadId).catch(() => null), PW.forTurn(v.userId, v.threadId, { project: true })])
+  return { project: true, note: PN.noteText(row?.note), ways: PW.waysNote(ways) }
 }
 // A message the front call read as one answered here (talk — a conversation, a question from what is known or from this room's materials):
 // its plan waits for the handler — the router or the answer written here may answer it (answeredHere: then it is never shown); handed on, it

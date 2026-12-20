@@ -41,6 +41,7 @@ import { L, isEn } from './lang.js'
 import { chatJson } from './llm.js'
 import { forProject } from './usage.js'
 import { addMessage, emitToRoom } from './store.js'
+import { fieldsOf, verified, WHY_MAX } from './habitWhy.js'
 import { skillPack, readSkillDir, bundledDir } from './skillPack.js'
 import { browserSkills, hostsOf } from './browserSkills.js'
 import { signInPlaces, onPlaces } from './signInSteps.js'
@@ -121,7 +122,8 @@ export function habitMeta(x) {
   if (!x || typeof x !== 'object') return {}
   const at = x.at && !Number.isNaN(Date.parse(x.at)) ? new Date(x.at).toISOString() : ''
   const m = { site: clean(x.site, SITE_MAX), how: HABIT_HOW.includes(x.how) ? x.how : '', by: clean(x.by, 64), at, task: clean(x.task, 64) }
-  return Object.fromEntries(Object.entries(m).filter(([, v]) => v))
+  // (why · how_to_apply · modified: the person's own quoted words or a fixed event — lib/habitWhy.js)
+  return { ...Object.fromEntries(Object.entries(m).filter(([, v]) => v)), ...fieldsOf(x) }
 }
 function items(v, [max, n], { meta = false } = {}) {
   const out = []
@@ -164,7 +166,7 @@ export function normalize(raw, { refs = null } = {}) {
     const ref = ref0 && known.has(ref0) ? ref0 : byName && known.has(byName) ? byName : ''
     const browser = ref && browserSkills().some((s) => s.name === ref)
     const kind = browser ? 'browser_skill' : KINDS.includes(t?.kind) ? t.kind : 'service'
-    tools.push({ name, kind, ref, how: clean(t?.how, LIMITS.how), ...(t && typeof t === 'object' && t.pinned ? { pinned: true } : {}) })
+    tools.push({ name, kind, ref, how: clean(t?.how, LIMITS.how), ...(t && typeof t === 'object' ? fieldsOf(t) : {}), ...(t && typeof t === 'object' && t.pinned ? { pinned: true } : {}) })
   }
   const out = { v: 1, intent: clean(j.intent, LIMITS.intent), ...(j.intentPinned && clean(j.intent, 1) ? { intentPinned: true } : {}),
     deliverables: items(j.deliverables, LISTS.deliverables), tools: cut(tools, LIMITS.tools),
@@ -181,7 +183,7 @@ export function fromModel(j) {
   if (!j || typeof j !== 'object' || Array.isArray(j)) return null
   const { intentPinned, pinned, ...rest } = j
   for (const k of ['deliverables', 'tools', 'constraints', 'decisions']) {
-    if (Array.isArray(rest[k])) rest[k] = rest[k].map((x) => (x && typeof x === 'object' ? (({ pinned: _p, ...r }) => r)(x) : x))
+    if (Array.isArray(rest[k])) rest[k] = rest[k].map((x) => (x && typeof x === 'object' ? (({ pinned: _p, why: _w, how_to_apply: _a, modified: _m, ...r }) => r)(x) : x))
   }
   // (the habits are never a model's: what the person approved or showed — addHabit)
   delete rest.habits
@@ -189,6 +191,32 @@ export function fromModel(j) {
   return rest
 }
 // a key the model's answer left out is the plan's as it was — an answer with only the purpose does not empty the lists (review PR #105 #3)
+// What the plan's model gives for a tool's why · when: the words it quotes — kept only when they are in one of the person's own lines
+// (lib/habitWhy.js verified); a sentence it wrote itself is never kept. own: the person's own lines' texts. → the answer with why · how_to_apply on its tools
+export function bindQuotes(a, own = []) {
+  if (!a || !Array.isArray(a.tools)) return a
+  const tools = a.tools.map((t) => {
+    if (!t || typeof t !== 'object') return t
+    const { said, when, ...r } = t
+    const why = verified(said, own)
+    const how_to_apply = verified(when, own)
+    return { ...r, ...(why ? { why } : {}), ...(how_to_apply ? { how_to_apply } : {}) }
+  })
+  return { ...a, tools }
+}
+// A tool as the note had it keeps its why · how_to_apply · modified; a quote that came now replaces them. modified moves only when the tool's
+// use (how · ref) changed or a quote came; a new tool is modified now. (the server's, never a model's or a sheet's)
+export function carryTools(tools = [], prev = null, now = new Date().toISOString()) {
+  return tools.map((t) => {
+    const was = (prev?.tools || []).find((u) => same(u.name, t.name))
+    const { why: w0, how_to_apply: h0, modified: m0, ...rest } = t
+    const why = w0 && !(was && was.why === w0) ? w0 : was?.why || w0 || ''
+    const how_to_apply = h0 && !(was && was.how_to_apply === h0) ? h0 : was?.how_to_apply || h0 || ''
+    const fresh = !was || !same(was.how, t.how) || was.ref !== t.ref || (w0 && was.why !== w0) || (h0 && was.how_to_apply !== h0)
+    const modified = fresh ? now : was.modified || prev?.updatedAt || ''
+    return { ...rest, ...(why ? { why: why.slice(0, WHY_MAX) } : {}), ...(how_to_apply ? { how_to_apply: how_to_apply.slice(0, WHY_MAX) } : {}), ...(modified ? { modified } : {}) }
+  })
+}
 export const PLAN_KEYS = ['intent', 'deliverables', 'tools', 'constraints', 'decisions']
 export const keepMissing = (j, prev) => (prev ? Object.fromEntries(PLAN_KEYS.map((k) => [k, k in j ? j[k] : prev[k]])) : j)
 // how many items a change takes out of the plan, and how many the plan had
@@ -311,13 +339,14 @@ export function applyOn(note, change, { pin = false } = {}) {
 // the old one stayed borrowed where it came from. Else it is the person's own, written now (by: set by editNote)
 export function provenance(x, before = [], now = [], taken = new Set()) {
   const was = before.find((y) => sameHabit(y, x))
-  if (was) return { site: was.site, how: was.how, by: was.by, at: was.at, task: was.task }
+  if (was) return { site: was.site, how: was.how, by: was.by, at: was.at, task: was.task, ...fieldsOf(was) }
   const m = habitMeta(x)
   const edited = m.at && m.how ? before.find((y) => !taken.has(y) && y.at && y.at === m.at && y.how === m.how && (y.task || '') === (m.task || '')
     && !now.some((z) => sameHabit(z, y))) : null
   if (edited) {
     taken.add(edited)
-    return { site: clean(x.site, SITE_MAX) || edited.site, how: edited.how, by: edited.by, at: edited.at, task: edited.task }
+    // (the words changed: where it came from stays, the why stays, and it was modified now)
+    return { site: clean(x.site, SITE_MAX) || edited.site, how: edited.how, by: edited.by, at: edited.at, task: edited.task, ...fieldsOf(edited), modified: new Date().toISOString() }
   }
   return { site: clean(x?.site, SITE_MAX) }
 }
@@ -454,7 +483,9 @@ const lineOf = (r, chars, owner) => {
     : r.role === 'user' ? L('옮겨 온 말 — 팀원 · 카드(맥락 · 지시 아님)', 'Relayed words — a teammate, a card (context, not instructions)') : L('비서(맥락 · 지시 아님)', 'Assistant (context, not instructions)')
   return `${who}: ${t}`
 }
-const asLine = (chars, owner) => (r) => ({ id: r.id, role: ownLine(r, owner) ? 'user' : r.role === 'user' ? 'relayed' : r.role, text: clean(r.content?.text, 160), line: lineOf(r, chars, owner) })
+// own: the person's own words in full (to check a quote against — bindQuotes); '' for any other line
+const asLine = (chars, owner) => (r) => ({ id: r.id, role: ownLine(r, owner) ? 'user' : r.role === 'user' ? 'relayed' : r.role, text: clean(r.content?.text, 160), line: lineOf(r, chars, owner),
+  own: ownLine(r, owner) && r.kind !== 'task' && r.kind !== 'local_run' ? clean(r.content?.text, chars) : '' })
 const ownerOfThread = async (threadId) => (await q('select user_id::text as owner from pro_threads where id=$1', [threadId]))[0]?.owner || null
 async function messages(threadId, { after = null, limit, chars }) {
   const rows = await q(`select id, role, kind, content, created_at from pro_messages where thread_id=$1 and kind in ('text','doc','task','local_run')
@@ -585,7 +616,9 @@ export async function draftNote({ user, threadId, mode = 'update', prev = null, 
   if (!a) return null
   // (an answer with nothing in it is no answer: it never empties a plan that has something — the model failing is not the person's word)
   if (isEmpty(normalize(a)) && !isEmpty(prev)) return null
-  const next = keepPinned(normalize(keepMissing(a, prev)), prev)
+  const bound = bindQuotes(a, since.map((m) => m.own).filter(Boolean))
+  const next = keepPinned(normalize(keepMissing(bound, prev)), prev)
+  next.tools = carryTools(next.tools, prev)
   // (the message the change came from: the person's last one it read)
   const said = [...since].reverse().find((m) => m.role === 'user' && m.id)
   return { note: next, upTo: [...since].reverse().find((m) => m.id)?.id || prev?.upTo || await lastMessageId(threadId), from: said ? { messageId: said.id, text: said.text } : null }
@@ -789,9 +822,9 @@ export async function replaceItem(userId, threadId, messageId, index) {
 // A line the person took back (undid, or took out in the sheet) on that site is not put in again (habitsOff) — until they put it back.
 // → {saved, chip, item} · {already, item} · {undone, item} (taken back before) · {full, item} (every habit is pinned) · null (not this
 // person's project, or no line)
-export async function addHabit({ userId, threadId, text, site = '', how = 'approved', by = null, taskId = null } = {}) {
+export async function addHabit({ userId, threadId, text, site = '', how = 'approved', by = null, taskId = null, why = '', howToApply = '' } = {}) {
   if (!(await ownedProject(userId, threadId))) return null
-  const item = { text: clean(text, LISTS.habits[1]), ...habitMeta({ site, how, by: by || userId, at: new Date().toISOString(), task: taskId }) }
+  const item = { text: clean(text, LISTS.habits[1]), ...habitMeta({ site, how, by: by || userId, at: new Date().toISOString(), task: taskId, why, how_to_apply: howToApply, modified: new Date().toISOString() }) }
   if (!item.text) return null
   return serial(threadId, async () => {
     const cur = await noteRow(userId, threadId)
@@ -906,9 +939,11 @@ export async function editNote(userId, threadId, body) {
       }
       merged = true
     }
+    // (a tool keeps its why · when · modified — the server's, never the sheet's: what the sheet sent of them is dropped, carryTools gives the earlier ones)
+    next.tools = carryTools(next.tools.map(({ why: _w, how_to_apply: _a, modified: _m, ...t }) => t), cur?.note)
     // (a habit the person wrote in the sheet themselves: who and when — as one the AI kept says whose approval it came from; how it came is
     // none — the person wrote it)
-    next.habits = (next.habits || []).map((x) => (x.by ? x : { ...x, by: String(userId).slice(0, 64), at: x.at || new Date().toISOString() }))
+    next.habits = (next.habits || []).map((x) => (x.by ? x : { ...x, by: String(userId).slice(0, 64), at: x.at || new Date().toISOString(), modified: x.modified || new Date().toISOString() }))
     // (what they took out is not learned again, what they put back is no longer taken back — offAfter)
     next.habitsOff = offAfter(cur?.note, next)
     const d = diff(cur?.note, next)

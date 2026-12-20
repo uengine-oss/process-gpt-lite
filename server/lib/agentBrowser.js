@@ -35,6 +35,7 @@ import { callingTurn } from './mailOut.js'
 import { runBrowserTask, taskState, relay, looseCard, onNamedSite, readOnlyNote as readOnlyGoal, cardWords } from './browser.js'
 import { stateWord } from './browserQueue.js'
 import { browserSkill, browserSkills } from './browserSkills.js'
+import * as PW from './personWays.js'
 import { LLM_WAIT_MS, failKind } from './judge.js'
 import * as BF from './browserFiles.js'
 import { mainThread, setThreadStatus } from './store.js'
@@ -302,7 +303,7 @@ export async function asPersonMode(sites = []) {
 // consentOf — lib/scheduleLogins.js consentFor (a scheduled run's sign-in permission); schedPlanOf — lib/scheduleLogins.js planOf (the schedule's
 // sites, for a 「지금 실행」 the person typed in chat)
 // callerOf — the caller found already (resolveCaller's shape): a chat run of the person's own CLI (lib/localAgents/pcBrowser.js)
-export async function startTask({ user, conv = null, jwt = '', goal, startUrl = '', skill = '', files = [] }, { run = runBrowserTask, live, sitesOf = namedSites, cancel = null, room, filesOf = BF.namedFiles, ruleOf = roomRuleOf, guardOf = asPersonMode, skillsOf = browserSkills, planOf = planSkillsOf, apiOf = apiToolsFor, gaveOf = personGave, consentOf = SL.consentFor, schedPlanOf = SL.planOf, callerOf = null } = {}) {
+export async function startTask({ user, conv = null, jwt = '', goal, startUrl = '', skill = '', files = [] }, { run = runBrowserTask, live, sitesOf = namedSites, cancel = null, room, filesOf = BF.namedFiles, ruleOf = roomRuleOf, guardOf = asPersonMode, skillsOf = browserSkills, planOf = planSkillsOf, apiOf = apiToolsFor, gaveOf = personGave, consentOf = SL.consentFor, schedPlanOf = SL.planOf, callerOf = null, waysOf = personWaysOf } = {}) {
   const sk = skill ? browserSkill(skill) : null
   if (skill && !sk) {
     throw Object.assign(new Error(`no browser skill named "${skill}" — use one of: ${browserSkills().map((s) => s.name).join(', ') || '(none)'}, or leave skill out`), { status: 400 })
@@ -344,7 +345,11 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   const { text: background, plan: projectPlan, habits: projectHabits } = person ? await backgroundOf(user.id, who.threadId, view).catch(() => ({ text: '', plan: '', habits: [] })) : { text: '', plan: '', habits: [] }
   // the person's own browser habits (lib/browserHabitsOwn.js — what they showed or approved on an earlier task outside a project of theirs,
   // per site; 2026-12-14 change browser-learn-from-pc-view): read as the project's are, for the sites of each action (lib/browser.js habitsHere)
-  const ownHabits = person ? await import('./browserHabitsOwn.js').then((OH) => OH.habitList(user.id)).catch(() => []) : []
+  // …and the person's ways from their other projects (lib/personWays.js — change person-habits-across-projects, a project room only): their
+  // other projects' browser habits are theirs too (after their own), and a task with one of those ways' skills works on its sites as theirs
+  // (standingSitesOf). Read once for the task
+  const ways = person && !classic && who.threadId ? await Promise.resolve(waysOf(user.id, who.threadId)).catch(() => null) : null
+  const ownHabits = person ? [...await import('./browserHabitsOwn.js').then((OH) => OH.habitList(user.id)).catch(() => []), ...PW.wayHabits(ways)] : []
   // this person's own standing rule for this room (lib/roomRules.js — kept on the room's notice message, with their words as they said them:
   // roomRule.said). 2026-12-02 production (phone recording 05:54): a room whose rule says 「앞으로 이 방에 올리는 링크는 NotebookLM 으로
   // 슬라이드 만들어 줘」 got a link alone; the agent started a browser task for NotebookLM, which only read — the link names no site — and the
@@ -365,7 +370,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   // (a 「지금 실행」 the person typed: the schedule's sites — its consent's, else what its words name — are where the task works, as a plan's;
   // the schedule's words never become the words the effect gate reads)
   const plan = person && !classic ? (byNow ? await Promise.resolve(schedPlanOf(uid, sched.id)).then((x) => x || NO_PLAN, (e) => { console.warn('[agent-browser] schedule sites', String(e?.message || e).slice(0, 80)); return NO_PLAN })
-    : await planSitesOf(user.id, who.threadId, { planOf, skillsOf })) : NO_PLAN
+    : await standingSitesOf(user.id, who.threadId, sk, { planOf, skillsOf, ways })) : NO_PLAN
   const { unread, again, fails, ruled, readSites, ruleSkill, ruleSites, ownSites, ruleOnly, planOnly, sites, forRule, confine, uncovered, words, linkConfine } =
     await siteDecision({ said, rule, ruleRun, sk, startUrl, plan, person }, { sitesOf, skillsOf })
   // (the turn was stopped meanwhile: nothing starts)
@@ -482,7 +487,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
       // shares — are where the person's words point, but files go up there only after a card each: independent review)
       ...(sharedHosts.length && workSites.some((h) => sharedHosts.includes(h)) ? { uploadSites: workSites.filter((h) => !sharedHosts.includes(h)) } : {}),
       ...(sharedHosts.length ? { sharedHosts } : {}),
-      ...(confirm ? { confinedBy: 'approval', onAsked: (yes) => asked(yes) } : planOnly && confined ? { confinedBy: 'plan' } : {}),
+      ...(confirm ? { confinedBy: 'approval', onAsked: (yes) => asked(yes) } : planOnly && confined ? { confinedBy: plan.from === 'ways' ? 'ways' : 'plan' } : {}),
       // (a 「지금 실행」 the person typed: the schedule's work is theirs to cover by — they asked to run it — and its remembered approvals are read and
       // kept there too; 2026-12-10 D-1210-01)
       ...(byNow && plan.work ? { scheduleWork: plan.work, scheduleRef: { scheduleId: plan.scheduleId || String(sched.id) } } : {}) }
@@ -528,7 +533,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
       data: { attended: !!rec.attended, ...(rec.from ? { from: rec.from } : {}), how: who.how || null, ...(readOnlyWhy ? { read_only_why: readOnlyWhy } : {}), sites: sites.length,
         ...(accountMode !== 'auto' ? { as_person: accountMode } : {}), ...(rec.askedSites ? { asks_first: rec.askedSites } : {}),
         ...(sitesRead ? { sites_read: sitesRead } : {}), ...(fails.length ? { sites_read_failed: fails.slice(0, 3) } : {}), ...(ruleSaid ? { room_rule: ruleSaid } : {}),
-        ...(plan.sites.length ? { plan_sites: plan.sites.length, ...(planOnly ? { sites_from: byNow ? 'schedule' : 'plan' } : {}) } : {}), skill: rec.skill || null, host: hostOf(startUrl) || null,
+        ...(plan.sites.length ? { plan_sites: plan.sites.length, ...(planOnly ? { sites_from: byNow ? 'schedule' : plan.from === 'ways' ? 'ways' : 'plan' } : {}) } : {}), skill: rec.skill || null, host: hostOf(startUrl) || null,
         ...(sched ? { schedule: String(sched.id).slice(0, 8), ...(byNow ? { run_now: true } : {}), ...(consent ? { consent: consented ? 'used' : consentKind(consent.why) } : {}) } : {}) } })
     uncount()
   }
@@ -561,10 +566,11 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
 // room's rule
 // → { act, said (the words the task goes by), saidOwn (the person's own, for its card), sites?, confined?, confinedBy?, askFirst?, onAsked?,
 //     uploadSites?, sharedHosts?, readOnlyWhy?, noVault?, unread, plan }
-export async function carrySites({ userId, threadId, said = [], words = [], skill = '', startUrl = '' }, { sitesOf = namedSites, planOf = planSkillsOf, guardOf = asPersonMode, skillsOf = browserSkills, ruleOf = roomRuleOf } = {}) {
+export async function carrySites({ userId, threadId, said = [], words = [], skill = '', startUrl = '' }, { sitesOf = namedSites, planOf = planSkillsOf, guardOf = asPersonMode, skillsOf = browserSkills, ruleOf = roomRuleOf, waysOf = personWaysOf } = {}) {
   const own = [...new Set([...(Array.isArray(said) ? said : []), ...(Array.isArray(words) ? words : [])].map((x) => String(x || '').trim()).filter(Boolean))].slice(-6)
   const sk = skill ? browserSkill(skill) : null
-  const plan = await planSitesOf(userId, threadId, { planOf, skillsOf })
+  // (the person's ways from their other projects count as when the task started — startTask)
+  const plan = await standingSitesOf(userId, threadId, sk, { planOf, skillsOf, ways: sk && own.length ? await Promise.resolve(waysOf(userId, threadId)).catch(() => null) : null })
   const rule = threadId ? ownRule(await Promise.resolve(ruleOf(userId, threadId)).catch(() => null), String(userId)) : null
   const text = own.join('\n')
   const d = await siteDecision({ said: text, rule, ruleRun: false, sk, startUrl, plan, person: !!text }, { sitesOf, skillsOf })
@@ -589,7 +595,7 @@ export async function carrySites({ userId, threadId, said = [], words = [], skil
   const audit = (host, what) => BA.recordAudit({ userId: String(userId), cls: 'account', host, what, taskId: null }).catch(() => {})
   if (mode === 'audit' && !confirm) audit(actSites.join(' · '), L('내 계정으로 일하는 작업(이어서)', 'a task working as the person (carried on)'))
   return { ...base, act: true, sites: workSites,
-    ...(confined ? { confined, confinedBy: confirm ? 'approval' : d.planOnly && d.confine ? 'plan' : '' } : {}),
+    ...(confined ? { confined, confinedBy: confirm ? 'approval' : d.planOnly && d.confine ? (plan.from === 'ways' ? 'ways' : 'plan') : '' } : {}),
     ...(confirm ? { askFirst: askFirstText(askSites), onAsked: (yes) => { if (yes && mode === 'audit') audit(askSites.join(' · '), L('내 계정으로 일하는 작업(카드로 승인)', 'a task working as the person (approved on its card)')) } }
       : mode === 'ask' ? { askFirst: accountAskText(d.sites) } : {}),
     ...(sharedHosts.length && workSites.some((h) => sharedHosts.includes(h)) ? { uploadSites: workSites.filter((h) => !sharedHosts.includes(h)) } : {}),
@@ -908,6 +914,24 @@ export async function planSitesOf(userId, threadId, { planOf = planSkillsOf, ski
   const skills = [...new Set(names)].map((n) => all.find((k) => k.name === n)).filter(Boolean)
   const sites = [...new Set(skills.flatMap((k) => cleanSites(k.hosts || [], 8)).filter((h) => !signInHosts.has(bareHostOf(h))))]
   return { names: skills.map((k) => k.name), skills, sites, signIns: [...new Set(skills.flatMap(signInOf))] }
+}
+// The person's ways from their other projects (lib/personWays.js forTurn — a project room only, the ways they did not turn off for every project):
+// a task with one of those ways' browser skills works on that skill's sites as the person, as with a skill this project's own principles list
+// (planSitesOf) — only a way their own other projects' principles list (written from the owner's own lines only; a way from done tasks alone
+// helps the choice but widens nothing — PW.waySkills sites), shown in Settings › 습관 with 「모든 프로젝트에 적용」 to turn off (2026-12-19 change
+// person-habits-across-projects). Only the task's
+// own skill: no other way's sites are added, so a task the agent starts elsewhere is not widened by them, and a task that acts stays on the
+// skill's sites and its sign-in hosts (siteDecision confine). The project's own plan comes first: a skill it lists is the plan's.
+// → the plan's shape ({ names, skills, sites, signIns }), with from: 'ways' when the plan gave none (the card's and the notes' words)
+const personWaysOf = (userId, threadId) => PW.forTurn(userId, threadId)
+export async function standingSitesOf(userId, threadId, sk, { planOf = planSkillsOf, skillsOf = browserSkills, ways = null } = {}) {
+  const plan = await planSitesOf(userId, threadId, { planOf, skillsOf })
+  if (!sk || !threadId || plan.names.includes(sk.name) || !PW.waySkills(ways, { sites: true }).includes(sk.name)) return plan
+  const signInHosts = new Set((skillsOf() || []).flatMap(signInOf))
+  const sites = cleanSites(sk.hosts || [], 8).filter((h) => !signInHosts.has(bareHostOf(h)))
+  if (!sites.length) return plan
+  return { names: [...plan.names, sk.name], skills: [...plan.skills, sk], sites: [...new Set([...plan.sites, ...sites])],
+    signIns: [...new Set([...plan.signIns, ...signInOf(sk)])], ...(plan.names.length ? {} : { from: 'ways' }) }
 }
 // A rule counts for this person only when it is their own: in their own room (ruleOf reads only those), set by them (by — a rule written
 // down before it was recorded was set in that room by its owner, the only one who types there) and with their words in it. → the rule or null
