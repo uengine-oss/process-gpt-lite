@@ -1,0 +1,31 @@
+{
+ "F-DS-04": {
+  "frames": 1828,
+  "ms": 30449,
+  "fps": 60,
+  "sheets": 1,
+  "editors": 1,
+  "editorPages": 1,
+  "hiddenFrames": 0,
+  "pageJumps": 0,
+  "pageBackwards": 0,
+  "lastPage": 17,
+  "pages": 17,
+  "glassAround": 2,
+  "glassEls": [
+   "div.sheet.glass blur(50px)",
+   "button.dial.press blur(24px) saturate(1.6)"
+  ],
+  "biggestGlass": {
+   "el": "div.sheet.glass",
+   "w": 390,
+   "h": 784,
+   "f": "blur(50px)"
+  },
+  "skyDraws": 1828,
+  "panel": {
+   "bf": "blur(50px)",
+   "w": 390
+  }
+ }
+}

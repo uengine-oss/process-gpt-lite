@@ -1,0 +1,1016 @@
+{
+ "01 phone · dark · night photo · answer": {
+  "RDF 1.1 Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 8.21,
+   "bg": "#3b3b41",
+   "mean": "#35353b",
+   "changed": 526,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "RDF 1.1 Schema (RDFS) Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 9.12,
+   "bg": "#34343b",
+   "mean": "#2b2b32",
+   "changed": 553,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "OWL 2 Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 8.21,
+   "bg": "#3b3b41",
+   "mean": "#35353c",
+   "changed": 524,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "SPARQL 1.1 Query Language": {
+   "ink": "#c2e1ff",
+   "lowest": 8.6,
+   "bg": "#38383e",
+   "mean": "#2e2f36",
+   "changed": 548,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "SHACL": {
+   "ink": "#c2e1ff",
+   "lowest": 8.6,
+   "bg": "#38383e",
+   "mean": "#313238",
+   "changed": 530,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "Linked Data — 4 Rules": {
+   "ink": "#c2e1ff",
+   "lowest": 8.43,
+   "bg": "#3a3940",
+   "mean": "#323239",
+   "changed": 533,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "예제 모음": {
+   "ink": "#c2e1ff",
+   "lowest": 7.97,
+   "bg": "#3e3d40",
+   "mean": "#3d3c40",
+   "changed": 490,
+   "declared": "rgb(194, 225, 255)"
+  }
+ },
+ "01 phone · dark · night photo · doc card": {
+  "RDF 1.1 Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 6.91,
+   "bg": "#47464a",
+   "mean": "#45454a",
+   "changed": 466,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "OWL 2 Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 6.89,
+   "bg": "#47464a",
+   "mean": "#454448",
+   "changed": 462,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "SHACL": {
+   "ink": "#c2e1ff",
+   "lowest": 7.02,
+   "bg": "#464549",
+   "mean": "#403e41",
+   "changed": 527,
+   "declared": "rgb(194, 225, 255)"
+  }
+ },
+ "02 pc · light · night photo": {
+  "RDF 1.1 Primer": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefefe",
+   "mean": "#fefefe",
+   "changed": 541,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "RDF 1.1 Schema (RDFS) Primer": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefefe",
+   "mean": "#fefefe",
+   "changed": 541,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "OWL 2 Primer": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefefe",
+   "mean": "#fefefe",
+   "changed": 541,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "SPARQL 1.1 Query Language": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefefe",
+   "mean": "#fefefe",
+   "changed": 541,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "SHACL": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefefe",
+   "mean": "#fefefe",
+   "changed": 541,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "Linked Data — 4 Rules": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefefe",
+   "mean": "#fefefe",
+   "changed": 541,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "예제 모음": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefefe",
+   "mean": "#fefefe",
+   "changed": 541,
+   "declared": "rgb(9, 62, 150)"
+  }
+ },
+ "02 pc · dark · night photo": {
+  "RDF 1.1 Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 7.97,
+   "bg": "#3e3d40",
+   "mean": "#3d3c40",
+   "changed": 490,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "RDF 1.1 Schema (RDFS) Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 7.97,
+   "bg": "#3e3d40",
+   "mean": "#3d3c40",
+   "changed": 490,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "OWL 2 Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 7.97,
+   "bg": "#3e3d40",
+   "mean": "#3d3c40",
+   "changed": 490,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "SPARQL 1.1 Query Language": {
+   "ink": "#c2e1ff",
+   "lowest": 8.07,
+   "bg": "#3d3c41",
+   "mean": "#3c3c40",
+   "changed": 490,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "SHACL": {
+   "ink": "#c2e1ff",
+   "lowest": 8.07,
+   "bg": "#3d3c41",
+   "mean": "#3c3c40",
+   "changed": 490,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "Linked Data — 4 Rules": {
+   "ink": "#c2e1ff",
+   "lowest": 7.97,
+   "bg": "#3e3d40",
+   "mean": "#3d3c40",
+   "changed": 490,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "예제 모음": {
+   "ink": "#c2e1ff",
+   "lowest": 8.07,
+   "bg": "#3d3c41",
+   "mean": "#3c3c40",
+   "changed": 491,
+   "declared": "rgb(194, 225, 255)"
+  }
+ },
+ "03 phone · dark:night": {
+  "RDF 1.1 Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 8.21,
+   "bg": "#3b3b41",
+   "mean": "#35353b",
+   "changed": 522,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "RDF 1.1 Schema (RDFS) Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 9.12,
+   "bg": "#34343b",
+   "mean": "#2b2b32",
+   "changed": 551,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "OWL 2 Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 8.21,
+   "bg": "#3b3b40",
+   "mean": "#35353c",
+   "changed": 521,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "SPARQL 1.1 Query Language": {
+   "ink": "#c2e1ff",
+   "lowest": 8.59,
+   "bg": "#38383e",
+   "mean": "#2e2f36",
+   "changed": 545,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "SHACL": {
+   "ink": "#c2e1ff",
+   "lowest": 8.59,
+   "bg": "#38383e",
+   "mean": "#313238",
+   "changed": 529,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "Linked Data — 4 Rules": {
+   "ink": "#c2e1ff",
+   "lowest": 8.42,
+   "bg": "#3a3940",
+   "mean": "#323239",
+   "changed": 531,
+   "declared": "rgb(194, 225, 255)"
+  }
+ },
+ "03 phone · light:night": {
+  "RDF 1.1 Primer": {
+   "ink": "#093e96",
+   "lowest": 9.64,
+   "bg": "#fdfdfd",
+   "mean": "#fefefe",
+   "changed": 541,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "RDF 1.1 Schema (RDFS) Primer": {
+   "ink": "#093e96",
+   "lowest": 9.56,
+   "bg": "#fcfcfc",
+   "mean": "#fdfdfd",
+   "changed": 539,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "OWL 2 Primer": {
+   "ink": "#093e96",
+   "lowest": 9.64,
+   "bg": "#fdfdfd",
+   "mean": "#fefefe",
+   "changed": 541,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "SPARQL 1.1 Query Language": {
+   "ink": "#093e96",
+   "lowest": 9.56,
+   "bg": "#fcfcfc",
+   "mean": "#fdfdfd",
+   "changed": 541,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "SHACL": {
+   "ink": "#093e96",
+   "lowest": 9.64,
+   "bg": "#fdfdfd",
+   "mean": "#fdfdfe",
+   "changed": 541,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "Linked Data — 4 Rules": {
+   "ink": "#093e96",
+   "lowest": 9.57,
+   "bg": "#fcfcfd",
+   "mean": "#fdfdfe",
+   "changed": 541,
+   "declared": "rgb(9, 62, 150)"
+  }
+ },
+ "03 phone · dark:snow": {
+  "RDF 1.1 Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 6.84,
+   "bg": "#47474a",
+   "mean": "#424549",
+   "changed": 473,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "RDF 1.1 Schema (RDFS) Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 7.35,
+   "bg": "#3f4349",
+   "mean": "#3f4249",
+   "changed": 473,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "OWL 2 Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 6.84,
+   "bg": "#47474a",
+   "mean": "#424549",
+   "changed": 473,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "SPARQL 1.1 Query Language": {
+   "ink": "#c2e1ff",
+   "lowest": 7.35,
+   "bg": "#3f4349",
+   "mean": "#3f4249",
+   "changed": 473,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "SHACL": {
+   "ink": "#c2e1ff",
+   "lowest": 6.84,
+   "bg": "#47474a",
+   "mean": "#3f4349",
+   "changed": 473,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "Linked Data — 4 Rules": {
+   "ink": "#c2e1ff",
+   "lowest": 6.84,
+   "bg": "#47474a",
+   "mean": "#404349",
+   "changed": 473,
+   "declared": "rgb(194, 225, 255)"
+  }
+ },
+ "03 phone · light:snow": {
+  "RDF 1.1 Primer": {
+   "ink": "#093e96",
+   "lowest": 9.79,
+   "bg": "#feffff",
+   "mean": "#feffff",
+   "changed": 544,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "RDF 1.1 Schema (RDFS) Primer": {
+   "ink": "#093e96",
+   "lowest": 9.79,
+   "bg": "#feffff",
+   "mean": "#feffff",
+   "changed": 543,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "OWL 2 Primer": {
+   "ink": "#093e96",
+   "lowest": 9.79,
+   "bg": "#feffff",
+   "mean": "#feffff",
+   "changed": 544,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "SPARQL 1.1 Query Language": {
+   "ink": "#093e96",
+   "lowest": 9.79,
+   "bg": "#feffff",
+   "mean": "#feffff",
+   "changed": 543,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "SHACL": {
+   "ink": "#093e96",
+   "lowest": 9.79,
+   "bg": "#feffff",
+   "mean": "#feffff",
+   "changed": 543,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "Linked Data — 4 Rules": {
+   "ink": "#093e96",
+   "lowest": 9.79,
+   "bg": "#feffff",
+   "mean": "#feffff",
+   "changed": 544,
+   "declared": "rgb(9, 62, 150)"
+  }
+ },
+ "03 phone · dark:ridge": {
+  "RDF 1.1 Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 9.7,
+   "bg": "#2f3037",
+   "mean": "#191b24",
+   "changed": 586,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "RDF 1.1 Schema (RDFS) Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 10.12,
+   "bg": "#2c2d34",
+   "mean": "#191b24",
+   "changed": 588,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "OWL 2 Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 9.7,
+   "bg": "#2f3037",
+   "mean": "#191b24",
+   "changed": 586,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "SPARQL 1.1 Query Language": {
+   "ink": "#c2e1ff",
+   "lowest": 10.12,
+   "bg": "#2c2d34",
+   "mean": "#191b24",
+   "changed": 588,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "SHACL": {
+   "ink": "#c2e1ff",
+   "lowest": 12.67,
+   "bg": "#191b24",
+   "mean": "#191b24",
+   "changed": 586,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "Linked Data — 4 Rules": {
+   "ink": "#c2e1ff",
+   "lowest": 12.67,
+   "bg": "#191b24",
+   "mean": "#191b24",
+   "changed": 587,
+   "declared": "rgb(194, 225, 255)"
+  }
+ },
+ "03 phone · light:ridge": {
+  "RDF 1.1 Primer": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefefe",
+   "mean": "#fefeff",
+   "changed": 542,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "RDF 1.1 Schema (RDFS) Primer": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefeff",
+   "mean": "#fefeff",
+   "changed": 542,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "OWL 2 Primer": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefefe",
+   "mean": "#fefeff",
+   "changed": 542,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "SPARQL 1.1 Query Language": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefeff",
+   "mean": "#fefeff",
+   "changed": 542,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "SHACL": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefefe",
+   "mean": "#fefeff",
+   "changed": 542,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "Linked Data — 4 Rules": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefeff",
+   "mean": "#fefeff",
+   "changed": 542,
+   "declared": "rgb(9, 62, 150)"
+  }
+ },
+ "03 phone · dark:coast": {
+  "RDF 1.1 Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 12.55,
+   "bg": "#191c26",
+   "mean": "#191c26",
+   "changed": 584,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "RDF 1.1 Schema (RDFS) Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 12.55,
+   "bg": "#191c26",
+   "mean": "#191c25",
+   "changed": 584,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "OWL 2 Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 12.55,
+   "bg": "#191c26",
+   "mean": "#191c26",
+   "changed": 584,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "SPARQL 1.1 Query Language": {
+   "ink": "#c2e1ff",
+   "lowest": 12.55,
+   "bg": "#191c26",
+   "mean": "#191c25",
+   "changed": 584,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "SHACL": {
+   "ink": "#c2e1ff",
+   "lowest": 12.55,
+   "bg": "#191c26",
+   "mean": "#191c26",
+   "changed": 584,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "Linked Data — 4 Rules": {
+   "ink": "#c2e1ff",
+   "lowest": 12.55,
+   "bg": "#191c26",
+   "mean": "#191c25",
+   "changed": 584,
+   "declared": "rgb(194, 225, 255)"
+  }
+ },
+ "03 phone · light:coast": {
+  "RDF 1.1 Primer": {
+   "ink": "#093e96",
+   "lowest": 9.79,
+   "bg": "#feffff",
+   "mean": "#feffff",
+   "changed": 543,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "RDF 1.1 Schema (RDFS) Primer": {
+   "ink": "#093e96",
+   "lowest": 9.79,
+   "bg": "#feffff",
+   "mean": "#feffff",
+   "changed": 543,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "OWL 2 Primer": {
+   "ink": "#093e96",
+   "lowest": 9.79,
+   "bg": "#feffff",
+   "mean": "#feffff",
+   "changed": 543,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "SPARQL 1.1 Query Language": {
+   "ink": "#093e96",
+   "lowest": 9.79,
+   "bg": "#feffff",
+   "mean": "#feffff",
+   "changed": 543,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "SHACL": {
+   "ink": "#093e96",
+   "lowest": 9.79,
+   "bg": "#feffff",
+   "mean": "#feffff",
+   "changed": 543,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "Linked Data — 4 Rules": {
+   "ink": "#093e96",
+   "lowest": 9.79,
+   "bg": "#feffff",
+   "mean": "#feffff",
+   "changed": 543,
+   "declared": "rgb(9, 62, 150)"
+  }
+ },
+ "03 phone · dark:forest": {
+  "RDF 1.1 Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 12.64,
+   "bg": "#181c21",
+   "mean": "#171b21",
+   "changed": 591,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "RDF 1.1 Schema (RDFS) Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 12.66,
+   "bg": "#171c21",
+   "mean": "#171b21",
+   "changed": 591,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "OWL 2 Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 12.64,
+   "bg": "#181c21",
+   "mean": "#171b21",
+   "changed": 591,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "SPARQL 1.1 Query Language": {
+   "ink": "#c2e1ff",
+   "lowest": 12.66,
+   "bg": "#171c21",
+   "mean": "#171b21",
+   "changed": 591,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "SHACL": {
+   "ink": "#c2e1ff",
+   "lowest": 12.64,
+   "bg": "#181c21",
+   "mean": "#171b21",
+   "changed": 591,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "Linked Data — 4 Rules": {
+   "ink": "#c2e1ff",
+   "lowest": 12.66,
+   "bg": "#171c21",
+   "mean": "#171b21",
+   "changed": 592,
+   "declared": "rgb(194, 225, 255)"
+  }
+ },
+ "03 phone · light:forest": {
+  "RDF 1.1 Primer": {
+   "ink": "#093e96",
+   "lowest": 9.78,
+   "bg": "#fefffe",
+   "mean": "#fefffe",
+   "changed": 543,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "RDF 1.1 Schema (RDFS) Primer": {
+   "ink": "#093e96",
+   "lowest": 9.78,
+   "bg": "#fefffe",
+   "mean": "#fefffe",
+   "changed": 542,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "OWL 2 Primer": {
+   "ink": "#093e96",
+   "lowest": 9.78,
+   "bg": "#fefffe",
+   "mean": "#fefffe",
+   "changed": 543,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "SPARQL 1.1 Query Language": {
+   "ink": "#093e96",
+   "lowest": 9.78,
+   "bg": "#fefffe",
+   "mean": "#fefffe",
+   "changed": 542,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "SHACL": {
+   "ink": "#093e96",
+   "lowest": 9.78,
+   "bg": "#fefffe",
+   "mean": "#fefffe",
+   "changed": 543,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "Linked Data — 4 Rules": {
+   "ink": "#093e96",
+   "lowest": 9.78,
+   "bg": "#fefffe",
+   "mean": "#fefffe",
+   "changed": 542,
+   "declared": "rgb(9, 62, 150)"
+  }
+ },
+ "03 phone · dark:city": {
+  "RDF 1.1 Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 12.92,
+   "bg": "#181921",
+   "mean": "#181921",
+   "changed": 592,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "RDF 1.1 Schema (RDFS) Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 12.92,
+   "bg": "#181921",
+   "mean": "#181921",
+   "changed": 592,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "OWL 2 Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 12.92,
+   "bg": "#181921",
+   "mean": "#181921",
+   "changed": 592,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "SPARQL 1.1 Query Language": {
+   "ink": "#c2e1ff",
+   "lowest": 12.92,
+   "bg": "#181921",
+   "mean": "#181921",
+   "changed": 592,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "SHACL": {
+   "ink": "#c2e1ff",
+   "lowest": 12.92,
+   "bg": "#181921",
+   "mean": "#181921",
+   "changed": 592,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "Linked Data — 4 Rules": {
+   "ink": "#c2e1ff",
+   "lowest": 12.92,
+   "bg": "#181921",
+   "mean": "#181921",
+   "changed": 592,
+   "declared": "rgb(194, 225, 255)"
+  }
+ },
+ "03 phone · light:city": {
+  "RDF 1.1 Primer": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefeff",
+   "mean": "#fefeff",
+   "changed": 542,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "RDF 1.1 Schema (RDFS) Primer": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefeff",
+   "mean": "#fefeff",
+   "changed": 542,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "OWL 2 Primer": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefeff",
+   "mean": "#fefeff",
+   "changed": 542,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "SPARQL 1.1 Query Language": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefeff",
+   "mean": "#fefeff",
+   "changed": 542,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "SHACL": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefeff",
+   "mean": "#fefeff",
+   "changed": 542,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "Linked Data — 4 Rules": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefeff",
+   "mean": "#fefeff",
+   "changed": 542,
+   "declared": "rgb(9, 62, 150)"
+  }
+ },
+ "03 phone · dark:sky": {
+  "RDF 1.1 Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 12.25,
+   "bg": "#1c1e28",
+   "mean": "#1b1d28",
+   "changed": 578,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "RDF 1.1 Schema (RDFS) Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 12.38,
+   "bg": "#1b1d28",
+   "mean": "#1b1d28",
+   "changed": 578,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "OWL 2 Primer": {
+   "ink": "#c2e1ff",
+   "lowest": 12.24,
+   "bg": "#1c1e29",
+   "mean": "#1b1d28",
+   "changed": 578,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "SPARQL 1.1 Query Language": {
+   "ink": "#c2e1ff",
+   "lowest": 12.25,
+   "bg": "#1c1e28",
+   "mean": "#1b1d28",
+   "changed": 578,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "SHACL": {
+   "ink": "#c2e1ff",
+   "lowest": 12.38,
+   "bg": "#1b1d28",
+   "mean": "#1b1d28",
+   "changed": 578,
+   "declared": "rgb(194, 225, 255)"
+  },
+  "Linked Data — 4 Rules": {
+   "ink": "#c2e1ff",
+   "lowest": 12.25,
+   "bg": "#1c1e28",
+   "mean": "#1b1d28",
+   "changed": 578,
+   "declared": "rgb(194, 225, 255)"
+  }
+ },
+ "03 phone · light:sky": {
+  "RDF 1.1 Primer": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefeff",
+   "mean": "#fefeff",
+   "changed": 543,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "RDF 1.1 Schema (RDFS) Primer": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefeff",
+   "mean": "#fefeff",
+   "changed": 542,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "OWL 2 Primer": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefeff",
+   "mean": "#fefeff",
+   "changed": 542,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "SPARQL 1.1 Query Language": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefeff",
+   "mean": "#fefeff",
+   "changed": 542,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "SHACL": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefeff",
+   "mean": "#fefeff",
+   "changed": 543,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "Linked Data — 4 Rules": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefeff",
+   "mean": "#fefeff",
+   "changed": 542,
+   "declared": "rgb(9, 62, 150)"
+  }
+ },
+ "04 phone-dark · unvisited · visited": {
+  "plain": {
+   "ink": "#c2e1ff",
+   "lowest": 8.21,
+   "bg": "#3b3b41",
+   "mean": "#35353b",
+   "changed": 526
+  },
+  "seen": {
+   "ink": "#f0d4ff",
+   "lowest": 8.24,
+   "bg": "#3b3b41",
+   "mean": "#35353c",
+   "changed": 557
+  }
+ },
+ "04 phone-dark · focus": {
+  "style": "solid",
+  "width": "2px",
+  "color": "rgb(194, 225, 255)",
+  "link": "rgb(194, 225, 255)",
+  "ink": "#c2e1ff",
+  "lowest": 8.19,
+  "bg": "#3c3b41",
+  "mean": "#34353b",
+  "changed": 542
+ },
+ "04 pc-light · unvisited · visited": {
+  "plain": {
+   "ink": "#093e96",
+   "lowest": 9.73,
+   "bg": "#fefefe",
+   "mean": "#fefefe",
+   "changed": 541
+  },
+  "seen": {
+   "ink": "#5b2a91",
+   "lowest": 9.53,
+   "bg": "#fefefe",
+   "mean": "#fefefe",
+   "changed": 484
+  }
+ },
+ "04 pc-light · hover": {
+  "ink": "#062f75",
+  "lowest": 12.46,
+  "bg": "#fefefe",
+  "mean": "#fefefe",
+  "changed": 592,
+  "thick": "2px"
+ },
+ "04 pc-light · focus": {
+  "style": "solid",
+  "width": "2px",
+  "color": "rgb(9, 62, 150)",
+  "link": "rgb(9, 62, 150)",
+  "ink": "#093e96",
+  "lowest": 9.73,
+  "bg": "#fefefe",
+  "mean": "#fefefe",
+  "changed": 541
+ },
+ "05 pc · dark · document preview (white paper)": {
+  "RDF 1.1 Primer": {
+   "ink": "#093e96",
+   "lowest": 9.81,
+   "bg": "#ffffff",
+   "mean": "#ffffff",
+   "changed": 544,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "OWL 2 Primer": {
+   "ink": "#093e96",
+   "lowest": 9.81,
+   "bg": "#ffffff",
+   "mean": "#ffffff",
+   "changed": 544,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "SPARQL 1.1 Query Language": {
+   "ink": "#093e96",
+   "lowest": 9.81,
+   "bg": "#ffffff",
+   "mean": "#ffffff",
+   "changed": 544,
+   "declared": "rgb(9, 62, 150)"
+  }
+ },
+ "05 phone · dark · document preview (white paper)": {
+  "RDF 1.1 Primer": {
+   "ink": "#093e96",
+   "lowest": 9.81,
+   "bg": "#ffffff",
+   "mean": "#ffffff",
+   "changed": 544,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "OWL 2 Primer": {
+   "ink": "#093e96",
+   "lowest": 9.81,
+   "bg": "#ffffff",
+   "mean": "#ffffff",
+   "changed": 544,
+   "declared": "rgb(9, 62, 150)"
+  },
+  "SPARQL 1.1 Query Language": {
+   "ink": "#093e96",
+   "lowest": 9.81,
+   "bg": "#ffffff",
+   "mean": "#ffffff",
+   "changed": 544,
+   "declared": "rgb(9, 62, 150)"
+  }
+ }
+}

@@ -24,6 +24,7 @@ import BarMenu from './BarMenu.vue'
 import { useBarFit } from '../useBarFit.js'
 import { uploadAttachment } from '../api.js'
 import { openLiveLink } from '../liveLink.js'
+import { useSky } from '../stores/sky.js'
 import { officeEditorFor } from '../officeEditor.js'
 import { BASE } from '../base.js'
 import { lang } from '../i18n/lang.js'
@@ -242,11 +243,15 @@ const prepareDownload = async () => (dirty.value
 const onLeave = (e) => { if (dirty.value) { e.preventDefault(); e.returnValue = '' } }
 
 watch(() => props.fileUrl, (u) => { if (u && !savedUrls.has(u)) load() })
+// (the sky holds still while an app is open — stores/sky.js hold, change doc-panel-scroll-flicker)
+let releaseSky = null
 onMounted(() => {
+  releaseSky = useSky().hold()
   window.addEventListener('message', onMessage); window.addEventListener('beforeunload', onLeave)
   document.addEventListener('fullscreenchange', onFs); load()
 })
 onBeforeUnmount(() => {
+  releaseSky?.()
   window.removeEventListener('message', onMessage); window.removeEventListener('beforeunload', onLeave)
   document.removeEventListener('fullscreenchange', onFs); clearTimeout(timer); clearTimeout(wait)
   alive = false; stopLive()

@@ -13,6 +13,8 @@ import { runner, startDesktopRunner } from './localRunner.js'
 import ShareArrival from './components/ShareArrival.vue'
 // back from 「Google 연결(로그인한 계정으로)」 on the page it was started from: how it went, and another account said plainly
 import GoogleBack from './components/GoogleBack.vue'
+// Lite in an Android phone's browser the Lite app signed in through: 「앱에서 열기」 (src/appSignIn.js)
+import OpenInApp from './components/OpenInApp.vue'
 
 // On every page, loaded when first shown (not with the sign-in page):
 // - the open document and a mail's sheet: opened from the team messenger, a meeting or a Home card, they showed only on the
@@ -93,6 +95,7 @@ const later = () => { newVersion.value = false }
     <HandoverSheet v-if="app.handoverSheet" :key="`${app.handoverSheet.threadId}:${app.handoverSheet.path}`" />
     <ShareArrival />
     <GoogleBack v-if="app.me" />
+    <OpenInApp />
     <!-- a newer build was deployed while this page stayed open: reload to get it (appVersion.js) -->
     <div v-if="newVersion" class="newver" role="status" data-test="new-version">
       <span>새 버전이 나왔어요. 새로 고침하면 바로 적용돼요.</span>

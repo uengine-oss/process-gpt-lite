@@ -329,7 +329,7 @@ test('F-FD-04 공유 폴더의 파일: 미리보기 머리의 「내려받기」
   const p = await page(browser)
   await p.goto(`/folders/${slug}`)
   await p.getByText(FOLDER_FILE, { exact: true }).first().click()
-  const sheet = p.locator('.sheet.glass')
+  const sheet = p.locator('[data-test="file-preview-sheet"]')
   await expect(sheet).toBeVisible()
   const btn = sheet.locator('header.hd [data-test="download"]')
   await expect(btn).toBeVisible()
@@ -440,7 +440,7 @@ for (const theme of ['light', 'dark']) {
     // a folder's file
     await p.goto(`/folders/${slug}`)
     await p.getByText(FOLDER_FILE, { exact: true }).first().click()
-    const sheet = p.locator('.sheet.glass')
+    const sheet = p.locator('[data-test="file-preview-sheet"]')
     const fbtn = sheet.locator('header.hd [data-test="download"]')
     await arrowOnly(fbtn)
     await expect(sheet.locator('header.hd [title="닫기"]')).toBeInViewport()
