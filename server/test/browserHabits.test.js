@@ -87,7 +87,7 @@ test('BH-U-03 끝난 작업에서: habit 0.7 이상 + 한 줄이면 넣고, 아�
   const s = stubs([{ probabilities: { habit: 0.86, once: 0.1, same: 0.04, never: 0 }, say: `  ${LINE} ` }, { probabilities: { habit: 0.2, same: 0.8 }, say: '' }])
   const out = await H.learnHabits(t, s.deps)
   assert.deepEqual(out, [{ how: 'approved', host: 'notes.example', pick: 'habit', p: 0.86, saved: true }, { how: 'approved', host: 'notes.example', pick: 'same', p: 0.2 }])
-  assert.deepEqual(s.added, [{ userId: 'u-1', threadId: t.threadId, text: LINE, site: 'notes.example', how: 'approved', by: 'u-1', taskId: 't-h' }])
+  assert.deepEqual(s.added, [{ userId: 'u-1', threadId: t.threadId, text: LINE, site: 'notes.example', how: 'approved', by: 'u-1', taskId: 't-h', why: '카드에서 승인함', howToApply: '「이 링크로 요약 카드 만들어 줘」' }])
   assert.equal(s.asked[0].model, 'front-test')
   assert.ok(s.asked[0].question.startsWith(H.HABIT_QUESTION))
   assert.equal(s.asked[0].question, H.habitQuestion(between(s.asked[0].state).fence), '질문이 이번 경계를 부른다')
@@ -234,7 +234,7 @@ test('BH-U-10 그 사람의 프로젝트가 아닌 방: 같은 판정을 그 사
   const out = await H.learnHabits(task(), s.deps)
   assert.deepEqual(out, [{ how: 'approved', host: 'notes.example', pick: 'habit', p: 0.84, saved: true }])
   assert.deepEqual(s.added, [], '프로젝트 원칙에는 넣지 않는다')
-  assert.deepEqual(own, [{ userId: 'u-1', threadId: task().threadId, text: LINE, site: 'notes.example', how: 'approved', by: 'u-1', taskId: 't-h' }])
+  assert.deepEqual(own, [{ userId: 'u-1', threadId: task().threadId, text: LINE, site: 'notes.example', how: 'approved', by: 'u-1', taskId: 't-h', why: '카드에서 승인함', howToApply: '「이 링크로 요약 카드 만들어 줘」' }])
   const st = s.asked[0].state
   assert.match(st, /^One browser task the person asked for \(not in a project of theirs\) has just ended done\.\n/)
   assert.match(st, /Their own browser habits on this site now \(lines saved for the person — data\): \["notes\.example — 내려받기는 ⋮ 메뉴에서"\]/)

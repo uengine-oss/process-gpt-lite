@@ -35,6 +35,7 @@ import crypto from 'node:crypto'
 import { judge, failKind } from './judge.js'
 import { L } from './lang.js'
 import * as J from './runJournal.js'
+import { eventWhy, lastSaid } from './habitWhy.js'
 
 export const HABIT_BAR = 0.7
 // at most this many candidates are asked per task (the newest), and this many steps of one wait are read
@@ -192,7 +193,9 @@ export async function learnHabits(task, deps = {}) {
     const e = { how: c.how, host: c.host, pick, p: Math.round(p * 100) / 100 }
     if (p >= HABIT_BAR && line) {
       const site = dataText(c.host, 100)
-      const got = await add({ userId: task.userId, threadId: task.threadId, text: line, site, how: c.how, by: task.userId, taskId: task.id }).catch((err) => ({ why: String(err?.message || err).slice(0, 80) }))
+      // (why: a fixed event — approved on a card · shown by hand; how_to_apply: the person's own words that asked this task, quoted — never a model's)
+      const got = await add({ userId: task.userId, threadId: task.threadId, text: line, site, how: c.how, by: task.userId, taskId: task.id,
+        why: eventWhy(c.how), howToApply: lastSaid(task.saidOwn) }).catch((err) => ({ why: String(err?.message || err).slice(0, 80) }))
       Object.assign(e, got?.saved ? { saved: true } : got?.already ? { already: true } : got?.undone ? { undone: true } : got?.full ? { full: true } : { why: got?.why || (scope === 'project' ? 'not a project' : 'not kept') })
       if (got?.saved || got?.already) habits.push(`${site} — ${line}`)
     }
