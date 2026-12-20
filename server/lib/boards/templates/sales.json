@@ -1,0 +1,66 @@
+{
+  "key": "sales",
+  "name": { "ko": "영업 관리", "en": "Sales management" },
+  "description": { "ko": "리드부터 계약 · 인도까지, 건마다 카드 하나. 리드는 누구나 넣고 영업팀이 단계를 옮긴다. 계약은 영업 팀장의 승인을 받는다. (회사 · 사람 · 규칙은 모두 가상)", "en": "From lead to contract and delivery, one card per deal. Anyone adds a lead; the sales team moves it. A contract needs the sales lead's approval. (All companies, people and rules are fictional.)" },
+  "prefix": { "ko": "영업", "en": "SL" },
+  "roles": [
+    { "key": "sales", "name": { "ko": "영업 담당", "en": "Account executive" }, "hint": { "ko": "리드 · 상담 · 견적 · 인도를 맡는다", "en": "Owns leads, discovery, quotes and delivery" } },
+    { "key": "lead", "name": { "ko": "영업 팀장", "en": "Sales lead" }, "hint": { "ko": "계약 승인 · 할인 판단(10% 넘는 할인)", "en": "Approves contracts and discounts over 10%" } },
+    { "key": "presales", "name": { "ko": "프리세일즈", "en": "Presales" }, "hint": { "ko": "제안서 · 데모를 맡는다", "en": "Prepares proposals and demos" } }
+  ],
+  "stages": [
+    { "key": "lead", "name": { "ko": "리드", "en": "Lead" }, "hint": { "ko": "새로 들어온 문의 — 하루 안에 연락", "en": "New inquiry — contact within a day" }, "kind": "open", "role": "sales" },
+    { "key": "discovery", "name": { "ko": "상담 · 요구 파악", "en": "Discovery" }, "hint": { "ko": "필요 · 예산 · 시기 · 결정권자", "en": "Need, budget, timing, decision maker" }, "kind": "open", "role": "sales" },
+    { "key": "proposal", "name": { "ko": "제안 · 데모", "en": "Proposal & demo" }, "hint": { "ko": "제안서와 데모로 맞는지 보여 준다", "en": "Show the fit with a proposal and a demo" }, "kind": "open", "role": "presales" },
+    { "key": "quote", "name": { "ko": "견적", "en": "Quote" }, "hint": { "ko": "견적서 발송 — 30일 유효", "en": "Quote sent — valid 30 days" }, "kind": "open", "role": "sales",
+      "fields": [
+        { "key": "amount", "label": { "ko": "견적 금액", "en": "Quote amount" }, "type": "number", "unit": { "ko": "만 원", "en": "×10k KRW" }, "required": false },
+        { "key": "discount", "label": { "ko": "할인율(%)", "en": "Discount (%)" }, "type": "number", "required": false }
+      ],
+      "requires": ["amount"] },
+    { "key": "contract", "name": { "ko": "계약", "en": "Contract" }, "hint": { "ko": "영업 팀장 승인 뒤 계약서", "en": "Contract after the sales lead approves" }, "kind": "open", "role": "sales",
+      "approval": { "role": "lead" },
+      "fields": [
+        { "key": "contract_date", "label": { "ko": "계약 예정일", "en": "Contract date" }, "type": "date", "required": false }
+      ],
+      "requires": ["contract_date"] },
+    { "key": "won", "name": { "ko": "인도 · 종결", "en": "Delivered" }, "hint": { "ko": "계약하고 넘겨 준 건", "en": "Signed and handed over" }, "kind": "won", "role": "sales" },
+    { "key": "lost", "name": { "ko": "실패", "en": "Lost" }, "hint": { "ko": "까닭을 남기고 닫는다", "en": "Closed with a reason" }, "kind": "lost", "role": null }
+  ],
+  "form": [
+    { "key": "company", "label": { "ko": "회사명", "en": "Company" }, "type": "text", "required": true },
+    { "key": "contact", "label": { "ko": "담당자 이름", "en": "Contact name" }, "type": "text", "required": true },
+    { "key": "email", "label": { "ko": "연락처(이메일)", "en": "Contact email" }, "type": "email", "required": false },
+    { "key": "product", "label": { "ko": "관심 제품", "en": "Product of interest" }, "type": "select", "required": true,
+      "options": { "ko": ["Process GPT Lite", "Process GPT", "AX 컨설팅", "교육"], "en": ["Process GPT Lite", "Process GPT", "AX consulting", "Training"] } },
+    { "key": "size", "label": { "ko": "예상 규모(만 원)", "en": "Expected size (×10k KRW)" }, "type": "number", "required": false },
+    { "key": "source", "label": { "ko": "알게 된 경로", "en": "Source" }, "type": "select", "required": false,
+      "options": { "ko": ["웹 문의", "소개", "전시회", "기존 고객"], "en": ["Web inquiry", "Referral", "Trade show", "Existing customer"] } },
+    { "key": "need", "label": { "ko": "요청 내용", "en": "What they asked for" }, "type": "textarea", "required": false }
+  ],
+  "settings": { "visibility": "members", "requesters": "team", "title": "{company} · {product}" },
+  "guide": {
+    "ko": "# 영업 관리 안내(가상)\n\n이 안내의 회사 · 숫자 · 규칙은 모두 지어낸 예시입니다.\n\n- **할인**: 영업 담당은 견적 금액의 10%까지 스스로 할인할 수 있다. 10%를 넘는 할인은 영업 팀장이 정한다.\n- **견적 유효 기간**: 견적서를 보낸 날부터 30일.\n- **데모**: 제안 · 데모 단계에서 프리세일즈에게 데모를 부탁하면 영업일 3일 안에 준비한다.\n- **계약**: 계약 단계로 옮기려면 영업 팀장의 승인이 필요하다. 계약서 양식은 공유 폴더 「영업/계약서 양식」에 있다.\n- **실패로 닫기**: 까닭(예산 · 시기 · 경쟁사 · 연락 끊김)을 적는다.\n- **가격(가상)**: Process GPT Lite 는 사용자 한 명당 월 3만 원, 1년 계약이면 10% 할인. 교육은 하루 과정 1회 300만 원.\n- **연락**: 새 리드는 하루 안에 첫 연락을 한다.",
+    "en": "# Sales guide (fictional)\n\nThe companies, numbers and rules here are made-up examples.\n\n- **Discounts**: an account executive may give up to 10% off a quote on their own. Anything over 10% is the sales lead's call.\n- **Quote validity**: 30 days from the day the quote is sent.\n- **Demos**: in Proposal & demo, presales prepares a requested demo within 3 business days.\n- **Contracts**: moving a card to Contract needs the sales lead's approval. The contract template is in the shared folder “Sales/Contract template”.\n- **Closing as lost**: write the reason (budget, timing, competitor, no response).\n- **Prices (fictional)**: Process GPT Lite costs 30,000 KRW per user per month, 10% off for a one-year contract. Training is 3,000,000 KRW per one-day course.\n- **Contact**: reach a new lead within one day."
+  },
+  "steps": [
+    { "name": { "ko": "리드 접수", "en": "Take in lead" }, "role": { "ko": "영업 담당", "en": "Account executive" } },
+    { "name": { "ko": "상담 · 요구 파악", "en": "Discovery" }, "role": { "ko": "영업 담당", "en": "Account executive" } },
+    { "name": { "ko": "제안 · 데모", "en": "Proposal & demo" }, "role": { "ko": "프리세일즈", "en": "Presales" } },
+    { "name": { "ko": "견적", "en": "Quote" }, "role": { "ko": "영업 담당", "en": "Account executive" } },
+    { "name": { "ko": "계약", "en": "Contract" }, "role": { "ko": "영업 팀장", "en": "Sales lead" } },
+    { "name": { "ko": "인도", "en": "Delivery" }, "role": { "ko": "영업 담당", "en": "Account executive" } }
+  ],
+  "examples": [
+    { "stage": "lead", "fields": { "company": { "ko": "가나정밀(가상)", "en": "Gana Precision (fictional)" }, "contact": { "ko": "한서진(가상)", "en": "Seojin Han (fictional)" }, "email": "contact@gana.example", "product": { "ko": "Process GPT Lite", "en": "Process GPT Lite" }, "size": 1200, "source": { "ko": "웹 문의", "en": "Web inquiry" }, "need": { "ko": "생산 일지 · 품질 보고를 한곳에서 돌리고 싶다고 함(가상)", "en": "Wants production logs and quality reports in one place (fictional)" } } },
+    { "stage": "discovery", "fields": { "company": { "ko": "다온물류(가상)", "en": "Daon Logistics (fictional)" }, "contact": { "ko": "오민재(가상)", "en": "Minjae Oh (fictional)" }, "product": { "ko": "Process GPT", "en": "Process GPT" }, "size": 4500, "source": { "ko": "소개", "en": "Referral" }, "need": { "ko": "배차 승인 흐름 자동화(가상)", "en": "Automating dispatch approvals (fictional)" } },
+      "messages": [{ "ko": "다음 주 화요일 상담 잡았어요. 결정권자는 물류팀장님(가상)이에요.", "en": "Booked discovery for next Tuesday. The decision maker is their logistics head (fictional)." }] },
+    { "stage": "proposal", "fields": { "company": { "ko": "라온식품(가상)", "en": "Raon Foods (fictional)" }, "contact": { "ko": "배지아(가상)", "en": "Jia Bae (fictional)" }, "product": { "ko": "AX 컨설팅", "en": "AX consulting" }, "size": 3000, "source": { "ko": "전시회", "en": "Trade show" }, "need": { "ko": "구매 · 품질 부서 AX 진단(가상)", "en": "AX assessment for purchasing and quality (fictional)" } } },
+    { "stage": "quote", "fields": { "company": { "ko": "마루건설(가상)", "en": "Maru Construction (fictional)" }, "contact": { "ko": "신도현(가상)", "en": "Dohyun Shin (fictional)" }, "product": { "ko": "Process GPT Lite", "en": "Process GPT Lite" }, "size": 1800, "source": { "ko": "기존 고객", "en": "Existing customer" }, "amount": 1620, "discount": 10, "need": { "ko": "현장 일일 보고 50명(가상)", "en": "Daily site reports for 50 people (fictional)" } } },
+    { "stage": "quote", "approval": "contract", "fields": { "company": { "ko": "바다전자(가상)", "en": "Bada Electronics (fictional)" }, "contact": { "ko": "류하은(가상)", "en": "Haeun Ryu (fictional)" }, "product": { "ko": "Process GPT", "en": "Process GPT" }, "size": 6000, "source": { "ko": "웹 문의", "en": "Web inquiry" }, "amount": 5400, "discount": 10, "contract_date": "2027-01-15", "need": { "ko": "설계 변경 승인 프로세스(가상)", "en": "Engineering change approval process (fictional)" } },
+      "approvalNote": { "ko": "1월 15일 계약 예정이에요. 할인 10% 안이라 계약으로 옮기겠습니다.", "en": "Contract planned for Jan 15. The discount is within 10%, so I'd like to move it to Contract." } },
+    { "stage": "won", "fields": { "company": { "ko": "사랑의원(가상)", "en": "Sarang Clinic (fictional)" }, "contact": { "ko": "문태오(가상)", "en": "Taeo Moon (fictional)" }, "product": { "ko": "교육", "en": "Training" }, "size": 300, "source": { "ko": "소개", "en": "Referral" }, "amount": 300, "contract_date": "2026-12-10" } },
+    { "stage": "lost", "fields": { "company": { "ko": "아라테크(가상)", "en": "Ara Tech (fictional)" }, "contact": { "ko": "남궁별(가상)", "en": "Byeol Namgung (fictional)" }, "product": { "ko": "Process GPT Lite", "en": "Process GPT Lite" }, "size": 800, "source": { "ko": "웹 문의", "en": "Web inquiry" } },
+      "reason": { "ko": "예산이 내년으로 밀림(가상)", "en": "Budget moved to next year (fictional)" } }
+  ]
+}

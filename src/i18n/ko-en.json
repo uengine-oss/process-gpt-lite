@@ -5278,7 +5278,77 @@
   "화면 속 화면으로 보기": "Watch in picture-in-picture",
   "이 미디어가 있던 대화로 돌아가기": "Go back to the conversation this media is in",
   "원래 자리로": "Back to its place",
-  "재생 위치": "Playback position"
+  "재생 위치": "Playback position",
+  "프로세스 보드": "Process boards",
+  "프로세스 보드 →": "Process boards →",
+  "프로세스마다 건을 단계별로 보고, 신청하고, 카드에서 묻고 답해요": "See each process's cases by stage, send requests, and ask and answer on the cards",
+  "아직 볼 수 있는 보드가 없어요. 아래 프로세스에서 보드를 만들어 보세요.": "No boards you can open yet. Make one from a process below.",
+  "아직 볼 수 있는 보드가 없어요. 관리자가 프로세스에 보드를 만들면 여기에 보여요.": "No boards you can open yet. They show here once an administrator makes one for a process.",
+  "보드가 없는 프로세스": "Processes without a board",
+  "보드 만들기": "Make a board",
+  "이 프로세스에는 아직 보드가 없어요": "This process has no board yet",
+  "보드를 만들면 이 프로세스의 단계가 칸반의 열이 돼요.": "Make a board and this process's steps become the kanban's columns.",
+  "회사 관리자가 보드를 만들 수 있어요.": "A company administrator can make a board.",
+  "프로세스 보기 →": "View process →",
+  "＋ 신청": "＋ Request",
+  "내 건": "Mine",
+  "내 승인 기다림": "Awaiting my approval",
+  "열린 질문": "Open questions",
+  "오늘 바뀐 것": "Changed today",
+  "내가 신청한 건만 보여요": "Only the cases you sent are shown",
+  "보드 목록": "Boards",
+  "거르기": "Filter",
+  "보드": "Board",
+  "이 프로세스의 건을 단계별 칸반으로 보고, 신청하고, 카드에서 대화해요": "See this process's cases as a kanban by stage, send requests and talk on the cards",
+  "새 신청": "New request",
+  "신청 보내기": "Send request",
+  "— 고르기 —": "— Choose —",
+  "채워 주세요.": "Please fill this in.",
+  "승인 요청": "Approval request",
+  "의견(선택)": "Comment (optional)",
+  "단계 옮기기…": "Move to stage…",
+  "옮길 단계": "Stage to move to",
+  "채우고 승인 요청": "Fill in and ask for approval",
+  "채우고 옮기기": "Fill in and move",
+  "까닭(예: 예산이 내년으로)": "Reason (e.g. budget moved to next year)",
+  "까닭과 함께 옮기기": "Move with the reason",
+  "무엇을 · 왜(예: 할인 10% 안, 1월 15일 계약 예정)": "What and why (e.g. discount within 10%, contract on Jan 15)",
+  "승인 요청 보내기": "Send approval request",
+  "신청 · 칸": "Request · fields",
+  "대화 · 기록": "Conversation · record",
+  "예제(가상)": "example (fictional)",
+  "기다림": "waiting",
+  "사람에게 묻기": "Ask a person",
+  "답하기": "Answer",
+  "답": "Answer",
+  "글 종류": "Kind of post",
+  "질문 — AI 가 보드 안내와 이 건의 기록으로 먼저 답하고, 사람이 정할 일이면 알맞은 사람에게 넘겨요": "Question — the AI answers first from the board's guide and this case's record; if a person has to decide, it goes to the right person",
+  "이 건에 대해 남길 말": "A note on this case",
+  "AI 가 보드 안내와 이 건의 기록을 읽는 중…": "The AI is reading the board's guide and this case's record…",
+  "누군가": "Someone",
+  "이 프로세스의 보드 만들기": "Make this process's board",
+  "보드 설정": "Board settings",
+  "프로세스 단계에서": "From the process's steps",
+  "보드 이름": "Board name",
+  "카드 번호 앞말": "Card number prefix",
+  "단계(칸반의 열)": "Stages (the kanban's columns)",
+  "진행": "Open",
+  "중단": "Stopped",
+  "역할 없음": "No role",
+  "승인 없음": "No approval",
+  "책임 역할": "Responsible role",
+  "들어갈 때 승인": "Approval to enter",
+  "＋ 단계": "＋ Stage",
+  "역할과 사람": "Roles and people",
+  "역할 이름": "Role name",
+  "역할 빼기": "Remove role",
+  "＋ 역할": "＋ Role",
+  "누가 카드를 보나": "Who sees the cards",
+  "보드 참여자만(신청한 사람은 자기 건)": "The board's people only (requesters see their own)",
+  "팀 모두": "The whole team",
+  "누가 신청하나": "Who may send requests",
+  "보드 참여자만": "The board's people only",
+  "이동": "Moved"
  },
  "patterns": [
   [
@@ -12032,6 +12102,122 @@
   [
    "{0} — 모든 프로젝트에 적용",
    "{0} — apply to all projects"
+  ],
+  [
+   "진행 중 {0}건 · 내 건 {1}건",
+   "Open {0} · mine {1}"
+  ],
+  [
+   "내 신청 {0}건",
+   "My requests {0}"
+  ],
+  [
+   "대화 {0}",
+   "Talk {0}"
+  ],
+  [
+   "질문 {0}",
+   "Questions {0}"
+  ],
+  [
+   "승인 기다림 → {0}",
+   "Awaiting approval → {0}"
+  ],
+  [
+   "{0} 승인",
+   "{0} approval"
+  ],
+  [
+   "보내면 「{0}」 단계에 카드가 생기고, 그 단계 담당에게 알림이 가요.",
+   "Once sent, a card appears in “{0}” and that stage’s people are told."
+  ],
+  [
+   "승인 요청 · {0} → {1}",
+   "Approval request · {0} → {1}"
+  ],
+  [
+   "승인 — {0}(으)로 옮김",
+   "Approve — move to {0}"
+  ],
+  [
+   "{0} 역할이 승인해요.",
+   "The {0} role approves this."
+  ],
+  [
+   "{0} (승인 필요)",
+   "{0} (approval needed)"
+  ],
+  [
+   "{0} 역할에게 승인 요청을 보내요. 승인하면 카드가 바로 옮겨져요.",
+   "An approval request goes to the {0} role. Once approved, the card moves at once."
+  ],
+  [
+   "이 카드는 담당자와 「{0}」 역할이 옮겨요.",
+   "The card’s owner and the “{0}” role move this card."
+  ],
+  [
+   "· 신청 {0} · {1}",
+   "· requested by {0} · {1}"
+  ],
+  [
+   "{0}님이 신청했어요 · {1}",
+   "{0} sent the request · {1}"
+  ],
+  [
+   "{0}님이 담당을 {1}(으)로 · {2}",
+   "{0} made {1} the owner · {2}"
+  ],
+  [
+   "{0}님이 {1}을(를) 고쳤어요 · {2}",
+   "{0} changed {1} · {2}"
+  ],
+  [
+   "승인 요청 → {0}",
+   "Approval request → {0}"
+  ],
+  [
+   "근거 · {0}",
+   "Basis · {0}"
+  ],
+  [
+   "{0}({1})에게 물었어요",
+   "Asked {0} ({1})"
+  ],
+  [
+   "담당자({0})에게 물었어요",
+   "Asked the owner ({0})"
+  ],
+  [
+   "프로세스의 단계 {0}개",
+   "The process's steps: {0}"
+  ],
+  [
+   "템플릿 · {0}",
+   "Template · {0}"
+  ],
+  [
+   "단계 {0} 이름",
+   "Stage {0} name"
+  ],
+  [
+   "역할 {0}",
+   "Role {0}"
+  ],
+  [
+   "승인 · {0}",
+   "Approval · {0}"
+  ],
+  [
+   "프로세스의 「{0}」",
+   "From the process’s “{0}”"
+  ],
+  [
+   "신청 양식 · {0}칸",
+   "Request form · {0} fields"
+  ],
+  [
+   "예제 건 {0}개 넣기(모두 가상)",
+   "Add {0} example cases (all fictional)"
   ]
  ],
  "context": [
@@ -12309,6 +12495,11 @@
    ".fl .tabs",
    "업무 키트",
    "Work Kits"
+  ],
+  [
+   "section.col .gate",
+   "승인",
+   "Approval"
   ]
  ],
  "따로 관리되는 폴더 · 링크 · git 제어 파일": "Folders managed on their own · links · git control files",

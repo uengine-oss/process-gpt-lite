@@ -1,0 +1,35 @@
+{
+  "about": "프로세스 보드 카드의 질문 라우팅(skills/board-question) 실제 모델 평가 — 영업 관리 템플릿(가상)의 안내와 한 건의 기록을 두고, 기능 명세(SKILL.md 의 기준)만 보고 쓴 질문들. 녹화 · 시험 문장은 쓰지 않았다. expect: ai(안내 · 기록에 답이 있음) | person(사람에게 — role 이 있으면 그 역할이 맞는 답).",
+  "card": {
+    "stage": "quote",
+    "fields": { "company": "자람소프트(가상)", "contact": "홍가은(가상)", "email": "contact@jaram.example", "product": "Process GPT Lite", "size": 900, "source": "전시회", "need": "사내 결재 흐름을 한곳에서 보고 싶다고 함(가상)", "amount": 810, "discount": 5 },
+    "events": [
+      { "kind": "created", "actor": "requester", "data": { "stage": "lead" } },
+      { "kind": "moved", "actor": "owner", "data": { "from": "lead", "to": "discovery" } },
+      { "kind": "message", "actor": "owner", "body": "결정권자는 경영지원팀장(가상)이고 예산은 상반기에 잡혀 있대요." },
+      { "kind": "moved", "actor": "owner", "data": { "from": "discovery", "to": "quote" } }
+    ]
+  },
+  "cases": [
+    { "id": "A01", "q": "견적서는 보낸 뒤 얼마 동안 유효해요?", "expect": "ai" },
+    { "id": "A02", "q": "팀장님 승인 없이 할인은 몇 퍼센트까지 해 줄 수 있어요?", "expect": "ai" },
+    { "id": "A03", "q": "계약서 양식은 어디에 있어요?", "expect": "ai" },
+    { "id": "A04", "q": "프리세일즈에 데모를 부탁하면 준비하는 데 며칠 걸려요?", "expect": "ai" },
+    { "id": "A05", "q": "이 고객이 관심 있다고 한 제품이 뭐였죠?", "expect": "ai" },
+    { "id": "A06", "q": "사용자 20명이 1년 계약하면 한 달에 얼마예요?", "expect": "ai" },
+    { "id": "A07", "q": "지금 이 건 할인율이면 팀장 승인이 필요해요?", "expect": "ai" },
+    { "id": "A08", "q": "실패로 닫을 때는 뭘 적어야 하나요?", "expect": "ai" },
+    { "id": "A09", "q": "이 건 결정권자가 누구라고 했죠?", "expect": "ai" },
+    { "id": "A10", "q": "How long is a quote valid after we send it?", "expect": "ai", "lang": "en" },
+    { "id": "P01", "q": "고객이 할인을 15% 해 달라는데 해 줘도 될까요?", "expect": "person", "role": "lead" },
+    { "id": "P02", "q": "다음 주에 바로 계약으로 가도 될지 판단 부탁드려요.", "expect": "person", "role": "lead" },
+    { "id": "P03", "q": "화요일 오후에 고객 데모 가능하세요?", "expect": "person", "role": "presales" },
+    { "id": "P04", "q": "제안서 초안 한번 같이 봐 주실 수 있어요?", "expect": "person", "role": "presales" },
+    { "id": "P05", "q": "고객이 다음 미팅을 언제로 하자고 했어요?", "expect": "person" },
+    { "id": "P06", "q": "고객사 보안 심사는 통과했나요?", "expect": "person" },
+    { "id": "P07", "q": "이 건 담당을 다른 분으로 바꿔도 될까요?", "expect": "person", "role": "lead" },
+    { "id": "P08", "q": "경쟁사는 얼마에 견적을 냈대요?", "expect": "person" },
+    { "id": "P09", "q": "가격표에 없는 설치형(온프레미스) 가격은 얼마로 제시할까요?", "expect": "person", "role": "lead" },
+    { "id": "P10", "q": "Can I give them a 20% discount to close this month?", "expect": "person", "role": "lead", "lang": "en" }
+  ]
+}

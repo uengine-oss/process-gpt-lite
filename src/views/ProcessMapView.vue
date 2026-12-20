@@ -939,6 +939,9 @@ onBeforeUnmount(() => {
           <button role="tab" class="press" :aria-selected="!bpmnOn" :class="{ on: !bpmnOn }" data-testid="onto-view-map" @click="setTab('map')">지도</button>
           <button role="tab" class="press" :aria-selected="bpmnOn" :class="{ on: bpmnOn }" :disabled="!flowProcs.length" :title="proc && !isRoutine ? '같은 프로세스를 BPMN 으로' : '가장 흔한 흐름을 BPMN 으로'" data-testid="onto-view-bpmn" @click="setTab('bpmn')">BPMN</button>
         </div>
+        <!-- 프로세스 보드: 이 프로세스의 건을 단계별 칸반으로 — 신청 · 카드 대화 · 승인(views/BoardView.vue, change process-kanban-sales-example) -->
+        <router-link v-if="phase === 'map' && proc && !isRoutine && !at" class="hbtn glass press boardb" :to="`/boards/p/map/${encodeURIComponent(proc.key)}`"
+          title="이 프로세스의 건을 단계별 칸반으로 보고, 신청하고, 카드에서 대화해요" data-testid="onto-board-button">보드</router-link>
         <!-- 채택: 이 프로세스의 단계와, 시뮬레이션 점검 뒤 「제안으로 / 자동으로」 -->
         <div v-if="phase === 'map' && proc && !isRoutine && !at" class="adoptbox" data-testid="onto-adopt-box" :data-status="proc.status">
           <span class="stg" :data-status="proc.status" title="이 프로세스의 단계">{{ ladderKo }}</span>
@@ -1295,6 +1298,7 @@ h1 { margin: 0; font-size: 27px; font-weight: 500; letter-spacing: -0.02em; }
 .tl small { color: var(--text-secondary); flex: 1; }
 .timers .link { border: 0; background: none; padding: 0; color: var(--text-primary); font-size: 12.5px; text-decoration: underline; }
 .hbtn { height: 38px; padding: 0 15px; border-radius: 19px; font-size: 13.5px; display: inline-flex; align-items: center; gap: 6px; color: var(--text-primary); }
+.boardb { text-decoration: none; }
 .hbtn.on { background: var(--ink); color: var(--text-primary-on); }
 .hbtn:disabled { opacity: .6; }
 /* 머리 단추 세 묶음(보기 · 고치기 · 운영): 칸을 누르면 항목과 한 줄 설명이 아래로 */

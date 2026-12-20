@@ -1,0 +1,8 @@
+{
+  "prod_sql": [
+    {
+      "file": "server/sql/095_process_boards.sql",
+      "verify": "server/sql/verify/095_process_boards.sql"
+    }
+  ]
+}
