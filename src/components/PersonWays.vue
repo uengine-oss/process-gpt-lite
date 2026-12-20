@@ -36,6 +36,8 @@ onMounted(load)
         <small class="kind">{{ w.kind === 'browser_skill' ? '브라우저 스킬' : '에이전트 스킬' }} · {{ fromText(w) }}</small>
         <b data-no-i18n>{{ w.label }}</b>
         <small v-if="w.hows.length" class="hows" data-no-i18n>{{ w.hows.join(' · ') }}</small>
+        <small v-if="w.why" class="why" data-test="person-way-why"><span>왜</span> <span data-no-i18n>{{ w.why }}</span></small>
+        <small v-if="w.how_to_apply" class="why" data-test="person-way-when"><span>언제 쓰나</span> <span data-no-i18n>{{ w.how_to_apply }}</span></small>
         <small v-if="w.from.length" class="from"><span>익힌 곳</span> <span data-no-i18n>{{ w.from.map((f) => f.title || '이름 없는 프로젝트').join(' · ') }}</span></small>
       </div>
       <label class="all">
@@ -47,6 +49,8 @@ onMounted(load)
       <div class="main">
         <small class="kind">브라우저 습관 · <span data-no-i18n>{{ h.site }}</span></small>
         <b data-no-i18n>{{ h.text }}</b>
+        <small v-if="h.why" class="why" data-test="person-habit-why"><span>왜</span> <span data-no-i18n>{{ h.why }}</span></small>
+        <small v-if="h.how_to_apply" class="why" data-test="person-habit-when"><span>언제 쓰나</span> <span data-no-i18n>{{ h.how_to_apply }}</span></small>
         <small class="from"><span>익힌 곳</span> <span data-no-i18n>{{ h.from.title || '이름 없는 프로젝트' }}</span></small>
       </div>
       <label class="all">
@@ -69,6 +73,7 @@ onMounted(load)
 .main small { color: var(--text-tertiary); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .main .hows { color: var(--text-secondary); }
 .kind { font-size: 12px; }
+.main .why { color: var(--text-secondary); }
 .all { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; cursor: pointer; }
 .all span { color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
 .none { margin: 0; padding: 12px 0 16px; color: var(--text-tertiary); font-size: 14px; line-height: 1.5; }

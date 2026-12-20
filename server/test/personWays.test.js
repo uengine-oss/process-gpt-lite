@@ -108,7 +108,7 @@ test('PW-U-02 waysNote — 머리 · 읽는 법 · JSON 자료, 없거나 모두
   assert.ok(ko.startsWith(PW.HEAD.ko))
   assert.match(ko, /이 프로젝트의 원칙을 따른다/)
   const data = JSON.parse(ko.split('\n').pop())
-  assert.deepEqual(data, [{ skill: 'notebooklm', kind: 'browser skill', label: 'NotebookLM', work: ['받은 자료로 학습 노트북 · 팟캐스트 · 슬라이드 만들기'], projects: 1, done_tasks: 2 }])
+  assert.deepEqual(data, [{ skill: 'notebooklm', kind: 'browser skill', label: 'NotebookLM', work: ['받은 자료로 학습 노트북 · 팟캐스트 · 슬라이드 만들기'], projects: 1, done_tasks: 2, why: '2번 같은 작업을 끝냄' }])
   const en = PW.waysNote(r, { lang: 'en' })
   assert.ok(en.startsWith(PW.HEAD.en))
   assert.match(en, /this project's principles/)

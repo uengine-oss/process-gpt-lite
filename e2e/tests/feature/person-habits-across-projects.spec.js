@@ -86,7 +86,8 @@ const fakes = http.createServer(async (req, res) => {
     const msgs = b.messages || []
     const ways = msgs.some((m) => m.role === 'user' && userText(m).startsWith(HEAD) && userText(m).includes('"skill":"notebooklm"'))
     const said = userText([...msgs].reverse().find((m) => m.role === 'user' && !userText(m).startsWith(HEAD) && !userText(m).startsWith('[프로젝트 원칙')))
-    calls.router.push({ ways, said, hinted: sys.includes(HEAD) })
+    const why = msgs.some((m) => m.role === 'user' && userText(m).startsWith(HEAD) && userText(m).includes('"why":"「노트북 lm 로 팟캐스트를') && userText(m).includes('"when":"「자료로 공부할 거리를'))
+    calls.router.push({ ways, said, hinted: sys.includes(HEAD), why })
     // (a moment, as a real router takes: the plan card stands with its steps until the router's handler comes — a browser task's turn ends then)
     await sleep(SLOW ? 3500 : 2000)
     if (ways && said.includes(STUDY)) return tool(res, 'browser_task', { goal: `${NLM_GOAL} — 앞서 모은 RDF · SHACL · SPARQL · GQL 자료를 소스로 넣고 항목별 팟캐스트 · 슬라이드`, skill: 'notebooklm', ack: '다른 프로젝트에서처럼 NotebookLM 으로 학습 노트북을 만들게요.' })
@@ -149,7 +150,9 @@ test.beforeAll(async () => {
   await wipe()
   // the person's other projects: their principles list NotebookLM for this work, one task finished with it, one browser habit there
   const NLM = { name: 'NotebookLM', kind: 'browser_skill', ref: 'notebooklm', how: '받은 자료로 학습 노트북 · 팟캐스트 · 슬라이드 만들기' }
-  const a = await room('사내 교육 자료', { intent: '사내 교육 자료를 학습 노트북으로', tools: [NLM], habits: [{ text: '소스 추가 창의 「삽입」은 묻지 않고 누른다', site: 'notebooklm.google.com', how: 'approved' }] })
+  // (why · how_to_apply: the person's own words quoted, or a fixed event — change person-habits-across-projects, A-1220-03)
+  const a = await room('사내 교육 자료', { intent: '사내 교육 자료를 학습 노트북으로', tools: [{ ...NLM, why: '「노트북 lm 로 팟캐스트를 잘 만들어주거든」', how_to_apply: '「자료로 공부할 거리를 만들라고 할 때」', modified: '2026-12-19T10:00:00.000Z' }],
+    habits: [{ text: '소스 추가 창의 「삽입」은 묻지 않고 누른다', site: 'notebooklm.google.com', how: 'approved', why: '카드에서 승인함', how_to_apply: '「링크로 카드 만들어 줘」' }] })
   await S.q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,'agent','task',$2, now() - interval '3 days')`, [a, { state: 'done', skill: 'notebooklm', title: '교육 자료 노트북 만들기', goal: '교육 자료 노트북' }])
   await room('세미나 정리', { intent: '세미나 녹화를 학습 자료로', tools: [{ ...NLM, how: '링크를 소스로 넣어 슬라이드와 오디오 오버뷰 만들기' }] })
 })
@@ -219,7 +222,7 @@ test('F-PHP-01 새 프로젝트에서 NotebookLM 을 말하지 않고 학습 노
   await expect(card.getByTestId('turn-steps')).toContainText('NotebookLM 에 새 노트북 만들기', { timeout: 20000 })
   await shot(p, 'php01-plan-1280')
   // the router and the front call got the person's ways (and the router read how to: its system line) — the room's own principles had none
-  await expect.poll(() => calls.router.find((x) => x.said.includes(STUDY)) || null, { timeout: 20000 }).toMatchObject({ ways: true, hinted: true })
+  await expect.poll(() => calls.router.find((x) => x.said.includes(STUDY)) || null, { timeout: 20000 }).toMatchObject({ ways: true, hinted: true, why: true })
   expect(calls.front.find((x) => x.now.includes(STUDY.slice(0, 20)))?.ways).toBe(true)
   // the turn's handler: the browser, with the NotebookLM skill (the card's handler line comes as the turn hands over and the card goes)
   await expect.poll(() => S.logs.join('').split('\n').some((l) => l.includes('handler=browser:notebooklm') && l.includes(`thread=${String(tid).slice(0, 8)}`)), { timeout: 20000 }).toBe(true)
@@ -246,6 +249,11 @@ test('F-PHP-02 설정 › 습관 — 내 방식 목록, 「모든 프로젝트�
   await expect(way).toContainText('사내 교육 자료')
   await expect(way).toContainText('받은 자료로 학습 노트북 · 팟캐스트 · 슬라이드 만들기')
   await expect(list.locator('[data-test="person-habit-row"]')).toContainText('소스 추가 창의 「삽입」은 묻지 않고 누른다')
+  // why · when (the person's own quoted words, or a fixed event): the way's from its principles' tool, the habit's from how it was kept
+  await expect(way.locator('[data-test="person-way-why"]')).toContainText('「노트북 lm 로 팟캐스트를 잘 만들어주거든」')
+  await expect(way.locator('[data-test="person-way-when"]')).toContainText('「자료로 공부할 거리를 만들라고 할 때」')
+  await expect(list.locator('[data-test="person-habit-why"]')).toContainText('카드에서 승인함')
+  await expect(list.locator('[data-test="person-habit-when"]')).toContainText('「링크로 카드 만들어 줘」')
   const sw = way.locator('[data-test="person-way-all"]')
   await expect(sw).toHaveAttribute('aria-checked', 'true')
   await shot(p, 'php02-settings-on-1280')

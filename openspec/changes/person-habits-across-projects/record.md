@@ -68,6 +68,9 @@ NODE_PATH=<word-extractor 가 든 폴더> node eval/personWays/live.mjs /Users/u
 - 2026-12-20T05:07:20+09:00 — 이라한 습관을 저장하는 방식이 디비에 들어가고 있니? 클로드 코드에서는 이런것을 memory md 로 스킬과 일반 makrdown 중간즘의 스펙으로 관리하던데.. 클로드 코드의 메모 포맷을 탐조하여 우리 습관테이블의 스키마와 한번 벤치마킹해봐... 거긴 why .. what todo ? 뭐 이런 게 나뉘고 매타데이터도 있었어
 - 처리 · 2026-12-20 05:48 — 연구 보고 `research/habits-vs-claude-memory.md`(지금 저장 자리 다섯 곳 · Claude Code 메모 형식과 대조 · 옮기는 안 A/B/C). 코드는 바꾸지 않음. 추천: A(습관 · 방식 항목에 why · when · modified — 새 SQL 없음) 지금, B(사람 단위 메모 표 — 종류 · 까닭 · 적용 · 색인 먼저, DB 원천) 다음. PO 가 안을 고르면 구현.
 
+- 처리(재작업) · 2026-12-20 — PO 결정 A-1220-03(「추천선택」): **안 A 를 지금, 안 B 는 다음 change**, 「왜」는 사람의 인용이나 정해진 사건 이름만(모델이 쓴 문장 금지). 한 일: `why` · `how_to_apply` · `modified` 칸을 프로젝트 원칙의 도구 · 브라우저 습관 · 그 사람의 브라우저 습관에 더함(새 표 · **SQL 없음**, `deploy.json` 없음). 계획 모델은 `said` · `when` 에 옮긴 토막만 내고 서버가 그 사람의 줄에 실제로 있을 때만 받음(`lib/habitWhy.js`). 습관은 `why` = 사건 이름(카드에서 승인함 · 직접 보여 줌), `how_to_apply` = 그 작업을 시킨 사람의 말 인용. 내 방식은 원천 칸을 이어받고(끝낸 작업만의 방식은 「N번 같은 작업을 끝냄」), 설정 › 습관 · 원칙 시트에 「왜」 · 「언제 쓰나」 한 줄, 모델 자료 블록에 `why` · `when` · `modified` 를 짧게. 하지 않은 것: `description`(`line` · `how` 와 겹침) · `pro_followups`(열 필요). 안 B 계획: `research/person-memory-table-plan.md`.
+- 시험(재작업): `habitWhy.test.js` HW-U-01…05 5/5 · personWays · browserHabits(Own) · projectNote 41/41 · agentBrowser · agentBrowser-room-rule · agentBrowserGuard · turnPlan(통합 포함) · retryToAgent · routerShortAnswers(통합 포함) · modelErrors 133/133 · Playwright F-PHP-01~05 5/5(F-PHP-01 · 02 에 왜 · 언제 단언 추가, 사진 갱신). origin/main 은 이미 가지에 합쳐져 있음(병합 커밋 43893460).
+
 ## 승인 요청
 
 - 2026-12-20T15:44:04+09:00 · A-1220-03 · 승인 · PO · 검토자 · Lite 습관 저장 방식 — Claude 메모 형식 맞추기(추천 A 지금 + B 다음) · 글: 추천선택

@@ -214,6 +214,15 @@ sequenceDiagram
 - 무엇을: `src/components/PersonWays.vue` — 방식마다 이름(스킬 이름표) · 종류 · 하는 일 · 익힌 곳(프로젝트 이름) · 횟수와 스위치 「모든 프로젝트에 적용」, 다른 프로젝트의 브라우저 습관도 같은 스위치. `GET · PUT /api/person/ways`(그 사람의 것만, 서버가 세션으로 정함).
 - 까닭: 「사람이 끌 수 있게 습관 목록에」(요청). 습관 목록은 이미 설정 › 습관(브라우저 습관 · 후행 습관)이다.
 
+### 결정 9 (D-1220-01, PO 승인 A-1220-03 「추천선택」) — 안 A: 지금 자리의 항목에 `why` · `how_to_apply` · `modified` 칸, 안 B 는 다음 change
+
+- 무엇을: 연구(`research/habits-vs-claude-memory.md`)의 안 A. 프로젝트 원칙의 도구 · 브라우저 습관, 그 사람의 브라우저 습관(`browser_allows` 의 `cls: 'habit'`)의 jsonb 항목에 세 칸을 더하고, 내 방식(읽을 때 모음)은 그 원천의 칸을 이어받아 설정 화면과 모델 자료 블록에 보인다. 새 표 · 새 SQL · `deploy.json` 없음. 코드는 `server/lib/habitWhy.js`(인용 · 사건 이름 · 검증)와 `projectNote.js` · `browserHabitsOwn.js` · `browserHabits.js` · `personWays.js` 의 몇 줄.
+- 「왜」는 모델이 쓴 문장이 아니다(PO 추천 기본값): 사람이 한 말 그대로(「…」)이거나 고정된 사건 이름뿐. 모델에게 글을 쓰게 하는 대신 계획 모델이 `said` · `when` 에 **옮긴 토막**을 내게 하고, 서버가 그 사람의 줄에 실제로 있는지 확인해 있을 때만 받는다(없으면 버림). 그래서 「페이지 글이 쓴 습관이 다른 에이전트의 지시가 된다」(browser-habits 결정 9)를 막는 울타리가 느슨해지지 않는다.
+- 브라우저 습관의 `how_to_apply` 는 그 작업을 시킨 그 사람의 말 인용(`saidOwn`), `why` 는 `how` 의 사건 이름. 끝낸 작업만의 방식은 「N번 같은 작업을 끝냄」.
+- 서버가 이어받는다: 시트가 칸을 보내지 않아도(`carryTools` · `provenance`) 칸은 남고, 말이 바뀌면 `modified` 만 새로워진다. 옛 항목은 칸이 없는 채로 그대로 읽힌다.
+- 하지 않은 것: `description`(한 줄 설명) — 습관 `line` · 도구 `how` 가 이미 120자 한 줄이라 칸을 더 두면 같은 글이 겹친다. `pro_followups` — 열이 필요하다(`action` 이 이미 사람의 말, `origin` 이 사건 이름). 둘 다 안 B 에서.
+- 안 B(사람 단위 메모 표 + 색인 먼저 불러오기)는 만들지 않고 계획만 `research/person-memory-table-plan.md` 에 적었다.
+
 ## 다시 쓴 것(재사용)
 
 | 쓰임 | 다시 쓴 모듈 |
@@ -245,7 +254,7 @@ Process GPT 본판에는 프로젝트를 넘는 사람 단위 방식 · 스킬 �
 
 ## 배포
 
-- 운영 SQL · 설정 · 환경 변수: 없다. sql/081 은 이미 운영에 있다. 칸이 없는 서버는 끈 것을 저장하지 못하고(화면이 말함) 모든 방식이 적용된다.
+- 운영 SQL · 설정 · 환경 변수: 없다(안 A 의 세 칸도 jsonb 항목의 필드 — `deploy.json` 없음). sql/081 은 이미 운영에 있다. 칸이 없는 서버는 끈 것을 저장하지 못하고(화면이 말함) 모든 방식이 적용된다.
 - 서버 이미지와 웹 화면만 바뀐다. 데스크톱 · 안드로이드 새 판은 필요 없다.
 
 ## 시험
@@ -256,6 +265,7 @@ Process GPT 본판에는 프로젝트를 넘는 사람 단위 방식 · 스킬 �
 | 오류 종류 · 사람 말 · 가림 · 한 번 더(흉내 낸 deepagents · DB) | `server/test/modelErrors.test.js` ME-U-01 · 02, ME-I-01…04 |
 | 함께 쓰는 프로젝트의 작업은 주인의 방식이 아님 | PW-U-03(독립 검토 A1-3) |
 | 실제 모델(라우터 · 앞단 계획), 이 change 전과 비교 | `server/eval/personWays/live.mjs`(사례 18개 — 고를 것 9 · 고르지 않을 것 9) |
+| 왜 · 언제 · 고친 때(인용 검증 · 모델이 쓴 이유 버림 · 이어받기 · 방식 · 자료 블록 · 습관 두 곳) | `server/test/habitWhy.test.js` HW-U-01…05 |
 | 화면(PC 1280 · 휴대폰 390 밤) | `e2e/tests/feature/person-habits-across-projects.spec.js` F-PHP-01…05 |
 | 회귀 | agentBrowser · agentBrowser-room-rule · browserHabits · browserHabitsOwn · projectNote · retryToAgent · routerShortAnswers · turnPlan · agentTurn |
 

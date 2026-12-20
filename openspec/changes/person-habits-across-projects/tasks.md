@@ -28,3 +28,13 @@
 - [x] 4.2 spec-check
 - [x] 4.3 영상 두 편(데모 · 구현 설명) · record.md 「## 영상」 — 녹화가 찾은 결함 둘은 고치고 F-PHP-04 에 단언
 - [x] 4.4 PR #318 · 검수 요청
+
+## 5. 습관 · 방식 항목의 왜 · 언제 · 고친 때(A-1220-03 안 A — 2026-12-20)
+
+- [x] 5.1 `server/lib/habitWhy.js` — 인용 · 사건 이름 · 모델이 준 인용 검증(그 사람의 줄에 있을 때만)
+- [x] 5.2 프로젝트 원칙의 도구(`bindQuotes` · `carryTools`, 프롬프트 `said` · `when`) · 브라우저 습관(`habitMeta` · `provenance`) · 그 사람의 습관(`browserHabitsOwn`) · 판정이 넘기는 사건 이름과 사람의 말(`browserHabits`)
+- [x] 5.3 내 방식(`personWays`)이 칸을 이어받고 자료 블록에 `why` · `when` · `modified` 를 짧게, 읽는 법 한 줄
+- [x] 5.4 화면 — 설정 › 습관(PersonWays · BrowserHabits), 프로젝트 원칙 시트(ProjectNote) 에 「왜」 · 「언제 쓰나」 한 줄, 영어 사전
+- [x] 5.5 시험 `server/test/habitWhy.test.js` HW-U-01…05 · F-PHP-01 · 02 에 단언 · 회귀 묶음
+- [x] 5.6 안 B(사람 단위 메모 표 · 색인 먼저)는 만들지 않고 계획만 `research/person-memory-table-plan.md`
+
