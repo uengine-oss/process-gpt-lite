@@ -449,6 +449,8 @@ E2E 는 BFF 를 `PRO_TENANT_HOSTS=…,team.localhost=team-demo` 로 띄우고 `n
 | 판단 품질 하한(사례 260건) | `node scripts/eval-followups.mjs all test --check` | 측정 | ✅ |
 | 물어봐도 되는가: 묻지 않아도 될 때 묻는 경우가 남음(test 85~88%, dev 67~75%) | `eval` fits | 측정 | ◐ |
 | 영어 모드 | F-FU-09, `followups.test.js` | feature·단위 | ◐ (영어 모델 판단은 재지 않음) |
+| 지운 습관은 흔적 행(state removed · 종류와 시킨 말만)으로 남아 같은 일을 또 해도 다시 배우지 않음 · 직접 말하면 복귀 · 흔적 100개 · 묻던 카드 닫힘 · 설정 › 습관 안내 한 줄 (change followups-doc-code-gaps, 사진 `openspec/changes/followups-doc-code-gaps/e2e/results/`) | F-FU-06 · F-FU-09, `server/test/followups-doc-gaps.integration.test.js` FG-I-01 · 01b · 01c · 01d | feature·통합 | ✅ |
+| 상시 지시 · 어느 결과물은 모델 판단(낱말 정규식 없음) · 프로젝트 원칙 기록 21행 · `habit_publish` off 면 지도 셈 · 예약 사건이 그래프에 쓰지 않음 | `server/test/followups-doc-gaps.test.js`, `followups.test.js`, FG-I-02 · 03, 평가 `server/eval/followupsClass` | 단위·통합·측정 | ◐ (모델 평가는 아직 · off 로 실제 그래프 다시 세기는 시험 안 함) |
 | 수락 뒤 이어지는 둘째 후행 작업, 메일 수신 같은 다른 사건, 자동 실행, 프로세스 승격 | — | — | ✗ |
 
 ### 19. 방 규칙 — 약속 한 번, 링크만 붙이면 내장 브라우저가 실행 (spec `pgpt-pro_room-rules`)
