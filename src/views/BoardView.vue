@@ -143,6 +143,7 @@ const sent = async () => { requesting.value = false; await loadBoard() }
         <p class="sum" data-testid="board-summary">
           진행 중 {{ openCount }}건<template v-if="d.cards.length !== d.total"> · 거른 결과 {{ d.cards.length }}/{{ d.total }}건</template>
           <template v-if="neck"> · <b class="neck">병목은 {{ colName(neck.col) }} — {{ neck.s.count }}건</b><template v-if="neck.s.maxMs != null"> · 가장 오래 {{ span(neck.s.maxMs) }}</template></template>
+          <template v-if="d.capped"> · <span data-testid="board-capped">최근 500건까지만 보여요</span></template>
         </p>
         <div class="cols" data-testid="board-columns">
           <section v-for="c in cols" :key="c.key" class="col" :class="[c.kind, { neck: d.bottleneck === c.key, empty: !inCol(c).length, batching: batch?.col === c.key }]"
@@ -156,7 +157,7 @@ const sent = async () => { requesting.value = false; await loadBoard() }
             <div v-if="c.choice && mineIn(c).length" class="bt" data-testid="board-batch">
               <button v-if="batch?.col !== c.key" class="lnk press" data-testid="board-batch-open" @click="startBatch(c)">일괄 처리 · 내 차례 {{ mineIn(c).length }}건</button>
               <template v-else>
-                <p class="bh">고른 {{ batch.picked.size }}건을 {{ c.choice.label }}</p>
+                <p class="bh">고른 {{ batch.picked.size }}건을 {{ c.name }}</p>
                 <div class="row">
                   <button v-for="o in c.choice.options" :key="o.key" class="b sm press" :class="{ main: o === c.choice.options[0] }" :disabled="!!batch.busy || !batch.picked.size"
                     :data-choice="o.key" data-testid="board-batch-go" @click="runBatch(c, o.key)">{{ batch.busy === o.key ? '처리하는 중…' : o.label }}</button>

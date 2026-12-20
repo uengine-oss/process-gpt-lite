@@ -14,6 +14,8 @@ import { q, ENGINE_TZ } from '../supa.js'
 import { L } from '../lang.js'
 import { isAdmin } from '../team.js'
 import { people } from '../people.js'
+import { INVOLVED, isMyStep } from '../processes.js'
+import { choicesOf } from '../notify.js'
 import * as R from './rules.js'
 
 const T = () => config.tenantId
@@ -23,14 +25,12 @@ export class BoardError extends Error {
 }
 const fail = (status, message, code = null) => new BoardError(status, message, code)
 const notFound = () => fail(404, L('프로세스를 찾지 못했어요.', 'The process was not found.'), 'not_found')
-// at most this many work items in one batch (each is one engine call, one after another)
+// at most this many work items in one batch (each is one engine call, one after another), and this many instances on one board (the
+// newest — the screen says so when there are more)
 export const BATCH_MAX = 50
+export const BOARD_MAX = 500
 
-// the instances a person sees — the instance page's own rule (lib/processes.js INVOLVED: $2 email · $3 id)
-const INVOLVED = `(exists (select 1 from users u where u.id::text = $3 and u.is_admin)
-       or $3 = any(i.participants::text[])
-       or exists (select 1 from todolist w where w.proc_inst_id = i.proc_inst_id
-                  and (w.user_id like '%'||$2||'%' or w.user_id like '%'||$3||'%')))`
+// the instances a person sees: the instance page's own rule (lib/processes.js INVOLVED — $2 email · $3 id)
 const who = (user) => [user.email || '(no-email)', String(user.id)]
 
 // ---------- the boards (the hub): every registered definition, with how many of its instances are open for this person ----------
@@ -39,7 +39,8 @@ export async function listBoards(user, deps = {}) {
   const defs = await P.listDefinitions()
   const counts = await q(`select lower(i.proc_def_id) as def, count(*) filter (where i.status::text <> 'COMPLETED')::int as open,
                             count(*) filter (where exists (select 1 from todolist t where t.proc_inst_id=i.proc_inst_id and t.status::text in ('IN_PROGRESS','TODO','NEW')
-                              and (t.status::text = 'IN_PROGRESS' or t.activity_id = any(i.current_activity_ids))
+                              and (t.status::text in ('IN_PROGRESS','SUBMITTED','PENDING') or t.activity_id = any(i.current_activity_ids))
+                              and not (coalesce(t.agent_orch,'') <> '' and t.agent_mode::text = 'COMPLETE')
                               and (t.user_id like '%'||$2||'%' or t.user_id like '%'||$3||'%')))::int as mine
                           from bpm_proc_inst i where i.tenant_id=$1 and not coalesce(i.is_deleted,false) and ${INVOLVED} group by 1`, [T(), ...who(user)])
   const by = new Map(counts.map((r) => [r.def, r]))
@@ -72,8 +73,8 @@ async function instancesOf(def, user) {
                         from bpm_proc_inst i where i.tenant_id=$1 and lower(i.proc_def_id)=lower($4) and not coalesce(i.is_deleted,false)
                           and (i.status::text <> 'COMPLETED' or coalesce(i.end_date, i.start_date) > (now() at time zone '${ENGINE_TZ}') - interval '30 days')
                           and ${INVOLVED}
-                        order by coalesce(i.updated_at, i.start_date at time zone '${ENGINE_TZ}') desc nulls last limit 500`, [T(), ...who(user), def.id])
-  const todos = rows.length ? await q(`select id::text as id, proc_inst_id, activity_id, status::text as status, user_id, output, start_date, updated_at
+                        order by coalesce(i.updated_at, i.start_date at time zone '${ENGINE_TZ}') desc nulls last limit ${BOARD_MAX}`, [T(), ...who(user), def.id])
+  const todos = rows.length ? await q(`select id::text as id, proc_inst_id, activity_id, status::text as status, user_id, agent_orch, agent_mode::text as agent_mode, output, start_date, updated_at
                                        from todolist where proc_inst_id = any($1::text[]) order by start_date nulls last`, [rows.map((r) => r.proc_inst_id)]) : []
   const by = new Map()
   for (const t of todos) (by.get(t.proc_inst_id) || by.set(t.proc_inst_id, []).get(t.proc_inst_id)).push(t)
@@ -88,7 +89,7 @@ export function cardOf(columns, { i, todos }, user) {
   const open = todos.filter((t) => current.includes(String(t.activity_id)) && R.OPEN_TODO.includes(String(t.status)))
   const owners = [...new Set(open.flatMap((t) => R.holdersOf(t.user_id)).filter((x) => UUID.test(x)))]
   const mine = {}
-  for (const t of open) if (R.isMine(t, user, i)) mine[String(t.activity_id)] = t.id
+  for (const t of open) if (isMyStep(t, user, R.reachedOf(t, i))) mine[String(t.activity_id)] = t.id
   const first = todos.find((t) => t.output && typeof t.output === 'object')
   const vals = first ? Object.values(first.output).find((v) => v && typeof v === 'object' && !Array.isArray(v)) || first.output : {}
   return {
@@ -106,7 +107,7 @@ export async function getBoard(user, defId, filters = {}, deps = {}) {
   for (const c of columns) {
     if (!c.formId) continue
     const form = await P.getForm(c.formId).catch(() => null)
-    const ch = R.choiceOf(form)
+    const ch = choicesOf(form)
     if (ch) c.choice = ch
   }
   const all = (await instancesOf(def, user)).map((x) => cardOf(columns, x, user))
@@ -117,7 +118,7 @@ export async function getBoard(user, defId, filters = {}, deps = {}) {
   return {
     board: { id: def.id, name: def.name, description: def.description || '', roles: def.roles || [] },
     columns, stats: neck.stats, bottleneck: neck.top, now,
-    cards, total: all.length,
+    cards, total: all.length, capped: all.length >= BOARD_MAX,
     // the start form (the definition's first step) — 「＋ 신청」 starts an instance with it through POST /api/processes/:id/start
     startForm: def.startForm ? { fields: def.startForm.fields || [] } : null, canStart: !!def.firstActivity,
     people: Object.fromEntries([...names].map(([k, p]) => [k, { name: p.name, picture: p.picture }])),
@@ -135,7 +136,7 @@ export async function batch(user, defId, body = {}, deps = {}) {
   const { def, P } = await definition(defId, deps)
   const col = R.columnsOf(def).find((c) => c.key === String(body.activity || '') && c.kind !== 'done')
   if (!col) throw fail(400, L('그런 단계가 없어요.', 'There is no such step.'), 'no_step')
-  const choice = R.choiceOf(col.formId ? await P.getForm(col.formId).catch(() => null) : null)
+  const choice = choicesOf(col.formId ? await P.getForm(col.formId).catch(() => null) : null)
   if (!choice) throw fail(400, L('이 단계는 고를 것(승인 · 반려 같은)이 없어 한꺼번에 처리할 수 없어요. 건마다 인스턴스 화면에서 제출해 주세요.', 'This step has no choice (such as approve or reject) to hand in together. Hand each one in on its instance page.'), 'no_choice')
   const pick = String(body.choice ?? '')
   if (!choice.options.some((o) => o.key === pick)) throw fail(400, L('보기에서 골라 주세요.', 'Choose one of the options.'), 'bad_choice')
@@ -145,10 +146,10 @@ export async function batch(user, defId, body = {}, deps = {}) {
   const E = deps.engine || await import('../engine.js')
   const results = []
   for (const id of ids) {
-    const [t] = await q(`select t.id::text as id, t.proc_inst_id, t.proc_def_id, t.activity_id, t.status::text as status, t.user_id, i.current_activity_ids
+    const [t] = await q(`select t.id::text as id, t.proc_inst_id, t.proc_def_id, t.activity_id, t.status::text as status, t.user_id, t.agent_orch, t.agent_mode::text as agent_mode, i.current_activity_ids
                          from todolist t left join bpm_proc_inst i on i.proc_inst_id = t.proc_inst_id where t.id::text=$1 and t.tenant_id=$2`, [id, T()])
     if (!t || String(t.proc_def_id || '').toLowerCase() !== String(def.id).toLowerCase() || String(t.activity_id) !== col.key) { results.push({ todo: id, inst: t?.proc_inst_id || null, ok: false, code: 'not_here', error: L('이 단계의 건이 아니에요.', 'Not an item of this step.') }); continue }
-    if (!R.isMine(t, user, t)) { results.push({ todo: id, inst: t.proc_inst_id, ok: false, code: 'not_yours', error: L('내가 처리할 차례가 아니에요.', 'Not yours to hand in now.') }); continue }
+    if (!isMyStep(t, user, R.reachedOf(t, t))) { results.push({ todo: id, inst: t.proc_inst_id, ok: false, code: 'not_yours', error: L('내가 처리할 차례가 아니에요.', 'Not yours to hand in now.') }); continue }
     try {
       const d = await P.getTodo(id)
       await E.submitTodo({ me: user, todoId: id, values: { ...(d?.values || {}), [choice.field]: pick } })

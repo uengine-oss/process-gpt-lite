@@ -5739,7 +5739,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run php -- env RT_WORKERS=1 npx playwr
 근거: 2026-12-20 PO 「해당 프로세스별로 들어가서 칸반을 보고 …」 · 「현재상태 배열 · 병렬」 · 「실행은 기존 엔진과 같다 — 칸반은 병목 · 진행 상태 · 단계별 승인 일괄 처리의 별도 UI」. 자기 스택(회사 그래프는 메모리 대역 `graph: true`)과 엔진 대역(`e2e/lib/fakeCompletion.js`), 예제 데이터 `server/scripts/salesBoardDemo.mjs`. 사진은 `openspec/changes/process-kanban-sales-example/e2e/`.
 
 ```bash
-cd server && node --test test/boards-rules.test.js                                                     # PB-U-01~07
+cd server && node --test test/boards-rules.test.js                                                     # PB-U-01~06
 cd server && NODE_PATH=<word-extractor 가 든 node_modules> node --test --test-concurrency=1 test/boards.integration.test.js   # PB-I-01~07 (DB)
 cd e2e && NODE_PATH=<…> ~/.claude/tools/lite/reclock.sh run process-board -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/process-board.spec.js   # F-PB-01~06
 ```

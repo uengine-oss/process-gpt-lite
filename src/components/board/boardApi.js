@@ -31,12 +31,4 @@ export function span(ms) {
   return r ? `${d}일 ${r}시간` : `${d}일`
 }
 
-// a Process GPT start form's field (lib/processes.js getForm: {key, text, type, items}) as the request sheet's field
-const TYPE = { textarea: 'textarea', number: 'number', select: 'select', radio: 'select', date: 'date', email: 'email' }
-export function fieldOf(f) {
-  const type = TYPE[String(f.type || '').replace(/-field$/, '')] || 'text'
-  const options = (f.items || []).map((it) => (it && typeof it === 'object' ? (it.key !== undefined ? { key: String(it.key), label: String(it.label ?? it.key) } : { key: String(Object.keys(it)[0]), label: String(Object.values(it)[0]) }) : { key: String(it), label: String(it) }))
-  return { key: f.key, label: f.text || f.key, type: type === 'select' && !options.length ? 'text' : type, options }
-}
-
 export const nameOf = (people, id) => (id && people?.[id]?.name) || ''

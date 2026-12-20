@@ -1,56 +1,59 @@
-# 검증: process-kanban-sales-example (2026-12-20 21:56 · 단계 A+B)
+# 검증 — process-kanban-sales-example (2026-12-20 23:17 · 단계 A+B)
 
 ## 요약
-proposal, 스펙 델타 `process-board`, design.md, tasks.md를 읽었습니다. 바뀐 코드(`server/lib/boards/*`, `server/routes/boards.js`, `server/sql/095_process_boards.sql`, `NotificationCard.vue`)와 관련된 기존 스펙도 대조했습니다.
-요구 사이의 모순이나 원칙 위반(사람 말의 뜻을 낱말로 읽는 일, 화면에서만 권한을 거르는 일)은 찾지 못했습니다.
-가장 중요한 지적은 세 가지입니다. 질문 판정 모델 호출의 사용량 꼬리표가 `feature:other`로 세집니다. 「회사 관리자」 수신자 목록이 `isAdmin`과 다른 정의로 정해집니다. 팀을 떠난 참여자에게도 담당이 배정되거나 알림이 갈 수 있습니다. 셋 다 ⚠️입니다.
+proposal · 스펙 델타 `process-board` · design(ADR)을 읽었습니다. 바뀐 코드(`server/lib/boards/*`, `server/routes/boards.js`, `src/views/BoardView.vue`, `src/components/board/*`)는 기존 `processes.js`, `notify.js`, `engine.js`, `FormCard.vue`와 하나씩 맞대어 봤습니다. PO 결정(「보드는 보기 + 일괄 처리, 실행은 기존 엔진」)은 스펙과 설계에 고르게 들어가 있습니다.
+
+가장 중요한 지적은 세 가지입니다.
+- **기존 구현을 다시 쓰지 않고 복사하거나 새로 만들었습니다.** 보이는 건 규칙 SQL, 고르기 읽기, 신청 양식 그리기가 그렇습니다.
+- **「내 할 일」 판단이 인스턴스 화면과 다릅니다.**
+- **proposal 의 「What Changes」가 첫 초안 그대로입니다.**
 
 ## A. 요구사항
 | # | 항목 | 근거(파일 · 요구) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| A1 | 권한 표와 본문이 서로 맞음 | spec 「권한과 회사 경계」 표 ↔ 「단계 이동은 서버가 관문 넷만 막는다」 · 「승인 요청과 결정…」 · design §8 | ✅ | — |
-| A1 | 카드를 「인스턴스」라고 부른 말이 남아 있음 | proposal What Changes 「카드 = 인스턴스」 ↔ 같은 문서 해석 · D1 「Classic 인스턴스와 잇지 않음」 | ⚠️ | proposal의 「카드 = 인스턴스」를 「카드 = 건(보드 카드)」으로 고친다 |
-| A1 | 시험 수가 문서마다 다름 | design §16 「PB-I-01~09 9/9」 ↔ tasks 1.2 「PB-I-01~10」, 시험 파일에 PB-I-10 있음 | ⚠️ | design §16을 10/10으로 맞춘다 |
-| A2 | 요구마다 관찰할 수 있는 결과와 시나리오가 있고, 실패 흐름(409 넷 · stale · 두 번 결정 · 모델 없음 · 서버가 판정 중 내려감 · 빈 열 · 권한 없음 404/403)도 있음 | spec 각 Requirement · PB-I-01~10 | ✅ | — |
-| A2 | 신청을 취소하는 길과, 요청한 사람이 승인 요청을 거두는 길이 없음. Non-Goals에도 적혀 있지 않음 | spec 「신청하면…」 · 「승인 요청과 결정…」(거둠은 이동할 때만 `withdrawn`) | ⚠️ | 「범위 밖」으로 까닭과 함께 적거나 흐름을 더한다 |
-| A2 | 팀을 떠난 사람의 흐름이 없음. 보드 참여자 행이 남아 담당으로 배정(`ownerFor`)되거나 알림을 받을 수 있음 | spec 「신청하면…담당이 정해진다」. `service.js`는 `notOnTeam`을 `setMembers`·`createBoard` 때만 확인 | ⚠️ | 담당 고르기와 수신자 고르기에서 팀원만 남기는 요구를 더한다 |
-| A2 | 같은 신청이 두 번 생길 수 있음(서버 멱등 키 없음) | spec 「신청하면…」 「두 번 보내지지 않는다」(화면만 막음) · design Risks | ⚠️ | 위임 판단(Risks · 후속)으로 적혀 있음 |
-| A3 | 회사 경계, RLS, anon/authenticated 권한 회수, 서버 재확인 | spec 「권한과 회사 경계」 · `095_process_boards.sql:88-96` | ✅ | — |
-| A3 | 모델 호출의 사용량 꼬리표: `/api/boards` 영역이 기능표에 없어 `feature:other`로 세짐 | 스펙 `llm-usage-tags` 「모든 모델 호출은 기능 · 일 · … 꼬리표를 달고」 · `server/lib/usage.js:20-38` AREAS에 `boards` 없음 | ⚠️ | `boards: 'process'`(또는 새 기능 이름)를 더하고 운영 문서 「모델 사용량 꼬리표」 목록에도 적는다 |
-| A3 | 사람별 · 회사별 질문 상한이 없음 | config.yaml 설계 원칙(상한) · design Risks 「질문만의 따로 둔 상한은 없다」 | ⚠️ | 위임 판단(기존 계량 안 · 후속)으로 적혀 있음 |
-| A3 | 고객 연락처(PII) 보관 기간과 지우는 길이 없음 | design Non-Goals · Risks | ⚠️ | 위임 판단(후속)으로 적혀 있음 |
-| A3 | 휴대폰 390 · 어둡게 · 영어, 새 환경 변수 없음, 예제는 가상 이름 | spec F-PB-05·06 · proposal Impact · e2e 머리말 「지어낸 회사」 | ✅ | — |
-| A4 | 기존 스펙과 정면으로 부딪치는 요구는 없음. Home 알림 카드는 `phone-home-and-routine` 「알림 카드는 휴대폰 폭 안에 맞는다」의 제약 안에서 종류 낱말만 더함 | `openspec/specs/phone-home-and-routine/spec.md` · `NotificationCard.vue:45-46,104-105` | ✅ | — |
-| A4 | 같은 프로세스 화면에 「건을 옮기는」 규칙이 두 벌 생김(지도 건은 맡은 사람 · 관리자만, 보드 카드는 단계 역할도) | `map-case-view` 「건을 옮기거나 습관 물음에 답하는 것은 건을 맡은 사람이나 관리자만 한다」 ↔ spec 「단계 이동은…」 | ⚠️ | 대상이 다르다(지도 건 ≠ 보드 카드)는 점이 design Risks에 적혀 있음. 화면 용어를 나누는 일을 스펙 요구로 올리면 좋다 |
-| A4 | Modified 「없음」이지만 지도 머리 · 루틴 목록 · Home 카드에 입구를 더함 | proposal Modified Capabilities | ⚠️ | 기존 요구의 행위는 바뀌지 않아 받아들일 만함. `process-map-formal` · `phone-home-and-routine`에 입구 한 줄을 더할지 아카이브 때 정한다 |
-| A5 | 열린 다른 change가 없음(archive 제외) | `openspec/changes/*` | ✅ | — |
+| A1-1 | proposal 과 스펙이 다른 말을 함 | proposal.md 「What Changes」의 「카드 자세히(진행 · 대화 · 질문 · 승인 요청)」 · 「권한(… 옮기나)」 · 「알림(종)」, 「확인할 것」의 「카드에서 대화 · 질문 → 단계 이동」 ↔ 스펙 「카드는 진행 상태만 보이고 …」(새 상세 · 새 대화 MUST NOT, 끌어 옮기지 않음). design은 「보드 알림 종류」를 뺐다고 적음 | ❌ | proposal 의 What Changes · 확인할 것을 PO 결정(D1)에 맞춰 다시 씀 |
+| A1-2 | 「정의 없음」 안내 문구가 두 가지 | 스펙 「프로세스 보드는 …」은 「이 프로세스에는 아직 정의가 없어요」, design D8 · 위임 판단은 「정의가 있어야 보드가 생겨요」 | ⚠️ | 하나로 맞춤 |
+| A1-3 | 요구끼리 부딪침 없음 | 열 8개(F-PB-01), 병렬 그림자(PB-I-02), 거르기 수(PB-I-04), 일괄 3/4건(F-PB-03)이 서로 맞음 | ✅ | — |
+| A2-1 | 일괄 처리의 실패 흐름 | 「한 단계의 내 할 일을 …」에 `bad_choice` · `no_choice` · `empty` · `too_many` · `not_here` · `not_yours` · 엔진 실패 시나리오가 있음 | ✅ | — |
+| A2-2 | 빈 상태 · 권한 없음 · 다른 회사 | PB-I-03(참여 안 함 → 0건), PB-I-07(404), 「보이는 건과 회사 경계 …」(팀원 아니면 403) | ✅ | — |
+| A2-3 | 같은 일을 두 번(일괄을 두 번 누름 · 두 사람이 같은 할 일) | design 「여러 사용자 · 여러 대」에만 있고(이미 끝난 할 일은 거절) 스펙 시나리오에는 없음 | ⚠️ | 「이미 처리된 건을 다시 보내면 그 건만 `not_yours`」 시나리오를 더함 |
+| A3-1 | 한 화면 500건 상한이 스펙에 없음 | design 「여러 사용자 · 여러 대」 · Risks 의 「한 화면 500건」 ↔ 스펙은 30일만 적음. 목록 건수(`listBoards`)는 상한 없이 셈 → 목록 수와 보드 전체 수가 어긋날 수 있음 | ⚠️ | 스펙에 상한과 넘었을 때의 안내(「최근 500건만」)를 적음 |
+| A3-2 | 일괄 처리의 시간 | 최대 50건을 한 요청 안에서 엔진 제출로 차례로 부름(`engine.js` `complete()`에 시간 제한 없음). 스펙 · design 어디에도 응답 시간 · 시간 초과 동작이 없음 | ⚠️ | 시간 초과 때의 결과(처리된 건 / 못 한 건) 또는 건수 · 시간 상한을 적음 |
+| A3-3 | 휴대폰 · 어두운 화면 · 영어 | 「휴대폰 · 어두운 화면 · 영어 화면」 + F-PB-06 | ✅ | — |
+| A3-4 | 스펙에 내부 열 이름 | 「카드의 지금 단계는 …」에 `current_activity_ids` 를 씀(config rules.specs: 내부 이름 금지) | ⚠️ | 「엔진이 남긴 현재 단계 배열」로만 적음 |
+| A4-1 | 보이는 건 규칙 | 스펙 「보이는 건과 회사 경계는 인스턴스 화면의 규칙을 따른다」가 기존 규칙을 따른다고 적었고 새 권한을 정하지 않음 | ✅ | — |
+| A4-2 | 「병목」이라는 같은 낱말이 다른 셈 | `process-map-formal` 「병목 보기를 BPMN 탭 위에도 지도와 같은 방식으로 그린다」(우리 사람 단계 · 할 일 수 · 동률은 가장 오래된 것, 1건 이상) ↔ 이 스펙 「열마다 쌓인 건수 …」(에이전트 단계 포함 · 2건 이상 · 동률은 평균). design D3 는 「지도의 「병목 보기」와 같은 셈」이라고 적음 | ⚠️ | 같은 프로세스에서 지도와 보드의 병목이 다를 수 있음을 적거나 기준을 맞춤 |
+| A4-3 | MODIFIED 없음 | 지도 머리 「보드」, 루틴 목록 「프로세스 보드 →」는 입구를 더했을 뿐이고, 기존 요구의 행위를 바꾸지 않음(`map-case-view` 「프로세스 정의가 있는 인스턴스는 그대로 연다」와 부딪치지 않음) | ✅ | — |
+| A5 | 열린 다른 change | `openspec/changes/*` 에는 이 change 하나뿐 | ✅ | — |
 
 ## B. 설계
 | # | 항목 | 근거(파일 · 모듈) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| B1 | 알림, 판정 · 스킬, 팀원 확인, 지도 흔한 길, 정의 읽기, 실시간 사건을 기존 것으로 다시 씀 | `notify.js notifyUser` · `judge.js` · `skillPack.js` · `team/access.js requireMember/notOnTeam` · `ontology/run.js procGraph/mainPath` · `processes.js getDefinition` · `bus.js emit` | ✅ | — |
-| B1 | Lite에 칸반 화면이 원래 없었음. Classic 칸반은 모양만 본뜸 | `src` Grep: BoardView만 있음 · design §2.2 계승 매핑 | ✅ | — |
-| B1 | 「회사 관리자 목록」을 따로 구현함. 같은 질의가 이미 있음 | `boards/service.js:118-120 admins()` ↔ `guardrailChat.js:214 adminIds()` · `improve/service.js:243` · `mining/service.js:434` | ⚠️ | `team.js`에 공용 관리자 목록 하나를 두고 모은다 |
-| B1 | 공용 `tx()`를 새로 둠. 모듈마다 만든 지역 tx는 그대로 남음 | `supa.js:29` ↔ `askTeammate.js:251` · `context/access.js:21` · `folders/trash.js:65` · `projectMembers.js:128` | ⚠️ | 위임 판단(Risks: 후속으로 모음)으로 적혀 있음 |
-| B2 | 「관리자」의 정의가 두 곳에서 다름. `isAdmin`에는 `tenants.owner`가 들어가지만 `admins()`는 `users.is_admin`만 봄. 그래서 「없으면 회사 관리자」 알림이 회사 주인에게 안 갈 수 있음 | `team.js:23-27` ↔ `boards/service.js:119` · spec 「신청하면…」 「누구에게도 안 알려진 채 남지 않는다」 | ⚠️ | 수신자도 `isAdmin`과 같은 정의(회사 주인 포함)로 고른다 |
-| B2 | Classic 테이블에 쓰지 않고, `notifications`에는 기존 경로로만 씀. 상태의 원본은 DB 한 곳 | design §4 · `service.js` 전체(`proc_def` · `todolist` 쓰기 없음) | ✅ | — |
-| B3 | 사람 말의 뜻은 판정 모델 + 스킬 `board-question`이 정함. 코드의 정규식은 키 · 날짜 · 이메일 · UUID 형식(구조)뿐 | `boards/question.js` decide · `rules.js:28,119,123` · `service.js:24,32` | ✅ | — |
-| B3 | 서버 권한 재확인, 한 동작 = 한 트랜잭션, 부분 고유 색인, `next_no` 한 문장, `stage=$from` 낙관적 잠금 | `service.js` moveCard/decide/createCard · `095:35,86` | ✅ | — |
-| B3 | ADR 형식(머리말 · Context · Goals · 결정마다 고르지 않은 안 · classDiagram · sequenceDiagram(실패 alt) · 「배포 변화 없음」 · 여러 사용자 · 여러 대 절 · Risks · 결과)을 지킴 | design.md | ✅ | — |
-| B3 | 실시간 `emit`은 한 서버 안에서만 감 | design 「여러 사용자 · 여러 대일 때」 · Risks | ⚠️ | 한계와 늘릴 때의 방법(pub/sub)이 적혀 있어 받아들일 만함 |
-| B3 | design 안 상호 참조가 틀림(§13은 없음, 「§15 후속」의 §15는 실제로 API) | design D1 · D4 · §18 | ⚠️ | 절 번호를 바로잡는다 |
-| B4 | 요구마다 설계 결정과 구현이 대응함(D1~D18 ↔ spec 11개 Requirement) | design §3 ↔ spec | ✅ | — |
-| B4 | 담당을 바꿀 수 있는 대상이 다름. spec은 「보드 참여자 가운데서」, 코드는 보드 주인도 허용 | spec 「카드마다 대화 하나를…」 ↔ `service.js:440-441` | ⚠️ | spec에 「또는 보드 주인」을 더한다 |
+| B1-1 | 보이는 건 규칙 SQL 을 복사함 | `server/lib/boards/service.js:30` `INVOLVED` 가 `server/lib/processes.js:101` 과 글자까지 같은 사본. design D7 「보안 규칙을 두 벌 두지 않는다」와 반대 | ❌ | `processes.js` 에서 내보내 함께 씀 |
+| B1-2 | 고르기 읽기를 복사함 | `rules.js` `choiceOf` 가 `server/lib/notify.js:52` `choicesOf` 의 사본이고, `src/components/board/boardApi.js` `fieldOf` 에 세 번째 사본이 있음. design D5 는 「Home 단추와 같은 읽기」라고 적음 | ❌ | `notify.js` 의 것을 내보내 하나로 씀 |
+| B1-3 | 신청 양식을 새로 그림 | `src/components/board/FieldInput.vue` · `RequestSheet.vue` 가 새 입력 부품이고, 기존 시작 양식은 `src/components/FormCard.vue`(`ProcessCard.vue:71`)가 그림. 새 부품은 file · report 칸을 버리고 checkbox · multiselect 를 지원하지 않음 → 스펙 「신청은 그 정의의 기존 프로세스 시작이다」의 「같은 양식 · 같은 값」을 못 지킴 | ❌ | `RequestSheet` 안에서 `FormCard` 를 씀 |
+| B1-4 | 실행 · 시작 · 인스턴스 화면 | 기존 `engine.submitTodo` · `/api/processes/:id/start` · `/routines/<id>` 를 다시 씀, 새 테이블 없음 | ✅ | — |
+| B2-1 | 「내 할 일」 판단이 다름 | `rules.js` `isMine` 은 에이전트 단계를 빼지 않음. 인스턴스 화면은 `processes.js:172`(COMPLETE 모드 에이전트 단계 제외), 내 할 일 목록은 `processes.js:246`(DRAFT 모드 말고는 에이전트 단계 제외)에서 뺌 → 일괄 처리가 인스턴스 화면에서는 「내 것」이 아닌 에이전트 단계를 제출할 수 있고, 「내 차례」 표시도 어긋남. 스펙의 「인스턴스 화면 · Home 과 같은 제출」을 어김 | ❌ | 기존 판단을 함께 쓰거나 같은 조건(에이전트 단계 제외)을 넣고 시험을 더함 |
+| B2-2 | 상태를 두 곳에 두는지 | 보드는 엔진 테이블을 읽기만 하고 서버 메모리 상태가 없음(D9) | ✅ | — |
+| B2-3 | 서버의 권한 확인 | 보드 API 는 모두 `requireMember`, 일괄 처리는 건마다 테넌트 · 정의 · 단계 · 내 것을 서버가 다시 봄(`service.js:148-151`) | ✅ | — |
+| B3-1 | 뜻을 코드로 읽는지 | 찾는 말은 친 글을 그대로 부분 문자열로 찾고(`rules.js` `filterCards`), 고르기는 양식 칸 구조로 읽음. 사람 말의 뜻을 읽는 정규식 · 낱말 목록 없음 | ✅ | — |
+| B3-2 | design 형식 | classDiagram · sequenceDiagram(실패 갈래 포함) · 「배포 변화 없음」 · 「여러 사용자 · 여러 대」 절 있음 | ✅ | — |
+| B3-3 | 여러 회사 | `config.tenantId` 가 요청마다의 테넌트(`server/config.js:34`)이고, 모든 질의에 `tenant_id` 조건이 있음 | ✅ | — |
+| B3-4 | 무거운 일 · 상한 | 일괄 처리가 앱 서버 요청 안에서 엔진을 최대 50번 차례로 부름. 사람별 동시 실행 상한이 없음(A3-2 와 같은 뿌리) | ⚠️ | 상한 또는 「한 사람 한 번에 한 묶음」을 적음 |
+| B3-5 | 공개 저장소 · 설정 | 예제는 「(가상)」 이름이고 `salesBoardDemo.mjs` 에 이메일 · 비밀값이 없음. 새 환경 변수 없음 | ✅ | — |
+| B4-1 | 실시간 | design D9 의 `process` 사건 + 30초 다시 읽기가 `BoardView.vue:56-57` 에 있지만 스펙에는 없음 | ⚠️ | 스펙에 「엔진이 옮기면 보드가 따라옴」을 적음 |
+| B4-2 | 요구 ↔ 설계 대응 | 스펙의 요구 9개가 D1~D10 에 모두 대응하고, 설계가 요구에 없는 일을 하지 않음 | ✅ | — |
 
 ## 고칠 것
-없음
+1. **A1-1:** proposal 의 「What Changes」 · 「확인할 것」이 첫 초안(카드 자세히 · 카드 대화 · 옮기기 · 알림 종)을 말하고 있습니다. 스펙 · design(PO 결정 D1)에 맞춰 고쳐야 합니다.
+2. **B1-1:** 보이는 건 규칙 SQL 이 `processes.js` 를 복사한 사본입니다(`service.js:30`). 하나를 함께 써야 합니다.
+3. **B1-2:** 고르기 읽기가 `notify.js` `choicesOf` 의 사본으로 두 번 더 있습니다(`rules.js` `choiceOf`, `boardApi.js` `fieldOf`). 하나로 모아야 합니다.
+4. **B1-3:** 신청 양식이 기존 `FormCard` 를 쓰지 않고 새 `FieldInput` 으로 그려집니다. 그래서 file · report · checkbox 칸이 빠져 「같은 양식」 요구를 어깁니다.
+5. **B2-1:** 일괄 처리 · 「내 차례」의 「내 할 일」 판단이 인스턴스 화면 · 내 할 일 목록과 다릅니다(에이전트 단계를 빼지 않음). 같은 판단을 쓰고 시험을 더해야 합니다.
 
 ## 사람에게 물을 것
-1. **보드 카드를 지도 건이나 Classic 인스턴스와 이을지** (proposal · design 「물을 것 1」, 지금은 후속). 한 프로세스 화면에 「건」이 두 벌(보드 카드 · 지도 건/루틴) 생기고, 옮기기 권한 규칙도 두 벌이 됩니다.
-   - 안 ㄱ: 따로 둔다. 보드는 사람이 단계를 옮기는 건 관리, 지도 건은 실행입니다. 화면에서 이름만 나눕니다(지금 구현).
-   - 안 ㄴ: 지도 건을 보드에 읽기 카드로 보여 준다. 옮기기는 지도 규칙을 따릅니다.
-   - 안 ㄷ: 단계에 들어가면 정식 프로세스를 시작해 둘을 잇는다. 비용이 크고 Classic 쓰기를 다시 설계해야 합니다.
+없음
 
-판정: 고칠 것 0 · 물을 것 1
+판정: 고칠 것 5 · 물을 것 0
 
-<!-- spec-check · 2026-12-20 21:56 · 단계 all · 모델 opus · 176초 · docs=1c35ac90b7337719 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
+<!-- spec-check · 2026-12-20 23:17 · 단계 all · 모델 opus · 162초 · docs=7a7ce305ab3333b5 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->

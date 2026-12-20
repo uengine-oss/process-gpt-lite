@@ -22,14 +22,15 @@
 - **거르기**: 단계 · 상태 · 담당 · 양식 값(서버 쪽).
 - **신청**: 정의의 첫 단계 양식 → 기존 `POST /api/processes/:id/start`.
 - **입구**: `/boards`(정의마다 진행 중 · 내 차례), 지도 「보드」 → `/boards/map/<key>`(Classic 에서 옮긴 연결 `pro_def_links`, 없으면 그 프로세스의 엔진 실행 건의 정의 · 없으면 안내), 루틴 목록 「프로세스 보드 →」.
-- 파일: 서버 `server/lib/boards/rules.js` · `service.js`, `server/routes/boards.js`(`index.js` 연결), 화면 `src/views/BoardView.vue` · `src/components/board/`(RequestSheet · FieldInput · boardApi), `main.js` 경로, `TopBar` 「프로세스」 탭, `RoutineList` 링크, `ProcessMapView` 「보드」, 영어 사전.
+- 파일: 서버 `server/lib/boards/rules.js` · `service.js`, `server/routes/boards.js`(`index.js` 연결), 화면 `src/views/BoardView.vue` · `src/components/board/`(RequestSheet — 기존 `FormCard` 를 씀 · boardApi), `main.js` 경로, `TopBar` 「프로세스」 탭, `RoutineList` 링크, `ProcessMapView` 「보드」, 영어 사전.
 - **영업 관리 예제** `server/scripts/salesBoardDemo.mjs`: 실제 프로세스 정의 「영업 관리(가상)」(리드 접수 → 상담 · 요구 파악 → [병렬] 제안 · 데모 ∥ 보안 검토 → 견적 → 계약 승인(승인 · 반려) → 계약 체결)와 엔진이 남겼을 모양의 가상 인스턴스 10건(계약 승인 4건 — 병목, 병렬 2건, 완료 1건). 개발 · 시연 회사에만 넣는다.
 - **엔진 대역** `e2e/lib/fakeCompletion.js`: 시험 · 시연용 completion `/complete` 대역(시작 · 제출 · 병렬 합류 · 갈림길 조건) — 제품 코드 아님.
 
 ## 시험
 
-- 단위 `server/test/boards-rules.test.js` PB-U-01~07 7/7.
-- 서버 · DB `server/test/boards.integration.test.js` PB-I-01~07 7/7(개발 DB · 시험 회사 둘 · 엔진 제출 대역).
+- 단위 `server/test/boards-rules.test.js` PB-U-01~06 6/6.
+- 서버 · DB `server/test/boards.integration.test.js` PB-I-01~07 7/7(개발 DB · 시험 회사 둘 · 엔진 제출 대역 — 에이전트가 끝내는 단계 · 이미 처리된 건 포함).
+- 함께 쓰게 된 기존 코드의 시험: `process-run-fixes` · `instanceContext` · `homeCards` · `alarms` 19건 중 18 통과. 실패 1건(「에이전트 연결: 일시 실패는 다시 시도…」 `res.text is not a function`, `lib/agent.js`)은 이 가지가 건드리지 않은 파일이라 이번 변경과 무관하다.
 - 화면 Playwright `e2e/tests/feature/process-board.spec.js` F-PB-01~06 6/6 — 사진 `openspec/changes/process-kanban-sales-example/e2e/pb01~06-*.png`(PC 1280 밝게 · 어둡게 · 영어, 휴대폰 390 어둡게).
 - i18n 사전 `node --test test/i18n-dictionary.test.js` 3/3.
 - 이 맥에서 서버 · 시험을 돌리려면 공용 `server/node_modules` 에 없는 `word-extractor` 를 `NODE_PATH` 로 준다(예: `process-gpt-lite-mailatt/server/node_modules`, `process-gpt-lite-tiff/server/node_modules`).
@@ -69,3 +70,6 @@
 - 처리 · 2026-12-20 23:0x — 답(SendMessage): 지금은 Lite 자체 카드의 단계 하나만 읽고 procinst 는 안 씀 · 병렬 처리 못 함 → `current_activity_ids` 를 원천으로, 병렬은 여러 열.
 - 2026-12-20T22:55:11+09:00 — 실행에 대해서는 순수하게 기존 프로세스 실행 엔진과 수행방법과 같다. 칸반은 각 건이 가장 많이 쌓인곳 확인하고(병목) 각 건의 진행상태만 보여주는것, 각 단계에 대한 승인 처리 일괄처리 등을 위한 별도의 ui/ux 일뿐이다. 칸반보드에서 실행하는 방식이 기존의 방식과 다르면 안된다.
 - 처리(재작업) · 2026-12-20 — 보드를 등록된 정의의 인스턴스를 보는 화면으로 다시 만듦: 현재 단계 배열 · 병렬 · 병목 · 진행 상태 · 거르기 · 단계별 일괄 처리(기존 할 일 제출을 건마다) · 신청 = 기존 시작 · 카드 = 기존 인스턴스 화면. Lite 소유 카드 실행 · SQL 095 · 카드 대화 · 질문 라우팅 뺌. 영업 관리는 실제 정의 + 가상 인스턴스.
+- 검증 · 2026-12-20 23:17 · 단계 A+B · 고칠 것 4 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 검증 · 2026-12-20 23:17 · 단계 A+B · 고칠 것 5 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 처리(검증 23:17 고칠 것 5) · 2026-12-20 — ① proposal 「What Changes」 · 「확인할 것」을 PO 결정대로 다시 씀 ② 보이는 건 SQL 을 사본 대신 `lib/processes.js` `INVOLVED` 를 내보내 함께 씀 ③ 고르기 읽기를 `lib/notify.js` `choicesOf` 하나로(보드 사본 둘 지움) ④ 신청 양식을 새 `FieldInput` 대신 채팅의 `FormCard` 로(파일 · 보고서 · 여럿 고르기 포함) ⑤ 「내 할 일」을 인스턴스 화면의 판단 `isMyStep`(에이전트가 끝내는 단계 제외)으로 함께 쓰고 목록 건수 SQL 도 맞춤 · 시험 더함. ⚠️ 도 반영: 안내 문구 하나로 · 「이미 처리된 건」 시나리오 · 500건 상한과 안내 · 일괄 처리의 시간 · 스펙에서 내부 열 이름 뺌 · 지도 병목과 다름 · 실시간을 스펙에.

@@ -5,8 +5,8 @@
 //   PB-U-03 머문 시간: 그 단계 할 일의 시작(가장 최근) · 없으면 인스턴스의 마지막 변경
 //   PB-U-04 병목: 열마다 건수 · 평균 · 가장 오래, 가장 많이 쌓인 열(두 건 이상, 같으면 평균이 긴 쪽)
 //   PB-U-05 거르기: 단계(병렬 카드는 어느 단계로든) · 상태 · 담당 · 찾는 말(제목 · 신청 값)
-//   PB-U-06 내 차례: 내 할 일 · 끝나지 않음 · 그 단계에 와 있음(쉼표로 여럿인 담당 포함)
-//   PB-U-07 단계의 고르기(승인 · 반려): 양식의 첫 radio · select 의 보기 — 두 모양({key,label} · {값: 이름})
+//   PB-U-06 그 단계에 와 있음(진행 중이거나 현재 단계 배열에 있음) · 할 일의 담당(쉼표로 여럿)
+//   「내 할 일」(lib/processes.js isMyStep)과 단계의 고르기(lib/notify.js choicesOf)는 인스턴스 화면 · Home 카드의 것을 그대로 쓴다 — PB-I-02 · PB-I-05
 //   cd server && node --test test/boards-rules.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -74,23 +74,12 @@ test('PB-U-05 거르기', () => {
   assert.deepEqual(t({}), ['가나정밀', '다온물류', '별빛제조'])
 })
 
-test('PB-U-06 내 차례', () => {
-  const me = { id: 'u1', email: 'a@x.example' }
+test('PB-U-06 그 단계에 와 있음 — 인스턴스 화면과 같은 읽기', () => {
   const inst = { current_activity_ids: ['a_appr'] }
-  assert.equal(R.isMine({ status: 'IN_PROGRESS', activity_id: 'a_appr', user_id: 'u1' }, me, inst), true)
-  assert.equal(R.isMine({ status: 'IN_PROGRESS', activity_id: 'a_appr', user_id: 'agent-9,a@x.example' }, me, inst), true)
-  assert.equal(R.isMine({ status: 'TODO', activity_id: 'a_appr', user_id: 'u1' }, me, inst), true)
-  assert.equal(R.isMine({ status: 'TODO', activity_id: 'a_disc', user_id: 'u1' }, me, inst), false) // not reached
-  assert.equal(R.isMine({ status: 'DONE', activity_id: 'a_appr', user_id: 'u1' }, me, inst), false)
-  assert.equal(R.isMine({ status: 'IN_PROGRESS', activity_id: 'a_appr', user_id: 'u2' }, me, inst), false)
-  // (an id that only contains mine is not mine)
-  assert.equal(R.isMine({ status: 'IN_PROGRESS', activity_id: 'a_appr', user_id: 'xu1' }, me, inst), false)
-})
-
-test('PB-U-07 단계의 고르기', () => {
-  assert.deepEqual(R.choiceOf({ fields: [{ key: 'comment', type: 'textarea' }, { key: 'decision', text: '계약 승인', type: 'radio', items: [{ 승인: '승인' }, { 반려: '반려' }] }] }),
-    { field: 'decision', label: '계약 승인', options: [{ key: '승인', label: '승인' }, { key: '반려', label: '반려' }] })
-  assert.deepEqual(R.choiceOf({ fields: [{ key: 'ok', type: 'select', items: [{ key: 'y', label: '네' }] }] }).options, [{ key: 'y', label: '네' }])
-  assert.equal(R.choiceOf({ fields: [{ key: 'notes', type: 'textarea' }] }), null)
-  assert.equal(R.choiceOf(null), null)
+  assert.equal(R.reachedOf({ status: 'IN_PROGRESS', activity_id: 'a_disc' }, inst), true)
+  assert.equal(R.reachedOf({ status: 'TODO', activity_id: 'a_appr' }, inst), true)
+  assert.equal(R.reachedOf({ status: 'TODO', activity_id: 'a_disc' }, inst), false) // a pre-made next work item
+  assert.equal(R.reachedOf(null, inst), false)
+  // a work item's people: one, or a comma list
+  assert.deepEqual(R.holdersOf('agent-9, a@x.example'), ['agent-9', 'a@x.example'])
 })

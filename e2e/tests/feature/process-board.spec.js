@@ -7,7 +7,7 @@
 //   F-PB-02 (PC) 거르기 — 단계 · 담당 · 찾는 말 · 상태
 //   F-PB-03 (PC) 정하윤이 계약 승인 열에서 일괄 처리 — 3건을 골라 승인 → 건마다 「처리됨」 → 엔진이 계약 체결로 옮김(병목이 풀림)
 //   F-PB-04 (PC) 카드를 누르면 기존 인스턴스 화면
-//   F-PB-05 (PC) 윤가람의 「＋ 신청」 — 정의의 첫 단계 양식 → 기존 프로세스 시작 → 상담 · 요구 파악에 새 카드
+//   F-PB-05 (PC) 윤가람의 「＋ 신청」 — 정의의 첫 단계 양식(채팅의 시작 양식 FormCard 그대로) → 기존 프로세스 시작 → 상담 · 요구 파악에 새 카드
 //   F-PB-06 (휴대폰 390 · 어둡게 · PC 어둡게 · 영어) 열을 옆으로 넘기는 보드 · 넘침 없음
 // 자기 스택(lib/localStack.js — 회사 process-board-ui, 회사 그래프는 메모리 대역)과 엔진 대역(lib/fakeCompletion.js — 개발 맥에는 이 회사의 엔진이
 // 없다: 시작 · 제출을 받아 다음 단계로, 병렬 · 갈림길 포함)을 띄우고 지운다. 실제 모델 · 공용 서비스는 부르지 않는다.
@@ -187,11 +187,12 @@ test('F-PB-05 신청 — 정의의 첫 단계 양식으로 기존 프로세스 �
   const sheet = p.getByTestId('board-request')
   await sheet.locator('[data-field="company"] input').fill('자람소프트(가상)')
   await sheet.locator('[data-field="contact"] input').fill('홍가은(가상)')
-  await sheet.locator('[data-field="product"] select').selectOption('Process GPT Lite')
+  // the chat's own start form (FormCard): a select is its choice buttons
+  await sheet.locator('[data-field="product"] .choice').filter({ hasText: 'Process GPT Lite' }).click()
   await sheet.locator('[data-field="size"] input').fill('900')
   await sheet.locator('[data-field="need"] textarea').fill('사내 결재 흐름을 한곳에서(가상)')
   await shot(p, 'pb05-request-1280')
-  await sheet.getByTestId('board-request-send').click()
+  await sheet.getByRole('button', { name: '신청 보내기' }).click()
   await expect(sheet).toHaveCount(0, { timeout: 20_000 })
   await expect(cards(p, 'a_discovery').filter({ hasText: '자람소프트' })).toBeVisible({ timeout: 20_000 })
   await expect(cards(p, 'a_discovery').filter({ hasText: '자람소프트' })).toContainText('내 차례')

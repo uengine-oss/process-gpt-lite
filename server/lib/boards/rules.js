@@ -8,7 +8,7 @@ import { L } from '../lang.js'
 
 // the work item states the instance page reads as 「underway」 (lib/processes.js getInstance)
 export const UNDERWAY = ['IN_PROGRESS', 'SUBMITTED', 'PENDING']
-// the work item states still to be handed in (lib/processes.js myTodos)
+// the work item states still to be handed in (lib/processes.js isMyStep · myTodos)
 export const OPEN_TODO = ['IN_PROGRESS', 'TODO', 'NEW']
 export const DONE_COLUMN = '__done'
 
@@ -76,19 +76,10 @@ export function filterCards(cards = [], { stage = '', status = '', owner = '', q
 
 // a work item's people: the engine writes one id or address, or a comma list of them (a draft step: 'agent,person')
 export const holdersOf = (userId) => String(userId || '').split(',').map((x) => x.trim()).filter(Boolean)
-// a work item that is this person's to hand in now (lib/processes.js myTodos: theirs, not finished, reached)
-export function isMine(todo, me, inst = {}) {
-  if (!todo || !OPEN_TODO.includes(String(todo.status))) return false
-  const reached = String(todo.status) === 'IN_PROGRESS' || (inst.current_activity_ids || []).map(String).includes(String(todo.activity_id))
-  const who = holdersOf(todo.user_id)
-  return reached && (who.includes(String(me.id)) || (!!me.email && who.includes(me.email)))
-}
-
-// The step's choice (a 「승인 · 반려」 radio or select — the first one of its form, as the Home card shows a step's choices as buttons,
-// lib/notify.js): {field, options: [{key, label}]} or null — a batch hands every chosen item in with the same choice
-export function choiceOf(form) {
-  const f = (form?.fields || []).find((x) => ['radio', 'select'].includes(x.type) && x.items?.length)
-  if (!f) return null
-  const opt = (it) => (it && typeof it === 'object' && it.key !== undefined ? { key: String(it.key), label: String(it.label ?? it.key) } : it && typeof it === 'object' ? { key: String(Object.keys(it)[0]), label: String(Object.values(it)[0]) } : { key: String(it), label: String(it) })
-  return { field: f.key, label: f.text || f.key, options: f.items.map(opt) }
+// whether a work item's step has been reached (the instance page's reading, lib/processes.js getInstance): underway, or its activity is in
+// the instance's current_activity_ids — a pre-made next work item (TODO) is not. Whose it is to hand in is the instance page's own rule
+// (lib/processes.js isMyStep) and a step's choice is the Home card's (lib/notify.js choicesOf): the board does not keep copies of them.
+export function reachedOf(todo, inst = {}) {
+  if (!todo) return false
+  return UNDERWAY.includes(String(todo.status)) || (inst.current_activity_ids || []).map(String).includes(String(todo.activity_id))
 }

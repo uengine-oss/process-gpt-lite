@@ -5,7 +5,8 @@
 //   PB-I-02 보드: 열 = 정의의 단계 + 완료, 카드 = 인스턴스, 병렬 건은 두 열, 머문 시간, 병목(계약 승인 4건), 신청 양식, 단계의 고르기
 //   PB-I-03 보이는 건: 관리자 모두 · 참여하지 않은 팀원은 없음(인스턴스 화면과 같은 규칙)
 //   PB-I-04 거르기: 단계 · 상태 · 담당 · 찾는 말
-//   PB-I-05 일괄 처리: 내 할 일만 엔진의 제출로 건마다, 고르기는 양식의 보기만, 다른 단계 · 남의 할 일은 그 건만 거절, 하나가 실패해도 나머지는 감
+//   PB-I-05 일괄 처리: 내 할 일만 엔진의 제출로 건마다, 고르기는 양식의 보기만, 다른 단계 · 남의 할 일 · 에이전트가 끝내는 단계 · 이미 처리된 건은
+//           그 건만 거절, 하나가 실패해도 나머지는 감(「내 할 일」은 인스턴스 화면의 isMyStep, 고르기는 Home 카드의 choicesOf)
 //   PB-I-06 지도의 프로세스 → 그 정의(Classic 에서 옮긴 연결) · 없으면 null
 //   PB-I-07 회사 경계: 다른 회사에서는 이 정의도 그 건도 없다
 // 데이터베이스가 없으면 건너뜀. 시험 회사 pb-it-<무작위>, 사람 · 회사는 지어낸 것. 끝나면 지움.
@@ -134,6 +135,19 @@ test('PB-I-05 일괄 처리 — 엔진의 제출을 건마다', { skip }, async 
     const f = await B.batch(LEAD, S.PID, { activity: 'a_approve', todos: [mine[2], mine[3]], choice: '반려' }, { engine: flaky })
     assert.deepEqual(f.results.map((x) => x.ok), [false, true])
     assert.match(f.results[0].error, /제출하지 못했어요/)
+    // an agent's step that finishes itself is not the person's (the instance page's own rule, lib/processes.js isMyStep): not 「내 차례」,
+    // not counted, refused in a batch
+    const [was] = await q(`select agent_orch, agent_mode::text as agent_mode from todolist where id::text=$1`, [mine[0]])
+    await q(`update todolist set agent_orch='crewai-action', agent_mode='COMPLETE' where id::text=$1`, [mine[0]])
+    assert.equal((await B.getBoard(LEAD, S.PID)).cards.filter((c) => c.mine.a_approve).length, 3)
+    assert.equal((await B.listBoards(LEAD)).boards.find((b) => b.id === S.PID).mine, 3)
+    assert.deepEqual((await B.batch(LEAD, S.PID, { activity: 'a_approve', todos: [mine[0]], choice: '승인' }, { engine })).results.map((x) => x.code), ['not_yours'])
+    await q(`update todolist set agent_orch=$2, agent_mode=$3::agent_mode where id::text=$1`, [mine[0], was.agent_orch, was.agent_mode])
+    // handed in already (pressed twice, or someone else was first): that one is refused, nothing handed in again
+    const n = calls.length
+    await q(`update todolist set status='DONE' where id::text=$1`, [mine[1]])
+    assert.deepEqual((await B.batch(LEAD, S.PID, { activity: 'a_approve', todos: [mine[1]], choice: '승인' }, { engine })).results.map((x) => x.code), ['not_yours'])
+    assert.equal(calls.length, n)
   })
 })
 
