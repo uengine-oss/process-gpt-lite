@@ -33,7 +33,7 @@ import { every } from './every.js'
 import { browserSkill, browserSkills, readBrowserSkill, browserSkillCatalog } from './browserSkills.js'
 import { judge, failKind, judgeLlm, schemaFor } from './judge.js'
 import { dataText } from './browserHabits.js'
-import { STEP, StepError, isStop, bounded, pause, watchdog, lockHolder, profilesRunning, WORDS_FIELDS } from './browserSteps.js'
+import { STEP, StepError, isStop, bounded, pause, watchdog, lockHolder, profilesRunning, WORDS_FIELDS, settleLook } from './browserSteps.js'
 import { ServerDriver, within, blankOf, lookAt } from './browserServer.js'
 import { RemoteDriver, routeFor, routeOf, privateAddress, browsesHere } from './browserRemote.js'
 import { personWhere } from './browserWhere.js'
@@ -1371,6 +1371,36 @@ export const GATE_JUDGE_MS = Number(process.env.PRO_GATE_JUDGE_MS) > 0 ? Number(
 export const INTENT_TOKENS = Math.min(2047, Number(process.env.PRO_INTENT_MAX_TOKENS) > 0 ? Number(process.env.PRO_INTENT_MAX_TOKENS) : 1900)
 export const INTENT_JUDGE_MS = Number(process.env.PRO_INTENT_JUDGE_MS) > 0 ? Number(process.env.PRO_INTENT_JUDGE_MS) : 15000
 const intentMs = (model, gate) => (gate && schemaFor(model) ? Math.max(GATE_JUDGE_MS, INTENT_JUDGE_MS) : Math.max(EFFECT_JUDGE_MS, INTENT_JUDGE_MS))
+// A judgment that is slow is asked a second time, side by side, instead of waiting for the first to run out (2026-12-20 recording: the
+// judgment of a press 「메시지 보내기」 did not answer and the person got a card: the front model answers in 2 s at the median and
+// now and then not at all within its wait — one slow call is no reason for the card). The first reading that comes wins; one that came
+// back as an error at once is asked once more at once. The question is a reading only (no side effect), and an action no reading
+// came for still waits for the person: nothing goes on without a judgment — only the chance that one comes is doubled.
+// PRO_GATE_HEDGE_MS (3500; 0 turns the second ask off)
+export const GATE_HEDGE_MS = process.env.PRO_GATE_HEDGE_MS === undefined || process.env.PRO_GATE_HEDGE_MS === '' || !Number.isFinite(Number(process.env.PRO_GATE_HEDGE_MS)) ? 3500 : Math.max(0, Number(process.env.PRO_GATE_HEDGE_MS))
+export async function hedgedRead(read, input, opts, hedgeMs = GATE_HEDGE_MS) {
+  if (!(hedgeMs > 0)) return read(input, opts)
+  const asked = []
+  let timer = null
+  return new Promise((resolve) => {
+    let open = 0, done = false, firstError = null
+    const finish = (r) => { if (done) return; done = true; clearTimeout(timer); resolve(r) }
+    const ask = () => {
+      if (done || asked.length >= 2) return
+      open++
+      asked.push(1)
+      Promise.resolve().then(() => read(input, opts)).then((r) => r, (e) => ({ via: 'error', why: e?.message || 'error' })).then((r) => {
+        open--
+        if (r && r.via !== 'error') return finish(r)
+        firstError ||= r
+        if (asked.length < 2) { clearTimeout(timer); ask() } else if (open === 0) finish(firstError || r)
+      })
+    }
+    ask()
+    timer = setTimeout(ask, hedgeMs)
+    timer.unref?.()
+  })
+}
 // One judgment of an action — the effect question (readEffect) or the second question (readAsked) — on the gate model first, as a weight on
 // every option, then once on the fast model as before: → the reading, with tries ([{model, why}] of the tries that gave none) and, when the
 // gate model was asked, how it went — model (the one that answered, or the last one asked), ms (both tries), fallback ('fast' when the fast
@@ -1382,7 +1412,7 @@ export async function firmRead(read, input, { ask, gate = gateModel() } = {}) {
     const r = await read(input, base)
     return { ...r, tries: r.via === 'error' ? [{ model: r.model || config.llm.fastModel, why: r.why || 'error' }] : [] }
   }
-  const first = await read(input, { ...base, model: gate, all: true, ms: GATE_JUDGE_MS })
+  const first = await hedgedRead(read, input, { ...base, model: gate, all: true, ms: GATE_JUDGE_MS }, GATE_HEDGE_MS)
   if (first.via !== 'error') return { ...first, model: gate, ms: Date.now() - t0, tries: [] }
   const tries = [{ model: gate, why: first.why || 'error' }]
   const again = await read(input, base)
@@ -2268,6 +2298,7 @@ function agentPrompt({ goal, steps = [], files = [], evidence = true, byAgent = 
   return `You operate a Chromium browser for the user. Goal: ${goal}
 Plan steps: ${steps.map((x, i) => `${i + 1}. ${x}`).join(' ')}
 Each turn you get a page snapshot with numbered elements. Call exactly one tool per turn.
+A menu, dropdown or popup that you just opened can fill in a moment later, and a long one hides items below its edge or behind a 「more」 entry. When the item you want is not in it, do not conclude it is missing or give up: look at the page again once, open the menu again or scroll inside it, and look for a 「more」 entry first; only then decide, and say what you checked.
 For any login field (username, email, password) and any card field ALWAYS use fill_secret, even if credentials are printed on the page or you could guess them. The server asks the user for missing credentials (and which account or card to use) automatically.
 Secret fields appear in the snapshot as secret:true with no value. If the site rejects a login you filled, call login_failed. For a one-time code (SMS, e-mail, OTP, 2FA) call need_secret with the input's index; never ask for it in text.
 ${byAgent ? 'The server checks every action before it is done and asks the person on a card when it needs their approval: never call approve yourself — take the action.' : 'Before submitting a payment, sending a message or deleting anything, call approve and act only if the user approves.'}
@@ -2364,6 +2395,21 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
     let snap = await bounded(look(s), STEP.snapMs + 2000, { signal, label: 'read' })
     tm.snap = Date.now() - t
     if (s.driver.lost) { turn--; continue }
+    // an action that may have opened a menu, a dropdown or a popup: the page is read again until it holds still (a list fills in a moment
+    // after it appears — 2026-12-20 Gemini 「도구 → 더보기」 · 「Deep Research」), by the elements' shape only (lib/browserSteps.js settleLook)
+    if (SETTLES.has(task.prev?.name) && task.prev.endedAt && Array.isArray(snap?.els)) {
+      t = Date.now()
+      phase(task, 'read', L('화면이 자리 잡길 기다리는 중', 'Waiting for the page to settle'), L('페이지 읽기', 'reading the page'))
+      const st = await settleLook({ first: snap, before: task.lastSnap, look: () => look(s), endedAt: task.prev.endedAt, signal }).catch((e) => { if (isStop(e)) throw e; return null })
+      if (st) {
+        snap = st.snap
+        task.stats.settles = (task.stats.settles || 0) + 1
+        if (st.opened) task.stats.settles_opened = (task.stats.settles_opened || 0) + 1
+        if (st.capped) task.stats.settles_capped = (task.stats.settles_capped || 0) + 1
+        jot(task, 'settle', { n: task.stats.turns, ms: st.waited, looks: st.looks, still: st.still, ...(st.opened ? { opened: true } : {}), ...(st.capped ? { capped: true } : {}) })
+      }
+      tm.snap += Date.now() - t
+    }
     if (!snap.more?.unread) task.reopens = 0
     if (stop(snap)) { result = { state: 'stopped', summary: '' }; ended = true; break }
     // (an action ended it — a scheduled run by its permission that cannot sign in: consentStop)
@@ -2487,7 +2533,7 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
       turn--
     }
     const lastKey = task.prev?.key
-    task.prev = { key, acted: ACTING.has(name) || /^error/.test(String(out)), progress: name === 'keep_evidence' ? !!task.keptNew : ['note', 'step_done'].includes(name) }
+    task.prev = { key, name, endedAt: Date.now(), acted: ACTING.has(name) || /^error/.test(String(out)), progress: name === 'keep_evidence' ? !!task.keptNew : ['note', 'step_done'].includes(name) }
     // the trail of actions and the pages they were taken on: repetitive work that keeps changing the page is progress (the budget
     // grows while it lasts) — the card counts the rounds (「진행 중 · N개 처리」)
     if (ACTING.has(name) && !/^(error|refused|not pressed)/.test(String(out))) {
@@ -2852,6 +2898,8 @@ export const snapshotOf = (page) => lookAt(page)
 // the same address and the same things on screen
 const pageKey = (snap) => crypto.createHash('sha1').update(`${snap.url}\n${snap.text}\n${(snap.els || []).map((e) => `${e.tag}:${e.text}:${e.filled ? 1 : 0}`).join('|')}`).digest('hex')
 // tools whose effect shows on the page; when it does not, turn after turn, the task is stuck
+// (the actions after which the page is read again until it holds still: a press or typing may open a menu · a list · a popup)
+const SETTLES = new Set(['click', 'type'])
 const ACTING = new Set(['goto', 'click', 'type', 'scroll', 'fill_secret', 'attach_file'])
 export const STUCK_TURNS = 5 // "4턴 넘게": the fifth action in a row that changes nothing hands over
 const LOOP_SPAN = 12 // the actions a loop is looked for in

@@ -115,6 +115,61 @@ export async function settleAfter(page, { pauseMs = 500, docMs = 5000, signal } 
   try { await bounded(page.waitForLoadState('domcontentloaded', { timeout: docMs }), docMs + 500, { signal, label: 'document' }) } catch (e) { if (isStop(e)) throw e }
 }
 
+// ---- the page after an action that opens something (change browser-late-menu-flicker, 2026-12-20) ----
+// A menu, a dropdown or a popup a press opens often fills in a moment after it appears (a list that loads, an animation, an item added later: Gemini's
+// 「도구 → 더보기」 shows 「Deep Research」 about a second late). The agent used to read the page 0.5 s after the press and judge from that.
+// So after an action the look is repeated until the page holds still, up to a cap, and the agent reads that one. By the page's structure only —
+// the numbered elements it would choose among (tag · name · text) and the address — never by what a word means or which site it is.
+export const SETTLE = {
+  pollMs: 200, // between two looks
+  quietMs: 350, // the elements have to stay the same this long to count as still
+  capMs: 3000, // never longer than this from the end of the action (a page that never holds still — a clock, a spinner — is read as it is)
+  popupMs: 1300, // an action that made new elements appear on the same page (a menu, a list, a dialog opened): read no earlier than this after it —
+  //               the page that holds still for a moment before a late item comes is not yet finished
+}
+const keyOf = (e) => `${e.tag}|${e.type || ''}|${e.name || ''}|${e.text || ''}`
+// the page's shape for the settle: its address and the numbered elements, in order
+export function snapSig(snap) {
+  if (!snap || !Array.isArray(snap.els)) return ''
+  return `${snap.url || ''}\n${snap.els.map(keyOf).join('\n')}`
+}
+// elements the second look has that the first did not (as a multiset of their keys)
+export function addedBy(before, after) {
+  const have = new Map()
+  for (const e of before?.els || []) have.set(keyOf(e), (have.get(keyOf(e)) || 0) + 1)
+  let n = 0
+  for (const e of after?.els || []) {
+    const k = keyOf(e)
+    if (have.get(k) > 0) have.set(k, have.get(k) - 1)
+    else n++
+  }
+  return n
+}
+// Reads the page again until it holds still, after an action. first: the look just taken; before: the look the action was chosen from (its
+// elements tell whether the action opened something); look(): one more look; endedAt: when the action ended (a look must not be older
+// than the floor from it). → { snap, waited (ms), looks, still (held still), capped (the cap passed first), opened (new elements on the same page) }
+export async function settleLook({ first, before = null, look, endedAt = Date.now(), now = Date.now, wait = pause, signal, opts = {} } = {}) {
+  const o = { ...SETTLE, ...opts }
+  const t0 = now()
+  let cur = first
+  let sig = snapSig(cur)
+  let since = now()
+  let looks = 1
+  const openedBy = (snap) => !!before && !!snap && before.url === snap.url && addedBy(before, snap) > 0
+  let opened = openedBy(cur)
+  for (;;) {
+    const t = now()
+    const floor = opened ? endedAt + o.popupMs : 0
+    if (t - since >= o.quietMs && t >= floor) return { snap: cur, waited: t - t0, looks, still: true, capped: false, opened }
+    if (t - endedAt >= o.capMs) return { snap: cur, waited: t - t0, looks, still: false, capped: true, opened }
+    await wait(o.pollMs, signal)
+    const next = await look()
+    looks++
+    const s = snapSig(next)
+    if (s !== sig) { sig = s; since = now(); cur = next; opened = opened || openedBy(cur) }
+  }
+}
+
 // The agent's view of the page, run inside it (in one frame: lookAll below reads the frames on screen too). Bounded by itself (budgetMs of scanning) and capped (maxEls numbered
 // elements, maxText characters): on a page of tens of thousands of nodes it stops early and says so (more.cut).
 //  - numbers from an earlier look are taken off first, so a number never points at an element of an older look

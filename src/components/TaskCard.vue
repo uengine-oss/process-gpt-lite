@@ -4,6 +4,7 @@ import Icon from './Icon.vue'
 import { api } from '../api.js'
 import { useApp } from '../stores/app.js'
 import { isEnglish } from '../i18n/lang.js'
+import { useSkyHold } from '../sky/skyHold.js'
 import { connectInBrowser, connectOnPhone } from '../googleConnect.js'
 // 「작업 기록」: what this task did, as the server kept it (server lib/runJournal.js) — folded under the card
 import RunJournal from './RunJournal.vue'
@@ -45,6 +46,8 @@ const running = computed(() => c.value.state === 'running')
 const needs = computed(() => c.value.state === 'needs_input')
 // waiting for the browser (another task holds it) · ended without doing anything (lib/browser.js honest)
 const queued = computed(() => c.value.state === 'queued')
+// the live view changes about three times a second: the sky under the page holds still while it is shown (sky/skyHold.js)
+useSkyHold(() => !!frame.value?.data && (running.value || needs.value))
 const review = computed(() => c.value.state === 'needs_review')
 const failed = computed(() => c.value.state === 'failed')
 const ended = computed(() => review.value || failed.value)
