@@ -16,7 +16,7 @@ import { addMessage, updateMessage } from './store.js'
 // Asking is one question about a habit this person showed, so the model only stops it for what would be odd to ask: a
 // private file, or one that has it already (the bar and wording come from real runs: "does it fit?" turned down a paper's
 // slides because the paper has nothing to do with the company, and that is exactly the habit).
-export const HABIT = { bar: 0.5, learnBar: 0.7, sameBar: 0.6, fitsBar: 0.7, minSeen: Number(process.env.PRO_FOLLOWUP_MIN_SEEN) || 2, muteAfter: 3, windowDays: 3, maxTextChars: 300, answerMaxChars: 80 }
+export const HABIT = { bar: 0.5, ruleBar: 0.8, learnBar: 0.7, sameBar: 0.6, fitsBar: 0.7, minSeen: Number(process.env.PRO_FOLLOWUP_MIN_SEEN) || 2, muteAfter: 3, windowDays: 3, maxTextChars: 300, answerMaxChars: 80 }
 
 export const CLASSES = {
   slides: { ext: ['pptx', 'ppt', 'key', 'odp'], ko: '슬라이드', obj: '슬라이드를', en: 'slides' },
@@ -88,8 +88,8 @@ export const ANSWER_OPTIONS = () => [
 export const answerState = (question, text) => L(`비서의 질문: ${cap(question)}\n사용자의 말: ${cap(text, HABIT.answerMaxChars)}`, `The assistant asked: ${cap(question)}\nThe person said: ${cap(text, HABIT.answerMaxChars)}`)
 export const RULE_QUESTION = () => L('이 말은 무엇인가?', 'What is this message?')
 export const RULE_OPTIONS = () => [
-  { key: 'rule', label: L('어떤 결과물이 나올 때마다 할 일을 기억해 두라는 말이다', 'It asks to remember what to do every time a certain kind of result is made') },
-  { key: 'not', label: L('지금 한 번 시키는 일, 정해진 시각의 예약, 일반적인 말투·취향, 또는 질문이다', 'One piece of work now, a schedule at set times, a general style preference, or a question') },
+  { key: 'rule', label: L('어떤 종류의 결과물(슬라이드 · 문서 · 표 · PDF · 오디오 · 그림 · 영상)이 나올 때마다 그것으로 무엇을 할지를, 앞으로 계속하라고 분명히 말한 것이다. 결과물 종류와 할 일이 둘 다 말에 있어야 한다', 'It clearly says what to do, from now on, every time a certain kind of result (slides, document, spreadsheet, PDF, audio, image, video) is made. Both the kind of result and the thing to do must be in the message') },
+  { key: 'not', label: L('그 밖의 모든 말이다. 지금 한 번 시키는 일, 정해진 시각의 예약, 말투 · 호칭 · 언어 · 형식 같은 일반 취향이나 규칙(결과물과 무관), 질문, 일정 · 사실을 기억해 달라는 말, 감사 · 인사. 결과물 종류나 그때 할 일이 말에 없으면 이쪽이다', 'Everything else: one piece of work now, a schedule at set times, a general style, tone, language or format preference not tied to a kind of result, a question, a request to remember a fact or appointment, thanks or a greeting. If the kind of result or the thing to do is missing, it is this') },
 ]
 export const ruleState = (text) => L(`사용자가 한 말: ${cap(text)}`, `The person said: ${cap(text)}`)
 // Is this a standing instruction ("from now on …")? The model reads it — no list of words decides (a text that is empty or too long to be
@@ -98,7 +98,8 @@ export async function isRuleSaid(text, read = judged) {
   const t = String(text || '').trim()
   if (t.length < 2 || t.length > HABIT.maxTextChars) return false
   const r = await read(ruleState(t), RULE_QUESTION(), RULE_OPTIONS())
-  return !!r && r.choice === 'rule' && r.confidence >= HABIT.bar
+  // (a wrong yes makes a habit nobody wanted, a wrong no only asks the person to say it again: so the bar is higher than for the other readings)
+  return !!r && r.choice === 'rule' && r.confidence >= HABIT.ruleBar
 }
 
 // ---- rules: pure, in test/followups-cases.json ----

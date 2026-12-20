@@ -60,6 +60,8 @@ test('「앞으로 …」인지는 모델이 읽는다: 낱말이 없어도 규�
   assert.equal(await isRuleSaid('슬라이드가 나오면 늘 로고를 유엔진 것으로 해 줘', reads('rule')), true)
   assert.equal(await isRuleSaid('앞으로 존댓말로 해 줘', reads('not')), false)
   assert.equal(await isRuleSaid('앞으로 슬라이드 만들면 로고는 유엔진으로', reads('rule', 0.3)), false)
+  assert.equal(await isRuleSaid('슬라이드 만들면 로고는 유엔진으로', reads('rule', 0.7)), false, '애매하면 규칙이 아니다(0.8 미만)')
+  assert.equal(await isRuleSaid('슬라이드 만들면 로고는 유엔진으로', reads('rule', 0.8)), true)
   assert.equal(await isRuleSaid('앞으로 슬라이드 만들면 로고는 유엔진으로', reads(null)), false)
 })
 test('규칙인지 읽을 수 없는 글(빈 글 · 너무 긴 글)은 모델에 묻지 않는다', async () => {
