@@ -550,8 +550,6 @@ ProcessGPT 포털의 설정 › 테마 설정 「휴대폰 화면」에서 「�
 
 ## 단계별 시험 수
 
-2026-12-15 · 12-17 추가분은 feature 2파일 5건(F-MR-01 · 02는 전용 설정의 격리 화면, F-MR-03 · 04 · 05는 실제 Lite 화면)이다. 아래 과거 집계와 별도로 검증했다.
-
 | 단계 | 파일 | 시험 수 |
 |---|---|---|
 | smoke | `tests/smoke/*.spec.js` (6개) | 74 |
@@ -5694,7 +5692,26 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run link-contrast -- env RT_WORKERS=1 
 
 12-19 실행 결과: LCD-U 6/6(고치기 전 0/6), F-CLC 5/5 — 고치기 전 작업 트리(origin/main)에서 같은 시험은 F-CLC-01~04 실패(밤 테마 1.00~1.86:1, 방문한 링크 #551a8b 1.01:1) · F-CLC-05 통과(흰 종이 위 #0000ee 9.4:1). 회귀 F-SH(safe-html) 6/6 — F-SH-06 은 nginx:1.27-alpine 이미지가 없어 건너뜀(이 change 와 무관) · 이웃 단위(배경 · 단색 · 일러스트 · 창의 색 · 터미널 색) 63/63.
 
-### 200. 채팅과 글 추출의 단계별 모델 전환과 승인 후 스킬 재사용 (스펙 `model-retry-skill-learning`)
+### 200. 휴대폰에서 떠 있는 「산출물」 묶음이 맨 아래 실행 카드를 가리지 않는다 — 화면 자판이 올라와 있어도 (스펙 `chat-artifacts` 「좁으면 입력창을 가리지 않는 더미」, change `mobile-outputs-button-overlap`(ADR `design.md`))
+
+근거: 2026-12-17 lite/local-agent-followup-progress 영상 녹화 중, 휴대폰 대화 화면에서 「산출물」 묶음이 「내 PC」 실행 카드의 아래쪽을 가렸다. 묶음 자리는 pile-lower-more-room(158)의 결정 그대로 입력 상자 바로 위 오른쪽 구석에 둔다. 고치기 전에는 자판이 올라와 있는 동안 목록이 묶음 몫의 공간을 비우지 않아(0, PR #122 검토) 맨 아래 카드의 오른쪽 아래가 묶음 밑에 깔렸다. 이제는 자판과 상관없이 공간을 둔다. 자체 스택에서 실행한다(이 작업 트리의 BFF · Vite, 개발 DB). 실행 카드는 서버가 쓰는 `local_run` 카드 모양 그대로 DB에 넣는다(실제 PC 앱 · CLI 없음). F-MOO-04의 추가 요청은 서버 이벤트 대신 화면 상태에 넣는다. 사람 · 회사는 가상이다(윤가람, 가나정밀).
+
+```bash
+cd server && node --test test/chatArtifacts.test.js        # MOO-U-01 (자판이 올라와도 공간 그대로) · AS-U-05b · PLR-U-04
+cd e2e && ~/.claude/tools/lite/reclock.sh run moo -- npx playwright test --project=feature tests/feature/mobile-outputs-overlap.spec.js --workers=1   # F-MOO-01~04 (자체 스택 8986~ · 5386~)
+# 고치기 전 코드와 비교: origin/main 작업 트리에 이 spec 을 두고 MOO_BEFORE=1 MOO_SHOTS=<이 저장소>/openspec/specs/chat-artifacts/e2e/results — 사진 moo-00-before-*
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 휴대폰 390 채팅(산출물 2), 맨 아래 「내 PC」 실행 카드(실행 중 · 「끝내기」): 자판이 내려가 있으면 카드 아래 끝(662) < 묶음 위 끝(680), 카드의 오른쪽 아래 · 「끝내기」는 묶음에 가려지지 않음 · 밝은 · 밤 | 녹화 12-17 | F-MOO-01 | feature | ✅ |
+| 자판이 올라와도(보이는 높이 844 → 520) 목록은 맨 아래, 카드 아래 끝(338) < 묶음 위 끝(354), 묶음은 입력 상자 바로 위 그대로, 보내기 · 마이크 · 「+」 가리지 않음, 목록 아래 여백은 자판이 내려가 있을 때와 같음(182px) · 밝은 · 밤(고치기 전 코드에서는 실패 — 카드 390 > 묶음 354, `--aside-room` 0px) | 녹화 12-17 · proposal 「키보드 열림에서 확인」 | F-MOO-02 · MOO-U-01 | feature · 단위 | ✅ |
+| 프로젝트 방(산출물 3 · 「산출물 · 원칙」): 자판 올림 · 내림 모두 같은 조건(고치기 전 코드에서는 실패) | 녹화 12-17 | F-MOO-03 | feature | ✅ |
+| 실행 카드 아래로 다른 이야기가 이어진 뒤 그 실행에 추가 요청 → 카드가 그 말풍선 아래로 옮겨져도(#298) 목록은 맨 아래, 카드는 묶음 위 | 녹화 장면의 흐름 | F-MOO-04 | feature | ✅ |
+| 회귀: pile-lower-more-room F-PLR-01~07(F-PLR-06 은 새 규칙 — 자판이 올라와도 공간 그대로 · 맨 아래 카드가 묶음 위) · compact-composer | 158 | F-PLR-* · F-CC-* | feature | ✅(F-CC-05 는 origin/main 에서도 같은 실패) |
+| 실제 휴대폰(안드로이드 Chrome · iOS Safari)의 화면 자판 | — | — | 손 확인 | ✗ |
+
+### 201. 채팅과 글 추출의 단계별 모델 전환과 승인 후 스킬 재사용 (스펙 `model-retry-skill-learning`)
 
 | 시험 | 화면과 기대 결과 | 단계 |
 |---|---|---|

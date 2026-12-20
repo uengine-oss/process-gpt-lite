@@ -11,6 +11,10 @@ const P = {
   down: 'M12 4v12M6 10.5l6 6 6-6M5 20h14',
   undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-2',
   close: 'M6 6l12 12M18 6 6 18',
+  // the mini player (MiniPlayer.vue): play · pause, and the system's picture-in-picture (a small window in the corner of a frame)
+  play: 'M8 5.5v13l10.5-6.5z',
+  pause: 'M8.5 5.5v13M15.5 5.5v13',
+  pip: 'M3.5 5h17v14h-17zM12.5 12h6v5h-6z',
   back: 'M15 5l-7 7 7 7',
   chevron: 'M9 5l7 7-7 7',
   list: 'M4 7h16M4 12h11M4 17h7',

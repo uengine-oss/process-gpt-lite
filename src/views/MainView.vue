@@ -26,7 +26,7 @@ import ArtifactStack from '../components/ArtifactStack.vue'
 import ArtifactList from '../components/ArtifactList.vue'
 import Composer from '../components/Composer.vue'
 import Icon from '../components/Icon.vue'
-import { narrow, pageW, wideLayout, keyboardUp } from '../viewport.js'
+import { narrow, pageW, wideLayout } from '../viewport.js'
 import { leftColumnPlace, fitsBeside, leftEdge, overWidth, OVER_X, SLIM_W, LEFT_LABEL, LEFT_SHORT } from '../leftColumn.js'
 import { instanceContext } from '../components/ontology/caseView.js'
 import { artifactLayout, sideWidth, pilePlace, pileRoom } from '../artifactScope.js'
@@ -121,8 +121,8 @@ const artW = computed(() => sideWidth(artLayout.value))
 // (how wide the pile stands — its name under it may be wider than the pile: ArtifactStack tells)
 const pileW = ref(0)
 const pileAt = (foot) => pilePlace({ gutter: foot.gutter, footTop: foot.top, boxTop: foot.box, rowH: foot.row, noticeH: foot.notice, small: narrow.value, width: pileW.value })
-// the room the chat leaves under its last message for the pile when it floats over the chat (0 beside the composer)
-const pileRoomAt = (foot) => pileRoom(pileAt(foot), { keyboard: keyboardUp.value })
+// the room the chat leaves under its last message for the pile when it floats over the chat (0 beside the composer) — the keyboard up too
+const pileRoomAt = (foot) => pileRoom(pileAt(foot))
 // how far left of the composer's right edge the row over its box (dictation · the progress pill) ends — past the pile right over the box
 const pileClearAt = (foot) => pileAt(foot).clear
 // the clock in the bottom-left corner (Home closed): only where the chat, moved over for the files' column, leaves it room

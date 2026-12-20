@@ -15,6 +15,9 @@ import ShareArrival from './components/ShareArrival.vue'
 import GoogleBack from './components/GoogleBack.vue'
 // Lite in an Android phone's browser the Lite app signed in through: 「앱에서 열기」 (src/appSignIn.js)
 import OpenInApp from './components/OpenInApp.vue'
+// a sound · video playing in a conversation goes on, floating, when the person moves to another menu or room (src/mediaDock.js — change
+// media-mini-player-across-menus): always here, so a player leaving its page has somewhere to go
+import MiniPlayer from './components/MiniPlayer.vue'
 
 // On every page, loaded when first shown (not with the sign-in page):
 // - the open document and a mail's sheet: opened from the team messenger, a meeting or a Home card, they showed only on the
@@ -87,6 +90,7 @@ const later = () => { newVersion.value = false }
     <Teleport to="body"><Transition name="fade"><Messenger v-if="team.open && teamHere" /></Transition></Teleport>
     <ZipSheet v-if="app.zipView" :key="JSON.stringify(app.zipView.from)" />
     <MediaViewer v-if="app.media" />
+    <MiniPlayer />
     <AnswerShareSheet v-if="app.answerShare" :key="app.answerShare.msg.id" />
     <ProjectRenameSheet v-if="app.projectRename" :key="app.projectRename.id" />
     <ProjectInviteSheet v-if="app.projectInvite" :key="`${app.projectInvite.threadId}:${app.projectInvite.step}`" />

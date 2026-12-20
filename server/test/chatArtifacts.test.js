@@ -105,9 +105,7 @@ test('AS-U-05b 더미가 채팅 위에 있으면(입력창 위) 목록이 비워
   // beside the composer (a desktop with a gutter): clear of the list — nothing changes there
   assert.equal(pileRoom(pilePlace({ gutter: 174, footTop: 84 })), 0)
   assert.equal(pileRoom(null), 0)
-  // (PR #122 review) while the on-screen keyboard is up the chat is short: no room kept for the pile then
-  assert.equal(pileRoom(pilePlace({ gutter: 16, footTop: 84, small: true }), { keyboard: true }), 0)
-  assert.equal(pileRoom(pilePlace({ gutter: 16, footTop: 84, small: true }), { keyboard: false }), 94 + 48 + 32)
+  // (change mobile-outputs-button-overlap) the same room while the on-screen keyboard is up — MOO-U-01
 })
 
 // 묶음을 입력 상자 바로 위로(2026-12-09 #249 검수 피드백 「산출물 다이얼도 좀 아래로 내려주면 산출물 보는 높이가 좀더 확보될거 같다」 —
@@ -149,7 +147,7 @@ test('PLR-U-03 알림이 뜨면 그동안만 알림 위로 비키고, 알림이 
   assert.equal(pilePlace({ ...PHONE_FOOT, footTop: 116, rowH: 36, noticeH: 38 }).bottom, 116 + 12 + 38 + PILE_GAP)
 })
 
-test('PLR-U-04 입력 상자 위에 다른 것(첨부 칩 · 멘션 · 보내지 못한 글)이 있으면 그 위로, 줄 자리까지 — 턴이 와도 가도 그대로, 자판이 올라오면 여백 없음', () => {
+test('PLR-U-04 입력 상자 위에 다른 것(첨부 칩 · 멘션 · 보내지 못한 글)이 있으면 그 위로, 줄 자리까지 — 턴이 와도 가도 그대로', () => {
   // an attachment's chips (40px) over the box: over them and the row's place
   const chips = pilePlace({ ...PHONE_FOOT, footTop: 120 })
   assert.equal(chips.bottom, 120 + ROW + PILE_GAP)
@@ -157,7 +155,22 @@ test('PLR-U-04 입력 상자 위에 다른 것(첨부 칩 · 멘션 · 보내지
   assert.deepEqual(pilePlace({ ...PHONE_FOOT, footTop: 156, rowH: 36 }), chips)
   // the box grown by typing (no row, nothing else): right over it
   assert.equal(pilePlace({ ...PHONE_FOOT, footTop: 137, boxTop: 137 }).bottom, 137 + PILE_GAP)
-  assert.equal(pileRoom(pilePlace(PHONE_FOOT), { keyboard: true }), 0)
+})
+
+// (2026-12-17 · change mobile-outputs-button-overlap — lite/local-agent-followup-progress 녹화: 휴대폰에서 「산출물」 더미가 「내 PC」 실행 카드의 아래쪽을
+// 가렸다) 자판이 올라와 있어도 목록은 더미 몫의 공간을 그대로 둔다 — 예전(PR #122 검토)에는 0 이라 맨 아래 카드의 오른쪽 아래가 더미 밑에 깔렸다
+test('MOO-U-01 자판이 올라와 있어도 목록이 더미 몫으로 비우는 높이는 그대로 — 맨 아래 카드가 더미 위에서 끝난다', () => {
+  const place = pilePlace(PHONE_FOOT)
+  // (the old second argument — { keyboard: true } — no longer takes the room away)
+  assert.equal(pileRoom(place, { keyboard: true }), pileRoom(place))
+  assert.equal(pileRoom(place), place.bottom + place.size + 32)
+  // the list's bottom room (ChatColumn .msgs: room + 12) is over the pile's top with its badge (bottom + size + 6 + bob 4)
+  assert.ok(pileRoom(place) + 12 >= place.bottom + place.size + 10)
+  // a composer grown by typing (the keyboard up, words on two lines): the pile rises over it, the room with it
+  const grown = pilePlace({ ...PHONE_FOOT, footTop: 120, boxTop: 120 })
+  assert.equal(pileRoom(grown) - pileRoom(place), grown.bottom - place.bottom)
+  // beside the composer: still 0
+  assert.equal(pileRoom(pilePlace({ gutter: 174, footTop: 84 })), 0)
 })
 
 test('PLR-U-05 넓은 화면은 그대로 — 입력창 옆(beside)의 자리 · 목록 여백 0 · 줄 비움 0, 오른쪽 목록 칸이면 더미 없음', () => {
