@@ -16,6 +16,8 @@ import { useApp } from '../stores/app.js'
 import { CRAFT_NAMES } from '../editorKinds.js'
 import { isTiff } from '../mediaKind.js'
 import { mediaAddress } from '../downloadPlan.js'
+// one sound · video at a time: played here, the app's one (in a conversation or the mini player) stops where it is (src/mediaDock.js)
+import { mediaDock } from '../mediaDock.js'
 const TiffView = defineAsyncComponent(() => import('./TiffView.vue'))
 
 const app = useApp()
@@ -57,8 +59,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey, true); if (
       <TiffView v-if="tiff" :key="v.url" mode="viewer" :src="v.url" :name="v.name" @dismiss="close" />
       <div v-else class="stage" :class="{ zoom }" @click.self="close">
         <img v-if="v.kind === 'image'" :src="v.url" :alt="v.name" class="full" data-test="media-full" @click="zoom = !zoom" />
-        <video v-else-if="v.kind === 'video'" :src="playSrc" class="full" controls playsinline preload="metadata" data-test="media-full" />
-        <audio v-else :src="playSrc" class="aud" controls preload="metadata" data-test="media-full" />
+        <video v-else-if="v.kind === 'video'" :src="playSrc" class="full" controls playsinline preload="metadata" data-test="media-full" @play="mediaDock.pauseOthers($event.target)" />
+        <audio v-else :src="playSrc" class="aud" controls preload="metadata" data-test="media-full" @play="mediaDock.pauseOthers($event.target)" />
       </div>
       <footer class="mvf" @click.self="close">
         <p v-if="note" class="note" role="status" data-test="media-note">{{ note }}</p>
