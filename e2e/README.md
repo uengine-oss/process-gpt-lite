@@ -5711,7 +5711,28 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run moo -- npx playwright test --proje
 | 회귀: pile-lower-more-room F-PLR-01~07(F-PLR-06 은 새 규칙 — 자판이 올라와도 공간 그대로 · 맨 아래 카드가 묶음 위) · compact-composer | 158 | F-PLR-* · F-CC-* | feature | ✅(F-CC-05 는 origin/main 에서도 같은 실패) |
 | 실제 휴대폰(안드로이드 Chrome · iOS Safari)의 화면 자판 | — | — | 손 확인 | ✗ |
 
-### 201. 채팅과 글 추출의 단계별 모델 전환과 승인 후 스킬 재사용 (스펙 `model-retry-skill-learning`)
+### 201. 다른 프로젝트에서 익힌 내 방식을 새 프로젝트도 — 라우터 · 앞단 계획 · 에이전트가 「[내가 다른 프로젝트에서 쓰는 방식]」을 함께 보고, 설정 › 습관의 「모든 프로젝트에 적용」으로 끈다 · 모델 게이트웨이 오류는 사람 말로, 한 번 더 다른 길로 (스펙 `project-room` 추가 2 · `agent-browser` 추가 2 · `turn-plan` 추가 1, 변경 `openspec/changes/person-habits-across-projects`(ADR `design.md`))
+
+근거: 2026-12-19 휴대폰 녹화(23:01) — 다른 프로젝트들에서 NotebookLM 으로 팟캐스트 · 슬라이드를 만들어 온 사람이 새 프로젝트에서 「학습 노트북 … 팟캐스트와 슬라이드」를 시켰는데 비서가 다른 방식으로 갔다(「그 언급을 굳이 해줘야만 지금 동작하고 있다」). 같은 녹화의 답 화면에 모델 게이트웨이 오류(「CUDA out of memory … Received Model Group … 500」)가 그대로 보였다. 대역(라우터 · 앞단 모델 · 판정 · deepagents, NotebookLM 은 `server/test/fixtures/notebooks.mjs` 의 /nb)으로 — 실제 모델이 그 말을 그 방식으로 고르는지는 `server/eval/personWays`(오케스트레이터가 회사 게이트웨이로, 이 change 전과 비교).
+
+```bash
+cd server && node --test test/personWays.test.js                                   # PW-U-01~06 (03 은 DB)
+cd server && node --test test/modelErrors.test.js                                  # ME-U-01 · 02, ME-I-01~04 (DB · 흉내 낸 deepagents)
+cd server && node eval/personWays/live.mjs <PRO_LLM_* 가 든 env 파일> 2 --front --baseline --out <결과.json>   # 실제 모델(사례 18)
+cd e2e && ~/.claude/tools/lite/reclock.sh run php -- env RT_WORKERS=1 npx playwright test --project=feature --output=/tmp/php-pw-out tests/feature/person-habits-across-projects.spec.js   # F-PHP-01~05
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 새 프로젝트(원칙 없음)에서 NotebookLM 을 말하지 않고 학습 노트북 → 라우터 · 앞단 계획이 받은 글에 내 방식(라우터는 자료 메시지 · 시스템엔 읽는 법만), 계획 단계가 NotebookLM, NotebookLM 작업이 끝까지 | 녹화 12-19 | PW-U-04 · F-PHP-01(PC 1280) · F-PHP-03(휴대폰 390 밤) | 단위 · feature | ✅ |
+| 내 방식 = 다른 프로젝트 원칙의 스킬 도구 + 두 번 이상 끝낸 스킬, 이 방 · 없는 스킬 · 연결 서비스는 빼고, 다른 프로젝트의 브라우저 습관, 채팅 방 · 다른 사람은 없음 | 설계 결정 1 · 3 | PW-U-01 · 03 | 단위 · DB | ✅ |
+| 「모든 프로젝트에 적용」을 끄면 새 프로젝트의 같은 말에 자료가 가지 않고(에이전트로), 다시 켜면 돌아옴 · 같은 칸의 다른 기억은 그대로 | 요청 | PW-U-03 · F-PHP-02 | DB · feature | ✅ |
+| 그 방식의 스킬로 에이전트가 시작한 작업만 그 사이트에서 그 사람으로(가둠), 다른 스킬은 넓히지 않음, 원칙에 있으면 원칙의 것 · 다른 프로젝트의 습관은 그 사이트에서만 | 설계 결정 5 · 6 | PW-U-05 · 06 | 단위 | ✅ |
+| 이 프로젝트의 원칙이 다른 방식 · 외부 금지를 정하면 원칙을 따름 · 다른 일(요약 · 일정 · 질문 · 「노트북」 배터리)은 고르지 않음 | 설계 결정 4 | eval W01 · W02 · N01~N07 | 실제 모델 | ⏳(오케스트레이터 실행) |
+| 에이전트 모델의 게이트웨이 오류 → 같은 대화로 한 번 더(쪽지) → 두 번째 답만, 오류 글 · 주소 · 모델 이름 없음 · 작업 기록은 가린 첫 줄 | 녹화 12-19 | ME-I-01 · F-PHP-04 | 통합 · feature | ✅ |
+| 한 번 더도 실패 → 「한 번 더 해 봤지만」, 세 번째 없음 · 링크 미리보기 없음 · 401 은 다시 보내지 않음 · 첫 시도의 파일은 카드로 | 설계 결정 7 | ME-I-02~04 · F-PHP-05 | 통합 · feature | ✅ |
+
+### 202. 채팅과 글 추출의 단계별 모델 전환과 승인 후 스킬 재사용 (스펙 `model-retry-skill-learning`)
 
 | 시험 | 화면과 기대 결과 | 단계 |
 |---|---|---|

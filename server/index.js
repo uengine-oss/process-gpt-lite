@@ -105,6 +105,7 @@ import { backofficeRoutes } from './routes/backoffice.js'
 import { agenticRoutes } from './routes/agentic.js'
 import { guardrailRoutes } from './routes/guardrails.js'
 import { followupRoutes } from './routes/followups.js'
+import { personWayRoutes } from './routes/personWays.js'
 // 약속 알림: plans agreed in mail and team rooms, reminded when they come (lib/agenda/*)
 import { agendaRoutes } from './routes/agenda.js'
 import { startAgendaTicker } from './lib/agenda/fire.js'
@@ -612,6 +613,8 @@ app.use('/api', agenticRoutes(auth))
 // the browser agent's guardrails: items, changes by administrators (screen · chat card), their evidence (routes/guardrails.js)
 app.use('/api', guardrailRoutes(auth))
 app.use('/api', followupRoutes(auth))
+// 내 방식 — 다른 프로젝트에서 익힌 스킬 · 습관과 「모든 프로젝트에 적용」 (Settings › 습관 — change person-habits-across-projects)
+app.use('/api', personWayRoutes(auth))
 // 다가오는 약속 · 이건 아니에요 · 캘린더에 추가 · 약속 알림 설정 (routes/agenda.js)
 app.use('/api', agendaRoutes(auth))
 // 팀원에게 물어 채우기: the card's 물어보기 · 아니요 · 다시 묻기, the teammate's form (lib/askTeammate.js)

@@ -30,7 +30,8 @@ onMounted(load)
         <div class="main">
           <small class="site" data-no-i18n>{{ s.host }}</small>
           <b data-no-i18n>{{ h.line }}</b>
-          <small><span v-if="h.how === 'shown'">직접 보여 줌</span><span v-else>카드에서 승인</span> · <span>{{ dayText(h.at) }}</span></small>
+          <small><span v-if="h.how === 'shown'">직접 보여 줌</span><span v-else>카드에서 승인</span> · <span>{{ dayText(h.modified || h.at) }}</span></small>
+          <small v-if="h.how_to_apply" class="why" data-test="browser-habit-when"><span>언제 쓰나</span> <span data-no-i18n>{{ h.how_to_apply }}</span></small>
         </div>
         <button class="pill-btn sm" :disabled="busy === h.id" data-test="browser-habit-remove" @click="remove(h)">지우기</button>
       </div>
@@ -47,6 +48,7 @@ onMounted(load)
 .main b { font-weight: 450; font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; word-break: keep-all; }
 .main small { color: var(--text-tertiary); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .site { font-size: 12px; }
+.main .why { color: var(--text-secondary); }
 .none { margin: 0; padding: 12px 0 16px; color: var(--text-tertiary); font-size: 14px; }
 .err { color: var(--danger, #c62828); font-size: 13px; margin: 4px 0 12px; }
 .pill-btn { flex: none; }

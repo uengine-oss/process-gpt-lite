@@ -4328,9 +4328,11 @@ export async function leaveGate(s, task, url, { approve, policy } = {}) {
   }
   // (where the sites came from, in the card's and the notes' words: the room's rule, or the project's plan — confinedBy 'plan' — or the
   // schedule a 「지금 실행」 the person typed runs — 'schedule')
+  // (…or the person's ways from their other projects — 'ways', change person-habits-across-projects)
   const bySchedule = task.confinedBy === 'schedule'
-  const byPlan = task.confinedBy === 'plan' || bySchedule
-  const src = bySchedule ? L('예약', 'the schedule') : byPlan ? L('프로젝트 원칙', "the project principles") : L('방의 규칙', "the room's rule")
+  const byWays = task.confinedBy === 'ways'
+  const byPlan = task.confinedBy === 'plan' || bySchedule || byWays
+  const src = bySchedule ? L('예약', 'the schedule') : byWays ? L('내가 다른 프로젝트에서 쓰는 방식', 'your ways from your other projects') : byPlan ? L('프로젝트 원칙', "the project principles") : L('방의 규칙', "the room's rule")
   if (lm === 'deny') {
     task.leftBy = 'guardrail'
     task.notes.push(L(`${host}: ${src}의 사이트가 아니고 회사 가드레일이 막아 두어 열지 않음`, `${host}: not opened — not one of the sites of ${src}, and the company's guardrail blocks it`))
@@ -4341,6 +4343,9 @@ export async function leaveGate(s, task, url, { approve, policy } = {}) {
   const summary = bySchedule
     ? L(`${host} 을(를) 열까요? (${shown(url)}) 이 작업은 예약이 정해 둔 ${named} 에서 하는 일이라, 그 밖의 사이트는 승인한 뒤에만 열어요. 승인해도 그곳에서 하는 동작은 따로 물어요.`,
       `Open ${host}? (${shown(url)}) This task does the schedule's work on ${named}, so other sites open only after you approve. Actions there are still asked about one by one.`)
+    : byWays
+    ? L(`${host} 을(를) 열까요? (${shown(url)}) 이 작업은 다른 프로젝트에서 쓰던 내 방식대로 ${named} 에서 하는 일이라, 그 밖의 사이트는 승인한 뒤에만 열어요. 승인해도 그곳에서 하는 동작은 따로 물어요.`,
+      `Open ${host}? (${shown(url)}) This task does the work the way you do it in your other projects, on ${named}, so other sites open only after you approve. Actions there are still asked about one by one.`)
     : byPlan
     ? L(`${host} 을(를) 열까요? (${shown(url)}) 이 작업은 프로젝트 원칙의 도구대로 ${named} 에서 하는 일이라, 그 밖의 사이트는 승인한 뒤에만 열어요. 승인해도 그곳에서 하는 동작은 따로 물어요.`,
       `Open ${host}? (${shown(url)}) This task does the work of the project principles' tools on ${named}, so other sites open only after you approve. Actions there are still asked about one by one.`)

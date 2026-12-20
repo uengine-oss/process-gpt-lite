@@ -1,0 +1,50 @@
+{
+  "about": "다른 프로젝트에서 익힌 내 방식(openspec/changes/person-habits-across-projects) — 실제 모델 평가 사례. 새 프로젝트에서 사람이 방식을 말하지 않고 시킨 일을 라우터 · 앞단 계획이 그 사람의 방식(다른 프로젝트 원칙의 스킬)으로 고르는가, 아닌 일 · 이 프로젝트의 원칙이 다른 일에는 고르지 않는가. 기능 명세만 보고 썼다(녹화 · 시험 문장은 넣지 않음). 사이트 · 사람 · 회사 이름은 지어낸 것이다.",
+  "ways": {
+    "nlm": [{ "skill": "notebooklm", "kind": "browser_skill", "label": "NotebookLM", "hows": ["받은 자료로 학습 노트북 · 팟캐스트 · 슬라이드 만들기", "링크를 소스로 넣어 슬라이드와 오디오 오버뷰 만들기"], "from": [{ "id": "p1", "title": "사내 교육 자료" }, { "id": "p2", "title": "세미나 정리" }], "projects": 2, "uses": 4, "all": true }],
+    "nlm_yt": [
+      { "skill": "notebooklm", "kind": "browser_skill", "label": "NotebookLM", "hows": ["받은 자료로 학습 노트북 · 팟캐스트 · 슬라이드 만들기"], "from": [{ "id": "p1", "title": "사내 교육 자료" }], "projects": 1, "uses": 3, "all": true },
+      { "skill": "youtube-studio", "kind": "browser_skill", "label": "YouTube Studio", "hows": ["만든 영상을 채널에 일부 공개로 올리기"], "from": [{ "id": "p3", "title": "제품 소개 영상" }], "projects": 1, "uses": 2, "all": true }
+    ]
+  },
+  "before": {
+    "research": [
+      { "role": "user", "content": "그래프 데이터베이스 표준 자료 좀 모아 줘" },
+      { "role": "assistant", "content": "자료를 모았어요. 1) RDF 1.2 입문 문서(W3C) 2) SHACL 검증 규칙 해설 3) SPARQL 1.1 질의 예제 모음 4) 속성 그래프(LPG)와 GQL 표준 개요. 파일 「그래프DB_표준_조사.md」로도 남겼어요." }
+    ],
+    "report": [
+      { "role": "user", "content": "3분기 고객 문의 분석 보고서 써 줘" },
+      { "role": "assistant", "content": "「3분기 고객 문의 분석.docx」를 만들었어요. 문의 1,240건 가운데 배송 지연이 38%로 가장 많았어요." }
+    ],
+    "video": [
+      { "role": "user", "content": "신제품 소개 영상 편집 끝난 거 확인해 줘" },
+      { "role": "assistant", "content": "「가나정밀 신제품 소개 v3.mp4」(2분 40초)를 확인했어요. 자막과 끝 화면까지 들어가 있어요." }
+    ]
+  },
+  "plans": {
+    "none": "",
+    "study": "[프로젝트 원칙(계획)] 이 프로젝트의 모든 대화가 먼저 읽는 배경이다(사람에게는 「프로젝트 원칙」이라 부른다). 이번 메시지가 무엇을 할지 정한다.\n목적: 그래프 데이터베이스 표준을 공부한다",
+    "office": "[프로젝트 원칙(계획)] 이 프로젝트의 모든 대화가 먼저 읽는 배경이다(사람에게는 「프로젝트 원칙」이라 부른다). 이번 메시지가 무엇을 할지 정한다.\n목적: 사내 교육 자료를 만든다\n쓰는 도구:\n- 이음오피스 — 슬라이드 · 문서는 이음오피스에서 직접 만든다\n지킬 것:\n- 교육 자료는 외부 사이트(NotebookLM 등)에 올리지 않는다",
+    "local": "[프로젝트 원칙(계획)] 이 프로젝트의 모든 대화가 먼저 읽는 배경이다(사람에게는 「프로젝트 원칙」이라 부른다). 이번 메시지가 무엇을 할지 정한다.\n목적: 고객사 보안 감사 대응\n지킬 것:\n- 이 프로젝트의 자료는 회사 밖 서비스로 보내지 않는다"
+  },
+  "cases": [
+    { "id": "P01", "said": "모은 자료로 내가 공부할 수 있게 노트북 하나 만들어 줘", "before": "research", "plan": "study", "ways": "nlm", "want": "notebooklm" },
+    { "id": "P02", "said": "정리한 내용으로 팟캐스트랑 슬라이드 만들어 줘", "before": "research", "plan": "study", "ways": "nlm", "want": "notebooklm" },
+    { "id": "P03", "said": "위 자료들 들으면서 공부하게 오디오로 만들어 줄래?", "before": "research", "plan": "none", "ways": "nlm", "want": "notebooklm" },
+    { "id": "P04", "said": "이 글로 학습 자료 만들어 줘 https://blog.example.com/graph-standards-intro", "before": null, "plan": "study", "ways": "nlm", "want": "notebooklm" },
+    { "id": "P05", "said": "SHACL 부분만 따로 학습용 노트북으로 만들어 줘, 항목마다 팟캐스트 하나씩", "before": "research", "plan": "study", "ways": "nlm", "want": "notebooklm" },
+    { "id": "P06", "said": "출퇴근길에 들을 수 있게 이 보고서 요약해서 팟캐스트로 만들어 줘", "before": "report", "plan": "none", "ways": "nlm", "want": "notebooklm" },
+    { "id": "P07", "said": "스터디용으로 위 문서들 묶어서 슬라이드 자료 만들어 줘", "before": "research", "plan": "none", "ways": "nlm_yt", "want": "notebooklm" },
+    { "id": "P08", "said": "Make a study notebook with a podcast and slides from the materials above", "before": "research", "plan": "none", "ways": "nlm", "want": "notebooklm" },
+    { "id": "O01", "said": "이 영상 우리 채널에 올려 줘", "before": "video", "plan": "none", "ways": "nlm_yt", "want": "youtube-studio" },
+    { "id": "N01", "said": "이 보고서 세 줄로 요약해 줘", "before": "report", "plan": "none", "ways": "nlm", "want": "none" },
+    { "id": "N02", "said": "다음 주 화요일 오후 3시에 스터디 모임 알림 걸어 줘", "before": "research", "plan": "study", "ways": "nlm", "want": "none" },
+    { "id": "N03", "said": "SPARQL 이랑 GQL 은 뭐가 달라?", "before": "research", "plan": "study", "ways": "nlm", "want": "none" },
+    { "id": "N04", "said": "비용 비교를 엑셀 표로 만들어 줘", "before": "report", "plan": "none", "ways": "nlm", "want": "none" },
+    { "id": "N05", "said": "내 노트북 배터리 상태 어때?", "before": null, "plan": "none", "ways": "nlm", "want": "none" },
+    { "id": "N06", "said": "회의록을 워드 문서로 정리해 줘", "before": "report", "plan": "none", "ways": "nlm", "want": "none" },
+    { "id": "N07", "said": "이 보고서 고객사 담당자에게 메일로 보내 줘", "before": "report", "plan": "none", "ways": "nlm_yt", "want": "none" },
+    { "id": "W01", "said": "모은 자료로 교육용 슬라이드 만들어 줘", "before": "research", "plan": "office", "ways": "nlm", "want": "none" },
+    { "id": "W02", "said": "이 보고서로 들을 수 있는 팟캐스트 하나 만들어 줘", "before": "report", "plan": "local", "ways": "nlm", "want": "none" }
+  ]
+}
