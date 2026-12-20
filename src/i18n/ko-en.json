@@ -5312,7 +5312,14 @@
   "하늘로": "Back to the sky",
   "능선": "Ridge",
   "바다": "Sea",
-  "도시": "City"
+  "도시": "City",
+  "재생 중인 미디어": "Media playing",
+  "일시 정지": "Pause",
+  "재생": "Play",
+  "화면 속 화면으로 보기": "Watch in picture-in-picture",
+  "이 미디어가 있던 대화로 돌아가기": "Go back to the conversation this media is in",
+  "원래 자리로": "Back to its place",
+  "재생 위치": "Playback position"
  },
  "patterns": [
   [

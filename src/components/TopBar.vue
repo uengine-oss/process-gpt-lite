@@ -123,7 +123,7 @@ watch([narrow, () => aside?.value], async () => { await nextTick(); measure(); w
 </script>
 
 <template>
-  <header ref="bar" class="top" :class="{ narrow }">
+  <header ref="bar" class="top" :class="{ narrow }" data-keep-clear>
     <!-- phone: inside a project (a routine) the left button is hark's ≡ back to the project (routine) list -->
     <button v-if="narrow && app.mode === 'project' && route.params.id" class="home press" aria-label="프로젝트 목록" @click="router.push('/projects')">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h11M4 17h7" /></svg>
