@@ -190,6 +190,7 @@ const editedLine = (e) => (e.data?.fields || []).map((k) => allFields.value.find
                 <button class="b press" :disabled="!!busy" data-testid="board-reject" @click="decide('reject')">반려</button>
               </div>
             </template>
+            <p v-else-if="mine(pending)" class="why">자기가 낸 승인 요청은 다른 사람이 결정해요.</p>
             <p v-else class="why">{{ roleName(pending.data?.role) }} 역할이 승인해요.</p>
           </section>
 

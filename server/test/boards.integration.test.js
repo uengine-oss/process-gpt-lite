@@ -9,6 +9,7 @@
 //   PB-I-07 보드 고치기: 카드가 있는 단계는 못 뺌(409) · 관리자 · 주인만 · 참여자는 팀원만
 //   PB-I-08 판정 중 서버가 내려가 「읽는 중」으로 남은 질문은 다음에 카드를 열 때 담당에게
 //   PB-I-09 회사 프로세스 지도의 프로세스: 흔한 길(주 입구 → 가장 흔한 다음)의 일, 그 밖의 일은 뒤에 — 지도 읽기는 대역
+//   PB-I-10 네 눈: 자기가 낸 승인 요청은 관리자라도 결정하지 못하고(403 self_decide), 관문 역할의 다른 사람이 결정한다
 // 데이터베이스가 없으면 건너뜀. 시험 회사 pb-it-<무작위>, 사람 · 회사는 지어낸 것. 끝나면 지움.
 //   cd server && NODE_PATH=<word-extractor 가 든 node_modules — 지도 프로세스 시험이 lib/ontology/run.js 를 읽음> node --test --test-concurrency=1 test/boards.integration.test.js
 import test, { after, before } from 'node:test'
@@ -180,7 +181,8 @@ test('PB-I-04 승인 관문 → 요청 → 결정 → 같은 트랜잭션에서 
     assert.equal(event.state, 'pending')
     await code(B.postEvent(O, CARD, { kind: 'approval_request', to: 'contract', body: '한 번 더' }), 'pending_exists')
     assert.ok((await noticesOf(LEAD)).some((x) => x.title.startsWith('승인 요청 · ') && x.title.endsWith('→ 계약')))
-    await code(B.decide(O, event.id, { decision: 'approve' }), 'no_decide')
+    await code(B.decide(O, event.id, { decision: 'approve' }), 'self_decide')
+    await code(B.decide(MATE, event.id, { decision: 'approve' }), 'no_decide')
     const { card } = await B.decide(LEAD, event.id, { decision: 'approve', note: '좋아요' })
     assert.equal(card.stage, 'contract')
     await code(B.decide(LEAD, event.id, { decision: 'approve' }), 'decided')
@@ -213,6 +215,7 @@ test('PB-I-05 질문 — AI 답 · 역할에게 · 담당에게 · 모델 없음
     const r2 = await settle(q2.id)
     assert.deepEqual([r2.data.routing, r2.data.route.to, r2.data.route.role, r2.data.route.people], ['person', 'role', 'lead', [LEAD.id]])
     assert.ok((await noticesOf(LEAD)).some((x) => x.title.startsWith('질문 · ')))
+    await code(B.answer(MATE, q2.id, { body: '제가 답할게요' }), 'self_answer')
     await B.answer(LEAD, q2.id, { body: '이번엔 12%까지만요.' })
     assert.equal((await q(`select state from pro_board_events where id=$1`, [q2.id]))[0].state, 'answered')
     assert.ok((await noticesOf(MATE)).some((x) => x.title.startsWith('답 · ')))
@@ -228,6 +231,7 @@ test('PB-I-05 질문 — AI 답 · 역할에게 · 담당에게 · 모델 없음
     const r4 = await QN.routeQuestion({ board, card, question: q4, asker: MATE }, { judgeAvailable: () => false })
     assert.deepEqual([r4.to, r4.people], ['owner', [c.card.owner_id]])
     // 5. 「사람에게 묻기」 on the AI's answer: open again, for the owner
+    await code(B.askPerson(GARAM, q1.id), 'not_asker')
     const r5 = await B.askPerson(MATE, q1.id)
     assert.equal(r5.routed, true)
     assert.equal((await q(`select state, data->>'routing' as r from pro_board_events where id=$1`, [q1.id]))[0].r, 'person')
@@ -276,5 +280,18 @@ test('PB-I-09 지도 프로세스의 단계 — 흔한 길 순서', { skip }, as
     const p = await B.processOf('map', 'said:sales', { store: { ontologyEnabled: () => true }, run: { procGraph: async () => view, mainPath: run.mainPath } })
     assert.deepEqual(p.steps.map((s) => s.name), ['리드 접수', '상담', '견적', '정밀 견적'])
     await code(B.processOf('map', 'said:sales', { store: { ontologyEnabled: () => false } }), 'no_map')
+  })
+})
+
+test('PB-I-10 자기가 낸 승인 요청은 스스로 결정하지 못한다', { skip }, async () => {
+  await T(async () => {
+    const g = await B.getBoard(ADMIN, BOARD)
+    const c = g.cards.find((x) => x.stage === 'quote' && !x.pending_to)
+    await B.editCard(ADMIN, c.id, { values: { contract_date: '2027-02-01' } })
+    const { event } = await B.postEvent(ADMIN, c.id, { kind: 'approval_request', to: 'contract', body: '관리자가 낸 요청' })
+    assert.equal((await B.getCard(ADMIN, c.id)).can.decide, false)
+    await code(B.decide(ADMIN, event.id, { decision: 'approve' }), 'self_decide')
+    const { card } = await B.decide(LEAD, event.id, { decision: 'approve' })
+    assert.equal(card.stage, 'contract')
   })
 })

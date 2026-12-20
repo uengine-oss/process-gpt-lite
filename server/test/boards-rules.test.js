@@ -104,6 +104,10 @@ test('PB-U-05 권한 표', () => {
   assert.ok(R.canDecide(b, 'contract', who('l', { roles: ['lead'] })))
   assert.ok(R.canDecide(b, 'contract', who('adm', { admin: true })))
   assert.equal(R.canDecide(b, 'contract', who('owner')), false)
+  // never one's own request (네 눈)
+  assert.equal(R.canDecide(b, 'contract', who('l', { roles: ['lead'] }), 'l'), false)
+  assert.equal(R.canDecide(b, 'contract', who('adm', { admin: true }), 'adm'), false)
+  assert.ok(R.canDecide(b, 'contract', who('l', { roles: ['lead'] }), 'someone-else'))
   // a teammate off the board: may send a request (requesters 'team'), sees only their own card, moves nothing
   const mate = who('req')
   const am = R.accessOf(b, mate)

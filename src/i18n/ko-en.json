@@ -5348,7 +5348,8 @@
   "팀 모두": "The whole team",
   "누가 신청하나": "Who may send requests",
   "보드 참여자만": "The board's people only",
-  "이동": "Moved"
+  "이동": "Moved",
+  "자기가 낸 승인 요청은 다른 사람이 결정해요.": "Someone else decides an approval you asked for."
  },
  "patterns": [
   [

@@ -232,7 +232,8 @@ test('F-PB-04 옮기기 — 끌기 · 채울 칸 · 승인 요청 → 승인 →
   await d.locator('[data-testid="board-move-need"] [data-field="contract_date"] input').fill('2027-01-20')
   await d.getByRole('button', { name: '채우고 승인 요청' }).click()
   await expect(d.getByTestId('board-pending')).toContainText('계약', { timeout: 10_000 })
-  await expect(d.getByTestId('board-pending')).toContainText('영업 팀장 역할이 승인해요')
+  // (the one who asked never decides it — 네 눈)
+  await expect(d.getByTestId('board-pending')).toContainText('자기가 낸 승인 요청은 다른 사람이 결정해요')
   await shot(p, 'pb04-approval-asked-1280')
   // 정하윤 on her phone: the Home card 「승인」 opens the card; approving moves it
   const h = await open(browser, HAYUN, PHONE, '/chat')

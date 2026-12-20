@@ -162,6 +162,7 @@ export async function boardFor(user, { kind, key }) {
 const CARD_COLS = `c.id, c.no, c.title, c.stage, c.owner_id::text as owner_id, c.requester_id::text as requester_id, c.fields, c.created_at, c.updated_at, c.stage_at, c.closed_at,
   (select count(*) from pro_board_events e where e.card_id=c.id and e.kind='question' and e.state='open')::int as open_questions,
   (select e.data->>'to' from pro_board_events e where e.card_id=c.id and e.kind='approval_request' and e.state='pending' limit 1) as pending_to,
+  (select e.actor_id::text from pro_board_events e where e.card_id=c.id and e.kind='approval_request' and e.state='pending' limit 1) as pending_by,
   (select count(*) from pro_board_events e where e.card_id=c.id and e.kind in ('message','question','answer'))::int as talk,
   (select max(e.created_at) from pro_board_events e where e.card_id=c.id) as last_at`
 
@@ -184,7 +185,7 @@ export async function getBoard(user, id) {
   const decidable = new Set(b.stages.filter((s) => s.approval && R.canDecide(b, s.key, me)).map((s) => s.key))
   return {
     board: boardView(b), access: acc, me: { id: me.id, roles: [...me.roles], admin: me.admin },
-    cards: cards.map((c) => ({ ...c, key: R.cardKey(b, c), waiting_me: !!c.pending_to && decidable.has(c.pending_to) })),
+    cards: cards.map((c) => ({ ...c, key: R.cardKey(b, c), waiting_me: !!c.pending_to && decidable.has(c.pending_to) && c.pending_by !== me.id })),
     members, people: Object.fromEntries([...names].map(([k, p]) => [k, { name: p.name, picture: p.picture }])),
   }
 }
@@ -207,7 +208,7 @@ export async function getCard(user, cardId, deps = {}) {
     can: {
       work: R.canWork(b, c, me, acc),
       moveTo: b.stages.filter((s) => s.key !== c.stage && R.canWork(b, c, me, acc, s.key)).map((s) => s.key),
-      decide: !!pending && R.canDecide(b, pending.data?.to, me),
+      decide: !!pending && R.canDecide(b, pending.data?.to, me, pending.actor_id),
       talk: true,
     },
     stageHolders,
@@ -374,7 +375,9 @@ export async function createCard(user, boardId, { values = {} } = {}) {
     const [c] = await Q(`insert into pro_board_cards (tenant_id, board_id, no, title, fields, stage, owner_id, requester_id) values ($1,$2,$3,$4,$5,$6,$7,$8) returning *`,
       [T(), b.id, no, R.titleOf(b, v), v, first.key, owner, user.id])
     const e = await event(Q, b, c, { kind: 'created', actor: user.id, data: { stage: first.key } })
-    const to = R.recipients('created', { actor: user.id, owner, stageHolders: owner ? [] : await holders(b.id, first.role, Q) })
+    // (no owner: the first stage's people; nobody holds that role either: the company's administrators — a new request is never nobody's)
+    const stageHolders = owner ? [] : await holders(b.id, first.role, Q)
+    const to = R.recipients('created', { actor: user.id, owner, stageHolders: owner || stageHolders.length ? stageHolders : await admins(Q) })
     await notice(Q, to, b, c, 'board_request', () => ({ title: L(`새 신청 · ${R.cardKey(b, c)} ${c.title}`, `New request · ${R.cardKey(b, c)} ${c.title}`), text: L(`${b.name} · ${first.name} · ${user.name || ''}님이 신청했어요`, `${b.name} · ${first.name} · sent by ${user.name || ''}`) }))
     return { c, e, to }
   })
@@ -513,6 +516,7 @@ export async function decide(user, eventId, { decision, note = '' } = {}) {
     const [ap] = await Q(`select * from pro_board_events where id=$1 and tenant_id=$2 and kind='approval_request'`, [eventId, T()])
     if (!ap) throw notFound()
     const { b, c, me } = await cardCtx(user, ap.card_id, Q, { lock: true })
+    if (String(ap.actor_id || '') === String(user.id)) throw fail(403, L('자기가 낸 승인 요청은 다른 사람이 결정해요.', 'Someone else decides an approval you asked for.'), 'self_decide')
     if (!R.canDecide(b, ap.data?.to, me)) {
       const role = b.roles.find((r) => r.key === ap.data?.role)?.name || ap.data?.role
       throw fail(403, L(`${role} 역할이 승인해요.`, `The ${role} role decides this.`), 'no_decide')
@@ -548,6 +552,8 @@ export async function answer(user, questionId, { body = '' } = {}) {
     const [qe] = await Q(`select * from pro_board_events where id=$1 and tenant_id=$2 and kind='question'`, [questionId, T()])
     if (!qe) throw notFound()
     const { b, c } = await cardCtx(user, qe.card_id, Q)
+    // (the one who asked waits for someone else's answer — they add to it as a message)
+    if (String(qe.actor_id || '') === String(user.id)) throw fail(403, L('자기 질문에는 메시지로 덧붙여 주세요. 답은 다른 사람이 해요.', 'Add to your own question as a message; someone else answers it.'), 'self_answer')
     const e = await event(Q, b, c, { kind: 'answer', actor: user.id, body: text, replyTo: qe.id })
     await Q(`update pro_board_events set state='answered' where id=$1`, [qe.id])
     const rcpt = R.recipients('answer', { actor: user.id, to: [qe.actor_id] })
@@ -563,7 +569,9 @@ export async function askPerson(user, questionId) {
   if (!uuid(questionId)) throw notFound()
   const [qe] = await q(`select * from pro_board_events where id=$1 and tenant_id=$2 and kind='question'`, [questionId, T()])
   if (!qe) throw notFound()
-  const { b, c } = await cardCtx(user, qe.card_id)
+  const { b, c, me } = await cardCtx(user, qe.card_id)
+  // (the one who asked — or a company administrator — sends it on to a person)
+  if (String(qe.actor_id || '') !== String(user.id) && !me.admin) throw fail(403, L('질문한 사람이 사람에게 다시 물어요.', 'The one who asked sends it on to a person.'), 'not_asker')
   const QN = await import('./question.js')
   return QN.toPerson({ board: b, card: c, question: qe, asker: { id: qe.actor_id }, why: 'asked', by: user })
 }

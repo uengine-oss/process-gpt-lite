@@ -166,9 +166,11 @@ export function canWork(board, card, me, acc, to = null) {
   const there = to ? stageOf(board, to)?.role : null
   return (!!here && roles.has(here)) || (!!there && roles.has(there))
 }
-// deciding an approval: the approving role's holders, or a company administrator (the board's owner decides only when they hold the role)
-export const canDecide = (board, toStage, me) => {
+// deciding an approval: the approving role's holders, or a company administrator (the board's owner decides only when they hold the role) —
+// never the one who asked for it (네 눈 원칙, design D18): requestedBy, when given, is that person
+export const canDecide = (board, toStage, me, requestedBy = null) => {
   const role = stageOf(board, toStage)?.approval?.role
+  if (requestedBy && String(requestedBy) === String(me.id)) return false
   return !!role && (!!me.admin || (me.roles || new Set()).has(role))
 }
 
