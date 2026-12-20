@@ -249,7 +249,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
 </script>
 
 <template>
-  <div v-if="items.length || project" ref="stackEl" class="astack" :class="{ open, small, above: place.mode === 'above', dragging, lifted }" :data-place="place.mode"
+  <div v-if="items.length || project" ref="stackEl" data-keep-clear class="astack" :class="{ open, small, above: place.mode === 'above', dragging, lifted }" :data-place="place.mode"
     @dragstart="dragging = true" @dragend="dragEnd"
     :style="{ right: `${place.right}px`, bottom: `${place.bottom}px`, '--pile-bottom': `${place.bottom}px` }">
     <div v-if="open" class="scrim" @click="open = false" />
