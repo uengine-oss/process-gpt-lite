@@ -5267,10 +5267,20 @@
   "익힌 곳": "Learned in",
   "이름 없는 프로젝트": "Untitled project",
   "모든 프로젝트에 적용": "Apply to all projects",
-  "이 서버에는 끈 것을 저장할 곳이 없어요 — 모두 적용돼요": "This server has nowhere to keep what you turn off — all of them apply"
+  "이 서버에는 끈 것을 저장할 곳이 없어요 — 모두 적용돼요": "This server has nowhere to keep what you turn off — all of them apply",
+  "재생 중인 미디어": "Media playing",
+  "일시 정지": "Pause",
+  "재생": "Play",
+  "화면 속 화면으로 보기": "Watch in picture-in-picture",
+  "이 미디어가 있던 대화로 돌아가기": "Go back to the conversation this media is in",
+  "원래 자리로": "Back to its place",
+  "재생 위치": "Playback position"
  },
  "patterns": [
-    ["업무 키트 1 · 참조 {0}", "Work kit 1 · references {0}"],
+  [
+   "업무 키트 1 · 참조 {0}",
+   "Work kit 1 · references {0}"
+  ],
   [
    "{0} / {1} · 목록 · 방 · 지식의 작업본 이름이 함께 바뀌어요",
    "{0} / {1} · the list, the room and the knowledge's working copy take the new name"
