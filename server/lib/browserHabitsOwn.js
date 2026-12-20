@@ -17,6 +17,7 @@ import crypto from 'node:crypto'
 import { q } from './supa.js'
 import { config } from '../config.js'
 import { L } from './lang.js'
+import { fieldsOf } from './habitWhy.js'
 
 export const HOST_MAX = 6
 export const ALL_MAX = 60
@@ -63,15 +64,22 @@ async function change(userId, fn, query) {
   }
   return { why: 'busy' }
 }
+// the same column, for another class of the person's memory (lib/personWays.js — the ways they turned off for every project: 'way_off'):
+// read as it is, and changed with the same compare-and-set (each module reads and writes its own class only)
+export const readEntries = (userId, { query = q } = {}) => entriesOf(userId, query)
+export const changeEntries = (userId, fn, { query = q } = {}) => change(userId, fn, query)
 
+// Entries also carry why · how_to_apply · modified (person's quoted words or a fixed event — lib/habitWhy.js).
 // One line more. → { saved, item, chip? } · { already, item } (that host has it) · { undone, item } (the person took it back) · { why }
 // threadId: the room the task ran in — the chip goes there (none: no chip). The host is the exact host the step happened on (lib/browser.js
 // habitHost — the caller's), the line the front model's.
-export async function addHabit({ userId, threadId = null, text, site = '', how = 'approved', taskId = null } = {}, { query = q, post = null } = {}) {
+export async function addHabit({ userId, threadId = null, text, site = '', how = 'approved', taskId = null, why = '', howToApply = '' } = {}, { query = q, post = null } = {}) {
   const host = bare(site)
   const line = clean(text, LINE_MAX)
   if (!userId || !host || !line) return { why: 'no line' }
   const item = { id: crypto.randomUUID(), tenant: T(), host, cls: CLS, line, how: HOW.includes(how) ? how : 'approved', at: new Date().toISOString(), by: String(userId),
+    // (why: the person's own quoted words or a fixed event; how_to_apply: their words or none; modified — lib/habitWhy.js)
+    ...fieldsOf({ why, how_to_apply: howToApply, modified: new Date().toISOString() }),
     ...(taskId ? { task: String(taskId).slice(0, 64) } : {}), ...(threadId ? { thread: String(threadId).slice(0, 64) } : {}) }
   const r = await change(userId, (all) => {
     if (all.some((x) => mine(x, CLS, host) && same(x.line, line))) return { next: null, out: { already: true, item } }
@@ -112,7 +120,7 @@ export async function habitList(userId, { query = q } = {}) {
 export async function list(userId, { query = q } = {}) {
   const { kept, all } = await entriesOf(userId, query)
   const by = new Map()
-  for (const x of all.filter((y) => mine(y, CLS)).sort(byAt).reverse()) (by.get(x.host) || by.set(x.host, []).get(x.host)).push({ id: x.id, line: x.line, how: x.how || 'approved', at: x.at })
+  for (const x of all.filter((y) => mine(y, CLS)).sort(byAt).reverse()) (by.get(x.host) || by.set(x.host, []).get(x.host)).push({ id: x.id, line: x.line, how: x.how || 'approved', at: x.at, ...fieldsOf(x) })
   return { kept, hosts: [...by].map(([host, habits]) => ({ host, habits })) }
 }
 // 되돌리기 (the chip) · 지우기 (Settings): that line goes and is kept as taken back — the same line on that host is not learned again (the

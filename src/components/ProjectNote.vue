@@ -166,6 +166,7 @@ async function save() {
                 <button class="rm press" aria-label="빼기" data-testid="plan-remove" @click="drop('tools', i)"><Icon name="close" :size="14" /></button>
               </div>
               <input v-model="t.how" maxlength="120" placeholder="이 방에서 쓰는 방법" data-testid="plan-tool-how" data-no-i18n>
+              <small v-if="t.why || t.how_to_apply" class="hmeta" data-testid="plan-tool-why"><span v-if="t.why"><span>왜</span> <span data-no-i18n>{{ t.why }}</span></span><span v-if="t.how_to_apply"><span>언제</span> <span data-no-i18n>{{ t.how_to_apply }}</span></span></small>
             </div>
             <button v-if="draft.tools.length < 8" class="add press" data-testid="plan-add-tools" @click="addTool"><Icon name="plus" :size="14" /> 추가</button>
           </section>
@@ -194,6 +195,7 @@ async function save() {
                   <option v-for="s in habitSites" :key="s.host" :value="s.host" data-no-i18n>{{ s.host }} ({{ s.label }})</option>
                 </select>
                 <small class="hmeta" data-testid="plan-habit-meta"><span>{{ HOW[x.how] || '직접 적음' }}</span><time v-if="x.at" :datetime="x.at">{{ when(x.at) }}</time></small>
+              <small v-if="x.why || x.how_to_apply" class="hmeta" data-testid="plan-habit-why"><span v-if="x.why"><span>왜</span> <span data-no-i18n>{{ x.why }}</span></span><span v-if="x.how_to_apply"><span>언제</span> <span data-no-i18n>{{ x.how_to_apply }}</span></span></small>
               </div>
             </div>
             <p v-if="!draft.habits.length" class="hempty" data-testid="plan-habits-empty">아직 없어요. 브라우저 작업에서 승인하거나 직접 제어로 보여 준 단계가 여기에 남아요.</p>

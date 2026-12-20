@@ -176,7 +176,7 @@ export function createMediaDock({ session = null } = {}) {
   return dock
 }
 
-// The phone's lock screen and the computer's media keys: the title and play · pause · ±10 s · seek, where the browser has a media session
+// The phone's lock screen and the computer's media keys: the file name only (never the project or room name — others can see a lock screen) and play · pause · ±10 s · seek, where the browser has a media session
 // (Chrome and an installed app; the Android app's WebView shows no media notification — a native media session is for later)
 export function mediaSessionOf(nav = typeof navigator !== 'undefined' ? navigator : null, Meta = typeof MediaMetadata !== 'undefined' ? MediaMetadata : null) {
   const ms = nav?.mediaSession
@@ -184,7 +184,7 @@ export function mediaSessionOf(nav = typeof navigator !== 'undefined' ? navigato
   const act = (name, fn) => { try { ms.setActionHandler(name, fn) } catch { /* not this action here */ } }
   return {
     set(c, dock) {
-      try { ms.metadata = new Meta({ title: c.name || '', artist: c.origin?.place || 'Process GPT Lite', album: 'Process GPT Lite' }) } catch { /* none */ }
+      try { ms.metadata = new Meta({ title: c.name || '', artist: 'Process GPT Lite', album: '' }) } catch { /* none */ }
       act('play', () => c.el.play?.())
       act('pause', () => c.el.pause())
       act('seekbackward', (d) => dock.seek((c.el.currentTime || 0) - (d?.seekOffset || 10)))
