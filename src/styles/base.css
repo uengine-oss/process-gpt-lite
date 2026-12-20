@@ -35,6 +35,21 @@
   --color-success: #96F0B0;
   --color-error: rgba(255 100 100 / .9);
   --color-attention: #FF4D00;
+
+  /* links (the 「links」 rule below): two families — one for a dark surface, one for a light one — each a link, a visited link and the
+     pointer over a link. Each reads at WCAG AA (4.5:1) on every glass its theme draws (an answer's bubble, a panel; a document's inner page
+     or a teammate's answer on top), whatever is under the glass: a photo or an illustration through its scrim, a solid colour, the sky —
+     server/test/linkColors.test.js sweeps it. The theme takes its family as --link; a surface drawn in fixed colours (a document's white
+     paper, a dark overlay) takes the family of its own colour (files/FileView.vue, CraftLiveOverlay.vue). */
+  --link-on-dark: #C2E1FF;
+  --link-on-dark-visited: #F0D4FF;
+  --link-on-dark-hover: #E3F1FF;
+  --link-on-light: #093E96;
+  --link-on-light-visited: #5B2A91;
+  --link-on-light-hover: #062F75;
+  --link: var(--link-on-dark);
+  --link-visited: var(--link-on-dark-visited);
+  --link-hover: var(--link-on-dark-hover);
 }
 :root[data-theme="light"] {
   --text: #000;
@@ -62,6 +77,10 @@
   --color-info: #005AD7;
   --color-success: #0F9D58;
   --color-error: #D64545;
+
+  --link: var(--link-on-light);
+  --link-visited: var(--link-on-light-visited);
+  --link-hover: var(--link-on-light-hover);
 }
 
 /* ---------- base ---------- */
@@ -81,6 +100,17 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 input, textarea, select { font: inherit; color: inherit; }
 ::selection { background: rgba(120 160 255 / .35); }
 .serif { font-family: var(--font-serif); font-weight: 300; }
+
+/* ---------- links ---------- */
+/* Every link takes the theme's link colour unless its own place colours it: zero specificity (:where), so any component's rule wins.
+   A Markdown answer's links (src/safeMarkdown.js — in a chat answer, a table, a document card, a shared folder's document …) had no colour
+   of their own and drew in the browser's #0000ee, which all but vanished on the dark glass over a night photo (2026-12-19 phone, change
+   chat-link-contrast-dark: 「링크 글씨가 거의안보인다」). The underline stays (a link is told from the words around it by more than its colour);
+   the pointer over it thickens it; the keyboard on it draws a ring of the link's colour. */
+:where(a:any-link) { color: var(--link); }
+:where(a:visited) { color: var(--link-visited); }
+:where(a:any-link:hover) { color: var(--link-hover); text-decoration-thickness: 2px; }
+:where(a:any-link:focus-visible) { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 3px; }
 
 /* ---------- glass ---------- */
 .glass {
