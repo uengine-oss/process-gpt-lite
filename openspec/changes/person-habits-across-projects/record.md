@@ -67,3 +67,7 @@ NODE_PATH=<word-extractor 가 든 폴더> node eval/personWays/live.mjs /Users/u
 
 - 2026-12-20T05:07:20+09:00 — 이라한 습관을 저장하는 방식이 디비에 들어가고 있니? 클로드 코드에서는 이런것을 memory md 로 스킬과 일반 makrdown 중간즘의 스펙으로 관리하던데.. 클로드 코드의 메모 포맷을 탐조하여 우리 습관테이블의 스키마와 한번 벤치마킹해봐... 거긴 why .. what todo ? 뭐 이런 게 나뉘고 매타데이터도 있었어
 - 처리 · 2026-12-20 05:48 — 연구 보고 `research/habits-vs-claude-memory.md`(지금 저장 자리 다섯 곳 · Claude Code 메모 형식과 대조 · 옮기는 안 A/B/C). 코드는 바꾸지 않음. 추천: A(습관 · 방식 항목에 why · when · modified — 새 SQL 없음) 지금, B(사람 단위 메모 표 — 종류 · 까닭 · 적용 · 색인 먼저, DB 원천) 다음. PO 가 안을 고르면 구현.
+
+## 승인 요청
+
+- 2026-12-20T15:44:04+09:00 · A-1220-03 · 승인 · PO · 검토자 · Lite 습관 저장 방식 — Claude 메모 형식 맞추기(추천 A 지금 + B 다음) · 글: 추천선택
