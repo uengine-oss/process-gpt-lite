@@ -116,7 +116,7 @@ const sent = async () => { requesting.value = false; await loadBoard() }
       <!-- a map process without a definition -->
       <div v-else-if="route.params.mapKey && noDef" class="hub" data-testid="board-no-def">
         <div class="head"><router-link class="back" to="/boards" aria-label="보드 목록">‹</router-link><h1>이 프로세스에는 아직 정의가 없어요</h1></div>
-        <p class="empty">보드는 등록된 프로세스 정의의 건을 엔진이 진행한 그대로 보여 줘요. 이 프로세스를 정의로 실행하면(채택 · Classic 정의) 보드가 생겨요.</p>
+        <p class="empty">보드는 Process GPT 프로세스 정의의 건을 엔진이 진행한 그대로 보여 줘요. 지도에서 만들어 지도에서 실행하는 프로세스의 건은 지도의 「지켜보기」와 인스턴스 화면에서 봐요.</p>
         <router-link class="b press" to="/process-map">프로세스 지도로</router-link>
       </div>
 

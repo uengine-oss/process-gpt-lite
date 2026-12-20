@@ -7,7 +7,8 @@
 //   PB-I-04 거르기: 단계 · 상태 · 담당 · 찾는 말
 //   PB-I-05 일괄 처리: 내 할 일만 엔진의 제출로 건마다, 고르기는 양식의 보기만, 다른 단계 · 남의 할 일 · 에이전트가 끝내는 단계 · 이미 처리된 건은
 //           그 건만 거절, 하나가 실패해도 나머지는 감(「내 할 일」은 인스턴스 화면의 isMyStep, 고르기는 Home 카드의 choicesOf)
-//   PB-I-06 지도의 프로세스 → 그 정의(Classic 에서 옮긴 연결) · 없으면 null
+//   PB-I-06 지도의 프로세스 → 그 정의(Classic 에서 옮긴 연결) · 없으면 null · 지도가 만든 스냅샷 정의(onto_…)는 보드가 아님 · 지도가 잡아 둔 단계는
+//           아무의 차례도 아님
 //   PB-I-07 회사 경계: 다른 회사에서는 이 정의도 그 건도 없다
 // 데이터베이스가 없으면 건너뜀. 시험 회사 pb-it-<무작위>, 사람 · 회사는 지어낸 것. 끝나면 지움.
 //   cd server && NODE_PATH=<word-extractor 가 든 node_modules> node --test --test-concurrency=1 test/boards.integration.test.js
@@ -151,11 +152,28 @@ test('PB-I-05 일괄 처리 — 엔진의 제출을 건마다', { skip }, async 
   })
 })
 
-test('PB-I-06 지도의 프로세스 → 그 정의', { skip }, async () => {
+test('PB-I-06 지도의 프로세스 → 옮겨 온 정의 · 지도가 만든 스냅샷은 보드가 아님 · 지도가 잡아 둔 단계', { skip }, async () => {
   await T(async () => {
     const ok = await q(`insert into pro_def_links (tenant_id, proc_def_id, proc_key, def_hash) values ($1,$2,'said:sales','x') returning id`, [TENANT, S.PID]).then(() => true, () => false)
     if (ok) assert.equal((await B.boardForMap(ADMIN, 'said:sales')).defId, S.PID)
     assert.equal((await B.boardForMap(ADMIN, 'said:nothing')).defId, null)
+    // a snapshot the map made for a case it runs (onto_…): not on the boards, no board of its own — its cases are the map's
+    const snap = `onto_${crypto.randomBytes(6).toString('hex')}`
+    await q(`insert into proc_def (id, name, definition, tenant_id) values ($1,'영업 관리(가상)',$2,$3)`, [snap, { activities: [{ id: 'a', name: '리드 접수', type: 'userTask' }] }, TENANT])
+    try {
+      assert.equal((await B.listBoards(ADMIN)).boards.some((b) => b.id === snap), false)
+      await code(B.getBoard(ADMIN, snap), 'not_found')
+      await code(B.batch(ADMIN, snap, { activity: 'a', todos: [crypto.randomUUID()], choice: '승인' }), 'not_found')
+    } finally { await q('delete from proc_def where id=$1 and tenant_id=$2', [snap, TENANT]) }
+    // a step a case of the map holds until its owner's 「진행」 (runmode heldTodos) is no one's yet: not 「내 차례」, refused in a batch
+    const l = await B.getBoard(LEAD, S.PID)
+    const todo = l.cards.find((c) => c.mine.a_approve)?.mine.a_approve
+    assert.ok(todo)
+    const runmode = { heldTodos: async (ids) => new Set(ids.filter((x) => String(x) === todo)) }
+    const h = await B.getBoard(LEAD, S.PID, {}, { runmode })
+    assert.equal(h.cards.filter((c) => c.mine.a_approve).length, l.cards.filter((c) => c.mine.a_approve).length - 1)
+    const engine = { submitTodo: async () => assert.fail('a held step was handed in') }
+    assert.deepEqual((await B.batch(LEAD, S.PID, { activity: 'a_approve', todos: [todo], choice: '승인' }, { engine, runmode })).results.map((x) => x.code), ['not_yours'])
   })
 })
 

@@ -16,6 +16,7 @@ import { isAdmin } from '../team.js'
 import { people } from '../people.js'
 import { INVOLVED, isMyStep } from '../processes.js'
 import { choicesOf } from '../notify.js'
+import { isMapSnapshot } from '../ontology/classic.js'
 import * as R from './rules.js'
 
 const T = () => config.tenantId
@@ -34,9 +35,12 @@ export const BOARD_MAX = 500
 const who = (user) => [user.email || '(no-email)', String(user.id)]
 
 // ---------- the boards (the hub): every registered definition, with how many of its instances are open for this person ----------
+// Process GPT's (Classic) definitions only — the same ones the map's 「Classic 정의」 list offers (lib/ontology/classic.js isClassic): a
+// snapshot the company's process map made for a case it runs (onto_…) is not a board — that case is the map's (its 「지켜보기」 and
+// instance page), started from the map's start card, not from a board.
 export async function listBoards(user, deps = {}) {
   const P = deps.processes || await import('../processes.js')
-  const defs = await P.listDefinitions()
+  const defs = (await P.listDefinitions()).filter((d) => !isMapSnapshot(d.id))
   const counts = await q(`select lower(i.proc_def_id) as def, count(*) filter (where i.status::text <> 'COMPLETED')::int as open,
                             count(*) filter (where exists (select 1 from todolist t where t.proc_inst_id=i.proc_inst_id and t.status::text in ('IN_PROGRESS','TODO','NEW')
                               and (t.status::text in ('IN_PROGRESS','SUBMITTED','PENDING') or t.activity_id = any(i.current_activity_ids))
@@ -47,22 +51,19 @@ export async function listBoards(user, deps = {}) {
   return { boards: defs.map((d) => ({ id: d.id, name: d.name, description: d.description || '', open: by.get(String(d.id).toLowerCase())?.open || 0, mine: by.get(String(d.id).toLowerCase())?.mine || 0 })), admin: await isAdmin(user) }
 }
 
-// A process of the company's process map → the registered definition its board is (the map's 「보드」): the definition it was moved from
-// Process GPT (pro_def_links), else the definition its latest engine-run case ran on (a snapshot — pro_po_cases). None: {defId: null} —
-// the screen says a board needs a definition.
+// A process of the company's process map → the registered definition its board is (the map's 「보드」): the Process GPT definition it was
+// moved from (pro_def_links — process-map-formal 「Classic 정의를 골라 지도로 옮긴다」). None (a process made on the map, run by the map):
+// {defId: null} — the screen says so and points at the map, where its cases are.
 export async function boardForMap(user, key) {
   const k = String(key || '').slice(0, 300)
   const [l] = await q(`select proc_def_id from pro_def_links where tenant_id=$1 and proc_key=$2 and state <> 'removed' order by at desc limit 1`, [T(), k]).catch(() => [])
-  if (l) return { defId: l.proc_def_id }
-  const [c] = await q(`select i.proc_def_id from pro_po_cases c join bpm_proc_inst i on i.proc_inst_id = any(c.instances) and i.tenant_id = c.tenant_id
-                       where c.tenant_id=$1 and c.bundle=$2 and i.proc_def_id is not null order by i.start_date desc nulls last limit 1`, [T(), k]).catch(() => [])
-  return { defId: c?.proc_def_id || null }
+  return { defId: l && !isMapSnapshot(l.proc_def_id) ? l.proc_def_id : null }
 }
 
 // ---------- one board ----------
 async function definition(defId, deps) {
   const P = deps.processes || await import('../processes.js')
-  const def = await P.getDefinition(String(defId || ''))
+  const def = isMapSnapshot(defId) ? null : await P.getDefinition(String(defId || ''))
   if (!def) throw notFound()
   return { def, P }
 }
@@ -83,13 +84,13 @@ async function instancesOf(def, user) {
 
 // one instance as a card: its columns now, since when it has been in each, who holds its current steps, the work item of a current step
 // that is this person's (a batch hands those in), and what was asked (the first hand-in's values — for the search and the card's line)
-export function cardOf(columns, { i, todos }, user) {
+export function cardOf(columns, { i, todos }, user, held = new Set()) {
   const where = R.instanceStages(columns, i, todos)
   const current = where.closed ? [] : where.stages
   const open = todos.filter((t) => current.includes(String(t.activity_id)) && R.OPEN_TODO.includes(String(t.status)))
   const owners = [...new Set(open.flatMap((t) => R.holdersOf(t.user_id)).filter((x) => UUID.test(x)))]
   const mine = {}
-  for (const t of open) if (isMyStep(t, user, R.reachedOf(t, i))) mine[String(t.activity_id)] = t.id
+  for (const t of open) if (!held.has(String(t.id)) && isMyStep(t, user, R.reachedOf(t, i))) mine[String(t.activity_id)] = t.id
   const first = todos.find((t) => t.output && typeof t.output === 'object')
   const vals = first ? Object.values(first.output).find((v) => v && typeof v === 'object' && !Array.isArray(v)) || first.output : {}
   return {
@@ -110,7 +111,9 @@ export async function getBoard(user, defId, filters = {}, deps = {}) {
     const ch = choicesOf(form)
     if (ch) c.choice = ch
   }
-  const all = (await instancesOf(def, user)).map((x) => cardOf(columns, x, user))
+  const rows = await instancesOf(def, user)
+  const held = await heldOf(rows.flatMap((x) => x.todos.filter((t) => R.OPEN_TODO.includes(String(t.status))).map((t) => t.id)), deps)
+  const all = rows.map((x) => cardOf(columns, x, user, held))
   const now = Date.now()
   const neck = R.bottleneck(columns, all, now)
   const cards = R.filterCards(all, filters)
@@ -124,6 +127,14 @@ export async function getBoard(user, defId, filters = {}, deps = {}) {
     people: Object.fromEntries([...names].map(([k, p]) => [k, { name: p.name, picture: p.picture }])),
     me: { id: String(user.id), admin: await isAdmin(user) },
   }
+}
+
+// a step a case of the map holds until its owner's 「진행」 (lib/ontology/runmode.js heldTodos — the same as 내 할 일, lib/processes.js
+// myTodos) is no one's to hand in yet
+async function heldOf(ids, deps) {
+  if (!ids.length) return new Set()
+  const M = deps.runmode || await import('../ontology/runmode.js')
+  return M.heldTodos(ids).catch(() => new Set())
 }
 
 // ---------- 단계별 일괄 처리: one step's work items, one choice, each handed in through the engine ----------
@@ -149,7 +160,7 @@ export async function batch(user, defId, body = {}, deps = {}) {
     const [t] = await q(`select t.id::text as id, t.proc_inst_id, t.proc_def_id, t.activity_id, t.status::text as status, t.user_id, t.agent_orch, t.agent_mode::text as agent_mode, i.current_activity_ids
                          from todolist t left join bpm_proc_inst i on i.proc_inst_id = t.proc_inst_id where t.id::text=$1 and t.tenant_id=$2`, [id, T()])
     if (!t || String(t.proc_def_id || '').toLowerCase() !== String(def.id).toLowerCase() || String(t.activity_id) !== col.key) { results.push({ todo: id, inst: t?.proc_inst_id || null, ok: false, code: 'not_here', error: L('이 단계의 건이 아니에요.', 'Not an item of this step.') }); continue }
-    if (!isMyStep(t, user, R.reachedOf(t, t))) { results.push({ todo: id, inst: t.proc_inst_id, ok: false, code: 'not_yours', error: L('내가 처리할 차례가 아니에요.', 'Not yours to hand in now.') }); continue }
+    if ((await heldOf([id], deps)).has(id) || !isMyStep(t, user, R.reachedOf(t, t))) { results.push({ todo: id, inst: t.proc_inst_id, ok: false, code: 'not_yours', error: L('내가 처리할 차례가 아니에요.', 'Not yours to hand in now.') }); continue }
     try {
       const d = await P.getTodo(id)
       await E.submitTodo({ me: user, todoId: id, values: { ...(d?.values || {}), [choice.field]: pick } })
