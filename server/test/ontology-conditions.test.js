@@ -1,4 +1,4 @@
-// 갈림길 조건(design-v0.3 §25, lib/ontology/conditions.js): 건마다 일의 순서에서 갈래별 예시를 모은다. 모델 없이.
+// 갈림길 조건(lib/ontology/conditions.js): 건마다 일의 순서에서 갈래별 예시를 모은다. 모델 없이.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { stepsOf, branchesOf } from '../lib/ontology/conditions.js'

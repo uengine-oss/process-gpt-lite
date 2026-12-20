@@ -240,6 +240,7 @@
   "직접 말씀하신 습관 · 다음부터 물어봐요": "A habit you told me · I'll ask from next time",
   "다음부터 물어봐요": "I'll ask from next time",
   "결과물을 받은 뒤 습관처럼 시키는 일을 기억해 두었다가, 다음에 먼저 묻습니다. 눌러야 실행하고, 다른 사람에게는 보이지 않습니다.": "What you usually ask for after a result is remembered and offered next time. Nothing runs until you say so, and no one else can see these.",
+  "결과물을 받은 뒤 습관처럼 시키는 일을 기억해 두었다가, 다음에 먼저 묻습니다. 눌러야 실행하고, 다른 사람에게는 보이지 않습니다. 지운 습관은 다시 배우지 않도록 어떤 결과물에 무엇을 시켰는지만 남겨 둡니다.": "What you usually ask for after a result is remembered and offered next time. Nothing runs until you say so, and no one else can see these. A habit you remove leaves only which result it was for and what you asked, so it is not learned again.",
   "아직 배운 습관이 없어요. 「앞으로 슬라이드 만들면 로고는 유엔진으로 바꿔 줘」처럼 직접 말해도 됩니다.": "No habits yet. You can also tell me directly: \"From now on, when you make slides, change the logo to uEngine.\"",
   "서명": "Sign",
   "알림": "Notification",
@@ -5259,6 +5260,18 @@
   "능선": "Ridge",
   "바다": "Sea",
   "도시": "City",
+  "다른 프로젝트에서 익힌 내 방식": "My ways from my other projects",
+  "내 다른 프로젝트들이 일해 온 방식이에요. 새 프로젝트에서도 말하지 않아도 이 방식으로 해요. 그 프로젝트의 원칙이 다르면 원칙을 따라요.": "How my other projects have done their work. New projects work this way too, without my saying so. Where a project's principles differ, its principles win.",
+  "아직 없어요 — 프로젝트의 원칙에 쓰는 도구가 생기거나 같은 스킬로 일을 여러 번 끝내면 여기에 보여요": "Nothing yet — a way shows here once a project's principles list a tool, or work is finished with the same skill a few times",
+  "브라우저 스킬": "Browser skill",
+  "에이전트 스킬": "Agent skill",
+  "익힌 곳": "Learned in",
+  "왜": "Why",
+  "언제 쓰나": "When to use",
+  "언제": "When",
+  "이름 없는 프로젝트": "Untitled project",
+  "모든 프로젝트에 적용": "Apply to all projects",
+  "이 서버에는 끈 것을 저장할 곳이 없어요 — 모두 적용돼요": "This server has nowhere to keep what you turn off — all of them apply",
   "재생 중인 미디어": "Media playing",
   "일시 정지": "Pause",
   "재생": "Play",
@@ -11983,6 +11996,42 @@
   [
    "배웠어요: {0}",
    "Learned: {0}"
+  ],
+  [
+   "프로젝트 {0}곳 · 끝낸 작업 {1}번",
+   "{0} projects · {1} finished tasks"
+  ],
+  [
+   "프로젝트 {0}곳",
+   "{0} projects"
+  ],
+  [
+   "끝낸 작업 {0}번",
+   "{0} finished tasks"
+  ],
+  [
+   "브라우저 스킬 · 프로젝트 {0}곳 · 끝낸 작업 {1}번",
+   "Browser skill · {0} projects · {1} finished tasks"
+  ],
+  [
+   "브라우저 스킬 · 프로젝트 {0}곳",
+   "Browser skill · {0} projects"
+  ],
+  [
+   "브라우저 스킬 · 끝낸 작업 {0}번",
+   "Browser skill · {0} finished tasks"
+  ],
+  [
+   "에이전트 스킬 · 프로젝트 {0}곳",
+   "Agent skill · {0} projects"
+  ],
+  [
+   "브라우저 습관 · {0}",
+   "Browser habit · {0}"
+  ],
+  [
+   "{0} — 모든 프로젝트에 적용",
+   "{0} — apply to all projects"
   ]
  ],
  "context": [

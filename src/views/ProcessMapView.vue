@@ -1,10 +1,10 @@
 <script setup>
-// 회사 프로세스 지도 (spec pgpt-pro_process-ontology, design-v0.2 §4.5)
+// 회사 프로세스 지도 (spec pgpt-pro_process-ontology)
 //   메일 이력 · 채팅 핸드오버로 그린 회사의 일 흐름: 프로세스별 그래프, θ 로 거르기, 지난 시점 보기, 자동으로 정한 값과 근거.
 //   처음에는 「지난 메일 읽기(90일)」 → 읽는 동안 진행 막대 → 「지도 그리는 중…」 → 지도.
 // 숫자는 모두 서버(lib/ontology/stats.js)가 셈한 것 — 이 화면은 거르고 배치해서 보여 준다(θ 는 보기만 바꾼다).
 // 개발 서버에서 ?mock=1 | empty | progress | build 로 가짜 응답(components/ontology/mock.js)을 쓸 수 있다.
-// v0.3(design-v0.3 §6): 프로세스는 흐름 · 루틴(한 역할이 결과물 뒤에 혼자 이어서 하는 일), 「사건 보기」로 일 사이의 사건
+// v0.3: 프로세스는 흐름 · 루틴(한 역할이 결과물 뒤에 혼자 이어서 하는 일), 「사건 보기」로 일 사이의 사건
 // (메일 · 결과물 · 채팅)을 넣어 보고(루틴은 늘 사건으로), 「역할」로 역할마다 정의 · 역량 · 수행자 · 지표를 본다.
 // 고른 프로세스는 주소의 ?proc= 에 둔다.
 // 정식 프로세스(녹화 rec-1815): 제목 줄 오른쪽의 보기 탭 「지도 | BPMN」(?view=bpmn — 같은 모델의 두 보기, 옛 「보기 › 스냅샷 보기」 대신),
@@ -736,7 +736,7 @@ const LADDER = [
   { key: 'adopted', ko: '자동', to: '「자동」으로', tip: '요청이 오면 저절로 시작하고, 사람은 지켜봐요. 사람 단계는 에이전트가 초안을 먼저 만들어 둬요. 책임 · 되돌릴 수 없는 단계에서는 기다려요.' },
 ]
 const LADDER_NOTE = { paused: '새 요청은 시작하지 않고 묻지도 않아요.', suggested: '새 건부터 진행할지 묻고, 시작한 뒤에도 단계마다 사람이 정해요.', adopted: '새 건부터 저절로 시작하고, 사람은 지켜봐요.' }
-// 회사의 타이머(design-v0.3 §13): 정해 둔 시각에 이 프로세스를 시작한다(단계가 「자동」이면 바로, 「제안」이면 묻는다)
+// 회사의 타이머: 정해 둔 시각에 이 프로세스를 시작한다(단계가 「자동」이면 바로, 「제안」이면 묻는다)
 const timerOpen = ref(false)
 const CRONS = [{ cron: '0 9 * * 1-5', ko: '평일 9시' }, { cron: '0 9 * * 1', ko: '매주 월 9시' }, { cron: '0 9 1 * *', ko: '매월 1일 9시' }, { cron: '0 17 * * 5', ko: '매주 금 17시' }]
 const timerCron = ref(CRONS[0].cron)
@@ -988,7 +988,7 @@ onBeforeUnmount(() => {
               <button role="menuitem" class="titem press" :class="{ on: reviewOpen }" @click="pick(toggleReview)"><b>검토 안건</b><small>은퇴 후보 · 굳어진 길처럼 사람이 정할 것</small></button>
               <button role="menuitem" class="titem press" :class="{ on: rolesOpen }" data-testid="onto-roles-button" @click="pick(toggleRoles)"><b>역할</b><small>역할마다 정의 · 역량 · 맡은 사람과 에이전트 · 지표</small></button>
               <button role="menuitem" class="titem press" :class="{ on: candOpen }" data-testid="onto-candidates-button" @click="pick(toggleCand)"><b>AI 후보</b><small>AI 에게 맡길 만한 일과 사람이 해야 할 일</small></button>
-              <!-- 승격 단계(design-v0.3 §12): 관찰 → 제안(요청이 오면 묻고, 단계마다 사람이 정한다) → 자동(저절로 시작, 사람은 지켜본다 ·
+              <!-- 승격 단계: 관찰 → 제안(요청이 오면 묻고, 단계마다 사람이 정한다) → 자동(저절로 시작, 사람은 지켜본다 ·
                    사람 단계는 초안이 먼저). 실행 방식은 따로 고르지 않아요 — 이 단계가 정해요(새 건부터). -->
               <template v-if="proc && !isRoutine">
                 <div class="tsec">이 프로세스의 단계 <small>{{ status?.admin ? '새 건부터 적용돼요' : '관리자가 바꿔요' }}</small></div>

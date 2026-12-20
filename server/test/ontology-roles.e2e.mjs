@@ -1,4 +1,4 @@
-// E2E S4 「역할과 습관」 (spec pgpt-pro_process-ontology, design-v0.3): the personal habits of the demo tenant — 영업 이도윤 · 최유나 ·
+// E2E S4 「역할과 습관」 (spec pgpt-pro_process-ontology): the personal habits of the demo tenant — 영업 이도윤 · 최유나 ·
 // 한지호 each put the company seal on a quote, in their own words; one-person habits elsewhere — are counted into role routines.
 // The map shows 「영업 루틴 · 직인 넣기(3명)」 at the default setting and not the one-person habits, never anyone's words; the setting
 // moves that line. 영업 has four people (정하나 joined and has done nothing yet). The admin drafts and confirms the role's

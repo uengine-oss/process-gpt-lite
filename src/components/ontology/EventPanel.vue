@@ -1,5 +1,5 @@
 <script setup>
-// 사건 하나(design-v0.3 §2): 무슨 사건인지(메일 · 결과물 · 채팅 …), 이 사건이 여는 일(TRIGGERS: 비율 · 함께/하나만 · 조건 ·
+// 사건 하나: 무슨 사건인지(메일 · 결과물 · 채팅 …), 이 사건이 여는 일(TRIGGERS: 비율 · 함께/하나만 · 조건 ·
 // 출처 · 역할 루틴이면 사람 수)과 이 사건을 내는 일(RAISES: 그 일이 끝나면 이 사건이 생긴 비율). 일 이름을 누르면 그 일로.
 import { computed, ref } from 'vue'
 import { api } from '../../api.js'
@@ -14,7 +14,7 @@ const props = defineProps({
   admin: { type: Boolean, default: false },
 })
 const emit = defineEmits(['task', 'changed'])
-// 메일에서 찾은 정해진 때(design-v0.3 §15): 시계는 아직 없다 — 그 일이 든 프로세스에 같은 주기의 회사 타이머를 건다
+// 메일에서 찾은 정해진 때: 시계는 아직 없다 — 그 일이 든 프로세스에 같은 주기의 회사 타이머를 건다
 const mined = computed(() => e.value.kind === 'timer' && !e.value.schedule && opens.value.some((t) => t.source === 'mined'))
 const hostOf = (task) => props.processes.find((p) => p.kind !== 'routine' && (p.tasks || []).includes(task))
 const busy = ref(false)

@@ -195,7 +195,11 @@ test('MD-09 미디어 세션: 제목 · 장소, 재생 · 멈춤 · ±10초 · �
   el.play()
   dock.claim(el, { key: 'chat:m1:개요', kind: 'audio', name: '온톨로지 학습 01.m4a', origin: origin('m1') })
   assert.equal(ms.metadata.title, '온톨로지 학습 01.m4a')
-  assert.equal(ms.metadata.artist, '가나정밀 온톨로지 학습')
+  // 잠금 화면에는 파일 이름만 — 프로젝트 · 대화방 이름이 어느 필드에도 없다
+  assert.equal(ms.metadata.artist, 'Process GPT Lite')
+  assert.equal(ms.metadata.album, '')
+  assert.ok(!JSON.stringify(ms.metadata).includes('가나정밀 온톨로지 학습'))
+  assert.equal(dock.cur.origin.place, '가나정밀 온톨로지 학습', '앱 안 미니 플레이어는 맥락을 그대로 보인다')
   for (const a of ['play', 'pause', 'seekbackward', 'seekforward', 'seekto', 'stop']) assert.equal(typeof handlers[a], 'function', a)
   el.duration = 1767
   el.currentTime = 961

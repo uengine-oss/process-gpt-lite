@@ -1,4 +1,4 @@
-// 규정 · 업무 정의서로 프로세스 찾기(design-v0.3 §17): 회사가 올린 문서(PDF · 한글 · 워드 · 파워포인트 · 엑셀 · 텍스트)가 말하는 절차를
+// 규정 · 업무 정의서로 프로세스 찾기: 회사가 올린 문서(PDF · 한글 · 워드 · 파워포인트 · 엑셀 · 텍스트)가 말하는 절차를
 // 회사 지도에 함께 둔다. 문서를 읽는 일은 process-gpt 의 문서 읽기(bpmn-extractor PDF2BPMN 의 EntityExtractor, bridge/extract_doc.py)가
 // 하고 — 프로세스 · 일 · 역할 · 순서 · 조건 — 여기서는 그 결과를 메일 · 인계로 찾은 일의 이름에 맞춰 놓는다.
 //   Document -[DESCRIBES]-> Procedure -[HAS_STEP]-> Step -[THEN {cond}]-> Step,  Step -[SAME_AS]-> Task (같은 일)
