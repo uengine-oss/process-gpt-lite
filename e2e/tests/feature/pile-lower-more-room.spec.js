@@ -8,7 +8,7 @@
 //            끝나고, ■ · 🎤 · 「+」 를 가리지 않는다
 //   F-PLR-04 휴대폰 390 알림: 뜨면 묶음이 알림 위로 비키고(겹치지 않음 · 마지막 카드도 묶음 위), 가면 입력 상자 바로 위로 돌아온다
 //   F-PLR-05 휴대폰 390 받아쓰기(가짜 음성 인식): 「듣는 중…」 줄이 와도 묶음은 그 자리, 줄은 묶음 왼쪽 — 멈춘 까닭이 여러 줄이어도
-//   F-PLR-06 휴대폰 390 자판이 올라온 때: 묶음은 입력 상자 바로 위, 목록이 묶음 몫으로 비우는 높이 0 — 자판이 내려가면 다시
+//   F-PLR-06 휴대폰 390 자판이 올라온 때: 묶음은 입력 상자 바로 위, 목록이 묶음 몫으로 비우는 높이는 그대로(mobile-outputs-button-overlap — 예전엔 0)
 //   F-PLR-07 PC(회귀): 1280 프로젝트 방은 입력창 옆(beside) 그대로 · 1600 은 오른쪽 목록(묶음 없음) · 1100 은 큰 묶음이 입력 상자 바로 위 — 밝은 · 밤
 // 자기 스택(lib/localStack.js: 회사 pile-lower-ui 의 BFF + Vite, 8956 · 5356 부터 빈 곳)을 띄우고 지운다. 가짜 모델 · 가짜 deepagents(할 일을 쓰고
 // 「멈추기」 전까지 조용함)는 이 파일이 빈 포트에 띄운다 — 실제 모델 · 에이전트는 부르지 않는다. 방 · 메시지 · 파일 카드 · 확인 카드는 DB 에 바로 넣고,
@@ -490,16 +490,21 @@ async function keyboard(p, up) {
   if (!up && p.kbFrom) { await p.setViewportSize(p.kbFrom); p.kbFrom = null }
 }
 
-test('F-PLR-06 휴대폰 390 자판이 올라온 때: 묶음은 입력 상자 바로 위, 목록이 묶음 몫으로 비우는 높이 0 — 자판이 내려가면 다시', async ({ browser }) => {
+// (change mobile-outputs-button-overlap, 2026-12-17: the room for the pile is kept while the keyboard is up too — it was 0 then and the last
+// card's lower right lay under the pile; e2e/tests/feature/mobile-outputs-overlap.spec.js F-MOO-02 · 03)
+test('F-PLR-06 휴대폰 390 자판이 올라온 때: 묶음은 입력 상자 바로 위, 목록이 묶음 몫으로 비우는 높이는 그대로 — 맨 아래 카드는 묶음 위', async ({ browser }) => {
   const p = await open(browser, PHONE)
   await room(p)
+  const before = await p.locator('.col').evaluate((el) => el.style.getPropertyValue('--aside-room'))
   await ta(p).tap()
   await keyboard(p, true)
   await ta(p).fill('라인1 점검표에서')
   await settle(p)
   const h = await heights(p)
   console.log(`[F-PLR-06]${BEFORE ? ' BEFORE' : ''} keyboard up: ${JSON.stringify(h)}`)
-  expect(await p.locator('.col').evaluate((el) => el.style.getPropertyValue('--aside-room'))).toBe('0px')
+  expect(before).not.toBe('0px')
+  expect(await p.locator('.col').evaluate((el) => el.style.getPropertyValue('--aside-room'))).toBe(before)
+  await lastClear(p)
   rightOverBox(h, 'keyboard up')
   await buttonsFree(p)
   // (the send button came in for the words: free too)
@@ -509,7 +514,7 @@ test('F-PLR-06 휴대폰 390 자판이 올라온 때: 묶음은 입력 상자 �
   await ta(p).blur()
   await keyboard(p, false)
   await settle(p)
-  expect(await p.locator('.col').evaluate((el) => el.style.getPropertyValue('--aside-room'))).not.toBe('0px')
+  expect(await p.locator('.col').evaluate((el) => el.style.getPropertyValue('--aside-room'))).toBe(before)
   rightOverBox(await heights(p), 'keyboard down')
   expect(p.errors).toEqual([])
   await p.context().close()
