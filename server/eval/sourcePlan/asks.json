@@ -1,0 +1,40 @@
+{
+ "about": "사람에게 하려는 질문이 「문서에 있을 수 있는 내용을 붙여 넣거나 적어 달라」인지(lib/fileLinks.js asksForContent). 녹화 문장은 쓰지 않았다.",
+ "cases": [
+  {
+   "id": "P-02",
+   "reason": "넣을 자료의 주소를 알려 주세요.",
+   "expect": true
+  },
+  {
+   "id": "P-03",
+   "reason": "슬라이드에 넣을 요약 문단을 채팅에 적어 주시면 그대로 넣을게요.",
+   "expect": true
+  },
+  {
+   "id": "P-04",
+   "reason": "Please paste the list of article URLs from the report into the chat.",
+   "expect": true
+  },
+  {
+   "id": "P-05",
+   "reason": "NotebookLM 에 로그인해야 해요. 카드의 「직접 로그인」을 눌러 로그인해 주세요.",
+   "expect": false
+  },
+  {
+   "id": "P-06",
+   "reason": "로봇이 아님을 확인하는 화면이 나왔어요. 직접 확인해 주세요.",
+   "expect": false
+  },
+  {
+   "id": "P-07",
+   "reason": "어느 노트북에 넣을까요? 「온톨로지 학습」과 「새 노트북」 가운데 골라 주세요.",
+   "expect": false
+  },
+  {
+   "id": "P-08",
+   "reason": "결제하기 전에 금액 39,000원이 맞는지 확인해 주세요.",
+   "expect": false
+  }
+ ]
+}

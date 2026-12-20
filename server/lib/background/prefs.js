@@ -5,12 +5,15 @@
 //   - 하늘로: 행의 값을 null 로.
 //   { color: '#rrggbb', at } — 단색(2026-12-03): 하늘 대신 그 색. 바꿀 때까지 두고(「오늘만」 없음), 회사의 사진 스위치와 상관없다
 //     (어디에도 묻지 않는다). 어느 테마의 글자로 읽힐지는 화면이 색의 밝기로 정한다(src/sky/solid.js). 같은 열이라 SQL 은 그대로다.
+//   { illustration: '<그림 이름>', at } — 일러스트(2026-12-19, change theme-ai-illustration-backgrounds): Lite 에 들어 있는 낮 · 밤 한 쌍의
+//     그림(src/sky/illustrations.js). 단색처럼 바꿀 때까지 두고, 회사의 사진 스위치와 상관없다. 이름은 illustrations.js 의 것만 받는다.
 // 화면이 보낸 사진은 그대로 믿지 않는다: 사이트 · 주소(그 사이트의 CDN) · 너비 · 라이선스 · 글자 길이를 다시 본다.
 import { q } from '../supa.js'
 import { L } from '../lang.js'
 import { PROVIDERS, SOURCE, imageUrlOk, unsplashDownloadOk } from './providers.js'
 import { licenseOk, httpsUrl, plain } from './credit.js'
 import { parseDate } from './calendar.js'
+import { ILLUSTRATION_IDS } from './illustrations.js'
 
 export const KEEP = ['today', 'always']
 const HEX = /^#[0-9a-f]{6}$/
@@ -75,6 +78,16 @@ export function cleanColor(c) {
 }
 // What is saved for a colour: {color, at}
 export const colorPrefOf = ({ color }) => ({ color: cleanColor(color), at: new Date().toISOString() })
+
+// The illustration a saved choice shows (its name), or null.
+export const activeArt = (pref) => (typeof pref?.illustration === 'string' && ILLUSTRATION_IDS.includes(pref.illustration) ? pref.illustration : null)
+// An illustration the screen sent → its name, or PrefError: only the names this app has
+export function cleanArt(id) {
+  if (typeof id !== 'string' || !ILLUSTRATION_IDS.includes(id)) throw new PrefError(L('없는 그림이에요. 화면을 새로 고쳐 주세요.', 'No such illustration. Please reload the page.'))
+  return id
+}
+// What is saved for an illustration: {illustration, at}
+export const artPrefOf = ({ illustration }) => ({ illustration: cleanArt(illustration), at: new Date().toISOString() })
 
 const missing = (e) => e?.code === '42703' || e?.code === '42P01'
 const needSql = () => new PrefError(L('배경 설정을 저장할 곳이 없어요 — server/sql/054_daily_background.sql 을 먼저 실행해 주세요.', 'There is nowhere to save the background — run server/sql/054_daily_background.sql first.'), 503)

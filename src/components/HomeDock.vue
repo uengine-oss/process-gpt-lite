@@ -18,6 +18,8 @@ import { useApp } from '../stores/app.js'
 import { useTeam } from '../stores/team.js'
 import { narrow } from '../viewport.js'
 import NotifyCard from './NotifyCard.vue'
+// 상시 상황인식 in the Android app: once 「켜 볼까요?」, while on its state (src/awarenessStatus.js)
+import AwarenessCard from './AwarenessCard.vue'
 import { permission as notifyPermission, iosNeedsHomeScreen } from '../browserNotify.js'
 import { nudgeHere } from '../install.js'
 import { usePullRefresh, refreshHome, homeBanner, mailBusy, PULL_THRESHOLD } from '../pullRefresh.js'
@@ -87,6 +89,7 @@ async function openTodo(t) {
       </button>
       <NotifyCard v-if="notifyMode" key="notify" place="home" :mode="notifyMode" @changed="notifyChanged" @close="notifyClose" />
       <InstallNudge v-if="installCard" key="install" place="home" />
+      <AwarenessCard key="awareness" />
       <TripCard v-for="t in app.agenda?.trips || []" :key="'trip' + t.tripId" :t="t" />
       <AgendaCard v-if="app.agenda?.items?.length" key="agenda" />
       <NotificationCard v-for="n in app.notifications.slice(0, 6)" :key="'n' + n.id" :n="n" />

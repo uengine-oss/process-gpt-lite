@@ -518,7 +518,7 @@ onBeforeUnmount(() => onOfficeLeave(null))
 
 <template>
   <div class="veil office-sheet" :class="{ max: maximized, side }" data-test="office-sheet" @click.self="!side && !maximized && closeDoc()">
-    <div class="sheet glass" :class="{ max: maximized }">
+    <div class="sheet" :class="{ max: maximized }" data-test="office-sheet-panel">
       <CraftEditorFrame v-if="CRAFT_APPS.has(officeEditorFor(app.officeDoc.name || app.officeDoc.url))" :file-url="app.officeDoc.url" :name="app.officeDoc.name"
         v-model:maximized="maximized" @saved="saved" @close="app.officeDoc = null" @live="(v) => (live = v)" />
       <OfficeEditorFrame v-else ref="officeFrame" :file-url="app.officeDoc.url" :name="app.officeDoc.name" :context="app.officeDoc.context" :read-only="!!app.officeDoc.readOnly"
@@ -549,7 +549,11 @@ onBeforeUnmount(() => onOfficeLeave(null))
 
 <style scoped>
 .veil { position: fixed; inset: 0; z-index: 40; background: rgba(20, 24, 32, .18); display: flex; justify-content: flex-end; align-items: stretch; padding: 76px 16px 16px; }
-.sheet { width: min(1080px, 72vw); border-radius: 22px; overflow: hidden; display: flex; box-shadow: 0 18px 60px rgba(0, 0, 0, .22); transition: width .25s, margin .25s; }
+/* Solid, never glass (2026-12-18 데스크톱 녹화 「엄청 껌뻑거리는 현상」, change doc-panel-scroll-flicker): the editor inside paints every pixel
+   of the sheet (.oef #fff · .cef #22282f), so a backdrop-filter here was never seen — yet it made the sheet a blurred render pass of the
+   window's backdrop, around the document as it scrolls. Chromium on macOS at 120 Hz drops such render passes for single frames while a
+   page scrolls (the sheet and the top bar's glass vanished, the photo behind showed); a solid sheet is not one. */
+.sheet { width: min(1080px, 72vw); border-radius: 22px; overflow: hidden; display: flex; background: var(--regular-solid-bg); box-shadow: 0 18px 60px rgba(0, 0, 0, .22); transition: width .25s, margin .25s; }
 /* maximized: the whole window, edge to edge, so the document gets every pixel of height */
 .veil.max { padding: 0; }
 .sheet { position: relative; }

@@ -1,0 +1,27 @@
+{
+ "F-DS-05": {
+  "frames": 1358,
+  "ms": 22616,
+  "fps": 60,
+  "sheets": 1,
+  "editors": 1,
+  "editorPages": 1,
+  "hiddenFrames": 1358,
+  "pageJumps": 0,
+  "pageBackwards": 0,
+  "lastPage": 10,
+  "pages": 17,
+  "glassAround": 1,
+  "glassEls": [
+   "div.sheet.glass blur(50px)"
+  ],
+  "biggestGlass": {
+   "el": "div.sheet.glass",
+   "w": 1180,
+   "h": 906,
+   "f": "blur(50px)"
+  },
+  "skyDraws": 1358,
+  "bf": "blur(50px)"
+ }
+}

@@ -104,7 +104,10 @@ defineExpose({ draft, dirty, flush, writable })
 </template>
 
 <style scoped>
-.fv { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: auto; background: #fff; color: #1f2328; }
+.fv { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: auto; background: #fff; color: #1f2328;
+  /* the page is white in every theme: a document's links take the light surface's family (the dark theme's pale link would vanish on it —
+     styles/base.css 「links」) */
+  --link: var(--link-on-light); --link-visited: var(--link-on-light-visited); --link-hover: var(--link-on-light-hover); }
 .fv.office, .fv.craft { overflow: hidden; }
 .frame { flex: 1; }
 .frame :deep(.bar .name), .frame :deep(.bar .ic) { display: none; }
@@ -140,7 +143,7 @@ th { font-weight: 600; opacity: .7; font-size: 12.5px; }
 .blk { background: #111; }
 .none { margin: auto; padding: 24px; opacity: .65; font-size: 14px; }
 /* the workroom's dark theme (agent-share) */
-.fv.dark { background: #1b1d24; color: #d8dbe2; }
+.fv.dark { background: #1b1d24; color: #d8dbe2; --link: var(--link-on-dark); --link-visited: var(--link-on-dark-visited); --link-hover: var(--link-on-dark-hover); }
 .fv.dark .gut { background: #191b21; color: #5d6370; }
 .fv.dark .tx :deep(.k) { color: #ff7b72; } .fv.dark .tx :deep(.s) { color: #a5d6ff; } .fv.dark .tx :deep(.c) { color: #8b949e; } .fv.dark .tx :deep(.n) { color: #79c0ff; }
 .fv.dark .mdv :deep(h1), .fv.dark .mdv :deep(h2) { color: #8ab4ff; }
