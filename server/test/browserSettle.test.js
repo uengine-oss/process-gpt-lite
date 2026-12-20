@@ -2,7 +2,7 @@
 //   U-BS-01 화면의 모양 snapSig · 새로 생긴 요소 addedBy: 주소와 번호 붙은 요소의 모양만 본다(낱말의 뜻 · 사이트 이름 없음)
 //   U-BS-02 이미 가만한 화면은 정한 시간(quietMs)만 지켜보고 바로 넘긴다 — 목록이 열리지 않은 동작은 더 기다리지 않는다
 //   U-BS-03 계속 바뀌던 화면은 바뀌지 않게 된 뒤에 넘긴다
-//   U-BS-04 목록이 열린 동작(같은 주소에 새 요소)은 잠깐 가만해 보여도 popupMs 가 지나서야 넘긴다 — 그 사이에 늦게 뜬 항목을 본다
+//   U-BS-04 목록이 열린 동작(같은 주소에서 요소가 늚)은 잠깐 가만해 보여도 popupMs 가 지나서야 넘긴다 — 그 사이에 늦게 뜬 항목을 본다
 //   U-BS-05 끝내 가만해지지 않는 화면(시계 · 돌아가는 그림)은 capMs 에서 있는 그대로 넘긴다
 //   U-BS-06 주소가 바뀐 동작(이동)은 목록으로 치지 않는다 — 더 기다리지 않는다
 //   U-BS-07 판단은 느리면 나란히 한 번 더 묻고 먼저 온 답을 쓴다 · 바로 실패하면 바로 한 번 더 · 둘 다 실패면 실패 · 빠르면 한 번만 · 끄면 한 번만
@@ -44,11 +44,11 @@ test('U-BS-02 가만한 화면은 quietMs 만 보고 넘긴다 · 열린 것이 
 
 test('U-BS-03 바뀌던 화면은 바뀌지 않게 된 뒤에 넘긴다', async () => {
   const before = page(['도구'])
-  const w = world([[0, page(['도구'])], [250, page(['도구', '더보기'])], [600, page(['도구', '더보기', 'a'])]])
+  const w = world([[0, page(['도구'])], [150, page(['도구', '더보기'])], [300, page(['도구', '더보기', 'a'])]])
   const r = await settleLook({ first: page(['도구']), before, look: w.look, now: w.now, wait: w.wait, endedAt: 0, opts: { popupMs: 0 } })
   assert.equal(r.still, true)
   assert.deepEqual(r.snap.els.map((e) => e.text), ['도구', '더보기', 'a'])
-  assert.ok(w.t >= 600 + SETTLE.quietMs, `${w.t} ms`)
+  assert.ok(w.t >= 300 + SETTLE.quietMs, `${w.t} ms`)
 })
 
 test('U-BS-04 목록이 열린 동작은 잠깐 가만해 보여도 popupMs 뒤에 넘긴다 — 그 사이 늦게 뜬 항목이 보인다', async () => {

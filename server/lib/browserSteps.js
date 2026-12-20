@@ -121,10 +121,10 @@ export async function settleAfter(page, { pauseMs = 500, docMs = 5000, signal } 
 // So after an action the look is repeated until the page holds still, up to a cap, and the agent reads that one. By the page's structure only —
 // the numbered elements it would choose among (tag · name · text) and the address — never by what a word means or which site it is.
 export const SETTLE = {
-  pollMs: 200, // between two looks
-  quietMs: 350, // the elements have to stay the same this long to count as still
+  pollMs: 100, // between two looks
+  quietMs: 200, // the elements have to stay the same this long to count as still
   capMs: 3000, // never longer than this from the end of the action (a page that never holds still — a clock, a spinner — is read as it is)
-  popupMs: 1300, // an action that made new elements appear on the same page (a menu, a list, a dialog opened): read no earlier than this after it —
+  popupMs: 1300, // an action that made the page's elements grow on the same page (a menu, a list, a dialog opened — not a list that only shrank or was swapped): read no earlier than this after it —
   //               the page that holds still for a moment before a late item comes is not yet finished
 }
 const keyOf = (e) => `${e.tag}|${e.type || ''}|${e.name || ''}|${e.text || ''}`
@@ -155,7 +155,7 @@ export async function settleLook({ first, before = null, look, endedAt = Date.no
   let sig = snapSig(cur)
   let since = now()
   let looks = 1
-  const openedBy = (snap) => !!before && !!snap && before.url === snap.url && addedBy(before, snap) > 0
+  const openedBy = (snap) => !!before && !!snap && before.url === snap.url && snap.els.length > before.els.length && addedBy(before, snap) > 0
   let opened = openedBy(cur)
   for (;;) {
     const t = now()
