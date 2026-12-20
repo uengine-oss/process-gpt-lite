@@ -377,7 +377,6 @@ watch(done, (d) => { if (answering.value && d.has(answering.value)) answering.va
 .md :deep(pre code) { background: none; padding: 0; }
 .md :deep(table) { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; font-size: 13px; }
 .md :deep(th), .md :deep(td) { border: 1px solid var(--hairline); padding: 3px 8px; }
-.md :deep(a) { color: var(--color-info); }
 .md :deep(blockquote) { margin: 4px 0; padding-left: 10px; border-left: 3px solid var(--hairline); color: var(--text-secondary); }
 .row-btn { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; text-align: left; padding: 4px 2px; border-radius: 8px; font-size: 13px; color: var(--text-primary); }
 .row-btn:disabled { cursor: default; }

@@ -111,7 +111,9 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); clearTimeo
 .col > .working { position: absolute; left: 4px; bottom: calc(100% + 12px); }
 .mini { position: absolute; right: 90px; bottom: max(105px, var(--lift, 0px)); }
 .reply { position: absolute; right: 90px; bottom: max(96px, var(--lift, 0px)); max-width: 420px; padding: 12px 16px; border-radius: 20px; font-size: 14px; line-height: 1.55; color: #f5f5f7; cursor: pointer;
-  background: rgba(34, 38, 48, .96); border: 1px solid rgba(255, 255, 255, .12); box-shadow: 0 8px 28px rgba(0, 0, 0, .35); }
+  background: rgba(34, 38, 48, .96); border: 1px solid rgba(255, 255, 255, .12); box-shadow: 0 8px 28px rgba(0, 0, 0, .35);
+  /* (dark in every theme: the answer's links take the dark surface's family — styles/base.css 「links」) */
+  --link: var(--link-on-dark); --link-visited: var(--link-on-dark-visited); --link-hover: var(--link-on-dark-hover); }
 .reply :deep(p) { margin: 0 0 .5em; } .reply :deep(p:last-child) { margin: 0; }
 .reply :deep(ul) { margin: 0 0 .5em; padding-left: 18px; }
 .band-enter-active, .band-leave-active { transition: opacity .3s, transform .35s var(--spring); }

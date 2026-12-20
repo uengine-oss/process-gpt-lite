@@ -38,12 +38,15 @@ object AwarenessSetup {
         else -> AlarmSetup.settingsIntent(c, key)
     }
 
-    /** for the page (window.AndroidBridge.awarenessSupport): what the phone can, what it does now, how many clues wait */
+    /** for the page (window.AndroidBridge.awarenessSupport): what the phone can, what it does now (state · reason — codes; detail — the line
+     *  its ongoing notification shows, e.g. the models' download), how many clues wait. The page shows it where the person looks
+     *  (src/awarenessStatus.js — change awareness-discoverable) */
     fun support(c: Context): JSONObject {
         val s = AwarenessStore(c)
         val st = s.status()
         return JSONObject().put("awareness", true).put("supported", OnDevice.supported()).put("on", s.on)
-            .put("state", if (s.on) st.state else "off").put("reason", st.reason).put("pending", s.pendingCount(org.uengine.pgptpro.Prefs(c).serverUrl))
+            .put("state", if (s.on) st.state else "off").put("reason", st.reason).put("detail", if (s.on) st.detail else "")
+            .put("pending", s.pendingCount(org.uengine.pgptpro.Prefs(c).serverUrl))
             .put("skill", s.skillVersion())
     }
 }

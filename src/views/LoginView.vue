@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import SkyCanvas from '../sky/SkyCanvas.vue'
 import Wordmark from '../components/Wordmark.vue'
@@ -9,6 +9,8 @@ import InstallNudge from '../components/InstallNudge.vue'
 import { auth, api } from '../api.js'
 import { BASE } from '../base.js'
 import { startSignIn } from '../signInNonce.js'
+// in the Android app the Google sign-in goes through the phone's browser and comes back to the app (src/appSignIn.js)
+import { googleStart, hasGoogle, canSignInOutside, askApp } from '../appSignIn.js'
 // a file link's page sent the person here (src/shareLink.js): back to it once signed in, not to the app
 import { pendingLink, takeLink } from '../shareLink.js'
 
@@ -42,18 +44,24 @@ function google() {
   // Google client connects mail only (cfg.google) and signing in is ProcessGPT's own (server/lib/sso.js). Either way this tab keeps
   // that it started a sign-in (src/signInNonce.js): AuthDone takes no session it did not start. (ProcessGPT's redirect_to stays the
   // plain /auth/done its project allows; Lite's own sign-in carries the value through its state)
-  const own = cfg.value.googleLogin ?? cfg.value.google
-  if (!own && cfg.value.sso?.google) {
-    startSignIn(undefined, undefined, { via: 'sso' })
-    location.href = `${cfg.value.sso.google}&redirect_to=${encodeURIComponent(location.origin + BASE + '/auth/done')}`
-    return
-  }
-  if (!own) {
+  if (!hasGoogle(cfg.value)) {
     error.value = 'Google OAuth가 아직 설정되지 않았어요. 이메일로 계속해 주세요.'
     return
   }
-  location.href = `${BASE}/api/auth/google/start?n=${startSignIn()}`
+  // the Android app: Google refuses its WebView — the app opens the sign-in in the phone's browser and brings the session back here, to
+  // this tab's sign-in (its value, kept the way Lite's own sign-in keeps it)
+  if (canSignInOutside()) {
+    error.value = ''
+    if (askApp(startSignIn()) === 'open') { outside.value = true; return }
+  }
+  location.href = googleStart(cfg.value, { origin: location.origin, base: BASE, start: ({ via }) => startSignIn(undefined, undefined, { via }) })
 }
+// the app opened the phone's browser for Google (the line under the buttons says where the sign-in goes on). Back here without it
+// (the browser tab closed): the line goes — the button starts a new sign-in, and only that newest one comes back to the app
+const outside = ref(false)
+const backHere = () => { if (document.visibilityState === 'visible') outside.value = false }
+onMounted(() => document.addEventListener('visibilitychange', backHere))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', backHere))
 
 async function startEmail() {
   busy.value = true
@@ -123,6 +131,7 @@ async function verify() {
             <div class="or"><span>또는</span></div>
             <input v-model="email" class="field" type="email" placeholder="이메일 주소" @keydown.enter="valid && startEmail()" />
             <button class="dark-btn wide" :class="{ off: !valid }" :disabled="!valid || busy" @click="startEmail">계속</button>
+            <p v-if="outside" class="hint" data-test="login-outside">브라우저에서 Google 로그인을 마치면 이 앱으로 돌아와요.</p>
           </div>
           <div v-else key="code" class="stack">
             <p class="hint">{{ email }}로 보낸 6자리 코드를 입력하세요.<span v-if="cfg.demoLogin"><br />(로컬 데모: 000000)</span></p>
