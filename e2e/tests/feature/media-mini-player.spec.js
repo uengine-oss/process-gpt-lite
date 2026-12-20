@@ -23,7 +23,7 @@ import { execFileSync } from 'node:child_process'
 import { startStack, REPO, SERVER } from '../../lib/localStack.js'
 
 test.describe.configure({ mode: 'serial' })
-const SHOTS = path.join(REPO, 'openspec/changes/media-mini-player-across-menus/e2e')
+const SHOTS = path.join(REPO, 'openspec/changes/mini-player-lockscreen-title-only/e2e')
 const DESK = { viewport: { width: 1280, height: 720 }, locale: 'ko-KR' }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR' }
 const TABLET = { viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: 'ko-KR' }
@@ -211,6 +211,11 @@ test('F-MINI-01 PC 1280: 프로젝트 대화방의 오디오가 「지식」 · 
   await expect(mini(p)).toHaveAttribute('data-kind', 'audio')
   await expect(mt(p, 'mini-name')).toHaveText(AUD.name)
   await expect(mini(p)).toContainText(PROJECT)
+  // 잠금 화면 · 알림(미디어 세션)에는 파일 이름만 — 프로젝트 · 대화방 이름은 없다(change mini-player-lockscreen-title-only)
+  const meta = await p.evaluate(() => { const m = navigator.mediaSession?.metadata; return m ? { title: m.title, artist: m.artist, album: m.album } : null })
+  expect(meta?.title).toBe(AUD.name)
+  expect(JSON.stringify(meta)).not.toContain(PROJECT)
+  expect(meta?.album).toBe('')
   for (const id of ['mini-toggle', 'mini-seek', 'mini-back', 'mini-close']) await expect(mt(p, id)).toBeVisible()
   await expect(mt(p, 'mini-back')).toHaveText('원래 자리로')
   await expect(mt(p, 'mini-toggle')).toHaveAttribute('aria-label', '일시 정지')
