@@ -1,22 +1,22 @@
-// 프로세스 보드 — 프로세스별 칸반 · 신청 · 카드 대화(change process-kanban-sales-example, 설계 openspec/changes/process-kanban-sales-example/design.md,
-// 서버 server/lib/boards/* · routes/boards.js, 화면 src/views/BoardView.vue · components/board/*).
-// 지어낸 회사 「가나소프트(가상)」: 정하윤(관리자 · 영업 팀장) · 윤가람(영업 담당) · 도윤서(프리세일즈) · 한지우(마케팅 — 보드 참여자 아님).
-//   F-PB-01 (PC 1280 · 밝게) 회사 프로세스 지도의 「영업 관리(가상)」 → 「보드」 → 보드가 없으니 만들기: 프로세스의 단계에서 초안 → 템플릿 「영업 관리」로 채우기
-//           → 예제 건(가상) 넣기 → 칸반(열 = 단계, 예제 7건)
-//   F-PB-02 (PC) 한지우가 보드 목록에서 영업 관리 → 「＋ 신청」 → 양식(필수 빠짐은 거절) → 카드가 「리드」에 생기고 자기 건만 보임 → 담당(윤가람)에게 알림
-//   F-PB-03 (PC) 윤가람이 카드에서 질문 — 안내에 있는 것은 AI 가 근거와 함께 답, 할인 결정은 영업 팀장(정하윤)에게 넘김 → 정하윤이 답 → 메시지
-//   F-PB-04 (PC · 휴대폰 390 밝게) 윤가람이 끌어 옮김(리드 → 상담) · 견적은 「견적 금액」을 채우며 · 계약은 계약 예정일을 채우고 승인 요청 →
-//           정하윤 휴대폰 Home 의 「승인」 알림 → 열기 → 승인 → 카드가 계약으로 · 한지우 휴대폰 Home 에 「→ 계약」 알림
-//   F-PB-05 (휴대폰 390 · 어둡게) 윤가람: 열을 옆으로 넘기는 칸반 · 카드 서랍 · 「단계 옮기기」(끌기 없음) · 화면 밖으로 넘치지 않음
-//   F-PB-06 (PC 1280 · 어둡게 · 영어) 보드와 카드 서랍이 어두운 화면 · 영어 화면에서 보임
-// 자기 스택(lib/localStack.js — 회사 process-board-ui, 회사 그래프는 메모리 대역 graph: true)을 띄우고 지운다. 판정 · 모델은 이 파일이 띄운 대역이다
-// (질문의 글을 보고 대본대로 — 시험의 대역이지 앱의 판단이 아니다). 실제 모델 · 공용 서비스는 부르지 않는다.
+// 프로세스 보드 — 등록된 프로세스 정의의 건을 단계별로: 병목 · 진행 상태 · 단계별 일괄 처리(change process-kanban-sales-example, 설계
+// openspec/changes/process-kanban-sales-example/design.md, 서버 server/lib/boards/* · routes/boards.js, 화면 src/views/BoardView.vue).
+// PO 12-20: 실행은 기존 엔진 그대로 — 신청은 기존 프로세스 시작, 단계 진행은 기존 할 일 제출, 카드는 기존 인스턴스 화면.
+// 지어낸 회사 「가나소프트(가상)」: 정하윤(관리자 · 영업 팀장) · 윤가람(영업 담당) · 도윤서(프리세일즈) · 문태오(보안 담당) · 한지우(마케팅).
+// 「영업 관리(가상)」 정의와 그 가상 인스턴스 10건은 server/scripts/salesBoardDemo.mjs 가 엔진이 남겼을 모양 그대로 넣는다.
+//   F-PB-01 (PC 1280 · 밝게) 회사 프로세스 지도의 「영업 관리(가상)」 → 「보드」 → 그 정의의 보드: 열 = 단계, 병목(계약 승인 4건) 강조, 병렬 건은 두 열
+//   F-PB-02 (PC) 거르기 — 단계 · 담당 · 찾는 말 · 상태
+//   F-PB-03 (PC) 정하윤이 계약 승인 열에서 일괄 처리 — 3건을 골라 승인 → 건마다 「처리됨」 → 엔진이 계약 체결로 옮김(병목이 풀림)
+//   F-PB-04 (PC) 카드를 누르면 기존 인스턴스 화면
+//   F-PB-05 (PC) 윤가람의 「＋ 신청」 — 정의의 첫 단계 양식 → 기존 프로세스 시작 → 상담 · 요구 파악에 새 카드
+//   F-PB-06 (휴대폰 390 · 어둡게 · PC 어둡게 · 영어) 열을 옆으로 넘기는 보드 · 넘침 없음
+// 자기 스택(lib/localStack.js — 회사 process-board-ui, 회사 그래프는 메모리 대역)과 엔진 대역(lib/fakeCompletion.js — 개발 맥에는 이 회사의 엔진이
+// 없다: 시작 · 제출을 받아 다음 단계로, 병렬 · 갈림길 포함)을 띄우고 지운다. 실제 모델 · 공용 서비스는 부르지 않는다.
 //   cd e2e && NODE_PATH=<word-extractor 가 든 server/node_modules> ~/.claude/tools/lite/reclock.sh run process-board -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/process-board.spec.js
 import { test, expect } from '@playwright/test'
-import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 import { startStack, REPO } from '../../lib/localStack.js'
+import { startFakeCompletion } from '../../lib/fakeCompletion.js'
 
 test.describe.configure({ mode: 'serial' })
 const SHOTS = path.join(REPO, 'openspec/changes/process-kanban-sales-example/e2e')
@@ -24,71 +24,63 @@ const WIDE = { viewport: { width: 1280, height: 800 }, locale: 'ko-KR' }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR' }
 const NOWHERE = 'http://127.0.0.1:9'
 const TENANT = 'process-board-ui'
-const PROC = 'sales-demo'
-const STEPS = [['리드 접수', '영업 담당'], ['상담 · 요구 파악', '영업 담당'], ['제안 · 데모', '프리세일즈'], ['견적', '영업 담당'], ['계약', '영업 팀장'], ['인도', '영업 담당']]
+const MAPKEY = 'said:sales-demo'
+const SD = await import(path.join(REPO, 'server/scripts/salesBoardDemo.mjs'))
 
-// ---- the stand-in judge and model: the question is read as this test's script says (a stand-in, not the app's judgment) ----
-const seen = []
-const said = (state) => /\[(?:질문|Question)\] (.*)$/m.exec(String(state || ''))?.[1] || ''
-const bodyOf = (req) => new Promise((ok) => { let raw = ''; req.on('data', (c) => { raw += c }); req.on('end', () => { try { ok(JSON.parse(raw)) } catch { ok({}) } }) })
-let servers = []
-const listen = (srv) => new Promise((ok, no) => srv.once('error', no).listen(0, '127.0.0.1', () => { servers.push(srv); ok(srv.address().port) }))
-function stand(req, res, b) {
-  const send = (o) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)) }
-  if (req.url.startsWith('/judge')) {
-    const q = said(b.state)
-    const keys = (b.options || []).map((o) => o.key)
-    seen.push({ q, keys })
-    if (keys.includes('ai')) return send({ probabilities: /유효|valid/.test(q) ? { ai: 0.93, person: 0.07 } : { ai: 0.12, person: 0.88 }, model: 'stand-in' })
-    return send({ probabilities: Object.fromEntries(keys.map((k) => [k, /할인|discount/.test(q) ? (k === 'role_lead' ? 0.86 : 0.04) : (k === 'owner' ? 0.8 : 0.05)])), model: 'stand-in' })
-  }
-  const q = said(String(b.messages?.at(-1)?.content || ''))
-  const content = /유효|valid/.test(q) ? { found: true, answer: '견적은 보낸 날부터 30일 동안 유효해요.', basis: '안내 · 견적 유효 기간' } : { found: false, answer: '', basis: '' }
-  send({ choices: [{ message: { role: 'assistant', content: JSON.stringify(content) }, finish_reason: 'stop' }] })
-}
-
-let S, HAYUN, GARAM, YUNSEO, JIWOO, BOARD, CARD
+let S, FC, HAYUN, GARAM, YUNSEO, TAEO, JIWOO
+const CAST = () => [HAYUN, GARAM, YUNSEO, TAEO, JIWOO].filter(Boolean)
 test.beforeAll(async () => {
   test.setTimeout(300_000)
   fs.mkdirSync(SHOTS, { recursive: true })
-  const port = await listen(http.createServer(async (req, res) => stand(req, res, await bodyOf(req))))
+  // the engine stand-in reads and writes the same database as the stack
+  const pg = (await import('node:module')).createRequire(path.join(REPO, 'server/package.json'))('pg')
+  const { config } = await import(path.join(REPO, 'server/config.js'))
+  const db = new pg.Pool({ ...config.db, max: 3 })
+  FC = await startFakeCompletion({ q: async (t, p) => (await db.query(t, p)).rows })
+  FC.db = db
   S = await startStack({ tenant: TENANT, apiFrom: 9431, webFrom: 5831, graph: true, graphPort: 9196, env: {
-    PRO_LLM_BASE_URL: `http://127.0.0.1:${port}/v1`, PRO_LLM_API_KEY: 'fake', PRO_LLM_KEYS: 'off', PRO_JUDGE_URL: `http://127.0.0.1:${port}/judge`, PRO_JUDGE_LLM: '0',
-    PRO_LLM_MODEL: 'main-fake', PRO_LLM_FAST_MODEL: 'fast-fake', PRO_LLM_FRONT_MODEL: 'front-fake', PRO_TEAM_ASSIST: '0',
-    PRO_DEEPAGENTS_URL: NOWHERE, PRO_MCP_HUB_URL: NOWHERE, PRO_CONTEXT_ROUTER_URL: '', PRO_COMPLETION_URL: NOWHERE, PRO_MEMENTO_URL: NOWHERE,
-    PRO_EMBED_URL: '', PRO_MINER_URL: NOWHERE, PRO_OFFICE_MCP_URL: NOWHERE, PRO_CLI_AGENT_URL: NOWHERE,
+    PRO_COMPLETION_URL: FC.url, PRO_LLM_BASE_URL: `${NOWHERE}/v1`, PRO_LLM_API_KEY: 'fake', PRO_LLM_KEYS: 'off', PRO_JUDGE_URL: '', PRO_JUDGE_LLM: '0', PRO_TEAM_ASSIST: '0',
+    PRO_DEEPAGENTS_URL: NOWHERE, PRO_MCP_HUB_URL: NOWHERE, PRO_CONTEXT_ROUTER_URL: '', PRO_MEMENTO_URL: NOWHERE, PRO_EMBED_URL: '', PRO_MINER_URL: NOWHERE,
+    PRO_OFFICE_MCP_URL: NOWHERE, PRO_CLI_AGENT_URL: NOWHERE,
   } })
-  console.log(`[process-board] BFF ${S.apiPort} · web ${S.webPort}`)
-  await S.graph.seed({
-    tasks: STEPS.map(([key, role], i) => ({ key, role, n: 12, entry_share: i ? 0 : 1 })),
-    processes: [{ key: PROC, name: '영업 관리(가상)', tasks: STEPS.map(([k]) => k), entries: [STEPS[0][0]], status: 'adopted', cases: 12, band: 'said' }],
-    next: [...STEPS.slice(1).map(([k], i) => ({ from: STEPS[i][0], to: k, p: 1, n: 12 })), { from: STEPS.at(-1)[0], to: '__end__', p: 1, n: 12 }],
-  })
+  console.log(`[process-board] BFF ${S.apiPort} · web ${S.webPort} · engine stand-in ${FC.port}`)
   const again = async (fn) => { for (let i = 0; ; i++) { try { return await fn() } catch (e) { if (i >= 4 || e.status) throw e; await new Promise((r) => setTimeout(r, 3000)) } } }
   HAYUN = await again(() => S.person('pro-rt-process-kanban-sales-example-a@uengine.org', '정하윤'))
   GARAM = await again(() => S.person('pro-rt-process-kanban-sales-example-b@uengine.org', '윤가람'))
   YUNSEO = await again(() => S.person('pro-rt-process-kanban-sales-example-c@uengine.org', '도윤서'))
-  JIWOO = await again(() => S.person('pro-rt-process-kanban-sales-example-d@uengine.org', '한지우'))
-  for (const p of [HAYUN, GARAM, YUNSEO, JIWOO]) { await again(() => S.join(p)); await S.api(p.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } }).catch(() => {}) }
-  await S.q('update users set is_admin=(id=$1) where tenant_id=$2 and id = any($3::uuid[])', [HAYUN.id, TENANT, [HAYUN.id, GARAM.id, YUNSEO.id, JIWOO.id]])
-  // the company's role holders (설정 › 팀 · 역할): the board takes them for its roles of the same name
-  for (const [role, p] of [['영업 담당', GARAM], ['영업 팀장', HAYUN], ['프리세일즈', YUNSEO]]) {
+  TAEO = await again(() => S.person('pro-rt-process-kanban-sales-example-d@uengine.org', '문태오'))
+  JIWOO = await again(() => S.person('pro-rt-process-kanban-sales-example-e@uengine.org', '한지우'))
+  for (const p of CAST()) { await again(() => S.join(p)); await S.api(p.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } }).catch(() => {}) }
+  await S.q('update users set is_admin=(id=$1) where tenant_id=$2 and id = any($3::uuid[])', [HAYUN.id, TENANT, CAST().map((p) => p.id)])
+  // the company's role holders (설정 › 팀 · 역할) — the engine gives each new step to its role's person
+  for (const [role, p] of [['영업 담당', GARAM], ['프리세일즈', YUNSEO], ['보안 담당', TAEO], ['영업 팀장', HAYUN]]) {
     await S.q(`insert into pro_role_assignments(tenant_id,proc_def_id,role,user_id,updated_by) values ($1,'*',$2,$3,$3) on conflict (tenant_id,proc_def_id,role) do update set user_id=excluded.user_id`, [TENANT, role, p.id])
   }
+  await SD.removeSales(S.q, TENANT)
+  await SD.seedSalesDefinition(S.q, TENANT)
+  await SD.seedSalesInstances(S.q, TENANT, { sales: GARAM.id, presales: YUNSEO.id, security: TAEO.id, lead: HAYUN.id })
+  // the map's 「영업 관리(가상)」 is that definition moved over (process-map-formal — the link a board follows)
+  const steps = SD.DEFINITION.activities.map((a) => [a.name, a.role])
+  await S.graph.seed({
+    tasks: steps.map(([key, role], i) => ({ key, role, n: 12, entry_share: i ? 0 : 1 })),
+    processes: [{ key: MAPKEY, name: '영업 관리(가상)', tasks: steps.map(([k]) => k), entries: [steps[0][0]], status: 'adopted', cases: 12, band: 'said' }],
+    next: [...steps.slice(1).map(([k], i) => ({ from: steps[i][0], to: k, p: 1, n: 12 })), { from: steps.at(-1)[0], to: '__end__', p: 1, n: 12 }],
+  })
+  await S.q(`insert into pro_def_links (tenant_id, proc_def_id, proc_key, def_hash) values ($1,$2,$3,'e2e') on conflict (tenant_id, proc_def_id) do update set proc_key=excluded.proc_key, state='linked'`, [TENANT, SD.PID, MAPKEY])
 })
 test.afterAll(async () => {
-  for (const s of servers) await new Promise((ok) => s.close(ok))
-  servers = []
-  if (!S) return
-  fs.mkdirSync(path.join(REPO, 'e2e/reports'), { recursive: true })
-  fs.writeFileSync(path.join(REPO, 'e2e/reports', `bff-${TENANT}.log`), S.logs.join(''))
-  for (const sql of ['delete from pro_boards where tenant_id=$1', 'delete from notifications where tenant_id=$1', 'delete from pro_role_assignments where tenant_id=$1',
-    'delete from pro_team_members where tenant_id=$1']) await S.q(sql, [TENANT]).catch(() => {})
-  for (const p of [HAYUN, GARAM, YUNSEO, JIWOO].filter(Boolean)) {
-    await S.q('delete from pro_messages where thread_id in (select id from pro_threads where user_id=$1)', [p.id]).catch(() => {})
-    await S.q('delete from pro_threads where user_id=$1', [p.id]).catch(() => {})
+  if (S) {
+    fs.mkdirSync(path.join(REPO, 'e2e/reports'), { recursive: true })
+    fs.writeFileSync(path.join(REPO, 'e2e/reports', `bff-${TENANT}.log`), S.logs.join(''))
+    await SD.removeSales(S.q, TENANT).catch(() => {})
+    for (const sql of ['delete from pro_def_links where tenant_id=$1', 'delete from notifications where tenant_id=$1', 'delete from pro_role_assignments where tenant_id=$1', 'delete from pro_team_members where tenant_id=$1']) await S.q(sql, [TENANT]).catch(() => {})
+    for (const p of CAST()) {
+      await S.q('delete from pro_messages where thread_id in (select id from pro_threads where user_id=$1)', [p.id]).catch(() => {})
+      await S.q('delete from pro_threads where user_id=$1', [p.id]).catch(() => {})
+    }
+    await S.stop()
   }
-  await S.stop()
+  if (FC) { await FC.close(); await FC.db.end().catch(() => {}) }
 })
 
 async function open(browser, who, opts, url, { theme = 'light', lang = 'ko' } = {}) {
@@ -108,201 +100,119 @@ async function open(browser, who, opts, url, { theme = 'light', lang = 'ko' } = 
 const calm = (p) => p.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming?.().iterations !== Infinity).map((a) => a.finished.catch(() => {}))), new Promise((ok) => setTimeout(ok, 2000))]))
 const shot = async (p, name) => { await calm(p); await p.waitForTimeout(300); await p.screenshot({ path: path.join(SHOTS, `${name}.png`) }) }
 const noOverflow = (p) => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
-const col = (p, stage) => p.locator(`section.col[data-stage="${stage}"]`)
-const cardIn = (p, stage, text) => col(p, stage).getByTestId('board-card-item').filter({ hasText: text })
-const notices = (who) => S.api(who.token, '/notifications')
+const col = (p, k) => p.locator(`section.col[data-col="${k}"]`)
+const cards = (p, k) => col(p, k).locator('[data-testid="board-card-item"]:not([data-shadow])')
 
-test('F-PB-01 프로세스 지도 → 보드 → 단계 초안 → 영업 템플릿 · 예제 → 칸반', async ({ browser }) => {
-  const p = await open(browser, HAYUN, WIDE, `/process-map?proc=${encodeURIComponent(PROC)}`)
+test('F-PB-01 프로세스 지도 → 보드 — 병목 · 병렬', async ({ browser }) => {
+  const p = await open(browser, HAYUN, WIDE, `/process-map?proc=${encodeURIComponent(MAPKEY)}`)
   await expect(p.getByTestId('onto-board-button')).toBeVisible({ timeout: 30_000 })
   await shot(p, 'pb01-map-1280')
   await p.getByTestId('onto-board-button').click()
-  const setup = p.getByTestId('board-setup')
-  await expect(setup).toBeVisible()
-  // the draft: one column per step of the process, then 완료 · 중단
-  await expect(setup.getByTestId('board-setup-steps')).toContainText('리드 접수')
-  await expect(setup.locator('[data-stage]')).toHaveCount(STEPS.length + 2)
-  await expect(setup.locator('[data-stage="s1"] input.nm')).toHaveValue('리드 접수')
-  await shot(p, 'pb01-draft-1280')
-  await setup.getByTestId('board-setup-template-sales').click()
-  await expect(setup.locator('[data-stage="contract"]')).toBeVisible()
-  await expect(setup.getByTestId('board-setup-examples')).toBeChecked()
-  await shot(p, 'pb01-template-1280')
-  await setup.getByTestId('board-setup-save').click()
   await expect(p.getByTestId('board')).toBeVisible({ timeout: 20_000 })
-  BOARD = await p.getByTestId('board').getAttribute('data-board')
-  await expect(p.getByTestId('board-card-item')).toHaveCount(7)
-  await expect(col(p, 'quote').getByTestId('board-card-item')).toHaveCount(2)
-  await expect(col(p, 'contract').locator('.gate')).toHaveText('승인')
-  // the board belongs to the process: the map's 「보드」 now opens it
-  expect((await S.api(HAYUN.token, `/boards/for?kind=map&key=${PROC}`)).board).toBe(BOARD)
+  expect(p.url()).toContain(`/boards/${SD.PID}`)
+  await expect(p.locator('section.col')).toHaveCount(8)
+  // the bottleneck: four waiting for the contract approval
+  await expect(col(p, 'a_approve')).toHaveClass(/neck/)
+  await expect(col(p, 'a_approve').getByTestId('board-neck')).toHaveText('병목')
+  await expect(cards(p, 'a_approve')).toHaveCount(4)
+  await expect(p.getByTestId('board-summary')).toContainText('병목은 계약 승인 — 4건')
+  await expect(p.getByTestId('board-summary')).toContainText('가장 오래 3일 2시간')
+  // in the parallel part: the card in 제안 · 데모, its shadow in 보안 검토
+  const daon = col(p, 'a_demo').getByTestId('board-card-item').filter({ hasText: '다온물류' })
+  await expect(daon.getByTestId('board-parallel')).toHaveText('함께 진행 중: 보안 검토')
+  await expect(col(p, 'a_security').locator('[data-shadow="1"]').filter({ hasText: '다온물류' })).toBeVisible()
+  await expect(cards(p, 'a_security')).toHaveCount(1)
+  await expect(col(p, '__done').getByTestId('board-card-item')).toHaveCount(1)
   await shot(p, 'pb01-board-1280')
   expect(p.errors).toEqual([])
 })
 
-test('F-PB-02 한지우의 신청 → 리드에 카드 · 자기 건만 · 담당에게 알림', async ({ browser }) => {
-  const p = await open(browser, JIWOO, WIDE, '/boards')
-  await expect(p.getByTestId('board-hub-item')).toHaveCount(1)
-  await p.getByTestId('board-hub-item').click()
+test('F-PB-02 거르기 — 단계 · 담당 · 찾는 말 · 상태', async ({ browser }) => {
+  const p = await open(browser, HAYUN, WIDE, `/boards/${SD.PID}`)
   await expect(p.getByTestId('board')).toBeVisible()
-  // not on the board: their own cards only (none yet)
-  await expect(p.getByTestId('board-card-item')).toHaveCount(0)
-  await expect(p.locator('.tiles .own')).toBeVisible()
+  await p.getByTestId('board-filter-stage').selectOption('a_security')
+  await expect(p.locator('[data-testid="board-card-item"]:not([data-shadow])')).toHaveCount(2)
+  await expect(p.getByTestId('board-summary')).toContainText('거른 결과 2/10건')
+  await p.getByTestId('board-filter-stage').selectOption('')
+  await p.getByTestId('board-filter-owner').selectOption({ label: '도윤서' })
+  await expect(p.locator('[data-testid="board-card-item"]:not([data-shadow])')).toHaveCount(1)
+  await p.getByTestId('board-filter-owner').selectOption('')
+  await p.getByTestId('board-filter-q').fill('라온')
+  await expect(p.locator('[data-testid="board-card-item"]')).toHaveCount(1)
+  await shot(p, 'pb02-filter-1280')
+  await p.getByTestId('board-filter-q').fill('')
+  await p.getByTestId('board-filter-status').selectOption('closed')
+  await expect(p.locator('[data-testid="board-card-item"]')).toHaveCount(1)
+  await expect(p.locator('[data-testid="board-card-item"]')).toContainText('별빛제조')
+  expect(p.errors).toEqual([])
+})
+
+test('F-PB-03 계약 승인 일괄 처리 — 엔진의 제출로 건마다', async ({ browser }) => {
+  const p = await open(browser, HAYUN, WIDE, `/boards/${SD.PID}`)
+  const c = col(p, 'a_approve')
+  await expect(c.getByTestId('board-batch-open')).toHaveText('일괄 처리 · 내 차례 4건')
+  await c.getByTestId('board-batch-open').click()
+  await expect(c.getByTestId('board-batch-pick')).toHaveCount(4)
+  // leave out one (the newest — 아라테크)
+  await c.getByTestId('board-card-item').filter({ hasText: '아라테크' }).getByTestId('board-batch-pick').uncheck()
+  await expect(c.locator('.bh')).toHaveText('고른 3건을 계약 승인')
+  await shot(p, 'pb03-batch-picked-1280')
+  const before = FC.calls.length
+  await c.locator('[data-testid="board-batch-go"][data-choice="승인"]').click()
+  await expect(c.getByTestId('board-batch-done')).toHaveText('3건 가운데 3건 처리했어요', { timeout: 20_000 })
+  // the engine (its stand-in) took each one: the three went on to 계약 체결, one waits
+  expect(FC.calls.length - before).toBe(3)
+  expect(FC.calls.slice(-3).every((x) => Object.values(x.form_values)[0].decision === '승인')).toBe(true)
+  await expect(cards(p, 'a_approve')).toHaveCount(1)
+  await expect(cards(p, 'a_contract')).toHaveCount(4)
+  await expect(col(p, 'a_approve')).not.toHaveClass(/neck/)
+  await shot(p, 'pb03-batch-done-1280')
+  const done = await S.q(`select count(*)::int as n from todolist where proc_def_id=$1 and activity_id='a_approve' and status='DONE' and output->'${SD.PID}_approve_form'->>'decision'='승인' and tenant_id=$2`, [SD.PID, TENANT])
+  expect(done[0].n).toBeGreaterThanOrEqual(3 + 1)
+  expect(p.errors).toEqual([])
+})
+
+test('F-PB-04 카드 → 기존 인스턴스 화면', async ({ browser }) => {
+  const p = await open(browser, HAYUN, WIDE, `/boards/${SD.PID}`)
+  await col(p, 'a_demo').getByTestId('board-card-item').filter({ hasText: '다온물류' }).locator('button.cb').click()
+  await expect(p).toHaveURL(/\/routines\/sales_mgmt_demo\./)
+  await expect(p.getByText('다온물류(가상) · Process GPT').first()).toBeVisible({ timeout: 20_000 })
+  await shot(p, 'pb04-instance-1280')
+  expect(p.errors).toEqual([])
+})
+
+test('F-PB-05 신청 — 정의의 첫 단계 양식으로 기존 프로세스 시작', async ({ browser }) => {
+  const p = await open(browser, GARAM, WIDE, `/boards/${SD.PID}`)
   await p.getByTestId('board-request-open').click()
   const sheet = p.getByTestId('board-request')
-  await sheet.locator('[data-field="contact"] input').fill('홍가은(가상)')
-  await sheet.getByTestId('board-request-send').click()
-  await expect(sheet.getByTestId('board-request-error')).toBeVisible()
-  await expect(sheet.locator('[data-field="company"] .msg')).toBeVisible()
   await sheet.locator('[data-field="company"] input').fill('자람소프트(가상)')
-  await sheet.locator('[data-field="email"] input').fill('contact@jaram.example')
+  await sheet.locator('[data-field="contact"] input').fill('홍가은(가상)')
   await sheet.locator('[data-field="product"] select').selectOption('Process GPT Lite')
   await sheet.locator('[data-field="size"] input').fill('900')
-  await sheet.locator('[data-field="source"] select').selectOption('전시회')
-  await sheet.locator('[data-field="need"] textarea').fill('사내 결재 흐름을 한곳에서 보고 싶다고 해요(가상)')
-  await shot(p, 'pb02-request-1280')
+  await sheet.locator('[data-field="need"] textarea').fill('사내 결재 흐름을 한곳에서(가상)')
+  await shot(p, 'pb05-request-1280')
   await sheet.getByTestId('board-request-send').click()
-  await expect(p.getByTestId('board-card')).toBeVisible()
-  await expect(p.getByTestId('board-card-stage')).toHaveText(/리드/)
-  CARD = await p.getByTestId('board-card').getAttribute('data-card')
-  await p.getByTestId('board-card-close').click()
-  await expect(p.getByTestId('board-card-item')).toHaveCount(1)
-  await expect(cardIn(p, 'lead', '자람소프트(가상)')).toBeVisible()
-  await shot(p, 'pb02-mine-only-1280')
-  // the owner: 윤가람 (the only 영업 담당), told on Home
-  const n = await notices(GARAM)
-  expect(n.some((x) => x.type === 'board_request' && /자람소프트/.test(x.title)), JSON.stringify(n.map((x) => x.title))).toBe(true)
+  await expect(sheet).toHaveCount(0, { timeout: 20_000 })
+  await expect(cards(p, 'a_discovery').filter({ hasText: '자람소프트' })).toBeVisible({ timeout: 20_000 })
+  await expect(cards(p, 'a_discovery').filter({ hasText: '자람소프트' })).toContainText('내 차례')
+  expect(FC.calls.at(-1).process_definition_id).toBe(SD.PID)
+  await shot(p, 'pb05-started-1280')
   expect(p.errors).toEqual([])
 })
 
-test('F-PB-03 카드에서 질문 — AI 답(근거) · 영업 팀장에게 넘김 · 답 · 메시지', async ({ browser }) => {
-  const p = await open(browser, GARAM, WIDE, `/boards/${BOARD}?card=${CARD}`)
-  const d = p.getByTestId('board-card')
-  await expect(d).toBeVisible()
-  await expect(d.getByTestId('board-card-owner')).toHaveValue(GARAM.id)
-  await d.getByTestId('board-mode-question').click()
-  await d.getByTestId('board-compose').fill('견적은 며칠 동안 유효해요?')
-  await d.getByTestId('board-send').click()
-  await expect(d.getByTestId('board-answer').filter({ hasText: '30일' })).toBeVisible({ timeout: 15_000 })
-  await expect(d.locator('[data-by="ai"] .basis')).toContainText('안내 · 견적 유효 기간')
-  await d.getByTestId('board-compose').fill('이 고객이 할인 15%를 원해요. 해 줘도 될까요?')
-  await d.getByTestId('board-send').click()
-  await expect(d.getByTestId('board-route').filter({ hasText: '영업 팀장(정하윤)에게 물었어요' })).toBeVisible({ timeout: 15_000 })
-  await shot(p, 'pb03-question-1280')
-  // 정하윤 answers where the notice opens
-  const n = await notices(HAYUN)
-  const qn = n.find((x) => x.type === 'board_question')
-  expect(qn, JSON.stringify(n.map((x) => x.title))).toBeTruthy()
-  const h = await open(browser, HAYUN, WIDE, qn.url)
-  const hd = h.getByTestId('board-card')
-  await expect(hd.getByTestId('board-reply')).toBeVisible()
-  await hd.getByTestId('board-reply').fill('10%까지는 바로 되고, 15%는 1년 계약이면 괜찮아요.')
-  await hd.getByTestId('board-reply-send').click()
-  await expect(hd.getByTestId('board-answer').filter({ hasText: '1년 계약' })).toBeVisible()
-  await h.close()
-  // the asker sees it live (the board event) and writes a message to the card
-  await expect(d.getByTestId('board-answer').filter({ hasText: '1년 계약' })).toBeVisible({ timeout: 15_000 })
-  await d.getByTestId('board-mode-message').click()
-  await d.getByTestId('board-compose').fill('1년 계약으로 제안해 볼게요.')
-  await d.getByTestId('board-send').click()
-  await expect(d.locator('[data-kind="message"]').filter({ hasText: '1년 계약으로 제안' })).toBeVisible()
-  await shot(p, 'pb03-talk-1280')
-  expect((await notices(JIWOO)).some((x) => x.type === 'board_message')).toBe(true)
-  expect(p.errors).toEqual([])
-})
-
-test('F-PB-04 옮기기 — 끌기 · 채울 칸 · 승인 요청 → 승인 → 계약 · 신청자 알림', async ({ browser }) => {
-  const p = await open(browser, GARAM, WIDE, `/boards/${BOARD}`)
-  await expect(cardIn(p, 'lead', '자람소프트')).toBeVisible()
-  // a wide screen drags a card onto another column
-  await cardIn(p, 'lead', '자람소프트').dragTo(col(p, 'discovery'))
-  await expect(cardIn(p, 'discovery', '자람소프트')).toBeVisible({ timeout: 10_000 })
-  // 견적 asks for the quote amount: the card opens with that question
-  await cardIn(p, 'discovery', '자람소프트').dragTo(col(p, 'quote'))
-  const d = p.getByTestId('board-card')
-  await expect(d.getByTestId('board-move-need')).toContainText('견적 금액')
-  await d.locator('[data-testid="board-move-need"] [data-field="amount"] input').fill('810')
-  await shot(p, 'pb04-needs-field-1280')
-  await d.getByTestId('board-move-fill').click()
-  await expect(d.getByTestId('board-card-stage')).toHaveText(/견적/)
-  // 계약: the contract date, then the sales lead's approval
-  await d.getByTestId('board-move-to').selectOption('contract')
-  await d.getByTestId('board-move-go').click()
-  await expect(d.getByTestId('board-move-need')).toContainText('계약 예정일')
-  await d.locator('[data-testid="board-move-need"] [data-field="contract_date"] input').fill('2027-01-20')
-  await d.getByRole('button', { name: '채우고 승인 요청' }).click()
-  await expect(d.getByTestId('board-pending')).toContainText('계약', { timeout: 10_000 })
-  // (the one who asked never decides it — 네 눈)
-  await expect(d.getByTestId('board-pending')).toContainText('자기가 낸 승인 요청은 다른 사람이 결정해요')
-  await shot(p, 'pb04-approval-asked-1280')
-  // 정하윤 on her phone: the Home card 「승인」 opens the card; approving moves it
-  const h = await open(browser, HAYUN, PHONE, '/chat')
-  await h.locator('.seg button').filter({ hasText: /^(홈|Home)$/ }).click()
-  const nc = h.locator('[data-test="notice-card"]').filter({ hasText: '승인 요청' }).filter({ hasText: '자람소프트' })
-  await expect(nc.first()).toBeVisible({ timeout: 20_000 })
-  await expect(nc.first().locator('.verb')).toHaveText('승인')
-  await shot(h, 'pb04-home-approval-390')
-  await nc.first().getByRole('button', { name: '열기' }).click()
-  const hd = h.getByTestId('board-card')
-  await expect(hd.getByTestId('board-approve')).toBeVisible()
-  await hd.getByTestId('board-decide-note').fill('1년 계약 조건이면 좋아요.')
-  await hd.getByTestId('board-approve').click()
-  await expect(hd.getByTestId('board-card-stage')).toHaveText(/계약/)
-  await shot(h, 'pb04-approved-390')
-  await h.close()
-  await expect(cardIn(p, 'contract', '자람소프트')).toBeVisible({ timeout: 15_000 })
-  // the requester hears of it on Home
-  const j = await open(browser, JIWOO, PHONE, '/chat')
-  await j.locator('.seg button').filter({ hasText: /^(홈|Home)$/ }).click()
-  const jn = j.locator('[data-test="notice-card"]').filter({ hasText: '→ 계약' })
-  await expect(jn.first()).toBeVisible({ timeout: 20_000 })
-  await shot(j, 'pb04-requester-home-390')
-  await j.close()
-  expect(p.errors).toEqual([])
-})
-
-test('F-PB-05 휴대폰 390 · 어둡게 — 칸반 · 서랍 · 단계 옮기기', async ({ browser }) => {
-  const p = await open(browser, GARAM, PHONE, `/boards/${BOARD}`, { theme: 'dark' })
-  await expect(p.getByTestId('board')).toBeVisible()
-  expect(await noOverflow(p)).toBe(true)
-  await shot(p, 'pb05-board-390-dark')
-  // the columns go sideways, one at a time
-  await col(p, 'discovery').scrollIntoViewIfNeeded()
-  await shot(p, 'pb05-board-swipe-390-dark')
-  await cardIn(p, 'lead', '가나정밀').click()
-  const d = p.getByTestId('board-card')
-  await expect(d).toBeVisible()
-  expect(await noOverflow(p)).toBe(true)
-  await d.getByTestId('board-move-to').selectOption('discovery')
-  await shot(p, 'pb05-drawer-390-dark')
-  await d.getByTestId('board-move-go').click()
-  await expect(d.getByTestId('board-card-stage')).toHaveText(/상담/)
-  await d.getByTestId('board-mode-question').click()
-  await d.getByTestId('board-compose').fill('견적 유효 기간이 어떻게 돼요?')
-  await d.getByTestId('board-send').click()
-  await expect(d.getByTestId('board-answer').filter({ hasText: '30일' })).toBeVisible({ timeout: 15_000 })
-  await shot(p, 'pb05-drawer-answer-390-dark')
-  // a stopped case needs a reason
-  await d.getByTestId('board-move-to').selectOption('lost')
-  await d.getByTestId('board-move-go').click()
-  await expect(d.getByTestId('board-move-reason')).toBeVisible()
-  await d.getByTestId('board-move-reason').fill('다른 제품으로 정했다고 해요(가상)')
-  await d.getByRole('button', { name: '까닭과 함께 옮기기' }).click()
-  await expect(d.getByTestId('board-card-stage')).toHaveText(/실패/)
-  expect(await noOverflow(p)).toBe(true)
-  expect(p.errors).toEqual([])
-})
-
-test('F-PB-06 PC 어둡게 · 영어 화면', async ({ browser }) => {
-  const p = await open(browser, HAYUN, WIDE, `/boards/${BOARD}?card=${CARD}`, { theme: 'dark' })
-  await expect(p.getByTestId('board-card')).toBeVisible()
-  await expect(p.getByTestId('board-card').locator('[data-kind="approval_request"]')).toBeVisible()
-  await shot(p, 'pb06-card-1280-dark')
-  await p.getByTestId('board-card-close').click()
-  await shot(p, 'pb06-board-1280-dark')
-  const e = await open(browser, HAYUN, WIDE, `/boards/${BOARD}`, { lang: 'en' })
+test('F-PB-06 휴대폰 390 · 어둡게 · PC 어둡게 · 영어', async ({ browser }) => {
+  const m = await open(browser, HAYUN, PHONE, `/boards/${SD.PID}`, { theme: 'dark' })
+  await expect(m.getByTestId('board')).toBeVisible()
+  expect(await noOverflow(m)).toBe(true)
+  await shot(m, 'pb06-board-390-dark')
+  await col(m, 'a_demo').scrollIntoViewIfNeeded()
+  await shot(m, 'pb06-board-parallel-390-dark')
+  const w = await open(browser, HAYUN, WIDE, `/boards/${SD.PID}`, { theme: 'dark' })
+  await expect(w.getByTestId('board')).toBeVisible()
+  await shot(w, 'pb06-board-1280-dark')
+  const e = await open(browser, HAYUN, WIDE, `/boards/${SD.PID}`, { lang: 'en' })
   await expect(e.getByTestId('board')).toBeVisible()
   await expect(e.getByTestId('board-request-open')).toContainText('Request')
   await shot(e, 'pb06-board-1280-en')
-  expect([...p.errors, ...e.errors]).toEqual([])
+  expect([...m.errors, ...w.errors, ...e.errors]).toEqual([])
 })

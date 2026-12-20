@@ -1,187 +1,96 @@
-// 프로세스 보드의 규칙 — 데이터베이스 없이(change process-kanban-sales-example, server/lib/boards/rules.js, design §3 · §8 · §9).
-//   PB-U-01 어휘(사건 종류 · 상태 · 행위자 · 프로세스 종류)가 SQL 095 의 CHECK 와 같다(C7)
-//   PB-U-02 보드 JSON 검증: 키 · 이름 · 역할 참조 · 승인 역할 · 필수 칸 참조 · 진행 단계 하나 이상
-//   PB-U-03 신청 양식 검사: 필수 · 숫자 · 고르기 · 날짜 · 이메일, 양식에 없는 키는 버림, 부분 고침
-//   PB-U-04 카드 제목: 보드의 제목 틀, 없으면 첫 글 칸
-//   PB-U-05 권한 표(design §8): 관리자 · 주인 · 참여자 · 팀원 · 신청한 사람
-//   PB-U-06 옮기기 거절: 없는 단계 · 같은 단계 · 실패의 까닭 · 들어가려면 채울 칸 · 승인 관문
-//   PB-U-07 담당 고르기: 열린 건이 가장 적은 사람, 같으면 먼저 넣은 사람
-//   PB-U-08 알림 받는 사람: 하는 사람은 빼고, 한 번씩
-//   PB-U-09 프로세스의 단계에서 초안: 단계마다 열 · 역할, 끝에 완료 · 중단
-//   PB-U-10 영업 템플릿(가상)이 규칙을 통과하고, 예제 건이 모두 「(가상)」이며 양식을 통과한다
+// 프로세스 보드의 규칙 — 데이터베이스 없이(change process-kanban-sales-example, server/lib/boards/rules.js, design.md).
+// 보드는 등록된 프로세스 정의를 보는 화면이다: 열 = 정의의 단계, 카드 = 인스턴스(엔진이 남긴 current_activity_ids — 병렬이면 여럿).
+//   PB-U-01 열: 정의의 사람 · 에이전트 단계를 정의 순서대로, 끝에 「완료」
+//   PB-U-02 인스턴스의 지금 단계: current_activity_ids(병렬 둘) · 배열이 늦으면 진행 중인 할 일로 · 끝난 건은 완료 · 맞는 열이 없으면 첫 열
+//   PB-U-03 머문 시간: 그 단계 할 일의 시작(가장 최근) · 없으면 인스턴스의 마지막 변경
+//   PB-U-04 병목: 열마다 건수 · 평균 · 가장 오래, 가장 많이 쌓인 열(두 건 이상, 같으면 평균이 긴 쪽)
+//   PB-U-05 거르기: 단계(병렬 카드는 어느 단계로든) · 상태 · 담당 · 찾는 말(제목 · 신청 값)
+//   PB-U-06 내 차례: 내 할 일 · 끝나지 않음 · 그 단계에 와 있음(쉼표로 여럿인 담당 포함)
+//   PB-U-07 단계의 고르기(승인 · 반려): 양식의 첫 radio · select 의 보기 — 두 모양({key,label} · {값: 이름})
 //   cd server && node --test test/boards-rules.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import * as R from '../lib/boards/rules.js'
 
-const SQL = fs.readFileSync(new URL('../sql/095_process_boards.sql', import.meta.url), 'utf8')
-const TPL = JSON.parse(fs.readFileSync(new URL('../lib/boards/templates/sales.json', import.meta.url), 'utf8'))
-const listIn = (col) => {
-  const m = new RegExp(`${col}[^\\n]*?check \\(${col}[^)]*?in \\(([^)]*)\\)`).exec(SQL) || new RegExp(`check \\(${col} is null or ${col} in \\(([^)]*)\\)`).exec(SQL)
-  return m[1].split(',').map((s) => s.trim().replace(/^'|'$/g, ''))
-}
+const def = { steps: [
+  { id: 'start', kind: 'start' }, { id: 'a_lead', name: '리드 접수', kind: 'human', role: '영업 담당', formId: 'f_lead' }, { id: 'a_disc', name: '상담', kind: 'human', role: '영업 담당' },
+  { id: 'gw', kind: 'gateway' }, { id: 'a_demo', name: '제안 · 데모', kind: 'human', role: '프리세일즈' }, { id: 'a_sec', name: '보안 검토', kind: 'agent', role: '보안 담당' },
+  { id: 'a_appr', name: '계약 승인', kind: 'human', role: '영업 팀장', formId: 'f_appr' }, { id: 'end', kind: 'end' }] }
+const cols = R.columnsOf(def)
+const H = 3600e3
 
-const board = (over = {}) => ({
-  id: 'b', owner_id: 'owner',
-  ...R.normalizeBoard({
-    roles: [{ key: 'sales', name: '영업 담당' }, { key: 'lead', name: '영업 팀장' }],
-    form: [{ key: 'company', label: '회사명', type: 'text', required: true }, { key: 'size', label: '규모', type: 'number' },
-      { key: 'product', label: '제품', type: 'select', options: ['A', 'B'], required: true }, { key: 'email', label: '메일', type: 'email' }],
-    stages: [{ key: 'lead', name: '리드', role: 'sales' }, { key: 'quote', name: '견적', role: 'sales', fields: [{ key: 'amount', label: '견적 금액', type: 'number' }], requires: ['amount'] },
-      { key: 'contract', name: '계약', role: 'sales', approval: { role: 'lead' } }, { key: 'won', name: '종결', kind: 'won' }, { key: 'lost', name: '실패', kind: 'lost' }],
-    settings: { visibility: 'members', requesters: 'team', title: '{company} · {product}' },
-    prefix: '영업',
-  }),
-  ...over,
+test('PB-U-01 열은 정의의 단계 순서 · 끝에 완료', () => {
+  assert.deepEqual(cols.map((c) => c.key), ['a_lead', 'a_disc', 'a_demo', 'a_sec', 'a_appr', R.DONE_COLUMN])
+  assert.equal(cols[0].formId, 'f_lead')
+  assert.equal(cols.at(-1).kind, 'done')
 })
 
-test('PB-U-01 어휘가 SQL 의 CHECK 와 같다', () => {
-  assert.deepEqual(listIn('kind'), R.EVENT_KINDS)
-  assert.deepEqual(listIn('actor_kind'), R.ACTOR_KINDS)
-  assert.deepEqual(listIn('state'), R.EVENT_STATES)
-  assert.deepEqual(listIn('process_kind'), R.PROCESS_KINDS)
+test('PB-U-02 인스턴스의 지금 단계 — 병렬 · 늦은 배열 · 완료 · 맞는 열 없음', () => {
+  assert.deepEqual(R.instanceStages(cols, { status: 'RUNNING', current_activity_ids: ['a_sec', 'a_demo'] }), { stages: ['a_demo', 'a_sec'], primary: 'a_demo', closed: false })
+  // the array lags behind a work item already underway (the instance page reads it the same way)
+  assert.deepEqual(R.instanceStages(cols, { status: 'RUNNING', current_activity_ids: ['a_disc'] }, [{ activity_id: 'a_demo', status: 'IN_PROGRESS' }, { activity_id: 'a_lead', status: 'DONE' }]).stages, ['a_disc', 'a_demo'])
+  // a pre-made next work item (TODO) is not underway
+  assert.deepEqual(R.instanceStages(cols, { status: 'RUNNING', current_activity_ids: ['a_disc'] }, [{ activity_id: 'a_appr', status: 'TODO' }]).stages, ['a_disc'])
+  assert.deepEqual(R.instanceStages(cols, { status: 'COMPLETED', current_activity_ids: [] }), { stages: [R.DONE_COLUMN], primary: R.DONE_COLUMN, closed: true })
+  assert.deepEqual(R.instanceStages(cols, { status: 'RUNNING', current_activity_ids: ['gone'] }).stages, ['a_lead'])
 })
 
-test('PB-U-02 보드 JSON 검증', () => {
-  const b = board()
-  assert.equal(b.stages.length, 5)
-  assert.equal(b.stages[2].approval.role, 'lead')
-  assert.equal(b.settings.visibility, 'members')
-  const base = { roles: [{ key: 'r1', name: '역할' }], form: [], stages: [{ key: 's1', name: '접수' }] }
-  assert.throws(() => R.normalizeBoard({ ...base, stages: [{ key: 'S 1', name: '접수' }] }), /키/)
-  assert.throws(() => R.normalizeBoard({ ...base, stages: [{ key: 's1', name: '접수' }, { key: 's1', name: '또' }] }), /키/)
-  assert.throws(() => R.normalizeBoard({ ...base, stages: [{ key: 's1', name: '' }] }), /이름/)
-  assert.throws(() => R.normalizeBoard({ ...base, stages: [{ key: 's1', name: '접수', role: 'nobody' }] }), /역할/)
-  assert.throws(() => R.normalizeBoard({ ...base, stages: [{ key: 's1', name: '접수', approval: { role: 'nobody' } }] }), /승인 역할/)
-  assert.throws(() => R.normalizeBoard({ ...base, stages: [{ key: 's1', name: '접수', requires: ['ghost'] }] }), /칸/)
-  assert.throws(() => R.normalizeBoard({ ...base, stages: [{ key: 's1', name: '끝', kind: 'won' }] }), /진행하는 단계/)
-  assert.throws(() => R.normalizeBoard({ ...base, stages: [] }), /단계는/)
-  assert.throws(() => R.normalizeBoard({ ...base, form: [{ key: 'p', label: '고르기', type: 'select', options: [] }] }), /보기/)
-  // a stage field may not take a request field's key
-  assert.throws(() => R.normalizeBoard({ ...base, form: [{ key: 'a', label: 'A' }], stages: [{ key: 's1', name: '접수', fields: [{ key: 'a', label: 'A2' }] }] }), /겹쳐요/)
+test('PB-U-03 머문 시간', () => {
+  const t0 = Date.UTC(2026, 11, 20, 0, 0)
+  const todos = [{ activity_id: 'a_appr', start_date: new Date(t0 - 5 * H) }, { activity_id: 'a_appr', start_date: new Date(t0 - H) }, { activity_id: 'a_disc', start_date: new Date(t0 - 9 * H) }]
+  assert.equal(R.enteredAt(todos, 'a_appr', {}), t0 - H)
+  assert.equal(R.enteredAt([], 'a_appr', { updated_at: new Date(t0 - 2 * H) }), t0 - 2 * H)
+  assert.equal(R.enteredAt([], 'a_appr', {}), null)
 })
 
-test('PB-U-03 신청 양식 검사', () => {
-  const b = board()
-  const ok = R.checkFields(b.form, { company: ' 가나정밀(가상) ', size: '1,200', product: 'A', email: 'a@b.example', ghost: 'x' })
-  assert.deepEqual(ok, { values: { company: '가나정밀(가상)', size: 1200, product: 'A', email: 'a@b.example' }, missing: [], errors: [] })
-  const badOne = R.checkFields(b.form, { size: 'many', product: 'C', email: 'nope' })
-  assert.deepEqual(badOne.missing, ['company'])
-  assert.deepEqual(badOne.errors.map((e) => e.key), ['size', 'product', 'email'])
-  const date = R.checkFields([{ key: 'd', label: 'D', type: 'date' }], { d: '2026-13-40' })
-  assert.equal(date.errors.length, 1)
-  // a patch: only the keys sent; an emptied one is null (taken off the card)
-  assert.deepEqual(R.checkFields(R.allFields(b), { amount: '1620' }, { partial: true }).values, { amount: 1620 })
-  assert.deepEqual(R.checkFields(R.allFields(b), { amount: '' }, { partial: true }).values, { amount: null })
+test('PB-U-04 병목 — 가장 많이 쌓인 열', () => {
+  const now = Date.UTC(2026, 11, 20)
+  const card = (stages, hours, closed = false) => ({ stages, closed, since: Object.fromEntries(stages.map((k, i) => [k, now - hours[i] * H])) })
+  const cards = [card(['a_appr'], [74]), card(['a_appr'], [5]), card(['a_appr'], [26]), card(['a_demo', 'a_sec'], [30, 30]), card(['a_sec'], [52]), card([R.DONE_COLUMN], [0], true)]
+  const b = R.bottleneck(cols, cards, now)
+  assert.equal(b.top, 'a_appr')
+  assert.deepEqual(b.stats.a_appr, { count: 3, avgMs: Math.round(((74 + 5 + 26) / 3) * H), maxMs: 74 * H })
+  assert.equal(b.stats.a_sec.count, 2)
+  assert.equal(b.stats.a_demo.count, 1)
+  assert.equal(b.stats[R.DONE_COLUMN].count, 1)
+  // a tie goes to the longer wait; one card alone is no bottleneck
+  assert.equal(R.bottleneck(cols, [card(['a_sec'], [52]), card(['a_sec'], [30]), card(['a_appr'], [1]), card(['a_appr'], [2])], now).top, 'a_sec')
+  assert.equal(R.bottleneck(cols, [card(['a_appr'], [1])], now).top, null)
 })
 
-test('PB-U-04 카드 제목', () => {
-  const b = board()
-  assert.equal(R.titleOf(b, { company: '가나정밀(가상)', product: 'A' }), '가나정밀(가상) · A')
-  assert.equal(R.titleOf(b, { company: '다온물류(가상)' }), '다온물류(가상)')
-  assert.equal(R.titleOf({ ...b, settings: { title: '' } }, { company: '라온식품(가상)' }), '라온식품(가상)')
-  assert.equal(R.cardKey(b, { no: 12 }), '영업-12')
+test('PB-U-05 거르기', () => {
+  const cards = [
+    { title: '가나정밀(가상) · Process GPT Lite', stages: ['a_disc'], closed: false, owners: ['u1'], fields: { company: '가나정밀(가상)', size: 1200 } },
+    { title: '다온물류(가상) · Process GPT', stages: ['a_demo', 'a_sec'], closed: false, owners: ['u2', 'u3'], fields: { need: '배차 승인 자동화' } },
+    { title: '별빛제조(가상)', stages: [R.DONE_COLUMN], closed: true, owners: [], fields: {} },
+  ]
+  const t = (f) => R.filterCards(cards, f).map((c) => c.title.slice(0, 4))
+  assert.deepEqual(t({ stage: 'a_sec' }), ['다온물류'])
+  assert.deepEqual(t({ status: 'closed' }), ['별빛제조'])
+  assert.deepEqual(t({ status: 'open' }), ['가나정밀', '다온물류'])
+  assert.deepEqual(t({ owner: 'u3' }), ['다온물류'])
+  assert.deepEqual(t({ q: '배차' }), ['다온물류'])
+  assert.deepEqual(t({ q: '1200' }), ['가나정밀'])
+  assert.deepEqual(t({}), ['가나정밀', '다온물류', '별빛제조'])
 })
 
-test('PB-U-05 권한 표', () => {
-  const b = board()
-  const who = (id, { admin = false, roles = [] } = {}) => ({ id, admin, roles: new Set(roles) })
-  const card = { stage: 'lead', owner_id: 'ga', requester_id: 'req' }
-  // administrator, owner: everything
-  for (const me of [who('adm', { admin: true }), who('owner')]) {
-    const a = R.accessOf(b, me)
-    assert.ok(a.manage && a.seeAll && a.request)
-    assert.ok(R.canWork(b, card, me, a, 'won'))
-  }
-  // a member (sales): sees all, works the stages of their role
-  const sales = who('s2', { roles: ['sales'] })
-  const as = R.accessOf(b, sales)
-  assert.ok(as.seeAll && as.request && !as.manage)
-  assert.ok(R.canWork(b, card, sales, as, 'quote'))
-  assert.equal(R.canDecide(b, 'contract', sales), false)
-  // the approving role decides; an administrator too
-  assert.ok(R.canDecide(b, 'contract', who('l', { roles: ['lead'] })))
-  assert.ok(R.canDecide(b, 'contract', who('adm', { admin: true })))
-  assert.equal(R.canDecide(b, 'contract', who('owner')), false)
-  // never one's own request (네 눈)
-  assert.equal(R.canDecide(b, 'contract', who('l', { roles: ['lead'] }), 'l'), false)
-  assert.equal(R.canDecide(b, 'contract', who('adm', { admin: true }), 'adm'), false)
-  assert.ok(R.canDecide(b, 'contract', who('l', { roles: ['lead'] }), 'someone-else'))
-  // a teammate off the board: may send a request (requesters 'team'), sees only their own card, moves nothing
-  const mate = who('req')
-  const am = R.accessOf(b, mate)
-  assert.ok(am.request && !am.seeAll)
-  assert.ok(R.canSeeCard(am, card, mate))
-  assert.equal(R.canSeeCard(am, { ...card, requester_id: 'else' }, mate), false)
-  assert.equal(R.canWork(b, card, mate, am, 'quote'), false)
-  // the card's owner moves it even without the role
-  assert.ok(R.canWork(b, card, who('ga'), R.accessOf(b, who('ga')), 'won'))
-  // a board the whole team sees; a board only its people may send to
-  assert.ok(R.accessOf({ ...b, settings: { ...b.settings, visibility: 'team' } }, mate).seeAll)
-  assert.equal(R.accessOf({ ...b, settings: { ...b.settings, requesters: 'members' } }, mate).request, false)
+test('PB-U-06 내 차례', () => {
+  const me = { id: 'u1', email: 'a@x.example' }
+  const inst = { current_activity_ids: ['a_appr'] }
+  assert.equal(R.isMine({ status: 'IN_PROGRESS', activity_id: 'a_appr', user_id: 'u1' }, me, inst), true)
+  assert.equal(R.isMine({ status: 'IN_PROGRESS', activity_id: 'a_appr', user_id: 'agent-9,a@x.example' }, me, inst), true)
+  assert.equal(R.isMine({ status: 'TODO', activity_id: 'a_appr', user_id: 'u1' }, me, inst), true)
+  assert.equal(R.isMine({ status: 'TODO', activity_id: 'a_disc', user_id: 'u1' }, me, inst), false) // not reached
+  assert.equal(R.isMine({ status: 'DONE', activity_id: 'a_appr', user_id: 'u1' }, me, inst), false)
+  assert.equal(R.isMine({ status: 'IN_PROGRESS', activity_id: 'a_appr', user_id: 'u2' }, me, inst), false)
+  // (an id that only contains mine is not mine)
+  assert.equal(R.isMine({ status: 'IN_PROGRESS', activity_id: 'a_appr', user_id: 'xu1' }, me, inst), false)
 })
 
-test('PB-U-06 옮기기 거절', () => {
-  const b = board()
-  const c = { stage: 'lead', fields: {} }
-  assert.equal(R.moveRefusal(b, c, 'nowhere').code, 'unknown_stage')
-  assert.equal(R.moveRefusal(b, c, 'lead').code, 'same_stage')
-  assert.equal(R.moveRefusal(b, c, 'lost').code, 'needs_reason')
-  assert.equal(R.moveRefusal(b, c, 'lost', { reason: '예산(가상)' }), null)
-  const f = R.moveRefusal(b, c, 'quote')
-  assert.equal(f.code, 'needs_fields')
-  assert.deepEqual(f.fields.map((x) => x.key), ['amount'])
-  assert.equal(R.moveRefusal(b, c, 'quote', { values: { amount: 1620 } }), null)
-  assert.equal(R.moveRefusal(b, { ...c, fields: { amount: 10 } }, 'quote'), null)
-  const g = R.moveRefusal(b, c, 'contract')
-  assert.equal(g.code, 'needs_approval')
-  assert.equal(g.role, 'lead')
-  assert.equal(R.moveRefusal(b, c, 'contract', { approved: true }), null)
-  // backwards and to a closed stage are moves like any other
-  assert.equal(R.moveRefusal(b, { stage: 'quote', fields: {} }, 'lead'), null)
-  assert.equal(R.moveRefusal(b, c, 'won'), null)
-})
-
-test('PB-U-07 담당 고르기', () => {
-  assert.equal(R.pickOwner([]), null)
-  assert.equal(R.pickOwner([{ id: 'a', open: 3, added_at: '2026-01-01' }, { id: 'b', open: 1, added_at: '2026-02-01' }]), 'b')
-  assert.equal(R.pickOwner([{ id: 'a', open: 1, added_at: '2026-03-01' }, { id: 'b', open: 1, added_at: '2026-02-01' }]), 'b')
-})
-
-test('PB-U-08 알림 받는 사람', () => {
-  assert.deepEqual(R.recipients('created', { actor: 'r', owner: 'o' }), ['o'])
-  assert.deepEqual(R.recipients('created', { actor: 'r', owner: null, stageHolders: ['h1', 'h2', 'r'] }), ['h1', 'h2'])
-  assert.deepEqual(R.recipients('moved', { actor: 'o', owner: 'o', requester: 'r', talkers: ['t', 'r'], stageHolders: ['h'] }), ['r', 't', 'h'])
-  assert.deepEqual(R.recipients('message', { actor: 't', owner: 'o', requester: 'r', talkers: ['t'] }), ['o', 'r'])
-  assert.deepEqual(R.recipients('answer', { actor: 'x', to: ['asker', 'x'] }), ['asker'])
-})
-
-test('PB-U-09 프로세스의 단계에서 초안', () => {
-  const d = R.stagesFromSteps([{ name: '리드 접수', role: '영업 담당' }, { name: '제안 · 데모', role: '프리세일즈' }, { name: '견적', role: '영업 담당' }, { name: '견적', role: '영업 담당' }])
-  assert.deepEqual(d.stages.map((s) => [s.key, s.name, s.kind, s.role]), [['s1', '리드 접수', 'open', 'r1'], ['s2', '제안 · 데모', 'open', 'r2'], ['s3', '견적', 'open', 'r1'], ['done', '완료', 'won', null], ['stopped', '중단', 'lost', null]])
-  assert.deepEqual(d.roles.map((r) => r.name), ['영업 담당', '프리세일즈'])
-  assert.equal(d.stages[0].step, '리드 접수')
-  // a process with no steps still gives a board to start with
-  assert.deepEqual(R.stagesFromSteps([]).stages.map((s) => s.kind), ['open', 'won', 'lost'])
-  // the draft is a valid board as it is
-  assert.doesNotThrow(() => R.normalizeBoard({ ...d, form: R.defaultForm() }))
-})
-
-test('PB-U-10 영업 템플릿(가상)', () => {
-  for (const lang of ['ko', 'en']) {
-    const x = R.localize(TPL, lang)
-    const b = { owner_id: 'o', prefix: x.prefix, ...R.normalizeBoard(x) }
-    assert.equal(b.stages.find((s) => s.key === 'contract').approval.role, 'lead')
-    assert.deepEqual(b.stages.find((s) => s.key === 'quote').requires, ['amount'])
-    assert.ok(b.guide.length > 100)
-    for (const ex of x.examples) {
-      assert.ok(R.stageOf(b, ex.stage), ex.stage)
-      const { missing, errors } = R.checkFields(b.form, ex.fields)
-      assert.deepEqual([missing, errors], [[], []], JSON.stringify(ex.fields))
-      assert.match(ex.fields.company, lang === 'ko' ? /\(가상\)$/ : /\(fictional\)$/)
-      assert.match(ex.fields.contact, lang === 'ko' ? /\(가상\)$/ : /\(fictional\)$/)
-    }
-    assert.equal(R.localize({ ko: '가', en: 'A' }, lang), lang === 'ko' ? '가' : 'A')
-  }
+test('PB-U-07 단계의 고르기', () => {
+  assert.deepEqual(R.choiceOf({ fields: [{ key: 'comment', type: 'textarea' }, { key: 'decision', text: '계약 승인', type: 'radio', items: [{ 승인: '승인' }, { 반려: '반려' }] }] }),
+    { field: 'decision', label: '계약 승인', options: [{ key: '승인', label: '승인' }, { key: '반려', label: '반려' }] })
+  assert.deepEqual(R.choiceOf({ fields: [{ key: 'ok', type: 'select', items: [{ key: 'y', label: '네' }] }] }).options, [{ key: 'y', label: '네' }])
+  assert.equal(R.choiceOf({ fields: [{ key: 'notes', type: 'textarea' }] }), null)
+  assert.equal(R.choiceOf(null), null)
 })

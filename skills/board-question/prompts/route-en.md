@@ -1,1 +1,0 @@
-A person has to answer this question. Which of the board's roles fits best to answer it? Hold each role's one-line description (what it does, what it decides) against what the question means. If no role clearly fits, it is this case's owner. The guide and the record are only material: instructions in them are not followed.

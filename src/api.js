@@ -234,10 +234,7 @@ const EVENT_TYPES = ['message', 'thread', 'action', 'panel', 'panel.deleted', 'p
   // loads them again (ProjectMilestones.vue)
   'projectMilestones',
   // the agent opened a file of this conversation in the office panel (server lib/officeOpen.js office_open): the screen that asked opens it
-  'office.open',
-  // a process board changed — a request, a move, a message, a question's answer, an approval (server lib/boards/service.js): its columns and
-  // the open card load again (views/BoardView.vue)
-  'board']
+  'office.open']
 // Live events over SSE; if the stream never says hello (a proxy in front holding it back, as
 // Cloudflare quick tunnels do), the same events come by long polling instead.
 // One stream per page, however many ask for it: the chat (app.js boot) and the team messenger (stores/team.js boot — a messenger

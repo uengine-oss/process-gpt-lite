@@ -23,23 +23,6 @@ export const pool = new pg.Pool(config.db)
 // listener the 'error' event would take the whole server down
 pool.on('error', (e) => console.warn('[db] idle client error:', e.message))
 export const q = (text, params) => pool.query(text, params).then((r) => r.rows)
-// One user action that changes several rows = one transaction (Lite 로직 배치 헌법 C3 「한 동작 = 한 API = 한 트랜잭션」 — the shared
-// helper, so a module does not make its own). fn gets a query function with q's shape (rows back); what it returns is tx's answer.
-// An error inside rolls everything back and is thrown on. Model calls and other slow outside work stay out of fn.
-export async function tx(fn, { db = pool } = {}) {
-  const c = await db.connect()
-  try {
-    await c.query('begin')
-    const out = await fn((text, params) => c.query(text, params).then((r) => r.rows))
-    await c.query('commit')
-    return out
-  } catch (e) {
-    await c.query('rollback').catch(() => {})
-    throw e
-  } finally {
-    c.release()
-  }
-}
 // A few connections of their own for short queries that must answer within seconds or fail — a shared folder's disk leases
 // (folders/seats.js): never queued behind a busy pool, never left waiting on a stalled database (a time limit to connect and one for each
 // query, both on this side — no startup parameter: a pooler in front of the database, PgBouncer or Supavisor, may refuse those). Idle,
