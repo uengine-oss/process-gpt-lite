@@ -1,4 +1,4 @@
-// 후행 습관의 끝까지 — 실제 에이전트가 슬라이드를 만들고, 후행 작업을 두 번 보면 세 번째에 먼저 묻고, 눌러서 실행한다 (spec pgpt-pro_followup-habits)
+// 후행 습관의 끝까지 — 실제 에이전트가 슬라이드를 만들고, 후행 작업을 두 번 보면 세 번째에 먼저 묻고, 눌러서 실행한다 (spec followup-habits)
 import { test, expect } from '../../lib/fixtures.js'
 import { ask, since, waitFor } from '../../lib/agent.js'
 

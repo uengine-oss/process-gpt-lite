@@ -1,4 +1,4 @@
-// 말로 프로세스 지도 고치기 · 더하기(design-v0.3 §30): a person says what to change — on the map's instruction box, in chat, or on a step of
+// 말로 프로세스 지도 고치기 · 더하기: a person says what to change — on the map's instruction box, in chat, or on a step of
 // a running case — and the words become operations on the company's process map, the same corrections 다듬기 keeps (refine.js
 // pro_corrections, source said, why = the words). Three scopes, from what is selected: nothing → a new process from words; a process → change
 // it; steps/ways inside it → change only within that range (enforced here, not only in the prompt: what the words ask outside is not applied

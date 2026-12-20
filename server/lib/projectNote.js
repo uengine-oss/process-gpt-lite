@@ -401,6 +401,8 @@ export async function noteRow(userId, threadId) {
     order by m.created_at desc, m.id desc limit 1`, [threadId, userId])
   return row ? { id: row.id, note: normalize(row.content.projectNote), at: row.created_at, change: row.content.projectNote.change || null } : null
 }
+// the rows a room keeps: the current one and `keep` older ones as its history (spec project-room 「최근 행 + 그 앞의 20개」)
+export const rowsKept = (keep = DEFAULTS.keepRows) => keep + 1
 // a new row (the older ones are its history, keepRows of them) — never through addMessage: it is not a chat message and does not move the room
 // change: what made this row (changeOf) — the plan's history
 export async function saveNote(userId, threadId, note, { editedBy = 'assistant', upTo, keep = DEFAULTS.keepRows, change = null } = {}) {
@@ -410,7 +412,7 @@ export async function saveNote(userId, threadId, note, { editedBy = 'assistant',
   const [m] = await q(`insert into pro_messages(thread_id, role, kind, content) values ($1, 'system', 'note', $2) returning id, created_at`, [threadId, { projectNote: n }])
   // (the plan's rows only: the project's milestones are kind note too — lib/projectMilestones.js keeps its own)
   const gone = await q(`delete from pro_messages where thread_id=$1 and kind='note' and jsonb_typeof(content->'projectNote') = 'object' and id not in
-    (select id from pro_messages where thread_id=$1 and kind='note' and jsonb_typeof(content->'projectNote') = 'object' order by created_at desc, id desc limit $2) returning id`, [threadId, keep])
+    (select id from pro_messages where thread_id=$1 and kind='note' and jsonb_typeof(content->'projectNote') = 'object' order by created_at desc, id desc limit $2) returning id`, [threadId, rowsKept(keep)])
   // (a change whose row left the history can no longer be taken back: its chips stop offering 「되돌리기」 — review PR #105 #10)
   if (gone.length) {
     const chips = await q(`update pro_messages set content = jsonb_set(content, '{planChange,gone}', 'true'::jsonb) where thread_id=$1 and kind='chip'
@@ -824,7 +826,7 @@ export async function habitsFor(userId, threadId) {
 
 // ---------- the person ----------
 // the plan's history, newest first: one entry per row (the change that made it)
-export async function historyOf(threadId, limit = DEFAULTS.keepRows) {
+export async function historyOf(threadId, limit = rowsKept()) {
   const rows = await q(`select id, created_at, content->'projectNote'->'change' as change, content->'projectNote'->>'editedBy' as by from pro_messages
     where thread_id=$1 and kind='note' and jsonb_typeof(content->'projectNote') = 'object' order by created_at desc, id desc limit $2`, [threadId, limit])
   return rows.map((r, i) => {

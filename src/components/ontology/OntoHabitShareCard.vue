@@ -1,5 +1,5 @@
 <script setup>
-// 일의 방법 공유(design-v0.3 §10, server lib/ontology/ways.js askShare): 「이 순서를 기억할게요」 다음에 한 번 묻는 카드.
+// 일의 방법 공유(server lib/ontology/ways.js askShare): 「이 순서를 기억할게요」 다음에 한 번 묻는 카드.
 // 「공유하기」면 그 습관의 목표(일) 아래 방법 후보가 되고(이름 · 걸린 시간 · 받아들인 비율과 함께), 「나만 쓰기」면 어디에도 보이지
 // 않는다. 답은 서버가 카드에 남기고(state · task), 이 기기에서는 답한 즉시 그 결과를 보인다.
 import { computed, ref } from 'vue'

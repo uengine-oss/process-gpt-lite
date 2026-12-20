@@ -1,4 +1,4 @@
-// E2E S1b 「메일 보관함」 (spec pgpt-pro_process-ontology, design-v0.3 §16): after S1 read 장진영's mailbox, every mail read is in
+// E2E S1b 「메일 보관함」 (spec pgpt-pro_process-ontology): after S1 read 장진영's mailbox, every mail read is in
 // her own mail archive with its whole body and attachment list; the mail history and the map keep no sentence of it; another
 // person cannot open it.
 //   PRO_API=http://ax.localhost:8790 node test/ontology-archive.e2e.mjs      (after ontology-map.e2e.mjs)
@@ -22,7 +22,7 @@ async function signIn(email) {
 }
 const boss = await signIn('pro-ax-jinyoung@uengine.org')
 
-// 메일 보관함(design-v0.3 §16): 읽은 메일은 주인 몫으로 본문 전체까지 남는다 — 회사 지도 · 메일 이력에는 원문이 없고, 다른 사람은 못 연다
+// 메일 보관함: 읽은 메일은 주인 몫으로 본문 전체까지 남는다 — 회사 지도 · 메일 이력에는 원문이 없고, 다른 사람은 못 연다
 await step('메일 보관함: 읽은 메일은 본문 전체로 주인 몫에 남고, 다른 사람은 열 수 없다', async () => {
   const cut = new Date(ARCHIVE.today).getTime() - 90 * 86_400_000
   const inWindow = ARCHIVE.mails.filter((x) => new Date(x.date).getTime() >= cut)

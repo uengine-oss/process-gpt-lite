@@ -1,4 +1,4 @@
-// 역할(design-v0.3 §3.2 · §3.3): a role is a point of view on expertise — what it is for, which competencies it needs, who
+// 역할: a role is a point of view on expertise — what it is for, which competencies it needs, who
 // plays it (people, later agents) and what it carries in the company's processes. The numbers come from the map
 // (structure.js); the definition and competencies are drafted by the model from that evidence and confirmed by an admin,
 // the same way a task's definition is.
@@ -23,7 +23,7 @@ export async function roleView(key) {
   const doing = g.performedBy.filter((p) => p.to === key).sort((a, b) => b.n - a.n)
     .map((p) => ({ task: p.from, n: p.n, share: p.share, skills: tasks.get(p.from)?.skills || [], checkpoints: tasks.get(p.from)?.checkpoints || [], single: (role.single_tasks || []).includes(p.from) }))
   const routines = g.processes.filter((p) => p.kind === 'routine' && p.role === key)
-  // the role's routine steps the habit setting lets through (the same rule as the map, design-v0.3 §4)
+  // the role's routine steps the habit setting lets through (the same rule as the map)
   const settings = await habitSettings()
   const own = g.triggers.filter((t) => String(t.scope) === `role:${key}`)
   const routineTasks = own.filter((t) => shownRoutine(t, settings)).map((t) => ({ task: t.to, people: t.people, source: t.source, event: t.from, autonomy: t.autonomy || 'ask' }))

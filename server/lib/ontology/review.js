@@ -1,4 +1,4 @@
-// 학습 순환의 사람 몫(design-v0.2 §7.2 · §7.3): the review agenda and its decisions. The agenda is computed — paths
+// 학습 순환의 사람 몫: the review agenda and its decisions. The agenda is computed — paths
 // that firmed up (their probability rose against four weeks ago), retirement candidates (the Poisson test: at their old
 // rate they should have shown up more than 3 times since, and did not), pinned steps a case went around — and a person
 // decides: pin · unpin · retire · revive, effective now or from a later date (Ontological's valid time). Each decision
