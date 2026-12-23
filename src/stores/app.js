@@ -15,6 +15,7 @@ import { watchAwareness } from '../awarenessStatus.js'
 import { keyOf as chatKeyOf } from '../chatAgent.js'
 import { readListOpen, saveListOpen } from '../threadList.js'
 import { homeAtStart } from '../leftColumn.js'
+import { removalKey, removedIds, setRemoved, visibleArtifacts } from '../artifactRemoval.js'
 import { artifactScope, artifactItems, readFolded, saveFolded } from '../artifactScope.js'
 import { topicOf, topicList } from '../projectTopics.js'
 import { forkConvs, forkOfConv } from '../projectForks.js'
@@ -148,6 +149,7 @@ export const useApp = defineStore('app', {
     // by double-clicking 「채팅」 (TopBar), remembered in this browser (src/threadList.js)
     threadList: readListOpen(),
     // the files list in the right column folded to its rail of icons (components/ArtifactList.vue), remembered in this browser
+    artifactRemovalRevision: 0,
     artifactsFolded: readFolded(),
     // a project's files in the box and the list: 'folders' (folder tiles, drill-down — src/folderView.js) or 'recent' (newest first, as before)
     artifactView: readView(),
@@ -267,7 +269,13 @@ export const useApp = defineStore('app', {
     convOf(s) { return convsOf(s.messages[s.mainThread?.id] || [], { briefId: s.conversations.find((c) => c.kind === 'brief')?.id }) },
     // The files the view on screen made (src/artifactScope.js): the whole chat, one conversation of it, or a project's room — newest
     // first, each with the conversation it came from (the right column's list and the pile both show these)
-    artifacts(s) {
+    artifacts() { return visibleArtifacts(this.artifactCandidates, this.removedArtifactIds) },
+    artifactRemovalKey(s) { return removalKey(s.me?.user?.id, s.activeId) },
+    removedArtifactIds(s) {
+      void s.artifactRemovalRevision
+      return removedIds(this.artifactRemovalKey)
+    },
+    artifactCandidates(s) {
       const scope = artifactScope({ mode: s.mode, activeId: s.activeId, mainId: s.mainThread?.id, convFilter: s.convFilter, topicFilter: s.topicFilter, projectIds: s.projects.map((p) => p.id) })
       if (!scope) return { scope, items: [] }
       // one sub-topic of a project: its files only — a sub-room's (a fork's) are its working copy's
@@ -294,6 +302,12 @@ export const useApp = defineStore('app', {
     convList(s) { return convRows(s.conversations, s.messages[s.mainThread?.id] || [], this.convOf) },
   },
   actions: {
+    setArtifactRemoved(key, msg, removed) {
+      if (key !== this.artifactRemovalKey || !this.artifactCandidates.items.some((x) => x.msg.id === msg.id)) return false
+      if (!setRemoved(key, msg, removed)) return false
+      this.artifactRemovalRevision++
+      return true
+    },
     // Replacing or closing the open document: the sheet saves what is left in it first (OfficeSheet
     // registers onOfficeLeave; it answers false to stay open — a save that did not finish, said on the sheet).
     // The agent opened a file of this conversation in the office panel (office_open — server lib/officeOpen.js; 2026-12-07 it told the

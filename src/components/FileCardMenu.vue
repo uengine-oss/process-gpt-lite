@@ -86,6 +86,26 @@ async function toProject() {
   } catch (e) { if (!gone) proj.err = e?.message || '프로젝트 카드를 만들지 못했어요. 다시 눌러 주세요.' } finally { proj.busy = false }
 }
 // 여러 개 고르기: this file picked, the picking on (the bar in the composer's place — a page with a chat column; not while picking already)
+const removalKey = app.artifactRemovalKey
+const canRemove = computed(() => removalKey && removalKey === app.artifactRemovalKey && isCard(props.msg)
+  && app.artifactCandidates.items.some((x) => x.msg.id === props.msg.id))
+const removed = computed(() => app.removedArtifactIds.has(props.msg.id))
+const removalError = ref(false)
+const cancelRemoval = ref(null)
+const confirmingId = ref(null)
+async function confirmRemoval() {
+  confirmingId.value = props.msg.id
+  step.value = 'remove'
+  await nextTick()
+  cancelRemoval.value?.focus()
+}
+function updateRemoval(remove) {
+  if (!canRemove.value || (remove && confirmingId.value !== props.msg.id) || !app.setArtifactRemoved(removalKey, props.msg, remove)) {
+    removalError.value = true
+    return
+  }
+  close(true)
+}
 const canPick = computed(() => isCard(props.msg) && picking.hosts > 0 && !picking.on)
 function startPicking() { const m = props.msg; close(); startPick(m) }
 async function file(to) {
@@ -101,7 +121,7 @@ async function pick() {
   await f.value.loadList()
   if (!gone && (document.activeElement === sheet.value || !sheet.value?.contains(document.activeElement))) focusFirst()
 }
-function back() { step.value = 'menu'; if (f.value) f.value.err = ''; focusFirst() }
+function back() { removalError.value = false; step.value = 'menu'; if (f.value) f.value.err = ''; focusFirst() }
 // 다른 앱으로 보내기 (the same files 팀원에게 공유 takes — the server checks it again): its step in this menu
 function sendOut() { step.value = 'link' }
 function openFolder() { close(); f.value.openFolder() }
@@ -116,7 +136,7 @@ const newName = computed({ get: () => f.value?.newName || '', set: (v) => { f.va
         <header>
           <button v-if="step !== 'menu'" class="x press" aria-label="뒤로" data-test="file-menu-back" @click="back"><Icon name="back" :size="17" /></button>
           <div class="hd">
-            <h2>{{ step === 'pick' ? '정리할 지식 고르기' : step === 'link' ? '다른 앱으로 보내기' : '파일' }}</h2>
+            <h2>{{ step === 'remove' ? '내 산출물 목록에서 삭제할까요?' : step === 'pick' ? '정리할 지식 고르기' : step === 'link' ? '다른 앱으로 보내기' : '파일' }}</h2>
             <p class="sub" data-no-i18n>{{ c.name }}</p>
           </div>
           <button class="x press" aria-label="닫기" data-test="file-menu-close" @click="close(true)"><Icon name="close" :size="17" /></button>
@@ -135,6 +155,14 @@ const newName = computed({ get: () => f.value?.newName || '', set: (v) => { f.va
           <button v-if="canDownload" class="mi press" role="menuitem" data-test="file-menu-download" :aria-disabled="dl.busy ? 'true' : null" @click="download">
             <span class="ic"><Icon name="down" :size="18" /></span><span class="mt"><b>{{ dl.busy ? '내려받는 중…' : '내려받기' }}</b><small>이 파일을 기기에 저장해요</small></span>
           </button>
+          <template v-if="canRemove">
+            <button v-if="removed" class="mi press" role="menuitem" data-test="file-menu-restore" @click="updateRemoval(false)">
+              <span class="ic"><Icon name="undo" :size="18" /></span><span class="mt"><b>내 산출물 목록에 복원</b><small>이 기기에서 다시 표시해요</small></span>
+            </button>
+            <button v-else class="mi press" role="menuitem" data-test="file-menu-remove" @click="confirmRemoval">
+              <span class="ic danger"><Icon name="trash" :size="18" /></span><span class="mt"><b>내 산출물 목록에서 삭제</b><small>이 기기에서만 목록에서 빼요</small></span>
+            </button>
+          </template>
           <button v-if="canShare" class="mi press" role="menuitem" data-test="file-menu-send-out" @click="sendOut">
             <span class="ic"><Icon name="share" :size="18" /></span><span class="mt"><b>다른 앱으로 보내기</b><small>카톡 · 문자 · SNS 로 링크를 보내요 · 받은 사람은 로그인하면 봐요</small></span><Icon name="chevron" :size="14" />
           </button>
@@ -170,6 +198,14 @@ const newName = computed({ get: () => f.value?.newName || '', set: (v) => { f.va
           </div>
         </div>
 
+        <div v-else-if="step === 'remove'" class="removal menu-scroll">
+          <p>이 기기의 내 목록에서만 사라져요. 대화와 원본 파일, 다른 사람의 목록은 그대로예요.</p>
+          <p>대화의 파일 메뉴에서 다시 복원할 수 있어요.</p>
+          <footer>
+            <button ref="cancelRemoval" class="pill-btn" data-test="file-menu-remove-cancel" @click="back">취소</button>
+            <button class="go" data-test="file-menu-remove-confirm" @click="updateRemoval(true)">목록에서 삭제</button>
+          </footer>
+        </div>
         <ShareLinkStep v-else-if="step === 'link'" :msg="msg" />
 
         <template v-else-if="step === 'pick' && f">
@@ -186,7 +222,8 @@ const newName = computed({ get: () => f.value?.newName || '', set: (v) => { f.va
           </form>
         </template>
 
-        <p v-if="f?.err || dl.err || proj.err" class="err" role="alert" data-test="file-menu-error">{{ f?.err || dl.err || proj.err }}</p>
+        <p v-if="removalError" class="err" role="alert">목록 변경을 저장하지 못했어요. 기기 저장 공간과 파일을 확인해 주세요.</p>
+        <p v-else-if="f?.err || dl.err || proj.err" class="err" role="alert" data-test="file-menu-error">{{ f?.err || dl.err || proj.err }}</p>
       </div>
     </div>
   </Teleport>
@@ -220,6 +257,11 @@ h2 { margin: 2px 0 0; font-size: 17px; font-weight: 600; }
 .nf { display: flex; gap: 6px; }
 .nf input { flex: 1; min-width: 0; height: 38px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--hairline); background: var(--field-bg); color: var(--text-primary); font: inherit; font-size: 14px; outline: 0; }
 .go { flex: none; height: 38px; padding: 0 14px; border-radius: 19px; background: var(--text-primary); color: var(--text-primary-on); font-size: 13.5px; font-weight: 600; }
+.danger { color: var(--color-error); }
+.removal p { font-size: 14px; line-height: 1.5; margin: 8px 4px; }
+.removal footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.removal .go { color: white; background: #bc3030; }
+.sheet[data-step="remove"] .sub { white-space: normal; overflow-wrap: anywhere; }
 .go:disabled { opacity: .45; }
 .err { margin: 0; color: var(--color-error, #c62828); font-size: 12.5px; overflow-wrap: anywhere; }
 @media (max-width: 760px) {
