@@ -223,3 +223,12 @@ test('BQ-T-09 에이전트가 시작한 작업의 파일: 사람이 말한 사�
   assert.deepEqual(await uploadAllowed(onSite('other.example'), agent({ asked: '보고서.pdf 를 other.example 에 올려 줘' }), { ...madeFile, origin: 'agent' }, undefined, said.deps), { yes: true })
   assert.deepEqual([said.seen.judged.length, said.seen.cards.length], [1, 0])
 })
+
+test('NotebookLM report handoff distinguishes the Drive picker from the local upload control', () => {
+  const md = fs.readFileSync(new URL('../../skills/notebooklm/SKILL.md', import.meta.url), 'utf8')
+  const report = md.split('### 방금 만든 보고서 자체를 소스로 넣을 때')[1]?.split('\n## ')[0] || ''
+  assert.match(report, /이 작업의 파일.*없을 때만 pick_file/)
+  assert.match(report, /Drive 최근 파일.*창만 닫는다.*현재 번호.*attach_file/)
+  assert.match(report, /취소하면 다른 경로로 다시 올리지 않는다/)
+  assert.match(report, /소스 목록.*가져오기가 끝나야/)
+})

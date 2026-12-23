@@ -66,7 +66,7 @@ export async function cardFor(user, msgId) {
   return (await cardsFor(user, [msgId])).get(String(msgId).toLowerCase()) || null
 }
 
-export async function openFileCard(user, msgId) {
+export async function openFileCard(user, msgId, { preferRoom = false } = {}) {
   const m = await cardFor(user, msgId)
   if (!m) throw err(404, L('파일 카드를 찾지 못했어요.', "I couldn't find the file card."))
   const c = m.content || {}
@@ -80,7 +80,11 @@ export async function openFileCard(user, msgId) {
     if (now) return now
     // (the card's own copy only: not the folder it kept from an earlier opening — that line is gone, or no longer this person's to edit)
     if (c.url) return { ...c, folder: undefined, opened: true, projectGone: true }
-    const old = await workspaceOpen(user, m, c).catch(() => null)
+    const old = await workspaceOpen(user, m, c).catch((e) => {
+      if (e.status === 404 || e.code === 'ENOENT') return null
+      if (e.status === 413) throw e
+      throw err(503, L('파일 사본을 열지 못했어요. 잠시 후 다시 시도해 주세요.', 'Could not open the file copy. Try again later.'))
+    })
     if (old) return { ...old, folder: undefined, opened: true, projectGone: true }
     throw err(410, L('이 파일은 프로젝트 지식에서 지워졌어요(또는 옮겨졌어요).', 'This file was deleted from the project knowledge (or moved).'))
   }
@@ -110,7 +114,7 @@ export async function openFileCard(user, msgId) {
   if (c.copyGone) throw err(410, L('이 파일은 받은 지 오래되어 저장소에서 지웠어요.', 'This file was removed from storage a while after it was received.'))
   // a private card (a mail's attachment, its edited copy — lib/mailAttachments.js): a signed address for this opening, never stored
   if (c.private?.key) return (await import('./mailAttachments.js')).openPrivateCard(c)
-  return workspaceOpen(user, m, c)
+  return workspaceOpen(user, m, c, { preferRoom })
 }
 
 // The project's folder file a card names (projectFile — folders/threadFolders.js projectFileOf), as that path is now: main for the project's own
@@ -194,17 +198,25 @@ export async function cardSource(user, row) {
 }
 
 // a file the agent left in its workspace: published for this person (a document the editor's way), the card keeps the link
-async function workspaceOpen(user, m, c) {
+async function workspaceOpen(user, m, c, { preferRoom = false } = {}) {
   const p = String(c.path || '')
   if (!p.startsWith('/workspace/') || p.split('/').includes('..')) throw err(400, L('작업 공간의 파일만 열 수 있어요.', 'Only files in the workspace can be opened.'))
   const name = c.name || path.basename(p)
+  const report = m.role === 'agent' && /^\/workspace\/\.bpmn\/[^/]+\/.+\.(?:md|markdown)$/i.test(p)
   const host = await workspaceHostPath(p).catch(() => null)
   const root = await workspaceHostPath('/workspace').catch(() => null)
   if (!host || !root) {
     // the agent's pods are elsewhere: the room folder deepagents left in storage (lib/roomStore.js)
-    const stored = await fetchRoomFile(p)
+    const stored = await fetchRoomFile(p, { strict: report })
     if (!stored) throw err(404, L('파일이 작업 공간에 더 이상 없어요.', 'The file is no longer in the workspace.'))
     if (stored.buf.length > MAX) throw err(413, L('파일이 너무 커요(50MB 초과).', 'The file is too large (over 50 MB).'))
+    // Never republish a stored report or persist its address. Sign only the
+    // exact existing room object for this authorized opening.
+    if (report) {
+      const { data, error } = await admin.storage.from('files').createSignedUrl(roomPrefix(p), 300)
+      if (error || !data?.signedUrl) throw err(503, L('파일 사본을 열지 못했어요. 잠시 후 다시 시도해 주세요.', 'Could not open the file copy. Try again later.'))
+      return { ...c, url: data.signedUrl, roomPreview: true }
+    }
     const pub = editable(name) ? await publish(user.id, p) : await publishPlain(user.id, stored.buf, name)
     const u = await updateMessage(user.id, m.id, { url: pub.url, ext: pub.ext })
     return u?.content || { ...c, url: pub.url }
@@ -215,6 +227,8 @@ async function workspaceOpen(user, m, c) {
   const st = await fs.stat(real)
   if (!st.isFile()) throw err(404, L('파일이 아니에요.', "It isn't a file."))
   if (st.size > MAX) throw err(413, L('파일이 너무 커요(50MB 초과).', 'The file is too large (over 50 MB).'))
+  // Preserve the workroom editor for local reports, but only on the UI's explicit request.
+  if (preferRoom && report) return c
   // documents go the editor's way (lib/office.js publish); other files as they are
   const pub = editable(name) ? await publish(user.id, p) : await publishPlain(user.id, await fs.readFile(real), name)
   const u = await updateMessage(user.id, m.id, { url: pub.url, ext: pub.ext })

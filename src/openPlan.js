@@ -29,7 +29,7 @@ export const loose = (p) => /^\/workspace\//.test(p || '') && !roomOf(p)
 
 // c: a file card's content {name, url, path, type}; craftMissing(editor): that ArtCraft app is not served by this install;
 // edit: the person asked to edit it (the viewer's 「… 로 편집」)
-export function openPlan(c, { craftMissing = () => false, edit = false } = {}) {
+export function openPlan(c, { craftMissing = () => false, edit = false, generatedCard = false } = {}) {
   const f = c || {}
   const sheet = googleSheetUrl(f.source)
   if (sheet) return { how: 'google', url: sheet }
@@ -53,6 +53,9 @@ export function openPlan(c, { craftMissing = () => false, edit = false } = {}) {
     return { how: 'link', url: f.url, reason: editor ? `이 설치에는 ${CRAFT_NAMES[editor] || editor} 앱이 없어 앱 안에서 열 수 없어요.` : '앱 안에서 열 수 없는 형식이에요.' }
   }
   const r = roomOf(f.path)
+  // An agent's report may only exist in room storage on a different worker.
+  // Ask once by card ID. If it is local, the server returns the unchanged card.
+  if (r && generatedCard && /\.(?:md|markdown)$/i.test(r[2])) return { how: 'fetch', preferRoom: true }
   if (r) return { how: 'workroom', room: r[1], file: r[2] }
   return { how: 'none', reason: '열 파일을 찾지 못했어요.' }
 }

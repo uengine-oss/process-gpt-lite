@@ -884,7 +884,7 @@ app.post('/api/reviews', auth, async (req, res) => {
 // a short note from the page into the person's own thread (e.g. "the recolour lost strokes, redone")
 // a file card whose file sits in the workspace outside any conversation folder: publish and open it
 app.post('/api/messages/:id/open-file', auth, async (req, res) => {
-  try { res.json(await openFileCard(req.user, req.params.id)) } catch (e) { res.status(e.status || 500).json({ error: e.message }) }
+  try { res.json(await openFileCard(req.user, req.params.id, { preferRoom: req.query.preferRoom === '1' })) } catch (e) { res.status(e.status || 500).json({ error: e.message }) }
 })
 app.post('/api/threads/:id/note', auth, async (req, res) => {
   const t = await getThread(req.user.id, req.params.id)

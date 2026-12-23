@@ -8,6 +8,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { config } from '../config.js'
+import { L } from './lang.js'
 import { admin, q } from './supa.js'
 import { linkOnPath } from './noLinks.js'
 import * as TD from './tempDirs.js'
@@ -82,10 +83,13 @@ export async function fetchRoomDir(dir) {
   } catch (e) { await TD.dropTemp(tmp); throw e }
 }
 // one file of a room folder from storage, or null
-export async function fetchRoomFile(file) {
+export async function fetchRoomFile(file, { strict = false } = {}) {
   const key = roomPrefix(file)
   if (!key || /^skills\/[^/]+\/[^/]+$/.test(key)) return null
   const { data, error } = await admin.storage.from('files').download(key)
+  if (strict && error && Number(error.statusCode ?? error.status) !== 404 && error.code !== 'NoSuchKey') {
+    throw Object.assign(new Error(L('파일 저장소에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.', 'File storage temporarily unavailable')), { status: 503 })
+  }
   return error || !data ? null : { buf: Buffer.from(await data.arrayBuffer()), type: data.type || '' }
 }
 

@@ -5053,7 +5053,10 @@ export async function localCopy(f, userId = null) {
   if (!key) {
     // (a file of this conversation in the agent's workspace on other machines — its pods: the room's copy deepagents keeps in storage, as
     // opening its card reads it (lib/fileCards.js), else the copy the agent's own stream named for it this turn)
-    const kept = inWorkspace && !root ? await import('./roomStore.js').then((R) => R.fetchRoomFile(f.path)).catch(() => null) : null
+    // A finished card may live on a different worker even when this host has
+    // a workspace. Never substitute an older stored file for a live turn or a rejected link.
+    const remoteCard = !there && f.from === 'artifact' && String(f.cid || '').startsWith('card:')
+    const kept = inWorkspace && (!root || remoteCard) ? await import('./roomStore.js').then((R) => R.fetchRoomFile(f.path)).catch(() => null) : null
     const got = kept?.buf || (f.origin === 'agent' && f.stream ? await streamCopy(f.stream) : null)
     // (a file the agent's turn wrote on its own machines is stored only when that turn ends — lib/roomStore.js — so it cannot be had yet)
     if (!got) throw new Error(String(f.cid || '').startsWith('turn:') && inWorkspace && !root
