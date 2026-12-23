@@ -5733,3 +5733,24 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run php -- env RT_WORKERS=1 npx playwr
 | 이 프로젝트의 원칙이 다른 방식 · 외부 금지를 정하면 원칙을 따름 · 다른 일(요약 · 일정 · 질문 · 「노트북」 배터리)은 고르지 않음 | 설계 결정 4 | eval W01 · W02 · N01~N07 | 실제 모델 | ⏳(오케스트레이터 실행) |
 | 에이전트 모델의 게이트웨이 오류 → 같은 대화로 한 번 더(쪽지) → 두 번째 답만, 오류 글 · 주소 · 모델 이름 없음 · 작업 기록은 가린 첫 줄 | 녹화 12-19 | ME-I-01 · F-PHP-04 | 통합 · feature | ✅ |
 | 한 번 더도 실패 → 「한 번 더 해 봤지만」, 세 번째 없음 · 링크 미리보기 없음 · 401 은 다시 보내지 않음 · 첫 시도의 파일은 카드로 | 설계 결정 7 | ME-I-02~04 · F-PHP-05 | 통합 · feature | ✅ |
+
+### 202. 파일 메뉴의 「내 산출물 목록에서 삭제」 · 「내 산출물 목록에 복원」 — 이 기기 · 이 계정 · 이 방의 내 목록에서만 빼고, 원래 대화의 카드에서 되돌린다 (스펙 `chat-artifacts` 추가 「내 산출물 목록에서 파일을 삭제하고 복원한다」, change `openspec/changes/artifact-list-remove`(ADR `design.md`))
+
+근거: 2026-12-22 태블릿 검토 녹화 — 「산출물을 삭제하는 버튼이 없어. 삭제하는 메뉴가 없다」(길게 누르면 열기 · 내려받기만). 삭제의 뜻을 가장 좁게 잡았다 — 대화 원문 · 원본 파일 · 다른 사람의 목록은 그대로, 브라우저 localStorage `pgl-artifacts-removed:[사람, 방]` 에 카드 ID 만. 자체 스택에서 실행한다(이 작업 트리의 BFF · Vite, 개발 DB · 저장소). 대화와 파일 카드는 에이전트가 남긴 모양 그대로 DB에 넣는다(모델 · 에이전트 없음 — 모든 주소 127.0.0.1:9). 사람 · 회사는 가상이다(윤가람 · 정하윤, 가나정밀). 사진은 change 폴더 `e2e/f-alr-*.png`.
+
+```bash
+node --test server/test/artifactRemoval.test.js server/test/chatArtifacts.test.js server/test/fileGroups.test.js server/test/folderView.test.js server/test/projectTopics.test.js   # 새 3 + 회귀 57 = 60
+cd e2e && ~/.claude/tools/lite/reclock.sh run alr-e2e -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/artifact-list-remove.spec.js   # F-ALR-01~06 (자체 스택 19700~ · 19712~)
+# (server/node_modules 에 word-extractor 가 없는 작업 트리면 NODE_PATH=<그것이 든 server/node_modules>)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| PC 1440 오른쪽 목록에서 오른쪽 클릭 → 「내 산출물 목록에서 삭제」 → 확인 화면(대상 · 영향 범위 · 복원 길, 초점 「취소」) → 취소하면 그대로 · 확정하면 목록 5 → 4, 채팅 카드는 남음, 새로고침 뒤에도 빠짐, DB 메시지 수 그대로, localStorage 에는 [사람, 방] 열쇠에 카드 ID 하나만 | 녹화 12-22 · 시나리오 「삭제를 취소하거나 확정한다」 | F-ALR-01 · ALR 단위 1 | feature · 단위 | ✅ |
+| 원래 대화의 파일 카드 메뉴 「내 산출물 목록에 복원」 → 같은 행이 돌아옴(4 → 5), 새 메시지 · 새 파일 없음 | 시나리오 「원래 대화에서 복원한다」 | F-ALR-01 · 05 · 06 | feature | ✅ |
+| 같은 경로 두 판: 최신 카드를 빼도 지난 판이 대신 나타나지 않음(경로 묶기 뒤에 거름) · 그 뒤에 생긴 새 판은 보임 | 시나리오 「방별로 최신 파일에만 적용한다」 | F-ALR-02 · ALR 단위 2 | feature · 단위 | ✅ |
+| 채팅에서 뺀 파일이 프로젝트 방 · 정하윤의 목록에는 그대로, 채팅으로 돌아오면 여전히 빠짐 | 같은 시나리오 「다른 방과 다른 계정」 | F-ALR-03 | feature | ✅ |
+| 저장소가 setItem 을 거절하면 「목록 변경을 저장하지 못했어요 …」 알림, 목록에서 빼지 않음 · 깨진 값 · 범위 없음 · 카드 아닌 것은 거짓 성공 없음 | 시나리오 「저장소를 사용할 수 없다」 | F-ALR-04 · ALR 단위 3 | feature · 단위 | ✅ |
+| PC 1280 밤 테마(오른쪽 목록 대신 더미): 부채꼴의 파일을 오른쪽 클릭으로 빼면 더미 5 → 4, 채팅 카드에서 복원 | 녹화 12-22 | F-ALR-05 | feature | ✅ |
+| 휴대폰 390 밝은 · 밤, 태블릿 1024 터치: 더미의 파일을 길게 눌러 같은 메뉴 → 확인 화면이 화면 안 · 가로 스크롤 없음 → 더미 5 → 4 → 채팅 카드를 길게 눌러 복원 | 녹화 12-22(태블릿) | F-ALR-06 ×3 | feature | ✅ |
+| 실제 태블릿 · 휴대폰 기기, 영어 화면 문구, 안드로이드 앱 WebView | — | — | 손 확인 | ✗ |
