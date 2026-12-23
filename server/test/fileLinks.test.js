@@ -314,7 +314,7 @@ test('FL-10 브라우저 작업의 read_links 답: 주소 목록과 할 일 · �
   let card = null
   const t2 = { ...base, uploadOk: new Set() }
   await B.readLinks(s, t2, { want: '교재' }, { read: async (a, d) => ({ doc: await d.ask([report, req]).then((c) => c), links: [], left: 0, candidates: 0 }),
-    wait: async (_s, _t, o) => { card = o; return `The user chose: ${req.name}. Continue.` } })
+    wait: async (_s, _t, o) => { card = o; return B.choseLine(req.name) } })
   assert.equal(card.need, 'choice')
   assert.equal(card.message[1].files, true)
   assert.match(card.message[1].question, /^주소를 읽을 문서 고르기 · 교재$/)

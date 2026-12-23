@@ -46,6 +46,7 @@ import * as BL from './localAgents/browserLink.js'
 import * as H from './localAgents/hub.js'
 import { BLOCK, HARD, turnOf, progressOf, budgetAfter } from './browserProgress.js'
 import * as BF from './browserFiles.js'
+import { FILE_CANCELLED, fileWait } from './fileChoice.js'
 import * as Batch from './browserUploadBatch.js'
 import * as FL from './fileLinks.js'
 import * as P from './privateStore.js'
@@ -1810,7 +1811,7 @@ export const keptFiles = (files) => (files || []).filter((f) => f?.name && (f.ur
 // not 「read only」: the person's profile on this server (never a fresh browser, never their PC) with the vault, the permitted sites and their
 // sign-in hosts only (another host is not opened, nobody is asked — leaveGate), and what cannot be undone waits on an approval card with a
 // deadline (effectGate · approve). A sign-in it cannot finish stops it, and the person is told once (consentStop)
-async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', where: whereArg = '', joined = () => {}, confinedBy = '', onAsked = null, uploadSites = null, sharedHosts = null, carry = null, saidOwn = null, claim = null, projectPlan = '', projectHabits = null, ownHabits = null, context = null, lookOnly = false, consent = null, scheduleWork = '', scheduleRef = null, readOnlyHow = '' }) {
+async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], currentOutputs = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', where: whereArg = '', joined = () => {}, confinedBy = '', onAsked = null, uploadSites = null, sharedHosts = null, carry = null, saidOwn = null, claim = null, projectPlan = '', projectHabits = null, ownHabits = null, context = null, lookOnly = false, consent = null, scheduleWork = '', scheduleRef = null, readOnlyHow = '' }) {
   const s = sessionRec(userId)
   const t0 = Date.now()
   // (a task with no chat in Lite has no thread, and no card to go on from)
@@ -1818,6 +1819,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // the task to go on with: the same card (resume) or a new one that carries on from it (from)
   const found = (resume || from) && !noChat ? await earlierTask(userId, resume || from, { resume: !!resume, claim }) : {}
   const earlier = found.m || null
+  if (!byAgent || !own || unattended || !threadId || earlier || lookOnly) currentOutputs = []
   if (resume && !earlier && found.open) return takenResult()
   if ((resume || from) && !earlier) {
     const reason = L('이어서 할 작업을 찾지 못했어요. 같은 말로 다시 시켜 주세요.', "I couldn't find the task to go on with. Ask again in the same words.")
@@ -1981,10 +1983,11 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // 브라우저 쪽으로 업로드를 못시키네」): one the judge is sure of goes with the task from the start; several, or none sure, are left to
   // pick_file, which asks on a card when it has to
   if (!files.length && own && !unattended && threadId && !earlier) {
-    const list = await BF.fileCandidates({ id: userId }, threadId).catch(() => [])
+    const posted = await BF.fileCandidates({ id: userId }, threadId).catch(() => [])
+    const list = BF.pickCandidates(posted, currentOutputs)
     const r = list.length ? await BF.readFile(list, goal) : null
     if (r) console.log(`[browser] files for '${firstLine(goal)}': ${r.pick ? `'${r.pick.name}' (${r.pick.from})` : `none sure of ${list.length}`} via ${r.via || '-'} ${r.ms} ms`)
-    if (r?.pick) files = [{ ...BF.asTaskFile(r.pick), origin: 'picked' }]
+    if (r?.pick) files = [BF.pickedTaskFile(r.pick)]
   }
   // asked to come after a task that is still starting: it takes its place first (it holds the browser or stands in line)
   const before = after ? s.joining.get(after) : null
@@ -2018,7 +2021,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
       ...(!room.ok && room.why === 'pc' ? { pcLine: true } : {}) } : {}),
     ...(sk ? { skill: sk.name } : {}), startUrl, files: keptFiles(files),
   })
-  const task = { id: card.id, userId, threadId, goal, files, title: p.title, steps: p.steps, cancelled: false, waiting: null, notes: [...(resume ? e.notes || [] : [])],
+  const task = { id: card.id, userId, threadId, goal, files, currentOutputs, title: p.title, steps: p.steps, cancelled: false, waiting: null, notes: [...(resume ? e.notes || [] : [])],
     // what it keeps for the answer and the pages it opens (lib/webEvidence.js) — this run's own: the answer it goes under is this run's result
     evidence: [], pages: [], evidenceOff: !WE.evidenceOn(),
     // a resumed task's log goes on from what it did (its summary lists both); one that carries on starts its own
@@ -4831,37 +4834,56 @@ function signedIn(ln) {
   if (ln) ln.signIn = null
 }
 
+export function fileChoiceWait(userId, taskId, cardId) {
+  const s = sessions.get(userId)
+  const task = taskById(s, taskId)
+  const resolve = fileWait(task, cardId)
+  if (!resolve) return null
+  return answer => {
+    if (fileWait(task, cardId) !== resolve) return
+    if (s.takeover?.taskId === taskId) s.takeover = null
+    resolve(answer)
+  }
+}
+
+export function selectedFile(offer, answer) {
+  const label = pickedOf(offer.map(c => c.label || c.name), answer)
+  const matches = offer.filter(c => (c.label || c.name) === label)
+  return matches.length === 1 ? matches[0] : null
+}
+
 // pick_file: a file of this conversation for the work (lib/browserFiles.js) — the one the judge is sure of becomes one of the task's
 // files at once; when several may be it, the person picks on a small card (「파일 고르기」); when none is there, the agent hears where
 // it looked, to say so (never "attach it to this task").
-async function pickFile(s, task, want = '') {
+export async function pickFile(s, task, want = '', { candidates = BF.fileCandidates, read = BF.readFile, wait = waitForUser } = {}) {
   if (task.unattended || !task.threadId) return 'error: nobody is here to pick a file of the conversation for this task'
   const signal = task.signal
   // (a file the task holds already is told apart by where it is, not by its name: two files may share a name)
-  const have = new Set((task.files || []).map((f) => f.cid).filter(Boolean))
-  const list = ((await bounded(BF.fileCandidates({ id: task.userId }, task.threadId), 15000, { signal, label: 'files' }).catch((e) => { if (isStop(e)) throw e; return [] })) || []).filter((c) => !have.has(c.id))
+  const posted = await bounded(candidates({ id: task.userId }, task.threadId), 15000, { signal, label: 'files' }).catch((e) => { if (isStop(e)) throw e; return [] })
+  const list = BF.pickCandidates(posted || [], task.currentOutputs, task.files)
   const where = 'the files posted in this chat, what the AI made in this room, the room\'s linked folder and files teammates shared'
   if (!list.length) return `none: no file of this conversation fits (looked in ${where}${task.files?.length ? `; this task already has ${task.files.map((f) => f.name).join(', ')}` : ''}). Tell the person with need_user which file the work needs and that you looked there; do not ask them to attach a file to this task`
-  const r = await bounded(BF.readFile(list, task.goal, { want }), 15000, { signal, label: 'judge' }).catch((e) => { if (isStop(e)) throw e; return { pick: null, maybe: [] } })
+  const r = await bounded(read(list, task.goal, { want }), 15000, { signal, label: 'judge' }).catch((e) => { if (isStop(e)) throw e; return { pick: null, maybe: [] } })
   console.log(`[browser] task ${task.id}: pick_file ${r.pick ? `'${r.pick.name}'` : `${r.maybe.length} maybe`} ${JSON.stringify(r.probabilities || {})} via ${r.via || '-'}`)
   let chosen = r.pick
   let confirmed = false
   if (!chosen) {
     // (a step that was stopped meanwhile — 작업 취소, 다시 시도 — posts no card)
     if (signal?.aborted || task.cancelled) return 'stopped: look at the page again'
-    const offer = (r.maybe.length ? r.maybe : list).slice(0, 6)
+    const offer = BF.offerFiles(list, r)
     const host = hostOf(s.driver?.url?.() || '')
     // the card names where the file goes: picking one is also saying it may go there
-    const answer = await waitForUser(s, task, { need: 'choice', site: host,
+    const answer = await wait(s, task, { need: 'choice', site: host,
       reason: L(`${host}에 올릴 파일을 골라 주세요. 이 대화의 파일(채팅 · 이 방의 산출물 · 연결된 지식 · 받은 공유)에서 찾았어요.`, `Pick the file to upload to ${host}. These are the files of this conversation (the chat, this room's outputs, the linked knowledge, shares).`),
-      message: ['choice', { site: host, files: true, question: L(`${host}에 올릴 파일 고르기${want ? ` · ${String(want).slice(0, 80)}` : ''}`, `Pick a file to upload to ${host}${want ? ` · ${String(want).slice(0, 80)}` : ''}`), options: offer.map((c) => c.name) }] })
-    chosen = offer.find((c) => String(answer).includes(`chose: ${c.name}.`)) || null
+      message: ['choice', { site: host, files: true, question: L(`${host}에 올릴 파일 고르기${want ? ` · ${String(want).slice(0, 80)}` : ''}`, `Pick a file to upload to ${host}${want ? ` · ${String(want).slice(0, 80)}` : ''}`), options: offer.map((c) => c.label || c.name) }] })
+    if (answer === FILE_CANCELLED) return FILE_CANCELLED
+    chosen = selectedFile(offer, answer)
     if (!chosen) return `none: the person did not pick a file (${String(answer).slice(0, 200)})`
     confirmed = !!host
     // A selection on a folder page must not create a host-wide grant.
-    if (confirmed && !(Batch.destination(task, s.driver.url()) && Batch.eligible({ ...BF.asTaskFile(chosen), origin: 'picked' }))) task.uploadOk.add(uploadKey(chosen.id, host))
+    if (confirmed && !(Batch.destination(task, s.driver.url()) && Batch.eligible(BF.pickedTaskFile(chosen)))) task.uploadOk.add(uploadKey(chosen.id, host))
   }
-  task.files = [...(task.files || []), { ...BF.asTaskFile(chosen), origin: 'picked' }]
+  task.files = [...(task.files || []), BF.pickedTaskFile(chosen)]
   return `picked "${chosen.name}" (${chosen.kind || 'file'}${chosen.size ? `, ${Math.max(1, Math.round(chosen.size / 1024))} KB` : ''}, ${BF.fromText(chosen.from)}) — one of this task's files now: give it with attach_file name "${chosen.name}"`
 }
 
@@ -4877,19 +4899,23 @@ export async function readLinks(s, task, a = {}, { read = FL.readLinks, wait = w
   task.lastLinks = null
   const host = hostOf(s.driver?.url?.() || '')
   const want = String(a.want || '').slice(0, 300)
-  const ask = async (offer) => {
+  let fileCancelled = false
+  const ask = async (candidates) => {
+    const offer = BF.offerFiles(candidates)
     if (signal?.aborted || task.cancelled) return 'stopped'
     const answer = await wait(s, task, { need: 'choice', site: host,
       reason: L('주소를 읽을 문서를 골라 주세요. 이 대화의 파일(채팅 · 이 방의 산출물 · 연결된 지식 · 받은 공유)에서 찾았어요. 고른 문서는 서버에서 읽기만 하고 올리지 않아요.',
         "Pick the document to read the addresses from. These are the files of this conversation (the chat, this room's outputs, the linked knowledge, shares). It is only read on the server, never uploaded."),
-      message: ['choice', { site: host, files: true, question: L(`주소를 읽을 문서 고르기${want ? ` · ${want.slice(0, 80)}` : ''}`, `Pick the document to read addresses from${want ? ` · ${want.slice(0, 80)}` : ''}`), options: offer.map((c) => c.name) }] })
+      message: ['choice', { site: host, files: true, question: L(`주소를 읽을 문서 고르기${want ? ` · ${want.slice(0, 80)}` : ''}`, `Pick the document to read addresses from${want ? ` · ${want.slice(0, 80)}` : ''}`), options: offer.map((c) => c.label || c.name) }] })
     if (answer === OFFLINE) return 'stopped'
-    return offer.find((c) => String(answer).includes(`chose: ${c.name}.`)) || null
+    if (answer === FILE_CANCELLED) { fileCancelled = true; return 'stopped' }
+    return selectedFile(offer, answer)
   }
   const t0 = Date.now()
   const r = await bounded(read({ user: { id: task.userId }, threadId: task.threadId || null, taskFiles: task.files || [], document: String(a.document || '').trim(), want, goal: task.goal,
     words: personWords(task) || '', attended: !task.unattended && !!task.threadId }, { ask, copy: localCopy }), Infinity, { signal, label: 'read links' })
     .catch((e) => { if (isStop(e)) throw e; return { error: e.message } })
+  if (fileCancelled) return FILE_CANCELLED
   const got = r.links?.length || 0
   console.log(`[browser] task ${task.id}: read_links ${r.doc ? `'${r.doc.name}' ${r.candidates ?? 0} found · ${got} picked${r.unsorted ? ` · unsorted (${r.error})` : ''}` : r.stopped ? 'stopped' : `none (${String(r.none || r.error || '').slice(0, 120)})`} ${Date.now() - t0} ms`)
   jot(task, 'links', { ...(r.doc ? { found: r.candidates ?? 0, picked: got, ...(r.unsorted ? { unsorted: r.unsorted.length } : {}) } : { none: true }), ms: Date.now() - t0 })
@@ -5053,10 +5079,12 @@ export async function localCopy(f, userId = null) {
   if (!key) {
     // (a file of this conversation in the agent's workspace on other machines — its pods: the room's copy deepagents keeps in storage, as
     // opening its card reads it (lib/fileCards.js), else the copy the agent's own stream named for it this turn)
-    const kept = inWorkspace && !root ? await import('./roomStore.js').then((R) => R.fetchRoomFile(f.path)).catch(() => null) : null
+    // A previous turn may have stored different bytes at this same path.
+    const live = String(f.cid || '').startsWith('turn:')
+    const kept = !live && inWorkspace && !root ? await import('./roomStore.js').then((R) => R.fetchRoomFile(f.path)).catch(() => null) : null
     const got = kept?.buf || (f.origin === 'agent' && f.stream ? await streamCopy(f.stream) : null)
     // (a file the agent's turn wrote on its own machines is stored only when that turn ends — lib/roomStore.js — so it cannot be had yet)
-    if (!got) throw new Error(String(f.cid || '').startsWith('turn:') && inWorkspace && !root
+    if (!got) throw new Error(live && inWorkspace && !root
       ? "the file is still only in the agent's workspace on another machine: it is stored when the agent's turn ends, so it cannot be given to the page yet"
       : 'the attached file has no stored copy to give the page')
     const dir = await TD.makeTemp('pro-attach-')

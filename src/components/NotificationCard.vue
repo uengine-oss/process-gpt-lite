@@ -12,6 +12,7 @@ import AwayBack from './team/AwayBack.vue'
 import { noticeText } from '../noticeText.js'
 import { useSwipeAway } from '../swipeAway.js'
 import { api } from '../api.js'
+import { narrow } from '../viewport.js'
 
 const props = defineProps({ n: Object })
 const app = useApp()
@@ -69,8 +70,10 @@ async function answerInvite(choice) {
 }
 
 async function act(choice) {
-  // the AI's question, approval or sign-in: where it asks (the card stays until it is answered there)
-  if (!choice && props.n.type === 'ai_ask' && props.n.place) return router.push(props.n.place)
+  // the AI's question, approval or sign-in: where it asks (the card stays until it is answered there). A phone's Home is a tab over the
+  // chat: it steps aside, as for the same notice clicked on the device (MainView.vue openNotification) — 2026-12-23 recording: on a phone
+  // 「답하러 가기」 changed the address to /chat and Home stayed, so the task card that answers the question never came
+  if (!choice && props.n.type === 'ai_ask' && props.n.place) { if (narrow.value) app.dockOpen = false; return router.push(props.n.place) }
   // a clue the phone noticed (server lib/awareness.js): the chat, with the clue in the composer — the person says what to do with it
   if (!choice && props.n.type === 'awareness') {
     app.dismissNotification(props.n)

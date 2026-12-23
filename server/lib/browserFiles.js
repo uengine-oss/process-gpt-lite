@@ -90,6 +90,51 @@ export function turnFiles(turn) {
       src: { path: f.path, ...(typeof f.src === 'string' && /^https?:\/\//.test(f.src) ? { stream: f.src } : {}) } }))
 }
 
+// Snapshot just this attended turn's outputs before their cards are posted.
+// A private handoff may include copies under different names. Leave those
+// turns to the existing explicit lookup and post-turn privacy checks.
+export function currentOutputs(turn) {
+  if (turn?.handed?.hashes?.size || turn?.stopped) return []
+  return turnFiles(turn).filter(c => {
+    const p = c.src.path
+    return typeof p === 'string' && p === path.posix.normalize(p) && !turn.handed?.paths?.has(p)
+  }).reverse().slice(0, MAX_CANDIDATES)
+}
+
+const liveOutput = c => c.id?.startsWith('turn:')
+const candidateSource = c => liveOutput(c) ? L('이번 작업', 'current task') : fromText(c.from)
+
+// The new output and an earlier card at the same workspace path are one
+// candidate. Explicit attachments stay on the task and are never replaced.
+export function pickCandidates(posted, outputs = [], held = []) {
+  const ids = new Set(held.map(f => f.cid).filter(Boolean))
+  const paths = new Set(held.filter(f => f.from === 'artifact').map(f => f.path).filter(Boolean))
+  const result = []
+  for (const c of [...outputs, ...posted]) {
+    const p = c.from === 'artifact' && c.src?.path
+    if (ids.has(c.id) || (p && paths.has(p))) continue
+    if (p) paths.add(p)
+    ids.add(c.id)
+    result.push(c)
+    if (result.length === MAX_CANDIDATES) break
+  }
+  return result
+}
+
+// Keep the current output visible even when the judge's uncertain shortlist
+// only mentions old cards. The label is for the choice, never the upload name.
+export function offerFiles(list, r = {}) {
+  const choices = r.maybe?.length ? r.maybe : list
+  const live = list.filter(liveOutput)
+  const offered = [...new Set([...live.slice(0, 2), ...choices, ...live])].slice(0, 6)
+  if (!offered.some((c, i) => offered.some((b, j) => i !== j && sameName(c.name, b.name)))) return offered
+  return offered.map((c, i) => ({ ...c, label: `${i + 1} · ${candidateSource(c)} · ${c.name}` }))
+}
+
+// Live files can use the validated stream copy the agent provided, but they
+// are not user attachments. The normal per-site upload checks still apply.
+export const pickedTaskFile = c => ({ ...asTaskFile(c), origin: liveOutput(c) ? 'agent' : 'picked' })
+
 // The files the agent names for a browser task (browser_task files — 2026-11-29 production: NotebookLM could not import a blog link; the
 // agent had made a PDF of the article in the room, and the task never had it: 「url로 못 올리기 때문에 받아서 올려야 되는데, 파일을 만들어
 // 놨어. 얘가 pdf로. 근데 여기 올리지를 못 하고 있어」). Each name is looked up among every file of this conversation (the set pick_file reads,
@@ -133,7 +178,7 @@ export async function namedFiles(user, threadId, names, { list = null, turn = nu
 
 // What the judge reads: the task (or what the person said), what the page wants (a kind, when known), and the candidates
 export const FILE_QUESTION = () => L('이 작업이 사이트에 올려야 하는 파일은 아래 가운데 어느 것인가?', 'Which of these files is the one this task has to give to the site?')
-export const fileOptions = (list) => [...list.map((c, i) => ({ key: `f${i}`, label: `${cap(c.name, 100)} · ${c.kind || L('형식 모름', 'unknown kind')}${c.size ? ` · ${sizeText(c.size)}` : ''} · ${fromText(c.from)}` })),
+export const fileOptions = (list) => [...list.map((c, i) => ({ key: `f${i}`, label: `${cap(c.name, 100)} · ${c.kind || L('형식 모름', 'unknown kind')}${c.size ? ` · ${sizeText(c.size)}` : ''} · ${candidateSource(c)}` })),
   { key: 'none', label: L('이 가운데 맞는 파일이 없다', 'None of these') }]
 export const fileState = (goal, { want = '' } = {}) => [L(`작업: ${cap(goal, 600)}`, `Task: ${cap(goal, 600)}`), ...(want ? [L(`찾는 파일: ${cap(want, 200)}`, `The file it looks for: ${cap(want, 200)}`)] : [])].join('\n')
 // probabilities → { pick: candidate | null, maybe: [candidates] (the ones worth offering when none is sure) }
@@ -143,6 +188,8 @@ export function filePick(probabilities, list, { bar = FILE_BAR, maybe = FILE_MAY
   const [best, second] = ranked
   // sure: one at the bar, no other close, and "none of these" not close either (2026-11-25 review: one file and a weak "none" attached it)
   const none = Number(pr.none) || 0
+  const twins = best && list.filter(c => sameName(c.name, best[0].name))
+  if (twins?.length > 1 && twins.some(liveOutput)) return { pick: null, maybe: twins }
   if (best && best[1] >= bar && !(second && second[1] >= maybe) && none < maybe) return { pick: best[0], maybe: [] }
   return { pick: null, maybe: ranked.filter(([, p]) => p >= maybe).map(([c]) => c) }
 }

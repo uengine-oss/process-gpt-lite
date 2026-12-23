@@ -1,0 +1,85 @@
+{
+ "ports": {
+  "bff": 19620,
+  "web": 19632,
+  "llm": 19606,
+  "agent": 19607,
+  "site": 19608
+ },
+ "started": "2026-12-23T01:35:16.996Z",
+ "checks": {
+  "the current output is offered": true,
+  "the task card has 취소 beside 확인": true,
+  "the chat leaves the card out while the task card answers it": true,
+  "취소 closed that card only, as cancelled": true,
+  "nothing was uploaded after 취소": true,
+  "the phone task card has 취소 too": true,
+  "a short screen keeps 확인 · 취소 in reach": true,
+  "the new (December) report went up": true
+ },
+ "options1": [
+  "1 · 이번 작업 · 가나정밀 시장 조사.md",
+  "2 · 이 방에서 AI 가 만든 파일 · 가나정밀 시장 조사.md"
+ ],
+ "buttons1": [
+  "1 · 이번 작업 · 가나정밀 시장 조사.md",
+  "2 · 이 방에서 AI 가 만든 파일 · 가나정밀 시장 조사.md",
+  "확인",
+  "취소"
+ ],
+ "count1": "파일 목록 2",
+ "choiceRowsWhileWaiting": 0,
+ "cardAfterCancel": {
+  "site": "127.0.0.1",
+  "files": true,
+  "state": "dismissed",
+  "taskId": "d151f58f-58d2-4bc7-8be2-1452e00ec12c",
+  "options": [
+   "1 · 이번 작업 · 가나정밀 시장 조사.md",
+   "2 · 이 방에서 AI 가 만든 파일 · 가나정밀 시장 조사.md"
+  ],
+  "question": "127.0.0.1에 올릴 파일 고르기 · 이번에 새로 쓴 가나정밀 시장 조사 보고서(12월판)",
+  "cancelled": true
+ },
+ "uploadsAfter1": 0,
+ "phoneButtons": [
+  "1 · 이번 작업 · 가나정밀 시장 조사.md",
+  "2 · 이 방에서 AI 가 만든 파일 · 가나정밀 시장 조사.md",
+  "확인",
+  "취소"
+ ],
+ "short": {
+  "listScrolls": false,
+  "listMax": "112px",
+  "cancelInView": true,
+  "confirmInView": true
+ },
+ "uploads": [
+  {
+   "at": 1797989830893,
+   "name": "가나정밀 시장 조사.md",
+   "size": 269,
+   "first": "가나정밀 시장 조사 (12월판)"
+  }
+ ],
+ "choiceAfter2": {
+  "site": "127.0.0.1",
+  "files": true,
+  "state": "answered",
+  "value": "1 · 이번 작업 · 가나정밀 시장 조사.md",
+  "taskId": "9bd5cf03-5856-41b8-8998-bf71fb047cf3",
+  "options": [
+   "1 · 이번 작업 · 가나정밀 시장 조사.md",
+   "2 · 이 방에서 AI 가 만든 파일 · 가나정밀 시장 조사.md"
+  ],
+  "question": "127.0.0.1에 올릴 파일 고르기 · 이번에 새로 쓴 가나정밀 시장 조사 보고서(12월판)"
+ },
+ "pageErrors": [],
+ "ended": "2026-12-23T01:37:25.045Z",
+ "left": {
+  "threads": 0,
+  "users": 0,
+  "messages": 0,
+  "notifications": 0
+ }
+}

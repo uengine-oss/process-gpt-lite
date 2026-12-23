@@ -1,5 +1,6 @@
 {
  "exact": {
+  "파일 선택을 취소했어요.": "File selection cancelled.",
   "이 주소(https 아님)에서는 Google 로그인을 앱으로 넘길 수 없어요. 앱에서 이메일로 계속해 주세요.": "This address is not https, so the Google sign-in cannot be handed to the app. Continue with email in the app.",
   "브라우저에서 Google 로그인을 마치면 이 앱으로 돌아와요.": "Finish signing in to Google in the browser and you will come back to this app.",
   "Google 로그인으로 가는 중…": "Going to Google sign-in…",
