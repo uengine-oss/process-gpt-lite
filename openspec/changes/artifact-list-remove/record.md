@@ -27,3 +27,4 @@
   4. 시험 환경(이 change와 무관): 부하가 높을 때 BFF가 pg 연결 끊김(`Connection terminated unexpectedly`)을 처리하지 못해 멈췄고, 사용자가 1000명을 넘는 개발 DB에서 `authUserByEmail`의 listUsers 대체 경로가 첫 1000명만 조회해 422(이미 있는 이메일)가 발생했다. 다시 실행해 통과했다.
   5. 태블릿 부채꼴이 펼쳐지는 도중에 길게 누르면 그 자리로 이동한 옆 파일이 선택된다(시험에서 한 번 「납품 회의 안건」 메뉴가 열림). 손가락 아래의 파일을 여는 올바른 동작이므로 결함으로 보지 않았고, 시험에서는 항목이 멈춘 뒤 누르도록 했다.
 - 구현 에이전트가 남긴 `e2e/check.py` · `e2e/demo.webm` · `e2e/implementation.webm`(합성 API로 촬영한 것)은 증거로 사용하지 않았고 커밋하지 않았다.
+- 제작 파일 삭제 · 2026-12-23 11:38 · 4곳 · 약 130MB (데모 폴더 `artifact-list-remove-demo-ko/` 93MB · explain 의 slug 파일 diagrams · extra · narration · preview · out · scripts 19MB · 임시 폴더 `/tmp/alr`(vite 빌드 · 업로드 목록 · 로그) 17MB · 작업 트리 `e2e/reports` 12KB). 시험용으로 걸어 둔 node_modules 바로가기 2개도 지움
