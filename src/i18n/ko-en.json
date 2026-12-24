@@ -1,5 +1,12 @@
 {
  "exact": {
+  "마일스톤 종류": "Milestone type",
+  "프로젝트 마일스톤": "Project milestone",
+  "약속과 프로젝트 마일스톤을 아침 8시에, 시간이 정해진 약속은 시작 전에도 알려 드려요. 미리 준비할 것이 있는 일정은 7일 전과 3일 전에도 챙겨요.": "Plans and milestones at 8 am, timed plans also before they start. When something needs preparing, reminders also come 7 and 3 days ahead.",
+  "이 일정의 준비는 더 알리지 않아요": "No more preparation reminders for this plan",
+  "일정이 바뀌었어요 — 준비한 것도 확인해 보세요.": "The plan changed — check what you prepared too.",
+  "완료 · 모두의 알림 종료": "Complete \u00b7 end reminders for everyone",
+  "삭제했어요": "Deleted",
   "이 주소(https 아님)에서는 Google 로그인을 앱으로 넘길 수 없어요. 앱에서 이메일로 계속해 주세요.": "This address is not https, so the Google sign-in cannot be handed to the app. Continue with email in the app.",
   "브라우저에서 Google 로그인을 마치면 이 앱으로 돌아와요.": "Finish signing in to Google in the browser and you will come back to this app.",
   "Google 로그인으로 가는 중…": "Going to Google sign-in…",
@@ -166,6 +173,7 @@
   "약속": "Plan",
   "약속 알림": "Plan reminders",
   "출장 준비": "Trip prep",
+  "준비": "Prep",
   "숙소 알아봐 줘": "Find me a place to stay",
   "교통편 알아봐 줘": "Look into transport",
   "다시 알아봐 줘": "Look again",

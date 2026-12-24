@@ -35,5 +35,13 @@
     "retryMin": 10,
     "tries": 3,
     "judges": 3
+  },
+  "prep": {
+    "on": true,
+    "judges": 3,
+    "timeoutMs": 20000,
+    "retryMin": 10,
+    "tries": 3,
+    "maxItems": 4
   }
 }
