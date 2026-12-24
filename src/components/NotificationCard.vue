@@ -113,10 +113,10 @@ async function act(choice) {
 </script>
 
 <template>
-  <div ref="card" class="nc glass" :class="[n.type, { swiping: !!dx }]" :style="swipeStyle" data-test="notice-card"
+  <div ref="card" class="nc glass" :class="[n.type, n.level ? `lv-${n.level}` : null, { swiping: !!dx }]" :style="swipeStyle" data-test="notice-card"
     @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up">
     <div class="head">
-      <span class="verb">{{ verb }}</span>
+      <span class="verb">{{ verb }}</span><span v-if="n.level === 'urgent' && n.type !== 'alarm_strong'" class="lvl urgent" data-test="notice-level">아주 긴급</span><span v-else-if="n.level === 'info'" class="lvl info" data-test="notice-level">참고</span>
       <span class="title" :title="n.title">{{ titleText }}</span>
       <button class="x press" title="닫기" aria-label="닫기" data-test="notice-close" @click="app.dismissNotification(n)">×</button>
     </div>
@@ -149,7 +149,7 @@ async function act(choice) {
           :disabled="!!busy" :title="o.label" @click="act(o.key)">{{ busy === o.key ? '처리 중…' : o.key }}</button>
       </template>
       <!-- a routine's strong alarm (server lib/alarms.js): 「받음」 puts it away here and on every device — the Android app stops ringing -->
-      <button v-if="n.type === 'alarm_strong'" class="b main press" data-test="notice-alarm-ack" @click="app.dismissNotification(n)">받음</button>
+      <button v-if="n.type === 'alarm_strong' || (n.level === 'urgent' && n.type !== 'awareness')" class="b main press" data-test="notice-alarm-ack" @click="app.dismissNotification(n)">받음</button>
       <button class="b ghost press" :disabled="!!busy" @click="act()">{{ n.type === 'mention' ? '채팅에서 보기' : n.type === 'ai_ask' ? '답하러 가기' : n.choices ? '자세히' : n.type === 'merge_request' || n.type === 'mining' ? '검토하기' : n.type === 'improve' ? '개선 보기' : n.type === 'agent_failed' ? '인스턴스 보기' : n.type === 'mission_failed' ? '실행 기록 보기' : n.type === 'project_fork' ? '작업본 열기' : n.type === 'project_handover' ? '프로젝트 열기' : n.type === 'skill_fork' ? '개선 후보 보기' : n.type === 'awareness' ? '대화로 이어 가기' : '열기' }}</button>
     </div>
   </div>
@@ -192,4 +192,10 @@ async function act(choice) {
 .b.main { background: var(--color-attention); color: #fff; }
 .b.ghost { background: transparent; color: var(--text-secondary); }
 .b:disabled { opacity: .55; }
+/* 알림 급함 등급 (change notification-urgency-levels): 아주 긴급 — red, like the strong alarm; 참고 — quiet */
+.lvl { margin-left: 6px; padding: 1px 8px; border-radius: 9999px; font-size: 11.5px; font-weight: 600; line-height: 18px; flex: none; }
+.lvl.urgent { background: var(--color-error); color: #fff; }
+.lvl.info { background: var(--chip-bg); color: var(--text-secondary); }
+.nc.lv-urgent { box-shadow: inset 0 0 0 2px var(--color-error); }
+.nc.lv-info { opacity: .86; }
 </style>
