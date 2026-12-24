@@ -13,14 +13,39 @@ export function inAndroidApp(bridge = bridgeOf()) {
   return !!bridge && typeof bridge.raiseAlarm === 'function'
 }
 
-/** each alarm_strong notice not raised yet in this page session → the app; → the ids handed over */
+// 알림 급함 등급 (change notification-urgency-levels — server lib/noticeLevels.js): a notice's level is 아주 긴급 'urgent' · 보통 'normal' ·
+// 참고 'info'. An urgent one rings as the strong alarm; a 보통 · 참고 one goes to the app's notifyNotice, which notifies or not by the
+// person's choices there. A 상황 card (상시 상황인식) is handed to neither, whatever its level: the phone decided how to tell that clue
+// when it judged it (android AwarenessService — a notification at the company's notifyUrgency, the alarm too only when the person chose
+// 「울리기」), so handing it over again would tell it twice.
+/** a card the phone itself made (상시 상황인식) */
+export const fromPhone = (n) => n?.type === 'awareness'
+/** a notice the app rings until 「받음」 */
+export const ringsHere = (n) => !fromPhone(n) && (n?.type === 'alarm_strong' || n?.level === 'urgent')
+const told = new Set() // ids handed to notifyNotice in this page session
+
+/** each urgent notice not raised yet in this page session → the app's alarm; → the ids handed over */
 export function raisePending(list, bridge = bridgeOf()) {
   if (!inAndroidApp(bridge)) return []
   const out = []
   for (const n of Array.isArray(list) ? list : []) {
-    if (n?.type !== 'alarm_strong' || !n.id || raised.has(n.id)) continue
+    if (!ringsHere(n) || !n.id || raised.has(n.id)) continue
     raised.add(n.id)
     try { bridge.raiseAlarm(JSON.stringify({ id: n.id, title: n.title || '', text: n.text || '', url: n.url || null, level: 'strong' })) } catch { /* the app said no: the Home card stays */ }
+    out.push(n.id)
+  }
+  return out
+}
+
+/** each other notice (보통 · 참고) not handed over yet in this page session → the app's notifyNotice (an app version with it); → the ids */
+export function notifyPending(list, bridge = bridgeOf()) {
+  if (!bridge || typeof bridge.notifyNotice !== 'function') return []
+  const out = []
+  for (const n of Array.isArray(list) ? list : []) {
+    if (!n?.id || ringsHere(n) || fromPhone(n) || told.has(n.id)) continue
+    told.add(n.id)
+    const level = n.level === 'info' ? 'info' : 'normal'
+    try { bridge.notifyNotice(JSON.stringify({ id: String(n.id), title: n.title || '', text: n.text || n.process || '', url: n.url || null, level })) } catch { /* the app said no */ }
     out.push(n.id)
   }
   return out
@@ -59,4 +84,4 @@ export function watchAcks(apiFn, after = () => {}) {
 }
 
 // (tests only)
-export const _reset = () => { raised.clear(); watching = false }
+export const _reset = () => { raised.clear(); told.clear(); watching = false }
