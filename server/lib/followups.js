@@ -1,37 +1,59 @@
-// 후행 습관(spec pgpt-pro_followup-habits): the next thing a person usually asks for once a result comes back ("slides
+// 후행 습관(spec followup-habits): the next thing a person usually asks for once a result comes back ("slides
 // done → swap the logo"), learned by watching and asked about the next time. Not a process and not a case model: one
-// row per habit (sql/031). The model only reads values, by first-token odds (lib/decide.js oddsOf): is this a follow-up,
-// is it the same thing, does it fit this result. The rules here decide how often to see it and when to stop asking, and
+// row per habit (sql/031; a habit taken out stays as a trace, state 'removed'). The model reads what the words mean — by first-token odds
+// (lib/decide.js oddsOf): is this a follow-up, is it the same thing, does it fit this result; and by a typed choice (lib/judge.js): is this a
+// standing instruction, which result is a follow-up about. The rules here decide how often to see it and when to stop asking, and
 // nothing runs until the person says so.
 import { config } from '../config.js'
 import { q } from './supa.js'
 import { L, isEn } from './lang.js'
 import { chat, chatJson } from './llm.js'
-import { oddsOf, TURN_ODDS_MS } from './decide.js'
+import { oddsOf, TURN_ODDS_MS, ODDS_MS } from './decide.js'
+import { judge } from './judge.js'
 import { addMessage, updateMessage } from './store.js'
 
 // Bars, set on test/followup-eval (dev half). What is learned gets run again, so learning and merging want to be sure.
 // Asking is one question about a habit this person showed, so the model only stops it for what would be odd to ask: a
 // private file, or one that has it already (the bar and wording come from real runs: "does it fit?" turned down a paper's
 // slides because the paper has nothing to do with the company, and that is exactly the habit).
-export const HABIT = { bar: 0.5, learnBar: 0.7, sameBar: 0.6, fitsBar: 0.7, minSeen: Number(process.env.PRO_FOLLOWUP_MIN_SEEN) || 2, muteAfter: 3, windowDays: 3, maxTextChars: 300, answerMaxChars: 80 }
+export const HABIT = { bar: 0.5, ruleBar: 0.8, learnBar: 0.7, sameBar: 0.6, fitsBar: 0.7, minSeen: Number(process.env.PRO_FOLLOWUP_MIN_SEEN) || 2, muteAfter: 3, windowDays: 3, maxTextChars: 300, answerMaxChars: 80 }
 
 export const CLASSES = {
-  slides: { ext: ['pptx', 'ppt', 'key', 'odp'], ko: '슬라이드', obj: '슬라이드를', en: 'slides', word: /슬라이드|피피티|ppt|발표\s*자료|deck|slide/i },
-  doc: { ext: ['docx', 'doc', 'hwp', 'hwpx', 'odt'], ko: '문서', obj: '문서를', en: 'a document', word: /문서|워드|한글|보고서|document|word/i },
-  sheet: { ext: ['xlsx', 'xls', 'csv', 'ods'], ko: '표', obj: '표를', en: 'a spreadsheet', word: /엑셀|시트|표\b|excel|sheet/i },
-  pdf: { ext: ['pdf'], ko: 'PDF', obj: 'PDF를', en: 'a PDF', word: /pdf/i },
-  audio: { ext: ['mp3', 'wav', 'm4a', 'ogg', 'flac'], ko: '오디오', obj: '오디오를', en: 'audio', word: /오디오|팟캐스트|음성|audio|podcast/i },
-  image: { ext: ['png', 'jpg', 'jpeg', 'webp', 'svg', 'gif'], ko: '그림', obj: '그림을', en: 'an image', word: /그림|이미지|사진|image|picture/i },
-  video: { ext: ['mp4', 'mov', 'webm', 'mkv'], ko: '영상', obj: '영상을', en: 'a video', word: /영상|동영상|video/i },
+  slides: { ext: ['pptx', 'ppt', 'key', 'odp'], ko: '슬라이드', obj: '슬라이드를', en: 'slides' },
+  doc: { ext: ['docx', 'doc', 'hwp', 'hwpx', 'odt'], ko: '문서', obj: '문서를', en: 'a document' },
+  sheet: { ext: ['xlsx', 'xls', 'csv', 'ods'], ko: '표', obj: '표를', en: 'a spreadsheet' },
+  pdf: { ext: ['pdf'], ko: 'PDF', obj: 'PDF를', en: 'a PDF' },
+  audio: { ext: ['mp3', 'wav', 'm4a', 'ogg', 'flac'], ko: '오디오', obj: '오디오를', en: 'audio' },
+  image: { ext: ['png', 'jpg', 'jpeg', 'webp', 'svg', 'gif'], ko: '그림', obj: '그림을', en: 'an image' },
+  video: { ext: ['mp4', 'mov', 'webm', 'mkv'], ko: '영상', obj: '영상을', en: 'a video' },
 }
 export const classOf = (name) => {
   const ext = String(name || '').split('.').pop().toLowerCase()
   return Object.keys(CLASSES).find((k) => CLASSES[k].ext.includes(ext)) || null
 }
 export const classesOf = (files) => [...new Set((files || []).map((f) => classOf(f?.name)).filter(Boolean))]
-// a turn that made slides and a podcast: the follow-up names which one, or else the first
-export const pickClass = (classes, text) => classes.find((c) => CLASSES[c].word.test(String(text || ''))) || classes[0]
+// What the person's words mean is read by the model (lib/judge.js: one typed choice, low effort, a small token budget), never by word lists
+// (spec followup-habits 「뜻은 모델이 읽는다」). Resolves to {choice, confidence}, or null when it cannot read — callers then fall back to
+// what needs no reading (the first kind, nothing remembered).
+export const JUDGE_TOKENS = 600
+export async function judged(state, question, options, timeoutMs = ODDS_MS) {
+  try {
+    const r = await judge({ state, question, options, timeoutMs, tokens: JUDGE_TOKENS })
+    const [choice, confidence] = Object.entries(r.probabilities || {}).sort((a, b) => b[1] - a[1])[0] || []
+    return choice ? { choice, confidence } : null
+  } catch { return null }
+}
+export const CLASS_QUESTION = () => L('이어서 한 말은 어느 결과물에 대한 것인가?', 'Which result is the next message about?')
+export const classOptions = (classes) => classes.map((c) => ({ key: c, label: L(`${CLASSES[c].ko} (${CLASSES[c].ext.join(' · ')})`, `${CLASSES[c].en} (${CLASSES[c].ext.join(' · ')})`) }))
+export const classState = (text) => L(`이어서 한 말: ${cap(text)}`, `The next message: ${cap(text)}`)
+// a turn that made slides and a podcast: the model reads which one the follow-up is about; one kind needs no reading, and a reading that is
+// not sure (or cannot be made) takes the first
+export async function pickClass(classes, text, read = judged) {
+  if (!classes?.length) return undefined
+  if (classes.length === 1) return classes[0]
+  const r = await read(classState(text), CLASS_QUESTION(), classOptions(classes))
+  return r && classes.includes(r.choice) && r.confidence >= HABIT.bar ? r.choice : classes[0]
+}
 const objOf = (cls) => (isEn() ? CLASSES[cls]?.en : CLASSES[cls]?.obj) || cls
 export const whenText = (cls) => L(`${objOf(cls)} 만들면`, `When you make ${objOf(cls)}`)
 export const sameWords = (a, b) => String(a).replace(/[\s.,!?~·]/g, '').toLowerCase() === String(b).replace(/[\s.,!?~·]/g, '').toLowerCase()
@@ -66,13 +88,19 @@ export const ANSWER_OPTIONS = () => [
 export const answerState = (question, text) => L(`비서의 질문: ${cap(question)}\n사용자의 말: ${cap(text, HABIT.answerMaxChars)}`, `The assistant asked: ${cap(question)}\nThe person said: ${cap(text, HABIT.answerMaxChars)}`)
 export const RULE_QUESTION = () => L('이 말은 무엇인가?', 'What is this message?')
 export const RULE_OPTIONS = () => [
-  { key: 'rule', label: L('어떤 결과물이 나올 때마다 할 일을 기억해 두라는 말이다', 'It asks to remember what to do every time a certain kind of result is made') },
-  { key: 'not', label: L('지금 한 번 시키는 일, 정해진 시각의 예약, 일반적인 말투·취향, 또는 질문이다', 'One piece of work now, a schedule at set times, a general style preference, or a question') },
+  { key: 'rule', label: L('어떤 종류의 결과물(슬라이드 · 문서 · 표 · PDF · 오디오 · 그림 · 영상)이 나올 때마다 그것으로 무엇을 할지를, 앞으로 계속하라고 분명히 말한 것이다. 결과물 종류와 할 일이 둘 다 말에 있어야 한다', 'It clearly says what to do, from now on, every time a certain kind of result (slides, document, spreadsheet, PDF, audio, image, video) is made. Both the kind of result and the thing to do must be in the message') },
+  { key: 'not', label: L('그 밖의 모든 말이다. 지금 한 번 시키는 일, 정해진 시각의 예약, 말투 · 호칭 · 언어 · 형식 같은 일반 취향이나 규칙(결과물과 무관), 질문, 일정 · 사실을 기억해 달라는 말, 감사 · 인사. 결과물 종류나 그때 할 일이 말에 없으면 이쪽이다', 'Everything else: one piece of work now, a schedule at set times, a general style, tone, language or format preference not tied to a kind of result, a question, a request to remember a fact or appointment, thanks or a greeting. If the kind of result or the thing to do is missing, it is this') },
 ]
 export const ruleState = (text) => L(`사용자가 한 말: ${cap(text)}`, `The person said: ${cap(text)}`)
-// only words like these are worth a model read
-const RULE_WORDS = /앞으로|앞으론|다음\s*(부터|번|에도)|담부터|담부턴|이제부터|매번|항상|늘\s|언제나|마다|기억|잊지\s*말|from now on|whenever|every time|always|remember/i
-export const maybeRule = (text) => RULE_WORDS.test(String(text || '')) && String(text).length <= HABIT.maxTextChars
+// Is this a standing instruction ("from now on …")? The model reads it — no list of words decides (a text that is empty or too long to be
+// one is not read). → true | false
+export async function isRuleSaid(text, read = judged) {
+  const t = String(text || '').trim()
+  if (t.length < 2 || t.length > HABIT.maxTextChars) return false
+  const r = await read(ruleState(t), RULE_QUESTION(), RULE_OPTIONS())
+  // (a wrong yes makes a habit nobody wanted, a wrong no only asks the person to say it again: so the bar is higher than for the other readings)
+  return !!r && r.choice === 'rule' && r.confidence >= HABIT.ruleBar
+}
 
 // ---- rules: pure, in test/followups-cases.json ----
 // { state, seen, origin } → is this habit asked about?
@@ -99,24 +127,39 @@ export const askText = (h) => {
   return h.origin === 'told' ? L(`말씀하신 대로 ${clause}`, `As you asked: ${clause}`) : L(`지난번처럼 ${clause}`, `Like last time: ${clause}`)
 }
 
-export const listHabits = (userId) => q(`select id, event_cls, action, ask, origin, seen, accepted, declined, state, files, last_seen_at, created_at from pro_followups where tenant_id=$1 and user_id=$2 order by state, accepted desc, seen desc, last_seen_at desc`, [T(), userId])
+export const listHabits = (userId) => q(`select id, event_cls, action, ask, origin, seen, accepted, declined, state, files, last_seen_at, created_at from pro_followups where tenant_id=$1 and user_id=$2 and state <> 'removed' order by state, accepted desc, seen desc, last_seen_at desc`, [T(), userId])
 async function ofClass(userId, cls) {
-  return q(`select * from pro_followups where tenant_id=$1 and user_id=$2 and event_cls=$3 order by seen desc, last_seen_at desc limit 6`, [T(), userId, cls])
+  return q(`select * from pro_followups where tenant_id=$1 and user_id=$2 and event_cls=$3 and state <> 'removed' order by seen desc, last_seen_at desc limit 6`, [T(), userId, cls])
 }
-async function sameHabit(rows, text) {
+// the habits this person took out (a trace kept, like the browser habits' habit_off): the same work is not learned again
+export const REMOVED_KEEP = 100
+async function removedOf(userId, cls) {
+  return q(`select * from pro_followups where tenant_id=$1 and user_id=$2 and event_cls=$3 and state = 'removed' order by last_seen_at desc limit ${REMOVED_KEEP}`, [T(), userId, cls])
+}
+// the same work among `rows`: the same words (spacing and marks aside) anywhere in them, else the model reads the first `modelMax` of them
+async function sameHabit(rows, text, modelMax = 12) {
   const exact = rows.find((h) => sameWords(h.action, text))
   if (exact || !rows.length) return exact || null
-  const r = await oddsOf(sameState(text), SAME_QUESTION(), sameOptions(rows.map((h) => h.action)))
+  const near = rows.slice(0, modelMax)
+  const r = await oddsOf(sameState(text), SAME_QUESTION(), sameOptions(near.map((h) => h.action)))
   if (!r || r.choice === 'none' || r.confidence < HABIT.sameBar) return null
-  return rows[Number(r.choice.slice(1))] || null
+  return near[Number(r.choice.slice(1))] || null
 }
-// What was just asked after a result: a new habit, or one more sighting of a known one.
-export async function recordPair(user, cls, text, attached = []) {
+// What was just asked after a result: a new habit, or one more sighting of a known one. A habit the person took out is not learned again
+// (null) unless they ask for it themselves (explicit: they said it outright, or accepted a company routine) — then it comes back.
+export async function recordPair(user, cls, text, attached = [], { explicit = false } = {}) {
   const rows = await ofClass(user.id, cls)
   const known = await sameHabit(rows, text)
   const files = (attached || []).filter((f) => f?.url && f?.path).map(fileOfHabit)
   if (known) {
     const [h] = await q(`update pro_followups set seen=seen+1, last_seen_at=now(), files=case when $2::jsonb='[]'::jsonb then files else $2::jsonb end where id=$1 returning *`, [known.id, JSON.stringify(files)])
+    return h
+  }
+  const gone = await sameHabit(await removedOf(user.id, cls), text)
+  if (gone && !explicit) return null
+  if (gone) {
+    const [h] = await q(`update pro_followups set state='on', declined_run=0, seen=1, last_seen_at=now(), action=$2, ask=$3, files=$4 where id=$1 returning *`,
+      [gone.id, cap(text), await askClause(text), JSON.stringify(files)])
     return h
   }
   const [h] = await q(`insert into pro_followups(tenant_id,user_id,event_cls,action,ask,files) values ($1,$2,$3,$4,$5,$6) returning *`,
@@ -144,12 +187,14 @@ export async function followsResult(threadId, saidId, text) {
 // Whether this message followed the last result of its conversation; if so it is learned.
 async function learn({ user, threadId, prev, said, attached }) {
   if (!(await isFollowup(prev, said))) return false
-  const cls = pickClass(prev.classes, said)
+  const cls = await pickClass(prev.classes, said)
   const h = await recordPair(user, cls, said, attached)
+  // (a habit the person took out: it was a follow-up, and it is not learned again)
+  if (!h) return true
   // the once a habit becomes one: said out loud, so what is remembered is never a surprise
   if (h.seen === HABIT.minSeen && h.state === 'on' && h.origin === 'observed') {
     await addMessage(user.id, threadId, 'agent', 'chip', { icon: 'check', text: L(`이 순서를 기억할게요 · ${whenText(cls)} → ${cap(h.action, 40)} · 설정 › 습관에서 지울 수 있어요`, `I'll remember this · ${whenText(cls)} → ${cap(h.action, 40)} · remove it in Settings › Habits`), habit: h.id })
-    // the way of doing it can go to the company (회사 프로세스 지도 v0.3): asked once, nothing is shared without a yes
+    // the way of doing it can go to the company (회사 프로세스 지도): asked once, nothing is shared without a yes
     await import('./ontology/ways.js').then((w) => w.askShare(user, threadId, h)).catch((e) => console.warn('[followups] share', e.message))
   }
   return true
@@ -178,7 +223,7 @@ async function offer({ user, threadId, classes, said, files, conv, title }) {
 // the way the company picked — asked once per conversation, and taken up it becomes this person's habit
 const started = new Map() // habit id → { t0, way } — a run's minutes for the way it followed (ontology/ways.js)
 async function routineOffer({ user, threadId, classes, conv, title }) {
-  const mine = await q('select 1 from pro_followups where tenant_id=$1 and user_id=$2 and event_cls = any($3) limit 1', [T(), user.id, classes])
+  const mine = await q(`select 1 from pro_followups where tenant_id=$1 and user_id=$2 and event_cls = any($3) and state <> 'removed' limit 1`, [T(), user.id, classes])
   if (mine.length) return null
   const [asked] = await q(`select 1 from pro_messages where thread_id=$1 and kind='followup' and content->>'source'='routine' and coalesce(content->'conv'->>'id','')=$2 limit 1`, [threadId, conv || ''])
   if (asked) return null
@@ -205,6 +250,8 @@ async function autoRoutine({ user, session, threadId, classes, conv }) {
   if (!r?.auto) return false
   const action = String(r.way?.how || '').split('\n')[0].trim() || L(`방금 만든 ${CLASSES[r.cls]?.ko || '결과물'}에 「${r.task}」를 해 주세요`, `Do “${r.task}” on the ${CLASSES[r.cls]?.en || 'result'} just made`)
   const h = await recordPair(user, r.cls, action)
+  // (a habit the person took out is not brought back by the company's routine: it is asked as a card, if at all)
+  if (!h) return false
   started.set(h.id, { t0: Date.now(), way: r.way?.followupId || null })
   await addMessage(user.id, threadId, 'agent', 'chip', { icon: 'refresh', text: L(`회사가 정한 대로 「${r.task}」를 할게요 · ${r.role} 루틴(자동)${r.way?.name ? ` · ${r.way.name}님 방법` : ''}`, `Doing “${r.task}” as the company set · ${r.role} routine (automatic)`), auto: { task: r.task, role: r.role } })
   const { runTurn } = await import('./agent.js')
@@ -215,7 +262,7 @@ async function autoRoutine({ user, session, threadId, classes, conv }) {
 async function acceptRoutine(user, card) {
   const r = card.content.routine
   const action = String(r.way?.how || '').split('\n')[0].trim() || L(`방금 만든 ${CLASSES[r.cls]?.ko || '결과물'}에 「${r.task}」를 해 주세요`, `Do “${r.task}” on the ${CLASSES[r.cls]?.en || 'result'} just made`)
-  const h = await recordPair(user, r.cls, action)
+  const h = await recordPair(user, r.cls, action, [], { explicit: true })
   await close(user.id, card, 'accepted')
   started.set(h.id, { t0: Date.now(), way: r.way?.followupId || null })
   return { ...h, action, files: h.files || [] }
@@ -254,7 +301,8 @@ const pendingCard = async (threadId, beforeId, userId) => {
     order by m.created_at desc limit 1`, [threadId, beforeId, String(userId)])
   return m || null
 }
-const habitOf = async (id, userId) => (await q('select * from pro_followups where id=$1 and user_id=$2', [id, userId]))[0] || null
+// (a habit the person took out is not one a card can settle: its card is closed when it is removed, and one left over changes nothing)
+const habitOf = async (id, userId) => (await q(`select * from pro_followups where id=$1 and user_id=$2 and state <> 'removed'`, [id, userId]))[0] || null
 const close = (userId, card, state) => updateMessage(userId, card.id, { state })
 
 async function accepted(user, card) {
@@ -286,7 +334,7 @@ export async function answerCard(user, messageId, choice) {
   }
   if (choice === 'decline') { await refused(user, card); return { state: 'declined' } }
   if (choice === 'mute') {
-    await q(`update pro_followups set state='muted' where id=$1 and user_id=$2`, [card.content.followupId, user.id])
+    await q(`update pro_followups set state='muted' where id=$1 and user_id=$2 and state <> 'removed'`, [card.content.followupId, user.id])
     await close(user.id, card, 'muted')
     return { state: 'muted' }
   }
@@ -314,14 +362,13 @@ export async function readAnswer(user, threadId, saidId, text, hasFiles) {
 
 // "앞으로 슬라이드 만들면 로고는 유엔진으로 바꿔 줘": remembered at once, asked from the next result on.
 export async function readRule(user, text) {
-  if (!maybeRule(text)) return null
-  const r = await oddsOf(ruleState(text), RULE_QUESTION(), RULE_OPTIONS())
-  if (!r || r.choice !== 'rule' || r.confidence < HABIT.bar) return null
+  if (!(await isRuleSaid(text))) return null
   const parts = await ruleParts(text)
   if (!parts) return null
   const { event, action } = parts
   const rows = await ofClass(user.id, event)
-  const known = await sameHabit(rows, action)
+  // (said outright again, a habit the person took out comes back: it is the person's own word)
+  const known = (await sameHabit(rows, action)) || (await sameHabit(await removedOf(user.id, event), action))
   if (known) {
     const [h] = await q(`update pro_followups set origin='told', state='on', declined_run=0, last_seen_at=now() where id=$1 returning *`, [known.id])
     return h
@@ -342,13 +389,20 @@ export async function ruleParts(text) {
 export async function setHabit(userId, id, state) {
   if (!['on', 'muted'].includes(state)) throw fail(400, 'state must be on or muted')
   if (!/^[0-9a-f-]{36}$/i.test(String(id))) throw fail(404, 'no such habit')
-  const [h] = await q(`update pro_followups set state=$3, declined_run=0 where id=$1 and user_id=$2 returning id, state`, [id, userId, state])
+  const [h] = await q(`update pro_followups set state=$3, declined_run=0 where id=$1 and user_id=$2 and state <> 'removed' returning id, state`, [id, userId, state])
   if (!h) throw fail(404, 'no such habit')
   return h
 }
 export async function removeHabit(userId, id) {
   if (!/^[0-9a-f-]{36}$/i.test(String(id))) throw fail(404, 'no such habit')
-  const rows = await q('delete from pro_followups where id=$1 and user_id=$2 returning id', [id, userId])
+  // the row stays as a trace (state removed): only what is needed to know it again — its work and kind — and not the files or the question
+  const rows = await q(`update pro_followups set state='removed', files='[]'::jsonb, ask=null, last_asked_conv=null, last_seen_at=now() where id=$1 and user_id=$2 and state <> 'removed' returning id`, [id, userId])
   if (!rows.length) throw fail(404, 'no such habit')
+  // a card still asking about it is closed (a left-over card could otherwise turn it on again)
+  const cards = await q(`select m.id from pro_messages m join pro_threads t on t.id=m.thread_id where m.kind='followup' and m.content->>'state'='pending' and m.content->>'followupId'=$1 and ${cardFor} = $2`, [String(id), String(userId)]).catch(() => [])
+  for (const c of cards) await close(userId, c, 'passed').catch(() => {})
+  // the newest REMOVED_KEEP traces per person are kept (the browser habits keep a hundred too)
+  await q(`delete from pro_followups where user_id=$1 and tenant_id=$2 and state='removed' and id not in
+    (select id from pro_followups where user_id=$1 and tenant_id=$2 and state='removed' order by last_seen_at desc limit $3)`, [userId, T(), REMOVED_KEEP]).catch(() => {})
   return { ok: true }
 }

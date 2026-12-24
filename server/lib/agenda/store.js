@@ -7,6 +7,7 @@
 //                  room's) or of their own mailbox (a mail's) — the one privacy rule of every read here (VISIBLE)
 //   upcoming · dismiss · addToCalendar · prefsOf · savePrefs · markMessages — what the screens ask (routes/agenda.js)
 //   missing · absent — a database where sql/067_agenda.sql has not run yet: every agenda path stays quiet
+import { currentRows } from './projectAccess.js'
 import { config } from '../../config.js'
 import { q } from '../supa.js'
 import { emit } from '../bus.js'
@@ -23,10 +24,11 @@ const LIVE = `('active', 'changed')`
 const COLS = `i.*, to_char(i.all_day_date, 'YYYY-MM-DD') as all_day`
 const fail = (status, message, code) => Object.assign(new Error(message), { status, ...(code && { code }) })
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+// Project candidates also require currentRows before use (live note + accepted membership).
 // one person may see a plan: theirs, not put away, and of the room they are in now (a room's) or of their own mailbox (a mail's)
 // ($t: the tenant, $u: the person — parameter numbers)
 export const VISIBLE = (t, u) => `i.tenant_id = ${t} and ${u}::uuid = any(i.participants) and not (${u}::uuid = any(i.dismissed_by))
-  and ((i.source_kind = 'mail' and i.mail_owner = ${u}::uuid)
+  and (i.source_kind = 'project' or (i.source_kind = 'mail' and i.mail_owner = ${u}::uuid)
     or (i.source_kind = 'room' and exists (select 1 from chat_rooms r where r.id = i.room_id and r.tenant_id = i.tenant_id
           and r.participants @> jsonb_build_array(jsonb_build_object('id', ${u}::text)))))`
 
@@ -209,7 +211,8 @@ async function cancel(scope, o) {
 export async function visible(userId, id) {
   if (!UUID.test(String(id)) || !UUID.test(String(userId))) return null
   const [r] = await q(`select ${COLS} from pro_agenda_items i where i.id=$1 and ${VISIBLE('$2', '$3')}`, [String(id), T(), String(userId)])
-  return r ? itemOf(r) : null
+  const [current] = await currentRows(r ? [r] : [], userId)
+  return current ? itemOf(current) : null
 }
 
 // a room as one person calls it: its name, else the other people in it (a 1:1 room is the other person)
@@ -223,6 +226,7 @@ async function roomTitles(roomIds, viewerId) {
 
 // where the plan was said, as a link: the room at the message that made (or last changed) it, the mail's sheet
 export function sourceUrl(item) {
+  if (item.kind === 'project') return `/projects/${item.source.project}`
   if (item.kind === 'room') { const m = item.messageIds[item.messageIds.length - 1]; return m ? `/pro/team/${item.roomId}/${m}` : `/chats?id=${item.roomId}` }
   return `/pro/mail/${encodeURIComponent(item.mailId)}`
 }
@@ -250,7 +254,7 @@ export async function viewOf(item, viewer, { now = new Date(), titles = null, pl
     audience: item.audience, ...(item.audience === 'people' ? { people: item.participants.map((id) => names[id]).filter(Boolean) } : {}),
     // (the lines the card shows as they are, in the reader's language: 「「시니어그룹」 대화」 · 「메일 · 12월 정기 모임 안내」 · 「함께: 김서연, 박도윤」)
     ...(item.audience === 'people' ? { peopleLine: L(`함께: ${item.participants.map((id) => names[id]).filter(Boolean).join(', ')}`, `With: ${item.participants.map((id) => names[id]).filter(Boolean).join(', ')}`) } : {}),
-    source: item.kind === 'room'
+    source: item.kind === 'project' ? { kind: 'project', url: sourceUrl(item), label: L('프로젝트 마일스톤', 'Project milestone') } : item.kind === 'room'
       ? { kind: 'room', title: roomTitle, label: roomTitle ? L(`「${roomTitle}」 대화`, `“${roomTitle}” conversation`) : L('팀 대화', 'Team conversation'),
         roomId: item.roomId, messageId: item.messageIds[item.messageIds.length - 1] || null, url: sourceUrl(item) }
       : { kind: 'mail', subject: item.source.subject || '', from: item.source.from || '', label: L(`메일 · ${item.source.subject || '(제목 없음)'}`, `Mail · ${item.source.subject || '(no subject)'}`),
@@ -268,7 +272,7 @@ export async function upcoming(viewer, { now = new Date(), days = 7, place = nul
                           and coalesce(i.starts_at, i.all_day_date::timestamptz - interval '14 hours') < $3
                           and coalesce(i.starts_at + make_interval(mins => coalesce(i.duration_min, 60)), i.all_day_date::timestamptz + interval '2 days') > $4
                         order by coalesce(i.starts_at, i.all_day_date::timestamptz) limit 30`, [T(), viewer.id, until, new Date(now)])
-  const items = rows.map(itemOf).filter((x) => !isOver(x, now) && startOf(x).getTime() < until.getTime())
+  const items = (await currentRows(rows, viewer.id)).map(itemOf).filter((x) => !isOver(x, now) && startOf(x).getTime() < until.getTime())
   const titles = await roomTitles([...new Set(items.filter((x) => x.kind === 'room').map((x) => x.roomId))], viewer.id)
   if (place) P.owePlaces(items, { sk: place.sk, rules: place.rules, now })
   return Promise.all(items.map((x) => viewOf(x, viewer, { now, titles, place: place?.rules || null })))
@@ -313,7 +317,7 @@ export async function addToCalendar(viewer, id, deps = {}) {
   let got = null, existing = false
   try {
     if (mode === 'google') {
-      const where = it.kind === 'room' ? L('Lite 팀 대화에서 정한 약속', 'A plan agreed in a Lite team conversation') : L(`메일: ${it.source.subject || ''} — ${it.source.from || ''}`, `Mail: ${it.source.subject || ''} — ${it.source.from || ''}`)
+      const where = it.kind === 'project' ? L('프로젝트 마일스톤', 'Project milestone') : it.kind === 'room' ? L('Lite 팀 대화에서 정한 약속', 'A plan agreed in a Lite team conversation') : L(`메일: ${it.source.subject || ''} — ${it.source.from || ''}`, `Mail: ${it.source.subject || ''} — ${it.source.from || ''}`)
       const r = await MC.toGoogleCalendar(viewer.id, ev, where, deps)
       got = r.existing || r.made
       existing = !!r.existing
@@ -332,7 +336,7 @@ export async function addToCalendar(viewer, id, deps = {}) {
 // my settings changed: my reminders not sent yet go and come back with the new lead (none when off)
 export async function savePrefs(viewer, { on, leadMin } = {}, { now = new Date(), choices = [15, 30, 60, 120, 180] } = {}) {
   const cur = await prefsOf(viewer.id)
-  const next = { on: on === undefined ? cur.on : on !== false, leadMin: choices.includes(Number(leadMin)) ? Number(leadMin) : cur.leadMin }
+  const next = { ...(cur.tz ? { tz: cur.tz } : {}), on: on === undefined ? cur.on : on !== false, leadMin: choices.includes(Number(leadMin)) ? Number(leadMin) : cur.leadMin }
   await q('insert into pro_profile (user_id, email) values ($1,$2) on conflict (user_id) do nothing', [viewer.id, viewer.email || null])
   // (merged into what is there: the person's 길 안내 app — saveNav — and time zone stay)
   await q(`update pro_profile set agenda = coalesce(agenda, '{}'::jsonb) || $2::jsonb where user_id=$1`, [viewer.id, JSON.stringify(next)])
@@ -340,7 +344,7 @@ export async function savePrefs(viewer, { on, leadMin } = {}, { now = new Date()
            and r.sent_at is null and r.cancelled_at is null`, [T(), viewer.id])
   if (next.on) {
     const rows = await q(`select ${COLS} from pro_agenda_items i where ${VISIBLE('$1', '$2')} and i.status in ${LIVE}`, [T(), viewer.id])
-    for (const it of rows.map(itemOf)) if (!isOver(it, now)) await arm(it, { now, only: [viewer.id] })
+    for (const it of (await currentRows(rows, viewer.id)).map(itemOf)) if (!isOver(it, now)) await arm(it, { now, only: [viewer.id] })
     // …and the D-7 · D-3 mornings of my open 출장 준비 cards (lib/agenda/trip.js)
     await import('./trip.js').then((TR) => TR.rearm(viewer.id, { now })).catch((e) => { if (!missing(e, 'trip')) console.warn('[agenda] trip rearm', e.message) })
   }

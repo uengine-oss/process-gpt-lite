@@ -106,8 +106,8 @@ export function ontologyRoutes(auth) {
     const resumed = await (await import('../lib/ontology/classic.js')).resumeStale(j.id).catch((e) => { console.warn('[ontology] classic resume', e.message); return false })
     return resumed ? { ...j, resumed: true } : j
   }))
-  // 규정 · 업무 정의서(design-v0.3 §17): 파일 그대로 올리면 process-gpt 의 문서 읽기로 절차를 뽑아 지도 곁에 둔다
-  // the same upload takes a chat export (카카오톡 대화 내보내기 CSV · TXT, design-v0.3 §21): its messages are read like mail
+  // 규정 · 업무 정의서: 파일 그대로 올리면 process-gpt 의 문서 읽기로 절차를 뽑아 지도 곁에 둔다
+  // the same upload takes a chat export (카카오톡 대화 내보내기 CSV · TXT): its messages are read like mail
   r.post('/ontology/documents', auth, express.raw({ type: () => true, limit: '60mb' }), h(async (req) => {
     const name = decodeURIComponent(String(req.headers['x-file-name'] || 'document.txt'))
     const C = await import('../lib/ontology/chatlog.js')
@@ -172,7 +172,7 @@ export function ontologyRoutes(auth) {
     const rows = await cypher('MATCH (b:Process {key:$key}) SET b.status=$status, b.owner=$owner RETURN b.key AS key, b.status AS status, b.name AS name',
       { key: String(req.body?.key || ''), status, owner: req.user.email || '' }, { actor: req.user.email, reason: `프로세스 ${status === 'adopted' ? '자동으로 승격' : status === 'suggested' ? '제안으로' : '관찰로'}` })
     if (!rows.length) throw S.err(404, '프로세스를 찾지 못했어요.')
-    // 조직이 정한 일(design-v0.3 §12): 승격은 결정 원장에 남는다. 채택 전 점검(시뮬레이션)의 경고를 보고도 채택하면 그 까닭(사람이 적은 글)과
+    // 조직이 정한 일: 승격은 결정 원장에 남는다. 채택 전 점검(시뮬레이션)의 경고를 보고도 채택하면 그 까닭(사람이 적은 글)과
     // 서버가 센 경고 수도 함께(녹화 rec-1815). 이름은 회사 그래프의 것(화면이 보낸 name 은 남기지 않는다)
     const reason = String(req.body?.reason ?? '').replace(/\s+/g, ' ').trim().slice(0, 500) || null
     const warnings = checked ? Math.min(999, checked.n) : 0
@@ -350,7 +350,7 @@ export function ontologyRoutes(auth) {
 
   // 일의 방법: 습관 주인이 공유에 답하고(본인만), 같은 목표의 방법을 견주고(누구나), 고른 방법을 그 일의 스킬로(관리자)
   r.post('/ontology/ways/answer', auth, h((req) => W.answerShare(req.user, { messageId: req.body?.messageId, followupId: String(req.body?.followupId || ''), answer: String(req.body?.answer || '') })))
-  // 타이머 사건(design-v0.3 §13): 회사가 프로세스에 거는 타이머, 켬 · 멈춤 · 지움(사람의 예약도 그래프에서 멈출 수 있다)
+  // 타이머 사건: 회사가 프로세스에 거는 타이머, 켬 · 멈춤 · 지움(사람의 예약도 그래프에서 멈출 수 있다)
   r.post('/ontology/timers', auth, h(async (req) => { await admin(req); return TM.addProcessTimer(req.user, { proc: String(req.body?.proc || ''), entry: String(req.body?.entry || ''), cron: String(req.body?.cron || ''), name: req.body?.name }) }))
   r.post('/ontology/timers/from-mail', auth, h((req) => TM.acceptMailTimer(req.user, String(req.body?.messageId || ''))))
   r.put('/ontology/timers/:key', auth, h(async (req) => { await admin(req); return TM.setTimerStatus(req.user, req.params.key, String(req.body?.status || '')) }))

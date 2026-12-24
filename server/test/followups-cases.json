@@ -16,11 +16,6 @@
  {"name": "결과물 종류: 오디오", "kind": "class", "name_": "팟캐스트.mp3", "expect": "audio"},
  {"name": "결과물 종류: 스크립트는 결과물이 아니다", "kind": "class", "name_": "build.py", "expect": null},
  {"name": "결과물 종류: 확장자 없음", "kind": "class", "name_": "README", "expect": null},
- {"name": "둘 나온 턴: 말에 나온 쪽", "kind": "pick", "classes": ["slides", "audio"], "text": "팟캐스트 인트로만 다시 해 줘", "expect": "audio"},
- {"name": "둘 나온 턴: 말에 없으면 첫째", "kind": "pick", "classes": ["slides", "audio"], "text": "로고를 유엔진으로 바꿔 줘", "expect": "slides"},
- {"name": "습관 말일 수 있는 것: 앞으로", "kind": "rule_words", "text": "앞으로 슬라이드 만들면 로고는 유엔진으로 바꿔 줘", "expect": true},
- {"name": "습관 말일 수 있는 것: 때마다", "kind": "rule_words", "text": "보고서 뽑을 때마다 PDF로도 줘", "expect": true},
- {"name": "습관 말이 아닌 것: 지금 한 번", "kind": "rule_words", "text": "이 슬라이드 로고 바꿔 줘", "expect": false},
  {"name": "같은 말: 띄어쓰기·문장부호만 다름", "kind": "same_words", "a": "로고를 유엔진으로 바꿔 줘.", "b": "로고를 유엔진으로 바꿔줘", "expect": true},
  {"name": "다른 말", "kind": "same_words", "a": "로고를 유엔진으로 바꿔 줘", "b": "로고를 지워 줘", "expect": false}
 ]

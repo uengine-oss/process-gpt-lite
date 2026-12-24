@@ -1,0 +1,92 @@
+{
+ "preview": {
+  "seconds": 15,
+  "framePx": 94884,
+  "pushed": 46,
+  "probe": {
+   "raf": 902,
+   "noImg": 0,
+   "undecoded": 0,
+   "replaced": 0,
+   "srcChanges": 45,
+   "hidden": 0
+  },
+  "glass": {
+   "rect": {
+    "x": 594,
+    "y": 210,
+    "w": 512,
+    "h": 320
+   },
+   "layers": []
+  },
+  "sky": 0,
+  "screen": {
+   "frames": 900,
+   "blank": 0,
+   "dark": 900,
+   "minLum": 59,
+   "maxLum": 73
+  }
+ },
+ "peek": {
+  "seconds": 15,
+  "framePx": 94884,
+  "pushed": 46,
+  "probe": {
+   "raf": 901,
+   "noImg": 0,
+   "undecoded": 0,
+   "replaced": 0,
+   "srcChanges": 45,
+   "hidden": 0
+  },
+  "glass": {
+   "rect": {
+    "x": 200,
+    "y": 107,
+    "w": 880,
+    "h": 550
+   },
+   "layers": []
+  },
+  "sky": 0,
+  "screen": {
+   "frames": 900,
+   "blank": 0,
+   "dark": 900,
+   "minLum": 60,
+   "maxLum": 74
+  }
+ },
+ "handoff": {
+  "seconds": 15,
+  "framePx": 94884,
+  "pushed": 46,
+  "probe": {
+   "raf": 901,
+   "noImg": 0,
+   "undecoded": 0,
+   "replaced": 0,
+   "srcChanges": 45,
+   "hidden": 0
+  },
+  "glass": {
+   "rect": {
+    "x": 192,
+    "y": 92,
+    "w": 896,
+    "h": 560
+   },
+   "layers": []
+  },
+  "sky": 0,
+  "screen": {
+   "frames": 900,
+   "blank": 0,
+   "dark": 900,
+   "minLum": 60,
+   "maxLum": 73
+  }
+ }
+}

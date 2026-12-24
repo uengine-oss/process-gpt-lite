@@ -1,7 +1,7 @@
 <script setup>
 // 일 하나: 메일 · 채팅에서 불린 다른 이름, 메일에 오간 양식, 일 정의(SKILL.md 모양, kind: task)와 고정.
 // 정의 편집 · 양식에서 초안 · 고정은 관리자만. hideHeader: 바깥 틀(SidePanel)이 이름을 보일 때 이름 줄을 빼고 태그만.
-// 방법 후보(v0.3 §10, OntoWays): 같은 일을 사람마다 다르게 하는 방법 — 고른 방법이 스킬이 되면 정의를 다시 불러온다.
+// 방법 후보(OntoWays): 같은 일을 사람마다 다르게 하는 방법 — 고른 방법이 스킬이 되면 정의를 다시 불러온다.
 // 순서(녹화 rec-1815 「중요한 건 얘에 대한 설정 · 실제 일을 어떻게 할 건지」): 일하는 방법(누가 · 에이전트 — 레인에서 / 이 일만 · 스킬 ·
 // 템플릿 폴더) → 무조건 하는 일(고정)과 그 뜻 → 양식 → 체크포인트(완료 기준 — 목록 하나, OntoStepSettings) → AI 판단 · 근거 · 다른 이름 · 방법 후보 →
 // 접힌 「일 정의 원문」(이 기기에 열림 상태 기억). 레인 설정은 레인 시트(OntoLaneSheet)에서 — emit lane(role).
@@ -61,7 +61,7 @@ watch(() => props.procKey, loadLanes, { immediate: true })
 defineExpose({ reload: () => { load(); loadLanes() } })
 const t = computed(() => d.value?.task || {})
 const p = computed(() => d.value?.parsed || {})
-// 일 이름과 똑같은 말은 「다른 이름」이 아니다. 개인 습관의 원래 말(act habit)은 회사 화면에 보이지 않는다(design-v0.3 §3.4)
+// 일 이름과 똑같은 말은 「다른 이름」이 아니다. 개인 습관의 원래 말(act habit)은 회사 화면에 보이지 않는다
 const labels = computed(() => (d.value?.labels || []).filter((l) => l.raw && l.act !== 'habit' && l.raw.trim() !== String(d.value?.task?.key || '').trim()))
 const shownLabels = computed(() => (allLabels.value ? labels.value : labels.value.slice(0, 3)))
 // 메일 첨부 이름은 고객마다 달라(견적서_달빛커피.xlsx · 견적서_한빛치과.xlsx …) 같은 양식 파일이면 한 줄로 모은다.

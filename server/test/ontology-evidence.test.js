@@ -1,4 +1,4 @@
-// 근거(design-v0.3 §23, lib/ontology/evidence.js): 지도의 일 하나가 어느 메일 · 대화에서 왔는지. 제목 · 원문은 그 메일함 주인에게만.
+// 근거(lib/ontology/evidence.js): 지도의 일 하나가 어느 메일 · 대화에서 왔는지. 제목 · 원문은 그 메일함 주인에게만.
 // 이름 지킴(lib/ontology/names.js garbled): 모델이 낱말 가운데를 깨뜨린 이름(「온톨ologi 탐색」)은 이름으로 쓰지 않는다.
 // DB 시험은 데모 테넌트(ax-demo, scripts/ax-demo.mjs --seed)의 메일 이력으로 — 없으면 건너뛴다.
 import test from 'node:test'

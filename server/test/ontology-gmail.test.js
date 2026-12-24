@@ -1,4 +1,4 @@
-// Gmail 지난 메일 읽기(design-v0.3 §15, lib/ontology/history.js gmailMails): Gmail API 와 같은 모양으로 답하는 모의 서버에 대고
+// Gmail 지난 메일 읽기(lib/ontology/history.js gmailMails): Gmail API 와 같은 모양으로 답하는 모의 서버에 대고
 // — 받은 메일 · 보낸 메일 모두, 본문 전체에서 지금 쓴 부분, 회사가 보낸 첨부만 내려받아 칸 이름을 읽고 양식 파일로 남기는지,
 // 고객이 보낸 첨부는 내려받지 않는지. 실제 메일함 · DB 없이.
 import test from 'node:test'

@@ -1,4 +1,4 @@
-// 규정 · 업무 정의서(design-v0.3 §17, lib/ontology/documents.js): 문서 글을 읽을 만한 부분으로 나누고, process-gpt 문서 읽기(PDF2BPMN)의
+// 규정 · 업무 정의서(lib/ontology/documents.js): 문서 글을 읽을 만한 부분으로 나누고, process-gpt 문서 읽기(PDF2BPMN)의
 // 결과를 절차 · 단계 · 순서로 — 분기점(게이트웨이)을 지나는 흐름은 앞 단계에서 뒤 단계로 잇고 조건은 남긴다. 모델 없이.
 import test from 'node:test'
 import assert from 'node:assert/strict'

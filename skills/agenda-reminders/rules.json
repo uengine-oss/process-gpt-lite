@@ -55,5 +55,13 @@
     "judges": 3,
     "claimMin": 2,
     "queryChars": 100
+  },
+  "prep": {
+    "on": true,
+    "judges": 3,
+    "timeoutMs": 20000,
+    "retryMin": 10,
+    "tries": 3,
+    "maxItems": 4
   }
 }

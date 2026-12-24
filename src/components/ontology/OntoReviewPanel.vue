@@ -1,7 +1,7 @@
 <script setup>
 // 검토할 것(학습 순환의 사람 몫): 은퇴 후보 · 고정을 건너뛴 건 · 굳어진 길 · 은퇴한 길, 그리고 최근 결정.
 // 은퇴 · 되살림은 관리자만. emits changed(결정 뒤) · open-edge({from,to}) · open-task(key) — 지도 화면이 그쪽으로 옮겨 간다.
-// 맨 위는 개인 습관을 지도에 보이는 기준(v0.3 §4, OntoHabitSettings): habits = 지도 응답의 habits.
+// 맨 위는 개인 습관을 지도에 보이는 기준(OntoHabitSettings): habits = 지도 응답의 habits.
 import { ref, computed, onMounted } from 'vue'
 import { api } from '../../api.js'
 import { pct, dateTimeKo } from './fmt.js'

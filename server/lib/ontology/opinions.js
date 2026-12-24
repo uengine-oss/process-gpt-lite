@@ -1,4 +1,4 @@
-// 의견 모으기 · 상충 표시 · 지도에서 해소(design-v0.3 §31): anyone may say an improvement at any time — on the map's instruction box, in chat,
+// 의견 모으기 · 상충 표시 · 지도에서 해소: anyone may say an improvement at any time — on the map's instruction box, in chat,
 // on a step of a running case. It is kept as an opinion (pro_map_opinions, sql/046) and changes nothing: running cases go on as they are.
 // The words go through the same words → operations path as 말로 고치기 (editmap.js); an opinion that does not become operations is kept as
 // words. The same person saying the same thing again is not a second row; someone else saying the same operations agrees (「같은 의견 N명」).
