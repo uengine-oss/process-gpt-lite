@@ -5733,3 +5733,25 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run php -- env RT_WORKERS=1 npx playwr
 | 이 프로젝트의 원칙이 다른 방식 · 외부 금지를 정하면 원칙을 따름 · 다른 일(요약 · 일정 · 질문 · 「노트북」 배터리)은 고르지 않음 | 설계 결정 4 | eval W01 · W02 · N01~N07 | 실제 모델 | ⏳(오케스트레이터 실행) |
 | 에이전트 모델의 게이트웨이 오류 → 같은 대화로 한 번 더(쪽지) → 두 번째 답만, 오류 글 · 주소 · 모델 이름 없음 · 작업 기록은 가린 첫 줄 | 녹화 12-19 | ME-I-01 · F-PHP-04 | 통합 · feature | ✅ |
 | 한 번 더도 실패 → 「한 번 더 해 봤지만」, 세 번째 없음 · 링크 미리보기 없음 · 401 은 다시 보내지 않음 · 첫 시도의 파일은 카드로 | 설계 결정 7 | ME-I-02~04 · F-PHP-05 | 통합 · feature | ✅ |
+
+### 202. 프로세스 보드 — 등록된 정의의 건을 단계별로: 병목 · 진행 상태 · 거르기 · 단계별 일괄 처리(변경 `openspec/changes/process-kanban-sales-example`, 스펙 델타 `process-board`)
+
+근거: 2026-12-20 PO 「해당 프로세스별로 들어가서 칸반을 보고 …」 · 「현재상태 배열 · 병렬」 · 「실행은 기존 엔진과 같다 — 칸반은 병목 · 진행 상태 · 단계별 승인 일괄 처리의 별도 UI」. 자기 스택(회사 그래프는 메모리 대역 `graph: true`)과 엔진 대역(`e2e/lib/fakeCompletion.js`), 예제 데이터 `server/scripts/salesBoardDemo.mjs`. 사진은 `openspec/changes/process-kanban-sales-example/e2e/`.
+
+```bash
+cd server && node --test test/boards-rules.test.js                                                     # PB-U-01~06
+cd server && NODE_PATH=<word-extractor 가 든 node_modules> node --test --test-concurrency=1 test/boards.integration.test.js   # PB-I-01~07 (DB)
+cd e2e && NODE_PATH=<…> ~/.claude/tools/lite/reclock.sh run process-board -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/process-board.spec.js   # F-PB-01~06
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 지도의 프로세스 → 「보드」 → 그 정의의 보드(Classic 에서 옮긴 연결) · 열 = 정의의 단계 + 완료 · 정의 없으면 안내 | PO 12-20 | F-PB-01 · PB-I-06 · PB-U-01 | feature · DB · 단위 | ✅ |
+| 지금 단계 = current_activity_ids(병렬 두 열 — 카드 + 그림자) · 늦은 배열 보탬 · 완료 열 | PO 피드백 1 | F-PB-01 · PB-I-02 · PB-U-02 | feature · DB · 단위 | ✅ |
+| 병목 — 열마다 건수 · 평균 · 가장 오래, 가장 많이 쌓인 열 강조 | PO 피드백 2 | F-PB-01 · PB-I-02 · PB-U-03 · 04 | feature · DB · 단위 | ✅ |
+| 거르기 — 단계 · 상태 · 담당 · 양식 값 | PO | F-PB-02 · PB-I-04 · PB-U-05 | feature · DB · 단위 | ✅ |
+| 단계별 일괄 처리 — 내 할 일만 · 고르기는 양식의 보기 · 기존 제출을 건마다 · 건마다 결과 · 엔진이 옮김 | PO 피드백 2 | F-PB-03 · PB-I-05 · PB-U-06 · 07 | feature · DB · 단위 | ✅ |
+| 카드 → 기존 인스턴스 화면 · 신청 = 기존 시작 | PO 피드백 2 | F-PB-04 · 05 | feature | ✅ |
+| 보이는 건 = 인스턴스 화면 규칙 · 회사 경계 | 헌법 C1 · C8 | PB-I-03 · 07 | DB | ✅ |
+| 휴대폰 390 어둡게 · PC 어둡게 · 영어 · 넘침 없음 | 브리프 | F-PB-06 | feature | ✅ |
+| 실제 completion 엔진으로 시작 · 제출 · 병렬 합류 | — | — | 운영 확인 | ✗(시험은 엔진 대역) |

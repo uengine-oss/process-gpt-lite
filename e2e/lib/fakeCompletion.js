@@ -1,0 +1,89 @@
+// A stand-in for Process GPT's engine (completion POST /complete) for the process board's tests and demo — a development machine has no
+// engine for a test company. It does what the engine does with the rows a board reads, for definitions of plain user tasks, parallel and
+// exclusive gateways: starting an instance (the first step's work item handed in with the start form) and handing in a work item, then
+// the next steps — current_activity_ids (several in a parallel part; a join waits for all its branches), a work item for each next step
+// for its role's person (the instance's role_bindings), COMPLETED at the end. An exclusive gateway takes the way whose condition
+// 「<field> == '<value>'」 the handed-in values meet, else the way without a condition. This is the test's stand-in, not the product.
+//   const fc = await startFakeCompletion({ q })   → { port, url, calls, close() } — PRO_COMPLETION_URL: fc.url
+import http from 'node:http'
+import crypto from 'node:crypto'
+
+export async function startFakeCompletion({ q, port = 0 }) {
+  const calls = []
+  const body = (req) => new Promise((ok) => { let s = ''; req.on('data', (d) => { s += d }); req.on('end', () => { try { ok(JSON.parse(s || '{}')) } catch { ok({}) } }) })
+  const srv = http.createServer(async (req, res) => {
+    const send = (code, o) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)) }
+    if (req.method !== 'POST' || !req.url.startsWith('/complete')) return send(404, { error: 'no' })
+    const tenant = String(req.headers['x-forwarded-host'] || '').split('.')[0]
+    const { input = {} } = await body(req)
+    calls.push(input)
+    try { send(200, await complete(q, tenant, input)) } catch (e) { send(500, { error: e.message }) }
+  })
+  await new Promise((ok) => srv.listen(port, '127.0.0.1', ok))
+  const p = srv.address().port
+  return { port: p, url: `http://127.0.0.1:${p}`, calls, close: () => new Promise((ok) => srv.close(ok)) }
+}
+
+const SEOUL = "(now() at time zone 'Asia/Seoul')"
+async function complete(q, tenant, input) {
+  const defId = String(input.process_definition_id || '')
+  const [row] = await q(`select id, name, definition from proc_def where lower(id)=lower($1) and tenant_id=$2`, [defId, tenant])
+  if (!row) throw new Error(`no definition ${defId}`)
+  const def = row.definition
+  const instId = String(input.process_instance_id)
+  const values = Object.values(input.form_values || {})[0] || {}
+  const [u] = input.email ? await q(`select id::text as id from users where email=$1 and tenant_id=$2 limit 1`, [input.email, tenant]) : []
+  let inst
+  if (!input.task_id) {
+    // start: the instance, its first step handed in by the one who started it
+    const bindings = (input.role_mappings || []).map((r) => ({ name: r.name, endpoint: [].concat(r.endpoint || []), default: [].concat(r.endpoint || []) }))
+    const name = values.company ? `${values.company} · ${values.product || def.processDefinitionName}` : (row.name || defId)
+    const parts = [...new Set([u?.id, ...bindings.flatMap((b) => b.endpoint)].filter(Boolean))]
+    await q(`insert into bpm_proc_inst (proc_inst_id, proc_inst_name, proc_def_id, status, tenant_id, participants, current_activity_ids, role_bindings, start_date, updated_at)
+             values ($1,$2,$3,'RUNNING',$4,$5,$6,$7, ${SEOUL}, now())`, [instId, name, row.id, tenant, parts, [input.activity_id], JSON.stringify(bindings)])
+    const act = def.activities.find((a) => a.id === input.activity_id)
+    await q(`insert into todolist (id, tenant_id, user_id, proc_inst_id, root_proc_inst_id, proc_def_id, activity_id, activity_name, status, output, start_date, end_date)
+             values (gen_random_uuid(), $1, $2, $3, $3, $4, $5, $6, 'DONE', $7, ${SEOUL}, ${SEOUL})`, [tenant, u?.id || '', instId, row.id, act.id, act.name, input.form_values || {}])
+  } else {
+    await q(`update todolist set status='DONE', output=$2, end_date=${SEOUL}, updated_at=now() where id=$1`, [input.task_id, input.form_values || {}])
+  }
+  ;[inst] = await q(`select * from bpm_proc_inst where proc_inst_id=$1`, [instId])
+  const done = new Set((await q(`select activity_id from todolist where proc_inst_id=$1 and status='DONE'`, [instId])).map((r) => r.activity_id))
+  const next = new Set()
+  let end = false
+  const cond = (x) => { const m = /^\s*(\w+)\s*==\s*'([^']*)'\s*$/.exec(x.condition || ''); return m && String(values[m[1]] ?? '') === m[2] }
+  const outs = (id) => def.sequences.filter((x) => x.source === id)
+  const visit = (t, seen = new Set()) => {
+    if (seen.has(t)) return
+    seen.add(t)
+    const gw = (def.gateways || []).find((g) => g.id === t)
+    if (gw) {
+      const into = def.sequences.filter((x) => x.target === t)
+      // a join: on only when every branch into it is done
+      if (gw.type === 'parallelGateway' && into.length > 1 && !into.every((x) => done.has(x.source))) return
+      if (gw.type === 'exclusiveGateway') { const way = outs(t).find(cond) || outs(t).find((x) => !x.condition); if (way) visit(way.target, seen); return }
+      for (const x of outs(t)) visit(x.target, seen)
+      return
+    }
+    if ((def.events || []).some((e) => e.id === t && e.type === 'endEvent')) { end = true; return }
+    if (def.activities.some((a) => a.id === t)) next.add(t)
+  }
+  const walkFrom = (from) => { for (const x of outs(from)) visit(x.target) }
+  const from = input.task_id ? (await q(`select activity_id from todolist where id=$1`, [input.task_id]))[0]?.activity_id : input.activity_id
+  walkFrom(from)
+  const current = new Set((inst.current_activity_ids || []).filter((a) => a !== from))
+  for (const a of next) current.add(a)
+  if (end && !current.size) {
+    await q(`update bpm_proc_inst set status='COMPLETED', current_activity_ids='{}', end_date=${SEOUL}, updated_at=now() where proc_inst_id=$1`, [instId])
+    return { ok: true, proc_inst_id: instId }
+  }
+  await q(`update bpm_proc_inst set current_activity_ids=$2, updated_at=now() where proc_inst_id=$1`, [instId, [...current]])
+  const bindings = typeof inst.role_bindings === 'string' ? JSON.parse(inst.role_bindings) : inst.role_bindings || []
+  for (const a of next) {
+    const act = def.activities.find((x) => x.id === a)
+    const holder = bindings.find((b) => b.name === act.role)?.endpoint?.[0] || u?.id || ''
+    await q(`insert into todolist (id, tenant_id, user_id, proc_inst_id, root_proc_inst_id, proc_def_id, activity_id, activity_name, status, start_date)
+             values ($1, $2, $3, $4, $4, $5, $6, $7, 'IN_PROGRESS', ${SEOUL})`, [crypto.randomUUID(), tenant, holder, instId, row.id, a, act.name])
+  }
+  return { ok: true, proc_inst_id: instId }
+}
