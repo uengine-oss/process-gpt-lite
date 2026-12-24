@@ -1,8 +1,8 @@
 <script setup>
-// 문서(design-v0.3 §17): 규정 · 업무 정의서를 올리면 process-gpt 의 문서 읽기(PDF2BPMN)가 절차를 뽑고, 절차마다
+// 문서: 규정 · 업무 정의서를 올리면 process-gpt 의 문서 읽기(PDF2BPMN)가 절차를 뽑고, 절차마다
 // 「문서대로 · 실제로」를 나란히 보여 준다 — 단계마다 메일 · 인계에서도 보이는지(몇 건), 문서에만 있는 단계,
 // 가장 닮은 실제 흐름에서 문서에 없는 일. 읽는 동안에는 진행 줄(feed)을 보여 준다.
-// 같은 올리기로 대화 기록(카카오톡 대화 내보내기 CSV · TXT, design-v0.3 §21)도 받는다: 메일처럼 읽고(진행 줄) 지도를 다시 그린 뒤 changed.
+// 같은 올리기로 대화 기록(카카오톡 대화 내보내기 CSV · TXT)도 받는다: 메일처럼 읽고(진행 줄) 지도를 다시 그린 뒤 changed.
 // emits task(key) · proc(key) · changed
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { api, freshToken } from '../../api.js'

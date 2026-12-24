@@ -1,4 +1,4 @@
-// 지난 메일 읽기(design-v0.1 ④, v0.2 §5.1): a mailbox's past mail → work events in pro_mail_history, through a funnel
+// 지난 메일 읽기: a mailbox's past mail → work events in pro_mail_history, through a funnel
 // that spends the model only where it helps:
 //   1 headers only (from · to · cc · subject · date · thread · attachment names · sent or received)
 //   2 rules drop what is not work: a List-Unsubscribe header, no-reply senders, calendar invites

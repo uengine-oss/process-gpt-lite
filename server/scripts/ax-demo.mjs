@@ -49,7 +49,7 @@ const CAST = {
   doyun: { email: 'pro-ax-doyun@uengine.org', name: '이도윤', role: '영업' },
   minji: { email: 'pro-ax-minji@uengine.org', name: '김민지', role: '디자이너' },
   seoyeon: { email: 'pro-ax-seoyeon@uengine.org', name: '박서연', role: '재무 담당' },
-  // 영업 is several people (design-v0.3: the same goal reached in different ways); 정하나 joined lately and has no habit yet
+  // 영업 is several people (the same goal reached in different ways); 정하나 joined lately and has no habit yet
   yuna: { email: 'pro-ax-yuna@uengine.org', name: '최유나', role: '영업' },
   jiho: { email: 'pro-ax-jiho@uengine.org', name: '한지호', role: '영업' },
   hana: { email: 'pro-ax-hana@uengine.org', name: '정하나', role: '영업' },

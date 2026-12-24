@@ -22,7 +22,8 @@ const SETS = {
     return (await read(F.fitsState(cls, c.habit_action, c.request, c.files), F.FITS_QUESTION(), F.FITS_OPTIONS()))?.probabilities.fits
   } },
   answer: { multi: true, read: async (c) => (await read(F.answerState(c.question, c.text), F.ANSWER_QUESTION(), F.ANSWER_OPTIONS()))?.probabilities },
-  explicit: { pos: 'rule', read: async (c) => (F.maybeRule(c.text) ? (await read(F.ruleState(c.text), F.RULE_QUESTION(), F.RULE_OPTIONS()))?.probabilities.rule : 0) },
+  // (the model reads whether it is a standing instruction — judge.js, as in production; 1 or 0. The wider set with a dev/held split is eval/followupsClass)
+  explicit: { pos: 'rule', read: async (c) => ((await F.isRuleSaid(c.text, (st, q, o) => F.judged(st, q, o, 20000))) ? 1 : 0) },
 }
 async function pool(items, fn, n = 4) {
   const res = new Array(items.length)

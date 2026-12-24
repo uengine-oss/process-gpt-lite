@@ -1,0 +1,196 @@
+{
+ "kinds": [
+  {
+   "name": "예전 trip 은 일정으로",
+   "input": "trip",
+   "kind": "event"
+  },
+  {
+   "name": "마감 유지",
+   "input": "due",
+   "kind": "due"
+  },
+  {
+   "name": "일반 일정",
+   "input": "event",
+   "kind": "event"
+  },
+  {
+   "name": "허용하지 않은 동작",
+   "input": "book",
+   "kind": "event"
+  }
+ ],
+ "prep": [
+  {
+   "name": "출장 — 숙소 · 교통, 답에 사람의 기준 칸(pref)이 있어도 남기지 않음",
+   "answer": {
+    "prep": true,
+    "topic": "출장 준비",
+    "items": [
+     {
+      "label": "숙소",
+      "look": "부산 근처 숙소",
+      "pref": "lodging"
+     },
+     {
+      "label": "교통편",
+      "look": "",
+      "pref": "transport"
+     }
+    ]
+   },
+   "expect": {
+    "needed": true,
+    "topic": "출장 준비",
+    "items": [
+     {
+      "label": "숙소",
+      "look": "부산 근처 숙소"
+     },
+     {
+      "label": "교통편",
+      "look": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "납품 — 웹에서 찾을 것은 하나",
+   "answer": {
+    "prep": true,
+    "topic": "납품 준비",
+    "items": [
+     {
+      "label": "출하 서류"
+     },
+     {
+      "label": "운송 예약",
+      "look": "부산 화물 운송 업체"
+     }
+    ]
+   },
+   "expect": {
+    "needed": true,
+    "topic": "납품 준비",
+    "items": [
+     {
+      "label": "출하 서류",
+      "look": ""
+     },
+     {
+      "label": "운송 예약",
+      "look": "부산 화물 운송 업체"
+     }
+    ]
+   }
+  },
+  {
+   "name": "준비할 것 없음",
+   "answer": {
+    "prep": false,
+    "items": [
+     {
+      "label": "x"
+     }
+    ]
+   },
+   "expect": {
+    "needed": false,
+    "topic": "",
+    "items": []
+   }
+  },
+  {
+   "name": "prep 이 없는 답은 답이 아님",
+   "answer": {
+    "topic": "출장 준비"
+   },
+   "expect": null
+  },
+  {
+   "name": "준비할 것이 비면 준비 없음",
+   "answer": {
+    "prep": true,
+    "topic": "발표 준비",
+    "items": [
+     {
+      "label": "  "
+     }
+    ]
+   },
+   "expect": {
+    "needed": false,
+    "topic": "",
+    "items": []
+   }
+  },
+  {
+   "name": "항목은 maxItems 까지, 이름은 24자까지",
+   "answer": {
+    "prep": true,
+    "topic": "행사 준비",
+    "items": [
+     {
+      "label": "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가"
+     },
+     {
+      "label": "b"
+     },
+     {
+      "label": "c"
+     },
+     {
+      "label": "d"
+     },
+     {
+      "label": "e"
+     }
+    ]
+   },
+   "expect": {
+    "needed": true,
+    "topic": "행사 준비",
+    "items": [
+     {
+      "label": "가가가가가가가가가가가가가가가가가가가가가가가가",
+      "look": ""
+     },
+     {
+      "label": "b",
+      "look": ""
+     },
+     {
+      "label": "c",
+      "look": ""
+     },
+     {
+      "label": "d",
+      "look": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "이름 없는 준비는 「준비」",
+   "answer": {
+    "prep": true,
+    "items": [
+     {
+      "label": "계약서 검토"
+     }
+    ]
+   },
+   "expect": {
+    "needed": true,
+    "topic": "준비",
+    "items": [
+     {
+      "label": "계약서 검토",
+      "look": ""
+     }
+    ]
+   }
+  }
+ ]
+}
