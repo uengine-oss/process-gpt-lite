@@ -1,0 +1,402 @@
+[
+ {
+  "id": "r01",
+  "kind": "rule",
+  "split": "dev",
+  "text": "앞으로 견적서 엑셀을 만들면 맨 아래에 담당자 서명란을 넣어 줘",
+  "want": true
+ },
+ {
+  "id": "r02",
+  "kind": "rule",
+  "split": "dev",
+  "text": "보고서 문서가 나올 때마다 PDF 로도 저장해 줘",
+  "want": true
+ },
+ {
+  "id": "r03",
+  "kind": "rule",
+  "split": "dev",
+  "text": "포스터 그림이 나오면 가로 세로 두 판형으로 같이 줘",
+  "want": true
+ },
+ {
+  "id": "r04",
+  "kind": "rule",
+  "split": "dev",
+  "text": "다음부터 영상 만들면 자막 파일도 같이 만들어 줘",
+  "want": true
+ },
+ {
+  "id": "r05",
+  "kind": "rule",
+  "split": "dev",
+  "text": "슬라이드 만들면 표지에 회사 로고 넣는 것 기억해 둬",
+  "want": true
+ },
+ {
+  "id": "r06",
+  "kind": "rule",
+  "split": "dev",
+  "text": "Whenever you finish a spreadsheet, add a totals row at the bottom",
+  "want": true
+ },
+ {
+  "id": "r07",
+  "kind": "rule",
+  "split": "dev",
+  "text": "도면 PDF 가 나오면 이어서 검토용 요약 한 장을 만들어 줘",
+  "want": true
+ },
+ {
+  "id": "r08",
+  "kind": "rule",
+  "split": "dev",
+  "text": "팟캐스트 오디오를 뽑으면 앞에 5초 인트로 음악을 붙여 줘",
+  "want": true
+ },
+ {
+  "id": "r09",
+  "kind": "rule",
+  "split": "dev",
+  "text": "이 슬라이드 맨 앞에 로고 넣어 줘",
+  "want": false
+ },
+ {
+  "id": "r10",
+  "kind": "rule",
+  "split": "dev",
+  "text": "매일 아침 9시에 매출 요약을 보내 줘",
+  "want": false
+ },
+ {
+  "id": "r11",
+  "kind": "rule",
+  "split": "dev",
+  "text": "앞으로 존댓말로 답해 줘",
+  "want": false
+ },
+ {
+  "id": "r12",
+  "kind": "rule",
+  "split": "dev",
+  "text": "항상 궁금한 건데 PDF 랑 워드 중에 뭐가 더 가벼워?",
+  "want": false
+ },
+ {
+  "id": "r13",
+  "kind": "rule",
+  "split": "dev",
+  "text": "앞으로 일정이 어떻게 되는지 알려 줘",
+  "want": false
+ },
+ {
+  "id": "r14",
+  "kind": "rule",
+  "split": "dev",
+  "text": "이번 한 번만 표지 색을 파랑으로 해 줘",
+  "want": false
+ },
+ {
+  "id": "r15",
+  "kind": "rule",
+  "split": "dev",
+  "text": "Remember that I have a meeting at 3 pm",
+  "want": false
+ },
+ {
+  "id": "r16",
+  "kind": "rule",
+  "split": "dev",
+  "text": "지난번에 만든 엑셀 파일 어디 있어?",
+  "want": false
+ },
+ {
+  "id": "r17",
+  "kind": "rule",
+  "split": "held",
+  "text": "회의록 문서를 만들 때마다 맨 끝에 결정 사항 표를 붙여 줘",
+  "want": true
+ },
+ {
+  "id": "r18",
+  "kind": "rule",
+  "split": "held",
+  "text": "앞으로 발표 자료가 나오면 발표자 노트도 같이 써 줘",
+  "want": true
+ },
+ {
+  "id": "r19",
+  "kind": "rule",
+  "split": "held",
+  "text": "From now on, after you make a video, also write a short caption",
+  "want": true
+ },
+ {
+  "id": "r20",
+  "kind": "rule",
+  "split": "held",
+  "text": "재고표가 나오면 부족한 품목은 빨간색으로 칠해 두는 걸 늘 해 줘",
+  "want": true
+ },
+ {
+  "id": "r21",
+  "kind": "rule",
+  "split": "held",
+  "text": "다음부터는 팟캐스트 오디오 끝에 구독 안내 멘트를 넣어 줘",
+  "want": true
+ },
+ {
+  "id": "r22",
+  "kind": "rule",
+  "split": "held",
+  "text": "계약서 문서가 완성되면 변경 이력 표를 하나 더 만들어 줘",
+  "want": true
+ },
+ {
+  "id": "r23",
+  "kind": "rule",
+  "split": "held",
+  "text": "일러스트가 나오면 투명 배경 버전도 같이 줘",
+  "want": true
+ },
+ {
+  "id": "r24",
+  "kind": "rule",
+  "split": "held",
+  "text": "Every time you export a PDF report, send me a one-line summary too",
+  "want": true
+ },
+ {
+  "id": "r25",
+  "kind": "rule",
+  "split": "held",
+  "text": "이 표 합계 열만 파란색으로 바꿔 줘",
+  "want": false
+ },
+ {
+  "id": "r26",
+  "kind": "rule",
+  "split": "held",
+  "text": "매주 월요일 오전에 주간 보고서를 만들어 줘",
+  "want": false
+ },
+ {
+  "id": "r27",
+  "kind": "rule",
+  "split": "held",
+  "text": "답할 때는 이모티콘을 쓰지 말아 줘",
+  "want": false
+ },
+ {
+  "id": "r28",
+  "kind": "rule",
+  "split": "held",
+  "text": "늘 궁금했는데 xlsx 와 csv 는 뭐가 달라?",
+  "want": false
+ },
+ {
+  "id": "r29",
+  "kind": "rule",
+  "split": "held",
+  "text": "다음 번 회의에 쓸 자료를 지금 만들어 줘",
+  "want": false
+ },
+ {
+  "id": "r30",
+  "kind": "rule",
+  "split": "held",
+  "text": "Always happy to help, thanks for the quick answer",
+  "want": false
+ },
+ {
+  "id": "r31",
+  "kind": "rule",
+  "split": "held",
+  "text": "오디오 파일 길이가 얼마나 돼?",
+  "want": false
+ },
+ {
+  "id": "r32",
+  "kind": "rule",
+  "split": "held",
+  "text": "내일 오후 3시에 고객 미팅이 있다는 걸 기억해 줘",
+  "want": false
+ },
+ {
+  "id": "c33",
+  "kind": "class",
+  "split": "dev",
+  "classes": [
+   "audio",
+   "slides"
+  ],
+  "text": "발표 첫 장 제목만 바꿔 줘",
+  "want": "slides"
+ },
+ {
+  "id": "c34",
+  "kind": "class",
+  "split": "dev",
+  "classes": [
+   "slides",
+   "audio"
+  ],
+  "text": "소리 인트로만 다시 해 줘",
+  "want": "audio"
+ },
+ {
+  "id": "c35",
+  "kind": "class",
+  "split": "dev",
+  "classes": [
+   "doc",
+   "sheet"
+  ],
+  "text": "합계 칸 색을 바꿔 줘",
+  "want": "sheet"
+ },
+ {
+  "id": "c36",
+  "kind": "class",
+  "split": "dev",
+  "classes": [
+   "sheet",
+   "doc"
+  ],
+  "text": "목차 문단 순서를 바꿔 줘",
+  "want": "doc"
+ },
+ {
+  "id": "c37",
+  "kind": "class",
+  "split": "dev",
+  "classes": [
+   "image",
+   "video"
+  ],
+  "text": "앞의 10초만 잘라 줘",
+  "want": "video"
+ },
+ {
+  "id": "c38",
+  "kind": "class",
+  "split": "dev",
+  "classes": [
+   "video",
+   "image"
+  ],
+  "text": "배경 색을 한 톤 어둡게 해 줘",
+  "want": "image"
+ },
+ {
+  "id": "c39",
+  "kind": "class",
+  "split": "dev",
+  "classes": [
+   "slides",
+   "pdf"
+  ],
+  "text": "Change the title on page one of the deck",
+  "want": "slides"
+ },
+ {
+  "id": "c40",
+  "kind": "class",
+  "split": "dev",
+  "classes": [
+   "pdf",
+   "doc"
+  ],
+  "text": "한글 파일로 고쳐 쓸 수 있게 문장을 풀어 줘",
+  "want": "doc"
+ },
+ {
+  "id": "c41",
+  "kind": "class",
+  "split": "held",
+  "classes": [
+   "audio",
+   "doc"
+  ],
+  "text": "녹음 앞쪽의 잡음을 줄여 줘",
+  "want": "audio"
+ },
+ {
+  "id": "c42",
+  "kind": "class",
+  "split": "held",
+  "classes": [
+   "slides",
+   "sheet"
+  ],
+  "text": "분기별 합계 행을 하나 더 넣어 줘",
+  "want": "sheet"
+ },
+ {
+  "id": "c43",
+  "kind": "class",
+  "split": "held",
+  "classes": [
+   "doc",
+   "slides"
+  ],
+  "text": "장표 순서를 매출, 비용, 이익 순으로 바꿔 줘",
+  "want": "slides"
+ },
+ {
+  "id": "c44",
+  "kind": "class",
+  "split": "held",
+  "classes": [
+   "video",
+   "audio"
+  ],
+  "text": "화면 앞부분 3초는 검은 바탕으로 해 줘",
+  "want": "video"
+ },
+ {
+  "id": "c45",
+  "kind": "class",
+  "split": "held",
+  "classes": [
+   "image",
+   "pdf"
+  ],
+  "text": "색감을 따뜻하게 해 줘",
+  "want": "image"
+ },
+ {
+  "id": "c46",
+  "kind": "class",
+  "split": "held",
+  "classes": [
+   "sheet",
+   "pdf"
+  ],
+  "text": "Sort the rows by due date",
+  "want": "sheet"
+ },
+ {
+  "id": "c47",
+  "kind": "class",
+  "split": "held",
+  "classes": [
+   "pdf",
+   "slides"
+  ],
+  "text": "문서 맨 끝에 쪽 번호를 붙여 줘",
+  "want": "pdf"
+ },
+ {
+  "id": "c48",
+  "kind": "class",
+  "split": "held",
+  "classes": [
+   "audio",
+   "video"
+  ],
+  "text": "배경 음악 크기를 반으로 줄여 줘",
+  "want": "audio"
+ }
+]

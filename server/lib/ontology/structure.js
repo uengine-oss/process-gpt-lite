@@ -1,4 +1,4 @@
-// 사건 · 프로세스 소속 · 역할(design-v0.3 §2 · §3): from the cases of one state, what the graph adds around the tasks and
+// 사건 · 프로세스 소속 · 역할: from the cases of one state, what the graph adds around the tasks and
 // their NEXT edges — events that start work or come out of it (a request mail, a result file), which tasks each event
 // sets off (TRIGGERS, with and/xor), which events a task raises (RAISES), which processes hold which tasks (HAS_TASK) and
 // start on which events (STARTS_ON), and the roles: who performs each task (PERFORMED_BY), who plays each role (PLAYS),
@@ -124,7 +124,7 @@ export function structureOf(cases, g, processes, { assigned = new Map() } = {}) 
   for (const p of performed.values()) taskSteps.set(p.from, (taskSteps.get(p.from) || 0) + p.n)
   const perfSteps = new Map()
   for (const p of plays.values()) perfSteps.set(p.from, (perfSteps.get(p.from) || 0) + p.n)
-  // the people who hold a role (assignments and role members, design-v0.3 §3.2): members even before they do any work
+  // the people who hold a role (assignments and role members): members even before they do any work
   const held = (id) => { const a = assigned.get(id); return a == null ? new Set() : typeof a === 'string' ? new Set([a]) : a.roles || new Set() }
   for (const [id, a] of assigned) for (const r of held(id)) {
     if (IGNORE_ROLES.has(r)) continue
@@ -145,7 +145,7 @@ export function structureOf(cases, g, processes, { assigned = new Map() } = {}) 
   }
 }
 
-// personal habits → role routines (design-v0.3 §3.4 · §4): rows {userId, role, cls, task, seen, told, shared} (one per habit,
+// personal habits → role routines: rows {userId, role, cls, task, seen, told, shared} (one per habit,
 // the person's words already named as a task) → per role and result kind: which task follows and how many people do it.
 // Names and words stay out; only the role, the task and the count go into the graph.
 export function routinesOf(habits) {
@@ -162,7 +162,7 @@ export function routinesOf(habits) {
   return [...by.values()].map((r) => ({ ...r, people: r.people.size }))
 }
 
-// what the company map shows of the routines (the setting, design-v0.3 §4): threshold — at least `min` people of the role, or
+// what the company map shows of the routines (the setting): threshold — at least `min` people of the role, or
 // someone shared it themselves; all — every routine (counts only); off — none
 export function shownRoutine(r, { mode = 'threshold', min = 3 } = {}) {
   if (mode === 'off') return false

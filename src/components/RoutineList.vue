@@ -43,6 +43,8 @@ const go = (i) => router.push(routineTarget(i))
     <div class="head">
       <span class="title">프로세스</span>
       <router-link v-if="mapOn" class="imp" to="/process-map" data-testid="routine-map-link">프로세스 지도 →</router-link>
+      <!-- 프로세스 보드 — a process's cases as a kanban (views/BoardView.vue) -->
+      <router-link class="imp" to="/boards" data-testid="routine-boards-link">프로세스 보드 →</router-link>
       <router-link class="imp sub" :to="{ path: '/improve', query: { classic: '1' } }" data-testid="routine-classic-improve">{{ mapOn ? '클래식 개선 분석' : '개선 분석 →' }}</router-link>
     </div>
     <!-- 회사 프로세스 지도(Ontological)가 없는 설치: 반복 업무 찾기는 꺼져 있다(D-1209-03 — 「Lite 는 기본이 온톨로지칼 디비가 필수다 … 설정하지 않는 경우는

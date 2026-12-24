@@ -147,7 +147,7 @@ test('F-PO-08 화면 — 지도 · θ · 값 보기 · 검토 안건 · 스냅�
   expect(page.errors).toEqual([])
 })
 
-// ---- v0.3 (design-v0.3): 사건 · 프로세스 소속 · 역할 · 역할 루틴과 그 설정 · 일의 방법
+// ---- v0.3: 사건 · 프로세스 소속 · 역할 · 역할 루틴과 그 설정 · 일의 방법
 
 test('F-PO-09 사건과 소속 — 요청 메일이 첫 일을, 결과물이 다음 일을 일으키고, 한 일이 여러 프로세스에', async ({ as }) => {
   const m = await mapOf(await as('po-user'))
@@ -197,7 +197,7 @@ test('F-PO-12 일의 방법 — 목표마다 공유한 방법, 남의 습관은 
   if (ways[0]) expect((await u.post(`/ontology/ways/${ways[0].id}/skill`, {})).status).toBe(403)
 })
 
-// ---- v0.3 §12 · §13: 승격 단계(관찰 · 제안 · 자동)와 타이머 사건 — 메일 · 채팅 제안과 실제 시작은 server/test/ontology-triggers.e2e.mjs
+// ---- 승격 단계(관찰 · 제안 · 자동)와 타이머 사건 — 메일 · 채팅 제안과 실제 시작은 server/test/ontology-triggers.e2e.mjs
 
 test('F-PO-13 승격 단계 — 관찰 · 제안 · 자동은 관리자만 바꾸고, 바꾸면 결정 원장에', async ({ as, db, cleanup }) => {
   const u = await as('po-user')

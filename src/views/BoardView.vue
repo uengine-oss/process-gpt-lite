@@ -1,0 +1,271 @@
+<script setup>
+// 프로세스 보드 (change process-kanban-sales-example). PO 12-20: 「실행에 대해서는 순수하게 기존 프로세스 실행 엔진과 수행방법과 같다. 칸반은 각 건이
+// 가장 많이 쌓인곳 확인하고(병목) 각 건의 진행상태만 보여주는것, 각 단계에 대한 승인 처리 일괄처리 등을 위한 별도의 ui/ux 일뿐이다」.
+//   /boards            the registered process definitions, each with how many of its instances are open (and mine)
+//   /boards/map/:key   a process of the company's process map → its definition's board (the map's 「보드」); none → it says so
+//   /boards/:defId     one definition: a column per step, a card per instance where the engine left it (a parallel part: in several columns —
+//                      the first in full, the others a shadow), per column how many and how long (the bottleneck marked), filters,
+//                      and a step's work items of mine handed in together with one choice (단계별 일괄 처리 — each through the engine's hand-in)
+// A card opens the existing instance page (/routines/<instId> — its steps, its form, its conversation); 「＋ 신청」 starts an instance with the
+// definition's own start form (the existing start). Nothing is moved here by hand: the engine moves instances. Server: routes/boards.js.
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import TopBar from '../components/TopBar.vue'
+import RequestSheet from '../components/board/RequestSheet.vue'
+import { events } from '../api.js'
+import { narrow } from '../viewport.js'
+import { call, columnColor, span, nameOf } from '../components/board/boardApi.js'
+
+const route = useRoute()
+const router = useRouter()
+const err = ref('')
+const hub = ref(null)
+const d = ref(null)
+const noDef = ref(false)
+const requesting = ref(false)
+const id = computed(() => (route.params.defId ? String(route.params.defId) : null))
+const F = computed(() => ({ stage: String(route.query.stage || ''), status: String(route.query.status || ''), owner: String(route.query.owner || ''), q: String(route.query.q || '') }))
+const search = ref(String(route.query.q || ''))
+
+async function loadHub() {
+  try { hub.value = await call('/boards'); err.value = '' } catch (e) { err.value = e.message }
+}
+async function loadBoard() {
+  if (!id.value) return
+  const p = new URLSearchParams(Object.entries(F.value).filter(([, v]) => v))
+  try { d.value = await call(`/boards/${encodeURIComponent(id.value)}${p.toString() ? `?${p}` : ''}`); err.value = '' } catch (e) { err.value = e.message; if (e.status === 404) d.value = null }
+}
+async function openMap(key) {
+  noDef.value = false
+  try {
+    const r = await call(`/boards/for-map?key=${encodeURIComponent(key)}`)
+    if (r.defId) return router.replace(`/boards/${encodeURIComponent(r.defId)}`)
+    noDef.value = true
+  } catch (e) { err.value = e.message }
+}
+function sync() {
+  if (route.params.mapKey) return openMap(String(route.params.mapKey))
+  if (id.value) return loadBoard()
+  return loadHub()
+}
+watch(() => route.fullPath, (to, from) => { if (to.split('?')[0] !== String(from || '').split('?')[0]) { d.value = null; batch.value = null } sync() })
+let off = null, every = null, soon = null
+onMounted(() => {
+  sync()
+  // the engine moved an instance (lib/engine.js watchInstance → 'process'): the board follows; and every 30 seconds
+  off = events((t) => { if (t === 'process' || t === 'reconnect') { clearTimeout(soon); soon = setTimeout(sync, 600) } })
+  every = setInterval(() => { if (document.visibilityState === 'visible') sync() }, 30000)
+})
+onBeforeUnmount(() => { off?.(); clearInterval(every); clearTimeout(soon) })
+
+// ---------- the board ----------
+const cols = computed(() => d.value?.columns || [])
+const colName = (k) => cols.value.find((c) => c.key === k)?.name || k
+const inCol = (c) => (d.value?.cards || []).filter((x) => x.stages.includes(c.key))
+const setQ = (patch) => router.replace({ query: Object.fromEntries(Object.entries({ ...route.query, ...patch }).filter(([, v]) => v)) })
+const owners = computed(() => [...new Set((d.value?.cards || []).flatMap((c) => c.owners))].map((x) => ({ id: x, name: nameOf(d.value.people, x) || x.slice(0, 8) })))
+let typing = null
+watch(search, (v) => { clearTimeout(typing); typing = setTimeout(() => setQ({ q: v.trim() }), 350) })
+const openCount = computed(() => (d.value?.cards || []).filter((c) => !c.closed).length)
+const neck = computed(() => (d.value?.bottleneck ? { col: d.value.bottleneck, s: d.value.stats[d.value.bottleneck] } : null))
+const wait = (card, colKey) => (card.since?.[colKey] ? d.value.now - card.since[colKey] : null)
+const openInst = (c) => router.push(`/routines/${encodeURIComponent(c.id)}`)
+
+// ---------- 단계별 일괄 처리: one column, my work items there, one choice ----------
+const batch = ref(null) // {col, picked: Set of todo ids, busy, results: {todoId: {ok, error}}}
+const mineIn = (c) => inCol(c).filter((x) => !x.closed && x.mine?.[c.key])
+function startBatch(c) { batch.value = { col: c.key, picked: new Set(mineIn(c).map((x) => x.mine[c.key])), busy: '', results: {} } }
+const toggle = (todo) => { const s = batch.value.picked; if (s.has(todo)) s.delete(todo); else s.add(todo); batch.value = { ...batch.value, picked: new Set(s) } }
+async function runBatch(c, choice) {
+  const todos = [...batch.value.picked]
+  if (!todos.length) return
+  batch.value = { ...batch.value, busy: choice }
+  try {
+    const r = await call(`/boards/${encodeURIComponent(id.value)}/batch`, { method: 'POST', body: { activity: c.key, todos, choice } })
+    const results = Object.fromEntries(r.results.map((x) => [x.todo, x]))
+    batch.value = { ...batch.value, busy: '', results, done: { ok: r.results.filter((x) => x.ok).length, all: r.results.length, choice } }
+    await loadBoard()
+  } catch (e) { err.value = e.message; batch.value = { ...batch.value, busy: '' } }
+}
+const resultOf = (card, c) => (batch.value?.col === c.key ? batch.value.results?.[card.mine?.[c.key]] : null)
+const sent = async () => { requesting.value = false; await loadBoard() }
+</script>
+
+<template>
+  <div class="bv" :class="{ narrow }">
+    <TopBar />
+    <div class="page scroll">
+      <!-- the hub -->
+      <div v-if="!id && !route.params.mapKey" class="hub" data-testid="board-hub">
+        <div class="head">
+          <h1>프로세스 보드</h1>
+          <span class="sub">프로세스마다 건이 어느 단계에 얼마나 쌓였는지 보고, 승인할 일을 한꺼번에 처리해요</span>
+          <span class="sp" />
+          <router-link class="lk" to="/process-map">프로세스 지도 →</router-link>
+        </div>
+        <div v-if="hub" class="boards">
+          <button v-for="x in hub.boards" :key="x.id" class="bcard glass press" data-testid="board-hub-item" :data-def="x.id" @click="router.push(`/boards/${encodeURIComponent(x.id)}`)">
+            <span class="nm" data-no-i18n>{{ x.name }}</span>
+            <span v-if="x.description" class="ds" data-no-i18n>{{ x.description }}</span>
+            <span class="nums">진행 중 {{ x.open }}건 · 내 차례 {{ x.mine }}건</span>
+          </button>
+          <p v-if="!hub.boards.length" class="empty">등록된 프로세스 정의가 없어요. 프로세스 정의가 있어야 보드가 생겨요.</p>
+        </div>
+      </div>
+
+      <!-- a map process without a definition -->
+      <div v-else-if="route.params.mapKey && noDef" class="hub" data-testid="board-no-def">
+        <div class="head"><router-link class="back" to="/boards" aria-label="보드 목록">‹</router-link><h1>이 프로세스에는 아직 정의가 없어요</h1></div>
+        <p class="empty">보드는 Process GPT 프로세스 정의의 건을 엔진이 진행한 그대로 보여 줘요. 지도에서 만들어 지도에서 실행하는 프로세스의 건은 지도의 「지켜보기」와 인스턴스 화면에서 봐요.</p>
+        <router-link class="b press" to="/process-map">프로세스 지도로</router-link>
+      </div>
+
+      <!-- the board -->
+      <div v-else-if="d" class="board" data-testid="board" :data-def="d.board.id">
+        <div class="head">
+          <router-link class="back" to="/boards" aria-label="보드 목록">‹</router-link>
+          <div class="tt"><p class="proc">등록된 프로세스</p><h1 data-no-i18n>{{ d.board.name }}</h1></div>
+          <span class="sp" />
+          <button v-if="d.canStart" class="b main press" data-testid="board-request-open" @click="requesting = true">＋ 신청</button>
+        </div>
+        <div class="bar" role="group" aria-label="거르기">
+          <select :value="F.stage" data-testid="board-filter-stage" aria-label="단계" @change="setQ({ stage: $event.target.value })">
+            <option value="">모든 단계</option><option v-for="c in cols" :key="c.key" :value="c.key">{{ c.name }}</option>
+          </select>
+          <select :value="F.status" data-testid="board-filter-status" aria-label="상태" @change="setQ({ status: $event.target.value })">
+            <option value="">모든 상태</option><option value="open">진행 중</option><option value="closed">완료</option>
+          </select>
+          <select :value="F.owner" data-testid="board-filter-owner" aria-label="담당" @change="setQ({ owner: $event.target.value })">
+            <option value="">모든 담당</option><option v-for="o in owners" :key="o.id" :value="o.id">{{ o.name }}</option>
+          </select>
+          <input v-model="search" class="q" type="search" placeholder="양식 값 · 이름으로 찾기" data-testid="board-filter-q" aria-label="찾기">
+        </div>
+        <p class="sum" data-testid="board-summary">
+          진행 중 {{ openCount }}건<template v-if="d.cards.length !== d.total"> · 거른 결과 {{ d.cards.length }}/{{ d.total }}건</template>
+          <template v-if="neck"> · <b class="neck">병목은 {{ colName(neck.col) }} — {{ neck.s.count }}건</b><template v-if="neck.s.maxMs != null"> · 가장 오래 {{ span(neck.s.maxMs) }}</template></template>
+          <template v-if="d.capped"> · <span data-testid="board-capped">최근 500건까지만 보여요</span></template>
+        </p>
+        <div class="cols" data-testid="board-columns">
+          <section v-for="c in cols" :key="c.key" class="col" :class="[c.kind, { neck: d.bottleneck === c.key, empty: !inCol(c).length, batching: batch?.col === c.key }]"
+            :data-col="c.key" :style="{ '--c': columnColor(cols, c.key) }">
+            <header>
+              <i class="dot" /><span class="sn" data-no-i18n>{{ c.name }}</span><span class="cnt">{{ d.stats[c.key]?.count || 0 }}</span>
+              <span v-if="d.bottleneck === c.key" class="tag neckt" data-testid="board-neck">병목</span>
+            </header>
+            <p v-if="c.kind !== 'done'" class="hint"><span v-if="c.role" data-no-i18n>{{ c.role }}</span><template v-if="d.stats[c.key]?.avgMs != null"> · 평균 {{ span(d.stats[c.key].avgMs) }} · 가장 오래 {{ span(d.stats[c.key].maxMs) }}</template></p>
+            <!-- one step's work items of mine, handed in together (the step's own choice) -->
+            <div v-if="c.choice && mineIn(c).length" class="bt" data-testid="board-batch">
+              <button v-if="batch?.col !== c.key" class="lnk press" data-testid="board-batch-open" @click="startBatch(c)">일괄 처리 · 내 차례 {{ mineIn(c).length }}건</button>
+              <template v-else>
+                <p class="bh">고른 {{ batch.picked.size }}건을 {{ c.name }}</p>
+                <div class="row">
+                  <button v-for="o in c.choice.options" :key="o.key" class="b sm press" :class="{ main: o === c.choice.options[0] }" :disabled="!!batch.busy || !batch.picked.size"
+                    :data-choice="o.key" data-testid="board-batch-go" @click="runBatch(c, o.key)">{{ batch.busy === o.key ? '처리하는 중…' : o.label }}</button>
+                  <button class="b sm press" :disabled="!!batch.busy" @click="batch = null">닫기</button>
+                </div>
+                <p v-if="batch.done" class="bd" data-testid="board-batch-done">{{ batch.done.all }}건 가운데 {{ batch.done.ok }}건 처리했어요</p>
+              </template>
+            </div>
+            <div v-for="x in inCol(c)" :key="x.id" class="card" :class="{ shadow: x.primary !== c.key, closed: x.closed }" data-testid="board-card-item"
+              :data-inst="x.id" :data-shadow="x.primary !== c.key ? '1' : null">
+              <label v-if="batch?.col === c.key && x.mine?.[c.key]" class="pick" @click.stop>
+                <input type="checkbox" :checked="batch.picked.has(x.mine[c.key])" :disabled="!!batch.busy" data-testid="board-batch-pick" @change="toggle(x.mine[c.key])">
+              </label>
+              <button class="cb press" @click="openInst(x)">
+                <span class="t" data-no-i18n>{{ x.title }}</span>
+                <span class="m">
+                  <span v-if="x.owners.length" class="ow" data-no-i18n>{{ x.owners.map((o) => nameOf(d.people, o)).filter(Boolean).join(', ') }}</span>
+                  <span v-if="!x.closed && wait(x, c.key) != null" class="ag" :class="{ long: wait(x, c.key) > 48 * 3600e3 }">{{ span(wait(x, c.key)) }}째</span>
+                  <span v-if="x.closed" class="bd ok">완료</span>
+                  <span v-if="x.mine?.[c.key]" class="bd me">내 차례</span>
+                </span>
+                <span v-if="x.stages.length > 1 && x.primary === c.key" class="par" data-testid="board-parallel">함께 진행 중: {{ x.stages.filter((k) => k !== c.key).map(colName).join(' · ') }}</span>
+                <span v-if="x.primary !== c.key" class="par">↳ 함께: {{ colName(x.primary) }}</span>
+                <span v-if="resultOf(x, c)" class="res" :class="{ ok: resultOf(x, c).ok }" data-testid="board-batch-result">{{ resultOf(x, c).ok ? '처리됨' : resultOf(x, c).error }}</span>
+              </button>
+            </div>
+            <p v-if="!inCol(c).length" class="none">없음</p>
+          </section>
+        </div>
+      </div>
+      <p v-if="err" class="err glass" data-testid="board-error">{{ err }}</p>
+    </div>
+    <RequestSheet v-if="requesting && d" :def-id="d.board.id" :name="d.board.name" :form="d.startForm" @close="requesting = false" @sent="sent" />
+  </div>
+</template>
+
+<style scoped>
+.bv { position: absolute; inset: 0; }
+.page { position: absolute; top: 76px; left: 0; right: 0; bottom: 0; overflow-y: auto; }
+.hub { max-width: 1100px; margin: 0 auto; padding: 8px 24px 60px; }
+.head { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin: 4px 0 12px; }
+h1 { margin: 0; font-size: 26px; font-weight: 500; letter-spacing: -0.02em; }
+.sub { color: var(--text-secondary); font-size: 14px; }
+.sp { flex: 1; }
+.lk { font-size: 14px; color: var(--text-secondary); }
+.boards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.bcard { text-align: left; border-radius: 20px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; color: var(--text-primary); }
+.bcard .nm { font-size: 20px; font-weight: 500; letter-spacing: -0.02em; }
+.bcard .ds { font-size: 13px; color: var(--text-secondary); line-height: 1.4; }
+.nums { font-size: 13px; color: var(--text-secondary); }
+.empty { color: var(--text-secondary); font-size: 14.5px; line-height: 1.5; }
+.b { height: 38px; padding: 0 16px; border-radius: 19px; font-size: 14px; background: var(--button-bg); color: var(--text-primary); white-space: nowrap; display: inline-flex; align-items: center; text-decoration: none; }
+.b.main { background: var(--ink); color: var(--ink-inverse); }
+.b.sm { height: 32px; padding: 0 12px; font-size: 13px; border-radius: 16px; }
+.b:disabled { opacity: .5; }
+.board { padding: 4px 24px 24px; display: flex; flex-direction: column; min-height: calc(100% - 28px); }
+.back { font-size: 22px; color: var(--text-secondary); width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; border-radius: 17px; background: var(--button-bg); text-decoration: none; }
+.tt { min-width: 0; }
+.proc { margin: 0; font-size: 12.5px; color: var(--text-tertiary); }
+.bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+.bar select, .bar .q { height: 36px; border: 1px solid var(--hairline); border-radius: 18px; background: var(--field-bg); color: var(--text-primary); font: inherit; font-size: 13.5px; padding: 0 12px; }
+.bar .q { min-width: 220px; flex: 0 1 280px; }
+.sum { margin: 0 0 10px; font-size: 13.5px; color: var(--text-secondary); }
+.sum .neck { color: #c2410c; font-weight: 600; }
+.cols { display: flex; gap: 8px; align-items: flex-start; overflow-x: auto; padding-bottom: 12px; scroll-snap-type: x proximity; flex: 1; }
+.col { flex: 1 0 148px; max-width: 280px; scroll-snap-align: start; border-radius: 18px; padding: 10px; background: var(--cell-bg); border: 1px solid var(--hairline); display: flex; flex-direction: column; gap: 8px; }
+.col.empty { flex: 0 0 116px; }
+.col.batching { flex: 1 0 220px; }
+.col.neck { border: 2px solid #e0613f; background: color-mix(in srgb, #e0613f 8%, var(--cell-bg)); }
+.col header { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; padding: 2px 4px; }
+.dot { width: 9px; height: 9px; border-radius: 5px; background: var(--c); flex: none; }
+.sn { font-size: 14px; font-weight: 500; white-space: nowrap; }
+.cnt { font-size: 12.5px; color: var(--text-tertiary); }
+.tag { margin-left: auto; font-size: 11px; padding: 1px 8px; border-radius: 8px; }
+.neckt { background: #e0613f; color: #fff; font-weight: 600; }
+.hint { margin: -4px 4px 2px; font-size: 11.5px; color: var(--text-tertiary); line-height: 1.35; }
+.bt { display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 12px; background: color-mix(in srgb, var(--c) 10%, transparent); }
+.bh { margin: 0; font-size: 12.5px; color: var(--text-secondary); }
+.bd { margin: 0; font-size: 12px; color: var(--text-secondary); }
+.row { display: flex; gap: 6px; flex-wrap: wrap; }
+.lnk { font-size: 13px; color: var(--color-info, #4c8df6); text-align: left; }
+.card { display: flex; gap: 6px; align-items: flex-start; border-radius: 14px; background: var(--regular-solid-bg); border: 1px solid var(--hairline); border-left: 3px solid var(--c); }
+.card.shadow { opacity: .55; border-style: dashed; border-left-style: solid; }
+.card.closed { opacity: .72; }
+.pick { padding: 11px 0 0 8px; }
+.pick input { width: 18px; height: 18px; }
+.cb { flex: 1; min-width: 0; text-align: left; padding: 9px 10px; display: flex; flex-direction: column; gap: 5px; color: var(--text-primary); }
+.t { font-size: 13.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.m { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 12px; color: var(--text-tertiary); }
+.ow { color: var(--text-secondary); }
+.ag.long { color: #c2410c; font-weight: 600; }
+.m .bd { padding: 1px 7px; border-radius: 8px; background: var(--field-bg); }
+.m .bd.ok { background: color-mix(in srgb, #3bb98a 22%, transparent); color: var(--text-primary); }
+.m .bd.me { background: #e0a030; color: #fff; }
+.par { font-size: 11.5px; color: var(--text-secondary); background: var(--field-bg); border-radius: 8px; padding: 2px 7px; align-self: flex-start; }
+.res { font-size: 12px; color: var(--color-error, #e5484d); }
+.res.ok { color: var(--color-success, #3bb98a); }
+.none { margin: 2px 4px; font-size: 12.5px; color: var(--text-tertiary); }
+.err { margin: 12px 24px; padding: 12px 16px; border-radius: 14px; color: var(--color-error, #e5484d); font-size: 14px; }
+@media (max-width: 640px) {
+  .page { top: 68px; }
+  .hub { padding: 4px 16px 48px; }
+  h1 { font-size: 22px; }
+  .board { padding: 2px 12px 16px; }
+  .bar { flex-wrap: nowrap; overflow-x: auto; margin: 0 -12px 8px; padding: 0 12px; }
+  .bar select, .bar .q { flex: none; }
+  .bar .q { min-width: 180px; }
+  .cols { scroll-snap-type: x mandatory; margin: 0 -12px; padding: 0 12px 12px; gap: 10px; }
+  .col, .col.empty { flex: 0 0 calc(100vw - 48px); max-width: none; }
+}
+</style>
