@@ -51,8 +51,8 @@ async function contextLine(procInstId) {
   return ''
 }
 
-// The step's choices (first radio/select field) become the card's buttons.
-function choicesOf(form) {
+// The step's choices (first radio/select field) become the card's buttons (and the process board's batch of a step — lib/boards).
+export function choicesOf(form) {
   const f = (form?.fields || []).find((x) => ['radio', 'select'].includes(x.type) && x.items?.length)
   if (!f) return null
   // items come either as {key, label} or as process-gpt's {"반영": "제품에 반영 — 구현 시도"}

@@ -1,4 +1,4 @@
-// 대화 기록(design-v0.3 §21, lib/ontology/chatlog.js): 카카오톡 내보내기(CSV · PC TXT · 모바일 TXT)를 메시지로, 대화방 이름의 직함 떼기,
+// 대화 기록(lib/ontology/chatlog.js): 카카오톡 내보내기(CSV · PC TXT · 모바일 TXT)를 메시지로, 대화방 이름의 직함 떼기,
 // 같은 대상의 메시지를 건으로(조용한 날이 길면 다음 건). 모델 없이.
 import test from 'node:test'
 import assert from 'node:assert/strict'

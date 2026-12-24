@@ -20,7 +20,7 @@ async function remove(h) { await api(`/followups/${h.id}`, { method: 'DELETE' })
 </script>
 
 <template>
-  <p class="cap">결과물을 받은 뒤 습관처럼 시키는 일을 기억해 두었다가, 다음에 먼저 묻습니다. 눌러야 실행하고, 다른 사람에게는 보이지 않습니다.</p>
+  <p class="cap">결과물을 받은 뒤 습관처럼 시키는 일을 기억해 두었다가, 다음에 먼저 묻습니다. 눌러야 실행하고, 다른 사람에게는 보이지 않습니다. 지운 습관은 다시 배우지 않도록 어떤 결과물에 무엇을 시켰는지만 남겨 둡니다.</p>
   <p v-if="err" class="cap err">{{ err }}</p>
   <p v-else-if="habits && !habits.length" class="cap" data-testid="habits-empty">아직 배운 습관이 없어요. 「앞으로 슬라이드 만들면 로고는 유엔진으로 바꿔 줘」처럼 직접 말해도 됩니다.</p>
   <div v-if="habits?.length" class="list glass">

@@ -1,4 +1,4 @@
-// 일 정의(design-v0.2 §6): a task's definition is a SKILL.md-shaped document (front matter + body) kept on the task node —
+// 일 정의: a task's definition is a SKILL.md-shaped document (front matter + body) kept on the task node —
 // what the step does, what it hands over (output format and the template it follows) and what it must keep (checkpoints);
 // the skills it points to do the "how". `kind: task` tells it apart from an ordinary skill. Its draft comes from the
 // template the company's mail shows for that work (an xlsx quote form: its fields become checkpoints).

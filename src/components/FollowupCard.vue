@@ -1,6 +1,6 @@
 <script setup>
 // 후행 습관: 결과물이 나온 뒤 평소 하던 다음 일을 먼저 묻는 카드(server lib/followups.js). 눌러야 실행한다. 말로 답해도 된다.
-// 내 습관이 없을 때는 같은 역할의 루틴으로 묻는다(content.routine, source 'routine' — 회사 프로세스 지도 v0.3 §10):
+// 내 습관이 없을 때는 같은 역할의 루틴으로 묻는다(content.routine, source 'routine' — 회사 프로세스 지도):
 // 「같은 역할 n명 · 회사가 고른 방법: 이름」.
 import { computed, ref } from 'vue'
 import { api } from '../api.js'

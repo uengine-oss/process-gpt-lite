@@ -27,7 +27,8 @@ const vaultReq = computed(() => all.value.find((m) => m.kind === 'vault' && m.co
 </template>
 
 <style scoped>
-.handoff { position: absolute; inset: 0; z-index: 50; background: rgba(5 7 13 / .82); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); display: grid; place-items: center; animation: fade-in .35s both; }
+/* (no backdrop-filter: the live view under it changes about three times a second — a window-sized blur redone on every picture is what flickered, change browser-late-menu-flicker) */
+.handoff { position: absolute; inset: 0; z-index: 50; background: rgba(5 7 13 / .9); display: grid; place-items: center; animation: fade-in .35s both; }
 .wrap { animation: pop-in .45s var(--spring) both; }
 .x { position: absolute; top: 16px; left: 16px; width: 48px; height: 48px; border-radius: 9999px; display: grid; place-items: center; background: rgba(255 255 255 / .92); color: #1d1d1f; }
 .reason { text-align: center; color: rgba(245 245 247 / .7); font-size: 15px; line-height: 1.5; margin: 14px auto 0; padding: 0 16px; max-width: 640px; word-break: keep-all; }

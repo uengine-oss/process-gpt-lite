@@ -1,4 +1,4 @@
--- 후행 습관(spec pgpt-pro_followup-habits): 결과물을 받으면 습관처럼 시키는 다음 일. 한 사람의 것이고 팀과 나누지 않는다.
+-- 후행 습관(spec followup-habits): 결과물을 받으면 습관처럼 시키는 다음 일. 한 사람의 것이고 팀과 나누지 않는다.
 create table if not exists pro_followups (
   id uuid primary key default gen_random_uuid(),
   tenant_id text not null,

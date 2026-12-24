@@ -1,4 +1,4 @@
-// 사건 · 프로세스 소속 · 역할 · 역할 루틴(spec pgpt-pro_process-ontology, design-v0.3): 데이터베이스 없이 structure.js 만.
+// 사건 · 프로세스 소속 · 역할 · 역할 루틴 (spec pgpt-pro_process-ontology): 데이터베이스 없이 structure.js 만.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { toCases, graphOf } from '../lib/ontology/stats.js'

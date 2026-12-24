@@ -1,4 +1,4 @@
-// The document reader without Python (design-v0.3 §17): process-gpt's own document reading — bpmn-extractor (PDF2BPMN)
+// The document reader without Python: process-gpt's own document reading — bpmn-extractor (PDF2BPMN)
 // EntityExtractor.extract_from_text, which bridge/extract_doc.py runs in the deepagents venv — done here with Lite's model.
 // A server with no Python (the production image) reads a plain-text document (txt · md · csv) this way; the prompts below
 // are PDF2BPMN's, copied unchanged from services/bpmn-extractor src/pdf2bpmn/extractors/entity_extractor.py (aee3efd,

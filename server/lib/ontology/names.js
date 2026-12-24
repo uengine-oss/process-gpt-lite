@@ -1,4 +1,4 @@
-// 일 이름 맞추기(design-v0.2 §5.2): a raw activity text — a chat handover's message, a delegation's long instruction,
+// 일 이름 맞추기: a raw activity text — a chat handover's message, a delegation's long instruction,
 // what the mail reader said a mail does — becomes one of the company's task names, so the graph is not split by
 // wording ("견적 보냄" and "견적서 송부" are one task). The same text is asked once (pro_onto_labels). Known names are
 // offered first; a text the model cannot place becomes a candidate task, shown faded until someone confirms it.
@@ -67,7 +67,7 @@ export async function resolveLabels(items, { known = [], keep = true, timeoutMs 
   return out
 }
 
-// 습관의 목표 이름(design-v0.3 §10): what a person asks for right after a result is named after the goal of that follow-up
+// 습관의 목표 이름: what a person asks for right after a result is named after the goal of that follow-up
 // step ("직인 넣기"), never after the work that made the result ("견적서 작성") — different words for the same goal get one
 // name, so the same goal reached in different ways can be compared. Kept with the other names (raw "습관 · …").
 // prompt: the process-discovery skill's prompts/name-habits.md

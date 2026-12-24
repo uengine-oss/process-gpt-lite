@@ -1,4 +1,4 @@
--- 회사 프로세스 지도 v0.3 (design-v0.3 §4 · §10): 개인 습관을 지도에 보이는 설정, 습관을 회사에 공유한 기록(추천 후보 · 스킬).
+-- 회사 프로세스 지도 v0.3: 개인 습관을 지도에 보이는 설정, 습관을 회사에 공유한 기록(추천 후보 · 스킬).
 -- 개인 습관 자체는 sql/031 의 pro_followups 그대로다. 그래프에는 역할 · 일 이름 · 사람 수만 쓴다(lib/ontology/build.js).
 
 create table if not exists pro_onto_settings (

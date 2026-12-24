@@ -1,4 +1,4 @@
-// E2E S5 「사건 · 승격 · 타이머」 (spec pgpt-pro_process-ontology, design-v0.3 §12 · §13): work is started by events, not by people.
+// E2E S5 「사건 · 승격 · 타이머」 (spec pgpt-pro_process-ontology): work is started by events, not by people.
 // The admin moves 「요청 접수 · 제안」 down to 제안: a request mail is then offered as that process (「진행할까요?」) instead of
 // starting by itself, and so is a new request typed in chat. 이도윤's own schedule (매주 월 9시 실적 정리) is a timer event on the
 // map — the graph is the record: stopped there, the schedule does not run. The admin hangs a company timer on the process:

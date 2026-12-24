@@ -1,4 +1,4 @@
-// 프로세스 온톨로지 저장소: Ontological DB (spec pgpt-pro_process-ontology, design-v0.2 §3).
+// 프로세스 온톨로지 저장소: Ontological DB (spec pgpt-pro_process-ontology).
 // Runtime reads and writes go over Bolt only (the Neo4j driver, Bolt 4.4), each company in its own graph — the
 // Bolt "database" is the graph. Who and why ride along as tx_metadata (actor · source · reason) and land in
 // Ontological's audit; an effective date is validFrom, a point in time to read at is validAt / systemAt.
@@ -84,7 +84,7 @@ export const SCHEMA = [
     ['first_seen', S], ['last_seen', S], ['cond', S], ['cond_cases', S], ['pinned', B], ['status', S], ['stale', B], ['expected', N], ['p_value', N],
     ['gap_days', N], ['by_source', S], ['people', N], ['parallel', B], ['retired_by', S], ['retire_reason', S]], true],
   ['End', 'entity', [['key', S, true]], false],
-  // a process: the cases that hold the same work (flow: several roles hand work on; routine: one role's habits, design-v0.3)
+  // a process: the cases that hold the same work (flow: several roles hand work on; routine: one role's habits)
   ['Process', 'entity', [['key', S, true], ['name', S], ['summary', S], ['band', S], ['status', S], ['theta', N], ['theta_start', B], ['half_life', N],
     ['half_life_start', B], ['a1', N], ['a3', N], ['held', N], ['held_transitions', N], ['curve', S], ['hl_scores', S], ['autonomy', S], ['tasks', A],
     ['entries', A], ['cases', N], ['owner', S], ['summary_theta', N], ['kind', S], ['role', S]], true],
@@ -107,7 +107,7 @@ export const SCHEMA = [
   ['HAS_WAY', 'relation', [], false],
   ['Snapshot', 'entity', [['key', S, true], ['proc', S], ['entry', S], ['theta', N], ['made_at', S], ['onto_at', S], ['proc_def_id', S], ['tasks', A]], false],
   ['HAS_SNAPSHOT', 'relation', [], false],
-  // a regulation or procedure document the company uploaded, the procedures it describes and their steps (documents.js, design-v0.3 §17):
+  // a regulation or procedure document the company uploaded, the procedures it describes and their steps (documents.js):
   // kept apart from the Process the build finds, a step tied to the same work on the map by SAME_AS
   ['Document', 'entity', [['key', S, true], ['name', S], ['kind', S], ['pages', N], ['chars', N], ['by', S], ['at', S]], false],
   ['Procedure', 'entity', [['key', S, true], ['name', S], ['description', S], ['trigger', S], ['doc', S], ['steps', N], ['seen', N], ['process', S],
@@ -148,7 +148,7 @@ async function installGraph(g) {
   try {
     const have = await db.query(`select 1 from og_catalog.graph where name=$1`, [g]).catch(() => ({ rows: [] }))
     if (!have.rows.length) await db.query('select og_create_graph($1)', [g])
-    // a graph made by an earlier version gets the types and properties it lacks (install-time SQL, design-v0.3 §7)
+    // a graph made by an earlier version gets the types and properties it lacks (install-time SQL)
     const temporal = new Set((await db.query('select og_temporal_types($1) as t', [g])).rows[0]?.t || [])
     for (const [type, kind, props, temp] of SCHEMA) {
       let id = (await db.query('select og_type_id($1,$2) as id', [g, type])).rows[0]?.id

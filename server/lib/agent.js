@@ -3634,7 +3634,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // (not after an answer that resumed a run: the answer is not a request of its own — no habit is learned from it, no process offered)
   if (tc?.said && !ended && !silent && !divider && mode !== 'skill' && !contract && !resume) {
     afterTurn({ user, threadId, msg, conv: turn.conv || routing?.conversation_id || pin?.conversationId || thread?.conversation_id || null, title: context?.title, said: tc.said, files, attached: uploads, fromHabit: tc.habitId, session }).catch((e) => console.warn('[followups]', e.message))
-    // 회사 프로세스 지도(design-v0.3 §12): a new request that starts one of the company's processes is offered as that process
+    // 회사 프로세스 지도: a new request that starts one of the company's processes is offered as that process
     // (not under a turn that already did the work: its answer and the file cards it posted go along — events.js onChat)
     if (!tc.habitId && !tc.fileEvent) import('./ontology/run.js').then((m) => m.chatSuggest({ user, threadId, said: tc.said, conv: turn.conv || routing?.conversation_id || null, answer: body, made: posted.length })).catch((e) => console.warn('[ontology] chat suggest', e.message))
   }
