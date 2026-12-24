@@ -37,6 +37,9 @@ export async function skillForApp({ pack = null } = {}) {
 export const capsOf = (rules = {}) => ({ ...DEFAULTS, ...(rules.server || {}) })
 
 /** one clue → what is kept of it, or null (no id, nothing said) */
+/** a clue's notice level (lib/noticeLevels.js): the urgency the phone's model judged — high · normal · low → urgent · normal · info */
+export const levelOfClue = (c) => ({ high: 'urgent', low: 'info' })[c?.urgency] || 'normal'
+
 export function checkClue(raw, now = new Date()) {
   if (!raw || typeof raw !== 'object') return null
   const id = String(raw.id ?? '').trim()
@@ -111,7 +114,9 @@ export async function addClues(me, list, { query = q, notify = notifyUser, pack 
     const { title, text } = noticeOf(c)
     // the usual notice of one person (lib/notify.js notifyUser), once per clue: the same clue from a second request at the same moment
     // is checked in the insert too
-    const id = await notify(me.id, { type: NOTICE_TYPE, title, text, url: urlOf(c.id) }, { once: true, query })
+    // (its level: the urgency the phone's model judged — high is 아주 긴급, low 참고, else 보통 — change notification-urgency-levels; the
+    // phone rings an urgent clue itself when it judges it, so the page does not hand this card to the app's alarm again)
+    const id = await notify(me.id, { type: NOTICE_TYPE, title, text, url: urlOf(c.id), level: levelOfClue(c) }, { once: true, query })
     if (id) { stored.push(c.id); room-- }
     done.push(c.id)
   }

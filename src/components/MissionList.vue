@@ -87,12 +87,20 @@ async function toggleTelegram() {
   open.value = { ...open.value, state: { ...(open.value.state || {}), channels: r.channels } }
   load()
 }
-// a routine's 강력 알람 (state.alarm; server lib/alarms.js): on the Android app its results ring until 「받음」 — plain routines only
-const strongOf = (s) => s?.state?.alarm === 'strong'
-async function toggleAlarm() {
-  const r = await api(`/schedules/${open.value.id}/alarm`, { method: 'POST', body: { level: strongOf(open.value) ? 'normal' : 'strong' } })
+// a routine's 강력 알람 (state.alarm; server lib/alarms.js): on the Android app its results ring until 「받음」 — routines and skills' missions
+// 알림 등급 (server lib/alarms.js): state.alarm 'strong' — 아주 긴급, 'info' — 참고, none — 보통
+const LEVEL_CHOICES = [
+  { key: 'urgent', label: '아주 긴급', hint: '안드로이드 앱에서 받을 때까지 울려요' },
+  { key: 'normal', label: '보통', hint: '알림 한 번' },
+  { key: 'info', label: '참고', hint: '소리 없이 Home 목록에만' },
+]
+const levelOf = (s) => (s?.state?.alarm === 'strong' || s?.state?.alarm === 'urgent' ? 'urgent' : s?.state?.alarm === 'info' ? 'info' : 'normal')
+async function setLevel(level) {
+  if (levelOf(open.value) === level) return
+  const r = await api(`/schedules/${open.value.id}/alarm`, { method: 'POST', body: { level } })
   const { alarm: _was, ...rest } = open.value.state || {}
-  open.value = { ...open.value, state: r.level === 'strong' ? { ...rest, alarm: 'strong' } : rest }
+  const kept = r.level === 'urgent' || r.level === 'strong' ? 'strong' : r.level === 'info' ? 'info' : null
+  open.value = { ...open.value, state: kept ? { ...rest, alarm: kept } : rest }
   load()
 }
 async function remove() {
@@ -131,8 +139,10 @@ async function remove() {
       <div class="row"><span>텔레그램으로도</span>
         <button class="switch" :class="{ on: toTelegram(open) }" role="switch" :aria-checked="toTelegram(open)" aria-label="텔레그램으로도 보내기" data-test="mission-telegram" @click="toggleTelegram"><i /></button>
       </div>
-      <div v-if="!open.skill && !open.process_id" class="row"><span>강력 알람</span>
-        <button class="switch" :class="{ on: strongOf(open) }" role="switch" :aria-checked="strongOf(open)" aria-label="받을 때까지 울리는 강력 알람" data-test="mission-alarm" @click="toggleAlarm"><i /></button>
+      <div v-if="!open.process_id" class="row"><span>알림 등급</span>
+        <!-- 아주 긴급 — rings on the Android app until 「받음」(the strong alarm) · 보통 · 참고 — Home's list only (change notification-urgency-levels);
+             a skill's mission too (2026-12-19 feedback) — a process's schedule has none: its steps tell people -->
+        <span class="seg" role="radiogroup" aria-label="알림 등급" data-test="mission-level"><button v-for="l in LEVEL_CHOICES" :key="l.key" role="radio" :aria-checked="levelOf(open) === l.key" :class="{ on: levelOf(open) === l.key }" :data-level="l.key" :title="l.hint" @click="setLevel(l.key)">{{ l.label }}</button></span>
       </div>
       <div v-if="open.skill" class="row"><span>스킬</span><b>{{ open.skill }}</b></div>
       <div v-if="open.process_id" class="row"><span>프로세스</span><b>{{ open.process_id }}</b></div>
