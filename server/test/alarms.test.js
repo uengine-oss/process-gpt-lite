@@ -12,36 +12,48 @@ const s = { id: 's-1', name: '삼성전자 급락 감시', prompt: '삼성전자
 const fakeJudge = (probabilities, seen = []) => async (input) => { seen.push(input); return { probabilities, via: 'fake' } }
 const on = () => true
 
-test('LEVELS · alarmOf: state.alarm 이 strong 일 때만 강력, 나머지는 보통', () => {
-  assert.deepEqual(A.LEVELS, ['normal', 'strong'])
+test('LEVELS · alarmOf: 아주 긴급(strong · urgent) · 참고(info) · 그 밖은 보통 — 알림 등급으로도(urgencyOfRoutine)', () => {
+  assert.deepEqual(A.LEVELS, ['urgent', 'normal', 'info', 'strong'])
   assert.equal(A.alarmOf({ state: { alarm: 'strong' } }), 'strong')
+  assert.equal(A.alarmOf({ state: { alarm: 'urgent' } }), 'strong')
+  assert.equal(A.alarmOf({ state: { alarm: 'info' } }), 'info')
+  assert.equal(A.urgencyOfRoutine({ state: { alarm: 'strong' } }), 'urgent')
+  assert.equal(A.urgencyOfRoutine({ state: { alarm: 'info' } }), 'info')
+  assert.equal(A.urgencyOfRoutine({ state: {} }), 'normal')
   assert.equal(A.alarmOf({ state: { alarm: 'loud' } }), 'normal')
   assert.equal(A.alarmOf({ state: {} }), 'normal')
   assert.equal(A.alarmOf({ state: null }), 'normal')
   assert.equal(A.alarmOf(null), 'normal')
 })
 
-test('setAlarm: 내 루틴만, strong 은 state 에 넣고 normal 은 지운다 · 다른 값은 400', async () => {
+test('setAlarm: 내 루틴만, 아주 긴급(urgent · strong)은 state.alarm = strong, 참고는 info, 보통은 지운다 · 다른 값은 400', async () => {
   const calls = []
-  const query = async (sql, params) => { calls.push({ sql, params }); return params[1] === 'me' ? [{ id: params[0] }] : [] }
+  const query = async (sql, params) => { calls.push({ sql, params }); return /^update/.test(sql) && params[1] === 'me' && params[0] !== 'p-1' ? [{ id: params[0] }] : /^select/.test(sql) && params[0] === 'p-1' ? [{ process_id: 'vacation' }] : [] }
   assert.equal(await A.setAlarm('me', 's-1', 'strong', { query }), 'strong')
-  assert.match(calls[0].sql, /set state = coalesce\(state,'\{\}'::jsonb\) \|\| jsonb_build_object\('alarm','strong'\)/)
-  assert.match(calls[0].sql, /where id=\$1 and user_id=\$2/)
-  assert.deepEqual(calls[0].params, ['s-1', 'me'])
+  assert.match(calls[0].sql, /set state = coalesce\(state,'\{\}'::jsonb\) \|\| jsonb_build_object\('alarm',\$3::text\)/)
+  assert.match(calls[0].sql, /where id=\$1 and user_id=\$2 and process_id is null/)
+  assert.deepEqual(calls[0].params, ['s-1', 'me', 'strong'])
+  assert.equal(await A.setAlarm('me', 's-1', 'urgent', { query }), 'urgent')
+  assert.deepEqual(calls[1].params, ['s-1', 'me', 'strong'], 'urgent is kept as the older strong')
+  assert.equal(await A.setAlarm('me', 's-1', 'info', { query }), 'info')
+  assert.deepEqual(calls[2].params, ['s-1', 'me', 'info'])
   assert.equal(await A.setAlarm('me', 's-1', 'normal', { query }), 'normal')
-  assert.match(calls[1].sql, /- 'alarm'/)
+  assert.match(calls[3].sql, /- 'alarm'/)
   // another person's routine: nothing changed, null
   assert.equal(await A.setAlarm('other', 's-1', 'strong', { query }), null)
   await assert.rejects(A.setAlarm('me', 's-1', 'loud', { query }), (e) => e.status === 400)
-  assert.equal(calls.length, 3, 'a bad level never reaches the database')
+  assert.equal(calls.length, 6, 'a bad level never reaches the database (another\'s routine: the update, then the look for a process)')
+  // a process's schedule: no level of its own — 400 (change notification-urgency-levels feedback rework)
+  await assert.rejects(A.setAlarm('me', 'p-1', 'urgent', { query }), (e) => e.status === 400)
 })
 
 test('스킬 alarm-level: 기준 · 질문 · 보기 세 개가 들어 있고, 판정 입력에 사람의 말과 루틴이 붙는다', () => {
   assert.ok(pack.prompts.judge.length > 200)
-  for (const k of ['question', 'option-strong', 'option-ask', 'option-normal']) assert.ok(pack.prompts[k], k)
+  for (const k of ['question', 'option-strong', 'option-ask', 'option-normal', 'option-info']) assert.ok(pack.prompts[k], k)
   assert.equal(pack.rules.strongMin, 0.7)
+  assert.equal(pack.rules.infoMin, 0.7)
   const input = A.judgeInput({ text: '삼성전자가 5% 넘게 떨어지면 알려줘', name: s.name, prompt: s.prompt, lang: 'ko' }, pack)
-  assert.deepEqual(input.options.map((o) => o.key), ['strong', 'ask', 'normal'])
+  assert.deepEqual(input.options.map((o) => o.key), ['strong', 'ask', 'normal', 'info'])
   assert.ok(input.options.every((o) => o.label && o.label !== o.key))
   assert.ok(input.state.startsWith(pack.prompts.judge.slice(0, 40)))
   assert.match(input.state, /사람이 한 말: «삼성전자가 5% 넘게 떨어지면 알려줘»/)
@@ -57,13 +69,19 @@ test('levelOf: strong ≥ 0.7 → 강력, strong+ask ≥ 0.6 → 묻기, 그 밖
   assert.equal(A.levelOf({ strong: 0, ask: 0, normal: 0.95 }).level, 'normal')
   assert.equal(A.levelOf(null).level, 'normal')
   assert.equal(A.levelOf({ strong: 'x' }).level, 'normal')
+  // 참고 (info): when it alone holds infoMin — strong first
+  assert.equal(A.levelOf({ info: 0.85, normal: 0.1 }).level, 'info')
+  assert.equal(A.levelOf({ info: 0.5, normal: 0.5 }).level, 'normal')
+  assert.equal(A.levelOf({ strong: 0.75, info: 0.75 }).level, 'strong')
+  assert.equal(A.levelOf({ info: 0.6 }, { ...A.DEFAULTS, infoMin: 0.5 }).level, 'info')
 })
 
 test('decideAlarm: 판정 모델이 고른 대로 — strong · ask · normal', async () => {
   const seen = []
   const d = await A.decideAlarm({ text: '받을 때까지 울려줘', name: s.name, prompt: s.prompt }, { judgeFn: fakeJudge({ strong: 0.92, ask: 0, normal: 0 }, seen), available: on, pack })
   assert.deepEqual(d, { level: 'strong', p: 0.92, via: 'fake' })
-  assert.equal(seen[0].options.length, 3)
+  assert.equal(seen[0].options.length, 4)
+  assert.equal((await A.decideAlarm({ text: '알림은 필요 없고 목록에 기록만 남겨 줘' }, { judgeFn: fakeJudge({ strong: 0, ask: 0, normal: 0.05, info: 0.9 }), available: on, pack })).level, 'info')
   assert.equal(seen[0].timeoutMs, 8000)
   assert.equal((await A.decideAlarm({ text: '삼성전자가 5% 넘게 떨어지면 알려줘' }, { judgeFn: fakeJudge({ strong: 0, ask: 0.85, normal: 0 }), available: on, pack })).level, 'ask')
   assert.equal((await A.decideAlarm({ text: '매일 아침 날씨 알려줘' }, { judgeFn: fakeJudge({ strong: 0, ask: 0, normal: 0.9 }), available: on, pack })).level, 'normal')

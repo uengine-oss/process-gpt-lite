@@ -29,6 +29,10 @@ npm run cleanup                     # 중간에 끊긴 실행이 남긴 시험 �
 - HTML 보고서 `reports/<단계>/html/index.html`, JUnit `reports/<단계>/junit.xml` (CI 에 그대로 연결).
 - 한 파일·한 시험만: `npx playwright test --project=feature tests/feature/folders.spec.js -g F-FO-05`.
 
+### 프로젝트 마일스톤의 알림과 준비
+
+F-MTR-01~07(`tests/feature/milestone-trip-reminders.spec.js`)은 로그인한 실제 Lite 화면 — 프로젝트 패널 · 설정 › 계정 · Home · 휴대폰 — 을 자체 스택(`lib/localStack.js`)에서 시험한다. 마일스톤마다 그 일에 맞는 준비(출장 · 납품 · 발표)를 모델(대역)이 상식으로 판단하고, 판정 · 숙소 페이지도 대역이다. 사람이 설정하는 준비 기준은 없다(F-MTR-02). 개발 DB에 SQL 089가 있어야 한다. [환경과 실행 순서](../openspec/changes/milestone-trip-reminders/e2e/README.md)
+
 ### 환경 변수
 
 | 변수 | 기본값 | 뜻 |
@@ -5756,7 +5760,33 @@ cd e2e && NODE_PATH=<…> ~/.claude/tools/lite/reclock.sh run process-board -- e
 | 휴대폰 390 어둡게 · PC 어둡게 · 영어 · 넘침 없음 | 브리프 | F-PB-06 | feature | ✅ |
 | 실제 completion 엔진으로 시작 · 제출 · 병렬 합류 | — | — | 운영 확인 | ✗(시험은 엔진 대역) |
 
-### 203. 터치 화면에서 워드 글은 길게 눌러 고르고, 편집기 메뉴는 고른 다음에 연다 — 손가락 메뉴 막기 · 낱말 · 끌어 넓히기 · 「복사 · 메뉴」 막대 · 키보드는 탭에만 (스펙 `office-mobile` 「터치 화면에서 워드 글은 길게 눌러 고르고, 편집기 메뉴는 고른 다음에 연다」, 변경 `openspec/changes/office-touch-text-select`(설계 `design.md`))
+### 203. 알림 급함 등급 — 아주 긴급 · 보통 · 참고, 만든 쪽이 정하고 안드로이드 앱이 등급대로 알린다 (스펙 `strong-alarm` 추가 1 · 수정 3, `android-app` 추가 1 · 수정 3, 변경 `openspec/changes/notification-urgency-levels`(ADR `design.md`, 운영 SQL 093 · `deploy.json`), 스펙 증거 `openspec/specs/strong-alarm/e2e/README.md` · `openspec/specs/android-app/e2e/README.md` 「알림 급함 등급」)
+
+근거: 2026-12-19 휴대폰 녹화 1:30~2:27 「알람도 알람 레벨이 좀 다르거든요 · 긴급 같은 경우에는 전화처럼 계속 울려야 · … 아주 긴급, 보통, 참고」. 고치는 change: `android-strong-alarm`. 등급은 Lite 의 `pro_notice_levels`(보통이 아닌 것만, process-gpt 의 `notifications` 는 그대로).
+
+```bash
+cd server && node --test test/noticeLevels.test.js test/alarms.test.js test/androidAlarm.test.js test/awareness*.test.js test/i18n-dictionary.test.js   # NL-U · AL-U · AA-U
+cd e2e && PGPT_URL=http://localhost:5245 API_URL=http://localhost:8845 PGPT_TENANT=urg-e2e npx playwright test tests/feature/notice-levels.spec.js --project=feature   # NL-F-01a·b·c · 02
+cd android && ./gradlew testDebugUnitTest   # NL-J NoticePolicyTest
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| Home 카드: 강력 알람 「강력 알람」 · 「받음」, 아주 긴급 「아주 긴급」 꼬리표 · 「받음」(「상황」 카드는 꼬리표만), 참고 「참고」, 보통은 없음 | 녹화 12-19 | NL-F-01a · b · c | feature | ✅ |
+| 앱 안 페이지: 아주 긴급 → `raiseAlarm`(`level: strong`), 보통 · 참고 → `notifyNotice`, 「상황」 카드는 어느 쪽으로도 넘기지 않음 · 한 페이지에서 한 번 | spec-check 2회차 | NL-F-01a · b · c · NL-U 앱에 넘기기 | feature · 단위 | ✅ |
+| 루틴 화면 「알림 등급」 셋 · 남의 루틴 404 · 다른 값 400 | 녹화 12-19 | NL-F-02 · AL-U setAlarm | feature · 단위 | ✅ |
+| 등급 저장(보통은 행 없음) · 테이블 없으면 모두 보통 · 5분 뒤 다시 · 등급 행을 알림 행보다 먼저(건너뛰거나 실패하면 지움) | 설계 D1 | NL-U | 단위 | ✅ |
+| 「알림 없이 기록만」 → 참고(판정 모델 · 스킬 `alarm-level` `infoMin`) | 녹화 12-19 | NL-U afterSchedule · AL-U levelOf | 단위 | ✅ |
+| 웹 푸시: 참고 · 급함 낮은 단서는 빠짐, 아주 긴급은 `requireInteraction` | spec-check 1회차 | NL-U pushable · pushPayloads | 단위 | ✅ |
+| 앱: 등급마다 할 일 · 방해 금지 선택 · `notifyNotice` 는 아주 긴급에 「bad」 · 상황 단서는 「울리기」일 때만 | 설계 D3 · D4 | NL-J 7/7 | JVM | ✅ |
+| 실제 앱: 아주 긴급 루틴 → 알람 화면 · 「받음」, 앱이 뒤에 있을 때 보통 알림 · 참고 없음, 설정 「알림 등급」 | 녹화 12-19 | NL-E-00 · 01 · 02 | 에뮬레이터 | ✅ |
+| 말로 정한 등급이 이긴다: 새 루틴 · 스킬 주기 임무를 만들며 말한 세기는 판정 없이 그대로(라우터 `schedule_task.alarm`), 이미 있는 루틴은 말로 바꿈(`set_schedule_alarm`), 프로세스 예약은 세기 없음(말 · API 400), 찾지 못하면 말함, 루틴 이름의 서비스 이름이 커넥터 지름길로 새지 않음 | 피드백 12-19 16:29 | F-NL-S-01~04 · NL-S-01~07 | feature · 단위 | ✅ |
+| 실제 라우터 모델이 말의 세기를 읽음 · 이미 있는 예약을 잘못 바꾸지 않음 | 피드백 12-19 16:29 | `server/eval/alarmSpoken`(사례 20 × 3) | 실제 모델 | ✅ 6회차 60/60 · 잘못 바꿈 0(main 36/48) |
+| 앱이 닫혀 있을 때의 알림(FCM) · 실기기 방해 금지 | — | — | — | ✗(범위 밖) |
+
+12-19 실행 결과: 서버 단위 30/30, NL-F 2/2(23초), NL-J 7/7(JVM 55/55), 에뮬레이터 NL-E-00 · 01 · 02(AVD `pgpt-signin`, Android 14), 운영 SQL 093 로컬 두 번 · 검증 SQL 통과.
+
+### 204. 터치 화면에서 워드 글은 길게 눌러 고르고, 편집기 메뉴는 고른 다음에 연다 — 손가락 메뉴 막기 · 낱말 · 끌어 넓히기 · 「복사 · 메뉴」 막대 · 키보드는 탭에만 (스펙 `office-mobile` 「터치 화면에서 워드 글은 길게 눌러 고르고, 편집기 메뉴는 고른 다음에 연다」, 변경 `openspec/changes/office-touch-text-select`(설계 `design.md`))
 
 근거: 2026-12-19 07:32 안드로이드 태블릿 Chrome 녹화 — 프로젝트 방 옆 문서 패널의 워드(밤 테마)를 길게 눌러 고르려 하자 편집기의 데스크톱 오른쪽 클릭 메뉴(잘라내기 · 복사 꺼짐)와 화면 키보드가 함께 떠 글을 덮었다(「길게 눌러서 내가 선택을 하려고 하면 컨텍스트 메뉴하고 이게 뜨면서 … 선택을 할 수가 없어요」). 원인은 편집기(DOM · contenteditable)가 문서 안의 모든 `contextmenu` 에 데스크톱 메뉴를 열고, 안드로이드가 막 고른 낱말을 캐럿으로 풀며, 그 초점이 키보드를 부르는 것. 고친 곳은 Lite 쪽 `src/officeTouchSelect.js`(OfficeEditorFrame dressEditor 가 워드 편집기 창에 붙임 — 엑셀 #77 과 같은 자리). 자기 스택(`lib/docScroll.js` — BFF · 실제 이음오피스 편집기 호스트 · 가짜 밤 사진 사이트 · 지어낸 17쪽 문서). 데스크톱 Chromium 터치는 길게 누르기에 `contextmenu`(touch)를 보내지만 낱말을 스스로 고르지 않는다 — 안드로이드처럼 그 직전에 낱말을 고르는 흉내를 편집기 창에 넣는다. 헤드리스에는 화면 키보드가 없어 `virtualkeyboardpolicy` · `navigator.virtualKeyboard` 로 잰다.
 

@@ -4,7 +4,7 @@
 //
 // 저장은 프로젝트 원칙(lib/projectNote.js)과 같은 방식이다 — SQL 없음: 방의 메시지 행 하나(role system, kind note, content.projectMilestones).
 // kind note 라 채팅 목록 · 휴지통 · 대화 옮기기 · 방 중계가 이미 건너뛴다. 가장 새 행이 지금 목록이고 그 앞의 keepRows 개가 바뀐 기록이다.
-//   { v: 1, items: [{ id, title, date: 'YYYY-MM-DD', end?: 'YYYY-MM-DD', kind: 'due'|'event', confidence?, from?: {messageId?, mail?, text?},
+//   { v: 1, items: [{ id, title, date: 'YYYY-MM-DD', end?: 'YYYY-MM-DD', kind: 'due'|'event', done?, confidence?, from?: {messageId?, mail?, text?},
 //     by: 'assistant'|'person', pinned?, at }], upTo: <읽은 마지막 메시지 id>, updatedAt, editedBy, change: {kind, by, at, text, from?, prevId,
 //     added: [item], removed: [item], changed: [{before, after}], of?, reverted?} }
 // 뜻은 모델이 읽는다(규칙 · 정규식 · 낱말 목록 금지 — 무엇이 마일스톤인가, 그 날짜가 언제인가, 「다음 주 금요일」이 며칠인가). 질문과 프롬프트는
@@ -129,6 +129,7 @@ export function normItem(x, { titleMax = DEFAULTS.titleMax } = {}) {
   const from = fromOf(x.from)
   return { id: /^[0-9a-f]{8}$/.test(String(x.id || '')) ? String(x.id) : newId(), title, date: x.date, ...(end ? { end } : {}), kind: KINDS.includes(x.kind) ? x.kind : 'event',
 
+    ...(x.done === true ? { done: true } : {}),
     ...(Number.isFinite(c) ? { confidence: Math.max(0, Math.min(1, Math.round(c * 100) / 100)) } : {}), ...(from ? { from } : {}),
     by: x.by === 'person' ? 'person' : 'assistant', ...(x.pinned ? { pinned: true } : {}), ...(x.at && !Number.isNaN(Date.parse(x.at)) ? { at: new Date(x.at).toISOString() } : {}),
     ...(UUID.test(String(x.createdBy || '')) ? { createdBy: String(x.createdBy) } : {}) }
@@ -157,7 +158,7 @@ export function normalize(raw, { max = DEFAULTS.max } = {}) {
 }
 
 // what changed between two lists, by id: added · removed · changed ({before, after} — its days, name or kind)
-const moved = (a, b) => a.date !== b.date || (a.end || '') !== (b.end || '') || !sameTitle(a.title, b.title) || a.kind !== b.kind
+const moved = (a, b) => a.date !== b.date || (a.end || '') !== (b.end || '') || !sameTitle(a.title, b.title) || a.kind !== b.kind || !!a.done !== !!b.done
 export function diff(prev, next) {
   const a = prev?.items || [], b = next?.items || []
   return {
@@ -184,6 +185,7 @@ export function applyOps(list, ops, { person = false, at = new Date().toISOStrin
     if (!it || (!person && it.pinned)) continue
     const next = { ...it }
     if (c.title) next.title = c.title
+    if (person && typeof c.done === 'boolean') next.done = c.done
     if (c.kind) next.kind = c.kind
     if (c.date) {
       if (!('end' in c) && it.end) next.end = addDays(it.end, daysBetween(it.date, c.date))
@@ -247,6 +249,7 @@ export function opsFromModel(j, { keys = new Map(), refs = new Map(), min = DEFA
 }
 
 // ---------- pure: words for people ----------
+const kindLabel = it => it.kind === 'due' ? L('마감', 'deadline') : L('일정', 'event')
 const one = (it, opts) => `${spanLabel(it, opts)} ${it.title}`
 const more = (n) => (n > 1 ? L(` 외 ${n - 1}개`, ` and ${n - 1} more`) : '')
 // the chip's words: what the change did (fill: what was found)
@@ -257,6 +260,8 @@ export function changeText(d, { kind = 'update', now = today() } = {}) {
     const { before: b, after: a } = d.changed[0]
     const days = b.date !== a.date || (b.end || '') !== (a.end || '')
     const named = !sameTitle(b.title, a.title)
+    if (!!a.done !== !!b.done) return a.done ? L(`마일스톤을 완료했어요: ${one(a, o)}`, `Completed a milestone: ${one(a, o)}`) : L(`마일스톤을 다시 열었어요: ${one(a, o)}`, `Reopened a milestone: ${one(a, o)}`)
+    if (!days && !named && a.kind !== b.kind) return L(`마일스톤 종류를 바꿨어요: ${one(a, o)} · ${kindLabel(a)}`, `Changed milestone type: ${one(a, o)} · ${kindLabel(a)}`)
     const what = named && days ? `${clean(b.title, 40)} ${spanLabel(b, o)} → ${clean(a.title, 40)} ${spanLabel(a, o)}`
       : named ? `${clean(b.title, 40)} → ${clean(a.title, 40)} (${spanLabel(a, o)})` : `${clean(a.title, 60)} ${spanLabel(b, o)} → ${spanLabel(a, o)}`
     return L(`마일스톤을 고쳤어요: ${what}`, `Changed a milestone: ${what}`)
@@ -278,7 +283,7 @@ export function listForModel(list) {
     const k = `k${i + 1}`
     keys.set(k, it.id)
     const days = `${it.date}(${weekday(it.date, isEn())})${it.end ? ` ~ ${it.end}(${weekday(it.end, isEn())})` : ''}`
-    return `${k} · ${days} · ${it.title} · ${it.kind === 'due' ? L('마감', 'deadline') : L('일정', 'event')}${it.pinned ? L(' · (고정 — 사람이 정함)', ' · (pinned — set by the person)') : ''}`
+    return `${k} · ${days} · ${it.title} · ${kindLabel(it)}${it.pinned ? L(' · (고정 — 사람이 정함)', ' · (pinned — set by the person)') : ''}`
   })
   return { text: lines.join('\n') || L('(없음)', '(none)'), keys }
 }
@@ -678,7 +683,7 @@ export async function editItem(userId, threadId, itemId, body = {}) {
     const date = daysOf(body, { date: it.date, needDate: false })
     // (the same day and name as another item: refused — the list keeps one of each, the other would be lost)
     if (cur.list.items.some((x) => x.id !== it.id && sameItem(x, { title: title || it.title, date }))) throw fail(409, L('같은 마일스톤이 이미 있어요.', 'That milestone is there already.'), 'same')
-    const c = { id: it.id, ...(title ? { title } : {}), ...(has('date') ? { date } : {}), ...(has('end') ? { end: body.end || null } : {}) }
+    const c = { id: it.id, ...(KINDS.includes(body.kind) ? { kind: body.kind } : {}), ...(typeof body.done === 'boolean' ? { done: body.done } : {}), ...(title ? { title } : {}), ...(has('date') ? { date } : {}), ...(has('end') ? { end: body.end || null } : {}) }
     const next = applyOps(cur.list, { change: [c] }, { person: true, max: sk.rules.max })
     const change = diff(cur.list, next)
     if (!change.changed.length) return { ...(await panelAnswer(userId, threadId, cur, r)), item: it, same: true }
