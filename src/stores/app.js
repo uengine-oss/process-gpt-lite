@@ -8,7 +8,7 @@ import { forgetPlaces } from '../shareTarget.js'
 import { syncLang, isEnglish } from '../i18n/lang.js'
 import { officeEditorFor, CRAFT_APPS } from '../officeEditor.js'
 import { announce } from '../browserNotify.js'
-import { inAndroidApp, raisePending, syncAcked, watchAcks } from '../androidAlarm.js'
+import { inAndroidApp, raisePending, syncAcked, watchAcks, notifyPending } from '../androidAlarm.js'
 import { hasAwareness, syncClues, pushSkill, watchClues } from '../androidAwareness.js'
 // its state on the page (the profile sheet's row, the avatar's dot, Home's card — change awareness-discoverable)
 import { watchAwareness } from '../awarenessStatus.js'
@@ -549,6 +549,8 @@ export const useApp = defineStore('app', {
         const acked = await syncAcked(api).catch(() => [])
         if (acked.length) this.notifications = await api('/notifications')
         raisePending(this.notifications)
+        // 보통 · 참고 (change notification-urgency-levels): the app notifies them or not, by the person's choices there
+        notifyPending(this.notifications)
       }
       // 상시 상황인식 (src/androidAwareness.js): the clues the phone judged meanwhile become Home cards; the company's criteria go to the phone
       if (hasAwareness()) {

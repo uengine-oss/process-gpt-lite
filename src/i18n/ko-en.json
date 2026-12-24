@@ -1,5 +1,11 @@
 {
  "exact": {
+  "아주 긴급": "Urgent",
+  "참고": "For reference",
+  "알림 등급": "Notice level",
+  "안드로이드 앱에서 받을 때까지 울려요": "Rings on the Android app until you tap Got it",
+  "알림 한 번": "One notification",
+  "소리 없이 Home 목록에만": "On Home's list, without a sound",
   "마일스톤 종류": "Milestone type",
   "프로젝트 마일스톤": "Project milestone",
   "약속과 프로젝트 마일스톤을 아침 8시에, 시간이 정해진 약속은 시작 전에도 알려 드려요. 미리 준비할 것이 있는 일정은 7일 전과 3일 전에도 챙겨요.": "Plans and milestones at 8 am, timed plans also before they start. When something needs preparing, reminders also come 7 and 3 days ahead.",
