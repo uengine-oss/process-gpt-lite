@@ -5786,7 +5786,31 @@ cd android && ./gradlew testDebugUnitTest   # NL-J NoticePolicyTest
 
 12-19 실행 결과: 서버 단위 30/30, NL-F 2/2(23초), NL-J 7/7(JVM 55/55), 에뮬레이터 NL-E-00 · 01 · 02(AVD `pgpt-signin`, Android 14), 운영 SQL 093 로컬 두 번 · 검증 SQL 통과.
 
-### 204. 채팅과 글 추출의 단계별 모델 전환과 승인 후 스킬 재사용 (스펙 `model-retry-skill-learning`)
+### 204. 터치 화면에서 워드 글은 길게 눌러 고르고, 편집기 메뉴는 고른 다음에 연다 — 손가락 메뉴 막기 · 낱말 · 끌어 넓히기 · 「복사 · 메뉴」 막대 · 키보드는 탭에만 (스펙 `office-mobile` 「터치 화면에서 워드 글은 길게 눌러 고르고, 편집기 메뉴는 고른 다음에 연다」, 변경 `openspec/changes/office-touch-text-select`(설계 `design.md`))
+
+근거: 2026-12-19 07:32 안드로이드 태블릿 Chrome 녹화 — 프로젝트 방 옆 문서 패널의 워드(밤 테마)를 길게 눌러 고르려 하자 편집기의 데스크톱 오른쪽 클릭 메뉴(잘라내기 · 복사 꺼짐)와 화면 키보드가 함께 떠 글을 덮었다(「길게 눌러서 내가 선택을 하려고 하면 컨텍스트 메뉴하고 이게 뜨면서 … 선택을 할 수가 없어요」). 원인은 편집기(DOM · contenteditable)가 문서 안의 모든 `contextmenu` 에 데스크톱 메뉴를 열고, 안드로이드가 막 고른 낱말을 캐럿으로 풀며, 그 초점이 키보드를 부르는 것. 고친 곳은 Lite 쪽 `src/officeTouchSelect.js`(OfficeEditorFrame dressEditor 가 워드 편집기 창에 붙임 — 엑셀 #77 과 같은 자리). 자기 스택(`lib/docScroll.js` — BFF · 실제 이음오피스 편집기 호스트 · 가짜 밤 사진 사이트 · 지어낸 17쪽 문서). 데스크톱 Chromium 터치는 길게 누르기에 `contextmenu`(touch)를 보내지만 낱말을 스스로 고르지 않는다 — 안드로이드처럼 그 직전에 낱말을 고르는 흉내를 편집기 창에 넣는다. 헤드리스에는 화면 키보드가 없어 `virtualkeyboardpolicy` · `navigator.virtualKeyboard` 로 잰다.
+
+```bash
+cd server && node --test test/officeTouchSelect.test.js test/officeTouchPan.test.js                                     # U-OT-01~13 · 엑셀 손가락 9
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/office-touch-select.spec.js                # F-OT-01~03
+cd e2e && npx playwright test --project=feature tests/feature/office-pinch.spec.js                                    # 엑셀 손가락(#77) 회귀
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 태블릿 가로(1432×1080 · 밤 · 프로젝트 방 옆 문서 · 대화와 연결됨): 길게 누르면 그 자리 낱말 · 편집기 메뉴 없음 · 키보드 정책 manual(올리지 않음) · 고른 글 위 막대 「복사 · 메뉴」(덮지 않음) · 입력창 칩에도 | 녹화 12-19 | F-OT-01 · U-OT-01 · 02 | feature · 단위 | ✅ |
+| 길게 눌러 끌면 처음 낱말부터 손가락 아래 낱말까지 낱말 단위(스크롤 막음), 녹화의 자리인 표 칸 안에서도, 길게 누르기 전 움직임 · 두 손가락은 스크롤 · 확대 | 녹화 12-19 | F-OT-01 · 02 · U-OT-03 · 04 · 09 | feature · 단위 | ✅ |
+| 「메뉴」 · 고른 글을 다시 길게 누르기 · 고른 글 탭 → 편집기 메뉴가 고른 그대로(복사 켜짐) 고른 글 옆에(덮지 않음), 열린 채 탭하면 닫힘 · 메뉴의 「복사」와 막대 「복사」로 고른 글이 복사됨 | 사용자 제안 「길게 눌렀을 때 컨텍스트 메뉴가」 | F-OT-01 · 02 · U-OT-05 · 06 · 11 · 13 | feature · 단위 | ✅ |
+| 고른 글 밖을 탭하면 메뉴가 닫히고 캐럿 · 막대 없음 · 그 탭은 브라우저 자체 키보드 처리(정책을 뗌), 길게 누르기 · 메뉴에는 키보드를 내림 | 녹화 12-19(키보드) | F-OT-01 · 02 · U-OT-07 | feature · 단위 | ✅ |
+| 휴대폰 390 · 밤에서도 같은 흐름 | 회귀 방지 | F-OT-02 | feature | ✅ |
+| 데스크톱 마우스: 오른쪽 클릭은 편집기 메뉴 그대로(누른 자리 · 캐럿 이동 · 복사 꺼짐), 끌어 고른 뒤 오른쪽 클릭 → 복사, 막대 없음 · 키보드 정책 없음 · 마우스 · 펜 · 메뉴 키 구분 | 회귀 방지 | F-OT-03 · U-OT-08 · 10 | feature · 단위 | ✅ |
+| 엑셀 손가락 처리(#77 — 끌기 스크롤 · 탭 · 두 번 탭 · 길게 눌러 범위 · 핀치) | 회귀 방지 | office-pinch F-OM-06~09 · `officeTouchPan.test.js` | feature · 단위 | ✅ |
+| 보기 전용 문서의 막대(「복사」만) · 화면 끝에서 굴림 · 칸을 넘는 손가락 선택(편집기가 첫 칸으로 줄임) | 스펙 · 설계 | — | 코드 검토 | ◐ |
+| 실제 안드로이드 기기(손잡이 · 자체 끌기 선택 · 탭의 키보드) · iOS Safari | Non-Goal · 남은 일 | — | 손 확인 | ✗(반영 뒤 사용자 기기) |
+
+12-19 실행 결과(바꾸기 전 = origin/main 6c0b84a4 를 따로 꺼낸 작업 트리, 같은 시험 파일): 바꾸기 전 F-OT-01 · F-OT-02 실패(길게 누르자 편집기 메뉴 · 잘라내기 · 복사 꺼짐 · 고른 낱말이 캐럿으로 풀림 — 녹화와 같은 화면), F-OT-03 통과. 바꾼 뒤 F-OT-01~03 3/3 · U-OT 13/13 · officeTouchPan 9/9 · 이웃 office 단위 34/34 · F-DS-01 · 04 2/2. 데스크톱 오른쪽 클릭 · 끌기 · 복사의 결과는 바꾸기 전과 낱낱이 같다(`ot-measure-before-desktop.json` · `ot-measure-after.json`). 엑셀 F-OM-06 · 08 · 09 통과, F-OM-07 은 고치기 전(origin/main)에도 같은 모양(「C12」 기대 · 「C11」)으로 실패하는 기존 흔들림(A/B main 0/2 · change 0/2 — record.md 「시험」).
+
+### 205. 채팅과 글 추출의 단계별 모델 전환과 승인 후 스킬 재사용 (스펙 `model-retry-skill-learning`)
 
 | 시험 | 화면과 기대 결과 | 단계 |
 |---|---|---|
