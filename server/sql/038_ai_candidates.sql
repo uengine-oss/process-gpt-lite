@@ -1,4 +1,4 @@
--- AI 후보(design-v0.3 §24, lib/ontology/candidates.js): 회사 지도의 일마다 AI(에이전트 · 스킬)가 맡을 수 있는지 —
+-- AI 후보(lib/ontology/candidates.js): 회사 지도의 일마다 AI(에이전트 · 스킬)가 맡을 수 있는지 —
 -- 모델의 판단(fit · how · why · skills · needs · risk)과 그때 본 사실(facts), 사람의 검토(status: proposed · accepted · rejected).
 -- 사실이나 판단 프롬프트가 바뀐 일만 다시 묻는다(facts_hash · version). 검토는 다시 물어도 남는다.
 create table if not exists pro_ai_candidates (

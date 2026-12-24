@@ -1,4 +1,4 @@
-// 일의 방법 공유(design-v0.3 §10): a habit has a goal (the task it does, named on the company map) and people reach the
+// 일의 방법 공유: a habit has a goal (the task it does, named on the company map) and people reach the
 // same goal in different ways. When a habit becomes one (seen twice), its owner is asked whether to share the way with the
 // company. A shared way is a nominee for its task, shown with who shared it, how long it takes when it runs and how often
 // it is taken up; an admin turns the one the company picks into a skill of that task (deepagents' own /skills/upload), and
@@ -78,7 +78,7 @@ export async function waysFor(task) {
                           from pro_habit_shares s join pro_followups f on f.id = s.followup_id
                           left join pro_profile p on p.user_id = s.user_id
                           left join users u on u.id = s.user_id and u.tenant_id = s.tenant_id
-                         where s.tenant_id=$1 and s.answer='shared' and s.status <> 'withdrawn' ${task ? 'and s.task=$2' : ''}
+                         where s.tenant_id=$1 and s.answer='shared' and s.status <> 'withdrawn' and f.state <> 'removed' ${task ? 'and s.task=$2' : ''}
                          order by s.created_at`, task ? [T(), task] : [T()])
   const ways = rows.map((r) => {
     const asked = (r.accepted || 0) + (r.declined || 0)
@@ -89,7 +89,7 @@ export async function waysFor(task) {
   return ways.map((w) => ({ ...w, best: best?.id === w.id }))
 }
 
-// the graph holds the shared ways too (the process's source of truth, design-v0.3 §10): a Way under its task, with who shared
+// the graph holds the shared ways too (the process's source of truth): a Way under its task, with who shared
 // it (they said yes), how, its numbers and whether it became the task's skill
 export async function syncWay(id) {
   if (!ontologyEnabled()) return
@@ -184,7 +184,7 @@ export async function routineFor(userId, classes, settings) {
   return { role, task: top.task, people: top.people || 0, cls: top.cls, auto: top.autonomy === 'auto', way: way ? { id: way.id, followupId: way.followup_id, name: way.name, how: way.how, minutes: way.minutes, skill: way.skill_name || null } : null }
 }
 
-// 역할 루틴 단계의 승격(관리자, design-v0.3 §12): 자동이면 그 역할 사람의 결과물이 나올 때 묻지 않고 회사가 고른 방법대로 한다
+// 역할 루틴 단계의 승격(관리자): 자동이면 그 역할 사람의 결과물이 나올 때 묻지 않고 회사가 고른 방법대로 한다
 export async function setRoutineAutonomy(me, { role, task, auto }) {
   const rows = await cypher(`MATCH (e:Event)-[t:TRIGGERS]->(x:Task {key:$task}) WHERE t.scope = $scope SET t.autonomy = $a RETURN e.key AS event`,
     { task, scope: `role:${role}`, a: auto ? 'auto' : 'ask' }, { actor: me.email || String(me.id), reason: auto ? '역할 루틴 자동으로 승격' : '역할 루틴 묻기로', validFrom: await graphNow() })

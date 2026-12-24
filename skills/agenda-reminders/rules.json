@@ -67,5 +67,13 @@
     "waitMs": 12000,
     "claimSec": 30,
     "perHour": 30
+  },
+  "prep": {
+    "on": true,
+    "judges": 3,
+    "timeoutMs": 20000,
+    "retryMin": 10,
+    "tries": 3,
+    "maxItems": 4
   }
 }

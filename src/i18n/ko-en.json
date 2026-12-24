@@ -1,5 +1,12 @@
 {
  "exact": {
+  "마일스톤 종류": "Milestone type",
+  "프로젝트 마일스톤": "Project milestone",
+  "약속과 프로젝트 마일스톤을 아침 8시에, 시간이 정해진 약속은 시작 전에도 알려 드려요. 미리 준비할 것이 있는 일정은 7일 전과 3일 전에도 챙겨요.": "Plans and milestones at 8 am, timed plans also before they start. When something needs preparing, reminders also come 7 and 3 days ahead.",
+  "이 일정의 준비는 더 알리지 않아요": "No more preparation reminders for this plan",
+  "일정이 바뀌었어요 — 준비한 것도 확인해 보세요.": "The plan changed — check what you prepared too.",
+  "완료 · 모두의 알림 종료": "Complete \u00b7 end reminders for everyone",
+  "삭제했어요": "Deleted",
   "이 주소(https 아님)에서는 Google 로그인을 앱으로 넘길 수 없어요. 앱에서 이메일로 계속해 주세요.": "This address is not https, so the Google sign-in cannot be handed to the app. Continue with email in the app.",
   "브라우저에서 Google 로그인을 마치면 이 앱으로 돌아와요.": "Finish signing in to Google in the browser and you will come back to this app.",
   "Google 로그인으로 가는 중…": "Going to Google sign-in…",
@@ -166,6 +173,7 @@
   "약속": "Plan",
   "약속 알림": "Plan reminders",
   "출장 준비": "Trip prep",
+  "준비": "Prep",
   "숙소 알아봐 줘": "Find me a place to stay",
   "길 안내": "Directions",
   "네이버 지도가 이 휴대폰에 없어요": "Naver Map isn't on this phone",
@@ -263,6 +271,7 @@
   "직접 말씀하신 습관 · 다음부터 물어봐요": "A habit you told me · I'll ask from next time",
   "다음부터 물어봐요": "I'll ask from next time",
   "결과물을 받은 뒤 습관처럼 시키는 일을 기억해 두었다가, 다음에 먼저 묻습니다. 눌러야 실행하고, 다른 사람에게는 보이지 않습니다.": "What you usually ask for after a result is remembered and offered next time. Nothing runs until you say so, and no one else can see these.",
+  "결과물을 받은 뒤 습관처럼 시키는 일을 기억해 두었다가, 다음에 먼저 묻습니다. 눌러야 실행하고, 다른 사람에게는 보이지 않습니다. 지운 습관은 다시 배우지 않도록 어떤 결과물에 무엇을 시켰는지만 남겨 둡니다.": "What you usually ask for after a result is remembered and offered next time. Nothing runs until you say so, and no one else can see these. A habit you remove leaves only which result it was for and what you asked, so it is not learned again.",
   "아직 배운 습관이 없어요. 「앞으로 슬라이드 만들면 로고는 유엔진으로 바꿔 줘」처럼 직접 말해도 됩니다.": "No habits yet. You can also tell me directly: \"From now on, when you make slides, change the logo to uEngine.\"",
   "서명": "Sign",
   "알림": "Notification",
@@ -5331,7 +5340,45 @@
   "화면 속 화면으로 보기": "Watch in picture-in-picture",
   "이 미디어가 있던 대화로 돌아가기": "Go back to the conversation this media is in",
   "원래 자리로": "Back to its place",
-  "재생 위치": "Playback position"
+  "재생 위치": "Playback position",
+  "프로세스 보드": "Process boards",
+  "프로세스 보드 →": "Process boards →",
+  "＋ 신청": "＋ Request",
+  "열린 질문": "Open questions",
+  "보드 목록": "Boards",
+  "거르기": "Filter",
+  "보드": "Board",
+  "새 신청": "New request",
+  "신청 보내기": "Send request",
+  "— 고르기 —": "— Choose —",
+  "채워 주세요.": "Please fill this in.",
+  "승인 요청": "Approval request",
+  "기다림": "waiting",
+  "답하기": "Answer",
+  "답": "Answer",
+  "누군가": "Someone",
+  "진행": "Open",
+  "중단": "Stopped",
+  "승인 없음": "No approval",
+  "＋ 단계": "＋ Stage",
+  "역할 이름": "Role name",
+  "이동": "Moved",
+  "프로세스마다 건이 어느 단계에 얼마나 쌓였는지 보고, 승인할 일을 한꺼번에 처리해요": "See how many cases of each process have piled up at which step, and hand in approvals together",
+  "등록된 프로세스 정의가 없어요. 프로세스 정의가 있어야 보드가 생겨요.": "No registered process definitions. A board needs a process definition.",
+  "이 프로세스에는 아직 정의가 없어요": "This process has no definition yet",
+  "최근 500건까지만 보여요": "Showing the latest 500 only",
+  "보드는 Process GPT 프로세스 정의의 건을 엔진이 진행한 그대로 보여 줘요. 지도에서 만들어 지도에서 실행하는 프로세스의 건은 지도의 「지켜보기」와 인스턴스 화면에서 봐요.": "A board shows the cases of a Process GPT process definition as the engine moved them. The cases of a process made and run on the map are in the map's “Watching” and on their instance pages.",
+  "프로세스 지도로": "To the process map",
+  "모든 단계": "All steps",
+  "모든 상태": "All states",
+  "모든 담당": "Everyone",
+  "양식 값 · 이름으로 찾기": "Search form values and names",
+  "내 차례": "My turn",
+  "처리됨": "Done",
+  "처리하는 중…": "Handing in…",
+  "이 프로세스를 시작해요 — 첫 단계의 양식이에요. 보내면 다음 단계 담당에게 할 일이 가요.": "Start this process — this is its first step's form. Once sent, the next step's owner gets the work.",
+  "이 프로세스의 첫 단계에는 양식이 없어요. 보내면 바로 시작해요.": "The first step of this process has no form. Sending starts it at once.",
+  "이 프로세스의 건이 어느 단계에 얼마나 쌓였는지 보고, 승인할 일을 한꺼번에 처리해요": "See how many of this process's cases piled up at which step, and hand in approvals together"
  },
  "patterns": [
   [
@@ -12097,6 +12144,86 @@
   [
    "{0} — 모든 프로젝트에 적용",
    "{0} — apply to all projects"
+  ],
+  [
+   "대화 {0}",
+   "Talk {0}"
+  ],
+  [
+   "질문 {0}",
+   "Questions {0}"
+  ],
+  [
+   "{0} 승인",
+   "{0} approval"
+  ],
+  [
+   "근거 · {0}",
+   "Basis · {0}"
+  ],
+  [
+   "프로세스의 단계 {0}개",
+   "The process's steps: {0}"
+  ],
+  [
+   "단계 {0} 이름",
+   "Stage {0} name"
+  ],
+  [
+   "역할 {0}",
+   "Role {0}"
+  ],
+  [
+   "진행 중 {0}건 · 내 차례 {1}건",
+   "In progress {0} · my turn {1}"
+  ],
+  [
+   "진행 중 {0}건",
+   "In progress {0}"
+  ],
+  [
+   "거른 결과 {0}/{1}건",
+   "filtered {0}/{1}"
+  ],
+  [
+   "가장 오래 {0}",
+   "longest {0}"
+  ],
+  [
+   "평균 {0}",
+   "average {0}"
+  ],
+  [
+   "{0}째",
+   "{0} in this step"
+  ],
+  [
+   "{0}일 {1}시간",
+   "{0}d {1}h"
+  ],
+  [
+   "일괄 처리 · 내 차례 {0}건",
+   "Hand in together · my turn {0}"
+  ],
+  [
+   "고른 {0}건을 {1}",
+   "The {0} chosen: {1}"
+  ],
+  [
+   "{0}건 가운데 {1}건 처리했어요",
+   "Handed in {1} of {0}"
+  ],
+  [
+   "함께 진행 중: {0}",
+   "Also in: {0}"
+  ],
+  [
+   "병목은 {0} — {1}건",
+   "Bottleneck: {0} — {1}"
+  ],
+  [
+   "↳ 함께: {0}",
+   "↳ also in {0}"
   ]
  ],
  "context": [
@@ -12374,6 +12501,11 @@
    ".fl .tabs",
    "업무 키트",
    "Work Kits"
+  ],
+  [
+   "section.col .gate",
+   "승인",
+   "Approval"
   ]
  ],
  "따로 관리되는 폴더 · 링크 · git 제어 파일": "Folders managed on their own · links · git control files",

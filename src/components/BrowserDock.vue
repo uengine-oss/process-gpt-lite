@@ -8,12 +8,15 @@ import { ref, computed, nextTick, watch, onBeforeUnmount } from 'vue'
 import TaskCard from './TaskCard.vue'
 import { dockTask } from '../pinnedTask.js'
 import { useApp } from '../stores/app.js'
+import { useSkyHold } from '../sky/skyHold.js'
 
 const emit = defineEmits(['pending'])
 const app = useApp()
 const task = computed(() => dockTask(app.thread))
 const frame = computed(() => task.value && (app.frames[task.value.id]?.data || task.value.content.shot))
 const needs = computed(() => task.value?.content.state === 'needs_input')
+// its small live view changes about three times a second: the sky under the page holds still meanwhile (sky/skyHold.js)
+useSkyHold(() => !!frame.value && ['running', 'needs_input'].includes(task.value?.content.state))
 // nothing has moved for a while (content.stall): an amber ring — a tap opens the card, which says what it waits on
 const stalled = computed(() => !needs.value && !!task.value?.content.stall?.what)
 // the task shown stays shown while open, even once it has finished
@@ -111,7 +114,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .dock-leave-active { transition: opacity .25s, scale .25s; }
 .dock-leave-to { opacity: 0; scale: .6; }
 
-.peek { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(5 7 13 / .55); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
+/* (no backdrop-filter: the live view under it changes about three times a second — a window-sized blur redone on every picture is what flickered, change browser-late-menu-flicker) */
+.peek { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(5 7 13 / .8); }
 .peek-enter-active { transition: opacity .3s; }
 .peek-leave-active { transition: opacity .3s .1s; }
 .peek-enter-from, .peek-leave-to { opacity: 0; }

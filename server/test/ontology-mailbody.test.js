@@ -1,4 +1,4 @@
-// 메일 본문 · 첨부 읽기와 정해진 때 찾기(design-v0.3 §15, lib/ontology/mailbody.js): Gmail payload 의 모양, 인용 자르기,
+// 메일 본문 · 첨부 읽기와 정해진 때 찾기(lib/ontology/mailbody.js): Gmail payload 의 모양, 인용 자르기,
 // 양식의 칸, 메일 날짜의 주기. 파일 · 네트워크 없이(첨부는 이 시험이 만든 xlsx · docx · hwpx).
 import test from 'node:test'
 import assert from 'node:assert/strict'

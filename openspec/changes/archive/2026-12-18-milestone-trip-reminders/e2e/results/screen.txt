@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/tests/feature/milestone-trip-reminders.spec.js:4:1 › MTR-01 마일스톤 → 출장 준비 → 개인 설정 → 완료 (13.7s)
+
+  1 passed (14.4s)

@@ -875,7 +875,7 @@ function noise() {
 }
 noise()
 
-// ---------------------------------------------------------------- work at set times (design-v0.3 §15)
+// ---------------------------------------------------------------- work at set times
 // 이도윤's weekly site report to 모아 공유오피스 (cc 장진영) every Monday morning, from the week after the customer asked for it
 // and he said when — the dates keep a weekly clock and the mails say so; once a day late after the 추석 week. 박서연's closing
 // report on the 1st of each month: three in 90 days is too few for the dates alone, the mails' own words make it a timer.
