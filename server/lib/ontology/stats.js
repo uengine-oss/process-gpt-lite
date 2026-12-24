@@ -1,4 +1,4 @@
-// 프로세스 온톨로지의 셈(spec pgpt-pro_process-ontology, 설계 docs/auto-ax-onboarding/design-v0.2.md §2.2 · §2.5 · §7.3).
+// 프로세스 온톨로지의 셈(spec pgpt-pro_process-ontology).
 // Pure functions over the event log: no database, no model. Events → cases → tasks and NEXT edges with counts,
 // probabilities, dependency, waits and decayed weights; then the values the design says are set automatically
 // (θ from the replay-fitness knee, the half-life by log-likelihood on the last weeks, the bands by next-step

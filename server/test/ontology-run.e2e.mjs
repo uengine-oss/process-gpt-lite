@@ -145,7 +145,7 @@ await step('배운 조건대로: 1천만 원 이상이면 재무 검토(박서�
   return { amount, next: next.activity_name, status: next.s, to, gateway: gw ? { picked, rule: gw.data.selectionRule, why: (gw.data.evaluations || []).find((e) => e.selected)?.reason?.slice(0, 160) || (gw.data.evaluations || []).find((e) => e.selected)?.explanation?.slice(0, 160) || '' } : null }
 })
 
-// 자동으로 승격한 프로세스의 사람 단계(design-v0.3 §12): 일이 사람에게 닿을 때 에이전트가 만든 초안이 이미 있다
+// 자동으로 승격한 프로세스의 사람 단계: 일이 사람에게 닿을 때 에이전트가 만든 초안이 이미 있다
 await step('사람 단계는 초안이 먼저: 박서연에게 닿기 전에 재무 검토 초안', async () => {
   const nx = out['배운 조건대로: 1천만 원 이상이면 재무 검토(박서연)']
   if (nx?.next !== '재무 검토') return { skipped: `다음 단계가 ${nx?.next || '없음'}` }

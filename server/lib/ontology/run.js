@@ -1,4 +1,4 @@
-// 스냅샷 실행(design-v0.2 §4): the ontology is not run as such. When a case comes in, its start task is chosen, and the
+// 스냅샷 실행: the ontology is not run as such. When a case comes in, its start task is chosen, and the
 // proc's graph is unfolded from there into an ordinary process definition (a snapshot: lanes per role, XOR splits
 // with the learned conditions, AND splits for parallel work, pinned steps always in) that Process GPT's own engine
 // runs. A snapshot with the same key (proc · start task · θ · last structural change · statistics week) is reused.
@@ -253,7 +253,7 @@ export async function snapshot({ procKey, entry, theta, validAt, starterRole, la
   const structural = [...view.tasks.values()].map((t) => `${t.key}:${t.pinned ? 1 : 0}:${t.status}:${t.definition_md ? sha(t.definition_md).slice(0, 6) : ''}`).join('|') +
     view.edges.map((e) => `${e.from}>${e.to}:${e.status}:${e.pinned ? 1 : 0}${e.decided ? `:d${e.cond ? sha(e.cond).slice(0, 6) : ''}${e.parallel ? 'p' : ''}` : ''}`).join('|') + (view.refined ? `|refined:${t2(view.tasks)}` : '') + (view.requirements ? `|req:${view.requirements}` : '')
   const week = Math.floor(new Date(validAt || Date.now()).getTime() / (7 * 86_400_000))
-  // a promoted process (자동, design-v0.3 §12): its people's steps arrive with a draft the agent made in the background
+  // a promoted process (자동): its people's steps arrive with a draft the agent made in the background
   const draft = view.proc.status === 'adopted'
   const key = `${T()}|${procKey}|${entry}|${th}|${sha(structural).slice(0, 12)}|${week}|${starterRole || ''}${draft ? '|draft' : ''}${laneKey}`
   const [have] = await cypher(`MATCH (s:Snapshot {key:$key}) RETURN s.proc_def_id AS pid, s.tasks AS tasks`, { key })
@@ -586,7 +586,7 @@ export async function runStep(row, gate = {}, { owner: given = null } = {}) {
   const base = { job_id: job, todo_id: row.id, proc_inst_id: row.proc_inst_id, crew_type: ORCH }
   const act = await actOf(row)
   // a draft (a person's step of a promoted process): the agent works for the person the step is for, in their thread, and
-  // its result is the step's draft — the person checks it and submits (design-v0.3 §12)
+  // its result is the step's draft — the person checks it and submits
   const isDraft = String(row.agent_mode || '').toUpperCase() === 'DRAFT'
   const assignee = isDraft ? String(row.user_id || '').split(',').map((x) => x.trim()).filter((x) => x && x !== act.agent)[0] : null
   // (a map case has no 요청 접수 step by its starter: the case's owner is who the agent acts for)

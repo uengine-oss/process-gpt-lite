@@ -1,4 +1,4 @@
-// 후행 습관 — 묻는 카드와 설정 › 습관 화면 (spec pgpt-pro_followup-habits, 모델 없음)
+// 후행 습관 — 묻는 카드와 설정 › 습관 화면 (spec followup-habits, 모델 없음)
 // (src/components/FollowupCard.vue, FollowupList.vue, server/lib/followups.js)
 import { test, expect } from '../../lib/fixtures.js'
 
@@ -25,7 +25,7 @@ async function withCard(pageAs, db, area, over = {}) {
 const row = async (db, id) => (await db.q('select * from pro_followups where id=$1', [id]))[0]
 const content = async (db, id) => (await db.q('select content from pro_messages where id=$1', [id]))[0].content
 
-test.describe('후행 습관 (spec pgpt-pro_followup-habits)', () => {
+test.describe('후행 습관 (spec followup-habits)', () => {
   test('F-FU-01 묻는 카드: 질문, 세 버튼, 근거 한 줄', async ({ pageAs, db }) => {
     const { page } = await withCard(pageAs, db, 'fu-card', { seen: 3 })
     const card = page.getByTestId('followup-card')
@@ -110,7 +110,8 @@ test.describe('후행 습관 (spec pgpt-pro_followup-habits)', () => {
     await expect(seen).toContainText('한 번 더 보면 물어볼게요')
     await seen.getByTestId('habit-remove').click()
     await expect(rows).toHaveCount(1)
-    expect(await row(db, a.id)).toBeUndefined()
+    // (a trace stays so the same habit is not learned again: state removed, nothing in the list)
+    expect((await row(db, a.id)).state).toBe('removed')
     expect(page.errors).toEqual([])
   })
 

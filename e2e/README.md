@@ -431,7 +431,7 @@ E2E 는 BFF 를 `PRO_TENANT_HOSTS=…,team.localhost=team-demo` 로 띄우고 `n
 | 실제 턴: 라우터는 원래 메시지로 맥락을 고르고, 에이전트가 [1]·[2] 로 인용, 허락 뒤 다시 답하면 원문 내용 반영, 말만 바꾼 같은 요청 → 카드·그 답 보기, 같은 팀이 한 일 → 요청하기 → 그 답 | 영상 ①(녹화 중 단언) | — | ◐ |
 | 실제 턴: 성과급 정리 → 요약 때 민감 제안 카드 → 같은 팀 원문 요청이 묻기 → 홈 카드 정책 줄 → 거절 → 민감 승인 → 원장 | 영상 ③(녹화 중 단언) | — | ◐ |
 
-### 18. 후행 습관 — 결과물 뒤에 늘 시키는 일을 배워 먼저 묻기 (spec `pgpt-pro_followup-habits`, 영상 `l2urEzo6zko`)
+### 18. 후행 습관 — 결과물 뒤에 늘 시키는 일을 배워 먼저 묻기 (spec `followup-habits`, 영상 `l2urEzo6zko`)
 
 | 요구사항 | 시험 | 단계 | |
 |---|---|---|---|
@@ -449,6 +449,8 @@ E2E 는 BFF 를 `PRO_TENANT_HOSTS=…,team.localhost=team-demo` 로 띄우고 `n
 | 판단 품질 하한(사례 260건) | `node scripts/eval-followups.mjs all test --check` | 측정 | ✅ |
 | 물어봐도 되는가: 묻지 않아도 될 때 묻는 경우가 남음(test 85~88%, dev 67~75%) | `eval` fits | 측정 | ◐ |
 | 영어 모드 | F-FU-09, `followups.test.js` | feature·단위 | ◐ (영어 모델 판단은 재지 않음) |
+| 지운 습관은 흔적 행(state removed · 종류와 시킨 말만)으로 남아 같은 일을 또 해도 다시 배우지 않음 · 직접 말하면 복귀 · 흔적 100개 · 묻던 카드 닫힘 · 설정 › 습관 안내 한 줄 (change followups-doc-code-gaps, 사진 `openspec/changes/followups-doc-code-gaps/e2e/results/`) | F-FU-06 · F-FU-09, `server/test/followups-doc-gaps.integration.test.js` FG-I-01 · 01b · 01c · 01d | feature·통합 | ✅ |
+| 상시 지시 · 어느 결과물은 모델 판단(낱말 정규식 없음) · 프로젝트 원칙 기록 21행 · `habit_publish` off 면 지도 셈 · 예약 사건이 그래프에 쓰지 않음 | `server/test/followups-doc-gaps.test.js`, `followups.test.js`, FG-I-02 · 03, 평가 `server/eval/followupsClass` | 단위·통합·측정 | ◐ (모델 평가는 아직 · off 로 실제 그래프 다시 세기는 시험 안 함) |
 | 수락 뒤 이어지는 둘째 후행 작업, 메일 수신 같은 다른 사건, 자동 실행, 프로세스 승격 | — | — | ✗ |
 
 ### 19. 방 규칙 — 약속 한 번, 링크만 붙이면 내장 브라우저가 실행 (spec `pgpt-pro_room-rules`)
@@ -464,7 +466,7 @@ E2E 는 BFF 를 `PRO_TENANT_HOSTS=…,team.localhost=team-demo` 로 띄우고 `n
 | 직접 제어로 로그인: 화면 전체, 보이는 자리 클릭, 입력 순서, 붙여넣기, 입력기 키, 로그 미기록, 돌려주기 | `takeover.e2e.mjs`(실제 화면) | HTTP·화면 | ✅ |
 | 로그인 뒤 실제 NotebookLM: 소스·슬라이드·오디오 생성, 파일 카드 | 사람이 로그인한 프로필로 실행 | 수동 | ✗ 미확인 |
 
-### 20. 회사 프로세스 지도 — 메일 이력 · 채팅 인계로 Ontological 에 프로세스 온톨로지, 스냅샷 실행, 고정 · 은퇴 (spec `pgpt-pro_process-ontology`, 설계 `pgpt-pro/docs/auto-ax-onboarding/design-v0.2.md` · `design-v0.3.md`, 영상 지도 `onto-map-ko`(glG1BW1LMb4) · 실행 `onto-run-ko`(ueqW6Hk1l80) · 검토 `onto-review-ko`(upi0oXxPWMI) · 역할과 습관 `onto-roles-ko`(EqtVqj_e_us) · 사건과 타이머 `onto-triggers-ko`(NsZcm2Z3i_k))
+### 20. 회사 프로세스 지도 — 메일 이력 · 채팅 인계로 Ontological 에 프로세스 온톨로지, 스냅샷 실행, 고정 · 은퇴 (spec `pgpt-pro_process-ontology`, 영상 지도 `onto-map-ko`(glG1BW1LMb4) · 실행 `onto-run-ko`(ueqW6Hk1l80) · 검토 `onto-review-ko`(upi0oXxPWMI) · 역할과 습관 `onto-roles-ko`(EqtVqj_e_us) · 사건과 타이머 `onto-triggers-ko`(NsZcm2Z3i_k))
 
 데모 테넌트 `ax-demo`(`node server/scripts/ax-demo.mjs --reset --seed`)에서 돈다: `PGPT_URL=http://ax.localhost:5191 API_URL=http://ax.localhost:8790 PGPT_TENANT=ax-demo PGPT_DB_URL=…`. F-PO 는 지도가 셈해진 뒤(S1) 돌고, 지도가 없으면 건너뛴다.
 
@@ -5732,7 +5734,29 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run php -- env RT_WORKERS=1 npx playwr
 | 에이전트 모델의 게이트웨이 오류 → 같은 대화로 한 번 더(쪽지) → 두 번째 답만, 오류 글 · 주소 · 모델 이름 없음 · 작업 기록은 가린 첫 줄 | 녹화 12-19 | ME-I-01 · F-PHP-04 | 통합 · feature | ✅ |
 | 한 번 더도 실패 → 「한 번 더 해 봤지만」, 세 번째 없음 · 링크 미리보기 없음 · 401 은 다시 보내지 않음 · 첫 시도의 파일은 카드로 | 설계 결정 7 | ME-I-02~04 · F-PHP-05 | 통합 · feature | ✅ |
 
-### 202. 터치 화면에서 워드 글은 길게 눌러 고르고, 편집기 메뉴는 고른 다음에 연다 — 손가락 메뉴 막기 · 낱말 · 끌어 넓히기 · 「복사 · 메뉴」 막대 · 키보드는 탭에만 (스펙 `office-mobile` 「터치 화면에서 워드 글은 길게 눌러 고르고, 편집기 메뉴는 고른 다음에 연다」, 변경 `openspec/changes/office-touch-text-select`(설계 `design.md`))
+### 202. 프로세스 보드 — 등록된 정의의 건을 단계별로: 병목 · 진행 상태 · 거르기 · 단계별 일괄 처리(변경 `openspec/changes/process-kanban-sales-example`, 스펙 델타 `process-board`)
+
+근거: 2026-12-20 PO 「해당 프로세스별로 들어가서 칸반을 보고 …」 · 「현재상태 배열 · 병렬」 · 「실행은 기존 엔진과 같다 — 칸반은 병목 · 진행 상태 · 단계별 승인 일괄 처리의 별도 UI」. 자기 스택(회사 그래프는 메모리 대역 `graph: true`)과 엔진 대역(`e2e/lib/fakeCompletion.js`), 예제 데이터 `server/scripts/salesBoardDemo.mjs`. 사진은 `openspec/changes/process-kanban-sales-example/e2e/`.
+
+```bash
+cd server && node --test test/boards-rules.test.js                                                     # PB-U-01~06
+cd server && NODE_PATH=<word-extractor 가 든 node_modules> node --test --test-concurrency=1 test/boards.integration.test.js   # PB-I-01~07 (DB)
+cd e2e && NODE_PATH=<…> ~/.claude/tools/lite/reclock.sh run process-board -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/process-board.spec.js   # F-PB-01~06
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 지도의 프로세스 → 「보드」 → 그 정의의 보드(Classic 에서 옮긴 연결) · 열 = 정의의 단계 + 완료 · 정의 없으면 안내 | PO 12-20 | F-PB-01 · PB-I-06 · PB-U-01 | feature · DB · 단위 | ✅ |
+| 지금 단계 = current_activity_ids(병렬 두 열 — 카드 + 그림자) · 늦은 배열 보탬 · 완료 열 | PO 피드백 1 | F-PB-01 · PB-I-02 · PB-U-02 | feature · DB · 단위 | ✅ |
+| 병목 — 열마다 건수 · 평균 · 가장 오래, 가장 많이 쌓인 열 강조 | PO 피드백 2 | F-PB-01 · PB-I-02 · PB-U-03 · 04 | feature · DB · 단위 | ✅ |
+| 거르기 — 단계 · 상태 · 담당 · 양식 값 | PO | F-PB-02 · PB-I-04 · PB-U-05 | feature · DB · 단위 | ✅ |
+| 단계별 일괄 처리 — 내 할 일만 · 고르기는 양식의 보기 · 기존 제출을 건마다 · 건마다 결과 · 엔진이 옮김 | PO 피드백 2 | F-PB-03 · PB-I-05 · PB-U-06 · 07 | feature · DB · 단위 | ✅ |
+| 카드 → 기존 인스턴스 화면 · 신청 = 기존 시작 | PO 피드백 2 | F-PB-04 · 05 | feature | ✅ |
+| 보이는 건 = 인스턴스 화면 규칙 · 회사 경계 | 헌법 C1 · C8 | PB-I-03 · 07 | DB | ✅ |
+| 휴대폰 390 어둡게 · PC 어둡게 · 영어 · 넘침 없음 | 브리프 | F-PB-06 | feature | ✅ |
+| 실제 completion 엔진으로 시작 · 제출 · 병렬 합류 | — | — | 운영 확인 | ✗(시험은 엔진 대역) |
+
+### 203. 터치 화면에서 워드 글은 길게 눌러 고르고, 편집기 메뉴는 고른 다음에 연다 — 손가락 메뉴 막기 · 낱말 · 끌어 넓히기 · 「복사 · 메뉴」 막대 · 키보드는 탭에만 (스펙 `office-mobile` 「터치 화면에서 워드 글은 길게 눌러 고르고, 편집기 메뉴는 고른 다음에 연다」, 변경 `openspec/changes/office-touch-text-select`(설계 `design.md`))
 
 근거: 2026-12-19 07:32 안드로이드 태블릿 Chrome 녹화 — 프로젝트 방 옆 문서 패널의 워드(밤 테마)를 길게 눌러 고르려 하자 편집기의 데스크톱 오른쪽 클릭 메뉴(잘라내기 · 복사 꺼짐)와 화면 키보드가 함께 떠 글을 덮었다(「길게 눌러서 내가 선택을 하려고 하면 컨텍스트 메뉴하고 이게 뜨면서 … 선택을 할 수가 없어요」). 원인은 편집기(DOM · contenteditable)가 문서 안의 모든 `contextmenu` 에 데스크톱 메뉴를 열고, 안드로이드가 막 고른 낱말을 캐럿으로 풀며, 그 초점이 키보드를 부르는 것. 고친 곳은 Lite 쪽 `src/officeTouchSelect.js`(OfficeEditorFrame dressEditor 가 워드 편집기 창에 붙임 — 엑셀 #77 과 같은 자리). 자기 스택(`lib/docScroll.js` — BFF · 실제 이음오피스 편집기 호스트 · 가짜 밤 사진 사이트 · 지어낸 17쪽 문서). 데스크톱 Chromium 터치는 길게 누르기에 `contextmenu`(touch)를 보내지만 낱말을 스스로 고르지 않는다 — 안드로이드처럼 그 직전에 낱말을 고르는 흉내를 편집기 창에 넣는다. 헤드리스에는 화면 키보드가 없어 `virtualkeyboardpolicy` · `navigator.virtualKeyboard` 로 잰다.
 

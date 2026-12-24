@@ -1,4 +1,4 @@
-// 건 이어 묶기(design-v0.3 §22, lib/ontology/streams.js): AI 가 정한 줄기(같은 고객 · 프로젝트 · 목적)를 덩어리로 — 줄기 안에서
+// 건 이어 묶기(lib/ontology/streams.js): AI 가 정한 줄기(같은 고객 · 프로젝트 · 목적)를 덩어리로 — 줄기 안에서
 // 오래 끊기면 다음 덩어리, 루틴(줄기 없음)은 묶지 않는다. 모델 없이.
 import test from 'node:test'
 import assert from 'node:assert/strict'

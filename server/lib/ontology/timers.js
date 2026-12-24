@@ -1,4 +1,4 @@
-// 타이머 사건(design-v0.3 §13): 정해 둔 시각이 일의 시작이 되는 사건. 사람이 걸어 둔 예약(pro_schedules — 스킬 · 프로세스 ·
+// 타이머 사건: 정해 둔 시각이 일의 시작이 되는 사건. 사람이 걸어 둔 예약(pro_schedules — 스킬 · 프로세스 ·
 // 할 일)과 회사가 프로세스에 건 타이머가 모두 그래프의 Event(kind timer)로 남고, 그래프가 기준(source of truth)이다:
 // pg_cron(lib/scheduler.js)은 「이 사건이 울렸다」만 알리고, 지금 켜져 있는지 · 울리면 무엇을 시작할지는 그래프를 읽어 정한다.
 //   사람의 예약   timer:<schedule id>       —TRIGGERS(source timer, scope role:<역할>)→ 일   그 역할 루틴의 한 단계(습관과 같은 공개 기준)
@@ -94,6 +94,8 @@ export async function syncSchedule(id, { actor = 'system' } = {}) {
   if (!ontologyEnabled()) return null
   const w = { validFrom: await graphNow(), actor, reason: '예약 → 타이머 사건' }
   const [s] = await schedulesOf([String(id)])
+  // the company turned personal habits off: a schedule is a habit on a clock, and it is not put on the graph (build.js habitPublishOff)
+  if (s && await import('./build.js').then((B) => B.habitPublishOff()).catch(() => false)) return null
   if (!s) {
     await cypher(`MATCH (e:Event {key:$key})-[t:TRIGGERS]->(x:Task) SET t.status='gone' RETURN e.key AS key`, { key: `timer:${id}` }, w).catch(() => [])
     await cypher(`MATCH (e:Event {key:$key}) SET e.status='gone' RETURN e.key AS key`, { key: `timer:${id}` }, { actor, reason: w.reason }).catch(() => [])
@@ -231,7 +233,7 @@ export async function fireTimer(s) {
   return { ok: true, changed: false, summary: `「${t.name}」은 관찰 단계라 시작하지 않았어요.` }
 }
 
-// ---------- 메일에서 찾은 정해진 때 (design-v0.3 §15) ----------
+// ---------- 메일에서 찾은 정해진 때 ----------
 // 같은 일을 같은 역할이 같은 상대에게 보낸 메일의 날짜가 규칙적이거나(periodOf), 메일이 그 일을 정해진 때마다 한다고 말하면
 // (지난 메일 읽기의 recur) 그 일의 타이머 사건이다. 시계는 없다(schedule '') — 관리자가 「이 주기로 타이머 걸기」로 건다.
 const mode = (xs) => { const n = new Map(); for (const x of xs) n.set(x, (n.get(x) || 0) + 1); return [...n].sort((a, b) => b[1] - a[1])[0] || [null, 0] }

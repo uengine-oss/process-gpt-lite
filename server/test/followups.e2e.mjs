@@ -1,4 +1,4 @@
-// 후행 습관 HTTP E2E: 실제 BFF·실제 DB·실제 모델. spec pgpt-pro_followup-habits
+// 후행 습관 HTTP E2E: 실제 BFF·실제 DB·실제 모델. spec followup-habits
 //   API_URL=http://localhost:8794 node test/followups.e2e.mjs   (BFF: PRO_BACKGROUND=0, 데모 로그인 코드 000000)
 // 결과물을 만드는 턴은 에이전트 없이 턴의 끝(afterTurn)을 직접 부른다. 판정은 실제 모델이 한다.
 // 에이전트까지 도는 것은 수락 단계 둘과 tests/agent/followups.spec.js 이다.
