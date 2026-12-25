@@ -99,7 +99,7 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
   const historyAll = (opts) => { const h = W.historyOf(todos, forms, opts); const r = mc && !v.def ? W.requestTab(mc.request, new Date(v.inst.start_date || 0).getTime() || null) : null; return r ? [...h, r] : h }
   // a discarded case (버림 — Classic is_deleted; its trash can bring it back): read only — nothing is moved on, sent, handed in or told
   if (v.inst.is_deleted) return { instance, work: { ...base, parallel: [], state: 'discarded', reason: { code: 'discarded', at: new Date(v.inst.deleted_at || v.inst.updated_at || 0).getTime() || null }, actions: [], history: historyAll(), canDiscard: false } }
-  if (!key) return { instance, work: { ...base, state: 'closed', reason: { code: 'closed', at: new Date(v.inst.end_date || v.inst.updated_at || 0).getTime() || null }, actions: [], history: historyAll(), canDiscard: false } }
+  if (!key) return { instance, work: { ...base, state: 'closed', reason: { code: 'closed', at: new Date(v.inst.end_date || v.inst.updated_at || 0).getTime() || null, ...W.rejectedOf(mc?.history) }, actions: [], history: historyAll(), canDiscard: false } }
 
   const t0 = W.newestTodo(todos, key)
   const d = t0 ? await P.getTodo(t0.id).catch(() => null) : null
@@ -126,6 +126,14 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
     release = g ? { stepId: g.id, ready: g.state === 'waiting' && !unbound && !run?.paused, mayControl: !!as } : null
   }
   const form = d?.form || null
+  // the ways out of this step as the person's decision (change process-board-case-flow D3): a case the map runs itself — its split read from the
+  // map now (lib/ontology/mapengine.js decisionOf). A definition's split is Process GPT's engine's: its form's choice (below) is what it reads.
+  // (not read just now: said so, and nothing is handed in — a plain 승인 would let the engine choose without telling)
+  let waysFailed = false
+  const ways = isMine && !v.def && mc ? await (await mod(deps, 'mapengine', '../ontology/mapengine.js')).decisionOf(t.id).catch((e) => { console.warn('[work] ways', e.message); waysFailed = true; return null }) : null
+  // a case the map runs through a snapshot definition: its first step after 요청 접수 opens with the request too (a map-run one: todoView)
+  const values = d?.values || {}
+  const request = isMine && v.def && mc && step.name === mc.entry_task && !t.draft && !t.output && !W.agentWrites(t) ? W.intakeValue(form, mc.request, values) : null
   const holderIds = R.holdersOf(t?.user_id).filter((x) => /^[0-9a-f-]{36}$/i.test(x))
   const names = await people(holderIds).catch(() => new Map())
   if (reason.code === 'agent_failed' && t) {
@@ -154,7 +162,7 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
       holders, since: R.enteredAt(todos, key, inst),
       // what the agent drafted (a draft step), the values the form opens with (the draft, or what was handed in) and the form itself
       draft: W.draftOf(t, form), draftAt: t?.updated_at || null, drafting,
-      values: d?.values || {}, form: form ? { id: form.id, fields: form.fields || [] } : null, choice: choicesOf(form),
+      values: request ? { ...values, ...request } : values, form: form ? { id: form.id, fields: form.fields || [] } : null, choice: choicesOf(form), ways, waysFailed,
       checkpoints: step.checkpoints || [],
       // the earlier steps' outputs, one tab each (newest first — not this step's own work item; a map case's request the oldest)
       history: historyAll({ exclude: t?.id }),

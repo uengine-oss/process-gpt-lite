@@ -108,7 +108,19 @@ export function mapStepsOf(steps = []) {
   return [...out.values()]
 }
 // what a map step hands in (mapengine.js todoView): one 「<step> 결과」 — the earlier steps' tabs name their values so → historyOf's forms
-export const mapFormsOf = (todos = []) => Object.fromEntries(todos.map((t) => [String(t.activity_id), { id: null, fields: [{ key: 'result', text: `${t.activity_name || t.activity_id} 결과` }] }]))
+export const mapFormsOf = (todos = []) => Object.fromEntries(todos.map((t) => [String(t.activity_id), { id: null, fields: [{ key: 'result', text: `${t.activity_name || t.activity_id} 결과` },
+  { key: 'decision', text: '결정' }, { key: 'decision_reason', text: '결정한 까닭' }] }]))
+// a case a person's 「거부」 ended (its history's last line — mapengine.js completeCase): where and why, for the closed screen
+export function rejectedOf(history) {
+  const h = (Array.isArray(history) ? history : []).at(-1)
+  return h?.state === 'rejected' ? { rejected: { step: h.task || '', why: h.reason || '' } } : {}
+}
+// the request as the first step's output (change process-board-case-flow D2): in the form's one long text field, when it is still empty
+export function intakeValue(form, request, values = {}) {
+  const f = (form?.fields || []).filter((x) => String(x.type || '').replace(/-field$/, '') === 'textarea')
+  const text = [request?.subject, request?.body].map((x) => String(x || '').trim()).filter(Boolean).join('\n\n')
+  return f.length === 1 && text && !values[f[0].key] ? { [f[0].key]: text } : null
+}
 // The request a case of the map started with (the case's row — a map case has no 요청 접수 step to carry it: lib/ontology/run.js caseIntake),
 // as the oldest of the inputs: its plain values by the names the start card asks them with. null: nothing in it.
 const REQUEST_LABEL = { subject: '제목', body: '내용', customer: '고객', sender: '보낸 사람' }

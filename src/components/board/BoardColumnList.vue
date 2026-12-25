@@ -7,7 +7,7 @@
 // board reads it (GET /api/boards/… with the same filters — one rule for both), the open card marked; another card opens beside it without
 // leaving; 「‹ 보드」 goes back to the whole board as it was. From the BPMN view's step list the column is that step (its cases). Both a
 // definition's board and a map process's. On a phone the page is the list or the card (views/MainView.vue — ?list=1 shows this list).
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { events } from '../../api.js'
 import { call, columnColor, span, nameOf } from './boardApi.js'
@@ -16,20 +16,35 @@ import { boardFromOf, cardPage } from './boardFrom.js'
 const route = useRoute()
 const router = useRouter()
 const from = computed(() => boardFromOf(route.query))
-const colKey = computed(() => String(route.query.col || route.query.step || ''))
+const asked = computed(() => String(route.query.col || route.query.step || ''))
+// (the case moved on and the page follows it to its new step — MainView: the column shown changes with the board read again, not before, so
+// the open card is in it, marked, from the first moment — change process-board-case-flow D4)
+const colKey = ref(asked.value)
+// the board read for this column: its own stage filter does not apply (the column is the stage)
+const api = computed(() => {
+  const f = from.value
+  if (!f) return ''
+  const { stage, ...rest } = f.filters
+  return `${f.api.split('?')[0]}${Object.keys(rest).length ? `?${new URLSearchParams(rest)}` : ''}`
+})
 const d = ref(null)
 const err = ref('')
-let asked = 0
+let reads = 0
 async function load() {
   if (!from.value) return
-  const n = ++asked
+  const n = ++reads
+  const want = asked.value
   try {
-    const r = await call(from.value.api)
-    if (n === asked) { d.value = r; err.value = '' }
-  } catch (e) { if (n === asked) err.value = e.message }
+    const r = await call(api.value)
+    if (n === reads) { d.value = r; err.value = ''; colKey.value = want; show() }
+  } catch (e) { if (n === reads) { err.value = e.message; colKey.value = want } }
 }
 // (the same board while one card after another opens: read again only when the board or its filters change; the engine's moves re-read it)
-watch(() => from.value?.api, (a, b) => { if (a !== b) { d.value = null; load() } }, { immediate: true })
+watch(api, (a, b) => { if (a !== b) { d.value = null; load() } }, { immediate: true })
+watch(asked, (a) => { if (a !== colKey.value) load() })
+// the open card in view (a long column)
+const listEl = ref(null)
+function show() { nextTick(() => listEl.value?.querySelector('[data-current="1"]')?.scrollIntoView?.({ block: 'nearest' })) }
 const col = computed(() => (d.value?.columns || []).find((c) => c.key === colKey.value) || null)
 // the column's cards as the board shows them (a 「완료」 column its finished ones, any other its open ones)
 const cards = computed(() => (col.value ? (d.value?.cards || []).filter((x) => x.stages.includes(col.value.key) && (col.value.kind === 'done' || !x.closed)) : []))
@@ -61,7 +76,7 @@ onBeforeUnmount(() => { off?.(); clearTimeout(soon); clearInterval(every) })
     <p v-if="err" class="none">{{ err }}</p>
     <p v-else-if="!d" class="none shimmer-text">보드를 읽는 중</p>
     <p v-else-if="!col" class="none">이 단계가 보드에 없어요</p>
-    <div v-else class="items" :style="{ '--c': columnColor(d.columns, col.key) }">
+    <div v-else ref="listEl" class="items" :style="{ '--c': columnColor(d.columns, col.key) }">
       <button v-for="x in cards" :key="x.id" class="it press" :class="{ on: x.id === current }" data-testid="work-board-card" :data-inst="x.id"
         :data-current="x.id === current ? '1' : null" :aria-current="x.id === current ? 'true' : null" @click="open(x)">
         <span class="t" data-no-i18n>{{ x.title }}</span>
@@ -73,7 +88,7 @@ onBeforeUnmount(() => { off?.(); clearTimeout(soon); clearInterval(every) })
         </span>
       </button>
       <p v-if="!cards.length" class="none">이 단계에 걸린 건이 없어요</p>
-      <p v-else-if="current && !cards.some((x) => x.id === current)" class="none moved" data-testid="work-board-moved">연 건은 이 단계를 지났어요</p>
+      <p v-else-if="current && !cards.some((x) => x.id === current)" class="none moved" data-testid="work-board-moved">{{ from && Object.keys(from.filters).length ? '연 건은 거른 조건에 없어요' : '연 건은 이 단계를 지났어요' }}</p>
     </div>
   </aside>
 </template>

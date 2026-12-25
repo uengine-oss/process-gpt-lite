@@ -6006,3 +6006,34 @@ cd e2e && NODE_PATH=<…> ~/.claude/tools/lite/reclock.sh run instance-name -- e
 | 실제 completion · 운영 모델로 끝까지 | — | — | 운영 확인 | ✗(시험은 엔진 대역) |
 
 돌린 결과(2026-12-25): 단위 IN-U-01~08 8/8, DB IN-I-01~05 · PB-I-01~07 · WI-I-01~12 · 메일 흐름 13 · 메일 작업 폴더 11 — 48/48, 화면 F-IN-01~05 5/5 · F-WI-01~09 9/9 · F-PB-01~06 6/6. 실제 completion 의 `/generate-name`(로컬 qwen2.5-coder 7B)으로 한 · 영 이름 · 연락처가 든 본문 확인 — record.md 「시험」.
+
+### 212. 보드에서 신규 접수 · 결정(진행 · 거부) · 건 따라가기 · 프로세스 찾기 (변경 `openspec/changes/process-board-case-flow`(ADR `design.md`), 스펙 델타 `process-board` · `instance-naming`)
+
+근거: 2026-12-25 22:02 PO 화면 녹화(「신규로 한 건을 추가할 수 있는 접수 기능도 있어야 돼요. 모든 칸반에는」 · 「여부 결정이면 거부할 수 있잖아」 · 「UI가 이렇게 흘러가 버리면 안 되지」 · 「프로세스가 이렇게 많은 경우에 뭔가 찾을 방법이 있어야 돼」). 자기 스택(회사 `pbcf-ui` · 지도 엔진 `PRO_ONTO_ENGINE=map`) · 그래프 대역(지어낸 「비품 요청 처리(가상)」 — 요청 접수 → 검토 → 구매 처리 · 간이 처리 · 끝) · 엔진과 이름 짓기 대역(`e2e/lib/fakeCompletion.js`). 사진은 `openspec/changes/process-board-case-flow/e2e/`.
+
+```bash
+cd server && node --test test/board-case-flow.test.js                                                                            # CF-U-01~07
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/board-case-flow.integration.test.js          # CF-I-01~12 (DB)
+cd e2e && ~/.claude/tools/lite/reclock.sh run pbcf -- npx playwright test --project=feature tests/feature/process-board-case-flow.spec.js --workers=1   # F-PCF-01~08
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 모든 보드의 「＋ 신규」 — 있는 시작을 부르고 건이 열림(정의 · 지도), 지도 건은 첫 단계가 바로 열림, 프로젝트 묶기 | 녹화 1:30 | F-PCF-02 · 06 · CF-I-01 · F-PB-05 | feature · DB | ✅ |
+| 시작하지 못하는 프로세스는 단추가 꺼지고 까닭이 보임 · 서버도 409 | 설계 D1 | F-PCF-08 · CF-I-02 | feature · DB | ✅ |
+| 첫 단계의 출력에 요청 내용 — 고쳐 낼 수 있음, 다음 단계에는 채우지 않음 | 녹화 1:47 | F-PCF-02 · CF-I-03 · CF-U-07 | feature · DB · 단위 | ✅ |
+| 갈림길 단계의 결정 단추 — 길의 수로만 앎, 고른 길로 감, 산출물에 결정이 남음 | 녹화 2:35 | F-PCF-03 · CF-I-04 · CF-U-01~03 | feature · DB · 단위 | ✅ |
+| 거부 — 까닭 필수 · 건이 끝남, 정의에 거부 길이 없으면 더함 | 녹화 3:53 | F-PCF-04 · CF-I-05 · 06 | feature · DB | ✅ |
+| 이 건이 지나야 하는 단계(고정 · 꼭 · 규칙이 맞은 꼭)를 돌아가는 길은 단추로 두지 않음 · 거부는 남고 원장에 적힘 | edge-condition-run | CF-U-01 · 03 · CF-I-05 · 10 | DB · 단위 | ✅ |
+| 「프로세스 정의로」 도는 건도 「＋ 신규」의 첫 단계가 바로 열림 | 설계 D1 | CF-I-11 | DB | ✅(엔진은 대역) |
+| 갈래를 읽지 못하면 「다시 읽기」 — 「승인」으로 바꾸지 않음 | 설계 D3 | CF-I-12 | DB | ✅ |
+| 결정을 적은 뒤 서버가 멈춰도 고른 길로 감 | 여러 대 | CF-I-09 | DB | ✅ |
+| 「단계 시작」은 결정과 따로 · 방금 낸 사람의 다음 단계는 묻지 않음 · 남의 단계는 기다림 | 녹화 2:35 | F-PCF-02 · 03 · CF-I-07 · CF-U-04 | feature · DB · 단위 | ✅ |
+| 승인하면 왼쪽 열 · 주소가 새 단계로, 그 사이 화면이 비지 않음(그림마다 확인) | 녹화 3:32 | F-PCF-02 | feature | ✅ |
+| 보드 목록의 찾기 · 종류 탭 · 「‹」는 온 곳으로(찾던 목록 · 지도) | 녹화 5:00 · 5:36 | F-PCF-01 · 04 · 07 · CF-U-05 | feature · 단위 | ✅ |
+| 건 이름은 첫 단계의 내용으로 다시 · 사람이 붙인 이름 그대로 · 시작 때의 이름 짓기가 늦어도 | 녹화 4:05 | F-PCF-02 · CF-I-08 | feature · DB | ✅(이름 짓기는 대역) |
+| 앞 단계의 끝난 로컬 실행은 한 줄로 접힘 · 도는 것은 접지 않음 | 녹화 6:14 | F-PCF-05 · CF-U-06 | feature · 단위 | ✅ |
+| 휴대폰 390 어둡게 · PC 어둡게 · 영어 · 넘침 없음 | 브리프 | F-PCF-07 · 08 | feature | ✅ |
+| 실제 completion 의 이름 짓기로 끝까지 | — | — | 운영 확인 | ✗ |
+| 등록된 정의 · 스냅샷 정의로 도는 건의 갈래 단추 | 설계 Risks | — | 남은 일 | ✗ |
+

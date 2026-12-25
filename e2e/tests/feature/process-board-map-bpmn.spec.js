@@ -165,7 +165,7 @@ test('F-PBM-01 지도의 프로세스도 보드 — 정의를 그때 읽은 열 
   await expect(col(p, actId('견적서 작성'))).toHaveClass(/neck/)
   await expect(p.getByTestId('board-summary')).toContainText('병목은 견적서 작성 — 3건')
   await expect(p.getByTestId('board-map-link')).toBeVisible()
-  await expect(p.getByTestId('board-request-open')).toHaveCount(0)
+  await expect(p.getByTestId('board-request-open')).toHaveText('＋ 신규') // (change process-board-case-flow)
   await shot(p, 'pbm01-map-board-1280')
   expect(await stored()).toEqual(before)
   expect(p.errors).toEqual([])

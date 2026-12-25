@@ -29,6 +29,7 @@ import { procGraph, unfold, parallelPair, skippedOf, triggerOf, agentId, actId, 
 import { ORCH as LOCAL_ORCH } from '../localAgents/agents.js'
 import { L, lang, langOf, withLang } from '../lang.js'
 import { labelOf, nameInstance, startLabel } from '../instanceName.js'
+import { optionsOf, checkDecision, decisionValues } from './decision.js'
 import { laneFor, laneRoleOf, stepPlan, freezeLanes, isLaneDriven, keepLanes, modeOfKind } from './lanes.js'
 
 const T = () => config.tenantId
@@ -83,8 +84,8 @@ export async function setEngine(me, engine) {
 // ---------- the next step from the map (pure) ----------
 // the ways out of `x` as a snapshot unfolded from x would take them (run.js unfold: θ, pinned, decided, retired, 꼭), and the
 // parallel pair out of x when there is one (run.js parallelPair, the snapshot's AND split)
-export function waysOut(view, x, theta) {
-  const { flows } = unfold(view, x, theta)
+export function waysOut(view, x, theta, opts) {
+  const { flows } = unfold(view, x, theta, opts)
   const outs = flows.filter((f) => f.from === x).map((f) => ({ to: f.to, p: f.p || 0, cond: f.cond || '', condInfo: f.cond_cases || null, pinned: !!f.pinned, decided: !!f.decided, synthetic: !!f.synthetic,
     ...(f.required ? { required: f.required } : {}) }))
   return { outs, par: parallelPair(view.edges, flows, x) }
@@ -133,8 +134,9 @@ export function pickWay(outs, { amount = null, odds = new Map(), texts = new Map
 // What comes after the step that just ended (row), read from the map (view). rows: the case's steps so far [{todoId, task, state: done |
 // skipped | open | closed, par: {group, siblings}, via}] (row among them) · judge(cond): a text condition read for this case → {p, measured}
 // · texts: to → text condition of the ways out of row.task · amount: the case's amount (null: none).
+// · decided: the way the person who handed the step in chose at this split (decision.js) — taken as chosen, no condition is read for it
 // → {creates: [{task, via, par?}]} | {wait: 'join', pending} | {end: true, how}
-export async function nextOf(view, row, { rows = [], theta, amount = null, judge = null, texts = new Map(), R = {} } = {}) {
+export async function nextOf(view, row, { rows = [], theta, amount = null, judge = null, texts = new Map(), R = {}, decided = null } = {}) {
   const th = Number.isFinite(theta) ? theta : view.proc?.theta ?? 0.05
   const x = row.task
   const ended = (r) => r.state === 'done' || r.state === 'skipped'
@@ -160,6 +162,14 @@ export async function nextOf(view, row, { rows = [], theta, amount = null, judge
     return { creates: par.targets.map((t) => ({ task: t, par: { group, siblings: par.targets }, via: { how: 'parallel', from: x, group, why: `「${par.targets.join('」 · 「')}」${eul(par.targets.at(-1))} 나란히 해요 — 둘 다 끝나야 다음으로 가요` } })) }
   }
   const list = outs.map((o) => ({ to: o.to, p: o.p, cond: o.cond || texts.get(o.to) || '' }))
+  // (a split a person decided: that way — unless the map lost it since, then it is decided as any other. Checked at the hand-in, so also one
+  // the map alone would not take: a 「거부」 before a 꼭 step, a way around a step only some cases must do)
+  const said = decided ? waysOut(view, x, th, { around: true }).outs.find((o) => o.to === decided.to) || (decided.to === END ? { to: END, p: 0 } : null) : null
+  if (said) {
+    const why = `사람이 「${decided.label}」${eul(decided.label)} 골랐어요`
+    if (said.to === END) return { end: true, how: 'decided', why }
+    return { creates: [{ task: said.to, via: { how: 'decided', from: x, p: said.p, cond: decided.cond || '', why, outs: list } }] }
+  }
   if (outs.length <= 1) {
     const to = outs[0]?.to ?? END
     if (to === END) return { end: true, how: 'single' }
@@ -275,7 +285,12 @@ export async function createItem(c, task, { via = {}, par = null, mapAt = new Da
   // else as its definition says — a person's step with the agent's draft first: the step's own say (set_runner draft — AI 초안 먼저), or
   // every person's step of an adopted process
   const lane = laneFor(c.lanes || null, laneRoleOf(t), d)
-  const plan = stepPlan(d, lane, { adopted: view.proc?.status === 'adopted' })
+  // (the process's own first step takes the request: its output opens with it — todoView. Started from the board with its content written
+  // there, it is the person's: no agent drafts over what they wrote)
+  const intake = !!c.request && ['entry', 'rewound', 'moved'].includes(via.how) && (view.proc?.entries || []).includes(t.key)
+  if (intake) via = { ...via, intake: true }
+  const planned = stepPlan(d, lane, { adopted: view.proc?.status === 'adopted' })
+  const plan = via.typed && planned.kind === 'draft' ? { kind: 'person', local: null } : planned
   const runner = plan.kind === 'agent'
   const draft = plan.kind === 'draft'
   const kind = plan.kind
@@ -368,24 +383,69 @@ export async function stillOpen(todoId) {
 
 // A step ends (an agent's result, a person's hand-in, a skip, a send recorded): its work item is done with its result, and the map says
 // what comes next. Nothing when it was already closed (a move closed it while the agent worked).
-export async function finishItem(todoId, payload) {
-  const [t] = await q(`update todolist set output=$2, status='DONE', consumer=null, end_date=${NOW_KST},
+// by: the person who handed it in · decided: the way they chose at a split (decision.js) — kept on the step's record in the same statement
+// as its end, so whoever takes the case on (this hand-in, or the sweep after a server stopped) takes that way
+export async function finishItem(todoId, payload, { by = null, decided = null } = {}) {
+  const [t] = await q(`with ended as (update todolist set output=$2, status='DONE', consumer=null, end_date=${NOW_KST},
                          draft_status = case when agent_orch is not null then 'COMPLETED'::draft_status else draft_status end
-                       where id=$1 and status::text not in ('DONE','CANCELLED') returning id::text as id, proc_inst_id, activity_name`, [todoId, payload || {}])
+                       where id=$1 and status::text not in ('DONE','CANCELLED') returning id, proc_inst_id, activity_name),
+                       kept as (update pro_case_steps set act = coalesce(act, '{}'::jsonb) || $3::jsonb where todo_id in (select id from ended) and $3::jsonb <> '{}'::jsonb returning id)
+                       select id::text as id, proc_inst_id, activity_name from ended`,
+  [todoId, payload || {}, JSON.stringify({ ...(by ? { by: String(by) } : {}), ...(decided ? { decided } : {}) })])
   if (!t) return null
   const [c] = await q(`select id::text as id from pro_po_cases where tenant_id=$1 and $2 = any(instances) and engine='map' limit 1`, [T(), t.proc_inst_id])
-  if (c) await advance(c.id, t.id).catch((e) => console.warn('[map] next step', t.activity_name, e.message))
+  if (c) {
+    await nameFromIntake(c.id, t.id, payload).catch((e) => console.warn('[map] name', e.message))
+    await advance(c.id, t.id).catch((e) => console.warn('[map] next step', t.activity_name, e.message))
+  }
   return t
 }
 
+// ---------- the decision at a split (decision.js) ----------
+// The ways out of an open step of a map case as buttons for the person who hands it in, read from the map as its next step will be; null: the
+// step is no split (one way out, or two steps done side by side), or one of a parallel pair (the step after it waits for both).
+// A way a rule may make 꼭 (required 'maybe') is read for this case — kept a while per open step: the work screen is read again and again, and
+// a rule in words asks a model (fresh: read again, at the hand-in).
+const mustRead = new Map()
+async function mustOf(todoId, c, view, from, o, fresh) {
+  const key = `${todoId}\u0000${o.to}`, have = mustRead.get(key)
+  if (!fresh && have && Date.now() - have.at < 600_000) return have.must
+  const must = await (await import('./runmode.js')).mustGo(c, view, o.to, from)
+  if (mustRead.size > 500) mustRead.delete(mustRead.keys().next().value)
+  mustRead.set(key, { must, at: Date.now() })
+  return must
+}
+export async function decisionOf(todoId, { fresh = false } = {}) {
+  const [s] = await q(`select s.case_id::text as case_id, s.par, t.activity_name from pro_case_steps s join todolist t on t.id = s.todo_id where s.todo_id=$1 and s.tenant_id=$2`, [String(todoId), T()])
+  if (!s || s.par?.group) return null
+  const [c] = await q(`select *, bundle as proc from pro_po_cases where id=$1`, [s.case_id])
+  if (!c || c.engine !== 'map' || c.status !== 'running') return null
+  const view = await procGraph(c.bundle, { validAt: mapTimeOf(c) })
+  const from = s.activity_name, th = view.proc?.theta ?? 0.05
+  const { outs, par } = waysOut(view, from, th, { around: true })
+  if (par || outs.length < 2) return null
+  // the ways that go around a step this case must pass (고정 · 꼭 — its rules read) are marked: as the map takes them itself (run.js unfold)
+  const edges = []
+  for (const e of view.edges) edges.push(e.from === from && e.required === 'maybe' ? { ...e, required: await mustOf(todoId, c, view, from, e, fresh) } : e)
+  const kept = new Set(waysOut({ ...view, edges }, from, th).outs.map((o) => o.to))
+  for (const o of outs) if (!kept.has(o.to)) o.around = true
+  const texts = new Map([...(await (await import('./conditions.js')).textConditions([from]))].map(([k, v]) => [k.split('\u0000')[1], v]))
+  const done = new Set((await caseRows(c)).filter((r) => r.state === 'done').map((r) => r.task))
+  return optionsOf(outs, { par, texts, done })
+}
+
 // a person hands in their step (Lite's 할 일: engine.js submitTodo)
-export async function submitPerson({ me, todo, payload }) {
+// decision: {to, reason} — the way they chose at a split (decisionOf); checked against the map as it is now, and part of what the step gives
+export async function submitPerson({ me, todo, payload, decision = null }) {
   const s = String(todo.status || '')
   if (['DONE', 'CANCELLED', 'SUBMITTED'].includes(s)) throw err(409, '이미 닫힌 단계예요.')
   if (s === 'TODO') throw err(409, '아직 이 단계를 할 차례가 아니에요 — 건의 주인이 정할 때까지 기다려요.')
-  const t = await finishItem(todo.id, payload)
+  const decided = decision?.to ? checkDecision(await decisionOf(todo.id, { fresh: true }), decision) : null
+  const [formId, values] = Object.entries(payload || {})[0] || []
+  const out = decided && formId && values && typeof values === 'object' ? { ...payload, [formId]: { ...values, ...decisionValues(decided) } } : payload
+  const t = await finishItem(todo.id, out, { by: me?.id || null, decided })
   if (!t) throw err(409, '이미 닫힌 단계예요.')
-  console.log(`[map] 「${todo.activity_name}」: ${me?.email || me?.id} 냈어요`)
+  console.log(`[map] 「${todo.activity_name}」: ${me?.email || me?.id} 냈어요${decided ? ` · ${decided.kind}` : ''}`)
   return t
 }
 
@@ -414,28 +474,33 @@ async function advanceIn(caseId, todoId) {
   const SRR = (await skillRules()).stepRules || {}
   let state = null
   const judge = async (cond) => SR.readYes(state ??= await SR.caseState(c, SRR.textChars || 1500), fill(R.question || SRR.questions?.rule || '이 건은 다음 경우에 해당하나? 「{text}」', { text: cond }), SRR)
-  const dec = await nextOf(view, row, { rows, amount, judge, texts, R })
+  const [kept] = await q(`select act->>'by' as by, act->'decided' as decided from pro_case_steps where todo_id=$1`, [row.todoId])
+  const dec = await nextOf(view, row, { rows, amount, judge, texts, R, decided: kept?.decided || null })
   if (dec.wait) { console.log(`[map] 「${row.task}」 끝 — 「${dec.pending.join('」 · 「')}」${eul(dec.pending.at(-1))} 기다려요(합류)`); return [] }
   if (dec.end) {
     if (rows.some((r) => r.state === 'open' && r.todoId !== row.todoId)) return []
-    await completeCase(c, row, dec, view.proc?.name)
+    await completeCase(c, row, dec, view.proc?.name, kept?.decided?.kind === 'reject' && dec.how === 'decided' ? { ...kept.decided, by: kept.by } : null)
     return []
   }
   const mapAt = validAt ? new Date(validAt) : new Date()
   const made = []
-  for (const x of dec.creates) made.push(await createItem(c, x.task, { via: { ...x.via, fromTodo: row.todoId }, par: x.par || null, mapAt, view }))
+  for (const x of dec.creates) made.push(await createItem(c, x.task, { via: { ...x.via, fromTodo: row.todoId, ...(kept?.by ? { by: kept.by } : {}) }, par: x.par || null, mapAt, view }))
   return made
 }
 
 // the case is done (as an engine instance completing): the owner hears it, and the habit question is asked as after a snapshot (run.js)
-async function completeCase(c, row, dec, procName = null) {
-  const [d] = await q(`update pro_po_cases set status='done', updated_at=now() where id=$1 and status='running' returning id`, [c.id])
+// rejected: a person's 「거부」 ended it ({reason, by}) — said in the case's history and to its owner
+async function completeCase(c, row, dec, procName = null, rejected = null) {
+  const line = rejected ? [{ task: row.task, state: 'rejected', at: iso(), reason: rejected.reason || '', by: rejected.by || null }] : []
+  const [d] = await q(`update pro_po_cases set status='done', history = history || $2::jsonb, updated_at=now() where id=$1 and status='running' returning id`, [c.id, JSON.stringify(line)])
   if (!d) return
+  // (a 「거부」 ends the case before the steps the map has after it — 꼭 하는 단계 among them: who, where and why, in the decision ledger too)
+  if (rejected) await ledger({ id: rejected.by || c.started_by }, 'ontology.reject', `「${row.task}」에서 거부: ${rejected.reason || ''}`.slice(0, 500), { instance: c.instances[0], task: row.task, reason: rejected.reason || '' })
   console.log(`[map] ${c.trigger?.subject || c.id}: 끝(${dec.how}) — 「${row.task}」 다음이 없어요`)
   if (!c.started_by) return
   const th = await mainThread(c.started_by)
   // the case as screens show it, in the language of the one who hears it (a background step ends it — not a request of theirs)
-  const text = await withLang(await langOf(c.started_by), async () => `${L('완료', 'Done')} · ${await caseNameOf(c, procName)}`)
+  const text = await withLang(await langOf(c.started_by), async () => `${rejected ? L('거부로 끝남', 'Rejected') : L('완료', 'Done')} · ${await caseNameOf(c, procName)}`)
   await addMessage(c.started_by, th.id, 'agent', 'chip', { icon: 'check', text, instId: c.instances[0], caseId: c.id })
   emit(c.started_by, 'ontology', { caseId: c.id, done: true })
   emit(c.started_by, 'process', { instId: c.instances[0], type: 'changed', status: 'COMPLETED' })
@@ -465,6 +530,49 @@ export const instNameOf = (procName, subject, at = null) => {
   return String(subject ? `${procName} · ${subject}` : when ? `${procName} · ${when}` : procName || '').slice(0, 120)
 }
 
+// The name follows what the case is about. It starts from what the start had (a card's subject, a line typed); once the process's first step —
+// the one that takes the request — is handed in, its content is what the case is, so the same naming step names it again from that. Only a
+// name this server gave (pro_po_cases.trigger.names: the provisional one, the engine's) gives way: one a person typed stays. No model, no
+// answer: the name stays as it is (Lite makes no name by rule — spec instance-naming).
+const keepName = (caseId, name) => q(`update pro_po_cases set trigger = jsonb_set(coalesce(trigger,'{}'::jsonb), '{names}', coalesce(trigger->'names','[]'::jsonb) || to_jsonb($2::text)) where id=$1`, [caseId, name])
+// the customer as the naming step may read it: not when it is only the sender's address (a name shows in shared lists)
+const customerSent = (from, customer) => {
+  const sent = String(from || '').trim(), who = String(customer || '').trim()
+  return who && who !== sent && !sent.includes(`<${who}>`) ? customer : null
+}
+export const requestText = (r) => [r?.subject, r?.body].map((x) => String(x || '').trim()).filter((x, i, a) => x && !(i === 0 && a[1]?.startsWith(x))).join('\n\n')
+export async function nameFromIntake(caseId, todoId, payload) {
+  const [s] = await q(`select via from pro_case_steps where todo_id=$1`, [todoId])
+  if (!s?.via?.intake) return null
+  const vals = Object.values(payload || {}).find((v) => v && typeof v === 'object' && !Array.isArray(v)) || payload || {}
+  const content = String(vals.result || '').trim()
+  if (!content) return null
+  const [c] = await q(`select c.*, i.proc_inst_name as name from pro_po_cases c join bpm_proc_inst i on i.proc_inst_id = c.instances[1] where c.id=$1`, [caseId])
+  const names = Array.isArray(c?.trigger?.names) ? c.trigger.names : []
+  if (!c || !names.includes(c.name)) return null
+  // (nothing new was written and the engine already named it from the same words)
+  if (content === requestText(c.request).trim() && c.name !== names[0]) return null
+  const view = await procGraph(c.bundle, { validAt: mapTimeOf(c) })
+  const instId = c.instances[0], subject = c.request?.subject || ''
+  const language = c.started_by ? await langOf(c.started_by).catch(() => lang()) : lang()
+  const source = { subject, body: content.slice(0, 1500), customer: customerSent(c.request?.sender, c.request?.customer) }
+  const now = async () => (await q(`select c.trigger->'names' as names, i.proc_inst_name as name from pro_po_cases c join bpm_proc_inst i on i.proc_inst_id = c.instances[1] where c.id=$1`, [caseId]))[0]
+  // (not waited for: a model call — an open screen follows the change. The start's own naming may land while this one is asked — a first step
+  // handed in within seconds: then once more, over that name)
+  ;(async () => {
+    let was = c.name
+    for (let i = 0; i < 2; i++) {
+      const named = await nameInstance({ instId, provisional: was, procName: view.proc.name, source, language, staleTitles: [...names, was, subject || view.proc.name], keep: (n) => keepName(caseId, n) })
+      if (named) { if (c.started_by) emit(c.started_by, 'process', { instId, type: 'changed' }); return }
+      await new Promise((r) => setTimeout(r, 500))
+      const n = await now()
+      if (!n || n.name === was || !(n.names || []).includes(n.name)) return
+      was = n.name
+    }
+  })().catch((e) => console.warn('[map] name', e.message))
+  return c.name
+}
+
 // The case's one row in bpm_proc_inst, kept current (start · each step made or ended · move · rewind · end · a binding changed): its open
 // steps (current_activity_ids — a step waiting for the owner is where the case is too: the 할 일 list leaves out held ones, runmode.js
 // heldTodos), its people (the starter, the people bound to its roles and everyone who got a step — not the agent), its roles in the
@@ -492,8 +600,9 @@ export async function syncInst(was) {
 
 // a case starts on the map: its row (the request on it, no 요청 접수 step), its one instance (one bpm_proc_inst row — no definition behind
 // it), the mode its process's stage gives it, who does each role (bindings — picks: what the person changed on the ask card), its
-// conversation, and its first step
-export async function startMapCase(me, { procKey, entry, subject = '', body = '', from = '', customer = '', odds = null, kind = 'manual', file = null, picks = [] }) {
+// conversation, and its first step. typed: started by hand with the first step's content written there (a board's 「＋ 신규」) — the first step
+// is not held for the 「진행」 of the person who just started it, and no agent drafts it
+export async function startMapCase(me, { procKey, entry, subject = '', body = '', from = '', customer = '', odds = null, kind = 'manual', file = null, picks = [], typed = false }) {
   const view = await procGraph(procKey)
   if (!view.tasks.has(entry)) throw err(400, '그 일은 이 프로세스에 없어요.')
   // (a case is no longer pinned to the map of its start because its process has a 꼭 step: the edge settings are read as each step opens —
@@ -515,6 +624,7 @@ export async function startMapCase(me, { procKey, entry, subject = '', body = ''
   await keepLanes(c.id, lanes)
   c.lanes = lanes
   const instName = instNameOf(view.proc.name, subject, new Date())
+  await keepName(c.id, instName)
   // the request as process variables, in the engine's shape ([{key, name, value}] — 본판 reads them as the instance's variables and
   // searches them); proc_def_id stays empty: no definition behind this instance
   const vars = [['subject', '제목', subject], ['sender', '보낸 사람', from], ['customer', '고객', customer]].filter(([, , v]) => v).map(([key, name, value]) => ({ key, name, value: String(value).slice(0, 300) }))
@@ -525,13 +635,12 @@ export async function startMapCase(me, { procKey, entry, subject = '', body = ''
   // follows the change (change instance-name-ai). The sender's address is not sent: a name shows in shared lists (completion's naming
   // step also leaves contact details out); the room titled with the subject takes the name too
   // (a mail whose sender has no display name gives its address as the customer — the same value as the sender: not sent either)
-  const sent = String(from || '').trim()
-  const who = customer && String(customer).trim() !== sent && !sent.includes(`<${String(customer).trim()}>`) ? customer : null
+  const who = customerSent(from, customer)
   nameInstance({ instId, provisional: instName, procName: view.proc.name, source: { subject, body: String(body || '').slice(0, 1500), customer: who }, language: lang(),
-    staleTitles: [subject || view.proc.name] })
+    staleTitles: [subject || view.proc.name], keep: (n) => keepName(c.id, n) })
     .then((named) => { if (named) emit(me.id, 'process', { instId, type: 'changed' }) })
     .catch((e) => console.warn('[map] name', e.message))
-  const made = await locked(c.id, () => createItem(c, entry, { via: { how: 'entry', from: null, p: odds?.p ?? null,
+  const made = await locked(c.id, () => createItem(c, entry, { via: { how: 'entry', from: null, p: odds?.p ?? null, ...(typed ? { typed: true, by: String(me.id) } : {}),
     why: odds?.p != null ? `이 요청은 「${entry}」부터 하면 돼요(${odds.measured === false ? '모델이 고름' : pct(odds.p)})` : `「${entry}」부터 시작해요` }, mapAt: pin || now, view }))
   await afterMade(c, made)
   await syncInst(c)
@@ -650,7 +759,7 @@ export async function setBinding(me, caseId, { role, userId } = {}) {
 
 // a map case's work item as Lite's 할 일 opens it (processes.js getTodo): its activity and form from the task (the snapshot's per-step form)
 export async function todoView(t) {
-  const [s] = await q(`select s.act, c.trigger from pro_case_steps s left join pro_po_cases c on c.id = s.case_id where s.todo_id=$1`, [t.id])
+  const [s] = await q(`select s.act, s.via, c.trigger, c.request from pro_case_steps s left join pro_po_cases c on c.id = s.case_id where s.todo_id=$1`, [t.id])
   const act = s?.act || {}
   const formId = String(act.tool || '').startsWith('formHandler:') ? act.tool.slice(12) : `${t.activity_id}_form`
   const form = { id: formId, fields: [{ key: 'result', text: `${t.activity_name} 결과`, type: 'textarea' }] }
@@ -660,7 +769,10 @@ export async function todoView(t) {
     // 체크포인트(완료 기준) · 레인(contracts.md): the hand-in screen shows the checkpoints, every one to tick (todolist.agent_mode: an agent's
     // step that fell short of them is a draft now — run.js finishStep). A step record made before the one list may carry done: folded in
     checkpoints: checkpointsOf(act), lane: act.lane || null }
-  const vals = t.draft || t.output || {}
+  // the step that takes the request opens with it in its output, to correct and hand in (change process-board-case-flow D2 — it was an empty box,
+  // the words only in the 「요청」 tab); a draft, or what was handed in, wins
+  const asked = s?.via?.intake && !t.draft && !t.output ? requestText(s.request) : ''
+  const vals = t.draft || t.output || (asked ? { result: asked } : {})
   // the step's input screen, made for this case and step (lib/stepUi — A2UI v1.0): ui next to form
   const ui = await import('../stepUi/index.js').then((U) => U.viewFor(t, { formId })).catch((e) => { console.warn('[step-ui] view', e.message); return {} })
   return { todo: t, step, form, instName: s?.trigger?.subject || t.activity_name, values: vals[formId] || vals, ...ui }

@@ -205,13 +205,17 @@ export function ontologyRoutes(auth) {
       // started it by hand — their own words, kind manual, no odds
       values = claimed ? EC.requestFromCard((await EC.ownCard(req.user, claimed))?.content, { proc, entry })
         : { procKey: proc, entry, subject: typed('subject', 300), body: typed('body', 3000), from: typed('from', 300), customer: typed('customer', 200), kind: 'manual', file: null, odds: null }
-      r2 = await R.startCase(req.user, { ...values, picks })
+      // (a board's 「＋ 신규」: the first step's content typed there — mapengine.js startMapCase typed; change process-board-case-flow D1)
+      if (!claimed && req.body?.typed === true && !values.body.trim()) throw S.err(400, L('첫 단계의 내용을 적어 주세요.', 'Write what the first step takes.'))
+      r2 = await R.startCase(req.user, { ...values, picks, typed: !claimed && req.body?.typed === true })
     } catch (e) {
       await EC.releaseStart(req.user, claimed).catch((x) => console.warn('[ontology] release card', x.message))
       throw e
     }
     if (claimed) await keepOnCard(req.user, claimed, { state: 'started', picked: true, choice: values.odds, caseId: r2.caseId, instId: r2.instId,
       skipped: r2.snapshot.skipped, nodes: r2.snapshot.nodes, procDefId: r2.snapshot.procDefId, bindings: r2.bindings || null, starting: null })
+    // (started from a board looked at for a project: the case hangs on it, as a registered definition's start does — routes/process.js)
+    if (!claimed && req.body?.projectId) await (await import('../lib/boards/projects.js')).linkStarted(req.user, { instId: r2.instId, projectId: String(req.body.projectId) })
     return r2
   }))
   // 「아니요, 이번엔 그냥 할게요」와 그 까닭(declines.js): 카드 메시지에 남겨 모든 화면이 같은 카드를 보고, 다음 채팅 요청을 견줄 때 읽는다 — 자기 카드만.

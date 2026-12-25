@@ -94,7 +94,8 @@ export function skippedBefore(proc, edges, entry) {
 
 // ---------- unfolding ----------
 // → {nodes:[task], flows:[{from,to,cond,p,default}], gateways, band}
-export function unfold({ proc, tasks, edges }, entry, theta) {
+// around: the ways around a pinned · 꼭 step too (a person's decision at the split — mapengine.js decisionOf says which of them stay)
+export function unfold({ proc, tasks, edges }, entry, theta, { around = false } = {}) {
   const retiredTask = (k) => tasks.get(k)?.status === 'retired'
   const pinnedTask = (k) => !!tasks.get(k)?.pinned
   // a way a person decided (a correction made it, refine.js) is in whatever θ, like a pinned one
@@ -102,7 +103,7 @@ export function unfold({ proc, tasks, edges }, entry, theta) {
   // 고정 · 꼭: a split that can reach a pinned task, or whose way out is 꼭 (edge settings — edgecond.js edgeRequiredView), goes through it —
   // the ways around it are dropped. A way that still reaches the pinned task (an earlier step only some cases take on the way to it —
   // 견적서 작성 → (1천만 원 이상) 재무 검토 → 대표 승인[고정]) does not go around it and stays (rec-1815: pinning 대표 승인 dropped 재무 검토)
-  for (const x of new Set(ok.map((e) => e.from))) {
+  if (!around) for (const x of new Set(ok.map((e) => e.from))) {
     const outs = ok.filter((e) => e.from === x)
     const req = outs.find((e) => e.to !== END && e.required === true) || outs.find((e) => e.to !== END && e.required)
     const pin = req || outs.find((e) => e.to !== END && pinnedTask(e.to))
@@ -361,7 +362,7 @@ export const triggerOf = ({ kind = 'manual', subject = '', from = '', customer =
 // The case takes the mode its process's stage gives it (runmode.js modeOfStage — 제안: 단계마다 사람이 정함, 자동: 사람이 지켜봄) and keeps it,
 // and who does each role of its flow (bindings.js — picks: what the person changed on the ask card before 진행); a snapshot case's roles
 // go to the engine as its role mappings (engine.js startProcess roles).
-export async function startCase(me, { procKey, entry, subject = '', body = '', from = '', customer = '', odds = null, kind = 'manual', file = null, validAt, engine, picks = [] }) {
+export async function startCase(me, { procKey, entry, subject = '', body = '', from = '', customer = '', odds = null, kind = 'manual', file = null, validAt, engine, picks = [], typed = false }) {
   if (!ontologyEnabled()) throw err(503, 'Ontological DB 가 연결되지 않았어요.')
   // (a process that does not start now — one sent from a project before an administrator adopts it, one at 관찰: events.js notStartable — is
   // refused here too, whatever asked: a card made before it changed, a request straight to the route)
@@ -370,7 +371,7 @@ export async function startCase(me, { procKey, entry, subject = '', body = '', f
   const why = notStartable(b)
   if (why) throw err(409, why)
   const M = await import('./mapengine.js')
-  if ((engine || (await M.engineOf()).engine) === 'map') return M.startMapCase(me, { procKey, entry, subject, body, from, customer, odds, kind, file, picks })
+  if ((engine || (await M.engineOf()).engine) === 'map') return M.startMapCase(me, { procKey, entry, subject, body, from, customer, odds, kind, file, picks, typed })
   const starterRole = await roleOfPerson(me.id)
   const view = await procGraph(procKey, { validAt })
   // the lanes now, kept on the case (sql/070): a change of a lane goes for the cases that start after it
@@ -382,7 +383,7 @@ export async function startCase(me, { procKey, entry, subject = '', body = '', f
   const { startProcess } = await import('../engine.js')
   const values = { subject, body: String(body).slice(0, 3000), customer, sender: from }
   const [c] = await q(`insert into pro_po_cases (tenant_id, bundle, entry_task, started_by, trigger, entry_odds, snapshots, history, engine, request, run_mode, bindings)
-                       values ($1,$2,$3,$4,$5,$6,$7,$8,'bpm',$9,$10,$11) returning *, bundle as proc`, [T(), procKey, entry, me.id, triggerOf({ kind, subject, from, customer, file }), odds, [snap.procDefId],
+                       values ($1,$2,$3,$4,$5,$6,$7,$8,'bpm',$9,$10,$11) returning *, bundle as proc`, [T(), procKey, entry, me.id, { ...triggerOf({ kind, subject, from, customer, file }), ...(typed ? { typed: true } : {}) }, odds, [snap.procDefId],
     JSON.stringify(snap.skipped.map((t) => ({ task: t, state: 'skipped', at: isoDay() }))), values, modeOfStage(view.proc.status), JSON.stringify(bindings)])
   await keepLanes(c.id, lanes)
   // (a role nobody could be found for goes as the engine would send it — to the starter: the snapshot path has no step that waits for it)

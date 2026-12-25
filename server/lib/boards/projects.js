@@ -2,7 +2,7 @@
 // 인스턴스들의 묶음이 어떤 프로젝트에 이렇게 매달릴 수가 있거든 · 필터링 될 수가 있어야 돼 · 아까 그 보드에서도 필터링 될 수 있고 프로젝트 안에서도
 // 어떤 프로세스별 보드가 매달려서 보일 수가 있는 구조」. 11-18 결정 「인스턴스는 프로젝트가 아니다」와 맞춰, 건은 Lite 프로젝트(pro_threads
 // kind='project') 하나에 매달리고(pro_instance_projects — SQL 094) 프로젝트는 그 묶음이다.
-//   - 묶이는 때: 프로젝트 안에서 시작한 건(대화의 프로세스 카드 — 그 메시지의 방이 프로젝트, 또는 프로젝트로 거른 보드의 「＋ 신청」), 그리고 업무 화면의
+//   - 묶이는 때: 프로젝트 안에서 시작한 건(대화의 프로세스 카드 — 그 메시지의 방이 프로젝트, 또는 프로젝트로 거른 보드의 「＋ 신규」), 그리고 업무 화면의
 //     「프로젝트」에서 사람이 묶거나 푼다.
 //   - 누가: 그 건을 볼 수 있고(인스턴스 화면 규칙) 그 프로젝트에 들어가 있는 사람(주인 · 받아들인 멤버 — lib/projectMembers.js projectFor). 묶는다고
 //     건을 볼 수 있는 사람이 늘지는 않는다 — 보드는 여전히 인스턴스 화면 규칙으로 거른다.
@@ -81,7 +81,7 @@ export async function setLink(user, instId, threadId, how = 'manual', { was } = 
 const notReady = () => fail(503, L('프로젝트에 묶는 기능은 아직 준비 중이에요. 관리자에게 알려 주세요.', 'Hanging a case on a project is not ready yet. Tell your administrator.'), 'not_ready')
 const moved = () => fail(409, L('그사이 다른 사람이 이 건의 프로젝트를 바꿨어요. 다시 열어 보세요.', 'Someone changed this case\'s project in the meantime. Open it again.'), 'moved')
 
-// a process started inside a project (routes/process.js start): the project named (a board filtered by a project — its 「＋ 신청」), else the
+// a process started inside a project (routes/process.js start): the project named (a board filtered by a project — its 「＋ 신규」), else the
 // room of the message whose process card started it when that room is a project. Never refuses the start: no project, nothing linked.
 export async function linkStarted(user, { instId, projectId = null, messageId = null } = {}) {
   if (!instId) return null

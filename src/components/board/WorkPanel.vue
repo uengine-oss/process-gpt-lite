@@ -11,6 +11,9 @@
 //            (POST /todos/:id/submit) with its checkpoints, every one ticked · 피드백 보내기: the output back to whoever writes it — the engine's
 //            agent (Classic agent feedback, FB_REQUESTED) or the conversation's model · 질문하기: an answer here, nothing changes · 버림: the case
 //            stopped and put away (Classic's instance delete), behind a confirm
+// A step the definition's ways split after (change process-board-case-flow D3): one button per way — 진행 · 돌려보내기 · 거부, its condition under
+// it — in place of 승인; the way chosen is the one the case takes. Starting a step the map holds (「단계 시작」) is another thing: it opens the
+// step, it decides nothing. After a hand-in the screen says which step it was and where the case is now, and the page follows it.
 // The case's conversation is under this screen (MainView): there the person talks the output through with the agent — its values fill the form
 // here (workBridge.js). Nothing for this person to hand in at the step: why the case is where it is, and what can be done (「다시 시도」 ·
 // 「다시 진행」 · 「관리자에게 알리기」 · a map case's 「진행」). A case of the company's process map opens here too (change process-board-map-bpmn
@@ -94,6 +97,10 @@ const note = ref('')
 const sent = ref(null)
 // (the step it was handed in on: its form and buttons give way to the line; the next step — this person's too, as on the map — has its own)
 const sentHere = computed(() => !!sent.value && sent.value.todoId === w.value?.todoId)
+const sentLine = computed(() => {
+  const did = sent.value?.decided ? `「${sent.value.decided}」으로 냈어요` : '냈어요'
+  return sentHere.value ? `${did} — 엔진이 다음 단계로 옮겨요.` : w.value?.state === 'closed' ? `${did} — 이 건은 끝났어요.` : `${did} — 이제 「${w.value?.step?.name || ''}」 단계예요.`
+})
 const formRef = ref(null)
 const listEl = ref(null)
 const changed = ref([])
@@ -105,7 +112,8 @@ watch(() => w.value?.todoId, (id, was) => {
   fill()
   // (what this person just handed in stays said while the case moves on: the engine's next step arrives with the 「process」 re-read, often
   // before the line was seen — the 12-25 demo recording never saw it)
-  if (!sent.value || sent.value.todoId !== was) sent.value = null
+  // — till the step after the next one; a read in between without a work item (the engine still moving) does not count as a step
+  if (sent.value && id !== sent.value.todoId) { if (!sent.value.next) sent.value.next = id; else if (sent.value.next !== id) sent.value = null }
   changed.value = []
   err.value = ''
   note.value = ''
@@ -122,8 +130,21 @@ const draftOpen = ref(false)
 const labelOf = (k) => (w.value?.form?.fields || []).find((f) => f.key === k)?.text || k
 const typed = () => ({ ...values.value, ...(formRef.value?.model || {}) })
 
-// 승인 · the step's choices: hand the form in (every checkpoint ticked)
-async function decide(option = null) {
+// the step's ways out (server lib/ontology/decision.js) — a 「거부」 asks why first
+const ways = computed(() => (choice.value ? null : w.value?.ways || null))
+const rejecting = ref(null)
+const rejectWhy = ref('')
+const wayNote = (o) => (o.kind === 'reject' || o.kind === 'finish' ? `${o.cond ? `${o.cond} → ` : ''}건을 끝내요` : o.cond || `「${o.to}」 단계로`)
+function takeWay(o) {
+  if (!o.needsReason) return decide(null, { to: o.to, label: o.label, kind: o.kind })
+  open.value = open.value === 'reject' ? '' : 'reject'
+  rejecting.value = o
+  // the box opens under the buttons, where the composer floats over it on a phone: bring all of it into view
+  if (open.value) nextTick(() => { const box = document.querySelector('[data-testid="work-reject-box"]'); box?.querySelector('textarea')?.focus({ preventScroll: true }); box?.scrollIntoView({ block: 'center', behavior: 'smooth' }) })
+}
+const sendReject = () => { const o = rejecting.value; if (o && rejectWhy.value.trim() && !busy.value) decide(null, { to: o.to, label: o.label, kind: o.kind, reason: rejectWhy.value.trim() }) }
+// 승인 · the step's choices · its ways: hand the form in (every checkpoint ticked)
+async function decide(option = null, way = null) {
   if (uncheckedOf(items.value, checked.value).length) {
     blocked.value = true
     tab.value = 'now'
@@ -133,11 +154,15 @@ async function decide(option = null) {
   blocked.value = false
   err.value = ''
   const vals = { ...typed(), ...(choice.value && option != null ? { [choice.value.field]: option } : {}) }
-  busy.value = option != null ? String(option) : 'ok'
+  busy.value = way ? `way:${way.to}` : option != null ? String(option) : 'ok'
   try {
-    await call(`/todos/${encodeURIComponent(w.value.todoId)}/submit`, { method: 'POST', body: { values: withChecked(vals, items.value, checked.value) } })
-    sent.value = { decided: option, todoId: w.value.todoId }
-    setTimeout(() => emit('refresh'), 1200)
+    await call(`/todos/${encodeURIComponent(w.value.todoId)}/submit`, { method: 'POST', body: { values: withChecked(vals, items.value, checked.value), ...(way ? { decision: { to: way.to, reason: way.reason || '' } } : {}) } })
+    sent.value = { decided: way?.label || option, todoId: w.value.todoId }
+    if (open.value === 'reject') open.value = ''
+    rejectWhy.value = ''
+    // (the map has already made the next step when it answers; Process GPT's engine takes the hand-in on a moment later)
+    if (w.value.map?.engine === 'map') emit('refresh')
+    else setTimeout(() => emit('refresh'), 1200)
   } catch (e) { err.value = `제출하지 못했어요. ${String(e.message || '').slice(0, 160)}` } finally { busy.value = '' }
 }
 
@@ -158,7 +183,7 @@ async function redraft(text) {
 }
 
 // ---------- the action row ----------
-const open = ref('') // 'feedback' | 'ask' | 'discard'
+const open = ref('') // 'feedback' | 'ask' | 'discard' | 'reject'
 const fbText = ref('')
 const askText = ref('')
 const why = ref('')
@@ -250,7 +275,7 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
         <router-link class="back press" :to="board" aria-label="보드로" data-testid="work-back"><Icon name="back" :size="16" /></router-link>
         <div class="tt">
           <p class="case" data-no-i18n>{{ inst?.display_name || inst?.proc_inst_name || instance?.def?.name }}</p>
-          <h2 class="serif" data-testid="work-step"><span data-no-i18n>{{ w.step?.name || instance?.def?.name }}</span></h2>
+          <h2 class="serif" data-testid="work-step"><span v-if="w.step?.name || instance?.def?.name" data-no-i18n>{{ w.step?.name || instance?.def?.name }}</span><span v-else-if="w.state === 'closed'">완료</span></h2>
           <p class="meta">
             <span v-if="w.step?.role" data-no-i18n>{{ w.step.role }}</span>
             <span v-if="holders && holders !== w.step?.role" data-no-i18n data-testid="work-holders">· {{ holders }}</span>
@@ -280,7 +305,7 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
 
       <!-- what this person just handed in (stays while the case moves on to the next step) -->
       <div v-if="sent" class="sent glass" role="status" data-testid="work-sent">
-        <Icon name="check" :size="16" /> <span>{{ sent.decided ? `「${sent.decided}」으로 냈어요` : '냈어요' }} — 엔진이 다음 단계로 옮겨요.</span>
+        <Icon name="check" :size="16" /> <span>{{ sentLine }}</span>
         <router-link class="lk" :to="board">보드로 →</router-link>
       </div>
 
@@ -299,11 +324,11 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
         <template v-else-if="reason.code === 'no_todo'"><b>이 단계의 할 일이 없어요</b><p>엔진이 이 단계에 왔다고 적었지만 할 일을 만들지 않았어요.</p></template>
         <template v-else-if="reason.code === 'not_reached'"><b>아직 이 단계에 오지 않았어요</b></template>
         <template v-else-if="reason.code === 'held'">
-          <b>지도에서 「진행」을 기다리는 단계예요</b>
-          <p v-if="reason.unbound">이 단계를 맡을 사람이 아직 없어요 — 건 전체 화면에서 맡을 사람을 고르면 진행할 수 있어요.</p>
-          <p v-else-if="reason.paused" data-testid="work-paused">이 건은 멈춰 있어요 — 건 전체 화면에서 「이어 가기」를 누르면 진행할 수 있어요.</p>
-          <p v-else-if="w.actions?.includes('release')">이 건을 맡은 사람이 「진행」을 누르면 이 단계가 시작돼요.</p>
-          <p v-else>이 건을 맡은 사람이나 관리자가 「진행」을 누르면 시작돼요.</p>
+          <b>아직 시작하지 않은 단계예요</b>
+          <p v-if="reason.unbound">이 단계를 맡을 사람이 아직 없어요 — 건 전체 화면에서 맡을 사람을 고르면 시작할 수 있어요.</p>
+          <p v-else-if="reason.paused" data-testid="work-paused">이 건은 멈춰 있어요 — 건 전체 화면에서 「이어 가기」를 누르면 시작할 수 있어요.</p>
+          <p v-else-if="w.actions?.includes('release')">「단계 시작」을 누르면 {{ holders || '맡은 사람' }} 님이 할 일로 열려요. 결정은 그 단계에서 해요.</p>
+          <p v-else>이 건을 맡은 사람이나 관리자가 「단계 시작」을 누르면 열려요.</p>
         </template>
         <template v-else-if="reason.code === 'agent_failed'">
           <b>에이전트가 오류로 멈췄어요</b>
@@ -315,13 +340,14 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
           <p v-if="reason.at">{{ ago(reason.at) }}째 — 에이전트가 이 일을 아직 가져가지 않았어요.</p>
         </template>
         <template v-else-if="reason.code === 'others'"><b>{{ holders || '다른 사람' }} 님의 차례예요</b><p>지시와 초안은 볼 수 있지만, 내는 것은 그 사람이 해요.</p></template>
+        <template v-else-if="reason.code === 'closed' && reason.rejected"><b>거부로 끝난 건이에요</b><p data-testid="work-rejected">{{ `「${reason.rejected.step}」에서 거부했어요 — 까닭: ${reason.rejected.why}` }}</p></template>
         <template v-else-if="reason.code === 'closed'"><b>끝난 건이에요</b><p v-if="reason.at">{{ ago(reason.at) }} 전에 끝났어요.</p></template>
         <template v-else-if="reason.code === 'map'"><b>지도에서 바로 도는 건이에요</b><p>건 전체 화면에서 봐요.</p></template>
         <template v-else-if="reason.code === 'discarded'"><b>버린 건이에요</b><p data-testid="work-why-text">{{ reason.at ? `${ago(reason.at)} 전에 버렸어요.` : '이 건은 버렸어요.' }} 앞 단계 산출물은 볼 수 있지만, 다시 진행 · 피드백은 하지 않아요.</p></template>
         <div v-if="w.actions?.length" class="acts">
           <button v-if="w.actions.includes('resend')" class="b main press" :disabled="!!acting" data-testid="work-resend" @click="act('resend')">{{ acting === 'resend' ? '다시 넘기는 중…' : '다시 진행' }}</button>
           <button v-if="w.actions.includes('retry')" class="b main press" :disabled="!!acting" data-testid="work-retry" @click="act('retry')">{{ acting === 'retry' ? '다시 시도하는 중…' : '다시 시도' }}</button>
-          <button v-if="w.actions.includes('release')" class="b main press" :disabled="!!acting" data-testid="work-release" @click="act('release')">{{ acting === 'release' ? '진행하는 중…' : '진행' }}</button>
+          <button v-if="w.actions.includes('release')" class="b main press" :disabled="!!acting" data-testid="work-release" @click="act('release')">{{ acting === 'release' ? '시작하는 중…' : '단계 시작' }}</button>
           <button v-if="w.actions.includes('notify')" class="b press" :disabled="!!acting || !!told" data-testid="work-notify" @click="act('notify')">{{ told || '관리자에게 알리기' }}</button>
         </div>
         <p v-if="w.actions?.includes('resend')" class="hint">「다시 진행」은 이 단계가 낸 값 그대로 엔진에 다시 넘겨, 다음 단계부터 이어 가게 해요.</p>
@@ -401,6 +427,15 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
                 <b>{{ busy === String(o.key) ? '내는 중…' : o.label }}</b><span class="sub2">「{{ o.label }}」으로 내기 → 다음 단계</span>
               </button>
             </template>
+            <template v-else-if="ways">
+              <button v-for="o in ways" :key="o.to" type="button" class="ab press" :class="{ main: o === ways[0], danger: o.kind === 'reject', on: open === 'reject' && rejecting?.to === o.to }" :disabled="!!busy || redrafting || !!w.drafting"
+                :aria-expanded="o.needsReason ? open === 'reject' : null" :data-way="o.kind" :data-to="o.to" data-testid="work-way" @click="takeWay(o)">
+                <b>{{ busy === `way:${o.to}` ? '내는 중…' : o.label }}</b><span class="sub2">{{ wayNote(o) }}</span>
+              </button>
+            </template>
+            <button v-else-if="w.waysFailed" type="button" class="ab main press" data-testid="work-ways-again" @click="emit('refresh')">
+              <b>갈래를 읽지 못했어요</b><span class="sub2">다시 읽기 — 읽어야 낼 수 있어요</span>
+            </button>
             <button v-else type="button" class="ab main press" :disabled="!!busy || redrafting || !!w.drafting" data-testid="work-decide" @click="decide()">
               <b>{{ busy === 'ok' ? '내는 중…' : '승인' }}</b><span class="sub2">출력 그대로 내기 → 다음 단계</span>
             </button>
@@ -416,6 +451,14 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
           </button>
         </div>
 
+        <div v-if="open === 'reject'" class="box glass danger" data-testid="work-reject-box">
+          <p class="lead"><b>거부하는 까닭을 적어 주세요.</b> 까닭은 이 단계의 산출물에 남고, 건은 여기서 끝나요.</p>
+          <textarea v-model="rejectWhy" rows="2" maxlength="1000" aria-label="거부하는 까닭" placeholder="거부하는 까닭" @keydown="onKey($event, sendReject)" />
+          <div class="foot">
+            <button type="button" class="b press" @click="open = ''">취소</button>
+            <button type="button" class="b red press" :disabled="!!busy || !rejectWhy.trim()" data-testid="work-reject-ok" @click="sendReject">거부하기</button>
+          </div>
+        </div>
         <div v-if="open === 'feedback'" class="box glass" data-testid="work-feedback-box">
           <p class="lead">{{ w.agentWrites ? '이 단계의 에이전트에게 보내요 — 피드백대로 초안을 다시 쓰고, 다 쓰면 출력에 채워져요.' : '대화의 에이전트가 피드백대로 출력을 고쳐 채워요. 내는 것은 결정 단추를 누를 때예요.' }}</p>
           <textarea v-model="fbText" rows="3" maxlength="4000" aria-label="피드백 글" placeholder="무엇을 어떻게 고칠지 적어 주세요" @keydown="onKey($event, sendFeedback)" />

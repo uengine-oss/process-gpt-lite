@@ -80,7 +80,7 @@ export async function startProcess({ me, defId, values, messageId, roles: picked
   return { instId, instName }
 }
 
-export async function submitTodo({ me, todoId, values, messageId, a2ui = null }) {
+export async function submitTodo({ me, todoId, values, messageId, a2ui = null, decision = null }) {
   const d = await getTodo(todoId)
   if (!d) throw new Error('work item not found')
   const t = d.todo
@@ -95,11 +95,13 @@ export async function submitTodo({ me, todoId, values, messageId, a2ui = null })
     // a map step is handed in by the person it is for, with its screen or with the classic field
     UI.assertAssignee(me, t)
     const viaScreen = await UI.payloadFor({ me, todo: t, formId, values, a2ui })
-    await M.submitPerson({ me, todo: t, payload: viaScreen || { [formId]: values || {} } })
+    await M.submitPerson({ me, todo: t, payload: viaScreen || { [formId]: values || {} }, decision })
     if (messageId) await updateMessage(me.id, messageId, { state: 'submitted' })
     emit(me.id, 'process', { instId: t.proc_inst_id, type: 'submitted' })
     return { ok: true }
   }
+  // (Process GPT's engine takes no chosen way: it reads the split's conditions against the values — a way sent here is refused, not dropped)
+  if (decision?.to) throw Object.assign(new Error(L('이 프로세스의 갈림길은 낸 값으로 정해져요 — 길을 따로 고를 수 없어요.', "This process's split is decided by the values handed in — a way can't be chosen here.")), { status: 400, code: 'no_way' })
   await complete({
     answer: '',
     form_values: { [formId]: values || {} },

@@ -111,7 +111,8 @@ export function processRoutes(auth) {
   r.post('/todos/:id/submit', auth, async (req, res) => {
     try {
       await engine.assertCanSubmit(req.user, req.params.id)
-      res.json(await engine.submitTodo({ me: req.user, session: req.session, todoId: req.params.id, values: req.body.values || {}, messageId: req.body.messageId, a2ui: req.body.a2ui || null }))
+      res.json(await engine.submitTodo({ me: req.user, session: req.session, todoId: req.params.id, values: req.body.values || {}, messageId: req.body.messageId, a2ui: req.body.a2ui || null,
+        decision: req.body.decision && typeof req.body.decision === 'object' ? { to: String(req.body.decision.to || '').slice(0, 300), reason: String(req.body.decision.reason || '').slice(0, 1000) } : null }))
     } catch (e) { console.warn('[submit]', e.message); res.status(e.status || 500).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }) }
   })
 
