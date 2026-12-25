@@ -32,8 +32,6 @@ android {
     kotlinOptions { jvmTarget = "17" }
     // JVM unit tests (ServerAddressTest · AlarmPolicyTest · Awareness*Test): org.json is the real one below, not android.jar's stub
     testOptions { unitTests.isReturnDefaultValues = true }
-    // the 상시 상황인식 skill (judgment criteria, rules, model list) comes from the repository's skills/awareness-clue — one copy
-    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/awareness-skill"))
 }
 
 dependencies {
@@ -49,9 +47,35 @@ dependencies {
     testImplementation("org.json:json:20240303")
 }
 
-// skills/awareness-clue → assets/awareness/skill (the copy the app judges with until the company's own reaches it from the server)
-val copyAwarenessSkill by tasks.registering(Copy::class) {
-    from(rootProject.file("../skills/awareness-clue")) { include("SKILL.md", "rules.json", "prompts/*.md") }
-    into(layout.buildDirectory.dir("generated/awareness-skill/awareness/skill"))
+// the 상시 상황인식 skill (judgment criteria, rules, model list) comes from the repository's skills/awareness-clue — one copy:
+// skills/awareness-clue → assets/awareness/skill (the copy the app judges with until the company's own reaches it from the server).
+// Each variant's copy is a generated asset folder (addGeneratedSourceDirectory), so every task that reads the variant's assets —
+// merge<Variant>Assets, the release lint vital model and analysis — runs after it without a hand-written dependsOn.
+abstract class CopyAwarenessSkill : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val skill: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:javax.inject.Inject
+    abstract val files: FileSystemOperations
+
+    @TaskAction
+    fun copy() {
+        files.sync {
+            from(skill) { into("awareness/skill") }
+            into(outputDir)
+        }
+    }
 }
-tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach { dependsOn(copyAwarenessSkill) }
+
+androidComponents {
+    onVariants { variant ->
+        val copy = tasks.register<CopyAwarenessSkill>("copy${variant.name.replaceFirstChar { it.uppercase() }}AwarenessSkill") {
+            skill.from(rootProject.fileTree("../skills/awareness-clue") { include("SKILL.md", "rules.json", "prompts/*.md") })
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(copy, CopyAwarenessSkill::outputDir)
+    }
+}
