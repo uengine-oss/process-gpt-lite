@@ -168,6 +168,18 @@ test('F-PSS-01 문서와 화면 — 초안을 열어 고치고, 맞춘 화면으
   if (OH) await expect(doc.locator('iframe').first()).toBeVisible({ timeout: 60_000 })
   await p.waitForTimeout(OH ? 9000 : 500)
   await shot(p, 'pss01-document-1280')
+  if (OH) {
+    // 「최대화」 — the same editor over the whole window, and back into the step
+    const frame = doc.locator('.frame'), width = async () => (await frame.boundingBox()).width
+    // (in the narrow column the button is in the editor's 「더 보기」)
+    const size = async (name) => { const b = doc.getByTestId('oef-maximize'); if (await b.isVisible()) return b.click(); await doc.getByTestId('oef-more').click(); await p.getByText(name, { exact: true }).last().click() }
+    await size('최대화')
+    await expect.poll(width).toBeGreaterThan(1200)
+    await p.waitForTimeout(1500)
+    await shot(p, 'pss01-document-full-1280')
+    await size('원래 크기')
+    await expect.poll(width).toBeLessThan(700)
+  }
   // typed on the plain screen
   await screen(p).locator('input[type="number"]').fill('120')
   await screen(p).locator('input[type="date"]').fill('2027-01-08')

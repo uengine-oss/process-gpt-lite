@@ -18,6 +18,13 @@ const busy = ref('')
 const err = ref('')
 const editor = ref(null)
 const big = ref(false)
+// 「최대화」: the same frame in the browser's top layer (popover) — over the whole window wherever the step is drawn, and the editor is not loaded again
+const frame = ref(null)
+watch(big, (on) => {
+  const el = frame.value
+  if (!el?.showPopover) return
+  if (on) { el.setAttribute('popover', 'manual'); el.showPopover() } else if (el.hasAttribute('popover')) { el.hidePopover(); el.removeAttribute('popover') }
+}, { flush: 'post' })
 // (the address the editor opened: its own saves change the server's file, not what is open)
 const url = ref('')
 const mineUrls = new Set()
@@ -73,7 +80,7 @@ defineExpose({ flush })
     <h5><Icon name="doc" :size="14" /> <span data-no-i18n>{{ what }}</span> <small v-if="doc.state === 'ready' && can && doc.show === 'editor'">여기서 바로 고칠 수 있어요 · 고친 것은 저절로 저장돼요</small></h5>
     <p v-if="doc.state === 'drafting'" class="line shimmer-text" data-testid="work-document-drafting">에이전트의 초안을 기다리고 있어요 — 다 쓰면 여기에 열려요.</p>
     <template v-else-if="doc.state === 'ready'">
-      <div v-if="doc.show === 'editor'" class="frame" :class="{ big }">
+      <div v-if="doc.show === 'editor'" ref="frame" class="frame" :class="{ big }" @keydown.esc="big && ($event.stopPropagation(), (big = false))">
         <OfficeEditorFrame ref="editor" :key="url" v-model:maximized="big" :file-url="url" :name="doc.file.name" :read-only="!can" :auto-save="can" quiet-save @saved="saved" />
       </div>
       <video v-else-if="doc.show === 'video'" class="media" controls playsinline preload="metadata" :src="doc.file.url" :aria-label="doc.file.name" />
@@ -100,7 +107,7 @@ h5 { margin: 0 6px; font-size: 13px; font-weight: 600; color: var(--text-seconda
 h5 small { font-weight: 400; color: var(--text-tertiary); font-size: 12px; }
 .line { margin: 0 6px; font-size: 14px; line-height: 1.5; color: var(--text-primary); }
 .frame { height: min(68vh, 620px); border-radius: 18px; overflow: hidden; border: 1px solid var(--hairline); background: #fff; display: flex; }
-.frame.big { position: fixed; inset: 10px; height: auto; z-index: 210; box-shadow: var(--shadow-card); }
+.frame.big { position: fixed; inset: 10px; width: auto; height: auto; margin: 0; padding: 0; z-index: 210; box-shadow: var(--shadow-card); }
 .frame > * { flex: 1; min-width: 0; }
 /* (the document is part of the step: there is nothing to close) */
 .frame :deep(.bar .close) { display: none; }
