@@ -88,6 +88,8 @@ const when = (d) => (d ? new Date(d).toLocaleString('ko-KR', { month: 'long', da
       <!-- a map case: its place on the company's map, for whoever wants the map's context (the flowchart here is the case's BPMN) -->
       <router-link v-if="mc" class="imp" :to="how.mapLink" data-test="map-case-map-link">회사 지도에서 이 건 보기 →</router-link>
       <router-link v-else class="imp" :to="`/improve/${encodeURIComponent(i.proc_def_id)}?tab=path`">이 프로세스의 병목·크리티컬 패스 보기 →</router-link>
+      <!-- a running case of a definition: its step now, on the work screen (change process-board-first-workitem-view) -->
+      <router-link v-if="!mc && i.status === 'RUNNING'" class="imp" :to="`/routines/${encodeURIComponent(i.proc_inst_id)}/work`" data-test="instance-work-link">지금 단계 업무 화면 →</router-link>
     </div>
 
     <!-- the work's folder (server lib/mailWork.js): the mails of this work from the first one on, and what its steps made -->

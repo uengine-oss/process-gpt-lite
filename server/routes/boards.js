@@ -1,10 +1,12 @@
 // HTTP routes of the process boards (프로세스 보드 — change process-kanban-sales-example, server lib/boards/service.js): a board is a view
 // of a registered process definition — its instances by step, the bottleneck, filters, and one step's work items handed in together.
-// Starting an instance (POST /api/processes/:id/start) and opening one (/routines/<instId>) are the existing ones. Teammates only.
+// Starting an instance (POST /api/processes/:id/start) is the existing one; a card opens its case's work screen (/routines/<instId>/work —
+// lib/boards/work.js), the instance page (/routines/<instId>) a link from there. Teammates only.
 import express from 'express'
 import { L } from '../lib/lang.js'
 import { requireMember, TeamError } from '../lib/team/access.js'
 import * as B from '../lib/boards/service.js'
+import * as W from '../lib/boards/work.js'
 
 export function boardRoutes(auth) {
   const r = express.Router()
@@ -14,16 +16,28 @@ export function boardRoutes(auth) {
       const out = await fn(req, res)
       if (out !== undefined && !res.headersSent) res.json(out)
     } catch (e) {
-      const known = e instanceof B.BoardError || e instanceof TeamError
+      const known = e instanceof B.BoardError || e instanceof W.WorkError || e instanceof TeamError || (e.code && e.status && e.status < 500) || e.code === 'not_ready' || e.code === 'model'
       if (!known) console.warn('[boards]', req.method, req.path, e.message)
       if (!res.headersSent) res.status(e.status || 500).json({ error: known ? e.message : L('처리하지 못했어요.', "I couldn't do that."), ...(e.code ? { code: e.code } : {}) })
     }
   }
   const str = (v) => (typeof v === 'string' ? v.slice(0, 200) : '')
-  r.get('/boards', auth, h((req) => B.listBoards(req.user)))
+  r.get('/boards', auth, h((req) => B.listBoards(req.user, { project: str(req.query.project) })))
   // a process of the company's process map → its definition's board (the map's 「보드」): {defId | null}
   r.get('/boards/for-map', auth, h((req) => B.boardForMap(req.user, str(req.query.key))))
-  r.get('/boards/:defId', auth, h((req) => B.getBoard(req.user, req.params.defId, { stage: str(req.query.stage), status: str(req.query.status), owner: str(req.query.owner), q: str(req.query.q) })))
+  r.get('/boards/:defId', auth, h((req) => B.getBoard(req.user, req.params.defId, { stage: str(req.query.stage), status: str(req.query.status), owner: str(req.query.owner), q: str(req.query.q), project: str(req.query.project) })))
   r.post('/boards/:defId/batch', auth, h((req) => B.batch(req.user, req.params.defId, req.body || {})))
+  // 지금 단계 업무 화면 (change process-board-first-workitem-view — lib/boards/work.js): a case at the step it is in now (?step= the column the
+  // card was in), 「다시 진행」 · 「관리자에게 알리기」 for a case that did not move on, the conversation's 「초안 고치기」, its project, and the
+  // action row's 「피드백 보내기」 · 「질문하기」 · 「버림」 (승인 is the instance page's hand-in, POST /todos/:id/submit)
+  const text = (v) => (typeof v === 'string' ? v : '')
+  r.get('/work/:instId', auth, h((req) => W.workOf(req.user, req.params.instId, { asked: str(req.query.step) })))
+  r.post('/work/todos/:todoId/resend', auth, h((req) => W.resend(req.user, req.params.todoId)))
+  r.post('/work/todos/:todoId/redraft', auth, h((req) => W.redraft(req.user, req.params.todoId, { ask: text(req.body?.ask), values: req.body?.values })))
+  r.post('/work/todos/:todoId/feedback', auth, h((req) => W.feedback(req.user, req.params.todoId, { text: text(req.body?.text), values: req.body?.values })))
+  r.post('/work/:instId/ask', auth, h((req) => W.ask(req.user, req.params.instId, { text: text(req.body?.text), step: str(req.body?.step) })))
+  r.post('/work/:instId/discard', auth, h((req) => W.discard(req.user, req.params.instId, { reason: text(req.body?.reason) })))
+  r.post('/work/:instId/notify', auth, h((req) => W.notifyStuck(req.user, req.params.instId, { step: str(req.body?.step) })))
+  r.put('/work/:instId/project', auth, h((req) => W.setProject(req.user, req.params.instId, req.body?.projectId ? String(req.body.projectId) : null)))
   return r
 }

@@ -1,0 +1,43 @@
+# 기록 — process-board-first-workitem-view
+
+## 요청 · 첨부
+
+- 2026-12-25 08:22 PO 휴대폰 화면 녹화(6:44, 글 없음) — Lite 「프로세스」 탭 · 보드 · 인스턴스 화면을 펜으로 짚으며 말로 검토. 받아쓰기 · 해석은 proposal.md.
+- 녹화 속 건: 보드엔 「비용 분석」 367일째, 인스턴스 화면엔 다음 「비용 초과 여부 확인」이 시작 안 됨 · 보드 카드의 「process.description」 · 인스턴스 화면 3~4초 빈 화면.
+
+## 피드백
+
+- 2026-12-25 대시보드 · PO — 「우리 소프트웨어 공장 UI 처럼 한 워크아이템을 열면 기존 단계의 산출물들이 탭으로 열려서 쉽게 검토가능하게 하고 승인, 피드백보내기, 버림 등을 할 수 있거나 질문 던지기 등의 액션이 있으면 되겠음..」
+  - 처리: 업무 화면을 change 보드의 카드 자세히처럼 바꿈(design D8). 탭 = 「지금」(지시 · 초안 · 보낸 피드백 · 완료 기준 · 출력) + 앞 단계마다 산출물 탭(최근 것부터, 양식의 칸 이름 · 파일). 단추 줄 = 승인(양식의 보기 · 체크포인트 · 기존 엔진 제출) · 피드백 보내기(에이전트 단계는 Classic 에이전트 피드백 `FB_REQUESTED` 로 작업자가 다시 씀, 없으면 대화의 모델) · 질문하기(답만 · 재작업 아님) · 버림(확인 · 까닭 → Classic 인스턴스 삭제 + 열린 할 일 취소, 관리자 · 그 단계를 맡은 사람만). 체크포인트 · 대화는 탭 안 · 아래에 그대로. 앞 단계 재작업(Classic `/rework-complete`)은 넣지 않고 「PO 가 고를 것」으로(design Risks). F-WI-02 · 04 · 05 · 07, WI-I-09~11.
+
+## 결정 · 번호
+
+- 갈래 A(곧바로 구현 · 설계는 구현 뒤 역으로). PO 요청이라 proposal 승인 없음. 「확인할 것」은 상식적인 추천안으로 정해 design 「위임 판단」에 까닭과 함께 적음.
+- 가지는 origin/main 16cc43f0 에서 갈라짐.
+- 운영 SQL `server/sql/094_instance_projects.sql`(+ verify) — 개발 DB 에만 적용했다. 운영에는 이 change 의 Accept(deploy.json)가 적용한다.
+- 프로젝트 묶음은 나누지 않고 이 change 에서 끝까지 했다(테이블 하나 · 시작 때 묶기 · 손으로 묶기 · 거르기 · 프로젝트 화면 칩).
+- 보는 규칙은 바꾸지 않았다(묶었다고 볼 사람이 늘지 않음) — PO 가 고를 것 1.
+
+## 한 일
+
+- **「프로세스」 탭 = 보드 목록**(`/boards`): 진행 중 많은 순 → 최근 움직임 → 정의 순서, 카드마다 「진행 중 N건 · 내 차례 M건」 · 「최근 움직임 N 전」, 머리에 「진행 중인 건 목록 →」 · 「프로세스 지도 →」(Ontological 회사만).
+- **설명 자리표시**: `process.description` 은 빈 것으로 보고 shortDescription 으로(`processes.describe`).
+- **지금 단계 업무 화면** `/routines/<건>/work?step=`: `GET /api/work/<건>` 한 번으로 인스턴스 + 단계, `WorkPanel` 머리(단계 · 역할 · 담당 · N째 · 「건 전체 보기 →」 · 프로젝트) · 탭(지금 + 앞 단계 산출물) · 단추 줄(승인 · 피드백 보내기 · 질문하기 · 버림), 아래는 그 건의 대화(내 차례면 출력 고치기). 보드의 열린 카드는 이 화면으로, 끝난 카드는 건 전체 화면으로. 인스턴스 화면 머리에 「지금 단계 업무 화면 →」.
+- **멈춘 건**: 엔진의 칸 · 정의의 화살표로 읽은 까닭 11가지, 「다시 진행」(엔진에 같은 값 다시 제출 — `engine.resubmitTodo`) · 「다시 시도」(기존) · 「관리자에게 알리기」(Home 카드 한 번).
+- **빈 화면 3~4초**: 서버 읽기 한꺼번에(`getInstance` 양식 · `/instances/:id`), 첫 읽기 전부터 「프로세스 여는 중…」, 건 읽기를 boot 와 나란히(`app.prefetch`), 두 번째부터 boot 는 바로.
+- **건 ↔ 프로젝트**: `pro_instance_projects`(094), 시작 때 묶기(`linkStarted`) · 업무 화면 「프로젝트에 묶기」 · `?project=` 거르기 · 보드 「모든 프로젝트」 · 프로젝트 화면 「프로세스 N건 · 보드 →」(`ProjectProcesses`).
+- 파일: 서버 `server/lib/boards/work.js` · `workRules.js` · `projects.js`(새), `rules.js` · `service.js` · `processes.js` · `engine.js` · `routes/boards.js` · `routes/process.js`, 화면 `src/components/board/WorkPanel.vue` · `ProjectProcesses.vue` · `workBridge.js`(새), `BoardView` · `MainView` · `TopBar` · `InstanceHeader` · `RequestSheet` · `FormCard`(`bare`) · `stores/app.js` · `main.js`, 영어 사전.
+- **시연 예제** `server/scripts/costReviewDemo.mjs`: 「클라우드 비용 점검(가상)」(점검 요청 → 비용 수집(에이전트) → 비용 분석(에이전트) → 갈림길 「기준 초과」 → 담당자 확인(에이전트 초안 · 사람이 냄 · 승인 / 다시 분석) → 팀 공유)과 가상 건 7개(내 차례 · 녹화의 멈춘 건 · 에이전트 하는 중 · 기다림 · 멈춤 · 남의 차례 · 끝남). 개발 · 시연 회사에만 넣는다.
+
+## 시험
+
+- 단위 `server/test/work-rules.test.js` WR-U-01~09 · `boards-rules.test.js` PB-U-01~06 — 15/15.
+- 서버 · DB `server/test/work.integration.test.js` WI-I-01~11 — 11/11(개발 DB · 엔진 제출 대역 · 모델 대역), `boards.integration.test.js` PB-I-01~07 7/7.
+- i18n 사전 `node --test test/i18n-dictionary.test.js` 3/3. `vite build` 통과.
+- 화면 Playwright `e2e/tests/feature/process-board-workitem.spec.js` F-WI-01~09 · `process-board.spec.js` F-PB-01~06 — 결과는 아래 「시험 결과」.
+
+## 영상
+
+(아래에 채움)
+- 검증 · 2026-12-25 09:44 · 단계 A+B · 고칠 것 5 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 검증 · 2026-12-25 09:58 · 단계 A+B · 고칠 것 2 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)

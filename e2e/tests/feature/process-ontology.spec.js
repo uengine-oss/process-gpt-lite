@@ -359,6 +359,9 @@ test('F-PO-18 화면 — 인스턴스 화면에서 내 단계 내기: 김민지�
   // a link there.
   await page.goto('/chat')
   await page.locator('nav.seg button[data-tab=routine]').click()
+  // (「프로세스」 opens the process boards — change process-board-first-workitem-view; the map is the link on them)
+  await expect.poll(() => new URL(page.url()).pathname, { timeout: 15000 }).toBe('/boards')
+  await page.getByTestId('board-hub-map').click()
   await expect.poll(() => new URL(page.url()).pathname, { timeout: 15000 }).toBe('/process-map')
   await page.getByTestId('onto-routines-link').click()
   await expect.poll(() => new URL(page.url()).pathname, { timeout: 15000 }).toBe('/routines')
@@ -453,6 +456,9 @@ test('F-PO-22 루틴 탭 — 지도가 뜨고, 진행 중인 루틴에 Lite · �
   // 루틴 → the map, with its 「진행 중인 루틴 n」
   await page.goto('/chat')
   await page.locator('nav.seg button[data-tab=routine]').click()
+  // (「프로세스」 opens the process boards — change process-board-first-workitem-view; the map is the link on them)
+  await expect.poll(() => new URL(page.url()).pathname, { timeout: 15000 }).toBe('/boards')
+  await page.getByTestId('board-hub-map').click()
   await expect.poll(() => new URL(page.url()).pathname, { timeout: 15000 }).toBe('/process-map')
   await expect(page.locator('nav.seg button[data-tab=routine]')).toHaveClass(/\bon\b/)
   const link = page.getByTestId('onto-routines-link')

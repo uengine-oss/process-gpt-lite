@@ -1,0 +1,515 @@
+<script setup>
+// 지금 단계 업무 화면 (change process-board-first-workitem-view, design.md D4 · D5 · D8 — server lib/boards/work.js). A card of a process board
+// opens its case here, at the step it is in now, not the whole instance page: PO 12-25 녹화 2:11~4:40 「지금 이 단계에서 해야 되는 작업이 …
+// 보이지가 않네」 · 스케치 「Instruction · Agent 초안 · 완료 기준 체크 · Input files · Output · 아래 대화」, and the PO's feedback the same day
+// 「우리 소프트웨어 공장 UI 처럼 한 워크아이템을 열면 기존 단계의 산출물들이 탭으로 열려서 쉽게 검토가능하게 하고 승인, 피드백보내기, 버림 등을 할 수
+// 있거나 질문 던지기 등의 액션」: the change board's card (change-board/dashboard — 문서 tabs, then the 검수 · 피드백 row: Accept · 피드백 보내기 ·
+// 보류 · 버림, and 질문하기 「답만 받아요 · 재작업 아님」).
+//   tabs   — 「지금」: the step itself (지시 · 에이전트 초안 · 보낸 피드백 · 완료 기준 · 출력 — the step's form with the draft in it), then one tab per
+//            earlier step's output, newest first (what this step works from)
+//   row    — 승인 (the step's own choices when its form has one — 승인 · 다시 분석 — each hands the form in with it): the instance page's hand-in
+//            (POST /todos/:id/submit) with its checkpoints, every one ticked · 피드백 보내기: the output back to whoever writes it — the engine's
+//            agent (Classic agent feedback, FB_REQUESTED) or the conversation's model · 질문하기: an answer here, nothing changes · 버림: the case
+//            stopped and put away (Classic's instance delete), behind a confirm
+// The case's conversation is under this screen (MainView): there the person talks the output through with the agent — its values fill the form
+// here (workBridge.js). Nothing for this person to hand in at the step: why the case is where it is, and what can be done (「다시 시도」 ·
+// 「다시 진행」 · 「관리자에게 알리기」).
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { useRouter } from 'vue-router'
+import FormCard from '../FormCard.vue'
+import Icon from '../Icon.vue'
+import OntoCheckpoints from '../ontology/OntoCheckpoints.vue'
+import DownloadButton from '../DownloadButton.vue'
+import { checkResultOf, checkInitial, uncheckedOf, withChecked } from '../ontology/formal.js'
+import { safeMarkdown } from '../../safeMarkdown.js'
+import { hidePaths } from '../../paths.js'
+import { inApp, openOutput } from '../../artifacts.js'
+import { useApp } from '../../stores/app.js'
+import { call, span } from './boardApi.js'
+import { setRedraft, clearRedraft } from './workBridge.js'
+
+const props = defineProps({ work: { type: Object, default: null }, instance: { type: Object, default: null } })
+const emit = defineEmits(['refresh'])
+const app = useApp()
+const router = useRouter()
+const w = computed(() => props.work)
+const inst = computed(() => props.instance?.inst || null)
+const now = ref(Date.now())
+let clock = null
+onMounted(() => {
+  clock = setInterval(() => { now.value = Date.now() }, 60_000)
+  // (the person's projects, for 「프로젝트에 묶기」 — not read at the app's first load)
+  if (!app.projects?.length) app.loadProjects().catch(() => {})
+})
+onBeforeUnmount(() => { clearInterval(clock); clearRedraft(redraft) })
+const md = (t) => safeMarkdown(hidePaths(String(t ?? '')), { html: 'text' })
+const ago = (at) => (at ? span(Math.max(0, now.value - at)) : '')
+const fullView = computed(() => `/routines/${encodeURIComponent(w.value?.instId || inst.value?.proc_inst_id || '')}`)
+const board = computed(() => (w.value?.board ? `/boards/${encodeURIComponent(w.value.board)}` : '/boards'))
+
+// ---------- tabs: the step now, then the earlier steps' outputs ----------
+const history = computed(() => w.value?.history || [])
+const tabs = computed(() => [...(w.value?.step ? [{ id: 'now', label: w.value.step.name, now: true }] : []), ...history.value.map((h) => ({ id: h.todoId, label: h.name, h }))])
+const tab = ref('now')
+watch(() => [w.value?.instId, w.value?.step?.id], () => { tab.value = tabs.value[0]?.id || 'now' }, { immediate: true })
+const tabEls = ref([])
+function onTabKey(e) {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+  const i = tabs.value.findIndex((t) => t.id === tab.value)
+  const j = (i + (e.key === 'ArrowRight' ? 1 : tabs.value.length - 1)) % tabs.value.length
+  tab.value = tabs.value[j].id
+  nextTick(() => tabEls.value[j]?.focus())
+}
+
+// ---------- the step's own output (a step of this person's) ----------
+const mine = computed(() => w.value?.state === 'mine')
+const choice = computed(() => w.value?.choice || null)
+// the choice field is the action row's (its buttons), not a field to fill
+const fields = computed(() => (w.value?.form?.fields || []).filter((f) => !choice.value || f.key !== choice.value.field))
+const items = computed(() => w.value?.checkpoints || [])
+// what the agent judged of each checkpoint (the instance page's TodoCard reads the same: the values the form opens with, else the draft's)
+const check = computed(() => checkResultOf(w.value?.values) || checkResultOf(w.value?.draft?.check))
+const values = ref({})
+const ver = ref(0)
+const checked = ref([])
+const blocked = ref(false)
+const busy = ref('')
+const err = ref('')
+const note = ref('')
+const sent = ref(null)
+const formRef = ref(null)
+const listEl = ref(null)
+const changed = ref([])
+const redrafting = ref(false)
+const fill = () => { values.value = { ...(w.value?.values || {}) }; checked.value = checkInitial(items.value, check.value); ver.value++ }
+// (a fresh step: its values · ticks from the draft; the same step read again — 5 s while it runs — keeps what the person typed and ticked)
+watch(() => w.value?.todoId, (id, was) => {
+  if (!id || id === was) return
+  fill()
+  sent.value = null
+  changed.value = []
+  err.value = ''
+  note.value = ''
+}, { immediate: true })
+// the agent wrote the draft again (after 「피드백 보내기」): its values fill the output
+watch(() => !!w.value?.drafting, (on, was) => { if (was && !on && mine.value) { fill(); note.value = '에이전트가 다시 쓴 초안을 출력에 채웠어요.' } })
+watch(mine, (m) => (m && fields.value.length ? setRedraft(redraft) : clearRedraft(redraft)), { immediate: true })
+const draftShown = computed(() => {
+  const d = w.value?.draft?.values || {}
+  return (w.value?.form?.fields || []).filter((f) => d[f.key] != null && d[f.key] !== '').map((f) => ({ key: f.key, label: f.text || f.key, text: String(d[f.key]) }))
+})
+const draftOpen = ref(false)
+const labelOf = (k) => (w.value?.form?.fields || []).find((f) => f.key === k)?.text || k
+const typed = () => ({ ...values.value, ...(formRef.value?.model || {}) })
+
+// 승인 · the step's choices: hand the form in (every checkpoint ticked)
+async function decide(option = null) {
+  if (uncheckedOf(items.value, checked.value).length) {
+    blocked.value = true
+    tab.value = 'now'
+    nextTick(() => listEl.value?.$el?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }))
+    return
+  }
+  blocked.value = false
+  err.value = ''
+  const vals = { ...typed(), ...(choice.value && option != null ? { [choice.value.field]: option } : {}) }
+  busy.value = option != null ? String(option) : 'ok'
+  try {
+    await call(`/todos/${encodeURIComponent(w.value.todoId)}/submit`, { method: 'POST', body: { values: withChecked(vals, items.value, checked.value) } })
+    sent.value = { decided: option }
+    setTimeout(() => emit('refresh'), 1200)
+  } catch (e) { err.value = `제출하지 못했어요. ${String(e.message || '').slice(0, 160)}` } finally { busy.value = '' }
+}
+
+// the model's values into the form (the conversation's redraft · a 「피드백 보내기」 without an agent)
+function take(r) {
+  values.value = { ...typed(), ...r.values }
+  changed.value = r.changed || []
+  if (r.met?.length) checked.value = [...new Set([...checked.value, ...r.met])]
+  if (changed.value.length) ver.value++
+  tab.value = 'now'
+}
+// the conversation's words → the agent's values in the form (MainView hands them here while this step is this person's)
+async function redraft(text) {
+  if (!w.value?.todoId || redrafting.value) return
+  redrafting.value = true
+  err.value = ''
+  try { take(await call(`/work/todos/${encodeURIComponent(w.value.todoId)}/redraft`, { method: 'POST', body: { ask: text, values: typed() } })) } catch (e) { err.value = e.message || '초안을 고치지 못했어요.' } finally { redrafting.value = false }
+}
+
+// ---------- the action row ----------
+const open = ref('') // 'feedback' | 'ask' | 'discard'
+const fbText = ref('')
+const askText = ref('')
+const why = ref('')
+const answers = ref([])
+const toggle = (k) => {
+  open.value = open.value === k ? '' : k
+  if (open.value) nextTick(() => document.querySelector(`[data-testid="work-${k}-box"] textarea`)?.focus())
+}
+async function sendFeedback() {
+  const text = fbText.value.trim()
+  if (!text || busy.value) return
+  busy.value = 'feedback'
+  err.value = ''
+  try {
+    const r = await call(`/work/todos/${encodeURIComponent(w.value.todoId)}/feedback`, { method: 'POST', body: { text, values: typed() } })
+    fbText.value = ''
+    open.value = ''
+    if (r.via === 'model') { take(r); note.value = '대화의 에이전트가 피드백대로 출력을 고쳤어요.' } else { note.value = '피드백을 이 단계의 에이전트에게 보냈어요 — 다시 쓴 초안이 오면 출력에 채워져요.'; emit('refresh') }
+  } catch (e) { err.value = e.message } finally { busy.value = '' }
+}
+async function sendAsk() {
+  const text = askText.value.trim()
+  if (!text || busy.value) return
+  busy.value = 'ask'
+  err.value = ''
+  try {
+    const r = await call(`/work/${encodeURIComponent(w.value.instId)}/ask`, { method: 'POST', body: { text, step: w.value.step?.id || '' } })
+    answers.value = [{ q: text, a: r.answer, at: Date.now() }, ...answers.value].slice(0, 5)
+    askText.value = ''
+  } catch (e) { err.value = e.message } finally { busy.value = '' }
+}
+async function discard() {
+  if (busy.value) return
+  busy.value = 'discard'
+  err.value = ''
+  try {
+    const r = await call(`/work/${encodeURIComponent(w.value.instId)}/discard`, { method: 'POST', body: { reason: why.value.trim() } })
+    router.push(r.board ? `/boards/${encodeURIComponent(r.board)}` : '/boards')
+  } catch (e) { err.value = e.message; busy.value = '' }
+}
+const onKey = (e, fn) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); fn() } }
+
+// ---------- nothing of this person's here: why, and what can be done ----------
+const reason = computed(() => w.value?.reason || { code: '' })
+const holders = computed(() => (w.value?.holders || []).join(', '))
+const nextName = computed(() => (w.value?.next || []).map((n) => n.name).join(' · '))
+const nextGate = computed(() => (w.value?.next || []).some((n) => n.kind === 'gateway'))
+const waitingOn = computed(() => (reason.value.on || []).map((k) => (w.value?.parallel || []).find((p) => p.key === k)?.name || props.instance?.steps?.find((s) => s.id === k)?.name || k).join(' · '))
+const acting = ref('')
+const told = ref('')
+async function act(kind) {
+  acting.value = kind
+  err.value = ''
+  try {
+    if (kind === 'resend') await call(`/work/todos/${encodeURIComponent(w.value.todoId)}/resend`, { method: 'POST' })
+    else if (kind === 'retry') await call(`/todos/${encodeURIComponent(w.value.todoId)}/retry`, { method: 'POST' })
+    else if (kind === 'notify') {
+      const r = await call(`/work/${encodeURIComponent(w.value.instId)}/notify`, { method: 'POST', body: { step: w.value.step?.id || '' } })
+      told.value = r.sent ? `관리자 ${r.sent}명에게 알렸어요` : '이미 알렸어요'
+    }
+    if (kind !== 'notify') setTimeout(() => emit('refresh'), 1500)
+  } catch (e) { err.value = e.message } finally { acting.value = '' }
+}
+
+// ---------- a parallel part: the case's other current steps ----------
+const switchTo = (k) => router.replace({ query: { step: k } })
+
+// ---------- the project the case hangs on ----------
+const picking = ref(false)
+const projects = computed(() => (app.projects || []).filter((p) => p.kind === 'project' || p.kind == null))
+async function setProject(id) {
+  picking.value = false
+  err.value = ''
+  try { await call(`/work/${encodeURIComponent(w.value.instId)}/project`, { method: 'PUT', body: { projectId: id } }); emit('refresh') } catch (e) { err.value = e.message }
+}
+function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'noopener') }
+</script>
+
+<template>
+  <div class="wp" data-testid="work-panel" :data-state="w?.state || 'loading'" :data-reason="reason.code || null">
+    <div v-if="!w" class="loading shimmer-text" data-testid="work-loading">지금 단계를 여는 중…</div>
+    <template v-else>
+      <!-- the step: its name, the case, who, how long; the way back to the board and to the whole case -->
+      <div class="top">
+        <router-link class="back press" :to="board" aria-label="보드로" data-testid="work-back"><Icon name="back" :size="16" /></router-link>
+        <div class="tt">
+          <p class="case" data-no-i18n>{{ inst?.proc_inst_name || instance?.def?.name }}</p>
+          <h2 class="serif" data-testid="work-step"><span data-no-i18n>{{ w.step?.name || instance?.def?.name }}</span></h2>
+          <p class="meta">
+            <span v-if="w.step?.role" data-no-i18n>{{ w.step.role }}</span>
+            <span v-if="holders" data-no-i18n data-testid="work-holders">· {{ holders }}</span>
+            <span v-if="w.since && w.state !== 'closed'" :class="{ long: now - w.since > 48 * 3600e3 }" data-testid="work-since">· {{ ago(w.since) }}째</span>
+          </p>
+        </div>
+      </div>
+      <div class="links">
+        <router-link class="lk" :to="fullView" data-testid="work-full">건 전체 보기 →</router-link>
+        <span v-if="w.project" class="pj" data-testid="work-project">
+          <router-link :to="`/projects/${w.project.id}`" class="pjn"><Icon name="folder" :size="13" /> <span data-no-i18n>{{ w.project.title }}</span></router-link>
+          <button class="x press" aria-label="프로젝트에서 빼기" data-testid="work-project-off" @click="setProject(null)">✕</button>
+        </span>
+        <span v-else-if="!w.linkedElsewhere && projects.length && w.state !== 'map'" class="pjw">
+          <button class="lk press" data-testid="work-project-pick" @click="picking = !picking">프로젝트에 묶기</button>
+          <span v-if="picking" class="menu glass" data-testid="work-project-menu">
+            <button v-for="p in projects.slice(0, 12)" :key="p.id" class="mi press" :data-project="p.id" @click="setProject(p.id)"><span data-no-i18n>{{ p.title || '프로젝트' }}</span></button>
+          </span>
+        </span>
+      </div>
+      <!-- a parallel part: the case is in several steps — one at a time -->
+      <div v-if="w.parallel?.length > 1" class="par" role="tablist" aria-label="함께 진행 중인 단계" data-testid="work-parallel">
+        <button v-for="p in w.parallel" :key="p.key" class="pp press" :class="{ on: p.key === w.step?.id }" role="tab" :aria-selected="p.key === w.step?.id" @click="switchTo(p.key)">
+          <span data-no-i18n>{{ p.name }}</span><i v-if="p.mine" class="dot" title="내 차례" />
+        </button>
+      </div>
+
+      <!-- why there is nothing of mine to hand in here -->
+      <section v-if="!mine && reason.code" class="why glass" :class="reason.code" data-testid="work-why">
+        <template v-if="reason.code === 'not_advanced'">
+          <b>다음 단계로 넘어가지 못했어요</b>
+          <p data-testid="work-why-text">「{{ w.step.name }}」 단계는 {{ ago(reason.at) }} 전에 끝났는데, 다음 「{{ nextName }}」이 시작되지 않았어요.</p>
+          <p v-if="nextGate" class="sub">엔진이 넘기다 멈췄거나, 갈림길의 조건에 맞는 길이 없었을 수 있어요.</p>
+          <p v-else class="sub">엔진이 넘기다 멈췄을 수 있어요.</p>
+        </template>
+        <template v-else-if="reason.code === 'submitted'"><b>제출됐어요</b><p>엔진이 다음 단계로 옮기는 중이에요.</p></template>
+        <template v-else-if="reason.code === 'waiting'"><b>이 단계는 끝났어요</b><p>함께 진행 중인 「{{ waitingOn }}」 단계를 기다려요.</p></template>
+        <template v-else-if="reason.code === 'no_todo'"><b>이 단계의 할 일이 없어요</b><p>엔진이 이 단계에 왔다고 적었지만 할 일을 만들지 않았어요.</p></template>
+        <template v-else-if="reason.code === 'not_reached'"><b>아직 이 단계에 오지 않았어요</b></template>
+        <template v-else-if="reason.code === 'held'"><b>지도에서 「진행」을 기다리는 단계예요</b><p>건 전체 화면에서 진행할 수 있어요.</p></template>
+        <template v-else-if="reason.code === 'agent_failed'">
+          <b>에이전트가 오류로 멈췄어요</b>
+          <p v-if="reason.failure?.error" class="sub" data-no-i18n>{{ String(reason.failure.error).slice(0, 200) }}</p>
+        </template>
+        <template v-else-if="reason.code === 'agent_running'"><b>에이전트가 하는 중이에요</b><p v-if="reason.at">{{ ago(reason.at) }}째</p></template>
+        <template v-else-if="reason.code === 'agent_queued'">
+          <b>에이전트를 기다리는 중이에요</b>
+          <p v-if="reason.at">{{ ago(reason.at) }}째 — 에이전트가 이 일을 아직 가져가지 않았어요.</p>
+        </template>
+        <template v-else-if="reason.code === 'others'"><b>{{ holders || '다른 사람' }} 님의 차례예요</b><p>지시와 초안은 볼 수 있지만, 내는 것은 그 사람이 해요.</p></template>
+        <template v-else-if="reason.code === 'closed'"><b>끝난 건이에요</b><p v-if="reason.at">{{ ago(reason.at) }} 전에 끝났어요.</p></template>
+        <template v-else-if="reason.code === 'map'"><b>지도에서 바로 도는 건이에요</b><p>건 전체 화면에서 봐요.</p></template>
+        <template v-else-if="reason.code === 'discarded'"><b>버린 건이에요</b><p data-testid="work-why-text">{{ reason.at ? `${ago(reason.at)} 전에 버렸어요.` : '이 건은 버렸어요.' }} 앞 단계 산출물은 볼 수 있지만, 다시 진행 · 피드백은 하지 않아요.</p></template>
+        <div v-if="w.actions?.length" class="acts">
+          <button v-if="w.actions.includes('resend')" class="b main press" :disabled="!!acting" data-testid="work-resend" @click="act('resend')">{{ acting === 'resend' ? '다시 넘기는 중…' : '다시 진행' }}</button>
+          <button v-if="w.actions.includes('retry')" class="b main press" :disabled="!!acting" data-testid="work-retry" @click="act('retry')">{{ acting === 'retry' ? '다시 시도하는 중…' : '다시 시도' }}</button>
+          <button v-if="w.actions.includes('notify')" class="b press" :disabled="!!acting || !!told" data-testid="work-notify" @click="act('notify')">{{ told || '관리자에게 알리기' }}</button>
+        </div>
+        <p v-if="w.actions?.includes('resend')" class="hint">「다시 진행」은 이 단계가 낸 값 그대로 엔진에 다시 넘겨, 다음 단계부터 이어 가게 해요.</p>
+      </section>
+
+      <!-- the tabs: the step now, then each earlier step's output (the change board's 문서 tabs) -->
+      <div v-if="tabs.length" class="tabs" role="tablist" aria-label="단계 산출물" data-testid="work-tabs" @keydown="onTabKey">
+        <button v-for="(t, i) in tabs" :key="t.id" :ref="(el) => (tabEls[i] = el)" type="button" class="tab" role="tab" :aria-selected="tab === t.id" :tabindex="tab === t.id ? 0 : -1"
+          :data-tab="t.now ? 'now' : t.h.activity" data-testid="work-tab" @click="tab = t.id">
+          <span v-if="t.now" class="nowdot" aria-hidden="true" /><span data-no-i18n>{{ t.label }}</span>
+        </button>
+      </div>
+
+      <!-- 지금: the step itself -->
+      <div v-if="w.step" v-show="tab === 'now'" class="panel" role="tabpanel" data-testid="work-now">
+        <section v-if="w.step.instruction || w.step.description" class="sec" data-testid="work-instruction">
+          <h5>지시</h5>
+          <div class="ins md" data-no-i18n v-html="md(w.step.instruction || w.step.description)" />
+          <p v-if="w.step.instruction && w.step.description" class="sub" data-no-i18n>{{ w.step.description }}</p>
+        </section>
+
+        <section v-if="mine || draftShown.length" class="sec" data-testid="work-draft">
+          <h5>에이전트 초안 <small v-if="draftShown.length && w.draftAt && !w.drafting">{{ ago(new Date(w.draftAt).getTime()) }} 전 · 아래 출력에 채워 두었어요</small></h5>
+          <p v-if="w.drafting" class="shimmer-text" data-testid="work-drafting">에이전트가 초안을 쓰는 중이에요</p>
+          <div v-else-if="draftShown.length" class="draft" :class="{ open: draftOpen }">
+            <div v-for="x in draftShown" :key="x.key" class="dv"><span class="dl">{{ x.label }}</span><div class="md" data-no-i18n v-html="md(x.text)" /></div>
+            <button class="more press" :aria-label="draftOpen ? '접기' : '펼치기'" @click="draftOpen = !draftOpen"><Icon name="chevron" :size="14" :style="{ rotate: draftOpen ? '-90deg' : '90deg' }" /></button>
+          </div>
+          <p v-else class="none">에이전트 초안이 없어요 — 아래 대화창에 쓰면 에이전트가 출력을 채워 줘요.</p>
+          <ol v-if="w.feedback?.length" class="fbs" data-testid="work-feedback-list">
+            <li v-for="(f, k) in w.feedback" :key="k"><span class="when">{{ ago(f.at) }} 전 · 보낸 피드백</span><span data-no-i18n>{{ f.text }}</span></li>
+          </ol>
+        </section>
+
+        <OntoCheckpoints v-if="items.length" ref="listEl" v-model="checked" :items="items" :check="check" :blocked="blocked" :readonly="!mine || !!sent" />
+
+        <section v-if="mine" class="sec out" data-testid="work-output">
+          <h5>출력 <small>확인하고 고친 뒤 아래에서 결정해요</small></h5>
+          <p v-if="redrafting" class="shimmer-text" data-testid="work-redrafting">에이전트가 출력을 고치는 중이에요</p>
+          <p v-else-if="changed.length" class="chg" data-testid="work-changed">에이전트가 고친 칸: {{ changed.map(labelOf).join(' · ') }}</p>
+          <div v-if="sent" class="sent glass" data-testid="work-sent">
+            <Icon name="check" :size="16" /> <span>{{ sent.decided ? `「${sent.decided}」으로 냈어요` : '냈어요' }} — 엔진이 다음 단계로 옮겨요.</span>
+            <router-link class="lk" :to="board">보드로 →</router-link>
+          </div>
+          <FormCard v-else-if="fields.length" :key="`${w.todoId}:${ver}`" ref="formRef" bare :fields="fields" :values="values" :busy="!!busy" />
+          <p v-else class="none">{{ w.step.description || '확인한 뒤 결정해요.' }}</p>
+        </section>
+        <section v-else-if="w.output && Object.keys(w.output).length" class="sec" data-testid="work-handed">
+          <h5>이 단계가 낸 것</h5>
+          <div class="draft open">
+            <div v-for="f in (w.form?.fields || []).filter((f) => w.output[f.key] != null && w.output[f.key] !== '')" :key="f.key" class="dv"><span class="dl">{{ f.text || f.key }}</span><div class="md" data-no-i18n v-html="md(w.output[f.key])" /></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- an earlier step's output -->
+      <div v-for="h in history" v-show="tab === h.todoId" :key="h.todoId" class="panel" role="tabpanel" :data-activity="h.activity" data-testid="work-earlier">
+        <p class="who">
+          <span data-no-i18n>{{ h.by || '' }}</span><span v-if="h.agent" class="tag">에이전트</span><span v-if="h.at">· {{ ago(h.at) }} 전에 냈어요</span>
+        </p>
+        <div v-if="h.fields.length" class="doc">
+          <div v-for="f in h.fields" :key="f.key" class="dv" :data-field="f.key">
+            <span class="dl" data-no-i18n>{{ f.label }}</span>
+            <template v-if="f.kind === 'file'">
+              <button v-if="inApp(f.file)" class="chip press" @click="openFile(f.file)"><Icon name="doc" :size="15" /><span class="cn" data-no-i18n>{{ f.file.name }}</span></button>
+              <DownloadButton v-else class="chip" :label="`${f.file.name} 내려받기`" :source="{ url: f.file.url, name: f.file.name }"><Icon name="doc" :size="15" /><span class="cn" data-no-i18n>{{ f.file.name }}</span></DownloadButton>
+            </template>
+            <div v-else class="md" data-no-i18n v-html="md(f.text)" />
+          </div>
+        </div>
+        <p v-else class="none">이 단계는 값을 남기지 않았어요.</p>
+      </div>
+
+      <!-- the action row (the change board's 검수 · 피드백): 승인 or the step's choices · 피드백 보내기 · 질문하기 · 버림 -->
+      <section v-if="w.state !== 'map'" class="actbar" data-testid="work-actions">
+        <div class="act-row">
+          <template v-if="mine && !sent">
+            <template v-if="choice">
+              <button v-for="(o, n) in choice.options" :key="o.key" type="button" class="ab press" :class="{ main: n === 0 }" :disabled="!!busy || redrafting || !!w.drafting"
+                :data-choice="o.key" data-testid="work-decide" @click="decide(o.key)">
+                <b>{{ busy === String(o.key) ? '내는 중…' : o.label }}</b><span class="sub2">「{{ o.label }}」으로 내기 → 다음 단계</span>
+              </button>
+            </template>
+            <button v-else type="button" class="ab main press" :disabled="!!busy || redrafting || !!w.drafting" data-testid="work-decide" @click="decide()">
+              <b>{{ busy === 'ok' ? '내는 중…' : '승인' }}</b><span class="sub2">출력 그대로 내기 → 다음 단계</span>
+            </button>
+            <button type="button" class="ab press" :class="{ on: open === 'feedback' }" :aria-expanded="open === 'feedback'" :disabled="!!w.drafting" data-act="feedback" data-testid="work-feedback" @click="toggle('feedback')">
+              <b>피드백 보내기</b><span class="sub2">{{ w.agentWrites ? '에이전트가 다시 써요' : '에이전트가 출력을 고쳐요' }}</span>
+            </button>
+          </template>
+          <button type="button" class="ab press" :class="{ on: open === 'ask' }" :aria-expanded="open === 'ask'" data-act="ask" data-testid="work-ask" @click="toggle('ask')">
+            <b>질문하기</b><span class="sub2">답만 받아요 · 재작업 아님</span>
+          </button>
+          <button v-if="w.canDiscard && !sent" type="button" class="ab danger press" :class="{ on: open === 'discard' }" :aria-expanded="open === 'discard'" data-act="discard" data-testid="work-discard" @click="toggle('discard')">
+            <b>버림</b><span class="sub2">이 건을 그만둬요</span>
+          </button>
+        </div>
+
+        <div v-if="open === 'feedback'" class="box glass" data-testid="work-feedback-box">
+          <p class="lead">{{ w.agentWrites ? '이 단계의 에이전트에게 보내요 — 피드백대로 초안을 다시 쓰고, 다 쓰면 출력에 채워져요.' : '대화의 에이전트가 피드백대로 출력을 고쳐 채워요. 내는 것은 결정 단추를 누를 때예요.' }}</p>
+          <textarea v-model="fbText" rows="3" maxlength="4000" aria-label="피드백 글" placeholder="무엇을 어떻게 고칠지 적어 주세요" @keydown="onKey($event, sendFeedback)" />
+          <div class="foot"><span class="faint">⌘/Ctrl + Enter 로 보내기</span>
+            <button type="button" class="b press" @click="open = ''">접기</button>
+            <button type="button" class="b main press" :disabled="!fbText.trim() || !!busy" data-testid="work-feedback-send" @click="sendFeedback">{{ busy === 'feedback' ? '보내는 중…' : '피드백 보내기' }}</button>
+          </div>
+        </div>
+        <div v-if="open === 'ask'" class="box glass" data-testid="work-ask-box">
+          <p class="lead">진행 상황 · 까닭 · 앞 단계 산출물의 내용 같은 것을 물어요. 질문은 작업 지시가 아니라서 아무것도 바뀌지 않아요.</p>
+          <textarea v-model="askText" rows="2" maxlength="2000" aria-label="묻고 싶은 것" placeholder="묻고 싶은 것" @keydown="onKey($event, sendAsk)" />
+          <div class="foot"><span class="faint">⌘/Ctrl + Enter 로 보내기</span>
+            <button type="button" class="b press" @click="open = ''">접기</button>
+            <button type="button" class="b main press" :disabled="!askText.trim() || !!busy" data-testid="work-ask-send" @click="sendAsk">{{ busy === 'ask' ? '묻는 중…' : '질문 보내기' }}</button>
+          </div>
+        </div>
+        <div v-if="open === 'discard'" class="box glass danger" role="alertdialog" aria-label="버림 확인" data-testid="work-discard-box">
+          <p class="lead"><b>이 건을 버릴까요?</b> 열린 단계를 멈추고, 보드와 목록에서 빠져요. 관리자는 Classic 의 휴지통에서 되살릴 수 있어요.</p>
+          <textarea v-model="why" rows="2" maxlength="1000" aria-label="까닭" placeholder="까닭(선택 — 건의 대화에 남아요)" />
+          <div class="foot">
+            <button type="button" class="b press" @click="open = ''">취소</button>
+            <button type="button" class="b red press" :disabled="!!busy" data-testid="work-discard-ok" @click="discard">{{ busy === 'discard' ? '버리는 중…' : '버리기' }}</button>
+          </div>
+        </div>
+        <ul v-if="answers.length" class="answers" data-testid="work-answers">
+          <li v-for="x in answers" :key="x.at" class="glass"><p class="q" data-no-i18n>{{ x.q }}</p><div class="md" data-no-i18n v-html="md(x.a)" /></li>
+        </ul>
+        <p v-if="note" class="note" role="status" data-testid="work-note">{{ note }}</p>
+        <p v-if="blocked" class="err" data-testid="work-blocked">완료 기준을 모두 체크해야 낼 수 있어요.</p>
+        <p v-if="err" class="err" role="alert" data-testid="work-error">{{ err }}</p>
+      </section>
+      <div class="divider">{{ mine && fields.length ? '이 단계의 출력에 대해 에이전트와 이야기해요' : '이 프로세스에 대해 물어보세요' }}</div>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.wp { display: flex; flex-direction: column; gap: 14px; animation: blur-in .4s var(--spring) both; }
+.loading { padding: 18px 8px; font-size: 14px; }
+.top { display: flex; gap: 10px; align-items: flex-start; padding: 4px 4px 0; }
+.back { flex: none; width: 34px; height: 34px; margin-top: 4px; border-radius: 17px; display: grid; place-items: center; background: var(--button-bg); color: var(--text-secondary); text-decoration: none; }
+.tt { min-width: 0; }
+.case { margin: 0; font-size: 13px; color: var(--text-secondary); overflow-wrap: anywhere; }
+h2 { margin: 2px 0 4px; font-size: 28px; font-weight: 300; line-height: 1.2; }
+.meta { margin: 0; font-size: 13px; color: var(--text-secondary); display: flex; flex-wrap: wrap; gap: 0 5px; }
+.meta .long { color: #c2410c; font-weight: 600; }
+.links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 0 6px; position: relative; }
+.lk { font-size: 13px; color: var(--text-secondary); text-decoration: none; }
+.lk:hover { color: var(--text-primary); }
+.pj { display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 0 4px 0 10px; border-radius: 14px; background: var(--field-bg); font-size: 12.5px; }
+.pjn { display: inline-flex; align-items: center; gap: 5px; color: var(--text-primary); text-decoration: none; max-width: 220px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.x { width: 22px; height: 22px; border-radius: 11px; font-size: 11px; color: var(--text-tertiary); }
+.pjw { position: relative; }
+.menu { position: absolute; top: 24px; left: 0; z-index: 5; min-width: 200px; max-width: 280px; padding: 6px; border-radius: 16px; display: flex; flex-direction: column; box-shadow: var(--shadow-card); }
+.mi { text-align: left; padding: 8px 10px; border-radius: 10px; font-size: 13.5px; color: var(--text-primary); }
+.mi:hover { background: var(--field-bg); }
+.par { display: flex; gap: 6px; flex-wrap: nowrap; overflow-x: auto; padding: 0 4px; }
+.pp { flex: none; height: 30px; padding: 0 12px; border-radius: 15px; background: var(--field-bg); font-size: 13px; color: var(--text-secondary); display: inline-flex; align-items: center; gap: 6px; }
+.pp.on { background: var(--ink); color: var(--ink-inverse); }
+.pp .dot { width: 7px; height: 7px; border-radius: 4px; background: #e0a030; }
+.why { border-radius: 22px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.why b { font-size: 15.5px; font-weight: 600; }
+.why p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-primary); }
+.why .sub, .sub { color: var(--text-secondary); font-size: 13px; }
+.why.not_advanced, .why.agent_failed, .why.no_todo { border: 1.5px solid color-mix(in srgb, #e0613f 55%, transparent); }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.hint { margin: 2px 4px 0; font-size: 12.5px; color: var(--text-tertiary); line-height: 1.45; }
+.b { height: 38px; padding: 0 16px; border-radius: 19px; font-size: 14px; background: var(--button-bg); color: var(--text-primary); white-space: nowrap; }
+.b.main { background: var(--ink); color: var(--ink-inverse); }
+.b.red { background: var(--color-error, #e5484d); color: #fff; }
+.b:disabled { opacity: .5; }
+/* tabs — the change board's 문서 tabs: a scrolling row, the open one underlined */
+.tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--hairline); margin: 2px 0 -4px; padding: 0 2px; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 12px; font-size: 14px; color: var(--text-secondary); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; border-radius: 8px 8px 0 0; }
+.tab:hover { background: var(--field-bg); }
+.tab[aria-selected="true"] { color: var(--text-primary); font-weight: 600; border-bottom-color: var(--ink); }
+.nowdot { width: 7px; height: 7px; border-radius: 4px; background: #e0a030; }
+.panel { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.who { margin: 0 6px; font-size: 13px; color: var(--text-secondary); display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
+.tag { font-size: 11.5px; padding: 1px 7px; border-radius: 8px; background: var(--field-bg); color: var(--text-secondary); }
+.sec { display: flex; flex-direction: column; gap: 8px; }
+h5 { margin: 0 6px; font-size: 13px; font-weight: 600; color: var(--text-secondary); display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+h5 small { font-weight: 400; color: var(--text-tertiary); font-size: 12px; }
+.ins { border-radius: 18px; padding: 12px 14px; background: var(--bubble-agent-bg); font-size: 14.5px; line-height: 1.55; }
+.draft { position: relative; border-radius: 20px; padding: 10px 14px 14px; background: var(--bubble-agent-bg); max-height: 190px; overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.draft.open { max-height: none; -webkit-mask-image: none; mask-image: none; }
+.doc { border-radius: 20px; padding: 6px 14px 14px; background: var(--bubble-agent-bg); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.dv { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; min-width: 0; }
+.dl { font-size: 12px; color: var(--text-tertiary); }
+.dv .md { font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.more { position: absolute; right: 8px; bottom: 6px; width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center; background: var(--regular-solid-bg); box-shadow: 0 1px 6px rgba(0 0 0 / .12); }
+.none { margin: 0 6px; font-size: 13.5px; color: var(--text-secondary); }
+.fbs { list-style: none; margin: 0; padding: 0 6px; display: flex; flex-direction: column; gap: 6px; }
+.fbs li { display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; padding-left: 10px; border-left: 2px solid var(--hairline); }
+.fbs .when { font-size: 12px; color: var(--text-tertiary); }
+.chip { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: 36px; max-width: 100%; padding: 0 12px; border-radius: 18px; background: var(--field-bg); color: var(--text-primary); font-size: 13px; text-decoration: none; }
+.cn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md :deep(p) { margin: 0 0 .5em; } .md :deep(ul), .md :deep(ol) { margin: 0 0 .5em; padding-left: 1.2em; }
+.md :deep(table) { border-collapse: collapse; font-size: 12.5px; display: block; max-width: 100%; overflow-x: auto; } .md :deep(td), .md :deep(th) { padding: 3px 6px; border-bottom: 1px solid var(--hairline); white-space: nowrap; }
+.md :deep(h2), .md :deep(h3) { font-size: 15px; margin: .2em 0 .5em; }
+.out :deep(.form) { max-width: none; }
+.chg { margin: 0 6px; font-size: 13px; color: var(--color-info, #2a78d6); }
+.sent { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-radius: 18px; padding: 12px 14px; font-size: 14px; }
+/* the action row — the change board's 검수 · 피드백 buttons: a label and what it does */
+.actbar { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--hairline); }
+.act-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.ab { flex: 1 1 calc(50% - 4px); min-height: 52px; padding: 7px 14px; border-radius: 18px; background: var(--button-bg); color: var(--text-primary); display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; text-align: left; }
+.ab b { font-size: 14.5px; font-weight: 600; }
+.ab .sub2 { font-size: 11.5px; opacity: .75; }
+.ab.main { background: var(--ink); color: var(--ink-inverse); }
+.ab.on { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.ab.danger { color: var(--color-error, #e5484d); }
+.ab:disabled { opacity: .5; }
+@media (min-width: 720px) { .ab { flex: 0 1 auto; min-width: 150px; } }
+.box { border-radius: 20px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.box.danger { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-error, #e5484d) 50%, transparent); }
+.box .lead { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--text-secondary); }
+.box .lead b { color: var(--text-primary); }
+.box textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 60px; border-radius: 14px; border: 0; padding: 10px 12px; font: inherit; font-size: 14.5px; background: var(--field-bg); color: var(--text-primary); }
+.box .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.box .foot .faint { margin-right: auto; font-size: 12px; color: var(--text-tertiary); }
+.answers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.answers li { border-radius: 18px; padding: 10px 14px; }
+.answers .q { margin: 0 0 4px; font-size: 13px; color: var(--text-secondary); }
+.answers .md { font-size: 14px; line-height: 1.55; }
+.note { margin: 0 6px; font-size: 13px; color: var(--color-info, #2a78d6); }
+.err { margin: 0 6px; color: var(--color-error, #e5484d); font-size: 13px; }
+.divider { text-align: center; font-size: 13px; color: var(--text-tertiary); padding-top: 14px; border-top: 1px solid var(--hairline); margin-top: 4px; }
+:root[data-theme="dark"] .why.not_advanced, :root[data-theme="dark"] .why.agent_failed { border-color: color-mix(in srgb, #ff8a65 55%, transparent); }
+</style>

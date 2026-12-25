@@ -6,29 +6,36 @@
 //   /boards/:defId     one definition: a column per step, a card per instance where the engine left it (a parallel part: in several columns —
 //                      the first in full, the others a shadow), per column how many and how long (the bottleneck marked), filters,
 //                      and a step's work items of mine handed in together with one choice (단계별 일괄 처리 — each through the engine's hand-in)
-// A card opens the existing instance page (/routines/<instId> — its steps, its form, its conversation); 「＋ 신청」 starts an instance with the
-// definition's own start form (the existing start). Nothing is moved here by hand: the engine moves instances. Server: routes/boards.js.
+// A card opens its case at the step of its column (/routines/<instId>/work?step=<column> — the 지금 단계 업무 화면, change
+// process-board-first-workitem-view: the step's instruction, the agent's draft, the earlier steps' outputs as tabs, 승인 · 피드백 · 질문 · 버림);
+// a finished case opens the instance page (/routines/<instId>). The hub is the 「프로세스」 tab's first page — the busiest processes first, the
+// process map and the routine list links on it. ?project=<id> looks at one project's cases only (the project's 「프로세스 N건」 chip).
+// 「＋ 신청」 starts an instance with the definition's own start form (the existing start — in a project's view, hung on that project). Nothing
+// is moved here by hand: the engine moves instances. Server: routes/boards.js.
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TopBar from '../components/TopBar.vue'
 import RequestSheet from '../components/board/RequestSheet.vue'
 import { events } from '../api.js'
 import { narrow } from '../viewport.js'
+import { useApp } from '../stores/app.js'
 import { call, columnColor, span, nameOf } from '../components/board/boardApi.js'
 
 const route = useRoute()
 const router = useRouter()
+const app = useApp()
 const err = ref('')
 const hub = ref(null)
 const d = ref(null)
 const noDef = ref(false)
 const requesting = ref(false)
 const id = computed(() => (route.params.defId ? String(route.params.defId) : null))
-const F = computed(() => ({ stage: String(route.query.stage || ''), status: String(route.query.status || ''), owner: String(route.query.owner || ''), q: String(route.query.q || '') }))
+const F = computed(() => ({ stage: String(route.query.stage || ''), status: String(route.query.status || ''), owner: String(route.query.owner || ''), q: String(route.query.q || ''), project: String(route.query.project || '') }))
+const pq = computed(() => (F.value.project ? `?project=${encodeURIComponent(F.value.project)}` : ''))
 const search = ref(String(route.query.q || ''))
 
 async function loadHub() {
-  try { hub.value = await call('/boards'); err.value = '' } catch (e) { err.value = e.message }
+  try { hub.value = await call(`/boards${pq.value}`); err.value = '' } catch (e) { err.value = e.message }
 }
 async function loadBoard() {
   if (!id.value) return
@@ -54,7 +61,7 @@ onMounted(() => {
   sync()
   // the engine moved an instance (lib/engine.js watchInstance → 'process'): the board follows; and every 30 seconds
   off = events((t) => { if (t === 'process' || t === 'reconnect') { clearTimeout(soon); soon = setTimeout(sync, 600) } })
-  every = setInterval(() => { if (document.visibilityState === 'visible') sync() }, 30000)
+  every = setInterval(() => { now.value = Date.now(); if (document.visibilityState === 'visible') sync() }, 30000)
 })
 onBeforeUnmount(() => { off?.(); clearInterval(every); clearTimeout(soon) })
 
@@ -69,7 +76,10 @@ watch(search, (v) => { clearTimeout(typing); typing = setTimeout(() => setQ({ q:
 const openCount = computed(() => (d.value?.cards || []).filter((c) => !c.closed).length)
 const neck = computed(() => (d.value?.bottleneck ? { col: d.value.bottleneck, s: d.value.stats[d.value.bottleneck] } : null))
 const wait = (card, colKey) => (card.since?.[colKey] ? d.value.now - card.since[colKey] : null)
-const openInst = (c) => router.push(`/routines/${encodeURIComponent(c.id)}`)
+// an open case at the step of the column it was in; a finished one, its whole page
+const openInst = (c, col) => router.push(c.closed ? `/routines/${encodeURIComponent(c.id)}` : `/routines/${encodeURIComponent(c.id)}/work?step=${encodeURIComponent(col.key)}`)
+const now = ref(Date.now())
+const moved = (at) => (at ? span(Math.max(0, now.value - at)) : '')
 
 // ---------- 단계별 일괄 처리: one column, my work items there, one choice ----------
 const batch = ref(null) // {col, picked: Set of todo ids, busy, results: {todoId: {ok, error}}}
@@ -101,13 +111,17 @@ const sent = async () => { requesting.value = false; await loadBoard() }
           <h1>프로세스 보드</h1>
           <span class="sub">프로세스마다 건이 어느 단계에 얼마나 쌓였는지 보고, 승인할 일을 한꺼번에 처리해요</span>
           <span class="sp" />
-          <router-link class="lk" to="/process-map">프로세스 지도 →</router-link>
+          <router-link class="lk" to="/routines" data-testid="board-hub-list">진행 중인 건 목록 →</router-link>
+          <router-link v-if="app.me?.ontology !== false" class="lk" to="/process-map" data-testid="board-hub-map">프로세스 지도 →</router-link>
         </div>
+        <p v-if="hub?.project" class="pjf" data-testid="board-project"><span>{{ `프로젝트 「${hub.project.title}」의 건만` }}</span>
+          <router-link class="x press" :to="{ query: {} }" aria-label="프로젝트 거르기 풀기">✕</router-link></p>
         <div v-if="hub" class="boards">
-          <button v-for="x in hub.boards" :key="x.id" class="bcard glass press" data-testid="board-hub-item" :data-def="x.id" @click="router.push(`/boards/${encodeURIComponent(x.id)}`)">
+          <button v-for="x in hub.boards" :key="x.id" class="bcard glass press" data-testid="board-hub-item" :data-def="x.id" @click="router.push(`/boards/${encodeURIComponent(x.id)}${pq}`)">
             <span class="nm" data-no-i18n>{{ x.name }}</span>
             <span v-if="x.description" class="ds" data-no-i18n>{{ x.description }}</span>
             <span class="nums">진행 중 {{ x.open }}건 · 내 차례 {{ x.mine }}건</span>
+            <span v-if="x.last" class="mv" data-testid="board-hub-moved">최근 움직임 {{ moved(x.last) }} 전</span>
           </button>
           <p v-if="!hub.boards.length" class="empty">등록된 프로세스 정의가 없어요. 프로세스 정의가 있어야 보드가 생겨요.</p>
         </div>
@@ -139,6 +153,10 @@ const sent = async () => { requesting.value = false; await loadBoard() }
             <option value="">모든 담당</option><option v-for="o in owners" :key="o.id" :value="o.id">{{ o.name }}</option>
           </select>
           <input v-model="search" class="q" type="search" placeholder="양식 값 · 이름으로 찾기" data-testid="board-filter-q" aria-label="찾기">
+          <select v-if="d.projects?.length || F.project" :value="F.project" data-testid="board-filter-project" aria-label="프로젝트" @change="setQ({ project: $event.target.value })">
+            <option value="">모든 프로젝트</option><option v-for="p in d.projects || []" :key="p.id" :value="p.id">{{ p.title }}</option>
+            <option v-if="d.project && !(d.projects || []).some((p) => p.id === d.project.id)" :value="d.project.id">{{ d.project.title }}</option>
+          </select>
         </div>
         <p class="sum" data-testid="board-summary">
           진행 중 {{ openCount }}건<template v-if="d.cards.length !== d.total"> · 거른 결과 {{ d.cards.length }}/{{ d.total }}건</template>
@@ -171,7 +189,7 @@ const sent = async () => { requesting.value = false; await loadBoard() }
               <label v-if="batch?.col === c.key && x.mine?.[c.key]" class="pick" @click.stop>
                 <input type="checkbox" :checked="batch.picked.has(x.mine[c.key])" :disabled="!!batch.busy" data-testid="board-batch-pick" @change="toggle(x.mine[c.key])">
               </label>
-              <button class="cb press" @click="openInst(x)">
+              <button class="cb press" @click="openInst(x, c)">
                 <span class="t" data-no-i18n>{{ x.title }}</span>
                 <span class="m">
                   <span v-if="x.owners.length" class="ow" data-no-i18n>{{ x.owners.map((o) => nameOf(d.people, o)).filter(Boolean).join(', ') }}</span>
@@ -190,7 +208,7 @@ const sent = async () => { requesting.value = false; await loadBoard() }
       </div>
       <p v-if="err" class="err glass" data-testid="board-error">{{ err }}</p>
     </div>
-    <RequestSheet v-if="requesting && d" :def-id="d.board.id" :name="d.board.name" :form="d.startForm" @close="requesting = false" @sent="sent" />
+    <RequestSheet v-if="requesting && d" :def-id="d.board.id" :name="d.board.name" :form="d.startForm" :project-id="d.project?.id || ''" @close="requesting = false" @sent="sent" />
   </div>
 </template>
 
@@ -208,6 +226,9 @@ h1 { margin: 0; font-size: 26px; font-weight: 500; letter-spacing: -0.02em; }
 .bcard .nm { font-size: 20px; font-weight: 500; letter-spacing: -0.02em; }
 .bcard .ds { font-size: 13px; color: var(--text-secondary); line-height: 1.4; }
 .nums { font-size: 13px; color: var(--text-secondary); }
+.mv { font-size: 12px; color: var(--text-tertiary); }
+.pjf { display: inline-flex; align-items: center; gap: 6px; margin: -4px 0 12px; height: 30px; padding: 0 6px 0 12px; border-radius: 15px; background: var(--field-bg); font-size: 13px; }
+.pjf .x { width: 22px; height: 22px; border-radius: 11px; display: grid; place-items: center; font-size: 11px; color: var(--text-tertiary); text-decoration: none; }
 .empty { color: var(--text-secondary); font-size: 14.5px; line-height: 1.5; }
 .b { height: 38px; padding: 0 16px; border-radius: 19px; font-size: 14px; background: var(--button-bg); color: var(--text-primary); white-space: nowrap; display: inline-flex; align-items: center; text-decoration: none; }
 .b.main { background: var(--ink); color: var(--ink-inverse); }

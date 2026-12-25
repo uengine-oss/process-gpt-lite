@@ -376,6 +376,8 @@ test('F-MAP-05 「마이닝」은 따로 없다: 어디에도 「프로세스 �
     if (opts === DESK) {
       await p.goto('/chat')
       await p.locator('[data-tab=routine]').first().click()
+      await expect(p).toHaveURL(/\/boards$/)
+      await p.getByTestId('board-hub-map').click()
       await expect(p).toHaveURL(/\/process-map/)
     } else await p.goto('/process-map')
     await mapReady(p)

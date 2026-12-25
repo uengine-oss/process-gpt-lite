@@ -6,7 +6,8 @@ import { ref } from 'vue'
 import FormCard from '../FormCard.vue'
 import { call } from './boardApi.js'
 
-const props = defineProps({ defId: String, name: String, form: Object })
+// projectId: the board is looked at for a project — the case started here hangs on it (server lib/boards/projects.js linkStarted)
+const props = defineProps({ defId: String, name: String, form: Object, projectId: { type: String, default: '' } })
 const emit = defineEmits(['close', 'sent'])
 const err = ref('')
 const busy = ref(false)
@@ -14,7 +15,7 @@ const busy = ref(false)
 async function send(values = {}) {
   busy.value = true; err.value = ''
   try {
-    const r = await call(`/processes/${encodeURIComponent(props.defId)}/start`, { method: 'POST', body: { values } })
+    const r = await call(`/processes/${encodeURIComponent(props.defId)}/start`, { method: 'POST', body: { values, ...(props.projectId ? { projectId: props.projectId } : {}) } })
     emit('sent', r)
   } catch (e) { err.value = e.message } finally { busy.value = false }
 }

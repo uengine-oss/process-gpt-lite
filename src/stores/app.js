@@ -81,6 +81,10 @@ const newOpening = () => globalThis.crypto?.randomUUID?.() || `${Date.now().toSt
 // an attachment's upload, to stop it (not in the store's state: an AbortController is no data to watch)
 const abortOf = new Map()
 
+// reads started early (prefetch) — taken once by the open that needs them
+const pre = new Map()
+const taken = (path) => { const p = pre.get(path); pre.delete(path); return p || null }
+
 export const useApp = defineStore('app', {
   state: () => ({
     me: null,
@@ -211,6 +215,10 @@ export const useApp = defineStore('app', {
     tripFocus: null,           // the plan whose 출장 준비 card a notice just opened (components/TripCard.vue scrolls to it)
     handled: [],               // work items just decided from a card (the engine catches up a moment later)
     instance: null,
+    // 지금 단계 업무 화면 (/routines/:instId/work — change process-board-first-workitem-view, server lib/boards/work.js): the case's step for
+    // this person; the case itself is in instance (the same as its page), so 「건 전체 보기」 opens at once
+    work: null,
+    booted: false,             // the first load is done (boot): a page drawn again does not wait for it once more
     localActive: {},           // instId → the card of its local CLI agent run that is on now (Home cards — server lib/localAgents)
     nextAgent: null,           // the composer's agent for the message it is sending now: {key, agent} (ComposerAgent · src/chatAgent.js)
     missionTick: 0,             // bumps on mission run events so open lists refresh            // detail of the instance page               // text pushed into the composer from elsewhere
@@ -327,6 +335,13 @@ export const useApp = defineStore('app', {
       return true
     },
     async boot() {
+      // a second page of the app (back from a board, the process map, the folders — MainView is drawn again): the store is live already
+      // (the events kept it so), so the page is drawn at once and what may have changed meanwhile is read behind it — the full boot held
+      // the page blank for 3 · 4 seconds each time (2026-12-25 PO recording: a board's card → the instance page)
+      if (this.booted && this.me && this.mainThread) {
+        Promise.all([this.resync(), this.loadProcesses(), this.loadNotifications()]).catch(() => {})
+        return
+      }
       this.me = await api('/me')
       syncLang(this.me)
       // messages a reload or a sign-in left before the server took them: kept, and asked again where they were being
@@ -338,6 +353,7 @@ export const useApp = defineStore('app', {
       this.activeId = this.mainThread.id
       await Promise.all([this.load(this.mainThread.id), this.loadActions(), this.loadPanels(), this.loadPanelApps(), this.loadProjects(), this.loadProcesses(), this.loadNotifications(), this.loadConversations(), this.loadLocalActive(), this.loadAgenda()])
       events((t, d) => this.onEvent(t, d))
+      this.booted = true
       // (the page back after 30 s or more hidden — a phone's tab in the background, its live events may have stopped without a word)
       if (typeof document !== 'undefined' && !visBound) {
         visBound = true
@@ -588,9 +604,14 @@ export const useApp = defineStore('app', {
     async loadProcesses() {
       ;[this.instances, this.todos] = await Promise.all([api('/instances'), api('/todos')])
     },
+    // a read the page needs, started before the app's first load is done (MainView — an instance page opened from a link): the open below
+    // takes it instead of asking again
+    // (a failure is the open's to show — not an unhandled rejection meanwhile)
+    prefetch(path) { const p = api(path); p.catch(() => {}); pre.set(path, p); setTimeout(() => pre.delete(path), 30_000) },
     // current(): still on this instance's page once the answer comes (the person may have closed it)
     async openInstance(id, current = () => true) {
-      const inst = await api(`/instances/${encodeURIComponent(id)}`)
+      const path = `/instances/${encodeURIComponent(id)}`
+      const inst = await (taken(path) || api(path))
       if (!current()) return null
       if (!this.messages[inst.threadId]) await this.load(inst.threadId)
       if (!current()) return null
@@ -600,7 +621,29 @@ export const useApp = defineStore('app', {
     },
     async refreshInstance() {
       if (!this.instance) return
+      // (the work screen reads the case with its step: lib/boards/work.js)
+      if (this.work && this.mode === 'routine' && this.work.instId === this.instance.inst.proc_inst_id) return this.refreshWork()
       this.instance = { ...await api(`/instances/${encodeURIComponent(this.instance.inst.proc_inst_id)}`) }
+    },
+    // 지금 단계 업무 화면: the case at its step now (step — the column the board's card was in) and its conversation (the case's own)
+    async openWork(id, step = '', current = () => true) {
+      const path = `/work/${encodeURIComponent(id)}${step ? `?step=${encodeURIComponent(step)}` : ''}`
+      const r = await (taken(path) || api(path))
+      if (!current()) return null
+      if (!this.messages[r.instance.threadId]) await this.load(r.instance.threadId)
+      if (!current()) return null
+      this.instance = r.instance
+      this.work = { ...r.work, instId: id, asked: step || '' }
+      this.activeId = r.instance.threadId
+      return r
+    },
+    async refreshWork() {
+      const w = this.work
+      if (!w) return
+      const r = await api(`/work/${encodeURIComponent(w.instId)}${w.asked ? `?step=${encodeURIComponent(w.asked)}` : ''}`)
+      if (this.work?.instId !== w.instId) return
+      this.instance = r.instance
+      this.work = { ...r.work, instId: w.instId, asked: w.asked }
     },
     openTodo(t) { return api(`/todos/${t.id}/open`, { method: 'POST' }) },
     async loadProjects() { this.projects = await api('/threads?kind=project') },
