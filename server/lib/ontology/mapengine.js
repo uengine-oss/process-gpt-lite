@@ -27,8 +27,8 @@ import { taskDefinition } from './taskdef.js'
 import { checkpointsOf } from './checkpoints.js'
 import { procGraph, unfold, parallelPair, skippedOf, triggerOf, agentId, actId, getCase, ORCH } from './run.js'
 import { ORCH as LOCAL_ORCH } from '../localAgents/agents.js'
-import { L, lang } from '../lang.js'
-import { nameInstance, startLabel } from '../instanceName.js'
+import { L, lang, langOf, withLang } from '../lang.js'
+import { labelOf, nameInstance, startLabel } from '../instanceName.js'
 import { laneFor, laneRoleOf, stepPlan, freezeLanes, isLaneDriven, keepLanes, modeOfKind } from './lanes.js'
 
 const T = () => config.tenantId
@@ -418,7 +418,7 @@ async function advanceIn(caseId, todoId) {
   if (dec.wait) { console.log(`[map] 「${row.task}」 끝 — 「${dec.pending.join('」 · 「')}」${eul(dec.pending.at(-1))} 기다려요(합류)`); return [] }
   if (dec.end) {
     if (rows.some((r) => r.state === 'open' && r.todoId !== row.todoId)) return []
-    await completeCase(c, row, dec)
+    await completeCase(c, row, dec, view.proc?.name)
     return []
   }
   const mapAt = validAt ? new Date(validAt) : new Date()
@@ -428,13 +428,15 @@ async function advanceIn(caseId, todoId) {
 }
 
 // the case is done (as an engine instance completing): the owner hears it, and the habit question is asked as after a snapshot (run.js)
-async function completeCase(c, row, dec) {
+async function completeCase(c, row, dec, procName = null) {
   const [d] = await q(`update pro_po_cases set status='done', updated_at=now() where id=$1 and status='running' returning id`, [c.id])
   if (!d) return
   console.log(`[map] ${c.trigger?.subject || c.id}: 끝(${dec.how}) — 「${row.task}」 다음이 없어요`)
   if (!c.started_by) return
   const th = await mainThread(c.started_by)
-  await addMessage(c.started_by, th.id, 'agent', 'chip', { icon: 'check', text: `완료 · ${c.trigger?.subject || '건'}`, instId: c.instances[0], caseId: c.id })
+  // the case as screens show it, in the language of the one who hears it (a background step ends it — not a request of theirs)
+  const text = await withLang(await langOf(c.started_by), async () => `${L('완료', 'Done')} · ${await caseNameOf(c, procName)}`)
+  await addMessage(c.started_by, th.id, 'agent', 'chip', { icon: 'check', text, instId: c.instances[0], caseId: c.id })
   emit(c.started_by, 'ontology', { caseId: c.id, done: true })
   emit(c.started_by, 'process', { instId: c.instances[0], type: 'changed', status: 'COMPLETED' })
   const { habitFor } = await import('./run.js')
@@ -443,6 +445,14 @@ async function completeCase(c, row, dec) {
     await addMessage(c.started_by, th.id, 'agent', 'onto-habit', { caseId: c.id, ...h, state: h.ask ? 'ask' : 'quiet' })
     emit(c.started_by, 'ontology', { caseId: c.id, habit: h })
   }
+}
+
+// the case's name as screens show it (lib/instanceName.js labelOf): the engine's name or the provisional one kept on its instance row,
+// 「<process> · <start time>」 for a name that is only the process's — never the request's subject or 「건」 in its place
+export async function caseNameOf(c, procName = null) {
+  const instId = c?.instances?.[0] || null
+  const [i] = instId ? await q('select proc_inst_id, proc_inst_name, proc_def_id, start_date from bpm_proc_inst where proc_inst_id=$1', [instId]).catch(() => []) : []
+  return labelOf(i || { proc_inst_id: instId }, { name: procName })
 }
 
 // the instance's provisional name, made when the case starts: 「<process> · <the request's subject>」. The name it keeps is the engine's —
@@ -553,7 +563,7 @@ export async function moveMap(me, c, { task, reason = '', state = 'moved', learn
   // the same row as before: back to RUNNING when a rewind reopens an ended case, its open step now the target
   await syncInst(c).catch((e) => console.warn('[map] instance row', e.message))
   if (c.started_by) emit(c.started_by, 'ontology', { caseId: c.id, moved: task })
-  return { caseId: c.id, instId: inst, instName: c.trigger?.subject || view.proc.name, engine: 'map', snapshot: { skipped: [], nodes: unfold(view, task, view.proc.theta ?? 0.05).nodes, procDefId: null, engine: 'map' } }
+  return { caseId: c.id, instId: inst, instName: await caseNameOf(c, view.proc.name), engine: 'map', snapshot: { skipped: [], nodes: unfold(view, task, view.proc.theta ?? 0.05).nodes, procDefId: null, engine: 'map' } }
 }
 
 // 지도 따라가기: off — every next step is decided on the map as it is then; on — on the map of the case's start (an admin's choice per case)

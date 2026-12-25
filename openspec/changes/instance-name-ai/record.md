@@ -10,6 +10,9 @@
 
 ## 피드백
 
+- 2026-12-25 16:08 spec-check 3회차에서 고칠 것 1 이 나와 처리했다.
+  - B4-1: 지도 건이 끝났다는 알림(`mapengine.js` `completeCase`)이 요청 제목이나 「건」 대신 화면 이름을 쓴다. 엔진이 지은 이름을 쓰고, 제목 없는 건은 「<프로세스> · <시작 시각>」을 쓴다. 언어는 받는 사람(시작한 사람)이 저장한 언어다(IN-I-06, 스펙 시나리오 「지도 건이 끝났다는 알림」).
+  - 지도에서 옮기기 · 되감기가 돌려주는 `instName` 도 같은 화면 이름으로 바꿨다.
 - 2026-12-25 15:07 spec-check 2회차에서 고칠 것 2 가 나와 모두 처리했다.
   - B4-1: 메일 흐름(잇기 · 같은 스레드 · 카드의 연결된 건 · 이을 수 있는 건 목록)도 화면 이름을 쓴다. 그래서 대화방 제목 · 「메일이 이어졌어요」 알림 · 카드에 uuid 가 없다.
   - B4-2: 표시 이름 없이 주소만 있는 보낸 사람은 고객 값도 그 주소다. 이때는 고객 값을 이름 짓기에 보내지 않는다(IN-I-04).
@@ -93,12 +96,14 @@
   - engine.js 가 이름을 바꾸지 않음
   - 대화방 제목 바꾸기
   - 상한 · 제목 없는 지도 건
-- 서버 · DB `server/test/instanceName.integration.test.js` IN-I-01~05: 5/5 통과.
+- 서버 · DB `server/test/instanceName.integration.test.js` IN-I-01~06: 6/6 통과.
   - 보드
   - 업무 화면 · 목록 · 할 일
   - 시작의 이름 언어
   - 지도 건: 이름 짓기 · 대화방 제목 · 주소만 있는 보낸 사람은 빼고 보냄
   - BPM 건의 대화방
+  - 지도 건의 끝남 알림: 화면 이름 · 받는 사람의 언어(3회차)
+- 3회차 뒤 다시 돈 시험(모두 통과): `instanceName` · `map-case-view` · `ontology-casebpmn` · `ontology-flowtime` · `chatProcessMap` · `mailFlow.integration` · `stepUi.integration` · `mailWork.integration` 72/72
 - `mailWork.integration` 「잇기: 아직 이름이 없는 일」을 더했다. 폴더 이름 · 대화방 제목 · 카드에 uuid 가 없다.
 - 함께 돈 DB 시험(모두 통과, 개발 DB · 그래프 대역 · 엔진 대역)
   - `boards.integration` 7 · `work.integration` 12 · `mailFlow.integration` 13 · `mailWork.integration` 11

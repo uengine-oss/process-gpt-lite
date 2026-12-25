@@ -9,6 +9,8 @@
 //           단계가 이름을 못 지으면(generated false) 자리 표시 「<프로세스> · <제목>」 그대로 · 요청 제목으로 붙였던 대화방 제목도 그 이름으로 ·
 //           보낸 사람 주소는 보내지 않음
 //   IN-I-05 BPM 건의 대화방: 이름이 없을 때 「<프로세스> · <시작 시각>」으로 만들고, 엔진이 이름을 지으면 그 이름으로 — 사람이 붙인 제목은 그대로
+//   IN-I-06 지도 건의 끝남 알림: 요청 제목이나 「건」이 아니라 화면 이름(엔진이 지은 이름 · 제목 없는 건은 「<프로세스> · <시작 시각>」),
+//           받는 사람(시작한 사람)의 저장된 언어로 — 「완료 · …」 / 「Done · …」
 // 데이터베이스가 없으면 건너뜀. 시험 회사 inm-it-<무작위>, 사람 · 회사는 지어낸 것. 끝나면 지움.
 //   cd server && NODE_PATH=<word-extractor 가 든 node_modules> node --test --test-concurrency=1 --experimental-test-module-mocks test/instanceName.integration.test.js
 import test, { after, mock } from 'node:test'
@@ -221,4 +223,43 @@ test('IN-I-05 BPM 건의 대화방 — 자리 표시 제목은 엔진의 이름�
   assert.equal(await N.retitleThreads(instance.inst, instance.def), 0)
   assert.equal((await q('select title from pro_threads where id=$1', [th]))[0].title, name)
   assert.equal((await q('select title from pro_threads where id=$1', [mine.id]))[0].title, '가나정밀 미팅 메모')
+})
+
+// every open step of the case handed in, one after another, until the map says the case is done (its notice is in the starter's chat)
+async function runToEnd(instId) {
+  for (let n = 0; n < 6; n++) {
+    const [t] = await q(`select id::text as id from todolist where proc_inst_id=$1 and status::text not in ('DONE','CANCELLED') order by start_date desc nulls last limit 1`, [instId])
+    if (!t) return
+    await M.finishItem(t.id, {})
+  }
+}
+const doneChip = async (userId, instId) => (await q(`select m.content->>'text' as text from pro_messages m join pro_threads th on th.id=m.thread_id
+  where th.user_id=$1 and m.kind='chip' and m.content->>'instId'=$2 and m.content->>'icon'='check'`, [userId, instId])).map((r) => r.text)
+
+test('IN-I-06 지도 건의 끝남 알림 — 화면 이름, 받는 사람의 언어로', { skip, timeout: 120_000 }, async () => {
+  await setup()
+  G.seed(TENANT, {
+    tasks: TASKS.map((key) => ({ key, role: '영업', n: 10 })),
+    processes: [{ key: PROC, name: NAME, tasks: TASKS, entries: ['요청 검토'], status: 'suggested', cases: 10 }],
+    next: [{ from: '요청 검토', to: '견적서 작성', p: 1, n: 10 }, { from: '견적서 작성', to: '고객 회신', p: 1, n: 10 }, { from: '고객 회신', to: '__end__', p: 1, n: 10 }],
+  })
+  // a request with a subject: the engine's name (not the subject alone)
+  const one = await T('ko', () => M.startMapCase(GARAM, { procKey: PROC, entry: '요청 검토', subject: '세미나실 의자 견적', body: '의자 40개' }))
+  const named = await waitName(one.instId, one.instName)
+  assert.notEqual(named, one.instName)
+  await runToEnd(one.instId)
+  assert.equal((await q('select status from pro_po_cases where $1 = any(instances)', [one.instId]))[0].status, 'done')
+  assert.deepEqual(await doneChip(GARAM.id, one.instId), [`완료 · ${named}`])
+  // no subject: 「<프로세스> · <시작 시각>」 (never 「완료 · 건」)
+  const bare = await T('ko', () => M.startMapCase(GARAM, { procKey: PROC, entry: '요청 검토' }))
+  assert.match(bare.instName, /^견적 요청 처리 · \d+월 \d+일 \d\d:\d\d$/)
+  await runToEnd(bare.instId)
+  assert.deepEqual(await doneChip(GARAM.id, bare.instId), [`완료 · ${bare.instName}`])
+  // the starter reads English (their saved language — the step that ends the case is no request of theirs)
+  const { saveLang } = await import('../lib/lang.js')
+  await saveLang(HAYUN.id, 'en')
+  const en = await T('en', () => M.startMapCase(HAYUN, { procKey: PROC, entry: '요청 검토' }))
+  assert.match(en.instName, /^견적 요청 처리 · [A-Z][a-z]{2} \d+, \d\d:\d\d$/)
+  await T('ko', () => runToEnd(en.instId)) // handed in on a Korean screen: the notice is still the starter's English
+  assert.deepEqual(await doneChip(HAYUN.id, en.instId), [`Done · ${en.instName}`])
 })
