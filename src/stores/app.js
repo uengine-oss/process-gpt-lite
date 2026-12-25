@@ -599,6 +599,33 @@ export const useApp = defineStore('app', {
       this.agenda = { ...this.agenda, items: this.agenda.items.filter((x) => x.id !== item.id) }
       try { await api(`/agenda/${item.id}/dismiss`, { method: 'POST' }) } finally { this.loadAgenda() }
     },
+    // 길 안내 (server lib/agenda/place.js): 「이 곳으로 안내」 {query} · 「안내할 곳 없어요」 {none: true} — mine, for that plan's place as it is
+    // now; the plan's (and its trip card's) button follows at once. A server without it, or a database before sql/088: nothing kept (the
+    // map was opened already)
+    async answerPlace(plan, body) {
+      const r = await api(`/agenda/${plan.id}/place`, { method: 'POST', body })
+      const nav = r?.nav ?? null
+      this.agenda = { ...this.agenda, items: (this.agenda.items || []).map((x) => (x.id === plan.id ? { ...x, nav } : x)),
+        trips: (this.agenda.trips || []).map((x) => (x.id === plan.id ? { ...x, nav } : x)) }
+      return r
+    },
+    // 길 안내 앱: ask | naver | kakaomap | system — the person's, on every device (saving it takes no reminder back)
+    async saveNav(nav) {
+      const p = await api('/agenda/prefs', { method: 'PUT', body: { nav } })
+      this.agenda = { ...this.agenda, prefs: { ...(this.agenda.prefs || {}), nav: p?.nav || nav, ...(p?.route ? { route: p.route } : {}) } }
+      return p
+    },
+    // 바로 길 안내 (server lib/agenda/route.js): where exactly these words are, for this press → {state: 'go', dest, key?} | {state: 'pick',
+    // cands, key?} | {state: 'search'}. The key (티맵 · 카카오내비 only) is the caller's for this one press — never put in the store.
+    async findRoute(plan, { query, app }) {
+      return api(`/agenda/${plan.id}/route`, { method: 'POST', body: { query, app } })
+    },
+    // 바로 길 안내, mine: {route: on | off} · {routeTold: true} (the first 바로 길 안내 said where the words go)
+    async saveRoute(body) {
+      const p = await api('/agenda/prefs', { method: 'PUT', body })
+      if (p?.route) this.agenda = { ...this.agenda, prefs: { ...(this.agenda.prefs || {}), route: p.route, nav: p.nav || this.agenda.prefs?.nav } }
+      return p
+    },
     // 「캘린더에 추가」: in my Google Calendar (a demo mailbox records it only) — the same event already there is not made twice
     async addAgendaToCalendar(item) {
       const r = await api(`/agenda/${item.id}/calendar`, { method: 'POST' })
@@ -960,7 +987,7 @@ export const useApp = defineStore('app', {
       const back = takenBack.get(`${key}\n${text}`)
       takenBack.delete(`${key}\n${text}`)
       const again = back && Date.now() - back.at < TAKEN_BACK_MS ? back.id : null
-      const entry = { id: again || newId(), threadId, key, conv: conversation || null, text, context, files, refs, openDoc, agent, fresh: !!opts.fresh, ...(opts.noPc ? { noPc: true } : {}), ...(opts.answers ? { answers: String(opts.answers) } : {}), ...(opts.deeper ? { deeper: String(opts.deeper) } : {}), at: Date.now(), tries: 0 }
+      const entry = { id: again || newId(), ...(opts.modelRetry ? { modelRetry: opts.modelRetry } : {}), threadId, key, conv: conversation || null, text, context, files, refs, openDoc, agent, fresh: !!opts.fresh, ...(opts.noPc ? { noPc: true } : {}), ...(opts.answers ? { answers: String(opts.answers) } : {}), ...(opts.deeper ? { deeper: String(opts.deeper) } : {}), at: Date.now(), tries: 0 }
       tookChips.set(entry.id, pending)
       // behind a message of this room not taken yet: it waits its turn (the server answers them in the order they reach it)
       if (this.unsent.some((u) => u.threadId === threadId && u.state !== 'failed')) { this.keepUnsent({ ...entry, state: 'waiting' }); this.runUnsent(threadId); return }
@@ -995,7 +1022,7 @@ export const useApp = defineStore('app', {
       const tookIt = new Promise((ok) => { took = ok })
       const run = stream(`/threads/${threadId}/messages`, { text: entry.text, context: entry.context, files: entry.files, conversation: entry.conv || undefined, openDoc: entry.openDoc,
         ...(entry.refs?.length ? { refs: entry.refs } : {}), ...(entry.fresh ? { fresh: true } : {}), ...(entry.agent && entry.agent !== 'default' ? { agent: entry.agent } : {}),
-        ...(entry.answers ? { answers: entry.answers } : {}), ...(entry.deeper ? { deeper: entry.deeper } : {}), ...(entry.noPc ? { noPc: true } : {}), clientId: entry.id }, (ev, data) => {
+        ...(entry.modelRetry ? { modelRetry: entry.modelRetry } : {}), ...(entry.answers ? { answers: entry.answers } : {}), ...(entry.deeper ? { deeper: entry.deeper } : {}), ...(entry.noPc ? { noPc: true } : {}), clientId: entry.id }, (ev, data) => {
         if (ev === 'delta' && this.drafts[threadId] != null) this.drafts[threadId] += data.d
         // the draft was an interim text after all (a tool call followed it — server lib/turnPlan.js): back to 「생각하는 중」
         if (ev === 'retract' && this.drafts[threadId] != null) this.drafts[threadId] = ''
@@ -1102,7 +1129,7 @@ export const useApp = defineStore('app', {
       tookChips.delete(id)
       if (chips.length) this.attachments = [...this.attachments, ...chips.filter((a) => !this.attachments.some((b) => b.id === a.id))]
       if (u.refs?.length) this.addFileRefs(u.refs)
-      return { text: u.text, threadId: u.threadId, key: u.key }
+      return { text: u.text, threadId: u.threadId, key: u.key, ...(u.modelRetry ? { modelRetry: u.modelRetry } : {}) }
     },
     // 다시 보내기 on a message kept for the person: asked again (a new window), in its place in the room's order
     retryUnsent(id) {

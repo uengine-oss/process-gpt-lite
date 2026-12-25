@@ -8,6 +8,7 @@ import { api } from '../api.js'
 // 「＋ 스킬 추가」 (openspec/changes/folder-as-skill — the user, 2026-12-09: 「지금 어떻게 추가할 수 있는지.. UI 가 안보여」): a skill folder of
 // this computer or a ZIP of one, or the chat's 「○○ 스킬 만들어줘」 — SkillAdd.vue, the same part the folder tab uses (skill-size-no-limit)
 import SkillAdd from './SkillAdd.vue'
+import ModelRetry from './ModelRetry.vue'
 import { folders as F } from '../foldersApi.js'
 
 // 스킬: the tenant skills deepagents (and cli-agent) run — and my own private ones (a skill folder not installed for the company: server
@@ -91,6 +92,7 @@ async function remove() {
       <p class="cap" data-test="skill-list-cap">스킬 {{ count }}개 · 스킬 폴더나 ZIP 을 올리거나, 채팅에서 "○○ 스킬 만들어줘"라고 해서 추가해요.</p>
       <SkillAdd ref="adder" @registered="registered" @say="err = $event" />
     </div>
+    <ModelRetry @saved="load" />
     <p v-if="note" class="ok" data-test="skill-add-done" role="status">{{ note }}</p>
     <p v-if="err" class="err" role="alert">{{ err }}</p>
     <div class="list glass">

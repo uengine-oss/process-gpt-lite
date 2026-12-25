@@ -1,0 +1,182 @@
+{
+  "at": "2026-12-19T01:19:21.733Z",
+  "cases": 12,
+  "correct": 11,
+  "accuracy": 0.917,
+  "wrongGo": 0,
+  "answered": 12,
+  "rules": {
+    "firstMin": 0.7,
+    "noneMin": 0.6
+  },
+  "rows": [
+    {
+      "title": "시니어그룹 모임",
+      "words": "스타벅스 강남역점",
+      "first": "스타벅스 강남역점",
+      "expect": "go",
+      "got": "go",
+      "p": {
+        "first": 0.845,
+        "pick": 0.13,
+        "none": 0.026
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "부산 출장",
+      "words": "부산역",
+      "first": "부산역",
+      "expect": "go",
+      "got": "go",
+      "p": {
+        "first": 0.883,
+        "pick": 0.093,
+        "none": 0.024
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "고객사 방문",
+      "words": "판교 알파돔타워",
+      "first": "알파돔타워",
+      "expect": "go",
+      "got": "go",
+      "p": {
+        "first": 0.981,
+        "pick": 0.016,
+        "none": 0.003
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "세미나",
+      "words": "코엑스 컨퍼런스룸 401호",
+      "first": "코엑스 컨퍼런스룸",
+      "expect": "go",
+      "got": "go",
+      "p": {
+        "first": 0.821,
+        "pick": 0.143,
+        "none": 0.036
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "리더십 특강",
+      "words": "대전역",
+      "first": "대전역",
+      "expect": "go",
+      "got": "go",
+      "p": {
+        "first": 0.782,
+        "pick": 0.174,
+        "none": 0.044
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "커피 미팅",
+      "words": "스타벅스",
+      "first": "스타벅스 역삼역점",
+      "expect": "pick",
+      "got": "pick",
+      "p": {
+        "first": 0,
+        "pick": 1,
+        "none": 0
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "동기 점심",
+      "words": "한우정",
+      "first": "한우정 수원점",
+      "expect": "pick",
+      "got": "pick",
+      "p": {
+        "first": 0.001,
+        "pick": 0.997,
+        "none": 0.001
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "팀 워크숍",
+      "words": "양평 리조트",
+      "first": "양평 가나리조트",
+      "expect": "pick",
+      "got": "pick",
+      "p": {
+        "first": 0.019,
+        "pick": 0.898,
+        "none": 0.084
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "저녁 모임",
+      "words": "역삼역 근처 고깃집",
+      "first": "가나숯불갈비",
+      "expect": "pick",
+      "got": "pick",
+      "p": {
+        "first": 0.013,
+        "pick": 0.824,
+        "none": 0.162
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "견적 미팅",
+      "words": "가나정밀 본사",
+      "first": "가나다정밀화학",
+      "expect": "search",
+      "got": "pick",
+      "p": {
+        "first": 0.095,
+        "pick": 0.481,
+        "none": 0.424
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "고객 미팅",
+      "words": "알파타워 12층",
+      "first": "베타빌딩",
+      "expect": "search",
+      "got": "search",
+      "p": {
+        "first": 0.01,
+        "pick": 0.014,
+        "none": 0.976
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "동창회",
+      "words": "종로 피맛골 빈대떡집",
+      "first": "종로 꽃집",
+      "expect": "search",
+      "got": "search",
+      "p": {
+        "first": 0.002,
+        "pick": 0.005,
+        "none": 0.993
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    }
+  ]
+}

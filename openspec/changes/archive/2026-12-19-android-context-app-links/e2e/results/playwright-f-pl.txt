@@ -1,0 +1,11 @@
+
+Running 5 tests using 1 worker
+
+◇ injected env (0) from ../server/.env
+  ✓  1 [feature] › tests/feature/context-app-links.spec.js:155:1 › F-PL-01 PC: 「지도에서 보기」 · 온라인은 없음 · 어디인지 모르는 곳은 먼저 묻고 나에게만 기억 (6.8s)
+  ✓  2 [feature] › tests/feature/context-app-links.spec.js:187:1 › F-PL-02 휴대폰 · Android 앱: 「어느 앱으로 열까요?」 → 네이버 지도 · 다음부터 이 앱으로 → 바로 (6.9s)
+  ✓  3 [feature] › tests/feature/context-app-links.spec.js:212:1 › F-PL-03 밤 · 설정에서 카카오맵으로(약속 알림은 그대로) → 이 휴대폰에 없음 → 설치 · 다른 앱으로 · 웹 지도로 (11.3s)
+  ✓  4 [feature] › tests/feature/context-app-links.spec.js:243:1 › F-PL-04 알림 카드 · 출장 준비 카드의 「길 안내」 — 약속이 하나로 정해질 때만 (6.5s)
+  ✓  5 [feature] › tests/feature/context-app-links.spec.js:271:1 › F-PL-05 영어 화면(390 밤): Directions · Where to? — 장소 글은 그대로 (7.5s)
+
+  5 passed (1.0m)

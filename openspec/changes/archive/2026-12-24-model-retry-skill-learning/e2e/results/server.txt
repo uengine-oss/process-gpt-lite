@@ -1,0 +1,52 @@
+✔ CPL-U-01 누가 답할지 고를 수 있는 곳: 채팅 · 채팅의 대화 하나 · 내 프로젝트 — 새 프로젝트 · 인스턴스 · 패널 만들기 중 · overlay 는 아님 (0.854791ms)
+✔ CPL-U-02 폴더는 📎 메뉴가 주던 곳에서만: 채팅 · 자기 폴더 없는 프로젝트(붙이기) · 새 프로젝트(고르기) (0.088833ms)
+✔ CPL-U-03 곳마다 「+」 메뉴 = 그 곳에 있던 단추들(칩 → 에이전트 변경 · 📎 → 파일 첨부 · 폴더 → 폴더 · ＋ → 패널 등록) (0.916875ms)
+✔ CPL-U-04 메뉴 모양: 순서는 에이전트 변경 · 파일 첨부 · 폴더 · 패널 등록, 이름은 사용자 말 그대로 (0.148958ms)
+✔ CPL-U-05 기본이 아닌 에이전트는 「+」에 점: 쓸 수 있는 내 PC CLI 는 on, PC 앱이 꺼진 것은 off, 기본 · 고를 수 없는 곳은 없음 (0.089833ms)
+✔ CPL-U-06 「+」의 이름: 기본이면 「추가 메뉴」, 아니면 「추가 메뉴 · 에이전트 Claude Code · 내 PC」 (0.078833ms)
+✔ 이번 답변 방식은 권한 있는 기본 채팅의 추가 메뉴에서만 연다 (0.090875ms)
+(node:88495) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 승급 경계 • 거절, 도구, 추가 입력, 인식 불가 응답은 다른 모델로 보내지 않는다 (1.218875ms)
+✔ 로컬·Haiku·Sonnet·Opus 순서, 이전 제공자 응답은 다음 요청에 포함하지 않는다 (0.984583ms)
+✔ 채팅 • 본인 기본 채팅 이외, 섞인 요청, 모호한 동의, 가짜 유형은 거절 (2.998958ms)
+✔ 전송 대기열을 다시 읽어도 같은 요청으로 유지되어 일반 에이전트로 넘어가지 않는다 (0.174958ms)
+✔ 채팅 • 동일 요청은 한 번만 처리하고 절차에 사용자 글을 담지 않는다 (1.395666ms)
+✔ 전환 전 본인 요금제 재확인 • 허용 범위 밖, 조회 실패, 확인 중 중단은 호출하지 않는다 (2.622541ms)
+✔ 실제 클라이언트 • 권한·예산·호환성 거부에서 같은 요청을 재전송하지 않는다 (29.272084ms)
+✔ 기존 호출은 호환성 재시도를 유지한다 (0.821833ms)
+✔ 비공개 저장 • 임시 Git main과 실행 사본은 승인한 절차만 포함한다 (185.396416ms)
+(node:88498) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ HTTP • 동일 실행과 승인 경쟁, 거절, 본인만 저장하고 같은 유형에만 재사용 (84.455625ms)
+(node:88499) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 첫 성공 (1.825958ms)
+✔ 비용 경계 (0.12925ms)
+✔ 비용 부족 (0.094166ms)
+✔ 최종 실패 (0.129416ms)
+✔ 시도 상한 (0.088583ms)
+✔ 외부 거부 (0.064542ms)
+✔ 서버 거부 (0.059833ms)
+✔ 중간 모델 없음 (0.078333ms)
+✔ 서술형 거절 (0.087209ms)
+✔ 명시적 거절 (0.114416ms)
+✔ 모델 거절 (0.064125ms)
+✔ 도구 호출 (0.06175ms)
+✔ 권한 오류 (0.169666ms)
+✔ 호출 중 취소 (0.050042ms)
+✔ 정책 누락·오류는 비활성 (0.20175ms)
+✔ 빈 결과는 성공으로 끝내고 새 절차 저장을 제안하지 않는다 (0.117834ms)
+◇ injected env (0) from server/.env
+✔ 다시 보낼 실패: 받지 않았고(accepted false) 서버가 잠시 없는 때(상태 없음 · 502 · 503 · 504 · 520~524)만 — 거절 · 로그인 끝 · 그만두기는 아님 (0.950459ms)
+✔ 기다림은 2초부터 15초까지 · 까닭은 사람의 말로(브라우저의 「Failed to fetch」 아님) · 짧게 보이기 (1.183291ms)
+✔ 이 브라우저에 남기기: 모양이 맞는 것만 읽고, 비면 지우고, 저장소가 막혀도 던지지 않는다 (0.443541ms)
+✔ 서버: 한 이름은 한 번만 — 도는 동안 두 번째 요청 거절, 끝난 뒤에는 메시지에 남은 이름으로 거절, 다른 방 · 다른 이름은 받음 (72.444625ms)
+ℹ tests 37
+ℹ suites 0
+ℹ pass 37
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 379.608542

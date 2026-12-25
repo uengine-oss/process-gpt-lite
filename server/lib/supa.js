@@ -3,6 +3,7 @@
 import { createClient } from '@supabase/supabase-js'
 import pg from 'pg'
 import { config } from '../config.js'
+import { guardClient, guardPool, newPool } from './dbGuard.js'
 
 export const admin = createClient(config.supabaseUrl, config.serviceKey, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -18,17 +19,16 @@ export const ENGINE_NOW = `(now() at time zone '${ENGINE_TZ}')`
 export const engineTime = (s) => (s == null || !/^\d{4}-\d\d-\d\d/.test(s) ? s : new Date(`${s.replace(' ', 'T')}+09:00`))
 pg.types.setTypeParser(pg.types.builtins.TIMESTAMP, engineTime)
 
-export const pool = new pg.Pool(config.db)
-// an idle client dropped by the DB (restart, recovery mode) is discarded by the pool; without a
-// listener the 'error' event would take the whole server down
-pool.on('error', (e) => console.warn('[db] idle client error:', e.message))
+// Every connection of these pools outlives the database dropping it (lib/dbGuard.js): the request using it fails, the server does not, and
+// the next query opens a new connection — a client taken with pool.connect() and held (a transaction, a lock) included (2026-12-17).
+export { guardClient, guardPool, newPool }
+export const pool = newPool(config.db, 'pool')
 export const q = (text, params) => pool.query(text, params).then((r) => r.rows)
 // A few connections of their own for short queries that must answer within seconds or fail — a shared folder's disk leases
 // (folders/seats.js): never queued behind a busy pool, never left waiting on a stalled database (a time limit to connect and one for each
 // query, both on this side — no startup parameter: a pooler in front of the database, PgBouncer or Supavisor, may refuse those). Idle,
 // they do not keep the process alive.
-export const quickPool = new pg.Pool({ ...config.db, max: 3, connectionTimeoutMillis: 5_000, query_timeout: 8_000, idleTimeoutMillis: 10_000, allowExitOnIdle: true })
-quickPool.on('error', (e) => console.warn('[db] idle client error (quick):', e.message))
+export const quickPool = newPool({ ...config.db, max: 3, connectionTimeoutMillis: 5_000, query_timeout: 8_000, idleTimeoutMillis: 10_000, allowExitOnIdle: true }, 'quick')
 export const qQuick = (text, params) => quickPool.query(text, params).then((r) => r.rows)
 
 // The auth user and its public.users row, created on first sight (sign-in, or a teammate added
