@@ -19,6 +19,6 @@
 
 ## 3. 문서 · 영상
 
-- [x] 3.1 design.md(D1~D11 · 그림 · 재사용 · Risks · 위임 판단 · PO 가 고를 것) · 스펙 델타 `process-board` · record.md · deploy.json(운영 SQL 094)
+- [x] 3.1 design.md(D1~D12 · 그림 · 재사용 · Risks · 위임 판단 · PO 가 고를 것) · 스펙 델타 `process-board` · record.md · deploy.json(운영 SQL 094)
 - [x] 3.2 독립 검증(spec-check)
 - [x] 3.3 영상 두 편(데모 — 탭 · 단추 중심, 구현 설명) — record.md 「## 영상」
