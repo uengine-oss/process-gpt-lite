@@ -4920,7 +4920,7 @@ export async function readLinks(s, task, a = {}, { read = FL.readLinks, wait = w
   // (a live turn's file is read only by the run that took it from that turn — the bytes at its place may be a later turn's: uploadAllowed)
   const leftover = (f) => String(f.cid || '').startsWith('turn:') && !task.liveFiles?.has(f.cid)
   const readable = (task.files || []).filter((f) => !leftover(f))
-  const withheld = (task.files || []).filter(leftover).map((f) => f.path).filter(Boolean)
+  const withheld = (task.files || []).filter((f) => leftover(f) && f.path).map((f) => ({ name: f.name, path: f.path }))
   const r = await bounded(read({ user: { id: task.userId }, threadId: task.threadId || null, taskFiles: readable, withheld, document: String(a.document || '').trim(), want, goal: task.goal,
     words: personWords(task) || '', attended: !task.unattended && !!task.threadId }, { ask, copy: localCopy }), Infinity, { signal, label: 'read links' })
     .catch((e) => { if (isStop(e)) throw e; return { error: e.message } })

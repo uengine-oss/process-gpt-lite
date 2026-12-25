@@ -221,20 +221,23 @@ const fromRoom = (c) => ({ ...c, file: BF.asTaskFile(c) })
 // The document: the task's own file of that name, else the conversation's file of that name or card (identity — namedFiles), else the judge
 // over the readable files of the task and the conversation (as pick_file reads them: what the person posted, what the AI made in this room,
 // the linked folder, shares), else the person on a card (ask — when several may be it and someone is there).
-// withheld: places (workspace paths) of files a live turn wrote that this run does not have (a task that went on from an earlier card and
+// withheld: [{ name, path }] — files a live turn wrote that this run does not have (a task that went on from an earlier card and
 // could not take that turn's card — lib/browserFiles.js settledOutputs): the room's cards at those places are older or later bytes than that
 // turn's, so they are not read in its place (as pick_file does not offer them)
 // → { doc } | { none: why } | { stopped }
 export async function whichDocument({ user, threadId, taskFiles = [], document = '', want = '', goal = '', words = '', attended = true, withheld = [] },
   { candidatesOf = BF.fileCandidates, namedOf = BF.namedFiles, judgeOf = judge, ask = null } = {}) {
   const name = String(document || '').trim()
-  const held = (c) => c.from === 'artifact' && !!c.src?.path && withheld.includes(c.src.path)
+  const held = (c) => c.from === 'artifact' && !!c.src?.path && withheld.some((w) => w.path === c.src.path)
   const heldWhy = (c) => `"${c.name}" at that place was written by an earlier turn of the agent and this task has no file card of that turn for it, so another copy at that place is not read; tell the person, who can ask for the task again to use the file card now in the chat`
   // (a file named that is no document — a picture, a recording — is said so: its addresses cannot be read)
   const readable = (d) => (readableKind(d.kind) ? { doc: d } : { none: `"${d.name}" is not a document whose text can be read (${d.kind || 'unknown kind'}) — documents are read: ${[...TEXT_KINDS, ...DOC_KINDS].join(', ')}` })
   if (name) {
     const own = taskFiles.filter((f) => BF.sameName(f.name, name) || BF.sameName(f.path, name))
     if (own.length === 1) return readable(fromTask(own[0]))
+    // (that very file of an earlier turn, by its name or place: not read, whatever else is there)
+    const left = own.length ? [] : withheld.filter((w) => BF.sameName(w.name, name) || BF.sameName(w.path, name))
+    if (left.length) return { none: heldWhy(left[0]) }
     // (a file of the conversation by its name — only with the person there: a run nobody watches reads the task's own files only)
     if (threadId && attended) {
       const r = await namedOf(user, threadId, [name]).catch(() => null)

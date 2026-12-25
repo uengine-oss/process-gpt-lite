@@ -230,14 +230,19 @@ test('이어 한 작업에 카드 없이 남은 이번 파일은 폴더 묶음 �
   let given = null
   await readLinks(s, task, { want: '링크' }, { read: async args => { given = args; return { none: 'x' } } })
   assert.deepEqual(given.taskFiles.map(f => f.cid), [task.files[0].cid, card.cid])
-  assert.deepEqual(given.withheld, [leftover.path])
+  assert.deepEqual(given.withheld, [{ name: leftover.name, path: leftover.path }])
   // 같은 자리의 예전 카드도 이름 찾기 · 판정 후보에서 빠진다 — 예전 카드뿐이면 읽지 않고 사유를 준다
   const FL = await import('../lib/fileLinks.js')
   const oldMemo = { id: 'card:9', name: leftover.name, kind: 'md', from: 'artifact', src: { card: '9', path: leftover.path } }
   const other = { id: 'card:8', name: '다른 메모.md', kind: 'md', from: 'artifact', src: { card: '8', path: '/workspace/.bpmn/r1/other.md' } }
-  const base = { user: { id: 'u1' }, threadId: 't1', withheld: [leftover.path] }
+  const base = { user: { id: 'u1' }, threadId: 't1', withheld: [{ name: leftover.name, path: leftover.path }] }
   const byName = await FL.whichDocument({ ...base, document: leftover.name }, { namedOf: async () => ({ found: [oldMemo] }), candidatesOf: async () => assert.fail('looked further') })
   assert.match(byName.none, /written by an earlier turn of the agent .* not read/)
+  // 그 자리에 카드가 없어도 이름이나 경로로 지정하면 다른 문서로 넘어가지 않고 사유를 준다
+  for (const document of [leftover.name, leftover.path]) {
+    const r = await FL.whichDocument({ ...base, document }, { namedOf: async () => assert.fail('looked up by name'), candidatesOf: async () => assert.fail('judged others'), judgeOf: async () => assert.fail('judged') })
+    assert.match(r.none, /written by an earlier turn of the agent/)
+  }
   let options = null
   const judged = await FL.whichDocument({ ...base }, { candidatesOf: async () => [oldMemo, other], judgeOf: async x => { options = x.options; return { probabilities: { f0: 0.9, none: 0.05 } } } })
   assert.ok(!options.some(o => o.label.startsWith(leftover.name)), JSON.stringify(options))
