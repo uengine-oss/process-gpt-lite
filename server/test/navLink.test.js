@@ -73,3 +73,37 @@ test('PL-W-05 알림 → 약속: 하나로 정해질 때만', () => {
   assert.equal(N.planOfNotice({ type: 'chat', url: '/pro/team/r1/m1' }, [A]), null)
   assert.equal(N.planOfNotice({ type: 'agenda' }, [A]), null)
 })
+
+// ---- 바로 길 안내 (change android-nav-direct-route): the app 0.3.2+ opens a route to a place the server found ----
+//   RT-W-01 openRoute 가 있는 다리(0.3.2+)만 바로 길 안내 — 옛 0.3.0 · 0.3.1 앱은 검색 열기
+//   RT-W-02 건네는 것은 앱 id · 곳 이름 · 좌표 · 카카오 곳 id · (티맵 · 카카오내비만) 앱 키, 앱의 답을 그대로
+//   RT-W-03 고를 수 있는 앱 목록 — 기본은 검색 앱 셋, 바로 길 안내가 있으면 티맵 · 카카오내비도(회사 키가 있는 것만)
+test('RT-W-01 openRoute 가 있는 다리만 바로 길 안내', () => {
+  assert.equal(N.canRoute(fake()), false) // an Android app 0.3.0 · 0.3.1
+  assert.equal(N.canRoute({ ...fake(), openRoute: () => 'opened' }), true)
+  assert.equal(N.canRoute({ openRoute: () => 'opened' }), false) // (no openNav: not an app that opens maps at all)
+  assert.equal(N.openRoute('naver', { name: 'a', lat: 1, lon: 2 }, null, fake()), 'missing')
+})
+
+test('RT-W-02 앱 id · 곳 · 좌표 · 앱 키만 건네고 앱의 답을 그대로', () => {
+  const asked = []
+  const b = { ...fake(), openRoute: (json) => { asked.push(JSON.parse(json)); return 'opened' } }
+  const dest = { id: '1001', name: '스타벅스 강남역점', addr: '서울 강남구', lat: 37.4979, lon: 127.0276, cat: '카페' }
+  assert.equal(N.openRoute('naver', dest, null, b), 'opened')
+  assert.deepEqual(asked[0], { app: 'naver', name: '스타벅스 강남역점', lat: 37.4979, lon: 127.0276, id: '1001' })
+  assert.equal(N.openRoute('tmap', dest, 'tmap-app-key', b), 'opened')
+  assert.equal(asked[1].key, 'tmap-app-key')
+  assert.equal(N.openRoute('naver', dest, null, { ...fake(), openRoute: () => 'weird' }), 'missing')
+  assert.equal(N.openRoute('naver', dest, null, { ...fake(), openRoute: () => { throw new Error('x') } }), 'missing')
+  assert.equal(N.openRoute('naver', null, null, b), 'missing')
+})
+
+test('RT-W-03 고를 수 있는 앱 목록', () => {
+  const b = fake({ apps: [{ id: 'naver', installed: true }, { id: 'tmap', installed: true }, { id: 'kakaonavi', installed: false }] })
+  assert.deepEqual(N.navApps(b).map((a) => a.id), ['naver', 'kakaomap', 'system'])
+  assert.deepEqual(N.navApps(b, ['naver', 'kakaomap', 'system', 'tmap', 'kakaonavi']).map((a) => [a.id, a.installed]),
+    [['naver', true], ['kakaomap', false], ['system', false], ['tmap', true], ['kakaonavi', false]])
+  assert.deepEqual(N.ROUTE_ONLY, ['tmap', 'kakaonavi'])
+  assert.match(N.searchlessWords('kakaonavi'), /^카카오내비는/)
+  assert.match(N.searchlessWords('tmap'), /^티맵은/)
+})

@@ -223,3 +223,20 @@ test('BQ-T-09 에이전트가 시작한 작업의 파일: 사람이 말한 사�
   assert.deepEqual(await uploadAllowed(onSite('other.example'), agent({ asked: '보고서.pdf 를 other.example 에 올려 줘' }), { ...madeFile, origin: 'agent' }, undefined, said.deps), { yes: true })
   assert.deepEqual([said.seen.judged.length, said.seen.cards.length], [1, 0])
 })
+
+// (change generated-report-handoff GRH-05 · GRH-05b · GRH-05c — the file goes up only when the existing order chose the file; links stay links)
+test('NotebookLM report handoff distinguishes the Drive picker from the local upload control', () => {
+  const md = fs.readFileSync(new URL('../../skills/notebooklm/SKILL.md', import.meta.url), 'utf8')
+  const head = '### 문서 자체를 올리기로 했을 때 — 그 파일을 정확히 넣기'
+  const report = md.split(head)[1]?.split('\n## ')[0] || ''
+  assert.ok(report, '스킬에 그 절이 있다')
+  // it comes after the order that decides file or links (「언제 아닌가」), inside the links section — never before it
+  assert.ok(md.indexOf('### 언제 아닌가 — 문서 자체를 올릴 때') < md.indexOf(head) && md.indexOf('## 링크를 모아 둔 문서로 노트북을 만들 때') < md.indexOf(head))
+  assert.match(report.split('\n').find((l) => l.startsWith('- ')) || '', /위의 순서로 문서 파일 자체를 올리기로 정했을 때만.*링크를 말하지 않았어도.*보고서 파일은 올리지 않는다/)
+  assert.match(report, /이 작업의 파일.*없을 때만 pick_file/)
+  assert.match(report, /「파일 고르기」 카드.*사람이 고른 파일만.*고르지 않고 닫거나.*다른 파일로 올리지 않고 멈추/)
+  assert.match(report, /Drive 최근 파일.*창만 닫는다.*현재 번호.*attach_file/)
+  assert.match(report, /잠시 답하지 않았다.*같은 파일로 한 번 더/)
+  assert.match(report, /취소하면 다른 경로로 다시 올리지 않는다/)
+  assert.match(report, /소스 목록.*가져오기가 끝나야/)
+})

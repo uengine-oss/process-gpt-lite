@@ -911,6 +911,8 @@ Vite 개발 서버에 대고 돌린다. 회사 프로세스 지도는 개발 서
 
 `chat-agent-picker.spec.js` 는 30절의 파일들처럼 자기 스택(BFF `PRO_BACKGROUND=0` + Vite, 회사 `chatagent-ui`, 8892 · 5292 부터 빈 포트)을 띄우고 지운다. 서버의 에이전트 · completion · 맥락 라우터는 아무 데도 아닌 주소(`127.0.0.1:9`)로 둔다 — 공용 deepagents 를 부르지 않는다(F-CA-05 의 「기본」 답은 그래서 서버 에이전트의 실패 답이다). 윤태호의 PC 는 데스크톱 앱의 runner 그대로이고 CLI 는 가짜(`desktop/test/fixtures/fake-tui.js`). 모델은 부르지 않는다. 화면 사진은 `openspec/specs/local-agents/e2e/results/chat-agent/`. 명령은 `openspec/specs/local-agents/e2e/README.md`.
 
+**F-CA-06 은 F-CA-02 가 연 실행이 아직 켜져 있어야 한다(2026-12-18, change `local-agent-regression-fca06-fbq02`).** 시험의 PC 는 턴 뒤 새 입력이 없으면 실행을 저절로 끝낸다(`settleMs`, 카드의 「N분 동안 새 입력이 없으면 저절로 끝나요」 — 의도한 동작). 60초로 두었을 때 바쁜 맥에서 F-CA-04 · 05 가 72초(평소 18초)가 걸려 실행이 먼저 닫혔고, F-CA-06 은 「PC 앱 연결이 끊겼어요」 대신 「세션을 닫았어요 — 다음 메시지는 같은 세션을 이어요」를 읽어 실패했다(뒤 시험 F-CA-07~15 는 돌지 못함). 커밋 탓이 아니라 시간 탓이라 git bisect 로는 좁혀지지 않는다(합친 커밋 6f32132f 에서 3번 중 1번 재현, main 에서는 통과). 이제 이 PC 는 10분을 기다리고, F-CA-06 은 시작에서 그 실행이 `running` 인지 먼저 본다. 고른 직후 PC 를 끄면 목록이 사라지는 동안(약 0.15초) 꺼짐 알림이 올 수 있어, 목록 열기는 사라지는 중인 목록을 열린 것으로 보지 않는다.
+
 | 기능 요건 | 근거 | 시험 | 단계 | |
 |---|---|---|---|---|
 | 입력창의 칩: 「기본」, PC 앱이 없으면 내 PC 항목은 꺼진 채 까닭 · 내려받기 링크, 꺼진 항목은 고를 수 없음 | 사용자 11-24 | F-CA-01 · `server/test/chatAgents.test.js` | feature · 단위 | ✅ |
@@ -1359,6 +1361,8 @@ cd server && node --test test/mailAttachments.test.js && node --test --test-conc
 
 사용자(11-25, 운영 녹화 넷 · 프로젝트 방 「링크 슬라이드 팟캐스트」): 「계속 이렇게 막히는 문제가 있어 … 여기서 마치고 해라 라고 했는데 마치기 전에 자꾸 다음 일을 하려고 하다보니까」 · 「이런거 필요없고 보고싶으면 볼 수 있겠으나」 · 「이걸 안하네요 … 끊김없이 이어져야 됩니다」 · 「AI 로 만든 문서나 대화창에 올려진 파일 내용을 브라우저 쪽으로 업로드를 못시키네」. 입력창의 말이 기다리는 작업의 답인지 · 지시인지는 판정 모델이 먼저 읽는다(`server/lib/browserQueue.js`). 기다리는 작업 뒤에 선 새 작업의 카드는 세 갈래를 보여 준다. 「마치고 해」는 멈춘 작업을 같은 카드에서 새 한도로 다시 돌린 뒤 다음 일을 한다. 되풀이하며 나아가는 일은 구조 신호로 알아보고 동작 한도를 40번씩, 160번까지 늘린다(`server/lib/browserProgress.js`). 결과는 한두 줄로 남기고 한 일은 「자세히 · N단계」에 접는다. 방 판정은 그 사람의 작업을 함께 읽고, 규칙이 있는 방에서는 확인 카드를 띄운다. 에이전트는 `save_pdf` 로 페이지를 PDF 로 저장하고, `pick_file` 로 이 대화의 파일(산출물 · 채팅 · 연결된 폴더 · 받은 공유)을 찾아 `attach_file` 로 올린다(`server/lib/browserFiles.js`). Playwright 시험은 자기 스택(`lib/localStack.js` — 테넌트 `bqueue-ui`, 8955 · 5355 부터)에 가짜 모델 · 판정(:8956)과 지어낸 사이트(:8957, `server/test/fixtures/notebooks.mjs`)를 띄우고, 브라우저 작업은 그 BFF 의 진짜 Chromium 이 한다. 사진은 `openspec/specs/browser-handoff/shots/bq*.png`.
 
+**줄은 자리가 없을 때만 생긴다(2026-12-18, change `local-agent-regression-fca06-fbq02`).** 2026-11-29 #154(89절 browser-parallel-tabs)부터 한 사람의 브라우저 작업은 기본 3개까지 탭에서 함께 돌아, 앞 작업이 답을 기다려도 자리가 있으면 새 작업은 줄 서지 않는다. 그 변경은 서버 시험(`browser-tasks` · `browser-queue-answers` · `browser-queue-review`)을 상한 1로 돌리게 바꿨지만 이 Playwright 파일은 그대로 두어, F-BQ-02 가 「대기 카드가 보이지 않음」으로 깨졌고 뒤 시험(F-BQ-03~08)이 돌지 못했다(`git bisect --first-parent` 4d26d708 통과 → 1e1b16a1 실패, 1e1b16a1 에서도 `PRO_BROWSER_PARALLEL=1` 이면 통과). 이제 F-BQ-01~08 은 줄 자체를 보는 시험이라 스택을 상한 1(`PRO_BROWSER_PARALLEL=1`)로 띄우고, F-BQ-09 는 같은 회사 · 사람으로 기본 상한(3) 스택을 다시 띄워 기본 동작(기다리는 작업 옆에서 바로 시작)을 본다. 그 뒤에 숨어 있던 F-BQ-04~08 의 실패도 고쳤다 — 서버 브라우저는 이 서버의 망(루프백 · 사설 주소)을 열지 않아(11-27 #115) 가짜 사이트 `127.0.0.1:8957` 이 막혔는데(카드의 사이트 「chromewebdata」, BFF 로그 「refused (an address on this server's own network)」), 이 파일은 BFF 설정이 허용하던 맥에서만 돌았다. 이제 스택이 `PRO_BROWSER_PRIVATE_ALLOW=127.0.0.1,localhost` 를 직접 준다(`carry-on-not-stall` · `chat-approval-memory` 와 같음). F-BQ-06 은 11-29 `ffce2556`(자기 채팅에서 시킨 작업은 인쇄한 PDF 도 카드 · 판정 없이 올림) 뒤로 오지 않는 「올릴 파일」 판정을 찾고 있었다 — 이제 판정도 카드도 없이 올라가는 것을 본다. 같은 날 F-BQ-02 가 깨져 이 직렬 파일의 뒤 시험이 돌지 않아 드러나지 않았다.
+
 ```bash
 cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/browser-queue-answers.spec.js
 cd server && node --test test/browser-progress.test.js test/browser-pdf-upload.test.js test/browser-files.test.js test/browser-queue-review.test.js && node --test test/browser-queue-answers.test.js
@@ -1368,7 +1372,8 @@ cd server && node --test test/browser-progress.test.js test/browser-pdf-upload.t
 |---|---|---|---|---|
 | 보기 카드를 기다리는 작업에 입력창으로 「새로 만들어」 → 그 카드의 답(「채팅으로 답함」), 새 작업 · 라우터 없음, 보기와 맞는 말은 그 보기 | 녹화 11-25 | F-BQ-01 · BQ-I-01 · BQ-J-01 | feature · 통합 · 단위 | ✅ |
 | 로그인 · 카드 · 일회용 코드를 묻는 카드, 파일을 붙인 말은 답으로 넘기지 않음 | 설계 | BQ-J-04 | 단위 | ✅ |
-| 기다리는 작업 뒤의 새 작업: 따로 채팅 줄 없이 카드에 앞 작업이 물은 것 · 세 갈래(첫 단추 = 판정이 가장 높게 본 것), 「뒤에 줄 세우기」 · 「앞 작업 멈추고 이것부터」, 1280 · 390 | 녹화 11-25 | F-BQ-02 · BQ-I-02 · BQ-J-03 · `browser-tasks.test.js` | feature · 통합 · 단위 | ✅ |
+| 기다리는 작업 뒤의 새 작업(자리가 없어 줄 설 때 — 상한 1): 따로 채팅 줄 없이 카드에 앞 작업이 물은 것 · 세 갈래(첫 단추 = 판정이 가장 높게 본 것), 「뒤에 줄 세우기」 · 「앞 작업 멈추고 이것부터」, 1280 · 390 | 녹화 11-25 · 12-18 | F-BQ-02 · BQ-I-02 · BQ-J-03 · `browser-tasks.test.js` | feature · 통합 · 단위 | ✅ |
+| 기본(사람마다 3개까지 함께): 앞 작업이 보기 카드로 답을 기다려도 새 작업은 대기 카드 없이 자기 탭에서 바로 시작해 끝나고, 앞 작업의 카드는 질문 · 보기를 그대로 보여 주며 보기를 고르면 이어서 끝난다, 1280 · 390 | #154 · 12-18 | F-BQ-09 · BT-P-01 · BT-P-05 | feature · 통합 | ✅ |
 | 확실하지 않은 답(0.62)은 저절로 넘기지 않고 카드의 첫 단추가 「이 말을 앞 작업의 답으로」 → 누르면 그 말이 앞 작업으로, 새 작업은 시작하지 않음 | 녹화 11-25 | F-BQ-03 · BQ-I-03 | feature · 통합 | ✅ |
 | 「작업을 마치고 아까 … 진행해」 → ① 멈춘 작업을 같은 카드에서 새 한도로(한 일 · 기록 · 마지막 페이지를 이어받음) → ② 다음 작업은 「① … 마저 끝내면」, 답이 순서를 말함 | 녹화 11-25 | F-BQ-04 · BQ-I-04 · BQ-J-05 | feature · 통합 · 단위 | ✅ |
 | 되풀이하며 줄어드는 목록은 진행(40번 → 80번), 「진행 중 · N개 처리」, 같은 화면 · 돌아오는 되풀이 · 시계 한 줄 · 내리기는 진행이 아님, 160번이 끝, 한도에서 멈추면 `need: limit` | 녹화 11-25 | F-BQ-05 · BQ-I-05 · BQ-P-01~07 | feature · 통합 · 단위 | ✅ |
@@ -5834,7 +5839,42 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/conte
 | SQL 088 전 — 목록 그대로 · 늘 묻기 · 모델 안 부름 · 답 저장 503 | 스펙 요구 | PL-NS-01 · PL-U-07 | 통합 · 단위 | ✅ |
 | 390 낮 · 밤, 1280, 영어 | 스펙 요구 | F-PL-01~05 | feature | ✅ |
 
-### 206. 「프로세스」 탭은 보드부터 · 보드 카드 = 지금 단계 업무 화면(앞 단계 산출물 탭 · 승인 · 피드백 보내기 · 질문하기 · 버림) · 멈춘 건의 까닭 · 건 ↔ 프로젝트 (변경 `openspec/changes/process-board-first-workitem-view`(ADR `design.md`, 운영 SQL 094 · `deploy.json`), 스펙 델타 `process-board` · `top-tabs` · `left-list-width`)
+### 206. DB 연결이 한꺼번에 끊겨도 Lite 서버가 살아 있고, 다시 이어지면 화면이 그대로 동작한다 (스펙 `db-resilience` 「데이터베이스가 연결을 끊어도 Lite 서버는 계속 응답한다」 · 「끊긴 동안의 요청은 그 요청만 실패하고, 다시 이어지면 서버가 스스로 회복한다」, change `db-disconnect-no-crash`(ADR `design.md`))
+
+근거: 2026-12-17 lite/milestone-trip-reminders 영상 녹화 중 개발 DB 연결이 한꺼번에 끊기자 BFF가 처리되지 않은 pg `error` 이벤트로 종료됐다. 원인은 `pool.connect()`로 꺼내 쥔 연결에 리스너가 없었던 것이다. 끊는 시험은 공용 DB(Supabase 컨테이너)를 끄지 않는다. 단위 시험은 시험이 직접 띄운 임시 PostgreSQL(소켓 전용)에서 끊는다. 화면 시험은 이 시험의 BFF와 개발 DB 사이에 둔 자기 TCP 중계(`lib/dbSwitch.js`)만 끊는다. 사람은 가상이다(정하윤 · 김서연 · 박도윤).
+
+```bash
+cd server && PGL_TEST_PG_BIN=<PostgreSQL bin 폴더> node --test test/dbDisconnect.test.js       # DBX-U-01~03 (임시 PostgreSQL — pg_ctl · initdb, 없으면 건너뜀)
+cd e2e && ~/.claude/tools/lite/reclock.sh run dbx -- npx playwright test --project=feature tests/feature/db-disconnect.spec.js --workers=1   # F-DBX-01 · 02 (자체 스택 8971~ · 5371~)
+# 고치기 전 코드와 비교: origin/main 작업 트리에 lib/dbSwitch.js 와 이 spec 을 두고 DBX_BEFORE=1 DBX_SHOTS=<이 저장소>/openspec/specs/db-resilience/e2e/results — 사진 f-dbx-00-before-* · 서버 기록 f-dbx-00-before-01-bff.txt
+```
+
+pg · pg-pool 을 올릴 때는 DBX-U 를 반드시 돌린다 — 질의할 수 없게 된 연결을 묶음이 돌려받을 때 버리는 동작(pg-pool 내부 `_queryable`)에 기대기 때문이다.
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 데이터베이스가 프로세스의 연결을 모두 끊어도(`pg_terminate_backend` — 묶음에서 쉬던 연결 포함) 서버는 살아 있음. 쥐고 있던 트랜잭션 · 짧은 연결 · 잠금 연결과 진행 중 질의 둘은 각각 그 요청만 오류로 끝나고, 끊긴 연결은 묶음에 돌아가지 않으며, 다음 질의는 새 연결로 답함(고치기 전 코드에서는 실패: FATAL 57P01 · `Unhandled 'error' event`) | 12-17 녹화 | DBX-U-01 | 단위 | ✅ |
+| 데이터베이스 재시작(빠른 멈춤 → 멈춘 동안의 요청 → 다시 시작): 서버가 처음부터 끝까지 살아 있고, 멈춘 동안의 질의는 실패하며, 다시 시작하면 재시작 없이 답함. 연결마다 `[db] connection lost (<묶음>)` 한 줄 | 12-17 녹화 | DBX-U-02 | 단위 | ✅ |
+| 묶음 밖에서 따로 연 연결(대화방 알림 수신 · 회사 그래프 설치)도 같은 보호를 받아 끊겨도 서버가 끝나지 않음 | 설계 | DBX-U-03 | 단위 | ✅ |
+| PC 1280: 단체방 이름 저장 요청이 행 잠금을 기다리는 순간 연결이 모두 끊김 → 그 요청만 「처리하지 못했어요.」, 설정 창과 입력은 그대로, 이름은 바뀌지 않음. `/api/config`는 계속 답하고 `/api/me`는 끊긴 동안 실패. 서버 기록에 `[db] connection lost` → 다시 이은 뒤 같은 화면에서 저장하면 머리 · 시스템 줄 · 새로 고친 목록에 새 이름, 페이지 오류 없음(고치기 전 코드에서는 「서버가 살아 있음」에서 실패) | 12-17 녹화 | F-DBX-01 | feature | ✅ |
+| 휴대폰 390 밤: 같은 흐름, 옆으로 넘치지 않음 | 12-17 녹화 | F-DBX-02 | feature | ✅ |
+| 운영 Supabase(풀러 Supavisor) 앞에서 일어나는 실제 재시작 | — | — | deploy | ✗(운영 DB 접근 금지) |
+
+12-17 결과(이 작업 트리): 단위 DBX-U 3/3(고치기 전 3/3 실패) · Playwright F-DBX-01 · 02 2/2(고치기 전 F-DBX-01 실패) · 관련 회귀 `projectMining.integration` 15/15 · `roomRenameReactions` · `roomInvite` 11/11 · `variationSeats.review6` · `authEmailOf` · `roomReactions` 18/18 · `projectRoom.integration` 1/2(PM-I-23은 origin/main에서도 같은 실패). 화면 증거는 `openspec/specs/db-resilience/e2e/results/f-dbx-*`이다.
+
+### 207. 채팅과 글 추출의 단계별 모델 전환과 승인 후 스킬 재사용 (스펙 `model-retry-skill-learning`)
+
+| 시험 | 화면과 기대 결과 | 단계 |
+|---|---|---|
+| F-MR-02 | 채팅 입력창에서 계획 수립 선택 → 이번 글의 외부 전달 허용 여부, 전환과 승인·재사용 확인 | ✅ feature 1건 |
+| F-MR-01 | 외부 전달 미동의 시 중단 → 전환 뒤 저장 거절 → 다시 실행해 승인 → 내 스킬 목록과 다음 글 로컬 성공 확인 | ✅ feature 1건 |
+| F-MR-03 | 실제 Lite (PC 1280): 꺼진 회사는 + 메뉴에 없음 → 관리자가 `/settings/system` 「단계별 모델 전환」을 켜고 로컬 · 중간 · Haiku 모델을 적음(Opus 기본 꺼짐 · 보관 90일) → `/chat` 계획 수립 · 미동의 시 로컬에서 멈춤 → 동의 → 로컬 · 중간 실패 → Claude Haiku 성공 → 승인 → `/settings/skills` 「내 스킬 · 비공개」 → 다음 계획 로컬 첫 시도 성공 · Opus 호출 없음 | ✅ feature 1건 |
+| F-MR-04 | 실제 Lite `/settings/skills` (PC 1280): 「글에서 항목 추출하기」 할 일 → 로컬 원문에 없는 인용 → 중간 모델 성공 → 저장 안 함 | ✅ feature 1건 |
+| F-MR-05 | 휴대폰 390 밤: 채팅 탭의 카드 세 장 · + 메뉴의 이번 답변 방식 · 시스템 설정의 단계 · 설정 › 스킬, 가로 넘침 없음 | ✅ feature 1건 |
+
+[실행 방법](../docs/model-retry-skill-learning/README.md) · [격리 범위와 화면 증거](../openspec/changes/model-retry-skill-learning/e2e/README.md). 전용 설정에서 테스트용 서버를 직접 띄운다. F-MR-03 · 04 · 05는 `tests/feature/model-retry-live.spec.js` — 자기 스택(lib/localStack.js)과 개발 DB(SQL 090), 모델 대역으로 실제 Lite 화면을 밟는다(2026-12-17).
+
+### 208. 「프로세스」 탭은 보드부터 · 보드 카드 = 지금 단계 업무 화면(앞 단계 산출물 탭 · 승인 · 피드백 보내기 · 질문하기 · 버림) · 멈춘 건의 까닭 · 건 ↔ 프로젝트 (변경 `openspec/changes/process-board-first-workitem-view`(ADR `design.md`, 운영 SQL 094 · `deploy.json`), 스펙 델타 `process-board` · `top-tabs` · `left-list-width`)
 
 근거: 2026-12-25 08:22 PO 휴대폰 녹화(「프로세스 탭을 누르면 기본이 보드」 · 「지금 이 단계에서 해야 되는 작업이 … 보이지가 않네」 · 「비용 분석」 367일째인데 다음 「비용 초과 여부 확인」이 시작 안 됨 · 보드 카드의 「process.description」 · 인스턴스 화면 3~4초 빈 화면)와 같은 날 대시보드 피드백(「소프트웨어 공장 UI 처럼 … 기존 단계의 산출물들이 탭으로 … 승인, 피드백보내기, 버림 … 질문 던지기」). 자기 스택(회사 `pb-workitem-ui`) · 엔진 대역(`e2e/lib/fakeCompletion.js`) · 모델 대역(시험이 정한 답) · 에이전트 작업자 대역(시험이 다시 쓴 초안을 넣음), 예제 `server/scripts/costReviewDemo.mjs`(지어낸 「클라우드 비용 점검(가상)」 — 시험은 `agent_orch` 를 `cost-demo-agent` 로 넣어 같은 DB 를 보는 개발자의 deepagents 작업자가 가져가지 않게). 사진은 `openspec/changes/process-board-first-workitem-view/e2e/`.
 

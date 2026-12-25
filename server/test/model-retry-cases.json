@@ -1,0 +1,16 @@
+[
+  {"name":"첫 성공","at":0,"calls":1},
+  {"name":"비용 경계","at":3,"budget":6,"calls":4},
+  {"name":"비용 부족","budget":5,"calls":3,"reason":"비용 한도"},
+  {"name":"최종 실패","calls":4,"reason":"시도 한도 소진"},
+  {"name":"시도 상한","limit":2,"calls":2,"reason":"시도 한도 소진"},
+  {"name":"외부 거부","external":false,"calls":1,"reason":"다음 모델 또는 외부 전달 미허용"},
+  {"name":"서버 거부","allowed":false,"calls":1,"reason":"다음 모델 또는 외부 전달 미허용"},
+  {"name":"중간 모델 없음","missing":2,"calls":2,"reason":"다음 모델 또는 외부 전달 미허용"},
+  {"name":"서술형 거절","reply":{"content":"refused"},"calls":1,"reason":"응답 거부 또는 중단"},
+  {"name":"명시적 거절","reply":{"content":"{\"error\":\"forbidden\"}"},"calls":1,"reason":"응답 거부 또는 중단"},
+  {"name":"모델 거절","reply":{"refusal":"no"},"calls":1,"reason":"응답 거부 또는 중단"},
+  {"name":"도구 호출","reply":{"tool_calls":[{"name":"notify"},{"name":"schedule"},{"name":"pay"}]},"calls":1,"reason":"응답 거부 또는 중단"},
+  {"name":"권한 오류","throws":true,"calls":1,"reason":"모델 호출 실패 또는 권한 제한"},
+  {"name":"호출 중 취소","cancel":true,"calls":1,"reason":"사용자 중단"}
+]

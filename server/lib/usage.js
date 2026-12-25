@@ -25,7 +25,7 @@ const AREAS = {
   'conv-move-cards': 'chat', journal: 'chat',
   browser: 'browser', vault: 'browser', 'agent-browser': 'browser', panels: 'panel_app', 'panel-ask': 'panel_app', 'panel-proxy': 'panel_app',
   'panel-apps': 'panel_app', missions: 'mission', schedules: 'mission', cron: 'mission', 'schedule-logins': 'mission', telegram: 'mission',
-  skills: 'skill', 'skill-drafts': 'skill',
+  skills: 'skill', 'skill-drafts': 'skill', 'model-retry': 'skill',
   mail: 'mail', 'mail-out': 'mail', drafts: 'mail', meetings: 'meeting', dictation: 'speech',
   team: 'team', 'team-activity': 'team', away: 'team', people: 'team',
   reviews: 'process', roles: 'process', processes: 'process', instances: 'process', todos: 'process', events: 'process', decisions: 'process',

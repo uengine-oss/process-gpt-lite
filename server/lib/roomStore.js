@@ -8,6 +8,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { config } from '../config.js'
+import { L } from './lang.js'
 import { admin, q } from './supa.js'
 import { linkOnPath } from './noLinks.js'
 import * as TD from './tempDirs.js'
@@ -81,11 +82,25 @@ export async function fetchRoomDir(dir) {
     return local
   } catch (e) { await TD.dropTemp(tmp); throw e }
 }
-// one file of a room folder from storage, or null
-export async function fetchRoomFile(file) {
+const storageDown = () => Object.assign(new Error(L('파일 저장소에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.', 'File storage temporarily unavailable')), { status: 503 })
+// one file of a room folder as storage keeps it — its exact key and size, nothing downloaded (from the table, as roomFiles); null when
+// storage has none (or file is not a file of a room folder). A table that does not answer is a 503, never taken for a missing file.
+export async function roomFileInfo(file) {
+  const key = roomPrefix(file)
+  if (!key || /^skills\/[^/]+\/[^/]+$/.test(key)) return null
+  const rows = await q("select coalesce((metadata->>'size')::bigint, 0) as size from storage.objects where bucket_id='files' and name = $1", [key])
+    .catch(() => { throw storageDown() })
+  return rows[0] ? { key, size: Number(rows[0].size) || 0 } : null
+}
+// one file of a room folder from storage, or null (strict: a storage fault other than 「not found」 is a 503, not null). A missing object
+// answers 400 · 404 (as lib/speechFile.js reads the same storage — this machine's storage says statusCode '404' with status 400); opening a
+// stored report (lib/fileCards.js) signs with the same rule
+export const storageMissing = (error) => ['400', '404'].includes(String(error?.statusCode ?? error?.status)) || error?.code === 'NoSuchKey'
+export async function fetchRoomFile(file, { strict = false } = {}) {
   const key = roomPrefix(file)
   if (!key || /^skills\/[^/]+\/[^/]+$/.test(key)) return null
   const { data, error } = await admin.storage.from('files').download(key)
+  if (strict && error && !storageMissing(error)) throw storageDown()
   return error || !data ? null : { buf: Buffer.from(await data.arrayBuffer()), type: data.type || '' }
 }
 

@@ -21,10 +21,11 @@ import { narrow } from '../viewport.js'
 import { menuKeys } from '../menuKeys.js'
 
 // items: plusItems(…) · agentKey: the chat whose agent 에이전트 변경 picks (null: not here)
-const props = defineProps({ items: { type: Array, required: true }, agentKey: { type: String, default: null } })
+const props = defineProps({ retryJob: { type: String, default: '' }, items: { type: Array, required: true }, agentKey: { type: String, default: null } })
 // pick: 'files' · 'folder' · 'panel' (the composer does them; 'agent' is the list here)
 const emit = defineEmits(['pick'])
 const open = ref(false)
+const options = ref(false)
 const root = ref(null)
 const btn = ref(null)
 const menu = ref(null)
@@ -36,7 +37,8 @@ const agent = computed(() => (props.agentKey ? agentFor(props.agentKey) : 'defau
 const info = computed(() => agentInfo(agent.value) || chatAgents.agents[0] || null)
 const mark = computed(() => plusMark(props.agentKey, agent.value, info.value))
 const who = computed(() => agentTitle(agent.value, info.value))
-const name = computed(() => plusName(mark.value, who.value, info.value?.why))
+const retryName = computed(() => ({ answer: '질문에 답하기', draft: '초안 작성', plan: '계획 수립' })[props.retryJob])
+const name = computed(() => retryName.value ? '추가 메뉴 · 이번 답변 방식 · ' + retryName.value : plusName(mark.value, who.value, info.value?.why))
 const listOpen = computed(() => !!agents.value?.open)
 
 const outside = (e) => { if (!root.value?.contains(e.target)) close(false) }
@@ -50,6 +52,7 @@ async function show(last = false) {
 }
 function close(back = true) {
   if (!open.value) return
+  options.value = false
   open.value = false
   document.removeEventListener('pointerdown', outside, true)
   if (back) nextTick(() => btn.value?.focus({ preventScroll: true }))
@@ -70,12 +73,17 @@ function onMenuKey(e) {
   menuKeys(e)
 }
 function pick(id) {
+  if (id === 'retry') {
+    options.value = true
+    nextTick(() => menu.value?.querySelector('select')?.focus())
+    return
+  }
   if (id === 'agent') { close(false); nextTick(() => agents.value?.show()); return }
   // (파일 첨부: the file chooser opens from this same press — the composer clicks its input at once; the + has the focus after it)
   close(id === 'files')
   emit('pick', id)
 }
-const ICON = { files: 'clip', panel: 'panel' }
+const ICON = { retry: 'panel', files: 'clip', panel: 'panel' }
 </script>
 
 <template>
@@ -84,10 +92,16 @@ const ICON = { files: 'clip', panel: 'panel' }
     <button ref="btn" type="button" class="pbtn press" :class="{ on: open || listOpen }" aria-haspopup="menu" :aria-expanded="String(open)" :aria-controls="open ? `${uid}-menu` : undefined"
       :aria-label="name" :title="name" data-testid="composer-plus" :data-mark="mark || ''" @click="tap" @keydown="onBtnKey">
       <Icon name="plus" :size="22" />
-      <i v-if="mark" class="mark" :class="mark" aria-hidden="true" data-testid="composer-plus-mark" />
+      <i v-if="retryName" class="mark on" aria-hidden="true" />
+      <i v-else-if="mark" class="mark" :class="mark" aria-hidden="true" data-testid="composer-plus-mark" />
     </button>
     <Transition name="rise">
-      <div v-if="open" :id="`${uid}-menu`" ref="menu" class="pmenu glass" :class="{ sheet }" role="menu" aria-label="추가 메뉴" data-testid="composer-plus-menu"
+      <div v-if="open && options && items.some(it => it.id === 'retry')" :id="`${uid}-menu`" ref="menu" class="pmenu glass" :class="{ sheet }"
+        role="dialog" aria-label="단계별 답변" @keydown.esc.stop.prevent="close()" @focusout="e => { if (e.relatedTarget && !root?.contains(e.relatedTarget)) close(false) }">
+        <slot name="retry" />
+        <button type="button" class="mi press" @click="close()">확인</button>
+      </div>
+      <div v-else-if="open" :id="`${uid}-menu`" ref="menu" class="pmenu glass" :class="{ sheet }" role="menu" aria-label="추가 메뉴" data-testid="composer-plus-menu"
         :data-sheet="sheet ? 'yes' : 'no'" @keydown="onMenuKey">
         <button v-for="it in items" :key="it.id" type="button" role="menuitem" class="mi press" :class="it.id" :data-testid="`plus-${it.id}`" @click="pick(it.id)">
           <span class="ic">
@@ -98,6 +112,7 @@ const ICON = { files: 'clip', panel: 'panel' }
           <span class="lb">{{ it.label }}</span>
           <!-- who answers now (기본 · Claude Code · 내 PC …) -->
           <small v-if="it.id === 'agent'" class="now" data-testid="plus-agent-now">{{ who }}</small>
+        <small v-if="it.id === 'retry'" class="now">{{ retryName || '기본' }}</small>
         </button>
       </div>
     </Transition>

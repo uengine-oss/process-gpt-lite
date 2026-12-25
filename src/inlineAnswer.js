@@ -26,6 +26,15 @@ export function shownFor(list, id) {
   return m && answeredInline(list, m) ? m.content.taskId : id
 }
 
+// What an answer to a pick-one card sends (POST /api/choices/<card id>) — the same from the chat's card (ChoiceCard.vue) and from the task card
+// that answers it in place (TaskCard.vue): a file question's 「취소」 is { cancel: true } alone, never a value — a file may be named 「취소」
+// (server lib/fileChoice.js fileReply) — and only a file question has it (null: nothing to send); 「다음부터 묻지 않기」 goes only on a card the
+// server offered it on (content.remember). 2026-12-23: the task card sent { value } only, so the file question it answers had no 취소 at all
+export function choiceBody(content, { value, cancel = false, remember = false } = {}) {
+  if (cancel) return content?.files ? { cancel: true } : null
+  return { value, ...(content?.remember ? { remember: remember === true } : {}) }
+}
+
 // Upload approvals keep filenames and the folder on the private choice, out of the public task reason.
 export function inlineQuestion({ question, upload }, reason) {
   return upload && question ? question : reason || question

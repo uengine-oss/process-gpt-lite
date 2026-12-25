@@ -89,7 +89,10 @@ export async function livePlans(scope, { now = new Date() } = {}) {
 export async function prefsOf(userId) {
   const [p] = await q('select agenda from pro_profile where user_id=$1', [userId]).catch(() => [])
   const a = p?.agenda || {}
-  return { on: a.on !== false, leadMin: leadOf(a), ...(E.validTz(a.tz) ? { tz: a.tz } : {}), nav: P.NAV_CHOICES.includes(a.nav) ? a.nav : 'ask' }
+  // (nav: 티맵 · 카카오내비 too, kept as chosen — whether the company still has their key is the page's to see: prefs.route.apps;
+  // route · routeTold: 바로 길 안내, mine — lib/agenda/route.js routeInfo)
+  return { on: a.on !== false, leadMin: leadOf(a), ...(E.validTz(a.tz) ? { tz: a.tz } : {}),
+    nav: [...P.NAV_CHOICES, ...P.ROUTE_ONLY].includes(a.nav) ? a.nav : 'ask', route: a.route !== false, routeTold: a.routeTold || null }
 }
 
 // ---------- reminders ----------
@@ -353,11 +356,22 @@ export async function savePrefs(viewer, { on, leadMin } = {}, { now = new Date()
 
 // 길 안내 앱 (spec openspec/specs/context-app-links 「길 안내 앱은 사람이 고른다」): one of NAV_CHOICES, kept with the 약속 알림 settings
 // (pro_profile.agenda.nav) — only that key: my reminders are not taken back nor armed again, my other settings stay
-export async function saveNav(viewer, nav) {
-  if (!P.NAV_CHOICES.includes(nav)) throw fail(400, L('고를 수 없는 길 안내 앱이에요.', "That directions app can't be chosen."), 'bad_nav')
+// apps: the 바로 길 안내 apps there are for me here (lib/agenda/route.js routeInfo — 티맵 · 카카오내비 only where the company has their key)
+export async function saveNav(viewer, nav, { apps = [] } = {}) {
+  if (!P.NAV_CHOICES.includes(nav) && !(P.ROUTE_ONLY.includes(nav) && apps.includes(nav))) throw fail(400, L('고를 수 없는 길 안내 앱이에요.', "That directions app can't be chosen."), 'bad_nav')
   await q('insert into pro_profile (user_id, email) values ($1,$2) on conflict (user_id) do nothing', [viewer.id, viewer.email || null])
   await q(`update pro_profile set agenda = coalesce(agenda, '{}'::jsonb) || jsonb_build_object('nav', $2::text) where user_id=$1`, [viewer.id, nav])
   return nav
+}
+
+// 바로 길 안내, mine (spec openspec/specs/context-app-links 「바로 길 안내는 처음 한 번 알리고…」): {route: on | off} and/or {told: true} (the
+// first 바로 길 안내 said that the words of a place go to Kakao's search) — only those keys of pro_profile.agenda: no reminder is touched
+export async function saveRoute(viewer, { route, told } = {}) {
+  const patch = { ...(route !== undefined ? { route: route !== false } : {}), ...(told === true ? { routeTold: new Date().toISOString() } : {}) }
+  if (!Object.keys(patch).length) return prefsOf(viewer.id)
+  await q('insert into pro_profile (user_id, email) values ($1,$2) on conflict (user_id) do nothing', [viewer.id, viewer.email || null])
+  await q(`update pro_profile set agenda = coalesce(agenda, '{}'::jsonb) || $2::jsonb where user_id=$1`, [viewer.id, JSON.stringify(patch)])
+  return prefsOf(viewer.id)
 }
 
 // a room's messages that made or changed a plan of mine there: a small mark under each (components/team/Messenger.vue)

@@ -478,11 +478,12 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
     }
   }
   const given = named.found.map((c) => ({ ...BF.asTaskFile(c), origin: 'agent' }))
+  const currentOutputs = acting && who.threadId ? BF.currentOutputs(turn) : []
   const args = acting
     // the person's own: their words from the turn (never the goal the agent wrote) set what it may do; questions go to their card, and
     // paying, sending or sharing, and what cannot be undone wait for their approval (lib/browser.js effect gate, lib/browserApprovals.js)
     ? { userId: user.id, threadId: who.threadId, goal, startUrl, skill: sk?.name, own: true, unattended: false, said: words, ...(confined ? { confined } : {}),
-      queue: { asked: said, default: 'after' }, background, projectPlan, projectHabits, ownHabits, sites: workSites, saidOwn: [said], ...(given.length ? { files: given } : {}), ...(askFirst ? { askFirst } : {}),
+      queue: { asked: said, default: 'after' }, background, projectPlan, projectHabits, ownHabits, sites: workSites, saidOwn: [said], ...(given.length ? { files: given } : {}), ...(currentOutputs.length ? { currentOutputs } : {}), ...(askFirst ? { askFirst } : {}),
       // (hosts where other people's documents open — a skill's metadata.shared_content, e.g. docs.google.com: forms and documents anyone
       // shares — are where the person's words point, but files go up there only after a card each: independent review)
       ...(sharedHosts.length && workSites.some((h) => sharedHosts.includes(h)) ? { uploadSites: workSites.filter((h) => !sharedHosts.includes(h)) } : {}),

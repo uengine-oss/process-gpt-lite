@@ -337,6 +337,7 @@ onBeforeUnmount(() => { window.removeEventListener('pgl:open-notification', open
 
 // o.refs: files dragged onto the composer for this message (Composer.vue submit — server lib/fileRefs.js)
 async function onSend(text, o = {}) {
+  if (o?.modelRetry) return app.send(text, app.activeId, undefined, [], { modelRetry: o.modelRetry, agent: 'default' })
   if (app.panelMode) return app.createPanel(text)
   app.notice = null
   const refs = o?.refs || []

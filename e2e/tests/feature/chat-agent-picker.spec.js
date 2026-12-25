@@ -55,9 +55,14 @@ const noOverflow = (p) => p.evaluate(() => document.documentElement.scrollWidth 
 const plus = (p) => p.locator('[data-testid=composer-plus]').first()
 // who answers now, by name (the list's root: 「기본」 · 「Claude Code · 내 PC」 …)
 const agentOf = (p) => p.locator('[data-test=chat-agent]').first()
-// the list of agents: the 「+」 › 에이전트 변경 (already open: left as it is)
+// the list of agents: the 「+」 › 에이전트 변경 (already open: left as it is). A list still fading out after a pick (ComposerAgent.vue
+// <Transition name="fade">, about 0.15 s here) is not an open one — it goes, then the + opens it again: F-CA-06 turns the PC off right after
+// a pick, and its presence can come back within that fade (measured 150 ~ 690 ms, 2026-12-18)
 async function openAgents(p) {
-  if (await p.locator('[data-test=chat-agent-menu]').isVisible()) return
+  const menu = p.locator('[data-test=chat-agent-menu]')
+  const leaving = () => menu.evaluate((e) => e.className.includes('-leave-'), null, { timeout: 1000 }).catch(() => true)
+  if (await menu.isVisible() && !(await leaving())) return
+  await expect(menu).toBeHidden()
   await plus(p).click()
   await p.locator('[data-testid=plus-agent]').first().click()
   await expect(p.locator('[data-test=chat-agent-menu]')).toBeVisible()
@@ -113,8 +118,11 @@ test('F-CA-01 PC 앱이 없으면 「기본」과, 까닭과 함께 꺼진 「Cl
   await option(desk, 'claude-code').click({ force: true })
   await expect(agentOf(desk)).toHaveAttribute('data-title', /기본/)
   // his PC comes on: the open list follows (the server's local_presence)
+  // (settleMs: how long his run waits after a turn before it ends by itself — the card's 「N분 동안 새 입력이 없으면 저절로 끝나요」. F-CA-06
+  // turns the PC off under the run F-CA-02 opened, after F-CA-04 · 05: 10 minutes, so a slow machine cannot end it first — 2026-12-18, with
+  // 60 s the run closed itself while F-CA-04 · 05 took 72 s on a loaded Mac and F-CA-06 read 「세션을 닫았어요」)
   await openAgents(desk)
-  pc = await S.pc(TH, { name: '윤태호의 맥', settleMs: 60_000 })
+  pc = await S.pc(TH, { name: '윤태호의 맥', settleMs: 600_000 })
   await expect(option(desk, 'claude-code')).toHaveAttribute('aria-disabled', 'false', { timeout: 15000 })
   await expect(option(desk, 'codex')).toHaveAttribute('aria-disabled', 'false')
   await expect(option(desk, 'claude-code')).toContainText('윤태호의 맥')
@@ -205,6 +213,8 @@ test('F-CA-05 다시 「기본」을 고르면 서버의 에이전트로 간다 
 })
 
 test('F-CA-06 PC 가 꺼지면: 고르기에 「PC 앱이 꺼져 있어요」, 실행 카드가 까닭과 「기본으로 다시 보내기」를 — 새 메시지는 기다린다', async () => {
+  // (the run F-CA-02 opened is still on — it is the one whose link goes)
+  expect((await S.q('select state from pro_local_jobs where id=$1', [job1]))[0]?.state, 'the run of F-CA-02 is still on').toBe('running')
   await openAgents(desk)
   await option(desk, 'claude-code').click()
   pc.stop()
