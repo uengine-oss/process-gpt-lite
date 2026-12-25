@@ -37,7 +37,8 @@ import org.uengine.pgptpro.awareness.AwarenessStore
  * The app adds what a browser tab lacks: file upload, mic/camera for voice input, the back button walking the web history,
  * pull to refresh, the server's basic-auth gate answered from settings, and window.AndroidBridge — among others the strong
  * alarm (강력 알람): the page hands over a routine's `alarm_strong` notice (src/androidAlarm.js) and the phone rings until
- * 「받음」 (AlarmService · AlarmActivity); the answered ids go back to the page (takeAcked), which tells the server.
+ * 「받음」 (AlarmService · AlarmActivity); the answered ids go back to the page (takeAcked), which tells the server — and 길 안내: a plan's
+ * 「길 안내」 opens 네이버 지도 · 카카오맵 · the phone's map apps on the words of its place (navApps · openNav · openNavStore — NavApps · NavLauncher).
  */
 class MainActivity : AppCompatActivity() {
     companion object {
@@ -231,12 +232,29 @@ class MainActivity : AppCompatActivity() {
             return "open"
         }
 
-        /** A strong alarm (one `alarm_strong` notice as JSON {id, title, text, url, level}) → "ring" | "ringing" | "answered" | "bad". */
+        /** A strong alarm (one 아주 긴급 notice as JSON {id, title, text, url, level}) → "ring" | "ringing" | "answered" | "bad" — or "notified"
+         *  when 방해 금지 is on and the person chose a notification only then (NoticePolicy) */
         @JavascriptInterface fun raiseAlarm(json: String?): String {
             val alarm = Alarm.parse(json) ?: return "bad"
+            if (NoticePolicy.decide(Notice.URGENT, NoticeStore(applicationContext).settings, NoticeNotifier.dndOn(applicationContext), isFront) == "loud") {
+                if (NoticeStore(applicationContext).first(alarm.id)) NoticeNotifier.post(applicationContext, Notice(alarm.id, alarm.title, alarm.text, alarm.url, Notice.URGENT), loud = true)
+                return "notified"
+            }
             val d = AlarmService.raise(applicationContext, alarm)
             // the page is in front: the alarm screen opens at once (from the background the full-screen notification opens it)
             if (d == "ring" && isFront) runOnUiThread { startActivity(AlarmActivity.intent(this@MainActivity, alarm.id)) }
+            return d
+        }
+        /** A 보통 · 참고 notice (JSON {id, title, text, url, level}) → what the phone did: "loud" · "quiet" · "none" · "seen" (handed over before)
+         *  · "bad" (not a notice, or 아주 긴급 — that is raiseAlarm's) — by the person's choices for each level (NoticePolicy ·
+         *  「서버 · 알람 설정」 › 알림 등급) */
+        @JavascriptInterface fun notifyNotice(json: String?): String {
+            val n = Notice.parse(json) ?: return "bad"
+            val store = NoticeStore(applicationContext)
+            val d = NoticePolicy.decideNotice(n.level, store.settings, isFront)
+            if (d == "bad") return d
+            if (!store.first(n.id)) return "seen"
+            if (d == "loud" || d == "quiet") NoticeNotifier.post(applicationContext, n, loud = d == "loud")
             return d
         }
         /** The alarm ids answered here that the page has not sent to the server yet, as a JSON array — each handed over once. */
@@ -266,6 +284,18 @@ class MainActivity : AppCompatActivity() {
             return if (s.putSkill(json)) { AwarenessService.instance?.kick(); "new" } else if (before.isNotEmpty()) "same" else "bad"
         }
         @JavascriptInterface fun openAwarenessSettings() { runOnUiThread { startActivity(Intent(this@MainActivity, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_AWARENESS, true)) } }
+
+        // 길 안내 (src/navLink.js, spec android-app 「앱은 정해 둔 길 안내 앱만 연다」): the page names an app of NavApps.KNOWN and the words —
+        // never a link, an intent or a package; the link is this app's own (NavApps.linkFor)
+        /** [{id, installed}] — 네이버 지도 · 카카오맵 · the phone's map apps (geo:) on this phone */
+        @JavascriptInterface fun navApps(): String = NavLauncher.installed(applicationContext)
+        /** {app, query} → "opened" | "missing" | "bad" */
+        @JavascriptInterface fun openNav(json: String?): String {
+            val ask = NavApps.check(json) ?: return "bad"
+            return NavLauncher.open(this@MainActivity, ask)
+        }
+        /** the app's Play store page → "opened" | "missing" | "bad" */
+        @JavascriptInterface fun openNavStore(id: String?): String = NavLauncher.openStore(this@MainActivity, id)
     }
 
     @Volatile private var isFront = false
@@ -290,4 +320,4 @@ class MainActivity : AppCompatActivity() {
 }
 
 /** Version string without enabling the BuildConfig feature. */
-object BuildConfigLite { const val VERSION = "0.3.0" }
+object BuildConfigLite { const val VERSION = "0.3.1" }

@@ -1,0 +1,388 @@
+{
+ "at": "2026-12-19T09:40:50.172Z",
+ "model": "frentis-ai-model",
+ "baseline": true,
+ "runs": 2,
+ "pass": 20,
+ "total": 26,
+ "rows": [
+  {
+   "ok": true,
+   "said": "매일 9시에 서버 점검하고 문제 있으면 긴급으로 알려 줘",
+   "got": "schedule_task",
+   "args": {
+    "name": "매일 서버 점검",
+    "cron": "0 9 * * *",
+    "notify": "on_change",
+    "prompt": "서버를 점검해 주세요. 장애, 에러, 응답 지연 등 문제가 발견되면 긴급하게 알려 주세요. 문제가 없으면 조용히 넘어가 주세요.",
+    "ack": "매일 오전 9시에 서버 점검을 예약할게요. 문제가 있으면 긴급하게 알려 드릴게요."
+   },
+   "want": "schedule_task",
+   "alarm": "urgent"
+  },
+  {
+   "ok": true,
+   "said": "매일 9시에 서버 점검하고 문제 있으면 긴급으로 알려 줘",
+   "got": "schedule_task",
+   "args": {
+    "name": "서버 점검",
+    "cron": "0 9 * * *",
+    "prompt": "서버를 점검하고, 문제가 있으면 긴급하게 알려 줘",
+    "notify": "on_change",
+    "ack": "매일 오전 9시에 서버 점검을 예약할게요. 문제가 있으면 긴급하게 알려 드릴게요."
+   },
+   "want": "schedule_task",
+   "alarm": "urgent"
+  },
+  {
+   "ok": true,
+   "said": "30분마다 결제 실패 건수 확인해서 늘어나면 아주 긴급으로 울려 줘",
+   "got": "schedule_task",
+   "args": {
+    "name": "결제 실패 건수 감시",
+    "cron": "*/30 * * * *",
+    "notify": "on_change",
+    "prompt": "결제 실패 건수를 확인해. 직전 확인 때보다 건수가 늘었다면 아주 긴급하게 알려줘. 늘지 않았다면 조용히 넘어가.",
+    "ack": "30분마다 결제 실패 건수를 확인하고, 늘면 아주 긴급하게 알려드릴게요."
+   },
+   "want": "schedule_task",
+   "alarm": "urgent"
+  },
+  {
+   "ok": true,
+   "said": "30분마다 결제 실패 건수 확인해서 늘어나면 아주 긴급으로 울려 줘",
+   "got": "schedule_task",
+   "args": {
+    "name": "결제 실패 건수 모니터링",
+    "cron": "*/30 * * * *",
+    "notify": "on_change",
+    "prompt": "결제 실패 건수를 확인해. 직전 확인 때보다 건수가 늘었다면 아주 긴급하게 알려 줘. 그대로거나 줄었다면 조용히 넘어가.",
+    "ack": "30분마다 결제 실패 건수를 확인해 드릴게요. 늘면 아주 긴급하게 알려 드릴게요."
+   },
+   "want": "schedule_task",
+   "alarm": "urgent"
+  },
+  {
+   "ok": true,
+   "said": "평일 아침 8시에 출근길 교통 상황 알려 줘. 이건 꼭 받을 때까지 울리게 해",
+   "got": "schedule_task",
+   "args": {
+    "name": "출근길 교통 상황",
+    "cron": "0 8 * * 1-5",
+    "notify": "always",
+    "prompt": "출근길 교통 상황을 확인해서 알려 줘. 주요 도로와 대중교통의 현재 혼잡 정도, 예상 소요 시간, 사고나 통제 정보가 있으면 함께 알려 줘.",
+    "ack": "평일 아침 8시에 출근길 교통 상황을 알려 드릴게요. 매번 실행될 때마다 꼭 알림을 보내도록 설정했어요."
+   },
+   "want": "schedule_task",
+   "alarm": "urgent"
+  },
+  {
+   "ok": true,
+   "said": "평일 아침 8시에 출근길 교통 상황 알려 줘. 이건 꼭 받을 때까지 울리게 해",
+   "got": "schedule_task",
+   "args": {
+    "name": "출근길 교통 상황 알림",
+    "cron": "0 8 * * 1-5",
+    "notify": "always",
+    "prompt": "오늘 출근길 교통 상황을 확인해서 알려 줘. 주요 도로와 지하철의 혼잡 정도, 예상 소요 시간, 사고나 공사 등 주의할 점을 포함해 간결하게 정리해.",
+    "ack": "평일 아침 8시에 출근길 교통 상황을 알려 드릴게요. 꼭 받으시라고 매번 실행할 때마다 알림을 보내도록 설정했어요."
+   },
+   "want": "schedule_task",
+   "alarm": "urgent"
+  },
+  {
+   "ok": false,
+   "said": "매주 금요일 오후 5시에 주간 매출 정리해서 알려 주는데, 이건 참고로만 알려 줘",
+   "got": "DELEGATE",
+   "args": {},
+   "want": "schedule_task",
+   "alarm": "info"
+  },
+  {
+   "ok": false,
+   "said": "매주 금요일 오후 5시에 주간 매출 정리해서 알려 주는데, 이건 참고로만 알려 줘",
+   "got": "DELEGATE",
+   "args": {},
+   "want": "schedule_task",
+   "alarm": "info"
+  },
+  {
+   "ok": false,
+   "said": "경쟁사 신제품 기사 매일 모아 줘. 알림은 필요 없고 목록에 쌓아만 둬",
+   "got": "FALLBACK",
+   "args": {},
+   "want": "schedule_task",
+   "alarm": "info"
+  },
+  {
+   "ok": false,
+   "said": "경쟁사 신제품 기사 매일 모아 줘. 알림은 필요 없고 목록에 쌓아만 둬",
+   "got": "FALLBACK",
+   "args": {},
+   "want": "schedule_task",
+   "alarm": "info"
+  },
+  {
+   "ok": true,
+   "said": "매일 저녁 7시에 내일 일정 정리해 줘. 알림은 그냥 보통으로",
+   "got": "schedule_task",
+   "args": {
+    "name": "내일 일정 정리",
+    "cron": "0 19 * * *",
+    "notify": "always",
+    "prompt": "내일 일정(회의, 약속, 마감, 할 일)을 정리해서 알려줘.",
+    "ack": "매일 저녁 7시에 내일 일정 정리해 드릴게요."
+   },
+   "want": "schedule_task",
+   "alarm": "normal"
+  },
+  {
+   "ok": true,
+   "said": "매일 저녁 7시에 내일 일정 정리해 줘. 알림은 그냥 보통으로",
+   "got": "schedule_task",
+   "args": {
+    "name": "내일 일정 정리",
+    "cron": "0 19 * * *",
+    "notify": "always",
+    "prompt": "내일 일정(회의, 약속, 마감, 할 일)을 시간순으로 정리해서 알려줘.",
+    "ack": "매일 저녁 7시에 내일 일정 정리해 드릴게요."
+   },
+   "want": "schedule_task",
+   "alarm": "normal"
+  },
+  {
+   "ok": true,
+   "said": "every morning at 9 check our server and alert me as urgent if anything is wrong",
+   "got": "schedule_task",
+   "args": {
+    "name": "Morning server check",
+    "cron": "0 9 * * *",
+    "notify": "on_change",
+    "prompt": "Check the company server's health: CPU, memory, disk space, running services, and any errors or warnings in the logs. If everything is normal, report a brief all-clear. If anything is wrong or degraded (high usage, failing services, errors, low disk), alert the user as URGENT with the specific problems found and what needs attention.",
+    "ack": "I'll set up a daily 9 AM server check that alerts you urgently if anything is wrong."
+   },
+   "want": "schedule_task",
+   "alarm": "urgent"
+  },
+  {
+   "ok": true,
+   "said": "every morning at 9 check our server and alert me as urgent if anything is wrong",
+   "got": "schedule_task",
+   "args": {
+    "name": "Morning server check",
+    "cron": "0 9 * * *",
+    "notify": "on_change",
+    "prompt": "Check the Shop server's health: uptime, CPU, memory, disk space, and service status. If everything is normal, just log a brief all-clear. If anything is wrong (service down, disk nearly full, high load, errors), alert the user as URGENT with the specific details of what's wrong.",
+    "ack": "I'll set up a daily 9 AM server check that alerts you urgently if anything's wrong."
+   },
+   "want": "schedule_task",
+   "alarm": "urgent"
+  },
+  {
+   "ok": true,
+   "said": "매일 아침 8시에 오늘 날씨 알려 줘",
+   "got": "schedule_task",
+   "args": {
+    "name": "오늘 날씨 알림",
+    "cron": "0 8 * * *",
+    "prompt": "오늘 날씨를 알려 줘",
+    "notify": "always",
+    "ack": "네, 매일 아침 8시에 오늘 날씨 알려 드릴게요."
+   },
+   "want": "schedule_task",
+   "alarm": null
+  },
+  {
+   "ok": true,
+   "said": "매일 아침 8시에 오늘 날씨 알려 줘",
+   "got": "schedule_task",
+   "args": {
+    "name": "아침 날씨 브리핑",
+    "cron": "0 8 * * *",
+    "notify": "always",
+    "prompt": "오늘 날씨를 알려 줘",
+    "ack": "네, 매일 아침 8시에 오늘 날씨를 알려 드릴게요."
+   },
+   "want": "schedule_task",
+   "alarm": null
+  },
+  {
+   "ok": true,
+   "said": "내가 가진 테슬라 주식이 10% 넘게 떨어지면 알려 줘. 30분마다 확인해",
+   "got": "schedule_task",
+   "args": {
+    "name": "테슬라 주가 10% 하락 알림",
+    "cron": "*/30 * * * *",
+    "notify": "on_change",
+    "prompt": "테슬라(TSLA) 주식을 확인해. 현재 주가와 전일 종가를 조회해서, 전일 종가 대비 10% 이상 하락했다면 현재 주가와 하락률을 알려줘. 10% 미만이면 알림을 보내지 마.",
+    "ack": "30분마다 테슬라 주가를 확인해서 10% 넘게 떨어지면 알려드릴게요."
+   },
+   "want": "schedule_task",
+   "alarm": null
+  },
+  {
+   "ok": true,
+   "said": "내가 가진 테슬라 주식이 10% 넘게 떨어지면 알려 줘. 30분마다 확인해",
+   "got": "schedule_task",
+   "args": {
+    "name": "테슬라 주가 10% 하락 알림",
+    "cron": "*/30 * * * *",
+    "notify": "on_change",
+    "prompt": "테슬라(TSLA) 주식을 확인해. 현재 주가와 전일 종가를 조회해서, 전일 종가 대비 10% 이상 하락했다면 현재 주가와 하락률을 알려줘. 10% 미만이면 알림을 보내지 마.",
+    "ack": "30분마다 테슬라 주가를 확인해서 10% 넘게 떨어지면 알려드릴게요."
+   },
+   "want": "schedule_task",
+   "alarm": null
+  },
+  {
+   "ok": true,
+   "said": "유튜브 채널 요약 스킬로 매주 월요일 9시에 @경제사냥꾼 채널 정리해 줘. 결과는 긴급으로 알려 줘",
+   "got": "schedule_task",
+   "args": {
+    "name": "유튜브 채널 요약",
+    "cron": "0 9 * * 1",
+    "notify": "always",
+    "skill": "youtube-digest",
+    "params": {
+     "channel": "@경제사냥꾼"
+    },
+    "prompt": "유튜브 채널 @경제사냥꾼 의 새 영상을 찾아 요약해 주세요. 결과는 긴급 알림으로 전달해 주세요.",
+    "ack": "네, 매주 월요일 오전 9시에 @경제사냥꾼 채널을 정리하는 예약을 만들게요. 결과는 긴급으로 알려드릴게요."
+   },
+   "want": "schedule_task",
+   "alarm": "urgent"
+  },
+  {
+   "ok": true,
+   "said": "유튜브 채널 요약 스킬로 매주 월요일 9시에 @경제사냥꾼 채널 정리해 줘. 결과는 긴급으로 알려 줘",
+   "got": "schedule_task",
+   "args": {
+    "name": "경제사냥꾼 채널 요약",
+    "cron": "0 9 * * 1",
+    "notify": "always",
+    "prompt": "유튜브 채널 @경제사냥꾼 의 새 영상을 찾아 요약해 줘. 결과는 긴급으로 알려 줘",
+    "skill": "youtube-digest",
+    "params": {
+     "channel": "@경제사냥꾼"
+    },
+    "ack": "네, 매주 월요일 오전 9시에 @경제사냥꾼 채널을 정리해 드릴게요. 결과는 긴급으로 알려 드릴게요."
+   },
+   "want": "schedule_task",
+   "alarm": "urgent"
+  },
+  {
+   "ok": false,
+   "said": "유튜브 채널 요약 스킬로 매일 밤 @경제사냥꾼 채널 정리하고 참고로만 남겨 줘",
+   "got": "FALLBACK",
+   "args": {},
+   "want": "schedule_task",
+   "alarm": "info"
+  },
+  {
+   "ok": false,
+   "said": "유튜브 채널 요약 스킬로 매일 밤 @경제사냥꾼 채널 정리하고 참고로만 남겨 줘",
+   "got": "FALLBACK",
+   "args": {},
+   "want": "schedule_task",
+   "alarm": "info"
+  },
+  {
+   "ok": null,
+   "said": "그 알림 긴급으로 바꿔",
+   "got": "DELEGATE",
+   "args": {},
+   "want": "set_schedule_alarm",
+   "level": "urgent"
+  },
+  {
+   "ok": null,
+   "said": "그 알림 긴급으로 바꿔",
+   "got": "DELEGATE",
+   "args": {},
+   "want": "set_schedule_alarm",
+   "level": "urgent"
+  },
+  {
+   "ok": null,
+   "said": "쇼핑몰 서버 점검은 받을 때까지 울리게 해 줘",
+   "got": "DELEGATE",
+   "args": {},
+   "want": "set_schedule_alarm",
+   "level": "urgent"
+  },
+  {
+   "ok": null,
+   "said": "쇼핑몰 서버 점검은 받을 때까지 울리게 해 줘",
+   "got": "DELEGATE",
+   "args": {},
+   "want": "set_schedule_alarm",
+   "level": "urgent"
+  },
+  {
+   "ok": null,
+   "said": "방금 만든 점검 알림, 소리 없이 목록에만 남겨 줘",
+   "got": "DELEGATE",
+   "args": {},
+   "want": "set_schedule_alarm",
+   "level": "info"
+  },
+  {
+   "ok": null,
+   "said": "방금 만든 점검 알림, 소리 없이 목록에만 남겨 줘",
+   "got": "DELEGATE",
+   "args": {},
+   "want": "set_schedule_alarm",
+   "level": "info"
+  },
+  {
+   "ok": null,
+   "said": "노트 정리 알림은 다시 보통으로 돌려 줘",
+   "got": "DELEGATE",
+   "args": {},
+   "want": "set_schedule_alarm",
+   "level": "normal"
+  },
+  {
+   "ok": null,
+   "said": "노트 정리 알림은 다시 보통으로 돌려 줘",
+   "got": "DELEGATE",
+   "args": {},
+   "want": "set_schedule_alarm",
+   "level": "normal"
+  },
+  {
+   "ok": true,
+   "said": "쇼핑몰 서버 점검 지금 한 번 실행해 봐",
+   "got": "run_schedule_now",
+   "args": {
+    "schedule": "쇼핑몰 서버 점검",
+    "ack": "쇼핑몰 서버 점검을 지금 한 번 실행해 볼게요."
+   },
+   "want": "not set_schedule_alarm"
+  },
+  {
+   "ok": true,
+   "said": "쇼핑몰 서버 점검 지금 한 번 실행해 봐",
+   "got": "run_schedule_now",
+   "args": {
+    "schedule": "쇼핑몰 서버 점검",
+    "ack": "쇼핑몰 서버 점검을 지금 한 번 실행해 볼게요."
+   },
+   "want": "not set_schedule_alarm"
+  },
+  {
+   "ok": true,
+   "said": "긴급 상황일 때 고객에게 보낼 안내문 써 줘",
+   "got": "DELEGATE",
+   "args": {},
+   "want": "not set_schedule_alarm"
+  },
+  {
+   "ok": true,
+   "said": "긴급 상황일 때 고객에게 보낼 안내문 써 줘",
+   "got": "DELEGATE",
+   "args": {},
+   "want": "not set_schedule_alarm"
+  }
+ ]
+}

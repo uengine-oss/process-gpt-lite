@@ -8,7 +8,7 @@ import { forgetPlaces } from '../shareTarget.js'
 import { syncLang, isEnglish } from '../i18n/lang.js'
 import { officeEditorFor, CRAFT_APPS } from '../officeEditor.js'
 import { announce } from '../browserNotify.js'
-import { inAndroidApp, raisePending, syncAcked, watchAcks } from '../androidAlarm.js'
+import { inAndroidApp, raisePending, syncAcked, watchAcks, notifyPending } from '../androidAlarm.js'
 import { hasAwareness, syncClues, pushSkill, watchClues } from '../androidAwareness.js'
 // its state on the page (the profile sheet's row, the avatar's dot, Home's card — change awareness-discoverable)
 import { watchAwareness } from '../awarenessStatus.js'
@@ -549,6 +549,8 @@ export const useApp = defineStore('app', {
         const acked = await syncAcked(api).catch(() => [])
         if (acked.length) this.notifications = await api('/notifications')
         raisePending(this.notifications)
+        // 보통 · 참고 (change notification-urgency-levels): the app notifies them or not, by the person's choices there
+        notifyPending(this.notifications)
       }
       // 상시 상황인식 (src/androidAwareness.js): the clues the phone judged meanwhile become Home cards; the company's criteria go to the phone
       if (hasAwareness()) {
@@ -576,6 +578,22 @@ export const useApp = defineStore('app', {
     async dismissAgenda(item) {
       this.agenda = { ...this.agenda, items: this.agenda.items.filter((x) => x.id !== item.id) }
       try { await api(`/agenda/${item.id}/dismiss`, { method: 'POST' }) } finally { this.loadAgenda() }
+    },
+    // 길 안내 (server lib/agenda/place.js): 「이 곳으로 안내」 {query} · 「안내할 곳 없어요」 {none: true} — mine, for that plan's place as it is
+    // now; the plan's (and its trip card's) button follows at once. A server without it, or a database before sql/088: nothing kept (the
+    // map was opened already)
+    async answerPlace(plan, body) {
+      const r = await api(`/agenda/${plan.id}/place`, { method: 'POST', body })
+      const nav = r?.nav ?? null
+      this.agenda = { ...this.agenda, items: (this.agenda.items || []).map((x) => (x.id === plan.id ? { ...x, nav } : x)),
+        trips: (this.agenda.trips || []).map((x) => (x.id === plan.id ? { ...x, nav } : x)) }
+      return r
+    },
+    // 길 안내 앱: ask | naver | kakaomap | system — the person's, on every device (saving it takes no reminder back)
+    async saveNav(nav) {
+      const p = await api('/agenda/prefs', { method: 'PUT', body: { nav } })
+      this.agenda = { ...this.agenda, prefs: { ...(this.agenda.prefs || {}), nav: p?.nav || nav } }
+      return p
     },
     // 「캘린더에 추가」: in my Google Calendar (a demo mailbox records it only) — the same event already there is not made twice
     async addAgendaToCalendar(item) {

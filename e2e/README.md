@@ -29,6 +29,10 @@ npm run cleanup                     # 중간에 끊긴 실행이 남긴 시험 �
 - HTML 보고서 `reports/<단계>/html/index.html`, JUnit `reports/<단계>/junit.xml` (CI 에 그대로 연결).
 - 한 파일·한 시험만: `npx playwright test --project=feature tests/feature/folders.spec.js -g F-FO-05`.
 
+### 프로젝트 마일스톤의 알림과 준비
+
+F-MTR-01~07(`tests/feature/milestone-trip-reminders.spec.js`)은 로그인한 실제 Lite 화면 — 프로젝트 패널 · 설정 › 계정 · Home · 휴대폰 — 을 자체 스택(`lib/localStack.js`)에서 시험한다. 마일스톤마다 그 일에 맞는 준비(출장 · 납품 · 발표)를 모델(대역)이 상식으로 판단하고, 판정 · 숙소 페이지도 대역이다. 사람이 설정하는 준비 기준은 없다(F-MTR-02). 개발 DB에 SQL 089가 있어야 한다. [환경과 실행 순서](../openspec/changes/milestone-trip-reminders/e2e/README.md)
+
 ### 환경 변수
 
 | 변수 | 기본값 | 뜻 |
@@ -5733,3 +5737,99 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run php -- env RT_WORKERS=1 npx playwr
 | 이 프로젝트의 원칙이 다른 방식 · 외부 금지를 정하면 원칙을 따름 · 다른 일(요약 · 일정 · 질문 · 「노트북」 배터리)은 고르지 않음 | 설계 결정 4 | eval W01 · W02 · N01~N07 | 실제 모델 | ⏳(오케스트레이터 실행) |
 | 에이전트 모델의 게이트웨이 오류 → 같은 대화로 한 번 더(쪽지) → 두 번째 답만, 오류 글 · 주소 · 모델 이름 없음 · 작업 기록은 가린 첫 줄 | 녹화 12-19 | ME-I-01 · F-PHP-04 | 통합 · feature | ✅ |
 | 한 번 더도 실패 → 「한 번 더 해 봤지만」, 세 번째 없음 · 링크 미리보기 없음 · 401 은 다시 보내지 않음 · 첫 시도의 파일은 카드로 | 설계 결정 7 | ME-I-02~04 · F-PHP-05 | 통합 · feature | ✅ |
+
+### 202. 프로세스 보드 — 등록된 정의의 건을 단계별로: 병목 · 진행 상태 · 거르기 · 단계별 일괄 처리(변경 `openspec/changes/process-kanban-sales-example`, 스펙 델타 `process-board`)
+
+근거: 2026-12-20 PO 「해당 프로세스별로 들어가서 칸반을 보고 …」 · 「현재상태 배열 · 병렬」 · 「실행은 기존 엔진과 같다 — 칸반은 병목 · 진행 상태 · 단계별 승인 일괄 처리의 별도 UI」. 자기 스택(회사 그래프는 메모리 대역 `graph: true`)과 엔진 대역(`e2e/lib/fakeCompletion.js`), 예제 데이터 `server/scripts/salesBoardDemo.mjs`. 사진은 `openspec/changes/process-kanban-sales-example/e2e/`.
+
+```bash
+cd server && node --test test/boards-rules.test.js                                                     # PB-U-01~06
+cd server && NODE_PATH=<word-extractor 가 든 node_modules> node --test --test-concurrency=1 test/boards.integration.test.js   # PB-I-01~07 (DB)
+cd e2e && NODE_PATH=<…> ~/.claude/tools/lite/reclock.sh run process-board -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/process-board.spec.js   # F-PB-01~06
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 지도의 프로세스 → 「보드」 → 그 정의의 보드(Classic 에서 옮긴 연결) · 열 = 정의의 단계 + 완료 · 정의 없으면 안내 | PO 12-20 | F-PB-01 · PB-I-06 · PB-U-01 | feature · DB · 단위 | ✅ |
+| 지금 단계 = current_activity_ids(병렬 두 열 — 카드 + 그림자) · 늦은 배열 보탬 · 완료 열 | PO 피드백 1 | F-PB-01 · PB-I-02 · PB-U-02 | feature · DB · 단위 | ✅ |
+| 병목 — 열마다 건수 · 평균 · 가장 오래, 가장 많이 쌓인 열 강조 | PO 피드백 2 | F-PB-01 · PB-I-02 · PB-U-03 · 04 | feature · DB · 단위 | ✅ |
+| 거르기 — 단계 · 상태 · 담당 · 양식 값 | PO | F-PB-02 · PB-I-04 · PB-U-05 | feature · DB · 단위 | ✅ |
+| 단계별 일괄 처리 — 내 할 일만 · 고르기는 양식의 보기 · 기존 제출을 건마다 · 건마다 결과 · 엔진이 옮김 | PO 피드백 2 | F-PB-03 · PB-I-05 · PB-U-06 · 07 | feature · DB · 단위 | ✅ |
+| 카드 → 기존 인스턴스 화면 · 신청 = 기존 시작 | PO 피드백 2 | F-PB-04 · 05 | feature | ✅ |
+| 보이는 건 = 인스턴스 화면 규칙 · 회사 경계 | 헌법 C1 · C8 | PB-I-03 · 07 | DB | ✅ |
+| 휴대폰 390 어둡게 · PC 어둡게 · 영어 · 넘침 없음 | 브리프 | F-PB-06 | feature | ✅ |
+| 실제 completion 엔진으로 시작 · 제출 · 병렬 합류 | — | — | 운영 확인 | ✗(시험은 엔진 대역) |
+
+### 203. 알림 급함 등급 — 아주 긴급 · 보통 · 참고, 만든 쪽이 정하고 안드로이드 앱이 등급대로 알린다 (스펙 `strong-alarm` 추가 1 · 수정 3, `android-app` 추가 1 · 수정 3, 변경 `openspec/changes/notification-urgency-levels`(ADR `design.md`, 운영 SQL 093 · `deploy.json`), 스펙 증거 `openspec/specs/strong-alarm/e2e/README.md` · `openspec/specs/android-app/e2e/README.md` 「알림 급함 등급」)
+
+근거: 2026-12-19 휴대폰 녹화 1:30~2:27 「알람도 알람 레벨이 좀 다르거든요 · 긴급 같은 경우에는 전화처럼 계속 울려야 · … 아주 긴급, 보통, 참고」. 고치는 change: `android-strong-alarm`. 등급은 Lite 의 `pro_notice_levels`(보통이 아닌 것만, process-gpt 의 `notifications` 는 그대로).
+
+```bash
+cd server && node --test test/noticeLevels.test.js test/alarms.test.js test/androidAlarm.test.js test/awareness*.test.js test/i18n-dictionary.test.js   # NL-U · AL-U · AA-U
+cd e2e && PGPT_URL=http://localhost:5245 API_URL=http://localhost:8845 PGPT_TENANT=urg-e2e npx playwright test tests/feature/notice-levels.spec.js --project=feature   # NL-F-01a·b·c · 02
+cd android && ./gradlew testDebugUnitTest   # NL-J NoticePolicyTest
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| Home 카드: 강력 알람 「강력 알람」 · 「받음」, 아주 긴급 「아주 긴급」 꼬리표 · 「받음」(「상황」 카드는 꼬리표만), 참고 「참고」, 보통은 없음 | 녹화 12-19 | NL-F-01a · b · c | feature | ✅ |
+| 앱 안 페이지: 아주 긴급 → `raiseAlarm`(`level: strong`), 보통 · 참고 → `notifyNotice`, 「상황」 카드는 어느 쪽으로도 넘기지 않음 · 한 페이지에서 한 번 | spec-check 2회차 | NL-F-01a · b · c · NL-U 앱에 넘기기 | feature · 단위 | ✅ |
+| 루틴 화면 「알림 등급」 셋 · 남의 루틴 404 · 다른 값 400 | 녹화 12-19 | NL-F-02 · AL-U setAlarm | feature · 단위 | ✅ |
+| 등급 저장(보통은 행 없음) · 테이블 없으면 모두 보통 · 5분 뒤 다시 · 등급 행을 알림 행보다 먼저(건너뛰거나 실패하면 지움) | 설계 D1 | NL-U | 단위 | ✅ |
+| 「알림 없이 기록만」 → 참고(판정 모델 · 스킬 `alarm-level` `infoMin`) | 녹화 12-19 | NL-U afterSchedule · AL-U levelOf | 단위 | ✅ |
+| 웹 푸시: 참고 · 급함 낮은 단서는 빠짐, 아주 긴급은 `requireInteraction` | spec-check 1회차 | NL-U pushable · pushPayloads | 단위 | ✅ |
+| 앱: 등급마다 할 일 · 방해 금지 선택 · `notifyNotice` 는 아주 긴급에 「bad」 · 상황 단서는 「울리기」일 때만 | 설계 D3 · D4 | NL-J 7/7 | JVM | ✅ |
+| 실제 앱: 아주 긴급 루틴 → 알람 화면 · 「받음」, 앱이 뒤에 있을 때 보통 알림 · 참고 없음, 설정 「알림 등급」 | 녹화 12-19 | NL-E-00 · 01 · 02 | 에뮬레이터 | ✅ |
+| 말로 정한 등급이 이긴다: 새 루틴 · 스킬 주기 임무를 만들며 말한 세기는 판정 없이 그대로(라우터 `schedule_task.alarm`), 이미 있는 루틴은 말로 바꿈(`set_schedule_alarm`), 프로세스 예약은 세기 없음(말 · API 400), 찾지 못하면 말함, 루틴 이름의 서비스 이름이 커넥터 지름길로 새지 않음 | 피드백 12-19 16:29 | F-NL-S-01~04 · NL-S-01~07 | feature · 단위 | ✅ |
+| 실제 라우터 모델이 말의 세기를 읽음 · 이미 있는 예약을 잘못 바꾸지 않음 | 피드백 12-19 16:29 | `server/eval/alarmSpoken`(사례 20 × 3) | 실제 모델 | ✅ 6회차 60/60 · 잘못 바꿈 0(main 36/48) |
+| 앱이 닫혀 있을 때의 알림(FCM) · 실기기 방해 금지 | — | — | — | ✗(범위 밖) |
+
+12-19 실행 결과: 서버 단위 30/30, NL-F 2/2(23초), NL-J 7/7(JVM 55/55), 에뮬레이터 NL-E-00 · 01 · 02(AVD `pgpt-signin`, Android 14), 운영 SQL 093 로컬 두 번 · 검증 SQL 통과.
+
+### 204. 터치 화면에서 워드 글은 길게 눌러 고르고, 편집기 메뉴는 고른 다음에 연다 — 손가락 메뉴 막기 · 낱말 · 끌어 넓히기 · 「복사 · 메뉴」 막대 · 키보드는 탭에만 (스펙 `office-mobile` 「터치 화면에서 워드 글은 길게 눌러 고르고, 편집기 메뉴는 고른 다음에 연다」, 변경 `openspec/changes/office-touch-text-select`(설계 `design.md`))
+
+근거: 2026-12-19 07:32 안드로이드 태블릿 Chrome 녹화 — 프로젝트 방 옆 문서 패널의 워드(밤 테마)를 길게 눌러 고르려 하자 편집기의 데스크톱 오른쪽 클릭 메뉴(잘라내기 · 복사 꺼짐)와 화면 키보드가 함께 떠 글을 덮었다(「길게 눌러서 내가 선택을 하려고 하면 컨텍스트 메뉴하고 이게 뜨면서 … 선택을 할 수가 없어요」). 원인은 편집기(DOM · contenteditable)가 문서 안의 모든 `contextmenu` 에 데스크톱 메뉴를 열고, 안드로이드가 막 고른 낱말을 캐럿으로 풀며, 그 초점이 키보드를 부르는 것. 고친 곳은 Lite 쪽 `src/officeTouchSelect.js`(OfficeEditorFrame dressEditor 가 워드 편집기 창에 붙임 — 엑셀 #77 과 같은 자리). 자기 스택(`lib/docScroll.js` — BFF · 실제 이음오피스 편집기 호스트 · 가짜 밤 사진 사이트 · 지어낸 17쪽 문서). 데스크톱 Chromium 터치는 길게 누르기에 `contextmenu`(touch)를 보내지만 낱말을 스스로 고르지 않는다 — 안드로이드처럼 그 직전에 낱말을 고르는 흉내를 편집기 창에 넣는다. 헤드리스에는 화면 키보드가 없어 `virtualkeyboardpolicy` · `navigator.virtualKeyboard` 로 잰다.
+
+```bash
+cd server && node --test test/officeTouchSelect.test.js test/officeTouchPan.test.js                                     # U-OT-01~13 · 엑셀 손가락 9
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/office-touch-select.spec.js                # F-OT-01~03
+cd e2e && npx playwright test --project=feature tests/feature/office-pinch.spec.js                                    # 엑셀 손가락(#77) 회귀
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 태블릿 가로(1432×1080 · 밤 · 프로젝트 방 옆 문서 · 대화와 연결됨): 길게 누르면 그 자리 낱말 · 편집기 메뉴 없음 · 키보드 정책 manual(올리지 않음) · 고른 글 위 막대 「복사 · 메뉴」(덮지 않음) · 입력창 칩에도 | 녹화 12-19 | F-OT-01 · U-OT-01 · 02 | feature · 단위 | ✅ |
+| 길게 눌러 끌면 처음 낱말부터 손가락 아래 낱말까지 낱말 단위(스크롤 막음), 녹화의 자리인 표 칸 안에서도, 길게 누르기 전 움직임 · 두 손가락은 스크롤 · 확대 | 녹화 12-19 | F-OT-01 · 02 · U-OT-03 · 04 · 09 | feature · 단위 | ✅ |
+| 「메뉴」 · 고른 글을 다시 길게 누르기 · 고른 글 탭 → 편집기 메뉴가 고른 그대로(복사 켜짐) 고른 글 옆에(덮지 않음), 열린 채 탭하면 닫힘 · 메뉴의 「복사」와 막대 「복사」로 고른 글이 복사됨 | 사용자 제안 「길게 눌렀을 때 컨텍스트 메뉴가」 | F-OT-01 · 02 · U-OT-05 · 06 · 11 · 13 | feature · 단위 | ✅ |
+| 고른 글 밖을 탭하면 메뉴가 닫히고 캐럿 · 막대 없음 · 그 탭은 브라우저 자체 키보드 처리(정책을 뗌), 길게 누르기 · 메뉴에는 키보드를 내림 | 녹화 12-19(키보드) | F-OT-01 · 02 · U-OT-07 | feature · 단위 | ✅ |
+| 휴대폰 390 · 밤에서도 같은 흐름 | 회귀 방지 | F-OT-02 | feature | ✅ |
+| 데스크톱 마우스: 오른쪽 클릭은 편집기 메뉴 그대로(누른 자리 · 캐럿 이동 · 복사 꺼짐), 끌어 고른 뒤 오른쪽 클릭 → 복사, 막대 없음 · 키보드 정책 없음 · 마우스 · 펜 · 메뉴 키 구분 | 회귀 방지 | F-OT-03 · U-OT-08 · 10 | feature · 단위 | ✅ |
+| 엑셀 손가락 처리(#77 — 끌기 스크롤 · 탭 · 두 번 탭 · 길게 눌러 범위 · 핀치) | 회귀 방지 | office-pinch F-OM-06~09 · `officeTouchPan.test.js` | feature · 단위 | ✅ |
+| 보기 전용 문서의 막대(「복사」만) · 화면 끝에서 굴림 · 칸을 넘는 손가락 선택(편집기가 첫 칸으로 줄임) | 스펙 · 설계 | — | 코드 검토 | ◐ |
+| 실제 안드로이드 기기(손잡이 · 자체 끌기 선택 · 탭의 키보드) · iOS Safari | Non-Goal · 남은 일 | — | 손 확인 | ✗(반영 뒤 사용자 기기) |
+
+12-19 실행 결과(바꾸기 전 = origin/main 6c0b84a4 를 따로 꺼낸 작업 트리, 같은 시험 파일): 바꾸기 전 F-OT-01 · F-OT-02 실패(길게 누르자 편집기 메뉴 · 잘라내기 · 복사 꺼짐 · 고른 낱말이 캐럿으로 풀림 — 녹화와 같은 화면), F-OT-03 통과. 바꾼 뒤 F-OT-01~03 3/3 · U-OT 13/13 · officeTouchPan 9/9 · 이웃 office 단위 34/34 · F-DS-01 · 04 2/2. 데스크톱 오른쪽 클릭 · 끌기 · 복사의 결과는 바꾸기 전과 낱낱이 같다(`ot-measure-before-desktop.json` · `ot-measure-after.json`). 엑셀 F-OM-06 · 08 · 09 통과, F-OM-07 은 고치기 전(origin/main)에도 같은 모양(「C12」 기대 · 「C11」)으로 실패하는 기존 흔들림(A/B main 0/2 · change 0/2 — record.md 「시험」).
+
+### 205. 길 안내 — 약속 · 출장 · 약속 알림 카드에서 휴대폰의 네이버 지도 · 카카오맵 · 지도 앱으로, 장소는 모델이 판단하고 모르면 묻는다 (새 스펙 `context-app-links`, `android-app` ADDED, 변경 `openspec/changes/android-context-app-links`(ADR `design.md`, 운영 SQL `server/sql/088_agenda_place.sql`))
+
+요청(12-16): 「모바일앱에서 ㅡ 일단 안드로이드 ㅡ 출장지라던가 미리 예측된 일들이 있다면 알려진 국내 네비 앱으로 바로 연결하는 링크를 만들어준다던가 하여 …」. 1차 범위는 사용자 결정(12-17): 공식 규격이 있는 네이버 지도 · 카카오맵 · 휴대폰에 맡기기(geo:), 앱 밖은 카카오 지도 웹. 장소의 뜻(찾아 갈 곳 · 가는 곳 없음 · 어디인지 모름)은 판정 모델의 첫 글자 확률, 서버는 기준값 0.6 만. 증거 `openspec/changes/android-context-app-links/e2e/README.md`.
+
+```bash
+cd server && node --test test/agenda-place.test.js test/navLink.test.js                     # PL-U-01~11 · PL-W-01~05
+cd server && node --test --test-concurrency=1 test/agenda-place.integration.test.js           # PL-NS-01(088 전) · PL-I-01~06(088 뒤)
+cd android && JAVA_HOME=<JDK 17> ./gradlew testDebugUnitTest assembleDebug                    # AN-J NavAppsTest 5
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/context-app-links.spec.js   # F-PL-01~05
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 장소가 분명한 약속 · 출장 · 알림 카드에 「길 안내」(앱) · 「지도에서 보기」(앱 밖, 카카오 지도 웹), 온라인 약속은 없음 | 요청 | F-PL-01 · 02 · 04 · AN-E | feature · 에뮬레이터 | ✅ |
+| 판정 모델의 세 보기 → 기준값 0.6(사례 10건 · 경계), 모델 입력은 제목 · 장소 글(주소는 도메인) · 참여 주소 유무뿐 | 스펙 요구 | PL-U-01 · 02 · 03 | 단위 | ✅ |
+| 실제 판정 모델의 정확도 | 스펙 요구 | PL-M | 단위(실제 모델) | ✗ |
+| 모르면 묻기 — 장소 글을 채운 「어디로 안내할까요?」, 답은 나에게만 · 그 장소 글에만, 「안내할 곳 없어요」 | 사용자 확인할 것 「추측으로 채우지 않는다」 | F-PL-01 · PL-U-05 · PL-I-04 | 단위 · 통합 · feature | ✅ |
+| 길 안내 앱 고르기(처음 묻고 기억, 설정 줄), 없는 앱은 설치 · 다른 앱으로 · 웹 지도로, 정해진 값만 | 요청 「사용자가 기본 내비를 고르게」 | F-PL-02 · 03 · PL-U-08 · PL-I-05 · AN-E | 모두 | ✅ |
+| 앱은 정해 둔 세 앱만 공식 꼴로 — 페이지는 앱 id · 검색어만, intent · 모르는 앱 「bad」, 검색어는 인코딩 | 스펙 요구(android-app) | AN-J NavAppsTest · AN-E | 단위(JVM) · 에뮬레이터 | ✅ |
+| 실제 네이버 지도 · 카카오맵 앱에서 열림 | 스펙 요구 | (에뮬레이터에 두 앱이 없어 네이버 지도는 같은 패키지의 시험용 대역으로 링크만 확인, Google 지도는 실제) | 에뮬레이터 | ◐ |
+| 여러 서버에서 장소 판단 한 번 · 2분 지나면 이어받기 · 판단과 답이 서로 지우지 않음 | 설계 원칙 | PL-I-01 · 02 · 04 | 통합 | ✅ |
+| SQL 088 전 — 목록 그대로 · 늘 묻기 · 모델 안 부름 · 답 저장 503 | 스펙 요구 | PL-NS-01 · PL-U-07 | 통합 · 단위 | ✅ |
+| 390 낮 · 밤, 1280, 영어 | 스펙 요구 | F-PL-01~05 | feature | ✅ |
