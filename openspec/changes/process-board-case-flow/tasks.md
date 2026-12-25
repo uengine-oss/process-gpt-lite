@@ -22,5 +22,5 @@
 ## 3. 문서 · 영상
 
 - [x] 3.1 design.md · 스펙 델타 `process-board` · `instance-naming` · record.md
-- [ ] 3.2 독립 검증(spec-check)
-- [ ] 3.3 영상 두 편(데모 · 구현 설명) — record.md 「## 영상」
+- [x] 3.2 독립 검증(spec-check)
+- [x] 3.3 영상 두 편(데모 · 구현 설명) — record.md 「## 영상」

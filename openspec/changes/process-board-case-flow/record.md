@@ -43,6 +43,7 @@
 ## 영상
 
 - 데모(2:13): https://youtu.be/XnQoqqpyzWo — 실제 Lite 화면을 자기 스택에서 녹화. 지도의 내용 · 엔진 · 이름 짓기는 대역
+- 구현 설명(2:57): https://youtu.be/gmt6cTfKz2Y
 
 ## 검증
 
