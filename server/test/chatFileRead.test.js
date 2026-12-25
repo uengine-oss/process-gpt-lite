@@ -142,6 +142,13 @@ test('CR-U-05 녹음은 transcribe_audio 에 줄 값만 · 큰 그림은 모델�
   const r = await CR.readChatFile(ME, { name: 'image.png' }, { conv: 'c' }, gone.d)
   assert.equal(r.unreadable, true)
   assert.match(r.note, /다시 올려/)
+  // (the room's storage did not answer — change generated-report-handoff GRH-04b: read again in a moment, never 「attach it again」)
+  const down = deps({ bytes: BYTES })
+  down.d.copy = async () => { throw Object.assign(new Error('storage did not answer'), { status: 503 }) }
+  const busy = await CR.readChatFile(ME, { name: 'image.png' }, { conv: 'c' }, down.d)
+  assert.deepEqual([busy.unreadable, busy.retry], [true, true])
+  assert.match(busy.note, /잠시 뒤 같은 파일을 다시 읽으세요/)
+  assert.doesNotMatch(busy.note.replace('다시 올려 달라고 하지 마세요', ''), /다시 올려/)
   // (a model that does not answer: said so, nothing made up)
   const mute = deps({ bytes: BYTES, look: () => { throw new Error('502') } })
   const m = await CR.readChatFile(ME, { name: 'image.png' }, { conv: 'c' }, mute.d)

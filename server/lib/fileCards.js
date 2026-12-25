@@ -9,7 +9,7 @@ import { config } from '../config.js'
 import { q, admin } from './supa.js'
 import { publish, extOf, editable } from './office.js'
 import { workspaceHostPath } from './missions.js'
-import { fetchRoomFile, roomPrefix } from './roomStore.js'
+import { fetchRoomFile, roomFileInfo, roomPrefix, storageMissing } from './roomStore.js'
 import { updateMessage } from './store.js'
 import { privateOwnerOf } from './privateStore.js'
 import { L } from './lang.js'
@@ -207,16 +207,22 @@ async function workspaceOpen(user, m, c, { preferRoom = false } = {}) {
   const root = await workspaceHostPath('/workspace').catch(() => null)
   if (!host || !root) {
     // the agent's pods are elsewhere: the room folder deepagents left in storage (lib/roomStore.js)
-    const stored = await fetchRoomFile(p, { strict: report })
-    if (!stored) throw err(404, L('파일이 작업 공간에 더 이상 없어요.', 'The file is no longer in the workspace.'))
-    if (stored.buf.length > MAX) throw err(413, L('파일이 너무 커요(50MB 초과).', 'The file is too large (over 50 MB).'))
-    // Never republish a stored report or persist its address. Sign only the
-    // exact existing room object for this authorized opening.
-    if (report) {
-      const { data, error } = await admin.storage.from('files').createSignedUrl(roomPrefix(p), 300)
+    // An agent's report there, opened by the person's tap on its card (preferRoom), is never republished and its address never kept on the
+    // card: the exact room object is signed for this opening only — after its key and size are read from the table (nothing downloaded); a
+    // store that does not answer is a 503, not 「gone」. Any other opening (the agent's office_open — spec office-live-edit) keeps the editor's
+    // published copy below, which it edits live
+    if (report && preferRoom) {
+      const info = await roomFileInfo(p)
+      if (!info) throw err(404, L('파일이 작업 공간에 더 이상 없어요.', 'The file is no longer in the workspace.'))
+      if (info.size > MAX) throw err(413, L('파일이 너무 커요(50MB 초과).', 'The file is too large (over 50 MB).'))
+      const { data, error } = await admin.storage.from('files').createSignedUrl(info.key, 300)
+      if (error && storageMissing(error)) throw err(404, L('파일이 작업 공간에 더 이상 없어요.', 'The file is no longer in the workspace.'))
       if (error || !data?.signedUrl) throw err(503, L('파일 사본을 열지 못했어요. 잠시 후 다시 시도해 주세요.', 'Could not open the file copy. Try again later.'))
       return { ...c, url: data.signedUrl, roomPreview: true }
     }
+    const stored = await fetchRoomFile(p)
+    if (!stored) throw err(404, L('파일이 작업 공간에 더 이상 없어요.', 'The file is no longer in the workspace.'))
+    if (stored.buf.length > MAX) throw err(413, L('파일이 너무 커요(50MB 초과).', 'The file is too large (over 50 MB).'))
     const pub = editable(name) ? await publish(user.id, p) : await publishPlain(user.id, stored.buf, name)
     const u = await updateMessage(user.id, m.id, { url: pub.url, ext: pub.ext })
     return u?.content || { ...c, url: pub.url }

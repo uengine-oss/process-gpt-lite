@@ -5025,6 +5025,8 @@ export async function insideWorkspace(there, root) {
   const st = await fs.promises.lstat(real).catch(() => null)
   return st?.isFile() ? real : null
 }
+// (also what read_links gets, which reads through this same copy — lib/fileLinks.js documentText: no tool is named)
+const STORE_DOWN = "the conversation's file storage did not answer just now (a passing fault: the file is not known to be gone) — try the same step with the same file again in a moment; never upload or use another file instead"
 export async function localCopy(f, userId = null) {
   // (a file of this conversation the AI made: its place in the agent's workspace — inside it, never outside, not through a link)
   const inWorkspace = ownUploadPath(f.path) || (['artifact', 'chat'].includes(f.from) && typeof f.path === 'string' && f.path.startsWith('/workspace/') && !f.path.split('/').includes('..'))
@@ -5055,11 +5057,17 @@ export async function localCopy(f, userId = null) {
     // opening its card reads it (lib/fileCards.js), else the copy the agent's own stream named for it this turn)
     // A finished card may live on a different worker even when this host has
     // a workspace. Never substitute an older stored file for a live turn or a rejected link.
+    // A store that does not answer is said as such (a passing fault), never as a file that is gone — the agent must not pick another file.
+    // A live turn's file never takes the stored copy, with or without a workspace here: a previous turn may have stored other bytes at that path.
+    const live = String(f.cid || '').startsWith('turn:')
     const remoteCard = !there && f.from === 'artifact' && String(f.cid || '').startsWith('card:')
-    const kept = inWorkspace && (!root || remoteCard) ? await import('./roomStore.js').then((R) => R.fetchRoomFile(f.path)).catch(() => null) : null
+    const kept = !live && inWorkspace && (!root || remoteCard) ? await import('./roomStore.js').then((R) => R.fetchRoomFile(f.path, { strict: true })).catch((e) => {
+      if (e?.status === 503) throw Object.assign(new Error(STORE_DOWN), { status: 503 })
+      return null
+    }) : null
     const got = kept?.buf || (f.origin === 'agent' && f.stream ? await streamCopy(f.stream) : null)
     // (a file the agent's turn wrote on its own machines is stored only when that turn ends — lib/roomStore.js — so it cannot be had yet)
-    if (!got) throw new Error(String(f.cid || '').startsWith('turn:') && inWorkspace && !root
+    if (!got) throw new Error(live && inWorkspace && !root
       ? "the file is still only in the agent's workspace on another machine: it is stored when the agent's turn ends, so it cannot be given to the page yet"
       : 'the attached file has no stored copy to give the page')
     const dir = await TD.makeTemp('pro-attach-')
