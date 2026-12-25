@@ -6,7 +6,8 @@
 //          있어야」: a phone and a tablet have no drag) · 팀원에게 공유 (a card that can be shared) · 폴더에 정리: the judge's folder 「‘견적서’에 정리」
 //          (확신도 N%) or a new one 「새 폴더를 만들어 정리: <이름>」, 「다른 폴더 고르기」 — filed: 「‘…’에 정리했어요 · 폴더에서 열어요」 ·
 //          내려받기 (after 팀원에게 공유 — 2026-12-10 「다운받기도 해야 해요」: the file as it is now, read where it is, under the name shown —
-//          src/artifactsZip.js saveArtifact; change artifacts-download-all)
+//          src/artifactsZip.js saveArtifact; change artifacts-download-all) · last, under a line: 내 산출물 목록에서 삭제 · 복원
+//   remove the confirm step of 내 산출물 목록에서 삭제 (the focus on 취소)
 //   pick   the folders that can take it (edit or more, server lib/folders/filing.js) and a new folder's name
 // The filing itself is the card's (useFiling.js — the card's dot shows while a suggestion waits).
 import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
@@ -85,12 +86,16 @@ async function toProject() {
     if (!gone) close()
   } catch (e) { if (!gone) proj.err = e?.message || '프로젝트 카드를 만들지 못했어요. 다시 눌러 주세요.' } finally { proj.busy = false }
 }
-// 여러 개 고르기: this file picked, the picking on (the bar in the composer's place — a page with a chat column; not while picking already)
+// 내 산출물 목록에서 삭제 · 복원 (change artifact-list-remove): this device's list of this person's room only (src/artifactRemoval.js) — the
+// chat, the file and the folder stay as they are. The last item of the menu, apart: the order above it is spec chat-artifacts 「파일 공유는
+// 파일 메뉴에 있다」's. The person and room the menu opened in are checked again when it is confirmed.
 const removalKey = app.artifactRemovalKey
 const canRemove = computed(() => removalKey && removalKey === app.artifactRemovalKey && isCard(props.msg)
   && app.artifactCandidates.items.some((x) => x.msg.id === props.msg.id))
-const removed = computed(() => app.removedArtifactIds.has(props.msg.id))
-const removalError = ref(false)
+// taken out: a file of this list that the list does not show (its own card taken out, or — in a project — a newer card of its path)
+const removed = computed(() => canRemove.value && !app.artifacts.items.some((x) => x.msg.id === props.msg.id))
+// '' · 'stale' (the person, the room or the list changed while the menu was open — a new edition took this card's place) · 'save' (storage refused)
+const removalError = ref('')
 const cancelRemoval = ref(null)
 const confirmingId = ref(null)
 async function confirmRemoval() {
@@ -100,12 +105,11 @@ async function confirmRemoval() {
   cancelRemoval.value?.focus()
 }
 function updateRemoval(remove) {
-  if (!canRemove.value || (remove && confirmingId.value !== props.msg.id) || !app.setArtifactRemoved(removalKey, props.msg, remove)) {
-    removalError.value = true
-    return
-  }
+  if (!canRemove.value || (remove && (confirmingId.value !== props.msg.id || removed.value))) { removalError.value = 'stale'; return }
+  if (!app.setArtifactRemoved(removalKey, props.msg, remove)) { removalError.value = 'save'; return }
   close(true)
 }
+// 여러 개 고르기: this file picked, the picking on (the bar in the composer's place — a page with a chat column; not while picking already)
 const canPick = computed(() => isCard(props.msg) && picking.hosts > 0 && !picking.on)
 function startPicking() { const m = props.msg; close(); startPick(m) }
 async function file(to) {
@@ -121,7 +125,7 @@ async function pick() {
   await f.value.loadList()
   if (!gone && (document.activeElement === sheet.value || !sheet.value?.contains(document.activeElement))) focusFirst()
 }
-function back() { removalError.value = false; step.value = 'menu'; if (f.value) f.value.err = ''; focusFirst() }
+function back() { removalError.value = ''; step.value = 'menu'; if (f.value) f.value.err = ''; focusFirst() }
 // 다른 앱으로 보내기 (the same files 팀원에게 공유 takes — the server checks it again): its step in this menu
 function sendOut() { step.value = 'link' }
 function openFolder() { close(); f.value.openFolder() }
@@ -155,14 +159,6 @@ const newName = computed({ get: () => f.value?.newName || '', set: (v) => { f.va
           <button v-if="canDownload" class="mi press" role="menuitem" data-test="file-menu-download" :aria-disabled="dl.busy ? 'true' : null" @click="download">
             <span class="ic"><Icon name="down" :size="18" /></span><span class="mt"><b>{{ dl.busy ? '내려받는 중…' : '내려받기' }}</b><small>이 파일을 기기에 저장해요</small></span>
           </button>
-          <template v-if="canRemove">
-            <button v-if="removed" class="mi press" role="menuitem" data-test="file-menu-restore" @click="updateRemoval(false)">
-              <span class="ic"><Icon name="undo" :size="18" /></span><span class="mt"><b>내 산출물 목록에 복원</b><small>이 기기에서 다시 표시해요</small></span>
-            </button>
-            <button v-else class="mi press" role="menuitem" data-test="file-menu-remove" @click="confirmRemoval">
-              <span class="ic danger"><Icon name="trash" :size="18" /></span><span class="mt"><b>내 산출물 목록에서 삭제</b><small>이 기기에서만 목록에서 빼요</small></span>
-            </button>
-          </template>
           <button v-if="canShare" class="mi press" role="menuitem" data-test="file-menu-send-out" @click="sendOut">
             <span class="ic"><Icon name="share" :size="18" /></span><span class="mt"><b>다른 앱으로 보내기</b><small>카톡 · 문자 · SNS 로 링크를 보내요 · 받은 사람은 로그인하면 봐요</small></span><Icon name="chevron" :size="14" />
           </button>
@@ -196,6 +192,15 @@ const newName = computed({ get: () => f.value?.newName || '', set: (v) => { f.va
               </button>
             </template>
           </div>
+          <!-- (the list's own item: last, under a line — what takes a file out of sight goes below what uses it) -->
+          <div v-if="canRemove" class="grp end" role="group" aria-label="내 산출물 목록" data-test="file-menu-list">
+            <button v-if="removed" class="mi press" role="menuitem" data-test="file-menu-restore" @click="updateRemoval(false)">
+              <span class="ic"><Icon name="undo" :size="18" /></span><span class="mt"><b>내 산출물 목록에 복원</b><small>이 기기에서 다시 표시해요</small></span>
+            </button>
+            <button v-else class="mi press" role="menuitem" data-test="file-menu-remove" @click="confirmRemoval">
+              <span class="ic danger"><Icon name="trash" :size="18" /></span><span class="mt"><b>내 산출물 목록에서 삭제</b><small>이 기기에서만 목록에서 빼요</small></span>
+            </button>
+          </div>
         </div>
 
         <div v-else-if="step === 'remove'" class="removal menu-scroll">
@@ -222,7 +227,8 @@ const newName = computed({ get: () => f.value?.newName || '', set: (v) => { f.va
           </form>
         </template>
 
-        <p v-if="removalError" class="err" role="alert">목록 변경을 저장하지 못했어요. 기기 저장 공간과 파일을 확인해 주세요.</p>
+        <p v-if="removalError === 'stale'" class="err" role="alert" data-test="file-menu-removal-error">그사이 목록이 바뀌어서 빼지 않았어요. 메뉴를 다시 열어 주세요.</p>
+        <p v-else-if="removalError" class="err" role="alert" data-test="file-menu-removal-error">목록 변경을 저장하지 못했어요. 기기 저장 공간과 파일을 확인해 주세요.</p>
         <p v-else-if="f?.err || dl.err || proj.err" class="err" role="alert" data-test="file-menu-error">{{ f?.err || dl.err || proj.err }}</p>
       </div>
     </div>
@@ -232,7 +238,7 @@ const newName = computed({ get: () => f.value?.newName || '', set: (v) => { f.va
 <style scoped>
 /* (the answer's menu's look — AnswerShareSheet.vue: a dialog on a computer, a sheet from the bottom on a phone) */
 .veil { position: fixed; inset: 0; z-index: 200; background: rgba(0, 0, 0, .28); display: grid; place-items: center; padding: 16px; }
-.sheet { width: min(420px, 100%); min-width: 0; box-sizing: border-box; max-height: min(80vh, 640px); max-height: min(80dvh, 640px); border-radius: 26px; padding: 16px 16px 14px;
+.sheet { width: min(420px, 100%); min-width: 0; box-sizing: border-box; max-height: min(86vh, 720px); max-height: min(86dvh, 720px); border-radius: 26px; padding: 16px 16px 14px;
   display: flex; flex-direction: column; gap: 8px; background: var(--regular-solid-bg, var(--bubble-agent-bg)); box-shadow: var(--shadow-card); color: var(--text-primary); }
 .sheet:focus { outline: none; }
 header { display: flex; align-items: flex-start; gap: 8px; }
@@ -257,6 +263,7 @@ h2 { margin: 2px 0 0; font-size: 17px; font-weight: 600; }
 .nf { display: flex; gap: 6px; }
 .nf input { flex: 1; min-width: 0; height: 38px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--hairline); background: var(--field-bg); color: var(--text-primary); font: inherit; font-size: 14px; outline: 0; }
 .go { flex: none; height: 38px; padding: 0 14px; border-radius: 19px; background: var(--text-primary); color: var(--text-primary-on); font-size: 13.5px; font-weight: 600; }
+.grp.end { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--hairline); }
 .danger { color: var(--color-error); }
 .removal p { font-size: 14px; line-height: 1.5; margin: 8px 4px; }
 .removal footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }

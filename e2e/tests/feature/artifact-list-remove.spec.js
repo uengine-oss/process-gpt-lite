@@ -3,11 +3,14 @@
 // 지우는 것은 이 기기의 내 목록(브라우저 localStorage 의 카드 ID)뿐이다 — 대화 · 원본 파일 · 서버 행 · 다른 사람의 목록은 그대로다.
 //   F-ALR-01 PC 1440(오른쪽 목록): 오른쪽 클릭 → 「내 산출물 목록에서 삭제」 → 확인 화면(취소에 초점) → 취소하면 그대로 → 확정하면 목록에서 빠지고
 //            채팅 카드는 남음 → 새로고침해도 빠져 있음 → 채팅 카드의 메뉴 「내 산출물 목록에 복원」 → 같은 카드가 다시(새 행 없음)
-//   F-ALR-02 같은 경로의 두 판: 최신 카드를 빼도 지난 판이 대신 나타나지 않음, 그 뒤에 만든 새 판은 보임
+//   F-ALR-02 같은 경로의 두 판: 최신 카드를 빼도 지난 판이 대신 나타나지 않음, 그 뒤에 만든 새 판은 보임 · 확인 단계에서 새 판이 오면 빼지 않고 까닭을 알림
 //   F-ALR-03 방 · 계정 나누기: 채팅에서 뺀 파일이 프로젝트 방 · 다른 사람(정하윤)의 목록에는 그대로, 돌아오면 여전히 빠져 있음
 //   F-ALR-04 저장소가 거절: 「목록 변경을 저장하지 못했어요 …」 · 목록에서 빼지 않음
 //   F-ALR-05 PC 1280 밤 테마: 더미(부채꼴)의 파일을 오른쪽 클릭으로 빼고 채팅 카드에서 복원
 //   F-ALR-06 휴대폰 390(밝은 · 밤) · 태블릿 1024(터치): 더미(부채꼴)의 파일을 길게 눌러 빼고, 채팅 카드를 길게 눌러 복원
+//   F-ALR-08 프로젝트의 두 주제: 주제 B 에서 고친 파일을 프로젝트 전체에서 빼면 주제 A 에도 그 지난 판이 없음 · 주제 A 의 카드에서 복원하면 어디서나 돌아옴
+//   F-ALR-07 (folder-menu-mention.spec.js — 그 파일의 프로젝트 · 폴더를 쓴다): 뺀 파일도 폴더 맡기기 · 폴더로 AI에게 묻기에는 그대로
+// 항목은 메뉴의 맨 아래, 「지식에 정리」 다음의 가는 줄 아래에 있다(그 위 항목의 순서는 스펙 「파일 공유는 파일 메뉴에 있다」 그대로 — F-ALR-01).
 // 자기 스택(lib/localStack.js: 회사 artifact-list-remove 의 BFF + Vite, 빈 포트)을 띄우고 지운다. 모델 · 에이전트는 부르지 않는다(닿지 않는 주소).
 // 파일 카드와 저장소 객체는 이 파일이 넣는다. 사람 · 회사는 지어낸 것이다(윤가람 · 정하윤, 가나정밀).
 //   cd e2e && ~/.claude/tools/lite/reclock.sh run alr-e2e -- npx playwright test --project=feature tests/feature/artifact-list-remove.spec.js
@@ -185,6 +188,10 @@ test('F-ALR-01 PC 1440: 오른쪽 목록 → 확인(취소에 초점) → 취소
   await expect(remove).toContainText('내 산출물 목록에서 삭제')
   await expect(remove).toContainText('이 기기에서만 목록에서 빼요')
   await expect(menu(p).locator('[data-test="file-menu-restore"]')).toHaveCount(0)
+  // the menu's last item, under a line after 「지식에 정리」 — the items above keep their order (spec chat-artifacts 「파일 공유는 파일 메뉴에 있다」)
+  await expect(menu(p).locator('[role="menu"] > [role="menuitem"] b')).toHaveText(['열기', '언급하기', '팀원에게 공유', '내려받기', '다른 앱으로 보내기', '프로젝트로 시작', '여러 개 고르기'])
+  await expect(menu(p).locator('[role="menuitem"]').last()).toHaveAttribute('data-test', 'file-menu-remove')
+  await expect(menu(p).locator('[data-test="file-menu-filing"] ~ [data-test="file-menu-list"]')).toHaveCount(1)
   await shot(p, 'f-alr-01b-menu-1440')
   await remove.click()
   // the confirm step: which file, what changes (only my list on this device), where to restore — the focus on 취소
@@ -231,6 +238,7 @@ test('F-ALR-01 PC 1440: 오른쪽 목록 → 확인(취소에 초점) → 취소
   await expect(restore).toContainText('내 산출물 목록에 복원')
   await expect(restore).toContainText('이 기기에서 다시 표시해요')
   await expect(menu(p).locator('[data-test="file-menu-remove"]')).toHaveCount(0)
+  await expect(menu(p).locator('[role="menuitem"]').last()).toHaveAttribute('data-test', 'file-menu-restore')
   await shot(p, 'f-alr-01e-restore-menu-1440')
   await restore.click()
   await expect(menu(p)).toHaveCount(0)
@@ -268,6 +276,28 @@ test('F-ALR-02 같은 경로의 두 판: 최신 카드를 빼도 지난 판이 �
   await expect(row(p, NAME)).toHaveCount(1)
   await expect(count(p)).toHaveText('5')
   await shot(p, 'f-alr-02-new-edition-1440')
+  // the confirm step open on this newest edition, a fourth arrives (what the server's live line brings) before 「목록에서 삭제」:
+  // the card is no longer the list's file — nothing is taken out, and it says why (not the storage message)
+  await row(p, NAME).click({ button: 'right' })
+  await menu(p).locator('[data-test="file-menu-remove"]').click()
+  await expect(menu(p).locator('[data-test="file-menu-remove-confirm"]')).toBeVisible()
+  const id4 = await msg(thread, 'agent', 'file', { name: NAME, path: PLAN, url: await put(NAME, '# 납품 일정표 (4판)\n') }, 0)
+  const [m4] = await S.q(`select * from pro_messages where id = $1`, [id4])
+  const live = Object.fromEntries(Object.entries(m4).map(([k, v]) => [k, v instanceof Date ? v.toISOString() : v]))
+  await p.evaluate((d) => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('app').onEvent('message', d), live)
+  await expect(card(p, NAME)).toHaveCount(4)
+  await menu(p).locator('[data-test="file-menu-remove-confirm"]').click()
+  await expect(menu(p).locator('[data-test="file-menu-removal-error"]')).toHaveText('그사이 목록이 바뀌어서 빼지 않았어요. 메뉴를 다시 열어 주세요.')
+  expect(JSON.parse(Object.values(await stored(p))[0])).toEqual([ids.plan2])
+  await shot(p, 'f-alr-02b-list-changed-1440')
+  await menu(p).locator('[data-test="file-menu-close"]').click()
+  await expect(row(p, NAME)).toHaveCount(1)
+  await expect(count(p)).toHaveText('5')
+  // the edition taken out is an older card now: not in the list, so its menu has neither item (the new edition is the list's)
+  await card(p, NAME).nth(1).locator('button[data-hold-tap]').first().click({ button: 'right' })
+  await expect(menu(p)).toBeVisible()
+  await expect(menu(p).locator('[data-test="file-menu-restore"], [data-test="file-menu-remove"]')).toHaveCount(0)
+  await menu(p).locator('[data-test="file-menu-close"]').click()
   expect(p.errors).toEqual([])
   await p.context().close()
 })
@@ -388,7 +418,8 @@ for (const [label, opts, theme, tag] of [['휴대폰 390', PHONE, 'light', 'phon
     await expect(items).toHaveCount(5)
     await longPress(p, fanned(NAME))
     await expect(menu(p)).toBeVisible()
-    await expect(menu(p).locator('[data-test="file-menu-remove"]')).toBeVisible()
+    // the bottom item is whole in view without sliding the menu (tablet 1024×768 too: the dialog may be up to 86% of the height)
+    await expect(menu(p).locator('[data-test="file-menu-remove"]')).toBeInViewport({ ratio: 1 })
     await noSideScroll(p)
     await shot(p, `f-alr-06a-hold-menu-${tag}`)
     await menu(p).locator('[data-test="file-menu-remove"]').tap()
@@ -415,3 +446,60 @@ for (const [label, opts, theme, tag] of [['휴대폰 390', PHONE, 'light', 'phon
     await p.context().close()
   })
 }
+
+test('F-ALR-08 프로젝트의 두 주제: 주제 B 에서 고친 파일을 프로젝트에서 빼면 주제 A 에도 지난 판이 없고, 주제 A 의 카드에서 복원', async ({ browser }) => {
+  const NAME = '출하 일정표.md'
+  const MEMO = '포장 메모.md'
+  const [room] = await S.q(`insert into pro_threads(user_id,kind,title) values ($1,'project','가나정밀 출하 준비') returning id::text as id`, [GARAM.id])
+  const stamp = Date.now().toString(36)
+  const A = `alr-a-${stamp}`
+  const B = `alr-b-${stamp}`
+  const scope = `${GARAM.id}/project/${room.id}`
+  for (const [c, title] of [[A, '출하 일정'], [B, '2호기 납기 조정']]) {
+    await S.q(`insert into context_threads(tenant_id,user_id,conversation_id,title,summary,gist,kind,turns) values ($1,$2,$3,$4,'','','conversation',1)`, [TENANT, scope, c, title])
+  }
+  // the project's folder files (projectFile — lib/agent.js): 일정표 made in sub-topic A, changed in sub-topic B; the memo only in A
+  // (an answer carries its sub-topic — the router's call, content.conv: src/projectTopics.js topicOf)
+  const folderCard = async (name, text, conv) => msg(room.id, 'agent', 'file', { name, path: `/workspace/.bpmn/${room.id}/folders/f1/${name}`, projectFile: { folder: 'f1', path: name }, url: await put(name, text), conv })
+  await msg(room.id, 'user', 'text', { text: '출하 일정표 만들어 줘', conv: A })
+  await folderCard(NAME, '# 출하 일정표 (1판)\n', A)
+  await folderCard(MEMO, '# 포장 메모\n', A)
+  await msg(room.id, 'user', 'text', { text: '2호기 납기를 하루 당겨서 일정표를 고쳐 줘', conv: B })
+  const b2 = await folderCard(NAME, '# 출하 일정표 (2판)\n', B)
+  try {
+    const p = await open(browser, GARAM, WIDE)
+    const list = (scope) => expect(p.getByTestId('artifact-list')).toHaveAttribute('data-scope', scope, { timeout: 60_000 })
+    await p.goto(`/projects/${room.id}`)
+    await list('project')
+    await expect(row(p, NAME)).toHaveCount(1)
+    await expect(row(p, MEMO)).toHaveCount(1)
+    // the whole project's list: the file's row is B's newest card — taken out
+    await row(p, NAME).click({ button: 'right' })
+    await menu(p).locator('[data-test="file-menu-remove"]').click()
+    await menu(p).locator('[data-test="file-menu-remove-confirm"]').click()
+    await expect(row(p, NAME)).toHaveCount(0)
+    expect(JSON.parse(Object.values(await stored(p))[0])).toEqual([b2])
+    // sub-topic A: its own older card of the file does not show in its place; the memo does
+    await p.goto(`/projects/${room.id}/t/${A}`)
+    await list('topic')
+    await expect(row(p, MEMO)).toHaveCount(1)
+    await expect(row(p, NAME)).toHaveCount(0)
+    await shot(p, 'f-alr-08a-topic-without-file-1440')
+    // A's card in its chat: 「복원」 (a file of A's list the list does not show) — it is back, in A and in the whole project
+    await cardBtn(p, NAME).click({ button: 'right' })
+    await expect(menu(p).locator('[data-test="file-menu-restore"]')).toBeVisible()
+    await shot(p, 'f-alr-08b-topic-card-restore-1440')
+    await menu(p).locator('[data-test="file-menu-restore"]').click()
+    await expect(row(p, NAME)).toHaveCount(1)
+    expect(await stored(p)).toEqual({})
+    await p.goto(`/projects/${room.id}`)
+    await list('project')
+    await expect(row(p, NAME)).toHaveCount(1)
+    expect(p.errors).toEqual([])
+    await p.context().close()
+  } finally {
+    await S.q('delete from pro_messages where thread_id=$1', [room.id])
+    await S.q('delete from pro_threads where id=$1', [room.id])
+    await S.q('delete from context_threads where tenant_id=$1 and user_id=$2', [TENANT, scope])
+  }
+})

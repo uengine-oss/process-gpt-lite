@@ -79,13 +79,15 @@ watch(() => app.activeId, () => { if (app.folderRefs.some((r) => r.thread !== ap
 // (src/folderView.js fileFolder: a file at the top has none, and the message goes to them as before). block: why this person cannot hand
 // it, from the room's list (src/folderView.js handBlock — the server decides again): a folder chip then stays and says so; a file's folder
 // is then not handed (the message goes to them as before).
+// The folder's files are the room's files before this device's 「내 산출물 목록에서 삭제」 (app.artifactCandidates — change artifact-list-remove):
+// a file kept out of my list is still in its folder, handed and asked about with it.
 const someone = computed(() => tm.chips.value.find((c) => c.type === 'user') || null)
 const handFolder = computed(() => {
   if (props.overlay) return null
   const f = folderChips.value[0]
   if (f) return { thread: f.thread, path: f.path, name: f.name, file: '', block: handBlock(app.handoverCan, app.handoverList, f.path) }
   if (!someone.value || !app.handoverCan) return null
-  const ff = fileFolder(app.artifacts?.items || [], app.fileRefs.filter((r) => r.item?.src === 'card' && !r.error && !r.wait).map((r) => r.item.id))
+  const ff = fileFolder(app.artifactCandidates?.items || [], app.fileRefs.filter((r) => r.item?.src === 'card' && !r.error && !r.wait).map((r) => r.item.id))
   if (!ff || handBlock(app.handoverCan, app.handoverList, ff.path)) return null
   return { thread: app.activeId, path: ff.path, name: ff.path.split('/').pop(), file: ff.file, block: null }
 })
@@ -275,7 +277,7 @@ watch(() => `${lines.value.filter((u) => u.state === 'failed').map((u) => u.id).
 }, { immediate: true })
 const clipText = clip
 // a folder chip's files as the AI is asked with them (src/folderView.js folderSend · filesUnder — nobody chipped)
-const filesOfFolder = (f) => folderSend({ folder: f, chips: [], items: app.artifacts?.items || [] })?.ask || []
+const filesOfFolder = (f) => folderSend({ folder: f, chips: [], items: app.artifactCandidates?.items || [] })?.ask || []
 
 async function submit() {
   backNote.value = ''
@@ -291,7 +293,7 @@ async function submit() {
   const hand = handFolder.value
   if (hand?.block && tm.chips.value.length) { app.notice = { text: `「${hand.name}/」는 ${BLOCKED[hand.block]}` }; return }
   if (hand && (fchip || someone.value)) {
-    const r = folderSend({ folder: { thread: hand.thread, path: hand.path }, chips: tm.chips.value, text: v, items: app.artifacts?.items || [] })
+    const r = folderSend({ folder: { thread: hand.thread, path: hand.path }, chips: tm.chips.value, text: v, items: app.artifactCandidates?.items || [] })
     if (r?.handover) {
       const files = fchip ? [] : app.fileRefs.map((x) => x.key)
       app.handoverSheet = { ...r.handover, toName: someone.value?.label || '', file: hand.file,

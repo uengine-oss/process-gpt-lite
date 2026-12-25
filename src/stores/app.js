@@ -15,7 +15,7 @@ import { watchAwareness } from '../awarenessStatus.js'
 import { keyOf as chatKeyOf } from '../chatAgent.js'
 import { readListOpen, saveListOpen } from '../threadList.js'
 import { homeAtStart } from '../leftColumn.js'
-import { removalKey, removedIds, setRemoved, visibleArtifacts } from '../artifactRemoval.js'
+import { removalKey, removedIds, restoreIds, setRemoved, visibleArtifacts } from '../artifactRemoval.js'
 import { artifactScope, artifactItems, readFolded, saveFolded } from '../artifactScope.js'
 import { topicOf, topicList } from '../projectTopics.js'
 import { forkConvs, forkOfConv } from '../projectForks.js'
@@ -149,8 +149,9 @@ export const useApp = defineStore('app', {
     // by double-clicking 「채팅」 (TopBar), remembered in this browser (src/threadList.js)
     threadList: readListOpen(),
     // the files list in the right column folded to its rail of icons (components/ArtifactList.vue), remembered in this browser
-    artifactRemovalRevision: 0,
     artifactsFolded: readFolded(),
+    // bumped when this device's 「내 산출물 목록에서 삭제」 · 복원 is saved (src/artifactRemoval.js — localStorage is not reactive)
+    artifactRemovalRevision: 0,
     // a project's files in the box and the list: 'folders' (folder tiles, drill-down — src/folderView.js) or 'recent' (newest first, as before)
     artifactView: readView(),
     // a project room's panel: which of 원칙 · 마일스톤 · 사람 the person folded or opened, 「크게 보기」, the people's notes — remembered in this
@@ -269,7 +270,10 @@ export const useApp = defineStore('app', {
     convOf(s) { return convsOf(s.messages[s.mainThread?.id] || [], { briefId: s.conversations.find((c) => c.kind === 'brief')?.id }) },
     // The files the view on screen made (src/artifactScope.js): the whole chat, one conversation of it, or a project's room — newest
     // first, each with the conversation it came from (the right column's list and the pile both show these)
-    artifacts() { return visibleArtifacts(this.artifactCandidates, this.removedArtifactIds) },
+    // — less the files this person took out of this room's list on this device (src/artifactRemoval.js). What a file's folder holds (the
+    // composer's folder handover · asking the AI with a folder) reads artifactCandidates: a file kept out of the list is still in its folder.
+    // (a project's: by path across the room — its sub-topics and sub-rooms too, so the room's messages go with it)
+    artifacts(s) { return visibleArtifacts(this.artifactCandidates, this.removedArtifactIds, s.messages[s.activeId]) },
     artifactRemovalKey(s) { return removalKey(s.me?.user?.id, s.activeId) },
     removedArtifactIds(s) {
       void s.artifactRemovalRevision
@@ -304,7 +308,9 @@ export const useApp = defineStore('app', {
   actions: {
     setArtifactRemoved(key, msg, removed) {
       if (key !== this.artifactRemovalKey || !this.artifactCandidates.items.some((x) => x.msg.id === msg.id)) return false
-      if (!setRemoved(key, msg, removed)) return false
+      // (a restore also takes back what hid this card — in a project, a newer card of its path taken out: src/artifactRemoval.js restoreIds)
+      const also = removed ? [] : restoreIds(msg, this.removedArtifactIds, this.artifactCandidates.scope, this.messages[this.activeId])
+      if (!setRemoved(key, msg, removed, undefined, also)) return false
       this.artifactRemovalRevision++
       return true
     },

@@ -29,7 +29,8 @@ const check = (v, what) => (REPRO ? new Proxy({}, { get: (_, k) => (...a) => {
   try { expect(v, what)[k](...a) } catch (e) { console.log(`[repro] 남음 · ${what || ''} — ${String(e.message).split('\n').filter(Boolean).slice(0, 8).join(' ')}`) }
 } }) : expect(v, what))
 test.use({ actionTimeout: 60_000, navigationTimeout: 120_000 })
-const SHOTS = path.join(REPO, 'openspec/changes/tablet-longpress-menus/e2e/results')
+// (the change is archived — openspec/changes/archive/2026-12-12-tablet-longpress-menus: new photos go to the spec's evidence folder)
+const SHOTS = path.join(REPO, 'openspec/specs/answer-share/e2e/results')
 const touch = (w, h, dpr = 2) => ({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, isMobile: true, hasTouch: true, locale: 'ko-KR' })
 // the recording's tablet (about 1180 × 820 in CSS pixels, held sideways) · held upright · the same tablet with the browser's bars taking more
 // room · a phone
@@ -233,14 +234,17 @@ test('F-TLM-01 긴 메뉴 — 파일 메뉴 · 답 메뉴가 화면보다 길면
   for (const o of [TAB_L, TAB_P, PHONE, TAB_SHORT]) {
     const p = await open(browser, o)
     await room(p)
-    // the file card: held — its menu (열기 … 여러 개 고르기 · 지식에 정리: the suggested new knowledge · 다른 지식 고르기), as in the recording
+    // the file card: held — its menu (열기 … 여러 개 고르기 · 지식에 정리: the suggested new knowledge · 다른 지식 고르기), as in the recording,
+    // and at the bottom under its line 「내 산출물 목록에서 삭제」 (a file of the room's list — spec chat-artifacts, change artifact-list-remove)
     await androidHold(p, row(p, 'pdf').locator('button.file'))
     const fm = fileMenu(p)
     await expect(fm).toBeVisible()
     await calm(p)
     const items = fm.locator('[role="menuitem"]')
     const last = items.last()
-    await expect(last).toContainText('다른 지식 고르기')
+    await expect(last).toHaveAttribute('data-test', 'file-menu-remove')
+    const other = items.filter({ hasText: '다른 지식 고르기' })
+    await expect(other).toHaveCount(1)
     // the sheet stays on the screen
     const sb = await fm.boundingBox()
     const vh = await p.evaluate(() => window.innerHeight)
@@ -252,10 +256,10 @@ test('F-TLM-01 긴 메뉴 — 파일 메뉴 · 답 메뉴가 화면보다 길면
     const at = await pressable(p, last, fm)
     out.push({ size: tag(o), menu: 'file', ...at })
     check(at, `${tag(o)} 파일 메뉴의 맨 아래 항목`).toMatchObject({ inView: true, inSheet: true })
-    check(at.top).toContain('다른 지식 고르기')
+    check(at.top).toContain('내 산출물 목록에서 삭제')
     await shot(p, `f-tlm-01-file-menu-scrolled-${tag(o)}`)
     if (!REPRO) {
-      await last.tap()
+      await other.tap()
       await expect(fm).toHaveAttribute('data-step', 'pick')
     }
     await fm.locator('[data-test="file-menu-close"]').tap()
