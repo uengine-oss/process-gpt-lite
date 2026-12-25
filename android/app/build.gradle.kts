@@ -10,8 +10,8 @@ android {
         applicationId = "org.uengine.pgptpro"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.3.1"
         // 상시 상황인식's on-device models (src/main/cpp): phones are arm64; the library is built for it alone
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static") } }

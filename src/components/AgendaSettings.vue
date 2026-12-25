@@ -4,6 +4,10 @@
 // reminders not sent yet; off takes them back.
 import { onMounted, ref } from 'vue'
 import { api } from '../api.js'
+// 길 안내 앱 (spec openspec/specs/context-app-links): which map app the plans' 「길 안내」 opens in the Android app — mine on every device;
+// saving it alone takes no reminder back (server lib/agenda/store.js saveNav). Hidden where 길 안내 is off.
+import { useApp } from '../stores/app.js'
+import { canOpenApps } from '../navLink.js'
 
 const on = ref(true)
 const lead = ref(60)
@@ -11,6 +15,11 @@ const choices = ref([15, 30, 60, 120, 180])
 const busy = ref(false)
 const err = ref('')
 const ready = ref(false)
+const app = useApp()
+const nav = ref('ask')
+const place = ref(false)
+const inApp = canOpenApps()
+const NAV = [{ id: 'ask', label: '매번 묻기' }, { id: 'naver', label: '네이버 지도' }, { id: 'kakaomap', label: '카카오맵' }, { id: 'system', label: '휴대폰에 맡기기' }]
 // (「시작 …」: a bare 「15분 전」 reads as 「15 minutes ago」 to the English dictionary)
 const LEAD = { 15: '시작 15분 전', 30: '시작 30분 전', 60: '시작 1시간 전', 120: '시작 2시간 전', 180: '시작 3시간 전' }
 const label = (n) => LEAD[n] || `시작 ${n}분 전`
@@ -21,6 +30,8 @@ onMounted(async () => {
     on.value = p.on !== false
     lead.value = p.leadMin || 60
     if (Array.isArray(p.choices) && p.choices.length) choices.value = p.choices
+    nav.value = p.nav || 'ask'
+    place.value = p.place === true
     ready.value = true
   } catch { /* a server without 약속 알림: the row stays hidden */ }
 })
@@ -31,6 +42,7 @@ async function save(body) {
     const p = await api('/agenda/prefs', { method: 'PUT', body })
     on.value = p.on !== false
     lead.value = p.leadMin
+    if (p.nav) { nav.value = p.nav; app.agenda = { ...app.agenda, prefs: { ...(app.agenda?.prefs || {}), nav: p.nav } } }
   } catch (e) { err.value = e.message || '바꾸지 못했어요.' } finally { busy.value = false }
 }
 </script>
@@ -50,6 +62,12 @@ async function save(body) {
         <option v-for="n in choices" :key="n" :value="n">{{ label(n) }}</option>
       </select>
     </div>
+    <div v-if="place" class="line lead" data-test="agenda-nav">
+      <span>길 안내 앱<template v-if="!inApp"> · <i class="hint">Android 앱에서 쓰여요</i></template></span>
+      <select :value="nav" class="sel" aria-label="길 안내 앱" :disabled="busy" data-test="agenda-nav-app" @change="save({ nav: $event.target.value })">
+        <option v-for="o in NAV" :key="o.id" :value="o.id">{{ o.label }}</option>
+      </select>
+    </div>
     <small v-if="err" class="err" role="status">{{ err }}</small>
   </div>
 </template>
@@ -67,4 +85,5 @@ async function save(body) {
 .switch.on { background: var(--ink); }
 .switch.on i { left: 25px; }
 .err { color: var(--color-error); font-size: 13px; }
+.hint { font-style: normal; font-size: 12.5px; }
 </style>

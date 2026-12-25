@@ -89,6 +89,10 @@ export function hideUrls(text, lang = 'ko') {
   })
 }
 
+// an http(s) address in a text left out (길 안내's search words — lib/agenda/place.js: a map app is given the place's words only, never an
+// address someone wrote) — the shape of an address, not its meaning
+export const dropUrls = (text) => String(text ?? '').replace(URL_RE, '')
+
 // where it was said: {kind: 'room', title} | {kind: 'mail', subject}
 export function sourceWords(src, lang = 'ko') {
   if (src?.kind === 'project') return lang === 'en' ? (src.type === 'due' ? 'Project deadline' : 'Project milestone') : (src.type === 'due' ? '프로젝트 마감' : '프로젝트 마일스톤')
