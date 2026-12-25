@@ -23,7 +23,7 @@ import TopBar from '../components/TopBar.vue'
 import RequestSheet from '../components/board/RequestSheet.vue'
 import BpmnView from '../components/BpmnView.vue'
 import { boardOnBpmn, offDiagram, columnOfPick } from '../components/board/boardBpmn.js'
-import { events } from '../api.js'
+import { api, events } from '../api.js'
 import { narrow } from '../viewport.js'
 import { useApp } from '../stores/app.js'
 import { call, columnColor, span, nameOf } from '../components/board/boardApi.js'
@@ -71,6 +71,8 @@ function sync() {
 watch(() => route.fullPath, (to, from) => { if (to.split('?')[0] !== String(from || '').split('?')[0]) { d.value = null; batch.value = null; drawn.value = null } sync() })
 let off = null, every = null, soon = null
 onMounted(() => {
+  // (the board as the app's first page: who I am, for the top bar's initial — as the other pages of the app read it)
+  if (!app.me) api('/me').then((m) => { if (!app.me) app.me = m }).catch(() => {})
   sync()
   // the engine moved an instance (lib/engine.js watchInstance → 'process'): the board follows; and every 30 seconds
   off = events((t) => { if (t === 'process' || t === 'reconnect') { clearTimeout(soon); soon = setTimeout(sync, 600) } })

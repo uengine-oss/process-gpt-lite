@@ -151,6 +151,11 @@ test('MB-U-06 보드에서 연 건 — 보드 주소 · 열이 건의 주소에,
   assert.deepEqual(boardFromOf({ from: '/boards/sales_demo' }), { to: '/boards/sales_demo', api: '/boards/sales_demo', filters: {}, view: 'kanban', task: '' })
   // only a board's address of this app
   for (const bad of ['', 'https://elsewhere.example/boards/x', '//elsewhere.example/boards/x', '/boards/', '/settings', '/boards//x', '/boards\\x']) assert.equal(boardFromOf({ from: bad }), null, bad)
+  // (after the dots are resolved: still one board — not another screen of the app; verify B4-2)
+  for (const bad of ['/boards/../settings', '/boards/%2e%2e/settings', '/boards/x/../../admin', '/boards/map/../../settings', '/boards/x/y', '/boards/map']) assert.equal(boardFromOf({ from: bad }), null, bad)
+  // (a search word may hold any character — only the path is checked)
+  assert.equal(boardFromOf({ from: '/boards/sales_demo?q=a%2F%2Fb' }).filters.q, 'a//b')
+  assert.equal(boardFromOf({ from: '/boards/sales_demo?q=a//b' }).filters.q, 'a//b')
   // without one: no board along (the page as before)
   assert.equal(new URL(cardPage({ id: 'i.3' }, 'a1', null), 'http://x').searchParams.get('from'), null)
 })

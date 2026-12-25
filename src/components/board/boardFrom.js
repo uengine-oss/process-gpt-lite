@@ -6,8 +6,13 @@
 const FILTERS = ['stage', 'status', 'owner', 'q', 'project']
 export function boardFromOf(query = {}) {
   const raw = String(query.from || '')
-  if (!/^\/boards\/[^/?#]/.test(raw) || raw.includes('//') || raw.includes('\\')) return null
-  const u = new URL(raw, 'http://board.local')
+  // (the path only — a search word may hold any character): no other site (//… · \…), and after the dots are resolved still one board —
+  // a definition's (/boards/<id>) or a map process's (/boards/map/<key>), not /boards/../<another screen>
+  const path = raw.split(/[?#]/)[0]
+  if (!path.startsWith('/boards/') || path.includes('//') || path.includes('\\')) return null
+  let u
+  try { u = new URL(raw, 'http://board.local') } catch { return null }
+  if (u.origin !== 'http://board.local' || !/^\/boards\/(?:map\/)?[^/]+$/.test(u.pathname) || u.pathname === '/boards/map') return null
   const filters = Object.fromEntries(FILTERS.map((k) => [k, u.searchParams.get(k) || '']).filter(([, v]) => v))
   const api = `${u.pathname}${Object.keys(filters).length ? `?${new URLSearchParams(filters)}` : ''}`
   return { to: `${u.pathname}${u.search}`, api, filters, view: u.searchParams.get('view') === 'bpmn' ? 'bpmn' : 'kanban', task: u.searchParams.get('task') || '' }

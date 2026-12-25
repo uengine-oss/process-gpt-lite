@@ -48,7 +48,12 @@ onMounted(() => {
 onBeforeUnmount(() => { clearInterval(clock); clearRedraft(redraft) })
 const md = (t) => safeMarkdown(hidePaths(String(t ?? '')), { html: 'text' })
 const ago = (at) => (at ? span(Math.max(0, now.value - at)) : '')
-const fullView = computed(() => `/routines/${encodeURIComponent(w.value?.instId || inst.value?.proc_inst_id || '')}`)
+const fullView = computed(() => {
+  const id = `/routines/${encodeURIComponent(w.value?.instId || inst.value?.proc_inst_id || '')}`
+  // (opened from the board: the whole case's page keeps that board's column on its left and the way back — ?col · ?from)
+  const f = route.query.from && boardFromOf(route.query) ? String(route.query.from) : ''
+  return f ? `${id}?${new URLSearchParams({ col: String(route.query.step || w.value?.step?.id || ''), from: f })}` : id
+})
 // the case's board: its definition's, or — a case of the company's process map — the map process's (change process-board-map-bpmn)
 // Opened from the board (?from — change process-board-map-bpmn D7): back to that board as it was (its filters, 칸반 or BPMN, the step
 // picked); on a phone first to the column's list (MainView ?list=1 — the page is the list or the case)
@@ -87,6 +92,8 @@ const busy = ref('')
 const err = ref('')
 const note = ref('')
 const sent = ref(null)
+// (the step it was handed in on: its form and buttons give way to the line; the next step — this person's too, as on the map — has its own)
+const sentHere = computed(() => !!sent.value && sent.value.todoId === w.value?.todoId)
 const formRef = ref(null)
 const listEl = ref(null)
 const changed = ref([])
@@ -189,7 +196,8 @@ async function discard() {
   err.value = ''
   try {
     const r = await call(`/work/${encodeURIComponent(w.value.instId)}/discard`, { method: 'POST', body: { reason: why.value.trim() } })
-    router.push(r.board ? `/boards/${encodeURIComponent(r.board)}` : '/boards')
+    // (opened from the board: back to it as it was)
+    router.push(from.value ? from.value.to : r.board ? `/boards/${encodeURIComponent(r.board)}` : '/boards')
   } catch (e) { err.value = e.message; busy.value = '' }
 }
 const onKey = (e, fn) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); fn() } }
@@ -219,7 +227,8 @@ async function act(kind) {
 }
 
 // ---------- a parallel part: the case's other current steps ----------
-const switchTo = (k) => router.replace({ query: { step: k } })
+// (opened from the board: the board's address stays — the left column and the way back are that board's, as it was)
+const switchTo = (k) => router.replace({ query: { step: k, ...(route.query.from ? { from: route.query.from } : {}) } })
 
 // ---------- the project the case hangs on ----------
 const picking = ref(false)
@@ -347,14 +356,14 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
           </ol>
         </section>
 
-        <OntoCheckpoints v-if="items.length" ref="listEl" v-model="checked" :items="items" :check="check" :blocked="blocked" :readonly="!mine || !!sent" />
+        <OntoCheckpoints v-if="items.length" ref="listEl" v-model="checked" :items="items" :check="check" :blocked="blocked" :readonly="!mine || sentHere" />
 
         <section v-if="mine" class="sec out" data-testid="work-output">
           <h5>출력 <small>확인하고 고친 뒤 아래에서 결정해요</small></h5>
           <p v-if="redrafting" class="shimmer-text" data-testid="work-redrafting">에이전트가 출력을 고치는 중이에요</p>
           <p v-else-if="changed.length" class="chg" data-testid="work-changed">에이전트가 고친 칸: {{ changed.map(labelOf).join(' · ') }}</p>
-          <FormCard v-if="fields.length && !sent" :key="`${w.todoId}:${ver}`" ref="formRef" bare :fields="fields" :values="values" :busy="!!busy" />
-          <p v-else-if="!sent" class="none">{{ w.step.description || '확인한 뒤 결정해요.' }}</p>
+          <FormCard v-if="fields.length && !sentHere" :key="`${w.todoId}:${ver}`" ref="formRef" bare :fields="fields" :values="values" :busy="!!busy" />
+          <p v-else-if="!sentHere" class="none">{{ w.step.description || '확인한 뒤 결정해요.' }}</p>
         </section>
         <section v-else-if="w.output && Object.keys(w.output).length" class="sec" data-testid="work-handed">
           <h5>이 단계가 낸 것</h5>
@@ -385,7 +394,7 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
       <!-- the action row (the change board's 검수 · 피드백): 승인 or the step's choices · 피드백 보내기 · 질문하기 · 버림 -->
       <section v-if="w.state !== 'map'" class="actbar" data-testid="work-actions">
         <div class="act-row">
-          <template v-if="mine && !sent">
+          <template v-if="mine && !sentHere">
             <template v-if="choice">
               <button v-for="(o, n) in choice.options" :key="o.key" type="button" class="ab press" :class="{ main: n === 0 }" :disabled="!!busy || redrafting || !!w.drafting"
                 :data-choice="o.key" data-testid="work-decide" @click="decide(o.key)">
@@ -402,7 +411,7 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
           <button type="button" class="ab press" :class="{ on: open === 'ask' }" :aria-expanded="open === 'ask'" data-act="ask" data-testid="work-ask" @click="toggle('ask')">
             <b>질문하기</b><span class="sub2">답만 받아요 · 재작업 아님</span>
           </button>
-          <button v-if="w.canDiscard && !sent" type="button" class="ab danger press" :class="{ on: open === 'discard' }" :aria-expanded="open === 'discard'" data-act="discard" data-testid="work-discard" @click="toggle('discard')">
+          <button v-if="w.canDiscard && !sentHere" type="button" class="ab danger press" :class="{ on: open === 'discard' }" :aria-expanded="open === 'discard'" data-act="discard" data-testid="work-discard" @click="toggle('discard')">
             <b>버림</b><span class="sub2">이 건을 그만둬요</span>
           </button>
         </div>
