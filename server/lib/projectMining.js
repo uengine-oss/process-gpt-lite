@@ -21,8 +21,8 @@
 //     읽는다, pro_role_assignments). 포크한 사람이 작업본에서 시킨 일은 1 그대로 그 사람의 에이전트 단계다. 단계 이름은 정해 둔 네 가지라 이
 //     건만의 낱말이 들 자리가 없다. 새 화면 · 경로 · 테이블 없이 기존 마이닝(지도 셈의 「새로 발견」)이 그대로 읽는다.
 import crypto from 'node:crypto'
-import pg from 'pg'
 import { config } from '../config.js'
+import { newPool } from './dbGuard.js'
 import { q } from './supa.js'
 import { maskPii } from './policy/pii.js'
 import { L } from './lang.js'
@@ -350,8 +350,8 @@ export const LOCK_POOL_MAX = Number(process.env.PRO_LOCK_POOL_MAX || 4)
 let lockPool = null
 const locks = () => {
   if (lockPool) return lockPool
-  lockPool = new pg.Pool({ ...config.db, max: LOCK_POOL_MAX, connectionTimeoutMillis: LOCK_MS, idleTimeoutMillis: 10_000, allowExitOnIdle: true })
-  lockPool.on('error', (e) => console.warn('[db] idle client error (locks):', e.message))
+  // (its connections outlive the database dropping them — a lock held when it does fails that request only: lib/dbGuard.js)
+  lockPool = newPool({ ...config.db, max: LOCK_POOL_MAX, connectionTimeoutMillis: LOCK_MS, idleTimeoutMillis: 10_000, allowExitOnIdle: true }, 'locks')
   return lockPool
 }
 // (tests: end the connections)
