@@ -32,9 +32,13 @@
 ## 시험
 
 - 단위 `server/test/work-rules.test.js` WR-U-01~09 · `boards-rules.test.js` PB-U-01~06 — 15/15.
-- 서버 · DB `server/test/work.integration.test.js` WI-I-01~11 — 11/11(개발 DB · 엔진 제출 대역 · 모델 대역), `boards.integration.test.js` PB-I-01~07 7/7.
+- 서버 · DB `server/test/work.integration.test.js` WI-I-01~11 — 11/11(개발 DB · 엔진 제출 대역 · 모델 대역 — 버린 건 읽기만 · 병렬 두 단계 · 프로젝트 옮기기 · 사람이 내는 제출의 서버 확인 포함), `boards.integration.test.js` PB-I-01~07 7/7.
+- 함께 쓰게 된 기존 코드의 시험 `instanceContext` · `process-run-fixes` · `stepUi.integration` · `ontology-declines` · `templateMark` 25건 중 24 통과. 실패 1건(「에이전트 연결: 일시 실패는 다시 시도…」 `res.text is not a function`, `lib/agent.js`)은 main 에서도 실패하던 것(process-kanban-sales-example 기록)으로 이 가지와 무관.
 - i18n 사전 `node --test test/i18n-dictionary.test.js` 3/3. `vite build` 통과.
-- 화면 Playwright `e2e/tests/feature/process-board-workitem.spec.js` F-WI-01~09 · `process-board.spec.js` F-PB-01~06 — 결과는 아래 「시험 결과」.
+- 화면 Playwright `process-board-workitem.spec.js` F-WI-01~09 9/9 · `process-board.spec.js` F-PB-01~06 6/6(F-PB-04 는 새 흐름 — 카드 → 업무 화면 → 건 전체 보기). 사진 `e2e/wi01~wi09-*.png`(PC 1280 밝게 · 어둡게 · 영어, 휴대폰 390 어둡게).
+- 탭 기본이 바뀌어 고친 기존 화면 시험: `top-tabs` F-NAV-01~04 · `header-tabs` F-HTO-00~07 · `left-list-width` F-LLT-01~08 통과, `mining-admin-project-cases` F-MAP-05 통과. `process-ontology` F-PO-18 · 22 는 이 맥에 셈한 회사 지도(Ontological)가 없어 건너뜀(시험 자체의 skip), `home-dismiss` F-HD-01~03 은 시험 로그인 서비스가 이 스택에 없어(로그인 404) 돌리지 못함 — 둘 다 고친 줄은 「탭 → 보드 목록의 링크」 한 줄.
+- 같은 DB 를 보는 개발자의 deepagents 작업자가 시험의 가상 에이전트 단계를 가져가 F-WI-07 이 한 번 흔들렸다 → 예제가 `agent_orch` 를 바꿔 넣을 수 있게(`seedCostInstances(…, { orch })`), 시험은 `cost-demo-agent`.
+- 독립 검증(spec-check) 1회차 고칠 것 5(버린 건 · `top-tabs` 충돌 · design 형식 · 프로젝트 옮기기 확인 · 병렬 단계), 2회차 고칠 것 2(다른 스펙의 「탭 → 지도」 문구 · 승인 제출의 서버 확인) — 모두 고침(design D9~D11 · 「위임 판단」).
 
 ## 영상
 
