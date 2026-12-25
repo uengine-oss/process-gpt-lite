@@ -8,6 +8,9 @@
 //            다시 읽어도 그대로, 거르기(찾는 말)는 두 보기를 오가도 그대로이고 배지 수도 거른 대로
 //   F-PBM-03 (PC) 단계의 건을 누르면 그 단계의 업무 화면 — 윤가람의 「견적서 작성」을 승인하면 지도 엔진이 「고객 회신」으로 옮기고 보드에 그대로 보임
 //   F-PBM-04 (PC · 휴대폰 390 어둡게 · 영어) 등록된 정의(영업 관리(가상))의 보드도 BPMN 으로 — 계약 승인 병목 · 4건, 칸반은 예전 그대로(열 8개)
+//   F-PBM-05 (PC) 보드에서 연 건(design D7 · PO 12-25 13:37 녹화) — 왼쪽은 그 보드의 그 열만(같은 거르기 · 연 건 표시) · 다른 건을 누르면 오른쪽만
+//            바뀜 · 「‹ 보드」는 거른 보드 그대로, BPMN 의 단계 목록에서 열면 그 단계의 건, 등록된 정의의 보드도 같음
+//   F-PBM-06 (휴대폰 390 · 어둡게) 보드에서 연 건은 목록 ↔ 업무 화면 — 업무 화면의 「‹」 → 그 열 목록 → 「‹ 보드」
 // 자기 스택(lib/localStack.js — 회사 pbmb-ui, 회사 그래프는 메모리 대역 graph: true, 실행 엔진은 지도에서 바로 PRO_ONTO_ENGINE=map). 모델 ·
 // deepagents · Process GPT 엔진은 없는 주소(이 시험의 단계는 사람의 것). 지도 건은 윤가람이 화면과 같은 경로(POST /api/ontology/cases ·
 // …/move)로 시작하고 옮긴다. 사람 · 회사는 지어낸 것(가나정밀 — 윤가람: 영업, 도윤서: 설계, 한서윤: 관리자).
@@ -192,6 +195,17 @@ test('F-PBM-02 BPMN — 단계마다 걸린 건 수 · 병목 · 단계를 누�
   await expect(list.getByTestId('board-task-case')).toContainText(['견적', '견적', '견적'])
   expect(new URL(p.url()).searchParams.get('task')).toBe(actId('견적서 작성'))
   await shot(p, 'pbm02-bpmn-task-1280')
+  // the same step again closes the list, once more opens it; ✕ closes it too
+  await shape(p, actId('견적서 작성')).click()
+  await expect(list).not.toHaveAttribute('data-col', /./)
+  await expect(list.locator('.pickme')).toBeVisible()
+  expect(new URL(p.url()).searchParams.get('task')).toBeNull()
+  await shape(p, actId('견적서 작성')).click()
+  await expect(list).toHaveAttribute('data-col', actId('견적서 작성'))
+  await list.getByRole('button', { name: '단계 고르기 풀기' }).click()
+  await expect(list.locator('.pickme')).toBeVisible()
+  await shape(p, actId('견적서 작성')).click()
+  await expect(list).toHaveAttribute('data-col', actId('견적서 작성'))
   // the address keeps the view and the step
   await p.reload()
   await drawn(p)

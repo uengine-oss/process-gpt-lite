@@ -155,8 +155,9 @@ test('PB-I-05 일괄 처리 — 엔진의 제출을 건마다', { skip }, async 
 test('PB-I-06 지도의 프로세스 → 옮겨 온 정의 · 지도가 만든 스냅샷은 보드가 아님 · 지도가 잡아 둔 단계', { skip }, async () => {
   await T(async () => {
     const ok = await q(`insert into pro_def_links (tenant_id, proc_def_id, proc_key, def_hash) values ($1,$2,'said:sales','x') returning id`, [TENANT, S.PID]).then(() => true, () => false)
-    if (ok) assert.equal((await B.boardForMap(ADMIN, 'said:sales')).defId, S.PID)
-    assert.equal((await B.boardForMap(ADMIN, 'said:nothing')).defId, null)
+    // (the map process's board links to it — lib/boards/mapBoard.js, change process-board-map-bpmn D3)
+    if (ok) assert.equal((await B.linkedDefOf('said:sales'))?.id, S.PID)
+    assert.equal(await B.linkedDefOf('said:nothing'), null)
     // a snapshot the map made for a case it runs (onto_…): not on the boards, no board of its own — its cases are the map's
     const snap = `onto_${crypto.randomBytes(6).toString('hex')}`
     await q(`insert into proc_def (id, name, definition, tenant_id) values ($1,'영업 관리(가상)',$2,$3)`, [snap, { activities: [{ id: 'a', name: '리드 접수', type: 'userTask' }] }, TENANT])

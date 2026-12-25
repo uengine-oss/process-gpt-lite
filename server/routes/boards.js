@@ -24,8 +24,6 @@ export function boardRoutes(auth) {
   }
   const str = (v) => (typeof v === 'string' ? v.slice(0, 200) : '')
   r.get('/boards', auth, h((req) => B.listBoards(req.user, { project: str(req.query.project) })))
-  // a process of the company's process map → its definition's board (the map's 「보드」): {defId | null}
-  r.get('/boards/for-map', auth, h((req) => B.boardForMap(req.user, str(req.query.key))))
   const filters = (req) => ({ stage: str(req.query.stage), status: str(req.query.status), owner: str(req.query.owner), q: str(req.query.q), project: str(req.query.project) })
   // a process of the company's process map — its board read from its definition each time (change process-board-map-bpmn, lib/boards/mapBoard.js)
   r.get('/boards/map/:key', auth, h(async (req) => (await import('../lib/boards/mapBoard.js')).getMapBoard(req.user, req.params.key, filters(req))))

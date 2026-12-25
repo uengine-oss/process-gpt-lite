@@ -77,12 +77,12 @@ export async function listBoards(user, { project = '' } = {}, deps = {}) {
 }
 
 // A process of the company's process map → the Process GPT definition it was moved from (pro_def_links — process-map-formal 「Classic 정의를
-// 골라 지도로 옮긴다」), or {defId: null}. The map's 「보드」 opens the process's own board (lib/boards/mapBoard.js — change process-board-map-bpmn
-// D3); this is the link from there to the cases the definition still runs on Process GPT's engine.
-export async function boardForMap(user, key) {
-  const k = String(key || '').slice(0, 300)
-  const [l] = await q(`select proc_def_id from pro_def_links where tenant_id=$1 and proc_key=$2 and state <> 'removed' order by at desc limit 1`, [T(), k]).catch(() => [])
-  return { defId: l && !isMapSnapshot(l.proc_def_id) ? l.proc_def_id : null }
+// 골라 지도로 옮긴다」), or null. The map's 「보드」 opens the process's own board (lib/boards/mapBoard.js — change process-board-map-bpmn
+// D3); this is the link from there to the cases the definition still runs on Process GPT's engine. (a snapshot the map made is not one)
+export async function linkedDefOf(key) {
+  const [l] = await q(`select l.proc_def_id as id, d.name from pro_def_links l left join proc_def d on d.id = l.proc_def_id and d.tenant_id = l.tenant_id
+                       where l.tenant_id=$1 and l.proc_key=$2 and l.state <> 'removed' order by l.at desc limit 1`, [T(), String(key || '').slice(0, 300)]).catch(() => [])
+  return l && !isMapSnapshot(l.id) ? { id: l.id, name: l.name || l.id } : null
 }
 
 // ---------- one board ----------
@@ -99,12 +99,15 @@ async function instancesOf(def, user, only = null) {
                         from bpm_proc_inst i where i.tenant_id=$1 and lower(i.proc_def_id)=lower($4) and not coalesce(i.is_deleted,false)
                           and (i.status::text <> 'COMPLETED' or coalesce(i.end_date, i.start_date) > (now() at time zone '${ENGINE_TZ}') - interval '30 days')
                           and ${INVOLVED} and ($5::text[] is null or i.proc_inst_id = any($5::text[]))
-                        order by coalesce(i.updated_at, i.start_date at time zone '${ENGINE_TZ}') desc nulls last limit ${BOARD_MAX}`, [T(), ...who(user), def.id, only])
+                        order by coalesce(i.updated_at, i.start_date at time zone '${ENGINE_TZ}') desc nulls last limit ${BOARD_MAX + 1}`, [T(), ...who(user), def.id, only])
+  // (one more than the cap is read only to tell 「more than 500」 — the board shows the latest 500 and says so)
+  const over = rows.length > BOARD_MAX
+  if (over) rows.length = BOARD_MAX
   const todos = rows.length ? await q(`select id::text as id, proc_inst_id, activity_id, status::text as status, user_id, agent_orch, agent_mode::text as agent_mode, output, start_date, updated_at
                                        from todolist where proc_inst_id = any($1::text[]) order by start_date nulls last`, [rows.map((r) => r.proc_inst_id)]) : []
   const by = new Map()
   for (const t of todos) (by.get(t.proc_inst_id) || by.set(t.proc_inst_id, []).get(t.proc_inst_id)).push(t)
-  return rows.map((i) => ({ i, todos: by.get(i.proc_inst_id) || [] }))
+  return Object.assign(rows.map((i) => ({ i, todos: by.get(i.proc_inst_id) || [] })), { over })
 }
 
 // one instance as a card: its columns now, since when it has been in each, who holds its current steps, the work item of a current step
@@ -154,7 +157,7 @@ export async function getBoard(user, defId, filters = {}, deps = {}) {
   return {
     board: { id: def.id, name: def.name, description: def.description || '', roles: def.roles || [] },
     columns, stats: neck.stats, bottleneck: neck.top, now,
-    cards, total: all.length, capped: all.length >= BOARD_MAX,
+    cards, total: all.length, capped: !!rows.over,
     // the start form (the definition's first step) — 「＋ 신청」 starts an instance with it through POST /api/processes/:id/start
     startForm: def.startForm ? { fields: def.startForm.fields || [] } : null, canStart: !!def.firstActivity,
     people: Object.fromEntries([...names].map(([k, p]) => [k, { name: p.name, picture: p.picture }])),

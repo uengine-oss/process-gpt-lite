@@ -18,10 +18,9 @@ import { isAdmin } from '../team.js'
 import { people } from '../people.js'
 import { INVOLVED } from '../processes.js'
 import { statusSql } from '../enums.js'
-import { isMapSnapshot } from '../ontology/classic.js'
 import * as R from './rules.js'
 import * as PJ from './projects.js'
-import { cardOf, heldOf, BoardError, BOARD_MAX } from './service.js'
+import { cardOf, heldOf, linkedDefOf, BoardError, BOARD_MAX } from './service.js'
 
 const T = () => config.tenantId
 const fail = (status, message, code = null) => new BoardError(status, message, code)
@@ -105,12 +104,15 @@ async function casesOf(key, user, only = null) {
                         where c.tenant_id=$1 and c.bundle=$4 and not coalesce(i.is_deleted,false)
                           and ((c.status = 'running' and i.status::text <> 'COMPLETED') or coalesce(i.updated_at, c.updated_at) > now() - interval '30 days')
                           and ${INVOLVED} and ($5::text[] is null or ${FIRST_INST} = any($5::text[]))
-                        order by coalesce(i.updated_at, c.updated_at) desc nulls last limit ${BOARD_MAX}`, [T(), ...who(user), key, only])
+                        order by coalesce(i.updated_at, c.updated_at) desc nulls last limit ${BOARD_MAX + 1}`, [T(), ...who(user), key, only])
+  // (one more than the cap is read only to tell 「more than 500」 — the board shows the latest 500 and says so)
+  const over = rows.length > BOARD_MAX
+  if (over) rows.length = BOARD_MAX
   const todos = rows.length ? await q(`select id::text as id, proc_inst_id, activity_id, activity_name, ${statusSql()} as status, user_id, agent_orch, agent_mode::text as agent_mode, output, start_date, updated_at
                                        from todolist where proc_inst_id = any($1::text[]) order by start_date nulls last`, [rows.map((r) => r.proc_inst_id)]) : []
   const by = new Map()
   for (const t of todos) (by.get(t.proc_inst_id) || by.set(t.proc_inst_id, []).get(t.proc_inst_id)).push(t)
-  return rows.map((r) => ({ i: R.mapCaseInst(r), todos: by.get(r.proc_inst_id) || [], c: r }))
+  return Object.assign(rows.map((r) => ({ i: R.mapCaseInst(r), todos: by.get(r.proc_inst_id) || [], c: r })), { over })
 }
 
 // the request's plain values a case started with (a map case keeps them on its row — its first step has no 요청 접수 form): the card's search
@@ -135,13 +137,12 @@ export async function getMapBoard(user, key, filters = {}, deps = {}) {
   const cards = R.filterCards(all, filters)
   const names = await people([...new Set(all.flatMap((c) => c.owners))])
   // the Process GPT definition the process was moved from (its own board — the cases that definition still runs on Process GPT's engine)
-  const [l] = await q(`select l.proc_def_id as id, d.name from pro_def_links l left join proc_def d on d.id = l.proc_def_id and d.tenant_id = l.tenant_id
-                       where l.tenant_id=$1 and l.proc_key=$2 and l.state <> 'removed' order by l.at desc limit 1`, [T(), k]).catch(() => [])
+  const linked = await linkedDefOf(k)
   return {
     board: { id: k, kind: 'map', name: view.proc.name || k, description: view.proc.description || '', stage: view.proc.status || '', roles: [...new Set(columns.map((c) => c.role).filter(Boolean))] },
-    map: { key: k, entry: entries[0] || null, entries, linked: l && !isMapSnapshot(l.id) ? { id: l.id, name: l.name || l.id } : null },
+    map: { key: k, entry: entries[0] || null, entries, linked },
     columns, stats: neck.stats, bottleneck: neck.top, now,
-    cards, total: all.length, capped: all.length >= BOARD_MAX,
+    cards, total: all.length, capped: !!rows.over,
     startForm: null, canStart: false,
     people: Object.fromEntries([...names].map(([id, p]) => [id, { name: p.name, picture: p.picture }])),
     me: { id: String(user.id), admin: await isAdmin(user) },

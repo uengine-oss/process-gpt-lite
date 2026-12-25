@@ -118,7 +118,10 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
     const as = await RM.controlOf(user, { started_by: mc.started_by }).catch(() => null)
     const unbound = (g?.why || []).includes('unbound')
     if (unbound) reason.unbound = true
-    release = g ? { stepId: g.id, ready: g.state === 'waiting' && !unbound, mayControl: !!as } : null
+    // (a case someone stopped on the map: its 「진행」 is refused until 「이어 가기」 — runmode.decide; the button waits for that, the line says so)
+    const [run] = await q(`select paused from pro_case_runs where case_id::text=$1`, [String(mc.id)]).catch(() => [])
+    if (run?.paused) reason.paused = true
+    release = g ? { stepId: g.id, ready: g.state === 'waiting' && !unbound && !run?.paused, mayControl: !!as } : null
   }
   const form = d?.form || null
   const holderIds = R.holdersOf(t?.user_id).filter((x) => /^[0-9a-f-]{36}$/i.test(x))

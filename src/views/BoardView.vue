@@ -120,8 +120,9 @@ const taskCol = computed(() => cols.value.find((c) => c.key === task.value) || n
 const paint = computed(() => boardOnBpmn(cols.value, d.value?.cards || [], { bottleneck: d.value?.bottleneck || null, picked: task.value }))
 const offCols = computed(() => offDiagram(cols.value, drawn.value))
 const doneCol = computed(() => cols.value.find((c) => c.kind === 'done') || null)
-// a step pressed on the diagram: its cases listed (a press on the same step, a lane or a way leaves the list as it is)
-function onPick(p) { const k = columnOfPick(cols.value, p); if (k && k !== task.value) setQ({ task: k }) }
+// a step pressed on the diagram: its cases listed, the same step again closes the list (as its button below does); a lane or a way leaves
+// the list as it is
+function onPick(p) { const k = columnOfPick(cols.value, p); if (k) pickCol(k) }
 const pickCol = (k) => setQ({ task: k === task.value ? '' : k })
 const bpmnH = computed(() => (narrow.value ? 380 : 520))
 const now = ref(Date.now())

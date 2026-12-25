@@ -21,5 +21,5 @@
 ## 3. 문서 · 영상
 
 - [x] 3.1 design.md(D1~D9 · 그림 · 재사용 · Risks · 위임 판단 · PO 가 고를 것) · 스펙 델타 `process-board` · record.md
-- [ ] 3.2 독립 검증(spec-check)
+- [x] 3.2 독립 검증(spec-check) — 1회차 고칠 것 4 고침
 - [ ] 3.3 영상 두 편(데모 — 지도 보드 · BPMN · 보드에서 연 건, 구현 설명) — record.md 「## 영상」

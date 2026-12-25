@@ -5500,7 +5500,8 @@
   "거른 그대로예요": "Filtered as on the board",
   "보드를 읽는 중": "Reading the board",
   "이 단계가 보드에 없어요": "This step is not on the board",
-  "연 건은 이 단계를 지났어요": "The open case has moved past this step"
+  "연 건은 이 단계를 지났어요": "The open case has moved past this step",
+  "이 건은 멈춰 있어요 — 건 전체 화면에서 「이어 가기」를 누르면 진행할 수 있어요.": "This case is stopped — press \"Resume\" on the whole case to proceed."
  },
  "patterns": [
   [

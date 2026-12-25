@@ -273,6 +273,17 @@ test('MB-I-04 지도 건의 업무 화면 — 진행(주인만) → 사람의 �
   assert.deepEqual((await W.workOf(me(SEO), inst, {})).work.actions, ['release'])
   // (a member not in the case does not see it at all)
   await code(W.workOf(me(HAYUN), inst, {}), 'forbidden')
+  // a case stopped on the map (멈추기): no 「진행」 until 「이어 가기」 — the map refuses it too (runmode.decide 409); 이어 가기 brings it back
+  const stop = await call(GARAM, 'POST', `/ontology/steps/${own.work.release.stepId}`, { action: 'stop' })
+  assert.equal(stop.status, 200, JSON.stringify(stop.body))
+  const stopped = (await W.workOf(me(GARAM), inst, {})).work
+  assert.equal(stopped.reason.code, 'held')
+  assert.equal(stopped.reason.paused, true)
+  assert.deepEqual(stopped.actions, [])
+  assert.equal((await call(GARAM, 'POST', `/ontology/steps/${own.work.release.stepId}`, { action: 'go' })).status, 409)
+  const resumed = await call(GARAM, 'POST', `/ontology/cases/${K.a.id}/resume`)
+  assert.equal(resumed.status, 200, JSON.stringify(resumed.body))
+  assert.deepEqual((await W.workOf(me(GARAM), inst, {})).work.actions, ['release'])
   // 진행: the map's own (POST /ontology/steps/:id go) — the step is the person's now
   const go = await call(GARAM, 'POST', `/ontology/steps/${own.work.release.stepId}`, { action: 'go' })
   assert.equal(go.status, 200, JSON.stringify(go.body))
@@ -331,17 +342,20 @@ test('MB-I-06 읽는 시간 — 500건 보드 한 번 · 허브 한 번', LIMIT,
   const keys = TASKS.map(([k]) => k)
   const rows = Array.from({ length: N }, (_, i) => ({ inst: `onto-map.${crypto.randomUUID()}`, at: keys[i % keys.length], i }))
   // the cases as the map engine leaves them (one instance each, its open step's work item), in a few statements
-  const cases = await q(`insert into pro_po_cases (tenant_id, bundle, entry_task, started_by, trigger, instances, engine, request, run_mode, status)
-                         select $1, $2, '요청 검토', $3, jsonb_build_object('kind','manual','subject', '대량 견적 ' || x.i), array[x.inst], 'map',
-                                jsonb_build_object('subject', '대량 견적 ' || x.i), 'hotl', 'running'
-                         from unnest($4::text[], $5::int[]) as x(inst, i) returning id`, [TENANT, LOAD, GARAM.id, rows.map((r) => r.inst), rows.map((r) => r.i)])
-  assert.equal(cases.length, N)
-  await q(`insert into bpm_proc_inst (proc_inst_id, proc_inst_name, proc_def_id, tenant_id, status, start_date, participants, current_activity_ids, updated_at)
-           select x.inst, '대량 견적 ' || x.i, null, $1, 'RUNNING', now() at time zone 'Asia/Seoul' - make_interval(hours => x.i % 72), array[$2::text], array[x.aid], now() - make_interval(mins => x.i)
-           from unnest($3::text[], $4::int[], $5::text[]) as x(inst, i, aid)`, [TENANT, GARAM.id, rows.map((r) => r.inst), rows.map((r) => r.i), rows.map((r) => actId(r.at))])
-  await q(`insert into todolist (id, tenant_id, user_id, username, proc_inst_id, root_proc_inst_id, activity_id, activity_name, status, start_date)
-           select gen_random_uuid(), $1, $2, '윤가람', x.inst, x.inst, x.aid, x.task, 'IN_PROGRESS', now() at time zone 'Asia/Seoul' - make_interval(hours => x.i % 72)
-           from unnest($3::text[], $4::int[], $5::text[], $6::text[]) as x(inst, i, aid, task)`, [TENANT, GARAM.id, rows.map((r) => r.inst), rows.map((r) => r.i), rows.map((r) => actId(r.at)), rows.map((r) => r.at)])
+  const put = async (rows) => {
+    const cases = await q(`insert into pro_po_cases (tenant_id, bundle, entry_task, started_by, trigger, instances, engine, request, run_mode, status)
+                           select $1, $2, '요청 검토', $3, jsonb_build_object('kind','manual','subject', '대량 견적 ' || x.i), array[x.inst], 'map',
+                                  jsonb_build_object('subject', '대량 견적 ' || x.i), 'hotl', 'running'
+                           from unnest($4::text[], $5::int[]) as x(inst, i) returning id`, [TENANT, LOAD, GARAM.id, rows.map((r) => r.inst), rows.map((r) => r.i)])
+    await q(`insert into bpm_proc_inst (proc_inst_id, proc_inst_name, proc_def_id, tenant_id, status, start_date, participants, current_activity_ids, updated_at)
+             select x.inst, '대량 견적 ' || x.i, null, $1, 'RUNNING', now() at time zone 'Asia/Seoul' - make_interval(hours => x.i % 72), array[$2::text], array[x.aid], now() - make_interval(mins => x.i)
+             from unnest($3::text[], $4::int[], $5::text[]) as x(inst, i, aid)`, [TENANT, GARAM.id, rows.map((r) => r.inst), rows.map((r) => r.i), rows.map((r) => actId(r.at))])
+    await q(`insert into todolist (id, tenant_id, user_id, username, proc_inst_id, root_proc_inst_id, activity_id, activity_name, status, start_date)
+             select gen_random_uuid(), $1, $2, '윤가람', x.inst, x.inst, x.aid, x.task, 'IN_PROGRESS', now() at time zone 'Asia/Seoul' - make_interval(hours => x.i % 72)
+             from unnest($3::text[], $4::int[], $5::text[], $6::text[]) as x(inst, i, aid, task)`, [TENANT, GARAM.id, rows.map((r) => r.inst), rows.map((r) => r.i), rows.map((r) => actId(r.at)), rows.map((r) => r.at)])
+    return cases
+  }
+  assert.equal((await put(rows)).length, N)
   await MB.getMapBoard(me(SEO), LOAD) // (once warm: the first read of the modules and the pool's connections is not the board's)
   const t0 = performance.now()
   const d = await MB.getMapBoard(me(SEO), LOAD)
@@ -350,7 +364,8 @@ test('MB-I-06 읽는 시간 — 500건 보드 한 번 · 허브 한 번', LIMIT,
   const hub = await B.listBoards(me(SEO))
   const hubMs = performance.now() - t1
   assert.equal(d.total, N)
-  assert.equal(d.capped, true)
+  // (exactly 500: all of them, no 「최근 500건까지만」 — that is for more than 500, below)
+  assert.equal(d.capped, false)
   assert.deepEqual(d.columns.slice(0, -1).map((c) => d.stats[c.key].count), [125, 125, 125, 125])
   assert.equal(hub.boards.find((b) => b.id === LOAD).open, N)
   // the one whose turn all of them are (윤가람 — every case's open step is hers): 「내 차례」 500
@@ -362,4 +377,9 @@ test('MB-I-06 읽는 시간 — 500건 보드 한 번 · 허브 한 번', LIMIT,
   assert.ok(board < 8000, `board ${board}ms`)
   assert.ok(hubMs < 8000, `hub ${hubMs}ms`)
   assert.ok(hersMs < 8000, `hub ${hersMs}ms`)
+  // one more (501): the latest 500 and 「최근 500건까지만 보여요」 (process-board 「보이는 건과 회사 경계는…」 — 넘으면)
+  await put([{ inst: `onto-map.${crypto.randomUUID()}`, at: keys[0], i: N }])
+  const over = await MB.getMapBoard(me(SEO), LOAD)
+  assert.equal(over.total, N)
+  assert.equal(over.capped, true)
 })

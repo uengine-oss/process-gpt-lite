@@ -41,7 +41,19 @@
 - 서버 · DB `server/test/board-map.integration.test.js` MB-I-01~06 + `work.integration` WI-I-01~12 + `boards.integration` PB-I-01~07 — 25/25(개발 DB · 그래프 대역 · 지도의 실제 경로). MB-I-06: `[MB-I-06] 500건 — 보드 74ms · 허브 38ms(관리자) · 184ms(내 차례 500건)`.
 - 화면 Playwright `e2e/tests/feature/process-board-map-bpmn.spec.js` F-PBM-01~06 6/6(자기 스택 · 지도 엔진 · 그래프 대역), 함께 `process-board.spec.js` F-PB-01~06 · `process-board-workitem.spec.js` F-WI-01~09 — 21/21. 사진 `e2e/pbm01~pbm06-*.png`(PC 1280 밝게 · 영어, 휴대폰 390 어둡게).
 - `vite build` 통과.
+- 독립 검증(spec-check) 14:11 고칠 것 4 → 모두 고침:
+  - A2-2: 지도에서 멈춘 건(멈추기)에 서버가 거절하는 「진행」이 보이던 것 → 단추 없이 「이 건은 멈춰 있어요 — … 「이어 가기」…」(`work.js` 가 `pro_case_runs.paused` 를 읽음). MB-I-04 에 멈추기 → 409 → 이어 가기를 더함.
+  - A4-1: 휴대폰 경계를 left-list-width 와 같은 760px 로(스펙 델타).
+  - B3-1: design 구조 그림을 classDiagram 으로.
+  - B4-1: BPMN 에서 같은 단계를 다시 누르면 목록이 닫히게(`BoardView.onPick`). F-PBM-02 에 다시 누름 · ✕ 를 더함.
+- 같은 검증의 ⚠️ 가운데 고친 것:
+  - A1-2: 500건 안내를 「넘으면」으로(두 보드가 한 건 더 읽어 넘었는지 봄 — 등록된 정의의 보드도 같이). MB-I-06 에 500건 안내 없음 · 501건 안내를 더함.
+  - B1-2: 옮겨 온 정의 찾기를 `service.linkedDefOf` 하나로 합치고 부르는 곳이 없어진 `GET /boards/for-map` · `boardForMap` 을 지움. 앞 시험 PB-I-06 을 그에 맞춤.
+  - A1-1 · A1-3 · A2-3 · A3-2 · A4-2~4 · B3-2 · B3-4 · B4-2: 스펙 델타 · design · proposal 의 글로.
+- 고친 뒤 다시 돌린 결과(14:40): 단위 49/49, DB 25/25(`[MB-I-06] 500건 — 보드 66ms · 허브 38ms(관리자) · 184ms(내 차례 500건)`), 화면 F-PBM-01~06 · F-PB-01~06 · F-WI-01~09 21/21, i18n 3/3, `vite build` 통과.
+- 앞 change 의 시험(F-PB · F-WI)이 보관된 change 의 옛 경로(`openspec/changes/process-board-first-workitem-view/e2e/` 등)에 사진을 다시 만든다. 이 PR 에는 넣지 않고 지웠다.
 
 ## 영상
 
 ## 검증
+- 검증 · 2026-12-25 14:11 · 단계 A+B · 고칠 것 4 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)

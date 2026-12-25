@@ -292,6 +292,7 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
         <template v-else-if="reason.code === 'held'">
           <b>지도에서 「진행」을 기다리는 단계예요</b>
           <p v-if="reason.unbound">이 단계를 맡을 사람이 아직 없어요 — 건 전체 화면에서 맡을 사람을 고르면 진행할 수 있어요.</p>
+          <p v-else-if="reason.paused" data-testid="work-paused">이 건은 멈춰 있어요 — 건 전체 화면에서 「이어 가기」를 누르면 진행할 수 있어요.</p>
           <p v-else-if="w.actions?.includes('release')">이 건을 맡은 사람이 「진행」을 누르면 이 단계가 시작돼요.</p>
           <p v-else>이 건을 맡은 사람이나 관리자가 「진행」을 누르면 시작돼요.</p>
         </template>

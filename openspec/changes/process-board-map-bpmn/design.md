@@ -80,7 +80,7 @@
 
 ### D3 지도의 「보드」 = 지도 프로세스의 보드, 옮겨 온 정의는 링크로
 
-- 첫 판에서는 지도의 「보드」가 옮겨 온 정의의 보드로 갔다(`boardForMap`). 이제는 늘 `/boards/map/<프로세스>` 로 간다. 옮겨 온 정의가 있으면(`pro_def_links`, 스냅샷이 아닌 것) 그 보드에 「옮겨 온 Process GPT 정의 「<이름>」의 보드 →」 링크를 둔다. 그 정의가 Process GPT 엔진에서 아직 돌리는 건은 그 링크로 본다(F-PB-01).
+- 첫 판에서는 지도의 「보드」가 옮겨 온 정의의 보드로 갔다(`boardForMap` · `GET /boards/for-map`). 이제는 늘 `/boards/map/<프로세스>` 로 간다. 그래서 부르는 곳이 없어진 그 경로를 지우고, 옮겨 온 정의 찾기는 `service.linkedDefOf` 하나로 합쳤다(검증 B1-2). 옮겨 온 정의가 있으면(`pro_def_links`, 스냅샷이 아닌 것) 그 보드에 「옮겨 온 Process GPT 정의 「<이름>」의 보드 →」 링크를 둔다. 그 정의가 Process GPT 엔진에서 아직 돌리는 건은 그 링크로 본다(F-PB-01).
 - **버린 길**: 옮겨 온 정의가 있으면 그 정의의 보드로 곧바로 보내는 길(첫 판 그대로). 지도로 옮긴 뒤 지도에서 도는 건이 보드에 보이지 않는다.
 
 ### D4 지도 건도 업무 화면을 연다 — 지도 엔진이 받는 동작만 (앞 change D12 를 바꿈)
@@ -92,7 +92,7 @@
 | 승인 | 있음 — 기존 `POST /todos/:id/submit` → `engine.submitTodo` → `mapengine`(지도가 다음 단계를 정함) | MB-I-04 · F-PBM-03(지도 엔진이 「고객 회신」으로 옮김) |
 | 질문하기 | 있음 — 같음(모델이 답만) | 첫 판 그대로 |
 | 피드백 보내기 | 있음 — 대화의 모델이 출력을 고친다 | 지도 작업자는 `todolist.feedback` 을 읽지 않는다. 그래서 Classic 의 `FB_REQUESTED` 길로는 닿지 않는다(`agentWrites` 끔) |
-| 진행 | 지도가 잡아 둔 단계에서, 건을 맡은 사람 · 관리자에게 — `POST /ontology/steps/:id {action:'go'}`(지도의 「진행」 그대로) | `runmode.decide` 가 `mayControl` 과 `waiting` 을 확인한다. 맡을 사람이 없으면(`unbound`) 안내만 한다 |
+| 진행 | 지도가 잡아 둔 단계에서, 건을 맡은 사람 · 관리자에게 — `POST /ontology/steps/:id {action:'go'}`(지도의 「진행」 그대로) | `runmode.decide` 가 `mayControl` 과 `waiting` 을 확인한다. 맡을 사람이 없으면(`unbound`) 안내만 한다. 누가 지도에서 건을 멈췄으면(`pro_case_runs.paused`) 지도가 「진행」을 409 로 거절하므로 단추를 두지 않고 「이어 가기」를 안내한다(검증 A2-2 · MB-I-04) |
 | 다시 시도 · 알리기 | 있음 — 같음 | |
 | 다시 진행 | 없음 | `resubmitTodo` 가 지도 건을 거절한다. 지도는 자기 쓸기로 다시 잇는다 |
 | 버림 | 없음 — 409 `map` | `is_deleted` 로 지우면 `pro_po_cases` 줄과 어긋난다. 지도 건은 지도에서 멈춘다 |
@@ -109,11 +109,11 @@
 
 - 그림: 등록된 정의는 `BpmnView :def-id` 를 쓴다(그 정의의 저장된 BPMN). 지도 프로세스는 `GET /ontology/processes/:proc/bpmn` 의 XML 을 쓴다(저장 없음 — 그 프로세스의 BPMN 보기와 같은 생성기). 요소 id 가 열 key 와 같으므로 따로 맞출 것이 없다.
 - 칠하기: `boardBpmn.js` 의 `boardOnBpmn(columns, cards, {bottleneck, picked})` 가 칠할 값을 돌려준다.
-  - 건 수는 열마다 화면의 카드(서버가 거른 것)를 센다. 병렬 건은 두 단계 모두에 센다. 칸반의 열 카드 수와 같다(MB-U-03).
+  - 건 수는 열마다 화면의 카드(서버가 거른 것)를 센다. 병렬 건은 두 단계 모두에 센다. 칸반의 열에 보이는 카드 수와 같다(MB-U-03). 열 머리의 평균 · 가장 오래 · 병목은 첫 판처럼 거르기 전의 건으로 센다(`stats` · `bottleneck`) — 거른 몇 건으로 병목이 바뀌지 않게.
   - 병목은 `fl-bott` · v 1 이고 꼬리표는 「병목 · N건」이다.
   - 나머지는 `min(0.79, n/max)` 로 진하기 `fl-heat1~3` 을 정한다. 0건은 `fl-calm` 이고 꼬리표가 없다.
   - 요소에 `data-count` 와 제목(「<단계> · 진행 중 N건」)을 단다.
-- 단계를 누르면(`pickable` → `columnOfPick`) 옆 목록에 그 열의 건이 나온다. 그림에 없는 단계(`offDiagram`)와 「완료」는 목록 아래 단추로 고른다.
+- 단계를 누르면(`pickable` → `columnOfPick`) 옆 목록에 그 열의 건이 나온다. 같은 단계를 다시 누르면 목록이 닫힌다(아래 단추 · ✕ 와 같음 — 검증 B4-1). 레인 · 화살표는 목록을 그대로 둔다. 그림에 없는 단계(`offDiagram`)와 「완료」는 목록 아래 단추로 고른다.
 - **버린 길**:
   - (a) 개선 분석의 `HeatBpmn`. `/improve` 의 권한 아래에 있고, `xml` 을 받지 않으며, 터치가 없고, 꼬리표로만 고를 수 있다.
   - (b) 서버가 단계별 건 수 API 를 따로 두는 길. 칸반과 수가 어긋날 수 있고, 거르기를 두 번 구현해야 한다.
@@ -158,43 +158,119 @@
 - 보드: `rules.cardOf` · `bottleneck` · `filterCards` · `columnsOf`, `service.heldOf` · `BOARD_MAX`, `projects.js`, `processes.INVOLVED`(보는 규칙).
 - 화면: `BpmnView`(markers · heat · badges · attrs · pickable), `WorkPanel`, 보드 카드의 모양 · `boardApi` 의 `span` · `columnColor` · `nameOf`.
 
-## 여러 사용자 · 여러 대([[design-principle-scale-out]])
+## 여러 사용자 · 여러 대일 때
 
 - 상태가 없다. 보드 · BPMN · 왼쪽 목록은 모두 볼 때 공유 저장소(DB · 회사 그래프)에서 읽는다. 「돌아갈 보드」는 주소에만 있다. 서버 여러 대가 같은 답을 낸다.
 - 무거운 일이 없다. 읽기 몇 번(그래프 한 번 · SQL 서너 번)이고, 500건에서도 100ms 안팎이다.
+- 다시 읽는 주기: 연 보드와 왼쪽 열 목록은 엔진이 건을 옮길 때(`process` 사건 — 0.8초 모아서)와 화면이 보이는 동안 30초마다 보드를 한 번 읽는다. 한 사람이 보드 하나를 열어 두면 30초에 한 번, 500건 상한 안의 읽기다. 측정값(보드 74ms · 목록 38ms)은 개발 DB 에서 한 사람이 읽은 것이고, 여러 사람이 함께 열 때는 운영에서 `/api/boards*` 응답 시간을 지켜본다(검증 A3-2 · B3-4).
+- 500건 상한: 첫 판과 같이 500건을 넘으면 최근 500건만 읽는다. 한 건을 더 읽어 「넘었는지」만 보고, 꼭 500건이면 안내하지 않는다(process-board 「보이는 건과 회사 경계는…」의 「넘으면」 — 등록된 정의의 보드도 같이 고침, 검증 A1-2 · MB-I-06).
 
 ## 그림
 
 ### 구조
 
 ```mermaid
-flowchart LR
-  subgraph 화면
-    BV[BoardView<br/>칸반 | BPMN] -->|카드 · 단계의 건<br/>?step&from| MV[MainView]
-    MV --> BCL[BoardColumnList<br/>왼쪽: 그 열]
-    MV --> WP[WorkPanel<br/>오른쪽: 업무 화면]
-    BV --> BP[BpmnView + boardBpmn.js<br/>건 수 · 열지도]
-  end
-  subgraph BFF
-    RB[GET /boards · /boards/:def · /boards/map/:key] --> SV[service.listBoards · getBoard]
-    RB --> MB[mapBoard.mapBoards · getMapBoard]
-    WK[GET /work/:inst] --> WJ[work.workOf]
-    OB[GET /ontology/processes/:proc/bpmn] --> PB[procbpmn.processBpmn]
-  end
-  subgraph 저장소
-    G[(회사 그래프<br/>Process · Task · NEXT)]
-    DB[(pro_po_cases · bpm_proc_inst<br/>todolist · proc_def)]
-  end
-  BV --> RB
-  BCL -->|같은 API · 같은 거르기| RB
-  BP --> OB
-  WP --> WK
-  MB -->|procGraph · unfold · actId| G
-  MB --> DB
-  PB --> G
-  SV --> DB
-  WJ --> DB
+classDiagram
+  class BoardView {
+    <<view>>
+    칸반 | BPMN (?view=bpmn&task=)
+    openInst(card, col) → cardPage
+    onPick(pick) → 그 단계 여닫기
+  }
+  class boardBpmn {
+    <<module · 새로 만듦>>
+    countsOf(columns, cards)
+    boardOnBpmn(columns, cards, bottleneck, picked)
+    offDiagram(columns, drawn)
+    columnOfPick(columns, pick)
+  }
+  class boardFrom {
+    <<module · 새로 만듦>>
+    boardFromOf(query) → to · api · filters · view · task | null
+    cardPage(card, colKey, from)
+  }
+  class BoardColumnList {
+    <<component · 새로 만듦>>
+    왼쪽: 그 보드의 그 열 · 연 건 표시 · ‹ 보드
+  }
+  class MainView {
+    <<view · 고침>>
+    boardFrom → BoardColumnList | RoutineList
+    ?list=1 (휴대폰 목록)
+  }
+  class WorkPanel {
+    <<component · 고침>>
+    「‹」 → from.to | ?list=1 | 지도 보드
+    진행 단추 · 멈춘 건 안내
+  }
+  class BpmnView { <<component>> markers · heat · badges · pickable }
+  class mapBoard {
+    <<service · 새로 만듦>>
+    mapBoards(user) 목록
+    getMapBoard(user, key, filters)
+    mapDefinition(key) → procGraph + unfold
+    casesOf(key) → 건 줄 ⋈ 지금 인스턴스
+    mapCaseOf(inst) · projectKeyOf(inst)
+  }
+  class service {
+    <<service · 고침>>
+    listBoards(user) (정의 + 지도)
+    getBoard(user, defId, filters)
+    linkedDefOf(key) · heldOf(todoIds) · cardOf · BOARD_MAX
+  }
+  class rules {
+    <<module · 고침>>
+    mapColumnsOf · stepsAt · mapCaseInst
+    columnsOf · bottleneck · filterCards
+  }
+  class work {
+    <<service · 고침>>
+    workOf(user, inst) — 지도 건 · 진행 · 멈춤
+  }
+  class workRules {
+    <<module · 고침>>
+    actionsFor(code, map, release) · requestTab · mapStepsOf
+  }
+  class run { <<module>> procGraph · unfold · actId }
+  class procbpmn { <<module>> processBpmn }
+  class runmode { <<module>> decide · resumeCase · controlOf }
+  class pro_po_cases { <<table>> bundle · engine · instances[] · request · status }
+  class bpm_proc_inst { <<table>> current_activity_ids }
+  class todolist { <<table>> activity_id · user_id · status }
+  class pro_case_steps { <<table>> state · hold_item · why }
+  class pro_case_runs { <<table>> paused }
+  class pro_def_links { <<table>> proc_key → proc_def_id }
+
+  BoardView --> boardBpmn
+  BoardView --> BpmnView
+  BoardView --> boardFrom
+  MainView --> BoardColumnList
+  MainView --> WorkPanel
+  BoardColumnList --> boardFrom
+  WorkPanel --> boardFrom
+  BoardView ..> service : GET /boards/:def
+  BoardView ..> mapBoard : GET /boards/map/:key
+  BoardColumnList ..> mapBoard : 같은 API · 같은 거르기
+  BoardView ..> procbpmn : GET /ontology/processes/:proc/bpmn
+  WorkPanel ..> work : GET /work/:inst
+  WorkPanel ..> runmode : POST /ontology/steps/:id go
+  mapBoard --> run
+  mapBoard --> rules
+  mapBoard --> service
+  mapBoard --> pro_po_cases
+  mapBoard --> bpm_proc_inst
+  mapBoard --> todolist
+  service --> pro_def_links
+  service --> pro_case_steps
+  work --> workRules
+  work --> mapBoard
+  work --> pro_case_runs
+  work --> runmode
 ```
+
+- 화면은 `BoardView`(보드)와 `MainView`(건의 페이지 — 왼쪽 목록 + 오른쪽 업무 화면)로 나뉜다. 둘은 주소(`?from` · `?step`/`?col`)로만 이어진다.
+- 서버의 새 모듈은 `mapBoard` 하나다. 보드 규칙(`rules`) · 카드(`cardOf`) · 잡아 둔 단계(`heldOf`) · 옮겨 온 정의(`linkedDefOf`)는 등록된 정의의 보드와 함께 쓴다.
+
 
 ### 흐름 — 지도 프로세스의 보드를 볼 때(아무것도 쓰지 않음)
 
@@ -252,6 +328,8 @@ sequenceDiagram
 
 ### 배포
 
+배포 변화 없음.
+
 - SQL 없음 · 설정 없음. Lite BFF 와 화면만 바뀐다. 운영에 지도(Ontological)가 없는 회사는 보드 목록에 지도 프로세스가 오르지 않는다(`ontologyEnabled` 꺼짐 → 빈 목록, 보드 주소는 503 `no_map`).
 
 ## 시험
@@ -259,6 +337,13 @@ sequenceDiagram
 - 단위 `server/test/board-map-bpmn.test.js` MB-U-01~06 — 열 · 지금 단계 · 건 수 · 열지도 · 지도 건 단추 · 같은 요소 id · 보드에서 연 건의 주소.
 - DB `server/test/board-map.integration.test.js` MB-I-01~06 — 실제 DB · 그래프 대역 · 지도의 실제 경로(시작 · 옮기기 · 진행). 목록 · 보드 · 저장 없음 · 업무 화면 · 프로젝트 · 500건을 본다. 앞 change 의 `work.integration` WI-I-12 를 D4 로 바꿨다.
 - 화면 `e2e/tests/feature/process-board-map-bpmn.spec.js` F-PBM-01~06 — 자기 스택 · 지도 엔진 · 그래프 대역. 앞 change 의 `process-board` F-PB-01(D3)과 `process-board-workitem` F-WI-09(D7 의 주소)를 바꿨다.
+
+## 결과
+
+- 달라진 것: 지도 프로세스에도 보드가 생겼다(보드 목록 · 지도의 「보드」). 두 종류 보드에 「칸반 | BPMN」이 있고, 지도 건도 보드에서 업무 화면으로 열린다. 보드에서 연 건은 왼쪽에 그 열이 보인다. 보드용 저장은 없다.
+- 시험: MB-U-01~06 · MB-I-01~06 · F-PBM-01~06, 바꾼 앞 시험 F-PB-01 · F-WI-09 · WI-I-12 · PB-I-06.
+- 측정: MB-I-06 이 500건의 보드 · 목록 시간을 시험 기록에 남긴다(`[MB-I-06] 500건 — 보드 …ms · 허브 …ms`).
+- 지켜볼 것: 운영의 `/api/boards` · `/api/boards/map/*` 응답 시간(여러 사람이 함께 열 때), 지도 건의 업무 화면에서 승인 뒤 지도가 다음 단계를 여는 데 걸리는 시간(작업 기록 `ontology.run.*`).
 
 ## Risks / Trade-offs
 
