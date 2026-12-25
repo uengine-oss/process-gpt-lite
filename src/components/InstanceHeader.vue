@@ -31,6 +31,9 @@ const app = useApp()
 const openDoc = ref(null)
 const how = computed(() => instanceViewOf(props.data))
 const mc = computed(() => mapCaseOf(props.data))
+// a case the map runs through a snapshot definition it made (server lib/ontology/classic.js isMapSnapshot — the map's id prefix): the map's own
+// page moves it, so no 「지금 단계 업무 화면 →」 (its board comes with the follow-up change lite/process-board-map-bpmn)
+const snap = computed(() => String(props.data?.def?.id || props.data?.inst?.proc_def_id || '').startsWith('onto_'))
 const view = ref(how.value.view)
 watch(() => how.value.caseId || how.value.defId, () => { view.value = how.value.view })
 const detail = ref(null)
@@ -89,7 +92,7 @@ const when = (d) => (d ? new Date(d).toLocaleString('ko-KR', { month: 'long', da
       <router-link v-if="mc" class="imp" :to="how.mapLink" data-test="map-case-map-link">회사 지도에서 이 건 보기 →</router-link>
       <router-link v-else class="imp" :to="`/improve/${encodeURIComponent(i.proc_def_id)}?tab=path`">이 프로세스의 병목·크리티컬 패스 보기 →</router-link>
       <!-- a running case of a definition: its step now, on the work screen (change process-board-first-workitem-view) -->
-      <router-link v-if="!mc && i.status === 'RUNNING'" class="imp" :to="`/routines/${encodeURIComponent(i.proc_inst_id)}/work`" data-test="instance-work-link">지금 단계 업무 화면 →</router-link>
+      <router-link v-if="!mc && !snap && i.status === 'RUNNING'" class="imp" :to="`/routines/${encodeURIComponent(i.proc_inst_id)}/work`" data-test="instance-work-link">지금 단계 업무 화면 →</router-link>
     </div>
 
     <!-- the work's folder (server lib/mailWork.js): the mails of this work from the first one on, and what its steps made -->

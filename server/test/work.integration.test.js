@@ -13,6 +13,7 @@
 //   WI-I-09 피드백 보내기(PO 12-25 피드백): 에이전트가 쓰는 단계는 Classic 피드백(todolist.feedback · FB_REQUESTED) · 없는 단계는 대화의 모델 · 내 단계만
 //   WI-I-10 질문하기: 답만 · 아무것도 바뀌지 않음 · 두 줄이 건의 대화에
 //   WI-I-11 버림: Classic 인스턴스 삭제(is_deleted) · 열린 단계 취소 · 보드에서 빠짐 · 관리자나 지금 단계를 맡은 사람만
+//   WI-I-12 지도가 만든 스냅샷 정의(onto_…)로 도는 건은 지도 건 — 업무 화면은 인스턴스 화면으로, 버림 409 map · 다시 진행 없음(검증 B4-1)
 // 데이터베이스가 없으면 건너뜀. 시험 회사 wi-it-<무작위>, 사람 · 회사는 지어낸 것. 끝나면 지움.
 //   cd server && node --test --test-concurrency=1 test/work.integration.test.js
 import test, { after, before } from 'node:test'
@@ -398,5 +399,26 @@ test('WI-I-11 버림 — Classic 인스턴스 삭제(is_deleted) · 열린 단�
   if (instance) {
     const [m] = await q(`select content->>'text' as text from pro_messages where thread_id=$1 order by created_at desc limit 1`, [instance.threadId])
     assert.equal(m.text, '이 건을 버렸어요 — 까닭: 같은 주를 두 번 올렸어요')
+  }
+}))
+
+test('WI-I-12 지도의 스냅샷 정의(onto_…)로 도는 건 — 지도 건으로 봄 · 버림 409 map · 다시 진행 없음', { skip }, () => T(async () => {
+  // (the cost definition copied as a snapshot the map made, and one case of it — removed at the end)
+  const SNAP = `onto_wi_${crypto.randomBytes(3).toString('hex')}`
+  const id = `${SNAP}.${crypto.randomUUID()}`
+  await q(`insert into proc_def (id, name, definition, bpmn, tenant_id) select $1, name, definition, bpmn, tenant_id from proc_def where id=$2 and tenant_id=$3`, [SNAP, C.PID, TENANT])
+  await q(`insert into bpm_proc_inst (proc_inst_id, proc_inst_name, proc_def_id, status, current_activity_ids, participants, tenant_id, start_date)
+           select $1, proc_inst_name, $2, status, current_activity_ids, participants, tenant_id, start_date from bpm_proc_inst where proc_inst_id=$3`, [id, SNAP, inst('stuck')])
+  try {
+    const { work } = await W.workOf(ADMIN, id, { asked: 'a_analyze' }, { engine })
+    assert.equal(work.state, 'map')
+    assert.equal(work.reason.code, 'map')
+    assert.equal(work.actions, undefined)
+    await code(W.discard(ADMIN, id, {}, { engine }), 'map')
+    const [still] = await q('select coalesce(is_deleted,false) as gone from bpm_proc_inst where proc_inst_id=$1', [id])
+    assert.equal(still.gone, false)
+  } finally {
+    await q('delete from bpm_proc_inst where proc_inst_id=$1', [id]).catch(() => {})
+    await q('delete from proc_def where id=$1 and tenant_id=$2', [SNAP, TENANT]).catch(() => {})
   }
 }))

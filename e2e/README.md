@@ -5880,7 +5880,7 @@ pg · pg-pool 을 올릴 때는 DBX-U 를 반드시 돌린다 — 질의할 수 
 
 ```bash
 cd server && node --test test/work-rules.test.js test/boards-rules.test.js                               # WR-U-01~09 · PB-U-01~06
-cd server && node --test --test-concurrency=1 test/work.integration.test.js test/boards.integration.test.js  # WI-I-01~11 · PB-I-01~07 (DB)
+cd server && node --test --test-concurrency=1 test/work.integration.test.js test/boards.integration.test.js  # WI-I-01~12 · PB-I-01~07 (DB)
 cd e2e && ~/.claude/tools/lite/reclock.sh run pb-workitem -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/process-board-workitem.spec.js tests/feature/process-board.spec.js   # F-WI-01~09 · F-PB-01~06
 ```
 
@@ -5897,6 +5897,8 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pb-workitem -- env RT_WORKERS=1 np
 | 질문하기 = 답만(아무것도 안 바뀜) · 볼 수 있는 사람 누구나 · 모델 실패 502 | PO 피드백 | F-WI-02 · WI-I-10 | feature · DB | ✅ |
 | 버림 = 확인 · 까닭 → 열린 할 일 취소 + Classic `is_deleted` → 보드에서 빠짐, 관리자 · 그 단계를 맡은 사람만, 버린 건은 읽기만(409 `discarded`) | PO 피드백 · 검증 A2-1 | F-WI-07 · WI-I-11 · WR-U-07 | feature · DB · 단위 | ✅ |
 | 멈춘 건 까닭 11가지 · 「다시 진행」(엔진 다시 제출) · 「다시 시도」 · 「관리자에게 알리기」(Home 카드 한 번) | 녹화 367일 건 | F-WI-06 · WI-I-03~05 · WR-U-03 · 04 | feature · DB · 단위 | ✅ |
+| 취소된 단계는 못 넘어갔어도 「다시 진행」 없음(알리기만) | 검증 B4-2 | WR-U-03 · 04 | 단위 | ✅ |
+| 지도가 돌리는 건(지도에서 바로 · 스냅샷 정의 `onto_…`)은 업무 화면 대신 인스턴스 화면, 버림 409 `map` · 다시 진행 없음 — 지도 프로세스의 보드 · 칸반 ↔ BPMN 은 후속 change `process-board-map-bpmn` | 검증 B4-1 | WI-I-12 | DB | ✅ |
 | 병렬 건 — 고른 열의 단계, 두 단계를 맡은 사람의 둘째 단계 피드백 | 검증 B4-2 | WI-I-05 | DB | ✅ |
 | 건 ↔ 프로젝트 하나(094) — 시작 때 · 손으로 · 풀기 · 옮기기는 지금 프로젝트의 사람만 · 그사이 바뀌었으면 409 `moved` · 거르기 · 이름은 그 프로젝트 사람에게만 · 프로젝트 화면 「프로세스 N건」 | 녹화 · 검증 B2-2 | F-WI-08 · WI-I-07 | feature · DB | ✅ |
 | 버림은 한 문장(건 지움 + 할 일 취소가 함께) · 두 번 버리면 409 `discarded` | 검증 A3-2 | WI-I-11 | DB | ✅ |
@@ -5907,4 +5909,4 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pb-workitem -- env RT_WORKERS=1 np
 | 탭 기본이 바뀌어 고친 기존 시험 가운데 이 맥에서 끝까지 못 돈 것 — F-HD-02(시험 로그인 서비스가 이 스택에 없음, 로그인 404) · F-PO-18 · 22(셈한 회사 지도가 없어 시험이 건너뜀) · F-PFV-02(고친 「탭 → 보드 → 지도」 줄은 지나가고, 뒤의 「다시 셈하기 → 새로 발견」 180초에서 실패 — origin/main 그대로도 같은 곳에서 실패) | 탭 기본 | F-HD-02 · F-PO-18 · 22 · F-PFV-02 | feature | ◐ |
 | 실제 deepagents 작업자가 `FB_REQUESTED` 를 집어 다시 쓰기 · 실제 completion 엔진의 다시 제출 | — | — | 운영 확인 | ✗(시험은 대역) |
 
-돌린 결과(2026-12-25): 단위 WR-U · PB-U 15/15, DB WI-I-01~11 · PB-I-01~07 18/18, 화면 F-WI-01~09 9/9 · F-PB-01~06 6/6, 탭 회귀 F-NAV-01~04 · F-HTO-00~07 · F-LLT-01~08 · F-MAP-05 통과, i18n 사전 3/3.
+돌린 결과(2026-12-25): 단위 WR-U · PB-U 15/15, DB WI-I-01~12 · PB-I-01~07 19/19, 화면 F-WI-01~09 9/9 · F-PB-01~06 6/6, 탭 회귀 F-NAV-01~04 · F-HTO-00~07 · F-LLT-01~08 · F-MAP-05 통과, i18n 사전 3/3.

@@ -47,6 +47,8 @@ test('WR-U-03 까닭', () => {
   const sub = { ...done, status: 'SUBMITTED', end_date: new Date(NOW - 60e3).toISOString() }
   assert.equal(W.explain({ inst, step, todo: sub, others: [sub], now: NOW }).code, 'submitted')
   assert.equal(W.explain({ inst, step, todo: { ...sub, end_date: new Date(NOW - 11 * 60e3).toISOString() }, others: [], now: NOW }).code, 'not_advanced')
+  // 누가 취소한 단계 — 못 넘어간 것은 같지만 cancelled 로 표시(「다시 진행」 없음)
+  assert.deepEqual(W.explain({ inst, step, todo: { ...done, status: 'CANCELLED' }, others: [], now: NOW }), { code: 'not_advanced', at: NOW - 367 * 24 * H, cancelled: true })
   // 함께 진행 중인 다른 단계가 열려 있으면 기다림
   const other = { id: 't2', activity_id: 'a_sec', status: 'IN_PROGRESS' }
   assert.deepEqual(W.explain({ inst, step, todo: done, others: [done, other], now: NOW }).on, ['a_sec'])
@@ -70,6 +72,9 @@ test('WR-U-04 할 수 있는 일', () => {
   assert.deepEqual(W.actionsFor('not_advanced', { admin: true }), ['resend'])
   assert.deepEqual(W.actionsFor('not_advanced', { involved: true }), ['resend', 'notify'])
   assert.deepEqual(W.actionsFor('not_advanced', {}), ['notify'])
+  // 취소된 단계는 다음으로 못 넘어갔어도 그 값을 다시 넘기지 않음(검증 B4-2)
+  assert.deepEqual(W.actionsFor('not_advanced', { admin: true, cancelled: true }), [])
+  assert.deepEqual(W.actionsFor('not_advanced', { involved: true, cancelled: true }), ['notify'])
   assert.deepEqual(W.actionsFor('agent_failed', {}), ['retry', 'notify'])
   assert.deepEqual(W.actionsFor('agent_queued', { admin: true }), [])
   assert.deepEqual(W.actionsFor('others', {}), [])

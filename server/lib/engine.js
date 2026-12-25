@@ -152,7 +152,9 @@ export async function resubmitTodo({ me, todoId }) {
   if (!d) throw new Error('work item not found')
   const t = d.todo
   const M = await import('./ontology/mapengine.js')
-  if (M.isMapInst(t.proc_inst_id)) throw Object.assign(new Error('a case of the process map moves on from its own page'), { status: 409 })
+  // (and one the map runs through a snapshot definition it made — onto_…: moved · rewound from the map's page, not handed in again here)
+  const { isMapSnapshot } = await import('./ontology/classic.js')
+  if (M.isMapInst(t.proc_inst_id) || isMapSnapshot(t.proc_def_id)) throw Object.assign(new Error('a case of the process map moves on from its own page'), { status: 409, code: 'map' })
   const formId = d.form?.id || d.step?.formId || 'defaultform'
   const out = t.output && typeof t.output === 'object' ? t.output : {}
   const values = out[formId] && typeof out[formId] === 'object' ? out[formId] : out

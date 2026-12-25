@@ -61,7 +61,8 @@ export function explain({ inst = {}, step = {}, todo = null, mine = false, held 
   if (st === 'SUBMITTED' && (!doneAt || now - doneAt < SUBMITTED_STALE_MS)) return { code: 'submitted', at: doneAt }
   if (st === 'DONE' || st === 'SUBMITTED' || st === 'CANCELLED') {
     if (othersOpen.length) return { code: 'waiting', at: doneAt, on: [...new Set(othersOpen.map((t) => String(t.activity_id)))] }
-    return { code: 'not_advanced', at: doneAt }
+    // (a step someone cancelled: the case did not move on either, but its values are not handed in again — no 「다시 진행」, actionsFor)
+    return st === 'CANCELLED' ? { code: 'not_advanced', at: doneAt, cancelled: true } : { code: 'not_advanced', at: doneAt }
   }
   // still open: an agent's step (the agent finishes it — a draft step is the person's, the agent only writes its draft), else a person's
   const agentDoes = !!todo.agent_orch && String(todo.agent_mode || '').toUpperCase() !== 'DRAFT'
@@ -76,14 +77,14 @@ export function explain({ inst = {}, step = {}, todo = null, mine = false, held 
 
 // The actions each reading offers (the screen draws them; the server checks them again when pressed):
 //   resend — hand the finished step in to the engine again (its own hand-in, the same values), so the engine takes the case on from there:
-//            not_advanced only, for the company's administrator, the step's own person or a participant of the case
+//            not_advanced only (not a cancelled step's), for the company's administrator, the step's own person or a participant of the case
 //   notify — tell the company's administrators where the case is stuck (a Home card each): a stuck reading, for someone who is not one
 //   retry  — an agent step that stopped on an error back in the agent queue (lib/stepRetry.js — the instance page's 「다시 시도」)
 const STUCK = ['not_advanced', 'no_todo', 'agent_queued', 'agent_failed']
-export function actionsFor(code, { admin = false, involved = false } = {}) {
+export function actionsFor(code, { admin = false, involved = false, cancelled = false } = {}) {
   const out = []
   if (code === 'agent_failed') out.push('retry')
-  if (code === 'not_advanced' && (admin || involved)) out.push('resend')
+  if (code === 'not_advanced' && !cancelled && (admin || involved)) out.push('resend')
   if (STUCK.includes(code) && !admin) out.push('notify')
   return out
 }

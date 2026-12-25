@@ -17,6 +17,7 @@ import { choicesOf } from '../notify.js'
 import * as R from './rules.js'
 import * as W from './workRules.js'
 import * as PJ from './projects.js'
+import { isMapSnapshot } from '../ontology/classic.js'
 
 const T = () => config.tenantId
 export class WorkError extends Error {
@@ -62,8 +63,10 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
   const E = await mod(deps, 'engine', '../engine.js')
   const threadId = await E.instanceThread(user.id, id, v.inst.proc_inst_name || v.def?.name)
   const instance = { inst: v.inst, def: v.def ? { id: v.def.id, name: v.def.name, description: v.def.description } : null, steps: v.steps, artifacts: v.artifacts || [], mapCase: v.mapCase || null, threadId }
-  // a case run from the company's process map has its own page (its flowchart, its controls): the screen goes there
-  if (!v.def || v.mapCase) return { instance, work: { state: 'map', reason: { code: 'map' }, board: null } }
+  // a case run from the company's process map has its own page (its flowchart, its controls): the screen goes there — a case run from the map
+  // itself (mapCase) and one the map runs through a snapshot definition it made (onto_…, classic.js isMapSnapshot — moved · rewound from the
+  // map's own page). The map's processes get their board in a follow-up change (lite/process-board-map-bpmn).
+  if (!v.def || v.mapCase || isMapSnapshot(v.def.id)) return { instance, work: { state: 'map', reason: { code: 'map' }, board: null } }
   const def = v.def
   const todos = v.todos || []
   const columns = R.columnsOf(def)
@@ -109,7 +112,7 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
       state: isMine ? 'mine' : 'view',
       step: { id: step.id, name: step.name, kind: step.kind, role: step.role || '', description: step.description || '', instruction: step.instruction || '' },
       todoId: t ? String(t.id) : null, todoStatus: t?.status || null, agentMode: t?.agent_mode || null,
-      reason, actions: W.actionsFor(reason.code, { admin, involved }),
+      reason, actions: W.actionsFor(reason.code, { admin, involved, cancelled: !!reason.cancelled }),
       holders, since: R.enteredAt(todos, key, v.inst),
       // what the agent drafted (a draft step), the values the form opens with (the draft, or what was handed in) and the form itself
       draft: W.draftOf(t, form), draftAt: t?.updated_at || null, drafting,
