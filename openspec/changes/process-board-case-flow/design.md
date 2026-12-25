@@ -5,6 +5,7 @@
 - 스펙: `openspec/specs/process-board` — 바뀜 9 · 더함 5, `openspec/specs/instance-naming` — 바뀜 3, `openspec/specs/map-case-view` — 바뀜 1, `openspec/specs/edge-condition-run` — 바뀜 1
 - 앞 change: `process-board-map-bpmn`(병합 · 운영 반영됨). 그 D2(지도 보드에 「＋ 신청」 없음)를 이 문서 D1 이, D4 의 「진행」 단추를 D3 이 바꾼다
 - PR: uengine-oss/process-gpt-lite (가지 `feat/process-board-case-flow`)
+- 통합 설계(12-26 피드백 넷 — A2UI 업무 화면 · 단추 권한 · 문서 초안 · 진행 중 활동 · 원장 · 예제): [integrated-design.md](integrated-design.md). 이 문서의 D8~D15 는 거기에 있고, 구현 뒤 이 문서에 실제대로 옮긴다
 
 ## Context
 
