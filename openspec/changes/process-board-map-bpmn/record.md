@@ -66,6 +66,7 @@
   - ② 보드가 앱의 첫 화면이면 위 막대의 이름 동그라미가 「?」 → 고침(보드 화면도 다른 화면처럼 `/me` 를 읽음).
   - ③ 보드에서 카드를 열 때 0.4~0.6초 빈 화면(보드 → 건의 페이지로 화면이 바뀜) — 고치지 않음, 남은 일.
   - ④ 카드의 담당에 「업무 에이전트」가 함께 보임 — design Risks 에 있음.
+- 제작 파일 삭제 · 2026-12-25 15:46 · 11곳 · 약 414MB(설명 영상의 diagrams · extra · scripts · narration · preview · out · segments, 슬라이드 캐시 4장, 올린 폴더 `process-board-map-bpmn-explain-ko`, 데모 폴더 `process-board-map-bpmn-demo-ko`, /tmp 녹화 · 빌드 사본)
 
 ## 검증
 - 검증 · 2026-12-25 14:11 · 단계 A+B · 고칠 것 4 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
