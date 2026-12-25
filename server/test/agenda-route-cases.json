@@ -1,0 +1,11 @@
+[
+  { "name": "체인 지점까지 적힌 곳 — 첫 결과", "p": { "first": 0.88, "pick": 0.1, "none": 0.02 }, "expect": "go" },
+  { "name": "경계 firstMin 0.7 — 바로", "p": { "first": 0.7, "pick": 0.25, "none": 0.05 }, "expect": "go" },
+  { "name": "경계 아래 0.69 — 고르기", "p": { "first": 0.69, "pick": 0.26, "none": 0.05 }, "expect": "pick" },
+  { "name": "지점 없는 체인 이름 — 고르기", "p": { "first": 0.25, "pick": 0.7, "none": 0.05 }, "expect": "pick" },
+  { "name": "후보에 없음 — 검색 열기", "p": { "first": 0.05, "pick": 0.3, "none": 0.65 }, "expect": "search" },
+  { "name": "경계 noneMin 0.6 — 검색 열기", "p": { "first": 0.1, "pick": 0.3, "none": 0.6 }, "expect": "search" },
+  { "name": "경계 아래 0.59 — 고르기", "p": { "first": 0.1, "pick": 0.31, "none": 0.59 }, "expect": "pick" },
+  { "name": "나뉜 확률 — 고르기", "p": { "first": 0.4, "pick": 0.3, "none": 0.3 }, "expect": "pick" },
+  { "name": "확률 없음 — 고르기", "p": null, "expect": "pick" }
+]

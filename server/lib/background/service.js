@@ -7,6 +7,8 @@
 //   키: 회사 관리자가 넣은 Unsplash · Pexels 키는 보관함(lib/vault.js)에 회사 몫으로 암호화해 두고, 화면에는 「저장됨」만 보인다.
 import { config } from '../../config.js'
 import { L } from '../lang.js'
+// (the company's Unsplash · Pexels keys — the store shared with 바로 길 안내's map keys)
+import { companyKey, saveCompanyKey, removeCompanyKey, _forgetCompanyKeys } from '../companyKeys.js'
 import { skillPack, readSkillDir, bundledDir } from '../skillPack.js'
 import { dayOf } from './calendar.js'
 import { planDay, seedOf, MOODS } from './themes.js'
@@ -179,44 +181,28 @@ export async function setEnabled(tenant, on, by) {
 }
 
 // ---------- the company's keys for Unsplash · Pexels (the vault, a company subject — never sent to a screen) ----------
-const KIND = 'apikey'
+// (the store is lib/companyKeys.js — shared with 바로 길 안내's map keys)
 const SITE = { unsplash: 'unsplash.com', pexels: 'pexels.com' }
 export const KEYED = Object.keys(SITE)
-const keyCache = new Map() // tenant -> {at, value}
 export async function providerKeys(tenant = config.tenantId) {
-  const hit = keyCache.get(String(tenant))
-  if (hit && Date.now() - hit.at < LIMITS.keysTtlMs) return hit.value
-  const { getSecret } = await import('../vault.js')
-  const { companySubject } = await import('../googleClient.js')
   const value = {}
-  for (const p of KEYED) value[p] = (await getSecret(companySubject(tenant), KIND, SITE[p]).catch(() => null))?.key || null
-  keyCache.set(String(tenant), { at: Date.now(), value })
+  for (const p of KEYED) value[p] = (await companyKey(SITE[p], { tenant, ttlMs: LIMITS.keysTtlMs }))?.key || null
   return value
 }
 // what the admin screen sees: whether each key is saved and when — never the key
 export async function keyInfo(tenant = config.tenantId) {
-  const { candidates } = await import('../vault.js')
-  const { companySubject } = await import('../googleClient.js')
   const out = {}
-  for (const p of KEYED) {
-    const [row] = await candidates(companySubject(tenant), KIND, SITE[p]).catch(() => [])
-    out[p] = { saved: !!row }
-  }
+  for (const p of KEYED) out[p] = { saved: !!(await companyKey(SITE[p], { tenant, ttlMs: LIMITS.keysTtlMs })) }
   return out
 }
 export async function saveKey(tenant, provider, key, by) {
   if (!KEYED.includes(provider)) throw Object.assign(new Error(L('Unsplash 또는 Pexels 키만 넣을 수 있어요.', 'Only an Unsplash or Pexels key can be saved.')), { status: 400 })
   const v = String(key ?? '').trim()
-  const { putItem, candidates, deleteItem } = await import('../vault.js')
-  const { companySubject } = await import('../googleClient.js')
-  const subject = companySubject(tenant)
-  if (!v) {
-    for (const row of await candidates(subject, KIND, SITE[provider])) await deleteItem(subject, row.id, { actor: 'admin', detail: { tenant: String(tenant), by } })
-  } else {
+  if (!v) await removeCompanyKey(SITE[provider], { tenant, by })
+  else {
     if (v.length > 200 || /\s/.test(v)) throw Object.assign(new Error(L('키를 확인해 주세요.', 'Please check the key.')), { status: 400 })
-    await putItem(subject, KIND, SITE[provider], { key: v, saved_at: new Date().toISOString() }, { actor: 'admin', detail: { tenant: String(tenant), by } })
+    await saveCompanyKey(SITE[provider], v, { tenant, by })
   }
-  keyCache.delete(String(tenant))
   // photos found with the old key (or none) are asked again
   for (const k of [...cache.keys()]) if (k.startsWith(`${tenant}\n`) && k.includes(`\n${provider}\n`)) cache.delete(k)
   return keyInfo(tenant)
@@ -233,4 +219,4 @@ export async function pingDownload(tenant, photo, deps = {}) {
 }
 
 // (tests)
-export function _reset() { cache.clear(); pending.clear(); settings.clear(); keyCache.clear() }
+export function _reset() { cache.clear(); pending.clear(); settings.clear(); _forgetCompanyKeys() }
