@@ -14,7 +14,7 @@
 
 - [x] 2.1 이름 문제를 origin/main 코드의 새 건으로 재현 — 실제 빈틈
 - [x] 2.2 단위 CF-U-01~07
-- [x] 2.3 서버 · DB CF-I-01~12, MB-I-02 를 D1 로
+- [x] 2.3 서버 · DB CF-I-01~13, MB-I-02 를 D1 로
 - [x] 2.4 화면 F-PCF-01~08, F-PB-05 · F-PBM-01 을 새 흐름으로 — 사진 `e2e/`
 - [x] 2.5 앞 change 의 시험(F-PBM · F-PB · F-WI) 다시 돌림
 - [x] 2.6 e2e/README · CHANGELOG

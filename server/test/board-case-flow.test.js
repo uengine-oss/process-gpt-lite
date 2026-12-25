@@ -33,6 +33,8 @@ test('CF-U-01 갈림길의 단추', () => {
   // a way into a 꼭 step: the ways on around it are not offered, sending back and rejecting are
   const must = [{ to: '재무 검토', p: 0.3 }, { to: '금액 확인', p: 0.4, around: true }, { to: '접수', p: 0.2 }, { to: END, p: 0.1, around: true }]
   assert.deepEqual(optionsOf(must, { done: new Set(['접수']) }).map((w) => w.label), ['진행', '돌려보내기 · 접수', '거부'])
+  // a tie, or no past case at all: 「거부」 — 「마치기」 only when the end is where most went
+  for (const [a, e, end] of [[0.5, 0.5, 'reject'], [0, 0, 'reject'], [0.4, 0.6, 'finish']]) assert.equal(optionsOf(ways(['가', a], [END, e])).find((x) => x.to === END).kind, end)
   // the step's name says nothing: the same ways, the same buttons
   assert.deepEqual(k(ways(['승인', 0.8], [END, 0.2])).map((x) => x[1]), ['진행', '거부'])
 })

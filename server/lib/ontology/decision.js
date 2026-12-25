@@ -16,8 +16,9 @@ const labelOf = (kind, to, many) => (kind === 'go' ? (many ? L(`진행 · ${to}`
 // case already did → [{to, kind, label, cond, needsReason, added?}] | null (nothing to choose)
 export function optionsOf(outs = [], { par = null, texts = new Map(), done = new Set() } = {}) {
   if (par || outs.length < 2) return null
-  const top = Math.max(...outs.map((o) => o.p || 0))
-  const kindOf = (o) => (o.to === END ? ((o.p || 0) === top ? 'finish' : 'reject') : done.has(o.to) ? 'back' : 'go')
+  // (「마치기」 only where past cases went to the end more than any other way: a tie, or no past case, says nothing — 「거부」, which asks why)
+  const top = Math.max(0, ...outs.filter((o) => o.to !== END).map((o) => o.p || 0))
+  const kindOf = (o) => (o.to === END ? ((o.p || 0) > top ? 'finish' : 'reject') : done.has(o.to) ? 'back' : 'go')
   // a way around a step this case must pass (spec edge-condition-run 「다음 단계를 고를 때 꼭 하는 간선을 지난다」) is not offered — sending the
   // case back and rejecting it still are
   const rows = outs.map((o) => ({ o, kind: kindOf(o) })).filter((r) => !r.o.around || r.kind === 'back' || r.kind === 'reject')

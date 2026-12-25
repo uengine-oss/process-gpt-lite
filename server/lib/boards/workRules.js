@@ -116,9 +116,11 @@ export function rejectedOf(history) {
   return h?.state === 'rejected' ? { rejected: { step: h.task || '', why: h.reason || '' } } : {}
 }
 // the request as the first step's output (change process-board-case-flow D2): in the form's one long text field, when it is still empty
+// (a request whose words start with its title says them once)
+export const requestText = (r) => [r?.subject, r?.body].map((x) => String(x || '').trim()).filter((x, i, a) => x && !(i === 0 && a[1]?.startsWith(x))).join('\n\n')
 export function intakeValue(form, request, values = {}) {
   const f = (form?.fields || []).filter((x) => String(x.type || '').replace(/-field$/, '') === 'textarea')
-  const text = [request?.subject, request?.body].map((x) => String(x || '').trim()).filter(Boolean).join('\n\n')
+  const text = requestText(request)
   return f.length === 1 && text && !values[f[0].key] ? { [f[0].key]: text } : null
 }
 // The request a case of the map started with (the case's row — a map case has no 요청 접수 step to carry it: lib/ontology/run.js caseIntake),

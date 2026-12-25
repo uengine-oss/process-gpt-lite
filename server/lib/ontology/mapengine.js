@@ -22,6 +22,7 @@ import { cancelSet, statusSql, notCancelledSql } from '../enums.js'
 import { mainThread, addMessage, updateMessage } from '../store.js'
 import { rules as skillRules } from './discovery.js'
 import { ledger } from './review.js'
+import { requestText } from '../boards/workRules.js'
 import { END } from './stats.js'
 import { taskDefinition } from './taskdef.js'
 import { checkpointsOf } from './checkpoints.js'
@@ -540,7 +541,7 @@ const customerSent = (from, customer) => {
   const sent = String(from || '').trim(), who = String(customer || '').trim()
   return who && who !== sent && !sent.includes(`<${who}>`) ? customer : null
 }
-export const requestText = (r) => [r?.subject, r?.body].map((x) => String(x || '').trim()).filter((x, i, a) => x && !(i === 0 && a[1]?.startsWith(x))).join('\n\n')
+export { requestText }
 export async function nameFromIntake(caseId, todoId, payload) {
   const [s] = await q(`select via from pro_case_steps where todo_id=$1`, [todoId])
   if (!s?.via?.intake) return null

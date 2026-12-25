@@ -11,6 +11,7 @@
 //   CF-I-09 서버가 결정 뒤 멈췄다 깨어나도(다시 정하기) 고른 길로 간다
 //   CF-I-10 사안에 따라 꼭: 이 건의 금액 규칙이 맞으면 그 단계를 돌아가는 길이 단추에서 빠지고 서버도 거절한다 · 맞지 않는 건은 그대로
 //   CF-I-11 「프로세스 정의로」 시작한 건(엔진 대역): 「＋ 신규」의 첫 단계가 바로 열린다 · 시작 카드로 시작한 건은 기다린다
+//   CF-I-13 두 화면에서 함께 결정: 하나만 남고 늦은 쪽은 409
 //   CF-I-12 갈래를 읽지 못하면 읽지 못했다고 하고 낼 것을 주지 않는다
 // 사람 · 회사는 지어낸 것(가나정밀 — 윤가람: 영업, 도윤서: 설계, 정하윤: 구성원, 한서윤: 관리자).
 // Run: node --test --test-concurrency=1 --experimental-test-module-mocks test/board-case-flow.integration.test.js  (needs the local Supabase)
@@ -256,6 +257,20 @@ test('CF-I-05 거부 — 까닭을 적고 건이 끝난다', LIMIT, async () => 
   await assert.rejects(go({ to: '구매 처리' }), /닫힌 단계|차례|고를 수/)
   const board = await MB.getMapBoard(GARAM, PROC)
   assert.deepEqual(board.cards.find((x) => x.id === c.instances[0]).stages, ['__done'])
+})
+
+test('CF-I-13 두 화면에서 함께 결정하면 먼저 낸 결정만 남는다', LIMIT, async () => {
+  await people()
+  const c = await start('형광펜 3개')
+  await hand(GARAM, c)
+  const w = await workOf(GARAM, c)
+  const both = await Promise.allSettled([{ to: '구매 처리' }, { to: '__end__', reason: '재고가 있어요' }].map((decision) => E.submitTodo({ me: GARAM, todoId: w.todoId, values: {}, decision })))
+  const [ok, late] = [both.filter((x) => x.status === 'fulfilled'), both.filter((x) => x.status === 'rejected')]
+  assert.deepEqual([ok.length, late.length, late[0].reason.status], [1, 1, 409])
+  const kept = both[0].status === 'fulfilled' ? '구매 처리' : '__end__'
+  const [s] = await q(`select act->'decided'->>'to' as to from pro_case_steps where todo_id=$1`, [w.todoId])
+  assert.equal(s.to, kept)
+  assert.equal((await caseRow(c.id)).status, kept === '__end__' ? 'done' : 'running')
 })
 
 test('CF-I-06 거부할 길이 정의에 없으면 「거부」를 더한다', LIMIT, async () => {
