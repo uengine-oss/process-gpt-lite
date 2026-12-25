@@ -5861,3 +5861,15 @@ pg · pg-pool 을 올릴 때는 DBX-U 를 반드시 돌린다 — 질의할 수 
 | 운영 Supabase(풀러 Supavisor) 앞에서 일어나는 실제 재시작 | — | — | deploy | ✗(운영 DB 접근 금지) |
 
 12-17 결과(이 작업 트리): 단위 DBX-U 3/3(고치기 전 3/3 실패) · Playwright F-DBX-01 · 02 2/2(고치기 전 F-DBX-01 실패) · 관련 회귀 `projectMining.integration` 15/15 · `roomRenameReactions` · `roomInvite` 11/11 · `variationSeats.review6` · `authEmailOf` · `roomReactions` 18/18 · `projectRoom.integration` 1/2(PM-I-23은 origin/main에서도 같은 실패). 화면 증거는 `openspec/specs/db-resilience/e2e/results/f-dbx-*`이다.
+
+### 207. 채팅과 글 추출의 단계별 모델 전환과 승인 후 스킬 재사용 (스펙 `model-retry-skill-learning`)
+
+| 시험 | 화면과 기대 결과 | 단계 |
+|---|---|---|
+| F-MR-02 | 채팅 입력창에서 계획 수립 선택 → 이번 글의 외부 전달 허용 여부, 전환과 승인·재사용 확인 | ✅ feature 1건 |
+| F-MR-01 | 외부 전달 미동의 시 중단 → 전환 뒤 저장 거절 → 다시 실행해 승인 → 내 스킬 목록과 다음 글 로컬 성공 확인 | ✅ feature 1건 |
+| F-MR-03 | 실제 Lite (PC 1280): 꺼진 회사는 + 메뉴에 없음 → 관리자가 `/settings/system` 「단계별 모델 전환」을 켜고 로컬 · 중간 · Haiku 모델을 적음(Opus 기본 꺼짐 · 보관 90일) → `/chat` 계획 수립 · 미동의 시 로컬에서 멈춤 → 동의 → 로컬 · 중간 실패 → Claude Haiku 성공 → 승인 → `/settings/skills` 「내 스킬 · 비공개」 → 다음 계획 로컬 첫 시도 성공 · Opus 호출 없음 | ✅ feature 1건 |
+| F-MR-04 | 실제 Lite `/settings/skills` (PC 1280): 「글에서 항목 추출하기」 할 일 → 로컬 원문에 없는 인용 → 중간 모델 성공 → 저장 안 함 | ✅ feature 1건 |
+| F-MR-05 | 휴대폰 390 밤: 채팅 탭의 카드 세 장 · + 메뉴의 이번 답변 방식 · 시스템 설정의 단계 · 설정 › 스킬, 가로 넘침 없음 | ✅ feature 1건 |
+
+[실행 방법](../docs/model-retry-skill-learning/README.md) · [격리 범위와 화면 증거](../openspec/changes/model-retry-skill-learning/e2e/README.md). 전용 설정에서 테스트용 서버를 직접 띄운다. F-MR-03 · 04 · 05는 `tests/feature/model-retry-live.spec.js` — 자기 스택(lib/localStack.js)과 개발 DB(SQL 090), 모델 대역으로 실제 Lite 화면을 밟는다(2026-12-17).
