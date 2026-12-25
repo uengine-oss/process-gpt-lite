@@ -11,6 +11,7 @@
 //   CF-I-09 서버가 결정 뒤 멈췄다 깨어나도(다시 정하기) 고른 길로 간다
 //   CF-I-10 사안에 따라 꼭: 이 건의 금액 규칙이 맞으면 그 단계를 돌아가는 길이 단추에서 빠지고 서버도 거절한다 · 맞지 않는 건은 그대로
 //   CF-I-11 「프로세스 정의로」 시작한 건(엔진 대역): 「＋ 신규」의 첫 단계가 바로 열린다 · 시작 카드로 시작한 건은 기다린다
+//   CF-I-14 「프로세스 정의로」 도는 건의 갈림길: 스냅샷의 양식에 결정이 있고, 길마다 그 값을 셈하는 식이 있다 · 고른 길이 엔진에 값으로 간다
 //   CF-I-13 두 화면에서 함께 결정: 하나만 남고 늦은 쪽은 409
 //   CF-I-12 갈래를 읽지 못하면 읽지 못했다고 하고 낼 것을 주지 않는다
 // 사람 · 회사는 지어낸 것(가나정밀 — 윤가람: 영업, 도윤서: 설계, 정하윤: 구성원, 한서윤: 관리자).
@@ -40,6 +41,7 @@ const up = await q('select 1').then(() => true, () => false)
 const skip = up ? false : 'no database'
 
 const real = globalThis.fetch
+const handed = [] // what the engine was given of 검토 (CF-I-14)
 const naming = { asked: [], off: false }
 config.completionUrl = 'http://completion.fake.example'
 globalThis.fetch = async (url, init = {}) => {
@@ -58,6 +60,7 @@ globalThis.fetch = async (url, init = {}) => {
 // the engine's start, as it leaves a snapshot case: the instance, 요청 접수 handed in, the entry step in the hands of whoever its role went to
 async function engineStarts(b) {
   const inst = b.process_instance_id, step = '요청 접수'
+  if (b.activity_id === actId('검토')) { handed.push(b); return {} }
   const who = (b.role_mappings || []).find((r) => r.name === '영업')?.endpoint?.[0] || GARAM.id
   await q(`insert into bpm_proc_inst (proc_inst_id, proc_inst_name, proc_def_id, tenant_id, status, start_date, participants, current_activity_ids, updated_at)
            values ($1,'비품',$2,$3,'RUNNING',now() at time zone 'Asia/Seoul',$4,$5,now())`, [inst, b.process_definition_id, TENANT, [String(who)], [actId(step)]])
@@ -376,6 +379,38 @@ test('CF-I-11 「프로세스 정의로」 도는 건도 「＋ 신규」의 첫
   assert.deepEqual([w.state, w.step.name, Object.values(w.values)], ['mine', '요청 접수', ['회의실 의자 12개']])
   // from a chat card: its owner's 「진행」 first, as before
   assert.equal((await go(false)).gate.act, 'wait')
+})
+
+test('CF-I-14 「프로세스 정의로」 도는 건의 갈림길도 정의의 길이 단추로 — 고른 길이 값으로 엔진에 간다', LIMIT, async () => {
+  await people()
+  const R = await import('../lib/ontology/run.js')
+  const { evalCond, scopeOf } = await import('../lib/stepUi/cond.js')
+  const r = await R.startCase(GARAM, { procKey: PROC, entry: '요청 접수', body: '회의실 의자 12개', engine: 'bpm', typed: true })
+  const c = await caseRow(r.caseId), inst = r.instId
+  // the engine moved it on to 검토
+  const [first] = await q(`update todolist set status='DONE', end_date=now() at time zone 'Asia/Seoul', output='{}' where proc_inst_id=$1 and status::text='IN_PROGRESS' returning proc_def_id`, [inst])
+  await q(`insert into todolist (id, tenant_id, user_id, username, proc_inst_id, root_proc_inst_id, proc_def_id, activity_id, activity_name, status, start_date)
+           values (gen_random_uuid(),$1,$2,'윤가람',$3,$3,$4,$5,'검토','IN_PROGRESS',now() at time zone 'Asia/Seoul')`, [TENANT, GARAM.id, inst, first.proc_def_id, actId('검토')])
+  await q('update bpm_proc_inst set current_activity_ids=$2 where proc_inst_id=$1', [inst, [actId('검토')]])
+  const w = await workOf(GARAM, c)
+  assert.equal(w.state, 'mine', w.reason.code)
+  assert.deepEqual(w.screen.ways.map((x) => [x.label, x.kind, x.toName, !!x.needsReason]), [['진행 · 구매 처리', 'go', '구매 처리', false], ['진행 · 간이 처리', 'go', '간이 처리', false], ['거부', 'reject', null, true]])
+  assert.equal(w.screen.waysSure, true)
+  // each way out of the split computes the choice, and exactly one is true for each
+  const [d] = await q('select definition from proc_def where id=$1 and tenant_id=$2', [first.proc_def_id, TENANT])
+  const fns = d.definition.sequences.map((x) => (typeof x.properties === 'string' ? JSON.parse(x.properties) : x.properties || {})).filter((x) => x.conditionFunction).map((x) => x.conditionFunction)
+  assert.equal(fns.length, 3)
+  const forms = (await q('select id from form_def where proc_def_id=$1 and tenant_id=$2', [first.proc_def_id, TENANT])).map((x) => x.id)
+  for (const x of w.screen.ways) assert.equal(fns.filter((f) => evalCond(scopeOf(f, forms).expr, { decision: x.value })).length, 1, x.label)
+  // no choice, or a rejection with no reason: nothing is handed in
+  await code(E.submitTodo({ me: GARAM, todoId: w.todoId, values: { result: '확인했어요' } }), 'decision')
+  await code(E.submitTodo({ me: GARAM, todoId: w.todoId, values: {}, decision: { to: '__end__' } }), 'reason')
+  assert.equal(handed.length, 0)
+  await E.submitTodo({ me: GARAM, todoId: w.todoId, values: { result: '소액이에요' }, decision: { to: '간이 처리' } })
+  const [v] = Object.values(handed[0].form_values)
+  assert.deepEqual([v.result, v.decision], ['소액이에요', '진행 · 간이 처리'])
+  // (rejecting needs a reason: neither a Home card's button nor the board's batch offers it)
+  assert.equal((await import('../lib/notify.js')).choicesOf(w.form), null)
 })
 
 test('CF-I-12 갈래를 읽지 못하면 그렇다고 한다', LIMIT, async () => {
