@@ -55,21 +55,31 @@ export async function projectOf(user, threadId) {
 }
 
 // hang an instance on a project (or take it off — threadId null). The caller has checked the person may see the instance.
-export async function setLink(user, instId, threadId, how = 'manual') {
+// `was` — the project the caller checked it is on (null: on none): written only if it is still so, else 409 moved (two people moving the
+// same case at once — the second does not overwrite what the first did after the check). Left out (a start): written as it comes.
+export async function setLink(user, instId, threadId, how = 'manual', { was } = {}) {
   if (missing()) throw notReady()
+  const checked = was !== undefined
   try {
     if (!threadId) {
-      await q(`delete from pro_instance_projects where tenant_id=$1 and proc_inst_id=$2`, [T(), instId])
+      const gone = await q(`delete from pro_instance_projects where tenant_id=$1 and proc_inst_id=$2${checked && was ? ' and thread_id::text=$3' : ''} returning proc_inst_id`,
+        checked && was ? [T(), instId, String(was)] : [T(), instId])
+      if (checked && was && !gone.length) throw moved()
       return null
     }
     const p = await projectOf(user, threadId)
-    await q(`insert into pro_instance_projects (tenant_id, proc_inst_id, thread_id, linked_by, how) values ($1,$2,$3,$4,$5)
-             on conflict (tenant_id, proc_inst_id) do update set thread_id=excluded.thread_id, linked_by=excluded.linked_by, how=excluded.how, linked_at=now()`,
-    [T(), instId, p.id, user.id, how === 'started' ? 'started' : 'manual'])
+    const conflict = !checked ? 'do update set thread_id=excluded.thread_id, linked_by=excluded.linked_by, how=excluded.how, linked_at=now()'
+      : was ? 'do update set thread_id=excluded.thread_id, linked_by=excluded.linked_by, how=excluded.how, linked_at=now() where pro_instance_projects.thread_id::text=$6'
+        : 'do nothing'
+    const put = await q(`insert into pro_instance_projects (tenant_id, proc_inst_id, thread_id, linked_by, how) values ($1,$2,$3,$4,$5)
+             on conflict (tenant_id, proc_inst_id) ${conflict} returning proc_inst_id`,
+    [T(), instId, p.id, user.id, how === 'started' ? 'started' : 'manual', ...(checked && was ? [String(was)] : [])])
+    if (checked && !put.length) throw moved()
     return p
   } catch (e) { if (noted(e)) throw notReady(); throw e }
 }
 const notReady = () => fail(503, L('프로젝트에 묶는 기능은 아직 준비 중이에요. 관리자에게 알려 주세요.', 'Hanging a case on a project is not ready yet. Tell your administrator.'), 'not_ready')
+const moved = () => fail(409, L('그사이 다른 사람이 이 건의 프로젝트를 바꿨어요. 다시 열어 보세요.', 'Someone changed this case\'s project in the meantime. Open it again.'), 'moved')
 
 // a process started inside a project (routes/process.js start): the project named (a board filtered by a project — its 「＋ 신청」), else the
 // room of the message whose process card started it when that room is a project. Never refuses the start: no project, nothing linked.

@@ -51,7 +51,8 @@ const board = computed(() => (w.value?.board ? `/boards/${encodeURIComponent(w.v
 const history = computed(() => w.value?.history || [])
 const tabs = computed(() => [...(w.value?.step ? [{ id: 'now', label: w.value.step.name, now: true }] : []), ...history.value.map((h) => ({ id: h.todoId, label: h.name, h }))])
 const tab = ref('now')
-watch(() => [w.value?.instId, w.value?.step?.id], () => { tab.value = tabs.value[0]?.id || 'now' }, { immediate: true })
+// (two sources, each compared by value: one getter returning a new array fired on every 5 s re-read of the case and sent the tab back to 「지금」)
+watch([() => w.value?.instId, () => w.value?.step?.id], () => { tab.value = tabs.value[0]?.id || 'now' }, { immediate: true })
 const tabEls = ref([])
 function onTabKey(e) {
   if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
@@ -86,11 +87,14 @@ const fill = () => { values.value = { ...(w.value?.values || {}) }; checked.valu
 watch(() => w.value?.todoId, (id, was) => {
   if (!id || id === was) return
   fill()
-  sent.value = null
+  // (what this person just handed in stays said while the case moves on: the engine's next step arrives with the 「process」 re-read, often
+  // before the line was seen — the 12-25 demo recording never saw it)
+  if (!sent.value || sent.value.todoId !== was) sent.value = null
   changed.value = []
   err.value = ''
   note.value = ''
 }, { immediate: true })
+watch(() => w.value?.instId, (id, was) => { if (was && id !== was) sent.value = null })
 // the agent wrote the draft again (after 「피드백 보내기」): its values fill the output
 watch(() => !!w.value?.drafting, (on, was) => { if (was && !on && mine.value) { fill(); note.value = '에이전트가 다시 쓴 초안을 출력에 채웠어요.' } })
 watch(mine, (m) => (m && fields.value.length ? setRedraft(redraft) : clearRedraft(redraft)), { immediate: true })
@@ -116,7 +120,7 @@ async function decide(option = null) {
   busy.value = option != null ? String(option) : 'ok'
   try {
     await call(`/todos/${encodeURIComponent(w.value.todoId)}/submit`, { method: 'POST', body: { values: withChecked(vals, items.value, checked.value) } })
-    sent.value = { decided: option }
+    sent.value = { decided: option, todoId: w.value.todoId }
     setTimeout(() => emit('refresh'), 1200)
   } catch (e) { err.value = `제출하지 못했어요. ${String(e.message || '').slice(0, 160)}` } finally { busy.value = '' }
 }
@@ -229,7 +233,7 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
           <h2 class="serif" data-testid="work-step"><span data-no-i18n>{{ w.step?.name || instance?.def?.name }}</span></h2>
           <p class="meta">
             <span v-if="w.step?.role" data-no-i18n>{{ w.step.role }}</span>
-            <span v-if="holders" data-no-i18n data-testid="work-holders">· {{ holders }}</span>
+            <span v-if="holders && holders !== w.step?.role" data-no-i18n data-testid="work-holders">· {{ holders }}</span>
             <span v-if="w.since && w.state !== 'closed'" :class="{ long: now - w.since > 48 * 3600e3 }" data-testid="work-since">· {{ ago(w.since) }}째</span>
           </p>
         </div>
@@ -252,6 +256,12 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
         <button v-for="p in w.parallel" :key="p.key" class="pp press" :class="{ on: p.key === w.step?.id }" role="tab" :aria-selected="p.key === w.step?.id" @click="switchTo(p.key)">
           <span data-no-i18n>{{ p.name }}</span><i v-if="p.mine" class="dot" title="내 차례" />
         </button>
+      </div>
+
+      <!-- what this person just handed in (stays while the case moves on to the next step) -->
+      <div v-if="sent" class="sent glass" role="status" data-testid="work-sent">
+        <Icon name="check" :size="16" /> <span>{{ sent.decided ? `「${sent.decided}」으로 냈어요` : '냈어요' }} — 엔진이 다음 단계로 옮겨요.</span>
+        <router-link class="lk" :to="board">보드로 →</router-link>
       </div>
 
       <!-- why there is nothing of mine to hand in here -->
@@ -323,12 +333,8 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
           <h5>출력 <small>확인하고 고친 뒤 아래에서 결정해요</small></h5>
           <p v-if="redrafting" class="shimmer-text" data-testid="work-redrafting">에이전트가 출력을 고치는 중이에요</p>
           <p v-else-if="changed.length" class="chg" data-testid="work-changed">에이전트가 고친 칸: {{ changed.map(labelOf).join(' · ') }}</p>
-          <div v-if="sent" class="sent glass" data-testid="work-sent">
-            <Icon name="check" :size="16" /> <span>{{ sent.decided ? `「${sent.decided}」으로 냈어요` : '냈어요' }} — 엔진이 다음 단계로 옮겨요.</span>
-            <router-link class="lk" :to="board">보드로 →</router-link>
-          </div>
-          <FormCard v-else-if="fields.length" :key="`${w.todoId}:${ver}`" ref="formRef" bare :fields="fields" :values="values" :busy="!!busy" />
-          <p v-else class="none">{{ w.step.description || '확인한 뒤 결정해요.' }}</p>
+          <FormCard v-if="fields.length && !sent" :key="`${w.todoId}:${ver}`" ref="formRef" bare :fields="fields" :values="values" :busy="!!busy" />
+          <p v-else-if="!sent" class="none">{{ w.step.description || '확인한 뒤 결정해요.' }}</p>
         </section>
         <section v-else-if="w.output && Object.keys(w.output).length" class="sec" data-testid="work-handed">
           <h5>이 단계가 낸 것</h5>

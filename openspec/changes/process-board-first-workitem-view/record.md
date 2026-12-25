@@ -38,6 +38,8 @@
 - 화면 Playwright `process-board-workitem.spec.js` F-WI-01~09 9/9 · `process-board.spec.js` F-PB-01~06 6/6(F-PB-04 는 새 흐름 — 카드 → 업무 화면 → 건 전체 보기). 사진 `e2e/wi01~wi09-*.png`(PC 1280 밝게 · 어둡게 · 영어, 휴대폰 390 어둡게).
 - 탭 기본이 바뀌어 고친 기존 화면 시험: `top-tabs` F-NAV-01~04 · `header-tabs` F-HTO-00~07 · `left-list-width` F-LLT-01~08 통과, `mining-admin-project-cases` F-MAP-05 통과. `process-ontology` F-PO-18 · 22 는 이 맥에 셈한 회사 지도(Ontological)가 없어 건너뜀(시험 자체의 skip), `home-dismiss` F-HD-01~03 은 시험 로그인 서비스가 이 스택에 없어(로그인 404) 돌리지 못함 — 둘 다 고친 줄은 「탭 → 보드 목록의 링크」 한 줄.
 - 같은 DB 를 보는 개발자의 deepagents 작업자가 시험의 가상 에이전트 단계를 가져가 F-WI-07 이 한 번 흔들렸다 → 예제가 `agent_orch` 를 바꿔 넣을 수 있게(`seedCostInstances(…, { orch })`), 시험은 `cost-demo-agent`.
+- 영상 녹화 뒤 고친 것(11:00~11:20): 앞 단계 탭이 5초 다시 읽기에 돌아가던 것 · 승인 뒤 확인 줄이 사라지던 것(위 「## 영상」), 검증 ⚠️ 가운데 버림을 한 문장으로(건 지움 + 할 일 취소가 함께, 두 번 버리면 409 `discarded` — A3-2), 프로젝트 옮기기 · 풀기를 확인한 묶음이 그대로일 때만(409 `moved` — B2-2), 업무 화면 머리에서 역할과 같은 담당 이름 겹침. `process-board.spec.js` F-PB-02(보드 거르기를 잇달아 바꿈)가 두 번 잇달아 실패 — 앞 거르기의 답이 늦게 와 뒤 거르기를 덮음(`BoardView.loadBoard` 에 마지막 읽기만 쓰게) → 6/6. 다시 돌린 결과: 서버 33/33(WR-U · PB-U · WI-I · PB-I), F-WI-01~09 9/9, F-PB-01~06 6/6, i18n 3/3, `vite build` 통과.
+- F-PFV-02 를 origin/main 그대로(임시 작업 트리)에서 돌려도 같은 곳(「다시 셈하기 → 새로 발견」 180초)에서 실패 — 이 가지와 무관한 마이닝 환경 문제. 고친 「탭 → 보드 → 지도」 줄은 이 가지에서 지나간다.
 - 독립 검증(spec-check) 1회차 고칠 것 5(버린 건 · `top-tabs` 충돌 · design 형식 · 프로젝트 옮기기 확인 · 병렬 단계), 2회차 고칠 것 2(다른 스펙의 「탭 → 지도」 문구 · 승인 제출의 서버 확인) — 모두 고침(design D9~D11 · 「위임 판단」).
 
 ## 영상
@@ -45,6 +47,7 @@
 - 데모(한국어 · 휴대폰 390 · 3:13 · 일부 공개): https://youtu.be/aSybU5B3T0g — 「프로세스」 탭 → 보드 목록 → 「클라우드 비용 점검(가상)」 보드 → 「담당자 확인」 카드 → 업무 화면의 탭(지금 · 비용 분석 · 비용 수집 · 점검 요청) · 질문하기 · 피드백 보내기 → 에이전트가 다시 쓴 초안 → 승인 → 팀 공유, 관리자가 멈춰 있는 건에서 「다시 진행」, 「버림」(확인 · 까닭), 어두운 화면에서 「프로젝트에 묶기」. 작업 트리의 코드를 빌드해 띄운 자체 스택(회사 `pb-workitem-demo`), 가상의 회사 「가나클라우드(가상)」. 대역: 엔진은 completion 대역(`e2e/lib/fakeCompletion.js`), 질문에는 미리 정한 답을 돌려주는 작은 서버가 답하고, 피드백 뒤 에이전트가 다시 쓰는 초안은 녹화 스크립트가 `todolist.draft` 에 넣음. 화면 · BFF · 개발 DB 는 실제. 원본 폴더 `pgpt-pro/demo/product/process-board-first-workitem-view-demo-ko/`, 장면 사진 `e2e/process-board-first-workitem-view-demo-ko-frame-01~05.webp`.
 - 구현 설명: https://youtu.be/72NcenRM8vA (한국어 · 3:22 · 일부 공개) — 문제(녹화 상황을 다시 그린 슬라이드) → 원인 → 구성도 → 멈춘 까닭을 읽는 순서 → 업무 화면 · 단추 · 프로젝트 → 새로 정한 것 · 검증을 거쳐 고친 것 → 실제 화면(휴대폰 390 어둡게 · PC 1280) → 시험 · 시험하지 않은 것 → PO 가 고를 것 셋. 원본 폴더 `pgpt-pro/demo/explain/`(`scripts/process-board-first-workitem-view.json`).
 - 데모 녹화 중에 찾은 결함 두 가지를 고쳤다. ① 건이 도는 동안 화면이 5초마다 건을 다시 읽을 때 앞 단계 탭이 「지금」으로 돌아감(`WorkPanel` 의 watch — F-WI-02 에 6.5초 기다림을 더함). ② 승인 뒤 「「승인」으로 냈어요」가 다시 읽히자마자 사라짐(그 줄을 단추 줄 위로 옮김 — F-WI-05). 데모는 ①을 고친 뒤에 찍었고, ②는 고치기 전이라 영상에서는 승인 뒤 다음 단계 화면과 보드의 「팀 공유」 열이 바로 보인다.
+- 제작 파일 삭제 · 2026-12-25 11:22 · 12곳 · 약 247MB(데모 폴더 · 데모 빌드 /tmp · 설명 영상의 diagrams · extra · narration · preview · out · segments · scripts · 올린 폴더 · 슬라이드 캐시 6장 · /tmp 초안)
 
 ## 검증
 

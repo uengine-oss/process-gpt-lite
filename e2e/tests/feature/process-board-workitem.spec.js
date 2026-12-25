@@ -172,6 +172,11 @@ test('F-WI-02 앞 단계 탭 · 질문하기', async ({ browser }) => {
   await expect(an).toContainText('에이전트')
   await expect(p.getByTestId('work-now')).toBeHidden()
   await shot(p, 'wi02-tab-analysis-1280')
+  // the case is read again every 5 s while it runs (MainView): the tab stays where the person put it — the 12-25 demo recording saw it
+  // go back to 「지금」 on every re-read (WorkPanel's watch of one getter returning a new array)
+  await p.waitForTimeout(6500)
+  await expect(p.locator('[data-testid="work-tab"][data-tab="a_analyze"]')).toHaveAttribute('aria-selected', 'true')
+  await expect(an).toBeVisible()
   // arrow keys move along the tabs
   await p.locator('[data-testid="work-tab"][data-tab="a_analyze"]').press('ArrowRight')
   await expect(p.locator('[data-testid="work-tab"][data-tab="a_collect"]')).toHaveAttribute('aria-selected', 'true')
@@ -272,6 +277,11 @@ test('F-WI-05 승인 — 완료 기준이 다 체크돼야 · 엔진의 제출 �
   expect(vals.action).toBe('승인')
   expect(vals.review).toMatch(/절감 방안 — 시험 서버 야간/)
   expect(vals.checkpointsChecked).toEqual(C.CHECKPOINTS)
+  // the case is read again and is no longer this person's step: what was handed in stays said (the 12-25 demo recording never saw the line —
+  // the re-read came first and took the output area away)
+  await expect(panel(p)).not.toHaveAttribute('data-state', 'mine', { timeout: 20_000 })
+  await expect(p.getByTestId('work-sent')).toContainText('「승인」으로 냈어요')
+  await p.getByTestId('work-sent').evaluate((el) => el.scrollIntoView({ block: 'center' })) // (out from under the sticky head)
   await shot(p, 'wi05-sent-1280')
   const [i] = await S.q('select current_activity_ids from bpm_proc_inst where proc_inst_id=$1', [inst('review_mine')])
   expect(i.current_activity_ids).toEqual(['a_share'])

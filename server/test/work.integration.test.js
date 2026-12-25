@@ -264,6 +264,11 @@ test('WI-I-07 프로젝트 묶음 — 묶기 · 거르기 · 이름은 그 프�
   // 다른 프로젝트로 옮기기도 지금 묶인 프로젝트의 사람(또는 관리자)만 — 신청자는 자기 프로젝트로 덮어쓰지 못함
   await code(W.setProject(REQ, id, PROJECT2.id), 'not_member')
   assert.equal((await PJ.linksOf([id])).get(id), PROJECT.id)
+  // 확인한 뒤 그사이 바뀌었으면 덮어쓰지 않음(두 사람이 같이 옮기기) — 확인한 묶음이 그대로일 때만 씀
+  await code(PJ.setLink(FIN, id, PROJECT.id, 'manual', { was: null }), 'moved')
+  await code(PJ.setLink(FIN, id, null, 'manual', { was: PROJECT2.id }), 'moved')
+  assert.equal((await PJ.linksOf([id])).get(id), PROJECT.id)
+  assert.equal((await PJ.setLink(FIN, id, PROJECT.id, 'manual', { was: PROJECT.id })).id, PROJECT.id)
   // 보드 · 목록 거르기
   const b = await B.getBoard(FIN, C.PID, { project: PROJECT.id })
   assert.deepEqual(b.cards.map((c) => c.id), [id])

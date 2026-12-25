@@ -37,10 +37,19 @@ const search = ref(String(route.query.q || ''))
 async function loadHub() {
   try { hub.value = await call(`/boards${pq.value}`); err.value = '' } catch (e) { err.value = e.message }
 }
+// (filters change one after another — 「모든 단계」 then a 담당: only the last read's answer is put on the screen, an earlier one that arrives
+// late does not undo the later filter)
+let asked = 0
 async function loadBoard() {
   if (!id.value) return
   const p = new URLSearchParams(Object.entries(F.value).filter(([, v]) => v))
-  try { d.value = await call(`/boards/${encodeURIComponent(id.value)}${p.toString() ? `?${p}` : ''}`); err.value = '' } catch (e) { err.value = e.message; if (e.status === 404) d.value = null }
+  const n = ++asked
+  try {
+    const r = await call(`/boards/${encodeURIComponent(id.value)}${p.toString() ? `?${p}` : ''}`)
+    if (n !== asked) return
+    d.value = r
+    err.value = ''
+  } catch (e) { if (n !== asked) return; err.value = e.message; if (e.status === 404) d.value = null }
 }
 async function openMap(key) {
   noDef.value = false

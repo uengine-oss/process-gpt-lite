@@ -172,8 +172,9 @@ export async function setProject(user, instId, projectId, deps = {}) {
   // taking it off or moving it to another project: whoever may see the case and is in its project now (or the administrator)
   const linked = (await PJ.linksOf([id])).get(id)
   if (linked && linked !== String(projectId || '') && !(await isAdmin(user)) && !(await PJ.myProjects(user)).has(linked)) throw fail(403, L('지금 묶인 프로젝트에 들어가 있는 사람만 풀거나 옮길 수 있어요.', 'Only people in the project it is on now can take it off or move it.'), 'not_member')
-  if (projectId) return { project: await PJ.setLink(user, id, String(projectId), 'manual') }
-  await PJ.setLink(user, id, null)
+  // (written only if it is still on the project checked here — design 「여러 사용자」)
+  if (projectId) return { project: await PJ.setLink(user, id, String(projectId), 'manual', { was: linked || null }) }
+  await PJ.setLink(user, id, null, 'manual', { was: linked || null })
   return { project: null }
 }
 
@@ -325,8 +326,14 @@ export async function discard(user, instId, { reason = '' } = {}, deps = {}) {
   if (!work.canDiscard) throw fail(403, L('관리자나 지금 이 건의 단계를 맡은 사람만 버릴 수 있어요.', 'Only an administrator or someone with a step of this case now can discard it.'), 'not_allowed')
   const id = instance.inst.proc_inst_id
   const { cancelSet } = await import('../enums.js')
-  await q(`update todolist set ${await cancelSet()}, updated_at = now() where proc_inst_id=$1 and tenant_id=$2 and status::text not in ('DONE','CANCELLED')`, [id, T()])
-  await q('update bpm_proc_inst set is_deleted = true, deleted_at = now(), updated_at = now() where proc_inst_id=$1 and tenant_id=$2', [id, T()])
+  // one statement (one transaction): the case is marked gone and its open steps stop together, or neither — and only once (two people
+  // discarding at the same time: the second finds it gone)
+  const [r] = await q(`with gone as (update bpm_proc_inst set is_deleted = true, deleted_at = now(), updated_at = now()
+                         where proc_inst_id=$1 and tenant_id=$2 and coalesce(is_deleted,false) = false returning proc_inst_id),
+                       stop as (update todolist set ${await cancelSet()}, updated_at = now()
+                         where proc_inst_id in (select proc_inst_id from gone) and tenant_id=$2 and status::text not in ('DONE','CANCELLED') returning id)
+                       select (select count(*) from gone)::int as gone, (select count(*) from stop)::int as stopped`, [id, T()])
+  if (!r?.gone) throw discarded()
   await q(`update notifications set is_checked = true where tenant_id=$1 and url like $2`, [T(), `/routines/${encodeURIComponent(id)}%`]).catch(() => {})
   const why = String(reason || '').trim().slice(0, 1000)
   const S = await mod(deps, 'store', '../store.js')
