@@ -1,11 +1,16 @@
 <script setup>
 // 프로세스 보드 (change process-kanban-sales-example). PO 12-20: 「실행에 대해서는 순수하게 기존 프로세스 실행 엔진과 수행방법과 같다. 칸반은 각 건이
 // 가장 많이 쌓인곳 확인하고(병목) 각 건의 진행상태만 보여주는것, 각 단계에 대한 승인 처리 일괄처리 등을 위한 별도의 ui/ux 일뿐이다」.
-//   /boards            the registered process definitions, each with how many of its instances are open (and mine)
-//   /boards/map/:key   a process of the company's process map → its definition's board (the map's 「보드」); none → it says so
+//   /boards            the registered process definitions and the company's process map's processes, each with how many of its cases are
+//                      open (and mine)
 //   /boards/:defId     one definition: a column per step, a card per instance where the engine left it (a parallel part: in several columns —
 //                      the first in full, the others a shadow), per column how many and how long (the bottleneck marked), filters,
 //                      and a step's work items of mine handed in together with one choice (단계별 일괄 처리 — each through the engine's hand-in)
+//   /boards/map/:key   a process of the company's process map (the map's 「보드」 — change process-board-map-bpmn): the same board, its columns
+//                      its definition's steps read from the map each time, its cards its cases (both engines) — nothing stored for it
+// 칸반 ↔ BPMN (?view=bpmn — change process-board-map-bpmn D5 · D6): the same board on the process's BPMN, each step with how many open cases
+// are at it (a count tag, the heat), a step pressed lists its cases (?task=<step>) and a case opens the work screen; the switch keeps the
+// process, the filters and the step picked (they are the address's).
 // A card opens its case at the step of its column (/routines/<instId>/work?step=<column> — the 지금 단계 업무 화면, change
 // process-board-first-workitem-view: the step's instruction, the agent's draft, the earlier steps' outputs as tabs, 승인 · 피드백 · 질문 · 버림);
 // a finished case opens the instance page (/routines/<instId>). The hub is the 「프로세스」 tab's first page — the busiest processes first, the
@@ -16,10 +21,13 @@ import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TopBar from '../components/TopBar.vue'
 import RequestSheet from '../components/board/RequestSheet.vue'
+import BpmnView from '../components/BpmnView.vue'
+import { boardOnBpmn, offDiagram, columnOfPick } from '../components/board/boardBpmn.js'
 import { events } from '../api.js'
 import { narrow } from '../viewport.js'
 import { useApp } from '../stores/app.js'
 import { call, columnColor, span, nameOf } from '../components/board/boardApi.js'
+import { cardPage } from '../components/board/boardFrom.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -27,9 +35,13 @@ const app = useApp()
 const err = ref('')
 const hub = ref(null)
 const d = ref(null)
-const noDef = ref(false)
 const requesting = ref(false)
 const id = computed(() => (route.params.defId ? String(route.params.defId) : null))
+// a process of the company's process map (its key — /boards/map/:key)
+const mapKey = computed(() => (route.params.mapKey ? String(route.params.mapKey) : null))
+const onBoard = computed(() => !!(id.value || mapKey.value))
+const boardPath = computed(() => (mapKey.value ? `/boards/map/${encodeURIComponent(mapKey.value)}` : `/boards/${encodeURIComponent(id.value || '')}`))
+const isMap = computed(() => d.value?.board?.kind === 'map')
 const F = computed(() => ({ stage: String(route.query.stage || ''), status: String(route.query.status || ''), owner: String(route.query.owner || ''), q: String(route.query.q || ''), project: String(route.query.project || '') }))
 const pq = computed(() => (F.value.project ? `?project=${encodeURIComponent(F.value.project)}` : ''))
 const search = ref(String(route.query.q || ''))
@@ -41,30 +53,22 @@ async function loadHub() {
 // late does not undo the later filter)
 let asked = 0
 async function loadBoard() {
-  if (!id.value) return
+  if (!onBoard.value) return
   const p = new URLSearchParams(Object.entries(F.value).filter(([, v]) => v))
   const n = ++asked
   try {
-    const r = await call(`/boards/${encodeURIComponent(id.value)}${p.toString() ? `?${p}` : ''}`)
+    const r = await call(`${boardPath.value}${p.toString() ? `?${p}` : ''}`)
     if (n !== asked) return
     d.value = r
     err.value = ''
-  } catch (e) { if (n !== asked) return; err.value = e.message; if (e.status === 404) d.value = null }
-}
-async function openMap(key) {
-  noDef.value = false
-  try {
-    const r = await call(`/boards/for-map?key=${encodeURIComponent(key)}`)
-    if (r.defId) return router.replace(`/boards/${encodeURIComponent(r.defId)}`)
-    noDef.value = true
-  } catch (e) { err.value = e.message }
+  } catch (e) { if (n !== asked) return; err.value = e.message; if (e.status === 404 || e.status === 503) d.value = null }
 }
 function sync() {
-  if (route.params.mapKey) return openMap(String(route.params.mapKey))
-  if (id.value) return loadBoard()
+  if (onBoard.value) return loadBoard()
   return loadHub()
 }
-watch(() => route.fullPath, (to, from) => { if (to.split('?')[0] !== String(from || '').split('?')[0]) { d.value = null; batch.value = null } sync() })
+// (the board's own address: a filter, the view or the step picked changes only the query — the board stays on screen while it is read again)
+watch(() => route.fullPath, (to, from) => { if (to.split('?')[0] !== String(from || '').split('?')[0]) { d.value = null; batch.value = null; drawn.value = null } sync() })
 let off = null, every = null, soon = null
 onMounted(() => {
   sync()
@@ -85,8 +89,41 @@ watch(search, (v) => { clearTimeout(typing); typing = setTimeout(() => setQ({ q:
 const openCount = computed(() => (d.value?.cards || []).filter((c) => !c.closed).length)
 const neck = computed(() => (d.value?.bottleneck ? { col: d.value.bottleneck, s: d.value.stats[d.value.bottleneck] } : null))
 const wait = (card, colKey) => (card.since?.[colKey] ? d.value.now - card.since[colKey] : null)
-// an open case at the step of the column it was in; a finished one, its whole page
-const openInst = (c, col) => router.push(c.closed ? `/routines/${encodeURIComponent(c.id)}` : `/routines/${encodeURIComponent(c.id)}/work?step=${encodeURIComponent(col.key)}`)
+// an open case at the step of the column it was in; a finished one, its whole page — with this board's address along (its left keeps this
+// column, its way back is this board as it is now: boardApi.js cardPage)
+const openInst = (c, col) => router.push(cardPage(c, col.key, route.fullPath))
+// a hub card: a definition's board, or a map process's
+const hubTo = (x) => `${x.kind === 'map' ? `/boards/map/${encodeURIComponent(x.id)}` : `/boards/${encodeURIComponent(x.id)}`}${pq.value}`
+const STAGE = { adopted: '자동', suggested: '제안', paused: '관찰' }
+
+// ---------- 칸반 ↔ BPMN ----------
+const view = computed(() => (route.query.view === 'bpmn' ? 'bpmn' : 'kanban'))
+const setView = (v) => setQ({ view: v === 'bpmn' ? 'bpmn' : '' })
+// a map process's diagram: drawn from the map (GET /ontology/processes/:proc/bpmn — nothing stored), read once for this process while the
+// board is in BPMN; a definition's is its saved BPMN (BpmnView reads it)
+const mapXml = ref(null)
+const xmlErr = ref('')
+let xmlFor = ''
+async function loadXml() {
+  if (!mapKey.value || view.value !== 'bpmn' || xmlFor === mapKey.value) return
+  const k = (xmlFor = mapKey.value)
+  mapXml.value = null
+  xmlErr.value = ''
+  try { const r = await call(`/ontology/processes/${encodeURIComponent(k)}/bpmn`); if (xmlFor === k) mapXml.value = r?.xml || '' } catch (e) { if (xmlFor === k) { xmlErr.value = e.message; xmlFor = '' } }
+}
+watch([view, mapKey], loadXml, { immediate: true })
+// the steps the diagram drew (its ready) — the board's columns it does not draw are listed beside it
+const drawn = ref(null)
+const onReady = (els) => { drawn.value = new Set((els || []).filter((e) => /Task$|CallActivity|SubProcess/.test(e.type)).map((e) => e.id)) }
+const task = computed(() => String(route.query.task || ''))
+const taskCol = computed(() => cols.value.find((c) => c.key === task.value) || null)
+const paint = computed(() => boardOnBpmn(cols.value, d.value?.cards || [], { bottleneck: d.value?.bottleneck || null, picked: task.value }))
+const offCols = computed(() => offDiagram(cols.value, drawn.value))
+const doneCol = computed(() => cols.value.find((c) => c.kind === 'done') || null)
+// a step pressed on the diagram: its cases listed (a press on the same step, a lane or a way leaves the list as it is)
+function onPick(p) { const k = columnOfPick(cols.value, p); if (k && k !== task.value) setQ({ task: k }) }
+const pickCol = (k) => setQ({ task: k === task.value ? '' : k })
+const bpmnH = computed(() => (narrow.value ? 380 : 520))
 const now = ref(Date.now())
 const moved = (at) => (at ? span(Math.max(0, now.value - at)) : '')
 
@@ -115,7 +152,7 @@ const sent = async () => { requesting.value = false; await loadBoard() }
     <TopBar />
     <div class="page scroll">
       <!-- the hub -->
-      <div v-if="!id && !route.params.mapKey" class="hub" data-testid="board-hub">
+      <div v-if="!onBoard" class="hub" data-testid="board-hub">
         <div class="head">
           <h1>프로세스 보드</h1>
           <span class="sub">프로세스마다 건이 어느 단계에 얼마나 쌓였는지 보고, 승인할 일을 한꺼번에 처리해요</span>
@@ -126,31 +163,39 @@ const sent = async () => { requesting.value = false; await loadBoard() }
         <p v-if="hub?.project" class="pjf" data-testid="board-project"><span>{{ `프로젝트 「${hub.project.title}」의 건만` }}</span>
           <router-link class="x press" :to="{ query: {} }" aria-label="프로젝트 거르기 풀기">✕</router-link></p>
         <div v-if="hub" class="boards">
-          <button v-for="x in hub.boards" :key="x.id" class="bcard glass press" data-testid="board-hub-item" :data-def="x.id" @click="router.push(`/boards/${encodeURIComponent(x.id)}${pq}`)">
+          <button v-for="x in hub.boards" :key="`${x.kind || 'def'}:${x.id}`" class="bcard glass press" data-testid="board-hub-item" :data-def="x.kind === 'map' ? null : x.id"
+            :data-map="x.kind === 'map' ? x.id : null" @click="router.push(hubTo(x))">
+            <span v-if="x.kind === 'map'" class="kd" data-testid="board-hub-map-tag">프로세스 지도<template v-if="STAGE[x.stage]"> · {{ STAGE[x.stage] }}</template></span>
             <span class="nm" data-no-i18n>{{ x.name }}</span>
             <span v-if="x.description" class="ds" data-no-i18n>{{ x.description }}</span>
             <span class="nums">진행 중 {{ x.open }}건 · 내 차례 {{ x.mine }}건</span>
             <span v-if="x.last" class="mv" data-testid="board-hub-moved">최근 움직임 {{ moved(x.last) }} 전</span>
           </button>
-          <p v-if="!hub.boards.length" class="empty">등록된 프로세스 정의가 없어요. 프로세스 정의가 있어야 보드가 생겨요.</p>
+          <p v-if="!hub.boards.length" class="empty">등록된 프로세스 정의가 없어요. 프로세스 정의나 프로세스 지도의 프로세스가 있어야 보드가 생겨요.</p>
         </div>
-      </div>
-
-      <!-- a map process without a definition -->
-      <div v-else-if="route.params.mapKey && noDef" class="hub" data-testid="board-no-def">
-        <div class="head"><router-link class="back" to="/boards" aria-label="보드 목록">‹</router-link><h1>이 프로세스에는 아직 정의가 없어요</h1></div>
-        <p class="empty">보드는 Process GPT 프로세스 정의의 건을 엔진이 진행한 그대로 보여 줘요. 지도에서 만들어 지도에서 실행하는 프로세스의 건은 지도의 「지켜보기」와 인스턴스 화면에서 봐요.</p>
-        <router-link class="b press" to="/process-map">프로세스 지도로</router-link>
       </div>
 
       <!-- the board -->
-      <div v-else-if="d" class="board" data-testid="board" :data-def="d.board.id">
+      <div v-else-if="d" class="board" data-testid="board" :data-def="d.board.id" :data-kind="d.board.kind || 'def'" :data-view="view">
         <div class="head">
           <router-link class="back" to="/boards" aria-label="보드 목록">‹</router-link>
-          <div class="tt"><p class="proc">등록된 프로세스</p><h1 data-no-i18n>{{ d.board.name }}</h1></div>
+          <div class="tt">
+            <p class="proc">{{ isMap ? '프로세스 지도의 프로세스' : '등록된 프로세스' }}<template v-if="isMap && STAGE[d.board.stage]"> · {{ STAGE[d.board.stage] }}</template></p>
+            <h1 data-no-i18n>{{ d.board.name }}</h1>
+          </div>
           <span class="sp" />
+          <!-- the same board as a 칸반 or on the process's BPMN (the filters and the step picked stay) -->
+          <div class="seg" role="tablist" aria-label="보기" data-testid="board-view">
+            <button role="tab" class="press" :aria-selected="view === 'kanban'" :class="{ on: view === 'kanban' }" data-testid="board-view-kanban" @click="setView('kanban')">칸반</button>
+            <button role="tab" class="press" :aria-selected="view === 'bpmn'" :class="{ on: view === 'bpmn' }" data-testid="board-view-bpmn" @click="setView('bpmn')">BPMN</button>
+          </div>
           <button v-if="d.canStart" class="b main press" data-testid="board-request-open" @click="requesting = true">＋ 신청</button>
         </div>
+        <p v-if="isMap" class="links">
+          <router-link class="lk" :to="`/process-map?proc=${encodeURIComponent(d.board.id)}`" data-testid="board-map-link">지도에서 이 프로세스 보기 →</router-link>
+          <router-link v-if="d.map?.linked" class="lk" :to="`/boards/${encodeURIComponent(d.map.linked.id)}`" data-testid="board-linked-def">옮겨 온 Process GPT 정의 「<span data-no-i18n>{{ d.map.linked.name }}</span>」의 보드 →</router-link>
+          <span class="lk faint">새 건은 대화 · 메일의 시작 카드로 시작해요</span>
+        </p>
         <div class="bar" role="group" aria-label="거르기">
           <select :value="F.stage" data-testid="board-filter-stage" aria-label="단계" @change="setQ({ stage: $event.target.value })">
             <option value="">모든 단계</option><option v-for="c in cols" :key="c.key" :value="c.key">{{ c.name }}</option>
@@ -172,7 +217,51 @@ const sent = async () => { requesting.value = false; await loadBoard() }
           <template v-if="neck"> · <b class="neck">병목은 {{ colName(neck.col) }} — {{ neck.s.count }}건</b><template v-if="neck.s.maxMs != null"> · 가장 오래 {{ span(neck.s.maxMs) }}</template></template>
           <template v-if="d.capped"> · <span data-testid="board-capped">최근 500건까지만 보여요</span></template>
         </p>
-        <div class="cols" data-testid="board-columns">
+        <!-- BPMN: the process's diagram, each step with its open cases (count · heat); a step pressed lists them -->
+        <div v-if="view === 'bpmn'" class="bpm" data-testid="board-bpmn">
+          <div class="dia">
+            <BpmnView v-if="!isMap || mapXml != null" :key="`${d.board.kind || 'def'}:${d.board.id}`" :def-id="isMap ? undefined : d.board.id" :xml="isMap ? mapXml : null"
+              :height="bpmnH" fill pickable :min-zoom="narrow ? 0 : 0.6" :label-size="13" :markers="paint.markers" :heat="paint.heat" :badges="paint.badges" :attrs="paint.attrs"
+              empty-text="이 프로세스에는 BPMN 으로 그릴 단계가 없어요." @pick="onPick" @ready="onReady" />
+            <p v-else-if="xmlErr" class="err glass" data-testid="board-bpmn-error">{{ xmlErr }}</p>
+            <p v-else class="drawing shimmer-text">그리는 중</p>
+            <p class="lg">단계마다 지금 걸린 건 수 · 많이 쌓일수록 붉게<template v-if="neck"> · <b class="neck">병목 · {{ colName(neck.col) }}</b></template> — 단계를 누르면 그 단계의 건이 보여요</p>
+          </div>
+          <aside class="tl glass" data-testid="board-task-cases" :data-col="taskCol?.key || null">
+            <template v-if="taskCol">
+              <header class="th">
+                <i class="dot" :style="{ background: columnColor(cols, taskCol.key) }" /><b data-no-i18n>{{ taskCol.name }}</b>
+                <span class="cnt" data-testid="board-task-count">{{ inCol(taskCol).filter((x) => taskCol.kind === 'done' || !x.closed).length }}건</span>
+                <span v-if="d.bottleneck === taskCol.key" class="tag neckt">병목</span>
+                <button class="x press" aria-label="단계 고르기 풀기" @click="pickCol('')">✕</button>
+              </header>
+              <p v-if="taskCol.role || d.stats[taskCol.key]?.avgMs != null" class="hint"><span v-if="taskCol.role" data-no-i18n>{{ taskCol.role }}</span><template v-if="d.stats[taskCol.key]?.avgMs != null"> · 평균 {{ span(d.stats[taskCol.key].avgMs) }} · 가장 오래 {{ span(d.stats[taskCol.key].maxMs) }}</template></p>
+              <button v-for="x in inCol(taskCol).filter((y) => taskCol.kind === 'done' || !y.closed)" :key="x.id" class="tc press" data-testid="board-task-case" :data-inst="x.id" @click="openInst(x, taskCol)">
+                <span class="t" data-no-i18n>{{ x.title }}</span>
+                <span class="m">
+                  <span v-if="x.owners.length" class="ow" data-no-i18n>{{ x.owners.map((o) => nameOf(d.people, o)).filter(Boolean).join(', ') }}</span>
+                  <span v-if="!x.closed && wait(x, taskCol.key) != null" class="ag" :class="{ long: wait(x, taskCol.key) > 48 * 3600e3 }">{{ span(wait(x, taskCol.key)) }}째</span>
+                  <span v-if="x.closed" class="bd ok">완료</span>
+                  <span v-if="x.mine?.[taskCol.key]" class="bd me">내 차례</span>
+                  <span v-if="x.stages.length > 1" class="par">함께 진행 중: {{ x.stages.filter((k) => k !== taskCol.key).map(colName).join(' · ') }}</span>
+                </span>
+              </button>
+              <p v-if="!inCol(taskCol).filter((y) => taskCol.kind === 'done' || !y.closed).length" class="none">이 단계에 걸린 건이 없어요</p>
+            </template>
+            <p v-else class="none pickme">그림에서 단계를 누르면 그 단계에 걸린 건이 여기 보여요</p>
+            <!-- the steps the diagram does not draw, and 「완료」 — pressed like a step -->
+            <div v-if="offCols.length || doneCol" class="more">
+              <p v-if="offCols.length" class="mh">그림에 없는 단계</p>
+              <button v-for="c in offCols" :key="c.key" class="oc press" :class="{ on: task === c.key }" data-testid="board-offdiagram-step" :data-col="c.key" @click="pickCol(c.key)">
+                <span data-no-i18n>{{ c.name }}</span><span class="cnt">{{ paint.counts[c.key] || 0 }}건</span>
+              </button>
+              <button v-if="doneCol" class="oc press" :class="{ on: task === doneCol.key }" data-testid="board-task-done" @click="pickCol(doneCol.key)">
+                <span>완료</span><span class="cnt">{{ paint.counts[doneCol.key] || 0 }}건</span>
+              </button>
+            </div>
+          </aside>
+        </div>
+        <div v-else class="cols" data-testid="board-columns">
           <section v-for="c in cols" :key="c.key" class="col" :class="[c.kind, { neck: d.bottleneck === c.key, empty: !inCol(c).length, batching: batch?.col === c.key }]"
             :data-col="c.key" :style="{ '--c': columnColor(cols, c.key) }">
             <header>
@@ -287,6 +376,32 @@ h1 { margin: 0; font-size: 26px; font-weight: 500; letter-spacing: -0.02em; }
 .res.ok { color: var(--color-success, #3bb98a); }
 .none { margin: 2px 4px; font-size: 12.5px; color: var(--text-tertiary); }
 .err { margin: 12px 24px; padding: 12px 16px; border-radius: 14px; color: var(--color-error, #e5484d); font-size: 14px; }
+.bcard .kd { align-self: flex-start; font-size: 11.5px; padding: 2px 8px; border-radius: 8px; background: color-mix(in srgb, #14a3a3 16%, transparent); color: var(--text-secondary); }
+/* 칸반 | BPMN */
+.seg { display: inline-flex; padding: 3px; border-radius: 19px; background: var(--field-bg); gap: 2px; }
+.seg button { height: 32px; padding: 0 14px; border-radius: 16px; font-size: 13.5px; color: var(--text-secondary); }
+.seg button.on { background: var(--regular-solid-bg); color: var(--text-primary); font-weight: 600; box-shadow: 0 1px 4px rgba(0 0 0 / .12); }
+.links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: -6px 0 10px; }
+.links .faint { color: var(--text-tertiary); }
+/* BPMN: the diagram, and the picked step's cases beside it (under it on a phone) */
+.bpm { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; align-items: start; }
+.dia { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.dia .drawing { margin: 0; height: 200px; display: grid; place-items: center; border-radius: 18px; background: var(--field-bg); font-size: 14px; }
+.dia .err { margin: 0; }
+.lg { margin: 0 4px; font-size: 12.5px; color: var(--text-tertiary); }
+.lg .neck { color: #d6336c; font-weight: 600; }
+.tl { border-radius: 20px; padding: 12px; display: flex; flex-direction: column; gap: 8px; max-height: 620px; overflow-y: auto; }
+.th { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.th b { font-size: 15px; font-weight: 600; }
+.th .x { margin-left: auto; width: 26px; height: 26px; border-radius: 13px; font-size: 12px; color: var(--text-tertiary); background: var(--button-bg); }
+.th .neckt { margin-left: 0; }
+.tc { text-align: left; padding: 9px 11px; border-radius: 14px; background: var(--regular-solid-bg); border: 1px solid var(--hairline); display: flex; flex-direction: column; gap: 5px; color: var(--text-primary); }
+.pickme { line-height: 1.5; }
+.more { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--hairline); }
+.mh { margin: 0 4px; font-size: 12px; color: var(--text-tertiary); }
+.oc { display: flex; justify-content: space-between; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 17px; background: var(--field-bg); font-size: 13px; color: var(--text-primary); }
+.oc.on { box-shadow: inset 0 0 0 1.5px var(--ink); }
+@media (max-width: 900px) { .bpm { grid-template-columns: minmax(0, 1fr); } .tl { max-height: none; } }
 @media (max-width: 640px) {
   .page { top: 68px; }
   .hub { padding: 4px 16px 48px; }

@@ -626,7 +626,8 @@ export async function todoView(t) {
   const act = s?.act || {}
   const formId = String(act.tool || '').startsWith('formHandler:') ? act.tool.slice(12) : `${t.activity_id}_form`
   const form = { id: formId, fields: [{ key: 'result', text: `${t.activity_name} 결과`, type: 'textarea' }] }
-  const step = { id: t.activity_id, name: t.activity_name, role: act.role || '', kind: act.agentMode === 'complete' ? 'agent' : 'human', description: act.description || '', formId,
+  // (지시 — what the step asks, from its definition: the board's work screen shows it, change process-board-map-bpmn)
+  const step = { id: t.activity_id, name: t.activity_name, role: act.role || '', kind: act.agentMode === 'complete' ? 'agent' : 'human', description: act.description || '', instruction: act.instruction || '', formId,
     agentMode: act.agentMode || null, orchestration: act.orchestration || null, skills: act.skills || [],
     // 체크포인트(완료 기준) · 레인(contracts.md): the hand-in screen shows the checkpoints, every one to tick (todolist.agent_mode: an agent's
     // step that fell short of them is a draft now — run.js finishStep). A step record made before the one list may carry done: folded in

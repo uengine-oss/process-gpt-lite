@@ -3,7 +3,8 @@
 // 일괄처리 등을 위한 별도의 ui/ux 일뿐이다」. So a board is a view of one registered process definition: its columns are the definition's
 // steps, its cards are the definition's instances where the engine left them (current_activity_ids — several in a parallel part), and the
 // only things done from it are the engine's own: starting an instance and handing in a step's work item. Nothing here reads the meaning
-// of what people wrote (U1): the search is the text as typed, the choice is the step form's own field.
+// of what people wrote (U1): the search is the text as typed, the choice is the step form's own field. A process of the company's process
+// map has its board the same way (change process-board-map-bpmn): its columns are its definition's steps, read each time (mapColumnsOf).
 import { L } from '../lang.js'
 
 // the work item states the instance page reads as 「underway」 (lib/processes.js getInstance)
@@ -82,6 +83,53 @@ export const holdersOf = (userId) => String(userId || '').split(',').map((x) => 
 export function reachedOf(todo, inst = {}) {
   if (!todo) return false
   return UNDERWAY.includes(String(todo.status)) || (inst.current_activity_ids || []).map(String).includes(String(todo.activity_id))
+}
+
+// ---------- a process of the company's process map (change process-board-map-bpmn, design.md D1 · D2) ----------
+// Its board is read from its definition when the board is looked at — nothing is made or stored for the board (PO 12-25 「사실 보드는
+// 만들어지는게 아니라, 그 정의를 읽어서 곧바로 UI 가 만들어지는거지 … 별도 보드를 위한 메타데이터 등등의 동기화 할 필요가 없었어야 함」). Its
+// columns: the steps the definition unfolds to from its main start (lib/ontology/run.js unfold — the same walk its BPMN view and a snapshot
+// draw), then the steps only its other starts reach, each keyed by the id the engines write as a work item's activity (run.js actId — the
+// step's BPMN element id too); then a step an open case is at that the definition no longer walks to (the map changed after the case got
+// there — offMap: every card is in a real column, none falls into the first); then 「완료」.
+//   walks: [[task key …] per start, the main one first] · tasks: Map key → {role, runner} · idOf: task key → element id (run.js actId)
+//   extra: [{id, name}] — the steps open cases are at (their work items' activity_id · activity_name); the snapshot's own 요청 접수 (intake)
+//   is not a step of the map
+export function mapColumnsOf(walks = [], tasks = new Map(), { idOf = (k) => k, extra = [] } = {}) {
+  const seen = new Set(), out = []
+  for (const walk of walks) {
+    for (const k of walk || []) {
+      const id = String(idOf(k))
+      if (seen.has(id)) continue
+      seen.add(id)
+      const t = tasks.get(k) || {}
+      out.push({ key: id, name: k, role: t.role || '', kind: t.runner === 'agent' ? 'agent' : 'human', formId: null, task: k })
+    }
+  }
+  for (const x of extra) {
+    const id = String(x?.id || '')
+    if (!id || id === 'intake' || seen.has(id)) continue
+    seen.add(id)
+    out.push({ key: id, name: x.name || id, role: '', kind: 'human', formId: null, task: x.name || id, offMap: true })
+  }
+  return [...out, { key: DONE_COLUMN, name: L('완료', 'Done'), role: '', kind: 'done' }]
+}
+
+// Where a case of the map is, for its card (pro_po_cases + the instance it runs in now — the last of its instances: a moved or rewound case
+// of the snapshot engine runs in a new one, lib/ontology/run.js moveCase): the instance's own reading, and a case its engine ended (done ·
+// ended_early) is finished whatever its instance still says.
+export const mapCaseInst = (row = {}) => (String(row.case_status || 'running') !== 'running' ? { ...row, status: 'COMPLETED' } : row)
+
+// The steps open cases are at that a board's columns do not have (rows: [{i, todos}]) → [{id, name}] — mapColumnsOf's extra
+export function stepsAt(rows = []) {
+  const out = new Map()
+  for (const { i, todos = [] } of rows) {
+    if (String(i?.status || '') === 'COMPLETED') continue
+    const named = new Map(todos.map((t) => [String(t.activity_id), t.activity_name || '']))
+    const at = [...(i?.current_activity_ids || []).map(String), ...todos.filter((t) => UNDERWAY.includes(String(t.status))).map((t) => String(t.activity_id))]
+    for (const id of at) if (!out.has(id)) out.set(id, { id, name: named.get(id) || id })
+  }
+  return [...out.values()]
 }
 
 // The hub's order (change process-board-first-workitem-view — PO 12-25 「진행 중인 건들이 많은 것 위주로 해가지고 나열이 되면」): the processes with

@@ -5939,3 +5939,32 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pb-workitem -- env RT_WORKERS=1 np
 | 실제 deepagents 작업자가 `FB_REQUESTED` 를 집어 다시 쓰기 · 실제 completion 엔진의 다시 제출 | — | — | 운영 확인 | ✗(시험은 대역) |
 
 돌린 결과(2026-12-25): 단위 WR-U · PB-U 15/15, DB WI-I-01~12 · PB-I-01~07 19/19, 화면 F-WI-01~09 9/9 · F-PB-01~06 6/6, 탭 회귀 F-NAV-01~04 · F-HTO-00~07 · F-LLT-01~08 · F-MAP-05 통과, i18n 사전 3/3.
+
+### 210. 지도의 프로세스도 보드(정의를 볼 때 읽음 · 저장 없음) · 보드에서 칸반 ↔ BPMN 열지도 · 지도 건의 업무 화면 · 보드에서 연 건은 왼쪽에 그 열 (변경 `openspec/changes/process-board-map-bpmn`(ADR `design.md`), 스펙 델타 `process-board`)
+
+근거: 2026-12-25 11:27 PO 채팅(「온톨로지 (프로세스 지도) 프로세스도 보드를 만들 수 있음 … 그 정의를 읽어서 곧바로 UI 가 만들어지는거지 … 동기화 할 필요가 없었어야 함 … 각 타스크 아이콘에 몇건이 걸려있는지 히트맵 뷰 … 칸반보드와 BPMN 전환」)과 같은 날 13:37 PO 녹화(「보드에서 클릭해서 들어가면 … 해당 스테이터스 보드 남고 우측에 여기 보이는게 어떨까」 · 「보드 쪽에서도 되돌아가기가 있어서 전체 칸반이 보여지고」). 자기 스택(회사 `pbmb-ui` · 지도 엔진 `PRO_ONTO_ENGINE=map`) · 그래프 대역(시험이 넣은 지도 프로세스 「견적 요청 처리(가상)」 — 요청 검토 → 현장 실측 → 견적서 작성 → 고객 회신, 가상의 건 6개는 지도의 실제 경로(`POST /ontology/cases` · 옮기기)로 시작), 예제 `server/scripts/salesBoardDemo.mjs`(영업 관리(가상) — 등록된 정의의 BPMN). 사진은 `openspec/changes/process-board-map-bpmn/e2e/`.
+
+```bash
+cd server && node --test test/board-map-bpmn.test.js test/work-rules.test.js test/boards-rules.test.js test/i18n-dictionary.test.js test/ontology-mapengine.test.js test/ontology-procbpmn.test.js   # MB-U-01~06 외
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/board-map.integration.test.js test/work.integration.test.js test/boards.integration.test.js   # MB-I-01~06 · WI-I-01~12 · PB-I-01~07 (DB)
+cd e2e && ~/.claude/tools/lite/reclock.sh run pbmb -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/process-board-map-bpmn.spec.js tests/feature/process-board.spec.js tests/feature/process-board-workitem.spec.js   # F-PBM-01~06 · F-PB-01~06 · F-WI-01~09
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 보드 목록에 지도의 프로세스(지금 건을 시작하는 것 · 건이 있는 것) · 「지도 · 진행 중 N건 · 내 차례 M건」, 지도가 잡아 둔 단계는 내 차례가 아님 | PO 채팅 | F-PBM-01 · MB-I-01 | feature · DB | ✅ |
+| 지도 프로세스의 보드 = 볼 때 정의를 펼친 단계(key = `actId`) + 완료, 카드 = 두 엔진(`map` · `bpm`)의 건이 지금 있는 단계(옮긴 건은 마지막 인스턴스), 정의에 없는 단계는 「완료」 앞 | PO 채팅 | F-PBM-01 · MB-I-02 · MB-U-01 · 02 | feature · DB · 단위 | ✅ |
+| 아무것도 저장하지 않음(정의 · 양식 · 연결 · 그래프 쓰기 수가 그대로) | PO 「동기화 할 필요가 없었어야」 | F-PBM-01 · MB-I-03 | feature · DB | ✅ |
+| 지도의 「보드」 → 지도 프로세스의 보드, 옮겨 온 정의의 보드는 링크 | 설계 D3 | F-PB-01 | feature | ✅ |
+| 칸반 ↔ BPMN(두 종류 보드) — 단계마다 건 수 = 칸반의 카드 수(병렬은 두 단계에) · 열지도 · 병목 붉게, 단계를 누르면 그 건, 그림에 없는 단계 · 완료 | PO 채팅 | F-PBM-02 · 04 · MB-U-03 · 05 | feature · 단위 | ✅ |
+| 보기 · 고른 단계 · 거르기는 주소에(다시 열어도 · 돌아와도 그대로) | PO 채팅 | F-PBM-02 | feature | ✅ |
+| 지도 건의 업무 화면 — 승인이 지도 엔진에 닿아 다음 단계로, 잡아 둔 단계의 「진행」은 맡은 사람 · 관리자만, 다시 진행 없음 · 버림 409 `map`, 「요청」 탭 | 확인할 것 ② | F-PBM-03 · MB-I-04 · MB-U-04 · WI-I-12 | feature · DB · 단위 | ✅ |
+| 지도 건의 프로젝트는 첫 인스턴스로(옮겨도 그대로) · 보드 · 목록의 프로젝트 거르기 | 첫 판 규칙 | MB-I-05 | DB | ✅ |
+| 보드에서 연 건 — 왼쪽은 그 보드의 그 열만(같은 거르기 · 연 건 표시) · 다른 건을 누르면 오른쪽만 바뀜 · 「‹ 보드」는 거른 보드 그대로 · BPMN 단계 목록에서 열면 그 단계의 건 · 등록된 정의 보드도 · 끝난 건도 | PO 녹화 13:37 | F-PBM-05 · F-WI-09 · MB-U-06 | feature · 단위 | ✅ |
+| 휴대폰 — 업무 화면의 「‹」 → 그 열 목록 → 「‹ 보드」 | PO 녹화 13:37 | F-PBM-06 | feature | ✅ |
+| 받는 보드 주소는 이 앱의 `/boards/…` 만(다른 사이트 · `//` · `\` 는 무시) | 헌법 · 보안 | MB-U-06 | 단위 | ✅ |
+| 500건 — 보드 74ms · 목록 38ms(관리자) · 184ms(500건 모두 내 차례) | 확인할 것 ③ | MB-I-06 | DB | ✅ |
+| 휴대폰 390 어둡게 · PC 영어 · 넘침 없음 | 브리프 | F-PBM-04 · 06 | feature | ✅ |
+| 지도 건의 A2UI 단계 화면을 업무 화면에서 · 지도 엔진의 「다음 단계」 미리 보기 | — | — | 남은 일 | ✗ |
+
+돌린 결과(2026-12-25): 단위 49/49(MB-U-01~06 포함), DB 25/25(MB-I-01~06 · WI-I-01~12 · PB-I-01~07), 화면 F-PBM-01~06 6/6 · F-PB-01~06 6/6 · F-WI-01~09 9/9, `vite build` 통과.

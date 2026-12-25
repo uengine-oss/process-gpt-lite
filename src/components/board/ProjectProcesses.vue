@@ -11,7 +11,9 @@ const open = computed(() => boards.value.reduce((n, b) => n + (b.open || 0), 0))
 const cases = computed(() => boards.value.reduce((n, b) => n + (b.cases || 0), 0))
 const to = computed(() => {
   const q = `?project=${encodeURIComponent(props.projectId)}`
-  return boards.value.length === 1 ? `/boards/${encodeURIComponent(boards.value[0].id)}${q}` : `/boards${q}`
+  // (one process: its board — a definition's, or a process of the company's process map, change process-board-map-bpmn)
+  const one = boards.value.length === 1 ? boards.value[0] : null
+  return one ? `${one.kind === 'map' ? '/boards/map/' : '/boards/'}${encodeURIComponent(one.id)}${q}` : `/boards${q}`
 })
 async function load() {
   // (a project of someone else's this person is not in, a table not made yet: no chip — the page is not about it)
