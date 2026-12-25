@@ -83,3 +83,10 @@ export function reachedOf(todo, inst = {}) {
   if (!todo) return false
   return UNDERWAY.includes(String(todo.status)) || (inst.current_activity_ids || []).map(String).includes(String(todo.activity_id))
 }
+
+// The hub's order (change process-board-first-workitem-view — PO 12-25 「진행 중인 건들이 많은 것 위주로 해가지고 나열이 되면」): the processes with
+// the most open cases first; the same number — the one whose open cases moved most recently first; then the definitions' own order (newest
+// saved first). boards: [{open, last (ms | null), order}]
+export function hubOrder(boards = []) {
+  return [...boards].sort((a, b) => (b.open || 0) - (a.open || 0) || (b.last || 0) - (a.last || 0) || (a.order ?? 0) - (b.order ?? 0))
+}

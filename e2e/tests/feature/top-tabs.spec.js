@@ -83,10 +83,13 @@ test('F-NAV-01 PC 1280(밝은): 채팅 · 프로젝트 · 팀 · 폴더 · 프�
   await expect(nav(p).getByText('루틴', { exact: true })).toHaveCount(0)
   await shot(p, 'f-nav-01-pc-chat')
   await proc(p).click()
-  // (a company without the map store — this stack — gets the routine list; one with it, the map: process-ontology.spec.js F-PO-22)
-  await expect.poll(() => new URL(p.url()).pathname, { timeout: 15000 }).toBe('/routines')
+  // 「프로세스」 opens the process boards (change process-board-first-workitem-view — PO 12-25); the routine list and the map are links on it
+  await expect.poll(() => new URL(p.url()).pathname, { timeout: 15000 }).toBe('/boards')
   await expect(proc(p)).toHaveClass(/\bon\b/)
   await shot(p, 'f-nav-01-pc-process')
+  await p.getByTestId('board-hub-list').click()
+  await expect.poll(() => new URL(p.url()).pathname, { timeout: 15000 }).toBe('/routines')
+  await expect(proc(p)).toHaveClass(/\bon\b/)
   // the other tabs still go where they went, in their new places
   await nav(p).locator('button[data-tab="team"]').click()
   await expect.poll(() => new URL(p.url()).pathname).toBe('/team-activity')
@@ -114,7 +117,7 @@ test('F-NAV-02 휴대폰 390(어두운): 홈 · 채팅 · 프로젝트 · 팀 ·
   // a full pill scrolls sideways (2026-11-18 design rule) — the last tab is reached by scrolling, not squeezed
   await proc(p).scrollIntoViewIfNeeded()
   await proc(p).tap()
-  await expect.poll(() => new URL(p.url()).pathname, { timeout: 15000 }).toMatch(/^\/(process-map|routines)$/)
+  await expect.poll(() => new URL(p.url()).pathname, { timeout: 15000 }).toBe('/boards')
   await expect(proc(p)).toHaveClass(/\bon\b/)
   await shot(p, 'f-nav-02-phone-process')
   // opened straight on its page (a link, a reload — no finger on the pill): the pill brings the lit tab into view by itself
@@ -152,6 +155,8 @@ test('F-NAV-04 「프로세스」가 여는 화면의 제목도 「프로세스�
     await expect(nav(p)).toBeVisible({ timeout: 30000 })
     await proc(p).scrollIntoViewIfNeeded()
     await proc(p).click()
+    await expect.poll(() => new URL(p.url()).pathname, { timeout: 15000 }).toBe('/boards')
+    await p.getByTestId('board-hub-list').click()
     await expect.poll(() => new URL(p.url()).pathname, { timeout: 15000 }).toBe('/routines')
     const list = p.locator('[data-testid="routine-list"]')
     await expect(list.locator('.head .title')).toHaveText('프로세스', { timeout: 15000 })

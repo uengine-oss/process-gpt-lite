@@ -37,6 +37,9 @@ const routes = [
   // 루틴: a process instance (2026-11-18: "프로세스 인스턴스는 프로젝트가 아니다") — the list, and one
   // instance's page (InstanceHeader + its conversation). The old /projects/p/<instId> links (Home cards,
   // chat cards, notifications already sent) land on the same page.
+  // 지금 단계 업무 화면 (change process-board-first-workitem-view): a board's card opens its case at the step it is in now (?step= the column),
+  // the case's conversation under it — components/board/WorkPanel.vue
+  { path: '/routines/:instId/work', name: 'work', component: () => import('./views/MainView.vue'), meta: { mode: 'routine', work: true } },
   { path: '/routines/:instId?', name: 'routine', component: () => import('./views/MainView.vue'), meta: { mode: 'routine' } },
   { path: '/projects/p/:instId', redirect: (to) => ({ name: 'routine', params: { instId: to.params.instId } }) },
   // one sub-topic of a project (2026-11-25: 「하나의 프로젝트 내에서도 서브 레벨로 주제들이 자동 분류」 — src/projectTopics.js)

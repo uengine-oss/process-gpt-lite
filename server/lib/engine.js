@@ -131,6 +131,50 @@ export async function submitTodo({ me, todoId, values, messageId, a2ui = null })
   return { ok: true }
 }
 
+// The person-facing hand-in (POST /api/todos/:id/submit — the instance page, the work screen's 승인, a chat card): only the step's own
+// person (a map step checks it itself in submitTodo), and not on a discarded case (change process-board-first-workitem-view — its open steps
+// were cancelled; the engine is not given them again). The engine's own callers (a step rule, a scenario) hand in for whom they act.
+export async function assertCanSubmit(me, todoId) {
+  const d = await getTodo(todoId)
+  if (!d) throw Object.assign(new Error('work item not found'), { status: 404 })
+  const [i] = await q('select coalesce(is_deleted,false) as gone from bpm_proc_inst where proc_inst_id=$1 and tenant_id=$2', [d.todo.proc_inst_id, config.tenantId])
+  if (i?.gone) throw Object.assign(new Error(L('버린 건이에요 — 낼 수 없어요.', 'This case was discarded — it cannot be handed in.')), { status: 409, code: 'discarded' })
+  const UI = await import('./stepUi/index.js')
+  UI.assertAssignee(me, d.todo)
+}
+
+// 「다시 진행」 on the work screen (lib/boards/work.js resend — change process-board-first-workitem-view): a step handed in (DONE · SUBMITTED)
+// whose case did not move on is handed in again with the values it was handed in with, through completion like any hand-in — completion
+// marks the work item SUBMITTED again and the engine takes the case on from that step (process-gpt completion submit_workitem with task_id).
+// A case of the company's process map is not handed in again here (its page has its own controls).
+export async function resubmitTodo({ me, todoId }) {
+  const d = await getTodo(todoId)
+  if (!d) throw new Error('work item not found')
+  const t = d.todo
+  const M = await import('./ontology/mapengine.js')
+  // (and one the map runs through a snapshot definition it made — onto_…: moved · rewound from the map's page, not handed in again here)
+  const { isMapSnapshot } = await import('./ontology/classic.js')
+  if (M.isMapInst(t.proc_inst_id) || isMapSnapshot(t.proc_def_id)) throw Object.assign(new Error('a case of the process map moves on from its own page'), { status: 409, code: 'map' })
+  const formId = d.form?.id || d.step?.formId || 'defaultform'
+  const out = t.output && typeof t.output === 'object' ? t.output : {}
+  const values = out[formId] && typeof out[formId] === 'object' ? out[formId] : out
+  await complete({
+    answer: '',
+    form_values: { [formId]: values || {} },
+    process_instance_id: t.proc_inst_id,
+    process_definition_id: t.proc_def_id,
+    activity_id: t.activity_id,
+    chat_room_id: t.proc_inst_id,
+    task_id: t.id,
+    version_tag: t.version_tag || 'major',
+    version: t.version || null,
+    email: me.email,
+  })
+  emit(me.id, 'process', { instId: t.proc_inst_id, type: 'submitted' })
+  watchInstance(me, t.proc_inst_id)
+  return { ok: true }
+}
+
 // Where an instance lives for a person: its page (/routines/<instId>, 루틴) and one conversation there (the
 // instance page's, routes/process.js GET /instances/:id) — what started it (a mail, a schedule) and talk
 // about it stay in that context. A step of mine is announced by the Home card process-gpt's todolist
@@ -180,6 +224,9 @@ export function watchInstance(me, instId) {
     } catch (e) { console.warn('[watch]', e.message) }
   }
   const stop = () => { clearInterval(watching.get(instId)); watching.delete(instId); englishNames.delete(instId) }
-  watching.set(instId, setInterval(tick, 5000))
+  // (unref: the server's listener keeps it running; a script or test that hands a step in is not held open by the watch)
+  const every = setInterval(tick, 5000)
+  every.unref?.()
+  watching.set(instId, every)
   tick()
 }

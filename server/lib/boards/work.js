@@ -1,0 +1,348 @@
+// 지금 단계 업무 화면 — the server side (change process-board-first-workitem-view, design.md D4~D7). A card of a process board opens its case
+// at the step it is in now — not the whole instance page: what the step asks (지시), what the agent drafted (에이전트 초안), the checkpoints
+// (완료 기준), what came before (입력), what to hand in (출력 — the step's form) and the decision; under it the case's conversation, where the
+// person asks the agent to change the draft. Handing in is the engine's own (lib/engine.js submitTodo — the same call as the instance page, the
+// Home card and the board's batch: POST /todos/:id/submit); the checkpoints are the instance page's (every one ticked to hand in). When there is
+// nothing for this person to hand in at that step, the screen says why the case is where it is and offers what can be done (workRules explain ·
+// actionsFor): another person's step, an agent's (running · waiting · stopped — 「다시 시도」), handed in and being taken on, or done and not moved
+// on (the recorded case — 「다시 진행」 hands the finished step in again through the engine, 「관리자에게 알리기」 tells the administrators).
+// Who sees a case is the instance page's rule (lib/processes.js canSeeInstance); a map case (지도에서 바로 — no definition) has its own page.
+import { config } from '../../config.js'
+import { q } from '../supa.js'
+import { L } from '../lang.js'
+import { isAdmin } from '../team.js'
+import { people } from '../people.js'
+import { isMyStep } from '../processes.js'
+import { choicesOf } from '../notify.js'
+import * as R from './rules.js'
+import * as W from './workRules.js'
+import * as PJ from './projects.js'
+import { isMapSnapshot } from '../ontology/classic.js'
+
+const T = () => config.tenantId
+export class WorkError extends Error {
+  constructor(status, message, code = null) { super(message); this.status = status; if (code) this.code = code }
+}
+const fail = (status, message, code = null) => new WorkError(status, message, code)
+const notFound = () => fail(404, L('프로세스 건을 찾지 못했어요.', 'The case was not found.'), 'not_found')
+const forbidden = () => fail(403, L('이 프로세스를 볼 권한이 없어요.', "You can't see this process."), 'forbidden')
+const mod = async (deps, k, path) => deps[k] || import(path)
+const discarded = () => fail(409, L('버린 건이에요 — 다시 진행 · 피드백 · 알리기를 하지 않아요.', 'This case was discarded — nothing is moved on, sent or told.'), 'discarded')
+// the work at the step of this work item (a parallel case: the step the request is about, not the screen's first one)
+const workAt = async (user, t, deps) => {
+  const r = await workOf(user, t.proc_inst_id, { asked: t.activity_id || '' }, deps)
+  if (r.work.state === 'discarded') throw discarded()
+  return r
+}
+const TODO_SQL = `select t.id::text as id, t.proc_inst_id, t.activity_id from todolist t where t.id::text=$1 and t.tenant_id=$2`
+
+// an agent's step is running while a worker holds it (lib/processes.js agentRunning — the instance page's 「실행 중」)
+const running = (t) => !!t?.agent_orch && !['DONE', 'CANCELLED'].includes(t.status) &&
+  (t.draft_status === 'STARTED' || !!t.consumer || (t.lease_until && new Date(t.lease_until) > new Date()))
+
+async function held(ids, deps) {
+  if (!ids.length) return new Set()
+  const M = await mod(deps, 'runmode', '../ontology/runmode.js')
+  return M.heldTodos(ids).catch(() => new Set())
+}
+
+// The case at one step for this person. instId; asked: the step the card was in (?step=). → {instance, work}
+//   instance — what the case's page keeps (inst · def · steps · artifacts · threadId — the same shape the instance page reads, so 「건 전체 보기」
+//              opens at once and the conversation under the screen is the case's own)
+//   work     — the step: {step, todoId, state, reason, actions, mine, holders, since, draft, values, form, choice, checkpoints, inputs, next,
+//              parallel, project, board}
+export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
+  const P = await mod(deps, 'processes', '../processes.js')
+  const id = String(instId || '').slice(0, 300)
+  if (!(await P.canSeeInstance(id, user))) {
+    const [any] = await q('select 1 from bpm_proc_inst where proc_inst_id=$1 and tenant_id=$2', [id, T()])
+    throw any ? forbidden() : notFound()
+  }
+  const v = await P.getInstance(id, user)
+  if (!v) throw notFound()
+  const E = await mod(deps, 'engine', '../engine.js')
+  const threadId = await E.instanceThread(user.id, id, v.inst.proc_inst_name || v.def?.name)
+  const instance = { inst: v.inst, def: v.def ? { id: v.def.id, name: v.def.name, description: v.def.description } : null, steps: v.steps, artifacts: v.artifacts || [], mapCase: v.mapCase || null, threadId }
+  // a case run from the company's process map has its own page (its flowchart, its controls): the screen goes there — a case run from the map
+  // itself (mapCase) and one the map runs through a snapshot definition it made (onto_…, classic.js isMapSnapshot — moved · rewound from the
+  // map's own page). The map's processes get their board in a follow-up change (lite/process-board-map-bpmn).
+  if (!v.def || v.mapCase || isMapSnapshot(v.def.id)) return { instance, work: { state: 'map', reason: { code: 'map' }, board: null } }
+  const def = v.def
+  const todos = v.todos || []
+  const columns = R.columnsOf(def)
+  const where = R.instanceStages(columns, v.inst, todos)
+  const open = todos.filter((t) => R.OPEN_TODO.includes(String(t.status)))
+  const heldIds = await held(open.map((t) => String(t.id)), deps)
+  const mineAt = new Set(open.filter((t) => !heldIds.has(String(t.id)) && isMyStep(t, user, R.reachedOf(t, v.inst))).map((t) => String(t.activity_id)))
+  const key = W.pickStep(where, { asked, mineAt })
+  const admin = await isAdmin(user)
+  const links = await PJ.linksOf([id]).catch(() => new Map())
+  const mine = await PJ.myProjects(user).catch(() => new Map())
+  const linked = links.get(id)
+  const project = linked && mine.has(linked) ? { id: linked, title: mine.get(linked) } : null
+  const base = { board: def.id, project, linkedElsewhere: !!linked && !project, parallel: where.closed ? [] : where.stages.map((k) => ({ key: k, name: columns.find((c) => c.key === k)?.name || k, mine: mineAt.has(k) })) }
+  // a discarded case (버림 — Classic is_deleted; its trash can bring it back): read only — nothing is moved on, sent, handed in or told
+  if (v.inst.is_deleted) return { instance, work: { ...base, parallel: [], state: 'discarded', reason: { code: 'discarded', at: new Date(v.inst.deleted_at || v.inst.updated_at || 0).getTime() || null }, actions: [], history: W.historyOf(todos, v.forms || {}), canDiscard: false } }
+  if (!key) return { instance, work: { ...base, state: 'closed', reason: { code: 'closed', at: new Date(v.inst.end_date || v.inst.updated_at || 0).getTime() || null }, actions: [], history: W.historyOf(todos, v.forms || {}), canDiscard: false } }
+
+  const step = def.steps.find((s) => String(s.id) === key) || { id: key, name: key, kind: 'human' }
+  const t = W.newestTodo(todos, key)
+  const isMine = !!t && !heldIds.has(String(t.id)) && isMyStep(t, user, R.reachedOf(t, v.inst))
+  const reason = W.explain({ inst: v.inst, step, todo: t, mine: isMine, held: !!t && heldIds.has(String(t.id)), running: running(t), others: todos })
+  const involved = (v.inst.participants || []).map(String).includes(String(user.id)) || R.holdersOf(t?.user_id).some((x) => x === String(user.id) || x === user.email)
+  const d = t ? await P.getTodo(t.id).catch(() => null) : null
+  const form = d?.form || null
+  const holderIds = R.holdersOf(t?.user_id).filter((x) => /^[0-9a-f-]{36}$/i.test(x))
+  const names = await people(holderIds).catch(() => new Map())
+  if (reason.code === 'agent_failed' && t) {
+    const SR = await mod(deps, 'stepRetry', '../stepRetry.js')
+    const f = await SR.failures([t.id]).catch(() => ({}))
+    reason.failure = f[t.id] || null
+  }
+  // (a holder that is an agent: its name as this company knows it — the instance page's assignee)
+  const holders = holderIds.map((x) => names.get(x)?.name || null).filter(Boolean)
+  if (!holders.length && t?.username) holders.push(t.username)
+  const agentWrites = W.agentWrites(t)
+  // the agent writes the step's draft now: a new draft not taken yet, a worker on it, or a 「피드백 보내기」 waiting for the worker (FB_REQUESTED)
+  const drafting = !!t && isMine && agentWrites && (running(t) || t.draft_status === 'FB_REQUESTED' || (!t.draft && !t.draft_status && String(t.status) === 'IN_PROGRESS'))
+  return {
+    instance,
+    work: {
+      ...base,
+      state: isMine ? 'mine' : 'view',
+      step: { id: step.id, name: step.name, kind: step.kind, role: step.role || '', description: step.description || '', instruction: step.instruction || '' },
+      todoId: t ? String(t.id) : null, todoStatus: t?.status || null, agentMode: t?.agent_mode || null,
+      reason, actions: W.actionsFor(reason.code, { admin, involved, cancelled: !!reason.cancelled }),
+      holders, since: R.enteredAt(todos, key, v.inst),
+      // what the agent drafted (a draft step), the values the form opens with (the draft, or what was handed in) and the form itself
+      draft: W.draftOf(t, form), draftAt: t?.updated_at || null, drafting,
+      values: d?.values || {}, form: form ? { id: form.id, fields: form.fields || [] } : null, choice: choicesOf(form),
+      checkpoints: step.checkpoints || [],
+      // the earlier steps' outputs, one tab each (newest first — not this step's own work item)
+      history: W.historyOf(todos, v.forms || {}, { exclude: t?.id }),
+      // 「피드백 보내기」: to the engine's agent that writes this step (agentWrites), else the conversation's model; the lines sent so far
+      agentWrites, feedback: W.feedbackOf(d?.todo?.feedback),
+      next: W.nextOf(def, key),
+      output: t && ['DONE', 'SUBMITTED'].includes(String(t.status)) ? (d?.values || null) : null,
+      canDiscard: W.canDiscard({ admin, mineOpen: mineAt.size > 0 }),
+      admin,
+    },
+  }
+}
+
+// ---------- 「다시 진행」: a finished step whose case did not move on, handed in again through the engine ----------
+// The engine's own hand-in (completion /complete with the work item — lib/engine.js resubmitTodo) with the values that step was handed in
+// with: the engine takes the case on from that step as it does after any hand-in. Only when the screen's reading is still not_advanced (nothing
+// else open, the case running), for the administrator, the step's own person or a participant.
+export async function resend(user, todoId, deps = {}) {
+  const t = await todoOf(todoId)
+  const { work } = await workAt(user, t, deps)
+  if (work.todoId !== t.id || !work.actions?.includes('resend')) throw fail(409, L('이 건은 지금 다시 진행할 수 없어요. 화면을 다시 읽었어요.', "This case can't be moved on from here now. The screen was read again."), 'not_stuck')
+  const E = await mod(deps, 'engine', '../engine.js')
+  await E.resubmitTodo({ me: user, todoId: t.id })
+  console.log(`[work] resend ${t.proc_inst_id} · ${t.id}`)
+  return { ok: true }
+}
+
+// ---------- 「관리자에게 알리기」 ----------
+// A Home card for each of the company's administrators: the case, the step, why — opening the same screen. Once per administrator, case and
+// step (notifyUser once — a second press does not ring them again).
+export async function notifyStuck(user, instId, { step = '' } = {}, deps = {}) {
+  const { instance, work } = await workOf(user, instId, { asked: String(step || '') }, deps)
+  if (work.state === 'discarded') throw discarded()
+  if (!work.actions?.includes('notify')) throw fail(409, L('이 건은 알릴 일이 없어요.', 'Nothing to tell about this case.'), 'not_stuck')
+  const admins = await q(`select u.id::text as id from users u join pro_team_members m on m.user_id=u.id and m.tenant_id=u.tenant_id
+                          where u.tenant_id=$1 and u.is_admin and not coalesce(u.is_agent,false)`, [T()]).catch(() => [])
+  const { notifyUser } = await mod(deps, 'notify', '../notify.js')
+  const name = instance.inst.proc_inst_name || instance.def?.name || instId
+  const url = `/routines/${encodeURIComponent(instId)}/work?step=${encodeURIComponent(work.step?.id || '')}`
+  let sent = 0
+  for (const a of admins) {
+    const ok = await notifyUser(a.id, { type: 'process_stuck', title: L(`멈춘 건 · ${name}`, `Stuck · ${name}`),
+      text: L(`「${work.step?.name}」에서 멈췄어요 — ${user.name || user.email || '팀원'} 님이 알렸어요.`, `It stopped at "${work.step?.name}" — ${user.name || user.email || 'a teammate'} told you.`), url }, { once: true }).catch(() => null)
+    if (ok) sent++
+  }
+  return { ok: true, sent, admins: admins.length }
+}
+
+// ---------- 「프로젝트」: hang the case on a project of the person's, or take it off ----------
+export async function setProject(user, instId, projectId, deps = {}) {
+  const P = await mod(deps, 'processes', '../processes.js')
+  const id = String(instId || '').slice(0, 300)
+  if (!(await P.canSeeInstance(id, user))) throw notFound()
+  const [row] = await q('select coalesce(is_deleted,false) as gone from bpm_proc_inst where proc_inst_id=$1 and tenant_id=$2', [id, T()])
+  if (row?.gone) throw discarded()
+  // taking it off or moving it to another project: whoever may see the case and is in its project now (or the administrator)
+  const linked = (await PJ.linksOf([id])).get(id)
+  if (linked && linked !== String(projectId || '') && !(await isAdmin(user)) && !(await PJ.myProjects(user)).has(linked)) throw fail(403, L('지금 묶인 프로젝트에 들어가 있는 사람만 풀거나 옮길 수 있어요.', 'Only people in the project it is on now can take it off or move it.'), 'not_member')
+  // (written only if it is still on the project checked here — design 「여러 사용자」)
+  if (projectId) return { project: await PJ.setLink(user, id, String(projectId), 'manual', { was: linked || null }) }
+  await PJ.setLink(user, id, null, 'manual', { was: linked || null })
+  return { project: null }
+}
+
+// ---------- 대화로 초안 고치기: the conversation under the screen, about this step's output ----------
+// The person says what to change (or asks about it); the model reads the step (지시 · 체크포인트 · the form's fields), what came before and the
+// values on the screen, and answers with the form's values and a line for the person. The values only fill the screen's form — nothing is handed
+// in (the person decides with the buttons). Both lines go in the case's conversation (the person's words and the agent's answer), as any message
+// there. Only the person whose step it is (the one who hands it in).
+const REDRAFT_SYSTEM = () => L(
+  `당신은 업무 프로세스의 한 단계를 끝내도록 사람을 돕는 에이전트입니다. 사람이 낼 출력은 그 단계의 양식입니다.
+입력: 단계(이름 · 지시 · 체크포인트), 양식의 칸(key · 이름 · 종류 · 보기), 지금 화면의 값, 앞 단계의 산출물, 그리고 사람의 말.
+사람의 말대로 양식의 값을 고쳐 JSON 으로만 답하세요: {"values": {<칸 key>: 값}, "note": "<사람에게 한두 문장 — 무엇을 고쳤는지 또는 물음의 답>", "met": [<지금 값이 채운 체크포인트 글 그대로>]}.
+- values 에는 양식의 칸 key 만 넣습니다. 고르기 칸은 보기 가운데 하나만, 숫자 칸은 숫자만.
+- 사람이 쓴 값은 고치라고 하지 않으면 그대로 둡니다.
+- 사람이 묻기만 하면 values 는 지금 값 그대로 두고 note 에 답합니다.
+- 앞 단계 산출물에 없는 사실을 지어내지 않습니다. 모르면 note 에 무엇이 필요한지 말합니다.`,
+  `You are an agent helping a person finish one step of a business process. What the person hands in is the step's form.
+Input: the step (name, instruction, checkpoints), the form's fields (key, name, type, options), the values on screen now, the earlier steps' outputs, and what the person said.
+Change the form's values as the person says and answer only with JSON: {"values": {<field key>: value}, "note": "<one or two sentences to the person — what you changed, or the answer to their question>", "met": [<the checkpoints the values now meet, word for word>]}.
+- values holds only the form's field keys. A choice field takes one of its options only, a number field a number only.
+- Keep what the person wrote unless they ask to change it.
+- If the person only asks something, keep values as they are and answer in note.
+- Do not make up facts the earlier outputs do not have. If something is missing, say in note what is needed.`)
+
+// the earlier steps' outputs as the model reads them (the tabs' text — files by name)
+const earlierText = (history = [], max = 7000) => history.map((h) => `[${h.name}]\n${h.fields.map((f) => `${f.label}: ${f.kind === 'file' ? f.file.name : f.text.slice(0, 2500)}`).join('\n')}`).join('\n\n').slice(0, max)
+const todoOf = async (todoId) => {
+  const [t] = await q(TODO_SQL, [String(todoId || ''), T()])
+  if (!t) throw notFound()
+  return t
+}
+
+export async function redraft(user, todoId, { ask = '', values = {} } = {}, deps = {}) {
+  const words = String(ask || '').trim().slice(0, 2000)
+  if (!words) throw fail(400, L('무엇을 고칠지 적어 주세요.', 'Say what to change.'), 'empty')
+  const t = await todoOf(todoId)
+  const { instance, work } = await workAt(user, t, deps)
+  if (work.todoId !== t.id || work.state !== 'mine') throw fail(403, L('이 단계를 낼 사람만 초안을 고칠 수 있어요.', 'Only the person who hands this step in can change its draft.'), 'not_yours')
+  const S = await mod(deps, 'store', '../store.js')
+  await S.addMessage(user.id, instance.threadId, 'user', 'text', { text: words })
+  const fields = work.form?.fields || []
+  const before = { ...work.values, ...(values && typeof values === 'object' ? values : {}) }
+  const inputs = earlierText(work.history)
+  const payload = {
+    step: { name: work.step.name, instruction: work.step.instruction || work.step.description || '', checkpoints: work.checkpoints },
+    fields: fields.map((f) => ({ key: f.key, name: f.text || f.key, type: String(f.type || 'text').replace(/-field$/, ''), ...(f.items ? { options: f.items } : {}) })),
+    values: Object.fromEntries(fields.map((f) => [f.key, before[f.key] ?? ''])),
+    earlier: inputs, said: words,
+  }
+  const LLM = await mod(deps, 'llm', '../llm.js')
+  let out
+  try {
+    out = await LLM.chatJson(REDRAFT_SYSTEM(), JSON.stringify(payload), { maxTokens: 2500, timeoutMs: 90_000 })
+  } catch (e) {
+    console.warn('[work] redraft', e.message)
+    const msg = L('초안을 고치지 못했어요 — 모델에 닿지 못했어요. 잠시 뒤 다시 말해 주세요.', "I couldn't change the draft — the model couldn't be reached. Say it again in a moment.")
+    await S.addMessage(user.id, instance.threadId, 'agent', 'text', { text: msg }).catch(() => {})
+    throw fail(502, msg, 'model')
+  }
+  const { values: next, changed } = W.cleanRedraft(fields, before, out?.values || {})
+  const met = (Array.isArray(out?.met) ? out.met : []).map(String).filter((x) => work.checkpoints.includes(x))
+  const label = (k) => fields.find((f) => f.key === k)?.text || k
+  const note = String(out?.note || '').trim().slice(0, 1200)
+  const tail = changed.length ? L(`\n\n고친 칸: ${changed.map(label).join(' · ')} — 화면의 출력에 채웠어요. 확인하고 결정해 주세요.`, `\n\nChanged: ${changed.map(label).join(' · ')} — filled into the output on screen. Check it and decide.`) : ''
+  await S.addMessage(user.id, instance.threadId, 'agent', 'text', { text: (note || L('그대로 두었어요.', 'I left it as it was.')) + tail })
+  return { values: next, changed, met, note }
+}
+
+// ---------- 「피드백 보내기」: the step's output sent back with a line, to be written again ----------
+// PO 12-25 피드백 (the change board's 「피드백 보내기 — 작업자에게 글로」): to whoever writes the output. A step the engine's agent writes (agent_mode
+// DRAFT · COMPLETE) gets Classic's agent feedback — the line on todolist.feedback ({time, content, user_id}, as process-gpt AgentMonitor writes it)
+// and draft_status FB_REQUESTED: the agent worker takes the step again (process-gpt-agent-sdk fetch_pending_task) and redoes the draft with the
+// line as its instruction (deepagents executor 「재작업 요청 — 피드백」); the screen shows the agent writing until the new draft is in. Not while
+// a worker is on it now (a second worker would take it as well). A step without an agent: the conversation's model rewrites the screen's form
+// (redraft above). Only the person whose step it is. Nothing is handed in.
+export async function feedback(user, todoId, { text = '', values = {} } = {}, deps = {}) {
+  const words = String(text || '').trim().slice(0, 4000)
+  if (!words) throw fail(400, L('보낼 피드백을 적어 주세요.', 'Write the feedback to send.'), 'empty')
+  const t = await todoOf(todoId)
+  const { instance, work } = await workAt(user, t, deps)
+  if (work.todoId !== t.id || work.state !== 'mine') throw fail(403, L('이 단계를 낼 사람만 피드백을 보낼 수 있어요.', 'Only the person who hands this step in can send feedback.'), 'not_yours')
+  if (!work.agentWrites) return { via: 'model', ...(await redraft(user, todoId, { ask: words, values }, deps)) }
+  if (work.drafting) throw fail(409, L('에이전트가 지금 이 단계를 쓰는 중이에요 — 끝난 뒤 보내 주세요.', 'The agent is writing this step now — send it when it is done.'), 'drafting')
+  const entry = { time: new Date().toISOString(), content: words, user_id: String(user.id) }
+  const [ok] = await q(`update todolist set feedback = (case when jsonb_typeof(feedback) = 'array' then feedback else '[]'::jsonb end) || jsonb_build_array($2::jsonb),
+                               draft_status = 'FB_REQUESTED', updated_at = now()
+                        where id::text=$1 and tenant_id=$3 and status::text not in ('DONE','SUBMITTED','CANCELLED')
+                          and coalesce(draft_status::text,'') not in ('FB_REQUESTED','STARTED') returning id::text as id`, [t.id, JSON.stringify(entry), T()])
+  if (!ok) throw fail(409, L('이 단계는 지금 피드백을 받을 수 없어요 — 이미 끝났거나 에이전트가 쓰는 중이에요.', "This step can't take feedback now — it is over, or the agent is writing it."), 'drafting')
+  const S = await mod(deps, 'store', '../store.js')
+  await S.addMessage(user.id, instance.threadId, 'user', 'text', { text: L(`피드백 · ${words}`, `Feedback · ${words}`) })
+  await S.addMessage(user.id, instance.threadId, 'agent', 'text', { text: L('피드백을 이 단계의 에이전트에게 보냈어요 — 다시 쓴 초안이 오면 출력에 채워져요.', 'Sent to the agent of this step — the draft it writes again fills the output.') }).catch(() => {})
+  console.log(`[work] feedback ${t.proc_inst_id} · ${t.id}`)
+  return { via: 'agent', feedback: [...(work.feedback || []), { at: Date.parse(entry.time), text: words, by: String(user.id) }] }
+}
+
+// ---------- 「질문하기」: a question about the work item — answered, nothing changes ----------
+// The change board's 「질문하기 — 답만 받아요 · 재작업 아님」: anyone who may see the case asks about it (why it is here, what the analysis says);
+// the model reads the step (지시 · 체크포인트 · where it is and why), the output on screen and the earlier steps' outputs and answers in a few
+// sentences. Both lines go in the case's conversation; the answer shows where it was asked. Nothing is handed in, no draft changes.
+const ASK_SYSTEM = () => L(
+  `당신은 업무 프로세스의 한 건을 함께 보는 에이전트입니다. 사람이 이 건의 지금 단계에 대해 묻습니다.
+입력: 건과 프로세스 이름, 지금 단계(이름 · 지시 · 체크포인트 · 지금 상태와 까닭 · 담당), 이 단계의 출력(초안이나 낸 값), 앞 단계들의 산출물, 그리고 물음.
+JSON 으로만 답하세요: {"answer": "<물음의 답 — 세 문장 안팎, 입력에 있는 사실만>"}.
+- 입력에 없는 사실을 지어내지 않습니다. 모르면 무엇을 보면 알 수 있는지 말합니다.
+- 값을 고치거나 단계를 내지 않습니다. 고치게 하려면 「피드백 보내기」를 쓰라고 알려 줍니다.`,
+  `You are an agent looking at one case of a business process with a person, who asks about the case's step now.
+Input: the case and process names, the step now (name, instruction, checkpoints, its state and why, who holds it), the step's output (the draft or what was handed in), the earlier steps' outputs, and the question.
+Answer only with JSON: {"answer": "<the answer — about three sentences, only facts the input has>"}.
+- Do not make up facts the input does not have. If you do not know, say what would tell.
+- You change no value and hand nothing in. To have it changed, tell them to use "Send feedback".`)
+
+export async function ask(user, instId, { text = '', step = '' } = {}, deps = {}) {
+  const words = String(text || '').trim().slice(0, 2000)
+  if (!words) throw fail(400, L('물을 것을 적어 주세요.', 'Write what to ask.'), 'empty')
+  const { instance, work } = await workOf(user, instId, { asked: step }, deps)
+  const S = await mod(deps, 'store', '../store.js')
+  await S.addMessage(user.id, instance.threadId, 'user', 'text', { text: L(`질문 · ${words}`, `Question · ${words}`) })
+  const payload = {
+    case: instance.inst?.proc_inst_name || '', process: instance.def?.name || '',
+    step: work.step ? { name: work.step.name, instruction: work.step.instruction || work.step.description || '', checkpoints: work.checkpoints || [], state: work.state, why: work.reason?.code || '', holders: work.holders || [] } : null,
+    output: work.draft?.values || work.output || work.values || {},
+    earlier: earlierText(work.history || []), question: words,
+  }
+  const LLM = await mod(deps, 'llm', '../llm.js')
+  let out
+  try {
+    out = await LLM.chatJson(ASK_SYSTEM(), JSON.stringify(payload), { maxTokens: 1200, timeoutMs: 60_000 })
+  } catch (e) {
+    console.warn('[work] ask', e.message)
+    const msg = L('답하지 못했어요 — 모델에 닿지 못했어요. 잠시 뒤 다시 물어 주세요.', "I couldn't answer — the model couldn't be reached. Ask again in a moment.")
+    await S.addMessage(user.id, instance.threadId, 'agent', 'text', { text: msg }).catch(() => {})
+    throw fail(502, msg, 'model')
+  }
+  const answer = String(out?.answer || '').trim().slice(0, 2000) || L('답할 거리를 찾지 못했어요.', "I couldn't find an answer.")
+  await S.addMessage(user.id, instance.threadId, 'agent', 'text', { text: answer })
+  return { answer }
+}
+
+// ---------- 「버림」: the case stopped and put away ----------
+// Classic's 인스턴스 삭제 (process-gpt ProcessGPTBackend deleteInstance — bpm_proc_inst is_deleted · deleted_at; its trash can bring it back):
+// the case leaves every list and board (they read is_deleted). Its open work items are cancelled as Lite cancels a moved case (lib/enums.js
+// cancelSet — an agent does not go on working on a case nobody wants, a Home card does not stay). Behind a confirm on the screen; the reason
+// goes in the case's conversation. The administrator, or a person with a step of the case open now.
+export async function discard(user, instId, { reason = '' } = {}, deps = {}) {
+  const { instance, work } = await workOf(user, instId, {}, deps)
+  if (work.state === 'discarded') throw discarded()
+  if (work.state === 'map') throw fail(409, L('지도에서 바로 도는 건은 그 화면에서 멈춰요.', 'A case run from the map is stopped on its own page.'), 'map')
+  if (!work.canDiscard) throw fail(403, L('관리자나 지금 이 건의 단계를 맡은 사람만 버릴 수 있어요.', 'Only an administrator or someone with a step of this case now can discard it.'), 'not_allowed')
+  const id = instance.inst.proc_inst_id
+  const { cancelSet } = await import('../enums.js')
+  // one statement (one transaction): the case is marked gone and its open steps stop together, or neither — and only once (two people
+  // discarding at the same time: the second finds it gone)
+  const [r] = await q(`with gone as (update bpm_proc_inst set is_deleted = true, deleted_at = now(), updated_at = now()
+                         where proc_inst_id=$1 and tenant_id=$2 and coalesce(is_deleted,false) = false returning proc_inst_id),
+                       stop as (update todolist set ${await cancelSet()}, updated_at = now()
+                         where proc_inst_id in (select proc_inst_id from gone) and tenant_id=$2 and status::text not in ('DONE','CANCELLED') returning id)
+                       select (select count(*) from gone)::int as gone, (select count(*) from stop)::int as stopped`, [id, T()])
+  if (!r?.gone) throw discarded()
+  await q(`update notifications set is_checked = true where tenant_id=$1 and url like $2`, [T(), `/routines/${encodeURIComponent(id)}%`]).catch(() => {})
+  const why = String(reason || '').trim().slice(0, 1000)
+  const S = await mod(deps, 'store', '../store.js')
+  await S.addMessage(user.id, instance.threadId, 'user', 'text', { text: why ? L(`이 건을 버렸어요 — 까닭: ${why}`, `Discarded this case — why: ${why}`) : L('이 건을 버렸어요.', 'Discarded this case.') }).catch(() => {})
+  const { emit } = await import('../bus.js')
+  emit(user.id, 'process', { instId: id, type: 'changed' })
+  console.log(`[work] discard ${id}`)
+  return { ok: true, board: work.board || null }
+}

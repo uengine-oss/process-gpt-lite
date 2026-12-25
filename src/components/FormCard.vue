@@ -17,6 +17,9 @@ const props = defineProps({
   readonly: Boolean,
   submitLabel: { type: String, default: '제출' },
   busy: Boolean,
+  // no footer, Enter hands nothing in: the work screen (components/board/WorkPanel.vue) hands the form in from its action row (승인 · the step's
+  // choices) and reads what is typed now (model, exposed below)
+  bare: Boolean,
 })
 const emit = defineEmits(['submit', 'cancel'])
 const app = useApp()
@@ -33,6 +36,8 @@ function toggleMulti(f, v) {
   const a = Array.isArray(model[f.key]) ? model[f.key] : []
   model[f.key] = a.includes(v) ? a.filter((x) => x !== v) : [...a, v]
 }
+// (the work screen reads what is typed now — its action row hands it in, a redraft asked in the conversation starts from it)
+defineExpose({ model })
 async function upload(f, e) {
   const file = e.target.files?.[0]
   if (!file) return
@@ -45,7 +50,7 @@ async function upload(f, e) {
 </script>
 
 <template>
-  <form class="form glass" @submit.prevent="emit('submit', { ...model })">
+  <form class="form glass" @submit.prevent="!bare && emit('submit', { ...model })">
     <div v-if="title" class="h">
       <span class="t serif">{{ title }}</span>
       <span v-if="subtitle" class="s">{{ subtitle }}</span>
@@ -77,7 +82,7 @@ async function upload(f, e) {
         :type="{ number: 'number', date: 'date', 'datetime-local': 'datetime-local' }[kind(f.type)] || 'text'"
         :placeholder="kind(f.type) === 'user-select' ? '이메일' : ''" />
     </div>
-    <div v-if="!readonly" class="foot">
+    <div v-if="!readonly && !bare" class="foot">
       <button v-if="$attrs.onCancel" type="button" class="ghost press" @click="emit('cancel')">취소</button>
       <button class="dark-btn" :disabled="busy || !filled">{{ busy ? '보내는 중…' : submitLabel }}</button>
     </div>

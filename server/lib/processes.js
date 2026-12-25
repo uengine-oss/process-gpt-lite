@@ -53,14 +53,24 @@ export async function getForm(formId) {
   return { id: f.id, fields }
 }
 
+// A definition's description for people to read. Classic's BPMN → definition converter (process-gpt frontend utils/bpmnXmlToDefinition.js)
+// always writes the placeholder 'process.description' into definition.description and the process's own words into shortDescription
+// (text, or {text}) — shown as is, the board's cards read 「process.description」 (2026-12-25 PO recording). The placeholder is that
+// converter's constant, not words to understand: it is passed over like an empty value.
+export const DESCRIPTION_PLACEHOLDER = 'process.description'
+export function describe(column, def = {}) {
+  const own = (v) => { const t = typeof v === 'string' ? v : v && typeof v === 'object' && typeof v.text === 'string' ? v.text : ''; return t.trim() && t.trim() !== DESCRIPTION_PLACEHOLDER ? t.trim() : '' }
+  return own(column) || own(def?.description) || own(def?.shortDescription) || ''
+}
+
 export async function listDefinitions(search) {
   const rows = await q(
-    `select id, name, description, definition->>'description' as ddesc, saved_at
+    `select id, name, description, definition->'description' as ddesc, definition->'shortDescription' as dshort, saved_at
      from proc_def where tenant_id=$1 and not coalesce(isdeleted,false) and coalesce(type,'') <> 'dmn'
        and jsonb_array_length(coalesce(definition->'activities','[]'::jsonb)) > 0
        and ($2::text is null or name ilike '%'||$2||'%' or id ilike '%'||$2||'%' or coalesce(description,'') ilike '%'||$2||'%')
      order by saved_at desc nulls last limit 200`, [T(), search || null])
-  return rows.map((r) => ({ id: r.id, name: r.name, description: r.description || r.ddesc || '' }))
+  return rows.map((r) => ({ id: r.id, name: r.name, description: describe(r.description, { description: r.ddesc, shortDescription: r.dshort }), saved_at: r.saved_at }))
 }
 
 export async function getDefinition(id) {
@@ -71,6 +81,9 @@ export async function getDefinition(id) {
   const byAct = Object.fromEntries((await q('select id, activity_id from form_def where proc_def_id=$1 and tenant_id=$2', [id, T()])).map((f) => [f.activity_id, f.id]))
   const steps = orderSteps(def).map((n) => ({
     id: n.id, name: n.name || n.id, role: n.role || '', kind: n.kind, description: n.description || '',
+    // what the step asks of whoever does it (Classic's activity.instruction — the engine puts it in the work item's query beside the
+    // description): the work screen's 「지시」
+    instruction: typeof n.instruction === 'string' ? n.instruction : '', type: n.type || null,
     formId: formIdOf(n) || byAct[n.id] || null, agentMode: n.agentMode || null, orchestration: n.orchestration || null,
     skills: Array.isArray(n.skills) ? n.skills : [],
     // 체크포인트(완료 기준 — Classic's checkpoints, one list: lib/ontology/checkpoints.js) — every one to tick on the hand-in screen; a snapshot
@@ -80,9 +93,11 @@ export async function getDefinition(id) {
   }))
   const first = steps.find((s) => s.kind === 'human' || s.kind === 'agent')
   return {
-    id: r.id, name: r.name, description: r.description || def.description || '',
+    id: r.id, name: r.name, description: describe(r.description, def),
     roles: (def.roles || []).map((x) => x.name),
     steps,
+    // the arrows between the steps (the work screen says what comes after a step that did not move on — lib/boards/workRules.js nextOf)
+    flows: (def.sequences || []).map((x) => ({ source: x.source, target: x.target, condition: typeof x.condition === 'string' ? x.condition : '' })),
     firstActivity: first?.id || null,
     startForm: first?.kind === 'human' ? await getForm(first.formId) : null,
   }
@@ -190,15 +205,17 @@ export async function getInstance(instId, me) {
   if (inst.status === 'COMPLETED') for (const s of steps) if (s.state !== 'done') s.state = 'skipped'
   const artifacts = []
   const labels = {}
-  for (const s of def?.steps || []) {
-    const f = await getForm(s.formId)
-    for (const x of f?.fields || []) labels[x.key] = x.text
-  }
+  // (the steps' forms read at once — one after another they held the page's first paint by a query per step: 2026-12-25 PO recording,
+  // the instance page blank for 3 · 4 seconds)
+  const forms = await Promise.all((def?.steps || []).map((s) => getForm(s.formId).catch(() => null)))
+  for (const f of forms) for (const x of f?.fields || []) labels[x.key] = x.text
   for (const t of todos) {
     if (!t.output || t.status !== 'DONE' && t.status !== 'SUBMITTED' && t.status !== 'PENDING') continue
     artifacts.push(...flattenOutput(t).map((a) => ({ ...a, label: a.field ? labels[a.field] : undefined })))
   }
-  return { inst, def, steps, todos, artifacts }
+  // each step's form (step id → {id, fields}) — the work screen's tabs show an earlier step's output with its field names (lib/boards/work.js)
+  const stepForms = Object.fromEntries((def?.steps || []).map((s, i) => [s.id, forms[i] ? { id: forms[i].id, fields: forms[i].fields || [] } : null]))
+  return { inst, def, steps, todos, artifacts, forms: stepForms }
 }
 
 // A file's name from its link: the last path part when it names a file (…/견적서.xlsx), else the fallback —

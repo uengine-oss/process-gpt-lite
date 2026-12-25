@@ -7,8 +7,10 @@
 //     else the ones they take part in or hold a work item of);
 //   - a batch of one step's work items handed in with one choice (단계별 승인 일괄 처리): each one through the engine's own hand-in
 //     (lib/engine.js submitTodo — the same call as the instance page and the Home card's choice buttons), each with its own result.
-// Starting an instance is the existing POST /api/processes/:id/start with the definition's start form; a card opens the existing instance
-// page (/routines/<instId>, its own conversation). No table of its own.
+// Starting an instance is the existing POST /api/processes/:id/start with the definition's start form. A card opens its case at the step it
+// is in now (the work screen — /routines/<instId>/work, lib/boards/work.js — change process-board-first-workitem-view); the whole instance page
+// stays a link from there. The hub lists the processes with the most open cases first (PO 12-25 「진행 중인 건들이 많은 것 위주로 … 나열」), and
+// a board or the hub can be filtered by a project the cases hang on (lib/boards/projects.js — its table, SQL 094, is the only one).
 import { config } from '../../config.js'
 import { q, ENGINE_TZ } from '../supa.js'
 import { L } from '../lang.js'
@@ -18,6 +20,7 @@ import { INVOLVED, isMyStep } from '../processes.js'
 import { choicesOf } from '../notify.js'
 import { isMapSnapshot } from '../ontology/classic.js'
 import * as R from './rules.js'
+import * as PJ from './projects.js'
 
 const T = () => config.tenantId
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -38,17 +41,26 @@ const who = (user) => [user.email || '(no-email)', String(user.id)]
 // Process GPT's (Classic) definitions only — the same ones the map's 「Classic 정의」 list offers (lib/ontology/classic.js isClassic): a
 // snapshot the company's process map made for a case it runs (onto_…) is not a board — that case is the map's (its 「지켜보기」 and
 // instance page), started from the map's start card, not from a board.
-export async function listBoards(user, deps = {}) {
+export async function listBoards(user, { project = '' } = {}, deps = {}) {
   const P = deps.processes || await import('../processes.js')
   const defs = (await P.listDefinitions()).filter((d) => !isMapSnapshot(d.id))
-  const counts = await q(`select lower(i.proc_def_id) as def, count(*) filter (where i.status::text <> 'COMPLETED')::int as open,
+  // a project (the hub filtered by one — a project's 「프로세스」): only its cases count, and only the processes it has cases of are listed
+  const pj = project ? await PJ.projectOf(user, project) : null
+  const inProject = pj ? await PJ.instancesOf(pj.id) : null
+  const counts = await q(`select lower(i.proc_def_id) as def, count(*) filter (where i.status::text <> 'COMPLETED')::int as open, count(*)::int as cases,
+                            max(coalesce(i.updated_at, i.start_date at time zone '${ENGINE_TZ}')) filter (where i.status::text <> 'COMPLETED') as last,
                             count(*) filter (where exists (select 1 from todolist t where t.proc_inst_id=i.proc_inst_id and t.status::text in ('IN_PROGRESS','TODO','NEW')
                               and (t.status::text in ('IN_PROGRESS','SUBMITTED','PENDING') or t.activity_id = any(i.current_activity_ids))
                               and not (coalesce(t.agent_orch,'') <> '' and t.agent_mode::text = 'COMPLETE')
                               and (t.user_id like '%'||$2||'%' or t.user_id like '%'||$3||'%')))::int as mine
-                          from bpm_proc_inst i where i.tenant_id=$1 and not coalesce(i.is_deleted,false) and ${INVOLVED} group by 1`, [T(), ...who(user)])
+                          from bpm_proc_inst i where i.tenant_id=$1 and not coalesce(i.is_deleted,false) and ${INVOLVED}
+                            and ($4::text[] is null or i.proc_inst_id = any($4::text[])) group by 1`, [T(), ...who(user), inProject])
   const by = new Map(counts.map((r) => [r.def, r]))
-  return { boards: defs.map((d) => ({ id: d.id, name: d.name, description: d.description || '', open: by.get(String(d.id).toLowerCase())?.open || 0, mine: by.get(String(d.id).toLowerCase())?.mine || 0 })), admin: await isAdmin(user) }
+  const boards = defs.map((d, i) => {
+    const c = by.get(String(d.id).toLowerCase())
+    return { id: d.id, name: d.name, description: d.description || '', open: c?.open || 0, mine: c?.mine || 0, cases: c?.cases || 0, last: c?.last ? new Date(c.last).getTime() : null, order: i }
+  }).filter((b) => !pj || b.cases > 0)
+  return { boards: R.hubOrder(boards).map(({ order: _o, ...b }) => b), admin: await isAdmin(user), project: pj }
 }
 
 // A process of the company's process map → the registered definition its board is (the map's 「보드」): the Process GPT definition it was
@@ -69,12 +81,12 @@ async function definition(defId, deps) {
 }
 
 // the instances of the definition this person sees (open ones, and the ones finished in the last 30 days), with their work items
-async function instancesOf(def, user) {
+async function instancesOf(def, user, only = null) {
   const rows = await q(`select i.proc_inst_id, i.proc_inst_name, i.status::text as status, i.current_activity_ids, i.start_date, i.end_date, i.updated_at
                         from bpm_proc_inst i where i.tenant_id=$1 and lower(i.proc_def_id)=lower($4) and not coalesce(i.is_deleted,false)
                           and (i.status::text <> 'COMPLETED' or coalesce(i.end_date, i.start_date) > (now() at time zone '${ENGINE_TZ}') - interval '30 days')
-                          and ${INVOLVED}
-                        order by coalesce(i.updated_at, i.start_date at time zone '${ENGINE_TZ}') desc nulls last limit ${BOARD_MAX}`, [T(), ...who(user), def.id])
+                          and ${INVOLVED} and ($5::text[] is null or i.proc_inst_id = any($5::text[]))
+                        order by coalesce(i.updated_at, i.start_date at time zone '${ENGINE_TZ}') desc nulls last limit ${BOARD_MAX}`, [T(), ...who(user), def.id, only])
   const todos = rows.length ? await q(`select id::text as id, proc_inst_id, activity_id, status::text as status, user_id, agent_orch, agent_mode::text as agent_mode, output, start_date, updated_at
                                        from todolist where proc_inst_id = any($1::text[]) order by start_date nulls last`, [rows.map((r) => r.proc_inst_id)]) : []
   const by = new Map()
@@ -111,9 +123,17 @@ export async function getBoard(user, defId, filters = {}, deps = {}) {
     const ch = choicesOf(form)
     if (ch) c.choice = ch
   }
-  const rows = await instancesOf(def, user)
+  // a project (the board filtered by one — ?project=): only its cases; the project must be one this person is in
+  const pj = filters.project ? await PJ.projectOf(user, filters.project) : null
+  const rows = await instancesOf(def, user, pj ? await PJ.instancesOf(pj.id) : null)
   const held = await heldOf(rows.flatMap((x) => x.todos.filter((t) => R.OPEN_TODO.includes(String(t.status))).map((t) => t.id)), deps)
-  const all = rows.map((x) => cardOf(columns, x, user, held))
+  // the project each case hangs on — named only to the people in that project (lib/boards/projects.js)
+  const [links, mineP] = await Promise.all([PJ.linksOf(rows.map((x) => x.i.proc_inst_id)).catch(() => new Map()), PJ.myProjects(user).catch(() => new Map())])
+  const all = rows.map((x) => {
+    const c = cardOf(columns, x, user, held)
+    const p = links.get(c.id)
+    return p && mineP.has(p) ? { ...c, project: { id: p, title: mineP.get(p) } } : c
+  })
   const now = Date.now()
   const neck = R.bottleneck(columns, all, now)
   const cards = R.filterCards(all, filters)
@@ -126,6 +146,9 @@ export async function getBoard(user, defId, filters = {}, deps = {}) {
     startForm: def.startForm ? { fields: def.startForm.fields || [] } : null, canStart: !!def.firstActivity,
     people: Object.fromEntries([...names].map(([k, p]) => [k, { name: p.name, picture: p.picture }])),
     me: { id: String(user.id), admin: await isAdmin(user) },
+    project: pj,
+    // the projects of this person's that cases on this board hang on (the board's 「프로젝트」 filter)
+    projects: [...new Map(all.filter((c) => c.project).map((c) => [c.project.id, c.project])).values()],
   }
 }
 

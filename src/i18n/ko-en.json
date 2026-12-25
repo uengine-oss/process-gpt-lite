@@ -23,7 +23,7 @@
   "약속과 프로젝트 마일스톤을 아침 8시에, 시간이 정해진 약속은 시작 전에도 알려 드려요. 미리 준비할 것이 있는 일정은 7일 전과 3일 전에도 챙겨요.": "Plans and milestones at 8 am, timed plans also before they start. When something needs preparing, reminders also come 7 and 3 days ahead.",
   "이 일정의 준비는 더 알리지 않아요": "No more preparation reminders for this plan",
   "일정이 바뀌었어요 — 준비한 것도 확인해 보세요.": "The plan changed — check what you prepared too.",
-  "완료 · 모두의 알림 종료": "Complete \u00b7 end reminders for everyone",
+  "완료 · 모두의 알림 종료": "Complete · end reminders for everyone",
   "삭제했어요": "Deleted",
   "이 주소(https 아님)에서는 Google 로그인을 앱으로 넘길 수 없어요. 앱에서 이메일로 계속해 주세요.": "This address is not https, so the Google sign-in cannot be handed to the app. Continue with email in the app.",
   "브라우저에서 Google 로그인을 마치면 이 앱으로 돌아와요.": "Finish signing in to Google in the browser and you will come back to this app.",
@@ -5396,9 +5396,114 @@
   "처리하는 중…": "Handing in…",
   "이 프로세스를 시작해요 — 첫 단계의 양식이에요. 보내면 다음 단계 담당에게 할 일이 가요.": "Start this process — this is its first step's form. Once sent, the next step's owner gets the work.",
   "이 프로세스의 첫 단계에는 양식이 없어요. 보내면 바로 시작해요.": "The first step of this process has no form. Sending starts it at once.",
-  "이 프로세스의 건이 어느 단계에 얼마나 쌓였는지 보고, 승인할 일을 한꺼번에 처리해요": "See how many of this process's cases piled up at which step, and hand in approvals together"
+  "이 프로세스의 건이 어느 단계에 얼마나 쌓였는지 보고, 승인할 일을 한꺼번에 처리해요": "See how many of this process's cases piled up at which step, and hand in approvals together",
+  "지금 단계를 여는 중…": "Opening the step now…",
+  "보드로": "Back to the board",
+  "건 전체 보기 →": "Whole case →",
+  "프로젝트에서 빼기": "Take it off the project",
+  "프로젝트에 묶기": "Add to a project",
+  "함께 진행 중인 단계": "Steps running together",
+  "다음 단계로 넘어가지 못했어요": "It didn't move on to the next step",
+  "엔진이 넘기다 멈췄거나, 갈림길의 조건에 맞는 길이 없었을 수 있어요.": "The engine may have stopped while moving it on, or no path matched the branch conditions.",
+  "엔진이 넘기다 멈췄을 수 있어요.": "The engine may have stopped while moving it on.",
+  "제출됐어요": "Handed in",
+  "엔진이 다음 단계로 옮기는 중이에요.": "The engine is moving it to the next step.",
+  "이 단계는 끝났어요": "This step is done",
+  "이 단계의 할 일이 없어요": "This step has no work item",
+  "엔진이 이 단계에 왔다고 적었지만 할 일을 만들지 않았어요.": "The engine recorded the case here but made no work item.",
+  "아직 이 단계에 오지 않았어요": "The case hasn't reached this step yet",
+  "지도에서 「진행」을 기다리는 단계예요": "This step waits for “Proceed” on the map",
+  "건 전체 화면에서 진행할 수 있어요.": "You can proceed from the whole case page.",
+  "에이전트가 오류로 멈췄어요": "The agent stopped on an error",
+  "에이전트가 하는 중이에요": "The agent is working on it",
+  "에이전트를 기다리는 중이에요": "Waiting for an agent",
+  "지시와 초안은 볼 수 있지만, 내는 것은 그 사람이 해요.": "You can see the instruction and the draft; they hand it in.",
+  "끝난 건이에요": "This case is finished",
+  "지도에서 바로 도는 건이에요": "This case runs straight from the map",
+  "건 전체 화면에서 봐요.": "See it on the whole case page.",
+  "다시 넘기는 중…": "Moving it on again…",
+  "다시 진행": "Move on again",
+  "다시 시도하는 중…": "Trying again…",
+  "이미 알렸어요": "Already told",
+  "관리자에게 알리기": "Tell the administrators",
+  "「다시 진행」은 이 단계가 낸 값 그대로 엔진에 다시 넘겨, 다음 단계부터 이어 가게 해요.": "“Move on again” hands this step in to the engine again with the same values, so the case goes on from the next step.",
+  "지시": "Instruction",
+  "에이전트 초안": "Agent's draft",
+  "에이전트가 초안을 쓰는 중이에요": "The agent is writing the draft",
+  "에이전트 초안이 없어요 — 아래 대화창에 쓰면 에이전트가 출력을 채워 줘요.": "No agent draft — write in the conversation below and the agent fills the output.",
+  "출력": "Output",
+  "확인하고 고친 뒤 아래에서 결정해요": "Check it, fix it, then decide below",
+  "에이전트가 출력을 고치는 중이에요": "The agent is changing the output",
+  "냈어요 — 엔진이 다음 단계로 옮겨요.": "Handed in — the engine moves it to the next step.",
+  "보드로 →": "To the board →",
+  "확인한 뒤 결정해요.": "Check it, then decide.",
+  "이 단계가 낸 것": "What this step handed in",
+  "이 단계는 값을 남기지 않았어요.": "This step left no values.",
+  "내는 중…": "Handing in…",
+  "출력 그대로 내기 → 다음 단계": "Hand in the output as it is → next step",
+  "피드백 보내기": "Send feedback",
+  "에이전트가 다시 써요": "The agent writes it again",
+  "에이전트가 출력을 고쳐요": "The agent changes the output",
+  "질문하기": "Ask a question",
+  "답만 받아요 · 재작업 아님": "Just an answer · not rework",
+  "이 건을 그만둬요": "Stop this case",
+  "이 단계의 에이전트에게 보내요 — 피드백대로 초안을 다시 쓰고, 다 쓰면 출력에 채워져요.": "Goes to this step's agent — it writes the draft again by your feedback and fills the output when done.",
+  "대화의 에이전트가 피드백대로 출력을 고쳐 채워요. 내는 것은 결정 단추를 누를 때예요.": "The conversation's agent changes the output by your feedback. Nothing is handed in until you press a decision button.",
+  "무엇을 어떻게 고칠지 적어 주세요": "Write what to change and how",
+  "피드백 글": "Feedback",
+  "⌘/Ctrl + Enter 로 보내기": "Send with ⌘/Ctrl + Enter",
+  "진행 상황 · 까닭 · 앞 단계 산출물의 내용 같은 것을 물어요. 질문은 작업 지시가 아니라서 아무것도 바뀌지 않아요.": "Ask about progress, reasons or what the earlier outputs say. A question is not a work instruction — nothing changes.",
+  "묻고 싶은 것": "What you want to ask",
+  "질문 보내기": "Send question",
+  "버림 확인": "Confirm discard",
+  "이 건을 버릴까요?": "Discard this case?",
+  "열린 단계를 멈추고, 보드와 목록에서 빠져요. 관리자는 Classic 의 휴지통에서 되살릴 수 있어요.": "Its open steps stop and it leaves the boards and lists. An administrator can restore it from Classic's trash.",
+  "까닭(선택 — 건의 대화에 남아요)": "Reason (optional — kept in the case's conversation)",
+  "버리는 중…": "Discarding…",
+  "완료 기준을 모두 체크해야 낼 수 있어요.": "Tick every completion criterion to hand it in.",
+  "이 단계의 출력에 대해 에이전트와 이야기해요": "Talk this step's output through with the agent",
+  "초안을 고치지 못했어요.": "Couldn't change the draft.",
+  "에이전트가 다시 쓴 초안을 출력에 채웠어요.": "Filled the output with the draft the agent wrote again.",
+  "대화의 에이전트가 피드백대로 출력을 고쳤어요.": "The conversation's agent changed the output by your feedback.",
+  "피드백을 이 단계의 에이전트에게 보냈어요 — 다시 쓴 초안이 오면 출력에 채워져요.": "Feedback sent to this step's agent — the draft it writes again fills the output.",
+  "진행 중인 건 목록 →": "Cases in progress →",
+  "프로젝트 거르기 풀기": "Clear the project filter",
+  "모든 프로젝트": "All projects",
+  "보드 →": "Board →",
+  "지금 단계 업무 화면 →": "Work screen for the step now →",
+  "출력을 어떻게 고칠지 에이전트에게 말하기": "Tell the agent how to change the output",
+  "버린 건이에요": "This case was discarded",
+  "이 건은 버렸어요. 앞 단계 산출물은 볼 수 있지만, 다시 진행 · 피드백은 하지 않아요.": "This case was discarded. You can still see the earlier steps’ outputs, but it is not moved on and takes no feedback."
  },
  "patterns": [
+  [
+   "{0} 전에 버렸어요. 앞 단계 산출물은 볼 수 있지만, 다시 진행 · 피드백은 하지 않아요.",
+   "Discarded {0} ago. You can still see the earlier steps’ outputs, but it is not moved on and takes no feedback."
+  ],
+  [
+   "「{0}」 단계는 {1} 전에 끝났는데, 다음 「{2}」이 시작되지 않았어요.",
+   "The step “{0}” finished {1} ago, but the next one, “{2}”, never started."
+  ],
+  [
+   "{0}째 — 에이전트가 이 일을 아직 가져가지 않았어요.",
+   "{0} so far — no agent has taken this work yet."
+  ],
+  [
+   "「{0}」으로 냈어요 — 엔진이 다음 단계로 옮겨요.",
+   "Handed in as “{0}” — the engine moves it to the next step."
+  ],
+  [
+   "함께 진행 중인 「{0}」 단계를 기다려요.",
+   "Waiting for “{0}”, running alongside."
+  ],
+  [
+   "{0} 전 · 아래 출력에 채워 두었어요",
+   "{0} ago · filled into the output below"
+  ],
+  [
+   "「{0}」으로 내기 → 다음 단계",
+   "Hand in as “{0}” → next step"
+  ],
   [
    "업무 키트 1 · 참조 {0}",
    "Work kit 1 · references {0}"
@@ -5414,6 +5519,38 @@
   [
    "프로젝트 이름을 「{0}」으로 바꿨어요",
    "Renamed the project to “{0}”"
+  ],
+  [
+   "관리자 {0}명에게 알렸어요",
+   "Told {0} administrators"
+  ],
+  [
+   "에이전트가 고친 칸: {0}",
+   "Fields the agent changed: {0}"
+  ],
+  [
+   "{0} 전 · 보낸 피드백",
+   "Feedback sent {0} ago"
+  ],
+  [
+   "프로젝트 「{0}」의 건만",
+   "Only the cases of project “{0}”"
+  ],
+  [
+   "{0} 전에 끝났어요.",
+   "Finished {0} ago."
+  ],
+  [
+   "최근 움직임 {0} 전",
+   "last moved {0} ago"
+  ],
+  [
+   "{0} 님의 차례예요",
+   "It's {0}'s turn"
+  ],
+  [
+   "{0} 전에 냈어요",
+   "handed in {0} ago"
   ],
   [
    "{0} (바꿀 때만)",
@@ -5750,6 +5887,10 @@
   [
    "{0}건 더 보기",
    "Show {0} more"
+  ],
+  [
+   "프로세스 {0}건",
+   "Processes {0}"
   ],
   [
    "저장됨 · {0}",
@@ -12524,6 +12665,11 @@
    "section.col .gate",
    "승인",
    "Approval"
+  ],
+  [
+   "[data-testid=\"work-discard\"]",
+   "버림",
+   "Discard"
   ]
  ],
  "따로 관리되는 폴더 · 링크 · git 제어 파일": "Folders managed on their own · links · git control files",

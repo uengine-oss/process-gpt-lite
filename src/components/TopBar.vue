@@ -32,9 +32,10 @@ const tab = computed(() => (route.path.startsWith('/team-activity') ? 'team' : r
 const tabs = computed(() => [...(narrow.value ? [{ id: 'home', label: '홈' }] : []), { id: 'chat', label: '채팅' }, { id: 'project', label: '프로젝트' }, { id: 'team', label: '팀' }, { id: 'folders', label: '지식' }, { id: 'routine', label: '프로세스' }])
 function go(id) {
   if (id === 'project') return router.push('/projects')
-  // 「프로세스」 opens the company's process map (Lite's processes are seen and improved there); the routine list — Lite's cases and the
-  // classic ones (Process GPT 본판) — is a link on it. A company without the map (no Ontological DB) gets the list.
-  if (id === 'routine') return router.push(app.me?.ontology === false ? '/routines' : '/process-map')
+  // 「프로세스」 opens the process boards (change process-board-first-workitem-view, PO 12-25 녹화 0:10 「프로세스 탭을 누르면 기본이 보드가 나오게」):
+  // the hub of the company's processes, the busiest first. The company's process map and the routine list (Lite's cases and the classic
+  // ones) are links on it.
+  if (id === 'routine') return router.push('/boards')
   if (id === 'folders') return router.push('/folders')
   if (id === 'team') return router.push('/team-activity')
   if (narrow.value) app.dockOpen = id === 'home'

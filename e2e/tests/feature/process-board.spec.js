@@ -6,7 +6,7 @@
 //   F-PB-01 (PC 1280 · 밝게) 회사 프로세스 지도의 「영업 관리(가상)」 → 「보드」 → 그 정의의 보드: 열 = 단계, 병목(계약 승인 4건) 강조, 병렬 건은 두 열
 //   F-PB-02 (PC) 거르기 — 단계 · 담당 · 찾는 말 · 상태
 //   F-PB-03 (PC) 정하윤이 계약 승인 열에서 일괄 처리 — 3건을 골라 승인 → 건마다 「처리됨」 → 엔진이 계약 체결로 옮김(병목이 풀림)
-//   F-PB-04 (PC) 카드를 누르면 기존 인스턴스 화면
+//   F-PB-04 (PC) 카드를 누르면 그 열의 단계로 지금 단계 업무 화면(change process-board-first-workitem-view — 「건 전체 보기」가 기존 인스턴스 화면)
 //   F-PB-05 (PC) 윤가람의 「＋ 신청」 — 정의의 첫 단계 양식(채팅의 시작 양식 FormCard 그대로) → 기존 프로세스 시작 → 상담 · 요구 파악에 새 카드
 //   F-PB-06 (휴대폰 390 · 어둡게 · PC 어둡게 · 영어) 열을 옆으로 넘기는 보드 · 넘침 없음
 // 자기 스택(lib/localStack.js — 회사 process-board-ui, 회사 그래프는 메모리 대역)과 엔진 대역(lib/fakeCompletion.js — 개발 맥에는 이 회사의 엔진이
@@ -172,11 +172,15 @@ test('F-PB-03 계약 승인 일괄 처리 — 엔진의 제출로 건마다', as
   expect(p.errors).toEqual([])
 })
 
-test('F-PB-04 카드 → 기존 인스턴스 화면', async ({ browser }) => {
+test('F-PB-04 카드 → 지금 단계 업무 화면 → 건 전체 보기', async ({ browser }) => {
   const p = await open(browser, HAYUN, WIDE, `/boards/${SD.PID}`)
   await col(p, 'a_demo').getByTestId('board-card-item').filter({ hasText: '다온물류' }).locator('button.cb').click()
-  await expect(p).toHaveURL(/\/routines\/sales_mgmt_demo\./)
-  await expect(p.getByText('다온물류(가상) · Process GPT').first()).toBeVisible({ timeout: 20_000 })
+  await expect(p).toHaveURL(/\/routines\/sales_mgmt_demo\.[^/]+\/work\?step=a_demo/)
+  await expect(p.getByTestId('work-step')).toHaveText('제안 · 데모', { timeout: 20_000 })
+  await expect(p.getByText('다온물류(가상) · Process GPT').first()).toBeVisible()
+  await p.getByTestId('work-full').click()
+  await expect(p).toHaveURL(/\/routines\/sales_mgmt_demo\.[^/]+$/)
+  await expect(p.locator('[data-test="instance-definition"]')).toBeVisible({ timeout: 20_000 })
   await shot(p, 'pb04-instance-1280')
   expect(p.errors).toEqual([])
 })

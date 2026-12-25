@@ -13,6 +13,9 @@ import MailConnect from '../components/MailConnect.vue'
 import SettingsSheet from '../components/SettingsSheet.vue'
 import Typewriter from '../components/Typewriter.vue'
 import InstanceHeader from '../components/InstanceHeader.vue'
+import WorkPanel from '../components/board/WorkPanel.vue'
+import ProjectProcesses from '../components/board/ProjectProcesses.vue'
+import { redraftHandler } from '../components/board/workBridge.js'
 import ConversationBar from '../components/ConversationBar.vue'
 import ConversationMoveSheet from '../components/ConversationMoveSheet.vue'
 import RoomTrash from '../components/RoomTrash.vue'
@@ -150,6 +153,9 @@ function sendFromHome(text, o) {
 }
 const newProject = computed(() => app.mode === 'project' && !route.params.id)
 const instMode = computed(() => !!route.params.instId)
+// 지금 단계 업무 화면 (/routines/<instId>/work — change process-board-first-workitem-view): the case at its step now over its conversation
+const workMode = computed(() => instMode.value && !!route.meta.work)
+const workMine = computed(() => workMode.value && app.work?.state === 'mine' && !!app.work?.form?.fields?.length)
 // a working copy's sub-room (src/projectForks.js): what its composer says — someone else's takes words that do not go to the AI, a closed
 // one (merged · discarded · its maker left) is read only
 const forkComposer = computed(() => composerOf(app.forkNow, app.active, app.me?.user?.id))
@@ -179,6 +185,7 @@ async function syncRoute() {
   if (!ready.value) return
   clearInterval(poll)
   if (!route.params.instId) app.instance = null
+  if (!route.meta.work) app.work = null
   instError.value = ''
   instLoading.value = false
   app.convFilter = app.mode === 'chat' && route.params.cid ? decodeURIComponent(route.params.cid) : null
@@ -191,9 +198,14 @@ async function syncRoute() {
   else if (route.params.instId) {
     const id = String(route.params.instId)
     if (app.instance?.inst?.proc_inst_id !== id) { app.instance = null; app.activeId = null }
+    if (route.meta.work && (app.work?.instId !== id || app.work?.asked !== String(route.query.step || ''))) app.work = null
     instLoading.value = !app.instance
     try {
-      await app.openInstance(id, () => seq === routeSeq)
+      if (route.meta.work) {
+        await app.openWork(id, String(route.query.step || ''), () => seq === routeSeq)
+        // a case run from the company's process map has its own page (its flowchart, its controls)
+        if (seq === routeSeq && app.work?.state === 'map') return router.replace(`/routines/${encodeURIComponent(id)}`)
+      } else await app.openInstance(id, () => seq === routeSeq)
     } catch (e) {
       if (seq === routeSeq) instError.value = e.message || '프로세스를 열지 못했어요'
     } finally {
@@ -300,6 +312,12 @@ async function openNotification({ detail: n }) {
 // (a phone's Home tab covers the chat: not shown then)
 setViewing(({ room, thread }) => !settings.value && (room ? team.open && team.active === room : !!thread && app.activeId === thread && !mobileHome.value))
 onMounted(async () => {
+  // a case's page opened from a link (a board's card, a Home card): its read starts now, beside the app's first load — not after it (2026-12-25
+  // PO recording: the page blank for 3 · 4 seconds); the open in syncRoute takes it
+  if (route.params.instId) {
+    const id = encodeURIComponent(String(route.params.instId))
+    app.prefetch(route.meta.work ? `/work/${id}${route.query.step ? `?step=${encodeURIComponent(String(route.query.step))}` : ''}` : `/instances/${id}`)
+  }
   window.addEventListener('pgl:open-notification', openNotification)
   // opened by a notification while the app was closed (public/sw.js: …/chat?notify=<the card>)
   if (route.query.notify) {
@@ -333,6 +351,8 @@ async function onSend(text, o = {}) {
   }
   // (the instance is still loading or failed: nothing to send it to yet)
   if (instMode.value && !app.instance) return
+  // the work screen, a step of this person's: the words go to the step's output (the agent fills the form — WorkPanel, workBridge.js)
+  if (workMine.value && redraftHandler()) return redraftHandler()(text)
   if (instMode.value && app.instance) {
     // questions on an instance page carry its state so the agent can answer about it
     return app.send(text, app.activeId, instanceContext(app.instance), undefined, { refs })
@@ -388,10 +408,11 @@ function onConnect() {
 
       <div class="center" :class="{ rside: artW > 0, doc: app.docSide }">
         <ChatColumn v-if="ready && !mobileHome && !threadSheet && (app.activeId || newProject)" :key="colKey"
-          :placeholder="newProject && !app.activeId ? '새 프로젝트에서 할 일을 적어 주세요' : instMode ? '이 프로세스에 대해 물어보기' : app.convFilter ? '이 대화에 이어서 묻기' : forkComposer ? forkComposer.text : app.topicFilter ? '이 주제에 이어서 묻기' : 'process gpt에 메시지 보내기'"
+          :placeholder="newProject && !app.activeId ? '새 프로젝트에서 할 일을 적어 주세요' : workMine ? '출력을 어떻게 고칠지 에이전트에게 말하기' : instMode ? '이 프로세스에 대해 물어보기' : app.convFilter ? '이 대화에 이어서 묻기' : forkComposer ? forkComposer.text : app.topicFilter ? '이 주제에 이어서 묻기' : 'process gpt에 메시지 보내기'"
           :read-only="!!forkComposer?.readOnly"
           :empty-text="newProject ? '' : ''" :keep-top="instMode" :aside-room="artLayout === 'pile' ? pileRoomAt : null" :aside-clear="artLayout === 'pile' ? pileClearAt : null" @send="onSend" @connect="onConnect">
-          <template v-if="instMode && app.instance" #header><InstanceHeader :data="app.instance" @refresh="app.refreshInstance()" /></template>
+          <template v-if="workMode && app.instance" #header><WorkPanel :work="app.work" :instance="app.instance" @refresh="app.refreshWork()" /></template>
+          <template v-else-if="instMode && app.instance" #header><InstanceHeader :data="app.instance" @refresh="app.refreshInstance()" /></template>
           <template v-else-if="app.mode === 'chat' && app.activeId === app.mainThread?.id" #header><ConversationBar /></template>
           <!-- a project: its folder (when it works in one) and its sub-topics (the same bar as the main chat's conversations — src/projectTopics.js) -->
           <!-- (its people are with its principles, in the files' box — the list or the pile: components/ProjectMembers.vue) -->
@@ -401,6 +422,8 @@ function onConnect() {
             <template v-else>
               <ProjectFolderBar v-if="app.active?.folder?.mode === 'project'" :thread="app.active" />
               <ConversationBar :project="app.active" />
+              <!-- the process cases hung on this project → the boards for it (change process-board-first-workitem-view) -->
+              <ProjectProcesses v-if="app.active?.id && app.active?.kind === 'project'" :project-id="String(app.active.id)" />
               <ForkBar :thread="app.active" />
             </template>
           </template>
@@ -410,7 +433,8 @@ function onConnect() {
         <div v-if="newProject && !app.activeId && !narrow" class="np serif">
           <Typewriter text="프로젝트는 장기적인 작업과 경험을 정리하기 위한 공간입니다." :cps="18" />
         </div>
-        <div v-if="ready && instMode && !app.instance && (instLoading || instError)" class="iload" data-test="instance-loading">
+        <!-- (shown from the first paint — before the app's first load is done, not a blank page) -->
+        <div v-if="instMode && !app.instance && (!ready || instLoading || instError)" class="iload" data-test="instance-loading">
           <template v-if="instError">
             <p>{{ instError }}</p>
             <div class="ibtns">

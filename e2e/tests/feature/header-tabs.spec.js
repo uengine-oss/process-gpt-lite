@@ -12,7 +12,7 @@
 //   F-HTO-06 회귀: PC 1280 은 알약이 전과 같은 가운데 · 밀리지 않음, 휴대폰 390 은 전과 같은 알약(홈 첫 탭 · 72px 안쪽 · 옆으로 밀림)
 //   F-HTO-07 밤 테마(가로 800): 겹치지 않음 · 켜진 탭의 글자가 읽힘
 // 자기 스택(lib/localStack.js: 회사 header-tabs-ui 의 BFF + Vite, 8981 · 5381 부터 빈 포트 — RT_API_FROM · RT_WEB_FROM)을 띄우고 지운다. 모델 ·
-// 에이전트 · 오피스 호스트 · 회사 지도(Ontological)는 부르지 않는다(「프로세스」는 진행 목록 /routines 를 연다). 사람 · 회사는 지어낸 것(윤가람 ·
+// 에이전트 · 오피스 호스트 · 회사 지도(Ontological)는 부르지 않는다(「프로세스」는 프로세스 보드 목록 /boards 를 연다). 사람 · 회사는 지어낸 것(윤가람 ·
 // 가나정밀). HTO_LABEL=before 로 돌리면 측정 표를 hto-measure-before.* 로 남긴다(고치기 전 코드).
 //   cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/header-tabs.spec.js
 import { test, expect } from '@playwright/test'
@@ -29,7 +29,7 @@ const HEIGHT = { 390: 844, 768: 1024, 800: 500, 900: 600, 1000: 750, 1280: 800 }
 // a phone · a tablet (a finger, no hover) up to 1024, a PC above
 const deviceAt = (w, h = HEIGHT[w] || 800) => (w <= 1024 ? { viewport: { width: w, height: h }, hasTouch: true, isMobile: true } : { viewport: { width: w, height: h } })
 // what each tab opens (a company without the map store: 「프로세스」 → the process list)
-const OPENS = { chat: '/chat', project: '/projects', team: '/team-activity', folders: '/folders', routine: '/routines' }
+const OPENS = { chat: '/chat', project: '/projects', team: '/team-activity', folders: '/folders', routine: '/boards' }
 const LABELS = { ko: ['채팅', '프로젝트', '팀', '지식', '프로세스'], en: ['Chat', 'Projects', 'Team', 'Knowledge', 'Processes'] }
 // (not serial: each test opens its own pages, so one failing — the code before this change — does not skip the rest)
 test.use({ channel: 'chromium' })
@@ -360,7 +360,7 @@ test('F-HTO-06 회귀 — PC 1280: 알약은 전과 같은 가운데 · 밀리�
   await shot(p, 'hto-06-390-chat')
   await tab(p, 'routine').scrollIntoViewIfNeeded()
   await tab(p, 'routine').tap()
-  await expect.poll(() => new URL(p.url()).pathname, { timeout: 15_000 }).toBe('/routines')
+  await expect.poll(() => new URL(p.url()).pathname, { timeout: 15_000 }).toBe('/boards')
   expect(p.errors).toEqual([])
   await p.context().close()
 })
