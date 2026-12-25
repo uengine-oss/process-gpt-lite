@@ -30,12 +30,20 @@ const api = computed(() => {
 const d = ref(null)
 const err = ref('')
 let reads = 0
-async function load() {
+const inCol = (b, k) => !!b?.cards?.some((x) => x.id === current.value && x.stages.includes(k))
+// late: a held read (below) is shown now whatever it says
+async function load(late = false) {
   if (!from.value) return
   const n = ++reads
   const want = asked.value
   try {
     const r = await call(api.value)
+    // (the engine's word of the move can come before the work screen has read its new step: the column without the open card is not shown in
+    // between — the board stays as it was until the address follows, and a few seconds later as it is, when it does not)
+    if (n === reads && !late && want === colKey.value && inCol(d.value, want) && !inCol(r, want) && r.cards?.some((x) => x.id === current.value)) {
+      clearTimeout(held); held = setTimeout(() => { if (asked.value === want) load(true) }, 4000)
+      return
+    }
     if (n === reads) { d.value = r; err.value = ''; colKey.value = want; show() }
   } catch (e) { if (n === reads) { err.value = e.message; colKey.value = want } }
 }
@@ -52,12 +60,12 @@ const now = ref(Date.now())
 const wait = (card) => (card.since?.[colKey.value] ? (d.value?.now || now.value) - card.since[colKey.value] : null)
 const current = computed(() => String(route.params.instId || ''))
 const open = (x) => router.push(cardPage(x, colKey.value, from.value?.to))
-let off = null, soon = null, every = null
+let off = null, soon = null, every = null, held = null
 onMounted(() => {
-  off = events((t) => { if (t === 'process' || t === 'reconnect') { clearTimeout(soon); soon = setTimeout(load, 800) } })
+  off = events((t) => { if (t === 'process' || t === 'reconnect') { clearTimeout(soon); soon = setTimeout(() => load(), 800) } })
   every = setInterval(() => { now.value = Date.now(); if (document.visibilityState === 'visible') load() }, 30000)
 })
-onBeforeUnmount(() => { off?.(); clearTimeout(soon); clearInterval(every) })
+onBeforeUnmount(() => { off?.(); clearTimeout(soon); clearTimeout(held); clearInterval(every) })
 </script>
 
 <template>

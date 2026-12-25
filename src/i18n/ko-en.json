@@ -5549,6 +5549,10 @@
    "Handed in as “{0}” — the engine moves it to the next step."
   ],
   [
+   "「{0}」로 냈어요 — 엔진이 다음 단계로 옮겨요.",
+   "Handed in as “{0}” — the engine moves it to the next step."
+  ],
+  [
    "함께 진행 중인 「{0}」 단계를 기다려요.",
    "Waiting for “{0}”, running alongside."
   ],
@@ -5558,6 +5562,10 @@
   ],
   [
    "「{0}」으로 내기 → 다음 단계",
+   "Hand in as “{0}” → next step"
+  ],
+  [
+   "「{0}」로 내기 → 다음 단계",
    "Hand in as “{0}” → next step"
   ],
   [
@@ -12457,11 +12465,19 @@
    "Handed in with “{0}” — now at “{1}”."
   ],
   [
+   "「{0}」로 냈어요 — 이제 「{1}」 단계예요.",
+   "Handed in with “{0}” — now at “{1}”."
+  ],
+  [
    "냈어요 — 이제 「{0}」 단계예요.",
    "Handed in — now at “{0}”."
   ],
   [
    "「{0}」으로 냈어요 — 이 건은 끝났어요.",
+   "Handed in with “{0}” — this case is over."
+  ],
+  [
+   "「{0}」로 냈어요 — 이 건은 끝났어요.",
    "Handed in with “{0}” — this case is over."
   ],
   [

@@ -189,8 +189,10 @@ test('F-PCF-02 「＋ 신규」 → 접수 → 승인하면 건을 따라간다'
   await expect(left(p).locator('[data-current="1"]')).toHaveCount(1)
   await shot(p, 'pcf02-intake-1280')
   await output(p).fill('회의실 의자 12개 — 3층 회의실, 이번 달 안에')
-  // from the press to the next step on screen: the work panel and the left column never go away
-  await p.evaluate(() => { window.__gone = []; const see = () => { for (const k of ['work-panel', 'work-board-list', 'work-step']) if (!document.querySelector(`[data-testid="${k}"]`)) window.__gone.push(k); if (document.querySelector('[data-testid="work-loading"]')) window.__gone.push('loading'); window.__raf = requestAnimationFrame(see) }; see() })
+  // from the press to the next step on screen: the work panel, the left column and the open card in it never go away — also when the engine's
+  // word of the move reaches the column before the work screen has read its new step (that read is slow here)
+  await p.route('**/api/work/**', async (r) => { if (r.request().method() === 'GET') await new Promise((ok) => setTimeout(ok, 2500)); await r.continue().catch(() => {}) })
+  await p.evaluate(() => { window.__gone = []; const see = () => { for (const k of ['work-panel', 'work-board-list', 'work-step']) if (!document.querySelector(`[data-testid="${k}"]`)) window.__gone.push(k); if (document.querySelector('[data-testid="work-loading"]')) window.__gone.push('loading'); if (!document.querySelector('[data-testid="work-board-list"] [data-current="1"]')) window.__gone.push('card'); window.__raf = requestAnimationFrame(see) }; see() })
   await p.getByTestId('work-decide').click()
   await expect(p.getByTestId('work-step')).toContainText('검토')
   await expect(left(p)).toHaveAttribute('data-col', actId('검토'))
@@ -202,6 +204,7 @@ test('F-PCF-02 「＋ 신규」 → 접수 → 승인하면 건을 따라간다'
   await expect(p.getByTestId('work-release')).toHaveCount(0)
   await p.waitForTimeout(1500)
   expect(await p.evaluate(() => { cancelAnimationFrame(window.__raf); return [...new Set(window.__gone)] })).toEqual([])
+  await p.unroute('**/api/work/**')
   // named from what the intake says, on the screen too
   await expect.poll(() => nameOf(inst)).toContain('회의실 의자 12개')
   await expect(p.locator('[data-testid="work-panel"] .case')).toContainText('회의실 의자 12개', { timeout: 15_000 })
@@ -250,6 +253,8 @@ test('F-PCF-04 거부 — 까닭을 적고 끝난다, 되돌아가는 길은 처
   await expect(left(p).locator('[data-current="1"]')).toHaveCount(1)
   expect((await S.q('select status::text as s from bpm_proc_inst where proc_inst_id=$1', [inst]))[0].s).toBe('COMPLETED')
   await expect(p.getByTestId('work-step')).toHaveText('완료')
+  await p.waitForTimeout(3000)
+  await expect(p.getByTestId('work-sent')).toContainText('「거부」로 냈어요 — 이 건은 끝났어요')
   await shot(p, 'pcf04-rejected-1280')
   await left(p).getByTestId('work-board-back').click()
   await expect(cards(p, '__done')).toHaveCount(1, { timeout: 30_000 })

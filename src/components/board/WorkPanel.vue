@@ -32,6 +32,7 @@ import { useApp } from '../../stores/app.js'
 import { call, span } from './boardApi.js'
 import { boardFromOf } from './boardFrom.js'
 import { narrow } from '../../viewport.js'
+import { ro } from '../../josa.js'
 import { setRedraft, clearRedraft } from './workBridge.js'
 
 const props = defineProps({ work: { type: Object, default: null }, instance: { type: Object, default: null } })
@@ -98,8 +99,8 @@ const sent = ref(null)
 // (the step it was handed in on: its form and buttons give way to the line; the next step — this person's too, as on the map — has its own)
 const sentHere = computed(() => !!sent.value && sent.value.todoId === w.value?.todoId)
 const sentLine = computed(() => {
-  const did = sent.value?.decided ? `「${sent.value.decided}」으로 냈어요` : '냈어요'
-  return sentHere.value ? `${did} — 엔진이 다음 단계로 옮겨요.` : w.value?.state === 'closed' ? `${did} — 이 건은 끝났어요.` : `${did} — 이제 「${w.value?.step?.name || ''}」 단계예요.`
+  const did = sent.value?.decided ? `「${sent.value.decided}」${ro(sent.value.decided)} 냈어요` : '냈어요'
+  return w.value?.state === 'closed' ? `${did} — 이 건은 끝났어요.` : sentHere.value ? `${did} — 엔진이 다음 단계로 옮겨요.` : `${did} — 이제 「${w.value?.step?.name || ''}」 단계예요.`
 })
 const formRef = ref(null)
 const listEl = ref(null)
@@ -424,7 +425,7 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
             <template v-if="choice">
               <button v-for="(o, n) in choice.options" :key="o.key" type="button" class="ab press" :class="{ main: n === 0 }" :disabled="!!busy || redrafting || !!w.drafting"
                 :data-choice="o.key" data-testid="work-decide" @click="decide(o.key)">
-                <b>{{ busy === String(o.key) ? '내는 중…' : o.label }}</b><span class="sub2">「{{ o.label }}」으로 내기 → 다음 단계</span>
+                <b>{{ busy === String(o.key) ? '내는 중…' : o.label }}</b><span class="sub2">「{{ o.label }}」{{ ro(o.label) }} 내기 → 다음 단계</span>
               </button>
             </template>
             <template v-else-if="ways">
