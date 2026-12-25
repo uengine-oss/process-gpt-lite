@@ -41,3 +41,8 @@
 - 통과 뒤 코드만 고침(문서 해시 밖, design 결정 4 그대로): 보관본에 서명할 때도 넘기기와 같은 「없음」 판정(400 · 404 · `NoSuchKey`, `roomStore.js` `storageMissing`)을 쓴다 — 10:34 검증의 경고 B2. 단위 시험에 서명 400 → 404 추가.
 - 마지막 시험(12-25 10:50 무렵): 단위 GRH 관련 6개 파일 53/53, 저장소 · 내려받기 · 산출물 관련 8개 파일 93/93, 화면 F-GRH-01~05 6/6(27.5초), `npx vite build` 통과. 회귀로 `file-download.spec.js`도 돌렸다 — F-FD-04 하나만 실패(기대 「폴더에 저장했어요」, 화면 「지식에 저장했어요 · 이력에 남았어요」: origin/main 의 화면 문구가 이미 바뀌어 main 에서도 같은 실패, 이 변경과 무관), 나머지 10건 통과. 그 시험이 바꾼 `openspec/specs/file-download/e2e/results/` 사진은 되돌렸다.
 - 남긴 경고(10:34 검증, 위임 판단): A3-1 사람이 올린 첨부 등 저장 키 · 주소가 있는 파일의 장애는 예전 안내 그대로(이 change는 대화방 보관본만), A4-1 보기 전용 보관본의 「내려받기」는 누를 때의 보관본을 받는다(그사이 다음 턴이 덮으면 화면과 다를 수 있음 — 열린 판을 다시 받으려면 그 5분 주소가 필요해 택하지 않음), A3-4 proposal의 녹화 링크는 보드 관례, A5 `browser-current-output-picker`(PR #328)와 `localCopy` 한 줄 충돌 — 합칠 때 `!live && inWorkspace && (!root || remoteCard)`(이 가지는 이미 이 조건).
+- PR · 2026-12-25 · https://github.com/uengine-oss/process-gpt-lite/pull/329 (가지 feat/generated-report-handoff → main, 초안 아님)
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-25 10:43
