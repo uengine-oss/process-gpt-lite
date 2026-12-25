@@ -6,6 +6,7 @@ import { connectWithCare } from '../googleConnect.js'
 import { api } from '../api.js'
 // (sandbox and host paths in an answer read as file names: src/paths.js)
 import { hidePaths } from '../paths.js'
+import ModelRetryReply from './ModelRetryReply.vue'
 import SkillShareCard from './SkillShareCard.vue'
 // 스킬의 「내 fork」 카드 · 「내 fork 에 담을까요?」 (change skill-fork-lifecycle)
 import SkillForkCard from './skills/SkillForkCard.vue'
@@ -489,6 +490,7 @@ onMounted(async () => {
       <!-- 팀 맥락 공유: 이 요청에 붙인 다른 대화 맥락(답 위 칩) -->
       <ReferChips v-if="c.refer" part="used" :refer="c.refer" :thread="msg.thread_id" :key="c.refer.refer_id || 'off'" />
     </template>
+    <ModelRetryReply v-else-if="msg.kind === 'text' && c.modelRetry" :key="c.modelRetry.id" :content="c" />
     <template v-else-if="msg.kind === 'text'">
       <!-- the answer of a CLI on my PC (its last words at the end of a turn) -->
       <small v-if="c.localAgent?.label" class="via" data-test="msg-local-answer">{{ c.localAgent.label }} · {{ c.localAgent.where || '내 PC' }}<template v-if="c.localAgent.handoff"><span v-if="c.localAgent.device" data-no-i18n>({{ c.localAgent.device }})</span> · <span data-test="msg-local-handoff">Lite 가 넘김</span></template></small>
@@ -854,7 +856,8 @@ onMounted(async () => {
     <button v-else-if="msg.kind === 'chip' && c.go === 'accounts'" class="chip link press" data-test="google-accounts-chip" @click="router.push('/settings/accounts')">
       <Icon :name="chipIcon[c.icon] || 'refresh'" :size="16" /> <span class="ct">{{ c.text }}</span> <Icon name="chevron" :size="14" />
     </button>
-    <div v-else-if="msg.kind === 'chip'" class="chip" :class="{ alarm: c.alarm === 'strong' }" :data-test="c.alarm === 'strong' ? 'alarm-strong-chip' : null"><Icon :name="chipIcon[c.icon] || 'check'" :size="16" /> {{ c.text }}</div>
+    <!-- (an alarm level's chip — server lib/alarms.js chipFor: data-alarm is the level kept · changed by the person's words) -->
+    <div v-else-if="msg.kind === 'chip'" class="chip" :class="{ alarm: c.alarm === 'strong' }" :data-test="c.alarm === 'strong' ? 'alarm-strong-chip' : c.alarm ? 'alarm-level-chip' : null" :data-alarm="c.alarm || null"><Icon :name="chipIcon[c.icon] || 'check'" :size="16" /> {{ c.text }}</div>
     <!-- 팀 맥락 공유: 관계있지만 아직 볼 수 없는 팀원의 맥락(답 아래 요청 후보) -->
     <ReferChips v-if="msg.role === 'agent' && c.refer_id" part="requestable" :refer-id="c.refer_id" :thread="msg.thread_id" />
     <!-- a document answer's trail too (its card is above; the text answer has it under its bubble) -->

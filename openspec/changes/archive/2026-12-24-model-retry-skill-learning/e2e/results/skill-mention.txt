@@ -1,0 +1,16 @@
+✔ SFL-U-10 다듬기 0.9 → refine · 그 스킬 (8.293375ms)
+✔ SFL-U-10 언급 0.85 → mention (0.344375ms)
+✔ SFL-U-10 관계없음 → none, 2단계는 묻지 않는다 (0.199792ms)
+✔ SFL-U-10 문턱 아래(다듬기 0.5 · 스킬 고르기 0.5) → none (1.250417ms)
+✔ SFL-U-10 시간 초과 · 모델 오류 → none(묻지 않음) (0.508834ms)
+✔ SFL-U-10 판정이 목록 밖 스킬을 고르면 판정이 없는 것 (0.154833ms)
+✔ SFL-U-10 회사가 끄면(enabled false) 묻지 않는다 · 스킬이 없으면 묻지 않는다 (0.104709ms)
+✔ 늦은 판정은 기다리지 않는다(waitMs) · 스킬 목록 상한 · 내 fork 가 있는 스킬이 먼저 (52.262916ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 320.748875

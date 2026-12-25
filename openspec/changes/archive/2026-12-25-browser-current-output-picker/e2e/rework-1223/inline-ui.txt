@@ -1,0 +1,14 @@
+ok  I-01 the chat leaves the file card out (answered on the task card) 
+ok  I-01 one 취소 on the page, on the task card 
+ok  I-02 the list scrolls on its own 
+ok  I-02 no file name runs out sideways 
+ok  I-02 the last file is in sight inside the list 
+ok  I-03 취소 sends { cancel: true } alone 
+ok  I-04 the full view scrolls when the card is taller than the window 
+ok  I-04 취소 in the full view sends { cancel: true } 
+ok  I-05 a file named 「취소」 is that file 
+ok  I-05 a choice that is not a file question has no 취소 
+ok  I-05 an approval's 취소 is still { value: 취소 } 
+ok  I-06 the phone Home 「답하러 가기」 opens the task card with 취소 
+ok  I-04 취소 in the phone full view sends { cancel: true } 
+13/13 checks · posted [{'cancel': True}, {'cancel': True}, {'value': '취소'}, {'value': '취소'}, {'cancel': True}]

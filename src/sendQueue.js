@@ -46,7 +46,7 @@ export function forgetAllUnsent(storage = globalThis.localStorage) {
 
 // ---------- kept in this browser ----------
 const KEY = (userId) => `pgl-unsent:${userId || 'me'}`
-const FIELDS = ['id', 'threadId', 'key', 'conv', 'text', 'context', 'files', 'refs', 'openDoc', 'agent', 'fresh', 'at', 'state', 'tries', 'error']
+const FIELDS = ['id', 'threadId', 'key', 'conv', 'text', 'context', 'files', 'refs', 'openDoc', 'agent', 'modelRetry', 'fresh', 'at', 'state', 'tries', 'error']
 const keep = (u) => Object.fromEntries(FIELDS.filter((k) => u[k] !== undefined).map((k) => [k, u[k]]))
 const valid = (u) => u && typeof u === 'object' && typeof u.id === 'string' && typeof u.threadId === 'string' && typeof u.text === 'string'
 export function loadUnsent(userId, storage = globalThis.localStorage) {

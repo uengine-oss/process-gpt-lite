@@ -38,6 +38,10 @@ export function slotsFor(item, { now = new Date(), prefs = {}, tz = null } = {})
   // the morning of the plan's day, as the person's clock reads it
   const day = item.allDay ? item.date : localParts(new Date(start), zone).date
   const morning = zonedToUtc(day, dayAt, zone).getTime()
+  // A first sync on the day can miss 08:00 by one tick. Keep the canonical due time for deduplication.
+  if (item.kind === 'project' && item.allDay && localParts(new Date(now), zone).date === day) {
+    return [{ slot: 'day', dueAt: new Date(morning) }]
+  }
   if (item.allDay) return morning > t ? [{ slot: 'day', dueAt: new Date(morning) }] : []
   const out = []
   const before = start - leadOf(prefs) * 60000
@@ -85,8 +89,13 @@ export function hideUrls(text, lang = 'ko') {
   })
 }
 
+// an http(s) address in a text left out (길 안내's search words — lib/agenda/place.js: a map app is given the place's words only, never an
+// address someone wrote) — the shape of an address, not its meaning
+export const dropUrls = (text) => String(text ?? '').replace(URL_RE, '')
+
 // where it was said: {kind: 'room', title} | {kind: 'mail', subject}
 export function sourceWords(src, lang = 'ko') {
+  if (src?.kind === 'project') return lang === 'en' ? (src.type === 'due' ? 'Project deadline' : 'Project milestone') : (src.type === 'due' ? '프로젝트 마감' : '프로젝트 마일스톤')
   if (src?.kind === 'room') {
     const t = clean(src.title, 40)
     return lang === 'en' ? (t ? `Agreed in the “${t}” conversation.` : 'Agreed in a team conversation.') : (t ? `「${t}」 대화에서 정했어요.` : '팀 대화에서 정했어요.')

@@ -1,5 +1,19 @@
 {
  "exact": {
+  "파일 선택을 취소했어요.": "File selection cancelled.",
+  "아주 긴급": "Urgent",
+  "참고": "For reference",
+  "알림 등급": "Notice level",
+  "안드로이드 앱에서 받을 때까지 울려요": "Rings on the Android app until you tap Got it",
+  "알림 한 번": "One notification",
+  "소리 없이 Home 목록에만": "On Home's list, without a sound",
+  "마일스톤 종류": "Milestone type",
+  "프로젝트 마일스톤": "Project milestone",
+  "약속과 프로젝트 마일스톤을 아침 8시에, 시간이 정해진 약속은 시작 전에도 알려 드려요. 미리 준비할 것이 있는 일정은 7일 전과 3일 전에도 챙겨요.": "Plans and milestones at 8 am, timed plans also before they start. When something needs preparing, reminders also come 7 and 3 days ahead.",
+  "이 일정의 준비는 더 알리지 않아요": "No more preparation reminders for this plan",
+  "일정이 바뀌었어요 — 준비한 것도 확인해 보세요.": "The plan changed — check what you prepared too.",
+  "완료 · 모두의 알림 종료": "Complete \u00b7 end reminders for everyone",
+  "삭제했어요": "Deleted",
   "이 주소(https 아님)에서는 Google 로그인을 앱으로 넘길 수 없어요. 앱에서 이메일로 계속해 주세요.": "This address is not https, so the Google sign-in cannot be handed to the app. Continue with email in the app.",
   "브라우저에서 Google 로그인을 마치면 이 앱으로 돌아와요.": "Finish signing in to Google in the browser and you will come back to this app.",
   "Google 로그인으로 가는 중…": "Going to Google sign-in…",
@@ -166,7 +180,31 @@
   "약속": "Plan",
   "약속 알림": "Plan reminders",
   "출장 준비": "Trip prep",
+  "준비": "Prep",
   "숙소 알아봐 줘": "Find me a place to stay",
+  "길 안내": "Directions",
+  "네이버 지도가 이 휴대폰에 없어요": "Naver Map isn't on this phone",
+  "카카오맵이 이 휴대폰에 없어요": "KakaoMap isn't on this phone",
+  "이 휴대폰에는 지도를 열 앱이 없어요": "No app on this phone can open a map",
+  "어디로 안내할까요?": "Where to?",
+  "이 곳으로 안내": "Go here",
+  "안내할 곳 없어요": "No place to go",
+  "어느 앱으로 열까요?": "Open with…",
+  "다음부터 이 앱으로": "Use this app from now on",
+  "다른 앱으로": "Another app",
+  "웹 지도로": "Web map",
+  "네이버 지도": "Naver Map",
+  "카카오맵": "KakaoMap",
+  "휴대폰에 맡기기": "Let the phone choose",
+  "매번 묻기": "Ask every time",
+  "길 안내 앱": "Directions app",
+  "Android 앱에서 쓰여요": "Used in the Android app",
+  "이 곳으로는 열 수 없어요.": "This place can't be opened.",
+  "안내할 곳을 적어 주세요.": "Say where to go.",
+  "100자 안으로 적어 주세요.": "Keep it within 100 characters.",
+  "고른 지도 앱에서 이 곳을 찾아요": "Finds this place in your map app",
+  "카카오 지도에서 이 곳을 찾아요": "Finds this place on Kakao Map",
+  "설치": "Install",
   "교통편 알아봐 줘": "Look into transport",
   "다시 알아봐 줘": "Look again",
   "맡기는 중…": "Handing it over…",
@@ -5249,6 +5287,37 @@
   "카드에서 승인": "Approved on a card",
   "브라우저 작업에서 직접 보여 주거나 승인한 방법이에요. 같은 사이트의 다음 작업은 묻지 않고 이 방법으로 해요. 결제 · 보내기 · 공유는 그대로 물어요.": "Ways you showed or approved in a browser task. Your next task on the same site goes this way without asking. Paying, sending and sharing still ask.",
   "이 서버에는 아직 저장할 곳이 없어요 — 프로젝트의 습관만 남아요": "This server has nowhere to keep them yet — only a project's habits are kept",
+  "바로 길 안내": "Direct directions",
+  "장소 글을 카카오 검색에 보내 정확한 곳을 찾아요. 찾은 곳으로 바로 길 안내를 열어요. 설정 › 계정 › 연결에서 언제든 끌 수 있어요.": "The place's words go to Kakao's search to find the exact place, and directions open straight to it. You can turn this off any time in Settings › Account › Connections.",
+  "끄고 검색으로 열기": "Turn off and search",
+  "정확한 곳을 찾고 있어요…": "Finding the exact place…",
+  "어느 곳인가요?": "Which one is it?",
+  "여기 없어요 · 검색으로 열기": "Not here · Search instead",
+  "티맵": "TMAP",
+  "카카오내비": "KakaoNavi",
+  "티맵이 이 휴대폰에 없어요": "TMAP isn't on this phone",
+  "카카오내비가 이 휴대폰에 없어요": "KakaoNavi isn't on this phone",
+  "티맵은 정확한 곳을 찾았을 때만 열 수 있어요. 검색으로 열 앱을 골라 주세요.": "TMAP opens only once the exact place is found. Choose an app to search with.",
+  "카카오내비는 정확한 곳을 찾았을 때만 열 수 있어요. 검색으로 열 앱을 골라 주세요.": "KakaoNavi opens only once the exact place is found. Choose an app to search with.",
+  "장소 글을 카카오 검색에 보내 정확한 곳을 찾고, 그곳으로 길 안내를 열어요. 끄면 지도 앱에서 장소 글을 검색해요.": "Sends the place's words to Kakao's search to find the exact place and opens directions to it. Off: the map app searches the words.",
+  "지도 키 · 바로 길 안내": "Map keys · Direct directions",
+  "약속의 「길 안내」가 장소를 검색하는 대신, 찾은 곳으로 바로 길 안내를 열어요. 키는 이 회사 것만 쓰고, 저장한 키는 다시 보여 주지 않아요.": "Instead of searching for a plan's place, 「Directions」 opens straight to the place found. Only this company's keys are used, and a saved key is never shown again.",
+  "바로 길 안내를 쓰고 있어요": "Direct directions are on",
+  "카카오 REST API 키가 없어 장소 검색으로 열어요": "No Kakao REST API key — directions open on a search",
+  "카카오 REST API 키": "Kakao REST API key",
+  "티맵 앱 키": "TMAP app key",
+  "카카오 네이티브 앱 키": "Kakao native app key",
+  "장소 글로 정확한 곳(좌표)을 찾을 때 이 서버만 써요. 이 키가 있어야 바로 길 안내를 써요. 카카오 디벨로퍼스 앱의 「앱 키」에서 복사하고, 그 앱의 「카카오맵」 사용 설정을 켜요.": "Only this server uses it, to find the exact place (coordinates) from a place's words. Direct directions need it. Copy it from 「App keys」 of your Kakao Developers app, and turn on 「Kakao Map」 for that app.",
+  "SK open API 의 「TMAP 연동」 앱 키예요. 넣으면 길 안내 앱 목록에 티맵이 나와요. 티맵의 공식 길 안내 주소가 이 키를 담아 열리므로, 길 안내를 누른 사람의 휴대폰에 건네져요.": "The 「TMAP 연동」 app key of SK open API. With it, TMAP joins the directions apps. TMAP's official directions link carries this key, so it is handed to the phone of the person who presses 「Directions」.",
+  "넣으면 길 안내 앱 목록에 카카오내비가 나와요. 휴대폰의 카카오 SDK 가 이 키로 카카오내비를 열어요. 같은 카카오 앱의 Android 플랫폼에 아래 패키지 이름과 키 해시를 등록해요.": "With it, KakaoNavi joins the directions apps. The Kakao SDK on the phone opens KakaoNavi with this key. Register the package name and key hash below in the Android platform of the same Kakao app.",
+  "패키지 이름": "Package name",
+  "키 해시": "Key hash",
+  "Android 앱의 이 화면에서 보여요": "Shown on this screen in the Android app",
+  "카카오 디벨로퍼스의 그 앱에서 Android 플랫폼을 등록하고 아래 두 값을 넣어요.": "In that Kakao Developers app, add the Android platform and enter the two values below.",
+  "이 앱의 키 해시": "This app's key hash",
+  " · 개발용(디버그) 앱이라 정식 앱과 달라요 — 이 앱으로 시험하려면 이것도 등록해요": " · a development (debug) app, so it differs from the released app — register this one too to test with it",
+  "개발용(디버그) 앱은 키 해시가 달라요 — 그 앱에서 이 화면을 열면 보여요.": "A development (debug) app has a different key hash — open this screen in that app to see it.",
+  "넣으면 길 안내 앱 목록에 카카오내비가 나와요. 휴대폰의 카카오 SDK 가 이 키로 카카오내비를 열므로, 길 안내를 누른 사람의 휴대폰에 건네져요. 같은 카카오 앱의 Android 플랫폼에 아래 패키지 이름과 키 해시를 등록해요.": "With it, KakaoNavi joins the directions apps. The Kakao SDK on the phone opens KakaoNavi with this key, so it is handed to the phone of the person who presses 「Directions」. Register the package name and key hash below in the Android platform of the same Kakao app.",
   "더 깊게 조사할까요?": "Look into it more deeply?",
   "더 깊게 조사하도록 에이전트에게 맡겼어요": "Handed to the agent to look into it more deeply",
   "더 깊게 조사해 줘": "Look into it more deeply",
@@ -5278,7 +5347,45 @@
   "화면 속 화면으로 보기": "Watch in picture-in-picture",
   "이 미디어가 있던 대화로 돌아가기": "Go back to the conversation this media is in",
   "원래 자리로": "Back to its place",
-  "재생 위치": "Playback position"
+  "재생 위치": "Playback position",
+  "프로세스 보드": "Process boards",
+  "프로세스 보드 →": "Process boards →",
+  "＋ 신청": "＋ Request",
+  "열린 질문": "Open questions",
+  "보드 목록": "Boards",
+  "거르기": "Filter",
+  "보드": "Board",
+  "새 신청": "New request",
+  "신청 보내기": "Send request",
+  "— 고르기 —": "— Choose —",
+  "채워 주세요.": "Please fill this in.",
+  "승인 요청": "Approval request",
+  "기다림": "waiting",
+  "답하기": "Answer",
+  "답": "Answer",
+  "누군가": "Someone",
+  "진행": "Open",
+  "중단": "Stopped",
+  "승인 없음": "No approval",
+  "＋ 단계": "＋ Stage",
+  "역할 이름": "Role name",
+  "이동": "Moved",
+  "프로세스마다 건이 어느 단계에 얼마나 쌓였는지 보고, 승인할 일을 한꺼번에 처리해요": "See how many cases of each process have piled up at which step, and hand in approvals together",
+  "등록된 프로세스 정의가 없어요. 프로세스 정의가 있어야 보드가 생겨요.": "No registered process definitions. A board needs a process definition.",
+  "이 프로세스에는 아직 정의가 없어요": "This process has no definition yet",
+  "최근 500건까지만 보여요": "Showing the latest 500 only",
+  "보드는 Process GPT 프로세스 정의의 건을 엔진이 진행한 그대로 보여 줘요. 지도에서 만들어 지도에서 실행하는 프로세스의 건은 지도의 「지켜보기」와 인스턴스 화면에서 봐요.": "A board shows the cases of a Process GPT process definition as the engine moved them. The cases of a process made and run on the map are in the map's “Watching” and on their instance pages.",
+  "프로세스 지도로": "To the process map",
+  "모든 단계": "All steps",
+  "모든 상태": "All states",
+  "모든 담당": "Everyone",
+  "양식 값 · 이름으로 찾기": "Search form values and names",
+  "내 차례": "My turn",
+  "처리됨": "Done",
+  "처리하는 중…": "Handing in…",
+  "이 프로세스를 시작해요 — 첫 단계의 양식이에요. 보내면 다음 단계 담당에게 할 일이 가요.": "Start this process — this is its first step's form. Once sent, the next step's owner gets the work.",
+  "이 프로세스의 첫 단계에는 양식이 없어요. 보내면 바로 시작해요.": "The first step of this process has no form. Sending starts it at once.",
+  "이 프로세스의 건이 어느 단계에 얼마나 쌓였는지 보고, 승인할 일을 한꺼번에 처리해요": "See how many of this process's cases piled up at which step, and hand in approvals together"
  },
  "patterns": [
   [
@@ -5296,6 +5403,14 @@
   [
    "프로젝트 이름을 「{0}」으로 바꿨어요",
    "Renamed the project to “{0}”"
+  ],
+  [
+   "{0} (바꿀 때만)",
+   "{0} (only to change it)"
+  ],
+  [
+   "{0}를 지울까요?",
+   "Remove {0}?"
   ],
   [
    "고른 글 {0}개",
@@ -5624,6 +5739,10 @@
   [
    "{0}건 더 보기",
    "Show {0} more"
+  ],
+  [
+   "저장됨 · {0}",
+   "Saved · {0}"
   ],
   [
    "「{0}」 메뉴",
@@ -12032,6 +12151,86 @@
   [
    "{0} — 모든 프로젝트에 적용",
    "{0} — apply to all projects"
+  ],
+  [
+   "대화 {0}",
+   "Talk {0}"
+  ],
+  [
+   "질문 {0}",
+   "Questions {0}"
+  ],
+  [
+   "{0} 승인",
+   "{0} approval"
+  ],
+  [
+   "근거 · {0}",
+   "Basis · {0}"
+  ],
+  [
+   "프로세스의 단계 {0}개",
+   "The process's steps: {0}"
+  ],
+  [
+   "단계 {0} 이름",
+   "Stage {0} name"
+  ],
+  [
+   "역할 {0}",
+   "Role {0}"
+  ],
+  [
+   "진행 중 {0}건 · 내 차례 {1}건",
+   "In progress {0} · my turn {1}"
+  ],
+  [
+   "진행 중 {0}건",
+   "In progress {0}"
+  ],
+  [
+   "거른 결과 {0}/{1}건",
+   "filtered {0}/{1}"
+  ],
+  [
+   "가장 오래 {0}",
+   "longest {0}"
+  ],
+  [
+   "평균 {0}",
+   "average {0}"
+  ],
+  [
+   "{0}째",
+   "{0} in this step"
+  ],
+  [
+   "{0}일 {1}시간",
+   "{0}d {1}h"
+  ],
+  [
+   "일괄 처리 · 내 차례 {0}건",
+   "Hand in together · my turn {0}"
+  ],
+  [
+   "고른 {0}건을 {1}",
+   "The {0} chosen: {1}"
+  ],
+  [
+   "{0}건 가운데 {1}건 처리했어요",
+   "Handed in {1} of {0}"
+  ],
+  [
+   "함께 진행 중: {0}",
+   "Also in: {0}"
+  ],
+  [
+   "병목은 {0} — {1}건",
+   "Bottleneck: {0} — {1}"
+  ],
+  [
+   "↳ 함께: {0}",
+   "↳ also in {0}"
   ]
  ],
  "context": [
@@ -12309,6 +12508,11 @@
    ".fl .tabs",
    "업무 키트",
    "Work Kits"
+  ],
+  [
+   "section.col .gate",
+   "승인",
+   "Approval"
   ]
  ],
  "따로 관리되는 폴더 · 링크 · git 제어 파일": "Folders managed on their own · links · git control files",

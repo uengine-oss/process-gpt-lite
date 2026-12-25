@@ -94,8 +94,10 @@ const modeOf = (a) => String(a?.agentMode || '').toLowerCase()
 export const isAgentAct = (a) => (modeOf(a) && modeOf(a) !== 'none') || !!a?.orchestration
 // a Classic agent's kind → the agents of a lane (deepagents · cliagents are never first — contracts.md)
 export const agentsOfOrch = (orch) => (/deep/i.test(orch || '') ? ['onto', 'deepagents'] : /cli|claude/i.test(orch || '') ? ['onto', 'cliagents'] : ['onto'])
-// the definitions a company can move: not deleted, not a decision table, not a snapshot the map made (run.js contractOf: onto_…), with steps
-export const isClassic = (row) => !!row && !row.isdeleted && String(row.type || '') !== 'dmn' && !String(row.id).startsWith('onto_') && activitiesOf(row.definition).length > 0
+// a definition the map made for a case it runs (run.js contractOf: onto_…) — its cases are the map's (the process board leaves them out too)
+export const isMapSnapshot = (id) => String(id || '').startsWith('onto_')
+// the definitions a company can move: not deleted, not a decision table, not a snapshot the map made, with steps
+export const isClassic = (row) => !!row && !row.isdeleted && String(row.type || '') !== 'dmn' && !isMapSnapshot(row.id) && activitiesOf(row.definition).length > 0
 
 // what a definition says (steps · ways · gateways · events · roles), for 「옮긴 뒤 정의가 바뀜」 — not its layout or its saved time
 export function defHash(def = {}) {

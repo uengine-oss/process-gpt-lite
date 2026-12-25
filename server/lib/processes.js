@@ -97,11 +97,20 @@ const agentRunning = (t) => !!t?.agent_orch && !['DONE', 'CANCELLED'].includes(t
   (t.draft_status === 'STARTED' || !!t.consumer || (t.lease_until && new Date(t.lease_until) > new Date()))
 
 // Who may see an instance: a tenant admin, a participant, or anyone holding one of its work items
-// ($2 = email, $3 = user id — the same parameters listInstances already binds)
-const INVOLVED = `(exists (select 1 from users u where u.id::text = $3 and u.is_admin)
+// ($2 = email, $3 = user id — the same parameters listInstances already binds; the process board reads its cards with it too, lib/boards)
+export const INVOLVED = `(exists (select 1 from users u where u.id::text = $3 and u.is_admin)
        or $3 = any(i.participants::text[])
        or exists (select 1 from todolist w where w.proc_inst_id = i.proc_inst_id
                   and (w.user_id like '%'||$2||'%' or w.user_id like '%'||$3||'%')))`
+
+// A work item that is this person's to hand in now: reached, not handed in yet, theirs (the engine writes one id or address, or a comma
+// list). An agent's step that finishes itself is not the person's to hand in, even when they are on it — a local CLI agent's step names
+// its person: their desktop runs it, lib/localAgents. The instance page's 「내 입력이 필요해요」 and the process board's 「내 차례」 · batch
+// (lib/boards) read it here.
+export function isMyStep(t, me, reached) {
+  return !!(t && reached && ['TODO', 'IN_PROGRESS', 'NEW'].includes(t.status) && !(t.agent_orch && String(t.agent_mode || '').toUpperCase() === 'COMPLETE') &&
+    (String(t.user_id || '').includes(me.email) || String(t.user_id || '').includes(me.id)))
+}
 
 export async function canSeeInstance(instId, me) {
   const [hit] = await q(`select 1 from bpm_proc_inst i where i.proc_inst_id=$1 and i.tenant_id=$4 and ${INVOLVED}`,
@@ -167,10 +176,7 @@ export async function getInstance(instId, me) {
     else if (current.has(s.id)) state = 'active'
     if (s.kind === 'start') state = 'done'
     if (s.kind === 'end') state = inst.status === 'COMPLETED' ? 'done' : 'pending'
-    // (an agent's step that finishes itself is not the person's to hand in, even when they are on it — a local CLI agent's step names its
-    // person: their desktop runs it, lib/localAgents)
-    const mine = t && reached && ['TODO', 'IN_PROGRESS', 'NEW'].includes(t.status) && !(t.agent_orch && String(t.agent_mode || '').toUpperCase() === 'COMPLETE') &&
-      (String(t.user_id || '').includes(me.email) || String(t.user_id || '').includes(me.id))
+    const mine = isMyStep(t, me, reached)
     return { ...s, state, todoId: t?.id || null, todoStatus: t?.status || null, mine: !!mine, assignee: t?.username || t?.user_id || null,
       running: state === 'active' && agentRunning(t),
       // an agent step that stopped on an error (lib/stepRetry.js): shown with 「다시 시도」

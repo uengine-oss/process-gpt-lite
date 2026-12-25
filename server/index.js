@@ -42,6 +42,7 @@ import { placeOf as movedPlaceOf } from './lib/conversationMove.js'
 import { searchMessages } from './lib/search.js'
 import { ruleOf, removeRule, settleRuleConfirm } from './lib/roomRules.js'
 import * as vault from './lib/vault.js'
+import { fileReply, FILE_CANCELLED } from './lib/fileChoice.js'
 import * as browser from './lib/browser.js'
 import * as browserAllows from './lib/browserAllows.js'
 import * as browserHabitsOwn from './lib/browserHabitsOwn.js'
@@ -52,6 +53,11 @@ import { every as repeatEvery } from './lib/every.js'
 import { listSchedules, deleteSchedule, ontoTimer, startScheduleTicker } from './lib/scheduler.js'
 import { generatePanel, revisePanel, savePanelData, proxyFetch } from './lib/panels.js'
 import { chat } from './lib/llm.js'
+import { retryForChat } from './lib/modelRetryRuns.js'
+import { policyOf as retryPolicyOf, stepAllowed } from './lib/modelRetry.js'
+import * as retrySettings from './lib/modelRetrySettings.js'
+import { modelRetryRoutes } from './routes/modelRetry.js'
+import { show as showSkillFile } from './lib/folders/git.js'
 import * as mail from './lib/mail.js'
 import { reviewFor, recordReview } from './lib/review.js'
 import { processRoutes } from './routes/process.js'
@@ -81,6 +87,8 @@ import * as PT from './lib/projectTopics.js'
 import { panelAppRoutes } from './routes/panelApps.js'
 import { sheetPanelRoutes } from './routes/sheetPanels.js'
 import { teamRoutes } from './routes/team.js'
+// 프로세스 보드 — a Lite process's cases as a kanban: requests, the card's conversation, approvals (change process-kanban-sales-example)
+import { boardRoutes } from './routes/boards.js'
 // 자리 비움 대신 답 — 설정 · 미리 보기 · 기록 · 정정 (routes/away.js, lib/awayReply/)
 import { awayRoutes } from './routes/away.js'
 // 상시 상황인식 — 안드로이드 앱이 휴대폰 안에서 판단한 단서를 Home 카드로, 회사의 판단 기준을 앱에 (routes/awareness.js, lib/awareness.js)
@@ -586,6 +594,7 @@ app.use('/api', sheetPanelRoutes(auth))
 app.use('/api', googleAccountRoutes(auth))
 // team sharing and messenger (routes/team.js)
 app.use('/api', teamRoutes(auth))
+app.use('/api', boardRoutes(auth))
 app.use('/api', awayRoutes(auth))
 app.use('/api', awarenessRoutes(auth))
 app.use('/api', contextRoutes(auth))
@@ -914,6 +923,20 @@ async function postMessage(req, res, t, clientId) {
     const place = await movedPlaceOf(req.user, String(req.body.conversation.id)).catch(() => null)
     if (place) return res.status(409).json({ error: L(`이 대화는 프로젝트 「${String(place.project.title || '').slice(0, 40)}」로 옮겼어요. 그 프로젝트에서 이어서 질문해 주세요.`, `This conversation moved to the project "${String(place.project.title || '').slice(0, 40)}". Ask there to go on.`), code: 'moved', place })
   }
+  if (Object.hasOwn(req.body, 'modelRetry')) {
+    const retry = retryForChat(modelRetryDeps, req.user, t, req.body, clientId, retryPolicyOf(await modelRetryDeps.settings(config.tenantId).catch(() => null)))
+    if (!retry) return res.status(403).json({ error: '단계별 답변은 권한이 있는 기본 채팅에서 글만 보낼 수 있어요.' })
+    const { send, end } = openStream(res)
+    const disconnect = new AbortController()
+    res.once('close', () => disconnect.abort())
+    try {
+      const final = await runTurn({ user: req.user, threadId: t.id, text: req.body.text, clientId, retry, disconnect: disconnect.signal })
+      send('done', final)
+    } catch {
+      send('error', { message: '단계별 답변을 완료하지 못했어요.' })
+    } finally { end() }
+    return
+  }
   // the composer's picker named a CLI on the sender's own PC (lib/localAgents/chat.js): the message goes to their desktop — the server
   // agent is not called for it; a refusal (a project folder they may not edit, no desktop at all) is said in the chat under the message.
   // Words for a browser task of theirs in this room (one under way, waiting, or stopped — 「다시해봐」) are that task's all the same: read by
@@ -1228,6 +1251,27 @@ app.post('/api/cron/fire', async (req, res) => {
   fire(req.body.id)
 })
 
+// 단계별 모델 전환 (change model-retry-skill-learning): the company's settings (lib/modelRetrySettings.js — 설정 › 시스템 설정, administrators),
+// each step checked against the person's plan seat right before it is called
+const modelRetryDeps = {
+  tenant: () => config.tenantId, q, call: chat,
+  settings: (tenant) => retrySettings.settingsOf(q, tenant),
+  saveSettings: (tenant, input, by) => retrySettings.saveSettings(q, tenant, input, by),
+  isAdmin: (user) => team.isAdmin(user),
+  async modelAllowed(tenant, userId, step) {
+    return stepAllowed(step, await retrySettings.seatTiersOf(tenant, userId))
+  },
+  save: (user, dir, name) => skills.saveDraftPrivate(user, dir, name, { cards: false }),
+  async readPrivate(user, name) {
+    const v = await skills.visibility(name)
+    if (v?.visibility !== 'private' || String(v.author_id) !== user.id) return
+    const f = await skills.skillFolder(name)
+    if (!f || f.settings?.trash || String(f.id) !== String(v.folder_id) || String(f.created_by) !== user.id) return
+    return showSkillFile(f.repo_path, 'main', 'SKILL.md').then(b => b.toString('utf8')).catch(() => null)
+  },
+}
+app.use(modelRetryRoutes(auth, modelRetryDeps))
+
 // ---------- missions (scheduled skills) ----------
 const ownSchedule = async (req) => (await q('select * from pro_schedules where id=$1 and user_id=$2', [req.params.id, req.user.id]))[0]
 app.post('/api/skill-drafts/:msgId/save', auth, async (req, res) => {
@@ -1310,9 +1354,10 @@ app.post('/api/missions/:id/pause', auth, async (req, res) => {
 // 「강력 알람으로」 · 「보통 알림으로」 (components/Message.vue); nothing is posted to the chat
 app.post('/api/schedules/:id/alarm', auth, async (req, res) => {
   const level = req.body?.level
-  if (!alarms.LEVELS.includes(level)) return res.status(400).json({ error: 'level must be strong or normal' })
+  if (!alarms.LEVELS.includes(level)) return res.status(400).json({ error: 'level must be urgent, normal or info' })
   if (!(await ownSchedule(req))) return res.status(404).end()
-  const set = await alarms.setAlarm(req.user.id, req.params.id, level)
+  let set
+  try { set = await alarms.setAlarm(req.user.id, req.params.id, level) } catch (e) { if (e.status === 400) return res.status(400).json({ error: e.message }); throw e }
   if (!set) return res.status(404).end()
   res.json({ ok: true, level: set })
 })
@@ -1457,6 +1502,18 @@ app.post('/api/choices/:msgId', auth, async (req, res) => {
     const [x] = await q(`update pro_messages set content = content || '{"state":"expired","cutOff":true}'::jsonb where id=$1 and content->>'state'='pending' returning *`, [m.id])
     if (x) emit(req.user.id, 'message', x)
     return res.status(409).json({ error: gone, state: 'expired' })
+  }
+  if (m.content?.files || req.body?.cancel === true) {
+    const reply = fileReply(m.content, req.body)
+    if (!reply) return res.status(400).json({ error: L('파일 선택을 확인해 주세요.', 'Check the file selection.') })
+    const respond = browser.fileChoiceWait(req.user.id, taskId, m.id)
+    if (!respond) return res.status(409).json({ error: gone })
+    const [saved] = await q(`update pro_messages set content = content || $2::jsonb where id=$1 and content->>'state'='pending' returning *`,
+      [m.id, JSON.stringify(reply)])
+    if (!saved) return res.status(409).json({ error: gone })
+    respond(reply.cancelled ? FILE_CANCELLED : browser.choseLine(reply.value))
+    emit(req.user.id, 'message', saved)
+    return res.json({ ok: true })
   }
   const value = String(req.body.value || '')
   // (「다음부터 묻지 않기」 on an approval card the server offered it on — content.remember; on any other card it is not read: lib/browser.js)
@@ -1631,6 +1688,12 @@ const server = app.listen(config.port, async () => {
       const n = await journal.sweep()
       if (n) console.log(`[journal] ${n} row(s) past ${journal.LIMITS().days} days removed`)
     }, { first: 150_000 })
+    // 단계별 모델 전환의 실행 기록 past each company's retention (90 days unless its administrator set it) — once a day, every company in one
+    // statement; saved runs (the ones that became a skill) stay (lib/modelRetrySettings.js)
+    every(24 * 3600_000, async () => {
+      const n = await retrySettings.sweepExpired(q)
+      if (n) console.log(`[model-retry] ${n} run record(s) past their retention removed`)
+    }, { first: 160_000 })
   }
   // every company's plan, re-applied to LiteLLM every ten minutes (lib/plans/apply.js)
   startPlanSync(forEachTenant)

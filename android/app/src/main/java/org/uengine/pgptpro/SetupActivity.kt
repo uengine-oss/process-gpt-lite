@@ -146,6 +146,16 @@ class SetupActivity : AppCompatActivity() {
         alarm.addView(text(getString(R.string.alarm_test_hint), 13f, faint).apply { setPadding(0, px(8), 0, 0) })
         if (!firstRun) col.addView(alarm)
 
+        // ---- 알림 등급 (change notification-urgency-levels): what this phone does with each level — the person's own choice ----
+        val levels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, px(36), 0, 0); tag = "levels-section" }
+        levels.addView(text(getString(R.string.levels_section), 21f, ink, bold = true))
+        levels.addView(text(getString(R.string.levels_lead), 15f, soft).apply { setPadding(0, px(8), 0, px(6)) })
+        levelRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        levels.addView(levelRows)
+        // (like the strong alarm's and always-on awareness's sections: settings only — the first run shows the server alone, change
+        // android-server-select-screen)
+        if (!firstRun) col.addView(levels)
+
         // ---- 상시 상황인식 (always-on awareness) ----
         aw = AwarenessStore(this)
         val awareness = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, px(36), 0, 0); tag = "aw-section" }
@@ -194,7 +204,28 @@ class SetupActivity : AppCompatActivity() {
         if (intent.getBooleanExtra(EXTRA_AWARENESS_RESUME, false) && aw.on && hasMic()) AwarenessService.start(this)
     }
 
-    override fun onResume() { super.onResume(); drawNeeds(); drawSnooze(); tick.post(redraw) }
+    override fun onResume() { super.onResume(); drawNeeds(); drawSnooze(); drawLevels(); tick.post(redraw) }
+
+    private lateinit var levelRows: LinearLayout
+    /** 아주 긴급 · 보통 · 참고 — two choices each (NoticeStore) */
+    private fun drawLevels() {
+        if (!::levelRows.isInitialized) return
+        levelRows.removeAllViews()
+        val store = NoticeStore(this)
+        val s = store.settings
+        fun row(label: Int, hint: Int, a: Int, b: Int, onA: Boolean, tagName: String, set: (Boolean) -> NoticePolicy.Settings) {
+            levelRows.addView(text(getString(label), 16f, ink, bold = true).apply { setPadding(0, px(14), 0, 0) })
+            levelRows.addView(text(getString(hint), 13f, faint).apply { setPadding(0, px(2), 0, px(6)) })
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; tag = tagName }
+            r.addView(pill(getString(a), on = onA) { store.settings = set(true); drawLevels() })
+            r.addView(pill(getString(b), on = !onA) { store.settings = set(false); drawLevels() })
+            levelRows.addView(r)
+        }
+        row(R.string.level_urgent, R.string.level_urgent_hint, R.string.level_urgent_ring, R.string.level_urgent_notify, s.urgentThroughDnd, "level-urgent") { s.copy(urgentThroughDnd = it) }
+        row(R.string.level_clue, R.string.level_clue_hint, R.string.level_clue_ring, R.string.level_clue_notify, s.clueRings, "level-clue") { s.copy(clueRings = it) }
+        row(R.string.level_normal, R.string.level_normal_hint, R.string.level_normal_sound, R.string.level_normal_silent, s.normalSound, "level-normal") { s.copy(normalSound = it) }
+        row(R.string.level_info, R.string.level_info_hint, R.string.level_info_list, R.string.level_info_quiet, !s.infoQuiet, "level-info") { s.copy(infoQuiet = !it) }
+    }
     override fun onPause() { super.onPause(); tick.removeCallbacks(redraw) }
 
     // ---- 상시 상황인식 ----

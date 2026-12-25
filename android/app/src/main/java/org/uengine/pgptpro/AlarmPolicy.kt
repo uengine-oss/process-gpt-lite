@@ -19,7 +19,8 @@ data class Alarm(val id: String, val title: String, val text: String, val url: S
             val id = o.optString("id", "").trim()
             if (!ID.matches(id)) return null
             val level = o.optString("level", STRONG).ifEmpty { STRONG }
-            if (level != STRONG) return null
+            // 아주 긴급 (urgent — change notification-urgency-levels) is the strong alarm's level name now; the older 'strong' stays
+            if (level != STRONG && level != "urgent") return null
             // what is shown on the lock screen: plain text, short
             fun clip(s: String, n: Int) = s.replace(Regex("\\s+"), " ").trim().take(n)
             val url = o.optString("url", "").trim()
