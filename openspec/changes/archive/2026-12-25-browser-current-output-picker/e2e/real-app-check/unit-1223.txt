@@ -1,0 +1,61 @@
+◇ injected env (0) from .env
+✔ BQ-F-01 후보: 이 방의 파일 카드(AI 가 만든 것 · 채팅에 올린 것) · 연결된 폴더(구성원만) · 받은 공유, 남의 방은 없다 (236.592542ms)
+✔ BQ-F-02 고르기: 확실한 하나(0.6)는 그대로, 여럿이 그럴듯하면 카드에 올릴 것들, 없으면 없음 — 판정은 이름 · 형식 · 크기 · 어디서 온 것과 할 일을 읽는다 (70.108959ms)
+✔ BQ-F-03 폴더 파일 · 공유는 그 사람으로 읽고, 방의 카드는 여기서 읽지 않는다 (0.489583ms)
+✔ BQ-F-04 이름으로 찾기: 정확한 이름 · 작업 공간 경로 · 그 경로의 끝 이름 — 비슷한 이름은 아니고, 못 찾은 이름은 그대로, 방이 없으면 아무것도 (0.977375ms)
+✔ BQ-F-05 다른 사람의 방에 있는 파일은 이름 · 경로를 알아도 찾지 못한다 (124.612334ms)
+✔ BQ-F-06 한 이름이 여러 파일에 맞으면 어느 것도 주지 않는다 — 어디서 온 것 · 크기 · 경로와 함께 「여럿」, 경로로는 가려진다 · 열 개가 넘는 이름은 넘침 (0.548333ms)
+✔ BQ-F-07 같은 턴에 에이전트가 쓴 파일(카드는 답 뒤에): 쓴 파일만 — 답이 이름만 댄 경로 · 사람의 업로드 · 「..」 은 아니고, 같은 경로의 카드와는 한 파일 (0.339917ms)
+✔ BQ-F-08 이름으로 찾기에는 30개 한도가 없다 — 오래된 카드 · 폴더의 61번째 파일도, pick_file 의 후보는 그대로 30개 · 고친 메일 첨부 사본은 「메일 첨부 파일」 (309.57825ms)
+◇ injected env (0) from .env
+[workroom] no terminals: node-pty did not load: Cannot find module 'node-pty'
+Require stack:
+- server/lib/workroom.js
+[agent-browser] start attended (turn) via turn sites=1 read=first try plan=- skill=- host=- user=u1 thread=t1
+[browser] task test: pick_file 1 maybe {} via -
+[agent-browser] start read only: routine via turn sites=0 plan=- skill=- host=- user=u1 thread=t1
+[browser] task task: pick_file '이번 조사.md' {} via -
+[browser] task task: pick_file 2 maybe {} via -
+✔ 카드 생성 전 실제 startTask → pick_file이 현재 보고서를 보여준다. 다른 파일만 판정된 짧은 목록에도 현재 보고서가 남는다 (26.002208ms)
+✔ 자동 판정은 업로드 허가가 아니다. 명시한 파일은 유지한다 (4.847791ms)
+✔ 동명 후보는 자동 선택하지 않으며 서로 다른 표시를 사용한다 (1.172333ms)
+✔ 수집만 한 경로, 업로드, 비공개 인계 자료와 중복을 제외하고 현재 파일을 30개 상한 앞에 둔다 (1.246917ms)
+✔ 현재 산출물이 여섯 개보다 많아도 판정 후보를 함께 표시한다 (0.893416ms)
+✔ 현재 파일이 아직 보이지 않으면 같은 경로의 과거 저장본을 읽지 않는다 (83.581333ms)
+◇ injected env (0) from .env
+[workroom] no terminals: node-pty did not load: Cannot find module 'node-pty'
+Require stack:
+- server/lib/workroom.js
+[browser] task t: pick_file 0 maybe {} via -
+✔ cancel is distinct from choosing a file named 취소, never an approval or an arbitrary value (1.587542ms)
+✔ late cancellation cannot resume the next question (0.116625ms)
+✔ match the full offered filename, not a prefix or ambiguous duplicate (0.183625ms)
+✔ cancelling either picker adds no attachment or grant (1.038042ms)
+◇ injected env (0) from .env
+[workroom] no terminals: node-pty did not load: Cannot find module 'node-pty'
+Require stack:
+- server/lib/workroom.js
+✔ FL-01 마크다운 표: 칸의 주소 · 칸 안의 링크 · <주소> — 행은 표의 머리와 함께, 링크 글은 이름표로 (0.985083ms)
+✔ FL-02 각주: [^n]: 의 주소(그냥 쓴 것 · 링크)와 그 각주를 단 본문 줄 (0.107167ms)
+✔ FL-03 본문: 주소 뒤의 조사 · 괄호 · 문장 부호는 주소가 아니다 — 위키의 괄호, 참조 정의, 코드 블록 · 그림은 그 자리를 말한다 (0.988375ms)
+✔ FL-04 주소 형태만 코드가 본다 — 공개 http(s) 만, 같은 주소는 한 번, 문서 순서 (0.819167ms)
+✔ FL-05 모델의 답은 후보 번호로만 — 없는 번호 · 겹친 번호는 버리고 문서 순서로, 이름이 없으면 링크 글이나 주소에서 (0.3915ms)
+✔ FL-06 모델에 가는 것: 할 일 · 사람의 말 · 찾는 주소 · 번호 붙은 후보와 그 자리 — 문서에 없는 주소는 돌아올 수 없다 (0.750917ms)
+✔ FL-07 어느 문서: 작업의 파일 → 대화의 파일 이름(정체로) → 판정 → 카드, 사람이 없으면 묻지 않음, 그림은 문서가 아님 (1.21925ms)
+[browser] task tk: read_links '03_표준비교_조사보고서.md' 13 found · 2 picked 1 ms
+[browser] task tk: read_links none (no document of this conversation can be read for addresses (looked in this task's files, …)) 1 ms
+[browser] task tk: read_links '03_표준비교_조사보고서.md' 13 found · 0 picked · unsorted (timeout) 0 ms
+[browser] task tk: read_links 'a.md' 3 found · 0 picked 0 ms
+[browser] task tk: read_links 'a.md' 0 found · 0 picked 0 ms
+[browser] task tk: read_links '요구사항_적용_표준_분류결과_v1.0.md' 0 found · 0 picked 2 ms
+✔ FL-08 readLinks: 문서 읽기 → 후보 → 모델, 모델이 답하지 않으면 후보 그대로, 주소가 없는 문서 (82.9135ms)
+✔ FL-09 사람에게 묻기 전: 붙여넣기를 부탁하는 질문은 read_links 를 먼저 한 번 — 판정이 확실할 때만 (6.25775ms)
+✔ FL-10 브라우저 작업의 read_links 답: 주소 목록과 할 일 · 못 찾으면 그때만 사람에게 · 모델이 답하지 않으면 후보와 그 자리 (7.619ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 10311.445833

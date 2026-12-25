@@ -42,6 +42,7 @@ import { placeOf as movedPlaceOf } from './lib/conversationMove.js'
 import { searchMessages } from './lib/search.js'
 import { ruleOf, removeRule, settleRuleConfirm } from './lib/roomRules.js'
 import * as vault from './lib/vault.js'
+import { fileReply, FILE_CANCELLED } from './lib/fileChoice.js'
 import * as browser from './lib/browser.js'
 import * as browserAllows from './lib/browserAllows.js'
 import * as browserHabitsOwn from './lib/browserHabitsOwn.js'
@@ -1501,6 +1502,18 @@ app.post('/api/choices/:msgId', auth, async (req, res) => {
     const [x] = await q(`update pro_messages set content = content || '{"state":"expired","cutOff":true}'::jsonb where id=$1 and content->>'state'='pending' returning *`, [m.id])
     if (x) emit(req.user.id, 'message', x)
     return res.status(409).json({ error: gone, state: 'expired' })
+  }
+  if (m.content?.files || req.body?.cancel === true) {
+    const reply = fileReply(m.content, req.body)
+    if (!reply) return res.status(400).json({ error: L('파일 선택을 확인해 주세요.', 'Check the file selection.') })
+    const respond = browser.fileChoiceWait(req.user.id, taskId, m.id)
+    if (!respond) return res.status(409).json({ error: gone })
+    const [saved] = await q(`update pro_messages set content = content || $2::jsonb where id=$1 and content->>'state'='pending' returning *`,
+      [m.id, JSON.stringify(reply)])
+    if (!saved) return res.status(409).json({ error: gone })
+    respond(reply.cancelled ? FILE_CANCELLED : browser.choseLine(reply.value))
+    emit(req.user.id, 'message', saved)
+    return res.json({ ok: true })
   }
   const value = String(req.body.value || '')
   // (「다음부터 묻지 않기」 on an approval card the server offered it on — content.remember; on any other card it is not read: lib/browser.js)
