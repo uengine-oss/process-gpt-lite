@@ -109,6 +109,8 @@ async function xlsxLeft({ task, form, buf, prev = {} }) {
 export async function draftStep({ row, act, kind, owner, threadId, status, form, draftText, extra = '' }) {
   const fmt = outputFormat(act)
   const makesDoc = kind === 'document' || !!fmt
+  // (a message that goes out stays a message: its words are not a document)
+  const asDoc = kind === 'document' || (kind === 'note' && !!fmt)
   if (form && makesDoc) {
     try {
       if (kind === 'document') return await formStep({ row, act, owner, threadId, status, form, extra })
@@ -119,11 +121,12 @@ export async function draftStep({ row, act, kind, owner, threadId, status, form,
     } catch (e) {
       console.warn('[onto-step] form', form.name, e.message)
       const t = await draftText(kind)
-      return kind === 'document' ? asWord(t, { owner, threadId, note: `양식 「${form.name}」으로 채우지 못해(${String(e.message).slice(0, 60)}) 글로 쓴 초안을 워드 파일로 만들었어요`, form }) : t
+      return asDoc ? asWord(t, { owner, threadId, note: `양식 「${form.name}」으로 채우지 못해(${String(e.message).slice(0, 60)}) 글로 쓴 초안을 워드 파일로 만들었어요`, form }) : t
     }
   }
   const t = await draftText(kind)
-  return kind === 'document' ? asWord(t, { owner, threadId, note: '이 일에는 메일에서 남겨 둔 양식 파일이 없어 글로 쓴 초안을 워드 파일로 만들었어요' }) : t
+  // (a person's step whose definition says it leaves a document — outputs[].format — gets the draft as one to open and review, not as words only)
+  return asDoc ? asWord(t, { owner, threadId, note: '이 일에는 메일에서 남겨 둔 양식 파일이 없어 글로 쓴 초안을 워드 파일로 만들었어요' }) : t
 }
 // the files a case's steps made (지켜보기): the file, the form it came from and its format check, per work item — a draft too
 export async function stepFiles(caseId) {

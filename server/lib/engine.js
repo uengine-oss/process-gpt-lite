@@ -80,31 +80,46 @@ export async function startProcess({ me, defId, values, messageId, roles: picked
   return { instId, instName }
 }
 
-export async function submitTodo({ me, todoId, values, messageId, a2ui = null, decision = null }) {
-  const d = await getTodo(todoId)
+// auto: the caller is not a person deciding (a step rule that skips the step — ontology/steprule.js): a split's decision is not asked
+export async function submitTodo({ me, todoId, values, messageId, a2ui = null, decision = null, auto = false }) {
+  const d = await getTodo(todoId, { ui: false })
   if (!d) throw new Error('work item not found')
   const t = d.todo
-  const formId = d.form?.id || d.step?.formId || 'defaultform'
+  const UI = await import('./stepUi/index.js')
+  const WY = await import('./stepUi/ways.js')
   // a case of the company's process map run from the map itself (no process definition — lib/ontology/mapengine.js): the step is
   // handed in there and the map says what comes next
   const M = await import('./ontology/mapengine.js')
-  if (M.isMapInst(t.proc_inst_id)) {
-    // through the step's input screen (lib/stepUi): read again against the stored screen — only its keys, checked, with the text the next
-    // steps read; without it the values go as they come (the classic field)
-    const UI = await import('./stepUi/index.js')
-    // a map step is handed in by the person it is for, with its screen or with the classic field
-    UI.assertAssignee(me, t)
-    const viaScreen = await UI.payloadFor({ me, todo: t, formId, values, a2ui })
-    await M.submitPerson({ me, todo: t, payload: viaScreen || { [formId]: values || {} }, decision })
+  const map = M.isMapInst(t.proc_inst_id)
+  // (a map step is handed in by the person it is for, with its screen or with the classic field)
+  if (map) UI.assertAssignee(me, t)
+  // what the step's screen stands on now: its ways (the map reads them once more where it takes one), its form, the file it leaves. Through the step's input screen the action is
+  // read against that screen — only its keys, checked, with the text the next steps read; without it the values go as they come
+  const ctx = UI.eligible(t) ? await UI.contextOf(t) : null
+  const via = a2ui ? await UI.handIn({ me, todo: t, ctx: ctx || {}, values, a2ui, reason: decision?.reason || '' }) : null
+  const formId = ctx?.formId || d.form?.id || d.step?.formId || 'defaultform'
+  let out = via?.values || values || {}
+  if (map) {
+    // a way pressed on the screen, or named by the caller — checked against the map again where it is taken (submitPerson)
+    const way = via?.way.to ? { to: via.way.to, reason: decision?.reason || '' } : decision
+    await M.submitPerson({ me, todo: t, payload: { [formId]: UI.withFile(t, ctx, out) }, decision: way })
     if (messageId) await updateMessage(me.id, messageId, { state: 'submitted' })
     emit(me.id, 'process', { instId: t.proc_inst_id, type: 'submitted' })
     return { ok: true }
   }
-  // (Process GPT's engine takes no chosen way: it reads the split's conditions against the values — a way sent here is refused, not dropped)
-  if (decision?.to) throw Object.assign(new Error(L('이 프로세스의 갈림길은 낸 값으로 정해져요 — 길을 따로 고를 수 없어요.', "This process's split is decided by the values handed in — a way can't be chosen here.")), { status: 400, code: 'no_way' })
+  const W = ctx?.W
+  if (W?.source === 'form') {
+    // Process GPT's engine reads the choice from the form's own field. A snapshot's decision (「진행」 · 「거부」 — run.js contractOf) must be there and
+    // one of its ways: with none its split would quietly take the default
+    if (decision?.to && !W.pair) throw refuseWay()
+    const named = decision?.to ? W.ways.find((w) => w.to === decision.to || w.toName === decision.to || (decision.to === '__end__' && ['reject', 'finish'].includes(w.kind))) : null
+    if (decision?.to && !named) throw refuseWay()
+    const picked = via?.way || (named ? WY.takeWay(W, { event: named.event, reason: decision.reason }) : W.pair && !auto ? WY.takeWay(W, { value: out[W.field], reason: decision?.reason || out[WY.DECISION_WHY] }) : null)
+    if (picked) out = { ...out, [W.field]: picked.value, ...(W.pair && picked.reason ? { [WY.DECISION_WHY]: picked.reason } : {}) }
+  } else if (decision?.to) throw refuseWay()
   await complete({
     answer: '',
-    form_values: { [formId]: values || {} },
+    form_values: { [formId]: ctx ? UI.withFile(t, ctx, out) : out },
     process_instance_id: t.proc_inst_id,
     process_definition_id: t.proc_def_id,
     activity_id: t.activity_id,
@@ -119,6 +134,8 @@ export async function submitTodo({ me, todoId, values, messageId, a2ui = null, d
   watchInstance(me, t.proc_inst_id)
   return { ok: true }
 }
+// (Process GPT's engine takes no chosen way of its own: it reads the split's conditions against the values — a way it can't be told is refused, not dropped)
+const refuseWay = () => Object.assign(new Error(L('이 프로세스의 갈림길은 낸 값으로 정해져요 — 길을 따로 고를 수 없어요.', "This process's split is decided by the values handed in — a way can't be chosen here.")), { status: 400, code: 'no_way' })
 
 // The person-facing hand-in (POST /api/todos/:id/submit — the instance page, the work screen's 승인, a chat card): only the step's own
 // person (a map step checks it itself in submitTodo), and not on a discarded case (change process-board-first-workitem-view — its open steps
@@ -213,6 +230,9 @@ export function watchInstance(me, instId) {
           if (n) await retitleThreads(n).catch((e) => console.warn('[watch] rooms', e.message))
         }
         lastName = i?.proc_inst_name ?? null
+        // the input screen of a step that just opened is made while its person is told (lib/stepUi — nothing waits for it)
+        const opened = todos.filter((t) => String(t.status) === 'IN_PROGRESS').map((t) => t.id)
+        if (opened.length) import('./stepUi/index.js').then((U) => opened.forEach((id) => U.soon(id))).catch(() => {})
         // an open instance page (and its Home card) follow the change; a step of mine is the Home card's
         emit(me.id, 'process', { instId, type: 'changed', status: i?.status })
         if (i?.status === 'COMPLETED') {

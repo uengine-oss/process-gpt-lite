@@ -23,6 +23,8 @@ import { laneFor, laneRoleOf, stepPlan, freezeLanes, isLaneDriven, keepLanes, mo
 import { ledger } from './review.js'
 import { L } from '../lang.js'
 import * as DC from '../dayCalendar.js'
+import { optionsOf } from './decision.js'
+import { DECISION, DECISION_WHY } from '../stepUi/ways.js'
 
 export const ORCH = 'pgpt-pro-onto'
 const T = () => config.tenantId
@@ -128,8 +130,8 @@ function isUpstream(edges, a, b) {
   return false
 }
 
-const tag = { text: 'text-field', textarea: 'textarea-field' }
-const formHtml = (id, alias, fields) => `<section>\n${fields.map((f) => `  <row-layout name="${id}" alias="${alias}" is_multidata_mode="false" v-model="formValues" v-slot="slotProps"><div class="row"><div class="col-sm-12"><${tag[f.type] || 'text-field'} name='${f.key}' alias='${f.text}'${(tag[f.type] || 'text-field') === 'text-field' ? " type='text'" : ''} disabled='false' readonly='false' v-model="slotProps.modelValue['${f.key}']"></${tag[f.type] || 'text-field'}></div></div></row-layout>`).join('\n')}\n</section>`
+const tag = { text: 'text-field', textarea: 'textarea-field', radio: 'radio-field' }
+const formHtml = (id, alias, fields) => `<section>\n${fields.map((f) => `  <row-layout name="${id}" alias="${alias}" is_multidata_mode="false" v-model="formValues" v-slot="slotProps"><div class="row"><div class="col-sm-12"><${tag[f.type] || 'text-field'} name='${f.key}' alias='${f.text}'${(tag[f.type] || 'text-field') === 'text-field' ? " type='text'" : ''}${f.items ? ` is_dynamic_load='fixed' items='${JSON.stringify(f.items)}'` : ''} disabled='false' readonly='false' v-model="slotProps.modelValue['${f.key}']"></${tag[f.type] || 'text-field'}></div></div></row-layout>`).join('\n')}\n</section>`
 
 export async function agentId() {
   const id = `${sha(`${T()}:onto-agent`).slice(0, 8)}-${sha('onto').slice(0, 4)}-4${sha(T()).slice(0, 3)}-a${sha('agent').slice(0, 3)}-${sha(`${T()}agent`).slice(0, 12)}`
@@ -139,6 +141,8 @@ export async function agentId() {
   return id
 }
 
+// (what a snapshot's contract looks like: a new word here makes new snapshots; a case that runs keeps the one it started on)
+const CONTRACT = 'decide1'
 // the snapshot's process definition contract (process-gpt's generation contract, saved with its own save path)
 // lanes: the lanes of the case it is made for (lanes.js freezeLanes — who does each role's steps, its agents in order, its template folders);
 // none (null): every step as its definition says, as before. A step its lane decides stays in its role's lane, the lane's agent on it.
@@ -157,6 +161,21 @@ export async function contractOf(view, entry, theta, { starterRole = '담당자'
     checkpoints: [], skills: [], description: '들어온 메일 · 요청을 확인하고 이 건을 시작합니다.', instruction: '', agentMode: 'none' })
   const defs = new Map()
   for (const k of nodes) defs.set(k, await taskDefinition(k, view.tasks.get(k)))
+  // 갈림길 조건(conditions.js): a split without a learned amount condition uses the conditions read from its cases
+  const texts = await (await import('./conditions.js')).textConditions([...new Set(flows.map((f) => f.from))].filter((x) => flows.filter((f) => f.from === x).length > 1))
+  // A person's step the ways split after: the person decides (change process-board-case-flow D9). Its form carries the decision — one option per
+  // way, and why when it is rejected — and each way out of the split an expression on that field, which Process GPT's engine computes itself:
+  // the way they chose is the one the case takes. An agent's own step keeps its conditions in words (the engine's model reads them).
+  const decides = new Map() // task → decision.js optionsOf
+  const beside = new Set(nodes.flatMap((k) => parallelPair(view.edges, flows, k)?.targets || []))
+  for (const k of nodes) {
+    const outs = flows.filter((f) => f.from === k)
+    if (outs.length < 2 || beside.has(k) || parallelPair(view.edges, flows, k)) continue
+    if (stepPlan(defs.get(k), laneFor(lanes, laneRoleOf(view.tasks.get(k)), defs.get(k)), { adopted: draft }).kind === 'agent') continue
+    const options = optionsOf(outs, { texts: new Map([...texts].filter(([x]) => x.startsWith(`${k}\u0000`)).map(([x, v]) => [x.split('\u0000')[1], v])),
+      done: new Set(nodes.filter((n) => n !== k && isUpstream(flows, n, k) && nodes.indexOf(n) < nodes.indexOf(k))) })
+    if (options) decides.set(k, options.map((o) => ({ ...o, value: o.label.replace(/['"<>\\]/g, ' ').replace(/\s+/g, ' ').trim() })))
+  }
   const agentNodes = new Set()
   for (const k of nodes) {
     const t = view.tasks.get(k), d = defs.get(k)
@@ -172,7 +191,8 @@ export async function contractOf(view, entry, theta, { starterRole = '담당자'
     const r = own ? '업무 에이전트' : (t?.role || '담당자')
     role(r, own ? agent : '')
     if (runner) agentNodes.add(k)
-    forms.push({ activity_id: id, form_id: fid, html: formHtml(fid, k, [{ key: 'result', text: `${k} 결과`, type: 'textarea' }]) })
+    forms.push({ activity_id: id, form_id: fid, html: formHtml(fid, k, [{ key: 'result', text: `${k} 결과`, type: 'textarea' },
+      ...(decides.has(k) ? [{ key: DECISION, text: L('결정', 'Decision'), type: 'radio', items: decides.get(k).map((o) => ({ [o.value]: o.value })) }, { key: DECISION_WHY, text: L('결정한 까닭', 'Why'), type: 'textarea' }] : [])]) })
     const base = { elementType: 'Activity', id, name: k, role: r, type: 'UserActivity', tool: `formHandler:${fid}`, duration: 1, inputData: [], outputData: [k],
       // (체크포인트 하나 — design process-interop §4.1: the activity carries checkpoints only, Classic's own field; no done beside it)
       checkpoints: d.checkpoints, skills: d.skills, outputs: d.outputs, description: d.description || '', instruction: d.instruction || '',
@@ -185,8 +205,6 @@ export async function contractOf(view, entry, theta, { starterRole = '담당자'
   }
   elements.push({ elementType: 'Event', id: 'end', name: '끝', role: starterRole, type: 'EndEvent' })
   const node = (k) => (k === END ? 'end' : actId(k))
-  // 갈림길 조건(conditions.js): a split without a learned amount condition uses the conditions read from its cases
-  const texts = await (await import('./conditions.js')).textConditions([...new Set(flows.map((f) => f.from))].filter((x) => flows.filter((f) => f.from === x).length > 1))
   const condOf = (f) => f.cond || texts.get(`${f.from}\u0000${f.to}`) || ''
   const seq = (source, target, extra = {}) => elements.push({ elementType: 'Sequence', id: `s_${source}_${target}`, source, target, condition: extra.condition || '', ...(extra.condition ? { name: extra.name || extra.condition } : {}), ...(extra.properties ? { properties: extra.properties } : {}) })
   seq('start', 'intake'); seq('intake', node(nodes[0]))
@@ -221,12 +239,18 @@ export async function contractOf(view, entry, theta, { starterRole = '담당자'
     elements.push({ elementType: 'Gateway', id: g, name: outs.some((f) => /금액\(amount\)/.test(f.cond || '')) ? '금액 기준' : conds.length ? `${x} 뒤 갈림` : `${x} 다음`, role: laneOf(node(x)), type: 'ExclusiveGateway', gateWayType: 'bpmn:exclusiveGateway' })
     seq(node(x), g)
     // a split with a learned condition uses it; without one, the most common branch is the default flow
+    const options = decides.get(x)
+    // the person's decision, as the engine computes it: only this step's form is read (「<form>: <expression>」)
+    const chosen = (to) => { const o = options?.find((y) => y.to === to); return o ? { conditionFunction: `${pid}_${node(x)}_form: ${DECISION} == ${JSON.stringify(o.value)}`, way: o.kind } : {} }
     outs.forEach((f, i) => seq(g, node(f.to), {
       condition: conds.length ? condOf(f) : '',
       name: condOf(f) || (f === best ? `가장 흔함 ${Math.round(f.p * 100)}%` : `${Math.round(f.p * 100)}%`),
       // (an object, as casebpmn.js createBpmnXml and process-gpt's save_contract both take it — the save writes it as JSON text itself)
-      properties: { priority: f === best ? 0 : i + 1, ...(f === best ? { default: true } : {}) },
+      properties: { priority: f === best ? 0 : i + 1, ...(f === best ? { default: true } : {}), ...chosen(f.to) },
     }))
+    // (a way the definition does not have and the person does: 「거부」 — decision.js)
+    const added = options?.find((o) => o.added)
+    if (added) seq(g, 'end', { name: added.value, properties: { priority: outs.length + 1, ...chosen(END) } })
   }
   const els = elements
   return {
@@ -256,7 +280,7 @@ export async function snapshot({ procKey, entry, theta, validAt, starterRole, la
   const week = Math.floor(new Date(validAt || Date.now()).getTime() / (7 * 86_400_000))
   // a promoted process (자동): its people's steps arrive with a draft the agent made in the background
   const draft = view.proc.status === 'adopted'
-  const key = `${T()}|${procKey}|${entry}|${th}|${sha(structural).slice(0, 12)}|${week}|${starterRole || ''}${draft ? '|draft' : ''}${laneKey}`
+  const key = `${T()}|${procKey}|${entry}|${th}|${sha(structural).slice(0, 12)}|${week}|${starterRole || ''}${draft ? '|draft' : ''}${laneKey}|${CONTRACT}`
   const [have] = await cypher(`MATCH (s:Snapshot {key:$key}) RETURN s.proc_def_id AS pid, s.tasks AS tasks`, { key })
   const skipped = await skippedOf(view, entry)
   if (have?.pid) {
@@ -271,7 +295,7 @@ export async function snapshot({ procKey, entry, theta, validAt, starterRole, la
   const [row] = await q('select definition from proc_def where id=$1 and tenant_id=$2', [defId, T()])
   if (row?.definition?.activities) {
     const acts = row.definition.activities.map((a) => ({ ...a, skills: byId[a.id]?.skills || [], checkpoints: byId[a.id]?.checkpoints || a.checkpoints || [], instruction: byId[a.id]?.instruction || a.instruction || '',
-      ...(byId[a.id] ? { lane: byId[a.id].lane || null } : {}),
+      ...(byId[a.id] ? { lane: byId[a.id].lane || null, outputs: byId[a.id].outputs || a.outputs || [] } : {}),
       ...(byId[a.id]?.agent ? { orchestration: byId[a.id].orchestration || ORCH, agentMode: byId[a.id].agentMode || 'complete', agent: byId[a.id].agent,
         ...(byId[a.id].localAgent ? { localAgent: byId[a.id].localAgent } : {}) } : {}) }))
     await q(`update proc_def set definition = jsonb_set(definition, '{activities}', $3::jsonb) where id=$1 and tenant_id=$2`, [defId, T(), JSON.stringify(acts)])
@@ -730,7 +754,7 @@ export async function handToPerson(row, { owner = null, why = 'no_agent', tried 
   const text = L('이 단계의 레인에 정한 에이전트를 지금 돌릴 수 없어 담당자가 직접 해요.', 'No agent of this step\'s lane can run it now, so the assignee does it.')
   const { error } = await admin.rpc('save_task_result', { p_todo_id: row.id, p_payload: { [formId]: { noAgent: { why, tried, text } } }, p_final: true })
   if (error) throw new Error('save_task_result: ' + error.message)
-  if (map) import('../stepUi/index.js').then((U) => U.soon(row.id, { redo: true })).catch(() => {})
+  import('../stepUi/index.js').then((U) => U.soon(row.id, { redo: true })).catch(() => {})
   const person = who.person
   emit(person, 'notifications', {})
   // (the step's card in the person's own conversation — not when they are the owner the agent worked for: the instance's conversation
@@ -786,8 +810,8 @@ export async function finishStep({ row, act = {}, gate = {}, values: made = {}, 
   else {
     const { error } = await admin.rpc('save_task_result', { p_todo_id: row.id, p_payload: payload, p_final: true })
     if (error) throw new Error('save_task_result: ' + error.message)
-    // a map case's draft: the person's input screen is made again with it as the first values (lib/stepUi)
-    if (map && asDraft) import('../stepUi/index.js').then((U) => U.soon(row.id, { redo: true })).catch(() => {})
+    // a draft: the person's input screen is made again with it as the first values (lib/stepUi)
+    if (asDraft) import('../stepUi/index.js').then((U) => U.soon(row.id, { redo: true })).catch(() => {})
   }
   if (short) {
     emit(short, 'notifications', {})

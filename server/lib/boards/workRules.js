@@ -6,6 +6,8 @@
 // board said 「비용 분석」 367 days, the step was done and the next one never started). Nothing here reads the meaning of what people or agents
 // wrote (U1): states are the engine's own columns, the next steps are the definition's arrows.
 import { OPEN_TODO, UNDERWAY, DONE_COLUMN, reachedOf } from './rules.js'
+import { allowed } from './permits.js'
+import { fileOf } from './deliverable.js'
 
 // a work item handed in that the engine has not taken on after this long has not moved on (the engine takes a hand-in on within seconds)
 export const SUBMITTED_STALE_MS = 10 * 60_000
@@ -85,11 +87,16 @@ export function explain({ inst = {}, step = {}, todo = null, mine = false, held 
 //            (change process-board-map-bpmn D4)
 // A case of the map (map): no 「다시 진행」 — its engine does not take a finished step again (lib/engine.js resubmitTodo refuses it); it moves on
 // from its own page (옮기기 · 되감기) and the map's sweep takes a stalled map case on (mapengine.js sweepMap).
+// offered (change process-board-case-flow D12): every action that stands at this reading, whoever looks — the screen shows the ones this person may
+// not press too, off and with who may; actionsFor keeps those they may. Who may: permits.js, the one table.
+export function offeredFor(code, { admin = false, cancelled = false, map = false, release = false } = {}) {
+  return actionsFor(code, { admin, involved: true, cancelled, map, release })
+}
 const STUCK = ['not_advanced', 'no_todo', 'agent_queued', 'agent_failed']
 export function actionsFor(code, { admin = false, involved = false, cancelled = false, map = false, release = false } = {}) {
   const out = []
-  if (code === 'agent_failed') out.push('retry')
-  if (code === 'not_advanced' && !cancelled && !map && (admin || involved)) out.push('resend')
+  if (code === 'agent_failed' && allowed('retry', { admin, party: involved })) out.push('retry')
+  if (code === 'not_advanced' && !cancelled && !map && allowed('resend', { admin, party: involved })) out.push('resend')
   if (code === 'held' && release) out.push('release')
   if (STUCK.includes(code) && !admin) out.push('notify')
   return out
@@ -153,7 +160,7 @@ export function draftOf(todo, form) {
 // work item is not one of them (its draft is the 「이 단계」 tab). A long text is cut for the screen.
 //   todos: the instance's work items (getInstance), forms: step id → {id, fields}, exclude: the step's own work item id
 // → [{todoId, activity, name, by, at, agent, fields: [{key, label, kind: 'text'|'file', text?, file?}]}]
-const META = new Set(['checkpointCheck', 'doneCheck', 'checkpoints', 'checkpointsChecked', 'worktree', 'media', 'cliagents_session_id', 'replay_limited', 'text', 'lite_cancelled'])
+const META = new Set(['checkpointCheck', 'doneCheck', 'checkpoints', 'checkpointsChecked', 'worktree', 'media', 'cliagents_session_id', 'replay_limited', 'text', 'lite_cancelled', 'documentVersions', 'a2ui'])
 export function historyOf(todos = [], forms = {}, { exclude = null, textMax = 6000 } = {}) {
   const at = (t) => new Date(t.end_date || t.updated_at || t.start_date || 0).getTime() || 0
   const latest = new Map()
@@ -168,14 +175,18 @@ export function historyOf(todos = [], forms = {}, { exclude = null, textMax = 60
     const vals = form?.id && out[form.id] && typeof out[form.id] === 'object' ? out[form.id] : Object.values(out).find((v) => v && typeof v === 'object' && !Array.isArray(v) && !v.url) || out
     const one = (key, label, v) => {
       if (v == null || v === '' || META.has(key)) return null
-      if (typeof v === 'object' && v.url) return { key, label, kind: 'file', file: { name: v.name || label, url: v.url } }
+      const f = fileOf(v)
+      if (f) return { key, label, kind: 'file', file: f }
       if (typeof v === 'object') return null
       const s = String(v)
       return { key, label, kind: 'text', text: s.slice(0, textMax), cut: s.length > textMax }
     }
     const named = (form?.fields || []).map((f) => one(f.key, f.text || f.key, vals[f.key])).filter(Boolean)
     const keys = new Set((form?.fields || []).map((f) => f.key))
-    const rest = Object.entries(vals).filter(([k]) => !keys.has(k)).map(([k, v]) => one(k, k.replace(/_/g, ' '), v)).filter(Boolean)
+    // (handed in through the step's input screen — lib/stepUi: 「결과」 already says every field by its name; the screen's own keys are not repeated)
+    const viaScreen = !!vals.a2ui && vals.result != null && (!form || keys.has('result'))
+    if (viaScreen && !keys.has('result')) named.push(one('result', '결과', vals.result))
+    const rest = Object.entries(vals).filter(([k, v]) => !keys.has(k) && (!viaScreen || fileOf(v))).map(([k, v]) => one(k, k.replace(/_/g, ' '), v)).filter(Boolean)
     const fields = [...named, ...rest]
     if (t.output_url) fields.push({ key: 'output_url', label: '결과 문서', kind: 'file', file: { name: '결과 문서', url: t.output_url } })
     return { todoId: String(t.id), activity: String(t.activity_id), name: t.activity_name || String(t.activity_id), by: t.username || null, at: at(t) || null,
@@ -199,7 +210,7 @@ export function feedbackOf(raw) {
 // 「버림」: the company's administrator, or a person with a step of the case open now (the one working on it) — not someone who only watches;
 // never a finished case (nothing left to stop) or a case of the company's process map (it has no 버림: Classic's is_deleted would leave its
 // case row running and the map's sweep could take it on again — it is stopped on its own page, 멈추기)
-export const canDiscard = ({ admin = false, mineOpen = false, closed = false, map = false } = {}) => !closed && !map && (admin || mineOpen)
+export const canDiscard = ({ admin = false, mineOpen = false, closed = false, map = false } = {}) => !closed && !map && allowed('discard', { admin, opener: mineOpen })
 
 // The person's values for the screen's form from a redraft the model wrote: only the form's own fields, a choice only one of its options,
 // a number only a number; anything else is dropped (the screen keeps what it had). → {values, changed: [keys]}

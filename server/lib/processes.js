@@ -1,4 +1,5 @@
 // Read side of process-gpt BPM: definitions, forms, instances, work items, artifacts.
+import { holds } from './boards/permits.js'
 import { q, ENGINE_TZ } from './supa.js'
 import { statusSql } from './enums.js'
 import { config } from '../config.js'
@@ -91,6 +92,8 @@ export async function getDefinition(id) {
     // of the company's process map made before the one list (lib/ontology/run.js contractOf) may carry done beside them: folded in. Its 레인
     // (lib/ontology/contracts.md)
     checkpoints: checkpointsOf(n), lane: n.lane || null,
+    // what the step leaves (남길 것 — {name, format}): a format says the step's deliverable is a file (lib/boards/deliverable.js)
+    outputs: Array.isArray(n.outputs) ? n.outputs : [],
   }))
   const first = steps.find((s) => s.kind === 'human' || s.kind === 'agent')
   return {
@@ -101,7 +104,8 @@ export async function getDefinition(id) {
     roles: (def.roles || []).map((x) => x.name),
     steps,
     // the arrows between the steps (the work screen says what comes after a step that did not move on — lib/boards/workRules.js nextOf)
-    flows: (def.sequences || []).map((x) => ({ source: x.source, target: x.target, condition: typeof x.condition === 'string' ? x.condition : '' })),
+    // (id · properties: a split's expression, its default and priority — which way a choice takes, lib/stepUi/ways.js)
+    flows: (def.sequences || []).map((x) => ({ id: x.id, source: x.source, target: x.target, condition: typeof x.condition === 'string' ? x.condition : '', properties: x.properties || null })),
     firstActivity: first?.id || null,
     startForm: first?.kind === 'human' ? await getForm(first.formId) : null,
   }
@@ -128,7 +132,7 @@ export const INVOLVED = `(exists (select 1 from users u where u.id::text = $3 an
 // (lib/boards) read it here.
 export function isMyStep(t, me, reached) {
   return !!(t && reached && ['TODO', 'IN_PROGRESS', 'NEW'].includes(t.status) && !(t.agent_orch && String(t.agent_mode || '').toUpperCase() === 'COMPLETE') &&
-    (String(t.user_id || '').includes(me.email) || String(t.user_id || '').includes(me.id)))
+    holds(me, t))
 }
 
 export async function canSeeInstance(instId, me) {
@@ -281,19 +285,23 @@ export async function myTodos(me) {
   return held.size ? named.filter((t) => !held.has(String(t.id))) : named
 }
 
-export async function getTodo(todoId) {
+// ui: with the step's input screen (lib/stepUi — may start making it). A map step's by default (its chat card), a definition's when asked:
+// 'card' — a step without a form of its own · 'work' — any step (the work screen draws its buttons)
+export async function getTodo(todoId, { ui = null } = {}) {
   const [t] = await q('select * from todolist where id=$1', [todoId])
   if (!t) return null
   const [inst] = await q('select proc_inst_id, proc_inst_name, proc_def_id, start_date from bpm_proc_inst where proc_inst_id=$1', [t.proc_inst_id])
   // a step of a case run from the company's process map (no process definition): its activity and form come from the map's task; its
   // instance has a row like any other (the name below)
   const M = await import('./ontology/mapengine.js')
-  if (!t.proc_def_id && M.isMapInst(t.proc_inst_id)) return { ...(await M.todoView(t)), ...(inst?.proc_inst_name ? { instName: inst.proc_inst_name } : {}) }
+  if (!t.proc_def_id && M.isMapInst(t.proc_inst_id)) return { ...(await M.todoView(t, { ui: ui !== false })), ...(inst?.proc_inst_name ? { instName: inst.proc_inst_name } : {}) }
   const def = await getDefinition(t.proc_def_id)
   const step = def?.steps.find((s) => s.id === t.activity_id)
   const form = await getForm(step?.formId)
   const vals = t.draft || t.output || {}
-  return { todo: t, step, form, instName: inst ? labelOf(inst, def) : def?.name, values: form ? (vals[form.id] || vals) : {} }
+  const values = form ? (vals[form.id] || vals) : vals.defaultform || vals[step?.formId] || {}
+  const screen = ui ? await import('./stepUi/index.js').then((U) => U.viewFor(t, { forms: ui === 'work', values })).catch((e) => { console.warn('[step-ui] view', e.message); return {} }) : {}
+  return { todo: t, step, form, instName: inst ? labelOf(inst, def) : def?.name, values, ...screen }
 }
 
 // Same lookup order as the process-gpt frontend's getRawDefinition({type:'bpmn'}):

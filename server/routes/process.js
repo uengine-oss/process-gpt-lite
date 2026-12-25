@@ -68,7 +68,7 @@ export function processRoutes(auth) {
     res.json({ ok: true })
   })
   r.get('/todos/:id', auth, async (req, res) => {
-    const d = await proc.getTodo(req.params.id)
+    const d = await proc.getTodo(req.params.id, { ui: req.query.screen === 'work' ? 'work' : 'card' })
     if (!d) return res.status(404).end()
     // the assignee opening the item is when the person started on it (lib/improve/signal.js)
     markOpened(d.todo, req.user).catch((e) => console.warn('[improve] opened', e.message))

@@ -1,5 +1,9 @@
-// 단계 입력 화면(스펙 step-ui-a2ui): 「지도에서 바로」 도는 건(ontology/mapengine.js)의 사람 단계에, 그 단계에 맞는 입력 화면을 모델이
-// A2UI v1.0 으로 만들어 준다. 엔진 · 일 정의 · 값의 약속은 그대로다:
+// 단계 입력 화면(스펙 step-ui-a2ui): 사람 단계에, 그 단계에 맞는 입력 화면을 모델이 A2UI v1.0 으로 만들어 준다 — 「지도에서 바로」 도는 건
+// (ontology/mapengine.js)도, Process GPT 의 엔진이 도는 건(지도의 스냅샷 · 등록된 정의)도 (change process-board-case-flow D8 — 앞은 지도 건만이었다).
+//   - 무엇이 그 화면에 있나: 칸(그 단계에서 적을 것)과 결정 단추. 결정 단추의 목록은 서버가 정의에서 읽어 정한다(ways.js) — 모델은 말과 자리만.
+//     자기 양식이 있는 단계(등록된 정의)는 그 양식이 칸이고, 화면은 안내와 결정 단추다(mode 'form').
+//   - 모델을 기다리지 않는다: 서버가 만든 기본 화면(plain.js)이 먼저 보이고, 만든 화면이 오면 바꾼다. 못 만들면 기본 화면 그대로.
+// 엔진 · 일 정의 · 값의 약속은 그대로다:
 //   - 언제 만드나: 사람 단계가 그 사람에게 열릴 때(mapengine.js toPerson), 에이전트가 초안을 다 썼을 때(run.js — 초안을 첫 값으로), 그리고
 //     그 전에 누가 할 일을 열면 그때(todoView — 만드는 동안은 「만드는 중」). 엔진은 기다리지 않는다(부르고 잊는다).
 //   - 무엇을 보고: 일 정의(설명 · 지시 · 남길 것 · 점검 항목) · 요청 · 앞 단계 결과 · 초안, 맡은 사람의 언어로(lang.js asUser).
@@ -16,6 +20,11 @@ import { CATALOG_ID } from './catalogInfo.js'
 import { checkAction } from './validate.js'
 import { readSubmit, resultText } from './values.js'
 import * as DC from '../dayCalendar.js'
+import { L } from '../lang.js'
+import * as WY from './ways.js'
+import { plainSurface, plainIdOf, isPlain } from './plain.js'
+import { holds } from '../boards/permits.js'
+import { FILE_KEYS, fileOf, wantedOf } from '../boards/deliverable.js'
 
 const T = () => config.tenantId
 const err = (status, message) => Object.assign(new Error(message), { status })
@@ -30,9 +39,9 @@ export async function settings() {
   return { ...R, enabled: env === 'off' ? false : env === 'on' ? true : R.enabled !== false }
 }
 
-// a person's step of a map case (a draft step too: the agent drafts, the person hands it in) — not an agent's own step
+// a person's step (a draft step too: the agent drafts, the person hands it in) — not an agent's own step
 export function eligible(t) {
-  if (!t || !isMapInst(t.proc_inst_id)) return false
+  if (!t || !(isMapInst(t.proc_inst_id) || t.proc_def_id)) return false
   return !t.agent_orch || String(t.agent_mode || '').toUpperCase() === 'DRAFT'
 }
 export const surfaceIdOf = (todoId) => `step_${String(todoId).replace(/[^0-9a-f]/gi, '')}`
@@ -43,7 +52,10 @@ function draftOf(t, formId) {
   const d = t.draft?.[formId] || null
   return d && typeof d === 'object' && Object.keys(d).length ? d : null
 }
-const basisOf = (draft) => (draft ? crypto.createHash('sha1').update(JSON.stringify([draft.result || '', draft.title || '', draft.summary || ''])).digest('hex').slice(0, 16) : '')
+// (its words only — a file the reviewer edits does not make the screen again)
+const wordsOf = (draft) => Object.entries(draft || {}).filter(([, v]) => typeof v === 'string' && v.trim())
+// what a screen was made from: the draft's words, the step's ways and what it fills in — any of them changed: made again
+const basisOf = (draft, ctx) => crypto.createHash('sha1').update(JSON.stringify([wordsOf(draft), ctx.mode, ctx.W.ways.map((w) => [w.event, w.kind, w.cond || '']), (ctx.form?.fields || []).map((f) => f.key)])).digest('hex').slice(0, 16)
 // the person the step is for (a draft step lists the agent first)
 function personOf(t, act) {
   return String(t.user_id || '').split(',').map((x) => x.trim()).filter((x) => x && x !== act?.agent)[0] || null
@@ -54,14 +66,60 @@ async function stepOf(t) {
   const [s] = await q(`select s.act, s.case_id, c.request, c.trigger, c.instances from pro_case_steps s left join pro_po_cases c on c.id = s.case_id where s.todo_id=$1`, [t.id])
   return s || null
 }
+
+// Is the definition read here (proc_def) the one the engine runs this case on? The engine takes the version the case was pinned to at its start
+// once a newer one is saved, or the one put in use (completion database.py) — where any of them splits otherwise, no way is promised.
+async function sameSplits(t) {
+  const rows = await q(`select (v.definition->'sequences') = (d.definition->'sequences') as same from proc_def d
+                        join proc_def_version v on v.proc_def_id = d.id and v.tenant_id = d.tenant_id
+                        left join bpm_proc_inst i on i.proc_inst_id = $3
+                        where d.id=$1 and d.tenant_id=$2 and v.definition is not null
+                          and (v.arcv_id = i.proc_def_version or v.arcv_id = d.prod_version or v.version::text = d.prod_version
+                               or v."timeStamp" = (select max(x."timeStamp") from proc_def_version x where x.proc_def_id = d.id and x.tenant_id = d.tenant_id))`, [t.proc_def_id, T(), t.proc_inst_id])
+  return rows.every((r) => r.same !== false)
+}
+
+// Everything the screen of a step stands on, on either engine:
+//   {act, formId, form, mode: 'full' (the screen's own fields) | 'form' (the step's own form stays), fields: the plain screen's, W: ways.js, s}
+// mapWays: the map's ways read otherwise (tests) · fresh: read the ways again (a hand-in)
+export async function contextOf(t, { fresh = false, mapWays = null } = {}) {
+  const map = isMapInst(t.proc_inst_id)
+  const s = await stepOf(t).catch(() => null)
+  if (map) {
+    const act = s?.act || {}
+    const read = mapWays || (await import('../ontology/mapengine.js')).decisionOf
+    let W, failed = false
+    try { W = WY.fromMap(await read(t.id, { fresh })) } catch (e) { console.warn('[step-ui] ways', e.message); failed = true; W = { source: 'map', sure: false, ways: [] } }
+    return { map, s, act, formId: formIdOf(t, act), form: null, mode: 'full', W, failed, fields: [{ key: 'result', label: L(`${t.activity_name} 결과`, `${t.activity_name} — result`) }] }
+  }
+  const P = await import('../processes.js')
+  const def = await P.getDefinition(t.proc_def_id)
+  const act = def?.steps.find((x) => String(x.id) === String(t.activity_id)) || { id: t.activity_id, name: t.activity_name }
+  const form = await P.getForm(act.formId)
+  const formId = form?.id || act.formId || 'defaultform'
+  const forms = await q('select id, fields_json from form_def where proc_def_id=$1 and tenant_id=$2', [t.proc_def_id, T()]).catch(() => [])
+  const formFields = new Map(forms.map((f) => [f.id, (f.fields_json || []).map((x) => x.key)]))
+  // (a definition that could not be compared: nothing promised)
+  const certain = form ? await sameSplits(t).catch((e) => { console.warn('[step-ui] versions', e.message); return false }) : true
+  const W = WY.fromDefinition(def, act.id, form, { formFields, certain })
+  // a step the map's snapshot made carries one 결과 field (and its decision): the screen's own fields take its place, as on the map; a step no
+  // one drew a form for: the same. Any other form is its designer's and stays.
+  const own = (form?.fields || []).filter((f) => !(W.pair && [WY.DECISION, WY.DECISION_WHY].includes(f.key)))
+  const { isMapSnapshot } = await import('../ontology/classic.js')
+  const full = !own.length || (isMapSnapshot(t.proc_def_id) && own.length === 1 && own[0].key === 'result')
+  return { map, s, act, formId, form, mode: full ? 'full' : 'form', W, failed: false, fields: full ? [{ key: 'result', label: own[0]?.text || L(`${t.activity_name} 결과`, `${t.activity_name} — result`) }] : [] }
+}
+const plainOf = (t, ctx, values = {}) => (ctx.W.ways.length ? plainSurface({ surfaceId: surfaceIdOf(t.id), ways: ctx.W.ways, fields: ctx.fields.map((f) => ({ ...f, value: values[f.key] })) }) : null)
 const cut = (s, n) => String(s || '').slice(0, n)
 
 // what the model sees (input of prompts/step-ui.md)
-export async function inputOf(t, s, act, draft, R, lang) {
+export async function inputOf(t, ctx, draft, R, lang) {
   const C = R.inputChars || {}
+  const { s, act, W } = ctx
   const req = s?.request || {}
   const { earlierOfCase } = await import('../ontology/runmode.js')
-  const earlier = s?.instances?.length ? await earlierOfCase({ instances: s.instances }).catch(() => []) : []
+  const earlier = await earlierOfCase({ instances: s?.instances?.length ? s.instances : [t.proc_inst_id] }).catch(() => [])
+  const file = wantedOf({ step: act, form: ctx.form })
   return {
     lang,
     today: new Date().toISOString().slice(0, 10),
@@ -72,7 +130,13 @@ export async function inputOf(t, s, act, draft, R, lang) {
     definition: { description: cut(act.description, 1500), instruction: cut(act.instruction, 1500), outputs: act.outputs || [], checkpoints: checkpointsOf(act) },
     request: { subject: cut(req.subject || s?.trigger?.subject, 300), body: cut(req.body, C.request ?? 1500), from: cut(req.sender || s?.trigger?.from, 200), customer: cut(req.customer, 200) },
     earlier: earlier.slice(-(C.earlierSteps ?? 5)).map((e) => ({ step: e.task, title: cut(e.title, 160), text: cut(e.text, C.earlier ?? 600) })),
-    ...(draft ? { draft: { title: cut(draft.title, 200), summary: cut(draft.summary, 400), text: cut(draft.result, C.draft ?? 3000) } } : {}),
+    ...(draft ? { draft: { title: cut(draft.title, 200), summary: cut(draft.summary, 400), text: cut(draft.result || wordsOf(draft).filter(([k]) => !['title', 'summary'].includes(k)).map(([k, v]) => `${k}: ${v}`).join('\n'), C.draft ?? 3000) } } : {}),
+    // the decisions the server read from the definition: a Button for each, by its event
+    ways: W.ways.map((w) => ({ event: w.event, label: w.label, ...(w.toName ? { goes_to: w.toName } : {}), ...(w.cond ? { condition: cut(w.cond, 300) } : {}),
+      ...(['reject', 'finish'].includes(w.kind) ? { ends_the_case: true } : {}), ...(w.needsReason ? { host_asks_why: true } : {}) })),
+    // the step's own form, drawn by the host above this screen
+    ...(ctx.mode === 'form' ? { form: (ctx.form?.fields || []).filter((f) => f.key !== W.field).map((f) => f.text || f.key) } : {}),
+    ...(file ? { file: { name: file.name, format: file.format } } : {}),
   }
 }
 
@@ -82,11 +146,11 @@ export async function ensure(todoId, { redo = false, chatFn, odds } = {}) {
   if (!R.enabled) return null
   const [t] = await q('select * from todolist where id=$1', [todoId])
   if (!t || !eligible(t) || CLOSED.includes(String(t.status))) return null
-  const s = await stepOf(t)
-  const act = s?.act || {}
-  const formId = formIdOf(t, act)
+  const ctx = await contextOf(t)
+  if (ctx.failed) return null
+  const { act, formId } = ctx
   const draft = draftOf(t, formId)
-  const basis = basisOf(draft)
+  const basis = basisOf(draft, ctx)
   const person = personOf(t, act)
   if (!person) return null
   // claim the row: a new one, or one that is not being made now (or was left half-made by a server that stopped)
@@ -100,12 +164,14 @@ export async function ensure(todoId, { redo = false, chatFn, odds } = {}) {
     return have?.status || null
   }
   const { asUser, langOf } = await import('../lang.js')
-  const lang = await langOf(person)
+  const lang = await langOf(person).catch(() => 'ko')
   try {
-    const input = await inputOf(t, s, act, draft, R, lang)
+    // (the ways' words in the person's language too)
+    const mine = await asUser(person, () => contextOf(t))
+    const input = await inputOf(t, mine, draft, R, lang)
     const { makeSurface } = await import('./generate.js')
     const judge = odds || (R.secretCheck === false ? null : (await import('../decide.js')).oddsOf)
-    const out = await asUser(person, () => makeSurface(input, { surfaceId: surfaceIdOf(t.id), R, ...(chatFn ? { chatFn } : {}), odds: judge }), (await import('../usage.js')).jobOf('step_ui'))
+    const out = await asUser(person, () => makeSurface(input, { surfaceId: surfaceIdOf(t.id), R, ways: mine.W.ways, formOnly: mine.mode === 'form', ...(chatFn ? { chatFn } : {}), odds: judge }), (await import('../usage.js')).jobOf('step_ui'))
     const status = out.msg ? 'ready' : 'fallback'
     await q(`update pro_step_ui set status=$2, surface=$3, lang=$4, model=$5, tries=$6, ms=$7, errors=$8, updated_at=now() where todo_id=$1`,
       [t.id, status, out.msg, lang, out.model || null, out.tries || 0, out.ms || null, out.errors?.length ? JSON.stringify(out.errors) : null])
@@ -131,57 +197,78 @@ export function soon(todoId, opts = {}) {
   return p
 }
 
-// What the work item's view carries about its screen (mapengine.js todoView → GET /todos/:id):
-//   {ui, uiState: 'ready', uiLang, uiValues (handed in)} · {uiState: 'making', uiWait} · {uiState: 'fallback'} · {} (no screen for this step)
-export async function viewFor(t, { formId } = {}) {
+// What the work item's view carries about its screen (GET /todos/:id · the work screen):
+//   {uiPlain, ways, mode, …} always while the step is open — the server's own screen (plain.js), usable at once — and beside it
+//   {ui, uiState: 'ready', uiLang} · {uiState: 'making', uiWait} · {uiState: 'fallback'} · no uiState (not made for this step now)
+//   a step handed in: {ui, uiState: 'ready', uiLang, uiValues} when it was handed in through a made screen
+// forms: also for a step with its own form (the work screen draws its buttons; the chat's card keeps the form's own 제출)
+// may: false — nobody waits for the screen here (a viewer): nothing is made for them
+export async function viewFor(t, { forms = false, may = true, mapWays = null, values = null, ctx: given = null } = {}) {
   if (!eligible(t)) return {}
   const [row] = await q('select status, surface, lang, basis, updated_at, extract(epoch from now() - updated_at)::int as age from pro_step_ui where todo_id=$1', [t.id])
   const closed = CLOSED.includes(String(t.status))
-  const s = closed ? null : await stepOf(t)
-  const fid = formId || formIdOf(t, s?.act || {})
-  if (closed) return row?.status === 'ready' ? { ui: row.surface, uiState: 'ready', uiLang: row.lang, uiValues: t.output?.[fid] || null } : {}
-  const R = await settings()
-  if (!R.enabled) return row?.status === 'ready' ? { ui: row.surface, uiState: 'ready', uiLang: row.lang } : {}
-  if (String(t.status) !== 'IN_PROGRESS') return {}
-  const wait = R.waitSeconds ?? 60
-  const draft = draftOf(t, fid)
-  if (row?.status === 'ready') {
-    // the agent's draft came (or changed) after the screen was made: made again with it as the first values
-    if (row.basis !== basisOf(draft)) { soon(t.id, { redo: true }); return { uiState: 'making', uiWait: wait } }
-    return { ui: row.surface, uiState: 'ready', uiLang: row.lang }
+  if (closed) {
+    const s = isMapInst(t.proc_inst_id) ? await stepOf(t) : null
+    const vals = s ? t.output?.[formIdOf(t, s.act || {})] : Object.values(t.output || {}).find((v) => v?.a2ui)
+    return row?.status === 'ready' && row.surface?.createSurface?.components?.some((c) => c.value) ? { ui: row.surface, uiState: 'ready', uiLang: row.lang, uiValues: vals || null } : {}
   }
-  if (row?.status === 'fallback') return { uiState: 'fallback' }
-  if (row?.status === 'making' && row.age < staleAfter(R)) return { uiState: 'making', uiWait: wait }
-  // a draft step whose draft is not written yet: made when the agent saves it (run.js) — the classic field until then
-  if (isDraftStep(t) && !draft) return {}
+  if (String(t.status) !== 'IN_PROGRESS' && isMapInst(t.proc_inst_id)) return {}
+  const ctx = given || await contextOf(t, { mapWays })
+  if (ctx.mode === 'form' && !forms) return {}
+  const draft = draftOf(t, ctx.formId)
+  const base = { uiPlain: plainOf(t, ctx, values || draft || {}), uiMode: ctx.mode, formId: ctx.formId, ways: ctx.W.ways, waysFailed: ctx.failed, waysAfter: ctx.W.after || [], waysSure: ctx.W.sure }
+  if (ctx.failed) return base
+  const R = await settings()
+  const fits = row?.status === 'ready' && row.basis === basisOf(draft, ctx)
+  if (!R.enabled) return fits ? { ...base, ui: row.surface, uiState: 'ready', uiLang: row.lang } : base
+  const wait = R.waitSeconds ?? 60
+  if (fits) return { ...base, ui: row.surface, uiState: 'ready', uiLang: row.lang }
+  if (row?.status === 'fallback' && row.basis === basisOf(draft, ctx)) return { ...base, uiState: 'fallback' }
+  if (row?.status === 'making' && row.age < staleAfter(R)) return { ...base, uiState: 'making', uiWait: wait }
+  // a draft step whose draft is not written yet: made when the agent saves it (run.js)
+  if ((isDraftStep(t) && !draft) || !may || !personOf(t, ctx.act)) return base
+  // the first look, or the agent's draft came (or the ways changed) after the screen was made: made (again), the draft as its first values
   soon(t.id)
-  return { uiState: 'making', uiWait: wait }
+  return { ...base, uiState: 'making', uiWait: wait }
 }
 
-// Only the person the step is for hands it in through its screen
+// Only the person the step is for hands it in
 export function assertAssignee(me, todo) {
-  const ids = String(todo.user_id || '').split(',').map((x) => x.trim()).filter(Boolean)
-  if (!me || !(ids.includes(String(me.id)) || (me.email && ids.includes(me.email)))) throw err(403, '이 단계를 맡은 사람만 낼 수 있어요.')
+  if (!holds(me, todo)) throw Object.assign(err(403, L('이 단계를 맡은 사람만 낼 수 있어요.', 'Only the person this step is for can hand it in.')), { code: 'not_yours' })
 }
 
-// A hand-in through the screen (engine.js submitTodo, body.a2ui = the A2UI action): read against the stored screen → the payload to
-// store ({<formId>: values + result + a2ui}); null when the body carries no A2UI action (the classic field, unchanged)
-export async function payloadFor({ me, todo, formId, values, a2ui }) {
-  if (!a2ui) return null
+// A hand-in through a screen (engine.js submitTodo, body.a2ui = the A2UI action): read against the screen — the made one as it is stored, or the
+// server's own, built again — and against the step's ways as they are now → {values: what goes under the form's id, way}. ctx: contextOf(fresh)
+export async function handIn({ me, todo, ctx, values, a2ui, reason = '' }) {
   if (!eligible(todo)) throw err(400, '이 단계는 입력 화면으로 내지 않아요.')
   assertAssignee(me, todo)
-  const [row] = await q(`select surface, lang from pro_step_ui where todo_id=$1 and status='ready'`, [todo.id])
-  if (!row?.surface) throw err(409, '이 단계의 입력 화면이 바뀌었어요 — 다시 열어 주세요.')
+  if (ctx.failed) throw err(503, L('갈래를 읽지 못했어요 — 잠시 뒤 다시 내 주세요.', "The ways out couldn't be read — hand it in again in a moment."))
   const action = a2ui.action && typeof a2ui.action === 'object' ? a2ui.action : a2ui
   const shape = checkAction({ version: '1.0', action })
   if (!shape.ok) throw err(400, `보낸 동작의 꼴이 맞지 않아요(${shape.errors[0] || ''}).`)
+  const plain = isPlain(action.surfaceId)
+  const [row] = plain ? [] : await q(`select surface, lang from pro_step_ui where todo_id=$1 and status='ready'`, [todo.id])
+  const surface = plain ? plainOf(todo, ctx) : row?.surface
+  if (!surface) throw err(409, '이 단계의 입력 화면이 바뀌었어요 — 다시 열어 주세요.')
+  // the way first: a button the step no longer has says so, whatever the fields hold
+  const way = WY.takeWay(ctx.W, { event: action.name, reason })
   const R = await settings()
-  const read = readSubmit(row.surface, { values, action }, { maxValueChars: R.maxValueChars || 8000 })
-  return {
-    [formId]: {
-      ...read.values,
-      result: resultText(row.surface, read.values, read.button, row.lang),
-      a2ui: { surfaceId: row.surface.createSurface.surfaceId, event: read.button.name, button: read.button.label, sourceComponentId: read.button.id, at: new Date().toISOString() },
-    },
-  }
+  const given = values && typeof values === 'object' && !Array.isArray(values) ? values : {}
+  // (every way on hands the step in: its fields are checked whichever button the screen made its main one; a rejection asks only why)
+  const read = readSubmit(surface, { values: given, action }, { maxValueChars: R.maxValueChars || 8000 }, { all: !['reject', 'back'].includes(way.kind) })
+  const ticks = new Set(checkpointsOf(ctx.act))
+  const ticked = Array.isArray(given.checkpointsChecked) ? given.checkpointsChecked.filter((x) => ticks.has(x)) : []
+  const record = { a2ui: { surfaceId: surface.createSurface.surfaceId, event: read.button.name, button: read.button.label, sourceComponentId: read.button.id, at: new Date().toISOString() } }
+  const words = ctx.mode === 'form' ? given : plain ? read.values : { ...read.values, result: resultText(surface, read.values, read.button, row.lang) }
+  return { way, values: { ...words, ...(ticked.length ? { checkpointsChecked: ticked } : {}), ...record } }
+}
+
+// The step's own file goes on with the hand-in: the one kept on the server (its draft — the reviewer's saved edits are there, work.js
+// keepDocument), not an address the page sends
+export function withFile(todo, ctx, values) {
+  const d = draftOf(todo, ctx.formId) || {}
+  const key = wantedOf({ step: ctx.act, form: ctx.form })?.key
+  const kept = {}
+  for (const k of new Set([key, ...FILE_KEYS].filter(Boolean))) { const f = fileOf(d[k]); if (f) kept[k] = { ...d[k], ...f } }
+  return { ...values, ...kept }
 }

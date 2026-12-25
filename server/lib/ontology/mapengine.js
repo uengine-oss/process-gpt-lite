@@ -759,7 +759,7 @@ export async function setBinding(me, caseId, { role, userId } = {}) {
 }
 
 // a map case's work item as Lite's 할 일 opens it (processes.js getTodo): its activity and form from the task (the snapshot's per-step form)
-export async function todoView(t) {
+export async function todoView(t, { ui: withUi = true } = {}) {
   const [s] = await q(`select s.act, s.via, c.trigger, c.request from pro_case_steps s left join pro_po_cases c on c.id = s.case_id where s.todo_id=$1`, [t.id])
   const act = s?.act || {}
   const formId = String(act.tool || '').startsWith('formHandler:') ? act.tool.slice(12) : `${t.activity_id}_form`
@@ -769,13 +769,13 @@ export async function todoView(t) {
     agentMode: act.agentMode || null, orchestration: act.orchestration || null, skills: act.skills || [],
     // 체크포인트(완료 기준) · 레인(contracts.md): the hand-in screen shows the checkpoints, every one to tick (todolist.agent_mode: an agent's
     // step that fell short of them is a draft now — run.js finishStep). A step record made before the one list may carry done: folded in
-    checkpoints: checkpointsOf(act), lane: act.lane || null }
+    checkpoints: checkpointsOf(act), lane: act.lane || null, outputs: act.outputs || [] }
   // the step that takes the request opens with it in its output, to correct and hand in (change process-board-case-flow D2 — it was an empty box,
   // the words only in the 「요청」 tab); a draft, or what was handed in, wins
   const asked = s?.via?.intake && !t.draft && !t.output ? requestText(s.request) : ''
   const vals = t.draft || t.output || (asked ? { result: asked } : {})
   // the step's input screen, made for this case and step (lib/stepUi — A2UI v1.0): ui next to form
-  const ui = await import('../stepUi/index.js').then((U) => U.viewFor(t, { formId })).catch((e) => { console.warn('[step-ui] view', e.message); return {} })
+  const ui = !withUi ? {} : await import('../stepUi/index.js').then((U) => U.viewFor(t, { values: vals[formId] || vals })).catch((e) => { console.warn('[step-ui] view', e.message); return {} })
   return { todo: t, step, form, instName: s?.trigger?.subject || t.activity_name, values: vals[formId] || vals, ...ui }
 }
 

@@ -147,7 +147,8 @@ export function cleanSome(msg, values, limits = {}) {
 
 // What a person handed in, read against the stored screen. body: {values (the data model's /form), action (the A2UI action)}
 // → {values: {key: value} (only the screen's keys), button: {id, name, label, primary}} — or throws 400 with the first problem
-export function readSubmit(msg, { values, action } = {}, limits = {}) {
+// all: every input's checks count, whichever button was pressed (a step's ways — index.js handIn); left out: the primary button's
+export function readSubmit(msg, { values, action } = {}, limits = {}, { all = null } = {}) {
   const L = { ...DEFAULT_VALUE_LIMITS, ...limits }
   const cs = msg?.createSurface
   if (!cs) throw err(500, '저장된 화면이 없어요.')
@@ -162,7 +163,7 @@ export function readSubmit(msg, { values, action } = {}, limits = {}) {
   // the checks the screen carries: the pressed button's; sending the form (the primary button) also every input's — a second decision
   // (반려 …) needs only its own, as the renderer lets it go with only its own
   const failed = []
-  if (button.primary) for (const { c } of inputsOf(cs)) failed.push(...failedChecks(c, model))
+  if (all ?? button.primary) for (const { c } of inputsOf(cs)) failed.push(...failedChecks(c, model))
   failed.push(...failedChecks(button.c, model))
   if (failed.length) throw err(400, [...new Set(failed)].slice(0, 3).join(' · '), { checks: failed })
   return { values: form, button: { id: button.id, name: button.name, label: button.label, primary: button.primary } }
