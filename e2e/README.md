@@ -911,6 +911,8 @@ Vite 개발 서버에 대고 돌린다. 회사 프로세스 지도는 개발 서
 
 `chat-agent-picker.spec.js` 는 30절의 파일들처럼 자기 스택(BFF `PRO_BACKGROUND=0` + Vite, 회사 `chatagent-ui`, 8892 · 5292 부터 빈 포트)을 띄우고 지운다. 서버의 에이전트 · completion · 맥락 라우터는 아무 데도 아닌 주소(`127.0.0.1:9`)로 둔다 — 공용 deepagents 를 부르지 않는다(F-CA-05 의 「기본」 답은 그래서 서버 에이전트의 실패 답이다). 윤태호의 PC 는 데스크톱 앱의 runner 그대로이고 CLI 는 가짜(`desktop/test/fixtures/fake-tui.js`). 모델은 부르지 않는다. 화면 사진은 `openspec/specs/local-agents/e2e/results/chat-agent/`. 명령은 `openspec/specs/local-agents/e2e/README.md`.
 
+**F-CA-06 은 F-CA-02 가 연 실행이 아직 켜져 있어야 한다(2026-12-18, change `local-agent-regression-fca06-fbq02`).** 시험의 PC 는 턴 뒤 새 입력이 없으면 실행을 저절로 끝낸다(`settleMs`, 카드의 「N분 동안 새 입력이 없으면 저절로 끝나요」 — 의도한 동작). 60초로 두었을 때 바쁜 맥에서 F-CA-04 · 05 가 72초(평소 18초)가 걸려 실행이 먼저 닫혔고, F-CA-06 은 「PC 앱 연결이 끊겼어요」 대신 「세션을 닫았어요 — 다음 메시지는 같은 세션을 이어요」를 읽어 실패했다(뒤 시험 F-CA-07~15 는 돌지 못함). 커밋 탓이 아니라 시간 탓이라 git bisect 로는 좁혀지지 않는다(합친 커밋 6f32132f 에서 3번 중 1번 재현, main 에서는 통과). 이제 이 PC 는 10분을 기다리고, F-CA-06 은 시작에서 그 실행이 `running` 인지 먼저 본다. 고른 직후 PC 를 끄면 목록이 사라지는 동안(약 0.15초) 꺼짐 알림이 올 수 있어, 목록 열기는 사라지는 중인 목록을 열린 것으로 보지 않는다.
+
 | 기능 요건 | 근거 | 시험 | 단계 | |
 |---|---|---|---|---|
 | 입력창의 칩: 「기본」, PC 앱이 없으면 내 PC 항목은 꺼진 채 까닭 · 내려받기 링크, 꺼진 항목은 고를 수 없음 | 사용자 11-24 | F-CA-01 · `server/test/chatAgents.test.js` | feature · 단위 | ✅ |
@@ -1359,6 +1361,8 @@ cd server && node --test test/mailAttachments.test.js && node --test --test-conc
 
 사용자(11-25, 운영 녹화 넷 · 프로젝트 방 「링크 슬라이드 팟캐스트」): 「계속 이렇게 막히는 문제가 있어 … 여기서 마치고 해라 라고 했는데 마치기 전에 자꾸 다음 일을 하려고 하다보니까」 · 「이런거 필요없고 보고싶으면 볼 수 있겠으나」 · 「이걸 안하네요 … 끊김없이 이어져야 됩니다」 · 「AI 로 만든 문서나 대화창에 올려진 파일 내용을 브라우저 쪽으로 업로드를 못시키네」. 입력창의 말이 기다리는 작업의 답인지 · 지시인지는 판정 모델이 먼저 읽는다(`server/lib/browserQueue.js`). 기다리는 작업 뒤에 선 새 작업의 카드는 세 갈래를 보여 준다. 「마치고 해」는 멈춘 작업을 같은 카드에서 새 한도로 다시 돌린 뒤 다음 일을 한다. 되풀이하며 나아가는 일은 구조 신호로 알아보고 동작 한도를 40번씩, 160번까지 늘린다(`server/lib/browserProgress.js`). 결과는 한두 줄로 남기고 한 일은 「자세히 · N단계」에 접는다. 방 판정은 그 사람의 작업을 함께 읽고, 규칙이 있는 방에서는 확인 카드를 띄운다. 에이전트는 `save_pdf` 로 페이지를 PDF 로 저장하고, `pick_file` 로 이 대화의 파일(산출물 · 채팅 · 연결된 폴더 · 받은 공유)을 찾아 `attach_file` 로 올린다(`server/lib/browserFiles.js`). Playwright 시험은 자기 스택(`lib/localStack.js` — 테넌트 `bqueue-ui`, 8955 · 5355 부터)에 가짜 모델 · 판정(:8956)과 지어낸 사이트(:8957, `server/test/fixtures/notebooks.mjs`)를 띄우고, 브라우저 작업은 그 BFF 의 진짜 Chromium 이 한다. 사진은 `openspec/specs/browser-handoff/shots/bq*.png`.
 
+**줄은 자리가 없을 때만 생긴다(2026-12-18, change `local-agent-regression-fca06-fbq02`).** 2026-11-29 #154(89절 browser-parallel-tabs)부터 한 사람의 브라우저 작업은 기본 3개까지 탭에서 함께 돌아, 앞 작업이 답을 기다려도 자리가 있으면 새 작업은 줄 서지 않는다. 그 변경은 서버 시험(`browser-tasks` · `browser-queue-answers` · `browser-queue-review`)을 상한 1로 돌리게 바꿨지만 이 Playwright 파일은 그대로 두어, F-BQ-02 가 「대기 카드가 보이지 않음」으로 깨졌고 뒤 시험(F-BQ-03~08)이 돌지 못했다(`git bisect --first-parent` 4d26d708 통과 → 1e1b16a1 실패, 1e1b16a1 에서도 `PRO_BROWSER_PARALLEL=1` 이면 통과). 이제 F-BQ-01~08 은 줄 자체를 보는 시험이라 스택을 상한 1(`PRO_BROWSER_PARALLEL=1`)로 띄우고, F-BQ-09 는 같은 회사 · 사람으로 기본 상한(3) 스택을 다시 띄워 기본 동작(기다리는 작업 옆에서 바로 시작)을 본다. 그 뒤에 숨어 있던 F-BQ-04~08 의 실패도 고쳤다 — 서버 브라우저는 이 서버의 망(루프백 · 사설 주소)을 열지 않아(11-27 #115) 가짜 사이트 `127.0.0.1:8957` 이 막혔는데(카드의 사이트 「chromewebdata」, BFF 로그 「refused (an address on this server's own network)」), 이 파일은 BFF 설정이 허용하던 맥에서만 돌았다. 이제 스택이 `PRO_BROWSER_PRIVATE_ALLOW=127.0.0.1,localhost` 를 직접 준다(`carry-on-not-stall` · `chat-approval-memory` 와 같음). F-BQ-06 은 11-29 `ffce2556`(자기 채팅에서 시킨 작업은 인쇄한 PDF 도 카드 · 판정 없이 올림) 뒤로 오지 않는 「올릴 파일」 판정을 찾고 있었다 — 이제 판정도 카드도 없이 올라가는 것을 본다. 같은 날 F-BQ-02 가 깨져 이 직렬 파일의 뒤 시험이 돌지 않아 드러나지 않았다.
+
 ```bash
 cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/browser-queue-answers.spec.js
 cd server && node --test test/browser-progress.test.js test/browser-pdf-upload.test.js test/browser-files.test.js test/browser-queue-review.test.js && node --test test/browser-queue-answers.test.js
@@ -1368,7 +1372,8 @@ cd server && node --test test/browser-progress.test.js test/browser-pdf-upload.t
 |---|---|---|---|---|
 | 보기 카드를 기다리는 작업에 입력창으로 「새로 만들어」 → 그 카드의 답(「채팅으로 답함」), 새 작업 · 라우터 없음, 보기와 맞는 말은 그 보기 | 녹화 11-25 | F-BQ-01 · BQ-I-01 · BQ-J-01 | feature · 통합 · 단위 | ✅ |
 | 로그인 · 카드 · 일회용 코드를 묻는 카드, 파일을 붙인 말은 답으로 넘기지 않음 | 설계 | BQ-J-04 | 단위 | ✅ |
-| 기다리는 작업 뒤의 새 작업: 따로 채팅 줄 없이 카드에 앞 작업이 물은 것 · 세 갈래(첫 단추 = 판정이 가장 높게 본 것), 「뒤에 줄 세우기」 · 「앞 작업 멈추고 이것부터」, 1280 · 390 | 녹화 11-25 | F-BQ-02 · BQ-I-02 · BQ-J-03 · `browser-tasks.test.js` | feature · 통합 · 단위 | ✅ |
+| 기다리는 작업 뒤의 새 작업(자리가 없어 줄 설 때 — 상한 1): 따로 채팅 줄 없이 카드에 앞 작업이 물은 것 · 세 갈래(첫 단추 = 판정이 가장 높게 본 것), 「뒤에 줄 세우기」 · 「앞 작업 멈추고 이것부터」, 1280 · 390 | 녹화 11-25 · 12-18 | F-BQ-02 · BQ-I-02 · BQ-J-03 · `browser-tasks.test.js` | feature · 통합 · 단위 | ✅ |
+| 기본(사람마다 3개까지 함께): 앞 작업이 보기 카드로 답을 기다려도 새 작업은 대기 카드 없이 자기 탭에서 바로 시작해 끝나고, 앞 작업의 카드는 질문 · 보기를 그대로 보여 주며 보기를 고르면 이어서 끝난다, 1280 · 390 | #154 · 12-18 | F-BQ-09 · BT-P-01 · BT-P-05 | feature · 통합 | ✅ |
 | 확실하지 않은 답(0.62)은 저절로 넘기지 않고 카드의 첫 단추가 「이 말을 앞 작업의 답으로」 → 누르면 그 말이 앞 작업으로, 새 작업은 시작하지 않음 | 녹화 11-25 | F-BQ-03 · BQ-I-03 | feature · 통합 | ✅ |
 | 「작업을 마치고 아까 … 진행해」 → ① 멈춘 작업을 같은 카드에서 새 한도로(한 일 · 기록 · 마지막 페이지를 이어받음) → ② 다음 작업은 「① … 마저 끝내면」, 답이 순서를 말함 | 녹화 11-25 | F-BQ-04 · BQ-I-04 · BQ-J-05 | feature · 통합 · 단위 | ✅ |
 | 되풀이하며 줄어드는 목록은 진행(40번 → 80번), 「진행 중 · N개 처리」, 같은 화면 · 돌아오는 되풀이 · 시계 한 줄 · 내리기는 진행이 아님, 160번이 끝, 한도에서 멈추면 `need: limit` | 녹화 11-25 | F-BQ-05 · BQ-I-05 · BQ-P-01~07 | feature · 통합 · 단위 | ✅ |
