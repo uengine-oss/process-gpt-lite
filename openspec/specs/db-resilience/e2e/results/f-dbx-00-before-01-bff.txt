@@ -1,0 +1,37 @@
+[bff] [db] idle client error: Connection terminated unexpectedly
+[bff] node:events:486
+      throw er; // Unhandled 'error' event
+      ^
+
+Error: Connection terminated unexpectedly
+    at Connection.<anonymous> (~/uengine-platform/pgpt-pro/server/node_modules/pg/lib/client.js:204:73)
+    at Object.onceWrapper (node:events:622:28)
+    at Connection.emit (node:events:508:28)
+    at Socket.<anonymous> (~/uengine-platform/pgpt-pro/server/node_modules/pg/lib/connection.js:64:12)
+    at Socket.emit (node:events:508:28)
+    at TCP.<anonymous> (node:net:346:12)
+Emitted 'error' event on Client instance at:
+    at Client._handleErrorEvent (~/uengine-platform/pgpt-pro/server/node_modules/pg/lib/client.js:422:10)
+    at Connection.<anonymous> (~/uengine-platform/pgpt-pro/server/node_modules/pg/lib/client.js:222:16)
+    at Object.onceWrapper (node:events:622:28)
+    at Connection.emit (node:events:508:28)
+    at Socket.<anonymous> (~/uengine-platform/pgpt-pro/server/node_modules/pg/lib/connection.js:64:12)
+    at Socket.emit (node:events:508:28)
+    at TCP.<anonymous> (node:net:346:12)
+
+Node.js v25.2.1
+[vite] 7:48:33 PM [vite] http proxy error: /api/team/rooms/85b51f3e-ad95-40c1-8b3d-c5f7d4375e42/name
+Error: socket hang up
+    at Socket.socketOnEnd (node:_http_client:599:25)
+    at Socket.emit (node:events:520:35)
+    at endReadableNT (node:internal/streams/readable:1701:12)
+    at process.processTicksAndRejections (node:internal/process/task_queues:89:21)
+7:48:33 PM [vite] http proxy error: /api/team/threads/85b51f3e-ad95-40c1-8b3d-c5f7d4375e42/read
+Error: socket hang up
+    at Socket.socketOnEnd (node:_http_client:599:25)
+    at Socket.emit (node:events:520:35)
+    at endReadableNT (node:internal/streams/readable:1701:12)
+    at process.processTicksAndRejections (node:internal/process/task_queues:89:21)
+[vite] 7:48:33 PM [vite] http proxy error: /api/team/rooms/85b51f3e-ad95-40c1-8b3d-c5f7d4375e42/name
+Error: connect ECONNREFUSED 127.0.0.1:8971
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)

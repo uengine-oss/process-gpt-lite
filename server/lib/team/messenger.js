@@ -12,6 +12,7 @@ import crypto from 'node:crypto'
 import pg from 'pg'
 import { config } from '../../config.js'
 import { q, pool } from '../supa.js'
+import { guardClient } from '../dbGuard.js'
 import { watchedTenants, withTenant } from '../tenant.js'
 import { emit } from '../bus.js'
 import { TeamError, isMember, notOnTeam, people } from './access.js'
@@ -667,7 +668,8 @@ export function startRoomFeed() {
   const again = (why) => {
     if (retry) return
     console.warn('[rooms feed] reconnecting:', why)
-    try { client?.removeAllListeners(); client?.end().catch(() => {}) } catch { /* already gone */ }
+    // (the old client keeps a listener for its own 'error': one it says while ending must not end the server — lib/dbGuard.js)
+    try { client?.removeAllListeners(); if (client) guardClient(client, 'rooms feed'); client?.end().catch(() => {}) } catch { /* already gone */ }
     retry = setTimeout(() => { retry = null; connect().catch((e) => again(e.message)) }, 3000)
   }
   const connect = async () => {
