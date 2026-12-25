@@ -26,7 +26,8 @@ const expect = baseExpect.configure({ timeout: 30_000 })
 test.use({ actionTimeout: 30_000, navigationTimeout: 60_000 })
 const TENANT = 'file-share-external-link'
 const OTHER = 'fsl-other-co'
-const SHOTS = path.join(REPO, 'openspec/changes/file-share-external-link/e2e/results')
+// (the change is archived — openspec/changes/archive/2026-12-12-file-share-external-link: new photos go to the spec's evidence folder)
+const SHOTS = path.join(REPO, 'openspec/specs/file-share-link/e2e/results')
 const DESK = { viewport: { width: 1280, height: 860 }, locale: 'ko-KR' }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR',
   userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36' }
@@ -189,6 +190,14 @@ test('F-FSL-00 파일 메뉴의 순서 — 비공개 카드에는 바깥 공유�
   await menuOf(p, QUOTE, { phone: true })
   const want = ['열기', '언급하기', '팀원에게 공유', '내려받기', '다른 앱으로 보내기']
   expect((await items(p).allInnerTexts()).slice(0, 5)).toEqual(want)
+  // the last, under a line after 「지식에 정리」: 「내 산출물 목록에서 삭제」 (change artifact-list-remove — the order above stays)
+  const endsWithRemove = async (pg) => {
+    await expect(menu(pg).locator('[role="menuitem"]').last()).toHaveAttribute('data-test', 'file-menu-remove')
+    await expect(menu(pg).locator('[data-test="file-menu-filing"] ~ [data-test="file-menu-list"]')).toHaveCount(1)
+    // every item in view without sliding the menu — the bottom one too (spec 「항목이 모두 화면 안에 있다」)
+    await expect(menu(pg).locator('[role="menuitem"]').last()).toBeInViewport({ ratio: 1 })
+  }
+  await endsWithRemove(p)
   await noSideScroll(p)
   await shot(p, 'f-fsl-00-menu-phone-390-dark')
   await p.keyboard.press('Escape')
@@ -201,6 +210,7 @@ test('F-FSL-00 파일 메뉴의 순서 — 비공개 카드에는 바깥 공유�
   await openChat(d)
   await menuOf(d, QUOTE)
   expect((await items(d).allInnerTexts()).slice(0, 5)).toEqual(want)
+  await endsWithRemove(d)
   await shot(d, 'f-fsl-00-menu-pc-1280')
   expect([...p.errors, ...d.errors]).toEqual([])
 })

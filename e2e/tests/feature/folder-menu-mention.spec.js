@@ -15,6 +15,8 @@
 //            닫히고 파일 칩(초점 없음) → @정하윤 + 보내기 → 그 파일이 든 폴더(설비점검/라인1)의 「이 폴더 맡기기」가 채워져 열린다
 //   F-FMM-08 PC 1280: 대화의 파일 카드 「README.md」 오른쪽 클릭 → 「언급하기」 → 파일 칩 · 초점 → 묶음의 같은 파일을 오른쪽 클릭 →
 //            「언급하기」, 그리고 끌어다 놓기도 → 칩은 하나(처음 칩 그대로)
+//   F-ALR-07 PC 1280 (change artifact-list-remove): 「설비점검/라인1」의 「사진목록.md」를 내 목록에서 빼도, 그 채팅 카드의 「언급하기」 +
+//            @정하윤은 라인1을 맡기는 창을 열고, 라인1 폴더 칩만 보내면 AI에게 그 파일까지(2개) 묻는다
 // 자기 스택(lib/localStack.js: 회사 folder-menu-mention 의 BFF + Vite — 8840~ · 5240~ 의 빈 곳)을 띄우고 지운다. 가짜 모델 · 가짜 deepagents 는 이
 // 파일이 빈 포트에 띄운다(project-folder-handover.spec.js 와 같은 방법). 사람 · 회사는 지어낸 것이다(윤가람 · 정하윤, 가나정밀).
 //   cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/folder-menu-mention.spec.js
@@ -497,5 +499,85 @@ test('F-FMM-08 PC 1280: 대화의 파일 카드 · 묶음의 같은 파일 · �
   await calm(p)
   await shot(p, 'f-fmm-08-one-file-chip-1280')
   expect(p.errors).toEqual([])
+  await p.context().close()
+})
+
+// change artifact-list-remove (스펙 chat-artifacts 「내 산출물 목록에서 파일을 삭제하고 복원한다」 — 검증 12-25 B2): 이 기기의 내 목록에서 뺀
+// 파일도 그 폴더의 파일이다. 뺀 파일의 칩 + @사람이면 그 파일이 든 폴더를 맡기는 창이 열리고, 폴더 칩만이면 AI에게 그 파일까지 묻는다.
+// (이 파일의 프로젝트 · 폴더 · 참여자를 그대로 쓴다 — 사진은 change 폴더에)
+const ALR_SHOTS = path.join(REPO, 'openspec/changes/artifact-list-remove/e2e')
+test('F-ALR-07 PC 1280: 내 목록에서 뺀 파일도 폴더 맡기기 · 폴더로 AI에게 묻기에는 그대로 들어간다', async ({ browser }) => {
+  const NAME = '사진목록.md'
+  const p = await open(browser, GARAM, DESK)
+  await p.goto(`/projects/${PRJ.id}`)
+  const into = async (v) => { await tile(v, '설비점검').locator('.cell').click(); await tile(v, '설비점검/라인1').locator('.cell').click(); await expect(v.locator('[data-test="folder-crumb-now"]')).toHaveText('라인1') }
+  let view = await pileView(p)
+  await into(view)
+  await expect(fileTile(view, NAME)).toHaveCount(1)
+  await fileTile(view, NAME).click({ button: 'right' })
+  await fileMenu(p).locator('[data-test="file-menu-remove"]').click()
+  await fileMenu(p).locator('[data-test="file-menu-remove-confirm"]').click()
+  await expect(fileMenu(p)).toHaveCount(0)
+  // out of my list (after a reload too): 라인1 shows 점검표.md only
+  await p.reload()
+  view = await pileView(p)
+  await into(view)
+  await expect(fileTile(view, NAME)).toHaveCount(0)
+  await expect(fileTile(view, '점검표.md')).toHaveCount(1)
+  fs.mkdirSync(ALR_SHOTS, { recursive: true })
+  await calm(p)
+  await p.screenshot({ path: path.join(ALR_SHOTS, 'f-alr-07a-folder-without-file-1280.png') })
+  await p.keyboard.press('Escape')
+  await expect(p.locator('[data-test="pile-box"]')).toHaveCount(0)
+  // its card in the chat (a row of the turn's one grouped card, in its folder — opened): 「언급하기」 (the menu offers 복원 there) → the
+  // file's chip, @정하윤 → the folder it is in is handed
+  const fold = p.locator('[data-test="file-group-folder"][data-dir$="라인1"]').first()
+  await fold.scrollIntoViewIfNeeded()
+  if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
+  const card = p.locator(`[data-test="file-card"][data-file="${NAME}"]`).first()
+  await card.scrollIntoViewIfNeeded()
+  await card.locator('button.file').click({ button: 'right' })
+  await expect(fileMenu(p).locator('[data-test="file-menu-restore"]')).toBeVisible()
+  await fileMenu(p).locator('[data-test="file-menu-mention"]').click()
+  await expect(fileChip(p)).toHaveAttribute('data-file', NAME)
+  await expect(fileChip(p)).toHaveAttribute('data-state', 'ready')
+  const input = composer(p)
+  await input.click()
+  await input.pressSequentially('@정')
+  await p.locator(`[data-test="mention-option"][data-user="${HAYUN.id}"]`).first().click()
+  await input.pressSequentially('사진 목록을 정리해 주세요')
+  await input.press('Enter')
+  const sheet = p.locator('[data-test="handover-sheet"]')
+  await expect(sheet).toHaveAttribute('data-path', '설비점검/라인1')
+  await expect(sheet.locator('[data-test="handover-from-file"]')).toContainText(NAME)
+  await calm(p)
+  await p.screenshot({ path: path.join(ALR_SHOTS, 'f-alr-07b-handover-sheet-1280.png') })
+  await sheet.locator('[data-test="handover-cancel"]').click()
+  await expect(sheet).toHaveCount(0)
+  expect((await call(GARAM, 'GET', `/threads/${PRJ.id}/handovers`)).body.handovers || []).toEqual([])
+  expect(p.errors).toEqual([])
+  // another page of the same browser (the same list on this device; an empty composer): 라인1's chip alone → the AI is asked with both files
+  const q = await p.context().newPage()
+  q.errors = []
+  q.on('pageerror', (e) => q.errors.push(String(e?.message || e)))
+  await q.goto(`/projects/${PRJ.id}`)
+  view = await pileView(q)
+  await tile(view, '설비점검').locator('.cell').click()
+  await tile(view, '설비점검/라인1').locator('.cell').click({ button: 'right' })
+  await menuOf(q).locator('[data-test="folder-menu-mention"]').click()
+  await expect(folderChip(q)).toHaveAttribute('data-file', '설비점검/라인1')
+  await expect(fileChip(q)).toHaveCount(0)
+  const box = composer(q)
+  await box.fill('라인1 자료를 요약해 주세요')
+  await box.press('Enter')
+  const sent = q.locator('[data-test="sent-refs"]').last()
+  await expect(sent).toBeVisible({ timeout: 60_000 })
+  await expect(sent.locator('[data-test="sent-ref"]')).toHaveCount(2)
+  expect((await sent.locator('[data-test="sent-ref"]').evaluateAll((els) => els.map((e) => e.dataset.file))).sort()).toEqual([NAME, '점검표.md'].sort())
+  await calm(q)
+  await q.screenshot({ path: path.join(ALR_SHOTS, 'f-alr-07c-asked-with-folder-1280.png') })
+  // (asking about it did not put it back in my list)
+  expect(await q.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('pgl-artifacts-removed:')).length)).toBe(1)
+  expect(q.errors).toEqual([])
   await p.context().close()
 })

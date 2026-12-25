@@ -21,6 +21,8 @@ export function pathIn(c) {
   const p = c?.projectFile?.path || relPath(c || {})
   return segs(p).join('/') || String(c?.name || '')
 }
+// the one file a card is in the folder view: cards of the same path are one tile (folderTree) — also src/artifactRemoval.js
+export const folderFileKey = (c) => segs(pathIn(c)).join('/')
 
 // items: the view's rows ({msg, …} — app.artifacts.items, newest first) → the root folder {name: '', path: '', folders: Map, files: [], count}.
 // One path is one file: two cards of the same file in the folder (the room's card and the card a merge posted — their sandbox paths differ,
@@ -31,9 +33,9 @@ export function folderTree(items = []) {
   const when = (x) => Date.parse(x?.msg?.created_at || '') || 0
   const one = new Map()
   for (const x of items || []) {
-    const parts = segs(pathIn(x?.msg?.content))
-    if (!parts.length) continue
-    const k = parts.join('/')
+    const k = folderFileKey(x?.msg?.content)
+    if (!k) continue
+    const parts = k.split('/')
     const had = one.get(k)
     if (!had || when(x) > when(had.x)) one.set(k, { x, parts })
   }

@@ -47,7 +47,8 @@ watch(() => viewKeyOf(app), (k) => { if (pick.on && k !== pick.view) endPick('vi
 watch(() => (app.messages[app.activeId] || []).length, () => {
   if (!pick.on) return
   const here = new Set((app.messages[app.activeId] || []).map((m) => String(m.id)))
-  for (const x of app.artifacts?.items || []) here.add(String(x.msg.id))
+  // (a file kept out of my list on this device is still on the page — app.artifactCandidates, change artifact-list-remove)
+  for (const x of app.artifactCandidates?.items || []) here.add(String(x.msg.id))
   keepOnly(here)
 })
 // (the bar going away with its column — another page: the picking does not stay behind)

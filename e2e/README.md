@@ -5874,7 +5874,36 @@ pg · pg-pool 을 올릴 때는 DBX-U 를 반드시 돌린다 — 질의할 수 
 
 [실행 방법](../docs/model-retry-skill-learning/README.md) · [격리 범위와 화면 증거](../openspec/changes/model-retry-skill-learning/e2e/README.md). 전용 설정에서 테스트용 서버를 직접 띄운다. F-MR-03 · 04 · 05는 `tests/feature/model-retry-live.spec.js` — 자기 스택(lib/localStack.js)과 개발 DB(SQL 090), 모델 대역으로 실제 Lite 화면을 밟는다(2026-12-17).
 
-### 208. 「프로세스」 탭은 보드부터 · 보드 카드 = 지금 단계 업무 화면(앞 단계 산출물 탭 · 승인 · 피드백 보내기 · 질문하기 · 버림) · 멈춘 건의 까닭 · 건 ↔ 프로젝트 (변경 `openspec/changes/process-board-first-workitem-view`(ADR `design.md`, 운영 SQL 094 · `deploy.json`), 스펙 델타 `process-board` · `top-tabs` · `left-list-width`)
+### 208. 파일 메뉴의 「내 산출물 목록에서 삭제」 · 「내 산출물 목록에 복원」 — 이 기기 · 이 계정 · 이 방의 내 목록에서만 빼고, 원래 대화의 카드에서 되돌린다 (스펙 `chat-artifacts` 추가 「내 산출물 목록에서 파일을 삭제하고 복원한다」, change `openspec/changes/artifact-list-remove`(ADR `design.md`))
+
+근거: 2026-12-22 태블릿 검토 녹화 — 「산출물을 삭제하는 버튼이 없어. 삭제하는 메뉴가 없다」(길게 누르면 열기 · 내려받기만). 삭제의 뜻을 가장 좁게 잡았다 — 대화 원문 · 원본 파일 · 다른 사람의 목록은 그대로, 브라우저 localStorage `pgl-artifacts-removed:[사람, 방]` 에 카드 ID 만. 자체 스택에서 실행한다(이 작업 트리의 BFF · Vite, 개발 DB · 저장소). 대화와 파일 카드는 에이전트가 남긴 모양 그대로 DB에 넣는다(모델 · 에이전트 없음 — 모든 주소 127.0.0.1:9). 사람 · 회사는 가상이다(윤가람 · 정하윤, 가나정밀). 사진은 change 폴더 `e2e/f-alr-*.png`.
+
+```bash
+node --test server/test/artifactRemoval.test.js server/test/chatArtifacts.test.js server/test/fileGroups.test.js server/test/folderView.test.js server/test/projectTopics.test.js server/test/i18n-dictionary.test.js   # 새 7 + 회귀 60 = 67
+cd e2e && ~/.claude/tools/lite/reclock.sh run alr-e2e -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/artifact-list-remove.spec.js   # F-ALR-01~06 · 08 (자체 스택 19700~ · 19712~)
+cd e2e && ~/.claude/tools/lite/reclock.sh run alr-e2e -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/folder-menu-mention.spec.js   # F-ALR-07 (그 파일의 프로젝트 · 폴더 · 참여자를 씀) + F-FMM-01~08
+cd e2e && ~/.claude/tools/lite/reclock.sh run alr-e2e -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/file-share-external-link.spec.js tests/feature/file-multi-select.spec.js tests/feature/stack-plan-share-menu.spec.js tests/feature/context-menu-actions.spec.js tests/feature/tablet-longpress-menus.spec.js --grep "F-FSL-00|F-FMS-01|F-SPL-05|F-SPL-06|F-CM-02|F-CM-03|F-TLM-01"   # 메뉴 순서 · 높이 회귀
+# (server/node_modules 에 word-extractor 가 없는 작업 트리면 NODE_PATH=<그것이 든 server/node_modules>)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 파일 메뉴 창 높이 · 긴 메뉴: 컴퓨터 · 태블릿에서도 화면의 86% · 최대 720px, 그보다 길면 메뉴 안에서 밀어 맨 아래 「내 산출물 목록에서 삭제」를 누름 · 「다른 지식 고르기」는 그 위에서 눌러 고르기 단계로 | 스펙 `answer-share`(수정) · spec-check 12-25 10:55 A4-1 | F-TLM-01(4 크기) | feature | ✅ |
+| 항목 자리: 메뉴의 맨 아래, 「지식에 정리」 다음의 가는 줄 아래(복원도 같은 자리). 그 위 항목은 열기 · 언급하기 · 팀원에게 공유 · 내려받기 · 다른 앱으로 보내기 · 프로젝트로 시작 · 여러 개 고르기 그대로. 컴퓨터의 메뉴 창은 화면의 86% · 최대 720px 까지 커져 1024×768 태블릿 · 1280 PC 에서도 맨 아래 항목이 밀지 않고 화면 안 | 스펙 「파일 공유는 파일 메뉴에 있다」(수정) · `messenger-drop-folder`(수정) · spec-check 12-25 A4-1 · A3-2 · A4-3 | F-ALR-01 · 06(태블릿) · F-FSL-00 · F-FMS-01(그대로) | feature | ✅ |
+| PC 1440 오른쪽 목록에서 오른쪽 클릭 → 「내 산출물 목록에서 삭제」 → 확인 화면(대상 · 영향 범위 · 복원 길, 초점 「취소」) → 취소하면 그대로 · 확정하면 목록 5 → 4, 채팅 카드는 남음, 새로고침 뒤에도 빠짐, DB 메시지 수 그대로, localStorage 에는 [사람, 방] 열쇠에 카드 ID 하나만 | 녹화 12-22 · 시나리오 「삭제를 취소하거나 확정한다」 | F-ALR-01 · ALR 단위 1 | feature · 단위 | ✅ |
+| 원래 대화의 파일 카드 메뉴 「내 산출물 목록에 복원」 → 같은 행이 돌아옴(4 → 5), 새 메시지 · 새 파일 없음 | 시나리오 「원래 대화에서 복원한다」 | F-ALR-01 · 05 · 06 | feature | ✅ |
+| 같은 경로 두 판: 최신 카드를 빼도 지난 판이 대신 나타나지 않음(경로 묶기 뒤에 거름) · 그 뒤에 생긴 새 판은 보임 · 새 판 뒤 옛 카드의 메뉴에는 삭제 · 복원이 없음. 프로젝트에서는 폴더가 생기기 전 대화의 카드와 폴더의 카드가 폴더 보기의 경로로 한 파일 — 최신 카드를 빼면 함께 빠지고, 지난 카드만 빼면 타일은 그대로 | 시나리오 「방별로 최신 파일에만 적용한다」 · spec-check 12-25 B4-1 | F-ALR-02 · ALR 단위 2 · 3 | feature · 단위 | ✅ |
+| 프로젝트는 한 방: 주제 A 에서 만들고 주제 B 에서 고친 파일을 프로젝트 전체에서 빼면 주제 A 의 목록에도 A 의 지난 카드가 없음(뺀 카드와 그보다 먼저 만든 같은 경로의 카드가 모든 목록에서 빠짐, 나중 카드는 보임) · 함께 가려진 A 의 카드 메뉴에 「복원」 → 주제 A · 프로젝트 전체에 다시 보이고 저장 값 비워짐 | 시나리오 「F-ALR-08 …」 · spec-check 12-25 10:29 B4-1 · B4-2 | F-ALR-08 · ALR 단위 3 · 4 | feature · 단위 | ✅ |
+| 확인 단계가 열린 사이 같은 경로의 새 판이 오면(서버의 실시간 줄) 「목록에서 삭제」를 눌러도 빼지 않고 「그사이 목록이 바뀌어서 빼지 않았어요. 메뉴를 다시 열어 주세요.」 · 저장한 값 그대로 · 목록에는 새 판 | 시나리오 「확인하는 사이 새 판이 오면 빼지 않는다」 · spec-check 12-25 A2-2 | F-ALR-02 | feature | ✅ |
+| 채팅에서 뺀 파일이 프로젝트 방 · 정하윤의 목록에는 그대로, 채팅으로 돌아오면 여전히 빠짐 | 같은 시나리오 「다른 방과 다른 계정」 | F-ALR-03 | feature | ✅ |
+| 저장소가 setItem 을 거절하면 「목록 변경을 저장하지 못했어요 …」 알림, 목록에서 빼지 않음 · 범위 없음 · 카드 아닌 것 · 읽을 수 없는 저장소는 거짓 성공 없음 · 깨진 값은 빈 목록으로 읽고 다음 변경이 다시 씀 | 시나리오 「저장소를 사용할 수 없다」 | F-ALR-04 · ALR 단위 6 | feature · 단위 | ✅ |
+| PC 1280 밤 테마(오른쪽 목록 대신 더미): 부채꼴의 파일을 오른쪽 클릭으로 빼면 더미 5 → 4, 채팅 카드에서 복원 | 녹화 12-22 | F-ALR-05 | feature | ✅ |
+| 휴대폰 390 밝은 · 밤, 태블릿 1024 터치: 더미의 파일을 길게 눌러 같은 메뉴 → 확인 화면이 화면 안 · 가로 스크롤 없음 → 더미 5 → 4 → 채팅 카드를 길게 눌러 복원 | 녹화 12-22(태블릿) | F-ALR-06 ×3 | feature | ✅ |
+| 마지막 파일까지 빼면 채팅에는 목록 · 더미가 없음(파일이 없을 때와 같음) · 하나 복원하면 다시 보임 | 시나리오 「마지막 파일까지 빼면 파일이 없을 때와 같다」 | ALR 단위 5 | 단위 | ✅ |
+| 뺀 파일도 그 폴더의 파일: 그 채팅 카드의 「언급하기」 + @정하윤 → 「설비점검/라인1」 맡기기 창(「끌어 온 「사진목록.md」가 든 폴더예요」) · 라인1 폴더 칩만 보내면 보낸 말에 두 파일 · 내 목록에서는 여전히 빠짐. 내 목록 폴더 보기의 폴더 메뉴 「내려받기」(zip)에서는 빠짐(「모두 내려받기」와 같음) | 시나리오 「F-ALR-07 …」 · spec-check 12-25 B2 · A4-2 | F-ALR-07 · ALR 단위 7 | feature · 단위 | ✅ |
+| 실제 태블릿 · 휴대폰 기기, 영어 화면 문구, 안드로이드 앱 WebView | — | — | 손 확인 | ✗ |
+
+### 209. 「프로세스」 탭은 보드부터 · 보드 카드 = 지금 단계 업무 화면(앞 단계 산출물 탭 · 승인 · 피드백 보내기 · 질문하기 · 버림) · 멈춘 건의 까닭 · 건 ↔ 프로젝트 (변경 `openspec/changes/process-board-first-workitem-view`(ADR `design.md`, 운영 SQL 094 · `deploy.json`), 스펙 델타 `process-board` · `top-tabs` · `left-list-width`)
 
 근거: 2026-12-25 08:22 PO 휴대폰 녹화(「프로세스 탭을 누르면 기본이 보드」 · 「지금 이 단계에서 해야 되는 작업이 … 보이지가 않네」 · 「비용 분석」 367일째인데 다음 「비용 초과 여부 확인」이 시작 안 됨 · 보드 카드의 「process.description」 · 인스턴스 화면 3~4초 빈 화면)와 같은 날 대시보드 피드백(「소프트웨어 공장 UI 처럼 … 기존 단계의 산출물들이 탭으로 … 승인, 피드백보내기, 버림 … 질문 던지기」). 자기 스택(회사 `pb-workitem-ui`) · 엔진 대역(`e2e/lib/fakeCompletion.js`) · 모델 대역(시험이 정한 답) · 에이전트 작업자 대역(시험이 다시 쓴 초안을 넣음), 예제 `server/scripts/costReviewDemo.mjs`(지어낸 「클라우드 비용 점검(가상)」 — 시험은 `agent_orch` 를 `cost-demo-agent` 로 넣어 같은 DB 를 보는 개발자의 deepagents 작업자가 가져가지 않게). 사진은 `openspec/changes/process-board-first-workitem-view/e2e/`.
 
