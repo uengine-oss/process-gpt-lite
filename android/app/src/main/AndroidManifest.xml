@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -20,7 +21,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
     <!-- 길 안내 (NavApps · NavLauncher): the map apps this app may open and ask about — Android 11+ package visibility. Only these:
-         네이버 지도, 카카오맵, the phone's map apps (a geo: view), the Play store page of either -->
+         네이버 지도, 카카오맵, the phone's map apps (a geo: view), the Play store page of each, and for 바로 길 안내 티맵 · 카카오내비 -->
     <queries>
         <package android:name="com.nhn.android.nmap" />
         <package android:name="net.daum.android.map" />
@@ -37,6 +38,19 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" android:host="play.google.com" />
         </intent>
+        <!-- 바로 길 안내 (change android-nav-direct-route): 티맵 · 카카오내비 (whether they are on this phone), and a browser for TMAP's app link
+             (apis.openapi.sk.com — it hands over to TMAP). The Kakao SDK (카카오내비) adds its own: 카카오내비 · U+ 카카오내비 packages and the
+             https view it opens its install page with; KakaoTalk's packages, which this app never opens, are taken out below -->
+        <package android:name="com.skt.tmap.ku" />
+        <package android:name="com.locnall.KimGiSa" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" android:host="apis.openapi.sk.com" />
+        </intent>
+        <package android:name="com.kakao.talk" tools:node="remove" />
+        <package android:name="com.kakao.talk.alpha" tools:node="remove" />
+        <package android:name="com.kakao.talk.sandbox" tools:node="remove" />
     </queries>
 
     <application

@@ -36,6 +36,9 @@ export const PLACE_DEFAULTS = {
   queryChars: 100,
 }
 export const NAV_CHOICES = ['ask', 'naver', 'kakaomap', 'system']
+// 바로 길 안내 (lib/agenda/route.js, change android-nav-direct-route): apps that open only on a route — chosen only where the company has their
+// key (routes/agenda.js PUT /agenda/prefs)
+export const ROUTE_ONLY = ['tmap', 'kakaonavi']
 const T = () => config.tenantId
 const fail = (status, message, code) => Object.assign(new Error(message), { status, ...(code && { code }) })
 const clean = (s, n = 300) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
@@ -101,20 +104,32 @@ export function decidePlace(p, rules = PLACE_DEFAULTS) {
 // the words a map app is given: no address, one line, at most n characters
 export const searchWords = (text, n = PLACE_DEFAULTS.queryChars) => dropUrls(text).replace(/\s+/g, ' ').trim().slice(0, n)
 
-// the 「길 안내」 of one plan for one person → {state: 'go' | 'ask', query, mine?} or null (no button). The place's words as they are now
-// (item.location) decide which judgment and which answer still hold: one made for other words is not used.
+// a place found for 바로 길 안내 (lib/agenda/route.js — Kakao's id, name, address and coordinates)
+export const destOf = (c) => (c ? { id: String(c.id || ''), name: String(c.name || ''), addr: String(c.addr || ''), lat: Number(c.lat), lon: Number(c.lon) } : null)
+// the place already found for these words: my own pick, else the plan's look-up when it was clear (place_nav.routes[<words>].state 'go')
+export function knownDest(pn = {}, mine = null, words = '') {
+  if (mine?.pick && mine.pick.q === words) return destOf(mine.pick)
+  const r = pn?.routes?.[words]
+  return r?.state === 'go' && r.cands?.[0] ? destOf(r.cands[0]) : null
+}
+
+// the 「길 안내」 of one plan for one person → {state: 'go' | 'ask', query, mine?, dest?} or null (no button). The place's words as they are now
+// (item.location) decide which judgment and which answer still hold: one made for other words is not used. dest: where 바로 길 안내 opens
+// at once (a place already found for the words — lib/agenda/route.js), only for a button that opens at once.
 export function navOf(item, userId, rules = PLACE_DEFAULTS) {
   if (!placeOn(rules)) return null
   const loc = String(item?.location || '')
   const query = searchWords(loc, rules.queryChars)
   const pn = item?.placeNav || {}
   const mine = pn.people?.[String(userId)]
-  if (mine && mine.loc === loc) return mine.none ? null : { state: 'go', query: String(mine.query || ''), mine: true }
+  const withDest = (nav) => { const dest = knownDest(pn, mine?.loc === loc ? mine : null, nav.query); return dest ? { ...nav, dest } : nav }
+  // (a pick alone — 바로 길 안내's 「어느 곳인가요?」 — keeps the place's own words)
+  if (mine && mine.loc === loc) return mine.none ? null : withDest({ state: 'go', query: String(mine.query || query), mine: true })
   if (!query) return null
   const j = pn.judged
   if (j && j.loc === loc) {
     if (j.state === 'none') return null
-    return { state: j.state === 'go' ? 'go' : 'ask', query }
+    return j.state === 'go' ? withDest({ state: 'go', query }) : { state: 'ask', query }
   }
   return { state: 'ask', query }
 }
@@ -209,7 +224,9 @@ export function owePlaces(items, { sk = null, rules = PLACE_DEFAULTS, now = new 
 // (tests) how many judgments this process has under way
 export const underWay = () => judging.size
 
-// 「이 곳으로 안내」 {query} · 「안내할 곳 없어요」 {none: true}: mine, for this plan and the words of its place as they are now → {nav}
+// 「이 곳으로 안내」 {query} · 「안내할 곳 없어요」 {none: true} · 바로 길 안내's 「어느 곳인가요?」 {pick: <candidate id>, query?}: mine, for this plan
+// and the words of its place as they are now → {nav}. A pick is one of the candidates this server found for those words (place_nav.routes —
+// lib/agenda/route.js); the page names only its id, the place and its coordinates are the server's.
 export async function answerPlace(viewer, itemId, body = {}, { rules = PLACE_DEFAULTS } = {}) {
   if (!placeOn(rules)) throw fail(409, L('이 회사는 길 안내를 쓰지 않아요.', 'Directions are turned off here.'), 'place_disabled')
   const S = await import('./store.js')
@@ -218,11 +235,20 @@ export async function answerPlace(viewer, itemId, body = {}, { rules = PLACE_DEF
   const n = Number(rules.queryChars) || PLACE_DEFAULTS.queryChars
   let ans
   if (body?.none === true) ans = { loc: it.location, none: true, at: at() }
-  else {
+  else if (body?.pick != null) {
+    const own = searchWords(it.location, n)
+    const words = searchWords(String(body.query ?? '').replace(/\s+/g, ' ').trim(), n) || own
+    const c = (it.placeNav?.routes?.[words]?.cands || []).find((x) => String(x.id) === String(body.pick))
+    if (!c) throw fail(400, L('고를 수 있는 곳이 아니에요. 다시 눌러 주세요.', "That isn't one of the places found. Please press again."), 'bad_pick')
+    // (my answer's words when I picked for them, else the place's own words — the pick is for exactly those)
+    ans = { loc: it.location, ...(words !== own ? { query: words } : {}), pick: { q: words, ...destOf(c) }, at: at() }
+  } else {
     const raw = String(body?.query ?? '').replace(/\s+/g, ' ').trim()
     const query = searchWords(raw, n)
     if (!raw || raw.length > n || !query) throw fail(400, L(`안내할 곳을 ${n}자 안에서 적어 주세요(주소 링크만은 안 돼요).`, `Say where, in ${n} characters at most (a link alone won't do).`), 'bad_place')
-    ans = { loc: it.location, query, at: at() }
+    // (a place I already picked for these very words stays — the same answer given again)
+    const prev = it.placeNav?.people?.[String(viewer.id)]
+    ans = { loc: it.location, query, ...(prev?.loc === it.location && prev.pick?.q === query ? { pick: prev.pick } : {}), at: at() }
   }
   if (placeAbsent()) throw fail(503, L('길 안내 기억은 곧 쓸 수 있어요.', 'Directions will remember this soon.'), 'place_off')
   let row

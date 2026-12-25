@@ -56,6 +56,18 @@
     "claimMin": 2,
     "queryChars": 100
   },
+  "route": {
+    "on": true,
+    "firstMin": 0.7,
+    "noneMin": 0.6,
+    "cands": 3,
+    "fetch": 5,
+    "searchMs": 3000,
+    "timeoutMs": 8000,
+    "waitMs": 12000,
+    "claimSec": 30,
+    "perHour": 30
+  },
   "prep": {
     "on": true,
     "judges": 3,

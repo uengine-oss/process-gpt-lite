@@ -47,5 +47,58 @@ class NavAppsTest {
         assertEquals(listOf("market://details?id=com.nhn.android.nmap", "https://play.google.com/store/apps/details?id=com.nhn.android.nmap"), NavApps.storeLinks("naver"))
         assertNull(NavApps.storeLinks("system"))
         assertNull(NavApps.storeLinks("evil"))
+        // (바로 길 안내's 티맵 · 카카오내비 too)
+        assertEquals("market://details?id=com.skt.tmap.ku", NavApps.storeLinks("tmap")!![0])
+        assertEquals("market://details?id=com.locnall.KimGiSa", NavApps.storeLinks("kakaonavi")!![0])
+    }
+
+    // ---------- 바로 길 안내 (change android-nav-direct-route): AN-J RT ----------
+    private val place = "\"name\":\"스타벅스 강남역점\",\"lat\":37.4979502,\"lon\":127.0276368,\"id\":\"1001\""
+    private fun route(app: String, key: String? = null) = NavApps.checkRoute("{\"app\":\"$app\",$place${if (key != null) ",\"key\":\"$key\"" else ""}}")
+
+    @Test fun aRouteOpensOnlyTheFiveAppsOfItsList() {
+        assertEquals(listOf("naver", "kakaomap", "system", "tmap", "kakaonavi"), NavApps.ROUTE.map { it.id })
+        assertEquals("com.skt.tmap.ku", NavApps.routeApp("tmap")!!.pkg)
+        assertEquals("com.locnall.KimGiSa", NavApps.routeApp("kakaonavi")!!.pkg)
+        val r = route("naver")!!
+        assertEquals(listOf("스타벅스 강남역점", "1001"), listOf(r.name, r.placeId))
+        assertNull(r.key)
+        // a key handed over with an app that needs none is dropped
+        assertNull(route("naver", "abcdefgh1234")!!.key)
+        // 티맵 · 카카오내비 still open no search (openNav)
+        assertNull(NavApps.check("""{"app":"kakaonavi","query":"a"}"""))
+    }
+
+    @Test fun aRouteRefusesAnythingElse() {
+        assertNull(route("intent://x#Intent;end"))
+        assertNull(route("evil"))
+        assertNull(NavApps.checkRoute("""{"app":"naver","name":" ","lat":37.5,"lon":127.0}"""))
+        assertNull(NavApps.checkRoute("{\"app\":\"naver\",\"name\":\"${"가".repeat(101)}\",\"lat\":37.5,\"lon\":127.0}"))
+        assertNull(NavApps.checkRoute("""{"app":"naver","name":"a","lat":91,"lon":127.0}"""))
+        assertNull(NavApps.checkRoute("""{"app":"naver","name":"a","lat":37.5,"lon":"x"}"""))
+        assertNull(NavApps.checkRoute("""{"app":"naver","name":"a","lat":37.5}"""))
+        // 티맵 · 카카오내비 without a key, or with something that is not one
+        assertNull(route("tmap"))
+        assertNull(route("tmap", "a&b=c d"))
+        assertNull(route("kakaonavi", "short"))
+        assertNull(NavApps.checkRoute("not json"))
+        // a place id that is not Kakao's number is not used (the coordinates are)
+        assertNull(NavApps.checkRoute("""{"app":"kakaomap","name":"a","lat":37.5,"lon":127.0,"id":"1;evil"}""")!!.placeId)
+    }
+
+    @Test fun buildsEachRouteInItsOfficialShape() {
+        assertEquals("nmap://navigation?dlat=37.4979502&dlng=127.0276368&dname=%EC%8A%A4%ED%83%80%EB%B2%85%EC%8A%A4%20%EA%B0%95%EB%82%A8%EC%97%AD%EC%A0%90&appname=org.uengine.pgptpro",
+            NavApps.routeLinkFor(route("naver")!!, me))
+        assertEquals("kakaomap://place?id=1001", NavApps.routeLinkFor(route("kakaomap")!!, me))
+        assertEquals("kakaomap://look?p=37.5,127", NavApps.routeLinkFor(NavApps.checkRoute("""{"app":"kakaomap","name":"a","lat":37.5,"lon":127.0}""")!!, me))
+        assertEquals("geo:0,0?q=37.4979502,127.0276368(%EC%8A%A4%ED%83%80%EB%B2%85%EC%8A%A4%20%EA%B0%95%EB%82%A8%EC%97%AD%EC%A0%90)", NavApps.routeLinkFor(route("system")!!, me))
+        assertEquals("https://apis.openapi.sk.com/tmap/app/routes?appKey=tmap-test-key-01&goalname=%EC%8A%A4%ED%83%80%EB%B2%85%EC%8A%A4%20%EA%B0%95%EB%82%A8%EC%97%AD%EC%A0%90&goalx=127.0276368&goaly=37.4979502&referrer=org.uengine.pgptpro",
+            NavApps.routeLinkFor(route("tmap", "tmap-test-key-01")!!, me))
+        // 카카오내비: no link — the Kakao SDK opens it (KakaoNavi.kt)
+        assertNull(NavApps.routeLinkFor(route("kakaonavi", "kakao-native-key-01")!!, me))
+        // the name stays a name: 「&goalx=1」 cannot move the destination
+        val evil = NavApps.checkRoute("""{"app":"tmap","name":"a&goalx=1","lat":37.5,"lon":127.0,"key":"tmap-test-key-01"}""")!!
+        assertEquals(1, Regex("&goalx=").findAll(NavApps.routeLinkFor(evil, me)!!).count())
+        assertEquals("0.00001", NavApps.deg(0.00001))
     }
 }
