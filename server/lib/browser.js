@@ -4918,8 +4918,10 @@ export async function readLinks(s, task, a = {}, { read = FL.readLinks, wait = w
   }
   const t0 = Date.now()
   // (a live turn's file is read only by the run that took it from that turn — the bytes at its place may be a later turn's: uploadAllowed)
-  const readable = (task.files || []).filter((f) => !String(f.cid || '').startsWith('turn:') || task.liveFiles?.has(f.cid))
-  const r = await bounded(read({ user: { id: task.userId }, threadId: task.threadId || null, taskFiles: readable, document: String(a.document || '').trim(), want, goal: task.goal,
+  const leftover = (f) => String(f.cid || '').startsWith('turn:') && !task.liveFiles?.has(f.cid)
+  const readable = (task.files || []).filter((f) => !leftover(f))
+  const withheld = (task.files || []).filter(leftover).map((f) => f.path).filter(Boolean)
+  const r = await bounded(read({ user: { id: task.userId }, threadId: task.threadId || null, taskFiles: readable, withheld, document: String(a.document || '').trim(), want, goal: task.goal,
     words: personWords(task) || '', attended: !task.unattended && !!task.threadId }, { ask, copy: localCopy }), Infinity, { signal, label: 'read links' })
     .catch((e) => { if (isStop(e)) throw e; return { error: e.message } })
   if (fileCancelled) return FILE_CANCELLED
@@ -4987,7 +4989,7 @@ export async function uploadAllowed(s, task, f, signal, { ask = judge, wait = wa
   // (a file a live turn wrote goes only from the run that took it from that turn: one a task went on with from an earlier card, not had
   // again as that turn's card — BF.settledOutputs — is not given, even where this server sees the workspace: the bytes there now may be a
   // later turn's, or a file that turn never carded)
-  if (String(f.cid || '').startsWith('turn:') && !task.liveFiles?.has(f.cid)) return { yes: false, why: `"${f.name}" was written by an earlier turn of the agent and has no file card in this chat for that turn, so it is not given to the page; tell the person, and do not upload another file in its place` }
+  if (String(f.cid || '').startsWith('turn:') && !task.liveFiles?.has(f.cid)) return { yes: false, why: `"${f.name}" was written by an earlier turn of the agent and has no file card in this chat for that turn, so it is not given to the page; tell the person — they can ask for the task again to use the file card now in the chat — and do not upload another file in its place` }
   const host = hostOf(s.driver?.url?.() || '')
   const namedSite = onNamedSite(host, task.uploadSites || task.sites)
   const batch = await Batch.folderUpload(s, task, f, signal, { ask, wait, choseLine, namedSite })

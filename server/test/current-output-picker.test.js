@@ -228,6 +228,21 @@ test('이어 한 작업에 카드 없이 남은 이번 파일은 폴더 묶음 �
   assert.equal((await uploadAllowed(s, task, leftover, null, { ask, wait: async () => assert.fail('asked') })).yes, false)
   // read_links: 작업의 파일 가운데 남은 이번 파일은 읽을 문서 후보로 가지 않는다(이번 실행이 받은 것은 간다)
   let given = null
-  await readLinks(s, task, { want: '링크' }, { read: async args => { given = args.taskFiles; return { none: 'x' } } })
-  assert.deepEqual(given.map(f => f.cid), [task.files[0].cid, card.cid])
+  await readLinks(s, task, { want: '링크' }, { read: async args => { given = args; return { none: 'x' } } })
+  assert.deepEqual(given.taskFiles.map(f => f.cid), [task.files[0].cid, card.cid])
+  assert.deepEqual(given.withheld, [leftover.path])
+  // 같은 자리의 예전 카드도 이름 찾기 · 판정 후보에서 빠진다 — 예전 카드뿐이면 읽지 않고 사유를 준다
+  const FL = await import('../lib/fileLinks.js')
+  const oldMemo = { id: 'card:9', name: leftover.name, kind: 'md', from: 'artifact', src: { card: '9', path: leftover.path } }
+  const other = { id: 'card:8', name: '다른 메모.md', kind: 'md', from: 'artifact', src: { card: '8', path: '/workspace/.bpmn/r1/other.md' } }
+  const base = { user: { id: 'u1' }, threadId: 't1', withheld: [leftover.path] }
+  const byName = await FL.whichDocument({ ...base, document: leftover.name }, { namedOf: async () => ({ found: [oldMemo] }), candidatesOf: async () => assert.fail('looked further') })
+  assert.match(byName.none, /written by an earlier turn of the agent .* not read/)
+  let options = null
+  const judged = await FL.whichDocument({ ...base }, { candidatesOf: async () => [oldMemo, other], judgeOf: async x => { options = x.options; return { probabilities: { f0: 0.9, none: 0.05 } } } })
+  assert.ok(!options.some(o => o.label.startsWith(leftover.name)), JSON.stringify(options))
+  assert.equal(judged.doc.id, other.id)
+  // (남은 파일이 없으면 예전 카드도 그대로 후보 — 다른 작업은 바뀌지 않는다)
+  const free = await FL.whichDocument({ ...base, withheld: [], document: leftover.name }, { namedOf: async () => ({ found: [oldMemo] }) })
+  assert.equal(free.doc.id, oldMemo.id)
 })
