@@ -4917,7 +4917,9 @@ export async function readLinks(s, task, a = {}, { read = FL.readLinks, wait = w
     return selectedFile(offer, answer)
   }
   const t0 = Date.now()
-  const r = await bounded(read({ user: { id: task.userId }, threadId: task.threadId || null, taskFiles: task.files || [], document: String(a.document || '').trim(), want, goal: task.goal,
+  // (a live turn's file is read only by the run that took it from that turn — the bytes at its place may be a later turn's: uploadAllowed)
+  const readable = (task.files || []).filter((f) => !String(f.cid || '').startsWith('turn:') || task.liveFiles?.has(f.cid))
+  const r = await bounded(read({ user: { id: task.userId }, threadId: task.threadId || null, taskFiles: readable, document: String(a.document || '').trim(), want, goal: task.goal,
     words: personWords(task) || '', attended: !task.unattended && !!task.threadId }, { ask, copy: localCopy }), Infinity, { signal, label: 'read links' })
     .catch((e) => { if (isStop(e)) throw e; return { error: e.message } })
   if (fileCancelled) return FILE_CANCELLED

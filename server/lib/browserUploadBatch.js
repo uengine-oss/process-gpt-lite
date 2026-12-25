@@ -14,6 +14,8 @@ const turnOutput = f => f.from === 'artifact' && f.cid.startsWith('turn:') && ty
 export const eligible = f => ['agent', 'picked'].includes(f?.origin) && typeof f.cid === 'string' && f.name &&
   ['chat', 'artifact', 'folder', 'local'].includes(f.from) && !f.share && !f.private && (!f.stream || turnOutput(f)) &&
   (f.from === 'folder' ? f.cid.startsWith('folder:') && f.folder?.slug : f.cid.startsWith('card:') || turnOutput(f))
+// (a live turn's file only from the run that took it from that turn — never one a task went on with from an earlier card)
+const usable = (task, f) => eligible(f) && (!turnOutput(f) || !!task.liveFiles?.has(f.cid))
 const unique = (task, f) => task.files?.includes(f) && task.files.filter(x => sameName(x.name, f.name)).length === 1
 const identity = f => JSON.stringify([f.cid, f.name, f.key, f.path, f.url, f.folder, f.origin, f.from])
 
@@ -55,7 +57,7 @@ export function picker(dest, target) {
 
 export function stillAllowed(scope, s, task, f) {
   return !!scope && live(task) && scope.context === context(task) && scope.dest.url === destination(task, s.driver.url())?.url &&
-    !!eligible(f) && unique(task, f) && batches.get(task)?.get(identity(f)) === scope && scope.yes
+    usable(task, f) && unique(task, f) && batches.get(task)?.get(identity(f)) === scope && scope.yes
 }
 
 async function requested(task, dest, files, signal, ask) {
@@ -77,6 +79,7 @@ async function requested(task, dest, files, signal, ask) {
 const stopped = { yes: false, why: 'the upload was cancelled or changed; do not upload or retry' }
 export async function folderUpload(s, task, f, signal, { ask, wait, choseLine, namedSite }) {
   if (!eligible(f)) return null
+  if (!usable(task, f)) return stopped
   const dest = destination(task, s.driver?.url?.())
   if (!dest) return batches.get(task)?.has(identity(f)) ? stopped : null
   if (!live(task, signal) || !unique(task, f)) return stopped
@@ -87,7 +90,7 @@ export async function folderUpload(s, task, f, signal, { ask, wait, choseLine, n
   if (stillAllowed(previous, s, task, f)) return { yes: true, scope: previous }
 
   const files = [f, ...task.files.filter(x => {
-    if (x === f || !eligible(x) || !unique(task, x)) return false
+    if (x === f || !usable(task, x) || !unique(task, x)) return false
     const old = seen.get(identity(x))
     return old?.yes !== false && !stillAllowed(old, s, task, x)
   })].slice(0, MAX_NAMED)
@@ -95,7 +98,7 @@ export async function folderUpload(s, task, f, signal, { ask, wait, choseLine, n
   const scope = { dest, context: context(task), yes: false }
   const current = () => live(task, signal) && scope.context === context(task) &&
     dest.url === destination(task, s.driver.url())?.url &&
-    files.every((x, i) => unique(task, x) && eligible(x) && ids[i] === identity(x))
+    files.every((x, i) => unique(task, x) && usable(task, x) && ids[i] === identity(x))
 
   // The initial files on a site the person named already needed no card. Bind that
   // permission to this folder, too. New destinations and new files require a decision.

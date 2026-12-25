@@ -8,7 +8,7 @@ process.env.PGPT_ROOT = new URL('./unavailable-host', import.meta.url).pathname
 const { pool, admin } = await import('../lib/supa.js')
 const BF = await import('../lib/browserFiles.js')
 const { startTask } = await import('../lib/agentBrowser.js')
-const { localCopy, pickFile, choseLine, uploadAllowed } = await import('../lib/browser.js')
+const { localCopy, pickFile, choseLine, uploadAllowed, readLinks } = await import('../lib/browser.js')
 const report = { name: '이번 조사.md', path: '/workspace/.bpmn/r1/이번 조사.md', src: 'https://storage.example/signed' }
 const old = { id: 'card:1', name: '지난 발표.pdf', from: 'artifact', src: { path: '/workspace/.bpmn/r1/지난 발표.pdf' } }
 const site = { driver: { url: () => 'https://notebooklm.google.com/' } }
@@ -206,4 +206,28 @@ test('드라이브 폴더 화면에서 고른 이번 산출물은 사이트 전�
   assert.equal(again.uploadOk.size, 0)
   // 이번 실행이 그 턴에서 받지 않은 이번 파일(이어 한 작업에 남은 것)은 폴더에 올릴 수 없다
   assert.equal(await Batch.accessible({ ...again, liveFiles: new Set() }, again.files[0]), false)
+})
+
+test('이어 한 작업에 카드 없이 남은 이번 파일은 폴더 묶음 · 문서 읽기에 끼지 않는다', async () => {
+  const s = { driver: { url: () => folder } }
+  const task = { ...makeTask(), own: true, sites: ['notebooklm.google.com'], asked: 'NotebookLM에 방금 만든 보고서를 넣어 줘', heard: [], notes: [], stats: {} }
+  task.liveFiles = new Set(task.currentOutputs.map(c => c.id))
+  await pickFile(s, task, report.name, { candidates: async () => [old], read: async list => BF.filePick({ f1: 0.3 }, list), wait: async (_s, _t, choice) => choseLine(choice.message[1].options[0]) })
+  const leftover = { name: '지난 턴 메모.md', cid: 'turn:/workspace/.bpmn/r1/memo.md', from: 'artifact', path: '/workspace/.bpmn/r1/memo.md', origin: 'agent' }
+  const card = { name: '지난 발표.pdf', cid: 'card:1', from: 'artifact', path: old.src.path, origin: 'picked' }
+  task.files.push(leftover, card)
+  assert.ok(Batch.eligible(leftover))
+  const cards = []
+  const ask = async x => { cards.push({ judged: x }); return { probabilities: { named: 0.01, not: 0.99 } } }
+  const r = await uploadAllowed(s, task, card, null, { ask, wait: async (_s, _t, x) => { cards.push(x); return choseLine('승인') } })
+  assert.ok(r.yes && r.scope)
+  const q = cards.at(-1).message[1].question
+  assert.ok(q.includes(card.name) && q.includes(report.name), q)
+  assert.ok(!q.includes(leftover.name), '남은 파일은 묶음의 승인 카드에 없다')
+  assert.ok(!Batch.stillAllowed(r.scope, s, task, leftover))
+  assert.equal((await uploadAllowed(s, task, leftover, null, { ask, wait: async () => assert.fail('asked') })).yes, false)
+  // read_links: 작업의 파일 가운데 남은 이번 파일은 읽을 문서 후보로 가지 않는다(이번 실행이 받은 것은 간다)
+  let given = null
+  await readLinks(s, task, { want: '링크' }, { read: async args => { given = args.taskFiles; return { none: 'x' } } })
+  assert.deepEqual(given.map(f => f.cid), [task.files[0].cid, card.cid])
 })
