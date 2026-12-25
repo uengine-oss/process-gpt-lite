@@ -6,7 +6,9 @@
 //   IN-I-02 업무 화면(display_name) · 인스턴스 목록 · 내 할 일 · 할 일 한 건(instName)도 같은 이름
 //   IN-I-03 시작(lib/engine.js startProcess): /complete 에 name_language(ko · en) — Lite 는 이름을 바꾸지 않고 엔진의 이름을 읽는다
 //   IN-I-04 지도에서 바로 도는 건: completion 의 이름 짓기 단계(/generate-name, kind instance · 사람의 언어 · 요청 값)가 지은 이름으로 바뀜 ·
-//           단계가 이름을 못 지으면(generated false) 자리 표시 「<프로세스> · <제목>」 그대로
+//           단계가 이름을 못 지으면(generated false) 자리 표시 「<프로세스> · <제목>」 그대로 · 요청 제목으로 붙였던 대화방 제목도 그 이름으로 ·
+//           보낸 사람 주소는 보내지 않음
+//   IN-I-05 BPM 건의 대화방: 이름이 없을 때 「<프로세스> · <시작 시각>」으로 만들고, 엔진이 이름을 지으면 그 이름으로 — 사람이 붙인 제목은 그대로
 // 데이터베이스가 없으면 건너뜀. 시험 회사 inm-it-<무작위>, 사람 · 회사는 지어낸 것. 끝나면 지움.
 //   cd server && NODE_PATH=<word-extractor 가 든 node_modules> node --test --test-concurrency=1 --experimental-test-module-mocks test/instanceName.integration.test.js
 import test, { after, mock } from 'node:test'
@@ -181,6 +183,12 @@ test('IN-I-04 지도 건 — completion 의 이름 짓기 단계로, 못 지으�
   assert.equal(ask.language, 'ko')
   assert.equal(ask.process_name, NAME)
   assert.deepEqual(ask.source, { subject: '교육장 인테리어 견적', body: '3층 교육장 30석', customer: '가람디자인(가상)' })
+  // the case's room, titled with the request's subject when it started, takes the name
+  assert.equal((await q(`select title from pro_threads where kind='process' and ref=$1`, [one.instId]))[0]?.title, named)
+  // a sender without a display name: the customer is the address itself — not sent to the naming step
+  const bare = await T('ko', () => M.startMapCase(GARAM, { procKey: PROC, entry: '요청 검토', subject: '전시장 조명 견적', from: 'buyer@gana.example', customer: 'buyer@gana.example' }))
+  await waitName(bare.instId, bare.instName)
+  assert.deepEqual(FC.names.at(-1).source, { subject: '전시장 조명 견적' })
   // English: the person's language goes with it
   const en = await T('en', () => M.startMapCase(GARAM, { procKey: PROC, entry: '요청 검토', subject: 'Showroom fit-out quote', body: '2nd floor, 12 desks' }))
   await waitName(en.instId, en.instName)
@@ -194,4 +202,23 @@ test('IN-I-04 지도 건 — completion 의 이름 짓기 단계로, 못 지으�
     await new Promise((r) => setTimeout(r, 800))
     assert.equal((await q('select proc_inst_name from bpm_proc_inst where proc_inst_id=$1', [kept.instId]))[0].proc_inst_name, `${NAME} · 회의실 칸막이`)
   } finally { config.completionUrl = FC.url; down.close() }
+})
+
+test('IN-I-05 BPM 건의 대화방 — 자리 표시 제목은 엔진의 이름으로, 사람이 붙인 제목은 그대로', { skip }, async () => {
+  await setup()
+  const N = await import('../lib/instanceName.js')
+  const [a] = CASES
+  const th = await T('ko', () => E.instanceThread(HAYUN.id, a.inst))
+  assert.match((await q('select title from pro_threads where id=$1', [th]))[0].title, labelRe)
+  const [mine] = await q(`insert into pro_threads(user_id,kind,title,ref) values ($1,'process','가나정밀 미팅 메모',$2) returning id`, [GARAM.id, a.inst])
+  // the engine names the case (completion's naming step, from the next hand-in)
+  const name = '영업 관리(가상) · 가나정밀 MES 도입'
+  await q('update bpm_proc_inst set proc_inst_name=$2 where proc_inst_id=$1', [a.inst, name])
+  const { instance } = await T('ko', () => W.workOf(HAYUN, a.inst))
+  assert.equal(instance.inst.display_name, name)
+  // (opening the work screen retitles the rooms already, not waited for — a second pass finds nothing left to do)
+  await new Promise((r) => setTimeout(r, 300))
+  assert.equal(await N.retitleThreads(instance.inst, instance.def), 0)
+  assert.equal((await q('select title from pro_threads where id=$1', [th]))[0].title, name)
+  assert.equal((await q('select title from pro_threads where id=$1', [mine.id]))[0].title, '가나정밀 미팅 메모')
 })

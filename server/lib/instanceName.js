@@ -9,7 +9,7 @@
 //     같은지로만 본다 — completion 의 needs_instance_name 과 같은 비교.
 import { config } from '../config.js'
 import { q, ENGINE_TZ } from './supa.js'
-import { L, lang, locale } from './lang.js'
+import { L, lang, locale, withLang } from './lang.js'
 
 // the uuid part of an instance id the engine made (<definition id>.<uuid>, onto-map.<uuid>)
 export function idSuffix(instId) {
@@ -46,11 +46,31 @@ export function instanceLabel({ name, instId = '', defId = '', procName = '', st
   return when ? `${proc} · ${when}` : proc
 }
 
-// an instance row (bpm_proc_inst: proc_inst_name · proc_inst_id · proc_def_id · start_date) with its definition's name
-export const labelOf = (inst, def = null) => instanceLabel({
-  name: inst?.proc_inst_name, instId: inst?.proc_inst_id, defId: inst?.proc_def_id || def?.id || '',
-  procName: def?.name || inst?.def_name || '', startedAt: inst?.start_date || null, pattern: def?.namePattern || '',
+// an instance row (bpm_proc_inst: proc_inst_name · proc_inst_id · proc_def_id · start_date) with its definition's name and name pattern
+// (from def, or joined onto the row as def_name · name_pattern)
+const knownOf = (inst, def = null) => ({
+  instId: inst?.proc_inst_id || '', defId: inst?.proc_def_id || def?.id || '',
+  procName: def?.name || inst?.def_name || '', pattern: def?.namePattern || inst?.name_pattern || '',
 })
+export const labelOf = (inst, def = null) => instanceLabel({ name: inst?.proc_inst_name, ...knownOf(inst, def), startedAt: inst?.start_date || null })
+
+// The instance's conversation rooms (pro_threads kind 'process', one per person) are titled when they are made — often before the engine
+// has named the case. Once the case has a meaningful name, a room whose title is still a stand-in takes it: a mechanical name, the
+// 「<process> · <start time>」 label (in either language), or a title the caller knows it put there (stale — the map's provisional name,
+// the request's subject). A title a person or a mail gave the room otherwise stays. Returns how many rooms were retitled.
+export async function retitleThreads(inst, def = null, { stale = [] } = {}, deps = {}) {
+  const name = String(inst?.proc_inst_name ?? '').trim()
+  const known = knownOf(inst, def)
+  if (!inst?.proc_inst_id || isMechanicalName(name, known)) return 0
+  const qq = deps.q || q
+  const rooms = await qq(`select id::text as id, title from pro_threads where kind='process' and ref=$1`, [inst.proc_inst_id]).catch(() => [])
+  const placeholders = new Set([...stale.map((v) => String(v ?? '').trim()).filter(Boolean),
+    ...['ko', 'en'].map((l) => withLang(l, () => instanceLabel({ name: '', ...known, startedAt: inst.start_date || null })))])
+  const ids = rooms.filter((r) => { const t = String(r.title ?? '').trim(); return t !== name && (placeholders.has(t) || isMechanicalName(t, known)) }).map((r) => r.id)
+  if (!ids.length) return 0
+  await qq(`update pro_threads set title=$2 where id = any($1::uuid[])`, [ids, name.slice(0, 200)]).catch(() => {})
+  return ids.length
+}
 
 // ---------- the engine's naming step, for a case the map runs (no definition, no polling) ----------
 // POST <completion>/generate-name {kind:'instance', source, process_name, language} → {name, generated}. Only a name the model made counts
@@ -73,14 +93,24 @@ export async function nameByEngine({ procName = '', source = {}, language = lang
 }
 
 // Name a case now: the engine's name goes in only while the case still has the provisional one it was made with (a name set meanwhile —
-// by a person or another naming — stays). The new name, or null.
-export async function nameInstance({ instId, provisional, procName, source, language = lang(), pattern = '' }, deps = {}) {
+// by a person or another naming — stays); its rooms titled with a stand-in (staleTitles: what the caller put there) take it too.
+// The new name, or null. At most NAMING_AT_ONCE namings run at once on this server — past that (a burst of mails starting cases) the
+// provisional name stays: it already tells the cases apart.
+const NAMING_AT_ONCE = 4
+let naming = 0
+export async function nameInstance({ instId, provisional, procName, source, language = lang(), pattern = '', staleTitles = [] }, deps = {}) {
   const src = Object.fromEntries(Object.entries(source || {}).filter(([, v]) => v != null && String(v).trim() !== ''))
   if (!instId || !Object.keys(src).length) return null
-  const name = await nameByEngine({ procName, source: src, language, pattern }, deps)
-  if (!name || name === provisional) return null
-  const qq = deps.q || q
-  const [r] = await qq(`update bpm_proc_inst set proc_inst_name=$2, updated_at=now() where proc_inst_id=$1 and proc_inst_name is not distinct from $3
-                        returning proc_inst_name`, [instId, name, provisional ?? null]).catch(() => [])
-  return r?.proc_inst_name || null
+  if (naming >= (deps.atOnce ?? NAMING_AT_ONCE)) return null
+  naming++
+  try {
+    const name = await nameByEngine({ procName, source: src, language, pattern }, deps)
+    if (!name || name === provisional) return null
+    const qq = deps.q || q
+    const [r] = await qq(`update bpm_proc_inst set proc_inst_name=$2, updated_at=now() where proc_inst_id=$1 and proc_inst_name is not distinct from $3
+                          returning proc_inst_id, proc_inst_name, proc_def_id, start_date`, [instId, name, provisional ?? null]).catch(() => [])
+    if (!r?.proc_inst_name) return null
+    await retitleThreads(r, { name: procName }, { stale: [provisional, ...staleTitles] }, deps)
+    return r.proc_inst_name
+  } finally { naming-- }
 }

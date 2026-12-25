@@ -252,6 +252,22 @@ test('잇기: 다른 메일이 이 일에 이어지면 같은 폴더의 메일/0
     `작업 지식 ‘${run.name}’를 만들고 메일 01 「세미나 견적 부탁드립니다」를 넣었어요`, `작업 지식 ‘${run.name}’에 메일 02 「Re: 세미나 견적 부탁드립니다」를 넣었어요`])
 })
 
+test('잇기: 아직 이름이 없는 일(옛 엔진의 「<정의>_<uuid>」)의 작업 폴더 이름은 「<프로세스> · <시작 시각>」 — uuid 가 폴더 이름이 되지 않는다 (change instance-name-ai)', async () => {
+  const me = await newUser(undefined, '홍길동')
+  const run = await runningCase(me)
+  const uuid = run.instId.split('.').pop()
+  await q('update bpm_proc_inst set proc_inst_name=$2 where proc_inst_id=$1', [run.instId, `견적 요청_${uuid}`])
+  const a = await mailCard(me, { subject: '교육장 견적 부탁드립니다' })
+  await MF.joinFromCard(me, a.id, { instId: run.instId })
+  const f = await MW.workFolderOf(run.instId)
+  assert.ok(!f.name.includes(uuid), f.name)
+  assert.match(f.name, / · \d+월 \d+일 \d\d.\d\d$/) // (a folder name keeps no ':' — safeName)
+  // the instance's room, made by the join, and the mail's card carry the same screen name — not the uuid
+  const [room] = await q(`select title from pro_threads where user_id=$1 and ref=$2`, [me.id, run.instId])
+  assert.ok(room && !room.title.includes(uuid), room?.title)
+  assert.ok(!String((await card(a.id)).source.inst.name).includes(uuid))
+})
+
 // ---------- at arrival ----------
 test('들어올 때(Gmail · 자동): 지도가 「자동」의 시작으로 읽은 메일은 저절로 시작하고 원문(.eml) · 첨부가 폴더로 — 같은 스레드의 다음 메일은 모델 없이 그 일로 이어진다(새 건 없음)', async () => {
   const user = await newUser(undefined, '홍길동')

@@ -78,7 +78,7 @@ async function knowFor(last, files) {
   // a routine only when this person can open it (GET /instances/:id answers its participants)
   if (last?.kind === 'routine') {
     const r = await api(`/instances/${encodeURIComponent(last.id)}`).catch(() => null)
-    if (r?.inst) { known.routines = [last.id]; known.routineName = r.inst.proc_inst_name || r.def?.name || '' }
+    if (r?.inst) { known.routines = [last.id]; known.routineName = r.inst.display_name || r.inst.proc_inst_name || r.def?.name || '' }
   }
   if (last?.kind === 'folder' && files) known.folder = await F.get(last.id).then((f) => ({ slug: last.id, role: f.role, name: f.name })).catch(() => null)
   return known

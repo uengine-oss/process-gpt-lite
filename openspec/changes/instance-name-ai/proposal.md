@@ -15,15 +15,38 @@ Lite 화면(보드 · 업무 화면 · 지도 건)의 건 이름도 같은 AI �
 
 ## Why
 
-12-25 조사: `server/lib/engine.js` 영문 모드가 `HANGUL` 정규식으로 한글 이름을 찾아 정의 이름 + 첫 짧은 폼 값으로 바꾼다(`englishName` · `keepEnglishName`) — 뜻을 규칙으로 판단하지 말 것([[no-regex-hardcode-use-skills]]) 위반. 지도 엔진은 `server/lib/ontology/mapengine.js` `instNameOf(proc.name, subject)` 로 따로 짓는다. 보드는 `server/lib/boards/work.js` 에서 `proc_inst_name || def.name || instId`.
+12-25 조사에서 세 가지를 찾았다.
+
+- 영문판의 건 이름: Lite 서버가 한글 이름을 정규식으로 찾아 「<정의 이름> · <첫 짧은 폼 값>」으로 고쳐 썼다. 이름의 뜻을 규칙으로 판단한 것이다([[no-regex-hardcode-use-skills]] 위반).
+- 지도에서 바로 도는 건: 엔진과 다른 길로 따로 이름을 붙였다.
+- 보드 · 업무 화면 · 목록: 엔진이 남긴 이름을 그대로 보였다. 이름이 비면 건 id 를 보였고, 옛 엔진의 「<정의 이름>_<uuid>」도 그대로 보였다.
 
 ## What Changes
 
-- engine.js 영문 모드 이름 바꾸기를 completion 의 같은 이름 짓기 단계(언어 인자)로 바꾼다 — 정규식 · 첫 값 고르기를 지운다.
-- 지도 엔진의 건 이름도 같은 단계(같은 프롬프트 계약)를 쓴다.
-- 보드 · 업무 화면에서 이름이 아직 없으면 id 대신 「<프로세스 이름> · <시작 시각>」처럼 구분되는 자리 표시를 보이고, 이름이 생기면 바뀐다.
+- 영문판에서 이름을 고쳐 쓰던 규칙을 없앤다. 시작할 때 그 사람의 화면 언어를 엔진에 넘기고, 이름은 엔진의 이름 짓기 단계 하나가 그 언어로 짓는다.
+- 지도에서 바로 도는 건도 같은 이름 짓기 단계에 맡긴다. 이름은 엔진의 이름 짓기 요청으로 받는다.
+- 보드 · 업무 화면 · 목록 · 내 할 일 · 알림 · 건 대화방은 이름이 아직 없으면 id 대신 「<프로세스> · <시작 시각>」을 보인다. 이름이 생기면 그 이름으로 바뀐다.
+- 메일 작업 폴더 이름도 같은 화면 이름을 쓴다. uuid 가 폴더 이름이 되지 않는다.
 - completion/instance-semantic-naming 과 함께 간다.
+
+## Capabilities
+
+### New Capabilities
+- `instance-naming`: 건 이름을 화면에 보이는 방식, 이름 언어 넘기기, 지도 건 이름 받기, 건 대화방 제목 바꾸기
+
+### Modified Capabilities
+- `mail-work-folder`: 작업 폴더 이름은 폴더를 만들 때의 화면 이름이다. 그 뒤 엔진이 건 이름을 지어도 폴더 이름은 그대로다.
+
+## Impact
+
+- 화면: 보드 · 업무 화면 · 건 화면 머리 · 진행 중인 건 목록 · Home 할 일 · 채팅의 건 목록 · 회의 자료 고르기 · 공유 받기
+- API: 인스턴스 · 할 일 응답에 화면 이름(`display_name`)이 더해진다. 보드 카드 `title` 은 화면 이름이다.
+- 외부 계약(process-gpt completion)
+  - 시작 요청에 `name_language` 를 넘긴다.
+  - 지도 건은 `POST /generate-name`(`kind: instance` · `language`)을 부르고, 답의 `generated` 를 읽는다.
+  - completion 을 먼저 배포한다.
+- 운영 SQL · 설정 바꿈은 없다.
 
 ## 범위 밖
 
-- 운영 데이터 되채우기(completion change 에서 계획만).
+- 운영 데이터 되채우기. completion change 에서 계획만 세운다.

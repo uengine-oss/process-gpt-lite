@@ -9,7 +9,7 @@ import { updateMessage } from './store.js'
 import { getDefinition, getTodo } from './processes.js'
 import { roleMap, roleKey } from './team.js'
 import { L, lang } from './lang.js'
-import { labelOf } from './instanceName.js'
+import { labelOf, retitleThreads } from './instanceName.js'
 
 // The instance's name is not made here: process-gpt's completion names it — one naming step (polling_service/semantic_naming.py), from the
 // first hand-in, in the language it is given at the start (name_language: the person's language, so the English edition gets English
@@ -162,8 +162,9 @@ export async function resubmitTodo({ me, todoId }) {
   return { ok: true }
 }
 
-// an instance's row with its definition's name — what lib/instanceName.js labelOf shows for it
-const instRow = (instId) => q(`select i.proc_inst_id, i.proc_inst_name, i.proc_def_id, i.start_date, d.name as def_name
+// an instance's row with its definition's name and name pattern — what lib/instanceName.js labelOf shows for it
+const instRow = (instId) => q(`select i.proc_inst_id, i.proc_inst_name, i.proc_def_id, i.start_date, d.name as def_name,
+                                      nullif(d.definition->>'instanceNamePattern', 'null') as name_pattern
                                 from bpm_proc_inst i left join proc_def d on d.id=i.proc_def_id and d.tenant_id=i.tenant_id where i.proc_inst_id=$1`, [instId])
 
 // Where an instance lives for a person: its page (/routines/<instId>, 루틴) and one conversation there (the
@@ -193,15 +194,23 @@ const watching = new Map()
 export function watchInstance(me, instId) {
   if (watching.has(instId)) return
   let last = ''
+  let lastName = null
   let idle = 0
   const tick = async () => {
     try {
-      const [i] = await q('select status, current_activity_ids, updated_at from bpm_proc_inst where proc_inst_id=$1', [instId])
+      const [i] = await q('select status, current_activity_ids, proc_inst_name, updated_at from bpm_proc_inst where proc_inst_id=$1', [instId])
       const todos = await q(`select id, activity_id, activity_name, status, draft_status, user_id, agent_orch, updated_at from todolist where proc_inst_id=$1`, [instId])
-      const sig = JSON.stringify([i?.status, i?.current_activity_ids, todos.map((t) => [t.id, t.status, t.draft_status])])
+      // (the name too: completion's naming step names the case from its first hand-in — an open board · page shows the new name, and the
+      // case's rooms titled with a stand-in take it: lib/instanceName.js retitleThreads)
+      const sig = JSON.stringify([i?.status, i?.current_activity_ids, i?.proc_inst_name, todos.map((t) => [t.id, t.status, t.draft_status])])
       if (sig !== last) {
         last = sig
         idle = 0
+        if (lastName !== null && i && i.proc_inst_name !== lastName) {
+          const [n] = await instRow(instId)
+          if (n) await retitleThreads(n).catch((e) => console.warn('[watch] rooms', e.message))
+        }
+        lastName = i?.proc_inst_name ?? null
         // an open instance page (and its Home card) follow the change; a step of mine is the Home card's
         emit(me.id, 'process', { instId, type: 'changed', status: i?.status })
         if (i?.status === 'COMPLETED') {

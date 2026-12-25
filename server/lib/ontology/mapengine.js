@@ -28,7 +28,7 @@ import { checkpointsOf } from './checkpoints.js'
 import { procGraph, unfold, parallelPair, skippedOf, triggerOf, agentId, actId, getCase, ORCH } from './run.js'
 import { ORCH as LOCAL_ORCH } from '../localAgents/agents.js'
 import { L, lang } from '../lang.js'
-import { nameInstance } from '../instanceName.js'
+import { nameInstance, startLabel } from '../instanceName.js'
 import { laneFor, laneRoleOf, stepPlan, freezeLanes, isLaneDriven, keepLanes, modeOfKind } from './lanes.js'
 
 const T = () => config.tenantId
@@ -447,8 +447,13 @@ async function completeCase(c, row, dec) {
 
 // the instance's provisional name, made when the case starts: 「<process> · <the request's subject>」. The name it keeps is the engine's —
 // process-gpt completion's naming step (POST /generate-name, the same one that names a BPM instance) names it from the request just after
-// (startMapCase → lib/instanceName.js nameInstance); without a model the provisional one stays
-export const instNameOf = (procName, subject) => String(subject ? `${procName} · ${subject}` : procName || '').slice(0, 120)
+// (startMapCase → lib/instanceName.js nameInstance); without a model the provisional one stays. A request without a subject: the process
+// and when it started (at — 「<process> · 12월 25일 14:05」), so two such cases are still told apart (a map case has no definition the
+// screens could compare its name with)
+export const instNameOf = (procName, subject, at = null) => {
+  const when = !subject && at ? startLabel(at) : ''
+  return String(subject ? `${procName} · ${subject}` : when ? `${procName} · ${when}` : procName || '').slice(0, 120)
+}
 
 // The case's one row in bpm_proc_inst, kept current (start · each step made or ended · move · rewind · end · a binding changed): its open
 // steps (current_activity_ids — a step waiting for the owner is where the case is too: the 할 일 list leaves out held ones, runmode.js
@@ -499,7 +504,7 @@ export async function startMapCase(me, { procKey, entry, subject = '', body = ''
     modeOfStage(view.proc.status), JSON.stringify(bindings)])
   await keepLanes(c.id, lanes)
   c.lanes = lanes
-  const instName = instNameOf(view.proc.name, subject)
+  const instName = instNameOf(view.proc.name, subject, new Date())
   // the request as process variables, in the engine's shape ([{key, name, value}] — 본판 reads them as the instance's variables and
   // searches them); proc_def_id stays empty: no definition behind this instance
   const vars = [['subject', '제목', subject], ['sender', '보낸 사람', from], ['customer', '고객', customer]].filter(([, , v]) => v).map(([key, name, value]) => ({ key, name, value: String(value).slice(0, 300) }))
@@ -507,8 +512,13 @@ export async function startMapCase(me, { procKey, entry, subject = '', body = ''
            values ($1,$2,null,$3,'RUNNING',${NOW_KST},now(),$4,$5,'{}',$6,now())`, [instId, instName, T(), [String(me.id)], JSON.stringify(B.roleBindingsOf(bindings)), JSON.stringify(vars)])
   await q(`insert into pro_threads(user_id,kind,title,ref) values ($1,'process',$2,$3)`, [me.id, subject || view.proc.name, instId])
   // the engine's name for the case, from the request, in the person's language — not waited for (a model call): an open board · page
-  // follows the change (change instance-name-ai)
-  nameInstance({ instId, provisional: instName, procName: view.proc.name, source: { subject, body: String(body || '').slice(0, 1500), customer, sender: from }, language: lang() })
+  // follows the change (change instance-name-ai). The sender's address is not sent: a name shows in shared lists (completion's naming
+  // step also leaves contact details out); the room titled with the subject takes the name too
+  // (a mail whose sender has no display name gives its address as the customer — the same value as the sender: not sent either)
+  const sent = String(from || '').trim()
+  const who = customer && String(customer).trim() !== sent && !sent.includes(`<${String(customer).trim()}>`) ? customer : null
+  nameInstance({ instId, provisional: instName, procName: view.proc.name, source: { subject, body: String(body || '').slice(0, 1500), customer: who }, language: lang(),
+    staleTitles: [subject || view.proc.name] })
     .then((named) => { if (named) emit(me.id, 'process', { instId, type: 'changed' }) })
     .catch((e) => console.warn('[map] name', e.message))
   const made = await locked(c.id, () => createItem(c, entry, { via: { how: 'entry', from: null, p: odds?.p ?? null,

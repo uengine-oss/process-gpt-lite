@@ -1,8 +1,8 @@
 # ADR: Lite 는 건 이름을 짓지 않는다. 엔진의 이름 짓기 단계 하나에 언어를 넘기고, 이름이 생기기 전에는 「<프로세스> · <시작 시각>」을 보인다
 
 - 상태: 제안 · 2026-12-25
-- 결정 기록: 이 문서의 D1~D5(별도 D-MMDD-NN 없음). 근거는 PO 채팅 12-25 13:56(화면 기록 13:37 과 함께).
-- 스펙: `openspec/specs/instance-naming`(새 능력, 더함 4)
+- 결정 기록: 이 문서의 D1~D7(별도 D-MMDD-NN 없음). 근거는 PO 채팅 12-25 13:56(화면 기록 13:37 과 함께), spec-check 14:46(verify.md).
+- 스펙: `openspec/specs/instance-naming`(새 능력, 더함 5) · `openspec/specs/mail-work-folder` 바뀜 1(「메일이 들어온 일에는 작업 폴더가 하나 있다」 — 폴더 이름)
 - 함께 가는 change: process-gpt-completion `openspec/changes/instance-semantic-naming`
   - 이름 짓기 한 단계
   - 기계적인 이름 가리기
@@ -52,6 +52,8 @@
 | D3 | 화면 이름 = 서버의 `labelOf`. 기계적인 이름이면 「<프로세스> · <시작 시각>」을 쓰고, 응답의 `display_name` · 카드 `title` 로 내보낸다 | 화면(Vue)에서 셈 · 자리 표시 이름을 DB 에 저장 |
 | D4 | 기계적인지 = 아는 값과 같은지(비었음 · 정의 이름 · 정의 id · 인스턴스 id · uuid · 「<정의>_<uuid>」 · 형식 없이 제 uuid 를 품음) | uuid 모양 정규식 · 한글 여부 · 모델에게 묻기 |
 | D5 | 이름 언어 = 그 요청을 보낸 사람의 화면 언어 `lang()` | 회사 기본 언어 · 정의 이름의 언어 |
+| D6 | 건 대화방의 자리 표시 제목은 이름이 생기면 그 이름으로 바꾼다(`retitleThreads`). 사람이 붙인 제목은 그대로 둔다 | 대화방 목록을 읽을 때마다 건과 조인 · 제목을 그대로 두기 |
+| D7 | 메일 작업 폴더 이름 = 만들 때의 화면 이름. 그 뒤로는 바꾸지 않는다 | 이름이 생기면 폴더 이름도 바꾸기 |
 
 ### D1 이름 짓기는 completion 의 한 단계 — process-gpt 를 먼저 계승
 
@@ -73,12 +75,21 @@
 ### D2 지도에서 바로 도는 건도 같은 단계
 
 - `startMapCase` 는 지금처럼 자리 표시 이름 `instNameOf`(「<프로세스> · <요청 제목>」)로 건을 만든다.
+- 요청에 제목이 없으면 자리 표시는 「<프로세스> · <시작 시각>」이다. 지도 건은 정의가 없어서, 화면이 그 이름을 「아는 값」과 견줄 수 없다. 그래서 자리 표시부터 시각으로 구분해 둔다.
 - 건을 만든 뒤 `nameInstance` 를 부르되, 시작은 그것을 기다리지 않는다.
-  - 요청 값은 제목 · 본문 앞 1500자 · 고객 · 보낸 사람이다. 그 가운데 비지 않은 것만 보낸다.
+  - 요청 값은 제목 · 본문 앞 1500자 · 고객이다. 그 가운데 비지 않은 것만 보낸다.
+  - 보낸 사람의 주소는 보내지 않는다(검증 A3-1). 이름은 그 건의 참여자 모두가 보는 목록에 나오기 때문이다. completion 의 이름 짓기 프롬프트도 연락처와 민감한 개인 정보를 이름에서 빼라고 한다.
+  - 본문 앞부분은 보낸다. 제목만으로는 같은 고객의 건들이 구분되지 않기 때문이다. 원문 메일은 작업 폴더에만 있고, 이름에는 모델이 고른 요약만 들어간다.
   - `/generate-name` 에 `{kind: 'instance', source, process_name, language}` 를 보낸다. 시간 제한은 30초다.
   - 답이 `generated: true` 이면 `update … where proc_inst_id=$1 and proc_inst_name is not distinct from $3`(자리 표시 이름일 때만)로 바꾼다.
-  - 그 뒤 `process` 사건(`changed`)을 내어, 열린 보드 · 화면이 다시 읽게 한다.
+  - 그 뒤 시작한 사람에게 `process` 사건(`changed`)을 내어, 열린 화면이 다시 읽게 한다. 같은 건의 다른 사람 보드는 다음 30초 다시 읽기 때 바뀐다.
+  - 건 대화방 가운데 자리 표시 제목(요청 제목 · 자리 표시 이름)인 것도 그 이름으로 바꾼다(D6).
 - `generated` 가 false 이거나 없을 때(옛 completion), 오류가 나거나 시간을 넘겼을 때, 요청 값이 모두 비었을 때는 자리 표시 이름이 남는다.
+- 상한: 한 서버에서 한꺼번에 기다리는 이름 짓기는 넷까지다(`NAMING_AT_ONCE`). 메일이 몰려 넷을 넘으면 그 건은 부르지 않고 자리 표시 이름으로 둔다(검증 B3-2).
+  - 이름 짓기는 화면에 기다림이 없는 덤이다. 그래서 줄을 세우지 않는다. 자리 표시만으로도 제목과 시각으로 건이 구분된다.
+  - 사람별 · 회사별 상한을 따로 두지 않은 까닭: 지도 건 시작 자체가 사람의 손이나 메일 도착 속도를 따른다. 그래서 서버당 상한 하나로 모델 호출이 쏠리는 것을 막는다.
+  - 회사 사이의 영향: 한 서버에서 한 회사의 메일이 몰려 넷을 다 쓰면, 그동안 시작한 다른 회사의 지도 건도 자리 표시 이름으로 남는다. 잃는 것은 이름의 덤뿐이다. 건 · 단계 · 화면은 영향을 받지 않는다. 회사별 상한이 필요해지면 이 셈을 회사마다 나누면 된다.
+- 보낸 사람이 표시 이름 없이 주소뿐이면, 메일 흐름이 고객 값으로 그 주소를 넣는다. 이 값이 보낸 사람 값과 같으면 고객 값도 보내지 않는다. 형식을 따지지 않고 아는 값과 견줄 뿐이다.
 
 **선택하지 않은 안:**
 - 지도 엔진에 이름 프롬프트를 따로 두기 — D1 의 B 와 같은 갈라짐이다.
@@ -93,12 +104,17 @@
   - 시각이 없으면 정의 이름만, 그것도 없으면 「건」 · 「Case」를 쓴다.
 - 쓰는 곳:
   - 보드 카드 `cardOf` 의 `title`
-  - `getInstance` 의 `inst.display_name`(업무 화면 · 건 화면 머리 · 멈춤 알림 · 질문의 건 이름)
-  - `listInstances` · `myTodos` 의 `display_name`(진행 중인 건 목록 · Home 할 일 카드)
+  - `getInstance` 의 `inst.display_name`. 업무 화면 · 건 화면 머리 · 보드의 멈춤 알림 · 질문의 건 이름 · 회의 자료 · 공유 받기 · 지도 건 화면의 모델 문맥이 이것을 쓴다.
+  - `listInstances` · `myTodos` 의 `display_name`. 진행 중인 건 목록 · Home 할 일 카드 · 채팅의 건 목록과 할 일 목록 · 회의 자료로 고르는 건 목록이 이것을 쓴다.
   - `getTodo` 의 `instName`
   - 시작 메시지의 `instName`
-  - 건 대화방 제목
-  - 「완료 · <이름>」 알림
+  - 건 대화방 제목(처음 만들 때)
+  - 「완료 · <이름>」 알림, 에이전트 단계가 멈췄다는 알림. 알림은 받는 사람의 언어로 쓴다.
+- 메일 흐름(카드의 연결된 건 · 잇기 · 같은 스레드 · 이을 수 있는 건 목록)도 건 줄을 읽을 때 같은 화면 이름을 쓴다. 그래서 카드 · 건 대화방 제목 · 「메일이 이어졌어요」 알림에 uuid 가 남지 않는다(검증 2회차 B4-1).
+- 이번에 바꾸지 않고 저장된 이름을 그대로 보이는 곳:
+  - 작업실 목록의 건 이름 · 로컬 에이전트 실행의 건 이름 · 폴더의 건 줄 꼬리표 · AI 활동의 프로세스 줄 · 개선 분석 · 프로세스 마이닝 작업자가 만드는 건 대화방(이 change 전부터 `engine.js` 와 따로 있음) · 구매 시나리오 예제
+  - 이곳들의 옛 이름은 completion 의 기존 건 되채우기가 고친다. 되채우기가 미뤄지면 같은 `labelOf` 를 쓰도록 옮기면 된다.
+- 한 번 쓰고 마는 글(알림 · 시작 메시지 · 작업 폴더 이름)은 그때의 화면 이름을 남긴다. 「저장하지 않는다」는 건 이름 칸(`bpm_proc_inst.proc_inst_name`)에 대한 말이다.
 - 화면(`WorkPanel` · `InstanceHeader` · `RoutineList` · `HomeTodoCard`)은 `display_name` 을 먼저 쓴다.
 - 이름 형식(`instanceNamePattern`)은 `getDefinition` 의 `namePattern` 과 목록 쿼리의 `name_pattern` 으로 함께 읽는다.
 
@@ -132,6 +148,30 @@
 - 회사 기본 언어 — 사람마다 화면 언어가 다르다.
 - 정의 이름이 한글인지로 정하기 — D4 와 같은 규칙 판단이다.
 
+### D6 건 대화방 제목은 이름이 생기면 따라간다
+
+- 건 대화방은 사람마다 하나다. 처음 열 때나 메일 · 지도가 시작할 때 만들어지므로, 이름이 생기기 전에 제목이 정해진다.
+- 이름이 뜻 있는 이름이 되면 `retitleThreads` 가 그 건의 대화방을 읽는다. 제목이 다음 가운데 하나인 방만 그 이름으로 바꾼다.
+  - 기계적인 값
+  - 「<프로세스> · <시작 시각>」(한국어 · 영어 둘 다)
+  - 부른 쪽이 넣은 자리 표시. 지도 건이면 자리 표시 이름과 요청 제목이다.
+- 부르는 때는 셋이다.
+  - BPM 건: 시작한 사람이 지켜보는 동안 이름이 바뀔 때(5초 감시의 비교 값에 이름을 넣었다)
+  - 누군가 건 화면 · 업무 화면을 열 때(기다리지 않음)
+  - 지도 건: 이름이 들어갈 때
+- 사람이 붙인 제목, 메일 제목이 아닌 다른 제목은 그대로 둔다.
+
+**선택하지 않은 안:**
+- 대화방 목록 · 검색을 읽을 때마다 건과 조인해 제목을 셈하기 — 대화방 목록 · 찾기 · 공유가 모두 `pro_threads.title` 을 읽는다. 읽는 곳마다 고쳐야 한다.
+- 제목을 그대로 두기 — 찾기(`chat-search`)에 옛 자리 표시가 남는다(검증 A1-1).
+
+### D7 메일 작업 폴더 이름은 만들 때의 화면 이름
+
+- 작업 폴더를 만들 때 건 줄을 읽는다. 받은 이름(부른 쪽이 읽은 것)까지 같은 `labelOf` 로 거른다. 그래서 옛 「<정의>_<uuid>」나 id 가 폴더 이름이 되지 않는다.
+- 그 뒤 엔진이 이름을 지어도 폴더 이름은 바꾸지 않는다. 이미 폴더를 본 사람 · 공유 링크 · 폴더 안의 기록이 그 이름을 쓰기 때문이다. `mail-work-folder` 스펙 「이름은 인스턴스 이름과 같다」를 「만들 때 화면에 보이는 인스턴스 이름」으로 바꿨다.
+
+**선택하지 않은 안:** 이름이 생기면 폴더 이름도 바꾸기 — 공유 폴더 이름이 소리 없이 바뀐다. 같은 이름의 다른 폴더가 있으면 번호가 다시 붙는다.
+
 ## 그림
 
 ### 구조
@@ -145,7 +185,14 @@ classDiagram
     +labelOf(inst, def) string
     +startLabel(at) string
     +nameByEngine(procName, source, language, pattern) string|null
-    +nameInstance(instId, provisional, procName, source, language) string|null
+    +nameInstance(instId, provisional, procName, source, language, staleTitles) string|null
+    +retitleThreads(inst, def, stale) number
+  }
+  class Threads["pro_threads"] {
+    <<table>>
+    kind 'process'
+    ref text
+    title text
   }
   class Engine["server/lib/engine.js"] {
     <<module>>
@@ -177,6 +224,7 @@ classDiagram
   MapEngine --> InstanceName : nameInstance(기다리지 않음)
   InstanceName --> Completion : /generate-name
   InstanceName --> ProcInst : 자리 표시일 때만 바꿈
+  InstanceName --> Threads : 자리 표시 제목만 이름으로
   Screens --> InstanceName : labelOf
   Engine --> InstanceName : labelOf(시작 메시지 · 대화방 · 완료 알림)
 ```
@@ -228,6 +276,8 @@ sequenceDiagram
   - 넣기는 조건부 update 한 문장(「자리 표시 이름일 때만」)이다. 사람이 그 사이에 바꾼 이름이나 다른 이름 짓기를 덮지 않는다.
   - 그 서버가 이름을 받기 전에 죽으면 자리 표시 「<프로세스> · <요청 제목>」이 남는다. 그래도 구분은 된다.
   - 다시 부르는 대기열은 두지 않는다.
+  - 한꺼번에 기다리는 이름 짓기는 서버마다 넷까지다. 서버가 늘면 전체 상한도 그만큼 는다. 모델 쪽 상한은 completion · 모델 게이트웨이가 정한다.
+- 대화방 제목 바꾸기는 조건이 붙은 update 하나다. 여러 서버가 함께 불러도 결과가 같다(같은 이름으로 바꿈).
 - BPM 건의 이름은 completion polling 이 짓는다. Lite 서버 수와 상관없다.
 - 예전 `englishNames` 는 서버 메모리의 지도였다. 서버마다 따로 있어서 여러 대일 때 엇갈렸다. 그것이 없어졌다.
 
@@ -237,14 +287,16 @@ sequenceDiagram
 - [completion 보다 먼저 배포] 영문판 이름이 한국어가 된다. → 배포 순서(completion 먼저)를 PR · 결정 기록에 적었다.
 - [지도 건 이름 짓기의 모델 비용] 지도에서 시작하는 건마다 한 번 부른다. 사람 손 · 메일 속도라 많지 않다.
 - [이름이 늦게 바뀜] 이름이 바뀌면 열린 보드의 카드 제목이 한 번 바뀐다. 그 전에는 시작 시각으로 구분된다.
-- [다른 열린 change 와 겹침] `process-board-map-bpmn` 도 `boards/service.js` · `work.js` · `WorkPanel.vue` · `InstanceHeader.vue` 를 고친다. 병합할 때 그 change 의 지도 보드 카드에도 `labelOf` 를 쓰면 된다.
+- [다른 가지의 후속 change 와 겹침] `process-board-map-bpmn`(다른 가지 · 이 작업 트리에는 없음)도 `boards/service.js` · `work.js` · `WorkPanel.vue` · `InstanceHeader.vue` 를 고친다. 병합할 때 그 change 의 지도 보드 카드에도 `labelOf` 를 쓰면 된다.
+- [두 저장소의 같은 비교] 기계적인 이름 비교가 Lite(`isMechanicalName`)와 completion(`needs_instance_name`) 두 곳에 있다. 두 시험(IN-U-01 · 02 와 completion `test_instance_naming.py`)이 같은 예(정의 이름 · 정의 id · 인스턴스 id · uuid · 「<정의>_<uuid>」 · 이름 바뀐 정의 · 다른 건의 uuid · id 를 넣는 형식)를 쓴다.
+- [실제 completion 확인] 계약(`name_language` · `generated`)은 completion#11 과 맞췄다. 실제 completion 작업 트리의 `/generate-name` 을 이 맥의 로컬 모델(qwen2.5-coder 7B)로 돌린 결과는 record 「시험」에 있다. 연락처가 든 본문에서도 이름에 연락처가 들어가지 않았다. 이름 형식은 이 작은 모델이 따르지 않았다. 운영 모델로는 확인하지 않았다.
 
 ## 결과
 
 - 보드 · 업무 화면 · 목록 · 내 할 일 · 알림에 건 id · uuid 가 보이지 않는다. 이름이 생기기 전에도 건마다 시작 시각으로 구분된다.
 - 영문판 · 지도 건이 같은 이름 짓기 단계에서 이름을 받는다.
 - 시험(e2e/README 「210」):
-  - 단위 IN-U-01~06
-  - DB IN-I-01~04
+  - 단위 IN-U-01~08
+  - DB IN-I-01~05, 메일 작업 폴더 이름
   - 화면 F-IN-01~05
 - 지켜볼 것: 운영에서 「이름 == 정의 이름」인 진행 중 건의 수. 이것은 completion 모델의 실패를 나타낸다.

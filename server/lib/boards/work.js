@@ -62,6 +62,8 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
   if (!v) throw notFound()
   const E = await mod(deps, 'engine', '../engine.js')
   const threadId = await E.instanceThread(user.id, id, v.inst.display_name || v.inst.proc_inst_name || v.def?.name)
+  // rooms of this case still titled with a stand-in take the engine's name once it has one (lib/instanceName.js — not waited for)
+  if (!deps.engine) import('../instanceName.js').then((N) => N.retitleThreads(v.inst, v.def)).catch((e) => console.warn('[work] rooms', e.message))
   const instance = { inst: v.inst, def: v.def ? { id: v.def.id, name: v.def.name, description: v.def.description } : null, steps: v.steps, artifacts: v.artifacts || [], mapCase: v.mapCase || null, threadId }
   // a case run from the company's process map has its own page (its flowchart, its controls): the screen goes there — a case run from the map
   // itself (mapCase) and one the map runs through a snapshot definition it made (onto_…, classic.js isMapSnapshot — moved · rewound from the

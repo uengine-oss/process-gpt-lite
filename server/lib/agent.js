@@ -3868,7 +3868,7 @@ async function processTurn(userId, threadId, args, said = '') {
     // chat — the work belongs to its instance's context, 2026-11-18)
     else await addMessage(userId, threadId, 'agent', 'instances', {
       title: L(`기다리는 내 할 일 ${list.length}건`, `${list.length} to-dos waiting for you`),
-      items: list.slice(0, 8).map((t) => ({ proc_inst_id: t.proc_inst_id, proc_inst_name: t.proc_inst_name, def_name: t.def_name, status: 'RUNNING', needs_me: true, activity: t.activity_name })),
+      items: list.slice(0, 8).map((t) => ({ proc_inst_id: t.proc_inst_id, proc_inst_name: t.proc_inst_name, display_name: t.display_name, def_name: t.def_name, status: 'RUNNING', needs_me: true, activity: t.activity_name })),
     })
   }
 }

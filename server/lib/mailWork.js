@@ -21,6 +21,7 @@ import { q, admin } from './supa.js'
 import { emit } from './bus.js'
 import { addMessage } from './store.js'
 import { L } from './lang.js'
+import { labelOf } from './instanceName.js'
 import { jo } from './mailFlow.js'
 import * as S from './folders/service.js'
 import * as G from './folders/git.js'
@@ -175,7 +176,13 @@ async function makeFolder(userId, inst) {
   if (again) return again
   const me = await personOf(userId)
   const [c] = await q(`select id::text as id, bundle, bindings from pro_po_cases where tenant_id=$1 and $2 = any(instances) limit 1`, [T(), String(inst.instId)]).catch(() => [])
-  const iname = inst.name || (await q('select proc_inst_name from bpm_proc_inst where proc_inst_id=$1', [inst.instId]))[0]?.proc_inst_name || ''
+  // the case's name as screens show it when the folder is made (lib/instanceName.js — not an id or the old 「<정의>_<uuid>」); the folder keeps
+  // that name when the engine names the case later (people and links already know the folder by it)
+  // (a name the caller passes — the row's own, read a moment ago — goes through the same label: an old 「<정의>_<uuid>」 is not a folder name)
+  const iname = await q(`select i.proc_inst_id, i.proc_inst_name, i.proc_def_id, i.start_date, d.name as def_name,
+                                nullif(d.definition->>'instanceNamePattern', 'null') as name_pattern
+                         from bpm_proc_inst i left join proc_def d on d.id=i.proc_def_id and d.tenant_id=i.tenant_id where i.proc_inst_id=$1`, [inst.instId])
+    .then(([i]) => (i ? labelOf({ ...i, proc_inst_name: inst.name || i.proc_inst_name }, { name: i.def_name || inst.procName || '' }) : inst.name || '')).catch(() => inst.name || '')
   const base = safeName(iname || inst.procName, 60, L('메일로 시작한 일', 'Work from a mail'))
   let name = base
   for (let n = 2; (await q('select 1 from pro_folders where tenant_id=$1 and name=$2', [T(), name])).length; n++) name = `${base} (${n})`

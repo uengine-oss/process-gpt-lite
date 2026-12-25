@@ -7,6 +7,8 @@
 //   IN-U-04 이름 짓기 단계 부르기: kind instance · language · 프로세스 이름 · 요청 값 — AI 가 지은 것(generated)만, 못 지음 · 오류 · 옛 응답은 null
 //   IN-U-05 지도 건 이름 넣기: 자리 표시 이름일 때만 바꿈 · 빈 요청은 부르지 않음 · 같은 이름은 그대로
 //   IN-U-06 engine.js 는 이름을 바꾸지 않는다 — 한글 정규식 · 첫 짧은 값 고르기가 없고 시작 때 이름 언어만 넘긴다
+//   IN-U-07 건 대화방 제목: 이름이 생기면 자리 표시로 붙인 제목(기계적 · 「프로세스 · 시각」 두 언어 · 부른 쪽이 넣은 것)만 그 이름으로 · 사람이 붙인 제목은 그대로
+//   IN-U-08 지도 건 이름 짓기는 한 서버에서 한꺼번에 넷까지 — 넘으면 자리 표시 그대로 · 제목 없는 지도 건의 자리 표시는 「프로세스 · 시작 시각」
 //   cd server && node --test test/instanceName.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -14,7 +16,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { withLang } from '../lib/lang.js'
-import { idSuffix, isMechanicalName, instanceLabel, labelOf, startLabel, nameByEngine, nameInstance } from '../lib/instanceName.js'
+import { idSuffix, isMechanicalName, instanceLabel, labelOf, startLabel, nameByEngine, nameInstance, retitleThreads } from '../lib/instanceName.js'
+import { instNameOf } from '../lib/ontology/mapengine.js'
 
 const UUID = '5beb2108-6ee5-4d73-a0c9-1f501f3bd42f'
 const INST = `sales_activity_process.${UUID}`
@@ -52,6 +55,10 @@ test('IN-U-03 화면 이름 — 이름이 아직 없으면 「<프로세스> · 
     assert.equal(labelOf(row, DEF), '영업활동 프로세스 · 12월 25일 14:05')
     assert.equal(labelOf({ ...row, def_name: DEF.name }), '영업활동 프로세스 · 12월 25일 14:05')
     assert.ok(!labelOf(row, DEF).includes(UUID))
+    // the definition's name pattern, joined onto the row (lists · notifications)
+    const qt = { proc_inst_id: INST, proc_inst_name: `QT-${UUID}`, proc_def_id: DEF.id, start_date: AT, def_name: DEF.name }
+    assert.equal(labelOf({ ...qt, name_pattern: 'QT-<%=instance.instanceId%>' }), `QT-${UUID}`)
+    assert.equal(labelOf(qt), '영업활동 프로세스 · 12월 25일 14:05')
   })
   withLang('en', () => {
     assert.equal(startLabel(AT), 'Dec 25, 14:05')
@@ -78,7 +85,7 @@ test('IN-U-04 이름 짓기 단계 부르기 — AI 가 지은 이름만', async
 
 test('IN-U-05 지도 건 이름 넣기 — 자리 표시 이름일 때만', async () => {
   const sql = []
-  const q = async (text, params) => { sql.push({ text, params }); return params[2] === '견적 요청 처리 · 교육장 인테리어' ? [{ proc_inst_name: params[1] }] : [] }
+  const q = async (text, params) => { sql.push({ text, params }); return /^update bpm_proc_inst/.test(text) && params[2] === '견적 요청 처리 · 교육장 인테리어' ? [{ proc_inst_id: params[0], proc_inst_name: params[1] }] : [] }
   const fetchOk = reply({ name: '견적 요청 처리 · 교육장 30석 인테리어', generated: true })
   const named = await nameInstance({ instId: 'onto-map.x', provisional: '견적 요청 처리 · 교육장 인테리어', procName: '견적 요청 처리', source: { subject: '교육장 인테리어', body: '', customer: null } }, { q, fetch: fetchOk })
   assert.equal(named, '견적 요청 처리 · 교육장 30석 인테리어')
@@ -101,4 +108,40 @@ test('IN-U-06 engine.js 는 이름을 바꾸지 않는다 — 시작 때 이름 
   assert.doesNotMatch(src, /HANGUL|englishName|keepEnglishName/)
   assert.doesNotMatch(src, /update bpm_proc_inst set proc_inst_name/)
   assert.match(src, /name_language: lang\(\)/)
+})
+
+test('IN-U-07 건 대화방 제목 — 이름이 생기면 자리 표시 제목만 그 이름으로', async () => {
+  const rooms = [
+    { id: 'r1', title: '영업활동 프로세스 · 12월 25일 14:05' }, // made while the case had no name (Korean screen)
+    { id: 'r2', title: '영업활동 프로세스 · Dec 25, 14:05' },  // … an English screen
+    { id: 'r3', title: `영업활동 프로세스_${UUID}` },           // the old engine's name
+    { id: 'r4', title: '가나정밀 미팅 메모' },                   // a person named it
+    { id: 'r5', title: 'MES 도입 문의' },                        // the mail's subject, put there by the caller (stale)
+  ]
+  const sql = []
+  const q = async (text, params) => { sql.push({ text, params }); return /^select/.test(text.trim()) ? rooms : [] }
+  const inst = { proc_inst_id: INST, proc_inst_name: '영업활동 프로세스 · 가나정밀 MES 도입', proc_def_id: DEF.id, start_date: AT }
+  const n = await retitleThreads(inst, DEF, { stale: ['MES 도입 문의'] }, { q })
+  assert.equal(n, 4)
+  const upd = sql.find((x) => /^update pro_threads/.test(x.text.trim()))
+  assert.deepEqual(upd.params, [['r1', 'r2', 'r3', 'r5'], inst.proc_inst_name])
+  // no meaningful name yet → nothing is read or written
+  sql.length = 0
+  assert.equal(await retitleThreads({ ...inst, proc_inst_name: DEF.name }, DEF, {}, { q }), 0)
+  assert.equal(sql.length, 0)
+})
+
+test('IN-U-08 지도 건 이름 짓기 상한 · 제목 없는 지도 건', async () => {
+  let release
+  const gate = new Promise((ok) => { release = ok })
+  const slow = async () => { await gate; return new Response(JSON.stringify({ name: '견적 · 지음', generated: true }), { status: 200 }) }
+  const q = async () => []
+  const run = (i) => nameInstance({ instId: `onto-map.${i}`, provisional: 'p', procName: '견적', source: { subject: `s${i}` } }, { q, fetch: slow, atOnce: 2 })
+  const a = run(1), b = run(2)
+  assert.equal(await run(3), null) // past the cap: not even asked — the provisional name stays
+  release()
+  await Promise.all([a, b])
+  // a request without a subject: the process and when it started
+  withLang('ko', () => assert.equal(instNameOf('견적 요청 처리', '', AT), '견적 요청 처리 · 12월 25일 14:05'))
+  assert.equal(instNameOf('견적 요청 처리', '교육장', AT), '견적 요청 처리 · 교육장')
 })

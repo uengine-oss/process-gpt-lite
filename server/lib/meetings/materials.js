@@ -112,7 +112,7 @@ async function fileCandidates(roomId, speaker) {
 }
 async function processCandidates(speaker) {
   const list = await P.listInstances({ userEmail: speaker.email, userId: speaker.id, limit: 40 }).catch(() => [])
-  return list.map((i) => ({ kind: 'process', id: i.proc_inst_id, title: i.proc_inst_name || i.def_name || i.proc_inst_id, ref: { instId: i.proc_inst_id } }))
+  return list.map((i) => ({ kind: 'process', id: i.proc_inst_id, title: i.display_name || i.proc_inst_name || i.def_name || i.proc_inst_id, ref: { instId: i.proc_inst_id } }))
 }
 async function panelCandidates(speaker) {
   const apps = await PA.listApps(speaker, { all: true }).catch(() => [])
@@ -293,7 +293,7 @@ export async function view(user, mat) {
   if (mat.kind === 'process') {
     const d = await P.getInstance(r.instId, user).catch(() => null)
     if (!d) return { ...base, process: null }
-    return { ...base, process: { instId: r.instId, status: d.inst.status, name: d.inst.proc_inst_name || d.def?.name,
+    return { ...base, process: { instId: r.instId, status: d.inst.status, name: d.inst.display_name || d.inst.proc_inst_name || d.def?.name,
       steps: d.steps.filter((s) => !['start', 'end', 'gateway'].includes(s.kind)).map((s) => ({ name: s.name, state: s.state, assignee: s.assignee, running: s.running })),
       outputs: d.artifacts.slice(0, 8).map((a) => ({ ...hiddenUrl(a), text: a.text ? String(a.text).slice(0, 120) : undefined })) } }
   }
