@@ -8,15 +8,20 @@ import { bounded, isStop } from './browserSteps.js'
 const batches = new WeakMap()
 const context = task => JSON.stringify([task.userId, task.threadId, task.id, task.asked, task.heard])
 const live = (task, signal) => !task.over && !task.cancelled && !task.notOurs && !signal?.aborted && !task.signal?.aborted
+// A file the person's live turn wrote has no card yet (turn:<path>). It is still this conversation's file and goes through the
+// same folder decision; its copy is the agent's stream, checked again where it is read (lib/browser.js localCopy).
+const turnOutput = f => f.from === 'artifact' && f.cid.startsWith('turn:') && typeof f.path === 'string' && !!f.path
 export const eligible = f => ['agent', 'picked'].includes(f?.origin) && typeof f.cid === 'string' && f.name &&
-  ['chat', 'artifact', 'folder', 'local'].includes(f.from) && !f.share && !f.private && !f.stream &&
-  (f.from === 'folder' ? f.cid.startsWith('folder:') && f.folder?.slug : f.cid.startsWith('card:'))
+  ['chat', 'artifact', 'folder', 'local'].includes(f.from) && !f.share && !f.private && (!f.stream || turnOutput(f)) &&
+  (f.from === 'folder' ? f.cid.startsWith('folder:') && f.folder?.slug : f.cid.startsWith('card:') || turnOutput(f))
 const unique = (task, f) => task.files?.includes(f) && task.files.filter(x => sameName(x.name, f.name)).length === 1
 const identity = f => JSON.stringify([f.cid, f.name, f.key, f.path, f.url, f.folder, f.origin, f.from])
 
 // Resolve against the person's current room again. A task may have waited a long time
 // for a card, or the file may have come from a much older task on resume.
 export async function accessible(task, f, list = fileCandidates) {
+  // (a live turn's file: only one this very run took from that turn — none on a task that went on from an earlier card)
+  if (String(f?.cid || '').startsWith('turn:')) return !!task.liveFiles?.has(f.cid)
   const candidates = await list({ id: task.userId }, task.threadId, { all: true })
   return candidates.some(c => {
     if (c.id !== f.cid) return false

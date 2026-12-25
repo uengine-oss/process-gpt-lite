@@ -102,3 +102,102 @@ test('현재 파일이 아직 보이지 않으면 같은 경로의 과거 저장
   await assert.rejects(localCopy({ ...file, stream: undefined }, 'u1'), /cannot be given|no stored copy/)
   assert.equal(reads, 0)
 })
+
+// ---- 이어 하기 · 폴더 승인 (2026-12-25 독립 검증 B2-1 · B2-2) ----
+const fs = await import('node:fs')
+const { keptFiles } = await import('../lib/browser.js')
+const Batch = await import('../lib/browserUploadBatch.js')
+const folder = 'https://drive.google.com/drive/u/0/folders/abcde0123456789ABCDE'
+// a stand-in for the cards query of a resume: only the person's own room, the agent's cards at those paths since the earlier task card
+const cardsSince = rows => async (sql, params) => {
+  if (!/m\.created_at >= \$3/.test(String(sql))) return { rows: [] }
+  const [tid, uid, since, paths] = params
+  return { rows: rows.filter(r => r.thread_id === tid && r.user_id === uid && r.role === 'agent' && new Date(r.created_at) >= new Date(since) && paths.includes(r.content.path))
+    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at)) }
+}
+
+test('이어 한 작업도 이번 산출물을 받는다: 카드에 남은 이번 파일은 그 턴이 게시한 카드로 이어지고 그 사본을 읽는다(지난 카드 · 나중 턴의 카드는 쓰지 않음)', async t => {
+  // 1) 카드가 생기기 전: 실제 startTask → pick_file 이 이번 보고서를 작업의 파일로
+  t.mock.method(pool, 'query', async () => ({ rows: [] }))
+  const turn = { fromUser: true, agent: true, said: 'NotebookLM에 방금 만든 보고서를 넣어 줘', made: [report] }
+  let task
+  await startTask({ user: { id: 'u1' }, goal: '방금 만든 보고서' }, {
+    callerOf: () => ({ threadId: 't1', turn, how: 'turn' }), sitesOf: async () => ['notebooklm.google.com'],
+    guardOf: () => 'auto', ruleOf: () => null, waysOf: () => null, planOf: async () => [], skillsOf: () => [],
+    run: async args => { task = { ...args, id: 'test', uploadOk: new Set() }; args.onCard('test'); return new Promise(() => {}) },
+  })
+  await pickFile(site, task, report.name, { candidates: async () => [old], read: async list => BF.filePick({ f0: 0.95 }, list) })
+  assert.equal(task.files[0].cid, 'turn:' + report.path)
+  // 2) 작업 카드에 남는 것: 자리만, 에이전트 스트림 사본 주소는 없다
+  const kept = keptFiles(task.files)
+  assert.equal(kept[0].stream, undefined)
+  assert.equal(kept[0].cid, 'turn:' + report.path)
+  // 3) 턴이 끝나 카드가 게시된 뒤 이어 하기
+  const taskAt = new Date('2026-12-25T01:00:00Z')
+  const card = (id, at) => ({ id, thread_id: 't1', user_id: 'u1', role: 'agent', kind: 'file', created_at: new Date(at), content: { name: report.name, path: report.path } })
+  const rows = [card('c-old', '2026-12-24T09:00:00Z'), card('c-this', '2026-12-25T01:05:00Z')]
+  t.mock.method(pool, 'query', cardsSince(rows))
+  const [resumed] = await BF.settledOutputs({ id: 'u1' }, 't1', kept, taskAt)
+  assert.equal(resumed.cid, 'card:c-this')
+  assert.equal(resumed.origin, 'agent')
+  assert.equal(resumed.path, report.path)
+  assert.equal(resumed.stream, undefined)
+  // 다른 사람 · 다른 방에서는 그 카드를 찾지 않는다
+  assert.equal((await BF.settledOutputs({ id: 'u2' }, 't1', kept, taskAt))[0].cid, kept[0].cid)
+  assert.equal((await BF.settledOutputs({ id: 'u1' }, 't2', kept, taskAt))[0].cid, kept[0].cid)
+  // 4) 작업 공간이 다른 기계에 있어도 그 방의 저장본을 읽어 페이지에 줄 수 있다
+  const reads = []
+  t.mock.method(admin.storage, 'from', () => ({ download: async key => { reads.push(key); return { data: new Blob(['12월판 보고서']), error: null } } }))
+  const { file, done } = await localCopy(resumed, 'u1')
+  assert.equal(fs.readFileSync(file, 'utf8'), '12월판 보고서')
+  await done()
+  assert.equal(reads.length, 1)
+  // 5) 이어 받은 파일은 이미 작업의 파일이라 다시 고를 필요가 없고, 같은 자리의 지난 카드가 후보로 다시 끼지 않는다
+  const oldAtPath = { id: 'card:c-old', name: report.name, from: 'artifact', src: { path: report.path } }
+  assert.deepEqual(BF.pickCandidates([oldAtPath, old], [], [resumed]), [old])
+  // 6) 나중 턴이 같은 자리에 다시 게시했으면(어느 바이트인지 모름) 잇지 않고 그대로 둔다 — 다른 파일로 바꾸지 않는다
+  t.mock.method(pool, 'query', cardsSince([...rows, card('c-later', '2026-12-25T03:00:00Z')]))
+  assert.equal((await BF.settledOutputs({ id: 'u1' }, 't1', kept, taskAt))[0].cid, kept[0].cid)
+  // 7) 그 턴의 카드가 아직 없으면 지난 카드로 잇지 않고, 저장본도 읽지 않는다
+  t.mock.method(pool, 'query', cardsSince([rows[0]]))
+  const still = (await BF.settledOutputs({ id: 'u1' }, 't1', kept, taskAt))[0]
+  assert.equal(still.cid, kept[0].cid)
+  await assert.rejects(localCopy(still, 'u1'), /cannot be given|no stored copy/)
+  assert.equal(reads.length, 1)
+})
+
+test('드라이브 폴더 화면에서 고른 이번 산출물은 사이트 전체 허가가 아니라 폴더 승인을 거친다', async () => {
+  const s = { driver: { url: () => folder } }
+  const mk = () => ({ ...makeTask(), own: true, sites: ['notebooklm.google.com'], asked: 'NotebookLM에 방금 만든 보고서를 넣어 줘', heard: [], notes: [], stats: {} })
+  const task = mk()
+  task.liveFiles = new Set(task.currentOutputs.map(c => c.id))
+  await pickFile(s, task, report.name, {
+    candidates: async () => [old], read: async list => BF.filePick({ f1: 0.3 }, list),
+    wait: async (_s, _task, choice) => choseLine(choice.message[1].options[0]),
+  })
+  assert.equal(task.files[0].cid, 'turn:' + report.path)
+  assert.ok(Batch.eligible(task.files[0]))
+  assert.equal(task.uploadOk.size, 0)
+  // 올리기 전에 폴더 승인 카드 — 폴더 주소와 파일 이름을 함께
+  const cards = []
+  const ask = async () => ({ probabilities: { named: 0.99, not: 0.01 } })
+  const declined = await uploadAllowed(s, task, task.files[0], null, { ask, wait: async (_s, _t, x) => { cards.push(x); return choseLine('취소') } })
+  assert.equal(declined.yes, false)
+  assert.equal(cards.length, 1)
+  assert.ok(cards[0].message[1].approval && cards[0].message[1].upload)
+  assert.ok(cards[0].message[1].question.includes(folder) && cards[0].message[1].question.includes(report.name))
+  assert.equal(task.uploadOk.size, 0)
+  // 승인하면 그 폴더 · 그 파일에만: 같은 사이트의 다른 화면에는 기존 허가로 올리지 않는다
+  const again = mk()
+  again.liveFiles = new Set(again.currentOutputs.map(c => c.id))
+  await pickFile(s, again, report.name, { candidates: async () => [old], read: async list => BF.filePick({ f1: 0.3 }, list), wait: async (_s, _task, choice) => choseLine(choice.message[1].options[0]) })
+  const ok = await uploadAllowed(s, again, again.files[0], null, { ask, wait: async () => choseLine('승인') })
+  assert.ok(ok.yes && ok.scope)
+  assert.equal(await Batch.accessible(again, again.files[0], async () => assert.fail('a live file is not looked up among the cards')), true)
+  assert.equal(again.uploadOk.size, 0)
+  const home = { driver: { url: () => 'https://drive.google.com/drive/home' } }
+  assert.equal((await uploadAllowed(home, again, again.files[0], null, { ask, wait: async () => assert.fail('asked') })).yes, false)
+  assert.equal(again.uploadOk.size, 0)
+  // 이번 실행이 그 턴에서 받지 않은 이번 파일(이어 한 작업에 남은 것)은 폴더에 올릴 수 없다
+  assert.equal(await Batch.accessible({ ...again, liveFiles: new Set() }, again.files[0]), false)
+})

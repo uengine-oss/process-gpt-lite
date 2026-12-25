@@ -1665,7 +1665,7 @@ async function earlierTask(userId, id, { resume = false, claim = null } = {}) {
   if (!/^[0-9a-f-]{36}$/i.test(String(id || ''))) return {}
   const s = sessions.get(userId)
   if (s && underWay(s, id)) return { open: true }
-  const [m] = await q(`select m.id, m.thread_id, m.content from pro_messages m join pro_threads t on t.id=m.thread_id where m.id=$1 and t.user_id=$2 and m.kind='task'`, [id, userId])
+  const [m] = await q(`select m.id, m.thread_id, m.content, m.created_at from pro_messages m join pro_threads t on t.id=m.thread_id where m.id=$1 and t.user_id=$2 and m.kind='task'`, [id, userId])
   const c = m?.content || {}
   const claimed = resume && !!claim && c.state === 'queued' && c.held?.by === SERVER_ID && c.held?.run === claim && !!c.resumedAt
   if (m && (['needs_review', 'failed', 'cancelled', 'done'].includes(c.state) || claimed) && c.goal) return { m }
@@ -1830,7 +1830,8 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     threadId = earlier.thread_id
     goal = resume ? e.goal : `${e.goal}\n\n${L('이어서 할 일', 'Go on with')}: ${String(instruction || '').trim()}`
     skill = skill || e.skill || null
-    files = files.length ? files : (e.files || [])
+    // (the earlier card's files; one the earlier run took from the live turn is that turn's posted card now — BF.settledOutputs)
+    if (!files.length) files = await BF.settledOutputs({ id: userId }, threadId, e.files || [], earlier.created_at).catch(() => e.files || [])
     startUrl = startUrl || (e.url ? startOf(earlier.id, e.url) : '') || e.startUrl || ''
     // (a task the agent started stays one when it goes on — its goal is still the agent's — with the sites it had)
     byAgent = byAgent || !!e.byAgent
@@ -2021,7 +2022,10 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
       ...(!room.ok && room.why === 'pc' ? { pcLine: true } : {}) } : {}),
     ...(sk ? { skill: sk.name } : {}), startUrl, files: keptFiles(files),
   })
-  const task = { id: card.id, userId, threadId, goal, files, currentOutputs, title: p.title, steps: p.steps, cancelled: false, waiting: null, notes: [...(resume ? e.notes || [] : [])],
+  // liveFiles: the files this run took from the person's live turn (no card yet) — what a folder upload checks them against
+  // (lib/browserUploadBatch.js accessible); a task that goes on from an earlier card has none
+  const liveFiles = new Set(earlier ? [] : [...currentOutputs.map((c) => c.id), ...files.map((f) => f.cid)].filter((id) => String(id || '').startsWith('turn:')))
+  const task = { id: card.id, userId, threadId, goal, files, currentOutputs, liveFiles, title: p.title, steps: p.steps, cancelled: false, waiting: null, notes: [...(resume ? e.notes || [] : [])],
     // what it keeps for the answer and the pages it opens (lib/webEvidence.js) — this run's own: the answer it goes under is this run's result
     evidence: [], pages: [], evidenceOff: !WE.evidenceOn(),
     // a resumed task's log goes on from what it did (its summary lists both); one that carries on starts its own
@@ -4880,7 +4884,8 @@ export async function pickFile(s, task, want = '', { candidates = BF.fileCandida
     chosen = selectedFile(offer, answer)
     if (!chosen) return `none: the person did not pick a file (${String(answer).slice(0, 200)})`
     confirmed = !!host
-    // A selection on a folder page must not create a host-wide grant.
+    // A selection on a folder page must not create a host-wide grant: the folder's own decision covers the file (this turn's file
+    // too — lib/browserUploadBatch.js eligible).
     if (confirmed && !(Batch.destination(task, s.driver.url()) && Batch.eligible(BF.pickedTaskFile(chosen)))) task.uploadOk.add(uploadKey(chosen.id, host))
   }
   task.files = [...(task.files || []), BF.pickedTaskFile(chosen)]
