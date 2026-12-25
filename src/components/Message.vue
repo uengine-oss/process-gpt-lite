@@ -854,7 +854,8 @@ onMounted(async () => {
     <button v-else-if="msg.kind === 'chip' && c.go === 'accounts'" class="chip link press" data-test="google-accounts-chip" @click="router.push('/settings/accounts')">
       <Icon :name="chipIcon[c.icon] || 'refresh'" :size="16" /> <span class="ct">{{ c.text }}</span> <Icon name="chevron" :size="14" />
     </button>
-    <div v-else-if="msg.kind === 'chip'" class="chip" :class="{ alarm: c.alarm === 'strong' }" :data-test="c.alarm === 'strong' ? 'alarm-strong-chip' : null"><Icon :name="chipIcon[c.icon] || 'check'" :size="16" /> {{ c.text }}</div>
+    <!-- (an alarm level's chip — server lib/alarms.js chipFor: data-alarm is the level kept · changed by the person's words) -->
+    <div v-else-if="msg.kind === 'chip'" class="chip" :class="{ alarm: c.alarm === 'strong' }" :data-test="c.alarm === 'strong' ? 'alarm-strong-chip' : c.alarm ? 'alarm-level-chip' : null" :data-alarm="c.alarm || null"><Icon :name="chipIcon[c.icon] || 'check'" :size="16" /> {{ c.text }}</div>
     <!-- 팀 맥락 공유: 관계있지만 아직 볼 수 없는 팀원의 맥락(답 아래 요청 후보) -->
     <ReferChips v-if="msg.role === 'agent' && c.refer_id" part="requestable" :refer-id="c.refer_id" :thread="msg.thread_id" />
     <!-- a document answer's trail too (its card is above; the text answer has it under its bubble) -->

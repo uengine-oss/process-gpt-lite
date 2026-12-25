@@ -81,6 +81,8 @@ import * as PT from './lib/projectTopics.js'
 import { panelAppRoutes } from './routes/panelApps.js'
 import { sheetPanelRoutes } from './routes/sheetPanels.js'
 import { teamRoutes } from './routes/team.js'
+// 프로세스 보드 — a Lite process's cases as a kanban: requests, the card's conversation, approvals (change process-kanban-sales-example)
+import { boardRoutes } from './routes/boards.js'
 // 자리 비움 대신 답 — 설정 · 미리 보기 · 기록 · 정정 (routes/away.js, lib/awayReply/)
 import { awayRoutes } from './routes/away.js'
 // 상시 상황인식 — 안드로이드 앱이 휴대폰 안에서 판단한 단서를 Home 카드로, 회사의 판단 기준을 앱에 (routes/awareness.js, lib/awareness.js)
@@ -586,6 +588,7 @@ app.use('/api', sheetPanelRoutes(auth))
 app.use('/api', googleAccountRoutes(auth))
 // team sharing and messenger (routes/team.js)
 app.use('/api', teamRoutes(auth))
+app.use('/api', boardRoutes(auth))
 app.use('/api', awayRoutes(auth))
 app.use('/api', awarenessRoutes(auth))
 app.use('/api', contextRoutes(auth))
@@ -1310,9 +1313,10 @@ app.post('/api/missions/:id/pause', auth, async (req, res) => {
 // 「강력 알람으로」 · 「보통 알림으로」 (components/Message.vue); nothing is posted to the chat
 app.post('/api/schedules/:id/alarm', auth, async (req, res) => {
   const level = req.body?.level
-  if (!alarms.LEVELS.includes(level)) return res.status(400).json({ error: 'level must be strong or normal' })
+  if (!alarms.LEVELS.includes(level)) return res.status(400).json({ error: 'level must be urgent, normal or info' })
   if (!(await ownSchedule(req))) return res.status(404).end()
-  const set = await alarms.setAlarm(req.user.id, req.params.id, level)
+  let set
+  try { set = await alarms.setAlarm(req.user.id, req.params.id, level) } catch (e) { if (e.status === 400) return res.status(400).json({ error: e.message }); throw e }
   if (!set) return res.status(404).end()
   res.json({ ok: true, level: set })
 })

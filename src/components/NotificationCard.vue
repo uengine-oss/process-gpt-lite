@@ -42,7 +42,7 @@ const { down, move, up } = sw
 const teamVerb = (title) => (/나를 언급했어요|\bmentioned you\b/.test(title || '') ? '멘션' : /공유했어요|\sshared\s/.test(title || '') ? '공유' : /님이 물어봤어요|\basked you something\b/.test(title || '') ? '질문' : '멘션')
 // the AI waiting on me (server lib/askPerson.js): what it waits for
 const ASK_VERB = { question: '질문', approval: '승인', login: '로그인', hands: '확인' }
-const verb = computed(() => props.n.type === 'away_back' ? '자리 비움' : props.n.type === 'awareness' ? '상황' : props.n.type === 'alarm_strong' ? '강력 알람' : props.n.type === 'agenda' ? '약속' : props.n.type === 'agenda_trip' ? '출장 준비' : props.n.type === 'ai_ask' ? ASK_VERB[props.n.kind] || '질문' : props.n.type === 'project_invite' ? '초대' : props.n.type === 'project_fork' ? '작업본' : props.n.type === 'project_handover' ? '맡기기' : props.n.type === 'context_access' ? '참고 요청' : props.n.type === 'context_sensitive' ? '민감 제안' : String(props.n.type || '').startsWith('context_access') ? '공유' : props.n.type === 'agent_failed' || props.n.type === 'mission_failed' ? '실패' : props.n.type === 'mining' ? '추천' : props.n.type === 'improve' ? '제약' : props.n.type === 'meeting_action' ? '할 일' : props.n.type === 'ask_teammate' ? '팀원 답' : props.n.type === 'chat' ? '메시지' : (props.n.type === 'team' ? teamVerb(props.n.title) : props.n.type === 'mention' ? '요청' : props.n.type !== 'workitem' ? '알림' : props.n.choices ? '결정' : '입력'))
+const verb = computed(() => props.n.type === 'away_back' ? '자리 비움' : props.n.type === 'awareness' ? '상황' : props.n.type === 'alarm_strong' ? '강력 알람' : props.n.type === 'agenda' ? '약속' : props.n.type === 'agenda_trip' ? '준비' : props.n.type === 'ai_ask' ? ASK_VERB[props.n.kind] || '질문' : props.n.type === 'project_invite' ? '초대' : props.n.type === 'project_fork' ? '작업본' : props.n.type === 'project_handover' ? '맡기기' : props.n.type === 'context_access' ? '참고 요청' : props.n.type === 'context_sensitive' ? '민감 제안' : String(props.n.type || '').startsWith('context_access') ? '공유' : props.n.type === 'agent_failed' || props.n.type === 'mission_failed' ? '실패' : props.n.type === 'mining' ? '추천' : props.n.type === 'improve' ? '제약' : props.n.type === 'meeting_action' ? '할 일' : props.n.type === 'ask_teammate' ? '팀원 답' : props.n.type === 'chat' ? '메시지' : (props.n.type === 'team' ? teamVerb(props.n.title) : props.n.type === 'mention' ? '요청' : props.n.type !== 'workitem' ? '알림' : props.n.choices ? '결정' : '입력'))
 // process-gpt's own notification types share the table
 const kinds = { away_back: '자리 비움 대신 답', awareness: '휴대폰 상황인식', alarm_strong: '받을 때까지 울리는 알람', agenda: '약속 알림', agenda_trip: '약속 알림', ai_ask: 'Process GPT', context_access: '팀 맥락 공유', context_access_result: '팀 맥락 공유', context_access_digest: '팀 맥락 공유', context_sensitive: '팀 맥락 공유', agent_failed: '프로세스 에이전트 단계', mission_failed: '예약 실행 실패', mission: '예약 실행 결과', chat: 'process-gpt 채팅', handover: '업무 인계', merge_request: '변경 요청', mining: '프로세스 마이닝', improve: '프로세스 개선', folder_access: '지식 권한 요청', mail_access: '메일 본문 요청', ask_teammate: '팀원에게 묻기', project_invite: '프로젝트 초대', project_member: '프로젝트 참여', project_fork: '프로젝트 작업본', project_handover: '폴더 맡기기', skill_fork: '스킬 내 fork' }
 const when = computed(() => {
@@ -113,10 +113,10 @@ async function act(choice) {
 </script>
 
 <template>
-  <div ref="card" class="nc glass" :class="[n.type, { swiping: !!dx }]" :style="swipeStyle" data-test="notice-card"
+  <div ref="card" class="nc glass" :class="[n.type, n.level ? `lv-${n.level}` : null, { swiping: !!dx }]" :style="swipeStyle" data-test="notice-card"
     @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up">
     <div class="head">
-      <span class="verb">{{ verb }}</span>
+      <span class="verb">{{ verb }}</span><span v-if="n.level === 'urgent' && n.type !== 'alarm_strong'" class="lvl urgent" data-test="notice-level">아주 긴급</span><span v-else-if="n.level === 'info'" class="lvl info" data-test="notice-level">참고</span>
       <span class="title" :title="n.title">{{ titleText }}</span>
       <button class="x press" title="닫기" aria-label="닫기" data-test="notice-close" @click="app.dismissNotification(n)">×</button>
     </div>
@@ -149,7 +149,7 @@ async function act(choice) {
           :disabled="!!busy" :title="o.label" @click="act(o.key)">{{ busy === o.key ? '처리 중…' : o.key }}</button>
       </template>
       <!-- a routine's strong alarm (server lib/alarms.js): 「받음」 puts it away here and on every device — the Android app stops ringing -->
-      <button v-if="n.type === 'alarm_strong'" class="b main press" data-test="notice-alarm-ack" @click="app.dismissNotification(n)">받음</button>
+      <button v-if="n.type === 'alarm_strong' || (n.level === 'urgent' && n.type !== 'awareness')" class="b main press" data-test="notice-alarm-ack" @click="app.dismissNotification(n)">받음</button>
       <button class="b ghost press" :disabled="!!busy" @click="act()">{{ n.type === 'mention' ? '채팅에서 보기' : n.type === 'ai_ask' ? '답하러 가기' : n.choices ? '자세히' : n.type === 'merge_request' || n.type === 'mining' ? '검토하기' : n.type === 'improve' ? '개선 보기' : n.type === 'agent_failed' ? '인스턴스 보기' : n.type === 'mission_failed' ? '실행 기록 보기' : n.type === 'project_fork' ? '작업본 열기' : n.type === 'project_handover' ? '프로젝트 열기' : n.type === 'skill_fork' ? '개선 후보 보기' : n.type === 'awareness' ? '대화로 이어 가기' : '열기' }}</button>
     </div>
   </div>
@@ -192,4 +192,10 @@ async function act(choice) {
 .b.main { background: var(--color-attention); color: #fff; }
 .b.ghost { background: transparent; color: var(--text-secondary); }
 .b:disabled { opacity: .55; }
+/* 알림 급함 등급 (change notification-urgency-levels): 아주 긴급 — red, like the strong alarm; 참고 — quiet */
+.lvl { margin-left: 6px; padding: 1px 8px; border-radius: 9999px; font-size: 11.5px; font-weight: 600; line-height: 18px; flex: none; }
+.lvl.urgent { background: var(--color-error); color: #fff; }
+.lvl.info { background: var(--chip-bg); color: var(--text-secondary); }
+.nc.lv-urgent { box-shadow: inset 0 0 0 2px var(--color-error); }
+.nc.lv-info { opacity: .86; }
 </style>

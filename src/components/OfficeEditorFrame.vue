@@ -44,6 +44,7 @@ import { kindOf, kindLabel } from '../artifacts.js'
 import { openLiveLink } from '../liveLink.js'
 import { watchEdits, pressSave, editorClean, saveAsHideCss, saveKindOf } from '../officeAutosave.js'
 import { installSheetTouchPan } from '../officeTouchPan.js'
+import { installDocTouchSelect } from '../officeTouchSelect.js'
 import { installSheetZoom, exposeSheetApi } from '../officeSheetZoom.js'
 import { KEEPALIVE_MS, SAVE_WAIT_MS, saveBadge } from '../officeSave.js'
 import { useSky } from '../stores/sky.js'
@@ -195,6 +196,10 @@ function dressEditor() {
   doc.documentElement.classList.toggle('pgpt-compact', compact.value)
   doc.documentElement.classList.toggle('pgpt-no-thumbs', compact.value && deck.value && !thumbsOpen.value)
   doc.documentElement.classList.toggle('pgpt-sheet', editor() === 'sheets')
+  // a finger selects a Word document's text: hold → the word, hold and drag → more, the editor's desktop menu from the selection's bar
+  // (or a hold on the selection) — the editor opened it on Android's long press, over the text, and the keyboard came up with it
+  // (src/officeTouchSelect.js; the mouse and its right click stay the editor's)
+  if (editor() === 'docs') installDocTouchSelect(frame.value.contentWindow)
   if (editor() === 'sheets') {
     const w = frame.value.contentWindow
     // a finger scrolls a spreadsheet (tap selects, double tap edits, hold-then-drag selects a range);

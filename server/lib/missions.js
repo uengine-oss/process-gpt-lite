@@ -26,7 +26,7 @@ import { withTenant } from './tenant.js'
 import { jobOf } from './usage.js'
 import { sendsToTelegram } from './scheduleIntent.js'
 import { marketHint } from './marketHint.js'
-import { alarmOf, NOTICE_TYPE } from './alarms.js'
+import { alarmOf, urgencyOfRoutine, NOTICE_TYPE } from './alarms.js'
 import { scheduleConversation, scheduleAgentConversation, aside, pinOf, listOwn } from './ownConversations.js'
 
 const PGPT = PGPT_ROOT
@@ -268,8 +268,9 @@ async function runPromptSchedule(s, run, { threadId: asked, manual = false, trig
   const url = own ? chatUrl(own) : `/pro/threads/${threadId}`
   // a strong alarm (lib/alarms.js): a run that has something to say — a reminder or a watch that found a change — rings until it is
   // received (its notice is 'alarm_strong' instead of the plain one); a test run from the page never rings
-  if (alarmOf(s) === 'strong' && msg && out.ok && !manual) await notifyUser(s.user_id, { type: NOTICE_TYPE, title: s.name, text: body.slice(0, 300), url })
-  else if (reminder && msg && !manual) await notifyUser(s.user_id, { type: 'mission', title: s.name, text: body.slice(0, 300), url })
+  // (참고 — info: the same plain notice with its level kept: Home's list only, the app does not sound it — lib/noticeLevels.js)
+  if (alarmOf(s) === 'strong' && msg && out.ok && !manual) await notifyUser(s.user_id, { type: NOTICE_TYPE, title: s.name, text: body.slice(0, 300), url, level: 'urgent' })
+  else if (reminder && msg && !manual) await notifyUser(s.user_id, { type: 'mission', title: s.name, text: body.slice(0, 300), url, level: urgencyOfRoutine(s) })
   // the answer is already in the chat: a failure is announced by the caller, not repeated here
   // the same answer to Telegram when the task is marked for it (only a run that had something to say)
   const telegram = msg && out.ok ? await deliverTelegram(s, body, threadId, aside(own)) : null
@@ -421,7 +422,12 @@ async function runMissionAs(s, trigger, opts = {}) {
       await addMessage(s.user_id, t, 'agent', 'text', { text: said, ...(out.tools?.length ? { work: [...new Set(out.tools)].slice(0, 12).map((tool) => ({ tool })) } : {}), ...aside(own) })
       if (own) await listOwn(s.user_id, own, s.prompt, said).catch((e) => console.warn('[mission] list', e.message))
       // a skill run is the owner's own job: only the person who set it up hears about it
-      if (!(trigger === 'manual' && opts.test)) await notifyUser(s.user_id, { type: 'mission', title: s.name, text: summary, url: own ? chatUrl(own) : `/pro/threads/${t}` })
+      // (at the mission's level, as a routine's run — change notification-urgency-levels, 2026-12-19 feedback 「말로 주기적임무등을 줄때 …
+      // 긴급 등으로 말로 설정하면 그렇게」: 아주 긴급 is the strong alarm's own notice, 참고 stays on Home's list)
+      const url = own ? chatUrl(own) : `/pro/threads/${t}`
+      if (!(trigger === 'manual' && opts.test)) await notifyUser(s.user_id, alarmOf(s) === 'strong'
+        ? { type: NOTICE_TYPE, title: s.name, text: String(summary).slice(0, 300), url, level: 'urgent' }
+        : { type: 'mission', title: s.name, text: summary, url, level: urgencyOfRoutine(s) })
       const telegram = await deliverTelegram(s, said, t, aside(own))
       if (telegram) await q(`update pro_mission_runs set result = coalesce(result,'{}'::jsonb) || $2::jsonb where id=$1`, [run.id, JSON.stringify({ telegram })])
     }

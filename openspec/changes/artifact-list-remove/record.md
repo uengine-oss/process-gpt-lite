@@ -18,7 +18,7 @@
 - 구현 설명: https://youtu.be/G0xcnb7J9gc (2:14, 일부 공개). 문제(태블릿 녹화 상황을 재현한 슬라이드) → 「삭제」가 뜻할 수 있는 네 가지 → 변경한 곳(화면 쪽 세 파일, 서버는 그대로) → 판단 순서(경로를 묶은 뒤 거르기 · 확정할 때 다시 확인) → 결정한 사항 · 설계와 달라진 사항(없음) 표 → 화면 시험 사진 → 시험 결과와 시험하지 않은 항목 → 맺음.
 - 원본 폴더: `pgpt-pro/demo/product/artifact-list-remove-demo-ko/` · `pgpt-pro/demo/explain/` (slug `artifact-list-remove-ko`)
 - 스펙 증거: `e2e/artifact-list-remove-demo-frame-01~07.webp`(01 파일 메뉴의 삭제 항목 · 02 확인 화면 · 03 목록 4 · 채팅 카드는 그대로 · 04 일정표를 빼도 이전 판 없음 · 05 카드 메뉴의 복원 · 06 태블릿 길게 누르기 메뉴 · 07 태블릿 더미 4), 화면 시험 사진 `e2e/f-alr-*.png` 22장(PC 1440 · PC 1280 밤 · 휴대폰 390 밝음 · 밤 · 태블릿 1024)
-- 시험(12-23 11:15): 단위 60/60(신규 artifactRemoval 3 + 회귀 chatArtifacts · fileGroups · folderView · projectTopics 57) · F-ALR-01~06 8/8(`e2e/tests/feature/artifact-list-remove.spec.js`, 회귀 목록 202)
+- 시험(12-23 11:15): 단위 60/60(신규 artifactRemoval 3 + 회귀 chatArtifacts · fileGroups · folderView · projectTopics 57) · F-ALR-01~06 8/8(`e2e/tests/feature/artifact-list-remove.spec.js`, 회귀 목록 205)
 - 데모 판(rec/run.json): 포트 BFF 19760 · 화면 19784(vite build + preview) · 페이지 오류 0 · 데모 계정 행을 삭제한 뒤 남은 행 0
 - 시험 · 녹화 중 발견한 점(코드는 수정하지 않음):
   1. 복원 경로는 원래 대화의 카드 하나뿐이다. 제외한 파일 목록이나 되돌리기 알림이 없어 긴 대화에서는 카드를 찾기 어렵다(설계 그대로 — 다음 단계 후보).

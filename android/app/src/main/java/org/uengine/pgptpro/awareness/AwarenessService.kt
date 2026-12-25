@@ -422,6 +422,10 @@ class AwarenessService : Service() {
         store.count("clues")
         conversation.raisedClue(v.summary.ifEmpty { v.items.firstOrNull()?.text ?: "" })
         if (rules.notifies(v.urgency)) notifyClue(clue)
+        // 아주 긴급 (change notification-urgency-levels): a clue the model judged high rings here, at once, until 「받음」 — when the person turned
+        // that on (「알림 등급」 › 상황 단서, off by default: the model chose it) — the page does not hand its Home card to the alarm again
+        // (src/androidAlarm.js). 방해 금지: the person's choice too (NoticePolicy.decideClue)
+        if (v.urgency == "high") raiseUrgent(clue)
         sendBroadcast(Intent(BROADCAST_CLUE).setPackage(packageName))
     }
 
@@ -513,6 +517,15 @@ class AwarenessService : Service() {
             .setContentIntent(open)
             .addAction(0, getString(R.string.aw_turn_off), off)
             .build()
+    }
+
+    private fun raiseUrgent(clue: JSONObject) {
+        // (its 「받음」 stays on this phone — AlarmStore.LOCAL: no server notice has this id; the 상황 card is closed on Home)
+        val a = org.uengine.pgptpro.Alarm(org.uengine.pgptpro.AlarmStore.LOCAL + "aw-" + clue.optString("id").take(64), getString(R.string.aw_clue_prefix) + clue.optString("situation").ifEmpty { getString(R.string.app_name) },
+            clue.optString("summary"), "/chat", org.uengine.pgptpro.Alarm.STRONG)
+        val dnd = org.uengine.pgptpro.NoticeNotifier.dndOn(this)
+        if (org.uengine.pgptpro.NoticePolicy.decideClue(org.uengine.pgptpro.NoticeStore(this).settings, dnd) == "alarm")
+            try { org.uengine.pgptpro.AlarmService.raise(this, a) } catch (e: Exception) { Log.w(TAG, "urgent clue: ${e.message}") }
     }
 
     private fun notifyClue(clue: JSONObject) {

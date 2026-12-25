@@ -50,7 +50,7 @@ async function upload(f, e) {
       <span class="t serif">{{ title }}</span>
       <span v-if="subtitle" class="s">{{ subtitle }}</span>
     </div>
-    <div v-for="f in fields" :key="f.key" class="field" :class="`t-${kind(f.type)}`">
+    <div v-for="f in fields" :key="f.key" class="field" :class="`t-${kind(f.type)}`" :data-field="f.key">
       <label>{{ f.text || f.key }}</label>
 
       <div v-if="kind(f.type) === 'report'" class="report md" :class="{ edit: !ro(f) }">
