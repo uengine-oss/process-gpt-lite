@@ -13,6 +13,7 @@ import { CRAFT_APPS, officeEditorFor, craftMissing } from '../officeEditor.js'
 import { api, uploadAttachment, freshToken } from '../api.js'
 import { useApp, onOfficeLeave, officeDocOf } from '../stores/app.js'
 import { openMailAttachment } from '../mailAttach.js'
+import { artifactRawUrl } from '../artifactsZip.js'
 import { rawUrl } from '../foldersApi.js'
 import { useTeam } from '../stores/team.js'
 import { isEnglish } from '../i18n/lang.js'
@@ -491,7 +492,10 @@ async function postSaveAs(d, { url, name }) {
 // what 「내려받기」 saves, once the saves in flight are through: a folder's document from the folder's main (a save commits to it; a failed
 // one does not — that is then the last saved version); a private card (a mail's attachment, its edit) never by the
 // address the sheet opened with (a signed address of the copy as it arrived, ten minutes long) nor the editor's own saved address — a fresh
-// signed one of the card (its edited copy, once a save made one) or of the mail's attachment itself. Anything else: the frame's own (null).
+// signed one of the card (its edited copy, once a save made one) or of the mail's attachment itself. An agent's report opened from its room's
+// stored copy (roomPreview — spec chat-artifacts GRH-07) is asked the way the card opened it (preferRoom=1): a fresh signed address of that
+// copy — the plain open would publish a copy and put its address on the card. When the answer has no address (the file is in this server's
+// workspace now) the card's own file (GET /api/artifacts/:id/raw). Anything else: the frame's own (null).
 async function docDownload() {
   await savedChain
   const d = app.officeDoc
@@ -502,6 +506,10 @@ async function docDownload() {
     return { url: rawUrl(d.folder.slug, d.folder.path, 'main', true), name: d.folder.path.split('/').pop() }
   }
   if (!d.private) return null
+  if (d.msgId && d.roomPreview) {
+    const c = await api(`/messages/${encodeURIComponent(d.msgId)}/open-file?preferRoom=1`, { method: 'POST' })
+    return { url: c?.url || artifactRawUrl(d.msgId), name: d.name || c?.name }
+  }
   if (d.msgId) {
     const c = await api(`/messages/${encodeURIComponent(d.msgId)}/open-file`, { method: 'POST' })
     return { url: c.url, name: d.name || c.name }
