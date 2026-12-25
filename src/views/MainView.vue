@@ -165,7 +165,7 @@ watch(() => (workMode.value && app.work && app.work.instId === String(route.para
   app.work.asked = at
   router.replace({ query: { ...route.query, step: at } })
 })
-const workMine = computed(() => workMode.value && app.work?.state === 'mine' && !!app.work?.form?.fields?.length)
+const workMine = computed(() => workMode.value && app.work?.state === 'mine' && (!!app.work.form?.fields?.length || app.work.screen?.uiMode === 'full'))
 // a working copy's sub-room (src/projectForks.js): what its composer says — someone else's takes words that do not go to the AI, a closed
 // one (merged · discarded · its maker left) is read only
 const forkComposer = computed(() => composerOf(app.forkNow, app.active, app.me?.user?.id))

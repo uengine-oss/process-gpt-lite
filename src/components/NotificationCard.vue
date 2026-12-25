@@ -59,6 +59,7 @@ const when = computed(() => {
 // 프로젝트 초대(server lib/projectMembers.js): 「수락」 opens the project, now in my list; 「거절」 tells its owner. An invitation answered meanwhile
 // (another device, or taken back) says so here and goes.
 const inviteErr = ref('')
+const actErr = ref('')
 async function answerInvite(choice) {
   busy.value = choice; inviteErr.value = ''
   try {
@@ -115,7 +116,9 @@ async function act(choice) {
   const inst = (id) => router.push(`/routines/${encodeURIComponent(id)}`)
   if (!choice && props.n.type === 'workitem' && props.n.instId) return inst(props.n.instId)
   busy.value = choice || 'open'
-  try { const r = await app.actNotification(props.n, choice); if (r?.instId) inst(r.instId) } finally { busy.value = '' }
+  actErr.value = ''
+  // (a choice the server did not take: why, on the card — it came back with the list)
+  try { const r = await app.actNotification(props.n, choice); if (r?.error && !r.done) actErr.value = r.error; else if (r?.instId) inst(r.instId) } finally { busy.value = '' }
 }
 </script>
 
@@ -159,6 +162,7 @@ async function act(choice) {
       <!-- a routine's strong alarm (server lib/alarms.js): 「받음」 puts it away here and on every device — the Android app stops ringing -->
       <button v-if="n.type === 'alarm_strong' || (n.level === 'urgent' && n.type !== 'awareness')" class="b main press" data-test="notice-alarm-ack" @click="app.dismissNotification(n)">받음</button>
       <button class="b ghost press" :disabled="!!busy" @click="act()">{{ n.type === 'mention' ? '채팅에서 보기' : n.type === 'ai_ask' ? '답하러 가기' : n.choices ? '자세히' : n.type === 'merge_request' || n.type === 'mining' ? '검토하기' : n.type === 'improve' ? '개선 보기' : n.type === 'agent_failed' ? '인스턴스 보기' : n.type === 'mission_failed' ? '실행 기록 보기' : n.type === 'project_fork' ? '작업본 열기' : n.type === 'project_handover' ? '프로젝트 열기' : n.type === 'skill_fork' ? '개선 후보 보기' : n.type === 'awareness' ? '대화로 이어 가기' : '열기' }}</button>
+      <p v-if="actErr" class="ierr" data-test="notice-act-error">{{ actErr }}</p>
     </div>
   </div>
 </template>
