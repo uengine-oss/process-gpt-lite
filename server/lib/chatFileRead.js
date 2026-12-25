@@ -141,6 +141,9 @@ export async function readChatFile(user, args = {}, ctx = {}, deps = {}) {
   try {
     try { copy = await d.copy({ ...await d.task(c), ...(c.from === 'artifact' ? { origin: 'agent' } : {}) }, user.id) } catch (e) {
       console.warn('[chat-file] copy', cut(e.message, 120))
+      // (the room's storage did not answer: a passing fault, not a file that is gone — read it again in a moment, never ask for it again)
+      if (e?.status === 503) return { ...base, text: '', unreadable: true, retry: true, note: L('대화방 저장소가 잠시 답하지 않았어요 — 파일이 없어진 것은 아니에요. 잠시 뒤 같은 파일을 다시 읽으세요(사람에게 다시 올려 달라고 하지 마세요).',
+        "The conversation's storage did not answer just now — the file is not gone. Read the same file again in a moment (do not ask the person to attach it again).") }
       return { ...base, text: '', unreadable: true, note: L('이 파일의 저장된 사본을 읽지 못했어요. 사람에게 그 파일을 다시 올려 달라고 하세요.', "This file's stored copy couldn't be read. Ask the person to attach it again.") }
     }
     const st = await fs.promises.stat(copy.file)

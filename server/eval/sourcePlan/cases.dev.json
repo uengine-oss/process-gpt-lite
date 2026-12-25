@@ -30,6 +30,12 @@
    "skill": "google-drive",
    "goal": "드라이브 「팀 공유」 폴더에 「참고 링크 모음.md」 파일 올리기",
    "expect": "upload_doc"
+  },
+  {
+   "id": "D-6",
+   "skill": "notebooklm",
+   "goal": "방금 정리한 「협력사 납기 지연 원인 분석.md」 보고서 파일 자체를 NotebookLM 소스로 올려 슬라이드 만들기",
+   "expect": "upload_doc"
   }
  ]
 }

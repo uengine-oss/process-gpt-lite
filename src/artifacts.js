@@ -19,7 +19,7 @@ export const kindLabel = { hwp: '한글', doc: 'DOC', xls: 'XLS', ppt: 'PPT', pd
 
 // what the card says it does
 // (a private card — a mail's attachment, its edit: server lib/mailAttachments.js — has no address: it is opened by a signed one)
-export const openHint = (c) => (c.url ? '열기' : c.private ? (c.edited ? '편집본 · 나만 볼 수 있어요' : '나만 볼 수 있어요') : loose(c.path) ? '눌러서 열기' : '작업실에서 열기')
+export const openHint = (c) => (c.url ? '열기' : c.private ? (c.edited ? '편집본 · 나만 볼 수 있어요' : '나만 볼 수 있어요') : (loose(c.path) || /\.(?:md|markdown)$/i.test(c.path || '')) ? '눌러서 열기' : '작업실에서 열기')
 // a picture or a video is looked at, a sound listened to — not edited (src/openPlan.js 'view')
 export const viewHint = (media, c) => `${c?.edited ? '편집본 · ' : ''}${media === 'audio' ? '눌러서 열기' : '눌러서 크게 보기'}`
 
@@ -84,9 +84,10 @@ export function sawShare(shareId) {
 
 async function openCard(app, router, msg, { link, edit }) {
   let c = msg.content || {}
-  let plan = openPlan(c, { craftMissing, edit })
+  let plan = openPlan(c, { craftMissing, edit, generatedCard: !!msg.id && msg.role === 'agent' })
   if (plan.how === 'fetch' && msg.id) {
-    try { c = await api(`/messages/${encodeURIComponent(msg.id)}/open-file`, { method: 'POST' }) } catch (e) {
+    const preferRoom = plan.preferRoom
+    try { c = await api(`/messages/${encodeURIComponent(msg.id)}/open-file${preferRoom ? '?preferRoom=1' : ''}`, { method: 'POST' }) } catch (e) {
       const reason = `파일을 열지 못했어요. ${e.message}`
       if (link) window.alert(reason)
       return { how: 'none', opened: false, reason }

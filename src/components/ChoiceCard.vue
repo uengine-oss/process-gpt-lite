@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue'
 import Icon from './Icon.vue'
 import { api } from '../api.js'
+import { choiceBody } from '../inlineAnswer.js'
 
 // A pick-one question from the browser agent (e.g. which account to sign in with), answered in place.
 const props = defineProps({ msg: Object })
@@ -15,23 +16,28 @@ const site = computed(() => (c.value.site || '').replace(/^www\./, ''))
 const closed = computed(() => ['expired', 'dismissed'].includes(c.value.state))
 // 「다음부터 묻지 않기」 (on by default) — only on a removal's approval card the server offered it on (c.remember — server lib/browser.js)
 const remember = ref(true)
-async function send(value = pick.value) {
+async function send(value = pick.value, cancel = false) {
+  // (a file question's 취소 sends { cancel: true } alone — a filename can literally be 「취소」; the task card sends the same: src/inlineAnswer.js)
+  const body = choiceBody(c.value, { value, cancel, remember: remember.value })
+  if (busy.value || !body) return
   busy.value = true
   err.value = ''
-  try { await api(`/choices/${props.msg.id}`, { method: 'POST', body: { value, ...(c.value.remember ? { remember: remember.value } : {}) } }) } catch (e) { err.value = e.message } finally { busy.value = false }
+  try { await api(`/choices/${props.msg.id}`, { method: 'POST', body }) } catch (e) { err.value = e.message } finally { busy.value = false }
 }
 </script>
 
 <template>
   <!-- answered — on the card, or in the chat instead (typed: server lib/browser.js answerWaiting) -->
-  <div v-if="c.state === 'answered'" class="done blur-in" data-testid="choice-answered"><Icon name="check" :size="16" /> <span data-no-i18n>{{ c.value }}</span><small v-if="c.typed" class="typed" data-testid="choice-typed">채팅으로 답함</small></div>
+  <div v-if="c.files && c.cancelled" class="done blur-in" data-testid="choice-cancelled" role="status">파일 선택을 취소했어요.</div>
+  <div v-else-if="c.state === 'answered'" class="done blur-in" data-testid="choice-answered"><Icon name="check" :size="16" /> <span data-no-i18n>{{ c.value }}</span><small v-if="c.typed" class="typed" data-testid="choice-typed">채팅으로 답함</small></div>
   <div v-else-if="closed" class="gone" data-testid="choice-closed"><span class="q" data-no-i18n>{{ c.question }}</span><small>{{ c.cutOff ? '작업이 끊겨 이 물음은 닫혔어요 — 작업 카드의 「다시 하기」로 이어서 해요' : '이 물음은 닫혔어요' }}</small></div>
-  <div v-else class="choice glass">
+  <div v-else class="choice glass" :class="{ files: c.files }">
     <div class="h">
-      <img v-if="site" :src="`https://www.google.com/s2/favicons?domain=${site}&sz=64`" alt="" />
+      <img v-if="site" @error="$event.target.hidden = true" :src="`https://www.google.com/s2/favicons?domain=${site}&sz=64`" alt="" />
       <span>{{ site || '확인 필요' }}</span>
+      <small v-if="c.files" class="count"><span>파일 목록</span> {{ c.options.length }}</small>
     </div>
-    <p>{{ c.question }}</p>
+    <p v-if="!c.files || c.approval">{{ c.question }}</p>
     <!-- an approval (payment, sending) is a yes/no, answered with one tap -->
     <label v-if="c.approval && c.remember" class="remember" data-testid="choice-remember-label"><input v-model="remember" type="checkbox" data-testid="choice-remember" /><span data-no-i18n>{{ c.remember.label }}</span></label>
     <div v-if="c.approval" class="foot two">
@@ -39,10 +45,17 @@ async function send(value = pick.value) {
       <button type="button" class="dark-btn" :disabled="busy" @click="send('승인')">승인</button>
     </div>
     <template v-else>
-      <button v-for="o in c.options" :key="o" type="button" class="opt press" :class="{ on: pick === o }" @click="pick = o">
-        <span class="radio" />{{ o }}
-      </button>
-      <div class="foot"><button class="dark-btn" :disabled="!pick || busy" @click="send()">확인</button></div>
+      <div :class="c.files ? 'file-options' : 'options'">
+        <p v-if="c.files" data-no-i18n>{{ c.question }}</p>
+        <button v-for="(o, i) in c.options" :key="i" type="button" class="opt press" :class="{ on: pick === o }"
+          :aria-pressed="pick === o" :disabled="busy" @click="pick = o">
+          <span class="radio" /><span :data-no-i18n="c.files ? '' : null">{{ o }}</span>
+        </button>
+      </div>
+      <div class="foot" :class="{ two: c.files }">
+        <button v-if="c.files" type="button" class="ghost-btn" data-testid="choice-file-cancel" :disabled="busy" @click="send(null, true)">취소</button>
+        <button type="button" class="dark-btn" :disabled="!pick || busy" @click="send()">확인</button>
+      </div>
     </template>
     <p v-if="err" class="err" data-testid="choice-error">{{ err }}</p>
     <div class="by">보안 제공: <span class="serif">process gpt</span></div>
@@ -51,6 +64,26 @@ async function send(value = pick.value) {
 
 <style scoped>
 .choice { width: 424px; max-width: 100%; border-radius: 24px; padding: 18px 18px 12px; display: flex; flex-direction: column; gap: 10px; --regular-bg: var(--bubble-agent-bg); }
+.options { display: contents; }
+/* Keep the decision buttons outside the scrolling portion on short screens. */
+.files { min-width: 0; overflow-wrap: anywhere; }
+.files .h img { flex: none; }
+.count { margin-left: auto; flex: none; color: var(--text-secondary); }
+@media (max-height: 550px) {
+  .choice.files { gap: 7px; padding: 12px; border-radius: 18px; }
+  .files .file-options { gap: 6px; max-height: clamp(104px, 100dvh - 300px, 215px); }
+  .files .file-options p { font-size: 14px; line-height: 1.35; }
+  .files .file-options .opt { min-height: 44px; padding: 7px 10px; }
+  .choice.files { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .files .h, .files .file-options, .files .err { grid-column: 1 / -1; }
+  .files .foot { grid-column: 2; grid-row: 3; }
+  .files .by { grid-column: 1; grid-row: 3; align-self: center; text-align: left; border: 0; padding: 0; font-size: 12px; }
+}
+.file-options { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; scrollbar-width: thin;
+  max-height: clamp(112px, 100dvh - 390px, 420px); padding: 3px; margin: -3px; }
+.file-options > * { flex: none; }
+.file-options .opt { min-width: 0; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.file-options .opt > span:last-child { min-width: 0; }
 .h { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; }
 .h img { width: 20px; height: 20px; border-radius: 5px; }
 p { margin: 0; font-size: 15px; line-height: 1.5; white-space: pre-line; }

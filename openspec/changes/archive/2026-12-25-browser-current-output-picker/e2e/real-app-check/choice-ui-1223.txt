@@ -1,0 +1,1 @@
+OK [{'cancel': True}, {'value': '연구보고서_요약.md'}, {'cancel': True}, {'value': '취소'}, {'value': '취소'}]

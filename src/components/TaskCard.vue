@@ -9,7 +9,7 @@ import { connectInBrowser, connectOnPhone } from '../googleConnect.js'
 // 「작업 기록」: what this task did, as the server kept it (server lib/runJournal.js) — folded under the card
 import RunJournal from './RunJournal.vue'
 // one place to answer it: the task card carries its pending pick-one card's answer (src/inlineAnswer.js)
-import { inlineCard, inlineQuestion } from '../inlineAnswer.js'
+import { inlineCard, inlineQuestion, choiceBody } from '../inlineAnswer.js'
 
 const props = defineProps({ msg: Object, full: Boolean })
 const app = useApp()
@@ -164,11 +164,14 @@ const answerErr = ref('')
 // effectGate, 2026-12-10 D-1210-01); the answer carries it, the server reads it only on such a card
 const remember = ref(true)
 watch(() => inline.value?.id, () => { pick.value = null; answerErr.value = ''; remember.value = true })
-async function answer(value) {
-  if (!inline.value || answering.value) return
+// (cancel: a file question's 「취소」 — { cancel: true } alone, as the chat's card sends it; the server closes that question only and the task
+// uploads nothing — lib/fileChoice.js. 2026-12-23: this card had 확인 alone, so the file question it answers in place could not be cancelled)
+async function answer(value, cancel = false) {
+  const body = inline.value ? choiceBody(inline.value.content, { value, cancel, remember: remember.value }) : null
+  if (!body || answering.value) return
   answering.value = true
   answerErr.value = ''
-  try { await api(`/choices/${inline.value.id}`, { method: 'POST', body: { value, ...(inline.value.content?.remember ? { remember: remember.value } : {}) } }) } catch (e) { answerErr.value = e.message } finally { answering.value = false }
+  try { await api(`/choices/${inline.value.id}`, { method: 'POST', body }) } catch (e) { answerErr.value = e.message } finally { answering.value = false }
 }
 const askEl = ref(null)
 // 「승인 필요 · …」 on the screen: to the answer under it (the card is right there — no other screen to go to)
@@ -467,9 +470,17 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
         <button class="press go" data-testid="task-approve" :disabled="answering" @click="answer('승인')"><Icon name="check" :size="18" />승인</button>
         <button class="press sub" data-testid="task-decline" :disabled="answering" @click="answer('취소')">취소</button>
       </div>
-      <div v-else class="opts" data-testid="task-inline">
-        <button v-for="o in inline.content.options" :key="o" type="button" class="opt press" :class="{ on: pick === o }" data-testid="task-option" :aria-pressed="pick === o" @click="pick = o"><span class="radio" /><span data-no-i18n>{{ o }}</span></button>
-        <div class="acts"><button class="press go" data-testid="task-choose" :disabled="!pick || answering" @click="answer(pick)">확인</button></div>
+      <!-- (a file question — content.files: how many files, the list in a scroll of its own so 확인 · 취소 under it stay in reach, and 「취소」
+           as on the chat's card — ChoiceCard.vue, the same words and data-testid) -->
+      <div v-else class="opts" :class="{ files: inline.content.files }" data-testid="task-inline">
+        <small v-if="inline.content.files" class="count" data-testid="task-file-count"><span>파일 목록</span> {{ inline.content.options.length }}</small>
+        <div class="list" data-testid="task-options">
+          <button v-for="(o, i) in inline.content.options" :key="i" type="button" class="opt press" :class="{ on: pick === o }" data-testid="task-option" :aria-pressed="pick === o" :disabled="answering" @click="pick = o"><span class="radio" /><span data-no-i18n>{{ o }}</span></button>
+        </div>
+        <div class="acts">
+          <button class="press go" data-testid="task-choose" :disabled="!pick || answering" @click="answer(pick)">확인</button>
+          <button v-if="inline.content.files" type="button" class="press sub" data-testid="choice-file-cancel" :disabled="answering" @click="answer(null, true)">취소</button>
+        </div>
       </div>
       <p v-if="cut?.question" class="asked" data-testid="task-cut-question"><small>끊기기 전에 묻던 것</small><span data-no-i18n>{{ cut.question }}</span></p>
       <p v-if="answerErr" class="aerr" data-testid="task-answer-error">{{ answerErr }}</p>
@@ -563,7 +574,12 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
 .remember input { width: 18px; height: 18px; flex: none; accent-color: var(--accent, #2f6fde); }
 /* a pick-one question answered on the card: its choices, then 확인 (an approval is two buttons) */
 .ask.inline.inFull { width: min(92vw, 1024px, 112vh); margin: 12px auto 0; }
-.opts { display: flex; flex-direction: column; gap: 8px; }
+.opts, .opts .list { display: flex; flex-direction: column; gap: 8px; }
+/* a file question: the count, then the files in a scroll of their own (the same height as the chat's card — ChoiceCard.vue .file-options)
+   with 확인 · 취소 under it, so a long list or a short screen never puts them out of reach */
+.opts.files .count { align-self: flex-end; margin: -4px 2px 0; font-size: 13px; color: var(--text-secondary); }
+.opts.files .list { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; max-height: clamp(112px, 100dvh - 390px, 420px); padding: 3px; margin: -3px; }
+.opts.files .list > * { flex: none; }
 .opt { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 10px 14px; border-radius: 14px; background: var(--field-bg); font-size: 15px; line-height: 1.4; text-align: left;
   border: 1.5px solid transparent; color: var(--text-primary); overflow-wrap: anywhere; word-break: keep-all; }
 .opt.on { border-color: var(--text-primary); }
