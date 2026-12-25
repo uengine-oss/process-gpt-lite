@@ -1,5 +1,5 @@
 // 사람 단계에서 고를 수 있는 길 — 입력 화면의 결정 단추는 여기서만 나온다 (change process-board-case-flow, design.md D8 · D9). 어느 엔진의 건이든 한 모양:
-//   {event, kind, label, to?, toName?, cond?, needsReason?, value?}
+//   {event, kind, label, to?, toName?, cond?, needsReason?, value?, roles?}   (roles: only people of these roles among the step's holders — D12)
 // 모델은 이 목록을 받아 말과 자리를 정할 뿐이다: 검사(validate.js)가 이 이벤트들이 하나씩, 빠짐없이, 더함 없이 있는지 보고, 낸 뒤에도 서버가
 // 지금의 목록에 대고 다시 본다(index.js handIn). 길이 하나면 이벤트 「submit」 하나.
 //   map   — 지도에서 바로: 지도의 갈래(mapengine.js decisionOf). 고른 길이 그대로 다음 단계가 된다.
@@ -23,10 +23,12 @@ export const isDecisionPair = (form) => { const k = new Set((form?.fields || [])
 export const oneWay = () => [{ event: ONE, kind: 'go', label: L('승인', 'Approve') }]
 
 // the map's ways (decision.js optionsOf) as the screen's
-export const fromMap = (options) => (options?.length ? { source: 'map', sure: true, ways: options.map((o) => ({ ...o, event: wayEvent(o.to), toName: o.to })) } : { source: 'one', sure: true, ways: oneWay() })
+export const fromMap = (options) => (options?.length ? { source: 'map', sure: true, ways: options.map((o) => ({ ...o, event: wayEvent(o.to), toName: o.to === '__end__' ? null : o.to })) } : { source: 'one', sure: true, ways: oneWay() })
 
 const J = (v) => { if (v && typeof v === 'object') return v; try { return JSON.parse(v || '{}') || {} } catch { return {} } }
 const isTrue = (v) => v === true
+// the roles a way names (a sequence's property, the map way's): a list of names, or one name
+export const rolesOf = (v) => (Array.isArray(v) ? v : typeof v === 'string' ? [v] : []).map((x) => String(x || '').trim()).filter(Boolean)
 
 // The exclusive gateway right after a step: → {gate, outs: [{id, target, name, cond, fn, priority, isDefault}]} | null (one way on, or a part done
 // side by side). seqs: the definition's sequences as they are kept.
@@ -41,7 +43,7 @@ export function gateAfter(def, stepId) {
     const p = J(f.properties)
     const n = kind.get(String(f.target))
     return { id: String(f.id || ''), target: String(f.target), name: n?.name || String(f.target), end: n ? n.kind === 'end' : true, way: typeof p.way === 'string' ? p.way : '', cond: f.condition || '', fn: typeof p.conditionFunction === 'string' ? p.conditionFunction.trim() : '',
-      priority: Number.parseInt(p.priority, 10) || 0, isDefault: ['default', 'isDefault', 'defaultFlow', 'default_flow'].some((k) => isTrue(p[k])) }
+      roles: rolesOf(p.roles), priority: Number.parseInt(p.priority, 10) || 0, isDefault: ['default', 'isDefault', 'defaultFlow', 'default_flow'].some((k) => isTrue(p[k])) }
   })
   return ways.length > 1 ? { gate: String(g.id), outs: ways } : null
 }
@@ -86,23 +88,27 @@ export function fromDefinition(def, stepId, form, { formFields = new Map(), cert
   const after = gate ? gate.outs.map((o) => ({ to: o.end ? null : o.name, cond: o.cond || (o.fn ? scopeOf(o.fn, ids).expr : '') })) : []
   const fields = pickFields(form)
   const pair = isDecisionPair(form)
-  const sureFor = (f) => (gate && certain ? takenBy(f, form, gate, { formIds: ids, shared }) : null)
+  const sureFor = (f) => (gate ? takenBy(f, form, gate, { formIds: ids, shared }) : null)
   // the field the split reads, else the form's first choice (its own buttons as before)
   const hit = fields.map((f) => [f, sureFor(f)]).find(([, m]) => m)
   const f = hit?.[0] || fields[0]
   if (!f) return { source: 'one', sure: !gate, ways: oneWay(), after }
-  const map = hit?.[1] || null
+  // (a definition that is not surely the one the case runs on: where a choice goes is not said — whom a way is for still counts)
+  const read = hit?.[1] || null, map = certain ? read : null
   return {
     source: 'form', field: f.key, sure: !!map || !gate, after: map ? [] : after, pair,
     ways: optionsOf(f).map(({ value, label }) => {
-      const w = map?.get(value) || null
+      const w = map?.get(value) || null, roles = read?.get(value)?.roles || []
       // (a snapshot's ways say what they are — run.js contractOf; any other definition's: on, or to the end)
       const kind = pair && w?.way ? w.way : w?.end ? 'finish' : 'go'
       const rejects = pair && kind === 'reject'
-      return { event: wayEvent(`${f.key}=${value}`), kind, label, value, ...(w ? { to: w.target, toName: w.end ? null : w.name, cond: w.cond || '' } : {}), ...(rejects ? { needsReason: true } : {}) }
+      return { event: wayEvent(`${f.key}=${value}`), kind, label, value, ...(w ? { to: w.target, toName: w.end ? null : w.name, cond: w.cond || '' } : {}), ...(rejects ? { needsReason: true } : {}), ...(roles.length ? { roles } : {}) }
     }),
   }
 }
+
+// a way as the step's record keeps it (계약 I1): {kind, toId, toName} — where it goes only when that is certain · actId: a map step's activity id
+export const wayRecord = (W, w, actId = (x) => x) => ({ kind: w.kind, toId: w.to == null ? null : w.to === '__end__' ? '__end__' : W.source === 'map' ? actId(w.to) : w.to, toName: w.toName ?? null, ...(w.reason ? { reason: w.reason } : {}) })
 
 const refuse = (status, message, code) => Object.assign(new Error(message), { status, code })
 export const REASON_MAX = 1000

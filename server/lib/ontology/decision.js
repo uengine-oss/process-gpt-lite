@@ -24,7 +24,7 @@ export function optionsOf(outs = [], { par = null, texts = new Map(), done = new
   const rows = outs.map((o) => ({ o, kind: kindOf(o) })).filter((r) => !r.o.around || r.kind === 'back' || r.kind === 'reject')
   const many = rows.filter((r) => r.kind === 'go').length > 1
   const list = rows.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || (b.o.p || 0) - (a.o.p || 0))
-    .map(({ o, kind }) => ({ to: o.to, kind, label: labelOf(kind, o.to, many), cond: o.cond || texts.get(o.to) || '', needsReason: kind === 'reject' }))
+    .map(({ o, kind }) => ({ to: o.to, kind, label: labelOf(kind, o.to, many), cond: o.cond || texts.get(o.to) || '', needsReason: kind === 'reject', ...(o.roles?.length ? { roles: o.roles } : {}) }))
   if (list.every((x) => x.kind === 'go')) list.push({ to: END, kind: 'reject', label: labelOf('reject'), cond: '', needsReason: true, added: true })
   return list
 }

@@ -169,7 +169,11 @@ export async function act(me, id, { choice } = {}) {
     if (!d) { await check(n); return { done: true } }
     const c = choicesOf(d.form)
     if (choice && c) {
-      await submitTodo({ me, todoId, values: { ...(d.values || {}), [c.field]: choice } })
+      // (only the step's own person — submitTodo refuses anyone else: a card kept after the step went to another person says why)
+      try { await submitTodo({ me, todoId, values: { ...(d.values || {}), [c.field]: choice } }) } catch (e) {
+        if (!e.status) throw e
+        return { done: false, error: e.message, code: e.code || null }
+      }
       await check(n)
       return { submitted: true, choice }
     }

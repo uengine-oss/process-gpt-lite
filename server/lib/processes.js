@@ -9,6 +9,7 @@ import { checkpointsOf } from './ontology/checkpoints.js'
 import { labelOf } from './instanceName.js'
 
 const T = () => config.tenantId
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // Order a definition's nodes by walking sequences from the start event (BFS).
 function orderSteps(def) {
@@ -139,6 +140,19 @@ export async function canSeeInstance(instId, me) {
   const [hit] = await q(`select 1 from bpm_proc_inst i where i.proc_inst_id=$1 and i.tenant_id=$4 and ${INVOLVED}`,
     [instId, me.email || '(no-email)', String(me.id), T()])
   return !!hit
+}
+
+// A work item's words, its drafts and its activity are read by whoever may see its case (change process-board-case-flow D14): a participant,
+// anyone with a step of the case, an administrator — an item outside any case, by the person it is for or an administrator.
+// → {id, proc_inst_id, user_id, …} | throws 404 (no such item in this company) · 403
+export async function readableTodo(todoId, me) {
+  const id = String(todoId || '')
+  const [t] = !UUID.test(id) ? [] : await q(`select id::text as id, proc_inst_id, user_id, activity_name, ${statusSql()} as status, agent_orch, agent_mode::text as agent_mode, draft_status::text as draft_status, consumer, lease_until, start_date, updated_at
+                       from todolist where id=$1 and tenant_id=$2`, [id, T()])
+  if (!t) throw Object.assign(new Error(L('할 일을 찾지 못했어요.', 'The work item was not found.')), { status: 404, code: 'not_found' })
+  const may = t.proc_inst_id ? await canSeeInstance(t.proc_inst_id, me) : holds(me, t) || await (await import('./team.js')).isAdmin(me)
+  if (!may) throw Object.assign(new Error(L('이 할 일을 볼 권한이 없어요.', "You can't see this work item.")), { status: 403, code: 'forbidden' })
+  return t
 }
 
 // display_name: what a screen shows for the case (lib/instanceName.js — its own name once it has a meaningful one, else 「<process> · <start>」)
@@ -287,20 +301,21 @@ export async function myTodos(me) {
 
 // ui: with the step's input screen (lib/stepUi — may start making it). A map step's by default (its chat card), a definition's when asked:
 // 'card' — a step without a form of its own · 'work' — any step (the work screen draws its buttons)
-export async function getTodo(todoId, { ui = null } = {}) {
+// me: who looks (a screen's buttons they may not press are named beside it — lib/boards/wayRoles.js)
+export async function getTodo(todoId, { ui = null, me = null } = {}) {
   const [t] = await q('select * from todolist where id=$1', [todoId])
   if (!t) return null
   const [inst] = await q('select proc_inst_id, proc_inst_name, proc_def_id, start_date from bpm_proc_inst where proc_inst_id=$1', [t.proc_inst_id])
   // a step of a case run from the company's process map (no process definition): its activity and form come from the map's task; its
   // instance has a row like any other (the name below)
   const M = await import('./ontology/mapengine.js')
-  if (!t.proc_def_id && M.isMapInst(t.proc_inst_id)) return { ...(await M.todoView(t, { ui: ui !== false })), ...(inst?.proc_inst_name ? { instName: inst.proc_inst_name } : {}) }
+  if (!t.proc_def_id && M.isMapInst(t.proc_inst_id)) return { ...(await M.todoView(t, { ui: ui !== false, me })), ...(inst?.proc_inst_name ? { instName: inst.proc_inst_name } : {}) }
   const def = await getDefinition(t.proc_def_id)
   const step = def?.steps.find((s) => s.id === t.activity_id)
   const form = await getForm(step?.formId)
   const vals = t.draft || t.output || {}
   const values = form ? (vals[form.id] || vals) : vals.defaultform || vals[step?.formId] || {}
-  const screen = ui ? await import('./stepUi/index.js').then((U) => U.viewFor(t, { forms: ui === 'work', values })).catch((e) => { console.warn('[step-ui] view', e.message); return {} }) : {}
+  const screen = ui ? await import('./stepUi/index.js').then((U) => U.viewFor(t, { forms: ui !== false, values, me })).catch((e) => { console.warn('[step-ui] view', e.message); return {} }) : {}
   return { todo: t, step, form, instName: inst ? labelOf(inst, def) : def?.name, values, ...screen }
 }
 

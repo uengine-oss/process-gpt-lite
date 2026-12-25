@@ -8,6 +8,7 @@ import { chatJson } from '../llm.js'
 import { prompt, rules } from './discovery.js'
 import { checkpointsOf } from './checkpoints.js'
 import * as DC from '../dayCalendar.js'
+import { L } from '../lang.js'
 
 const DOC = ['docx', 'xlsx', 'pptx', 'hwpx']
 export const outputFormat = (act) => (act?.outputs || []).map((o) => String(o?.format || '').toLowerCase().replace(/^\./, '')).find((f) => DOC.includes(f)) || ''
@@ -154,4 +155,30 @@ async function asWord(t, { owner, threadId, note, form = null }) {
     const file = await DF.keepFile(owner, threadId, `${safe(t.values.title) || '초안'}.docx`, buf)
     return { values: { ...t.values, document: file, form: form ? { name: form.name, chosenBy: form.chosenBy || null, failed: true } : null, changedFromForm: note }, say: t.say }
   } catch (e) { console.warn('[onto-step] docx', e.message); return t }
+}
+
+// ---------- a Word draft written from the step and what came before (lib/boards/deliverable.js writers — change process-board-case-flow D11) ----------
+const WRITE_SYSTEM = () => L(
+  `당신은 업무 프로세스의 한 단계가 내는 문서의 초안을 쓰는 에이전트입니다. 사람이 검토하고 고쳐서 냅니다.
+입력: 단계(이름 · 지시 · 체크포인트), 앞 단계들의 산출물, 지금 문서의 글(있으면), 그리고 사람의 피드백(있으면).
+JSON 으로만 답하세요: {"title": "<문서 제목>", "text": "<문서 전체 — 마크다운: #, ##, 목록, 표>", "summary": "<무엇을 썼는지 · 무엇을 고쳤는지 한 문장>"}.
+- 지금 문서가 있으면 피드백이 말한 곳만 고치고 나머지 글은 그대로 둡니다.
+- 입력에 없는 사실 · 금액 · 이름을 지어내지 않습니다. 모르는 곳은 「(확인 필요)」로 둡니다.`,
+  `You are an agent writing the draft of the document one step of a business process leaves. A person reviews it, edits it and hands it in.
+Input: the step (name, instruction, checkpoints), the earlier steps' outputs, the document's text now (if any), and the person's feedback (if any).
+Answer only with JSON: {"title": "<document title>", "text": "<the whole document — Markdown: #, ##, lists, tables>", "summary": "<one sentence: what you wrote or changed>"}.
+- When there is a document, change only what the feedback says and keep the rest as it is.
+- Do not make up facts, amounts or names the input does not have. Leave "(to confirm)" where you do not know.`)
+// the writer contract: ({todo, step, ask}) → {url, name, summary}. step.chatJson · step.publish: the caller's model and store
+export async function writeWord({ step, ask = '' }) {
+  const DF = await import('./docfill.js')
+  const publish = step.publish || (await import('../office.js')).publishBuffer
+  const out = await (step.chatJson || chatJson)(WRITE_SYSTEM(), JSON.stringify({
+    step: { name: step.name, instruction: step.instruction || step.description || '', checkpoints: step.checkpoints || [] }, file: step.label || '',
+    earlier: step.earlier || '', ...(step.text ? { document: step.text } : {}), ...(ask ? { feedback: ask } : {}) }), { maxTokens: 5000, timeoutMs: 120_000 })
+  if (!String(out?.text || '').trim()) throw new Error('empty document')
+  const title = String(out.title || step.label || step.name).trim().slice(0, 120)
+  const name = step.file?.name || `${safe(title) || step.name}.docx`
+  const made = await publish(step.owner, name, await DF.textDocx({ title, text: String(out.text) }))
+  return { url: made.url, name, summary: String(out.summary || '').trim().slice(0, 600) }
 }

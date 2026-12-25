@@ -8,6 +8,8 @@
 import { OPEN_TODO, UNDERWAY, DONE_COLUMN, reachedOf } from './rules.js'
 import { allowed } from './permits.js'
 import { fileOf } from './deliverable.js'
+import { isDecisionPair, DECISION } from '../stepUi/ways.js'
+import { optionsOf } from '../stepUi/fields.js'
 
 // a work item handed in that the engine has not taken on after this long has not moved on (the engine takes a hand-in on within seconds)
 export const SUBMITTED_STALE_MS = 10 * 60_000
@@ -158,10 +160,11 @@ export function draftOf(todo, form) {
 // item only (a step reached again — a loop back — shows what it gave last), newest first, with what it gave: the step's form fields in the
 // form's order with their names (a value the form does not name, after them), a file as a file, the result document link. The step's own
 // work item is not one of them (its draft is the 「이 단계」 tab). A long text is cut for the screen.
-//   todos: the instance's work items (getInstance), forms: step id → {id, fields}, exclude: the step's own work item id
+//   todos: the instance's work items (getInstance), forms: step id → {id, fields}, exclude: the step's own work item id, outputs: step id → what
+//   the definition says the step leaves ([{key, name}] — a file's name)
 // → [{todoId, activity, name, by, at, agent, fields: [{key, label, kind: 'text'|'file', text?, file?}]}]
 const META = new Set(['checkpointCheck', 'doneCheck', 'checkpoints', 'checkpointsChecked', 'worktree', 'media', 'cliagents_session_id', 'replay_limited', 'text', 'lite_cancelled', 'documentVersions', 'a2ui'])
-export function historyOf(todos = [], forms = {}, { exclude = null, textMax = 6000 } = {}) {
+export function historyOf(todos = [], forms = {}, { exclude = null, textMax = 6000, outputs = {} } = {}) {
   const at = (t) => new Date(t.end_date || t.updated_at || t.start_date || 0).getTime() || 0
   const latest = new Map()
   for (const t of todos) {
@@ -181,12 +184,18 @@ export function historyOf(todos = [], forms = {}, { exclude = null, textMax = 60
       const s = String(v)
       return { key, label, kind: 'text', text: s.slice(0, textMax), cut: s.length > textMax }
     }
-    const named = (form?.fields || []).map((f) => one(f.key, f.text || f.key, vals[f.key])).filter(Boolean)
+    // (a choice by its words)
+    const said = (f, v) => optionsOf(f.items).find((o) => o.value === String(v))?.label ?? v
+    const viaA2ui = !!vals.a2ui && vals.result != null
+    // (a form of the decision alone: 「결과」 says what was chosen, beside the step's items)
+    const pairOnly = viaA2ui && isDecisionPair(form) && form.fields.length === 2
+    const named = (form?.fields || []).filter((f) => !(pairOnly && f.key === DECISION)).map((f) => one(f.key, f.text || f.key, said(f, vals[f.key]))).filter(Boolean)
     const keys = new Set((form?.fields || []).map((f) => f.key))
     // (handed in through the step's input screen — lib/stepUi: 「결과」 already says every field by its name; the screen's own keys are not repeated)
-    const viaScreen = !!vals.a2ui && vals.result != null && (!form || keys.has('result'))
-    if (viaScreen && !keys.has('result')) named.push(one('result', '결과', vals.result))
-    const rest = Object.entries(vals).filter(([k, v]) => !keys.has(k) && (!viaScreen || fileOf(v))).map(([k, v]) => one(k, k.replace(/_/g, ' '), v)).filter(Boolean)
+    const viaScreen = viaA2ui && (!form || pairOnly || keys.has('result'))
+    if (viaScreen && !keys.has('result')) named.unshift(one('result', '결과', vals.result))
+    const nameOf = (k, v) => (outputs?.[t.activity_id] || []).find((o) => o?.key === k)?.name || (viaScreen && fileOf(v) ? '문서' : k.replace(/_/g, ' '))
+    const rest = Object.entries(vals).filter(([k, v]) => !keys.has(k) && (!viaScreen || fileOf(v))).map(([k, v]) => one(k, nameOf(k, v), v)).filter(Boolean)
     const fields = [...named, ...rest]
     if (t.output_url) fields.push({ key: 'output_url', label: '결과 문서', kind: 'file', file: { name: '결과 문서', url: t.output_url } })
     return { todoId: String(t.id), activity: String(t.activity_id), name: t.activity_name || String(t.activity_id), by: t.username || null, at: at(t) || null,

@@ -2,6 +2,7 @@
 import express from 'express'
 import crypto from 'node:crypto'
 import { config } from '../config.js'
+import { L } from '../lib/lang.js'
 import { q, admin } from '../lib/supa.js'
 import * as proc from '../lib/processes.js'
 import { hiddenTodos, hideTodo } from '../lib/homeCards.js'
@@ -10,6 +11,7 @@ import { updateMessage } from '../lib/store.js'
 import { saveGenerated, installGeneratedSkills } from '../lib/generated.js'
 import { markOpened } from '../lib/improve/signal.js'
 import { retryNow } from '../lib/stepRetry.js'
+import { NAMES } from '../lib/boards/permits.js'
 import { linkInstance } from '../lib/folders/threadFolders.js'
 
 export function processRoutes(auth) {
@@ -67,13 +69,26 @@ export function processRoutes(auth) {
     await hideTodo(req.user.id, t.id, t.activity_name)
     res.json({ ok: true })
   })
-  r.get('/todos/:id', auth, async (req, res) => {
-    const d = await proc.getTodo(req.params.id, { ui: req.query.screen === 'work' ? 'work' : 'card' })
+  // a work item — its words, draft and activity — is read by whoever may see its case (lib/processes.js readableTodo: 404 · 403)
+  const seen = (fn) => async (req, res) => {
+    try { await proc.readableTodo(req.params.id, req.user); await fn(req, res) } catch (e) {
+      if (!e.status) console.warn('[todos]', e.message)
+      if (!res.headersSent) res.status(e.status || 500).json({ error: e.status ? e.message : L('할 일을 읽지 못했어요.', "The work item couldn't be read."), ...(e.code ? { code: e.code } : {}) })
+    }
+  }
+  r.get('/todos/:id', auth, seen(async (req, res) => {
+    const d = await proc.getTodo(req.params.id, { ui: true, me: req.user })
     if (!d) return res.status(404).end()
     // the assignee opening the item is when the person started on it (lib/improve/signal.js)
     markOpened(d.todo, req.user).catch((e) => console.warn('[improve] opened', e.message))
+    // the file the step leaves, on the chat's card as on the work screen (lib/boards/deliverable.js — change process-board-case-flow D11)
+    if (d.uiPlain && d.may) {
+      const { docOfTodo } = await import('../lib/boards/deliverable.js')
+      const doc = docOfTodo(d)
+      if (doc) Object.assign(d, { doc, may: { ...d.may, document: { ...d.may.decide, label: NAMES.document() } } })
+    }
     res.json(d)
-  })
+  }))
   // save a generated definition (deepagents process_result) the way the process-gpt UI's save button does
   r.post('/drafts/:msgId/save', auth, async (req, res) => {
     const [m] = await q(`select m.* from pro_messages m join pro_threads t on t.id=m.thread_id where m.id=$1 and t.user_id=$2 and m.kind='process_draft'`, [req.params.msgId, req.user.id])
@@ -91,16 +106,12 @@ export function processRoutes(auth) {
   })
 
   // Home action → the instance page, where the form is (no card in the chat)
-  r.post('/todos/:id/open', auth, async (req, res) => {
-    const d = await proc.getTodo(req.params.id)
-    if (!d) return res.status(404).end()
-    res.json({ instId: d.todo.proc_inst_id })
-  })
+  r.post('/todos/:id/open', auth, seen(async (req, res) => res.json({ instId: (await proc.readableTodo(req.params.id, req.user)).proc_inst_id })))
   // What an agent did on a step: process-gpt's events log (tool calls, shell commands, notices).
-  r.get('/todos/:id/events', auth, async (req, res) => {
+  r.get('/todos/:id/events', auth, seen(async (req, res) => {
     const rows = await q(`select timestamp, event_type, crew_type, data from events where todo_id=$1 order by timestamp asc, id asc limit 800`, [req.params.id])
     res.json(rows)
-  })
+  }))
 
   // 「다시 시도」 on an agent step that stopped on an error (lib/stepRetry.js)
   r.post('/todos/:id/retry', auth, async (req, res) => {
@@ -110,7 +121,6 @@ export function processRoutes(auth) {
 
   r.post('/todos/:id/submit', auth, async (req, res) => {
     try {
-      await engine.assertCanSubmit(req.user, req.params.id)
       res.json(await engine.submitTodo({ me: req.user, session: req.session, todoId: req.params.id, values: req.body.values || {}, messageId: req.body.messageId, a2ui: req.body.a2ui || null,
         decision: req.body.decision && typeof req.body.decision === 'object' ? { to: String(req.body.decision.to || '').slice(0, 300), reason: String(req.body.decision.reason || '').slice(0, 1000) } : null }))
     } catch (e) { console.warn('[submit]', e.message); res.status(e.status || 500).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }) }
@@ -121,7 +131,7 @@ export function processRoutes(auth) {
     const { name, type, data } = req.body
     const buf = Buffer.from(String(data).split(',')[1] || '', 'base64')
     if (buf.length > 20 * 1024 * 1024) return res.status(413).json({ error: 'too large' })
-    const key = `${config.tenantId}/pgpt-pro/${req.user.id}/${crypto.randomUUID()}-${name.replace(/[^\w.\-가-힣]/g, '_')}`
+    const key = `${config.tenantId}/pgpt-pro/${req.user.id}/${crypto.randomUUID()}-${String(name || 'file').replace(/[^\w.-]/g, '_')}` // (storage keys are ASCII; the name goes beside the address)
     const { error } = await admin.storage.from('files').upload(key, buf, { contentType: type || 'application/octet-stream' })
     if (error) return res.status(500).json({ error: error.message })
     const { data: pub } = admin.storage.from('files').getPublicUrl(key)

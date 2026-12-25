@@ -142,7 +142,7 @@ export async function agentId() {
 }
 
 // (what a snapshot's contract looks like: a new word here makes new snapshots; a case that runs keeps the one it started on)
-const CONTRACT = 'decide1'
+const CONTRACT = 'decide2'
 // the snapshot's process definition contract (process-gpt's generation contract, saved with its own save path)
 // lanes: the lanes of the case it is made for (lanes.js freezeLanes — who does each role's steps, its agents in order, its template folders);
 // none (null): every step as its definition says, as before. A step its lane decides stays in its role's lane, the lane's agent on it.
@@ -241,7 +241,7 @@ export async function contractOf(view, entry, theta, { starterRole = '담당자'
     // a split with a learned condition uses it; without one, the most common branch is the default flow
     const options = decides.get(x)
     // the person's decision, as the engine computes it: only this step's form is read (「<form>: <expression>」)
-    const chosen = (to) => { const o = options?.find((y) => y.to === to); return o ? { conditionFunction: `${pid}_${node(x)}_form: ${DECISION} == ${JSON.stringify(o.value)}`, way: o.kind } : {} }
+    const chosen = (to) => { const o = options?.find((y) => y.to === to); return o ? { conditionFunction: `${pid}_${node(x)}_form: ${DECISION} == ${JSON.stringify(o.value)}`, way: o.kind, ...(o.roles?.length ? { roles: o.roles } : {}) } : {} }
     outs.forEach((f, i) => seq(g, node(f.to), {
       condition: conds.length ? condOf(f) : '',
       name: condOf(f) || (f === best ? `가장 흔함 ${Math.round(f.p * 100)}%` : `${Math.round(f.p * 100)}%`),

@@ -3,7 +3,11 @@
 // exclusive gateways: starting an instance (the first step's work item handed in with the start form) and handing in a work item, then
 // the next steps — current_activity_ids (several in a parallel part; a join waits for all its branches), a work item for each next step
 // for its role's person (the instance's role_bindings), COMPLETED at the end. An exclusive gateway takes the way whose condition
-// 「<field> == '<value>'」 the handed-in values meet, else the way without a condition. This is the test's stand-in, not the product.
+// 「<field> == '<value>'」 the handed-in values meet, else the way without a condition. A way with an expression (sequence properties
+// conditionFunction, 「<form id>: <expression>」 or the expression alone) is taken by computing it over what the forms were handed in with — the
+// scoped form's fields only, else every form's — as the engine's polling does; the lowest priority wins, and none met: the default way. The
+// little reader below is written apart from the product's own (server/lib/stepUi/cond.js) on purpose: a test compares the two.
+// This is the test's stand-in, not the product.
 // The instance's name, as the engine does it (change instance-name-ai · completion instance-semantic-naming): made with the definition's
 // name as a placeholder, the start's name_language kept with it (variables_data __name_language), then named by the naming step from the
 // first hand-in — POST <naming>/generate-name of a real completion when `naming` is given (its real naming code and whatever model it has),
@@ -44,6 +48,46 @@ export async function startFakeCompletion({ q, port = 0, naming = null, nameDela
   return { port: p, url: `http://127.0.0.1:${p}`, calls, names, close: () => new Promise((ok) => srv.close(ok)) }
 }
 
+// a Python expression of names, texts, numbers, True/False/None, comparisons, in, and/or/not, brackets → its value; what it can't read throws
+export function pyEval(src, env) {
+  const ts = [...String(src).matchAll(/\s*('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|[<>=!]=|[<>()[\],]|\d+(?:\.\d+)?|[\p{L}_][\p{L}\p{N}_]*|\S)/gu)].map((m) => m[1])
+  let i = 0
+  const next = (x) => (ts[i] === x ? (i++, true) : false)
+  const need = (x) => { if (!next(x)) throw new Error(`expected ${x} at ${ts[i]}`) }
+  const or = () => { let v = and(); while (next('or')) { const r = and(); v = v || r } return v }
+  const and = () => { let v = not(); while (next('and')) { const r = not(); v = v && r } return v }
+  const not = () => (next('not') ? !not() : compare())
+  const compare = () => {
+    const a = atom(), op = ts[i]
+    if (op === 'not' && ts[i + 1] === 'in') { i += 2; return !atom().includes(a) }
+    if (!['==', '!=', '<', '>', '<=', '>=', 'in'].includes(op)) return a
+    i++
+    const b = atom()
+    if (op === '==') return a === b
+    if (op === '!=') return a !== b
+    if (op === 'in') return b.includes(a)
+    if (typeof a !== typeof b) throw new Error('TypeError')
+    return { '<': a < b, '>': a > b, '<=': a <= b, '>=': a >= b }[op]
+  }
+  const atom = () => {
+    const x = ts[i++]
+    if (x === undefined) throw new Error('unexpected end')
+    if (x === '(') { const v = or(); need(')'); return v }
+    if (x === '[') { const l = []; while (!next(']')) { l.push(atom()); next(',') } return l }
+    if (/^'/.test(x)) return x.slice(1, -1).replace(/\\(.)/g, '$1')
+    if (/^"/.test(x)) return JSON.parse(x)
+    if (/^\d/.test(x)) return Number(x)
+    const word = { True: true, False: false, None: null }
+    if (x in word) return word[x]
+    if (/^[\p{L}_]/u.test(x) && Object.hasOwn(env, x)) return env[x]
+    throw new Error(`NameError ${x}`)
+  }
+  const v = or()
+  if (i < ts.length) throw new Error(`left over ${ts[i]}`)
+  return v
+}
+const props = (x) => { const p = x?.properties; if (p && typeof p === 'object') return p; try { return JSON.parse(p || '{}') || {} } catch { return {} } }
+
 const SEOUL = "(now() at time zone 'Asia/Seoul')"
 async function complete(q, tenant, input, { nameStep, nameDelayMs }) {
   const defId = String(input.process_definition_id || '')
@@ -81,7 +125,20 @@ async function complete(q, tenant, input, { nameStep, nameDelayMs }) {
   const done = new Set((await q(`select activity_id from todolist where proc_inst_id=$1 and status='DONE'`, [instId])).map((r) => r.activity_id))
   const next = new Set()
   let end = false
-  const cond = (x) => { const m = /^\s*(\w+)\s*==\s*'([^']*)'\s*$/.exec(x.condition || ''); return m && String(values[m[1]] ?? '') === m[2] }
+  // what the case's forms hold: {form id: values}
+  const forms = {}
+  for (const r of await q(`select output from todolist where proc_inst_id=$1 and status='DONE' order by end_date, updated_at`, [instId])) Object.assign(forms, r.output || {})
+  const cond = (x) => {
+    const fn = String(props(x).conditionFunction || '').trim()
+    if (fn) {
+      const at = fn.indexOf(':'), id = at > 0 ? fn.slice(0, at).trim() : ''
+      const scoped = Object.hasOwn(forms, id)
+      try { return !!pyEval(scoped ? fn.slice(at + 1) : fn, scoped ? forms[id] : Object.assign({}, ...Object.values(forms))) } catch { return false }
+    }
+    const m = /^\s*(\w+)\s*==\s*'([^']*)'\s*$/.exec(x.condition || ''); return m && String(values[m[1]] ?? '') === m[2]
+  }
+  const isDefault = (x) => ['default', 'isDefault', 'defaultFlow', 'default_flow'].some((k) => props(x)[k] === true)
+  const rank = (x) => Number.parseInt(props(x).priority, 10) || 0
   const outs = (id) => def.sequences.filter((x) => x.source === id)
   const visit = (t, seen = new Set()) => {
     if (seen.has(t)) return
@@ -91,7 +148,7 @@ async function complete(q, tenant, input, { nameStep, nameDelayMs }) {
       const into = def.sequences.filter((x) => x.target === t)
       // a join: on only when every branch into it is done
       if (gw.type === 'parallelGateway' && into.length > 1 && !into.every((x) => done.has(x.source))) return
-      if (gw.type === 'exclusiveGateway') { const way = outs(t).find(cond) || outs(t).find((x) => !x.condition); if (way) visit(way.target, seen); return }
+      if (gw.type === 'exclusiveGateway') { const way = outs(t).filter(cond).sort((a, b) => rank(a) - rank(b))[0] || outs(t).find(isDefault) || outs(t).find((x) => !x.condition && !props(x).conditionFunction); if (way) visit(way.target, seen); return }
       for (const x of outs(t)) visit(x.target, seen)
       return
     }

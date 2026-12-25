@@ -18,10 +18,17 @@ export function holds(me, todo) {
 export const RULES = {
   decide: ['holder'], feedback: ['holder'], document: ['holder'],
   ask: ['seer'], notify: ['seer'],
-  retry: ['party', 'admin'], resend: ['party', 'admin'],
+  retry: ['seer'], resend: ['party', 'admin'], // (as before this change — D15)
   release: ['starter', 'admin'],
   discard: ['opener', 'admin'],
   project: ['seer'], unlink: ['linked', 'admin'],
+}
+
+// what each is called where it is explained (the help, the conversation's answer)
+export const NAMES = {
+  decide: () => L('결정해서 내기', 'Decide and hand in'), feedback: () => L('에이전트에게 피드백', 'Feedback to the agent'), document: () => L('문서 고치기 · 초안 다시 쓰기', 'Edit or rewrite the document'),
+  ask: () => L('질문하기', 'Ask a question'), notify: () => L('관리자에게 알리기', 'Tell the administrators'), retry: () => L('다시 시도', 'Try again'), resend: () => L('다시 진행', 'Move it on again'),
+  release: () => L('기다리는 단계 시작', 'Start the waiting step'), discard: () => L('버리기', 'Discard'), project: () => L('프로젝트에 묶기', 'Put on a project'), unlink: () => L('프로젝트에서 빼기 · 옮기기', 'Take off or move the project'),
 }
 
 // is: {holder, starter, admin, party, opener, linked} (seer is a given: the case was read) → may this person?
@@ -47,7 +54,7 @@ const AS = {
 
 // What the screen says of one action: may this person, why not in a line, and who may now — by name.
 // people: {holder: [{id, name}], admin: […], …} — names every teammate sees (the case's own people and the company's administrators) · role: the step's
-// role · me → {ok, why?, who: [{id, name, as, me?}], none?, next?}
+// role · me → {label, ok, why?, who: [{id, name, as, me?}], none?, next?}
 export function explainMay(action, is, { people = {}, role = '', me = null } = {}) {
   const ok = allowed(action, is)
   const kinds = (RULES[action] || []).filter((k) => k !== 'seer')
@@ -68,5 +75,5 @@ export function explainMay(action, is, { people = {}, role = '', me = null } = {
     if (none) next = admins.length ? L(`관리자(${admins.map((p) => p.name).join(', ')})에게 맡을 사람을 정해 달라고 하세요.`, `Ask an administrator (${admins.map((p) => p.name).join(', ')}) to choose who does it.`) : L('회사 설정에서 이 역할을 맡을 사람을 정해야 해요.', 'Someone has to be set for this role in the company settings.')
     else if (others.length) next = L(`${others[0]} 님에게 부탁하세요.`, `Ask ${others[0]}.`)
   }
-  return { ok, ...(ok ? {} : { why: none || whyNot(action) }), who, ...(everyone ? { everyone: true } : {}), ...(none ? { none, ask: admins.map((p) => ({ id: p.id, name: p.name })) } : {}), ...(next ? { next } : {}) }
+  return { label: NAMES[action]?.() || action, ok, ...(ok ? {} : { why: none || whyNot(action) }), who, ...(everyone ? { everyone: true } : {}), ...(none ? { none, ask: admins.map((p) => ({ id: p.id, name: p.name })) } : {}), ...(next ? { next } : {}) }
 }

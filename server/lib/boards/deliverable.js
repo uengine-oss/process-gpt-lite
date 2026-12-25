@@ -6,13 +6,17 @@
 // 여는 법은 꼴이 정한다(KINDS): 문서 · 표 · 발표자료 · 한글은 이음오피스 편집기, 영상 · 소리는 재생기, 그림은 그림, 그 밖은 내려받기. 새 꼴은 이 표에
 // 한 줄이면 된다. 초안을 만드는 쪽은 상관하지 않는다: 누가 만들든 단계의 초안 · 결과에 {url, name} (또는 에이전트 실행기의 {path, name}) 이면 된다.
 import { editable, extOf } from '../office.js'
+import { bindable } from '../stepUi/fields.js'
 
 export { extOf }
 
 const KINDS = { mp4: 'video', webm: 'video', mov: 'video', mp3: 'audio', wav: 'audio', png: 'image', jpg: 'image', jpeg: 'image', webp: 'image' }
-export const showAs = (name) => (editable(name) ? 'editor' : KINDS[extOf(name)] || 'file')
+// (a video, a sound and a picture are looked at here — their own editors are another work's)
+export const showAs = (name) => KINDS[extOf(name)] || (editable(name) ? 'editor' : 'file')
 export const formatOf = (x) => String(x || '').trim().toLowerCase().replace(/^\./, '')
-const knownFormat = (f) => showAs(`x.${f}`) !== 'file'
+// (formats with no viewer here: taken and downloaded)
+const PLAIN_FILES = ['pdf', 'hwp', 'zip', 'csv', 'txt', 'md', 'dwg', 'svg', 'json']
+export const knownFormat = (f) => showAs(`x.${formatOf(f)}`) !== 'file' || PLAIN_FILES.includes(formatOf(f))
 const typeOf = (f) => String(f?.type || '').replace(/-field$/, '')
 
 // the keys Lite's own steps leave a file under (run.js · stepdoc.js · mining/worker.js)
@@ -30,23 +34,43 @@ export function fileOf(v) {
 
 // What file this step leaves → {format, name, key} | null (it leaves none)
 export function wantedOf({ step = {}, form = null } = {}) {
-  const out = (Array.isArray(step.outputs) ? step.outputs : []).filter((o) => o && typeof o === 'object').map((o) => ({ name: String(o.name || ''), format: formatOf(o.format) })).find((o) => knownFormat(o.format))
+  const out = (Array.isArray(step.outputs) ? step.outputs : []).filter((o) => o && typeof o === 'object').map((o) => ({ name: String(o.name || ''), format: formatOf(o.format), key: bindable(o.key) ? String(o.key) : '' })).find((o) => knownFormat(o.format))
   const field = (form?.fields || []).find((f) => typeOf(f) === 'file')
   if (!out && !field) return null
-  return { format: out?.format || (knownFormat(formatOf(field?.format)) ? formatOf(field.format) : ''), name: out?.name || field?.text || '', key: field?.key || FILE_KEYS[0], field: !!field }
+  return { format: out?.format || (knownFormat(formatOf(field?.format)) ? formatOf(field.format) : ''), name: out?.name || field?.text || '', key: field?.key || out?.key || FILE_KEYS[0], field: !!field }
 }
 
+// the file kept among a step's values: under its own key, or where Lite's own steps leave one
+export const fileIn = (want, values) => { for (const k of new Set([want?.key, ...FILE_KEYS].filter(Boolean))) { const f = fileOf(values?.[k]); if (f) return { at: k, file: f } } return null }
+
+// ---------- who writes a draft of each format (design.md D11 · 계약 I4) ----------
+// writers[format] = async ({todo, step, ask}) => ({url, name, summary?})
+//   todo — the work item's row · step — {name, instruction, description, checkpoints, outputs, label, earlier (the earlier steps' outputs as text),
+//   file, text (the document now and its words, when there is one), owner, threadId} · ask — the reviewer's words ('' the first time)
+// Word is Lite's own (ontology/stepdoc.js writeWord). Another module adds its format with registerWriter — a format without one says so, and the person
+// uploads the file: no format pretends to be written.
+const writers = { docx: async (x) => (await import('../ontology/stepdoc.js')).writeWord(x) }
+export function registerWriter(format, write) {
+  if (typeof write !== 'function' || !knownFormat(format)) throw new Error(`registerWriter: a known file format and a function (${format})`)
+  writers[formatOf(format)] = write
+}
+export const writerOf = (format) => writers[formatOf(format)] || null
+
 // The step's file as the work screen shows it. values: the step's own (the draft, or what was handed in) · drafting · failed: the agent's side
-// → null | {key, format, label, state: 'ready' | 'drafting' | 'failed' | 'none', file?: {url, name}, show?}
+// → null | {key, format, label, writes (the agent can write this format), state: 'ready' | 'drafting' | 'failed' | 'none', file?: {url, name}, show?}
 //   A step whose definition names no file still shows one its agent left under Lite's own keys.
 export function deliverableOf({ step, form, values = {}, drafting = false, failed = false } = {}) {
   const want = wantedOf({ step, form })
-  const keys = [want?.key, ...FILE_KEYS].filter(Boolean)
-  const key = keys.find((k) => fileOf(values?.[k]))
-  const file = key ? fileOf(values[key]) : null
+  const kept = fileIn(want, values)
+  const key = kept?.at, file = kept?.file || null
   if (!want && !file) return null
-  const base = { key: key || want.key, format: want?.format || extOf(file.name), label: want?.name || '' }
+  const base = { key: want?.key || key, format: want?.format || extOf(file.name), label: want?.name || '', writes: !!writerOf(want?.format || extOf(file?.name)) }
   if (drafting) return { ...base, state: 'drafting', ...(file ? { file, show: showAs(file.name) } : {}) }
   if (file) return { ...base, state: 'ready', file, show: showAs(file.name) }
   return { ...base, state: failed ? 'failed' : 'none' }
+}
+// the same for a work item read by itself (GET /todos/:id — the chat's card): d — processes.js getTodo's
+export function docOfTodo({ todo: t, step, form, values }) {
+  const st = String(t.draft_status || ''), agent = !!t.agent_orch && !String(t.agent_orch).startsWith('none')
+  return deliverableOf({ step, form, values, drafting: agent && (['STARTED', 'FB_REQUESTED'].includes(st) || (!t.draft && !st)), failed: st === 'FAILED' })
 }

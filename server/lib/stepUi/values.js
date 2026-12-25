@@ -169,16 +169,11 @@ export function readSubmit(msg, { values, action } = {}, limits = {}, { all = nu
   return { values: form, button: { id: button.id, name: button.name, label: button.label, primary: button.primary } }
 }
 
-// The text the next steps read (runmode.js earlierOfCase reads `result`): the pressed button when the screen offered more than one,
-// then each filled input as 「label: value」 — a long text on the lines below its label. Plain formatting, no reading of meaning.
-export function resultText(msg, values, button, lang = 'ko') {
-  const cs = msg.createSurface
-  const en = lang === 'en'
-  const lines = []
-  if (buttonsOf(cs).length > 1 && button?.label) lines.push(`${en ? 'Decision' : '결정'}: ${button.label}`)
-  for (const { c, key } of inputsOf(cs)) {
+// Each filled input by the words on it, as a person reads it: [{key, label, shown}] — an empty one is left out (a box not ticked says so)
+export function shownOf(msg, values, lang = 'ko') {
+  const en = lang === 'en', out = []
+  for (const { c, key } of inputsOf(msg.createSurface)) {
     const v = values[key]
-    const label = typeof c.label === 'string' && c.label.trim() ? c.label.trim() : key
     let shown
     if (c.component === 'CheckBox') shown = v ? (en ? 'Yes' : '예') : (en ? 'No' : '아니요')
     else if (c.component === 'ChoicePicker') {
@@ -187,7 +182,20 @@ export function resultText(msg, values, button, lang = 'ko') {
       shown = v.map((x) => names.get(x) || x).join(', ')
     } else if (v === '' || v === undefined || v === null) continue
     else shown = String(v)
-    lines.push(shown.includes('\n') ? `${label}:\n${shown}` : `${label}: ${shown}`)
+    out.push({ key, label: typeof c.label === 'string' && c.label.trim() ? c.label.trim() : key, shown })
   }
+  return out
+}
+// a screen whose fields the model made up (the definition lists none): what was filled in, by its label — never by the model's keys (D10)
+export const extraOf = (msg, values, lang) => shownOf(msg, values, lang).reduce((o, { label, shown }) => { let k = label; for (let n = 2; k in o; n++) k = `${label} (${n})`; o[k] = shown; return o }, {})
+
+// The text the next steps read (runmode.js earlierOfCase reads `result`): the pressed button when the screen offered more than one,
+// then each filled input as 「label: value」 — a long text on the lines below its label. Plain formatting, no reading of meaning.
+export function resultText(msg, values, button, lang = 'ko') {
+  const cs = msg.createSurface
+  const en = lang === 'en'
+  const lines = []
+  if (buttonsOf(cs).length > 1 && button?.label) lines.push(`${en ? 'Decision' : '결정'}: ${button.label}`)
+  for (const { label, shown } of shownOf(msg, values, lang)) lines.push(shown.includes('\n') ? `${label}:\n${shown}` : `${label}: ${shown}`)
   return lines.join('\n')
 }

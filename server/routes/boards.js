@@ -39,8 +39,10 @@ export function boardRoutes(auth) {
   r.post('/work/todos/:todoId/feedback', auth, h((req) => W.feedback(req.user, req.params.todoId, { text: text(req.body?.text), values: req.body?.values, surface: str(req.body?.surface) })))
   // the file a step leaves (lib/boards/deliverable.js — change process-board-case-flow D11): the editor's saved copy kept as the step's file, and its
   // draft written here (the first one when no agent did, or again from the reviewer's words)
-  r.put('/work/todos/:todoId/document', auth, h((req) => W.keepDocument(req.user, req.params.todoId, { url: text(req.body?.url).slice(0, 2000) })))
+  r.put('/work/todos/:todoId/document', auth, h((req) => W.keepDocument(req.user, req.params.todoId, { url: text(req.body?.url).slice(0, 2000), name: str(req.body?.name), uploaded: req.body?.uploaded === true })))
   r.post('/work/todos/:todoId/document', auth, h((req) => W.writeDocument(req.user, req.params.todoId, { ask: text(req.body?.ask) })))
+  // what the agent is doing on a step, in a line or two (lib/boards/activity.js — D13)
+  r.get('/work/todos/:todoId/activity', auth, h(async (req) => (await import('../lib/boards/activity.js')).activityOf(req.user, req.params.todoId)))
   r.post('/work/:instId/ask', auth, h((req) => W.ask(req.user, req.params.instId, { text: text(req.body?.text), step: str(req.body?.step) })))
   r.post('/work/:instId/discard', auth, h((req) => W.discard(req.user, req.params.instId, { reason: text(req.body?.reason) })))
   r.post('/work/:instId/notify', auth, h((req) => W.notifyStuck(req.user, req.params.instId, { step: str(req.body?.step) })))

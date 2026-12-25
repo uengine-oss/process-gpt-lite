@@ -100,13 +100,9 @@ export async function sweep({ now = new Date(), instId = null } = {}) {
 
 // 「다시 시도」 by a person who can see the instance: queue it now, with a fresh automatic budget
 export async function retryNow(me, todoId, canSee) {
-  const [t] = await q(`select id::text as id, proc_inst_id, user_id, draft_status::text as draft_status, status::text as status, agent_orch from todolist where id::text=$1 and tenant_id=$2`, [String(todoId), T()])
+  const [t] = await q(`select id::text as id, proc_inst_id, draft_status::text as draft_status, status::text as status, agent_orch from todolist where id::text=$1 and tenant_id=$2`, [String(todoId), T()])
   if (!t) throw Object.assign(new Error(L('작업 항목을 찾지 못했어요.', "I couldn't find the work item.")), { status: 404 })
   if (!(await canSee(t.proc_inst_id, me))) throw Object.assign(new Error(L('이 프로세스를 볼 권한이 없어요.', "You don't have access to this process.")), { status: 403 })
-  // (the same rule the work screen shows — lib/boards/permits.js: a participant, the step's person or an administrator)
-  const [i] = await q('select participants from bpm_proc_inst where proc_inst_id=$1 and tenant_id=$2', [t.proc_inst_id, T()])
-  const { assertMay, partyOf } = await import('./boards/permits.js')
-  assertMay('retry', { party: partyOf(me, { participants: i?.participants || [], todo: t }), admin: await (await import('./team.js')).isAdmin(me) })
   if (!t.agent_orch || t.draft_status !== 'FAILED' || t.status !== 'IN_PROGRESS') throw Object.assign(new Error(L('실패한 에이전트 단계만 다시 시도할 수 있어요.', 'Only a failed agent step can be retried.')), { status: 409 })
   await requeue(t.id)
   await q(`insert into pro_step_retries (todo_id, tenant_id, proc_inst_id, manual, retried_at, updated_at) values ($1,$2,$3,1,now(),now())

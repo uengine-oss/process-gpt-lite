@@ -88,7 +88,8 @@ export async function setEngine(me, engine) {
 export function waysOut(view, x, theta, opts) {
   const { flows } = unfold(view, x, theta, opts)
   const outs = flows.filter((f) => f.from === x).map((f) => ({ to: f.to, p: f.p || 0, cond: f.cond || '', condInfo: f.cond_cases || null, pinned: !!f.pinned, decided: !!f.decided, synthetic: !!f.synthetic,
-    ...(f.required ? { required: f.required } : {}) }))
+    // (the roles the way names: only people of them among the step's holders take it — lib/stepUi/ways.js)
+    ...(f.roles?.length ? { roles: f.roles } : {}), ...(f.required ? { required: f.required } : {}) }))
   return { outs, par: parallelPair(view.edges, flows, x) }
 }
 
@@ -759,7 +760,7 @@ export async function setBinding(me, caseId, { role, userId } = {}) {
 }
 
 // a map case's work item as Lite's 할 일 opens it (processes.js getTodo): its activity and form from the task (the snapshot's per-step form)
-export async function todoView(t, { ui: withUi = true } = {}) {
+export async function todoView(t, { ui: withUi = true, me = null } = {}) {
   const [s] = await q(`select s.act, s.via, c.trigger, c.request from pro_case_steps s left join pro_po_cases c on c.id = s.case_id where s.todo_id=$1`, [t.id])
   const act = s?.act || {}
   const formId = String(act.tool || '').startsWith('formHandler:') ? act.tool.slice(12) : `${t.activity_id}_form`
@@ -775,7 +776,7 @@ export async function todoView(t, { ui: withUi = true } = {}) {
   const asked = s?.via?.intake && !t.draft && !t.output ? requestText(s.request) : ''
   const vals = t.draft || t.output || (asked ? { result: asked } : {})
   // the step's input screen, made for this case and step (lib/stepUi — A2UI v1.0): ui next to form
-  const ui = !withUi ? {} : await import('../stepUi/index.js').then((U) => U.viewFor(t, { values: vals[formId] || vals })).catch((e) => { console.warn('[step-ui] view', e.message); return {} })
+  const ui = !withUi ? {} : await import('../stepUi/index.js').then((U) => U.viewFor(t, { values: vals[formId] || vals, me })).catch((e) => { console.warn('[step-ui] view', e.message); return {} })
   return { todo: t, step, form, instName: s?.trigger?.subject || t.activity_name, values: vals[formId] || vals, ...ui }
 }
 
