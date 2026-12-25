@@ -5,6 +5,7 @@ import { config } from '../config.js'
 import { failures } from './stepRetry.js'
 import { L } from './lang.js'
 import { checkpointsOf } from './ontology/checkpoints.js'
+import { labelOf } from './instanceName.js'
 
 const T = () => config.tenantId
 
@@ -94,6 +95,9 @@ export async function getDefinition(id) {
   const first = steps.find((s) => s.kind === 'human' || s.kind === 'agent')
   return {
     id: r.id, name: r.name, description: describe(r.description, def),
+    // the definition's instance name pattern (Classic's instanceNamePattern): completion's naming step follows it, and a name it makes
+    // with the instance's id in it is not taken for a mechanical one (lib/instanceName.js)
+    namePattern: typeof def.instanceNamePattern === 'string' && def.instanceNamePattern !== 'null' ? def.instanceNamePattern : '',
     roles: (def.roles || []).map((x) => x.name),
     steps,
     // the arrows between the steps (the work screen says what comes after a step that did not move on — lib/boards/workRules.js nextOf)
@@ -133,10 +137,11 @@ export async function canSeeInstance(instId, me) {
   return !!hit
 }
 
+// display_name: what a screen shows for the case (lib/instanceName.js — its own name once it has a meaningful one, else 「<process> · <start>」)
 export async function listInstances({ userEmail, userId, status, limit = 30 }) {
-  return q(
+  const rows = await q(
     `select i.proc_inst_id, i.proc_inst_name, i.proc_def_id, i.status, i.current_activity_ids, i.start_date, i.end_date, i.updated_at,
-            d.name as def_name,
+            d.name as def_name, nullif(d.definition->>'instanceNamePattern', 'null') as name_pattern,
             -- a case of the company's process map (lib/ontology): its case, its engine (map: 지도에서 바로 — no definition) and who started it
             oc.id as case_id, oc.engine, oc.bundle as case_proc, (select coalesce(nullif(u.username,''), u.email) from users u where u.id = oc.started_by and u.tenant_id = i.tenant_id) as starter_name,
             exists (select 1 from todolist t where t.proc_inst_id=i.proc_inst_id
@@ -153,6 +158,7 @@ export async function listInstances({ userEmail, userId, status, limit = 30 }) {
        and ${INVOLVED}
      order by coalesce(i.updated_at, i.start_date at time zone '${ENGINE_TZ}') desc nulls last limit $5`,
     [T(), userEmail, userId, status || null, limit])
+  return rows.map(({ name_pattern, ...r }) => ({ ...r, display_name: labelOf(r, { name: r.def_name || '', namePattern: name_pattern || '' }) }))
 }
 
 // Everything needed to draw one instance: definition steps with live status, work items, outputs.
@@ -215,7 +221,7 @@ export async function getInstance(instId, me) {
   }
   // each step's form (step id → {id, fields}) — the work screen's tabs show an earlier step's output with its field names (lib/boards/work.js)
   const stepForms = Object.fromEntries((def?.steps || []).map((s, i) => [s.id, forms[i] ? { id: forms[i].id, fields: forms[i].fields || [] } : null]))
-  return { inst, def, steps, todos, artifacts, forms: stepForms }
+  return { inst: { ...inst, display_name: labelOf(inst, def) }, def, steps, todos, artifacts, forms: stepForms }
 }
 
 // A file's name from its link: the last path part when it names a file (…/견적서.xlsx), else the fallback —
@@ -260,7 +266,7 @@ function flattenOutput(t) {
 export async function myTodos(me) {
   const rows = await q(
     `select t.id, t.proc_inst_id, t.proc_def_id, t.activity_id, t.activity_name, t.status, t.start_date, t.due_date, t.description,
-            i.proc_inst_name, d.name as def_name
+            i.proc_inst_name, i.start_date as inst_start, d.name as def_name, nullif(d.definition->>'instanceNamePattern', 'null') as name_pattern
      from todolist t left join bpm_proc_inst i on i.proc_inst_id=t.proc_inst_id
      left join proc_def d on d.id=t.proc_def_id and d.tenant_id=t.tenant_id
      where t.tenant_id=$1
@@ -271,13 +277,14 @@ export async function myTodos(me) {
      order by t.start_date desc nulls last limit 20`, [T(), me.email, me.id])
   // a map process's step still waiting for its owner's 「진행」(lib/ontology/runmode.js) is not on anyone's list yet
   const held = await import('./ontology/runmode.js').then((m) => m.heldTodos(rows.map((t) => t.id))).catch(() => new Set())
-  return held.size ? rows.filter((t) => !held.has(String(t.id))) : rows
+  const named = rows.map(({ inst_start, name_pattern, ...t }) => ({ ...t, display_name: labelOf({ proc_inst_name: t.proc_inst_name, proc_inst_id: t.proc_inst_id, proc_def_id: t.proc_def_id, start_date: inst_start }, { name: t.def_name || '', namePattern: name_pattern || '' }) }))
+  return held.size ? named.filter((t) => !held.has(String(t.id))) : named
 }
 
 export async function getTodo(todoId) {
   const [t] = await q('select * from todolist where id=$1', [todoId])
   if (!t) return null
-  const [inst] = await q('select proc_inst_name from bpm_proc_inst where proc_inst_id=$1', [t.proc_inst_id])
+  const [inst] = await q('select proc_inst_id, proc_inst_name, proc_def_id, start_date from bpm_proc_inst where proc_inst_id=$1', [t.proc_inst_id])
   // a step of a case run from the company's process map (no process definition): its activity and form come from the map's task; its
   // instance has a row like any other (the name below)
   const M = await import('./ontology/mapengine.js')
@@ -286,7 +293,7 @@ export async function getTodo(todoId) {
   const step = def?.steps.find((s) => s.id === t.activity_id)
   const form = await getForm(step?.formId)
   const vals = t.draft || t.output || {}
-  return { todo: t, step, form, instName: inst?.proc_inst_name || def?.name, values: form ? (vals[form.id] || vals) : {} }
+  return { todo: t, step, form, instName: inst ? labelOf(inst, def) : def?.name, values: form ? (vals[form.id] || vals) : {} }
 }
 
 // Same lookup order as the process-gpt frontend's getRawDefinition({type:'bpmn'}):

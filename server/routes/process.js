@@ -48,8 +48,10 @@ export function processRoutes(auth) {
     const [workFolder, localRuns, threadId] = await Promise.all([
       import('../lib/mailWork.js').then((W) => W.folderView(req.params.id, req.user)).catch((e) => { console.warn('[instances] work folder', e.message); return null }),
       import('../lib/localAgents/steps.js').then((L) => L.instanceView(req.params.id, req.user)).catch((e) => { console.warn('[instances] local runs', e.message); return [] }),
-      engine.instanceThread(req.user.id, req.params.id, d.inst.proc_inst_name || d.def?.name),
+      engine.instanceThread(req.user.id, req.params.id, d.inst.display_name || d.inst.proc_inst_name || d.def?.name),
     ])
+    // rooms of this case still titled with a stand-in take the engine's name once it has one (lib/instanceName.js — not waited for)
+    import('../lib/instanceName.js').then((N) => N.retitleThreads(d.inst, d.def)).catch((e) => console.warn('[instances] rooms', e.message))
     res.json({ ...d, workFolder, localRuns, threadId })
   })
 

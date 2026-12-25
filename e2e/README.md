@@ -5974,3 +5974,35 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pbmb -- env RT_WORKERS=1 npx playw
 | 지도 건의 A2UI 단계 화면을 업무 화면에서 · 지도 엔진의 「다음 단계」 미리 보기 | — | — | 남은 일 | ✗ |
 
 돌린 결과(2026-12-25): 단위 49/49(MB-U-01~06 포함), DB 25/25(MB-I-01~06 · WI-I-01~12 · PB-I-01~07), 화면 F-PBM-01~06 6/6 · F-PB-01~06 6/6 · F-WI-01~09 9/9, `vite build` 통과.
+
+### 211. 건 이름 — id · uuid 대신 「<프로세스> · <시작 시각>」, 이름은 엔진의 이름 짓기 한 단계(언어 · 지도 건 포함), Lite 는 이름을 바꾸지 않는다 (변경 `openspec/changes/instance-name-ai`(ADR `design.md`), 스펙 델타 `instance-naming` · `mail-work-folder`, 함께 가는 change process-gpt-completion `instance-semantic-naming`)
+
+근거: 2026-12-25 PO 채팅 「uuid 는 의미로 구분이 안된다 · 이름을 구분될 수 있는 명칭을 작명하는 AI 단계」 · 화면 기록 13:37(보드 카드 「영업활동 프로세스_5beb2108-…」). 자기 스택(회사 그래프는 메모리 대역)과 엔진 대역(`e2e/lib/fakeCompletion.js` — 시작 때 정의 이름을 자리 표시로 넣고 이름 짓기 단계로 이름을 바꿈), 예제 `server/scripts/salesBoardDemo.mjs` 에 옛 이름 셋을 덮어씀. 실제 completion 의 이름 짓기를 쓰려면 `IN_NAMING_URL=<completion>` (그 모델). 사진은 `openspec/changes/instance-name-ai/e2e/`.
+
+```bash
+cd server && node --test test/instanceName.test.js                                                     # IN-U-01~08
+cd server && NODE_PATH=<word-extractor 가 든 node_modules> node --test --test-concurrency=1 --experimental-test-module-mocks test/instanceName.integration.test.js   # IN-I-01~05 (DB)
+cd server && NODE_PATH=<…> node --test --test-concurrency=1 --experimental-test-module-mocks --test-name-pattern="잇기" test/mailWork.integration.test.js   # 작업 폴더 이름 (DB)
+cd e2e && NODE_PATH=<…> ~/.claude/tools/lite/reclock.sh run instance-name -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/instance-name.spec.js   # F-IN-01~05
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 기계적인 이름 = 아는 값(빔 · 정의 이름 · 정의 id · 인스턴스 id · uuid · 옛 「<정의>_<uuid>」 · 형식 없이 제 uuid 를 품음) — 정규식으로 뜻을 따지지 않음 | PO · 규칙 | IN-U-01 · 02 | 단위 | ✅ |
+| 화면 이름 「<프로세스> · 12월 25일 14:05」 · 영어 「Dec 25, 14:05」 · 시각 없으면 프로세스 · id 는 보이지 않음 | PO | IN-U-03 · F-IN-01 · 04 | 단위 · feature | ✅ |
+| 보드 카드: 옛 uuid 이름 · 정의 이름 그대로 → 「프로세스 · 시작 시각」, 뜻 있는 이름 그대로, 어느 카드에도 uuid 없음 | 녹화 13:37 | F-IN-01 · IN-I-01 | feature · DB | ✅ |
+| 업무 화면 · 진행 중인 건 목록 · 내 할 일 · 할 일 한 건도 같은 이름 | 녹화 | F-IN-02 · IN-I-02 | feature · DB | ✅ |
+| 시작 때 이름 언어(ko · en)만 엔진에 · Lite 는 이름을 바꾸지 않음(한글 정규식 · 첫 짧은 값 고르기 없음) | 규칙 | IN-U-06 · IN-I-03 · F-IN-03 · 04 | 단위 · DB · feature | ✅ |
+| 새 신청: 처음엔 「프로세스 · 시작 시각」 → 이름 짓기 단계의 이름으로 바뀜 | PO | F-IN-03 | feature | ✅ |
+| 지도에서 바로 도는 건: `/generate-name`(kind instance · 사람의 언어 · 요청 값, 보낸 사람 주소는 빼고) · AI 가 지은 것(generated)만 · 자리 표시일 때만 · 빈 요청은 부르지 않음 | PO · 검증 A3-1 | IN-U-04 · 05 · IN-I-04 | 단위 · DB | ✅ |
+| 지도 건 이름 짓기는 서버마다 한꺼번에 넷까지(넘으면 자리 표시) · 제목 없는 지도 건의 자리 표시 「프로세스 · 시작 시각」 | 검증 B3-2 · A2-2 | IN-U-08 | 단위 | ✅ |
+| 건 대화방: 자리 표시 제목(기계적 · 「프로세스 · 시각」 두 언어 · 요청 제목)만 엔진의 이름으로, 사람이 붙인 제목은 그대로 | 검증 A1-1 | IN-U-07 · IN-I-04 · 05 | 단위 · DB | ✅ |
+| 이름 형식으로 지은 이름(「QT-<uuid>」)은 목록 · 알림에서도 그대로 | 검증 B4-2 | IN-U-02 · 03 | 단위 | ✅ |
+| 메일 작업 폴더 이름 = 만들 때의 화면 이름 — 옛 「<정의>_<uuid>」 · id 가 폴더 이름이 되지 않음 · 잇기의 대화방 제목 · 카드도 화면 이름 | 검증 A4-1 · 2회차 B4-1 | mailWork 「잇기: 아직 이름이 없는 일」 | DB | ✅ |
+| 보낸 사람이 주소뿐이면 고객 값(= 그 주소)도 이름 짓기에 보내지 않음 | 검증 2회차 B4-2 | IN-I-04 | DB | ✅ |
+| 에이전트 멈춤 알림 · 채팅의 건 목록 · 회의 자료 · 공유 받기도 화면 이름 | 검증 B4-1 | — | — | ◐(코드만 — 같은 `labelOf` · `display_name`, 따로 시험 없음) |
+| 휴대폰 390 어둡게 · 넘침 없음 | 브리프 | F-IN-05 | feature | ✅ |
+| 실제 completion polling 이 첫 제출로 이름 짓기(그 언어) | — | completion `tests/test_instance_naming.py` · `polling_service/tests/test_workitem_processor_unit.py` | completion 단위 | ✅(모델은 대역) |
+| 실제 completion · 운영 모델로 끝까지 | — | — | 운영 확인 | ✗(시험은 엔진 대역) |
+
+돌린 결과(2026-12-25): 단위 IN-U-01~08 8/8, DB IN-I-01~05 · PB-I-01~07 · WI-I-01~12 · 메일 흐름 13 · 메일 작업 폴더 11 — 48/48, 화면 F-IN-01~05 5/5 · F-WI-01~09 9/9 · F-PB-01~06 6/6. 실제 completion 의 `/generate-name`(로컬 qwen2.5-coder 7B)으로 한 · 영 이름 · 연락처가 든 본문 확인 — record.md 「시험」.

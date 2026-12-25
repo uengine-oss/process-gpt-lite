@@ -38,5 +38,5 @@ export function wideCardWidth(room, { column = 512, gutter = 48, max = 1040 } = 
 // the instance's question context for the agent (MainView onSend): what it is and where each step is
 export function instanceContext(i) {
   const what = i?.def?.name || (mapCaseOf(i) ? '지도에서 바로 도는 건' : '')
-  return `[프로세스 인스턴스: ${i?.inst?.proc_inst_name || ''} / ${what} / 상태 ${i?.inst?.status || ''}]\n단계: ${(i?.steps || []).map((s) => `${s.name}(${s.state})`).join(', ')}\n산출물: ${(i?.artifacts || []).map((a) => a.field || a.name).join(', ')}`
+  return `[프로세스 인스턴스: ${i?.inst?.display_name || i?.inst?.proc_inst_name || ''} / ${what} / 상태 ${i?.inst?.status || ''}]\n단계: ${(i?.steps || []).map((s) => `${s.name}(${s.state})`).join(', ')}\n산출물: ${(i?.artifacts || []).map((a) => a.field || a.name).join(', ')}`
 }

@@ -249,7 +249,7 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
       <div class="top">
         <router-link class="back press" :to="board" aria-label="보드로" data-testid="work-back"><Icon name="back" :size="16" /></router-link>
         <div class="tt">
-          <p class="case" data-no-i18n>{{ inst?.proc_inst_name || instance?.def?.name }}</p>
+          <p class="case" data-no-i18n>{{ inst?.display_name || inst?.proc_inst_name || instance?.def?.name }}</p>
           <h2 class="serif" data-testid="work-step"><span data-no-i18n>{{ w.step?.name || instance?.def?.name }}</span></h2>
           <p class="meta">
             <span v-if="w.step?.role" data-no-i18n>{{ w.step.role }}</span>

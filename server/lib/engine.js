@@ -8,24 +8,14 @@ import { emit } from './bus.js'
 import { updateMessage } from './store.js'
 import { getDefinition, getTodo } from './processes.js'
 import { roleMap, roleKey } from './team.js'
-import { L, isEn } from './lang.js'
+import { L, lang } from './lang.js'
+import { labelOf, retitleThreads } from './instanceName.js'
 
-// English mode: process-gpt's completion names a new instance with a Korean-only prompt (polling_service
-// semantic_naming: "한국어 기준 30자 이내"), so an English process started in English gets a Korean name
-// ("출장비 정산 …"). The instance keeps an English one instead: "<process> · <the first short value of the
-// start form>", the same shape completion uses. Korean mode, and processes with Korean names, are left alone.
-const HANGUL = /[가-힣]/
-const englishNames = new Map() // instId -> name
-function englishName(defName, values) {
-  const v = Object.values(values || {}).map((x) => String(x ?? '').trim()).find((x) => x.length >= 2 && x.length <= 60 && !/^[\d\s.,:/-]+$/.test(x) && !HANGUL.test(x) && !x.includes('\n'))
-  return v ? `${defName} · ${v}` : defName
-}
-async function keepEnglishName(instId) {
-  const name = englishNames.get(instId)
-  if (!name) return
-  const [i] = await q('select proc_inst_name from bpm_proc_inst where proc_inst_id=$1', [instId]).catch(() => [])
-  if (i && HANGUL.test(i.proc_inst_name || '')) await q('update bpm_proc_inst set proc_inst_name=$2 where proc_inst_id=$1', [instId, name]).catch(() => {})
-}
+// The instance's name is not made here: process-gpt's completion names it — one naming step (polling_service/semantic_naming.py), from the
+// first hand-in, in the language it is given at the start (name_language: the person's language, so the English edition gets English
+// names). Until it has, the instance carries the definition's name as a placeholder and screens show 「<process> · <start time>」
+// (lib/instanceName.js labelOf). (Before change instance-name-ai, English mode rewrote a Korean name here by a Hangul regex into
+// 「<process> · <the first short form value>」 — gone: no rule decides what a name means.)
 
 async function complete(input) {
   const res = await fetch(`${config.completionUrl}/complete`, {
@@ -79,13 +69,11 @@ export async function startProcess({ me, defId, values, messageId, roles: picked
     version: null,
     source_list: [],
     email: me.email,
+    // the language completion's naming step names this instance in (process-gpt keeps it with the instance — variables_data __name_language)
+    name_language: lang(),
   })
-  if (isEn() && def.name && !HANGUL.test(def.name)) {
-    englishNames.set(instId, englishName(def.name, values))
-    await keepEnglishName(instId)
-  }
-  const [inst] = await q('select proc_inst_id, proc_inst_name from bpm_proc_inst where proc_inst_id=$1', [instId])
-  const instName = inst?.proc_inst_name || def.name
+  const [inst] = await q('select proc_inst_id, proc_inst_name, proc_def_id, start_date from bpm_proc_inst where proc_inst_id=$1', [instId])
+  const instName = labelOf(inst || { proc_inst_id: instId, proc_def_id: defId }, def)
   if (messageId) await updateMessage(me.id, messageId, { state: 'started', instId, instName })
   emit(me.id, 'process', { instId, type: 'started' })
   watchInstance(me, instId)
@@ -124,7 +112,6 @@ export async function submitTodo({ me, todoId, values, messageId, a2ui = null })
     version: t.version || null,
     email: me.email,
   })
-  await keepEnglishName(t.proc_inst_id)
   if (messageId) await updateMessage(me.id, messageId, { state: 'submitted' })
   emit(me.id, 'process', { instId: t.proc_inst_id, type: 'submitted' })
   watchInstance(me, t.proc_inst_id)
@@ -175,6 +162,11 @@ export async function resubmitTodo({ me, todoId }) {
   return { ok: true }
 }
 
+// an instance's row with its definition's name and name pattern — what lib/instanceName.js labelOf shows for it
+const instRow = (instId) => q(`select i.proc_inst_id, i.proc_inst_name, i.proc_def_id, i.start_date, d.name as def_name,
+                                      nullif(d.definition->>'instanceNamePattern', 'null') as name_pattern
+                                from bpm_proc_inst i left join proc_def d on d.id=i.proc_def_id and d.tenant_id=i.tenant_id where i.proc_inst_id=$1`, [instId])
+
 // Where an instance lives for a person: its page (/routines/<instId>, 루틴) and one conversation there (the
 // instance page's, routes/process.js GET /instances/:id) — what started it (a mail, a schedule) and talk
 // about it stay in that context. A step of mine is announced by the Home card process-gpt's todolist
@@ -183,8 +175,8 @@ export async function resubmitTodo({ me, todoId }) {
 export async function instanceThread(userId, instId, title = null) {
   let [t] = await q('select id from pro_threads where user_id=$1 and ref=$2 order by created_at limit 1', [userId, instId])
   if (!t) {
-    const [i] = await q('select proc_inst_name from bpm_proc_inst where proc_inst_id=$1', [instId])
-    ;[t] = await q(`insert into pro_threads(user_id,kind,title,ref) values ($1,'process',$2,$3) returning id`, [userId, title || i?.proc_inst_name || instId, instId])
+    const [i] = await instRow(instId)
+    ;[t] = await q(`insert into pro_threads(user_id,kind,title,ref) values ($1,'process',$2,$3) returning id`, [userId, title || labelOf(i || { proc_inst_id: instId }), instId])
   }
   return t.id
 }
@@ -202,28 +194,35 @@ const watching = new Map()
 export function watchInstance(me, instId) {
   if (watching.has(instId)) return
   let last = ''
+  let lastName = null
   let idle = 0
   const tick = async () => {
     try {
-      const [i] = await q('select status, current_activity_ids, updated_at from bpm_proc_inst where proc_inst_id=$1', [instId])
+      const [i] = await q('select status, current_activity_ids, proc_inst_name, updated_at from bpm_proc_inst where proc_inst_id=$1', [instId])
       const todos = await q(`select id, activity_id, activity_name, status, draft_status, user_id, agent_orch, updated_at from todolist where proc_inst_id=$1`, [instId])
-      const sig = JSON.stringify([i?.status, i?.current_activity_ids, todos.map((t) => [t.id, t.status, t.draft_status])])
+      // (the name too: completion's naming step names the case from its first hand-in — an open board · page shows the new name, and the
+      // case's rooms titled with a stand-in take it: lib/instanceName.js retitleThreads)
+      const sig = JSON.stringify([i?.status, i?.current_activity_ids, i?.proc_inst_name, todos.map((t) => [t.id, t.status, t.draft_status])])
       if (sig !== last) {
         last = sig
         idle = 0
-        await keepEnglishName(instId)
+        if (lastName !== null && i && i.proc_inst_name !== lastName) {
+          const [n] = await instRow(instId)
+          if (n) await retitleThreads(n).catch((e) => console.warn('[watch] rooms', e.message))
+        }
+        lastName = i?.proc_inst_name ?? null
         // an open instance page (and its Home card) follow the change; a step of mine is the Home card's
         emit(me.id, 'process', { instId, type: 'changed', status: i?.status })
         if (i?.status === 'COMPLETED') {
-          const [n] = await q('select proc_inst_name from bpm_proc_inst where proc_inst_id=$1', [instId])
-          const name = n?.proc_inst_name || instId
+          const [n] = await instRow(instId)
+          const name = labelOf(n || { proc_inst_id: instId })
           await notifyInstance(me.id, instId, { type: 'process_done', title: L(`완료 · ${name}`, `Done · ${name}`) })
         }
       } else idle++
       if (i?.status === 'COMPLETED' || idle > 360) return stop()
     } catch (e) { console.warn('[watch]', e.message) }
   }
-  const stop = () => { clearInterval(watching.get(instId)); watching.delete(instId); englishNames.delete(instId) }
+  const stop = () => { clearInterval(watching.get(instId)); watching.delete(instId) }
   // (unref: the server's listener keeps it running; a script or test that hands a step in is not held open by the watch)
   const every = setInterval(tick, 5000)
   every.unref?.()

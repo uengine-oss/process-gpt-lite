@@ -21,6 +21,7 @@ import { q } from './supa.js'
 import { emit } from './bus.js'
 import { addMessage, updateMessage } from './store.js'
 import { L } from './lang.js'
+import { labelOf } from './instanceName.js'
 
 const T = () => config.tenantId
 const fail = (status, message, code) => Object.assign(new Error(message), { status, ...(code && { code }) })
@@ -73,9 +74,14 @@ async function cardOf(userId, id) {
 }
 
 async function instState(instId) {
-  const [i] = await q(`select proc_inst_id, proc_inst_name, status::text as status, coalesce(is_deleted,false) as deleted from bpm_proc_inst where proc_inst_id=$1 and tenant_id=$2`, [String(instId), T()])
+  const [i] = await q(`select i.proc_inst_id, i.proc_inst_name, i.proc_def_id, i.start_date, i.status::text as status, coalesce(i.is_deleted,false) as deleted,
+                              d.name as def_name, nullif(d.definition->>'instanceNamePattern', 'null') as name_pattern
+                       from bpm_proc_inst i left join proc_def d on d.id=i.proc_def_id and d.tenant_id=i.tenant_id where i.proc_inst_id=$1 and i.tenant_id=$2`, [String(instId), T()])
   return i || null
 }
+// the instance's name as screens show it (lib/instanceName.js — an old 「<정의>_<uuid>」 or an id is not shown): what the mail's cards,
+// the instance's room and its Home cards carry
+const shownName = (i) => (i ? labelOf(i) : '')
 const running = (i) => !!i && !i.deleted && RUNNING.includes(i.status)
 
 async function saveFlow(userId, id, flow) {
@@ -105,7 +111,7 @@ export async function threadLink(userId, threadId, exceptId = null) {
                         and ($3::uuid is null or id <> $3::uuid) order by created_at desc limit 5`, [userId, String(threadId), exceptId && UUID.test(exceptId) ? exceptId : null])
   for (const r of rows) {
     const i = r.inst?.instId && await instState(r.inst.instId)
-    if (running(i)) return { ...r.inst, name: i.proc_inst_name || r.inst.name || '' }
+    if (running(i)) return { ...r.inst, name: shownName(i) || r.inst.name || '' }
   }
   return null
 }
@@ -130,8 +136,10 @@ export async function runningOf(userId, { proc = '', limit = 4, days = 60 } = {}
     by.set(r.inst.instId, { instId: r.inst.instId, caseId: r.inst.caseId || null, proc: r.inst.proc || null, subject: r.subject || '', from: r.from || '', about: r.text || '', at: r.created_at })
   }
   if (!by.size) return []
-  const live = new Map((await q(`select proc_inst_id, proc_inst_name from bpm_proc_inst where tenant_id=$1 and proc_inst_id = any($2) and status::text = any($3) and not coalesce(is_deleted,false)`,
-    [T(), [...by.keys()], RUNNING])).map((r) => [r.proc_inst_id, r.proc_inst_name]))
+  const live = new Map((await q(`select i.proc_inst_id, i.proc_inst_name, i.proc_def_id, i.start_date, d.name as def_name, nullif(d.definition->>'instanceNamePattern', 'null') as name_pattern
+                                  from bpm_proc_inst i left join proc_def d on d.id=i.proc_def_id and d.tenant_id=i.tenant_id
+                                  where i.tenant_id=$1 and i.proc_inst_id = any($2) and i.status::text = any($3) and not coalesce(i.is_deleted,false)`,
+    [T(), [...by.keys()], RUNNING])).map((r) => [r.proc_inst_id, shownName(r)]))
   return [...by.values()].filter((x) => live.has(x.instId)).map((x) => ({ ...x, name: live.get(x.instId) || x.subject }))
     .sort((a, b) => (b.proc === proc) - (a.proc === proc) || new Date(b.at) - new Date(a.at)).slice(0, limit)
 }
@@ -179,7 +187,7 @@ export async function flowOfCard(user, actionId, deps = {}) {
   const a = await cardOf(user.id, actionId)
   if (a.source.inst?.instId) {
     const i = await instState(a.source.inst.instId)
-    return { linked: { ...a.source.inst, name: i?.proc_inst_name || a.source.inst.name || '', status: i?.status || null } }
+    return { linked: { ...a.source.inst, name: shownName(i) || a.source.inst.name || '', status: i?.status || null } }
   }
   const R = await flowRules()
   if (a.source.flow?.declined) return { linked: null, declined: true, matches: [], joins: [] }
@@ -260,7 +268,7 @@ export async function joinFromCard(user, actionId, { instId } = {}) {
     const t = await threadLink(user.id, a.source.thread_id, a.id)
     const p = a.source.flow?.same?.[String(instId)]
     const by = t?.instId === String(instId) ? 'thread' : p != null ? 'judge' : 'person'
-    const link = await linkCards(user.id, a, { instId: String(instId), caseId: c?.id || null, name: i.proc_inst_name || '', proc: c?.bundle || null, via: 'join',
+    const link = await linkCards(user.id, a, { instId: String(instId), caseId: c?.id || null, name: shownName(i), proc: c?.bundle || null, via: 'join',
       by, ...(by === 'judge' ? { p: round(p) } : {}) }, { mail })
     return { instId: String(instId), inst: link }
   } catch (e) { await unclaim(a); throw e }
@@ -312,7 +320,7 @@ export async function intoInstance(userId, inst, { mail = {}, task = null, card 
 // quiet: the instance already has the mail in its conversation (process mining's registered flow — lib/mining/service.js)
 export async function linkCards(userId, card, inst, { mail = null, task = null, notify = false, quiet = false } = {}) {
   let name = inst.name || ''
-  if (!name) name = (await instState(inst.instId))?.proc_inst_name || ''
+  if (!name) name = shownName(await instState(inst.instId))
   const link = { instId: inst.instId, caseId: inst.caseId || null, name, proc: inst.proc || null, procName: inst.procName || null, via: inst.via, at: new Date().toISOString(),
     ...(inst.by ? { by: inst.by } : {}), ...(inst.p != null ? { p: inst.p } : {}) }
   const rows = await q(`update pro_actions set source = (source - 'linking') || jsonb_build_object('inst', $3::jsonb)
