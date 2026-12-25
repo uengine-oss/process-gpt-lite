@@ -5473,7 +5473,35 @@
   "지금 단계 업무 화면 →": "Work screen for the step now →",
   "출력을 어떻게 고칠지 에이전트에게 말하기": "Tell the agent how to change the output",
   "버린 건이에요": "This case was discarded",
-  "이 건은 버렸어요. 앞 단계 산출물은 볼 수 있지만, 다시 진행 · 피드백은 하지 않아요.": "This case was discarded. You can still see the earlier steps’ outputs, but it is not moved on and takes no feedback."
+  "이 건은 버렸어요. 앞 단계 산출물은 볼 수 있지만, 다시 진행 · 피드백은 하지 않아요.": "This case was discarded. You can still see the earlier steps’ outputs, but it is not moved on and takes no feedback.",
+  "진행하는 중…": "Proceeding…",
+  "프로세스 지도": "Process map",
+  "칸반": "Kanban",
+  "지도에서 이 프로세스 보기 →": "View this process on the map →",
+  "새 건은 대화 · 메일의 시작 카드로 시작해요": "New cases start from a start card in a chat or a mail",
+  "이 단계에 걸린 건이 없어요": "No cases at this step",
+  "그림에서 단계를 누르면 그 단계에 걸린 건이 여기 보여요": "Click a step in the diagram to see its cases here",
+  "그림에 없는 단계": "Steps not in the diagram",
+  "프로세스 지도의 프로세스": "A process of the process map",
+  "단계 고르기 풀기": "Clear the selected step",
+  "이 프로세스에는 BPMN 으로 그릴 단계가 없어요.": "This process has no steps to draw in BPMN.",
+  "등록된 프로세스 정의가 없어요. 프로세스 정의나 프로세스 지도의 프로세스가 있어야 보드가 생겨요.": "No process definitions yet. Each process definition and each process of the process map gets a board.",
+  "이 건을 맡은 사람이 「진행」을 누르면 이 단계가 시작돼요.": "This step starts when the case's owner presses “Proceed”.",
+  "이 건을 맡은 사람이나 관리자가 「진행」을 누르면 시작돼요.": "It starts when the case's owner or an administrator presses “Proceed”.",
+  "이 단계를 맡을 사람이 아직 없어요 — 건 전체 화면에서 맡을 사람을 고르면 진행할 수 있어요.": "No one has this step yet — pick who takes it on the case's full page, then it can proceed.",
+  "지도가 다음 단계를 정하다 멈췄을 수 있어요. 건 전체 화면에서 다른 단계로 옮기거나 되감을 수 있어요.": "The map may have stopped while choosing the next step. On the case's full page you can move it to another step or rewind it.",
+  "단계마다 지금 걸린 건 수 · 많이 쌓일수록 붉게": "Cases at each step now · redder as they pile up",
+  "단계를 누르면 그 단계의 건이 보여요": "click a step to see its cases",
+  "이 프로세스의 건이 단계마다 얼마나 쌓였는지 칸반 · BPMN 으로 봐요": "See how this process's cases pile up at each step, as a kanban board or in BPMN",
+  "옮겨 온 Process GPT 정의 「": "The board of the Process GPT definition it was moved from, “",
+  "」의 보드 →": "” →",
+  "BPMN 에서 고른 단계": "The step picked in BPMN",
+  "칸반의 열": "A kanban column",
+  "거른 그대로예요": "Filtered as on the board",
+  "보드를 읽는 중": "Reading the board",
+  "이 단계가 보드에 없어요": "This step is not on the board",
+  "연 건은 이 단계를 지났어요": "The open case has moved past this step",
+  "이 건은 멈춰 있어요 — 건 전체 화면에서 「이어 가기」를 누르면 진행할 수 있어요.": "This case is stopped — press \"Resume\" on the whole case to proceed."
  },
  "patterns": [
   [
@@ -5483,6 +5511,10 @@
   [
    "「{0}」 단계는 {1} 전에 끝났는데, 다음 「{2}」이 시작되지 않았어요.",
    "The step “{0}” finished {1} ago, but the next one, “{2}”, never started."
+  ],
+  [
+   "「{0}」 단계는 {1} 전에 끝났는데, 다음 단계가 시작되지 않았어요.",
+   "The step “{0}” finished {1} ago, but the next step never started."
   ],
   [
    "{0}째 — 에이전트가 이 일을 아직 가져가지 않았어요.",
@@ -5503,6 +5535,10 @@
   [
    "「{0}」으로 내기 → 다음 단계",
    "Hand in as “{0}” → next step"
+  ],
+  [
+   "{0} · 진행 중 {1}건 · 병목",
+   "{0} · {1} in progress · bottleneck"
   ],
   [
    "업무 키트 1 · 참조 {0}",
@@ -5543,6 +5579,10 @@
   [
    "최근 움직임 {0} 전",
    "last moved {0} ago"
+  ],
+  [
+   "{0} · 진행 중 {1}건",
+   "{0} · {1} in progress"
   ],
   [
    "{0} 님의 차례예요",
@@ -12670,6 +12710,11 @@
    "[data-testid=\"work-discard\"]",
    "버림",
    "Discard"
+  ],
+  [
+   "[data-testid=\"work-release\"]",
+   "진행",
+   "Proceed"
   ]
  ],
  "따로 관리되는 폴더 · 링크 · git 제어 파일": "Folders managed on their own · links · git control files",

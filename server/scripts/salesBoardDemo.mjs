@@ -7,6 +7,7 @@
 //   node scripts/salesBoardDemo.mjs --tenant <회사> [--instances sales=<id>,presales=<id>,security=<id>,lead=<id>] [--remove]
 // As a module: seedSalesDefinition(q, tenant) · seedSalesInstances(q, tenant, people) · removeSales(q, tenant) — tests and the demo use it.
 import crypto from 'node:crypto'
+import { demoBpmn } from './demoBpmn.mjs'
 
 export const PID = 'sales_mgmt_demo'
 const F = (k) => `${PID}_${k}_form`
@@ -68,8 +69,9 @@ export const DEFINITION = {
 
 export async function seedSalesDefinition(q, tenant) {
   await q('delete from proc_def where id=$1 and tenant_id=$2', [PID, tenant])
-  await q(`insert into proc_def (id, name, definition, bpmn, tenant_id, isdeleted, type, is_draft, description, saved_at) values ($1,$2,$3,'',$4,false,'bpmn',false,$5, now())`,
-    [PID, DEFINITION.processDefinitionName, DEFINITION, tenant, DEFINITION.description])
+  // (with the XML Process GPT's designer would save with it — the board's 「BPMN」 view draws it: scripts/demoBpmn.mjs)
+  await q(`insert into proc_def (id, name, definition, bpmn, tenant_id, isdeleted, type, is_draft, description, saved_at) values ($1,$2,$3,$6,$4,false,'bpmn',false,$5, now())`,
+    [PID, DEFINITION.processDefinitionName, DEFINITION, tenant, DEFINITION.description, demoBpmn(DEFINITION)])
   for (const [fid, fields] of Object.entries(FORMS)) {
     const a = DEFINITION.activities.find((x) => x.tool === `formHandler:${fid}`)
     await q('delete from form_def where id=$1 and tenant_id=$2', [fid, tenant])

@@ -390,7 +390,9 @@ test('F-WI-09 인스턴스 화면 — 처음부터 여는 중 · 끝난 카드�
   // a finished case's card opens its whole page
   const b = await open(browser, HAYUN, WIDE, `/boards/${C.PID}`)
   await col(b, '__done').getByTestId('board-card-item').filter({ hasText: '11월 4주' }).locator('button.cb').click()
-  await expect(b).toHaveURL(new RegExp(`/routines/${inst('done').replace(/\./g, '\\.')}$`))
+  // (with its board along — change process-board-map-bpmn D7: the left is the board's 「완료」 column)
+  await expect(b).toHaveURL(new RegExp(`/routines/${inst('done').replace(/\./g, '\\.')}\\?`))
   await expect(b.locator('[data-test="instance-definition"]')).toBeVisible({ timeout: 20_000 })
+  await expect(b.getByTestId('work-board-list')).toHaveAttribute('data-col', '__done')
   expect(b.errors).toEqual([])
 })

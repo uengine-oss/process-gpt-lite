@@ -47,29 +47,42 @@ export async function listBoards(user, { project = '' } = {}, deps = {}) {
   // a project (the hub filtered by one — a project's 「프로세스」): only its cases count, and only the processes it has cases of are listed
   const pj = project ? await PJ.projectOf(user, project) : null
   const inProject = pj ? await PJ.instancesOf(pj.id) : null
-  const counts = await q(`select lower(i.proc_def_id) as def, count(*) filter (where i.status::text <> 'COMPLETED')::int as open, count(*)::int as cases,
-                            max(coalesce(i.updated_at, i.start_date at time zone '${ENGINE_TZ}')) filter (where i.status::text <> 'COMPLETED') as last,
-                            count(*) filter (where exists (select 1 from todolist t where t.proc_inst_id=i.proc_inst_id and t.status::text in ('IN_PROGRESS','TODO','NEW')
-                              and (t.status::text in ('IN_PROGRESS','SUBMITTED','PENDING') or t.activity_id = any(i.current_activity_ids))
-                              and not (coalesce(t.agent_orch,'') <> '' and t.agent_mode::text = 'COMPLETE')
-                              and (t.user_id like '%'||$2||'%' or t.user_id like '%'||$3||'%')))::int as mine
-                          from bpm_proc_inst i where i.tenant_id=$1 and not coalesce(i.is_deleted,false) and ${INVOLVED}
-                            and ($4::text[] is null or i.proc_inst_id = any($4::text[])) group by 1`, [T(), ...who(user), inProject])
-  const by = new Map(counts.map((r) => [r.def, r]))
+  // (an instance of no definition — a case the map runs itself — is no board's here; 「내 차례」 is a join over the work items, one pass — a look
+  // per instance took 2 s for 500 instances, change process-board-map-bpmn MB-I-06)
+  const [counts, mineRows] = await Promise.all([
+    q(`select lower(i.proc_def_id) as def, count(*) filter (where i.status::text <> 'COMPLETED')::int as open, count(*)::int as cases,
+         max(coalesce(i.updated_at, i.start_date at time zone '${ENGINE_TZ}')) filter (where i.status::text <> 'COMPLETED') as last
+       from bpm_proc_inst i where i.tenant_id=$1 and i.proc_def_id is not null and not coalesce(i.is_deleted,false) and ${INVOLVED}
+         and ($4::text[] is null or i.proc_inst_id = any($4::text[])) group by 1`, [T(), ...who(user), inProject]),
+    q(`select lower(i.proc_def_id) as def, count(distinct i.proc_inst_id)::int as mine
+       from bpm_proc_inst i join todolist t on t.proc_inst_id = i.proc_inst_id
+       where i.tenant_id=$1 and i.proc_def_id is not null and not coalesce(i.is_deleted,false)
+         and t.status::text in ('IN_PROGRESS','TODO','NEW') and (t.status::text in ('IN_PROGRESS','SUBMITTED','PENDING') or t.activity_id = any(i.current_activity_ids))
+         and not (coalesce(t.agent_orch,'') <> '' and t.agent_mode::text = 'COMPLETE')
+         and (t.user_id like '%'||$2||'%' or t.user_id like '%'||$3||'%')
+         and ($4::text[] is null or i.proc_inst_id = any($4::text[])) group by 1`, [T(), ...who(user), inProject]),
+  ])
+  const mineBy = new Map(mineRows.map((r) => [r.def, r.mine]))
+  const by = new Map(counts.map((r) => [r.def, { ...r, mine: mineBy.get(r.def) || 0 }]))
   const boards = defs.map((d, i) => {
     const c = by.get(String(d.id).toLowerCase())
     return { id: d.id, name: d.name, description: d.description || '', open: c?.open || 0, mine: c?.mine || 0, cases: c?.cases || 0, last: c?.last ? new Date(c.last).getTime() : null, order: i }
-  }).filter((b) => !pj || b.cases > 0)
-  return { boards: R.hubOrder(boards).map(({ order: _o, ...b }) => b), admin: await isAdmin(user), project: pj }
+  })
+  // the processes of the company's process map, each a board too (change process-board-map-bpmn — lib/boards/mapBoard.js: read from the map
+  // when the hub is looked at, nothing stored); a map that cannot be read now leaves the hub with the definitions
+  const MB = deps.mapBoard || await import('./mapBoard.js')
+  const maps = await MB.mapBoards(user, { inProject }, deps).catch((e) => { console.warn('[boards] map processes', e.message); return [] })
+  const all = [...boards, ...maps.map((b, i) => ({ ...b, order: boards.length + i }))].filter((b) => !pj || b.cases > 0)
+  return { boards: R.hubOrder(all).map(({ order: _o, ...b }) => b), admin: await isAdmin(user), project: pj }
 }
 
-// A process of the company's process map → the registered definition its board is (the map's 「보드」): the Process GPT definition it was
-// moved from (pro_def_links — process-map-formal 「Classic 정의를 골라 지도로 옮긴다」). None (a process made on the map, run by the map):
-// {defId: null} — the screen says so and points at the map, where its cases are.
-export async function boardForMap(user, key) {
-  const k = String(key || '').slice(0, 300)
-  const [l] = await q(`select proc_def_id from pro_def_links where tenant_id=$1 and proc_key=$2 and state <> 'removed' order by at desc limit 1`, [T(), k]).catch(() => [])
-  return { defId: l && !isMapSnapshot(l.proc_def_id) ? l.proc_def_id : null }
+// A process of the company's process map → the Process GPT definition it was moved from (pro_def_links — process-map-formal 「Classic 정의를
+// 골라 지도로 옮긴다」), or null. The map's 「보드」 opens the process's own board (lib/boards/mapBoard.js — change process-board-map-bpmn
+// D3); this is the link from there to the cases the definition still runs on Process GPT's engine. (a snapshot the map made is not one)
+export async function linkedDefOf(key) {
+  const [l] = await q(`select l.proc_def_id as id, d.name from pro_def_links l left join proc_def d on d.id = l.proc_def_id and d.tenant_id = l.tenant_id
+                       where l.tenant_id=$1 and l.proc_key=$2 and l.state <> 'removed' order by l.at desc limit 1`, [T(), String(key || '').slice(0, 300)]).catch(() => [])
+  return l && !isMapSnapshot(l.id) ? { id: l.id, name: l.name || l.id } : null
 }
 
 // ---------- one board ----------
@@ -86,12 +99,15 @@ async function instancesOf(def, user, only = null) {
                         from bpm_proc_inst i where i.tenant_id=$1 and lower(i.proc_def_id)=lower($4) and not coalesce(i.is_deleted,false)
                           and (i.status::text <> 'COMPLETED' or coalesce(i.end_date, i.start_date) > (now() at time zone '${ENGINE_TZ}') - interval '30 days')
                           and ${INVOLVED} and ($5::text[] is null or i.proc_inst_id = any($5::text[]))
-                        order by coalesce(i.updated_at, i.start_date at time zone '${ENGINE_TZ}') desc nulls last limit ${BOARD_MAX}`, [T(), ...who(user), def.id, only])
+                        order by coalesce(i.updated_at, i.start_date at time zone '${ENGINE_TZ}') desc nulls last limit ${BOARD_MAX + 1}`, [T(), ...who(user), def.id, only])
+  // (one more than the cap is read only to tell 「more than 500」 — the board shows the latest 500 and says so)
+  const over = rows.length > BOARD_MAX
+  if (over) rows.length = BOARD_MAX
   const todos = rows.length ? await q(`select id::text as id, proc_inst_id, activity_id, status::text as status, user_id, agent_orch, agent_mode::text as agent_mode, output, start_date, updated_at
                                        from todolist where proc_inst_id = any($1::text[]) order by start_date nulls last`, [rows.map((r) => r.proc_inst_id)]) : []
   const by = new Map()
   for (const t of todos) (by.get(t.proc_inst_id) || by.set(t.proc_inst_id, []).get(t.proc_inst_id)).push(t)
-  return rows.map((i) => ({ i, todos: by.get(i.proc_inst_id) || [] }))
+  return Object.assign(rows.map((i) => ({ i, todos: by.get(i.proc_inst_id) || [] })), { over })
 }
 
 // one instance as a card: its columns now, since when it has been in each, who holds its current steps, the work item of a current step
@@ -141,7 +157,7 @@ export async function getBoard(user, defId, filters = {}, deps = {}) {
   return {
     board: { id: def.id, name: def.name, description: def.description || '', roles: def.roles || [] },
     columns, stats: neck.stats, bottleneck: neck.top, now,
-    cards, total: all.length, capped: all.length >= BOARD_MAX,
+    cards, total: all.length, capped: !!rows.over,
     // the start form (the definition's first step) — 「＋ 신청」 starts an instance with it through POST /api/processes/:id/start
     startForm: def.startForm ? { fields: def.startForm.fields || [] } : null, canStart: !!def.firstActivity,
     people: Object.fromEntries([...names].map(([k, p]) => [k, { name: p.name, picture: p.picture }])),
@@ -154,7 +170,7 @@ export async function getBoard(user, defId, filters = {}, deps = {}) {
 
 // a step a case of the map holds until its owner's 「진행」 (lib/ontology/runmode.js heldTodos — the same as 내 할 일, lib/processes.js
 // myTodos) is no one's to hand in yet
-async function heldOf(ids, deps) {
+export async function heldOf(ids, deps = {}) {
   if (!ids.length) return new Set()
   const M = deps.runmode || await import('../ontology/runmode.js')
   return M.heldTodos(ids).catch(() => new Set())

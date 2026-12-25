@@ -6,7 +6,8 @@
 // nothing for this person to hand in at that step, the screen says why the case is where it is and offers what can be done (workRules explain ·
 // actionsFor): another person's step, an agent's (running · waiting · stopped — 「다시 시도」), handed in and being taken on, or done and not moved
 // on (the recorded case — 「다시 진행」 hands the finished step in again through the engine, 「관리자에게 알리기」 tells the administrators).
-// Who sees a case is the instance page's rule (lib/processes.js canSeeInstance); a map case (지도에서 바로 — no definition) has its own page.
+// Who sees a case is the instance page's rule (lib/processes.js canSeeInstance). A case of the company's process map opens here too, with what
+// its engine takes (change process-board-map-bpmn D4 — workOf).
 import { config } from '../../config.js'
 import { q } from '../supa.js'
 import { L } from '../lang.js'
@@ -63,34 +64,65 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
   const E = await mod(deps, 'engine', '../engine.js')
   const threadId = await E.instanceThread(user.id, id, v.inst.proc_inst_name || v.def?.name)
   const instance = { inst: v.inst, def: v.def ? { id: v.def.id, name: v.def.name, description: v.def.description } : null, steps: v.steps, artifacts: v.artifacts || [], mapCase: v.mapCase || null, threadId }
-  // a case run from the company's process map has its own page (its flowchart, its controls): the screen goes there — a case run from the map
-  // itself (mapCase) and one the map runs through a snapshot definition it made (onto_…, classic.js isMapSnapshot — moved · rewound from the
-  // map's own page). The map's processes get their board in a follow-up change (lite/process-board-map-bpmn).
-  if (!v.def || v.mapCase || isMapSnapshot(v.def.id)) return { instance, work: { state: 'map', reason: { code: 'map' }, board: null } }
-  const def = v.def
+  // A case of the company's process map opens here too (change process-board-map-bpmn D4 — it went to its own page before,
+  // process-board-first-workitem-view D12): one the map runs itself (mapCase — no definition: its steps are its work items) and one the map runs
+  // through a snapshot definition it made (onto_…, classic.js isMapSnapshot — a definition like any other here). What its engine takes is
+  // offered: 승인 (the same hand-in — lib/engine.js submitTodo hands a map step to the map), 질문하기, 피드백 (by the conversation's model — the
+  // map's agent worker does not read a line sent back), 다시 시도, 관리자에게 알리기, and the map's own 「진행」 for a step it holds; no 다시 진행 and
+  // no 버림 (workRules actionsFor · canDiscard). Its board is the map process's (/boards/map/<key>), its project hangs on its first instance.
+  const MB = await mod(deps, 'mapBoard', './mapBoard.js')
+  const isMap = !!v.mapCase || (!!v.def && isMapSnapshot(v.def.id))
+  const mc = isMap ? await MB.mapCaseOf(id) : null
+  // (an instance of the map no case runs in any more: its own page)
+  if (!v.def && !mc) return { instance, work: { state: 'map', reason: { code: 'map' }, board: null } }
+  const def = v.def || { id: null, name: mc.proc, steps: W.mapStepsOf(v.steps || []), flows: [] }
+  const inst = mc ? R.mapCaseInst({ ...v.inst, case_status: mc.status }) : v.inst
   const todos = v.todos || []
+  const forms = v.forms || W.mapFormsOf(todos)
   const columns = R.columnsOf(def)
-  const where = R.instanceStages(columns, v.inst, todos)
+  const where = R.instanceStages(columns, inst, todos)
   const open = todos.filter((t) => R.OPEN_TODO.includes(String(t.status)))
   const heldIds = await held(open.map((t) => String(t.id)), deps)
-  const mineAt = new Set(open.filter((t) => !heldIds.has(String(t.id)) && isMyStep(t, user, R.reachedOf(t, v.inst))).map((t) => String(t.activity_id)))
+  const mineAt = new Set(open.filter((t) => !heldIds.has(String(t.id)) && isMyStep(t, user, R.reachedOf(t, inst))).map((t) => String(t.activity_id)))
   const key = W.pickStep(where, { asked, mineAt })
   const admin = await isAdmin(user)
-  const links = await PJ.linksOf([id]).catch(() => new Map())
+  const projKey = mc?.first || id
+  const links = await PJ.linksOf([projKey]).catch(() => new Map())
   const mine = await PJ.myProjects(user).catch(() => new Map())
-  const linked = links.get(id)
+  const linked = links.get(projKey)
   const project = linked && mine.has(linked) ? { id: linked, title: mine.get(linked) } : null
-  const base = { board: def.id, project, linkedElsewhere: !!linked && !project, parallel: where.closed ? [] : where.stages.map((k) => ({ key: k, name: columns.find((c) => c.key === k)?.name || k, mine: mineAt.has(k) })) }
+  const base = { board: isMap ? null : def.id, mapBoard: mc?.proc || null, map: isMap ? { caseId: mc?.id || null, engine: mc?.engine || (v.def ? 'bpm' : 'map') } : null,
+    project, linkedElsewhere: !!linked && !project, parallel: where.closed ? [] : where.stages.map((k) => ({ key: k, name: columns.find((c) => c.key === k)?.name || k, mine: mineAt.has(k) })) }
+  // (a map case's request — on its row, no 요청 접수 step carries it: the oldest input)
+  const historyAll = (opts) => { const h = W.historyOf(todos, forms, opts); const r = mc && !v.def ? W.requestTab(mc.request, new Date(v.inst.start_date || 0).getTime() || null) : null; return r ? [...h, r] : h }
   // a discarded case (버림 — Classic is_deleted; its trash can bring it back): read only — nothing is moved on, sent, handed in or told
-  if (v.inst.is_deleted) return { instance, work: { ...base, parallel: [], state: 'discarded', reason: { code: 'discarded', at: new Date(v.inst.deleted_at || v.inst.updated_at || 0).getTime() || null }, actions: [], history: W.historyOf(todos, v.forms || {}), canDiscard: false } }
-  if (!key) return { instance, work: { ...base, state: 'closed', reason: { code: 'closed', at: new Date(v.inst.end_date || v.inst.updated_at || 0).getTime() || null }, actions: [], history: W.historyOf(todos, v.forms || {}), canDiscard: false } }
+  if (v.inst.is_deleted) return { instance, work: { ...base, parallel: [], state: 'discarded', reason: { code: 'discarded', at: new Date(v.inst.deleted_at || v.inst.updated_at || 0).getTime() || null }, actions: [], history: historyAll(), canDiscard: false } }
+  if (!key) return { instance, work: { ...base, state: 'closed', reason: { code: 'closed', at: new Date(v.inst.end_date || v.inst.updated_at || 0).getTime() || null }, actions: [], history: historyAll(), canDiscard: false } }
 
-  const step = def.steps.find((s) => String(s.id) === key) || { id: key, name: key, kind: 'human' }
-  const t = W.newestTodo(todos, key)
-  const isMine = !!t && !heldIds.has(String(t.id)) && isMyStep(t, user, R.reachedOf(t, v.inst))
-  const reason = W.explain({ inst: v.inst, step, todo: t, mine: isMine, held: !!t && heldIds.has(String(t.id)), running: running(t), others: todos })
+  const t0 = W.newestTodo(todos, key)
+  const d = t0 ? await P.getTodo(t0.id).catch(() => null) : null
+  // (a map case's work items are read with the case's steps — the row as the engine keeps it adds the draft, the worker's hold, the lines sent)
+  const t = t0 && d?.todo ? { ...d.todo, ...t0 } : t0
+  // the step: the definition's; a map case's from its step record (mapengine.js todoView — 지시 · 완료 기준 · 역할 as the map gave them)
+  const step = (!v.def && d?.step) || def.steps.find((s) => String(s.id) === key) || { id: key, name: key, kind: 'human' }
+  const isMine = !!t && !heldIds.has(String(t.id)) && isMyStep(t, user, R.reachedOf(t, inst))
+  const isHeld = !!t && heldIds.has(String(t.id))
+  const reason = W.explain({ inst, step, todo: t, mine: isMine, held: isHeld, running: running(t), others: todos })
   const involved = (v.inst.participants || []).map(String).includes(String(user.id)) || R.holdersOf(t?.user_id).some((x) => x === String(user.id) || x === user.email)
-  const d = t ? await P.getTodo(t.id).catch(() => null) : null
+  // the map's 「진행」 for a step it holds: its step record (lib/ontology/runmode.js decide takes a waiting one, once someone holds it), for the
+  // case's owner or an administrator
+  let release = null
+  if (mc && reason.code === 'held') {
+    const [g] = await q(`select id::text as id, state, why from pro_case_steps where todo_id::text=$1 and tenant_id=$2 order by created_at desc limit 1`, [String(t.id), T()]).catch(() => [])
+    const RM = await mod(deps, 'runmode', '../ontology/runmode.js')
+    const as = await RM.controlOf(user, { started_by: mc.started_by }).catch(() => null)
+    const unbound = (g?.why || []).includes('unbound')
+    if (unbound) reason.unbound = true
+    // (a case someone stopped on the map: its 「진행」 is refused until 「이어 가기」 — runmode.decide; the button waits for that, the line says so)
+    const [run] = await q(`select paused from pro_case_runs where case_id::text=$1`, [String(mc.id)]).catch(() => [])
+    if (run?.paused) reason.paused = true
+    release = g ? { stepId: g.id, ready: g.state === 'waiting' && !unbound && !run?.paused, mayControl: !!as } : null
+  }
   const form = d?.form || null
   const holderIds = R.holdersOf(t?.user_id).filter((x) => /^[0-9a-f-]{36}$/i.test(x))
   const names = await people(holderIds).catch(() => new Map())
@@ -102,9 +134,12 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
   // (a holder that is an agent: its name as this company knows it — the instance page's assignee)
   const holders = holderIds.map((x) => names.get(x)?.name || null).filter(Boolean)
   if (!holders.length && t?.username) holders.push(t.username)
-  const agentWrites = W.agentWrites(t)
-  // the agent writes the step's draft now: a new draft not taken yet, a worker on it, or a 「피드백 보내기」 waiting for the worker (FB_REQUESTED)
-  const drafting = !!t && isMine && agentWrites && (running(t) || t.draft_status === 'FB_REQUESTED' || (!t.draft && !t.draft_status && String(t.status) === 'IN_PROGRESS'))
+  // 「피드백 보내기」 to the engine's agent: a Classic step its agent writes (the agent worker redoes it with the line); a map step's agent worker does
+  // not read the line (lib/ontology/run.js runStep), so a map case's feedback goes to the conversation's model, as a step without an agent's
+  const agentWrites = !isMap && W.agentWrites(t)
+  // the agent writes the step's draft now: a new draft not taken yet, a worker on it, or a 「피드백 보내기」 waiting for the worker (FB_REQUESTED);
+  // a map step's: while its worker is on it
+  const drafting = !!t && isMine && W.agentWrites(t) && (running(t) || (!isMap && (t.draft_status === 'FB_REQUESTED' || (!t.draft && !t.draft_status && String(t.status) === 'IN_PROGRESS'))))
   return {
     instance,
     work: {
@@ -112,19 +147,21 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
       state: isMine ? 'mine' : 'view',
       step: { id: step.id, name: step.name, kind: step.kind, role: step.role || '', description: step.description || '', instruction: step.instruction || '' },
       todoId: t ? String(t.id) : null, todoStatus: t?.status || null, agentMode: t?.agent_mode || null,
-      reason, actions: W.actionsFor(reason.code, { admin, involved, cancelled: !!reason.cancelled }),
-      holders, since: R.enteredAt(todos, key, v.inst),
+      reason, actions: W.actionsFor(reason.code, { admin, involved, cancelled: !!reason.cancelled, map: isMap, release: !!(release?.ready && release.mayControl) }),
+      ...(release ? { release } : {}),
+      holders, since: R.enteredAt(todos, key, inst),
       // what the agent drafted (a draft step), the values the form opens with (the draft, or what was handed in) and the form itself
       draft: W.draftOf(t, form), draftAt: t?.updated_at || null, drafting,
       values: d?.values || {}, form: form ? { id: form.id, fields: form.fields || [] } : null, choice: choicesOf(form),
       checkpoints: step.checkpoints || [],
-      // the earlier steps' outputs, one tab each (newest first — not this step's own work item)
-      history: W.historyOf(todos, v.forms || {}, { exclude: t?.id }),
+      // the earlier steps' outputs, one tab each (newest first — not this step's own work item; a map case's request the oldest)
+      history: historyAll({ exclude: t?.id }),
       // 「피드백 보내기」: to the engine's agent that writes this step (agentWrites), else the conversation's model; the lines sent so far
       agentWrites, feedback: W.feedbackOf(d?.todo?.feedback),
-      next: W.nextOf(def, key),
+      // (a case the map runs itself: what comes next is the map's to say when the step is handed in)
+      next: v.def ? W.nextOf(def, key) : [],
       output: t && ['DONE', 'SUBMITTED'].includes(String(t.status)) ? (d?.values || null) : null,
-      canDiscard: W.canDiscard({ admin, mineOpen: mineAt.size > 0 }),
+      canDiscard: W.canDiscard({ admin, mineOpen: mineAt.size > 0, map: isMap }),
       admin,
     },
   }
@@ -166,12 +203,14 @@ export async function notifyStuck(user, instId, { step = '' } = {}, deps = {}) {
 }
 
 // ---------- 「프로젝트」: hang the case on a project of the person's, or take it off ----------
+// (a case of the company's process map hangs on a project by its first instance — a move starts a new one and the case stays on its project)
 export async function setProject(user, instId, projectId, deps = {}) {
   const P = await mod(deps, 'processes', '../processes.js')
-  const id = String(instId || '').slice(0, 300)
-  if (!(await P.canSeeInstance(id, user))) throw notFound()
-  const [row] = await q('select coalesce(is_deleted,false) as gone from bpm_proc_inst where proc_inst_id=$1 and tenant_id=$2', [id, T()])
+  const shown = String(instId || '').slice(0, 300)
+  if (!(await P.canSeeInstance(shown, user))) throw notFound()
+  const [row] = await q('select coalesce(is_deleted,false) as gone from bpm_proc_inst where proc_inst_id=$1 and tenant_id=$2', [shown, T()])
   if (row?.gone) throw discarded()
+  const id = await (await mod(deps, 'mapBoard', './mapBoard.js')).projectKeyOf(shown)
   // taking it off or moving it to another project: whoever may see the case and is in its project now (or the administrator)
   const linked = (await PJ.linksOf([id])).get(id)
   if (linked && linked !== String(projectId || '') && !(await isAdmin(user)) && !(await PJ.myProjects(user)).has(linked)) throw fail(403, L('지금 묶인 프로젝트에 들어가 있는 사람만 풀거나 옮길 수 있어요.', 'Only people in the project it is on now can take it off or move it.'), 'not_member')
@@ -325,7 +364,7 @@ export async function ask(user, instId, { text = '', step = '' } = {}, deps = {}
 export async function discard(user, instId, { reason = '' } = {}, deps = {}) {
   const { instance, work } = await workOf(user, instId, {}, deps)
   if (work.state === 'discarded') throw discarded()
-  if (work.state === 'map') throw fail(409, L('지도에서 바로 도는 건은 그 화면에서 멈춰요.', 'A case run from the map is stopped on its own page.'), 'map')
+  if (work.state === 'map' || work.map) throw fail(409, L('회사 프로세스 지도의 건은 버리지 않고 그 건 화면에서 멈춰요.', "A case of the company's process map is not discarded — it is stopped on its own page."), 'map')
   if (!work.canDiscard) throw fail(403, L('관리자나 지금 이 건의 단계를 맡은 사람만 버릴 수 있어요.', 'Only an administrator or someone with a step of this case now can discard it.'), 'not_allowed')
   const id = instance.inst.proc_inst_id
   const { cancelSet } = await import('../enums.js')

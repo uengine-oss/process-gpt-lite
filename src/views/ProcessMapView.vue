@@ -939,9 +939,10 @@ onBeforeUnmount(() => {
           <button role="tab" class="press" :aria-selected="!bpmnOn" :class="{ on: !bpmnOn }" data-testid="onto-view-map" @click="setTab('map')">지도</button>
           <button role="tab" class="press" :aria-selected="bpmnOn" :class="{ on: bpmnOn }" :disabled="!flowProcs.length" :title="proc && !isRoutine ? '같은 프로세스를 BPMN 으로' : '가장 흔한 흐름을 BPMN 으로'" data-testid="onto-view-bpmn" @click="setTab('bpmn')">BPMN</button>
         </div>
-        <!-- 프로세스 보드: 이 프로세스(의 정의)의 건이 어느 단계에 얼마나 쌓였는지 — 병목 · 일괄 처리(views/BoardView.vue, change process-kanban-sales-example) -->
+        <!-- 프로세스 보드: 이 프로세스의 건이 어느 단계에 얼마나 쌓였는지 — 정의를 그때 읽어 칸반 · BPMN 으로(views/BoardView.vue,
+             change process-board-map-bpmn: 보드용으로 저장하는 것 없음) -->
         <router-link v-if="phase === 'map' && proc && !isRoutine && !at" class="hbtn glass press boardb" :to="`/boards/map/${encodeURIComponent(proc.key)}`"
-          title="이 프로세스의 건이 어느 단계에 얼마나 쌓였는지 보고, 승인할 일을 한꺼번에 처리해요" data-testid="onto-board-button">보드</router-link>
+          title="이 프로세스의 건이 단계마다 얼마나 쌓였는지 칸반 · BPMN 으로 봐요" data-testid="onto-board-button">보드</router-link>
         <!-- 채택: 이 프로세스의 단계와, 시뮬레이션 점검 뒤 「제안으로 / 자동으로」 -->
         <div v-if="phase === 'map' && proc && !isRoutine && !at" class="adoptbox" data-testid="onto-adopt-box" :data-status="proc.status">
           <span class="stg" :data-status="proc.status" title="이 프로세스의 단계">{{ ladderKo }}</span>

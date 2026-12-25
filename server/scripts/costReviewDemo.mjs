@@ -10,6 +10,7 @@
 //   node scripts/costReviewDemo.mjs --tenant <회사> [--people requester=<id>,finance=<id>,other=<id>] [--remove]
 // As a module: seedCostDefinitions(q, tenant) · seedCostInstances(q, tenant, people) · removeCost(q, tenant)
 import crypto from 'node:crypto'
+import { demoBpmn } from './demoBpmn.mjs'
 
 export const PID = 'cloud_cost_review_demo'
 export const SMALL = ['office_supply_demo', 'trip_expense_demo']
@@ -75,12 +76,13 @@ export const SMALL_DEFS = [small(SMALL[0], '비품 신청(가상)', ''), small(S
 
 export async function seedCostDefinitions(q, tenant) {
   await q('delete from proc_def where id = any($1::text[]) and tenant_id=$2', [[PID, ...SMALL], tenant])
-  await q(`insert into proc_def (id, name, definition, bpmn, tenant_id, isdeleted, type, is_draft, description, saved_at) values ($1,$2,$3,'',$4,false,'bpmn',false,$5, now() - interval '2 days')`,
-    [PID, DEFINITION.processDefinitionName, DEFINITION, tenant, DEFINITION.description])
+  // (with the XML Process GPT's designer would save with it — the board's 「BPMN」 view draws it: scripts/demoBpmn.mjs)
+  await q(`insert into proc_def (id, name, definition, bpmn, tenant_id, isdeleted, type, is_draft, description, saved_at) values ($1,$2,$3,$6,$4,false,'bpmn',false,$5, now() - interval '2 days')`,
+    [PID, DEFINITION.processDefinitionName, DEFINITION, tenant, DEFINITION.description, demoBpmn(DEFINITION)])
   // (saved after the cost review: in the definitions' own order they come first — the hub orders by open cases, not by that)
   for (const d of SMALL_DEFS) {
-    await q(`insert into proc_def (id, name, definition, bpmn, tenant_id, isdeleted, type, is_draft, description, saved_at) values ($1,$2,$3,'',$4,false,'bpmn',false,null, now())`,
-      [d.processDefinitionId, d.processDefinitionName, d, tenant])
+    await q(`insert into proc_def (id, name, definition, bpmn, tenant_id, isdeleted, type, is_draft, description, saved_at) values ($1,$2,$3,$5,$4,false,'bpmn',false,null, now())`,
+      [d.processDefinitionId, d.processDefinitionName, d, tenant, demoBpmn(d)])
   }
   for (const [fid, fields] of Object.entries(FORMS)) {
     const a = DEFINITION.activities.find((x) => x.tool === `formHandler:${fid}`)

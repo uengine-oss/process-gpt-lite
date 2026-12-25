@@ -13,9 +13,10 @@
 //            stopped and put away (Classic's instance delete), behind a confirm
 // The case's conversation is under this screen (MainView): there the person talks the output through with the agent — its values fill the form
 // here (workBridge.js). Nothing for this person to hand in at the step: why the case is where it is, and what can be done (「다시 시도」 ·
-// 「다시 진행」 · 「관리자에게 알리기」).
+// 「다시 진행」 · 「관리자에게 알리기」 · a map case's 「진행」). A case of the company's process map opens here too (change process-board-map-bpmn
+// D4): what its engine takes — no 다시 진행 · 버림 (the server leaves them out), its feedback by the conversation's model, its board the map's.
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import FormCard from '../FormCard.vue'
 import Icon from '../Icon.vue'
 import OntoCheckpoints from '../ontology/OntoCheckpoints.vue'
@@ -26,12 +27,15 @@ import { hidePaths } from '../../paths.js'
 import { inApp, openOutput } from '../../artifacts.js'
 import { useApp } from '../../stores/app.js'
 import { call, span } from './boardApi.js'
+import { boardFromOf } from './boardFrom.js'
+import { narrow } from '../../viewport.js'
 import { setRedraft, clearRedraft } from './workBridge.js'
 
 const props = defineProps({ work: { type: Object, default: null }, instance: { type: Object, default: null } })
 const emit = defineEmits(['refresh'])
 const app = useApp()
 const router = useRouter()
+const route = useRoute()
 const w = computed(() => props.work)
 const inst = computed(() => props.instance?.inst || null)
 const now = ref(Date.now())
@@ -44,8 +48,18 @@ onMounted(() => {
 onBeforeUnmount(() => { clearInterval(clock); clearRedraft(redraft) })
 const md = (t) => safeMarkdown(hidePaths(String(t ?? '')), { html: 'text' })
 const ago = (at) => (at ? span(Math.max(0, now.value - at)) : '')
-const fullView = computed(() => `/routines/${encodeURIComponent(w.value?.instId || inst.value?.proc_inst_id || '')}`)
-const board = computed(() => (w.value?.board ? `/boards/${encodeURIComponent(w.value.board)}` : '/boards'))
+const fullView = computed(() => {
+  const id = `/routines/${encodeURIComponent(w.value?.instId || inst.value?.proc_inst_id || '')}`
+  // (opened from the board: the whole case's page keeps that board's column on its left and the way back — ?col · ?from)
+  const f = route.query.from && boardFromOf(route.query) ? String(route.query.from) : ''
+  return f ? `${id}?${new URLSearchParams({ col: String(route.query.step || w.value?.step?.id || ''), from: f })}` : id
+})
+// the case's board: its definition's, or — a case of the company's process map — the map process's (change process-board-map-bpmn)
+// Opened from the board (?from — change process-board-map-bpmn D7): back to that board as it was (its filters, 칸반 or BPMN, the step
+// picked); on a phone first to the column's list (MainView ?list=1 — the page is the list or the case)
+const from = computed(() => boardFromOf(route.query))
+const board = computed(() => (from.value ? (narrow.value ? { query: { ...route.query, list: '1' } } : from.value.to)
+  : w.value?.mapBoard ? `/boards/map/${encodeURIComponent(w.value.mapBoard)}` : w.value?.board ? `/boards/${encodeURIComponent(w.value.board)}` : '/boards'))
 
 // ---------- tabs: the step now, then the earlier steps' outputs ----------
 const history = computed(() => w.value?.history || [])
@@ -78,6 +92,8 @@ const busy = ref('')
 const err = ref('')
 const note = ref('')
 const sent = ref(null)
+// (the step it was handed in on: its form and buttons give way to the line; the next step — this person's too, as on the map — has its own)
+const sentHere = computed(() => !!sent.value && sent.value.todoId === w.value?.todoId)
 const formRef = ref(null)
 const listEl = ref(null)
 const changed = ref([])
@@ -180,7 +196,8 @@ async function discard() {
   err.value = ''
   try {
     const r = await call(`/work/${encodeURIComponent(w.value.instId)}/discard`, { method: 'POST', body: { reason: why.value.trim() } })
-    router.push(r.board ? `/boards/${encodeURIComponent(r.board)}` : '/boards')
+    // (opened from the board: back to it as it was)
+    router.push(from.value ? from.value.to : r.board ? `/boards/${encodeURIComponent(r.board)}` : '/boards')
   } catch (e) { err.value = e.message; busy.value = '' }
 }
 const onKey = (e, fn) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); fn() } }
@@ -198,6 +215,8 @@ async function act(kind) {
   err.value = ''
   try {
     if (kind === 'resend') await call(`/work/todos/${encodeURIComponent(w.value.todoId)}/resend`, { method: 'POST' })
+    // the map's own 「진행」 for a step it holds (server lib/ontology/runmode.js decide — the instance page's 진행)
+    else if (kind === 'release') await call(`/ontology/steps/${encodeURIComponent(w.value.release.stepId)}`, { method: 'POST', body: { action: 'go' } })
     else if (kind === 'retry') await call(`/todos/${encodeURIComponent(w.value.todoId)}/retry`, { method: 'POST' })
     else if (kind === 'notify') {
       const r = await call(`/work/${encodeURIComponent(w.value.instId)}/notify`, { method: 'POST', body: { step: w.value.step?.id || '' } })
@@ -208,7 +227,8 @@ async function act(kind) {
 }
 
 // ---------- a parallel part: the case's other current steps ----------
-const switchTo = (k) => router.replace({ query: { step: k } })
+// (opened from the board: the board's address stays — the left column and the way back are that board's, as it was)
+const switchTo = (k) => router.replace({ query: { step: k, ...(route.query.from ? { from: route.query.from } : {}) } })
 
 // ---------- the project the case hangs on ----------
 const picking = ref(false)
@@ -268,15 +288,23 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
       <section v-if="!mine && reason.code" class="why glass" :class="reason.code" data-testid="work-why">
         <template v-if="reason.code === 'not_advanced'">
           <b>다음 단계로 넘어가지 못했어요</b>
-          <p data-testid="work-why-text">「{{ w.step.name }}」 단계는 {{ ago(reason.at) }} 전에 끝났는데, 다음 「{{ nextName }}」이 시작되지 않았어요.</p>
-          <p v-if="nextGate" class="sub">엔진이 넘기다 멈췄거나, 갈림길의 조건에 맞는 길이 없었을 수 있어요.</p>
+          <p v-if="nextName" data-testid="work-why-text">「{{ w.step.name }}」 단계는 {{ ago(reason.at) }} 전에 끝났는데, 다음 「{{ nextName }}」이 시작되지 않았어요.</p>
+          <p v-else data-testid="work-why-text">「{{ w.step.name }}」 단계는 {{ ago(reason.at) }} 전에 끝났는데, 다음 단계가 시작되지 않았어요.</p>
+          <p v-if="w.map" class="sub">지도가 다음 단계를 정하다 멈췄을 수 있어요. 건 전체 화면에서 다른 단계로 옮기거나 되감을 수 있어요.</p>
+          <p v-else-if="nextGate" class="sub">엔진이 넘기다 멈췄거나, 갈림길의 조건에 맞는 길이 없었을 수 있어요.</p>
           <p v-else class="sub">엔진이 넘기다 멈췄을 수 있어요.</p>
         </template>
         <template v-else-if="reason.code === 'submitted'"><b>제출됐어요</b><p>엔진이 다음 단계로 옮기는 중이에요.</p></template>
         <template v-else-if="reason.code === 'waiting'"><b>이 단계는 끝났어요</b><p>함께 진행 중인 「{{ waitingOn }}」 단계를 기다려요.</p></template>
         <template v-else-if="reason.code === 'no_todo'"><b>이 단계의 할 일이 없어요</b><p>엔진이 이 단계에 왔다고 적었지만 할 일을 만들지 않았어요.</p></template>
         <template v-else-if="reason.code === 'not_reached'"><b>아직 이 단계에 오지 않았어요</b></template>
-        <template v-else-if="reason.code === 'held'"><b>지도에서 「진행」을 기다리는 단계예요</b><p>건 전체 화면에서 진행할 수 있어요.</p></template>
+        <template v-else-if="reason.code === 'held'">
+          <b>지도에서 「진행」을 기다리는 단계예요</b>
+          <p v-if="reason.unbound">이 단계를 맡을 사람이 아직 없어요 — 건 전체 화면에서 맡을 사람을 고르면 진행할 수 있어요.</p>
+          <p v-else-if="reason.paused" data-testid="work-paused">이 건은 멈춰 있어요 — 건 전체 화면에서 「이어 가기」를 누르면 진행할 수 있어요.</p>
+          <p v-else-if="w.actions?.includes('release')">이 건을 맡은 사람이 「진행」을 누르면 이 단계가 시작돼요.</p>
+          <p v-else>이 건을 맡은 사람이나 관리자가 「진행」을 누르면 시작돼요.</p>
+        </template>
         <template v-else-if="reason.code === 'agent_failed'">
           <b>에이전트가 오류로 멈췄어요</b>
           <p v-if="reason.failure?.error" class="sub" data-no-i18n>{{ String(reason.failure.error).slice(0, 200) }}</p>
@@ -293,6 +321,7 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
         <div v-if="w.actions?.length" class="acts">
           <button v-if="w.actions.includes('resend')" class="b main press" :disabled="!!acting" data-testid="work-resend" @click="act('resend')">{{ acting === 'resend' ? '다시 넘기는 중…' : '다시 진행' }}</button>
           <button v-if="w.actions.includes('retry')" class="b main press" :disabled="!!acting" data-testid="work-retry" @click="act('retry')">{{ acting === 'retry' ? '다시 시도하는 중…' : '다시 시도' }}</button>
+          <button v-if="w.actions.includes('release')" class="b main press" :disabled="!!acting" data-testid="work-release" @click="act('release')">{{ acting === 'release' ? '진행하는 중…' : '진행' }}</button>
           <button v-if="w.actions.includes('notify')" class="b press" :disabled="!!acting || !!told" data-testid="work-notify" @click="act('notify')">{{ told || '관리자에게 알리기' }}</button>
         </div>
         <p v-if="w.actions?.includes('resend')" class="hint">「다시 진행」은 이 단계가 낸 값 그대로 엔진에 다시 넘겨, 다음 단계부터 이어 가게 해요.</p>
@@ -327,14 +356,14 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
           </ol>
         </section>
 
-        <OntoCheckpoints v-if="items.length" ref="listEl" v-model="checked" :items="items" :check="check" :blocked="blocked" :readonly="!mine || !!sent" />
+        <OntoCheckpoints v-if="items.length" ref="listEl" v-model="checked" :items="items" :check="check" :blocked="blocked" :readonly="!mine || sentHere" />
 
         <section v-if="mine" class="sec out" data-testid="work-output">
           <h5>출력 <small>확인하고 고친 뒤 아래에서 결정해요</small></h5>
           <p v-if="redrafting" class="shimmer-text" data-testid="work-redrafting">에이전트가 출력을 고치는 중이에요</p>
           <p v-else-if="changed.length" class="chg" data-testid="work-changed">에이전트가 고친 칸: {{ changed.map(labelOf).join(' · ') }}</p>
-          <FormCard v-if="fields.length && !sent" :key="`${w.todoId}:${ver}`" ref="formRef" bare :fields="fields" :values="values" :busy="!!busy" />
-          <p v-else-if="!sent" class="none">{{ w.step.description || '확인한 뒤 결정해요.' }}</p>
+          <FormCard v-if="fields.length && !sentHere" :key="`${w.todoId}:${ver}`" ref="formRef" bare :fields="fields" :values="values" :busy="!!busy" />
+          <p v-else-if="!sentHere" class="none">{{ w.step.description || '확인한 뒤 결정해요.' }}</p>
         </section>
         <section v-else-if="w.output && Object.keys(w.output).length" class="sec" data-testid="work-handed">
           <h5>이 단계가 낸 것</h5>
@@ -365,7 +394,7 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
       <!-- the action row (the change board's 검수 · 피드백): 승인 or the step's choices · 피드백 보내기 · 질문하기 · 버림 -->
       <section v-if="w.state !== 'map'" class="actbar" data-testid="work-actions">
         <div class="act-row">
-          <template v-if="mine && !sent">
+          <template v-if="mine && !sentHere">
             <template v-if="choice">
               <button v-for="(o, n) in choice.options" :key="o.key" type="button" class="ab press" :class="{ main: n === 0 }" :disabled="!!busy || redrafting || !!w.drafting"
                 :data-choice="o.key" data-testid="work-decide" @click="decide(o.key)">
@@ -382,7 +411,7 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
           <button type="button" class="ab press" :class="{ on: open === 'ask' }" :aria-expanded="open === 'ask'" data-act="ask" data-testid="work-ask" @click="toggle('ask')">
             <b>질문하기</b><span class="sub2">답만 받아요 · 재작업 아님</span>
           </button>
-          <button v-if="w.canDiscard && !sent" type="button" class="ab danger press" :class="{ on: open === 'discard' }" :aria-expanded="open === 'discard'" data-act="discard" data-testid="work-discard" @click="toggle('discard')">
+          <button v-if="w.canDiscard && !sentHere" type="button" class="ab danger press" :class="{ on: open === 'discard' }" :aria-expanded="open === 'discard'" data-act="discard" data-testid="work-discard" @click="toggle('discard')">
             <b>버림</b><span class="sub2">이 건을 그만둬요</span>
           </button>
         </div>
