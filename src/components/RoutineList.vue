@@ -61,11 +61,11 @@ const go = (i) => router.push(routineTarget(i))
       <TransitionGroup name="arc" tag="div" class="items">
         <button v-for="i in g.items" :key="i.proc_inst_id" class="item" :class="{ on: route.params.instId === i.proc_inst_id, ended: i.status === 'COMPLETED' }"
           :data-testid="isLite(i) ? 'instance-map-case' : 'instance-item'" :data-inst="i.proc_inst_id" :data-kind="isLite(i) ? 'lite' : 'classic'" @click="go(i)">
-          <span class="name">{{ i.proc_inst_name || i.def_name }}</span>
+          <span class="name">{{ i.display_name || i.proc_inst_name || i.def_name }}</span>
           <span class="by">
             <span class="tag" :class="isLite(i) ? 'lite' : 'classic'" data-testid="instance-kind">{{ isLite(i) ? 'Lite' : '클래식' }}</span>
             <!-- which process it is, when its name does not already say so; who started a Lite case -->
-            <template v-if="i.def_name && i.proc_inst_name && !i.proc_inst_name.includes(i.def_name)"> {{ i.def_name }}</template>
+            <template v-if="i.def_name && (i.display_name || i.proc_inst_name) && !(i.display_name || i.proc_inst_name).includes(i.def_name)"> {{ i.def_name }}</template>
             <template v-if="isLite(i) && i.starter_name"> · {{ i.starter_name }} 시작</template>
           </span>
           <!-- (waiting on me: the group's heading says so) the spinner is for an agent actually at work; a

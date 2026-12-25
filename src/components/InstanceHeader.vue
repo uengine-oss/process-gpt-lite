@@ -85,7 +85,7 @@ const when = (d) => (d ? new Date(d).toLocaleString('ko-KR', { month: 'long', da
   <div ref="root" class="ih" :data-test="mc ? 'instance-map-case' : 'instance-definition'">
     <div class="title">
       <span class="pill" :class="i.status">{{ status }}</span>
-      <h2 class="serif">{{ i.proc_inst_name || data.def?.name }}</h2>
+      <h2 class="serif">{{ i.display_name || i.proc_inst_name || data.def?.name }}</h2>
       <p class="sub">{{ mc ? '지도에서 바로 도는 건' : data.def?.name }} · {{ when(i.start_date) }} 시작 · {{ progress.done }}/{{ progress.all }} 단계</p>
       <div class="bar"><span :style="{ width: (progress.all ? progress.done / progress.all * 100 : 0) + '%' }" /></div>
       <!-- a map case: its place on the company's map, for whoever wants the map's context (the flowchart here is the case's BPMN) -->

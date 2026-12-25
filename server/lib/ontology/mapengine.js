@@ -27,7 +27,8 @@ import { taskDefinition } from './taskdef.js'
 import { checkpointsOf } from './checkpoints.js'
 import { procGraph, unfold, parallelPair, skippedOf, triggerOf, agentId, actId, getCase, ORCH } from './run.js'
 import { ORCH as LOCAL_ORCH } from '../localAgents/agents.js'
-import { L } from '../lang.js'
+import { L, lang } from '../lang.js'
+import { nameInstance } from '../instanceName.js'
 import { laneFor, laneRoleOf, stepPlan, freezeLanes, isLaneDriven, keepLanes, modeOfKind } from './lanes.js'
 
 const T = () => config.tenantId
@@ -444,7 +445,9 @@ async function completeCase(c, row, dec) {
   }
 }
 
-// the instance's name, as the engine names one: 「<process> · <the request's subject>」
+// the instance's provisional name, made when the case starts: 「<process> · <the request's subject>」. The name it keeps is the engine's —
+// process-gpt completion's naming step (POST /generate-name, the same one that names a BPM instance) names it from the request just after
+// (startMapCase → lib/instanceName.js nameInstance); without a model the provisional one stays
 export const instNameOf = (procName, subject) => String(subject ? `${procName} · ${subject}` : procName || '').slice(0, 120)
 
 // The case's one row in bpm_proc_inst, kept current (start · each step made or ended · move · rewind · end · a binding changed): its open
@@ -503,6 +506,11 @@ export async function startMapCase(me, { procKey, entry, subject = '', body = ''
   await q(`insert into bpm_proc_inst (proc_inst_id, proc_inst_name, proc_def_id, tenant_id, status, start_date, actual_start_date, participants, role_bindings, current_activity_ids, variables_data, updated_at)
            values ($1,$2,null,$3,'RUNNING',${NOW_KST},now(),$4,$5,'{}',$6,now())`, [instId, instName, T(), [String(me.id)], JSON.stringify(B.roleBindingsOf(bindings)), JSON.stringify(vars)])
   await q(`insert into pro_threads(user_id,kind,title,ref) values ($1,'process',$2,$3)`, [me.id, subject || view.proc.name, instId])
+  // the engine's name for the case, from the request, in the person's language — not waited for (a model call): an open board · page
+  // follows the change (change instance-name-ai)
+  nameInstance({ instId, provisional: instName, procName: view.proc.name, source: { subject, body: String(body || '').slice(0, 1500), customer, sender: from }, language: lang() })
+    .then((named) => { if (named) emit(me.id, 'process', { instId, type: 'changed' }) })
+    .catch((e) => console.warn('[map] name', e.message))
   const made = await locked(c.id, () => createItem(c, entry, { via: { how: 'entry', from: null, p: odds?.p ?? null,
     why: odds?.p != null ? `이 요청은 「${entry}」부터 하면 돼요(${odds.measured === false ? '모델이 고름' : pct(odds.p)})` : `「${entry}」부터 시작해요` }, mapAt: pin || now, view }))
   await afterMade(c, made)

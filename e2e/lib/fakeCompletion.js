@@ -4,28 +4,48 @@
 // the next steps — current_activity_ids (several in a parallel part; a join waits for all its branches), a work item for each next step
 // for its role's person (the instance's role_bindings), COMPLETED at the end. An exclusive gateway takes the way whose condition
 // 「<field> == '<value>'」 the handed-in values meet, else the way without a condition. This is the test's stand-in, not the product.
-//   const fc = await startFakeCompletion({ q })   → { port, url, calls, close() } — PRO_COMPLETION_URL: fc.url
+// The instance's name, as the engine does it (change instance-name-ai · completion instance-semantic-naming): made with the definition's
+// name as a placeholder, the start's name_language kept with it (variables_data __name_language), then named by the naming step from the
+// first hand-in — POST <naming>/generate-name of a real completion when `naming` is given (its real naming code and whatever model it has),
+// else this stand-in's own answer 「<process> · <the first values>」. `nameDelayMs` holds the naming back (a screen shows the placeholder
+// first, as with the engine's polling). POST /generate-name (Lite's map engine calls it) is answered the same way.
+//   const fc = await startFakeCompletion({ q, naming, nameDelayMs })   → { port, url, calls, names, close() } — PRO_COMPLETION_URL: fc.url
 import http from 'node:http'
 import crypto from 'node:crypto'
 
-export async function startFakeCompletion({ q, port = 0 }) {
+export async function startFakeCompletion({ q, port = 0, naming = null, nameDelayMs = 0 }) {
   const calls = []
+  const names = [] // every naming request: {kind, source, process_name, language} and what it answered
   const body = (req) => new Promise((ok) => { let s = ''; req.on('data', (d) => { s += d }); req.on('end', () => { try { ok(JSON.parse(s || '{}')) } catch { ok({}) } }) })
+  const nameStep = async (ask) => {
+    let out
+    if (naming) {
+      const r = await fetch(`${naming}/generate-name`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(ask) }).catch(() => null)
+      out = r?.ok ? await r.json().catch(() => null) : null
+      out = out || { name: '', generated: false }
+    } else {
+      const vals = Object.values(ask.source || {}).map((v) => String(v ?? '').trim()).filter(Boolean).slice(0, 2)
+      out = vals.length ? { name: `${ask.process_name} · ${vals.join(' ')}`, generated: true } : { name: '', generated: false }
+    }
+    names.push({ ...ask, answer: out })
+    return out
+  }
   const srv = http.createServer(async (req, res) => {
     const send = (code, o) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)) }
+    if (req.method === 'POST' && req.url.startsWith('/generate-name')) return send(200, await nameStep(await body(req)))
     if (req.method !== 'POST' || !req.url.startsWith('/complete')) return send(404, { error: 'no' })
     const tenant = String(req.headers['x-forwarded-host'] || '').split('.')[0]
     const { input = {} } = await body(req)
     calls.push(input)
-    try { send(200, await complete(q, tenant, input)) } catch (e) { send(500, { error: e.message }) }
+    try { send(200, await complete(q, tenant, input, { nameStep, nameDelayMs })) } catch (e) { send(500, { error: e.message }) }
   })
   await new Promise((ok) => srv.listen(port, '127.0.0.1', ok))
   const p = srv.address().port
-  return { port: p, url: `http://127.0.0.1:${p}`, calls, close: () => new Promise((ok) => srv.close(ok)) }
+  return { port: p, url: `http://127.0.0.1:${p}`, calls, names, close: () => new Promise((ok) => srv.close(ok)) }
 }
 
 const SEOUL = "(now() at time zone 'Asia/Seoul')"
-async function complete(q, tenant, input) {
+async function complete(q, tenant, input, { nameStep, nameDelayMs }) {
   const defId = String(input.process_definition_id || '')
   const [row] = await q(`select id, name, definition from proc_def where lower(id)=lower($1) and tenant_id=$2`, [defId, tenant])
   if (!row) throw new Error(`no definition ${defId}`)
@@ -37,10 +57,20 @@ async function complete(q, tenant, input) {
   if (!input.task_id) {
     // start: the instance, its first step handed in by the one who started it
     const bindings = (input.role_mappings || []).map((r) => ({ name: r.name, endpoint: [].concat(r.endpoint || []), default: [].concat(r.endpoint || []) }))
-    const name = values.company ? `${values.company} · ${values.product || def.processDefinitionName}` : (row.name || defId)
+    // the engine's placeholder name (completion create_process_instance: the definition's name) and the language to name it in
+    const placeholder = row.name || defId
+    const language = input.name_language === 'en' ? 'en' : input.name_language ? 'ko' : null
+    const vars = language ? [{ key: '__name_language', name: '이름 언어', value: language }] : []
     const parts = [...new Set([u?.id, ...bindings.flatMap((b) => b.endpoint)].filter(Boolean))]
-    await q(`insert into bpm_proc_inst (proc_inst_id, proc_inst_name, proc_def_id, status, tenant_id, participants, current_activity_ids, role_bindings, start_date, updated_at)
-             values ($1,$2,$3,'RUNNING',$4,$5,$6,$7, ${SEOUL}, now())`, [instId, name, row.id, tenant, parts, [input.activity_id], JSON.stringify(bindings)])
+    await q(`insert into bpm_proc_inst (proc_inst_id, proc_inst_name, proc_def_id, status, tenant_id, participants, current_activity_ids, role_bindings, variables_data, start_date, updated_at)
+             values ($1,$2,$3,'RUNNING',$4,$5,$6,$7,$8, ${SEOUL}, now())`, [instId, placeholder, row.id, tenant, parts, [input.activity_id], JSON.stringify(bindings), JSON.stringify(vars)])
+    // the polling's naming step at the first hand-in: only a name the step made replaces the placeholder (none without a model)
+    const name = async () => {
+      const got = await nameStep({ kind: 'instance', source: values, process_name: placeholder, language: language || 'ko' })
+      if (got?.generated && got.name) await q(`update bpm_proc_inst set proc_inst_name=$2 where proc_inst_id=$1 and proc_inst_name=$3`, [instId, got.name, placeholder])
+    }
+    if (nameDelayMs > 0) setTimeout(() => name().catch(() => {}), nameDelayMs)
+    else await name()
     const act = def.activities.find((a) => a.id === input.activity_id)
     await q(`insert into todolist (id, tenant_id, user_id, proc_inst_id, root_proc_inst_id, proc_def_id, activity_id, activity_name, status, output, start_date, end_date)
              values (gen_random_uuid(), $1, $2, $3, $3, $4, $5, $6, 'DONE', $7, ${SEOUL}, ${SEOUL})`, [tenant, u?.id || '', instId, row.id, act.id, act.name, input.form_values || {}])

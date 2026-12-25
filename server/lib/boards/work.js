@@ -61,7 +61,7 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
   const v = await P.getInstance(id, user)
   if (!v) throw notFound()
   const E = await mod(deps, 'engine', '../engine.js')
-  const threadId = await E.instanceThread(user.id, id, v.inst.proc_inst_name || v.def?.name)
+  const threadId = await E.instanceThread(user.id, id, v.inst.display_name || v.inst.proc_inst_name || v.def?.name)
   const instance = { inst: v.inst, def: v.def ? { id: v.def.id, name: v.def.name, description: v.def.description } : null, steps: v.steps, artifacts: v.artifacts || [], mapCase: v.mapCase || null, threadId }
   // a case run from the company's process map has its own page (its flowchart, its controls): the screen goes there — a case run from the map
   // itself (mapCase) and one the map runs through a snapshot definition it made (onto_…, classic.js isMapSnapshot — moved · rewound from the
@@ -154,7 +154,7 @@ export async function notifyStuck(user, instId, { step = '' } = {}, deps = {}) {
   const admins = await q(`select u.id::text as id from users u join pro_team_members m on m.user_id=u.id and m.tenant_id=u.tenant_id
                           where u.tenant_id=$1 and u.is_admin and not coalesce(u.is_agent,false)`, [T()]).catch(() => [])
   const { notifyUser } = await mod(deps, 'notify', '../notify.js')
-  const name = instance.inst.proc_inst_name || instance.def?.name || instId
+  const name = instance.inst.display_name || instance.inst.proc_inst_name || instance.def?.name || instId
   const url = `/routines/${encodeURIComponent(instId)}/work?step=${encodeURIComponent(work.step?.id || '')}`
   let sent = 0
   for (const a of admins) {
@@ -297,7 +297,7 @@ export async function ask(user, instId, { text = '', step = '' } = {}, deps = {}
   const S = await mod(deps, 'store', '../store.js')
   await S.addMessage(user.id, instance.threadId, 'user', 'text', { text: L(`질문 · ${words}`, `Question · ${words}`) })
   const payload = {
-    case: instance.inst?.proc_inst_name || '', process: instance.def?.name || '',
+    case: instance.inst?.display_name || instance.inst?.proc_inst_name || '', process: instance.def?.name || '',
     step: work.step ? { name: work.step.name, instruction: work.step.instruction || work.step.description || '', checkpoints: work.checkpoints || [], state: work.state, why: work.reason?.code || '', holders: work.holders || [] } : null,
     output: work.draft?.values || work.output || work.values || {},
     earlier: earlierText(work.history || []), question: words,

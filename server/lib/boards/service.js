@@ -21,6 +21,7 @@ import { choicesOf } from '../notify.js'
 import { isMapSnapshot } from '../ontology/classic.js'
 import * as R from './rules.js'
 import * as PJ from './projects.js'
+import { labelOf } from '../instanceName.js'
 
 const T = () => config.tenantId
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -96,7 +97,9 @@ async function instancesOf(def, user, only = null) {
 
 // one instance as a card: its columns now, since when it has been in each, who holds its current steps, the work item of a current step
 // that is this person's (a batch hands those in), and what was asked (the first hand-in's values — for the search and the card's line)
-export function cardOf(columns, { i, todos }, user, held = new Set()) {
+//   def: the board's definition — a case whose name is still mechanical (the definition's own · an id · the old 「<정의>_<uuid>」) shows as
+//   「<process> · <start time>」 until completion's naming step names it (lib/instanceName.js)
+export function cardOf(columns, { i, todos }, user, held = new Set(), def = null) {
   const where = R.instanceStages(columns, i, todos)
   const current = where.closed ? [] : where.stages
   const open = todos.filter((t) => current.includes(String(t.activity_id)) && R.OPEN_TODO.includes(String(t.status)))
@@ -106,7 +109,7 @@ export function cardOf(columns, { i, todos }, user, held = new Set()) {
   const first = todos.find((t) => t.output && typeof t.output === 'object')
   const vals = first ? Object.values(first.output).find((v) => v && typeof v === 'object' && !Array.isArray(v)) || first.output : {}
   return {
-    id: i.proc_inst_id, title: i.proc_inst_name || i.proc_inst_id, status: i.status, stages: where.stages, primary: where.primary, closed: where.closed,
+    id: i.proc_inst_id, title: labelOf(i, def), status: i.status, stages: where.stages, primary: where.primary, closed: where.closed,
     since: Object.fromEntries(current.map((k) => [k, R.enteredAt(todos, k, i)])), owners, mine,
     fields: Object.fromEntries(Object.entries(vals || {}).filter(([, v]) => v == null || typeof v !== 'object').slice(0, 20)),
     started_at: i.start_date, ended_at: i.end_date, updated_at: i.updated_at || i.start_date,
@@ -130,7 +133,7 @@ export async function getBoard(user, defId, filters = {}, deps = {}) {
   // the project each case hangs on — named only to the people in that project (lib/boards/projects.js)
   const [links, mineP] = await Promise.all([PJ.linksOf(rows.map((x) => x.i.proc_inst_id)).catch(() => new Map()), PJ.myProjects(user).catch(() => new Map())])
   const all = rows.map((x) => {
-    const c = cardOf(columns, x, user, held)
+    const c = cardOf(columns, x, user, held, def)
     const p = links.get(c.id)
     return p && mineP.has(p) ? { ...c, project: { id: p, title: mineP.get(p) } } : c
   })

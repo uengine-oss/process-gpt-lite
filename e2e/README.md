@@ -5939,3 +5939,28 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pb-workitem -- env RT_WORKERS=1 np
 | 실제 deepagents 작업자가 `FB_REQUESTED` 를 집어 다시 쓰기 · 실제 completion 엔진의 다시 제출 | — | — | 운영 확인 | ✗(시험은 대역) |
 
 돌린 결과(2026-12-25): 단위 WR-U · PB-U 15/15, DB WI-I-01~12 · PB-I-01~07 19/19, 화면 F-WI-01~09 9/9 · F-PB-01~06 6/6, 탭 회귀 F-NAV-01~04 · F-HTO-00~07 · F-LLT-01~08 · F-MAP-05 통과, i18n 사전 3/3.
+
+### 210. 건 이름 — id · uuid 대신 「<프로세스> · <시작 시각>」, 이름은 엔진의 이름 짓기 한 단계(언어 · 지도 건 포함), Lite 는 이름을 바꾸지 않는다 (변경 `openspec/changes/instance-name-ai`(ADR `design.md`), 스펙 델타 `instance-naming`, 함께 가는 change process-gpt-completion `instance-semantic-naming`)
+
+근거: 2026-12-25 PO 채팅 「uuid 는 의미로 구분이 안된다 · 이름을 구분될 수 있는 명칭을 작명하는 AI 단계」 · 화면 기록 13:37(보드 카드 「영업활동 프로세스_5beb2108-…」). 자기 스택(회사 그래프는 메모리 대역)과 엔진 대역(`e2e/lib/fakeCompletion.js` — 시작 때 정의 이름을 자리 표시로 넣고 이름 짓기 단계로 이름을 바꿈), 예제 `server/scripts/salesBoardDemo.mjs` 에 옛 이름 셋을 덮어씀. 실제 completion 의 이름 짓기를 쓰려면 `IN_NAMING_URL=<completion>` (그 모델). 사진은 `openspec/changes/instance-name-ai/e2e/`.
+
+```bash
+cd server && node --test test/instanceName.test.js                                                     # IN-U-01~06
+cd server && NODE_PATH=<word-extractor 가 든 node_modules> node --test --test-concurrency=1 --experimental-test-module-mocks test/instanceName.integration.test.js   # IN-I-01~04 (DB)
+cd e2e && NODE_PATH=<…> ~/.claude/tools/lite/reclock.sh run instance-name -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/instance-name.spec.js   # F-IN-01~05
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 기계적인 이름 = 아는 값(빔 · 정의 이름 · 정의 id · 인스턴스 id · uuid · 옛 「<정의>_<uuid>」 · 형식 없이 제 uuid 를 품음) — 정규식으로 뜻을 따지지 않음 | PO · 규칙 | IN-U-01 · 02 | 단위 | ✅ |
+| 화면 이름 「<프로세스> · 12월 25일 14:05」 · 영어 「Dec 25, 14:05」 · 시각 없으면 프로세스 · id 는 보이지 않음 | PO | IN-U-03 · F-IN-01 · 04 | 단위 · feature | ✅ |
+| 보드 카드: 옛 uuid 이름 · 정의 이름 그대로 → 「프로세스 · 시작 시각」, 뜻 있는 이름 그대로, 어느 카드에도 uuid 없음 | 녹화 13:37 | F-IN-01 · IN-I-01 | feature · DB | ✅ |
+| 업무 화면 · 진행 중인 건 목록 · 내 할 일 · 할 일 한 건도 같은 이름 | 녹화 | F-IN-02 · IN-I-02 | feature · DB | ✅ |
+| 시작 때 이름 언어(ko · en)만 엔진에 · Lite 는 이름을 바꾸지 않음(한글 정규식 · 첫 짧은 값 고르기 없음) | 규칙 | IN-U-06 · IN-I-03 · F-IN-03 · 04 | 단위 · DB · feature | ✅ |
+| 새 신청: 처음엔 「프로세스 · 시작 시각」 → 이름 짓기 단계의 이름으로 바뀜 | PO | F-IN-03 | feature | ✅ |
+| 지도에서 바로 도는 건: `/generate-name`(kind instance · 사람의 언어 · 요청 값) · AI 가 지은 것(generated)만 · 자리 표시일 때만 · 빈 요청은 부르지 않음 | PO | IN-U-04 · 05 · IN-I-04 | 단위 · DB | ✅ |
+| 휴대폰 390 어둡게 · 넘침 없음 | 브리프 | F-IN-05 | feature | ✅ |
+| 실제 completion polling 이 첫 제출로 이름 짓기(그 언어) | — | completion `tests/test_instance_naming.py` · `polling_service/tests/test_workitem_processor_unit.py` | completion 단위 | ✅(모델은 대역) |
+| 실제 completion · 운영 모델로 끝까지 | — | — | 운영 확인 | ✗(시험은 엔진 대역) |
+
+돌린 결과(2026-12-25): 단위 IN-U 6/6, DB IN-I-01~04 · PB-I-01~07 · WI-I-01~12 · 메일 흐름 13 — 36/36, 화면 F-IN-01~05 5/5 · F-WI-01~09 9/9 · F-PB-01~06 6/6.
