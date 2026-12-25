@@ -66,10 +66,13 @@ export async function retitleThreads(inst, def = null, { stale = [] } = {}, deps
   const rooms = await qq(`select id::text as id, title from pro_threads where kind='process' and ref=$1`, [inst.proc_inst_id]).catch(() => [])
   const placeholders = new Set([...stale.map((v) => String(v ?? '').trim()).filter(Boolean),
     ...['ko', 'en'].map((l) => withLang(l, () => instanceLabel({ name: '', ...known, startedAt: inst.start_date || null })))])
-  const ids = rooms.filter((r) => { const t = String(r.title ?? '').trim(); return t !== name && (placeholders.has(t) || isMechanicalName(t, known)) }).map((r) => r.id)
-  if (!ids.length) return 0
-  await qq(`update pro_threads set title=$2 where id = any($1::uuid[])`, [ids, name.slice(0, 200)]).catch(() => {})
-  return ids.length
+  const pick = rooms.filter((r) => { const t = String(r.title ?? '').trim(); return t !== name && (placeholders.has(t) || isMechanicalName(t, known)) })
+  if (!pick.length) return 0
+  // one update with its condition: a room whose title is still the one read — a title given meanwhile (a person, another server) stays
+  const done = await qq(`update pro_threads t set title=$3 from unnest($1::uuid[], $2::text[]) as w(id, old)
+                         where t.id = w.id and t.title is not distinct from w.old returning t.id::text as id`,
+  [pick.map((r) => r.id), pick.map((r) => r.title ?? null), name.slice(0, 200)]).catch(() => [])
+  return done.length
 }
 
 // ---------- the engine's naming step, for a case the map runs (no definition, no polling) ----------

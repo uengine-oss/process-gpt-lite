@@ -119,12 +119,22 @@ test('IN-U-07 건 대화방 제목 — 이름이 생기면 자리 표시 제목�
     { id: 'r5', title: 'MES 도입 문의' },                        // the mail's subject, put there by the caller (stale)
   ]
   const sql = []
-  const q = async (text, params) => { sql.push({ text, params }); return /^select/.test(text.trim()) ? rooms : [] }
+  let now = new Map(rooms.map((r) => [r.id, r.title])) // the titles as they are when the update runs
+  // the update's condition, as the database applies it: only a room whose title is still the one read
+  const q = async (text, params) => {
+    sql.push({ text, params })
+    if (/^select/.test(text.trim())) return rooms
+    return params[0].filter((id, k) => now.get(id) === params[1][k]).map((id) => ({ id }))
+  }
   const inst = { proc_inst_id: INST, proc_inst_name: '영업활동 프로세스 · 가나정밀 MES 도입', proc_def_id: DEF.id, start_date: AT }
   const n = await retitleThreads(inst, DEF, { stale: ['MES 도입 문의'] }, { q })
   assert.equal(n, 4)
   const upd = sql.find((x) => /^update pro_threads/.test(x.text.trim()))
-  assert.deepEqual(upd.params, [['r1', 'r2', 'r3', 'r5'], inst.proc_inst_name])
+  assert.deepEqual(upd.params, [['r1', 'r2', 'r3', 'r5'], rooms.filter((r) => r.id !== 'r4').map((r) => r.title), inst.proc_inst_name])
+  assert.match(upd.text, /is not distinct from w\.old/)
+  // a title given between the read and the write (a person renamed r2 meanwhile) is not overwritten
+  now = new Map([...now, ['r2', '윤가람 메모']])
+  assert.equal(await retitleThreads(inst, DEF, { stale: ['MES 도입 문의'] }, { q }), 3)
   // no meaningful name yet → nothing is read or written
   sql.length = 0
   assert.equal(await retitleThreads({ ...inst, proc_inst_name: DEF.name }, DEF, {}, { q }), 0)
