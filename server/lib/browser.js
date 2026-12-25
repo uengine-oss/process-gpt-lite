@@ -4982,6 +4982,10 @@ const UPLOAD_OPTIONS = () => [
 // of them. deps (tests): ask — the judge; wait — the card (waitForUser)
 export async function uploadAllowed(s, task, f, signal, { ask = judge, wait = waitForUser } = {}) {
   if (!f.origin || f.origin === 'attached') return { yes: true }
+  // (a file a live turn wrote goes only from the run that took it from that turn: one a task went on with from an earlier card, not had
+  // again as that turn's card — BF.settledOutputs — is not given, even where this server sees the workspace: the bytes there now may be a
+  // later turn's, or a file that turn never carded)
+  if (String(f.cid || '').startsWith('turn:') && !task.liveFiles?.has(f.cid)) return { yes: false, why: `"${f.name}" was written by an earlier turn of the agent and has no file card in this chat for that turn, so it is not given to the page; tell the person, and do not upload another file in its place` }
   const host = hostOf(s.driver?.url?.() || '')
   const namedSite = onNamedSite(host, task.uploadSites || task.sites)
   const batch = await Batch.folderUpload(s, task, f, signal, { ask, wait, choseLine, namedSite })

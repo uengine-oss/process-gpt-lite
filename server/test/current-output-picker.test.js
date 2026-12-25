@@ -164,6 +164,12 @@ test('이어 한 작업도 이번 산출물을 받는다: 카드에 남은 이�
   assert.equal(still.cid, kept[0].cid)
   await assert.rejects(localCopy(still, 'u1'), /cannot be given|no stored copy/)
   assert.equal(reads.length, 1)
+  // 8) 그렇게 남은 이번 파일은 이어 간 작업(그 턴에서 받지 않은 실행)에서는 어느 사이트에도 올리지 않는다 — 작업 공간이 보이는 서버에서도
+  const resumedTask = { ...task, files: [still], liveFiles: new Set(), uploadOk: new Set() }
+  const refused = await uploadAllowed(site, resumedTask, still, null, { ask: async () => assert.fail('judged'), wait: async () => assert.fail('asked') })
+  assert.equal(refused.yes, false)
+  assert.match(refused.why, /earlier turn of the agent and has no file card/)
+  assert.equal((await uploadAllowed(site, { ...resumedTask, liveFiles: new Set([still.cid]) }, still, null, { ask: async () => null, wait: async () => choseLine('취소') })).why === refused.why, false)
 })
 
 test('드라이브 폴더 화면에서 고른 이번 산출물은 사이트 전체 허가가 아니라 폴더 승인을 거친다', async () => {

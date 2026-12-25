@@ -3,7 +3,8 @@
 // (runBrowserTask resume)로 이어 간다. 실제 DB · 실제 Chromium · 시험용 노트북 사이트(test/fixtures/notebooks.mjs), 모델은 대본대로 답하는
 // 대역. 작업 공간이 다른 기계에 있어 방의 저장본을 읽는 경우는 current-output-picker.test.js 가 본다(이 시험은 이 맥의 작업 공간을 쓴다).
 //   CO-R-01 이어 한 작업의 이번 파일은 그 턴이 게시한 카드로 이어지고(같은 자리의 지난 카드는 아님), 그 파일이 페이지에 올라간다
-//   CO-R-02 그 턴의 카드가 아직 없으면 같은 자리의 지난 카드로 바꾸지 않고, 아무 파일도 올리지 않는다
+//   CO-R-02 그 턴의 카드가 아직 없으면 같은 자리의 지난 카드로 바꾸지 않고, 작업 공간에 그 자리의 파일이 있어도 아무 파일도 올리지 않는다
+//   CO-R-03 그 뒤 나중 턴이 같은 자리에 다시 게시했으면(어느 턴의 바이트인지 모름) 바꾸지 않고 올리지 않는다
 // 시험 사용자는 무작위 id(로그인 계정 아님), 끝나면 지움. DB 가 없으면 건너뜀.
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -68,6 +69,14 @@ after(async () => {
   fs.rmSync(path.join(browser.PROFILES || '/nonexistent', user), { recursive: true, force: true })
 })
 const at = (min) => new Date(Date.now() + min * 60_000)
+// the file at that place in this Mac's workspace (what a server that sees the workspace would read)
+async function inWorkspace(rel) {
+  const root = await workspaceHostPath('/workspace')
+  const host = path.join(root, rel.slice('/workspace/'.length))
+  fs.mkdirSync(path.dirname(host), { recursive: true })
+  fs.writeFileSync(host, PDF)
+  made.push(path.dirname(host))
+}
 const insert = async (tid, kind, content, created) => (await q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,'agent',$2,$3,$4) returning id`, [tid, kind, content, created]))[0].id
 // an ended task card the way a run leaves it: the file it took from the live turn kept by its place only (keptFiles — no stream)
 async function endedTask(room) {
@@ -91,11 +100,7 @@ test('CO-R-01 이어 한 작업: 카드에 남은 이번 파일은 그 턴이 �
   const { tid, rel, taskId, oldCard } = await endedTask(room)
   // the card that turn posted when it ended — after the task's card — and its file in the workspace
   const thisCard = await insert(tid, 'file', { name, path: rel, size: PDF.length }, at(-5))
-  const root = await workspaceHostPath('/workspace')
-  const host = path.join(root, rel.slice('/workspace/'.length))
-  fs.mkdirSync(path.dirname(host), { recursive: true })
-  fs.writeFileSync(host, PDF)
-  made.push(path.dirname(host))
+  await inWorkspace(rel)
   moves = uploader(); step = 0; heard.length = 0
   const r = await browser.runBrowserTask({ userId: user, threadId: tid, resume: taskId, own: true, gates: false })
   assert.equal(r.state, 'done', JSON.stringify(r).slice(0, 400))
@@ -106,16 +111,29 @@ test('CO-R-01 이어 한 작업: 카드에 남은 이번 파일은 그 턴이 �
   assert.equal(c.content.notes.at(-1), `소스 1개: ${name}`)
 })
 
-test('CO-R-02 그 턴의 카드가 아직 없으면 같은 자리의 지난 카드로 바꾸지 않고, 아무 파일도 올리지 않는다', { skip: !up }, async () => {
-  site = site || await startNotebooks()
-  const room = `co-r-${crypto.randomBytes(3).toString('hex')}`
-  const { tid, rel, taskId } = await endedTask(room)
+const notGiven = async (tid, rel, taskId) => {
   moves = uploader(); step = 0; heard.length = 0
   const r = await browser.runBrowserTask({ userId: user, threadId: tid, resume: taskId, own: true, gates: false })
   const [c] = await q('select content from pro_messages where id=$1', [taskId])
-  assert.deepEqual(c.content.files.map((f) => f.cid), [`turn:${rel}`], '지난 카드로 바꾸지 않는다')
-  assert.ok(heard.some((x) => /stored when the agent's turn ends|no stored copy/.test(x)), heard.join(' | '))
+  assert.deepEqual(c.content.files.map((f) => f.cid), [`turn:${rel}`], '다른 카드로 바꾸지 않는다')
+  assert.ok(heard.some((x) => /^not uploaded: .*written by an earlier turn of the agent and has no file card in this chat for that turn/.test(x)), heard.join(' | '))
   assert.ok(!heard.some((x) => x.startsWith('attached ')), '아무 파일도 올리지 않는다')
   assert.notEqual(c.content.notes?.at(-1), `소스 1개: ${name}`)
   assert.ok(['done', 'needs_review', 'failed'].includes(r.state))
+}
+
+test('CO-R-02 그 턴의 카드가 아직 없으면 같은 자리의 지난 카드로 바꾸지 않고, 작업 공간에 그 자리의 파일이 있어도 올리지 않는다', { skip: !up }, async () => {
+  site = site || await startNotebooks()
+  const { tid, rel, taskId } = await endedTask(`co-r-${crypto.randomBytes(3).toString('hex')}`)
+  await inWorkspace(rel)
+  await notGiven(tid, rel, taskId)
+})
+
+test('CO-R-03 그 뒤 나중 턴이 같은 자리에 다시 게시했으면 어느 카드로도 바꾸지 않고 올리지 않는다', { skip: !up }, async () => {
+  site = site || await startNotebooks()
+  const { tid, rel, taskId } = await endedTask(`co-r-${crypto.randomBytes(3).toString('hex')}`)
+  await insert(tid, 'file', { name, path: rel, size: PDF.length }, at(-5))
+  await insert(tid, 'file', { name, path: rel, size: PDF.length }, at(-2))
+  await inWorkspace(rel)
+  await notGiven(tid, rel, taskId)
 })
