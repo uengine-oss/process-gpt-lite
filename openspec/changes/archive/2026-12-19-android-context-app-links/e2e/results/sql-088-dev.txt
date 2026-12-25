@@ -1,0 +1,3 @@
+verify before: 088_agenda_place not applied
+088 applied twice (dev DB :54322, idempotent)
+verify after: ok (one connection, begin read only … rollback)

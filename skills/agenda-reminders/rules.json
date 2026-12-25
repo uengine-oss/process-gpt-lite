@@ -16,7 +16,13 @@
   "upcomingDays": 7,
   "leadMin": 60,
   "dayAt": "08:00",
-  "leadChoices": [15, 30, 60, 120, 180],
+  "leadChoices": [
+    15,
+    30,
+    60,
+    120,
+    180
+  ],
   "gateMessages": 15,
   "gateChars": 300,
   "gateMailChars": 1000,
@@ -26,7 +32,10 @@
     "needMin": 0.5,
     "stayMin": 0.4,
     "findNotice": true,
-    "remindDays": [7, 3],
+    "remindDays": [
+      7,
+      3
+    ],
     "remindAt": "09:00",
     "quietAt": "21:00",
     "closeHours": 20,
@@ -35,6 +44,17 @@
     "retryMin": 10,
     "tries": 3,
     "judges": 3
+  },
+  "place": {
+    "on": true,
+    "goMin": 0.6,
+    "noneMin": 0.6,
+    "timeoutMs": 8000,
+    "retryMin": 10,
+    "tries": 3,
+    "judges": 3,
+    "claimMin": 2,
+    "queryChars": 100
   },
   "prep": {
     "on": true,

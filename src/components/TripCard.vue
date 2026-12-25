@@ -13,6 +13,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
+import PlaceButton from './PlaceButton.vue'
 import { useApp } from '../stores/app.js'
 import { useTeam } from '../stores/team.js'
 import { openRun } from '../mailFollow.js'
@@ -74,6 +75,8 @@ watch(() => app.tripFocus, async (id) => {
           <span class="lbl">{{ t.source?.kind === 'project' ? '프로젝트 마일스톤' : t.source?.kind === 'room' ? '약속을 정한 대화' : '약속 메일' }}</span>
           <Icon name="chevron" :size="12" />
         </button>
+        <!-- 길 안내 to the trip's place (PlaceButton — server lib/agenda/place.js) -->
+        <PlaceButton :plan="t" />
         <!-- the look: 「알아보는 중…」, then where the result is -->
         <p v-if="run" class="run" :class="run.status" role="status" data-test="trip-run" :data-status="run.status">
           <template v-if="run.status === 'running'"><span class="shimmer-text">알아보는 중…</span></template>
