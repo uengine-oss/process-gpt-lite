@@ -1,0 +1,177 @@
+{
+  "at": "2026-12-17T10:36:02.149Z",
+  "cases": 12,
+  "correct": 12,
+  "accuracy": 1,
+  "answered": 12,
+  "rows": [
+    {
+      "title": "시니어그룹 모임",
+      "location": "강남역 스타벅스",
+      "link": false,
+      "expect": "go",
+      "got": "go",
+      "p": {
+        "go": 0.995,
+        "none": 0.003,
+        "unclear": 0.002
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "리더십 특강",
+      "location": "대전 가람연수원 대강당",
+      "link": false,
+      "expect": "go",
+      "got": "go",
+      "p": {
+        "go": 0.96,
+        "none": 0.011,
+        "unclear": 0.029
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "12월 정기 모임",
+      "location": "강남역 11번 출구 앞 한우정",
+      "link": false,
+      "expect": "go",
+      "got": "go",
+      "p": {
+        "go": 0.904,
+        "none": 0.045,
+        "unclear": 0.051
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "고객사 방문",
+      "location": "판교 알파돔타워 3층",
+      "link": false,
+      "expect": "go",
+      "got": "go",
+      "p": {
+        "go": 0.985,
+        "none": 0.008,
+        "unclear": 0.008
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "부산 출장",
+      "location": "부산역",
+      "link": false,
+      "expect": "go",
+      "got": "go",
+      "p": {
+        "go": 0.991,
+        "none": 0.007,
+        "unclear": 0.003
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "주간 회의",
+      "location": "Zoom",
+      "link": true,
+      "expect": "none",
+      "got": "none",
+      "p": {
+        "go": 0,
+        "none": 1,
+        "unclear": 0
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "파트너 미팅",
+      "location": "온라인(구글 밋)",
+      "link": true,
+      "expect": "none",
+      "got": "none",
+      "p": {
+        "go": 0,
+        "none": 1,
+        "unclear": 0
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "견적 통화",
+      "location": "전화",
+      "link": false,
+      "expect": "none",
+      "got": "none",
+      "p": {
+        "go": 0,
+        "none": 1,
+        "unclear": 0
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "견적 리뷰",
+      "location": "3층 회의실",
+      "link": false,
+      "expect": "ask",
+      "got": "ask",
+      "p": {
+        "go": 0.001,
+        "none": 0.001,
+        "unclear": 0.997
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "분기 리뷰",
+      "location": "본사 7층 대회의실",
+      "link": false,
+      "expect": "ask",
+      "got": "ask",
+      "p": {
+        "go": 0.017,
+        "none": 0.041,
+        "unclear": 0.941
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "저녁",
+      "location": "거기",
+      "link": false,
+      "expect": "ask",
+      "got": "ask",
+      "p": {
+        "go": 0,
+        "none": 0.002,
+        "unclear": 0.998
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    },
+    {
+      "title": "동기 모임",
+      "location": "늘 가던 곳",
+      "link": false,
+      "expect": "ask",
+      "got": "ask",
+      "p": {
+        "go": 0,
+        "none": 0.001,
+        "unclear": 0.998
+      },
+      "by": "logprob",
+      "model": "frentis-ai-model"
+    }
+  ]
+}

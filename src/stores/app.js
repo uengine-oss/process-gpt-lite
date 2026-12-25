@@ -579,6 +579,33 @@ export const useApp = defineStore('app', {
       this.agenda = { ...this.agenda, items: this.agenda.items.filter((x) => x.id !== item.id) }
       try { await api(`/agenda/${item.id}/dismiss`, { method: 'POST' }) } finally { this.loadAgenda() }
     },
+    // 길 안내 (server lib/agenda/place.js): 「이 곳으로 안내」 {query} · 「안내할 곳 없어요」 {none: true} — mine, for that plan's place as it is
+    // now; the plan's (and its trip card's) button follows at once. A server without it, or a database before sql/088: nothing kept (the
+    // map was opened already)
+    async answerPlace(plan, body) {
+      const r = await api(`/agenda/${plan.id}/place`, { method: 'POST', body })
+      const nav = r?.nav ?? null
+      this.agenda = { ...this.agenda, items: (this.agenda.items || []).map((x) => (x.id === plan.id ? { ...x, nav } : x)),
+        trips: (this.agenda.trips || []).map((x) => (x.id === plan.id ? { ...x, nav } : x)) }
+      return r
+    },
+    // 길 안내 앱: ask | naver | kakaomap | system — the person's, on every device (saving it takes no reminder back)
+    async saveNav(nav) {
+      const p = await api('/agenda/prefs', { method: 'PUT', body: { nav } })
+      this.agenda = { ...this.agenda, prefs: { ...(this.agenda.prefs || {}), nav: p?.nav || nav, ...(p?.route ? { route: p.route } : {}) } }
+      return p
+    },
+    // 바로 길 안내 (server lib/agenda/route.js): where exactly these words are, for this press → {state: 'go', dest, key?} | {state: 'pick',
+    // cands, key?} | {state: 'search'}. The key (티맵 · 카카오내비 only) is the caller's for this one press — never put in the store.
+    async findRoute(plan, { query, app }) {
+      return api(`/agenda/${plan.id}/route`, { method: 'POST', body: { query, app } })
+    },
+    // 바로 길 안내, mine: {route: on | off} · {routeTold: true} (the first 바로 길 안내 said where the words go)
+    async saveRoute(body) {
+      const p = await api('/agenda/prefs', { method: 'PUT', body })
+      if (p?.route) this.agenda = { ...this.agenda, prefs: { ...(this.agenda.prefs || {}), route: p.route, nav: p.nav || this.agenda.prefs?.nav } }
+      return p
+    },
     // 「캘린더에 추가」: in my Google Calendar (a demo mailbox records it only) — the same event already there is not made twice
     async addAgendaToCalendar(item) {
       const r = await api(`/agenda/${item.id}/calendar`, { method: 'POST' })

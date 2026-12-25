@@ -1,0 +1,21 @@
+◇ injected env (0) from .env
+﹣ PL-NS-01 088 전: 모델을 부르지 않고 경고 한 번 · Home 목록은 그대로 · 답 저장은 503 (0.654084ms) # place_nav is there (088 has run) — PL-I covers it
+✔ PL-I-01 두 서버가 같은 약속을 동시에 보면 판단은 한 번 — 결과는 약속에, 볼 수 있는 사람 모두에게 agenda (213.472583ms)
+✔ PL-I-02 맡은 지 2분 안이면 건너뛰고, 지나면 이어받는다 (268.516917ms)
+[agenda] place no JSON answer either
+[agenda] place no JSON answer either
+[agenda] place no JSON answer either
+✔ PL-I-03 판단을 받지 못하면 묻는 단추 그대로 · 10분 뒤 다시 · 세 번까지 (169.870167ms)
+✔ PL-I-04 답은 그 사람 · 그 장소 글에만 (349.847041ms)
+✔ PL-I-05 길 안내 앱만 저장하면 예약된 알림은 그대로, 알림 설정을 바꿔도 길 안내 앱은 남는다 (946.700666ms)
+[decide] reading fetch failed
+[agenda] place fetch failed
+✔ PL-I-06 Home: 약속 · 출장 카드마다 nav, 판단 없는 약속은 뒤에서(응답은 기다리지 않음) (193.467459ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 2923.886166
