@@ -80,13 +80,43 @@ export function explain({ inst = {}, step = {}, todo = null, mine = false, held 
 //            not_advanced only (not a cancelled step's), for the company's administrator, the step's own person or a participant of the case
 //   notify — tell the company's administrators where the case is stuck (a Home card each): a stuck reading, for someone who is not one
 //   retry  — an agent step that stopped on an error back in the agent queue (lib/stepRetry.js — the instance page's 「다시 시도」)
+//   release — a case of the company's process map holding the step for its owner's 「진행」 (held): the map's own 「진행」 (POST /ontology/steps/
+//            :id {action: go} — lib/ontology/runmode.js decide), for the case's owner or an administrator, once someone holds the step
+//            (change process-board-map-bpmn D4)
+// A case of the map (map): no 「다시 진행」 — its engine does not take a finished step again (lib/engine.js resubmitTodo refuses it); it moves on
+// from its own page (옮기기 · 되감기) and the map's sweep takes a stalled map case on (mapengine.js sweepMap).
 const STUCK = ['not_advanced', 'no_todo', 'agent_queued', 'agent_failed']
-export function actionsFor(code, { admin = false, involved = false, cancelled = false } = {}) {
+export function actionsFor(code, { admin = false, involved = false, cancelled = false, map = false, release = false } = {}) {
   const out = []
   if (code === 'agent_failed') out.push('retry')
-  if (code === 'not_advanced' && !cancelled && (admin || involved)) out.push('resend')
+  if (code === 'not_advanced' && !cancelled && !map && (admin || involved)) out.push('resend')
+  if (code === 'held' && release) out.push('release')
   if (STUCK.includes(code) && !admin) out.push('notify')
   return out
+}
+
+// ---------- a case of the company's process map (change process-board-map-bpmn, design.md D4) ----------
+// A case the map runs itself has no definition: its steps are its work items as the instance page reads them (lib/ontology/mapengine.js
+// instanceSteps — one per work item made, in the order made). As a definition's steps for the screen: one per step, the first time it was made
+// → [{id, name, kind, role}]
+export function mapStepsOf(steps = []) {
+  const out = new Map()
+  for (const s of steps) {
+    const id = String(s.activityId || '')
+    if (id && !out.has(id)) out.set(id, { id, name: s.name || id, kind: s.kind === 'agent' ? 'agent' : 'human', role: s.role || '' })
+  }
+  return [...out.values()]
+}
+// what a map step hands in (mapengine.js todoView): one 「<step> 결과」 — the earlier steps' tabs name their values so → historyOf's forms
+export const mapFormsOf = (todos = []) => Object.fromEntries(todos.map((t) => [String(t.activity_id), { id: null, fields: [{ key: 'result', text: `${t.activity_name || t.activity_id} 결과` }] }]))
+// The request a case of the map started with (the case's row — a map case has no 요청 접수 step to carry it: lib/ontology/run.js caseIntake),
+// as the oldest of the inputs: its plain values by the names the start card asks them with. null: nothing in it.
+const REQUEST_LABEL = { subject: '제목', body: '내용', customer: '고객', sender: '보낸 사람' }
+export function requestTab(request, at = null) {
+  const r = request && typeof request === 'object' ? request : {}
+  const fields = Object.entries(r).filter(([, v]) => v != null && v !== '' && typeof v !== 'object')
+    .map(([k, v]) => ({ key: k, label: REQUEST_LABEL[k] || k, kind: 'text', text: String(v).slice(0, 6000), cut: String(v).length > 6000 }))
+  return fields.length ? { todoId: 'request', activity: 'request', name: '요청', by: null, at: at || null, agent: false, fields } : null
 }
 
 // What the agent drafted for the step (a draft step — agent_mode DRAFT: the agent writes, the person hands in): the draft's values of the
@@ -153,7 +183,8 @@ export function feedbackOf(raw) {
 }
 
 // 「버림」: the company's administrator, or a person with a step of the case open now (the one working on it) — not someone who only watches;
-// never a finished case (nothing left to stop) or a map case (its own page)
+// never a finished case (nothing left to stop) or a case of the company's process map (it has no 버림: Classic's is_deleted would leave its
+// case row running and the map's sweep could take it on again — it is stopped on its own page, 멈추기)
 export const canDiscard = ({ admin = false, mineOpen = false, closed = false, map = false } = {}) => !closed && !map && (admin || mineOpen)
 
 // The person's values for the screen's form from a redraft the model wrote: only the form's own fields, a choice only one of its options,

@@ -5,6 +5,8 @@ import TopBar from '../components/TopBar.vue'
 import HomeDock from '../components/HomeDock.vue'
 import ProjectList from '../components/ProjectList.vue'
 import RoutineList from '../components/RoutineList.vue'
+import BoardColumnList from '../components/board/BoardColumnList.vue'
+import { boardFromOf } from '../components/board/boardFrom.js'
 import ThreadList from '../components/ThreadList.vue'
 import ChatColumn from '../components/ChatColumn.vue'
 import SearchOverlay from '../components/SearchOverlay.vue'
@@ -161,6 +163,10 @@ const workMine = computed(() => workMode.value && app.work?.state === 'mine' && 
 const forkComposer = computed(() => composerOf(app.forkNow, app.active, app.me?.user?.id))
 // /routines with none picked (wide screen): a line about what a routine is beside the list
 const noRoutine = computed(() => app.mode === 'routine' && !route.params.instId)
+// a case opened from its board (?from — change process-board-map-bpmn D7): the left is that board's column, not the list of every case; on a
+// phone the page is that list (?list=1) or the case
+const boardFrom = computed(() => (instMode.value ? boardFromOf(route.query) : null))
+const boardListPhone = computed(() => narrow.value && !!boardFrom.value && route.query.list === '1')
 let poll
 
 const clock = computed(() => {
@@ -203,7 +209,8 @@ async function syncRoute() {
     try {
       if (route.meta.work) {
         await app.openWork(id, String(route.query.step || ''), () => seq === routeSeq)
-        // a case run from the company's process map has its own page (its flowchart, its controls)
+        // (a case of the company's process map opens here like any other — change process-board-map-bpmn D4; only an instance of the map no case
+        // runs in any more goes to its page)
         if (seq === routeSeq && app.work?.state === 'map') return router.replace(`/routines/${encodeURIComponent(id)}`)
       } else await app.openInstance(id, () => seq === routeSeq)
     } catch (e) {
@@ -394,7 +401,10 @@ function onConnect() {
         <ProjectList v-if="ready && app.mode === 'project' && (leftShown || mobileList)" :class="{ mobile: narrow, over: leftOver && !narrow, slim: leftSlim }" />
       </Transition>
       <Transition name="fade">
-        <RoutineList v-if="ready && app.mode === 'routine' && (leftShown || mobileList)" :class="{ mobile: narrow, over: leftOver && !narrow, slim: leftSlim }" />
+        <RoutineList v-if="ready && app.mode === 'routine' && !boardFrom && (leftShown || mobileList)" :class="{ mobile: narrow, over: leftOver && !narrow, slim: leftSlim }" />
+      </Transition>
+      <Transition name="fade">
+        <BoardColumnList v-if="ready && boardFrom && (leftShown || boardListPhone)" :class="{ mobile: narrow, over: leftOver && !narrow, slim: leftSlim }" />
       </Transition>
       <Transition name="fade">
         <div v-if="app.mode === 'chat' && !app.dockOpen && !threadsShown && !narrow && !app.docSide && clockFits" class="clock">
@@ -407,7 +417,7 @@ function onConnect() {
       </Transition>
 
       <div class="center" :class="{ rside: artW > 0, doc: app.docSide }">
-        <ChatColumn v-if="ready && !mobileHome && !threadSheet && (app.activeId || newProject)" :key="colKey"
+        <ChatColumn v-if="ready && !mobileHome && !threadSheet && !boardListPhone && (app.activeId || newProject)" :key="colKey"
           :placeholder="newProject && !app.activeId ? '새 프로젝트에서 할 일을 적어 주세요' : workMine ? '출력을 어떻게 고칠지 에이전트에게 말하기' : instMode ? '이 프로세스에 대해 물어보기' : app.convFilter ? '이 대화에 이어서 묻기' : forkComposer ? forkComposer.text : app.topicFilter ? '이 주제에 이어서 묻기' : 'process gpt에 메시지 보내기'"
           :read-only="!!forkComposer?.readOnly"
           :empty-text="newProject ? '' : ''" :keep-top="instMode" :aside-room="artLayout === 'pile' ? pileRoomAt : null" :aside-clear="artLayout === 'pile' ? pileClearAt : null" @send="onSend" @connect="onConnect">
@@ -434,7 +444,7 @@ function onConnect() {
           <Typewriter text="프로젝트는 장기적인 작업과 경험을 정리하기 위한 공간입니다." :cps="18" />
         </div>
         <!-- (shown from the first paint — before the app's first load is done, not a blank page) -->
-        <div v-if="instMode && !app.instance && (!ready || instLoading || instError)" class="iload" data-test="instance-loading">
+        <div v-if="instMode && !boardListPhone && !app.instance && (!ready || instLoading || instError)" class="iload" data-test="instance-loading">
           <template v-if="instError">
             <p>{{ instError }}</p>
             <div class="ibtns">

@@ -3,7 +3,8 @@
 // PO 12-20: 실행은 기존 엔진 그대로 — 신청은 기존 프로세스 시작, 단계 진행은 기존 할 일 제출, 카드는 기존 인스턴스 화면.
 // 지어낸 회사 「가나소프트(가상)」: 정하윤(관리자 · 영업 팀장) · 윤가람(영업 담당) · 도윤서(프리세일즈) · 문태오(보안 담당) · 한지우(마케팅).
 // 「영업 관리(가상)」 정의와 그 가상 인스턴스 10건은 server/scripts/salesBoardDemo.mjs 가 엔진이 남겼을 모양 그대로 넣는다.
-//   F-PB-01 (PC 1280 · 밝게) 회사 프로세스 지도의 「영업 관리(가상)」 → 「보드」 → 그 정의의 보드: 열 = 단계, 병목(계약 승인 4건) 강조, 병렬 건은 두 열
+//   F-PB-01 (PC 1280 · 밝게) 회사 프로세스 지도의 「영업 관리(가상)」 → 「보드」 → 지도 프로세스의 보드(change process-board-map-bpmn D3) → 「옮겨 온
+//           Process GPT 정의의 보드」 → 그 정의의 보드: 열 = 단계, 병목(계약 승인 4건) 강조, 병렬 건은 두 열
 //   F-PB-02 (PC) 거르기 — 단계 · 담당 · 찾는 말 · 상태
 //   F-PB-03 (PC) 정하윤이 계약 승인 열에서 일괄 처리 — 3건을 골라 승인 → 건마다 「처리됨」 → 엔진이 계약 체결로 옮김(병목이 풀림)
 //   F-PB-04 (PC) 카드를 누르면 그 열의 단계로 지금 단계 업무 화면(change process-board-first-workitem-view — 「건 전체 보기」가 기존 인스턴스 화면)
@@ -108,7 +109,17 @@ test('F-PB-01 프로세스 지도 → 보드 — 병목 · 병렬', async ({ bro
   await expect(p.getByTestId('onto-board-button')).toBeVisible({ timeout: 30_000 })
   await shot(p, 'pb01-map-1280')
   await p.getByTestId('onto-board-button').click()
-  await expect(p.getByTestId('board')).toBeVisible({ timeout: 20_000 })
+  // the map's own board (change process-board-map-bpmn D3 — read from the map's definition when looked at; no case of its own yet: its
+  // first step and 「완료」 — a process made by words has only the ways a person said, none in this stand-in), and from there the board of
+  // the Process GPT definition it was moved from
+  await expect(p.getByTestId('board')).toHaveAttribute('data-kind', 'map', { timeout: 20_000 })
+  expect(p.url()).toContain(`/boards/map/${encodeURIComponent(MAPKEY)}`)
+  await expect(p.locator('section.col .sn').first()).toHaveText('리드 접수')
+  await expect(p.locator('section.col .sn').last()).toHaveText('완료')
+  await expect(p.locator('[data-testid="board-card-item"]')).toHaveCount(0)
+  await expect(p.getByTestId('board-linked-def')).toContainText('영업 관리(가상)')
+  await p.getByTestId('board-linked-def').click()
+  await expect(p.getByTestId('board')).toHaveAttribute('data-kind', 'def', { timeout: 20_000 })
   expect(p.url()).toContain(`/boards/${SD.PID}`)
   await expect(p.locator('section.col')).toHaveCount(8)
   // the bottleneck: four waiting for the contract approval
