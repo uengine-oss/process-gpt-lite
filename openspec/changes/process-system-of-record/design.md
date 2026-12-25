@@ -3,6 +3,7 @@
 - 상태: 제안 · 2026-12-26
 - 결정 기록: D-1226-01
 - 스펙: `openspec/specs/process-record`(이 변경이 더함)
+- 통합 설계: `openspec/changes/process-board-case-flow/integrated-design.md`(가지 `feat/process-board-case-flow`, PR #332) 4절 R1~R8 · 5절 계약 I1~I3 · 8절 PO 가 고를 것 5~8. 이 문서는 그 가운데 원장의 몫을 구현에 맞춰 자세히 적는다
 - 앞선 결정: 패널 앱(panel-cards · 이벤트형 패널 앱 · 행 단위 권한), 보드는 정의에서 바로 그린다(process-board-map-bpmn)
 
 ## Context

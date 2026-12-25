@@ -1,0 +1,130 @@
+// 업무 원장 — 통계(design.md R8). 볼 때 셈한다: 값을 따로 쌓지 않는다. DB 를 모르는 계산만 있다.
+//   모든 프로세스에 같은 것   건 수 · 끝나기까지 걸린 시간 · 단계마다 걸린 시간 · 단계에 닿은 건 · 고른 갈래(전환) · 지금 단계
+//   이 프로세스의 것          연결과 함께 사람이 확인한 통계(항목의 종류로 제안된 것)
+// 민감한 항목의 숫자는 건이 K 개 이상일 때만 나온다. 이름의 뜻으로 고르는 것은 없다.
+import { L } from '../lang.js'
+import { isSensitive, flat, splitChoices } from './mapping.js'
+
+export const K = 3
+const ms = (t) => (t ? new Date(t).getTime() : NaN)
+const round = (n, d = 1) => Math.round(n * 10 ** d) / 10 ** d
+const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null)
+export const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2 }
+const hours = (a, b) => { const h = (ms(b) - ms(a)) / 3600e3; return Number.isFinite(h) && h >= 0 ? h : null }
+const month = (t) => { const d = new Date(new Date(t).getTime() + 9 * 3600e3); return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 7) }
+
+// the last hand-in of each piece of work (one sent again replaces the one before it)
+export const latest = (events) => { const m = new Map(); for (const e of events) if (e.kind === 'step' && !e.body?.reread) { const h = m.get(e.todo_id); if (!h || h.rev < e.rev) m.set(e.todo_id, e) } return [...m.values()].sort((a, b) => a.seq - b.seq) }
+
+// {cases: [{case_id, state, started_at, ended_at}], events: step events, steps: the definition's [{id, name}], now: [{case_id, step_id, step_name}]}
+export function common({ cases, events, steps, now }) {
+  const live = cases.filter((c) => c.state !== 'cancelled')
+  const ids = new Set(live.map((c) => c.case_id))
+  const ev = latest(events).filter((e) => ids.has(e.case_id))
+  const done = live.filter((c) => c.state === 'done')
+  const took = done.map((c) => hours(c.started_at, c.ended_at)).filter((x) => x !== null)
+  const order = new Map(steps.map((s, i) => [s.id, i]))
+  const names = new Map([...ev.map((e) => [e.step_id, e.step_name || e.step_id]), ...steps.map((s) => [s.id, s.name])])
+  const at = [...new Set([...steps.map((s) => s.id), ...ev.map((e) => e.step_id)])].sort((a, b) => (order.get(a) ?? 999) - (order.get(b) ?? 999))
+  const nowBy = new Map()
+  for (const n of now.filter((x) => ids.has(x.case_id))) nowBy.set(n.step_id, (nowBy.get(n.step_id) || new Set()).add(n.case_id))
+  for (const [k, n] of now.map((x) => [x.step_id, x.step_name])) if (!names.has(k)) { names.set(k, n || k); at.push(k) }
+  const byStep = at.map((id) => {
+    const mine = ev.filter((e) => e.step_id === id)
+    const h = mine.map((e) => hours(e.started_at, e.at)).filter((x) => x !== null)
+    const perCase = new Map(); for (const e of mine) perCase.set(e.case_id, (perCase.get(e.case_id) || 0) + 1)
+    return { id, name: names.get(id), done: mine.length, cases: perCase.size, again: [...perCase.values()].filter((n) => n > 1).length, median: h.length ? round(median(h), 2) : null, avg: h.length ? round(mean(h), 2) : null, now: nowBy.get(id)?.size || 0 }
+  })
+  // the way a person chose at a step: how often each was taken
+  const ways = []
+  for (const s of byStep) {
+    const mine = ev.filter((e) => e.step_id === s.id)
+    const by = new Map()
+    let none = 0
+    for (const e of mine) {
+      const w = e.body?.way
+      const label = w ? w.toName || w.button : ''
+      if (!label) { none++; continue }
+      const k = w.toId || label
+      const x = by.get(k) || { key: k, label, kind: w.kind || '', n: 0 }
+      x.n++; by.set(k, x)
+    }
+    const total = mine.length - none
+    if (by.size) ways.push({ step: s.id, name: s.name, total, none, options: [...by.values()].sort((a, b) => b.n - a.n).map((x) => ({ ...x, share: round((x.n / total) * 100) })) })
+  }
+  const months = new Map()
+  const bump = (t, k) => { const m = t && month(t); if (!m) return; const x = months.get(m) || { month: m, started: 0, ended: 0 }; x[k]++; months.set(m, x) }
+  for (const c of live) { bump(c.started_at, 'started'); if (c.state === 'done') bump(c.ended_at, 'ended') }
+  return {
+    cases: { total: live.length, running: live.filter((c) => c.state === 'running').length, done: done.length, early: live.filter((c) => c.state === 'ended_early').length, cancelled: cases.length - live.length },
+    finish: { n: took.length, median: took.length ? round(median(took), 2) : null, avg: took.length ? round(mean(took), 2) : null },
+    steps: byStep, ways, months: fillMonths([...months.values()].sort((a, b) => (a.month < b.month ? -1 : 1))),
+  }
+}
+// a month with nothing in it is a zero, not a gap (24 at most)
+export function fillMonths(list, blank = (month) => ({ month, started: 0, ended: 0 })) {
+  if (list.length < 2) return list
+  const out = [], by = new Map(list.map((x) => [x.month, x]))
+  let [y, m] = list[0].month.split('-').map(Number)
+  for (let i = 0; i < 240; i++) { const k = `${y}-${String(m).padStart(2, '0')}`; out.push(by.get(k) || blank(k)); if (k === list.at(-1).month) break; if (++m > 12) { m = 1; y++ } }
+  return out.slice(-24)
+}
+
+// objects: the live ones this person may see · people: ids whose sensitive values they may see is not asked — a number over a sensitive item
+// is given to everyone alike, and only over K cases or more
+export function own({ stats, mapping, objects, events, cases, now, names = {} }) {
+  const out = []
+  const nowOf = new Map(now.map((x) => [x.case_id, x.step_name || x.step_id]))
+  const stateOf = new Map(cases.map((c) => [c.case_id, c.state]))
+  // (a weight is a per cent: 확률 30 → 30%)
+  const doer = new Map(); for (const e of latest(events)) if (e.actor) doer.set(e.case_id, e.actor)
+  for (const s of stats || []) {
+    if (s.kind === 'repeat') {
+      const per = new Map(); for (const e of latest(events)) if (e.step_id === s.step && stateOf.get(e.case_id) !== 'cancelled') per.set(e.case_id, (per.get(e.case_id) || 0) + 1)
+      const again = [...per.values()].filter((n) => n > 1).length
+      out.push({ id: s.id, label: s.label, kind: 'repeat', of: per.size, n: again, value: per.size ? round((again / per.size) * 100) : null, unit: '%' })
+      continue
+    }
+    const o = mapping.objects.find((x) => x.type === s.object)
+    if (!o) continue
+    const f = (k) => o.fields.find((x) => x.key === k)
+    const all = objects.filter((x) => x.type === s.object)
+    const used = [s.field, s.weight, s.by].filter((k) => k && !k.startsWith('$')).map(f).filter(Boolean)
+    const guarded = used.some(isSensitive)
+    const enough = (list) => !guarded || new Set(list.flatMap((x) => (x.cases.length ? x.cases : [x.id]))).size >= K
+    const num = (x) => { const v = x.vals[s.field]; if (typeof v !== 'number') return null; if (!s.weight) return v; const w = x.vals[s.weight]; if (typeof w !== 'number') return null; return (v * w) / 100 }
+    const agg = (list) => { const n = list.map(num).filter((v) => v !== null); return { n: n.length, value: s.kind === 'count' ? list.length : !n.length ? null : round(s.kind === 'sum' ? n.reduce((a, b) => a + b, 0) : mean(n), 2) } }
+    const base = { id: s.id, label: s.label, kind: s.kind, object: o.label, guarded }
+    if (s.kind === 'by_period') {
+      const m = new Map()
+      for (const x of all) { const d = x.vals[s.field]; if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) continue; const k = d.slice(0, 7); m.set(k, [...(m.get(k) || []), x]) }
+      if (guarded && [...m.values()].some((l) => !enough(l))) { out.push({ ...base, few: true }); continue }
+      out.push({ ...base, months: fillMonths([...m].map(([month, l]) => ({ month, n: l.length })).sort((a, b) => (a.month < b.month ? -1 : 1)), (month) => ({ month, n: 0 })) })
+      continue
+    }
+    if (!s.by) {
+      const list = s.kind === 'count' ? all : all.filter((x) => num(x) !== null)
+      out.push(enough(list) ? { ...base, ...agg(all), of: all.length } : { ...base, few: true })
+      continue
+    }
+    const groups = new Map()
+    const add = (k, label, x) => { const g = groups.get(k) || { key: k, label, list: [] }; g.list.push(x); groups.set(k, g) }
+    const byField = f(s.by)
+    for (const x of all) {
+      if (s.by === '$step') {
+        const c = x.cases.filter((id) => stateOf.get(id) !== 'cancelled').at(-1)
+        const st = nowOf.get(c), label = st || (stateOf.get(c) === 'done' || stateOf.get(c) === 'ended_early' ? L('끝남', 'Finished') : L('(기다리는 단계 없음)', '(no step waiting)'))
+        add(label, label, x)
+      } else if (s.by === '$owner') { const who = [...x.cases].reverse().map((id) => doer.get(id)).find(Boolean) || ''; add(who, names[who] || L('(맡은 사람 없음)', '(nobody)'), x) }
+      else {
+        const v = flat(x.vals[s.by])
+        const parts = byField.type === 'choice' ? splitChoices(byField, v) || [v] : v === '' ? [] : [v]
+        for (const p of parts.length ? parts : ['']) { const label = p === '' ? L('(비어 있음)', '(blank)') : p === true ? L('예', 'Yes') : p === false ? L('아니오', 'No') : String(p); add(label, label, x) }
+      }
+    }
+    const list = [...groups.values()].map((g) => (enough(s.kind === 'count' ? g.list : g.list.filter((x) => num(x) !== null)) ? { label: g.label, ...agg(g.list) } : { label: guarded && byField && isSensitive(byField) ? null : g.label, few: true }))
+    const shown = list.filter((g) => !(g.few && g.label === null)), hidden = list.length - shown.length
+    out.push({ ...base, groups: shown.sort((a, b) => (b.value ?? -1) - (a.value ?? -1)).slice(0, 12), more: Math.max(0, shown.length - 12), hidden, of: all.length })
+  }
+  return out
+}

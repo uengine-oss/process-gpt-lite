@@ -259,7 +259,7 @@ export async function listApps(user, { all = false } = {}) {
 async function refreshDef(app, folder) {
   // a db app's rules are guarded: the database copy is authoritative and changes only through
   // setRules/changeFields (folder owner). The file in the folder is the server's versioned copy.
-  if (app.tier === 'db') return app
+  if (app.tier === 'db' || app.record_id) return app
   const text = await fs.readFile(path.join(folder.repo_path, app.def_path), 'utf8').catch(() => null)
   if (!text) return app
   const sha = sha1(text)
@@ -281,6 +281,8 @@ export async function appFor(user, id, need = 'viewer') {
   // (its folder in the trash — lib/folders/trash.js: the app is not there for anyone meanwhile)
   if (!f) throw err(404, L('패널 앱을 찾지 못했어요.', "I couldn't find that panel app."))
   const { folder, role } = await S.access(f.slug, user, need)
+  // a copy the process records keep (lib/records): its fields, rules, place and rows change on the records screen only
+  if (app.record_id && S.RANK[need] >= S.RANK.editor) throw Object.assign(err(409, L('업무 기록이 관리하는 표예요. 항목 · 권한 · 저장할 곳과 내용은 업무 기록 화면에서 바꿔 주세요.', 'These rows are kept by the process records. Change the fields, access, store and contents on the records screen.')), { code: 'record_managed' })
   await refreshDef(app, folder)
   return { app, folder, role }
 }
