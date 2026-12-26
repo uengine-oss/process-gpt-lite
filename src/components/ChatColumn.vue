@@ -24,6 +24,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { dur, elapsed, longStepOf, overText } from '../turnView.js'
 import { pinnedTaskId } from '../pinnedTask.js'
 import { placeFollowups, placedUnder } from '../localFollowup.js'
+import { stepRunPast } from './board/stepRuns.js'
 import { answeredInline } from '../inlineAnswer.js'
 
 // asideRoom: (foot) → how high over the bottom what the #aside slot shows floats over the list (the files' pile above the composer —
@@ -43,6 +44,9 @@ const scroller = ref(null)
 // shown right under the latest of those words: src/localFollowup.js)
 const list = computed(() => placeFollowups((app.thread || []).filter((m) => m.kind !== 'note' && !answeredInline(app.thread, m))))
 const runs = computed(() => fileRuns(list.value))
+// on the work screen (one step of a case) only that step's local run is open; an earlier step's is one line, opened when asked for (change
+// process-board-case-flow D7 — a run that had stopped on the step before stood open over the next one)
+const pastRun = (m) => stepRunPast(m, route.meta?.work ? app.work : null)
 // (one running browser task card stays in view at the top while the chat scrolls: the newest one — with several tasks running side by side
 // (#154) every pinned card sat at the same spot on top of the others; the rest stay where they are in the conversation)
 const pinnedTask = computed(() => pinnedTaskId(list.value))
@@ -397,6 +401,10 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
         <template v-for="(m, i) in list" :key="m.id">
           <div v-if="newDay(i)" class="day">{{ dayOf(m) }}</div>
           <FileGroupCard v-if="runs.lead.has(m.id)" :msgs="runs.lead.get(m.id)" :class="{ 'srj-hit': hitRows.has(m.id), 'srj-now': nowRow === m.id }" />
+          <details v-else-if="pastRun(m)" class="pastrun" data-testid="chat-past-run" :data-todo="m.content?.todoId">
+            <summary><span>{{ `지난 단계 「${m.content?.activity || ''}」의 로컬 실행` }}</span><span data-no-i18n> · {{ m.content?.text }}</span></summary>
+            <Message :msg="m" />
+          </details>
           <Message v-else-if="!runs.member.has(m.id)" :msg="m" :narrowed="!!narrowed" :pin="m.id === pinnedTask" :class="{ 'srj-hit': hitRows.has(m.id), 'srj-now': nowRow === m.id }" @connect="emit('connect')" />
           <div v-if="seen(m)" class="seen">··· 읽음</div>
           <TurnPlanCard v-for="t in cardsUnder(m.id)" :key="t.turnId" :turn="t" :now="now" @details="app.turnPanel = $event" />
@@ -465,6 +473,9 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
 }
 .status { font-size: 15px; padding: 4px 6px; color: var(--text-tertiary); }
 .day { text-align: center; font-size: 12.5px; color: var(--text-tertiary); margin: 6px 0 -4px; }
+.pastrun { align-self: stretch; }
+.pastrun summary { cursor: pointer; padding: 6px; font-size: 13px; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pastrun[open] summary { margin-bottom: 8px; }
 .seen { align-self: flex-end; font-size: 12px; color: var(--text-tertiary); margin: -8px 6px 0; }
 .attn { position: absolute; right: calc(100% + 10px); bottom: 6px; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--color-attention); color: #fff; box-shadow: 0 4px 16px rgba(0 0 0 / .18); animation: pop-in .4s var(--spring); }
 @media (max-width: 760px) { .foot:has(.attn), .foot:has(.dock) { padding-left: 56px; } .attn { right: auto; left: 0; } }

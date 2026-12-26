@@ -83,7 +83,7 @@ export const SCHEMA = [
     ['candidate', B], ['stale', B], ['kind', S], ['done', S]], true],
   ['NEXT', 'relation', [['n', N], ['p', N], ['share', N], ['dependency', N], ['w', N], ['wait_h', N], ['ci_low', N], ['ci_high', N], ['thin', B],
     ['first_seen', S], ['last_seen', S], ['cond', S], ['cond_cases', S], ['pinned', B], ['status', S], ['stale', B], ['expected', N], ['p_value', N],
-    ['gap_days', N], ['by_source', S], ['people', N], ['parallel', B], ['retired_by', S], ['retire_reason', S]], true],
+    ['gap_days', N], ['by_source', S], ['people', N], ['parallel', B], ['retired_by', S], ['retire_reason', S], ['roles', A]], true],
   ['End', 'entity', [['key', S, true]], false],
   // a process: the cases that hold the same work (flow: several roles hand work on; routine: one role's habits)
   ['Process', 'entity', [['key', S, true], ['name', S], ['summary', S], ['band', S], ['status', S], ['theta', N], ['theta_start', B], ['half_life', N],

@@ -97,12 +97,15 @@ export function irreversibleOf({ name = '', front = {}, records = null } = {}, R
 // is never skipped here and changes nothing else (who does it and whether to ask stay as they were).
 //   → {act: run | wait | person | skip, why: [...], draftFirst?: true (draft what would go out, then wait), hold?: true (keep it off the
 //      person's list until then)}
-export function decideStep({ mode = 'hotl', kind = 'agent', responsible = false, irreversible = false, policy = null, paused = false, approved = false, requirement = null, need = null, band = {} } = {}) {
+export function decideStep({ mode = 'hotl', kind = 'agent', responsible = false, irreversible = false, policy = null, paused = false, approved = false, requirement = null, need = null, band = {}, own = false } = {}) {
   const opt = requirement === 'optional'
+  // (own: the person who would say 「진행」 is the one who just handed in the step before it, and this step is theirs — asking them to start it
+  // is asking twice; an optional step still asks whether it is needed, a paused case still waits)
+  const holds = mode === 'hitl' && !(own && !opt && !paused)
   const needed = need == null ? 'unsure' : need < (band.skipBelow ?? 0.25) ? 'no' : need >= (band.runAbove ?? 0.6) ? 'yes' : 'unsure'
   if (kind === 'person') {
     if (approved) return { act: 'person', why: [] }
-    if (mode === 'hitl') return { act: 'wait', why: opt ? ['hitl', 'optional'] : ['hitl'], hold: true }
+    if (holds) return { act: 'wait', why: opt ? ['hitl', 'optional'] : ['hitl'], hold: true }
     if (opt && needed === 'no') return { act: 'skip', why: ['optional'] }
     if (opt && needed === 'unsure') return { act: 'wait', why: ['optional'], hold: true }
     return { act: 'person', why: [] }
@@ -111,7 +114,7 @@ export function decideStep({ mode = 'hotl', kind = 'agent', responsible = false,
   if (approved) return { act: 'run', why: [] }
   if (opt && mode !== 'hitl' && needed === 'no') return { act: 'skip', why: ['optional'] }
   if (kind === 'draft') {
-    if (mode === 'hitl') return { act: 'wait', why: opt ? ['hitl', 'optional'] : ['hitl'], hold: true }
+    if (holds) return { act: 'wait', why: opt ? ['hitl', 'optional'] : ['hitl'], hold: true }
     return opt && needed === 'unsure' ? { act: 'wait', why: ['optional'], hold: true } : { act: 'run', why: [] }
   }
   const why = []
@@ -431,7 +434,11 @@ export async function gateStep(row) {
     : await readWays(c, row.activity_name, ways, { what: facts?.what, forced, read: !(paused && kind !== 'person') })
       .catch((e) => { console.warn('[runmode] requirement', e.message); return null })
   const band = (await skillRules()).stepRules?.need || {}
-  const d = decideStep({ mode, kind, responsible: !!facts?.responsible.on, irreversible: !!facts?.irreversible.on, policy: facts?.policy || null, paused, approved,
+  // (a snapshot case started on a board: its first step after 요청 접수, whose content the starter has just typed — run.js startCase typed)
+  const typed = c.engine !== 'map' && c.trigger?.typed === true && row.activity_name === c.entry_task && String(row.user_id || '').split(',').map((x) => x.trim()).includes(String(c.started_by))
+    && !(await q(`select 1 from pro_case_steps where case_id=$1 and todo_id <> $2 limit 1`, [c.id, row.id])).length
+  const own = typed || !!via?.by && via.by === String(c.started_by || '') && String(row.user_id || '').split(',').map((x) => x.trim()).includes(via.by)
+  const d = decideStep({ mode, kind, own, responsible: !!facts?.responsible.on, irreversible: !!facts?.irreversible.on, policy: facts?.policy || null, paused, approved,
     requirement: req?.requirement || null, need: req?.need?.p ?? null, band })
   const proposal = await proposalFor(c, row, view, via).catch(() => null)
   const state = d.act === 'wait' ? 'waiting' : approved ? 'go' : 'auto'
@@ -485,6 +492,12 @@ async function readWays(c, task, ways, { what = '', forced = '', read = true } =
     first ||= x
   }
   return first
+}
+// whether the way prev → task comes out 꼭 for this case (its rules read against it) — a split's buttons (mapengine.js decisionOf) ask before
+// the step opens what gateStep asks when it does
+export async function mustGo(c, view, task, prev) {
+  const EC = await import('./edgecond.js')
+  return (await readWays(c, task, await EC.caseStepSettings(c, view, task, { prev })))?.requirement === 'required'
 }
 
 // a person's step of a running case (no agent on it) as it opens — the agent steps and drafts come through the step worker

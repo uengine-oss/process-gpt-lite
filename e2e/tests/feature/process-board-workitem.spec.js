@@ -121,6 +121,8 @@ const panel = (p) => p.getByTestId('work-panel')
 const workUrl = (k, step) => `/routines/${encodeURIComponent(inst(k))}/work${step ? `?step=${step}` : ''}`
 const todoOf = async (k, activity) => (await S.q(`select id::text as id, status::text as st, draft_status::text as ds, feedback, draft from todolist where proc_inst_id=$1 and activity_id=$2 order by start_date desc limit 1`, [inst(k), activity]))[0]
 
+// the step's own choices are the buttons of its screen (A2UI — change process-board-case-flow)
+const approve = (p) => p.getByTestId('work-output').getByRole('button', { name: '승인', exact: true })
 test('F-WI-01 프로세스 탭 → 보드 목록 → 카드 → 지금 단계 업무 화면', async ({ browser }) => {
   const p = await open(browser, YUNSEO, WIDE, '/chat')
   await p.locator('header.top .seg').getByText('프로세스', { exact: true }).click()
@@ -153,8 +155,8 @@ test('F-WI-01 프로세스 탭 → 보드 목록 → 카드 → 지금 단계 �
   await expect(p.locator('[data-testid="work-now"] input[type="checkbox"]:checked')).toHaveCount(2)
   await expect(p.getByTestId('work-output').locator('[data-field="review"] textarea')).toHaveValue(/기준 초과 102만 원/)
   // the action row: the step's own choices (승인 · 다시 분석) · 피드백 보내기 · 질문하기 · 버림
-  await expect(p.getByTestId('work-decide')).toHaveCount(2)
-  await expect(p.locator('[data-testid="work-decide"][data-choice="승인"]')).toContainText('「승인」으로 내기')
+  await expect(p.getByTestId('work-output').locator('a2ui-basic-button')).toHaveCount(2)
+  await expect(approve(p)).toBeVisible()
   for (const k of ['work-feedback', 'work-ask', 'work-discard']) await expect(p.getByTestId(k)).toBeVisible()
   await shot(p, 'wi01-work-1280')
   await shot(p, 'wi01-work-1280-full', true)
@@ -243,7 +245,8 @@ test('F-WI-04 피드백 보내기 → 이 단계의 에이전트 → 다시 쓴 
   expect(t.feedback.at(-1)).toMatchObject({ content: '절감 방안을 금액과 함께 넣어 주세요', user_id: YUNSEO.id })
   await expect(p.getByTestId('work-drafting')).toBeVisible({ timeout: 20_000 })
   await expect(p.getByTestId('work-feedback-list')).toContainText('절감 방안을 금액과 함께')
-  await expect(p.locator('[data-testid="work-decide"]').first()).toBeDisabled()
+  // nothing is handed in while the agent is on it, and the screen says so
+  await expect(p.getByTestId('step-screen-off')).toBeVisible()
   await shot(p, 'wi04-drafting-1280')
   // the agent worker (its stand-in — no agent runs on a development machine) writes the draft again
   const form = Object.keys(t.draft)[0]
@@ -262,12 +265,12 @@ test('F-WI-05 승인 — 완료 기준이 다 체크돼야 · 엔진의 제출 �
   await expect(panel(p)).toHaveAttribute('data-state', 'mine', { timeout: 20_000 })
   // one criterion unticked: handing in is stopped there
   await p.locator('[data-testid="work-now"] input[type="checkbox"]:checked').last().uncheck()
-  await p.locator('[data-testid="work-decide"][data-choice="승인"]').click()
+  await approve(p).click()
   await expect(p.getByTestId('work-blocked')).toBeVisible()
   await shot(p, 'wi05-blocked-1280')
   await p.locator('[data-testid="work-now"] input[type="checkbox"]:not(:checked)').check()
   const before = FC.calls.length
-  await p.locator('[data-testid="work-decide"][data-choice="승인"]').click()
+  await approve(p).click()
   await expect(p.getByTestId('work-sent')).toContainText('「승인」으로 냈어요', { timeout: 20_000 })
   const call = FC.calls.at(-1)
   expect(FC.calls.length).toBe(before + 1)
@@ -339,10 +342,13 @@ test('F-WI-07 버림 — 확인 · 까닭 → 보드에서 빠짐', async ({ bro
   const [i] = await S.q('select is_deleted from bpm_proc_inst where proc_inst_id=$1', [inst('review_other')])
   expect(i.is_deleted).toBe(true)
   await shot(p, 'wi07-discarded-board-1280')
-  // a participant who only watches: no 버림
+  // a participant who only watches: 버림 is off, and pressing it says who may
   const g = await open(browser, GARAM, WIDE, workUrl('queued', 'a_analyze'))
   await expect(panel(g)).toHaveAttribute('data-reason', 'agent_queued', { timeout: 20_000 })
-  await expect(g.getByTestId('work-discard')).toHaveCount(0)
+  await expect(g.getByTestId('work-discard')).toHaveAttribute('aria-disabled', 'true')
+  await g.getByTestId('work-discard').click({ force: true })
+  await expect(g.getByTestId('permit-panel').locator('[data-action="discard"]')).toHaveAttribute('data-ok', 'false')
+  await expect(g.getByTestId('work-discard-box')).toHaveCount(0)
   await expect(g.getByTestId('work-ask')).toBeVisible()
   expect([...p.errors, ...g.errors]).toEqual([])
 })

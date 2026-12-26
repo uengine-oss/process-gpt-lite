@@ -19,6 +19,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TopBar from '../components/TopBar.vue'
+import { withBack } from '../components/board/boardFrom.js'
 import Icon from '../components/Icon.vue'
 import MapGraph from '../components/ontology/MapGraph.vue'
 import ThetaControl from '../components/ontology/ThetaControl.vue'
@@ -941,7 +942,7 @@ onBeforeUnmount(() => {
         </div>
         <!-- 프로세스 보드: 이 프로세스의 건이 어느 단계에 얼마나 쌓였는지 — 정의를 그때 읽어 칸반 · BPMN 으로(views/BoardView.vue,
              change process-board-map-bpmn: 보드용으로 저장하는 것 없음) -->
-        <router-link v-if="phase === 'map' && proc && !isRoutine && !at" class="hbtn glass press boardb" :to="`/boards/map/${encodeURIComponent(proc.key)}`"
+        <router-link v-if="phase === 'map' && proc && !isRoutine && !at" class="hbtn glass press boardb" :to="withBack(`/boards/map/${encodeURIComponent(proc.key)}`, `/process-map?proc=${encodeURIComponent(proc.key)}`)"
           title="이 프로세스의 건이 단계마다 얼마나 쌓였는지 칸반 · BPMN 으로 봐요" data-testid="onto-board-button">보드</router-link>
         <!-- 채택: 이 프로세스의 단계와, 시뮬레이션 점검 뒤 「제안으로 / 자동으로」 -->
         <div v-if="phase === 'map' && proc && !isRoutine && !at" class="adoptbox" data-testid="onto-adopt-box" :data-status="proc.status">

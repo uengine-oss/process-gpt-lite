@@ -11,6 +11,7 @@
 // is in now (the work screen — /routines/<instId>/work, lib/boards/work.js — change process-board-first-workitem-view); the whole instance page
 // stays a link from there. The hub lists the processes with the most open cases first (PO 12-25 「진행 중인 건들이 많은 것 위주로 … 나열」), and
 // a board or the hub can be filtered by a project the cases hang on (lib/boards/projects.js — its table, SQL 094, is the only one).
+import * as RF from '../stepUi/refs.js'
 import { config } from '../../config.js'
 import { q, ENGINE_TZ } from '../supa.js'
 import { L } from '../lang.js'
@@ -161,8 +162,9 @@ export async function getBoard(user, defId, filters = {}, deps = {}) {
     board: { id: def.id, name: def.name, description: def.description || '', roles: def.roles || [] },
     columns, stats: neck.stats, bottleneck: neck.top, now,
     cards, total: all.length, capped: !!rows.over,
-    // the start form (the definition's first step) — 「＋ 신청」 starts an instance with it through POST /api/processes/:id/start
-    startForm: def.startForm ? { fields: def.startForm.fields || [] } : null, canStart: !!def.firstActivity,
+    // the start form (the definition's first step) — 「＋ 신규」 starts an instance with it through POST /api/processes/:id/start
+    startForm: def.startForm ? { fields: RF.withRefs(def.startForm, await RF.startRefs(user, def)).fields || [] } : null, canStart: !!def.firstActivity,
+    startWhy: def.firstActivity ? null : L('첫 단계가 없는 정의라 새 건을 시작하지 못해요.', 'This definition has no first step to start from.'),
     people: Object.fromEntries([...names].map(([k, p]) => [k, { name: p.name, picture: p.picture }])),
     me: { id: String(user.id), admin: await isAdmin(user) },
     project: pj,

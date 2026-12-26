@@ -3,7 +3,7 @@
 // deepagents picks up agent steps (status IN_PROGRESS).
 import crypto from 'node:crypto'
 import { config } from '../config.js'
-import { q } from './supa.js'
+import { pool, q } from './supa.js'
 import { emit } from './bus.js'
 import { updateMessage } from './store.js'
 import { getDefinition, getTodo } from './processes.js'
@@ -17,13 +17,14 @@ import { labelOf, retitleThreads } from './instanceName.js'
 // (lib/instanceName.js labelOf). (Before change instance-name-ai, English mode rewrote a Korean name here by a Hangul regex into
 // 「<process> · <the first short form value>」 — gone: no rule decides what a name means.)
 
-async function complete(input) {
+async function complete(input, { ms = null } = {}) {
   const res = await fetch(`${config.completionUrl}/complete`, {
     method: 'POST',
     // completion takes the tenant from the first label of X-Forwarded-Host, not from input.tenant_id
     // (process-gpt main.py; a host with 'localhost' in it is the localhost tenant)
     headers: { 'Content-Type': 'application/json', 'X-Forwarded-Host': `${config.tenantId}.process-gpt.local` },
     body: JSON.stringify({ input: { ...input, tenant_id: config.tenantId } }),
+    ...(ms ? { signal: AbortSignal.timeout(ms) } : {}),
   })
   const text = await res.text()
   if (!res.ok) throw new Error(`completion ${res.status}: ${text.slice(0, 200)}`)
@@ -31,13 +32,16 @@ async function complete(input) {
 }
 
 // roles: role name → user id chosen for this instance (a case of the company's process map — lib/ontology/bindings.js); wins over the team's
-export async function startProcess({ me, defId, values, messageId, roles: picked = null }) {
+// unattended: nobody is at the start form to pick a row (a schedule, a mail) — a name the values hold stays as written (stepUi/refs.js unattendedStart)
+export async function startProcess({ me, defId, values, messageId, roles: picked = null, unattended = false }) {
   const [row] = await q('select definition from proc_def where id=$1 and tenant_id=$2', [defId, config.tenantId])
   if (!row) throw new Error('process not found')
   const def = await getDefinition(defId)
   const first = def.steps.find((s) => s.kind === 'human' || s.kind === 'agent')
   if (!first) throw new Error('process has no activities')
   const formId = first.formId || 'defaultform'
+  const RF = await import('./stepUi/refs.js')
+  values = await (unattended ? RF.unattendedStart : RF.checkedStart)(me, def, values || {})
 
   // Human roles go to the teammate assigned to them (Settings → 팀·역할); a role nobody holds
   // goes to whoever started the process — the person who set the work up owns it by default.
@@ -80,29 +84,63 @@ export async function startProcess({ me, defId, values, messageId, roles: picked
   return { instId, instName }
 }
 
-export async function submitTodo({ me, todoId, values, messageId, a2ui = null }) {
-  const d = await getTodo(todoId)
-  if (!d) throw new Error('work item not found')
+// Every hand-in of a work item comes through here — the work screen, a chat card, a Home card's choice, the board's batch, a purchase brief —
+// and is taken only from the person the step is for (change process-board-case-flow D14). What the engine hands in by itself says so:
+//   behalf: {by: 'step-rule', person: the id it acts for, why} — a step rule that skips a step (ontology/steprule.js skipStep) acts for whoever
+//   skipped it or the case's owner. No person decides there, so a split's decision is not asked.
+export async function submitTodo({ me, todoId, values, messageId, a2ui = null, decision = null, behalf = null }) {
+  const d = await getTodo(todoId, { ui: false })
+  if (!d) throw Object.assign(new Error(L('할 일을 찾지 못했어요.', 'The work item was not found.')), { status: 404, code: 'not_found' })
   const t = d.todo
-  const formId = d.form?.id || d.step?.formId || 'defaultform'
+  await assertMaySubmit(me, d, behalf)
+  const UI = await import('./stepUi/index.js')
+  const WY = await import('./stepUi/ways.js')
   // a case of the company's process map run from the map itself (no process definition — lib/ontology/mapengine.js): the step is
   // handed in there and the map says what comes next
   const M = await import('./ontology/mapengine.js')
-  if (M.isMapInst(t.proc_inst_id)) {
-    // through the step's input screen (lib/stepUi): read again against the stored screen — only its keys, checked, with the text the next
-    // steps read; without it the values go as they come (the classic field)
-    const UI = await import('./stepUi/index.js')
-    // a map step is handed in by the person it is for, with its screen or with the classic field
-    UI.assertAssignee(me, t)
-    const viaScreen = await UI.payloadFor({ me, todo: t, formId, values, a2ui })
-    await M.submitPerson({ me, todo: t, payload: viaScreen || { [formId]: values || {} } })
+  const map = M.isMapInst(t.proc_inst_id)
+  // what the step's screen stands on now: its ways (the map reads them once more where it takes one), its form, the file it leaves. Through the step's input screen the action is
+  // read against that screen — only its keys, checked, with the text the next steps read; without it the values go as they come
+  const ctx = UI.eligible(t) ? await UI.contextOf(t, { me }) : null
+  if (ctx && !behalf) (await import('./stepUi/refs.js')).unchecked(ctx.refsFailed, values)
+  const via = a2ui ? await UI.handIn({ me, todo: t, ctx: ctx || {}, values, a2ui, reason: decision?.reason || '' }) : null
+  const { assertWay } = await import('./boards/wayRoles.js')
+  const formId = ctx?.formId || d.form?.id || d.step?.formId || 'defaultform'
+  let out = via?.values || values || {}
+  // (picked fields handed in without the screen: looked at the same way — an agent's own hand-in goes as it is, what fits nowhere is asked about in the company's data)
+  if (!via && ctx && !behalf) out = await (await import('./stepUi/refs.js')).checked(me, ctx.refs, out)
+  if (map) {
+    // a way pressed on the screen, or named by the caller — checked against the map again where it is taken (submitPerson)
+    if (!behalf && ctx?.failed) throw Object.assign(new Error(L('갈래를 읽지 못했어요 — 잠시 뒤 다시 내 주세요.', "The ways out couldn't be read — hand it in again in a moment.")), { status: 503, code: 'ways' })
+    const way = via?.way.to ? { to: via.way.to, reason: decision?.reason || '' } : decision
+    // (a split: the way is said — never left to the map — as on a case Process GPT's engine runs)
+    if (!behalf && ctx?.W.source === 'map' && !way?.to) WY.takeWay(ctx.W, {})
+    // (a way narrowed to a role is its people's only — asked of the way named, or that one be named)
+    if (!behalf && ctx?.W) await assertWay(me, t, ctx.W.ways, way?.to ? ctx.W.ways.find((w) => w.to === way.to) || { event: null } : null)
+    await M.submitPerson({ me, todo: t, payload: { [formId]: ctx ? UI.withFile(t, ctx, out, behalf ? null : me) : out }, decision: way })
     if (messageId) await updateMessage(me.id, messageId, { state: 'submitted' })
     emit(me.id, 'process', { instId: t.proc_inst_id, type: 'submitted' })
     return { ok: true }
   }
-  await complete({
+  const W = ctx?.W
+  let rejected = null
+  if (W?.source === 'form') {
+    // Process GPT's engine reads the choice from the form's own field. A snapshot's decision (「진행」 · 「거부」 — run.js contractOf) must be there and
+    // one of its ways: with none its split would quietly take the default
+    if (decision?.to && !W.pair) throw refuseWay()
+    const named = decision?.to ? W.ways.find((w) => w.to === decision.to || w.toName === decision.to || (decision.to === '__end__' && ['reject', 'finish'].includes(w.kind))) : null
+    if (decision?.to && !named) { if (W.pair) WY.takeWay(W, { event: '' }); throw refuseWay() }
+    const picked = via?.way || (named ? WY.takeWay(W, { event: named.event, reason: decision.reason }) : W.pair && !behalf ? WY.takeWay(W, { value: out[W.field], reason: decision?.reason || out[WY.DECISION_WHY] }) : null)
+    // (a choice of its form is one it has now, handed in without the screen too)
+    if (!behalf && !picked && String(out[W.field] ?? '')) WY.takeWay(W, { value: out[W.field] })
+    if (!behalf) await assertWay(me, t, W.ways, picked || W.ways.find((w) => w.value !== undefined && w.value === String(out[W.field] ?? '')) || null)
+    if (W.pair && picked?.kind === 'reject') rejected = picked.reason || ''
+    if (picked) out = { ...out, [W.field]: picked.value, ...(W.pair && picked.reason ? { [WY.DECISION_WHY]: picked.reason } : {}) }
+  } else if (decision?.to) throw refuseWay()
+  const handing = ctx ? UI.withFile(t, ctx, out, behalf ? null : me) : out
+  await handOnce(t, () => complete({
     answer: '',
-    form_values: { [formId]: values || {} },
+    form_values: { [formId]: handing },
     process_instance_id: t.proc_inst_id,
     process_definition_id: t.proc_def_id,
     activity_id: t.activity_id,
@@ -111,23 +149,55 @@ export async function submitTodo({ me, todoId, values, messageId, a2ui = null })
     version_tag: t.version_tag || 'major',
     version: t.version || null,
     email: me.email,
-  })
+  }, { ms: HAND_IN_MS }))
+  // (a 「거부」 on a case the company's map runs through this engine is kept as on one it runs itself: the case's history and the decision ledger)
+  if (rejected !== null) await (await import('./ontology/run.js')).keepRejected(me, t, rejected).catch((e) => console.warn('[process] rejected', e.message))
   if (messageId) await updateMessage(me.id, messageId, { state: 'submitted' })
   emit(me.id, 'process', { instId: t.proc_inst_id, type: 'submitted' })
   watchInstance(me, t.proc_inst_id)
   return { ok: true }
 }
+// A work item goes to the engine once, whichever server and screen it is handed in from: under a lock of its own (let go when this ends, or when the
+// server does), its state read once more there — the engine marks it SUBMITTED before it answers, so the one that comes after finds it over.
+const HAND_IN_MS = 60_000 // (the engine only takes it down before it answers; the lock's connection is not held longer than this)
+async function handOnce(t, hand) {
+  const over = (m) => Object.assign(new Error(m), { status: 409, code: 'closed' })
+  const c = await pool.connect()
+  try {
+    await c.query('begin')
+    const { rows: [l] } = await c.query('select pg_try_advisory_xact_lock(hashtext($1)) as ok', [`pgl-hand-in:${t.id}`])
+    if (!l.ok) throw over(L('이 단계를 다른 화면에서 지금 내고 있어요 — 화면을 다시 읽어 주세요.', 'This step is being handed in from another screen — read the screen again.'))
+    const { rows: [now] } = await c.query('select status::text as status from todolist where id::text=$1', [String(t.id)])
+    if (!now || ['DONE', 'SUBMITTED', 'CANCELLED'].includes(now.status)) throw over(L('이미 닫힌 단계예요.', 'This step is already over.'))
+    return await hand()
+  } finally {
+    await c.query('rollback').catch(() => {})
+    c.release()
+  }
+}
+// (Process GPT's engine takes no chosen way of its own: it reads the split's conditions against the values — a way it can't be told is refused, not dropped)
+const refuseWay = () => Object.assign(new Error(L('이 프로세스의 갈림길은 낸 값으로 정해져요 — 길을 따로 고를 수 없어요.', "This process's split is decided by the values handed in — a way can't be chosen here.")), { status: 400, code: 'no_way' })
 
-// The person-facing hand-in (POST /api/todos/:id/submit — the instance page, the work screen's 승인, a chat card): only the step's own
-// person (a map step checks it itself in submitTodo), and not on a discarded case (change process-board-first-workitem-view — its open steps
-// were cancelled; the engine is not given them again). The engine's own callers (a step rule, a scenario) hand in for whom they act.
-export async function assertCanSubmit(me, todoId) {
-  const d = await getTodo(todoId)
-  if (!d) throw Object.assign(new Error('work item not found'), { status: 404 })
-  const [i] = await q('select coalesce(is_deleted,false) as gone from bpm_proc_inst where proc_inst_id=$1 and tenant_id=$2', [d.todo.proc_inst_id, config.tenantId])
+// Who may hand a work item in: the step's own person — or the engine, naming whom it acts for (behalf) — and not on a discarded case (change
+// process-board-first-workitem-view: its open steps were cancelled; the engine is not given them again), nor a step already over
+const ACTORS = ['step-rule']
+async function assertMaySubmit(me, d, behalf) {
+  const todo = d.todo
+  const [i] = await q('select coalesce(is_deleted,false) as gone from bpm_proc_inst where proc_inst_id=$1 and tenant_id=$2', [todo.proc_inst_id, config.tenantId])
   if (i?.gone) throw Object.assign(new Error(L('버린 건이에요 — 낼 수 없어요.', 'This case was discarded — it cannot be handed in.')), { status: 409, code: 'discarded' })
-  const UI = await import('./stepUi/index.js')
-  UI.assertAssignee(me, d.todo)
+  if (behalf) {
+    if (!ACTORS.includes(behalf.by) || !behalf.person) throw new Error('submitTodo: behalf needs {by, person}')
+    return
+  }
+  ;(await import('./stepUi/index.js')).assertAssignee(me, todo)
+  if (['DONE', 'SUBMITTED', 'CANCELLED'].includes(String(todo.status))) throw Object.assign(new Error(L('이미 닫힌 단계예요.', 'This step is already over.')), { status: 409, code: 'closed' })
+  // (its document is being written — by Lite, or by the step's agent: it would close without it. The same reading as the screen's — deliverable.js)
+  if ((await import('./boards/deliverable.js')).docOfTodo(d)?.state === 'drafting') throw Object.assign(new Error(L('에이전트가 이 단계의 문서를 쓰는 중이에요 — 다 쓰면 낼 수 있어요.', "The agent is writing this step's document — hand it in when it is done.")), { status: 409, code: 'drafting' })
+}
+export async function assertCanSubmit(me, todoId) {
+  const d = await getTodo(todoId, { ui: false })
+  if (!d) throw Object.assign(new Error(L('할 일을 찾지 못했어요.', 'The work item was not found.')), { status: 404, code: 'not_found' })
+  await assertMaySubmit(me, d, null)
 }
 
 // 「다시 진행」 on the work screen (lib/boards/work.js resend — change process-board-first-workitem-view): a step handed in (DONE · SUBMITTED)
@@ -211,6 +281,9 @@ export function watchInstance(me, instId) {
           if (n) await retitleThreads(n).catch((e) => console.warn('[watch] rooms', e.message))
         }
         lastName = i?.proc_inst_name ?? null
+        // the input screen of a step that just opened is made while its person is told (lib/stepUi — nothing waits for it)
+        const opened = todos.filter((t) => String(t.status) === 'IN_PROGRESS').map((t) => t.id)
+        if (opened.length) import('./stepUi/index.js').then((U) => opened.forEach((id) => U.soon(id))).catch(() => {})
         // an open instance page (and its Home card) follow the change; a step of mine is the Home card's
         emit(me.id, 'process', { instId, type: 'changed', status: i?.status })
         if (i?.status === 'COMPLETED') {

@@ -117,6 +117,13 @@ test('WR-U-06 앞 단계 산출물 탭', () => {
   const long = W.historyOf([{ id: 'l', activity_id: 'a_analyze', status: 'DONE', output: { f_an: { analysis: 'ㄱ'.repeat(7000) } } }], forms)[0].fields[0]
   assert.equal(long.text.length, 6000)
   assert.equal(long.cut, true)
+  // 결정만 묻는 양식을 화면으로 낸 단계 — 낸 항목은 「결과」에 이름으로, 거부한 까닭과 문서는 따로(정의가 적은 이름으로). 고른 보기는 그 말로
+  const pair = { id: 'f_p', fields: [{ key: 'decision', text: '결정', type: 'radio', items: [{ go: '보내기' }] }, { key: 'decision_reason', text: '거부하는 까닭' }] }
+  const sent = { decision: 'go', amount: 12, result: '결정: 보내기\n금액: 12', doc: { name: '답변.docx', url: 'https://example.test/d.docx' }, a2ui: { event: 'way_1' } }
+  const viaUi = (vals) => W.historyOf([{ id: 'p', activity_id: 'a_p', status: 'DONE', output: { f_p: vals } }], { a_p: pair }, { outputs: { a_p: [{ key: 'doc', name: '답변서' }] } })[0].fields.map((f) => [f.label, f.text || f.file.name])
+  assert.deepEqual(viaUi(sent), [['결과', '결정: 보내기\n금액: 12'], ['답변서', '답변.docx']])
+  assert.deepEqual(viaUi({ ...sent, decision_reason: '다루지 않는 부품' }).map((x) => x[0]), ['결과', '거부하는 까닭', '답변서'])
+  assert.deepEqual(viaUi({ decision: 'go' }), [['결정', '보내기']])
   // 양식이 없는 단계 — 값의 이름으로
   assert.deepEqual(W.historyOf([{ id: 'n', activity_id: 'zz', activity_name: '무양식', status: 'DONE', output: { total_cost: 12 } }], {})[0].fields.map((f) => [f.label, f.text]), [['total cost', '12']])
 })

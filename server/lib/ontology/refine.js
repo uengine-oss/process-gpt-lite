@@ -437,7 +437,7 @@ export function refinedView(base, corrections) {
   const keyOf = (k) => (k === END ? END : r.origin[k] || k)
   const was = new Map(base.edges.map((e) => [`${e.from}\u0000${e.to}`, e]))
   // a condition or side by side a person set wins over what the map learned
-  const own = (e) => ({ ...(e.cond !== undefined ? { cond: e.cond, cond_cases: e.condInfo || null } : {}), ...(e.parallel ? { parallel: true } : {}) })
+  const own = (e) => ({ ...(e.cond !== undefined ? { cond: e.cond, cond_cases: e.condInfo || null } : {}), ...(e.parallel ? { parallel: true } : {}), ...(e.roles?.length ? { roles: e.roles } : {}) })
   const edges = r.edges.map((e) => {
     const w = was.get(`${keyOf(e.from)}\u0000${keyOf(e.to)}`)
     if (w && !e.added) return { ...w, from: e.from, to: e.to, n: e.n, p: e.p, ...own(e), ...(e.decided ? { decided: true } : {}) }

@@ -1350,6 +1350,8 @@ export const useApp = defineStore('app', {
       this.notifications = this.notifications.filter((x) => x.id !== n.id || !choice)
       if (choice && n.todoId) this.handled.push(n.todoId)
       const r = await api(`/notifications/${n.id}/act`, { method: 'POST', body: { choice } })
+      // (a choice the server did not take — the step went to someone else meanwhile: the card stays with why)
+      if (choice && r?.error && !r.done) this.handled = this.handled.filter((x) => x !== n.todoId)
       await Promise.all([this.loadNotifications(), this.loadProcesses()])
       if (r?.thread) await this.open(r.thread)
       return r
