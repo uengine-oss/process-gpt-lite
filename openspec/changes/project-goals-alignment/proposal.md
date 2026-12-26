@@ -48,6 +48,9 @@
 - `chat-artifacts`: 패널에 「목표」 칸, 접는 순서
 - `folder-from-github`: 저장소의 폴더 하나만 가져오기
 - `llm-usage-tags`: 목표의 모델 호출에도 프로젝트 꼬리표
+- `agent-browser`: 프로젝트의 브라우저 습관을 메시지가 아니라 원칙 테이블에 저장
+- `room-rules`: 「지금 반영하기」의 상태를 바뀐 기록을 가리키는 칩에 남김
+- `thread-to-project`: 대화를 채팅으로 되돌려도 바뀐 기록을 가리키는 칩은 프로젝트에 남음
 
 ## Impact
 
