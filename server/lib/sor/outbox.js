@@ -127,6 +127,8 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
   // parents before the tables that point to them
   const order = [...parts.keys()].sort((a, b) => ([...parts.get(b).values()].some((v) => v.parent === a) ? -1 : [...parts.get(a).values()].some((v) => v.parent === b) ? 1 : 0))
   const early = (await q(`select * from pro_sor_outbox where process_id=$1 and case_id=$2 and state='held' and seq < $3 order by seq`, [p.id, item.case_id, item.seq]))
+  // (somebody said it is not to be made of this step: it stays so, also when the step is sent again after a restore)
+  const no = new Set((await q(`select table_id from pro_sor_issues where process_id=$1 and kind='need' and state='done' and answer->>'take'='keep' and key like $2`, [p.id, `${item.key}:%`])).map((r) => r.table_id))
   const sys = quoted(DB.sysOf(conn)), held = [], joined = []
   await DB.tx(conn, { act: { via: 'step', actor: item.actor, name, at: item.ended_at, case_id: item.case_id, step_id: item.step_id, step_name: item.step_name, key: item.key } }, async (c) => {
     const rowIn = async (tid, slot = '') => (await c.query(`select row_id from ${sys}.cases where case_id=$1 and table_id=$2 and slot=$3`, [item.case_id, tid, slot])).rows[0]?.row_id || null
@@ -138,6 +140,7 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
       // only the main process writes a table; another one only points to its rows
       if (!o || o.kind !== p.proc_kind || String(o.key).toLowerCase() !== String(p.proc_key).toLowerCase()) { say('not_owner', tid, null, { table: t.label, fields: labelled }); continue }
       if (!(await c.query(`select ${sys}.receive($1, $2) as ok`, [`${item.key}:${tid}`, item.case_id])).rows[0].ok) continue
+      if (no.has(tid)) { await c.query(`select ${sys}.received($1, $2)`, [`${item.key}:${tid}`, [tid]]); continue }
       const slot = slotOf(tid, item)
       let row = await rowIn(tid, slot)
       if (row && !(await c.query(`select 1 from ${at(cat, t)} where id=$1`, [row])).rows.length) { say('row_gone', tid, null, { table: t.label, fields: labelled }, row); await c.query(`select ${sys}.received($1, $2)`, [`${item.key}:${tid}`, [tid]]); continue }
@@ -253,21 +256,25 @@ async function reopenSome(conn, tableIds, from, limit = 300) {
   // (what each table was last sent of a step, by whichever hand-in or linking carried it: a link added later sends its own table only)
   const list = await q(`with page as (select distinct process_id, todo_id from pro_sor_outbox where tenant_id=$1 and ($2::uuid is null or (process_id, todo_id) > ($2::uuid, $3::uuid)) order by process_id, todo_id limit $4),
       last as (select distinct on (o.process_id, o.todo_id, k.id) o.process_id, o.todo_id, o.rev, o.key, o.step_id, o.version, o.state, k.id as table_id from page join pro_sor_outbox o using (process_id, todo_id) cross join lateral unnest(o.tables) k(id) order by o.process_id, o.todo_id, k.id, o.rev desc)
-    select page.process_id, page.todo_id::text as todo_id, l.rev, l.key, l.step_id, l.version, l.table_id, t.output from page left join last l on l.process_id=page.process_id and l.todo_id=page.todo_id and l.state='sent' and ($5::text[] is null or l.table_id = any($5)) left join todolist t on t.id=l.todo_id order by page.process_id, page.todo_id`, [conn.tenant_id, from?.process_id || null, from?.todo_id || null, limit, tableIds])
+    select page.process_id, page.todo_id::text as todo_id, l.rev, l.key, l.step_id, l.version, l.state, l.table_id, t.output from page left join last l on l.process_id=page.process_id and l.todo_id=page.todo_id and (l.state='sent' or (l.state='held' and $5::text[] is not null)) and ($5::text[] is null or l.table_id = any($5)) left join todolist t on t.id=l.todo_id order by page.process_id, page.todo_id`, [conn.tenant_id, from?.process_id || null, from?.todo_id || null, limit, tableIds])
   if (!list.length) return { again: 0, next: null }
-  const want = list.filter((x) => x.key && x.output).map((x) => ({ x, key: `${x.key}:${x.table_id}` }))
+  // (the daily look: a table that is gone, or that another process keeps now, is not missing anything)
+  const cat = tableIds ? null : await read(conn), owns = tableIds ? null : await owners(conn), by = new Map((await q('select id, proc_kind, proc_key from pro_sor_processes where tenant_id=$1', [conn.tenant_id])).map((p) => [p.id, p]))
+  const takes = (x) => { const o = owns.get(x.table_id), p = by.get(x.process_id); return tableOf(cat, x.table_id)?.id === x.table_id && !!o && o.kind === p?.proc_kind && String(o.key).toLowerCase() === String(p.proc_key).toLowerCase() }
+  const want = list.filter((x) => x.key && x.output && (tableIds || takes(x))).map((x) => ({ x, key: `${x.key}:${x.table_id}` }))
   const have = new Set((await DB.tx(conn, { role: 'own', readOnly: true }, (c) => c.query(`select key from ${quoted(DB.sysOf(conn))}.inbox where key = any($1)`, [want.map((w) => w.key)]))).rows.map((r) => r.key))
   const bindings = new Map(), again = new Map()
   for (const { x } of want.filter((w) => !have.has(w.key))) again.set(x.key + x.process_id, { x, tables: [...(again.get(x.key + x.process_id)?.tables || []), x.table_id] })
   for (const [k, { x, tables }] of again) {
+    if (x.state === 'held') { await q(`update pro_sor_outbox set state='wait' where process_id=$1 and todo_id=$2 and rev=$3 and state='held'`, [x.process_id, x.todo_id, x.rev]); continue } // (it still has its values)
     const v = `${x.process_id} ${x.version}`
     if (!bindings.has(v)) bindings.set(v, await bindingOf({ id: x.process_id }, x.version))
     const b = bindings.get(v), links = b.links.filter((l) => l.step === x.step_id && tables.includes(l.table) && !l.source.startsWith('$')), { values } = SRC.readOutput(x.output, b.steps.find((s) => s.id === x.step_id)?.formId)
     if (!links.some((l) => l.source in values)) { again.delete(k); continue }
     await q(`update pro_sor_outbox set state='wait', payload=$4 where process_id=$1 and todo_id=$2 and rev=$3 and state='sent'`, [x.process_id, x.todo_id, x.rev, JSON.stringify({ values: Object.fromEntries(Object.entries(values).filter(([s]) => links.some((l) => l.source === s))), only: links.map((l) => `${l.source} ${l.table} ${l.column}`) })])
   }
-  // (after a restore, what is refused this time is asked, whatever was answered then; the daily look leaves closed ones closed)
-  if (again.size && tableIds) await q(`update pro_sor_issues i set answer='{"take":"again"}' from unnest($2::text[]) k where i.tenant_id=$1 and i.state='done' and i.key like k || ':%'`, [conn.tenant_id, [...again.values()].map((w) => w.x.key)])
+  // (after a restore a value somebody chose or filled in is gone with the rest, so it is asked again. What was closed as it is stays closed)
+  if (again.size && tableIds) await q(`update pro_sor_issues i set answer='{"take":"again"}' from unnest($2::text[]) k where i.tenant_id=$1 and i.state='done' and coalesce(i.answer->>'take', '') not in ('keep', 'apart') and i.key like k || ':%'`, [conn.tenant_id, [...again.values()].map((w) => w.x.key)])
   if (again.size) await q('update pro_sor_processes set next_run_at=now() where id = any($1::uuid[])', [[...new Set([...again.values()].map((w) => w.x.process_id))]])
   return { again: again.size, next: new Set(list.map((x) => `${x.process_id} ${x.todo_id}`)).size === limit ? list.at(-1) : null }
 }

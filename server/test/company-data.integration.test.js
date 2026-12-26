@@ -146,6 +146,10 @@ t('한 단계가 두 테이블을 기다릴 때 하나를 만들지 않아도, �
   await OB.drain(p.id, { deep: true }); assert.equal((await sql('select 1 from $sys.cases where case_id=$1 and table_id=$2', [inst, extra])).length, 1)
   await S.rows.edit(P.boss, null, two[1].id, made[0].row_id, { vals: { 'w1-v': '사람이 고침' } })
   assert.equal(await OB.reopen(conn), 0); await OB.drain(p.id, { deep: true }); assert.equal((await S.issues.list(P.boss)).filter((x) => [two[0].id, two[1].id].includes(x.table?.id)).length, 0)
+  // and also when a change of its structure is undone, with the values of that time
+  const ops = [{ op: 'set_table', table: two[0].id, label: '기다림 가가' }], ch = await S.apply(P.boss, { ops, token: (await S.preview(P.boss, { ops })).token }); await sql(`delete from $sys.inbox where key like $1`, [`%${two[0].id}`]).catch(() => {})
+  await S.undo(P.boss, ch.id, {}); await OB.reopen(conn, [two[0].id]); await OB.drain(p.id, { deep: true })
+  assert.equal((await mine()).filter((x) => x.table?.id === two[0].id).length, 0); assert.equal((await q(`select 1 from pro_sor_outbox where case_id=$1 and state <> 'sent'`, [inst])).length, 0); assert.equal((await sql('select 1 from $sys.cases where case_id=$1 and table_id=$2', [inst, two[0].id])).length, 0)
 })
 t('이음을 확인하며 주인 없는 테이블까지 맡을 수 없다 · 함께하지 않은 사람은 행을 고치지 못한다', async () => {
   const id = await shelf('주인 없는 자료', [{ id: 'none-name', name: 'nm', label: '이름', kind: 'text' }])
