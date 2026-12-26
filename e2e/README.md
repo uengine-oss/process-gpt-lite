@@ -6109,6 +6109,8 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run psr -- npx playwright test --proje
 
 자기 스택(회사 `cpe-ui`) · **GitHub 저장소는 대역**(`server/test/fixtures/fakeGithub.mjs` — git 프로토콜로 답함. 담긴 패키지는 `process-gpt-packages` 저장소의 사본 `server/test/fixtures/process-packages`) · 스킬을 받는 에이전트 서버 대역 · 엔진 대역(`e2e/lib/fakeCompletion.js` — 식을 셈함) · 그래프 대역 · 모델 대역(받은 앞 단계의 값으로 줄거리를 답함) · 문서 편집기는 빌드된 office-host 가 있으면 실제. 영상은 실제로 녹화하고 `ffmpeg` 로 바꾼다. 패키지에는 건이 없으므로 시험이 스스로 깐다(`packageCases.mjs`). 회사 · 사람 · 금액은 모두 지어낸 것. 사진은 change 의 `e2e/`.
 
+DB 와 Supabase 의 값은 **셸 환경 변수로 넘긴다**: `PRO_DB_HOST` · `PRO_DB_PORT` · `POSTGRES_PASSWORD` · `PRO_SUPABASE_URL` · `ANON_KEY` · `SERVICE_ROLE_KEY` · `JWT_SECRET`(문서 편집기). 이 시험은 `PGPT_ROOT` 를 `.env` 가 없는 임시 폴더로 바꾸므로, 본판의 `.env` 에만 있으면 서버가 「supabaseKey is required」로 멈춘다(버리는 스택은 `install/docker-compose.yml` 로 따로 띄운다). 컴퓨터가 바쁘면 `PGL_STACK_BOOT_MS=240000`.
+
 ```bash
 cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/process-packages.test.js                           # CPE-R-01~07 · PKG-U
 cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/package-install.integration.test.js                # PKG-I-01~08 (DB)
