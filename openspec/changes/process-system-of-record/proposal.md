@@ -28,7 +28,7 @@
 
 ## Capabilities
 
-- 새로: `process-record`(업무 기록). 바뀜: `top-tabs`(업무 기록 화면에서도 「프로세스」 탭이 켜짐).
+- 새로: `process-record`(업무 기록). 바뀜: `top-tabs`(업무 기록 화면에서도 「프로세스」 탭이 켜짐) · `llm-usage-tags`(뒷일 이름 `record_sweep`).
 
 ## Impact
 

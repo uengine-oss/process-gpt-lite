@@ -18,9 +18,11 @@ const sha1 = (s) => crypto.createHash('sha1').update(String(s)).digest('hex')
 export const PLAIN_WORDS = new Set(['result', 'summary', 'title', 'checkpoints', 'mail', 'assumptions', 'checkpointCheck', 'doneCheck', 'doneChecked'])
 // the pressed button, the model's own fields, the ticks: never items
 const NOT_ITEMS = new Set(['extra', 'a2ui', 'checkpointsChecked', 'lite_cancelled'])
+// the words a screen may not bind (the same list as lib/stepUi/catalogInfo.js RESERVED)
+const RESERVED = new Set([...PLAIN_WORDS, 'extra', 'a2ui', 'checkpointsChecked'])
 const KEY = /^[A-Za-z][A-Za-z0-9_]{0,47}$/
 // the same rule as the step's screen (lib/stepUi/fields.js): a key that can be bound is kept, else one made from the name
-export const outputKey = (o) => { const k = String(o?.key || '').trim(); return KEY.test(k) && !PLAIN_WORDS.has(k) && !NOT_ITEMS.has(k) ? k : `o_${sha1(String(o?.name || '').trim() || k).slice(0, 8)}` }
+export const outputKey = (o) => { const k = String(o?.key || '').trim(); return KEY.test(k) && !RESERVED.has(k) ? k : `o_${sha1(String(o?.name || '').trim() || k).slice(0, 8)}` }
 
 // a format that is a kind of file: the item is the file itself
 const FILES = new Set(['docx', 'xlsx', 'pptx', 'hwpx', 'hwp', 'pdf', 'zip', 'csv', 'txt', 'md', 'dwg', 'svg', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'mp4', 'mov', 'webm', 'mp3', 'wav', 'm4a', 'html'])
@@ -44,10 +46,11 @@ export function optionsOf(items) {
 }
 function fieldOf({ key, name, type, options, format }) {
   const opts = optionsOf(options)
-  let t = TYPE[String(type || '').toLowerCase()] || (isFile(format) ? 'file' : opts.length ? 'choice' : 'text')
+  const kind = String(type || '').trim().toLowerCase()
+  let t = TYPE[kind] || TYPE[kind.replace(/-field$/, '')] || (isFile(format) ? 'file' : opts.length ? 'choice' : 'text')
   if (t === 'checkbox' && opts.length) t = 'choice'
   if (t === 'choice' && !opts.length) t = 'text'
-  return { key, name: String(name || key), type: t, ...(t === 'choice' ? { options: opts } : {}), ...(format ? { format: String(format) } : {}) }
+  return { key, name: String(name || '').trim() || String(key), type: t, ...(t === 'choice' ? { options: opts } : {}), ...(format ? { format: String(format) } : {}) }
 }
 const formIdOf = (a) => (String(a?.tool || '').startsWith('formHandler:') ? a.tool.slice('formHandler:'.length) : null)
 
@@ -59,7 +62,7 @@ export function fieldsOfStep(act, form) {
   // (a form of the one free field 「result」 is no form: the outputs name what the step leaves)
   if (own.some((f) => f.key !== 'result')) return own
   seen.clear()
-  return take((Array.isArray(act?.outputs) ? act.outputs : []).filter((o) => o && typeof o === 'object' && !Array.isArray(o) && (o.name || o.key)).map((o) => fieldOf({ key: outputKey(o), name: o.name, type: o.type, options: o.options || o.items, format: o.format })))
+  return take((Array.isArray(act?.outputs) ? act.outputs : []).filter((o) => o && typeof o === 'object' && !Array.isArray(o) && (String(o.name || '').trim() || String(o.key || '').trim())).map((o) => fieldOf({ key: outputKey(o), name: String(o.name || '').trim() || String(o.key).trim(), type: o.type, options: o.options || o.items, format: o.format })))
 }
 
 // the steps of a process with their fields, as its definition says now: [{id, name, role, formId, fields}]

@@ -72,7 +72,7 @@ const table = ref(false)
 .seg button.on { background: var(--regular-solid-bg); color: var(--text-primary); }
 .sp { flex: 1; }
 .b { height: 36px; padding: 0 14px; border-radius: 18px; font-size: 13.5px; background: var(--button-bg); color: var(--text-primary); }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(190px, 30%), 1fr)); gap: 10px; margin-bottom: 12px; }
 .tile, .card { border: 1px solid var(--hairline); border-radius: 18px; background: var(--regular-solid-bg); padding: 14px 16px; min-width: 0; }
 .tile { display: flex; flex-direction: column; gap: 3px; }
 .tile > span { font-size: 13px; color: var(--text-secondary); }
