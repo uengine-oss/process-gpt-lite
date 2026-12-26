@@ -6114,6 +6114,7 @@ cd server && node --test --test-concurrency=1 --experimental-test-module-mocks t
 cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/process-packages-run.integration.test.js           # CPE-I-01 · CPE-W · CPE-C-01~03 (DB, 도는 길 셋)
 cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/process-packages-drafts.integration.test.js        # CPE-D-01~08 · CPE-S-01 · PKG-S-01 (DB)
 cd e2e && ~/.claude/tools/lite/reclock.sh run cpe -- npx playwright test --project=feature tests/feature/company-process-examples.spec.js --workers=1   # F-PKG-01~05 · F-CPE-02~04 · 06
+cd e2e && PKG_GITHUB=1 ~/.claude/tools/lite/reclock.sh run cpe -- npx playwright test --project=feature tests/feature/company-process-examples.spec.js --workers=1   # 대역 없이 github.com 의 공개 저장소에서(네트워크, 토큰 없음). F-PKG-06 을 더하고 F-PKG-03 · 05 는 건너뜀. 사진은 e2e/github/
 ```
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
@@ -6124,6 +6125,8 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run cpe -- npx playwright test --proje
 | 이름 · 테이블 · 스킬이 이미 있음 · 새 버전 · 회사가 고친 것 · 그사이 바뀐 저장소 | design D2 | F-PKG-03 · PKG-I | feature · DB | ✅ |
 | 도중에 멈추면 처음대로 · 서버가 죽은 뒤 되돌리기 · 함께 눌러도 하나 | design D2 | PKG-I | DB | ✅ |
 | 저장소에 닿지 않음 · 가지 없음 | design D3 | F-PKG-05 · PKG-I | feature · DB | ✅ |
+| 답이 없는 GitHub 는 20초 한도에서 멈춤(git 의 도우미까지) | design D3 | FIS-U-03(`folderImportSize.test.js`) | 단위 | ✅ |
+| 공개된 실제 저장소에서 네 패키지, 토큰 없이, 화면의 커밋 = 저장소 main | A-1226-07 | F-PKG-06(`PKG_GITHUB=1`) | 선택(네트워크) | ✅ |
 | 단계의 스킬이 초안에 쓰임 | design D7 | PKG-S-01 | DB | ✅ |
 | 모든 길이 두 엔진에서 같은 곳으로 · 되돌아가는 길 · 까닭 있는 끝 | design D1 | CPE-W-01~04 · CPE-W-11~14 · CPE-W-21~24 | DB | ✅(엔진과 그래프는 대역, 지도 엔진은 실제) |
 | 검수에서 네 번 돌려보내도 이어짐(두 엔진) · 지도가 스스로 도는 것은 세 번까지 | design 「통합 설계와 다른 점」 | CPE-W-05 · 15 · 25 · `ontology-mapengine` | DB · 단위 | ✅ |

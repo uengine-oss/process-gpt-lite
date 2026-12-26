@@ -6,13 +6,16 @@
 //   F-CPE-06 (PC · 휴대폰) 새 영업기회의 고객 칸: 등록된 고객을 찾아서 고르고, 없으면 그 자리에서 등록하고 돌아온다 → 영업 팀장이 확인하고 「거래 안 함」이면 고르는 칸에서 빠진다
 //   F-PKG-02 (PC) 네 패키지: 보드의 「＋ 신규」로 시작한 건이 화면에서 단계마다 넘어가 끝난다
 //   F-PKG-03 (PC) 같은 이름의 프로세스 · 다른 프로세스가 맡은 테이블 · 새 버전 · 회사에서 고친 것 · 그사이 바뀐 저장소 · 닿지 않는 저장소
+//   F-PKG-06 (PKG_GITHUB=1 일 때만) 대역 없이 실제 GitHub 저장소에서: 토큰 없이, 네 패키지가 모두 공개된 그 커밋으로 설치된다
 //   F-PKG-04 (휴대폰 390) 목록 · 내용 · 설치, 밝게와 어둡게        F-PKG-05 영어
 // 자기 스택(회사 cpe-ui, 엔진 · 회사 그래프 · 모델은 대역, 편집기는 빌드된 office-host 가 있으면 실제). GitHub 저장소와 스킬을 받는 에이전트 서버는 대역이다
 // (server/test/fixtures/packages.mjs — git 프로토콜로 답하지만 GitHub 은 아니다). 회사 · 사람 · 금액은 모두 지어낸 것.
+//   PKG_GITHUB=1 이면 GitHub 대역을 쓰지 않고 기본 저장소(uengine-oss/process-gpt-packages)에서 받는다 — 저장소를 바꿔 보는 F-PKG-03 · 05 는 건너뛴다. 사진은 e2e/github/
 //   cd e2e && ~/.claude/tools/lite/reclock.sh run cpe -- npx playwright test --project=feature tests/feature/company-process-examples.spec.js --workers=1
 import { test, expect as baseExpect } from '@playwright/test'
 import http from 'node:http'
 import fs from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import os from 'node:os'
 import path from 'node:path'
 import { startStack, REPO } from '../../lib/localStack.js'
@@ -22,7 +25,7 @@ import { startOfficeHost, officeHostDir } from '../../lib/officeHost.js'
 test.describe.configure({ mode: 'serial', timeout: 600_000 })
 const expect = baseExpect.configure({ timeout: 30_000 })
 test.use({ actionTimeout: 60_000, navigationTimeout: 120_000 })
-const SHOTS = path.join(REPO, 'openspec/changes/company-process-examples/e2e')
+const REAL = process.env.PKG_GITHUB === '1', SHOTS = path.join(REPO, 'openspec/changes/company-process-examples/e2e', REAL ? 'github' : '')
 const WIDE = { viewport: { width: 1280, height: 900 }, locale: 'ko-KR' }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR' }
 const NOWHERE = 'http://127.0.0.1:9', TENANT = 'cpe-ui'
@@ -60,7 +63,9 @@ test.beforeAll(async () => {
   const db = new pg.Pool({ ...config.db, max: 3 })
   FC = Object.assign(await startFakeCompletion({ q: async (t, p) => (await db.query(t, p)).rows }), { db })
   FL = await startFakeLlm()
-  GH = await X.startPackageRepo()
+  // (what the public repository's main holds now, asked without anybody's credentials)
+  const { GH_TOKEN, GITHUB_TOKEN, ...bare } = process.env
+  GH = REAL ? { url: '', first: execFileSync('git', ['-c', 'credential.helper=', 'ls-remote', `https://github.com/${X.REPO}`, 'refs/heads/main'], { env: { ...bare, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } }).toString().slice(0, 40), close: async () => {} } : await X.startPackageRepo()
   SK = await X.startSkillServer({ q: async (t, p) => (await db.query(t, p)).rows, tenant: () => TENANT })
   if (officeHostDir()) OH = await startOfficeHost({ from: 5475 })
   S = await startStack({ tenant: TENANT, apiFrom: 9571, webFrom: 5971, graph: true, graphPort: 9286, officeTarget: OH?.url || null, env: {
@@ -371,7 +376,19 @@ test('F-PKG-02 네 패키지 모두: 보드에서 시작한 건이 단계마다 
   expect(Object.values(pages).flatMap((x) => x.errors)).toEqual([])
 })
 
+test('F-PKG-06 실제 GitHub 에서: 토큰 없이, 네 패키지가 모두 공개된 그 커밋으로 설치된다', async ({ browser }) => {
+  test.skip(!REAL, 'PKG_GITHUB=1 일 때만')
+  expect(await S.q('select package_id as id, repo, commit_sha as sha, state from pro_packages where tenant_id=$1 order by 1', [TENANT])).toEqual(X.EXAMPLES.map((x) => ({ id: x.id, repo: X.REPO, sha: GH.first, state: 'on' })).sort((a, b) => (a.id < b.id ? -1 : 1)))
+  expect(await S.q(`select 1 from pro_connections where tenant_id=$1 and provider='github'`, [TENANT]).catch(() => [])).toEqual([])
+  const p = await open(browser, P.seo, WIDE, '/packages')
+  await p.getByTestId('packages-fresh').click()
+  await expect(p.locator('[data-testid="package-item"][data-state="on"]')).toHaveCount(4, { timeout: 60_000 })
+  await expect(p.getByTestId('packages-broken')).toHaveCount(0)
+  await expect(p.getByTestId('packages-repo').locator('.cm')).toHaveText(GH.first.slice(0, 7)); await expect(p.getByTestId('packages-repo').locator('.cm')).toHaveAttribute('href', `https://github.com/${X.REPO}/commit/${GH.first}`)
+  await shot(p, 'pkg06-list-1280')
+})
 test('F-PKG-03 이미 있는 것을 덮지 않고, 새 버전은 고른 뒤에만 바꾼다', async ({ browser }) => {
+  test.skip(REAL, '저장소를 바꾸거나 끊는 시험은 대역으로만')
   const at_ = 'customer-support', file = (n) => `packages/${at_}/${n}`, p = await open(browser, P.seo, WIDE, '/packages')
   const newer = async (v) => GH.put({ [file('manifest.json')]: JSON.stringify({ ...GH.read(`${at_}/manifest.json`), version: v }, null, 2) + '\n' }, v)
   // looked at, and meanwhile the repository changed: shown again, nothing put in
@@ -426,6 +443,7 @@ test('F-PKG-04 휴대폰에서도 보고 설치한다', async ({ browser }) => {
 })
 
 test('F-PKG-05 영어로도 읽힌다 · 저장소에 닿지 않으면 그렇게 말한다', async ({ browser }) => {
+  test.skip(REAL, '저장소를 바꾸거나 끊는 시험은 대역으로만')
   const p = await open(browser, P.seo, WIDE, '/packages', { lang: 'en' })
   await expect(p.getByRole('heading', { name: 'Get packages' })).toBeVisible(); await expect(p.getByTestId('package-item')).toHaveCount(4)
   expect(await noKorean(p.locator('.in'))).toEqual([]); await shot(p, 'pkg05-list-en-1280')
