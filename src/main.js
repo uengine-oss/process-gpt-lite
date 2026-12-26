@@ -63,6 +63,8 @@ const routes = [
   // map's 「보드」 → its definition), one definition's board
   { path: '/boards/map/:mapKey', component: () => import('./views/BoardView.vue') },
   { path: '/boards/:defId?', component: () => import('./views/BoardView.vue') },
+  // 업무 기록 (change process-system-of-record): 끝난 단계의 값이 업무 대상마다 쌓인 표 · 통계 · 확인할 것
+  { path: '/records/:id?', component: () => import('./views/RecordView.vue') },
   // 전략맵: 목표·우선순위·위험 허용·제약, 단계·기능·정책의 기여 (Agentic BPM)
   { path: '/strategy', component: () => import('./views/StrategyView.vue') },
   // Agentic BPM 리포트 (관리자): 원장에서 배우는 것 — 판단·승인 대기·막은 일·최적화, 정책 조정 제안

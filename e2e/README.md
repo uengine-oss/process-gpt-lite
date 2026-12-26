@@ -6006,3 +6006,25 @@ cd e2e && NODE_PATH=<…> ~/.claude/tools/lite/reclock.sh run instance-name -- e
 | 실제 completion · 운영 모델로 끝까지 | — | — | 운영 확인 | ✗(시험은 엔진 대역) |
 
 돌린 결과(2026-12-25): 단위 IN-U-01~08 8/8, DB IN-I-01~05 · PB-I-01~07 · WI-I-01~12 · 메일 흐름 13 · 메일 작업 폴더 11 — 48/48, 화면 F-IN-01~05 5/5 · F-WI-01~09 9/9 · F-PB-01~06 6/6. 실제 completion 의 `/generate-name`(로컬 qwen2.5-coder 7B)으로 한 · 영 이름 · 연락처가 든 본문 확인 — record.md 「시험」.
+
+### 212. 업무 기록(업무 원장) — 끝난 단계의 값이 업무 대상마다 쌓임 · 이벤트 소싱 · 데이터베이스/엑셀 · 통계 · 확인할 것 (변경 `openspec/changes/process-system-of-record`(ADR `design.md`, 운영 SQL 095 · `deploy.json`), 스펙 `process-record`)
+
+파일: 서버 `server/test/records.test.js`(REC-U) · `records.integration.test.js`(REC-I, 실제 로컬 DB) · 재료 `test/fixtures/records.mjs` · `recordsWorker.mjs`, 화면 `e2e/tests/feature/process-records.spec.js`(F-PSR — 자기 스택 · 지어낸 회사). 사진은 change 의 `e2e/`.
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 끝난 단계만(초안 · 검토 중 · 취소 빼고) · 두 엔진 | R2 | REC-I-01 · 13 · 17 | DB | ✅ |
+| 두 번 와도 한 번 · 다시 낸 단계 | R1 | REC-I-02 | DB | ✅ |
+| 서버 둘이 함께 · 이벤트와 상태 사이에서 죽음 | R1 · R2 | REC-I-03 · 04 | DB(프로세스 둘) | ✅ |
+| 처음부터 다시 만든 것 = 지금 것 | R1 | REC-U-05 · REC-I-05 | 단위 · DB | ✅ |
+| 고침이 만남(사람 ↔ 단계 · 사람 ↔ 사람) | R5 | REC-I-06 · F-PSR-02 · 05 | DB · feature | ✅ |
+| 저장소 둘 · 뒤처진 파일을 다른 서버가 다시 만듦 | R4 | REC-I-07 | DB | ✅ |
+| 기록이 바뀌는 사이 엑셀 저장: 칸마다 · 머리글이 바뀐 시트는 거절 | R5 | REC-U-06 · REC-I-08 · F-PSR-03 | 단위 · DB · feature | ✅(편집기는 대역) |
+| 보는 범위 · 민감 항목 · 켜기 권한 · 패널 앱의 길 막기 | R6 | REC-I-09 · 15 · F-PSR-06 | DB · feature | ✅ |
+| 연결 제안 → 확인 → 판 · 정의가 바뀜 · 꾸러미 | R3 · I3 | REC-U-01~03 · REC-I-10 · 16 · F-PSR-01 · 07 | 단위 · DB · feature | ✅ |
+| 같은 대상은 똑같을 때만 · 비슷한 것은 묻기 | R3 | REC-U-08 · REC-I-12 · F-PSR-05 | 단위 · DB · feature | ✅ |
+| 값 지우기 · 지워지지 않는 곳을 말함 | R7 | REC-I-11 · F-PSR-06 | DB · feature | ✅ |
+| 통계의 숫자 = 아는 재료 · 민감한 숫자는 3건부터 | R8 | REC-U-07 · REC-I-14 · F-PSR-04 | 단위 · DB · feature | ✅ |
+| PC 1280 · 휴대폰 390 · 밝게 · 어둡게 · 영어 | — | F-PSR-04 · 05 · 08 | feature | ✅ |
+| 진짜 이음오피스 편집기로 열고 저장 | R5 | — | — | ✗(편집기 서버를 띄우려면 비밀값이 필요해 대역으로 함) |
+| 실제 모델의 연결 제안 | R3 | — | — | ✗(이 작업 트리에 모델 설정이 없음) |

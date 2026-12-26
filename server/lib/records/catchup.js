@@ -194,9 +194,12 @@ export async function tick({ max = 20, only = null, tenant = null } = {}) {
 }
 async function turn(rec) {
   try {
+    const t0 = Date.now()
     const r = await work(rec.id)
+    // looking costs one pass over the work items (they have no index by process): a quiet record waits sixty times what its look took
+    const quiet = Math.min(600, Math.max(IDLE_S, Math.round((Date.now() - t0) * 60 / 1000)))
     if (!rec.def_checked_at || Date.now() - new Date(rec.def_checked_at).getTime() > DEF_MIN * 60_000) await checkDefinition(rec)
-    await release(rec, { next: r.more ? 0 : r.read || r.cases ? BUSY_S : IDLE_S })
+    await release(rec, { next: r.more ? 0 : r.read || r.cases ? BUSY_S : quiet })
     return r.read
   } catch (e) {
     console.warn('[records] catch-up', rec.id, e.message)

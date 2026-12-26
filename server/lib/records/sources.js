@@ -7,7 +7,7 @@
 import crypto from 'node:crypto'
 import { config } from '../../config.js'
 import { q } from '../supa.js'
-import { statusSql } from '../enums.js'
+import { notCancelledSql } from '../enums.js'
 import { L } from '../lang.js'
 
 const T = () => config.tenantId
@@ -145,7 +145,8 @@ export async function changedSteps(c, rec, { limit, deep = false }) {
     s.rev as had_rev, s.fp as had_fp, s.mapping_version as had_version`
   const moved = `(s.todo_id is null or s.src_at is distinct from t.updated_at or s.mapping_version <> $4${deep ? ' or s.fp is distinct from md5(t.output::text)' : ''})`
   const since = `($5::timestamptz is null or t.end_date is null or t.end_date at time zone 'Asia/Seoul' >= $5 or s.todo_id is not null)`
-  const done = `t.tenant_id = $1 and t.status::text = 'DONE' and ${statusSql('t.')} = 'DONE'`
+  // (said once: two conditions on the status make the planner expect almost nothing, and a large table is then joined row by row)
+  const done = `t.tenant_id = $1 and t.status::text = 'DONE' and ${notCancelledSql('t.')}`
   if (map) {
     return (await c.query(`with k as materialized (${cases})
       select ${cols}, k.case_id from k join todolist t on t.proc_inst_id = k.inst left join pro_record_sources s on s.record_id = $3 and s.todo_id = t.id

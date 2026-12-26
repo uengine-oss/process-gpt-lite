@@ -5501,7 +5501,202 @@
   "보드를 읽는 중": "Reading the board",
   "이 단계가 보드에 없어요": "This step is not on the board",
   "연 건은 이 단계를 지났어요": "The open case has moved past this step",
-  "이 건은 멈춰 있어요 — 건 전체 화면에서 「이어 가기」를 누르면 진행할 수 있어요.": "This case is stopped — press \"Resume\" on the whole case to proceed."
+  "이 건은 멈춰 있어요 — 건 전체 화면에서 「이어 가기」를 누르면 진행할 수 있어요.": "This case is stopped — press \"Resume\" on the whole case to proceed.",
+  "연결을 바꿨어요. 이미 끝난 단계의 값도 새 연결로 다시 읽어 와요.": "Mapping changed. Steps already finished are read again with it.",
+  "바꿨어요.": "Changed.",
+  "이벤트를 처음부터 다시 읽어 표와 엑셀을 만들었어요.": "The table and Excel file were rebuilt from the events.",
+  "산업 꾸러미에 들어 있던 연결이에요.": "This mapping came with the industry pack.",
+  "모델이 단계의 항목을 보고 제안한 연결이에요.": "The model suggested this mapping from the steps' fields.",
+  "단계의 항목을 그대로 옮긴 기본 연결이에요. 업무 대상이 여럿이면 직접 나눠 주세요.": "A basic mapping that copies the steps' fields as they are. If there is more than one business object, split them yourself.",
+  "이 프로세스의 정의를 찾을 수 없어요. 쌓인 기록은 그대로 있어요.": "This process's definition can't be found. The records kept so far are still here.",
+  "프로세스가 바뀌었어요.": "The process has changed.",
+  "연결을 다시 확인할 때까지 전에 확인한 연결로 계속 쌓아요.": "Until the mapping is confirmed again, records keep using the one confirmed before.",
+  "팀 전체가 봄": "Whole team can see",
+  "함께한 사람만 봄": "Only the people involved can see",
+  "엑셀에 둠": "Kept in Excel",
+  "데이터베이스에 둠": "Kept in the database",
+  "업무 기록 켜기": "Turn on process records",
+  "업무 기록": "Process records",
+  "프로세스가 바뀜": "Process changed",
+  "등록한 프로세스": "Registered process",
+  "확인하고 켜기": "Confirm and turn on",
+  "새 값을 읽는 데 문제가 있어 다시 시도하고 있어요. 보이는 기록은 그대로예요.": "Reading new values failed; trying again. The records shown are unaffected.",
+  "이 연결로 확인": "Confirm this mapping",
+  "엑셀에 두는 동안에는 고를 수 없어요": "Not available while the records are kept in Excel",
+  "기록 관리자는 모두 봐요": "Record managers see everything",
+  "쌓기 멈추기": "Pause",
+  "다시 쌓기": "Resume",
+  "목록으로": "Back to the list",
+  "업무 기록 목록으로": "Back to process records",
+  "표나 엑셀이 이상해 보일 때, 쌓아 둔 이벤트로 처음부터 다시 만들어요": "If the table or Excel file looks wrong, rebuild it from the recorded events",
+  "끝난 단계에서 적은 값이 업무 대상마다 저절로 쌓여요.": "What people enter in finished steps is collected here for each business object.",
+  "아직 켜 둔 업무 기록이 없어요": "No process records are on yet",
+  "프로세스를 하나 골라 켜면, 단계마다 적은 고객 · 계약 · 금액 같은 값이 표로 쌓이고 엑셀로도 고칠 수 있어요. 관리자나 그 프로세스의 담당자가 켤 수 있어요.": "Pick a process to turn on, and the customers, contracts and amounts entered in its steps are collected in a table you can also edit as Excel. An administrator or the process's owner can turn it on.",
+  "1. 어느 프로세스의 기록을 쌓을까요?": "1. Which process's records should be kept?",
+  "켤 수 있는 프로세스가 없어요. 이미 모두 켰거나, 관리자 · 프로세스 담당자가 아니에요.": "There is no process you can turn on. Either all are on, or you are not an administrator or a process owner.",
+  "단계의 항목을 읽고 어떻게 쌓을지 제안을 만드는 중…": "Reading the steps' fields and preparing a suggestion…",
+  "2. 어떻게 쌓을지 확인해 주세요": "2. Check how the records will be kept",
+  "확인하기 전에는 아무것도 쌓이지 않아요.": "Nothing is recorded until you confirm.",
+  "3. 누가 보고 어디에 둘까요?": "3. Who sees them, and where are they kept?",
+  "누가 보나": "Who can see",
+  "그 건에 함께한 사람만": "Only the people on the case",
+  "팀 전체": "The whole team",
+  "민감한 항목은 그래도 함께한 사람과 기록 관리자만 봐요": "Sensitive fields are still shown only to the people on the case and record managers",
+  "어디에 두나": "Where they are kept",
+  "데이터베이스": "Database",
+  "줄마다 볼 사람을 가릴 수 있어요. 엑셀로 열어 고칠 수도 있어요": "Each row can be limited to certain people. You can still open and edit it as Excel",
+  "지식의 엑셀 파일": "An Excel file in Knowledge",
+  "「팀 전체」일 때만 고를 수 있어요. 파일은 줄을 사람마다 가릴 수 없고, 민감한 항목은 파일에 넣지 않아요": "Only when the whole team can see. A file can't hide rows from some people, and sensitive fields are left out of it",
+  "이미 끝난 단계의 값도 가져오기": "Also bring in steps already finished",
+  "위에 표시한 것을 마저 정하면 켤 수 있어요.": "Decide what is marked above to turn it on.",
+  "통계": "Statistics",
+  "확인할 것": "To check",
+  "연결 · 설정": "Mapping · Settings",
+  "연결 확인하기": "Check the mapping",
+  "쌓기를 멈춰 두었어요. 다시 켜면 그동안 끝난 단계도 읽어 와요.": "Recording is paused. When you resume, steps finished meanwhile are read too.",
+  "지금 엑셀에 있다면 파일을 지식에서 빼요. 파일의 예전 판은 지식의 이력에 남아요": "If kept in Excel now, the file is removed from Knowledge. Its earlier versions stay in the history there",
+  "「팀 전체」일 때만 고를 수 있어요. 민감한 항목은 파일에 넣지 않아요": "Only when the whole team can see. Sensitive fields are left out of the file",
+  "파일이 있는 지식:": "The file is in:",
+  "표와 엑셀 다시 만들기": "Rebuild the table and Excel file",
+  "프로세스 찾기": "Find a process",
+  "달": "Month",
+  "같은 칸에 두 값이 있어요": "One cell has two values",
+  "형식이 맞지 않는 값이 들어왔어요": "A value doesn't fit its field",
+  "연결하지 않은 항목이 들어왔어요": "A field with no mapping came in",
+  "목록에서 뺀 기록에 새 값이 들어왔어요": "New values for a record taken off the list",
+  "이 기록을 뺄까요?": "Remove this record?",
+  "같은 대상일까요?": "Are these the same?",
+  "지식에 있는 엑셀 파일을 읽지 못했어요": "The Excel file in Knowledge couldn't be read",
+  "(비어 있음)": "(blank)",
+  "지식의 엑셀 파일에 적은 값": "Typed in the Excel file in Knowledge",
+  "새로 들어온 값": "New value",
+  "두 곳에서 다른 값을 적었어요. 맞는 값을 골라 주세요.": "Two places gave different values. Choose the right one.",
+  "지금 값을 그대로 두었어요.": "Kept the current value.",
+  "고른 값으로 바꿨어요.": "Changed to the value you chose.",
+  "이번 것은 그대로 두었어요.": "Left as it is this time.",
+  "기록을 되살렸어요.": "Record restored.",
+  "뺀 채로 두었어요.": "Left off the list.",
+  "엑셀에서 이 줄이 사라졌어요. 줄이 사라진 것만으로는 빼지 않아요.": "This row disappeared from Excel. A missing row alone never removes a record.",
+  "기록을 그대로 두었어요.": "Record kept.",
+  "기록에서 뺐어요. 이력은 남아 있어요.": "Removed from the records. Its history is kept.",
+  "하나로 합쳤어요.": "Merged into one.",
+  "다른 대상으로 두었어요. 다시 묻지 않아요.": "Kept as two. You won't be asked again.",
+  "적은 값으로 바꿨어요.": "Changed to the value you entered.",
+  "확인했어요.": "Checked.",
+  "맞는 값": "Right value",
+  "확인할 것이 없어요": "Nothing to check",
+  "같은 칸을 두 곳에서 다르게 고치거나, 비슷한 대상이 둘 생기거나, 모르는 항목이 들어오면 여기에 모여요. 그 밖의 값은 저절로 쌓여요.": "Cells changed differently in two places, look-alike objects and unknown fields gather here. Everything else is recorded by itself.",
+  "저절로 정하면 안 되는 것만 모았어요. 고르기 전까지 기록에는 지금 값이 그대로 있어요.": "Only what should not be decided automatically is here. Until you choose, the records keep their current values.",
+  "지금 기록에 있는 값": "In the records now",
+  "이 값으로 두기": "Keep this value",
+  "이 값으로 바꾸기": "Change to this value",
+  "연결 고치기": "Fix the mapping",
+  "그대로 두기": "Leave as it is",
+  "뺀 채로 두기": "Leave it off",
+  "기록에서 빼기": "Remove from the records",
+  "이름은 비슷하지만 똑같지는 않아서 합치지 않았어요. 같은 대상이면 남길 쪽을 골라 주세요. 합치면 두 기록에 이어진 건이 하나로 모여요.": "The names are alike but not equal, so they were not joined. If they are the same, choose which to keep; the cases linked to both come together.",
+  "같은 대상 · 이쪽으로 합치기": "Same · merge into this one",
+  "다른 대상이에요": "They are different",
+  "이 값 쓰기": "Use this value",
+  "둘 다 아니에요 · 직접 적기": "Neither · enter it myself",
+  "지금 값 두기": "Keep the current value",
+  "건마다 하나": "One per case",
+  "여러 건이 함께 씀": "Shared by cases",
+  "잇지 않기": "Unlink",
+  "그림 글자": "Emoji",
+  "업무 대상 이름": "Business object name",
+  "언제 하나가 생기나": "When one is made",
+  "항목 이름": "Field name",
+  "민감한 항목인가": "Is it sensitive?",
+  "이 항목은 쓰지 않음": "Don't use this field",
+  "쌓을 곳": "Where to keep it",
+  "표시한 항목이 똑같으면 같은 대상으로 이어요. 비슷하기만 하면 잇지 않고 「확인할 것」에서 물어봐요.": "When the marked fields are exactly equal, it is the same object. If only alike, it is not joined; you are asked under “To check”.",
+  "같으면 같은 대상": "Equal = same object",
+  "민감? 확인해 주세요": "Sensitive? Please check",
+  "민감하지 않음": "Not sensitive",
+  "민감함": "Sensitive",
+  "아직 정하지 않은 항목": "Fields still to decide",
+  "단계에서 적지만 어디에 쌓을지 정하지 않은 항목이에요. 쌓을 곳을 고르거나 「쓰지 않음」을 골라 주세요.": "These are entered in steps but have no place in the records yet. Choose where to keep each, or “Don't use”.",
+  "고르기…": "Choose…",
+  "고르기": "Choice",
+  "예 · 아니오": "Yes / no",
+  "쓰지 않는 항목:": "Not used:",
+  "이 프로세스의 통계": "This process's statistics",
+  "항목의 종류를 보고 제안했어요. 필요 없는 것은 빼 주세요. 걸린 시간 · 건 수 같은 공통 통계는 늘 나와요.": "Suggested from the types of the fields. Remove what you don't need. Common ones, such as time taken and case counts, are always shown.",
+  "엑셀에 두는 기록이에요. 저장하면 업무 기록에 맞춰 넣어요.": "These records are kept in Excel. Saving matches your changes with the records.",
+  "지금 기록으로 만든 시트예요. 저장하면 업무 기록에 맞춰 넣어요.": "A sheet made from the records as they are now. Saving matches your changes with the records.",
+  "이미 반영한 저장이에요.": "This save was already applied.",
+  "같은 칸에 그사이 다른 값이 들어와 두 값을 모두 남겼어요.": "Another value reached the same cell meanwhile, so both were kept.",
+  "엑셀로 연 업무 기록": "Process records opened as Excel",
+  "업무 기록으로 돌아가기": "Back to process records",
+  "지금 기록과 맞추는 중…": "Matching with the records…",
+  "확인할 것 보기": "See what to check",
+  "시트 다시 열기": "Open the sheet again",
+  "저장하지 않은 내용이 있어요.": "There are unsaved changes.",
+  "저장하기": "Save",
+  "시트를 만드는 중…": "Making the sheet…",
+  "엑셀로 열기": "Open as Excel",
+  "전체 기간": "All time",
+  "최근 3달": "Last 3 months",
+  "최근 1년": "Last year",
+  "건이 적어 가림": "Too few cases to show",
+  "적은 값 없음": "No value entered",
+  "그래프로 보기": "Show as charts",
+  "표로 보기": "Show as tables",
+  "아직 끝난 건이 없어요": "No case has finished yet",
+  "내가 함께한 건만으로 셈한 숫자예요.": "These numbers cover only the cases you are on.",
+  "아직 셈할 건이 없어요. 이 프로세스의 단계가 끝나면 여기에 숫자가 보여요.": "No cases to count yet. Numbers appear when steps of this process finish.",
+  "모든 건": "All cases",
+  "시작부터 끝까지": "Start to finish",
+  "가장 오래 걸리는 단계": "Slowest step",
+  "가림": "Hidden",
+  "단계마다 걸린 시간": "Time per step",
+  "일이 온 때부터 끝낸 때까지, 가운데 값": "From when the work arrived to when it was done, median",
+  "지금 기다리는 단계": "Waiting now",
+  "달마다 시작하고 끝난 건": "Cases started and finished by month",
+  "건 수": "Number of cases",
+  "취소한 건은 빼고 셈해요. 통계 항목은 「연결」에서 고를 수 있어요.": "Cancelled cases are left out. Choose statistics under “Mapping”.",
+  "고쳤어요.": "Changed.",
+  "값을 지웠어요. 언제 무엇을 지웠는지만 남아요.": "Values erased. Only when and what was erased is kept.",
+  "단계가 끝남": "Step finished",
+  "새로 적음": "Added by hand",
+  "뺌": "Removed",
+  "확인할 것으로 감": "Sent to “To check”",
+  "고른 값": "Chosen value",
+  "합침": "Merged",
+  "다른 대상이라고 함": "Marked as different",
+  "값을 지움": "Values erased",
+  "되살림": "Restored",
+  "지금 값을 그대로 둠": "Kept the current value",
+  "(비움)": "(cleared)",
+  "업무 대상": "Business object",
+  "기록 찾기": "Find records",
+  "민감한 항목": "Sensitive field",
+  "기록 하나": "One record",
+  "＋ 켜기": "＋ Turn on",
+  "＋ 적기": "＋ Add",
+  "내가 함께한 건의 기록만 보여요": "only records of cases you are on are shown",
+  "찾는 말에 맞는 기록이 없어요.": "No record matches.",
+  "아직 쌓인 기록이 없어요. 이 프로세스의 단계가 끝나면 적은 값이 여기에 저절로 쌓여요.": "No records yet. When steps of this process finish, what was entered is collected here.",
+  "어느 건": "Case",
+  "직접 적음": "Added by hand",
+  "다른 사람의 건": "Someone else's case",
+  "이전": "Previous",
+  "이 기록은 그 건에 함께한 사람과 기록 관리자만 고칠 수 있어요.": "Only the people on the case and record managers can edit this record.",
+  "🔒 민감": "🔒 Sensitive",
+  "단계에서 올린 파일이 여기에 보여요": "Files uploaded in a step appear here",
+  "목록에서 빼기": "Take off the list",
+  "값 지우기…": "Erase values…",
+  "값을 완전히 지울까요?": "Erase the values for good?",
+  "이 화면의 기록 · 표 · 엑셀과 쌓아 둔 이벤트에서 값을 지워요. 되돌릴 수 없어요. 언제 누가 지웠는지는 남아요.": "The values are erased from these records, the table, the Excel file and the recorded events. This can't be undone. When and by whom is kept.",
+  "지워지지 않는 곳:": "Not erased:",
+  "그 단계의 업무 화면에 남은 원래 제출 내용, 지식에 있는 엑셀 파일의 예전 판, 이미 내려받은 파일. 필요하면 그곳에서 따로 지워 주세요.": "what was originally handed in on the step's work screen, earlier versions of the Excel file in Knowledge, and files already downloaded. Erase those where they are if needed.",
+  "이 기록의 값 모두": "Every value of this record",
+  "고른 항목만": "Only the fields I choose",
+  "이어진 건": "Linked cases",
+  "어떻게 이 값이 됐나": "How it came to this",
+  "다시 읽음": "read again",
+  "달마다의 수를 보이는 막대그래프 — 「표로 보기」에 숫자가 있어요": "Bar chart of numbers by month — “Show as tables” has the figures"
  },
  "patterns": [
   [
@@ -12423,6 +12618,194 @@
   [
    "↳ 함께: {0}",
    "↳ also in {0}"
+  ],
+  [
+   "새 항목: {0}.",
+   "New fields: {0}."
+  ],
+  [
+   "없어진 항목: {0}.",
+   "Fields gone: {0}."
+  ],
+  [
+   "종류가 바뀐 항목: {0}.",
+   "Fields of another type now: {0}."
+  ],
+  [
+   "확인할 것 {0}",
+   "To check: {0}"
+  ],
+  [
+   "{0}까지 읽음",
+   "read up to {0}"
+  ],
+  [
+   "새 값을 읽는 데 문제가 있어 다시 시도하고 있어요: {0}",
+   "Reading new values failed; trying again: {0}"
+  ],
+  [
+   "{0}번째 연결",
+   "Mapping version {0}"
+  ],
+  [
+   "{0}님이 확인",
+   "confirmed by {0}"
+  ],
+  [
+   "{0}년 {1} · {2}",
+   "{1} {0} · {2}"
+  ],
+  [
+   "「{0}」 단계에서 온 값",
+   "Value from the step “{0}”"
+  ],
+  [
+   "{0}님이 적은 값",
+   "Entered by {0}"
+  ],
+  [
+   "「{0}」을(를) 두 곳에서 다르게 고쳤어요. 맞는 값을 골라 주세요.",
+   "“{0}” was changed differently in two places. Choose the right value."
+  ],
+  [
+   "{0} 「{1}」은(는) 이 항목에 넣을 수 없는 모양이라 넣지 않았어요. 올바른 값을 적거나 지금 값({2})을 그대로 두세요.",
+   "{0} “{1}” doesn't fit this field, so it was not used. Enter the right value or keep the current one ({2})."
+  ],
+  [
+   "「{0}」 단계에서 「{1}」 항목이 들어왔는데 어디에 쌓을지 정하지 않았어요. 연결을 고치면 이미 들어온 값까지 다시 읽어 와요.",
+   "The step “{0}” sent the field “{1}”, but where to keep it is not decided. Fix the mapping and values already sent are read too."
+  ],
+  [
+   "목록에서 뺀 기록인데 「{0}」 단계가 끝나 값이 다시 들어왔어요. 되살리면 목록에 다시 나와요.",
+   "This record was taken off the list, but the step “{0}” finished and sent values again. Restore it to list it again."
+  ],
+  [
+   "{0}님이 엑셀에서 이 줄을 지웠어요. 줄이 사라진 것만으로는 빼지 않아요.",
+   "{0} deleted this row in Excel. A missing row alone never removes a record."
+  ],
+  [
+   "이어진 건 {0}건",
+   "Linked cases: {0}"
+  ],
+  [
+   "{0} 기록은 그대로 있고, 파일은 지금 기록으로 다시 만들었어요. 파일에 적은 내용이 필요하면 지식의 파일 이력에서 꺼내 「엑셀로 열기」에서 다시 적어 주세요.",
+   "{0} The records are unchanged and the file was rebuilt from them. If you need what was typed in the file, take it from the file's history in Knowledge and enter it again through “Open as Excel”."
+  ],
+  [
+   "아직 정하지 않은 항목이 {0}개 있어요.",
+   "Fields still to decide: {0}."
+  ],
+  [
+   "「{0}」은(는) 무엇이 같으면 같은 대상인지 골라 주세요.",
+   "Choose what makes two “{0}” the same."
+  ],
+  [
+   "「{0}」에 새 항목으로",
+   "As a new field of “{0}”"
+  ],
+  [
+   "민감한지 확인하지 않은 항목 {0}개는 민감한 것으로 다뤄요 — 그 건에 함께한 사람과 기록 관리자만 보고, 엑셀에는 들어가지 않아요.",
+   "Fields not checked for sensitivity ({0}) are treated as sensitive: only the people on the case and record managers see them, and they stay out of Excel."
+  ],
+  [
+   "민감한 항목({0})은 엑셀에 넣지 않아요.",
+   "Sensitive fields ({0}) are left out of Excel."
+  ],
+  [
+   "{0}칸 반영 · {1}칸 확인 필요",
+   "Applied: {0} · To check: {1}"
+  ],
+  [
+   "고칠 권한이 없는 줄 {0}개는 그대로 두었어요.",
+   "Rows you may not edit were left as they were: {0}."
+  ],
+  [
+   "{0}번째 줄 「{1}」의 「{2}」은(는) 형식이 맞지 않아 넣지 않았어요.",
+   "Row {0}, “{1}”: “{2}” doesn't fit and was not used."
+  ],
+  [
+   "「{0}」 {1}번 끝남 · 평균 {2} · 다시 한 건 {3}건",
+   "“{0}” finished {1} times · average {2} · cases that repeated it: {3}"
+  ],
+  [
+   "「{0}」 {1}번 끝남 · 평균 {2}",
+   "“{0}” finished {1} times · average {2}"
+  ],
+  [
+   "진행 중 {0} · 끝남 {1}",
+   "In progress {0} · Finished {1}"
+  ],
+  [
+   "· 중간에 마침 {0}",
+   "· Ended early {0}"
+  ],
+  [
+   "끝난 {0}건의 가운데 값 · 평균 {1}",
+   "Median of the finished cases ({0}) · average {1}"
+  ],
+  [
+   "한 번에 {0}",
+   "{0} each time"
+  ],
+  [
+   "민감한 항목이라 {0}건이 넘어야 보여요",
+   "Sensitive: shown only with {0} or more cases"
+  ],
+  [
+   "{0}건 가운데 {1}건이 이 단계를 다시 함",
+   "{1} of {0} did this step again"
+  ],
+  [
+   "「{0}」의 수",
+   "Number of “{0}”"
+  ],
+  [
+   "값이 있는 {0}개로 셈함 (모두 {1}개)",
+   "From the {0} with a value (of {1})"
+  ],
+  [
+   "「{0}」 다음에 어디로 갔나",
+   "Where cases went after “{0}”"
+  ],
+  [
+   "길을 고른 {0}번 가운데 각 길의 비율",
+   "Share of each way, over the choices made ({0})"
+  ],
+  [
+   "· 고른 길이 남지 않은 {0}번은 뺐어요",
+   "· Left out, no choice recorded: {0}"
+  ],
+  [
+   "{0}% ({1}번)",
+   "{0}% ({1})"
+  ],
+  [
+   "진행 중인 {0}건이 지금 있는 곳",
+   "Where the cases in progress are now ({0})"
+  ],
+  [
+   "· 민감한 항목이라 {0}건이 안 되는 묶음은 가려요",
+   "· Sensitive: groups under {0} cases are hidden"
+  ],
+  [
+   "그 밖에 {0}개가 더 있어요",
+   "{0} more not shown"
+  ],
+  [
+   "{0}칸을 고쳤어요. {1}칸은 그사이 다른 값이 들어와 「확인할 것」에 두었어요.",
+   "Changed: {0}. Another value came in meanwhile for {1}; see “To check”."
+  ],
+  [
+   "{0}개를 찾았어요 (모두 {1}개)",
+   "Found {0} (of {1})"
+  ],
+  [
+   "모두 {0}개",
+   "{0} in all"
+  ],
+  [
+   "지운 항목: {0}",
+   "Erased fields: {0}"
   ]
  ],
  "context": [
