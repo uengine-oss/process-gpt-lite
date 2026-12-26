@@ -2,7 +2,7 @@
 
 - 상태: 채택 · 2026-12-26 (구현 뒤 실제에 맞춰 적음. 같은 날 21:59 피드백으로 「제품에 든 예제를 골라 켜기」를 「GitHub 패키지를 설치하기」로 바꿈)
 - 통합 설계: `openspec/changes/archive/2026-12-26-process-board-case-flow/integrated-design.md`(PR #332) 6절(예제) · 5절 계약 I1~I5. 이 문서는 그 프로세스들과, 그것을 담는 패키지를 적는다.
-- 앞 change: `process-board-case-flow`(업무 화면, PR #332, 병합됨) · `process-system-of-record`(회사 자료, PR #333). 이 가지는 #333 의 가지를 합친 자리에 있다. #333 이 먼저 병합되어야 한다. 그 change 의 `pack.md`(`openspec/changes/archive/2026-12-26-process-system-of-record/`) I3 · I6 을 그대로 따른다.
+- 앞 change: `process-board-case-flow`(업무 화면, PR #332, 병합됨) · `process-system-of-record`(회사 자료, PR #333). 이 가지는 #333 의 가지를 합친 자리에 있다. #333 이 먼저 병합되어야 한다. 그 change 의 `pack.md` I3 · I6 을 그대로 따른다.
 - 결정 번호: 이 문서의 D1~D9(별도 번호 없음). 운영 SQL 하나(`097_process_packages.sql`, `deploy.json`). 서버 이미지에 `ffmpeg` 하나를 더한다.
 - 패키지 저장소: `uengine-oss/process-gpt-packages`(아직 공개 전 — 이 컴퓨터의 로컬 git 저장소로만 있다). 형식 설명과 검사 도구도 그 저장소에 있다(`FORMAT.md` · `tools/check.mjs`).
 

@@ -8,6 +8,7 @@
 //   F-PSR-06 (PC) 글로 적은 이름을 테이블로 잇기, 다른 데이터베이스 연결
 //   F-PSR-07 (PC) 관리자가 아닌 사람: 바꾸는 단추 없음 · 민감한 칸은 가림 · 말로는 제안만
 //   F-PSR-08 (휴대폰 · 어둡게 · 영어) 카드 목록 · 말로 하기 · 한국어 조작 글이 남지 않음
+//   F-PSR-11 (PC · 휴대폰) 위쪽 메뉴 맨 끝의 「데이터」: 눌러서 · 주소로 · 새로 고쳐서, 보드의 「회사 자료」 링크도 그대로, 회사에서 빠진 사람에게는 없다
 // 자기 스택(lib/localStack.js)과 지어낸 회사. 반드시 이 시험만의 DB 에서 돌린다 — 시험이 스키마와 계정을 만들고 지운다.
 import { test, expect as baseExpect } from '@playwright/test'
 import fs from 'node:fs'
@@ -73,6 +74,7 @@ const rowsOf = async (t, who = SEO) => (await S.api(who.token, `/data/tables/${t
 const say = async (p, t) => { await p.getByTestId('data-talk-input').fill(t); await p.getByTestId('data-talk-send').click() }
 
 test('F-PSR-01 첫 한 바퀴', async ({ browser }) => {
+  const g = await open(browser, GARAM, PHONE, '/data'); await expect(g.getByText('볼 수 있는 테이블이 아직 없어요')).toBeVisible(); await expect(g.getByText('관리자나 프로세스 담당자가 자료를 쌓기 시작하면')).toBeVisible(); await expect(g.getByTestId('data-first')).toHaveCount(0); await shot(g, 'a9-empty-member-phone'); await done(g)
   const p = await open(browser, SEO, WIDE, '/data')
   await expect(p.getByText('아직 테이블이 없어요')).toBeVisible(); await shot(p, 'a0-empty-pc')
   await p.getByTestId('data-first').click()
@@ -163,4 +165,28 @@ test('F-PSR-08 휴대폰 · 어둡게 · 영어', async ({ browser }) => {
   const left = () => e.evaluate(() => { const out = [], w = document.createTreeWalker(document.querySelector('.dv'), NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) if (/[가-힣]/.test(n.data) && !n.parentElement.closest('[data-no-i18n], script, style') && n.parentElement.getClientRects().length) out.push(n.data.trim()); return [...new Set(out)] })
   for (const u of ['/data', '/data?tab=stats', '/data?tab=issues', '/data?tab=changes', '/data/t-customer', `/data/t-customer/${CUST['가나정밀'].id}`]) { await e.goto(u); await e.waitForTimeout(1800); if (u === '/data') await shot(e, 'h9-map-pc-en'); expect.soft(await left(), u).toEqual([]) }
   await done(e)
+})
+test('F-PSR-11 위쪽 메뉴의 「데이터」', async ({ browser }) => {
+  const nav = (p) => p.locator('header.top nav.seg'), tabs = (p) => nav(p).locator('button[data-tab]').evaluateAll((b) => b.map((x) => x.textContent.trim())), it = (p) => nav(p).locator('button[data-tab="data"]')
+  // wholly inside the pill, and what a finger on its middle hits
+  const inPill = (p) => it(p).evaluate((b) => { const n = b.closest('nav').getBoundingClientRect(), r = b.getBoundingClientRect(); return r.left >= n.left - 1 && r.right <= n.right + 1 && b.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)) })
+  // who I am, on this page as the first one: the initial, never 「?」
+  const known = async (p, x) => { await expect(p.locator('[data-test="topbar-avatar"]')).toContainText(x); await expect(p.locator('[data-test="topbar-avatar"]')).not.toContainText('?') }
+  const p = await open(browser, SEO, WIDE, '/chat')
+  await expect.poll(() => tabs(p)).toEqual(['채팅', '프로젝트', '팀', '지식', '프로세스', '데이터'])
+  await it(p).click(); await expect(p).toHaveURL(/\/data$/); await expect(it(p)).toHaveClass(/\bon\b/); await expect(p.getByRole('heading', { level: 1 })).toHaveText('데이터'); await expect(node(p, 'customers')).toBeVisible(); await shot(p, 'j0-tab-pc')
+  await p.goto('/boards'); await expect(nav(p).locator('button[data-tab="routine"]')).toHaveClass(/\bon\b/); await p.getByTestId('board-hub-data').click(); await expect(p).toHaveURL(/\/data$/); await expect(it(p)).toHaveClass(/\bon\b/)
+  await p.goto('/data/t-customer'); await expect(p.getByTestId('data-row').first()).toBeVisible(); await expect(it(p)).toHaveClass(/\bon\b/); await known(p, '한'); await p.reload(); await known(p, '한'); await shot(p, 'j1-direct-pc'); await done(p)
+  // not an administrator: the same tab, what the server lets them see
+  const g = await open(browser, GARAM, PHONE, '/chat', { theme: 'dark' })
+  await expect.poll(() => tabs(g)).toEqual(['홈', '채팅', '프로젝트', '팀', '지식', '프로세스', '데이터']); await it(g).scrollIntoViewIfNeeded(); await it(g).tap()
+  await expect(g).toHaveURL(/\/data$/); await expect(it(g)).toHaveClass(/\bon\b/); await expect.poll(() => inPill(g)).toBe(true); await expect(g.getByTestId('data-add')).toHaveCount(0); await shot(g, 'j2-tab-phone-dark')
+  await g.reload(); await expect.poll(() => inPill(g)).toBe(true); await known(g, '윤'); await done(g)
+  const e = await open(browser, SEO, PHONE, '/data', { lang: 'en' }); await expect.poll(async () => (await tabs(e)).at(-1)).toBe('Data'); await expect.poll(() => inPill(e)).toBe(true); await expect(e.getByRole('heading', { level: 1 })).toHaveText('Data'); await shot(e, 'j3-tab-phone-en'); await done(e)
+  // taken out of the company: no tab that leads to a closed page, and the server still says no
+  await S.q('delete from pro_team_members where tenant_id=$1 and user_id::text=$2', [TENANT, GARAM.id]); await S.q('insert into pro_team_removed (tenant_id, user_id) values ($1,$2) on conflict do nothing', [TENANT, GARAM.id])
+  try {
+    const o = await open(browser, GARAM, WIDE, '/chat'); await expect.poll(() => tabs(o)).toEqual(['채팅', '프로젝트', '팀', '지식', '프로세스']); await o.context().close()
+    await expect(S.api(GARAM.token, '/data')).rejects.toThrow(/404/)
+  } finally { await S.q('delete from pro_team_removed where tenant_id=$1 and user_id::text=$2', [TENANT, GARAM.id]); await S.join(GARAM) }
 })

@@ -430,11 +430,13 @@ app.get('/api/me', auth, async (req, res) => {
   // 사용량·요금제 (usage limits on — PRO_LLM_KEYS — or PRO_PLAN_SCREEN=1); linkPreview: the company shows link cards (sql/051)
   // background: the company offers the day's background photos on Home (sql/054); the person's choice is profile.background
   const { enabled: billingOn } = await import('./lib/llmKeys.js')
+  // companyData: 「데이터」 (/data) opens for this person — the same two checks as its own GET /data (lib/sor)
+  const { canOpen: canOpenData } = await import('./lib/sor/index.js')
   // user.picture: the picture the screens show (users.profile, shared with Process GPT; else the Google picture — routes/profilePicture.js),
   // null = the initial; user.pictureDefault: what clearing a choice goes back to (the Google picture, or null)
   res.json({ user: { ...req.user, ...await myPicture(req.user.id, req.authUser) }, profile: p, mail: m || null, admin: await team.isAdmin(req.user), lang: p?.lang || null, reqLang: req.lang,
     mainLang: resolveMain({ main: p?.main_lang, ui: p?.lang || req.lang }), mainLangSet: p?.main_lang || null, ontology: ontologyEnabled(),
-    features: { scenarios: config.scenarios, planScreen: billingOn() || config.planScreen, linkPreview: await linkPreviewOn().catch(() => true), background: await backgroundOn().catch(() => true) } })
+    features: { companyData: await canOpenData(req.user), scenarios: config.scenarios, planScreen: billingOn() || config.planScreen, linkPreview: await linkPreviewOn().catch(() => true), background: await backgroundOn().catch(() => true) } })
 })
 // my main language (Settings › Accounts › Main language, the meeting lobby): what meetings transcribe me
 // in and translate others into for me, and what messages read in; the screens follow it (ko → Korean,

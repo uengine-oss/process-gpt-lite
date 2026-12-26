@@ -13,6 +13,7 @@ import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { startStack, REPO } from '../../lib/localStack.js'
+import { dataTab } from '../../lib/dataTab.js'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ channel: 'chromium' })
@@ -61,6 +62,7 @@ test.afterAll(async () => {
 async function open(browser, opts, { theme = 'light', lang = 'ko', at = '/chat' } = {}) {
   await S.api(GR.token, '/me/lang', { method: 'PUT', body: { lang } })
   const ctx = await browser.newContext({ ...opts, baseURL: S.web, locale: lang === 'en' ? 'en-US' : 'ko-KR' })
+  await dataTab(ctx)
   await ctx.addInitScript(([s, th, lg]) => {
     if (window.top !== window) return
     localStorage.setItem('pgpt-pro-session', s)
@@ -104,7 +106,7 @@ async function upload(p, body) {
 test('F-KNW-01 PC 1280: 머리 탭 「지식」 · 빈 목록 · 「새 지식」으로 만들기 · 「지식과 문서 찾기」', async ({ browser }) => {
   const p = await open(browser, DESK)
   await expect(p.locator('header.top nav.seg')).toBeVisible({ timeout: 30_000 })
-  await expect.poll(() => tabLabels(p), { timeout: 15_000 }).toEqual(['채팅', '프로젝트', '팀', '지식', '프로세스'])
+  await expect.poll(() => tabLabels(p), { timeout: 15_000 }).toEqual(['채팅', '프로젝트', '팀', '지식', '프로세스', '데이터'])
   await shot(p, 'f-knw-01-tabs-1280')
   await p.locator('header.top nav.seg button[data-tab="folders"]').click()
   await expect(p).toHaveURL(/\/folders$/)
@@ -170,7 +172,7 @@ test('F-KNW-03 스킬 띠: 「스킬이 포함된 지식입니다」 · 「이 �
 
 test('F-KNW-04 휴대폰 390 · 밤: 탭 · 목록 · 자세히 · 스킬 띠', async ({ browser }) => {
   const p = await open(browser, PHONE, { theme: 'dark' })
-  await expect.poll(() => tabLabels(p), { timeout: 20_000 }).toEqual(['홈', '채팅', '프로젝트', '팀', '지식', '프로세스'])
+  await expect.poll(() => tabLabels(p), { timeout: 20_000 }).toEqual(['홈', '채팅', '프로젝트', '팀', '지식', '프로세스', '데이터'])
   const tab = p.locator('header.top nav.seg button[data-tab="folders"]')
   await tab.click()
   await expect(p).toHaveURL(/\/folders$/)
@@ -194,7 +196,7 @@ test('F-KNW-04 휴대폰 390 · 밤: 탭 · 목록 · 자세히 · 스킬 띠', 
 
 test('F-KNW-05 영어 화면(PC 1280 · 휴대폰 390): Knowledge · New knowledge · 띠 · 공유 시트, 공유 폴더 뜻의 folder 없음', async ({ browser }) => {
   const p = await open(browser, DESK, { lang: 'en' })
-  await expect.poll(() => tabLabels(p), { timeout: 20_000 }).toEqual(['Chat', 'Projects', 'Team', 'Knowledge', 'Processes'])
+  await expect.poll(() => tabLabels(p), { timeout: 20_000 }).toEqual(['Chat', 'Projects', 'Team', 'Knowledge', 'Processes', 'Data'])
   // the English tab widths, for the top bar's unit test (server/test/topBarFit.test.js — measured like the change header-tabs-no-overlap did)
   const widths = await p.evaluate(() => {
     const n = document.querySelector('header.top nav.seg')

@@ -18,18 +18,21 @@ import DataTable from '../components/data/DataTable.vue'
 import DataMerge from '../components/data/DataMerge.vue'
 import DataConnect from '../components/data/DataConnect.vue'
 import { call, linkTo, SEE } from '../components/data/dataApi.js'
+import { api } from '../api.js'
+import { useApp } from '../stores/app.js'
 import { isEnglish } from '../i18n/lang.js'
 import '../components/data/data.css'
 
-const route = useRoute(), router = useRouter()
+const route = useRoute(), router = useRouter(), app = useApp()
 const table = computed(() => (route.params.table ? String(route.params.table) : '')), row = computed(() => (route.params.row ? String(route.params.row) : ''))
 const TABS = ['map', 'stats', 'issues', 'changes'], tab = computed(() => (TABS.includes(route.query.tab) ? route.query.tab : 'map')), go = (t) => router.replace({ query: t === 'map' ? {} : { tab: t } })
 const m = ref(null), err = ref(''), after = ref(null), picked = ref(null), box = ref(null), menu = ref(false), talkOpen = ref(false), talk = ref(null), stats = ref(null), rows = ref(null), said = ref('')
 const narrow = ref(false), media = window.matchMedia('(max-width: 900px)'), fit = () => { narrow.value = media.matches }
 async function load() { try { m.value = await call('/data'); err.value = '' } catch (e) { err.value = e.message; if (e.status) m.value = null } }
 let timer = null
+// (the page as the app's first one: who I am, for the top bar — as BoardView does)
 // (what changed in the database itself shows by looking again — nothing is told to the screen)
-onMounted(() => { fit(); media.addEventListener('change', fit); load(); if (route.query.process) box.value = { kind: 'setup', process: String(route.query.process) }; timer = setInterval(() => { if (document.visibilityState === 'visible' && !box.value) load() }, 10000) })
+onMounted(() => { if (!app.me) api('/me').then((r) => { if (!app.me) app.me = r }).catch(() => {}); fit(); media.addEventListener('change', fit); load(); if (route.query.process) box.value = { kind: 'setup', process: String(route.query.process) }; timer = setInterval(() => { if (document.visibilityState === 'visible' && !box.value) load() }, 10000) })
 onBeforeUnmount(() => { clearInterval(timer); media.removeEventListener('change', fit) })
 watch(table, () => { menu.value = false; talkOpen.value = false; after.value = null })
 const homeOf = computed(() => m.value?.places.find((p) => p.kind !== 'outside') || null), home = computed(() => homeOf.value?.tables || [])
@@ -53,7 +56,7 @@ const other = computed(() => (m.value?.places || []).filter((p) => p.kind === 'o
       <DataRow v-if="row" :id="table" :key="`${table} ${row}`" :row="row" @changed="load" />
       <DataRows v-else-if="table" :id="table" ref="rows" :small="narrow" :info="here" @edit="box = { kind: 'table', table: here }" @changed="load" />
       <template v-else>
-        <div class="head"><router-link class="back" to="/boards" aria-label="프로세스 보드로">‹</router-link><div class="tt"><h1>회사 자료</h1><p class="sub">프로세스의 단계가 끝날 때마다 쌓이는 회사의 자료예요.</p></div>
+        <div class="head"><router-link class="back" to="/boards" aria-label="프로세스 보드로">‹</router-link><div class="tt"><h1>데이터</h1><p class="sub">프로세스의 단계가 끝날 때마다 쌓이는 회사의 자료예요.</p></div>
           <button v-if="narrow && any" class="b main press" data-testid="data-ask" @click="talkOpen = true">말로 하기</button>
           <div v-if="m?.keeps" class="mm"><button class="b press" :class="{ main: !any }" aria-haspopup="menu" :aria-expanded="menu" data-testid="data-add" @click="menu = !menu">＋ 더하기</button><div v-if="menu" class="mn" role="menu" @click="menu = false"><button role="menuitem" data-testid="data-add-process" @click="box = { kind: 'setup' }"><b>프로세스의 자료 쌓기</b><small>단계에서 적는 값이 저절로 들어가요</small></button><template v-if="m.admin"><button role="menuitem" data-testid="data-add-table" @click="box = { kind: 'table' }"><b>테이블 직접 만들기</b><small>칸을 정해서 빈 테이블을 만들어요</small></button><button v-if="home.length > 1" role="menuitem" data-testid="data-add-merge" @click="box = { kind: 'merge' }"><b>글로 적은 이름 잇기</b><small>겹쳐 적은 고객 이름을 한 테이블로 이어요</small></button><button role="menuitem" data-testid="data-add-connect" @click="box = { kind: 'connect' }"><b>다른 데이터베이스 연결</b><small>ERP 같은 시스템의 자료를 읽어 와요</small></button></template></div></div></div>
         <p v-if="err" class="say bad" role="alert" data-no-i18n>{{ err }}</p><p v-if="said" class="say" role="status">{{ said }}</p>
@@ -61,7 +64,7 @@ const other = computed(() => (m.value?.places || []).filter((p) => p.kind === 'o
         <template v-if="m && tab === 'map'">
           <p v-for="p in m.processes.filter((x) => x.changed && x.manage)" :key="p.id" class="say warn">「<span data-no-i18n>{{ p.name }}</span>」의 단계나 칸이 바뀌었어요. <button class="lk" @click="box = { kind: 'setup', process: p.id }">이음 확인하기</button></p>
           <p v-for="p in m.places.filter((x) => x.problem)" :key="p.connection" class="say warn"><b data-no-i18n>{{ p.name }}</b> — <span data-no-i18n>{{ p.problem }}</span></p>
-          <div v-if="!any && !after" class="empty"><b>아직 테이블이 없어요</b>{{ m.keeps ? '프로세스를 하나 골라 자료를 쌓기 시작하면, 단계에서 적는 값에 맞는 테이블을 제안해 드려요.' : '관리자나 프로세스 담당자가 자료를 쌓기 시작하면 여기에 보여요.' }}<br /><button v-if="m.keeps" class="b main press" style="margin-top:14px" data-testid="data-first" @click="box = { kind: 'setup' }">프로세스의 자료 쌓기</button></div>
+          <div v-if="!any && !after" class="empty"><b>{{ m.keeps ? '아직 테이블이 없어요' : '볼 수 있는 테이블이 아직 없어요' }}</b>{{ m.keeps ? '프로세스를 하나 골라 자료를 쌓기 시작하면, 단계에서 적는 값에 맞는 테이블을 제안해 드려요.' : '관리자나 프로세스 담당자가 자료를 쌓기 시작하면 여기에 보여요.' }}<br /><button v-if="m.keeps" class="b main press" style="margin-top:14px" data-testid="data-first" @click="box = { kind: 'setup' }">프로세스의 자료 쌓기</button></div>
           <div v-else class="mp" :class="{ nr: narrow }">
             <div class="dg"><p v-if="after" class="say" data-testid="data-preview">바꾸면 이런 모습이 돼요. <span class="lg new">더해짐</span> <span class="lg moved">바뀜</span> <span class="lg gone">없어짐</span></p>
               <DataDiagram :places="m.places" :after="after" :picked="picked" :small="narrow" @pick="choose" />

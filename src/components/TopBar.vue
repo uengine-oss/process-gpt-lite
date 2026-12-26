@@ -25,17 +25,21 @@ const close = () => (closeInstance ? closeInstance() : router.push('/routines'))
 // wide page, over the chat where there is no room beside it (a tablet, a document beside the page: src/leftColumn.js).
 // 「프로세스」 (id routine — the company's process map, /process-map, and its process instances, /routines) is a tab of its own, apart
 // from 프로젝트; the classic 개선 분석 (/improve) opens from it, so it lights 「프로세스」 too. The order is 채팅 · 프로젝트 · 팀 · 폴더 ·
-// 프로세스 (2026-11-28: 「루틴은 "프로세스" 로 바꾸고 맨 뒤 메뉴로 옮겨... 메뉴 순서는 채팅-프로젝트-팀-폴더-프로세스」), a phone's 홈 first
+// 프로세스 (2026-11-28: 「루틴은 "프로세스" 로 바꾸고 맨 뒤 메뉴로 옮겨... 메뉴 순서는 채팅-프로젝트-팀-폴더-프로세스」), a phone's 홈 first,
+// and 「데이터」 (the company's data, /data) at the very end (2026-12-27 PO 「데이터라는 메뉴 … 일단 맨 끝에 둔다」). The server says who can
+// open that page (GET /me features.companyData): only its no hides the tab, so it does not come and go while /me is on its way
+const hasData = computed(() => app.me?.features?.companyData !== false)
 const tab = computed(() => (route.path.startsWith('/team-activity') ? 'team' : route.path.startsWith('/folders') ? 'folders'
-  : app.mode === 'routine' || route.path.startsWith('/routines') || route.path.startsWith('/improve') || route.path.startsWith('/process-map') || route.path.startsWith('/boards') || route.path.startsWith('/data') || route.path.startsWith('/packages') ? 'routine'
+  : app.mode === 'routine' || route.path.startsWith('/routines') || route.path.startsWith('/improve') || route.path.startsWith('/process-map') || route.path.startsWith('/boards') || route.path.startsWith('/data') || route.path.startsWith('/packages') ? (hasData.value && route.path.startsWith('/data') ? 'data' : 'routine')
   : app.mode === 'project' ? 'project' : narrow.value && app.dockOpen ? 'home' : 'chat'))
-const tabs = computed(() => [...(narrow.value ? [{ id: 'home', label: '홈' }] : []), { id: 'chat', label: '채팅' }, { id: 'project', label: '프로젝트' }, { id: 'team', label: '팀' }, { id: 'folders', label: '지식' }, { id: 'routine', label: '프로세스' }])
+const tabs = computed(() => [...(narrow.value ? [{ id: 'home', label: '홈' }] : []), { id: 'chat', label: '채팅' }, { id: 'project', label: '프로젝트' }, { id: 'team', label: '팀' }, { id: 'folders', label: '지식' }, { id: 'routine', label: '프로세스' }, ...(hasData.value ? [{ id: 'data', label: '데이터' }] : [])])
 function go(id) {
   if (id === 'project') return router.push('/projects')
   // 「프로세스」 opens the process boards (change process-board-first-workitem-view, PO 12-25 녹화 0:10 「프로세스 탭을 누르면 기본이 보드가 나오게」):
   // the hub of the company's processes, the busiest first. The company's process map and the routine list (Lite's cases and the classic
   // ones) are links on it.
   if (id === 'routine') return router.push('/boards')
+  if (id === 'data') return router.push('/data')
   if (id === 'folders') return router.push('/folders')
   if (id === 'team') return router.push('/team-activity')
   if (narrow.value) app.dockOpen = id === 'home'
@@ -117,10 +121,10 @@ function watchSizes() {
 }
 onMounted(() => { measure(); watchSizes(); place() })
 onBeforeUnmount(() => ro?.disconnect())
-watch([tab, narrow], place)
+watch([tab, narrow, hasData], place)
 watch(() => fit.value?.scroll, place)
 // a phone's bar and a wider one have different tabs (홈) and buttons; a folded list's button comes and goes
-watch([narrow, () => aside?.value], async () => { await nextTick(); measure(); watchSizes() })
+watch([narrow, hasData, () => aside?.value], async () => { await nextTick(); measure(); watchSizes() })
 </script>
 
 <template>

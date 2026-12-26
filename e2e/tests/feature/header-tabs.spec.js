@@ -19,6 +19,7 @@ import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { startStack, REPO } from '../../lib/localStack.js'
+import { dataTab } from '../../lib/dataTab.js'
 import { XLSX, MIME } from '../../lib/seed.js'
 
 const TENANT = 'header-tabs-ui'
@@ -29,8 +30,8 @@ const HEIGHT = { 390: 844, 768: 1024, 800: 500, 900: 600, 1000: 750, 1280: 800 }
 // a phone · a tablet (a finger, no hover) up to 1024, a PC above
 const deviceAt = (w, h = HEIGHT[w] || 800) => (w <= 1024 ? { viewport: { width: w, height: h }, hasTouch: true, isMobile: true } : { viewport: { width: w, height: h } })
 // what each tab opens (a company without the map store: 「프로세스」 → the process list)
-const OPENS = { chat: '/chat', project: '/projects', team: '/team-activity', folders: '/folders', routine: '/boards' }
-const LABELS = { ko: ['채팅', '프로젝트', '팀', '지식', '프로세스'], en: ['Chat', 'Projects', 'Team', 'Knowledge', 'Processes'] }
+const OPENS = { chat: '/chat', project: '/projects', team: '/team-activity', folders: '/folders', routine: '/boards', data: '/data' }
+const LABELS = { ko: ['채팅', '프로젝트', '팀', '지식', '프로세스', '데이터'], en: ['Chat', 'Projects', 'Team', 'Knowledge', 'Processes', 'Data'] }
 // (not serial: each test opens its own pages, so one failing — the code before this change — does not skip the rest)
 test.use({ channel: 'chromium' })
 
@@ -78,6 +79,7 @@ test.afterAll(async () => {
 async function open(browser, opts, { theme = 'light', lang = 'ko' } = {}) {
   await S.api(GR.token, '/me/lang', { method: 'PUT', body: { lang } })
   const ctx = await browser.newContext({ ...opts, baseURL: S.web, locale: lang === 'en' ? 'en-US' : 'ko-KR' })
+  await dataTab(ctx)
   await ctx.addInitScript(([s, th, lg]) => {
     if (window.top !== window) return
     localStorage.setItem('pgpt-pro-session', s)
@@ -179,7 +181,7 @@ async function expectClear(p, what) {
 // A finger on each tab's middle, in order: where the tab is not wholly in the pill (a pill that scrolls) the person first slides it into
 // view; then its middle opens it — the address and the lit tab (「프로세스」 most of all: on 768 · 800 its middle was the 「메시지」 button's)
 async function tapEach(p, what) {
-  for (const id of ['project', 'team', 'folders', 'routine', 'chat']) {
+  for (const id of ['project', 'team', 'folders', 'routine', 'data', 'chat']) {
     await calm(p)
     let m = await bar(p)
     let t = m.tabs.find((x) => x.id === id)
@@ -291,10 +293,12 @@ test('F-HTO-04 영문 768 · 800 · 900 · 1000: 겹치지 않음 · 글자 크�
     const m = await expectClear(p, `${w} en`)
     expect(m.tabs.map((t) => t.font), `${w} en: 글자를 줄이지 않음`).toEqual(m.tabs.map(() => 15))
     if (m.pill.scroll) {
-      // the pill slides: the last tab shows cut (so it says "slide"), never squeezed
-      const last = m.tabs.at(-1)
-      expect(last.shown, `${w} en: 마지막 탭이 살짝 보임`).toBeGreaterThan(8)
+      // the pill slides: the last tab in view shows cut (so it says "slide"), never squeezed — 「Processes」 here, 「Data」 is past the edge
+      const last = m.tabs.filter((t) => t.shown > 0).at(-1)
+      expect(last.id, `${w} en`).toBe('routine')
+      expect(last.shown, `${w} en: 보이는 마지막 탭이 잘려 보임`).toBeGreaterThan(8)
       expect(last.full).toBe(false)
+      await expect(nav(p), `${w} en: 오른쪽이 흐려짐`).toHaveClass(/\bmore-r\b/)
     }
     if (w === 800 || w === 768) await shot(p, `hto-04-${w}-en-chat`)
     await tapEach(p, `${w} en`)
@@ -334,7 +338,7 @@ test('F-HTO-06 회귀 — PC 1280: 알약은 전과 같은 가운데 · 밀리�
   expect(Math.abs((m.pill.l + m.pill.r) / 2 - 640), '1280: 가운데').toBeLessThanOrEqual(1)
   expect(m.pill.scroll).toBe(false)
   await shot(p, 'hto-06-1280-chat')
-  for (const id of ['project', 'team', 'folders', 'routine', 'chat']) {
+  for (const id of ['project', 'team', 'folders', 'routine', 'data', 'chat']) {
     await tab(p, id).click()
     await expect.poll(() => new URL(p.url()).pathname, { timeout: 15_000 }).toBe(OPENS[id])
   }
