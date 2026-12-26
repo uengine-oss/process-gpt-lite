@@ -16,13 +16,14 @@ import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { startStack, REPO } from '../../lib/localStack.js'
+import { dataTab } from '../../lib/dataTab.js'
 
 const TENANT = 'search-icon-ui'
 const NOWHERE = 'http://127.0.0.1:9'
 const SHOTS = path.join(REPO, 'openspec/changes/landscape-search-icon/e2e/results')
 const { cases: CASES } = JSON.parse(fs.readFileSync(path.join(REPO, 'server/test/landscape-search-icon-cases.json'), 'utf8'))
 const FOLD = CASES.find((c) => c.id === 'fold-924')
-const LABELS = { ko: ['채팅', '프로젝트', '팀', '지식', '프로세스'], en: ['Chat', 'Projects', 'Team', 'Knowledge', 'Processes'] }
+const LABELS = { ko: ['채팅', '프로젝트', '팀', '지식', '프로세스', '데이터'], en: ['Chat', 'Projects', 'Team', 'Knowledge', 'Processes', 'Data'] }
 const NAME = { ko: '페이지와 메일 검색', en: 'Search pages and mail' }
 const NOTE = { ko: '검색', en: 'Search' }
 const deviceOf = (c) => (c.touch ? { viewport: { width: c.w, height: c.h }, hasTouch: true, isMobile: true } : { viewport: { width: c.w, height: c.h } })
@@ -73,6 +74,7 @@ test.afterAll(async () => {
 async function open(browser, opts, { theme = 'light', lang = 'ko' } = {}) {
   await S.api(GR.token, '/me/lang', { method: 'PUT', body: { lang } })
   const ctx = await browser.newContext({ ...opts, baseURL: S.web, locale: lang === 'en' ? 'en-US' : 'ko-KR' })
+  await dataTab(ctx)
   await ctx.addInitScript(([s, th, lg]) => {
     if (window.top !== window) return
     localStorage.setItem('pgpt-pro-session', s)

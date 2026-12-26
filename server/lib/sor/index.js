@@ -26,6 +26,8 @@ import { err, quoted, isText } from './types.js'
 const T = () => config.tenantId
 export async function ready() { const [r] = await q(`select to_regclass('public.pro_sor_connections') is not null as ok`); return !!r?.ok }
 export async function assertReady() { if (!await ready()) throw err(503, L('회사 자료는 준비 중이에요. 데이터베이스 준비가 끝나면 쓸 수 있어요.', 'Company data is being set up. It can be used once the database is ready.'), 'not_ready') }
+// may this person open the page at all: what model() asks first, for the menu (GET /me)
+export const canOpen = async (user) => { try { return await ready() && await AC.isMember(user) } catch { return false } }
 const homeFor = async (id) => { const c = id ? await DB.connection(id) : await DB.home(); if (!c) throw AC.denied(); return c }
 
 // ---------- 회사의 테이블 그림 ----------

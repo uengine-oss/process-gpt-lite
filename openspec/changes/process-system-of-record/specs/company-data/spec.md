@@ -1,14 +1,20 @@
-# company-data Specification
+# 회사 자료(회사의 System of Record)
 
-## Purpose
-TBD - created by archiving change process-system-of-record. Update Purpose after archive.
-## Requirements
+프로세스를 돌리면 고객 · 영업 리드 · 인시던트 같은 업무 자료가 **회사마다의 실제 데이터베이스 테이블**에 쌓인다. 테이블은 회사가 설계하고 고친다.
+
+## ADDED Requirements
+
 ### Requirement: 업무 자료는 회사마다의 실제 테이블에 둔다
 시스템은 업무 자료를 회사마다의 스키마 안의 테이블과 열로 두어야 한다(SHALL). 모든 회사의 값을 담는 공용 표나 JSON 한 칸에 담아서는 안 된다(MUST NOT). 타입 · 관계 · 꼭 채움은 데이터베이스가 지킨다. 회사의 자료 계정은 자기 스키마의 행만 읽고 쓰며, 다른 회사의 스키마와 Lite · Classic 의 표에 닿지 못해야 한다(MUST NOT). 테이블 · 열 · 관계의 목록은 볼 때 데이터베이스에서 읽고 따로 복사해 두지 않는다(SHALL).
 
 #### Scenario: 첫 테이블이 생긴다
 - **WHEN** 관리자가 「회사 자료」에서 고객사 등록 프로세스의 제안을 확인한다
 - **THEN** 회사 스키마에 고객 테이블이 생기고, 이미 끝난 단계의 값부터 행으로 들어온다
+
+#### Scenario: F-PSR-01 처음 들어온 사람의 빈 화면
+- **WHEN** 볼 수 있는 테이블이 없는 사람이 회사 자료 화면을 연다
+- **THEN** 관리자나 프로세스 담당자에게는 아직 테이블이 없다고 말하고 「프로세스의 자료 쌓기」를 보인다
+- **AND** 다른 사람에게는 볼 수 있는 테이블이 아직 없고 누가 시작하면 보이는지 말한다. 볼 수 없는 테이블이 있는지는 말하지 않는다
 
 #### Scenario: 데이터베이스에서 바로 고친 구조
 - **WHEN** 누가 데이터베이스에서 바로 열이나 테이블을 더한다
@@ -201,7 +207,8 @@ TBD - created by archiving change process-system-of-record. Update Purpose after
 - **THEN** 멈추고, 조건을 좁혀 달라고 말한다
 
 #### Scenario: F-PSR-03-2 물은 것을 저장한다
-- **WHEN** 같은 시험에서 「고객 등급별 인시던트 수」를 묻고 이름을 붙여 저장한다
+- **GIVEN** 인시던트가 고객을 가리키고 고객에 등급 칸이 있다
+- **WHEN** 「고객 등급별 인시던트 수」를 묻고 이름을 붙여 저장한다
 - **THEN** 통계 화면에 남고 볼 때마다 지금 자료로 다시 셈한다
 
 ### Requirement: 엑셀은 가져오기 · 내보내기 · 열어서 고치기다
@@ -235,4 +242,3 @@ TBD - created by archiving change process-system-of-record. Update Purpose after
 #### Scenario: F-PSR-08 휴대폰과 어두운 화면 · 영어
 - **WHEN** 390px 화면이나 어두운 화면, 영어로 연다
 - **THEN** 가로로 넘치지 않고 같은 일을 할 수 있으며 조작하는 글이 그 언어로 보인다
-

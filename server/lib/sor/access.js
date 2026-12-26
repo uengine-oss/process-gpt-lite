@@ -11,11 +11,14 @@ import { err, quoted } from './types.js'
 import * as DB from './db.js'
 
 const T = () => config.tenantId
+const memberRow = (me) => q('select 1 as ok from pro_team_members where tenant_id=$1 and user_id::text=$2', [T(), me])
+// may see the company's data at all (the menu asks only this; what is in it is asked by who())
+export const isMember = async (user) => await isAdmin(user) || (await memberRow(String(user.id))).length > 0
 // the person, their roles, and every case they are in — read once for a request
 export async function who(user) {
   const me = String(user.id)
   const [admin, [m], roles, cases, defs] = await Promise.all([
-    isAdmin(user), q('select 1 as ok from pro_team_members where tenant_id=$1 and user_id::text=$2', [T(), me]),
+    isAdmin(user), memberRow(me),
     q('select distinct role from pro_role_assignments where tenant_id=$1 and user_id::text=$2', [T(), me]),
     q(`with mine as (
         select i.proc_inst_id as i from bpm_proc_inst i where i.tenant_id = $1 and $2 = any(i.participants::text[])

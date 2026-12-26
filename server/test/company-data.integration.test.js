@@ -243,6 +243,12 @@ t('그때의 값으로 되돌리면, 그 뒤에 끝난 단계의 값은 다시 �
   assert.ok(await OB.reopen(conn) >= 1); await OB.drain(on.incident.id)
   assert.equal((await sql('select count(*)::int as n from $co.incidents where title=$1', ['되돌리기 뒤에도 있어야 함']))[0].n, 1)
 })
+t('「데이터」 메뉴는 그 화면을 열 수 있는 사람에게만 — 회사 자료의 표가 없는 DB 와 회사에서 빠진 사람에게는 없다', async () => {
+  assert.equal(await S.canOpen(P.boss), true); assert.equal(await S.canOpen(P.other), true); assert.equal(await S.canOpen(P.guest), false)
+  await assert.rejects(S.model(P.guest), (e) => e.status === 404)
+  await q('alter table pro_sor_connections rename to pro_sor_connections_away')
+  try { assert.equal(await S.canOpen(P.boss), false) } finally { await q('alter table pro_sor_connections_away rename to pro_sor_connections') }
+})
 t('구조는 관리하는 사람만 바꾸고, 다른 사람은 제안하면 관리하는 사람이 정한다', async () => {
   const ops = [{ op: 'add_column', table: 't-incident', column: { id: 'i-due', label: '처리 기한', kind: 'date' } }]
   for (const who of [P.other, P.sales]) await assert.rejects(S.apply(who, { ops }), (e) => e.status === 403)
