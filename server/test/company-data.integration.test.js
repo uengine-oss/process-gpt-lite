@@ -239,7 +239,7 @@ t('그 건에 함께한 사람만 보는 테이블은 다른 사람에게 행도
     await S.apply(P.boss, { ops: [{ op: 'set_table', table: 't-customer', see: 'managers' }] })
     await assert.rejects(S.rows.list(P.ops, null, 't-customer'), (e) => e.status === 404)
     assert.ok(!(await S.model(P.ops)).places[0].tables.some((x) => x.id === 't-customer')); assert.ok(!(await S.stats.saved(P.ops)).some((s) => /고객/.test(s.explain || '') && s.plan.table === 't-customer'))
-    await assert.rejects(S.stats.run(P.ops, null, { table: 't-incident', group: [{ path: ['i-customer'], column: 'c-grade' }] }), (e) => e.status === 404)
+    await assert.rejects(S.stats.run(P.ops, null, { table: 't-incident', group: [{ path: ['i-customer'], column: 'c-grade' }] }), (e) => e.status === 422 && !/고객|등급/.test(e.message)) // (as a relation that isn't there)
   } finally { await S.apply(P.boss, { ops: [{ op: 'set_table', table: 't-customer', see: 'team' }] }) }
   for (const f of [() => S.model(P.guest), () => S.rows.list(P.guest, null, 't-customer'), () => S.pick(P.guest, 't-customer', {}), () => S.stats.run(P.guest, null, { table: 't-customer' })]) await assert.rejects(f(), (e) => e.status === 404)
 })
@@ -441,4 +441,38 @@ t('다른 회사에서는 이 회사의 연결 · 테이블 · 통계 · 변경�
     const x = await withTenant(OTHER, async () => { const out = []; for (const f of [() => DB.connection(conn.id), () => S.rows.list(P.boss, conn.id, 't-customer'), () => S.rows.list(P.boss, null, 't-customer'), () => S.undo(P.boss, id, {}), () => S.stats.forget(P.boss, st), () => S.binding(P.boss, on.customer.id)]) out.push(await f().then(() => 'open', (e) => e.status)); return out })
     assert.deepEqual(x, [404, 404, 404, 404, 404, 404])
   } finally { await q('delete from tenants where id=$1', [OTHER]).catch(() => {}) }
+})
+
+// ---------- 볼 수 없는 것은 어디로도 새지 않는다 (12-26 검증) ----------
+t('「확인할 것」은 볼 수 없는 테이블과 남의 건의 행을 말하지 않는다', async () => {
+  const a = await customer('비슷한 상사'), b = await customer('비슷한상사', {}, P.other)
+  const same = (list) => list.filter((x) => x.kind === 'same' && [a.id, b.id].includes(x.row)), see = (v, roles = []) => S.apply(P.boss, { ops: [{ op: 'set_table', table: 't-customer', see: v, ...(roles.length ? { roles } : {}) }] })
+  assert.ok(same(await S.issues.list(P.boss)).length, '관리하는 사람에게는 보인다')
+  const was = (await CAT.read(conn)).tables.find((x) => x.id === 't-customer').see
+  await see('case')
+  try {
+    assert.deepEqual(same(await S.issues.list(P.other)), [], '건마다 보는 테이블: 남의 건의 행이 든 「비슷한 행」은 보이지 않는다')
+    assert.ok(same(await S.issues.list(P.sales)).length, '테이블을 관리하는 사람')
+    await see('managers')
+    assert.deepEqual((await S.issues.list(P.other)).filter((x) => x.table?.id === 't-customer' || JSON.stringify(x).includes('비슷한')), [], '관리하는 사람만 보는 테이블은 건에 함께했어도 보이지 않는다')
+  } finally { await see(was) }
+})
+t('제안은 합칠 곳까지 모두 관리하는 사람만 받아들이고, 거절하면 짝지은 이름을 비운다', async () => {
+  const from = await shelf('합칠 글', [{ id: 'mt', label: '업체 이름' }]), into = await shelf('합칠 곳', [{ id: 'mn', label: '이름' }], { title: 'mn' })
+  await add(from, { mt: '사자산업' })
+  await S.setOwner(P.boss, from, { kind: 'def', key: D.incident }) // (강도윤 keeps the one with the names, not the other)
+  const ops = [{ op: 'merge_text', table: from, column: 'mt', into, matches: [{ text: '사자산업', row: null }], label: '업체' }]
+  const { id } = await S.suggest(P.ops, { ops })
+  const x = await S.change(P.ops, id); assert.equal(x.may, false)
+  await assert.rejects(S.decide(P.ops, id, { yes: true, token: x.token }), (e) => e.status === 404)
+  assert.equal((await S.rows.list(P.boss, null, into, {})).rows.length, 0)
+  assert.ok((await S.change(P.boss, id)).may)
+  await S.decide(P.boss, id, { yes: false })
+  assert.ok(!JSON.stringify(await q('select ops from pro_sor_changes where id=$1', [id])).includes('사자산업'))
+})
+t('통계와 이음은 볼 수 없는 테이블을 없는 테이블과 같게 말한다', async () => {
+  const hidden = await shelf('사장님만 아는 표', [{ id: 'hx', label: '숨은 칸' }], { see: 'managers' }), name = `x_${hidden.slice(2)}`
+  const why = (table, more = {}) => S.stats.run(P.sales, null, { table, measures: [{ op: 'count' }], ...more }).then(() => 'ran', (e) => `${e.status} ${e.message.replaceAll(table, '#')}`)
+  assert.equal(await why(name), await why('x_nothing')); assert.equal(await why(hidden, { group: [{ column: 'nope' }] }), await why('x_nothing', { group: [{ column: 'nope' }] }))
+  await assert.rejects(S.confirm(P.sales, { kind: 'def', key: D.customer, ops: [], links: [{ step: 'register', source: 'name', table: hidden, column: 'hx' }], tables: {}, owns: [], ignored: [], queries: [] }), (e) => !e.message.includes('사장님만') && e.status < 500)
 })

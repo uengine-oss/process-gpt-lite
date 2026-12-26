@@ -78,7 +78,7 @@ export async function view(user, conn, ops, { w = null } = {}) {
 }
 export function mayChange(w, cat, owns, ops) {
   if (w.admin) return true
-  return (ops || []).every((o) => { if (o.op === 'add_table') return false; const t = tableOf(cat, o.table), i = o.into ? tableOf(cat, o.into) : null; return !!t && AC.over(w, t, owns.get(t.id)).manage && (!i || AC.over(w, i, owns.get(i.id)).manage) })
+  return (ops || []).every((o) => { if (o.op === 'add_table') return false; const t = tableOf(cat, o.table), i = o.into ? tableOf(cat, o.into) : null; return !!t && AC.over(w, t, owns.get(t.id)).manage && (!o.into || (!!i && AC.over(w, i, owns.get(i.id)).manage)) })
 }
 // the model of the company as one person may know it: a table they can't see is not named
 export async function shown(conn, cat, w, owns) {

@@ -84,7 +84,7 @@ export async function suggest(user, { connection, ops, said = null }) {
   const plan = compile(AC.visible(w, cat, owns), ops)
   await OUT.assertFar(ops)
   if ( plan.touched.some((t) => AC.over(w, t, owns.get(t.id)).sees === 'none')) throw AC.denied()
-  const [r] = await q(`insert into pro_sor_changes (tenant_id, connection_id, state, said, ops, tables, result, asked_by) values ($1,$2,'asked',$3,$4,$5,$6,$7) returning id`, [T(), conn.id, said ? String(said).slice(0, 2000) : null, JSON.stringify(ops), [...new Set(plan.done.map((d) => d.table))], JSON.stringify({ done: plan.done.map((d) => d.text) }), user.id])
+  const [r] = await q(`insert into pro_sor_changes (tenant_id, connection_id, state, said, ops, tables, result, asked_by) values ($1,$2,'asked',$3,$4,$5,$6,$7) returning id`, [T(), conn.id, said ? String(said).slice(0, 2000) : null, JSON.stringify(ops), [...new Set([...plan.done.map((d) => d.table), ...plan.touched.map((t) => t.id)])], JSON.stringify({ done: plan.done.map((d) => d.text) }), user.id])
   return { id: r.id }
 }
 export async function changes(user, { state = null } = {}, given = {}) {
@@ -93,7 +93,7 @@ export async function changes(user, { state = null } = {}, given = {}) {
   const cats = new Map(), names = await namesOf([...new Set(rows.flatMap((r) => [r.asked_by, r.decided_by]).filter(Boolean))]), out = []
   for (const r of rows) {
     if (!cats.has(r.connection_id)) { const conn = await DB.connection(r.connection_id); cats.set(r.connection_id, { conn, cat: await read(conn).catch(() => null), owns: await AC.owners(conn), kept: new Set((await CH.backups(conn).catch(() => [])).map((b) => b.change_id)) }) }
-    const x = cats.get(r.connection_id), may = !!x.cat && (w.admin || (r.tables.length > 0 && r.tables.every((id) => { const t = tableOf(x.cat, id); return !!t && AC.over(w, t, x.owns.get(id)).manage })))
+    const x = cats.get(r.connection_id), may = !!x.cat && ((w.admin || (r.tables.length > 0 && r.tables.every((id) => { const t = tableOf(x.cat, id); return !!t && AC.over(w, t, x.owns.get(id)).manage }))) && (r.state !== 'asked' || TK.mayChange(w, x.cat, x.owns, r.ops)))
     if (!may && r.asked_by !== user.id) continue
     out.push({ id: r.id, connection: r.connection_id, state: r.state, kind: r.kind, said: r.said, done: r.result?.done || [], losses: r.result?.losses || [], notes: r.result?.notes || [], by: names[r.asked_by] || null, decided: names[r.decided_by] || null, at: r.decided_at || r.created_at, may, undo: may && r.state === 'applied' && r.kind === 'change' && (x.kept.has(r.id) || !r.result?.backups?.length) })
   }
@@ -109,7 +109,7 @@ export async function decide(user, id, { yes, token = null }) {
   const one = (await changes(user, { state: 'asked' })).find((c) => c.id === id)
   if (!one?.may) throw AC.denied()
   const [r] = await q('select * from pro_sor_changes where id=$1', [id])
-  if (!yes) { await q(`update pro_sor_changes set state='refused', decided_by=$2, decided_at=now() where id=$1 and state='asked'`, [id, user.id]); return { ok: true } }
+  if (!yes) { await q(`update pro_sor_changes set state='refused', decided_by=$2, decided_at=now(), ops=$3 where id=$1 and state='asked'`, [id, user.id, JSON.stringify(CH.forRecord(r.ops))]); return { ok: true } }
   const conn = await DB.connection(r.connection_id), done = await CH.apply(conn, r.ops, { user, token, id })
   await q(`update pro_sor_changes set state='applied', decided_by=$2, decided_at=now(), result=$3, tables=$4, ops=$5 where id=$1`, [id, user.id, JSON.stringify(done.result), done.tables, JSON.stringify(CH.forRecord(r.ops))])
   await q('delete from pro_sor_owners where connection_id=$1 and not (table_id = any($2))', [conn.id, done.after.tables.map((t) => t.id)])

@@ -19,7 +19,10 @@ const addUp = (list) => { // exact: the database's own decimals, added as whole 
 export async function run(user, connId, plan, given = {}) {
   const conn = connId ? await DB.connection(connId) : await DB.home()
   if (!conn) throw AC.denied()
-  const w = given.w || await AC.who(user), cat = given.cat || await read(conn), owns = await AC.owners(conn)
+  const w = given.w || await AC.who(user), owns = await AC.owners(conn)
+  if (!w.member) throw AC.denied()
+  // (a table this person can't see is told as one that isn't there: neither its label nor its columns are in what is said)
+  const cat = AC.visible(w, given.cat || await read(conn), owns)
   const p = Q.check(cat, plan), sees = new Map(cat.tables.map((t) => [t.id, AC.over(w, t, owns.get(t.id))]))
   const s = Q.compile(conn, cat, p, w, sees)
   const rows = await DB.tx(conn, { readOnly: true }, async (c) => (await c.query(s.sql, s.params)).rows).catch((e) => {

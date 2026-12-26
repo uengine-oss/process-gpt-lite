@@ -194,11 +194,14 @@ export function check(cat, steps, { ops = [], links = [], tables = {}, owns = []
 export async function confirm(user, { kind, key, ops, links, tables, owns, ignored, queries, backfill = true, version = null }, deps = {}) {
   const w = await AC.who(user); AC.assertKeeps(w, kind, key)
   const { name, steps } = await SRC.stepsOf(kind, key, deps)
-  const conn = await ensureHome(user), cat = await read(conn), p = check(cat, steps, { ops, links, tables, owns, ignored, queries })
-  const kept = await AC.owners(conn), me = (o) => o && o.kind === kind && o.key.toLowerCase() === String(key).toLowerCase()
+  const conn = await ensureHome(user), kept = await AC.owners(conn), cat = await read(conn), seen = AC.visible(w, cat, kept), given = { ops, links, tables, owns, ignored, queries }
+  let p
+  try { p = check(cat, steps, given) } catch (e) { check(seen, steps, given); throw e.status && seen.tables.length === cat.tables.length ? e : bad('이음이 올바르지 않아요.', 'The link is not valid.') } // (what is wrong is said as far as this person may know the tables)
+  const me = (o) => o && o.kind === kind && o.key.toLowerCase() === String(key).toLowerCase()
   // a table has one main process. Only that process — and nobody by naming it here — writes to it
   for (const t of new Set(p.links.map((l) => l.table))) {
     const o = kept.get(t), label = tableOf(p.after, t).label
+    if (cat.tables.some((x) => x.id === t) && !seen.tables.some((x) => x.id === t)) throw AC.denied()
     if (o && !me(o)) throw err(403, L(`「${label}」은(는) 다른 프로세스가 관리해요. 그 테이블의 행은 고르기만 할 수 있어요.`, `"${label}" is kept by another process. Its rows can only be picked here.`), 'owned')
     if (!o && !p.owns.includes(t)) p.owns.push(t)
     if (!o && cat.tables.some((x) => x.id === t) && !w.admin) throw err(403, L(`「${label}」의 주 프로세스를 정하는 것은 관리자만 할 수 있어요.`, `Only an administrator can choose the main process of "${label}".`), 'forbidden')

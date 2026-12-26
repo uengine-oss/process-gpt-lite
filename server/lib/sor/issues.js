@@ -24,20 +24,23 @@ export async function list(user, { process = null, table = null } = {}, given = 
   const out = [], ask = new Map()
   for (const r of rows) {
     const t = r.table_id && tableOf(cat, r.table_id), manage = r.proc_key ? AC.keeps(w, r.proc_kind, r.proc_key) : w.admin
-    // both values of a clash are shown whole: to the ones of that case, and the managers of that table
-    if (['loose', 'no_table', 'no_column', 'not_owner'].includes(r.kind) ? !manage : !(cases.has(r.case_id) || manage || (t && AC.over(w, t, owns.get(t.id)).manage))) continue
-    const c = t && r.detail.column ? columnOf(t, r.detail.column) : null
-    const x = { id: r.id, kind: r.kind, at: r.detail.at || r.created_at, process: r.process, step: r.detail.step || r.detail.stepName || null, who: names[r.detail.by] || null, table: t ? { id: t.id, label: t.label } : r.detail.table ? { id: null, label: r.detail.table } : null, row: r.row_id, name: r.detail.name || null, sent: r.detail.sent ?? null, now: r.detail.now ?? null, fields: r.detail.fields || r.detail.names || [],
+    // about a link: whoever keeps the process. About a row: the managers of that table, and the ones of that case who may see the table (both values
+    // of a clash are shown whole to them) — being in the case opens no table that is closed to them
+    const may = t ? AC.over(w, t, owns.get(t.id)) : { sees: 'none', manage }
+    if (['loose', 'no_table', 'no_column', 'not_owner'].includes(r.kind) ? !manage : !(may.manage || (cases.has(r.case_id) && may.sees !== 'none'))) continue
+    const named = t && may.sees !== 'none' ? { id: t.id, label: t.label } : !t && r.detail.table ? { id: null, label: r.detail.table } : null
+    const c = named?.id && r.detail.column ? columnOf(t, r.detail.column) : null
+    const x = { id: r.id, kind: r.kind, at: r.detail.at || r.created_at, process: r.process, step: r.detail.step || r.detail.stepName || null, who: names[r.detail.by] || null, table: named, row: r.row_id, name: r.detail.name || null, sent: r.detail.sent ?? null, now: r.detail.now ?? null, fields: r.detail.fields || r.detail.names || [],
       ...(c ? { column: { id: c.id, label: c.label, kind: c.kind, choices: c.choices, unit: c.unit, ref: c.ref?.table || null } } : {}), ...(r.kind === 'need' && t ? { missing: (r.detail.missing || []).map((k) => columnOf(t, k)).filter(Boolean).map((k) => ({ id: k.id, label: k.label, kind: k.kind, choices: k.choices, unit: k.unit, ref: k.ref?.table || null })), refused: !!r.detail.refused, was: r.detail.was || {} } : {}), ...(r.kind === 'loose' ? { source: r.detail.source } : {}), ...(r.kind === 'same' ? { with: r.detail.with } : {}) }
     out.push(x)
-    for (const id of [r.row_id, r.detail.with]) if (id && t) ask.set(t.id, (ask.get(t.id) || new Set()).add(id))
+    for (const id of [r.row_id, r.detail.with]) if (id && named?.id) ask.set(t.id, (ask.get(t.id) || new Set()).add(id))
   }
-  // the rows they are about, as this person may see them
+  // the rows they are about, as this person may see them: of a table seen by case, another case's row is not told (a look-alike of it is its managers' to settle)
   const about = new Map()
   for (const [tid, ids] of ask) {
     const t = tableOf(cat, tid), may = AC.over(w, t, owns.get(tid)), title = titleOf(t), few = own(t).filter((c) => c !== title && !c.sensitive && !c.ref && !['longtext', 'file', 'other'].includes(c.kind)).slice(0, 3), params = [[...ids]]
     const mine = may.manage ? 'true' : AC.mineSql(conn, t, w, 's', params)
-    for (const r of (await DB.tx(conn, { readOnly: true }, (c) => c.query(`select s.id::text as id, ${mine} as mine, ${title ? `${show(title, 's.')}::text` : 'null'} as "_t"${few.length ? `, ${selectList(few, 's.')}` : ''} from ${at(cat, t)} s where s.id = any($1::uuid[])`, params))).rows) about.set(r.id, { id: r.id, title: r.mine || !title?.sensitive ? r._t || L('(이름 없음)', '(no name)') : L('(가려짐)', '(hidden)'), cells: few.filter((c) => r[c.name] !== null).map((c) => ({ label: c.label, value: c.choices?.find((x) => x.value === r[c.name])?.label ?? r[c.name], unit: c.unit })) })
+    for (const r of (await DB.tx(conn, { readOnly: true }, (c) => c.query(`select s.id::text as id, ${mine} as mine, ${title ? `${show(title, 's.')}::text` : 'null'} as "_t"${few.length ? `, ${selectList(few, 's.')}` : ''} from ${at(cat, t)} s where s.id = any($1::uuid[])`, params))).rows) if (may.sees === 'all' || r.mine) about.set(r.id, { id: r.id, title: r.mine || !title?.sensitive ? r._t || L('(이름 없음)', '(no name)') : L('(가려짐)', '(hidden)'), cells: few.filter((c) => r[c.name] !== null).map((c) => ({ label: c.label, value: c.choices?.find((x) => x.value === r[c.name])?.label ?? r[c.name], unit: c.unit })) })
   }
   return out.filter((x) => x.kind !== 'same' || (about.has(x.row) && about.has(x.with))).map((x) => ({ ...x, about: about.get(x.row) || null, other: x.with ? about.get(x.with) || null : null }))
 }
