@@ -244,6 +244,8 @@ t('그 건에 함께한 사람만 보는 테이블은 다른 사람에게 행도
   for (const f of [() => S.model(P.guest), () => S.rows.list(P.guest, null, 't-customer'), () => S.pick(P.guest, 't-customer', {}), () => S.stats.run(P.guest, null, { table: 't-customer' })]) await assert.rejects(f(), (e) => e.status === 404)
 })
 t('민감한 칸으로는 거르지도 묶지도 못하고, 적은 묶음의 숫자는 보이지 않는다', async () => {
+  const { id: kept } = await S.stats.save(P.boss, { name: '연락처로 거른 것', plan: { table: 't-customer', where: [{ column: 'c-contact', op: 'contains', value: '010-7777' }] } })
+  assert.ok((await S.stats.saved(P.boss)).some((x) => x.id === kept)); assert.ok(!JSON.stringify(await S.stats.saved(P.other)).includes('010-7777')); await S.stats.forget(P.boss, kept)
   const id = await shelf('급여', [{ id: 'n', name: 'n', label: '부서', kind: 'text' }, { id: 'pay', name: 'pay', label: '금액', kind: 'number', sensitive: true }], { see: 'team' })
   for (const [n, pay] of [['가', 10], ['가', 20], ['가', 30], ['나', 40]]) await add(id, { n, pay })
   for (const plan of [{ table: id, where: [{ column: 'pay', op: 'gt', value: 25 }] }, { table: id, group: [{ column: 'pay' }] }, { table: id, measures: [{ op: 'sum', column: 'pay' }], where: [{ column: 'n', op: 'is', value: '나' }] }]) await assert.rejects(S.stats.run(P.other, null, plan), (e) => e.code === 'sensitive')
