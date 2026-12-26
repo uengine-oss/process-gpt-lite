@@ -165,6 +165,7 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
         // (the log keeps the names of its time: a column renamed since is still the one a person wrote in)
         const then = vals.size ? await names(c, conn, t) : null, by = new Map()
         for (const r of then ? (await c.query(`select * from ${sys}.last_writers($1, $2)`, [tid, row])).rows : []) { const x = then.column(r.col, r.seq); if (x && !(Number(by.get(x.id)?.seq) > Number(r.seq))) by.set(x.id, r) }
+        for (const x of vals.size ? (await c.query(`select col, at from ${sys}.erased_of($1, $2)`, [tid, row])).rows : []) if (new Date(item.sent_at || item.ended_at) <= new Date(x.at)) for (const col of [...vals.keys()]) if (col.id === x.col) vals.delete(col)
         for (const [col, v] of [...vals]) {
           const w = by.get(col.id), cur = now[col.name]
           if (same(cur, v) || (v === null && cur !== null)) { vals.delete(col); continue }

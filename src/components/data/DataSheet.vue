@@ -18,7 +18,7 @@ function saved({ url }) { if (!url) return; last = url; from = doc.value.url; la
 async function landed() { if (answered && last) landing = land(); const r = landing ? await landing : { ok: true }; answered = true; return r }
 const save = () => frame.value?.saveNow?.(undefined, { any: true, force: true })
 const close = (force = false) => { if (!force && frame.value?.dirty?.()) { asking.value = true; return } emit('close') }
-async function settle() { try { await call(`${path}/sheet-settle`, { method: 'POST', body: { cells: said.value.clashes.filter((x) => pick.value[`${x.id} ${x.column.id}`] === 'sheet').map((x) => ({ id: x.id, column: x.column.id, value: x.sheet })) } }); said.value = { ...said.value, clashes: [] }; await open() } catch (e) { err.value = e.message } }
+async function settle() { try { await call(`${path}/sheet-settle`, { method: 'POST', body: { cells: said.value.clashes.filter((x) => pick.value[`${x.id} ${x.column.id}`] === 'sheet').map((x) => ({ id: x.id, column: x.column.id, value: x.sheet, now: x.now })) } }); said.value = { ...said.value, clashes: [] }; await open() } catch (e) { err.value = e.message } }
 async function drop() { try { for (const g of said.value.gone) await call(`${path}/rows/${g.id}`, { method: 'DELETE' }) } catch (e) { err.value = e.message } said.value = { ...said.value, gone: [] }; await open() }
 </script>
 <template>

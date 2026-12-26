@@ -169,7 +169,7 @@ export async function save(user, connId, tableId, buf, { opened = null, removes 
     // rows that are gone from the sheet go only when the person says so: a filter or a paste over them looks the same
     const gone = a.may.manage ? m.removes : []
     let removed = 0
-    if (removes) for (const id of gone) { await c.query('savepoint one'); try { await c.query(`delete from ${at(a.cat, a.t)} where id=$1::uuid`, [id]); removed++; await c.query('release savepoint one') } catch (e) { await c.query('rollback to savepoint one'); problems.push({ cell: '', row: titled(id), column: '', value: '', why: R.explain(e, a.t).message }) } }
+    if (removes) for (const id of gone) { await c.query('savepoint one'); try { await c.query(`delete from ${at(a.cat, a.t)} where id=$1::uuid`, [id]); removed++; await c.query('release savepoint one') } catch (e) { await c.query('rollback to savepoint one'); problems.push({ cell: '', row: titled(id), column: '', value: '', why: R.explain(e, a.t, { deleting: true }).message }) } }
     const clashes = m.conflicts.flatMap((x) => Object.entries(x.vals).map(([k, v]) => ({ id: x.id, row: titled(x.id), column: { id: k, label: columnOf(a.t, k).label }, sheet: String(v ?? ''), now: String(now.get(x.id).vals[k] ?? '') })))
     await c.query(`select ${sys}.received($1, $2)`, [key, [a.t.id]])
     return { applied, added: added.length, removed, clashes, problems, gone: removes ? [] : gone.map((id) => ({ id, row: titled(id) })), refused }
@@ -187,8 +187,8 @@ export async function saved(user, connId, tableId, { url, from = null, removes =
 // the cells a sheet and the table disagree on: the person says which stays
 export async function settle(user, connId, tableId, { cells }) {
   const a = await R.open(user, connId, tableId), list = (Array.isArray(cells) ? cells : []).slice(0, 500)
-  const read = await reader(user, a, own(a.t), (c) => list.filter((x) => x.column === c.id).map((x) => x.value))
-  for (const x of list) { const c = columnOf(a.t, x.column), got = c && read(c, x.value); if (!got?.ok) throw err(422, L(`「${c?.label || ''}」에 넣을 수 없는 값이에요.`, `This can't be put in "${c?.label || ''}".`), 'value'); await R.edit(user, connId, tableId, x.id, { vals: { [c.id]: got.value } }) }
+  const read = await reader(user, a, own(a.t), (c) => list.filter((x) => x.column === c.id).flatMap((x) => [x.value, x.now ?? '']))
+  for (const x of list) { const c = columnOf(a.t, x.column), got = c && read(c, x.value); if (!got?.ok) throw err(422, L(`「${c?.label || ''}」에 넣을 수 없는 값이에요.`, `This can't be put in "${c?.label || ''}".`), 'value'); const was = x.now === undefined ? null : read(c, x.now); await R.edit(user, connId, tableId, x.id, { vals: { [c.id]: got.value }, ...(was?.ok ? { was: { [c.id]: was.value } } : {}) }) }
   return { ok: true, n: list.length }
 }
 

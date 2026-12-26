@@ -270,6 +270,30 @@ t('사람을 알아볼 값을 지우면 행 · 이력 · 백업에서 모두 비
   await assert.rejects(S.rows.erase(P.sales, null, 't-customer', c.id, { columns: ['c-name'] }), (e) => e.code === 'required')
 })
 const everywhere = async (table, ids) => JSON.stringify([await sql('select * from $sys.log where row_id = any($1::uuid[])', [ids]), await sql('select ops, result from $sys.structure'), await q('select ops from pro_sor_changes where connection_id=$1', [conn.id]), ...await Promise.all((await sql(`select copy from $sys.backups where table_id=$1`, [table])).map((b) => sql(`select * from $sys."${b.copy}" where id = any($1::uuid[])`, [ids])))])
+t('지운 값은 그때의 값으로 되돌려도 단계의 산출물에서 다시 들어오지 않는다', async () => {
+  const p0 = await S.preview(P.boss, { ops: [{ op: 'set_column', table: 't-customer', column: 'c-grade', desc: '되돌릴 바꾸기' }] }), ch = await S.apply(P.boss, { ops: [{ op: 'set_column', table: 't-customer', column: 'c-grade', desc: '되돌릴 바꾸기' }], token: p0.token })
+  const c = await customer('지운뒤상사', { contact: '010-2222-0001' }); await S.rows.erase(P.boss, null, 't-customer', c.id, {})
+  const look = await S.undo(P.boss, ch.id, { values: true, dry: true }); await S.undo(P.boss, ch.id, { values: true, token: look.token }); await OB.drain(on.customer.id)
+  const v = await row('t-customer', c.id); assert.equal(v['c-name'], '지운뒤상사'); assert.equal(v['c-contact'], null)
+})
+t('미리 보기도 볼 수 없는 테이블은 없는 것으로 답하고, 다 볼 수 없는 사람에게 건수와 값을 말하지 않는다', async () => {
+  const id = await shelf('비공개 급여', [{ id: 'n', name: 'n', label: '이름', kind: 'text' }, { id: 'g', name: 'g', label: '등급', kind: 'text' }], { see: 'managers' }); await add(id, { n: '가', g: '비밀등급' })
+  const drop = [{ op: 'drop_column', table: id, column: 'g' }], none = [{ op: 'drop_column', table: 'x-none', column: 'g' }]
+  const why = async (ops, who = P.other) => { try { await S.preview(who, { ops }); return 'ok' } catch (e) { return `${e.status} ${e.message}` } }
+  assert.equal((await why(drop)).replace(id, ''), (await why(none)).replace('x-none', '')); assert.match(await why([{ op: 'add_relation', table: 't-incident', to: id }]), /^422/)
+  await assert.rejects(S.suggest(P.other, { ops: drop }), (e) => e.status === 422); assert.match(await why([{ op: 'add_table', label: '가', columns: [{ label: '나' }] }], P.guest), /^404/)
+  await S.apply(P.boss, { ops: [{ op: 'set_table', table: id, see: 'case' }] })
+  const p = await S.preview(P.other, { ops: drop }); assert.equal(p.losses.length, 1); assert.equal(p.losses[0].n, null); assert.ok(!JSON.stringify(p).includes('비밀등급'))
+  await S.apply(P.boss, { ops: [{ op: 'set_table', table: id, see: 'team' }] })
+  const full = await S.preview(P.boss, { ops: [{ op: 'change_type', table: id, column: 'g', kind: 'number' }] }); assert.match(full.losses[0].text, /비밀등급/)
+  await S.apply(P.boss, { ops: [{ op: 'change_type', table: id, column: 'g', kind: 'number' }], token: full.token }); assert.ok(!(await everywhere(id, [])).includes('비밀등급'), '바꾼 기록에는 값의 예를 남기지 않는다')
+})
+t('두 사람이 같은 프로세스를 함께 켜면 한 사람의 설계만 만들어진다', async () => {
+  const key = await W.define('customer', { id: `sor_twice_${crypto.randomBytes(3).toString('hex')}`, owner: P.sales.id, name: '협력사 등록' }), a = await S.propose(P.boss, { kind: 'def', key }), n = async () => (await CAT.read(conn)).tables.length, before = await n()
+  const rename = (p) => ({ ...p, ops: p.ops.map((o) => ({ ...o })) }), b = rename(await S.propose(P.sales, { kind: 'def', key }))
+  assert.equal(a.version, 0); const out = await Promise.allSettled([S.confirm(P.boss, { kind: 'def', key, ...a }), S.confirm(P.boss, { kind: 'def', key, ...b })])
+  assert.deepEqual(out.map((x) => x.status).sort(), ['fulfilled', 'rejected'], out.map((x) => x.reason?.message).join()); assert.equal(out.find((x) => x.reason).reason.status, 409); assert.equal(await n(), before + a.ops.filter((o) => o.op === 'add_table').length)
+})
 t('이름이 바뀌었거나 지워진 칸, 하나로 합쳐진 행의 값도 함께 지워진다', async () => {
   const id = await shelf('사람들', [{ id: 'n', name: 'n', label: '이름', kind: 'text' }, { id: 'tel', name: 'tel', label: '전화', kind: 'phone', sensitive: true }, { id: 'old', name: 'old', label: '옛 주소', kind: 'text', sensitive: true }, { id: 'team', name: 'team', label: '부서', kind: 'text' }], { see: 'team' })
   const a = (await add(id, { n: '가', tel: '010-1111-0001', old: '어느 길 1', team: '총무' })).id, b = (await add(id, { n: '가', tel: '010-1111-0002', team: '재무' })).id
@@ -357,7 +381,7 @@ t('엑셀에서 고친 칸만 들어가고, 그사이 바뀐 칸은 어느 쪽�
   assert.equal((await row(id, r[0])).n, '7'); assert.equal((await row(id, r[1])).a, '둘(화면)'); assert.deepEqual(res.clashes.map((x) => [x.sheet, x.now]), [['둘(엑셀)', '둘(화면)']])
   assert.match(res.problems[0].why, /없는 이름/); assert.equal((await row(id, r[1])).c, c.id); assert.deepEqual(res.gone.map((g) => g.id), [r[2]]); assert.equal(res.added, 1); assert.equal((await S.rows.list(P.boss, null, id)).total, 4)
   assert.equal((await S.sheet.save(P.boss, null, id, out)).repeat, true)
-  await S.sheet.settle(P.boss, null, id, { cells: res.clashes.map((x) => ({ id: x.id, column: x.column.id, value: x.sheet })) }); assert.equal((await row(id, r[1])).a, '둘(엑셀)')
+  await S.sheet.settle(P.boss, null, id, { cells: res.clashes.map((x) => ({ id: x.id, column: x.column.id, value: x.sheet, now: x.now })) }); assert.equal((await row(id, r[1])).a, '둘(엑셀)')
   const other = await book((await S.sheet.download(P.other, null, id)).buf, (ws) => { ws.getCell('C2').value = 99 }), no = await S.sheet.save(P.other, null, id, other); assert.equal(no.refused, 1); assert.equal((await row(id, r[0])).n, '7')
   await assert.rejects(S.sheet.save(P.boss, null, 't-customer', out), (e) => e.code === 'reopen')
 })

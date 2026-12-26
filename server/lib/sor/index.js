@@ -72,16 +72,18 @@ export async function recordChange(user, conn, ops, { token = null, said = null,
 }
 export async function apply(user, { connection, ops, token = null, said = null }) {
   const conn = connection ? await homeFor(connection) : await ensureHome(user), w = await AC.who(user), cat = await read(conn)
-  compile(cat, ops)
+  compile(AC.visible(w, cat, await AC.owners(conn)), ops)
   if (!TK.mayChange(w, cat, await AC.owners(conn), ops)) throw err(403, L('이 테이블을 관리하는 사람만 구조를 바꿀 수 있어요. 바꾸자고 제안할 수는 있어요.', 'Only its managers can change the structure. You can suggest the change to them.'), 'forbidden')
   const r = await recordChange(user, conn, ops, { token, said })
   return { id: r.id, ...r.result }
 }
 // someone who may not change it suggests it: the plan goes to the ones who may
 export async function suggest(user, { connection, ops, said = null }) {
-  const conn = await homeFor(connection), w = await AC.who(user), cat = await read(conn), plan = compile(cat, ops), owns = await AC.owners(conn)
+  const conn = await homeFor(connection), w = await AC.who(user), cat = await read(conn), owns = await AC.owners(conn)
+  if (!w.member) throw AC.denied()
+  const plan = compile(AC.visible(w, cat, owns), ops)
   await OUT.assertFar(ops)
-  if (!w.member || plan.touched.some((t) => AC.over(w, t, owns.get(t.id)).sees === 'none')) throw AC.denied()
+  if ( plan.touched.some((t) => AC.over(w, t, owns.get(t.id)).sees === 'none')) throw AC.denied()
   const [r] = await q(`insert into pro_sor_changes (tenant_id, connection_id, state, said, ops, tables, result, asked_by) values ($1,$2,'asked',$3,$4,$5,$6,$7) returning id`, [T(), conn.id, said ? String(said).slice(0, 2000) : null, JSON.stringify(ops), [...new Set(plan.done.map((d) => d.table))], JSON.stringify({ done: plan.done.map((d) => d.text) }), user.id])
   return { id: r.id }
 }

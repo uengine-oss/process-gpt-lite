@@ -164,7 +164,7 @@ export async function propose(user, { kind, key }, deps = {}) {
   if (!p) p = plain(name, steps, cat)
   const ops = fresh(cat, p.ops)
   const after = ops.length ? compile(cat, ops).after : cat
-  return { name, kind, key, steps: snapshot(steps), ...p, ops, source, after, on: !!had?.binding_version }
+  return { name, kind, key, steps: snapshot(steps), ...p, ops, source, after, on: !!had?.binding_version, version: had?.binding_version || 0 }
 }
 // (what a pack or an earlier try already made is not made again)
 export const fresh = (cat, ops) => (ops || []).filter((o) => !(o.op === 'add_table' && cat.tables.some((t) => t.id === o.id)) && !(o.op === 'add_column' && tableOf(cat, o.table)?.columns.some((c) => c.id === o.column?.id)))
@@ -204,7 +204,6 @@ export async function confirm(user, { kind, key, ops, links, tables, owns, ignor
     if (!o && cat.tables.some((x) => x.id === t) && !w.admin) throw err(403, L(`「${label}」의 주 프로세스를 정하는 것은 관리자만 할 수 있어요.`, `Only an administrator can choose the main process of "${label}".`), 'forbidden')
   }
   for (const o of p.ops) if (o.op !== 'add_table' && !(p.ops.some((x) => x.id === o.table)) && !AC.over(w, tableOf(cat, o.table), kept.get(tableOf(cat, o.table)?.id)).manage) throw err(403, L('이 테이블의 구조는 관리하는 사람만 바꿀 수 있어요.', "Only its managers can change this table's structure."), 'forbidden')
-  if (p.ops.length) { const { recordChange } = await import('./index.js'); await recordChange(user, conn, p.ops, { said: L(`「${name}」의 자료를 쌓기 시작함`, `Started keeping the data of "${name}"`) }) }
   const c = await pool.connect()
   let proc
   try {
@@ -212,6 +211,8 @@ export async function confirm(user, { kind, key, ops, links, tables, owns, ignor
     ;({ rows: [proc] } = await c.query(`insert into pro_sor_processes (tenant_id, proc_kind, proc_key, title, since, created_by) values ($1,$2,$3,$4,$5,$6) on conflict (tenant_id, proc_kind, proc_key) do update set title=excluded.title returning *`, [T(), kind, key, line(name, 60), backfill ? null : new Date(), user.id]))
     ;({ rows: [proc] } = await c.query('select * from pro_sor_processes where id=$1 for update', [proc.id]))
     if (version !== null && Number(version) !== proc.binding_version) throw err(409, L('다른 사람이 먼저 바꿨어요. 다시 열어서 확인해 주세요.', 'Someone else changed it first. Open it again.'), 'changed')
+    // (under the lock of this process: of two who confirm at once, only the first makes its tables)
+    if (p.ops.length) { const { recordChange } = await import('./index.js'); await recordChange(user, conn, p.ops, { said: L(`「${name}」의 자료를 쌓기 시작함`, `Started keeping the data of "${name}"`) }) }
     const v = proc.binding_version + 1
     await c.query('insert into pro_sor_bindings (process_id, version, links, tables, ignored, steps, confirmed_by) values ($1,$2,$3,$4,$5,$6,$7)', [proc.id, v, JSON.stringify(p.links), JSON.stringify(p.tables), JSON.stringify(p.ignored), JSON.stringify(snapshot(steps)), user.id])
     for (const t of p.owns) {
@@ -259,8 +260,10 @@ export async function refsFor(user, { kind, key, step = null }) {
   for (const x of from) {
     const t = x.to && tableOf(cat, x.to)
     if (!t) continue
-    const o = owns.get(t.id), sees = AC.over(w, t, o).sees
-    ;(out[x.step] ||= {})[x.source] = { table: t.id, label: t.label, title: titleOf(t)?.label || '', can: sees !== 'none', main: o ? { kind: o.kind, key: o.key, name: await nameOf(o) } : null }
+    const o = owns.get(t.id)
+    // (a table this person can't see is not named: the field only says that there is nothing to pick for them)
+    if (AC.over(w, t, o).sees === 'none') { (out[x.step] ||= {})[x.source] = { table: t.id, label: '', title: '', can: false, main: null }; continue }
+    ;(out[x.step] ||= {})[x.source] = { table: t.id, label: t.label, title: titleOf(t)?.label || '', can: true, main: o ? { kind: o.kind, key: o.key, name: await nameOf(o) } : null }
   }
   return step ? out[step] || {} : out
 }

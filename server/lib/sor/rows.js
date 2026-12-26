@@ -149,9 +149,9 @@ export async function updateRow(c, cat, t, id, vals) {
   return (await c.query(`update ${at(cat, t)} set ${cols.map((x, i) => `${quoted(x.name)} = ${cast(x, i + 2)}`).join(', ')} where id = $1::uuid and (${cols.map((x, i) => `${quoted(x.name)} is distinct from ${cast(x, i + 2)}`).join(' or ')})`, [id, ...cols.map((x) => param(x, vals.get(x)))])).rowCount
 }
 // the database's own refusals, in words
-export function explain(e, t) {
+export function explain(e, t, { deleting = false } = {}) {
   if (e.status) return e
-  if (e.code === '23503') return err(422, /still referenced/.test(e.detail || '') || /update or delete/.test(e.message) ? L('이어진 자료가 있어서 지울 수 없어요. 끝난 것으로 바꾸어 주세요.', "Other data is linked to it, so it can't be deleted. Mark it as ended instead.") : L('고른 자료가 지금은 없어요. 다시 골라 주세요.', 'What was picked is no longer there. Pick again.'), 'reference')
+  if (e.code === '23503') return err(422, deleting ? L('이어진 자료가 있어서 지울 수 없어요. 끝난 것으로 바꾸어 주세요.', "Other data is linked to it, so it can't be deleted. Mark it as ended instead.") : L('고른 자료가 지금은 없어요. 다시 골라 주세요.', 'What was picked is no longer there. Pick again.'), 'reference')
   if (e.code === '23502') { const c = columnOf(t, e.column); return err(422, L(`「${c?.label || e.column}」은(는) 꼭 채워야 해요.`, `"${c?.label || e.column}" is required.`), 'required') }
   if (['23514', '22P02', '22003', '22007', '22008', '23505'].includes(e.code)) return err(422, L(`「${t.label}」에 넣을 수 없는 값이에요.`, `This can't be put in "${t.label}".`), 'value')
   return e
@@ -193,7 +193,7 @@ export async function remove(user, connId, tableId, id) {
   const a = await open(user, connId, tableId)
   if (a.conn.kind === 'outside' || !a.may.manage) throw err(403, L('지우는 것은 관리하는 사람만 할 수 있어요.', 'Only the managers can delete.'), 'forbidden')
   if (!UUID.test(String(id))) throw AC.denied()
-  await DB.tx(a.conn, { act: act(user) }, async (c) => { await mayEdit(c, a, id); await c.query(`delete from ${at(a.cat, a.t)} where id = $1::uuid`, [id]) }).catch((e) => { throw explain(e, a.t) })
+  await DB.tx(a.conn, { act: act(user) }, async (c) => { await mayEdit(c, a, id); await c.query(`delete from ${at(a.cat, a.t)} where id = $1::uuid`, [id]) }).catch((e) => { throw explain(e, a.t, { deleting: true }) })
   return { ok: true }
 }
 // ---------- what happened to a row ----------
@@ -234,6 +234,8 @@ export async function erase(user, connId, tableId, id, { columns = null } = {}) 
     }
     const { rows } = await c.query(`select copy, structure->'columns' as cols, log_seq::text as seq from ${sys}.backups where table_id = $1`, [a.t.id])
     for (const r of rows) { const has = r.cols.filter((x) => !x.system && goes(then.known(x, r.seq))); if (has.length) await c.query(`update ${sys}.${quoted(r.copy)} set ${has.map((x) => `${quoted(x.name)} = null`).join(', ')} where id = any($1::uuid[])`, [ids]) }
+    // (a step sent once more after a restore still has them: outbox.js leaves these cells empty for what ended before)
+    await c.query(`insert into ${sys}.erased (table_id, row_id, col) select $1, r, k from unnest($2::uuid[]) r, unnest($3::text[]) k on conflict (table_id, row_id, col) do update set at = clock_timestamp()`, [a.t.id, ids, [...chosen]])
     gone = ids
     return rows.length
   })

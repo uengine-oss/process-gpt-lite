@@ -41,9 +41,9 @@ const prune = (o) => (Array.isArray(o) ? o.map(prune) : o && typeof o === 'objec
 export async function talk(user, { text, history = [], connection = null, focus = null, about = null }, deps = {}) {
   const said = String(text || '').trim().slice(0, 2000)
   if (!said) throw err(422, L('무엇을 할지 적어 주세요.', 'Say what you want to do.'), 'empty')
-  const conn = connection ? await DB.connection(connection) : await ensureHome(user), w = await AC.who(user)
+  const w = await AC.who(user)
   if (!w.member) throw AC.denied()
-  const cat = await read(conn), input = { tables: await forModel(user, conn, cat, w), ...(conn.kind === 'outside' ? { read_only: true } : {}), ...(focus && tableOf(cat, focus) ? { looking_at: tableOf(cat, focus).name } : {}), ...(about ? { last_question: about } : {}), history: (Array.isArray(history) ? history : []).slice(-8).map((h) => ({ who: h.who === 'me' ? 'person' : 'you', text: String(h.text || '').slice(0, 500) })), text: said }
+  const conn = connection ? await DB.connection(connection) : await ensureHome(user), cat = AC.visible(w, await read(conn), await AC.owners(conn)), input = { tables: await forModel(user, conn, cat, w), ...(conn.kind === 'outside' ? { read_only: true } : {}), ...(focus && tableOf(cat, focus) ? { looking_at: tableOf(cat, focus).name } : {}), ...(about ? { last_question: about } : {}), history: (Array.isArray(history) ? history : []).slice(-8).map((h) => ({ who: h.who === 'me' ? 'person' : 'you', text: String(h.text || '').slice(0, 500) })), text: said }
   const ask = (more) => (deps.chatFn || chatJson)(PROMPT, JSON.stringify({ ...input, ...more }), { temperature: 0.1, timeoutMs: 60_000 })
   let raw, why = null
   for (let i = 0; i < 2; i++) {
@@ -66,7 +66,14 @@ export async function talk(user, { text, history = [], connection = null, focus 
 }
 // a plan as the screens show it: before and after, what would be lost, and whether this person may do it themselves
 export async function view(user, conn, ops, { w = null } = {}) {
-  const me = w || await AC.who(user), p = await CH.preview(conn, ops), owns = await AC.owners(conn)
+  const me = w || await AC.who(user), owns = await AC.owners(conn), all = await read(conn), seen = AC.visible(me, all, owns)
+  if (!me.member) throw AC.denied()
+  const asked = compile(seen, ops), p = await CH.preview(conn, ops)
+  // how many rows and which values: to the ones who see every row of the tables this touches
+  if (!asked.touched.every((t) => AC.over(me, t, owns.get(t.id)).sees === 'all') || p.blocks.some((b) => !asked.blocks.includes(b)) && asked.touched.some((t) => all.tables.some((x) => !seen.tables.includes(x) && x.columns.some((c) => c.ref?.table === t.id)))) {
+    if (p.blocks.length) p.blocks = [L('지금 있는 자료 때문에 이대로는 바꿀 수 없어요. 관리하는 사람에게 물어봐 주세요.', "The data there now doesn't allow this change. Ask the ones who manage it.")]
+    if (p.losses.length) p.losses = [{ text: L('사라지는 값이 있을 수 있어요. 관리하는 사람이 확인하고 정해요.', 'Some values may go away. The ones who manage it will check and decide.'), n: null, table: null, column: null }]
+  }
   return { connection: conn.id, done: p.done, losses: p.losses.map((l) => ({ text: l.text, n: l.n, table: l.table, column: l.column })), blocks: p.blocks, token: p.token, before: await shown(conn, p.before, me, owns), after: await shown(conn, p.after, me, owns), may: mayChange(me, p.before, owns, ops), uses: await usesOf(p) }
 }
 export function mayChange(w, cat, owns, ops) {

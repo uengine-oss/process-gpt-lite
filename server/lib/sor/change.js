@@ -28,7 +28,7 @@ async function run(c, cat, plan) {
   for (let i = 0; i <= plan.sql.length; i++) {
     for (const l of plan.losses.filter((x) => x.at === i)) {
       const { rows: [r] } = await c.query(l.sql)
-      if (r.n > 0) found.push({ block: !!l.block, n: r.n, text: l.say(r.n, example(r.eg, l.column)), table: l.table.id, column: l.column?.id || null })
+      if (r.n > 0) found.push({ block: !!l.block, n: r.n, text: l.say(r.n, example(r.eg, l.column)), plain: l.say(r.n, ''), table: l.table.id, column: l.column?.id || null })
     }
     if (found.some((x) => x.block)) return found
     if (i < plan.sql.length) await c.query(plan.sql[i])
@@ -97,7 +97,7 @@ export async function apply(conn, ops, { user, token = null, id = crypto.randomU
         const after = await read(conn, c)
         const ids = [...new Set([...plan.touched.map((t) => t.id), ...plan.done.map((d) => d.table)])]
         const pick = (x) => ids.map((i) => tableOf(x, i)).filter((t, i) => t && t.id === ids[i]).map(structureOf)
-        const result = { done: plan.done.map((d) => d.text), losses: losses.map((l) => l.text), backups: backups.map((b) => ({ table: b.table, rows: b.rows, bytes: Number(b.bytes) })) }
+        const result = { done: plan.done.map((d) => d.text), losses: losses.map((l) => l.plain), backups: backups.map((b) => ({ table: b.table, rows: b.rows, bytes: Number(b.bytes) })) }
         await c.query(`insert into ${sys}.structure (id, actor, actor_name, ops, before, after, result, log_seq) values ($1,$2,$3,$4,$5,$6,$7,$8)`, [id, user?.id || null, user?.name || null, JSON.stringify(forRecord(ops)), JSON.stringify(pick(cat)), JSON.stringify(pick(after)), JSON.stringify(result), seq])
         return { id, before: cat, after, done: plan.done, losses, result, tables: ids }
       })
