@@ -66,11 +66,12 @@ export async function install(user, id, { roles: given = {}, samples = false, re
   try {
     await c.query('begin')
     await c.query('select pg_advisory_xact_lock(hashtext($1))', [`pgl-example:${T()}:${spec.id}`])
-    if (engine === 'map') await toMap(user, spec)
-    else await toDefinition(c, user, spec, who.agents)
+    if (engine === 'def') await toDefinition(c, user, spec, who.agents)
     for (const [role, userId] of Object.entries(who.roles)) await c.query(`insert into pro_role_assignments(tenant_id,proc_def_id,role,user_id,updated_by) values ($1,$2,$3,$4,$5)
       on conflict (tenant_id,proc_def_id,role) do update set user_id=excluded.user_id, updated_by=excluded.updated_by, updated_at=now()`, [T(), key.toLowerCase(), role, userId, user.id])
     if (samples && engine === 'def') await seedSamples((t, p) => c.query(t, p).then((r) => r.rows), spec, who)
+    // (the map last: the graph is not part of this transaction — a map that fails takes the roles back)
+    if (engine === 'map') await toMap(user, spec)
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
   // the pack is a proposal; turning the records on is the same press, by the one who saw what is kept and who sees it (records/index.js enable)
@@ -126,10 +127,12 @@ async function toMap(user, spec) {
     else await cypher(`MATCH (a:Task {key:$from}), ${b} CREATE (a)-[e:NEXT {p:$p, n:$n, cond:$cond, roles:$roles, status:'active', pinned:true}]->(b)`, params, w)
   }
   const pp = { key: p.key, name: p.name, summary: p.summary, tasks: p.tasks, entries: p.entries, owner: user.email || '' }
-  if (was) await cypher(`MATCH (b:Process {key:$key}) SET b.status='suggested', b.name=$name, b.summary=$summary, b.tasks=$tasks, b.entries=$entries`, pp, w)
-  else await cypher(`CREATE (b:Process {key:$key, name:$name, summary:$summary, kind:'flow', status:'suggested', autonomy:'draft', tasks:$tasks, entries:$entries, cases:0, band:'said', theta:0.05, summary_theta:0, half_life:0, theta_start:false, owner:$owner})`, pp, w)
+  // (not there for anybody — 'gone' — until its steps are linked: one that stopped halfway can be turned on again)
+  if (was) await cypher(`MATCH (b:Process {key:$key}) SET b.name=$name, b.summary=$summary, b.tasks=$tasks, b.entries=$entries`, pp, w)
+  else await cypher(`CREATE (b:Process {key:$key, name:$name, summary:$summary, kind:'flow', status:'gone', autonomy:'draft', tasks:$tasks, entries:$entries, cases:0, band:'said', theta:0.05, summary_theta:0, half_life:0, theta_start:false, owner:$owner})`, pp, w)
   const linked = new Set((await cypher('MATCH (b:Process {key:$key})-[:HAS_TASK]->(t:Task) RETURN t.key AS key', { key: p.key }).catch(() => [])).map((r) => r.key))
   for (const t of p.tasks) if (!linked.has(t)) await cypher(`MATCH (b:Process {key:$key}), (t:Task {key:$task}) CREATE (b)-[:HAS_TASK {n:0, share:0, entry_share:0}]->(t)`, { key: p.key, task: t }, w)
+  await cypher(`MATCH (b:Process {key:$key}) SET b.status='suggested'`, { key: p.key }, w)
 }
 
 // ---------- 보기용 건 ----------

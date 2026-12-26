@@ -39,7 +39,7 @@ const workAt = async (user, t, deps) => {
   if (r.work.state === 'discarded') throw discarded()
   return r
 }
-const TODO_SQL = `select t.id::text as id, t.proc_inst_id, t.activity_id from todolist t where t.id::text=$1 and t.tenant_id=$2`
+const TODO_SQL = `select t.id::text as id, t.proc_inst_id, t.activity_id, md5(t.draft::text) as draft_fp from todolist t where t.id::text=$1 and t.tenant_id=$2`
 
 // an agent's step is running while a worker holds it (lib/processes.js agentRunning — the instance page's 「실행 중」)
 const running = (t) => !!t?.agent_orch && !['DONE', 'CANCELLED'].includes(t.status) &&
@@ -355,13 +355,16 @@ export async function redraft(user, todoId, { ask = '', values = {}, surface = '
 // The reviewer's edits and a draft written again are kept on the work item itself (todolist.draft, under the step's form): the file handed in is the
 // one kept here (stepUi withFile), whoever opens the step next — a handover, another device — sees the same one. The files before it stay listed
 // (documentVersions). Only the step's person, only while it is open, and only if the step is still theirs when it is written.
-// until: the writing's own hold on the step (writeDocument) — one that was let go, or taken by another writing, leaves nothing
+// until: the writing's own hold on the step (writeDocument) — one that was let go, or taken by another writing, leaves nothing. A person's file (no
+// hold of its own) waits for a writing that is going on: the draft that ends later would replace it
 async function keepOnDraft(t, work, user, values, until = null) {
   const formId = work.formId
   const [ok] = await q(`update todolist set draft = (case when jsonb_typeof(draft) = 'object' then draft else '{}'::jsonb end)
                                || jsonb_build_object($2::text, (case when jsonb_typeof(draft->$2::text) = 'object' then draft->$2::text else '{}'::jsonb end) || $3::jsonb), updated_at = now()
-                        where id::text=$1 and tenant_id=$4 and status::text not in ('DONE','SUBMITTED','CANCELLED') and user_id is not distinct from $5 and ($6::timestamptz is null or lease_until = $6::timestamptz) returning id`, [t.id, formId, JSON.stringify(values), T(), work.heldBy, until])
-  if (!ok) throw fail(409, L('이 단계가 그사이 바뀌었어요 — 화면을 다시 읽어 주세요.', 'This step changed meanwhile — read the screen again.'), 'moved')
+                        where id::text=$1 and tenant_id=$4 and status::text not in ('DONE','SUBMITTED','CANCELLED') and user_id is not distinct from $5 and (case when $6::timestamptz is null then lease_until is null or lease_until < now() else lease_until = $6::timestamptz end) returning id`, [t.id, formId, JSON.stringify(values), T(), work.heldBy, until])
+  if (ok) return
+  if (!until && (await q('select 1 from todolist where id::text=$1 and tenant_id=$2 and lease_until > now()', [t.id, T()])).length) throw busyWriting()
+  throw fail(409, L('이 단계가 그사이 바뀌었어요 — 화면을 다시 읽어 주세요.', 'This step changed meanwhile — read the screen again.'), 'moved')
 }
 const versionsWith = (work, user) => [...(Array.isArray(work.values?.documentVersions) ? work.values.documentVersions : []), ...(work.doc?.file ? [{ ...work.doc.file, at: new Date().toISOString(), by: String(user.id) }] : [])].slice(-20)
 async function openDocument(user, todoId, deps) {
@@ -421,7 +424,9 @@ export async function writeDocument(user, todoId, { ask = '', quiet = false } = 
   // it go by itself). A step its agent is writing, is to write again or has not picked up yet is the agent's (deliverable.js docOfTodo reads the same).
   const [hold] = await q(`update todolist set lease_until = now() + make_interval(secs => $3) where id::text=$1 and tenant_id=$2 and status::text not in ('DONE','SUBMITTED','CANCELLED')
                             and (lease_until is null or lease_until < now()) and coalesce(draft_status::text,'') not in ('STARTED','FB_REQUESTED')
-                            and (coalesce(agent_orch::text,'none') like 'none%' or draft is not null or draft_status is not null) returning lease_until::text as until`, [t.id, T(), WRITE_SECONDS])
+                            and (coalesce(agent_orch::text,'none') like 'none%' or draft is not null or draft_status is not null)
+                            and md5(draft::text) is not distinct from $4 returning lease_until::text as until`, [t.id, T(), WRITE_SECONDS, t.draft_fp])
+  // (the last condition: a file put in after this step was read is not written over — read again first)
   if (!hold) throw busyWriting()
   // a writing that takes longer keeps its hold (a video waits its turn, is recorded and converted); one that has lost it is not kept (keepOnDraft)
   let beating = null

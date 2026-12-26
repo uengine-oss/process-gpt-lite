@@ -5925,7 +5925,7 @@
   ": 단계가 열리면 에이전트가 초안을 써요": ": the agent drafts it when the step opens",
   "어디에서 돌릴까요": "Where it runs",
   "이미 켜져 있어요": "Already on",
-  "지도에는 「제안」 단계로 들어가요. 다른 사람의 단계로 넘어갈 때마다 건을 시작한 사람이 「진행」을 눌러요. 지도에서 채택하면 바로 넘어가요. 단추에는 「진행」 · 「돌려보내기」 · 「거부」와 다음 단계의 이름이 보이고, 끝내면서 적은 까닭은 그 건에만 남아요. 업무 기록에는 들어가지 않아요.": "It goes on the map as \"suggested\". Each time a case reaches someone else's step, whoever started it presses \"Go ahead\". Once you adopt it on the map, it moves on by itself. Its buttons read \"Go on\", \"Send back\" or \"Reject\" with the name of the next step. A reason given when ending a case stays with that case and is not kept in the records.",
+  "지도에는 「제안」으로 들어가요. 다음 단계가 열리기 전에 건을 시작한 사람이 「단계 시작」을 눌러요. 지도에서 채택하면 바로 열려요. 단추에는 「진행」 · 「돌려보내기」 · 「거부」와 다음 단계의 이름이 보이고, 끝내면서 적은 까닭은 그 건에만 남아요. 업무 기록에는 들어가지 않아요.": "It goes on the map as \"suggested\". Before each next step opens, whoever started the case presses \"Start step\". Once you adopt it on the map, steps open by themselves. Its buttons read \"Go on\", \"Send back\" or \"Reject\" with the name of the next step. A reason given when ending a case stays with that case and is not kept in the records.",
   "역할마다 누가 맡나요": "Who holds each role",
   "함께 넣을 것": "Also add",
   "지어낸 회사와 금액이에요. 이름이 「(예시)」로 시작하고 나중에 한꺼번에 치울 수 있어요.": "Made-up companies and amounts. Their names start with \"(예시)\" and you can clear them all later.",

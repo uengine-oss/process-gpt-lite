@@ -27,7 +27,7 @@ export default {
     { id: 'a_learn', name: '지식 반영 검토', role: LEAD, text: '다음에 쓸 지식으로 남길지 정한다', ask: '지식으로 남기나', instruction: `지식 문서에는 증상, 원인, 조치 순서, 다시 생기지 않게 할 일을 적는다. 고객사 · 사람 · 현장 이름은 적지 않는다. ${T}`, checkpoints: ['고객과 사람을 알 수 있는 말이 없다'],
       fields: [{ key: 'prevention', text: '다시 생기지 않게 할 일', type: 'textarea', rec: 'ticket.prevention' }], doc: { key: 'knowledge_doc', name: '지식 문서 초안', format: 'docx', auto: true, rec: 'ticket.knowledge_doc' }, reasonRec: 'ticket.not_kept_why',
       ways: [{ value: 'keep', label: '지식에 반영', to: 'a_publish', kind: 'go', p: 0.8, roles: [LEAD], when: '다음에도 쓸모 있으면', other: true }, { value: 'skip', label: '반영 안 함', to: 'end', kind: 'reject', p: 0.2, roles: [LEAD], when: '남길 것이 없으면' }] },
-    { id: 'a_publish', name: '지식 등록', role: CS, text: '확인한 지식 문서를 회사 지식에 넣는다', instruction: '회사 지식 폴더에 넣고 어디에 두었는지 적는다.', next: 'end', fields: [{ key: 'knowledge_place', text: '둔 곳', type: 'text', rec: 'ticket.knowledge_place' }] },
+    { id: 'a_publish', name: '지식 등록', role: CS, text: '확인한 지식 문서를 회사 지식에 넣는다', instruction: '회사 지식에 넣고 어디에 두었는지 적는다.', next: 'end', fields: [{ key: 'knowledge_place', text: '둔 곳', type: 'text', rec: 'ticket.knowledge_place' }] },
   ],
   objects: [
     { type: 'client', label: '고객사', icon: '🏢', per: 'shared', identity: ['name'], title: 'name', fields: [{ key: 'name', label: '고객사', type: 'text', sensitive: false }] },

@@ -4,6 +4,7 @@
 //   CPE-D-02 저절로 쓰기: auto 를 적은 단계만 · 여러 서버가 함께 봐도 한 번 · 실패는 세 번까지, 대화에 쌓이지 않는다
 //   CPE-D-03 영상: 요청은 바로 답하고 「쓰는 중」 · 둘째는 409 · 파일은 재생할 수 있고 길이가 있다 · ffmpeg 이 없으면 webm 과 그 말
 //   CPE-D-04 앞 단계의 주소는 규칙을 지나야 열린다 · 다른 곳으로 보내는 주소도 막힌다
+//   CPE-D-08 쓰는 동안 사람이 넣은 파일은 거절하고(409), 쓰기 직전에 넣은 파일은 덮지 않는다
 //   CPE-D-07 시간을 넘긴 녹화는 브라우저를 닫는다
 //   CPE-S-01 보기용 건과 업무 기록: 단계 · 금액 · 확률을 곱한 금액 · 주마다의 결정 · 보기용 건 치우기
 // Run: node --test --test-concurrency=1 --experimental-test-module-mocks test/company-examples-drafts.integration.test.js
@@ -181,6 +182,27 @@ test('CPE-D-05 오래 쓰는 동안 자리를 이어 잡고, 자리를 잃은 �
     const r = await row(c.id)
     assert.ok(r.lease_until); assert.ok(!JSON.stringify(r.draft || {}).includes('a.mp4'))
   } finally { D.registerWriter('mp4', was) }
+})
+
+test('CPE-D-08 쓰는 중에는 파일을 넣지 못하고, 쓰기 직전에 넣은 파일은 덮지 않는다', LIMIT, async () => {
+  const c = await caseAt(SALES, 'a_propose'), me = holder(SALES, 'a_propose')
+  const mine = { uploaded: true, url: (await import('../config.js')).config.supabaseUrl + `/storage/v1/object/public/files/${TENANT}/pgpt-pro/${me.id}/${crypto.randomUUID()}.pptx`, name: '내 제안서.pptx' }
+  let go, on
+  const began = new Promise((ok) => { on = ok }), slow = { chatJson: async () => { on(); await new Promise((ok) => { go = ok }); return OUTLINE } }
+  const writing = W.writeDocument(me, c.id, { quiet: true }, { office, llm: slow })
+  await began
+  await assert.rejects(W.keepDocument(me, c.id, mine), (e) => e.status === 409 && e.code === 'drafting')
+  go(); const { file } = await writing
+  assert.equal((await fileAt(SALES, 'a_propose', c.id)).url, file.url)
+  await W.keepDocument(me, c.id, mine)
+  assert.equal((await fileAt(SALES, 'a_propose', c.id)).name, mine.name)
+  // two at once: whichever was first, the person's file is never lost under a draft
+  const c2 = await caseAt(SALES, 'a_propose')
+  const [d, k] = await Promise.allSettled([W.writeDocument(me, c2.id, { quiet: true }, { office, llm: model(OUTLINE) }), W.keepDocument(me, c2.id, mine)])
+  const last = await fileAt(SALES, 'a_propose', c2.id)
+  if (k.status === 'fulfilled' && d.status === 'fulfilled') assert.ok(last.name === mine.name)
+  else if (k.status === 'fulfilled') assert.equal(last.name, mine.name)
+  else assert.equal(k.reason.code, 'drafting')
 })
 
 test('CPE-D-06 저절로 쓰기는 영상과 문서를 따로 본다', LIMIT, async () => {

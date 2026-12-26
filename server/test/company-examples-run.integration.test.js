@@ -200,6 +200,12 @@ test('CPE-I-02 지도에 넣다 끊겨도 다시 켜면 마저 들어가고, 두
   assert.equal((await call(ADMIN, 'GET', '/examples')).body.examples[1].on.map, false)
   const r = await call(ADMIN, 'POST', `/examples/${spec.id}/install`, { roles: rolesFor(spec), engine: 'map' })
   assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(whole(), was)
+  // it stopped while the process was being linked to its steps: not on for anybody yet, and it goes on from there
+  g.nodes.Process.get(spec.mapKey).status = 'gone'
+  g.rels.splice(g.rels.findIndex((x) => x.type === 'HAS_TASK' && x.from === spec.mapKey), 1)
+  assert.equal((await call(ADMIN, 'GET', '/examples')).body.examples[1].on.map, false)
+  assert.equal((await call(ADMIN, 'POST', `/examples/${spec.id}/install`, { roles: rolesFor(spec), engine: 'map' })).status, 200); assert.equal(whole(), was)
+  assert.equal(g.nodes.Process.get(spec.mapKey).status, 'suggested')
   let a = await call(ADMIN, 'POST', '/ontology/processes/status', { key: spec.mapKey, status: 'adopted', ack: true })
   if (a.status === 409) a = await call(ADMIN, 'POST', '/ontology/processes/status', { key: spec.mapKey, status: 'adopted', ack: true, warnings: a.body.warnings })
   assert.equal(a.status, 200, JSON.stringify(a.body)); assert.equal(g.nodes.Process.get(spec.mapKey).status, kept.status)
