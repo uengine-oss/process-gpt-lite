@@ -18,8 +18,8 @@ export function projectNoteRoutes(auth) {
   r.post('/threads/:id/note/undo', auth, (req, res) => send(res, undoChange(req.user.id, req.params.id, req.body?.chipId)))
   // 「이 항목과 바꾸기」 on the 「… 가득 찼어요」 message (content.planFull): the picked item makes room for the one the person said
   r.post('/threads/:id/note/replace', auth, (req, res) => send(res, replaceItem(req.user.id, req.params.id, req.body?.messageId, req.body?.index)))
-  // one entry of the plan's history (GET …/note → history[]), taken back
-  r.post('/threads/:id/note/revert', auth, (req, res) => send(res, revertChange(req.user.id, req.params.id, req.body?.noteId)))
+  // one entry of the plan's history (GET …/note → history[], or a chip's projectChange.changeId), taken back
+  r.post('/threads/:id/note/revert', auth, (req, res) => send(res, revertChange(req.user.id, req.params.id, req.body?.changeId || req.body?.noteId)))
   r.put('/threads/:id/rule', auth, (req, res) => send(res, setRuleSkill(req.user.id, req.params.id, req.body?.skill).then((rule) => {
     if (!rule) throw Object.assign(new Error('no rule'), { status: 404 })
     return { rule }

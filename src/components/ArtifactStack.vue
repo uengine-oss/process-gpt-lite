@@ -34,6 +34,8 @@ import DriveSyncBand from './DriveSyncBand.vue'
 import { waiting as driveSyncWaiting } from '../driveSyncResume.js'
 // the project's milestones, between the principles and the people (2026-12-06 change project-milestones)
 import ProjectMilestones from './ProjectMilestones.vue'
+// the project's goals, over the milestones they lead to (change project-goals-alignment)
+import ProjectGoals from './ProjectGoals.vue'
 import FileItemMenu from './FileItemMenu.vue'
 // 파일 여러 개 고르기(change file-multi-select): while files are picked, a tile presses to pick, holds to the picked files' menu; an action
 // done (the card in the chat, the copies sent) puts the box away
@@ -279,7 +281,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
           </div>
           <div class="pbody"><ProjectPlanView :data="plan" /></div>
           <div class="pfoot">
-            <button class="pedit press" data-test="pile-plan-edit" @click="editPlan">{{ planEmpty ? '직접 적기' : '고치기 · 바뀐 기록' }}</button>
+            <button class="pedit press" data-test="pile-plan-edit" @click="editPlan">{{ plan.readOnlyWhy ? '원칙 보기' : planEmpty ? '직접 적기' : '고치기 · 바뀐 기록' }}</button>
           </div>
         </template>
         <template v-else>
@@ -296,6 +298,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
             <span class="pmeta"><b>프로젝트 원칙</b><small v-if="planIntent" data-test="pile-plan-intent" data-no-i18n>{{ planIntent }}</small><small v-else>아직 비어 있어요</small></span>
             <Icon name="chevron" :size="14" class="pgo" />
           </button>
+          <!-- the project's goals: where each wire stands against the next milestone (the sheet it opens lies over the page) -->
+          <ProjectGoals v-if="project" :thread="project" place="pile" @go="open = false" />
           <!-- the project's milestones (a row pressed puts the box away: the room or the mail comes up) -->
           <ProjectMilestones v-if="project" :thread="project" place="pile" @go="open = false" />
           <!-- the project's people: one row each · 초대 · 대화방 (「대화방」 puts the box away: the messenger comes up; 「언급하기」 too: the composer) -->

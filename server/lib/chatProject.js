@@ -25,6 +25,7 @@ import { L, isEn } from './lang.js'
 import { chatJson } from './llm.js'
 import { chooseSome } from './decide.js'
 import { addMessage, getThread } from './store.js'
+import { createProject } from './projectStore.js'
 import { skillPack, readSkillDir, bundledDir } from './skillPack.js'
 import * as AS from './answerShare.js'
 // which conversation each message belongs to, as the page files them (src/convOf.js · src/projectTopics.js)
@@ -522,7 +523,7 @@ export async function make(user, id, body = {}, deps = {}) {
         const TPL = await import('./folders/templates.js')
         project = await TPL.startProject(user, folder, { title: name })
       } else {
-        ;[project] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning *`, [user.id, name])
+        project = await createProject({ userId: user.id, title: name })
       }
     } catch (e) {
       await asMaker(user.id, row.id, mine, { state: 'offered' }, { end: true })
@@ -546,7 +547,7 @@ export async function make(user, id, body = {}, deps = {}) {
       if (!PN.isEmpty(note)) {
         const d = PN.diff(null, PN.normalize(note))
         const saved = await PN.saveNote(user.id, project.id, note, { editedBy: 'assistant', change: PN.changeOf(d, { kind: 'backfill', by: 'assistant', text: c.via === 'mail' ? L(`받은 메일에서 시작한 원칙이에요${note.intent ? `: ${clip(note.intent, 80)}` : ''}`, `The principles started from a received mail${note.intent ? `: ${clip(note.intent, 80)}` : ''}`) : L(`채팅에서 옮겨 온 원칙이에요${note.intent ? `: ${clip(note.intent, 80)}` : ''}`, `The principles brought from the chat${note.intent ? `: ${clip(note.intent, 80)}` : ''}`) }) })
-        await addMessage(user.id, project.id, 'agent', 'chip', { icon: 'check', text: PN.changeText(d, { backfill: true }), planChange: { noteId: saved.id, prevId: null, backfill: true, intent: d.intent || null, added: d.added, removed: d.removed } })
+        await PN.postChange(user.id, project.id, saved)
       }
     }
   } catch (e) { console.warn('[chat-project] plan', e.message) }
@@ -698,6 +699,9 @@ function fillMilestones(user, project, c, card, deps = {}) {
   import('./projectMilestones.js').then((M) => M.fillOnce({ user, threadId: project.id, start: { card, mail }, ...(deps.milestoneCall ? { call: deps.milestoneCall } : {}),
     ...(deps.milestoneDeps ? { deps: deps.milestoneDeps } : {}) }))
     .catch((e) => console.warn('[chat-project] milestones', e.message))
+    // 프로젝트 목표(lib/projectGoals.js): then a draft of the goals from the same material, when it clearly holds them (deps.goals: false — not asked)
+    .then(() => deps.goals !== false && import('./projectGoals.js').then((G) => G.fillOnce({ user, threadId: project.id, start: { card, mail }, ...(deps.goalsCall ? { call: deps.goalsCall } : {}), ...(deps.milestoneDeps ? { deps: deps.milestoneDeps } : {}) })))
+    .catch((e) => console.warn('[chat-project] goals', e.message))
 }
 
 // POST /project-offers/:id/decline → the card says so; nothing is made. A card whose 「만들기」 claim went stale (no project made) can be closed too.

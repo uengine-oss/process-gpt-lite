@@ -117,6 +117,7 @@ test('TF-U-04 템플릿 지정: 소유자의 설정 · TEMPLATE.md 의 설명과
 test('TF-U-05 템플릿으로 시작: 프로젝트 + 전용 작업 공간(지금 main 에서) — 폴더 목록 · 변형 목록 · 다른 사람에게 없음', { skip: !db }, async () => {
   const main = await G.head(tpl.repo_path, 'main')
   threadK = await TPL.startProject(ks, tpl, { title: '가나정밀 3분기 제안' })
+  assert.equal((await q('select kind from pro_projects where id=$1', [threadK.id]))[0]?.kind, 'project', '방과 프로젝트 행이 함께 생긴다')
   const pay = await TF.folderPayload(threadK.id)
   assert.equal(pay.mode, 'project')
   assert.equal(pay.template.name, '제안서 템플릿')

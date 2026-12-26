@@ -115,7 +115,7 @@ async function person() {
 
 test('HW-U-04 draftNote 한 바퀴 · 시트 저장 — 사람의 줄에 없는 인용은 버려지고, 있는 인용은 도구에 붙고, 저장 뒤에도 남는다', live, async () => {
   const u = await person()
-  const [{ id: th }] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'project','학습 자료') returning id`, [u])
+  const { id: th } = await (await import('../lib/projectStore.js')).createProject({ userId: u, title: '학습 자료' })
   made.threads.push(th)
   const say = async (role, text, extra = {}) => q(`insert into pro_messages(thread_id,role,kind,content) values ($1,$2,'text',$3)`, [th, role, { text, ...extra }])
   await say('user', '노트북 lm 로 파케스트를 잘 만들어주거든. 이 프로젝트도 그걸로 해 줘')
@@ -146,7 +146,7 @@ test('HW-U-04 draftNote 한 바퀴 · 시트 저장 — 사람의 줄에 없는 
 
 test('HW-U-05 습관 두 곳 — 정해진 사건 이름과 사람의 말을 담고 목록에 돌려준다', live, async () => {
   const u = await person()
-  const [{ id: th }] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'project','습관') returning id`, [u])
+  const { id: th } = await (await import('../lib/projectStore.js')).createProject({ userId: u, title: '습관' })
   made.threads.push(th)
   // the person's own (outside a project)
   const r = await OH.addHabit({ userId: u, text: '삽입은 묻지 않고 누른다', site: 'notes.example', how: 'shown', why: HW.eventWhy('shown'), howToApply: HW.lastSaid(['링크로 카드 만들어 줘']) })

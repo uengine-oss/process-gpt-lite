@@ -340,6 +340,43 @@ test('GH-I-09 다른 곳 · 경로는 요청 한 번 없이 거절 · 꺼 둔 �
   try { assert.equal(await code(IMP.peek('gana-lab/handbook', owner)), '403 gh_off') } finally { delete process.env.PRO_FOLDERS_IMPORT }
 })
 
+test('GH-I-11 저장소의 폴더 하나만(subfolder) — 그 폴더가 맨 위가 되고 스킬로 등록, 저장소의 라이선스가 따라오고, 다시 받아도 그 폴더만 · 없는 폴더 · 오르는 경로 · 동기화는 거절', { skip }, async () => {
+  assert.equal(IMP.folderOf('feature/x/skills/a', 'feature/x'), 'skills/a')
+  assert.equal(IMP.folderOf('main', 'main'), '')
+  for (const bad of ['main/../etc', 'main/a/./b', 'main/.git/hooks', 'main/a\\b']) assert.throws(() => IMP.folderOf(bad, 'main'), (e) => e.status === 400 && e.code === 'gh_bad_folder', bad)
+  const name = `skills-${tag()}`, skill = `interview-${tag()}`
+  const md = `---\nname: ${skill}\ndescription: 이해관계자 인터뷰를 준비한다\n---\n\n# 인터뷰\n`
+  gh.repo(`gana-lab/${name}`, { files: { LICENSE: 'MIT License', 'README.md': '# all', [`skills/${skill}/SKILL.md`]: md, [`skills/${skill}/refs/a.md`]: 'a', 'skills/other/SKILL.md': '# other', 'skills/own/SKILL.md': '# own', 'skills/own/LICENSE.txt': 'own terms' } })
+  const url = `https://github.com/gana-lab/${name}/tree/main/skills/${skill}`
+  const f = await imported(url, { subfolder: true })
+  const o = f.settings.origin
+  assert.equal(o.state, 'done', o.error)
+  assert.deepEqual(files(f), ['LICENSE', 'SKILL.md', 'refs/a.md'])
+  assert.deepEqual([o.dir, IMP.originView(o).dir, o.commit.length], [`skills/${skill}`, `skills/${skill}`, 40])
+  assert.equal(f.name, skill)
+  assert.equal(f.kind, 'skill', '맨 위에 SKILL.md 가 있어 스킬이 된다')
+  assert.ok(execFileSync('git', ['log', '-1', '--format=%B', 'main'], { cwd: f.repo_path }).toString().includes(`/tree/main/skills/${skill}`))
+  // the address of its SKILL.md is its folder's; a folder with terms of its own keeps only those
+  const own = await imported(`https://github.com/gana-lab/${name}/blob/main/skills/own/SKILL.md`, { subfolder: true, type: 'knowledge' })
+  assert.equal(own.settings.origin.state, 'done', own.settings.origin.error)
+  assert.deepEqual([files(own), own.settings.origin.dir, own.name], [['LICENSE.txt', 'SKILL.md'], 'skills/own', 'own'])
+  // taken again: the branch's newest, that folder only
+  gh.repo(`gana-lab/${name}`, { files: { LICENSE: 'MIT License', 'README.md': '# all 2', [`skills/${skill}/SKILL.md`]: `${md}\n둘째 판\n`, 'skills/other/SKILL.md': '# other' } })
+  const again = await IMP.pull(f, owner)
+  assert.equal(again.started, true)
+  await IMP.settled(again.run)
+  const f2 = await S.folderById(f.id)
+  assert.equal(f2.settings.origin.state, 'done', f2.settings.origin.error)
+  assert.deepEqual([files(f2), log(f2).length], [['LICENSE', 'SKILL.md'], log(f).length])
+  assert.ok(execFileSync('git', ['show', 'main:SKILL.md'], { cwd: f2.repo_path }).toString().includes('둘째 판'))
+  gh.repo(`gana-lab/${name}`, { files: { LICENSE: 'MIT License', [`skills/${skill}/SKILL.md`]: md, 'skills/other/SKILL.md': '# other' } })
+  // without subfolder the whole branch comes, as before
+  assert.ok(files(await imported(url, { type: 'knowledge' })).includes('skills/other/SKILL.md'))
+  const none = await imported(`https://github.com/gana-lab/${name}/tree/main/skills/nope`, { subfolder: true })
+  assert.deepEqual([none.settings.origin.state, none.settings.origin.code], ['failed', 'gh_no_folder'])
+  assert.equal(await code(IMP.startImport(owner, { url, subfolder: true, mode: 'sync' })), '400 gh_bad_folder')
+})
+
 test('GH-I-10 채팅의 folder_create 에 github 를 주면 같은 가져오기 — 이름 · 설명은 저장소의 것, 다른 곳은 거절', { skip }, async () => {
   const CF = await import('../lib/chatFolders.js')
   const name = `chat-${tag()}`

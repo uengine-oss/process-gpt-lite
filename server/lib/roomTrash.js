@@ -163,7 +163,7 @@ export async function returnMoved(user, p) {
   const out = []
   for (const conv of convs) {
     const notes = rows.filter((r) => r.content?.moved?.note && String(r.content.moved.conv) === conv).map((r) => r.id)
-    const ids = rows.filter((r) => of[r.id] === conv && !notes.includes(r.id) && !r.content?.planChange).map((r) => r.id)
+    const ids = rows.filter((r) => of[r.id] === conv && !notes.includes(r.id) && !r.content?.planChange && !r.content?.projectChange).map((r) => r.id)
     const [own] = await q('select 1 from context_threads where tenant_id=$1 and user_id=$2 and conversation_id=$3', [T(), String(user.id), conv])
     if (own) await q('delete from context_threads where tenant_id=$1 and user_id=$2 and conversation_id=$3', [T(), scope, conv])
     else await q('update context_threads set user_id=$2, updated_at=now() where tenant_id=$1 and user_id=$3 and conversation_id=$4', [T(), String(user.id), scope, conv])

@@ -342,7 +342,7 @@ export async function undo(user, cid, { project } = {}) {
   const of = CV.topicOf(rows)
   const noteIds = new Set(notes.map((n) => n.id))
   // (the project's own lines are never its: a change of the project's plan stays with the project — PR #125 review 6)
-  const ids = rows.filter((r) => of[r.id] === conv && !noteIds.has(r.id) && !r.content?.planChange).map((r) => r.id)
+  const ids = rows.filter((r) => of[r.id] === conv && !noteIds.has(r.id) && !r.content?.planChange && !r.content?.projectChange).map((r) => r.id)
   if (busyTask(rows, ids)) throw fail(409, L('이 대화에서 브라우저 작업이 아직 진행 중이에요. 작업이 끝난 뒤에 되돌려 주세요.', 'A browser task is still at work here. Move it back once it is done.'), 'busy_task')
   const main = await mainThread(user.id)
   const scope = PT.scopeKey(user.id, p.id)

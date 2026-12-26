@@ -7,7 +7,7 @@
 // 「브라우저 습관」(2026-12-04, M-1204-12): 이 프로젝트의 브라우저 작업에서 사람이 카드로 승인하거나 「직접 제어」로 보여 준 것을 AI 가 한 줄로
 // 남긴 것(server lib/browserHabits.js) — 줄마다 사이트 · 어떻게 생겼는지 · 언제. 사람이 고치면 고정되고, 빼면 다음부터 다시 묻는다.
 // 「바뀐 기록」(2026-11-27 사용자: 「중간중간 방향을 개선하거나 수정한 내용 등이 이 파일에 관리되어야 한다」): 계획이 바뀔 때마다 한 줄 — 언제 · 누가 ·
-// 무엇이 · 어느 메시지에서. 줄마다 「되돌리기」(POST /threads/:id/note/revert {noteId}), 되돌린 것도 한 줄로 남는다.
+// 무엇이 · 어느 메시지에서. 줄마다 「되돌리기」(POST /threads/:id/note/revert {changeId}), 되돌린 것도 한 줄로 남는다.
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { api } from '../api.js'
 import { useApp } from '../stores/app.js'
@@ -92,7 +92,7 @@ async function revert(h) {
   err.value = ''
   const thread = props.thread
   try {
-    const r = await api(`/threads/${thread}/note/revert`, { method: 'POST', body: { noteId: h.id } })
+    const r = await api(`/threads/${thread}/note/revert`, { method: 'POST', body: { changeId: h.id } })
     // (another project on screen meanwhile: its plan is not this one's — as save() and load())
     if (props.thread !== thread) return
     data.value = { ...(data.value || {}), note: r.note, id: r.id, history: r.history }
@@ -225,7 +225,7 @@ async function save() {
           <small v-if="err" class="err" role="alert" data-testid="plan-error">{{ err }}</small>
           <small v-else-if="notice" class="ok" data-testid="plan-merged">{{ notice }}</small>
           <small v-else-if="savedAt && !dirty" class="ok" data-testid="plan-saved">저장했어요</small>
-          <small v-if="data?.readOnly" class="ro-note" data-testid="plan-readonly">원칙은 프로젝트 주인만 고쳐요 · 읽기만 할 수 있어요</small>
+          <small v-if="data?.readOnly" class="ro-note" data-testid="plan-readonly"><span v-if="data.readOnlyWhy" data-no-i18n>{{ data.readOnlyWhy }}</span><span v-else>원칙은 프로젝트 주인만 고쳐요 · 읽기만 할 수 있어요</span></small>
           <button v-else class="save press" :disabled="saving || !dirty" data-testid="plan-save" @click="save">{{ saving ? '저장 중이에요' : '저장' }}</button>
         </footer>
       </div>
