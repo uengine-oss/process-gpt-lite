@@ -6007,24 +6007,28 @@ cd e2e && NODE_PATH=<…> ~/.claude/tools/lite/reclock.sh run instance-name -- e
 
 돌린 결과(2026-12-25): 단위 IN-U-01~08 8/8, DB IN-I-01~05 · PB-I-01~07 · WI-I-01~12 · 메일 흐름 13 · 메일 작업 폴더 11 — 48/48, 화면 F-IN-01~05 5/5 · F-WI-01~09 9/9 · F-PB-01~06 6/6. 실제 completion 의 `/generate-name`(로컬 qwen2.5-coder 7B)으로 한 · 영 이름 · 연락처가 든 본문 확인 — record.md 「시험」.
 
-### 212. 업무 기록(업무 원장) — 끝난 단계의 값이 업무 대상마다 쌓임 · 이벤트 소싱 · 데이터베이스/엑셀 · 통계 · 확인할 것 (변경 `openspec/changes/process-system-of-record`(ADR `design.md`, 운영 SQL 095 · `deploy.json`), 스펙 `process-record`)
+### 212. 회사 자료 — 회사마다의 실제 테이블 · 그림과 말로 고치기 · 주 프로세스와 고르는 칸 · 말로 묻는 통계 (변경 `openspec/changes/process-system-of-record`(ADR `design.md`, 계약 `pack.md`, 운영 SQL 095 · `deploy.json`), 스펙 `company-data`)
 
-파일: 서버 `server/test/records.test.js`(REC-U) · `records.integration.test.js`(REC-I, 실제 로컬 DB) · 재료 `test/fixtures/records.mjs` · `recordsWorker.mjs`, 화면 `e2e/tests/feature/process-records.spec.js`(F-PSR — 자기 스택 · 지어낸 회사). 사진은 change 의 `e2e/`.
+파일: 서버 `server/test/company-data.test.js`(셈만) · `company-data.integration.test.js` · `company-data-places.integration.test.js`(DB) · 재료 `test/fixtures/sor.mjs`, 화면 `e2e/tests/feature/company-data.spec.js` · `company-data-refs.spec.js`(F-PSR — 자기 스택 · 지어낸 회사). **시험이 스키마와 DB 계정을 만들고 지운다. 이 시험만의 DB 에서 돌린다**(함께 쓰는 로컬 Supabase 에서 돌리지 않는다). 사진은 change 의 `e2e/`.
+
+```bash
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/company-data.test.js test/company-data.integration.test.js test/company-data-places.integration.test.js
+cd e2e && ~/.claude/tools/lite/reclock.sh run psr -- npx playwright test --project=feature tests/feature/company-data.spec.js tests/feature/company-data-refs.spec.js --workers=1
+```
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
 |---|---|---|---|---|
-| 끝난 단계만(초안 · 검토 중 · 취소 빼고) · 두 엔진 | R2 | REC-I-01 · 13 · 17 | DB | ✅ |
-| 두 번 와도 한 번 · 다시 낸 단계 | R1 | REC-I-02 | DB | ✅ |
-| 서버 둘이 함께 · 이벤트와 상태 사이에서 죽음 | R1 · R2 | REC-I-03 · 04 | DB(프로세스 둘) | ✅ |
-| 처음부터 다시 만든 것 = 지금 것 | R1 | REC-U-05 · REC-I-05 | 단위 · DB | ✅ |
-| 고침이 만남(사람 ↔ 단계 · 사람 ↔ 사람) | R5 | REC-I-06 · F-PSR-02 · 05 | DB · feature | ✅ |
-| 저장소 둘 · 뒤처진 파일을 다른 서버가 다시 만듦 | R4 | REC-I-07 | DB | ✅ |
-| 기록이 바뀌는 사이 엑셀 저장: 칸마다 · 머리글이 바뀐 시트는 거절 | R5 | REC-U-06 · REC-I-08 · F-PSR-03 | 단위 · DB · feature | ✅(편집기는 대역) |
-| 보는 범위 · 민감 항목 · 켜기 권한 · 패널 앱의 길 막기 | R6 | REC-I-09 · 15 · F-PSR-06 | DB · feature | ✅ |
-| 연결 제안 → 확인 → 판 · 정의가 바뀜 · 꾸러미 | R3 · I3 | REC-U-01~03 · REC-I-10 · 16 · F-PSR-01 · 07 | 단위 · DB · feature | ✅ |
-| 같은 대상은 똑같을 때만 · 비슷한 것은 묻기 | R3 | REC-U-08 · REC-I-12 · F-PSR-05 | 단위 · DB · feature | ✅ |
-| 값 지우기 · 지워지지 않는 곳을 말함 | R7 | REC-I-11 · F-PSR-06 | DB · feature | ✅ |
-| 통계의 숫자 = 아는 재료 · 민감한 숫자는 3건부터 | R8 | REC-U-07 · REC-I-14 · F-PSR-04 | 단위 · DB · feature | ✅ |
-| PC 1280 · 휴대폰 390 · 밝게 · 어둡게 · 영어 | — | F-PSR-04 · 05 · 08 | feature | ✅ |
-| 진짜 이음오피스 편집기로 열고 저장 | R5 | — | — | ✗(편집기 서버를 띄우려면 비밀값이 필요해 대역으로 함) |
-| 실제 모델의 연결 제안 | R3 | — | — | ✗(이 작업 트리에 모델 설정이 없음) |
+| 회사 스키마 · 자료 계정이 닿지 못하는 곳 · 직접 고친 것의 이력 | D1 · D2 | DB 「DB 에 직접 들어가 …」 · 「다른 회사에서는 …」 | DB | ✅ |
+| DB 에서 바꾼 구조가 그대로 보임 | D3 | DB 「DB 에서 바로 만든 …」 · F-PSR-04 | DB · feature | ✅ |
+| 끝난 단계가 한 번만 · 두 서버 · 중간에 죽음 · 다시 낸 단계 · 두 엔진 | D4 | DB 「다시 돌려도 …」 외 5 · places 「회사 지도의 …」 | DB(두 작업자) | ✅(엔진은 대역) |
+| 주 프로세스 하나 | D5 | DB 「다른 프로세스는 남의 …」 | DB | ✅ |
+| 제안 → 확인 · 정의가 바뀜 | D6 | 단위 2 · F-PSR-01 | 단위 · feature | ✅(모델은 대역) |
+| 계획만 받고 SQL 은 서버가 · 끼워 넣기 | D7 | 단위 2 · DB 「이름과 값에 든 SQL …」 · F-PSR-03 | 단위 · DB · feature | ✅ |
+| 백업 · 대조 · 되돌리기 · 지운 테이블 되살리기 · 하루 한 벌 | D8 | DB 5 · places 1 | DB | ✅ |
+| 보는 사람 · 민감한 칸 · 제안만 하는 사람 | D9 | DB 3 · F-PSR-07 | DB · feature | ✅ |
+| 통화 · 빈 값 · 저장한 통계 | D10 | 단위 · F-PSR-02 | 단위 · feature | ✅ |
+| 엑셀: 칸마다 견주기 · 가져오기 | D11 | 단위 1 · DB 2 | 단위 · DB | ✅(편집기는 대역) |
+| 고객을 고르고 그 자리에서 등록 · 지워진 고객 거절 | D12 | F-PSR-09 · 10(`process-board-case-flow` D16 이 있어야 돎) | feature | ✅ |
+| 바깥 DB 읽기 · 회사 소유 DB 를 집으로 | D13 | DB 2 · places 1 · F-PSR-06 | DB · feature | ✅(로컬 Postgres) |
+| PC 1280 · 휴대폰 390 · 밝게 · 어둡게 · 영어 | — | F-PSR-01~08 | feature | ✅ |
+| 실제 모델 · 진짜 편집기 · 실제 엔진 · Supabase 클라우드 | — | — | — | ✗ |
