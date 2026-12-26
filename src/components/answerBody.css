@@ -1,0 +1,12 @@
+/* the Markdown inside an AI answer — the finished one (Message.vue) and the one being written (ChatColumn.vue): one look, so an answer keeps
+   its width and its lines when it is done (change wider-answer-width) */
+.md :deep(p) { margin: 0 0 .6em; } .md :deep(p:last-child) { margin: 0; }
+.md :deep(ul), .md :deep(ol) { margin: .2em 0 .6em; padding-left: 1.2em; }
+.md :deep(strong) { font-weight: 600; }
+.md :deep(code) { font-size: .9em; background: var(--cell-bg); padding: 1px 5px; border-radius: 6px; }
+.md :deep(h1), .md :deep(h2), .md :deep(h3) { font-size: 16px; font-weight: 600; margin: .6em 0 .3em; }
+/* a wide table or a long code block scrolls sideways inside the bubble; a cell breaks between words, never
+   inside a short one (the bubble's overflow-wrap:anywhere let the table squeeze "Chime" into "Chim/e") */
+.md :deep(table) { border-collapse: collapse; font-size: 14px; display: block; max-width: 100%; overflow-x: auto; } .md :deep(td), .md :deep(th) { padding: 4px 8px; border-bottom: 1px solid var(--hairline); overflow-wrap: normal; }
+.md :deep(pre) { max-width: 100%; overflow-x: auto; margin: .2em 0 .6em; padding: 10px 12px; border-radius: 12px; background: var(--cell-bg); font-size: 13.5px; line-height: 1.5; }
+.md :deep(pre code) { padding: 0; background: none; white-space: pre; overflow-wrap: normal; word-break: normal; }
