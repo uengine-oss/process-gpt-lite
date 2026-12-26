@@ -251,6 +251,9 @@ t('민감한 칸으로는 거르지도 묶지도 못하고, 적은 묶음의 숫
   for (const plan of [{ table: id, where: [{ column: 'pay', op: 'gt', value: 25 }] }, { table: id, group: [{ column: 'pay' }] }, { table: id, measures: [{ op: 'sum', column: 'pay' }], where: [{ column: 'n', op: 'is', value: '나' }] }]) await assert.rejects(S.stats.run(P.other, null, plan), (e) => e.code === 'sensitive')
   const r = await S.stats.run(P.other, null, { table: id, measures: [{ op: 'sum', column: 'pay' }], group: [{ column: 'n' }] }); assert.equal(r.hidden, true); assert.equal(r.rows.length, 0)
   assert.equal((await S.stats.run(P.other, null, { table: id, measures: [{ op: 'sum', column: 'pay' }] })).measures[0].total, '100')
+  // (rows that say nothing do not hide the one that does; and a largest value is one person's, whatever it is among)
+  for (const n of ['나', '나', '나']) await add(id, { n }); const q2 = await S.stats.run(P.other, null, { table: id, measures: [{ op: 'sum', column: 'pay' }], group: [{ column: 'n' }] }); assert.equal(q2.hidden, true); assert.ok(!JSON.stringify(q2).includes('40'))
+  for (const op of ['max', 'min']) await assert.rejects(S.stats.run(P.other, null, { table: id, measures: [{ op, column: 'pay' }] }), (e) => e.code === 'sensitive')
   assert.equal((await S.stats.run(P.boss, null, { table: id, measures: [{ op: 'sum', column: 'pay' }], group: [{ column: 'n' }] })).rows.length, 2)
 })
 t('이름과 값에 든 SQL 은 글자일 뿐이다', async () => {
@@ -434,6 +437,7 @@ t('다른 시스템의 DB 를 읽기만으로 연결해 가리키고 통계를 �
     await assert.rejects(DB.tx(wrong, {}, () => 1), (e) => /could not be reached/.test(e.message) && !/nobody_here|127\.|:1\b/.test(e.message)); await DB.forgetPool(wrong.id)
     assert.equal((await S.model(P.other)).places.find((p) => p.connection === id).tables.length, 0, '정하기 전에는 관리자만')
     await S.outside.describe(P.boss, id, { tables: { dept: { label: '부서', see: 'team', title: 'title', columns: { title: { label: '이름', sensitive: false }, code: { sensitive: false } } }, item: { label: '품목', see: 'team', columns: { dept_code: { label: '부서', sensitive: false }, price: { label: '값', kind: 'money', sensitive: false }, made: { sensitive: false } } } } })
+    await S.outside.describe(P.boss, id, { tables: { item: { columns: { price: { sensitive: true } } } } }); assert.equal((await S.stats.run(P.other, id, { table: 'item', measures: [{ op: 'sum', column: 'price' }] })).hidden, true); await S.outside.describe(P.boss, id, { tables: { item: { columns: { price: { sensitive: false } } } } })
     const l = await S.rows.list(P.other, id, 'dept'); assert.equal(l.total, 2); assert.equal(l.rows[0].vals['name:head'], null); assert.ok((await S.rows.list(P.boss, id, 'dept')).rows[0].vals['name:head'])
     const s = await S.stats.run(P.other, id, { table: 'item', measures: [{ op: 'sum', column: 'price' }], group: [{ column: 'dept_code' }] }); assert.deepEqual(s.rows.map((r) => [r.labels[0], r.values[0]]), [['생산', '150'], ['품질', null]])
     for (const f of [() => S.rows.add(P.boss, id, 'dept', { vals: { code: 'C' } }), () => S.rows.edit(P.boss, id, 'dept', 'A', { vals: { title: 'x' } }), () => S.rows.remove(P.boss, id, 'dept', 'A'), () => S.apply(P.boss, { connection: id, ops: [{ op: 'drop_table', table: 'dept' }] })]) await assert.rejects(f(), (e) => e.status === 403)

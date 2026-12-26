@@ -109,7 +109,8 @@ export function compile(conn, cat, p, w, sees) {
   const secret = parts(p).filter((x) => { const m = sees.get(x.table.id); return (x.column.sensitive || x.to?.sensitive || x.steps.some((c) => c.sensitive)) && !m?.open })
   // what is hidden must not be found by asking: no filter, no group by a sensitive column, and no filter at all beside a sensitive number
   // (nor a sensitive number of the rows it points to: three rows here may all point to the same one there)
-  if (secret.some((x) => x.steps.length || p.where.includes(x) || p.group.includes(x) || x === p.currency) || (secret.length && p.where.length)) throw err(403, L('민감한 칸이 들어 있어서 이렇게는 볼 수 없어요. 관리하는 사람에게 물어봐 주세요.', "This includes a sensitive column, so it can't be shown this way. Ask its managers."), 'sensitive')
+  // (nor the largest or smallest: that is one person's value, however many rows it was found among)
+  if (secret.some((x) => x.steps.length || ['min', 'max'].includes(x.op) || p.where.includes(x) || p.group.includes(x) || x === p.currency) || (secret.length && p.where.length)) throw err(403, L('민감한 칸이 들어 있어서 이렇게는 볼 수 없어요. 관리하는 사람에게 물어봐 주세요.', "This includes a sensitive column, so it can't be shown this way. Ask its managers."), 'sensitive')
   for (const x of parts(p)) for (const c of x.steps) if (c.sensitive && !sees.get(p.table.id)?.open) throw err(403, L('민감한 칸이 들어 있어서 이렇게는 볼 수 없어요. 관리하는 사람에게 물어봐 주세요.', "This includes a sensitive column, so it can't be shown this way. Ask its managers."), 'sensitive')
   const time = (c, x) => (c.kind === 'datetime' ? `(${x}${c.type === 'timestamp without time zone' ? '' : " at time zone 'Asia/Seoul'"})` : `${x}::timestamp`)
   const add = (v) => { params.push(v); return params.length }
@@ -125,16 +126,17 @@ export function compile(conn, cat, p, w, sees) {
   }
   const FORMAT = { day: 'YYYY-MM-DD', week: 'YYYY-MM-DD', month: 'YYYY-MM', quarter: 'YYYY-"Q"Q', year: 'YYYY' }
   const keys = [...p.group, ...(p.currency ? [p.currency] : [])].map((g) => { const a = alias(g), x = `${a}.${quoted(g.column.name)}`; return g.by ? `to_char(date_trunc('${g.by}', ${time(g.column, x)}), '${FORMAT[g.by]}')` : g.column.kind === 'choice' || isText(g.column.kind) ? `nullif(btrim(${x}), '')` : `${show(g.column, `${a}.`)}::text` })
+  // how many rows had a value to count, and how many of those are not this person's own: what a sensitive number is judged by (stats.js)
+  const own_ = conn.kind === 'outside' ? 'false' : secret.length ? AC.mineSql(conn, p.table, w, 's', params) : null, theirs = (m, i, valued) => (secret.includes(m) ? `, count(*) filter (where ${valued} and not (${own_}))::int as o${i}` : '')
   const cols = p.measures.map((m, i) => {
     if (m.op === 'count') return `count(*)::text as v${i}, count(*)::int as n${i}`
     const a = alias(m), x = `${a}.${quoted(m.column.name)}`
-    if (m.op === 'duration') { const from = time(m.column, x), to = time(m.to, `${a}.${quoted(m.to.name)}`); return `round(avg(extract(epoch from (${to} - ${from})) / 3600) filter (where ${to} >= ${from}), 1)::text as v${i}, count(*) filter (where ${to} >= ${from})::int as n${i}` }
+    if (m.op === 'duration') { const from = time(m.column, x), to = time(m.to, `${a}.${quoted(m.to.name)}`); return `round(avg(extract(epoch from (${to} - ${from})) / 3600) filter (where ${to} >= ${from}), 1)::text as v${i}, count(*) filter (where ${to} >= ${from})::int as n${i}${theirs(m, i, `${to} >= ${from}`)}` }
     const v = isNumeric(m.column.kind) ? (m.op === 'avg' ? `round(avg(${x}::numeric), 2)` : `${m.op}(${x}::numeric)`) : show({ ...m.column, name: m.column.name }, '').replace(quoted(m.column.name), `${m.op}(${x})`)
-    return `${v}::text as v${i}, count(${x})::int as n${i}`
+    return `${v}::text as v${i}, count(${x})::int as n${i}${theirs(m, i, `${x} is not null`)}`
   })
-  const others = secret.length ? `, count(*) filter (where not (${AC.mineSql(conn, p.table, w, 's', params)}))::int as others` : ''
-  const sql = `select ${keys.map((k, i) => `${k} as k${i}, `).join('')}${cols.join(', ')}, count(*)::int as n${others} from ${at(cat, p.table)} s ${joins.join(' ')} ${conds.length ? `where ${conds.join(' and ')}` : ''}${keys.length ? ` group by ${keys.map((_, i) => i + 1).join(', ')}` : ''} limit ${LIMITS.rows + 1}`
-  return { sql, params, secret: secret.length > 0 }
+  const sql = `select ${keys.map((k, i) => `${k} as k${i}, `).join('')}${cols.join(', ')}, count(*)::int as n from ${at(cat, p.table)} s ${joins.join(' ')} ${conds.length ? `where ${conds.join(' and ')}` : ''}${keys.length ? ` group by ${keys.map((_, i) => i + 1).join(', ')}` : ''} limit ${LIMITS.rows + 1}`
+  return { sql, params, secret: p.measures.map((m, i) => (secret.includes(m) ? i : -1)).filter((i) => i >= 0) }
 }
 
 // ---------- what was counted, in plain words: made from the plan, never by the model ----------

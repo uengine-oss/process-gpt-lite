@@ -34,7 +34,7 @@ export async function run(user, connId, plan, given = {}) {
   const base = { title: plan.name || Q.titleFor(cat, p), explain: Q.explain(cat, p), plan: Q.keep(p), connection: conn.id, table: { id: p.table.id, label: p.table.label }, chart: p.chart || (!p.group.length ? 'number' : p.group[0].by ? 'line' : 'bar'), limited: sees.get(p.table.id).sees === 'case' }
   // a number over a sensitive column, for someone who may not see all of it: every group needs several rows that are not theirs alone; one small
   // group hides them all (what is missing would come out by subtraction)
-  if (s.secret && rows.some((r) => r.n > 0 && (r.n < Q.K || (r.others > 0 && r.others < Q.K)))) return { ...base, hidden: true, rows: [], notes: [L(`민감한 숫자라서 ${Q.K}건보다 적은 묶음이 있으면 보여 드리지 않아요.`, `These are sensitive numbers: nothing is shown when a group has fewer than ${Q.K} rows.`)] }
+  if (s.secret.some((i) => rows.some((r) => r[`n${i}`] > 0 && (r[`n${i}`] < Q.K || (r[`o${i}`] > 0 && r[`o${i}`] < Q.K))))) return { ...base, hidden: true, rows: [], notes: [L(`민감한 숫자라서 ${Q.K}건보다 적은 묶음이 있으면 보여 드리지 않아요.`, `These are sensitive numbers: nothing is shown when a group has fewer than ${Q.K} rows.`)] }
   // ids → names a person reads
   const names = []
   for (const [i, g] of groups.entries()) {
