@@ -21,6 +21,12 @@ test('REC-U-01 a step\'s fields come from its form, else its outputs; a key is n
   assert.deepEqual(out.map((f) => f.type), ['number', 'text', 'file'])
   assert.equal(out[1].key, S.outputKey({ name: '검토 의견' }))
   assert.match(out[1].key, /^o_[0-9a-f]{8}$/)
+  // the same rule as the step's screen: bare words are no items, a key that can't be bound or is reserved gives way to one of the name
+  assert.deepEqual(S.fieldsOfStep({ outputs: ['검토 결과', null, { name: ' ' }] }, null), [])
+  const h = S.outputKey({ name: '단가' })
+  for (const k of ['result', 'summary', 'title', 'checkpoints', 'mail', 'assumptions', 'a2ui', 'checkpointCheck', 'checkpointsChecked', 'doneCheck', 'doneChecked', 'extra', '1a', 'a-b', '가격', 'a'.repeat(49)]) assert.equal(S.outputKey({ key: k, name: '단가' }), h, k)
+  for (const k of ['price', 'Price_1', 'a'.repeat(48)]) assert.equal(S.outputKey({ key: k, name: '단가' }), k)
+  assert.deepEqual(S.fieldsOfStep({ outputs: [{ key: '가격' }, { name: ' 단가 ', type: 'number-field' }] }, null).map((f) => [f.key, f.name, f.type]), [[S.outputKey({ name: '가격' }), '가격', 'text'], [h, '단가', 'number']])
   // I1: the way chosen, and the model's own parts are not items
   const r = S.readOutput({ d_form: { amount: 3, result: '글', extra: { x: 1 }, a2ui: { event: 'submit', button: '승인', way: { kind: 'flow', toId: 'close', toName: '수주 확인' } } } }, 'd_form')
   assert.deepEqual(r.values, { amount: 3, result: '글' })

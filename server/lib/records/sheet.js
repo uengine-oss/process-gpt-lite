@@ -10,6 +10,7 @@ import ExcelJS from 'exceljs'
 import { config } from '../../config.js'
 import { admin, q } from '../supa.js'
 import * as X from '../panelApps/sheet.js'
+import { fetchSaved } from '../panelApps/service.js'
 import { L } from '../lang.js'
 import { assertNoLink } from '../noLinks.js'
 import * as FD from '../folders/service.js'
@@ -246,15 +247,6 @@ export async function open(user, rec, type) {
   clearCopies(rec).catch((e) => console.warn('[records] copies', e.message))
   const b = await bytesFor(user, rec, type)
   return { url: await upload(rec, b.buf), name: `${rec.title} · ${b.object.label}.xlsx`.replace(/[\\/:*?"<>|]+/g, ' '), seq: b.seq, count: b.count, hidden: b.object.fields.filter((f) => MP.isSensitive(f)).map((f) => f.label) }
-}
-async function fetchSaved(url) {
-  let u
-  try { u = new URL(String(url || '')) } catch { throw err(400, L('저장한 시트 주소가 올바르지 않아요.', 'The saved sheet address is not valid.')) }
-  const base = new URL(config.supabaseUrl)
-  if (!u.pathname.startsWith('/storage/v1/object/') || (u.host !== base.host && !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(u.host))) throw err(400, L('저장한 시트 주소가 올바르지 않아요.', 'The saved sheet address is not valid.'))
-  const res = await fetch(new URL(u.pathname + u.search, base))
-  if (!res.ok) throw err(502, L(`저장한 시트를 받지 못했어요(${res.status}).`, `I couldn't fetch the saved sheet (${res.status}).`))
-  return Buffer.from(await res.arrayBuffer())
 }
 export async function saveBytes(user, rec, type, buf, { seq = 0 } = {}) {
   const hash = sha(Buffer.concat([Buffer.from(String(user.id)), buf])).slice(0, 24)

@@ -389,8 +389,9 @@ export async function sheetCopy(user, id) {
 
 // the editor saved an edited copy to storage: it becomes the folder's file (unless the panel
 // changed the file since the editor opened it — then nothing is overwritten)
-async function fetchSaved(url) {
-  const u = new URL(String(url || ''))
+export async function fetchSaved(url) {
+  let u
+  try { u = new URL(String(url || '')) } catch { throw err(400, L('저장한 시트 주소가 올바르지 않아요.', 'The saved sheet address is not valid.')) }
   const base = new URL(config.supabaseUrl)
   if (!u.pathname.startsWith('/storage/v1/object/') || (u.host !== base.host && !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(u.host))) throw err(400, L('저장한 시트 주소가 올바르지 않아요.', 'The saved sheet address is not valid.'))
   const fetchFrom = u.host === base.host ? u : new URL(u.pathname + u.search, base)
