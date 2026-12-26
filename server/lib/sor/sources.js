@@ -1,4 +1,4 @@
-// 회사 자료 — 정의가 적은 칸과 끝난 단계의 값을 읽는 곳(change process-system-of-record, 계약 I1 · I2 · I5).
+// 회사 자료 — 정의가 적은 칸과 끝난 단계의 값을 읽는 곳(change process-system-of-record, 계약 I1 · I2 · I6).
 //   I2 단계의 항목 목록   양식 칸(key · text · type · items) 또는 activity.outputs[{key, name, type, format, options}]. key 없는 남길 것은
 //                        o_ + sha1(name) 앞 8자 — 뜻을 읽지 않고, 같은 이름이면 늘 같은 key
 //   I1 끝난 단계의 값     todolist.output[<formId>] = {<key>: 값, result, extra?, <파일 key>: {url, name}, a2ui: {event, button, way: {kind, toId, toName}, at}}
@@ -45,7 +45,7 @@ export function optionsOf(items) {
   }
   return out.filter((o) => o.label.trim())
 }
-// a reference (계약 I5): type 'ref' + table = the id of the table its rows are picked from. Its value is {id, name}
+// a reference (계약 I6): type 'ref' + table = the id of the table its rows are picked from. Its value is {id, name}
 function fieldOf({ key, name, type, options, format, table }) {
   const opts = optionsOf(options)
   const kind = String(type || '').trim().toLowerCase()

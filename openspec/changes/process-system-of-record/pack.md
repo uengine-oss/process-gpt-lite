@@ -1,4 +1,4 @@
-# 꾸러미와 고르는 칸 — 다른 change 가 따를 계약 (I3 · I5)
+# 꾸러미와 고르는 칸 — 다른 change 가 따를 계약 (I3 · I6)
 
 회사 자료(`server/lib/sor`)와 만나는 change 가 읽는 문서다. `process-board-case-flow`(고르는 칸)와 `company-process-examples`(예제)가 쓴다. 본보기는 `server/test/fixtures/sor.mjs` 의 `PACKS` 이고 시험이 그대로 돌린다.
 
@@ -31,7 +31,7 @@
 - 주 프로세스가 아닌 프로세스는 남의 테이블 열에 이을 수 없다. 확인할 때와 쓸 때 서버가 두 번 막는다.
 - 저장한 통계의 계획은 `server/lib/sor/query.js` 머리글의 꼴이다. 화면의 통계는 볼 때마다 새로 셈한다.
 
-## I5 고르는 칸
+## I6 고르는 칸
 
 단계의 칸이 고르는 칸이 되는 길은 둘이다: 그 칸이 참조 열이나 `$row` 에 이어져 있거나, 정의의 칸이 `type: 'ref'` 와 `table: '<테이블 id>'` 를 적는다. 화면의 값과 산출물의 값은 `{ id, name }` 이다.
 

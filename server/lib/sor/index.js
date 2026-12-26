@@ -1,6 +1,6 @@
 // 회사 자료(회사의 System of Record) — 화면과 다른 모듈이 부르는 곳(change process-system-of-record, data-architecture.md).
 //   업무 자료는 회사마다의 실제 테이블이다(db.js · provision.js · catalog.js). 진행 보드는 이것을 읽지 않는다.
-//   다른 모듈이 쓰는 계약(I3 · I5): installPack(procKey, pack) · linkFor(procKey) · refsFor(user, {kind, key, step}) · pick(...) · madeBy(...)
+//   다른 모듈이 쓰는 계약(I3 · I6): installPack(procKey, pack) · linkFor(procKey) · refsFor(user, {kind, key, step}) · pick(...) · madeBy(...)
 import { config } from '../../config.js'
 import { q } from '../supa.js'
 import { namesOf } from '../people.js'
@@ -194,7 +194,7 @@ export async function namesToMatch(user, { table, column, into }) {
   })
 }
 
-// ---------- 다른 모듈이 부르는 것 (I3 · I5) ----------
+// ---------- 다른 모듈이 부르는 것 (I3 · I6) ----------
 // pack = {ops: [add_table …], links, tables, owns, queries} — the ids of its tables and columns are its own and never change (문서: pack.md)
 export async function installPack(procKey, pack) {
   if (!pack || typeof pack !== 'object' || !Array.isArray(pack.ops) || !Array.isArray(pack.links)) throw err(400, L('꾸러미의 모양이 올바르지 않아요.', 'The pack is not in a valid form.'), 'pack')

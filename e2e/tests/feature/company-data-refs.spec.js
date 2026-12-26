@@ -1,4 +1,4 @@
-// 고르는 칸을 진짜 회사 자료와 함께 (change process-system-of-record 계약 I5 · process-board-case-flow D16) — 두 change 의 코드가 모두 있어야 돈다(없으면 건너뜀).
+// 고르는 칸을 진짜 회사 자료와 함께 (change process-system-of-record 계약 I6 · process-board-case-flow D16) — 두 change 의 코드가 모두 있어야 돈다(없으면 건너뜀).
 //   F-PSR-09 (PC) 접수 양식에서 고객을 찾아서 고른다 · 없으면 그 자리에서 고객사 등록을 시작하고, 등록이 끝나면 저절로 골라진다 · 고객별 인시던트 수에 바로 세어진다
 //   F-PSR-10 (휴대폰) 업무 화면의 고르는 칸 · 다른 사람이 지운 고객은 낼 때 거절된다
 // 엔진은 e2e/lib/fakeCompletion.js. 회사와 사람은 지어낸 것. 이 시험만의 DB 에서 돌린다.

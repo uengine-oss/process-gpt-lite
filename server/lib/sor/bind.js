@@ -245,7 +245,7 @@ export async function checkDefinition(p) {
   return change
 }
 
-// ---------- 계약 I5: which fields of a step are picked from a table ----------
+// ---------- 계약 I6: which fields of a step are picked from a table ----------
 // from the links and the relations as they are now, or from the definition's own type 'ref' — nothing is kept beside the definition.
 // → {<칸의 key>: {table, label, title, required, main: {kind, key, name} | null}}
 export async function refsFor(user, { kind, key, step = null }) {
