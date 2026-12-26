@@ -88,6 +88,16 @@ export async function uploadAttachment(file, { signal } = {}) {
   return r.json()
 }
 
+// a file as the body of a call of ours (its bytes, no JSON) → the answer
+export async function sendFile(path, file) {
+  const go = () => fetch(`${BASE}/api${path}`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream', Authorization: `Bearer ${auth.get()?.session?.access_token || ''}` } })
+  let r = await go()
+  if (r.status === 401 && await refreshToken()) r = await go()
+  const j = await r.json().catch(() => null)
+  if (!r.ok) throw Object.assign(new Error(r.status === 413 ? '20MB 보다 큰 파일은 읽을 수 없어요.' : j?.error || '올리지 못했어요.'), { status: r.status })
+  return j
+}
+
 // A file sent from the computer in the messenger (POST /api/team/uploads → my file card {id, name, size, type}), with how much has
 // gone (onProgress(0..1)): XHR, because fetch says nothing about an upload's progress. The body goes as octet-stream with the type in
 // X-File-Type (a .json file is not taken by the server's JSON parser). abort: the returned promise's .abort().
@@ -233,6 +243,9 @@ const EVENT_TYPES = ['message', 'thread', 'action', 'panel', 'panel.deleted', 'p
   // a project's milestones changed — filled, updated after a turn, said in the room, an undo (server lib/projectMilestones.js): the panel
   // loads them again (ProjectMilestones.vue)
   'projectMilestones',
+  // a project's goals changed — set, a checkpoint confirmed, found after a turn, an undo (server lib/projectGoals.js): the panel and the sheet
+  // load them again (ProjectGoals.vue · ProjectGoalsSheet.vue)
+  'projectGoals',
   // the agent opened a file of this conversation in the office panel (server lib/officeOpen.js office_open): the screen that asked opens it
   'office.open']
 // Live events over SSE; if the stream never says hello (a proxy in front holding it back, as

@@ -146,6 +146,11 @@ export async function learnHabits(task, deps = {}) {
   const project = deps.project || (async (u, t) => (await import('./projectNote.js')).habitsFor(u, t))
   const ownOf = deps.own || (async (u) => (await import('./browserHabitsOwn.js')).habitsFor(u))
   const inProject = await Promise.resolve(project(task.userId, task.threadId)).catch(() => null)
+  // (their own project whose principles cannot be changed here — lib/projectNote.js habitsFor: nothing is kept, so nothing is asked)
+  if (inProject?.refused) {
+    console.log(`[browser-habits] task ${task.id}: the project's principles cannot be changed — nothing asked`)
+    return []
+  }
   const scope = inProject ? 'project' : 'own'
   const mine = inProject || await Promise.resolve(ownOf(task.userId)).catch(() => null)
   if (!mine) {

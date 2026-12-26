@@ -1,0 +1,11 @@
+{
+  "prod_sql": [
+    {
+      "file": "server/sql/096_project_goals.sql",
+      "verify": "server/sql/verify/096_project_goals.sql"
+    }
+  ],
+  "deploy_check": {
+    "workflow": "process-gpt-lite-build-and-deploy"
+  }
+}

@@ -449,7 +449,7 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     const phone = opts === PHONE
     judged.length = 0
     // a project room of 한지우's with the rule she set (the room's notice message — server lib/roomRules.js)
-    const [room] = await S.q(`insert into pro_threads (user_id, kind, title) values ($1, 'project', '링크 슬라이드') returning id`, [A.id])
+    const [room] = await S.q(`with t as (insert into pro_threads (user_id, kind, title) values ($1, 'project', '링크 슬라이드') returning *), p as (insert into pro_projects(id, kind, tenant_id) select id, kind, '${TENANT}' from t) select id from t`, [A.id])
     await S.q(`insert into pro_messages(thread_id, role, kind, content) values ($1, 'agent', 'text', $2)`, [room.id,
       { text: '알겠습니다. 이 방에 올리시는 유튜브 링크는 앞으로 바로 처리할게요.', roomRule: { said: RULE_SAID, action: '이 링크를 노트 사이트의 소스로 넣는다', runs: 0, by: A.id } }])
     const p = await open(browser, A, opts, `/projects/${room.id}`)
@@ -645,7 +645,7 @@ test('F-AB-19 PC: 프로젝트 방에서 승인한 지우기 → 「프로젝트
   // (the person's own browser memory starts empty: a habit of theirs on this site — F-AB-20's, any room — would cover the removal here)
   await S.q('update pro_profile set browser_allows = null where user_id=$1', [A.id])
   const plan = { v: 1, intent: '노트 사이트의 노트북 목록을 관리한다', deliverables: [], tools: [], constraints: [], decisions: [], editedBy: 'assistant' }
-  const [{ id: room }] = await S.q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning id`, [A.id, '노트북 정리'])
+  const [{ id: room }] = await S.q(`with t as (insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning *), p as (insert into pro_projects(id, kind, tenant_id) select id, kind, '${TENANT}' from t) select id from t`, [A.id, '노트북 정리'])
   await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'system','note',$2)`, [room, { projectNote: plan }])
   const p = await open(browser, A, DESK, `/projects/${room}`)
   await send(p, ASK.sweep)
@@ -658,9 +658,10 @@ test('F-AB-19 PC: 프로젝트 방에서 승인한 지우기 → 「프로젝트
   await expect(chip.getByTestId('plan-change-text')).toContainText(`프로젝트 원칙에 습관으로 남겼어요: ${LAN} — ${HABIT_LINE}`, { timeout: 30_000 })
   await expect(chip.getByTestId('plan-change-undo')).toBeVisible()
   expect(judged.filter((j) => j.kind === 'habit').map((j) => [j.model, j.approved])).toEqual([['front-fake', true]])
-  const [note] = await S.q(`select content->'projectNote' as n from pro_messages where thread_id=$1 and kind='note' and content ? 'projectNote' order by created_at desc limit 1`, [room])
-  expect(note.n.habits).toEqual([expect.objectContaining({ text: HABIT_LINE, site: LAN, how: 'approved', by: A.id })])
-  expect(note.n.change.kind).toBe('habit')
+  const planNow = () => S.api(A.token, `/threads/${room}/note`)
+  const learned = await planNow()
+  expect(learned.note.habits).toEqual([expect.objectContaining({ text: HABIT_LINE, site: LAN, how: 'approved', by: A.id })])
+  expect(learned.history[0].kind).toBe('habit')
   await shot(p, 'f-ab-19-pc-habit-chip')
   // the sheet: 「브라우저 습관」 with its site and how it came
   await p.getByTestId('project-plan-chip').click()
@@ -688,14 +689,14 @@ test('F-AB-19 PC: 프로젝트 방에서 승인한 지우기 → 「프로젝트
   // 되돌리기 on the chip: the habit is out, and the next run asks again
   await chip.getByTestId('plan-change-undo').click()
   await expect(chip.getByTestId('plan-change-undone')).toHaveText('되돌렸어요', { timeout: 15_000 })
-  const [after] = await S.q(`select content->'projectNote' as n from pro_messages where thread_id=$1 and kind='note' and content ? 'projectNote' order by created_at desc limit 1`, [room])
-  expect(after.n.habits).toEqual([])
+  const after = await planNow()
+  expect(after.note.habits).toEqual([])
   // (taken back: kept so the same line on that site is not learned again — lib/projectNote.js habitsOff)
-  expect(after.n.habitsOff).toEqual([{ text: HABIT_LINE, site: LAN }])
+  expect(after.note.habitsOff).toEqual([{ text: HABIT_LINE, site: LAN }])
   expect(p.errors).toEqual([])
   await p.context().close()
   // the phone's sheet: a habit and its line of where it came from fit at 390
-  await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'system','note',$2)`, [room, { projectNote: { ...plan, habits: [{ text: HABIT_LINE, site: LAN, how: 'shown', by: A.id, at: new Date().toISOString() }] } }])
+  await S.q(`update pro_project_principles set how='shown', removed_at=null, removed_by_kind=null where project_id=$1 and kind='habit'`, [room])
   const m = await open(browser, A, PHONE, `/projects/${room}`)
   await m.getByTestId('project-plan-chip').click()
   const ms = m.getByTestId('project-plan-sheet')

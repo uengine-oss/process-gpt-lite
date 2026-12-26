@@ -16,6 +16,9 @@ import { runTurn, delegate, stopTurns, onceTurn, resumeTask, taskWordsOf } from 
 import { turnRoutes } from './lib/turnPlan.js'
 import { projectNoteRoutes } from './routes/projectNote.js'
 import { projectMilestoneRoutes } from './routes/projectMilestones.js'
+import { projectGoalRoutes } from './routes/projectGoals.js'
+import { projectChangeRoutes } from './routes/projectChanges.js'
+import { createProject } from './lib/projectStore.js'
 import { driveSyncRoutes } from './routes/driveSync.js'
 import { startDriveSync } from './lib/driveSyncWorker.js'
 import { startPdfPageWorker, workerOn as pdfPageWorkerOn } from './lib/pdfPageJobs.js'
@@ -85,7 +88,7 @@ import * as TF from './lib/folders/threadFolders.js'
 import * as PF from './lib/folders/projectFolder.js'
 import * as PT from './lib/projectTopics.js'
 import { panelAppRoutes } from './routes/panelApps.js'
-import { recordRoutes } from './routes/records.js'
+import { sorRoutes } from './routes/sor.js'
 import { sheetPanelRoutes } from './routes/sheetPanels.js'
 import { teamRoutes } from './routes/team.js'
 // 프로세스 보드 — a Lite process's cases as a kanban: requests, the card's conversation, approvals (change process-kanban-sales-example)
@@ -117,7 +120,7 @@ import { personWayRoutes } from './routes/personWays.js'
 // 약속 알림: plans agreed in mail and team rooms, reminded when they come (lib/agenda/*)
 import { agendaRoutes } from './routes/agenda.js'
 import { startAgendaTicker } from './lib/agenda/fire.js'
-import { startRecords } from './lib/records/catchup.js'
+import { start as startCompanyData } from './lib/sor/outbox.js'
 import { ontologyRoutes } from './routes/ontology.js'
 import { ontologyLaneRoutes } from './routes/ontologyLanes.js'
 import { scenarioMailRoutes } from './routes/scenario-mail.js'
@@ -594,8 +597,8 @@ app.use('/api', folderRoutes(auth))
 // 폴더에 정리: a document that came in, suggested a folder by the judge and filed there (routes/filing.js)
 app.use('/api', filingRoutes(auth))
 app.use('/api', panelAppRoutes(auth))
-// 업무 원장: records kept by running a process (lib/records — change process-system-of-record)
-app.use('/api', recordRoutes(auth))
+// 회사 자료: the company's own tables, filled by its processes (lib/sor — change process-system-of-record)
+app.use('/api', sorRoutes(auth))
 // a Home panel bound to a Google sheet: its rows and a new row, with the owner's own Google connection (routes/sheetPanels.js)
 app.use('/api', sheetPanelRoutes(auth))
 // the Google connection and the signed-in account (GET /api/auth/google/status — lib/googleAccount.js)
@@ -762,7 +765,7 @@ app.post('/api/threads', auth, async (req, res) => {
   // comes: waiting for it first left a new project with nothing on screen for 20 s (recording 2026-11-21)
   const text = String(req.body.text || '')
   const draft = projectDraftTitle(text)
-  const [row] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning *`, [req.user.id, draft])
+  const row = await createProject({ userId: req.user.id, title: draft })
   if (picks) {
     // (a refusal while laying it down — the work kit could not be laid down: no project after all, the room goes and the person is told)
     try { row.folder = await TF.linkStart(req.user, row, picks) } catch (e) {
@@ -812,6 +815,10 @@ app.use('/api', turnRoutes(auth, { thread: PM.projectFor }))
 app.use('/api', projectNoteRoutes(auth))
 // 프로젝트 마일스톤(lib/projectMilestones.js): GET · POST /threads/:id/milestones, PATCH · DELETE /threads/:id/milestones/:item, POST /threads/:id/milestones/revert
 app.use('/api', projectMilestoneRoutes(auth))
+// 프로젝트 목표(lib/projectGoals.js): GET · PUT /threads/:id/goals, POST …/{interview, draft, checks/:check, kpi/:goal, revert, wires/:wire/skills, wires/:wire/skills/outside}
+app.use('/api', projectGoalRoutes(auth))
+// what a project's chips say (content.projectChange = { changeId } — lib/projectStore.js)
+app.use('/api', projectChangeRoutes(auth))
 // 프로젝트 산출물 구글 드라이브 동기화 · 아카이브(lib/driveSync.js): GET · POST · DELETE /threads/:id/drive-sync, POST …/{now, overwrite, restart, postpone,
 // archive, restore}, GET …/file?path=
 app.use('/api', driveSyncRoutes(auth))
@@ -1642,9 +1649,9 @@ const server = app.listen(config.port, async () => {
   if (!background && process.env.PRO_NOTIFY_FEED === '1') notify.startNotificationFeed()
   // the reminders of plans (lib/agenda/fire.js): every minute; a test stack with PRO_BACKGROUND=0 runs it with PRO_AGENDA_TICK_MS
   if (background || process.env.PRO_AGENDA_TICK_MS) asJob('agenda_tick', () => startAgendaTicker(forEachTenant))
-  // process records catch up with the finished steps (lib/records/catchup.js): any number of servers, one at a time per record. A test stack
-  // without the background runs it by giving PRO_RECORDS_TICK_MS
-  if (background || process.env.PRO_RECORDS_TICK_MS) asJob('record_sweep', () => startRecords())
+  // finished steps go into the company's own tables (lib/sor/outbox.js): any number of servers, one at a time per process. A test stack
+  // without the background runs it by giving PRO_SOR_TICK_MS
+  if (background || process.env.PRO_SOR_TICK_MS) asJob('company_data', () => startCompanyData())
   // a step whose definition says so has its file drafted as it opens (lib/drafts/auto.js): any number of servers, one writing per step
   if (background || process.env.PRO_DRAFT_TICK_MS) asJob('step_draft', () => startAutoDrafts())
   // projects kept in step with their owner's Google Drive, archived once over (lib/driveSyncWorker.js — PRO_DRIVE_SYNC, PRO_DRIVE_SYNC_TICK_SEC;

@@ -6016,8 +6016,17 @@ cd server && node --test test/board-case-flow.test.js                           
 cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/board-case-flow.integration.test.js          # CF-I-01~14 (DB)
 cd server && node --test test/board-case-flow-fields.test.js                                                                     # CF-K-01~09
 cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/board-case-flow-screen.integration.test.js   # CF-A · S · D · P · W (DB)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/board-case-flow-refs.integration.test.js     # CF-R-01~05 고르는 칸 (DB)
 cd e2e && ~/.claude/tools/lite/reclock.sh run pbcf -- npx playwright test --project=feature tests/feature/process-board-case-flow.spec.js --workers=1   # F-PCF-01~08
 cd e2e && ~/.claude/tools/lite/reclock.sh run pbss -- npx playwright test --project=feature tests/feature/process-board-step-screen.spec.js --workers=1 # F-PSS-01~07
+### 212. 프로젝트 목표 — 관점 셋 · 줄 일곱의 단계(퍼센트 없음), 질문으로 정하기, AI 는 근거를 찾아 제안하고 주인이 확인, 멈춘 줄에 스킬 추천 (변경 `openspec/changes/project-goals-alignment`, 스펙 `project-goals`)
+
+근거: change `project-goals-alignment` 의 proposal — 「퍼센트가 아니라 어느 단계까지 갖춰졌는지」 · 「막힌 관점에는 맞는 스킬을 안팎에서」. 자기 스택(BFF + DB + Vite)에서 화면 · 저장 · 폴더 가져오기(git)는 진짜로 돈다. **대역**: 모델의 답(질문 · 초안 · 제안 · 순위), 판정 서버, deepagents, 바깥 스킬 목록과 SKILL.md(`e2e/lib/goalsOutside.mjs` — 나가려던 요청을 적어 두고 시험이 읽음), GitHub(`server/test/fixtures/fakeGithub.mjs`). 「며칠째 멈춤」은 DB 에 날짜를 앞당겨 넣어 만든다. 사진은 `openspec/specs/project-goals/e2e/results/`.
+
+```bash
+cd server && node --test test/goalsUi.test.js test/panelFolds.test.js test/i18n-dictionary.test.js      # GOU-U-01~09 · PPF-U-01~09
+cd e2e && ~/.claude/tools/lite/reclock.sh run goals-e2e -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-goals.spec.js   # F-PGO-01~12
+cd e2e && ~/.claude/tools/lite/reclock.sh run goals-regress -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-panel-files-room.spec.js tests/feature/milestone-edit.spec.js tests/feature/project-milestones.spec.js   # 같은 패널의 회귀
 ```
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
@@ -6043,6 +6052,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pbss -- npx playwright test --proj
 | 가는 곳은 확실할 때만(모든 길에 식 · 판이 같음) · 화면이 말한 길 = 엔진이 셈한 길 | 설계 D9 | CF-K-05 · CF-S-02 · F-PSS-01 | 단위 · DB · feature | ✅(엔진은 대역) |
 | 스냅샷 정의로 도는 건의 갈래 단추 — 결정이 값으로 가고 식 하나만 참 | 설계 D9 | CF-I-14 | DB | ✅(엔진은 대역) |
 | 길마다 역할로 좁힘 · 꺼진 단추를 누르면 도움말 · 직접 보내면 403 · 저장된 화면에는 권한 없음 | 피드백 06:59 | CF-K-06 · CF-S-03 · 05 · 06 · F-PSS-02 · 04 | 단위 · DB · feature | ✅ |
+| 다른 테이블의 행은 찾아서 고름 · 낼 때 서버가 다시 확인 · 그 자리에서 등록 | 설계 D16 | CF-R-01~05 (진짜 회사 자료와는 F-PSR-09~10) | DB · feature | ✅(회사 자료는 대역) |
 | 「누가 할 수 있나요?」 — 휴대폰 시트 · 키보드만 · 영어 · 대화의 `who_can` | 피드백 06:59 | F-PSS-02 · 03 · CF-W-01 · CF-K-09 | feature · DB | ✅ |
 | 문서 단계 — 워드 초안 쓰기 → 편집기에서 고침 → 서버의 파일로 냄 · 최대화 · 쓰는 중 · 멈춤 · 쓰는 이 없음 · 영상은 재생기 | 피드백 06:55 | CF-D-01 · 02 · CF-K-07 · F-PSS-01 · 05 | DB · 단위 · feature | ✅(모델은 대역, 편집기는 실제) |
 | 에이전트가 하는 일 — 사실 먼저, 모델 요약은 30초에 한 번 · 접힌 목록 | 피드백 07:21 | CF-P-01 · CF-K-08 · F-PSS-06 | DB · 단위 · feature | ✅(모델은 대역) |
@@ -6050,29 +6060,51 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pbss -- npx playwright test --proj
 | 실제 completion 의 이름 짓기 · 식 읽기로 끝까지 | — | — | 운영 확인 | ✗ |
 | 실제 모델이 만든 단계 화면 · 워드 초안 | — | — | 남은 일 | ✗ |
 
-### 212. 업무 기록(업무 원장) — 끝난 단계의 값이 업무 대상마다 쌓임 · 이벤트 소싱 · 데이터베이스/엑셀 · 통계 · 확인할 것 (변경 `openspec/changes/process-system-of-record`(ADR `design.md`, 운영 SQL 095 · `deploy.json`), 스펙 `process-record`)
+| 빈 프로젝트에서 질문 넷(미리 적힌 답 · 근거) → 이해한 것 고치기 → 「이대로 정하기」 전에는 저장 없음 → 패널 요약, 화면에 % 없음 | proposal | F-PGO-01 | feature | ✅ |
+| 단계 = 아래에서부터 체크가 모두 확인된 수 · AI 의 근거를 「확인」해야만 단계 이름이 바뀜 · 「아니에요」는 그 근거를 기억 | 계약 | F-PGO-02 · GOU-U | feature · 단위 | ✅ |
+| 직접 체크 · 체크 풀기 · 바뀐 기록 되돌리기 · 목표와 숫자 고치기 · 그사이 바뀌었으면(409) 알리고 다시 불러옴 | 계약 | F-PGO-03 | feature | ✅ |
+| 대화 한 번 뒤 칩 「목표 · 확인할 것 N개」 → 지금 값 확인 · 근거의 메시지로 가기 · 「체크를 풀까요?」 | 계약 | F-PGO-04 | feature | ✅ |
+| 함께하는 사람은 읽기만(확인 단추 없음 · 서버 403 · 바깥 찾기 없음), 메일에서 옮긴 구절은 보이지 않음 | 계약 | F-PGO-05 | feature | ✅ |
+| 멈춘 줄: 회사 스킬 먼저, 「써 보기」는 입력창에만 · 누르기 전에는 밖으로 나가는 요청 0 · 보낼 말을 보고 고침 · 프로젝트 이름이 든 말은 거절 · 나간 것은 그 말과 머리말 둘뿐 | 계약 | F-PGO-06 | feature | ✅ |
+| 바깥 후보: 글자로만 보임(태그 실행 없음) · 라이선스 없음/확인 필요는 못 가져오고 GitHub 에서 열기만 · 확인 대화상자 → 저장소의 파일만, 공개 범위는 구성원(처음에는 가져온 사람뿐) | 계약 | F-PGO-06 | feature | ✅ |
+| 자판만으로 열기 · 화살표로 줄 옮기기 · 확인 · Escape, 초점이 시트 안에 머물고 돌아옴 | 계약 | F-PGO-07 | feature | ✅ |
+| 휴대폰 390: 줄 아래에 펼침 · 옆으로 넘치지 않음 · 보내는 단추가 보임 | 계약 | F-PGO-08 | feature | ✅ |
+| 밤 테마(PC · 휴대폰) 글의 또렷함 4.5 넘음 | 계약 | F-PGO-09 | feature | ✅ |
+| 대화에서 찾은 초안은 사람이 정하기 전까지 초안 | 계약 | F-PGO-10 | feature | ✅ |
+| 영문판: 화면 글자 · 줄과 단계 이름이 영어, 줄 이름이 낱말 가운데서 잘리지 않음 | 규칙 | F-PGO-11 | feature | ✅ |
+| 오른쪽 목록의 원칙과 마일스톤 사이 · 접으면 한 줄 요약 · 산출물은 1440×800 에서도 6줄 | 스펙 `chat-artifacts` | F-PGO-12 · F-PPF-01 · PPF-U-08 · 09 | feature · 단위 | ✅ |
+| 실제 모델이 질문 · 초안 · 근거 · 검색어를 쓸 만하게 쓰는지 | — | — | 판정 평가 | ✗(여기서는 대역) |
+| 실제 바깥 목록(기본은 api.github.com 하나, skillsmp.com 은 회사가 더했을 때만)의 답 | — | — | — | ✗(여기서는 대역) |
 
-파일: 서버 `server/test/records.test.js`(REC-U) · `records.integration.test.js`(REC-I, 실제 로컬 DB) · 재료 `test/fixtures/records.mjs` · `recordsWorker.mjs`, 화면 `e2e/tests/feature/process-records.spec.js`(F-PSR — 자기 스택 · 지어낸 회사). 사진은 change 의 `e2e/`.
+돌린 결과(2026-12-26): 단위 21/21(exit 0), 화면 F-PGO-01~12 12/12(exit 0), 회귀 F-PPF-01~09 · F-PME-01~07 · F-PMS-01~10 26/26(exit 0). F-PPF-01 의 1440×800 「원칙은 펼쳐져 있다」는 이 변경 전 코드에서도 이미 접혀 실패했다(같은 날 원래 파일로 잼) — 시험의 기대를 지금 모습으로 고쳤고, F-PPF-03 은 더 높은 화면(1300), F-PPF-09 는 1440×900 에서 잰다. 줄 수(목표 칸을 넣기 전 → 뒤): 1440×800 6 → 6, 1440×900 6 → 6, 1728×1117 9 → 6.
+
+### 213. 회사 자료 — 회사마다의 실제 테이블 · 그림과 말로 고치기 · 주 프로세스와 고르는 칸 · 말로 묻는 통계 (변경 `openspec/changes/process-system-of-record`(ADR `design.md`, 계약 `pack.md`, 운영 SQL 095 · `deploy.json`), 스펙 `company-data`)
+
+파일: 서버 `server/test/company-data.test.js`(셈만) · `company-data.integration.test.js` · `company-data-places.integration.test.js`(DB) · 재료 `test/fixtures/sor.mjs`, 화면 `e2e/tests/feature/company-data.spec.js` · `company-data-refs.spec.js`(F-PSR — 자기 스택 · 지어낸 회사). **시험이 스키마와 DB 계정을 만들고 지운다. 이 시험만의 DB 에서 돌린다**(함께 쓰는 로컬 Supabase 에서 돌리지 않는다). 사진은 change 의 `e2e/`.
+
+```bash
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/company-data.test.js test/company-data.integration.test.js test/company-data-places.integration.test.js
+cd e2e && ~/.claude/tools/lite/reclock.sh run psr -- npx playwright test --project=feature tests/feature/company-data.spec.js tests/feature/company-data-refs.spec.js --workers=1
+```
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
 |---|---|---|---|---|
-| 끝난 단계만(초안 · 검토 중 · 취소 빼고) · 두 엔진 | R2 | REC-I-01 · 13 · 17 | DB | ✅ |
-| 두 번 와도 한 번 · 다시 낸 단계 | R1 | REC-I-02 | DB | ✅ |
-| 서버 둘이 함께 · 이벤트와 상태 사이에서 죽음 | R1 · R2 | REC-I-03 · 04 | DB(프로세스 둘) | ✅ |
-| 처음부터 다시 만든 것 = 지금 것 | R1 | REC-U-05 · REC-I-05 | 단위 · DB | ✅ |
-| 고침이 만남(사람 ↔ 단계 · 사람 ↔ 사람) | R5 | REC-I-06 · F-PSR-02 · 05 | DB · feature | ✅ |
-| 저장소 둘 · 뒤처진 파일을 다른 서버가 다시 만듦 | R4 | REC-I-07 | DB | ✅ |
-| 기록이 바뀌는 사이 엑셀 저장: 칸마다 · 머리글이 바뀐 시트는 거절 | R5 | REC-U-06 · REC-I-08 · F-PSR-03 | 단위 · DB · feature | ✅(편집기는 대역) |
-| 보는 범위 · 민감 항목 · 켜기 권한 · 패널 앱의 길 막기 | R6 | REC-I-09 · 15 · F-PSR-06 | DB · feature | ✅ |
-| 연결 제안 → 확인 → 판 · 정의가 바뀜 · 꾸러미 | R3 · I3 | REC-U-01~03 · REC-I-10 · 16 · F-PSR-01 · 07 | 단위 · DB · feature | ✅ |
-| 같은 대상은 똑같을 때만 · 비슷한 것은 묻기 | R3 | REC-U-08 · REC-I-12 · F-PSR-05 | 단위 · DB · feature | ✅ |
-| 값 지우기 · 지워지지 않는 곳을 말함 | R7 | REC-I-11 · F-PSR-06 | DB · feature | ✅ |
-| 통계의 숫자 = 아는 재료 · 민감한 숫자는 3건부터 | R8 | REC-U-07 · REC-I-14 · F-PSR-04 | 단위 · DB · feature | ✅ |
-| PC 1280 · 휴대폰 390 · 밝게 · 어둡게 · 영어 | — | F-PSR-04 · 05 · 08 | feature | ✅ |
-| 진짜 이음오피스 편집기로 열고 저장 | R5 | — | — | ✗(편집기 서버를 띄우려면 비밀값이 필요해 대역으로 함) |
-| 실제 모델의 연결 제안 | R3 | — | — | ✗(이 작업 트리에 모델 설정이 없음) |
+| 회사 스키마 · 자료 계정이 닿지 못하는 곳 · 직접 고친 것의 이력 | D1 · D2 | DB 「DB 에 직접 들어가 …」 · 「다른 회사에서는 …」 | DB | ✅ |
+| DB 에서 바꾼 구조가 그대로 보임 | D3 | DB 「DB 에서 바로 만든 …」 · F-PSR-04 | DB · feature | ✅ |
+| 끝난 단계가 한 번만 · 두 서버 · 중간에 죽음 · 다시 낸 단계 · 두 엔진 | D4 | DB 「다시 돌려도 …」 외 5 · places 「회사 지도의 …」 | DB(두 작업자) | ✅(엔진은 대역) |
+| 주 프로세스 하나 | D5 | DB 「다른 프로세스는 남의 …」 | DB | ✅ |
+| 제안 → 확인 · 정의가 바뀜 | D6 | 단위 2 · F-PSR-01 | 단위 · feature | ✅(모델은 대역) |
+| 계획만 받고 SQL 은 서버가 · 끼워 넣기 | D7 | 단위 2 · DB 「이름과 값에 든 SQL …」 · F-PSR-03 | 단위 · DB · feature | ✅ |
+| 백업 · 대조 · 되돌리기 · 지운 테이블 되살리기 · 하루 한 벌 | D8 | DB 5 · places 1 | DB | ✅ |
+| 보는 사람 · 민감한 칸 · 제안만 하는 사람 | D9 | DB 3 · F-PSR-07 | DB · feature | ✅ |
+| 통화 · 빈 값 · 저장한 통계 | D10 | 단위 · F-PSR-02 | 단위 · feature | ✅ |
+| 엑셀: 칸마다 견주기 · 가져오기 | D11 | 단위 1 · DB 2 | 단위 · DB | ✅(편집기는 대역) |
+| 고객을 고르고 그 자리에서 등록 · 지워진 고객 거절 | D12 | F-PSR-09 · 10(`process-board-case-flow` D16 이 있어야 돎) | feature | ✅ |
+| 바깥 DB 읽기 · 회사 소유 DB 를 집으로 | D13 | DB 2 · places 1 · F-PSR-06 | DB · feature | ✅(로컬 Postgres) |
+| PC 1280 · 휴대폰 390 · 밝게 · 어둡게 · 영어 | — | F-PSR-01~08 | feature | ✅ |
+| 실제 모델 · 진짜 편집기 · 실제 엔진 · Supabase 클라우드 | — | — | — | ✗ |
 
-### 213. 회사 예제 프로세스 셋 — 소프트웨어 공장 · 영업기회 관리 · CS 관리를 켜서 바로 씀 · 파워포인트와 영상 초안 · 기록과 통계 (변경 `openspec/changes/company-process-examples`(ADR `design.md`), 스펙 델타 `company-process-examples` · `process-board` · `process-record` · `llm-usage-tags`)
+### 214. 회사 예제 프로세스 셋 — 소프트웨어 공장 · 영업기회 관리 · CS 관리를 켜서 바로 씀 · 파워포인트와 영상 초안 · 기록과 통계 (변경 `openspec/changes/company-process-examples`(ADR `design.md`), 스펙 델타 `company-process-examples` · `process-board` · `process-record` · `llm-usage-tags`)
 
 자기 스택(회사 `cpe-ui`) · 엔진 대역(`e2e/lib/fakeCompletion.js` — 식을 셈함) · 그래프 대역 · 모델 대역(받은 앞 단계의 값으로 줄거리를 답함) · 문서 편집기는 빌드된 office-host 가 있으면 실제. 영상은 실제로 녹화하고 `ffmpeg` 로 바꾼다. 회사 · 사람 · 금액은 모두 지어낸 것. 사진은 change 의 `e2e/`.
 

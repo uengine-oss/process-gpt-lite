@@ -140,7 +140,7 @@ const session = { access_token: 'test-token' }
 let site
 const threads = []
 async function thread(kind = 'project') {
-  const [t] = await q(`insert into pro_threads(user_id,kind,title) values ($1,$2,'링크 슬라이드 팟캐스트') returning id`, [user.id, kind])
+  const [t] = kind === 'project' ? [await (await import('../lib/projectStore.js')).createProject({ userId: user.id, title: '링크 슬라이드 팟캐스트' })] : await q(`insert into pro_threads(user_id,kind,title) values ($1,$2,'링크 슬라이드 팟캐스트') returning id`, [user.id, kind])
   threads.push(t.id)
   return t.id
 }

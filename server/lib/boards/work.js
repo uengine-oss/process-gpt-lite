@@ -381,6 +381,8 @@ async function openDocument(user, todoId, deps) {
 // their own folder of this company's store) — for a step with no draft yet, or a format the agent does not write.
 export async function keepDocument(user, todoId, { url = '', name = '', uploaded = false } = {}, deps = {}) {
   const { t, work } = await openDocument(user, todoId, deps)
+  // (its agent — the engine's worker or Lite — writes it now, or is to: what would be kept is written over)
+  if (work.doc.state === 'drafting') throw busyWriting()
   const now = work.doc.file
   if (uploaded) {
     if (!uploadedBy(user, url)) throw fail(400, L('내가 올린 파일만 넣을 수 있어요.', 'Only a file you uploaded can be used.'), 'not_uploaded')

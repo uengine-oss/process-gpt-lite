@@ -21,6 +21,7 @@ import path from 'node:path'
 import { config } from '../../config.js'
 import { q } from '../supa.js'
 import { emit } from '../bus.js'
+import { createProject } from '../projectStore.js'
 import { L } from '../lang.js'
 import * as G from './git.js'
 import * as S from './service.js'
@@ -138,7 +139,7 @@ export async function startProject(user, folder, { title } = {}) {
   if (!isTemplate(folder) || folder.settings?.project) throw err(400, L('업무 키트에서만 이 키트로 일을 시작할 수 있어요.', 'Work can start only from a work kit.'))
   const name = String(title || '').replace(/[\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60)
   if (!name) throw err(400, L('프로젝트 이름을 적어 주세요.', 'Please enter a project name.'))
-  const [thread] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning *`, [user.id, name])
+  const thread = await createProject({ userId: user.id, title: name })
   try {
     await q(`insert into pro_thread_folders (thread_id, user_id, folder_id, mode) values ($1,$2,$3,'project')
              on conflict (thread_id) do update set folder_id=$3, mode='project', variation_id=null, updated_at=now()`, [thread.id, user.id, folder.id])

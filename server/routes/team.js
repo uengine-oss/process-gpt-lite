@@ -13,6 +13,7 @@ import * as W from '../lib/team/worktree.js'
 import { verifyLink } from '../lib/team/mediaLink.js'
 import { asTenantOf } from '../lib/tenant.js'
 import { q } from '../lib/supa.js'
+import { createProject } from '../lib/projectStore.js'
 import { config } from '../config.js'
 import * as M from '../lib/team/messenger.js'
 import { suggest, workState } from '../lib/team/suggest.js'
@@ -407,8 +408,9 @@ export function teamRoutes(auth) {
       const [prev] = g.merged ? [] : await q(`select * from pro_threads where user_id=$1 and share_ref like $2 order by created_at desc limit 1`, [req.user.id, `collect:${room}:%`])
       if (prev) threadId = prev.id
       else {
-        const [t] = await q(`insert into pro_threads(user_id,kind,title,share_ref) values ($1,'project',$2,$3) returning *`,
-          [req.user.id, `모은 결과 · ${(m.artifacts[0]?.name || '공유').slice(0, 40)}`, `collect:${room}:${head.head_commit_id}`])
+        const t = await createProject({ userId: req.user.id, title: `모은 결과 · ${(m.artifacts[0]?.name || '공유').slice(0, 40)}`, shareRef: `collect:${room}:${head.head_commit_id}` })
+        // (pressed twice at once: the other press has the room and goes on with it)
+        if (!t) throw new TeamError(409, L('이미 결과를 모으고 있어요.', 'The results are being gathered already.'))
         await q('update pro_threads set conversation_id=$2 where id=$1', [t.id, W.roomOf(t.id)])
         await W.forkBranch({ repoId: head.repo_id, room: W.roomOf(t.id), baseCommitId: head.head_commit_id, tree: head.tree, authorId: req.user.id })
         threadId = t.id

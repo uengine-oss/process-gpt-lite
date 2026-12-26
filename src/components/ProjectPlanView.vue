@@ -18,7 +18,9 @@ const when = (at) => new Date(at).toLocaleString('ko-KR', { month: 'long', day: 
 
 <template>
   <div class="pv" data-test="plan-view">
-    <p v-if="plan.empty" class="none" data-test="plan-view-empty">아직 비어 있어요. 대화가 이어지면 AI가 채우고, 직접 적을 수도 있어요.</p>
+    <!-- (its company not decided: read only, and why — as the goals and the milestones say it) -->
+    <p v-if="data?.readOnlyWhy" class="none" data-no-i18n data-test="plan-view-blocked">{{ data.readOnlyWhy }}</p>
+    <p v-else-if="plan.empty" class="none" data-test="plan-view-empty">아직 비어 있어요. 대화가 이어지면 AI가 채우고, 직접 적을 수도 있어요.</p>
     <section v-if="plan.intent" data-test="plan-view-intent">
       <h4>목적</h4>
       <p class="intent" data-no-i18n>{{ plan.intent }}</p>

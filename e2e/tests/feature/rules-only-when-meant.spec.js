@@ -140,14 +140,14 @@ test.afterAll(async () => {
 
 // a project room with its principles (and, when asked, a slide deck this room's AI made a few minutes ago)
 async function room(title, { outputs = false } = {}) {
-  const [{ id }] = await S.q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning id`, [HY.id, title])
+  const [{ id }] = await S.q(`with t as (insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning *), p as (insert into pro_projects(id, kind, tenant_id) select id, kind, '${TENANT}' from t) select id from t`, [HY.id, title])
   await S.q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,'user','text',$2, now() - interval '30 minutes')`, [id, { text: '신입 사원 안전 교육 과정을 같이 만들어 보자' }])
   await S.q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,'system','note',$2, now() - interval '29 minutes')`, [id, { projectNote: { ...PLAN, editedBy: 'assistant' } }])
   if (outputs) await S.q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,'agent','file',$2, now() - interval '5 minutes')`,
     [id, { name: '신입_안전교육.pptx', url: 'https://files.example/%EC%8B%A0%EC%9E%85_%EC%95%88%EC%A0%84%EA%B5%90%EC%9C%A1.pptx', type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }])
   return id
 }
-const noteOf = async (id) => (await S.q(`select content->'projectNote' as n from pro_messages where thread_id=$1 and kind='note' and content ? 'projectNote' order by created_at desc limit 1`, [id]))[0]?.n || null
+const noteOf = async (id) => (await S.api(HY.token, `/threads/${id}/note`)).note
 async function open(browser, opts, { theme = 'light' } = {}) {
   const ctx = await browser.newContext({ ...opts, baseURL: S.web })
   await ctx.addInitScript(([s, th]) => {
@@ -327,6 +327,6 @@ test('F-RW-06 도구는 실제 MCP 로 — pgpt-team 목록에 project_principle
     body: JSON.stringify({ text: '앞으로 이 문장은 원칙에 넣어 줘' }) }).then((r) => r.text())
   await expect.poll(() => agentCalls.length, { timeout: 20000 }).toBe(a0 + 1)
   await expect.poll(async () => (await S.q(`select count(*)::int as n from pro_messages where thread_id=$1 and role='agent' and kind='text'`, [id]))[0].n, { timeout: 20000 }).toBeGreaterThan(0)
-  expect((await S.q(`select count(*)::int as n from pro_messages where thread_id=$1 and kind='chip' and content ? 'planChange'`, [id]))[0].n, '고친 제안: 칩 없음').toBe(0)
+  expect((await S.q(`select count(*)::int as n from pro_messages where thread_id=$1 and kind='chip' and (content ? 'projectChange' or content ? 'planChange')`, [id]))[0].n, '고친 제안: 칩 없음').toBe(0)
   expect((await noteOf(id)).constraints).toEqual([])
 })

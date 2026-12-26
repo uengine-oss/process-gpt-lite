@@ -193,6 +193,7 @@ const startCol = computed(() => cols.value.find((c) => c.kind !== 'done')?.key |
           <span class="sp" />
           <button v-if="app.me?.admin" class="lk press" type="button" data-testid="board-examples-open" @click="examples = true">＋ 예제 프로세스</button>
           <router-link class="lk" to="/routines" data-testid="board-hub-list">진행 중인 건 목록 →</router-link>
+          <router-link class="lk" to="/data" data-testid="board-hub-data">회사 자료 →</router-link>
           <router-link v-if="app.me?.ontology !== false" class="lk" to="/process-map" data-testid="board-hub-map">프로세스 지도 →</router-link>
         </div>
         <p v-if="hub?.project" class="pjf" data-testid="board-project"><span>{{ `프로젝트 「${hub.project.title}」의 건만` }}</span>
@@ -233,9 +234,9 @@ const startCol = computed(() => cols.value.find((c) => c.kind !== 'done')?.key |
           </div>
           <button class="b main press" :disabled="!d.canStart" :title="d.startWhy || null" data-testid="board-request-open" @click="requesting = true">＋ 신규</button>
         </div>
-        <p v-if="isMap || d.records" class="links">
-          <!-- what the steps left, kept as rows and counted (change process-system-of-record) — for whoever may open it -->
-          <router-link v-if="d.records" class="lk" :to="d.records.url" data-testid="board-records">기록 · 통계 →</router-link>
+        <p v-if="isMap || d.data" class="links">
+          <!-- what the steps left, in the company's own tables and counted (change process-system-of-record) — for whoever may open it -->
+          <router-link v-if="d.data" class="lk" :to="d.data.url" data-testid="board-data">회사 자료 · 통계 →</router-link>
           <router-link v-if="isMap" class="lk" :to="`/process-map?proc=${encodeURIComponent(d.board.id)}`" data-testid="board-map-link">지도에서 이 프로세스 보기 →</router-link>
           <router-link v-if="d.map?.linked" class="lk" :to="`/boards/${encodeURIComponent(d.map.linked.id)}`" data-testid="board-linked-def">옮겨 온 Process GPT 정의 「<span data-no-i18n>{{ d.map.linked.name }}</span>」의 보드 →</router-link>
         </p>

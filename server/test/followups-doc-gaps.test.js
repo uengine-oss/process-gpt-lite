@@ -13,9 +13,9 @@ test('프로젝트 원칙은 지금 것 + 이력 20개 = 21행을 남긴다', ()
   assert.equal(rowsKept(20), 21)
   assert.equal(rowsKept(0), 1)
 })
-test('원칙 저장 · 이력 목록이 같은 수를 쓴다(소스 확인)', () => {
+test('원칙의 이력 목록은 정한 수까지, 저장은 바뀐 기록을 지우지 않는다(소스 확인)', () => {
   const src = fs.readFileSync(new URL('../lib/projectNote.js', import.meta.url), 'utf8')
-  assert.match(src, /\[threadId, rowsKept\(keep\)\]/)
+  assert.doesNotMatch(src + fs.readFileSync(new URL('../lib/projectNoteStore.js', import.meta.url), 'utf8'), /delete from pro_project_changes/)
   assert.match(src, /historyOf\(threadId, limit = rowsKept\(\)\)/)
 })
 

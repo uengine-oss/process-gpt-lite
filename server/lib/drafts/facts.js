@@ -6,7 +6,7 @@ import { L, isEn } from '../lang.js'
 import { stepFields } from '../stepUi/fields.js'
 import { fileOf, knownFormat } from '../boards/deliverable.js'
 import { DECISION, DECISION_WHY } from '../stepUi/ways.js'
-import { readOutput } from '../records/sources.js'
+import { readOutput } from '../sor/sources.js'
 
 export const unknown = () => L('[확인 필요]', '[to confirm]')
 const T = () => config.tenantId
@@ -14,7 +14,7 @@ export function shown(field, v) {
   if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) return ''
   const say = (x) => field.options?.find((o) => o.value === String(x))?.label ?? x
   if (Array.isArray(v)) return v.map(say).join(' · ')
-  if (typeof v === 'object') return fileOf(v)?.name || ''
+  if (typeof v === 'object') return fileOf(v)?.name || (typeof v.name === 'string' ? v.name.trim() : '') // (a row picked from a company table: {id, name})
   if (field.type === 'number' && Number.isFinite(Number(v))) return Number(v).toLocaleString(isEn() ? 'en-US' : 'ko-KR')
   return String(say(v)).trim()
 }

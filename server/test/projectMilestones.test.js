@@ -229,7 +229,19 @@ test('PMS-U-10 누가 고치나 · 고친 칩의 글 · 넣은 사람은 남고 
   const same = M.applyOps(both, { change: [{ id: theirs.id, title: '2차 실습', date: '2026-12-22', end: '2026-12-22' }] }, { person: true })
   assert.equal(M.changed(M.diff(both, same)), false, '끝날 = 시작날은 하루짜리 — 바뀐 것 없음')
   assert.ok(withLang('en', () => M.changeText(d1, { kind: 'edit', now: '2026-12-07' })).startsWith('Changed a milestone: 2차 Dec 21 (Mon) → Dec 21 (Mon) ~ Dec 23 (Wed)'))
-  // 변경 기록에는 한 사람(who) — uuid 일 때만
-  assert.equal(M.changeOf(d1, { kind: 'edit', by: 'person', who: MEMBER }).who, MEMBER)
-  assert.equal(M.changeOf(d1, { kind: 'edit', by: 'person', who: 'x' }).who, undefined)
+  // 바뀐 기록에는 한 사람(who) — uuid 일 때만. 주인이 아니면 그 이름이 글의 앞에
+  const log = M.logOf(d1, { kind: 'edit', by: 'person', who: MEMBER, from: { messageId: MID } })
+  assert.deepEqual([log.kind, log.byKind, log.byUser, log.fromMessageId], ['edit', 'person', MEMBER, MID])
+  assert.ok(log.summary.startsWith('마일스톤을 고쳤어요: '), log.summary)
+  assert.equal(M.logOf(d1, { kind: 'edit', by: 'person', who: 'x' }).byUser, null)
+  assert.ok(M.logOf(d1, { kind: 'edit', by: 'person', who: MEMBER, name: '서하린' }).summary.startsWith('서하린 님이 마일스톤을 고쳤어요: '))
 }))
+
+test('PMS-U-11 항목의 id: 옛 8자도 행의 uuid 도 그대로, 그 밖의 것은 새 uuid', () => {
+  assert.equal(M.normItem(it({ id: 'a0000001' })).id, 'a0000001')
+  assert.equal(M.normItem(it({ id: MID2 })).id, MID2)
+  const made = M.normItem(it({ id: 'k1' })).id
+  assert.match(made, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+  const list = M.normalize({ items: [it({ id: MID2, title: '새 것', date: '2026-12-20' }), it({ id: 'a0000001' })] })
+  assert.deepEqual(M.applyOps(list, { change: [{ id: MID2, date: '2026-12-21' }], remove: [{ id: 'a0000001' }] }, { person: true }).items.map((x) => [x.id, x.date]), [[MID2, '2026-12-21']])
+})
