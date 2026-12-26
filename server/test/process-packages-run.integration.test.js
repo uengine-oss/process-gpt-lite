@@ -15,18 +15,19 @@ import path from 'node:path'
 
 const TENANT = `cpe-test-${crypto.randomBytes(3).toString('hex')}`
 const DIR = await fs.mkdtemp(path.join(os.tmpdir(), 'cpe-test-'))
+const X = await import('./fixtures/packages.mjs'), HOME_ = X.enginesHome(path.join(DIR, 'pgpt'))
 delete process.env.PRO_TENANT_FROM_HEADER
 Object.assign(process.env, {
   DOTENV_CONFIG_QUIET: 'true', PRO_BACKGROUND: '0', PRO_ONTOLOGY_WORKER: '0', PRO_TENANT_ID: TENANT, PRO_TENANT_HOSTS: '', PRO_ONTOLOGY_BOLT_URL: '', PRO_ONTO_ENGINE: 'map', PRO_STEP_UI: 'off',
   PRO_CONTEXT_ROUTER_URL: '', PRO_JUDGE_URL: '', PRO_JUDGE_LLM: '0', PRO_MINER_URL: '', PRO_LLM_BASE_URL: 'https://llm.fake.example/v1', PRO_LLM_API_KEY: 'test', PRO_LLM_KEYS: 'off',
   PRO_LLM_MODEL: 'fake', PRO_LLM_FAST_MODEL: 'fake', PRO_DEEPAGENTS_URL: 'http://127.0.0.1:9',
-  PRO_FOLDERS_ROOT: path.join(DIR, 'folders'), PRO_WORKSPACE_DIR: path.join(DIR, 'workspace'), PGPT_ROOT: path.join(DIR, 'pgpt'), PRO_PACKAGES_REPO: '', PRO_PACKAGES_REF: '',
+  PRO_FOLDERS_ROOT: path.join(DIR, 'folders'), PRO_WORKSPACE_DIR: path.join(DIR, 'workspace'), PGPT_ROOT: HOME_, PRO_PACKAGES_REPO: '', PRO_PACKAGES_REF: '',
 })
 const { fakeGraph } = await import('./fixtures/fakeGraph.mjs')
 const G = await fakeGraph(mock)
 const { config } = await import('../config.js')
 const { q, pool } = await import('../lib/supa.js')
-const X = await import('./fixtures/packages.mjs'), SRC = await import('../lib/packages/source.js')
+const SRC = await import('../lib/packages/source.js')
 const W = await import('../lib/boards/work.js')
 const { actId } = await import('../lib/ontology/run.js')
 const S = await import('../lib/sor/index.js'), OB = await import('../lib/sor/outbox.js')

@@ -1,4 +1,4 @@
-// 단계의 파일 초안 — PowerPoint · 영상을 쓰는 이, 단계가 열릴 때 저절로 쓰는 초안, 보기용 건 · 회사 자료 · 통계 (change company-process-examples).
+// 단계의 파일 초안 — PowerPoint · 영상을 쓰는 이, 단계가 열릴 때 저절로 쓰는 초안, 설치한 패키지의 건 · 회사 자료 · 통계 (change company-process-examples).
 // 실제 DB(로컬 Supabase, 이 시험만의 회사). 모델과 파일 저장소는 시험 안의 대역이고, 파일은 진짜로 만들어 연다(zip · ffprobe).
 //   CPE-D-01 발표자료: 앞 단계의 값이 파일 안에 있다 · 없는 값은 [확인 필요] · 모델이 못 쓰면 값만 옮기고 그렇게 말한다 · 특수 글자
 //   CPE-D-02 저절로 쓰기: auto 를 적은 단계만 · 여러 서버가 함께 봐도 한 번 · 실패는 세 번까지, 대화에 쌓이지 않는다
@@ -6,8 +6,9 @@
 //   CPE-D-04 앞 단계의 주소는 규칙을 지나야 열린다 · 다른 곳으로 보내는 주소도 막힌다
 //   CPE-D-08 쓰는 동안 사람이 넣은 파일은 거절하고(409), 쓰기 직전에 넣은 파일은 덮지 않는다
 //   CPE-D-07 시간을 넘긴 녹화는 브라우저를 닫는다
-//   CPE-S-01 보기용 건과 회사 자료: 고객은 고객 테이블의 행 · 단계 · 금액 · 회차 · 주마다의 결정 · 보기용 건 치우기
-// Run: node --test --test-concurrency=1 --experimental-test-module-mocks test/company-examples-drafts.integration.test.js
+//   CPE-S-01 설치한 패키지의 건이 회사 자료와 통계가 된다: 고객은 고객 테이블의 행 · 단계 · 금액 · 회차 · 주마다의 결정
+//   PKG-S-01 단계에 적힌 스킬의 내용이 초안을 쓰는 모델에 간다
+// Run: node --test --test-concurrency=1 --experimental-test-module-mocks test/process-packages-drafts.integration.test.js
 import test, { after, before, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
@@ -20,17 +21,20 @@ import { promisify } from 'node:util'
 import JSZip from 'jszip'
 
 const TENANT = `cpd-test-${crypto.randomBytes(3).toString('hex')}`
+const DIR = await fs.mkdtemp(path.join(os.tmpdir(), 'cpe-drafts-'))
+const X = await import('./fixtures/packages.mjs'), HOME = X.enginesHome(path.join(DIR, 'pgpt'))
 delete process.env.PRO_TENANT_FROM_HEADER
 Object.assign(process.env, {
   DOTENV_CONFIG_QUIET: 'true', PRO_BACKGROUND: '0', PRO_ONTOLOGY_WORKER: '0', PRO_TENANT_ID: TENANT, PRO_TENANT_HOSTS: '', PRO_ONTOLOGY_BOLT_URL: '', PRO_ONTO_ENGINE: 'map', PRO_STEP_UI: 'off',
   PRO_CONTEXT_ROUTER_URL: '', PRO_JUDGE_URL: '', PRO_JUDGE_LLM: '0', PRO_MINER_URL: '', PRO_LLM_BASE_URL: 'https://llm.fake.example/v1', PRO_LLM_API_KEY: 'test', PRO_LLM_KEYS: 'off',
   PRO_LLM_MODEL: 'fake', PRO_LLM_FAST_MODEL: 'fake', PRO_DEEPAGENTS_URL: 'http://127.0.0.1:9', PRO_DRAFT_VIDEO_SPEED: '0.3',
+  PRO_FOLDERS_ROOT: path.join(DIR, 'folders'), PRO_WORKSPACE_DIR: path.join(DIR, 'workspace'), PGPT_ROOT: HOME, PRO_PACKAGES_REPO: '', PRO_PACKAGES_REF: '',
 })
 const { fakeGraph } = await import('./fixtures/fakeGraph.mjs')
 const G = await fakeGraph(mock)
 const { q, pool } = await import('../lib/supa.js')
-const X = await import('../lib/examples/company/index.js')
-const I = await import('../lib/examples/company/install.js')
+const { config } = await import('../config.js')
+const I = await import('../lib/packages/install.js'), { lay } = await import('./fixtures/packageCases.mjs')
 const W = await import('../lib/boards/work.js')
 await import('../lib/drafts/index.js')
 const A = await import('../lib/drafts/auto.js')
@@ -43,8 +47,8 @@ const LIMIT = { timeout: 240_000, skip: up ? false : 'no database' }
 const has = (bin) => promisify(execFile)(bin, ['-version']).then(() => true, () => false)
 const [ffmpeg, ffprobe] = await Promise.all([has('ffmpeg'), has('ffprobe')])
 
-const people = [], on = []
-let ADMIN, DIR
+const people = []
+let ADMIN, repo, skills
 async function person(name, isAdmin = false) {
   const id = crypto.randomUUID(), email = `pro-cpd-${id.slice(0, 8)}@example.test`
   await q('insert into users (id, email, username, tenant_id, is_agent, is_admin) values ($1,$2,$3,$4,false,$5)', [id, email, name, TENANT, isAdmin])
@@ -54,26 +58,35 @@ async function person(name, isAdmin = false) {
 }
 before(async () => {
   if (!up) return
-  DIR = await fs.mkdtemp(path.join(os.tmpdir(), 'cpe-drafts-'))
   await q('insert into tenants (id) values ($1) on conflict (id) do nothing', [TENANT])
   for (const n of ['윤가람', '정하윤', '한서윤', '도윤서', '오세린']) people.push(await person(n))
   ADMIN = await person('문관리', true)
-  // (고객사 등록은 영업기회 관리와 함께 켜진다)
-  for (const s of X.EXAMPLES.slice(0, 3)) on.push(await I.install(ADMIN, s.id, { roles: Object.fromEntries(s.roles.map((r, i) => [r.name, people[i].id])), samples: true, data: true }))
+  repo = await X.startPackageRepo(); process.env.PRO_FOLDERS_GITHUB_STANDIN = repo.url
+  skills = await X.startSkillServer({ q, tenant: () => TENANT }); config.deepagentsUrl = skills.url
+  const { repo: { commit } } = await I.list(ADMIN, 'jwt'), roles = Object.fromEntries([...X.EXAMPLES].reverse().flatMap((s) => s.roles.map((r, i) => [r.name, people[i].id])))
+  // (고객사 등록은 영업기회 관리와 함께 설치된다)
+  for (const s of X.EXAMPLES.slice(0, 3)) { const r = await I.install(ADMIN, 'jwt', s.id, { commit, roles }); assert.equal(r.tables, true, s.id) }
+  // the test's own cases: the customers first, then the others with a customer's row in their cells
+  const holder = (s) => Object.fromEntries(s.roles.map((r) => [r.name, roles[r.name]])), REG = X.exampleOf('customer-register'), picks = new Map()
+  await lay(q, { tenant: TENANT, spec: REG, holder: holder(REG) }); await OB.drain((await S.linkFor(REG.pid, { kind: 'def' })).id, { deep: true })
+  for (const { row } of await Promise.all((await q('select proc_inst_id as id from bpm_proc_inst where tenant_id=$1', [TENANT])).map((x) => S.madeBy(ADMIN, { case: x.id, table: 't-customer' })))) if (row) picks.set(row.name, { id: row.id, name: row.name })
+  assert.equal(picks.size, 5)
+  for (const s of X.EXAMPLES.slice(0, 3)) await lay(q, { tenant: TENANT, spec: s, holder: holder(s), picks })
 })
 after(async () => {
+  await repo?.close(); await skills?.close()
   if (up) {
     const ids = [...people, ADMIN].map((x) => x.id)
     await q('delete from pro_messages where thread_id in (select id from pro_threads where user_id = any($1::uuid[]))', [ids]).catch(() => {})
     await q('delete from pro_threads where user_id = any($1::uuid[])', [ids]).catch(() => {})
-    for (const t of ['todolist', 'bpm_proc_inst', 'form_def', 'proc_def', 'pro_role_assignments', 'pro_team_members', 'notifications', 'handover_events']) await q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch(() => {})
+    for (const t of ['todolist', 'bpm_proc_inst', 'form_def', 'proc_def', 'pro_role_assignments', 'pro_team_members', 'notifications', 'handover_events', 'pro_packages', 'tenant_skills', 'pro_skill_visibility', 'pro_folders']) await q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch(() => {})
     for (const c of await q(`select schema_name from pro_sor_connections where tenant_id=$1 and kind='inside'`, [TENANT]).catch(() => [])) await dropHome(pool, c.schema_name)
     for (const t of ['pro_sor_issues', 'pro_sor_outbox', 'pro_sor_queries', 'pro_sor_changes', 'pro_sor_packs', 'pro_sor_owners', 'pro_sor_processes', 'pro_sor_connections']) await q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch(() => {})
     await q('delete from pro_profile where user_id = any($1::uuid[])', [ids]).catch(() => {})
     await q('delete from users where tenant_id=$1', [TENANT]).catch(() => {})
     await q('delete from tenants where id=$1', [TENANT]).catch(() => {})
-    await fs.rm(DIR, { recursive: true, force: true })
   }
+  await fs.rm(DIR, { recursive: true, force: true })
   await pool.end()
 })
 // where a draft goes: a folder of this test's; a model that answers what the test says
@@ -118,6 +131,13 @@ test('CPE-D-01 발표자료에 앞 단계의 값이 그대로 있고, 없는 값
   assert.match(plain.note, /모델에 닿지 못해/); assert.ok((await wordsOf(kept.get(plain.file.url))).text.includes(lead.customer.name))
   await assert.rejects(W.writeDocument(me, c2.id, { ask: '첫 장을 짧게' }, { office, llm: model(null) }), (e) => e.code === 'model' || /쓰지 못했어요|문서/.test(e.message))
   assert.equal((await fileAt(SALES, 'a_propose', c2.id)).url, plain.file.url)
+})
+
+test('PKG-S-01 단계에 적힌 스킬의 내용이 초안을 쓰는 모델에 간다', LIMIT, async () => {
+  const c = await caseAt(SALES, 'a_propose'), got = []
+  await W.writeDocument(holder(SALES, 'a_propose'), c.id, {}, { office, llm: { chatJson: async (...a) => { got.push(JSON.stringify(a)); return OUTLINE } } })
+  const text = X.packageOf('sales-pipeline').skills.find((s) => s.name === 'proposal-writing').files.get('SKILL.md').toString(), line = text.split('\n').filter((l) => l.startsWith('- ')).at(-1)
+  assert.ok(line.length > 10); assert.ok(got[0].includes(JSON.stringify(line).slice(1, -1)), line)
 })
 
 test('CPE-D-02 단계가 열리면 저절로 쓴다 — 함께 봐도 한 번, 실패는 세 번까지', LIMIT, async () => {
@@ -244,10 +264,8 @@ test('CPE-D-04 앞 단계의 주소는 브라우저의 주소 규칙을 지날 �
   assert.ok(seen.includes('outer/')); assert.deepEqual(seen.filter((x) => !x.startsWith('outer')), [])
 })
 
-test('CPE-S-01 보기용 건에서 회사 자료와 통계가 나온다 · 치우면 빠진다', LIMIT, async () => {
+test('CPE-S-01 설치한 패키지의 건에서 회사 자료와 통계가 나온다', LIMIT, async () => {
   await q('delete from todolist where tenant_id=$1 and proc_inst_id not like $2', [TENANT, '%.sample-%']); await q('delete from bpm_proc_inst where tenant_id=$1 and proc_inst_id not like $2', [TENANT, '%.sample-%'])
-  const { SAMPLES } = await import('../lib/examples/company/samples.js')
-  assert.deepEqual(on.map((r) => [!!r.data, r.dataWhy, (r.also || []).map((x) => x.name)]), [[true, undefined, []], [true, undefined, ['고객사 등록']], [true, undefined, []]])
   const settle = async () => { for (const p of await q('select id from pro_sor_processes where tenant_id=$1', [TENANT])) await OB.drain(p.id, { deep: true }) }
   await settle()
   assert.deepEqual(await q(`select kind, detail from pro_sor_issues where tenant_id=$1 and state='open'`, [TENANT]), [])
@@ -262,25 +280,4 @@ test('CPE-S-01 보기용 건에서 회사 자료와 통계가 나온다 · 치�
   assert.equal(Object.values(fac.get('주마다 검수 결과')).reduce((a, b) => a + b, 0), 3)
   const cs = await own(people[0], CS)
   assert.deepEqual([cs.get('고객별 문의 수'), cs.get('해결 여부'), cs.get('현장에서 실패해 다시 열린 문의')], [{ 가나정밀: 1, 나래기계: 1, 다온소재: 1, 라온테크: 1 }, { 해결: 2, '(비어 있음)': 2 }, { '검사 화면이 멈춰요': 1 }])
-  // customers cleared first: one that a deal or a ticket still points to stays, and it says how many
-  const REG = X.exampleOf('customer-register'), count = async (t) => (await S.rows.list(ADMIN, null, t)).rows.length
-  assert.deepEqual(await I.clearSamples(ADMIN, REG.id), { ok: true, cleared: 0, left: 5 }); assert.equal(await count('t-customer'), 5)
-  assert.deepEqual(await I.clearSamples(ADMIN, SALES.id), { ok: true, cleared: SAMPLES[SALES.id].length, left: 0 })
-  await settle()
-  assert.deepEqual([await count('t-deal'), await count('t-payment'), await count('t-ticket')], [0, 0, 4])
-  // nothing points to them any more: the same press takes them away now
-  await I.clearSamples(ADMIN, CS.id); assert.deepEqual(await I.clearSamples(ADMIN, REG.id), { ok: true, cleared: 5, left: 0 }); assert.equal(await count('t-customer'), 0)
-  await assert.rejects(I.clearSamples(people[0], SALES.id), (e) => e.status === 403)
-})
-
-test('CPE-S-02 고객 테이블의 이름이 이미 쓰이면 프로세스는 켜지고, 회사 자료를 켜지 않은 까닭을 말한다', LIMIT, async () => {
-  await q(`delete from pro_sor_owners where tenant_id=$1`, [TENANT]); const conn = await S.db.home()
-  for (const t of ['pro_sor_issues', 'pro_sor_outbox', 'pro_sor_queries', 'pro_sor_changes', 'pro_sor_packs', 'pro_sor_processes', 'pro_sor_connections']) await q(`delete from ${t} where tenant_id=$1`, [TENANT])
-  await dropHome(pool, conn.schema_name)
-  await q(`update proc_def set isdeleted=true where tenant_id=$1`, [TENANT])
-  const { ensureHome } = await import('../lib/sor/provision.js'), home = await ensureHome(ADMIN), ops = [{ op: 'add_table', id: 'x-1', name: 'our_customers', label: '고객', see: 'team', columns: [{ id: 'x-2', name: 'name', label: '이름', kind: 'text' }] }]
-  await S.apply(ADMIN, { connection: null, ops, token: (await S.preview(ADMIN, { connection: null, ops })).token }); assert.ok(home)
-  const r = await I.install(ADMIN, SALES.id, { roles: Object.fromEntries(SALES.roles.map((x, i) => [x.name, people[i].id])), samples: true, data: true })
-  assert.equal(r.data, null); assert.match(r.dataWhy, /고객사 등록.*영업기회 관리/s)
-  assert.equal((await q(`select count(*)::int as n from proc_def where tenant_id=$1 and not isdeleted`, [TENANT]))[0].n, 2)
 })

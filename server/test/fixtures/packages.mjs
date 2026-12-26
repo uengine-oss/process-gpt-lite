@@ -2,6 +2,7 @@
 // GitHub 대역(fakeGithub.mjs — 진짜 git 프로토콜로 답하지만 GitHub 은 아니다)과 스킬을 받는 에이전트 서버의 대역.
 import fs from 'node:fs'
 import http from 'node:http'
+import os from 'node:os'
 import path from 'node:path'
 import { startFakeGithub } from './fakeGithub.mjs'
 import * as F from '../../lib/packages/format.js'
@@ -45,4 +46,12 @@ export async function startSkillServer({ q, tenant }) {
   })
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
   return Object.assign(S, { url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((ok) => server.close(ok)) })
+}
+// a process-gpt folder of the test's own (skills are written under it — never into the checkout's), with the code that stores a snapshot definition linked in from the
+// checkout: PGPT_ROOT, else where server/lib/paths.js looks. Dot files (.env) are not linked, the Python environment is.
+export function enginesHome(dir) {
+  const from = [process.env.PGPT_ROOT, path.join(import.meta.dirname, '../../../backends/process-gpt'), path.join(os.homedir(), 'process-gpt')].find((p) => p && fs.existsSync(path.join(p, 'services/deepagents/.venv')))
+  for (const d of ['skills', 'services/deepagents/skills', 'services/bpmn-extractor']) fs.mkdirSync(path.join(dir, d), { recursive: true })
+  if (from) for (const p of ['skills/bpmn-process-generation-skill', 'services/bpmn-extractor/src', 'services/deepagents/.venv', 'services/deepagents/core']) if (fs.existsSync(path.join(from, p))) fs.symlinkSync(path.join(from, p), path.join(dir, p))
+  return dir
 }
