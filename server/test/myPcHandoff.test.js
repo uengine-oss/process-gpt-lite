@@ -48,6 +48,9 @@ async function person(name) {
   const u = { id: crypto.randomUUID(), name, email: `${crypto.randomBytes(3).toString('hex')}@mypc.test` }
   users.push(u.id)
   await q(`insert into pro_profile (user_id, name, email) values ($1,$2,$3) on conflict (user_id) do update set name=$2`, [u.id, name, u.email]).catch(() => {})
+  // (their account in this company: whose a project made before pro_projects is — lib/projectStore.js)
+  await q('insert into tenants(id) values ($1) on conflict do nothing', [T]).catch(() => {})
+  await q('insert into users(id, email, username, tenant_id) values ($1,$2,$3,$4) on conflict do nothing', [u.id, u.email, name, T]).catch(() => {})
   return u
 }
 async function thread(user, kind = 'chat', title = '채팅') {
@@ -83,6 +86,7 @@ after(async () => {
       await q(`delete from pro_thread_folders where user_id=$1`, [u]).catch(() => {})
       await q(`delete from pro_threads where user_id=$1`, [u]).catch(() => {})
       await q(`delete from pro_profile where user_id=$1`, [u]).catch(() => {})
+    await q('delete from users where id=$1', [u]).catch(() => {})
     }
   }
   H.reset()

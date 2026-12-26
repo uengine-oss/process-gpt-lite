@@ -5,12 +5,12 @@
 //   · 행은 지우지 않는다: 뺀 것은 removed_at, 다시 들어오면 그 행이 돌아온다. 사람이 뺀 습관(removed_by_kind 'person')이 계획의 habitsOff 다.
 //   · 바뀐 기록의 detail: { intent, added, removed — 한 일, before · after — 앞 · 뒤의 계획 }. 어느 메시지에서 왔는지는 from_message_id 만 두고 글은
 //     읽을 때 메시지에서 가져온다(메시지를 지우면 기록에도 남지 않는다).
-//   · 옛 note 행(content.projectNote)은 읽기만 한다: 회사를 정하지 못한 프로젝트와 아직 옮기지 않은 프로젝트(principles_ready_at 이 빔). 옮기는
-//     것은 스크립트(project-move-principles.mjs)이거나 그 프로젝트를 처음 고칠 때 같은 트랜잭션에서(movePrinciples). 읽기는 아무것도 쓰지 않는다.
+//   · 옛 note 행(content.projectNote)은 읽기만 한다: 행이 없는 옛 프로젝트와 아직 옮기지 않은 프로젝트(principles_ready_at 이 빔). 옮기는
+//     것은 스크립트(project-move-principles.mjs)이거나 그 프로젝트를 처음 고칠 때 같은 트랜잭션에서(projectStore.js withProject → movePrinciples). 읽기는 아무것도 쓰지 않는다.
 import { config } from '../config.js'
 import { q } from './supa.js'
 import { L } from './lang.js'
-import { logChange } from './projectStore.js'
+import { logChange, oursSql } from './projectStore.js'
 import { normalize, sameHabit } from './projectNote.js'
 
 export const SUBJECT = 'principles'
@@ -26,8 +26,8 @@ export const NOTE = `kind='note' and jsonb_typeof(content->'projectNote') = 'obj
 export const inShape = (raw) => normalize(raw, { refs: new Set((Array.isArray(raw?.tools) ? raw.tools : []).map((t) => String(t?.ref || '').trim()).filter(Boolean)) })
 
 // ---------- rows → the plan ----------
-// t: the room · w: its row, any company's · p: the same row, of the company given ($1) only · old: the newest old note row, while nothing moved
-const PLAN = `select t.id as thread_id, t.title, w.id is null as undecided, p.id is not null as here, p.principles_ready_at as ready, p.purpose, p.purpose_pinned, p.read_up_to,
+// t: the room · w: its row, any company's · p: the same row, of the company given ($1) only · here: this company's, with a row or (an old one) without · old: the newest old note row, while nothing moved
+const PLAN = `select t.id as thread_id, t.title, case when w.id is null then ${oursSql('t', '$1')} else p.id is not null end as here, p.principles_ready_at as ready, p.purpose, p.purpose_pinned, p.read_up_to,
     (select coalesce(json_agg(x order by x.removed_at, x.ord, x.id), '[]') from pro_project_principles x where x.project_id = p.id and x.tenant_id = p.tenant_id
       and (x.removed_at is null or (x.kind = 'habit' and x.removed_by_kind = 'person'))) as principles,
     (select coalesce(json_agg(x order by x.ord, x.id), '[]') from pro_project_tools x where x.project_id = p.id and x.tenant_id = p.tenant_id and x.removed_at is null) as tools,
@@ -50,10 +50,10 @@ function rawOf(r) {
     habitsOff: r.principles.filter((x) => x.kind === 'habit' && x.removed_at).map((x) => ({ text: x.text, ...(x.site ? { site: x.site } : {}) })),
     ...(r.read_up_to ? { upTo: r.read_up_to } : {}), updatedAt: iso(r.last?.at || r.ready), ...(r.last ? { editedBy: r.last.by } : {}) }
 }
-// → { thread, title, undecided, raw, id, at, oldId }, or null: another company's, or nothing yet (never filled, never written)
+// → { thread, title, raw, id, at, oldId }, or null: another company's, or nothing yet (never filled, never written)
 function planOf(r) {
-  if (!r || (!r.undecided && !r.here)) return null
-  const base = { thread: r.thread_id, title: r.title, undecided: r.undecided }
+  if (!r?.here) return null
+  const base = { thread: r.thread_id, title: r.title }
   if (r.ready) return { ...base, raw: rawOf(r), id: r.last?.id || null, at: new Date(r.last?.at || r.ready), oldId: r.last?.old || null }
   return r.old ? { ...base, raw: r.old.note, id: r.old.id, at: new Date(r.old.at), oldId: r.old.id } : null
 }
@@ -66,7 +66,7 @@ export async function planRow(threadId, { owner = null, run = q, tenant = config
 // the plans of a person's own latest projects (lib/personWays.js)
 export async function plansOf(userId, { limit = 40, run = q } = {}) {
   const rows = await run(`${PLAN} where t.id in (select x.id from pro_threads x left join pro_projects y on y.id = x.id where x.user_id = $2 and x.kind = 'project'
-    and (y.id is null or y.tenant_id = $1) order by x.updated_at desc nulls last limit $3) order by t.id`, [config.tenantId, userId, limit])
+    and (y.tenant_id = $1 or (y.id is null and ${oursSql('x', '$1')})) order by x.updated_at desc nulls last limit $3) order by t.id`, [config.tenantId, userId, limit])
   return rows.map(planOf).filter(Boolean)
 }
 // the changes of a project that has not moved, as its old rows tell them (read only), newest first
@@ -74,9 +74,8 @@ export const oldChanges = (threadId, limit, run = q) => run(`select id, created_
   from pro_messages where thread_id = $1 and ${NOTE} order by created_at desc, id desc limit $2`, [threadId, limit])
 
 // ---------- the plan → rows (tx: withProject's, or a script's) ----------
-// The project's plan under the lock, moved here first when it had not been. → { id, note, at, oldId }, or null (nothing yet)
+// The project's plan under the lock (withProject has moved it here, when it had not been). → { id, note, at, oldId }, or null (nothing yet)
 export async function openPlan(tx) {
-  await movePrinciples(tx)
   const [r] = await tx.q(`${PLAN} where t.id = $2`, [tx.tenantId, tx.threadId])
   const p = planOf(r)
   return p ? { id: p.id, note: normalize(p.raw), at: p.at, oldId: p.oldId } : null

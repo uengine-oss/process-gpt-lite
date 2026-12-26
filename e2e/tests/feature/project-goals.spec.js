@@ -15,7 +15,7 @@
 //   F-PGO-12 넓은 화면(1728×1117): 오른쪽 목록의 원칙과 마일스톤 사이 · 낮은 화면(1440×800)에서는 한 줄로 접혀 「3 갖춤 · 3 남음 · 1 멈춤」
 //   F-PGO-13 만족시켜야 할 사람: 인터뷰가 역할만 남김(이름 없음) → 주인이 이름을 적고 · 더하고 · 뺌, 함께하는 사람은 읽기만
 //   F-PGO-14 부르는 횟수를 넘으면 언제 다시 할 수 있는지 말함(바깥 찾기 · 인터뷰) · 근거의 메시지를 지우면 「근거가 지워졌어요」, 체크는 그대로
-//   F-PGO-15 회사를 정하지 못한 프로젝트: 목표 · 마일스톤 · 원칙이 모두 읽기만이고 같은 까닭을 말함
+//   F-PGO-15 저장이 테이블이 되기 전에 만든 프로젝트: 막지 않음 — 보기만 하면 아무것도 쓰지 않고, 목표를 정하면 옛 원칙 · 마일스톤이 그대로 남음(PC · 390)
 // 자기 스택(lib/localStack.js: 회사 project-goals-ui 의 BFF + Vite, 8790 · 5190 부터 빈 포트)을 띄우고 지운다.
 // 대역(진짜가 아닌 것): 모델(질문 · 초안 · 제안 · 순위의 답을 이 파일이 정함) · 판정 서버 · deepagents · 바깥 스킬 목록과 SKILL.md(lib/goalsOutside.mjs) ·
 // GitHub(server/test/fixtures/fakeGithub.mjs). 진짜: BFF · DB · Vite · 화면 · 폴더 가져오기(git). 사람 · 회사는 지어낸 이름이다.
@@ -207,7 +207,7 @@ test.afterAll(async () => {
       for (const t of ['pro_threads', 'pro_actions', 'pro_profile']) await S.q(`delete from ${t} where user_id=$1`, [p.id]).catch(() => {})
       await S.q(`delete from context_threads where tenant_id=$1 and (user_id=$2 or user_id like $3)`, [TENANT, p.id, `${p.id}/%`]).catch(() => {})
     }
-    for (const t of ['notifications', 'pro_skill_visibility', 'pro_team_members', 'users']) await S.q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch(() => {})
+    for (const t of ['notifications', 'pro_skill_visibility', 'pro_team_members', 'users']) await S.q(`delete from ${t} where tenant_id = any($1)`, [[TENANT, `${TENANT}-2`]]).catch(() => {})
     await S.stop()
   }
   if (GH) { await GH.close(); fs.rmSync(GH.root, { recursive: true, force: true }) }
@@ -803,22 +803,60 @@ test('F-PGO-14 횟수를 넘으면 언제 다시 할 수 있는지 · 지워진 
   expect([...p.errors, ...q.errors]).toEqual([])
 })
 
-test('F-PGO-15 회사를 정하지 못한 프로젝트는 셋 다 읽기만', async ({ browser }) => {
-  const WHY = /이 프로젝트의 회사를 정해야 고칠 수 있어요/
-  const [{ id }] = await S.q(`insert into pro_threads(user_id,kind,title) values ($1,'project','예전 프로젝트') returning id`, [HY.id])
-  await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'user','text',$2)`, [id, { text: '시범을 준비해요' }])
-  const p = await open(browser, HY, DESK)
-  const g = await panel(p, id)
-  await expect(g.locator('[data-test="goals-blocked"]')).toHaveText(WHY)
-  await expect(p.locator('[data-test="goals-start"]')).toHaveCount(0)
-  await expect(T(p, 'milestones-blocked').first()).toHaveText(WHY)
-  await expect(p.locator('[data-test="milestone-add-btn"]')).toHaveCount(0)
-  await shot(p, 'f-pgo-15-blocked')
-  await T(p, 'pile-plan').click()
-  await expect(T(p, 'plan-view-blocked')).toHaveText(WHY)
-  await expect(T(p, 'pile-plan-edit')).toHaveText('원칙 보기')
-  await T(p, 'pile-plan-edit').click()
-  await expect(p.locator('[data-testid="plan-readonly"]')).toHaveText(WHY)
-  await expect(p.locator('[data-testid="plan-save"]')).toHaveCount(0)
-  expect(p.errors).toEqual([])
-})
+// a project as it was before the tables: its room and the old rows only, its owner in two companies (the backfill cannot tell whose it is)
+async function oldProject(title) {
+  await S.q('insert into tenants(id) values ($1) on conflict do nothing', [`${TENANT}-2`])
+  await S.q('insert into users(id,email,username,tenant_id) values ($1,$2,$3,$4) on conflict do nothing', [HY.id, HY.email, HY.name, `${TENANT}-2`])
+  const [{ id }] = await S.q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning id`, [HY.id, title])
+  for (const text of Object.values(SAID)) await S.q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,'user','text',$2,clock_timestamp())`, [id, { text }])
+  const change = (text) => ({ kind: 'add', by: 'person', at: ago(3), text, added: {}, removed: {} })
+  const items = [{ id: M1, title: '시범 운영 시작', date: D(17), kind: 'due', by: 'person', pinned: true }, { id: M2, title: '넓힐지 정하는 보고', date: D(62), kind: 'due', by: 'assistant' }]
+  for (const c of [{ projectNote: { v: 1, intent: '견적 회신을 하루 안에 끝낸다', constraints: [{ text: '단가는 원가 아래로 내리지 않는다', pinned: true }], change: change('원칙에 넣었어요: 단가는 원가 아래로 내리지 않는다') } },
+    { projectMilestones: { v: 1, items, change: { ...change('마일스톤에 넣었어요: 시범 운영 시작 외 1개'), added: items, removed: [], changed: [] } } }]) await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'system','note',$2)`, [id, c])
+  return id
+}
+const rowsOf = async (id) => (await S.q('select tenant_id, principles_ready_at is not null as principles, milestones_ready_at is not null as milestones from pro_projects where id=$1', [id]))
+for (const [name, size, title] of [['pc', DESK, '예전 견적 프로젝트'], ['phone', PHONE, '예전 견적 프로젝트(휴대폰)']]) {
+  test(`F-PGO-15 예전에 만든 프로젝트에서도 바로 목표를 정한다 · 옛 원칙과 마일스톤은 그대로 (${name})`, async ({ browser }) => {
+    // (F-PGO-14 used up this person's hour)
+    await S.q('delete from pro_project_call_log where tenant_id=$1', [TENANT])
+    const id = await oldProject(title)
+    const p = await open(browser, HY, size)
+    const same = async (when) => {
+      const box = T(p, 'pile-box')
+      await expect(box.getByText('시범 운영 시작').first(), when).toBeVisible()
+      await expect(box.getByText('넓힐지 정하는 보고').first(), when).toBeVisible()
+      await expect(p.locator('[data-test="milestone-add-btn"]').first(), when).toBeVisible()
+      await expect(p.getByText('회사를 정해야'), when).toHaveCount(0)
+    }
+    const g = await panel(p, id)
+    await same('보기')
+    await noSideScroll(p)
+    await shot(p, `f-pgo-15-${name}-before`)
+    await T(p, 'pile-plan').click()
+    await expect(T(p, 'plan-view')).toContainText('단가는 원가 아래로 내리지 않는다')
+    await expect(T(p, 'pile-plan-edit')).toHaveText('고치기 · 바뀐 기록')
+    expect(await rowsOf(id), '보기만 해서는 아무것도 쓰지 않는다').toEqual([])
+    await panel(p, id)
+    await g.locator('[data-test="goals-start"]').click()
+    for (let i = 0; i < 3; i++) { await expect(T(p, 'goals-question-text')).toHaveText(QUESTIONS.questions[i].text); await T(p, 'goals-next-q').click() }
+    await T(p, 'goals-skip').click()
+    await expect(T(p, 'recap-goal')).toHaveCount(2)
+    await T(p, 'goals-keep').click()
+    await expect(T(p, 'goals-abacus')).toBeVisible()
+    expect(await rowsOf(id)).toEqual([{ tenant_id: TENANT, principles: true, milestones: true }])
+    await T(p, 'goals-sheet-close').click()
+    const g2 = await panel(p, id)
+    await expect(g2.locator('[data-test="goals-count"]')).toHaveText('2')
+    await expect(g2.locator('[data-test="goals-next"]')).toContainText('시범 운영 시작')
+    await same('정한 뒤')
+    await noSideScroll(p)
+    await shot(p, `f-pgo-15-${name}-after`)
+    await T(p, 'pile-plan').click()
+    await expect(T(p, 'plan-view')).toContainText('견적 회신을 하루 안에 끝낸다')
+    await expect(T(p, 'plan-view')).toContainText('단가는 원가 아래로 내리지 않는다')
+    await shot(p, `f-pgo-15-${name}-plan`)
+    expect((await stored(id)).goals.map((x) => x.milestone)).toEqual([M1, M2])
+    expect(p.errors).toEqual([])
+  })
+}

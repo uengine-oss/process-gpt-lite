@@ -528,8 +528,8 @@ export const canRevert = (change, current) => !!change?.revertable && (current |
 export async function historyOf(threadId, limit = 20) {
   return (await changesOf(threadId, { subject: SUBJECTS, limit })).map((c, i) => ({ id: c.id, at: iso(c.at), kind: c.kind, by: c.by, text: c.text, current: i === 0, ...(c.reverted ? { reverted: true } : {}), revertable: canRevert(c, i === 0) }))
 }
-// the room a request is for: its owner, or an accepted member (reads only); anyone else 404. A project of another company is not there (404); one whose
-// company is not decided is read — there is nothing to read of its goals — and refuses every change (409)
+// the room a request is for: its owner, or an accepted member (reads only); anyone else 404. A project of another company is not there
+// (404). → { ownerId, isOwner, project — its row (none: an old project nobody changed yet — it has no goals, and the first change makes the row) }
 async function roomFor(userId, threadId, { change = false } = {}) {
   const none = () => fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
   if (!isUuid(threadId)) throw none()
@@ -537,15 +537,11 @@ async function roomFor(userId, threadId, { change = false } = {}) {
   const t = isOwner ? null : await import('./projectMembers.js').then((PM) => PM.projectFor(userId, threadId)).catch(() => null)
   if (!isOwner && (!t?.member || t.kind !== 'project')) throw none()
   const standing = await standingOf(threadId)
-  if (standing.elsewhere) throw none()
+  if (refusal(standing)) throw none()
   if (change && !isOwner) throw fail(403, L('프로젝트 주인이 확인해요.', "The project's owner confirms this."), 'not_owner')
-  const no = refusal(standing)
-  if (change && no) throw no
-  return { ownerId: isOwner ? String(userId) : String(t.user_id), isOwner, ...(no ? { blocked: no.message } : {}) }
+  return { ownerId: isOwner ? String(userId) : String(t.user_id), isOwner, project: standing.project }
 }
 const milestonesOf = async (ownerId, threadId) => (await PMS.rowOf(ownerId, threadId).catch(() => null))?.list.items || []
-// (the goals point at the milestones' rows: a project whose milestones are still in its old note row gets them moved first, in the same transaction)
-const withMilestones = async (tx) => { if (!tx.project.milestones_ready_at) await (await import('./projectMilestoneStore.js')).moveOne(tx) }
 
 // In this server's memory only what may be lost: a room whose model call failed rests a while; the fills under way here (which server fills a project
 // is said by its row — goals_fill_until)
@@ -554,9 +550,10 @@ const failing = (k) => (failedUntil.get(k) || 0) > Date.now()
 const failedNow = (k, minutes) => { failedUntil.set(k, Date.now() + minutes * 60_000); if (failedUntil.size > 2000) failedUntil.delete(failedUntil.keys().next().value) }
 const filling = new Map()
 // one server at a time looks for a project's first goals: taken until the model must have answered (a server that died gives it up by the clock)
+// (in the project's lock: an old project gets its row here)
 async function claimFill(threadId, ms) {
-  const [r] = await q(`update pro_projects set goals_fill_until = now() + $3::int * interval '1 millisecond' where id=$1 and tenant_id=$2 and goals_ready_at is null and (goals_fill_until is null or goals_fill_until <= now())
-    returning goals_fill_until::text as until`, [threadId, config.tenantId, Math.round(ms)])
+  const [r] = await withProject(threadId, (tx) => tx.q(`update pro_projects set goals_fill_until = now() + $3::int * interval '1 millisecond' where id=$1 and tenant_id=$2 and goals_ready_at is null and (goals_fill_until is null or goals_fill_until <= now())
+    returning goals_fill_until::text as until`, [threadId, tx.tenantId, Math.round(ms)]))
   return r?.until || null
 }
 const releaseFill = (threadId, until) => q('update pro_projects set goals_fill_until = null where id=$1 and goals_fill_until = $2::timestamptz', [threadId, until])
@@ -574,7 +571,7 @@ async function stateFor(r, threadId, extra = {}) {
   const R = sk.rules
   const today = PMS.today()
   const milestones = PMS.sortItems(items).map((m) => ({ id: m.id, title: m.title, date: m.date, end: m.end || null, done: !!m.done, status: PMS.statusOf(m, today).status }))
-  const base = { id: row?.id || null, at: row?.at || null, canEdit: r.isOwner && !r.blocked, ...(r.blocked ? { blocked: r.blocked } : {}), milestones, views: arr(R.views).map((v) => ({ key: v.key, title: say(v) })),
+  const base = { id: row?.id || null, at: row?.at || null, canEdit: r.isOwner, milestones, views: arr(R.views).map((v) => ({ key: v.key, title: say(v) })),
     rules: { stuckDays: R.stuckDays, maxGoals: R.maxGoals, maxStakeholders: R.maxStakeholders }, outside: SF.outsideOn(), ...extra }
   const draft = r.isOwner && row?.doc.draft ? { draft: viewSet(row.doc.draft, R, isEn(), row.names) } : {}
   if (!row || isEmpty(row.doc)) return { empty: true, ...base, ...draft }
@@ -584,9 +581,10 @@ async function stateFor(r, threadId, extra = {}) {
 }
 export async function readFor(userId, threadId, { call } = {}) {
   const r = await roomFor(userId, threadId)
-  // (a project from before the goals: read once when its owner first opens it, as the milestones are)
-  if (r.isOwner && !r.blocked && !filling.has(threadId) && !failing(`fill:${threadId}`) && !(await rowOf(r.ownerId, threadId)) && await PMS.lastMessageId(threadId)) fillOnce({ user: { id: userId }, threadId, call })
-  const busy = filling.has(threadId) || (!r.blocked && !!(await load(q, threadId, config.tenantId))?.filling)
+  // (a project from before the goals: read once when its owner first opens it, as the milestones are. Not one
+  // without a row: opening writes nothing — its first change, or the owner's next turn, comes first)
+  if (r.isOwner && r.project && !filling.has(threadId) && !failing(`fill:${threadId}`) && !(await rowOf(r.ownerId, threadId)) && await PMS.lastMessageId(threadId)) fillOnce({ user: { id: userId }, threadId, call })
+  const busy = filling.has(threadId) || (!!r.project && !!(await load(q, threadId, config.tenantId))?.filling)
   return stateFor(r, threadId, busy ? { filling: true } : {})
 }
 
@@ -701,7 +699,6 @@ export async function fill({ user, threadId, start = null, call = forProject(thr
     await withProject(threadId, async (tx) => {
       if ((await load(tx.q, threadId, tx.tenantId)).ready) return
       if (found) {
-        await withMilestones(tx)
         await write(tx, await load(tx.q, threadId, tx.tenantId), normSet(found), { byKind: 'assistant', wires: sk.rules.wires, draft: true, dayOf })
         await logChange(tx, { subject: 'goals', kind: 'fill', byKind: 'assistant', summary: L('대화에서 목표 초안을 찾았어요', 'Found a draft of the goals in the conversation') })
       }
@@ -772,7 +769,6 @@ export async function put(userId, threadId, body = {}) {
   const lastId = await PMS.lastMessageId(threadId)
   const answers = isObj(body.interview) ? answersOf(body.interview.answers, R).filter((a) => a.a) : []
   const id = await withProject(threadId, async (tx) => {
-    await withMilestones(tx)
     const now = await load(tx.q, threadId, tx.tenantId)
     const first = isEmpty(now.doc)
     // (while there are no goals, a draft found meanwhile is no one's edit: the person's own set stands)

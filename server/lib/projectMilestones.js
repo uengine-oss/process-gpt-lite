@@ -19,7 +19,7 @@
 //   · 화면에서 더하기 · 빼기(addItem · removeItem): 두 번째 길. 더한 것은 고정.
 // 바뀐 것은 방에 칩으로 — 「마일스톤에 넣었어요: 12. 18.(금) … · 되돌리기 · 마일스톤 보기」. 칩의 행은 바뀐 기록을 가리키기만 한다(content.projectChange.changeId).
 // 되돌리기는 그 변경이 한 일만 거둔다. 모델 호출은 잠금 밖에서, 쓰기는 그 프로젝트의 잠금 안에서(projectStore.withProject — 서버가 여럿이어도 한 번에
-// 하나) 그때의 목록에 모델이 바꾼 것만 얹는다. 회사를 정하지 못한 옛 프로젝트는 읽기만 된다(고치면 409 company_undecided, 채우지도 않는다).
+// 하나) 그때의 목록에 모델이 바꾼 것만 얹는다. 옛 프로젝트는 옛 행을 읽고 처음 고칠 때 옮긴다(projectStore.js withProject) — 열어 보기만 해서는 채우지도 옮기지도 않는다.
 // 읽기는 방의 주인과 함께하는 사람(lib/projectMembers.js). 화면에서 바꾸기(2026-12-07 change milestone-end-date-edit — 「일정 바꿀 수 있나 … 변경은
 // 없구나 … 아무나 막 변경하면 안되기 때문에」 · 「완료 날짜를 입력을 할 수가 없고」): 주인은 모든 항목을, 함께하는 사람(수락한 사람)은 더하고 자기가 넣은
 // 항목(createdBy)만 고치고(제목 · 시작 · 끝) 뺀다 — 그 밖의 항목은 「고쳐 달라고 말하기」(방에 말로). 화면에서 바꾼 것도 방에 칩(되돌리기)으로 남고,
@@ -300,8 +300,8 @@ async function ownedProject(userId, threadId) {
 }
 // the list as it is, or null (not this owner's, another company's, nothing yet) → { id — its newest change, list, at }
 export const rowOf = (ownerId, threadId) => MS.readList(ownerId, threadId)
-// whose list may be read by the model and written: the owner's project, of this company (not one whose company is still to be decided)
-const writable = async (userId, threadId) => !!(await ownedProject(userId, threadId)) && !!(await standingOf(threadId)).project
+// whose list may be read by the model and written: the owner's project, of this company
+const writable = async (userId, threadId) => !!(await ownedProject(userId, threadId)) && !refusal(await standingOf(threadId))
 // the list's news goes to everyone in the room (the owner, and the members who read it)
 const toRoom = (userId, threadId, type, data) => emitToRoom(userId, threadId, type, data).catch(() => emit(userId, type, data))
 const said = (id, threadId) => toRoom(id, threadId, 'projectMilestones', { threadId })
@@ -550,7 +550,7 @@ export async function afterTurn({ user, threadId, dates = false, call } = {}) {
 
 // 말로 고치기 — the room judge picked milestone (lib/agent.js): the person's words, read with the list and the recent conversation.
 // → { saved, chip, work } · { none } (the model read no change of the milestones in them — the turn goes on as usual) · null (not the owner's).
-// A project that cannot be written to (its company is not decided): the room is told why and the turn goes on — no model is asked.
+// A project that cannot be written to (another company's): the room is told why and the turn goes on — no model is asked.
 export async function say({ user, threadId, text, fromId = null, at = null, call } = {}) {
   if (!(await ownedProject(user.id, threadId))) return null
   const why = refusal(await standingOf(threadId))
@@ -578,27 +578,27 @@ export async function say({ user, threadId, text, fromId = null, at = null, call
 // ---------- the person (the panel) ----------
 // newest first. A change the project made before its milestones were in the tables is told, not taken back (projectStore.js viewOf)
 export async function historyOf(threadId, limit = DEFAULTS.keepRows) {
-  const { project, undecided } = await standingOf(threadId)
+  const { project, old } = await standingOf(threadId)
   if (project?.milestones_ready_at) {
     return (await changesOf(threadId, { subject: 'milestones', limit })).map((c) => ({ id: c.id, at: c.at, kind: c.kind, by: c.by, text: c.text,
       from: c.fromMessageId ? { messageId: c.fromMessageId } : null, reverted: c.reverted, current: c.current, revertable: c.revertable }))
   }
-  if (!project && !undecided) return []
+  if (!project && !old) return []
   return (await MS.oldChanges(threadId, limit)).map(({ id, at, change: c }, i) => ({ id, at: c?.at || at, kind: c?.kind || 'saved', by: c?.by || 'assistant',
     text: c?.text || L('마일스톤을 저장했어요', 'Saved the milestones'), from: c?.from || null, reverted: !!c?.reverted, current: i === 0, revertable: false }))
 }
 const notFound = () => fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
 // The room a panel request is for: its owner, or someone in the project (an accepted member — lib/projectMembers.js projectFor). Anyone else:
-// 404, the same words as a project that is not there — so is one of another company. → { ownerId, isOwner, project — its row, blocked? — why nothing
-// may be changed here (its company is not decided) }
+// 404, the same words as a project that is not there — so is one of another company. → { ownerId, isOwner, project — its row (none: an old
+// project nobody changed yet) }
 async function roomFor(userId, threadId) {
   if (!UUID.test(String(threadId || ''))) throw notFound()
   const isOwner = !!(await ownedProject(userId, threadId))
   const t = isOwner ? null : await import('./projectMembers.js').then((PM) => PM.projectFor(userId, threadId)).catch(() => null)
   if (!isOwner && (!t?.member || t.kind !== 'project')) throw notFound()
   const standing = await standingOf(threadId), no = refusal(standing)
-  if (no && !standing.undecided) throw no
-  return { ownerId: isOwner ? String(userId) : String(t.user_id), isOwner, project: standing.project, ...(no ? { blocked: no.message } : {}) }
+  if (no) throw no
+  return { ownerId: isOwner ? String(userId) : String(t.user_id), isOwner, project: standing.project }
 }
 // a change someone in the project makes touches only what is theirs: nothing that is not theirs taken out or changed (the owner: anything)
 const othersKept = (d, userId, r) => r.isOwner || (d.removed.every((x) => mayChange(x, { userId })) && d.changed.every((c) => mayChange(c.before, { userId })))
@@ -615,28 +615,27 @@ async function panelAnswer(userId, threadId, saved, r) {
   return { items: await withMakers(saved.list.items, userId, r), id: saved.id, history: r.isOwner ? await historyOf(threadId) : [] }
 }
 // each item as this person sees it: editable (mayChange) and, for an item someone added on the panel, who (maker: {id, name})
-async function withMakers(items, userId, { isOwner, blocked }) {
+async function withMakers(items, userId, { isOwner }) {
   const ids = [...new Set(items.map((x) => x.createdBy).filter(Boolean))]
   const by = ids.length ? await import('./people.js').then((P) => P.people(ids)).catch(() => new Map()) : new Map()
-  return items.map((x) => ({ ...x, editable: !blocked && mayChange(x, { userId, isOwner }), ...(x.createdBy ? { maker: { id: x.createdBy, name: by.get(String(x.createdBy))?.name || '' } } : {}) }))
+  return items.map((x) => ({ ...x, editable: mayChange(x, { userId, isOwner }), ...(x.createdBy ? { maker: { id: x.createdBy, name: by.get(String(x.createdBy))?.name || '' } } : {}) }))
 }
 // the name a chip leads with: the one who changed it, when that is not the room's owner
 const nameFor = async (userId, r) => (r.isOwner ? '' : (await import('./people.js').then((P) => P.person(userId)).catch(() => null))?.name || L('함께하는 사람', 'Someone in the project'))
 
 // GET — the list as people read it: the owner and the people in the project. A project with no list yet is filled once now, in the
 // background (its owner opening it — 「기존 프로젝트는 처음 열 때 한 번」): filling says so, and the room hears projectMilestones when it is there.
-// → { items (each: editable — may this person change it; maker), mine (the owner), canAdd, blocked? — why no one may
-// change it now, owner {id, name}, today, soonDays, history (the owner's) }
+// → { items (each: editable — may this person change it; maker), mine (the owner), canAdd, owner {id, name}, today, soonDays, history (the owner's) }
 export async function readFor(userId, threadId, { call, deps } = {}) {
   const r = await roomFor(userId, threadId)
-  // (its company not decided: read, never filled nor changed)
+  // (an old project with no row yet: read as it is — opening it writes nothing, so it is not filled here)
   const row = await rowOf(r.ownerId, threadId)
   let isFilling = false
   if (!row && r.project && r.isOwner && !failing('fill', threadId)) { fillOnce({ user: { id: userId }, threadId, call, deps }); isFilling = true }
   const sk = await milestoneSkill()
   const owner = r.isOwner ? { id: r.ownerId, name: '' } : { id: r.ownerId, name: (await import('./people.js').then((P) => P.person(r.ownerId)).catch(() => null))?.name || '' }
   return { items: await withMakers(row?.list.items || [], userId, r), id: row?.id || null, at: row?.at || null, today: today(), soonDays: sk.rules.soonDays,
-    mine: r.isOwner, canAdd: !r.blocked, ...(r.blocked ? { blocked: r.blocked } : {}), owner, ...(isFilling || (!row && filling.has(threadId)) ? { filling: true } : {}), history: r.isOwner ? await historyOf(threadId) : [] }
+    mine: r.isOwner, canAdd: true, owner, ...(isFilling || (!row && filling.has(threadId)) ? { filling: true } : {}), history: r.isOwner ? await historyOf(threadId) : [] }
 }
 // a day pair from the panel: date (a day), end (none, or a day not before it) — 400 otherwise
 function daysOf(body, { date = null, needDate = true } = {}) {
