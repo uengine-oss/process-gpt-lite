@@ -1,0 +1,51 @@
+<script setup>
+// 프로세스의 자료를 쌓기 시작하기 · 이음 고치기: 고르기 → 제안된 테이블과 이음을 확인 → 켜기. 확인하기 전에는 아무것도 만들지 않는다.
+import { ref, computed, onMounted } from 'vue'
+import { call, KIND } from './dataApi.js'
+const props = defineProps({ process: { type: String, default: null } })
+const emit = defineEmits(['close', 'done'])
+const cands = ref(null), find = ref(''), p = ref(null), err = ref(''), busy = ref(''), back = ref(true), more = ref(false)
+onMounted(async () => { try { if (props.process) { const b = await call(`/data/processes/${props.process}`); p.value = { ...b, ops: [], owns: b.owns, asks: [], queries: [], was: true } } else cands.value = await call('/data/processes/candidates') } catch (e) { err.value = e.message } })
+const found = computed(() => (cands.value || []).filter((c) => !find.value.trim() || c.name.toLowerCase().includes(find.value.trim().toLowerCase())))
+async function pick(c) { busy.value = 'ask'; err.value = ''; try { const r = await call('/data/processes/propose', { method: 'POST', body: { kind: c.kind, key: c.key } }); const m = await call('/data').catch(() => null); p.value = { ...r, all: (m?.places || []).filter((x) => x.kind !== 'outside').flatMap((x) => x.tables) } } catch (e) { err.value = e.message } finally { busy.value = '' } }
+const made = computed(() => (p.value?.ops || []).filter((o) => o.op === 'add_table'))
+// every table a field can go into: the new ones, and the ones this process keeps already
+const tables = computed(() => [...made.value.map((o) => ({ id: o.id, label: o.label, columns: o.columns, fresh: true })), ...(p.value?.all || []).filter((t) => (p.value.owns || []).includes(t.id) && !made.value.some((o) => o.id === t.id)).map((t) => ({ ...t, columns: t.columns }))])
+const name = (id) => made.value.find((o) => o.id === id)?.label || (p.value?.all || []).find((t) => t.id === id)?.label || ''
+const refOf = (c) => (typeof c.ref === 'object' ? c.ref?.table : c.ref)
+const at = (s, f) => p.value.links.filter((l) => l.step === s.id && l.source === f.key)
+const val = (s, f) => { const l = at(s, f)[0]; return l ? `${l.table} ${l.column}` : p.value.ignored.some((x) => x.step === s.id && x.source === f.key) ? '-' : '' }
+function put(s, f, v) {
+  p.value.links = p.value.links.filter((l) => !(l.step === s.id && l.source === f.key)); p.value.ignored = p.value.ignored.filter((x) => !(x.step === s.id && x.source === f.key))
+  if (v === '-') p.value.ignored.push({ step: s.id, source: f.key }); else if (v) { const i = v.indexOf(' '); p.value.links.push({ step: s.id, source: f.key, table: v.slice(0, i), column: v.slice(i + 1) }) }
+}
+// 「고객」이라고 글로 적던 칸을 있는 고객 테이블에서 고르게 할까요?
+function answer(a, yes) { const c = made.value.find((o) => o.id === a.table)?.columns.find((x) => x.id === a.column); if (c && yes) { c._was = c.kind; delete c.kind; delete c.choices; c.ref = a.to; c.sensitive = false } else if (c) { delete c.ref; c.kind = c._was || 'text' } a.said = yes ? 'yes' : 'no' }
+const open = computed(() => (p.value?.asks || []).filter((a) => !a.said && !a.sure))
+const loose = computed(() => (p.value?.steps || []).flatMap((s) => s.fields.filter((f) => !val(s, f)).map((f) => ({ s, f }))))
+async function go() {
+  busy.value = 'go'; err.value = ''
+  const ops = JSON.parse(JSON.stringify(p.value.ops)); for (const o of ops) for (const c of o.columns || []) delete c._was
+  try { const r = await call('/data/processes', { method: 'POST', body: { kind: p.value.kind, key: p.value.key, ops, links: p.value.links, tables: p.value.tables, owns: p.value.owns, ignored: p.value.ignored, queries: p.value.queries, backfill: back.value, ...(p.value.was ? { version: p.value.version } : {}) } }); emit('done', r) } catch (e) { err.value = e.message } finally { busy.value = '' }
+}
+async function state(s) { try { await call(`/data/processes/${p.value.id}/state`, { method: 'PUT', body: { state: s } }); p.value.state = s; emit('done', { id: p.value.id, stay: true }) } catch (e) { err.value = e.message } }
+const HOW = { pack: '이 프로세스와 함께 온 설계예요.', model: '단계에서 적는 칸을 보고 제안한 설계예요.', plain: '단계의 칸을 그대로 옮긴 기본 설계예요. 필요하면 나중에 말로 고칠 수 있어요.' }
+</script>
+<template>
+  <div class="sheet" @click.self="emit('close')"><div class="box big" role="dialog" aria-label="프로세스의 자료 쌓기" data-testid="data-setup"><header><b><template v-if="p"><span data-no-i18n>{{ p.name }}</span></template><template v-else>어느 프로세스의 자료를 쌓을까요?</template></b><button class="x press" aria-label="닫기" @click="emit('close')">✕</button></header>
+    <p v-if="err" class="say bad" role="alert" data-no-i18n>{{ err }}</p><p v-if="busy === 'ask'" class="empty">단계에서 적는 칸을 읽고 테이블을 제안하는 중…</p>
+    <template v-else-if="!p"><p class="note">단계가 끝날 때마다 적은 값이 회사 테이블에 저절로 쌓여요.</p><input v-if="(cands || []).length > 8" v-model="find" type="search" placeholder="프로세스 찾기" aria-label="프로세스 찾기" />
+      <p v-if="cands && !cands.length" class="empty">켤 수 있는 프로세스가 없어요. 이미 모두 켰거나, 관리자 · 프로세스 담당자가 아니에요.</p><div class="cs"><button v-for="c in found" :key="c.kind + c.key" class="card press" data-testid="data-candidate" @click="pick(c)"><b data-no-i18n>{{ c.name }}</b></button></div></template>
+    <template v-else>
+      <p v-if="!p.was" class="note"><span>{{ HOW[p.source] }}</span> <span>아래에서 「이대로 쌓기」를 누르기 전에는 아무것도 만들지 않아요.</span></p>
+      <div v-else><p v-if="p.change" class="say warn">프로세스의 단계나 칸이 바뀌었어요. 이음을 확인하고 저장해 주세요. 그때까지는 전에 확인한 대로 쌓여요.</p><p v-if="p.error" class="say warn" data-no-i18n>{{ p.error }}</p><p class="note">{{ `지금까지 단계 ${p.counts.sent}개의 값이 들어갔어요.` }}<template v-if="p.counts.held"> {{ `${p.counts.held}개는 꼭 채울 칸을 기다려요.` }}</template></p></div>
+      <div v-for="a in (p.asks || []).filter((x) => !x.sure)" :key="a.table + a.column" class="say warn" data-testid="data-ask"><b>「<span data-no-i18n>{{ made.find((o) => o.id === a.table)?.columns.find((c) => c.id === a.column)?.label }}</span>」은 이미 있는 「<span data-no-i18n>{{ name(a.to) }}</span>」에서 고르는 것인가요?</b><p class="note" data-no-i18n>{{ a.why }}</p><label class="ck"><input type="radio" :name="a.column" :checked="a.said === 'yes'" @change="answer(a, true)" />네, 골라 넣어요</label> <label class="ck"><input type="radio" :name="a.column" :checked="a.said === 'no'" @change="answer(a, false)" />아니요, 글로 적어요</label></div>
+      <template v-if="made.length"><h2>새로 만들 테이블</h2><div class="ts"><div v-for="o in made" :key="o.id" class="card" data-testid="data-new-table"><label class="fld"><b>이름</b><input v-model="o.label" /></label><ul><li v-for="c in o.columns" :key="c.id"><span data-no-i18n>{{ c.label }}</span><em v-if="refOf(c)">→ <span data-no-i18n>{{ name(refOf(c)) }}</span></em><em v-else>{{ KIND[c.kind] }}</em><label v-if="!refOf(c)" class="ck"><input v-model="c.sensitive" type="checkbox" />민감</label></li></ul>
+        <label class="fld"><b>누가 보나</b><select v-model="o.see"><option value="team">팀 전체</option><option value="case">그 건에 함께한 사람</option><option value="managers">관리하는 사람만</option></select></label></div></div></template>
+      <h2>단계에서 적은 값이 들어갈 곳</h2><p v-if="loose.length" class="say warn">{{ `갈 곳을 정하지 않은 칸이 ${loose.length}개 있어요. 「쌓지 않음」이라고 정해도 돼요.` }} <button class="lk" data-testid="data-setup-rest" @click="loose.slice().forEach((x) => put(x.s, x.f, '-'))">모두 쌓지 않음으로</button></p>
+      <div v-for="s in p.steps.filter((x) => x.fields.length)" :key="s.id" class="sp"><b data-no-i18n>{{ s.name }}</b><label v-for="f in s.fields" :key="f.key" class="ln"><span data-no-i18n>{{ f.name }}</span><select :value="val(s, f)" :aria-label="f.name" @change="put(s, f, $event.target.value)"><option value="" disabled>정해 주세요</option><optgroup v-for="t in tables" :key="t.id" :label="t.label"><option v-for="c in t.columns" :key="c.id" :value="`${t.id} ${c.id}`" data-no-i18n>{{ t.label }} · {{ c.label }}</option><option :value="`${t.id} $row`">{{ `이 건이 다루는 ${t.label}을(를) 고른 칸` }}</option></optgroup><option value="-">쌓지 않음</option></select></label></div>
+      <label v-if="!p.was" class="ck" style="margin-top:12px"><input v-model="back" type="checkbox" /><span>이미 끝난 단계의 값도 가져오기</span></label>
+      <div class="row"><button class="b main press" :disabled="!!busy || open.length > 0 || loose.length > 0" data-testid="data-setup-go" @click="go">{{ busy === 'go' ? '만드는 중…' : p.was ? '이음 저장' : '이대로 쌓기' }}</button><button v-if="p.was" class="b press" @click="state(p.state === 'on' ? 'off' : 'on')">{{ p.state === 'on' ? '쌓기 멈추기' : '다시 쌓기' }}</button><button v-else class="b press" @click="p = null; more = false">다른 프로세스</button></div>
+    </template></div></div>
+</template>
+<style scoped>.cs, .ts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 10px; margin-top: 10px; } .cs .card { text-align: left; } .cs b { font-weight: 500; } ul { list-style: none; margin: 8px 0; padding: 0; font-size: 14px; } li { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid var(--hairline); } li em { font-style: normal; color: var(--text-secondary); font-size: 12.5px; flex: 1; } li .ck { font-size: 12.5px; } .sp { margin-bottom: 12px; } .sp > b { font-size: 14.5px; font-weight: 600; } .ln { display: grid; grid-template-columns: minmax(90px, 34%) 1fr; gap: 10px; align-items: center; padding: 5px 0; font-size: 14px; } .say .ck { margin-right: 14px; }</style>

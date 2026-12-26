@@ -233,7 +233,7 @@ export async function claim({ only = null, tenant = null } = {}) {
       order by next_run_at limit 1 for update skip locked) returning *`, [WHO, LEASE_S, list, only])
   return r || null
 }
-const release = (p, { next, error = null }) => q(`update pro_sor_processes set lease_by=null, lease_until=null, next_run_at = now() + make_interval(secs => $3), tries = case when $4::text is null then 0 else tries + 1 end, last_error=$4 where id=$1 and lease_by=$2`, [p.id, WHO, next, error])
+const release = (p, { next, error = null, took = null }) => q(`update pro_sor_processes set lease_by=null, lease_until=null, next_run_at = now() + make_interval(secs => $3), tries = case when $4::text is null then 0 else tries + 1 end, last_error=$4, looked_at=now(), look_ms=coalesce($5::int, look_ms) where id=$1 and lease_by=$2`, [p.id, WHO, next, error, took])
 export const missing = (e) => ['42P01', '42703'].includes(e?.code)
 export async function tick({ max = 20, only = null, tenant = null } = {}) {
   let n = 0
@@ -248,10 +248,10 @@ async function turn(p) {
   try {
     const t0 = Date.now(), r = await fill(p.id)
     // looking costs one pass over the work items (they have no index by process): a quiet one waits sixty times what its look took
-    const quiet = Math.min(600, Math.max(IDLE_S, Math.round((Date.now() - t0) * 60 / 1000)))
+    const took = Date.now() - t0, quiet = Math.min(600, Math.max(IDLE_S, Math.round(took * 60 / 1000)))
     const d = await deliver(p.id)
     if (!p.def_checked_at || Date.now() - new Date(p.def_checked_at).getTime() > DEF_MIN * 60_000) await (await import('./bind.js')).checkDefinition(p)
-    await release(p, { next: r.more || d.more ? 0 : r.read || d.sent ? BUSY_S : quiet })
+    await release(p, { next: r.more || d.more ? 0 : r.read || d.sent ? BUSY_S : quiet, took })
     return d.sent
   } catch (e) {
     console.warn('[company data] steps', p.id, e.message)
@@ -260,6 +260,10 @@ async function turn(p) {
   }
 }
 // somebody looks: its next turn comes at once
+// somebody looks at the company's data: a process that was quiet is read soon, not at the end of its rest. However many look, it is read again
+// only after five seconds and ten times what its last look took
+export const glance = () => q(`update pro_sor_processes set next_run_at=now() where tenant_id=$1 and state='on' and binding_version > 0 and last_error is null and next_run_at > now()
+  and (looked_at is null or looked_at < now() - make_interval(secs => greatest(5, look_ms / 100.0)))`, [config.tenantId]).catch(() => {})
 export const nudge = (id) => q('update pro_sor_processes set next_run_at=least(next_run_at, now()) where id=$1', [id]).catch(() => {})
 
 // once a day for a company: a set of its tables, the old copies cleared, and what a restored database is missing sent again

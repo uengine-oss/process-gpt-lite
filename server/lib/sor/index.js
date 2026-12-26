@@ -32,6 +32,7 @@ const homeFor = async (id) => { const c = id ? await DB.connection(id) : await D
 export async function model(user) {
   const w = await AC.who(user)
   if (!w.member) throw AC.denied()
+  await OB.glance()
   const out = { admin: w.admin, places: [], processes: [], waiting: 0, asked: 0 }
   const procs = await q(`select p.*, b.links, b.tables from pro_sor_processes p left join pro_sor_bindings b on b.process_id=p.id and b.version=p.binding_version where p.tenant_id=$1 and p.binding_version > 0 order by p.title`, [T()])
   for (const conn of await DB.connections()) {

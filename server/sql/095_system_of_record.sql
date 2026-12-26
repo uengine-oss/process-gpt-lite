@@ -39,6 +39,8 @@ create table if not exists pro_sor_processes (
   lease_by        text,
   lease_until     timestamptz,
   deep_at         timestamptz,
+  looked_at       timestamptz,                      -- 마지막으로 읽은 때와 그때 걸린 시간: 누가 화면을 보면 차례를 당긴다
+  look_ms         int  not null default 0,
   tries           int  not null default 0,
   last_error      text,
   created_by      uuid,
