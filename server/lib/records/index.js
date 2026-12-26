@@ -219,8 +219,9 @@ export async function confirmMapping(user, id, { mapping: raw, version }) {
   await AC.assertSetUp(user, rec.proc_kind, rec.proc_key)
   const { steps } = await SRC.stepsOf(rec.proc_kind, rec.proc_key)
   const m = MP.normalize(raw, steps)
-  // an item told to be not sensitive is shown to the whole team there: the same people who may widen the records
-  const shownNow = (x) => new Set(x.objects.flatMap((o) => o.fields.filter((f) => f.sensitive === false).map((f) => `${o.type} ${f.key}`)))
+  // what a step's item says is shown to the whole team there once it goes to a field that is not sensitive — by the mark taken off, or by a
+  // link to another field: the same people who may widen the records
+  const shownNow = (x) => { const open_ = new Set(x.objects.flatMap((o) => o.fields.filter((f) => f.sensitive === false).map((f) => `${o.type} ${f.key}`))); return new Set(x.links.filter((l) => open_.has(`${l.object} ${l.field}`)).map((l) => `${l.step} ${l.source}`)) }
   if (rec.visibility === 'team') {
     const was = shownNow((await ST.mappingOf(null, rec)).mapping)
     if ([...shownNow(m)].some((k) => !was.has(k))) await assertWiden(user, rec.proc_kind, rec.proc_key)

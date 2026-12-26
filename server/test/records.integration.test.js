@@ -26,6 +26,7 @@ const RC = await import('../lib/records/index.js')
 const CU = await import('../lib/records/catchup.js')
 const ST = await import('../lib/records/store.js')
 const SH = await import('../lib/records/sheet.js')
+const TB = await import('../lib/records/table.js')
 const F = await import('../lib/records/fold.js')
 const D = await import('../lib/panelApps/db.js')
 const P = await import('../lib/panelApps/service.js')
@@ -322,6 +323,10 @@ test('REC-I-09 who may do what is decided on the server and in the database', op
   assert.equal((await D.rows(gone, app)).length, 0)
   const T = `panel_data.app_${app.id.replace(/-/g, '').slice(0, 16)}`
   await code(D.asUser(GARAM, (c) => c.query(`select c_contact from ${T}`)), 403)
+  await code(D.asUser(DOYUN, (c) => c.query(`select id from ${T}`)), 403) // the view is the only way to the rows
+  // no policy is made while the records run: on Supabase that shuts the sign-in tables until the rows are copied
+  assert.equal((await q(`select 1 from pg_policies where schemaname='panel_data' and tablename=$1`, [T.split('.')[1]])).length, 0)
+  const sql = [...TB.createSql(app, { id }), ...TB.dropSql(app)].join('\n'); assert.doesNotMatch(sql, /policy "/i)
   for (const sql of [`update ${T} set c_name='x'`, `delete from ${T}`, 'select * from pro_record_events', 'select * from pro_record_objects']) await code(D.asUser(DOYUN, (c) => c.query(sql)), 403)
   await code(RC.editRow(GARAM, id, cust.id, { vals: { name: 'x' } }), 403)
   // a sheet edit of a row that is not theirs is refused by name, the rest goes in; the forged id of an unseen row tells nothing
@@ -341,6 +346,8 @@ test('REC-I-09 who may do what is decided on the server and in the database', op
   await RC.settings(W.admin, f, { visibility: 'team' })
   const bare = clone(MAPPING); bare.objects[1].fields[1].sensitive = false
   await code(RC.confirmMapping(GARAM, f, { mapping: bare, version: 1 }), 403, 'forbidden')
+  const around = clone(MAPPING); around.links.find((l) => l.source === 'contact').field = 'name' // … by linking it to a field that is not one
+  await code(RC.confirmMapping(GARAM, f, { mapping: around, version: 1 }), 403, 'forbidden')
   assert.equal((await RC.confirmMapping(GARAM, f, { mapping: MAPPING, version: 1 })).version, 2)
   assert.equal((await RC.confirmMapping(W.admin, f, { mapping: bare, version: 2 })).version, 3)
   // more than the limit is refused, not cut

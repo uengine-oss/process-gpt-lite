@@ -7,7 +7,7 @@
 --   pro_record_objects · pro_record_issues · pro_record_cases   이벤트에서 접은 지금 상태 — 언제든 지우고 다시 만들 수 있다
 --   pro_record_sheets         엑셀 사본: 이벤트 몇 번까지 담았는지(seq)와 쓰는 서버의 점유
 --   pro_record_packs          정의와 함께 오는 연결 · 통계의 제안(예제 프로세스가 싣는다). 사람이 확인해야 켜진다
---   panel_data.record_objects 이 사람이 볼 수 있는 대상(원장의 보는 범위 하나) — 표(panel_data.app_*)의 행 권한과 서버가 같이 쓴다
+--   panel_data.record_objects 이 사람이 볼 수 있는 대상(원장의 보는 범위 하나) — 표(panel_data.app_*)의 가린 보기(view)와 서버가 같이 쓴다
 -- 서버(BFF)만 읽고 쓴다: RLS 는 켜고 정책은 두지 않으며 anon · authenticated 의 권한은 모두 거둔다. 더하기만 하고, 여러 번 돌려도 된다.
 -- 함께 쓰는 표(todolist · bpm_proc_inst · proc_def)는 읽기만 한다 — 열 · 트리거 · 색인을 더하지 않는다.
 -- 이 파일을 돌리지 않은 데이터베이스에서는 원장 화면이 「준비 중」으로 보이고 다른 것은 그대로다.
@@ -237,7 +237,7 @@ begin
 end $$;
 
 -- 이 사람이 볼 수 있는 대상. p_need: 'row' 보는 범위대로 · 'people' 건의 사람만(민감 항목 · 고치기). 문장마다 한 번 셈한다
--- (정책은 id in (select panel_data.record_objects(…)) 로 쓴다 — 행마다 부르지 않는다).
+-- (보기(view)는 id in (select panel_data.record_objects(…)) 로 쓴다 — 행마다 부르지 않는다).
 create or replace function panel_data.record_objects(p_record uuid, p_need text default 'row') returns setof uuid
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare r pro_records; me text := auth.uid()::text; mine text[];

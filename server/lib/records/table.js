@@ -1,5 +1,5 @@
 // 업무 원장 — DB 저장소의 표(design.md R1 · R6): 대상 종류마다 패널 앱 하나. 표는 이벤트에서 만든 사본이라 사람이 바로 쓰지 못한다
-// (쓰기 권한이 없다 — 고침은 서버가 이벤트로 받는다). 행은 원장의 보는 범위(panel_data.record_objects)대로, 민감 항목은 건의 사람에게만 보인다.
+// (쓰기 권한이 없다 — 고침은 서버가 이벤트로 받는다). 사람은 가린 보기(view)로만 읽는다. 행은 원장의 보는 범위(panel_data.record_objects)대로, 민감 항목은 건의 사람에게만 보인다.
 import * as R from '../panelApps/rules.js'
 import { L } from '../lang.js'
 import { flat, isSensitive } from './mapping.js'
@@ -32,17 +32,15 @@ export function createSql(app, rec) {
     ...accessSql(app, rec),
   ]
 }
+// People read the view only: row security is on with no policy, so the table itself answers nobody. A policy made here would hold the sign-in and
+// storage tables of a Supabase database shut (its supautils locks them on every CREATE / DROP POLICY) until all the rows are copied and committed.
 function accessSql(app, rec) {
   const Q = R.qualified(app.id), id = `${R.literal(rec.id)}::uuid`
-  const open = ['id', 'created_by', 'created_at', 'updated_at', ...app.def.fields.filter((f) => f.sensitivity !== 'sensitive').map((f) => `c_${f.key}`)]
   const hidden = app.def.fields.filter((f) => f.sensitivity === 'sensitive')
   const cols = app.def.fields.map((f) => (f.sensitivity === 'sensitive' ? `case when p.id is not null then t.${R.col(f.key)} end as ${R.col(f.key)}` : `t.${R.col(f.key)}`))
   return [
     `drop view if exists ${V(app)}`,
-    `drop policy if exists "pa_read" on ${Q}`,
-    `create policy "pa_read" on ${Q} for select to authenticated using (id in (select panel_data.record_objects(${id}, 'row')))`,
     `revoke all on ${Q} from public, anon, authenticated`,
-    `grant select (${open.map(R.ident).join(', ')}) on ${Q} to authenticated`,
     `create view ${V(app)} with (security_barrier = true) as select t.id, t.created_by, t.created_at, t.updated_at, ${cols.join(', ')},
        ${hidden.length ? `case when p.id is null then array[${hidden.map((f) => R.literal(f.key)).join(', ')}]::text[] else '{}'::text[] end` : `'{}'::text[]`} as _hidden
        from ${Q} t left join (select x as id from panel_data.record_objects(${id}, 'people') x) p on p.id = t.id
