@@ -52,6 +52,7 @@ after(async () => {
   server.close()
   for (const id of made) await q('delete from pro_threads where id=$1', [id]).catch(() => {})
   await q('delete from pro_profile where user_id = any($1::uuid[])', [[user.id, other.id]]).catch(() => {})
+  await q('delete from users where id = $1', [user.id]).catch(() => {})
   const { pool } = await import('../lib/supa.js')
   await pool.end().catch(() => {})
   const { closeOntology } = await import('../lib/ontology/store.js')
@@ -119,6 +120,9 @@ test('PW-U-02 waysNote — 머리 · 읽는 법 · JSON 자료, 없거나 모두
 test('PW-U-03 forTurn · list · setAll — 새 프로젝트는 받고 채팅 방은 받지 않고, 끄면 빠지고 목록에 꺼진 채, 다시 켜면 돌아온다', async (t) => {
   if (!(await dbUp())) return t.skip('no database')
   await q('insert into pro_profile(user_id, name) values ($1, $2) on conflict (user_id) do nothing', [user.id, user.name])
+  // (their account in this company: whose a project made before pro_projects is — lib/projectStore.js)
+  await q('insert into tenants(id) values ($1) on conflict do nothing', [tenant])
+  await q('insert into users(id, email, username, tenant_id) values ($1,$2,$3,$4) on conflict do nothing', [user.id, `${user.id}@ways.example`, user.name, tenant])
   const room = async (kind, title, note = null) => {
     const [{ id }] = await q(`insert into pro_threads(user_id,kind,title) values ($1,$2,$3) returning id`, [user.id, kind, title])
     made.push(id)

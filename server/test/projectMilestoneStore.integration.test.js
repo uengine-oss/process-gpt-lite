@@ -4,7 +4,7 @@
 //            주인과 수락한 사람만
 //   MSS-I-03 내보내기: 행 하나 · 옛 서버가 아는 id · 알림이 이어진다 · 옛 서버가 고친 것까지 다시 옮긴다
 //   MSS-I-04 아직 옮기지 않은 프로젝트: 읽기는 쓰지 않는다 · 처음 고칠 때 같은 트랜잭션에서 옮긴다 · 실패하면 옮기지 않은 그대로 · 옛 칩 · 옮기기 전 변경의 되돌리기는 409 moved_change
-//   MSS-I-05 회사를 정하지 못한 프로젝트: 읽기만(모델 없음), 고치면 409 company_undecided · 다른 회사에는 없다 · 다른 회사의 프로젝트는 404
+//   MSS-I-05 행이 없는 옛 프로젝트: 읽기는 쓰지 않는다(고치기는 projectOldFirstChange.integration.test.js) · 다른 회사에는 없다 · 다른 회사의 프로젝트는 404
 //   MSS-I-06 두 서버(프로세스)가 함께: 잃는 것이 없고, 같은 것은 하나, 되돌리기는 한 번
 //   MSS-I-07 행은 지우지 않는다: 빼고 되돌리면 그 행(목표 단계가 가리키는)이 돌아온다 · 이름이 같은 둘의 날을 맞바꿈 · 끝낸 때가 되돌아온다 · 둘 다 아는 id
 //   MSS-I-08 메시지를 지우면 인용도: 항목은 남고 근거와 인용은 테이블 어디에도 없다
@@ -276,26 +276,18 @@ test('MSS-I-04 아직 옮기지 않은 프로젝트: 읽기는 읽기만, 처음
   assert.deepEqual((await move(tid)).counts, {})
 })
 
-test('MSS-I-05 회사를 정하지 못한 프로젝트 · 다른 회사', { skip }, async () => {
+test('MSS-I-05 행이 없는 옛 프로젝트 · 다른 회사', { skip }, async () => {
   const u = await person('한서준', [TENANT, OTHER]), m = await person('정하윤')
   const tid = await oldRoom(u)
   await oldProject(u, tid)
   const got = await PMS.readFor(u.id, tid, { call: noModel })
   assert.deepEqual([got.items.length, got.history.length], [3, 5], '지금처럼 읽는다')
-  assert.deepEqual([got.canAdd, /회사를 정해야 고칠 수 있어요/.test(got.blocked), got.items.map((x) => x.editable)], [false, true, [false, false, false]], '더하기도 고치기도 없다고 말한다')
-  const no = status(409, 'company_undecided')
-  await assert.rejects(PMS.addItem(u.id, tid, { title: '새 것', date: D(3) }), no)
-  await assert.rejects(PMS.editItem(u.id, tid, 'a1b2c3d4', { date: D(3) }), no)
-  await assert.rejects(PMS.removeItem(u.id, tid, 'a1b2c3d4'), no)
-  await assert.rejects(PMS.revert(u.id, tid, (await notes(tid))[0].id), no)
-  assert.equal(await PMS.update({ user: u, threadId: tid, call: noModel }), null)
-  const said = await PMS.say({ user: u, threadId: tid, text: '보고를 하루 미뤄 줘', call: noModel })
-  assert.deepEqual([said.work, /회사를 정해야/.test(said.chip.content.text)], [true, true], '까닭을 말하고 턴은 이어진다')
+  assert.deepEqual([got.canAdd, got.blocked, got.items.map((x) => x.editable)], [true, undefined, [true, true, true]], '막지 않는다')
   const empty = await oldRoom(u, '목록도 없는 것')
   await say(empty, '다음 주에 회의가 있어요')
-  assert.deepEqual([(await PMS.readFor(u.id, empty, { call: noModel })).filling, await PMS.fill({ user: u, threadId: empty, call: noModel })], [undefined, null], '채우지 않는다')
-  assert.deepEqual((await move(tid)).counts, {}, '스크립트도 건드리지 않는다')
-  assert.equal((await notes(tid)).length, 5)
+  assert.equal((await PMS.readFor(u.id, empty, { call: noModel })).filling, undefined, '열어 보기만 해서는 채우지 않는다')
+  assert.deepEqual((await move(tid)).counts, {}, '행이 없으면 옮기는 스크립트도 건드리지 않는다')
+  assert.equal((await q('select 1 from pro_projects where id = any($1::uuid[])', [[tid, empty]])).length, 0)
   // seen by nobody new: someone of either company who is not in it
   await assert.rejects(PMS.readFor(m.id, tid), status(404))
   await assert.rejects(withTenant(OTHER, () => PMS.readFor(m.id, tid)), status(404))
