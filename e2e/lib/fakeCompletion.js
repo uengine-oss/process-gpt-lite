@@ -5,7 +5,7 @@
 // for its role's person (the instance's role_bindings), COMPLETED at the end. An exclusive gateway takes the way whose condition
 // 「<field> == '<value>'」 the handed-in values meet, else the way without a condition. A way with an expression (sequence properties
 // conditionFunction, 「<form id>: <expression>」 or the expression alone) is taken by computing it over what the forms were handed in with — the
-// scoped form's fields only, else every form's — as the engine's polling does; the lowest priority wins, and none met: the default way. The
+// scoped form's fields only, else every form's — as the engine's polling does; the lowest priority wins, and none met: the default way (the engine asks its model first there). The
 // little reader below is written apart from the product's own (server/lib/stepUi/cond.js) on purpose: a test compares the two.
 // This is the test's stand-in, not the product.
 // The instance's name, as the engine does it (change instance-name-ai · completion instance-semantic-naming): made with the definition's
@@ -133,12 +133,15 @@ async function complete(q, tenant, input, { nameStep, nameDelayMs }) {
     if (fn) {
       const at = fn.indexOf(':'), id = at > 0 ? fn.slice(0, at).trim() : ''
       const scoped = Object.hasOwn(forms, id)
-      try { return !!pyEval(scoped ? fn.slice(at + 1) : fn, scoped ? forms[id] : Object.assign({}, ...Object.values(forms))) } catch { return false }
+      // (no form named: tried against every form's values, and what is inside them — true if any makes it true, as the engine does)
+      const contexts = [], collect = (v) => { if (Array.isArray(v)) v.forEach(collect); else if (v && typeof v === 'object') { contexts.push(v); Object.values(v).forEach(collect) } }
+      if (scoped) contexts.push(forms[id]); else collect(forms)
+      return contexts.some((c) => { try { return !!pyEval(scoped ? fn.slice(at + 1) : fn, c) } catch { return false } })
     }
     const m = /^\s*(\w+)\s*==\s*'([^']*)'\s*$/.exec(x.condition || ''); return m && String(values[m[1]] ?? '') === m[2]
   }
   const isDefault = (x) => ['default', 'isDefault', 'defaultFlow', 'default_flow'].some((k) => props(x)[k] === true)
-  const rank = (x) => Number.parseInt(props(x).priority, 10) || 0
+  const rank = (x) => (/^[+-]?\d+$/.test(String(props(x).priority ?? '').trim()) ? Number(props(x).priority) : 0)
   const outs = (id) => def.sequences.filter((x) => x.source === id)
   const visit = (t, seen = new Set()) => {
     if (seen.has(t)) return
@@ -147,8 +150,8 @@ async function complete(q, tenant, input, { nameStep, nameDelayMs }) {
     if (gw) {
       const into = def.sequences.filter((x) => x.target === t)
       // a join: on only when every branch into it is done
-      if (gw.type === 'parallelGateway' && into.length > 1 && !into.every((x) => done.has(x.source))) return
-      if (gw.type === 'exclusiveGateway') { const way = outs(t).filter(cond).sort((a, b) => rank(a) - rank(b))[0] || outs(t).find(isDefault) || outs(t).find((x) => !x.condition && !props(x).conditionFunction); if (way) visit(way.target, seen); return }
+      if (/parallel/i.test(gw.type) && into.length > 1 && !into.every((x) => done.has(x.source))) return
+      if (/exclusive|^xor(gateway)?$/i.test(gw.type)) { const way = outs(t).filter(cond).sort((a, b) => rank(a) - rank(b))[0] || outs(t).find(isDefault) || outs(t).find((x) => !x.condition && !props(x).conditionFunction); if (way) visit(way.target, seen); return }
       for (const x of outs(t)) visit(x.target, seen)
       return
     }

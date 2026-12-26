@@ -2,8 +2,12 @@
 // Process GPT 의 엔진(completion workitem_processor._evaluate_sequence_conditions)은 이 식을 모델 없이 그대로 셈한다 — 「<양식 id>: <식>」이면
 // 그 양식의 값만 본다. 사람이 고른 값이 어느 길로 가는지 화면이 미리 말하려면 같은 식을 여기서도 읽어야 한다. 그래서 파이썬 식의 아주 작은
 // 부분만 읽는다: 이름, 글 · 수 · True/False/None, == != < <= > >=, in · not in, and · or · not, 괄호, 목록. 그 밖의 것(함수 부르기 · 점 · 셈)이나
-// 모르는 이름이 결과를 가르면 null(모른다) — 짐작하지 않는다. 글의 뜻은 읽지 않는다.
-const TOKEN = /\s*(?:(==|!=|<=|>=|<|>|\(|\)|\[|\]|,)|('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")|(\d+(?:\.\d+)?)|([\p{L}_][\p{L}\p{N}_]*))/uy
+// 모르는 이름이 결과를 가르면 null(모른다) — 짐작하지 않는다. 글의 뜻은 읽지 않는다. 파이썬과 똑같이 셈할 수 있는 것만 셈한다: 앞에서부터 읽다 모르는
+// 이름을 만나면 뒤가 참이어도 모른다(파이썬은 거기서 오류다), and · or 는 고른 값을 돌려준다, True 는 1 과 같다, 글과 수는 다르고 앞뒤도 없다, 이름은 한
+// 덩어리로 적은 글자(NFKC)만 같다고 본다 — 파이썬이 식의 이름만 그 꼴로 바꾸고 값의 이름은 그대로 두기 때문이다.
+const KEYWORDS = new Set('False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield'.split(' '))
+export const sameName = (s) => String(s) === String(s).normalize('NFKC')
+const TOKEN = /[ \t]*(?:(==|!=|<=|>=|<|>|\(|\)|\[|\]|,)|('(?:[^'\\\n\r]|\\.)*'|"(?:[^"\\\n\r]|\\.)*")|(\d+(?:\.\d+)?)|([\p{L}_][\p{L}\p{N}_]*))/uy
 const ESC = { n: '\n', t: '\t', r: '\r', '\\': '\\', "'": "'", '"': '"' }
 
 function tokens(text) {
@@ -19,7 +23,10 @@ function tokens(text) {
       const s = m[2].slice(1, -1).replace(/\\(u[0-9a-fA-F]{4}|.)/g, (_, c) => (c[0] === 'u' && c.length === 5 ? String.fromCharCode(parseInt(c.slice(1), 16)) : ESC[c] ?? ((bad = true), c)))
       if (bad) return null
       out.push({ t: 'lit', v: s })
-    } else if (m[3]) out.push({ t: 'lit', v: Number(m[3]) })
+    } else if (m[3]) {
+      if (/^0\d*[1-9]/.test(m[3]) || Number(m[3]) > Number.MAX_SAFE_INTEGER) return null // (007: an error in Python)
+      out.push({ t: 'lit', v: Number(m[3]) })
+    } else if (!sameName(m[4]) || (KEYWORDS.has(m[4]) && !['and', 'or', 'not', 'in', 'True', 'False', 'None'].includes(m[4]))) return null
     else out.push({ t: ['and', 'or', 'not', 'in'].includes(m[4]) ? m[4] : m[4] === 'True' || m[4] === 'False' || m[4] === 'None' ? 'lit' : 'name', v: { True: true, False: false, None: null }[m[4]] ?? (m[4] === 'None' ? null : m[4]) })
   }
   return out
@@ -27,16 +34,20 @@ function tokens(text) {
 
 const UNKNOWN = Symbol('unknown')
 const truthy = (v) => (v === UNKNOWN ? UNKNOWN : Array.isArray(v) ? v.length > 0 : !!v)
+// Python's ==, for the values read here: True is 1, a text is never a number; lists are not compared
+const num = (v) => (typeof v === 'boolean' ? Number(v) : v)
+const equal = (a, b) => (Array.isArray(a) || Array.isArray(b) ? UNKNOWN : num(a) === num(b))
+const astral = (s) => /[\ud800-\udfff]/.test(s)
 function compare(op, a, b) {
   if (a === UNKNOWN || b === UNKNOWN) return UNKNOWN
-  if (op === '==') return a === b
-  if (op === '!=') return a !== b
+  if (op === '==' || op === '!=') { const r = equal(a, b); return r === UNKNOWN ? r : r === (op === '==') }
   if (op === 'in' || op === 'not in') {
-    if (!(Array.isArray(b) || (typeof a === 'string' && typeof b === 'string'))) return UNKNOWN
+    if (Array.isArray(b)) { const rs = b.map((x) => equal(a, x)); return rs.includes(UNKNOWN) ? UNKNOWN : rs.includes(true) === (op === 'in') }
+    if (typeof a !== 'string' || typeof b !== 'string') return UNKNOWN
     return b.includes(a) === (op === 'in')
   }
   // (an order between a text and a number is an error in the engine — not guessed here)
-  if (typeof a !== typeof b || !['number', 'string'].includes(typeof a)) return UNKNOWN
+  if (typeof a !== typeof b || !['number', 'string'].includes(typeof a) || (typeof a === 'string' && (astral(a) || astral(b)))) return UNKNOWN
   return op === '<' ? a < b : op === '<=' ? a <= b : op === '>' ? a > b : a >= b
 }
 
@@ -48,8 +59,8 @@ export function evalCond(expr, env = {}) {
   const peek = () => ts[i]?.t
   const take = (t) => (peek() === t ? ts[i++] : null)
   class Bad extends Error {}
-  const or = () => { let v = and(); while (take('or')) { const b = truthy(and()), a = truthy(v); v = a === true || b === true ? true : a === UNKNOWN || b === UNKNOWN ? UNKNOWN : false } return v }
-  const and = () => { let v = not(); while (take('and')) { const b = truthy(not()), a = truthy(v); v = a === false || b === false ? false : a === UNKNOWN || b === UNKNOWN ? UNKNOWN : true } return v }
+  const or = () => { let v = and(); while (take('or')) { const b = and(), a = truthy(v); v = a === UNKNOWN ? UNKNOWN : a ? v : b } return v }
+  const and = () => { let v = not(); while (take('and')) { const b = not(), a = truthy(v); v = a === UNKNOWN ? UNKNOWN : a ? b : v } return v }
   const not = () => { if (!take('not')) return cmp(); const v = truthy(not()); return v === UNKNOWN ? UNKNOWN : !v }
   const cmp = () => {
     const a = atom()

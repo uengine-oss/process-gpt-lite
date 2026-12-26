@@ -104,7 +104,9 @@ export async function contextOf(t, { fresh = false, mapWays = null } = {}) {
   const formFields = new Map(forms.map((f) => [f.id, (f.fields_json || []).map((x) => x.key)]))
   // (a definition that could not be compared: nothing promised)
   const certain = form ? await sameSplits(t).catch((e) => { console.warn('[step-ui] versions', e.message); return false }) : true
-  const W = WY.fromDefinition(def, act.id, form, { formFields, certain })
+  // what the case's other work items were handed in with: the engine reads an expression that names no form against all of it (completion get_all_input_data)
+  const before = form ? await q(`select activity_id, output from todolist where tenant_id=$1 and root_proc_inst_id=(select coalesce(root_proc_inst_id, proc_inst_id) from todolist where id::text=$2) and id::text<>$2 and output is not null`, [T(), String(t.id)]).catch((e) => { console.warn('[step-ui] values', e.message); return null }) : []
+  const W = WY.fromDefinition(def, act.id, form, { formFields, certain, others: WY.namesIn(before || []), reused: !before || before.some((r) => String(r.activity_id) !== String(t.activity_id) && r.output && typeof r.output === 'object' && Object.hasOwn(r.output, form?.id)) })
   // a step the map's snapshot made carries one 결과 field (and its decision): the screen's own fields take its place, as on the map; a step no
   // one drew a form for: the same. Any other form is its designer's and stays.
   const own = (form?.fields || []).filter((f) => !(W.pair && [WY.DECISION, WY.DECISION_WHY].includes(f.key)))

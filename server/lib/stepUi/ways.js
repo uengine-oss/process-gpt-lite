@@ -9,7 +9,7 @@
 import crypto from 'node:crypto'
 import { L } from '../lang.js'
 import { labelFor } from '../ontology/decision.js'
-import { evalCond, scopeOf } from './cond.js'
+import { evalCond, sameName, scopeOf } from './cond.js'
 
 export const wayEvent = (x) => `way_${crypto.createHash('sha1').update(String(x)).digest('hex').slice(0, 10)}`
 export const ONE = 'submit'
@@ -31,37 +31,69 @@ const isTrue = (v) => v === true
 // the roles a way names (a sequence's property, the map way's): a list of names, or one name
 export const rolesOf = (v) => (Array.isArray(v) ? v : typeof v === 'string' ? [v] : []).map((x) => String(x || '').trim()).filter(Boolean)
 
-// The exclusive gateway right after a step: → {gate, outs: [{id, target, name, cond, fn, priority, isDefault}]} | null (one way on, or a part done
-// side by side). seqs: the definition's sequences as they are kept.
-export function gateAfter(def, stepId) {
+// A gateway's type as the engine reads it (completion _normalize_gateway_type: any capitals, the words it knows) · an event kept among the gateways
+// is a stop, not a gateway
+function gateType(type) {
+  const t = String(type || '').trim().toLowerCase()
+  if (t.includes('event')) return 'event'
+  if (t.includes('exclusive') || t === 'xor' || t === 'xorgateway') return 'exclusive'
+  if (t.includes('parallel') || t === 'and' || t === 'andgateway') return 'parallel'
+  return 'other'
+}
+// a priority as the engine reads it: a whole number, none = 0 — anything else it takes for 0, and what its author meant is not known: null
+const rankOf = (v) => (v === undefined || v === null ? 0 : /^[+-]?\d+$/.test(String(v).trim()) ? Number(v) : null)
+const STOPS = ['human', 'agent', 'end', 'event']
+
+// Where the case goes on from a step, as far as its definition alone says → {split: false} nothing to choose |
+//   {split: true, exact, gate, outs: [{id, target, name, end, onward, way, cond, fn, roles, priority, isDefault}]}
+// exact: an exclusive gateway right after the step, and nothing on the arrow into it (words there are read by the engine's model). A split further
+// on — behind a joining gateway — or one of another kind is there all the same, but which way it takes is the engine's to say.
+export function splitAfter(def, stepId) {
   const kind = new Map((def?.steps || []).map((s) => [String(s.id), s]))
   const after = (id) => (def?.flows || []).filter((f) => String(f.source) === String(id))
-  const outs = after(stepId)
-  if (outs.length !== 1) return null
-  const g = kind.get(String(outs[0].target))
-  if (g?.kind !== 'gateway' || !['exclusiveGateway', 'xor', 'xorGateway'].includes(String(g.type))) return null
-  const ways = after(g.id).map((f) => {
-    const p = J(f.properties)
-    const n = kind.get(String(f.target))
-    return { id: String(f.id || ''), target: String(f.target), name: n?.name || String(f.target), end: n ? n.kind === 'end' : true, way: typeof p.way === 'string' ? p.way : '', cond: f.condition || '', fn: typeof p.conditionFunction === 'string' ? p.conditionFunction.trim() : '',
-      roles: rolesOf(p.roles), priority: Number.parseInt(p.priority, 10) || 0, isDefault: ['default', 'isDefault', 'defaultFlow', 'default_flow'].some((k) => isTrue(p[k])) }
-  })
-  return ways.length > 1 ? { gate: String(g.id), outs: ways } : null
+  const said = (f) => !!(String(f.name || '').trim() || String(f.condition || '').trim() || String(J(f.properties).conditionFunction || '').trim())
+  const read = (f) => {
+    const p = J(f.properties), n = kind.get(String(f.target))
+    return { id: String(f.id || ''), target: String(f.target), name: n?.name || String(f.target), end: n?.kind === 'end', onward: !n || !STOPS.includes(n.kind), way: typeof p.way === 'string' ? p.way : '',
+      cond: f.condition || '', fn: typeof p.conditionFunction === 'string' ? p.conditionFunction.trim() : '', roles: rolesOf(p.roles), priority: rankOf(p.priority),
+      isDefault: ['default', 'isDefault', 'defaultFlow', 'default_flow'].some((k) => isTrue(p[k])) }
+  }
+  const seen = new Set()
+  const walk = (id, direct) => {
+    if (seen.has(String(id))) return { split: false }
+    seen.add(String(id))
+    const outs = after(id), g = kind.get(String(id)), type = g?.kind === 'gateway' ? gateType(g.type) : null
+    if (type === 'event') return { split: false }
+    if (outs.length > 1 && (type ? type !== 'parallel' : outs.some(said))) return { split: true, exact: direct && type === 'exclusive', gate: String(id), data: g?.conditionData || [], outs: outs.map(read) }
+    for (const f of outs) {
+      if (kind.get(String(f.target))?.kind !== 'gateway') continue
+      const r = walk(f.target, id === stepId && outs.length === 1 && !said(f))
+      if (r.split) return r
+    }
+    return { split: false }
+  }
+  return walk(stepId, false)
 }
 
-// Which way each option of a choice field takes, as the engine computes it — or null when it cannot be told for certain:
-//   every way carries an expression (a way with words only is read by the engine's model; one with nothing counts as true), each option makes
-//   exactly one of them true (or none, and there is a default), and an expression that names no form cannot also be met by another form's
-//   field of the same name.
-export function takenBy(field, form, gate, { formIds = [], shared = () => false } = {}) {
-  if (!gate?.outs.length || gate.outs.some((o) => !o.fn)) return null
+// Which way each option of a choice field takes, as the engine computes it → Map(value → way, {...way, asked: true} where the engine asks its model
+// first) — or null when it cannot be told:
+//   every way carries an expression (a way with words only is read by the engine's model; one with nothing counts as true) and a priority that is a
+//   whole number, each option makes one of them true — several: the lowest priority; none: the default way, once the engine's model agreed — and an
+//   expression that names no form cannot also be met by another value of the same name anywhere in the case (the engine tries every form's values,
+//   the earlier ones too).
+// alone: read with this form's value only — what an option is meant to be (whose it is, whether it rejects), not where the case will go
+export function takenBy(field, form, gate, { formIds = [], shared = () => false, reused = false, alone = false } = {}) {
+  if (!gate?.outs?.length || gate.outs.some((o) => !o.fn)) return null
+  if (!alone && (!gate.exact || reused || !sameName(field.key) || gate.outs.some((o) => o.priority === null))) return null
+  // (a gateway that lists the fields its ways are read from: an expression naming the form sees those only)
+  const listed = (gate.data || []).filter((x) => x.split('.')[0] === form.id)
   const out = new Map()
   for (const { value } of optionsOf(field)) {
     const met = []
     for (const o of gate.outs) {
       const { scope, expr } = scopeOf(o.fn, formIds)
-      if (scope && scope !== form.id) return null
-      if (!scope && shared(field.key)) return null
+      if (scope && (scope !== form.id || (!alone && listed.length && !listed.includes(`${form.id}.${field.key}`)))) return null
+      if (!scope && !alone && shared(field.key)) return null
       const r = evalCond(expr, { [field.key]: value })
       if (r === null) return null
       if (r) met.push(o)
@@ -72,39 +104,52 @@ export function takenBy(field, form, gate, { formIds = [], shared = () => false 
       if (top[0].priority === top[1].priority) return null
       way = top[0]
     }
-    if (!met.length) way = gate.outs.find((o) => o.isDefault) || null
+    if (!met.length) { const d = gate.outs.find((o) => o.isDefault); way = d ? { ...d, asked: true } : null }
     if (!way) return null
     out.set(value, way)
   }
   return out
 }
 
+// names the hand-in itself puts beside or inside a form's values (contract I1's a2ui, a file's {url, name}): the engine reads those too
+const HOST_KEYS = new Set(['a2ui', 'event', 'button', 'way', 'at', 'form', 'surfaceId', 'sourceComponentId', 'kind', 'toId', 'toName', 'reason', 'name', 'url', 'extra', 'summary'])
+// every name the values of a case's other work items hold, at any depth (rows: [{output}])
+export function namesIn(rows) {
+  const out = new Set()
+  const walk = (v) => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { out.add(k); walk(x) } }
+  for (const r of rows) walk(r.output)
+  return out
+}
+
 // A definition's step (Process GPT's engine): its form's choice, and where each option goes when that is certain.
 // def: processes.js getDefinition · form: getForm · formFields: Map(formId → [field keys]) of the definition's forms · certain: the definition read
-// here is the one the engine runs this case on (index.js)
-export function fromDefinition(def, stepId, form, { formFields = new Map(), certain = true } = {}) {
-  const gate = gateAfter(def, stepId)
+// here is the one the engine runs this case on (index.js) · others: the names of the values the case's other work items hold · reused: another step of
+// the case hands in this same form
+export function fromDefinition(def, stepId, form, { formFields = new Map(), certain = true, others = new Set(), reused = false } = {}) {
+  const gate = splitAfter(def, stepId)
   const ids = [...new Set([...formFields.keys(), form?.id].filter(Boolean))]
-  const shared = (key) => [...formFields].some(([id, keys]) => id !== form?.id && keys.includes(key))
-  const after = gate ? gate.outs.map((o) => ({ to: o.end ? null : o.name, cond: o.cond || (o.fn ? scopeOf(o.fn, ids).expr : '') })) : []
+  const shared = (key) => ids.includes(key) || HOST_KEYS.has(key) || others.has(key) || [...formFields].some(([id, keys]) => id !== form?.id && keys.includes(key))
+  const after = gate.split ? gate.outs.map((o) => ({ ...(o.onward ? {} : { to: o.end ? null : o.name }), cond: o.cond || (o.fn ? scopeOf(o.fn, ids).expr : '') })) : []
   const fields = pickFields(form)
   const pair = isDecisionPair(form)
-  const sureFor = (f) => (gate ? takenBy(f, form, gate, { formIds: ids, shared }) : null)
+  const sureFor = (f, alone) => (gate.split ? takenBy(f, form, gate, { formIds: ids, shared, reused, alone }) : null)
   // the field the split reads, else the form's first choice (its own buttons as before)
-  const hit = fields.map((f) => [f, sureFor(f)]).find(([, m]) => m)
-  const f = hit?.[0] || fields[0]
-  if (!f) return { source: 'one', sure: !gate, ways: oneWay(), after }
+  const found = (alone) => fields.map((f) => [f, sureFor(f, alone)]).find(([, m]) => m)
+  const hit = found(false), meant = hit || found(true)
+  const f = meant?.[0] || fields[0]
+  if (!f) return { source: 'one', sure: !gate.split, ways: oneWay(), after }
   // (a definition that is not surely the one the case runs on: where a choice goes is not said — whom a way is for still counts)
-  const read = hit?.[1] || null, map = certain ? read : null
+  // (nor where a way leads into another gateway — the engine goes on through it — or is taken only once the engine's model agreed)
+  const read = hit?.[1] || null, map = certain && read && [...read.values()].every((w) => !w.onward && !w.asked) ? read : null
   return {
-    source: 'form', field: f.key, sure: !!map || !gate, after: map ? [] : after, pair,
+    source: 'form', field: f.key, sure: !!map || !gate.split, after: map ? [] : after, pair,
     ways: optionsOf(f).map(({ value, label: written }) => {
-      const w = map?.get(value) || null, roles = read?.get(value)?.roles || []
+      const w = map?.get(value) || null, is = meant?.[1].get(value) || null, roles = is?.roles || []
       // (a snapshot's ways say what they are — run.js contractOf; any other definition's: on, or to the end)
-      const kind = pair && w?.way ? w.way : w?.end ? 'finish' : 'go'
+      const kind = pair && is?.way ? is.way : w?.end ? 'finish' : 'go'
       const rejects = pair && kind === 'reject'
       // (the form keeps the words of whoever started the first case; the button says it in the viewer's language)
-      const label = (pair && w?.way && labelFor(value, kind, w.name)) || written
+      const label = (pair && is?.way && labelFor(value, kind, is.name)) || written
       return { event: wayEvent(`${f.key}=${value}`), kind, label, value, ...(w ? { to: w.target, toName: w.end ? null : w.name, cond: w.cond || '' } : {}), ...(rejects ? { needsReason: true } : {}), ...(roles.length ? { roles } : {}) }
     }),
   }
