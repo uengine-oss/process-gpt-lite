@@ -11,7 +11,7 @@ import * as AC from './access.js'
 import * as R from './rows.js'
 import { read, tableOf, columnOf, own, titleOf, at, show, selectList } from './catalog.js'
 import { err, quoted, valueOf, same, UUID } from './types.js'
-import { nudge } from './outbox.js'
+import { nudge, leave } from './outbox.js'
 
 const T = () => config.tenantId
 export async function list(user, { process = null, table = null } = {}, given = {}) {
@@ -53,7 +53,11 @@ export async function answer(user, id, { take, value = null, vals = null, into =
   const act = { via: 'hand', actor: user.id, name: user.name }
   const done = async () => { const r = await q(`update pro_sor_issues set state='done', answer=$2, answered_by=$3, answered_at=now(), detail=detail - 'sent' - 'now' - 'was' where id=$1 and state='open' returning id`, [id, JSON.stringify({ take }), user.id]); if (!r.length) throw err(409, L('다른 사람이 먼저 처리했어요.', 'Someone else handled it first.'), 'handled'); return { ok: true } }
   // (not to be made: what the step had is let go of too, and a later step does not take it up)
-  if (take === 'keep' && mine.kind === 'need') await q(`update pro_sor_outbox set state='none', payload=null where process_id=$1 and key=$2 and state='held'`, [raw.process_id, raw.key.split(':').slice(0, 3).join(':')])
+  if (take === 'keep' && mine.kind === 'need') {
+    const key = raw.key.split(':').slice(0, 3).join(':'), sys = quoted(DB.sysOf(conn))
+    await DB.tx(conn, { act }, async (c) => { await c.query(`select ${sys}.receive($1, $2)`, [`${key}:${raw.table_id}`, raw.case_id]); await c.query(`select ${sys}.received($1, $2)`, [`${key}:${raw.table_id}`, [raw.table_id]]) })
+    await leave(raw.process_id, key, raw.table_id)
+  }
   if (take === 'keep') return done()
   if (['two', 'bad', 'no_row'].includes(mine.kind) && ['sent', 'value'].includes(take)) {
     const c = mine.column && columnOf(t, mine.column.id)
@@ -70,6 +74,11 @@ export async function answer(user, id, { take, value = null, vals = null, into =
     let now
     await DB.tx(conn, { act }, async (x) => {
       if (mine.kind === 'two') { now = (await x.query(`select ${selectList([c])} from ${at(cat, t)} where id=$1::uuid for update`, [row])).rows[0]?.[c.name] ?? null; if (!same(now, raw.detail.now ?? null)) throw err(409, L('그사이 이 칸이 또 바뀌었어요. 지금 값을 보고 다시 골라 주세요.', 'It changed once more meanwhile. See what it is now and choose again.'), 'changed') }
+      else { // (somebody filled the cell by hand since this was asked)
+        const [last] = (await x.query(`select via, at from ${quoted(DB.sysOf(conn))}.last_writers($1, $2) where col=$3 order by seq desc limit 1`, [t.id, row, c.name])).rows
+        now = (await x.query(`select ${selectList([c])} from ${at(cat, t)} where id=$1::uuid for update`, [row])).rows[0]?.[c.name] ?? null
+        if (now !== null && !same(now, got.value) && last && last.via !== 'step' && new Date(last.at) > new Date(raw.created_at)) throw err(409, L('그사이 다른 사람이 이 칸을 채웠어요. 그 행을 열어 보고, 그 값이 맞으면 「그대로 두기」를 눌러 주세요.', 'Somebody filled this cell in meanwhile. Open the row, and choose "Keep it" if it is right.'), 'filled')
+      }
       await R.updateRow(x, cat, t, row, new Map([[c, got.value]]))
     }).catch(async (e) => {
       if (e.code === 'changed') await q(`update pro_sor_issues set detail = jsonb_set(detail, '{now}', $2::jsonb) where id=$1 and state='open'`, [id, JSON.stringify(now)])

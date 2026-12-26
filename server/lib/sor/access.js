@@ -39,6 +39,7 @@ export function over(w, table, own) {
   if (!w.member) return { sees: 'none', manage: false, open: false }
   if (table.see === 'team') return { sees: 'all', manage: false, open: false }
   if (table.see === 'roles' && table.roles.some((r) => w.roles.has(roleKey(r)))) return { sees: 'all', manage: false, open: false }
+  if (table.outside) return { sees: 'none', manage: false, open: false } // (its rows are of no case here)
   if (table.see === 'case' || table.see === 'roles') return { sees: 'case', manage: false, open: false }
   return { sees: 'none', manage: false, open: false }
 }

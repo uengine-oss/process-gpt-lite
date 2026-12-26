@@ -97,6 +97,7 @@ export function split(item, binding) {
   }
   // (what a person filled in for a row that could not be made yet — issues.js)
   for (const [t, cols] of Object.entries(item.payload?.extra || {})) { const m = out.get(t) || new Map(); for (const [c, raw] of Object.entries(cols)) m.set(c, { raw, options: null, name: c }); out.set(t, m) }
+  for (const t of item.payload?.skip || []) out.delete(t) // (settled already, while another table of the same step still waits: leave())
   for (const [t, m] of [...out]) if ([...m.values()].every((v) => v.parent)) out.delete(t) // only its parent: this step says nothing of it
   return out
 }
@@ -126,7 +127,7 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
   // parents before the tables that point to them
   const order = [...parts.keys()].sort((a, b) => ([...parts.get(b).values()].some((v) => v.parent === a) ? -1 : [...parts.get(a).values()].some((v) => v.parent === b) ? 1 : 0))
   const early = (await q(`select * from pro_sor_outbox where process_id=$1 and case_id=$2 and state='held' and seq < $3 order by seq`, [p.id, item.case_id, item.seq]))
-  const sys = quoted(DB.sysOf(conn)), held = [], joined = new Set()
+  const sys = quoted(DB.sysOf(conn)), held = [], joined = []
   await DB.tx(conn, { act: { via: 'step', actor: item.actor, name, at: item.ended_at, case_id: item.case_id, step_id: item.step_id, step_name: item.step_name, key: item.key } }, async (c) => {
     const rowIn = async (tid, slot = '') => (await c.query(`select row_id from ${sys}.cases where case_id=$1 and table_id=$2 and slot=$3`, [item.case_id, tid, slot])).rows[0]?.row_id || null
     for (const tid of order) {
@@ -195,7 +196,7 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
         }
         row = made.out
         for (const x of told) if (x.table === tid && !x.row) x.row = row // (what did not fit is asked about the row it belongs to)
-        for (const e of before) { joined.add(e); await c.query(`select ${sys}.receive($1, $2), ${sys}.received($1, $3)`, [`${e.key}:${tid}`, item.case_id, [tid]]) }
+        for (const e of before) { joined.push([e, tid]); await c.query(`select ${sys}.receive($1, $2), ${sys}.received($1, $3)`, [`${e.key}:${tid}`, item.case_id, [tid]]) }
         const title = titleOf(t), text = title && vals.get(title)
         if (text && title.kind === 'text') {
           const names = (await c.query(`select id::text as id, ${show(title)} as name from ${at(cat, t)} where id <> $1 and ${quoted(title.name)} is not null order by created_at desc limit 2000`, [row])).rows
@@ -212,8 +213,15 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
   })
   if (hooks.afterCommit) await hooks.afterCommit()
   await q(`update pro_sor_outbox set state=$4, payload=case when $4='held' then payload end, sent_at=now() where process_id=$1 and todo_id=$2 and rev=$3`, [p.id, item.todo_id, item.rev, held.length ? 'held' : 'sent'])
-  for (const e of joined) { await q(`update pro_sor_outbox set state='sent', payload=null, sent_at=now() where process_id=$1 and todo_id=$2 and rev=$3`, [p.id, e.todo_id, e.rev]); await q(`update pro_sor_issues set state='done', answered_at=now(), detail=detail - 'sent' - 'now' - 'was' where tenant_id=$1 and kind='need' and key like $2 and state='open'`, [p.tenant_id, `${e.key}:%`]) }
+  for (const [e, tid] of joined) { await q(`update pro_sor_issues set state='done', answered_at=now(), detail=detail - 'sent' - 'now' - 'was' where tenant_id=$1 and kind='need' and process_id=$2 and key like $3 and table_id=$4 and state='open'`, [p.tenant_id, p.id, `${e.key}:%`, tid]); await leave(p.id, e.key, tid) }
   return { held: held.length, told: told.length }
+}
+// one table of a step that waits is settled (made by a later step, or not to be made). What the step has for its other tables goes on waiting;
+// only when none is left are its values let go of
+export async function leave(processId, key, table) {
+  await q(`update pro_sor_outbox set payload=jsonb_set(coalesce(payload, '{}'), '{skip}', coalesce(payload->'skip', '[]') || to_jsonb($3::text)) where process_id=$1 and key=$2 and state='held'`, [processId, key, table])
+  await q(`update pro_sor_outbox o set state='sent', payload=null, sent_at=now() where process_id=$1 and key=$2 and state='held'
+    and not exists (select 1 from pro_sor_issues i where i.process_id=o.process_id and i.kind='need' and i.state='open' and i.key like o.key || ':%' and not (o.payload->'skip') ? i.table_id)`, [processId, key])
 }
 const textOf = (v) => (v === null || v === undefined ? '' : typeof v === 'object' ? String(v.name ?? v.label ?? JSON.stringify(v)).slice(0, 500) : String(v).slice(0, 500))
 
@@ -236,9 +244,15 @@ export async function drain(processId, opts = {}) { let n = 0, r; do { r = await
 
 // after the company's tables went back in time: what was sent since and is not in its 「받은 것」 any more is sent once more, from the steps themselves
 export async function reopen(conn, tableIds = null) {
+  let n = 0, from = null
+  do { const r = await reopenSome(conn, tableIds, from); n += r.again; from = r.next } while (from)
+  return n
+}
+// (a few hundred steps at a time: what each of them said is read again)
+async function reopenSome(conn, tableIds, from, limit = 300) {
   const list = await q(`select distinct on (o.process_id, o.todo_id) o.process_id, o.todo_id::text as todo_id, o.rev, o.key, o.step_id, o.version, t.output from pro_sor_outbox o join pro_sor_processes p on p.id=o.process_id join todolist t on t.id=o.todo_id
-    where o.tenant_id=$1 and o.state='sent' order by o.process_id, o.todo_id, o.rev desc`, [conn.tenant_id])
-  if (!list.length) return 0
+    where o.tenant_id=$1 and o.state='sent' and ($2::uuid is null or (o.process_id, o.todo_id) > ($2::uuid, $3::uuid)) order by o.process_id, o.todo_id, o.rev desc limit $4`, [conn.tenant_id, from?.process_id || null, from?.todo_id || null, limit])
+  if (!list.length) return { again: 0, next: null }
   const bindings = new Map()
   const want = []
   for (const x of list) {
@@ -254,7 +268,7 @@ export async function reopen(conn, tableIds = null) {
   // (after a restore, what is refused this time is asked, whatever was answered then; the daily look leaves closed ones closed)
   if (again.size && tableIds) await q(`update pro_sor_issues i set answer='{"take":"again"}' from unnest($2::text[]) k where i.tenant_id=$1 and i.state='done' and i.key like k || ':%'`, [conn.tenant_id, [...again.values()].map((w) => w.x.key)])
   if (again.size) await q('update pro_sor_processes set next_run_at=now() where id = any($1::uuid[])', [[...new Set([...again.values()].map((w) => w.x.process_id))]])
-  return again.size
+  return { again: again.size, next: list.length === limit ? list.at(-1) : null }
 }
 
 // ---------- the turn: any number of servers, one at a time for a process ----------
