@@ -61,7 +61,8 @@ export const formsOf = (spec) => spec.steps.map((s) => ({ id: formIdOf(spec, s),
 const y = (v) => (/[:#[\]{}"'\n]|^\s|\s$|^-|^$/.test(String(v)) ? JSON.stringify(String(v)) : String(v))
 export function taskMd(step) {
   const outs = [...(step.fields || []).map((f) => ({ name: f.text, key: f.key, type: f.type, ...(f.options ? { options: f.options.map((o) => (Array.isArray(o) ? o[1] : o)) } : {}) })), ...(step.doc ? [{ name: step.doc.name, key: step.doc.key, format: step.doc.format }] : [])]
-  return ['---', `role: ${y(step.role)}`, ...(outs.length ? ['outputs:', ...outs.map((o) => `  - name: ${y(o.name)}\n${Object.entries(o).filter(([k]) => k !== 'name').map(([k, v]) => `    ${k}: ${Array.isArray(v) ? `[${v.join(', ')}]` : y(v)}`).join('\n')}`)] : []),
+  // (lane: own + runner: person — a person's step stays a person's when the process is taken in (자동): its draft is Lite's, as in the definition)
+  return ['---', `role: ${y(step.role)}`, 'runner: person', 'lane: own', ...(outs.length ? ['outputs:', ...outs.map((o) => `  - name: ${y(o.name)}\n${Object.entries(o).filter(([k]) => k !== 'name').map(([k, v]) => `    ${k}: ${Array.isArray(v) ? `[${v.join(', ')}]` : y(v)}`).join('\n')}`)] : []),
     ...(step.checkpoints?.length ? ['checkpoints:', ...step.checkpoints.map((c) => `  - ${y(c)}`)] : []), '---', [step.text, step.instruction].filter(Boolean).join('\n\n')].join('\n')
 }
 export function mapOf(spec) {
