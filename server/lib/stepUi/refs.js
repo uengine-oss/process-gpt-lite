@@ -31,7 +31,7 @@ export async function refsOf(me, t) {
   return p ? refsAt(me, { ...p, step: t.activity_id }) : {}
 }
 // a field as the host draws it: {key, text, type: 'ref', ref}
-export const asField = ({ key, name }, r) => ({ key, text: name, type: 'ref', ref: { table: r.table, label: r.label, can: r.can !== false, main: r.main || null } })
+export const asField = ({ key, name }, r) => ({ key, text: name, type: 'ref', ref: { table: r.can !== false ? r.table : null, label: r.label, can: r.can !== false, main: r.main || null } })
 export const withRefs = (form, refs) => (form?.fields?.some((f) => refs[f.key]) ? { ...form, fields: form.fields.map((f) => (refs[f.key] ? asField({ key: f.key, name: f.text || f.key }, refs[f.key]) : f)) } : form)
 
 // what a step's context is with its picked fields taken out of the screen's own (index.js contextOf): refs: [{key, name, table, …}] · free: the
