@@ -18,6 +18,7 @@
 | `projectMilestones` 단위 · 통합 | 11/11 · 10/10 |
 | `projectNote` · `chatAgents` · `myPcHandoff` · `personWays` | 18/18 · 22/22 · 14/14 · 6/6 |
 | 화면 F-PGO-15 (PC · 390 폭) | 2/2 |
+| 화면 F-PGO-01~14 (있던 시험) | 14/14 |
 
 - 고치기 전 코드에서도 똑같이 실패하는 것: `planSites` PS-U-03 · PS-U-07. `conversationMove` TM-I-04 는 두 코드 모두에서 때때로 실패한다.
 - 끝까지 돌리지 못한 것: `projectPlan.integration` 은 세 시험이 통과한 뒤 멈춘다. 고치기 전 코드도 같은 자리에서 멈춘다.
@@ -27,3 +28,4 @@
 - 처음 연 화면: `openspec/specs/project-goals/e2e/results/f-pgo-15-pc-before.png` · `f-pgo-15-phone-before.png`
 - 고친 뒤: `f-pgo-15-pc-after.png` · `f-pgo-15-phone-after.png`
 - 원칙: `f-pgo-15-pc-plan.png` · `f-pgo-15-phone-plan.png`
+- 검증 · 2026-12-26 19:45 · 단계 A+B · 고칠 것 3 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)

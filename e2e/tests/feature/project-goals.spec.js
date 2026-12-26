@@ -818,6 +818,8 @@ async function oldProject(title) {
 const rowsOf = async (id) => (await S.q('select tenant_id, principles_ready_at is not null as principles, milestones_ready_at is not null as milestones from pro_projects where id=$1', [id]))
 for (const [name, size, title] of [['pc', DESK, '예전 견적 프로젝트'], ['phone', PHONE, '예전 견적 프로젝트(휴대폰)']]) {
   test(`F-PGO-15 예전에 만든 프로젝트에서도 바로 목표를 정한다 · 옛 원칙과 마일스톤은 그대로 (${name})`, async ({ browser }) => {
+    // (F-PGO-14 used up this person's hour)
+    await S.q('delete from pro_project_call_log where tenant_id=$1', [TENANT])
     const id = await oldProject(title)
     const p = await open(browser, HY, size)
     const same = async (when) => {

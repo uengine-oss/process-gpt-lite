@@ -9,6 +9,11 @@
 
 원칙 · 마일스톤 · 목표는 `pro_projects`(회사 `tenant_id` 필수)와 그 아래 테이블에 있다. 그 테이블이 생기기 전에 만든 프로젝트에는 행이 없다. 앞 change 는 행을 한 번 도는 스크립트만 만들게 했고, 그 전에는 409 `company_undecided` 로 막았다. 그래서 스크립트가 돌기 전에는 옛 프로젝트 모두가, 돈 뒤에도 주인이 여러 테넌트에 있는 프로젝트가 막힌다. PO: 「회사라함은 그냥 지금 테넌트인데...」
 
+## Goals / Non-Goals
+
+- 한다: 옛 프로젝트를 바로 고치게 한다. 옛 내용을 잃지 않는다. 다른 테넌트에 보이지 않는다.
+- 하지 않는다: 프로젝트를 다른 테넌트로 옮기는 화면.
+
 ## 어떻게 되나
 
 ```mermaid
@@ -27,6 +32,74 @@ flowchart TD
   end
 ```
 
+### 구조
+
+```mermaid
+classDiagram
+  class projectStore { <<module>>
+    standingOf(threadId)
+    withProject(threadId, fn)
+    addRow(run, thread, tenant)
+    oursSql(t, tenant)
+  }
+  class projectNoteStore { <<module>>
+    movePrinciples(tx)
+  }
+  class projectMilestoneStore { <<module>>
+    moveOne(tx)
+  }
+  class projectGoals { <<module>>
+    claimFill(threadId, ms)
+  }
+  class projectBackfill { <<module>>
+    decideCompany()
+    assignOne(tx, tenant)
+  }
+  class pro_threads { <<table>>
+    id
+    user_id
+  }
+  class pro_projects { <<table>>
+    id
+    tenant_id
+    principles_ready_at
+    milestones_ready_at
+  }
+  projectStore --> projectNoteStore : 처음 고칠 때
+  projectStore --> projectMilestoneStore : 처음 고칠 때
+  projectGoals --> projectStore : withProject
+  projectBackfill --> projectStore : addRow
+  projectStore --> pro_projects : 잠금 · 만들기
+  pro_projects --> pro_threads : 같은 id
+```
+
+### 두 서버가 함께 처음 고칠 때
+
+```mermaid
+sequenceDiagram
+  participant A as 서버 A
+  participant D as Postgres
+  participant B as 서버 B
+  A->>D: 방 잠금(key share) · 행 만들기
+  B->>D: 방 잠금(key share) · 행 만들기
+  Note over D,B: B 는 A 가 끝나기를 기다린다
+  A->>D: 원칙 · 마일스톤 옮기기 · 고치기
+  alt A 가 성공
+    A->>D: commit
+    D-->>B: 행이 이미 있음 → 잠그고 회사를 다시 읽음
+    alt 같은 테넌트
+      B->>D: 이미 옮겼으므로 고치기만 · commit
+    else 다른 테넌트
+      B->>D: rollback → 404
+    end
+  else A 가 실패
+    A->>D: rollback(행도 없음)
+    D-->>B: B 가 만들고 옮기고 고친다
+  end
+```
+
+배포 변화 없음.
+
 | 하는 일 | 자리 |
 |---|---|
 | 우리 프로젝트인지(흔적 · 주인) | `projectStore.js` `tracesSql` · `oursSql` · `standingOf` |
@@ -42,7 +115,7 @@ flowchart TD
 2. **흔적이 이긴다.** 흔적이 다른 테넌트만 가리키면 지금 테넌트에서는 404 다. 흔적이 여럿이고 지금 테넌트가 있으면 지금 테넌트다. 흔적이 여럿인데 지금 테넌트가 없어도 404 다.
 3. **주인이 지금 테넌트에 없으면 만들지 않는다.** 흔적이 주인이 속하지 않은 테넌트만 가리키면 어느 테넌트에서도 고칠 수 없다. 이런 프로젝트는 관리자가 `project-assign-tenant.mjs` 로 정한다.
 4. **어느 것을 먼저 고쳐도 원칙과 마일스톤을 함께 옮긴다.** 하나만 옮긴 상태를 남기지 않는다. 행만 있고 옮기지 않은 프로젝트(스크립트가 중간에 멈춘 경우)도 같은 길이다.
-5. **주인의 턴 뒤에 AI 가 채우고 고치는 것도 주인의 고치기다.** 그 턴은 주인이 지금 테넌트에서 말한 것이다. 열어 보기만 할 때는 AI 가 채우지 않는다.
+5. **주인의 턴 뒤에 AI 가 채우고 고치는 것도 주인의 고치기다.** 그 턴은 주인이 지금 테넌트에서 말한 것이다. 열어 보기만 할 때는 AI 가 채우지 않는다. 목표를 찾을 때는 한 서버만 읽도록 행에 표시를 해야 하므로 모델에게 묻기 전에 행을 만든다. 모델이 실패해도 행은 남지만 있던 내용은 그대로다.
 6. **읽는 길 모두 같은 규칙이다.** 화면뿐 아니라 대화가 읽는 원칙, 내 프로젝트의 원칙 목록도 다른 테넌트의 옛 프로젝트를 내놓지 않는다.
 7. **`canAdd: true` 는 답에 남긴다.** 새로 고치지 않은 탭의 옛 화면이 이 값으로 「더하기」를 그린다.
 
@@ -56,6 +129,11 @@ flowchart TD
 ## 한 번 도는 이전 작업과의 관계
 
 꼭 돌려야 하는 것은 아니게 되었다. 아무도 고치지 않은 프로젝트까지 옮기고 옛 메시지 행을 지울 준비를 할 때 쓴다. 앞 · 뒤 · 같은 때에 돌아도 된다.
+
+## 위험
+
+- 여러 테넌트에 있는 주인이 엉뚱한 테넌트에서 먼저 고치면 그 테넌트의 것으로 굳는다. 흔적이 없는 프로젝트에만 생긴다. 화면에는 옮기는 길이 없다.
+- 첫 고치기 한 번은 옮기는 시간만큼 더 걸린다.
 
 ## 고르지 않은 것
 
