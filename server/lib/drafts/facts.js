@@ -23,14 +23,16 @@ export function shown(field, v) {
 export async function factsOf(todo) {
   const rows = await q(`select t.id::text as id, t.activity_id, t.activity_name, t.output, t.end_date, t.updated_at, s.act from todolist t left join pro_case_steps s on s.todo_id::text = t.id::text
                         where t.proc_inst_id=$1 and t.tenant_id=$2 and t.status::text in ('DONE','SUBMITTED') and t.id::text <> $3 order by coalesce(t.end_date, t.updated_at), t.updated_at`, [todo.proc_inst_id, T(), String(todo.id)])
-  const forms = new Map((await q('select id, activity_id, fields_json from form_def where proc_def_id=$1 and tenant_id=$2', [todo.proc_def_id, T()])).map((f) => [f.activity_id, f]))
   const [inst] = await q('select proc_inst_name from bpm_proc_inst where proc_inst_id=$1 and tenant_id=$2', [todo.proc_inst_id, T()])
   const [def] = await q(`select definition->'activities' as acts from proc_def where id=$1 and tenant_id=$2`, [todo.proc_def_id, T()])
-  const acts = new Map((Array.isArray(def?.acts) ? def.acts : []).map((a) => [String(a.id), a]))
+  const acts = new Map((Array.isArray(def?.acts) ? def.acts : []).map((a) => [String(a.id), a])), named = (a) => String(a?.tool || '').replace(/^formHandler:/, '')
+  // (the form its definition names — an earlier version gone back to has forms of its own, lib/packages/install.js — else the one of the step; what was handed in says which)
+  const forms = await q('select id, proc_def_id, activity_id, fields_json from form_def where tenant_id=$2 and (proc_def_id=$1 or id = any($3))', [todo.proc_def_id, T(), [...acts.values()].map(named).filter(Boolean)])
+  const formOf = (r) => { const its = [forms.find((f) => f.id === named(acts.get(String(r.activity_id)))), forms.find((f) => f.proc_def_id === todo.proc_def_id && f.activity_id === r.activity_id)].filter(Boolean); return its.find((f) => r.output && typeof r.output === 'object' && Object.hasOwn(r.output, f.id)) || its[0] || null }
   const latest = new Map()
   for (const r of rows) { latest.delete(r.activity_id); latest.set(r.activity_id, r) }
   return { name: inst?.proc_inst_name || '', steps: [...latest.values()].map((r) => {
-    const f = forms.get(r.activity_id), form = f ? { id: f.id, fields: f.fields_json || [] } : null
+    const f = formOf(r), form = f ? { id: f.id, fields: f.fields_json || [] } : null
     const { values } = readOutput(r.output, f?.id)
     // (a form of the one free field 「result」 and the decision is no form — a map process running as its snapshot: what its definition lists is what the step
     //  left, the same rule as the screen's, stepUi/index.js)

@@ -47,7 +47,7 @@ lite/process-board-case-flow(PR #332)는 병합되었다. lite/process-system-of
 
 ## Impact
 
-- 서버: `server/lib/packages` · `/api/packages` · `server/lib/drafts`. 앞 change 둘의 파일은 record.md 「한 일」에 적은 만큼.
+- 서버: 패키지 API(`/api/packages`)와 단계 초안. 앞 change 둘의 파일은 record.md 「한 일」에 적은 만큼.
 - 화면: `/packages` 두 장, 보드 목록의 「패키지 가져오기 →」, 보드의 「회사 자료 · 통계」 링크.
 - DB: 설치 기록 `pro_packages`(SQL 097). 설정: `PRO_PACKAGES_REPO` · `PRO_PACKAGES_REF`(기본값으로 됨). 서버에서 github.com 으로 https 가 열려 있어야 한다.
 - 지도 엔진: 「같은 단계는 세 번까지」를 사람이 마지막으로 길을 고른 뒤부터 센다(나가는 길이 하나인 단계에서). 패키지만이 아니라 「지도에서 바로」 도는 모든 프로세스에 적용된다. 지도의 시뮬레이션은 사람이 고르지 않으므로 처음부터 세 번 그대로다.

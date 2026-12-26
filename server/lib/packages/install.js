@@ -130,7 +130,7 @@ async function planOf(c, p, engine, { rows = null } = {}) {
       const its = R.get(`${engine} ${id}`), at = await thereOf(its, onMap)
       const sub = at ? null : await planOf({ ...c, packages: c.packages }, dep, engine, { rows: R })
       out.with.push({ id, name: dep.spec.name, only: at ? 'data' : null, p: dep, plan: sub, key: at ? at.key : sub.key })
-      if (sub?.stop) { out.do = 'none'; out.stop = `「${dep.spec.name}」 — ${sub.stop}`; return out }
+      if (sub?.stop) { out.do = 'none'; out.busy = !!sub.busy; out.stop = `「${dep.spec.name}」 — ${sub.stop}`; return out }
     }
     for (const x of [...out.with.map((w) => ({ p: w.p, key: w.key, from: w.name })), { p, key: out.key, from: null }]) {
       const pack = X.packFor(x.p.spec, engine), ops = await opsFor(cat, pack)

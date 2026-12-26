@@ -107,7 +107,7 @@ async function readContext(t, { fresh = false, mapWays = null } = {}) {
   const act = def?.steps.find((x) => String(x.id) === String(t.activity_id)) || { id: t.activity_id, name: t.activity_name }
   const form = await P.getForm(act.formId)
   const formId = form?.id || act.formId || 'defaultform'
-  const forms = await q('select id, fields_json from form_def where proc_def_id=$1 and tenant_id=$2', [t.proc_def_id, T()]).catch(() => [])
+  const forms = await q('select id, fields_json from form_def where tenant_id=$2 and (proc_def_id=$1 or id = any($3))', [t.proc_def_id, T(), (def?.steps || []).map((s) => s.formId).filter(Boolean)]).catch(() => [])
   const formFields = new Map(forms.map((f) => [f.id, (f.fields_json || []).map((x) => x.key)]))
   // (a definition that could not be compared: nothing promised)
   const certain = form ? await sameSplits(t).catch((e) => { console.warn('[step-ui] versions', e.message); return false }) : true

@@ -207,6 +207,9 @@ test('PKG-I-09 휴지통에 있던 것을 말없이 지우지 않고, 함께 만
   assert.deepEqual((await whole()).owners, owners)
 })
 test('PKG-I-11 회사가 양식만 고쳐도 알아보고, 바꾸기 전의 양식을 이전 버전과 함께 남긴다', LIMIT, async () => {
+  // the package needed along with it is being installed by somebody else: said as such
+  await wipe(); I.TEST.stopAt = 'crash:skill'; try { await assert.rejects(put(CUSTOMER), code('crash')) } finally { I.TEST.stopAt = null }
+  await assert.rejects(put(SALES), code('busy'))
   await wipe(); await put(CUSTOMER)
   const [step] = CUSTOMER.steps, fid = `${CUSTOMER.pid}_${step.id}_form`, mine = async (label) => q(`update form_def set fields_json = fields_json || $3::jsonb, html = replace(html, '</section>', $4) where tenant_id=$1 and id=$2`, [TENANT, fid, JSON.stringify([{ key: 'ours', text: label, type: 'text' }]), `<p>${label}</p></section>`])
   const formNow = async () => (await q('select html, fields_json from form_def where tenant_id=$1 and id=$2', [TENANT, fid]))[0], made = await formNow()
@@ -225,6 +228,13 @@ test('PKG-I-11 회사가 양식만 고쳐도 알아보고, 바꾸기 전의 양�
   await assert.rejects(put(CUSTOMER), code('edited')); assert.deepEqual(await formNow(), was)
   await put(CUSTOMER, { replace: true }); assert.deepEqual(await formNow(), made); await keptIn('1.0', '우리 칸')
   assert.equal((await q('select 1 from form_def where tenant_id=$1 and proc_def_id=$2', [TENANT, CUSTOMER.pid])).length, CUSTOMER.steps.length)
+  // gone back to: a draft reads what was written in the company's own field, by the form that version names
+  const [now] = await q('select definition from proc_def where tenant_id=$1 and id=$2', [TENANT, CUSTOMER.pid])
+  await q(`update proc_def set definition=(select definition from proc_def_version where tenant_id=$1 and version='1.0') where tenant_id=$1 and id=$2`, [TENANT, CUSTOMER.pid])
+  await q(`insert into todolist (id, tenant_id, user_id, proc_inst_id, proc_def_id, activity_id, activity_name, status, start_date, output) values (gen_random_uuid(),$1,$2,'x.2',$3,$4,$5,'DONE',now(),$6)`, [TENANT, WORKER.id, CUSTOMER.pid, step.id, step.name, JSON.stringify({ [`${fid}__1`]: { ours: '적은 값' } })])
+  const { factsOf } = await import('../lib/drafts/facts.js'), facts = await factsOf({ id: crypto.randomUUID(), proc_inst_id: 'x.2', proc_def_id: CUSTOMER.pid })
+  assert.equal(facts.steps[0].items.find((x) => x.key === 'ours')?.value, '적은 값')
+  await q('delete from todolist where tenant_id=$1', [TENANT]); await q('update proc_def set definition=$3 where tenant_id=$1 and id=$2', [TENANT, CUSTOMER.pid, now.definition])
   // out of the trash
   await mine('버린 칸'); await q('update proc_def set isdeleted=true where tenant_id=$1 and id=$2', [TENANT, CUSTOMER.pid])
   // (a case still at a step the package doesn't have: said, not lost)
