@@ -32,8 +32,8 @@ export function createSql(app, rec) {
     ...accessSql(app, rec),
   ]
 }
-// People read the view only: row security is on with no policy, so the table itself answers nobody. A policy made here would hold the sign-in and
-// storage tables of a Supabase database shut (its supautils locks them on every CREATE / DROP POLICY) until all the rows are copied and committed.
+// People read the view only: row security is on with no policy, so the table itself answers nobody. Copying the rows and opening them
+// then need no lock beyond this table.
 function accessSql(app, rec) {
   const Q = R.qualified(app.id), id = `${R.literal(rec.id)}::uuid`
   const hidden = app.def.fields.filter((f) => f.sensitivity === 'sensitive')
