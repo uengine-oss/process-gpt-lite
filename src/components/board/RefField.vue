@@ -42,7 +42,7 @@ onBeforeUnmount(() => { clearTimeout(timer); wait.value = null })
 <template>
   <div class="rf" data-testid="ref-field" :data-table="r.table">
     <template v-if="readonly"><router-link v-if="value && r.can" class="v" :to="`/data/${encodeURIComponent(r.table)}/${value.id}`" data-no-i18n>{{ value.name }}</router-link><span v-else class="v" data-no-i18n>{{ value?.name || written || '—' }}</span></template>
-    <p v-else-if="!r.can" class="n">「<span data-no-i18n>{{ r.label }}</span>」을 볼 권한이 없어서 고를 수 없어요. 비워 두고 낼 수 있어요.</p>
+    <p v-else-if="!r.can" class="n">이 칸이 가리키는 자료를 볼 권한이 없어서 고를 수 없어요. 비워 두고 낼 수 있어요.</p>
     <template v-else>
       <RefPick :model-value="value" :table="r.table" :label="name" @update:model-value="(v) => { emit('update:modelValue', v); said = ''; wait = null }">
         <template #more="{ close }"><button v-if="r.main" type="button" class="add press" data-testid="ref-register" @click="close(); register()">＋ 새로 등록하기 <small data-no-i18n>{{ r.main.name }}</small></button></template>

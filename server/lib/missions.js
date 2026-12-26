@@ -136,7 +136,7 @@ export async function createProcessSchedule({ userId, name, cron, processId, par
 async function runProcessSchedule(s, run) {
   const [p] = await q('select email, name from pro_profile where user_id=$1', [s.user_id])
   const { request, ...values } = s.params || {}
-  const { instId, instName } = await startProcess({ me: { id: s.user_id, email: p.email, name: p.name }, defId: s.process_id, values })
+  const { instId, instName } = await startProcess({ me: { id: s.user_id, email: p.email, name: p.name }, defId: s.process_id, values, unattended: true })
   const [done] = await q(`update pro_mission_runs set finished_at=now(), status='done', changed=true, summary=$2, result=$3, conversation_id=$4 where id=$1 returning *`,
     [run.id, L(`인스턴스 시작 · ${instName}`, `Instance started · ${instName}`), { instId, instName, process: s.process_id }, instId])
   emit(s.user_id, 'mission', { scheduleId: s.id, run: done })

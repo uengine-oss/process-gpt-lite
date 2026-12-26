@@ -56,10 +56,11 @@ lite/process-board-map-bpmn(12-25 운영 반영) 을 PO 가 운영에서 써 보
 10. **문서 초안 검토(12-26)**: 파일을 내는 단계는 에이전트의 초안이 편집기에 열린 채로 검토한다. 작은 예제 하나(워드).
 11. **에이전트가 하는 일(12-26)**: 오래 걸리는 동안 요약과 접힌 활동 목록.
 12. **할 일을 읽고 내는 규칙**: 할 일의 내용과 활동 기록은 그 건을 볼 수 있는 사람이 읽고, 제출은 맡은 사람이 한다.
+13. **고르는 칸**: 고객처럼 다른 테이블의 행을 가리키는 칸은 이름을 적지 않고 찾아서 고르고, 없으면 그 자리에서 등록한다. 회사 자료(change `process-system-of-record`)가 있는 설치에서만 생기고, 없으면 글 칸 그대로다. 두 change 를 함께 검수한다.
 
 ## Capabilities
 
-- 바꿈: `process-board`(신규 · 결정 · 따라가기 · 찾기 · 권한 · 문서 · 활동 · 할 일 규칙), `step-ui-a2ui`(세 종류의 건 · 결정 단추 · 정의의 key), `instance-naming`, `map-case-view`, `edge-condition-run`.
+- 바꿈: `process-board`(신규 · 결정 · 따라가기 · 찾기 · 권한 · 문서 · 활동 · 할 일 규칙), `step-ui-a2ui`(세 종류의 건 · 결정 단추 · 정의의 key · 고르는 칸), `instance-naming`, `map-case-view`, `edge-condition-run`.
 - 새로 만드는 스펙은 없다.
 
 ## Impact
@@ -68,6 +69,7 @@ lite/process-board-map-bpmn(12-25 운영 반영) 을 PO 가 운영에서 써 보
 - API
   - 더함: `GET /api/work/todos/<할 일>/activity`, 문서 초안 쓰기 · 저장(`/api/work/todos/<할 일>/document`).
   - 바뀜: `GET /api/todos/<할 일>` · `/events`(건을 볼 수 있는 사람), `POST /api/todos/<할 일>/submit`(고른 길 · 맡은 사람), `POST /api/ontology/cases`(첫 단계의 내용).
+- 함께 쓰는 모듈: 고르는 칸은 `lib/sor`(change `process-system-of-record`)의 함수 넷과 경로 둘을 부른다. 그 모듈이 없으면 부르지 않는다.
 - DB: 새 표와 열이 없다. 배포 방식과 환경 변수도 그대로다. 지도의 「프로세스 정의로」 건은 새로 시작할 때 새 판의 스냅샷 정의가 만들어진다.
 
 ## 범위 밖

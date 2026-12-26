@@ -32,14 +32,16 @@ async function complete(input, { ms = null } = {}) {
 }
 
 // roles: role name → user id chosen for this instance (a case of the company's process map — lib/ontology/bindings.js); wins over the team's
-export async function startProcess({ me, defId, values, messageId, roles: picked = null }) {
+// unattended: nobody is at the start form to pick a row (a schedule, a mail) — a name the values hold stays as written (stepUi/refs.js unattendedStart)
+export async function startProcess({ me, defId, values, messageId, roles: picked = null, unattended = false }) {
   const [row] = await q('select definition from proc_def where id=$1 and tenant_id=$2', [defId, config.tenantId])
   if (!row) throw new Error('process not found')
   const def = await getDefinition(defId)
   const first = def.steps.find((s) => s.kind === 'human' || s.kind === 'agent')
   if (!first) throw new Error('process has no activities')
   const formId = first.formId || 'defaultform'
-  values = await (await import('./stepUi/refs.js')).checkedStart(me, def, values || {})
+  const RF = await import('./stepUi/refs.js')
+  values = await (unattended ? RF.unattendedStart : RF.checkedStart)(me, def, values || {})
 
   // Human roles go to the teammate assigned to them (Settings → 팀·역할); a role nobody holds
   // goes to whoever started the process — the person who set the work up owns it by default.

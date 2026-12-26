@@ -267,6 +267,7 @@ sequenceDiagram
 | I3 | 원장 → 예제 | `records.installPack(procKey, pack)` — 꾸러미 `{objects, mappings, stats, visibility, store}` 를 제안으로 심는다. `records.linkFor(procKey)` → 보드가 보일 링크 |
 | I4 | case-flow → 예제 | `deliverable.js` 의 `writers[format] = async ({todo, step, ask}) → {url, name}`. 예제가 파워포인트(pptx — 앞 단계 값이 든 실제 파일)와 영상(mp4)의 writer 를 **만들어** 등록한다. 올린 파일로 대신하지 않는다 |
 | I5 | 예제 → 보드 | 보드의 「기록 · 통계」 링크(`BoardView`)는 예제 change 가 붙인다. 원장은 그 전에도 `/records` 로 닿는다 |
+| I6 | 회사 자료 → 화면 | 고르는 칸(12-26 더함). `refsFor(user, {kind, key, step})` → 칸마다 `{table, label, title, can, main}`, `assertPicked(user, table, id)` → `{id, name}` 또는 422 `reference`. 화면은 `/data/tables/<테이블>/…` 의 찾기와 등록 확인을 부른다. 모듈이 없으면 고르는 칸이 없다. 전체 모양은 `process-system-of-record` 의 `pack.md` |
 
 ### 누가 어느 파일을 고치나
 

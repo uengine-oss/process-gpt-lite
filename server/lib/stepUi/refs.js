@@ -1,4 +1,4 @@
-// 고르는 칸(참조) — 다른 테이블의 행을 가리키는 칸은 글로 적지 않고 찾아서 고른다 (change process-board-case-flow D16, 회사 자료와의 계약 I5 —
+// 고르는 칸(참조) — 다른 테이블의 행을 가리키는 칸은 글로 적지 않고 찾아서 고른다 (change process-board-case-flow D16, 회사 자료와의 계약 I6 —
 // change process-system-of-record). 어느 칸이 그런 칸인지는 회사 자료가 말한다(lib/sor refsFor: 정의의 type 'ref', 또는 테이블의 참조 열에 이은 칸).
 //   - 그리는 것은 호스트다(화면 FormCard → RefField). 모델이 만든 화면에는 넣지 않는다: 누가 무엇을 볼 수 있는지는 볼 때마다 서버가 정한다.
 //   - 값은 {id, name}. 낼 때 서버가 다시 읽는다: 지금 있고 이 사람이 볼 수 있는 행이어야 하고, 이름은 보낸 것이 아니라 테이블의 것이다.
@@ -74,6 +74,20 @@ export async function checkedStart(me, def, values) {
   const refs = await startRefs(me, def)
   unchecked(refs.failed, values)
   return checked(me, (def?.startForm?.fields || []).filter((f) => refs[f.key]).map((f) => ({ key: f.key, name: f.text || f.key, ...refs[f.key] })), values)
+}
+// A start nobody is at (a schedule's, a mail's — engine.js startProcess unattended): there is no one to pick, and the work must not be lost. What the
+// values pick is looked at once more like any other; a name written instead, or a pick that isn't there any more, stays as its name — text, never a
+// row: the case shows it, a later step's person picks, and the company's data asks about it (「확인할 것」)
+export async function unattendedStart(me, def, values) {
+  const refs = await startRefs(me, def), out = { ...values }
+  if (refs.failed) { for (const [k, v] of Object.entries(out)) if (isPick(v)) out[k] = v.name; return out }
+  for (const f of (def?.startForm?.fields || []).filter((x) => refs[x.key])) {
+    const v = out[f.key]
+    if (!v || typeof v !== 'object') continue
+    const got = v.id ? await pickedOf(me, [{ key: f.key, name: f.text || f.key, ...refs[f.key] }], { [f.key]: v }).catch((e) => { if ([403, 404, 422, 503].includes(e.status)) return {}; throw e }) : {}
+    if (got[f.key]) out[f.key] = got[f.key]; else if (typeof v.name === 'string' && v.name.trim()) out[f.key] = v.name; else delete out[f.key]
+  }
+  return out
 }
 // refs that couldn't be read, and values that hold a pick: handed in again later, never as they came
 const isPick = (v) => v && typeof v === 'object' && !Array.isArray(v) && typeof v.id === 'string' && typeof v.name === 'string' && Object.keys(v).length === 2

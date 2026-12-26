@@ -1,9 +1,10 @@
 // 고르는 칸 — 다른 테이블의 행을 가리키는 칸은 찾아서 고른다 (change process-board-case-flow D16). 실제 DB(이 시험만의 회사) · 실제 경로, 엔진은 e2e/lib/fakeCompletion.js,
-// 회사 자료는 계약 I5(change process-system-of-record pack.md) 그대로의 대역 — 진짜 회사 자료와 함께는 그 change 의 시험이 본다.
+// 회사 자료는 계약 I6(change process-system-of-record pack.md) 그대로의 대역 — 진짜 회사 자료와 함께는 그 change 의 시험이 본다.
 //   CF-R-01 시작 양식 · 보드 · 할 일이 그 칸을 고르는 칸으로 준다(볼 수 없는 사람에게는 고를 수 없다고) · 회사 자료가 없으면 글 칸 그대로
 //   CF-R-02 시작: 고른 행의 이름은 보낸 것이 아니라 테이블의 것 · 글로 적은 이름 · 없는 행 · 볼 수 없는 행은 422 이고 건이 생기지 않는다
 //   CF-R-03 단계의 화면: 고르는 칸은 만든 화면 밖에(refs) · 화면으로 내도 화면 없이 내도 같은 확인 · 다음 단계가 읽는 글에 이름이
 //   CF-R-04 적을 것이 모두 고르는 칸인 단계 · 회사 자료를 읽지 못할 때 고른 것을 확인 없이 받지 않는다
+//   CF-R-06 사람 없이 시작하는 건(예약 · 메일): 적힌 이름은 글로 남고 건은 시작한다 · 고른 행은 확인한다 · 볼 수 없으면 이름만
 //   CF-R-05 지도의 프로세스로 시작한 건은 지도의 이름으로 묻는다
 // Run: node --test --test-concurrency=1 --experimental-test-module-mocks test/board-case-flow-refs.integration.test.js  (needs a database of its own)
 import test, { after, before } from 'node:test'
@@ -14,7 +15,7 @@ const TENANT = `cfr-test-${crypto.randomBytes(3).toString('hex')}`
 delete process.env.PRO_TENANT_FROM_HEADER
 Object.assign(process.env, {
   DOTENV_CONFIG_QUIET: 'true', PRO_BACKGROUND: '0', PRO_ONTOLOGY_WORKER: '0', PRO_TENANT_ID: TENANT, PRO_TENANT_HOSTS: '', PRO_ONTOLOGY_BOLT_URL: '', PRO_STEP_UI: 'off',
-  PRO_CONTEXT_ROUTER_URL: '', PRO_JUDGE_URL: '', PRO_JUDGE_LLM: '0', PRO_MINER_URL: '', PRO_LLM_BASE_URL: 'http://127.0.0.1:9/v1', PRO_LLM_API_KEY: 'test', PRO_LLM_KEYS: 'off', PRO_LLM_MODEL: 'fake', PRO_LLM_FAST_MODEL: 'fake', PRO_DEEPAGENTS_URL: 'http://127.0.0.1:9',
+  PRO_CONTEXT_ROUTER_URL: '', PRO_JUDGE_URL: '', PRO_JUDGE_LLM: '0', PRO_MINER_URL: 'http://miner.example.test', PRO_LLM_BASE_URL: 'http://127.0.0.1:9/v1', PRO_LLM_API_KEY: 'test', PRO_LLM_KEYS: 'off', PRO_LLM_MODEL: 'fake', PRO_LLM_FAST_MODEL: 'fake', PRO_DEEPAGENTS_URL: 'http://127.0.0.1:9',
 })
 const { config } = await import('../config.js')
 const { q, pool } = await import('../lib/supa.js')
@@ -171,4 +172,33 @@ test('CF-R-05 지도의 프로세스로 시작한 건은 지도의 이름으로 
   await q('insert into pro_po_cases (tenant_id, bundle, entry_task, instances) values ($1,$2,$3,$4)', [TENANT, 'p:cfr', '접수', [inst]])
   await RF.refsOf(GARAM, t)
   assert.deepEqual(asked, [['def', PID, 'review'], ['map', 'p:cfr', 'review']])
+})
+
+test('CF-R-06 사람 없이 시작하는 건은 적힌 이름을 글로 남기고 시작한다', LIMIT, async () => {
+  const M = await import('../lib/missions.js'), { routeMail } = await import('../lib/mining/service.js')
+  const kept = async (inst) => of(await todo(inst, 'report')).customer
+  // a schedule: a name as written · a row picked · a row that isn't there any more · the company's data down
+  const run = async (customer, who = GARAM) => {
+    const [s] = await q(`insert into pro_schedules (user_id, name, cron, prompt, process_id, params, notify, tenant_id) values ($1,'매주 점검','0 9 * * 1','시작',$2,$3,'always',$4) returning id`, [who.id, PID, { customer, title: '정기 점검' }, TENANT])
+    try { const done = await M.runMission(s.id, 'manual'); assert.equal(done?.status, 'done', done?.summary); return await kept(done.result.instId) } finally {
+      await q('delete from pro_mission_runs where schedule_id=$1', [s.id]); await q('delete from pro_schedules where id=$1', [s.id]) }
+  }
+  assert.equal(await run('가나정밀'), '가나정밀')
+  assert.deepEqual(await run({ id: 'c1', name: '옛 이름' }), { id: 'c1', name: '가나정밀' })
+  assert.equal(await run({ id: 'zz', name: '없어진 고객' }), '없어진 고객')
+  assert.equal(await run({ id: 'c1', name: '적힌 이름' }, DOYUN), '적힌 이름', '볼 수 없는 사람의 예약은 행을 가리키지 않는다')
+  sor.down = true
+  try { assert.equal(await run({ id: 'c1', name: '가나정밀' }), '가나정밀') } finally { sor.down = false }
+  // a mail a registered process takes
+  const real = globalThis.fetch
+  globalThis.fetch = (u, o) => (String(u).startsWith('http://miner.example.test') ? Promise.resolve(new Response(JSON.stringify({ categories: { mail: '설비 문의' } }), { status: 200 })) : real(u, o))
+  try {
+    await q(`insert into pro_mining_suggestions (tenant_id, pattern_key, process_id, name, summary, pattern, status, proc_def_id, decided_at) values ($1,'k','p','인시던트 처리(가상)','', $2, 'registered', $3, now())`, [TENANT, { category: '설비 문의' }, PID])
+    const got = await routeMail(GARAM.id, { id: 'm1', from: '문가온 <gaon@example.test>', subject: '설비가 멈췄어요', text: '확인 부탁드려요.' }, { customer: '가나정밀', items: [] })
+    assert.ok(got?.instId, '메일이 건을 시작한다')
+    assert.equal(await kept(got.instId), '가나정밀')
+  } finally {
+    globalThis.fetch = real
+    for (const t of ['pro_mining_runs', 'pro_mining_suggestions']) await q(`delete from ${t} where tenant_id=$1`, [TENANT])
+  }
 })
