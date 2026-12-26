@@ -25,6 +25,7 @@ import { L, isEn } from './lang.js'
 import { chatJson } from './llm.js'
 import { chooseSome } from './decide.js'
 import { addMessage, getThread } from './store.js'
+import { createProject } from './projectStore.js'
 import { skillPack, readSkillDir, bundledDir } from './skillPack.js'
 import * as AS from './answerShare.js'
 // which conversation each message belongs to, as the page files them (src/convOf.js · src/projectTopics.js)
@@ -522,7 +523,7 @@ export async function make(user, id, body = {}, deps = {}) {
         const TPL = await import('./folders/templates.js')
         project = await TPL.startProject(user, folder, { title: name })
       } else {
-        ;[project] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning *`, [user.id, name])
+        project = await createProject({ userId: user.id, title: name })
       }
     } catch (e) {
       await asMaker(user.id, row.id, mine, { state: 'offered' }, { end: true })

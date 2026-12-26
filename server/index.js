@@ -17,6 +17,8 @@ import { turnRoutes } from './lib/turnPlan.js'
 import { projectNoteRoutes } from './routes/projectNote.js'
 import { projectMilestoneRoutes } from './routes/projectMilestones.js'
 import { projectGoalRoutes } from './routes/projectGoals.js'
+import { projectChangeRoutes } from './routes/projectChanges.js'
+import { createProject } from './lib/projectStore.js'
 import { driveSyncRoutes } from './routes/driveSync.js'
 import { startDriveSync } from './lib/driveSyncWorker.js'
 import { startPdfPageWorker, workerOn as pdfPageWorkerOn } from './lib/pdfPageJobs.js'
@@ -754,7 +756,7 @@ app.post('/api/threads', auth, async (req, res) => {
   // comes: waiting for it first left a new project with nothing on screen for 20 s (recording 2026-11-21)
   const text = String(req.body.text || '')
   const draft = projectDraftTitle(text)
-  const [row] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning *`, [req.user.id, draft])
+  const row = await createProject({ userId: req.user.id, title: draft })
   if (picks) {
     // (a refusal while laying it down — the work kit could not be laid down: no project after all, the room goes and the person is told)
     try { row.folder = await TF.linkStart(req.user, row, picks) } catch (e) {
@@ -806,6 +808,8 @@ app.use('/api', projectNoteRoutes(auth))
 app.use('/api', projectMilestoneRoutes(auth))
 // 프로젝트 목표(lib/projectGoals.js): GET · PUT /threads/:id/goals, POST …/{interview, draft, checks/:check, kpi/:goal, revert, wires/:wire/skills, wires/:wire/skills/outside}
 app.use('/api', projectGoalRoutes(auth))
+// what a project's chips say (content.projectChange = { changeId } — lib/projectStore.js)
+app.use('/api', projectChangeRoutes(auth))
 // 프로젝트 산출물 구글 드라이브 동기화 · 아카이브(lib/driveSync.js): GET · POST · DELETE /threads/:id/drive-sync, POST …/{now, overwrite, restart, postpone,
 // archive, restore}, GET …/file?path=
 app.use('/api', driveSyncRoutes(auth))
