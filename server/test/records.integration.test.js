@@ -337,6 +337,20 @@ test('REC-I-09 who may do what is decided on the server and in the database', op
   wb.worksheets[0].addRow([cust.id, '훔쳐보기'])
   const r = await SH.saveBytes(GARAM, rec, 'customer', Buffer.from(await wb.xlsx.writeBuffer()))
   assert.deepEqual([r.applied, r.refused], [0, [{ why: 'permission', title: '' }]])
+  // a row they see but may not change is refused by its name — unless the name itself is sensitive
+  await RC.settings(DOYUN, id, { visibility: 'team' })
+  const poke = async (what) => {
+    const [cur] = await q('select * from pro_records where id=$1', [id])
+    const w = await wbOf((await SH.bytesFor(GARAM, cur, 'customer')).buf), ws = w.worksheets[0]
+    if (what === 'name') ws.eachRow((x) => { if (x.getCell(1).value === cust.id) x.getCell(2).value = '다른 이름' })
+    else ws.eachRow((x) => { if (x.getCell(1).value === cust.id) x.getCell(2).value = '010' })
+    return (await SH.saveBytes(GARAM, cur, 'customer', Buffer.from(await w.xlsx.writeBuffer()))).refused
+  }
+  assert.deepEqual(await poke('name'), [{ why: 'permission', title: '가온기계' }])
+  const { mapping: turned, version: at } = await RC.mapping(DOYUN, id)
+  const cf = turned.objects.find((o) => o.type === 'customer').fields; cf.find((x) => x.key === 'name').sensitive = true; cf.find((x) => x.key === 'contact').sensitive = false
+  await RC.confirmMapping(DOYUN, id, { mapping: turned, version: at })
+  assert.deepEqual(await poke('contact'), [{ why: 'permission', title: '' }])
   // an ownerless definition: anyone may set it up, but not open every row to the team
   const free = await W.define({ id: `rec_free_${W.stamp}` })
   await code(RC.enable(GARAM, { ...ask, key: free, visibility: 'team' }), 403)
@@ -348,6 +362,8 @@ test('REC-I-09 who may do what is decided on the server and in the database', op
   await code(RC.confirmMapping(GARAM, f, { mapping: bare, version: 1 }), 403, 'forbidden')
   const around = clone(MAPPING); around.links.find((l) => l.source === 'contact').field = 'name' // … by linking it to a field that is not one
   await code(RC.confirmMapping(GARAM, f, { mapping: around, version: 1 }), 403, 'forbidden')
+  const loose = clone(bare); loose.links = loose.links.filter((l) => l.source !== 'contact') // … by taking its link away: what it holds already would show
+  await code(RC.confirmMapping(GARAM, f, { mapping: loose, version: 1 }), 403, 'forbidden')
   assert.equal((await RC.confirmMapping(GARAM, f, { mapping: MAPPING, version: 1 })).version, 2)
   assert.equal((await RC.confirmMapping(W.admin, f, { mapping: bare, version: 2 })).version, 3)
   // more than the limit is refused, not cut
@@ -383,6 +399,11 @@ test('REC-I-10 a changed definition is told; the confirmed links go on; a new fi
   const [app] = await q(`select * from pro_panel_apps where record_id=$1 and record_type='deal'`, [id])
   assert.equal((await D.rows(W.admin, app)).some((r) => r.discount === 5), true)
   await sameAsRebuilt(id)
+  // the process is deleted: it is told, and what was kept stays readable
+  await q('delete from proc_def where tenant_id=$1 and id=$2', [TENANT, def])
+  assert.deepEqual(await CU.checkDefinition(rec), { missing: true })
+  assert.deepEqual((await RC.get(W.admin, id)).def_change, { missing: true })
+  assert.equal((await RC.rows(W.admin, id, { type: 'deal' })).rows.length, 2)
 })
 
 test('REC-I-11 erased values leave the state, the table, the sheet and the events — and do not come back; the envelope stays', opt, async () => {
@@ -395,14 +416,14 @@ test('REC-I-11 erased values leave the state, the table, the sheet and the event
   await RC.editRow(HAYUN, id, c.id, { vals: { contact: '02-888-8888' }, seq: Number(c.seq) }).catch(() => {})
   await RC.erase(W.admin, id, c.id, { fields: ['contact'] })
   const text = async () => JSON.stringify([await q('select * from pro_record_event_data where record_id=$1', [id]), await q('select * from pro_record_objects where record_id=$1', [id]), await issuesOf(id), await evs(id, 'erase')])
-  assert.equal(/02-/.test(await text()), false)
+  assert.equal(/02-\d{3}-\d{4}/.test(await text()), false)
   assert.equal((await objs(id, 'customer'))[0].vals.name, '바다상사')
   assert.equal((await evs(id)).length, 1) // what happened, when and by whom is still there
   // read again (the intake table lost, or a new mapping): not brought back
   await q('update pro_record_sources set fp=$2 where record_id=$1', [id, 'x'])
   await q('update pro_record_sources set src_at=null where record_id=$1', [id])
   await CU.drain(id)
-  assert.equal(/02-/.test(await text()), false)
+  assert.equal(/02-\d{3}-\d{4}/.test(await text()), false)
   await RC.erase(W.admin, id, c.id)
   assert.equal(/바다상사/.test(await text()), false); assert.equal((await objs(id, 'customer')).length, 0)
   assert.equal(JSON.stringify(cells(await wbOf(await fs.readFile((await fileOf(id, 'customer')).file)))).includes('바다상사'), false)
@@ -494,6 +515,15 @@ test('REC-I-14 the statistics of known cases, over what the person may see', opt
   assert.deepEqual(s.own[2].groups.map((g) => [g.label, g.value]), [['소개', 2], ['홈페이지', 1]])
   const mine = await RC.stats(GARAM, id)
   assert.deepEqual([mine.scope, mine.cases.total, mine.own[0].value], ['mine', 2, 300])
+  // the whole team, the item sensitive: its values are not told by the names of the groups either
+  await RC.settings(W.admin, id, { visibility: 'team' })
+  const { mapping, version } = await RC.mapping(W.admin, id)
+  mapping.objects[0].fields.find((f) => f.key === 'channel').sensitive = true
+  await RC.confirmMapping(W.admin, id, { mapping, version })
+  const shut = (await RC.stats(GARAM, id)).own[2]
+  assert.deepEqual([shut.sealed, shut.groups], [true, undefined])
+  assert.equal(JSON.stringify(await RC.stats(GARAM, id)).includes('홈페이지'), false)
+  assert.ok((await RC.stats(W.admin, id)).own[2].groups)
 })
 
 test('REC-I-15 a panel app the records keep refuses renaming, removing and going back to a sheet', opt, async () => {

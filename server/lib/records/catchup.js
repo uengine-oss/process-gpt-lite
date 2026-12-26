@@ -198,7 +198,10 @@ async function turn(rec) {
     const r = await work(rec.id)
     // looking costs one pass over the work items (they have no index by process): a quiet record waits sixty times what its look took
     const quiet = Math.min(600, Math.max(IDLE_S, Math.round((Date.now() - t0) * 60 / 1000)))
-    if (!rec.def_checked_at || Date.now() - new Date(rec.def_checked_at).getTime() > DEF_MIN * 60_000) await checkDefinition(rec)
+    if (!rec.def_checked_at || Date.now() - new Date(rec.def_checked_at).getTime() > DEF_MIN * 60_000) {
+      await checkDefinition(rec)
+      await SH.clearCopies(rec).catch((e) => console.warn('[records] copies', e.message))
+    }
     await release(rec, { next: r.more ? 0 : r.read || r.cases ? BUSY_S : quiet })
     return r.read
   } catch (e) {

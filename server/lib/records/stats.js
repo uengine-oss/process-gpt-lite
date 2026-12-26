@@ -70,9 +70,9 @@ export function fillMonths(list, blank = (month) => ({ month, started: 0, ended:
   return out.slice(-24)
 }
 
-// objects: the live ones this person may see · people: ids whose sensitive values they may see is not asked — a number over a sensitive item
-// is given to everyone alike, and only over K cases or more
-export function own({ stats, mapping, objects, events, cases, now, names = {} }) {
+// objects: the live ones this person may see. A number over a sensitive item is given to everyone alike, and only over K records of K cases or more.
+// Groups are named by the values themselves: groups of a sensitive item go only to who may see it on every one of them (open: those ids)
+export function own({ stats, mapping, objects, events, cases, now, names = {}, open = new Set() }) {
   const out = []
   const nowOf = new Map(now.map((x) => [x.case_id, x.step_name || x.step_id]))
   const stateOf = new Map(cases.map((c) => [c.case_id, c.state]))
@@ -91,7 +91,8 @@ export function own({ stats, mapping, objects, events, cases, now, names = {} })
     const all = objects.filter((x) => x.type === s.object)
     const used = [s.field, s.weight, s.by].filter((k) => k && !k.startsWith('$')).map(f).filter(Boolean)
     const guarded = used.some(isSensitive)
-    const enough = (list) => !guarded || new Set(list.flatMap((x) => (x.cases.length ? x.cases : [x.id]))).size >= K
+    // (a customer three cases share is one value: both the records and the cases are counted)
+    const enough = (list) => !guarded || list.length >= K && new Set(list.flatMap((x) => (x.cases.length ? x.cases : [x.id]))).size >= K
     const num = (x) => { const v = x.vals[s.field]; if (typeof v !== 'number') return null; if (!s.weight) return v; const w = x.vals[s.weight]; if (typeof w !== 'number') return null; return (v * w) / 100 }
     const agg = (list) => { const n = list.map(num).filter((v) => v !== null); return { n: n.length, value: s.kind === 'count' ? list.length : !n.length ? null : round(s.kind === 'sum' ? n.reduce((a, b) => a + b, 0) : mean(n), 2) } }
     const base = { id: s.id, label: s.label, kind: s.kind, object: o.label, guarded }
@@ -107,9 +108,10 @@ export function own({ stats, mapping, objects, events, cases, now, names = {} })
       out.push(enough(list) ? { ...base, ...agg(all), of: all.length } : { ...base, few: true })
       continue
     }
+    const byField = f(s.by)
+    if (byField && isSensitive(byField) && all.some((x) => !open.has(x.id))) { out.push({ ...base, sealed: true }); continue }
     const groups = new Map()
     const add = (k, label, x) => { const g = groups.get(k) || { key: k, label, list: [] }; g.list.push(x); groups.set(k, g) }
-    const byField = f(s.by)
     for (const x of all) {
       if (s.by === '$step') {
         const c = x.cases.filter((id) => stateOf.get(id) !== 'cancelled').at(-1)

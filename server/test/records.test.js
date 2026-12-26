@@ -155,6 +155,14 @@ test('REC-U-07 statistics give the numbers of a known fixture; sensitive ones on
   const guarded = clone(m); guarded.objects[0].fields.find((f) => f.key === 'amount').sensitive = true
   assert.equal(own(objects, guarded)[0].value, 600)
   assert.deepEqual([own(objects.slice(0, 2), guarded)[0].few, own(objects.slice(0, 2), guarded)[0].value], [true, undefined])
+  // one record three cases share is one value, not three
+  assert.equal(own([{ ...objects[0], cases: ['1', '2', '3'] }], guarded)[0].few, true)
+  // groups are named by the values themselves: of a sensitive item, only for who may see it on every one of them
+  const by = clone(m); by.objects[0].fields.find((f) => f.key === 'channel').sensitive = true
+  const four = [...objects, { ...objects[0], id: '5', cases: ['5'] }]
+  const see = (open) => ST.own({ stats: by.stats, mapping: by, objects: four, events, cases, now: [], open: new Set(open) })[2]
+  assert.deepEqual([see([]).sealed, see(['1', '2', '3']).groups], [true, undefined])
+  assert.deepEqual(see(['1', '2', '3', '5']).groups.map((g) => [g.label, g.value]), [['소개', 3]])
 })
 
 test('REC-U-08 look-alikes are candidates by spelling only', () => {

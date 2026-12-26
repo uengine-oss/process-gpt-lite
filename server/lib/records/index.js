@@ -219,9 +219,12 @@ export async function confirmMapping(user, id, { mapping: raw, version }) {
   await AC.assertSetUp(user, rec.proc_kind, rec.proc_key)
   const { steps } = await SRC.stepsOf(rec.proc_kind, rec.proc_key)
   const m = MP.normalize(raw, steps)
-  // what a step's item says is shown to the whole team there once it goes to a field that is not sensitive — by the mark taken off, or by a
-  // link to another field: the same people who may widen the records
-  const shownNow = (x) => { const open_ = new Set(x.objects.flatMap((o) => o.fields.filter((f) => f.sensitive === false).map((f) => `${o.type} ${f.key}`))); return new Set(x.links.filter((l) => open_.has(`${l.object} ${l.field}`)).map((l) => `${l.step} ${l.source}`)) }
+  // what the whole team would newly see there: an item that is not sensitive any more (its kept values), or a step's item newly linked to
+  // an item that is not one. The same people who may widen the records
+  const shownNow = (x) => {
+    const shown = new Set(x.objects.flatMap((o) => o.fields.filter((f) => f.sensitive === false).map((f) => `${o.type} ${f.key}`)))
+    return new Set([...shown, ...x.links.filter((l) => shown.has(`${l.object} ${l.field}`)).map((l) => `link ${l.step} ${l.source}`)])
+  }
   if (rec.visibility === 'team') {
     const was = shownNow((await ST.mappingOf(null, rec)).mapping)
     if ([...shownNow(m)].some((k) => !was.has(k))) await assertWiden(user, rec.proc_kind, rec.proc_key)
@@ -458,9 +461,9 @@ export async function stats(user, id, { from = null } = {}) {
   const inst = new Map(cases.filter((c) => c.state === 'running').flatMap((c) => c.insts.map((i) => [i, c.case_id])))
   const now = (await q(`select distinct t.proc_inst_id, t.activity_id, t.activity_name from todolist t where t.tenant_id=$1 and t.proc_inst_id = any($2) and ${statusSql('t.')} in ('IN_PROGRESS','PENDING','SUBMITTED') and coalesce(t.activity_id,'') <> 'intake'`, [rec.tenant_id, [...inst.keys()]]))
     .map((t) => ({ case_id: inst.get(t.proc_inst_id), step_id: t.activity_id, step_name: t.activity_name }))
-  const seen = await AC.idsFor(user, id, 'row')
+  const [seen, open] = [await AC.idsFor(user, id, 'row'), await AC.idsFor(user, id, 'people')]
   const objects = (await q('select id, type, vals, cases from pro_record_objects where record_id=$1 and active', [id])).filter((o) => seen.has(o.id) && (!since || !o.cases.length || o.cases.some((c) => has.has(c)))).map((o) => ({ ...o, cases: o.cases.filter((c) => has.has(c)) }))
   const names = await namesOf([...new Set(events.map((e) => e.actor).filter(Boolean))])
   const steps = m.steps.map((s) => ({ id: s.id, name: s.name }))
-  return { scope: seeAll ? 'all' : 'mine', k: STATS.K, ...STATS.common({ cases, events, steps, now }), own: STATS.own({ stats: m.mapping.stats, mapping: m.mapping, objects, events, cases, now, names }), at: new Date().toISOString() }
+  return { scope: seeAll ? 'all' : 'mine', k: STATS.K, ...STATS.common({ cases, events, steps, now }), own: STATS.own({ stats: m.mapping.stats, mapping: m.mapping, objects, events, cases, now, names, open }), at: new Date().toISOString() }
 }

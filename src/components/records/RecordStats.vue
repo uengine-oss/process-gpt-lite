@@ -40,7 +40,8 @@ const table = ref(false)
           <div class="tile"><span>시작부터 끝까지</span><b>{{ s.finish.n ? span(s.finish.median) : '—' }}</b><small>{{ s.finish.n ? `끝난 ${s.finish.n}건의 가운데 값 · 평균 ${span(s.finish.avg)}` : '아직 끝난 건이 없어요' }}</small></div>
           <div v-if="slow" class="tile"><span>가장 오래 걸리는 단계</span><b class="nm" data-no-i18n>{{ slow.label }}</b><small>{{ `한 번에 ${slow.text}` }}</small></div>
           <div v-for="o in single" :key="o.id" class="tile" data-testid="record-own"><span data-no-i18n>{{ o.label }}</span>
-            <template v-if="o.few"><b class="nm">가림</b><small>{{ `민감한 항목이라 ${s.k}건 이상이어야 보여요` }}</small></template>
+            <template v-if="o.sealed"><b class="nm">가림</b><small>민감한 항목으로 나눈 통계예요. 그 항목을 모두 볼 수 있는 사람에게만 보여요.</small></template>
+            <template v-else-if="o.few"><b class="nm">가림</b><small>{{ `민감한 항목이라 ${s.k}건 이상이어야 보여요` }}</small></template>
             <template v-else-if="o.kind === 'repeat'"><b>{{ o.value === null ? '—' : `${numText(o.value)}%` }}</b><small>{{ `${o.of}건 가운데 ${o.n}건이 이 단계를 다시 함` }}</small></template>
             <template v-else><b>{{ o.value === null ? '—' : unitText(o, o.value) }}</b><small>{{ o.kind === 'count' ? `「${o.object}」의 수` : `값이 있는 ${o.n}개로 셈함 (모두 ${o.of}개)` }}</small></template></div>
         </div>
