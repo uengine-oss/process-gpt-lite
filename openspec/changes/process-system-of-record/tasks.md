@@ -11,5 +11,5 @@
 - [x] 9. 옛 구조(`pro_record_*`)를 걷어 냄 · 스펙 · 설계 · 계약(`pack.md`)
 - [x] 10. 독립 검증(spec-check)
 - [x] 11. 영상 두 편 다시(데모 · 구현 설명)
-- [ ] 12. 검수 요청(`process-board-case-flow` 와 함께)
+- [x] 12. 검수 요청(`process-board-case-flow` 와 함께)
 - [ ] 13. 실제 모델 · 실제 편집기 · 실제 엔진 · Supabase 클라우드로 확인 — 이 환경에서 하지 않음(record.md 「## 시험」)
