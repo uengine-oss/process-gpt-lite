@@ -2,7 +2,7 @@
 
 PO 피드백(2026-12-26 11:27): 프로젝트 메타정보를 채팅 메시지의 content 에 넣어 두면 안 된다. 정규화해서 Essence 메타모델을 참고한 구조로 저장하고, 설계안을 먼저 본다.
 
-이 문서는 **설계안**이다. 승인 전에는 새 테이블도 이관도 만들지 않는다. 지금까지의 코드는 가지에 그대로 있다(검수 요청 · 영상은 멈춤).
+PO 가 승인했다(2026-12-26 「추천안으로 가자」): 원칙 · 마일스톤 · 목표를 한 번에 옮기고(고를 것 1 — 다), 프로젝트는 `pro_projects` 를 새로 두되 `pro_threads` 와 같은 id 로 1:1(고를 것 5 — 다), 나머지는 추천안. 1:1 의 뜻은 「일종의 다형성」 — `pro_threads` 가 상위 타입, `pro_projects` 가 하위 타입이다(3.0).
 
 ## 1. 지금 어디에 저장하고 있나 (코드에서 확인한 사실)
 
@@ -48,7 +48,7 @@ Essence 는 「정의」(방법이 정해 둔 것)와 「실제」(이 프로젝
 
 ## 3. 테이블
 
-이름은 모두 `pro_` 로 시작한다. 모든 테이블에 `tenant_id text not null` 이 있다. 프로젝트는 지금처럼 `pro_threads`(`kind='project'`)의 행이고, 아래에서 `project_id` 는 그 `id` 다(고를 것 5).
+이름은 모두 `pro_` 로 시작한다. 모든 테이블에 `tenant_id text not null` 이 있다. 아래에서 `project_id` 는 `pro_projects.id` 다(3.0). ERD 의 `pro_threads ||--o{ pro_project_*` 선은 모두 `pro_projects` 를 거친다.
 
 ```mermaid
 erDiagram
@@ -82,6 +82,73 @@ erDiagram
   pro_threads ||--o{ pro_project_changes : "바뀐 기록"
   pro_messages ||--o{ pro_project_evidence : "가리킴"
 ```
+
+### 3.0 상위 타입과 하위 타입 — `pro_threads` 와 `pro_projects`
+
+`pro_threads` 는 모든 방의 공통(id · 주인 · 종류 · 이름 · 시각)을 가진 **상위 타입**이고, `pro_projects` 는 종류가 프로젝트인 방만의 속성을 가진 **하위 타입**이다. 하위 타입마다 테이블 하나, 같은 기본 키를 쓴다.
+
+```mermaid
+erDiagram
+  pro_threads ||--o| pro_projects : "하위 타입 (같은 id, kind 가 project · project_trash 일 때만)"
+  pro_threads ||--o{ pro_messages : "대화"
+  pro_projects ||--o{ pro_project_principles : ""
+  pro_projects ||--o{ pro_project_tools : ""
+  pro_projects ||--o{ pro_project_milestones : ""
+  pro_projects ||--o{ pro_project_goals : ""
+  pro_projects ||--o{ pro_project_alphas : ""
+  pro_projects ||--o{ pro_project_stakeholders : ""
+  pro_projects ||--o{ pro_project_changes : ""
+  pro_threads {
+    uuid id PK
+    uuid user_id "주인 (공통)"
+    text kind "종류 (공통) — unique(id, kind)"
+    text title "이름 (공통)"
+  }
+  pro_projects {
+    uuid id PK "pro_threads.id 와 같은 값"
+    text kind "project · project_trash 만 (check)"
+    text tenant_id "회사"
+    text purpose "목적"
+    boolean purpose_pinned
+  }
+```
+
+**`pro_projects`**
+
+| 필드 | 타입 | 필수 | 값 |
+|---|---|---|---|
+| id | uuid PK | ○ | `pro_threads.id` 와 같은 값 |
+| kind | text | ○ | `project` · `project_trash` 만(check). (id, kind) → `pro_threads(id, kind)` 복합 FK, `on update cascade on delete cascade` |
+| tenant_id | text | ○ | 이 프로젝트의 회사 |
+| purpose | text | | 목적(지금의 `intent`, 200자) |
+| purpose_pinned | boolean | ○ | 사람이 정함 |
+| read_up_to | uuid | | 원칙을 고치는 모델이 읽은 마지막 메시지 |
+| created_at | timestamptz | ○ | |
+
+- **DB 가 막는 것**: `pro_threads` 에 `unique(id, kind)` 를 더하고 복합 FK 를 건다. 프로젝트가 아닌 방에는 `pro_projects` 행을 붙일 수 없고(check), 프로젝트 방의 종류를 `chat` 등으로 바꾸면 cascade 가 check 에 걸려 실패한다.
+- **휴지통**: `lib/roomTrash.js:114`, `:136` 이 `kind` 를 `project` ↔ `project_trash` 로 바꾼다. `on update cascade` 가 `pro_projects.kind` 를 따라 바꾸므로 코드는 그대로다. 같은 트랜잭션에서 `pro_projects` 행 하나에 잠금이 더 걸릴 뿐이다.
+- **더 단순한 안(고르지 않음)**: `pro_projects` 에 `kind` 없이 id FK 만 두기. 프로젝트가 아닌 방에 행이 붙는 것을 DB 가 막지 못해 고르지 않았다.
+- **공통 속성은 `pro_threads` 에만**(이름 · 주인 · 시각), 프로젝트 속성은 `pro_projects` 에만 둔다. 같은 값을 두 곳에 적지 않는다.
+- **다른 종류도 같은 방식으로** 뒤에 하위 테이블을 둘 수 있다. 예: `process` 방의 `ref`(프로세스 건 번호), 공유로 생긴 방의 `share_ref`. 이번에는 옮기지 않는다.
+
+**프로젝트 방에 행이 빠지지 않게**
+
+- 프로젝트를 만드는 자리는 다섯이다: `server/index.js:757`, `lib/chatProject.js:525`, `lib/team/shares.js:79`, `lib/folders/templates.js:141`, `routes/team.js:410`. 모두 함수 하나(`createProject`)를 부르게 바꾼다. 이 함수는 한 문장(CTE)으로 `pro_threads` 와 `pro_projects` 를 함께 넣는다. 회사는 그 요청의 회사(`config.tenantId`)다.
+- 코드 시험이 `insert into pro_threads` 에 `'project'` 를 직접 쓰는 곳이 그 함수 밖에 없는지 본다.
+- 점검 질의(`server/sql/verify/096…`)가 「프로젝트 방인데 `pro_projects` 행이 없는 것」을 센다. 시험과 배포 뒤 확인에 쓴다.
+- DB 트리거로 강제하지 않는다: 배포 때 SQL 이 먼저 적용되고 옛 서버가 잠깐 도는 동안 프로젝트 만들기가 실패하게 되기 때문이다.
+
+**기존 프로젝트의 회사 정하기**(운영의 `pro_threads` 에는 회사 값이 없다)
+
+이관 스크립트가 아래 차례로 **확실할 때만** 정한다.
+1. 주인이 속한 회사가 하나뿐이다(`users`).
+2. 그 프로젝트의 함께하는 사람 행(`pro_project_members.tenant_id`), 묶인 건(`pro_instance_projects.tenant_id`), 작업 폴더(`pro_folders.tenant_id`)가 모두 한 회사를 가리킨다.
+3. 둘 다 아니면(주인이 여러 회사에 있고 흔적이 없거나 서로 다르면) **정하지 않는다**. 그 프로젝트는 `pro_projects` 행 없이 남기고 목록(`pro_project_backfill_issues` — project_id · 까닭 · 후보 회사들 · 찾은 때)에 적는다.
+
+정하지 못한 프로젝트는:
+- 지금처럼 주인에게 보인다(사라지지 않는다). 새로 다른 회사에 보이게 되지 않는다 — 보이는 범위를 바꾸지 않는다.
+- 원칙 · 마일스톤은 옛 `note` 행에서 **읽기만** 한다(대화가 원칙을 읽는 길이 끊기지 않게). 고치려 하면 「이 프로젝트의 회사를 정해야 고칠 수 있어요」라고 답한다. 목표는 정할 수 없다.
+- 사람이 회사를 정해 주는 스크립트(`assign-tenant <project> <tenant>`)를 돌리면 그때 행을 만들고 옮긴다. 짐작으로 채우지 않는다.
 
 ### 3.1 정의 (방법이 정해 둔 것)
 
@@ -166,7 +233,7 @@ erDiagram
 | kind | text | ○ | `proposed`(AI 가 됐다고 제안) · `confirmed`(주인이 확인) · `rejected`(아니라고 함) · `checked`(근거 없이 직접) · `unchecked`(풂) · `reopen_proposed`(AI 가 더는 아니라고 제안) |
 | by_kind | text | ○ | `assistant` · `person` |
 | by_user | uuid | | 사람일 때 |
-| evidence_id | uuid FK → pro_project_evidence | | `proposed` · `reopen_proposed` 는 필수 |
+| evidence_id | uuid FK → pro_project_evidence on delete set null | | `proposed` · `reopen_proposed` 는 넣을 때 필수. 근거가 지워지면 비고, 화면은 「근거가 지워졌어요」 |
 | confidence | numeric(3,2) | | 모델의 확신 |
 | at | timestamptz | ○ | |
 
@@ -178,11 +245,11 @@ erDiagram
 | tenant_id | text | ○ | |
 | project_id | uuid FK | ○ | |
 | source_kind | text | ○ | `message` · `mail` · `file` · `instance` |
-| message_id | uuid FK → pro_messages on delete set null | | `message` 일 때 |
+| message_id | uuid FK → pro_messages on delete cascade | | `message` 일 때. 메시지가 지워지면 근거 행(인용 포함)도 함께 지워진다 |
 | mail_owner · mail_id | uuid · text | | `mail` 일 때 |
 | file_ref | text | | `file` 일 때 — 폴더의 경로 |
 | proc_inst_id | text | | `instance` 일 때. FK 없음(Classic 의 표) |
-| quote | text | | 인용 한 줄(160자). 원문이 지워져도 무엇을 보았는지 남는다 |
+| quote | text | | 인용 한 줄(160자). 메시지가 지워지면 함께 지워진다 |
 | at | timestamptz | ○ | |
 
 체크 제약: source_kind 에 맞는 열 하나만 채운다.
@@ -264,7 +331,68 @@ erDiagram
 | detail | jsonb | | 바뀌기 전 · 뒤의 값 |
 | at | timestamptz | ○ | |
 
+`legacy_row_id uuid` — 옮겨 온 기록이면 옛 `note` 행의 id(옛 칩이 글을 찾을 수 있게).
+
 **JSON 을 남기는 곳은 `detail` 하나다.** 되돌리려면 바뀌기 전 값이 필요한데, 대상(목표 · 마일스톤 · 체크)마다 꼴이 다르고 조회 조건으로 쓰지 않는다. 원본이 아니라 기록이다.
+
+### 3.4 프로젝트 원칙
+
+지금 `content.projectNote` 의 항목이 가는 곳:
+
+| 지금(JSON) | 가는 곳 | Essence 로 보면 |
+|---|---|---|
+| `intent` · `intentPinned` | `pro_projects.purpose` · `purpose_pinned` | 기회 · 요구의 한 줄 요약 |
+| `deliverables[]` (만들 것) | `pro_project_principles` kind `deliverable` | 작업 산출물의 이름 |
+| `constraints[]` (지킬 것) | 〃 kind `constraint` | 일하는 법의 약속 |
+| `decisions[]` (정한 것) | 〃 kind `decision` | 일하는 법의 약속 |
+| `habits[]` (브라우저 습관) | 〃 kind `habit` (+ `site` · `how`) | 프랙티스에서 배운 것 |
+| `habitsOff[]` (사람이 뺀 습관 — 다시 넣지 않음) | 〃 kind `habit`, `removed_at` 이 있고 `removed_by_kind='person'` | — |
+| `tools[]` (쓰는 도구) | `pro_project_tools` | 프랙티스 · 자원 |
+| `upTo` | `pro_projects.read_up_to` | — |
+| 앞의 행들(바뀐 기록) | `pro_project_changes` subject `principles` | — |
+
+**`pro_project_principles`**
+
+| 필드 | 타입 | 필수 | 값 |
+|---|---|---|---|
+| id | uuid PK | ○ | |
+| tenant_id | text | ○ | |
+| project_id | uuid FK → pro_projects on delete cascade | ○ | |
+| kind | text | ○ | `deliverable` · `constraint` · `decision` · `habit` |
+| text | text | ○ | |
+| ord | int | ○ | 보이는 순서 |
+| pinned | boolean | ○ | 사람이 정함 — 모델이 손대지 않는다 |
+| site | text | | `habit` 일 때 그 사이트 |
+| how | text | | `habit` 일 때 `approved` · `shown` |
+| task | text | | `habit` 일 때 어느 일에서 |
+| by_kind · by_user | text · uuid | ○ · | `assistant` · `person` |
+| from_message_id | uuid FK → pro_messages on delete set null | | |
+| created_at | timestamptz | ○ | |
+| removed_at · removed_by_kind | timestamptz · text | | 뺀 것. 지우지 않는다(되돌리기 · 「다시 넣지 않음」) |
+
+**`pro_project_tools`** — 필드: id, tenant_id, project_id FK, name(필수), kind(`browser_skill` · `connector` · `service` · `app` · `agent_skill` 등 지금의 목록), ref(등록된 이름), how, pinned, ord, removed_at.
+
+한도(만들 것 5 · 지킬 것 6 · 정한 것 6 · 도구 8 · 글자 수)는 지금처럼 서버가 쓰기 전에 본다.
+
+**모든 대화가 원칙을 읽는 길 — 고칠 곳**
+
+읽기 · 쓰기는 `lib/projectNote.js` 의 `rowOf` · `save` · 이력 · 되돌리기 네 곳으로 모여 있다. 이 넷을 테이블에서 「지금과 같은 꼴의 계획 객체」를 만들어 주고 받는 것으로 바꾸면, 아래 읽는 쪽은 고치지 않아도 된다. 그래도 하나씩 회귀 시험을 돌린다.
+
+| 읽는 곳 | 무엇에 쓰나 | 회귀 시험 |
+|---|---|---|
+| `lib/agent.js` | 에이전트에게 가는 메시지 머리, 턴 뒤 고치기, 원칙 도구 | `projectPlan.integration`, `projectNote.test` |
+| `lib/turnPlan.js` · `lib/roomRules.js` | 앞단 계획 · 방 판정이 읽는 상태 | `turnPlan*`, `roomRules*` |
+| `lib/chatProject.js` | 프로젝트를 만들 때 첫 원칙 | `chatProject*` |
+| `lib/browser.js` · `lib/agentBrowser.js` · `lib/browserHabits.js` | 브라우저 작업의 배경 · 습관 | `browser-*`, `browserHabits*` |
+| `lib/localAgents/chat.js` | 로컬 에이전트의 배경 | `localAgents*` |
+| `lib/chatFileRead.js` · `lib/pdfPageJobs.js` · `lib/ontology/declines.js` | 파일 읽기 · 거절 판단의 배경 | 각 모듈 시험 |
+| `lib/projectMilestones.js` · `lib/projectGoals.js` | 채우기 · 인터뷰의 자료(목적) | 마일스톤 · 목표 통합 시험 |
+| `routes/team.js` | 공유로 생긴 프로젝트에 원칙 옮기기 | 공유 시험 |
+| 화면 `ProjectNote.vue` · `ProjectPlanView.vue` | 시트 · 읽기 | Playwright 원칙 시나리오 |
+
+### 3.5 호출 상한
+
+**`pro_project_call_log`** — 바깥 찾기와 비싼 모델 호출을 사람별 · 회사별로 세는 행(독립 검증 A3-1). 필드: id, tenant_id, user_id, kind(`outside` · `interview` · `draft` · `skills`), at. 하루 지난 행은 쓸 때 지운다. 여러 서버가 같은 행을 센다.
 
 ### 3.3 계산해서 보는 것 (저장하지 않음)
 
@@ -276,7 +404,7 @@ erDiagram
 
 - 원본은 위 테이블 한 곳이다. `pro_messages` 에 `note` 행을 더는 쓰지 않는다.
 - 방의 칩은 알리기만 한다: `content.projectChange = { changeId }`. 칩의 글 · 되돌리기 가능 여부는 `pro_project_changes` 에서 읽는다.
-- 근거는 메시지를 가리킨다(`message_id`). 메시지가 지워지면 가리킴만 끊기고 인용은 남는다.
+- 근거는 메시지를 가리킨다(`message_id`). 메시지가 지워지면 근거 행과 인용도 함께 지워진다(PO 12-26). 확인된 판정은 남고 「근거가 지워졌어요」로 보인다. 휴지통에 있는 동안은 지워진 것이 아니다.
 
 ## 5. 기존 것과 잇기
 
@@ -300,12 +428,16 @@ erDiagram
 |---|---|---|
 | 목표 · 줄 · 체크 | 없음(이 change 는 병합되지 않았다) | 없음. 코드만 새 테이블로 바꾼다 |
 | 마일스톤 | 있음 | 프로젝트마다 가장 새 `projectMilestones` 행의 항목을 `pro_project_milestones` 로. 옛 id 는 `legacy_key` 에. 앞의 행들의 `change` 는 `pro_project_changes` 로 |
-| 원칙 | 있음 | 고를 것 1 에 따라 |
+| 원칙 | 있음 | 프로젝트마다 가장 새 `projectNote` 행을 3.4 의 표대로. 앞의 행들의 `change` 는 `pro_project_changes` 로 |
+| 프로젝트 행 | — | `pro_projects` 를 3.0 의 규칙으로 채운다. 회사를 정하지 못한 것은 목록으로 |
 
 - 이관은 여러 번 돌려도 같은 결과가 되게 한다(`legacy_key` 로 이미 옮긴 것을 건너뜀).
 - 옛 `note` 행은 바로 지우지 않고 읽기 전용으로 남긴다(고를 것 6). 두 곳에 함께 쓰지 않는다.
 - 되돌리기: 새 코드를 내리고 옛 코드를 올리면 옛 행을 그대로 읽는다. 그사이 새 테이블에서 바뀐 것은 「테이블 → note 행 하나」로 내보내는 스크립트로 옮긴다. 이 스크립트를 이관과 함께 만들고 시험한다.
-- 운영 적용은 Accept 뒤 배포 절차로만 한다. 이 설계안 단계에서 운영 DB 는 건드리지 않는다.
+- 옮기기 전의 변경에 달린 옛 칩(`milestoneChange` · 원칙 칩)의 「되돌리기」는 더는 제공하지 않는다(가리키던 행이 원본이 아니게 된다). 글은 그대로 보인다.
+- 옛 행을 30일 뒤 지우는 일은 저절로 돌지 않는다. 지우는 스크립트와 「지워도 되는지」 확인 질의만 두고 사람이 승인해 돌린다.
+- 로컬 공용 Supabase 의 기존 데이터에는 이관을 돌리지 않는다. 시험은 따로 띄운 Postgres 에서 한다.
+- 운영 적용은 Accept 뒤 배포 절차로만 한다.
 
 ## 8. 예시 (지어낸 프로젝트)
 
@@ -374,8 +506,8 @@ erDiagram
 | 안 | 좋은 점 | 나쁜 점 |
 |---|---|---|
 | (가) 목표 쪽만. 마일스톤 · 원칙은 다음에 | 가장 작다. 운영 데이터 이관이 없다 | 목표 → 마일스톤 FK 를 걸 수 없어 글자 id 로 이어야 한다. PO 가 짚은 마일스톤이 그대로 남는다 |
-| **(나) 목표 + 마일스톤. 원칙은 바로 다음 change** (추천) | 목표 · 목표 단계가 마일스톤과 FK 로 이어진다. 이관은 마일스톤 하나라 시험하기 쉽다 | 마일스톤 코드(읽기 · 쓰기 · 알림 뷰)를 고쳐야 한다. 원칙은 한동안 JSON |
-| (다) 목표 + 마일스톤 + 원칙 모두 | 한 번에 끝난다 | 원칙은 모든 대화가 먼저 읽는 것이라 고칠 곳이 넓다. change 가 커져 검수가 어렵다 |
+| (나) 목표 + 마일스톤. 원칙은 바로 다음 change | 목표 · 목표 단계가 마일스톤과 FK 로 이어진다. 이관은 마일스톤 하나라 시험하기 쉽다 | 마일스톤 코드(읽기 · 쓰기 · 알림 뷰)를 고쳐야 한다. 원칙은 한동안 JSON |
+| **(다) 목표 + 마일스톤 + 원칙 모두 — PO 가 고름** | 한 번에 끝난다 | 원칙은 모든 대화가 먼저 읽는 것이라 고칠 곳이 넓다. change 가 커져 검수가 어렵다 → 3.4 의 회귀 시험으로 지킨다 |
 
 **2. 정의(줄 · 단계 표)를 어디에 두나**
 
@@ -402,8 +534,9 @@ erDiagram
 
 | 안 | 좋은 점 | 나쁜 점 |
 |---|---|---|
-| **(가) 지금처럼 `pro_threads` 의 행** (추천) | 이관이 없다. 권한 · 사람 · 건 연결이 그대로다 | 프로젝트가 「대화방」에 묶여 있다 |
-| (나) `pro_projects` 를 새로 두고 방과 1:1 | 방 없는 프로젝트, 방 여럿인 프로젝트가 가능해진다 | 모든 프로젝트 코드와 테이블을 고쳐야 한다. 이 change 의 범위를 넘는다 |
+| (가) 지금처럼 `pro_threads` 의 행 | 이관이 없다. 권한 · 사람 · 건 연결이 그대로다 | 프로젝트가 「대화방」에 묶여 있다 |
+| (나) `pro_projects` 를 새로 두고 방과 1:1, 기존 연결도 모두 옮김 | 방 없는 프로젝트, 방 여럿인 프로젝트가 가능해진다 | 모든 프로젝트 코드와 테이블을 고쳐야 한다. 이 change 의 범위를 넘는다 |
+| **(다) `pro_projects` 를 하위 타입으로 — 같은 id, 기존 연결은 그대로, 새 메타정보만 `pro_projects` 를 가리킴 — PO 가 고름** | 프로젝트만의 속성(회사 · 목적)이 제자리를 갖는다. 구성원 · 폴더 · 건 연결을 고치지 않는다. DB 가 종류를 지킨다 | 기존 프로젝트의 회사를 정해야 한다(정하지 못하면 목록으로). 만드는 자리 다섯을 한 함수로 모아야 한다 |
 
 **6. 옮긴 뒤 옛 `note` 행**
 
@@ -419,10 +552,11 @@ erDiagram
 | **(가) 역할은 필수, 이름은 사람이 적었을 때만** (추천) | 바깥 사람의 이름을 AI 가 대화에서 뽑아 저장하지 않는다 | 화면에 역할만 보일 수 있다 |
 | (나) AI 가 이름도 채움 | 누구인지 바로 보인다 | 개인 정보가 본인 모르게 쌓인다 |
 
-## 10. 승인되면 할 일
+## 10. 구현 차례 (승인됨)
 
-1. SQL `096` 을 위 테이블로 다시 쓴다(색인만 있던 096 은 어디에도 적용되지 않았다). 뷰 · RLS · verify 포함.
-2. 서버의 저장 부분(`projectGoals.js` · `projectMilestones.js` 의 읽기 · 쓰기)을 테이블로 바꾼다. 화면과 API 의 꼴은 될 수 있는 대로 그대로 둔다.
-3. 마일스톤 이관 · 내보내기 스크립트와 시험.
-4. 스펙 델타 · design 을 고치고 독립 검증을 다시 받는다. 앞선 검증의 고칠 것 5(상한, 설치 설정, 마일스톤 자리, 회사 이름 가드 문장, design 형식)도 이때 함께 한다.
-5. 영상 두 편은 다시 찍는다(올린 두 편은 옛 저장 구조의 설명을 담고 있다).
+1. SQL `096` 을 위 테이블 · 뷰 · RLS 로 다시 쓴다(색인만 있던 096 은 어디에도 적용되지 않았다). verify 질의 포함.
+2. `createProject` 와 만드는 자리 다섯, 고아 점검.
+3. 원칙 · 마일스톤 · 목표의 읽기 · 쓰기 · 이력 · 되돌리기를 테이블로. 화면과 API 의 꼴은 그대로 둔다. 방의 칩은 `changeId` 만.
+4. 이관(여러 번 돌려도 같은 결과) · 내보내기(되돌리기) · 옛 행 지우기 스크립트(사람이 승인) · 회사 정하기 스크립트.
+5. 호출 상한(3.5).
+6. 스펙 델타 · design 을 실제에 맞추고 다시 독립 검증. 영상 두 편 다시.

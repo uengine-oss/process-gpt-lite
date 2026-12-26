@@ -73,7 +73,7 @@ erDiagram
 
 ```mermaid
 erDiagram
-  pro_threads ||--o| pro_projects : "같은 id"
+  pro_threads ||--o| pro_projects : "하위 타입 — 같은 id, kind 가 project · project_trash 일 때만"
   pro_threads ||--o{ pro_messages : "대화만"
   pro_projects ||--o{ pro_project_principles : "원칙"
   pro_projects ||--o{ pro_project_milestones : "마일스톤"
@@ -82,6 +82,7 @@ erDiagram
   pro_projects ||--o{ pro_project_stakeholders : "이해관계자"
   pro_projects {
     uuid id PK "pro_threads.id 와 같은 값"
+    text kind "project · project_trash 만 (check, 복합 FK)"
     text tenant_id "회사"
     text purpose "목적"
     text lifecycle "active, done, stopped"
@@ -93,3 +94,8 @@ erDiagram
 - `pro_projects.id` 는 방의 id 와 같은 값이다. 지금 방을 가리키는 구성원 · 폴더 · 프로세스 건 연결은 고치지 않는다.
 - 새 메타정보 테이블은 방이 아니라 `pro_projects` 를 가리킨다.
 - 이름과 주인은 `pro_threads` 에만 둔다. 두 곳에 적으면 맞춰야 한다.
+
+
+## 3. 상위 타입과 하위 타입 (PO 12-26)
+
+`pro_threads` 는 모든 방의 공통(id · 주인 · 종류 · 이름 · 시각)을 가진 상위 타입이고 `pro_projects` 는 프로젝트 방만의 속성을 가진 하위 타입이다. 하위 타입마다 테이블 하나, 같은 기본 키. `pro_threads` 에 `unique(id, kind)`, `pro_projects` 에 `kind` 와 check · 복합 FK(on update cascade)를 두어 프로젝트가 아닌 방에는 행이 붙지 못한다. 자세한 것은 `data-model.md` 3.0.
