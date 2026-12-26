@@ -1639,7 +1639,7 @@ const server = app.listen(config.port, async () => {
   if (background || process.env.PRO_AGENDA_TICK_MS) asJob('agenda_tick', () => startAgendaTicker(forEachTenant))
   // process records catch up with the finished steps (lib/records/catchup.js): any number of servers, one at a time per record. A test stack
   // without the background runs it by giving PRO_RECORDS_TICK_MS
-  if (background || process.env.PRO_RECORDS_TICK_MS) asJob('records', () => startRecords())
+  if (background || process.env.PRO_RECORDS_TICK_MS) asJob('record_sweep', () => startRecords())
   // projects kept in step with their owner's Google Drive, archived once over (lib/driveSyncWorker.js — PRO_DRIVE_SYNC, PRO_DRIVE_SYNC_TICK_SEC;
   // a test stack without the background starts it by giving PRO_DRIVE_SYNC_TICK_SEC)
   if (background || process.env.PRO_DRIVE_SYNC_TICK_SEC) asJob('drive_sync', () => startDriveSync(forEachTenant))
