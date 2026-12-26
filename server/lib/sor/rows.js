@@ -35,7 +35,7 @@ export async function linked(c, a, rows, t = a.t) {
     const may = AC.over(a.w, to, owns.get(to.id)), title = titleOf(to), got = {}
     if (may.sees !== 'none') {
       const params = [ids], cond = may.sees === 'case' ? ` and ${AC.mineSql(a.conn, to, a.w, 's', params)}` : ''
-      const hide = title.sensitive && !may.open ? `case when ${AC.mineSql(a.conn, to, a.w, 's', params)} then ${show(title, 's.')}::text end` : `${show(title, 's.')}::text`
+      const hide = title.sensitive && !may.open ? a.conn.kind === 'outside' ? 'null::text' : `case when ${AC.mineSql(a.conn, to, a.w, 's', params)} then ${show(title, 's.')}::text end` : `${show(title, 's.')}::text`
       for (const r of (await c.query(`select s.${quoted(key)}::text as id, ${hide} as name from ${at(a.cat, to)} s where s.${quoted(key)}::text = any($1)${cond}`, params)).rows) got[r.id] = r.name ?? L('(가려짐)', '(hidden)')
     }
     out[col.id] = { ...(may.sees !== 'none' ? { table: to.id } : {}), names: got }

@@ -52,6 +52,8 @@ export async function answer(user, id, { take, value = null, vals = null, into =
   const conn = await DB.home(), cat = await read(conn), t = mine.table?.id && tableOf(cat, mine.table.id), [raw] = await q('select * from pro_sor_issues where id=$1', [id])
   const act = { via: 'hand', actor: user.id, name: user.name }
   const done = async () => { const r = await q(`update pro_sor_issues set state='done', answer=$2, answered_by=$3, answered_at=now(), detail=detail - 'sent' - 'now' - 'was' where id=$1 and state='open' returning id`, [id, JSON.stringify({ take }), user.id]); if (!r.length) throw err(409, L('다른 사람이 먼저 처리했어요.', 'Someone else handled it first.'), 'handled'); return { ok: true } }
+  // (not to be made: what the step had is let go of too, and a later step does not take it up)
+  if (take === 'keep' && mine.kind === 'need') await q(`update pro_sor_outbox set state='none', payload=null where process_id=$1 and key=$2 and state='held'`, [raw.process_id, raw.key.split(':').slice(0, 3).join(':')])
   if (take === 'keep') return done()
   if (['two', 'bad', 'no_row'].includes(mine.kind) && ['sent', 'value'].includes(take)) {
     const c = mine.column && columnOf(t, mine.column.id)

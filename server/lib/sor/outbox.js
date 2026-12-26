@@ -301,12 +301,13 @@ export const nudge = (id) => q('update pro_sor_processes set next_run_at=least(n
 
 // once a day for a company: a set of its tables, the old copies cleared, and what a restored database is missing sent again
 let dayAt = 0
+const looked = new Map() // (what is missing is looked for once a day by each server: it reads every step that was sent)
 export async function days() {
   if (Date.now() - dayAt < 30 * 60_000) return
   dayAt = Date.now()
   const list = served(), CH = await import('./change.js')
   for (const conn of await q(`select * from pro_sor_connections where kind <> 'outside' and state='on' and ($1::text[] is null or tenant_id = any($1))`, [list]).catch((e) => { if (missing(e)) return []; throw e })) {
-    await withTenant(conn.tenant_id, async () => { await CH.daily(conn); await CH.prune(conn); await (await import('./sheet.js')).clearCopies(); await reopen(conn) }).catch((e) => console.warn('[company data] daily', conn.id, e.message))
+    await withTenant(conn.tenant_id, async () => { await CH.daily(conn); await CH.prune(conn); await (await import('./sheet.js')).clearCopies(); if (!(looked.get(conn.id) > Date.now() - 20 * 3600_000)) { await reopen(conn); looked.set(conn.id, Date.now()) } }).catch((e) => console.warn('[company data] daily', conn.id, e.message))
   }
 }
 // PRO_SOR_TICK_MS: how often a server looks for a process whose turn has come (5000; 0: this server does not)

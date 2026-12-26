@@ -214,7 +214,8 @@ export async function confirm(user, { kind, key, ops, links, tables, owns, ignor
   if (rest.length && !(await import('./talk.js')).mayChange(w, cat, kept, rest)) throw err(403, L('이 테이블을 관리하는 사람만 구조를 바꿀 수 있어요. 바꾸자고 제안할 수는 있어요.', 'Only its managers can change the structure. You can suggest the change to them.'), 'forbidden')
   const me = (o) => o && o.kind === kind && o.key.toLowerCase() === String(key).toLowerCase()
   // a table has one main process. Only that process — and nobody by naming it here — writes to it
-  for (const t of new Set(p.links.map((l) => l.table))) {
+  // (a table named to be kept is held to the same: keeping it opens every row of it)
+  for (const t of new Set([...p.links.map((l) => l.table), ...p.owns])) {
     const o = kept.get(t), label = tableOf(p.after, t).label
     if (cat.tables.some((x) => x.id === t) && !seen.tables.some((x) => x.id === t)) throw AC.denied()
     if (o && !me(o)) throw err(403, L(`「${label}」은(는) 다른 프로세스가 관리해요. 그 테이블의 행은 고르기만 할 수 있어요.`, `"${label}" is kept by another process. Its rows can only be picked here.`), 'owned')

@@ -123,6 +123,19 @@ t('꼭 채울 칸이 비면 행을 만들지 않고 기다리다가, 사람이 �
   const [r] = await have(), v = await row('t-customer', r.row_id)
   assert.equal(v['c-name'], '자차산업'); assert.equal(v['c-grade'], 'key'); assert.equal(v['c-contact'], '02-000-0000')
 })
+t('채울 일이 없는 것은 만들지 않기로 닫는다: 단계가 남긴 값도 비우고 다시 묻지 않는다', async () => {
+  const inst = await W.run(D.customer, 'register', { name: '', grade: 'key', contact: '02-111-0000' }, { by: P.sales }); await OB.drain(on.customer.id)
+  const mine = async () => (await S.issues.list(P.sales)).filter((i) => i.kind === 'need'), [x] = await mine(); await S.issues.answer(P.sales, x.id, { take: 'keep' })
+  assert.deepEqual(await q('select state, payload from pro_sor_outbox where case_id=$1', [inst]), [{ state: 'none', payload: null }])
+  await OB.reopen(conn); await OB.drain(on.customer.id, { deep: true }); assert.equal((await mine()).length, 0); assert.equal((await sql('select 1 from $sys.cases where case_id=$1', [inst])).length, 0)
+})
+t('이음을 확인하며 주인 없는 테이블까지 맡을 수 없다 · 함께하지 않은 사람은 행을 고치지 못한다', async () => {
+  const id = await shelf('주인 없는 자료', [{ id: 'none-name', name: 'nm', label: '이름', kind: 'text' }])
+  const p = await S.propose(P.sales, { kind: 'def', key: D.customer })
+  await assert.rejects(S.confirm(P.sales, { kind: 'def', key: D.customer, links: p.links, tables: p.tables, ops: [], owns: [id] }), (e) => e.status === 403)
+  assert.equal((await q('select 1 from pro_sor_owners where table_id=$1', [id])).length, 0)
+  const c = await customer('하늘기계'); await assert.rejects(S.rows.edit(P.other, null, 't-customer', c.id, { vals: { 'c-name': '바꿈' } }), (e) => e.status === 403); assert.equal((await row('t-customer', c.id))['c-name'], '하늘기계')
+})
 t('이름이 비슷한 고객은 묻기만 하고, 사람이 같다고 하면 이어진 자료까지 하나로 합친다', async () => {
   const a = await customer('카타중공업'), b = await customer('(주)카타중공업', { contact: '031-000-0000' })
   await W.run(D.incident, 'report', { customer: b.id, title: '합치기 앞' }, { by: P.ops }); await OB.drain(on.incident.id)
