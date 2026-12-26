@@ -15,7 +15,10 @@
 // process-board-first-workitem-view: the step's instruction, the agent's draft, the earlier steps' outputs as tabs, 승인 · 피드백 · 질문 · 버림);
 // a finished case opens the instance page (/routines/<instId>). The hub is the 「프로세스」 tab's first page — the busiest processes first, the
 // process map and the routine list links on it. ?project=<id> looks at one project's cases only (the project's 「프로세스 N건」 chip).
-// 「＋ 신청」 starts an instance with the definition's own start form (the existing start — in a project's view, hung on that project). Nothing
+// 「＋ 신규」 on every board (change process-board-case-flow D1) starts a case with the process's first step's input — a definition's own start
+// form, a map process's first step (the existing starts — in a project's view, hung on that project) — and opens it; a process that does not
+// start now says why. The hub is searched by name and by kind (?q= · ?kind=), and a board goes back to where it was opened from (?back= — the
+// hub as it was searched, the process map at that process, the project: boardFrom.js backOf). Nothing
 // is moved here by hand: the engine moves instances. Server: routes/boards.js.
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -27,7 +30,7 @@ import { api, events } from '../api.js'
 import { narrow } from '../viewport.js'
 import { useApp } from '../stores/app.js'
 import { call, columnColor, span, nameOf } from '../components/board/boardApi.js'
-import { cardPage } from '../components/board/boardFrom.js'
+import { cardPage, backOf, withBack } from '../components/board/boardFrom.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -46,7 +49,9 @@ const F = computed(() => ({ stage: String(route.query.stage || ''), status: Stri
 const pq = computed(() => (F.value.project ? `?project=${encodeURIComponent(F.value.project)}` : ''))
 const search = ref(String(route.query.q || ''))
 
+let hubFor = null
 async function loadHub() {
+  hubFor = pq.value
   try { hub.value = await call(`/boards${pq.value}`); err.value = '' } catch (e) { err.value = e.message }
 }
 // (filters change one after another — 「모든 단계」 then a 담당: only the last read's answer is put on the screen, an earlier one that arrives
@@ -68,7 +73,12 @@ function sync() {
   return loadHub()
 }
 // (the board's own address: a filter, the view or the step picked changes only the query — the board stays on screen while it is read again)
-watch(() => route.fullPath, (to, from) => { if (to.split('?')[0] !== String(from || '').split('?')[0]) { d.value = null; batch.value = null; drawn.value = null } sync() })
+watch(() => route.fullPath, (to, from) => {
+  const other = to.split('?')[0] !== String(from || '').split('?')[0]
+  if (other) { d.value = null; batch.value = null; drawn.value = null; requesting.value = false; clearTimeout(typing); search.value = String(route.query.q || '') }
+  // (the hub's search is on what it already has: only another project is another read)
+  if (other || onBoard.value || hubFor !== pq.value) sync()
+})
 let off = null, every = null, soon = null
 onMounted(() => {
   // (the board as the app's first page: who I am, for the top bar's initial — as the other pages of the app read it)
@@ -87,7 +97,7 @@ const inCol = (c) => (d.value?.cards || []).filter((x) => x.stages.includes(c.ke
 const setQ = (patch) => router.replace({ query: Object.fromEntries(Object.entries({ ...route.query, ...patch }).filter(([, v]) => v)) })
 const owners = computed(() => [...new Set((d.value?.cards || []).flatMap((c) => c.owners))].map((x) => ({ id: x, name: nameOf(d.value.people, x) || x.slice(0, 8) })))
 let typing = null
-watch(search, (v) => { clearTimeout(typing); typing = setTimeout(() => setQ({ q: v.trim() }), 350) })
+watch(search, (v) => { clearTimeout(typing); if (v.trim() !== String(route.query.q || '')) typing = setTimeout(() => setQ({ q: v.trim() }), 350) })
 const openCount = computed(() => (d.value?.cards || []).filter((c) => !c.closed).length)
 const neck = computed(() => (d.value?.bottleneck ? { col: d.value.bottleneck, s: d.value.stats[d.value.bottleneck] } : null))
 const wait = (card, colKey) => (card.since?.[colKey] ? d.value.now - card.since[colKey] : null)
@@ -95,7 +105,19 @@ const wait = (card, colKey) => (card.since?.[colKey] ? d.value.now - card.since[
 // column, its way back is this board as it is now: boardApi.js cardPage)
 const openInst = (c, col) => router.push(cardPage(c, col.key, route.fullPath))
 // a hub card: a definition's board, or a map process's
-const hubTo = (x) => `${x.kind === 'map' ? `/boards/map/${encodeURIComponent(x.id)}` : `/boards/${encodeURIComponent(x.id)}`}${pq.value}`
+const hubTo = (x) => withBack(`${x.kind === 'map' ? `/boards/map/${encodeURIComponent(x.id)}` : `/boards/${encodeURIComponent(x.id)}`}${pq.value}`, hubHere())
+// the hub narrowed by name and kind — the words as typed, in the process's name (or its description)
+const kind = computed(() => (['map', 'def'].includes(route.query.kind) ? route.query.kind : ''))
+const hubHere = () => { const p = new URLSearchParams(Object.entries({ ...route.query, q: search.value.trim() }).filter(([, v]) => v)); return `/boards${p.toString() ? `?${p}` : ''}` }
+const KIND_TABS = [['', '전체'], ['map', '프로세스 지도'], ['def', '등록된 정의']]
+const kindCount = (k) => (hub.value?.boards || []).filter((x) => !k || (x.kind === 'map' ? 'map' : 'def') === k).length
+const shownBoards = computed(() => {
+  const w = search.value.trim().toLowerCase()
+  return (hub.value?.boards || []).filter((x) => (!kind.value || (x.kind === 'map' ? 'map' : 'def') === kind.value) && (!w || `${x.name}\n${x.description || ''}`.toLowerCase().includes(w)))
+})
+// the way back from a board: where it was opened from
+const back = computed(() => backOf(route.query))
+const BACK = { hub: '프로세스 보드', map: '프로세스 지도', project: '프로젝트' }
 const STAGE = { adopted: '자동', suggested: '제안', paused: '관찰' }
 
 // ---------- 칸반 ↔ BPMN ----------
@@ -147,7 +169,13 @@ async function runBatch(c, choice) {
   } catch (e) { err.value = e.message; batch.value = { ...batch.value, busy: '' } }
 }
 const resultOf = (card, c) => (batch.value?.col === c.key ? batch.value.results?.[card.mine?.[c.key]] : null)
-const sent = async () => { requesting.value = false; await loadBoard() }
+// the case just started: its work screen at its first step, this board along (its left column, its way back)
+const sent = (r) => {
+  requesting.value = false
+  if (!r?.instId) return loadBoard()
+  router.push(cardPage({ id: r.instId }, startCol.value, route.fullPath))
+}
+const startCol = computed(() => cols.value.find((c) => c.kind !== 'done')?.key || '')
 </script>
 
 <template>
@@ -165,8 +193,14 @@ const sent = async () => { requesting.value = false; await loadBoard() }
         </div>
         <p v-if="hub?.project" class="pjf" data-testid="board-project"><span>{{ `프로젝트 「${hub.project.title}」의 건만` }}</span>
           <router-link class="x press" :to="{ query: {} }" aria-label="프로젝트 거르기 풀기">✕</router-link></p>
+        <div v-if="hub?.boards.length" class="find">
+          <input v-model="search" class="q" type="search" placeholder="프로세스 이름으로 찾기" aria-label="프로세스 이름으로 찾기" data-testid="board-hub-q">
+          <div class="seg" role="tablist" aria-label="종류" data-testid="board-hub-kind">
+            <button v-for="[k, label] in KIND_TABS" :key="k" role="tab" class="press" :aria-selected="kind === k" :class="{ on: kind === k }" :data-kind="k || 'all'" @click="setQ({ kind: k })"><span>{{ label }}</span> {{ kindCount(k) }}</button>
+          </div>
+        </div>
         <div v-if="hub" class="boards">
-          <button v-for="x in hub.boards" :key="`${x.kind || 'def'}:${x.id}`" class="bcard glass press" data-testid="board-hub-item" :data-def="x.kind === 'map' ? null : x.id"
+          <button v-for="x in shownBoards" :key="`${x.kind || 'def'}:${x.id}`" class="bcard glass press" data-testid="board-hub-item" :data-def="x.kind === 'map' ? null : x.id"
             :data-map="x.kind === 'map' ? x.id : null" @click="router.push(hubTo(x))">
             <span v-if="x.kind === 'map'" class="kd" data-testid="board-hub-map-tag">프로세스 지도<template v-if="STAGE[x.stage]"> · {{ STAGE[x.stage] }}</template></span>
             <span class="nm" data-no-i18n>{{ x.name }}</span>
@@ -174,6 +208,7 @@ const sent = async () => { requesting.value = false; await loadBoard() }
             <span class="nums">진행 중 {{ x.open }}건 · 내 차례 {{ x.mine }}건</span>
             <span v-if="x.last" class="mv" data-testid="board-hub-moved">최근 움직임 {{ moved(x.last) }} 전</span>
           </button>
+          <p v-if="hub.boards.length && !shownBoards.length" class="empty" data-testid="board-hub-none">찾는 프로세스가 없어요 — 다른 이름으로 찾거나 종류를 「전체」로 바꿔 보세요.</p>
           <p v-if="!hub.boards.length" class="empty">등록된 프로세스 정의가 없어요. 프로세스 정의나 프로세스 지도의 프로세스가 있어야 보드가 생겨요.</p>
         </div>
       </div>
@@ -181,7 +216,7 @@ const sent = async () => { requesting.value = false; await loadBoard() }
       <!-- the board -->
       <div v-else-if="d" class="board" data-testid="board" :data-def="d.board.id" :data-kind="d.board.kind || 'def'" :data-view="view">
         <div class="head">
-          <router-link class="back" to="/boards" aria-label="보드 목록">‹</router-link>
+          <router-link class="back press" :to="back.to" :data-place="back.place" data-testid="board-back">‹ <span>{{ BACK[back.place] }}</span></router-link>
           <div class="tt">
             <p class="proc">{{ isMap ? '프로세스 지도의 프로세스' : '등록된 프로세스' }}<template v-if="isMap && STAGE[d.board.stage]"> · {{ STAGE[d.board.stage] }}</template></p>
             <h1 data-no-i18n>{{ d.board.name }}</h1>
@@ -192,13 +227,13 @@ const sent = async () => { requesting.value = false; await loadBoard() }
             <button role="tab" class="press" :aria-selected="view === 'kanban'" :class="{ on: view === 'kanban' }" data-testid="board-view-kanban" @click="setView('kanban')">칸반</button>
             <button role="tab" class="press" :aria-selected="view === 'bpmn'" :class="{ on: view === 'bpmn' }" data-testid="board-view-bpmn" @click="setView('bpmn')">BPMN</button>
           </div>
-          <button v-if="d.canStart" class="b main press" data-testid="board-request-open" @click="requesting = true">＋ 신청</button>
+          <button class="b main press" :disabled="!d.canStart" :title="d.startWhy || null" data-testid="board-request-open" @click="requesting = true">＋ 신규</button>
         </div>
         <p v-if="isMap" class="links">
           <router-link class="lk" :to="`/process-map?proc=${encodeURIComponent(d.board.id)}`" data-testid="board-map-link">지도에서 이 프로세스 보기 →</router-link>
           <router-link v-if="d.map?.linked" class="lk" :to="`/boards/${encodeURIComponent(d.map.linked.id)}`" data-testid="board-linked-def">옮겨 온 Process GPT 정의 「<span data-no-i18n>{{ d.map.linked.name }}</span>」의 보드 →</router-link>
-          <span class="lk faint">새 건은 대화 · 메일의 시작 카드로 시작해요</span>
         </p>
+        <p v-if="!d.canStart && d.startWhy" class="nostart" data-testid="board-start-why">{{ d.startWhy }}</p>
         <div class="bar" role="group" aria-label="거르기">
           <select :value="F.stage" data-testid="board-filter-stage" aria-label="단계" @change="setQ({ stage: $event.target.value })">
             <option value="">모든 단계</option><option v-for="c in cols" :key="c.key" :value="c.key">{{ c.name }}</option>
@@ -309,7 +344,7 @@ const sent = async () => { requesting.value = false; await loadBoard() }
       </div>
       <p v-if="err" class="err glass" data-testid="board-error">{{ err }}</p>
     </div>
-    <RequestSheet v-if="requesting && d" :def-id="d.board.id" :name="d.board.name" :form="d.startForm" :project-id="d.project?.id || ''" @close="requesting = false" @sent="sent" />
+    <RequestSheet v-if="requesting && d" :def-id="d.board.id" :name="d.board.name" :form="d.startForm" :map="isMap ? d.map : null" :project-id="d.project?.id || ''" @close="requesting = false" @sent="sent" />
   </div>
 </template>
 
@@ -336,7 +371,7 @@ h1 { margin: 0; font-size: 26px; font-weight: 500; letter-spacing: -0.02em; }
 .b.sm { height: 32px; padding: 0 12px; font-size: 13px; border-radius: 16px; }
 .b:disabled { opacity: .5; }
 .board { padding: 4px 24px 24px; display: flex; flex-direction: column; min-height: calc(100% - 28px); }
-.back { font-size: 22px; color: var(--text-secondary); width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; border-radius: 17px; background: var(--button-bg); text-decoration: none; }
+.back { font-size: 14px; color: var(--text-secondary); height: 34px; padding: 0 14px 0 11px; gap: 5px; display: inline-flex; align-items: center; white-space: nowrap; border-radius: 17px; background: var(--button-bg); text-decoration: none; }
 .tt { min-width: 0; }
 .proc { margin: 0; font-size: 12.5px; color: var(--text-tertiary); }
 .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
@@ -385,7 +420,9 @@ h1 { margin: 0; font-size: 26px; font-weight: 500; letter-spacing: -0.02em; }
 .seg button { height: 32px; padding: 0 14px; border-radius: 16px; font-size: 13.5px; color: var(--text-secondary); }
 .seg button.on { background: var(--regular-solid-bg); color: var(--text-primary); font-weight: 600; box-shadow: 0 1px 4px rgba(0 0 0 / .12); }
 .links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: -6px 0 10px; }
-.links .faint { color: var(--text-tertiary); }
+.nostart { margin: -4px 0 10px; font-size: 13px; color: var(--text-secondary); }
+.find { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 14px; }
+.find .q { flex: 1 1 240px; max-width: 420px; min-width: 0; height: 40px; border: 1px solid var(--hairline); border-radius: 20px; background: var(--field-bg); color: var(--text-primary); font: inherit; font-size: 14.5px; padding: 0 16px; }
 /* BPMN: the diagram, and the picked step's cases beside it (under it on a phone) */
 .bpm { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; align-items: start; }
 .dia { min-width: 0; display: flex; flex-direction: column; gap: 6px; }

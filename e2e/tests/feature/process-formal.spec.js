@@ -494,7 +494,7 @@ test('F-PO-34 사람 단계 — 체크포인트를 모두 체크해야 낸다(�
       await expect(box(1)).not.toBeChecked()
       await expect(list.locator('[data-test=todo-checkpoints-unmet]')).toContainText('에이전트가 채우지 못한 체크포인트 1개')
       await expect(list.locator('[data-test=todo-checkpoints-unmet]')).toContainText('서명란 확인 — 서명란이 비어 있어요')
-      const send = card.locator('form.form button.dark-btn')
+      const send = card.getByTestId('step-screen').getByRole('button', { name: '제출' })
       // two left: the screen stops the hand-in (no request), says how many
       await send.click()
       await expect(list.locator('[data-test=todo-checkpoints-block]')).toHaveText('체크포인트 2개를 아직 체크하지 않았어요 — 모두 체크해야 낼 수 있어요.')

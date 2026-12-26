@@ -4,7 +4,9 @@ import { ref, shallowRef, markRaw, onMounted, onBeforeUnmount, watch } from 'vue
 // A step's input screen the agent made (A2UI v1.0 createSurface — server lib/stepUi), drawn by the official Lit renderer
 // (<a2ui-surface>, loaded on first use — runtime.js). Pressing its send button emits submit({values: the data model's /form, a2ui:
 // {version, action}}); the server reads both again against the screen it stored. readonly: a handed-in screen with its values,
-// buttons left out, nothing can be changed. The words inside are the agent's, already in the person's language (data-no-i18n).
+// buttons left out, nothing can be changed. locked (change process-board-case-flow D12): the buttons this person may not press, read now with the
+// screen — never part of it ([{surfaceId, componentId, action, why}]): each stays where it is, aria-disabled, takes the focus, and pressing it
+// says so (emit 'locked') instead of handing in. viewOnly: its fields are only read (someone else's step). The words inside are the agent's, already in the person's language (data-no-i18n).
 const props = defineProps({
   message: { type: Object, required: true },
   values: { type: Object, default: null },
@@ -12,8 +14,11 @@ const props = defineProps({
   busy: Boolean,
   title: String,
   subtitle: String,
+  locked: { type: Array, default: () => [] },
+  viewOnly: Boolean,
 })
-const emit = defineEmits(['submit', 'failed'])
+const emit = defineEmits(['submit', 'failed', 'locked'])
+const bodyEl = ref(null)
 const surface = shallowRef(null)
 const ready = ref(false)
 // a field's check messages show once the person has been in that field, or tried to send with fields left (a fresh screen is not red)
@@ -29,8 +34,36 @@ function press(e) {
   if (b && b.querySelector('button:disabled')) tried.value = true
 }
 
+// ---- the buttons this person may not press: marked on the elements the renderer drew (it draws them a moment later, and again when a value
+// changes what they say — watched) ----
+const lockOf = (id) => props.locked.find((l) => l.componentId === id && (!l.surfaceId || l.surfaceId === props.message?.createSurface?.surfaceId)) || null
+const idOf = (el) => el?.node?.componentId || el?.context?.componentModel?.id || ''
+let watcher = null
+function mark() {
+  const root = bodyEl.value
+  if (!root) return
+  for (const el of root.querySelectorAll('a2ui-basic-button')) {
+    const b = el.querySelector('button'), l = b && lockOf(idOf(el))
+    if (!b) continue
+    if (l) {
+      if (b.getAttribute('aria-disabled') !== 'true') b.setAttribute('aria-disabled', 'true')
+      if (b.title !== l.why) b.title = l.why
+      if (b.disabled) b.disabled = false // (kept off by aria: it must take the focus and be pressed to say why)
+    } else if (b.hasAttribute('aria-disabled')) { b.removeAttribute('aria-disabled'); b.removeAttribute('title') }
+  }
+  for (const el of root.querySelectorAll('*')) if (FIELDS.has(el.tagName) && el.inert !== !!props.viewOnly) el.inert = !!props.viewOnly
+}
+function guard(e) {
+  const el = e.target?.closest?.('a2ui-basic-button'), l = el && lockOf(idOf(el))
+  if (!l) return
+  e.preventDefault()
+  e.stopImmediatePropagation()
+  emit('locked', l)
+}
+watch(() => [props.locked, props.viewOnly], mark, { deep: true, flush: 'post' })
+
 function onAction(a) {
-  if (props.readonly || props.busy || !surface.value) return
+  if (props.readonly || props.busy || !surface.value || lockOf(a.sourceComponentId)) return
   const form = surface.value.dataModel.get('/form') || {}
   // the action as the protocol has it (renderer → agent); the values are the data model's /form, copied
   const action = { name: a.name, surfaceId: a.surfaceId, sourceComponentId: a.sourceComponentId, timestamp: a.timestamp || new Date().toISOString(), context: a.context || {} }
@@ -58,7 +91,14 @@ function close() {
   ready.value = false
   tried.value = false
 }
-onMounted(open)
+onMounted(() => {
+  open()
+  watcher = new MutationObserver(mark)
+  watcher.observe(bodyEl.value, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] })
+  // (before the renderer's own listener)
+  bodyEl.value.addEventListener('click', guard, true)
+})
+onBeforeUnmount(() => watcher?.disconnect())
 watch(() => [props.message, props.readonly, props.values], open)
 onBeforeUnmount(close)
 // what the fields hold now (the data model's /form, copied) — a host that puts more values in (the mail reply's 「말로 답하기」 —
@@ -75,7 +115,7 @@ defineExpose({ current: () => (surface.value ? JSON.parse(JSON.stringify(surface
     </div>
     <slot name="top" />
     <div v-if="!ready" class="loading shimmer-text">불러오는 중</div>
-    <div class="body" data-no-i18n :inert="readonly || busy ? '' : null">
+    <div ref="bodyEl" class="body" data-no-i18n :inert="readonly || busy ? '' : null">
       <a2ui-surface v-if="surface" :surface.prop="surface" />
     </div>
     <slot />
@@ -145,6 +185,7 @@ defineExpose({ current: () => (surface.value ? JSON.parse(JSON.stringify(surface
   --a2ui-slider-thumb-color: var(--ink);
   --a2ui-button-border-radius: 9999px;
   --a2ui-button-padding: 12px 20px;
+  --a2ui-button-margin: 0;
   --a2ui-button-font-weight: 500;
   --a2ui-divider-border: 1px solid var(--hairline);
 }
@@ -154,6 +195,8 @@ defineExpose({ current: () => (surface.value ? JSON.parse(JSON.stringify(surface
 .s { font-size: 13px; color: var(--text-secondary); }
 .loading { font-size: 14px; padding: 6px; }
 .body { min-width: 0; }
+.body :deep(button[aria-disabled="true"]) { opacity: .45; cursor: help; }
+.body :deep(button[aria-disabled="true"]:focus-visible) { opacity: .8; outline: 2px solid var(--ink); outline-offset: 2px; }
 /* phones: a row of buttons wraps instead of running off the side; nothing is wider than the card */
 .body :deep(a2ui-basic-row) { flex-wrap: wrap; }
 .body :deep(a2ui-basic-row > *) { min-width: 0; }

@@ -3,6 +3,7 @@
 // the same rows. pgpt-pro adds what hark shows on Home — one line of context and the step's
 // choices as buttons, so a decision is made without opening the form — and a way to ask a
 // teammate to look at something from chat.
+import { isDecisionPair } from './stepUi/ways.js'
 import { config } from '../config.js'
 import { randomUUID } from 'node:crypto'
 import { q, eachTenant } from './supa.js'
@@ -55,6 +56,8 @@ async function contextLine(procInstId) {
 export function choicesOf(form) {
   const f = (form?.fields || []).find((x) => ['radio', 'select'].includes(x.type) && x.items?.length)
   if (!f) return null
+  // (a snapshot step's decision — ontology/run.js contractOf: rejecting asks why, which a card's button or a batch can't; the step's own screen does)
+  if (isDecisionPair(form)) return null
   // items come either as {key, label} or as process-gpt's {"반영": "제품에 반영 — 구현 시도"}
   const opt = (it) => (it.key !== undefined ? { key: it.key, label: it.label ?? it.key } : { key: Object.keys(it)[0], label: Object.values(it)[0] })
   return { field: f.key, options: f.items.map(opt) }
@@ -166,7 +169,11 @@ export async function act(me, id, { choice } = {}) {
     if (!d) { await check(n); return { done: true } }
     const c = choicesOf(d.form)
     if (choice && c) {
-      await submitTodo({ me, todoId, values: { ...(d.values || {}), [c.field]: choice } })
+      // (only the step's own person — submitTodo refuses anyone else: a card kept after the step went to another person says why)
+      try { await submitTodo({ me, todoId, values: { ...(d.values || {}), [c.field]: choice } }) } catch (e) {
+        if (!e.status) throw e
+        return { done: false, error: e.message, code: e.code || null }
+      }
       await check(n)
       return { submitted: true, choice }
     }

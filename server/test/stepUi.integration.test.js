@@ -5,9 +5,9 @@
 //   - 모델이 엉뚱한 화면을 두 번 → 글 한 칸(fallback), 그 단계는 지금처럼 낸다
 //   - 먼저 열면 그때 만든다(making → ready) · 꺼 두면 없다 · 초안 단계는 초안이 온 뒤 그것을 첫 값으로 · 맡은 사람의 언어로
 //   - 비밀을 묻는 화면이라고 판정 모델이 읽으면 쓰지 않는다
-// 지도(Ontological)는 쓰지 않는다 — 낸 뒤 다음 단계를 정하는 일은 지도가 없어 멈추고(로그에 남음), 이 시험은 그 앞까지 본다.
-// Run: node --test test/stepUi.integration.test.js  (needs the local Supabase)
-import test, { after } from 'node:test'
+// 회사 지도는 메모리 대역(fixtures/fakeGraph.mjs): 요청 정리 → 견적 검토 → 끝. 단추는 서버가 준 갈래(ways)대로 가짜 모델이 만든다.
+// Run: node --test --test-concurrency=1 --experimental-test-module-mocks test/stepUi.integration.test.js  (needs the local Supabase)
+import test, { after, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -28,6 +28,16 @@ process.env.PRO_STEP_UI = 'on'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const FIXTURE = JSON.parse(fs.readFileSync(path.join(here, 'fixtures', 'step-ui-review.json'), 'utf8'))
 
+// the screen's buttons as the server's ways say (one each — D9): the fixture's own are left out
+function withWays(screen, ways) {
+  const cs = screen.createSurface
+  const old = cs.components.filter((c) => c.component === 'Button'), row = cs.components.find((c) => (c.children || []).includes(old[0].id))
+  const main = old.find((b) => b.variant === 'primary'), words = cs.components.find((c) => c.id === main.child).text
+  const gone = new Set(old.flatMap((b) => [b.id, b.child]))
+  cs.components = cs.components.filter((c) => !gone.has(c.id))
+  row.children = ways.map((_, i) => `way${i}`)
+  ways.forEach((w, i) => cs.components.push({ ...structuredClone(main), id: `way${i}`, child: `way${i}_text`, variant: i ? 'default' : 'primary', action: { event: { name: w.event } } }, { id: `way${i}_text`, component: 'Text', text: i ? w.label : words }))
+}
 // the fake model: a step-ui prompt gets the fixture screen (the draft's text as the opinion's first value), or a broken one; a judge's
 // first-token read says 「A」(no secret) unless told otherwise
 const fake = { mode: 'good', secret: false, inputs: [], systems: [], calls: 0 }
@@ -48,6 +58,7 @@ const llm = http.createServer((req, res) => {
       const input = JSON.parse(b.messages[1].content)
       fake.inputs.push(input); fake.systems.push(system)
       const screen = structuredClone(FIXTURE)
+      withWays(screen, input.ways)
       if (input.draft?.text) screen.createSurface.dataModel.form.opinion = input.draft.text
       content = fake.mode === 'good' ? JSON.stringify(screen) : JSON.stringify({ version: '1.0', createSurface: { surfaceId: 'x', components: [{ id: 'root', component: 'Image', url: 'https://example.com/a.png' }] } })
     }
@@ -60,6 +71,10 @@ process.env.PRO_LLM_API_KEY = 'test'
 process.env.PRO_LLM_MODEL = 'fake-ui'
 process.env.PRO_LLM_FAST_MODEL = 'fake-ui'
 
+const { fakeGraph } = await import('./fixtures/fakeGraph.mjs')
+const G = await fakeGraph(mock)
+G.seed('localhost', { tasks: [{ key: '요청 정리', role: '영업', n: 9 }, { key: '견적 검토', role: '영업', n: 9 }], processes: [{ key: 'process:stepui-test', name: '견적(가상)', tasks: ['요청 정리', '견적 검토'], entries: ['요청 정리'], cases: 9 }],
+  next: [{ from: '요청 정리', to: '견적 검토', p: 1, n: 9 }, { from: '견적 검토', to: '__end__', p: 1, n: 9 }] })
 const { q, pool } = await import('../lib/supa.js')
 const db = await q('select 1 from pro_step_ui limit 1').then(() => true).catch(() => false)
 const U = await import('../lib/stepUi/index.js')
@@ -206,7 +221,7 @@ test('사람 단계가 열리면 화면을 만들어 두고 → GET 에 form 옆
   assert.equal(empty.status, 400, empty.text)
   assert.match(empty.body.error, /검토 결과를 골라 주세요/)
   const ghost = await call(yoon, 'POST', `/todos/${s.todoId}/submit`, { values: good, a2ui: { version: '1.0', action: { ...actionOf(ui), name: 'approve_all' } } })
-  assert.equal(ghost.status, 400)
+  assert.equal(ghost.status, 409, '이 단계에 없는 길')
   const offList = await call(yoon, 'POST', `/todos/${s.todoId}/submit`, { values: { ...good, decision: ['approve_all'] }, a2ui: { version: '1.0', action: actionOf(ui) } })
   assert.equal(offList.status, 400)
   const shapeless = await call(yoon, 'POST', `/todos/${s.todoId}/submit`, { values: good, a2ui: { version: '1.0', action: { name: 'submit' } } })
@@ -218,9 +233,12 @@ test('사람 단계가 열리면 화면을 만들어 두고 → GET 에 form 옆
   const t = await todo(s.todoId)
   assert.equal(t.status, 'DONE')
   const v = t.output[s.formId]
-  assert.deepEqual(Object.keys(v).sort(), ['a2ui', 'amount', 'checked', 'decision', 'due', 'opinion', 'result'])
-  assert.deepEqual(v.decision, ['adjust'])
-  assert.equal(v.result, '결정: 검토 결과 보내기\n검토 결과: 금액 조정 후 진행\n확정 금액(원): 24500000\n납기일: 2026-12-10\n단가표와 맞춰 봤어요: 예\n검토 의견:\n설계비 300만 원을 250만 원으로 조정해 주세요.\n납기는 그대로예요.')
+  // (이 단계의 정의는 남길 것의 이름만 적었다: 모델이 만든 칸은 항목이 아니라 글로 남는다 — result 와 extra(이름표: 값), D10)
+  assert.deepEqual(Object.keys(v).sort(), ['a2ui', 'extra', 'result'])
+  assert.deepEqual(v.extra, { '검토 결과': '금액 조정 후 진행', '확정 금액(원)': '24500000', '납기일': '2026-12-10', '단가표와 맞춰 봤어요': '예', '검토 의견': good.opinion })
+  assert.deepEqual(v.a2ui.way, { kind: 'go', toId: null, toName: null })
+  assert.ok(!Number.isNaN(Date.parse(v.a2ui.at)))
+  assert.equal(v.result, '검토 결과: 금액 조정 후 진행\n확정 금액(원): 24500000\n납기일: 2026-12-10\n단가표와 맞춰 봤어요: 예\n검토 의견:\n설계비 300만 원을 250만 원으로 조정해 주세요.\n납기는 그대로예요.')
   assert.equal(v.a2ui.event, 'submit')
   assert.equal(v.a2ui.button, '검토 결과 보내기')
   assert.equal(v.a2ui.surfaceId, ui.createSurface.surfaceId)

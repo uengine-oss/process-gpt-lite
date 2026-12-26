@@ -157,7 +157,15 @@ const newProject = computed(() => app.mode === 'project' && !route.params.id)
 const instMode = computed(() => !!route.params.instId)
 // 지금 단계 업무 화면 (/routines/<instId>/work — change process-board-first-workitem-view): the case at its step now over its conversation
 const workMode = computed(() => instMode.value && !!route.meta.work)
-const workMine = computed(() => workMode.value && app.work?.state === 'mine' && !!app.work?.form?.fields?.length)
+// The case moved on (a hand-in here, or anyone's): the address follows it to the step the screen shows now, so the left column of its board is
+// that step's and keeps the card marked (change process-board-case-flow D4). The work screen on screen is that step's already — it is kept
+// (asked first, then the address: syncRoute does not empty it).
+watch(() => (workMode.value && app.work && app.work.instId === String(route.params.instId || '') ? app.work.step?.id || (app.work.state === 'closed' ? '__done' : '') : ''), (at) => {
+  if (!at || !route.query.step || at === String(route.query.step)) return
+  app.work.asked = at
+  router.replace({ query: { ...route.query, step: at } })
+})
+const workMine = computed(() => workMode.value && app.work?.state === 'mine' && (!!app.work.form?.fields?.length || app.work.screen?.uiMode === 'full'))
 // a working copy's sub-room (src/projectForks.js): what its composer says — someone else's takes words that do not go to the AI, a closed
 // one (merged · discarded · its maker left) is read only
 const forkComposer = computed(() => composerOf(app.forkNow, app.active, app.me?.user?.id))

@@ -161,8 +161,9 @@ export async function getBoard(user, defId, filters = {}, deps = {}) {
     board: { id: def.id, name: def.name, description: def.description || '', roles: def.roles || [] },
     columns, stats: neck.stats, bottleneck: neck.top, now,
     cards, total: all.length, capped: !!rows.over,
-    // the start form (the definition's first step) — 「＋ 신청」 starts an instance with it through POST /api/processes/:id/start
+    // the start form (the definition's first step) — 「＋ 신규」 starts an instance with it through POST /api/processes/:id/start
     startForm: def.startForm ? { fields: def.startForm.fields || [] } : null, canStart: !!def.firstActivity,
+    startWhy: def.firstActivity ? null : L('첫 단계가 없는 정의라 새 건을 시작하지 못해요.', 'This definition has no first step to start from.'),
     people: Object.fromEntries([...names].map(([k, p]) => [k, { name: p.name, picture: p.picture }])),
     me: { id: String(user.id), admin: await isAdmin(user) },
     project: pj,

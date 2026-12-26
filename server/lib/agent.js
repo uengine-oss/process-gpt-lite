@@ -98,6 +98,7 @@ import * as PP from './projectPrinciple.js'
 import * as CP from './chatProject.js'
 // 프로젝트에서 한 일 → 프로세스 마이닝 · 「프로세스 지도로 보내」 (lib/projectMining.js)
 import * as PM from './projectMining.js'
+import { WHO_CAN } from './boards/whoCan.js'
 import { oddsOf, TURN_ODDS_MS } from './decide.js'
 
 // Files attached to the turn being handled, picked up by the deepagents call that answers it.
@@ -108,6 +109,7 @@ const attached = new Map() // slot -> [{name, path, url, type, size}]
 const pinned = new Map() // slot -> {conversationId, title}
 
 const ROUTER_TOOLS = [
+  WHO_CAN, // (a case's own conversation only — routerToolOffered inCase)
   {
     type: 'function',
     function: {
@@ -377,8 +379,9 @@ const ARG_EN = {
 // send_to_process_map only in a project thread (the main chat's 「지도에 넣어」 stays the process agent's create / edit_map)
 // (my_pc only with the person's PC line — a desktop app linked that runs a CLI, the person's own typed words: lib/localAgents/handoff.js)
 // (reply only for words that may be only conversation — replyOffered)
-export const routerToolOffered = ({ appHint = '', scenarios = false, inProject = false, pc = false, reply = false } = {}) => (t) => {
+export const routerToolOffered = ({ appHint = '', scenarios = false, inProject = false, pc = false, reply = false, inCase = false } = {}) => (t) => {
   const name = t.function.name
+  if (name === 'who_can') return !!inCase
   if (name === 'my_pc') return !!pc
   if (name === 'reply') return !!reply
   if (name === 'panel_record') return !!appHint
@@ -1437,7 +1440,7 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
   const talkRead = replyOn ? SA.readTalk({ text: typed, recent: hist.slice(-5, -1), materials: roomMats }) : null
   const { about, routed: routed0 } = await TP.aboutOrRoute({
     about: () => followsResult(threadId, said.id, text).catch(() => null).then((a) => a || craftBeside()),
-    route: (signal) => TP.taskCards(threadId).then((tasks) => routeTurn({ user, session, hist, now, tasks, plan: planText, signal, attachments: files.length, inProject: project,
+    route: (signal) => TP.taskCards(threadId).then((tasks) => routeTurn({ user, session, hist, now, tasks, plan: planText, signal, attachments: files.length, inProject: project, inCase: roomOf?.kind === 'process' && !!roomOf.ref,
       // (the person's ways from their other projects — lib/personWays.js, a project room only: change person-habits-across-projects)
       ways: project ? () => PW.forTurn(userId, threadId, { project: true }).then((r) => PW.waysNote(r)) : '',
       // (the person's PC, for my_pc — only for their own typed words: not words Lite composed, a habit's, a routine's, a message run again, or
@@ -1525,7 +1528,7 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
   // gets none, lib/guardrailChat.js offer)
   // (a short conversation's answer says it was answered here — content.front — for the log and the tests: nothing on the page reads it)
   // (nor a change of a notice level that settled on no task: its message says what happened — settleAlarmTool)
-  const ack = ['change_guardrail', 'my_pc'].includes(call.function.name) || (call.function.name === 'set_schedule_alarm' && !routed.target) ? null : await addMessage(userId, threadId, 'agent', 'text', { text: args.ack, ...ackTag, ...(short ? { front: true } : {}) })
+  const ack = ['change_guardrail', 'my_pc', 'who_can'].includes(call.function.name) || (call.function.name === 'set_schedule_alarm' && !routed.target) ? null : await addMessage(userId, threadId, 'agent', 'text', { text: args.ack, ...ackTag, ...(short ? { front: true } : {}) })
   if (ack) onDelta?.(args.ack)
 
   switch (call.function.name) {
@@ -1620,6 +1623,10 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
       break
     case 'process':
       await processTurn(userId, threadId, args, text)
+      break
+    // 누가 할 수 있나 (lib/boards/whoCan.js — change process-board-case-flow D12): the same table as the work screen's help, for this person now
+    case 'who_can':
+      await addMessage(userId, threadId, 'agent', 'text', { text: await (await import('./boards/whoCan.js')).whoCanTurn(user, roomOf.ref, args.action).catch((e) => (e.status ? e.message : L('지금은 확인하지 못했어요. 잠시 뒤 다시 물어 주세요.', "I couldn't check just now. Ask again in a moment."))), ...ackTag })
       break
     case 'notify_member': {
       // (exactly one teammate — lib/team.js findMembers: several who fit are named, not guessed)
@@ -1813,7 +1820,7 @@ export async function toolWanted({ text, attachments = 0, judge = oddsOf }) {
 // ways: the person's ways from their other projects (lib/personWays.js waysNote — text, or () => a promise of it; '' outside a project): data in a
 // user message beside the plan's — a new project's 「학습 노트북 만들어 줘」 goes the way their other projects made theirs (change
 // person-habits-across-projects); this project's plan wins where it differs
-export async function routeTurn({ user, session, hist, now, tasks = [], plan = '', ways = '', signal, attachments = 0, inProject = false, pc = null, reply = false, call = chat, judge = oddsOf, limitMs = ROUTER_MS, retryMs = ROUTER_RETRY_MS, only = null, tokens = ROUTER_TOKENS, retry = true }) {
+export async function routeTurn({ user, session, hist, now, tasks = [], plan = '', ways = '', signal, attachments = 0, inProject = false, inCase = false, pc = null, reply = false, call = chat, judge = oddsOf, limitMs = ROUTER_MS, retryMs = ROUTER_RETRY_MS, only = null, tokens = ROUTER_TOKENS, retry = true }) {
   const userId = user.id
   const t0 = Date.now()
   const [skillList, processHint, teamHint, appHint, schedHint, pcHint, waysData] = await Promise.all([
@@ -1853,7 +1860,7 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
       maxTokens: tokens, timeoutMs: ms, signal,
       // with no apps to name, a small router model still reaches for panel_record ("'문서 작성' 패널을 찾지 못했어요")
       // (send_mail is the demo scenarios' — the demo outbox, config.scenarios; off, a mail request goes where it went before them)
-      tools: routerTools(ROUTER_TOOLS.filter(routerToolOffered({ appHint, scenarios: config.scenarios, inProject, pc: !!pcHint, reply: short })).filter((t) => !only || only.includes(t.function.name))),
+      tools: routerTools(ROUTER_TOOLS.filter(routerToolOffered({ appHint, scenarios: config.scenarios, inProject, inCase, pc: !!pcHint, reply: short })).filter((t) => !only || only.includes(t.function.name))),
       messages: [
         { role: 'system', content: isEn()
           ? PERSONA_EN.replace('{now}', now) + skillHint + browserHint + processHint + teamHint + appHint + schedHint + (pcHint || '') + taskHint + planHint + waysHint + '\nCall a tool only when a specific tool is needed; for any other question, document writing, analysis or work, answer with the single word "DELEGATE" and no tool.' + replyHint

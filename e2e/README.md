@@ -757,14 +757,14 @@ Vite 개발 서버에 대고 돌린다. 회사 프로세스 지도는 개발 서
 
 ### 31. 사람 단계의 입력 화면 — 에이전트가 만든 A2UI 화면 (스펙 `step-ui-a2ui`, 설계 `docs/a2ui-step-ui/design.md`)
 
-서버는 가짜 모델(`PRO_LLM_BASE_URL=http://127.0.0.1:<RT_FAKE_LLM_PORT, 기본 59987>/v1`)로 띄우고 지도 저장소는 비워 둔다(`PRO_ONTOLOGY_BOLT_URL=`). 시험 파일이 그 포트에 가짜 모델을 띄운다. step-ui 프롬프트에는 `server/test/fixtures/step-ui-review.json` 화면을, 판정에는 「A」를 돌려준다. 건은 엔진이 쓰는 모양대로 DB 에 넣고, 할 일 카드는 시험 계정의 메인 채팅에 둔다. 한 워커로 돈다(`serial`). 띄우는 명령은 `openspec/specs/step-ui-a2ui/e2e/README.md`에 있다.
+서버는 가짜 모델(`PRO_LLM_BASE_URL=http://127.0.0.1:<RT_FAKE_LLM_PORT, 기본 59987>/v1`)로 띄우고 지도 저장소는 비워 둔다(`PRO_ONTOLOGY_BOLT_URL=`). 시험 파일이 그 포트에 가짜 모델을 띄운다. step-ui 프롬프트에는 `server/test/fixtures/step-ui-review.json` 화면을, 판정에는 「A」를 돌려준다. 건은 엔진이 쓰는 모양대로 DB 에 넣고, 할 일 카드는 시험 계정의 메인 채팅에 둔다. 한 워커로 돈다(`serial`). F-SU 는 자기 스택(회사 `stepui-ui`)을 스스로 띄운다.
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
 |---|---|---|---|---|
 | 사람 단계가 열리면 화면을 만들어 둠(엔진은 기다리지 않음) · `GET /todos/:id`에 `form` 옆 `ui` · 모델이 본 입력(일 정의 · 요청 · 앞 단계 · 언어) | 사용자 11-24 | `server/test/stepUi.integration.test.js` | 단위 | ✅ |
-| 할 일 카드: 「준비하고 있어요」 → 화면(보기 · 숫자 · 날짜 · 확인 · 긴 글 · 버튼 둘), 필수 칸 전엔 보내기 꺼짐, 한국어로 채워 내면 읽기 전용 · 「제출됨」 · 새로 고침 뒤에도 같음, DB 에 값 · result · a2ui | 사용자 11-24 | F-SU-01 | feature | ✅ |
-| 처음 연 화면은 빨갛지 않음 · 쓴 칸만 안내 · 꺼진 보내기를 누르면 모두, 맡은 사람이 아니면 403 · 화면에 없는 버튼 400 | — | F-SU-02 · `stepUi.integration` | feature · 단위 | ✅ |
-| 모델이 엉뚱한 화면을 두 번 → 글 칸 하나로 냄(물은 횟수 2 · 까닭 기록), 화면으로 내기는 409 | 사용자 11-24 | F-SU-03 · `stepUi.integration` | feature · 단위 | ✅ |
+| 할 일 카드: 기본 화면 → 「바꾸기」 → 맞춘 화면(보기 · 숫자 · 날짜 · 확인 · 긴 글 · 길마다 버튼), 필수 칸 전엔 보내기 꺼짐, 한국어로 채워 내면 읽기 전용 · 「제출됨」 · 새로 고침 뒤에도 같음, DB 에 값 · result · a2ui | 사용자 11-24 | F-SU-01 | feature | ✅ |
+| 처음 연 화면은 빨갛지 않음 · 쓴 칸만 안내 · 꺼진 보내기를 누르면 모두, 맡은 사람이 아니면 403 · 화면에 없는 버튼 409 | — | F-SU-02 · `stepUi.integration` | feature · 단위 | ✅ |
+| 모델이 엉뚱한 화면을 두 번 → 기본 화면으로 냄(물은 횟수 2 · 까닭 기록), 화면으로 내기는 409 | 사용자 11-24 | F-SU-03 · `stepUi.integration` | feature · 단위 | ✅ |
 | 휴대폰 390px: 페이지 · 카드 · 칸 · 버튼 줄이 넘치지 않음 | — | F-SU-04 | feature | ✅ |
 | 낮 · 밤 테마의 글 · 칸 · 보내기 색, 페이지 color-scheme 은 그대로 | — | F-SU-05 | feature | ✅ |
 | 받는 화면: 공식 v1.0 스키마 + 서버 검사(v0.9 바인딩 · theme · 모르는 부품 · 없는 id · 고리 · 크기 · javascript: 주소 · 경로 · 예약어 · 버튼 · 비밀번호 칸 · numeric), 낸 값 다시 보기(꼴 · 보기 · 길이 · 확인), result 글, 다시 묻기 · 글 칸 · 비밀 판정 | 보안 | `server/test/stepUi.test.js` | 단위 | ✅ |
@@ -6006,3 +6006,47 @@ cd e2e && NODE_PATH=<…> ~/.claude/tools/lite/reclock.sh run instance-name -- e
 | 실제 completion · 운영 모델로 끝까지 | — | — | 운영 확인 | ✗(시험은 엔진 대역) |
 
 돌린 결과(2026-12-25): 단위 IN-U-01~08 8/8, DB IN-I-01~05 · PB-I-01~07 · WI-I-01~12 · 메일 흐름 13 · 메일 작업 폴더 11 — 48/48, 화면 F-IN-01~05 5/5 · F-WI-01~09 9/9 · F-PB-01~06 6/6. 실제 completion 의 `/generate-name`(로컬 qwen2.5-coder 7B)으로 한 · 영 이름 · 연락처가 든 본문 확인 — record.md 「시험」.
+
+### 212. 보드에서 신규 접수 · 결정(진행 · 거부) · 건 따라가기 · 프로세스 찾기 (변경 `openspec/changes/process-board-case-flow`(ADR `design.md`), 스펙 델타 `process-board` · `step-ui-a2ui` · `instance-naming`)
+
+근거: 2026-12-25 22:02 PO 화면 녹화(「신규로 한 건을 추가할 수 있는 접수 기능도 있어야 돼요. 모든 칸반에는」 · 「여부 결정이면 거부할 수 있잖아」 · 「UI가 이렇게 흘러가 버리면 안 되지」 · 「프로세스가 이렇게 많은 경우에 뭔가 찾을 방법이 있어야 돼」). 자기 스택(회사 `pbcf-ui` · 지도 엔진 `PRO_ONTO_ENGINE=map`) · 그래프 대역(지어낸 「비품 요청 처리(가상)」 — 요청 접수 → 검토 → 구매 처리 · 간이 처리 · 끝) · 엔진과 이름 짓기 대역(`e2e/lib/fakeCompletion.js`). 사진은 `openspec/changes/process-board-case-flow/e2e/`.
+
+```bash
+cd server && node --test test/board-case-flow.test.js                                                                            # CF-U-01~07
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/board-case-flow.integration.test.js          # CF-I-01~14 (DB)
+cd server && node --test test/board-case-flow-fields.test.js                                                                     # CF-K-01~09
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/board-case-flow-screen.integration.test.js   # CF-A · S · D · P · W (DB)
+cd e2e && ~/.claude/tools/lite/reclock.sh run pbcf -- npx playwright test --project=feature tests/feature/process-board-case-flow.spec.js --workers=1   # F-PCF-01~08
+cd e2e && ~/.claude/tools/lite/reclock.sh run pbss -- npx playwright test --project=feature tests/feature/process-board-step-screen.spec.js --workers=1 # F-PSS-01~07
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 모든 보드의 「＋ 신규」 — 있는 시작을 부르고 건이 열림(정의 · 지도), 지도 건은 첫 단계가 바로 열림, 프로젝트 묶기 | 녹화 1:30 | F-PCF-02 · 06 · CF-I-01 · F-PB-05 | feature · DB | ✅ |
+| 시작하지 못하는 프로세스는 단추가 꺼지고 까닭이 보임 · 서버도 409 | 설계 D1 | F-PCF-08 · CF-I-02 | feature · DB | ✅ |
+| 첫 단계의 출력에 요청 내용 — 고쳐 낼 수 있음, 다음 단계에는 채우지 않음 | 녹화 1:47 | F-PCF-02 · CF-I-03 · CF-U-07 | feature · DB · 단위 | ✅ |
+| 갈림길 단계의 결정 단추 — 길의 수로만 앎, 고른 길로 감, 산출물에 결정이 남음 | 녹화 2:35 | F-PCF-03 · CF-I-04 · CF-U-01~03 | feature · DB · 단위 | ✅ |
+| 거부 — 까닭 필수 · 건이 끝남, 정의에 거부 길이 없으면 더함 | 녹화 3:53 | F-PCF-04 · CF-I-05 · 06 | feature · DB | ✅ |
+| 이 건이 지나야 하는 단계(고정 · 꼭 · 규칙이 맞은 꼭)를 돌아가는 길은 단추로 두지 않음 · 거부는 남고 원장에 적힘 | edge-condition-run | CF-U-01 · 03 · CF-I-05 · 10 | DB · 단위 | ✅ |
+| 「프로세스 정의로」 도는 건도 「＋ 신규」의 첫 단계가 바로 열림 | 설계 D1 | CF-I-11 | DB | ✅(엔진은 대역) |
+| 갈래를 읽지 못하면 「다시 읽기」 — 「승인」으로 바꾸지 않음 | 설계 D3 | CF-I-12 | DB | ✅ |
+| 결정을 적은 뒤 서버가 멈춰도 고른 길로 감 | 여러 대 | CF-I-09 | DB | ✅ |
+| 「단계 시작」은 결정과 따로 · 방금 낸 사람의 다음 단계는 묻지 않음 · 남의 단계는 기다림 | 녹화 2:35 | F-PCF-02 · 03 · CF-I-07 · CF-U-04 | feature · DB · 단위 | ✅ |
+| 승인하면 왼쪽 열 · 주소가 새 단계로, 그 사이 화면이 비지 않음(그림마다 확인) | 녹화 3:32 | F-PCF-02 | feature | ✅ |
+| 보드 목록의 찾기 · 종류 탭 · 「‹」는 온 곳으로(찾던 목록 · 지도) | 녹화 5:00 · 5:36 | F-PCF-01 · 04 · 07 · CF-U-05 | feature · 단위 | ✅ |
+| 건 이름은 첫 단계의 내용으로 다시 · 사람이 붙인 이름 그대로 · 시작 때의 이름 짓기가 늦어도 | 녹화 4:05 | F-PCF-02 · CF-I-08 | feature · DB | ✅(이름 짓기는 대역) |
+| 앞 단계의 끝난 로컬 실행은 한 줄로 접힘 · 도는 것은 접지 않음 | 녹화 6:14 | F-PCF-05 · CF-U-06 | feature · 단위 | ✅ |
+| 휴대폰 390 어둡게 · PC 어둡게 · 영어 · 넘침 없음 | 브리프 | F-PCF-07 · 08 | feature | ✅ |
+| 할 일의 내용 · 활동 기록은 그 건을 볼 수 있는 사람만, 제출은 어느 길로 내든 맡은 사람만, 엔진은 누구를 대신하는지 밝힘 | 설계 D14 | CF-A-01~04 | DB | ✅ |
+| 항목의 key 는 정의에서(없으면 이름의 해시) · 모델의 화면은 그 key 와 길에만 · 값은 정의의 종류로 | 설계 D10 | CF-K-01~04 · CF-S-01 · 02 | 단위 · DB | ✅ |
+| 기본 화면이 먼저 · 맞춘 화면은 「바꾸기」 · 적은 값이 옮겨 감 | 피드백 12-26 06:55 | F-PSS-01 | feature | ✅ |
+| 가는 곳은 확실할 때만(모든 길에 식 · 판이 같음) · 화면이 말한 길 = 엔진이 셈한 길 | 설계 D9 | CF-K-05 · CF-S-02 · F-PSS-01 | 단위 · DB · feature | ✅(엔진은 대역) |
+| 스냅샷 정의로 도는 건의 갈래 단추 — 결정이 값으로 가고 식 하나만 참 | 설계 D9 | CF-I-14 | DB | ✅(엔진은 대역) |
+| 길마다 역할로 좁힘 · 꺼진 단추를 누르면 도움말 · 직접 보내면 403 · 저장된 화면에는 권한 없음 | 피드백 06:59 | CF-K-06 · CF-S-03 · 05 · 06 · F-PSS-02 · 04 | 단위 · DB · feature | ✅ |
+| 「누가 할 수 있나요?」 — 휴대폰 시트 · 키보드만 · 영어 · 대화의 `who_can` | 피드백 06:59 | F-PSS-02 · 03 · CF-W-01 · CF-K-09 | feature · DB | ✅ |
+| 문서 단계 — 워드 초안 쓰기 → 편집기에서 고침 → 서버의 파일로 냄 · 최대화 · 쓰는 중 · 멈춤 · 쓰는 이 없음 · 영상은 재생기 | 피드백 06:55 | CF-D-01 · 02 · CF-K-07 · F-PSS-01 · 05 | DB · 단위 · feature | ✅(모델은 대역, 편집기는 실제) |
+| 에이전트가 하는 일 — 사실 먼저, 모델 요약은 30초에 한 번 · 접힌 목록 | 피드백 07:21 | CF-P-01 · CF-K-08 · F-PSS-06 | DB · 단위 · feature | ✅(모델은 대역) |
+| 채팅 카드도 같은 화면으로 냄 · 맡지 않은 사람에게는 읽기와 까닭 | 설계 D8 | F-PSS-07 | feature | ✅ |
+| 실제 completion 의 이름 짓기 · 식 읽기로 끝까지 | — | — | 운영 확인 | ✗ |
+| 실제 모델이 만든 단계 화면 · 워드 초안 | — | — | 남은 일 | ✗ |
+

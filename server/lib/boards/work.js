@@ -19,6 +19,10 @@ import * as R from './rules.js'
 import * as W from './workRules.js'
 import * as PJ from './projects.js'
 import { isMapSnapshot } from '../ontology/classic.js'
+import { allowed, explainMay, holds, holdersIn, whyNot } from './permits.js'
+import { adminsOf, personIds } from './wayRoles.js'
+import { whoText } from './whoCan.js'
+import { deliverableOf, extOf, fileOf, showAs, uploadedBy, writerOf } from './deliverable.js'
 
 const T = () => config.tenantId
 export class WorkError extends Error {
@@ -40,6 +44,9 @@ const TODO_SQL = `select t.id::text as id, t.proc_inst_id, t.activity_id from to
 // an agent's step is running while a worker holds it (lib/processes.js agentRunning — the instance page's 「실행 중」)
 const running = (t) => !!t?.agent_orch && !['DONE', 'CANCELLED'].includes(t.status) &&
   (t.draft_status === 'STARTED' || !!t.consumer || (t.lease_until && new Date(t.lease_until) > new Date()))
+
+// Lite writes the step's document now (writeDocument): held on the work item itself until then, so every server and every screen knows
+const writing = (t) => !!t && !['DONE', 'SUBMITTED', 'CANCELLED'].includes(String(t.status)) && !!t.lease_until && new Date(t.lease_until) > new Date()
 
 async function held(ids, deps) {
   if (!ids.length) return new Set()
@@ -96,13 +103,13 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
   const base = { board: isMap ? null : def.id, mapBoard: mc?.proc || null, map: isMap ? { caseId: mc?.id || null, engine: mc?.engine || (v.def ? 'bpm' : 'map') } : null,
     project, linkedElsewhere: !!linked && !project, parallel: where.closed ? [] : where.stages.map((k) => ({ key: k, name: columns.find((c) => c.key === k)?.name || k, mine: mineAt.has(k) })) }
   // (a map case's request — on its row, no 요청 접수 step carries it: the oldest input)
-  const historyAll = (opts) => { const h = W.historyOf(todos, forms, opts); const r = mc && !v.def ? W.requestTab(mc.request, new Date(v.inst.start_date || 0).getTime() || null) : null; return r ? [...h, r] : h }
+  const historyAll = (opts) => { const h = W.historyOf(todos, forms, { ...opts, outputs: Object.fromEntries((def.steps || []).map((x) => [x.id, x.outputs || []])) }); const r = mc && !v.def ? W.requestTab(mc.request, new Date(v.inst.start_date || 0).getTime() || null) : null; return r ? [...h, r] : h }
   // a discarded case (버림 — Classic is_deleted; its trash can bring it back): read only — nothing is moved on, sent, handed in or told
   if (v.inst.is_deleted) return { instance, work: { ...base, parallel: [], state: 'discarded', reason: { code: 'discarded', at: new Date(v.inst.deleted_at || v.inst.updated_at || 0).getTime() || null }, actions: [], history: historyAll(), canDiscard: false } }
-  if (!key) return { instance, work: { ...base, state: 'closed', reason: { code: 'closed', at: new Date(v.inst.end_date || v.inst.updated_at || 0).getTime() || null }, actions: [], history: historyAll(), canDiscard: false } }
+  if (!key) return { instance, work: { ...base, state: 'closed', reason: { code: 'closed', at: new Date(v.inst.end_date || v.inst.updated_at || 0).getTime() || null, ...W.rejectedOf(mc?.history) }, actions: [], history: historyAll(), canDiscard: false } }
 
   const t0 = W.newestTodo(todos, key)
-  const d = t0 ? await P.getTodo(t0.id).catch(() => null) : null
+  const d = t0 ? await P.getTodo(t0.id, { ui: false }).catch(() => null) : null
   // (a map case's work items are read with the case's steps — the row as the engine keeps it adds the draft, the worker's hold, the lines sent)
   const t = t0 && d?.todo ? { ...d.todo, ...t0 } : t0
   // the step: the definition's; a map case's from its step record (mapengine.js todoView — 지시 · 완료 기준 · 역할 as the map gave them)
@@ -110,14 +117,15 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
   const isMine = !!t && !heldIds.has(String(t.id)) && isMyStep(t, user, R.reachedOf(t, inst))
   const isHeld = !!t && heldIds.has(String(t.id))
   const reason = W.explain({ inst, step, todo: t, mine: isMine, held: isHeld, running: running(t), others: todos })
-  const involved = (v.inst.participants || []).map(String).includes(String(user.id)) || R.holdersOf(t?.user_id).some((x) => x === String(user.id) || x === user.email)
+  const involved = (v.inst.participants || []).map(String).includes(String(user.id)) || holds(user, t)
   // the map's 「진행」 for a step it holds: its step record (lib/ontology/runmode.js decide takes a waiting one, once someone holds it), for the
   // case's owner or an administrator
   let release = null
+  let controls = null
   if (mc && reason.code === 'held') {
     const [g] = await q(`select id::text as id, state, why from pro_case_steps where todo_id::text=$1 and tenant_id=$2 order by created_at desc limit 1`, [String(t.id), T()]).catch(() => [])
     const RM = await mod(deps, 'runmode', '../ontology/runmode.js')
-    const as = await RM.controlOf(user, { started_by: mc.started_by }).catch(() => null)
+    const as = controls = await RM.controlOf(user, { started_by: mc.started_by }).catch(() => null)
     const unbound = (g?.why || []).includes('unbound')
     if (unbound) reason.unbound = true
     // (a case someone stopped on the map: its 「진행」 is refused until 「이어 가기」 — runmode.decide; the button waits for that, the line says so)
@@ -126,6 +134,18 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
     release = g ? { stepId: g.id, ready: g.state === 'waiting' && !unbound && !run?.paused, mayControl: !!as } : null
   }
   const form = d?.form || null
+  // a case the map runs through a snapshot definition: its first step after 요청 접수 opens with the request too (a map-run one: todoView)
+  const values = d?.values || {}
+  const request = isMine && v.def && mc && step.name === mc.entry_task && !t.draft && !t.output && !W.agentWrites(t) ? W.intakeValue(form, mc.request, values) : null
+  const opened = request ? { ...values, ...request } : values
+  // the step's input screen (lib/stepUi — A2UI): its fields, and a button for each way out the server read from the definition (change
+  // process-board-case-flow D8). The map's split is read from the map now (mapengine.js decisionOf); not read just now: said so, and nothing is
+  // handed in — a plain 승인 would let the engine choose without telling. Someone else's step: the same screen, its buttons off (may, below)
+  const U = await mod(deps, 'stepUi', '../stepUi/index.js')
+  const screen = t && !isHeld && R.OPEN_TODO.includes(String(t.status)) ? await U.viewFor(d?.todo || t, { me: user, holder: isMine, forms: true, may: isMine, values: opened, ...(deps.mapengine ? { mapWays: deps.mapengine.decisionOf } : {}) })
+    .catch((e) => { console.warn('[work] screen', e.message); return { waysFailed: true } }) : {}
+  const waysFailed = isMine && !!screen.waysFailed
+  const ways = isMine && !v.def && mc && screen.ways?.length > 1 ? screen.ways : null
   const holderIds = R.holdersOf(t?.user_id).filter((x) => /^[0-9a-f-]{36}$/i.test(x))
   const names = await people(holderIds).catch(() => new Map())
   if (reason.code === 'agent_failed' && t) {
@@ -141,20 +161,44 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
   const agentWrites = !isMap && W.agentWrites(t)
   // the agent writes the step's draft now: a new draft not taken yet, a worker on it, or a 「피드백 보내기」 waiting for the worker (FB_REQUESTED);
   // a map step's: while its worker is on it
-  const drafting = !!t && isMine && W.agentWrites(t) && (running(t) || (!isMap && (t.draft_status === 'FB_REQUESTED' || (!t.draft && !t.draft_status && String(t.status) === 'IN_PROGRESS'))))
+  const drafting = !!t && isMine && (writing(t) || W.agentWrites(t) && (running(t) || (!isMap && (t.draft_status === 'FB_REQUESTED' || (!t.draft && !t.draft_status && String(t.status) === 'IN_PROGRESS')))))
+  // the file the step leaves (deliverable.js): what is there of it now — the draft's (the reviewer's saved edits are in it), or what was handed in
+  const closedStep = !!t && ['DONE', 'SUBMITTED'].includes(String(t.status))
+  const unwritten = !!t && W.agentWrites(t) && !t.draft && !t.draft_status && String(t.status) === 'IN_PROGRESS'
+  const doc = t ? deliverableOf({ step, form, values, drafting: !closedStep && (drafting || running(t) || writing(t) || unwritten), failed: String(t.draft_status || '') === 'FAILED' }) : null
+  // who may do what here (permits.js — the server's own refusals read the same table), with the names behind it: for this person, read now
+  const offered = [...W.offeredFor(reason.code, { admin, cancelled: !!reason.cancelled, map: isMap, release: !!release?.ready })]
+  if (screen.uiPlain || waysFailed) offered.push('decide')
+  if (screen.uiPlain && !isHeld) offered.push('feedback')
+  if (doc && screen.uiPlain) offered.push('document')
+  offered.push('ask')
+  if (!isMap) offered.push('discard')
+  const is = { holder: isMine, admin, party: involved, opener: mineAt.size > 0, starter: controls === 'owner', linked: !!project }
+  const named = async (ids) => { const list = [...new Set(ids.map(String))]; const m = await people(list).catch(() => new Map()); return list.map((x) => ({ id: m.get(x) ? x : null, name: m.get(x)?.name || '' })).filter((x) => x.name) }
+  const agents = new Set((await q('select id::text as id from users where tenant_id=$1 and is_agent and id::text = any($2)', [T(), holdersIn(t?.user_id)]).catch(() => [])).map((u) => u.id))
+  const who = {
+    holder: await named((await personIds(holdersIn(t?.user_id))).filter((x) => !agents.has(x))),
+    admin: await adminsOf(),
+    party: await named((v.inst.participants || []).map(String)),
+    opener: await named(await personIds(open.filter((x) => !heldIds.has(String(x.id)) && !(x.agent_orch && String(x.agent_mode || '').toUpperCase() === 'COMPLETE')).flatMap((x) => holdersIn(x.user_id)))),
+    starter: mc?.started_by ? await named([mc.started_by]) : [],
+  }
+  // (the decision, and each way narrowed to a role: wayRoles.js mayDecide — read with the screen)
+  const may = { ...Object.fromEntries(offered.map((a) => [a, explainMay(a, is, { people: who, role: step.role || '', me: user })])), ...(screen.may || {}) }
   return {
     instance,
     work: {
       ...base,
-      state: isMine ? 'mine' : 'view',
+      state: isMine ? 'mine' : 'view', may, offered, screen, doc,
       step: { id: step.id, name: step.name, kind: step.kind, role: step.role || '', description: step.description || '', instruction: step.instruction || '' },
+      formId: screen.formId || form?.id || step.formId || 'defaultform', heldBy: t?.user_id ?? null, agentBusy: running(t) || writing(t),
       todoId: t ? String(t.id) : null, todoStatus: t?.status || null, agentMode: t?.agent_mode || null,
       reason, actions: W.actionsFor(reason.code, { admin, involved, cancelled: !!reason.cancelled, map: isMap, release: !!(release?.ready && release.mayControl) }),
       ...(release ? { release } : {}),
       holders, since: R.enteredAt(todos, key, inst),
       // what the agent drafted (a draft step), the values the form opens with (the draft, or what was handed in) and the form itself
       draft: W.draftOf(t, form), draftAt: t?.updated_at || null, drafting,
-      values: d?.values || {}, form: form ? { id: form.id, fields: form.fields || [] } : null, choice: choicesOf(form),
+      values: opened, form: form ? { id: form.id, fields: form.fields || [] } : null, choice: choicesOf(form), ways, waysFailed,
       checkpoints: step.checkpoints || [],
       // the earlier steps' outputs, one tab each (newest first — not this step's own work item; a map case's request the oldest)
       history: historyAll({ exclude: t?.id }),
@@ -176,6 +220,7 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
 export async function resend(user, todoId, deps = {}) {
   const t = await todoOf(todoId)
   const { work } = await workAt(user, t, deps)
+  if (work.offered?.includes('resend') && !work.may.resend.ok) throw fail(403, work.may.resend.why, 'not_allowed')
   if (work.todoId !== t.id || !work.actions?.includes('resend')) throw fail(409, L('이 건은 지금 다시 진행할 수 없어요. 화면을 다시 읽었어요.', "This case can't be moved on from here now. The screen was read again."), 'not_stuck')
   const E = await mod(deps, 'engine', '../engine.js')
   await E.resubmitTodo({ me: user, todoId: t.id })
@@ -190,8 +235,7 @@ export async function notifyStuck(user, instId, { step = '' } = {}, deps = {}) {
   const { instance, work } = await workOf(user, instId, { asked: String(step || '') }, deps)
   if (work.state === 'discarded') throw discarded()
   if (!work.actions?.includes('notify')) throw fail(409, L('이 건은 알릴 일이 없어요.', 'Nothing to tell about this case.'), 'not_stuck')
-  const admins = await q(`select u.id::text as id from users u join pro_team_members m on m.user_id=u.id and m.tenant_id=u.tenant_id
-                          where u.tenant_id=$1 and u.is_admin and not coalesce(u.is_agent,false)`, [T()]).catch(() => [])
+  const admins = await adminsOf()
   const { notifyUser } = await mod(deps, 'notify', '../notify.js')
   const name = instance.inst.display_name || instance.inst.proc_inst_name || instance.def?.name || instId
   const url = `/routines/${encodeURIComponent(instId)}/work?step=${encodeURIComponent(work.step?.id || '')}`
@@ -215,7 +259,7 @@ export async function setProject(user, instId, projectId, deps = {}) {
   const id = await (await mod(deps, 'mapBoard', './mapBoard.js')).projectKeyOf(shown)
   // taking it off or moving it to another project: whoever may see the case and is in its project now (or the administrator)
   const linked = (await PJ.linksOf([id])).get(id)
-  if (linked && linked !== String(projectId || '') && !(await isAdmin(user)) && !(await PJ.myProjects(user)).has(linked)) throw fail(403, L('지금 묶인 프로젝트에 들어가 있는 사람만 풀거나 옮길 수 있어요.', 'Only people in the project it is on now can take it off or move it.'), 'not_member')
+  if (linked && linked !== String(projectId || '') && !allowed('unlink', { admin: await isAdmin(user), linked: (await PJ.myProjects(user)).has(linked) })) throw fail(403, whyNot('unlink'), 'not_member')
   // (written only if it is still on the project checked here — design 「여러 사용자」)
   if (projectId) return { project: await PJ.setLink(user, id, String(projectId), 'manual', { was: linked || null }) }
   await PJ.setLink(user, id, null, 'manual', { was: linked || null })
@@ -233,14 +277,14 @@ const REDRAFT_SYSTEM = () => L(
 사람의 말대로 양식의 값을 고쳐 JSON 으로만 답하세요: {"values": {<칸 key>: 값}, "note": "<사람에게 한두 문장 — 무엇을 고쳤는지 또는 물음의 답>", "met": [<지금 값이 채운 체크포인트 글 그대로>]}.
 - values 에는 양식의 칸 key 만 넣습니다. 고르기 칸은 보기 가운데 하나만, 숫자 칸은 숫자만.
 - 사람이 쓴 값은 고치라고 하지 않으면 그대로 둡니다.
-- 사람이 묻기만 하면 values 는 지금 값 그대로 두고 note 에 답합니다.
+- 사람이 묻기만 하면 values 는 지금 값 그대로 두고 note 에 답합니다. 누가 무엇을 할 수 있는지 물으면 입력의 who_can 만 보고 답합니다.
 - 앞 단계 산출물에 없는 사실을 지어내지 않습니다. 모르면 note 에 무엇이 필요한지 말합니다.`,
   `You are an agent helping a person finish one step of a business process. What the person hands in is the step's form.
 Input: the step (name, instruction, checkpoints), the form's fields (key, name, type, options), the values on screen now, the earlier steps' outputs, and what the person said.
 Change the form's values as the person says and answer only with JSON: {"values": {<field key>: value}, "note": "<one or two sentences to the person — what you changed, or the answer to their question>", "met": [<the checkpoints the values now meet, word for word>]}.
 - values holds only the form's field keys. A choice field takes one of its options only, a number field a number only.
 - Keep what the person wrote unless they ask to change it.
-- If the person only asks something, keep values as they are and answer in note.
+- If the person only asks something, keep values as they are and answer in note. If they ask who may do what, answer from who_can in the input only.
 - Do not make up facts the earlier outputs do not have. If something is missing, say in note what is needed.`)
 
 // the earlier steps' outputs as the model reads them (the tabs' text — files by name)
@@ -251,22 +295,42 @@ const todoOf = async (todoId) => {
   return t
 }
 
-export async function redraft(user, todoId, { ask = '', values = {} } = {}, deps = {}) {
+// What the person fills in on this step now, as the model reads it: the step's form, or — when its input screen was made for it (lib/stepUi) and is
+// the one on screen (surface: its id) — that screen's fields. → {fields, clean(proposed, before) → {values, changed}}
+async function fieldsOf(work, surface) {
+  const S = work.screen || {}
+  const cs = S.ui?.createSurface
+  if (S.uiMode !== 'full') { const fields = work.form?.fields || []; return { fields, clean: (p, before) => W.cleanRedraft(fields, before, p) } }
+  const V = await import('../stepUi/values.js')
+  const shown = cs && String(surface || '') === cs.surfaceId ? S.ui : S.uiPlain
+  if (!shown) return { fields: [], clean: (p, before) => ({ values: before, changed: [] }) }
+  const TYPE = { TextField: 'textarea', CheckBox: 'boolean', ChoicePicker: 'multiselect', DateTimeInput: 'date', Slider: 'number' }
+  const fields = V.inputsOf(shown.createSurface).map(({ c, key }) => ({ key, text: typeof c.label === 'string' ? c.label : key, type: c.variant === 'number' ? 'number' : TYPE[c.component], ...(c.options ? { items: c.options.map((o) => ({ [o.value]: o.label })) } : {}) }))
+  return { fields, clean: (p, before) => {
+    // (a choice is a list on the screen; a model may answer with the one value)
+    const asked = Object.fromEntries(Object.entries(p || {}).map(([k, v]) => { const f = fields.find((x) => x.key === k); return [k, f?.type === 'multiselect' && v != null && !Array.isArray(v) ? [String(v)] : f?.type === 'number' && typeof v === 'number' ? String(v) : v] }))
+    const got = V.cleanSome(shown, asked).values
+    const changed = Object.keys(got).filter((k) => JSON.stringify(got[k]) !== JSON.stringify(before[k] ?? ''))
+    return { values: { ...before, ...got }, changed }
+  } }
+}
+
+export async function redraft(user, todoId, { ask = '', values = {}, surface = '' } = {}, deps = {}) {
   const words = String(ask || '').trim().slice(0, 2000)
   if (!words) throw fail(400, L('무엇을 고칠지 적어 주세요.', 'Say what to change.'), 'empty')
   const t = await todoOf(todoId)
   const { instance, work } = await workAt(user, t, deps)
-  if (work.todoId !== t.id || work.state !== 'mine') throw fail(403, L('이 단계를 낼 사람만 초안을 고칠 수 있어요.', 'Only the person who hands this step in can change its draft.'), 'not_yours')
+  if (work.todoId !== t.id || !allowed('feedback', { holder: work.state === 'mine' })) throw fail(403, L('이 단계를 낼 사람만 초안을 고칠 수 있어요.', 'Only the person who hands this step in can change its draft.'), 'not_yours')
   const S = await mod(deps, 'store', '../store.js')
   await S.addMessage(user.id, instance.threadId, 'user', 'text', { text: words })
-  const fields = work.form?.fields || []
+  const { fields, clean } = await fieldsOf(work, surface)
   const before = { ...work.values, ...(values && typeof values === 'object' ? values : {}) }
   const inputs = earlierText(work.history)
   const payload = {
     step: { name: work.step.name, instruction: work.step.instruction || work.step.description || '', checkpoints: work.checkpoints },
     fields: fields.map((f) => ({ key: f.key, name: f.text || f.key, type: String(f.type || 'text').replace(/-field$/, ''), ...(f.items ? { options: f.items } : {}) })),
     values: Object.fromEntries(fields.map((f) => [f.key, before[f.key] ?? ''])),
-    earlier: inputs, said: words,
+    earlier: inputs, who_can: whoText(work), said: words,
   }
   const LLM = await mod(deps, 'llm', '../llm.js')
   let out
@@ -278,13 +342,113 @@ export async function redraft(user, todoId, { ask = '', values = {} } = {}, deps
     await S.addMessage(user.id, instance.threadId, 'agent', 'text', { text: msg }).catch(() => {})
     throw fail(502, msg, 'model')
   }
-  const { values: next, changed } = W.cleanRedraft(fields, before, out?.values || {})
+  const { values: next, changed } = clean(out?.values || {}, before)
   const met = (Array.isArray(out?.met) ? out.met : []).map(String).filter((x) => work.checkpoints.includes(x))
   const label = (k) => fields.find((f) => f.key === k)?.text || k
   const note = String(out?.note || '').trim().slice(0, 1200)
   const tail = changed.length ? L(`\n\n고친 칸: ${changed.map(label).join(' · ')} — 화면의 출력에 채웠어요. 확인하고 결정해 주세요.`, `\n\nChanged: ${changed.map(label).join(' · ')} — filled into the output on screen. Check it and decide.`) : ''
   await S.addMessage(user.id, instance.threadId, 'agent', 'text', { text: (note || L('그대로 두었어요.', 'I left it as it was.')) + tail })
   return { values: next, changed, met, note }
+}
+
+// ---------- 파일을 내는 단계의 초안 (deliverable.js, design.md D11) ----------
+// The reviewer's edits and a draft written again are kept on the work item itself (todolist.draft, under the step's form): the file handed in is the
+// one kept here (stepUi withFile), whoever opens the step next — a handover, another device — sees the same one. The files before it stay listed
+// (documentVersions). Only the step's person, only while it is open, and only if the step is still theirs when it is written.
+async function keepOnDraft(t, work, user, values) {
+  const formId = work.formId
+  const [ok] = await q(`update todolist set draft = (case when jsonb_typeof(draft) = 'object' then draft else '{}'::jsonb end)
+                               || jsonb_build_object($2::text, (case when jsonb_typeof(draft->$2::text) = 'object' then draft->$2::text else '{}'::jsonb end) || $3::jsonb), updated_at = now()
+                        where id::text=$1 and tenant_id=$4 and status::text not in ('DONE','SUBMITTED','CANCELLED') and user_id is not distinct from $5 returning id`, [t.id, formId, JSON.stringify(values), T(), work.heldBy])
+  if (!ok) throw fail(409, L('이 단계가 그사이 바뀌었어요 — 화면을 다시 읽어 주세요.', 'This step changed meanwhile — read the screen again.'), 'moved')
+}
+const versionsWith = (work, user) => [...(Array.isArray(work.values?.documentVersions) ? work.values.documentVersions : []), ...(work.doc?.file ? [{ ...work.doc.file, at: new Date().toISOString(), by: String(user.id) }] : [])].slice(-20)
+async function openDocument(user, todoId, deps) {
+  const t = await todoOf(todoId)
+  const r = await workAt(user, t, deps)
+  const { work } = r
+  if (work.todoId !== t.id || !allowed('document', { holder: work.state === 'mine' })) throw fail(403, whyNot('document'), 'not_yours')
+  if (!work.doc) throw fail(409, L('이 단계는 파일을 내는 단계가 아니에요.', 'This step leaves no file.'), 'no_document')
+  return { t, ...r }
+}
+
+// The editor saved: its copy (put beside the file it opened — OfficeEditorFrame) becomes the step's file. Only a copy of that file: in the same
+// folder of the same store, of the same format — an address of anywhere else is refused. uploaded: a file of theirs instead (POST /files keeps it in
+// their own folder of this company's store) — for a step with no draft yet, or a format the agent does not write.
+export async function keepDocument(user, todoId, { url = '', name = '', uploaded = false } = {}, deps = {}) {
+  const { t, work } = await openDocument(user, todoId, deps)
+  const now = work.doc.file
+  if (uploaded) {
+    if (!uploadedBy(user, url)) throw fail(400, L('내가 올린 파일만 넣을 수 있어요.', 'Only a file you uploaded can be used.'), 'not_uploaded')
+    const file = { name: String(name || '').trim().slice(0, 200) || fileOf({ url }).name, url: String(url) }
+    await keepOnDraft(t, work, user, { [work.doc.key]: file, documentVersions: versionsWith(work, user) })
+    return { file }
+  }
+  const beside = (() => {
+    try {
+      const a = new URL(String(url)), b = new URL(now.url), dir = (u) => u.pathname.slice(0, u.pathname.lastIndexOf('/') + 1)
+      return a.origin === b.origin && dir(a) === dir(b) && extOf(a.pathname) === extOf(b.pathname)
+    } catch { return false }
+  })()
+  if (!now || !beside) throw fail(400, L('이 단계의 파일을 고친 사본만 넣을 수 있어요.', "Only an edited copy of this step's file can be kept."), 'not_a_copy')
+  const file = { name: now.name, url: String(url) }
+  if (file.url !== now.url) await keepOnDraft(t, work, user, { [work.doc.key]: file, documentVersions: versionsWith(work, user) })
+  return { file }
+}
+
+// a file's own words, for the writer that rewrites it (none for a kind docFacts does not read)
+async function wordsOfFile(file) {
+  if (showAs(file.name) !== 'editor') return ''
+  const { docFacts } = await import('../ontology/formats.js')
+  const r = await fetch(file.url, { signal: AbortSignal.timeout(30_000) })
+  if (!r.ok) throw new Error(`document ${r.status}`)
+  return ((await docFacts(file.name, Buffer.from(await r.arrayBuffer())))?.body || []).join('\n').slice(0, 12_000)
+}
+
+// Lite writes the draft itself — a first one (no agent, or its try stopped), or one written again from the reviewer's feedback, from the text of the
+// file as it is now (their edits included), by the writer of its format (deliverable.js writers: Word is Lite's own; another module adds its own). Kept as the step's file; nothing is handed in.
+export async function writeDocument(user, todoId, { ask = '' } = {}, deps = {}) {
+  const { t, instance, work } = await openDocument(user, todoId, deps)
+  const doc = work.doc
+  if (doc.state === 'drafting') throw busyWriting()
+  // (a format nobody writes here says so — deliverable.js registerWriter; a file field without a format gets a Word file)
+  const write = writerOf(doc.format || 'docx')
+  if (!write) throw fail(409, L('이 형식은 에이전트가 초안을 쓰지 않아요 — 파일을 올려 주세요.', "The agent doesn't write drafts in this format — upload the file."), 'format')
+  // One writing at a time per work item, on every server: held on its own row, for as long as a writing may take (a server that stopped halfway lets
+  // it go by itself). A step its agent is writing, is to write again or has not picked up yet is the agent's (deliverable.js docOfTodo reads the same).
+  const [hold] = await q(`update todolist set lease_until = now() + make_interval(secs => $3) where id::text=$1 and tenant_id=$2 and status::text not in ('DONE','SUBMITTED','CANCELLED')
+                            and (lease_until is null or lease_until < now()) and coalesce(draft_status::text,'') not in ('STARTED','FB_REQUESTED')
+                            and (coalesce(agent_orch::text,'none') like 'none%' or draft is not null or draft_status is not null) returning lease_until::text as until`, [t.id, T(), WRITE_SECONDS])
+  if (!hold) throw busyWriting()
+  try { return await writeHeld(user, { t, instance, work, doc, write, ask }, deps) } finally {
+    await q(`update todolist set lease_until = null where id::text=$1 and lease_until = $2::timestamptz`, [t.id, hold.until]).catch((e) => console.warn('[work] document', e.message))
+  }
+}
+const WRITE_SECONDS = 300
+const busyWriting = () => fail(409, L('에이전트가 지금 이 문서를 쓰는 중이에요 — 끝난 뒤 해 주세요.', 'The agent is writing this document now — try when it is done.'), 'drafting')
+async function writeHeld(user, { t, instance, work, doc, write, ask }, deps) {
+  const words = String(ask || '').trim().slice(0, 4000)
+  const S = await mod(deps, 'store', '../store.js')
+  if (words) await S.addMessage(user.id, instance.threadId, 'user', 'text', { text: L(`피드백 · ${words}`, `Feedback · ${words}`) })
+  let out, text = ''
+  try {
+    if (doc.file) text = await wordsOfFile(doc.file)
+    const [todo] = await q('select * from todolist where id::text=$1', [t.id])
+    out = await write({ todo, ask: words, step: { name: work.step.name, instruction: work.step.instruction || '', description: work.step.description || '', checkpoints: work.checkpoints, label: doc.label || '',
+      earlier: earlierText(work.history), history: work.history, file: doc.file || null, text, owner: user.id, threadId: instance.threadId, chatJson: (await mod(deps, 'llm', '../llm.js')).chatJson, publish: (await mod(deps, 'office', '../office.js')).publishBuffer } })
+    if (!fileOf(out)) throw new Error('no document')
+  } catch (e) {
+    console.warn('[work] document', e.message)
+    const msg = L('문서 초안을 쓰지 못했어요 — 모델에 닿지 못했거나 답이 비었어요. 지금 문서는 그대로예요. 잠시 뒤 다시 해 주세요.', "I couldn't write the draft — the model couldn't be reached or answered nothing. The document is as it was. Try again in a moment.")
+    await S.addMessage(user.id, instance.threadId, 'agent', 'text', { text: msg }).catch(() => {})
+    throw fail(502, msg, 'model')
+  }
+  const file = fileOf(out), name = file.name
+  await keepOnDraft(t, work, user, { [doc.key]: file, documentVersions: versionsWith(work, user) })
+  const summary = String(out.summary || '').trim().slice(0, 600)
+  await S.addMessage(user.id, instance.threadId, 'agent', 'text', { text: `${summary ? `${summary}\n\n` : ''}${L(`「${name}」 초안을 ${doc.file ? '고쳐' : ''} 써 두었어요 — 업무 화면에서 열어 확인하고 결정해 주세요.`, `The draft of "${name}" is ${doc.file ? 'rewritten' : 'written'} — open it on the work screen, check it and decide.`)}` })
+  console.log(`[work] document ${t.proc_inst_id} · ${t.id}`)
+  return { via: 'document', file, note: summary }
 }
 
 // ---------- 「피드백 보내기」: the step's output sent back with a line, to be written again ----------
@@ -294,13 +458,15 @@ export async function redraft(user, todoId, { ask = '', values = {} } = {}, deps
 // line as its instruction (deepagents executor 「재작업 요청 — 피드백」); the screen shows the agent writing until the new draft is in. Not while
 // a worker is on it now (a second worker would take it as well). A step without an agent: the conversation's model rewrites the screen's form
 // (redraft above). Only the person whose step it is. Nothing is handed in.
-export async function feedback(user, todoId, { text = '', values = {} } = {}, deps = {}) {
+export async function feedback(user, todoId, { text = '', values = {}, surface = '' } = {}, deps = {}) {
   const words = String(text || '').trim().slice(0, 4000)
   if (!words) throw fail(400, L('보낼 피드백을 적어 주세요.', 'Write the feedback to send.'), 'empty')
   const t = await todoOf(todoId)
   const { instance, work } = await workAt(user, t, deps)
-  if (work.todoId !== t.id || work.state !== 'mine') throw fail(403, L('이 단계를 낼 사람만 피드백을 보낼 수 있어요.', 'Only the person who hands this step in can send feedback.'), 'not_yours')
-  if (!work.agentWrites) return { via: 'model', ...(await redraft(user, todoId, { ask: words, values }, deps)) }
+  if (work.todoId !== t.id || !allowed('feedback', { holder: work.state === 'mine' })) throw fail(403, L('이 단계를 낼 사람만 피드백을 보낼 수 있어요.', 'Only the person who hands this step in can send feedback.'), 'not_yours')
+  // (no agent of the engine's writes this step: a step that leaves a document has the document written again, any other its fields filled again)
+  if (!work.agentWrites && work.doc?.file && work.doc.writes) return writeDocument(user, todoId, { ask: words }, deps)
+  if (!work.agentWrites) return { via: 'model', ...(await redraft(user, todoId, { ask: words, values, surface }, deps)) }
   if (work.drafting) throw fail(409, L('에이전트가 지금 이 단계를 쓰는 중이에요 — 끝난 뒤 보내 주세요.', 'The agent is writing this step now — send it when it is done.'), 'drafting')
   const entry = { time: new Date().toISOString(), content: words, user_id: String(user.id) }
   const [ok] = await q(`update todolist set feedback = (case when jsonb_typeof(feedback) = 'array' then feedback else '[]'::jsonb end) || jsonb_build_array($2::jsonb),
@@ -324,11 +490,13 @@ const ASK_SYSTEM = () => L(
 입력: 건과 프로세스 이름, 지금 단계(이름 · 지시 · 체크포인트 · 지금 상태와 까닭 · 담당), 이 단계의 출력(초안이나 낸 값), 앞 단계들의 산출물, 그리고 물음.
 JSON 으로만 답하세요: {"answer": "<물음의 답 — 세 문장 안팎, 입력에 있는 사실만>"}.
 - 입력에 없는 사실을 지어내지 않습니다. 모르면 무엇을 보면 알 수 있는지 말합니다.
+- 누가 무엇을 할 수 있는지 물으면 입력의 who_can 만 보고 답합니다.
 - 값을 고치거나 단계를 내지 않습니다. 고치게 하려면 「피드백 보내기」를 쓰라고 알려 줍니다.`,
   `You are an agent looking at one case of a business process with a person, who asks about the case's step now.
 Input: the case and process names, the step now (name, instruction, checkpoints, its state and why, who holds it), the step's output (the draft or what was handed in), the earlier steps' outputs, and the question.
 Answer only with JSON: {"answer": "<the answer — about three sentences, only facts the input has>"}.
 - Do not make up facts the input does not have. If you do not know, say what would tell.
+- If they ask who may do what, answer from who_can in the input only.
 - You change no value and hand nothing in. To have it changed, tell them to use "Send feedback".`)
 
 export async function ask(user, instId, { text = '', step = '' } = {}, deps = {}) {
@@ -341,7 +509,7 @@ export async function ask(user, instId, { text = '', step = '' } = {}, deps = {}
     case: instance.inst?.display_name || instance.inst?.proc_inst_name || '', process: instance.def?.name || '',
     step: work.step ? { name: work.step.name, instruction: work.step.instruction || work.step.description || '', checkpoints: work.checkpoints || [], state: work.state, why: work.reason?.code || '', holders: work.holders || [] } : null,
     output: work.draft?.values || work.output || work.values || {},
-    earlier: earlierText(work.history || []), question: words,
+    earlier: earlierText(work.history || []), who_can: whoText(work), question: words,
   }
   const LLM = await mod(deps, 'llm', '../llm.js')
   let out
@@ -367,7 +535,7 @@ export async function discard(user, instId, { reason = '' } = {}, deps = {}) {
   const { instance, work } = await workOf(user, instId, {}, deps)
   if (work.state === 'discarded') throw discarded()
   if (work.state === 'map' || work.map) throw fail(409, L('회사 프로세스 지도의 건은 버리지 않고 그 건 화면에서 멈춰요.', "A case of the company's process map is not discarded — it is stopped on its own page."), 'map')
-  if (!work.canDiscard) throw fail(403, L('관리자나 지금 이 건의 단계를 맡은 사람만 버릴 수 있어요.', 'Only an administrator or someone with a step of this case now can discard it.'), 'not_allowed')
+  if (!work.canDiscard) throw fail(403, whyNot('discard'), 'not_allowed')
   const id = instance.inst.proc_inst_id
   const { cancelSet } = await import('../enums.js')
   // one statement (one transaction): the case is marked gone and its open steps stop together, or neither — and only once (two people
