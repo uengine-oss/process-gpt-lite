@@ -1,0 +1,16 @@
+{
+  "id": "company_software_factory_a_notice_form",
+  "step": "a_notice",
+  "fields": [
+    {
+      "key": "sent_where",
+      "text": "보낸 곳",
+      "type": "text"
+    },
+    {
+      "key": "sent_on",
+      "text": "보낸 날",
+      "type": "date"
+    }
+  ]
+}

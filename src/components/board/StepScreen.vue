@@ -23,15 +23,19 @@ const props = defineProps({
   viewOnly: Boolean,
   // the chat's card: its title, and 「제출」 on a step with one way on
   card: Boolean, title: String, subtitle: String,
+  // the step's file: drawn by its own part (StepDocument), not once more among the form's fields
+  docKey: { type: String, default: '' },
 })
 const emit = defineEmits(['submit', 'help', 'failed'])
 const formRef = ref(null), surf = ref(null)
 const ways = computed(() => props.screen.ways || [])
 const wayOf = (e) => ways.value.find((w) => w.event === e) || null
-// the form's fields without the choice — the choice is the buttons (screen.wayField)
+// the form's fields without the choice — the choice is the buttons (screen.wayField) — nor the reason a way asks for (its own box below) or the file
+const asksWhy = computed(() => (props.form?.fields || []).some((f) => f.key === 'decision') && props.screen.wayField === 'decision')
 // (fields picked from the company's tables — screen.refs, server stepUi/refs.js: drawn here, above the screen, whoever made it)
 const refs = computed(() => props.screen.refs || [])
-const fields = computed(() => (props.screen.uiMode === 'form' ? (props.form?.fields || []).filter((f) => f.key !== props.screen.wayField).map((f) => refs.value.find((r) => r.key === f.key) || f) : refs.value))
+const own = (f) => f.key !== props.screen.wayField && !(asksWhy.value && f.key === 'decision_reason') && f.key !== props.docKey
+const fields = computed(() => (props.screen.uiMode === 'form' ? (props.form?.fields || []).filter(own).map((f) => refs.value.find((r) => r.key === f.key) || f) : refs.value))
 const lone = computed(() => ways.value.length === 1 && ways.value[0].value === undefined)
 
 // ---------- which screen, and what is typed on it ----------

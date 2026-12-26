@@ -1,0 +1,35 @@
+{
+  "id": "company_software_factory_a_announce_form",
+  "step": "a_announce",
+  "fields": [
+    {
+      "key": "announce_text",
+      "text": "알리는 글",
+      "type": "textarea"
+    },
+    {
+      "key": "explain_video",
+      "text": "설명 영상",
+      "type": "file",
+      "format": "mp4"
+    },
+    {
+      "key": "decision",
+      "text": "결정",
+      "type": "radio",
+      "items": [
+        {
+          "send": "진행"
+        },
+        {
+          "skip": "안 함"
+        }
+      ]
+    },
+    {
+      "key": "decision_reason",
+      "text": "끝내는 까닭",
+      "type": "textarea"
+    }
+  ]
+}

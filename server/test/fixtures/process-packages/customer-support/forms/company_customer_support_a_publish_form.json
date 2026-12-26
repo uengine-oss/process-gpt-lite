@@ -1,0 +1,11 @@
+{
+  "id": "company_customer_support_a_publish_form",
+  "step": "a_publish",
+  "fields": [
+    {
+      "key": "knowledge_place",
+      "text": "둔 곳",
+      "type": "text"
+    }
+  ]
+}

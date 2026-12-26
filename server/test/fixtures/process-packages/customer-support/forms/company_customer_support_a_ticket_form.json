@@ -1,0 +1,47 @@
+{
+  "id": "company_customer_support_a_ticket_form",
+  "step": "a_ticket",
+  "fields": [
+    {
+      "key": "company",
+      "text": "고객사",
+      "type": "text"
+    },
+    {
+      "key": "site",
+      "text": "현장",
+      "type": "text"
+    },
+    {
+      "key": "subject",
+      "text": "문의 제목",
+      "type": "text"
+    },
+    {
+      "key": "symptom",
+      "text": "증상",
+      "type": "textarea"
+    },
+    {
+      "key": "urgency",
+      "text": "급한 정도",
+      "type": "select",
+      "items": [
+        {
+          "일을 못 함": "일을 못 함"
+        },
+        {
+          "불편함": "불편함"
+        },
+        {
+          "궁금함": "궁금함"
+        }
+      ]
+    },
+    {
+      "key": "evidence",
+      "text": "첨부",
+      "type": "file"
+    }
+  ]
+}

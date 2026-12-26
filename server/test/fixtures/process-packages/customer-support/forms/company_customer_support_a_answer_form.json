@@ -1,0 +1,40 @@
+{
+  "id": "company_customer_support_a_answer_form",
+  "step": "a_answer",
+  "fields": [
+    {
+      "key": "action_plan",
+      "text": "조치안",
+      "type": "textarea"
+    },
+    {
+      "key": "rewrite_note",
+      "text": "고칠 것",
+      "type": "textarea"
+    },
+    {
+      "key": "reply_doc",
+      "text": "답변문",
+      "type": "file",
+      "format": "docx"
+    },
+    {
+      "key": "decision",
+      "text": "결정",
+      "type": "radio",
+      "items": [
+        {
+          "send": "보내기"
+        },
+        {
+          "rewrite": "다시 써 달라"
+        }
+      ]
+    },
+    {
+      "key": "decision_reason",
+      "text": "끝내는 까닭",
+      "type": "textarea"
+    }
+  ]
+}

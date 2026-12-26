@@ -1,0 +1,1016 @@
+{
+  "ops": [
+    {
+      "op": "add_table",
+      "id": "t-customer",
+      "name": "customers",
+      "label": "고객",
+      "desc": "우리와 거래하거나 거래를 이야기하는 회사",
+      "see": "team",
+      "title": "customer-name",
+      "columns": [
+        {
+          "id": "customer-name",
+          "name": "name",
+          "label": "고객사 이름",
+          "kind": "text",
+          "required": true,
+          "sensitive": false
+        },
+        {
+          "id": "customer-industry",
+          "name": "industry",
+          "label": "업종",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "제조",
+              "label": "제조"
+            },
+            {
+              "value": "유통 · 물류",
+              "label": "유통 · 물류"
+            },
+            {
+              "value": "건설",
+              "label": "건설"
+            },
+            {
+              "value": "서비스",
+              "label": "서비스"
+            },
+            {
+              "value": "공공",
+              "label": "공공"
+            },
+            {
+              "value": "그 밖",
+              "label": "그 밖"
+            }
+          ],
+          "sensitive": false
+        },
+        {
+          "id": "customer-site",
+          "name": "site",
+          "label": "주소 · 대표 현장",
+          "kind": "text",
+          "sensitive": false
+        },
+        {
+          "id": "customer-contact_name",
+          "name": "contact_name",
+          "label": "담당자",
+          "kind": "text",
+          "sensitive": true
+        },
+        {
+          "id": "customer-contact",
+          "name": "contact",
+          "label": "연락처",
+          "kind": "text",
+          "sensitive": true
+        },
+        {
+          "id": "customer-grade",
+          "name": "grade",
+          "label": "등급",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "핵심",
+              "label": "핵심"
+            },
+            {
+              "value": "일반",
+              "label": "일반"
+            },
+            {
+              "value": "새 고객",
+              "label": "새 고객"
+            }
+          ],
+          "sensitive": false
+        },
+        {
+          "id": "customer-terms",
+          "name": "terms",
+          "label": "결제 조건",
+          "kind": "text",
+          "sensitive": true
+        },
+        {
+          "id": "customer-state",
+          "name": "state",
+          "label": "거래 상태",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "이야기 중",
+              "label": "이야기 중"
+            },
+            {
+              "value": "거래 중",
+              "label": "거래 중"
+            },
+            {
+              "value": "거래 안 함",
+              "label": "거래 안 함",
+              "ended": true
+            }
+          ],
+          "sensitive": false
+        },
+        {
+          "id": "customer-checked",
+          "name": "checked",
+          "label": "정보 확인",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "ok",
+              "label": "확인함"
+            },
+            {
+              "value": "redo",
+              "label": "다시 적는 중"
+            }
+          ],
+          "sensitive": false
+        }
+      ]
+    },
+    {
+      "op": "add_table",
+      "id": "t-deal",
+      "name": "deals",
+      "label": "영업기회",
+      "see": "case",
+      "title": "deal-deal_name",
+      "columns": [
+        {
+          "id": "deal-customer",
+          "name": "customer_id",
+          "label": "고객사",
+          "ref": "t-customer",
+          "sensitive": false
+        },
+        {
+          "id": "deal-deal_name",
+          "name": "deal_name",
+          "label": "기회 이름",
+          "kind": "text",
+          "sensitive": false
+        },
+        {
+          "id": "deal-product",
+          "name": "product",
+          "label": "제품 · 서비스",
+          "kind": "text",
+          "sensitive": false
+        },
+        {
+          "id": "deal-stage",
+          "name": "stage",
+          "label": "영업 단계",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "propose",
+              "label": "제안"
+            },
+            {
+              "value": "negotiate",
+              "label": "협상 · 견적"
+            },
+            {
+              "value": "approve",
+              "label": "견적 승인"
+            },
+            {
+              "value": "contract",
+              "label": "계약"
+            },
+            {
+              "value": "collect",
+              "label": "수금"
+            },
+            {
+              "value": "care",
+              "label": "유지보수"
+            },
+            {
+              "value": "end",
+              "label": "마침",
+              "ended": true
+            },
+            {
+              "value": "lost",
+              "label": "실주",
+              "ended": true
+            }
+          ],
+          "sensitive": false
+        },
+        {
+          "id": "deal-amount",
+          "name": "amount",
+          "label": "금액",
+          "kind": "money",
+          "unit": "원",
+          "sensitive": false
+        },
+        {
+          "id": "deal-expected_on",
+          "name": "expected_on",
+          "label": "예상 계약일",
+          "kind": "date",
+          "sensitive": false
+        },
+        {
+          "id": "deal-next_action",
+          "name": "next_action",
+          "label": "다음에 할 일",
+          "kind": "text",
+          "sensitive": false
+        },
+        {
+          "id": "deal-contact",
+          "name": "contact",
+          "label": "고객 담당자 · 연락처",
+          "kind": "text",
+          "sensitive": true
+        },
+        {
+          "id": "deal-decision_maker",
+          "name": "decision_maker",
+          "label": "정하는 사람",
+          "kind": "text",
+          "sensitive": true
+        },
+        {
+          "id": "deal-needs",
+          "name": "needs",
+          "label": "고객의 요구",
+          "kind": "longtext",
+          "sensitive": true
+        },
+        {
+          "id": "deal-minutes_doc",
+          "name": "minutes_doc",
+          "label": "회의록",
+          "kind": "file",
+          "sensitive": true
+        },
+        {
+          "id": "deal-solution",
+          "name": "solution",
+          "label": "제안 내용",
+          "kind": "longtext",
+          "sensitive": false
+        },
+        {
+          "id": "deal-delivery_plan",
+          "name": "delivery_plan",
+          "label": "일정",
+          "kind": "text",
+          "sensitive": false
+        },
+        {
+          "id": "deal-proposal_deck",
+          "name": "proposal_deck",
+          "label": "제안서",
+          "kind": "file",
+          "sensitive": true
+        },
+        {
+          "id": "deal-quote_items",
+          "name": "quote_items",
+          "label": "견적 품목",
+          "kind": "longtext",
+          "sensitive": true
+        },
+        {
+          "id": "deal-terms",
+          "name": "terms",
+          "label": "조건",
+          "kind": "longtext",
+          "sensitive": true
+        },
+        {
+          "id": "deal-quote_doc",
+          "name": "quote_doc",
+          "label": "견적서",
+          "kind": "file",
+          "sensitive": true
+        },
+        {
+          "id": "deal-approve_note",
+          "name": "approve_note",
+          "label": "승인 의견",
+          "kind": "longtext",
+          "sensitive": true
+        },
+        {
+          "id": "deal-contract_amount",
+          "name": "contract_amount",
+          "label": "계약 금액",
+          "kind": "money",
+          "unit": "원",
+          "sensitive": false
+        },
+        {
+          "id": "deal-contract_on",
+          "name": "contract_on",
+          "label": "계약일",
+          "kind": "date",
+          "sensitive": false
+        },
+        {
+          "id": "deal-pay_plan",
+          "name": "pay_plan",
+          "label": "지급 회차",
+          "kind": "longtext",
+          "sensitive": true
+        },
+        {
+          "id": "deal-contract_doc",
+          "name": "contract_doc",
+          "label": "계약서 초안",
+          "kind": "file",
+          "sensitive": true
+        },
+        {
+          "id": "deal-care_until",
+          "name": "care_until",
+          "label": "유지보수 끝나는 날",
+          "kind": "date",
+          "sensitive": false
+        },
+        {
+          "id": "deal-care_note",
+          "name": "care_note",
+          "label": "고객 상황",
+          "kind": "longtext",
+          "sensitive": true
+        },
+        {
+          "id": "deal-renew_amount",
+          "name": "renew_amount",
+          "label": "갱신 금액",
+          "kind": "money",
+          "unit": "원",
+          "sensitive": true
+        },
+        {
+          "id": "deal-renew_note",
+          "name": "renew_note",
+          "label": "갱신 이야기",
+          "kind": "longtext",
+          "sensitive": true
+        },
+        {
+          "id": "deal-lost_type",
+          "name": "lost_type",
+          "label": "실주 유형",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "가격",
+              "label": "가격"
+            },
+            {
+              "value": "일정",
+              "label": "일정"
+            },
+            {
+              "value": "경쟁사 선택",
+              "label": "경쟁사 선택"
+            },
+            {
+              "value": "예산 없음",
+              "label": "예산 없음"
+            },
+            {
+              "value": "요구와 맞지 않음",
+              "label": "요구와 맞지 않음"
+            },
+            {
+              "value": "연락이 끊김",
+              "label": "연락이 끊김"
+            },
+            {
+              "value": "그 밖",
+              "label": "그 밖"
+            }
+          ],
+          "sensitive": false
+        },
+        {
+          "id": "deal-lost_why",
+          "name": "lost_why",
+          "label": "실주 까닭",
+          "kind": "longtext",
+          "sensitive": true
+        }
+      ]
+    },
+    {
+      "op": "add_table",
+      "id": "t-payment",
+      "name": "deal_payments",
+      "label": "수금",
+      "see": "case",
+      "title": "payment-instalment",
+      "columns": [
+        {
+          "id": "payment-deal",
+          "name": "deal_id",
+          "label": "영업기회",
+          "ref": "t-deal",
+          "sensitive": false
+        },
+        {
+          "id": "payment-instalment",
+          "name": "instalment",
+          "label": "회차",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "계약금",
+              "label": "계약금"
+            },
+            {
+              "value": "중도금",
+              "label": "중도금"
+            },
+            {
+              "value": "잔금",
+              "label": "잔금"
+            }
+          ],
+          "sensitive": false
+        },
+        {
+          "id": "payment-bill_amount",
+          "name": "bill_amount",
+          "label": "청구 금액",
+          "kind": "money",
+          "unit": "원",
+          "sensitive": false
+        },
+        {
+          "id": "payment-due_on",
+          "name": "due_on",
+          "label": "입금 기한",
+          "kind": "date",
+          "sensitive": false
+        },
+        {
+          "id": "payment-pay_status",
+          "name": "pay_status",
+          "label": "입금 상태",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "받음",
+              "label": "받음"
+            },
+            {
+              "value": "예정",
+              "label": "예정"
+            },
+            {
+              "value": "연체",
+              "label": "연체"
+            }
+          ],
+          "sensitive": false
+        },
+        {
+          "id": "payment-invoice_doc",
+          "name": "invoice_doc",
+          "label": "청구 요청서",
+          "kind": "file",
+          "sensitive": true
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "step": "a_lead",
+      "source": "customer",
+      "table": "t-deal",
+      "column": "deal-customer"
+    },
+    {
+      "step": "a_lead",
+      "source": "contact",
+      "table": "t-deal",
+      "column": "deal-contact"
+    },
+    {
+      "step": "a_lead",
+      "source": "deal_name",
+      "table": "t-deal",
+      "column": "deal-deal_name"
+    },
+    {
+      "step": "a_lead",
+      "source": "product",
+      "table": "t-deal",
+      "column": "deal-product"
+    },
+    {
+      "step": "a_lead",
+      "source": "amount",
+      "table": "t-deal",
+      "column": "deal-amount"
+    },
+    {
+      "step": "a_lead",
+      "source": "expected_on",
+      "table": "t-deal",
+      "column": "deal-expected_on"
+    },
+    {
+      "step": "a_lead",
+      "source": "next_action",
+      "table": "t-deal",
+      "column": "deal-next_action"
+    },
+    {
+      "step": "a_meet",
+      "source": "needs",
+      "table": "t-deal",
+      "column": "deal-needs"
+    },
+    {
+      "step": "a_meet",
+      "source": "decision_maker",
+      "table": "t-deal",
+      "column": "deal-decision_maker"
+    },
+    {
+      "step": "a_meet",
+      "source": "next_action",
+      "table": "t-deal",
+      "column": "deal-next_action"
+    },
+    {
+      "step": "a_meet",
+      "source": "lost_type",
+      "table": "t-deal",
+      "column": "deal-lost_type"
+    },
+    {
+      "step": "a_meet",
+      "source": "minutes_doc",
+      "table": "t-deal",
+      "column": "deal-minutes_doc"
+    },
+    {
+      "step": "a_meet",
+      "source": "decision",
+      "table": "t-deal",
+      "column": "deal-stage"
+    },
+    {
+      "step": "a_meet",
+      "source": "decision_reason",
+      "table": "t-deal",
+      "column": "deal-lost_why"
+    },
+    {
+      "step": "a_propose",
+      "source": "solution",
+      "table": "t-deal",
+      "column": "deal-solution"
+    },
+    {
+      "step": "a_propose",
+      "source": "amount",
+      "table": "t-deal",
+      "column": "deal-amount"
+    },
+    {
+      "step": "a_propose",
+      "source": "delivery_plan",
+      "table": "t-deal",
+      "column": "deal-delivery_plan"
+    },
+    {
+      "step": "a_propose",
+      "source": "next_action",
+      "table": "t-deal",
+      "column": "deal-next_action"
+    },
+    {
+      "step": "a_propose",
+      "source": "lost_type",
+      "table": "t-deal",
+      "column": "deal-lost_type"
+    },
+    {
+      "step": "a_propose",
+      "source": "proposal_deck",
+      "table": "t-deal",
+      "column": "deal-proposal_deck"
+    },
+    {
+      "step": "a_propose",
+      "source": "decision",
+      "table": "t-deal",
+      "column": "deal-stage"
+    },
+    {
+      "step": "a_propose",
+      "source": "decision_reason",
+      "table": "t-deal",
+      "column": "deal-lost_why"
+    },
+    {
+      "step": "a_quote",
+      "source": "amount",
+      "table": "t-deal",
+      "column": "deal-amount"
+    },
+    {
+      "step": "a_quote",
+      "source": "quote_items",
+      "table": "t-deal",
+      "column": "deal-quote_items"
+    },
+    {
+      "step": "a_quote",
+      "source": "terms",
+      "table": "t-deal",
+      "column": "deal-terms"
+    },
+    {
+      "step": "a_quote",
+      "source": "lost_type",
+      "table": "t-deal",
+      "column": "deal-lost_type"
+    },
+    {
+      "step": "a_quote",
+      "source": "quote_doc",
+      "table": "t-deal",
+      "column": "deal-quote_doc"
+    },
+    {
+      "step": "a_quote",
+      "source": "decision",
+      "table": "t-deal",
+      "column": "deal-stage"
+    },
+    {
+      "step": "a_quote",
+      "source": "decision_reason",
+      "table": "t-deal",
+      "column": "deal-lost_why"
+    },
+    {
+      "step": "a_approve",
+      "source": "approve_note",
+      "table": "t-deal",
+      "column": "deal-approve_note"
+    },
+    {
+      "step": "a_approve",
+      "source": "lost_type",
+      "table": "t-deal",
+      "column": "deal-lost_type"
+    },
+    {
+      "step": "a_approve",
+      "source": "decision",
+      "table": "t-deal",
+      "column": "deal-stage"
+    },
+    {
+      "step": "a_approve",
+      "source": "decision_reason",
+      "table": "t-deal",
+      "column": "deal-lost_why"
+    },
+    {
+      "step": "a_contract",
+      "source": "contract_amount",
+      "table": "t-deal",
+      "column": "deal-contract_amount"
+    },
+    {
+      "step": "a_contract",
+      "source": "contract_on",
+      "table": "t-deal",
+      "column": "deal-contract_on"
+    },
+    {
+      "step": "a_contract",
+      "source": "pay_plan",
+      "table": "t-deal",
+      "column": "deal-pay_plan"
+    },
+    {
+      "step": "a_contract",
+      "source": "lost_type",
+      "table": "t-deal",
+      "column": "deal-lost_type"
+    },
+    {
+      "step": "a_contract",
+      "source": "contract_doc",
+      "table": "t-deal",
+      "column": "deal-contract_doc"
+    },
+    {
+      "step": "a_contract",
+      "source": "decision",
+      "table": "t-deal",
+      "column": "deal-stage"
+    },
+    {
+      "step": "a_contract",
+      "source": "decision_reason",
+      "table": "t-deal",
+      "column": "deal-lost_why"
+    },
+    {
+      "step": "a_collect",
+      "source": "instalment",
+      "table": "t-payment",
+      "column": "payment-instalment"
+    },
+    {
+      "step": "a_collect",
+      "source": "bill_amount",
+      "table": "t-payment",
+      "column": "payment-bill_amount"
+    },
+    {
+      "step": "a_collect",
+      "source": "due_on",
+      "table": "t-payment",
+      "column": "payment-due_on"
+    },
+    {
+      "step": "a_collect",
+      "source": "pay_status",
+      "table": "t-payment",
+      "column": "payment-pay_status"
+    },
+    {
+      "step": "a_collect",
+      "source": "invoice_doc",
+      "table": "t-payment",
+      "column": "payment-invoice_doc"
+    },
+    {
+      "step": "a_collect",
+      "source": "decision",
+      "table": "t-deal",
+      "column": "deal-stage"
+    },
+    {
+      "step": "a_collect",
+      "source": "$row:t-deal",
+      "table": "t-payment",
+      "column": "payment-deal"
+    },
+    {
+      "step": "a_care",
+      "source": "care_until",
+      "table": "t-deal",
+      "column": "deal-care_until"
+    },
+    {
+      "step": "a_care",
+      "source": "care_note",
+      "table": "t-deal",
+      "column": "deal-care_note"
+    },
+    {
+      "step": "a_renew",
+      "source": "renew_amount",
+      "table": "t-deal",
+      "column": "deal-renew_amount"
+    },
+    {
+      "step": "a_renew",
+      "source": "renew_note",
+      "table": "t-deal",
+      "column": "deal-renew_note"
+    },
+    {
+      "step": "a_renew",
+      "source": "decision",
+      "table": "t-deal",
+      "column": "deal-stage"
+    }
+  ],
+  "tables": {
+    "t-deal": {
+      "rows": "case"
+    },
+    "t-payment": {
+      "rows": "step"
+    }
+  },
+  "owns": [
+    "t-deal",
+    "t-payment"
+  ],
+  "ignored": [
+    {
+      "step": "a_collect",
+      "source": "decision_reason"
+    },
+    {
+      "step": "a_renew",
+      "source": "decision_reason"
+    }
+  ],
+  "queries": [
+    {
+      "name": "영업 단계별 수와 금액",
+      "plan": {
+        "table": "t-deal",
+        "measures": [
+          {
+            "op": "sum",
+            "column": "deal-amount"
+          },
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "deal-stage"
+          }
+        ]
+      }
+    },
+    {
+      "name": "고객별 금액",
+      "plan": {
+        "table": "t-deal",
+        "measures": [
+          {
+            "op": "sum",
+            "column": "deal-amount"
+          },
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "deal-customer"
+          }
+        ]
+      }
+    },
+    {
+      "name": "진행 중인 기회 금액",
+      "plan": {
+        "table": "t-deal",
+        "measures": [
+          {
+            "op": "sum",
+            "column": "deal-amount"
+          }
+        ],
+        "where": [
+          {
+            "column": "deal-stage",
+            "op": "is_not",
+            "value": [
+              "collect",
+              "care",
+              "end",
+              "lost"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "달마다 예상 계약",
+      "plan": {
+        "table": "t-deal",
+        "measures": [
+          {
+            "op": "sum",
+            "column": "deal-amount"
+          },
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "deal-expected_on",
+            "by": "month"
+          }
+        ]
+      }
+    },
+    {
+      "name": "계약 금액 합계",
+      "plan": {
+        "table": "t-deal",
+        "measures": [
+          {
+            "op": "sum",
+            "column": "deal-contract_amount"
+          }
+        ]
+      }
+    },
+    {
+      "name": "실주 유형",
+      "plan": {
+        "table": "t-deal",
+        "measures": [
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "deal-lost_type"
+          }
+        ],
+        "where": [
+          {
+            "column": "deal-lost_type",
+            "op": "filled"
+          }
+        ]
+      }
+    },
+    {
+      "name": "입금 상태별 청구 금액",
+      "plan": {
+        "table": "t-payment",
+        "measures": [
+          {
+            "op": "sum",
+            "column": "payment-bill_amount"
+          }
+        ],
+        "group": [
+          {
+            "column": "payment-pay_status"
+          }
+        ]
+      }
+    },
+    {
+      "name": "받은 금액 합계",
+      "plan": {
+        "table": "t-payment",
+        "measures": [
+          {
+            "op": "sum",
+            "column": "payment-bill_amount"
+          }
+        ],
+        "where": [
+          {
+            "column": "payment-pay_status",
+            "op": "is",
+            "value": [
+              "받음"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "달마다 입금 기한",
+      "plan": {
+        "table": "t-payment",
+        "measures": [
+          {
+            "op": "sum",
+            "column": "payment-bill_amount"
+          },
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "payment-due_on",
+            "by": "month"
+          }
+        ]
+      }
+    }
+  ]
+}

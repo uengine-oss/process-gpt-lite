@@ -155,6 +155,7 @@ export async function getMapBoard(user, key, filters = {}, deps = {}) {
     people: Object.fromEntries([...names].map(([id, p]) => [id, { name: p.name, picture: p.picture }])),
     me: { id: String(user.id), admin: await isAdmin(user) },
     project: pj,
+    data: await (await import('../sor/index.js')).linkFor(k, { kind: 'map', user }),
     projects: [...new Map(all.filter((c) => c.project).map((c) => [c.project.id, c.project])).values()],
   }
 }

@@ -2204,15 +2204,15 @@ miner 가 없으면 F-MN-02.
 사용자 요청(2026-11-28): 「그리고 루틴은 "프로세스" 로 바꾸고 맨 뒤 메뉴로 옮겨... 메뉴 순서는 채팅-프로젝트-팀-폴더-프로세스」. 「루틴」 탭은 이미 회사 프로세스 지도(지도가 없는 회사는 진행 중인 일 목록)를 열고 있었으므로 이름을 기능에 맞게 바꿨다. 탭 id(`routine`)와 주소(`/process-map` · `/routines`)는 그대로이므로 다른 시험의 선택자는 바뀌지 않는다. 탭 이름으로 「루틴」 탭을 찾아 누르던 `home-dismiss.spec.js` F-HD-02는 id로 탭을 찾도록 바꿨다.
 
 ```bash
-cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/top-tabs.spec.js   # F-NAV-01~04 (공용 잠금 rec.lock)
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/top-tabs.spec.js   # F-NAV-01~05 (공용 잠금 rec.lock)
 ```
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
 |---|---|---|---|---|
-| PC 위쪽 메뉴는 「채팅 · 프로젝트 · 팀 · 폴더 · 프로세스」 순서이며, 「루틴」 탭은 없음 | 사용자 요청 | F-NAV-01 | feature | ✅ |
+| PC 위쪽 메뉴는 「채팅 · 프로젝트 · 팀 · 지식 · 프로세스 · 데이터」 순서이며(「데이터」는 2026-12-27, 절 213), 「루틴」 탭은 없음 | 사용자 요청 | F-NAV-01 | feature | ✅ |
 | 「프로세스」를 누르면 회사 프로세스 지도(지도가 없는 회사는 진행 중인 일 목록)가 열리고 탭이 활성화됨 · 「팀」 · 「폴더」가 여는 화면은 그대로 유지됨 · 목록을 주소로 열어도 「프로세스」 탭이 활성화됨 | 사용자 요청 | F-NAV-01 · F-PO-22 | feature | ✅ |
-| 휴대폰 메뉴는 「홈 · 채팅 · 프로젝트 · 팀 · 폴더 · 프로세스」 순서이며, 화면 너비를 넘으면 옆으로 밀어 볼 수 있고 누른 「프로세스」 탭은 알약 모양 메뉴 영역 안으로 이동해 활성화됨(어두운 화면) | 사용자 요청 · 2026-11-18 디자인 규칙 | F-NAV-02 | feature | ✅ |
-| 영어 화면은 「Chat · Projects · Team · Folders · Processes」(번역이 없던 「팀」에 「Team」을 추가, 다른 탭처럼 복수형) | 영문판 · PR #128 검토 | F-NAV-03 | feature | ✅ |
+| 휴대폰 메뉴는 「홈 · 채팅 · 프로젝트 · 팀 · 지식 · 프로세스 · 데이터」 순서이며, 화면 너비를 넘으면 옆으로 밀어 볼 수 있고 누른 「프로세스」 탭은 알약 모양 메뉴 영역 안으로 이동해 활성화됨(어두운 화면) | 사용자 요청 · 2026-11-18 디자인 규칙 | F-NAV-02 | feature | ✅ |
+| 영어 화면은 「Chat · Projects · Team · Knowledge · Processes · Data」(번역이 없던 「팀」에 「Team」을 추가, 다른 탭처럼 복수형) | 영문판 · PR #128 검토 | F-NAV-03 | feature | ✅ |
 | 「프로세스」에서 여는 진행 중인 일 목록의 제목과 안내, 왼쪽 칸의 이름, 해당 건으로 이동하는 칩에도 「프로세스」를 쓴다(「루틴」이라는 제목은 없고, 지도의 「역할 루틴」은 그대로 둔다) | 사용자 요청 2026-11-30 | F-NAV-04 · `docLayout.test.js` · `shareTarget.test.js` | feature · 단위 | ✅ |
 
 ---
@@ -4392,10 +4392,10 @@ cd e2e && HTO_LABEL=before RT_WORKERS=1 npx playwright test --project=feature te
 | 기능 요건 | 근거 | 시험 | 단계 | |
 |---|---|---|---|---|
 | 폭 760~1100(20px 간격) · 768 × 한 · 영: 알약 · 탭의 보이는 부분이 Home · 메시지 · 검색 · 프로필과 겹치지 않고, 보이는 탭의 왼쪽 끝 · 가운데 · 오른쪽 끝을 누르면 모두 해당 탭이 눌림(측정 표를 남김) | 오케스트레이터 12-09 | F-HTO-00 | feature | ✅ |
-| 761~2400의 모든 폭 × 한 · 영 계산: 알약은 단추 사이 공간 안에 배치되고, 한국어는 스크롤 없음, 영어는 761~828에서만 스크롤 · 수정 전 규칙은 한국어 761~864 · 영어 761~1046에서 겹침 | 설계 | HTO-U-01 · 02 | 단위 | ✅ |
-| 세로 768 · 가로 800(사용자 상황) · 터치: 다섯 탭이 모두 보이고 글자는 15px, 각 탭의 가운데를 누르면 해당 화면이 열림(「프로세스」 → 프로세스), 메신저는 열리지 않음 · 「메시지」 → 메신저 | 오케스트레이터 12-09 | F-HTO-01 · 02 · HTO-U-03 | feature · 단위 | ✅ |
+| 761~2400의 모든 폭 × 한 · 영 계산: 알약은 단추 사이 공간 안에 배치되고, 한국어는 스크롤 없음, 영어는 761~887에서만 스크롤(「데이터」가 생기기 전 761~815) · 수정 전 규칙은 한국어 761~864 · 영어 761~1046에서 겹침 | 설계 | HTO-U-01 · 02 | 단위 | ✅ |
+| 세로 768 · 가로 800(사용자 상황) · 터치: 여섯 탭이 모두 보이고 글자는 15px, 각 탭의 가운데를 누르면 해당 화면이 열림(「프로세스」 → 프로세스), 메신저는 열리지 않음 · 「메시지」 → 메신저 | 오케스트레이터 12-09 | F-HTO-01 · 02 · HTO-U-03 | feature · 단위 | ✅ |
 | 가로 900 · 1000: 동일 | 회귀 방지 | F-HTO-03 | feature | ✅ |
-| 영어 768 · 800 · 900 · 1000: 겹치지 않음 · 글자는 그대로 유지, 768 · 800은 알약이 가로로 스크롤되고 「Processes」가 살짝 잘려 보임, 각 탭의 가운데를 누르면 해당 화면이 열림 | 사용자 규칙 11-18 | F-HTO-04 | feature | ✅ |
+| 영어 768 · 800 · 900 · 1000: 겹치지 않음 · 글자는 그대로 유지, 768 · 800은 알약이 가로로 스크롤되고 「Processes」가 잘려 보이고 「Data」는 밀어서 봄, 각 탭의 가운데를 누르면 해당 화면이 열림 | 사용자 규칙 11-18 | F-HTO-04 | feature | ✅ |
 | 접힌 목록 단추(가로 1000 · 문서 옆, 한 · 영): 「≡ 프로젝트」 · 알약 · 오른쪽 단추가 겹치지 않고 단추를 누르면 목록이 펼쳐짐 | 설계 | F-HTO-05 · HTO-U-05 | feature · 단위 | ✅ |
 | 회귀: PC 1280은 알약이 화면 가운데에 배치됨 · 스크롤 없음, 1440 + Home 칸은 채팅 칸 가운데에 배치됨, 휴대폰 390은 「홈」부터 표시 · 양쪽 72px 안쪽에 배치 · 가로 스크롤 | 회귀 방지 | F-HTO-06 · HTO-U-04 | feature · 단위 | ✅ |
 | 밤 테마(가로 800): 겹치지 않음 · 「프로세스」가 열림 | 회귀 방지 | F-HTO-07 | feature | ✅ |
@@ -6077,3 +6077,67 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run goals-regress -- env RT_WORKERS=1 
 | 실제 바깥 목록(기본은 api.github.com 하나, skillsmp.com 은 회사가 더했을 때만)의 답 | — | — | — | ✗(여기서는 대역) |
 
 돌린 결과(2026-12-26): 단위 21/21(exit 0), 화면 F-PGO-01~12 12/12(exit 0), 회귀 F-PPF-01~09 · F-PME-01~07 · F-PMS-01~10 26/26(exit 0). F-PPF-01 의 1440×800 「원칙은 펼쳐져 있다」는 이 변경 전 코드에서도 이미 접혀 실패했다(같은 날 원래 파일로 잼) — 시험의 기대를 지금 모습으로 고쳤고, F-PPF-03 은 더 높은 화면(1300), F-PPF-09 는 1440×900 에서 잰다. 줄 수(목표 칸을 넣기 전 → 뒤): 1440×800 6 → 6, 1440×900 6 → 6, 1728×1117 9 → 6.
+
+### 213. 회사 자료 — 회사마다의 실제 테이블 · 그림과 말로 고치기 · 주 프로세스와 고르는 칸 · 말로 묻는 통계 (변경 `openspec/changes/process-system-of-record`(ADR `design.md`, 계약 `pack.md`, 운영 SQL 095 · `deploy.json`), 스펙 `company-data`)
+
+파일: 서버 `server/test/company-data.test.js`(셈만) · `company-data.integration.test.js` · `company-data-places.integration.test.js`(DB) · 재료 `test/fixtures/sor.mjs`, 화면 `e2e/tests/feature/company-data.spec.js` · `company-data-refs.spec.js`(F-PSR — 자기 스택 · 지어낸 회사). **시험이 스키마와 DB 계정을 만들고 지운다. 이 시험만의 DB 에서 돌린다**(함께 쓰는 로컬 Supabase 에서 돌리지 않는다). 사진은 change 의 `e2e/`.
+
+```bash
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/company-data.test.js test/company-data.integration.test.js test/company-data-places.integration.test.js
+cd e2e && ~/.claude/tools/lite/reclock.sh run psr -- npx playwright test --project=feature tests/feature/company-data.spec.js tests/feature/company-data-refs.spec.js --workers=1
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 회사 스키마 · 자료 계정이 닿지 못하는 곳 · 직접 고친 것의 이력 | D1 · D2 | DB 「DB 에 직접 들어가 …」 · 「다른 회사에서는 …」 | DB | ✅ |
+| DB 에서 바꾼 구조가 그대로 보임 | D3 | DB 「DB 에서 바로 만든 …」 · F-PSR-04 | DB · feature | ✅ |
+| 끝난 단계가 한 번만 · 두 서버 · 중간에 죽음 · 다시 낸 단계 · 두 엔진 | D4 | DB 「다시 돌려도 …」 외 5 · places 「회사 지도의 …」 | DB(두 작업자) | ✅(엔진은 대역) |
+| 주 프로세스 하나 | D5 | DB 「다른 프로세스는 남의 …」 | DB | ✅ |
+| 제안 → 확인 · 정의가 바뀜 | D6 | 단위 2 · F-PSR-01 | 단위 · feature | ✅(모델은 대역) |
+| 계획만 받고 SQL 은 서버가 · 끼워 넣기 | D7 | 단위 2 · DB 「이름과 값에 든 SQL …」 · F-PSR-03 | 단위 · DB · feature | ✅ |
+| 백업 · 대조 · 되돌리기 · 지운 테이블 되살리기 · 하루 한 벌 | D8 | DB 5 · places 1 | DB | ✅ |
+| 보는 사람 · 민감한 칸 · 제안만 하는 사람 | D9 | DB 3 · F-PSR-07 | DB · feature | ✅ |
+| 통화 · 빈 값 · 저장한 통계 | D10 | 단위 · F-PSR-02 | 단위 · feature | ✅ |
+| 엑셀: 칸마다 견주기 · 가져오기 | D11 | 단위 1 · DB 2 | 단위 · DB | ✅(편집기는 대역) |
+| 고객을 고르고 그 자리에서 등록 · 지워진 고객 거절 | D12 | F-PSR-09 · 10(`process-board-case-flow` D16 이 있어야 돎) | feature | ✅ |
+| 바깥 DB 읽기 · 회사 소유 DB 를 집으로 | D13 | DB 2 · places 1 · F-PSR-06 | DB · feature | ✅(로컬 Postgres) |
+| PC 1280 · 휴대폰 390 · 밝게 · 어둡게 · 영어 | — | F-PSR-01~08 · 11 | feature | ✅ |
+| 위쪽 메뉴 맨 끝의 「데이터」: 눌러서 · 주소로 · 새로 고쳐서, 보드의 링크 그대로, 사람 표시, 회사에서 빠진 사람과 095 가 없는 DB 에서는 없음 | D14 · 피드백 12-27 | F-PSR-11 · F-NAV-01~05 · DB 「「데이터」 메뉴는 …」 | feature · DB | ✅ |
+| 실제 모델 · 진짜 편집기 · 실제 엔진 · Supabase 클라우드 | — | — | — | ✗ |
+
+### 214. 프로세스 패키지 — GitHub 저장소에서 받아 설치 · 네 패키지(소프트웨어 공장 · 영업기회 관리 · CS 관리 · 고객사 등록)를 보드에서 끝까지 · 파워포인트와 영상 초안 · 회사 자료 (변경 `openspec/changes/company-process-examples`(ADR `design.md`), 스펙 델타 `company-process-examples` · `process-board` · `llm-usage-tags` · `speech-to-text`)
+
+자기 스택(회사 `cpe-ui`) · **GitHub 저장소는 대역**(`server/test/fixtures/fakeGithub.mjs` — git 프로토콜로 답함. 담긴 패키지는 `process-gpt-packages` 저장소의 사본 `server/test/fixtures/process-packages`) · 스킬을 받는 에이전트 서버 대역 · 엔진 대역(`e2e/lib/fakeCompletion.js` — 식을 셈함) · 그래프 대역 · 모델 대역(받은 앞 단계의 값으로 줄거리를 답함) · 문서 편집기는 빌드된 office-host 가 있으면 실제. 영상은 실제로 녹화하고 `ffmpeg` 로 바꾼다. 패키지에는 건이 없으므로 시험이 스스로 깐다(`packageCases.mjs`). 회사 · 사람 · 금액은 모두 지어낸 것. 사진은 change 의 `e2e/`.
+
+```bash
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/process-packages.test.js                           # CPE-R-01~07 · PKG-U
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/package-install.integration.test.js                # PKG-I-01~08 (DB)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/process-packages-run.integration.test.js           # CPE-I-01 · CPE-W · CPE-C-01~03 (DB, 도는 길 셋)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/process-packages-drafts.integration.test.js        # CPE-D-01~08 · CPE-S-01 · PKG-S-01 (DB)
+cd e2e && ~/.claude/tools/lite/reclock.sh run cpe -- npx playwright test --project=feature tests/feature/company-process-examples.spec.js --workers=1   # F-PKG-01~05 · F-CPE-02~04 · 06
+cd e2e && PKG_GITHUB=1 ~/.claude/tools/lite/reclock.sh run cpe -- npx playwright test --project=feature tests/feature/company-process-examples.spec.js --workers=1   # 대역 없이 github.com 의 공개 저장소에서(네트워크, 토큰 없음). F-PKG-06 을 더하고 F-PKG-03 · 05 는 건너뜀. 사진은 e2e/github/
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 목록 → 내용 → 설치 → 보드 · 그림, 관리자만 | design D2 · D9 | F-PKG-01 · PKG-I-01 | feature · DB | ✅ |
+| 네 패키지를 설치해 「＋ 신규」로 시작한 건이 화면에서 끝까지 | 피드백 21:59 | F-PKG-02 | feature | ✅(엔진 · 모델은 대역) |
+| 형식 · 한도 · 경로 · 모르는 칸 · 실행 파일은 받지 않음 | design D1 · D3 | PKG-U | 단위 | ✅ |
+| 이름 · 테이블 · 스킬이 이미 있음 · 새 버전 · 회사가 고친 것 · 그사이 바뀐 저장소 | design D2 | F-PKG-03 · PKG-I | feature · DB | ✅ |
+| 도중에 멈추면 처음대로 · 서버가 죽은 뒤 되돌리기 · 함께 눌러도 하나 | design D2 | PKG-I | DB | ✅ |
+| 저장소에 닿지 않음 · 가지 없음 | design D3 | F-PKG-05 · PKG-I | feature · DB | ✅ |
+| 답이 없는 GitHub 는 20초 한도에서 멈춤(git 의 도우미까지) | design D3 | FIS-U-03(`folderImportSize.test.js`) | 단위 | ✅ |
+| 공개된 실제 저장소에서 네 패키지, 토큰 없이, 화면의 커밋 = 저장소 main | A-1226-07 | F-PKG-06(`PKG_GITHUB=1`) | 선택(네트워크) | ✅ |
+| 단계의 스킬이 초안에 쓰임 | design D7 | PKG-S-01 | DB | ✅ |
+| 모든 길이 두 엔진에서 같은 곳으로 · 되돌아가는 길 · 까닭 있는 끝 | design D1 | CPE-W-01~04 · CPE-W-11~14 · CPE-W-21~24 | DB | ✅(엔진과 그래프는 대역, 지도 엔진은 실제) |
+| 검수에서 네 번 돌려보내도 이어짐(두 엔진) · 지도가 스스로 도는 것은 세 번까지 | design 「통합 설계와 다른 점」 | CPE-W-05 · 15 · 25 · `ontology-mapengine` | DB · 단위 | ✅ |
+| 오래 쓰는 동안 자리를 이어 잡음 · 자리를 잃은 초안은 남기지 않음 | design D6 | CPE-D-05 | DB | ✅ |
+| 갈림길을 적는 규칙 · 가는 곳이 모두 확실 · 화면의 칸 = 회사 자료의 칸 | design D1 | CPE-R-01~07 | 단위 | ✅ |
+| 정하는 단추는 그 역할만 · 꺼진 단추를 누르면 누가 할 수 있는지 | 피드백 07:09 | F-CPE-02 · 03 | feature | ✅ |
+| 제안서(pptx)에 앞 단계의 값 · 모르는 것은 [확인 필요] · 편집기에서 열림 | 피드백 07:09 | CPE-D-01 · F-CPE-02 | DB · feature | ✅(모델은 대역) |
+| 데모 영상(mp4) — 쓰는 중 · 재생기 · 다시 쓰기 · 열면 안 되는 주소 | 피드백 07:09 | CPE-D-03 · 04 · F-CPE-03 | DB · feature | ✅(모델은 대역) |
+| 단계가 열리면 저절로 · 서버 셋이 봐도 한 번 · 세 번까지 · 영상과 문서를 따로 봄 | design D7 | CPE-D-02 · 06 | DB | ✅ |
+| 회사 테이블의 행 · 회차마다 한 줄 · 통계의 숫자 | design D4 | CPE-C-01~03 · CPE-S-01 · F-PKG-01 | DB · feature | ✅ |
+| 고객사 칸은 등록한 고객을 고름 · 없으면 그 자리에서 등록 · 「거래 안 함」은 빠짐 · 고객사 등록이 함께 설치됨 | design D8 | CPE-C-01 · F-PKG-01 · F-CPE-06 | DB · feature | ✅ |
+| 휴대폰 390 밝게 · 어둡게 · 넘침 없음 · 영어 | — | F-PKG-04 · 05 · F-CPE-04 | feature | ✅ |
+| 진짜 GitHub 에서 받기 · 실제 모델의 초안 · 실제 Process GPT 서비스로 끝까지 | — | — | 남은 일 | ✗ |

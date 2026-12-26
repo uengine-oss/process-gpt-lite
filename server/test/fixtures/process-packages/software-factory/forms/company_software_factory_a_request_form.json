@@ -1,0 +1,51 @@
+{
+  "id": "company_software_factory_a_request_form",
+  "step": "a_request",
+  "fields": [
+    {
+      "key": "request_title",
+      "text": "제목",
+      "type": "text"
+    },
+    {
+      "key": "req_type",
+      "text": "유형",
+      "type": "select",
+      "items": [
+        {
+          "기능 추가": "기능 추가"
+        },
+        {
+          "개선": "개선"
+        },
+        {
+          "결함 수정": "결함 수정"
+        },
+        {
+          "운영": "운영"
+        },
+        {
+          "문서 · 영상": "문서 · 영상"
+        },
+        {
+          "조사": "조사"
+        }
+      ]
+    },
+    {
+      "key": "want",
+      "text": "바라는 것",
+      "type": "textarea"
+    },
+    {
+      "key": "product_area",
+      "text": "어느 화면 · 기능인가",
+      "type": "text"
+    },
+    {
+      "key": "follows",
+      "text": "이어지는 앞 요청(있으면)",
+      "type": "text"
+    }
+  ]
+}

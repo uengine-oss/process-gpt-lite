@@ -279,7 +279,7 @@ export const newRowId = () => 'r_' + crypto.randomBytes(4).toString('hex')
 
 // ---------- workbook ----------
 const colLetter = (n) => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26) } return s }
-function cellText(v) {
+export function cellText(v) {
   if (v === null || v === undefined) return ''
   if (v instanceof Date) return v
   if (typeof v === 'object') {

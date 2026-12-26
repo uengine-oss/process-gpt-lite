@@ -1251,6 +1251,13 @@
    ]
   },
   {
+   "text": "머리말에는 name(폴더 이름과 같게)과 description 두 줄만 적어요",
+   "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
+   "files": [
+    "server/lib/packages/format.js"
+   ]
+  },
+  {
    "text": "메일의 제목 · 보낸 사람 · 본문 앞부분), 지식마다 이름 · 설명 · 하위 폴더 · 최근 파일 `filesPerFolder` 개(이름과 문서 카드의 요약).",
    "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
    "files": [
@@ -2402,6 +2409,13 @@
    "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
    "files": [
     "desktop/src/mcp/tools.js"
+   ]
+  },
+  {
+   "text": "폴더 이름({})과 같아야 해요",
+   "why": "진짜 폴더(디렉터리) — 내 PC · 하위 · 산출물 · 작업 폴더 · ZIP · 드라이브 · 경로",
+   "files": [
+    "server/lib/packages/format.js"
    ]
   },
   {

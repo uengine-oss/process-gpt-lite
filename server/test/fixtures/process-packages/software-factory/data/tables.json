@@ -1,0 +1,596 @@
+{
+  "ops": [
+    {
+      "op": "add_table",
+      "id": "t-change",
+      "name": "change_requests",
+      "label": "변경 요청",
+      "see": "case",
+      "title": "change-title",
+      "columns": [
+        {
+          "id": "change-title",
+          "name": "title",
+          "label": "제목",
+          "kind": "text",
+          "sensitive": false
+        },
+        {
+          "id": "change-req_type",
+          "name": "req_type",
+          "label": "유형",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "기능 추가",
+              "label": "기능 추가"
+            },
+            {
+              "value": "개선",
+              "label": "개선"
+            },
+            {
+              "value": "결함 수정",
+              "label": "결함 수정"
+            },
+            {
+              "value": "운영",
+              "label": "운영"
+            },
+            {
+              "value": "문서 · 영상",
+              "label": "문서 · 영상"
+            },
+            {
+              "value": "조사",
+              "label": "조사"
+            }
+          ],
+          "sensitive": false
+        },
+        {
+          "id": "change-want",
+          "name": "want",
+          "label": "바라는 것",
+          "kind": "longtext",
+          "sensitive": false
+        },
+        {
+          "id": "change-product_area",
+          "name": "product_area",
+          "label": "화면 · 기능",
+          "kind": "text",
+          "sensitive": false
+        },
+        {
+          "id": "change-follows",
+          "name": "follows",
+          "label": "이어지는 앞 요청",
+          "kind": "text",
+          "sensitive": false
+        },
+        {
+          "id": "change-plan_result",
+          "name": "plan_result",
+          "label": "계획 검토 결과",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "approve",
+              "label": "승인"
+            },
+            {
+              "value": "reject",
+              "label": "거절"
+            }
+          ],
+          "sensitive": false
+        },
+        {
+          "id": "change-scope",
+          "name": "scope",
+          "label": "범위",
+          "kind": "longtext",
+          "sensitive": false
+        },
+        {
+          "id": "change-plan_days",
+          "name": "plan_days",
+          "label": "예상 작업일",
+          "kind": "number",
+          "unit": "일",
+          "sensitive": false
+        },
+        {
+          "id": "change-plan_doc",
+          "name": "plan_doc",
+          "label": "계획서",
+          "kind": "file",
+          "sensitive": false
+        },
+        {
+          "id": "change-built",
+          "name": "built",
+          "label": "바꾼 것",
+          "kind": "longtext",
+          "sensitive": false
+        },
+        {
+          "id": "change-tests",
+          "name": "tests",
+          "label": "시험 결과",
+          "kind": "longtext",
+          "sensitive": false
+        },
+        {
+          "id": "change-known_issues",
+          "name": "known_issues",
+          "label": "남은 문제",
+          "kind": "longtext",
+          "sensitive": false
+        },
+        {
+          "id": "change-review_doc",
+          "name": "review_doc",
+          "label": "검수 요청서",
+          "kind": "file",
+          "sensitive": false
+        },
+        {
+          "id": "change-released_on",
+          "name": "released_on",
+          "label": "반영한 날",
+          "kind": "date",
+          "sensitive": false
+        },
+        {
+          "id": "change-release_note",
+          "name": "release_note",
+          "label": "반영 확인",
+          "kind": "longtext",
+          "sensitive": false
+        },
+        {
+          "id": "change-announce_text",
+          "name": "announce_text",
+          "label": "알리는 글",
+          "kind": "longtext",
+          "sensitive": false
+        },
+        {
+          "id": "change-explain_video",
+          "name": "explain_video",
+          "label": "설명 영상",
+          "kind": "file",
+          "sensitive": false
+        },
+        {
+          "id": "change-sent_where",
+          "name": "sent_where",
+          "label": "알린 곳",
+          "kind": "text",
+          "sensitive": false
+        },
+        {
+          "id": "change-sent_on",
+          "name": "sent_on",
+          "label": "알린 날",
+          "kind": "date",
+          "sensitive": false
+        },
+        {
+          "id": "change-closed_why",
+          "name": "closed_why",
+          "label": "끝낸 까닭",
+          "kind": "longtext",
+          "sensitive": false
+        }
+      ]
+    },
+    {
+      "op": "add_table",
+      "id": "t-review",
+      "name": "change_reviews",
+      "label": "검수 기록",
+      "see": "case",
+      "title": "review-result",
+      "columns": [
+        {
+          "id": "review-change",
+          "name": "change_id",
+          "label": "변경 요청",
+          "ref": "t-change",
+          "sensitive": false
+        },
+        {
+          "id": "review-result",
+          "name": "result",
+          "label": "검수 결과",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "accept",
+              "label": "승인"
+            },
+            {
+              "value": "feedback",
+              "label": "피드백"
+            },
+            {
+              "value": "hold",
+              "label": "보류"
+            },
+            {
+              "value": "discard",
+              "label": "버림"
+            }
+          ],
+          "sensitive": false
+        },
+        {
+          "id": "review-reviewed_on",
+          "name": "reviewed_on",
+          "label": "검수한 날",
+          "kind": "date",
+          "sensitive": false
+        },
+        {
+          "id": "review-note",
+          "name": "note",
+          "label": "검수 의견",
+          "kind": "text",
+          "sensitive": false
+        },
+        {
+          "id": "review-demo_video",
+          "name": "demo_video",
+          "label": "데모 영상",
+          "kind": "file",
+          "sensitive": false
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "step": "a_request",
+      "source": "request_title",
+      "table": "t-change",
+      "column": "change-title"
+    },
+    {
+      "step": "a_request",
+      "source": "req_type",
+      "table": "t-change",
+      "column": "change-req_type"
+    },
+    {
+      "step": "a_request",
+      "source": "want",
+      "table": "t-change",
+      "column": "change-want"
+    },
+    {
+      "step": "a_request",
+      "source": "product_area",
+      "table": "t-change",
+      "column": "change-product_area"
+    },
+    {
+      "step": "a_request",
+      "source": "follows",
+      "table": "t-change",
+      "column": "change-follows"
+    },
+    {
+      "step": "a_plan",
+      "source": "scope",
+      "table": "t-change",
+      "column": "change-scope"
+    },
+    {
+      "step": "a_plan",
+      "source": "plan_days",
+      "table": "t-change",
+      "column": "change-plan_days"
+    },
+    {
+      "step": "a_plan",
+      "source": "plan_doc",
+      "table": "t-change",
+      "column": "change-plan_doc"
+    },
+    {
+      "step": "a_plan",
+      "source": "decision",
+      "table": "t-change",
+      "column": "change-plan_result"
+    },
+    {
+      "step": "a_plan",
+      "source": "decision_reason",
+      "table": "t-change",
+      "column": "change-closed_why"
+    },
+    {
+      "step": "a_build",
+      "source": "built",
+      "table": "t-change",
+      "column": "change-built"
+    },
+    {
+      "step": "a_verify",
+      "source": "tests",
+      "table": "t-change",
+      "column": "change-tests"
+    },
+    {
+      "step": "a_verify",
+      "source": "known_issues",
+      "table": "t-change",
+      "column": "change-known_issues"
+    },
+    {
+      "step": "a_verify",
+      "source": "review_doc",
+      "table": "t-change",
+      "column": "change-review_doc"
+    },
+    {
+      "step": "a_review",
+      "source": "reviewed_on",
+      "table": "t-review",
+      "column": "review-reviewed_on"
+    },
+    {
+      "step": "a_review",
+      "source": "review_note",
+      "table": "t-review",
+      "column": "review-note"
+    },
+    {
+      "step": "a_review",
+      "source": "demo_video",
+      "table": "t-review",
+      "column": "review-demo_video"
+    },
+    {
+      "step": "a_review",
+      "source": "decision",
+      "table": "t-review",
+      "column": "review-result"
+    },
+    {
+      "step": "a_review",
+      "source": "decision_reason",
+      "table": "t-change",
+      "column": "change-closed_why"
+    },
+    {
+      "step": "a_review",
+      "source": "$row:t-change",
+      "table": "t-review",
+      "column": "review-change"
+    },
+    {
+      "step": "a_release",
+      "source": "released_on",
+      "table": "t-change",
+      "column": "change-released_on"
+    },
+    {
+      "step": "a_release",
+      "source": "release_note",
+      "table": "t-change",
+      "column": "change-release_note"
+    },
+    {
+      "step": "a_announce",
+      "source": "announce_text",
+      "table": "t-change",
+      "column": "change-announce_text"
+    },
+    {
+      "step": "a_announce",
+      "source": "explain_video",
+      "table": "t-change",
+      "column": "change-explain_video"
+    },
+    {
+      "step": "a_notice",
+      "source": "sent_where",
+      "table": "t-change",
+      "column": "change-sent_where"
+    },
+    {
+      "step": "a_notice",
+      "source": "sent_on",
+      "table": "t-change",
+      "column": "change-sent_on"
+    }
+  ],
+  "tables": {
+    "t-change": {
+      "rows": "case"
+    },
+    "t-review": {
+      "rows": "step"
+    }
+  },
+  "owns": [
+    "t-change",
+    "t-review"
+  ],
+  "ignored": [
+    {
+      "step": "a_build",
+      "source": "demo_url"
+    },
+    {
+      "step": "a_announce",
+      "source": "decision"
+    },
+    {
+      "step": "a_announce",
+      "source": "decision_reason"
+    }
+  ],
+  "queries": [
+    {
+      "name": "주마다 검수 결과",
+      "plan": {
+        "table": "t-review",
+        "measures": [
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "review-reviewed_on",
+            "by": "week"
+          },
+          {
+            "column": "review-result"
+          }
+        ]
+      }
+    },
+    {
+      "name": "검수 결과별 횟수",
+      "plan": {
+        "table": "t-review",
+        "measures": [
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "review-result"
+          }
+        ]
+      }
+    },
+    {
+      "name": "피드백으로 다시 만든 요청",
+      "plan": {
+        "table": "t-review",
+        "measures": [
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "review-change"
+          }
+        ],
+        "where": [
+          {
+            "column": "review-result",
+            "op": "is",
+            "value": [
+              "feedback"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "계획 검토 결과",
+      "plan": {
+        "table": "t-change",
+        "measures": [
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "change-plan_result"
+          }
+        ],
+        "where": [
+          {
+            "column": "change-plan_result",
+            "op": "filled"
+          }
+        ]
+      }
+    },
+    {
+      "name": "유형별 요청",
+      "plan": {
+        "table": "t-change",
+        "measures": [
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "change-req_type"
+          }
+        ]
+      }
+    },
+    {
+      "name": "반영한 요청 — 유형별",
+      "plan": {
+        "table": "t-change",
+        "measures": [
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "change-req_type"
+          }
+        ],
+        "where": [
+          {
+            "column": "change-released_on",
+            "op": "filled"
+          }
+        ]
+      }
+    },
+    {
+      "name": "달마다 반영한 요청",
+      "plan": {
+        "table": "t-change",
+        "measures": [
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "change-released_on",
+            "by": "month"
+          }
+        ],
+        "where": [
+          {
+            "column": "change-released_on",
+            "op": "filled"
+          }
+        ]
+      }
+    },
+    {
+      "name": "예상 작업일 평균",
+      "plan": {
+        "table": "t-change",
+        "measures": [
+          {
+            "op": "avg",
+            "column": "change-plan_days"
+          }
+        ]
+      }
+    }
+  ]
+}

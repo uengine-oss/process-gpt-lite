@@ -88,10 +88,16 @@ import * as TF from './lib/folders/threadFolders.js'
 import * as PF from './lib/folders/projectFolder.js'
 import * as PT from './lib/projectTopics.js'
 import { panelAppRoutes } from './routes/panelApps.js'
+import { sorRoutes } from './routes/sor.js'
 import { sheetPanelRoutes } from './routes/sheetPanels.js'
 import { teamRoutes } from './routes/team.js'
 // 프로세스 보드 — a Lite process's cases as a kanban: requests, the card's conversation, approvals (change process-kanban-sales-example)
 import { boardRoutes } from './routes/boards.js'
+// 프로세스 패키지 — process · skills · tables from the package repository on GitHub (change company-process-examples)
+import { packageRoutes } from './routes/packages.js'
+// the drafts of a step's file: PowerPoint and video (Word is boards/deliverable.js's own), and the ones written as the step opens
+import './lib/drafts/index.js'
+import { startAutoDrafts } from './lib/drafts/auto.js'
 // 자리 비움 대신 답 — 설정 · 미리 보기 · 기록 · 정정 (routes/away.js, lib/awayReply/)
 import { awayRoutes } from './routes/away.js'
 // 상시 상황인식 — 안드로이드 앱이 휴대폰 안에서 판단한 단서를 Home 카드로, 회사의 판단 기준을 앱에 (routes/awareness.js, lib/awareness.js)
@@ -115,6 +121,7 @@ import { personWayRoutes } from './routes/personWays.js'
 // 약속 알림: plans agreed in mail and team rooms, reminded when they come (lib/agenda/*)
 import { agendaRoutes } from './routes/agenda.js'
 import { startAgendaTicker } from './lib/agenda/fire.js'
+import { start as startCompanyData } from './lib/sor/outbox.js'
 import { ontologyRoutes } from './routes/ontology.js'
 import { ontologyLaneRoutes } from './routes/ontologyLanes.js'
 import { scenarioMailRoutes } from './routes/scenario-mail.js'
@@ -423,11 +430,13 @@ app.get('/api/me', auth, async (req, res) => {
   // 사용량·요금제 (usage limits on — PRO_LLM_KEYS — or PRO_PLAN_SCREEN=1); linkPreview: the company shows link cards (sql/051)
   // background: the company offers the day's background photos on Home (sql/054); the person's choice is profile.background
   const { enabled: billingOn } = await import('./lib/llmKeys.js')
+  // companyData: 「데이터」 (/data) opens for this person — the same two checks as its own GET /data (lib/sor)
+  const { canOpen: canOpenData } = await import('./lib/sor/index.js')
   // user.picture: the picture the screens show (users.profile, shared with Process GPT; else the Google picture — routes/profilePicture.js),
   // null = the initial; user.pictureDefault: what clearing a choice goes back to (the Google picture, or null)
   res.json({ user: { ...req.user, ...await myPicture(req.user.id, req.authUser) }, profile: p, mail: m || null, admin: await team.isAdmin(req.user), lang: p?.lang || null, reqLang: req.lang,
     mainLang: resolveMain({ main: p?.main_lang, ui: p?.lang || req.lang }), mainLangSet: p?.main_lang || null, ontology: ontologyEnabled(),
-    features: { scenarios: config.scenarios, planScreen: billingOn() || config.planScreen, linkPreview: await linkPreviewOn().catch(() => true), background: await backgroundOn().catch(() => true) } })
+    features: { companyData: await canOpenData(req.user), scenarios: config.scenarios, planScreen: billingOn() || config.planScreen, linkPreview: await linkPreviewOn().catch(() => true), background: await backgroundOn().catch(() => true) } })
 })
 // my main language (Settings › Accounts › Main language, the meeting lobby): what meetings transcribe me
 // in and translate others into for me, and what messages read in; the screens follow it (ko → Korean,
@@ -591,6 +600,8 @@ app.use('/api', folderRoutes(auth))
 // 폴더에 정리: a document that came in, suggested a folder by the judge and filed there (routes/filing.js)
 app.use('/api', filingRoutes(auth))
 app.use('/api', panelAppRoutes(auth))
+// 회사 자료: the company's own tables, filled by its processes (lib/sor — change process-system-of-record)
+app.use('/api', sorRoutes(auth))
 // a Home panel bound to a Google sheet: its rows and a new row, with the owner's own Google connection (routes/sheetPanels.js)
 app.use('/api', sheetPanelRoutes(auth))
 // the Google connection and the signed-in account (GET /api/auth/google/status — lib/googleAccount.js)
@@ -598,6 +609,7 @@ app.use('/api', googleAccountRoutes(auth))
 // team sharing and messenger (routes/team.js)
 app.use('/api', teamRoutes(auth))
 app.use('/api', boardRoutes(auth))
+app.use('/api', packageRoutes(auth))
 app.use('/api', awayRoutes(auth))
 app.use('/api', awarenessRoutes(auth))
 app.use('/api', contextRoutes(auth))
@@ -1640,6 +1652,11 @@ const server = app.listen(config.port, async () => {
   if (!background && process.env.PRO_NOTIFY_FEED === '1') notify.startNotificationFeed()
   // the reminders of plans (lib/agenda/fire.js): every minute; a test stack with PRO_BACKGROUND=0 runs it with PRO_AGENDA_TICK_MS
   if (background || process.env.PRO_AGENDA_TICK_MS) asJob('agenda_tick', () => startAgendaTicker(forEachTenant))
+  // finished steps go into the company's own tables (lib/sor/outbox.js): any number of servers, one at a time per process. A test stack
+  // without the background runs it by giving PRO_SOR_TICK_MS
+  if (background || process.env.PRO_SOR_TICK_MS) asJob('company_data', () => startCompanyData())
+  // a step whose definition says so has its file drafted as it opens (lib/drafts/auto.js): any number of servers, one writing per step
+  if (background || process.env.PRO_DRAFT_TICK_MS) asJob('step_draft', () => startAutoDrafts())
   // projects kept in step with their owner's Google Drive, archived once over (lib/driveSyncWorker.js — PRO_DRIVE_SYNC, PRO_DRIVE_SYNC_TICK_SEC;
   // a test stack without the background starts it by giving PRO_DRIVE_SYNC_TICK_SEC)
   if (background || process.env.PRO_DRIVE_SYNC_TICK_SEC) asJob('drive_sync', () => startDriveSync(forEachTenant))

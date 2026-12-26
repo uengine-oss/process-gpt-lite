@@ -127,9 +127,10 @@ watch(() => w.value?.instId, (id, was) => { if (was && id !== was) sent.value = 
 // the agent wrote the draft again (after 「피드백 보내기」): its values fill the output
 watch(() => !!w.value?.drafting, (on, was) => { if (was && !on && mine.value) { fill(); note.value = w.value?.doc ? '에이전트가 초안을 썼어요 — 열어서 확인해 주세요.' : '에이전트가 다시 쓴 초안을 출력에 채웠어요.' } })
 watch(mine, (m) => (m ? setRedraft(redraft) : clearRedraft(redraft)), { immediate: true })
+// (the step's own document is not listed here: it is open right below; another file is its name)
 const draftShown = computed(() => {
   const d = w.value?.draft?.values || {}
-  return (w.value?.form?.fields || []).filter((f) => d[f.key] != null && d[f.key] !== '').map((f) => ({ key: f.key, label: f.text || f.key, text: String(d[f.key]) }))
+  return (w.value?.form?.fields || []).filter((f) => d[f.key] != null && d[f.key] !== '' && f.key !== w.value.doc?.key).map((f) => ({ key: f.key, label: f.text || f.key, text: typeof d[f.key] === 'object' && !Array.isArray(d[f.key]) ? String(d[f.key].name || '') : String(d[f.key]) })).filter((x) => x.text)
 })
 const draftOpen = ref(false)
 const labelOf = (k) => LABELS.value.get(k) || k
@@ -407,7 +408,7 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
           <h5>{{ mine ? '출력과 결정' : '이 단계의 화면' }} <small>{{ mine ? '확인하고 고친 뒤 결정해요' : '결정은 이 단계를 맡은 사람이 해요' }}</small></h5>
           <p v-if="redrafting" class="shimmer-text" data-testid="work-redrafting">에이전트가 출력을 고치는 중이에요</p>
           <p v-else-if="changed.length" class="chg" data-testid="work-changed">에이전트가 고친 칸: {{ changed.map(labelOf).join(' · ') }}</p>
-          <StepScreen :key="w.todoId" ref="scr" :screen="screen" :form="w.form" :values="w.values" :busy="busy === 'decide' || redrafting" :view-only="!mine"
+          <StepScreen :key="w.todoId" ref="scr" :screen="screen" :form="w.form" :doc-key="w.doc?.key || ''" :values="w.values" :busy="busy === 'decide' || redrafting" :view-only="!mine"
             :off="mine && w.drafting ? '에이전트가 초안을 다 쓰면 결정할 수 있어요.' : ''" @submit="decide" @help="helpAt" />
         </section>
         <section v-else-if="mine && w.waysFailed && !sentHere" class="why glass" data-testid="work-output">

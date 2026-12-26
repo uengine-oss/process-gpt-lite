@@ -11,6 +11,7 @@ import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import fsSync from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -311,6 +312,25 @@ test('FIS-I-07 「GitHub 와 동기화」도 같은 한도 — 받은 크기 · 
   assert.equal(f.settings.origin.code, 'gh_no_space', f.settings.origin.error)
   assert.equal(f.settings.origin.commit, null)
 }))
+
+test('FIS-U-03 답이 없는 원격은 한도에서 멈춘다 — git 의 도우미 프로세스가 남아 더 기다리게 하지 않는다', { timeout: 60_000 }, async () => {
+  const saved = IMP.TEST.standIn, ms = IMP.LIMITS.probeMs
+  const silent = http.createServer(() => { /* never answers */ })
+  await new Promise((ok) => silent.listen(0, '127.0.0.1', ok))
+  // (what a helper left alone would hold on to: let go after 15 s, so a failure shows as a time and not as a hang)
+  const letGo = setTimeout(() => silent.closeAllConnections(), 15_000)
+  IMP.TEST.standIn = `http://127.0.0.1:${silent.address().port}`
+  IMP.LIMITS.probeMs = 1500
+  try {
+    const t0 = Date.now()
+    const e = await IMP.lsRemote(IMP.transport({ host: 'github.com', owner: 'example', repo: 'silent' }), null).then(() => null, (x) => x)
+    assert.equal(e?.stopped, 'timeout')
+    assert.ok(Date.now() - t0 < 8000, `stopped after ${Date.now() - t0} ms`)
+  } finally {
+    clearTimeout(letGo); IMP.TEST.standIn = saved; IMP.LIMITS.probeMs = ms
+    silent.closeAllConnections(); silent.close()
+  }
+})
 
 // ---------- the user's own repository on github.com (FIS_GITHUB=1) ----------
 const real = process.env.FIS_GITHUB === '1' ? false : 'FIS_GITHUB=1 to fetch from github.com'
