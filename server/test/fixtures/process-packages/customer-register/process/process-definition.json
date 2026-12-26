@@ -1,0 +1,151 @@
+{
+  "processDefinitionId": "company_customer_register",
+  "processDefinitionName": "고객사 등록",
+  "description": "새 고객사를 한 번 등록해 두고, 다른 업무의 고객 칸에서는 여기서 등록한 고객을 고른다",
+  "data": [],
+  "skills": [],
+  "roles": [
+    {
+      "name": "영업 담당",
+      "origin": "created",
+      "default": "",
+      "endpoint": "",
+      "resolutionRule": "고객을 맡아 단계를 옮기는 사람"
+    },
+    {
+      "name": "영업 팀장",
+      "origin": "created",
+      "default": "",
+      "endpoint": "",
+      "resolutionRule": "기준 금액을 넘는 견적을 승인하고 계약을 맺는 사람"
+    }
+  ],
+  "events": [
+    {
+      "id": "start",
+      "name": "시작",
+      "type": "startEvent",
+      "process": "company_customer_register",
+      "role": "영업 담당",
+      "trigger": "",
+      "properties": "{}",
+      "description": ""
+    },
+    {
+      "id": "end",
+      "name": "끝",
+      "type": "endEvent",
+      "process": "company_customer_register",
+      "role": "영업 담당",
+      "trigger": "",
+      "properties": "{}",
+      "description": ""
+    }
+  ],
+  "gateways": [
+    {
+      "id": "gw_a_check",
+      "name": "맞게 적었나",
+      "type": "exclusiveGateway",
+      "process": "company_customer_register"
+    }
+  ],
+  "activities": [
+    {
+      "id": "a_register",
+      "name": "고객사 정보 등록",
+      "role": "영업 담당",
+      "tool": "formHandler:company_customer_register_a_register_form",
+      "type": "userTask",
+      "agent": null,
+      "skills": [
+        "customer-duplicate-check"
+      ],
+      "process": "company_customer_register",
+      "duration": 1,
+      "agentMode": "none",
+      "orchestration": null,
+      "inputData": [],
+      "outputData": [
+        "고객사 정보 등록"
+      ],
+      "properties": "{}",
+      "attachments": [],
+      "checkpoints": [],
+      "description": "새 고객사를 적는다",
+      "instruction": "먼저 고객 목록에서 같은 회사가 있는지 찾아본다. 회사 이름은 줄이지 않고 적고, 모르는 칸은 비워 둔다. 내면 바로 다른 업무에서 고를 수 있다.",
+      "attachedEvents": [],
+      "customProperties": []
+    },
+    {
+      "id": "a_check",
+      "name": "고객 정보 확인",
+      "role": "영업 팀장",
+      "tool": "formHandler:company_customer_register_a_check_form",
+      "type": "userTask",
+      "agent": null,
+      "skills": [
+        "customer-duplicate-check"
+      ],
+      "process": "company_customer_register",
+      "duration": 1,
+      "agentMode": "none",
+      "orchestration": null,
+      "inputData": [],
+      "outputData": [
+        "고객 정보 확인"
+      ],
+      "properties": "{}",
+      "attachments": [],
+      "checkpoints": [
+        "같은 회사가 두 번 적혀 있지 않다"
+      ],
+      "description": "적은 것을 확인하고 등급과 거래 상태를 정한다",
+      "instruction": "이미 있는 회사를 다시 적었거나 더 거래하지 않을 회사면 거래 상태를 「거래 안 함」으로 둔다. 그러면 고르는 칸에 나오지 않는다.",
+      "attachedEvents": [],
+      "customProperties": []
+    }
+  ],
+  "sequences": [
+    {
+      "id": "seq_start_a_register",
+      "name": "",
+      "source": "start",
+      "target": "a_register",
+      "condition": "",
+      "properties": "{}"
+    },
+    {
+      "id": "seq_a_register_a_check",
+      "name": "",
+      "source": "a_register",
+      "target": "a_check",
+      "condition": "",
+      "properties": "{}"
+    },
+    {
+      "id": "seq_a_check_gw_a_check",
+      "name": "",
+      "source": "a_check",
+      "target": "gw_a_check",
+      "condition": "",
+      "properties": "{}"
+    },
+    {
+      "id": "seq_gw_a_check_end_1",
+      "name": "맞게 적었으면",
+      "source": "gw_a_check",
+      "target": "end",
+      "condition": "맞게 적었으면",
+      "properties": "{\"conditionFunction\":\"company_customer_register_a_check_form: decision == 'ok'\",\"way\":\"finish\",\"share\":0.9,\"priority\":1,\"roles\":[\"영업 팀장\"]}"
+    },
+    {
+      "id": "seq_gw_a_check_a_register_2",
+      "name": "고칠 것이 있으면",
+      "source": "gw_a_check",
+      "target": "a_register",
+      "condition": "고칠 것이 있으면",
+      "properties": "{\"conditionFunction\":\"company_customer_register_a_check_form: True\",\"way\":\"back\",\"share\":0.1,\"priority\":2,\"isDefault\":true,\"roles\":[\"영업 팀장\"]}"
+    }
+  ]
+}

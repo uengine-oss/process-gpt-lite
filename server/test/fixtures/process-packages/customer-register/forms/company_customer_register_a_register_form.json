@@ -1,0 +1,51 @@
+{
+  "id": "company_customer_register_a_register_form",
+  "step": "a_register",
+  "fields": [
+    {
+      "key": "name",
+      "text": "고객사 이름",
+      "type": "text"
+    },
+    {
+      "key": "industry",
+      "text": "업종",
+      "type": "select",
+      "items": [
+        {
+          "제조": "제조"
+        },
+        {
+          "유통 · 물류": "유통 · 물류"
+        },
+        {
+          "건설": "건설"
+        },
+        {
+          "서비스": "서비스"
+        },
+        {
+          "공공": "공공"
+        },
+        {
+          "그 밖": "그 밖"
+        }
+      ]
+    },
+    {
+      "key": "site",
+      "text": "주소 · 대표 현장",
+      "type": "text"
+    },
+    {
+      "key": "contact_name",
+      "text": "담당자",
+      "type": "text"
+    },
+    {
+      "key": "contact",
+      "text": "연락처",
+      "type": "text"
+    }
+  ]
+}

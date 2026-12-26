@@ -1,0 +1,17 @@
+{
+  "id": "company_customer_support_a_confirm_form",
+  "step": "a_confirm",
+  "fields": [
+    {
+      "key": "answers",
+      "text": "확인한 것",
+      "type": "textarea"
+    },
+    {
+      "key": "fix_guide",
+      "text": "조치 안내서",
+      "type": "file",
+      "format": "docx"
+    }
+  ]
+}

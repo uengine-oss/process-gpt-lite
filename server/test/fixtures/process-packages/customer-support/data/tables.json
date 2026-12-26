@@ -1,0 +1,707 @@
+{
+  "ops": [
+    {
+      "op": "add_table",
+      "id": "t-customer",
+      "name": "customers",
+      "label": "고객",
+      "desc": "우리와 거래하거나 거래를 이야기하는 회사",
+      "see": "team",
+      "title": "customer-name",
+      "columns": [
+        {
+          "id": "customer-name",
+          "name": "name",
+          "label": "고객사 이름",
+          "kind": "text",
+          "required": true,
+          "sensitive": false
+        },
+        {
+          "id": "customer-industry",
+          "name": "industry",
+          "label": "업종",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "제조",
+              "label": "제조"
+            },
+            {
+              "value": "유통 · 물류",
+              "label": "유통 · 물류"
+            },
+            {
+              "value": "건설",
+              "label": "건설"
+            },
+            {
+              "value": "서비스",
+              "label": "서비스"
+            },
+            {
+              "value": "공공",
+              "label": "공공"
+            },
+            {
+              "value": "그 밖",
+              "label": "그 밖"
+            }
+          ],
+          "sensitive": false
+        },
+        {
+          "id": "customer-site",
+          "name": "site",
+          "label": "주소 · 대표 현장",
+          "kind": "text",
+          "sensitive": false
+        },
+        {
+          "id": "customer-contact_name",
+          "name": "contact_name",
+          "label": "담당자",
+          "kind": "text",
+          "sensitive": true
+        },
+        {
+          "id": "customer-contact",
+          "name": "contact",
+          "label": "연락처",
+          "kind": "text",
+          "sensitive": true
+        },
+        {
+          "id": "customer-grade",
+          "name": "grade",
+          "label": "등급",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "핵심",
+              "label": "핵심"
+            },
+            {
+              "value": "일반",
+              "label": "일반"
+            },
+            {
+              "value": "새 고객",
+              "label": "새 고객"
+            }
+          ],
+          "sensitive": false
+        },
+        {
+          "id": "customer-terms",
+          "name": "terms",
+          "label": "결제 조건",
+          "kind": "text",
+          "sensitive": true
+        },
+        {
+          "id": "customer-state",
+          "name": "state",
+          "label": "거래 상태",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "이야기 중",
+              "label": "이야기 중"
+            },
+            {
+              "value": "거래 중",
+              "label": "거래 중"
+            },
+            {
+              "value": "거래 안 함",
+              "label": "거래 안 함",
+              "ended": true
+            }
+          ],
+          "sensitive": false
+        },
+        {
+          "id": "customer-checked",
+          "name": "checked",
+          "label": "정보 확인",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "ok",
+              "label": "확인함"
+            },
+            {
+              "value": "redo",
+              "label": "다시 적는 중"
+            }
+          ],
+          "sensitive": false
+        }
+      ]
+    },
+    {
+      "op": "add_table",
+      "id": "t-ticket",
+      "name": "tickets",
+      "label": "문의",
+      "see": "case",
+      "title": "ticket-subject",
+      "columns": [
+        {
+          "id": "ticket-customer",
+          "name": "customer_id",
+          "label": "고객사",
+          "ref": "t-customer",
+          "sensitive": false
+        },
+        {
+          "id": "ticket-site",
+          "name": "site",
+          "label": "현장",
+          "kind": "text",
+          "sensitive": false
+        },
+        {
+          "id": "ticket-subject",
+          "name": "subject",
+          "label": "제목",
+          "kind": "text",
+          "sensitive": false
+        },
+        {
+          "id": "ticket-symptom",
+          "name": "symptom",
+          "label": "증상",
+          "kind": "longtext",
+          "sensitive": false
+        },
+        {
+          "id": "ticket-urgency",
+          "name": "urgency",
+          "label": "급한 정도",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "일을 못 함",
+              "label": "일을 못 함"
+            },
+            {
+              "value": "불편함",
+              "label": "불편함"
+            },
+            {
+              "value": "궁금함",
+              "label": "궁금함"
+            }
+          ],
+          "sensitive": false
+        },
+        {
+          "id": "ticket-state",
+          "name": "state",
+          "label": "해결 여부",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "solved",
+              "label": "해결",
+              "ended": true
+            },
+            {
+              "value": "failed",
+              "label": "실패"
+            }
+          ],
+          "sensitive": false
+        },
+        {
+          "id": "ticket-evidence",
+          "name": "evidence",
+          "label": "첨부",
+          "kind": "file",
+          "sensitive": true
+        },
+        {
+          "id": "ticket-issue_type",
+          "name": "issue_type",
+          "label": "유형",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "설치 · 설정",
+              "label": "설치 · 설정"
+            },
+            {
+              "value": "사용 방법",
+              "label": "사용 방법"
+            },
+            {
+              "value": "오류 · 고장",
+              "label": "오류 · 고장"
+            },
+            {
+              "value": "성능 · 속도",
+              "label": "성능 · 속도"
+            },
+            {
+              "value": "계정 · 권한",
+              "label": "계정 · 권한"
+            },
+            {
+              "value": "그 밖",
+              "label": "그 밖"
+            }
+          ],
+          "sensitive": false
+        },
+        {
+          "id": "ticket-cause",
+          "name": "cause",
+          "label": "원인",
+          "kind": "longtext",
+          "sensitive": false
+        },
+        {
+          "id": "ticket-answers",
+          "name": "answers",
+          "label": "확인한 것",
+          "kind": "longtext",
+          "sensitive": true
+        },
+        {
+          "id": "ticket-fix_guide",
+          "name": "fix_guide",
+          "label": "조치 안내서",
+          "kind": "file",
+          "sensitive": false
+        },
+        {
+          "id": "ticket-action_plan",
+          "name": "action_plan",
+          "label": "조치안",
+          "kind": "longtext",
+          "sensitive": false
+        },
+        {
+          "id": "ticket-reply_doc",
+          "name": "reply_doc",
+          "label": "답변문",
+          "kind": "file",
+          "sensitive": true
+        },
+        {
+          "id": "ticket-kept",
+          "name": "kept",
+          "label": "지식 반영",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "keep",
+              "label": "반영"
+            },
+            {
+              "value": "skip",
+              "label": "반영 안 함"
+            }
+          ],
+          "sensitive": false
+        },
+        {
+          "id": "ticket-prevention",
+          "name": "prevention",
+          "label": "재발 방지",
+          "kind": "longtext",
+          "sensitive": false
+        },
+        {
+          "id": "ticket-knowledge_doc",
+          "name": "knowledge_doc",
+          "label": "지식 문서",
+          "kind": "file",
+          "sensitive": false
+        },
+        {
+          "id": "ticket-not_kept_why",
+          "name": "not_kept_why",
+          "label": "남기지 않은 까닭",
+          "kind": "longtext",
+          "sensitive": false
+        },
+        {
+          "id": "ticket-knowledge_place",
+          "name": "knowledge_place",
+          "label": "지식을 둔 곳",
+          "kind": "text",
+          "sensitive": false
+        }
+      ]
+    },
+    {
+      "op": "add_table",
+      "id": "t-visit",
+      "name": "ticket_visits",
+      "label": "현장 적용",
+      "see": "case",
+      "title": "visit-did",
+      "columns": [
+        {
+          "id": "visit-ticket",
+          "name": "ticket_id",
+          "label": "문의",
+          "ref": "t-ticket",
+          "sensitive": false
+        },
+        {
+          "id": "visit-result",
+          "name": "result",
+          "label": "현장 결과",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "solved",
+              "label": "해결"
+            },
+            {
+              "value": "failed",
+              "label": "실패"
+            }
+          ],
+          "sensitive": false
+        },
+        {
+          "id": "visit-visited_on",
+          "name": "visited_on",
+          "label": "적용한 날",
+          "kind": "date",
+          "sensitive": false
+        },
+        {
+          "id": "visit-did",
+          "name": "did",
+          "label": "한 일과 결과",
+          "kind": "text",
+          "sensitive": false
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "step": "a_ticket",
+      "source": "company",
+      "table": "t-ticket",
+      "column": "ticket-customer"
+    },
+    {
+      "step": "a_ticket",
+      "source": "site",
+      "table": "t-ticket",
+      "column": "ticket-site"
+    },
+    {
+      "step": "a_ticket",
+      "source": "subject",
+      "table": "t-ticket",
+      "column": "ticket-subject"
+    },
+    {
+      "step": "a_ticket",
+      "source": "symptom",
+      "table": "t-ticket",
+      "column": "ticket-symptom"
+    },
+    {
+      "step": "a_ticket",
+      "source": "urgency",
+      "table": "t-ticket",
+      "column": "ticket-urgency"
+    },
+    {
+      "step": "a_ticket",
+      "source": "evidence",
+      "table": "t-ticket",
+      "column": "ticket-evidence"
+    },
+    {
+      "step": "a_analyze",
+      "source": "issue_type",
+      "table": "t-ticket",
+      "column": "ticket-issue_type"
+    },
+    {
+      "step": "a_analyze",
+      "source": "cause",
+      "table": "t-ticket",
+      "column": "ticket-cause"
+    },
+    {
+      "step": "a_confirm",
+      "source": "answers",
+      "table": "t-ticket",
+      "column": "ticket-answers"
+    },
+    {
+      "step": "a_confirm",
+      "source": "fix_guide",
+      "table": "t-ticket",
+      "column": "ticket-fix_guide"
+    },
+    {
+      "step": "a_answer",
+      "source": "action_plan",
+      "table": "t-ticket",
+      "column": "ticket-action_plan"
+    },
+    {
+      "step": "a_answer",
+      "source": "reply_doc",
+      "table": "t-ticket",
+      "column": "ticket-reply_doc"
+    },
+    {
+      "step": "a_field",
+      "source": "field_result",
+      "table": "t-visit",
+      "column": "visit-did"
+    },
+    {
+      "step": "a_field",
+      "source": "visited_on",
+      "table": "t-visit",
+      "column": "visit-visited_on"
+    },
+    {
+      "step": "a_field",
+      "source": "decision",
+      "table": "t-visit",
+      "column": "visit-result"
+    },
+    {
+      "step": "a_field",
+      "source": "decision",
+      "table": "t-ticket",
+      "column": "ticket-state"
+    },
+    {
+      "step": "a_field",
+      "source": "$row:t-ticket",
+      "table": "t-visit",
+      "column": "visit-ticket"
+    },
+    {
+      "step": "a_learn",
+      "source": "prevention",
+      "table": "t-ticket",
+      "column": "ticket-prevention"
+    },
+    {
+      "step": "a_learn",
+      "source": "knowledge_doc",
+      "table": "t-ticket",
+      "column": "ticket-knowledge_doc"
+    },
+    {
+      "step": "a_learn",
+      "source": "decision",
+      "table": "t-ticket",
+      "column": "ticket-kept"
+    },
+    {
+      "step": "a_learn",
+      "source": "decision_reason",
+      "table": "t-ticket",
+      "column": "ticket-not_kept_why"
+    },
+    {
+      "step": "a_publish",
+      "source": "knowledge_place",
+      "table": "t-ticket",
+      "column": "ticket-knowledge_place"
+    }
+  ],
+  "tables": {
+    "t-ticket": {
+      "rows": "case"
+    },
+    "t-visit": {
+      "rows": "step"
+    }
+  },
+  "owns": [
+    "t-ticket",
+    "t-visit"
+  ],
+  "ignored": [
+    {
+      "step": "a_analyze",
+      "source": "questions"
+    },
+    {
+      "step": "a_answer",
+      "source": "rewrite_note"
+    },
+    {
+      "step": "a_answer",
+      "source": "decision"
+    },
+    {
+      "step": "a_answer",
+      "source": "decision_reason"
+    },
+    {
+      "step": "a_field",
+      "source": "decision_reason"
+    }
+  ],
+  "queries": [
+    {
+      "name": "고객별 문의 수",
+      "plan": {
+        "table": "t-ticket",
+        "measures": [
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "ticket-customer"
+          }
+        ]
+      }
+    },
+    {
+      "name": "유형별 문의",
+      "plan": {
+        "table": "t-ticket",
+        "measures": [
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "ticket-issue_type"
+          }
+        ]
+      }
+    },
+    {
+      "name": "현장별 문의",
+      "plan": {
+        "table": "t-ticket",
+        "measures": [
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "ticket-site"
+          }
+        ]
+      }
+    },
+    {
+      "name": "급한 정도별 문의",
+      "plan": {
+        "table": "t-ticket",
+        "measures": [
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "ticket-urgency"
+          }
+        ]
+      }
+    },
+    {
+      "name": "해결 여부",
+      "plan": {
+        "table": "t-ticket",
+        "measures": [
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "ticket-state"
+          }
+        ]
+      }
+    },
+    {
+      "name": "주마다 현장 결과",
+      "plan": {
+        "table": "t-visit",
+        "measures": [
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "visit-visited_on",
+            "by": "week"
+          },
+          {
+            "column": "visit-result"
+          }
+        ]
+      }
+    },
+    {
+      "name": "현장에서 실패해 다시 열린 문의",
+      "plan": {
+        "table": "t-visit",
+        "measures": [
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "visit-ticket"
+          }
+        ],
+        "where": [
+          {
+            "column": "visit-result",
+            "op": "is",
+            "value": [
+              "failed"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "달마다 적용한 문의",
+      "plan": {
+        "table": "t-visit",
+        "measures": [
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "visit-visited_on",
+            "by": "month"
+          }
+        ],
+        "where": [
+          {
+            "column": "visit-visited_on",
+            "op": "filled"
+          }
+        ]
+      }
+    }
+  ]
+}

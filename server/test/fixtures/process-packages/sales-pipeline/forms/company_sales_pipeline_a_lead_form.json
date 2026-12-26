@@ -1,0 +1,41 @@
+{
+  "id": "company_sales_pipeline_a_lead_form",
+  "step": "a_lead",
+  "fields": [
+    {
+      "key": "customer",
+      "text": "고객사",
+      "type": "text"
+    },
+    {
+      "key": "contact",
+      "text": "고객 담당자 · 연락처",
+      "type": "text"
+    },
+    {
+      "key": "deal_name",
+      "text": "기회 이름",
+      "type": "text"
+    },
+    {
+      "key": "product",
+      "text": "관심 제품 · 서비스",
+      "type": "text"
+    },
+    {
+      "key": "amount",
+      "text": "예상 금액(원)",
+      "type": "number"
+    },
+    {
+      "key": "expected_on",
+      "text": "예상 계약일",
+      "type": "date"
+    },
+    {
+      "key": "next_action",
+      "text": "다음에 할 일",
+      "type": "text"
+    }
+  ]
+}

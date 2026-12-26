@@ -1,0 +1,41 @@
+{
+  "id": "company_customer_support_a_analyze_form",
+  "step": "a_analyze",
+  "fields": [
+    {
+      "key": "issue_type",
+      "text": "유형",
+      "type": "select",
+      "items": [
+        {
+          "설치 · 설정": "설치 · 설정"
+        },
+        {
+          "사용 방법": "사용 방법"
+        },
+        {
+          "오류 · 고장": "오류 · 고장"
+        },
+        {
+          "성능 · 속도": "성능 · 속도"
+        },
+        {
+          "계정 · 권한": "계정 · 권한"
+        },
+        {
+          "그 밖": "그 밖"
+        }
+      ]
+    },
+    {
+      "key": "cause",
+      "text": "원인 후보와 근거",
+      "type": "textarea"
+    },
+    {
+      "key": "questions",
+      "text": "고객에게 확인할 것",
+      "type": "textarea"
+    }
+  ]
+}

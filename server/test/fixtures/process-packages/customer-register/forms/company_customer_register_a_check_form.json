@@ -1,0 +1,66 @@
+{
+  "id": "company_customer_register_a_check_form",
+  "step": "a_check",
+  "fields": [
+    {
+      "key": "grade",
+      "text": "등급",
+      "type": "select",
+      "items": [
+        {
+          "핵심": "핵심"
+        },
+        {
+          "일반": "일반"
+        },
+        {
+          "새 고객": "새 고객"
+        }
+      ]
+    },
+    {
+      "key": "state",
+      "text": "거래 상태",
+      "type": "select",
+      "items": [
+        {
+          "이야기 중": "이야기 중"
+        },
+        {
+          "거래 중": "거래 중"
+        },
+        {
+          "거래 안 함": "거래 안 함"
+        }
+      ]
+    },
+    {
+      "key": "terms",
+      "text": "결제 조건",
+      "type": "text"
+    },
+    {
+      "key": "check_note",
+      "text": "고칠 것",
+      "type": "textarea"
+    },
+    {
+      "key": "decision",
+      "text": "결정",
+      "type": "radio",
+      "items": [
+        {
+          "ok": "확인 완료"
+        },
+        {
+          "redo": "다시 적어 달라"
+        }
+      ]
+    },
+    {
+      "key": "decision_reason",
+      "text": "끝내는 까닭",
+      "type": "textarea"
+    }
+  ]
+}

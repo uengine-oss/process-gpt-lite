@@ -93,7 +93,8 @@ import { sheetPanelRoutes } from './routes/sheetPanels.js'
 import { teamRoutes } from './routes/team.js'
 // 프로세스 보드 — a Lite process's cases as a kanban: requests, the card's conversation, approvals (change process-kanban-sales-example)
 import { boardRoutes } from './routes/boards.js'
-import { exampleRoutes } from './routes/examples.js'
+// 프로세스 패키지 — process · skills · tables from the package repository on GitHub (change company-process-examples)
+import { packageRoutes } from './routes/packages.js'
 // the drafts of a step's file: PowerPoint and video (Word is boards/deliverable.js's own), and the ones written as the step opens
 import './lib/drafts/index.js'
 import { startAutoDrafts } from './lib/drafts/auto.js'
@@ -606,7 +607,7 @@ app.use('/api', googleAccountRoutes(auth))
 // team sharing and messenger (routes/team.js)
 app.use('/api', teamRoutes(auth))
 app.use('/api', boardRoutes(auth))
-app.use('/api', exampleRoutes(auth))
+app.use('/api', packageRoutes(auth))
 app.use('/api', awayRoutes(auth))
 app.use('/api', awarenessRoutes(auth))
 app.use('/api', contextRoutes(auth))

@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "componentId": "software-factory",
+  "name": "소프트웨어 공장",
+  "version": "1.0.0",
+  "icon": "🏭",
+  "description": "제품에 대한 요청을 받아 계획을 검토하고, 만들고 검증해 검수한 뒤 반영하고 알린다",
+  "category": "제품 개발",
+  "tags": [
+    "개발",
+    "검수",
+    "배포"
+  ],
+  "author": "uEngine",
+  "agentRoles": [
+    "구현 담당"
+  ],
+  "dependencies": {
+    "packages": []
+  }
+}

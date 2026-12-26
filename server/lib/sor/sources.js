@@ -70,6 +70,8 @@ export function fieldsOfStep(act, form) {
 
 // the steps of a process with their fields, as its definition says now: [{id, name, role, formId, fields}]
 export async function stepsOf(kind, key, deps = {}) {
+  // (a package being installed: its steps are known before its process is there for anybody — lib/packages/install.js)
+  if (deps.steps) return deps.steps
   if (kind === 'map') {
     const MB = deps.mapBoard || await import('../boards/mapBoard.js')
     const { taskDefinition } = await import('../ontology/taskdef.js')

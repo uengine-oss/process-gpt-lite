@@ -190,7 +190,7 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
     work: {
       ...base,
       state: isMine ? 'mine' : 'view', may, offered, screen, doc,
-      step: { id: step.id, name: step.name, kind: step.kind, role: step.role || '', description: step.description || '', instruction: step.instruction || '' },
+      step: { id: step.id, name: step.name, kind: step.kind, role: step.role || '', description: step.description || '', instruction: step.instruction || '', skills: step.skills || [] },
       formId: screen.formId || form?.id || step.formId || 'defaultform', heldBy: t?.user_id ?? null, agentBusy: running(t) || writing(t),
       todoId: t ? String(t.id) : null, todoStatus: t?.status || null, agentMode: t?.agent_mode || null,
       reason, actions: W.actionsFor(reason.code, { admin, involved, cancelled: !!reason.cancelled, map: isMap, release: !!(release?.ready && release.mayControl) }),
@@ -453,7 +453,7 @@ async function writeHeld(user, { t, instance, work, doc, write, ask, quiet = fal
   try {
     if (doc.file) text = await wordsOfFile(doc.file)
     const [todo] = await q('select * from todolist where id::text=$1', [t.id])
-    out = await write({ todo, ask: words, step: { name: work.step.name, instruction: work.step.instruction || '', description: work.step.description || '', checkpoints: work.checkpoints, label: doc.label || '',
+    out = await write({ todo, ask: words, step: { name: work.step.name, instruction: work.step.instruction || '', description: work.step.description || '', checkpoints: work.checkpoints, skills: await (await import('../packages/skills.js')).textsOf(work.step.skills), label: doc.label || '',
       earlier: earlierText(work.history), history: work.history, file: doc.file || null, text, owner: user.id, threadId: instance.threadId, chatJson: (await mod(deps, 'llm', '../llm.js')).chatJson, publish: (await mod(deps, 'office', '../office.js')).publishBuffer } })
     if (!fileOf(out)) throw new Error('no document')
   } catch (e) {
