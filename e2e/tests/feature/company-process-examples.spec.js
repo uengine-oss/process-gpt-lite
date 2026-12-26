@@ -1,9 +1,10 @@
-// 회사 예제 프로세스 셋 — 켜기 · 역할로 좁힌 단추 · 발표자료와 영상 초안 · 기록과 통계 (change openspec/changes/company-process-examples).
-//   F-CPE-01 (PC) 관리자가 예제를 고르고 역할마다 사람을 정해 켠다 → 보드 → 기록 · 통계
+// 회사 예제 프로세스 넷 — 켜기 · 역할로 좁힌 단추 · 발표자료와 영상 초안 · 회사 자료와 통계 (change openspec/changes/company-process-examples).
+//   F-CPE-01 (PC) 관리자가 예제를 고르고 역할마다 사람을 정해 켠다 → 보드 → 회사 자료의 통계 (고객사 등록이 함께 켜진다)
 //   F-CPE-02 (PC) 영업: 단계가 열리면 제안서(PowerPoint) 초안이 편집기로 열려 있다 · 견적 승인은 영업 팀장만, 다른 사람에게는 누가 할 수 있는지 말한다
 //   F-CPE-03 (PC) 소프트웨어 공장: 검수 단계의 데모 영상이 화면에서 재생된다 · 피드백을 고르면 구현으로 돌아간다 · 영상을 다시 쓰는 동안 「기다림」
 //   F-CPE-04 (휴대폰 390) 켜기 · 단계 화면 · 통계, 밝게와 어둡게 · 가로로 넘치지 않음
 //   F-CPE-05 영어로 켜기 화면
+//   F-CPE-06 (PC · 휴대폰) 새 영업기회의 고객 칸: 등록된 고객을 찾아서 고르고, 없으면 그 자리에서 등록하고 돌아온다 → 영업 팀장이 확인하고 「거래 안 함」이면 고르는 칸에서 빠진다
 // 자기 스택(회사 cpe-ui, 엔진 · 회사 그래프 · 모델은 대역, 편집기는 빌드된 office-host 가 있으면 실제). 회사 · 사람 · 금액은 모두 지어낸 것.
 //   cd e2e && ~/.claude/tools/lite/reclock.sh run cpe -- npx playwright test --project=feature tests/feature/company-process-examples.spec.js --workers=1
 import { test, expect as baseExpect } from '@playwright/test'
@@ -22,7 +23,7 @@ const WIDE = { viewport: { width: 1280, height: 900 }, locale: 'ko-KR' }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR' }
 const NOWHERE = 'http://127.0.0.1:9', TENANT = 'cpe-ui'
 const X = await import(path.join(REPO, 'server/lib/examples/company/index.js'))
-const [FACTORY, SALES] = X.EXAMPLES
+const [FACTORY, SALES, , CUSTOMER] = X.EXAMPLES
 
 // the model's stand-in: an outline and a document made of what it was given — so what is on the screen came from the case
 const factOf = (inp, key) => (inp.facts || []).flatMap((s) => Object.entries(s.items)).find(([k]) => k === key)?.[1] || '[확인 필요]'
@@ -57,7 +58,7 @@ test.beforeAll(async () => {
   if (officeHostDir()) OH = await startOfficeHost({ from: 5475 })
   S = await startStack({ tenant: TENANT, apiFrom: 9571, webFrom: 5971, graph: true, graphPort: 9286, officeTarget: OH?.url || null, env: {
     PRO_ONTO_ENGINE: 'map', PRO_STEP_UI: 'off', PRO_LLM_BASE_URL: FL.url, PRO_LLM_API_KEY: 'fake', PRO_LLM_KEYS: 'off', PRO_DEEPAGENTS_URL: NOWHERE, PRO_CONTEXT_ROUTER_URL: '', PRO_COMPLETION_URL: FC.url, PRO_JUDGE_URL: NOWHERE, PRO_JUDGE_LLM: '0',
-    PRO_EMBED_URL: '', PRO_MINER_URL: NOWHERE, PRO_TEAM_ASSIST: '0', PRO_MCP_HUB_URL: NOWHERE, PRO_MEMENTO_URL: NOWHERE, PRO_OFFICE_MCP_URL: NOWHERE, PRO_CLI_AGENT_URL: NOWHERE, PRO_DRAFT_TICK_MS: '1500', PRO_RECORDS_TICK_MS: '1000', ...(OH ? { PRO_OFFICE_HOST_URL: OH.url } : {}),
+    PRO_EMBED_URL: '', PRO_MINER_URL: NOWHERE, PRO_TEAM_ASSIST: '0', PRO_MCP_HUB_URL: NOWHERE, PRO_MEMENTO_URL: NOWHERE, PRO_OFFICE_MCP_URL: NOWHERE, PRO_CLI_AGENT_URL: NOWHERE, PRO_DRAFT_TICK_MS: '1500', PRO_SOR_TICK_MS: '1000', ...(OH ? { PRO_OFFICE_HOST_URL: OH.url } : {}),
   } })
   console.log(`[company-process-examples] BFF ${S.apiPort} · web ${S.webPort} · office ${OH ? OH.port : 'none'}`)
   await S.graph.seed({ tasks: [], processes: [], next: [], roles: [] })
@@ -80,7 +81,9 @@ test.afterAll(async () => {
       await S.q('delete from pro_threads where user_id=$1', [id]).catch(() => {})
       await S.q('delete from pro_profile where user_id=$1', [id]).catch(() => {})
     }
-    for (const t of ['pro_records', 'pro_record_packs', 'todolist', 'bpm_proc_inst', 'form_def', 'proc_def', 'pro_role_assignments', 'pro_step_ui', 'notifications', 'handover_events', 'pro_team_members', 'users']) await S.q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch(() => {})
+    const { dropHome } = await import(path.join(REPO, 'server/test/fixtures/sor.mjs'))
+    for (const c of await S.q(`select schema_name from pro_sor_connections where tenant_id=$1 and kind='inside'`, [TENANT]).catch(() => [])) await dropHome(FC.db, c.schema_name)
+    for (const t of ['pro_sor_issues', 'pro_sor_outbox', 'pro_sor_queries', 'pro_sor_changes', 'pro_sor_packs', 'pro_sor_owners', 'pro_sor_processes', 'pro_sor_connections', 'todolist', 'bpm_proc_inst', 'form_def', 'proc_def', 'pro_role_assignments', 'pro_step_ui', 'notifications', 'handover_events', 'pro_team_members', 'users']) await S.q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch(() => {})
     await S.q('delete from auth.users where id::text = any($1)', [ids]).catch(() => {})
     await S.q('delete from tenants where id=$1', [TENANT]).catch(() => {})
     await S.stop()
@@ -120,15 +123,16 @@ const SALES_ROLES = () => ({ [SALES.roles[0].name]: P.garam.id, [SALES.roles[1].
 test('F-CPE-01 예제를 켜면 보드가 열리고, 기록과 통계로 이어진다', async ({ browser }) => {
   const p = await open(browser, P.seo, WIDE, '/boards')
   await p.getByTestId('board-examples-open').click()
-  await expect(p.getByTestId('example-item')).toHaveCount(3)
+  await expect(p.getByTestId('example-item')).toHaveCount(4)
   await shot(p, 'cpe01-list-1280')
   await p.locator('[data-testid="example-item"][data-id="sales-pipeline"]').click()
   await expect(p.getByTestId('example-install')).toBeDisabled()
   await expect(p.getByTestId('example-missing')).toContainText('영업 팀장')
   await choose(p, SALES, SALES_ROLES())
   await p.getByTestId('example-samples').check()
-  await expect(p.getByTestId('example-records')).toBeChecked()
-  await p.getByText('무엇을 기록하나요').click()
+  await expect(p.getByTestId('example-data')).toBeChecked()
+  await expect(p.getByTestId('example-with')).toContainText('고객사 등록')
+  await p.getByText('무엇이 쌓이나요').click()
   await shot(p, 'cpe01-roles-1280')
   await p.getByTestId('example-install').click()
   await expect(p.getByTestId('board')).toHaveAttribute('data-def', SALES.pid, { timeout: 60_000 })
@@ -139,15 +143,15 @@ test('F-CPE-01 예제를 켜면 보드가 열리고, 기록과 통계로 이어�
   await p.waitForTimeout(4000)
   // the sales team lead: every case is theirs to see
   const h = await open(browser, P.hayun, WIDE, `/boards/${SALES.pid}`)
-  await h.getByTestId('board-records').click()
-  await expect(h).toHaveURL(/\/records\//)
-  await shot(h, 'cpe01-records-1280')
-  await h.getByRole('tab', { name: '통계' }).or(h.getByRole('button', { name: '통계' })).first().click()
-  await expect(h.getByText('단계별 확률을 반영한 금액', { exact: true })).toBeVisible()
-  await expect(h.getByText('94,400,000').first()).toBeVisible()
+  await h.getByTestId('board-data').click()
+  await expect(h).toHaveURL(/\/data\?tab=stats/)
+  const stat = (name) => h.locator(`[data-testid="data-saved"][data-name="${name}"]`)
+  await expect(stat('고객별 금액')).toContainText('가나정밀')
+  await expect(stat('영업 단계별 수와 금액')).toContainText('74,000,000')
+  await expect(stat('받은 금액 합계')).toContainText('22,200,000')
   await shot(h, 'cpe01-stats-1280')
-  await h.setViewportSize({ width: 1280, height: 2700 })
-  await shot(h, 'cpe01-stats-full-1280')
+  await stat('고객별 금액').scrollIntoViewIfNeeded()
+  await shot(h, 'cpe01-stats-customer-1280')
   // turned on again: nothing is written over
   await p.goto('/boards')
   await p.getByTestId('board-examples-open').click()
@@ -201,7 +205,7 @@ test('F-CPE-02 제안서 초안이 열려 있고, 견적 승인은 영업 팀장
 
 test('F-CPE-03 검수 단계에서 데모 영상을 보고, 피드백은 구현으로 돌려보낸다', async ({ browser }) => {
   const [asker, po, build, dev, ops] = FACTORY.roles.map((r) => r.name)
-  await S.api(P.seo.token, `/examples/${FACTORY.id}/install`, { method: 'POST', body: { roles: { [asker]: P.doyun.id, [po]: P.hayun.id, [build]: P.garam.id, [dev]: P.garam.id, [ops]: P.doyun.id }, samples: true, records: true } })
+  await S.api(P.seo.token, `/examples/${FACTORY.id}/install`, { method: 'POST', body: { roles: { [asker]: P.doyun.id, [po]: P.hayun.id, [build]: P.garam.id, [dev]: P.garam.id, [ops]: P.doyun.id }, samples: true, data: true } })
   const c = await at(FACTORY, 'a_review')
   // looked at while it is being made, then again when it is there — on the same page
   const p = await open(browser, P.hayun, WIDE, work(c, 'a_review'))
@@ -248,13 +252,13 @@ test('F-CPE-04 휴대폰에서도 켜고, 보고, 고른다', async ({ browser }
     await noSideScroll(p)
     await shot(p, `cpe04-step-390-${theme}`)
     const b = await open(browser, P.hayun, PHONE, `/boards/${SALES.pid}`, { theme })
-    await expect(b.getByTestId('board-records')).toBeVisible({ timeout: 60_000 })
+    await expect(b.getByTestId('board-data')).toBeVisible({ timeout: 60_000 })
     await noSideScroll(b)
     await shot(b, `cpe04-board-390-${theme}`)
     const f = await open(browser, P.hayun, PHONE, `/boards/${FACTORY.pid}`, { theme })
-    await f.getByTestId('board-records').click()
-    await f.getByRole('tab', { name: '통계' }).or(f.getByRole('button', { name: '통계' })).first().click()
-    await f.getByText('주마다 검수 결과', { exact: true }).scrollIntoViewIfNeeded()
+    await f.getByTestId('board-data').click()
+    const week = f.locator('[data-testid="data-saved"][data-name="주마다 검수 결과"]')
+    await expect(week).toContainText('피드백', { timeout: 60_000 }); await week.scrollIntoViewIfNeeded()
     await noSideScroll(f)
     await shot(f, `cpe04-stats-390-${theme}`)
     expect([...s.errors, ...p.errors, ...b.errors, ...f.errors]).toEqual([])
@@ -271,4 +275,40 @@ test('F-CPE-05 영어로도 읽힌다', async ({ browser }) => {
   await shot(p, 'cpe05-en-1280')
   const left = await p.getByTestId('example-sheet').evaluate((el) => [...el.querySelectorAll('b,small,span,p,i,legend,button,summary')].filter((x) => !x.children.length && !x.closest('[data-no-i18n]') && /[가-힣]/.test(x.textContent)).map((x) => x.textContent.trim()))
   expect(left.filter((x) => !x.includes('(예시)'))).toEqual([])
+})
+
+test('F-CPE-06 고객 칸에서 등록된 고객을 고르고, 없으면 그 자리에서 등록하고 돌아온다', async ({ browser }) => {
+  const rowsOf = async (t) => (await S.api(P.seo.token, `/data/tables/${t}/rows`)).rows
+  await expect.poll(async () => (await rowsOf('t-customer')).length).toBe(5)
+  const p = await open(browser, P.garam, WIDE, `/boards/${SALES.pid}`)
+  await p.getByTestId('board-request-open').click()
+  const form = p.getByTestId('board-request-form').first(), cust = form.locator('[data-field="customer"]'), pickIt = () => cust.getByRole('button', { name: /고르기$/ }).click()
+  await form.locator('[data-field="deal_name"] input').fill('바닥 검사 자동화')
+  await pickIt(); await expect(p.getByTestId('ref-pick-option')).toHaveCount(5); await shot(p, 'cpe06-pick-1280')
+  await p.getByTestId('ref-pick-input').fill('바사'); await expect(p.getByTestId('ref-pick-option')).toHaveCount(0)
+  await p.getByTestId('ref-register').click()
+  const reg = p.getByTestId('board-request-form').nth(1)
+  await reg.locator('[data-field="name"] input').fill('바사물산'); await shot(p, 'cpe06-register-1280')
+  await reg.getByRole('button', { name: '시작하기' }).click()
+  await expect(cust.getByTestId('ref-made')).toContainText('바사물산')
+  expect(await form.locator('[data-field="deal_name"] input').inputValue()).toBe('바닥 검사 자동화')
+  await shot(p, 'cpe06-back-1280')
+  await form.getByRole('button', { name: '시작하기' }).click(); await expect(p).toHaveURL(/\/routines\//)
+  const made = (await rowsOf('t-customer')).find((r) => r.vals['customer-name'] === '바사물산')
+  await expect.poll(async () => (await rowsOf('t-deal')).find((r) => r.vals['deal-deal_name'] === '바닥 검사 자동화')?.vals['deal-customer']).toBe(made.id)
+  // the lead checks it on the register's own board; one no longer dealt with is not offered any more
+  const [c] = await S.q(`select id::text as id, proc_inst_id as inst from todolist where tenant_id=$1 and proc_def_id=$2 and activity_id='a_check' and status::text='IN_PROGRESS' order by start_date desc limit 1`, [TENANT, CUSTOMER.pid])
+  const h = await open(browser, P.hayun, WIDE, work(c, 'a_check'))
+  await expect(btn(h, '확인 완료')).toBeVisible({ timeout: 60_000 })
+  await h.getByTestId('step-screen').getByRole('button', { name: '거래 안 함', exact: true }).or(h.getByTestId('step-screen').getByLabel('거래 상태')).first().click()
+  await checkAll(h); await shot(h, 'cpe06-check-1280')
+  await btn(h, '확인 완료').click()
+  await expect.poll(async () => (await rowsOf('t-customer')).find((r) => r.id === made.id).vals['customer-state']).toBe('거래 안 함')
+  const f = await open(browser, P.garam, PHONE, `/boards/${SALES.pid}`)
+  await f.getByTestId('board-request-open').click()
+  await f.getByTestId('board-request-form').first().locator('[data-field="customer"]').getByRole('button', { name: /고르기$/ }).click()
+  await expect(f.getByTestId('ref-pick-option')).toHaveCount(5); await expect(f.getByTestId('ref-pick-option').filter({ hasText: '바사물산' })).toHaveCount(0)
+  await noSideScroll(f); await shot(f, 'cpe06-pick-390')
+  await f.getByTestId('ref-pick-option').filter({ hasText: '나래기계' }).click(); await shot(f, 'cpe06-picked-390')
+  expect([...p.errors, ...h.errors, ...f.errors]).toEqual([])
 })

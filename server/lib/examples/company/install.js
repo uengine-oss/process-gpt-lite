@@ -77,19 +77,20 @@ export async function install(user, id, { roles: given = {}, samples = false, da
   // (on the map the asked-for one goes first: a step of the same name there stops it before anything else is put in)
   if (engine === 'map') await put(user, spec, who.get(spec.id), { engine })
   const seed = samples && engine === 'def', why = [], also = []
+  let taken = false
   for (const x of before) {
     // (on already with its data off: only the data is turned on)
     try { await put(user, x, who.get(x.id), { engine }); also.push({ id: x.id, name: x.name, board: boardOf(x, engine) }) } catch (e) { if (e.code !== 'on') { if (engine === 'def') throw e; why.push(e.message); continue } }
-    const r = await keep(user, S, x, engine); if (r.why) why.push(r.why)
+    const r = await keep(user, S, x, engine); if (r.why) why.push(r.why); taken ||= r.taken
   }
   const picks = seed && main && spec.needs ? await sampleRows(user, S) : null
   if (engine === 'def') await put(user, spec, who.get(spec.id), { engine, seed, picks })
   let mine = { id: null, why: '' }
   if (ready) mine = await keep(user, S, spec, engine, data)
   else if (data) mine.why = L('회사 자료는 아직 준비 중이에요.', 'Company data is not ready yet.')
-  if (mine.why) why.push(mine.why)
+  if (mine.why) why.push(mine.why); taken ||= mine.taken
   console.log(`[examples] ${spec.id} · ${engine} on`)
-  return { ok: true, id: spec.id, engine, board: boardOf(spec, engine), data: mine.id, ...(also.length ? { also } : {}), ...(why.length ? { dataWhy: [...new Set(why), ...(ready ? [L('「회사 자료」 화면에서 있는 테이블에 이어 켤 수 있어요.', 'On the Company data screen it can be linked to the tables you have.')] : [])].join(' ') } : {}) }
+  return { ok: true, id: spec.id, engine, board: boardOf(spec, engine), data: mine.id, ...(also.length ? { also } : {}), ...(why.length ? { dataWhy: [...new Set(why), ...(ready && !taken ? [L('「회사 자료」 화면에서 있는 테이블에 이어 켤 수 있어요.', 'On the Company data screen it can be linked to the tables you have.')] : [])].join(' ') } : {}) }
 }
 // the definition or the map's process, its roles and its sample cases: one transaction, one at a time for a company's example
 async function put(user, spec, who, { engine, seed = false, picks = null }) {
@@ -113,7 +114,7 @@ async function keep(user, S, spec, engine, on = true) {
   try {
     await S.installPack(key, pack)
     return { id: on ? (await S.confirm(user, { kind: engine, key, ...pack })).id : null, why: '' }
-  } catch (e) { console.warn('[examples] company data', spec.id, e.message); return { id: null, why: L(`「${spec.name}」의 회사 자료는 켜지 않았어요: ${e.message}`, `The company data of "${spec.name}" was not turned on: ${e.message}`) } }
+  } catch (e) { console.warn('[examples] company data', spec.id, e.message); return { id: null, taken: e.code === 'owned', why: L(`「${spec.name}」의 회사 자료는 켜지 않았어요: ${e.message}`, `The company data of "${spec.name}" was not turned on: ${e.message}`) } }
 }
 const onAlready = async (spec) => (await q('select 1 from proc_def where lower(id)=$1 and tenant_id=$2 and not coalesce(isdeleted,false)', [spec.pid, T()])).length > 0
 

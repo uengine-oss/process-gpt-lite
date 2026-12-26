@@ -7,32 +7,32 @@
 ## 결정 · 번호
 
 - 갈래 A(곧바로 구현 · 스펙 · 설계는 구현 뒤 역으로). PO 요청이라 proposal 승인 없음.
-- 가지는 병합되지 않은 두 가지(PR #332 · PR #333)를 합친 자리에서 시작함. 둘이 먼저 병합되어야 함.
-- 결정은 design.md D1~D7. 통합 설계와 다른 점은 design.md 「통합 설계와 다른 점」. 고를 것은 「PO 가 고를 것」.
+- 가지는 PR #333(회사 자료)의 가지를 합친 자리에 있음. PR #332(업무 화면)는 병합됨. **#333 이 먼저 병합되어야 함.** 병합을 기다리지 않고 그 가지 위에서 이음(19:30 피드백).
+- 결정은 design.md D1~D8. 통합 설계와 다른 점은 design.md 「통합 설계와 다른 점」. 고를 것은 「PO 가 고를 것」.
 - 운영 SQL 없음(deploy.json 없음). 새 환경 변수 둘은 기본값으로 두면 됨: `PRO_DRAFT_TICK_MS`(기본 5000, 0 이면 저절로 쓰지 않음) · `PRO_DRAFT_VIDEO_SPEED`(시험용). `server/.env.example` 에 적음. 서버 이미지에 `ffmpeg` 더함.
 
 ## 한 일
 
-- **예제 셋**: 자료 하나에서 등록된 정의 · 양식 · 그림 · 지도의 단계 · 기록 꾸러미를 만듦. 소프트웨어 공장 8단계, 영업기회 관리 9단계, CS 관리 7단계.
-- **켜기**: 보드 목록의 「＋ 예제 프로세스」(관리자). 역할마다 사람, 보기용 건, 업무 기록을 고르고 켬. 두 번 넣지 않음.
+- **예제 넷**: 소프트웨어 공장 8단계, 영업기회 관리 9단계, CS 관리 7단계, 고객사 등록 2단계. 자료 하나에서 등록된 정의 · 양식 · 그림 · 지도의 단계 · 회사 자료 꾸러미를 만듦.
+- **고객사 등록(새로)**: 고객 테이블의 주인. 영업기회와 문의의 고객사 칸은 여기서 등록한 고객을 고르고, 없으면 그 자리에서 등록함. 영업이나 CS 를 켤 때 고객 테이블의 주인이 없으면 함께 켜짐.
+- **기록과 통계를 회사 테이블로**: 꾸러미 넷이 회사의 실제 테이블 일곱(고객 · 영업기회 · 수금 · 문의 · 현장 적용 · 변경 요청 · 검수 기록)과 통계를 만듦. 앞서 쓰던 업무 기록과 그 통계 코드 · 시험 · 스펙 델타(`process-record`)는 걷어 냄. 사라진 통계는 design.md D4 의 표.
+- **켜기**: 보드 목록의 「＋ 예제 프로세스」(관리자). 역할마다 사람, 보기용 건, 회사 자료를 고르고 켬. 두 번 넣지 않음. 보기용 건을 치우면 그 행도 치워지고, 다른 자료가 가리키는 고객은 남기며 몇 개인지 말함.
 - **결정**: 길마다 그 역할의 사람만. 되돌아가는 길과 까닭을 적는 끝.
 - **초안**: 워드 아홉 가지(있는 쓰는 이), 제안서 파워포인트와 영상 둘(새 쓰는 이). 표시한 단계는 열리면 저절로 씀.
-- **기록과 통계**: 꾸러미 셋, 보드의 「기록 · 통계」 링크, 통계에 네 가지 더함(날마다 · 주마다 고른 길, 좁히기, 단계의 무게, 담당별을 정해 둔 단계의 사람으로).
-- 새 파일: `server/lib/examples/company/**` · `server/lib/drafts/**` · `server/routes/examples.js` · `server/assets/deck-template.pptx` · `server/scripts/deckTemplate.py` · `src/components/board/ExampleSheet.vue` · `src/components/records/WayBars.vue`.
+- **보드 링크**: 「회사 자료 · 통계 →」. 자료를 관리하는 사람은 설정으로, 다른 사람은 통계로 감. 볼 통계가 없으면 링크도 없음.
+- 새 파일: `server/lib/examples/company/**` · `server/lib/drafts/**` · `server/routes/examples.js` · `server/assets/deck-template.pptx` · `server/scripts/deckTemplate.py` · `src/components/board/ExampleSheet.vue`.
 - 앞 두 change 의 파일 가운데 고친 것
-  - 업무 화면(PR #332): `server/lib/boards/{work,service,mapBoard}.js` · `src/components/board/{StepScreen,WorkPanel}.vue` · `src/components/TodoCard.vue` · `src/views/BoardView.vue` · `server/scripts/demoBpmn.mjs` · `server/lib/ontology/mapengine.js`(되풀이를 사람이 고른 뒤부터 셈) · 시험 `e2e/tests/feature/process-board-step-screen.spec.js`(F-PSS-05 의 「쓰는 이 없는 꼴」을 mp4 에서 mov 로).
-  - 업무 기록(PR #333): `server/lib/records/{mapping,stats,index}.js` · `src/components/records/RecordStats.vue`.
+  - 업무 화면(PR #332): `server/lib/boards/{work,service,mapBoard}.js` · `src/components/board/{StepScreen,WorkPanel}.vue` · `src/components/TodoCard.vue` · `src/views/BoardView.vue` · `server/scripts/demoBpmn.mjs` · `server/lib/ontology/mapengine.js`(되풀이를 사람이 고른 뒤부터 셈) · 시험 F-PSS-05 의 「쓰는 이 없는 꼴」을 mp4 에서 mov 로.
+  - 회사 자료(PR #333): `server/lib/sor/index.js` 의 `linkFor` 하나(보는 사람에 맞는 자리로).
   - 함께 쓰는 것: `server/index.js` · `server/lib/usage.js` · `docs/llm-usage-tags/README.md` · `install/docker/pgpt.Dockerfile` · `src/i18n/ko-en.json` · `e2e/README.md`.
 
 ### 화면을 보고 고친 것
 
 - 「에이전트 초안」 목록에 파일이 `[object Object]` 로 보이던 것: 이 단계의 파일은 목록에서 빼고 다른 파일은 이름으로.
-- 담당별 금액에서 수금 단계의 건이 경영지원의 것으로 보이던 것: 리드를 등록한 사람으로.
-- 예제마다의 통계가 화면 맨 아래에 있던 것: 모든 프로세스에 있는 통계보다 먼저.
 - 켜는 화면의 바탕이 비쳐 뒤의 글이 겹치던 것, 영어 화면의 어색한 말 넷.
 - 보기용 제안 건이 14일보다 오래되어 초안이 저절로 쓰이지 않던 것: 날짜를 앞당김.
 
-### 검증(verify.md)이 찾아 고친 것
+### 검증(verify.md)이 찾아 고친 것 — 14:02 까지, 회사 테이블로 바꾸기 전
 
 - 지도에서 검수 피드백을 세 번 보내면 건이 도중에 끝나던 것(CPE-W-14 로 막음).
 - 영상이 오래 걸리면 단계의 자리가 풀릴 수 있던 것: 이어 잡고, 자리를 잃은 파일은 남기지 않음(CPE-D-05).
@@ -44,12 +44,15 @@
 
 ## 시험
 
-### 2026-12-26
+### 2026-12-26 저녁 — 회사 테이블로 바꾼 뒤(지금 코드)
 
-- 마지막 코드로: 켜기와 모든 길(CPE-I-01 · 02, CPE-W — 도는 길 셋) 99/99 · 초안과 통계(CPE-D-01~08 · CPE-S-01) 9/9 · 단위 CPE-R-01~06 21/21. 앞 두 change 의 서버 시험(보드 · 업무 기록 · 지도 엔진)과 단위 · 사전 · 일 이름 139/139. 건너뛴 것 0.
-- 화면 F-CPE-01~05: 5/5. 제안서는 실제 이음오피스 편집기에서 열어 장을 넘겨 봄. 영상은 업무 화면의 재생기에서 재생해 봄.
-- 앞 두 change 의 화면 시험: 41 통과 · 1 실패 · 2 돌지 않음. 실패한 F-PSS-05 는 「쓰는 이가 없는 형식」의 보기가 mp4 였기 때문이라 mov 로 바꿈. 마지막 코드로 F-CPE 5 + F-PSS 7 을 다시 돌려 12/12. 나머지 화면 시험은 그 뒤의 고침으로 다시 돌리지 않음.
-- 서버 시험 전체(파일 496개, 파일마다 150초 상한, 고치는 동안 돌림): 통과 4353 · 실패 27 · 건너뜀 87 · 시간 넘김 7파일. 문제가 있던 파일은 27개다. 24개는 `origin/main` 에서도 같은 수로 실패하거나 시간을 넘긴다. 다른 셋: `artifactsZipJobs` · `sqlTodolistColumns` 는 이 가지에서 실패했으나 따로 세 번 다시 돌려 모두 통과(까닭은 확인하지 못함), `company-examples-run` 은 150초를 넘겼고 상한 없이 99/99. `knowledgeNaming` 은 main 에서도 실패하지만 이 change 의 글 한 줄이 들어 있어 고침.
+- 단위 CPE-R-01~07: 29/29.
+- 실제 DB(이 시험만의 Postgres · 인증 · 저장소)로 켜기와 모든 길 CPE-I-01 · 02, CPE-W(도는 길 셋), 회사 자료 CPE-C-01~03: 108/108. 초안과 보기용 건 CPE-D-01~08, CPE-S-01 · 02: 10/10.
+- 앞 두 change 와 닿는 시험 23파일(보드 · 업무 화면 · 회사 자료 · 지도 엔진 · 단계 화면 · 받아쓰기 · 사전 · 일 이름): 263/263. 건너뛴 것 0.
+- 화면 F-CPE-01~06: 6/6. PC 1280, 휴대폰 390(낮 · 밤), 영어. 제안서는 실제 이음오피스 편집기에서 열어 봄. 영상은 업무 화면의 재생기에서 재생해 봄.
+- 회사 테이블로 바꾸기 전(낮)의 큰 시험
+  - 앞 두 change 의 화면 시험: 41 통과 · 1 실패 · 2 돌지 않음. 실패한 F-PSS-05 는 시험의 보기를 고쳐 F-PSS 7개를 다시 돌려 모두 통과.
+  - 서버 시험 전체(496파일): 통과 4353 · 실패 27 · 건너뜀 87 · 시간 넘김 7파일. 문제가 있던 27파일 가운데 24개는 `origin/main` 에서도 같음. `artifactsZipJobs` · `sqlTodolistColumns` 는 실패했으나 따로 세 번 다시 돌려 모두 통과(까닭은 확인하지 못함). `company-examples-run` 은 시간 상한을 넘긴 것이고 상한 없이 통과. 회사 테이블로 바꾼 뒤에는 전체를 다시 돌리지 않음.
 - 서버 이미지와 같은 바탕(`node:22-bookworm-slim`, arm64)에 이미지와 같은 방법으로 Chromium · `ffmpeg` 를 넣고 영상 쓰는 이를 돌림: h264 1280×720 mp4 8.2초, 만드는 데 10초, 한글 글꼴 정상. 이미지 전체를 만들지는 않음.
 - 갈림길 규칙: Process GPT 엔진의 갈림길 함수를 직접 불러(모델 자리는 부르면 오류를 내는 대역) 확인함. 실제 서비스로 제출부터 다음 단계까지는 돌리지 않음.
 - 대역으로 한 것: Process GPT 엔진 · 모델 · 회사 그래프. 실제로 한 것: DB · Lite 서버의 경로 · 지도 엔진 · 문서 편집기 · 녹화와 변환.
