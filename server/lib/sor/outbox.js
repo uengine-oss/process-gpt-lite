@@ -16,6 +16,7 @@ import { owners } from './access.js'
 import { read, tableOf, columnOf, own, titleOf, at, selectList, show } from './catalog.js'
 import { quoted, valueOf, same, UUID } from './types.js'
 import { insertRow, updateRow } from './rows.js'
+import { names } from './was.js'
 import { lookAlikes } from './merge.js'
 
 export const WHO = `${os.hostname()}:${process.pid}:${crypto.randomBytes(3).toString('hex')}`
@@ -97,6 +98,23 @@ export function split(item, binding) {
   for (const [t, m] of [...out]) if ([...m.values()].every((v) => v.parent)) out.delete(t) // only its parent: this step says nothing of it
   return out
 }
+// what the database itself will not take of these values (a unique or check rule, a length, a trigger somebody added there): a matter of this one step,
+// asked of a person. Anything else (no connection, a lock, a structure that just changed) is tried again as a whole
+const wontTake = (e) => /^(22|23|44)/.test(String(e?.code)) || ['P0001', '428C9'].includes(e?.code)
+async function tried(c, fn) {
+  await c.query('savepoint one')
+  try { const out = await fn(); await c.query('set constraints all immediate'); await c.query('release savepoint one'); return { out } } catch (e) {
+    if (!wontTake(e)) throw e
+    await c.query('rollback to savepoint one'); await c.query('release savepoint one')
+    return { refused: e }
+  }
+}
+// the columns a refusal is about: named by it, or the ones its rule or index looks at; when neither is known, every value that was sent
+async function about(c, cat, t, e, vals) {
+  const by = e.column ? [e.column] : e.constraint ? (await c.query(`select a.attname as n from pg_attribute a where a.attrelid = $1::regclass and (a.attnum = any(array(select unnest(k.conkey) from pg_constraint k where k.conrelid = $1::regclass and k.conname = $2)) or a.attnum = any(array(select unnest(x.indkey::int2[]) from pg_index x join pg_class i on i.oid = x.indexrelid where x.indrelid = $1::regclass and i.relname = $2)))`, [at(cat, t), e.constraint])).rows.map((r) => r.n) : []
+  const cols = own(t).filter((x) => by.includes(x.name) && x.kind !== 'other')
+  return cols.length ? cols : [...vals.keys()].filter((x) => vals.get(x) !== null).slice(0, 12)
+}
 const HAND = new Set(['hand', 'sheet', 'import', 'direct', 'merge'])
 
 export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null } = {}) {
@@ -144,15 +162,18 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
       }
       if (row) {
         const { rows: [now] } = await c.query(`select ${selectList(own(t))} from ${at(cat, t)} where id=$1::uuid for update`, [row])
-        const by = new Map((await c.query(`select * from ${sys}.last_writers($1, $2)`, [tid, row])).rows.map((r) => [r.col, r]))
+        // (the log keeps the names of its time: a column renamed since is still the one a person wrote in)
+        const then = vals.size ? await names(c, conn, t) : null, by = new Map()
+        for (const r of then ? (await c.query(`select * from ${sys}.last_writers($1, $2)`, [tid, row])).rows : []) { const x = then.column(r.col, r.seq); if (x && !(Number(by.get(x.id)?.seq) > Number(r.seq))) by.set(x.id, r) }
         for (const [col, v] of [...vals]) {
-          const w = by.get(col.name), cur = now[col.name]
+          const w = by.get(col.id), cur = now[col.name]
           if (same(cur, v) || (v === null && cur !== null)) { vals.delete(col); continue }
           // what a person wrote after this step began is not written over: both values are shown and somebody chooses
           if (w && HAND.has(w.via) && cur !== null && new Date(w.at) > new Date(item.started_at || item.ended_at)) { say('two', tid, col.id, { name: col.label, sent: v, now: cur, sensitive: col.sensitive }, row); vals.delete(col); continue }
           if (w && w.via === 'step' && item.ended_at && new Date(w.at) > new Date(item.ended_at)) vals.delete(col) // a step that finished earlier came later
         }
-        await updateRow(c, cat, t, row, vals)
+        // all at once; if the database will not take them, one by one, so that only what it refuses is left out
+        if ((await tried(c, () => updateRow(c, cat, t, row, vals))).refused) for (const [col, v] of vals) if ((await tried(c, () => updateRow(c, cat, t, row, new Map([[col, v]])))).refused) say('bad', tid, col.id, { name: col.label, sent: v, sensitive: col.sensitive, refused: true }, row)
       } else {
         const need = own(t).filter((x) => x.required && x.def === null && (vals.get(x) ?? null) === null)
         if (![...vals.values()].some((v) => v !== null)) { await c.query(`select ${sys}.received($1, $2)`, [`${item.key}:${tid}`, [tid]]); continue }
@@ -162,7 +183,14 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
           say('need', tid, null, { table: t.label, missing: need.map((x) => x.id), names: need.map((x) => x.label) })
           continue
         }
-        row = await insertRow(c, cat, t, vals)
+        const made = await tried(c, () => insertRow(c, cat, t, vals))
+        if (made.refused) { // the same as what is missing: the step waits with its values, and is made when somebody (or a later step) gives others
+          const cols = await about(c, cat, t, made.refused, vals)
+          held.push(tid)
+          say('need', tid, null, { table: t.label, missing: cols.map((x) => x.id), names: cols.map((x) => x.label), refused: true, was: Object.fromEntries(cols.filter((x) => !x.ref && !x.sensitive).map((x) => [x.id, vals.get(x) ?? null])) })
+          continue
+        }
+        row = made.out
         for (const x of told) if (x.table === tid && !x.row) x.row = row // (what did not fit is asked about the row it belongs to)
         for (const e of before) { joined.add(e); await c.query(`select ${sys}.receive($1, $2), ${sys}.received($1, $3)`, [`${e.key}:${tid}`, item.case_id, [tid]]) }
         const title = titleOf(t), text = title && vals.get(title)
@@ -273,7 +301,7 @@ export async function days() {
   dayAt = Date.now()
   const list = served(), CH = await import('./change.js')
   for (const conn of await q(`select * from pro_sor_connections where kind <> 'outside' and state='on' and ($1::text[] is null or tenant_id = any($1))`, [list]).catch((e) => { if (missing(e)) return []; throw e })) {
-    await withTenant(conn.tenant_id, async () => { await CH.daily(conn); await CH.prune(conn); await reopen(conn) }).catch((e) => console.warn('[company data] daily', conn.id, e.message))
+    await withTenant(conn.tenant_id, async () => { await CH.daily(conn); await CH.prune(conn); await (await import('./sheet.js')).clearCopies(); await reopen(conn) }).catch((e) => console.warn('[company data] daily', conn.id, e.message))
   }
 }
 // PRO_SOR_TICK_MS: how often a server looks for a process whose turn has come (5000; 0: this server does not)

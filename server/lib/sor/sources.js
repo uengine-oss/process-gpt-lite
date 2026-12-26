@@ -9,6 +9,7 @@ import { config } from '../../config.js'
 import { q } from '../supa.js'
 import { notCancelledSql } from '../enums.js'
 import { L } from './say.js'
+import { RESERVED as SCREEN_WORDS } from '../stepUi/catalogInfo.js'
 
 const T = () => config.tenantId
 const err = (status, message, code) => Object.assign(new Error(message), { status, code })
@@ -18,8 +19,8 @@ const sha1 = (s) => crypto.createHash('sha1').update(String(s)).digest('hex')
 export const PLAIN_WORDS = new Set(['result', 'summary', 'title', 'checkpoints', 'mail', 'assumptions', 'checkpointCheck', 'doneCheck', 'doneChecked'])
 // the pressed button, the model's own fields, the ticks: never items
 const NOT_ITEMS = new Set(['extra', 'a2ui', 'checkpointsChecked', 'lite_cancelled'])
-// the words a screen may not bind (the same list as lib/stepUi/catalogInfo.js RESERVED)
-const RESERVED = new Set([...PLAIN_WORDS, 'extra', 'a2ui', 'checkpointsChecked'])
+// the words a screen may not bind
+const RESERVED = new Set([...SCREEN_WORDS, 'extra'])
 const KEY = /^[A-Za-z][A-Za-z0-9_]{0,47}$/
 // the same rule as the step's screen (lib/stepUi/fields.js): a key that can be bound is kept, else one made from the name
 export const outputKey = (o) => { const k = String(o?.key || '').trim(); return KEY.test(k) && !RESERVED.has(k) ? k : `o_${sha1(String(o?.name || '').trim() || k).slice(0, 8)}` }

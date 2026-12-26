@@ -65,7 +65,7 @@ export async function preview(user, { connection, ops }) { const conn = await ho
 export async function recordChange(user, conn, ops, { token = null, said = null, asked = null } = {}) {
   await OUT.assertFar(ops)
   const r = await CH.apply(conn, ops, { user, token })
-  await q(`insert into pro_sor_changes (id, tenant_id, connection_id, state, said, ops, tables, result, asked_by, decided_by, decided_at) values ($1,$2,$3,'applied',$4,$5,$6,$7,$8,$9,now())`, [r.id, conn.tenant_id, conn.id, said ? String(said).slice(0, 2000) : null, JSON.stringify(ops), r.tables, JSON.stringify(r.result), asked || user.id, user.id])
+  await q(`insert into pro_sor_changes (id, tenant_id, connection_id, state, said, ops, tables, result, asked_by, decided_by, decided_at) values ($1,$2,$3,'applied',$4,$5,$6,$7,$8,$9,now())`, [r.id, conn.tenant_id, conn.id, said ? String(said).slice(0, 2000) : null, JSON.stringify(CH.forRecord(ops)), r.tables, JSON.stringify(r.result), asked || user.id, user.id])
   // a table that is gone has no main process, and a new one of the same name does not inherit it
   await q('delete from pro_sor_owners where connection_id=$1 and not (table_id = any($2))', [conn.id, r.after.tables.map((t) => t.id)])
   return r
@@ -109,7 +109,7 @@ export async function decide(user, id, { yes, token = null }) {
   const [r] = await q('select * from pro_sor_changes where id=$1', [id])
   if (!yes) { await q(`update pro_sor_changes set state='refused', decided_by=$2, decided_at=now() where id=$1 and state='asked'`, [id, user.id]); return { ok: true } }
   const conn = await DB.connection(r.connection_id), done = await CH.apply(conn, r.ops, { user, token, id })
-  await q(`update pro_sor_changes set state='applied', decided_by=$2, decided_at=now(), result=$3, tables=$4 where id=$1`, [id, user.id, JSON.stringify(done.result), done.tables])
+  await q(`update pro_sor_changes set state='applied', decided_by=$2, decided_at=now(), result=$3, tables=$4, ops=$5 where id=$1`, [id, user.id, JSON.stringify(done.result), done.tables, JSON.stringify(CH.forRecord(r.ops))])
   await q('delete from pro_sor_owners where connection_id=$1 and not (table_id = any($2))', [conn.id, done.after.tables.map((t) => t.id)])
   return { ok: true, ...done.result }
 }

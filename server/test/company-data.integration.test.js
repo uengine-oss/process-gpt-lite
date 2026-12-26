@@ -269,6 +269,63 @@ t('사람을 알아볼 값을 지우면 행 · 이력 · 백업에서 모두 비
   assert.ok(!dump.includes(secret)); assert.ok((await S.rows.history(P.boss, null, 't-customer', c.id)).list.some((h) => h.via === 'erase'))
   await assert.rejects(S.rows.erase(P.sales, null, 't-customer', c.id, { columns: ['c-name'] }), (e) => e.code === 'required')
 })
+const everywhere = async (table, ids) => JSON.stringify([await sql('select * from $sys.log where row_id = any($1::uuid[])', [ids]), await sql('select ops, result from $sys.structure'), await q('select ops from pro_sor_changes where connection_id=$1', [conn.id]), ...await Promise.all((await sql(`select copy from $sys.backups where table_id=$1`, [table])).map((b) => sql(`select * from $sys."${b.copy}" where id = any($1::uuid[])`, [ids])))])
+t('이름이 바뀌었거나 지워진 칸, 하나로 합쳐진 행의 값도 함께 지워진다', async () => {
+  const id = await shelf('사람들', [{ id: 'n', name: 'n', label: '이름', kind: 'text' }, { id: 'tel', name: 'tel', label: '전화', kind: 'phone', sensitive: true }, { id: 'old', name: 'old', label: '옛 주소', kind: 'text', sensitive: true }, { id: 'team', name: 'team', label: '부서', kind: 'text' }], { see: 'team' })
+  const a = (await add(id, { n: '가', tel: '010-1111-0001', old: '어느 길 1', team: '총무' })).id, b = (await add(id, { n: '가', tel: '010-1111-0002', team: '재무' })).id
+  await S.rows.edit(P.boss, null, id, a, { vals: { tel: '010-1111-0003' } })
+  await S.apply(P.boss, { ops: [{ op: 'rename_column', table: id, column: 'tel', name: 'mobile' }] })
+  await S.rows.edit(P.boss, null, id, a, { vals: { tel: '010-1111-0004' } })
+  await asOwner(`alter table $co."x_${id.slice(2)}" rename column mobile to hand`) // (by hand, in the database: no record of ours)
+  await S.rows.edit(P.boss, null, id, a, { vals: { tel: '010-1111-0005' } })
+  const p = await S.preview(P.boss, { ops: [{ op: 'drop_column', table: id, column: 'old' }] }); await S.apply(P.boss, { ops: [{ op: 'drop_column', table: id, column: 'old' }], token: p.token })
+  await S.apply(P.boss, { ops: [{ op: 'add_column', table: id, column: { name: 'tel', label: '내선', kind: 'text' } }] })
+  await S.rows.edit(P.boss, null, id, a, { vals: { [(await S.rows.list(P.boss, null, id)).columns.find((c) => c.label === '내선').id]: '내선 77' } })
+  // somebody who doesn't manage it, and was on no case of it, is told only that something is hidden
+  const h = await S.rows.history(P.other, null, id, a), seen = JSON.stringify(h)
+  assert.ok(!seen.includes('010-1111') && !seen.includes('어느 길'), seen); assert.ok(seen.includes('총무') && seen.includes('내선 77'))
+  assert.ok(JSON.stringify(await S.rows.history(P.boss, null, id, a)).includes('010-1111-0001'))
+  await S.issues.mergeRows(P.boss, conn, await CAT.read(conn), CAT.tableOf(await CAT.read(conn), id), { keep: a, gone: b })
+  await S.rows.erase(P.boss, null, id, a, {})
+  const left = await everywhere(id, [a, b]); assert.ok(!left.includes('010-1111') && !left.includes('어느 길'), left); assert.ok(left.includes('총무') && left.includes('내선 77'))
+})
+t('사람이 고친 칸의 DB 이름이 그 뒤에 바뀌어도, 단계가 그 값을 덮어쓰지 않는다', async () => {
+  const inst = await W.start(D.incident, { people: [P.ops] }), todo = await W.step(inst, D.incident, 'report', { title: '처음 제목', level: 'low' }, { by: P.ops })
+  await OB.drain(on.incident.id); const id = (await sql('select row_id from $sys.cases where case_id=$1', [inst]))[0].row_id
+  await S.rows.edit(P.ops, null, 't-incident', id, { vals: { 'i-title': '사람의 제목' } })
+  await S.apply(P.boss, { ops: [{ op: 'rename_column', table: 't-incident', column: 'i-title', name: 'headline' }] })
+  try {
+    await q('update todolist set output=$2, updated_at=now() where id=$1', [todo, JSON.stringify({ [`${D.incident}_report_form`]: { title: '단계의 제목', level: 'high' } })]); await OB.drain(on.incident.id, { deep: true })
+    assert.equal((await row('t-incident', id))['i-title'], '사람의 제목'); assert.ok((await S.issues.list(P.ops)).some((x) => x.kind === 'two' && x.row === id && x.sent === '단계의 제목'))
+  } finally { await S.apply(P.boss, { ops: [{ op: 'rename_column', table: 't-incident', column: 'i-title', name: 'title' }] }) }
+})
+t('DB 에서 더한 규칙에 걸린 건은 확인할 것으로 가고, 뒤의 건은 계속 들어간다', async () => {
+  await asOwner(`alter table $co.incidents add constraint one_title unique (title) deferrable initially deferred; alter table $co.incidents add constraint short_cause check (length(cause) < 10)`)
+  try {
+    const [a, b, c] = [await W.start(D.incident, { people: [P.ops] }), await W.start(D.incident, { people: [P.ops] }), await W.start(D.incident, { people: [P.ops] })]
+    await W.step(a, D.incident, 'report', { title: '하나뿐', level: 'low' }, { by: P.ops, startedAgo: 9, endedAgo: 8 }); await W.step(b, D.incident, 'report', { title: '하나뿐', level: 'high' }, { by: P.ops, startedAgo: 7, endedAgo: 6 })
+    await W.step(a, D.incident, 'fix', { cause: '열 글자가 훌쩍 넘는 까닭', done_at: '2026-12-01' }, { by: P.ops, startedAgo: 5, endedAgo: 4 }); await W.step(c, D.incident, 'report', { title: '뒤의 것', level: 'low' }, { by: P.ops, startedAgo: 3, endedAgo: 2 })
+    await OB.drain(on.incident.id)
+    const rowOf = async (i) => (await sql(`select s.title, s.level, s.cause, s.done_at::text as d from $co.incidents s join $sys.cases k on k.row_id=s.id where k.case_id=$1`, [i]))[0]
+    assert.equal((await rowOf(c)).title, '뒤의 것'); assert.equal(await rowOf(b), undefined); assert.deepEqual([(await rowOf(a)).cause, (await rowOf(a)).d], [null, '2026-12-01'], '맞는 칸은 들어간다')
+    const mine = await S.issues.list(P.ops), bad = mine.find((x) => x.kind === 'bad' && x.sent?.startsWith('열 글자')), need = mine.find((x) => x.kind === 'need' && x.refused)
+    assert.equal(bad.column.label, '원인'); assert.deepEqual([need.missing.map((x) => x.id), need.was], [['i-title'], { 'i-title': '하나뿐' }])
+    await S.issues.answer(P.ops, need.id, { take: 'fill', vals: { 'i-title': '둘째 것' } }); await OB.drain(on.incident.id)
+    assert.deepEqual([(await rowOf(b)).title, (await rowOf(b)).level], ['둘째 것', 'high'])
+  } finally { await asOwner('alter table $co.incidents drop constraint one_title; alter table $co.incidents drop constraint short_cause') }
+})
+t('엑셀로 여는 사본은 공개 주소가 없고, 연 사람의 자리 옆에 저장된 것만 읽으며, 하루가 지나면 치운다', async () => {
+  const PS = await import('../lib/privateStore.js'), id = await shelf('여는 시트', [{ id: 'a', name: 'a', label: '이름', kind: 'text' }], { see: 'team' }), r = (await add(id, { a: '전' })).id
+  const o = await S.sheet.open(P.boss, null, id), key = PS.objectOfUrl(o.url).key
+  assert.ok(PS.isSignedUrl(o.url)); assert.equal((await fetch(o.url)).status, 200); assert.notEqual((await fetch(o.url.replace('/object/sign/', '/object/public/').split('?')[0])).status, 200)
+  // (what the editor host does: its copy beside the one it opened)
+  const out = await book((await PS.bytes(key)).buf, (ws) => { ws.getCell('B2').value = '후' }), put = async (k) => { await PS.put(k, out); return PS.signedUrl(k, 60) }
+  const good = await put(`${PS.dirOf(key)}/edited-sheet_1.xlsx`), elsewhere = await put(`data/${PS.seg(config.tenantId)}/${P.sales.id}/0/edited-sheet_1.xlsx`)
+  for (const url of [elsewhere, o.url, `${config.supabaseUrl}/storage/v1/object/public/files/x.xlsx`, 'http://127.0.0.1:9/x', '']) await assert.rejects(S.sheet.saved(P.boss, null, id, { url, from: o.url }), (e) => e.status === 400, url)
+  await assert.rejects(S.sheet.saved(P.sales, null, id, { url: good }), (e) => e.status === 400)
+  const res = await S.sheet.saved(P.boss, null, id, { url: good, from: o.url }); assert.equal(res.applied, 1); assert.equal((await row(id, r)).a, '후'); assert.ok(PS.isSignedUrl(res.sheet.url))
+  await S.sheet.clearCopies(0); assert.equal(await PS.exists(key), false)
+})
 t('보는 동안 다른 사람이 고친 칸은 덮어쓰지 않고 지금 값을 보여 준다', async () => {
   const c = await customer('규뉴물류')
   await S.rows.edit(P.boss, null, 't-customer', c.id, { vals: { 'c-name': '규뉴물류 본사' } })

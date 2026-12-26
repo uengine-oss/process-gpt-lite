@@ -28,7 +28,7 @@ export async function list(user, { process = null, table = null } = {}, given = 
     if (['loose', 'no_table', 'no_column', 'not_owner'].includes(r.kind) ? !manage : !(cases.has(r.case_id) || manage || (t && AC.over(w, t, owns.get(t.id)).manage))) continue
     const c = t && r.detail.column ? columnOf(t, r.detail.column) : null
     const x = { id: r.id, kind: r.kind, at: r.detail.at || r.created_at, process: r.process, step: r.detail.step || r.detail.stepName || null, who: names[r.detail.by] || null, table: t ? { id: t.id, label: t.label } : r.detail.table ? { id: null, label: r.detail.table } : null, row: r.row_id, name: r.detail.name || null, sent: r.detail.sent ?? null, now: r.detail.now ?? null, fields: r.detail.fields || r.detail.names || [],
-      ...(c ? { column: { id: c.id, label: c.label, kind: c.kind, choices: c.choices, unit: c.unit, ref: c.ref?.table || null } } : {}), ...(r.kind === 'need' && t ? { missing: (r.detail.missing || []).map((k) => columnOf(t, k)).filter(Boolean).map((k) => ({ id: k.id, label: k.label, kind: k.kind, choices: k.choices, unit: k.unit, ref: k.ref?.table || null })) } : {}), ...(r.kind === 'loose' ? { source: r.detail.source } : {}), ...(r.kind === 'same' ? { with: r.detail.with } : {}) }
+      ...(c ? { column: { id: c.id, label: c.label, kind: c.kind, choices: c.choices, unit: c.unit, ref: c.ref?.table || null } } : {}), ...(r.kind === 'need' && t ? { missing: (r.detail.missing || []).map((k) => columnOf(t, k)).filter(Boolean).map((k) => ({ id: k.id, label: k.label, kind: k.kind, choices: k.choices, unit: k.unit, ref: k.ref?.table || null })), refused: !!r.detail.refused, was: r.detail.was || {} } : {}), ...(r.kind === 'loose' ? { source: r.detail.source } : {}), ...(r.kind === 'same' ? { with: r.detail.with } : {}) }
     out.push(x)
     for (const id of [r.row_id, r.detail.with]) if (id && t) ask.set(t.id, (ask.get(t.id) || new Set()).add(id))
   }
@@ -48,7 +48,7 @@ export async function answer(user, id, { take, value = null, vals = null, into =
   if (!mine) throw err(404, L('이미 처리됐거나 볼 수 없는 항목이에요.', 'This was already handled, or you cannot see it.'), 'not_found')
   const conn = await DB.home(), cat = await read(conn), t = mine.table?.id && tableOf(cat, mine.table.id), [raw] = await q('select * from pro_sor_issues where id=$1', [id])
   const act = { via: 'hand', actor: user.id, name: user.name }
-  const done = async () => { const r = await q(`update pro_sor_issues set state='done', answer=$2, answered_by=$3, answered_at=now(), detail=detail - 'sent' - 'now' where id=$1 and state='open' returning id`, [id, JSON.stringify({ take }), user.id]); if (!r.length) throw err(409, L('다른 사람이 먼저 처리했어요.', 'Someone else handled it first.'), 'handled'); return { ok: true } }
+  const done = async () => { const r = await q(`update pro_sor_issues set state='done', answer=$2, answered_by=$3, answered_at=now(), detail=detail - 'sent' - 'now' - 'was' where id=$1 and state='open' returning id`, [id, JSON.stringify({ take }), user.id]); if (!r.length) throw err(409, L('다른 사람이 먼저 처리했어요.', 'Someone else handled it first.'), 'handled'); return { ok: true } }
   if (take === 'keep') return done()
   if (['two', 'bad', 'no_row'].includes(mine.kind) && ['sent', 'value'].includes(take)) {
     const c = mine.column && columnOf(t, mine.column.id)
@@ -89,7 +89,7 @@ export async function mergeRows(user, conn, cat, t, { keep, gone }) {
   if (!may.manage) throw err(403, L('두 행을 하나로 합치는 것은 관리하는 사람만 할 수 있어요.', 'Only the managers can merge two rows.'), 'forbidden')
   if (!UUID.test(String(keep)) || !UUID.test(String(gone)) || keep === gone) throw AC.denied()
   const sys = quoted(DB.sysOf(conn))
-  await DB.tx(conn, { role: 'own', act: { via: 'merge', actor: user.id, name: user.name } }, async (c) => {
+  await DB.tx(conn, { role: 'own', act: { via: 'merge', actor: user.id, name: user.name, step_id: t.id, key: `joined:${gone}:${keep}` } }, async (c) => {
     const { rows } = await c.query(`select id::text from ${at(cat, t)} where id = any($1::uuid[]) for update`, [[keep, gone]])
     if (rows.length !== 2) throw err(409, L('두 행 가운데 하나가 지금은 없어요.', 'One of the two rows is no longer there.'), 'gone')
     for (const x of cat.tables) for (const col of own(x).filter((y) => y.ref?.table === t.id)) await c.query(`update ${at(cat, x)} set ${quoted(col.name)}=$1::uuid where ${quoted(col.name)}=$2::uuid`, [keep, gone])

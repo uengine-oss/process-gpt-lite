@@ -7,6 +7,7 @@ import * as DB from './db.js'
 import * as AC from './access.js'
 import { read, tableOf, columnOf, own, titleOf, at, show, selectList, cast } from './catalog.js'
 import { err, quoted, valueOf, same, UUID, isText } from './types.js'
+import { names as namesThen } from './was.js'
 
 export const PAGE = 50
 // a table as one person sees it. Asked by every call: {conn, cat, t, w, may, owns}
@@ -199,13 +200,15 @@ export async function remove(user, connId, tableId, id) {
 export async function history(user, connId, tableId, id) {
   const one = await get(user, connId, tableId, id), a = await open(user, connId, tableId)
   if (a.conn.kind === 'outside') return { list: [] }
-  const open_ = !one.row.hidden.length
-  const rows = await DB.tx(a.conn, { role: 'own', readOnly: true }, async (c) => (await c.query(`select l.seq::text as seq, l.at, l.op, l.old, l.new, l.login, a.via, a.actor, a.actor_name, a.case_id, a.step_name, a.happened_at, a.change_id from ${quoted(DB.sysOf(a.conn))}.log l left join ${quoted(DB.sysOf(a.conn))}.acts a on a.id = l.act where l.table_id = $1 and l.row_id = $2::uuid order by l.seq desc limit 200`, [a.t.id, id])).rows)
+  // (asked of the person, not of the columns there are now: a sensitive column may be gone and its values still be told here)
+  const open_ = a.may.open || one.row.mine
+  let then
+  const rows = await DB.tx(a.conn, { role: 'own', readOnly: true }, async (c) => { then = await namesThen(c, a.conn, a.t); return (await c.query(`select l.seq::text as seq, l.at, l.op, l.old, l.new, l.login, a.via, a.actor, a.actor_name, a.case_id, a.step_name, a.happened_at, a.change_id from ${quoted(DB.sysOf(a.conn))}.log l left join ${quoted(DB.sysOf(a.conn))}.acts a on a.id = l.act where l.table_id = $1 and l.row_id = $2::uuid order by l.seq desc limit 200`, [a.t.id, id])).rows })
   const names = await namesOf([...new Set(rows.map((r) => r.actor).filter(Boolean))])
   const seen = new Set(a.w.cases)
   return { list: rows.map((r) => ({ seq: r.seq, at: r.happened_at && r.via === 'step' ? r.happened_at : r.at, op: r.op.trim(), via: r.via || 'direct', who: r.via ? names[r.actor] || r.actor_name || null : null, login: r.via ? null : r.login, step: r.step_name || null, case: r.case_id && (a.may.manage || seen.has(r.case_id)) ? r.case_id : null,
     erased: r.op.trim() !== 'T' && !r.old && !r.new,
-    cells: [...new Set([...Object.keys(r.old || {}), ...Object.keys(r.new || {})])].map((k) => { const c = a.t.columns.find((x) => x.name === k); return c?.sensitive && !open_ ? { label: c.label, hidden: true } : { column: c?.id || null, label: c?.label || k, kind: c?.kind || 'text', from: r.old?.[k] ?? null, to: r.new?.[k] ?? null } }) })) }
+    cells: [...new Set([...Object.keys(r.old || {}), ...Object.keys(r.new || {})])].map((k) => { const old = then.column(k, r.seq), c = old && (then.here(old.id) || old); return !open_ && (!c || c.sensitive) ? { label: c?.label || L('지금은 없는 칸', 'A column that is gone'), hidden: true } : { column: c?.id || null, label: c?.label || k, kind: c?.kind || 'text', from: r.old?.[k] ?? null, to: r.new?.[k] ?? null } }) })) }
 }
 // a person asks for their data to be erased: the row's cells, and those cells in the log and in every kept copy. That it happened stays.
 export async function erase(user, connId, tableId, id, { columns = null } = {}) {
@@ -215,15 +218,25 @@ export async function erase(user, connId, tableId, id, { columns = null } = {}) 
   const cols = (columns || own(a.t).filter((c) => c.sensitive).map((c) => c.id)).map((k) => columnOf(a.t, k)).filter((c) => c && !c.system)
   if (!cols.length) throw err(422, L('지울 칸을 골라 주세요.', 'Choose what to erase.'), 'column')
   if (cols.some((c) => c.required)) throw err(422, L(`꼭 채우는 칸은 비울 수 없어요: ${cols.filter((c) => c.required).map((c) => c.label).join(', ')}. 행을 지우거나 다른 말로 고쳐 주세요.`, `Required columns can't be emptied: ${cols.filter((c) => c.required).map((c) => c.label).join(', ')}. Delete the row or write something else.`), 'required')
-  const sys = quoted(DB.sysOf(a.conn)), names = cols.map((c) => c.name)
+  const sys = quoted(DB.sysOf(a.conn)), chosen = new Set(cols.map((c) => c.id))
+  let gone = [id]
   const copies = await DB.tx(a.conn, { role: 'own', act: act(user, { via: 'erase' }), statementMs: 60_000 }, async (c) => {
     await mayEdit(c, a, id)
     await c.query(`update ${at(a.cat, a.t)} set ${cols.map((x) => `${quoted(x.name)} = null`).join(', ')} where id = $1::uuid`, [id])
-    await c.query(`update ${sys}.log set old = nullif(old - $3::text[], '{}'), new = nullif(new - $3::text[], '{}') where table_id = $1 and row_id = $2::uuid`, [a.t.id, id, names])
-    const { rows } = await c.query(`select b.copy, array(select x.attname from pg_attribute x where x.attrelid = (quote_ident($2) || '.' || quote_ident(b.copy))::regclass and x.attnum > 0 and not x.attisdropped and x.attname = any($3))::text[] as has from ${sys}.backups b where b.table_id = $1`, [a.t.id, DB.sysOf(a.conn), names])
-    for (const r of rows) if (r.has.length) await c.query(`update ${sys}.${quoted(r.copy)} set ${r.has.map((n) => `${quoted(n)} = null`).join(', ')} where id = $1::uuid`, [id])
+    // the same columns under the names they had before, sensitive columns that are gone, and names no record explains. Rows a person said were
+    // this one and joined to it (issues.js mergeRows) are the same person
+    const then = await namesThen(c, a.conn, a.t), goes = (x) => !x || chosen.has(x.id) || (x.sensitive && !then.here(x.id))
+    const { rows: joined } = await c.query(`with recursive same(id) as (select $2::uuid union select split_part(a.key, ':', 2)::uuid from same s join ${sys}.acts a on a.via = 'merge' and a.step_id = $1 and split_part(a.key, ':', 3) = s.id::text) select id::text as id from same`, [a.t.id, id])
+    const ids = joined.map((x) => x.id)
+    for (const r of (await c.query(`select seq::text as seq, array(select jsonb_object_keys(coalesce(old, '{}') || coalesce(new, '{}'))) as keys from ${sys}.log where table_id = $1 and row_id = any($2::uuid[]) and (old is not null or new is not null)`, [a.t.id, ids])).rows) {
+      const keys = r.keys.filter((k) => goes(then.column(k, r.seq)))
+      if (keys.length) await c.query(`update ${sys}.log set old = nullif(old - $2::text[], '{}'), new = nullif(new - $2::text[], '{}') where seq = $1`, [r.seq, keys])
+    }
+    const { rows } = await c.query(`select copy, structure->'columns' as cols, log_seq::text as seq from ${sys}.backups where table_id = $1`, [a.t.id])
+    for (const r of rows) { const has = r.cols.filter((x) => !x.system && goes(then.known(x, r.seq))); if (has.length) await c.query(`update ${sys}.${quoted(r.copy)} set ${has.map((x) => `${quoted(x.name)} = null`).join(', ')} where id = any($1::uuid[])`, [ids]) }
+    gone = ids
     return rows.length
   })
-  await q(`update pro_sor_issues set detail = detail - 'sent' - 'raw' - 'vals', state='done' where table_id=$1 and row_id=$2`, [a.t.id, id])
+  await q(`update pro_sor_issues set detail = detail - 'sent' - 'now' - 'was', state='done' where table_id=$1 and row_id = any($2::uuid[])`, [a.t.id, gone])
   return { erased: cols.map((c) => c.label), copies, left: [L('단계의 산출물과 그 건의 대화', "The step's own output and that case's chat"), L('내려받거나 연 엑셀 파일', 'Excel files already downloaded or opened')] }
 }

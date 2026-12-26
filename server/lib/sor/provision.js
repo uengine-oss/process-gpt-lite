@@ -95,6 +95,13 @@ create or replace function ${sys}.last_writers(p_table text, p_row uuid) returns
   from log l left join acts a on a.id = l.act cross join lateral jsonb_each(coalesce(l.new, '{}'::jsonb)) k
   where l.table_id = p_table and l.row_id = p_row and l.op in ('I', 'U') order by k.key, l.seq desc $f$;
 
+-- how the columns of a table were called, change by change (was.js): the log keeps the names of its time
+create or replace function ${sys}.shapes(p_table text) returns table (seq bigint, was jsonb, now jsonb) language sql stable security definer ${path} as $f$
+  select s.log_seq, b.cols, a.cols from structure s
+    left join lateral (select x->'columns' as cols from jsonb_array_elements(s.before) x where x->>'id' = p_table limit 1) b on true
+    left join lateral (select x->'columns' as cols from jsonb_array_elements(s.after) x where x->>'id' = p_table limit 1) a on true
+  where a.cols is not null or b.cols is not null order by s.at $f$;
+
 -- reading what people wrote as another kind: null when it cannot be read so
 create or replace function ${sys}.as_number(v text) returns numeric language plpgsql immutable ${path} as $f$
 declare s text := regexp_replace(regexp_replace(regexp_replace(normalize(v, nfkc), '[,\\s]', '', 'g'), '^([+-]?)[₩$€¥]', '\\1'), '원$', '');
@@ -114,7 +121,7 @@ create or replace function ${sys}.as_bool(v text) returns boolean language sql i
   select case when lower(btrim(v)) = any (array['true','1','y','yes','예','o','참']) then true when lower(btrim(v)) = any (array['false','0','n','no','아니오','아니요','x','거짓']) then false end $f$;
 
 revoke all on all functions in schema ${sys} from public;
-grant execute on function ${sys}.receive(text, text), ${sys}.received(text, text[]), ${sys}.give_back(text[]), ${sys}.hold_case(text, text, text, uuid), ${sys}.last_writers(text, uuid) to ${app};
+grant execute on function ${sys}.receive(text, text), ${sys}.received(text, text[]), ${sys}.give_back(text[]), ${sys}.hold_case(text, text, text, uuid), ${sys}.last_writers(text, uuid), ${sys}.shapes(text) to ${app};
 reset role;
 `
 }

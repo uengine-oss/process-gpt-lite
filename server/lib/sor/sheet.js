@@ -5,9 +5,9 @@
 import crypto from 'node:crypto'
 import ExcelJS from 'exceljs'
 import { config } from '../../config.js'
-import { admin } from '../supa.js'
+import { admin, q } from '../supa.js'
 import * as X from '../panelApps/sheet.js'
-import { fetchSaved } from '../panelApps/service.js'
+import * as P from '../privateStore.js'
 import { namesOf } from '../people.js'
 import { L } from './say.js'
 import * as DB from './db.js'
@@ -37,11 +37,7 @@ const shown = (c, v, names) => {
     default: return String(v)
   }
 }
-const cellText = (v) => {
-  if (v === null || v === undefined) return ''
-  if (typeof v === 'object' && !(v instanceof Date)) { if (Array.isArray(v.richText)) return v.richText.map((r) => r.text).join(''); return cellText(v.result ?? v.text ?? '') }
-  return v
-}
+const cellText = X.cellText
 const plain = (v) => { const x = cellText(v); return x instanceof Date ? x.toISOString().slice(0, x.toISOString().slice(11, 19) === '00:00:00' ? 10 : 16).replace('T', ' ') : typeof x === 'string' ? x.trim() : x }
 // (a word that a spreadsheet would run as a formula is written as text: exceljs keeps strings as strings)
 async function rowsOf(user, a) {
@@ -75,20 +71,23 @@ const fileName = (a) => `${a.t.label}.xlsx`.replace(/[\\/:*?"<>|]+/g, ' ')
 export async function download(user, connId, tableId) { const a = await R.open(user, connId, tableId), b = await build(user, a); return { buf: b.buf, name: fileName(a), mime: MIME } }
 
 // ---------- open and save ----------
-const DAY = 24 * 3600_000
-async function clearCopies(dir) {
-  const { data } = await admin.storage.from('files').list(dir, { limit: 200, sortBy: { column: 'created_at', order: 'asc' } })
-  const old = (data || []).filter((f) => f.created_at && Date.now() - new Date(f.created_at).getTime() > DAY)
-  if (old.length) await admin.storage.from('files').remove(old.map((f) => `${dir}/${f.name}`))
+// the copy an editor opens lives in the private store (lib/privateStore.js), under the person who opened it, and is reached by an address that ends
+// in an hour; what the editor saves lands beside it. A day later both are cleared
+const DAY = 24 * 3600_000, OPEN_S = 3600
+const mine = (user) => `data/${P.seg(config.tenantId)}/${String(user.id).toLowerCase()}/`
+export async function clearCopies(ms = DAY) {
+  const old = await q(`select name from storage.objects where bucket_id=$1 and starts_with(name, $2) and created_at < now() - make_interval(secs => $3) limit 500`, [P.BUCKET, `data/${P.seg(config.tenantId)}/`, ms / 1000])
+  if (old.length) await admin.storage.from(P.BUCKET).remove(old.map((f) => f.name))
+  return old.length
 }
 export async function open(user, connId, tableId) {
   const a = await R.open(user, connId, tableId)
   if (a.conn.kind === 'outside') throw err(403, L('이 자료는 읽기만 할 수 있어요. 내려받아 보세요.', 'This data can only be read. Download it instead.'), 'read_only')
-  const b = await build(user, a), dir = `pgpt-pro/data/${a.conn.id}`, key = `${dir}/${crypto.randomBytes(16).toString('hex')}.xlsx`
-  clearCopies(dir).catch((e) => console.warn('[company data] copies', e.message))
-  const { error } = await admin.storage.from('files').upload(key, b.buf, { contentType: MIME, upsert: false })
-  if (error) throw err(500, L('시트를 열 준비를 못 했어요. 잠시 뒤에 다시 해 주세요.', "The sheet couldn't be made ready. Try again shortly."))
-  return { url: `${config.supabaseUrl}/storage/v1/object/public/files/${key}`, name: fileName(a), count: b.count, hidden: b.hidden, locked: b.locked }
+  const b = await build(user, a), key = `${mine(user)}${crypto.randomBytes(16).toString('hex')}/sheet.xlsx`
+  clearCopies().catch((e) => console.warn('[company data] copies', e.message))
+  let url
+  try { await P.put(key, b.buf, MIME); url = await P.signedUrl(key, OPEN_S) } catch (e) { console.warn('[company data] sheet', e.message); throw err(500, L('시트를 열 준비를 못 했어요. 잠시 뒤에 다시 해 주세요.', "The sheet couldn't be made ready. Try again shortly.")) }
+  return { url, name: fileName(a), count: b.count, hidden: b.hidden, locked: b.locked }
 }
 const reopen = (ko, en) => err(422, L(ko, en), 'reopen')
 function metaOf(wb, tableId) {
@@ -176,7 +175,15 @@ export async function save(user, connId, tableId, buf, { opened = null, removes 
     return { applied, added: added.length, removed, clashes, problems, gone: removes ? [] : gone.map((id) => ({ id, row: titled(id) })), refused }
   }).catch((e) => { throw R.explain(e, a.t) })
 }
-export const saved = async (user, connId, tableId, { url, from = null, removes = false }) => { const r = await save(user, connId, tableId, await fetchSaved(url), { opened: from ? await fetchSaved(from) : null, removes: removes === true }); return { ...r, sheet: await open(user, connId, tableId) } }
+// url: what the editor saved, beside the copy this person was given — any other address is not read. from: the copy it was opened as
+export async function saved(user, connId, tableId, { url, from = null, removes = false }) {
+  const at_ = (u) => { const o = P.objectOfUrl(u) || (config.supabasePublicUrl ? P.objectOfUrl(u, config.supabasePublicUrl) : null); return o?.bucket === P.BUCKET && o.key.startsWith(mine(user)) ? o.key : null }
+  const key = at_(url), first = from ? at_(from) : null
+  if (!key || !P.editedIn(P.dirOf(key), key) || (from && !first)) throw err(400, L('저장한 시트 주소가 올바르지 않아요.', 'The saved sheet address is not valid.'), 'address')
+  const take = async (k) => { try { return (await P.bytes(k)).buf } catch { throw reopen('저장한 시트를 찾지 못했어요. 시트를 다시 열어 주세요.', "The saved sheet wasn't found. Open the sheet again.") } }
+  const r = await save(user, connId, tableId, await take(key), { opened: first ? await take(first) : null, removes: removes === true })
+  return { ...r, sheet: await open(user, connId, tableId) }
+}
 // the cells a sheet and the table disagree on: the person says which stays
 export async function settle(user, connId, tableId, { cells }) {
   const a = await R.open(user, connId, tableId), list = (Array.isArray(cells) ? cells : []).slice(0, 500)

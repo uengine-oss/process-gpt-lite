@@ -48,6 +48,8 @@ async function backUp(c, conn, cat, tables, { change = null, kind }) {
   }
   return { backups: out, seq }
 }
+// the plan as it is kept once it is done: the names somebody matched are the company's data, and stay in its tables only
+export const forRecord = (ops) => ops.map((o) => (o.op === 'merge_text' ? { ...o, matches: (o.matches || []).length } : o))
 const shut = (e) => { if (e?.status) return e; const x = err(422, L(`바꾸지 않았어요. 데이터베이스가 거절했어요: ${String(e.message).slice(0, 200)}`, `Nothing was changed. The database refused: ${String(e.message).slice(0, 200)}`), 'refused'); x.cause = e; return ['55P03', '40P01'].includes(e.code) ? e : x }
 const OPTS = { role: 'own', statementMs: DB.LIMITS.changeMs }
 class Back extends Error {}
@@ -96,7 +98,7 @@ export async function apply(conn, ops, { user, token = null, id = crypto.randomU
         const ids = [...new Set([...plan.touched.map((t) => t.id), ...plan.done.map((d) => d.table)])]
         const pick = (x) => ids.map((i) => tableOf(x, i)).filter((t, i) => t && t.id === ids[i]).map(structureOf)
         const result = { done: plan.done.map((d) => d.text), losses: losses.map((l) => l.text), backups: backups.map((b) => ({ table: b.table, rows: b.rows, bytes: Number(b.bytes) })) }
-        await c.query(`insert into ${sys}.structure (id, actor, actor_name, ops, before, after, result, log_seq) values ($1,$2,$3,$4,$5,$6,$7,$8)`, [id, user?.id || null, user?.name || null, JSON.stringify(ops), JSON.stringify(pick(cat)), JSON.stringify(pick(after)), JSON.stringify(result), seq])
+        await c.query(`insert into ${sys}.structure (id, actor, actor_name, ops, before, after, result, log_seq) values ($1,$2,$3,$4,$5,$6,$7,$8)`, [id, user?.id || null, user?.name || null, JSON.stringify(forRecord(ops)), JSON.stringify(pick(cat)), JSON.stringify(pick(after)), JSON.stringify(result), seq])
         return { id, before: cat, after, done: plan.done, losses, result, tables: ids }
       })
     } catch (e) { throw shut(e) }
@@ -196,7 +198,7 @@ export async function undo(conn, id, { user, values = false, token = null, dry =
                 await c.query(`alter table ${T} rename column ${quoted(name)} to ${quoted(tmp)}`)
                 await c.query(`alter table ${T} add column ${quoted(x.name)} ${x.type}`)
                 // (a row somebody wrote in since keeps what they wrote, read as the old kind; to go back to the values of then is the other choice)
-                const written = values ? 'false' : `exists (select 1 from ${sys}.log l where l.table_id = ${literal(b.id)} and l.row_id = s.id and l.seq > ${Number(ch.log_seq)} and l.new ? ${literal(cur.name)})`
+                const written = values ? 'false' : `exists (select 1 from ${sys}.log l where l.table_id = ${literal(b.id)} and l.row_id = s.id and l.seq > ${Number(ch.log_seq)} and l.new ?| array[${[...new Set([cur.name, after.name])].map(literal).join(', ')}])`
                 await c.query(`update ${T} s set ${quoted(x.name)} = case when ${written} then ${f.replace(quoted(tmp), `s.${quoted(tmp)}`)} else coalesce((select b.${quoted(x.name)} from ${B} b where b.id = s.id), ${f.replace(quoted(tmp), `s.${quoted(tmp)}`)}) end`)
                 lose(await count(`select count(*)::int as n from ${T} s where ${quoted(tmp)} is not null and ${quoted(x.name)} is null`), `「${b.label} · ${x.label}」의 새 값 몇 건은 예전 종류로 읽을 수 없어서 비워져요.`, `Some new values of "${b.label} · ${x.label}" can't be read as the old kind and are emptied.`)
                 await c.query(`alter table ${T} drop column ${quoted(tmp)} cascade`)
