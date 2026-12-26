@@ -47,6 +47,8 @@ const runs = computed(() => fileRuns(list.value))
 // (#154) every pinned card sat at the same spot on top of the others; the rest stay where they are in the conversation)
 const pinnedTask = computed(() => pinnedTaskId(list.value))
 const draft = computed(() => app.drafts[app.activeId])
+// (a draft opening with a title becomes the document card — server lib/agent.js kind 'doc' — and is as wide as that card meanwhile)
+const draftIsDoc = computed(() => /^\s*#\s/.test(draft.value || ''))
 const status = computed(() => app.status[app.activeId] || (app.active?.status === 'working' ? '작업하는 중' : null))
 // (raw HTML in it reads as text; only plain document elements reach the page — src/safeMarkdown.js)
 const md = (t) => safeMarkdown(hidePaths(t || ''), { html: 'text' })
@@ -295,6 +297,8 @@ onBeforeUnmount(() => { if (typeof CSS !== 'undefined' && CSS.highlights) CSS.hi
 const colEl = ref(null)
 const footEl = ref(null)
 const noticeEl = ref(null)
+// an answer's ⋯ stands just outside the column's right edge (Message.vue .hbox.ans: 6px + 28px + air) — with less room than this, on its corner
+const MORE_ROOM = 40
 const foot = ref({ top: 84, box: 84, row: 0, gutter: 0, notice: 0 })
 let footObs
 let colH = 0
@@ -378,7 +382,7 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
 </script>
 
 <template>
-  <section ref="colEl" class="col" :style="{ '--foot-top': `${foot.top}px`, '--notice-room': `${foot.notice ? foot.notice + 12 : 0}px`, '--aside-room': `${asideRoom}px`, '--pile-clear': `${asideClear}px` }">
+  <section ref="colEl" class="col" :class="{ tight: foot.gutter < MORE_ROOM }" :style="{ '--foot-top': `${foot.top}px`, '--notice-room': `${foot.notice ? foot.notice + 12 : 0}px`, '--aside-room': `${asideRoom}px`, '--pile-clear': `${asideClear}px` }">
     <EdgeBlur side="top" />
     <FindBar v-if="findHere?.shown" :q="findHere.q" :n="findAt.n" :k="findAt.k" :older="findOlder" :newer="findNewer" @older="findStep('older')" @newer="findStep('newer')" @close="app.closeFind()" />
     <div ref="scroller" class="scroll msgs" :class="{ dim: app.panelMode, finding: !!findHere?.shown }" @scroll="onScroll" @wheel.passive="touched" @touchstart.passive="touched" @keydown="touched">
@@ -394,7 +398,7 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
           <TurnPlanCard v-for="t in cardsUnder(m.id)" :key="t.turnId" :turn="t" :now="now" @details="app.turnPanel = $event" />
         </template>
         <TurnPlanCard v-for="t in loose" :key="t.turnId" :turn="t" :now="now" @details="app.turnPanel = $event" />
-        <div v-if="draft" class="row"><div class="bubble md" v-html="md(draft)" /></div>
+        <div v-if="draft" class="row"><div class="bubble md" :class="{ asdoc: draftIsDoc }" data-test="chat-draft" v-html="md(draft)" /></div>
       </div>
     </div>
     <EdgeBlur side="bottom" :height="120" />
@@ -428,6 +432,7 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
   </section>
 </template>
 
+<style scoped src="./answerBody.css"></style>
 <style scoped>
 :deep(.row.lit) { background: color-mix(in srgb, var(--color-attention) 12%, transparent); border-radius: 14px; transition: background-color .6s; }
 /* a search's find bar open: the messages holding the words marked lightly, the one it points at strongly (spec chat-search) — on the bubble,
@@ -445,8 +450,15 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
 .inner { width: 512px; max-width: calc(100% - 32px); margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
 .empty { text-align: center; color: var(--text-secondary); font-size: 22px; margin-top: 30vh; line-height: 1.4; }
 .row { animation: blur-in .4s var(--spring) both; }
-.bubble { max-width: 424px; border-radius: 24px; padding: 13px 18px; line-height: 1.6; background: var(--bubble-agent-bg); -webkit-backdrop-filter: blur(50px); backdrop-filter: blur(50px); }
-.md :deep(p) { margin: 0 0 .6em; } .md :deep(p:last-child) { margin: 0; }
+/* the answer being written: as wide as the answer it becomes (Message.vue .bubble.agent · .doc), so its lines do not break anew when it is done */
+.bubble { width: fit-content; max-width: 100%; min-width: 0; border-radius: 24px; padding: 13px 18px; font-size: 16px; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; background: var(--bubble-agent-bg); -webkit-backdrop-filter: blur(50px); backdrop-filter: blur(50px); }
+.bubble.asdoc { max-width: min(424px, 100%); }
+/* no room for an answer's ⋯ beside the column (a document beside the page, a slim window): on the bubble's top right corner, over its
+   padding — never over its words, never past the chat's edge */
+@media (hover: hover) {
+  .col.tight :deep(.hbox.ans > .mbtn) { left: auto; right: -10px; top: -12px; }
+  .col.tight :deep(.hbox.ans::after) { content: none; }
+}
 .status { font-size: 15px; padding: 4px 6px; color: var(--text-tertiary); }
 .day { text-align: center; font-size: 12.5px; color: var(--text-tertiary); margin: 6px 0 -4px; }
 .seen { align-self: flex-end; font-size: 12px; color: var(--text-tertiary); margin: -8px 6px 0; }

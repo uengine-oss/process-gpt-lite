@@ -475,7 +475,7 @@ onMounted(async () => {
     <template v-else-if="msg.kind === 'text'">
       <!-- the answer of a CLI on my PC (its last words at the end of a turn) -->
       <small v-if="c.localAgent?.label" class="via" data-test="msg-local-answer">{{ c.localAgent.label }} · {{ c.localAgent.where || '내 PC' }}<template v-if="c.localAgent.handoff"><span v-if="c.localAgent.device" data-no-i18n>({{ c.localAgent.device }})</span> · <span data-test="msg-local-handoff">Lite 가 넘김</span></template></small>
-      <div class="hbox" :data-pick-host="pickable ? '' : null" data-pick-at="badge" @click.capture="onWordsPress" @mousedown.capture="onWordsDown">
+      <div class="hbox ans" :data-pick-host="pickable ? '' : null" data-pick-at="badge" @click.capture="onWordsPress" @mousedown.capture="onWordsDown">
         <div ref="bubbleEl" v-hold="holdable ? holdFile(msg, onHold) : null" class="bubble agent md" :class="{ holdable }" :data-picked="picked ? '' : null" v-bind="wordsAttrs" @keydown="onWordsKey" v-html="md(replies ? replies.body : c.text)" />
         <button v-if="holdable" class="mbtn press" data-pick-keep data-test="msg-more" aria-haspopup="dialog" aria-label="이 답의 메뉴 열기" title="공유 · 프로젝트로 시작 · 복사" @click="moreFile(msg, $event, (m, e) => onMore(e, bubbleEl))"><Icon name="more" :size="16" /></button>
         <PickMark v-if="pickable" :msg="msg" />
@@ -852,6 +852,7 @@ onMounted(async () => {
   </div>
 </template>
 
+<style scoped src="./answerBody.css"></style>
 <style scoped>
 /* 넘겨받은 일의 카드에 「아니요」 — 카드만 닫는다(server lib/handoverIntent.js) */
 .row.intent-gone { display: none; }
@@ -909,19 +910,11 @@ onMounted(async () => {
 /* never wider than the column: a phone's column is narrower than 424px, and a wide table inside used to push
    the bubble past the screen's right edge (2026-11-21 recording) */
 .bubble { max-width: min(424px, 100%); min-width: 0; border-radius: 24px; padding: 13px 18px; font-size: 16px; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; transition: background-color 1s; }
-.bubble.agent { background: var(--bubble-agent-bg); -webkit-backdrop-filter: blur(50px); backdrop-filter: blur(50px); }
+/* an AI answer: as wide as the chat column — its right edge meets the composer's (2026-12-26 recording 「여기까지는 나와주는게」); a short one
+   still takes only its words (change wider-answer-width) */
+.bubble.agent { max-width: 100%; background: var(--bubble-agent-bg); -webkit-backdrop-filter: blur(50px); backdrop-filter: blur(50px); }
 .bubble.user { background: var(--bubble-user-bg); -webkit-backdrop-filter: blur(50px); backdrop-filter: blur(50px); max-width: 512px; white-space: pre-wrap; }
 .bubble.user.other { background: var(--bubble-agent-bg); box-shadow: inset 0 0 0 1px rgba(127, 127, 127, .18); }
-.md :deep(p) { margin: 0 0 .6em; } .md :deep(p:last-child) { margin: 0; }
-.md :deep(ul), .md :deep(ol) { margin: .2em 0 .6em; padding-left: 1.2em; }
-.md :deep(strong) { font-weight: 600; }
-.md :deep(code) { font-size: .9em; background: var(--cell-bg); padding: 1px 5px; border-radius: 6px; }
-.md :deep(h1), .md :deep(h2), .md :deep(h3) { font-size: 16px; font-weight: 600; margin: .6em 0 .3em; }
-/* a wide table or a long code block scrolls sideways inside the bubble; a cell breaks between words, never
-   inside a short one (the bubble's overflow-wrap:anywhere let the table squeeze "Chime" into "Chim/e") */
-.md :deep(table) { border-collapse: collapse; font-size: 14px; display: block; max-width: 100%; overflow-x: auto; } .md :deep(td), .md :deep(th) { padding: 4px 8px; border-bottom: 1px solid var(--hairline); overflow-wrap: normal; }
-.md :deep(pre) { max-width: 100%; overflow-x: auto; margin: .2em 0 .6em; padding: 10px 12px; border-radius: 12px; background: var(--cell-bg); font-size: 13.5px; line-height: 1.5; }
-.md :deep(pre code) { padding: 0; background: none; white-space: pre; overflow-wrap: normal; word-break: normal; }
 .doc { position: relative; width: 424px; max-width: 100%; border-radius: 24px; padding: 8px; background: var(--bubble-agent-bg); -webkit-backdrop-filter: blur(50px); backdrop-filter: blur(50px); box-shadow: var(--shadow-card); }
 .doc h3 { font-size: 24px; font-weight: 400; letter-spacing: .02em; margin: 14px 14px 16px; line-height: 1.3; }
 .doc .inner { background: var(--cell-bg); border-radius: 16px; padding: 14px 16px; font-size: 15px; line-height: 1.55; max-height: 150px; overflow: hidden;
@@ -1056,6 +1049,13 @@ button.uref { text-align: left; }
   background: var(--regular-solid-bg); border: 1px solid rgba(127, 127, 127, .2); opacity: 0; transition: opacity .12s; }
 .row:hover .mbtn, .mbtn:focus-visible { opacity: 1; }
 .mbtn:hover { color: var(--text-primary); }
+/* an answer's bubble takes the column's whole width: its ⋯ takes none of it — just outside the bubble's right edge, and the strip between
+   them keeps the message under the pointer on the way there. Where the chat has no room beside its column: ChatColumn.vue .tight */
+@media (hover: hover) {
+  .hbox.ans { position: relative; }
+  .hbox.ans > .mbtn { position: absolute; z-index: 2; left: calc(100% + 6px); top: calc(50% - 14px); }
+  .hbox.ans::after { content: ""; position: absolute; left: 100%; top: 0; bottom: 0; width: 34px; }
+}
 /* a phone: a long press — the ⋯ takes no room and no look, but stays for a screen reader, a switch, a tablet's keyboard (PR #126 review);
    with the keyboard's focus it shows over the answer's · card's corner */
 @media (hover: none) {
