@@ -26,9 +26,9 @@
 - [x] 2.4 화면 F-PCF-01~08, F-PB-05 · F-PBM-01 을 새 흐름으로 — 사진 `e2e/`
 - [x] 2.5 앞 change 의 시험(F-PBM · F-PB · F-WI) 다시 돌림
 - [x] 2.6 e2e/README · CHANGELOG
-- [x] 2.7 단위 CF-K-01~09 · DB CF-A-01~04 · CF-S-01~08 · CF-D-01~04 · CF-P-01 · CF-W-01 · CF-I-14~18
+- [x] 2.7 단위 CF-K-01~17 · DB CF-A-01~04 · CF-S-01~09 · CF-D-01~04 · CF-P-01 · CF-W-01 · CF-I-14~18
 - [x] 2.8 화면 F-PSS-01~07 · F-SU-01~05, 앞 시험(F-PCF · F-WI · F-PBM · F-PO-34) 다시
-- [ ] 2.9 실제 모델과 실제 Process GPT 엔진으로 끝까지 — 이 환경에서 하지 않음(record 「## 시험」)
+- [ ] 2.9 실제 모델과 실제 Process GPT 서비스로 끝까지 — 엔진의 식 규칙은 함수를 직접 불러 확인했고(design D9), 서비스를 띄워 제출부터 다음 단계까지는 하지 않음(record 「## 시험」)
 
 ## 3. 문서 · 영상
 
