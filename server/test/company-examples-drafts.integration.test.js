@@ -1,4 +1,4 @@
-// 단계의 파일 초안 — PowerPoint · 영상을 쓰는 이, 단계가 열릴 때 저절로 쓰는 초안, 보기용 건 · 업무 기록 · 통계 (change company-process-examples).
+// 단계의 파일 초안 — PowerPoint · 영상을 쓰는 이, 단계가 열릴 때 저절로 쓰는 초안, 보기용 건 · 회사 자료 · 통계 (change company-process-examples).
 // 실제 DB(로컬 Supabase, 이 시험만의 회사). 모델과 파일 저장소는 시험 안의 대역이고, 파일은 진짜로 만들어 연다(zip · ffprobe).
 //   CPE-D-01 발표자료: 앞 단계의 값이 파일 안에 있다 · 없는 값은 [확인 필요] · 모델이 못 쓰면 값만 옮기고 그렇게 말한다 · 특수 글자
 //   CPE-D-02 저절로 쓰기: auto 를 적은 단계만 · 여러 서버가 함께 봐도 한 번 · 실패는 세 번까지, 대화에 쌓이지 않는다
@@ -6,7 +6,7 @@
 //   CPE-D-04 앞 단계의 주소는 규칙을 지나야 열린다 · 다른 곳으로 보내는 주소도 막힌다
 //   CPE-D-08 쓰는 동안 사람이 넣은 파일은 거절하고(409), 쓰기 직전에 넣은 파일은 덮지 않는다
 //   CPE-D-07 시간을 넘긴 녹화는 브라우저를 닫는다
-//   CPE-S-01 보기용 건과 업무 기록: 단계 · 금액 · 확률을 곱한 금액 · 주마다의 결정 · 보기용 건 치우기
+//   CPE-S-01 보기용 건과 회사 자료: 고객은 고객 테이블의 행 · 단계 · 금액 · 회차 · 주마다의 결정 · 보기용 건 치우기
 // Run: node --test --test-concurrency=1 --experimental-test-module-mocks test/company-examples-drafts.integration.test.js
 import test, { after, before, mock } from 'node:test'
 import assert from 'node:assert/strict'
@@ -34,15 +34,16 @@ const I = await import('../lib/examples/company/install.js')
 const W = await import('../lib/boards/work.js')
 await import('../lib/drafts/index.js')
 const A = await import('../lib/drafts/auto.js')
-const R = await import('../lib/records/index.js')
-const CU = await import('../lib/records/catchup.js')
+const S = await import('../lib/sor/index.js')
+const OB = await import('../lib/sor/outbox.js')
+const { dropHome } = await import('./fixtures/sor.mjs')
 G.seed(TENANT, { tasks: [], processes: [], next: [], roles: [] })
 const up = await q('select 1').then(() => true, () => false)
 const LIMIT = { timeout: 240_000, skip: up ? false : 'no database' }
 const has = (bin) => promisify(execFile)(bin, ['-version']).then(() => true, () => false)
 const [ffmpeg, ffprobe] = await Promise.all([has('ffmpeg'), has('ffprobe')])
 
-const people = []
+const people = [], on = []
 let ADMIN, DIR
 async function person(name, isAdmin = false) {
   const id = crypto.randomUUID(), email = `pro-cpd-${id.slice(0, 8)}@example.test`
@@ -57,14 +58,17 @@ before(async () => {
   await q('insert into tenants (id) values ($1) on conflict (id) do nothing', [TENANT])
   for (const n of ['윤가람', '정하윤', '한서윤', '도윤서', '오세린']) people.push(await person(n))
   ADMIN = await person('문관리', true)
-  for (const s of X.EXAMPLES) await I.install(ADMIN, s.id, { roles: Object.fromEntries(s.roles.map((r, i) => [r.name, people[i].id])), samples: true, records: true })
+  // (고객사 등록은 영업기회 관리와 함께 켜진다)
+  for (const s of X.EXAMPLES.slice(0, 3)) on.push(await I.install(ADMIN, s.id, { roles: Object.fromEntries(s.roles.map((r, i) => [r.name, people[i].id])), samples: true, data: true }))
 })
 after(async () => {
   if (up) {
     const ids = [...people, ADMIN].map((x) => x.id)
     await q('delete from pro_messages where thread_id in (select id from pro_threads where user_id = any($1::uuid[]))', [ids]).catch(() => {})
     await q('delete from pro_threads where user_id = any($1::uuid[])', [ids]).catch(() => {})
-    for (const t of ['pro_records', 'pro_record_packs', 'todolist', 'bpm_proc_inst', 'form_def', 'proc_def', 'pro_role_assignments', 'pro_team_members', 'notifications', 'handover_events']) await q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch(() => {})
+    for (const t of ['todolist', 'bpm_proc_inst', 'form_def', 'proc_def', 'pro_role_assignments', 'pro_team_members', 'notifications', 'handover_events']) await q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch(() => {})
+    for (const c of await q(`select schema_name from pro_sor_connections where tenant_id=$1 and kind='inside'`, [TENANT]).catch(() => [])) await dropHome(pool, c.schema_name)
+    for (const t of ['pro_sor_issues', 'pro_sor_outbox', 'pro_sor_queries', 'pro_sor_changes', 'pro_sor_packs', 'pro_sor_owners', 'pro_sor_processes', 'pro_sor_connections']) await q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch(() => {})
     await q('delete from pro_profile where user_id = any($1::uuid[])', [ids]).catch(() => {})
     await q('delete from users where tenant_id=$1', [TENANT]).catch(() => {})
     await q('delete from tenants where id=$1', [TENANT]).catch(() => {})
@@ -102,7 +106,7 @@ test('CPE-D-01 발표자료에 앞 단계의 값이 그대로 있고, 없는 값
   const buf = kept.get(r.file.url), d = await wordsOf(buf)
   assert.equal(d.n, 1 + 2 + Math.ceil(new Set(SALES.steps.slice(0, 2).flatMap((s) => s.fields.map((f) => f.key))).size / 9))
   const lead = (await q(`select output from todolist where proc_inst_id=$1 and activity_id='a_lead'`, [c.inst]))[0].output[X.formIdOf(SALES, SALES.steps[0])]
-  for (const v of [lead.customer, lead.deal_name, lead.product, lead.amount.toLocaleString('ko-KR'), lead.expected_on]) assert.ok(d.text.includes(v), v)
+  for (const v of [lead.customer.name, lead.deal_name, lead.product, lead.amount.toLocaleString('ko-KR'), lead.expected_on]) assert.ok(d.text.includes(v), v)
   assert.ok(d.text.includes('[확인 필요]')); assert.ok(d.text.includes('가나정밀 &lt;1라인&gt; &amp; 2라인')); assert.ok(!d.text.includes('{{'))
   assert.equal((await W.workOf(me, c.inst)).work.doc.show, 'editor')
   // every slide is named once in the package
@@ -111,7 +115,7 @@ test('CPE-D-01 발표자료에 앞 단계의 값이 그대로 있고, 없는 값
   // the model is down: a first draft carries the values and says so; a rewrite is refused and the file stays
   const c2 = await caseAt(SALES, 'a_propose')
   const plain = await W.writeDocument(me, c2.id, {}, { office, llm: model(null) })
-  assert.match(plain.note, /모델에 닿지 못해/); assert.ok((await wordsOf(kept.get(plain.file.url))).text.includes(lead.customer))
+  assert.match(plain.note, /모델에 닿지 못해/); assert.ok((await wordsOf(kept.get(plain.file.url))).text.includes(lead.customer.name))
   await assert.rejects(W.writeDocument(me, c2.id, { ask: '첫 장을 짧게' }, { office, llm: model(null) }), (e) => e.code === 'model' || /쓰지 못했어요|문서/.test(e.message))
   assert.equal((await fileAt(SALES, 'a_propose', c2.id)).url, plain.file.url)
 })
@@ -240,31 +244,43 @@ test('CPE-D-04 앞 단계의 주소는 브라우저의 주소 규칙을 지날 �
   assert.ok(seen.includes('outer/')); assert.deepEqual(seen.filter((x) => !x.startsWith('outer')), [])
 })
 
-test('CPE-S-01 보기용 건에서 업무 기록과 통계가 나온다 · 치우면 빠진다', LIMIT, async () => {
+test('CPE-S-01 보기용 건에서 회사 자료와 통계가 나온다 · 치우면 빠진다', LIMIT, async () => {
   await q('delete from todolist where tenant_id=$1 and proc_inst_id not like $2', [TENANT, '%.sample-%']); await q('delete from bpm_proc_inst where tenant_id=$1 and proc_inst_id not like $2', [TENANT, '%.sample-%'])
   const { SAMPLES } = await import('../lib/examples/company/samples.js')
-  const recs = await R.list(ADMIN)
-  assert.deepEqual(recs.map((r) => r.title).sort(), X.EXAMPLES.map((s) => s.name).sort())
-  const settle = async () => { for (const r of await q('select id from pro_records where tenant_id=$1', [TENANT])) await CU.drain(r.id, { deep: true }) }
+  assert.deepEqual(on.map((r) => [!!r.data, r.dataWhy, (r.also || []).map((x) => x.name)]), [[true, undefined, []], [true, undefined, ['고객사 등록']], [true, undefined, []]])
+  const settle = async () => { for (const p of await q('select id from pro_sor_processes where tenant_id=$1', [TENANT])) await OB.drain(p.id, { deep: true }) }
   await settle()
-  const idOf = (s) => recs.find((r) => r.title === s.name).id
-  const own = async (who, s) => new Map((await R.stats(who, idOf(s))).own.map((x) => [x.label, x]))
-  const groups = (x) => Object.fromEntries(x.groups.map((g) => [g.label, g.value ?? null]))
-  // the team lead is in every case: the amounts, by stage and with each stage's chance (74 백만 × 100% + 32 × 30% + 18 × 60%, 실주 0)
+  assert.deepEqual(await q(`select kind, detail from pro_sor_issues where tenant_id=$1 and state='open'`, [TENANT]), [])
+  const own = async (who, s) => { const out = new Map(); for (const x of await S.stats.saved(who, { kind: 'def', key: s.pid })) { const r = await S.stats.run(who, null, x.plan); out.set(x.name, Object.fromEntries(r.rows.map((g) => [g.labels.join('/'), Number(g.values[0])]))) } return out }
+  // the team lead is in every case
   const sales = await own(people[1], SALES)
-  assert.deepEqual(groups(sales.get('단계별 금액')), { '수금': 74000000, '협상 · 견적': 18000000, '고객 제안': 32000000, '고객 상담': null, '끝남': 25000000 })
-  // whose deal it is = who registered it: the one at 수금 is not counted as the finance person's
-  assert.deepEqual(Object.values(groups(sales.get('담당별 금액'))), [149000000])
-  assert.equal(sales.get('진행 중인 기회 금액(리드 · 제안 · 협상)').value, 50000000); assert.equal(Math.round(sales.get('확률을 반영한 금액').value), 94400000)
-  assert.deepEqual([sales.get('계약 금액 합계').value, sales.get('받은 금액 합계').value, groups(sales.get('입금 상태')), groups(sales.get('실주 유형'))], [74000000, 22200000, { '받음': 1 }, { '예산 없음': 1 }])
+  assert.deepEqual(sales.get('영업 단계별 수와 금액'), { 수금: 74000000, '협상 · 견적': 18000000, 제안: 32000000, 실주: 25000000, '(비어 있음)': 0 })
+  assert.deepEqual(sales.get('고객별 금액'), { 가나정밀: 74000000, 나래기계: 32000000, 라온테크: 25000000, 다온소재: 18000000, 마루산업: 0 })
+  assert.deepEqual([sales.get('진행 중인 기회 금액'), sales.get('계약 금액 합계'), sales.get('받은 금액 합계'), sales.get('입금 상태별 청구 금액'), sales.get('실주 유형')], [{ '': 50000000 }, { '': 74000000 }, { '': 22200000 }, { 받음: 22200000 }, { '예산 없음': 1 }])
   const fac = await own(people[1], FACTORY)
-  assert.deepEqual([fac.get('재작업률').value, groups(fac.get('받아들인 요청 — 유형별')), fac.get('주마다 검수 결과').of], [33.3, { '기능 추가': 1, '결함 수정': 1 }, 3])
+  assert.deepEqual([fac.get('검수 결과별 횟수'), fac.get('피드백으로 다시 만든 요청'), fac.get('반영한 요청 — 유형별')], [{ 승인: 2, 피드백: 1 }, { '재고 목록 엑셀로 내려받기': 1 }, { '기능 추가': 1, '결함 수정': 1 }])
+  assert.equal(Object.values(fac.get('주마다 검수 결과')).reduce((a, b) => a + b, 0), 3)
   const cs = await own(people[0], CS)
-  assert.deepEqual([cs.get('다시 열린 비율').value, groups(cs.get('유형별 문의'))['계정 · 권한'], cs.get('주마다 현장 결과').of], [50, 1, 3])
-  assert.equal((await R.linkFor(SALES.pid, { kind: 'def' })).id, idOf(SALES))
-  assert.equal((await I.clearSamples(ADMIN, SALES.id)).cleared, SAMPLES[SALES.id].length)
+  assert.deepEqual([cs.get('고객별 문의 수'), cs.get('해결 여부'), cs.get('현장에서 실패해 다시 열린 문의')], [{ 가나정밀: 1, 나래기계: 1, 다온소재: 1, 라온테크: 1 }, { 해결: 2, '(비어 있음)': 2 }, { '검사 화면이 멈춰요': 1 }])
+  // customers cleared first: one that a deal or a ticket still points to stays, and it says how many
+  const REG = X.exampleOf('customer-register'), count = async (t) => (await S.rows.list(ADMIN, null, t)).rows.length
+  assert.deepEqual(await I.clearSamples(ADMIN, REG.id), { ok: true, cleared: 0, left: 5 }); assert.equal(await count('t-customer'), 5)
+  assert.deepEqual(await I.clearSamples(ADMIN, SALES.id), { ok: true, cleared: SAMPLES[SALES.id].length, left: 0 })
   await settle()
-  const after_ = await R.stats(people[1], idOf(SALES))
-  assert.equal(after_.cases.total, 0, JSON.stringify(after_.cases))
+  assert.deepEqual([await count('t-deal'), await count('t-payment'), await count('t-ticket')], [0, 0, 4])
+  // nothing points to them any more: the same press takes them away now
+  await I.clearSamples(ADMIN, CS.id); assert.deepEqual(await I.clearSamples(ADMIN, REG.id), { ok: true, cleared: 5, left: 0 }); assert.equal(await count('t-customer'), 0)
   await assert.rejects(I.clearSamples(people[0], SALES.id), (e) => e.status === 403)
+})
+
+test('CPE-S-02 고객 테이블의 이름이 이미 쓰이면 프로세스는 켜지고, 회사 자료를 켜지 않은 까닭을 말한다', LIMIT, async () => {
+  await q(`delete from pro_sor_owners where tenant_id=$1`, [TENANT]); const conn = await S.db.home()
+  for (const t of ['pro_sor_issues', 'pro_sor_outbox', 'pro_sor_queries', 'pro_sor_changes', 'pro_sor_packs', 'pro_sor_processes', 'pro_sor_connections']) await q(`delete from ${t} where tenant_id=$1`, [TENANT])
+  await dropHome(pool, conn.schema_name)
+  await q(`update proc_def set isdeleted=true where tenant_id=$1`, [TENANT])
+  const { ensureHome } = await import('../lib/sor/provision.js'), home = await ensureHome(ADMIN), ops = [{ op: 'add_table', id: 'x-1', name: 'our_customers', label: '고객', see: 'team', columns: [{ id: 'x-2', name: 'name', label: '이름', kind: 'text' }] }]
+  await S.apply(ADMIN, { connection: null, ops, token: (await S.preview(ADMIN, { connection: null, ops })).token }); assert.ok(home)
+  const r = await I.install(ADMIN, SALES.id, { roles: Object.fromEntries(SALES.roles.map((x, i) => [x.name, people[i].id])), samples: true, data: true })
+  assert.equal(r.data, null); assert.match(r.dataWhy, /고객사 등록.*영업기회 관리/s)
+  assert.equal((await q(`select count(*)::int as n from proc_def where tenant_id=$1 and not isdeleted`, [TENANT]))[0].n, 2)
 })

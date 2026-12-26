@@ -21,7 +21,7 @@ export default {
     { id: 'a_plan', name: '계획 검토', role: PO, text: '계획서를 읽고 할지 정한다', ask: '할 일인가',
       instruction: `계획서에는 요청을 이해한 내용, 바꿀 것과 바꾸지 않을 것, 사용자에게 보이는 변화, 확인 방법, 걱정되는 점을 적는다. ${T}`, checkpoints: ['요청한 사람이 바라는 결과가 계획에 있다', '하지 않을 것이 적혀 있다'],
       fields: [{ key: 'scope', text: '이번에 할 범위', type: 'textarea', rec: 'change.scope' }, { key: 'plan_days', text: '예상 작업일', type: 'number', rec: 'change.plan_days' }],
-      doc: { key: 'plan_doc', name: '계획서', format: 'docx', auto: true, rec: 'change.plan_doc' }, reasonRec: 'change.closed_why',
+      doc: { key: 'plan_doc', name: '계획서', format: 'docx', auto: true, rec: 'change.plan_doc' }, reasonRec: 'change.closed_why', decisionRec: 'change.plan_result',
       ways: [{ value: 'approve', label: '승인', to: 'a_build', kind: 'go', p: 0.8, roles: [PO], when: '이번에 하기로 하면' }, { value: 'reject', label: '거절', to: 'end', kind: 'reject', p: 0.2, roles: [PO], when: '하지 않기로 하면', other: true }] },
     { id: 'a_build', name: '구현', role: BUILD, text: '계획대로 만들고 무엇을 바꿨는지 남긴다', instruction: '검수에서 돌아왔으면 피드백을 먼저 읽고 그 부분을 고친다. 바꾼 것, 바꾸지 못한 것과 까닭, 확인하는 방법을 적는다.', checkpoints: ['계획의 범위를 모두 다뤘다'], next: 'a_verify',
       fields: [{ key: 'built', text: '바꾼 것', type: 'textarea', rec: 'change.built' }, { key: 'demo_url', text: '볼 수 있는 주소(있으면)', type: 'text' }] },
@@ -31,7 +31,7 @@ export default {
       doc: { key: 'review_doc', name: '검수 요청서', format: 'docx', auto: true, rec: 'change.review_doc' } },
     { id: 'a_review', name: '검수', role: PO, text: '바뀐 것을 보고 받아들일지 정한다', ask: '받아들이나',
       instruction: '데모 영상과 검수 요청서를 보고 정한다. 「피드백」은 구현으로 돌아가고, 「보류」는 이 단계에 그대로 남는다. 「버림」은 건을 끝내므로 까닭을 적는다.', checkpoints: ['요청한 결과가 화면에 보인다'],
-      fields: [{ key: 'review_note', text: '피드백 · 보류하는 까닭', type: 'textarea', rec: 'change.review_note' }], doc: { key: 'demo_video', name: '데모 영상', format: 'mp4', auto: true, rec: 'change.demo_video' }, reasonRec: 'change.closed_why',
+      fields: [{ key: 'reviewed_on', text: '검수한 날', type: 'date', rec: 'review.reviewed_on' }, { key: 'review_note', text: '피드백 · 보류하는 까닭', type: 'textarea', rec: 'review.note' }], doc: { key: 'demo_video', name: '데모 영상', format: 'mp4', auto: true, rec: 'review.demo_video' }, reasonRec: 'change.closed_why', decisionRec: 'review.result',
       ways: [
         { value: 'accept', label: '승인', to: 'a_release', kind: 'go', p: 0.6, roles: [PO], when: '받아들이면' }, { value: 'feedback', label: '피드백', to: 'a_build', kind: 'back', p: 0.2, roles: [PO], when: '고칠 것이 있으면' },
         { value: 'hold', label: '보류', to: 'a_review', kind: 'back', p: 0.1, roles: [PO], when: '지금 정하지 않으면', other: true }, { value: 'discard', label: '버림', to: 'end', kind: 'reject', p: 0.1, roles: [PO], when: '쓰지 않기로 하면' } ] },
@@ -43,16 +43,24 @@ export default {
     { id: 'a_notice', name: '공지 보내기', role: OPS, text: '정해진 글과 영상을 사용자에게 보낸다', instruction: '에이전트는 보내지 않는다. 사람이 보낸 뒤 어디에 보냈는지 적는다.', next: 'end',
       fields: [{ key: 'sent_where', text: '보낸 곳', type: 'text', rec: 'change.sent_where' }, { key: 'sent_on', text: '보낸 날', type: 'date', rec: 'change.sent_on' }] },
   ],
-  objects: [{ type: 'change', label: '변경 요청', icon: '🛠️', per: 'case', identity: [], title: 'title', fields: [
-    { key: 'title', label: '제목', type: 'text', sensitive: false }, { key: 'req_type', label: '유형', type: 'choice', choices: TYPES, sensitive: false }, { key: 'want', label: '바라는 것', type: 'longtext', sensitive: false },
-    { key: 'product_area', label: '화면 · 기능', type: 'text', sensitive: false }, { key: 'follows', label: '이어지는 앞 요청', type: 'text', sensitive: false }, { key: 'scope', label: '범위', type: 'longtext', sensitive: false },
-    { key: 'plan_days', label: '예상 작업일', type: 'number', sensitive: false }, { key: 'plan_doc', label: '계획서', type: 'file', sensitive: false }, { key: 'built', label: '바꾼 것', type: 'longtext', sensitive: false },
-    { key: 'tests', label: '시험 결과', type: 'longtext', sensitive: false }, { key: 'known_issues', label: '남은 문제', type: 'longtext', sensitive: false }, { key: 'review_doc', label: '검수 요청서', type: 'file', sensitive: false },
-    { key: 'review_note', label: '검수 피드백', type: 'longtext', sensitive: false }, { key: 'demo_video', label: '데모 영상', type: 'file', sensitive: false }, { key: 'released_on', label: '반영한 날', type: 'date', sensitive: false },
-    { key: 'release_note', label: '반영 확인', type: 'longtext', sensitive: false }, { key: 'announce_text', label: '알리는 글', type: 'longtext', sensitive: false }, { key: 'explain_video', label: '설명 영상', type: 'file', sensitive: false },
-    { key: 'sent_where', label: '알린 곳', type: 'text', sensitive: false }, { key: 'sent_on', label: '알린 날', type: 'date', sensitive: false }, { key: 'closed_why', label: '끝낸 까닭', type: 'longtext', sensitive: false } ] }],
-  stats: [
-    { kind: 'ways', step: 'a_review', by: 'week', label: '주마다 검수 결과' }, { kind: 'ways', step: 'a_review', by: 'day', label: '날마다 검수 결과' }, { kind: 'ways', step: 'a_plan', by: 'week', label: '주마다 계획 검토 결과' },
-    { kind: 'repeat', step: 'a_build', label: '재작업률' }, { kind: 'count', object: 'change', by: 'req_type', reached: 'a_release', label: '받아들인 요청 — 유형별' }, { kind: 'count', object: 'change', by: 'req_type', label: '모든 요청 — 유형별' },
-    { kind: 'count', object: 'change', by: '$step', label: '지금 단계별 요청' }, { kind: 'avg', object: 'change', field: 'plan_days', label: '예상 작업일 평균' }, { kind: 'by_period', object: 'change', field: 'released_on', label: '달마다 반영한 요청' } ],
+  // 검수는 할 때마다 한 줄: 몇 번 돌려보냈는지와 주마다의 결과가 여기서 나온다
+  tables: [
+    { key: 'change', id: 't-change', name: 'change_requests', label: '변경 요청', title: 'title', columns: [
+      { key: 'title', label: '제목', kind: 'text' }, { key: 'req_type', label: '유형', kind: 'choice', choices: TYPES }, { key: 'want', label: '바라는 것', kind: 'longtext' }, { key: 'product_area', label: '화면 · 기능', kind: 'text' },
+      { key: 'follows', label: '이어지는 앞 요청', kind: 'text' }, { key: 'plan_result', label: '계획 검토 결과', kind: 'choice', choices: [{ value: 'approve', label: '승인' }, { value: 'reject', label: '거절' }] },
+      { key: 'scope', label: '범위', kind: 'longtext' }, { key: 'plan_days', label: '예상 작업일', kind: 'number', unit: '일' }, { key: 'plan_doc', label: '계획서', kind: 'file' }, { key: 'built', label: '바꾼 것', kind: 'longtext' },
+      { key: 'tests', label: '시험 결과', kind: 'longtext' }, { key: 'known_issues', label: '남은 문제', kind: 'longtext' }, { key: 'review_doc', label: '검수 요청서', kind: 'file' }, { key: 'released_on', label: '반영한 날', kind: 'date' },
+      { key: 'release_note', label: '반영 확인', kind: 'longtext' }, { key: 'announce_text', label: '알리는 글', kind: 'longtext' }, { key: 'explain_video', label: '설명 영상', kind: 'file' },
+      { key: 'sent_where', label: '알린 곳', kind: 'text' }, { key: 'sent_on', label: '알린 날', kind: 'date' }, { key: 'closed_why', label: '끝낸 까닭', kind: 'longtext' } ] },
+    { key: 'review', id: 't-review', name: 'change_reviews', label: '검수 기록', title: 'result', per: 'step', columns: [
+      { key: 'change', label: '변경 요청', ref: 'change' },
+      { key: 'result', label: '검수 결과', kind: 'choice', choices: [{ value: 'accept', label: '승인' }, { value: 'feedback', label: '피드백' }, { value: 'hold', label: '보류' }, { value: 'discard', label: '버림' }] },
+      { key: 'reviewed_on', label: '검수한 날', kind: 'date' }, { key: 'note', label: '검수 의견', kind: 'text' }, { key: 'demo_video', label: '데모 영상', kind: 'file' } ] },
+  ],
+  queries: [
+    { name: '주마다 검수 결과', table: 'review', group: [{ column: 'review.reviewed_on', by: 'week' }, { column: 'review.result' }] }, { name: '검수 결과별 횟수', table: 'review', group: [{ column: 'review.result' }] },
+    { name: '피드백으로 다시 만든 요청', table: 'review', group: [{ column: 'review.change' }], where: [{ column: 'review.result', op: 'is', value: ['feedback'] }] }, { name: '계획 검토 결과', table: 'change', group: [{ column: 'change.plan_result' }], where: [{ column: 'change.plan_result', op: 'filled' }] },
+    { name: '유형별 요청', table: 'change', group: [{ column: 'change.req_type' }] }, { name: '반영한 요청 — 유형별', table: 'change', group: [{ column: 'change.req_type' }], where: [{ column: 'change.released_on', op: 'filled' }] },
+    { name: '달마다 반영한 요청', table: 'change', group: [{ column: 'change.released_on', by: 'month' }], where: [{ column: 'change.released_on', op: 'filled' }] }, { name: '예상 작업일 평균', table: 'change', measures: [{ op: 'avg', column: 'change.plan_days' }] },
+  ],
 }

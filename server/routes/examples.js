@@ -1,4 +1,4 @@
-// HTTP routes of the company example processes (소프트웨어 공장 · 영업기회 관리 · CS 관리 — lib/examples/company, change company-process-examples):
+// HTTP routes of the company example processes (소프트웨어 공장 · 영업기회 관리 · CS 관리 · 고객사 등록 — lib/examples/company, change company-process-examples):
 // what can be turned on, turning one on with who holds each role, taking its sample cases away. Administrators only (the service checks).
 import express from 'express'
 import { L } from '../lib/lang.js'
@@ -15,7 +15,7 @@ export function exampleRoutes(auth) {
     }
   }
   r.get('/examples', auth, h((req) => I.list(req.user)))
-  r.post('/examples/:id/install', auth, h((req) => I.install(req.user, req.params.id, { roles: req.body?.roles && typeof req.body.roles === 'object' ? req.body.roles : {}, samples: req.body?.samples === true, records: req.body?.records === true, engine: String(req.body?.engine || 'def') })))
+  r.post('/examples/:id/install', auth, h((req) => I.install(req.user, req.params.id, { roles: req.body?.roles && typeof req.body.roles === 'object' ? req.body.roles : {}, samples: req.body?.samples === true, data: req.body?.data === true, engine: String(req.body?.engine || 'def') })))
   r.delete('/examples/:id/samples', auth, h((req) => I.clearSamples(req.user, req.params.id)))
   return r
 }

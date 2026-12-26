@@ -1,15 +1,16 @@
-// 회사 예제 세 가지의 명세 — 갈림길 규칙 · 가는 곳 · 두 엔진의 같은 끝 · 업무 기록 꾸러미 · 양식 칸의 key (change company-process-examples).
+// 회사 예제 넷의 명세 — 갈림길 규칙 · 가는 곳 · 두 엔진의 같은 끝 · 회사 자료 꾸러미 · 양식 칸의 key (change company-process-examples).
 // 부르는 것 없음(DB · 모델 없음).
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as X from '../lib/examples/company/index.js'
-import { SAMPLES } from '../lib/examples/company/samples.js'
+import { SAMPLES, PICKS } from '../lib/examples/company/samples.js'
 import { defBpmn } from '../lib/examples/company/bpmn.js'
 import { fromDefinition } from '../lib/stepUi/ways.js'
 import { evalCond, scopeOf } from '../lib/stepUi/cond.js'
 import { stepFields } from '../lib/stepUi/fields.js'
-import { fieldsOfStep } from '../lib/records/sources.js'
-import { normalize } from '../lib/records/mapping.js'
+import { fieldsOfStep } from '../lib/sor/sources.js'
+import { check } from '../lib/sor/bind.js'
+import { check as checkQuery } from '../lib/sor/query.js'
 import { actId } from '../lib/ontology/run.js'
 
 const J = (v) => (typeof v === 'string' ? JSON.parse(v || '{}') : v || {})
@@ -77,13 +78,17 @@ for (const spec of X.EXAMPLES) {
     }
   })
 
-  for (const kind of ['def', 'map']) test(`CPE-R-05 ${spec.name}: 기록 꾸러미가 정의와 맞는다 (${kind})`, () => {
-    const pack = X.packOf(spec, kind), steps = recSteps(spec, kind)
-    const m = normalize(pack, steps, { strict: true })
-    assert.equal(m.links.length, pack.links.length); assert.equal(m.stats.length, pack.stats.length, JSON.stringify(m.stats.map((s) => s.label)))
-    for (const o of pack.objects) for (const f of o.fields) assert.equal(typeof f.sensitive, 'boolean', `${o.label}.${f.label}`)
+  for (const kind of ['def', 'map']) test(`CPE-R-05 ${spec.name}: 회사 자료 꾸러미가 정의와 맞는다 (${kind})`, () => {
+    const pack = X.packOf(spec, kind), steps = recSteps(spec, kind), p = check({ tables: [] }, steps, pack)
+    assert.equal(p.links.length, pack.links.length); assert.deepEqual(p.owns, X.tableIds(spec)); assert.equal(p.ops.length, pack.ops.length)
+    assert.ok(pack.queries.length <= 10); for (const x of pack.queries) assert.doesNotThrow(() => checkQuery(p.after, x.plan), x.name)
+    for (const o of pack.ops) for (const c of o.columns) assert.equal(typeof c.sensitive, 'boolean', `${o.label}.${c.label}`)
     // nothing of a form is left out unsaid
-    for (const s of steps) for (const f of s.fields) assert.ok([...pack.links, ...pack.ignored].some((l) => l.step === s.id && l.source === f.key), `${s.name}.${f.key}`)
+    for (const s of steps) for (const f of s.fields) assert.ok([...pack.links, ...p.ignored].some((l) => l.step === s.id && l.source === f.key), `${s.name}.${f.key}`)
+    // a button's value is one of its column's choices, so what was pressed is always kept
+    for (const s of kind === 'def' ? spec.steps.filter((x) => x.decisionRec) : []) for (const rec of [s.decisionRec].flat()) { const [t, c] = rec.split('.'), col = spec.tables.find((x) => x.key === t).columns.find((x) => x.key === c); for (const w of s.ways) assert.ok(col.choices.some((x) => x.value === w.value), `${s.name} ${w.value}`) }
+    // the customer is somebody else's: a cell that picks, never a table of its own
+    if (spec.needs) { const c = p.after.tables.find((t) => t.id === spec.tables[0].id).columns.find((x) => x.ref?.table === 't-customer'); assert.ok(c); assert.ok(pack.links.some((l) => l.column === c.id)); assert.ok(!pack.links.some((l) => l.table === 't-customer')); assert.ok(!p.owns.includes('t-customer')) }
   })
 
   test(`CPE-R-06 ${spec.name}: 보기용 건은 정의대로 간다 · 그림이 그려진다`, () => {
@@ -99,3 +104,10 @@ for (const spec of X.EXAMPLES) {
     assert.match(defBpmn(X.definitionOf(spec)), /<(bpmn:)?definitions/)
   })
 }
+
+test('CPE-R-07 고객 테이블은 어느 꾸러미에서나 같은 하나다 · 보기용 건의 고객은 모두 등록된 고객이다', () => {
+  const ops = ['def', 'map'].flatMap((k) => X.EXAMPLES.filter((x) => x.needs).map((x) => X.packOf(x, k).ops.find((o) => o.id === 't-customer')))
+  for (const o of ops) assert.deepEqual(o, X.packOf(X.exampleOf('customer-register')).ops[0])
+  const names = new Set(SAMPLES['customer-register'].map((s) => s.path[0][1].name))
+  for (const [id, cell] of Object.entries(PICKS)) for (const s of SAMPLES[id]) assert.ok(names.has(s.path[0][1][cell]), s.name)
+})

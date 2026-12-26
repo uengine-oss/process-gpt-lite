@@ -1,6 +1,6 @@
 <script setup>
 // 예제 프로세스 켜기 (change company-process-examples D3) — the ready-made company processes: what each does, who holds each role, whether to put
-// sample cases in and whether to keep records, then one press. GET /api/examples · POST /api/examples/:id/install (administrators; the server checks).
+// sample cases in and whether to keep what the steps leave in the company's own tables, then one press. GET /api/examples · POST /api/examples/:id/install (administrators; the server checks).
 // What is on is this company's own from then on: turning it on again never writes over it.
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
@@ -8,39 +8,42 @@ import { call } from './boardApi.js'
 
 const emit = defineEmits(['close', 'changed'])
 const router = useRouter()
-const d = ref(null), err = ref(''), busy = ref('')
+const d = ref(null), err = ref(''), said = ref(''), busy = ref('')
 const pick = ref(null)
-const f = reactive({ engine: 'def', roles: {}, samples: false, records: true })
+const f = reactive({ engine: 'def', roles: {}, samples: false, data: true })
 async function load() { try { d.value = await call('/examples') } catch (e) { err.value = e.message } }
 onMounted(load)
 const boardOf = (x, kind) => (kind === 'map' ? `/boards/map/${encodeURIComponent(x.mapKey)}` : `/boards/${encodeURIComponent(x.pid)}`)
 const engines = computed(() => [['def', '등록된 프로세스'], ['map', '회사 프로세스 지도']].map(([key, label]) => ({ key, label, on: !!pick.value?.on[key], off: key === 'map' && !d.value?.map })))
 function choose(x) {
   pick.value = x
-  err.value = ''
+  err.value = said.value = ''
   f.engine = x.on.def && d.value.map && !x.on.map ? 'map' : 'def'
-  f.roles = Object.fromEntries(x.roles.map((r) => [r.name, '']))
+  f.roles = Object.fromEntries([...x.roles, ...x.with.flatMap((n) => n.roles)].map((r) => [r.name, '']))
   f.samples = false
-  f.records = d.value.records
+  f.data = d.value.data
 }
-const missing = computed(() => (pick.value?.roles || []).filter((r) => !f.roles[r.name]).map((r) => r.name))
+// (one that is turned on with it asks for its own roles here: a role of the same name is asked for once)
+const along = computed(() => (f.data && pick.value ? pick.value.with : []))
+const roles = computed(() => [...new Map([...(pick.value?.roles || []), ...along.value.flatMap((n) => n.roles.map((r) => ({ ...r, by: n.name }))).filter((r) => !pick.value.roles.some((x) => x.name === r.name))].map((r) => [r.name, r])).values()])
+const missing = computed(() => roles.value.filter((r) => !f.roles[r.name]).map((r) => r.name))
 const ready = computed(() => pick.value && !pick.value.on[f.engine] && !missing.value.length)
-const secret = computed(() => (pick.value?.record.objects || []).flatMap((o) => o.fields.filter((x) => x.sensitive).map((x) => x.label)))
+const secret = computed(() => (pick.value?.record.tables || []).flatMap((o) => o.fields.filter((x) => x.sensitive).map((x) => x.label)))
 async function turnOn() {
   if (!ready.value || busy.value) return
   busy.value = 'on'; err.value = ''
   try {
-    const r = await call(`/examples/${pick.value.id}/install`, { method: 'POST', body: { engine: f.engine, roles: f.roles, samples: f.engine === 'def' && f.samples, records: f.records } })
+    const r = await call(`/examples/${pick.value.id}/install`, { method: 'POST', body: { engine: f.engine, roles: f.roles, samples: f.engine === 'def' && f.samples, data: f.data } })
     emit('changed')
-    if (r.recordWhy) { err.value = `프로세스는 켰는데 업무 기록은 켜지 못했어요. ${r.recordWhy}`; await load(); pick.value = d.value.examples.find((x) => x.id === pick.value.id) } else { emit('close'); router.push(r.board) }
+    if (r.dataWhy) { err.value = `프로세스는 켰어요. ${r.dataWhy}`; await load(); pick.value = d.value.examples.find((x) => x.id === pick.value.id) } else { emit('close'); router.push(r.board) }
   } catch (e) { err.value = e.message } finally { busy.value = '' }
 }
 async function clear() {
   if (busy.value) return
-  busy.value = 'clear'; err.value = ''
-  try { await call(`/examples/${pick.value.id}/samples`, { method: 'DELETE' }); await load(); pick.value = d.value.examples.find((x) => x.id === pick.value.id); emit('changed') } catch (e) { err.value = e.message } finally { busy.value = '' }
+  busy.value = 'clear'; err.value = said.value = ''
+  try { const r = await call(`/examples/${pick.value.id}/samples`, { method: 'DELETE' }); await load(); pick.value = d.value.examples.find((x) => x.id === pick.value.id); if (r.left) said.value = `다른 자료가 가리키는 ${r.left}개는 남겨 뒀어요. 그 자료를 치운 뒤에 다시 치울 수 있어요.`; emit('changed') } catch (e) { err.value = e.message } finally { busy.value = '' }
 }
-const back = () => { pick.value = null; err.value = '' }
+const back = () => { pick.value = null; err.value = said.value = '' }
 </script>
 
 <template>
@@ -77,10 +80,10 @@ const back = () => { pick.value = null; err.value = '' }
         <template v-if="!pick.on[f.engine] || engines.some((e) => !e.on && !e.off)">
           <fieldset v-if="d.map"><legend>어디에서 돌릴까요</legend>
             <label v-for="e in engines" :key="e.key" class="op" :class="{ dim: e.on }"><input v-model="f.engine" type="radio" :value="e.key" :disabled="e.on" :data-testid="`example-engine-${e.key}`"><span>{{ e.label }}<small v-if="e.on">이미 켜져 있어요</small></span></label>
-            <p v-if="f.engine === 'map'" class="note">지도에는 「제안」으로 들어가요. 다음 단계가 열리기 전에 건을 시작한 사람이나 관리자가 「단계 시작」을 눌러요. 지도에서 채택하면 바로 열려요. 단추에는 「진행」 · 「돌려보내기」 · 「거부」와 다음 단계의 이름이 보이고, 끝내면서 적은 까닭은 그 건에만 남아요. 업무 기록에는 들어가지 않아요.</p>
+            <p v-if="f.engine === 'map'" class="note">지도에는 「제안」으로 들어가요. 다음 단계가 열리기 전에 건을 시작한 사람이나 관리자가 「단계 시작」을 눌러요. 지도에서 채택하면 바로 열려요. 단추에는 「진행」 · 「돌려보내기」 · 「거부」와 다음 단계의 이름이 보이고, 끝내면서 적은 까닭은 그 건에만 남아요. 회사 자료에는 들어가지 않아요.</p>
           </fieldset>
           <fieldset><legend>역할마다 누가 맡나요</legend>
-            <label v-for="r in pick.roles" :key="r.name" class="rl"><span class="rn"><b>{{ r.name }}</b><small>{{ r.hint }}</small></span>
+            <label v-for="r in roles" :key="r.name" class="rl"><span class="rn"><b>{{ r.name }}</b><small>{{ r.hint }}</small></span>
               <select v-model="f.roles[r.name]" :aria-label="r.name" data-testid="example-role" :data-role="r.name">
                 <option value="">골라 주세요</option>
                 <option v-for="p in d.people" :key="p.id" :value="p.id" data-no-i18n>{{ p.name }}</option>
@@ -89,15 +92,18 @@ const back = () => { pick.value = null; err.value = '' }
           </fieldset>
           <fieldset><legend>함께 넣을 것</legend>
             <label v-if="f.engine === 'def'" class="op"><input v-model="f.samples" type="checkbox" data-testid="example-samples"><span>보기용 건 {{ pick.samples }}개<small>지어낸 회사와 금액이에요. 이름이 「(예시)」로 시작하고 나중에 한꺼번에 치울 수 있어요.</small></span></label>
-            <label class="op"><input v-model="f.records" type="checkbox" :disabled="!d.records" data-testid="example-records"><span>업무 기록과 통계<small v-if="!d.records">데이터베이스 준비가 끝나면 켤 수 있어요.</small><small v-else>단계마다 남긴 값을 데이터베이스에 쌓아요. 그 건에 함께한 사람과 관리자만 봐요.</small></span></label>
-            <details v-if="f.records && d.records" class="st"><summary>무엇을 기록하나요</summary>
-              <p v-for="o in pick.record.objects" :key="o.label" class="dots"><b>{{ o.label }}</b> <i v-for="x in o.fields" :key="x.label">{{ x.label }}</i></p>
-              <p v-if="secret.length" class="dots"><b>민감 항목</b> <i v-for="x in secret" :key="x">{{ x }}</i></p>
+            <label class="op"><input v-model="f.data" type="checkbox" :disabled="!d.data" data-testid="example-data"><span>회사 자료와 통계<small v-if="!d.data">데이터베이스 준비가 끝나면 켤 수 있어요.</small><small v-else-if="pick.record.tables.some((t) => t.see === 'team')">단계마다 적은 값이 회사의 테이블에 쌓여요. 팀 모두가 보고 고를 수 있고, 민감한 칸은 그 건에 함께한 사람과 관리자만 봐요.</small><small v-else>단계마다 적은 값이 회사의 테이블에 쌓여요. 그 건에 함께한 사람과 관리자만 봐요.</small></span></label>
+            <p v-for="n in along" :key="n.id" class="note in" data-testid="example-with">고객 칸은 고객 목록에서 골라요. 그 목록을 맡는 <b>{{ n.name }}</b> 프로세스도 함께 켜요.</p>
+            <p v-if="f.data && pick.picks.length && !along.length" class="note in" data-testid="example-picks">고객 칸은 이미 있는 고객 목록에서 골라요.</p>
+            <details v-if="f.data && d.data" class="st"><summary>무엇이 쌓이나요</summary>
+              <p v-for="o in pick.record.tables" :key="o.label" class="dots"><b>{{ o.label }}</b> <small v-if="o.rows === 'step'">할 때마다 한 줄</small> <i v-for="x in o.fields" :key="x.label">{{ x.label }}</i></p>
+              <p v-if="secret.length" class="dots"><b>민감한 칸</b> <i v-for="x in secret" :key="x">{{ x }}</i></p>
               <p class="dots"><b>통계</b> <i v-for="x in pick.record.stats" :key="x">{{ x }}</i></p></details>
           </fieldset>
           <p v-if="missing.length" class="note dots" data-testid="example-missing"><span>아직 고르지 않은 역할</span> <i v-for="x in missing" :key="x">{{ x }}</i></p>
         </template>
       </template>
+      <p v-if="said" class="note" data-testid="example-said">{{ said }}</p>
       <p v-if="err" class="err" role="alert" data-testid="example-error">{{ err }}</p>
       <footer v-if="pick && !pick.on[f.engine]"><button class="b main press" :disabled="!ready || !!busy" data-testid="example-install" @click="turnOn">{{ busy === 'on' ? '켜는 중' : '이 프로세스 켜기' }}</button></footer>
     </section>
@@ -131,6 +137,8 @@ select { height: 38px; width: 100%; min-width: 0; padding: 0 10px; border-radius
 .op span { display: flex; flex-direction: column; gap: 2px; }
 .dim { opacity: .55; }
 .note { margin: 6px 0 0; font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
+.in { padding: 2px 0 6px 26px; margin: 0; }
+.in b { font-weight: 500; color: var(--text-primary); }
 .st { padding: 4px 0 14px; font-size: 13.5px; }
 fieldset .st { padding: 4px 0 0 26px; }
 summary { cursor: pointer; color: var(--text-secondary); }
