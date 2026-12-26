@@ -1,4 +1,4 @@
-// 프로세스 패키지 설치 — 관리자가 고른 패키지의 스킬 · 회사 자료 테이블 · 프로세스를 한 번에 넣는다 (change company-process-examples, design.md D4).
+// 프로세스 패키지 설치 — 관리자가 고른 패키지의 스킬 · 회사 자료 테이블 · 프로세스를 한 번에 넣는다 (change company-process-examples, design.md D2).
 // 다 되거나 하나도 안 된다: 스킬 → 테이블 → 마지막에 프로세스(정의 · 양식 · 역할 담당 · 설치 기록)를 한 트랜잭션으로 넣고, 가운데서 멈추면 한 일을 거꾸로
 // 되돌린다. 한 일은 하기 전에 설치 기록(pro_packages.undo)에 적어 두므로, 서버가 꺼져도 다음에 목록을 열거나 설치할 때 되돌린다.
 // 회사에 있던 것은 소리 없이 바꾸지 않는다 — 프로세스 · 스킬은 이름이 겹치면 다른 이름으로, 테이블은 다른 프로세스가 맡고 있으면 사람이 「테이블 없이」를 고른다.
@@ -66,12 +66,12 @@ export async function detail(user, jwt, id, { engine = 'def' } = {}) {
   const held = pl.key ? new Map((await q('select role, user_id::text as id from pro_role_assignments where tenant_id=$1 and proc_def_id=lower($2)', [T(), pl.key])).map((r) => [r.role, r.id])) : new Map()
   const now = pl.do === 'update' ? await defAt(pl.key) : null
   const rolesOf = (s) => s.roles.map((r) => ({ name: r.name, hint: r.hint, agent: !!r.agent && engine === 'def', holder: held.get(r.name) || now?.definition?.roles?.find((x) => x.name === r.name)?.endpoint || null, steps: s.steps.filter((x) => x.role === r.name).map((x) => x.name) }))
-  return { ...card, repo: all.repo, map: !!onMap, people, agents, bpmn: defBpmn(p.def),
+  return { ...card, repo: all.repo, map: !!onMap, me: String(user.id), people, agents, bpmn: defBpmn(p.def),
     roles: rolesOf(spec),
     process: spec.steps.map((s) => ({ name: s.name, role: s.role, text: s.text, ways: (s.ways || []).map((w) => ({ label: w.label, to: w.to === X.END ? null : X.stepBy(spec, w.to).name, kind: w.kind })), doc: s.doc ? { name: s.doc.name, format: s.doc.format, auto: !!s.doc.auto } : null, skills: s.skills || [] })),
     skillList: p.skills.map((s) => ({ name: s.name, description: s.description, steps: spec.steps.filter((x) => x.skills?.includes(s.name)).map((x) => x.name), text: s.files.get('SKILL.md').toString('utf8').replace(/^---\n[\s\S]*?\n---\n/, '').trim(), files: [...s.files.keys()].filter((f) => f !== 'SKILL.md') })),
     tableList: p.pack.ops.map((o) => ({ label: o.label, desc: o.desc || '', own: p.pack.owns.includes(o.id), rows: p.pack.tables[o.id]?.rows || null, see: o.see, fields: FIELD(o) })), stats: p.pack.queries.map((x) => x.name),
-    plan: { ...pl, was: undefined, binding: undefined, with: pl.with.map((w) => ({ id: w.id, name: w.name, only: w.only, roles: rolesOf(w.p.spec).filter(() => w.only !== 'data') })) } }
+    plan: { ...pl, was: undefined, binding: undefined, with: pl.with.map((w) => ({ id: w.id, name: w.name, only: w.only, trashed: !!w.plan?.trashed, roles: rolesOf(w.p.spec).filter(() => w.only !== 'data') })) } }
 }
 
 // ---------- what installing would do ----------
@@ -80,7 +80,7 @@ const free = (name, taken) => { let n = name; for (let i = 2; taken.has(n.toLowe
 async function planOf(c, p, engine, { rows = null } = {}) {
   const { spec } = p, S = await sor(), R = rows || await journal(), row = R.get(`${engine} ${spec.id}`), onMap = engine === 'map' ? await mapNow() : null
   const out = { was: row?.parts?.skills || {}, binding: row?.parts?.binding || null, do: 'install', stop: null, key: null, name: spec.name, named: false, trashed: false, edited: false, openAt: [], with: [], skills: [], tables: [], tablesStop: null, data: false, from: null }
-  if (row?.state === 'installing') { out.do = 'none'; out.stop = L('지금 이 패키지를 설치하는 중이에요. 끝난 뒤 다시 열어 주세요.', 'This package is being installed now. Open it again when that is done.'); return out }
+  if (row?.state === 'installing') { out.do = 'none'; out.busy = true; out.stop = L('지금 이 패키지를 설치하는 중이에요. 끝난 뒤 다시 열어 주세요.', 'This package is being installed now. Open it again when that is done.'); return out }
   if (engine === 'map' && !onMap) { out.do = 'none'; out.stop = L('회사 프로세스 지도가 연결되지 않아 지도에 넣지 못해요.', "The company's process map is not connected."); return out }
   const there = await thereOf(row, onMap)
   if (there) {
@@ -96,8 +96,10 @@ async function planOf(c, p, engine, { rows = null } = {}) {
   } else if (engine === 'def') {
     const defs = await q('select id, name, coalesce(isdeleted,false) as gone from proc_def where tenant_id=$1', [T()]), at = new Map(defs.map((d) => [d.id.toLowerCase(), d]))
     let key = row && row.proc_key || spec.pid
-    for (let i = 2; at.has(key.toLowerCase()) && !at.get(key.toLowerCase()).gone; i++) key = `${spec.pid}_${i}`
-    out.key = key; out.trashed = !!at.get(key.toLowerCase())?.gone
+    // (in the trash: this package's own comes back out of it under its id; anybody else's there is left alone, and another id is taken)
+    const ours = (k) => at.get(k.toLowerCase()).gone && row?.proc_key?.toLowerCase() === k.toLowerCase()
+    for (let i = 2; at.has(key.toLowerCase()) && !ours(key); i++) key = `${spec.pid}_${i}`
+    out.key = key; out.trashed = at.has(key.toLowerCase())
     out.name = free(spec.name, new Set(defs.filter((d) => !d.gone).map((d) => String(d.name || '').toLowerCase()))); out.named = out.name !== spec.name
   } else {
     out.key = spec.mapKey
@@ -124,7 +126,7 @@ async function planOf(c, p, engine, { rows = null } = {}) {
       const pack = X.packFor(x.p.spec, engine), ops = await opsFor(cat, pack)
       for (const id of pack.owns) {
         const op = pack.ops.find((o) => o.id === id), t = was.get(id), o = owns.get(id), mine = o && o.kind === engine && o.key.toLowerCase() === x.key.toLowerCase(), more = ops.filter((y) => y.op === 'add_column' && y.table === id).map((y) => y.column.label)
-        const e = { label: t?.label || op.label, from: x.from, state: !t ? 'new' : o && !mine ? 'owned' : more.length ? 'columns' : 'there', columns: more, by: null }
+        const e = { label: t?.label || op.label, from: x.from, state: !t ? 'new' : o && !mine ? 'owned' : more.length ? 'columns' : 'there', columns: more, by: null, ...(x.from && !t ? { desc: op.desc || '', see: op.see, fields: FIELD(op) } : {}) }
         if (e.state === 'owned') { e.by = (await (await import('../sor/bind.js')).nameOf(o).catch(() => null)) || o.key; out.tablesStop ||= L(`「${e.label}」 테이블은 「${e.by}」 프로세스가 이미 맡고 있어요. 그 테이블은 그대로 둡니다.`, `The table "${e.label}" is already kept by the process "${e.by}". It stays as it is.`) }
         out.tables.push(e)
       }
@@ -166,7 +168,7 @@ export async function install(user, jwt, id, { commit = '', engine = 'def', role
   const c = await SRC.catalog({ fresh: true })
   if (commit !== c.commit) throw err(409, L('그사이 패키지 저장소가 바뀌었어요. 내용을 다시 확인하고 설치해 주세요.', 'The package repository changed meanwhile. Look at it again, then install.'), 'commit')
   const p = pkgOf(c, id), pl = await planOf(c, p, engine)
-  if (pl.do === 'none' || pl.stop) throw err(409, pl.stop || L('이미 설치한 패키지예요.', 'This package is already installed.'), pl.stop ? 'stop' : 'on')
+  if (pl.do === 'none' || pl.stop) throw err(409, pl.stop || L('이미 설치한 패키지예요.', 'This package is already installed.'), pl.busy ? 'busy' : pl.stop ? 'stop' : 'on')
   if (pl.edited && !replace) throw err(409, L('설치한 뒤에 회사에서 프로세스를 고쳤어요. 새 버전으로 바꾸면 지금 것은 이전 버전으로 남아요. 바꿀지 골라 주세요.', 'The company changed this process after it was installed. The new version replaces it, and what is there now is kept as an earlier version. Say whether to replace it.'), 'edited')
   if (pl.tablesStop && !withoutTables) throw err(409, `${pl.tablesStop} ${L('테이블 없이 설치할 수 있어요.', 'You can install without the tables.')}`, 'tables')
   const tables = pl.data && !withoutTables, title = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60)
@@ -179,7 +181,7 @@ export async function install(user, jwt, id, { commit = '', engine = 'def', role
   const run = crypto.randomUUID()
   const mine = all.filter((x) => !x.only)
   await take(user, run, mine, { engine, c })
-  const did = async (entry) => { const r = await q(`update pro_packages set undo = undo || jsonb_build_array($3::jsonb || jsonb_build_object('at', clock_timestamp())), lease_until = now() + make_interval(mins => $4), updated_at=now() where tenant_id=$1 and run=$2 and package_id=$5 returning 1 as ok`, [T(), run, JSON.stringify(entry), LEASE_MIN, id]); if (!r.length) throw changed() }
+  const did = async (entry) => { const r = await q(`update pro_packages set undo = case when package_id=$5 then undo || jsonb_build_array($3::jsonb || jsonb_build_object('at', clock_timestamp())) else undo end, lease_until = now() + make_interval(mins => $4), updated_at=now() where tenant_id=$1 and run=$2 returning package_id as id`, [T(), run, JSON.stringify(entry), LEASE_MIN, id]); if (!r.some((x) => x.id === id)) throw changed() } // (every record of this press is held on to, the ones put in along with it too)
   const as = new Map(), S = tables || pl.data ? await sor() : null
   try {
     for (const s of pl.skills) {
@@ -201,6 +203,8 @@ export async function install(user, jwt, id, { commit = '', engine = 'def', role
       step('tables')
     }
     if (engine === 'map') for (const x of mine) { await did({ do: 'map', key: x.key, mark: markOf(x.spec), tasks: x.spec.steps.map((s) => s.name) }); await toMap(user, x.spec, () => { step('map'); return setRoles((t, v) => q(t, v), user, x) }) }
+    // (all of them written: now they show, together)
+    if (engine === 'map') for (const x of mine) await cypher(`MATCH (b:Process {key:$key}) SET b.status='suggested'`, { key: x.key }, { actor: user.email || String(user.id), reason: `패키지 설치 — ${x.spec.name}` })
     await finish(user, run, all, pl, { engine })
   } catch (e) {
     if (e.code === 'crash') throw e
@@ -238,7 +242,7 @@ async function stepsOf(spec, engine) {
 // its tables and the lines from its steps. An update whose lines the company changed keeps the company's
 async function keep(user, S, x, pack, engine, did) {
   const [had] = await q('select id::text as id, binding_version as v from pro_sor_processes where tenant_id=$1 and proc_kind=$2 and lower(proc_key)=lower($3)', [T(), engine, x.key])
-  if (x.plan?.do === 'update' && had?.v && x.plan.binding && had.v !== x.plan.binding) return { id: had.id, version: had.v }
+  if (had?.v && x.plan?.binding && had.v !== x.plan.binding) return { id: had.id, version: had.v }
   const D = await import('../sor/db.js'), { read } = await import('../sor/catalog.js'), home = await D.home(), cat = home ? await read(home) : { tables: [] }
   const ops = await opsFor(cat, pack)
   await did({ do: 'tables', kind: engine, key: x.key, had: had?.v || 0, making: ops.map((o) => (o.op === 'add_table' ? o.id : o.column.id)), owns: pack.owns })
@@ -269,21 +273,20 @@ async function toDefinition(c, user, x, def) {
   const { spec } = x, id = x.key, bpmn = defBpmn(def)
   const { rows: [had] } = await c.query('select id, name, definition, bpmn, coalesce(isdeleted,false) as gone from proc_def where lower(id)=lower($1) and tenant_id=$2 for update', [id, T()])
   if (had && !had.gone && x.plan.do !== 'update') throw changed()
-  if (had && x.plan.do === 'update') {
-    // (what is there now stays as an earlier version, then the new one is the newest — as every other way of saving a process does)
+  if (had && (x.plan.trashed ? !had.gone : x.plan.do !== 'update')) throw changed()
+  if (had) {
+    // (what is there now — in use, or in the trash — stays as an earlier version, then the new one is the newest — as every other way of saving a process does)
     const { rows: vs } = await c.query(`select version, arcv_id, definition from proc_def_version where lower(proc_def_id)=lower($1) and tenant_id=$2 and not coalesce(is_draft,false) order by "timeStamp" asc nulls first`, [had.id, T()])
     let n = Math.max(0, ...vs.map((v) => parseInt(String(v.version), 10) || 0)), parent = vs.at(-1)?.arcv_id || null
     const keepOne = async (d, b, message, ago) => { n++; const arcv = `${had.id}_${n}.0`; await c.query(`insert into proc_def_version (arcv_id, proc_def_id, version, version_tag, "timeStamp", snapshot, definition, diff, message, tenant_id, parent_version, is_draft, owner) values ($1,$2,$3,'major',now() - make_interval(secs => $4),$5,$6,null,$7,$8,$9,false,$10)`, [arcv, had.id, `${n}.0`, ago, b, d, message, T(), parent, String(user.id)]); parent = arcv }
     if (!vs.length || printOf(vs.at(-1).definition) !== printOf(had.definition)) await keepOne(had.definition, had.bpmn, L(`패키지를 ${spec.version} 버전으로 바꾸기 전`, `Before the package became version ${spec.version}`), 1)
     await keepOne(def, bpmn, L(`패키지 ${spec.version} 버전`, `Package version ${spec.version}`), 0)
-    await c.query('update proc_def set definition=$3, bpmn=$4, description=$5, saved_at=now() where id=$1 and tenant_id=$2', [had.id, T(), def, bpmn, spec.description])
+    await c.query('update proc_def set definition=$3, bpmn=$4, description=$5, name=$6, isdeleted=false, saved_at=now() where id=$1 and tenant_id=$2', [had.id, T(), def, bpmn, spec.description, had.gone ? spec.name : had.name])
     await c.query('delete from form_def where lower(proc_def_id)=lower($1) and tenant_id=$2 and id = any($3)', [had.id, T(), X.formsOf(spec).map((f) => f.id)])
   } else {
-    // (one put in the trash before gives its place — its old cases keep the version they ran on)
-    if (had) { await c.query('delete from form_def where lower(proc_def_id)=lower($1) and tenant_id=$2', [had.id, T()]); await c.query('delete from proc_def where id=$1 and tenant_id=$2', [had.id, T()]) }
     await c.query(`insert into proc_def (id, name, definition, bpmn, tenant_id, isdeleted, type, is_draft, description, saved_at, owner) values ($1,$2,$3,$4,$5,false,'bpmn',false,$6,now(),$7)`, [id, spec.name, def, bpmn, T(), spec.description, String(user.id)])
   }
-  for (const f of X.formsOf(spec)) await c.query('insert into form_def (uuid, id, html, proc_def_id, activity_id, tenant_id, fields_json) values (gen_random_uuid(),$1,$2,$3,$4,$5,$6)', [f.id, X.formHtml(f.id, f.fields), had && x.plan.do === 'update' ? had.id : id, f.step, T(), JSON.stringify(f.fields)])
+  for (const f of X.formsOf(spec)) await c.query('insert into form_def (uuid, id, html, proc_def_id, activity_id, tenant_id, fields_json) values (gen_random_uuid(),$1,$2,$3,$4,$5,$6)', [f.id, X.formHtml(f.id, f.fields), had ? had.id : id, f.step, T(), JSON.stringify(f.fields)])
 }
 
 // ---------- taking back ----------
@@ -372,5 +375,4 @@ async function toMap(user, spec, beforeShown) {
   const linked = new Set((await cypher('MATCH (b:Process {key:$key})-[:HAS_TASK]->(t:Task) RETURN t.key AS key', { key: p.key }).catch(() => [])).map((r) => r.key))
   for (const t of p.tasks) if (!linked.has(t)) await cypher(`MATCH (b:Process {key:$key}), (t:Task {key:$task}) CREATE (b)-[:HAS_TASK {n:0, share:0, entry_share:0}]->(t)`, { key: p.key, task: t }, w)
   await beforeShown()
-  await cypher(`MATCH (b:Process {key:$key}) SET b.status='suggested'`, { key: p.key }, w)
 }

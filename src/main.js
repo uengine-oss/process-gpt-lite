@@ -63,6 +63,8 @@ const routes = [
   // map's 「보드」 → its definition), one definition's board
   { path: '/boards/map/:mapKey', component: () => import('./views/BoardView.vue') },
   { path: '/boards/:defId?', component: () => import('./views/BoardView.vue') },
+  // 패키지 가져오기 (change company-process-examples): GitHub 저장소의 프로세스 패키지 — 목록 · 내용 · 설치(관리자)
+  { path: '/packages/:id?', component: () => import('./views/PackagesView.vue') },
   // 회사 자료 (change process-system-of-record): 회사의 테이블 그림 · 행 · 통계 · 확인할 것
   { path: '/data/:table?/:row?', component: () => import('./views/DataView.vue') },
   // 전략맵: 목표·우선순위·위험 허용·제약, 단계·기능·정책의 기여 (Agentic BPM)

@@ -6104,20 +6104,27 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run psr -- npx playwright test --proje
 | PC 1280 · 휴대폰 390 · 밝게 · 어둡게 · 영어 | — | F-PSR-01~08 | feature | ✅ |
 | 실제 모델 · 진짜 편집기 · 실제 엔진 · Supabase 클라우드 | — | — | — | ✗ |
 
-### 214. 회사 예제 프로세스 넷 — 소프트웨어 공장 · 영업기회 관리 · CS 관리 · 고객사 등록을 켜서 바로 씀 · 파워포인트와 영상 초안 · 회사 자료와 통계 · 고객 고르기 (변경 `openspec/changes/company-process-examples`(ADR `design.md`), 스펙 델타 `company-process-examples` · `process-board` · `llm-usage-tags`)
+### 214. 프로세스 패키지 — GitHub 저장소에서 받아 설치 · 네 패키지(소프트웨어 공장 · 영업기회 관리 · CS 관리 · 고객사 등록)를 보드에서 끝까지 · 파워포인트와 영상 초안 · 회사 자료 (변경 `openspec/changes/company-process-examples`(ADR `design.md`), 스펙 델타 `company-process-examples` · `process-board` · `llm-usage-tags` · `speech-to-text`)
 
-자기 스택(회사 `cpe-ui`) · 엔진 대역(`e2e/lib/fakeCompletion.js` — 식을 셈함) · 그래프 대역 · 모델 대역(받은 앞 단계의 값으로 줄거리를 답함) · 문서 편집기는 빌드된 office-host 가 있으면 실제. 영상은 실제로 녹화하고 `ffmpeg` 로 바꾼다. 회사 · 사람 · 금액은 모두 지어낸 것. 사진은 change 의 `e2e/`.
+자기 스택(회사 `cpe-ui`) · **GitHub 저장소는 대역**(`server/test/fixtures/fakeGithub.mjs` — git 프로토콜로 답함. 담긴 패키지는 `process-gpt-packages` 저장소의 사본 `server/test/fixtures/process-packages`) · 스킬을 받는 에이전트 서버 대역 · 엔진 대역(`e2e/lib/fakeCompletion.js` — 식을 셈함) · 그래프 대역 · 모델 대역(받은 앞 단계의 값으로 줄거리를 답함) · 문서 편집기는 빌드된 office-host 가 있으면 실제. 영상은 실제로 녹화하고 `ffmpeg` 로 바꾼다. 패키지에는 건이 없으므로 시험이 스스로 깐다(`packageCases.mjs`). 회사 · 사람 · 금액은 모두 지어낸 것. 사진은 change 의 `e2e/`.
 
 ```bash
-cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/company-examples.test.js                          # CPE-R-01~07
-cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/company-examples-run.integration.test.js          # CPE-I-01 · 02 · CPE-W · CPE-C-01~04 (DB, 도는 길 셋)
-cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/company-examples-drafts.integration.test.js       # CPE-D-01~08 · CPE-S-01 · 02 (DB)
-cd e2e && ~/.claude/tools/lite/reclock.sh run cpe -- npx playwright test --project=feature tests/feature/company-process-examples.spec.js --workers=1   # F-CPE-01~06
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/process-packages.test.js                           # CPE-R-01~07 · PKG-U
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/package-install.integration.test.js                # PKG-I-01~08 (DB)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/process-packages-run.integration.test.js           # CPE-I-01 · CPE-W · CPE-C-01~03 (DB, 도는 길 셋)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/process-packages-drafts.integration.test.js        # CPE-D-01~08 · CPE-S-01 · PKG-S-01 (DB)
+cd e2e && ~/.claude/tools/lite/reclock.sh run cpe -- npx playwright test --project=feature tests/feature/company-process-examples.spec.js --workers=1   # F-PKG-01~05 · F-CPE-02~04 · 06
 ```
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
 |---|---|---|---|---|
-| 관리자만 켬 · 역할마다 사람 · 두 번 넣지 않음 · 함께 눌러도 하나 | design D2 | F-CPE-01 · CPE-I-01 | feature · DB | ✅ |
+| 목록 → 내용 → 설치 → 보드 · 그림, 관리자만 | design D2 · D9 | F-PKG-01 · PKG-I-01 | feature · DB | ✅ |
+| 네 패키지를 설치해 「＋ 신규」로 시작한 건이 화면에서 끝까지 | 피드백 21:59 | F-PKG-02 | feature | ✅(엔진 · 모델은 대역) |
+| 형식 · 한도 · 경로 · 모르는 칸 · 실행 파일은 받지 않음 | design D1 · D3 | PKG-U | 단위 | ✅ |
+| 이름 · 테이블 · 스킬이 이미 있음 · 새 버전 · 회사가 고친 것 · 그사이 바뀐 저장소 | design D2 | F-PKG-03 · PKG-I | feature · DB | ✅ |
+| 도중에 멈추면 처음대로 · 서버가 죽은 뒤 되돌리기 · 함께 눌러도 하나 | design D2 | PKG-I | DB | ✅ |
+| 저장소에 닿지 않음 · 가지 없음 | design D3 | F-PKG-05 · PKG-I | feature · DB | ✅ |
+| 단계의 스킬이 초안에 쓰임 | design D7 | PKG-S-01 | DB | ✅ |
 | 모든 길이 두 엔진에서 같은 곳으로 · 되돌아가는 길 · 까닭 있는 끝 | design D1 | CPE-W-01~04 · CPE-W-11~14 · CPE-W-21~24 | DB | ✅(엔진과 그래프는 대역, 지도 엔진은 실제) |
 | 검수에서 네 번 돌려보내도 이어짐(두 엔진) · 지도가 스스로 도는 것은 세 번까지 | design 「통합 설계와 다른 점」 | CPE-W-05 · 15 · 25 · `ontology-mapengine` | DB · 단위 | ✅ |
 | 오래 쓰는 동안 자리를 이어 잡음 · 자리를 잃은 초안은 남기지 않음 | design D6 | CPE-D-05 | DB | ✅ |
@@ -6126,7 +6133,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run cpe -- npx playwright test --proje
 | 제안서(pptx)에 앞 단계의 값 · 모르는 것은 [확인 필요] · 편집기에서 열림 | 피드백 07:09 | CPE-D-01 · F-CPE-02 | DB · feature | ✅(모델은 대역) |
 | 데모 영상(mp4) — 쓰는 중 · 재생기 · 다시 쓰기 · 열면 안 되는 주소 | 피드백 07:09 | CPE-D-03 · 04 · F-CPE-03 | DB · feature | ✅(모델은 대역) |
 | 단계가 열리면 저절로 · 서버 셋이 봐도 한 번 · 세 번까지 · 영상과 문서를 따로 봄 | design D7 | CPE-D-02 · 06 | DB | ✅ |
-| 회사 테이블의 행 · 회차마다 한 줄 · 통계의 숫자 · 보기용 건 치우기 · 켜지 못한 까닭 | design D4 | CPE-C-01~04 · CPE-S-01 · 02 · F-CPE-01 | DB · feature | ✅ |
-| 고객사 칸은 등록한 고객을 고름 · 없으면 그 자리에서 등록 · 「거래 안 함」은 빠짐 · 고객사 등록이 함께 켜짐 | design D8 | CPE-C-01 · F-CPE-01 · 06 | DB · feature | ✅ |
-| 휴대폰 390 밝게 · 어둡게 · 넘침 없음 · 영어 | — | F-CPE-04 · 05 | feature | ✅ |
-| 실제 모델의 초안 · 실제 Process GPT 서비스로 끝까지 | — | — | 남은 일 | ✗ |
+| 회사 테이블의 행 · 회차마다 한 줄 · 통계의 숫자 | design D4 | CPE-C-01~03 · CPE-S-01 · F-PKG-01 | DB · feature | ✅ |
+| 고객사 칸은 등록한 고객을 고름 · 없으면 그 자리에서 등록 · 「거래 안 함」은 빠짐 · 고객사 등록이 함께 설치됨 | design D8 | CPE-C-01 · F-PKG-01 · F-CPE-06 | DB · feature | ✅ |
+| 휴대폰 390 밝게 · 어둡게 · 넘침 없음 · 영어 | — | F-PKG-04 · 05 · F-CPE-04 | feature | ✅ |
+| 진짜 GitHub 에서 받기 · 실제 모델의 초안 · 실제 Process GPT 서비스로 끝까지 | — | — | 남은 일 | ✗ |

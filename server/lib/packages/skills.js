@@ -1,4 +1,4 @@
-// 패키지의 스킬을 회사 스킬로 — 넣기 · 새 버전으로 바꾸기 · 되돌리기 (change company-process-examples, design.md D5). 스킬의 자리와 공유는 있던
+// 패키지의 스킬을 회사 스킬로 — 넣기 · 새 버전으로 바꾸기 · 되돌리기 (change company-process-examples, design.md D2). 스킬의 자리와 공유는 있던
 // 것(folders/skills.js: 스킬 폴더 → deepagents 등록)을 그대로 쓴다. 이름이 같은 회사 스킬은 건드리지 않는다: 내용이 같으면 그것을 쓰고, 다르면 다른 이름으로 넣는다.
 import fs from 'node:fs/promises'
 import os from 'node:os'

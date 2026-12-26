@@ -24,7 +24,6 @@ import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TopBar from '../components/TopBar.vue'
 import RequestSheet from '../components/board/RequestSheet.vue'
-import ExampleSheet from '../components/board/ExampleSheet.vue'
 import BpmnView from '../components/BpmnView.vue'
 import { boardOnBpmn, offDiagram, columnOfPick } from '../components/board/boardBpmn.js'
 import { api, events } from '../api.js'
@@ -40,8 +39,6 @@ const err = ref('')
 const hub = ref(null)
 const d = ref(null)
 const requesting = ref(false)
-// 「예제 프로세스」 — an administrator turns on one of the ready-made company processes (change company-process-examples)
-const examples = ref(false)
 const id = computed(() => (route.params.defId ? String(route.params.defId) : null))
 // a process of the company's process map (its key — /boards/map/:key)
 const mapKey = computed(() => (route.params.mapKey ? String(route.params.mapKey) : null))
@@ -191,7 +188,7 @@ const startCol = computed(() => cols.value.find((c) => c.kind !== 'done')?.key |
           <h1>프로세스 보드</h1>
           <span class="sub">프로세스마다 건이 어느 단계에 얼마나 쌓였는지 보고, 승인할 일을 한꺼번에 처리해요</span>
           <span class="sp" />
-          <button v-if="app.me?.admin" class="lk press" type="button" data-testid="board-examples-open" @click="examples = true">＋ 예제 프로세스</button>
+          <router-link v-if="app.me?.admin" class="lk" to="/packages" data-testid="board-packages">패키지 가져오기 →</router-link>
           <router-link class="lk" to="/routines" data-testid="board-hub-list">진행 중인 건 목록 →</router-link>
           <router-link class="lk" to="/data" data-testid="board-hub-data">회사 자료 →</router-link>
           <router-link v-if="app.me?.ontology !== false" class="lk" to="/process-map" data-testid="board-hub-map">프로세스 지도 →</router-link>
@@ -351,7 +348,6 @@ const startCol = computed(() => cols.value.find((c) => c.kind !== 'done')?.key |
       </div>
       <p v-if="err" class="err glass" data-testid="board-error">{{ err }}</p>
     </div>
-    <ExampleSheet v-if="examples" @close="examples = false" @changed="loadHub" />
     <RequestSheet v-if="requesting && d" :def-id="d.board.id" :name="d.board.name" :form="d.startForm" :map="isMap ? d.map : null" :project-id="d.project?.id || ''" @close="requesting = false" @sent="sent" />
   </div>
 </template>

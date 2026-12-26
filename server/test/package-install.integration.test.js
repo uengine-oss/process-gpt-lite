@@ -8,6 +8,8 @@
 //   PKG-I-06 이름이 겹칠 때: 프로세스 · 스킬은 다른 이름, 다른 프로세스가 맡은 테이블은 그대로 두고 「테이블 없이」
 //   PKG-I-07 새 버전: 더해진 칸만 테이블에 · 회사가 고친 정의는 물어보고 바꾸며 이전 버전으로 남긴다 · 고친 스킬은 그대로 · 없어지는 단계에 건이 있으면 멈춘다
 //   PKG-I-08 형식이 틀린 패키지 · 링크 · 실행 파일 · SQL 은 받지 않고, 다른 패키지는 그대로 설치된다 · 저장소가 없을 때의 말
+//   PKG-I-09 휴지통에 있던 것: 이 패키지의 것은 꺼내서 쓰고 있던 내용은 이전 버전으로 · 남의 것은 두고 다른 id 로 · 함께 만드는 테이블의 칸과 보는 범위를 미리 말한다
+//   PKG-I-10 함께 넣는 패키지의 기록도 이어 잡고, 지도에는 다 넣은 뒤 함께 드러난다
 // Run: node --test --test-concurrency=1 --experimental-test-module-mocks test/package-install.integration.test.js  (needs the local Supabase)
 import test, { after, before, mock } from 'node:test'
 import assert from 'node:assert/strict'
@@ -140,7 +142,7 @@ test('PKG-I-04 서버가 꺼져 멈춘 설치는 다음에 열 때 되돌린다'
     await assert.rejects(put(SALES), code('crash')); I.TEST.stopAt = null
     assert.notDeepEqual(await whole(), was)
     assert.deepEqual((await q('select 1 from proc_def where tenant_id=$1', [TENANT])).length, 0, '멈춘 동안에도 보드에는 나오지 않는다')
-    const d = await look(SALES); assert.equal(d.plan.do, 'none'); assert.match(d.plan.stop, /설치하는 중/); await assert.rejects(put(SALES), code('stop'))
+    const d = await look(SALES); assert.equal(d.plan.do, 'none'); assert.match(d.plan.stop, /설치하는 중/); await assert.rejects(put(SALES), code('busy'))
     await q(`update pro_packages set lease_until = now() - interval '1 second' where tenant_id=$1`, [TENANT])
     await Promise.all([I.list(ADMIN, 'jwt'), I.list(ADMIN, 'jwt')]); await I.list(ADMIN, 'jwt')
     assert.deepEqual(await whole(), was, at)
@@ -184,6 +186,42 @@ test('PKG-I-06 이름이 겹치면 있던 것을 두고 다른 이름으로, 남
   assert.match((await look(FACTORY, 'map')).plan.stop, /같은 이름의 단계가 이미 있어요: 「계획 검토」/); await assert.rejects(put(FACTORY, { engine: 'map' }), code('stop'))
 })
 
+test('PKG-I-09 휴지통에 있던 것을 말없이 지우지 않고, 함께 만드는 테이블을 미리 말한다', LIMIT, async () => {
+  await wipe()
+  // somebody's own process in the trash under the package's id: left as it is
+  await q(`insert into proc_def (id, name, definition, tenant_id, isdeleted, type) values ($1,'옛 영업','{"mine":true}',$2,true,'bpmn')`, [SALES.pid, TENANT])
+  const d = await look(SALES), cust = d.plan.tables.find((t) => t.label === '고객')
+  assert.deepEqual([d.plan.trashed, d.plan.key, d.plan.name], [false, `${SALES.pid}_2`, SALES.name])
+  assert.deepEqual([cust.from, cust.state, cust.see], [CUSTOMER.name, 'new', 'team']); assert.ok(cust.fields.length > 3 && cust.fields.some((f) => f.sensitive))
+  const r = await put(SALES); assert.equal(r.board, `/boards/${SALES.pid}_2`)
+  assert.deepEqual((await q('select definition, isdeleted from proc_def where tenant_id=$1 and id=$2', [TENANT, SALES.pid])), [{ definition: { mine: true }, isdeleted: true }])
+  // the package's own, changed by the company and then put in the trash: it comes back, and what it was stays as an earlier version
+  await q(`update proc_def set isdeleted=true, definition = definition || '{"description":"회사가 고친 것"}' where tenant_id=$1 and id=$2`, [TENANT, `${SALES.pid}_2`])
+  const owners = (await whole()).owners, e = await look(SALES)
+  assert.deepEqual([e.plan.do, e.plan.trashed, e.plan.key, e.plan.tablesStop], ['install', true, `${SALES.pid}_2`, null])
+  await put(SALES)
+  const [now] = await q('select isdeleted, definition from proc_def where tenant_id=$1 and id=$2', [TENANT, `${SALES.pid}_2`]); assert.equal(now.isdeleted, false); assert.notEqual(now.definition.description, '회사가 고친 것')
+  const vs = await q('select version, definition from proc_def_version where tenant_id=$1 and proc_def_id=$2 order by "timeStamp"', [TENANT, `${SALES.pid}_2`])
+  assert.deepEqual(vs.map((v) => [v.version, v.definition.description === '회사가 고친 것']), [['1.0', true], ['2.0', false]])
+  assert.deepEqual((await whole()).owners, owners)
+})
+test('PKG-I-10 함께 넣는 패키지의 기록도 이어 잡고, 지도에는 다 넣은 뒤 함께 드러난다', LIMIT, async () => {
+  await wipe()
+  I.TEST.stopAt = 'crash:finish'
+  try { await assert.rejects(put(SALES), code('crash')) } finally { I.TEST.stopAt = null }
+  const held = await q('select package_id, lease_until from pro_packages where tenant_id=$1 order by 1', [TENANT])
+  assert.equal(held.length, 2); assert.equal(+held[0].lease_until, +held[1].lease_until)
+  await wipe()
+  I.TEST.stopAt = 'crash:finish'
+  try { await assert.rejects(put(SALES, { engine: 'map' }), code('crash')) } finally { I.TEST.stopAt = null }
+  const status = () => [CUSTOMER, SALES].map((x) => G.graph(TENANT).nodes.Process.get(x.mapKey)?.status || null)
+  assert.deepEqual(status(), ['suggested', 'suggested'])
+  // stopped while the first is being written: neither shows
+  await wipe(); for (const x of [CUSTOMER, SALES]) G.graph(TENANT).nodes.Process.delete(x.mapKey)
+  I.TEST.stopAt = 'crash:map'
+  try { await assert.rejects(put(SALES, { engine: 'map' }), code('crash')) } finally { I.TEST.stopAt = null }
+  assert.deepEqual(status(), ['gone', null])
+})
 test('PKG-I-07 새 버전은 더하기만 하고, 회사가 고친 것은 물어본다', LIMIT, async () => {
   await wipe(); await put(CUSTOMER); await q('update pro_packages set installed_at=installed_at where tenant_id=$1', [TENANT])
   const id = 'customer-register', at = (p) => `packages/${id}/${p}`, J = (v) => JSON.stringify(v, null, 2)
