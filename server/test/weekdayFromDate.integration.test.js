@@ -54,6 +54,7 @@ const { config } = await import('../config.js')
 const { q, pool } = await import('../lib/supa.js')
 const PMS = await import('../lib/projectMilestones.js')
 const DC = await import('../lib/dayCalendar.js')
+const PS = await import('../lib/projectStore.js')
 const db = await q('select 1 from pro_threads limit 1').then(() => true, () => false)
 
 const TODAY = PMS.today()
@@ -173,8 +174,9 @@ async function call(u, method, p, body) {
   return { status: r.status, body: j, text }
 }
 const msgs = (tid) => q('select id, role, kind, content, created_at from pro_messages where thread_id=$1 order by created_at, id', [tid])
-const chips = async (tid) => (await msgs(tid)).filter((m) => m.kind === 'chip' && m.content?.milestoneChange)
-const room = async (u, title) => (await q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning id`, [u.id, title]))[0].id
+// (a chip points at the change it tells: its words are the change's)
+const chips = async (tid) => PS.changesByIds(tid, (await msgs(tid)).filter((m) => m.kind === 'chip').map((m) => m.content?.projectChange?.changeId))
+const room = async (u, title) => (await PS.createProject({ userId: u.id, title })).id
 const say = (tid, role, text) => q(`insert into pro_messages(thread_id,role,kind,content) values ($1,$2,'text',$3) returning id`, [tid, role, { text }]).then((r) => r[0].id)
 const items = async (u, tid) => (await PMS.rowOf(u.id, tid))?.list.items || []
 const session = { access_token: 'test' }
@@ -241,8 +243,8 @@ test('WD-I-03 잘못 적힌 요일로 채운 마일스톤: 날짜의 요일로�
   const list = await items(u, tid)
   assert.ok(list.every((x) => !('said' in x)), '항목에 글의 요일이 없다')
   const [chip] = await chips(tid)
-  assert.equal(chip.content.text, `마일스톤을 채웠어요: ${PMS.spanLabel({ date: a, end: b })} 1차 교육 외 1개`)
-  assert.ok(!chip.content.text.includes(`(${KO[wrong(a)]})`), '칩에 글의 틀린 요일이 없다')
+  assert.equal(chip.text, `마일스톤을 채웠어요: ${PMS.spanLabel({ date: a, end: b })} 1차 교육 외 1개`)
+  assert.ok(!chip.text.includes(`(${KO[wrong(a)]})`), '칩에 글의 틀린 요일이 없다')
   const g = await call(u, 'GET', `/threads/${tid}/milestones`)
   assert.equal(g.status, 200, g.text)
   assert.ok(g.body.items.every((x) => !('said' in x)))

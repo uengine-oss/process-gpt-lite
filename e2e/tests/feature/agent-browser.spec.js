@@ -550,7 +550,7 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     test.setTimeout(150_000)
     const phone = opts === PHONE
     // a project room of 한지우's with the rule she set (the room's notice message — server lib/roomRules.js), and one with no rule
-    const [ruled] = await S.q(`insert into pro_threads (user_id, kind, title) values ($1, 'project', '링크 오디오') returning id`, [A.id])
+    const [ruled] = await S.q(`with t as (insert into pro_threads (user_id, kind, title) values ($1, 'project', '링크 오디오') returning *), p as (insert into pro_projects(id, kind, tenant_id) select id, kind, '${TENANT}' from t) select id from t`, [A.id])
     await S.q(`insert into pro_messages(thread_id, role, kind, content) values ($1, 'agent', 'text', $2)`, [ruled.id,
       { text: '알겠습니다. 이 방에 올리시는 링크와 파일은 앞으로 바로 처리할게요.', roomRule: { said: RULE_SAID, action: '이 링크로 스튜디오에서 오디오 보고서를 만든다', skill: 'fake-studio', runs: 0, by: A.id } }])
     let p = await openRoom(browser, A, ruled.id, opts)
@@ -572,7 +572,7 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     expect(p.errors).toEqual([])
     await p.context().close()
     // the same link in a room with no rule: as before, a task that only reads
-    const [plain] = await S.q(`insert into pro_threads (user_id, kind, title) values ($1, 'project', '규칙 없는 방') returning id`, [A.id])
+    const [plain] = await S.q(`with t as (insert into pro_threads (user_id, kind, title) values ($1, 'project', '규칙 없는 방') returning *), p as (insert into pro_projects(id, kind, tenant_id) select id, kind, '${TENANT}' from t) select id from t`, [A.id])
     p = await openRoom(browser, A, plain.id, opts)
     await send(p, ASK.link)
     row = taskRow(p)
@@ -706,7 +706,7 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     // a project room of 한지우's whose plan lists the studio as its tool (the plan's row — server lib/projectNote.js; no rule). The tool's
     // name is not 「튜브원 스튜디오」: the fake agent reads the whole request, plan included, and would take that name as its 「tubeone」 case
     // (it then starts on tube.localhost — off the plan's site — and the task rightly asks before leaving; seen on the first run)
-    const [room] = await S.q(`insert into pro_threads (user_id, kind, title) values ($1, 'project', '링크 오디오(계획)') returning id`, [A.id])
+    const [room] = await S.q(`with t as (insert into pro_threads (user_id, kind, title) values ($1, 'project', '링크 오디오(계획)') returning *), p as (insert into pro_projects(id, kind, tenant_id) select id, kind, '${TENANT}' from t) select id from t`, [A.id])
     await S.q(`insert into pro_messages(thread_id, role, kind, content) values ($1, 'system', 'note', $2)`, [room.id,
       { projectNote: { v: 1, intent: '받은 링크로 스튜디오에서 오디오 보고서를 만드는 방', tools: [{ name: '오디오 스튜디오', kind: 'browser_skill', ref: 'fake-tube-one', how: '링크로 오디오 보고서를 만든다' }],
         deliverables: [{ text: '오디오 보고서' }], constraints: [], decisions: [], editedBy: 'person' } }])
@@ -734,7 +734,7 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     test.setTimeout(180_000)
     const phone = opts === PHONE
     delete runs[GOAL.link]
-    const [room] = await S.q(`insert into pro_threads (user_id, kind, title) values ($1, 'project', '링크 오디오(다시)') returning id`, [A.id])
+    const [room] = await S.q(`with t as (insert into pro_threads (user_id, kind, title) values ($1, 'project', '링크 오디오(다시)') returning *), p as (insert into pro_projects(id, kind, tenant_id) select id, kind, '${TENANT}' from t) select id from t`, [A.id])
     const p = await openRoom(browser, A, room.id, opts)
     // a link alone in a room with no rule and no plan: the task only reads (as before)
     await send(p, ASK.link)

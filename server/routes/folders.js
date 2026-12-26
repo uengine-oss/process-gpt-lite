@@ -127,7 +127,7 @@ export function folderRoutes(auth) {
     // mode: 'sync' — 「GitHub 와 동기화」 (lib/folders/gitSync.js) · otherwise 「한 번 가져오기」
     // type: 'auto' — 「내용을 보고 정하기」 (the default) · 'knowledge' — 「지식으로 두기」 (openspec/changes/knowledge-types)
     const f = await IMP.startImport(user(req), { url: req.body?.url, name: req.body?.name, description: req.body?.description, mode: req.body?.mode === 'sync' ? 'sync' : 'snapshot',
-      type: req.body?.type === 'knowledge' ? 'knowledge' : 'auto' })
+      type: req.body?.type === 'knowledge' ? 'knowledge' : 'auto', subfolder: req.body?.subfolder === true })
     res.status(202)
     return { ...S.publicFolder(f), origin: IMP.originView(f.settings?.origin) }
   }))

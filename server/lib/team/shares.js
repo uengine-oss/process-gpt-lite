@@ -8,6 +8,7 @@ import { config } from '../../config.js'
 import { L } from '../lang.js'
 import { q, admin } from '../supa.js'
 import { mainThread, addMessage, updateMessage } from '../store.js'
+import { createProject } from '../projectStore.js'
 import { saveAttachment } from '../attachments.js'
 import { TeamError } from './access.js'
 import * as W from './worktree.js'
@@ -76,8 +77,7 @@ export async function fork(me, files, { choices } = {}) {
 async function workThread(recipientId, ref, title) {
   const [t] = await q(`select * from pro_threads where user_id=$1 and share_ref=$2`, [recipientId, ref])
   if (t) return { thread: t, created: false }
-  const [n] = await q(`insert into pro_threads(user_id,kind,title,share_ref) values ($1,'project',$2,$3)
-                       on conflict (user_id, share_ref) where share_ref is not null do nothing returning *`, [recipientId, title.slice(0, 60), ref])
+  const n = await createProject({ userId: recipientId, title: title.slice(0, 60), shareRef: ref })
   if (!n) return workThread(recipientId, ref, title)
   const [u] = await q('update pro_threads set conversation_id=$2 where id=$1 returning *', [n.id, W.roomOf(n.id)])
   return { thread: u, created: true }

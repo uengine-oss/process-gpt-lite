@@ -56,6 +56,8 @@ const soon = computed(() => data.value?.soonDays ?? 7)
 // the owner (any item, the mail an item came from); anyone in the project adds; a row: whether this person may change it (the server says)
 const mine = computed(() => !!data.value?.mine)
 const canAdd = computed(() => !!data.value?.canAdd)
+// (why no one may change them now — the project's company is not decided: read only, with the server's words)
+const blocked = computed(() => data.value?.blocked || '')
 const canChange = (it) => !!it?.editable
 const en = isEnglish
 // the folded list: the past ones counted away, the next few in date order; open — all
@@ -283,11 +285,11 @@ watch(() => app.milestonesFocus, async (f) => {
           </span>
         </form>
         <div v-else-if="editing === it.id" class="addf ask" data-test="milestone-ask">
-          <p class="who"><span data-no-i18n data-test="milestone-made-by">{{ madeBy(it) }}</span> <span class="rule">고칠 수 있는 사람은 주인과 넣은 사람이에요.</span></p>
+          <p class="who"><span data-no-i18n data-test="milestone-made-by">{{ madeBy(it) }}</span> <span v-if="!blocked" class="rule">고칠 수 있는 사람은 주인과 넣은 사람이에요.</span></p>
           <span class="fa">
             <button v-if="canGo(it)" type="button" class="fb lnk press" data-test="milestone-where" @click="go(it)">말한 곳 보기</button>
             <span class="sp" />
-            <button type="button" class="fb go press" data-test="milestone-ask-change" @click="askChange(it)">고쳐 달라고 말하기</button>
+            <button v-if="!blocked" type="button" class="fb go press" data-test="milestone-ask-change" @click="askChange(it)">고쳐 달라고 말하기</button>
           </span>
         </div>
       </li>
@@ -295,7 +297,8 @@ watch(() => app.milestonesFocus, async (f) => {
     <button v-if="view.more" class="fold press" data-test="milestone-more" @click="open = true">{{ view.more }}개 더 보기</button>
     <button v-if="open && foldable" class="fold press" data-test="milestone-fold" @click="open = false"><Icon name="chevron" :size="12" class="chev up" />접기</button>
     <p v-if="!items.length && data.filling" class="empty" data-test="milestones-filling">대화와 메일에서 날짜를 찾고 있어요…</p>
-    <p v-else-if="!items.length" class="empty" data-test="milestones-empty">대화나 메일에 날짜가 나오면 여기에 모여요.</p>
+    <p v-if="blocked" class="empty" data-no-i18n data-test="milestones-blocked">{{ blocked }}</p>
+    <p v-else-if="!items.length && !data.filling" class="empty" data-test="milestones-empty">대화나 메일에 날짜가 나오면 여기에 모여요.</p>
     <p v-if="undo" class="undo" role="status" data-test="milestone-undo-line"><span>마일스톤에서 뺐어요</span><button class="ub press" data-test="milestone-undo" @click="undoRemove">되돌리기</button></p>
     <small v-if="err" class="err" role="alert" data-test="milestone-error">{{ err }}</small>
     </div>

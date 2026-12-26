@@ -70,7 +70,7 @@ test.beforeAll(async () => {
   for (const p of [YS, JH, HJ, TO]) { await S.join(p); await S.api(p.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } }) }
   await S.q('update users set is_admin=true where id=$1 and tenant_id=$2', [TO.id, TENANT])
   // 도윤서's projects: ORCA (송지후 · 이하준 in it) and WREN — with the plan and milestones its people already see
-  const project = async (title) => (await S.q(`insert into pro_threads(user_id, kind, title) values ($1,'project',$2) returning id::text as id`, [YS.id, title]))[0].id
+  const project = async (title) => (await S.q(`with t as (insert into pro_threads(user_id, kind, title) values ($1,'project',$2) returning *), p as (insert into pro_projects(id, kind, tenant_id) select id, kind, '${TENANT}' from t) select id::text as id from t`, [YS.id, title]))[0].id
   ORCA = await project('ORCA 개편'); WREN = await project('WREN 파트너 포털')
   for (const u of [JH, HJ]) await S.q(`insert into pro_project_members(thread_id, user_id, state, invited_by, tenant_id, answered_at) values ($1,$2,'accepted',$3,$4, now())`, [ORCA, u.id, YS.id, TENANT])
   await S.q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'system','note',$2)`, [ORCA, { projectNote: { v: 1, intent: '주문 동기화를 이벤트 방식으로 바꾼다',

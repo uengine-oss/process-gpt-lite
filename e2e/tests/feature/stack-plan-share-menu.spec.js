@@ -83,7 +83,7 @@ test.beforeAll(async () => {
   for (const p of [HY, SH, GR]) await S.join(p)
   await S.api(HY.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } })
   // 정하윤's project room: its plan (two rows — the newest is the plan, the older one its history) and 19 files
-  ;[ROOM] = await S.q(`insert into pro_threads (user_id, kind, title) values ($1, 'project', '가나정밀 교육 과정') returning *`, [HY.id])
+  ;[ROOM] = await S.q(`with t as (insert into pro_threads (user_id, kind, title) values ($1, 'project', '가나정밀 교육 과정') returning *), p as (insert into pro_projects(id, kind, tenant_id) select id, kind, '${TENANT}' from t) select * from t`, [HY.id])
   await S.q(`insert into pro_messages(thread_id, role, kind, content, created_at) values ($1, 'user', 'text', $2, now() - interval '40 minutes')`, [ROOM.id, { text: '가나정밀 1차 교육 과정 자료를 회차별로 만들어 줘' }])
   await S.q(`insert into pro_messages(thread_id, role, kind, content, created_at) values ($1, 'system', 'note', $2, now() - interval '30 minutes')`, [ROOM.id,
     { projectNote: { ...PLAN, decisions: [], editedBy: 'assistant', change: { kind: 'backfill', by: 'assistant', at: new Date(Date.now() - 30 * 60_000).toISOString(), text: `프로젝트 원칙을 채웠어요: ${INTENT.slice(0, 30)}` } } }])

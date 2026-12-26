@@ -89,7 +89,7 @@ test.beforeAll(async ({ browser }) => {
   HR = await S.person(`pro-rt-pme-${TENANT}-member@uengine.org`, '서하린')
   for (const p of [HY, HR]) { await S.join(p); await S.api(p.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } }) }
   // the project: its owner, one member in it, one milestone the AI found in the conversation (the owner's to change)
-  const [{ id }] = await S.q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning id`, [HY.id, '신입 교육 준비'])
+  const [{ id }] = await S.q(`with t as (insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning id, kind) insert into pro_projects(id,kind,tenant_id) select id, kind, $3 from t returning id`, [HY.id, '신입 교육 준비', TENANT])
   PRJ = id
   const [{ id: said }] = await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'user','text',$2) returning id`, [PRJ, { text: `1차 교육은 ${D(11)}부터 3일간이에요.` }])
   await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'system','note',$2)`, [PRJ, { projectMilestones: { v: 1, editedBy: 'assistant', updatedAt: new Date().toISOString(), items: [
@@ -119,7 +119,7 @@ test.afterAll(async () => {
   await S.stop()
 })
 
-const listOf = async () => (await S.q(`select content->'projectMilestones' as l from pro_messages where thread_id=$1 and kind='note' and content ? 'projectMilestones' order by created_at desc, id desc limit 1`, [PRJ]))[0]?.l || null
+const listOf = () => S.api(HY.token, `/threads/${PRJ}/milestones`)
 async function open(browser, who, opts, { theme = 'light' } = {}) {
   const ctx = await browser.newContext({ ...opts, baseURL: S.web })
   await ctx.addInitScript(([s, th]) => {

@@ -62,6 +62,30 @@ lite에 넣지 않은 것과 이유:
 | 모두 지우기(볼륨·데이터·이미지·.env) | `./install.sh --uninstall --purge` |
 | 상태·로그 | `docker compose ps`, `docker compose logs -f server deepagents` |
 
+### 업그레이드 뒤 한 번 — 프로젝트 원칙 · 마일스톤을 테이블로 옮기기
+
+프로젝트의 원칙 · 마일스톤 · 목표는 `pro_project_*` 테이블에 둔다(SQL 096). 096 보다 앞선 판에서 올라왔다면 `./install.sh --upgrade` 뒤에 아래를 차례로 한 번 돌린다. 모두 여러 번 돌려도 같은 결과이고, `--dry-run` 을 붙이면 개수만 보여 준다. 돌리기 전에도 서버는 뜬다 — 옮기지 않은 프로젝트는 옛 자리에서 읽고, 처음 고칠 때 그 프로젝트만 옮긴다. 다만 프로젝트 행(둘째 명령 `project-backfill.mjs`)이 없는 동안에는 기존 프로젝트를 읽기만 할 수 있다.
+
+```bash
+docker compose exec server node scripts/project-seed-methods.mjs      # 관점 · 줄 · 단계의 기본판
+docker compose exec server node scripts/project-backfill.mjs          # 기존 프로젝트의 프로젝트 행(회사가 확실할 때만)
+docker compose exec server node scripts/project-orphans.mjs           # 회사를 정하지 못한 프로젝트 목록
+docker compose exec server node scripts/project-assign-tenant.mjs <프로젝트 id> <회사>   # 사람이 정해 줄 때
+docker compose exec server node scripts/project-move-principles.mjs
+docker compose exec server node scripts/project-move-milestones.mjs
+```
+
+- 회사를 정하지 못한 프로젝트는 사라지지 않고 읽기 전용으로 남는다. 짐작으로 채우지 않는다.
+- 되돌리기: 새 서버를 멈추고 옛 자리에 내보낸 뒤 옛 판을 올린다. 멈춘 서버에는 `exec` 가 되지 않으므로 새 판의 이미지로 한 번만 도는 컨테이너를 쓴다.
+
+  ```bash
+  docker compose stop server
+  docker compose run --rm --no-deps server node scripts/project-export-principles.mjs
+  docker compose run --rm --no-deps server node scripts/project-export-milestones.mjs
+  ```
+
+- 옛 행 지우기(`project-purge-principles.mjs` · `project-purge-milestone-notes.mjs`)는 저절로 돌지 않는다. 옮긴 지 30일이 지난 뒤, 스크립트 머리말의 확인 질의를 본 사람이 돌린다.
+
 `.env`는 처음 실행할 때 만들어지고(권한 0600) 비밀 값(JWT 비밀키와 그 키로 서명한 anon/service 키, DB 비밀번호, 보관함 KEK, cron 비밀값)이 자동으로 채워집니다. 비밀 값은 화면이나 로그에 찍지 않습니다. 업그레이드해도 그대로 유지됩니다.
 
 ## 구성
@@ -217,6 +241,17 @@ process-miner (mining 프로필) ──▶ db (handover_events 읽기, 제안은
 - 서버가 다시 시작되면서 중단된 가져오기의 임시 저장소는 서버 시작 15초 뒤와 야간 정리 시에 삭제합니다.
 - 「GitHub 와 동기화」 폴더에도 같은 크기 · 시간 한도와 디스크 확인을 적용합니다. 다만 커밋을 GitHub와 동일하게 유지해야 하므로 50MB를 넘는 파일도 받습니다(소유자 확인 후에 넣습니다).
 - Kubernetes 운영 환경에서는 같은 값을 서버 Deployment의 환경 변수(`PRO_` 이름)로 설정합니다. 폴더 볼륨은 여러 회사가 함께 사용합니다. 볼륨에 남은 공간이 2GB를 가져오는 동안 사용하는 공간(약 6GB)에 남겨 둘 공간을 더한 크기보다 작으면, 볼륨을 늘리거나 `PRO_FOLDERS_IMPORT_MAX_MB`를 낮춥니다.
+
+## 프로젝트 목표 — 바깥에서 스킬 찾기
+
+프로젝트의 「목표」에서 「바깥에서도 찾기」를 누르면 회사 밖의 스킬을 찾습니다. 프로젝트 주인이 보낼 말을 확인하고 「이 말로 찾기」를 눌렀을 때만 그 말을 `api.github.com`(저장소 검색)으로 보내고, 후보의 `SKILL.md`는 `raw.githubusercontent.com`에서 읽습니다. 외부 접속을 허용하지 않는 곳에서는 아래 값으로 끕니다.
+
+| `.env` 키 | 서버 환경 변수 | 기본값 | 의미 |
+|---|---|---|---|
+| `GOALS_OUTSIDE` | `PRO_GOALS_OUTSIDE` | `1` | `0`이면 「바깥에서도 찾기」를 숨기고 서버에서도 거절합니다(403). 회사 스킬 추천은 그대로 동작합니다 |
+
+- 찾는 곳은 스킬 `project-goals`의 `rules.json`(`sources`)에 있습니다. 회사 스킬에서 다른 디렉터리를 더하는 방법은 `skills/project-goals/SKILL.md`에 있습니다.
+- Kubernetes 운영 환경에서는 같은 값을 서버 Deployment의 환경 변수(`PRO_GOALS_OUTSIDE`)로 설정합니다.
 
 ## 브라우저 작업 — 「기다리는 중」 카드가 뜨는 때
 

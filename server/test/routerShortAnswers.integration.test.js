@@ -97,6 +97,7 @@ const session = { access_token: 'test-token' }
 const threads = []
 async function room(kind = 'chat', title = '채팅') {
   const [t] = await q(`insert into pro_threads(user_id,kind,title,conversation_id) values ($1,$2,$3,$4) returning id`, [user.id, kind, title, `rsa-${stamp}-${threads.length}`])
+  if (kind === 'project') await q('insert into pro_projects(id, kind, tenant_id) values ($1,$2,$3)', [t.id, kind, config.tenantId])
   threads.push(t.id)
   return t.id
 }

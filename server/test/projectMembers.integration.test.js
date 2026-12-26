@@ -98,8 +98,9 @@ async function person(name, role, { team = true } = {}) {
   return { id, email, name }
 }
 async function project(owner, title, conv = null) {
-  const [t] = await q(`insert into pro_threads(user_id,kind,title,conversation_id) values ($1,'project',$2,$3) returning *`, [owner.id, title, conv])
-  made.threads.push(t.id)
+  const { id } = await (await import('../lib/projectStore.js')).createProject({ userId: owner.id, title })
+  made.threads.push(id)
+  const [t] = await q('update pro_threads set conversation_id=$2 where id=$1 returning *', [id, conv])
   return t
 }
 let PM, PA, N, bus, SEO, TAEO, HARAM, OUT

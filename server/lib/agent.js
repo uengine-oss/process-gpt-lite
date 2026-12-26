@@ -88,6 +88,7 @@ import * as PW from './personWays.js'
 import * as ME from './modelErrors.js'
 // 프로젝트 마일스톤(2026-12-06 change project-milestones): the project's key dates — filled, updated after a turn, changed by the person's words
 import * as PMS from './projectMilestones.js'
+import * as PGS from './projectGoals.js'
 import * as WF from './workFolder.js'
 import * as ASK from './askPerson.js'
 // a value only a teammate knows: the agent's ask_teammate → the card 「○○님께 메신저로 물어볼까요?」 (lib/askTeammate.js)
@@ -464,8 +465,14 @@ export function runTurn(args) {
       // 프로젝트 마일스톤(lib/projectMilestones.js): at the same moment and with the same rest — filled when the project has none yet, updated
       // when the front step said the message names a date of this project's (dates) or every few turns; a turn whose words already changed
       // the milestones (the room judge's milestone) does not ask again
+      let dated = null
       if (st?.project && !st.milestoneDone && !args.auto && !args.composed && (state === 'done' || state === 'asked')) {
-        PMS.afterTurn({ user: args.user, threadId: args.threadId, dates: !!TP.viewOf(turn)?.plan?.dates }).catch((e) => console.warn('[milestones] after turn', e.message))
+        dated = PMS.afterTurn({ user: args.user, threadId: args.threadId, dates: !!TP.viewOf(turn)?.plan?.dates }).catch((e) => console.warn('[milestones] after turn', e.message))
+      }
+      // 프로젝트 목표(lib/projectGoals.js): the same moment, once the milestones are up to date — it only proposes, its owner confirms
+      if (st?.project && !args.auto && !args.composed && (state === 'done' || state === 'asked')) {
+        const p = TP.viewOf(turn)?.plan
+        Promise.resolve(dated).then(() => PGS.afterTurn({ user: args.user, threadId: args.threadId, hint: !!(p?.memory || p?.dates) })).catch((e) => console.warn('[goals] after turn', e.message))
       }
       return m
     } catch (e) {
@@ -1213,7 +1220,8 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
           const went = await steerOrContinue({ user, threadId, text, ended, said: store?.accepted || habitId ? '' : typed, retry: false, saidId: said.id }).catch((e) => { console.warn('[project-plan] steer', e.message); return null })
           const reply = note || (r?.already ? await addMessage(userId, threadId, 'agent', 'text', { text: L(`이미 원칙에 있어요: ${r.item}`, `Already in the principles: ${r.item}`) }) : null)
           const out = reply || went
-          onDelta?.(String(out?.content?.text || ''))
+          // (a change's chip holds no words of its own — lib/projectStore.js: they are the change's)
+          onDelta?.(String(out?.content?.text || (reply && r?.saved?.change?.text) || ''))
           return out
         }
         if (store?.plan && r?.saved) store.plan = r.saved
@@ -3221,7 +3229,13 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       }
       return null
     }
-    const r = await PN.addPrinciple({ user, threadId, text: c.x, to: c.to, replaces: c.r || null, from: userMsgId ? { messageId: userMsgId, text: asked } : null })
+    const r = await PN.addPrinciple({ user, threadId, text: c.x, to: c.to, replaces: c.r || null, from: userMsgId ? { messageId: userMsgId, text: asked } : null }).catch(async (e) => {
+      // (its company not decided, or another one — lib/projectStore.js refusal: nothing went in, and the room says so once)
+      if (e.status !== 409 || memberToldOnce) throw e
+      memberToldOnce = true
+      await addMessage(user.id, threadId, 'agent', 'text', { text: L(`원칙에 넣지 못했어요. ${e.message}`, `This was not added to the principles. ${e.message}`) })
+      return null
+    })
     if (!r) return null
     // (that list is full and every item in it is pinned: nothing is dropped — the person picks one to replace)
     if (r.full) await addMessage(user.id, threadId, 'agent', 'text', { text: fullText(r), planFull: { to: r.to, item: r.item, items: r.items, from: r.from || null, state: 'pending' } })

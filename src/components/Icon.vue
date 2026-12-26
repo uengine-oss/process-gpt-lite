@@ -38,6 +38,8 @@ const P = {
   clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
   // a project's milestones (ProjectMilestones.vue, its change chips)
   calendar: 'M5.5 5h13A1.5 1.5 0 0 1 20 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-12A1.5 1.5 0 0 1 5.5 5zM4 10h16M8.5 3v4M15.5 3v4M8 14h3',
+  // a project's goals (ProjectGoals.vue, its chips): a flag to reach
+  goal: 'M6 21V4M6 4.5h11.5l-2.6 4 2.6 4H6',
   // 출장 준비 (a suitcase — components/TripCard.vue)
   // 길 안내 — a map pin (PlaceButton.vue)
   pin: 'M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',

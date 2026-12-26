@@ -85,6 +85,7 @@ import { startDrag, cardItem, wordsWho } from '../fileDrag.js'
 // a mail's attachment this message was about: opened again where it belongs (src/mailAttach.js)
 import { openMailAttachment } from '../mailAttach.js'
 import PlanFold from './PlanFold.vue'
+import ProjectChangeChip from './ProjectChangeChip.vue'
 
 // narrowed: the chat shows one conversation (or a project one sub-topic) — the bar over the list already names it
 // pin: this is the running browser task card that stays in view (ChatColumn: the newest running one only)
@@ -290,26 +291,6 @@ async function undoHabit() {
     await api(`/browser/habits/${encodeURIComponent(c.value.habitLearned.id)}`, { method: 'DELETE', body: { chipId: props.msg.id } })
     habitUndone.value = true
   } catch (e) { planErr.value = e.message } finally { planBusy.value = false }
-}
-async function undoPlan() {
-  planBusy.value = true
-  planErr.value = ''
-  try { await api(`/threads/${props.msg.thread_id}/note/undo`, { method: 'POST', body: { chipId: props.msg.id } }) } catch (e) { planErr.value = e.message } finally { planBusy.value = false }
-}
-// a change of the project's milestones (server lib/projectMilestones.js): 「되돌리기」 takes that change back — the room's owner any change,
-// someone in the project only one they made (milestoneChange.who — 2026-12-07 change milestone-end-date-edit; the server refuses the rest)
-const mayUndoMilestone = computed(() => {
-  const p = app.projects.find((x) => x.id === props.msg.thread_id)
-  const me = app.me?.user?.id || null
-  const mineChange = !!me && c.value.milestoneChange?.who === me
-  // (the projects not read yet: only a change of one's own until they are)
-  if (!p) return mineChange
-  return !p.member || mineChange
-})
-async function undoMilestone() {
-  planBusy.value = true
-  planErr.value = ''
-  try { await app.revertMilestone(props.msg.thread_id, { chipId: props.msg.id }) } catch (e) { planErr.value = e.message } finally { planBusy.value = false }
 }
 // 「지금 반영하기」(server lib/projectNote.js offerApply): the words kept as a principle only run now — the chip turns 「반영을 시작했어요」 when the
 // server takes it (its message comes back on the live line); pressed already, here or on another screen, it says so
@@ -722,13 +703,11 @@ onMounted(async () => {
       </span>
       <small v-if="backErr" class="aerr" role="alert">{{ backErr }}</small>
     </div>
-    <!-- a change of the project's plan (server lib/projectNote.js — 「프로젝트 원칙」 to people): what changed, 「되돌리기」 (back to the plan before it) and 「원칙 보기」 -->
+    <!-- a change of the project's plan (「프로젝트 원칙」 to people) from before it was kept in tables: told, no longer taken back from here -->
     <div v-else-if="msg.kind === 'chip' && c.planChange" class="chip planchg" data-testid="plan-change">
       <Icon name="plan" :size="16" /> <span class="ct" data-testid="plan-change-text">{{ c.text }}</span>
       <span class="pacts">
         <small v-if="c.planChange.undone" class="pdone" data-testid="plan-change-undone">되돌렸어요</small>
-        <!-- (a change whose row left the plan's history — more than 20 changes since — cannot be taken back: no button, not a 404) -->
-        <button v-else-if="!c.planChange.backfill && !c.planChange.gone" class="pbtn press" :disabled="planBusy" data-testid="plan-change-undo" @click="undoPlan">되돌리기</button>
         <button class="pbtn press" data-testid="plan-change-open" @click="app.planOpen = msg.thread_id">원칙 보기</button>
         <!-- the words kept only — a document open or an output just made: they can run now (server lib/projectNote.js offerApply) -->
         <small v-if="c.planChange.apply?.state === 'applied'" class="pdone" data-testid="plan-change-applied">반영을 시작했어요</small>
@@ -746,16 +725,15 @@ onMounted(async () => {
       </span>
       <small v-if="planErr" class="aerr">{{ planErr }}</small>
     </div>
-    <!-- a change of the project's milestones (server lib/projectMilestones.js): what changed, 「되돌리기」 and 「마일스톤 보기」 (the panel shows them) -->
+    <!-- a change of the project's principles, milestones or goals: the row only points at it, the chip reads its words -->
+    <ProjectChangeChip v-else-if="msg.kind === 'chip' && c.projectChange" class="planchg" :msg="msg" />
+    <!-- a change of the milestones from before they were kept in tables: told, no longer taken back from here -->
     <div v-else-if="msg.kind === 'chip' && c.milestoneChange" class="chip planchg" data-testid="milestone-change">
       <Icon name="calendar" :size="16" /> <span class="ct" data-testid="milestone-change-text">{{ c.text }}</span>
       <span class="pacts">
         <small v-if="c.milestoneChange.undone" class="pdone" data-testid="milestone-change-undone">되돌렸어요</small>
-        <!-- (a change whose row left the history — more than 20 changes since — cannot be taken back: no button) -->
-        <button v-else-if="!c.milestoneChange.gone && mayUndoMilestone" class="pbtn press" :disabled="planBusy" data-testid="milestone-change-undo" @click="undoMilestone">되돌리기</button>
         <button class="pbtn press" data-testid="milestone-change-open" @click="app.showMilestones(msg.thread_id)">마일스톤 보기</button>
       </span>
-      <small v-if="planErr" class="aerr">{{ planErr }}</small>
     </div>
     <!-- 예약마다 로그인 동의 (server lib/scheduleLogins.js): may this schedule's runs sign in as me on these sites — 「허락」 · 「안 함」; the
          company policy line when the 「내 계정으로 하는 작업」 guardrail asks first -->
