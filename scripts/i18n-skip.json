@@ -25,6 +25,33 @@
   "why": "English at the source (L(ko, en) with isEnglish): the run log's lines are built in the screen's language and shown under data-no-i18n"
  },
  {
+  "file": "src/goals.js",
+  "all": true,
+  "why": "English at the source (en ? … : …, isEnglish): built in the screen's language and shown under data-no-i18n"
+ },
+ {
+  "file": "src/components/ProjectGoals*.vue",
+  "text": "^(갖춤|확인할 것 \\{0\\}개|\\{0\\} \\{1\\}까지 필요한 단계|지금은 \\{0\\}인가요\\?)$",
+  "why": "English at the source (en ? … : …, isEnglish): built in the screen's language and shown under data-no-i18n"
+ },
+ {
+  "file": "src/components/goals/*",
+  "text": "^(확인할 것 \\{0\\}개|근거를 찾은 체크가 \\{0\\}개 있어요\\. 정한 뒤 하나씩 확인하면 단계가 올라가요\\.|\\{0\\} 님이|주인이|직접 체크했어요|\\{0\\} \\{1\\}까지\\{2\\}|그다음 단계에서 미리 찾은 것 \\{0\\}개|지난 단계에서 확인한 것 \\{0\\}개|\\{0\\} \\{1\\}까지 필요해요|\\{0\\}일째 새로 확인한 것이 없어요)$",
+  "why": "English at the source (en ? … : …, isEnglish): built in the screen's language and shown under data-no-i18n"
+ },
+ {
+  "file": "src/components/goals/*",
+  "text": "^기준$",
+  "why": "translated by the dictionary's context entries (.pgl-goals .gf · .kpi): elsewhere the word means something else"
+ },
+ {
+  "file": "server/lib/projectGoals.js",
+  "call": [
+   "bad"
+  ],
+  "why": "English at the source (server/lib/lang.js L(ko, en) — bad(ko, en, code) passes both)"
+ },
+ {
   "file": "server/*",
   "text": "\"(label|value|valueSuffix|kind|title)\"\\s*:|^\"[^\"]*\"$|^\\[\"",
   "why": "JSON answer format inside an LLM prompt"

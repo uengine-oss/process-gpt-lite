@@ -330,7 +330,9 @@ export function fromPerson(input, prev, R, { milestoneIds = new Set(), userId = 
           const text = clean(c.text, R.checkMax)
           if (was) return { ...was, text }
           const e = evidenceOf(c.evidence)
-          return { id: c.id, text, state: c.state, ...(e ? { evidence: e } : {}), by: c.state === 'done' || !e ? 'person' : 'assistant', at, ...(c.state === 'done' && userId ? { who: userId } : {}) }
+          return { id: c.id, text, state: c.state, ...(e ? { evidence: e } : {}), by: c.state === 'done' || !e ? 'person' : 'assistant', at, ...(c.state === 'done' && userId ? { who: userId } : {}),
+            // (set without a source: the person's own check, shown as such)
+            ...(c.state === 'done' && !e ? { manual: true } : {}) }
         })
         if (!checks.length) throw bad('단계마다 확인할 것이 하나는 있어야 해요.', 'Every level needs at least one check.', 'empty_level')
         return { id: l.id, name: old?.levels[i]?.id === l.id && rule ? old.levels[i].name : names?.[i] || l.name, checks }
@@ -791,10 +793,14 @@ async function wireNow(r, threadId, wireId) {
 // the names that never leave: the project's, the company's, those of the people in it
 async function privateNames(ownerId, threadId) {
   const { title } = await PMS.ownerOf(threadId)
+  // (a list that cannot be read is never guessed smaller: the search does not go out — the caller answers 503)
   const rows = await q(`select u.username, u.email, p.name from users u left join pro_profile p on p.user_id = u.id where u.id::text = $2
     or u.id in (select user_id from pro_project_members where thread_id=$1 and state in ('invited','accepted'))`, [threadId, ownerId])
-    .catch(() => q('select u.username, u.email, p.name from users u left join pro_profile p on p.user_id = u.id where u.id::text = $1', [ownerId]))
-  return [title, config.tenantId, ...rows.flatMap((x) => [x.name, x.username, x.email, String(x.email || '').split('@')[0]])].filter(Boolean)
+    .catch(() => { throw fail(503, L('이름 목록을 읽지 못해 바깥에서 찾지 않았어요. 잠시 뒤 다시 해 주세요.', "The names that must stay inside couldn't be read, so nothing was sent. Try again shortly."), 'names') })
+  // the company as people call it (its plan's name, the org chart's top — a table that is not there yet leaves the tenant id alone)
+  const [b] = await q('select company_name from pro_billing_subscriptions where tenant_id=$1', [config.tenantId]).catch(() => [])
+  const [o] = await q(`select value->'chart'->'data'->>'name' as name from configuration where key='organization' and tenant_id=$1`, [config.tenantId]).catch(() => [])
+  return [title, config.tenantId, b?.company_name, o?.name, ...rows.flatMap((x) => [x.name, x.username, x.email, String(x.email || '').split('@')[0]])].map((x) => String(x || '').trim()).filter(Boolean)
 }
 export async function wireSkills(user, threadId, wireId, { call = forProject(threadId, chatJson) } = {}) {
   const r = await roomFor(user.id, threadId)

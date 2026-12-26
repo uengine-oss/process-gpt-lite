@@ -766,7 +766,7 @@ onMounted(async () => {
       <small v-if="planErr" class="aerr">{{ planErr }}</small>
     </div>
     <!-- the project's goals (server lib/projectGoals.js): what changed or what waits for the owner's word, and 「목표 보기」 (the sheet) -->
-    <div v-else-if="msg.kind === 'chip' && c.goalsChange" class="chip planchg" data-testid="goals-change" :data-count="c.goalsChange.n || 0">
+    <div v-else-if="msg.kind === 'chip' && c.goalsChange" class="chip planchg" data-testid="goals-change" :data-count="c.goalsChange.count || 0">
       <Icon name="goal" :size="16" /> <span class="ct" data-testid="goals-change-text" data-no-i18n>{{ c.goalsChange.text || c.text }}</span>
       <span class="pacts">
         <small v-if="c.goalsChange.undone" class="pdone" data-testid="goals-change-undone">되돌렸어요</small>
