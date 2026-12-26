@@ -1,0 +1,29 @@
+# 기록 — project-company-is-tenant
+
+## 요청
+
+- 2026-12-26 19:24 PO, 채팅. 원문은 proposal.md. 결함 수정이라 곧바로 구현하고 스펙 · 설계는 뒤에 실제대로 적었다.
+- PR: https://github.com/uengine-oss/process-gpt-lite/pull/337
+
+## 시험
+
+실제 Postgres(새로 띄운 것, SQL 전부 적용)와 실제 앱 화면으로 돌렸다. 공유 DB 는 바꾸지 않았다.
+
+| 시험 | 결과 |
+|---|---|
+| `projectOldFirstChange.integration` PCT-I-01~07 (새 시험) | 7/7 |
+| `projectStore` 단위 · 통합 | 5/5 · 9/10 (PST-I-02 는 고치기 전 코드에서도 실패) |
+| `projectNoteStore` · `projectMilestoneStore` · `projectGoalStore` 통합 | 9/9 · 9/9 · 16/16 |
+| `projectGoals` 단위 · 통합 | 13/13 · 10/10 |
+| `projectMilestones` 단위 · 통합 | 11/11 · 10/10 |
+| `projectNote` · `chatAgents` · `myPcHandoff` · `personWays` | 18/18 · 22/22 · 14/14 · 6/6 |
+| 화면 F-PGO-15 (PC · 390 폭) | 2/2 |
+
+- 고치기 전 코드에서도 똑같이 실패하는 것: `planSites` PS-U-03 · PS-U-07. `conversationMove` TM-I-04 는 두 코드 모두에서 때때로 실패한다.
+- 끝까지 돌리지 못한 것: `projectPlan.integration` 은 세 시험이 통과한 뒤 멈춘다. 고치기 전 코드도 같은 자리에서 멈춘다.
+
+## 사진
+
+- 처음 연 화면: `openspec/specs/project-goals/e2e/results/f-pgo-15-pc-before.png` · `f-pgo-15-phone-before.png`
+- 고친 뒤: `f-pgo-15-pc-after.png` · `f-pgo-15-phone-after.png`
+- 원칙: `f-pgo-15-pc-plan.png` · `f-pgo-15-phone-plan.png`
