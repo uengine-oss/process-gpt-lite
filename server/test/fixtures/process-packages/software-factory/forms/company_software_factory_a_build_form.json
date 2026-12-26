@@ -1,0 +1,16 @@
+{
+  "id": "company_software_factory_a_build_form",
+  "step": "a_build",
+  "fields": [
+    {
+      "key": "built",
+      "text": "바꾼 것",
+      "type": "textarea"
+    },
+    {
+      "key": "demo_url",
+      "text": "볼 수 있는 주소(있으면)",
+      "type": "text"
+    }
+  ]
+}

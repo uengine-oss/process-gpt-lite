@@ -314,3 +314,12 @@ test('고정한 뒤 단계: 그 단계로 가는 앞 갈래(금액 조건)는 �
   const w = view([task('접수'), task('검토', { pinned: true }), task('회신')], [e('접수', '검토', 0.4), e('접수', '회신', 0.6), e('검토', '회신', 1), e('회신', END, 1)])
   assert.deepEqual(unfold(w, '접수', 0.05).flows.filter((f) => f.from === '접수').map((f) => f.to), ['검토'])
 })
+
+test('되풀이: 지도가 스스로 도는 것은 세 번까지, 사람이 돌려보낸 것은 거기서 다시 센다', async () => {
+  const v = view(['구현', '검증'], [e('구현', '검증', 1), e('검증', END, 1)])
+  const round = (n, how) => [row('구현', 'done', { n, via: { how } }), row('검증', 'done', { n, via: { how: 'single' } })]
+  const three = (how) => [...round(1, 'single'), ...round(2, how), ...round(3, how), row('구현', 'done', { n: 4, via: { how } })]
+  const self = await nextOf(v, row('구현', 'done', { n: 4 }), { rows: three('common') })
+  assert.deepEqual([self.end, self.how], [true, 'loop'])
+  assert.deepEqual((await nextOf(v, row('구현', 'done', { n: 4 }), { rows: three('decided') })).creates.map((c) => c.task), ['검증'])
+})

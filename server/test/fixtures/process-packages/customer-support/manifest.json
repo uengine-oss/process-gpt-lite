@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "componentId": "customer-support",
+  "name": "CS 관리",
+  "version": "1.0.0",
+  "icon": "🎧",
+  "description": "고객 문의를 받아 원인을 찾고 답변과 조치를 내고, 현장에서 해결을 확인해 지식으로 남긴다",
+  "category": "고객 지원",
+  "tags": [
+    "문의",
+    "현장",
+    "지식"
+  ],
+  "author": "uEngine",
+  "agentRoles": [
+    "분석 담당"
+  ],
+  "dependencies": {
+    "packages": [
+      "customer-register"
+    ]
+  }
+}

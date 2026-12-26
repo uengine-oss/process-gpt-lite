@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "componentId": "sales-pipeline",
+  "name": "영업기회 관리",
+  "version": "1.0.0",
+  "icon": "💼",
+  "description": "리드를 등록해 상담하고, 제안서와 견적서를 내고, 계약 · 수금 · 유지보수 · 갱신까지 이어 간다",
+  "category": "영업",
+  "tags": [
+    "영업",
+    "견적",
+    "계약",
+    "수금"
+  ],
+  "author": "uEngine",
+  "dependencies": {
+    "packages": [
+      "customer-register"
+    ]
+  }
+}

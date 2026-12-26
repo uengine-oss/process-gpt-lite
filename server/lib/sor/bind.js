@@ -239,7 +239,7 @@ export async function confirm(user, { kind, key, ops, links, tables, owns, ignor
       if (!me(rows[0])) throw err(409, L('그사이 다른 프로세스가 이 테이블을 맡았어요.', 'Another process took this table meanwhile.'), 'owned')
     }
     await c.query(`update pro_sor_processes set binding_version=$2, state='on', def_change=null, def_checked_at=now(), next_run_at=now() where id=$1`, [proc.id, v])
-    if (!proc.binding_version) for (const x of p.queries.slice(0, 10)) { let plan; try { plan = Q.keep(Q.check(p.after, x.plan)) } catch { continue } await c.query('insert into pro_sor_queries (tenant_id, connection_id, name, plan, proc_kind, proc_key, created_by) values ($1,$2,$3,$4,$5,$6,$7)', [T(), conn.id, line(x.name, 60) || L('통계', 'Statistic'), JSON.stringify(plan), kind, key, user.id]) }
+    if (!proc.binding_version) for (const x of p.queries.slice(0, 10)) { let plan; try { plan = Q.keep(Q.check(p.after, x.plan)) } catch { continue } await c.query('insert into pro_sor_queries (tenant_id, connection_id, name, plan, proc_kind, proc_key, created_by, created_at) values ($1,$2,$3,$4,$5,$6,$7,clock_timestamp())', [T(), conn.id, line(x.name, 60) || L('통계', 'Statistic'), JSON.stringify(plan), kind, key, user.id]) }
     // what was asked about a field that now has a place, or was put aside, is answered
     await c.query(`update pro_sor_issues set state='done', answered_at=now(), answered_by=$3 where process_id=$1 and kind='loose' and state='open' and (detail->>'step') || ' ' || (detail->>'source') = any($2)`, [proc.id, [...p.links, ...p.ignored].map((l) => `${l.step} ${l.source}`), user.id])
     await c.query('commit')

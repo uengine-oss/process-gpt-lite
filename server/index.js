@@ -93,6 +93,11 @@ import { sheetPanelRoutes } from './routes/sheetPanels.js'
 import { teamRoutes } from './routes/team.js'
 // 프로세스 보드 — a Lite process's cases as a kanban: requests, the card's conversation, approvals (change process-kanban-sales-example)
 import { boardRoutes } from './routes/boards.js'
+// 프로세스 패키지 — process · skills · tables from the package repository on GitHub (change company-process-examples)
+import { packageRoutes } from './routes/packages.js'
+// the drafts of a step's file: PowerPoint and video (Word is boards/deliverable.js's own), and the ones written as the step opens
+import './lib/drafts/index.js'
+import { startAutoDrafts } from './lib/drafts/auto.js'
 // 자리 비움 대신 답 — 설정 · 미리 보기 · 기록 · 정정 (routes/away.js, lib/awayReply/)
 import { awayRoutes } from './routes/away.js'
 // 상시 상황인식 — 안드로이드 앱이 휴대폰 안에서 판단한 단서를 Home 카드로, 회사의 판단 기준을 앱에 (routes/awareness.js, lib/awareness.js)
@@ -604,6 +609,7 @@ app.use('/api', googleAccountRoutes(auth))
 // team sharing and messenger (routes/team.js)
 app.use('/api', teamRoutes(auth))
 app.use('/api', boardRoutes(auth))
+app.use('/api', packageRoutes(auth))
 app.use('/api', awayRoutes(auth))
 app.use('/api', awarenessRoutes(auth))
 app.use('/api', contextRoutes(auth))
@@ -1649,6 +1655,8 @@ const server = app.listen(config.port, async () => {
   // finished steps go into the company's own tables (lib/sor/outbox.js): any number of servers, one at a time per process. A test stack
   // without the background runs it by giving PRO_SOR_TICK_MS
   if (background || process.env.PRO_SOR_TICK_MS) asJob('company_data', () => startCompanyData())
+  // a step whose definition says so has its file drafted as it opens (lib/drafts/auto.js): any number of servers, one writing per step
+  if (background || process.env.PRO_DRAFT_TICK_MS) asJob('step_draft', () => startAutoDrafts())
   // projects kept in step with their owner's Google Drive, archived once over (lib/driveSyncWorker.js — PRO_DRIVE_SYNC, PRO_DRIVE_SYNC_TICK_SEC;
   // a test stack without the background starts it by giving PRO_DRIVE_SYNC_TICK_SEC)
   if (background || process.env.PRO_DRIVE_SYNC_TICK_SEC) asJob('drive_sync', () => startDriveSync(forEachTenant))

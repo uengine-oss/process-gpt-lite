@@ -1,0 +1,22 @@
+{
+  "id": "company_software_factory_a_verify_form",
+  "step": "a_verify",
+  "fields": [
+    {
+      "key": "tests",
+      "text": "시험한 것과 결과",
+      "type": "textarea"
+    },
+    {
+      "key": "known_issues",
+      "text": "남은 문제",
+      "type": "textarea"
+    },
+    {
+      "key": "review_doc",
+      "text": "검수 요청서",
+      "type": "file",
+      "format": "docx"
+    }
+  ]
+}

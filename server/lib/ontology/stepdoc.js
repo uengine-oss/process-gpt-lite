@@ -160,13 +160,15 @@ async function asWord(t, { owner, threadId, note, form = null }) {
 // ---------- a Word draft written from the step and what came before (lib/boards/deliverable.js writers — change process-board-case-flow D11) ----------
 const WRITE_SYSTEM = () => L(
   `당신은 업무 프로세스의 한 단계가 내는 문서의 초안을 쓰는 에이전트입니다. 사람이 검토하고 고쳐서 냅니다.
-입력: 단계(이름 · 지시 · 체크포인트), 앞 단계들의 산출물, 지금 문서의 글(있으면), 그리고 사람의 피드백(있으면).
+입력: 단계(이름 · 지시 · 체크포인트), 이 단계가 쓰는 스킬(skills — 이 회사가 이 문서를 쓰는 방법, 있으면), 앞 단계들의 산출물, 지금 문서의 글(있으면), 그리고 사람의 피드백(있으면).
 JSON 으로만 답하세요: {"title": "<문서 제목>", "text": "<문서 전체 — 마크다운: #, ##, 목록, 표>", "summary": "<무엇을 썼는지 · 무엇을 고쳤는지 한 문장>"}.
+- skills 가 있으면 거기 적힌 순서와 규칙을 따릅니다. 단계의 지시와 다르면 지시가 먼저입니다.
 - 지금 문서가 있으면 피드백이 말한 곳만 고치고 나머지 글은 그대로 둡니다.
 - 입력에 없는 사실 · 금액 · 이름을 지어내지 않습니다. 모르는 곳은 「(확인 필요)」로 둡니다.`,
   `You are an agent writing the draft of the document one step of a business process leaves. A person reviews it, edits it and hands it in.
-Input: the step (name, instruction, checkpoints), the earlier steps' outputs, the document's text now (if any), and the person's feedback (if any).
+Input: the step (name, instruction, checkpoints), the skills it uses (skills — how this company writes this document, if any), the earlier steps' outputs, the document's text now (if any), and the person's feedback (if any).
 Answer only with JSON: {"title": "<document title>", "text": "<the whole document — Markdown: #, ##, lists, tables>", "summary": "<one sentence: what you wrote or changed>"}.
+- When there are skills, follow the order and rules they set. Where they differ from the step's instruction, the instruction comes first.
 - When there is a document, change only what the feedback says and keep the rest as it is.
 - Do not make up facts, amounts or names the input does not have. Leave "(to confirm)" where you do not know.`)
 // the writer contract: ({todo, step, ask}) → {url, name, summary}. step.chatJson · step.publish: the caller's model and store
@@ -174,7 +176,7 @@ export async function writeWord({ step, ask = '' }) {
   const DF = await import('./docfill.js')
   const publish = step.publish || (await import('../office.js')).publishBuffer
   const out = await (step.chatJson || chatJson)(WRITE_SYSTEM(), JSON.stringify({
-    step: { name: step.name, instruction: step.instruction || step.description || '', checkpoints: step.checkpoints || [] }, file: step.label || '',
+    step: { name: step.name, instruction: step.instruction || step.description || '', checkpoints: step.checkpoints || [] }, ...(step.skills?.length ? { skills: step.skills } : {}), file: step.label || '',
     earlier: step.earlier || '', ...(step.text ? { document: step.text } : {}), ...(ask ? { feedback: ask } : {}) }), { maxTokens: 5000, timeoutMs: 120_000 })
   if (!String(out?.text || '').trim()) throw new Error('empty document')
   const title = String(out.title || step.label || step.name).trim().slice(0, 120)

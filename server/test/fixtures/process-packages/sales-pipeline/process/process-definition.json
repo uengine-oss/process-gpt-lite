@@ -1,0 +1,597 @@
+{
+  "processDefinitionId": "company_sales_pipeline",
+  "processDefinitionName": "영업기회 관리",
+  "description": "리드를 등록해 상담하고, 제안서와 견적서를 내고, 계약 · 수금 · 유지보수 · 갱신까지 이어 간다",
+  "data": [],
+  "skills": [],
+  "roles": [
+    {
+      "name": "영업 담당",
+      "origin": "created",
+      "default": "",
+      "endpoint": "",
+      "resolutionRule": "고객을 맡아 단계를 옮기는 사람"
+    },
+    {
+      "name": "영업 팀장",
+      "origin": "created",
+      "default": "",
+      "endpoint": "",
+      "resolutionRule": "기준 금액을 넘는 견적을 승인하고 계약을 맺는 사람"
+    },
+    {
+      "name": "경영지원",
+      "origin": "created",
+      "default": "",
+      "endpoint": "",
+      "resolutionRule": "청구하고 입금을 확인하는 사람"
+    }
+  ],
+  "events": [
+    {
+      "id": "start",
+      "name": "시작",
+      "type": "startEvent",
+      "process": "company_sales_pipeline",
+      "role": "영업 담당",
+      "trigger": "",
+      "properties": "{}",
+      "description": ""
+    },
+    {
+      "id": "end",
+      "name": "끝",
+      "type": "endEvent",
+      "process": "company_sales_pipeline",
+      "role": "영업 담당",
+      "trigger": "",
+      "properties": "{}",
+      "description": ""
+    }
+  ],
+  "gateways": [
+    {
+      "id": "gw_a_meet",
+      "name": "제안하나",
+      "type": "exclusiveGateway",
+      "process": "company_sales_pipeline"
+    },
+    {
+      "id": "gw_a_propose",
+      "name": "협상으로 가나",
+      "type": "exclusiveGateway",
+      "process": "company_sales_pipeline"
+    },
+    {
+      "id": "gw_a_quote",
+      "name": "견적을 어떻게 하나",
+      "type": "exclusiveGateway",
+      "process": "company_sales_pipeline"
+    },
+    {
+      "id": "gw_a_approve",
+      "name": "이 견적으로 가나",
+      "type": "exclusiveGateway",
+      "process": "company_sales_pipeline"
+    },
+    {
+      "id": "gw_a_contract",
+      "name": "계약했나",
+      "type": "exclusiveGateway",
+      "process": "company_sales_pipeline"
+    },
+    {
+      "id": "gw_a_collect",
+      "name": "다 받았나",
+      "type": "exclusiveGateway",
+      "process": "company_sales_pipeline"
+    },
+    {
+      "id": "gw_a_renew",
+      "name": "갱신하나",
+      "type": "exclusiveGateway",
+      "process": "company_sales_pipeline"
+    }
+  ],
+  "activities": [
+    {
+      "id": "a_lead",
+      "name": "리드 등록",
+      "role": "영업 담당",
+      "tool": "formHandler:company_sales_pipeline_a_lead_form",
+      "type": "userTask",
+      "agent": null,
+      "skills": [],
+      "process": "company_sales_pipeline",
+      "duration": 1,
+      "agentMode": "none",
+      "orchestration": null,
+      "inputData": [],
+      "outputData": [
+        "리드 등록"
+      ],
+      "properties": "{}",
+      "attachments": [],
+      "checkpoints": [],
+      "description": "새 영업기회를 등록한다",
+      "instruction": "아는 것만 적는다. 모르는 금액은 비워 둔다.",
+      "attachedEvents": [],
+      "customProperties": []
+    },
+    {
+      "id": "a_meet",
+      "name": "고객 상담",
+      "role": "영업 담당",
+      "tool": "formHandler:company_sales_pipeline_a_meet_form",
+      "type": "userTask",
+      "agent": null,
+      "skills": [
+        "meeting-minutes-writing"
+      ],
+      "process": "company_sales_pipeline",
+      "duration": 1,
+      "agentMode": "none",
+      "orchestration": null,
+      "inputData": [],
+      "outputData": [
+        "고객 상담"
+      ],
+      "properties": "{}",
+      "attachments": [],
+      "checkpoints": [
+        "고객의 말과 우리의 판단을 나눠 적었다"
+      ],
+      "description": "고객을 만나 요구를 확인하고 회의록을 남긴다",
+      "instruction": "회의록에는 만난 날, 참석자, 고객이 말한 문제와 요구, 정한 것, 다음 할 일을 나눠 적는다. 앞 단계에 없는 사실 · 금액 · 이름은 지어내지 않고 「[확인 필요]」로 둔다.",
+      "attachedEvents": [],
+      "customProperties": [],
+      "outputs": [
+        {
+          "name": "회의록",
+          "format": "docx",
+          "key": "minutes_doc",
+          "auto": true
+        }
+      ]
+    },
+    {
+      "id": "a_propose",
+      "name": "고객 제안",
+      "role": "영업 담당",
+      "tool": "formHandler:company_sales_pipeline_a_propose_form",
+      "type": "userTask",
+      "agent": null,
+      "skills": [
+        "proposal-writing"
+      ],
+      "process": "company_sales_pipeline",
+      "duration": 1,
+      "agentMode": "none",
+      "orchestration": null,
+      "inputData": [],
+      "outputData": [
+        "고객 제안"
+      ],
+      "properties": "{}",
+      "attachments": [],
+      "checkpoints": [
+        "고객이 말한 요구마다 답이 있다",
+        "금액과 일정이 상담 내용과 같다"
+      ],
+      "description": "제안서를 고쳐 고객에게 보낸다",
+      "instruction": "제안서 초안에는 앞 단계의 고객 · 요구 · 금액이 들어 있다. 비어 있는 곳을 채우고, 보내는 것은 사람이 한다. 앞 단계에 없는 사실 · 금액 · 이름은 지어내지 않고 「[확인 필요]」로 둔다.",
+      "attachedEvents": [],
+      "customProperties": [],
+      "outputs": [
+        {
+          "name": "제안서",
+          "format": "pptx",
+          "key": "proposal_deck",
+          "auto": true
+        }
+      ]
+    },
+    {
+      "id": "a_quote",
+      "name": "협상 · 견적",
+      "role": "영업 담당",
+      "tool": "formHandler:company_sales_pipeline_a_quote_form",
+      "type": "userTask",
+      "agent": null,
+      "skills": [
+        "quote-writing"
+      ],
+      "process": "company_sales_pipeline",
+      "duration": 1,
+      "agentMode": "none",
+      "orchestration": null,
+      "inputData": [],
+      "outputData": [
+        "협상 · 견적"
+      ],
+      "properties": "{}",
+      "attachments": [],
+      "checkpoints": [
+        "표의 합계가 견적 금액과 같다",
+        "기준 금액을 넘는지 확인했다"
+      ],
+      "description": "조건을 맞추고 견적서를 낸다",
+      "instruction": "견적서에는 견적 날짜, 고객, 품목 · 수량 · 단가 · 합계 표, 부가세를 따로 적는지, 유효 기간, 납품 조건을 적는다. 금액이 50,000,000원을 넘으면 「팀장 승인 요청」을 고른다. 앞 단계에 없는 사실 · 금액 · 이름은 지어내지 않고 「[확인 필요]」로 둔다.",
+      "attachedEvents": [],
+      "customProperties": [],
+      "outputs": [
+        {
+          "name": "견적서",
+          "format": "docx",
+          "key": "quote_doc",
+          "auto": true
+        }
+      ]
+    },
+    {
+      "id": "a_approve",
+      "name": "견적 승인",
+      "role": "영업 팀장",
+      "tool": "formHandler:company_sales_pipeline_a_approve_form",
+      "type": "userTask",
+      "agent": null,
+      "skills": [],
+      "process": "company_sales_pipeline",
+      "duration": 1,
+      "agentMode": "none",
+      "orchestration": null,
+      "inputData": [],
+      "outputData": [
+        "견적 승인"
+      ],
+      "properties": "{}",
+      "attachments": [],
+      "checkpoints": [
+        "할인과 조건의 까닭이 있다"
+      ],
+      "description": "기준 금액을 넘는 견적을 보고 정한다",
+      "instruction": "금액과 조건을 확인한다. 고칠 것이 있으면 의견에 적고 「고쳐 달라」를 고른다.",
+      "attachedEvents": [],
+      "customProperties": []
+    },
+    {
+      "id": "a_contract",
+      "name": "계약 맺기",
+      "role": "영업 팀장",
+      "tool": "formHandler:company_sales_pipeline_a_contract_form",
+      "type": "userTask",
+      "agent": null,
+      "skills": [
+        "contract-draft-writing"
+      ],
+      "process": "company_sales_pipeline",
+      "duration": 1,
+      "agentMode": "none",
+      "orchestration": null,
+      "inputData": [],
+      "outputData": [
+        "계약 맺기"
+      ],
+      "properties": "{}",
+      "attachments": [],
+      "checkpoints": [
+        "법무 검토를 받았다",
+        "금액과 지급 회차가 견적과 같다"
+      ],
+      "description": "계약서 초안을 확인하고 계약을 맺는다",
+      "instruction": "계약서 초안의 첫머리에 「법무 검토 전 초안」이라고 적는다. 당사자, 대상, 금액과 부가세, 지급 회차(계약금 · 중도금 · 잔금), 기간, 납품과 검수, 하자, 해지, 비밀 유지를 적는다. 앞 단계에 없는 사실 · 금액 · 이름은 지어내지 않고 「[확인 필요]」로 둔다.",
+      "attachedEvents": [],
+      "customProperties": [],
+      "outputs": [
+        {
+          "name": "계약서 초안",
+          "format": "docx",
+          "key": "contract_doc",
+          "auto": true
+        }
+      ]
+    },
+    {
+      "id": "a_collect",
+      "name": "수금",
+      "role": "경영지원",
+      "tool": "formHandler:company_sales_pipeline_a_collect_form",
+      "type": "userTask",
+      "agent": null,
+      "skills": [
+        "invoice-request-writing"
+      ],
+      "process": "company_sales_pipeline",
+      "duration": 1,
+      "agentMode": "none",
+      "orchestration": null,
+      "inputData": [],
+      "outputData": [
+        "수금"
+      ],
+      "properties": "{}",
+      "attachments": [],
+      "checkpoints": [
+        "계약의 지급 회차와 맞다"
+      ],
+      "description": "회차마다 청구하고 입금을 확인한다",
+      "instruction": "회차마다 한 번씩 낸다. 청구 요청서에는 고객, 계약 이름, 회차, 청구 금액과 부가세, 청구일, 입금 기한을 적는다. 남은 회차가 있으면 「다음 회차」를 고른다. 앞 단계에 없는 사실 · 금액 · 이름은 지어내지 않고 「[확인 필요]」로 둔다.",
+      "attachedEvents": [],
+      "customProperties": [],
+      "outputs": [
+        {
+          "name": "청구 요청서",
+          "format": "docx",
+          "key": "invoice_doc",
+          "auto": true
+        }
+      ]
+    },
+    {
+      "id": "a_care",
+      "name": "유지보수",
+      "role": "영업 담당",
+      "tool": "formHandler:company_sales_pipeline_a_care_form",
+      "type": "userTask",
+      "agent": null,
+      "skills": [],
+      "process": "company_sales_pipeline",
+      "duration": 1,
+      "agentMode": "none",
+      "orchestration": null,
+      "inputData": [],
+      "outputData": [
+        "유지보수"
+      ],
+      "properties": "{}",
+      "attachments": [],
+      "checkpoints": [],
+      "description": "납품한 뒤 고객을 살피고 갱신을 준비한다",
+      "instruction": "고객이 겪는 문제는 CS 프로세스로 넘긴다. 갱신할 때가 가까워지면 낸다.",
+      "attachedEvents": [],
+      "customProperties": []
+    },
+    {
+      "id": "a_renew",
+      "name": "갱신",
+      "role": "영업 담당",
+      "tool": "formHandler:company_sales_pipeline_a_renew_form",
+      "type": "userTask",
+      "agent": null,
+      "skills": [],
+      "process": "company_sales_pipeline",
+      "duration": 1,
+      "agentMode": "none",
+      "orchestration": null,
+      "inputData": [],
+      "outputData": [
+        "갱신"
+      ],
+      "properties": "{}",
+      "attachments": [],
+      "checkpoints": [],
+      "description": "계약을 이어 갈지 고객과 정한다",
+      "instruction": "갱신하면 유지보수로 돌아가고, 하지 않으면 건이 끝난다.",
+      "attachedEvents": [],
+      "customProperties": []
+    }
+  ],
+  "sequences": [
+    {
+      "id": "seq_start_a_lead",
+      "name": "",
+      "source": "start",
+      "target": "a_lead",
+      "condition": "",
+      "properties": "{}"
+    },
+    {
+      "id": "seq_a_lead_a_meet",
+      "name": "",
+      "source": "a_lead",
+      "target": "a_meet",
+      "condition": "",
+      "properties": "{}"
+    },
+    {
+      "id": "seq_a_meet_gw_a_meet",
+      "name": "",
+      "source": "a_meet",
+      "target": "gw_a_meet",
+      "condition": "",
+      "properties": "{}"
+    },
+    {
+      "id": "seq_gw_a_meet_end_1",
+      "name": "이 기회를 놓치면",
+      "source": "gw_a_meet",
+      "target": "end",
+      "condition": "이 기회를 놓치면",
+      "properties": "{\"conditionFunction\":\"company_sales_pipeline_a_meet_form: decision == 'lost'\",\"way\":\"reject\",\"share\":0.2,\"priority\":1}"
+    },
+    {
+      "id": "seq_gw_a_meet_a_propose_2",
+      "name": "제안할 만하면",
+      "source": "gw_a_meet",
+      "target": "a_propose",
+      "condition": "제안할 만하면",
+      "properties": "{\"conditionFunction\":\"company_sales_pipeline_a_meet_form: True\",\"way\":\"go\",\"share\":0.8,\"priority\":2,\"isDefault\":true}"
+    },
+    {
+      "id": "seq_a_propose_gw_a_propose",
+      "name": "",
+      "source": "a_propose",
+      "target": "gw_a_propose",
+      "condition": "",
+      "properties": "{}"
+    },
+    {
+      "id": "seq_gw_a_propose_end_1",
+      "name": "이 기회를 놓치면",
+      "source": "gw_a_propose",
+      "target": "end",
+      "condition": "이 기회를 놓치면",
+      "properties": "{\"conditionFunction\":\"company_sales_pipeline_a_propose_form: decision == 'lost'\",\"way\":\"reject\",\"share\":0.2,\"priority\":1}"
+    },
+    {
+      "id": "seq_gw_a_propose_a_quote_2",
+      "name": "고객이 조건을 이야기하면",
+      "source": "gw_a_propose",
+      "target": "a_quote",
+      "condition": "고객이 조건을 이야기하면",
+      "properties": "{\"conditionFunction\":\"company_sales_pipeline_a_propose_form: True\",\"way\":\"go\",\"share\":0.8,\"priority\":2,\"isDefault\":true}"
+    },
+    {
+      "id": "seq_a_quote_gw_a_quote",
+      "name": "",
+      "source": "a_quote",
+      "target": "gw_a_quote",
+      "condition": "",
+      "properties": "{}"
+    },
+    {
+      "id": "seq_gw_a_quote_a_contract_1",
+      "name": "기준 금액 안이면",
+      "source": "gw_a_quote",
+      "target": "a_contract",
+      "condition": "기준 금액 안이면",
+      "properties": "{\"conditionFunction\":\"company_sales_pipeline_a_quote_form: decision == 'contract'\",\"way\":\"go\",\"share\":0.5,\"priority\":1}"
+    },
+    {
+      "id": "seq_gw_a_quote_end_2",
+      "name": "이 기회를 놓치면",
+      "source": "gw_a_quote",
+      "target": "end",
+      "condition": "이 기회를 놓치면",
+      "properties": "{\"conditionFunction\":\"company_sales_pipeline_a_quote_form: decision == 'lost'\",\"way\":\"reject\",\"share\":0.2,\"priority\":2}"
+    },
+    {
+      "id": "seq_gw_a_quote_a_approve_3",
+      "name": "기준 금액을 넘으면",
+      "source": "gw_a_quote",
+      "target": "a_approve",
+      "condition": "기준 금액을 넘으면",
+      "properties": "{\"conditionFunction\":\"company_sales_pipeline_a_quote_form: True\",\"way\":\"go\",\"share\":0.3,\"priority\":3,\"isDefault\":true}"
+    },
+    {
+      "id": "seq_a_approve_gw_a_approve",
+      "name": "",
+      "source": "a_approve",
+      "target": "gw_a_approve",
+      "condition": "",
+      "properties": "{}"
+    },
+    {
+      "id": "seq_gw_a_approve_a_contract_1",
+      "name": "이 조건으로 가면",
+      "source": "gw_a_approve",
+      "target": "a_contract",
+      "condition": "이 조건으로 가면",
+      "properties": "{\"conditionFunction\":\"company_sales_pipeline_a_approve_form: decision == 'contract'\",\"way\":\"go\",\"share\":0.7,\"priority\":1,\"roles\":[\"영업 팀장\"]}"
+    },
+    {
+      "id": "seq_gw_a_approve_end_2",
+      "name": "이 기회를 놓치면",
+      "source": "gw_a_approve",
+      "target": "end",
+      "condition": "이 기회를 놓치면",
+      "properties": "{\"conditionFunction\":\"company_sales_pipeline_a_approve_form: decision == 'lost'\",\"way\":\"reject\",\"share\":0.1,\"priority\":2,\"roles\":[\"영업 팀장\"]}"
+    },
+    {
+      "id": "seq_gw_a_approve_a_quote_3",
+      "name": "조건을 바꿔야 하면",
+      "source": "gw_a_approve",
+      "target": "a_quote",
+      "condition": "조건을 바꿔야 하면",
+      "properties": "{\"conditionFunction\":\"company_sales_pipeline_a_approve_form: True\",\"way\":\"back\",\"share\":0.2,\"priority\":3,\"isDefault\":true,\"roles\":[\"영업 팀장\"]}"
+    },
+    {
+      "id": "seq_a_contract_gw_a_contract",
+      "name": "",
+      "source": "a_contract",
+      "target": "gw_a_contract",
+      "condition": "",
+      "properties": "{}"
+    },
+    {
+      "id": "seq_gw_a_contract_a_collect_1",
+      "name": "계약을 맺었으면",
+      "source": "gw_a_contract",
+      "target": "a_collect",
+      "condition": "계약을 맺었으면",
+      "properties": "{\"conditionFunction\":\"company_sales_pipeline_a_contract_form: decision == 'collect'\",\"way\":\"go\",\"share\":0.8,\"priority\":1,\"roles\":[\"영업 팀장\"]}"
+    },
+    {
+      "id": "seq_gw_a_contract_end_2",
+      "name": "이 기회를 놓치면",
+      "source": "gw_a_contract",
+      "target": "end",
+      "condition": "이 기회를 놓치면",
+      "properties": "{\"conditionFunction\":\"company_sales_pipeline_a_contract_form: decision == 'lost'\",\"way\":\"reject\",\"share\":0.1,\"priority\":2,\"roles\":[\"영업 팀장\"]}"
+    },
+    {
+      "id": "seq_gw_a_contract_a_quote_3",
+      "name": "조건이 바뀌면",
+      "source": "gw_a_contract",
+      "target": "a_quote",
+      "condition": "조건이 바뀌면",
+      "properties": "{\"conditionFunction\":\"company_sales_pipeline_a_contract_form: True\",\"way\":\"back\",\"share\":0.1,\"priority\":3,\"isDefault\":true,\"roles\":[\"영업 팀장\"]}"
+    },
+    {
+      "id": "seq_a_collect_gw_a_collect",
+      "name": "",
+      "source": "a_collect",
+      "target": "gw_a_collect",
+      "condition": "",
+      "properties": "{}"
+    },
+    {
+      "id": "seq_gw_a_collect_a_care_1",
+      "name": "잔금까지 받았으면",
+      "source": "gw_a_collect",
+      "target": "a_care",
+      "condition": "잔금까지 받았으면",
+      "properties": "{\"conditionFunction\":\"company_sales_pipeline_a_collect_form: decision == 'care'\",\"way\":\"go\",\"share\":0.4,\"priority\":1,\"roles\":[\"경영지원\"]}"
+    },
+    {
+      "id": "seq_gw_a_collect_a_collect_2",
+      "name": "남은 회차가 있으면",
+      "source": "gw_a_collect",
+      "target": "a_collect",
+      "condition": "남은 회차가 있으면",
+      "properties": "{\"conditionFunction\":\"company_sales_pipeline_a_collect_form: True\",\"way\":\"back\",\"share\":0.6,\"priority\":2,\"isDefault\":true,\"roles\":[\"경영지원\"]}"
+    },
+    {
+      "id": "seq_a_care_a_renew",
+      "name": "",
+      "source": "a_care",
+      "target": "a_renew",
+      "condition": "",
+      "properties": "{}"
+    },
+    {
+      "id": "seq_a_renew_gw_a_renew",
+      "name": "",
+      "source": "a_renew",
+      "target": "gw_a_renew",
+      "condition": "",
+      "properties": "{}"
+    },
+    {
+      "id": "seq_gw_a_renew_a_care_1",
+      "name": "이어 가면",
+      "source": "gw_a_renew",
+      "target": "a_care",
+      "condition": "이어 가면",
+      "properties": "{\"conditionFunction\":\"company_sales_pipeline_a_renew_form: decision == 'care'\",\"way\":\"back\",\"share\":0.4,\"priority\":1}"
+    },
+    {
+      "id": "seq_gw_a_renew_end_2",
+      "name": "여기서 마치면",
+      "source": "gw_a_renew",
+      "target": "end",
+      "condition": "여기서 마치면",
+      "properties": "{\"conditionFunction\":\"company_sales_pipeline_a_renew_form: True\",\"way\":\"finish\",\"share\":0.6,\"priority\":2,\"isDefault\":true}"
+    }
+  ]
+}

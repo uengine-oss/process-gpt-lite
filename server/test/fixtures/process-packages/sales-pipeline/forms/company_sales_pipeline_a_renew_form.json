@@ -1,0 +1,34 @@
+{
+  "id": "company_sales_pipeline_a_renew_form",
+  "step": "a_renew",
+  "fields": [
+    {
+      "key": "renew_amount",
+      "text": "갱신 금액(원)",
+      "type": "number"
+    },
+    {
+      "key": "renew_note",
+      "text": "고객의 말",
+      "type": "textarea"
+    },
+    {
+      "key": "decision",
+      "text": "결정",
+      "type": "radio",
+      "items": [
+        {
+          "care": "갱신"
+        },
+        {
+          "end": "갱신 안 함"
+        }
+      ]
+    },
+    {
+      "key": "decision_reason",
+      "text": "끝내는 까닭",
+      "type": "textarea"
+    }
+  ]
+}

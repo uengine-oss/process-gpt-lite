@@ -20,7 +20,7 @@ import { startStack, REPO } from '../../lib/localStack.js'
 import { startFakeCompletion } from '../../lib/fakeCompletion.js'
 
 test.describe.configure({ mode: 'serial' })
-const SHOTS = path.join(REPO, 'openspec/changes/process-kanban-sales-example/e2e')
+const SHOTS = path.join(REPO, 'e2e/test-results/shots/process-kanban-sales-example')
 const WIDE = { viewport: { width: 1280, height: 800 }, locale: 'ko-KR' }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR' }
 const NOWHERE = 'http://127.0.0.1:9'

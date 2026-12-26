@@ -222,8 +222,15 @@ export async function installPack(procKey, pack) {
   return { ok: true }
 }
 // where a process's data is, for whoever draws a link to it → {id, state, title, url} | null
-export async function linkFor(procKey, { kind = null } = {}) {
-  try { const a = kind ? { kind, key: String(procKey) } : await B.kindOf(procKey), p = await B.processOf(a.kind, a.key); return p?.binding_version ? { id: p.id, state: p.state, title: p.title, url: `/data?process=${p.id}` } : null } catch (e) { if (OB.missing(e)) return null; throw e }
+// user: drawn for one person — whoever keeps the process goes to its settings, the others to the statistics when one of its own is theirs to see
+export async function linkFor(procKey, { kind = null, user = null } = {}) {
+  try {
+    const a = kind ? { kind, key: String(procKey) } : await B.kindOf(procKey), p = await B.processOf(a.kind, a.key)
+    if (!p?.binding_version) return null
+    const at = { id: p.id, state: p.state, title: p.title, url: `/data?process=${p.id}` }
+    if (!user || AC.keeps(await AC.who(user), p.proc_kind, p.proc_key)) return at
+    return (await S.saved(user, { kind: p.proc_kind, key: p.proc_key })).length ? { ...at, url: '/data?tab=stats' } : null
+  } catch (e) { if (OB.missing(e)) return null; throw e }
 }
 export async function refsFor(user, x) { try { return await B.refsFor(user, x) } catch (e) { if (OB.missing(e)) return {}; throw e } }
 export const pick = async (user, tableId, opts = {}) => (opts.connection ? OUT.pickFar(user, opts.connection, tableId, opts) : R.pick(user, null, tableId, opts))

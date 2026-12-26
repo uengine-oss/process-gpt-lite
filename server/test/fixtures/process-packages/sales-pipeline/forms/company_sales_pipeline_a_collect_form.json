@@ -1,0 +1,72 @@
+{
+  "id": "company_sales_pipeline_a_collect_form",
+  "step": "a_collect",
+  "fields": [
+    {
+      "key": "instalment",
+      "text": "회차",
+      "type": "select",
+      "items": [
+        {
+          "계약금": "계약금"
+        },
+        {
+          "중도금": "중도금"
+        },
+        {
+          "잔금": "잔금"
+        }
+      ]
+    },
+    {
+      "key": "bill_amount",
+      "text": "이번 청구 금액(원)",
+      "type": "number"
+    },
+    {
+      "key": "due_on",
+      "text": "입금 기한",
+      "type": "date"
+    },
+    {
+      "key": "pay_status",
+      "text": "입금 상태",
+      "type": "select",
+      "items": [
+        {
+          "받음": "받음"
+        },
+        {
+          "예정": "예정"
+        },
+        {
+          "연체": "연체"
+        }
+      ]
+    },
+    {
+      "key": "invoice_doc",
+      "text": "청구 요청서",
+      "type": "file",
+      "format": "docx"
+    },
+    {
+      "key": "decision",
+      "text": "결정",
+      "type": "radio",
+      "items": [
+        {
+          "collect": "다음 회차"
+        },
+        {
+          "care": "모두 받음"
+        }
+      ]
+    },
+    {
+      "key": "decision_reason",
+      "text": "끝내는 까닭",
+      "type": "textarea"
+    }
+  ]
+}

@@ -175,7 +175,9 @@ export async function nextOf(view, row, { rows = [], theta, amount = null, judge
   if (outs.length <= 1) {
     const to = outs[0]?.to ?? END
     if (to === END) return { end: true, how: 'single' }
-    if ((done.get(to) || 0) >= maxRepeat) return { end: true, how: 'loop', why: `「${to}」${eul(to)} 이미 ${done.get(to)}번 했어요` }
+    // (counted since a person last chose the way: work they send back a fourth time is not the map going round by itself)
+    const again = rows.slice(Math.max(0, rows.findLastIndex((r) => r.via?.how === 'decided'))).filter((r) => ended(r) && r.task === to).length
+    if (again >= maxRepeat) return { end: true, how: 'loop', why: `「${to}」${eul(to)} 이미 ${again}번 했어요` }
     return { creates: [{ task: to, via: { how: 'single', from: x, p: outs[0].p, why: '이 흐름의 다음 단계예요', outs: list } }] }
   }
   const opts = { amount, texts, done, maxRepeat, textMatch: R.textMatch ?? 0.6 }

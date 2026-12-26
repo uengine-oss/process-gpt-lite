@@ -1,0 +1,16 @@
+{
+  "id": "company_software_factory_a_release_form",
+  "step": "a_release",
+  "fields": [
+    {
+      "key": "released_on",
+      "text": "반영한 날",
+      "type": "date"
+    },
+    {
+      "key": "release_note",
+      "text": "반영 확인",
+      "type": "textarea"
+    }
+  ]
+}

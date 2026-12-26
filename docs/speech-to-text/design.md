@@ -20,7 +20,7 @@
 ### 바꾼 것
 - **도구 서버**: 처음에는 공유 폴더 서버(`pgpt-folders`)에 도구를 넣었다. 그 뒤 사용자가 다음과 같이 결정했다: 「우리 라이트 LLM 쪽에서 전체적으로 에이전트들한테 그런 모델들을 공급해주는 [인터페이스가] SDK 에 없어」 → 「LiteLLM 모델 공통 도구」. 그래서 새 기본 도구 서버 `pgpt-models`(`/mcp/models`)를 만들었다. 모델 종류마다 표에 한 줄(종류 · LiteLLM 경로 · 기존 설정 이름 · 준비 여부 · 도구 · 실행)을 둔다. 지금은 받아쓰기 `transcribe_audio` 한 줄이며, 음성 만들기 · 임베딩 · 이미지 생성도 같은 자리에 더한다. `server/mcp/toolServers.js`의 목록에 넣었으므로 허브 묶음, `/api/config`의 `agentTools.models`, 운영 점검 D-AT-models가 함께 참조한다. Docker 설치판에는 `install/db/seed.sql`에 한 줄을 더했다.
 - **읽는 것(사람으로서)**: 도구를 호출할 때 사람의 토큰(`Bearer {{user_jwt}}`)으로 누구인지 확인한다. 주소는 이 배포 저장소의 객체로만 해석한다(`privateStore.objectOfUrl` — 서버의 주소와 office host가 내주는 주소). 그 사람의 것(`files`의 `pgpt-pro/<그 사람>/…`, 비공개 버킷의 `mail/<회사>/<그 사람>/…`)만 서버가 직접 읽는다. 주소 자체로는 요청하지 않는다(SSRF 없음). 작업 공간 경로 `/workspace/uploads/<그 사람>/<업로드>/<이름>`은 그 첨부의 저장소 사본으로 읽는다. 이 컴퓨터에 작업 공간이 있으면 링크를 따라간 실제 위치가 그 사람의 uploads 안에 있을 때만 읽는다. 공유 폴더 파일은 폴더 서버와 같은 규칙(구성원 · 참조 자리)으로 읽는다(`mcp/folders.js readFolderFile`, `folder_read`와 공유).
-- **형식 · 크기 · 시간**(`lib/speechFile.js`): 형식은 파일 내용으로 알아본다(`lib/fileSniff.js speechFormat` — 기존 서명에 AMR · MPEG-PS를 더함). ffmpeg가 있으면 소리만 16kHz 모노 WAV로 바꿔 10분(19MB)씩 나누고, 두 조각씩 받아쓴 뒤 `[분:초]`로 잇는다. 운영 서버 이미지(`install/docker/pgpt.Dockerfile`)에는 ffmpeg가 없다. 그래서 지원하는 형식이고 25MB 이하이면 그대로 보내고, 아니면 까닭과 나누는 방법을 알려 준다. 호출 전체는 240초(에이전트의 MCP 읽기 시간 300초 안), 한 번의 시도는 120초까지이다. 끝내지 못한 구간은 `missing`으로 알린다.
+- **형식 · 크기 · 시간**(`lib/speechFile.js`): 형식은 파일 내용으로 알아본다(`lib/fileSniff.js speechFormat` — 기존 서명에 AMR · MPEG-PS를 더함). ffmpeg가 있으면 소리만 16kHz 모노 WAV로 바꿔 10분(19MB)씩 나누고, 두 조각씩 받아쓴 뒤 `[분:초]`로 잇는다. 운영 서버 이미지(`install/docker/pgpt.Dockerfile`)에도 ffmpeg가 있다(2026-12-26, change company-process-examples). ffmpeg가 없는 설치에서는 지원하는 형식이고 25MB 이하이면 그대로 보내고, 아니면 까닭과 나누는 방법을 알려 준다. 호출 전체는 240초(에이전트의 MCP 읽기 시간 300초 안), 한 번의 시도는 120초까지이다. 끝내지 못한 구간은 `missing`으로 알린다.
 - **받아쓰기 모듈 일반화**(`lib/meetings/transcribe.js`): 형식(`ext` → `speech.<ext>`), 시도 시간(`timeoutMs`), 호출 마감 시각(`deadline` — 지나면 대체 모델을 부르지 않음)을 받는다. 실패에는 코드(`code` · `firstCode`)를 붙이고, 길이(`usage.seconds`)가 오면 돌려준다. 회의 · 입력창 받아쓰기는 이 값을 주지 않으므로 전과 같다.
 - **에이전트 안내**(`lib/agent.js`): 첨부 가운데 종류가 `audio/*` · `video/*`인 것이 있으면 메시지에 「녹음 · 영상 첨부 — 「이름」 file: "<주소>"…」 한 줄을 붙인다. 브라우저가 종류를 주지 않았거나 다른 종류를 주었으면, 올릴 때(`saveAttachment`) 파일 내용으로 확인한 종류를 쓴다. 사람이 쓴 말의 뜻은 읽지 않는다.
 - **진행 메모의 언어**(`lib/turnPlan.js notesInstruction`): 한국어 화면에서는 사람의 주 언어(`lib/mainLang.js`)를 밝혀, 메모도 답과 같은 언어로 쓰라는 지시를 그 언어로 붙인다(한국어는 한국어로, 다른 언어는 언어 이름을 밝힌 영어로). 영어 화면에서는 기존 영어 지시가 진행 메모를 다룬다. 쓴 뒤 번역하지 않는다.
@@ -59,5 +59,5 @@ Lite의 배포 워크플로(`.github/workflows/deploy.yml`)는 이미지를 만�
 
 ### 확인하지 못한 것
 - 운영 LiteLLM의 서비스 키가 이 용도의 `gpt-4o-mini-transcribe` · `whisper-1`을 실제로 허용하는지(런북의 2026-11-25 허용 목록에는 둘 다 있다), 실제 모델이 한국어 통화를 얼마나 정확히 받아쓰는지(이 개발 환경의 OpenAI 키는 만료됨). 운영에 반영한 뒤 `/lite/api/config`의 `transcribe.ok`와 실제 녹음으로 확인한다.
-- 운영 이미지에 ffmpeg를 넣을지: 넣지 않으면 25MB(보통 20분 안쪽)를 넘는 녹음은 나눠 올려야 한다.
+- 운영 이미지에 ffmpeg를 넣을지: 넣었다(2026-12-26, change company-process-examples — 영상 초안의 mp4 변환과 함께 쓴다). ffmpeg가 없는 설치에서는 25MB(보통 20분 안쪽)를 넘는 녹음을 나눠 올려야 한다.
 - 로컬 mcp-hub에 `pgpt-models`가 등록되어 있지 않으면 로컬의 `agentTools.models`는 `hub-filtered`로 인해 거짓이 된다.

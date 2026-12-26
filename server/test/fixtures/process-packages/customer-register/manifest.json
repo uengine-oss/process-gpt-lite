@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "componentId": "customer-register",
+  "name": "고객사 등록",
+  "version": "1.0.0",
+  "icon": "🏢",
+  "description": "새 고객사를 한 번 등록해 두고, 다른 업무의 고객 칸에서는 여기서 등록한 고객을 고른다",
+  "category": "고객",
+  "tags": [
+    "고객",
+    "기준 정보"
+  ],
+  "author": "uEngine",
+  "dependencies": {
+    "packages": []
+  }
+}

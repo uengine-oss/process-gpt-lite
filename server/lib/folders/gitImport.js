@@ -196,9 +196,10 @@ export const remoteArgs = (t) => ['-c', 'protocol.allow=never', '-c', `protocol.
 // git, its stderr streamed (a fetch's progress), stopped at a time limit or when ctl.stop(why) is called
 export function runGit(cwd, args, { env, timeoutMs, onErr, ctl = {} } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn('git', [...G.baseArgs(), ...args], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
+    // (a group of its own: git talks to the remote through a helper process, and killing git alone leaves that one waiting on the remote with our pipes open)
+    const group = process.platform !== 'win32', child = spawn('git', [...G.baseArgs(), ...args], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: group })
     let out = '', errText = '', stopped = null
-    const stop = (why) => { if (!stopped) { stopped = why; try { child.kill('SIGKILL') } catch { /* gone */ } } }
+    const stop = (why) => { if (!stopped) { stopped = why; try { if (group && child.pid) process.kill(-child.pid, 'SIGKILL'); else child.kill('SIGKILL') } catch { /* gone */ } } }
     ctl.stop = stop
     const timer = setTimeout(() => stop('timeout'), timeoutMs)
     child.stdout.on('data', (d) => { if (out.length < 8 * MB) out += d })

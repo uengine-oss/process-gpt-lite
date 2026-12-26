@@ -112,7 +112,7 @@ async function submit(values, a2ui = null, reason = '', way = null) {
     <OntoCheckpoints ref="listEl" v-model="checked" :items="items" :check="check" :blocked="blocked" />
     <StepDocument v-if="data.doc" ref="docEl" :doc="data.doc" :todo-id="data.todo.id" :may="data.may?.document" class="outs-top" @changed="load()" @help="(a) => help?.open(a)" />
     <template v-if="data.uiPlain && !plain">
-      <StepScreen :screen="data" :form="data.form" :values="data.values" :busy="busy" :view-only="!mine" :off="mine && data.doc?.state === 'drafting' ? '에이전트가 초안을 다 쓰면 결정할 수 있어요.' : ''" card :title="data.todo.activity_name" :subtitle="data.instName"
+      <StepScreen :screen="data" :form="data.form" :doc-key="data.doc?.key || ''" :values="data.values" :busy="busy" :view-only="!mine" :off="mine && data.doc?.state === 'drafting' ? '에이전트가 초안을 다 쓰면 결정할 수 있어요.' : ''" card :title="data.todo.activity_name" :subtitle="data.instName"
         @submit="(e) => submit(e.values, e.a2ui, e.reason, e.way)" @help="(a) => help?.open(a)" @failed="plain = true" />
       <p v-if="!mine && data.may?.decide?.why" class="hint" data-no-i18n data-test="todo-not-mine">{{ data.may.decide.why }}</p>
       <PermitHelp v-if="!mine || data.locked?.length" ref="help" :may="data.may || {}" class="help" />

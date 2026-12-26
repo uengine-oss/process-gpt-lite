@@ -1,0 +1,35 @@
+{
+  "id": "company_customer_support_a_learn_form",
+  "step": "a_learn",
+  "fields": [
+    {
+      "key": "prevention",
+      "text": "다시 생기지 않게 할 일",
+      "type": "textarea"
+    },
+    {
+      "key": "knowledge_doc",
+      "text": "지식 문서 초안",
+      "type": "file",
+      "format": "docx"
+    },
+    {
+      "key": "decision",
+      "text": "결정",
+      "type": "radio",
+      "items": [
+        {
+          "keep": "지식에 반영"
+        },
+        {
+          "skip": "반영 안 함"
+        }
+      ]
+    },
+    {
+      "key": "decision_reason",
+      "text": "끝내는 까닭",
+      "type": "textarea"
+    }
+  ]
+}

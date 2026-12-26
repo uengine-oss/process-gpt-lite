@@ -1,0 +1,16 @@
+{
+  "id": "company_sales_pipeline_a_care_form",
+  "step": "a_care",
+  "fields": [
+    {
+      "key": "care_until",
+      "text": "유지보수가 끝나는 날",
+      "type": "date"
+    },
+    {
+      "key": "care_note",
+      "text": "고객 상황",
+      "type": "textarea"
+    }
+  ]
+}

@@ -1,0 +1,268 @@
+{
+  "ops": [
+    {
+      "op": "add_table",
+      "id": "t-customer",
+      "name": "customers",
+      "label": "고객",
+      "desc": "우리와 거래하거나 거래를 이야기하는 회사",
+      "see": "team",
+      "title": "customer-name",
+      "columns": [
+        {
+          "id": "customer-name",
+          "name": "name",
+          "label": "고객사 이름",
+          "kind": "text",
+          "required": true,
+          "sensitive": false
+        },
+        {
+          "id": "customer-industry",
+          "name": "industry",
+          "label": "업종",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "제조",
+              "label": "제조"
+            },
+            {
+              "value": "유통 · 물류",
+              "label": "유통 · 물류"
+            },
+            {
+              "value": "건설",
+              "label": "건설"
+            },
+            {
+              "value": "서비스",
+              "label": "서비스"
+            },
+            {
+              "value": "공공",
+              "label": "공공"
+            },
+            {
+              "value": "그 밖",
+              "label": "그 밖"
+            }
+          ],
+          "sensitive": false
+        },
+        {
+          "id": "customer-site",
+          "name": "site",
+          "label": "주소 · 대표 현장",
+          "kind": "text",
+          "sensitive": false
+        },
+        {
+          "id": "customer-contact_name",
+          "name": "contact_name",
+          "label": "담당자",
+          "kind": "text",
+          "sensitive": true
+        },
+        {
+          "id": "customer-contact",
+          "name": "contact",
+          "label": "연락처",
+          "kind": "text",
+          "sensitive": true
+        },
+        {
+          "id": "customer-grade",
+          "name": "grade",
+          "label": "등급",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "핵심",
+              "label": "핵심"
+            },
+            {
+              "value": "일반",
+              "label": "일반"
+            },
+            {
+              "value": "새 고객",
+              "label": "새 고객"
+            }
+          ],
+          "sensitive": false
+        },
+        {
+          "id": "customer-terms",
+          "name": "terms",
+          "label": "결제 조건",
+          "kind": "text",
+          "sensitive": true
+        },
+        {
+          "id": "customer-state",
+          "name": "state",
+          "label": "거래 상태",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "이야기 중",
+              "label": "이야기 중"
+            },
+            {
+              "value": "거래 중",
+              "label": "거래 중"
+            },
+            {
+              "value": "거래 안 함",
+              "label": "거래 안 함",
+              "ended": true
+            }
+          ],
+          "sensitive": false
+        },
+        {
+          "id": "customer-checked",
+          "name": "checked",
+          "label": "정보 확인",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "ok",
+              "label": "확인함"
+            },
+            {
+              "value": "redo",
+              "label": "다시 적는 중"
+            }
+          ],
+          "sensitive": false
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "step": "a_register",
+      "source": "name",
+      "table": "t-customer",
+      "column": "customer-name"
+    },
+    {
+      "step": "a_register",
+      "source": "industry",
+      "table": "t-customer",
+      "column": "customer-industry"
+    },
+    {
+      "step": "a_register",
+      "source": "site",
+      "table": "t-customer",
+      "column": "customer-site"
+    },
+    {
+      "step": "a_register",
+      "source": "contact_name",
+      "table": "t-customer",
+      "column": "customer-contact_name"
+    },
+    {
+      "step": "a_register",
+      "source": "contact",
+      "table": "t-customer",
+      "column": "customer-contact"
+    },
+    {
+      "step": "a_check",
+      "source": "grade",
+      "table": "t-customer",
+      "column": "customer-grade"
+    },
+    {
+      "step": "a_check",
+      "source": "state",
+      "table": "t-customer",
+      "column": "customer-state"
+    },
+    {
+      "step": "a_check",
+      "source": "terms",
+      "table": "t-customer",
+      "column": "customer-terms"
+    },
+    {
+      "step": "a_check",
+      "source": "decision",
+      "table": "t-customer",
+      "column": "customer-checked"
+    }
+  ],
+  "tables": {
+    "t-customer": {
+      "rows": "case"
+    }
+  },
+  "owns": [
+    "t-customer"
+  ],
+  "ignored": [
+    {
+      "step": "a_check",
+      "source": "check_note"
+    },
+    {
+      "step": "a_check",
+      "source": "decision_reason"
+    }
+  ],
+  "queries": [
+    {
+      "name": "거래 상태별 고객 수",
+      "plan": {
+        "table": "t-customer",
+        "measures": [
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "customer-state"
+          }
+        ]
+      }
+    },
+    {
+      "name": "등급별 고객 수",
+      "plan": {
+        "table": "t-customer",
+        "measures": [
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "customer-grade"
+          }
+        ]
+      }
+    },
+    {
+      "name": "업종별 고객 수",
+      "plan": {
+        "table": "t-customer",
+        "measures": [
+          {
+            "op": "count"
+          }
+        ],
+        "group": [
+          {
+            "column": "customer-industry"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -30,7 +30,7 @@ const close = () => (closeInstance ? closeInstance() : router.push('/routines'))
 // open that page (GET /me features.companyData): only its no hides the tab, so it does not come and go while /me is on its way
 const hasData = computed(() => app.me?.features?.companyData !== false)
 const tab = computed(() => (route.path.startsWith('/team-activity') ? 'team' : route.path.startsWith('/folders') ? 'folders'
-  : app.mode === 'routine' || route.path.startsWith('/routines') || route.path.startsWith('/improve') || route.path.startsWith('/process-map') || route.path.startsWith('/boards') || route.path.startsWith('/data') ? (hasData.value && route.path.startsWith('/data') ? 'data' : 'routine')
+  : app.mode === 'routine' || route.path.startsWith('/routines') || route.path.startsWith('/improve') || route.path.startsWith('/process-map') || route.path.startsWith('/boards') || route.path.startsWith('/data') || route.path.startsWith('/packages') ? (hasData.value && route.path.startsWith('/data') ? 'data' : 'routine')
   : app.mode === 'project' ? 'project' : narrow.value && app.dockOpen ? 'home' : 'chat'))
 const tabs = computed(() => [...(narrow.value ? [{ id: 'home', label: '홈' }] : []), { id: 'chat', label: '채팅' }, { id: 'project', label: '프로젝트' }, { id: 'team', label: '팀' }, { id: 'folders', label: '지식' }, { id: 'routine', label: '프로세스' }, ...(hasData.value ? [{ id: 'data', label: '데이터' }] : [])])
 function go(id) {

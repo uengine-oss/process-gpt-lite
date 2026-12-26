@@ -1,0 +1,78 @@
+{
+  "id": "company_sales_pipeline_a_propose_form",
+  "step": "a_propose",
+  "fields": [
+    {
+      "key": "solution",
+      "text": "제안 내용",
+      "type": "textarea"
+    },
+    {
+      "key": "amount",
+      "text": "제안 금액(원)",
+      "type": "number"
+    },
+    {
+      "key": "delivery_plan",
+      "text": "일정",
+      "type": "text"
+    },
+    {
+      "key": "next_action",
+      "text": "다음에 할 일",
+      "type": "text"
+    },
+    {
+      "key": "lost_type",
+      "text": "실주 유형(실주일 때만)",
+      "type": "select",
+      "items": [
+        {
+          "가격": "가격"
+        },
+        {
+          "일정": "일정"
+        },
+        {
+          "경쟁사 선택": "경쟁사 선택"
+        },
+        {
+          "예산 없음": "예산 없음"
+        },
+        {
+          "요구와 맞지 않음": "요구와 맞지 않음"
+        },
+        {
+          "연락이 끊김": "연락이 끊김"
+        },
+        {
+          "그 밖": "그 밖"
+        }
+      ]
+    },
+    {
+      "key": "proposal_deck",
+      "text": "제안서",
+      "type": "file",
+      "format": "pptx"
+    },
+    {
+      "key": "decision",
+      "text": "결정",
+      "type": "radio",
+      "items": [
+        {
+          "negotiate": "협상으로"
+        },
+        {
+          "lost": "실주"
+        }
+      ]
+    },
+    {
+      "key": "decision_reason",
+      "text": "끝내는 까닭",
+      "type": "textarea"
+    }
+  ]
+}

@@ -1,0 +1,399 @@
+{
+  "processDefinitionId": "company_customer_support",
+  "processDefinitionName": "CS 관리",
+  "description": "고객 문의를 받아 원인을 찾고 답변과 조치를 내고, 현장에서 해결을 확인해 지식으로 남긴다",
+  "data": [],
+  "skills": [],
+  "roles": [
+    {
+      "name": "CS 담당",
+      "origin": "created",
+      "default": "",
+      "endpoint": "",
+      "resolutionRule": "문의를 받고 답변을 확인해 보내는 사람"
+    },
+    {
+      "name": "분석 담당",
+      "origin": "created",
+      "default": "",
+      "endpoint": "",
+      "resolutionRule": "원인을 찾는 쪽 — 에이전트를 고르면 에이전트가 하고, 사람을 고르면 그 사람이 한다"
+    },
+    {
+      "name": "현장 담당",
+      "origin": "created",
+      "default": "",
+      "endpoint": "",
+      "resolutionRule": "현장에서 조치하고 결과를 확인하는 사람"
+    },
+    {
+      "name": "CS 리드",
+      "origin": "created",
+      "default": "",
+      "endpoint": "",
+      "resolutionRule": "해결한 것을 지식으로 남길지 정하는 사람"
+    }
+  ],
+  "events": [
+    {
+      "id": "start",
+      "name": "시작",
+      "type": "startEvent",
+      "process": "company_customer_support",
+      "role": "CS 담당",
+      "trigger": "",
+      "properties": "{}",
+      "description": ""
+    },
+    {
+      "id": "end",
+      "name": "끝",
+      "type": "endEvent",
+      "process": "company_customer_support",
+      "role": "CS 담당",
+      "trigger": "",
+      "properties": "{}",
+      "description": ""
+    }
+  ],
+  "gateways": [
+    {
+      "id": "gw_a_answer",
+      "name": "이대로 보내나",
+      "type": "exclusiveGateway",
+      "process": "company_customer_support"
+    },
+    {
+      "id": "gw_a_field",
+      "name": "해결됐나",
+      "type": "exclusiveGateway",
+      "process": "company_customer_support"
+    },
+    {
+      "id": "gw_a_learn",
+      "name": "지식으로 남기나",
+      "type": "exclusiveGateway",
+      "process": "company_customer_support"
+    }
+  ],
+  "activities": [
+    {
+      "id": "a_ticket",
+      "name": "문의 접수",
+      "role": "CS 담당",
+      "tool": "formHandler:company_customer_support_a_ticket_form",
+      "type": "userTask",
+      "agent": null,
+      "skills": [],
+      "process": "company_customer_support",
+      "duration": 1,
+      "agentMode": "none",
+      "orchestration": null,
+      "inputData": [],
+      "outputData": [
+        "문의 접수"
+      ],
+      "properties": "{}",
+      "attachments": [],
+      "checkpoints": [],
+      "description": "고객이 겪는 문제를 적는다",
+      "instruction": "고객의 말을 그대로 적고, 언제부터 · 어디에서 · 얼마나 자주인지 덧붙인다. 사진이나 기록 파일이 있으면 붙인다.",
+      "attachedEvents": [],
+      "customProperties": []
+    },
+    {
+      "id": "a_analyze",
+      "name": "원인 분석",
+      "role": "분석 담당",
+      "tool": "formHandler:company_customer_support_a_analyze_form",
+      "type": "userTask",
+      "agent": null,
+      "skills": [
+        "cause-analysis"
+      ],
+      "process": "company_customer_support",
+      "duration": 1,
+      "agentMode": "none",
+      "orchestration": null,
+      "inputData": [],
+      "outputData": [
+        "원인 분석"
+      ],
+      "properties": "{}",
+      "attachments": [],
+      "checkpoints": [],
+      "description": "비슷한 문의와 지식을 찾아 원인 후보와 고객에게 물을 것을 남긴다",
+      "instruction": "원인 후보마다 근거를 적는다. 확실하지 않으면 확실하지 않다고 적는다. 입력에 없는 사실은 지어내지 않고 「[확인 필요]」로 둔다.",
+      "attachedEvents": [],
+      "customProperties": []
+    },
+    {
+      "id": "a_confirm",
+      "name": "확인 필요",
+      "role": "CS 담당",
+      "tool": "formHandler:company_customer_support_a_confirm_form",
+      "type": "userTask",
+      "agent": null,
+      "skills": [],
+      "process": "company_customer_support",
+      "duration": 1,
+      "agentMode": "none",
+      "orchestration": null,
+      "inputData": [],
+      "outputData": [
+        "확인 필요"
+      ],
+      "properties": "{}",
+      "attachments": [],
+      "checkpoints": [],
+      "description": "분석이 물은 것을 고객에게 확인해 적는다",
+      "instruction": "현장에서 실패해 돌아왔으면 현장 결과를 먼저 읽고, 무엇이 달랐는지 확인한다. 조치 안내서에는 준비물, 순서, 확인 방법, 안 될 때 할 일을 적는다.",
+      "attachedEvents": [],
+      "customProperties": [],
+      "outputs": [
+        {
+          "name": "조치 안내서",
+          "format": "docx",
+          "key": "fix_guide"
+        }
+      ]
+    },
+    {
+      "id": "a_answer",
+      "name": "답변 · 조치안 검토",
+      "role": "CS 담당",
+      "tool": "formHandler:company_customer_support_a_answer_form",
+      "type": "userTask",
+      "agent": null,
+      "skills": [
+        "cs-reply-writing"
+      ],
+      "process": "company_customer_support",
+      "duration": 1,
+      "agentMode": "none",
+      "orchestration": null,
+      "inputData": [],
+      "outputData": [
+        "답변 · 조치안 검토"
+      ],
+      "properties": "{}",
+      "attachments": [],
+      "checkpoints": [
+        "고객이 물은 것에 모두 답했다",
+        "확실하지 않은 원인을 단정하지 않았다"
+      ],
+      "description": "답변 초안을 확인해 고객에게 보낸다",
+      "instruction": "답변문은 고객이 읽는 말로 쓴다. 겪은 문제, 원인, 할 일, 언제까지, 연락할 곳 순서로 적는다. 고칠 것이 있으면 적고 「다시 써 달라」를 고른다. 보내는 것은 사람이다. 입력에 없는 사실은 지어내지 않고 「[확인 필요]」로 둔다.",
+      "attachedEvents": [],
+      "customProperties": [],
+      "outputs": [
+        {
+          "name": "답변문",
+          "format": "docx",
+          "key": "reply_doc",
+          "auto": true
+        }
+      ]
+    },
+    {
+      "id": "a_field",
+      "name": "현장 적용",
+      "role": "현장 담당",
+      "tool": "formHandler:company_customer_support_a_field_form",
+      "type": "userTask",
+      "agent": null,
+      "skills": [],
+      "process": "company_customer_support",
+      "duration": 1,
+      "agentMode": "none",
+      "orchestration": null,
+      "inputData": [],
+      "outputData": [
+        "현장 적용"
+      ],
+      "properties": "{}",
+      "attachments": [],
+      "checkpoints": [
+        "고객이 직접 확인했다"
+      ],
+      "description": "조치하고 고객과 함께 결과를 확인한다",
+      "instruction": "고객이 다시 해 보고 되는 것을 확인했을 때만 「해결」을 고른다.",
+      "attachedEvents": [],
+      "customProperties": []
+    },
+    {
+      "id": "a_learn",
+      "name": "지식 반영 검토",
+      "role": "CS 리드",
+      "tool": "formHandler:company_customer_support_a_learn_form",
+      "type": "userTask",
+      "agent": null,
+      "skills": [
+        "knowledge-article-writing"
+      ],
+      "process": "company_customer_support",
+      "duration": 1,
+      "agentMode": "none",
+      "orchestration": null,
+      "inputData": [],
+      "outputData": [
+        "지식 반영 검토"
+      ],
+      "properties": "{}",
+      "attachments": [],
+      "checkpoints": [
+        "고객과 사람을 알 수 있는 말이 없다"
+      ],
+      "description": "다음에 쓸 지식으로 남길지 정한다",
+      "instruction": "지식 문서에는 증상, 원인, 조치 순서, 다시 생기지 않게 할 일을 적는다. 고객사 · 사람 · 현장 이름은 적지 않는다. 입력에 없는 사실은 지어내지 않고 「[확인 필요]」로 둔다.",
+      "attachedEvents": [],
+      "customProperties": [],
+      "outputs": [
+        {
+          "name": "지식 문서 초안",
+          "format": "docx",
+          "key": "knowledge_doc",
+          "auto": true
+        }
+      ]
+    },
+    {
+      "id": "a_publish",
+      "name": "지식 등록",
+      "role": "CS 담당",
+      "tool": "formHandler:company_customer_support_a_publish_form",
+      "type": "userTask",
+      "agent": null,
+      "skills": [],
+      "process": "company_customer_support",
+      "duration": 1,
+      "agentMode": "none",
+      "orchestration": null,
+      "inputData": [],
+      "outputData": [
+        "지식 등록"
+      ],
+      "properties": "{}",
+      "attachments": [],
+      "checkpoints": [],
+      "description": "확인한 지식 문서를 회사 지식에 넣는다",
+      "instruction": "회사 지식에 넣고 어디에 두었는지 적는다.",
+      "attachedEvents": [],
+      "customProperties": []
+    }
+  ],
+  "sequences": [
+    {
+      "id": "seq_start_a_ticket",
+      "name": "",
+      "source": "start",
+      "target": "a_ticket",
+      "condition": "",
+      "properties": "{}"
+    },
+    {
+      "id": "seq_a_ticket_a_analyze",
+      "name": "",
+      "source": "a_ticket",
+      "target": "a_analyze",
+      "condition": "",
+      "properties": "{}"
+    },
+    {
+      "id": "seq_a_analyze_a_confirm",
+      "name": "",
+      "source": "a_analyze",
+      "target": "a_confirm",
+      "condition": "",
+      "properties": "{}"
+    },
+    {
+      "id": "seq_a_confirm_a_answer",
+      "name": "",
+      "source": "a_confirm",
+      "target": "a_answer",
+      "condition": "",
+      "properties": "{}"
+    },
+    {
+      "id": "seq_a_answer_gw_a_answer",
+      "name": "",
+      "source": "a_answer",
+      "target": "gw_a_answer",
+      "condition": "",
+      "properties": "{}"
+    },
+    {
+      "id": "seq_gw_a_answer_a_field_1",
+      "name": "답변을 보냈으면",
+      "source": "gw_a_answer",
+      "target": "a_field",
+      "condition": "답변을 보냈으면",
+      "properties": "{\"conditionFunction\":\"company_customer_support_a_answer_form: decision == 'send'\",\"way\":\"go\",\"share\":0.8,\"priority\":1,\"roles\":[\"CS 담당\"]}"
+    },
+    {
+      "id": "seq_gw_a_answer_a_answer_2",
+      "name": "답변을 고쳐야 하면",
+      "source": "gw_a_answer",
+      "target": "a_answer",
+      "condition": "답변을 고쳐야 하면",
+      "properties": "{\"conditionFunction\":\"company_customer_support_a_answer_form: True\",\"way\":\"back\",\"share\":0.2,\"priority\":2,\"isDefault\":true,\"roles\":[\"CS 담당\"]}"
+    },
+    {
+      "id": "seq_a_field_gw_a_field",
+      "name": "",
+      "source": "a_field",
+      "target": "gw_a_field",
+      "condition": "",
+      "properties": "{}"
+    },
+    {
+      "id": "seq_gw_a_field_a_learn_1",
+      "name": "문제가 없어졌으면",
+      "source": "gw_a_field",
+      "target": "a_learn",
+      "condition": "문제가 없어졌으면",
+      "properties": "{\"conditionFunction\":\"company_customer_support_a_field_form: decision == 'solved'\",\"way\":\"go\",\"share\":0.8,\"priority\":1,\"roles\":[\"현장 담당\"]}"
+    },
+    {
+      "id": "seq_gw_a_field_a_confirm_2",
+      "name": "그대로면",
+      "source": "gw_a_field",
+      "target": "a_confirm",
+      "condition": "그대로면",
+      "properties": "{\"conditionFunction\":\"company_customer_support_a_field_form: True\",\"way\":\"back\",\"share\":0.2,\"priority\":2,\"isDefault\":true,\"roles\":[\"현장 담당\"]}"
+    },
+    {
+      "id": "seq_a_learn_gw_a_learn",
+      "name": "",
+      "source": "a_learn",
+      "target": "gw_a_learn",
+      "condition": "",
+      "properties": "{}"
+    },
+    {
+      "id": "seq_gw_a_learn_end_1",
+      "name": "남길 것이 없으면",
+      "source": "gw_a_learn",
+      "target": "end",
+      "condition": "남길 것이 없으면",
+      "properties": "{\"conditionFunction\":\"company_customer_support_a_learn_form: decision == 'skip'\",\"way\":\"reject\",\"share\":0.2,\"priority\":1,\"roles\":[\"CS 리드\"]}"
+    },
+    {
+      "id": "seq_gw_a_learn_a_publish_2",
+      "name": "다음에도 쓸모 있으면",
+      "source": "gw_a_learn",
+      "target": "a_publish",
+      "condition": "다음에도 쓸모 있으면",
+      "properties": "{\"conditionFunction\":\"company_customer_support_a_learn_form: True\",\"way\":\"go\",\"share\":0.8,\"priority\":2,\"isDefault\":true,\"roles\":[\"CS 리드\"]}"
+    },
+    {
+      "id": "seq_a_publish_end",
+      "name": "",
+      "source": "a_publish",
+      "target": "end",
+      "condition": "",
+      "properties": "{}"
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "id": "company_customer_support_a_field_form",
+  "step": "a_field",
+  "fields": [
+    {
+      "key": "field_result",
+      "text": "한 일과 결과",
+      "type": "textarea"
+    },
+    {
+      "key": "visited_on",
+      "text": "적용한 날",
+      "type": "date"
+    },
+    {
+      "key": "decision",
+      "text": "결정",
+      "type": "radio",
+      "items": [
+        {
+          "solved": "해결"
+        },
+        {
+          "failed": "실패"
+        }
+      ]
+    },
+    {
+      "key": "decision_reason",
+      "text": "끝내는 까닭",
+      "type": "textarea"
+    }
+  ]
+}
