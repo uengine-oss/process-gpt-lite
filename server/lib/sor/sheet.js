@@ -19,7 +19,8 @@ import { threeWay } from './merge.js'
 
 const ID = '_id', META = '_data', MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 export const MAX = 20_000
-const columnsFor = (t) => own(t).filter((c) => !c.sensitive && c.kind !== 'other')
+// (a reference is written as the name of its row: where that name is sensitive, the reference stays out of the file as well)
+const columnsFor = ({ t, cat }) => own(t).filter((c) => !c.sensitive && c.kind !== 'other' && !(c.ref && titleOf(tableOf(cat, c.ref.table))?.sensitive))
 const readOnlyKind = (c) => c.kind === 'file' || c.kind === 'person' || c.far
 const day9 = (v) => { const d = new Date(new Date(v).getTime() + 9 * 3600_000); return d.toISOString().slice(0, 16).replace('T', ' ') }
 
@@ -41,7 +42,7 @@ const cellText = X.cellText
 const plain = (v) => { const x = cellText(v); return x instanceof Date ? x.toISOString().slice(0, x.toISOString().slice(11, 19) === '00:00:00' ? 10 : 16).replace('T', ' ') : typeof x === 'string' ? x.trim() : x }
 // (a word that a spreadsheet would run as a formula is written as text: exceljs keeps strings as strings)
 async function rowsOf(user, a) {
-  const params = [], cond = a.may.sees === 'case' ? `where ${AC.mineSql(a.conn, a.t, a.w, 's', params)}` : '', cols = columnsFor(a.t)
+  const params = [], cond = a.may.sees === 'case' ? `where ${AC.mineSql(a.conn, a.t, a.w, 's', params)}` : '', cols = columnsFor(a)
   return DB.tx(a.conn, { readOnly: true, statementMs: 20_000, snapshot: true }, async (c) => {
     const key = a.conn.kind === 'outside' ? (a.t.key ? `s.${quoted(a.t.key)}::text` : 'null') : 's.id::text'
     const { rows } = await c.query(`select ${key} as "id"${cols.length ? `, ${selectList(cols, 's.')}` : ''} from ${at(a.cat, a.t)} s ${cond} order by ${a.conn.kind === 'outside' ? '1' : 's.created_at, s.id'} limit ${MAX + 1}`, params)
@@ -65,7 +66,7 @@ export async function build(user, a) {
   const meta = wb.addWorksheet(META, { state: 'veryHidden' })
   meta.addRow([JSON.stringify({ v: 1, table: a.t.id, columns: cols.map((c) => ({ id: c.id, label: c.label })) })])
   for (const r of cells) meta.addRow(r)
-  return { buf: await X.bookBuffer(wb), count: rows.length, hidden: own(a.t).filter((c) => c.sensitive).map((c) => c.label), locked: cols.filter(readOnlyKind).map((c) => c.label) }
+  return { buf: await X.bookBuffer(wb), count: rows.length, hidden: own(a.t).filter((c) => c.kind !== 'other' && !cols.includes(c)).map((c) => c.label), locked: cols.filter(readOnlyKind).map((c) => c.label) }
 }
 const fileName = (a) => `${a.t.label}.xlsx`.replace(/[\\/:*?"<>|]+/g, ' ')
 export async function download(user, connId, tableId) { const a = await R.open(user, connId, tableId), b = await build(user, a); return { buf: b.buf, name: fileName(a), mime: MIME } }
@@ -109,7 +110,7 @@ async function reader(user, a, cols, words) {
       const p = [list], cond = may.sees === 'case' ? ` and ${AC.mineSql(a.conn, to, a.w, 's', p)}` : ''
       for (const r of (await DB.tx(a.conn, { readOnly: true }, (x) => x.query(`select btrim(${show(title, 's.')}::text) as name, count(*)::int as n, min(s.id::text) as id from ${at(a.cat, to)} s where btrim(${show(title, 's.')}::text) = any($1)${cond} group by 1`, p))).rows) got.set(r.name, r)
     }
-    refs.set(c.id, { got, label: to?.label || '' })
+    refs.set(c.id, { got, label: may && may.sees !== 'none' ? to.label : c.label })
   }
   return (c, v) => {
     if (v === '' || v === null || v === undefined) return { ok: true, value: null }
@@ -138,7 +139,7 @@ export async function save(user, connId, tableId, buf, { opened = null, removes 
   for (let r = ws.rowCount; r >= 2; r--) if (ws.getRow(r).values.some((v) => cellText(v) !== '')) { last = r; break }
   if (extra.some((c) => { for (let r = 1; r <= last; r++) if (cellText(ws.getRow(r).getCell(c).value) !== '') return true; return false })) throw reopen('테이블에 없는 열이 생겼어요. 열은 테이블 그림에서 더해요. 그 열을 지우거나 시트를 다시 열어 주세요.', "There is a column the table doesn't have. Add columns on the diagram; remove it or open the sheet again.")
   // a column that is gone, or became sensitive, since the file was made is not taken from it
-  const use = meta.columns.map((x) => ({ ...x, c: columnOf(a.t, x.id) })).filter((x) => x.c && !x.c.sensitive && !readOnlyKind(x.c))
+  const use = meta.columns.map((x) => ({ ...x, c: columnOf(a.t, x.id) })).filter((x) => columnsFor(a).includes(x.c) && !readOnlyKind(x.c))
   const rows = []
   for (let r = 2; r <= last; r++) { const row = ws.getRow(r), vals = Object.fromEntries(use.map((x) => [x.id, plain(row.getCell(head.get(x.label)).value)])); const id = String(cellText(row.getCell(head.get(ID)).value)).trim(); if (Object.values(vals).some((v) => v !== '' && v !== false)) rows.push({ id: UUID.test(id) ? id : null, vals, at: r }) }
   const read = await reader(user, a, use.map((x) => x.c), (c) => [...rows.map((r) => r.vals[c.id]), ...[...meta.base.values()].map((b) => b[c.id])])

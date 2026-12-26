@@ -210,7 +210,7 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
   })
   if (hooks.afterCommit) await hooks.afterCommit()
   await q(`update pro_sor_outbox set state=$4, payload=case when $4='held' then payload end, sent_at=now() where process_id=$1 and todo_id=$2 and rev=$3`, [p.id, item.todo_id, item.rev, held.length ? 'held' : 'sent'])
-  for (const e of joined) { await q(`update pro_sor_outbox set state='sent', payload=null, sent_at=now() where process_id=$1 and todo_id=$2 and rev=$3`, [p.id, e.todo_id, e.rev]); await q(`update pro_sor_issues set state='done', answered_at=now() where tenant_id=$1 and kind='need' and key like $2 and state='open'`, [p.tenant_id, `${e.key}:%`]) }
+  for (const e of joined) { await q(`update pro_sor_outbox set state='sent', payload=null, sent_at=now() where process_id=$1 and todo_id=$2 and rev=$3`, [p.id, e.todo_id, e.rev]); await q(`update pro_sor_issues set state='done', answered_at=now(), detail=detail - 'sent' - 'now' - 'was' where tenant_id=$1 and kind='need' and key like $2 and state='open'`, [p.tenant_id, `${e.key}:%`]) }
   return { held: held.length, told: told.length }
 }
 const textOf = (v) => (v === null || v === undefined ? '' : typeof v === 'object' ? String(v.name ?? v.label ?? JSON.stringify(v)).slice(0, 500) : String(v).slice(0, 500))

@@ -80,7 +80,7 @@ export async function apply(conn, ops, { user, token = null, id = crypto.randomU
         // one change at a time in a company; what it reads is what it changes
         await c.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [`sor:${conn.schema_name}`])
         const cat = await read(conn, c), plan = compile(cat, ops)
-        if (plan.blocks.length) throw err(422, plan.blocks.join(' '), 'blocked')
+        if (plan.blocks.length) throw err(422, plan.blocks.join(' '), 'blocked', { plan: plan.blocks })
         for (const t of plan.touched) await c.query(`lock table ${at(cat, t)} in share row exclusive mode`)
         const { backups, seq } = await backUp(c, conn, cat, plan.touched, { change: id, kind: 'change' })
         const was = new Map()

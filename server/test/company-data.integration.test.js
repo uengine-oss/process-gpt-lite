@@ -336,7 +336,13 @@ t('DB 에서 더한 규칙에 걸린 건은 확인할 것으로 가고, 뒤의 �
     assert.equal(bad.column.label, '원인'); assert.deepEqual([need.missing.map((x) => x.id), need.was], [['i-title'], { 'i-title': '하나뿐' }])
     await S.issues.answer(P.ops, need.id, { take: 'fill', vals: { 'i-title': '둘째 것' } }); await OB.drain(on.incident.id)
     assert.deepEqual([(await rowOf(b)).title, (await rowOf(b)).level], ['둘째 것', 'high'])
-  } finally { await asOwner('alter table $co.incidents drop constraint one_title; alter table $co.incidents drop constraint short_cause') }
+    // (refused as it was, then made by a later step: the question goes, and so does the value it held)
+    const d = await W.start(D.incident, { people: [P.ops] }); await W.step(d, D.incident, 'report', { title: '하나뿐', level: 'low' }, { by: P.ops, startedAgo: 9, endedAgo: 8 }); await OB.drain(on.incident.id)
+    const held = () => q(`select state, detail from pro_sor_issues where case_id=$1 and kind='need'`, [d]); assert.equal((await held())[0].detail.was['i-title'], '하나뿐')
+    await asOwner('alter table $co.incidents drop constraint one_title')
+    await W.step(d, D.incident, 'fix', { done_at: '2026-12-02' }, { by: P.ops, startedAgo: 2, endedAgo: 1 }); await OB.drain(on.incident.id)
+    assert.equal((await rowOf(d)).title, '하나뿐'); assert.deepEqual((await held()).map((x) => [x.state, 'was' in x.detail]), [['done', false]])
+  } finally { await asOwner('alter table $co.incidents drop constraint if exists one_title; alter table $co.incidents drop constraint if exists short_cause') }
 })
 t('엑셀로 여는 사본은 공개 주소가 없고, 연 사람의 자리 옆에 저장된 것만 읽으며, 하루가 지나면 치운다', async () => {
   const PS = await import('../lib/privateStore.js'), id = await shelf('여는 시트', [{ id: 'a', name: 'a', label: '이름', kind: 'text' }], { see: 'team' }), r = (await add(id, { a: '전' })).id
@@ -475,4 +481,19 @@ t('통계와 이음은 볼 수 없는 테이블을 없는 테이블과 같게 �
   const why = (table, more = {}) => S.stats.run(P.sales, null, { table, measures: [{ op: 'count' }], ...more }).then(() => 'ran', (e) => `${e.status} ${e.message.replaceAll(table, '#')}`)
   assert.equal(await why(name), await why('x_nothing')); assert.equal(await why(hidden, { group: [{ column: 'nope' }] }), await why('x_nothing', { group: [{ column: 'nope' }] }))
   await assert.rejects(S.confirm(P.sales, { kind: 'def', key: D.customer, ops: [], links: [{ step: 'register', source: 'name', table: hidden, column: 'hx' }], tables: {}, owns: [], ignored: [], queries: [] }), (e) => !e.message.includes('사장님만') && e.status < 500)
+})
+t('담당자의 설정 · 제안 · 거절 글 · 엑셀도 볼 수 없는 테이블의 이름과 민감한 이름을 내보내지 않는다', async () => {
+  const hidden = await shelf('임원만 아는 표', [{ id: 'zx', label: '임원 칸' }], { see: 'managers' }), mineT = await shelf('내가 맡은 표', [{ id: 'yx', label: '이름' }, { id: 'ys', label: '메모' }], { title: 'yx' })
+  await S.setOwner(P.boss, mineT, { kind: 'def', key: D.incident })
+  await S.apply(P.boss, { ops: [{ op: 'add_relation', table: hidden, to: mineT, label: '비밀 관계' }] })
+  const says = (x) => /임원|비밀 관계/.test(JSON.stringify(x))
+  assert.ok(!says(await S.binding(P.ops, on.incident.id))); assert.ok(!says(await S.propose(P.ops, { kind: 'def', key: D.incident }))); assert.ok(says(await S.propose(P.boss, { kind: 'def', key: D.incident })))
+  await assert.rejects(S.apply(P.ops, { ops: [{ op: 'drop_table', table: mineT }] }), (e) => e.status === 422 && !says(e.message) && !says(e.plan))
+  await assert.rejects(S.apply(P.boss, { ops: [{ op: 'drop_table', table: mineT }] }), (e) => e.status === 422 && says(e.message))
+  // a reference whose row is named by a sensitive column: not in the file, and told as left out
+  await S.apply(P.boss, { ops: [{ op: 'set_column', table: hidden, column: 'zx', sensitive: true }, { op: 'set_table', table: hidden, title: 'zx' }, { op: 'add_relation', table: mineT, to: hidden, label: '담당 임원' }] })
+  const boss = (await add(hidden, { zx: '홍가람' })).id, col = (await CAT.read(conn)).tables.find((x) => x.id === mineT).columns.find((c) => c.label === '담당 임원').id
+  await add(mineT, { yx: '첫 행', [col]: boss })
+  const f = await S.sheet.download(P.boss, null, mineT), wb = new ExcelJS.Workbook(); await wb.xlsx.load(f.buf)
+  const cells = []; wb.eachSheet((ws) => ws.eachRow((r) => r.eachCell((c) => cells.push(String(c.value))))); assert.ok(cells.includes('첫 행')); assert.ok(!cells.some((c) => c.includes('홍가람')), '파일에 민감한 이름이 없다'); assert.ok((await S.sheet.open(P.boss, null, mineT)).hidden.includes('담당 임원'))
 })

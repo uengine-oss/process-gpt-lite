@@ -62,9 +62,20 @@ export async function model(user) {
 
 // ---------- 구조 바꾸기 ----------
 export async function preview(user, { connection, ops }) { const conn = await homeFor(connection); return TK.view(user, conn, ops) }
+// what stands in the way is said as far as this person may know the tables: one they can't see is not named (as in the preview — talk.js view)
+async function applied(user, conn, ops, more) {
+  try { return await CH.apply(conn, ops, { user, ...more }) } catch (e) {
+    if (e.code !== 'blocked' || !e.plan) throw e
+    const cat = await read(conn), seen = AC.visible(await AC.who(user), cat, await AC.owners(conn))
+    let known = []
+    try { known = seen.tables.length === cat.tables.length ? e.plan : compile(seen, ops).blocks } catch {}
+    const said = e.plan.filter((x) => known.includes(x))
+    throw err(422, said.length ? said.join(' ') : L('지금 있는 자료 때문에 이대로는 바꿀 수 없어요. 관리하는 사람에게 물어봐 주세요.', "The data there now doesn't allow this change. Ask the ones who manage it."), 'blocked')
+  }
+}
 export async function recordChange(user, conn, ops, { token = null, said = null, asked = null } = {}) {
   await OUT.assertFar(ops)
-  const r = await CH.apply(conn, ops, { user, token })
+  const r = await applied(user, conn, ops, { token })
   await q(`insert into pro_sor_changes (id, tenant_id, connection_id, state, said, ops, tables, result, asked_by, decided_by, decided_at) values ($1,$2,$3,'applied',$4,$5,$6,$7,$8,$9,now())`, [r.id, conn.tenant_id, conn.id, said ? String(said).slice(0, 2000) : null, JSON.stringify(CH.forRecord(ops)), r.tables, JSON.stringify(r.result), asked || user.id, user.id])
   // a table that is gone has no main process, and a new one of the same name does not inherit it
   await q('delete from pro_sor_owners where connection_id=$1 and not (table_id = any($2))', [conn.id, r.after.tables.map((t) => t.id)])
@@ -95,7 +106,7 @@ export async function changes(user, { state = null } = {}, given = {}) {
     if (!cats.has(r.connection_id)) { const conn = await DB.connection(r.connection_id); cats.set(r.connection_id, { conn, cat: await read(conn).catch(() => null), owns: await AC.owners(conn), kept: new Set((await CH.backups(conn).catch(() => [])).map((b) => b.change_id)) }) }
     const x = cats.get(r.connection_id), may = !!x.cat && ((w.admin || (r.tables.length > 0 && r.tables.every((id) => { const t = tableOf(x.cat, id); return !!t && AC.over(w, t, x.owns.get(id)).manage }))) && (r.state !== 'asked' || TK.mayChange(w, x.cat, x.owns, r.ops)))
     if (!may && r.asked_by !== user.id) continue
-    out.push({ id: r.id, connection: r.connection_id, state: r.state, kind: r.kind, said: r.said, done: r.result?.done || [], losses: r.result?.losses || [], notes: r.result?.notes || [], by: names[r.asked_by] || null, decided: names[r.decided_by] || null, at: r.decided_at || r.created_at, may, undo: may && r.state === 'applied' && r.kind === 'change' && (x.kept.has(r.id) || !r.result?.backups?.length) })
+    out.push({ id: r.id, connection: r.connection_id, state: r.state, kind: r.kind, said: r.said, done: r.result?.done || [], losses: may ? r.result?.losses || [] : [], notes: r.result?.notes || [], by: names[r.asked_by] || null, decided: names[r.decided_by] || null, at: r.decided_at || r.created_at, may, undo: may && r.state === 'applied' && r.kind === 'change' && (x.kept.has(r.id) || !r.result?.backups?.length) })
   }
   return out
 }
@@ -110,7 +121,7 @@ export async function decide(user, id, { yes, token = null }) {
   if (!one?.may) throw AC.denied()
   const [r] = await q('select * from pro_sor_changes where id=$1', [id])
   if (!yes) { await q(`update pro_sor_changes set state='refused', decided_by=$2, decided_at=now(), ops=$3 where id=$1 and state='asked'`, [id, user.id, JSON.stringify(CH.forRecord(r.ops))]); return { ok: true } }
-  const conn = await DB.connection(r.connection_id), done = await CH.apply(conn, r.ops, { user, token, id })
+  const conn = await DB.connection(r.connection_id), done = await applied(user, conn, r.ops, { token, id })
   await q(`update pro_sor_changes set state='applied', decided_by=$2, decided_at=now(), result=$3, tables=$4, ops=$5 where id=$1`, [id, user.id, JSON.stringify(done.result), done.tables, JSON.stringify(CH.forRecord(r.ops))])
   await q('delete from pro_sor_owners where connection_id=$1 and not (table_id = any($2))', [conn.id, done.after.tables.map((t) => t.id)])
   return { ok: true, ...done.result }
@@ -167,10 +178,10 @@ async function mine(user, id) {
   return p
 }
 export async function binding(user, id) {
-  const p = await mine(user, id), b = await OB.bindingOf(p), cat = await read(await homeFor(null))
+  const p = await mine(user, id), b = await OB.bindingOf(p), conn = await homeFor(null), owns = await AC.owners(conn), cat = AC.visible(await AC.who(user), await read(conn), owns)
   const now = await SRC.stepsOf(p.proc_kind, p.proc_key).then((x) => B.snapshot(x.steps)).catch(() => b.steps)
   const [n] = await q(`select count(*) filter (where state='sent')::int as sent, count(*) filter (where state='held')::int as held, count(*) filter (where state='wait')::int as wait from pro_sor_outbox where process_id=$1`, [p.id])
-  return { id: p.id, kind: p.proc_kind, key: p.proc_key, name: p.title, state: p.state, version: p.binding_version, links: b.links, tables: b.tables, ignored: b.ignored, steps: now, change: p.def_change, counts: n, error: p.last_error ? L('마지막에 넣다가 멈췄어요. 저절로 다시 해요.', 'The last try stopped. It will be tried again by itself.') : null, all: cat.tables.map((t) => ({ id: t.id, label: t.label, columns: own(t).map((c) => ({ id: c.id, label: c.label, kind: c.kind, ref: c.ref?.table || null })) })), owns: [...(await AC.owners(await homeFor(null)))].filter(([, o]) => o.kind === p.proc_kind && o.key.toLowerCase() === p.proc_key.toLowerCase()).map(([t]) => t) }
+  return { id: p.id, kind: p.proc_kind, key: p.proc_key, name: p.title, state: p.state, version: p.binding_version, links: b.links, tables: b.tables, ignored: b.ignored, steps: now, change: p.def_change, counts: n, error: p.last_error ? L('마지막에 넣다가 멈췄어요. 저절로 다시 해요.', 'The last try stopped. It will be tried again by itself.') : null, all: cat.tables.map((t) => ({ id: t.id, label: t.label, columns: own(t).map((c) => ({ id: c.id, label: c.label, kind: c.kind, ref: c.ref?.table || null })) })), owns: [...owns].filter(([, o]) => o.kind === p.proc_kind && o.key.toLowerCase() === p.proc_key.toLowerCase()).map(([t]) => t) }
 }
 export async function setState(user, id, { state }) {
   const p = await mine(user, id)
