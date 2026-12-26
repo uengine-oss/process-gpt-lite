@@ -144,7 +144,7 @@ export async function changedSteps(c, rec, { limit, deep = false }) {
   const cols = `t.id::text as todo_id, t.proc_inst_id, t.activity_id, t.activity_name, t.user_id, t.output, t.start_date, t.end_date, t.updated_at, t.updated_at::text as src_text, t.agent_mode::text as agent_mode, t.agent_orch, md5(t.output::text) as fp,
     s.rev as had_rev, s.fp as had_fp, s.mapping_version as had_version`
   const moved = `(s.todo_id is null or s.src_at is distinct from t.updated_at or s.mapping_version <> $4${deep ? ' or s.fp is distinct from md5(t.output::text)' : ''})`
-  const since = `($5::timestamptz is null or t.end_date is null or t.end_date at time zone 'Asia/Seoul' >= $5 or s.todo_id is not null)`
+  const since = `($5::timestamptz is null or coalesce(t.end_date at time zone 'Asia/Seoul', t.updated_at) >= $5 or s.todo_id is not null)`
   // (said once: two conditions on the status make the planner expect almost nothing, and a large table is then joined row by row)
   const done = `t.tenant_id = $1 and t.status::text = 'DONE' and ${notCancelledSql('t.')}`
   if (map) {

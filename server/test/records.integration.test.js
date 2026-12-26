@@ -31,6 +31,7 @@ const F = await import('../lib/records/fold.js')
 const D = await import('../lib/panelApps/db.js')
 const P = await import('../lib/panelApps/service.js')
 const FD = await import('../lib/folders/service.js')
+const TR = await import('../lib/folders/trash.js')
 const run = promisify(execFile)
 const WORKER = new URL('./fixtures/recordsWorker.mjs', import.meta.url).pathname
 const other = (...a) => run(process.execPath, [WORKER, ...a.map(String)], { env: process.env }).then((r) => JSON.parse(r.stdout.trim().split('\n').at(-1)))
@@ -253,7 +254,14 @@ test('REC-I-18 every item of an object turned sensitive: its sheet leaves the fo
   await assert.rejects(fs.access(file))
   await CU.drain(id); await assert.rejects(fs.access(file))
   assert.equal((await q('select 1 from pro_record_sheets where record_id=$1 and type=$2', [id, 'customer'])).length, 0)
-  await fs.access((await fileOf(id, 'deal')).file)
+  const { file: old } = await fileOf(id, 'deal'); await fs.access(old)
+  // the knowledge goes to the trash: confirming again makes another, and the sheet is there
+  const [r0] = await q('select * from pro_records where id=$1', [id])
+  await TR.trashFolder(await FD.folderById(r0.folder_id), W.admin, 'owner')
+  const again = await RC.mapping(W.admin, id)
+  await RC.confirmMapping(W.admin, id, { mapping: again.mapping, version: again.version })
+  await CU.drain(id)
+  const { file: anew } = await fileOf(id, 'deal'); assert.notEqual(anew, old); await fs.access(anew)
 })
 
 test('REC-I-08 saving Excel while the records change: cell by cell, never the whole file refused', opt, async () => {

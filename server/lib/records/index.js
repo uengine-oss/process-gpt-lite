@@ -106,7 +106,7 @@ async function placeTables(c, rec, mapping, user) {
     if (app?.tier === 'db') await TB.run(c, TB.dropSql(app)); else if (app && (rec.store === 'db' || !def)) removed.push(app)
     // (every field sensitive: there is no sheet to show, and the one there was goes too)
     if (!def) { if (app) await c.query('delete from pro_panel_apps where id=$1', [app.id]); continue }
-    if (app) { [app] = (await c.query(`update pro_panel_apps set title=$2, icon=$3, def=$4, tier=$5, db_table=null, updated_at=now() where id=$1 returning *`, [app.id, def.title, def.icon, def, rec.store])).rows }
+    if (app) { [app] = (await c.query(`update pro_panel_apps set title=$2, icon=$3, def=$4, tier=$5, folder_id=$6, db_table=null, updated_at=now() where id=$1 returning *`, [app.id, def.title, def.icon, def, rec.store, rec.folder_id])).rows }
     else {
       const file = `${def.title}`.replace(/[\\/:*?"<>|\n\r\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)
       ;[app] = (await c.query(`insert into pro_panel_apps (folder_id, title, icon, def_path, sheet_path, def, created_by, tier, kind, privacy_ack, record_id, record_type)
