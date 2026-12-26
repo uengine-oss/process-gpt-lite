@@ -538,7 +538,7 @@ onMounted(async () => {
     </template>
 
     <template v-else-if="doc">
-    <div class="hbox" :data-pick-host="pickable ? '' : null" data-pick-at="badge" @click.capture="onWordsPress" @mousedown.capture="onWordsDown">
+    <div class="hbox ans" :data-pick-host="pickable ? '' : null" data-pick-at="badge" @click.capture="onWordsPress" @mousedown.capture="onWordsDown">
       <div ref="docEl" v-hold="holdable ? holdFile(msg, onHold) : null" class="doc" :class="{ open: expanded, holdable }" :data-picked="picked ? '' : null" v-bind="wordsAttrs" @keydown="onWordsKey">
         <h3 class="serif">{{ doc.title }}</h3>
         <div class="inner md" v-html="doc.body" />
@@ -915,7 +915,9 @@ onMounted(async () => {
 .bubble.agent { max-width: 100%; background: var(--bubble-agent-bg); -webkit-backdrop-filter: blur(50px); backdrop-filter: blur(50px); }
 .bubble.user { background: var(--bubble-user-bg); -webkit-backdrop-filter: blur(50px); backdrop-filter: blur(50px); max-width: 512px; white-space: pre-wrap; }
 .bubble.user.other { background: var(--bubble-agent-bg); box-shadow: inset 0 0 0 1px rgba(127, 127, 127, .18); }
-.doc { position: relative; width: 424px; max-width: 100%; border-radius: 24px; padding: 8px; background: var(--bubble-agent-bg); -webkit-backdrop-filter: blur(50px); backdrop-filter: blur(50px); box-shadow: var(--shadow-card); }
+/* a document answer: the column's whole width, as the answer it was while it was being written (change wider-answer-width) */
+.row.k-doc > .hbox { width: 100%; }
+.doc { position: relative; width: 100%; border-radius: 24px; padding: 8px; background: var(--bubble-agent-bg); -webkit-backdrop-filter: blur(50px); backdrop-filter: blur(50px); box-shadow: var(--shadow-card); }
 .doc h3 { font-size: 24px; font-weight: 400; letter-spacing: .02em; margin: 14px 14px 16px; line-height: 1.3; }
 .doc .inner { background: var(--cell-bg); border-radius: 16px; padding: 14px 16px; font-size: 15px; line-height: 1.55; max-height: 150px; overflow: hidden;
   -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); transition: max-height .5s var(--spring); }

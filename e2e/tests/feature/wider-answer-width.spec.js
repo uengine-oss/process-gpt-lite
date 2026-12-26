@@ -1,9 +1,10 @@
 // 답변 폭 = 입력창 폭 (change openspec/changes/wider-answer-width). 2026-12-26 PO 녹화: 「폭이 너무 좁은거 아닌가요? … 여기까지는 나와주는게
 // 좋을 것 같은데」 — 답변 말풍선이 424px 에서 멈춰 대화 칸(512px)의 83%만 썼다.
 //   F-WAW-01 PC 1512 프로젝트 방(왼쪽 목록 · 오른쪽 칸 열림, 낮 · 밤) · 채팅: 긴 글 · 표 · 코드 답의 양 끝이 입력창과 맞음, 짧은 답은 내용만큼,
-//            내 글 · 문서 답 카드는 그대로, 「⋯」는 말풍선 밖 · 오른쪽 칸과 겹치지 않고 마우스를 옮겨 눌러 메뉴가 열림
+//            문서 답 카드(「# 제목」 · 긴 목록)도 맞고 내 글 · 고르기 카드는 그대로, 「⋯」는 말풍선 밖 · 오른쪽 칸과 겹치지 않고 마우스를 옮겨 눌러 메뉴가 열림
 //   F-WAW-02 창 800 · 1024 · 1280 · 1920, 오른쪽 칸 접음: 어느 폭에서도 맞고 넘치지 않음. 옆 자리가 없으면 「⋯」는 모서리에서 글을 가리지 않음
 //   F-WAW-03 만드는 중인 답의 폭 = 끝난 답의 폭(줄이 다시 꺾이지 않음)
+//   F-WAW-05 문서 답 카드가 되는 두 답(「# 제목」 · 600자 넘는 목록)이 끝나는 순간에도 폭이 그대로 — PC 1512 · 800 · 휴대폰 390
 //   F-WAW-04 휴대폰 390(낮 · 밤): 답의 최대 폭은 대화 칸 그대로(358px), 옆으로 넘치지 않고 「⋯」는 보이지 않음
 // 자기 스택(lib/localStack.js)을 빈 포트에 띄우고 지운다. 모델 · 에이전트 없음. 사람 · 회사는 지어낸 것(윤가람, 가나정밀).
 //   cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/wider-answer-width.spec.js
@@ -30,6 +31,10 @@ const WORDS = {
   code: '일정 파일을 이렇게 읽으면 돼요.\n\n```js\nconst rows = await readSchedule("prototype-schedule.csv", { from: "2026-12-07", to: "2026-12-15", team: "all" })\nconsole.log(rows.length)\n```',
   short: '네, 그렇게 할게요.',
 }
+// the two answers that end as the document card (server lib/agent.js): one with a title, one long with a list of short lines (the server
+// puts a title over it when it is done)
+const TITLED = `# 시제품 일정의 위험\n- 금형 수정이 한 번 더 나오면 1주 밀려요\n- 시험 성적서는 사흘 걸려요`
+const LISTED = `시제품 공개까지 할 일이에요.\n\n${Array.from({ length: 34 }, (_, i) => `- ${i + 1}번째 일: 담당과 날짜 확인하기`).join('\n')}`
 const ids = {}
 let S, GARAM, ROOM, CHAT
 
@@ -41,9 +46,9 @@ const store = (p, fn, arg) => p.evaluate(([f, a]) => {
 const calm = (p) => p.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming?.().iterations !== Infinity).map((a) => a.finished.catch(() => {}))), new Promise((ok) => setTimeout(ok, 3000))]))
 const shot = async (p, name) => { await calm(p); await p.screenshot({ path: path.join(SHOTS, `${name}.png`) }) }
 const row = (p, k) => p.locator(`.row[data-id="${ids[k]}"]`)
-const bubble = (p, k) => row(p, k).locator('.bubble')
+const bubble = (p, k) => row(p, k).locator('.bubble, .doc').first()
 const more = (p, k) => row(p, k).locator('[data-test="msg-more"]')
-const foot = (p) => p.locator('.col .foot')
+const foot = (p) => p.locator('.col > .foot')
 const right = (b) => b.x + b.width
 const overlap = (a, b) => a.x < right(b) - 0.5 && b.x < right(a) - 0.5 && a.y < b.y + b.height - 0.5 && b.y < a.y + a.height - 0.5
 const bring = (p, k) => row(p, k).evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
@@ -121,7 +126,9 @@ test.beforeAll(async ({ browser }) => {
   ids.long = await msg(ROOM, 'agent', 'text', { text: WORDS.long, plan })
   ids.table = await msg(ROOM, 'agent', 'text', { text: WORDS.table })
   ids.code = await msg(ROOM, 'agent', 'text', { text: WORDS.code })
-  ids.doc = await msg(ROOM, 'agent', 'doc', { text: `# 시제품 일정의 위험\n- 금형 수정이 한 번 더 나오면 1주 밀려요\n- 시험 성적서는 사흘 걸려요` })
+  ids.doc = await msg(ROOM, 'agent', 'doc', { text: TITLED })
+  ids.listed = await msg(ROOM, 'agent', 'doc', { text: `# 시제품 공개 할 일\n${LISTED}` })
+  ids.choice = await msg(ROOM, 'agent', 'choice', { title: '포장 사양을 골라 주세요', options: ['종이 상자', '완충 봉투'] })
   ids.mine = await msg(ROOM, 'user', 'text', { text: '좋아요. 포장 사양 두 가지 안은 내일 오전까지 비교표로 만들어 주고, 회의실도 함께 잡아 주세요.' })
   ids.short = await msg(ROOM, 'agent', 'text', { text: WORDS.short })
   ids.chatq = await msg(CHAT, 'user', 'text', { text: WORDS.q1 })
@@ -148,13 +155,16 @@ for (const theme of ['light', 'dark']) {
     await shot(p, `f-waw-01-project-1512-${theme}`)
     await bring(p, 'code')
     await shot(p, `f-waw-01-code-1512-${theme}`)
-    for (const k of ['long', 'table', 'code']) await fills(p, k)
+    await bring(p, 'doc')
+    await bubble(p, 'doc').hover()
+    await shot(p, `f-waw-01-doc-1512-${theme}`)
+    for (const k of ['long', 'table', 'code', 'doc', 'listed']) await fills(p, k)
     const f = await foot(p).boundingBox()
-    // what stays as it was: a short answer takes its words, a document answer's card and my own words keep their widths
+    // what stays as it was: a short answer takes its words, a card to answer and my own words keep their widths
     expect((await bubble(p, 'short').boundingBox()).width).toBeLessThan(200)
-    expect((await row(p, 'doc').locator('.doc').boundingBox()).width).toBe(424)
+    expect((await row(p, 'choice').locator('.choice').boundingBox()).width).toBe(424)
     expect(right(await bubble(p, 'mine').boundingBox())).toBeCloseTo(right(f), 0)
-    for (const k of ['long', 'table', 'short']) {
+    for (const k of ['long', 'table', 'doc', 'short']) {
       const { b, m } = await moreWorks(p, k)
       expect(m.x, `${k}: 「⋯」는 말풍선 오른쪽 바깥`).toBeGreaterThanOrEqual(right(b))
     }
@@ -177,8 +187,8 @@ test('F-WAW-01 채팅: 같은 부품이라 같은 폭', async ({ browser }) => {
 test('F-WAW-02 좁은 창 · 넓은 창 · 오른쪽 칸 접음: 맞고, 넘치지 않고, 「⋯」가 눌림', async ({ browser }) => {
   for (const w of [800, 1024, 1280, 1920]) {
     const p = await open(browser, desk(w), `/projects/${ROOM}`)
-    for (const k of ['long', 'table', 'code']) await fills(p, k)
-    for (const k of ['long', 'short']) await moreWorks(p, k)
+    for (const k of ['long', 'table', 'code', 'doc', 'listed']) await fills(p, k)
+    for (const k of ['long', 'doc', 'short']) await moreWorks(p, k)
     await noOverflow(p)
     await bring(p, 'long')
     await bubble(p, 'long').hover()
@@ -207,12 +217,42 @@ test('F-WAW-03 만드는 중인 답과 끝난 답의 폭이 같음', async ({ br
     expect(Math.abs(d.height - b.height), `${k}: 만드는 중 높이 ${d.height} · 끝난 뒤 ${b.height}`).toBeLessThanOrEqual(1)
     if (k === 'long') { const f = await foot(p).boundingBox(); expect(Math.abs(right(d) - right(f))).toBeLessThanOrEqual(1); await shot(p, 'f-waw-03-draft-1512') }
   }
-  // (one that opens with a title becomes the document card: as wide as the card)
-  await store(p, (app, t) => { app.drafts[app.activeId] = t }, `# 시제품 일정의 위험\n${LONG}`)
-  await expect.poll(async () => (await draft.boundingBox()).width).toBe(424)
   await store(p, (app) => { app.drafts[app.activeId] = null })
   await p.context().close()
 })
+
+for (const [name, opts, w] of [['1512', desk(1512), 512], ['800', desk(800), 468], ['phone-390', PHONE, 358]]) {
+  test(`F-WAW-05 ${name}: 문서 답 카드가 되는 두 답이 끝나는 순간 폭이 그대로`, async ({ browser }) => {
+    const p = await open(browser, opts, `/projects/${ROOM}`)
+    const draft = p.locator('[data-test="chat-draft"], .inner > .row > .bubble.md:not(.agent)').first()
+    for (const [k, said, text] of [['titled', TITLED, TITLED], ['listed', LISTED, `# 시제품 공개 할 일\n${LISTED}`]]) {
+      await store(p, (app, t) => { app.drafts[app.activeId] = t }, said)
+      await expect(draft).toBeVisible()
+      await calm(p)
+      const d = await draft.boundingBox()
+      // the answer is done: the draft goes and its message comes, as the page gets them (stores/app.js)
+      const id = `waw-${name}-${k}`
+      await store(p, (app, m) => {
+        app.drafts[app.activeId] = null
+        app.messages[app.activeId].push({ id: m.id, thread_id: app.activeId, role: 'agent', kind: 'doc', content: { text: m.text }, created_at: new Date().toISOString() })
+      }, { id, text })
+      const card = p.locator(`.row[data-id="${id}"] .doc`)
+      await expect(card).toBeVisible()
+      await expect(draft).toHaveCount(0)
+      await calm(p)
+      const c = await card.boundingBox()
+      expect([d.width, c.width], `${k}: 만드는 중 · 끝난 뒤`).toEqual([w, w])
+      expect(Math.abs(c.x - d.x)).toBeLessThanOrEqual(1)
+      if (k === 'titled') await shot(p, `f-waw-05-doc-${name}`)
+    }
+    // the card opens and folds with its ▾, inside the column
+    const last = p.locator(`.row[data-id="waw-${name}-listed"]`)
+    await last.locator('.doc .more').click()
+    await expect(last.locator('.doc')).toHaveClass(/\bopen\b/)
+    await noOverflow(p)
+    await p.context().close()
+  })
+}
 
 for (const theme of ['light', 'dark']) {
   test(`F-WAW-04 휴대폰 390 ${theme === 'dark' ? '밤' : '낮'}: 폭 그대로 · 넘침 없음`, async ({ browser }) => {

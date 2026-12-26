@@ -47,8 +47,12 @@ const runs = computed(() => fileRuns(list.value))
 // (#154) every pinned card sat at the same spot on top of the others; the rest stay where they are in the conversation)
 const pinnedTask = computed(() => pinnedTaskId(list.value))
 const draft = computed(() => app.drafts[app.activeId])
-// (a draft opening with a title becomes the document card — server lib/agent.js kind 'doc' — and is as wide as that card meanwhile)
-const draftIsDoc = computed(() => /^\s*#\s/.test(draft.value || ''))
+// a draft that ends as the document card (a title first, or long with a list — as server lib/agent.js picks kind 'doc') takes the column's
+// whole width as that card does, however short its lines are
+const draftIsDoc = computed(() => {
+  const t = (draft.value || '').trim()
+  return /^#\s/.test(t) || (t.length > 600 && (t.match(/^\s*([-*]|\d+\.)\s/gm) || []).length >= 4)
+})
 const status = computed(() => app.status[app.activeId] || (app.active?.status === 'working' ? '작업하는 중' : null))
 // (raw HTML in it reads as text; only plain document elements reach the page — src/safeMarkdown.js)
 const md = (t) => safeMarkdown(hidePaths(t || ''), { html: 'text' })
@@ -452,7 +456,7 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
 .row { animation: blur-in .4s var(--spring) both; }
 /* the answer being written: as wide as the answer it becomes (Message.vue .bubble.agent · .doc), so its lines do not break anew when it is done */
 .bubble { width: fit-content; max-width: 100%; min-width: 0; border-radius: 24px; padding: 13px 18px; font-size: 16px; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; background: var(--bubble-agent-bg); -webkit-backdrop-filter: blur(50px); backdrop-filter: blur(50px); }
-.bubble.asdoc { max-width: min(424px, 100%); }
+.bubble.asdoc { width: 100%; }
 /* no room for an answer's ⋯ beside the column (a document beside the page, a slim window): on the bubble's top right corner, over its
    padding — never over its words, never past the chat's edge */
 @media (hover: hover) {
