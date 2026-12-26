@@ -2,19 +2,23 @@
 import StepOutputs from './mining/StepOutputs.vue'
 import { ref, computed, nextTick, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
 import FormCard from './FormCard.vue'
+import StepScreen from './board/StepScreen.vue'
+import StepDocument from './board/StepDocument.vue'
+import PermitHelp from './board/PermitHelp.vue'
 import BriefCard from './BriefCard.vue'
 import Icon from './Icon.vue'
 import OntoCheckpoints from './ontology/OntoCheckpoints.vue'
 import { api } from '../api.js'
+import { call } from './board/boardApi.js'
 import { checkResultOf, checkInitial, uncheckedOf, withChecked } from './ontology/formal.js'
 
 // the step's own input screen (server lib/stepUi — A2UI, made for this case and step): its renderer loads only when one is shown
 const A2uiSurface = defineAsyncComponent(() => import('./a2ui/A2uiSurface.vue'))
 
 // A work item (todolist row) to fill in and submit. Used in chat and in the instance view.
-// A step of a map case may come with an input screen the agent made for it (data.ui): shown instead of the form, read-only with
-// what was handed in once it is; while it is being made, a short wait (data.uiState 'making'); a screen that cannot be made or drawn
-// leaves the form as it always was.
+// Its fields and buttons are the step's screen (board/StepScreen.vue — change process-board-case-flow D8), the same part the work screen hands a
+// step in through: the server's own screen at once, the one made for this case and step offered when it is ready. Handed in: read-only with what
+// was handed in. A step with no screen at all (an agent's own) keeps the plain form.
 const props = defineProps({ todoId: String, msgId: String, done: Boolean })
 const emit = defineEmits(['submitted'])
 const data = ref(null)
@@ -24,12 +28,17 @@ const sent = ref(props.done)
 // a decision brief / hand-over prepared for this item (Agentic BPM, server lib/scenarios/purchase): shown above
 // the form, and what it prepared fills the form (nothing typed again)
 const brief = ref(null)
-// the screen could not be drawn here, or the person chose the plain field: the form
+// the screen could not be drawn here: the form
 const plain = ref(false)
+const missing = ref('') // the item could not be read: why
+const help = ref(null), docEl = ref(null)
 // what was handed in through the screen (shown read-only)
 const handed = ref(null)
+// which way was chosen, when there was a choice (the step's record of the press — a2ui)
+const pressed = ref('')
+const chosen = computed(() => pressed.value || Object.values(data.value?.todo?.output || {}).map((v) => v?.a2ui).find((x) => x?.button && x.event !== 'submit')?.button || '')
 const useUi = computed(() => !!data.value?.ui && !plain.value)
-const making = computed(() => data.value?.uiState === 'making' && !plain.value)
+const mine = computed(() => data.value?.may?.decide?.ok !== false)
 const readonlyValues = computed(() => handed.value || data.value?.uiValues || null)
 // 체크포인트(완료 기준, step.checkpoints — 목록 하나, docs/process-interop/design.md §4.1): Classic 처럼 모두 체크해야 낸다(PI-05). 체크하지
 // 않은 것이 남으면 화면이 막고 몇 개 남았는지 알린다 — 서버는 막지 않는다. 에이전트 초안이 채운 것(values.checkpointCheck.met — 옛 결과면
@@ -42,7 +51,7 @@ const listEl = ref(null)
 
 let timer = 0, waitedFrom = 0, alive = true, first = true
 async function load() {
-  const [d, b] = await Promise.all([api(`/todos/${props.todoId}`), first ? api(`/purchase/briefs/${props.todoId}?open=1`).catch(() => null) : null])
+  const [d, b] = await Promise.all([call(`/todos/${props.todoId}`), first ? api(`/purchase/briefs/${props.todoId}?open=1`).catch(() => null) : null])
   first = false
   if (b?.brief?.state === 'ready') { brief.value = b.brief; d.values = { ...(b.brief.prefill || {}), ...Object.fromEntries(Object.entries(d.values || {}).filter(([, v]) => v !== '' && v != null)) } }
   const was = data.value
@@ -57,14 +66,16 @@ async function load() {
   clearTimeout(timer)
   if (d.uiState === 'making' && !sent.value && alive) {
     waitedFrom ||= Date.now()
-    if (Date.now() - waitedFrom > (d.uiWait || 60) * 1000) plain.value = true
-    else timer = setTimeout(() => load().catch(() => {}), 1500)
+    if (Date.now() - waitedFrom < (d.uiWait || 60) * 1000) timer = setTimeout(() => load().catch(() => {}), 1500)
   }
+  // (the step's document is being written: it opens here when it is there)
+  if (d.doc?.state === 'drafting' && !sent.value && alive) timer = setTimeout(() => load().catch(() => {}), 4000)
 }
-onMounted(() => load())
+onMounted(() => load().catch((e) => { missing.value = e.status === 403 ? '이 할 일을 볼 권한이 없어요.' : e.status === 404 ? '이 할 일은 더 이상 없어요.' : '할 일을 읽지 못했어요.' }))
 onBeforeUnmount(() => { alive = false; clearTimeout(timer) })
+function again() { plain.value = false; err.value = ''; load().catch((e) => { err.value = e.message }) }
 function decided() { sent.value = true; emit('submitted') }
-async function submit(values, a2ui = null) {
+async function submit(values, a2ui = null, reason = '', way = null) {
   // 체크하지 않은 체크포인트가 남았으면 내지 않는다(쓴 값은 그대로 — 모두 체크한 뒤 다시 누르면 낸다)
   if (uncheckedOf(items.value, checked.value).length) {
     blocked.value = true
@@ -75,8 +86,11 @@ async function submit(values, a2ui = null) {
   busy.value = true
   err.value = ''
   try {
-    await api(`/todos/${props.todoId}/submit`, { method: 'POST', body: { values: withChecked(values, items.value, checked.value), messageId: props.msgId, ...(a2ui ? { a2ui } : {}) } })
-    if (a2ui) handed.value = values
+    const kept = await docEl.value?.flush()
+    if (kept && !kept.ok) { err.value = kept.why; return }
+    await call(`/todos/${props.todoId}/submit`, { method: 'POST', body: { values: withChecked(values, items.value, checked.value), messageId: props.msgId, ...(a2ui ? { a2ui } : {}), ...(reason ? { decision: { reason } } : {}) } })
+    if (a2ui && a2ui.action.surfaceId === data.value.ui?.createSurface?.surfaceId) handed.value = values
+    if (way && data.value.ways?.length > 1) pressed.value = way.label
     sent.value = true
     emit('submitted')
   } catch (e) { err.value = '제출하지 못했어요. ' + e.message.slice(0, 160) } finally { busy.value = false }
@@ -84,23 +98,31 @@ async function submit(values, a2ui = null) {
 </script>
 
 <template>
-  <div v-if="!data" class="loading shimmer-text">불러오는 중</div>
+  <p v-if="missing && !data" class="loading" data-test="todo-missing">{{ missing }}</p>
+  <div v-else-if="!data" class="loading shimmer-text">불러오는 중</div>
   <template v-else-if="sent">
     <A2uiSurface v-if="useUi && readonlyValues" readonly :message="data.ui" :values="readonlyValues" :title="data.todo.activity_name" :subtitle="data.instName" class="todo blur-in">
-      <div class="sent-note"><Icon name="check" :size="15" /> 제출됨</div>
+      <div class="sent-note"><Icon name="check" :size="15" /> 제출됨<span v-if="chosen" data-no-i18n>· {{ chosen }}</span></div>
     </A2uiSurface>
-    <div v-else class="sent blur-in"><Icon name="check" :size="16" /> {{ data.todo.activity_name }} 제출됨</div>
+    <div v-else class="sent blur-in"><Icon name="check" :size="16" /> {{ data.todo.activity_name }} 제출됨<span v-if="chosen" data-no-i18n>· {{ chosen }}</span></div>
   </template>
   <div v-else class="todo">
     <StepOutputs :todo-id="data.todo.id" class="outs-top" />
     <BriefCard v-if="brief" :brief="brief" compact class="brief-top" @decided="decided" />
     <OntoCheckpoints ref="listEl" v-model="checked" :items="items" :check="check" :blocked="blocked" />
-    <div v-if="making" class="making glass" data-test="a2ui-making">
+    <StepDocument v-if="data.doc" ref="docEl" :doc="data.doc" :todo-id="data.todo.id" :may="data.may?.document" class="outs-top" @changed="load()" @help="(a) => help?.open(a)" />
+    <template v-if="data.uiPlain && !plain">
+      <StepScreen :screen="data" :form="data.form" :values="data.values" :busy="busy" :view-only="!mine" :off="mine && data.doc?.state === 'drafting' ? '에이전트가 초안을 다 쓰면 결정할 수 있어요.' : ''" card :title="data.todo.activity_name" :subtitle="data.instName"
+        @submit="(e) => submit(e.values, e.a2ui, e.reason, e.way)" @help="(a) => help?.open(a)" @failed="plain = true" />
+      <p v-if="!mine && data.may?.decide?.why" class="hint" data-no-i18n data-test="todo-not-mine">{{ data.may.decide.why }}</p>
+      <PermitHelp v-if="!mine || data.locked?.length" ref="help" :may="data.may || {}" class="help" />
+    </template>
+    <!-- the ways out could not be read, or the screen they are on could not be drawn: a plain 「제출」 would let the engine choose one by itself -->
+    <div v-else-if="data.waysFailed || ((data.ways || []).length > 1 && !data.wayField)" class="plain glass" data-test="todo-ways-failed">
       <b class="serif">{{ data.todo.activity_name }}</b>
-      <p class="shimmer-text">이 단계에 맞는 입력 화면을 준비하고 있어요</p>
-      <button class="link press" @click="plain = true">글로 바로 쓸게요</button>
+      <p><span>{{ data.waysFailed ? '갈래를 읽지 못했어요' : '화면을 그리지 못했어요' }}</span><br><span>어디로 갈 수 있는지 읽어야 이 단계를 낼 수 있어요.</span></p>
+      <button class="dark-btn" @click="again">다시 읽기</button>
     </div>
-    <A2uiSurface v-else-if="useUi" :message="data.ui" :busy="busy" :title="data.todo.activity_name" :subtitle="data.instName" @submit="(e) => submit(e.values, e.a2ui)" @failed="plain = true" />
     <FormCard v-else-if="data.form?.fields?.length" :title="data.todo.activity_name" :subtitle="data.instName" :fields="data.form.fields" :values="data.values" :busy="busy" @submit="submit" />
     <div v-else class="plain glass">
       <b class="serif">{{ data.todo.activity_name }}</b>
@@ -114,14 +136,14 @@ async function submit(values, a2ui = null) {
 <style scoped>
 .todo { width: 424px; max-width: 100%; }
 .loading { font-size: 14px; padding: 6px; }
+.outs-top, .help { margin-bottom: 10px; }
 .brief-top { margin-bottom: 10px; }
 .sent { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 9999px; background: var(--bubble-user-bg); font-size: 14px; }
 .sent-note { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; height: 30px; padding: 0 12px; border-radius: 9999px; background: var(--bubble-user-bg); font-size: 13px; }
-.plain, .making { width: 424px; max-width: 100%; border-radius: 24px; padding: 18px; display: flex; flex-direction: column; gap: 8px; }
-.plain b, .making b { font-size: 20px; font-weight: 400; }
+.plain { width: 424px; max-width: 100%; border-radius: 24px; padding: 18px; display: flex; flex-direction: column; gap: 8px; }
+.plain b { font-size: 20px; font-weight: 400; }
 .plain p { margin: 0 0 6px; color: var(--text-secondary); font-size: 14px; }
-.making p { margin: 0; font-size: 14px; }
-.making .link { align-self: flex-start; font-size: 13px; color: var(--text-secondary); text-decoration: underline; text-underline-offset: 3px; }
 :root[data-theme="dark"] .dark-btn { background: #f5f5f7; color: #1d1d1f; }
+.hint { margin: 8px 6px; font-size: 13px; color: var(--text-secondary); }
 .err { color: var(--color-error); font-size: 13px; margin: 8px 6px 0; }
 </style>

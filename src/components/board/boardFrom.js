@@ -17,6 +17,22 @@ export function boardFromOf(query = {}) {
   const api = `${u.pathname}${Object.keys(filters).length ? `?${new URLSearchParams(filters)}` : ''}`
   return { to: `${u.pathname}${u.search}`, api, filters, view: u.searchParams.get('view') === 'bpmn' ? 'bpmn' : 'kanban', task: u.searchParams.get('task') || '' }
 }
+// Where a board (or the hub) was opened from (?back= — change process-board-case-flow D5): the hub as it was searched, the process map at that
+// process, a project. Only those addresses of this app are taken; any other, or none: the hub.
+const PLACES = [[/^\/boards$/, 'hub'], [/^\/process-map$/, 'map'], [/^\/projects\/[^/]+(?:\/t\/[^/]+)?$/, 'project']]
+export function backOf(query = {}) {
+  const raw = String(query.back || '')
+  const path = raw.split(/[?#]/)[0]
+  if (path.startsWith('/') && !path.includes('//') && !path.includes('\\')) {
+    let u = null
+    try { u = new URL(raw, 'http://board.local') } catch { /* not an address */ }
+    const hit = u && u.origin === 'http://board.local' && PLACES.find(([re]) => re.test(u.pathname))
+    if (hit) return { to: `${u.pathname}${u.search}`, place: hit[1] }
+  }
+  return { to: '/boards', place: 'hub' }
+}
+// a board's address with the place it is opened from along
+export const withBack = (to, back) => (back && back !== '/boards' ? `${to}${to.includes('?') ? '&' : '?'}back=${encodeURIComponent(back)}` : to)
 // a card's page with its board along: an open case at the step of the column it was in (the work screen), a finished one its whole page
 export function cardPage(card, colKey, from) {
   const id = encodeURIComponent(card.id)

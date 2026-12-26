@@ -101,7 +101,7 @@ export async function nameByEngine({ procName = '', source = {}, language = lang
 // provisional name stays: it already tells the cases apart.
 const NAMING_AT_ONCE = 4
 let naming = 0
-export async function nameInstance({ instId, provisional, procName, source, language = lang(), pattern = '', staleTitles = [] }, deps = {}) {
+export async function nameInstance({ instId, provisional, procName, source, language = lang(), pattern = '', staleTitles = [], keep = null }, deps = {}) {
   const src = Object.fromEntries(Object.entries(source || {}).filter(([, v]) => v != null && String(v).trim() !== ''))
   if (!instId || !Object.keys(src).length) return null
   if (naming >= (deps.atOnce ?? NAMING_AT_ONCE)) return null
@@ -109,6 +109,8 @@ export async function nameInstance({ instId, provisional, procName, source, lang
   try {
     const name = await nameByEngine({ procName, source: src, language, pattern }, deps)
     if (!name || name === provisional) return null
+    // (kept as this server's before it is written: whoever reads the name in between knows it for one no person typed — mapengine.js nameFromIntake)
+    if (keep) await keep(name)
     const qq = deps.q || q
     const [r] = await qq(`update bpm_proc_inst set proc_inst_name=$2, updated_at=now() where proc_inst_id=$1 and proc_inst_name is not distinct from $3
                           returning proc_inst_id, proc_inst_name, proc_def_id, start_date`, [instId, name, provisional ?? null]).catch(() => [])

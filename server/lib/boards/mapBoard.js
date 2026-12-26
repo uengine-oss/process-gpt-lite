@@ -9,8 +9,9 @@
 //   - who sees which case is the instance page's rule (lib/processes.js INVOLVED), the bottleneck, the filters and the project are the
 //     definition board's own (rules.js bottleneck · filterCards · projects.js — a case hangs on a project by its first instance, which a
 //     move keeps).
-// No 「＋ 신청」 here: a case of the map starts from its start card (the chat · a mail · a file — lib/ontology/events.js), not from a form, and
-// no batch: a map step's form has no choice (승인 · 반려) to hand in together. Server route: GET /api/boards/map/:key (routes/boards.js).
+// 「＋ 신규」 (change process-board-case-flow D1): the content of the process's first step, typed here, starts a case through the map's own start
+// (POST /api/ontology/cases — the start card's) — or the reason it does not start now (events.js notStartable: 관찰 · a proposal not adopted).
+// No batch: a map step's form has no choice (승인 · 반려) to hand in together. Server route: GET /api/boards/map/:key (routes/boards.js).
 import { config } from '../../config.js'
 import { q } from '../supa.js'
 import { L } from '../lang.js'
@@ -118,6 +119,13 @@ async function casesOf(key, user, only = null) {
 // the request's plain values a case started with (a map case keeps them on its row — its first step has no 요청 접수 form): the card's search
 const plain = (o) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([, v]) => v != null && v !== '' && typeof v !== 'object').map(([k, v]) => [k, String(v).slice(0, 500)]).slice(0, 10))
 
+// how a case starts from here: the first step's content, one field (every map step hands in one 「결과」 — mapengine.js todoView)
+async function startOf(view, entries, deps) {
+  const { notStartable } = deps.events || await import('../ontology/events.js')
+  const why = entries.length ? notStartable(view.proc) : L('시작하는 단계가 없어 새 건을 시작하지 못해요.', 'It has no step to start from.')
+  return { canStart: !why, startWhy: why || null, startForm: why ? null : { id: null, fields: [{ key: 'body', text: L(`「${entries[0]}」 내용`, `"${entries[0]}" content`), type: 'textarea' }] } }
+}
+
 export async function getMapBoard(user, key, filters = {}, deps = {}) {
   const k = String(key || '').slice(0, 300)
   const { view, entries, walks, actId } = await mapDefinition(k, deps)
@@ -143,7 +151,7 @@ export async function getMapBoard(user, key, filters = {}, deps = {}) {
     map: { key: k, entry: entries[0] || null, entries, linked },
     columns, stats: neck.stats, bottleneck: neck.top, now,
     cards, total: all.length, capped: !!rows.over,
-    startForm: null, canStart: false,
+    ...(await startOf(view, entries, deps)),
     people: Object.fromEntries([...names].map(([id, p]) => [id, { name: p.name, picture: p.picture }])),
     me: { id: String(user.id), admin: await isAdmin(user) },
     project: pj,
@@ -154,7 +162,7 @@ export async function getMapBoard(user, key, filters = {}, deps = {}) {
 // ---------- a case of the map, from one of its instances (the work screen — lib/boards/work.js) ----------
 // → {id, proc, engine, status, started_by, first, instances, request} | null (an instance no case of the map runs in)
 export async function mapCaseOf(instId) {
-  const [c] = await q(`select id::text as id, bundle as proc, engine, status, started_by::text as started_by, instances[1] as first, instances, request
+  const [c] = await q(`select id::text as id, bundle as proc, entry_task, engine, status, started_by::text as started_by, instances[1] as first, instances, request, history
                        from pro_po_cases where tenant_id=$1 and $2 = any(instances) limit 1`, [T(), String(instId || '')])
   return c || null
 }

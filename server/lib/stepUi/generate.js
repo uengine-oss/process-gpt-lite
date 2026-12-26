@@ -81,7 +81,7 @@ export function screenWords(msg) {
 }
 
 // input: {lang, today, step, role, definition, request, earlier, draft} → {msg, tries, ms, model, errors} (msg null: not usable)
-export async function makeSurface(input, { surfaceId, R = {}, chatFn = chat, odds = null } = {}) {
+export async function makeSurface(input, { surfaceId, R = {}, chatFn = chat, odds = null, ways = null, fields = null, formOnly = false } = {}) {
   const t0 = Date.now()
   const model = R.model || config.llm.model
   const limits = R.limits || {}
@@ -114,7 +114,7 @@ export async function makeSurface(input, { surfaceId, R = {}, chatFn = chat, odd
       if (/abort|timeout|LLM \d{3}/i.test(e.message)) break
     }
     if (msg) {
-      const r = checkSurface(msg, { surfaceId, limits })
+      const r = checkSurface(msg, { surfaceId, limits, ways, fields, formOnly })
       if (r.ok) {
         if (odds && R.secretCheck !== false) {
           const words = screenWords(msg)
