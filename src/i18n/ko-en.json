@@ -5712,6 +5712,7 @@
   "다른 테이블의 행": "Row of another table",
   "예 · 아니오": "Yes / No",
   "정한 역할": "Chosen roles",
+  "이 칸이 가리키는 자료를 볼 권한이 없어서 고칠 수 없어요.": "You can't see the data this field points to, so it can't be changed here.",
   "(볼 수 없는 자료)": "(not visible to you)",
   "(이름을 모르는 사람)": "(unknown person)",
   "프로세스의 단계가 끝날 때마다 쌓이는 회사의 자료예요.": "Your company's data, kept as each step of a process finishes.",

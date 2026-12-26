@@ -76,13 +76,13 @@ const PROMPT = `너는 회사의 업무 자료를 실제 데이터베이스 테�
 // what the model may know of the company's tables: those this person may see, and of their values only a few plain ones
 export async function forModel(user, conn, cat, w, { samples = true } = {}) {
   const owns = await AC.owners(conn), out = []
-  for (const t of cat.tables) {
+  for (const t of AC.visible(w, cat, owns).tables) {
     const o = owns.get(t.id), may = AC.over(w, t, o)
     if (may.sees === 'none') continue
     const title = titleOf(t)
     let eg = []
     if (samples && title && !title.sensitive && may.sees === 'all') eg = await DB.tx(conn, { readOnly: true, statementMs: 1000 }, async (c) => (await c.query(`select left(${quoted(title.name)}::text, 40) as v from ${at(cat, t)} where ${quoted(title.name)} is not null limit 3`)).rows.map((r) => r.v)).catch(() => [])
-    out.push({ name: t.name, label: t.label, ...(t.desc ? { desc: t.desc } : {}), main: o?.key || null, title: title?.name, ...(eg.length ? { examples: eg } : {}), columns: own(t).filter((c) => !c.sensitive || may.open).map((c) => ({ name: c.name, label: c.label, kind: c.kind, ...(c.desc ? { desc: c.desc } : {}), ...(c.unit ? { unit: c.unit } : {}), ...(c.currency_by ? { currency_by: columnOf(t, c.currency_by)?.name } : {}), ...(c.choices ? { choices: c.choices.map((x) => x.label) } : {}), ...(c.ref ? { ref: c.ref.name } : {}) })) })
+    out.push({ name: t.name, label: t.label, ...(t.desc ? { desc: t.desc } : {}), main: o?.key || null, title: title?.name, ...(eg.length ? { examples: eg } : {}), columns: own(t).filter((c) => !c.sensitive || may.open).map((c) => ({ name: c.name, label: c.label, kind: c.kind, ...(c.desc ? { desc: c.desc } : {}), ...(c.unit ? { unit: c.unit } : {}), ...(c.currency_by ? { currency_by: columnOf(t, c.currency_by)?.name } : {}), ...(c.choices ? { choices: c.choices.map((x) => x.label) } : {}), ...(c.ref?.name ? { ref: c.ref.name } : {}) })) })
   }
   return out
 }
@@ -156,7 +156,7 @@ export async function propose(user, { kind, key }, deps = {}) {
   if (pack) { try { p = check(cat, steps, { ...pack, asks: [] }, { lax: true }); source = 'pack' } catch (e) { console.warn('[company data] pack', e.message) } }
   if (!p) {
     try {
-      const input = { process: { name, key }, steps: steps.filter((s) => s.fields.length).map((s) => ({ step: s.id, name: s.name, role: s.role, fields: s.fields.map((f) => ({ source: f.key, name: f.name, type: f.type, ...(f.options ? { options: f.options.map((o) => o.label).slice(0, 20) } : {}), ...(f.table ? { picks_from: tableOf(cat, f.table)?.name } : {}) })) })), existing: await forModel(user, conn, cat, w) }
+      const known = AC.visible(w, cat, await AC.owners(conn)), input = { process: { name, key }, steps: steps.filter((s) => s.fields.length).map((s) => ({ step: s.id, name: s.name, role: s.role, fields: s.fields.map((f) => ({ source: f.key, name: f.name, type: f.type, ...(f.options ? { options: f.options.map((o) => o.label).slice(0, 20) } : {}), ...(f.table && tableOf(known, f.table) ? { picks_from: tableOf(known, f.table).name } : {}) })) })), existing: await forModel(user, conn, cat, w) }
       const raw = await (deps.chatFn || chatJson)(PROMPT, JSON.stringify(input), { temperature: 0.1, timeoutMs: 60_000 })
       p = fromModel(raw, steps, cat, { kind, key, owns: await AC.owners(conn) }); compile(cat, p.ops.length ? p.ops : [{ op: 'set_table', table: p.links[0].table }]); source = 'model'
     } catch (e) { console.warn('[company data] proposal without the model:', e.message); p = null }

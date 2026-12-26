@@ -83,9 +83,9 @@ export function mayChange(w, cat, owns, ops) {
 // the model of the company as one person may know it: a table they can't see is not named
 export async function shown(conn, cat, w, owns) {
   const tables = cat.tables.map((t) => ({ t, may: AC.over(w, t, owns.get(t.id)) })).filter((x) => x.may.sees !== 'none')
-  const ids = new Set(tables.map((x) => x.t.id))
+  const to = await AC.pointers(w, cat, owns)
   return { connection: conn.id, kind: conn.kind, name: conn.name, tables: tables.map(({ t, may }) => ({ id: t.id, name: t.name, label: t.label, desc: t.desc, see: t.see, roles: t.roles, title: t.title, rows: t.rows, logged: t.logged, manage: may.manage && conn.kind !== 'outside', outside: conn.kind === 'outside',
-    columns: t.columns.filter((c) => !c.system).map((c) => ({ id: c.id, name: c.name, label: c.label, desc: c.desc, kind: c.kind, type: c.type, required: c.required, sensitive: c.sensitive, ...(c.choices ? { choices: c.choices } : {}), ...(c.unit ? { unit: c.unit } : {}), ...(c.currency_by ? { currency_by: c.currency_by } : {}), ...(c.far ? { far: c.far } : {}), ...(c.ref && ids.has(c.ref.table) ? { ref: { table: c.ref.table, label: c.ref.label } } : {}) })) })) }
+    columns: t.columns.filter((c) => !c.system).map((c) => ({ id: c.id, name: c.name, label: c.label, desc: c.desc, kind: c.kind, type: c.type, required: c.required, sensitive: c.sensitive, ...(c.choices ? { choices: c.choices } : {}), ...(c.unit ? { unit: c.unit } : {}), ...(c.currency_by ? { currency_by: c.currency_by } : {}), ...(({ ref, ...x }) => ({ ...x, ...(ref ? { ref: { table: ref.table, label: ref.label } } : {}) }))(to(c)) })) })) }
 }
 // links and saved statistics that use a column this change takes away
 async function usesOf(p) {

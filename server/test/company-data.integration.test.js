@@ -500,6 +500,16 @@ t('담당자의 설정 · 제안 · 거절 글 · 엑셀도 볼 수 없는 테�
   assert.ok(!says(await S.changes(P.ops))); assert.ok(says(await S.changes(P.boss)))
   const lent = await S.propose(P.ops, { kind: 'def', key: D.incident }), at = lent.after.tables.find((x) => x.id === mineT).columns.find((c) => c.label === '윗선'); assert.equal(at.ref.name, null)
   let sent = ''; await S.talk.talk(P.ops, { text: '몇 개야?' }, { chatFn: async (_, body) => { sent += body; return { kind: 'say', say: '네' } } }); assert.ok(sent.includes('윗선') && !sent.includes(`x_${hidden.slice(2)}`), '모델에도 보내지 않는다')
+  const B = await import('../lib/sor/bind.js'), full = await CAT.read(conn); assert.ok(!JSON.stringify(await B.forModel(P.ops, conn, full, await (await import('../lib/sor/access.js')).who(P.ops), { samples: false })).includes(`x_${hidden.slice(2)}`))
+  // what a table points to, on the diagram and beside its rows: a table made in the database itself is known by its own name, and is its managers' until somebody opens it
+  await asOwner(`create table $co.quiet_deals (id uuid primary key default gen_random_uuid(), title text); alter table $co.x_${mineT.slice(2)} add column deal_id uuid references $co.quiet_deals(id)`)
+  await q(`insert into pro_sor_connections (id, tenant_id, kind, name, schema_name, secret, place, settings, created_by, state) select $1, tenant_id, 'outside', '바깥', 'public', secret, place, '{"tables":{"secret_ledger":{"see":"managers"}}}', created_by, 'off' from pro_sor_connections where id=$2`, [crypto.randomUUID(), conn.id])
+  const [far] = await q(`select id from pro_sor_connections where tenant_id=$1 and kind='outside' and name='바깥'`, [config.tenantId])
+  await asOwner(`alter table $co.x_${mineT.slice(2)} add column ledger text; comment on column $co.x_${mineT.slice(2)}.ledger is '{"id":"fl","label":"원장","kind":"text","sensitive":false,"far":{"connection":"${far.id}","table":"name:secret_ledger"}}'`)
+  const quiet = (x) => /quiet_deals|secret_ledger/.test(JSON.stringify(x))
+  assert.ok(!quiet(await S.model(P.ops))); assert.ok(!quiet(await S.rows.list(P.ops, null, mineT))); assert.ok(!quiet(await S.binding(P.ops, on.incident.id)))
+  assert.ok(quiet(await S.rows.list(P.boss, null, mineT))); assert.ok((await S.rows.list(P.ops, null, mineT)).columns.find((c) => c.id === 'fl').elsewhere)
+  await q('delete from pro_sor_connections where id=$1', [far.id]); await asOwner(`alter table $co.x_${mineT.slice(2)} drop column ledger; alter table $co.x_${mineT.slice(2)} drop column deal_id`)
   const made = (await S.changes(P.boss)).find((c) => c.undo && c.done[0]?.includes('내가 맡은 표') && c.done[0].includes('만들어요'))
   await assert.rejects(S.undo(P.ops, made.id, { dry: true }), (e) => e.status === 422 && !says(e.message) && !says({ ...e })); await assert.rejects(S.undo(P.boss, made.id, { dry: true }), (e) => says(e.message))
   // a reference whose row is named by a sensitive column: not in the file, and told as left out

@@ -21,7 +21,7 @@ export async function list(user, { process = null, table = null } = {}, given = 
   if (!rows.length) return []
   const w = given.w || await AC.who(user), cat = given.cat || await read(conn), owns = await AC.owners(conn), cases = new Set(w.cases)
   const names = await namesOf([...new Set(rows.map((r) => r.detail.by).filter(Boolean))])
-  const out = [], ask = new Map()
+  const out = [], ask = new Map(), point = await AC.pointers(w, cat, owns), to = (c) => { const { ref, ...x } = point(c); return { ...x, ref: ref?.table || null } }
   for (const r of rows) {
     const t = r.table_id && tableOf(cat, r.table_id), manage = r.proc_key ? AC.keeps(w, r.proc_kind, r.proc_key) : w.admin
     // about a link: whoever keeps the process. About a row: the managers of that table, and the ones of that case who may see the table (both values
@@ -31,7 +31,7 @@ export async function list(user, { process = null, table = null } = {}, given = 
     const named = t && may.sees !== 'none' ? { id: t.id, label: t.label } : !t && r.detail.table ? { id: null, label: r.detail.table } : null
     const c = named?.id && r.detail.column ? columnOf(t, r.detail.column) : null
     const x = { id: r.id, kind: r.kind, at: r.detail.at || r.created_at, process: r.process, step: r.detail.step || r.detail.stepName || null, who: names[r.detail.by] || null, table: named, row: r.row_id, name: r.detail.name || null, sent: r.detail.sent ?? null, now: r.detail.now ?? null, fields: r.detail.fields || r.detail.names || [],
-      ...(c ? { column: { id: c.id, label: c.label, kind: c.kind, choices: c.choices, unit: c.unit, ref: c.ref?.table || null } } : {}), ...(r.kind === 'need' && t ? { missing: (r.detail.missing || []).map((k) => columnOf(t, k)).filter(Boolean).map((k) => ({ id: k.id, label: k.label, kind: k.kind, choices: k.choices, unit: k.unit, ref: k.ref?.table || null })), refused: !!r.detail.refused, was: r.detail.was || {} } : {}), ...(r.kind === 'loose' ? { source: r.detail.source } : {}), ...(r.kind === 'same' ? { with: r.detail.with } : {}) }
+      ...(c ? { column: { id: c.id, label: c.label, kind: c.kind, choices: c.choices, unit: c.unit, ...to(c) } } : {}), ...(r.kind === 'need' && t ? { missing: (r.detail.missing || []).map((k) => columnOf(t, k)).filter(Boolean).map((k) => ({ id: k.id, label: k.label, kind: k.kind, choices: k.choices, unit: k.unit, ...to(k) })), refused: !!r.detail.refused, was: r.detail.was || {} } : {}), ...(r.kind === 'loose' ? { source: r.detail.source } : {}), ...(r.kind === 'same' ? { with: r.detail.with } : {}) }
     out.push(x)
     for (const id of [r.row_id, r.detail.with]) if (id && named?.id) ask.set(t.id, (ask.get(t.id) || new Set()).add(id))
   }

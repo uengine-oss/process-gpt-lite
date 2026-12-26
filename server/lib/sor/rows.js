@@ -38,12 +38,12 @@ export async function linked(c, a, rows, t = a.t) {
       const hide = title.sensitive && !may.open ? `case when ${AC.mineSql(a.conn, to, a.w, 's', params)} then ${show(title, 's.')}::text end` : `${show(title, 's.')}::text`
       for (const r of (await c.query(`select s.${quoted(key)}::text as id, ${hide} as name from ${at(a.cat, to)} s where s.${quoted(key)}::text = any($1)${cond}`, params)).rows) got[r.id] = r.name ?? L('(가려짐)', '(hidden)')
     }
-    out[col.id] = { table: to.id, names: got }
+    out[col.id] = { ...(may.sees !== 'none' ? { table: to.id } : {}), names: got }
   }
   return out
 }
 // far references: a column that holds the key of a row in another database (outside.js)
-const forScreen = (t, may) => own(t).map((c) => ({ id: c.id, name: c.name, label: c.label, kind: c.kind, desc: c.desc, required: c.required, sensitive: c.sensitive, ...(c.choices ? { choices: c.choices } : {}), ...(c.unit ? { unit: c.unit } : {}), ...(c.currency_by ? { currency_by: c.currency_by } : {}), ...(c.ref ? { ref: c.ref.table } : {}), ...(c.far ? { far: c.far } : {}) }))
+const forScreen = (t, at_) => own(t).map((c) => ({ id: c.id, name: c.name, label: c.label, kind: c.kind, desc: c.desc, required: c.required, sensitive: c.sensitive, ...(c.choices ? { choices: c.choices } : {}), ...(c.unit ? { unit: c.unit } : {}), ...(c.currency_by ? { currency_by: c.currency_by } : {}), ...(({ ref, ...x }) => ({ ...x, ...(ref ? { ref: ref.table } : {}) }))(at_(c)) }))
 
 export async function list(user, connId, tableId, { search = '', page = 0, sort = null, dir = 'desc', by = null, row = null, open: onlyOpen = false } = {}, given = {}) {
   const a = await open(user, connId, tableId, given), { conn, cat, t, w, may } = a
@@ -69,7 +69,7 @@ export async function list(user, connId, tableId, { search = '', page = 0, sort 
     const list_ = cols.map((x) => (x.sensitive && !may.open ? `${conn.kind === 'outside' ? 'null' : `case when ${mine} then ${show(x, 's.')} end`} as ${quoted(x.name)}` : `${show(x, 's.')} as ${quoted(x.name)}`)).join(', ')
     const { rows } = await c.query(`select ${key ? `s.${quoted(key)}::text` : 'null'} as "id", ${mine} as "_mine", count(*) over ()::int as "_n", ${list_ || 'null as "_none"'} from ${at(cat, t)} s ${cond} order by ${order} limit $${params.length - 1} offset $${params.length}`, params)
     const refs = await linked(c, a, rows)
-    return { table: brief(a), columns: forScreen(t, may), rows: rows.map((r) => pack(t, r, may)), refs, total: rows[0]?._n || 0, page: Number(page) || 0, size: PAGE }
+    return { table: brief(a), columns: forScreen(t, await AC.pointers(w, cat, await AC.owners(conn))), rows: rows.map((r) => pack(t, r, may)), refs, total: rows[0]?._n || 0, page: Number(page) || 0, size: PAGE }
   })
 }
 export const brief = (a) => ({ id: a.t.id, name: a.t.name, label: a.t.label, desc: a.t.desc, title: a.t.title, see: a.t.see, connection: a.conn.id, outside: a.conn.kind === 'outside', manage: a.may.manage && a.conn.kind !== 'outside', add: a.conn.kind !== 'outside' && a.may.manage, logged: a.t.logged })
@@ -95,7 +95,7 @@ export async function get(user, connId, tableId, id) {
       const p = [String(r.id)], cd = m.sees === 'case' ? ` and ${AC.mineSql(conn, x, w, 's', p)}` : ''
       children.push({ table: x.id, label: x.label, column: col.id, by: col.label, n: (await c.query(`select count(*)::int as n from ${at(cat, x)} s where s.${quoted(col.name)}::text = $1${cd}`, p)).rows[0].n })
     }
-    return { table: brief(a), columns: forScreen(t, may), row: pack(t, r, may), refs, children, edit: conn.kind !== 'outside' && (may.manage || r._mine) }
+    return { table: brief(a), columns: forScreen(t, await AC.pointers(w, cat, await AC.owners(conn))), row: pack(t, r, may), refs, children, edit: conn.kind !== 'outside' && (may.manage || r._mine) }
   })
 }
 

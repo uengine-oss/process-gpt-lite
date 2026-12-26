@@ -13,6 +13,7 @@ const people = computed(() => Object.entries(folk.value).map(([id, p]) => ({ id,
 </script>
 <template>
   <RefPick v-if="table" :table="table" :connection="c.far?.connection || null" :label="c.label" :required="c.required" :model-value="modelValue ? { id: modelValue, name } : null" @update:model-value="set($event?.id || null); emit('name', $event?.name || '')" />
+  <p v-else-if="c.elsewhere" class="else">이 칸이 가리키는 자료를 볼 권한이 없어서 고칠 수 없어요.</p>
   <textarea v-else-if="c.kind === 'longtext'" :value="modelValue ?? ''" :aria-label="c.label" @input="set($event.target.value)" />
   <select v-else-if="c.kind === 'choice'" :value="modelValue ?? ''" :aria-label="c.label" @change="set($event.target.value)"><option value="">고르지 않음</option><option v-for="x in c.choices" :key="x.value" :value="x.value" data-no-i18n>{{ x.label }}</option></select>
   <select v-else-if="c.kind === 'person'" :value="modelValue ?? ''" :aria-label="c.label" @change="set($event.target.value)"><option value="">고르지 않음</option><option v-for="x in people" :key="x.id" :value="x.id" data-no-i18n>{{ x.name }}</option></select>
@@ -22,3 +23,4 @@ const people = computed(() => Object.entries(folk.value).map(([id, p]) => ({ id,
   <input v-else-if="c.kind === 'file'" :value="modelValue?.name || ''" disabled :aria-label="c.label" />
   <input v-else :inputmode="['number', 'money'].includes(c.kind) ? 'decimal' : c.kind === 'phone' ? 'tel' : c.kind === 'email' ? 'email' : 'text'" :value="modelValue ?? ''" :aria-label="c.label" @input="set($event.target.value)" />
 </template>
+<style scoped>.else { margin: 0; font-size: 13.5px; color: var(--text-secondary); }</style>
