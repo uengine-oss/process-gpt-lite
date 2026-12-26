@@ -4,13 +4,13 @@
 //     pro_current_milestones 의 source.milestone 과 같다. 받는 쪽(findItem)은 옮겨 온 항목의 행 id 도 안다.
 //   · 행은 지우지 않는다: 뺀 것은 removed_at(되돌리면 그 행이 돌아온다 — pro_project_milestone_targets 가 가리킨다), 끝낸 것은 done_at.
 //   · 근거의 인용은 pro_project_evidence 에만 둔다. 바뀐 기록의 detail 에는 근거 행의 id 만 — 메시지를 지우면 인용이 어디에도 남지 않는다.
-//   · 옛 note 행(content.projectMilestones)은 읽기만 한다: 아직 옮기지 않은 프로젝트(milestones_ready_at 이 빔)와 회사를 정하지 못한 프로젝트. 옮기는
-//     것은 스크립트(project-move-milestones.mjs)이거나, 그 프로젝트를 처음 고칠 때 같은 트랜잭션에서(moveOne) — 읽기는 아무것도 쓰지 않는다.
+//   · 옛 note 행(content.projectMilestones)은 읽기만 한다: 아직 옮기지 않은 프로젝트(milestones_ready_at 이 빔)와 행이 없는 옛 프로젝트. 옮기는
+//     것은 스크립트(project-move-milestones.mjs)이거나, 그 프로젝트를 처음 고칠 때 같은 트랜잭션에서(projectStore.js withProject → moveOne) — 읽기는 아무것도 쓰지 않는다.
 import crypto from 'node:crypto'
 import { config } from '../config.js'
 import { q } from './supa.js'
 import { L } from './lang.js'
-import { addEvidence, logChange } from './projectStore.js'
+import { addEvidence, logChange, oursSql } from './projectStore.js'
 import { normalize, sortItems } from './projectMilestones.js'
 
 const SUBJECT = 'milestones'
@@ -36,9 +36,10 @@ const lastChange = async (threadId, tenant, run) => (await run(`select id, at, b
 // → { id — the newest change (an old row's id while the project has not moved), list, at }
 export async function readList(ownerId, threadId) {
   if (!isUuid(threadId)) return null
-  const [t] = await q(`select p.id as project, p.tenant_id, p.milestones_ready_at as ready, p.milestones_read_up_to as up_to from pro_threads t left join pro_projects p on p.id = t.id
-    where t.id=$1 and t.user_id=$2 and t.kind='project'`, [threadId, ownerId])
-  if (!t || (t.project && t.tenant_id !== config.tenantId)) return null
+  const [t] = await q(`select p.tenant_id, p.milestones_ready_at as ready, p.milestones_read_up_to as up_to,
+      case when p.id is null then ${oursSql('t', '$3')} else p.tenant_id = $3 end as here from pro_threads t left join pro_projects p on p.id = t.id
+    where t.id=$1 and t.user_id=$2 and t.kind='project'`, [threadId, ownerId, config.tenantId])
+  if (!t?.here) return null
   if (!t.ready) {
     const [n] = await q(`select id, content->'projectMilestones' as doc, created_at from pro_messages where thread_id=$1 and ${NOTE} order by created_at desc, id desc limit 1`, [threadId])
     return n ? { id: n.id, list: normalize(n.doc), at: n.created_at } : null
@@ -51,14 +52,12 @@ export const oldChanges = (threadId, limit, run = q) => run(`select id, created_
   order by created_at desc, id desc limit $2`, [threadId, limit])
 
 // ---------- writing (tx: withProject's) ----------
-// The project as it is under the lock. A project not moved yet is moved here first, in the same transaction.
+// The project as it is under the lock (withProject has moved its old list here, when it had not been).
 // → { rows — every row, the removed ones too, list, filled — it has a list already (even an empty one), lastId }
 export async function openList(tx) {
-  let filled = !!tx.project.milestones_ready_at
-  if (!filled) filled = (await moveOne(tx)) === 'moved'
   const rows = await tx.q(ROWS, [tx.threadId, tx.tenantId])
   const [p] = await tx.q('select milestones_read_up_to as up_to from pro_projects where id=$1', [tx.threadId])
-  return { rows, list: listOf(rows, p.up_to), filled }
+  return { rows, list: listOf(rows, p.up_to), filled: !!tx.project.milestones_ready_at }
 }
 // an item by the id people and reminders know, or by its row's
 export function findItem(st, id) {
@@ -182,6 +181,7 @@ export async function moveOne(tx) {
     moved.set(n.id, row.id)
   }
   await tx.q('update pro_projects set milestones_ready_at=now(), milestones_read_up_to=$2 where id=$1', [tx.threadId, doc.upTo || null])
+  tx.project = { ...tx.project, milestones_ready_at: new Date() }
   return 'moved'
 }
 

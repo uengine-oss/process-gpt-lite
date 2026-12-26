@@ -8,7 +8,7 @@
 //   PGS-I-06 정의 심기: 몇 번을 · 동시에 해도 한 판, 회사가 고친 표는 그 회사의 새 판, 진행 중인 프로젝트는 제 판의 이름 그대로
 //   PGS-I-07 이해관계자: 모델이 적은 이름은 어디에도 남지 않음(찾은 초안 · 인터뷰 초안), 사람이 적은 것만 · 핵심 1인과 그의 줄(parent) · 고침 · 뺌(removed_at) · 되돌리면 같은 행
 //   PGS-I-08 메시지를 지우면 근거와 인용이 함께 사라짐 — 바뀐 기록에도 없음, 확인한 체크는 그대로이고 gone, 기다리던 제안은 없던 것
-//   PGS-I-09 회사: 정하지 못한 프로젝트는 읽기만(409 company_undecided), 다른 회사의 것은 404 이고 아무것도 채우지 않음
+//   PGS-I-09 회사: 행이 없는 옛 프로젝트는 열어도 쓰지 않고 주인의 턴 뒤에 초안을 찾는다, 다른 회사의 것은 404 이고 아무것도 채우지 않음
 //   PGS-I-10 되돌리기: 목표 고치기 · 줄의 체크를 뺀 것이 같은 행으로 돌아옴, 처음 정한 것은 맨 위일 때만 · 되돌린 것을 또 되돌리지 않음
 //   PGS-I-11 마일스톤: 행의 id 로도 옛 8자 id 로도 같은 행 · 모르는 것은 버림 · 이 프로젝트의 것이 아닌 id 는 새 행이 됨
 //   PGS-I-12 써 본 스킬: 회사 스킬만 이름으로, 가져온 폴더는 GitHub 출처가 있을 때만, 같은 것은 한 줄 · 줄에 보임 · 적지 못하면 서버 기록에 경고
@@ -371,19 +371,20 @@ test('PGS-I-08 메시지를 지우면 인용이 어디에도 없다', { skip }, 
   assert.equal(W(s, 'opportunity').levels[0].checks[0].state, 'open')
 })
 
-test('PGS-I-09 회사가 없거나 다른 프로젝트', { skip }, async () => {
+test('PGS-I-09 행이 없는 옛 프로젝트 · 다른 회사의 프로젝트', { skip }, async () => {
   const u = await person('윤가람')
-  // from before the tables, its company not decided
+  // from before the tables: no row
   const [{ id: old }] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'project','예전 프로젝트') returning id`, [u.id])
   await said(old, '견적에 10일이 걸려요')
   const call = model({ found: true, ...drafted() })
   const s = await PG.readFor(u.id, old, { call })
-  assert.deepEqual([s.empty, s.canEdit, typeof s.blocked, s.filling, call.calls.length], [true, false, 'string', undefined, 0])
-  const x = crypto.randomUUID(), doc = { goals: [{ title: 'x' }], wires: [], targets: {} }
-  const writes = [() => PG.put(u.id, old, { doc }), () => PG.interview(u.id, old, { call }), () => PG.draft(u.id, old, {}, { call }), () => PG.checkAction(u.id, old, x, 'check'), () => PG.kpiAction(u.id, old, x, 'confirm'), () => PG.stakeholder(u.id, old, null, { role: 'x' }), () => PG.revert(u.id, old, { rowId: x }), () => PG.practice(u, old, x, {})]
-  for (const w of writes) assert.deepEqual(await refused(w()), [409, 'company_undecided'])
-  await PG.fill({ user: u, threadId: old, call }); await PG.afterTurn({ user: u, threadId: old, hint: true, call })
-  assert.equal(call.calls.length, 0)
+  assert.deepEqual([s.empty, s.canEdit, s.blocked, s.filling, call.calls.length], [true, true, undefined, undefined, 0], '막지 않고, 열어 보기만 해서는 읽지도 쓰지도 않는다')
+  const x = crypto.randomUUID()
+  const writes = [() => PG.checkAction(u.id, old, x, 'check'), () => PG.kpiAction(u.id, old, x, 'confirm'), () => PG.stakeholder(u.id, old, null, { role: 'x' }), () => PG.revert(u.id, old, { rowId: x })]
+  for (const w of writes) assert.equal((await refused(w()))[0], 404, '고칠 것이 없다')
+  assert.equal(await count('pro_projects where id=$1', [old]), 0, '되지 않은 고치기는 행도 남기지 않는다')
+  await PG.afterTurn({ user: u, threadId: old, hint: true, call })
+  assert.deepEqual([call.calls.length, !!(await PG.readFor(u.id, old)).draft, (await q('select tenant_id from pro_projects where id=$1', [old]))[0].tenant_id], [1, true, TENANT])
   // the same person, standing in another company
   const { tid, state } = await goaled(u)
   assert.deepEqual(await withTenant(OTHER, () => Promise.all([refused(PG.readFor(u.id, tid)), refused(PG.put(u.id, tid, { doc: stored(state), baseId: state.id })), refused(PG.checkAction(u.id, tid, state.wires[0].levels[0].checks[0].id, 'check'))])), [[404, undefined], [404, undefined], [404, undefined]])

@@ -462,7 +462,7 @@ async function roomOf(userId, threadId) {
   const [t] = await q(`select * from pro_threads where id=$1 and user_id=$2 and kind='project'`, [threadId, userId])
   return t || null
 }
-// …and one whose plan may be changed here: its company not decided → 409, another company's → 404 (lib/projectStore.js refusal), before any model is asked
+// …and one whose plan may be changed here: another company's → 404 (lib/projectStore.js refusal), before any model is asked
 async function ownedProject(userId, threadId) {
   const t = await roomOf(userId, threadId)
   const no = t && PS.refusal(await PS.standingOf(threadId))
@@ -620,7 +620,7 @@ export async function draftNote({ user, threadId, mode = 'update', prev = null, 
 
 // 처음 채우기 — the project has no note yet. → the saved row, or null (nothing to fill in from, the model did not answer, or it failed lately)
 // The model is asked before the write; in it, a note made meanwhile wins (compare-and-swap).
-// (a project whose company is not decided, or another company's: nothing is filled in and no model is asked)
+// (another company's project: nothing is filled in and no model is asked)
 export async function backfill({ user, threadId, call } = {}) {
   if (!(await ownedProject(user.id, threadId).catch(() => null))) return null
   const have = await noteRow(user.id, threadId)
@@ -838,8 +838,8 @@ export async function addHabit({ userId, threadId, text, site = '', how = 'appro
 }
 
 // The project's habits for a browser task's end (lib/browserHabits.js learnHabits — asked before any model is): one line each, and the lines
-// the person took back. null — not this person's own project. {refused} — theirs, but its principles cannot be changed here (its company is not
-// decided, or another one): nothing is learned from the task, neither there nor as a habit of their own everywhere
+// the person took back. null — not this person's own project. {refused} — theirs, but its principles cannot be changed here (another
+// company's): nothing is learned from the task, neither there nor as a habit of their own everywhere
 export async function habitsFor(userId, threadId) {
   if (!(await roomOf(userId, threadId))) return null
   if (PS.refusal(await PS.standingOf(threadId))) return { refused: true }
@@ -851,7 +851,7 @@ export async function habitsFor(userId, threadId) {
 // the plan's history, newest first: one entry per change
 export async function historyOf(threadId, limit = rowsKept()) {
   const s = await PS.standingOf(threadId)
-  if (!s.undecided && !s.project) return []
+  if (!s.old && !s.project) return []
   if (s.project?.principles_ready_at) {
     const rows = await PS.historyOf(threadId, { subject: ST.SUBJECT, limit })
     // (the words of the message a change came from are the message's: read there, gone with it)
@@ -860,7 +860,7 @@ export async function historyOf(threadId, limit = rowsKept()) {
     return rows.map((r) => ({ id: r.id, at: r.at, kind: r.kind, by: r.by, text: r.text, from: r.fromMessageId ? { messageId: r.fromMessageId, text: said.get(r.fromMessageId) || '' } : null,
       of: r.revertsId, reverted: r.reverted, current: r.current, revertable: r.revertable }))
   }
-  // (a project not moved yet, or whose company is not decided: as its old rows tell it — not to be taken back)
+  // (a project not moved yet: as its old rows tell it — not to be taken back)
   return (await ST.oldChanges(threadId, limit)).map(({ id, at, change: c, by }, i) => ({ id, at: c?.at || at, kind: c?.kind || 'saved', by: c?.by || by || 'assistant',
     text: c?.text || L('원칙을 저장했어요', 'Saved the principles'), from: c?.from || null, of: c?.of || null, reverted: !!c?.reverted, current: i === 0, revertable: false }))
 }
@@ -889,13 +889,12 @@ export async function getNote(userId, threadId) {
     owner = String(t.user_id)
     readOnly = true
   }
-  // (its company not decided: read, never changed — the sheet says why. Another company's project: nothing of it is shown)
-  const s = await PS.standingOf(threadId)
-  const no = PS.refusal(s)
-  if (no && !s.undecided) throw no
+  // (another company's project: nothing of it is shown)
+  const no = PS.refusal(await PS.standingOf(threadId))
+  if (no) throw no
   const row = await noteRow(owner, threadId)
   return { note: row?.note || emptyNote(), id: row?.id || null, at: row?.at || null, skills: browserSkills().map((s) => ({ name: s.name, label: s.label || s.name })), habitSites: habitSites(),
-    history: await historyOf(threadId), ...(readOnly || no ? { readOnly: true } : {}), ...(no ? { readOnlyWhy: no.message } : {}) }
+    history: await historyOf(threadId), ...(readOnly ? { readOnly: true } : {}) }
 }
 export async function editNote(userId, threadId, body) {
   if (!(await ownedProject(userId, threadId))) throw fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))

@@ -61,7 +61,6 @@ function show(o = {}) { app.showGoals(id.value, o); emit('go') }
         </template>
         <template v-else>
           <p v-if="s.filling" class="none" role="status" data-test="goals-filling">대화에서 목표를 찾고 있어요…</p>
-          <p v-else-if="s.blocked" class="none" data-no-i18n data-test="goals-blocked">{{ s.blocked }}</p>
           <p v-else class="none" data-test="goals-empty">{{ owner ? '무엇을 이루려는 프로젝트인지 정하면, 어디까지 갖췄는지 여기에 보여요.' : '아직 정한 목표가 없어요. 주인이 정하면 여기에 보여요.' }}</p>
           <button v-if="owner" class="b go wide press" aria-haspopup="dialog" data-test="goals-start" @click="show({ view: 'interview' })">목표 정하기</button>
         </template>

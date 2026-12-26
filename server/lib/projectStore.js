@@ -1,7 +1,9 @@
 // 프로젝트의 저장 — 상위 타입 pro_threads 와 하위 타입 pro_projects 의 규칙, 그리고 원칙 · 마일스톤 · 목표가 함께 쓰는 것(잠금 · 바뀐 기록 · 근거 · 칩)을
 // 아는 한 곳 (change project-goals-alignment — 설계 data-model.md, SQL server/sql/096_project_goals.sql).
 //   · 프로젝트 방은 createProject 로만 만든다: 방과 pro_projects 행이 한 문장으로 함께 생긴다(시험 projectStore.test.js 가 다른 자리를 막는다).
-//   · 지금의 회사(config.tenantId)의 프로젝트만 읽고 쓴다. 행이 없는 프로젝트(회사를 정하지 못한 옛 것)는 읽기만 되고, 고치려 하면 409 company_undecided.
+//   · 지금의 회사(config.tenantId)의 프로젝트만 읽고 쓴다. 행이 없는 옛 프로젝트는 볼 때 옛 note 행을 읽고
+//     (아무것도 쓰지 않는다), 권한이 있는 사람이 처음 고칠 때 지금 회사의 것으로 행을 만들고 옛 원칙 · 마일스톤을 함께 옮긴다(withProject). 흔적이 다른
+//     회사만 가리키거나 주인이 지금 회사에 없으면 다른 회사의 프로젝트다(change project-company-is-tenant).
 //   · 쓰기는 withProject 안에서: 그 프로젝트의 행을 잡은 한 트랜잭션이라 여러 서버에서도 한 번에 하나다. 모델 호출 · 다른 연결의 질의(q, addMessage)는 밖에서.
 //   · 방의 칩은 알리기만 한다: content.projectChange = { changeId }. 글과 「되돌리기」는 changesByIds(GET /api/threads/:id/project-changes)가 답한다.
 import { config } from '../config.js'
@@ -27,24 +29,40 @@ export async function createProject({ userId, title, shareRef = null }) {
   return t || null
 }
 
-// Where a room stands: { project } — its row, of this company · { undecided: true } — a project without a row (its company could not be decided)
-// · { elsewhere: true } — a project of another company · {} — not a project (or no such room). The trash's projects are projects too (project.kind)
+// The companies an old project's traces name (its members, linked cases, work folder), as a subquery of rows (t). thread: an SQL expression
+export const tracesSql = (thread) => `(select tenant_id as t from pro_project_members where thread_id = ${thread} and tenant_id is not null
+  union select tenant_id from pro_instance_projects where thread_id = ${thread}
+  union select f.tenant_id from pro_thread_folders l join pro_folders f on f.id = l.folder_id where l.thread_id = ${thread} and f.tenant_id is not null)`
+// A project without a row is this company's (an SQL condition; t: the pro_threads alias, tenant: an expression): its owner is in this company, and
+// its traces name it — or name none. Traces that name only other companies: theirs, not ours
+export const oursSql = (t, tenant) => `(exists (select 1 from users u where u.id = ${t}.user_id and u.tenant_id = ${tenant})
+  and coalesce((select bool_or(x.t = ${tenant}) from ${tracesSql(`${t}.id`)} x), true))`
+// The row of a project made before the table — once: whoever comes second (another server, a script) finds the first one's. → was it made here
+export async function addRow(run, thread, tenant) {
+  const made = await run('insert into pro_projects(id, kind, tenant_id, created_at) values ($1, $2, $3, coalesce($4, now())) on conflict (id) do nothing returning id',
+    [thread.id, thread.kind, tenant, thread.created_at])
+  await run('delete from pro_project_backfill_issues where project_id = $1', [thread.id])
+  return made.length > 0
+}
+
+// Where a room stands: { project } — its row, of this company · { old: true } — this company's too, made before the table: no row yet, its old
+// note rows are what it says and the first change makes the row (withProject) · { elsewhere: true } — a project of another company · {} — not a
+// project (or no such room). Only reads. The trash's projects are projects too (project.kind)
 export async function standingOf(threadId, run = q) {
   if (!isUuid(threadId)) return {}
-  const [r] = await run(`select t.kind as room_kind, p.* from pro_threads t left join pro_projects p on p.id = t.id where t.id = $1`, [threadId])
+  const [r] = await run(`select t.kind as room_kind, case when p.id is null then ${oursSql('t', '$2')} end as ours, p.* from pro_threads t left join pro_projects p on p.id = t.id where t.id = $1`, [threadId, config.tenantId])
   if (!r || !['project', 'project_trash'].includes(r.room_kind)) return {}
-  if (!r.id) return { undecided: true }
+  if (!r.id) return r.ours ? { old: true } : { elsewhere: true }
   if (r.tenant_id !== config.tenantId) return { elsewhere: true }
-  const { room_kind, ...project } = r
+  const { room_kind, ours, ...project } = r
   return { project }
 }
-// the row, or null: not a project of this company, or one whose company is not decided (standingOf says which)
+// the row, or null: not a project of this company, or an old one that has none yet (standingOf says which)
 export const projectOf = async (threadId) => (await standingOf(threadId)).project || null
 
 // why a project cannot be written to, or null
 export function refusal(s) {
-  if (s.project) return null
-  if (s.undecided) return fail(409, L('이 프로젝트의 회사를 정해야 고칠 수 있어요. 관리자에게 알려 주세요.', "This project's company has to be set before it can be changed. Please tell an administrator."), 'company_undecided')
+  if (s.project || s.old) return null
   // (another company's project, like one that is not there: 404 in the same words)
   return fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
 }
@@ -55,16 +73,28 @@ export const movedChange = () => fail(409, L('저장 방식을 옮기기 전의 
 // One writer of a project at a time, on every server: fn(tx) in one transaction holding the project's row. tx: { q — this transaction's query →
 // rows, project — the row read under the lock, threadId, tenantId }. What fn returns is returned once committed; a throw rolls all of it back.
 // The room is held first (key share), then the project: the order in which the trash (kind, cascading) takes them, so the two never deadlock.
+// An old project (its row, or what its old note rows say, not in the tables yet) is moved here first, in the same transaction, by the scripts' own
+// functions — so the caller has checked that this person may change it: only then is its company settled. A throw leaves it as it was.
 // Never inside another withProject of the same project, and no q · addMessage · model call in fn: those wait outside this transaction.
 export async function withProject(threadId, fn) {
   if (!isUuid(threadId)) throw refusal({})
   return transaction(async (run) => {
-    await run('select 1 from pro_threads where id = $1 for key share', [threadId])
-    await run('select 1 from pro_projects where id = $1 for no key update', [threadId])
-    const s = await standingOf(threadId, run)
+    const [thread] = await run('select * from pro_threads where id = $1 for key share', [threadId])
+    const hold = () => run('select 1 from pro_projects where id = $1 for no key update', [threadId])
+    await hold()
+    let s = await standingOf(threadId, run)
+    if (s.old) {
+      // (made meanwhile by another — a server, the backfill: this waits for it, then reads whose it became)
+      await addRow(run, thread, config.tenantId)
+      await hold()
+      s = await standingOf(threadId, run)
+    }
     const why = refusal(s)
     if (why) throw why
-    return fn({ q: run, project: s.project, threadId: s.project.id, tenantId: s.project.tenant_id })
+    const tx = { q: run, project: s.project, threadId: s.project.id, tenantId: s.project.tenant_id }
+    if (!tx.project.principles_ready_at) await (await import('./projectNoteStore.js')).movePrinciples(tx)
+    if (!tx.project.milestones_ready_at) await (await import('./projectMilestoneStore.js')).moveOne(tx)
+    return fn(tx)
   })
 }
 export async function transaction(fn, { rollback = false } = {}) {
