@@ -7,4 +7,4 @@
 - [x] 1.5 화면 시험 PC · 390 — F-PGO-15
 - [x] 1.6 설치 안내 · CHANGELOG
 - [x] 1.7 독립 검증 1회 — verify.md
-- [ ] 1.8 영상 두 편 — record.md
+- [x] 1.8 영상 두 편 — record.md
