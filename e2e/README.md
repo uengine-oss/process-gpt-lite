@@ -6071,3 +6071,27 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pbss -- npx playwright test --proj
 | PC 1280 · 휴대폰 390 · 밝게 · 어둡게 · 영어 | — | F-PSR-04 · 05 · 08 | feature | ✅ |
 | 진짜 이음오피스 편집기로 열고 저장 | R5 | — | — | ✗(편집기 서버를 띄우려면 비밀값이 필요해 대역으로 함) |
 | 실제 모델의 연결 제안 | R3 | — | — | ✗(이 작업 트리에 모델 설정이 없음) |
+
+### 213. 회사 예제 프로세스 셋 — 소프트웨어 공장 · 영업기회 관리 · CS 관리를 켜서 바로 씀 · 파워포인트와 영상 초안 · 기록과 통계 (변경 `openspec/changes/company-process-examples`(ADR `design.md`), 스펙 델타 `company-process-examples` · `process-board` · `process-record` · `llm-usage-tags`)
+
+자기 스택(회사 `cpe-ui`) · 엔진 대역(`e2e/lib/fakeCompletion.js` — 식을 셈함) · 그래프 대역 · 모델 대역(받은 앞 단계의 값으로 줄거리를 답함) · 문서 편집기는 빌드된 office-host 가 있으면 실제. 영상은 실제로 녹화하고 `ffmpeg` 로 바꾼다. 회사 · 사람 · 금액은 모두 지어낸 것. 사진은 change 의 `e2e/`.
+
+```bash
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/company-examples.test.js                          # CPE-R-01~06
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/company-examples-run.integration.test.js          # CPE-I-01 · CPE-W (DB, 두 엔진)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/company-examples-drafts.integration.test.js       # CPE-D-01~04 · CPE-S-01 (DB)
+cd e2e && ~/.claude/tools/lite/reclock.sh run cpe -- npx playwright test --project=feature tests/feature/company-process-examples.spec.js --workers=1   # F-CPE-01~05
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 관리자만 켬 · 역할마다 사람 · 두 번 넣지 않음 · 함께 눌러도 하나 | design D2 | F-CPE-01 · CPE-I-01 | feature · DB | ✅ |
+| 모든 길이 두 엔진에서 같은 곳으로 · 되돌아가는 길 · 까닭 있는 끝 | design D1 | CPE-W-01~03 · CPE-W-11~13 | DB | ✅(엔진과 그래프는 대역, 지도 엔진은 실제) |
+| 갈림길을 적는 규칙 · 가는 곳이 모두 확실 · 화면의 칸 = 기록의 칸 | design D1 | CPE-R-01~06 | 단위 | ✅ |
+| 정하는 단추는 그 역할만 · 꺼진 단추를 누르면 누가 할 수 있는지 | 피드백 07:09 | F-CPE-02 · 03 | feature | ✅ |
+| 제안서(pptx)에 앞 단계의 값 · 모르는 것은 [확인 필요] · 편집기에서 열림 | 피드백 07:09 | CPE-D-01 · F-CPE-02 | DB · feature | ✅(모델은 대역) |
+| 데모 영상(mp4) — 쓰는 중 · 재생기 · 다시 쓰기 · 열면 안 되는 주소 | 피드백 07:09 | CPE-D-03 · 04 · F-CPE-03 | DB · feature | ✅(모델은 대역) |
+| 단계가 열리면 저절로 · 서버 셋이 봐도 한 번 · 세 번까지 | design D7 | CPE-D-02 | DB | ✅ |
+| 기록 · 통계의 숫자 · 담당별은 리드를 등록한 사람 · 보기용 건 치우기 | design D4 | CPE-S-01 · F-CPE-01 | DB · feature | ✅ |
+| 휴대폰 390 밝게 · 어둡게 · 넘침 없음 · 영어 | — | F-CPE-04 · 05 | feature | ✅ |
+| 실제 모델의 초안 · 실제 Process GPT 서비스로 끝까지 | — | — | 남은 일 | ✗ |
