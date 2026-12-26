@@ -5,7 +5,7 @@
 //   REC-I-07 저장소 둘 · 오래된 파일은 다른 서버가 다시 만듦 · 폴더에서 바로 고친 파일    REC-I-08 기록이 바뀌는 동안 엑셀 저장(세 갈래)
 //   REC-I-09 권한: 켜기 · 확인 · 저장소 · 건 밖의 사람 · 민감 항목                       REC-I-10 정의가 바뀜
 //   REC-I-11 지움   REC-I-12 같은 대상 · 닮은 이름   REC-I-13 회사 지도의 건(인스턴스 여럿 · intake)   REC-I-14 통계의 숫자
-//   REC-I-15 패널 앱의 보호   REC-I-16 꾸러미 · 링크(I3)   REC-I-17 취소된 건 · 원장은 덧붙이기만
+//   REC-I-18 모두 민감해진 대상의 엑셀   REC-I-15 패널 앱의 보호   REC-I-16 꾸러미 · 링크(I3)   REC-I-17 취소된 건 · 원장은 덧붙이기만
 // Run: node --test --test-concurrency=1 --experimental-test-module-mocks test/records.integration.test.js  (needs the local Supabase)
 import test, { after, mock } from 'node:test'
 import assert from 'node:assert/strict'
@@ -238,6 +238,22 @@ test('REC-I-07 both stores; a stale file is made again by whichever server meets
   assert.deepEqual(await names(), before)
   assert.equal((await q(`select to_regclass('panel_data.app_' || left(replace($1::text,'-',''),16)) as t`, [db.id]))[0].t, null)
   await sameAsRebuilt(id)
+})
+
+test('REC-I-18 every item of an object turned sensitive: its sheet leaves the folder', opt, async () => {
+  const { def, id } = await make({ store: 'sheet', visibility: 'team' })
+  const a = await W.start(def, { people: [GARAM] })
+  await W.step(a, def, 'intake', { company: '바다상사', contact: '02-000-0000', channel: 'ref' }, { by: GARAM })
+  await CU.drain(id)
+  const { file } = await fileOf(id, 'customer')
+  assert.equal(JSON.stringify(cells(await wbOf(await fs.readFile(file)))).includes('바다상사'), true)
+  const { mapping, version } = await RC.mapping(W.admin, id)
+  for (const f of mapping.objects.find((o) => o.type === 'customer').fields) f.sensitive = true
+  await RC.confirmMapping(W.admin, id, { mapping, version })
+  await assert.rejects(fs.access(file))
+  await CU.drain(id); await assert.rejects(fs.access(file))
+  assert.equal((await q('select 1 from pro_record_sheets where record_id=$1 and type=$2', [id, 'customer'])).length, 0)
+  await fs.access((await fileOf(id, 'deal')).file)
 })
 
 test('REC-I-08 saving Excel while the records change: cell by cell, never the whole file refused', opt, async () => {

@@ -103,8 +103,8 @@ async function placeTables(c, rec, mapping, user) {
   for (const o of mapping.objects) {
     const def = TB.appDef(rec, o, rec.store)
     let app = had.find((x) => x.record_type === o.type)
-    if (app?.tier === 'db') await TB.run(c, TB.dropSql(app)); else if (app && rec.store === 'db') removed.push(app)
-    // (every field sensitive: there is no sheet to show)
+    if (app?.tier === 'db') await TB.run(c, TB.dropSql(app)); else if (app && (rec.store === 'db' || !def)) removed.push(app)
+    // (every field sensitive: there is no sheet to show, and the one there was goes too)
     if (!def) { if (app) await c.query('delete from pro_panel_apps where id=$1', [app.id]); continue }
     if (app) { [app] = (await c.query(`update pro_panel_apps set title=$2, icon=$3, def=$4, tier=$5, db_table=null, updated_at=now() where id=$1 returning *`, [app.id, def.title, def.icon, def, rec.store])).rows }
     else {
@@ -238,6 +238,7 @@ export async function confirmMapping(user, id, { mapping: raw, version }) {
     removed = await placeTables(s.c, s.rec, m, user)
   })
   await dropFiles(rec, removed, user)
+  await SH.refresh(rec.id).catch((e) => console.warn('[records] sheet', e.message))
   return get(user, id)
 }
 export async function settings(user, id, { store, visibility, state }) {
@@ -465,5 +466,5 @@ export async function stats(user, id, { from = null } = {}) {
   const objects = (await q('select id, type, vals, cases from pro_record_objects where record_id=$1 and active', [id])).filter((o) => seen.has(o.id) && (!since || !o.cases.length || o.cases.some((c) => has.has(c)))).map((o) => ({ ...o, cases: o.cases.filter((c) => has.has(c)) }))
   const names = await namesOf([...new Set(events.map((e) => e.actor).filter(Boolean))])
   const steps = m.steps.map((s) => ({ id: s.id, name: s.name }))
-  return { scope: seeAll ? 'all' : 'mine', k: STATS.K, ...STATS.common({ cases, events, steps, now }), own: STATS.own({ stats: m.mapping.stats, mapping: m.mapping, objects, events, cases, now, names, open }), at: new Date().toISOString() }
+  return { scope: seeAll ? 'all' : 'mine', k: STATS.K, ...STATS.common({ cases, events, steps, now }), own: STATS.own({ stats: m.mapping.stats, mapping: m.mapping, objects, events, cases, now, names, open, ranged: !!since }), at: new Date().toISOString() }
 }

@@ -71,8 +71,9 @@ export function fillMonths(list, blank = (month) => ({ month, started: 0, ended:
 }
 
 // objects: the live ones this person may see. A number over a sensitive item is given to everyone alike, and only over K records of K cases or more.
-// Groups are named by the values themselves: groups of a sensitive item go only to who may see it on every one of them (open: those ids)
-export function own({ stats, mapping, objects, events, cases, now, names = {}, open = new Set() }) {
+// Groups are named by the values themselves: groups of a sensitive item go only to who may see it on every one of them (open: those ids).
+// What is hidden must not come out by subtraction either: to the others one small group hides them all, and there is no number for a chosen period
+export function own({ stats, mapping, objects, events, cases, now, names = {}, open = new Set(), ranged = false }) {
   const out = []
   const nowOf = new Map(now.map((x) => [x.case_id, x.step_name || x.step_id]))
   const stateOf = new Map(cases.map((c) => [c.case_id, c.state]))
@@ -91,12 +92,17 @@ export function own({ stats, mapping, objects, events, cases, now, names = {}, o
     const all = objects.filter((x) => x.type === s.object)
     const used = [s.field, s.weight, s.by].filter((k) => k && !k.startsWith('$')).map(f).filter(Boolean)
     const guarded = used.some(isSensitive)
-    // (a customer three cases share is one value: both the records and the cases are counted)
-    const enough = (list) => !guarded || list.length >= K && new Set(list.flatMap((x) => (x.cases.length ? x.cases : [x.id]))).size >= K
+    // a customer three cases share is one value: both the records and the cases are counted. Of a mix, the ones this person can't see are
+    // counted alone too: their own, taken off the total, must not leave one of somebody else's
+    const many = (list) => list.length >= K && new Set(list.flatMap((x) => (x.cases.length ? x.cases : [x.id]))).size >= K
+    const enough = (list) => { if (!guarded) return true; const others = list.filter((x) => !open.has(x.id)); return many(list) && (!others.length || many(others)) }
     const num = (x) => { const v = x.vals[s.field]; if (typeof v !== 'number') return null; if (!s.weight) return v; const w = x.vals[s.weight]; if (typeof w !== 'number') return null; return (v * w) / 100 }
     const agg = (list) => { const n = list.map(num).filter((v) => v !== null); return { n: n.length, value: s.kind === 'count' ? list.length : !n.length ? null : round(s.kind === 'sum' ? n.reduce((a, b) => a + b, 0) : mean(n), 2) } }
     const base = { id: s.id, label: s.label, kind: s.kind, object: o.label, guarded }
+    const partly = guarded && all.some((x) => !open.has(x.id))
+    if (partly && ranged) { out.push({ ...base, whole: true }); continue }
     if (s.kind === 'by_period') {
+      if (partly) { out.push({ ...base, sealed: true }); continue } // the months are the values themselves
       const m = new Map()
       for (const x of all) { const d = x.vals[s.field]; if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) continue; const k = d.slice(0, 7); m.set(k, [...(m.get(k) || []), x]) }
       if (guarded && [...m.values()].some((l) => !enough(l))) { out.push({ ...base, few: true }); continue }
@@ -124,7 +130,9 @@ export function own({ stats, mapping, objects, events, cases, now, names = {}, o
         for (const p of parts.length ? parts : ['']) { const label = p === '' ? L('(비어 있음)', '(blank)') : p === true ? L('예', 'Yes') : p === false ? L('아니오', 'No') : String(p); add(label, label, x) }
       }
     }
-    const list = [...groups.values()].map((g) => (enough(s.kind === 'count' ? g.list : g.list.filter((x) => num(x) !== null)) ? { label: g.label, ...agg(g.list) } : { label: guarded && byField && isSensitive(byField) ? null : g.label, few: true }))
+    const having = (g) => (s.kind === 'count' ? g.list : g.list.filter((x) => num(x) !== null))
+    if (partly && [...groups.values()].some((g) => having(g).length && !enough(having(g)))) { out.push({ ...base, few: true }); continue }
+    const list = [...groups.values()].map((g) => (!having(g).length || enough(having(g)) ? { label: g.label, ...agg(g.list) } : { label: guarded && byField && isSensitive(byField) ? null : g.label, few: true }))
     const shown = list.filter((g) => !(g.few && g.label === null)), hidden = list.length - shown.length
     out.push({ ...base, groups: shown.sort((a, b) => (b.value ?? -1) - (a.value ?? -1)).slice(0, 12), more: Math.max(0, shown.length - 12), hidden, of: all.length })
   }

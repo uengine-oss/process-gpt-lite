@@ -157,6 +157,19 @@ test('REC-U-07 statistics give the numbers of a known fixture; sensitive ones on
   assert.deepEqual([own(objects.slice(0, 2), guarded)[0].few, own(objects.slice(0, 2), guarded)[0].value], [true, undefined])
   // one record three cases share is one value, not three
   assert.equal(own([{ ...objects[0], cases: ['1', '2', '3'] }], guarded)[0].few, true)
+  // what is hidden does not come out by subtraction: groups of 3 and 1 → none of them, and nothing for a chosen period
+  const cut = clone(guarded); cut.stats = [{ id: 's1', kind: 'sum', object: 'deal', field: 'amount', by: 'channel', label: 'x' }, cut.stats[0]]
+  const rows4 = ['소개', '소개', '소개', '홈페이지'].map((channel, i) => ({ id: `r${i}`, type: 'deal', cases: [`c${i}`], vals: { amount: 10 + i, channel } }))
+  const ask = (o) => ST.own({ stats: cut.stats, mapping: cut, objects: rows4, events: [], cases: [], now: [], ...o })
+  assert.deepEqual([ask({})[0].few, ask({})[0].groups, ask({})[1].value], [true, undefined, 46])
+  assert.deepEqual(ask({ ranged: true }).map((x) => [x.whole, x.value, x.groups]), [[true, undefined, undefined], [true, undefined, undefined]])
+  const all4 = ask({ ranged: true, open: new Set(rows4.map((x) => x.id)) }); assert.deepEqual([all4[0].groups[0].value, all4[1].value], [33, 46])
+  // their own two of three: the total would leave the third
+  assert.equal(ST.own({ stats: [cut.stats[1]], mapping: cut, objects: rows4.slice(0, 3), events: [], cases: [], now: [], open: new Set(['r0', 'r1']) })[0].few, true)
+  // the months of a sensitive date are its values
+  const dated = clone(m); dated.objects[0].fields.find((f) => f.key === 'due').sensitive = true
+  const due = (open) => ST.own({ stats: dated.stats, mapping: dated, objects: rows4.map((x) => ({ ...x, vals: { due: '2026-03-01' } })), events: [], cases: [], now: [], open: new Set(open) })[3]
+  assert.deepEqual([due([]).sealed, due([]).months, due(['r0', 'r1', 'r2', 'r3']).months], [true, undefined, [{ month: '2026-03', n: 4 }]])
   // groups are named by the values themselves: of a sensitive item, only for who may see it on every one of them
   const by = clone(m); by.objects[0].fields.find((f) => f.key === 'channel').sensitive = true
   const four = [...objects, { ...objects[0], id: '5', cases: ['5'] }]
