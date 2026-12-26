@@ -33,7 +33,7 @@ export async function bindingOf(p, version = p.binding_version, c = null) {
 export async function issue(x) {
   await q(`insert into pro_sor_issues (tenant_id, process_id, key, kind, table_id, row_id, case_id, detail) values ($1,$2,$3,$4,$5,$6,$7,$8)
     on conflict (tenant_id, key) do update set detail=excluded.detail, row_id=excluded.row_id, state='open', answer=null, answered_by=null, answered_at=null
-    where pro_sor_issues.state='open' or pro_sor_issues.answer->>'take' = 'fill'`, [x.tenant || config.tenantId, x.process || null, x.key, x.kind, x.table || null, x.row || null, x.case || null, JSON.stringify(x.detail || {})])
+    where pro_sor_issues.state='open' or pro_sor_issues.answer->>'take' in ('fill', 'again')`, [x.tenant || config.tenantId, x.process || null, x.key, x.kind, x.table || null, x.row || null, x.case || null, JSON.stringify(x.detail || {})])
 }
 
 // ---------- finished steps → what is to be sent ----------
@@ -251,6 +251,8 @@ export async function reopen(conn, tableIds = null) {
   const have = new Set((await DB.tx(conn, { role: 'own', readOnly: true }, (c) => c.query(`select key from ${quoted(DB.sysOf(conn))}.inbox where key = any($1)`, [want.map((w) => w.key)]))).rows.map((r) => r.key))
   const again = new Map(want.filter((w) => !have.has(w.key)).map((w) => [`${w.x.process_id} ${w.x.todo_id}`, w]))
   for (const w of again.values()) await q(`update pro_sor_outbox set state='wait', payload=$4 where process_id=$1 and todo_id=$2 and rev=$3 and state='sent'`, [w.x.process_id, w.x.todo_id, w.x.rev, JSON.stringify({ values: w.values })])
+  // (what is refused this time is asked, whatever was answered then)
+  if (again.size) await q(`update pro_sor_issues i set answer='{"take":"again"}' from unnest($2::text[]) k where i.tenant_id=$1 and i.state='done' and i.key like k || ':%'`, [conn.tenant_id, [...again.values()].map((w) => w.x.key)])
   if (again.size) await q('update pro_sor_processes set next_run_at=now() where id = any($1::uuid[])', [[...new Set([...again.values()].map((w) => w.x.process_id))]])
   return again.size
 }

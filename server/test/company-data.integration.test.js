@@ -528,3 +528,18 @@ t('담당자의 설정 · 제안 · 거절 글 · 엑셀도 볼 수 없는 테�
   const f = await S.sheet.download(P.boss, null, mineT), wb = new ExcelJS.Workbook(); await wb.xlsx.load(f.buf)
   const cells = []; wb.eachSheet((ws) => ws.eachRow((r) => r.eachCell((c) => cells.push(String(c.value))))); assert.ok(cells.includes('첫 행')); assert.ok(!cells.some((c) => c.includes('홍가람')), '파일에 민감한 이름이 없다'); assert.ok((await S.sheet.open(P.boss, null, mineT)).hidden.includes('담당 임원'))
 })
+t('찾기 · 저장한 통계 · 이음 확인도 가려진 것을 알려 주지 않는다', async () => {
+  const c = await customer('라마나바'), tid = await shelf('찾기 시험', [{ id: 'fa', label: '이름' }], { title: 'fa' })
+  await S.apply(P.boss, { ops: [{ op: 'set_column', table: tid, column: 'fa', sensitive: false }, { op: 'add_relation', table: tid, to: 't-customer', label: '거래처', sensitive: true }] })
+  const col = (await CAT.read(conn)).tables.find((x) => x.id === tid).columns.find((x) => x.label === '거래처').id; await add(tid, { fa: '아무 일', [col]: c.id })
+  await S.apply(P.boss, { ops: [{ op: 'set_column', table: 't-customer', column: 'c-name', sensitive: false }] })
+  assert.equal((await S.rows.list(P.boss, null, tid, { search: '라마나바' })).total, 1); assert.equal((await S.rows.list(P.other, null, tid, { search: '라마나바' })).total, 0)
+  // a filter's words, for someone who sees only their own cases
+  await S.apply(P.boss, { ops: [{ op: 'set_table', table: tid, see: 'case' }] }); const { id } = await S.stats.save(P.boss, { name: '찾기 통계', plan: { table: tid, where: [{ column: 'fa', op: 'contains', value: '아무 일' }] } })
+  assert.ok(!(await S.stats.saved(P.other)).some((x) => x.id === id)); await S.stats.forget(P.boss, id)
+  // a new column pointing to a table its confirmer can't see: as if it weren't there
+  const hidden = await shelf('숨긴 곳', [{ id: 'hz', label: '칸' }], { see: 'managers' }), base = { kind: 'def', key: D.customer, links: [{ step: 'register', source: 'name', table: 't-customer', column: 'c-name' }], tables: {}, owns: ['t-customer'], ignored: [], queries: [] }
+  const why = (ref) => S.confirm(P.sales, { ...base, ops: [{ op: 'add_column', table: 't-customer', column: { label: '엿보기', ref } }] }).then(() => 'made', (e) => `${e.status} ${e.message.replaceAll(ref, '#')}`)
+  assert.equal(await why(hidden), await why('x_not_there'))
+  assert.equal((await S.refsFor(P.guest, { kind: 'def', key: D.incident, step: 'report' })).customer.table, null); await assert.rejects(S.assertPicked(P.sales, hidden, c.id), (e) => e.status === 422 && e.code === 'reference')
+})

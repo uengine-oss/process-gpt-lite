@@ -198,8 +198,14 @@ export async function confirm(user, { kind, key, ops, links, tables, owns, ignor
   const w = await AC.who(user); AC.assertKeeps(w, kind, key)
   const { name, steps } = await SRC.stepsOf(kind, key, deps)
   const conn = await ensureHome(user), kept = await AC.owners(conn), cat = await read(conn), seen = AC.visible(w, cat, kept), given = { ops, links, tables, owns, ignored, queries }
-  let p
-  try { p = check(cat, steps, given) } catch (e) { check(seen, steps, given); throw e.status && seen.tables.length === cat.tables.length ? e : bad('이음이 올바르지 않아요.', 'The link is not valid.') } // (what is wrong is said as far as this person may know the tables)
+  // held to the tables this person may see: another one is told of as one that isn't there. Only what the installed pack itself says may point
+  // to a table they can't see
+  try { check(seen, steps, given) } catch (e) {
+    const hidden = (list) => (list || []).flatMap((o) => [...(o?.columns || []), ...(o?.column ? [o.column] : []), ...(o?.op === 'add_relation' ? [{ ref: o.to }] : [])]).map((c) => c?.ref && tableOf(cat, String(c.ref))?.id).filter((x) => x && !seen.tables.some((t) => t.id === x))
+    const asked = hidden(ops), pack = asked.length ? await packOf(key) : null, own_ = new Set(hidden(pack?.ops))
+    if (!asked.length || !asked.every((x) => own_.has(x))) throw e
+  }
+  const p = check(cat, steps, given)
   const me = (o) => o && o.kind === kind && o.key.toLowerCase() === String(key).toLowerCase()
   // a table has one main process. Only that process — and nobody by naming it here — writes to it
   for (const t of new Set(p.links.map((l) => l.table))) {
@@ -268,7 +274,7 @@ export async function refsFor(user, { kind, key, step = null }) {
     if (!t) continue
     const o = owns.get(t.id)
     // (a table this person can't see is not named: the field only says that there is nothing to pick for them)
-    if (AC.over(w, t, o).sees === 'none') { (out[x.step] ||= {})[x.source] = { table: t.id, label: '', title: '', can: false, main: null }; continue }
+    if (AC.over(w, t, o).sees === 'none') { (out[x.step] ||= {})[x.source] = { table: null, label: '', title: '', can: false, main: null }; continue }
     ;(out[x.step] ||= {})[x.source] = { table: t.id, label: t.label, title: titleOf(t)?.label || '', can: true, main: o ? { kind: o.kind, key: o.key, name: await nameOf(o) } : null }
   }
   return step ? out[step] || {} : out

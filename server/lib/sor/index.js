@@ -227,7 +227,7 @@ export async function refsFor(user, x) { try { return await B.refsFor(user, x) }
 export const pick = async (user, tableId, opts = {}) => (opts.connection ? OUT.pickFar(user, opts.connection, tableId, opts) : R.pick(user, null, tableId, opts))
 // a picked row as the step hands it in, looked at once more by the server → {id, name}; refused when it is not there or not theirs to see
 export async function assertPicked(user, tableId, id) {
-  const r = await R.pick(user, null, tableId, { ids: [String(id)] })
+  const r = await R.pick(user, null, tableId, { ids: [String(id)] }).catch((e) => { throw e.status === 404 ? err(422, L('고른 것을 지금은 볼 수 없어요. 비워 두거나 다시 골라 주세요.', "What was picked can't be seen now. Leave it empty or pick again."), 'reference') : e })
   if (!r.rows.length) throw err(422, L(`고른 것이 「${r.table.label}」에 지금은 없어요. 다시 골라 주세요.`, `What was picked is no longer in "${r.table.label}". Pick again.`), 'reference')
   return { id: r.rows[0].id, name: r.rows[0].name }
 }

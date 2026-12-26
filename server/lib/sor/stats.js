@@ -90,6 +90,8 @@ export async function saved(user, { kind = null, key = null } = {}) {
     try { const p = Q.check(cat, s.plan), owns = await AC.owners(conn); if (Q.tablesOf(p).some((id) => AC.over(w, tableOf(cat, id), owns.get(id)).sees === 'none')) continue
       // (one this person could not run — it filters or groups by a column hidden from them — is not listed: its plan has the values in it)
       if (!at.mine) try { Q.compile(conn, cat, p, w, new Map(cat.tables.map((t) => [t.id, AC.over(w, t, owns.get(t.id))]))) } catch { continue }
+      // (what somebody wrote to filter by may be a value of a case that isn't theirs)
+      if (!at.mine && Q.tablesOf(p).some((id) => AC.over(w, tableOf(cat, id), owns.get(id)).sees === 'case') && p.where.some((x) => x.value !== undefined && !['choice', 'checkbox', 'date', 'datetime'].includes(x.column.kind))) continue
       out.push({ ...at, plan: s.plan, connection: conn.id, table: p.table.id, explain: Q.explain(cat, p) }) } catch (e) { if (e.status === 404 || !at.mine) continue; out.push({ ...at, problem: L('이 통계가 쓰던 칸이 바뀌거나 없어졌어요.', 'A column this statistic used has changed or is gone.') }) }
   }
   return out

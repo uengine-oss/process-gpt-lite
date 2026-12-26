@@ -55,7 +55,7 @@ export async function list(user, connId, tableId, { search = '', page = 0, sort 
   if (!may.open && secret.length && conn.kind !== 'outside') mine = AC.mineSql(conn, t, w, 's', params)
   if (search) { // (a sensitive column is not looked through: what matches would say what it holds)
     const texts = cols.filter((c) => isText(c.kind) && (!c.sensitive || may.open)); params.push(like(search)); const n = params.length
-    const via = refsOf(cat, t).filter((r) => !titleOf(r.to).sensitive && r.to.see === 'team').map((r) => `exists (select 1 from ${at(cat, r.to)} r where r.${quoted(r.key)} = s.${quoted(r.c.name)} and r.${quoted(titleOf(r.to).name)}::text ilike $${n})`)
+    const via = refsOf(cat, t).filter((r) => (!r.c.sensitive || may.open) && !titleOf(r.to).sensitive && r.to.see === 'team').map((r) => `exists (select 1 from ${at(cat, r.to)} r where r.${quoted(r.key)} = s.${quoted(r.c.name)} and r.${quoted(titleOf(r.to).name)}::text ilike $${n})`)
     where.push(`(${[...texts.map((c) => `s.${quoted(c.name)} ilike $${n}`), ...via].join(' or ') || 'false'})`)
   }
   if (by && row) { const c = columnOf(t, by); if (!c || (c.sensitive && !may.open)) throw AC.denied(); params.push(String(row)); where.push(`s.${quoted(c.name)}::text = $${params.length}`) }

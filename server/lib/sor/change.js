@@ -54,11 +54,11 @@ const shut = (e) => { if (e?.status) return e; const x = err(422, L(`바꾸지 �
 const OPTS = { role: 'own', statementMs: DB.LIMITS.changeMs }
 class Back extends Error {}
 
-export async function preview(conn, ops) {
+export async function preview(conn, ops, more = {}) {
   return DB.patient(async () => {
     let out
     try {
-      await DB.tx(conn, OPTS, async (c) => {
+      await DB.tx(conn, { ...OPTS, ...more }, async (c) => {
         const cat = await read(conn, c), plan = compile(cat, ops)
         if (plan.blocks.length) { out = { before: cat, after: plan.after, done: plan.done, losses: [], blocks: plan.blocks, token: null }; throw new Back() }
         const found = await run(c, cat, plan), blocks = found.filter((x) => x.block).map((x) => x.text), losses = found.filter((x) => !x.block)

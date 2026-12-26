@@ -1,12 +1,13 @@
 // HTTP routes of the company's data (회사 자료 — lib/sor). What each person may see or do is asked in lib/sor/access.js, every time.
 import express from 'express'
 import * as S from '../lib/sor/index.js'
+import { L } from '../lib/sor/say.js'
 
 export function sorRoutes(auth) {
   const r = express.Router()
   const fail = (req, res, e) => {
     if (!e.status) console.warn('[company data]', req.method, req.path, e.code || '', e.message)
-    if (!res.headersSent) res.status(e.status || 500).json({ error: e.status ? e.message : '지금은 처리하지 못했어요. 잠시 뒤에 다시 해 주세요.', ...(e.code && e.status ? { code: e.code } : {}), ...(e.clash ? { clash: e.clash } : {}), ...(e.problems ? { problems: e.problems } : {}), ...(e.token ? { token: e.token } : {}) })
+    if (!res.headersSent) res.status(e.status || 500).json({ error: e.status ? e.message : L('지금은 처리하지 못했어요. 잠시 뒤에 다시 해 주세요.', "This couldn't be done now. Try again shortly."), ...(e.code && e.status ? { code: e.code } : {}), ...(e.clash ? { clash: e.clash } : {}), ...(e.problems ? { problems: e.problems } : {}), ...(e.token ? { token: e.token } : {}) })
   }
   const h = (fn) => async (req, res) => { try { await S.assertReady(); res.json(await fn(req)) } catch (e) { fail(req, res, e) } }
   const me = (q) => ({ id: q.user.id, name: q.user.name, email: q.user.email, jwt: q.session.access_token })

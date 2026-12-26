@@ -37,7 +37,7 @@
 
 | 서버의 함수 | 돌려주는 것 |
 |---|---|
-| `refsFor(user, { kind: 'def' \| 'map', key, step })` | `{ <칸 key>: { table, label, title, can, main } }`. `can` 은 이 사람이 그 테이블을 볼 수 있는지, `main` 은 그 테이블의 주 프로세스 `{ kind, key, name }` 또는 `null`. `can` 이 거짓이면 `label` · `title` 은 빈 글이고 `main` 은 `null` 이다 — 화면은 볼 수 없는 자료라고만 말한다 |
+| `refsFor(user, { kind: 'def' \| 'map', key, step })` | `{ <칸 key>: { table, label, title, can, main } }`. `can` 은 이 사람이 그 테이블을 볼 수 있는지, `main` 은 그 테이블의 주 프로세스 `{ kind, key, name }` 또는 `null`. `can` 이 거짓이면 `table` 과 `main` 은 `null`, `label` · `title` 은 빈 글이다 — 화면은 볼 수 없는 자료라고만 말한다 |
 | `pick(user, table, { search, ids })` | 고를 수 있는 행. 끝난 행은 빠진다 |
 | `assertPicked(user, table, id)` | 지금 있고 볼 수 있으면 테이블의 `{ id, name }`, 아니면 422 |
 | `madeBy(user, { case, table })` | 그 건이 만든 행 또는 `null` — 등록하고 돌아오기 |

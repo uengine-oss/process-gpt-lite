@@ -68,7 +68,15 @@ export async function talk(user, { text, history = [], connection = null, focus 
 export async function view(user, conn, ops, { w = null } = {}) {
   const me = w || await AC.who(user), owns = await AC.owners(conn), all = await read(conn), seen = AC.visible(me, all, owns)
   if (!me.member) throw AC.denied()
-  const asked = compile(seen, ops), p = await CH.preview(conn, ops)
+  const asked = compile(seen, ops), mine = mayChange(me, all, owns, ops)
+  // (it is really run, and put back: for someone who only suggests, no longer than a moment of the tables' time. What only a table they can't see
+  // stands in the way of is said without it)
+  const p = await CH.preview(conn, ops, mine ? {} : { statementMs: 2000 }).catch((e) => {
+    if (mine || !(e.cause?.code === '57014' || (['plan', 'name'].includes(e.code) && seen.tables.length !== all.tables.length))) throw e
+    const slow = e.cause?.code === '57014'
+    return { before: all, after: asked.after, done: asked.done, blocks: slow ? asked.blocks : [...asked.blocks, L('지금 있는 자료 때문에 이대로는 바꿀 수 없어요. 관리하는 사람에게 물어봐 주세요.', "The data there now doesn't allow this change. Ask the ones who manage it.")], losses: asked.losses.length ? [{ text: '' }] : [], token: null }
+  })
+  if (p.losses.some((l) => !l.text)) p.losses = [{ text: L('사라지는 값이 있을 수 있어요. 관리하는 사람이 확인하고 정해요.', 'Some values may go away. The ones who manage it will check and decide.'), n: null, table: null, column: null }]
   // how many rows and which values: to the ones who see every row of the tables this touches
   if (!asked.touched.every((t) => AC.over(me, t, owns.get(t.id)).sees === 'all') || p.blocks.some((b) => !asked.blocks.includes(b)) && asked.touched.some((t) => all.tables.some((x) => !seen.tables.some((y) => y.id === x.id) && x.columns.some((c) => c.ref?.table === t.id)))) {
     if (p.blocks.length) p.blocks = [L('지금 있는 자료 때문에 이대로는 바꿀 수 없어요. 관리하는 사람에게 물어봐 주세요.', "The data there now doesn't allow this change. Ask the ones who manage it.")]
