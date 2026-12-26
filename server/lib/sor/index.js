@@ -104,12 +104,12 @@ export async function changes(user, { state = null } = {}, given = {}) {
   if (!rows.length) return []
   const cats = new Map(), names = await namesOf([...new Set(rows.flatMap((r) => [r.asked_by, r.decided_by]).filter(Boolean))]), out = []
   // (a table a line is about besides its own — what it points to — is told of only to the ones who may see it)
-  const known = (x, id) => { const t = x.cat && tableOf(x.cat, id); return w.admin || (!!t && AC.over(w, t, x.owns.get(id)).sees !== 'none') }
+  const known = (x, about) => w.admin || [].concat(about || []).every((id) => { if (id.far) return !!x.point(id).far; const t = x.cat && tableOf(x.cat, id); return !!t && AC.over(w, t, x.owns.get(id)).sees !== 'none' })
   for (const r of rows) {
-    if (!cats.has(r.connection_id)) { const conn = await DB.connection(r.connection_id); cats.set(r.connection_id, { conn, cat: await read(conn).catch(() => null), owns: await AC.owners(conn), kept: new Set((await CH.backups(conn).catch(() => [])).map((b) => b.change_id)) }) }
-    const x = cats.get(r.connection_id), may = !!x.cat && ((w.admin || (r.tables.length > 0 && r.tables.every((id) => { const t = tableOf(x.cat, id); return !!t && AC.over(w, t, x.owns.get(id)).manage }))) && (r.state !== 'asked' || (TK.mayChange(w, x.cat, x.owns, r.ops) && (r.result?.about || []).every((to) => !to || known(x, to)))))
+    if (!cats.has(r.connection_id)) { const conn = await DB.connection(r.connection_id), cat = await read(conn).catch(() => null), owns = await AC.owners(conn); cats.set(r.connection_id, { conn, cat, owns, point: cat && !w.admin ? await AC.pointers(w, cat, owns, { far: true }) : () => ({}), kept: new Set((await CH.backups(conn).catch(() => [])).map((b) => b.change_id)) }) }
+    const x = cats.get(r.connection_id), may = !!x.cat && ((w.admin || (r.tables.length > 0 && r.tables.every((id) => { const t = tableOf(x.cat, id); return !!t && AC.over(w, t, x.owns.get(id)).manage }))) && (r.state !== 'asked' || (TK.mayChange(w, x.cat, x.owns, r.ops) && (r.result?.about || []).every((to) => known(x, to)))))
     if (!may && r.asked_by !== user.id) continue
-    out.push({ id: r.id, connection: r.connection_id, state: r.state, kind: r.kind, said: r.said, done: (r.result?.done || []).map((line, i) => { const to = r.result?.about?.[i]; return !to || known(x, to) ? line : L('다른 테이블과 이어요', 'Link it to another table') }), losses: may ? r.result?.losses || [] : [], notes: r.result?.notes || [], by: names[r.asked_by] || null, decided: names[r.decided_by] || null, at: r.decided_at || r.created_at, may, undo: may && r.state === 'applied' && r.kind === 'change' && (x.kept.has(r.id) || !r.result?.backups?.length) })
+    out.push({ id: r.id, connection: r.connection_id, state: r.state, kind: r.kind, said: w.admin || r.asked_by === user.id || (r.state === 'asked' && may) ? r.said : null, done: (r.result?.done || []).map((line, i) => (known(x, r.result?.about?.[i]) ? line : L('다른 테이블과 이어요', 'Link it to another table'))), losses: may ? r.result?.losses || [] : [], notes: r.result?.notes || [], by: names[r.asked_by] || null, decided: names[r.decided_by] || null, at: r.decided_at || r.created_at, may, undo: may && r.state === 'applied' && r.kind === 'change' && (x.kept.has(r.id) || !r.result?.backups?.length) })
   }
   return out
 }

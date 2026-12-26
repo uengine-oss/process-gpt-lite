@@ -71,7 +71,8 @@ export async function forgetPool(id) { const h = pools.get(id); pools.delete(id)
 export async function tx(conn, { role = 'app', readOnly = false, act = null, statementMs = LIMITS.statementMs, lockMs = LIMITS.lockMs, snapshot = false } = {}, fn) {
   const outside = conn.kind === 'outside'
   if (outside && (!readOnly || act)) throw err(403, L('이 자료는 읽기만 할 수 있어요.', 'This data can only be read.'), 'read_only')
-  const c = await (await poolOf(conn)).connect()
+  // (what the driver says of a connection it could not make has the address and the account in it: for a database that is not Lite's own, only its code goes on)
+  const c = await (await poolOf(conn)).connect().catch((e) => { throw conn.kind === 'inside' || e.status ? e : Object.assign(new Error(`the company's database could not be reached (${e.code || 'unknown'})`), { code: e.code }) })
   let broken = null
   try {
     await c.query(`begin${snapshot ? ' isolation level repeatable read' : ''}${readOnly ? ' read only' : ''}`)

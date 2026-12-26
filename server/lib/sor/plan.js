@@ -56,6 +56,8 @@ export function compile(cat0, ops, { newId = () => crypto.randomUUID(), now = 0 
   const sys = quoted(`${cat.schema}_sys`), T = (t) => at(cat, t)
   const table = (k) => { const t = tableOf(cat, String(k ?? '')); if (!t) throw bad(`그런 테이블이 없어요: ${line(k, 40)}`, `There is no such table: ${line(k, 40)}`); return t }
   const column = (t, k) => { const c = columnOf(t, String(k ?? '')); if (!c) throw bad(`「${t.label}」에 그런 열이 없어요: ${line(k, 40)}`, `"${t.label}" has no such column: ${line(k, 40)}`); if (c.system) throw bad(`「${c.name}」은(는) 바꿀 수 없는 열이에요.`, `"${c.name}" can't be changed.`); return c }
+  // what a new column points to besides its own table: told of, and settled, only by the ones who may see that one (index.js changes)
+  const points = (cols) => { const to = cols.flatMap((c) => (c.ref ? [c.ref.table] : c.far ? [{ far: c.far }] : [])).filter((x) => x.far || !made.has(x)); return to.length ? { about: to } : {} }
   const comment = (t, c = null) => sql.push(c ? `comment on column ${T(t)}.${quoted(c.name)} is ${literal(columnComment(c))}` : `comment on table ${T(t)} is ${literal(tableComment(t))}`)
   const checkSql = (t, c) => { const n = `${t.name.slice(0, 24)}_${c.name.slice(0, 24)}_choice`; t.checks = [...new Set([...t.checks, n])]; return `constraint ${quoted(n)} check (${quoted(c.name)} in (${c.choices.map((x) => literal(x.value)).join(', ')}))` }
   const dropCheck = (t, c) => { const n = `${t.name.slice(0, 24)}_${c.name.slice(0, 24)}_choice`; sql.push(`alter table ${T(t)} drop constraint if exists ${quoted(n)}`); t.checks = t.checks.filter((x) => x !== n) }
@@ -139,7 +141,7 @@ export function compile(cat0, ops, { newId = () => crypto.randomUUID(), now = 0 
       comment(t); for (const c of own(t)) comment(t, c)
       sql.push(...trackSql(cat.schema, t.name, t.id))
       for (const c of own(t)) if (c.ref) relate(t, c)
-      done.push({ op, table: t.id, tableLabel: t.label, columns: own(t).map((c) => c.id), text: L(`「${t.label}」 테이블을 만들어요 (${own(t).map((c) => c.label).join(' · ')})`, `Add the table "${t.label}" (${own(t).map((c) => c.label).join(' · ')})`) })
+      done.push({ op, table: t.id, tableLabel: t.label, columns: own(t).map((c) => c.id), ...points(own(t)), text: L(`「${t.label}」 테이블을 만들어요 (${own(t).map((c) => c.label).join(' · ')})`, `Add the table "${t.label}" (${own(t).map((c) => c.label).join(' · ')})`) })
       continue
     }
     const t = table(raw.table)
@@ -154,11 +156,11 @@ export function compile(cat0, ops, { newId = () => crypto.randomUUID(), now = 0 
       comment(t, c); if (c.ref) relate(t, c)
       return c
     }
-    if (op === 'add_column') { const c = addColumn(raw.column); note(`「${t.label}」에 「${c.label}」(${kindName(c.kind)})을(를) 더해요`, `Add "${c.label}" (${kindName(c.kind)}) to "${t.label}"`, { column: c.id }); continue }
+    if (op === 'add_column') { const c = addColumn(raw.column); note(`「${t.label}」에 「${c.label}」(${kindName(c.kind)})을(를) 더해요`, `Add "${c.label}" (${kindName(c.kind)}) to "${t.label}"`, { column: c.id, ...points([c]) }); continue }
     if (op === 'add_relation') {
       const to = table(raw.to)
       const c = addColumn({ label: raw.label || to.label, name: raw.name, ref: to.id, ref_label: L(`${t.label}의 ${line(raw.label, 40) || to.label}`, `${line(raw.label, 40) || to.label} of ${t.label}`), required: raw.required, sensitive: raw.sensitive })
-      note(`「${t.label}」을(를) 「${to.label}」에 이어요`, `Link "${t.label}" to "${to.label}"`, { column: c.id, about: to.id }); continue
+      note(`「${t.label}」을(를) 「${to.label}」에 이어요`, `Link "${t.label}" to "${to.label}"`, { column: c.id, about: [to.id] }); continue
     }
     if (op === 'set_table') {
       if (raw.label !== undefined) { const l = line(raw.label, 60); if (!l || cat.tables.some((x) => x !== t && x.label === l)) throw bad('테이블의 이름이 비었거나 이미 있어요.', "The table's name is empty or already used."); t.label = l }

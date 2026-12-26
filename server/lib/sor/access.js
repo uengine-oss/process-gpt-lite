@@ -53,8 +53,8 @@ export const only = (cat, ids) => ({ ...cat, tables: cat.tables.filter((t) => id
 export const visible = (w, cat, owns) => only(cat, new Set(cat.tables.filter((t) => over(w, t, owns.get(t.id)).sees !== 'none').map((t) => t.id)))
 // where a column points, as a screen may say it: the table (here or in another system's data) only to those who may see that one; to the others, that it
 // points somewhere (elsewhere). An id made from a database's own name would tell the name
-export async function pointers(w, cat, owns) {
-  const here = new Set(visible(w, cat, owns).tables.map((t) => t.id)), far = cat.tables.some((t) => t.columns.some((c) => c.far)) ? new Map((await DB.connections()).map((c) => [c.id, c])) : new Map()
+export async function pointers(w, cat, owns, { far: always = false } = {}) {
+  const here = new Set(visible(w, cat, owns).tables.map((t) => t.id)), far = always || cat.tables.some((t) => t.columns.some((c) => c.far)) ? new Map((await DB.connections()).map((c) => [c.id, c])) : new Map()
   const farSeen = (f) => { const t = String(f.table).startsWith('name:') ? far.get(f.connection)?.settings?.tables?.[String(f.table).slice(5)] : null; return w.admin || (!!t && over(w, { see: t.see || 'managers', roles: t.roles || [] }, null).sees !== 'none') }
   return (c) => (c.ref ? (here.has(c.ref.table) ? { ref: c.ref } : { elsewhere: true }) : c.far ? (farSeen(c.far) ? { far: c.far } : { elsewhere: true }) : {})
 }
