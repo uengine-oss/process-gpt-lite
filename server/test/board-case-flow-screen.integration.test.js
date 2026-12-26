@@ -208,6 +208,24 @@ test('CF-S-01 (bpm) 정의의 항목 · 길 · 역할이 그대로 화면이 된
   assert.deepEqual([s.state, s.screen.locked.length, s.may.decide.who.map((x) => x.name).sort()], ['view', 3, ['윤가람', '정하윤']])
 })
 
+test('CF-S-09 (bpm) 앞 단계가 같은 이름의 값을 남긴 건 — 양식을 적지 않은 식의 길은 엔진이 정한다고 말한다', LIMIT, async () => {
+  const [d] = await q('select definition from proc_def where id=$1 and tenant_id=$2', [X.PID, TENANT])
+  const def = JSON.parse(JSON.stringify(d.definition))
+  for (const s of def.sequences) { const p = JSON.parse(s.properties || '{}'); if (p.conditionFunction) { p.conditionFunction = p.conditionFunction.replace(/^[^:]+:\s*/, ''); s.properties = JSON.stringify(p) } }
+  await q('update proc_def set definition=$3 where id=$1 and tenant_id=$2', [X.PID, TENANT, def])
+  try {
+    const c = await seed()
+    const before = (await workOf(GARAM, c.inst)).screen
+    assert.deepEqual([before.waysSure, before.ways[0].toName], [true, X.SEND])
+    await q(`update todolist set output = jsonb_set(output::jsonb, array[$2, 'decision'], '"special"') where proc_inst_id=$1 and activity_id='a_intake'`, [c.inst, X.FORM.intake])
+    const w = await workOf(GARAM, c.inst)
+    assert.deepEqual([w.screen.waysSure, w.screen.ways.some((x) => 'to' in x || 'toName' in x), w.screen.ways.length], [false, false, 3])
+    assert.deepEqual(w.screen.waysAfter.map((x) => x.to), [X.SEND, X.SPECIAL, null])
+    // a rejection still asks why
+    await code(E.submitTodo({ me: GARAM, todoId: c.todoId, values: { ...VALUES, decision: 'reject' } }), 'reason')
+  } finally { await q('update proc_def set definition=$3 where id=$1 and tenant_id=$2', [X.PID, TENANT, d.definition]) }
+})
+
 test('CF-S-02 (bpm) 정의의 key 와 종류로 남고, 누른 단추가 함께 남고, 식대로 간다', LIMIT, async () => {
   const c = await seed()
   const w = await workOf(GARAM, c.inst)

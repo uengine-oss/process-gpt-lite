@@ -74,7 +74,7 @@ test('CF-K-05 화면이 말한 길 = 엔진이 셈한 길', () => {
   const cases = [
     [{ to: 'b', fn: "pick == 'x'" }, { to: 'c', fn: "pick in ['y', 'z']" }],
     [{ to: 'b', fn: "f1: pick == 'x' or pick == 'y'", p: { priority: 1 } }, { to: 'c', fn: "f1: pick != 'x'", p: { priority: 2 } }],
-    [{ to: 'b', fn: "pick == 'x' and not (pick == 'y')" }, { to: 'c', fn: "pick == 'y'" }, { to: 'e', fn: "pick == 'no'", p: { default: true } }],
+    [{ to: 'b', fn: "pick == 'x' and not (pick == 'y')" }, { to: 'c', fn: "pick == 'y'" }, { to: 'e', fn: 'True', p: { priority: 9, default: true } }],
   ]
   for (const seqs of cases) {
     const W = WY.fromDefinition(defOf(seqs), 'a', FORM)
@@ -95,13 +95,87 @@ test('CF-K-05 화면이 말한 길 = 엔진이 셈한 길', () => {
   assert.deepEqual([R.ways[0].roles, 'to' in R.ways[0], R.ways[1].roles], [['팀장'], false, undefined])
 })
 
+// the engine's own rules (completion workitem_processor.py), each checked by calling its functions: what the screen can't tell for certain it does not say
+const W2 = [{ to: 'b', fn: "f1: pick == 'x'", p: { priority: 1 } }, { to: 'c', fn: "f1: pick in ['y', 'z']", p: { priority: 2 } }]
+const wayOf = (def, form = FORM, o = {}) => WY.fromDefinition(def, 'a', form, o)
+const unsure = (W, m) => { assert.equal(W.sure, false, m); assert.equal(W.ways.some((w) => 'to' in w || 'toName' in w), false, m); assert.ok(W.after.length > 1, m) }
+test('CF-K-10 우선순위는 정수만 — 그 밖이면 가는 곳을 말하지 않는다', () => {
+  const two = (p, q) => defOf([{ to: 'b', fn: "f1: pick == 'x'", p: { priority: p } }, { to: 'c', fn: 'True', p: { priority: q, isDefault: true } }])
+  for (const p of ['2순위', '1.5', 1.5, true, '']) unsure(wayOf(two(p, 9)), String(p))
+  for (const p of [1, '1', ' 1 ', '-1', undefined]) { const W = wayOf(two(p, 9)); assert.deepEqual([W.sure, W.ways.map((w) => w.toName)], [true, ['나', '다', '다']], String(p)) }
+  unsure(wayOf(two(9, 9)), '같은 순위')
+})
+test('CF-K-11 풀어 쓴 글자(NFD)로 적은 이름은 맞춰 보지 않는다', () => {
+  const key = '고른길', apart = key.normalize('NFD'), form = (k) => ({ id: 'f1', fields: [{ key: k, text: '고르기', type: 'radio', items: [{ x: '엑스' }, { y: '와이' }] }] })
+  const def = (k) => defOf([{ to: 'b', fn: `f1: ${k} == 'x'` }, { to: 'c', fn: `f1: ${k} == 'y'` }])
+  assert.equal(wayOf(def(key), form(key)).sure, true)
+  unsure(wayOf(def(apart), form(key))); unsure(wayOf(def(key), form(apart))); unsure(wayOf(def(apart), form(apart)))
+})
+test('CF-K-12 관문의 종류는 엔진처럼 읽는다 — 대문자 · 모르는 종류 · 관문 뒤의 갈림', () => {
+  const typed = (type) => { const d = defOf(W2); d.steps.find((s) => s.id === 'g').type = type; return d }
+  for (const t of ['exclusiveGateway', 'ExclusiveGateway', 'bpmn:ExclusiveGateway', 'XOR', 'xorGateway']) assert.equal(wayOf(typed(t)).sure, true, t)
+  for (const t of ['inclusiveGateway', 'OR', 'complexGateway', '', null]) unsure(wayOf(typed(t)), String(t))
+  assert.deepEqual([wayOf(typed('ParallelGateway')).sure, wayOf(typed('ParallelGateway')).after], [true, []])
+  // a step with no choice field: one 「제출」, and that the engine chooses the way is said
+  const bare = { id: 'f1', fields: [{ key: 'memo', type: 'textarea' }] }
+  for (const t of ['ExclusiveGateway', 'inclusiveGateway']) { const W = wayOf(typed(t), bare); assert.deepEqual([W.source, W.ways.length, W.sure, W.after.map((x) => x.to)], ['one', 1, false, ['나', '다']], t) }
+})
+test('CF-K-13 단계와 갈림 사이에 관문이 있거나 화살표에 글이 있으면 약속하지 않는다', () => {
+  const d = defOf(W2)
+  d.steps.push({ id: 'j', kind: 'gateway', type: 'exclusiveGateway' })
+  d.flows[0] = { source: 'a', target: 'j' }; d.flows.push({ source: 'j', target: 'g' })
+  for (const form of [FORM, { id: 'f1', fields: [] }]) { const W = wayOf(d, form); assert.equal(W.sure, false); assert.deepEqual(W.after.map((x) => x.to), ['나', '다']) }
+  for (const said of [{ name: '확인되면' }, { condition: '확인되면' }, { properties: { conditionFunction: 'True' } }]) { const e = defOf(W2); Object.assign(e.flows[0], said); unsure(wayOf(e), JSON.stringify(said)) }
+  // two arrows out of the step itself, read by their words
+  const f = { ...defOf([]), flows: [{ source: 'a', target: 'b', condition: '크면' }, { source: 'a', target: 'c' }] }
+  assert.equal(wayOf(f).sure, false)
+  // side by side, or one way on: nothing to choose
+  assert.equal(wayOf({ ...f, flows: [{ source: 'a', target: 'b' }, { source: 'a', target: 'c' }] }).sure, true)
+  assert.equal(wayOf({ ...f, flows: [{ source: 'a', target: 'g' }, { source: 'g', target: 'b' }] }).sure, true)
+})
+test('CF-K-14 관문은 가는 곳이 아니다 — 역할로 좁힌 길은 그대로 센다', () => {
+  const d = defOf([W2[0], { to: 'm', fn: "f1: pick in ['y', 'z']", p: { priority: 2, roles: ['팀장'] } }])
+  d.steps.push({ id: 'm', kind: 'gateway', type: 'exclusiveGateway' }); d.flows.push({ source: 'm', target: 'c' })
+  const W = wayOf(d)
+  unsure(W)
+  assert.deepEqual([W.after.map((x) => x.to), W.ways.map((w) => w.roles)], [['나', undefined], [undefined, ['팀장'], ['팀장']]])
+  unsure(wayOf(defOf([W2[0], { to: '없는 단계', fn: "f1: pick in ['y', 'z']" }])), '정의에 없는 곳')
+})
+test('CF-K-15 식은 파이썬과 똑같이 셈할 수 있는 것만', () => {
+  const T = [["True == 1", true], ["False == 0", true], ["1 in [True]", true], ["'1' == 1", false], ["pick == 100", false], ["(pick or 'z') == '100'", true], ["('' or pick) == '100'", true], ["pick and True", true], ["not ''", true], ["2 > 10", false], ["'2' > '10'", true],
+    ["pick == '100' or missing", true], ["missing or pick == '100'", null], ["pick == 'x' and missing", false], ["missing and False", null],
+    ["pick > 10", null], ["10 < pick < 200", null], ["int(pick) == 100", null], ["pick.strip() == '100'", null], ["pick in ('100', '200')", null], ["len(pick) == 3", null], ["pick is None", null], ["pick == 007", null], ["-1 < 0", null],
+    ["[1] == [1]", null], ["pick[0] == '1'", null], ["pick == '100", null], ["pick ==\n'100'", null], ["pick == '\\d'", null], ["lambda == '1'", null], ["pick + '' == '100'", null], ["'😀' < '가'", null], ["f'100' == pick", null]]
+  for (const [e, want] of T) assert.equal(evalCond(e, { pick: '100' }), want, e)
+})
+test('CF-K-16 양식을 적지 않은 식은 건의 다른 값도 맞을 수 있다', () => {
+  const plain = defOf(W2.map((x) => ({ ...x, fn: x.fn.replace('f1: ', '') })))
+  assert.equal(wayOf(plain).sure, true)
+  const others = WY.namesIn([{ output: { f0: { memo: '', deep: [{ pick: 'y' }] } } }])
+  unsure(wayOf(plain, FORM, { others }), '앞 단계가 같은 이름의 값을 남겼다')
+  unsure(wayOf(plain, FORM, { formFields: new Map([['f1', ['pick']], ['f0', ['pick']]]) }), '정의의 다른 양식')
+  const kind = { id: 'f1', fields: [{ ...FORM.fields[0], key: 'kind' }] }
+  unsure(wayOf(defOf([{ to: 'b', fn: "kind == 'x'" }, { to: 'c', fn: "kind != 'x'" }]), kind), '제출 기록이 쓰는 이름')
+  // naming the form: that form's values only — unless another step hands in the same form, or the gateway lists fields without this one
+  assert.equal(wayOf(defOf(W2), FORM, { others }).sure, true)
+  unsure(wayOf(defOf(W2), FORM, { reused: true }))
+  const d = defOf(W2); d.steps.find((x) => x.id === 'g').conditionData = ['f1.memo']
+  unsure(wayOf(d)); d.steps.find((x) => x.id === 'g').conditionData.push('f1.pick'); assert.equal(wayOf(d).sure, true)
+})
+test('CF-K-17 참인 길이 없으면 엔진이 모델에게 먼저 묻는다 — 기본 길을 약속하지 않는다', () => {
+  unsure(wayOf(defOf([{ to: 'b', fn: "f1: pick == 'x'" }, { to: 'c', fn: "f1: pick == 'y'", p: { isDefault: true } }])))
+  unsure(wayOf(defOf([{ to: 'b', fn: "f1: pick == 'x'" }, { to: 'c', p: { isDefault: true } }])), '식 없는 기본 길')
+  // the rule to write by: a last way that is always true
+  assert.deepEqual(wayOf(defOf([W2[0], { to: 'c', fn: 'True', p: { priority: 9, isDefault: true } }])).ways.map((w) => w.toName), ['나', '다', '다'])
+})
+
 test('CF-K-06 꺼진 단추는 누를 수 없는 것만', () => {
   const s = plainSurface({ surfaceId: 'x', fields: [], ways: WAYS })
   assert.deepEqual(WR.lockedOf([s, null], { may: { decide: {}, 'way:way_b': {} }, closed: new Map([['way_b', '팀장만 고를 수 있어요.']]) }), [{ surfaceId: 'x_plain', componentId: 'b1', action: 'way:way_b', why: '팀장만 고를 수 있어요.' }])
   assert.deepEqual(WR.lockedOf([s], { may: { decide: {} }, closed: new Map([['way_a', 'n'], ['way_b', 'n']]) }).map((l) => l.action), ['decide', 'decide'])
 })
 test('CF-K-07 꼴마다 여는 법 · 쓰는 이', () => {
-  assert.deepEqual(['a.docx', 'a.pptx', 'a.xlsx', 'a.hwpx', 'a.mp4', 'a.mp3', 'a.png', 'a.zip'].map(D.showAs), ['editor', 'editor', 'editor', 'editor', 'video', 'audio', 'image', 'file'])
+  assert.deepEqual(['a.docx', 'a.pptx', 'a.xlsx', 'a.hwpx', 'a.mp4', 'a.webm', 'a.MOV', 'a.mp3', 'a.png', 'a.zip'].map(D.showAs), ['editor', 'editor', 'editor', 'editor', 'video', 'video', 'video', 'audio', 'image', 'file'])
   assert.ok(D.writerOf('.DOCX'))
   assert.equal(D.writerOf('mov'), null)
   assert.equal(D.deliverableOf({ step: { outputs: [{ name: '영상', format: 'mov' }] } }).writes, false)

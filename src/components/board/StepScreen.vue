@@ -124,7 +124,7 @@ defineExpose({ typed, fill, reject: stop, surfaceId: () => message.value?.create
         </div>
       </div>
       <!-- where each button goes: only what is certain -->
-      <ul v-if="ways.length > 1 && screen.waysSure" class="to" aria-label="단추마다 가는 곳" data-testid="step-ways">
+      <ul v-if="ways.length > 1 && screen.waysSure && ways.every((x) => x.toName !== undefined)" class="to" aria-label="단추마다 가는 곳" data-testid="step-ways">
         <li v-for="x in ways" :key="x.event" :data-way="x.kind" :data-to="x.toName || '__end__'">
           <b data-no-i18n>{{ x.label }}</b> <span v-if="x.toName">{{ `→ 「${x.toName}」 단계로` }}</span><span v-else>→ 건을 끝내요</span><small v-if="x.cond" data-no-i18n> · {{ x.cond }}</small>
           <small v-if="lockedWhy(x)" class="lock" data-no-i18n>{{ lockedWhy(x) }}</small>
@@ -132,7 +132,7 @@ defineExpose({ typed, fill, reject: stop, surfaceId: () => message.value?.create
       </ul>
       <div v-else-if="screen.waysAfter?.length" class="to" data-testid="step-ways-engine">
         <p>다음 단계는 낸 값으로 엔진이 정해요.</p>
-        <ul><li v-for="(x, i) in screen.waysAfter" :key="i"><span data-no-i18n>{{ x.cond || '그 밖에는' }}</span> <span v-if="x.to">{{ `→ 「${x.to}」 단계로` }}</span><span v-else>→ 건을 끝내요</span></li></ul>
+        <ul><li v-for="(x, i) in screen.waysAfter" :key="i"><span data-no-i18n>{{ x.cond || '그 밖에는' }}</span> <span v-if="x.to">{{ `→ 「${x.to}」 단계로` }}</span><span v-else-if="x.to === null">→ 건을 끝내요</span></li></ul>
       </div>
       <button v-if="which === 'made'" type="button" class="lk back press" data-testid="step-screen-plain" @click="swap('plain')">기본 화면으로 보기</button>
     </template>

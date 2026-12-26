@@ -95,6 +95,8 @@ export async function getDefinition(id) {
     checkpoints: checkpointsOf(n), lane: n.lane || null,
     // what the step leaves (남길 것 — {name, format}): a format says the step's deliverable is a file (lib/boards/deliverable.js)
     outputs: Array.isArray(n.outputs) ? n.outputs : [],
+    // a gateway's own list of the form fields its ways are read from (「<form id>.<field>」)
+    ...(n.kind === 'gateway' ? { conditionData: Array.isArray(n.conditionData) ? n.conditionData.map(String) : [] } : {}),
   }))
   const first = steps.find((s) => s.kind === 'human' || s.kind === 'agent')
   return {
@@ -106,7 +108,7 @@ export async function getDefinition(id) {
     steps,
     // the arrows between the steps (the work screen says what comes after a step that did not move on — lib/boards/workRules.js nextOf)
     // (id · properties: a split's expression, its default and priority — which way a choice takes, lib/stepUi/ways.js)
-    flows: (def.sequences || []).map((x) => ({ id: x.id, source: x.source, target: x.target, condition: typeof x.condition === 'string' ? x.condition : '', properties: x.properties || null })),
+    flows: (def.sequences || []).map((x) => ({ id: x.id, name: typeof x.name === 'string' ? x.name : '', source: x.source, target: x.target, condition: typeof x.condition === 'string' ? x.condition : '', properties: x.properties || null })),
     firstActivity: first?.id || null,
     startForm: first?.kind === 'human' ? await getForm(first.formId) : null,
   }
