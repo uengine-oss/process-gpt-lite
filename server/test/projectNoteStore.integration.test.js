@@ -2,7 +2,7 @@
 //   PNS-I-01 옮기기: 스크립트 --dry-run 은 수만 · 옮긴 뒤의 계획과 프롬프트 글(noteText)이 앞과 같다 · 기록 · 두 번 돌려도 같다 · 옛 기록은 되돌리지 않는다
 //   PNS-I-02 내보내기: 옛 서버가 읽는 행 하나가 지금의 계획과 같다 · 옛 서버가 고친 것까지 다시 옮긴다
 //   PNS-I-03 아직 옮기지 않은 프로젝트: 읽기는 쓰지 않는다 · 처음 고칠 때 같은 트랜잭션에서 옮긴다 · 실패하면 옮기지 않은 그대로 · 옛 칩의 되돌리기는 409
-//   PNS-I-04 회사를 정하지 못한 프로젝트: 읽기만, 고치면 409 company_undecided · 다른 회사의 프로젝트는 보이지 않고 고칠 수 없다
+//   PNS-I-04 회사를 정하지 못한 프로젝트: 읽기만, 고치면 409 company_undecided · 다른 회사의 프로젝트는 404
 //   PNS-I-05 두 서버(프로세스)가 함께: 잃는 것이 없고, 되돌리기는 한 번
 //   PNS-I-06 되돌리기: 가장 새 것 · 뒤에 다른 변경이 있는 것 · 칩은 changeId 만 갖고, 글은 기록에서 · 주인만
 //   PNS-I-07 습관: 사람이 뺀 것은 habitsOff — 다시 배우지 않고, 다시 넣으면 그 행이 돌아온다 · 행은 지우지 않는다
@@ -216,9 +216,9 @@ test('PNS-I-04 회사를 정하지 못한 프로젝트는 읽기만 · 다른 �
     assert.equal(await N.noteRow(u.id, mine), null)
     assert.equal(await ST.planRow(mine), null)
     assert.ok(!(await ST.plansOf(u.id)).some((p) => p.thread === mine))
-    await assert.rejects(N.getNote(u.id, mine), status(409))
-    await assert.rejects(N.editNote(u.id, mine, { note: { intent: '가로챔' } }), status(409))
-    await assert.rejects(N.revertChange(u.id, mine, ch.id), status(409))
+    await assert.rejects(N.getNote(u.id, mine), status(404))
+    await assert.rejects(N.editNote(u.id, mine, { note: { intent: '가로챔' } }), status(404))
+    await assert.rejects(N.revertChange(u.id, mine, ch.id), status(404))
     assert.deepEqual(await PS.changesByIds(mine, [ch.id]), [])
   })
   assert.ok((await ST.plansOf(u.id)).some((p) => p.thread === mine))

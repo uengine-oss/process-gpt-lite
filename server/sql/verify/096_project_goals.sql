@@ -27,6 +27,15 @@ begin
     or not exists (select 1 from pg_constraint where conrelid = 'public.pro_project_evidence'::regclass and contype = 'f' and confrelid = 'public.pro_messages'::regclass and confdeltype = 'c')
     or not exists (select 1 from pg_constraint where conrelid = 'public.pro_project_check_events'::regclass and contype = 'f' and confrelid = 'public.pro_project_evidence'::regclass and confdeltype = 'n')
   then raise exception '096_project_goals: constraints incomplete'; end if;
+  -- 뺀 것은 적어 두고, 판정과 측정값은 더하기만 한다
+  foreach t in array array['pro_project_kpis:removed_at', 'pro_project_stakeholders:removed_at', 'pro_project_kpi_measures:of_id'] loop
+    if not exists (select 1 from pg_attribute where attrelid = to_regclass('public.' || split_part(t, ':', 1)) and attname = split_part(t, ':', 2) and not attisdropped)
+    then raise exception '096_project_goals not applied: column % is missing', t; end if;
+  end loop;
+  foreach t in array array['pro_project_check_events', 'pro_project_kpi_measures'] loop
+    if not exists (select 1 from pg_trigger where tgrelid = to_regclass('public.' || t) and tgname = t || '_append_only' and tgenabled in ('O', 'A') and tgfoid = to_regproc('public.pro_project_append_only'))
+    then raise exception '096_project_goals: % may be changed (no append-only trigger)', t; end if;
+  end loop;
   -- 뷰의 열은 089 때와 같다
   if (select array_agg(column_name || ':' || udt_name order by ordinal_position) from information_schema.columns where table_schema = 'public' and table_name = 'pro_current_milestones')::text[]
      is distinct from array['tenant_id:text', 'project_id:uuid', 'source:jsonb', 'people:_uuid']

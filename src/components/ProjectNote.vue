@@ -225,7 +225,7 @@ async function save() {
           <small v-if="err" class="err" role="alert" data-testid="plan-error">{{ err }}</small>
           <small v-else-if="notice" class="ok" data-testid="plan-merged">{{ notice }}</small>
           <small v-else-if="savedAt && !dirty" class="ok" data-testid="plan-saved">저장했어요</small>
-          <small v-if="data?.readOnly" class="ro-note" data-testid="plan-readonly">{{ data.readOnlyWhy || '원칙은 프로젝트 주인만 고쳐요 · 읽기만 할 수 있어요' }}</small>
+          <small v-if="data?.readOnly" class="ro-note" data-testid="plan-readonly"><span v-if="data.readOnlyWhy" data-no-i18n>{{ data.readOnlyWhy }}</span><span v-else>원칙은 프로젝트 주인만 고쳐요 · 읽기만 할 수 있어요</span></small>
           <button v-else class="save press" :disabled="saving || !dirty" data-testid="plan-save" @click="save">{{ saving ? '저장 중이에요' : '저장' }}</button>
         </footer>
       </div>

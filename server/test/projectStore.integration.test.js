@@ -166,7 +166,7 @@ test('PST-I-04 회사 격리', { skip }, async () => {
     assert.deepEqual(await PS.standingOf(p.id), { elsewhere: true })
     assert.deepEqual(await PS.historyOf(p.id), [])
     assert.equal(await PS.changeById(p.id, c.id), null)
-    await assert.rejects(PS.withProject(p.id, () => assert.fail('열리면 안 된다')), code('other_company'))
+    await assert.rejects(PS.withProject(p.id, () => assert.fail('열리면 안 된다')), (e) => e.status === 404 && !e.code)
   })
   const other = await PS.createProject({ userId: u.id, title: '둘째' })
   assert.equal(await PS.changeById(other.id, c.id), null, '다른 프로젝트의 기록은 그 프로젝트에서만')

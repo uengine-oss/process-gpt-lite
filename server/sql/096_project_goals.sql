@@ -256,9 +256,15 @@ create table if not exists pro_project_kpis (
   base_on       date,
   target_value  numeric,                                        -- 재는 것은 정했는데 목표값은 아직일 수 있다
   target_on     date,
-  constraint pro_project_kpis_direction check (direction in ('up', 'down')),
-  constraint pro_project_kpis_goal unique (goal_id)
+  removed_at    timestamptz,                                    -- 뺀 지표. 지우지 않는다(되돌리면 이 행과 측정값이 그대로 돌아온다)
+  constraint pro_project_kpis_direction check (direction in ('up', 'down'))
 );
+-- 목표 하나에 살아 있는 지표는 하나
+create unique index if not exists pro_project_kpis_goal on pro_project_kpis (goal_id) where removed_at is null;
+create index if not exists pro_project_kpis_of_goal on pro_project_kpis (goal_id);
+
+-- 더하기만 한다. of_id: 이 행이 답하는 앞의 행 — 제안을 확인(confirmed) · 거절(rejected)하거나, 새 제안(proposed)이 앞의 제안을 갈음하거나, 확인된
+-- 값을 비움(rejected). 지금 값은 가장 새 confirmed(비웠으면 없음), 기다리는 제안은 뒤의 어느 행도 가리키지 않는 proposed 다
 
 create table if not exists pro_project_kpi_measures (
   id           uuid primary key default gen_random_uuid(),
@@ -270,12 +276,38 @@ create table if not exists pro_project_kpi_measures (
   by_kind      text not null,
   by_user      uuid,
   evidence_id  uuid references pro_project_evidence (id) on delete set null,
+  of_id        uuid references pro_project_kpi_measures (id),
   at           timestamptz not null default clock_timestamp(),
   constraint pro_project_kpi_measures_state check (state in ('proposed', 'confirmed', 'rejected')),
   constraint pro_project_kpi_measures_by check (by_kind in ('assistant', 'person'))
 );
 create index if not exists pro_project_kpi_measures_latest on pro_project_kpi_measures (kpi_id, at desc, id desc);
 create index if not exists pro_project_kpi_measures_evidence on pro_project_kpi_measures (evidence_id) where evidence_id is not null;
+-- 한 행에는 한 번만 답한다
+create unique index if not exists pro_project_kpi_measures_of on pro_project_kpi_measures (of_id) where of_id is not null;
+
+-- 판정과 측정값은 고치거나 지우지 못한다. 외래 키가 하는 두 가지만 지나간다: 부모(체크 · 지표)가 지워져 함께 지워지는 것(프로젝트를 아주 지울 때),
+-- 근거가 지워져 evidence_id 가 비는 것. 어느 쪽이든 그때는 가리키던 행이 이미 없다
+create or replace function public.pro_project_append_only() returns trigger language plpgsql set search_path = public as $$
+declare gone boolean;
+begin
+  if tg_op = 'DELETE' then
+    if tg_table_name = 'pro_project_check_events' then gone := not exists (select 1 from pro_project_checkpoints where id = old.checkpoint_id);
+    else gone := not exists (select 1 from pro_project_kpis where id = old.kpi_id); end if;
+    if gone then return old; end if;
+  elsif new.evidence_id is null and old.evidence_id is not null and to_jsonb(new) - 'evidence_id' = to_jsonb(old) - 'evidence_id'
+    and not exists (select 1 from pro_project_evidence where id = old.evidence_id) then
+    return new;
+  end if;
+  raise exception '%: rows are only added (%)', tg_table_name, lower(tg_op) using errcode = '23514';
+end $$;
+revoke all on function public.pro_project_append_only() from public, anon, authenticated;
+drop trigger if exists pro_project_check_events_append_only on pro_project_check_events;
+create trigger pro_project_check_events_append_only before update or delete on pro_project_check_events
+  for each row execute function public.pro_project_append_only();
+drop trigger if exists pro_project_kpi_measures_append_only on pro_project_kpi_measures;
+create trigger pro_project_kpi_measures_append_only before update or delete on pro_project_kpi_measures
+  for each row execute function public.pro_project_append_only();
 
 -- ---------- 이해관계자 · 쓴 스킬 ----------
 create table if not exists pro_project_stakeholders (
@@ -287,7 +319,8 @@ create table if not exists pro_project_stakeholders (
   user_id           uuid,
   is_key            boolean not null default false,
   wants             text,
-  project_alpha_id  uuid references pro_project_alphas (id) on delete set null
+  project_alpha_id  uuid references pro_project_alphas (id) on delete set null,
+  removed_at        timestamptz                                 -- 뺀 사람. 지우지 않는다(되돌리면 이 행이 돌아온다)
 );
 create index if not exists pro_project_stakeholders_project on pro_project_stakeholders (project_id);
 create index if not exists pro_project_stakeholders_alpha on pro_project_stakeholders (project_alpha_id);

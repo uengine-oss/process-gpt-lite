@@ -32,7 +32,7 @@ import { L, isEn } from './lang.js'
 import { chatJson } from './llm.js'
 import { forProject } from './usage.js'
 import { addMessage, emitToRoom } from './store.js'
-import { withProject, standingOf, refusal, changeById, historyOf as changesOf, postChangeChip } from './projectStore.js'
+import { withProject, standingOf, refusal, movedChange, changeById, historyOf as changesOf, postChangeChip } from './projectStore.js'
 import * as MS from './projectMilestoneStore.js'
 import { skillPack, readSkillDir, bundledDir } from './skillPack.js'
 import { taskLine } from './turnPlan.js'
@@ -589,13 +589,16 @@ export async function historyOf(threadId, limit = DEFAULTS.keepRows) {
 }
 const notFound = () => fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
 // The room a panel request is for: its owner, or someone in the project (an accepted member — lib/projectMembers.js projectFor). Anyone else:
-// 404, the same words as a project that is not there. → { ownerId, isOwner }
+// 404, the same words as a project that is not there — so is one of another company. → { ownerId, isOwner, project — its row, blocked? — why nothing
+// may be changed here (its company is not decided) }
 async function roomFor(userId, threadId) {
   if (!UUID.test(String(threadId || ''))) throw notFound()
-  if (await ownedProject(userId, threadId)) return { ownerId: String(userId), isOwner: true }
-  const t = await import('./projectMembers.js').then((PM) => PM.projectFor(userId, threadId)).catch(() => null)
-  if (!t?.member || t.kind !== 'project') throw notFound()
-  return { ownerId: String(t.user_id), isOwner: false }
+  const isOwner = !!(await ownedProject(userId, threadId))
+  const t = isOwner ? null : await import('./projectMembers.js').then((PM) => PM.projectFor(userId, threadId)).catch(() => null)
+  if (!isOwner && (!t?.member || t.kind !== 'project')) throw notFound()
+  const standing = await standingOf(threadId), no = refusal(standing)
+  if (no && !standing.undecided) throw no
+  return { ownerId: isOwner ? String(userId) : String(t.user_id), isOwner, project: standing.project, ...(no ? { blocked: no.message } : {}) }
 }
 // a change someone in the project makes touches only what is theirs: nothing that is not theirs taken out or changed (the owner: anything)
 const othersKept = (d, userId, r) => r.isOwner || (d.removed.every((x) => mayChange(x, { userId })) && d.changed.every((c) => mayChange(c.before, { userId })))
@@ -609,32 +612,31 @@ function itemFor(st, itemId, userId, r) {
 }
 // the panel's answer after a change: the list (each item with whether this person may change it), the history (the owner's only)
 async function panelAnswer(userId, threadId, saved, r) {
-  return { items: await withMakers(saved.list.items, userId, r.isOwner), id: saved.id, history: r.isOwner ? await historyOf(threadId) : [] }
+  return { items: await withMakers(saved.list.items, userId, r), id: saved.id, history: r.isOwner ? await historyOf(threadId) : [] }
 }
 // each item as this person sees it: editable (mayChange) and, for an item someone added on the panel, who (maker: {id, name})
-async function withMakers(items, userId, isOwner) {
+async function withMakers(items, userId, { isOwner, blocked }) {
   const ids = [...new Set(items.map((x) => x.createdBy).filter(Boolean))]
   const by = ids.length ? await import('./people.js').then((P) => P.people(ids)).catch(() => new Map()) : new Map()
-  return items.map((x) => ({ ...x, editable: mayChange(x, { userId, isOwner }), ...(x.createdBy ? { maker: { id: x.createdBy, name: by.get(String(x.createdBy))?.name || '' } } : {}) }))
+  return items.map((x) => ({ ...x, editable: !blocked && mayChange(x, { userId, isOwner }), ...(x.createdBy ? { maker: { id: x.createdBy, name: by.get(String(x.createdBy))?.name || '' } } : {}) }))
 }
 // the name a chip leads with: the one who changed it, when that is not the room's owner
 const nameFor = async (userId, r) => (r.isOwner ? '' : (await import('./people.js').then((P) => P.person(userId)).catch(() => null))?.name || L('함께하는 사람', 'Someone in the project'))
 
 // GET — the list as people read it: the owner and the people in the project. A project with no list yet is filled once now, in the
 // background (its owner opening it — 「기존 프로젝트는 처음 열 때 한 번」): filling says so, and the room hears projectMilestones when it is there.
-// → { items (each: editable — may this person change it; maker), mine (the owner), canAdd, owner {id, name}, today, soonDays, history (the owner's) }
+// → { items (each: editable — may this person change it; maker), mine (the owner), canAdd, blocked? — why no one may
+// change it now, owner {id, name}, today, soonDays, history (the owner's) }
 export async function readFor(userId, threadId, { call, deps } = {}) {
   const r = await roomFor(userId, threadId)
-  // (another company's: not shown here; its company not decided: read, never filled)
-  const at = await standingOf(threadId)
-  if (at.elsewhere) throw notFound()
+  // (its company not decided: read, never filled nor changed)
   const row = await rowOf(r.ownerId, threadId)
   let isFilling = false
-  if (!row && at.project && r.isOwner && !failing('fill', threadId)) { fillOnce({ user: { id: userId }, threadId, call, deps }); isFilling = true }
+  if (!row && r.project && r.isOwner && !failing('fill', threadId)) { fillOnce({ user: { id: userId }, threadId, call, deps }); isFilling = true }
   const sk = await milestoneSkill()
   const owner = r.isOwner ? { id: r.ownerId, name: '' } : { id: r.ownerId, name: (await import('./people.js').then((P) => P.person(r.ownerId)).catch(() => null))?.name || '' }
-  return { items: await withMakers(row?.list.items || [], userId, r.isOwner), id: row?.id || null, at: row?.at || null, today: today(), soonDays: sk.rules.soonDays,
-    mine: r.isOwner, canAdd: true, owner, ...(isFilling || (!row && filling.has(threadId)) ? { filling: true } : {}), history: r.isOwner ? await historyOf(threadId) : [] }
+  return { items: await withMakers(row?.list.items || [], userId, r), id: row?.id || null, at: row?.at || null, today: today(), soonDays: sk.rules.soonDays,
+    mine: r.isOwner, canAdd: !r.blocked, ...(r.blocked ? { blocked: r.blocked } : {}), owner, ...(isFilling || (!row && filling.has(threadId)) ? { filling: true } : {}), history: r.isOwner ? await historyOf(threadId) : [] }
 }
 // a day pair from the panel: date (a day), end (none, or a day not before it) — 400 otherwise
 function daysOf(body, { date = null, needDate = true } = {}) {
@@ -706,7 +708,7 @@ export async function removeItem(userId, threadId, itemId) {
 }
 // 「되돌리기」 on one change (a chip's, the panel's — its id in pro_project_changes): what it did is taken back, on the list as it is now. The revert
 // is a change of its own, pointing at the one it takes back; the chips read that it was reverted. The owner takes back any change; someone in the
-// project only one they made themselves — 403 otherwise. A change from before the milestones moved to the tables is only told: 400.
+// project only one they made themselves — 403 otherwise. A change from before the milestones moved to the tables is only told: 409 moved_change.
 export async function revert(userId, threadId, changeId) {
   const r = await roomFor(userId, threadId)
   const noChange = () => fail(404, L('바뀐 기록을 찾지 못했어요.', "This change couldn't be found."))
@@ -715,8 +717,9 @@ export async function revert(userId, threadId, changeId) {
   const saved = await change(threadId, async (st, tx) => {
     const ch = await changeById(threadId, changeId, tx.q)
     if (ch?.subject !== 'milestones') throw noChange()
-    if (ch.kind === 'revert') throw fail(400, L('되돌릴 수 없는 기록이에요.', "This entry can't be reverted."))
     if (!r.isOwner && String(ch.byUser || '') !== String(userId)) throw fail(403, L('주인이나 바꾼 사람만 되돌릴 수 있어요.', 'Only the owner or whoever made this change can undo it.'), 'not_yours')
+    if (ch.legacyRowId) throw movedChange()
+    if (ch.kind === 'revert') throw fail(400, L('되돌릴 수 없는 기록이에요.', "This entry can't be reverted."))
     if (ch.reverted) throw fail(409, L('이미 되돌렸어요.', 'Already undone.'), 'already_reverted')
     if (!ch.revertable) throw fail(400, L('되돌릴 수 없는 기록이에요.', "This entry can't be reverted."))
     const did = await MS.recordedChange(tx, st, ch.detail)
@@ -730,11 +733,12 @@ export async function revert(userId, threadId, changeId) {
   await tell(userId, threadId, saved, { chip: false })
   return panelAnswer(userId, threadId, saved, r)
 }
-// 「되돌리기」 on a chip: the change that chip points at (an old chip points at its old row — the change moved from it)
+// 「되돌리기」 on a chip: the change that chip points at. A chip of before the move (it points at an old row) has none
 export async function undoChip(userId, threadId, chipId) {
   await roomFor(userId, threadId)
-  const [chip] = UUID.test(String(chipId || '')) ? await q(`select coalesce(content->'projectChange'->>'changeId', content->'milestoneChange'->>'rowId') as change from pro_messages
+  const [chip] = UUID.test(String(chipId || '')) ? await q(`select content->'projectChange'->>'changeId' as change, content ? 'milestoneChange' as old from pro_messages
     where id=$1 and thread_id=$2 and kind='chip'`, [chipId, threadId]) : []
+  if (chip?.old && !chip.change) throw movedChange()
   if (!chip?.change) throw fail(404, L('칩을 찾지 못했어요.', "This chip couldn't be found."))
   return revert(userId, threadId, chip.change)
 }

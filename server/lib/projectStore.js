@@ -45,9 +45,12 @@ export const projectOf = async (threadId) => (await standingOf(threadId)).projec
 export function refusal(s) {
   if (s.project) return null
   if (s.undecided) return fail(409, L('이 프로젝트의 회사를 정해야 고칠 수 있어요. 관리자에게 알려 주세요.', "This project's company has to be set before it can be changed. Please tell an administrator."), 'company_undecided')
-  if (s.elsewhere) return fail(409, L('다른 회사에서 만든 프로젝트예요. 그 회사에서 고쳐 주세요.', 'This project belongs to another company. Change it there.'), 'other_company')
+  // (another company's project, like one that is not there: 404 in the same words)
   return fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
 }
+
+// taking back a change made before the project's records were moved to the tables (one with legacyRowId, or an old chip): it is only told
+export const movedChange = () => fail(409, L('저장 방식을 옮기기 전의 변경이라 되돌릴 수 없어요. 직접 고쳐 주세요.', "This change was made before the project's records were moved, so it can't be undone. Please edit it directly instead."), 'moved_change')
 
 // One writer of a project at a time, on every server: fn(tx) in one transaction holding the project's row. tx: { q — this transaction's query →
 // rows, project — the row read under the lock, threadId, tenantId }. What fn returns is returned once committed; a throw rolls all of it back.

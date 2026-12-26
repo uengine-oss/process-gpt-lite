@@ -24,7 +24,7 @@ import { emitToRoom } from './store.js'
 import { skillPack, readSkillDir, bundledDir } from './skillPack.js'
 import * as PMS from './projectMilestones.js'
 import * as SF from './skillFinder.js'
-import { withProject, standingOf, refusal, logChange, historyOf as changesOf, changesByIds, postChangeChip } from './projectStore.js'
+import { withProject, standingOf, refusal, movedChange, logChange, historyOf as changesOf, changesByIds, postChangeChip } from './projectStore.js'
 import { load, write, detailOf, patchFrom, directionOf, SUBJECTS } from './projectGoalStore.js'
 import { methodFor } from './projectMethods.js'
 import { countCall } from './projectCalls.js'
@@ -46,6 +46,8 @@ const newId = () => crypto.randomBytes(4).toString('hex')
 const iso = (x) => (x && !Number.isNaN(Date.parse(x)) ? new Date(x).toISOString() : null)
 // a plain number (never a text that looks like one: '12%' is no number here)
 const number = (x) => (typeof x === 'number' && Number.isFinite(x) && Math.abs(x) < 1e15 ? x : null)
+// how sure the model said it is, when it said so as asked (0–1): kept with the proposal's row, never shown
+const sureness = (x) => (number(x) !== null && x >= 0 && x <= 1 ? { confidence: x } : {})
 // what a stored row may hold at most, whatever a company's rules say
 const CAP = { goals: 20, wires: 15, levels: 10, checks: 12, rejected: 20, stakeholders: 20 }
 
@@ -86,7 +88,7 @@ export function normCheck(x, { checkMax = 200 } = {}) {
   const at = iso(x.at)
   return { id: isId(x.id) ? String(x.id) : newId(), text, state, ...(e && state !== 'open' ? { evidence: e } : {}), ...(state !== 'done' ? {} : x.manual === true || (!e && x.gone !== true) ? { manual: true } : !e ? { gone: true } : {}),
     ...(re ? { reopen: { evidence: re, ...(iso(x.reopen.at) ? { at: iso(x.reopen.at) } : {}) } } : {}), ...(rejected.length ? { rejected } : {}),
-    by: x.by === 'person' ? 'person' : 'assistant', ...(isUuid(x.who) ? { who: String(x.who) } : {}), ...(at ? { at } : {}) }
+    ...(state === 'proposed' ? sureness(x.confidence) : {}), by: x.by === 'person' ? 'person' : 'assistant', ...(isUuid(x.who) ? { who: String(x.who) } : {}), ...(at ? { at } : {}) }
 }
 function normKpi(x) {
   if (!isObj(x)) return null
@@ -186,7 +188,7 @@ export function nextOf(doc, milestones, { today = PMS.today(), stuckDays = 7 } =
 }
 
 // what a page reads of the stored set: the table's names in the reader's language, the levels derived, what the assistant must not propose again left out
-const pub = ({ rejected, ...x }) => x
+const pub = ({ rejected, confidence, ...x }) => x
 // names (wire id → {ko, en, levels}): those of the version each wire was made from — the project's own, whatever the newest version says
 export function viewSet(set, R, en = isEn(), names = null) {
   return {
@@ -269,13 +271,13 @@ export function propose(doc0, ops, { at = new Date().toISOString() } = {}) {
   for (const o of ops?.checks || []) {
     const c = find(doc, o.id)?.check
     if (!c || c.state !== 'open' || !fresh(c, o.evidence)) continue
-    Object.assign(c, { state: 'proposed', evidence: o.evidence, by: 'assistant', at }); delete c.who
+    Object.assign(c, { state: 'proposed', evidence: o.evidence, ...sureness(o.confidence), by: 'assistant', at }); delete c.who
     did.checks.push(c.id)
   }
   for (const o of ops?.reopen || []) {
     const c = find(doc, o.id)?.check
     if (!c || c.state !== 'done' || c.reopen || !fresh(c, o.evidence) || sourceOf(c.evidence) === sourceOf(o.evidence)) continue
-    c.reopen = { evidence: o.evidence, at }
+    c.reopen = { evidence: o.evidence, ...sureness(o.confidence), at }
     did.reopen.push(c.id)
   }
   for (const o of ops?.kpis || []) {
@@ -449,7 +451,7 @@ export function readDraft(j, R, { refs = new Map(), msKeys = new Map(), at = new
   for (const e of arr(j.evidence)) {
     const ev = refEvidence(refs, e)
     const c = wires.find((w) => w.id === ids.get(e?.wire))?.levels[Number(e?.level) - 1]?.checks[Number(e?.check) - 1]
-    if (c && ev && sure(e, R.minConfidence)) Object.assign(c, { state: 'proposed', evidence: ev })
+    if (c && ev && sure(e, R.minConfidence)) Object.assign(c, { state: 'proposed', evidence: ev, ...sureness(e.confidence) })
   }
   const goals = arr(j.goals).filter((g) => clean(g?.title, 1)).slice(0, R.maxGoals).map((g) => {
     const from = refEvidence(refs, g), k = normKpi(g.kpi)
@@ -487,7 +489,7 @@ export function readUpdate(j, R, { keys = new Map(), refs = new Map() } = {}) {
     for (const x of arr(list)) {
       const k = String(x?.id || '').trim(), id = keys.get(k), evidence = refEvidence(refs, x)
       if (!id || k[0] !== kind || !evidence || !sure(x, R.minConfidence) || add.some((o) => o.id === id)) continue
-      if (kind !== 'g') add.push({ id, evidence })
+      if (kind !== 'g') add.push({ id, evidence, ...sureness(x.confidence) })
       else if (number(x.now) !== null) add.push({ id, now: x.now, evidence })
     }
   }
@@ -559,9 +561,16 @@ async function claimFill(threadId, ms) {
 }
 const releaseFill = (threadId, until) => q('update pro_projects set goals_fill_until = null where id=$1 and goals_fill_until = $2::timestamptz', [threadId, until])
 
+// the skills put to use on each wire: wire id → [{name, origin, url?, license?}], the first one first
+async function practicesOf(threadId) {
+  const by = new Map()
+  for (const { wire, name, origin, url, license } of await q(`select project_alpha_id as wire, skill_name as name, origin, source_url as url, license from pro_project_practices
+    where project_id=$1 and tenant_id=$2 and project_alpha_id is not null order by adopted_at, id`, [threadId, config.tenantId])) by.set(wire, [...(by.get(wire) || []), { name, origin, ...(url ? { url } : {}), ...(license ? { license } : {}) }])
+  return by
+}
 // GET — the goals as the page reads them
 async function stateFor(r, threadId, extra = {}) {
-  const [row, items, sk] = await Promise.all([rowOf(r.ownerId, threadId), milestonesOf(r.ownerId, threadId), goalsSkill()])
+  const [row, items, sk, used] = await Promise.all([rowOf(r.ownerId, threadId), milestonesOf(r.ownerId, threadId), goalsSkill(), practicesOf(threadId)])
   const R = sk.rules
   const today = PMS.today()
   const milestones = PMS.sortItems(items).map((m) => ({ id: m.id, title: m.title, date: m.date, end: m.end || null, done: !!m.done, status: PMS.statusOf(m, today).status }))
@@ -570,6 +579,7 @@ async function stateFor(r, threadId, extra = {}) {
   const draft = r.isOwner && row?.doc.draft ? { draft: viewSet(row.doc.draft, R, isEn(), row.names) } : {}
   if (!row || isEmpty(row.doc)) return { empty: true, ...base, ...draft }
   const set = viewSet(row.doc, R, isEn(), row.names)
+  set.wires = set.wires.map((w) => (used.has(w.id) ? { ...w, practices: used.get(w.id) } : w))
   return { ...base, ...(r.isOwner ? set : forMember(set)), next: nextOf(row.doc, items, { today, stuckDays: R.stuckDays }), ...draft, history: await historyOf(threadId, R.keepRows) }
 }
 export async function readFor(userId, threadId, { call } = {}) {
@@ -848,11 +858,12 @@ export async function revert(userId, threadId, { rowId, changeId, chipId } = {})
   const undone = await withProject(threadId, async (tx) => {
     const ch = (await changesByIds(threadId, [id], tx.q)).find((c) => c.id === String(id) && SUBJECTS.includes(c.subject))
     if (!ch) throw none()
+    if (ch.legacyRowId) throw movedChange()
     if (ch.reverted) throw fail(409, L('이미 되돌렸어요.', 'Already undone.'), 'already')
     const now = await load(tx.q, threadId, tx.tenantId)
     if (!canRevert(ch, now.id === ch.id)) throw fail(400, L('되돌릴 수 없는 기록이에요.', "This entry can't be reverted."), 'not_revertable')
     const u = undoOn(now.doc, patchFrom(ch.detail, now))
-    const detail = u.n ? detailOf(now, await write(tx, now, u.doc, { byUser: userId, wires: R.wires, dayOf })) : null
+    const detail = u.n ? detailOf(now, await write(tx, now, u.doc, { byUser: userId, wires: R.wires, undo: true, dayOf })) : null
     if (!detail) throw fail(409, L('그 뒤에 다시 바뀌어서 되돌릴 것이 없어요.', 'It changed again since, so there is nothing to undo.'), 'changed_since')
     return (await logChange(tx, { subject: ch.subject, kind: 'revert', byKind: 'person', byUser: userId, summary: L(`되돌렸어요: ${clean(ch.text, 100)}`, `Undid: ${clean(ch.text, 100)}`), revertsId: ch.id, detail })).id
   })
@@ -872,7 +883,7 @@ async function wireNow(r, threadId, wireId) {
 // the people of the project: {username, email, name}
 const peopleOf = (ownerId, threadId) => q(`select u.username, u.email, p.name from users u left join pro_profile p on p.user_id = u.id where u.id::text = $2
     or u.id in (select user_id from pro_project_members where thread_id=$1 and state in ('invited','accepted'))`, [threadId, ownerId])
-// the names that never leave: the project's, the company's, those of the people in it and of the stakeholders someone named
+// the names that never leave: the project's, the company's, those of the people in it and of the stakeholders someone named (one taken out since, too)
 async function privateNames(ownerId, threadId) {
   const { title } = await PMS.ownerOf(threadId)
   // (a list that cannot be read is never guessed smaller: the search does not go out — the caller answers 503)
@@ -916,8 +927,13 @@ export async function wireSkillsOutside(user, threadId, wireId, body = {}, { cal
 // 쓴 스킬 — the owner put a skill to use on a wire: a company skill by 「써 보기」 ({origin: 'company', skill}), or one brought in from outside ({origin: 'outside',
 // slug: the folder it came into — where it is from, and at which commit, is what the import itself kept — license: as the directory said it).
 // One row a wire and skill: said again (the import is over: its commit is known), the row learns what is new
-export async function practice(user, threadId, wireId, body = {}) {
-  await roomFor(user.id, threadId, { change: true })
+// (the page tells it on the side and shows no failure of it: one that was not kept is said in the log)
+export const practice = (user, threadId, wireId, body = {}) => keepPractice(user, threadId, wireId, body || {}).catch((e) => {
+  console.warn(`[goals] practice not kept thread=${String(threadId).slice(0, 8)} origin=${body?.origin === 'outside' ? 'outside' : 'company'}: ${e.status || ''} ${e.code || e.message}`)
+  throw e
+})
+async function keepPractice(user, threadId, wireId, body) {
+  const r = await roomFor(user.id, threadId, { change: true })
   const bad = () => fail(400, L('어느 스킬인지 알 수 없어요.', "It isn't clear which skill this is."), 'bad_skill')
   let row
   if (body.origin === 'outside') {
@@ -932,14 +948,15 @@ export async function practice(user, threadId, wireId, body = {}) {
     if (!c) throw bad()
     row = { skill: c.name, origin: 'company', url: null, commit: null, license: null }
   }
-  return withProject(threadId, async (tx) => {
+  await withProject(threadId, async (tx) => {
     const now = await load(tx.q, threadId, tx.tenantId)
     if (!now.doc.wires.some((w) => w.id === String(wireId))) throw fail(404, L('그 줄을 찾지 못했어요.', "That wire couldn't be found."))
     const [had] = await tx.q(`update pro_project_practices set source_url=coalesce($5, source_url), source_commit=coalesce($6, source_commit), license=coalesce($7, license) where project_id=$1 and project_alpha_id=$2 and skill_name=$3 and origin=$4 returning id`,
       [threadId, wireId, row.skill, row.origin, row.url, row.commit, row.license])
     if (!had) await tx.q('insert into pro_project_practices(tenant_id, project_id, project_alpha_id, skill_name, origin, source_url, source_commit, license, adopted_by) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [tx.tenantId, threadId, wireId, row.skill, row.origin, row.url, row.commit, row.license, user.id])
-    return { ok: true, skill: row.skill, origin: row.origin }
   })
+  await announce(r.ownerId, threadId)
+  return { ok: true, skill: row.skill, origin: row.origin }
 }
 
 export const _test = { filling, failedUntil }

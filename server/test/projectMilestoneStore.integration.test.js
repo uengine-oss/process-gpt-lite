@@ -3,7 +3,7 @@
 //   MSS-I-02 알림: 옮기기 전에 만든 알림이 그대로 이어져 나간다 · 새 항목도 알림 · 옮긴 항목을 고치면 같은 약속이 바뀐다 · 끝냄 · 뺌 · 휴지통은 멈춤, 되살리면 다시 ·
 //            주인과 수락한 사람만
 //   MSS-I-03 내보내기: 행 하나 · 옛 서버가 아는 id · 알림이 이어진다 · 옛 서버가 고친 것까지 다시 옮긴다
-//   MSS-I-04 아직 옮기지 않은 프로젝트: 읽기는 쓰지 않는다 · 처음 고칠 때 같은 트랜잭션에서 옮긴다 · 실패하면 옮기지 않은 그대로 · 옛 칩의 되돌리기는 400
+//   MSS-I-04 아직 옮기지 않은 프로젝트: 읽기는 쓰지 않는다 · 처음 고칠 때 같은 트랜잭션에서 옮긴다 · 실패하면 옮기지 않은 그대로 · 옛 칩 · 옮기기 전 변경의 되돌리기는 409 moved_change
 //   MSS-I-05 회사를 정하지 못한 프로젝트: 읽기만(모델 없음), 고치면 409 company_undecided · 다른 회사에는 없다 · 다른 회사의 프로젝트는 404
 //   MSS-I-06 두 서버(프로세스)가 함께: 잃는 것이 없고, 같은 것은 하나, 되돌리기는 한 번
 //   MSS-I-07 행은 지우지 않는다: 빼고 되돌리면 그 행(목표 단계가 가리키는)이 돌아온다 · 이름이 같은 둘의 날을 맞바꿈 · 끝낸 때가 되돌아온다 · 둘 다 아는 id
@@ -271,8 +271,8 @@ test('MSS-I-04 아직 옮기지 않은 프로젝트: 읽기는 읽기만, 처음
   assert.ok(a.item && b.item)
   assert.deepEqual((await PMS.rowOf(u.id, tid)).list.items.map((x) => x.title), ['착수 회의', '하나', '둘', '시범 운영 시작', '넓힐지 정하는 보고'])
   assert.equal((await notes(tid)).length, 5, '옛 행은 더 생기지 않는다')
-  await assert.rejects(PMS.undoChip(u.id, tid, old.chip), status(400), '옮기기 전의 칩은 되돌리지 않는다')
-  await assert.rejects(PMS.revert(u.id, tid, old.rowIds[2]), status(400))
+  await assert.rejects(PMS.undoChip(u.id, tid, old.chip), status(409, 'moved_change'), '옮기기 전의 칩은 되돌리지 않는다')
+  await assert.rejects(PMS.revert(u.id, tid, old.rowIds[2]), status(409, 'moved_change'))
   assert.deepEqual((await move(tid)).counts, {})
 })
 
@@ -282,6 +282,7 @@ test('MSS-I-05 회사를 정하지 못한 프로젝트 · 다른 회사', { skip
   await oldProject(u, tid)
   const got = await PMS.readFor(u.id, tid, { call: noModel })
   assert.deepEqual([got.items.length, got.history.length], [3, 5], '지금처럼 읽는다')
+  assert.deepEqual([got.canAdd, /회사를 정해야 고칠 수 있어요/.test(got.blocked), got.items.map((x) => x.editable)], [false, true, [false, false, false]], '더하기도 고치기도 없다고 말한다')
   const no = status(409, 'company_undecided')
   await assert.rejects(PMS.addItem(u.id, tid, { title: '새 것', date: D(3) }), no)
   await assert.rejects(PMS.editItem(u.id, tid, 'a1b2c3d4', { date: D(3) }), no)
@@ -306,8 +307,9 @@ test('MSS-I-05 회사를 정하지 못한 프로젝트 · 다른 회사', { skip
       await assert.rejects(PMS.readFor(u.id, mine, { call: noModel }), status(404), step)
       assert.equal(await PMS.rowOf(u.id, mine), null, step)
       assert.deepEqual(await PMS.historyOf(mine), [], step)
-      await assert.rejects(PMS.addItem(u.id, mine, { title: '밖에서', date: D(3) }), status(409, 'other_company'), step)
+      await assert.rejects(PMS.addItem(u.id, mine, { title: '밖에서', date: D(3) }), status(404), step)
       assert.equal(await PMS.fill({ user: u, threadId: mine, call: noModel }), null, step)
+      await assert.rejects(PMS.revert(u.id, mine, crypto.randomUUID()), status(404), step)
     })
     if (step === '옮기기 전') await PMS.addItem(u.id, mine, { title: '안에서', date: D(4) })
   }

@@ -156,6 +156,7 @@ test('PG-U-08 모델의 초안', () => {
   assert.deepEqual(d.wires.map((w) => [w.key, w.levels.length]), [...R.wires.map((w) => [w.key, w.levels.ko.length]), ['custom', 3]])
   const w = (k) => d.wires.find((x) => x.key === k)
   assert.deepEqual([w('requirements').levels[1].checks[0].state, w('requirements').levels[1].checks[0].evidence], ['proposed', { messageId: M1, text: '범위에 동의했어요' }])
+  assert.equal(w('requirements').levels[1].checks[0].confidence, 0.9)
   assert.equal(w('requirements').levels[0].checks[0].evidence.text, refs.get('m1').full, '자료에 없는 인용은 쓰지 않고 그 자료의 글을')
   assert.equal(d.wires.flatMap((x) => x.levels).flatMap((l) => l.checks).filter((c) => c.state !== 'open').length, 2, '보이지 않은 번호 · 확신 낮은 것 · 없는 자리는 버린다')
   assert.ok(w('custom').levels[2].checks[0].text.includes('권함'), '빠진 단계도 확인할 것이 하나')
@@ -174,7 +175,7 @@ test('PG-U-09 모델의 고치기 답', () => {
   assert.ok(!a.text.includes(later.text))
   const u = (j) => G.readUpdate(j, R, { keys: a.keys, refs })
   assert.deepEqual(u({ checks: [{ id: 'c1', from: 'm1', quote: '범위에 동의했어요', confidence: 0.8 }, { id: 'c1', from: 'mail', confidence: 1 }], kpis: [{ id: 'g1', now: 7, from: 'mail', confidence: 0.9 }], reopen: [{ id: 'd1', from: 'm1', confidence: 0.7 }] }),
-    { checks: [{ id: o.id, evidence: { messageId: M1, text: '범위에 동의했어요' } }], kpis: [{ id: id(80), now: 7, evidence: { mail: MAIL, text: '견적 자동화 요청 본문' } }], reopen: [{ id: dn.id, evidence: { messageId: M1, text: refs.get('m1').full } }] })
+    { checks: [{ id: o.id, evidence: { messageId: M1, text: '범위에 동의했어요' }, confidence: 0.8 }], kpis: [{ id: id(80), now: 7, evidence: { mail: MAIL, text: '견적 자동화 요청 본문' } }], reopen: [{ id: dn.id, evidence: { messageId: M1, text: refs.get('m1').full }, confidence: 0.7 }] })
   const none = { checks: [], kpis: [], reopen: [] }
   assert.deepEqual(u({ checks: [{ id: 'c1', from: 'm1', confidence: 0.3 }, { id: 'c1', from: 'm1' }, { id: 'c9', from: 'm1', confidence: 1 }, { id: 'd1', from: 'm1', confidence: 1 }, { id: 'c1', from: 'm8', confidence: 1 }], kpis: [{ id: 'g1', now: '7일', from: 'm1', confidence: 1 }] }), none)
   for (const bad of [null, 'x', { checks: 'all' }, { checks: [null, 3] }]) assert.deepEqual(u(bad), none)

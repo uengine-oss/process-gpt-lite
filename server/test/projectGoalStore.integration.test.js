@@ -2,17 +2,20 @@
 // 모델은 가짜. 사람 · 회사는 지어낸 것이다(정하윤 · 윤가람 · 한서준, 가나정밀). 096 이 없는 DB 에서는 건너뛴다.
 //   PGS-I-01 판정 기록 → 단계: 코드가 센 단계 = 뷰 pro_project_alpha_now, 확인 · 물리침 · 직접 체크 · 풀기 · 다시 볼 것을 거치며 매번 / 기록은 더하기만
 //   PGS-I-02 초안: 목표는 state draft 로만, 화면의 목표가 아니고 아무것도 확인되지 않음 · 받아들이면 같은 행이 active · 치우면 dropped, 다시 찾지 않음
-//   PGS-I-03 KPI: 값 하나가 한 줄, 지금 = 가장 새 확인된 값, 제안 · 아니라고 함 · 직접 적음, 방향, 목표값 없는 것
+//   PGS-I-03 KPI: 값도 판정도 새 줄(of_id), 지금 = 가장 새 확인된 값, 제안 · 아니라고 함 · 직접 적음 · 비움, 방향, 목표값 없는 것
 //   PGS-I-04 두 서버: 채우기는 하나만(DB 의 표시), 죽은 서버의 표시는 시간이 지나면 풀림 · 상한은 두 프로세스가 함께 셈 → 429 limit · retryAfter
 //   PGS-I-05 상한: 바깥은 사람별 · 회사별, 하루 지난 줄은 지움, 세지 못하면 바깥에 아무것도 가지 않음
 //   PGS-I-06 정의 심기: 몇 번을 · 동시에 해도 한 판, 회사가 고친 표는 그 회사의 새 판, 진행 중인 프로젝트는 제 판의 이름 그대로
-//   PGS-I-07 이해관계자: 모델이 적은 이름은 어디에도 남지 않음(찾은 초안 · 인터뷰 초안), 사람이 적은 것만 · 핵심 1인과 그의 줄(parent) · 고침 · 뺌 · 되돌리기
+//   PGS-I-07 이해관계자: 모델이 적은 이름은 어디에도 남지 않음(찾은 초안 · 인터뷰 초안), 사람이 적은 것만 · 핵심 1인과 그의 줄(parent) · 고침 · 뺌(removed_at) · 되돌리면 같은 행
 //   PGS-I-08 메시지를 지우면 근거와 인용이 함께 사라짐 — 바뀐 기록에도 없음, 확인한 체크는 그대로이고 gone, 기다리던 제안은 없던 것
 //   PGS-I-09 회사: 정하지 못한 프로젝트는 읽기만(409 company_undecided), 다른 회사의 것은 404 이고 아무것도 채우지 않음
 //   PGS-I-10 되돌리기: 목표 고치기 · 줄의 체크를 뺀 것이 같은 행으로 돌아옴, 처음 정한 것은 맨 위일 때만 · 되돌린 것을 또 되돌리지 않음
 //   PGS-I-11 마일스톤: 행의 id 로도 옛 8자 id 로도 같은 행 · 모르는 것은 버림 · 이 프로젝트의 것이 아닌 id 는 새 행이 됨
-//   PGS-I-12 써 본 스킬: 회사 스킬만 이름으로, 가져온 폴더는 GitHub 출처가 있을 때만, 같은 것은 한 줄
-//   PGS-U-01 코드: 판정 기록을 고치거나 지우는 문장이 없음, 목표를 메시지 행에 쓰는 곳이 없음
+//   PGS-I-12 써 본 스킬: 회사 스킬만 이름으로, 가져온 폴더는 GitHub 출처가 있을 때만, 같은 것은 한 줄 · 줄에 보임 · 적지 못하면 서버 기록에 경고
+//   PGS-I-13 더하기만: DB 가 판정 · 측정값의 고치기 · 지우기를 막고, 근거 · 프로젝트를 지우는 것은 지나간다
+//   PGS-I-14 지표를 빼면 removed_at, 되돌리면 같은 행과 그 값들 · 새로 적은 지표는 새 행
+//   PGS-I-15 확신은 판정 기록에만 있고 화면에 내보내지 않음 · 옮기기 전의 변경은 409 moved_change
+//   PGS-U-01 코드: 판정 · 측정값을 고치거나 지우는 문장도, 목표 · 지표 · 체크 · 이해관계자를 지우는 문장도 없음, 목표를 메시지 행에 쓰는 곳이 없음
 // Run: cd server && node --test --test-concurrency=1 --experimental-test-module-mocks --test-timeout=180000 test/projectGoalStore.integration.test.js
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -172,20 +175,28 @@ test('PGS-I-03 KPI 의 값은 한 줄에 하나', { skip }, async () => {
   assert.deepEqual([k.now, k.proposed.now], [10, 7])
   await PG.kpiAction(u.id, tid, g.id, 'reject')
   k = await kpi()
-  assert.deepEqual([k.now, k.proposed, await values()], [10, undefined, [[10, 'confirmed', 'person'], [7, 'rejected', 'person']]])
-  await tell('오늘은 6일 만에 나갔어요', 6)
+  assert.deepEqual([k.now, k.proposed, await values()], [10, undefined, [[10, 'confirmed', 'person'], [7, 'proposed', 'assistant'], [7, 'rejected', 'person']]])
+  await tell('오늘은 8일 만에 나갔어요', 8)
+  await tell('아니, 6일 만에 나갔어요', 6)
+  assert.equal((await kpi()).proposed.now, 6, '새 제안이 기다리던 제안을 대신한다')
   await PG.kpiAction(u.id, tid, g.id, 'confirm')
-  assert.deepEqual([(await kpi()).now, (await kpi()).nowFrom.text], [6, '오늘은 6일 만에 나갔어요'])
+  assert.deepEqual([(await kpi()).now, (await kpi()).nowFrom.text], [6, '아니, 6일 만에 나갔어요'])
   // by hand, and the target raised above the start: the better way turns
   let s = await PG.readFor(u.id, tid)
   const edit = (f) => { const d = structuredClone(stored(s)); f(d.goals[0]); return PG.put(u.id, tid, { doc: d, baseId: s.id }) }
   s = await edit((x) => { x.kpi.now = 5; x.kpi.target = 20 })
   assert.deepEqual([s.goals[0].kpi.now, s.goals[0].kpi.direction, s.goals[0].kpi.nowFrom], [5, 'up', undefined])
-  assert.deepEqual((await values()).map((x) => x.slice(0, 2)), [[10, 'confirmed'], [7, 'rejected'], [6, 'confirmed'], [5, 'confirmed']])
+  assert.deepEqual((await values()).map((x) => x.slice(0, 2)), [[10, 'confirmed'], [7, 'proposed'], [7, 'rejected'], [8, 'proposed'], [6, 'proposed'], [6, 'confirmed'], [5, 'confirmed']])
+  // each judgement points at the row it judges
+  assert.deepEqual((await q('select m.value::float8 as v, m.state, o.value::float8 as ov, o.state as os from pro_project_kpi_measures m join pro_project_kpi_measures o on o.id=m.of_id join pro_project_kpis k on k.id=m.kpi_id where k.goal_id=$1 order by m.at', [g.id])).map((x) => [x.v, x.state, x.ov, x.os]),
+    [[7, 'rejected', 7, 'proposed'], [6, 'proposed', 8, 'proposed'], [6, 'confirmed', 6, 'proposed']])
   // measured, with no target yet
   s = await edit((x) => { x.kpi.target = null })
   const [row] = await q('select target_value, direction from pro_project_kpis where goal_id=$1', [g.id])
   assert.deepEqual([row.target_value, row.direction, s.goals[0].kpi.target], [null, 'up', null])
+  // emptied: said so by a row, the old one stays
+  s = await edit((x) => { x.kpi.now = null })
+  assert.deepEqual([s.goals[0].kpi.now, (await values()).slice(-2)], [null, [[5, 'confirmed', 'person'], [5, 'rejected', 'person']]])
 })
 
 test('PGS-I-04 두 서버: 채우기는 하나, 상한은 함께', { skip }, async () => {
@@ -318,8 +329,11 @@ test('PGS-I-07 이해관계자의 이름은 사람만 적는다', { skip }, asyn
   const gone = s.stakeholders.find((h) => h.role === '현장 담당')
   s = await PG.stakeholder(u.id, tid, gone.id, null)
   assert.equal(s.stakeholders.length, 2)
+  const kept = () => q('select removed_at from pro_project_stakeholders where id=$1', [gone.id])
+  assert.ok((await kept())[0].removed_at, '지우지 않고 뺐다고 적는다')
   s = await PG.revert(u.id, tid, { rowId: s.id })
   assert.deepEqual(s.stakeholders.filter((h) => h.name).map((h) => [h.role, h.name]).sort(), [['공장장', '한서준'], ['현장 담당', '윤가람']])
+  assert.deepEqual([s.stakeholders.find((h) => h.role === '현장 담당').id, await kept()], [gone.id, [{ removed_at: null }]], '같은 행')
   assert.deepEqual([await refused(PG.stakeholder(u.id, tid, null, { role: ' ' })), await refused(PG.stakeholder(u.id, tid, crypto.randomUUID(), { role: 'x' }))], [[400, 'no_role'], [404, undefined]])
   for (let i = s.stakeholders.length; i < R.maxStakeholders; i++) await PG.stakeholder(u.id, tid, null, { role: `역할 ${i}` })
   assert.deepEqual(await refused(PG.stakeholder(u.id, tid, null, { role: '하나 더' })), [400, 'too_many'])
@@ -451,10 +465,67 @@ test('PGS-I-12 써 본 스킬', { skip }, async () => {
   await q(`update pro_folders set settings = jsonb_set(settings, '{origin,commit}', '"abc123"') where tenant_id=$1 and slug=$2`, [TENANT, slug])
   await say()
   assert.deepEqual((await rows()).map((x) => [x.commit, x.license]), [['abc123', 'MIT']], '다 가져온 뒤 같은 줄에 커밋이 더해진다')
+  const shown = async () => { const s = await PG.readFor(u.id, tid); return [W(s, 'team').practices, W(s, 'work').practices] }
+  assert.deepEqual(await shown(), [[{ name: 'stakeholder-map', origin: 'outside', url: 'https://github.com/gana-lab/map/tree/main/skill', license: 'MIT' }], undefined], '그 줄에만 보인다')
   // (a folder someone else brought in is not this person's to say)
   await q(`update pro_folders set settings = jsonb_set(settings, '{origin,by}', to_jsonb($3::text)) where tenant_id=$1 and slug=$2`, [TENANT, slug, crypto.randomUUID()])
-  assert.deepEqual(await refused(say()), [400, 'bad_skill'])
+  const warned = [], warn = console.warn
+  console.warn = (...a) => { warned.push(a.join(' ')) }
+  try { assert.deepEqual(await refused(say()), [400, 'bad_skill']) } finally { console.warn = warn }
+  assert.ok(warned.length === 1 && warned[0].includes('practice not kept') && warned[0].includes(tid.slice(0, 8)), '적지 못한 것이 서버 기록에 남는다')
   assert.deepEqual(await refused(PG.practice(u, tid, crypto.randomUUID(), { origin: 'company', skill: 'x' })), [400, 'bad_skill'])
+})
+
+test('PGS-I-13 판정과 측정값은 DB 도 더하기만 받는다', { skip }, async () => {
+  const u = await person('정하윤'), { tid, m1 } = await goaled(u)
+  const EVENTS = 'pro_project_check_events e join pro_project_checkpoints c on c.id=e.checkpoint_id join pro_project_alpha_states s on s.id=c.project_alpha_state_id join pro_project_alphas a on a.id=s.project_alpha_id where a.project_id=$1'
+  const MEASURES = 'pro_project_kpi_measures m join pro_project_kpis k on k.id=m.kpi_id join pro_project_goals g on g.id=k.goal_id where g.project_id=$1'
+  const [e] = await q(`select e.id, e.evidence_id from ${EVENTS}`, [tid]), [m] = await q(`select m.id, m.evidence_id from ${MEASURES}`, [tid])
+  assert.ok(e.evidence_id)
+  const code = (sql, id) => q(sql, [id]).then(() => 'ok', (x) => x.code)
+  for (const [t, id, col] of [['pro_project_check_events', e.id, 'kind'], ['pro_project_kpi_measures', m.id, 'state']]) {
+    assert.deepEqual([await code(`update ${t} set ${col}='rejected' where id=$1`, id), await code(`update ${t} set evidence_id=null, ${col}=${col} where id=$1 and evidence_id is not null`, id), await code(`delete from ${t} where id=$1`, id)], ['23514', t === 'pro_project_check_events' || m.evidence_id ? '23514' : 'ok', '23514'], t)
+  }
+  // what the foreign keys do still passes: evidence gone with its message, everything gone with the project
+  await q('delete from pro_messages where id=$1', [m1])
+  assert.deepEqual([(await q('select evidence_id from pro_project_check_events where id=$1', [e.id])), await count('pro_project_evidence where project_id=$1', [tid])], [[{ evidence_id: null }], 0])
+  // (a row that judges another goes with it too)
+  await said(tid, '7일 만에 나갔어요')
+  await PG.update({ user: u, threadId: tid, call: model((_, user) => ({ kpis: [{ id: 'g1', now: 7, from: [...user.matchAll(/\[(m\d+) ·/g)].at(-1)[1], quote: '7일 만에 나갔어요', confidence: 0.9 }] })) })
+  await PG.kpiAction(u.id, tid, (await PG.readFor(u.id, tid)).goals[0].id, 'confirm')
+  assert.equal(await count(MEASURES, [tid]), 3)
+  await q('delete from pro_threads where id=$1', [tid])
+  assert.deepEqual([await count('pro_projects where id=$1', [tid]), await count('pro_project_check_events where id=$1', [e.id]), await count('pro_project_kpi_measures where id=$1', [m.id])], [0, 0, 0])
+})
+
+test('PGS-I-14 뺀 지표', { skip }, async () => {
+  const u = await person('윤가람'), { tid, state } = await goaled(u), g = state.goals[0]
+  const kpis = () => q('select k.id::text, k.name, k.removed_at is not null as gone, (select count(*)::int from pro_project_kpi_measures m where m.kpi_id=k.id) as n from pro_project_kpis k where k.goal_id=$1 order by k.id', [g.id])
+  const edit = (s, f) => { const d = structuredClone(stored(s)); f(d.goals[0]); return PG.put(u.id, tid, { doc: d, baseId: s.id }) }
+  const [first] = await kpis()
+  let s = await edit(state, (x) => { delete x.kpi })
+  assert.deepEqual([s.goals[0].kpi || null, await kpis()], [null, [{ ...first, gone: true }]])
+  s = await PG.revert(u.id, tid, { rowId: s.id })
+  assert.deepEqual([s.goals[0].kpi.name, s.goals[0].kpi.now, await kpis()], [g.kpi.name, 10, [first]], '같은 행, 값은 더해지지도 사라지지도 않는다')
+  s = await edit(s, (x) => { delete x.kpi })
+  s = await edit(s, (x) => { x.kpi = { name: '한 달 견적 수', unit: '건', base: 4, target: 12, now: 5 } })
+  const rows = await kpis()
+  assert.deepEqual([rows.length, rows.find((r) => r.id === first.id).gone, rows.filter((r) => !r.gone).map((r) => r.name), s.goals[0].kpi.now], [2, true, ['한 달 견적 수'], 5])
+})
+
+test('PGS-I-15 확신 · 옮기기 전의 변경', { skip }, async () => {
+  const u = await person('한서준'), { tid, state } = await goaled(u)
+  await said(tid, '팀에 두 사람이 들어왔어요')
+  await PG.update({ user: u, threadId: tid, call: model((_, user) => ({ checks: [{ id: user.split('\n').find((l) => l.includes('팀 1-가')).split(' ')[0], from: [...user.matchAll(/\[(m\d+) ·/g)].at(-1)[1], quote: '두 사람이 들어왔어요', confidence: 0.85 }] })) })
+  const s = await PG.readFor(u.id, tid)
+  const id = W(s, 'team').levels[0].checks[0].id
+  assert.deepEqual((await q('select kind, confidence::float8 as c from pro_project_check_events where checkpoint_id=$1', [id])), [{ kind: 'proposed', c: 0.85 }])
+  assert.ok(!JSON.stringify(s).includes('confidence'))
+  await PG.checkAction(u.id, tid, id, 'confirm')
+  assert.deepEqual((await q('select kind, confidence from pro_project_check_events where checkpoint_id=$1 order by at', [id])).at(-1), { kind: 'confirmed', confidence: null }, '사람의 판정에는 확신이 없다')
+  const old = await PS.withProject(tid, (tx) => PS.logChange(tx, { subject: 'goals', kind: 'edit', byKind: 'person', byUser: u.id, summary: '목표를 고쳤어요', legacyRowId: crypto.randomUUID() }))
+  assert.deepEqual(await refused(PG.revert(u.id, tid, { rowId: old.id })), [409, 'moved_change'])
+  assert.deepEqual(await withTenant(OTHER, () => refused(PG.revert(u.id, tid, { rowId: state.id }))), [404, undefined])
 })
 
 test('PGS-U-01 판정은 더하기만, 목표는 메시지 행에 없다', async () => {
@@ -463,6 +534,9 @@ test('PGS-U-01 판정은 더하기만, 목표는 메시지 행에 없다', async
   for (const d of ['lib', 'routes', 'scripts']) for (const f of await fs.readdir(path.join(dir, d), { recursive: true })) if (/\.m?js$/.test(f)) files.push([f, await fs.readFile(path.join(dir, d, f), 'utf8')])
   const hit = (re) => files.filter(([, s]) => re.test(s)).map(([f]) => f)
   assert.deepEqual(hit(/(update|delete\s+from|truncate)\s+(table\s+)?pro_project_check_events/i), [])
+  assert.deepEqual(hit(/(update|delete\s+from|truncate)\s+(table\s+)?(only\s+)?(public\.)?pro_project_(check_events|kpi_measures)/i), [])
+  assert.deepEqual(hit(/insert\s+into\s+pro_project_kpi_measures/i), ['projectGoalStore.js'])
+  assert.deepEqual(hit(/delete\s+from\s+(only\s+)?(public\.)?pro_project_(goals|kpis|checkpoints|alphas|stakeholders)/i), [])
   assert.deepEqual(hit(/insert\s+into\s+pro_project_check_events/i), ['projectGoalStore.js'])
   assert.deepEqual(hit(/content\s*(\?|->)\s*'projectGoals'/), [])
 })

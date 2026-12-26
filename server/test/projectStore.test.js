@@ -52,7 +52,8 @@ test('PST-U-03 회사는 확실할 때만: 하나뿐인 회사 · 한곳을 가�
 
 test('PST-U-04 고칠 수 없는 까닭', () => {
   assert.equal(PS.refusal({ project: {} }), null)
-  assert.deepEqual([PS.refusal({ undecided: true }), PS.refusal({ elsewhere: true }), PS.refusal({})].map((e) => [e.status, e.code]), [[409, 'company_undecided'], [409, 'other_company'], [404, undefined]])
+  assert.deepEqual([PS.refusal({ undecided: true }), PS.refusal({ elsewhere: true }), PS.refusal({})].map((e) => [e.status, e.code]), [[409, 'company_undecided'], [404, undefined], [404, undefined]])
+  assert.deepEqual([PS.movedChange().status, PS.movedChange().code], [409, 'moved_change'])
   assert.match(PS.refusal({ undecided: true }).message, /회사를 정해야 고칠 수 있어요/)
 })
 

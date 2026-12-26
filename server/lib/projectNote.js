@@ -462,7 +462,7 @@ async function roomOf(userId, threadId) {
   const [t] = await q(`select * from pro_threads where id=$1 and user_id=$2 and kind='project'`, [threadId, userId])
   return t || null
 }
-// …and one whose plan may be changed here: its company not decided, or another one → 409 (lib/projectStore.js refusal), before any model is asked
+// …and one whose plan may be changed here: its company not decided → 409, another company's → 404 (lib/projectStore.js refusal), before any model is asked
 async function ownedProject(userId, threadId) {
   const t = await roomOf(userId, threadId)
   const no = t && PS.refusal(await PS.standingOf(threadId))
@@ -895,7 +895,7 @@ export async function getNote(userId, threadId) {
   if (no && !s.undecided) throw no
   const row = await noteRow(owner, threadId)
   return { note: row?.note || emptyNote(), id: row?.id || null, at: row?.at || null, skills: browserSkills().map((s) => ({ name: s.name, label: s.label || s.name })), habitSites: habitSites(),
-    history: await historyOf(threadId), ...(readOnly || no ? { readOnly: true } : {}), ...(no && !readOnly ? { readOnlyWhy: no.message } : {}) }
+    history: await historyOf(threadId), ...(readOnly || no ? { readOnly: true } : {}), ...(no ? { readOnlyWhy: no.message } : {}) }
 }
 export async function editNote(userId, threadId, body) {
   if (!(await ownedProject(userId, threadId))) throw fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
@@ -959,15 +959,14 @@ export async function editNote(userId, threadId, body) {
 // when later changes came after it, only what that change did is taken back. The revert is a change of its own in the history, and the entry and
 // its chips say it was taken back. (design P2: 「the note returns to its previous row」; 2026-11-27: every change can be reverted)
 // changeId: the change's id. (one made before the principles moved to the tables is only told)
-const movedChange = () => fail(409, L('저장 방식을 옮기기 전의 변경이라 되돌릴 수 없어요. 원칙에서 직접 고쳐 주세요.', "This change was made before the principles were moved, so it can't be undone here. Edit the principles instead."), 'moved_change')
 export async function revertChange(userId, threadId, changeId) {
   if (!(await ownedProject(userId, threadId))) throw fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
   const saved = await write(threadId, async (tx, cur) => {
     const ch = await PS.changeById(threadId, changeId, tx.q)
     if (ch?.subject !== ST.SUBJECT) throw fail(404, L('바뀐 기록을 찾지 못했어요.', "This change couldn't be found."))
+    if (ch.legacyRowId) throw PS.movedChange()
     if (ch.kind === 'revert') throw fail(400, L('되돌릴 수 없는 기록이에요.', "This entry can't be reverted."))
     if (ch.reverted) throw fail(409, L('이미 되돌렸어요.', 'Already undone.'), 'already_reverted')
-    if (ch.legacyRowId) throw movedChange()
     if (!ch.revertable) throw fail(400, L('되돌릴 수 없는 기록이에요.', "This entry can't be reverted."))
     const next = ch.current && ch.detail.before ? normalize(ch.detail.before) : undoOn(cur?.note || emptyNote(), ch.detail)
     // (a habit this takes out is taken back: not learned again on its site — offAfter; one it brings back is no longer taken back)
@@ -984,7 +983,7 @@ export async function undoChange(userId, threadId, chipId) {
   if (!(await ownedProject(userId, threadId))) throw fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
   const [chip] = UUID.test(String(chipId || '')) ? await q(`select content from pro_messages where id=$1 and thread_id=$2 and kind='chip' and (content ? 'projectChange' or content ? 'planChange')`, [chipId, threadId]) : []
   if (!chip) throw fail(404, L('칩을 찾지 못했어요.', "This chip couldn't be found."))
-  if (!chip.content.projectChange) throw movedChange()
+  if (!chip.content.projectChange) throw PS.movedChange()
   return revertChange(userId, threadId, chip.content.projectChange.changeId)
 }
 

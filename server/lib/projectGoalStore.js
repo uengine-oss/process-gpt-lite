@@ -2,8 +2,9 @@
 // stakeholders}) 사이. load 는 한 문장으로 행을 읽어 문서를 만들고, write 는 앞 문서와 다음 문서의 차이만 행에 옮긴다(withProject 안에서만).
 //   · 체크의 상태는 어디에도 적혀 있지 않다: 판정 기록(pro_project_check_events — 더하기만 한다)에서 읽는다. 되고 안 되고는 사람이 정한 가장 새 판정
 //     (confirmed · checked · unchecked)이, 기다리는 제안은 가장 새 행(proposed · reopen_proposed)이 말한다. 뷰 pro_project_alpha_now 와 같은 규칙이다.
-//   · 측정값은 한 줄이 한 번의 값이다. 「지금」은 가장 새 confirmed, 기다리는 제안은 가장 새 행이 proposed 일 때 그것.
-//   · 지우지 않는다: 뺀 목표는 dropped, 뺀 체크는 retired_at. 살아 있는 체크가 하나도 없는 줄은 뺀 줄이다(되돌리면 그 행이 돌아온다).
+//   · 측정값(pro_project_kpi_measures)도 더하기만 한다: 확인 · 거절은 그 제안을 가리키는(of_id) 새 행이다. 「지금」은 가장 새 confirmed(그것을 가리키는
+//     rejected 가 있으면 비운 것), 기다리는 제안은 뒤의 어느 행도 가리키지 않는 proposed. 두 테이블은 DB 의 트리거도 고치기 · 지우기를 막는다(096).
+//   · 지우지 않는다: 뺀 목표는 dropped, 뺀 지표 · 이해관계자는 removed_at, 뺀 체크는 retired_at. 살아 있는 체크가 하나도 없는 줄은 뺀 줄이다(되돌리면 그 행이 돌아온다).
 //   · 초안(AI 가 찾은 것)은 state 가 draft 인 목표다. 다른 목표가 없는 동안 줄 · 목표 단계 · 이해관계자는 그 초안의 것이다.
 //   · 근거의 인용은 pro_project_evidence 에만 있다. 바뀐 기록의 detail 에는 근거 행의 id 만 둔다 — 메시지를 지우면 인용이 어디에도 남지 않는다.
 //   · 마일스톤은 밖에서 옛 8자 id(legacy_key) 또는 행의 id 로 불린다. 여기서 행으로 바꾼다.
@@ -37,7 +38,7 @@ const READ = `select p.goals_ready_at as ready, p.goals_read_up_to as up_to, coa
   ${list(`jsonb_agg(jsonb_build_object('id', e.id, 'message_id', e.message_id, 'mail_id', e.mail_id, 'quote', e.quote)`)}
     from pro_project_evidence e where e.project_id = p.id and ${mine('e')} and (e.mail_id is not null or exists (select 1 from pro_messages m where m.id = e.message_id and m.thread_id = p.id))) as evidence,
   ${list(`jsonb_agg(to_jsonb(g) order by g.ord, g.created_at, g.id`)} from pro_project_goals g where g.project_id = p.id and ${mine('g')}) as goals,
-  ${list(`jsonb_agg(to_jsonb(k)`)} from pro_project_kpis k join pro_project_goals g on g.id = k.goal_id where g.project_id = p.id and ${mine('k')}) as kpis,
+  ${list(`jsonb_agg(to_jsonb(k) order by k.removed_at desc nulls first, k.id`)} from pro_project_kpis k join pro_project_goals g on g.id = k.goal_id where g.project_id = p.id and ${mine('k')}) as kpis,
   ${list(`jsonb_agg(to_jsonb(x) order by x.at, x.id`)}
     from pro_project_kpi_measures x join pro_project_kpis k on k.id = x.kpi_id join pro_project_goals g on g.id = k.goal_id where g.project_id = p.id and ${mine('x')}) as measures,
   ${list(`jsonb_agg(jsonb_build_object('id', m.id, 'key', coalesce(m.legacy_key, m.id::text), 'removed', m.removed_at is not null)`)}
@@ -72,14 +73,19 @@ export function checkOf(row, events, ev) {
 }
 export const directionOf = (base, target) => (base !== null && target !== null && target < base ? 'down' : 'up')
 const num = (x) => (x === null || x === undefined ? null : Number(x))
+// of a KPI's values, oldest first: { open — the proposal no later row points at, now — the newest confirmed one, unless it was cleared since }
+export function standOf(measures) {
+  const answered = new Set(measures.map((m) => m.of_id).filter(Boolean))
+  const newest = measures.filter((m) => m.state === 'confirmed').at(-1)
+  return { open: measures.filter((m) => m.state === 'proposed' && !answered.has(m.id)).at(-1) || null, now: newest && !answered.has(newest.id) ? newest : null }
+}
 // a goal's KPI from its row and values, oldest first. draft: nothing of a draft is confirmed — its first value is the one the AI read
 export function kpiOf(row, measures, ev, draft = false) {
-  const said = (state) => measures.filter((m) => m.state === state)
-  const now = said(draft ? 'proposed' : 'confirmed').at(-1) || null, last = measures.at(-1)
-  const from = ev.get(now?.evidence_id), found = !draft && last?.state === 'proposed' ? ev.get(last.evidence_id) : null
-  const rejected = [...new Set(said('rejected').map((m) => sourceOf(ev.get(m.evidence_id))).filter(Boolean))].slice(-20)
+  const stand = standOf(measures), now = draft ? stand.open : stand.now
+  const from = ev.get(now?.evidence_id), found = draft ? null : ev.get(stand.open?.evidence_id)
+  const rejected = [...new Set(measures.filter((m) => m.state === 'rejected').map((m) => sourceOf(ev.get(m.evidence_id))).filter(Boolean))].slice(-20)
   return { name: row.name, unit: row.unit || '', base: num(row.base_value), target: num(row.target_value), direction: row.direction, now: num(now?.value), ...(now ? { nowAt: iso(now.at) } : {}), ...(from ? { nowFrom: from } : {}),
-    ...(found ? { proposed: { now: num(last.value), evidence: found, at: iso(last.at) } } : {}), ...(rejected.length ? { rejected } : {}) }
+    ...(found ? { proposed: { now: num(stand.open.value), evidence: found, at: iso(stand.open.at) } } : {}), ...(rejected.length ? { rejected } : {}) }
 }
 
 function build(r) {
@@ -96,16 +102,20 @@ function build(r) {
     if (a.def) names.set(a.id, { ko: a.def.ko, en: a.def.en, levels: { ko: own.map((s) => s.ko || s.name), en: own.map((s) => s.en || s.name) } })
   }
   const live = new Set(wires.map((w) => w.id)), msKey = new Map(r.milestones.map((m) => [m.id, m.key]))
-  const kpis = new Map(r.kpis.map((k) => [k.goal_id, k])), measures = group(r.measures, 'kpi_id')
+  const measures = group(r.measures, 'kpi_id'), kpis = new Map(), gone = new Map()
+  for (const k of r.kpis) {
+    if (!k.removed_at) kpis.set(k.goal_id, k)
+    else gone.set(k.goal_id, [...(gone.get(k.goal_id) || []), { row: k, measures: measures.get(k.id) || [], doc: kpiOf(k, measures.get(k.id) || [], ev) }])
+  }
   const goals = new Map(r.goals.map((g) => {
     const k = kpis.get(g.id), from = ev.get(g.evidence_id)
-    return [g.id, { row: g, kpi: k || null, measures: k ? measures.get(k.id) || [] : [], doc: { id: g.id, title: g.title, wire: live.has(g.project_alpha_id) ? g.project_alpha_id : null, milestone: msKey.get(g.milestone_id) || null,
+    return [g.id, { row: g, kpi: k || null, measures: k ? measures.get(k.id) || [] : [], gone: gone.get(g.id) || [], doc: { id: g.id, title: g.title, wire: live.has(g.project_alpha_id) ? g.project_alpha_id : null, milestone: msKey.get(g.milestone_id) || null,
       ...(k ? { kpi: kpiOf(k, measures.get(k.id) || [], ev, g.state === 'draft') } : {}), ...(from ? { from } : {}), ...(['draft', 'active', 'dropped'].includes(g.state) ? {} : { state: g.state }),
       by: g.created_by_kind === 'person' ? 'person' : 'assistant', ...(g.created_by_kind === 'person' ? { pinned: true } : {}), at: iso(g.created_at) } }]
   }))
   const targets = {}
   for (const x of r.targets) if (live.has(x.alpha) && msKey.has(x.milestone)) (targets[msKey.get(x.milestone)] ||= {})[x.alpha] = x.ord
-  const stakeholders = r.stakeholders.map((h) => ({ id: h.id, role: h.role, ...(h.name ? { name: h.name } : {}), ...(h.is_key ? { key: true } : {}), ...(h.wants ? { wants: h.wants } : {}), ...(live.has(h.project_alpha_id) ? { wire: h.project_alpha_id } : {}) }))
+  const stakeholders = r.stakeholders.filter((h) => !h.removed_at).map((h) => ({ id: h.id, role: h.role, ...(h.name ? { name: h.name } : {}), ...(h.is_key ? { key: true } : {}), ...(h.wants ? { wants: h.wants } : {}), ...(live.has(h.project_alpha_id) ? { wire: h.project_alpha_id } : {}) }))
   const of = (state) => [...goals.values()].filter((g) => state(g.row.state)).map((g) => g.doc)
   const set = of((s) => !['draft', 'dropped'].includes(s)), found = of((s) => s === 'draft')
   const rest = { wires, targets, ...(stakeholders.length ? { stakeholders } : {}) }
@@ -129,8 +139,9 @@ const sameEv = (a, b) => evKey(a) === evKey(b) || (!a && !b)
 
 // Onto the rows, what differs between st (load, read under the lock) and next — a document in shape (normSet), whose new things may carry any id: what is
 // not this project's gets one here. byKind 'assistant': proposals and drafts only — nothing is confirmed. draft: next is a set the AI found.
-// interview: the goals the AI wrote from the owner's answers. → the project's goals read again
-export async function write(tx, st, next, { byKind = 'person', byUser = null, wires: rules = [], draft = false, interview = false, dayOf = (x) => iso(x).slice(0, 10) } = {}) {
+// interview: the goals the AI wrote from the owner's answers. undo: a change taken back — a KPI it brings back is the row that was taken out.
+// → the project's goals read again
+export async function write(tx, st, next, { byKind = 'person', byUser = null, wires: rules = [], draft = false, interview = false, undo = false, dayOf = (x) => iso(x).slice(0, 10) } = {}) {
   const person = byKind === 'person', uid = () => crypto.randomUUID()
   const who = { by_kind: byKind, by_user: person ? byUser : null }
   const evs = new Map(st.evId)
@@ -175,18 +186,18 @@ export async function write(tx, st, next, { byKind = 'person', byUser = null, wi
         const back = adopted || !!old?.row.retired_at
         if (!old) put.checks.push({ id, project_alpha_state_id: state, ord: i, text: c.text, written_by_kind: person && c.by !== 'assistant' ? 'person' : 'assistant', created_at: new Date().toISOString() })
         else if (back || old.row.text !== c.text || old.row.ord !== i || old.row.project_alpha_state_id !== state) edits.push({ id, state, ord: i, text: c.text, by: person && old.row.text !== c.text ? 'person' : old.row.written_by_kind, back })
-        const say = async (kind, e, by = who) => {
+        const say = async (kind, e, by = who, confidence = null) => {
           const evidence_id = await evidence(e)
           // (a proposal stands on its evidence: without any there is none)
-          if (evidence_id || !['proposed', 'reopen_proposed'].includes(kind)) put.events.push({ id: uid(), checkpoint_id: id, kind, ...by, evidence_id })
+          if (evidence_id || !['proposed', 'reopen_proposed'].includes(kind)) put.events.push({ id: uid(), checkpoint_id: id, kind, ...by, evidence_id, confidence })
         }
         const AI = { by_kind: 'assistant', by_user: null }
         const isDone = c.state === 'done', wasDone = was?.state === 'done'
         if (person && isDone && !wasDone) await say(c.manual || (!c.evidence && !c.gone) ? 'checked' : 'confirmed', c.manual ? null : c.evidence)
         else if (person && !isDone && wasDone) await say('unchecked', was.reopen?.evidence)
         else if (person && isDone && was.reopen && !c.reopen) await say('rejected', was.reopen.evidence)
-        if (isDone && c.reopen && !was?.reopen) await say('reopen_proposed', c.reopen.evidence, AI)
-        if (c.state === 'proposed' && !(was?.state === 'proposed' && sameEv(was.evidence, c.evidence))) await say('proposed', c.evidence, AI)
+        if (isDone && c.reopen && !was?.reopen) await say('reopen_proposed', c.reopen.evidence, AI, c.reopen.confidence)
+        if (c.state === 'proposed' && !(was?.state === 'proposed' && sameEv(was.evidence, c.evidence))) await say('proposed', c.evidence, AI, c.confidence)
         if (person && c.state === 'open' && was?.state === 'proposed') await say('rejected', was.evidence)
       }
     }
@@ -200,9 +211,9 @@ export async function write(tx, st, next, { byKind = 'person', byUser = null, wi
   if (out.length) await tx.q('update pro_project_checkpoints set retired_at = now() where id = any($1::uuid[]) and tenant_id = $2', [out, tx.tenantId])
   // (one after another in time: what was judged last is the newest, also within one transaction)
   if (put.events.length) {
-    await tx.q(`insert into pro_project_check_events(id, tenant_id, checkpoint_id, kind, by_kind, by_user, evidence_id, at) select e.id, $2, e.checkpoint_id, e.kind, e.by_kind, e.by_user, e.evidence_id,
-      t.at + e.n * interval '1 microsecond' from (select clock_timestamp() as at) t, rows from (jsonb_to_recordset($1::jsonb) as (id uuid, checkpoint_id uuid, kind text, by_kind text, by_user uuid, evidence_id uuid))
-      with ordinality as e(id, checkpoint_id, kind, by_kind, by_user, evidence_id, n)`, [JSON.stringify(put.events), tx.tenantId])
+    await tx.q(`insert into pro_project_check_events(id, tenant_id, checkpoint_id, kind, by_kind, by_user, evidence_id, confidence, at) select e.id, $2, e.checkpoint_id, e.kind, e.by_kind, e.by_user, e.evidence_id, e.confidence,
+      t.at + e.n * interval '1 microsecond' from (select clock_timestamp() as at) t, rows from (jsonb_to_recordset($1::jsonb) as (id uuid, checkpoint_id uuid, kind text, by_kind text, by_user uuid, evidence_id uuid, confidence numeric))
+      with ordinality as e(id, checkpoint_id, kind, by_kind, by_user, evidence_id, confidence, n)`, [JSON.stringify(put.events), tx.tenantId])
   }
 
   // ---- goals and their numbers
@@ -218,7 +229,7 @@ export async function write(tx, st, next, { byKind = 'person', byUser = null, wi
       await tx.q(`update pro_project_goals set title=$3, project_alpha_id=$4, milestone_id=$5, state=$6, ord=$7, created_by_kind=$8, created_by=$9, evidence_id=$10, closed_at = case when $6 in ('draft', 'active') then null else closed_at end
         where id=$1 and project_id=$2 and (title, project_alpha_id, milestone_id, state, ord, created_by_kind, created_by, evidence_id) is distinct from ($3, $4::uuid, $5::uuid, $6, $7::int, $8, $9::uuid, $10::uuid)`, [id, tx.threadId, ...v])
     }
-    await writeKpi(tx, { goalId: id, want: g.kpi, old, draft, person, who, evidence, dayOf })
+    await writeKpi(tx, { goalId: id, want: g.kpi, old, draft, undo, person, who, evidence, dayOf })
   }
   const dropped = [...st.raw.goals.values()].filter((g) => g.row.state !== 'dropped' && !goals.has(g.row.id)).map((g) => g.row.id)
   if (dropped.length) await tx.q(`update pro_project_goals set state='dropped', closed_at=now() where id = any($1::uuid[]) and project_id=$2`, [dropped, tx.threadId])
@@ -245,36 +256,44 @@ export async function write(tx, st, next, { byKind = 'person', byUser = null, wi
     people.add(id)
     // (a name only a person wrote: the assistant's hand never puts one in)
     const v = [h.role, person ? h.name || null : old?.name || null, !!h.key, h.wants || null, wireId.get(h.wire) || null]
-    if (old) await tx.q('update pro_project_stakeholders set role=$3, name=$4, is_key=$5, wants=$6, project_alpha_id=$7 where id=$1 and project_id=$2', [id, tx.threadId, ...v])
+    if (old) await tx.q('update pro_project_stakeholders set role=$3, name=$4, is_key=$5, wants=$6, project_alpha_id=$7, removed_at=null where id=$1 and project_id=$2', [id, tx.threadId, ...v])
     else await tx.q('insert into pro_project_stakeholders(id, tenant_id, project_id, role, name, is_key, wants, project_alpha_id) values ($1,$2,$3,$4,$5,$6,$7,$8)', [id, tx.tenantId, tx.threadId, ...v])
   }
-  await tx.q('delete from pro_project_stakeholders where project_id=$1 and tenant_id=$2 and not (id = any($3::uuid[]))', [tx.threadId, tx.tenantId, [...people]])
+  await tx.q('update pro_project_stakeholders set removed_at=now() where project_id=$1 and tenant_id=$2 and removed_at is null and not (id = any($3::uuid[]))', [tx.threadId, tx.tenantId, [...people]])
   return load(tx.q, tx.threadId, tx.tenantId)
 }
-async function writeKpi(tx, { goalId, want, old, draft, person, who, evidence, dayOf }) {
-  const row = old?.kpi || null, cur = old?.doc.kpi || null
-  if (!want) { if (row) await tx.q('delete from pro_project_kpis where id=$1', [row.id]); return }
+// One goal's KPI: its row, and a new row for each value said or judged — never one changed
+async function writeKpi(tx, { goalId, want, old, draft, undo, person, who, evidence, dayOf }) {
+  let row = old?.kpi || null, cur = old?.doc.kpi || null, said = old?.measures || []
+  if (!want) { if (row) await tx.q('update pro_project_kpis set removed_at=now() where id=$1', [row.id]); return }
+  // (back as it was taken out: the same row, with its values)
+  const back = !row && undo ? old?.gone.find((k) => ['name', 'unit', 'base', 'target', 'direction', 'now'].every((f) => k.doc[f] === want[f])) : null
+  if (back) ({ row, doc: cur, measures: said } = back)
   const v = [want.name, want.unit || null, want.direction || directionOf(want.base, want.target), want.base, want.target]
   const id = row?.id || (await tx.q('insert into pro_project_kpis(tenant_id, goal_id, name, unit, direction, base_value, target_value) values ($1,$2,$3,$4,$5,$6,$7) returning id', [tx.tenantId, goalId, ...v]))[0].id
-  if (row) await tx.q('update pro_project_kpis set name=$2, unit=$3, direction=$4, base_value=$5, target_value=$6 where id=$1 and (name, unit, direction, base_value, target_value) is distinct from ($2, $3, $4, $5::numeric, $6::numeric)', [id, ...v])
-  const add = async (value, state, by, e, at) => tx.q('insert into pro_project_kpi_measures(tenant_id, kpi_id, value, measured_on, state, by_kind, by_user, evidence_id) values ($1,$2,$3,$4,$5,$6,$7,$8)',
-    [tx.tenantId, id, value, dayOf(at || new Date()), state, by.by_kind, by.by_user, await evidence(e)])
-  // (a value judged: the same row, from now on — the newest is what counts)
-  const judge = (rowId, state) => tx.q('update pro_project_kpi_measures set state=$2, by_kind=$3, by_user=$4, at=clock_timestamp() where id=$1', [rowId, state, who.by_kind, who.by_user])
-  const AI = { by_kind: 'assistant', by_user: null }, said = old?.measures || [], last = said.at(-1)
-  if (draft) { if (want.now !== null && want.now !== cur?.now) await add(want.now, 'proposed', AI, want.nowFrom, want.nowAt); return }
-  if (!person) { if (want.proposed && !(cur?.proposed && cur.proposed.now === want.proposed.now && sameEv(cur.proposed.evidence, want.proposed.evidence))) await add(want.proposed.now, 'proposed', AI, want.proposed.evidence); return }
+  if (row) await tx.q('update pro_project_kpis set name=$2, unit=$3, direction=$4, base_value=$5, target_value=$6, removed_at=null where id=$1 and (removed_at is not null or (name, unit, direction, base_value, target_value) is distinct from ($2, $3, $4, $5::numeric, $6::numeric))', [id, ...v])
+  const { open, now } = standOf(said)
+  const add = async (value, state, by, e, at, of = null) => tx.q('insert into pro_project_kpi_measures(tenant_id, kpi_id, value, measured_on, state, by_kind, by_user, evidence_id, of_id) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+    [tx.tenantId, id, value, dayOf(at || new Date()), state, by.by_kind, by.by_user, await evidence(e), of])
+  // (a value judged: a new row that points at it, with the same value, day and evidence)
+  const judge = (rowId, state) => tx.q(`insert into pro_project_kpi_measures(tenant_id, kpi_id, value, measured_on, state, by_kind, by_user, evidence_id, of_id)
+    select tenant_id, kpi_id, value, measured_on, $2, $3, $4, evidence_id, id from pro_project_kpi_measures where id=$1`, [rowId, state, who.by_kind, who.by_user])
+  // (a proposal takes the place of the one still open)
+  const propose = (value, e, at) => add(value, 'proposed', { by_kind: 'assistant', by_user: null }, e, at, open?.id)
+  const offers = want.proposed && !(cur?.proposed && cur.proposed.now === want.proposed.now && sameEv(cur.proposed.evidence, want.proposed.evidence))
+  if (draft) { if (want.now !== null && want.now !== cur?.now) await propose(want.now, want.nowFrom, want.nowAt); return }
+  if (!person) { if (offers) await propose(want.proposed.now, want.proposed.evidence); return }
   // a draft's value is taken up with the draft; a proposal by its 「확인」
   const wasDraft = old?.row.state === 'draft'
-  const offered = wasDraft || cur?.proposed ? last : null
+  const offered = wasDraft || cur?.proposed ? open : null
   let taken = false
-  if (want.now === null) { if (!wasDraft && cur && cur.now !== null) await tx.q(`update pro_project_kpi_measures set state='rejected', by_kind=$2, by_user=$3 where kpi_id=$1 and state='confirmed'`, [id, who.by_kind, who.by_user]) }
+  if (want.now === null) { if (!wasDraft && now) await judge(now.id, 'rejected') }
   else if (wasDraft || !cur || want.now !== cur.now || !sameEv(want.nowFrom, cur.nowFrom)) {
     taken = !!offered && Number(offered.value) === want.now && !want.proposed
     if (taken) await judge(offered.id, 'confirmed'); else await add(want.now, 'confirmed', who, want.nowFrom, want.nowAt)
   }
   if (offered && !taken && !want.proposed) await judge(offered.id, 'rejected')
-  else if (want.proposed && !cur?.proposed) await add(want.proposed.now, 'proposed', AI, want.proposed.evidence)
+  else if (offers) await propose(want.proposed.now, want.proposed.evidence)
 }
 
 // ---------- a change's record ----------
