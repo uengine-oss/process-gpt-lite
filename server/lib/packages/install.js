@@ -26,6 +26,10 @@ export const assertAdmin = async (user) => { if (!await isAdmin(user)) throw err
 const markOf = (spec) => JSON.stringify({ package: spec.id })
 const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v)
 const printOf = (def) => crypto.createHash('sha256').update(JSON.stringify(sorted(def))).digest('hex')
+const formPrint = (f) => printOf({ html: f.html, fields: f.fields_json })
+const FORMS = 'select uuid, id, html, activity_id, fields_json from form_def where lower(proc_def_id)=lower($1) and tenant_id=$2'
+// (an id written inside a definition, a drawing or a form, given another name)
+const renameIn = (text, names) => { let t = String(text ?? ''); for (const [a, b] of names) t = t.replace(new RegExp(`(?<![A-Za-z0-9_])${a.replace(/[^A-Za-z0-9_]/g, '\\$&')}(?![A-Za-z0-9_])`, 'g'), b); return t }
 const boardOf = (engine, key) => (engine === 'map' ? `/boards/map/${encodeURIComponent(key)}` : `/boards/${key}`)
 const mapOf = (engine, key) => (engine === 'map' ? `/process-map?proc=${encodeURIComponent(key)}` : `/boards/${key}?view=bpmn`)
 
@@ -82,17 +86,22 @@ async function planOf(c, p, engine, { rows = null } = {}) {
   const out = { was: row?.parts?.skills || {}, binding: row?.parts?.binding || null, do: 'install', stop: null, key: null, name: spec.name, named: false, trashed: false, edited: false, openAt: [], with: [], skills: [], tables: [], tablesStop: null, data: false, from: null }
   if (row?.state === 'installing') { out.do = 'none'; out.busy = true; out.stop = L('지금 이 패키지를 설치하는 중이에요. 끝난 뒤 다시 열어 주세요.', 'This package is being installed now. Open it again when that is done.'); return out }
   if (engine === 'map' && !onMap) { out.do = 'none'; out.stop = L('회사 프로세스 지도가 연결되지 않아 지도에 넣지 못해요.', "The company's process map is not connected."); return out }
+  // (a case standing at a step the new version doesn't have would have nowhere to go on)
+  const openCases = async (key) => {
+    const left = await q(`select activity_name as name, count(distinct proc_inst_id)::int as n from todolist where tenant_id=$1 and lower(proc_def_id)=lower($2) and status::text not in ('DONE','CANCELLED','COMPLETED') and not (activity_id = any($3)) group by 1`, [T(), key, spec.steps.map((s) => s.id)])
+    if (left.length) out.openAt = left
+    if (left.length) out.stop = L(`새 버전에 없는 단계에서 진행 중인 건이 있어요: ${left.map((x) => `「${x.name}」 ${x.n}건`).join(' · ')}. 그 건을 먼저 마쳐 주세요.`, `Cases are open at steps the new version doesn't have: ${left.map((x) => `"${x.name}" (${x.n})`).join(', ')}. Finish them first.`)
+  }
   const there = await thereOf(row, onMap)
   if (there) {
     out.from = there.version; out.key = there.key; out.name = there.name
     if (engine === 'map' || !newer(p.manifest.version, there.version)) { out.do = 'none'; out.stop = newer(p.manifest.version, there.version) ? L('지도에 설치한 프로세스는 새 버전으로 바꾸지 않아요. 고칠 것은 회사 프로세스 지도에서 고쳐 주세요.', "A process installed on the map isn't changed to a new version. Change it on the company's process map.") : null; return out }
     out.do = 'update'
     const d = await defAt(there.key)
-    out.edited = printOf(d.definition) !== row.parts.def
-    // (a case standing at a step the new version doesn't have would have nowhere to go on)
-    const left = await q(`select activity_name as name, count(distinct proc_inst_id)::int as n from todolist where tenant_id=$1 and lower(proc_def_id)=lower($2) and status::text not in ('DONE','CANCELLED','COMPLETED') and not (activity_id = any($3)) group by 1`, [T(), there.key, spec.steps.map((s) => s.id)])
-    if (left.length) out.openAt = left
-    if (left.length) out.stop = L(`새 버전에 없는 단계에서 진행 중인 건이 있어요: ${left.map((x) => `「${x.name}」 ${x.n}건`).join(' · ')}. 그 건을 먼저 마쳐 주세요.`, `Cases are open at steps the new version doesn't have: ${left.map((x) => `"${x.name}" (${x.n})`).join(', ')}. Finish them first.`)
+    // (its forms are the company's too: a definition doesn't hold their fields)
+    const forms = new Map((await q(FORMS, [d.id, T()])).map((f) => [f.id, formPrint(f)]))
+    out.edited = printOf(d.definition) !== row.parts.def || Object.entries(row.parts.forms || {}).some(([id, print]) => forms.get(id) !== print)
+    await openCases(there.key)
   } else if (engine === 'def') {
     const defs = await q('select id, name, coalesce(isdeleted,false) as gone from proc_def where tenant_id=$1', [T()]), at = new Map(defs.map((d) => [d.id.toLowerCase(), d]))
     let key = row && row.proc_key || spec.pid
@@ -100,6 +109,7 @@ async function planOf(c, p, engine, { rows = null } = {}) {
     const ours = (k) => at.get(k.toLowerCase()).gone && row?.proc_key?.toLowerCase() === k.toLowerCase()
     for (let i = 2; at.has(key.toLowerCase()) && !ours(key); i++) key = `${spec.pid}_${i}`
     out.key = key; out.trashed = at.has(key.toLowerCase())
+    if (out.trashed) await openCases(key)
     out.name = free(spec.name, new Set(defs.filter((d) => !d.gone).map((d) => String(d.name || '').toLowerCase()))); out.named = out.name !== spec.name
   } else {
     out.key = spec.mapKey
@@ -169,7 +179,7 @@ export async function install(user, jwt, id, { commit = '', engine = 'def', role
   if (commit !== c.commit) throw err(409, L('그사이 패키지 저장소가 바뀌었어요. 내용을 다시 확인하고 설치해 주세요.', 'The package repository changed meanwhile. Look at it again, then install.'), 'commit')
   const p = pkgOf(c, id), pl = await planOf(c, p, engine)
   if (pl.do === 'none' || pl.stop) throw err(409, pl.stop || L('이미 설치한 패키지예요.', 'This package is already installed.'), pl.busy ? 'busy' : pl.stop ? 'stop' : 'on')
-  if (pl.edited && !replace) throw err(409, L('설치한 뒤에 회사에서 프로세스를 고쳤어요. 새 버전으로 바꾸면 지금 것은 이전 버전으로 남아요. 바꿀지 골라 주세요.', 'The company changed this process after it was installed. The new version replaces it, and what is there now is kept as an earlier version. Say whether to replace it.'), 'edited')
+  if (pl.edited && !replace) throw err(409, L('설치한 뒤에 회사에서 프로세스나 양식을 고쳤어요. 새 버전으로 바꾸면 지금 것은 이전 버전으로 남아요. 바꿀지 골라 주세요.', 'The company changed this process or its forms after it was installed. The new version replaces it, and what is there now is kept as an earlier version. Say whether to replace it.'), 'edited')
   if (pl.tablesStop && !withoutTables) throw err(409, `${pl.tablesStop} ${L('테이블 없이 설치할 수 있어요.', 'You can install without the tables.')}`, 'tables')
   const tables = pl.data && !withoutTables, title = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60)
   if (pl.do === 'install' && engine === 'def') {
@@ -262,8 +272,9 @@ async function finish(user, run, all, pl, { engine }) {
     for (const x of mine) {
       const def = X.definitionOf(x.spec, { agents: x.who.agents })
       if (engine === 'def') { await toDefinition(c, user, x, def); await setRoles((t, v) => c.query(t, v), user, x) }
+      const forms = engine === 'def' ? Object.fromEntries((await c.query(FORMS, [x.key, T()])).rows.map((f) => [f.id, formPrint(f)])) : {}
       const skills = Object.fromEntries(pl.skills.filter((s) => s.of === x.spec.id).map((s) => [s.name, { as: s.as, digest: s.digest }]))
-      await c.query(`update pro_packages set state='on', run=null, undo='[]', was=null, lease_until=null, installed_at=now(), updated_at=now(), parts=$4 where tenant_id=$1 and run=$2 and package_id=$3`, [T(), run, x.spec.id, JSON.stringify({ skills, def: printOf(def), binding: x.binding?.version || null })])
+      await c.query(`update pro_packages set state='on', run=null, undo='[]', was=null, lease_until=null, installed_at=now(), updated_at=now(), parts=$4 where tenant_id=$1 and run=$2 and package_id=$3`, [T(), run, x.spec.id, JSON.stringify({ skills, def: printOf(def), forms, binding: x.binding?.version || null })])
     }
     step('finish')
     await c.query('commit')
@@ -279,7 +290,10 @@ async function toDefinition(c, user, x, def) {
     const { rows: vs } = await c.query(`select version, arcv_id, definition from proc_def_version where lower(proc_def_id)=lower($1) and tenant_id=$2 and not coalesce(is_draft,false) order by "timeStamp" asc nulls first`, [had.id, T()])
     let n = Math.max(0, ...vs.map((v) => parseInt(String(v.version), 10) || 0)), parent = vs.at(-1)?.arcv_id || null
     const keepOne = async (d, b, message, ago) => { n++; const arcv = `${had.id}_${n}.0`; await c.query(`insert into proc_def_version (arcv_id, proc_def_id, version, version_tag, "timeStamp", snapshot, definition, diff, message, tenant_id, parent_version, is_draft, owner) values ($1,$2,$3,'major',now() - make_interval(secs => $4),$5,$6,null,$7,$8,$9,false,$10)`, [arcv, had.id, `${n}.0`, ago, b, d, message, T(), parent, String(user.id)]); parent = arcv }
-    if (!vs.length || printOf(vs.at(-1).definition) !== printOf(had.definition)) await keepOne(had.definition, had.bpmn, L(`패키지를 ${spec.version} 버전으로 바꾸기 전`, `Before the package became version ${spec.version}`), 1)
+    // the forms about to be written over are kept with that version, under ids of their own that only it names: going back to it brings them back
+    const next = new Map(X.formsOf(spec).map((f) => [f.id, formPrint({ html: X.formHtml(f.id, f.fields), fields_json: f.fields })])), over = (await c.query(FORMS, [had.id, T()])).rows.filter((f) => next.has(f.id) && next.get(f.id) !== formPrint(f)), names = over.map((f) => [f.id, `${f.id}__${n + 1}`])
+    for (const f of over) await c.query('insert into form_def (uuid, id, html, proc_def_id, activity_id, tenant_id, fields_json) values (gen_random_uuid(),$1,$2,$3,$4,$5,$6)', [`${f.id}__${n + 1}`, renameIn(f.html, names), `${had.id}_${n + 1}.0`, f.activity_id, T(), JSON.stringify(f.fields_json)])
+    if (!vs.length || over.length || printOf(vs.at(-1).definition) !== printOf(had.definition)) await keepOne(JSON.parse(renameIn(JSON.stringify(had.definition), names)), had.bpmn && renameIn(had.bpmn, names), L(`패키지를 ${spec.version} 버전으로 바꾸기 전`, `Before the package became version ${spec.version}`), 1)
     await keepOne(def, bpmn, L(`패키지 ${spec.version} 버전`, `Package version ${spec.version}`), 0)
     await c.query('update proc_def set definition=$3, bpmn=$4, description=$5, name=$6, isdeleted=false, saved_at=now() where id=$1 and tenant_id=$2', [had.id, T(), def, bpmn, spec.description, had.gone ? spec.name : had.name])
     await c.query('delete from form_def where lower(proc_def_id)=lower($1) and tenant_id=$2 and id = any($3)', [had.id, T(), X.formsOf(spec).map((f) => f.id)])

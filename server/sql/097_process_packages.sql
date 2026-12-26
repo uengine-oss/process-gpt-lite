@@ -12,7 +12,7 @@ create table if not exists pro_packages (
   digest       text not null,
   proc_key     text not null,
   name         text not null,
-  parts        jsonb not null default '{}'::jsonb,   -- 넣은 것: 정의의 지문 · 스킬의 이름과 지문 · 회사 자료 이음의 판
+  parts        jsonb not null default '{}'::jsonb,   -- 넣은 것: 정의와 양식의 지문 · 스킬의 이름과 지문 · 회사 자료 이음의 판
   run          uuid,                                 -- 지금 넣는 중인 설치 하나(함께 넣는 패키지는 같은 run)
   undo         jsonb not null default '[]'::jsonb,   -- 넣는 중에 한 일 — 멈추면 거꾸로 되돌린다
   was          jsonb,                                -- 새 버전으로 바꾸는 중이면 그 전의 줄

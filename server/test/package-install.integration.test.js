@@ -9,6 +9,7 @@
 //   PKG-I-07 새 버전: 더해진 칸만 테이블에 · 회사가 고친 정의는 물어보고 바꾸며 이전 버전으로 남긴다 · 고친 스킬은 그대로 · 없어지는 단계에 건이 있으면 멈춘다
 //   PKG-I-08 형식이 틀린 패키지 · 링크 · 실행 파일 · SQL 은 받지 않고, 다른 패키지는 그대로 설치된다 · 저장소가 없을 때의 말
 //   PKG-I-09 휴지통에 있던 것: 이 패키지의 것은 꺼내서 쓰고 있던 내용은 이전 버전으로 · 남의 것은 두고 다른 id 로 · 함께 만드는 테이블의 칸과 보는 범위를 미리 말한다
+//   PKG-I-11 회사가 양식만 고친 것도 알아보고, 바꾸기 전의 양식은 이전 버전과 함께 남는다(새 버전 · 휴지통)
 //   PKG-I-10 함께 넣는 패키지의 기록도 이어 잡고, 지도에는 다 넣은 뒤 함께 드러난다
 // Run: node --test --test-concurrency=1 --experimental-test-module-mocks test/package-install.integration.test.js  (needs the local Supabase)
 import test, { after, before, mock } from 'node:test'
@@ -204,6 +205,33 @@ test('PKG-I-09 휴지통에 있던 것을 말없이 지우지 않고, 함께 만
   const vs = await q('select version, definition from proc_def_version where tenant_id=$1 and proc_def_id=$2 order by "timeStamp"', [TENANT, `${SALES.pid}_2`])
   assert.deepEqual(vs.map((v) => [v.version, v.definition.description === '회사가 고친 것']), [['1.0', true], ['2.0', false]])
   assert.deepEqual((await whole()).owners, owners)
+})
+test('PKG-I-11 회사가 양식만 고쳐도 알아보고, 바꾸기 전의 양식을 이전 버전과 함께 남긴다', LIMIT, async () => {
+  await wipe(); await put(CUSTOMER)
+  const [step] = CUSTOMER.steps, fid = `${CUSTOMER.pid}_${step.id}_form`, mine = async (label) => q(`update form_def set fields_json = fields_json || $3::jsonb, html = replace(html, '</section>', $4) where tenant_id=$1 and id=$2`, [TENANT, fid, JSON.stringify([{ key: 'ours', text: label, type: 'text' }]), `<p>${label}</p></section>`])
+  const formNow = async () => (await q('select html, fields_json from form_def where tenant_id=$1 and id=$2', [TENANT, fid]))[0], made = await formNow()
+  const { parts } = (await q('select parts from pro_packages where tenant_id=$1', [TENANT]))[0]; assert.equal(Object.keys(parts.forms).length, CUSTOMER.steps.length)
+  // what an earlier version names: a form of its own, holding what the company had written, read by that id
+  const keptIn = async (version, label) => {
+    const [v] = await q('select definition from proc_def_version where tenant_id=$1 and version=$2', [TENANT, version]), id = v.definition.activities.find((a) => a.id === step.id).tool.replace('formHandler:', '')
+    assert.equal(id, `${fid}__${parseInt(version, 10)}`); assert.ok(!JSON.stringify(v.definition).match(new RegExp(`${fid}(?!__)`)), '정의 안의 조건도 그 양식을 가리킨다')
+    const f = await (await import('../lib/processes.js')).getForm(id); assert.ok(JSON.stringify(f).includes('ours'), '화면이 그 id 로 양식을 읽는다')
+    const [row] = await q('select html from form_def where tenant_id=$1 and id=$2', [TENANT, id]); assert.ok(row.html.includes(`<p>${label}</p>`)); assert.ok(!row.html.includes(`name="${fid}"`))
+  }
+  // a new version: nothing is changed until the person says so
+  const at = (p) => `packages/${CUSTOMER.id}/${p}`, m = repo.read(`${CUSTOMER.id}/manifest.json`)
+  await mine('우리 칸'); repo.put({ [at('manifest.json')]: JSON.stringify({ ...m, version: '1.0.1' }, null, 2) }); SRC.forget()
+  assert.equal((await look(CUSTOMER)).plan.edited, true); const was = await formNow()
+  await assert.rejects(put(CUSTOMER), code('edited')); assert.deepEqual(await formNow(), was)
+  await put(CUSTOMER, { replace: true }); assert.deepEqual(await formNow(), made); await keptIn('1.0', '우리 칸')
+  assert.equal((await q('select 1 from form_def where tenant_id=$1 and proc_def_id=$2', [TENANT, CUSTOMER.pid])).length, CUSTOMER.steps.length)
+  // out of the trash
+  await mine('버린 칸'); await q('update proc_def set isdeleted=true where tenant_id=$1 and id=$2', [TENANT, CUSTOMER.pid])
+  // (a case still at a step the package doesn't have: said, not lost)
+  await q(`insert into todolist (id, tenant_id, user_id, proc_inst_id, proc_def_id, activity_id, activity_name, status, start_date) values (gen_random_uuid(),$1,$2,'x.1',$3,'a_old','옛 단계','IN_PROGRESS',now())`, [TENANT, WORKER.id, CUSTOMER.pid])
+  await assert.rejects(put(CUSTOMER), code('stop')); await q('delete from todolist where tenant_id=$1', [TENANT])
+  await put(CUSTOMER); assert.deepEqual(await formNow(), made); await keptIn('3.0', '버린 칸')
+  repo.put({ [at('manifest.json')]: JSON.stringify(m, null, 2) }); SRC.forget()
 })
 test('PKG-I-10 함께 넣는 패키지의 기록도 이어 잡고, 지도에는 다 넣은 뒤 함께 드러난다', LIMIT, async () => {
   await wipe()

@@ -101,7 +101,7 @@ const own = computed(() => [...(d.value?.tableList || []).filter((t) => t.own), 
             <b v-if="plan.skills.length" class="hd">스킬</b>
             <p v-for="s in plan.skills" :key="s.of + s.name" class="it" data-testid="package-plan-skill" :data-state="s.state"><b data-no-i18n>{{ s.as }}</b><span v-if="s.state === 'renamed'">같은 이름의 다른 스킬이 있어 이 이름으로 넣어요</span><span v-else>{{ SKILL[s.state] }}</span></p></details>
           <p v-if="without" class="say warn" data-testid="package-notables"><span data-no-i18n>{{ plan.tablesStop }}</span> <span>테이블 없이 설치하면 프로세스와 스킬만 들어가요.</span></p>
-          <label v-if="plan.edited" class="ck" data-testid="package-replace"><input v-model="f.replace" type="checkbox"><span>설치한 뒤 회사에서 고친 프로세스예요. 새 버전으로 바꾸고, 지금 것은 이전 버전으로 남겨요.</span></label>
+          <label v-if="plan.edited" class="ck" data-testid="package-replace"><input v-model="f.replace" type="checkbox"><span>설치한 뒤 회사에서 프로세스나 양식을 고쳤어요. 새 버전으로 바꾸고, 지금 것은 이전 버전으로 남겨요.</span></label>
         </template>
         <p v-if="plan.stop" class="say warn" data-testid="package-stop">{{ plan.stop }}</p>
         <p v-if="err" class="say bad" role="alert" data-testid="package-error">{{ err }}</p>
