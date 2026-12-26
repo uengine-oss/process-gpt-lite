@@ -6110,7 +6110,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run psr -- npx playwright test --proje
 
 ```bash
 cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/company-examples.test.js                          # CPE-R-01~07
-cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/company-examples-run.integration.test.js          # CPE-I-01 · 02 · CPE-W · CPE-C-01~03 (DB, 도는 길 셋)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/company-examples-run.integration.test.js          # CPE-I-01 · 02 · CPE-W · CPE-C-01~04 (DB, 도는 길 셋)
 cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/company-examples-drafts.integration.test.js       # CPE-D-01~08 · CPE-S-01 · 02 (DB)
 cd e2e && ~/.claude/tools/lite/reclock.sh run cpe -- npx playwright test --project=feature tests/feature/company-process-examples.spec.js --workers=1   # F-CPE-01~06
 ```
@@ -6126,7 +6126,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run cpe -- npx playwright test --proje
 | 제안서(pptx)에 앞 단계의 값 · 모르는 것은 [확인 필요] · 편집기에서 열림 | 피드백 07:09 | CPE-D-01 · F-CPE-02 | DB · feature | ✅(모델은 대역) |
 | 데모 영상(mp4) — 쓰는 중 · 재생기 · 다시 쓰기 · 열면 안 되는 주소 | 피드백 07:09 | CPE-D-03 · 04 · F-CPE-03 | DB · feature | ✅(모델은 대역) |
 | 단계가 열리면 저절로 · 서버 셋이 봐도 한 번 · 세 번까지 · 영상과 문서를 따로 봄 | design D7 | CPE-D-02 · 06 | DB | ✅ |
-| 회사 테이블의 행 · 회차마다 한 줄 · 통계의 숫자 · 보기용 건 치우기 · 켜지 못한 까닭 | design D4 | CPE-C-01~03 · CPE-S-01 · 02 · F-CPE-01 | DB · feature | ✅ |
+| 회사 테이블의 행 · 회차마다 한 줄 · 통계의 숫자 · 보기용 건 치우기 · 켜지 못한 까닭 | design D4 | CPE-C-01~04 · CPE-S-01 · 02 · F-CPE-01 | DB · feature | ✅ |
 | 고객사 칸은 등록한 고객을 고름 · 없으면 그 자리에서 등록 · 「거래 안 함」은 빠짐 · 고객사 등록이 함께 켜짐 | design D8 | CPE-C-01 · F-CPE-01 · 06 | DB · feature | ✅ |
 | 휴대폰 390 밝게 · 어둡게 · 넘침 없음 · 영어 | — | F-CPE-04 · 05 | feature | ✅ |
 | 실제 모델의 초안 · 실제 Process GPT 서비스로 끝까지 | — | — | 남은 일 | ✗ |
