@@ -7,13 +7,5 @@
   ],
   "deploy_check": {
     "workflow": "process-gpt-lite-build-and-deploy"
-  },
-  "after_sql": [
-    "node scripts/project-seed-methods.mjs",
-    "node scripts/project-backfill.mjs",
-    "node scripts/project-orphans.mjs",
-    "node scripts/project-move-principles.mjs",
-    "node scripts/project-move-milestones.mjs"
-  ],
-  "notes": "096 을 서버보다 먼저 적용한다. after_sql 은 server 컨테이너에서 차례로 한 번(여러 번 돌려도 같은 결과, --dry-run 있음). 회사를 정하지 못한 프로젝트는 목록으로 남고 읽기 전용. 옛 note 행 지우기는 30일 뒤 사람이 승인해 돌린다. 설명은 install/README.md 「업그레이드 뒤 한 번」."
+  }
 }
