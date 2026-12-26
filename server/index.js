@@ -85,6 +85,7 @@ import * as TF from './lib/folders/threadFolders.js'
 import * as PF from './lib/folders/projectFolder.js'
 import * as PT from './lib/projectTopics.js'
 import { panelAppRoutes } from './routes/panelApps.js'
+import { recordRoutes } from './routes/records.js'
 import { sheetPanelRoutes } from './routes/sheetPanels.js'
 import { teamRoutes } from './routes/team.js'
 // 프로세스 보드 — a Lite process's cases as a kanban: requests, the card's conversation, approvals (change process-kanban-sales-example)
@@ -112,6 +113,7 @@ import { personWayRoutes } from './routes/personWays.js'
 // 약속 알림: plans agreed in mail and team rooms, reminded when they come (lib/agenda/*)
 import { agendaRoutes } from './routes/agenda.js'
 import { startAgendaTicker } from './lib/agenda/fire.js'
+import { startRecords } from './lib/records/catchup.js'
 import { ontologyRoutes } from './routes/ontology.js'
 import { ontologyLaneRoutes } from './routes/ontologyLanes.js'
 import { scenarioMailRoutes } from './routes/scenario-mail.js'
@@ -588,6 +590,8 @@ app.use('/api', folderRoutes(auth))
 // 폴더에 정리: a document that came in, suggested a folder by the judge and filed there (routes/filing.js)
 app.use('/api', filingRoutes(auth))
 app.use('/api', panelAppRoutes(auth))
+// 업무 원장: records kept by running a process (lib/records — change process-system-of-record)
+app.use('/api', recordRoutes(auth))
 // a Home panel bound to a Google sheet: its rows and a new row, with the owner's own Google connection (routes/sheetPanels.js)
 app.use('/api', sheetPanelRoutes(auth))
 // the Google connection and the signed-in account (GET /api/auth/google/status — lib/googleAccount.js)
@@ -1633,6 +1637,9 @@ const server = app.listen(config.port, async () => {
   if (!background && process.env.PRO_NOTIFY_FEED === '1') notify.startNotificationFeed()
   // the reminders of plans (lib/agenda/fire.js): every minute; a test stack with PRO_BACKGROUND=0 runs it with PRO_AGENDA_TICK_MS
   if (background || process.env.PRO_AGENDA_TICK_MS) asJob('agenda_tick', () => startAgendaTicker(forEachTenant))
+  // process records catch up with the finished steps (lib/records/catchup.js): any number of servers, one at a time per record. A test stack
+  // without the background runs it by giving PRO_RECORDS_TICK_MS
+  if (background || process.env.PRO_RECORDS_TICK_MS) asJob('record_sweep', () => startRecords())
   // projects kept in step with their owner's Google Drive, archived once over (lib/driveSyncWorker.js — PRO_DRIVE_SYNC, PRO_DRIVE_SYNC_TICK_SEC;
   // a test stack without the background starts it by giving PRO_DRIVE_SYNC_TICK_SEC)
   if (background || process.env.PRO_DRIVE_SYNC_TICK_SEC) asJob('drive_sync', () => startDriveSync(forEachTenant))

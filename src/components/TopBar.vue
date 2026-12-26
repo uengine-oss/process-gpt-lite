@@ -27,7 +27,7 @@ const close = () => (closeInstance ? closeInstance() : router.push('/routines'))
 // from 프로젝트; the classic 개선 분석 (/improve) opens from it, so it lights 「프로세스」 too. The order is 채팅 · 프로젝트 · 팀 · 폴더 ·
 // 프로세스 (2026-11-28: 「루틴은 "프로세스" 로 바꾸고 맨 뒤 메뉴로 옮겨... 메뉴 순서는 채팅-프로젝트-팀-폴더-프로세스」), a phone's 홈 first
 const tab = computed(() => (route.path.startsWith('/team-activity') ? 'team' : route.path.startsWith('/folders') ? 'folders'
-  : app.mode === 'routine' || route.path.startsWith('/routines') || route.path.startsWith('/improve') || route.path.startsWith('/process-map') || route.path.startsWith('/boards') ? 'routine'
+  : app.mode === 'routine' || route.path.startsWith('/routines') || route.path.startsWith('/improve') || route.path.startsWith('/process-map') || route.path.startsWith('/boards') || route.path.startsWith('/records') ? 'routine'
   : app.mode === 'project' ? 'project' : narrow.value && app.dockOpen ? 'home' : 'chat'))
 const tabs = computed(() => [...(narrow.value ? [{ id: 'home', label: '홈' }] : []), { id: 'chat', label: '채팅' }, { id: 'project', label: '프로젝트' }, { id: 'team', label: '팀' }, { id: 'folders', label: '지식' }, { id: 'routine', label: '프로세스' }])
 function go(id) {
