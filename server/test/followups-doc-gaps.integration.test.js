@@ -111,14 +111,15 @@ test('FG-I-01c 지우면 묻던 카드가 닫히고, 지운 습관은 카드로�
   assert.equal((await F.listHabits(a.id)).length, 0)
 })
 
-test('FG-I-02 프로젝트 원칙은 21행만 남는다', { skip: !db }, async () => {
+test('FG-I-02 프로젝트 원칙의 바뀐 기록은 모두 남고, 시트에는 21개까지 보인다 — 대화방에는 원칙의 행이 없다', { skip: !db }, async () => {
   const PN = await import('../lib/projectNote.js')
   const a = await person('d')
-  const [th] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning *`, [a.id, '지어낸 프로젝트'])
+  const th = await (await import('../lib/projectStore.js')).createProject({ userId: a.id, title: '지어낸 프로젝트' })
   made.threads.push(th.id)
   for (let i = 0; i < 25; i++) await PN.saveNote(a.id, th.id, { intent: `목적 ${i}` }, { editedBy: 'person' })
   const rows = await q(`select id from pro_messages where thread_id=$1 and kind='note' and jsonb_typeof(content->'projectNote')='object'`, [th.id])
-  assert.equal(rows.length, 21)
+  assert.equal(rows.length, 0)
+  assert.equal((await q(`select count(*)::int as n from pro_project_changes where project_id=$1 and subject='principles'`, [th.id]))[0].n, 25)
   const hist = await PN.historyOf(th.id)
   assert.equal(hist.length, 21)
   assert.equal(hist.filter((x) => x.current).length, 1)

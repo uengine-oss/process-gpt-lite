@@ -152,13 +152,13 @@ const PLAN = { v: 1, intent: '링크 · 파일을 NotebookLM 슬라이드와 팟
   tools: [{ name: 'NotebookLM', kind: 'browser_skill', ref: 'notebooklm', how: '서버 브라우저에서 소스로 넣고 만든다' }],
   constraints: [{ text: '오디오는 한국어로' }], decisions: [] }
 async function room(title, { rule = null, skill = 'notebooklm', plan = PLAN, said = [] } = {}) {
-  const [{ id }] = await S.q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning id`, [HY.id, title])
+  const [{ id }] = await S.q(`with t as (insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning *), p as (insert into pro_projects(id, kind, tenant_id) select id, kind, '${TENANT}' from t) select id from t`, [HY.id, title])
   for (const [role, text] of said) await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,$2,'text',$3)`, [id, role, { text }])
   if (rule) await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'agent','text',$2)`, [id, { text: `알겠습니다.\n${rule}`, roomRule: { said: '…', action: rule, skill, runs: 0 } }])
   if (plan) await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'system','note',$2)`, [id, { projectNote: { ...plan, editedBy: 'assistant' } }])
   return id
 }
-const noteOf = async (id) => (await S.q(`select content->'projectNote' as n from pro_messages where thread_id=$1 and kind='note' and content ? 'projectNote' order by created_at desc limit 1`, [id]))[0]?.n || null
+const noteOf = async (id) => (await S.api(HY.token, `/threads/${id}/note`)).note
 async function open(browser, opts, { theme = 'light' } = {}) {
   const ctx = await browser.newContext({ ...opts, baseURL: S.web })
   await ctx.addInitScript(([s, th]) => {
@@ -503,7 +503,7 @@ test('F-PP-12 앞으로 지킬 것만 → 에이전트가 원칙에만 넣고 �
   expect(agentCalls.length, '원칙만 넣은 한 턴').toBe(a0 + 1)
   await shot(p, 'f-pp-12-apply-offered')
   // someone else's press: 404, nothing starts
-  const chipId = (await S.q(`select id from pro_messages where thread_id=$1 and kind='chip' and content->'planChange' ? 'apply'`, [id]))[0].id
+  const chipId = (await S.q(`select id from pro_messages where thread_id=$1 and kind='chip' and content->'projectChange' ? 'apply'`, [id]))[0].id
   expect((await apply(SY.token, id, chipId)).status).toBe(404)
   const r0 = judge.calls.filter((c) => c.room).length
   await chg.getByTestId('plan-change-apply').click()

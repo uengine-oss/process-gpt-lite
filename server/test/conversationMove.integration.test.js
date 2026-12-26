@@ -201,7 +201,7 @@ async function setup() {
   }
   await q(`insert into context_threads(tenant_id,user_id,conversation_id,title,summary,gist,kind,turns,updated_at) values ($1,$2,$3,'주간 시장 동향','','','schedule',3,now())`, [TENANT, me.id, conv.S])
   // projects: P1 (no folder), P2 (works in 「영업 자료」 — 김서연 is a member too), P3 (works in 「규정집」, where 정하윤 now only views), P4 (no folder)
-  const proj = async (who, title) => (await q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning *`, [who.id, title]))[0]
+  const proj = async (who, title) => (await import('../lib/projectStore.js')).createProject({ userId: who.id, title })
   const P1 = await proj(me, '가나정밀 1차 교육'), P2 = await proj(me, '영업 자료 정리'), P3 = await proj(me, '규정 검토'), P4 = await proj(me, '견적 모음')
   // P1's own line, between A's lines in time (a project's line from before sub-topics: no sub-topic)
   m.p1 = await ins(P1.id, 'agent', 'text', { text: '프로젝트 계획을 채웠어요' }, 15)

@@ -76,6 +76,7 @@ test('새 프로젝트는 모델이 5초 걸려도 1초 안에 오고, 제목은
   assert.equal(r.status, 200, JSON.stringify(r.body))
   assert.ok(ms < 1000, `${ms} ms`)
   assert.equal(r.body.kind, 'project')
+  assert.equal((await q('select tenant_id from pro_projects where id=$1', [r.body.id])).length, 1, '방과 프로젝트 행이 함께 생긴다')
   assert.equal(r.body.title, '이 방에서 내가 주는 url이 있으면 그거를…')
   const titled = async () => (await call('GET', '/threads?kind=project')).body.find((x) => x.id === r.body.id)?.title
   const end = Date.now() + SLOW_MS + 5000

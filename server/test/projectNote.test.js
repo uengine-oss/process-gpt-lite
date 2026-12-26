@@ -245,14 +245,13 @@ test('PP-U-10 판단 코드에 사이트 이름 · 낱말 목록이 없고, 질�
 
 test('PP-U-11 바뀐 기록의 한 줄: 무엇이(글) · 누가 · 종류 · 보낸 메시지 · 바뀐 항목(되돌리기가 쓰는 것)', () => {
   const d = N.diff(N.normalize({ constraints: ['하나'] }), N.normalize({ constraints: ['하나', '둘'], deliverables: ['MP3'] }))
-  const c = N.changeOf(d, { kind: 'add', by: 'person', from: { messageId: '11111111-1111-4111-8111-111111111111', text: '앞으로 둘도 지키자' }, prevId: 'p1' })
+  const c = N.changeOf(d, { kind: 'add', by: 'person', from: { messageId: '11111111-1111-4111-8111-111111111111', text: '앞으로 둘도 지키자' } })
+  // (when it was made and what was before it are the change row's own: at, detail.before — projectNoteStore.integration PNS-I-01)
   assert.equal(c.kind, 'add')
   assert.equal(c.by, 'person')
-  assert.ok(!Number.isNaN(new Date(c.at).getTime()), '언제')
   assert.equal(c.text, '원칙에 넣었어요: MP3 외 1개')
   assert.deepEqual(c.from, { messageId: '11111111-1111-4111-8111-111111111111', text: '앞으로 둘도 지키자' })
   assert.deepEqual(c.added, { deliverables: ['MP3'], constraints: ['둘'] })
-  assert.equal(c.prevId, 'p1')
   assert.equal(N.changeOf(d, { kind: 'edit', by: 'person' }).text, '직접 고쳤어요: MP3 외 1개')
   assert.equal(N.changeOf(d, { kind: 'edit', by: 'person' }).from, undefined, '직접 고친 것은 보낸 메시지가 없다')
   assert.equal(N.changeOf(N.diff(null, N.normalize({ intent: '목적' })), { kind: 'backfill', by: 'assistant' }).text, '프로젝트 원칙을 채웠어요: 목적')

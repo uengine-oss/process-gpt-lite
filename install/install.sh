@@ -359,7 +359,7 @@ summary() {
 
     상태        docker compose ps
     로그        docker compose logs -f server deepagents
-    업그레이드  ./install.sh --upgrade
+    업그레이드  ./install.sh --upgrade   (096 앞 판에서 올라왔다면 README 「업그레이드 뒤 한 번」)
     멈추기      ./install.sh --uninstall   (데이터 유지, --purge 는 모두 삭제)
 
 EOF
@@ -375,7 +375,7 @@ EOF
 
     Status       docker compose ps
     Logs         docker compose logs -f server deepagents
-    Upgrade      ./install.sh --upgrade
+    Upgrade      ./install.sh --upgrade   (coming from before SQL 096: see README, the one-time steps after an upgrade)
     Stop         ./install.sh --uninstall   (keeps data; --purge deletes everything)
 
 EOF

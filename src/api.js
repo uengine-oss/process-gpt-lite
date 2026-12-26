@@ -243,6 +243,9 @@ const EVENT_TYPES = ['message', 'thread', 'action', 'panel', 'panel.deleted', 'p
   // a project's milestones changed — filled, updated after a turn, said in the room, an undo (server lib/projectMilestones.js): the panel
   // loads them again (ProjectMilestones.vue)
   'projectMilestones',
+  // a project's goals changed — set, a checkpoint confirmed, found after a turn, an undo (server lib/projectGoals.js): the panel and the sheet
+  // load them again (ProjectGoals.vue · ProjectGoalsSheet.vue)
+  'projectGoals',
   // the agent opened a file of this conversation in the office panel (server lib/officeOpen.js office_open): the screen that asked opens it
   'office.open']
 // Live events over SSE; if the stream never says hello (a proxy in front holding it back, as

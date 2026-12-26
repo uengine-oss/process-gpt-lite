@@ -140,7 +140,7 @@ async function mailOf() {
   return a
 }
 async function room(title, { said = [], items = null } = {}) {
-  const [{ id }] = await S.q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning id`, [HY.id, title])
+  const [{ id }] = await S.q(`with t as (insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning id, kind) insert into pro_projects(id,kind,tenant_id) select id, kind, $3 from t returning id`, [HY.id, title, TENANT])
   const ids = []
   for (const [role, text] of said) ids.push((await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,$2,'text',$3) returning id`, [id, role, { text }]))[0].id)
   if (items) {
@@ -149,7 +149,8 @@ async function room(title, { said = [], items = null } = {}) {
   }
   return { id, ids }
 }
-const listOf = async (id) => (await S.q(`select content->'projectMilestones' as l from pro_messages where thread_id=$1 and kind='note' and content ? 'projectMilestones' order by created_at desc, id desc limit 1`, [id]))[0]?.l || null
+// (read from its table, not through the page's answer: that one also starts the filling)
+const listOf = async (id) => ({ items: await S.q(`select m.title, to_char(m.starts_on, 'YYYY-MM-DD') as date, to_char(m.ends_on, 'YYYY-MM-DD') as end, m.kind, m.pinned, m.created_by_kind as by from pro_project_milestones m where m.project_id=$1 and m.removed_at is null order by m.starts_on`, [id]) })
 async function open(browser, opts, { theme = 'light' } = {}) {
   const ctx = await browser.newContext({ ...opts, baseURL: S.web })
   await ctx.addInitScript(([s, th]) => {

@@ -254,6 +254,35 @@ export function branchOf(ref, branches) {
   return null
 }
 
+// 「폴더 하나만」 (change project-goals-alignment — most outside skills are one folder of a repository): what an address names after its branch
+// (「…/tree/main/skills/a」 → skills/a; a file's address is its folder's, found once the tree is here). '' — the repository's top. Refused:
+// a part that climbs or is git's own.
+export function folderOf(ref, branch) {
+  const parts = String(ref || '').split('/').filter(Boolean).slice(String(branch || '').split('/').filter(Boolean).length)
+  const dir = parts.join('/')
+  if (dir.length > 400 || parts.some((p) => p === '.' || p === '..' || /[\0-\x1f\\]/.test(p)) || (dir && gitPart(dir))) throw err(400, L('저장소 안의 폴더 주소가 아니에요.', "That isn't a folder in the repository."), 'gh_bad_folder')
+  return dir
+}
+const LICENSE_FILES = new Set(['license', 'license.md', 'license.txt', 'licence', 'licence.md', 'licence.txt', 'copying', 'notice', 'notice.md', 'notice.txt'])
+// the fetched commit narrowed to that folder (refs/heads/src): its files become the top. The repository's licence and notice files come along where
+// the folder has none of its own — the terms the files are under stay with them.
+async function narrow(staging, dir) {
+  const kind = async (p) => (await G.git(staging, ['cat-file', '-t', `refs/heads/src:${p}`], { check: false })).trim()
+  let at = dir
+  if (await kind(at) === 'blob') at = path.posix.dirname(at) === '.' ? '' : path.posix.dirname(at)
+  if (!at) return ''
+  if (await kind(at) !== 'tree') throw err(404, L(`저장소에 ‘${at.slice(0, 80)}’ 폴더가 없어요.`, `The repository has no folder ‘${at.slice(0, 80)}’.`), 'gh_no_folder')
+  const list = async (t) => (await G.git(staging, ['ls-tree', '-z', t])).split('\0').filter(Boolean)
+  const nameOf = (line) => line.slice(line.indexOf('\t') + 1).toLowerCase()
+  const own = await list(`refs/heads/src:${at}`)
+  const terms = own.some((l) => LICENSE_FILES.has(nameOf(l))) ? [] : (await list('refs/heads/src')).filter((l) => l.startsWith('100') && LICENSE_FILES.has(nameOf(l)))
+  const tree = (await G.git(staging, ['mktree', '-z', '--missing'], { input: `${[...own, ...terms].join('\0')}\0` })).trim()
+  const who = { GIT_AUTHOR_NAME: 'pgpt-pro', GIT_AUTHOR_EMAIL: 'folders@pgpt-pro.local', GIT_COMMITTER_NAME: 'pgpt-pro', GIT_COMMITTER_EMAIL: 'folders@pgpt-pro.local' }
+  const c = (await G.git(staging, ['commit-tree', tree, '-m', 'folder'], { env: who })).trim()
+  await G.git(staging, ['update-ref', 'refs/heads/src', c])
+  return at
+}
+
 export const fmtBytes = (n) => (n >= 1024 * MB ? `${(n / 1024 / MB).toFixed(1).replace(/\.0$/, '')}GB` : n >= MB ? `${Math.round(n / MB)}MB` : n >= 1024 ? `${Math.round(n / 1024)}KB` : `${n}B`)
 
 // ---------- the folders' disk ----------
@@ -322,7 +351,7 @@ export async function probe(input, user) {
     branch = [heads.head, meta.defaultBranch, 'main', 'master'].find((b) => b && heads.branches.has(b)) || [...heads.branches.keys()][0]
   }
   const { ref, ...rest } = spec
-  return { ...rest, branch, defaultBranch: heads.head || meta.defaultBranch || branch, fromUrl: !!ref, sha: heads.branches.get(branch),
+  return { ...rest, ref: ref || null, branch, defaultBranch: heads.head || meta.defaultBranch || branch, fromUrl: !!ref, sha: heads.branches.get(branch),
     description: meta.description || '', private: meta.missing ? true : meta.down ? null : !!meta.private, sizeKb: meta.sizeKb || null, archived: !!meta.archived, auth: token ? 'user' : 'none',
     // (whether this person's own connection may push to it — what 「새 폴더」 offers first: 「GitHub 와 동기화」 when it may)
     canPush: meta.canPush ?? null, syncable: spec.host === GITHUB && SYNC.syncOn(),
@@ -354,7 +383,7 @@ export function originView(o, at = Date.now()) {
   const state = stalled ? 'failed' : o.state
   return {
     kind: o.kind || 'github', host: o.host, owner: o.owner, repo: o.repo, full: o.full, web: o.web, branch: o.branch, default_branch: o.default_branch, private: o.private ?? null,
-    commit: o.commit || null, at: o.at || null, by_name: o.by_name || null, state, running: RUNNING.has(state), progress: RUNNING.has(state) ? o.progress || null : null,
+    ...(o.dir ? { dir: o.dir } : {}), commit: o.commit || null, at: o.at || null, by_name: o.by_name || null, state, running: RUNNING.has(state), progress: RUNNING.has(state) ? o.progress || null : null,
     error: stalled ? L('가져오다 멈췄어요(서버가 다시 시작됐을 수 있어요). 다시 해 주세요.', 'The import stopped (the server may have restarted). Please run it again.') : state === 'failed' ? o.error || null : null,
     needsToken: state === 'failed' && !stalled && !!o.needsToken, left: o.left || null, files: o.files ?? null, bytes: o.bytes ?? null, lfs: o.lfs || 0, unchanged: !!o.unchanged, imports: o.imports || 0,
     commitUrl: o.commit && o.web ? `${o.web}/commit/${o.commit}` : null, branchUrl: o.web && o.branch ? `${o.web}/tree/${o.branch.split('/').map(encodeURIComponent).join('/')}` : null,
@@ -520,7 +549,7 @@ async function land(folder, user, o, staging, tree, sha) {
     const subject = o.commit
       ? L(`GitHub 에서 다시 받음: ${o.full} · ${o.branch} @ ${short}`, `Taken again from GitHub: ${o.full} · ${o.branch} @ ${short}`)
       : L(`GitHub 에서 가져옴: ${o.full} · ${o.branch} @ ${short}`, `Taken from GitHub: ${o.full} · ${o.branch} @ ${short}`)
-    const msg = `${subject}\n\n${o.web}/tree/${o.branch}\n${L('커밋', 'commit')} ${sha}`
+    const msg = `${subject}\n\n${o.web}/tree/${o.branch}${o.dir ? `/${o.dir}` : ''}\n${L('커밋', 'commit')} ${sha}`
     const name = user.name || 'pgpt-pro', email = user.email || 'folders@pgpt-pro.local'
     const commit = (await G.git(repo, ['commit-tree', tree, '-p', head, '-m', msg], { env: { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email } })).trim()
     await G.git(repo, ['merge', '--ff-only', '-q', commit])
@@ -594,6 +623,7 @@ async function job(folderId, user, run) {
     })
     const sha = (await G.git(staging, ['rev-parse', '--verify', 'refs/heads/src^{commit}'])).trim()
     await set({ state: 'checking', progress: null })
+    if (o.dir) { const dir = await narrow(staging, o.dir); if (dir !== o.dir) await set({ dir }) }
     const seen = await look(staging)
     // what the folder takes is known now: its own copy (packed — at most that size) and its files on disk
     unset(); aside = 2 * seen.bytes
@@ -636,18 +666,22 @@ export async function applyType(folderId) {
 // fetch started behind it. → the folder row (its settings.origin)
 // type (openspec/changes/knowledge-types): 'auto' (the default — 「내용을 보고 정하기」: the first content decides — folders/knowledgeType.js) ·
 // 'knowledge' (「지식으로 두기」: never judged, never suggested again — type_kept)
-export async function startImport(user, { url, name, description, mode, type = 'auto' } = {}) {
+// subfolder: only the folder the address names (…/tree/<branch>/<folder>) — a snapshot only; without it the whole branch comes, as ever
+export async function startImport(user, { url, name, description, mode, type = 'auto', subfolder = false } = {}) {
   const sync = mode === 'sync'
   if (!['auto', 'knowledge'].includes(type)) throw err(400, L('유형은 「내용을 보고 정하기」나 「지식으로 두기」예요.', 'The type is “Decide by its content” or “Keep as knowledge”.'), 'bad_type')
   if (sync && !SYNC.syncOn()) throw err(403, L('이 서버에서는 GitHub 와 동기화하는 지식을 만들 수 없어요. 「한 번 가져오기」로 만들어 주세요.', "Knowledge synced with GitHub can't be made on this server. Use “Import once”."), 'gh_sync_off')
   const info = await probe(String(url ?? ''), user)
   if (sync && info.host !== GITHUB) throw err(400, L('GitHub(github.com) 저장소만 동기화할 수 있어요. 이 저장소는 「한 번 가져오기」로 만들어 주세요.', 'Only GitHub (github.com) repositories can be synced. Use “Import once” for this one.'), 'gh_sync_host')
-  const nm = String(name || '').trim() || await freeName(info)
+  const dir = subfolder ? folderOf(info.ref, info.branch) : ''
+  if (dir && sync) throw err(400, L('저장소의 폴더 하나는 「한 번 가져오기」로만 가져와요.', 'One folder of a repository can only be imported once, not synced.'), 'gh_bad_folder')
+  const last = dir.split('/').filter((p) => p.toLowerCase() !== 'skill.md').at(-1)
+  const nm = String(name || '').trim() || await freeName(last ? { ...info, repo: last } : info)
   const desc = String(description ?? '').trim() ? String(description).trim().slice(0, 300) : info.description
   const run = newRun()
   const origin = { kind: 'github', host: info.host, owner: info.owner, repo: info.repo, full: info.full, web: info.web, branch: info.branch, default_branch: info.defaultBranch,
     private: info.private, by: String(user.id), by_name: user.name || null, created_at: now(), state: 'queued', run, beat: now(), progress: null, commit: null, error: null,
-    size_kb: info.sizeKb || null, ...(sync ? { mode: 'sync' } : {}) }
+    size_kb: info.sizeKb || null, ...(dir ? { dir } : {}), ...(sync ? { mode: 'sync' } : {}) }
   const folder = await S.createFolder(user, { name: nm, description: desc, origin, type, typeVia: 'github' })
   launch(folder.id, user, run)
   return folder

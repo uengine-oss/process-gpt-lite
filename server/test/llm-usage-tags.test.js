@@ -105,6 +105,9 @@ test('UT-03 프로젝트 안의 일: project 꼬리표 — 그 일에만, 시작
   assert.match(src('agent.js'), /if \(room0\.kind === 'project'\) setUsage\(\{ project:/)
   assert.match(src('projectNote.js'), /call = forProject\(threadId, chatJson\)/)
   assert.match(src('projectMilestones.js'), /call = forProject\(threadId, chatJson\)/)
+  // the goals: every one of its model steps (interview · draft · fill · update · need and rank for the company's skills · rank for outside ones)
+  assert.equal(src('projectGoals.js').match(/call = forProject\(threadId, chatJson\)/g).length, 6)
+  assert.doesNotMatch(src('projectGoals.js').replaceAll('forProject(threadId, chatJson)', ''), /chatJson\(/)
 })
 
 test('UT-04 개인정보 없음: 꼬리표는 id 와 정해진 낱말만 — 모양이 아니면 다듬지 않고 뺀다', async () => {

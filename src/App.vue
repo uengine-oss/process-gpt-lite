@@ -36,6 +36,8 @@ const AnswerShareSheet = defineAsyncComponent(() => import('./components/AnswerS
 // 프로젝트 이름 바꾸기(change multi-select-messages)
 const ProjectRenameSheet = defineAsyncComponent(() => import('./components/ProjectRenameSheet.vue'))
 // 프로젝트에 사람 초대 · 이 프로젝트의 사람들 (ProjectMembers.vue, the answer's 공유 sheet — server lib/projectMembers.js)
+// 프로젝트 목표 — the sheet with every wire, and the questions that set the goals (change project-goals-alignment)
+const ProjectGoalsSheet = defineAsyncComponent(() => import('./components/ProjectGoalsSheet.vue'))
 const ProjectInviteSheet = defineAsyncComponent(() => import('./components/ProjectInviteSheet.vue'))
 // 프로젝트 방에서 포크하기: making a working copy, and its changes — the request, the review, a conflict (server lib/projectForks.js)
 const ForkSheet = defineAsyncComponent(() => import('./components/ForkSheet.vue'))
@@ -94,6 +96,7 @@ const later = () => { newVersion.value = false }
     <AnswerShareSheet v-if="app.answerShare" :key="app.answerShare.msg.id" />
     <ProjectRenameSheet v-if="app.projectRename" :key="app.projectRename.id" />
     <ProjectInviteSheet v-if="app.projectInvite" :key="`${app.projectInvite.threadId}:${app.projectInvite.step}`" />
+    <ProjectGoalsSheet v-if="app.goalsOpen" :key="app.goalsOpen.threadId" />
     <ForkSheet v-if="app.forkSheet" :key="`${app.forkSheet.threadId}:${app.forkSheet.from?.id || 'room'}`" />
     <ForkReviewSheet v-if="app.forkReview" :key="`${app.forkReview.forkId}:${app.forkReview.mode}`" />
     <HandoverSheet v-if="app.handoverSheet" :key="`${app.handoverSheet.threadId}:${app.handoverSheet.path}`" />

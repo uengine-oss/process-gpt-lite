@@ -30,12 +30,14 @@ await q(`create table users(id uuid,tenant_id text);
   alter table pro_profile add column lang text;`)
 await q(sql('067_agenda'))
 for (let n=0;n<2;n++) await q(sql('089_milestone_reminders'))
+await q(sql('096_project_goals'))
 const [a,b,c,project] = Array.from({length:4},()=>randomUUID())
 for (const uid of [a,b,c]) {
   await q("insert into users values ($1,'fixture')",[uid])
   await q("insert into pro_team_members values ('fixture',$1)",[uid])
 }
 await q("insert into pro_threads(id,user_id,kind,title) values ($1,$2,'project','가나정밀 현장 교육')",[project,a])
+await q("insert into pro_projects(id,kind,tenant_id) values ($1,'project','fixture')",[project])
 await q("insert into pro_project_members values ('fixture',$1,$2,'accepted'),('fixture',$1,$3,'invited')",[project,b,c])
 await q("insert into pro_messages(thread_id,role,kind,content) values ($1,'system','note',$2)",[project,{projectMilestones:{items:[]}}])
 
