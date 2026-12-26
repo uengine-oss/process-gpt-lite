@@ -133,7 +133,13 @@ test('F-CPE-01 예제를 켜면 보드가 열리고, 기록과 통계로 이어�
   await expect(p.getByTestId('example-data')).toBeChecked()
   await expect(p.getByTestId('example-with')).toContainText('고객사 등록')
   await p.getByText('무엇이 쌓이나요').click()
+  // the customers' table comes with it: its columns and who sees it are said here too
+  await expect(p.getByTestId('example-with')).toContainText('팀 모두가 보고')
+  await expect(p.getByTestId('example-table').filter({ hasText: '팀 모두가 봐요' })).toContainText('거래 상태')
+  await expect(p.getByTestId('example-table')).toHaveCount(3)
   await shot(p, 'cpe01-roles-1280')
+  await midway(p.getByTestId('example-table').last())
+  await shot(p, 'cpe01-kept-1280')
   await p.getByTestId('example-install').click()
   await expect(p.getByTestId('board')).toHaveAttribute('data-def', SALES.pid, { timeout: 60_000 })
   await shot(p, 'cpe01-board-1280')

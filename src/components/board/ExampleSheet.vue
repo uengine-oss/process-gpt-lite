@@ -28,7 +28,9 @@ const along = computed(() => (f.data && pick.value ? pick.value.with : []))
 const roles = computed(() => [...new Map([...(pick.value?.roles || []), ...along.value.flatMap((n) => n.roles.map((r) => ({ ...r, by: n.name }))).filter((r) => !pick.value.roles.some((x) => x.name === r.name))].map((r) => [r.name, r])).values()])
 const missing = computed(() => roles.value.filter((r) => !f.roles[r.name]).map((r) => r.name))
 const ready = computed(() => pick.value && !pick.value.on[f.engine] && !missing.value.length)
-const secret = computed(() => (pick.value?.record.tables || []).flatMap((o) => o.fields.filter((x) => x.sensitive).map((x) => x.label)))
+// what is kept: this example's tables and those of the one turned on with it
+const tables = computed(() => [...(pick.value?.record.tables || []), ...along.value.flatMap((n) => n.tables)])
+const secret = computed(() => tables.value.flatMap((o) => o.fields.filter((x) => x.sensitive).map((x) => x.label)))
 async function turnOn() {
   if (!ready.value || busy.value) return
   busy.value = 'on'; err.value = ''
@@ -93,10 +95,10 @@ const back = () => { pick.value = null; err.value = said.value = '' }
           <fieldset><legend>함께 넣을 것</legend>
             <label v-if="f.engine === 'def'" class="op"><input v-model="f.samples" type="checkbox" data-testid="example-samples"><span>보기용 건 {{ pick.samples }}개<small>지어낸 회사와 금액이에요. 이름이 「(예시)」로 시작하고 나중에 한꺼번에 치울 수 있어요.</small></span></label>
             <label class="op"><input v-model="f.data" type="checkbox" :disabled="!d.data" data-testid="example-data"><span>회사 자료와 통계<small v-if="!d.data">데이터베이스 준비가 끝나면 켤 수 있어요.</small><small v-else-if="pick.record.tables.some((t) => t.see === 'team')">단계마다 적은 값이 회사의 테이블에 쌓여요. 팀 모두가 보고 고를 수 있고, 민감한 칸은 그 건에 함께한 사람과 관리자만 봐요.</small><small v-else>단계마다 적은 값이 회사의 테이블에 쌓여요. 그 건에 함께한 사람과 관리자만 봐요.</small></span></label>
-            <p v-for="n in along" :key="n.id" class="note in" data-testid="example-with">고객 칸은 고객 목록에서 골라요. 그 목록을 맡는 <b>{{ n.name }}</b> 프로세스도 함께 켜요.</p>
+            <p v-for="n in along" :key="n.id" class="note in" data-testid="example-with">고객 칸은 고객 목록에서 골라요. 그 목록을 맡는 <b>{{ n.name }}</b> 프로세스도 함께 켜요. <span>고객 목록은 팀 모두가 보고 고를 수 있고, 민감한 칸은 그 건에 함께한 사람과 관리자만 봐요.</span></p>
             <p v-if="f.data && pick.picks.length && !along.length" class="note in" data-testid="example-picks">고객 칸은 이미 있는 고객 목록에서 골라요.</p>
             <details v-if="f.data && d.data" class="st"><summary>무엇이 쌓이나요</summary>
-              <p v-for="o in pick.record.tables" :key="o.label" class="dots"><b>{{ o.label }}</b> <small v-if="o.rows === 'step'">할 때마다 한 줄</small> <i v-for="x in o.fields" :key="x.label">{{ x.label }}</i></p>
+              <p v-for="o in tables" :key="o.label" class="dots" data-testid="example-table"><b>{{ o.label }}</b> <small v-if="o.rows === 'step'">할 때마다 한 줄</small><small v-if="o.see === 'team'">팀 모두가 봐요</small> <i v-for="x in o.fields" :key="x.label">{{ x.label }}</i></p>
               <p v-if="secret.length" class="dots"><b>민감한 칸</b> <i v-for="x in secret" :key="x">{{ x }}</i></p>
               <p class="dots"><b>통계</b> <i v-for="x in pick.record.stats" :key="x">{{ x }}</i></p></details>
           </fieldset>

@@ -31,6 +31,7 @@ export async function list(user) {
   let onMap = new Set(), mapDown = false
   if (map) { try { onMap = new Set((await cypher('MATCH (b:Process) RETURN b.key AS key, b.status AS status')).filter((r) => r.status !== 'gone').map((r) => r.key)) } catch (e) { mapDown = true; console.warn('[examples] map', e.message) } }
   const data = await (await sor()).ready().catch(() => false), main = data ? await kept() : new Set()
+  const tablesOf = (x, p = X.packOf(x)) => p.ops.filter((o) => p.owns.includes(o.id)).map((o) => ({ label: o.label, rows: p.tables[o.id].rows, see: o.see, fields: o.columns.map((c) => ({ label: c.label, sensitive: c.sensitive })) }))
   const agents = await q('select id::text as id, username as name from users where tenant_id=$1 and is_agent and not coalesce(is_draft,false) order by username', [T()]).catch(() => [])
   const samples = new Map((await q(`select proc_def_id as id, count(*)::int as n from bpm_proc_inst where tenant_id=$1 and proc_def_id = any($2) and proc_inst_id like '%.${SAMPLE}%' and not coalesce(is_deleted,false) group by 1`, [T(), X.EXAMPLES.map((x) => x.pid)])).map((r) => [r.id, r.n]))
   return {
@@ -41,9 +42,9 @@ export async function list(user) {
         roles: x.roles.map((r) => ({ name: r.name, hint: r.hint, agent: !!r.agent, steps: x.steps.filter((s) => s.role === r.name).map((s) => s.name) })),
         steps: x.steps.map((s) => ({ name: s.name, role: s.role, ways: (s.ways || []).map((w) => w.label), doc: s.doc ? { name: s.doc.name, format: s.doc.format, auto: !!s.doc.auto } : null })),
         // turned on with it when nothing keeps the customers yet: its roles are asked for in the same place
-        with: (x.needs || []).map(X.exampleOf).filter((n) => !X.tableIds(n).every((t) => main.has(t))).map((n) => ({ id: n.id, name: n.name, roles: n.roles.map((r) => ({ name: r.name, hint: r.hint, agent: false, steps: n.steps.filter((s) => s.role === r.name).map((s) => s.name) })) })),
+        with: (x.needs || []).map(X.exampleOf).filter((n) => !X.tableIds(n).every((t) => main.has(t))).map((n) => ({ id: n.id, name: n.name, roles: n.roles.map((r) => ({ name: r.name, hint: r.hint, agent: false, steps: n.steps.filter((s) => s.role === r.name).map((s) => s.name) })), tables: tablesOf(n) })),
         picks: (x.shared || []).map((t) => ({ label: t.label, from: X.EXAMPLES.find((n) => X.tableIds(n).includes(t.id)).name })),
-        record: { tables: p.ops.filter((o) => p.owns.includes(o.id)).map((o) => ({ label: o.label, rows: p.tables[o.id].rows, see: o.see, fields: o.columns.map((c) => ({ label: c.label, sensitive: c.sensitive })) })), stats: p.queries.map((s) => s.name) } }
+        record: { tables: tablesOf(x, p), stats: p.queries.map((s) => s.name) } }
     }),
   }
 }
@@ -77,16 +78,18 @@ export async function install(user, id, { roles: given = {}, samples = false, da
   // (on the map the asked-for one goes first: a step of the same name there stops it before anything else is put in)
   if (engine === 'map') await put(user, spec, who.get(spec.id), { engine })
   const seed = samples && engine === 'def', why = [], also = []
-  let taken = false
+  let taken = false, noMain = null
   for (const x of before) {
     // (on already with its data off: only the data is turned on)
-    try { await put(user, x, who.get(x.id), { engine }); also.push({ id: x.id, name: x.name, board: boardOf(x, engine) }) } catch (e) { if (e.code !== 'on') { if (engine === 'def') throw e; why.push(e.message); continue } }
+    try { await put(user, x, who.get(x.id), { engine }); also.push({ id: x.id, name: x.name, board: boardOf(x, engine) }) } catch (e) { if (e.code !== 'on') { if (engine === 'def') throw e; why.push(e.message); noMain = x; continue } }
     const r = await keep(user, S, x, engine); if (r.why) why.push(r.why); taken ||= r.taken
   }
   const picks = seed && main && spec.needs ? await sampleRows(user, S) : null
   if (engine === 'def') await put(user, spec, who.get(spec.id), { engine, seed, picks })
   let mine = { id: null, why: '' }
-  if (ready) mine = await keep(user, S, spec, engine, data)
+  // (nobody to keep the customers: its tables aren't made either — a cell nothing can be registered for would be a dead end)
+  if (noMain) mine.why = L(`「${spec.name}」의 회사 자료도 켜지 않았어요. 고객을 등록할 「${noMain.name}」을(를) 먼저 켜 주세요.`, `The company data of "${spec.name}" was not turned on either. Turn on "${noMain.name}", which registers the customers, first.`)
+  if (ready) { const r = await keep(user, S, spec, engine, data && !noMain); if (!noMain) mine = r }
   else if (data) mine.why = L('회사 자료는 아직 준비 중이에요.', 'Company data is not ready yet.')
   if (mine.why) why.push(mine.why); taken ||= mine.taken
   console.log(`[examples] ${spec.id} · ${engine} on`)
@@ -99,11 +102,13 @@ async function put(user, spec, who, { engine, seed = false, picks = null }) {
     await c.query('begin')
     await c.query('select pg_advisory_xact_lock(hashtext($1))', [`pgl-example:${T()}:${spec.id}`])
     if (engine === 'def') await toDefinition(c, user, spec, who.agents)
-    for (const [role, userId] of Object.entries(who.roles)) await c.query(`insert into pro_role_assignments(tenant_id,proc_def_id,role,user_id,updated_by) values ($1,$2,$3,$4,$5)
-      on conflict (tenant_id,proc_def_id,role) do update set user_id=excluded.user_id, updated_by=excluded.updated_by, updated_at=now()`, [T(), keyOf(spec, engine).toLowerCase(), role, userId, user.id])
+    const roles = async (run) => { for (const [role, userId] of Object.entries(who.roles)) await run(`insert into pro_role_assignments(tenant_id,proc_def_id,role,user_id,updated_by) values ($1,$2,$3,$4,$5)
+      on conflict (tenant_id,proc_def_id,role) do update set user_id=excluded.user_id, updated_by=excluded.updated_by, updated_at=now()`, [T(), keyOf(spec, engine).toLowerCase(), role, userId, user.id]) }
+    if (engine === 'def') await roles((t, p) => c.query(t, p))
     if (seed) await seedSamples((t, p) => c.query(t, p).then((r) => r.rows), spec, who, picks)
-    // (the map last: the graph is not part of this transaction — a map that fails takes the roles back)
-    if (engine === 'map') await toMap(user, spec)
+    // (the graph is not part of this transaction, which only holds the lock here: the roles are kept before the process shows, so one that
+    // is on always has them — stopped before that, it isn't on for anybody and turning it on again goes on from there)
+    if (engine === 'map') await toMap(user, spec, () => roles(q))
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
 }
@@ -133,7 +138,7 @@ async function toDefinition(c, user, spec, agents) {
 // On the map: the steps with their definitions, the process (제안 — people do its steps until it is taken in), the flow with its loops, its ways out and
 // the roles a way is for. The map's own ways to add a process (말로 만들기 · 옮기기) keep no loops and no roles of a way, so they are written here.
 // A step of the same name already on the map is somebody's own work: nothing is written, and it says which.
-async function toMap(user, spec) {
+async function toMap(user, spec, beforeShown) {
   if (!ontologyEnabled()) throw err(503, L('회사 프로세스 지도가 연결되지 않아 지도에 넣지 못해요. 「등록된 프로세스」로 켜 주세요.', "The company's process map is not connected. Turn it on as a registered process."), 'no_map')
   const M = X.mapOf(spec), p = M.processes[0]
   const [was] = await cypher('MATCH (b:Process {key:$key}) RETURN b.status AS status, b.summary AS summary', { key: p.key })
@@ -163,6 +168,7 @@ async function toMap(user, spec) {
   else await cypher(`CREATE (b:Process {key:$key, name:$name, summary:$summary, kind:'flow', status:'gone', autonomy:'draft', tasks:$tasks, entries:$entries, cases:0, band:'said', theta:0.05, summary_theta:0, half_life:0, theta_start:false, owner:$owner})`, pp, w)
   const linked = new Set((await cypher('MATCH (b:Process {key:$key})-[:HAS_TASK]->(t:Task) RETURN t.key AS key', { key: p.key }).catch(() => [])).map((r) => r.key))
   for (const t of p.tasks) if (!linked.has(t)) await cypher(`MATCH (b:Process {key:$key}), (t:Task {key:$task}) CREATE (b)-[:HAS_TASK {n:0, share:0, entry_share:0}]->(t)`, { key: p.key, task: t }, w)
+  await beforeShown()
   await cypher(`MATCH (b:Process {key:$key}) SET b.status='suggested'`, { key: p.key }, w)
 }
 

@@ -181,6 +181,14 @@ test('CPE-I-01 켜기는 관리자만, 역할마다 사람이 있어야 하고, 
   assert.equal((await call(ADMIN, 'POST', `/examples/${spec.id}/install`, { roles: rolesFor(spec) })).status, 409)
   assert.equal((await q('select name from proc_def where tenant_id=$1 and id=$2', [TENANT, spec.pid]))[0].name, '우리 이름')
   for (const s of X.EXAMPLES.slice(1)) assert.equal((await call(ADMIN, 'POST', `/examples/${s.id}/install`, { roles: rolesFor(s) })).status, 200)
+  // a step of the same name on the map is somebody's own: nothing is put in, neither on the map nor among the roles
+  const g = G.graph(TENANT), name = X.EXAMPLES[1].steps[2].name, size = () => [g.nodes.Task.size, g.nodes.Process.size, g.rels.length]
+  g.nodes.Task ||= new Map(); g.nodes.Process ||= new Map()
+  g.nodes.Task.set(name, { key: name, name, status: 'active', sources: '' })
+  const was = size(), held = await call(ADMIN, 'POST', `/examples/${X.EXAMPLES[1].id}/install`, { roles: rolesFor(X.EXAMPLES[1]), engine: 'map' })
+  assert.deepEqual([held.status, held.body.code, size()], [409, 'taken', was])
+  assert.equal((await q('select 1 from pro_role_assignments where tenant_id=$1 and proc_def_id=$2', [TENANT, X.EXAMPLES[1].mapKey.toLowerCase()])).length, 0)
+  g.nodes.Task.delete(name)
   for (const s of X.EXAMPLES) { const r = await call(ADMIN, 'POST', `/examples/${s.id}/install`, { roles: rolesFor(s), engine: 'map' }); assert.equal(r.status, 200, JSON.stringify(r.body)) }
   // it goes on the map as 「제안」: a step that goes to someone else waits for whoever started the case
   const spec1 = X.EXAMPLES[0], inst = await begin(spec1, 'map'), [w] = await open(inst)
@@ -213,6 +221,12 @@ test('CPE-I-02 지도에 넣다 끊겨도 다시 켜면 마저 들어가고, 두
   assert.equal((await call(ADMIN, 'GET', '/examples')).body.examples[1].on.map, false)
   assert.equal((await call(ADMIN, 'POST', `/examples/${spec.id}/install`, { roles: rolesFor(spec), engine: 'map' })).status, 200); assert.equal(whole(), was)
   assert.equal(g.nodes.Process.get(spec.mapKey).status, 'suggested')
+  // the roles can't be kept: it doesn't show either, so turning it on again isn't refused
+  g.nodes.Process.get(spec.mapKey).status = 'gone'
+  await q('alter table pro_role_assignments add constraint cpe_no_roles check (tenant_id <> $$' + TENANT + '$$) not valid')
+  try { assert.equal((await call(ADMIN, 'POST', `/examples/${spec.id}/install`, { roles: rolesFor(spec), engine: 'map' })).status, 500) } finally { await q('alter table pro_role_assignments drop constraint cpe_no_roles') }
+  assert.equal(g.nodes.Process.get(spec.mapKey).status, 'gone')
+  assert.equal((await call(ADMIN, 'POST', `/examples/${spec.id}/install`, { roles: rolesFor(spec), engine: 'map' })).status, 200); assert.equal(whole(), was)
   let a = await call(ADMIN, 'POST', '/ontology/processes/status', { key: spec.mapKey, status: 'adopted', ack: true })
   if (a.status === 409) a = await call(ADMIN, 'POST', '/ontology/processes/status', { key: spec.mapKey, status: 'adopted', ack: true, warnings: a.body.warnings })
   assert.equal(a.status, 200, JSON.stringify(a.body)); assert.equal(g.nodes.Process.get(spec.mapKey).status, kept.status)
@@ -259,6 +273,16 @@ const turnOn = (spec, kind = 'def') => S.confirm(ADMIN, { kind, key: kind === 'm
 const settle = async () => { for (const p of await q('select id from pro_sor_processes where tenant_id=$1', [TENANT])) await OB.drain(p.id) }
 const rowsOf = async (who, table) => (await S.rows.list(who, null, table)).rows
 const CUSTOMER = X.exampleOf('customer-register'), SALES = X.exampleOf('sales-pipeline'), CS = X.exampleOf('customer-support'), FACTORY = X.exampleOf('software-factory')
+
+test('CPE-C-04 고객사 등록을 지도에 넣지 못하면 고른 예제만 켜지고, 회사 자료는 켜지 않는다', LIMIT, async () => {
+  const g = G.graph(TENANT), name = CUSTOMER.steps[0].name, kept = [SALES, CUSTOMER].map((s) => [s.mapKey, g.nodes.Process.get(s.mapKey).status]), task = { ...g.nodes.Task.get(name) }
+  for (const [key] of kept) g.nodes.Process.get(key).status = 'gone'
+  g.nodes.Task.get(name).sources = 'somebody'
+  const r = await call(ADMIN, 'POST', `/examples/${SALES.id}/install`, { roles: { ...rolesFor(CUSTOMER), ...rolesFor(SALES) }, engine: 'map', data: true })
+  assert.equal(r.status, 200, JSON.stringify(r.body)); assert.deepEqual([r.body.data, r.body.also], [null, undefined]); assert.match(r.body.dataWhy, /고객을 등록할 「고객사 등록」/)
+  assert.equal((await q('select 1 from pro_sor_owners where tenant_id=$1', [TENANT])).length, 0, '주인 없는 고객 테이블을 만들지 않는다')
+  Object.assign(g.nodes.Task.get(name), task); for (const [key, status] of kept) g.nodes.Process.get(key).status = status
+})
 
 test('CPE-C-01 고객사 등록이 만든 고객을 영업의 고객 칸에서 고르고, 회차마다 한 줄이 쌓여 통계가 나온다', LIMIT, async () => {
   // (the cases of the walks above were run with no company data: their customers are plain words)

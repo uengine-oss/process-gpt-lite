@@ -6130,7 +6130,9 @@
   "계획 검토": "Plan review",
   "화면 · 기능": "Screen or feature",
   "예상 작업일": "Planned days",
-  "견적 승인": "Quote approval"
+  "견적 승인": "Quote approval",
+  "고객 목록은 팀 모두가 보고 고를 수 있고, 민감한 칸은 그 건에 함께한 사람과 관리자만 봐요.": "Everyone on the team can see and pick from the customer list; sensitive columns are only for the people on the case and administrators.",
+  "팀 모두가 봐요": "everyone on the team sees it"
  },
  "patterns": [
   [
