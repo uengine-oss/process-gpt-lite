@@ -4,6 +4,7 @@ import { ref, computed, watch } from 'vue'
 import { call, numText, span } from './recordsApi.js'
 import BarRows from './BarRows.vue'
 import MonthBars from './MonthBars.vue'
+import WayBars from './WayBars.vue'
 
 const props = defineProps({ rec: { type: Object, required: true }, tick: { type: Number, default: 0 } })
 const s = ref(null), err = ref(''), from = ref('')
@@ -17,8 +18,9 @@ watch(() => [from.value, props.tick], load, { immediate: true })
 const steps = computed(() => (s.value?.steps || []).filter((x) => x.median !== null).map((x) => ({ label: x.name, value: x.median, text: span(x.median), tip: `「${x.name}」 ${x.done}번 끝남 · 평균 ${span(x.avg)}${x.again ? ` · 다시 한 건 ${x.again}건` : ''}` })))
 const reach = computed(() => (s.value?.steps || []).filter((x) => x.now).map((x) => ({ label: x.name, value: x.now, text: `${x.now}건` })))
 const slow = computed(() => { const l = steps.value; return l.length > 1 ? [...l].sort((a, b) => b.value - a.value)[0] : null })
-const single = computed(() => (s.value?.own || []).filter((o) => !o.groups && !o.months))
+const single = computed(() => (s.value?.own || []).filter((o) => !o.groups && !o.months && !o.periods))
 const charts = computed(() => (s.value?.own || []).filter((o) => o.groups || o.months))
+const ways = computed(() => (s.value?.own || []).filter((o) => o.periods))
 const unitText = (o, v) => (v === null || v === undefined ? '' : o.unit === '%' ? `${numText(v)}%` : o.kind === 'count' ? `${numText(v)}개` : numText(v))
 const rowsOf = (o) => o.groups.map((g) => ({ label: g.label, value: g.few ? null : g.value, text: g.few ? '건이 적어 가림' : g.value === null ? '적은 값 없음' : unitText(o, g.value) }))
 const table = ref(false)
@@ -54,6 +56,9 @@ const table = ref(false)
           <section v-if="steps.length" class="card"><h3>단계마다 걸린 시간</h3><p class="cap">일이 온 때부터 끝낸 때까지, 가운데 값</p><BarRows :rows="steps" :table="table" /></section>
           <section v-if="reach.length" class="card"><h3>지금 기다리는 단계</h3><p class="cap">{{ `진행 중인 ${s.cases.running}건이 지금 있는 곳` }}</p><BarRows :rows="reach" :table="table" /></section>
           <section v-if="s.months.length > 1" class="card"><h3>달마다 시작하고 끝난 건</h3><p class="cap">건 수</p><MonthBars :months="s.months" :series="[{ key: 'started', label: '시작' }, { key: 'ended', label: '끝남' }]" :table="table" /></section>
+          <section v-for="o in ways" :key="o.id" class="card" data-testid="record-own"><h3 data-no-i18n>{{ o.label }}</h3>
+            <p class="cap">{{ o.by === 'week' ? `최근 12주 동안 고른 길 ${o.of}번 · 주는 월요일부터` : `최근 14일 동안 고른 길 ${o.of}번` }}</p>
+            <WayBars v-if="o.periods.length" :periods="o.periods" :series="o.series" :table="table" /><p v-else class="cap">아직 고른 길이 없어요</p></section>
           <section v-for="o in charts" :key="o.id" class="card" data-testid="record-own"><h3 data-no-i18n>{{ o.label }}</h3>
             <p class="cap"><span data-no-i18n>{{ o.object }}</span> <span>{{ `${o.of ?? o.months.reduce((a, m) => a + m.n, 0)}개` }}</span><span v-if="o.guarded">{{ ` · 민감한 항목이라 ${s.k}건이 안 되는 묶음은 가려요` }}</span></p>
             <MonthBars v-if="o.months" :months="o.months" :series="[{ key: 'n', label: '개수' }]" :table="table" />

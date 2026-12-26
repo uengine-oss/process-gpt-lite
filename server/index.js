@@ -90,6 +90,7 @@ import { sheetPanelRoutes } from './routes/sheetPanels.js'
 import { teamRoutes } from './routes/team.js'
 // 프로세스 보드 — a Lite process's cases as a kanban: requests, the card's conversation, approvals (change process-kanban-sales-example)
 import { boardRoutes } from './routes/boards.js'
+import { exampleRoutes } from './routes/examples.js'
 // 자리 비움 대신 답 — 설정 · 미리 보기 · 기록 · 정정 (routes/away.js, lib/awayReply/)
 import { awayRoutes } from './routes/away.js'
 // 상시 상황인식 — 안드로이드 앱이 휴대폰 안에서 판단한 단서를 Home 카드로, 회사의 판단 기준을 앱에 (routes/awareness.js, lib/awareness.js)
@@ -599,6 +600,7 @@ app.use('/api', googleAccountRoutes(auth))
 // team sharing and messenger (routes/team.js)
 app.use('/api', teamRoutes(auth))
 app.use('/api', boardRoutes(auth))
+app.use('/api', exampleRoutes(auth))
 app.use('/api', awayRoutes(auth))
 app.use('/api', awarenessRoutes(auth))
 app.use('/api', contextRoutes(auth))

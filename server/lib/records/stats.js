@@ -73,11 +73,42 @@ export function fillMonths(list, blank = (month) => ({ month, started: 0, ended:
 // objects: the live ones this person may see. A number over a sensitive item is given to everyone alike, and only over K records of K cases or more.
 // Groups are named by the values themselves: groups of a sensitive item go only to who may see it on every one of them (open: those ids).
 // What is hidden must not come out by subtraction either: to the others one small group hides them all, and there is no number for a chosen period
+// the day, or the Monday of the week, in Korean time
+const dayOf = (t) => { const d = new Date(new Date(t).getTime() + 9 * 3600e3); return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10) }
+const plusDays = (day, n) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+export const periodOf = (t, by) => { const d = dayOf(t); return d && by === 'week' ? plusDays(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7)) : d }
+// how often each way was chosen at a step, per day or week: {periods: [{at, <way key>: n}], series: [{key, label, n}]} — a period with nothing is
+// a zero (the last 14 days · 12 weeks)
+function waysBy(events, stateOf, s) {
+  const by = new Map(), series = new Map()
+  for (const e of latest(events)) {
+    if (e.step_id !== s.step || stateOf.get(e.case_id) === 'cancelled') continue
+    const w = e.body?.way, label = w ? w.button || w.toName : ''
+    const at = label && periodOf(e.at, s.by)
+    if (!at) continue
+    const x = series.get(label) || { key: `w${series.size}`, label, n: 0 }
+    x.n++; series.set(label, x)
+    const p = by.get(at) || { at }
+    p[x.key] = (p[x.key] || 0) + 1; by.set(at, p)
+  }
+  const ats = [...by.keys()].sort(), step = s.by === 'week' ? 7 : 1, max = s.by === 'week' ? 12 : 14
+  const periods = []
+  if (ats.length) for (let at = ats.at(-1), i = 0; i < max && at >= ats[0]; i++, at = plusDays(at, -step)) periods.unshift(by.get(at) || { at })
+  const list = [...series.values()].map((x) => ({ ...x, n: periods.reduce((a, p) => a + (p[x.key] || 0), 0) })).filter((x) => x.n).sort((a, b) => a.label.localeCompare(b.label, 'ko')) // (a fixed order: a way keeps its colour whatever its count)
+  return { periods, series: list, of: list.reduce((a, x) => a + x.n, 0) }
+}
 export function own({ stats, mapping, objects, events, cases, now, names = {}, open = new Set(), ranged = false }) {
   const out = []
   const nowOf = new Map(now.map((x) => [x.case_id, x.step_name || x.step_id]))
   const stateOf = new Map(cases.map((c) => [c.case_id, c.state]))
   // (a weight is a per cent: 확률 30 → 30%)
+  // which steps a case came to (one waiting there, or one done there), the step it is at now, and how its last step ended
+  const reached = new Map(), nowStep = new Map(now.map((x) => [x.case_id, x.step_id])), last = new Map()
+  const come = (c, id) => reached.set(c, (reached.get(c) || new Set()).add(id))
+  for (const x of now) come(x.case_id, x.step_id)
+  for (const e of latest(events)) { come(e.case_id, e.step_id); last.set(e.case_id, e) }
+  // a weight by the step a case is at: a finished one keeps its last step's, one ended with a reason counts nothing
+  const chanceOf = (x, w) => { const c = x.cases.filter((id) => stateOf.get(id) !== 'cancelled').at(-1); const e = last.get(c), at = nowStep.get(c); return at ? w[at] || 0 : e && e.body?.way?.kind !== 'reject' ? w[e.step_id] || 0 : 0 }
   const doer = new Map(); for (const e of latest(events)) if (e.actor) doer.set(e.case_id, e.actor)
   for (const s of stats || []) {
     if (s.kind === 'repeat') {
@@ -86,17 +117,18 @@ export function own({ stats, mapping, objects, events, cases, now, names = {}, o
       out.push({ id: s.id, label: s.label, kind: 'repeat', of: per.size, n: again, value: per.size ? round((again / per.size) * 100) : null, unit: '%' })
       continue
     }
+    if (s.kind === 'ways') { out.push({ id: s.id, label: s.label, kind: 'ways', by: s.by, ...waysBy(events, stateOf, s) }); continue }
     const o = mapping.objects.find((x) => x.type === s.object)
     if (!o) continue
     const f = (k) => o.fields.find((x) => x.key === k)
-    const all = objects.filter((x) => x.type === s.object)
+    const all = objects.filter((x) => x.type === s.object && (!s.reached || x.cases.some((c) => stateOf.get(c) !== 'cancelled' && reached.get(c)?.has(s.reached))) && (!s.only || !['', undefined, null].includes(x.vals[s.only])))
     const used = [s.field, s.weight, s.by].filter((k) => k && !k.startsWith('$')).map(f).filter(Boolean)
     const guarded = used.some(isSensitive)
     // a customer three cases share is one value: both the records and the cases are counted. Of a mix, the ones this person can't see are
     // counted alone too: their own, taken off the total, must not leave one of somebody else's
     const many = (list) => list.length >= K && new Set(list.flatMap((x) => (x.cases.length ? x.cases : [x.id]))).size >= K
     const enough = (list) => { if (!guarded) return true; const others = list.filter((x) => !open.has(x.id)); return many(list) && (!others.length || many(others)) }
-    const num = (x) => { const v = x.vals[s.field]; if (typeof v !== 'number') return null; if (!s.weight) return v; const w = x.vals[s.weight]; if (typeof w !== 'number') return null; return (v * w) / 100 }
+    const num = (x) => { let v = x.vals[s.field]; if (typeof v !== 'number') return null; if (s.step_weights) v = (v * chanceOf(x, s.step_weights)) / 100; if (!s.weight) return v; const w = x.vals[s.weight]; if (typeof w !== 'number') return null; return (v * w) / 100 }
     const agg = (list) => { const n = list.map(num).filter((v) => v !== null); return { n: n.length, value: s.kind === 'count' ? list.length : !n.length ? null : round(s.kind === 'sum' ? n.reduce((a, b) => a + b, 0) : mean(n), 2) } }
     const base = { id: s.id, label: s.label, kind: s.kind, object: o.label, guarded }
     const partly = guarded && all.some((x) => !open.has(x.id))

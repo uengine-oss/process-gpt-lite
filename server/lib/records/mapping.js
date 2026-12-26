@@ -2,7 +2,9 @@
 //   mapping = { objects: [{type, label, icon, per: 'case'|'shared', identity: [key], title: key, fields: [{key, label, type, choices, sensitive}]}],
 //               links:   [{step, source, object, field}],          // 단계 id · 정의의 key → 대상 · 항목
 //               ignored: [{step, source}],                         // 사람이 「쓰지 않음」이라고 한 칸
-//               stats:   [{id, label, object, kind, field, by, weight, step}] }
+//               stats:   [{id, label, object, kind, field, by, weight, step, reached, only, step_weights}] }
+//               (ways: 한 단계에서 고른 길을 날 · 주마다 — by 'day'|'week' · reached: 이 단계까지 간 것만 · only: 이 항목에 값이 있는 것만 ·
+//                step_weights: {단계 id: 0~100} 지금 단계로 정한 가중치(%) — change company-process-examples)
 //   제안: 꾸러미(pro_record_packs)가 있으면 그것, 없으면 모델, 모델이 안 되면 단순안(건 하나 = 대상 하나, 정의의 항목 그대로).
 //   어느 것이든 제안이다 — 사람이 확인해야 판 번호를 받는다. sensitive 는 true | false | null(아직 확인하지 않음 = 민감한 것으로 다룸).
 // 항목 이름의 뜻을 코드로 읽지 않는다: 모델의 제안과 사람의 확인, 항목의 종류(type)만 쓴다.
@@ -14,7 +16,7 @@ import { coerce } from '../panelApps/sheet.js'
 const err = (status, message, code) => Object.assign(new Error(message), { status, code })
 const KEY = /^[a-z][a-z0-9_]{0,30}$/
 const TYPES = ['text', 'longtext', 'number', 'date', 'choice', 'checkbox', 'email', 'phone', 'file']
-export const STAT_KINDS = ['count', 'sum', 'avg', 'by_period', 'repeat']
+export const STAT_KINDS = ['count', 'sum', 'avg', 'by_period', 'repeat', 'ways']
 export const LIMITS = { objects: 4, fields: 40, stats: 20 }
 const sha = (s, n = 8) => crypto.createHash('sha1').update(String(s)).digest('hex').slice(0, n)
 const text = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
@@ -94,6 +96,11 @@ export function normalizeStats(raw, objects, steps) {
       if (st) out.push({ id: `s${out.length + 1}`, kind, step: st.id, label: text(s.label, 60) || L(`「${st.name}」을(를) 두 번 이상 한 비율`, `Share that did "${st.name}" more than once`) })
       continue
     }
+    if (kind === 'ways') {
+      const st = steps.find((x) => x.id === String(s.step || '')), by = s.by === 'day' ? 'day' : 'week'
+      if (st) out.push({ id: `s${out.length + 1}`, kind, step: st.id, by, label: text(s.label, 60) || (by === 'day' ? L(`「${st.name}」에서 고른 길 — 날마다`, `Ways chosen at "${st.name}" per day`) : L(`「${st.name}」에서 고른 길 — 주마다`, `Ways chosen at "${st.name}" per week`)) })
+      continue
+    }
     const o = objects.find((x) => x.type === s.object)
     if (!o) continue
     const f = o.fields.find((x) => x.key === s.field)
@@ -102,12 +109,18 @@ export function normalizeStats(raw, objects, steps) {
     const by = ['$step', '$owner'].includes(s.by) || o.fields.some((x) => x.key === s.by && ['choice', 'text', 'checkbox'].includes(x.type)) ? s.by : null
     if (kind === 'count' && !by) continue
     const weight = kind === 'sum' && o.fields.some((x) => x.key === s.weight && x.type === 'number') ? s.weight : null
-    const id = `${kind} ${o.type} ${f?.key || ''} ${by || ''} ${weight || ''}`
+    const more = narrowed(s, o, steps, kind)
+    const id = `${kind} ${o.type} ${f?.key || ''} ${by || ''} ${weight || ''} ${JSON.stringify(more)}`
     if (ids.has(id)) continue
     ids.add(id)
-    out.push({ id: `s${out.length + 1}`, kind, object: o.type, ...(f && kind !== 'count' ? { field: f.key } : {}), ...(by ? { by } : {}), ...(weight ? { weight } : {}), label: text(s.label, 60) || statLabel(kind, o, f, by, weight) })
+    out.push({ id: `s${out.length + 1}`, kind, object: o.type, ...(f && kind !== 'count' ? { field: f.key } : {}), ...(by ? { by } : {}), ...(weight ? { weight } : {}), ...more, label: text(s.label, 60) || statLabel(kind, o, f, by, weight) })
   }
   return out
+}
+// what a statistic is counted over: only what reached a step, only what has a value, and a weight by the step the case is at
+function narrowed(s, o, steps, kind) {
+  const weights = kind === 'sum' && s.step_weights && typeof s.step_weights === 'object' ? Object.fromEntries(Object.entries(s.step_weights).filter(([k, v]) => steps.some((x) => x.id === k) && Number.isFinite(Number(v))).map(([k, v]) => [k, Math.min(100, Math.max(0, Number(v)))])) : {}
+  return { ...(steps.some((x) => x.id === s.reached) ? { reached: s.reached } : {}), ...(o.fields.some((x) => x.key === s.only) ? { only: s.only } : {}), ...(Object.keys(weights).length ? { step_weights: weights } : {}) }
 }
 function statLabel(kind, o, f, by, weight) {
   const byName = by === '$step' ? L('지금 단계', 'current step') : by === '$owner' ? L('맡은 사람', 'person') : o.fields.find((x) => x.key === by)?.label

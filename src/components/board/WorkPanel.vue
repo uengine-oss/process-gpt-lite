@@ -407,7 +407,7 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
           <h5>{{ mine ? '출력과 결정' : '이 단계의 화면' }} <small>{{ mine ? '확인하고 고친 뒤 결정해요' : '결정은 이 단계를 맡은 사람이 해요' }}</small></h5>
           <p v-if="redrafting" class="shimmer-text" data-testid="work-redrafting">에이전트가 출력을 고치는 중이에요</p>
           <p v-else-if="changed.length" class="chg" data-testid="work-changed">에이전트가 고친 칸: {{ changed.map(labelOf).join(' · ') }}</p>
-          <StepScreen :key="w.todoId" ref="scr" :screen="screen" :form="w.form" :values="w.values" :busy="busy === 'decide' || redrafting" :view-only="!mine"
+          <StepScreen :key="w.todoId" ref="scr" :screen="screen" :form="w.form" :doc-key="w.doc?.key || ''" :values="w.values" :busy="busy === 'decide' || redrafting" :view-only="!mine"
             :off="mine && w.drafting ? '에이전트가 초안을 다 쓰면 결정할 수 있어요.' : ''" @submit="decide" @help="helpAt" />
         </section>
         <section v-else-if="mine && w.waysFailed && !sentHere" class="why glass" data-testid="work-output">
