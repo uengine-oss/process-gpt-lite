@@ -10,7 +10,7 @@
 - 21:59 피드백으로 다시 만듦: 고르는 화면과 앱 안의 예제를 걷어 내고, GitHub 저장소의 **프로세스 패키지**를 받아 설치함. 결정은 design.md D1~D9.
 - 가지는 PR #333(회사 자료)의 가지를 합친 자리에 있음. **#333 이 먼저 병합되어야 함.**
 - 운영 SQL **097** (`pro_packages`, 설치 기록). deploy.json 에 적음.
-- 새 환경 변수는 모두 기본값으로 둘 수 있음: `PRO_PACKAGES_REPO`(기본 `uengine-oss/process-gpt-packages`) · `PRO_PACKAGES_REF`(기본 가지) · `PRO_DRAFT_TICK_MS` · `PRO_DRAFT_VIDEO_SPEED`(시험용). 서버 이미지에 `ffmpeg` 더함.
+- 새 환경 변수는 모두 기본값으로 둘 수 있음: `PRO_PACKAGES_REPO`(기본 `uengine-oss/process-gpt-packages`) · `PRO_PACKAGES_REF`(기본 `main`) · `PRO_DRAFT_TICK_MS` · `PRO_DRAFT_VIDEO_SPEED`(시험용). 서버 이미지에 `ffmpeg` 더함.
 - 패키지 저장소: https://github.com/uengine-oss/process-gpt-packages (공개, A-1226-07). 확인한 커밋 `9bec606`.
 - A-1226-06 은 그대로: 팀장 승인은 담당자가 고르고 5천만 원 기준은 지시 글에, 데모 영상 초안은 소리 없는 설명 화면.
 
@@ -123,3 +123,5 @@
 - 검증 · 2026-12-26 23:35 · 단계 A+B · 통과 (verify.md)
 - 검증 · 2026-12-26 23:40 · 단계 A+B · 통과 (verify.md)
 - 2026-12-27T03:06:47+09:00 — 작업이 멈춘듯한데
+- 검증 · 2026-12-27 03:12 · 단계 A+B · 통과 (verify.md)
+- 검증 · 2026-12-27 03:17 · 단계 A+B · 통과 (verify.md)
