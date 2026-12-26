@@ -67,9 +67,9 @@ export async function fill(processId, { limit = BATCH, deep = null } = {}) {
       }
       const rev = (r.had_rev || 0) + 1, sent = Object.fromEntries(Object.entries(values).filter(([k]) => links.some((l) => l.source === k)))
       const carries = links.length || now.links.some((l) => l.step === r.activity_id)
-      await c.query(`insert into pro_sor_outbox (process_id, todo_id, rev, tenant_id, key, case_id, step_id, step_name, actor, started_at, ended_at, fp, src_at, version, payload, state)
-        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::text::timestamptz,$14,$15,$16) on conflict do nothing`,
-      [p.id, r.todo_id, rev, p.tenant_id, `step:${r.todo_id}:${rev}`, r.case_id, r.activity_id, r.activity_name, personOf(r.user_id), r.start_date, r.end_date || r.updated_at, r.fp, r.src_text, p.binding_version, carries ? JSON.stringify({ values: sent, ...(only ? { only } : {}) }) : null, carries ? 'wait' : 'none'])
+      await c.query(`insert into pro_sor_outbox (process_id, todo_id, rev, tenant_id, key, case_id, step_id, step_name, actor, started_at, ended_at, fp, src_at, version, payload, state, tables)
+        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::text::timestamptz,$14,$15,$16,$17) on conflict do nothing`,
+      [p.id, r.todo_id, rev, p.tenant_id, `step:${r.todo_id}:${rev}`, r.case_id, r.activity_id, r.activity_name, personOf(r.user_id), r.start_date, r.end_date || r.updated_at, r.fp, r.src_text, p.binding_version, carries ? JSON.stringify({ values: sent, ...(only ? { only } : {}) }) : null, carries ? 'wait' : 'none', carries ? [...split({ step_id: r.activity_id, payload: { values: sent, only } }, now).keys()] : []])
       n++
     }
     const more = rows.length === limit
@@ -250,25 +250,26 @@ export async function reopen(conn, tableIds = null) {
 }
 // (a few hundred steps at a time: what each of them said is read again)
 async function reopenSome(conn, tableIds, from, limit = 300) {
-  const list = await q(`select distinct on (o.process_id, o.todo_id) o.process_id, o.todo_id::text as todo_id, o.rev, o.key, o.step_id, o.version, t.output from pro_sor_outbox o join pro_sor_processes p on p.id=o.process_id join todolist t on t.id=o.todo_id
-    where o.tenant_id=$1 and o.state='sent' and ($2::uuid is null or (o.process_id, o.todo_id) > ($2::uuid, $3::uuid)) order by o.process_id, o.todo_id, o.rev desc limit $4`, [conn.tenant_id, from?.process_id || null, from?.todo_id || null, limit])
+  // (what each table was last sent of a step, by whichever hand-in or linking carried it: a link added later sends its own table only)
+  const list = await q(`with page as (select distinct process_id, todo_id from pro_sor_outbox where tenant_id=$1 and ($2::uuid is null or (process_id, todo_id) > ($2::uuid, $3::uuid)) order by process_id, todo_id limit $4),
+      last as (select distinct on (o.process_id, o.todo_id, k.id) o.process_id, o.todo_id, o.rev, o.key, o.step_id, o.version, o.state, k.id as table_id from page join pro_sor_outbox o using (process_id, todo_id) cross join lateral unnest(o.tables) k(id) order by o.process_id, o.todo_id, k.id, o.rev desc)
+    select page.process_id, page.todo_id::text as todo_id, l.rev, l.key, l.step_id, l.version, l.table_id, t.output from page left join last l on l.process_id=page.process_id and l.todo_id=page.todo_id and l.state='sent' and ($5::text[] is null or l.table_id = any($5)) left join todolist t on t.id=l.todo_id order by page.process_id, page.todo_id`, [conn.tenant_id, from?.process_id || null, from?.todo_id || null, limit, tableIds])
   if (!list.length) return { again: 0, next: null }
-  const bindings = new Map()
-  const want = []
-  for (const x of list) {
-    const k = `${x.process_id} ${x.version}`
-    if (!bindings.has(k)) bindings.set(k, await bindingOf({ id: x.process_id }, x.version))
-    const b = bindings.get(k), step = b.steps.find((s) => s.id === x.step_id), { values } = SRC.readOutput(x.output, step?.formId)
-    const own_ = Object.fromEntries(Object.entries(values).filter(([s]) => b.links.some((l) => l.step === x.step_id && l.source === s)))
-    for (const t of split({ step_id: x.step_id, payload: { values: own_ } }, b).keys()) if (!tableIds || tableIds.includes(t)) want.push({ x, key: `${x.key}:${t}`, values: own_ })
-  }
+  const want = list.filter((x) => x.key && x.output).map((x) => ({ x, key: `${x.key}:${x.table_id}` }))
   const have = new Set((await DB.tx(conn, { role: 'own', readOnly: true }, (c) => c.query(`select key from ${quoted(DB.sysOf(conn))}.inbox where key = any($1)`, [want.map((w) => w.key)]))).rows.map((r) => r.key))
-  const again = new Map(want.filter((w) => !have.has(w.key)).map((w) => [`${w.x.process_id} ${w.x.todo_id}`, w]))
-  for (const w of again.values()) await q(`update pro_sor_outbox set state='wait', payload=$4 where process_id=$1 and todo_id=$2 and rev=$3 and state='sent'`, [w.x.process_id, w.x.todo_id, w.x.rev, JSON.stringify({ values: w.values })])
+  const bindings = new Map(), again = new Map()
+  for (const { x } of want.filter((w) => !have.has(w.key))) again.set(x.key + x.process_id, { x, tables: [...(again.get(x.key + x.process_id)?.tables || []), x.table_id] })
+  for (const [k, { x, tables }] of again) {
+    const v = `${x.process_id} ${x.version}`
+    if (!bindings.has(v)) bindings.set(v, await bindingOf({ id: x.process_id }, x.version))
+    const b = bindings.get(v), links = b.links.filter((l) => l.step === x.step_id && tables.includes(l.table) && !l.source.startsWith('$')), { values } = SRC.readOutput(x.output, b.steps.find((s) => s.id === x.step_id)?.formId)
+    if (!links.some((l) => l.source in values)) { again.delete(k); continue }
+    await q(`update pro_sor_outbox set state='wait', payload=$4 where process_id=$1 and todo_id=$2 and rev=$3 and state='sent'`, [x.process_id, x.todo_id, x.rev, JSON.stringify({ values: Object.fromEntries(Object.entries(values).filter(([s]) => links.some((l) => l.source === s))), only: links.map((l) => `${l.source} ${l.table} ${l.column}`) })])
+  }
   // (after a restore, what is refused this time is asked, whatever was answered then; the daily look leaves closed ones closed)
   if (again.size && tableIds) await q(`update pro_sor_issues i set answer='{"take":"again"}' from unnest($2::text[]) k where i.tenant_id=$1 and i.state='done' and i.key like k || ':%'`, [conn.tenant_id, [...again.values()].map((w) => w.x.key)])
   if (again.size) await q('update pro_sor_processes set next_run_at=now() where id = any($1::uuid[])', [[...new Set([...again.values()].map((w) => w.x.process_id))]])
-  return { again: again.size, next: list.length === limit ? list.at(-1) : null }
+  return { again: again.size, next: new Set(list.map((x) => `${x.process_id} ${x.todo_id}`)).size === limit ? list.at(-1) : null }
 }
 
 // ---------- the turn: any number of servers, one at a time for a process ----------
@@ -315,13 +316,15 @@ export const nudge = (id) => q('update pro_sor_processes set next_run_at=least(n
 
 // once a day for a company: a set of its tables, the old copies cleared, and what a restored database is missing sent again
 let dayAt = 0
-const looked = new Map() // (what is missing is looked for once a day by each server: it reads every step that was sent)
 export async function days() {
   if (Date.now() - dayAt < 30 * 60_000) return
   dayAt = Date.now()
   const list = served(), CH = await import('./change.js')
   for (const conn of await q(`select * from pro_sor_connections where kind <> 'outside' and state='on' and ($1::text[] is null or tenant_id = any($1))`, [list]).catch((e) => { if (missing(e)) return []; throw e })) {
-    await withTenant(conn.tenant_id, async () => { await CH.daily(conn); await CH.prune(conn); await (await import('./sheet.js')).clearCopies(); if (!(looked.get(conn.id) > Date.now() - 20 * 3600_000)) { await reopen(conn); looked.set(conn.id, Date.now()) } }).catch((e) => console.warn('[company data] daily', conn.id, e.message))
+    await withTenant(conn.tenant_id, async () => { await CH.daily(conn); await CH.prune(conn); await (await import('./sheet.js')).clearCopies(); 
+      // (what is missing is looked for once a day, by one server: it reads every step that was sent)
+      if ((await q(`update pro_sor_connections set looked_at=now() where id=$1 and (looked_at is null or looked_at < now() - interval '20 hours') returning id`, [conn.id])).length) await reopen(conn)
+    }).catch((e) => console.warn('[company data] daily', conn.id, e.message))
   }
 }
 // PRO_SOR_TICK_MS: how often a server looks for a process whose turn has come (5000; 0: this server does not)

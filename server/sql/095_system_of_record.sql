@@ -16,6 +16,7 @@ create table if not exists pro_sor_connections (
   settings    jsonb not null default '{}',         -- outside: 테이블마다 이름표 · 보는 사람
   state       text not null default 'on' check (state in ('on', 'off')),
   last_error  text,
+  looked_at   timestamptz,                         -- 빠진 것이 없는지 마지막으로 살펴본 때(하루 한 번, 서버 하나만)
   created_by  uuid,
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
@@ -90,6 +91,7 @@ create table if not exists pro_sor_outbox (
   fp           text not null,                       -- 산출물의 지문
   src_at       timestamptz,
   version      int  not null,                       -- 읽은 이음의 판
+  tables       text[] not null default '{}',       -- 이 판이 값을 보내는 테이블
   payload      jsonb,
   state        text not null default 'wait' check (state in ('wait', 'sent', 'held', 'none')),
   seq          bigserial,

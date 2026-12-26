@@ -141,6 +141,11 @@ t('한 단계가 두 테이블을 기다릴 때 하나를 만들지 않아도, �
   await S.issues.answer(P.sales, (await mine())[0].id, { take: 'fill', vals: { 'w1-name': '나 자료' } }); await OB.drain(p.id)
   const made = await sql('select table_id, row_id from $sys.cases where case_id=$1', [inst]); assert.deepEqual(made.map((x) => x.table_id), [two[1].id]); assert.equal((await row(two[1].id, made[0].row_id))['w1-v'], '02-222-0000')
   await OB.reopen(conn); await OB.drain(p.id, { deep: true }); assert.equal((await mine()).length, 0); assert.deepEqual(await q('select state, payload from pro_sor_outbox where case_id=$1', [inst]), [{ state: 'sent', payload: null }])
+  // a link added to one table later sends that table only: what was closed for the other stays closed
+  const extra = `z-${key}`; await S.confirm(P.boss, { kind: 'def', key, ops: [{ op: 'add_table', id: extra, name: `wait_${crypto.randomBytes(3).toString('hex')}`, label: '기다림 다', see: 'team', columns: [{ id: 'z-v', name: 'v', label: '값', kind: 'text' }] }], links: [link(0, 'name', 'w0-name'), link(0, 'grade', 'w0-v'), link(1, 'name', 'w1-name'), link(1, 'contact', 'w1-v'), { step: 'register', source: 'contact', table: extra, column: 'z-v' }], tables: {} })
+  await OB.drain(p.id, { deep: true }); assert.equal((await sql('select 1 from $sys.cases where case_id=$1 and table_id=$2', [inst, extra])).length, 1)
+  await S.rows.edit(P.boss, null, two[1].id, made[0].row_id, { vals: { 'w1-v': '사람이 고침' } })
+  assert.equal(await OB.reopen(conn), 0); await OB.drain(p.id, { deep: true }); assert.equal((await S.issues.list(P.boss)).filter((x) => [two[0].id, two[1].id].includes(x.table?.id)).length, 0)
 })
 t('이음을 확인하며 주인 없는 테이블까지 맡을 수 없다 · 함께하지 않은 사람은 행을 고치지 못한다', async () => {
   const id = await shelf('주인 없는 자료', [{ id: 'none-name', name: 'nm', label: '이름', kind: 'text' }])
