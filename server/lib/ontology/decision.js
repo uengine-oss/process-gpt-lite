@@ -5,12 +5,19 @@
 //     가는 길 「거부」 — 지난 건이 가장 많이 간 길이 끝이면 거부가 아니라 「마치기」. 정의에 쓰인 조건 글이 그 아래에 보인다.
 //   - 이 길로 오면 꼭 하는 단계가 있으면 그 단계를 돌아가는 「진행」 · 「마치기」는 두지 않는다(정의의 간선 조건).
 //   - 끝으로도 앞 단계로도 가는 길이 없으면 「거부」를 더한다: 까닭을 적어야 하고 건이 끝난다(PO 결정 거리 — design.md).
-import { L } from '../lang.js'
+import { L, withLang } from '../lang.js'
 import { END } from './stats.js'
 
 const KINDS = ['go', 'back', 'finish', 'reject']
 const labelOf = (kind, to, many) => (kind === 'go' ? (many ? L(`진행 · ${to}`, `Go on · ${to}`) : L('진행', 'Go on'))
   : kind === 'back' ? L(`돌려보내기 · ${to}`, `Send back · ${to}`) : kind === 'finish' ? L('마치기', 'Finish') : L('거부', 'Reject'))
+// the label as a form's option keeps it (run.js contractOf) · and back: an option a snapshot wrote by this rule, in either language, named for whoever
+// looks at it — any other option keeps its own words (stepUi/ways.js)
+export const valueOf = (label) => label.replace(/['"<>\\]/g, ' ').replace(/\s+/g, ' ').trim()
+export function labelFor(written, kind, to) {
+  for (const many of [true, false]) if (['ko', 'en'].some((l) => valueOf(withLang(l, () => labelOf(kind, to, many))) === written)) return labelOf(kind, to, many)
+  return null
+}
 
 // outs: mapengine.js waysOut's [{to, p, cond, around?}] · par: its parallel pair · texts: to → the way's condition text · done: Set of the steps this
 // case already did → [{to, kind, label, cond, needsReason, added?}] | null (nothing to choose)

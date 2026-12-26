@@ -375,6 +375,7 @@ test('CF-D-04 초안은 한 번에 하나만 쓴다 — 쓰는 동안은 어느 
   assert.equal((await workOf(SEO, c.inst)).doc.state, 'drafting')
   assert.equal((await call(GARAM, 'GET', `/todos/${c.todoId}`)).body.doc.state, 'drafting', '채팅의 할 일 카드도')
   await code(W.writeDocument(GARAM, c.todoId, {}, deps), 'drafting')
+  await code(E.submitTodo({ me: GARAM, todoId: c.todoId, values: { decision: 'go' } }), 'drafting')
   go()
   await first
   assert.equal(times, 1)
@@ -382,6 +383,16 @@ test('CF-D-04 초안은 한 번에 하나만 쓴다 — 쓰는 동안은 어느 
   await code(W.writeDocument(GARAM, c.todoId, { ask: '짧게' }, { ...deps, llm: { chatJson: async () => { throw new Error('away') } } }), 'model')
   assert.equal((await workOf(GARAM, c.inst)).doc.state, 'ready')
   assert.equal((await row(c.todoId)).lease_until, null)
+  // the step's own agent writing it, or asked to write it again: the same
+  const asked = times
+  for (const st of ['STARTED', 'FB_REQUESTED', null]) {
+    const a = await seed({ agent: { orch: 'reply-agent', mode: 'DRAFT' }, draftStatus: st })
+    if (!st) await q('update todolist set draft=null, draft_status=null where id=$1', [a.todoId]) // not picked up yet
+    await code(W.writeDocument(GARAM, a.todoId, {}, deps), 'drafting')
+    await code(E.submitTodo({ me: GARAM, todoId: a.todoId, values: { decision: 'go' } }), 'drafting')
+    assert.equal((await row(a.todoId)).status, 'IN_PROGRESS')
+  }
+  assert.equal(times, asked, '모델을 부르지 않는다')
 })
 
 test('CF-S-07 (bpm) 두 화면에서 함께 내면 하나만 엔진에 간다 — 엔진이 받지 못했으면 다시 낼 수 있다', LIMIT, async () => {

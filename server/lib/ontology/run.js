@@ -23,7 +23,7 @@ import { laneFor, laneRoleOf, stepPlan, freezeLanes, isLaneDriven, keepLanes, mo
 import { ledger } from './review.js'
 import { L } from '../lang.js'
 import * as DC from '../dayCalendar.js'
-import { optionsOf } from './decision.js'
+import { optionsOf, valueOf } from './decision.js'
 import { DECISION, DECISION_WHY } from '../stepUi/ways.js'
 
 export const ORCH = 'pgpt-pro-onto'
@@ -179,7 +179,7 @@ export async function contractOf(view, entry, theta, { starterRole = '담당자'
       done: new Set(nodes.filter((n) => n !== k && isUpstream(flows, n, k) && nodes.indexOf(n) < nodes.indexOf(k))) })
     // (the way the split takes when the person takes it: beside the ones the map keeps)
     if (options) flows.push(...outs.filter((f) => f.around && options.some((o) => o.to === f.to)))
-    if (options) decides.set(k, options.map((o) => ({ ...o, value: o.label.replace(/['"<>\\]/g, ' ').replace(/\s+/g, ' ').trim() })))
+    if (options) decides.set(k, options.map((o) => ({ ...o, value: valueOf(o.label) })))
   }
   const agentNodes = new Set()
   for (const k of nodes) {
@@ -281,7 +281,7 @@ export async function snapshot({ procKey, entry, theta, validAt, starterRole, la
   const laneKey = lanes && (Object.keys(lanes.roles || {}).length || lanes.processFolders?.length) ? `|lanes:${sha(JSON.stringify({ r: lanes.roles, f: lanes.processFolders || [] })).slice(0, 10)}` : ''
   const th = Number.isFinite(theta) ? theta : view.proc.theta ?? 0.05
   const structural = [...view.tasks.values()].map((t) => `${t.key}:${t.pinned ? 1 : 0}:${t.status}:${t.definition_md ? sha(t.definition_md).slice(0, 6) : ''}`).join('|') +
-    view.edges.map((e) => `${e.from}>${e.to}:${e.status}:${e.pinned ? 1 : 0}${e.decided ? `:d${e.cond ? sha(e.cond).slice(0, 6) : ''}${e.parallel ? 'p' : ''}` : ''}`).join('|') + (view.refined ? `|refined:${t2(view.tasks)}` : '') + (view.requirements ? `|req:${view.requirements}` : '')
+    view.edges.map((e) => `${e.from}>${e.to}:${e.status}:${e.pinned ? 1 : 0}${e.decided ? `:d${e.cond ? sha(e.cond).slice(0, 6) : ''}${e.parallel ? 'p' : ''}` : ''}${e.roles?.length ? `:r${sha(JSON.stringify([...e.roles].sort())).slice(0, 6)}` : ''}`).join('|') + (view.refined ? `|refined:${t2(view.tasks)}` : '') + (view.requirements ? `|req:${view.requirements}` : '')
   const week = Math.floor(new Date(validAt || Date.now()).getTime() / (7 * 86_400_000))
   // a promoted process (자동): its people's steps arrive with a draft the agent made in the background
   const draft = view.proc.status === 'adopted'

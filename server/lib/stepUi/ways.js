@@ -8,6 +8,7 @@
 //   one   — 갈림길이 없거나, 엔진이 낸 값을 읽어 정하는 단계: 내기 하나. (after: 엔진이 읽을 길과 조건 — 화면이 그대로 말한다)
 import crypto from 'node:crypto'
 import { L } from '../lang.js'
+import { labelFor } from '../ontology/decision.js'
 import { evalCond, scopeOf } from './cond.js'
 
 export const wayEvent = (x) => `way_${crypto.createHash('sha1').update(String(x)).digest('hex').slice(0, 10)}`
@@ -97,11 +98,13 @@ export function fromDefinition(def, stepId, form, { formFields = new Map(), cert
   const read = hit?.[1] || null, map = certain ? read : null
   return {
     source: 'form', field: f.key, sure: !!map || !gate, after: map ? [] : after, pair,
-    ways: optionsOf(f).map(({ value, label }) => {
+    ways: optionsOf(f).map(({ value, label: written }) => {
       const w = map?.get(value) || null, roles = read?.get(value)?.roles || []
       // (a snapshot's ways say what they are — run.js contractOf; any other definition's: on, or to the end)
       const kind = pair && w?.way ? w.way : w?.end ? 'finish' : 'go'
       const rejects = pair && kind === 'reject'
+      // (the form keeps the words of whoever started the first case; the button says it in the viewer's language)
+      const label = (pair && w?.way && labelFor(value, kind, w.name)) || written
       return { event: wayEvent(`${f.key}=${value}`), kind, label, value, ...(w ? { to: w.target, toName: w.end ? null : w.name, cond: w.cond || '' } : {}), ...(rejects ? { needsReason: true } : {}), ...(roles.length ? { roles } : {}) }
     }),
   }

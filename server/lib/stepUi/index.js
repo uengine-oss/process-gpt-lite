@@ -91,7 +91,8 @@ export async function contextOf(t, { fresh = false, mapWays = null } = {}) {
     const act = s?.act || {}
     const read = mapWays || (await import('../ontology/mapengine.js')).decisionOf
     let W, failed = false
-    try { W = WY.fromMap(await read(t.id, { fresh })) } catch (e) { console.warn('[step-ui] ways', e.message); failed = true; W = { source: 'map', sure: false, ways: [] } }
+    // (404: its process is no longer on the map — there is no way out to choose, now or later: the step is handed in as a plain one)
+    try { W = WY.fromMap(await read(t.id, { fresh })) } catch (e) { console.warn('[step-ui] ways', e.message); failed = e.status !== 404; W = failed ? { source: 'map', sure: false, ways: [] } : WY.fromMap(null) }
     return { map, s, act, formId: formIdOf(t, act), form: null, mode: 'full', W, failed, ...itemsOf(act, t, null) }
   }
   const P = await import('../processes.js')

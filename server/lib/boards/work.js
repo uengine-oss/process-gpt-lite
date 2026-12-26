@@ -20,7 +20,7 @@ import * as W from './workRules.js'
 import * as PJ from './projects.js'
 import { isMapSnapshot } from '../ontology/classic.js'
 import { allowed, explainMay, holds, holdersIn, whyNot } from './permits.js'
-import { adminsOf } from './wayRoles.js'
+import { adminsOf, personIds } from './wayRoles.js'
 import { whoText } from './whoCan.js'
 import { deliverableOf, extOf, fileOf, showAs, uploadedBy, writerOf } from './deliverable.js'
 
@@ -175,13 +175,12 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
   if (!isMap) offered.push('discard')
   const is = { holder: isMine, admin, party: involved, opener: mineAt.size > 0, starter: controls === 'owner', linked: !!project }
   const named = async (ids) => { const list = [...new Set(ids.map(String))]; const m = await people(list).catch(() => new Map()); return list.map((x) => ({ id: m.get(x) ? x : null, name: m.get(x)?.name || '' })).filter((x) => x.name) }
-  const idsOf = async (keys) => { const uuid = keys.filter((x) => /^[0-9a-f-]{36}$/i.test(x)), mail = keys.filter((x) => x.includes('@')); return [...uuid, ...(mail.length ? (await q('select id::text as id from users where tenant_id=$1 and email = any($2) and not coalesce(is_agent,false)', [T(), mail]).catch(() => [])).map((u) => u.id) : [])] }
   const agents = new Set((await q('select id::text as id from users where tenant_id=$1 and is_agent and id::text = any($2)', [T(), holdersIn(t?.user_id)]).catch(() => [])).map((u) => u.id))
   const who = {
-    holder: await named((await idsOf(holdersIn(t?.user_id))).filter((x) => !agents.has(x))),
+    holder: await named((await personIds(holdersIn(t?.user_id))).filter((x) => !agents.has(x))),
     admin: await adminsOf(),
     party: await named((v.inst.participants || []).map(String)),
-    opener: await named(await idsOf(open.filter((x) => !heldIds.has(String(x.id)) && !(x.agent_orch && String(x.agent_mode || '').toUpperCase() === 'COMPLETE')).flatMap((x) => holdersIn(x.user_id)))),
+    opener: await named(await personIds(open.filter((x) => !heldIds.has(String(x.id)) && !(x.agent_orch && String(x.agent_mode || '').toUpperCase() === 'COMPLETE')).flatMap((x) => holdersIn(x.user_id)))),
     starter: mc?.started_by ? await named([mc.started_by]) : [],
   }
   // (the decision, and each way narrowed to a role: wayRoles.js mayDecide — read with the screen)
@@ -411,14 +410,15 @@ async function wordsOfFile(file) {
 export async function writeDocument(user, todoId, { ask = '' } = {}, deps = {}) {
   const { t, instance, work } = await openDocument(user, todoId, deps)
   const doc = work.doc
-  if (doc.state === 'drafting' && work.agentBusy) throw busyWriting()
+  if (doc.state === 'drafting') throw busyWriting()
   // (a format nobody writes here says so — deliverable.js registerWriter; a file field without a format gets a Word file)
   const write = writerOf(doc.format || 'docx')
   if (!write) throw fail(409, L('이 형식은 에이전트가 초안을 쓰지 않아요 — 파일을 올려 주세요.', "The agent doesn't write drafts in this format — upload the file."), 'format')
   // One writing at a time per work item, on every server: held on its own row, for as long as a writing may take (a server that stopped halfway lets
-  // it go by itself). An agent's worker that has the step is not disturbed.
+  // it go by itself). A step its agent is writing, is to write again or has not picked up yet is the agent's (deliverable.js docOfTodo reads the same).
   const [hold] = await q(`update todolist set lease_until = now() + make_interval(secs => $3) where id::text=$1 and tenant_id=$2 and status::text not in ('DONE','SUBMITTED','CANCELLED')
-                            and (lease_until is null or lease_until < now()) and coalesce(draft_status::text,'') <> 'STARTED' returning lease_until::text as until`, [t.id, T(), WRITE_SECONDS])
+                            and (lease_until is null or lease_until < now()) and coalesce(draft_status::text,'') not in ('STARTED','FB_REQUESTED')
+                            and (coalesce(agent_orch::text,'none') like 'none%' or draft is not null or draft_status is not null) returning lease_until::text as until`, [t.id, T(), WRITE_SECONDS])
   if (!hold) throw busyWriting()
   try { return await writeHeld(user, { t, instance, work, doc, write, ask }, deps) } finally {
     await q(`update todolist set lease_until = null where id::text=$1 and lease_until = $2::timestamptz`, [t.id, hold.until]).catch((e) => console.warn('[work] document', e.message))

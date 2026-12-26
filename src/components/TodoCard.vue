@@ -73,6 +73,7 @@ async function load() {
 }
 onMounted(() => load().catch((e) => { missing.value = e.status === 403 ? '이 할 일을 볼 권한이 없어요.' : e.status === 404 ? '이 할 일은 더 이상 없어요.' : '할 일을 읽지 못했어요.' }))
 onBeforeUnmount(() => { alive = false; clearTimeout(timer) })
+function again() { plain.value = false; err.value = ''; load().catch((e) => { err.value = e.message }) }
 function decided() { sent.value = true; emit('submitted') }
 async function submit(values, a2ui = null, reason = '', way = null) {
   // 체크하지 않은 체크포인트가 남았으면 내지 않는다(쓴 값은 그대로 — 모두 체크한 뒤 다시 누르면 낸다)
@@ -116,6 +117,12 @@ async function submit(values, a2ui = null, reason = '', way = null) {
       <p v-if="!mine && data.may?.decide?.why" class="hint" data-no-i18n data-test="todo-not-mine">{{ data.may.decide.why }}</p>
       <PermitHelp v-if="!mine || data.locked?.length" ref="help" :may="data.may || {}" class="help" />
     </template>
+    <!-- the ways out could not be read, or the screen they are on could not be drawn: a plain 「제출」 would let the engine choose one by itself -->
+    <div v-else-if="data.waysFailed || ((data.ways || []).length > 1 && !data.wayField)" class="plain glass" data-test="todo-ways-failed">
+      <b class="serif">{{ data.todo.activity_name }}</b>
+      <p><span>{{ data.waysFailed ? '갈래를 읽지 못했어요' : '화면을 그리지 못했어요' }}</span><br><span>어디로 갈 수 있는지 읽어야 이 단계를 낼 수 있어요.</span></p>
+      <button class="dark-btn" @click="again">다시 읽기</button>
+    </div>
     <FormCard v-else-if="data.form?.fields?.length" :title="data.todo.activity_name" :subtitle="data.instName" :fields="data.form.fields" :values="data.values" :busy="busy" @submit="submit" />
     <div v-else class="plain glass">
       <b class="serif">{{ data.todo.activity_name }}</b>

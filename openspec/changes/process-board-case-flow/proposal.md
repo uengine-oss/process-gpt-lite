@@ -57,6 +57,19 @@ lite/process-board-map-bpmn(12-25 운영 반영) 을 PO 가 운영에서 써 보
 11. **에이전트가 하는 일(12-26)**: 오래 걸리는 동안 요약과 접힌 활동 목록.
 12. **할 일을 읽고 내는 규칙**: 할 일의 내용과 활동 기록은 그 건을 볼 수 있는 사람이 읽고, 제출은 맡은 사람이 한다.
 
+## Capabilities
+
+- 바꿈: `process-board`(신규 · 결정 · 따라가기 · 찾기 · 권한 · 문서 · 활동 · 할 일 규칙), `step-ui-a2ui`(세 종류의 건 · 결정 단추 · 정의의 key), `instance-naming`, `map-case-view`, `edge-condition-run`.
+- 새로 만드는 스펙은 없다.
+
+## Impact
+
+- 화면: 프로세스 보드와 목록, 업무 화면, 채팅의 할 일 카드, 인스턴스 화면의 활동 목록, 회사 프로세스 지도의 보드 링크.
+- API
+  - 더함: `GET /api/work/todos/<할 일>/activity`, 문서 초안 쓰기 · 저장(`/api/work/todos/<할 일>/document`).
+  - 바뀜: `GET /api/todos/<할 일>` · `/events`(건을 볼 수 있는 사람), `POST /api/todos/<할 일>/submit`(고른 길 · 맡은 사람), `POST /api/ontology/cases`(첫 단계의 내용).
+- DB: 새 표와 열이 없다. 배포 방식과 환경 변수도 그대로다. 지도의 「프로세스 정의로」 건은 새로 시작할 때 새 판의 스냅샷 정의가 만들어진다.
+
 ## 범위 밖
 
 - 운영 데이터의 옛 이름 되채우기(따로 승인).

@@ -436,7 +436,51 @@ test('CF-I-15 「프로세스 정의로」 도는 건도 꼭 하는 단계 앞�
   } finally { await q('delete from pro_edge_conditions where tenant_id=$1', [TENANT]) }
 })
 
-test('CF-I-16 「프로세스 정의로」 도는 건의 거부도 건의 기록 · 결정 원장 · 시작한 사람의 알림에 남는다', LIMIT, async () => {
+test('CF-I-17 길의 역할을 지도에서 바꾸면 새로 시작한 「프로세스 정의로」 건은 바뀐 역할로 돈다', LIMIT, async () => {
+  await people()
+  const before = await bpmAtReview()
+  assert.equal((await workOf(GARAM, before.c)).screen.locked?.length || 0, 0)
+  const ways = G.graph(TENANT).rels.filter((r) => r.from === '검토' && r.to === '구매 처리')
+  assert.ok(ways.length)
+  for (const r of ways) r.props.roles = ['설계']
+  try {
+    const now = await bpmAtReview()
+    assert.notEqual(now.first.proc_def_id, before.first.proc_def_id)
+    const w = await workOf(GARAM, now.c), buy = w.screen.ways.find((x) => x.toName === '구매 처리')
+    assert.deepEqual([buy.roles, w.screen.locked.map((l) => l.action)], [['설계'], [`way:${buy.event}`]])
+    assert.equal((await code(E.submitTodo({ me: GARAM, todoId: w.todoId, values: {}, decision: { to: '구매 처리' } }), 'not_allowed')).status, 403)
+    // the case started before keeps the definition it started with
+    assert.equal((await workOf(GARAM, before.c)).screen.locked?.length || 0, 0)
+  } finally { for (const r of ways) delete r.props.roles }
+})
+
+test('CF-I-18 「프로세스 정의로」 도는 건의 결정 단추는 보는 사람의 언어로 보인다 — 먼저 시작한 사람의 언어와 상관없이', LIMIT, async () => {
+  await people()
+  const { withLang } = await import('../lib/lang.js')
+  const edges = G.graph(TENANT).rels.filter((r) => r.from === '검토' && r.to === '구매 처리')
+  const KO = ['진행 · 구매 처리', '진행 · 간이 처리', '거부'], EN = ['Go on · 구매 처리', 'Go on · 간이 처리', 'Reject']
+  // (each on a snapshot of its own: the way's role is part of its key)
+  for (const [first, role] of [['en', '영업'], ['ko', '설계']]) {
+    for (const r of edges) r.props.roles = [role, '영업']
+    try {
+      const { c, inst } = await withLang(first, () => bpmAtReview())
+      const seen = async (l) => (await withLang(l, () => workOf(GARAM, c))).screen
+      const ko = await seen('ko'), en = await seen('en')
+      assert.deepEqual([ko.ways.map((x) => x.label), en.ways.map((x) => x.label)], [KO, EN], first)
+      assert.deepEqual(ko.ways.map((x) => x.event), en.ways.map((x) => x.event))
+      assert.match(JSON.stringify(ko.uiPlain), /진행 · 구매 처리/)
+      // handed in by a person of the other language: the engine gets the value its definition reads
+      const other = first === 'en' ? 'ko' : 'en', before = handed.length
+      const t = (await workOf(GARAM, c)).todoId
+      await withLang(other, () => E.submitTodo({ me: GARAM, todoId: t, values: {}, decision: { to: '간이 처리' } }))
+      assert.equal(handed.length, before + 1)
+      assert.equal(Object.values(handed.at(-1).form_values)[0].decision, (first === 'en' ? EN : KO)[1])
+      assert.equal(handed.at(-1).process_instance_id, inst)
+    } finally { for (const r of edges) delete r.props.roles }
+  }
+})
+
+test('CF-I-16 「프로세스 정의로 도는 건의 거부도 건의 기록 · 결정 원장 · 시작한 사람의 알림에 남는다', LIMIT, async () => {
   await people()
   const R = await import('../lib/ontology/run.js')
   const { c, inst } = await bpmAtReview()
@@ -445,7 +489,7 @@ test('CF-I-16 「프로세스 정의로」 도는 건의 거부도 건의 기록
   await E.submitTodo({ me: GARAM, todoId: w.todoId, values: {}, decision: { to: '__end__', reason: why } })
   const last = (await caseRow(c.id)).history.at(-1)
   assert.deepEqual([last.task, last.state, last.reason, last.by], ['검토', 'rejected', why, GARAM.id])
-  const [n] = await q(`select count(*)::int as n from pro_policy_decisions where tenant_id=$1 and action_kind='ontology.reject' and subject like $2`, [TENANT, `%${why}%`])
+  const [n] = await q(`select count(*)::int as n from pro_policy_decisions where tenant_id=$1 and action_kind='ontology.reject' and facts->>'instance'=$2 and facts->>'reason'=$3`, [TENANT, inst, why])
   assert.equal(n.n, 1)
   // the engine ends the case
   await q(`update todolist set status='DONE', end_date=now() at time zone 'Asia/Seoul' where proc_inst_id=$1 and status::text='IN_PROGRESS'`, [inst])
@@ -464,5 +508,20 @@ test('CF-I-12 갈래를 읽지 못하면 그렇다고 한다', LIMIT, async () =
   const mapengine = { ...M, decisionOf: async () => { throw new Error('graph away') } }
   const w = (await W.workOf(GARAM, c.instances[0], {}, { mapengine })).work
   assert.deepEqual([w.state, w.ways, w.waysFailed], ['mine', null, true])
+  // a split handed in with no way said, and one whose ways can't be read: nothing is handed in
+  const t = (await workOf(GARAM, c)).todoId
+  assert.equal((await code(E.submitTodo({ me: GARAM, todoId: t, values: { result: '확인' } }), 'decision')).status, 400)
+  const g = G.graph(TENANT), kept = g.nodes
+  g.nodes = null // the company graph does not answer
+  const down = await E.submitTodo({ me: GARAM, todoId: t, values: {}, decision: { to: '구매 처리' } }).catch((e) => e)
+  g.nodes = kept
+  assert.equal(down.status, 503)
+  assert.equal((await workOf(GARAM, c)).state, 'mine')
   assert.equal((await workOf(GARAM, c)).waysFailed, false)
+  // its process is no longer on the map: no way to choose, so a plain step — its person can still finish their work
+  await q(`update pro_po_cases set bundle='p:none' where id=$1`, [c.id])
+  const gone = await workOf(GARAM, c)
+  assert.deepEqual([gone.state, gone.waysFailed, gone.ways?.length || 0], ['mine', false, 0])
+  await E.submitTodo({ me: GARAM, todoId: t, values: { result: '확인' } })
+  assert.equal((await q('select status::text as s from todolist where id=$1', [t]))[0].s, 'DONE')
 })

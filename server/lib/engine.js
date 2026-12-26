@@ -89,7 +89,7 @@ export async function submitTodo({ me, todoId, values, messageId, a2ui = null, d
   const d = await getTodo(todoId, { ui: false })
   if (!d) throw Object.assign(new Error(L('할 일을 찾지 못했어요.', 'The work item was not found.')), { status: 404, code: 'not_found' })
   const t = d.todo
-  await assertMaySubmit(me, t, behalf)
+  await assertMaySubmit(me, d, behalf)
   const UI = await import('./stepUi/index.js')
   const WY = await import('./stepUi/ways.js')
   // a case of the company's process map run from the map itself (no process definition — lib/ontology/mapengine.js): the step is
@@ -105,7 +105,10 @@ export async function submitTodo({ me, todoId, values, messageId, a2ui = null, d
   let out = via?.values || values || {}
   if (map) {
     // a way pressed on the screen, or named by the caller — checked against the map again where it is taken (submitPerson)
+    if (!behalf && ctx?.failed) throw Object.assign(new Error(L('갈래를 읽지 못했어요 — 잠시 뒤 다시 내 주세요.', "The ways out couldn't be read — hand it in again in a moment.")), { status: 503, code: 'ways' })
     const way = via?.way.to ? { to: via.way.to, reason: decision?.reason || '' } : decision
+    // (a split: the way is said — never left to the map — as on a case Process GPT's engine runs)
+    if (!behalf && ctx?.W.source === 'map' && !way?.to) WY.takeWay(ctx.W, {})
     // (a way narrowed to a role is its people's only — asked of the way named, or that one be named)
     if (!behalf && ctx?.W) await assertWay(me, t, ctx.W.ways, way?.to ? ctx.W.ways.find((w) => w.to === way.to) || { event: null } : null)
     await M.submitPerson({ me, todo: t, payload: { [formId]: ctx ? UI.withFile(t, ctx, out, behalf ? null : me) : out }, decision: way })
@@ -172,7 +175,8 @@ const refuseWay = () => Object.assign(new Error(L('이 프로세스의 갈림길
 // Who may hand a work item in: the step's own person — or the engine, naming whom it acts for (behalf) — and not on a discarded case (change
 // process-board-first-workitem-view: its open steps were cancelled; the engine is not given them again), nor a step already over
 const ACTORS = ['step-rule']
-async function assertMaySubmit(me, todo, behalf) {
+async function assertMaySubmit(me, d, behalf) {
+  const todo = d.todo
   const [i] = await q('select coalesce(is_deleted,false) as gone from bpm_proc_inst where proc_inst_id=$1 and tenant_id=$2', [todo.proc_inst_id, config.tenantId])
   if (i?.gone) throw Object.assign(new Error(L('버린 건이에요 — 낼 수 없어요.', 'This case was discarded — it cannot be handed in.')), { status: 409, code: 'discarded' })
   if (behalf) {
@@ -181,11 +185,13 @@ async function assertMaySubmit(me, todo, behalf) {
   }
   ;(await import('./stepUi/index.js')).assertAssignee(me, todo)
   if (['DONE', 'SUBMITTED', 'CANCELLED'].includes(String(todo.status))) throw Object.assign(new Error(L('이미 닫힌 단계예요.', 'This step is already over.')), { status: 409, code: 'closed' })
+  // (its document is being written — by Lite, or by the step's agent: it would close without it. The same reading as the screen's — deliverable.js)
+  if ((await import('./boards/deliverable.js')).docOfTodo(d)?.state === 'drafting') throw Object.assign(new Error(L('에이전트가 이 단계의 문서를 쓰는 중이에요 — 다 쓰면 낼 수 있어요.', "The agent is writing this step's document — hand it in when it is done.")), { status: 409, code: 'drafting' })
 }
 export async function assertCanSubmit(me, todoId) {
   const d = await getTodo(todoId, { ui: false })
   if (!d) throw Object.assign(new Error(L('할 일을 찾지 못했어요.', 'The work item was not found.')), { status: 404, code: 'not_found' })
-  await assertMaySubmit(me, d.todo, null)
+  await assertMaySubmit(me, d, null)
 }
 
 // 「다시 진행」 on the work screen (lib/boards/work.js resend — change process-board-first-workitem-view): a step handed in (DONE · SUBMITTED)

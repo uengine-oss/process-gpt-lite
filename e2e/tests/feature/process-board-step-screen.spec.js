@@ -408,6 +408,16 @@ test('F-PSS-07 채팅의 할 일 카드 — 같은 화면, 맡지 않은 사람 
   const p = await open(browser, GARAM, WIDE, '/chat')
   // (the screen was made while the phone was open: shown at once)
   await expect(screen(p)).toHaveAttribute('data-screen', 'made', { timeout: 60_000 })
+  // the ways can't be read: no 「제출」, only 「다시 읽기」
+  const one = `**/api/todos/${c.todoId}`
+  await p.route(one, async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, json: { ...(await res.json()), uiPlain: null, ui: null, ways: [], waysFailed: true } }) })
+  await p.reload()
+  await expect(p.locator('[data-test="todo-ways-failed"]')).toContainText('갈래를 읽지 못했어요', { timeout: 60_000 })
+  await expect(p.locator('.todo').getByRole('button', { name: /제출|완료/ })).toHaveCount(0)
+  await shot(p, 'pss07-card-ways-failed-1280')
+  await p.unroute(one)
+  await p.getByRole('button', { name: '다시 읽기' }).click()
+  await expect(screen(p)).toHaveAttribute('data-screen', 'made', { timeout: 60_000 })
   await screen(p).locator('input[type="number"]').fill('35')
   const boxes = p.locator('.todo input[type="checkbox"]:not(:checked)')
   while (await boxes.count()) await boxes.first().check()

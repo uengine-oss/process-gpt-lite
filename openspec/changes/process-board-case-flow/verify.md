@@ -1,41 +1,40 @@
-# 검증 — process-board-case-flow (2026-12-25 23:37 · 단계 A+B)
+# 검증 — process-board-case-flow (2026-12-26 11:20 · 단계 A+B)
 
 ## 요약
-proposal · design · tasks · record · 스펙 델타 4개를 기존 스펙, 서버 · 화면 코드와 대조했다. 읽기만 했고, 시험은 돌리지 않았으며 git diff 는 보지 못했다.
-지난 검증(23:33)의 ❌ 였던 「거부」/「마치기」 판정은 코드 · 델타 · 단위 시험에서 모두 고쳐졌다. 새 ❌ 는 없다.
-남은 주의 가운데 중요한 것은 셋이다. 「＋ 신규」 내용이 3,000자를 넘으면 말없이 잘리고, 거부의 원장 기록은 실패하면 빠질 수 있으며, 기본 엔진의 건에는 결정 단추가 없다.
+proposal · design · tasks · record와 델타 스펙 5개를 기존 스펙, `openspec/config.yaml`, 주요 서버 코드, `StepScreen.vue`와 대조했다. 읽기만 했고 시험은 돌리지 않았다. git diff와 Process GPT 본판 코드는 보지 못했다.
+직전 ❌ 두 건(다시 쓰기를 기다리는 단계의 「초안 쓰기」, 스냅샷 결정 단추의 언어)은 코드 · 설계 · 시험에 반영됐고, 새 ❌는 없다.
+가장 중요한 주의는 갈림길 식을 실제 엔진으로 아직 확인하지 않은 것이다(tasks 2.9). 병합 전에 해야 한다.
 
 ## A. 요구사항
 | # | 항목 | 근거(파일 · 요구) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| A1-1 | proposal · 델타 · design 의 범위가 같음 | proposal 「What Changes」 3 · 6, design Non-Goals · D3 · D6, 델타 「갈림길의 단계는…」 · 「지도에서 바로 도는 건도…」 | ✅ | — |
-| A1-2 | 첫 단계가 바로 열리는 조건이 두 델타에서 같음 | process-board 「신청은 그 정의의…」와 map-case-view 「인스턴스 화면에서 건을 다룬다」가 모두 선택 단계 · 에이전트가 혼자 끝내는 단계를 뺌 | ✅ | — |
-| A1-3 | 결정 단추가 「지도에서 바로」 도는 건에만 있음 | 제품 기본은 「프로세스 정의로」라 그 건에는 거부가 없음. 까닭은 proposal 3, design Risks · 「PO 가 고를 것」 3, record ③ 에 있음 | ⚠️ | PO 검수 때 답을 받아 record 에 적는다 |
-| A2-1 | 요구마다 결과와 시나리오가 있음 | ADDED 5개 모두 있음. 까닭 없는 거부 · 없어진 길 · 갈래 읽기 실패 · 서버 멈춤 · 동시 결정(CF-I-13)을 다룸 | ✅ | — |
-| A3-1 | 「＋ 신규」 내용이 3,000자에서 말없이 잘림 | `server/routes/ontology.js:200,207` 이 본문을 3,000자로 자름. `FormCard.vue:65` 에 글자 수 제한이 없고 `RequestSheet.vue` 에 안내가 없음. 델타 · design 에도 한도가 없음 | ⚠️ | 한도를 델타에 적고, 넘으면 화면에서 알리거나 서버가 400 으로 거절한다 |
-| A3-2 | 권한 | 지도 단계는 맡은 사람만 냄(`engine.js:96`). 「단계 시작」은 서버의 `controlOf` 가 확인. `back` 은 앱 안의 세 곳만 받음(CF-U-05) | ✅ | — |
-| A3-3 | 첨부 링크의 공개 범위 | proposal 「요청」의 Google Drive 링크 5개. 누가 열 수 있는지, 그림에 실제 이름이 있는지는 확인 못 함 | ⚠️ | 조직 안에서만 열리는지 확인하고, 아니면 뺀다 |
-| A3-4 | 휴대폰 · 어두운 화면 · 영어 · 설정 | tasks 1.9, F-PCF-07 · 08. design 「배포」에 SQL · 설정 없음 | ✅ | — |
-| A4-1 | MODIFIED 가 원래 요구를 옮겼는지 | process-board 9 · instance-naming 3 · map-case-view 1 · edge-condition-run 1 을 대조함. 빠지거나 바뀐 문장은 이번 결정에 따른 것 | ✅ | — |
-| A4-2 | 꼭 하는 단계와 사람의 거부 | edge-condition-run 「다음 단계를 고를 때 꼭 하는 간선을 지난다」 델타의 예외가 process-board 「갈림길의 단계는…」과 맞음 | ✅ | — |
-| A4-3 | 없앤 안내 문구가 화면에 남음 | process-board 「보드에서 연 건은 왼쪽에 그 열…」 델타는 「연 건은 이 단계를 지났어요」를 뺌. `BoardColumnList.vue:99` 는 주소가 4초 안에 따라오지 않으면 아직 보임 | ⚠️ | 이 예외를 델타에 적거나 문구를 없앤다 |
-| A5 | 열린 다른 change 와 겹침 | `openspec/changes/*/proposal.md` 는 이 change 하나뿐 | ✅ | — |
+| A1-1 | 제안과 델타가 맞고 엔진별 차이가 적혀 있다 | proposal.md What Changes 1~12 · 델타 스펙 5개 | ✅ | — |
+| A1-2 | 스냅샷 건에서 단계 규칙이 갈림길 단계를 대신 낼 때의 길이 스펙에 없다. 스펙은 결정 없이 내면 400이라 하지만, 코드는 `behalf`면 결정을 묻지 않는다 | `process-board` 델타 「갈림길의 단계는…」 · `server/lib/engine.js:127` | ⚠️ | 스냅샷 건의 단계 규칙 예외를 한 줄 적는다 |
+| A2-1 | 더한 요구 9개에 모두 시나리오가 있고 거부 · 동시 제출 · 읽기 실패 · 권한 · 서버 멈춤을 다룬다 | `process-board` 델타 ADDED | ✅ | — |
+| A3-1 | 휴대폰 · 키보드 · 어두운 화면 · 설정 없음을 다룬다 | `process-board` · `step-ui-a2ui` 델타 | ✅ | — |
+| A3-2 | 문서 초안과 활동 요약에 회사별 상한이 없고, 문서 초안은 상한 · 줄 시나리오도 없다. 한계는 설계에 적혀 있다 | `openspec/config.yaml` rules · design.md D11 | ⚠️ | 상한에 닿았을 때의 시나리오를 더하거나 다음 change로 적는다 |
+| A4-1 | 바뀐 요구에서 까닭 없이 빠진 원문을 찾지 못했다. 제출의 맡은 사람 · 버린 건 확인은 더한 요구로 옮겨졌다 | `process-board` 델타 「할 일의 내용은 그 건을 볼 수 있는 사람이 읽고…」 | ✅ | — |
+| A4-2 | 다른 스펙과 충돌을 찾지 못했다. 열린 change도 이것 하나다 | `chat-process-map` · `process-map-formal` · `mining-suggestion` | ✅ | — |
+| A4-3 | 기존 Purpose가 「글 칸 하나」로 돌아간다고 적어, 기본 화면을 쓰는 새 요구와 어긋난다 | `openspec/specs/step-ui-a2ui/spec.md:6` | ⚠️ | 아카이브할 때 Purpose를 고친다 |
+| A5-1 | 권한 · 비공개 원칙을 지킨다. 서버가 볼 사람과 낼 사람을 확인하고, 읽은 문서에서 실제 고객 정보나 비밀값을 찾지 못했다 | `process-board` 델타 · `server/lib/engine.js` `assertMaySubmit` | ✅ | — |
 
 ## B. 설계
 | # | 항목 | 근거(파일 · 모듈) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| B1-1 | 있는 구현을 다시 씀 | 시작 `startCase` · `linkStarted` · `notStartable`, 길 `waysOut` · `mustGo`, 이름 `nameInstance`, 양식 `FormCard`. 요청 글 합치기도 `requestText` 하나로 모임(`workRules.js:120`) | ✅ | — |
-| B1-2 | 쓰지 않는 옛 번역이 남음 | `src/i18n/ko-en.json:5366,5483` 의 「＋ 신청」 · 「새 건은 대화 · 메일의 시작 카드로…」. `src` 의 다른 곳에는 없음 | ⚠️ | 두 줄을 지운다 |
-| B2-1 | 상태를 두 곳에 두지 않음 | 결정은 `pro_case_steps.act`, 넣은 이름은 `pro_po_cases.trigger.names`. 새 표 · 열 없음 | ✅ | — |
-| B2-2 | 내는 화면에 따라 길을 정하는 쪽이 다름 | 인스턴스 화면 · Home · 채팅 카드 · 단계 입력 화면은 엔진이 고름. 델타, design Risks · 「PO 가 고를 것」 4 에 적힘 | ⚠️ | 다음 change 에서 결정하는 자리를 하나로 모은다 |
-| B3-1 | 새 결정 코드는 말의 뜻을 낱말로 읽지 않음 | `decision.js` 는 길의 수 · 비율 · 지난 단계만, `stepRuns.js` 는 할 일 id 와 실행 상태만 봄 | ✅ | — |
-| B3-2 | 조건 글을 `/이상/` 으로 읽는 줄 | `mapengine.js:121` `pickWay`(배운 금액 조건의 방향). 이 change 가 넣은 것인지는 확인 못 함 | ⚠️ | 이번에 넣었으면 비교 기호(`op`)로 바꾼다 |
-| B3-3 | 여러 대일 때 | 출력과 결정은 한 SQL 문(`mapengine.js:389-395`). 다음 단계 만들기의 잠금은 서버 한 대 안에서만 들음. 한계와 확장 방법이 design 에 적힘 | ⚠️ | 서버를 늘리기 전에 DB 잠금이나 유일 조건으로 바꾼다 |
-| B3-4 | 문서 형식 | classDiagram · sequenceDiagram · 「배포 변화 없음」 · 여러 대 절은 있음. proposal 에 Capabilities · Impact 절, design 머리말에 작업 보드 번호가 없음. design 본문에 함수 이름이 많음(config design 규칙은 최소한) | ⚠️ | 빈 항목을 채우고, 함수 이름은 그림으로 옮긴다 |
-| B4-1 | 「거부」와 「마치기」의 구분이 요구와 같음 | `decision.js:20-21` 은 끝으로 간 비율이 다른 길보다 클 때만 「마치기」. 동률 · 0건은 「거부」이고 CF-U-01 이 확인함. 지난 ❌ 가 풀림 | ✅ | — |
-| B4-2 | 거부의 원장 기록이 빠질 수 있음 | 델타는 「결정 원장에 남는다(SHALL)」. `mapengine.js:496-499` 는 건을 끝낸 뒤 따로 적고, 실패하면 경고만 남김(`review.js:53`). 건의 이력에는 남음 | ⚠️ | 건을 끝내는 것과 원장 쓰기를 한 트랜잭션으로 묶는다(`ledger` 의 `run` 인자) |
-| B4-3 | 정의에 없는 「거부」, 방금 낸 사람의 다음 단계를 묻지 않음 | design 「위임 판단」 · 「PO 가 고를 것」 1 · 2 에 까닭이 적힘 | ⚠️ | PO 검수 때 확인한다 |
-| B4-4 | 나머지 요구와 설계의 일치 | 신규 D1, 접수 D2, 따라가기 D4, 찾기 D5, 이름 D6, 실행 카드 D7 이 델타 요구와 짝이 맞음 | ✅ | — |
+| B1-1 | 저장소 안의 구현을 다시 쓴다(시작 API, 문서 편집 틀, `stepdoc.js`, `submitTodo`). 업무 화면과 채팅 카드는 화면 부품 하나를 함께 쓴다 | design.md · `src/components/board/StepScreen.vue` | ✅ | — |
+| B1-2 | Process GPT 본판과 겹치는지는 확인 못 함. 설계에도 찾아본 결과가 없다 | design.md | ⚠️ | 본판에서 찾은 결과를 한 줄 적는다 |
+| B2-1 | 제출은 `submitTodo` 하나를 지나고, 누가 할 수 있는지는 권한 표 하나가 정한다 | `server/lib/engine.js:88` · `server/lib/boards/permits.js` | ✅ | — |
+| B2-2 | 거부 기록이 실패하면 경고만 남는다. 한계로 적혀 있다 | `server/lib/engine.js:148` · design.md D9 | ⚠️ | 실패한 기록을 다시 남기는 길을 다음 일로 적는다 |
+| B2-3 | 문서 저장은 초안을 쓰는 중인지 보지 않아, 그 사이의 저장이 새 초안에 덮일 수 있다. 화면이 막는지는 확인 못 함 | `server/lib/boards/work.js` `keepDocument` | ⚠️ | 쓰는 중이면 저장도 409로 막는다 |
+| B3-1 | 설계 형식(ADR 머리말, 그림, 배포 변화, 여러 대에서의 동작)을 갖췄고 상태는 DB, 소유는 임대로 둔다 | design.md · `openspec/schemas/spec-driven-lite/schema.yaml` | ✅ | — |
+| B3-2 | 워드 초안을 앱 서버 요청 안에서 쓴다(모델 최대 120초). 무거운 일은 작업 파드라는 원칙과 거리가 있으나 까닭과 늘리는 길이 적혀 있다 | design.md D11 | ⚠️ | 작업 파드로 옮길 기준을 정해 둔다 |
+| B3-3 | 제출 잠금이 DB 연결을 최대 60초 잡고, 지도의 다음 단계 잠금은 서버 한 대 안에서만 듣는다. 둘 다 설계에 적혀 있다 | `handOnce` · `server/lib/ontology/mapengine.js:247` | ⚠️ | 여러 대로 늘리기 전에 지도 잠금을 DB로 옮긴다 |
+| B3-4 | 글이나 오류 문구를 정규식으로 읽는 곳이 있다. diff를 못 봐 이 change가 넣은 것인지 확인 못 함 | `mapengine.js:122` · `ontology/run.js:244` · `stepUi/generate.js:114` | ⚠️ | 이 change가 넣은 것이면 구조 값 · 오류 코드로 바꾼다 |
+| B4-1 | 직전 ❌ 반영: 초안을 쓰는 중이거나 다시 쓰기를 기다리는 단계에서는 「초안 쓰기」를 막는다. CF-D-04가 이를 본다 | `server/lib/boards/work.js:413` · `:419-421` · design.md D11 | ✅ | — |
+| B4-2 | 직전 ❌ 반영: 스냅샷 결정 단추는 보는 사람의 언어로 나오고 엔진에는 정의의 값이 간다. CF-I-18이 이를 본다 | `server/lib/ontology/decision.js:16-20` · `server/lib/stepUi/ways.js:107` | ✅ | — |
+| B4-3 | 엔진이 식을 모델보다 먼저 읽는다는 전제를 대역으로만 시험했다. 실제 엔진 확인이 남아 있다 | tasks.md 2.9 · design.md Risks | ⚠️ | 병합 전에 실제 엔진으로 확인하고 record.md에 남긴다 |
+| B4-4 | 시험 기록이 CF-I-16까지다. CF-I-17 · 18의 결과가 없다 | record.md 「시험」 | ⚠️ | 두 시험의 결과를 적는다 |
+| B4-5 | 「위임 판단」과 「PO가 고를 것」 1~6에 추천안과 까닭이 적혀 있다 | design.md | ⚠️ | 검수 때 PO에게 함께 보인다 |
 
 ## 고칠 것
 없음
@@ -45,4 +44,4 @@ proposal · design · tasks · record · 스펙 델타 4개를 기존 스펙, �
 
 판정: 통과
 
-<!-- spec-check · 2026-12-25 23:37 · 단계 all · 모델 opus · 176초 · docs=e32d0da71e1313d1 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
+<!-- spec-check · 2026-12-26 11:20 · 단계 all · 모델 opus · 172초 · docs=5a9f6dd3a8ef5796 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->

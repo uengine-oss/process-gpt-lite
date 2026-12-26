@@ -40,9 +40,13 @@ export async function assertWay(me, todo, ways, way) {
   if (way ? closed.has(way.event) : true) throw Object.assign(new Error(way ? needs(way) : L('어느 길로 갈지 골라 주세요.', 'Choose which way to go.')), way ? { status: 403, code: 'not_allowed' } : { status: 400, code: 'decision' })
 }
 
-const named = async (keys) => {
+// the user ids of a work item's holder keys (ids, and older rows' e-mail addresses)
+export async function personIds(keys) {
   const mail = keys.filter((x) => x.includes('@'))
-  const ids = [...new Set([...keys.filter((x) => UUID.test(x)), ...(mail.length ? (await q('select id::text as id from users where tenant_id=$1 and email = any($2) and not coalesce(is_agent,false)', [T(), mail])).map((u) => u.id) : [])])]
+  return [...new Set([...keys.filter((x) => UUID.test(x)), ...(mail.length ? (await q('select id::text as id from users where tenant_id=$1 and email = any($2) and not coalesce(is_agent,false)', [T(), mail]).catch(() => [])).map((u) => u.id) : [])])]
+}
+const named = async (keys) => {
+  const ids = await personIds(keys)
   const m = await people(ids).catch(() => new Map())
   return ids.map((id) => ({ id, name: m.get(id)?.name || '' })).filter((x) => x.name)
 }
