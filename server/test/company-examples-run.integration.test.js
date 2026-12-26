@@ -2,8 +2,8 @@
 // 엔진은 e2e/lib/fakeCompletion.js(조건 식을 셈한다), 회사 지도는 메모리 대역, 모델은 부르지 않는다(부르면 빈 답).
 //   CPE-I-01 켜기는 관리자만 · 역할마다 사람이 있어야 한다 · 두 번 켜도 덮지 않는다 · 함께 눌러도 하나
 //   CPE-W-01~03 (def) 예제마다 모든 길: 시작 → 끝 · 돌아가는 길 · 까닭을 적고 끝내는 길 · 길마다 그 역할의 사람만
-//   CPE-W-11~13 (map) 같은 길, 같은 끝
-//   CPE-S-01 보기용 건 · 업무 기록 · 통계의 숫자 · 보기용 건 치우기
+//   CPE-W-11~13 (map) 같은 길, 같은 끝 · CPE-W-21~23 (snap) 지도의 프로세스가 스냅샷 정의로 돌 때(제품의 기본)
+//   CPE-I-02 지도에 넣다 끊긴 뒤 다시 켜기 · CPE-W-31 스냅샷 정의로 도는 건의 초안(앞 단계의 값 · 저절로 쓰기)과 업무 기록
 // Run: node --test --test-concurrency=1 --experimental-test-module-mocks test/company-examples-run.integration.test.js  (needs the local Supabase)
 import test, { after, before, mock } from 'node:test'
 import assert from 'node:assert/strict'
@@ -87,7 +87,7 @@ const holderOf = (spec, step) => people[spec.roles.findIndex((r) => r.name === s
 const SAY = { text: (f) => `${f.text} 값`, textarea: (f) => `${f.text} 내용`, number: () => 12, date: () => '2027-01-08' }
 // (a choice on a screen of the step's own — the map's — is a list; on the step's form, its value)
 const typed = (step) => (step.fields || []).filter((f) => f.type !== 'file')
-const valuesOf = (step, kind) => Object.fromEntries(typed(step).map((f) => { const o = f.options && (Array.isArray(f.options[0]) ? f.options[0][kind === 'map' ? 1 : 0] : f.options[0]); return [f.key, f.options ? (kind === 'map' ? [o] : o) : SAY[f.type](f)] }))
+const valuesOf = (step, kind) => Object.fromEntries(typed(step).map((f) => { const o = f.options && (Array.isArray(f.options[0]) ? f.options[0][kind !== 'def' ? 1 : 0] : f.options[0]); return [f.key, f.options ? (kind !== 'def' ? [o] : o) : SAY[f.type](f)] }))
 const press = (work, w, reason) => {
   const cs = work.screen.uiPlain.createSurface, b = cs.components.find((c) => c.component === 'Button' && c.action.event.name === w.event)
   return { a2ui: { version: '1.0', action: { surfaceId: cs.surfaceId, name: w.event, sourceComponentId: b.id, timestamp: new Date().toISOString(), context: {} } }, ...(reason ? { decision: { reason } } : {}) }
@@ -102,7 +102,10 @@ async function begin(spec, kind) {
     assert.equal(r.status, 200, JSON.stringify(r.body))
     return r.body.instId
   }
+  // (snap: the map's process as the product runs it by default — a snapshot definition on Process GPT's engine)
+  process.env.PRO_ONTO_ENGINE = kind === 'snap' ? 'bpm' : 'map'
   const r = await call(who, 'POST', '/ontology/cases', { proc: spec.mapKey, entry: first.name, body: '가나정밀에서 온 새 일', typed: true })
+  process.env.PRO_ONTO_ENGINE = 'map'
   assert.equal(r.status, 200, JSON.stringify(r.body))
   const inst = (await q('select instances from pro_po_cases where id=$1', [r.body.caseId]))[0].instances[0]
   await stepOn(spec, kind, inst, first, null)
@@ -117,10 +120,10 @@ async function stepOn(spec, kind, inst, step, way, { others = false } = {}) {
   const target = way ? (way.to === X.END ? null : X.stepBy(spec, way.to).name) : null
   let b = w.screen.ways[0]
   if (way) {
-    b = w.screen.ways.find((x) => (kind === 'def' ? x.value === way.value : x.toName === target && (target || x.to === '__end__')))
+    b = w.screen.ways.find((x) => (kind === 'def' ? x.value === way.value : (x.toName || null) === target))
     assert.ok(b, `${step.name}: ${way.label} 없음 — ${w.screen.ways.map((x) => `${x.label}→${x.toName}`)}`)
     assert.equal(b.toName, target); assert.deepEqual(b.roles || [], way.roles || [])
-  } else if (kind === 'map') b = w.screen.ways.find((x) => x.kind === 'go') || b
+  } else if (kind !== 'def') b = w.screen.ways.find((x) => x.kind === 'go') || b
   assert.ok(!w.screen.locked.some((l) => l.action === `way:${b.event}`), `${step.name}: 맡은 사람의 단추가 꺼져 있다`)
   if (others) for (const p of people.slice(0, spec.roles.length).filter((x) => x.id !== who.id)) {
     const seen = await workOf(p, inst).catch(() => null)
@@ -184,14 +187,57 @@ test('CPE-I-01 켜기는 관리자만, 역할마다 사람이 있어야 하고, 
   assert.deepEqual((await call(ADMIN, 'GET', '/examples')).body.examples.map((e) => e.on), [0, 1, 2].map(() => ({ def: true, map: true })))
 })
 
-for (const [i, spec] of X.EXAMPLES.entries()) for (const kind of ['def', 'map']) {
+test('CPE-I-02 지도에 넣다 끊겨도 다시 켜면 마저 들어가고, 두 벌이 되지 않는다', LIMIT, async () => {
+  const spec = X.EXAMPLES[1], g = G.graph(TENANT), whole = () => JSON.stringify([g.nodes.Task.size, g.nodes.Process.size, g.rels.length])
+  const was = whole(), kept = { process: g.nodes.Process.get(spec.mapKey), rels: [...g.rels], status: g.nodes.Process.get(spec.mapKey).status }
+  // it stopped after the steps and before the process itself was written: the steps and some of the flow are there
+  const mine = new Set(spec.steps.map((s) => s.name))
+  g.nodes.Process.delete(spec.mapKey)
+  const cut = g.rels.filter((r) => ![r.from, r.to, r.a, r.b].some((x) => x === spec.mapKey || x?.key === spec.mapKey)), flow = cut.filter((r) => [r.from, r.a].some((x) => mine.has(x) || mine.has(x?.key)))
+  assert.ok(flow.length > 3 && cut.length < g.rels.length, JSON.stringify(g.rels[0]))
+  g.rels.length = 0; g.rels.push(...cut.filter((r) => !flow.slice(3).includes(r)))
+  assert.notEqual(whole(), was)
+  assert.equal((await call(ADMIN, 'GET', '/examples')).body.examples[1].on.map, false)
+  const r = await call(ADMIN, 'POST', `/examples/${spec.id}/install`, { roles: rolesFor(spec), engine: 'map' })
+  assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(whole(), was)
+  let a = await call(ADMIN, 'POST', '/ontology/processes/status', { key: spec.mapKey, status: 'adopted', ack: true })
+  if (a.status === 409) a = await call(ADMIN, 'POST', '/ontology/processes/status', { key: spec.mapKey, status: 'adopted', ack: true, warnings: a.body.warnings })
+  assert.equal(a.status, 200, JSON.stringify(a.body)); assert.equal(g.nodes.Process.get(spec.mapKey).status, kept.status)
+})
+
+test('CPE-W-31 (snap) 제안서 초안이 앞 단계의 값을 담고, 저절로 쓰기와 업무 기록도 이어진다', LIMIT, async () => {
+  await import('../lib/drafts/index.js')
+  const { due } = await import('../lib/drafts/auto.js'), { factsOf } = await import('../lib/drafts/facts.js'), JSZip = (await import('jszip')).default
+  const spec = X.exampleOf('sales-pipeline'), at = (id) => X.stepBy(spec, id), step = at('a_propose')
+  const inst = await begin(spec, 'snap')
+  for (const [s, w] of pathTo(spec, step.id).slice(1)) await stepOn(spec, 'snap', inst, s, w)
+  const [t] = await open(inst), row = (await q('select * from todolist where id=$1', [t.id]))[0]
+  assert.equal(t.activity_name, step.name); assert.match(row.proc_def_id, /^onto_/)
+  assert.ok((await due(50)).some((x) => x.id === t.id), '저절로 쓸 단계로 보인다')
+  const facts = await factsOf(row), items = facts.steps.flatMap((s) => s.items)
+  for (const s of spec.steps.slice(0, 2)) for (const f of typed(s)) assert.ok(items.some((x) => x.key === f.key && x.label === f.text && x.value), `${s.name}.${f.key}: ${JSON.stringify(items)}`)
+  let buf
+  const office = { publishBuffer: async (_, name, b) => { buf = b; return { name, url: `http://files.example.test/pgpt-pro/${crypto.randomUUID()}/a.pptx` } } }
+  await W.writeDocument(holderOf(spec, step), t.id, {}, { office, llm: { chatJson: async () => { throw new Error('down') } } })
+  const z = await JSZip.loadAsync(buf), text = (await Promise.all(Object.keys(z.files).filter((n) => /slides\/slide\d+\.xml$/.test(n)).map((n) => z.file(n).async('string')))).join('')
+  for (const s of spec.steps.slice(0, 2)) for (const f of typed(s).filter((x) => ['text', 'textarea'].includes(x.type) && !x.options)) assert.ok(text.includes(SAY[f.type](f)), `${s.name}.${f.key}`)
+  // the records read the same case
+  const R = await import('../lib/records/index.js'), CU = await import('../lib/records/catchup.js')
+  const p = await R.propose(ADMIN, { kind: 'map', key: spec.mapKey }), rec = await R.enable(ADMIN, { kind: 'map', key: spec.mapKey, mapping: p.mapping, store: 'db', visibility: 'people', source: 'pack' })
+  await CU.drain(rec.id)
+  const [{ id: caseId }] = await q('select id::text as id from pro_po_cases where $1 = any(instances)', [inst])
+  const body = JSON.stringify(await q('select vals from pro_record_objects where record_id=$1 and active and $2 = any(cases)', [rec.id, caseId]))
+  for (const f of typed(spec.steps[0]).filter((x) => x.type === 'text')) assert.ok(body.includes(SAY.text(f)), f.key)
+})
+
+for (const [i, spec] of X.EXAMPLES.entries()) for (const kind of ['def', 'map', 'snap']) {
   for (const s of spec.steps.filter((x) => x.ways)) for (const w of s.ways) {
-    test(`CPE-W-${kind === 'def' ? 0 : 1}${i + 1} (${kind}) ${spec.name}: 「${s.name}」 ${w.label} → ${w.to === X.END ? '끝' : X.stepBy(spec, w.to).name}`, LIMIT, () => walk(spec, kind, s, w))
+    test(`CPE-W-${{ def: 0, map: 1, snap: 2 }[kind]}${i + 1} (${kind}) ${spec.name}: 「${s.name}」 ${w.label} → ${w.to === X.END ? '끝' : X.stepBy(spec, w.to).name}`, LIMIT, () => walk(spec, kind, s, w))
   }
 }
 
 // sent back again and again: a person's decision each time, so neither engine ends the case by itself (the map stops only its own rounds after three)
-for (const kind of ['def', 'map']) test(`CPE-W-${kind === 'def' ? '04' : '14'} (${kind}) 검수에서 네 번 돌려보내도 건은 이어진다`, LIMIT, async () => {
+for (const kind of ['def', 'map', 'snap']) test(`CPE-W-${{ def: '04', map: '14', snap: '24' }[kind]} (${kind}) 검수에서 네 번 돌려보내도 건은 이어진다`, LIMIT, async () => {
   const spec = X.exampleOf('software-factory'), at = (id) => X.stepBy(spec, id), way = (id, v) => at(id).ways.find((w) => w.value === v)
   const inst = await begin(spec, kind)
   await stepOn(spec, kind, inst, at('a_plan'), way('a_plan', 'approve'))

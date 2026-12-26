@@ -4,7 +4,7 @@ import { config } from '../../config.js'
 import { q } from '../supa.js'
 import { L, isEn } from '../lang.js'
 import { stepFields } from '../stepUi/fields.js'
-import { fileOf } from '../boards/deliverable.js'
+import { fileOf, knownFormat } from '../boards/deliverable.js'
 import { DECISION, DECISION_WHY } from '../stepUi/ways.js'
 import { readOutput } from '../records/sources.js'
 
@@ -25,12 +25,17 @@ export async function factsOf(todo) {
                         where t.proc_inst_id=$1 and t.tenant_id=$2 and t.status::text in ('DONE','SUBMITTED') and t.id::text <> $3 order by coalesce(t.end_date, t.updated_at), t.updated_at`, [todo.proc_inst_id, T(), String(todo.id)])
   const forms = new Map((await q('select id, activity_id, fields_json from form_def where proc_def_id=$1 and tenant_id=$2', [todo.proc_def_id, T()])).map((f) => [f.activity_id, f]))
   const [inst] = await q('select proc_inst_name from bpm_proc_inst where proc_inst_id=$1 and tenant_id=$2', [todo.proc_inst_id, T()])
+  const [def] = await q(`select definition->'activities' as acts from proc_def where id=$1 and tenant_id=$2`, [todo.proc_def_id, T()])
+  const acts = new Map((Array.isArray(def?.acts) ? def.acts : []).map((a) => [String(a.id), a]))
   const latest = new Map()
   for (const r of rows) { latest.delete(r.activity_id); latest.set(r.activity_id, r) }
   return { name: inst?.proc_inst_name || '', steps: [...latest.values()].map((r) => {
     const f = forms.get(r.activity_id), form = f ? { id: f.id, fields: f.fields_json || [] } : null
     const { values } = readOutput(r.output, f?.id)
-    const items = stepFields({ form, outputs: r.act?.outputs || [] }).filter((x) => x.type !== 'file' && ![DECISION, DECISION_WHY].includes(x.key)).map((x) => ({ key: x.key, label: x.name, value: shown(x, values[x.key]), raw: values[x.key] }))
+    // (a form of the one free field 「result」 and the decision is no form — a map process running as its snapshot: what its definition lists is what the step
+    //  left, the same rule as the screen's, stepUi/index.js)
+    const drawn = form?.fields.some((x) => !['result', DECISION, DECISION_WHY].includes(x.key)) ? form : null
+    const items = stepFields({ form: drawn, outputs: r.act?.outputs || acts.get(String(r.activity_id))?.outputs || [], isFile: knownFormat }).filter((x) => x.type !== 'file' && ![DECISION, DECISION_WHY].includes(x.key)).map((x) => ({ key: x.key, label: x.name, value: shown(x, values[x.key]), raw: values[x.key] }))
     return { id: r.activity_id, name: r.activity_name, role: r.act?.role || '', at: r.end_date || r.updated_at, items }
   }) }
 }

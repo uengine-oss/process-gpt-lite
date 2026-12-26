@@ -4,6 +4,7 @@
 //   CPE-D-02 저절로 쓰기: auto 를 적은 단계만 · 여러 서버가 함께 봐도 한 번 · 실패는 세 번까지, 대화에 쌓이지 않는다
 //   CPE-D-03 영상: 요청은 바로 답하고 「쓰는 중」 · 둘째는 409 · 파일은 재생할 수 있고 길이가 있다 · ffmpeg 이 없으면 webm 과 그 말
 //   CPE-D-04 앞 단계의 주소는 규칙을 지나야 열린다 · 다른 곳으로 보내는 주소도 막힌다
+//   CPE-D-07 시간을 넘긴 녹화는 브라우저를 닫는다
 //   CPE-S-01 보기용 건과 업무 기록: 단계 · 금액 · 확률을 곱한 금액 · 주마다의 결정 · 보기용 건 치우기
 // Run: node --test --test-concurrency=1 --experimental-test-module-mocks test/company-examples-drafts.integration.test.js
 import test, { after, before, mock } from 'node:test'
@@ -154,6 +155,14 @@ test('CPE-D-03 영상은 뒤에서 쓰고, 그동안 「쓰는 중」이며, 재
     const out = await V.writeVideo({ todo, step: { name: '검수', label: '데모 영상', owner: me.id, chatJson: async () => OUTLINE, publish: office.publishBuffer } })
     assert.match(out.name, /\.webm$/); assert.match(out.summary, /WebM/); assert.equal((await probe(kept.get(out.url), 'webm')).streams[0].width, 1280)
   } finally { delete process.env.PRO_FFMPEG }
+})
+
+test('CPE-D-07 시간을 넘긴 녹화는 브라우저를 닫고 끝나며, 다음 녹화는 그대로 된다', LIMIT, async () => {
+  const V = await import('../lib/drafts/video.js'), dir = await fs.mkdtemp(path.join(DIR, 'rec-')), t0 = Date.now()
+  const long = { ...OUTLINE, scenes: Array.from({ length: 60 }, () => OUTLINE.scenes[0]) }
+  await assert.rejects(V.record({ outline: long, foot: '' }, dir, 1500), /took too long/)
+  assert.ok(Date.now() - t0 < 20_000)
+  assert.ok((await fs.stat((await V.record({ outline: OUTLINE, foot: '' }, dir)).file)).size > 0)
 })
 
 test('CPE-D-05 오래 쓰는 동안 자리를 이어 잡고, 자리를 잃은 초안은 남기지 않는다', LIMIT, async () => {

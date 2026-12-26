@@ -42,7 +42,6 @@ function inTurn(fn) {
   const late = new Promise((_, no) => { timer = setTimeout(() => { if (given) return; left = true; no(Object.assign(new Error('the recorder is busy'), { say: L('지금 다른 영상을 만드는 중이라 차례가 오지 않았어요. 잠시 뒤 「다시 쓰기」를 눌러 주세요.', 'Another video is being made and the turn did not come. Try again in a moment.') })) }, WAIT_MS) })
   return Promise.race([mine, late]).finally(() => clearTimeout(timer))
 }
-const within = (p, ms, what) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(`${what} took too long`)), ms) })]).finally(() => clearTimeout(t)) }
 
 // what may be opened in the middle of the recording: an address a browser task may open too, over http(s)
 export async function demoAddress(url) {
@@ -55,10 +54,13 @@ export async function demoAddress(url) {
 }
 
 // {title, subtitle, scenes, foot, demo (an address demoAddress passed)} → {file, dir, seconds, demoShown}
-async function record({ outline, foot, demo }, dir) {
+// (past `ms` the browser itself is closed, and only then is the turn passed on: a stuck recording never runs beside the next one)
+export async function record({ outline, foot, demo }, dir, ms = LIMIT_MS) {
   const { chromium } = await import('playwright')
   const allow = allowedPrivate()
   const browser = await chromium.launch({ headless: true, timeout: 30_000, args: [`--host-resolver-rules=${hostRules(allow, { proxies: proxyHosts() })}`] })
+  let late = false
+  const stop = setTimeout(() => { late = true; browser.close().catch(() => {}) }, ms)
   try {
     // (the browser tasks' own guard — browserServer.js guardSignIn: every page load and every request to this server's own network is looked at, a
     // redirect's next address too; it is on before any page opens)
@@ -89,8 +91,9 @@ async function record({ outline, foot, demo }, dir) {
     }
     const video = page.video()
     await ctx.close()
+    if (late) throw new Error('closed')
     return { file: await video.path(), demoShown }
-  } finally { await browser.close().catch(() => {}) }
+  } catch (e) { throw late ? new Error('recording took too long') : e } finally { clearTimeout(stop); await browser.close().catch(() => {}) }
 }
 const run = (bin, args, ms) => new Promise((ok, no) => {
   const p = spawn(bin, args, { stdio: ['ignore', 'ignore', 'pipe'] })
@@ -114,7 +117,7 @@ export async function writeVideo({ todo, step, ask = '' }) {
   if (!bin) notes.push(L('이 서버에 영상 변환 도구(ffmpeg)가 없어 MP4 가 아니라 WebM 으로 만들었어요. 일부 프로그램에서는 열리지 않을 수 있어요.', 'This server has no video converter (ffmpeg), so this is a WebM file, not an MP4. Some programs may not open it.'))
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lite-video-'))
   try {
-    const made = await inTurn(() => within(record({ outline: o, demo: said.url, foot: [facts.name, L('에이전트가 쓴 초안 · 소리 없음', 'Draft by the agent · no sound'), ...(bin ? [] : ['WebM'])].filter(Boolean).join(' · ') }, dir), LIMIT_MS, 'recording'))
+    const made = await inTurn(() => record({ outline: o, demo: said.url, foot: [facts.name, L('에이전트가 쓴 초안 · 소리 없음', 'Draft by the agent · no sound'), ...(bin ? [] : ['WebM'])].filter(Boolean).join(' · ') }, dir))
     if (said.url && !made.demoShown) notes.push(L('앞 단계에 적힌 주소가 열리지 않아 설명 화면만 넣었어요.', "The address an earlier step gave did not open, so only the explanation is in the video."))
     let file = made.file, ext = 'webm'
     if (bin) { file = path.join(dir, 'out.mp4'); ext = 'mp4'; await run(bin, ['-y', '-loglevel', 'error', '-i', made.file, '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-pix_fmt', 'yuv420p', '-r', '25', '-movflags', '+faststart', file], 60_000) }
