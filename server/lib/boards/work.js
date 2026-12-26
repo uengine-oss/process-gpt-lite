@@ -417,6 +417,8 @@ export async function writeDocument(user, todoId, { ask = '', quiet = false } = 
   const { t, instance, work } = await openDocument(user, todoId, deps)
   const doc = work.doc
   if (doc.state === 'drafting') throw busyWriting()
+  // (written by itself: a first draft only — the person may have put their file in since the step was picked)
+  if (quiet && doc.file) throw fail(409, L('이 단계에는 이미 파일이 있어요.', 'This step already has a file.'), 'has_file')
   // (a format nobody writes here says so — deliverable.js registerWriter; a file field without a format gets a Word file)
   const write = writerOf(doc.format || 'docx')
   if (!write) throw fail(409, L('이 형식은 에이전트가 초안을 쓰지 않아요 — 파일을 올려 주세요.', "The agent doesn't write drafts in this format — upload the file."), 'format')

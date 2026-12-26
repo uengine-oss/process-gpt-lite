@@ -77,7 +77,7 @@ const back = () => { pick.value = null; err.value = '' }
         <template v-if="!pick.on[f.engine] || engines.some((e) => !e.on && !e.off)">
           <fieldset v-if="d.map"><legend>어디에서 돌릴까요</legend>
             <label v-for="e in engines" :key="e.key" class="op" :class="{ dim: e.on }"><input v-model="f.engine" type="radio" :value="e.key" :disabled="e.on" :data-testid="`example-engine-${e.key}`"><span>{{ e.label }}<small v-if="e.on">이미 켜져 있어요</small></span></label>
-            <p v-if="f.engine === 'map'" class="note">지도에는 「제안」으로 들어가요. 다음 단계가 열리기 전에 건을 시작한 사람이 「단계 시작」을 눌러요. 지도에서 채택하면 바로 열려요. 단추에는 「진행」 · 「돌려보내기」 · 「거부」와 다음 단계의 이름이 보이고, 끝내면서 적은 까닭은 그 건에만 남아요. 업무 기록에는 들어가지 않아요.</p>
+            <p v-if="f.engine === 'map'" class="note">지도에는 「제안」으로 들어가요. 다음 단계가 열리기 전에 건을 시작한 사람이나 관리자가 「단계 시작」을 눌러요. 지도에서 채택하면 바로 열려요. 단추에는 「진행」 · 「돌려보내기」 · 「거부」와 다음 단계의 이름이 보이고, 끝내면서 적은 까닭은 그 건에만 남아요. 업무 기록에는 들어가지 않아요.</p>
           </fieldset>
           <fieldset><legend>역할마다 누가 맡나요</legend>
             <label v-for="r in pick.roles" :key="r.name" class="rl"><span class="rn"><b>{{ r.name }}</b><small>{{ r.hint }}</small></span>

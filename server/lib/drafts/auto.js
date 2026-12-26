@@ -34,7 +34,7 @@ export const due = (limit = AT_ONCE, slow = null) => q(`
 async function take(t) {
   const n = t.tries || 0
   const [r] = await q(`update todolist set agent_config = coalesce(agent_config, '{}'::jsonb) || jsonb_build_object($2::text, jsonb_build_object('tries', $3::int, 'next', now() + make_interval(secs => $4)))
-                        where id::text=$1 and tenant_id=$5 and coalesce((agent_config->$2->>'tries')::int, 0) = $6 and user_id is not distinct from $7 and (lease_until is null or lease_until < now()) returning id`,
+                        where id::text=$1 and tenant_id=$5 and coalesce((agent_config->$2->>'tries')::int, 0) = $6 and user_id is not distinct from $7 and (draft is null or jsonb_typeof(draft) <> 'object' or draft = '{}'::jsonb) and (lease_until is null or lease_until < now()) returning id`,
   [t.id, MARK, n + 1, WAIT_S[Math.min(n, WAIT_S.length - 1)], config.tenantId, n, t.user_id])
   return !!r
 }

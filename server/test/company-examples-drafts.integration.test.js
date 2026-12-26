@@ -200,9 +200,15 @@ test('CPE-D-08 쓰는 중에는 파일을 넣지 못하고, 쓰기 직전에 넣
   const c2 = await caseAt(SALES, 'a_propose')
   const [d, k] = await Promise.allSettled([W.writeDocument(me, c2.id, { quiet: true }, { office, llm: model(OUTLINE) }), W.keepDocument(me, c2.id, mine)])
   const last = await fileAt(SALES, 'a_propose', c2.id)
-  if (k.status === 'fulfilled' && d.status === 'fulfilled') assert.ok(last.name === mine.name)
-  else if (k.status === 'fulfilled') assert.equal(last.name, mine.name)
-  else assert.equal(k.reason.code, 'drafting')
+  if (k.status === 'fulfilled') assert.equal(last.url, mine.url)
+  else assert.deepEqual([k.reason.code, d.status], ['drafting', 'fulfilled'])
+  // the turn picked two steps; while it writes the first, the person puts a file into the second
+  await q(`update todolist set start_date = now() - interval '30 days' where tenant_id=$1 and status::text='IN_PROGRESS'`, [TENANT])
+  const a = await caseAt(SALES, 'a_propose'), b = await caseAt(SALES, 'a_propose')
+  let put = null, n = 0
+  const llm = { chatJson: async () => { n++; if (!put) { const [other] = await q(`select id::text as id from todolist where id::text = any($1) and lease_until is null`, [[a.id, b.id]]); put = other.id; await W.keepDocument(me, put, mine) } return OUTLINE } }
+  await A.tick({ office, llm }, false)
+  assert.equal(n, 1); assert.equal((await fileAt(SALES, 'a_propose', put)).url, mine.url)
 })
 
 test('CPE-D-06 저절로 쓰기는 영상과 문서를 따로 본다', LIMIT, async () => {
