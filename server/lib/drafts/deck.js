@@ -44,9 +44,10 @@ export async function deckOf(slides, { foot = '' } = {}) {
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
 }
 // the case's items as table rows: each key once (the latest step's), the empty ones too
+const CELL = 160 // (two lines of a cell; a longer one ends in …, the whole of it is in the step's tab)
 export function factRows(facts) {
   const rows = new Map()
-  for (const s of facts.steps) for (const i of s.items) { const was = rows.get(i.key); if (i.value || !was) rows.set(i.key, { label: i.label, value: i.value ? i.value.slice(0, 160) : unknown() }) }
+  for (const s of facts.steps) for (const i of s.items) { const was = rows.get(i.key); if (i.value || !was) rows.set(i.key, { label: i.label, value: i.value ? (i.value.length > CELL ? `${i.value.slice(0, CELL - 1)}…` : i.value) : unknown() }) }
   return [...rows.values()]
 }
 export function slidesOf(o, facts, { meta = '' } = {}) {

@@ -15,7 +15,9 @@ const MARK = 'auto_draft'
 const AUTO = `'[{"auto": true}]'::jsonb`
 
 // the steps waiting for their first draft, oldest first — opened in the last two weeks (an old open case is not written for all at once)
-export const due = (limit = AT_ONCE) => q(`
+// slow: only the formats that take long (a video), or only the others — read apart, so a video never keeps another company's document waiting
+export const SLOW = ['mp4', 'webm']
+export const due = (limit = AT_ONCE, slow = null) => q(`
   select t.id::text as id, t.user_id, (t.agent_config->$2->>'tries')::int as tries from todolist t
     left join pro_case_steps s on s.todo_id::text = t.id::text
     left join proc_def d on d.id = t.proc_def_id and d.tenant_id = t.tenant_id
@@ -25,7 +27,8 @@ export const due = (limit = AT_ONCE) => q(`
      and (t.draft is null or jsonb_typeof(t.draft) <> 'object' or t.draft = '{}'::jsonb)
      and coalesce((t.agent_config->$2->>'tries')::int, 0) < $3 and coalesce((t.agent_config->$2->>'next')::timestamptz, now()) <= now()
      and coalesce(s.act->'outputs', (select a->'outputs' from jsonb_array_elements(d.definition->'activities') a where a->>'id' = t.activity_id limit 1)) @> ${AUTO}
-   order by t.updated_at limit $4`, [config.tenantId, MARK, TRIES, limit])
+     and ($5::boolean is null or $5 = exists (select 1 from jsonb_array_elements(coalesce(s.act->'outputs', (select a->'outputs' from jsonb_array_elements(d.definition->'activities') a where a->>'id' = t.activity_id limit 1))) o where o->>'auto' = 'true' and lower(o->>'format') = any($6)))
+   order by t.updated_at limit $4`, [config.tenantId, MARK, TRIES, limit, slow, SLOW])
 
 // one try is taken on the row itself before it begins: two servers cannot both take it, a server that dies has used one
 async function take(t) {
@@ -41,10 +44,10 @@ async function personOf(t) {
   return u || null
 }
 // → how many were begun
-export async function tick(deps = {}) {
+export async function tick(deps = {}, slow = null) {
   let n = 0
   const W = deps.work || await import('../boards/work.js')
-  for (const t of await due()) {
+  for (const t of await due(AT_ONCE, slow)) {
     const me = await personOf(t)
     if (!me || !await take(t)) continue
     n++
@@ -54,9 +57,9 @@ export async function tick(deps = {}) {
 }
 export function startAutoDrafts() {
   if (!(tickMs() > 0)) return null
-  let on = false
-  const go = async () => { if (on) return; on = true; try { await forEachTenant(() => tick(), 'step_draft') } catch (e) { console.warn('[drafts] auto', e.message) } finally { on = false } }
-  const t = setInterval(go, tickMs())
+  const on = new Set()
+  const go = async (slow) => { if (on.has(slow)) return; on.add(slow); try { await forEachTenant(() => tick({}, slow), 'step_draft') } catch (e) { console.warn('[drafts] auto', e.message) } finally { on.delete(slow) } }
+  const t = setInterval(() => { go(false); go(true) }, tickMs())
   t.unref?.()
   return t
 }

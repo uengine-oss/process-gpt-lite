@@ -156,6 +156,32 @@ test('CPE-D-03 영상은 뒤에서 쓰고, 그동안 「쓰는 중」이며, 재
   } finally { delete process.env.PRO_FFMPEG }
 })
 
+test('CPE-D-05 오래 쓰는 동안 자리를 이어 잡고, 자리를 잃은 초안은 남기지 않는다', LIMIT, async () => {
+  const D = await import('../lib/boards/deliverable.js'), me = holder(FACTORY, 'a_review'), was = D.writerOf('mp4')
+  let go
+  const slow = Object.assign(async () => { await new Promise((ok) => { go = ok }); return { url: 'https://files.example.test/a.mp4', name: 'a.mp4' } }, { background: true })
+  D.registerWriter('mp4', slow)
+  try {
+    const c = await caseAt(FACTORY, 'a_review')
+    const until0 = async () => { await W.writeDocument(me, c.id, {}, { office, llm: model(OUTLINE), beatMs: 200 }); return until(async () => go && (await row(c.id)).lease_until) }
+    const first = await until0()
+    await until(async () => new Date((await row(c.id)).lease_until) > new Date(first))
+    // another writing took the step meanwhile: this one's file is not kept, and the other's hold is not let go
+    await q(`update todolist set lease_until = now() + interval '1 hour' where id::text=$1`, [c.id])
+    go(); await new Promise((ok) => setTimeout(ok, 1200))
+    const r = await row(c.id)
+    assert.ok(r.lease_until); assert.ok(!JSON.stringify(r.draft || {}).includes('a.mp4'))
+  } finally { D.registerWriter('mp4', was) }
+})
+
+test('CPE-D-06 저절로 쓰기는 영상과 문서를 따로 본다', LIMIT, async () => {
+  const A = await import('../lib/drafts/auto.js')
+  await caseAt(FACTORY, 'a_review'); await caseAt(FACTORY, 'a_plan')
+  const quick = await A.due(50, false), slow = await A.due(50, true), all = await A.due(50)
+  assert.ok(quick.length && slow.length); assert.equal(quick.length + slow.length, all.length)
+  assert.equal(quick.filter((x) => slow.some((y) => y.id === x.id)).length, 0)
+})
+
 test('CPE-D-04 앞 단계의 주소는 브라우저의 주소 규칙을 지날 때만 열린다', LIMIT, async () => {
   const V = await import('../lib/drafts/video.js')
   for (const u of ['http://127.0.0.1:1/', 'http://localhost/', 'http://10.0.0.1/', 'http://169.254.169.254/x', 'file:///tmp/x', 'http://a:b@example.com/', '주소 없음', 'http://mailpit:8025/']) assert.equal((await V.demoAddress(u)).url, null, u)

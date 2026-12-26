@@ -35,11 +35,11 @@ footer{position:absolute;left:104px;right:104px;bottom:30px;display:flex;justify
 // one recording at a time on this server: a Chromium and an encoder each take a core
 let turn = Promise.resolve()
 function inTurn(fn) {
-  let given = false
-  const mine = turn.then(() => { given = true; return fn() })
+  let given = false, left = false
+  const mine = turn.then(() => { if (left) return null; given = true; return fn() }) // (one that stopped waiting is not recorded for nobody)
   turn = mine.catch(() => {})
   let timer
-  const late = new Promise((_, no) => { timer = setTimeout(() => { if (!given) no(new Error('the recorder is busy')) }, WAIT_MS) })
+  const late = new Promise((_, no) => { timer = setTimeout(() => { if (given) return; left = true; no(Object.assign(new Error('the recorder is busy'), { say: L('지금 다른 영상을 만드는 중이라 차례가 오지 않았어요. 잠시 뒤 「다시 쓰기」를 눌러 주세요.', 'Another video is being made and the turn did not come. Try again in a moment.') })) }, WAIT_MS) })
   return Promise.race([mine, late]).finally(() => clearTimeout(timer))
 }
 const within = (p, ms, what) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(`${what} took too long`)), ms) })]).finally(() => clearTimeout(t)) }

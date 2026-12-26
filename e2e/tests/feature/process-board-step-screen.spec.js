@@ -328,9 +328,9 @@ test('F-PSS-05 문서의 다른 상태 — 쓰는 중 · 멈춤 · 영상은 올
   await expect(p.getByTestId('work-document-failed')).toBeVisible({ timeout: 60_000 })
   await expect(p.getByTestId('work-document-write')).toHaveText('다시 쓰기')
   await shot(p, 'pss05-failed-1280')
-  // the same step leaving a video: no one writes it here — it is uploaded and played
+  // the same step leaving a file of a format no one writes here (MP4 and Word have a writer) — it is uploaded and played
   const def = structuredClone(X.DEFINITION)
-  def.activities.find((a) => a.id === 'a_review').outputs[0] = { name: '사용법 영상', format: 'mp4', key: 'reply_doc' }
+  def.activities.find((a) => a.id === 'a_review').outputs[0] = { name: '사용법 영상', format: 'mov', key: 'reply_doc' }
   await S.q('update proc_def set definition=$2 where id=$1 and tenant_id=$3', [X.PID, def, TENANT])
   try {
     const v = await seed({ name: '새빛정밀 — 조립 방법 문의' })

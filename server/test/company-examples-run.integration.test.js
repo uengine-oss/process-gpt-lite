@@ -189,3 +189,15 @@ for (const [i, spec] of X.EXAMPLES.entries()) for (const kind of ['def', 'map'])
     test(`CPE-W-${kind === 'def' ? 0 : 1}${i + 1} (${kind}) ${spec.name}: 「${s.name}」 ${w.label} → ${w.to === X.END ? '끝' : X.stepBy(spec, w.to).name}`, LIMIT, () => walk(spec, kind, s, w))
   }
 }
+
+// sent back again and again: a person's decision each time, so neither engine ends the case by itself (the map stops only its own rounds after three)
+for (const kind of ['def', 'map']) test(`CPE-W-${kind === 'def' ? '04' : '14'} (${kind}) 검수에서 네 번 돌려보내도 건은 이어진다`, LIMIT, async () => {
+  const spec = X.exampleOf('software-factory'), at = (id) => X.stepBy(spec, id), way = (id, v) => at(id).ways.find((w) => w.value === v)
+  const inst = await begin(spec, kind)
+  await stepOn(spec, kind, inst, at('a_plan'), way('a_plan', 'approve'))
+  for (let i = 0; i < 5; i++) {
+    for (const id of ['a_build', 'a_verify']) { assert.deepEqual((await open(inst)).map((x) => x.activity_name), [at(id).name], `${i + 1}번째`); await stepOn(spec, kind, inst, at(id), null) }
+    await stepOn(spec, kind, inst, at('a_review'), way('a_review', i < 4 ? 'feedback' : 'accept'))
+  }
+  assert.deepEqual((await open(inst)).map((x) => x.activity_name), [at('a_release').name])
+})

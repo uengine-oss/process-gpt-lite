@@ -32,3 +32,15 @@ lite/process-board-case-flow(A2UI 업무 화면 · 단추 권한 · 문서 초�
 ## 범위 밖
 
 - 회사의 실제 업무 자료 옮기기, 지금 쓰는 공장 · 영업 · CS 도구를 끄거나 바꾸기.
+
+## Capabilities
+
+- 새로: `company-process-examples`
+- 고침: `process-board`(파일 초안) · `process-record`(통계) · `llm-usage-tags`(일 이름) · `speech-to-text`(이미지의 ffmpeg)
+
+## Impact
+
+- 서버: `server/lib/examples/company` · `server/lib/drafts` · `/api/examples`. 앞 change 둘의 파일은 record.md 「한 일」에 적은 만큼.
+- 화면: 보드 목록의 켜기 시트, 통계의 막대.
+- 이미지: `ffmpeg`. 새 npm 의존성 없음.
+- 먼저 병합할 것: PR #332 · PR #333. 두 change 를 아카이브한 뒤 이 change 의 델타를 다시 견준다.

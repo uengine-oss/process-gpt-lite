@@ -355,11 +355,12 @@ export async function redraft(user, todoId, { ask = '', values = {}, surface = '
 // The reviewer's edits and a draft written again are kept on the work item itself (todolist.draft, under the step's form): the file handed in is the
 // one kept here (stepUi withFile), whoever opens the step next — a handover, another device — sees the same one. The files before it stay listed
 // (documentVersions). Only the step's person, only while it is open, and only if the step is still theirs when it is written.
-async function keepOnDraft(t, work, user, values) {
+// until: the writing's own hold on the step (writeDocument) — one that was let go, or taken by another writing, leaves nothing
+async function keepOnDraft(t, work, user, values, until = null) {
   const formId = work.formId
   const [ok] = await q(`update todolist set draft = (case when jsonb_typeof(draft) = 'object' then draft else '{}'::jsonb end)
                                || jsonb_build_object($2::text, (case when jsonb_typeof(draft->$2::text) = 'object' then draft->$2::text else '{}'::jsonb end) || $3::jsonb), updated_at = now()
-                        where id::text=$1 and tenant_id=$4 and status::text not in ('DONE','SUBMITTED','CANCELLED') and user_id is not distinct from $5 returning id`, [t.id, formId, JSON.stringify(values), T(), work.heldBy])
+                        where id::text=$1 and tenant_id=$4 and status::text not in ('DONE','SUBMITTED','CANCELLED') and user_id is not distinct from $5 and ($6::timestamptz is null or lease_until = $6::timestamptz) returning id`, [t.id, formId, JSON.stringify(values), T(), work.heldBy, until])
   if (!ok) throw fail(409, L('이 단계가 그사이 바뀌었어요 — 화면을 다시 읽어 주세요.', 'This step changed meanwhile — read the screen again.'), 'moved')
 }
 const versionsWith = (work, user) => [...(Array.isArray(work.values?.documentVersions) ? work.values.documentVersions : []), ...(work.doc?.file ? [{ ...work.doc.file, at: new Date().toISOString(), by: String(user.id) }] : [])].slice(-20)
@@ -422,7 +423,12 @@ export async function writeDocument(user, todoId, { ask = '', quiet = false } = 
                             and (lease_until is null or lease_until < now()) and coalesce(draft_status::text,'') not in ('STARTED','FB_REQUESTED')
                             and (coalesce(agent_orch::text,'none') like 'none%' or draft is not null or draft_status is not null) returning lease_until::text as until`, [t.id, T(), WRITE_SECONDS])
   if (!hold) throw busyWriting()
-  const writing = writeHeld(user, { t, instance, work, doc, write, ask, quiet }, deps).finally(() =>
+  // a writing that takes longer keeps its hold (a video waits its turn, is recorded and converted); one that has lost it is not kept (keepOnDraft)
+  let beating = null
+  const beat = setInterval(() => { beating = q(`update todolist set lease_until = now() + make_interval(secs => $3) where id::text=$1 and lease_until = $2::timestamptz returning lease_until::text as until`, [t.id, hold.until, WRITE_SECONDS])
+    .then(([r]) => { if (r) hold.until = r.until }).catch((e) => console.warn('[work] document', e.message)) }, deps.beatMs || 60_000)
+  beat.unref?.()
+  const writing = writeHeld(user, { t, instance, work, doc, write, ask, quiet, hold, stop: async () => { clearInterval(beat); await beating } }, deps).finally(() => clearInterval(beat)).finally(() =>
     q(`update todolist set lease_until = null where id::text=$1 and lease_until = $2::timestamptz`, [t.id, hold.until]).catch((e) => console.warn('[work] document', e.message)))
   if (!write.background || quiet) return writing
   writing.catch(() => {}) // (said in the conversation — writeHeld)
@@ -430,7 +436,7 @@ export async function writeDocument(user, todoId, { ask = '', quiet = false } = 
 }
 const WRITE_SECONDS = 300
 const busyWriting = () => fail(409, L('에이전트가 지금 이 문서를 쓰는 중이에요 — 끝난 뒤 해 주세요.', 'The agent is writing this document now — try when it is done.'), 'drafting')
-async function writeHeld(user, { t, instance, work, doc, write, ask, quiet = false }, deps) {
+async function writeHeld(user, { t, instance, work, doc, write, ask, quiet = false, hold, stop }, deps) {
   const words = String(ask || '').trim().slice(0, 4000)
   const S = await mod(deps, 'store', '../store.js')
   if (words) await S.addMessage(user.id, instance.threadId, 'user', 'text', { text: L(`피드백 · ${words}`, `Feedback · ${words}`) })
@@ -443,12 +449,13 @@ async function writeHeld(user, { t, instance, work, doc, write, ask, quiet = fal
     if (!fileOf(out)) throw new Error('no document')
   } catch (e) {
     console.warn('[work] document', e.message)
-    const msg = L('문서 초안을 쓰지 못했어요 — 모델에 닿지 못했거나 답이 비었어요. 지금 문서는 그대로예요. 잠시 뒤 다시 해 주세요.', "I couldn't write the draft — the model couldn't be reached or answered nothing. The document is as it was. Try again in a moment.")
+    const msg = e.say || L('문서 초안을 쓰지 못했어요 — 모델에 닿지 못했거나 답이 비었어요. 지금 문서는 그대로예요. 잠시 뒤 다시 해 주세요.', "I couldn't write the draft — the model couldn't be reached or answered nothing. The document is as it was. Try again in a moment.")
     if (!quiet) await S.addMessage(user.id, instance.threadId, 'agent', 'text', { text: msg }).catch(() => {})
     throw fail(502, msg, 'model')
   }
   const file = fileOf(out), name = file.name
-  await keepOnDraft(t, work, user, { [doc.key]: file, documentVersions: versionsWith(work, user) })
+  await stop() // (the hold stays as it is while the file is kept)
+  await keepOnDraft(t, work, user, { [doc.key]: file, documentVersions: versionsWith(work, user) }, hold.until)
   const summary = String(out.summary || '').trim().slice(0, 600)
   await S.addMessage(user.id, instance.threadId, 'agent', 'text', { text: `${summary ? `${summary}\n\n` : ''}${L(`「${name}」 초안을 ${doc.file ? '고쳐' : ''} 써 두었어요 — 업무 화면에서 열어 확인하고 결정해 주세요.`, `The draft of "${name}" is ${doc.file ? 'rewritten' : 'written'} — open it on the work screen, check it and decide.`)}` })
   console.log(`[work] document ${t.proc_inst_id} · ${t.id}`)

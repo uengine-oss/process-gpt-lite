@@ -9,7 +9,7 @@
 - 갈래 A(곧바로 구현 · 스펙 · 설계는 구현 뒤 역으로). PO 요청이라 proposal 승인 없음.
 - 가지는 병합되지 않은 두 가지(PR #332 · PR #333)를 합친 자리에서 시작함. 둘이 먼저 병합되어야 함.
 - 결정은 design.md D1~D7. 통합 설계와 다른 점은 design.md 「통합 설계와 다른 점」. 고를 것은 「PO 가 고를 것」.
-- 운영 SQL · 설정 없음(deploy.json 없음). 서버 이미지에 `ffmpeg` 더함.
+- 운영 SQL 없음(deploy.json 없음). 새 환경 변수 둘은 기본값으로 두면 됨: `PRO_DRAFT_TICK_MS`(기본 5000, 0 이면 저절로 쓰지 않음) · `PRO_DRAFT_VIDEO_SPEED`(시험용). `server/.env.example` 에 적음. 서버 이미지에 `ffmpeg` 더함.
 
 ## 한 일
 
@@ -20,7 +20,7 @@
 - **기록과 통계**: 꾸러미 셋, 보드의 「기록 · 통계」 링크, 통계에 네 가지 더함(날마다 · 주마다 고른 길, 좁히기, 단계의 무게, 담당별을 정해 둔 단계의 사람으로).
 - 새 파일: `server/lib/examples/company/**` · `server/lib/drafts/**` · `server/routes/examples.js` · `server/assets/deck-template.pptx` · `server/scripts/deckTemplate.py` · `src/components/board/ExampleSheet.vue` · `src/components/records/WayBars.vue`.
 - 앞 두 change 의 파일 가운데 고친 것
-  - 업무 화면(PR #332): `server/lib/boards/{work,service,mapBoard}.js` · `src/components/board/{StepScreen,WorkPanel}.vue` · `src/components/TodoCard.vue` · `src/views/BoardView.vue` · `server/scripts/demoBpmn.mjs`.
+  - 업무 화면(PR #332): `server/lib/boards/{work,service,mapBoard}.js` · `src/components/board/{StepScreen,WorkPanel}.vue` · `src/components/TodoCard.vue` · `src/views/BoardView.vue` · `server/scripts/demoBpmn.mjs` · `server/lib/ontology/mapengine.js`(되풀이를 사람이 고른 뒤부터 셈) · 시험 `e2e/tests/feature/process-board-step-screen.spec.js`(F-PSS-05 의 「쓰는 이 없는 꼴」을 mp4 에서 mov 로).
   - 업무 기록(PR #333): `server/lib/records/{mapping,stats,index}.js` · `src/components/records/RecordStats.vue`.
   - 함께 쓰는 것: `server/index.js` · `server/lib/usage.js` · `docs/llm-usage-tags/README.md` · `install/docker/pgpt.Dockerfile` · `src/i18n/ko-en.json` · `e2e/README.md`.
 
@@ -31,6 +31,13 @@
 - 예제마다의 통계가 화면 맨 아래에 있던 것: 모든 프로세스에 있는 통계보다 먼저.
 - 켜는 화면의 바탕이 비쳐 뒤의 글이 겹치던 것, 영어 화면의 어색한 말 넷.
 - 보기용 제안 건이 14일보다 오래되어 초안이 저절로 쓰이지 않던 것: 날짜를 앞당김.
+
+### 검증(verify.md)이 찾아 고친 것
+
+- 지도에서 검수 피드백을 세 번 보내면 건이 도중에 끝나던 것(CPE-W-14 로 막음).
+- 영상이 오래 걸리면 단계의 자리가 풀릴 수 있던 것: 이어 잡고, 자리를 잃은 파일은 남기지 않음(CPE-D-05).
+- 기다리다 그만둔 녹화가 나중에 돌던 것, 저절로 쓰는 영상이 문서를 기다리게 하던 것, 파워포인트 표의 긴 값이 말없이 잘리던 것.
+- 설정 설명 · 배포 그림 · 켜기 흐름 · 앱 서버 안에서 녹화하는 까닭과 늘리는 길 · 받아쓰기 스펙의 전제.
 
 ## 시험
 
@@ -45,5 +52,6 @@
 - 대역으로 한 것: Process GPT 엔진 · 모델 · 회사 그래프. 실제로 한 것: DB · Lite 서버의 경로 · 지도 엔진 · 문서 편집기 · 녹화와 변환.
 - **실제 모델로 시험하지 못함**: 이 작업 트리에는 모델 설정이 없고, 비밀값을 읽거나 옮기지 않기로 했음. 초안의 글 품질은 확인하지 않았음.
 - **실제 Process GPT 서비스 · 실제 회사 그래프로 시험하지 못함**: 같은 까닭.
-- 시험하지 않은 것: 실제 휴대폰 기기, 여러 서버에서의 영상 녹화(한 서버에서 함께 부른 것만), 앞 단계의 주소가 실제 바깥 사이트일 때의 녹화.
+- 시험하지 않은 것: 영상 차례가 90초 안에 오지 않는 경우, 지도에 넣다가 도중에 끊긴 뒤 다시 켜기, 실제 휴대폰 기기, 여러 서버에서의 영상 녹화(한 서버에서 함께 부른 것만), 앞 단계의 주소가 실제 바깥 사이트일 때의 녹화.
 - 사진: `e2e/cpe*.png`.
+- 검증 · 2026-12-26 13:02 · 단계 A+B · 고칠 것 5 · 물을 것 1 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
