@@ -167,6 +167,7 @@ export async function getBoard(user, defId, filters = {}, deps = {}) {
     people: Object.fromEntries([...names].map(([k, p]) => [k, { name: p.name, picture: p.picture }])),
     me: { id: String(user.id), admin: await isAdmin(user) },
     project: pj,
+    records: await (await import('../records/index.js')).linkForUser(user, def.id, 'def'),
     // the projects of this person's that cases on this board hang on (the board's 「프로젝트」 filter)
     projects: [...new Map(all.filter((c) => c.project).map((c) => [c.project.id, c.project])).values()],
   }

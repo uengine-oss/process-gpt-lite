@@ -52,6 +52,13 @@ export async function linkFor(procKey, { kind = null } = {}) {
     return r ? { ...r, url: `/records/${r.id}` } : null
   } catch (e) { if (ST.isMissing(e)) return null; throw e }
 }
+// the same, for one person's screen (the board's 「기록 · 통계」): none when they could not open it. Read with the board, never kept with it
+export async function linkForUser(user, procKey, kind) {
+  try {
+    const r = await linkFor(procKey, { kind })
+    return r && await AC.open(user, r.id).then(() => ({ id: r.id, url: r.url, state: r.state }), (e) => { if (e.status === 404) return null; throw e })
+  } catch (e) { console.warn('[records] link', e.message); return null }
+}
 const packOf = async (kind, key) => (await q('select pack from pro_record_packs where tenant_id=$1 and proc_kind=$2 and lower(proc_key)=lower($3)', [T(), kind, key]))[0]?.pack || null
 
 // ---------- turning on ----------

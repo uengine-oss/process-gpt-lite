@@ -24,6 +24,7 @@ import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TopBar from '../components/TopBar.vue'
 import RequestSheet from '../components/board/RequestSheet.vue'
+import ExampleSheet from '../components/board/ExampleSheet.vue'
 import BpmnView from '../components/BpmnView.vue'
 import { boardOnBpmn, offDiagram, columnOfPick } from '../components/board/boardBpmn.js'
 import { api, events } from '../api.js'
@@ -39,6 +40,8 @@ const err = ref('')
 const hub = ref(null)
 const d = ref(null)
 const requesting = ref(false)
+// 「예제 프로세스」 — an administrator turns on one of the ready-made company processes (change company-process-examples)
+const examples = ref(false)
 const id = computed(() => (route.params.defId ? String(route.params.defId) : null))
 // a process of the company's process map (its key — /boards/map/:key)
 const mapKey = computed(() => (route.params.mapKey ? String(route.params.mapKey) : null))
@@ -188,6 +191,7 @@ const startCol = computed(() => cols.value.find((c) => c.kind !== 'done')?.key |
           <h1>프로세스 보드</h1>
           <span class="sub">프로세스마다 건이 어느 단계에 얼마나 쌓였는지 보고, 승인할 일을 한꺼번에 처리해요</span>
           <span class="sp" />
+          <button v-if="app.me?.admin" class="lk press" type="button" data-testid="board-examples-open" @click="examples = true">＋ 예제 프로세스</button>
           <router-link class="lk" to="/routines" data-testid="board-hub-list">진행 중인 건 목록 →</router-link>
           <router-link v-if="app.me?.ontology !== false" class="lk" to="/process-map" data-testid="board-hub-map">프로세스 지도 →</router-link>
         </div>
@@ -209,7 +213,7 @@ const startCol = computed(() => cols.value.find((c) => c.kind !== 'done')?.key |
             <span v-if="x.last" class="mv" data-testid="board-hub-moved">최근 움직임 {{ moved(x.last) }} 전</span>
           </button>
           <p v-if="hub.boards.length && !shownBoards.length" class="empty" data-testid="board-hub-none">찾는 프로세스가 없어요 — 다른 이름으로 찾거나 종류를 「전체」로 바꿔 보세요.</p>
-          <p v-if="!hub.boards.length" class="empty">등록된 프로세스 정의가 없어요. 프로세스 정의나 프로세스 지도의 프로세스가 있어야 보드가 생겨요.</p>
+          <p v-if="!hub.boards.length" class="empty" data-testid="board-hub-empty">등록된 프로세스 정의가 없어요. 프로세스 정의나 프로세스 지도의 프로세스가 있어야 보드가 생겨요.</p>
         </div>
       </div>
 
@@ -229,8 +233,10 @@ const startCol = computed(() => cols.value.find((c) => c.kind !== 'done')?.key |
           </div>
           <button class="b main press" :disabled="!d.canStart" :title="d.startWhy || null" data-testid="board-request-open" @click="requesting = true">＋ 신규</button>
         </div>
-        <p v-if="isMap" class="links">
-          <router-link class="lk" :to="`/process-map?proc=${encodeURIComponent(d.board.id)}`" data-testid="board-map-link">지도에서 이 프로세스 보기 →</router-link>
+        <p v-if="isMap || d.records" class="links">
+          <!-- what the steps left, kept as rows and counted (change process-system-of-record) — for whoever may open it -->
+          <router-link v-if="d.records" class="lk" :to="d.records.url" data-testid="board-records">기록 · 통계 →</router-link>
+          <router-link v-if="isMap" class="lk" :to="`/process-map?proc=${encodeURIComponent(d.board.id)}`" data-testid="board-map-link">지도에서 이 프로세스 보기 →</router-link>
           <router-link v-if="d.map?.linked" class="lk" :to="`/boards/${encodeURIComponent(d.map.linked.id)}`" data-testid="board-linked-def">옮겨 온 Process GPT 정의 「<span data-no-i18n>{{ d.map.linked.name }}</span>」의 보드 →</router-link>
         </p>
         <p v-if="!d.canStart && d.startWhy" class="nostart" data-testid="board-start-why">{{ d.startWhy }}</p>
@@ -344,6 +350,7 @@ const startCol = computed(() => cols.value.find((c) => c.kind !== 'done')?.key |
       </div>
       <p v-if="err" class="err glass" data-testid="board-error">{{ err }}</p>
     </div>
+    <ExampleSheet v-if="examples" @close="examples = false" @changed="loadHub" />
     <RequestSheet v-if="requesting && d" :def-id="d.board.id" :name="d.board.name" :form="d.startForm" :map="isMap ? d.map : null" :project-id="d.project?.id || ''" @close="requesting = false" @sent="sent" />
   </div>
 </template>
