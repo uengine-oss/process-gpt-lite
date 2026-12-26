@@ -1,0 +1,692 @@
+// 프로젝트 목표 — 프로젝트 패널의 「목표」와 펼친 화면(change openspec/changes/project-goals-alignment, 스펙 project-goals; 서버 lib/projectGoals.js ·
+// lib/skillFinder.js, 화면 ProjectGoals.vue · ProjectGoalsSheet.vue · goals/*).
+//   F-PGO-01 빈 프로젝트: 「목표 정하기」 → 질문 넷(미리 적힌 답 · 근거) → 「이렇게 이해했어요」에서 고침 → 「이대로 정하기」 → 패널 요약(PC 1280 · 밝은)
+//   F-PGO-02 펼친 화면: 관점 셋 · 줄 일곱의 주판, AI 가 찾은 근거를 「확인」하면 단계 이름이 바뀜 · 「아니에요」는 그 제안을 거둠
+//   F-PGO-03 직접 체크 · 체크 풀기 · 바뀐 기록의 되돌리기 · 목표 고치기
+//   F-PGO-04 대화 한 번 뒤 방에 칩 「목표 · 확인할 것 …」 → 「목표 보기」 → 지금 값 확인 · 근거의 메시지로 감 · 「체크를 풀까요?」
+//   F-PGO-05 함께하는 사람: 다 읽지만 확인 · 고치기 · 바깥 찾기 없음, 서버도 403
+//   F-PGO-06 멈춘 줄: 회사 스킬 「써 보기」(입력창에만) → 바깥에 보낼 말 확인 · 이름은 거절 · 고친 말만 나감 → 라이선스 없는 것은 못 가져옴 →
+//            확인 대화상자 → 저장소의 그 폴더만 가져옴
+//   F-PGO-07 자판만으로: 더미 → 전체 보기 → 화살표 → 확인 → Escape, 초점이 돌아옴
+//   F-PGO-08 휴대폰 390(밝은): 패널 · 줄 아래 펼침 · 옆으로 넘치지 않음
+//   F-PGO-09 밤 테마(PC · 휴대폰): 글이 배경보다 또렷함
+//   F-PGO-10 대화에서 찾은 초안: 「살펴보기」 → 확인 전에는 아무것도 정해지지 않음
+//   F-PGO-11 영문판: 패널 · 펼친 화면에 한국어 화면 글자가 남지 않음
+//   F-PGO-12 넓은 화면(1728×1117): 오른쪽 목록의 원칙과 마일스톤 사이 · 낮은 화면(1440×800)에서는 한 줄로 접혀 「3 갖춤 · 3 남음 · 1 멈춤」
+// 자기 스택(lib/localStack.js: 회사 project-goals-ui 의 BFF + Vite, 8790 · 5190 부터 빈 포트)을 띄우고 지운다.
+// 대역(진짜가 아닌 것): 모델(질문 · 초안 · 제안 · 순위의 답을 이 파일이 정함) · 판정 서버 · deepagents · 바깥 스킬 목록과 SKILL.md(lib/goalsOutside.mjs) ·
+// GitHub(server/test/fixtures/fakeGithub.mjs). 진짜: BFF · DB · Vite · 화면 · 폴더 가져오기(git). 사람 · 회사는 지어낸 이름이다.
+//   cd e2e && ~/.claude/tools/lite/reclock.sh run goals-e2e -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-goals.spec.js
+import { test, expect as expectAt } from '@playwright/test'
+import http from 'node:http'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { startStack, REPO, freePort } from '../../lib/localStack.js'
+import { startFakeGithub } from '../../../server/test/fixtures/fakeGithub.mjs'
+
+test.describe.configure({ mode: 'serial' })
+const expect = expectAt.configure({ timeout: 15_000 })
+const SHOTS = path.join(REPO, 'openspec/specs/project-goals/e2e/results')
+const DESK = { viewport: { width: 1280, height: 860 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }
+const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }
+const NOWHERE = 'http://127.0.0.1:9'
+const TENANT = 'project-goals-ui'
+const PORTS = [Number(process.env.RT_API_FROM) || 8790, Number(process.env.RT_WEB_FROM) || 5190]
+const TITLE = '스마트 공장 견적 자동화 시범'
+const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+const D = (n) => new Date(Date.parse(`${TODAY}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
+const ago = (n) => new Date(Date.now() - n * 86400000).toISOString()
+const [M1, M2] = ['b0000001', 'b0000002']
+
+// ---- what the stand-in model says ----
+const SAID = {
+  goal: '견적 회신이 지금은 3일 걸려요. 시범이 끝나면 하루 안에 나가야 해요.',
+  who: '결정은 구매팀장이 하고, 실제로 쓰는 사람은 영업팀과 생산팀이에요.',
+  scope: '시범 범위는 자주 나가는 부품 3종으로 정했어요.',
+}
+const LEVELS = {
+  opportunity: [['견적이 늦어 놓친 주문이 있다는 것을 확인했어요', '늦어지는 까닭을 셋으로 정리했어요'], ['자동으로 견적을 내는 방법이 필요하다고 구매팀이 말했어요', '지금 방식으로는 안 되는 까닭을 적었어요'],
+    ['하루 빨라지면 얼마나 이득인지 숫자로 적었어요', '사내에 설명할 한 장 자료가 있어요'], ['비용이 정해졌어요', '시범 기간 안에 할 수 있다고 봤어요'], ['시범 부품의 견적이 하루 안에 나가요', '남은 문제를 모두 적었어요'], ['석 달 뒤에도 하루 안에 나가요', '놓친 주문이 줄었어요']],
+  stakeholders: [['결정하는 사람이 구매팀장인 것을 확인했어요', '실제로 쓰는 팀을 모두 적었어요'], ['팀마다 대표를 정했어요', '대표가 하는 일을 알렸어요'], ['대표들이 매주 모여요', '대표들이 의견을 냈어요'],
+    ['구매팀장이 시범 범위(부품 3종)에 동의했어요', '영업팀과 구매팀이 회신 기준을 같게 봐요', '구매팀장이 걱정하는 점마다 답을 정했어요'], ['구매팀장이 시작해도 좋다고 했어요', '영업팀이 시작해도 좋다고 했어요'], ['두 팀이 써 보고 계속 쓰겠다고 했어요', '구매팀장이 넓히기로 했어요']],
+  requirements: [['바라는 것을 처음 적었어요', '누가 쓸지 적었어요'], ['시범 범위를 부품 3종으로 정했어요', '하지 않을 것을 적었어요'], ['서로 어긋나는 요구가 없어요', '순서를 정했어요'], ['구매팀이 이 요구면 된다고 했어요', '시험할 방법을 정했어요'], ['중요한 요구부터 만들고 있어요', '바뀐 요구를 적고 있어요'], ['요구를 모두 채웠어요', '구매팀이 확인했어요']],
+  result: [['견적을 내는 흐름을 정했어요', '쓸 도구를 골랐어요'], ['부품 1종의 견적을 보여 줬어요', '의견을 받았어요'], ['부품 3종의 견적이 맞게 나와요', '사람이 고칠 수 있어요'], ['설명서가 있어요', '되돌리는 방법이 있어요'], ['두 팀이 날마다 써요', '문제가 생기면 알림이 와요']],
+  work: [['맡은 사람을 정했어요', '언제 시작할지 정했어요'], ['할 일을 나눴어요', '돈과 시간을 받았어요'], ['첫 일을 시작했어요', '매주 살펴봐요'], ['막힌 일이 사흘 안에 풀려요', '일정이 지켜져요'], ['남은 일이 없어요', '결과를 넘겼어요'], ['배운 점을 적었어요', '자료를 정리했어요']],
+  team: [['필요한 역할을 적었어요', '이끌 사람을 정했어요'], ['역할마다 사람이 있어요', '서로 하는 일을 알아요'], ['막히면 서로 물어요', '정한 것을 지켜요'], ['맡기지 않아도 스스로 해요', '일하는 법을 고쳐 가요'], ['맡은 일을 넘겼어요', '다음 일이 정해졌어요']],
+  way: [['함께 지킬 원칙을 정했어요', '쓰는 도구를 정했어요'], ['회의와 기록하는 곳을 정했어요', '모두 도구에 들어왔어요'], ['정한 대로 일하고 있어요', '불편한 점을 모으고 있어요'], ['모두가 같은 방식으로 일해요', '방식을 한 번 고쳤어요'], ['말하지 않아도 그대로 해요', '다음 프로젝트에도 써요']],
+}
+const DRAFT = {
+  goals: [
+    { title: '견적 회신 시간을 3일에서 1일로 줄인다', wire: 'opportunity', milestone: 'k1', kpi: { name: '견적 회신 시간', unit: '일', base: 3, target: 1, now: 3 }, from: 'm1', quote: '시범이 끝나면 하루 안에 나가야 해요' },
+    { title: '구매팀장이 시범 결과를 보고 넓힐지 정한다', wire: 'stakeholders', milestone: 'k2', kpi: null, from: 'm2', quote: '결정은 구매팀장이 하고' },
+  ],
+  wires: Object.fromEntries(Object.entries(LEVELS).map(([k, levels]) => [k, { about: '', levels }])),
+  custom: null,
+  targets: [{ milestone: 'k1', levels: { opportunity: 3, stakeholders: 4, requirements: 4, result: 3, work: 3, team: 3, way: 3 } }, { milestone: 'k2', levels: { opportunity: 5, stakeholders: 6, requirements: 6, result: 5, work: 5, team: 4, way: 4 } }],
+  evidence: [
+    { wire: 'stakeholders', level: 1, check: 1, from: 'm2', quote: '결정은 구매팀장이 하고', confidence: 0.95 }, { wire: 'stakeholders', level: 1, check: 2, from: 'm2', quote: '실제로 쓰는 사람은 영업팀과 생산팀이에요', confidence: 0.9 },
+    { wire: 'requirements', level: 2, check: 1, from: 'm3', quote: '시범 범위는 자주 나가는 부품 3종으로 정했어요', confidence: 0.95 },
+    { wire: 'opportunity', level: 1, check: 1, from: 'm1', quote: '견적 회신이 지금은 3일 걸려요', confidence: 0.7 },
+  ],
+}
+const QUESTIONS = { questions: [
+  { id: 'goal', text: '시범이 끝났을 때 무엇이 달라져 있으면 잘된 건가요? 무엇으로 알 수 있나요?', hint: '숫자가 있으면 함께 적어 주세요.', suggestion: '견적 회신이 3일에서 하루로 줄어요.', from: 'm1', quote: '시범이 끝나면 하루 안에 나가야 해요' },
+  { id: 'decider', text: '누가 결정하고, 그분은 무엇을 보면 만족할까요?', hint: '', suggestion: '구매팀장이 정해요.', from: 'm2', quote: '결정은 구매팀장이 하고' },
+  { id: 'milestone', text: '시범 운영을 시작하는 날까지 무엇이 되어 있어야 하나요?', hint: '', suggestion: '부품 3종의 견적이 맞게 나와야 해요.', from: null, quote: '' },
+  { id: 'way', text: '팀은 어떻게 함께 일할까요?', hint: '역할이나 만나는 주기를 적어 주세요.', suggestion: '', from: null, quote: '' },
+] }
+const NEED = { need: '이득을 보여 줄 숫자와 사내에 설명할 자료가 없어요', query: 'one pager value proposition' }
+const calls = { interview: 0, draft: [], fill: 0, need: 0, rank: [], update: [] }
+const fillFinds = new Set()      // project titles whose material holds goals
+const idOf = (text, words) => text.split('\n').find((l) => l.includes(words))?.split(' · ')[0]
+function goalsAnswer(sys, user) {
+  if (sys.includes('프로젝트 주인에게 물을 질문')) { calls.interview += 1; return QUESTIONS }
+  if (sys.includes('인터뷰에서 한 답을 읽고')) { calls.draft.push(user); return DRAFT }
+  if (sys.includes('목표가 자료에 분명히 나와 있는지')) { calls.fill += 1; return [...fillFinds].some((t) => user.includes(t)) ? { found: true, ...DRAFT, targets: [], evidence: [] } : { found: false } }
+  if (sys.includes('사람에게 확인을 부탁할 것을')) {
+    calls.update.push(user)
+    const line = user.split('\n').find((l) => l.includes('1.8일'))
+    const m = /\[(m\d+)/.exec(line || '')?.[1] || 'm1'
+    return { checks: [{ id: idOf(user, '구매팀장이 걱정하는 점마다'), from: m, quote: '걱정하던 점에도 모두 답을 드렸어요', confidence: 0.9 }],
+      kpis: [{ id: idOf(user, '견적 회신 시간('), now: 1.8, from: m, quote: '지난주 평균이 1.8일이었어요', confidence: 0.9 }],
+      reopen: [{ id: idOf(user, '정한 것을 지켜요'), from: m, quote: '정한 회의는 지난주에 못 했어요', confidence: 0.8 }] }
+  }
+  if (sys.includes('도움이 될 스킬(일하는 법')) { calls.need += 1; return NEED }
+  if (sys.includes('후보 스킬이 얼마나 맞는지')) {
+    calls.rank.push(user)
+    const ids = user.split('\n').filter((l) => /^\[s\d+\]$/.test(l)).map((l) => l.slice(1, -1))
+    return { ranked: ids.map((id, i) => ({ id, fit: 0.9 - i * 0.1, why: user.includes('제안서 초안') && ids.length === 1 ? '한 장 자료와 이득 숫자를 함께 정리해요' : '' })) }
+  }
+  return null
+}
+function answerLlm(b) {
+  const texts = (b.messages || []).map((m) => (typeof m.content === 'string' ? m.content : ''))
+  if (b.logprobs) {
+    const pick = [...texts.join('\n').matchAll(/^([A-Z])\) /gm)].map((m) => m[1]).at(-1) || 'A'
+    return { body: { choices: [{ message: { content: pick }, logprobs: { content: [{ token: pick, logprob: Math.log(0.9), top_logprobs: [{ token: pick, logprob: Math.log(0.9) }] }] } }] } }
+  }
+  const g = goalsAnswer(texts[0] || '', texts.slice(1).join('\n'))
+  if (g) return { content: JSON.stringify(g) }
+  // (the front step says the message holds something to keep: the goals are read again after the turn)
+  if ((texts[0] || '').includes('what you understood and how the work will go')) return { content: JSON.stringify({ understood: '알려 주신 내용을 읽을게요.', steps: ['읽기'], tier: 'light', certainty: 'sure', memory: true, dates: false }) }
+  if (b.tools) return { content: 'DELEGATE' }
+  return { content: b.response_format ? JSON.stringify({ add: [], change: [], remove: [], work: false, none: true }) : 'OK' }
+}
+
+// ---- the outside directory's skills and the GitHub they are in ----
+const REPO_OUT = 'example-org/agent-skills'
+const SKILL_MD = '---\nname: value-one-pager\ndescription: Write a one-page value case\n---\n# One pager\n\n1. Name the problem.\n2. Put the numbers next to it.\n'
+const OUTSIDE = {
+  skills: [
+    { name: 'value-one-pager', author: 'example-org', description: '이득을 숫자로 적어 한 장으로 정리해요 <img src=x onerror="window.__pwned=1">', license: 'MIT', licenseSource: 'repository', githubUrl: `https://github.com/${REPO_OUT}/tree/main/skills/value-one-pager`, updatedAt: '1764547200', stars: 3 },
+    { name: 'pitch-writer', author: 'someone', description: '설득하는 글을 써요', license: null, githubUrl: 'https://github.com/someone/pitch-writer', updatedAt: '1764547200', stars: 9000 },
+    { name: 'deck-helper', author: 'third-org', description: '발표 자료를 만들어요', license: 'Proprietary', githubUrl: 'https://github.com/third-org/deck-helper', updatedAt: '1764547200', stars: 10 },
+  ],
+  raw: { [`/${REPO_OUT}/main/skills/value-one-pager/SKILL.md`]: SKILL_MD },
+}
+
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms))
+let servers = []
+const listen = (srv) => new Promise((ok, no) => srv.once('error', no).listen(0, '127.0.0.1', () => { servers.push(srv); ok(srv.address().port) }))
+const bodyOf = (req) => new Promise((ok) => { let raw = ''; req.on('data', (c) => { raw += c }); req.on('end', () => { try { ok(JSON.parse(raw)) } catch { ok({}) } }) })
+let S, GH, HY, HR, PRJ, FOUND, TMP
+const outLog = () => (fs.existsSync(path.join(TMP, 'out.log')) ? fs.readFileSync(path.join(TMP, 'out.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [])
+
+async function project(title, texts) {
+  const [{ id }] = await S.q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning id`, [HY.id, title])
+  const ids = []
+  for (const text of texts) ids.push((await S.q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,'user','text',$2,clock_timestamp()) returning id`, [id, { text }]))[0].id)
+  const now = new Date().toISOString()
+  await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'system','note',$2)`, [id, { projectMilestones: { v: 1, editedBy: 'person', updatedAt: now, upTo: ids.at(-1), items: [
+    { id: M1, title: '시범 운영 시작', date: D(17), kind: 'due', by: 'person', pinned: true, at: now }, { id: M2, title: '넓힐지 정하는 보고', date: D(62), kind: 'due', by: 'person', pinned: true, at: now }] } }])
+  return id
+}
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(420_000)
+  fs.mkdirSync(SHOTS, { recursive: true })
+  TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'pgl-goals-'))
+  fs.writeFileSync(path.join(TMP, 'outside.json'), JSON.stringify(OUTSIDE))
+  const judgePort = await listen(http.createServer(async (req, res) => {
+    const b = await bodyOf(req)
+    const keys = (b.options || []).map((o) => o.key)
+    res.writeHead(200, { 'content-type': 'application/json' })
+    // (nothing special in any message: with the last key as it comes, the skill judge would send the turn to refine the company's skill)
+    res.end(JSON.stringify({ probabilities: { [keys.find((k) => ['none', 'other'].includes(k)) || keys.at(-1) || 'other']: 1 }, model: 'fake' }))
+  }))
+  const llmPort = await listen(http.createServer(async (req, res) => {
+    const r = answerLlm(await bodyOf(req))
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify(r.body || { choices: [{ message: { role: 'assistant', content: r.content }, finish_reason: 'stop' }] }))
+  }))
+  const agentPort = await listen(http.createServer(async (req, res) => {
+    const b = await bodyOf(req)
+    if (!req.url.startsWith('/chat/stream')) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(req.url.startsWith('/chat/stop') ? '{"stopped":false}' : '[]') }
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    if (b.conversation_id) res.write(`event: metadata\ndata: ${JSON.stringify({ conversation_id: b.conversation_id })}\n\n`)
+    await sleep(200)
+    res.write(`data: ${JSON.stringify({ type: 'done', content: '알려 주셔서 고마워요. 정리해 둘게요.' })}\n\n`)
+    res.end()
+  }))
+  GH = await startFakeGithub({ port: freePort(8975, 10) })
+  GH.repo(REPO_OUT, { description: 'sample skills', files: { 'README.md': '# skills\n', LICENSE: 'MIT License\n', 'skills/value-one-pager/SKILL.md': SKILL_MD, 'skills/value-one-pager/template.md': '# 한 장 자료\n', 'skills/other/SKILL.md': '---\nname: other\ndescription: other\n---\n' } })
+  S = await startStack({ tenant: TENANT, apiFrom: PORTS[0], webFrom: PORTS[1], env: {
+    PRO_LLM_BASE_URL: `http://127.0.0.1:${llmPort}/v1`, PRO_LLM_API_KEY: 'fake', PRO_LLM_KEYS: 'off',
+    PRO_LLM_MODEL: 'main-fake', PRO_LLM_FAST_MODEL: 'fast-fake', PRO_LLM_FRONT_MODEL: 'front-fake', PRO_LLM_ODDS_MODEL: 'fast-fake',
+    PRO_DEEPAGENTS_URL: `http://127.0.0.1:${agentPort}`, PRO_CONTEXT_ROUTER_URL: '', PRO_COMPLETION_URL: NOWHERE, PRO_MCP_HUB_URL: NOWHERE,
+    PRO_JUDGE_URL: `http://127.0.0.1:${judgePort}/judge`, PRO_JUDGE_LLM: '0', PRO_EMBED_URL: '', PRO_TZ: 'Asia/Seoul',
+    PRO_FOLDERS_GITHUB_STANDIN: GH.url, PRO_GOALS_OUTSIDE: '1',
+    NODE_OPTIONS: `--import=${path.join(REPO, 'e2e/lib/goalsOutside.mjs')}`, GOALS_OUTSIDE_FILE: path.join(TMP, 'outside.json'), GOALS_OUTSIDE_LOG: path.join(TMP, 'out.log'),
+  } })
+  if (S.apiPort > 8799 || S.webPort > 5199) throw new Error(`no free port in 8790~8799 · 5190~5199 (got ${S.apiPort} · ${S.webPort})`)
+  HY = await S.person(`pro-rt-pgo-${TENANT}-owner@uengine.org`, '정하윤')
+  HR = await S.person(`pro-rt-pgo-${TENANT}-member@uengine.org`, '한서준')
+  for (const p of [HY, HR]) { await S.join(p); await S.api(p.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } }) }
+  await S.skill('proposal-draft', '---\nname: proposal-draft\ndescription: 제안서 초안 — 한 장 자료와 이득 숫자를 정리해요\n---\n# 제안서 초안\n')
+  await S.q(`update pro_folders set description='제안서 초안 — 한 장 자료와 이득 숫자를 정리해요' where tenant_id=$1`, [TENANT])
+  await S.q(`insert into pro_skill_visibility (tenant_id, skill_name, visibility, author_id) values ($1,'proposal-draft','tenant',$2)`, [TENANT, HY.id])
+  PRJ = await project(TITLE, Object.values(SAID))
+  await S.q(`insert into pro_project_members (thread_id, user_id, state, invited_by, tenant_id) values ($1,$2,'accepted',$3,$4)`, [PRJ, HR.id, HY.id, TENANT])
+  const w = await open(browser, HY, DESK)
+  await w.goto('/chat', { timeout: 300_000 })
+  await w.locator('[data-test="chat-composer"]').first().waitFor({ timeout: 300_000 }).catch(() => {})
+  await w.context().close()
+})
+test.afterAll(async () => {
+  for (const s of servers) await new Promise((ok) => s.close(ok))
+  servers = []
+  if (S) {
+    fs.mkdirSync(path.join(REPO, 'e2e/reports'), { recursive: true })
+    fs.writeFileSync(path.join(REPO, 'e2e/reports', `bff-${TENANT}.log`), S.logs.join(''))
+    await S.q('delete from pro_project_members where tenant_id=$1', [TENANT]).catch(() => {})
+    for (const p of [HY, HR].filter(Boolean)) {
+      await S.q('delete from pro_messages where thread_id in (select id from pro_threads where user_id=$1)', [p.id]).catch(() => {})
+      for (const t of ['pro_threads', 'pro_actions', 'pro_profile']) await S.q(`delete from ${t} where user_id=$1`, [p.id]).catch(() => {})
+      await S.q(`delete from context_threads where tenant_id=$1 and (user_id=$2 or user_id like $3)`, [TENANT, p.id, `${p.id}/%`]).catch(() => {})
+    }
+    for (const t of ['notifications', 'pro_skill_visibility', 'pro_team_members', 'users']) await S.q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch(() => {})
+    await S.stop()
+  }
+  if (GH) { await GH.close(); fs.rmSync(GH.root, { recursive: true, force: true }) }
+  if (TMP) fs.rmSync(TMP, { recursive: true, force: true })
+})
+
+async function open(browser, who, opts, { theme = 'light', lang = 'ko' } = {}) {
+  const ctx = await browser.newContext({ ...opts, baseURL: S.web })
+  await ctx.addInitScript(([s, th, l]) => {
+    if (window.top !== window) return
+    localStorage.setItem('pgpt-pro-session', s)
+    localStorage.setItem('pgpt-pro-theme', th)
+    localStorage.setItem('pgl-lang', l)
+    localStorage.setItem('pgl-install', JSON.stringify({ never: true }))
+  }, [JSON.stringify(who.session), theme, lang])
+  const p = await ctx.newPage()
+  p.errors = []
+  p.on('pageerror', (e) => p.errors.push(String(e?.message || e)))
+  return p
+}
+const T = (p, name) => p.locator(`[data-test="${name}"]`)
+const calm = (p) => p.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming?.().iterations !== Infinity).map((a) => a.finished.catch(() => {}))), new Promise((ok) => setTimeout(ok, 1500))]))
+const shot = async (p, name) => { await calm(p); await p.waitForTimeout(250); await p.screenshot({ path: path.join(SHOTS, `${name}.png`), timeout: 60_000 }) }
+const noSideScroll = async (p) => expect(await p.evaluate(() => document.scrollingElement.scrollWidth)).toBeLessThanOrEqual(await p.evaluate(() => window.innerWidth) + 1)
+// the panel's group: in the right column's list, or in the pile's box
+async function panel(p, id = PRJ) {
+  await p.goto(`/projects/${id}`)
+  await p.locator('[data-test="pile"], [data-testid="artifact-list"]').first().waitFor({ timeout: 90_000 })
+  if (await p.locator('[data-testid="artifact-list"]').count()) { const g = p.locator('[data-testid="artifact-list"] [data-test="project-goals"]'); await g.waitFor({ timeout: 20_000 }); return g }
+  if ((await T(p, 'pile').getAttribute('aria-expanded')) !== 'true') await T(p, 'pile').click({ force: true })
+  const g = p.locator('[data-test="pile-box"] [data-test="project-goals"]')
+  await g.waitFor({ timeout: 20_000 })
+  return g
+}
+async function sheet(p, id = PRJ) { const g = await panel(p, id); await g.locator('[data-test="goals-open"]').click(); await expect(T(p, 'goals-abacus')).toBeVisible(); return T(p, 'goals-sheet') }
+const stored = async (id = PRJ) => (await S.q(`select content->'projectGoals' as g from pro_messages where thread_id=$1 and kind='note' and content ? 'projectGoals' order by created_at desc, id desc limit 1`, [id]))[0]?.g || null
+const wire = (g, key) => g.wires.find((w) => w.key === key)
+const wrow = (p, title) => T(p, 'abacus-row').filter({ has: p.locator('.wn', { hasText: new RegExp(`^${title}$`) }) })
+const chk = (p, text) => T(p, 'goal-check').filter({ hasText: text })
+// the project some weeks on, put into the database directly: levels reached and when (the days a wire stood still cannot be waited for here)
+async function weeksOn() {
+  const g = await stored()
+  const [m2] = await S.q(`select id from pro_messages where thread_id=$1 and content->>'text'=$2`, [PRJ, SAID.who])
+  const reach = { opportunity: 2, stakeholders: 3, requirements: 4, result: 2, work: 3, team: 3, way: 2 }
+  for (const w of g.wires) w.levels.forEach((l, i) => l.checks.forEach((c) => {
+    for (const k of ['evidence', 'manual', 'who', 'rejected', 'reopen']) delete c[k]
+    const done = i < reach[w.key]
+    Object.assign(c, { state: done ? 'done' : 'open', at: ago(w.key === 'opportunity' ? 9 : 2), by: done ? 'person' : 'assistant', ...(done ? { manual: true, who: HY.id } : {}) })
+  }))
+  const agree = wire(g, 'stakeholders').levels[3].checks
+  delete agree[0].manual
+  Object.assign(agree[0], { state: 'done', by: 'person', who: HY.id, evidence: { messageId: m2.id, text: '결정은 구매팀장이 하고' } })
+  Object.assign(agree[1], { state: 'proposed', by: 'assistant', evidence: { messageId: m2.id, text: '실제로 쓰는 사람은 영업팀과 생산팀이에요' } })
+  g.goals[0].kpi.now = 2.2
+  g.change = { kind: 'edit', by: 'person', who: HY.id, at: new Date().toISOString(), text: '목표를 고쳤어요', prevId: null }
+  await S.q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,'system','note',$2,clock_timestamp())`, [PRJ, { projectGoals: g }])
+}
+// WCAG 2 contrast: the text's colour against the ground it lies on
+const lum = (c) => { const l = c.map((v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2] }
+async function inkOn(p, loc) {
+  const m = (await loc.evaluate((e) => getComputedStyle(e).color)).match(/\d+(\.\d+)?/g).map(Number)
+  const png = await p.screenshot({ clip: await loc.boundingBox() })
+  const probe = await p.context().newPage()
+  try {
+    const bg = await probe.evaluate(async (b64) => {
+      const img = new Image(); img.src = `data:image/png;base64,${b64}`; await img.decode()
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height
+      const x = c.getContext('2d'); x.drawImage(img, 0, 0)
+      // (its corner: the ground the words lie on)
+      return [...x.getImageData(1, 1, 1, 1).data].slice(0, 3)
+    }, png.toString('base64'))
+    const a = m[3] ?? 1, ink = m.slice(0, 3).map((v, i) => v * a + bg[i] * (1 - a))
+    const [x, y] = [lum(ink), lum(bg)]
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
+  } finally { await probe.close() }
+}
+async function tabTo(p, sel, max = 60) {
+  for (let i = 0; i < max; i++) { await p.keyboard.press('Tab'); if (await p.evaluate((s) => !!document.activeElement?.matches(s), sel)) return }
+  throw new Error(`Tab never reached ${sel}`)
+}
+
+test('F-PGO-01 빈 프로젝트: 질문 → 이해한 것 → 정하기 → 패널 요약', async ({ browser }) => {
+  const p = await open(browser, HY, DESK)
+  const g = await panel(p)
+  await expect(g).toHaveAttribute('data-empty', '1')
+  await expect(g.locator('[data-test="goals-empty"]')).toBeVisible()
+  await shot(p, 'f-pgo-01-empty')
+  await g.locator('[data-test="goals-start"]').click()
+  await expect(T(p, 'goals-question-text')).toHaveText(QUESTIONS.questions[0].text)
+  await expect(T(p, 'goals-answer')).toHaveValue(QUESTIONS.questions[0].suggestion)
+  await expect(T(p, 'goals-evidence')).toContainText('시범이 끝나면 하루 안에 나가야 해요')
+  await expect(T(p, 'goals-answer')).toBeFocused()
+  await shot(p, 'f-pgo-01-question')
+  await T(p, 'goals-next-q').click()
+  await T(p, 'goals-answer').fill('구매팀장이 정해요. 두 팀이 계속 쓰겠다고 하면 만족해요.')
+  await T(p, 'goals-next-q').click()
+  await T(p, 'goals-next-q').click()
+  await expect(T(p, 'goals-question-text')).toHaveText(QUESTIONS.questions[3].text)
+  await T(p, 'goals-skip').click()
+  await expect(T(p, 'goals-interview-body')).toHaveAttribute('data-at', 'recap')
+  // what the model was given: the person's own words, and the one skipped as skipped
+  expect(calls.draft.at(-1)).toContain('두 팀이 계속 쓰겠다고 하면 만족해요')
+  expect(calls.draft.at(-1)).toContain('건너뜀')
+  await expect(T(p, 'recap-goal')).toHaveCount(2)
+  await expect(T(p, 'recap-wire')).toHaveCount(7)
+  await shot(p, 'f-pgo-01-recap')
+  // nothing is kept yet
+  expect((await stored())?.goals || []).toEqual([])
+  await T(p, 'recap-goal-edit').first().click()
+  await T(p, 'goal-form-title').fill('견적 회신을 하루 안에 한다')
+  await T(p, 'goal-form-save').click()
+  await expect(T(p, 'recap-goal').first()).toContainText('견적 회신을 하루 안에 한다')
+  await T(p, 'goals-keep').click()
+  await expect(T(p, 'goals-abacus')).toBeVisible()
+  const saved = await stored()
+  expect(saved.goals.map((x) => [x.title, x.by, x.milestone])).toEqual([['견적 회신을 하루 안에 한다', 'person', M1], ['구매팀장이 시범 결과를 보고 넓힐지 정한다', 'assistant', M2]])
+  expect(saved.interview.answers).toHaveLength(3)
+  // the AI's evidence is only a proposal: no level is reached by itself
+  expect(saved.wires.flatMap((w) => w.levels).flatMap((l) => l.checks).filter((c) => c.state === 'done')).toEqual([])
+  await T(p, 'goals-sheet-close').click()
+  const g2 = await panel(p)
+  await expect(g2.locator('[data-test="goals-count"]')).toHaveText('2')
+  await expect(g2.locator('[data-test="goals-next"]')).toContainText('시범 운영 시작')
+  await expect(g2.locator('[data-test="goals-counts"]')).toHaveText('7개 남음')
+  await expect(g2.locator('[data-test="goals-asks"]')).toContainText('확인할 것 4개')
+  expect(await g2.innerText()).not.toMatch(/\d\s*%/)
+  await shot(p, 'f-pgo-01-panel')
+  await g2.locator('[data-test="goals-toggle"]').click()
+  await expect(g2.locator('[data-test="goals-summary"]')).toHaveText('7 남음')
+  await g2.locator('[data-test="goals-toggle"]').click()
+  expect(p.errors).toEqual([])
+})
+
+test('F-PGO-02 주판에서 AI 가 찾은 근거를 확인하면 단계 이름이 바뀐다', async ({ browser }) => {
+  const p = await open(browser, HY, DESK)
+  await sheet(p)
+  await expect(T(p, 'abacus-row')).toHaveCount(7)
+  for (const v of ['고객', '해결책', '일하는 방식']) await expect(T(p, 'goals-abacus').getByText(v, { exact: true })).toBeVisible()
+  const st = wrow(p, '이해관계자')
+  await st.click()
+  await expect(st).toHaveAttribute('data-level', '0')
+  await expect(T(p, 'goal-check-confirm')).toHaveCount(2)
+  await expect(chk(p, '결정하는 사람이').locator('[data-test="goal-check-quote"]')).toContainText('결정은 구매팀장이 하고')
+  await chk(p, '결정하는 사람이').locator('[data-test="goal-check-confirm"]').click()
+  await expect(chk(p, '결정하는 사람이')).toHaveAttribute('data-state', 'done')
+  await expect(st).toHaveAttribute('data-level', '0')
+  await chk(p, '실제로 쓰는 팀').locator('[data-test="goal-check-confirm"]').click()
+  await expect(st).toHaveAttribute('data-level', '1')
+  await expect(st.locator('[data-test="abacus-level"]')).toHaveText('누구인지 앎')
+  await expect(T(p, 'goals-said')).toContainText('누구인지 앎')
+  await shot(p, 'f-pgo-02-leveled')
+  // turned down: the proposal goes, and what it was read from is remembered so that it is not proposed again
+  await wrow(p, '기회').click()
+  await chk(p, '놓친 주문이 있다는 것을').locator('[data-test="goal-check-reject"]').click()
+  await expect(chk(p, '놓친 주문이 있다는 것을')).toHaveAttribute('data-state', 'open')
+  const c = wire(await stored(), 'opportunity').levels[0].checks[0]
+  expect(c.rejected).toHaveLength(1)
+  expect(c.evidence).toBeUndefined()
+  expect(p.errors).toEqual([])
+})
+
+test('F-PGO-03 직접 체크 · 체크 풀기 · 되돌리기 · 목표 고치기', async ({ browser }) => {
+  const p = await open(browser, HY, DESK)
+  await sheet(p)
+  const r = wrow(p, '일')
+  await r.click()
+  await chk(p, '맡은 사람을').locator('[data-test="goal-check-check"]').click()
+  await expect(chk(p, '맡은 사람을').locator('[data-test="goal-check-by"]')).toHaveText('내가 직접 체크했어요')
+  await chk(p, '언제 시작할지').locator('[data-test="goal-check-check"]').click()
+  await expect(r).toHaveAttribute('data-level', '1')
+  // the next level's checks come; the ones climbed are behind 「지난 단계」 — one taken back brings the wire down again
+  await T(p, 'goal-past').locator('summary').click()
+  await chk(p, '언제 시작할지').locator('[data-test="goal-check-uncheck"]').click()
+  await expect(r).toHaveAttribute('data-level', '0')
+  await T(p, 'goals-history').locator('summary').click()
+  const first = T(p, 'goals-history-item').first()
+  await expect(first).toContainText('체크를 풀었어요')
+  await first.locator('[data-test="goals-revert"]').click()
+  await expect(r).toHaveAttribute('data-level', '1')
+  await expect(T(p, 'goals-history-item').first()).toContainText('되돌렸어요')
+  await T(p, 'goals-history').scrollIntoViewIfNeeded()
+  await shot(p, 'f-pgo-03-history')
+  // a goal's numbers by hand: they are the person's now
+  await T(p, 'goal-edit').first().click()
+  await T(p, 'goal-form-now').fill('2.5')
+  await shot(p, 'f-pgo-03-goal-form')
+  await T(p, 'goal-form-save').click()
+  await expect(T(p, 'goal').first()).toContainText('2.5일')
+  await T(p, 'goal-add').click()
+  await T(p, 'goal-form-title').fill('두 팀이 같은 화면에서 견적을 본다')
+  await T(p, 'goal-form-save').click()
+  await expect(T(p, 'goal')).toHaveCount(3)
+  // changed somewhere else meanwhile: said, and the new state is on the screen
+  await T(p, 'goal-edit').last().click()
+  const g = await stored()
+  await p.route('**/api/threads/*/goals', (r) => (r.request().method() === 'GET' ? r.abort() : r.continue()))
+  await S.api(HY.token, `/threads/${PRJ}/goals/checks/${wire(g, 'way').levels[0].checks[0].id}`, { method: 'POST', body: { action: 'check' } })
+  await p.waitForTimeout(1000)
+  await p.unroute('**/api/threads/*/goals')
+  await T(p, 'goal-form-remove').click()
+  await expect(T(p, 'goals-error')).toContainText('그사이 목표가 바뀌어서 새로 불러왔어요')
+  expect((await stored()).goals).toHaveLength(3)
+  await T(p, 'goal-form-remove').click()
+  await expect.poll(async () => (await stored()).goals.length).toBe(2)
+  await expect(T(p, 'goal')).toHaveCount(2)
+  expect(p.errors).toEqual([])
+})
+
+test('F-PGO-04 대화 뒤의 칩 → 지금 값 확인 · 근거로 가기 · 체크를 풀까요', async ({ browser }) => {
+  await weeksOn()
+  const p = await open(browser, HY, DESK)
+  await p.goto(`/projects/${PRJ}`)
+  const box = p.locator('[data-test="chat-composer"] textarea').last()
+  await box.fill('지난주 평균이 1.8일이었어요. 구매팀장이 걱정하던 점에도 모두 답을 드렸어요. 다만 정한 회의는 지난주에 못 했어요.')
+  await box.press('Enter')
+  await expect.poll(() => calls.update.length, { timeout: 60_000, message: '대화가 끝난 뒤 목표를 다시 읽는다' }).toBe(1)
+  const chip = p.getByTestId('goals-change').last()
+  await expect(chip).toBeVisible({ timeout: 60_000 })
+  await expect(chip.getByTestId('goals-change-text')).toContainText('목표 · 확인할 것 3개')
+  await expect(chip.getByTestId('goals-change-undo')).toBeVisible()
+  await shot(p, 'f-pgo-04-chip')
+  await chip.getByTestId('goals-change-open').click()
+  await expect(T(p, 'goals-abacus')).toBeVisible()
+  const k = T(p, 'goal-kpi-ask')
+  await expect(k).toContainText('지금은 1.8일인가요?')
+  await k.locator('[data-test="goal-kpi-confirm"]').click()
+  await expect(k).toHaveCount(0)
+  await expect(T(p, 'goal').first()).toContainText('1.8일')
+  // a check that may hold no more: kept or taken off — the owner's word
+  await wrow(p, '팀').click()
+  await T(p, 'goal-past').locator('summary').click()
+  await expect(chk(p, '정한 것을 지켜요'), '한 번만 보인다').toHaveCount(1)
+  await expect(chk(p, '정한 것을 지켜요')).toContainText('체크를 풀까요?')
+  await shot(p, 'f-pgo-04-reopen')
+  await T(p, 'goal-check-reopen').click()
+  await expect(wrow(p, '팀')).toHaveAttribute('data-level', '2')
+  // where it was said: the room, at that message
+  await wrow(p, '이해관계자').click()
+  await chk(p, '구매팀장이 걱정하는 점마다').locator('[data-test="goal-check-where"]').click()
+  await expect(T(p, 'goals-sheet')).toHaveCount(0)
+  await expect(p.getByText('지난주 평균이 1.8일이었어요', { exact: false }).last()).toBeInViewport()
+  expect(p.errors).toEqual([])
+})
+
+test('F-PGO-05 함께하는 사람은 읽기만', async ({ browser }) => {
+  await weeksOn()
+  const p = await open(browser, HR, DESK)
+  const g = await panel(p)
+  await expect(g).toHaveAttribute('data-owner', '0')
+  await expect(g.locator('[data-test="goals-asks"]')).toContainText('주인이 확인해요')
+  await g.locator('[data-test="goals-open"]').click()
+  await wrow(p, '이해관계자').click()
+  await expect(chk(p, '영업팀과 구매팀이')).toContainText('주인이 확인해요')
+  await expect(T(p, 'goals-readonly')).toBeVisible()
+  for (const x of ['goal-check-confirm', 'goal-check-reject', 'goal-check-check', 'goal-check-uncheck', 'goal-edit', 'goal-add', 'goals-revert']) await expect(T(p, x), x).toHaveCount(0)
+  await shot(p, 'f-pgo-05-member')
+  const c = wire(await stored(), 'stakeholders').levels[3].checks[1]
+  const e = await S.api(HR.token, `/threads/${PRJ}/goals/checks/${c.id}`, { method: 'POST', body: { action: 'confirm' } }).catch((x) => x)
+  expect(e.status).toBe(403)
+  await wrow(p, '기회').click()
+  await T(p, 'goal-skills-find').click()
+  await expect(T(p, 'goal-skill')).toHaveCount(1)
+  await expect(T(p, 'goal-outside')).toHaveCount(0)
+  expect(p.errors).toEqual([])
+})
+
+test('F-PGO-06 멈춘 줄: 회사 스킬 → 바깥에 보낼 말 확인 → 후보 → 가져오기 확인', async ({ browser }) => {
+  test.setTimeout(180_000)
+  const p = await open(browser, HY, DESK)
+  const g = await panel(p)
+  const stuck = g.locator('[data-test="goals-row"][data-status="stuck"]')
+  await expect(stuck).toHaveCount(1)
+  await expect(stuck).toContainText('기회')
+  await expect(g.locator('[data-test="goals-counts"]')).toHaveText('3개 갖춤 · 3개 남음 · 1개 멈춤')
+  await shot(p, 'f-pgo-06-panel-stuck')
+  await stuck.click()
+  await expect(wrow(p, '기회')).toHaveAttribute('aria-expanded', 'true')
+  await T(p, 'goal-skills-find').click()
+  await expect(T(p, 'goal-need')).toHaveText(NEED.need)
+  await expect(T(p, 'goal-skill')).toContainText('한 장 자료와 이득 숫자를 함께 정리해요')
+  expect(outLog(), '누르기 전에는 밖으로 나간 것이 없다').toEqual([])
+  await shot(p, 'f-pgo-06-company')
+  // the words: shown, changeable; a name of this project does not go out
+  await T(p, 'goal-outside').click()
+  await expect(T(p, 'goal-words-input')).toHaveValue(NEED.query)
+  await expect(T(p, 'goal-words-input')).toBeFocused()
+  await shot(p, 'f-pgo-06-words')
+  await T(p, 'goal-words-input').fill(`${TITLE} one pager`)
+  await T(p, 'goal-words-send').click()
+  await expect(T(p, 'goal-skills-error')).toContainText('회사 밖으로 보내지 않아요')
+  expect(outLog()).toEqual([])
+  await T(p, 'goal-words-input').fill('one pager value case')
+  await T(p, 'goal-words-send').click()
+  await expect(T(p, 'goal-sent')).toHaveText('one pager value case')
+  const went = outLog()
+  expect(went[0]).toEqual({ url: 'https://skillsmp.com/api/v1/skills/search?q=one%20pager%20value%20case', method: 'GET', headers: ['Accept', 'User-Agent'], body: null })
+  expect(went.slice(1).every((x) => x.url.startsWith('https://raw.githubusercontent.com/example-org/agent-skills/main/skills/value-one-pager/SKILL.md'))).toBe(true)
+  const cand = (name) => T(p, 'goal-outside-skill').filter({ has: p.locator('b', { hasText: new RegExp(`^${name}$`) }) })
+  await expect(T(p, 'goal-outside-skill')).toHaveCount(3)
+  // a stranger's markup is only text
+  await expect(cand('value-one-pager')).toContainText('<img src=x')
+  expect(await p.evaluate(() => window.__pwned)).toBeUndefined()
+  // no licence: not brought in, only opened on GitHub
+  await expect(cand('pitch-writer')).toHaveAttribute('data-importable', '0')
+  await expect(cand('pitch-writer').locator('[data-test="goal-import"]')).toHaveCount(0)
+  await expect(cand('pitch-writer').locator('[data-test="goal-outside-blocked"]')).toHaveText('라이선스 표시가 없어서 가져올 수 없어요')
+  await expect(cand('pitch-writer').locator('[data-test="goal-open-github"]')).toHaveAttribute('href', 'https://github.com/someone/pitch-writer')
+  await expect(cand('deck-helper').locator('[data-test="goal-outside-blocked"]')).toContainText('확인이 필요해요')
+  await T(p, 'goal-outside-warn').scrollIntoViewIfNeeded()
+  await shot(p, 'f-pgo-06-results')
+  // the confirmation: Escape closes only it, and nothing was brought in
+  await cand('value-one-pager').locator('[data-test="goal-import"]').click()
+  await expect(T(p, 'goal-import-sheet')).toContainText('MIT')
+  await shot(p, 'f-pgo-06-import-confirm')
+  await p.keyboard.press('Escape')
+  await expect(T(p, 'goal-import-sheet')).toHaveCount(0)
+  await expect(T(p, 'goals-sheet')).toBeVisible()
+  const got = () => S.q(`select * from pro_folders where tenant_id=$1 and settings->'origin' is not null`, [TENANT])
+  expect(await got()).toHaveLength(0)
+  await cand('value-one-pager').locator('[data-test="goal-import"]').click()
+  await T(p, 'goal-import-ok').click()
+  await expect(T(p, 'goal-import-done')).toBeVisible({ timeout: 60_000 })
+  await shot(p, 'f-pgo-06-imported')
+  const [f] = await got()
+  expect(f.settings.origin).toMatchObject({ full: REPO_OUT, dir: 'skills/value-one-pager', state: 'done' })
+  const names = fs.readdirSync(f.repo_path).filter((x) => x !== '.git').sort()
+  expect(names, '그 폴더와 저장소의 라이선스만 온다').toEqual(['LICENSE', 'SKILL.md', 'template.md'])
+  // nobody else sees it until its owner shares it
+  const theirs = await S.api(HR.token, '/folders')
+  expect((theirs.folders || theirs).some((x) => x.slug === f.slug)).toBe(false)
+  await T(p, 'goal-import-done').click()
+  await expect(p).toHaveURL(new RegExp(`/folders/${f.slug}$`))
+  // 「써 보기」: into the composer, not sent
+  const n = async () => (await S.q(`select count(*)::int as n from pro_messages where thread_id=$1 and role='user'`, [PRJ]))[0].n
+  const before = await n()
+  await sheet(p)
+  await wrow(p, '기회').click()
+  await T(p, 'goal-skills-find').click()
+  // (the one just brought in is a skill of this person's now: offered beside the company's)
+  await expect(T(p, 'goal-skill')).toHaveCount(2)
+  await p.locator('[data-test="goal-skill"][data-name="proposal-draft"] [data-test="goal-skill-use"]').click()
+  await expect(T(p, 'goals-sheet')).toHaveCount(0)
+  await expect(p.locator('[data-test="chat-composer"] textarea').last()).toHaveValue(new RegExp(`proposal-draft.*${NEED.need}`))
+  expect(await n()).toBe(before)
+  expect(p.errors).toEqual([])
+})
+
+test('F-PGO-07 자판만으로 열고 · 옮기고 · 확인하고 · 닫는다', async ({ browser }) => {
+  await weeksOn()
+  const p = await open(browser, HY, DESK)
+  const g = await panel(p)
+  await g.locator('[data-test="goals-toggle"]').focus()
+  await tabTo(p, '[data-test="goals-open"]')
+  await p.keyboard.press('Enter')
+  await expect(T(p, 'goals-abacus')).toBeVisible()
+  expect(await p.evaluate(() => !!document.activeElement.closest('[data-test="goals-sheet"]'))).toBe(true)
+  await tabTo(p, '[data-test="abacus-row"]')
+  await p.keyboard.press('Home')
+  await expect(wrow(p, '기회')).toBeFocused()
+  await p.keyboard.press('ArrowDown')
+  await expect(wrow(p, '이해관계자')).toBeFocused()
+  await expect(wrow(p, '이해관계자')).toHaveAttribute('aria-expanded', 'true')
+  await shot(p, 'f-pgo-07-focus')
+  await tabTo(p, '[data-test="goal-check-confirm"]')
+  await p.keyboard.press('Enter')
+  await expect(chk(p, '영업팀과 구매팀이')).toHaveAttribute('data-state', 'done')
+  // the focus stays in the sheet, whatever button went away
+  await p.keyboard.press('Tab')
+  expect(await p.evaluate(() => !!document.activeElement.closest('[data-test="goals-sheet"]'))).toBe(true)
+  await p.keyboard.press('Escape')
+  await expect(T(p, 'goals-sheet')).toHaveCount(0)
+  await expect.poll(() => p.evaluate(() => document.activeElement?.dataset?.test || '')).toMatch(/^(goals-open|pile)$/)
+  expect(p.errors).toEqual([])
+})
+
+test('F-PGO-08 휴대폰 390(밝은): 패널 · 줄 아래 펼침 · 넘치지 않음', async ({ browser }) => {
+  await weeksOn()
+  const p = await open(browser, HY, PHONE)
+  const g = await panel(p)
+  await expect(g).toHaveAttribute('data-place', 'pile')
+  await noSideScroll(p)
+  await shot(p, 'f-pgo-08-phone-panel')
+  await g.locator('[data-test="goals-open"]').click()
+  await expect(T(p, 'goals-abacus')).toBeVisible()
+  await noSideScroll(p)
+  await shot(p, 'f-pgo-08-phone-abacus')
+  await wrow(p, '이해관계자').click()
+  const d = await T(p, 'goal-detail').boundingBox(), r = await wrow(p, '이해관계자').boundingBox()
+  expect(d.y).toBeGreaterThanOrEqual(r.y + r.height - 1)
+  expect(d.x + d.width).toBeLessThanOrEqual(390.5)
+  await shot(p, 'f-pgo-08-phone-detail')
+  await chk(p, '영업팀과 구매팀이').locator('[data-test="goal-check-confirm"]').click()
+  await expect(chk(p, '영업팀과 구매팀이')).toHaveAttribute('data-state', 'done')
+  await wrow(p, '기회').click()
+  await T(p, 'goal-skills-find').click()
+  await T(p, 'goal-outside').click()
+  await noSideScroll(p)
+  await expect(T(p, 'goal-words-send')).toBeInViewport({ ratio: 1 })
+  await shot(p, 'f-pgo-08-phone-words')
+  expect(p.errors).toEqual([])
+})
+
+test('F-PGO-09 밤 테마: 글이 또렷하다', async ({ browser }) => {
+  await weeksOn()
+  const p = await open(browser, HY, DESK, { theme: 'dark' })
+  const g = await panel(p)
+  expect(await inkOn(p, g.locator('[data-test="goals-counts"]'))).toBeGreaterThan(4.5)
+  await shot(p, 'f-pgo-09-night-panel')
+  await g.locator('[data-test="goals-open"]').click()
+  await wrow(p, '기회').click()
+  for (const x of [wrow(p, '기회').locator('[data-test="abacus-level"]'), T(p, 'goal-check-text').first(), T(p, 'goal-skills').locator('small').first()]) expect(await inkOn(p, x)).toBeGreaterThan(4.5)
+  await shot(p, 'f-pgo-09-night-sheet')
+  const m = await open(browser, HY, PHONE, { theme: 'dark' })
+  await sheet(m)
+  await wrow(m, '이해관계자').click()
+  expect(await inkOn(m, T(m, 'goal-check-text').first())).toBeGreaterThan(4.5)
+  await shot(m, 'f-pgo-09-night-phone')
+  expect([...p.errors, ...m.errors]).toEqual([])
+})
+
+test('F-PGO-10 대화에서 찾은 초안은 사람이 정하기 전까지 초안이다', async ({ browser }) => {
+  fillFinds.add('견적 화면 고치기')
+  FOUND = await project('견적 화면 고치기', Object.values(SAID))
+  const p = await open(browser, HY, DESK)
+  const g = await panel(p, FOUND)
+  await expect(g.locator('[data-test="goals-draft"]')).toBeVisible({ timeout: 30_000 })
+  await shot(p, 'f-pgo-10-found')
+  const kept = await stored(FOUND)
+  expect([kept.goals.length, kept.draft.goals.length]).toEqual([0, 2])
+  await g.locator('[data-test="goals-draft"]').click()
+  await expect(T(p, 'recap-goal')).toHaveCount(2)
+  await p.keyboard.press('Escape')
+  expect((await stored(FOUND)).goals).toHaveLength(0)
+  const g2 = await panel(p, FOUND)
+  await g2.locator('[data-test="goals-draft"]').click()
+  await T(p, 'goals-keep').click()
+  await expect(T(p, 'goals-abacus')).toBeVisible()
+  expect((await stored(FOUND)).goals).toHaveLength(2)
+  expect(p.errors).toEqual([])
+})
+
+test('F-PGO-11 영문판: 화면 글자가 영어다', async ({ browser }) => {
+  await weeksOn()
+  const p = await open(browser, HY, DESK, { lang: 'en' })
+  await S.api(HY.token, '/me/lang', { method: 'PUT', body: { lang: 'en' } })
+  try {
+    const g = await panel(p)
+    await expect(g.locator('[data-test="goals-counts"]')).toHaveText('3 reached · 3 to go · 1 stuck')
+    await g.locator('[data-test="goals-open"]').click()
+    await wrow(p, 'Stakeholders').click()
+    await expect(wrow(p, 'Stakeholders').locator('[data-test="abacus-level"]')).toHaveText('Involved')
+    // (a wire's name is never broken inside a word)
+    const broken = await p.locator('.wn').evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().height > 24 * e.textContent.trim().split(/\s+/).length).map((e) => e.textContent))
+    expect(broken).toEqual([])
+    await shot(p, 'f-pgo-11-english')
+    // what is left in Korean is the project's own words (data-no-i18n), not the app's
+    const left = await T(p, 'goals-sheet').evaluate((el) => {
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), out = []
+      while (w.nextNode()) { const n = w.currentNode; if (/[가-힣]/.test(n.data) && !n.parentElement.closest('[data-no-i18n]')) out.push(n.data.trim()) }
+      return out
+    })
+    expect(left).toEqual([])
+  } finally { await S.api(HY.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } }) }
+  expect(p.errors).toEqual([])
+})
+
+test('F-PGO-12 넓은 화면의 오른쪽 목록: 원칙과 마일스톤 사이 · 낮으면 접혀 한 줄 요약', async ({ browser }) => {
+  await weeksOn()
+  const p = await open(browser, HY, { ...DESK, viewport: { width: 1728, height: 1117 } })
+  const g = await panel(p)
+  await expect(g).toHaveAttribute('data-place', 'list')
+  await expect(g.locator('[data-test="goals-row"]')).toHaveCount(4)
+  const y = async (sel) => (await p.locator(`[data-testid="artifact-list"] ${sel}`).boundingBox()).y
+  expect(await y('[data-testid="principles-toggle"]')).toBeLessThan(await y('[data-test="goals-toggle"]'))
+  expect(await y('[data-test="goals-toggle"]')).toBeLessThan(await y('[data-test="milestones-toggle"]'))
+  const a = await p.locator('[data-testid="artifact-list"]').boundingBox()
+  for (const r of await g.locator('[data-test="goals-row"]').all()) { const b = await r.boundingBox(); expect(b.x + b.width).toBeLessThanOrEqual(a.x + a.width + 0.5) }
+  await shot(p, 'f-pgo-12-list-1728')
+  const q = await open(browser, HY, { ...DESK, viewport: { width: 1440, height: 800 } })
+  const g2 = await panel(q)
+  await g2.locator('[data-test="goals-toggle"]').click()
+  await expect(g2.locator('[data-test="goals-summary"]')).toHaveText('3 갖춤 · 3 남음 · 1 멈춤')
+  await shot(q, 'f-pgo-12-list-folded-1440')
+  expect([...p.errors, ...q.errors]).toEqual([])
+})

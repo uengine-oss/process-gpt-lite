@@ -13,12 +13,13 @@
 // 좋겠고」): their faces, 「초대」, 「대화방」. A project's room has the list before any file (src/artifactScope.js artifactLayout room).
 // Between the principles and the people, the project's milestones (ProjectMilestones.vue — 2026-12-06 change project-milestones: 「프로젝트 원칙,
 // 사람, 산출물 이렇게 나오는 그쪽 패널에」): its key dates in date order; a chip's 「마일스톤 보기」 unfolds a folded list to show them.
-// The three groups fold (2026-12-08 녹화 — 「이 산출물 패널 보면 이게 너무 좁아, 이거 너무 작아 … 이런 걸 좀 접을 수 있게 하면 좋을까? … 이
+// Between the principles and the milestones, the project's goals (ProjectGoals.vue — 2026-12-26 change project-goals-alignment).
+// These groups fold (2026-12-08 녹화 — 「이 산출물 패널 보면 이게 너무 좁아, 이거 너무 작아 … 이런 걸 좀 접을 수 있게 하면 좋을까? … 이
 // 산출물 폴더를 좀 크게」 — change project-panel-files-room, src/panelFolds.js): each head folds its group to one row with what it holds
 // (the plan's purpose · the next date · the first faces) and opens it again, remembered in this browser; before the person chooses, the
-// principles and the milestones are open and the people folded. The files take what height is left, and when that is less than a few rows
-// on a short page, the groups fold for them — the people, then the milestones, then the principles — never one the person opened.
-// 「크게 보기」 on the files' head folds the three at once; pressed again, they are as they were.
+// principles, the goals and the milestones are open and the people folded. The files take what height is left, and when that is less than a few rows
+// on a short page, the groups fold for them — the people, then the milestones, then the goals, then the principles — never one the person opened.
+// 「크게 보기」 on the files' head folds them all at once; pressed again, they are as they were.
 import { ref, computed, watch, markRaw, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
@@ -31,6 +32,8 @@ import DriveSyncBand from './DriveSyncBand.vue'
 // a drive-sync press that went to Google's screen first: back in its project, a folded list unfolds for its band (src/driveSyncResume.js)
 import { waiting as driveSyncWaiting } from '../driveSyncResume.js'
 import ProjectMilestones from './ProjectMilestones.vue'
+// the project's goals, over the milestones they lead to (change project-goals-alignment)
+import ProjectGoals from './ProjectGoals.vue'
 // a project's files as folders — drill down, hand a folder to someone of the project (2026-12-07 change project-folder-view-handover)
 import FolderView from './FolderView.vue'
 import { foldersFor, startOf } from '../folderView.js'
@@ -100,14 +103,20 @@ const grouped = computed(() => principles.value || room.value)
 const big = computed(() => isBig(app.panelFolds))
 const bigToggle = () => app.toggleBigFiles()
 // The files' room on a short page: the panel's height (top 84 · 28 under it — the CSS below), what the groups take open and folded, the files'
-// rows wanted (up to MIN_FILE_ROWS) → which groups fold for them (people → milestones → principles; never the person's, never one being used)
+// rows wanted (up to MIN_FILE_ROWS) → which groups fold for them (people → milestones → goals → principles; never the person's, never one being used)
 const BOTTOM = 28
 const asideEl = ref(null)
 const rowsEl = ref(null)
 const planEl = ref(null)
+const goalRef = ref(null)
 const msRef = ref(null)
 const memRef = ref(null)
 let seen = {}
+// folded heads that follow one another stand as one block, without the line between them (four groups' heads would cost the files a row)
+const foldedNow = (k) => foldedOf(k, { chosen: app.panelFolds.chosen, auto: app.panelAuto })
+const tight = computed(() => ({ milestones: foldedNow('goals') && foldedNow('milestones'), members: foldedNow('milestones') && foldedNow('members') }))
+const TIGHT = 19
+const BODY = { goals: '[data-test="goals-body"]', milestones: '[data-test="milestones-body"]', members: '[data-test="project-members-body"]' }
 const elOf = (c) => { const e = c?.$el || c; return e && e.nodeType === 1 ? e : null }
 function measure() {
   const aside = asideEl.value
@@ -117,16 +126,19 @@ function measure() {
   const keep = []
   const sections = []
   let now = 0
-  for (const [key, el] of [['plan', planEl.value], ['milestones', elOf(msRef.value)], ['members', elOf(memRef.value)]]) {
+  for (const [key, el] of [['plan', planEl.value], ['goals', elOf(goalRef.value)], ['milestones', elOf(msRef.value)], ['members', elOf(memRef.value)]]) {
     if (!el) continue
+    // (a folded head's height is taken as if its line were there — autoFolds itself takes the line off: what folds never depends on what is
+    // folded now, or it would flip to and fro)
     // (the plan's row is folded away whole — its head is the panel's; a group's head stays)
-    const body = key === 'plan' ? el : el.querySelector(`[data-test="${key === 'milestones' ? 'milestones-body' : 'project-members-body'}"]`)
-    const h = el.getBoundingClientRect().height
+    const body = key === 'plan' ? el : el.querySelector(BODY[key])
+    const css = getComputedStyle(el)
+    const h = el.getBoundingClientRect().height + (parseFloat(css.marginTop) || 0) + (parseFloat(css.marginBottom) || 0)
     const open = !body || getComputedStyle(body).display !== 'none'
-    seen[key] = { ...(seen[key] || {}), [open ? 'open' : 'folded']: h }
+    seen[key] = { ...(seen[key] || {}), [open ? 'open' : 'folded']: open || !tight.value[key] ? h : h + TIGHT }
     now += h
     if (el.contains(document.activeElement)) keep.push(key)
-    sections.push({ key, open: seen[key].open ?? h, folded: seen[key].folded ?? (key === 'plan' ? 0 : 40) })
+    sections.push({ key, open: seen[key].open ?? h, folded: seen[key].folded ?? (key === 'plan' ? 0 : 51), ...(key in tight.value ? { tight: TIGHT } : {}) })
   }
   const fixed = aside.offsetHeight - rows.offsetHeight - now
   const first = rows.querySelector('.roww, [data-test="folder-tile"], [data-test="pile-item"]')
@@ -187,19 +199,21 @@ watch(() => [app.panelFolds, items.value.length, app.artifactView], schedule, { 
           <Icon name="chevron" :size="13" class="pgo" />
         </button>
       </div>
+      <!-- the project's goals: where each wire stands against the next milestone -->
+      <ProjectGoals v-if="room" ref="goalRef" :thread="project" place="list" />
       <!-- the project's milestones: its key dates in date order (pressed: where it was said) -->
-      <ProjectMilestones v-if="room" ref="msRef" :thread="project" place="list" />
+      <ProjectMilestones v-if="room" ref="msRef" :class="{ tight: tight.milestones }" :thread="project" place="list" />
       <!-- the project's people: faces · 초대 · 대화방 (with what sharing the room means) -->
-      <ProjectMembers v-if="room" ref="memRef" :thread="project" place="list" />
+      <ProjectMembers v-if="room" ref="memRef" :class="{ tight: tight.members }" :thread="project" place="list" />
       <div class="head outs" data-testid="outputs-head"><span class="title">산출물</span><small class="n" data-testid="artifact-count">{{ items.length }}</small>
         <span class="hsp" />
         <!-- 폴더로 · 최근 순으로 -->
         <button v-if="foldersOk && items.length" class="vt press" data-testid="artifact-view-toggle" :data-view="app.artifactView" :aria-pressed="app.artifactView === 'folders'"
           :title="app.artifactView === 'folders' ? '최근 순으로 보기' : '폴더로 보기'" :aria-label="app.artifactView === 'folders' ? '최근 순으로 보기' : '폴더로 보기'" @click="viewToggle">
           <Icon :name="app.artifactView === 'folders' ? 'list' : 'folder'" :size="14" /><span>{{ app.artifactView === 'folders' ? '최근 순' : '폴더' }}</span></button>
-        <!-- 크게 보기: the three groups over the files folded at once — pressed again, as they were -->
+        <!-- 크게 보기: the groups over the files folded at once — pressed again, as they were -->
         <button v-if="items.length" class="vt big press" :class="{ on: big }" data-testid="artifact-big" :aria-pressed="big"
-          :title="big ? '원칙 · 마일스톤 · 사람을 접기 전으로 되돌려요' : '원칙 · 마일스톤 · 사람을 한꺼번에 접어 산출물을 크게 봐요'" @click="bigToggle">
+          :title="big ? '원칙 · 목표 · 마일스톤 · 사람을 접기 전으로 되돌려요' : '원칙 · 목표 · 마일스톤 · 사람을 한꺼번에 접어 산출물을 크게 봐요'" @click="bigToggle">
           <Icon :name="big ? 'shrink' : 'expand'" :size="13" /><span>크게 보기</span></button></div>
       <!-- 구글 드라이브 동기화 띠(server lib/driveSync.js) -->
       <DriveSyncBand v-if="room && !app.forkNow" :thread="project" place="list" />
@@ -285,6 +299,7 @@ watch(() => [app.panelFolds, items.value.length, app.artifactView], schedule, { 
 .find input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; font: inherit; font-size: 13.5px; color: var(--text-primary); }
 .find input::placeholder { color: var(--text-tertiary); }
 .rows { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; overflow-x: hidden; overscroll-behavior: contain; }
+.tight.tight { margin-top: 2px; padding-top: 0; border-top: 0; }
 .rail .rows { margin-top: 8px; align-items: center; gap: 6px; }
 .roww { position: relative; display: flex; align-items: center; min-width: 0; border-radius: 14px; }
 .roww:hover { background: var(--field-bg); }

@@ -698,6 +698,9 @@ function fillMilestones(user, project, c, card, deps = {}) {
   import('./projectMilestones.js').then((M) => M.fillOnce({ user, threadId: project.id, start: { card, mail }, ...(deps.milestoneCall ? { call: deps.milestoneCall } : {}),
     ...(deps.milestoneDeps ? { deps: deps.milestoneDeps } : {}) }))
     .catch((e) => console.warn('[chat-project] milestones', e.message))
+    // 프로젝트 목표(lib/projectGoals.js): then a draft of the goals from the same material, when it clearly holds them (deps.goals: false — not asked)
+    .then(() => deps.goals !== false && import('./projectGoals.js').then((G) => G.fillOnce({ user, threadId: project.id, start: { card, mail }, ...(deps.goalsCall ? { call: deps.goalsCall } : {}), ...(deps.milestoneDeps ? { deps: deps.milestoneDeps } : {}) })))
+    .catch((e) => console.warn('[chat-project] goals', e.message))
 }
 
 // POST /project-offers/:id/decline → the card says so; nothing is made. A card whose 「만들기」 claim went stale (no project made) can be closed too.

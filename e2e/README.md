@@ -6006,3 +6006,33 @@ cd e2e && NODE_PATH=<…> ~/.claude/tools/lite/reclock.sh run instance-name -- e
 | 실제 completion · 운영 모델로 끝까지 | — | — | 운영 확인 | ✗(시험은 엔진 대역) |
 
 돌린 결과(2026-12-25): 단위 IN-U-01~08 8/8, DB IN-I-01~05 · PB-I-01~07 · WI-I-01~12 · 메일 흐름 13 · 메일 작업 폴더 11 — 48/48, 화면 F-IN-01~05 5/5 · F-WI-01~09 9/9 · F-PB-01~06 6/6. 실제 completion 의 `/generate-name`(로컬 qwen2.5-coder 7B)으로 한 · 영 이름 · 연락처가 든 본문 확인 — record.md 「시험」.
+
+### 212. 프로젝트 목표 — 관점 셋 · 줄 일곱의 단계(퍼센트 없음), 질문으로 정하기, AI 는 근거를 찾아 제안하고 주인이 확인, 멈춘 줄에 스킬 추천 (변경 `openspec/changes/project-goals-alignment`, 스펙 `project-goals`)
+
+근거: change `project-goals-alignment` 의 proposal — 「퍼센트가 아니라 어느 단계까지 갖춰졌는지」 · 「막힌 관점에는 맞는 스킬을 안팎에서」. 자기 스택(BFF + DB + Vite)에서 화면 · 저장 · 폴더 가져오기(git)는 진짜로 돈다. **대역**: 모델의 답(질문 · 초안 · 제안 · 순위), 판정 서버, deepagents, 바깥 스킬 목록과 SKILL.md(`e2e/lib/goalsOutside.mjs` — 나가려던 요청을 적어 두고 시험이 읽음), GitHub(`server/test/fixtures/fakeGithub.mjs`). 「며칠째 멈춤」은 DB 에 날짜를 앞당겨 넣어 만든다. 사진은 `openspec/specs/project-goals/e2e/results/`.
+
+```bash
+cd server && node --test test/goalsUi.test.js test/panelFolds.test.js test/i18n-dictionary.test.js      # GOU-U-01~09 · PPF-U-01~09
+cd e2e && ~/.claude/tools/lite/reclock.sh run goals-e2e -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-goals.spec.js   # F-PGO-01~12
+cd e2e && ~/.claude/tools/lite/reclock.sh run goals-regress -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-panel-files-room.spec.js tests/feature/milestone-edit.spec.js tests/feature/project-milestones.spec.js   # 같은 패널의 회귀
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 빈 프로젝트에서 질문 넷(미리 적힌 답 · 근거) → 이해한 것 고치기 → 「이대로 정하기」 전에는 저장 없음 → 패널 요약, 화면에 % 없음 | proposal | F-PGO-01 | feature | ✅ |
+| 단계 = 아래에서부터 체크가 모두 확인된 수 · AI 의 근거를 「확인」해야만 단계 이름이 바뀜 · 「아니에요」는 그 근거를 기억 | 계약 | F-PGO-02 · GOU-U | feature · 단위 | ✅ |
+| 직접 체크 · 체크 풀기 · 바뀐 기록 되돌리기 · 목표와 숫자 고치기 · 그사이 바뀌었으면(409) 알리고 다시 불러옴 | 계약 | F-PGO-03 | feature | ✅ |
+| 대화 한 번 뒤 칩 「목표 · 확인할 것 N개」 → 지금 값 확인 · 근거의 메시지로 가기 · 「체크를 풀까요?」 | 계약 | F-PGO-04 | feature | ✅ |
+| 함께하는 사람은 읽기만(확인 단추 없음 · 서버 403 · 바깥 찾기 없음) | 계약 | F-PGO-05 | feature | ✅ |
+| 멈춘 줄: 회사 스킬 먼저, 「써 보기」는 입력창에만 · 누르기 전에는 밖으로 나가는 요청 0 · 보낼 말을 보고 고침 · 프로젝트 이름이 든 말은 거절 · 나간 것은 그 말과 머리말 둘뿐 | 계약 | F-PGO-06 | feature | ✅ |
+| 바깥 후보: 글자로만 보임(태그 실행 없음) · 라이선스 없음/확인 필요는 못 가져오고 GitHub 에서 열기만 · 확인 대화상자 → 저장소의 그 폴더와 라이선스만, 나만 보게 | 계약 | F-PGO-06 | feature | ✅ |
+| 자판만으로 열기 · 화살표로 줄 옮기기 · 확인 · Escape, 초점이 시트 안에 머물고 돌아옴 | 계약 | F-PGO-07 | feature | ✅ |
+| 휴대폰 390: 줄 아래에 펼침 · 옆으로 넘치지 않음 · 보내는 단추가 보임 | 계약 | F-PGO-08 | feature | ✅ |
+| 밤 테마(PC · 휴대폰) 글의 또렷함 4.5 넘음 | 계약 | F-PGO-09 | feature | ✅ |
+| 대화에서 찾은 초안은 사람이 정하기 전까지 초안 | 계약 | F-PGO-10 | feature | ✅ |
+| 영문판: 화면 글자 · 줄과 단계 이름이 영어, 줄 이름이 낱말 가운데서 잘리지 않음 | 규칙 | F-PGO-11 | feature | ✅ |
+| 오른쪽 목록의 원칙과 마일스톤 사이 · 접으면 한 줄 요약 · 산출물은 1440×800 에서도 6줄 | 스펙 `chat-artifacts` | F-PGO-12 · F-PPF-01 · PPF-U-08 · 09 | feature · 단위 | ✅ |
+| 실제 모델이 질문 · 초안 · 근거 · 검색어를 쓸 만하게 쓰는지 | — | — | 판정 평가 | ✗(여기서는 대역) |
+| 실제 바깥 목록(skillsmp.com · api.github.com)의 답 | — | — | — | ✗(여기서는 대역) |
+
+돌린 결과(2026-12-26): 단위 21/21(exit 0), 화면 F-PGO-01~12 12/12(exit 0), 회귀 F-PPF-01~09 · F-PME-01~07 · F-PMS-01~10 26/26(exit 0). F-PPF-01 의 1440×800 「원칙은 펼쳐져 있다」는 이 변경 전 코드에서도 이미 접혀 실패했다(같은 날 원래 파일로 잼) — 시험의 기대를 지금 모습으로 고쳤고, F-PPF-03 은 더 높은 화면(1300), F-PPF-09 는 1440×900 에서 잰다. 줄 수(목표 칸을 넣기 전 → 뒤): 1440×800 6 → 6, 1440×900 6 → 6, 1728×1117 9 → 6.

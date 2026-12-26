@@ -1,0 +1,33 @@
+/* 프로젝트 목표 — what the panel's group (components/ProjectGoals.vue), the sheet (ProjectGoalsSheet.vue) and its parts (components/goals/) share.
+   Everything is under .pgl-goals. Amber is 「멈춤」, violet is what the AI found, green is confirmed, the ring is the level the next milestone wants. */
+.pgl-goals { --g-stuck: #ffb866; --g-stuck-bg: rgba(255, 160, 40, .16); --g-stuck-bead: #f0932b; --g-ok: #7fe0a0; --g-ring: #8cc4ff; --g-ai: #cbbfff; --g-ai-bg: rgba(140, 120, 255, .18);
+  --g-soft: rgba(245, 245, 247, .72); --g-paper: #242427; --g-line: rgba(255, 255, 255, .26); --g-bead: rgba(255, 255, 255, .06); --g-rim: rgba(255, 255, 255, .42); word-break: keep-all; }
+:root[data-theme="light"] .pgl-goals { --g-stuck: #9a4300; --g-stuck-bg: rgba(255, 149, 0, .17); --g-stuck-bead: #d97706; --g-ok: #0b7a43; --g-ring: #005AD7; --g-ai: #4a36c9; --g-ai-bg: rgba(124, 104, 255, .1);
+  --g-soft: rgba(29, 29, 31, .68); --g-paper: #fff; --g-line: rgba(29, 29, 31, .22); --g-bead: #f3f6fa; --g-rim: rgba(29, 29, 31, .4); }
+.pgl-goals button:focus-visible, .pgl-goals a:focus-visible, .pgl-goals input:focus-visible, .pgl-goals textarea:focus-visible, .pgl-goals select:focus-visible, .pgl-goals summary:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.pgl-goals button:disabled { opacity: .5; cursor: default; }
+.pgl-goals .b { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 32px; padding: 0 14px; border-radius: 18px; font-size: 13px; font-weight: 500; color: var(--text-primary); background: rgba(127, 127, 127, .16); white-space: nowrap; text-decoration: none; }
+.pgl-goals .b.go { color: var(--ink-inverse); background: var(--ink); }
+.pgl-goals .b.del { color: var(--color-error); }
+.pgl-goals .b.wide { width: 100%; min-height: 38px; }
+.pgl-goals .b.lg { min-height: 40px; padding: 0 18px; border-radius: 20px; font-size: 14px; }
+.pgl-goals .ln { display: inline-flex; align-items: center; gap: 3px; min-height: 24px; font-size: inherit; color: var(--link); text-decoration: underline; text-underline-offset: 2px; text-align: left; }
+.pgl-goals input:not([type=checkbox]), .pgl-goals textarea, .pgl-goals select { width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid var(--g-line); border-radius: 12px; background: var(--g-paper); color: var(--text-primary); font: inherit; font-size: 14px; padding: 8px 11px; color-scheme: light dark; }
+.pgl-goals textarea { resize: vertical; line-height: 1.5; field-sizing: content; min-height: 5.6em; }
+.pgl-goals .fl { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; color: var(--g-soft); }
+.pgl-goals .note { margin: 0; display: flex; gap: 5px; font-size: 12.5px; line-height: 1.5; color: var(--g-soft); }
+.pgl-goals .note svg { flex: none; margin-top: 2px; }
+.pgl-goals .note.warn { color: var(--g-stuck); }
+.pgl-goals .bad { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--color-error); }
+.pgl-goals .acts { display: flex; justify-content: flex-end; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pgl-goals .acts > .sp { flex: 1; }
+.pgl-goals .spin { flex: none; display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--g-line); border-top-color: var(--text-primary); animation: g-spin .9s linear infinite; }
+@keyframes g-spin { to { rotate: 360deg; } }
+.pgl-goals .quote { margin: 6px 0; padding: 8px 12px; border-radius: 12px; font-size: 13px; line-height: 1.5; color: var(--text-primary); background: var(--g-ai-bg); overflow-wrap: anywhere; }
+.pgl-goals .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 760px) {
+  .pgl-goals .b { min-height: 38px; border-radius: 19px; }
+  .pgl-goals .ln { min-height: 32px; }
+  .pgl-goals input:not([type=checkbox]), .pgl-goals textarea, .pgl-goals select { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .pgl-goals .spin { animation-duration: 3s; } }

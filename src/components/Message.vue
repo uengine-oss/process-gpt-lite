@@ -311,6 +311,14 @@ async function undoMilestone() {
   planErr.value = ''
   try { await app.revertMilestone(props.msg.thread_id, { chipId: props.msg.id }) } catch (e) { planErr.value = e.message } finally { planBusy.value = false }
 }
+// a change of the project's goals, or what the AI found for them after a turn (server lib/projectGoals.js — content.goalsChange {rowId, n:
+// how many to confirm, gone?, undone?}): only the owner changes goals, so only the owner takes one back (its proposals go, nothing confirmed does)
+const mayUndoGoals = computed(() => { const p = app.projects.find((x) => x.id === props.msg.thread_id); return !!p && !p.member })
+async function undoGoals() {
+  planBusy.value = true
+  planErr.value = ''
+  try { await app.revertGoals(props.msg.thread_id, { chipId: props.msg.id }) } catch (e) { planErr.value = e.message } finally { planBusy.value = false }
+}
 // 「지금 반영하기」(server lib/projectNote.js offerApply): the words kept as a principle only run now — the chip turns 「반영을 시작했어요」 when the
 // server takes it (its message comes back on the live line); pressed already, here or on another screen, it says so
 async function applyPlan() {
@@ -754,6 +762,16 @@ onMounted(async () => {
         <!-- (a change whose row left the history — more than 20 changes since — cannot be taken back: no button) -->
         <button v-else-if="!c.milestoneChange.gone && mayUndoMilestone" class="pbtn press" :disabled="planBusy" data-testid="milestone-change-undo" @click="undoMilestone">되돌리기</button>
         <button class="pbtn press" data-testid="milestone-change-open" @click="app.showMilestones(msg.thread_id)">마일스톤 보기</button>
+      </span>
+      <small v-if="planErr" class="aerr">{{ planErr }}</small>
+    </div>
+    <!-- the project's goals (server lib/projectGoals.js): what changed or what waits for the owner's word, and 「목표 보기」 (the sheet) -->
+    <div v-else-if="msg.kind === 'chip' && c.goalsChange" class="chip planchg" data-testid="goals-change" :data-count="c.goalsChange.n || 0">
+      <Icon name="goal" :size="16" /> <span class="ct" data-testid="goals-change-text" data-no-i18n>{{ c.goalsChange.text || c.text }}</span>
+      <span class="pacts">
+        <small v-if="c.goalsChange.undone" class="pdone" data-testid="goals-change-undone">되돌렸어요</small>
+        <button v-else-if="c.goalsChange.rowId && !c.goalsChange.gone && mayUndoGoals" class="pbtn press" :disabled="planBusy" data-testid="goals-change-undo" @click="undoGoals">되돌리기</button>
+        <button class="pbtn press" data-testid="goals-change-open" @click="app.showGoals(msg.thread_id)">목표 보기</button>
       </span>
       <small v-if="planErr" class="aerr">{{ planErr }}</small>
     </div>

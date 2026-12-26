@@ -1,0 +1,133 @@
+// 프로젝트 목표 — what the panel and its sheet compute from GET /threads/:id/goals (server lib/projectGoals.js keeps the goals, the wires' levels
+// and their checkpoints; ProjectGoals.vue · ProjectGoalsSheet.vue show them — change project-goals-alignment). Pure: a wire's level and beads,
+// where each wire stands against the next milestone (갖춤 · 남음 · 멈춤 — stuck first), the counts' words, a KPI's numbers, the document an edit
+// sends back. A level is a name, never a percentage: nothing here divides.
+import { dayLabel, badgeOf, localDay } from './milestones.js'
+import { josa } from './josa.js'
+
+export const VIEWS = ['customer', 'solution', 'work']
+const VIEW_NAME = { customer: ['고객', 'Customer'], solution: ['해결책', 'Solution'], work: ['일하는 방식', 'Way of working'] }
+export const viewName = (key, en = false) => VIEW_NAME[key]?.[en ? 1 : 0] || ''
+const list = (x) => (Array.isArray(x) ? x : [])
+const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
+
+// ---------- a wire ----------
+const full = (l, ok) => list(l?.checks).length > 0 && l.checks.every((c) => ok.includes(c.state))
+const climbed = (w, ok) => { let n = 0; for (const l of list(w?.levels)) { if (!full(l, ok)) break; n += 1 } return n }
+// how many levels from the first one up are reached (every checkpoint of each done) — the server says it (level); the same rule when it did not
+export const levelOf = (w) => (Number.isInteger(w?.level) ? w.level : climbed(w, ['done']))
+// what a draft's evidence would reach once the person confirms it (a draft holds proposed checks, never done ones)
+export const foundLevel = (w) => climbed(w, ['done', 'proposed'])
+export const levelName = (w, n = levelOf(w)) => list(w?.levels)[n - 1]?.name || ''
+export const nextOf = (w) => list(w?.levels)[levelOf(w)] || null
+// the checkpoints below the next level (already climbed), and those above it that hold an AI proposal already
+export const pastChecks = (w) => list(w?.levels).slice(0, levelOf(w)).flatMap((l) => list(l.checks))
+export const aheadChecks = (w) => list(w?.levels).slice(levelOf(w) + 1).flatMap((l) => list(l.checks)).filter(asksOne)
+// a checkpoint waiting for the owner's word: found by the AI, or found to no longer hold
+export function asksOne(c) { return c?.state === 'proposed' || (c?.state === 'done' && isObj(c.reopen)) }
+export const asksOf = (w) => list(w?.levels).flatMap((l) => list(l.checks)).filter(asksOne).length
+export const kpiAsks = (g) => isObj(g?.kpi?.proposed)
+export const asksCount = (s) => list(s?.wires).reduce((n, w) => n + asksOf(w), 0) + list(s?.goals).filter(kpiAsks).length
+
+// ---------- against the next milestone ----------
+const wantOf = (s, id) => list(s?.next?.wires).find((x) => x.id === id) || null
+// every wire as the panel and the abacus show it, in the viewpoints' order
+//   beads  [{n, name, on: reached, want: the level the next milestone wants}]
+//   status met · left · stuck · none (no level wanted by the next milestone)      gap  how many levels are left to it
+export function rowsOf(s) {
+  const at = (w) => { const i = VIEWS.indexOf(w.view); return i < 0 ? VIEWS.length : i }
+  return [...list(s?.wires)].sort((a, b) => at(a) - at(b)).map((w) => {
+    const level = levelOf(w)
+    const x = wantOf(s, w.id)
+    const want = Number(x?.want) > 0 ? Number(x.want) : 0
+    return { id: w.id, wire: w, view: w.view, title: w.title || '', level, levelName: levelName(w, level), want, wantName: want ? levelName(w, want) : '',
+      status: want ? x.status || (level >= want ? 'met' : 'left') : 'none', gap: Math.max(0, want - level), asks: asksOf(w),
+      beads: list(w.levels).map((l, i) => ({ n: i + 1, name: l.name, on: i < level, want: i + 1 === want })) }
+  })
+}
+// the abacus' blocks: one per viewpoint that has wires
+export const blocksOf = (rows) => VIEWS.map((view) => ({ view, rows: rows.filter((r) => r.view === view) })).filter((b) => b.rows.length)
+const ORDER = { stuck: 0, left: 1, none: 2, met: 3 }
+// what is still to be reached, the stuck ones first (each group in the viewpoints' order)
+export const todoRows = (rows) => rows.filter((r) => r.status === 'stuck' || r.status === 'left').sort((a, b) => ORDER[a.status] - ORDER[b.status])
+export const metRows = (rows) => rows.filter((r) => r.status === 'met')
+// the strip: one segment a wire that the milestone wants something of — reached, then left, then stuck
+export const segments = (rows) => ['met', 'left', 'stuck'].flatMap((st) => rows.filter((r) => r.status === st).map((r) => ({ id: r.id, status: st })))
+export const countsOf = (rows) => ({ met: rows.filter((r) => r.status === 'met').length, left: rows.filter((r) => r.status === 'left').length, stuck: rows.filter((r) => r.status === 'stuck').length })
+// 「3개 갖춤 · 3개 남음 · 1개 멈춤」 (short — the folded head: 「3 갖춤 · 3 남음 · 1 멈춤」); a zero is left out, except when all are
+export function countsText({ met = 0, left = 0, stuck = 0 } = {}, { en = false, short = false } = {}) {
+  const u = short ? '' : '개'
+  const parts = en ? [[met, `${met} reached`], [left, `${left} to go`], [stuck, `${stuck} stuck`]] : [[met, `${met}${u} 갖춤`], [left, `${left}${u} 남음`], [stuck, `${stuck}${u} 멈춤`]]
+  const some = parts.filter(([n]) => n > 0)
+  return (some.length ? some : parts.slice(0, 1)).map(([, t]) => t).join(' · ')
+}
+// a row's last word in the panel
+export const rowWord = (r, en = false) => (r.status === 'stuck' ? (en ? 'Stuck' : '멈춤') : r.status === 'met' ? (en ? 'Reached' : '갖춤') : r.gap ? (en ? `${r.gap} level${r.gap > 1 ? 's' : ''} to go` : `${r.gap}단계 남음`) : '')
+// where the sheet opens when nothing was pressed: what waits for the owner's word, else what is stuck, else what is left, else the first
+export const firstRow = (rows) => rows.find((r) => r.asks) || todoRows(rows)[0] || rows[0] || null
+// the whole of a row for a screen reader: 「기회, 6단계 가운데 2단계 해결책이 필요함, 멈춤, 가치를 확인함까지 필요」
+export function rowLabel(r, en = false) {
+  const n = r.beads.length
+  const bits = en
+    ? [r.title, r.level ? `level ${r.level} of ${n}, ${r.levelName}` : `not at the first of ${n} levels yet`, r.status === 'stuck' && 'stuck', r.want && r.status !== 'met' && `${r.wantName} wanted next`, r.asks && `${r.asks} to confirm`]
+    : [r.title, r.level ? `${n}단계 가운데 ${r.level}단계 ${r.levelName}` : `${n}단계 가운데 아직 첫 단계 전`, r.status === 'stuck' && '멈춤', r.want && r.status !== 'met' && `「${r.wantName}」까지 필요`, r.asks && `확인할 것 ${r.asks}개`]
+  return bits.filter(Boolean).join(', ')
+}
+export const nowText = (w, en = false) => { const n = levelOf(w); return n ? (en ? `Level ${n}, “${levelName(w, n)}”` : `${n}단계 「${levelName(w, n)}」`) : (en ? 'Not at the first level yet' : '아직 첫 단계 전') }
+export const nextHead = (name, en = false) => (en ? `To reach “${name}”` : `다음 단계 「${name}」${josa(name)} 되려면`)
+export const leveledText = (title, name, up, en = false) => (en ? `${title} is ${up ? 'now at' : 'back to'} “${name}”` : `${title}: ${up ? '이제' : '다시'} 「${name}」 단계예요`)
+// the arrow keys over the rows (Home · End too); null: not a key that moves
+export function moveRow(ids, now, key) {
+  const i = ids.indexOf(now)
+  if (!ids.length) return null
+  if (key === 'ArrowDown') return ids[Math.min(ids.length - 1, i + 1)]
+  if (key === 'ArrowUp') return ids[Math.max(0, i - 1)]
+  if (key === 'Home') return ids[0]
+  if (key === 'End') return ids.at(-1)
+  return null
+}
+// days since a wire last moved (a moment → whole days), null when it never did
+export const daysStill = (w, now = Date.now()) => { const t = Date.parse(w?.lastChangeAt || ''); return Number.isNaN(t) ? null : Math.max(0, Math.floor((now - t) / 86400000)) }
+
+// ---------- milestones ----------
+export const msDay = (m, { today = localDay(), en = false } = {}) => (m ? dayLabel(m.date, { today, en }) : '')
+export const msBadge = (m, { today = localDay(), en = false, soonDays = 7 } = {}) => (m ? badgeOf(m, today, soonDays, en) : '')
+
+// ---------- goals and their numbers ----------
+// a number the person typed (「1,200」 · 「2.5」) → number, null when empty, NaN when it is not one
+export function numOf(v) {
+  const s = String(v ?? '').replace(/,/g, '').trim()
+  return s === '' ? null : Number(s)
+}
+export const kpiText = (n, unit = '') => (n === null || n === undefined || n === '' || Number.isNaN(Number(n)) ? '' : `${Number(n).toLocaleString('en-US', { maximumFractionDigits: 4 })}${unit ? (/^[A-Za-z]{2,}/.test(unit) ? ` ${unit}` : unit) : ''}`)
+export const newId = () => [...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, '0')).join('')
+export const formOf = (g = null) => ({ id: g?.id || null, title: g?.title || '', name: g?.kpi?.name || '', unit: g?.kpi?.unit || '', base: g?.kpi?.base ?? '', now: g?.kpi?.now ?? '', target: g?.kpi?.target ?? '', milestone: g?.milestone || '', wire: g?.wire || '' })
+export const formBad = (f) => (!String(f.title || '').trim() ? 'title' : ['base', 'now', 'target'].some((k) => Number.isNaN(numOf(f[k]))) ? 'number' : null)
+// the form put onto the goal it was opened from (null: a new one) — a goal the person wrote or changed is theirs (by person, pinned)
+export function goalFrom(f, was = null, at = new Date().toISOString()) {
+  const nums = { base: numOf(f.base), now: numOf(f.now), target: numOf(f.target) }
+  const has = String(f.name || '').trim() || Object.values(nums).some((n) => n !== null)
+  const { kpi: old, ...rest } = was || {}
+  const moved = nums.now !== (old?.now ?? null)
+  const { nowFrom, nowAt, proposed, ...kept } = old || {}
+  const kpi = has ? { ...kept, name: String(f.name || '').trim() || String(f.title).trim(), unit: String(f.unit || '').trim(), ...nums,
+    ...(moved ? (nums.now === null ? {} : { nowAt: at }) : { ...(nowAt ? { nowAt } : {}), ...(nowFrom ? { nowFrom } : {}), ...(proposed ? { proposed } : {}) }) } : null
+  return { ...rest, id: was?.id || f.id || newId(), title: String(f.title).trim(), wire: f.wire || null, milestone: f.milestone || null, ...(kpi ? { kpi } : {}), by: 'person', pinned: true, at }
+}
+// what PUT /goals takes back: the document alone, without what the server derived for the screen
+const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]))
+export const docOf = (s) => ({ goals: list(s?.goals), wires: list(s?.wires).map((w) => pick(w, ['id', 'key', 'view', 'title', 'about', 'levels'])), targets: isObj(s?.targets) ? s.targets : {} })
+export const withGoal = (doc, g) => ({ ...doc, goals: doc.goals.some((x) => x.id === g.id) ? doc.goals.map((x) => (x.id === g.id ? g : x)) : [...doc.goals, g] })
+export const withoutGoal = (doc, id) => ({ ...doc, goals: doc.goals.filter((g) => g.id !== id) })
+export const isEmpty = (s) => !s || !!s.empty || (!list(s.goals).length && !list(s.wires).length)
+
+// ---------- a skill ----------
+// the words put into the room's composer for a company skill (never sent by itself)
+export function trySkill(c, need, en = false) {
+  const label = c.label || c.name
+  const as = c.label && c.name && c.label !== c.name ? ` (${c.name})` : ''
+  return en ? `Use the “${label}” skill${as} for this: ${need || ''}`.trimEnd() : `「${label}」 스킬${as}로 해 줘: ${need || ''}`.trimEnd()
+}
+// an https address on github.com, or '' — the one kind of outside link the card opens
+export function githubUrl(u) { try { const x = new URL(String(u)); return x.protocol === 'https:' && x.hostname === 'github.com' ? x.href : '' } catch { return '' } }
+export const repoOf = (u) => { const h = githubUrl(u); return h ? new URL(h).pathname.split('/').filter(Boolean).slice(0, 2).join('/') : '' }

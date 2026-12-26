@@ -752,5 +752,8 @@ export async function undoChip(userId, threadId, chipId) {
   return revert(userId, threadId, chip.content.milestoneChange.rowId)
 }
 
+// what the project's goals read the room with too (lib/projectGoals.js — change project-goals-alignment)
+export { ownedProject, ownerOf, roomRows, sinceRows, lineOf, lastMessageId, startMail, startCard, cardText, GAP }
+
 // tests: lanes, fills and rests in flight
 export const _test = { lanes, filling, failedUntil }

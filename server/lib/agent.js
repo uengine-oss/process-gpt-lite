@@ -88,6 +88,7 @@ import * as PW from './personWays.js'
 import * as ME from './modelErrors.js'
 // 프로젝트 마일스톤(2026-12-06 change project-milestones): the project's key dates — filled, updated after a turn, changed by the person's words
 import * as PMS from './projectMilestones.js'
+import * as PGS from './projectGoals.js'
 import * as WF from './workFolder.js'
 import * as ASK from './askPerson.js'
 // a value only a teammate knows: the agent's ask_teammate → the card 「○○님께 메신저로 물어볼까요?」 (lib/askTeammate.js)
@@ -461,8 +462,14 @@ export function runTurn(args) {
       // 프로젝트 마일스톤(lib/projectMilestones.js): at the same moment and with the same rest — filled when the project has none yet, updated
       // when the front step said the message names a date of this project's (dates) or every few turns; a turn whose words already changed
       // the milestones (the room judge's milestone) does not ask again
+      let dated = null
       if (st?.project && !st.milestoneDone && !args.auto && !args.composed && (state === 'done' || state === 'asked')) {
-        PMS.afterTurn({ user: args.user, threadId: args.threadId, dates: !!TP.viewOf(turn)?.plan?.dates }).catch((e) => console.warn('[milestones] after turn', e.message))
+        dated = PMS.afterTurn({ user: args.user, threadId: args.threadId, dates: !!TP.viewOf(turn)?.plan?.dates }).catch((e) => console.warn('[milestones] after turn', e.message))
+      }
+      // 프로젝트 목표(lib/projectGoals.js): the same moment, once the milestones are up to date — it only proposes, its owner confirms
+      if (st?.project && !args.auto && !args.composed && (state === 'done' || state === 'asked')) {
+        const p = TP.viewOf(turn)?.plan
+        Promise.resolve(dated).then(() => PGS.afterTurn({ user: args.user, threadId: args.threadId, hint: !!(p?.memory || p?.dates) })).catch((e) => console.warn('[goals] after turn', e.message))
       }
       return m
     } catch (e) {

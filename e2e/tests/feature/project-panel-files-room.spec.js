@@ -174,8 +174,11 @@ test('F-PPF-01 1440×800 프로젝트 방: 산출물이 6줄 이상 보인다(14
   fs.writeFileSync(path.join(SHOTS, 'project-panel-files-room-rows.json'), `${JSON.stringify(ROWS, null, 2)}\n`)
   console.log('[F-PPF-01] rows', JSON.stringify(ROWS))
   for (const name of ['1440x800', '1440x900', '1728x1117']) expect(ROWS[name].rows, `${name}: ${JSON.stringify(ROWS[name])}`).toBeGreaterThanOrEqual(6)
-  // the defaults: the people folded; on 800 the milestones fold for the files (the person did not open them), the principles stay
-  expect(ROWS['1440x800'].open).toEqual({ plan: true, milestones: false, members: false })
+  // the defaults: the people folded; on 800 the milestones, the goals and the principles fold for the files (the person did not open them). The
+  // principles stayed open here once; with the drive band and the search over the files they folded before the goals' group came too (measured
+  // 2026-12-26 on the code before change project-goals-alignment) — on 900 they stay
+  expect(ROWS['1440x800'].open).toEqual({ plan: false, milestones: false, members: false })
+  expect(ROWS['1440x900'].open).toEqual({ plan: true, milestones: false, members: false })
 })
 
 test('F-PPF-02 사람 머리를 누르면 펼쳐지고 다시 누르면 「사람 3」과 얼굴로 접힌다 — 접힌 칸의 내용은 읽히지 않는다', async ({ browser }) => {
@@ -217,8 +220,8 @@ test('F-PPF-02 사람 머리를 누르면 펼쳐지고 다시 누르면 「사�
 })
 
 test('F-PPF-03 새로고침해도 사람이 고른 접힘이 그대로다', async ({ browser }) => {
-  // (a tall page: nothing folds for the files' room, so what shows is the person's choice alone)
-  const p = await open(browser, D1117)
+  // (a tall page: nothing folds for the files' room, so what shows is the person's choice alone — taller since the goals' group is there)
+  const p = await open(browser, { ...D1117, viewport: { width: 1728, height: 1300 } })
   await room(p)
   await membersHead(p).click()
   await list(p).locator('[data-testid="principles-toggle"]').click()
@@ -370,8 +373,8 @@ test('F-PPF-08 PC 1280×800 · 휴대폰 390 묶음 상자: 같은 머리로 접
   }
 })
 
-test('F-PPF-09 1440×800: 저절로 접힌 마일스톤을 사람이 펼치면 다시 접히지 않고, 대신 원칙이 접힌다', async ({ browser }) => {
-  const p = await open(browser, D800)
+test('F-PPF-09 1440×900: 저절로 접힌 마일스톤을 사람이 펼치면 다시 접히지 않고, 대신 원칙이 접힌다', async ({ browser }) => {
+  const p = await open(browser, D900)
   await room(p)
   expect(await state(p)).toEqual({ plan: true, milestones: false, members: false })
   await list(p).locator('[data-test="milestones-toggle"]').click()
@@ -383,7 +386,7 @@ test('F-PPF-09 1440×800: 저절로 접힌 마일스톤을 사람이 펼치면 �
   const n = await visibleRows(p)
   expect(n).toBeGreaterThan(ROWS['1440x800-pinned']?.rows ?? 4)
   ROWS.milestonesOpened = n
-  await shot(p, 'f-ppf-09-milestones-opened-1440x800')
+  await shot(p, 'f-ppf-09-milestones-opened-1440x900')
   expect(p.errors).toEqual([])
   await p.context().close()
 })
