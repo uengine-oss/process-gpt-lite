@@ -81,6 +81,8 @@
 ## 영상
 
 - 데모(2:14): https://youtu.be/IXDs7IYFcKI — 이 작업 트리의 코드를 자기 스택에서 띄워 실제 Lite 화면을 녹화. 모델 · Process GPT 엔진 · 일하는 에이전트 · 회사 그래프는 대역, 회사와 사람은 지어낸 것
+- 구현 설명(2:47): https://youtu.be/GkCguMueItM — 요청 · 구조 · 흐름 · 가는 곳의 확실함 · 권한 · 시험 결과와 확인하지 않은 것
+- 데모 장면: `e2e/demo-v2-1.webp` ~ `demo-v2-5.webp`
 
 ### 이전 버전
 
