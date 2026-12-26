@@ -189,6 +189,7 @@ const startCol = computed(() => cols.value.find((c) => c.kind !== 'done')?.key |
           <span class="sub">프로세스마다 건이 어느 단계에 얼마나 쌓였는지 보고, 승인할 일을 한꺼번에 처리해요</span>
           <span class="sp" />
           <router-link class="lk" to="/routines" data-testid="board-hub-list">진행 중인 건 목록 →</router-link>
+          <router-link class="lk" to="/data" data-testid="board-hub-data">회사 자료 →</router-link>
           <router-link v-if="app.me?.ontology !== false" class="lk" to="/process-map" data-testid="board-hub-map">프로세스 지도 →</router-link>
         </div>
         <p v-if="hub?.project" class="pjf" data-testid="board-project"><span>{{ `프로젝트 「${hub.project.title}」의 건만` }}</span>
