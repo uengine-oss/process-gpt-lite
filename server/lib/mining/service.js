@@ -904,7 +904,7 @@ async function routeMailIn(userId, mail, d) {
   const { startProcess, instanceThread, notifyInstance } = await import('../engine.js')
   const customer = d?.customer || (String(mail.from || '').split('<')[0].trim()) || L('고객', 'Customer')
   const values = { customer, sender: mail.from || '', subject: mail.subject || '', body: String(mail.text || '').slice(0, 3000), requested: (d?.items || []).map((i) => i.kind).join(L('·', ', ')) }
-  const { instId, instName } = await startProcess({ me: { id: userId, email: p.email }, defId: s.proc_def_id, values })
+  const { instId, instName } = await startProcess({ me: { id: userId, email: p.email }, defId: s.proc_def_id, values, unattended: true })
   await q(`insert into pro_mining_runs (proc_inst_id, tenant_id, suggestion_id, user_id, mail) values ($1,$2,$3,$4,$5) on conflict do nothing`,
     [instId, T(), s.id, userId, { id: mail.id, from: mail.from, subject: mail.subject, text: String(mail.text || '').slice(0, 3000), customer, items: d?.items || [] }])
   // the mail and what the process will do with it stay with the instance (its page's conversation), not

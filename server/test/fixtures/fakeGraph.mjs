@@ -130,7 +130,8 @@ export async function fakeGraph(mock, { validReads = false } = {}) {
       return m[4] ? [project({ [m[1]]: n }, m[4])] : []
     }
     // MERGE (v:Label {key:…}) SET … — the node made when it is not there
-    if ((m = /^MERGE \((\w+):(\w+) (\{.*?\})\) SET (.*)$/.exec(qy))) {
+    // (ON CREATE SET … ON MATCH SET … with the same values is the same — run.js snapshot)
+    if ((m = /^MERGE \((\w+):(\w+) (\{.*?\})\) (?:ON CREATE SET .* ON MATCH )?SET (.*)$/.exec(qy))) {
       const want = props(m[3], p)
       let n = nodes(g, m[2]).get(want.key)
       if (!n) { n = want; nodes(g, m[2]).set(n.key, n); per(born, tenant).set(`${m[2]}\u0000${n.key}`, at) }

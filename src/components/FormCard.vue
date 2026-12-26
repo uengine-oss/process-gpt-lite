@@ -6,6 +6,9 @@ import { api } from '../api.js'
 import { useApp } from '../stores/app.js'
 import { inApp, openOutput } from '../artifacts.js'
 import DownloadButton from './DownloadButton.vue'
+import { defineAsyncComponent } from 'vue'
+// a field that points to a row of the company's tables ({type: 'ref', ref}) — picked, never typed (change process-board-case-flow D16)
+const RefField = defineAsyncComponent(() => import('./board/RefField.vue'))
 
 // Renders a process-gpt form (form_def.fields_json) as a glass card.
 // fields: [{key, text, type, items?: [{value: label}], readonly?}]
@@ -30,6 +33,7 @@ const opts = (f) => (f.items || []).map((o) => (typeof o === 'object' ? Object.e
 const ro = (f) => props.readonly || f.readonly === 'true' || f.readonly === true || f.disabled === 'true'
 // a value someone else may have entered: raw HTML in it reads as text, only plain document elements reach the page (src/safeMarkdown.js)
 const md = (t) => safeMarkdown(t, { html: 'text' })
+const isPick = (v) => !!v && typeof v === 'object' && typeof v.id === 'string' && typeof v.name === 'string' && !v.url
 const filled = computed(() => props.fields.some((f) => model[f.key] !== '' && model[f.key] != null))
 
 function toggleMulti(f, v) {
@@ -58,7 +62,8 @@ async function upload(f, e) {
     <div v-for="f in fields" :key="f.key" class="field" :class="`t-${kind(f.type)}`" :data-field="f.key">
       <label>{{ f.text || f.key }}</label>
 
-      <div v-if="kind(f.type) === 'report'" class="report md" :class="{ edit: !ro(f) }">
+      <RefField v-if="f.ref" v-model="model[f.key]" :field="f" :readonly="ro(f)" />
+      <div v-else-if="kind(f.type) === 'report'" class="report md" :class="{ edit: !ro(f) }">
         <div v-if="ro(f)" v-html="md(model[f.key])" />
         <textarea v-else v-model="model[f.key]" rows="5" placeholder="마크다운으로 작성" />
       </div>
@@ -78,6 +83,8 @@ async function upload(f, e) {
         <DownloadButton v-else-if="model[f.key]?.url" class="chip" :label="`${model[f.key].name || ''} 내려받기`" :source="{ url: model[f.key].url, name: model[f.key].name }"><Icon name="doc" :size="16" /> {{ model[f.key].name }}</DownloadButton>
         <label v-if="!ro(f)" class="pick press"><input type="file" hidden @change="upload(f, $event)" />{{ uploading[f.key] ? '올리는 중…' : model[f.key]?.url ? '바꾸기' : '파일 선택' }}</label>
       </div>
+      <!-- (a row picked earlier, on a step shown again: by its name) -->
+      <span v-else-if="ro(f) && isPick(model[f.key])" class="in picked" data-no-i18n>{{ model[f.key].name }}</span>
       <input v-else v-model="model[f.key]" class="in" :readonly="ro(f)"
         :type="{ number: 'number', date: 'date', 'datetime-local': 'datetime-local' }[kind(f.type)] || 'text'"
         :placeholder="kind(f.type) === 'user-select' ? '이메일' : ''" />
@@ -98,7 +105,7 @@ async function upload(f, e) {
 label { font-size: 13px; color: var(--text-secondary); margin-left: 6px; }
 .in { height: 44px; border-radius: 9999px; border: 0; outline: 0; padding: 0 16px; background: var(--field-bg); font-size: 15px; transition: box-shadow .2s; }
 .in:focus, .area:focus, .report textarea:focus { box-shadow: 0 0 0 1.5px var(--text-primary) inset; }
-.in[readonly] { background: transparent; padding-left: 6px; height: auto; }
+.in.picked, .in[readonly] { background: transparent; padding-left: 6px; height: auto; }
 .area { height: auto; border-radius: 18px; padding: 12px 16px; resize: vertical; line-height: 1.5; }
 .choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .choice { height: 36px; padding: 0 14px; border-radius: 9999px; background: var(--field-bg); font-size: 14px; transition: background-color .2s, color .2s; }

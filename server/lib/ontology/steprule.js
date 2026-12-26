@@ -284,9 +284,10 @@ export async function skipStep({ c, todoId, stepId, reason, by = 'agent', me }) 
       { job_id: 'CREW_FINISHED', todo_id: t.id, proc_inst_id: t.proc_inst_id, crew_type: 'crew', event_type: 'crew_completed', data: 'Task completed successfully' },
     ])
   } else {
-    // a person's step (or its draft): submitted the way a person submits one — process-gpt's save path (save_task_result only drafts it)
+    // a person's step (or its draft): submitted the way a person submits one — process-gpt's save path (save_task_result only drafts it).
+    // No person hands it in: the rule does, for the one who skipped it or the case's owner (me)
     const { submitTodo } = await import('../engine.js')
-    await submitTodo({ me, todoId: t.id, values })
+    await submitTodo({ me, todoId: t.id, values, behalf: { by: 'step-rule', person: me.id, why: reason } })
   }
   if (stepId) await q(`update pro_case_steps set state='skipped', skip=$2, hold_item=false, updated_at=now() where id=$1`, [stepId, { reason, by, at }])
   await q(`update pro_po_cases set history = history || $2::jsonb, updated_at=now() where id=$1`, [c.id, JSON.stringify([{ task: t.activity_name, state: 'skipped', step: true, at, reason, by }])])

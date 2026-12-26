@@ -4,6 +4,7 @@
 // the boards looked at for this project only (/boards?project=<id>; one process: its board). Nothing when there are none.
 import { ref, computed, watch } from 'vue'
 import { call } from './boardApi.js'
+import { withBack } from './boardFrom.js'
 
 const props = defineProps({ projectId: { type: String, required: true } })
 const boards = ref([])
@@ -13,7 +14,7 @@ const to = computed(() => {
   const q = `?project=${encodeURIComponent(props.projectId)}`
   // (one process: its board — a definition's, or a process of the company's process map, change process-board-map-bpmn)
   const one = boards.value.length === 1 ? boards.value[0] : null
-  return one ? `${one.kind === 'map' ? '/boards/map/' : '/boards/'}${encodeURIComponent(one.id)}${q}` : `/boards${q}`
+  return withBack(one ? `${one.kind === 'map' ? '/boards/map/' : '/boards/'}${encodeURIComponent(one.id)}${q}` : `/boards${q}`, `/projects/${encodeURIComponent(props.projectId)}`)
 })
 async function load() {
   // (a project of someone else's this person is not in, a table not made yet: no chip — the page is not about it)

@@ -10,6 +10,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { CATALOG_ID, COMPONENTS, FUNCTIONS, INPUTS, RESERVED } from './catalogInfo.js'
+import { fieldProblem } from './fields.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const require = createRequire(import.meta.url)
@@ -108,8 +109,13 @@ function firstValue(c, v) {
 }
 
 // → {ok, errors: [short English lines for the model's second try], inputs, buttons}
-export function checkSurface(msg, { surfaceId = null, limits = {} } = {}) {
+// ways (change process-board-case-flow D8): the step's ways out (ways.js) — the buttons must be exactly these events, each once; formOnly: the step
+// keeps its own form, the screen is its words and buttons (no input); reserved: false for the screen the server makes itself (its one field is 결과)
+// fields (D10): the items the definition lists (fields.js) — the inputs are exactly these keys, each of the field's kind
+export function checkSurface(msg, { surfaceId = null, limits = {}, ways = null, fields = null, formOnly = false, reserved = true } = {}) {
   const L = { ...DEFAULT_LIMITS, ...limits }
+  if (ways) L.maxButtons = Math.max(ways.length, 1)
+  if (fields?.length) L.maxInputs = fields.length
   const errors = []
   const bytes = Buffer.byteLength(JSON.stringify(msg ?? null))
   if (bytes > L.maxBytes) return { ok: false, errors: [`the message is ${bytes} bytes; the limit is ${L.maxBytes}`] }
@@ -195,7 +201,7 @@ export function checkSurface(msg, { surfaceId = null, limits = {} } = {}) {
     if (INPUTS[c.component]) {
       const key = FORM_PATH_RE.exec(c.value?.['@path'] || '')?.[1]
       if (!key) { errors.push(`${id}: value must be {"@path": "/form/<key>"}`); continue }
-      if (RESERVED.includes(key)) errors.push(`${id}: the key "${key}" is reserved (${RESERVED.join(', ')})`)
+      if (reserved && RESERVED.includes(key)) errors.push(`${id}: the key "${key}" is reserved (${RESERVED.join(', ')})`)
       if (keys.has(key)) errors.push(`${id}: the key "${key}" is bound by another input`)
       keys.add(key)
       if (c.label !== undefined && !literal(c.label)) errors.push(`${id}: label must be plain text`)
@@ -208,6 +214,11 @@ export function checkSurface(msg, { surfaceId = null, limits = {} } = {}) {
       }
       if (c.component === 'Slider' && !(Number(c.max) > Number(c.min ?? 0))) errors.push(`${id}: max must be above min`)
       if (c.component === 'DateTimeInput' && !c.enableDate && !c.enableTime) errors.push(`${id}: enableDate or enableTime`)
+      if (fields?.length) {
+        const f = fields.find((x) => x.key === key)
+        const why = f ? fieldProblem(f, c) : `the key "${key}" is not one of "fields" (${fields.map((x) => x.key).join(', ')})`
+        if (why) errors.push(`${id}: ${why}`)
+      }
       inputs.push({ id, key, component: c.component })
     }
     if (c.component === 'Button') {
@@ -232,6 +243,20 @@ export function checkSurface(msg, { surfaceId = null, limits = {} } = {}) {
   if (!buttons.length) errors.push('no Button sends the form')
   if (buttons.length > L.maxButtons) errors.push(`${buttons.length} buttons; at most ${L.maxButtons}`)
   if (buttons.length && buttons.filter((b) => b.variant === 'primary').length !== 1) errors.push('exactly one Button has variant "primary"')
+  if (fields?.length) {
+    const missing = fields.filter((f) => !keys.has(f.key))
+    if (missing.length) errors.push(`missing input for: ${missing.map((f) => `"${f.key}" (${f.name})`).join(', ')} — every field in "fields" needs one`)
+  }
+  if (formOnly && inputs.length) errors.push('this step has its own form: no input components — only Text and the Buttons')
+  if (ways) {
+    const want = ways.map((w) => w.event), have = buttons.map((b) => b.name)
+    const missing = want.filter((e) => !have.includes(e)), extra = have.filter((e) => !want.includes(e))
+    if (missing.length) errors.push(`missing Button for: ${missing.map((e) => `"${e}" (${ways.find((w) => w.event === e).label})`).join(', ')} — every way in "ways" needs one`)
+    if (extra.length) errors.push(`no such way: ${extra.map((e) => `"${String(e).slice(0, 40)}"`).join(', ')} — a Button's event name must be one of ${want.join(', ')}`)
+    // (the primary button checks every field; rejecting asks only why)
+    const main = ways.find((w) => w.event === buttons.find((b) => b.variant === 'primary')?.name)
+    if (main?.needsReason) errors.push(`the primary Button can't be "${main.event}" — it ends the case; make another way primary`)
+  }
   const dm = cs.dataModel
   if (dm !== undefined) {
     const extra = Object.keys(dm || {}).filter((k) => k !== 'form')
