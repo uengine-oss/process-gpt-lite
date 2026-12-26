@@ -319,6 +319,11 @@ t('지운 값은 그때의 값으로 되돌려도 단계의 산출물에서 다�
   const ops = [{ op: 'set_column', table: 't-customer', column: 'c-grade', desc: '한 번 더' }], ch2 = await S.apply(P.boss, { ops, token: (await S.preview(P.boss, { ops })).token }), z = await customer('등급이상상사', { grade: '지워질등급글' }), asked = async () => (await q(`select detail from pro_sor_issues where detail::text like '%지워질등급글%'`)).length
   assert.equal(await asked(), 1); await S.rows.erase(P.boss, null, 't-customer', z.id, { columns: ['c-grade'] }); assert.equal(await asked(), 0)
   await S.undo(P.boss, ch2.id, { values: true, token: (await S.undo(P.boss, ch2.id, { values: true, dry: true })).token }); await OB.drain(on.customer.id); assert.equal((await row('t-customer', z.id))['c-name'], '등급이상상사'); assert.equal(await asked(), 0)
+  // (twice in a row: the step was sent once more after the erasing)
+  const one = async (desc) => { const o = [{ op: 'set_column', table: 't-customer', column: 'c-grade', desc }]; return S.apply(P.boss, { ops: o, token: (await S.preview(P.boss, { ops: o })).token }) }, back = async (x) => { await S.undo(P.boss, x.id, { values: true, token: (await S.undo(P.boss, x.id, { values: true, dry: true })).token }); await OB.drain(on.customer.id) }
+  const a1 = await one('첫 바꾸기'), a2 = await one('둘째 바꾸기'), y = await customer('두번되돌림상사', { contact: '010-3333-0001', grade: '또지워질글' }); await S.rows.erase(P.boss, null, 't-customer', y.id, { columns: ['c-contact', 'c-grade'] })
+  await back(a2); await back(a1); const w = await row('t-customer', y.id); assert.equal(w['c-name'], '두번되돌림상사'); assert.equal(w['c-contact'], null)
+  assert.equal((await q(`select 1 from pro_sor_issues where detail::text like '%또지워질글%'`)).length, 0)
 })
 t('미리 보기도 볼 수 없는 테이블은 없는 것으로 답하고, 다 볼 수 없는 사람에게 건수와 값을 말하지 않는다', async () => {
   const id = await shelf('비공개 급여', [{ id: 'n', name: 'n', label: '이름', kind: 'text' }, { id: 'g', name: 'g', label: '등급', kind: 'text' }], { see: 'managers' }); await add(id, { n: '가', g: '비밀등급' })
