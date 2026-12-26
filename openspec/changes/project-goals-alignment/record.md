@@ -1,0 +1,30 @@
+# 기록 — project-goals-alignment
+
+## 요청 · 첨부
+
+- 2026-12-26 08:38 PO 화면 녹화(08:32, 프로젝트 화면을 보며 말로) — 받아쓰기와 해석은 proposal.md. 녹화의 프로젝트 · 고객 · 사람 이름은 저장소에 옮기지 않음.
+
+## 결정 · 번호
+
+- 갈래 A(곧바로 구현 · 스펙 · 설계는 구현 뒤 역으로). PO 요청이라 proposal 승인 없음.
+- 순서는 PO 가 정함: 조사 → 화면 견본 → 구현.
+- 가지는 origin/main 8da7a7fb 에서 갈라짐.
+
+## 조사
+
+- `research/00-conclusion.md` 가 결론, 01~04 가 자세한 내용.
+- 「스킬 디렉터리 · 스킬을 위한 스킬」을 다룬 앞선 조사 문서는 찾지 못함. 닿아 있는 것은 `find-skills` 스킬과 archive 의 스킬 change 들(03 끝).
+- 확인하지 못한 것: Essence 규격 PDF 직접 대조, 바깥 디렉터리 이용 약관, 보안 보고의 수치.
+
+## 화면 견본
+
+지어낸 예시 데이터(가나정밀 · 스마트 공장 견적 자동화 시범)로 실제 앱의 모양에 맞춰 그린 버리는 화면. 저장소에 넣지 않음. 드라이브 폴더: https://drive.google.com/drive/folders/1EGhvexfzQMRxeM5k67EngS1FBdkle0X5
+
+| 견본 | 패널 PC · 휴대폰 | 펼친 화면 PC · 휴대폰 | 멈춘 줄 · 스킬 추천 PC · 휴대폰 | 시작 인터뷰 PC · 휴대폰 |
+|---|---|---|---|---|
+| A 주판 | [PC](https://drive.google.com/file/d/1BU-b_iHoq4VAlxHJl022XAEx1FGfOffv/view) · [휴대폰](https://drive.google.com/file/d/12ldRmHgBP65Mz-6E5sG_S6vlhBZR_iwO/view) | [PC](https://drive.google.com/file/d/1HlhMp_OGzuXQ-hQZElqQrRmvB-gMoM00/view) · [휴대폰](https://drive.google.com/file/d/1-gJC_OLkMVg1UCKmT1u967gXXcR7XtRR/view) | [PC](https://drive.google.com/file/d/1dklhPgN3UdXQeNk39nFsvjdXB87ceBCy/view) · [휴대폰](https://drive.google.com/file/d/1ca9uc8K5gUjUFfElflE0glueMDxXrCI5/view) | [PC](https://drive.google.com/file/d/149CyvYGPaJ19SWCc4EBhsuwzYNSgkZMi/view) · [휴대폰](https://drive.google.com/file/d/134MDPW7GIlXX1-bTYPeRfX-rCJxjIitF/view) |
+| B 목표 카드 | [PC](https://drive.google.com/file/d/1pD3PznLH9ZyPbZNGVfGj3ND_cFZWrnXA/view) · [휴대폰](https://drive.google.com/file/d/1N1pAMDdJmp8UMIZGzWNgCGdmD7QAqh_A/view) | [PC](https://drive.google.com/file/d/1XjibuAdDmfV-sMBIv3SCddw2dBO9Gv-c/view) · [휴대폰](https://drive.google.com/file/d/1hzJ_s6dyO1s_65-AHQozaFnSzvH9u9D7/view) | [PC](https://drive.google.com/file/d/1hTs3Li7DLOcHJUyxx90drGvQHIFSX9yp/view) · [휴대폰](https://drive.google.com/file/d/1g9CpkwXa0B3CPSkSfCXaCpbpxN3JZR6A/view) | [PC](https://drive.google.com/file/d/1BA6bBmHMnbLcT-igV5GekQdTOseiNWVs/view) · [휴대폰](https://drive.google.com/file/d/1fYoc4TnVgxFwBVFu_7dLeFdNeNJVqvag/view) |
+| C 마일스톤 맞춤 | [PC](https://drive.google.com/file/d/1Yd_p6K03KgsJiGnMclV9LUwi2Q1hMw5D/view) · [휴대폰](https://drive.google.com/file/d/1m9F33x59X-Loi0cxigN4rdlV0sPRzgRV/view) | [PC](https://drive.google.com/file/d/1THVxpuytc6E9UFtVjbqkbYGUuE_QEUJY/view) · [휴대폰](https://drive.google.com/file/d/1D_Ffcg2zwPNbr0ue6jI3bUpPwvTlR1AD/view) | [PC](https://drive.google.com/file/d/1u6pWoB7JVvcCLcnWGBCy88WwuVb_MBMY/view) · [휴대폰](https://drive.google.com/file/d/1r3Y0ECb_Y1HMu21JLTrFsu5shYGjCDDJ/view) | [PC](https://drive.google.com/file/d/1gvit_oSoPKiZjWL4ClqvJcxXKd8LXOhY/view) · [휴대폰](https://drive.google.com/file/d/1Ik7zoEefZyy49WgbYBPAAQhIWjQvn6di/view) |
+
+- 추천: **섞은 안** — 패널은 C 의 「다음 마일스톤까지 갖춤 · 남음 · 멈춤」 요약, 펼친 화면은 A 의 주판 + 누른 줄의 체크 포인트와 근거, 그 아래 목표 · KPI 목록, 인터뷰는 A 의 짧은 시트. 까닭: 패널에 일곱 줄을 다 놓으면 산출물이 밀리고(A), 목표 카드만 두면 목표에 안 달린 줄이 사라지며(B), 표 전체는 휴대폰에서 빽빽하다(C).
+- PO 답을 기다리지 않고 이 안으로 구현을 시작함. 방향이 바뀌면 고침.
