@@ -1,8 +1,8 @@
 {
   "prod_sql": [
     {
-      "file": "server/sql/095_process_records.sql",
-      "verify": "server/sql/verify/095_process_records.sql"
+      "file": "server/sql/095_system_of_record.sql",
+      "verify": "server/sql/verify/095_system_of_record.sql"
     }
   ],
   "deploy_check": {

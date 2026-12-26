@@ -1,4 +1,4 @@
-// 업무 원장 — 정의가 적은 항목과 끝난 단계의 값을 읽는 곳(change process-system-of-record, design.md R3 · 계약 I1 · I2).
+// 회사 자료 — 정의가 적은 칸과 끝난 단계의 값을 읽는 곳(change process-system-of-record, 계약 I1 · I2 · I5).
 //   I2 단계의 항목 목록   양식 칸(key · text · type · items) 또는 activity.outputs[{key, name, type, format, options}]. key 없는 남길 것은
 //                        o_ + sha1(name) 앞 8자 — 뜻을 읽지 않고, 같은 이름이면 늘 같은 key
 //   I1 끝난 단계의 값     todolist.output[<formId>] = {<key>: 값, result, extra?, <파일 key>: {url, name}, a2ui: {event, button, way: {kind, toId, toName}, at}}
@@ -8,7 +8,7 @@ import crypto from 'node:crypto'
 import { config } from '../../config.js'
 import { q } from '../supa.js'
 import { notCancelledSql } from '../enums.js'
-import { L } from '../lang.js'
+import { L } from './say.js'
 
 const T = () => config.tenantId
 const err = (status, message, code) => Object.assign(new Error(message), { status, code })
@@ -29,9 +29,9 @@ const FILES = new Set(['docx', 'xlsx', 'pptx', 'hwpx', 'hwp', 'pdf', 'zip', 'csv
 const isFile = (format) => FILES.has(String(format || '').toLowerCase().replace(/^\./, ''))
 // a form field's (or an output's) type as the record keeps it
 const TYPE = {
-  text: 'text', textarea: 'longtext', 'textarea-field': 'longtext', report: 'longtext', 'report-field': 'longtext', longtext: 'longtext', number: 'number', date: 'date', 'datetime-local': 'date',
-  select: 'choice', radio: 'choice', choice: 'choice', multiselect: 'choice', checkbox: 'checkbox', boolean: 'checkbox', file: 'file', email: 'email', tel: 'phone', phone: 'phone',
-  integer: 'number', float: 'number', currency: 'number', amount: 'number', datetime: 'date', enum: 'choice', multi: 'choice', bool: 'checkbox', markdown: 'longtext',
+  text: 'text', textarea: 'longtext', 'textarea-field': 'longtext', report: 'longtext', 'report-field': 'longtext', longtext: 'longtext', number: 'number', date: 'date', 'datetime-local': 'datetime',
+  select: 'choice', radio: 'choice', choice: 'choice', multiselect: 'multi', checkbox: 'checkbox', boolean: 'checkbox', file: 'file', email: 'email', tel: 'phone', phone: 'phone',
+  ref: 'ref', reference: 'ref', integer: 'number', float: 'number', currency: 'money', amount: 'money', money: 'money', datetime: 'datetime', enum: 'choice', multi: 'multi', bool: 'checkbox', markdown: 'longtext',
 }
 // [{"yes":"승인"}] · ["승인"] · [{value,label}] → [{value, label}]
 export function optionsOf(items) {
@@ -44,13 +44,15 @@ export function optionsOf(items) {
   }
   return out.filter((o) => o.label.trim())
 }
-function fieldOf({ key, name, type, options, format }) {
+// a reference (계약 I5): type 'ref' + table = the id of the table its rows are picked from. Its value is {id, name}
+function fieldOf({ key, name, type, options, format, table }) {
   const opts = optionsOf(options)
   const kind = String(type || '').trim().toLowerCase()
   let t = TYPE[kind] || TYPE[kind.replace(/-field$/, '')] || (isFile(format) ? 'file' : opts.length ? 'choice' : 'text')
   if (t === 'checkbox' && opts.length) t = 'choice'
-  if (t === 'choice' && !opts.length) t = 'text'
-  return { key, name: String(name || '').trim() || String(key), type: t, ...(t === 'choice' ? { options: opts } : {}), ...(format ? { format: String(format) } : {}) }
+  if (['choice', 'multi'].includes(t) && !opts.length) t = 'text'
+  if (t === 'ref' && !table) t = 'text'
+  return { key, name: String(name || '').trim() || String(key), type: t, ...(['choice', 'multi'].includes(t) ? { options: opts } : {}), ...(t === 'ref' ? { table: String(table) } : {}), ...(format ? { format: String(format) } : {}) }
 }
 const formIdOf = (a) => (String(a?.tool || '').startsWith('formHandler:') ? a.tool.slice('formHandler:'.length) : null)
 
@@ -58,11 +60,11 @@ const formIdOf = (a) => (String(a?.tool || '').startsWith('formHandler:') ? a.to
 export function fieldsOfStep(act, form) {
   const seen = new Set()
   const take = (list) => list.filter((f) => f.key && !seen.has(f.key) && seen.add(f.key))
-  const own = take((form?.fields || []).filter((f) => f?.key).map((f) => fieldOf({ key: f.key, name: f.text, type: f.type, options: f.items })))
+  const own = take((form?.fields || []).filter((f) => f?.key).map((f) => fieldOf({ key: f.key, name: f.text, type: f.type, options: f.items, table: f.table })))
   // (a form of the one free field 「result」 is no form: the outputs name what the step leaves)
   if (own.some((f) => f.key !== 'result')) return own
   seen.clear()
-  return take((Array.isArray(act?.outputs) ? act.outputs : []).filter((o) => o && typeof o === 'object' && !Array.isArray(o) && (String(o.name || '').trim() || String(o.key || '').trim())).map((o) => fieldOf({ key: outputKey(o), name: String(o.name || '').trim() || String(o.key).trim(), type: o.type, options: o.options || o.items, format: o.format })))
+  return take((Array.isArray(act?.outputs) ? act.outputs : []).filter((o) => o && typeof o === 'object' && !Array.isArray(o) && (String(o.name || '').trim() || String(o.key || '').trim())).map((o) => fieldOf({ key: outputKey(o), name: String(o.name || '').trim() || String(o.key).trim(), type: o.type, options: o.options || o.items, format: o.format, table: o.table })))
 }
 
 // the steps of a process with their fields, as its definition says now: [{id, name, role, formId, fields}]
@@ -114,49 +116,23 @@ export function readOutput(output, formId) {
   return { values, way }
 }
 
-// ---------- what changed since the record read last ----------
-// The cases of the process: → [{case_id, insts, state, started_at, ended_at}] that differ from what the record has.
-const CASE_STATE_BPM = `case when coalesce(i.is_deleted,false) then 'cancelled' when i.status::text = 'COMPLETED' then 'done' else 'running' end`
-export async function changedCases(c, rec, limit) {
-  if (rec.proc_kind === 'map') {
-    return (await c.query(`with x as (
-        select p.id::text as case_id, p.instances as insts,
-          case when coalesce(i.is_deleted,false) then 'cancelled' when p.status = 'ended_early' then 'ended_early' when p.status = 'done' or i.status::text = 'COMPLETED' then 'done' else 'running' end as state,
-          p.created_at as started_at, i.end_date as ended_at, coalesce(i.updated_at, p.updated_at) as moved_at
-        from pro_po_cases p left join bpm_proc_inst i on i.proc_inst_id = p.instances[cardinality(p.instances)] and i.tenant_id = p.tenant_id
-        where p.tenant_id = $1 and p.bundle = $2)
-      select x.* from x left join pro_record_cases r on r.record_id = $3 and r.case_id = x.case_id
-      where (r.case_id is null or r.rev = 0 or r.state <> x.state or r.insts is distinct from x.insts) and ($4::timestamptz is null or x.started_at >= $4 or r.case_id is not null)
-      order by x.started_at, x.case_id limit $5`, [rec.tenant_id, rec.proc_key, rec.id, rec.since, limit])).rows
-  }
-  return (await c.query(`with x as (
-      select i.proc_inst_id as case_id, array[i.proc_inst_id] as insts, ${CASE_STATE_BPM} as state, i.start_date as started_at, i.end_date as ended_at, i.updated_at as moved_at
-      from bpm_proc_inst i where i.tenant_id = $1 and i.proc_def_id = any($2))
-    select x.* from x left join pro_record_cases r on r.record_id = $3 and r.case_id = x.case_id
-    where (r.case_id is null or r.rev = 0 or r.state <> x.state) and ($4::timestamptz is null or x.started_at at time zone 'Asia/Seoul' >= $4 or r.case_id is not null)
-    order by x.started_at nulls last, x.case_id limit $5`, [rec.tenant_id, [...new Set([rec.proc_key, rec.proc_key.toLowerCase()])], rec.id, rec.since, limit])).rows
-}
-
-// The finished steps the record has not read, or read before they changed. Only DONE, never SUBMITTED, never a cancelled one, never the
-// snapshot's own 「요청 접수」. deep: the output's fingerprint is compared too, for a database whose updated_at does not move by itself.
-export async function changedSteps(c, rec, { limit, deep = false }) {
-  const map = rec.proc_kind === 'map'
-  const cases = map
-    ? `select p.id::text as case_id, u.inst from pro_po_cases p cross join lateral unnest(p.instances) u(inst) where p.tenant_id = $1 and p.bundle = $2`
-    : null
-  const cols = `t.id::text as todo_id, t.proc_inst_id, t.activity_id, t.activity_name, t.user_id, t.output, t.start_date, t.end_date, t.updated_at, t.updated_at::text as src_text, t.agent_mode::text as agent_mode, t.agent_orch, md5(t.output::text) as fp,
-    s.rev as had_rev, s.fp as had_fp, s.mapping_version as had_version`
-  const moved = `(s.todo_id is null or s.src_at is distinct from t.updated_at or s.mapping_version <> $4${deep ? ' or s.fp is distinct from md5(t.output::text)' : ''})`
-  const since = `($5::timestamptz is null or coalesce(t.end_date at time zone 'Asia/Seoul', t.updated_at) >= $5 or s.todo_id is not null)`
+// ---------- what changed since it was read last ----------
+// The finished steps not read yet, or read before they changed. Only DONE, never SUBMITTED, never a cancelled one, never the snapshot's own
+// 「요청 접수」. deep: the output's fingerprint is compared too, for a database whose updated_at does not move by itself.
+export async function changedSteps(c, p, { limit, deep = false }) {
+  const map = p.proc_kind === 'map'
+  const cols = `t.id::text as todo_id, t.proc_inst_id, t.activity_id, t.activity_name, t.user_id, t.output, t.start_date, t.end_date, t.updated_at, t.updated_at::text as src_text, md5(t.output::text) as fp, s.rev as had_rev, s.fp as had_fp, s.version as had_version`
+  const last = 'left join lateral (select o.rev, o.fp, o.src_at, o.version from pro_sor_outbox o where o.process_id = $3 and o.todo_id = t.id order by o.rev desc limit 1) s on true'
+  const moved = `(s.rev is null or s.src_at is distinct from t.updated_at or s.version <> $4${deep ? ' or s.fp is distinct from md5(t.output::text)' : ''})`
+  const since = `($5::timestamptz is null or coalesce(t.end_date at time zone 'Asia/Seoul', t.updated_at) >= $5 or s.rev is not null)`
   // (said once: two conditions on the status make the planner expect almost nothing, and a large table is then joined row by row)
-  const done = `t.tenant_id = $1 and t.status::text = 'DONE' and ${notCancelledSql('t.')}`
+  const done = `t.tenant_id = $1 and t.status::text = 'DONE' and t.output is not null and ${notCancelledSql('t.')}`
+  const order = 'order by t.end_date nulls last, t.id limit $6'
   if (map) {
-    return (await c.query(`with k as materialized (${cases})
-      select ${cols}, k.case_id from k join todolist t on t.proc_inst_id = k.inst left join pro_record_sources s on s.record_id = $3 and s.todo_id = t.id
-      where ${done} and coalesce(t.activity_id,'') <> 'intake' and ${moved} and ${since} order by t.end_date nulls last, t.id limit $6`,
-    [rec.tenant_id, rec.proc_key, rec.id, rec.mapping_version, rec.since, limit])).rows
+    return (await c.query(`with k as materialized (select p.id::text as case_id, u.inst from pro_po_cases p cross join lateral unnest(p.instances) u(inst) where p.tenant_id = $1 and p.bundle = $2)
+      select ${cols}, k.case_id from k join todolist t on t.proc_inst_id = k.inst ${last} where ${done} and coalesce(t.activity_id,'') <> 'intake' and ${moved} and ${since} ${order}`,
+    [p.tenant_id, p.proc_key, p.id, p.binding_version, p.since, limit])).rows
   }
-  return (await c.query(`select ${cols}, t.proc_inst_id as case_id from todolist t left join pro_record_sources s on s.record_id = $3 and s.todo_id = t.id
-    where ${done} and t.proc_def_id = any($2) and ${moved} and ${since} order by t.end_date nulls last, t.id limit $6`,
-  [rec.tenant_id, [...new Set([rec.proc_key, rec.proc_key.toLowerCase()])], rec.id, rec.mapping_version, rec.since, limit])).rows
+  return (await c.query(`select ${cols}, t.proc_inst_id as case_id from todolist t ${last} where ${done} and t.proc_def_id = any($2) and ${moved} and ${since} ${order}`,
+    [p.tenant_id, [...new Set([p.proc_key, p.proc_key.toLowerCase()])], p.id, p.binding_version, p.since, limit])).rows
 }

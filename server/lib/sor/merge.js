@@ -1,11 +1,11 @@
-// 업무 원장 — 저장한 시트를 지금 기록과 맞추기(design.md R4 · R5). DB 를 모른다.
-//   base  연 때의 값(이벤트를 baseSeq 까지 접은 것)   sent  저장한 시트의 값   now  지금 값
-//   시트에서 고친 칸 = sent 가 base 와 다른 칸. 그 뒤 기록에서도 바뀌었으면(now ≠ base 이고 now ≠ sent) 겹침 — 어느 쪽도 버리지 않는다.
-import { same } from './fold.js'
+// 회사 자료 — 저장한 시트를 지금 행과 칸마다 맞추기(data-architecture.md 10절). DB 를 모른다.
+//   base  연 때의 값(파일이 함께 지니고 있다)   sent  저장한 시트의 값   now  지금 값
+//   시트에서 고친 칸 = sent 가 base 와 다른 칸. 그 뒤 테이블에서도 바뀌었으면(now ≠ base 이고 now ≠ sent) 겹침 — 어느 쪽도 버리지 않는다.
+import { same } from './types.js'
 
 // rows: [{id: string|null, vals}] · given: the ids the file was made with · editable(id) → may this person change it?
 // → {edits: [{id, vals}], conflicts: [{id, vals, base}], adds: [{vals}], removes: [id], refused: [{id, why}], cells}
-export function threeWay({ fields, rows, given, base, now, baseSeq, editable = () => true }) {
+export function threeWay({ fields, rows, given, base, now, editable = () => true }) {
   const out = { edits: [], conflicts: [], adds: [], removes: [], refused: [] }
   const seen = new Set()
   // a copied row carries the id of the one it was copied from: the one nearest to what was there is the row, the others are new
@@ -29,25 +29,23 @@ export function threeWay({ fields, rows, given, base, now, baseSeq, editable = (
     const edit = {}, clash = {}, clashBase = {}
     for (const f of fields) {
       if (!(f in r.vals)) continue
-      const s = r.vals[f] ?? '', was = b[f] ?? '', is = n.vals[f] ?? '', m = n.meta?.[f]
+      const s = r.vals[f] ?? '', was = b[f] ?? '', is = n.vals[f] ?? ''
       if (same(s, was) || same(s, is)) continue
       if (blank(s) && blank(was)) continue
-      if (m?.erased && m.seq > baseSeq) continue // erased since: the old value in the file does not bring it back
       if (same(is, was)) edit[f] = s
       else { clash[f] = s; clashBase[f] = was }
     }
     if (!Object.keys(edit).length && !Object.keys(clash).length) continue
     if (!editable(r.id)) { out.refused.push({ id: r.id, why: 'permission' }); continue }
-    if (!n.active) { out.conflicts.push({ id: r.id, vals: { ...edit, ...clash }, base: Object.fromEntries(Object.keys({ ...edit, ...clash }).map((f) => [f, b[f] ?? ''])) }); continue }
     if (Object.keys(edit).length) out.edits.push({ id: r.id, vals: edit })
     if (Object.keys(clash).length) out.conflicts.push({ id: r.id, vals: clash, base: clashBase })
   }
   for (const id of given || []) {
     if (seen.has(id)) continue
     const n = now.get(id)
-    if (!n?.active) continue
+    if (!n) continue
     if (!editable(id)) { out.refused.push({ id, why: 'permission' }); continue }
-    // a row that is gone from the sheet is not a decision (a filter, a paste over it): a person says whether the record goes
+    // a row that is gone from the sheet is not a decision (a filter, a paste over it): a person says whether the row goes
     out.removes.push(id)
   }
   const cells = (list) => list.reduce((a, x) => a + Object.keys(x.vals).length, 0)

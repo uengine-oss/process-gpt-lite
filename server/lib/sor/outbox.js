@@ -1,0 +1,277 @@
+// 회사 자료 — 끝난 단계의 값을 회사 테이블에 쓰기(data-architecture.md 5절). 엔진에 훅을 걸지 않는다: 끝난 할 일과 보낼 것을 견주어 읽는다.
+//   fill      끝난 단계 → pro_sor_outbox (Lite 의 DB, 한 트랜잭션). key = step:<할 일>:<판>
+//   deliver   하나씩 회사 DB 에서 한 트랜잭션으로 「받은 것」에 key 를 넣고 행을 쓴다. key 가 있으면 쓰지 않는다 → 보냈다고 적는다
+// 두 DB 는 한 트랜잭션이 아니다. 어디서 죽어도 다음 차례가 같은 key 로 이어서 하고 한 번만 들어간다. 메모리에 두는 상태는 없다.
+import crypto from 'node:crypto'
+import os from 'node:os'
+import { config } from '../../config.js'
+import { pool, q } from '../supa.js'
+import { every } from '../every.js'
+import { people } from '../people.js'
+import { tenants, withTenant } from '../tenant.js'
+import { L } from './say.js'
+import * as DB from './db.js'
+import * as SRC from './sources.js'
+import { owners } from './access.js'
+import { read, tableOf, columnOf, own, titleOf, at, selectList, show } from './catalog.js'
+import { quoted, valueOf, same, UUID } from './types.js'
+import { insertRow, updateRow } from './rows.js'
+import { lookAlikes } from './merge.js'
+
+export const WHO = `${os.hostname()}:${process.pid}:${crypto.randomBytes(3).toString('hex')}`
+export const BATCH = 200
+const LEASE_S = 60, IDLE_S = 20, BUSY_S = 3, DEEP_MIN = 10, DEF_MIN = 5
+const personOf = (userId) => String(userId || '').split(',').map((x) => x.trim()).find((x) => UUID.test(x)) || null
+const blank = (v) => v === null || v === undefined || v === '' || v === false || (Array.isArray(v) && !v.length)
+
+export async function bindingOf(p, version = p.binding_version, c = null) {
+  const { rows: [b] } = await (c || pool).query('select * from pro_sor_bindings where process_id=$1 and version=$2', [p.id, version])
+  return b || null
+}
+export async function issue(x) {
+  await q(`insert into pro_sor_issues (tenant_id, process_id, key, kind, table_id, row_id, case_id, detail) values ($1,$2,$3,$4,$5,$6,$7,$8)
+    on conflict (tenant_id, key) do update set detail=excluded.detail, row_id=excluded.row_id where pro_sor_issues.state='open'`, [x.tenant || config.tenantId, x.process || null, x.key, x.kind, x.table || null, x.row || null, x.case || null, JSON.stringify(x.detail || {})])
+}
+
+// ---------- finished steps → what is to be sent ----------
+export async function fill(processId, { limit = BATCH, deep = null } = {}) {
+  const c = await pool.connect()
+  try {
+    await c.query('begin')
+    const { rows: [p] } = await c.query('select * from pro_sor_processes where id=$1 for update', [processId])
+    if (!p || p.state !== 'on' || !p.binding_version) { await c.query('commit'); return { read: 0, more: false } }
+    const now = await bindingOf(p, p.binding_version, c), kept = new Map([[p.binding_version, now]])
+    const useDeep = deep ?? (!p.deep_at || Date.now() - new Date(p.deep_at).getTime() > DEEP_MIN * 60_000)
+    const rows = await SRC.changedSteps(c, p, { limit, deep: useDeep })
+    let n = 0
+    const loose = new Map()
+    for (const r of rows) {
+      const step = now.steps.find((x) => x.id === r.activity_id), { values } = SRC.readOutput(r.output, step?.formId)
+      const links = now.links.filter((l) => l.step === r.activity_id && !l.source.startsWith('$'))
+      const had = r.had_rev != null, sameOut = had && r.had_fp === r.fp
+      let only = null
+      if (sameOut) {
+        if (r.had_version !== p.binding_version) {
+          // the same hand-in under a new linking: only what is newly linked is sent
+          if (!kept.has(r.had_version)) kept.set(r.had_version, await bindingOf(p, r.had_version, c))
+          const was = new Set((kept.get(r.had_version)?.links || []).filter((l) => l.step === r.activity_id).map((l) => `${l.source} ${l.table} ${l.column}`))
+          only = links.filter((l) => !was.has(`${l.source} ${l.table} ${l.column}`) && l.source in values).map((l) => `${l.source} ${l.table} ${l.column}`)
+        }
+        if (!only?.length) { await c.query('update pro_sor_outbox set src_at=$4::text::timestamptz, version=$5 where process_id=$1 and todo_id=$2 and rev=$3', [p.id, r.todo_id, r.had_rev, r.src_text, p.binding_version]); continue }
+      } else {
+        const known = new Set([...links.map((l) => l.source), ...now.ignored.filter((l) => l.step === r.activity_id).map((l) => l.source)]), named = new Set((step?.fields || []).map((f) => f.key))
+        for (const [k, v] of Object.entries(values)) if (!known.has(k) && !blank(v) && !(SRC.PLAIN_WORDS.has(k) && !named.has(k))) loose.set(`${r.activity_id} ${k}`, { step: r.activity_id, stepName: r.activity_name, source: k, name: step?.fields.find((f) => f.key === k)?.name || k })
+      }
+      const rev = (r.had_rev || 0) + 1, sent = Object.fromEntries(Object.entries(values).filter(([k]) => links.some((l) => l.source === k)))
+      const carries = links.length || now.links.some((l) => l.step === r.activity_id)
+      await c.query(`insert into pro_sor_outbox (process_id, todo_id, rev, tenant_id, key, case_id, step_id, step_name, actor, started_at, ended_at, fp, src_at, version, payload, state)
+        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::text::timestamptz,$14,$15,$16) on conflict do nothing`,
+      [p.id, r.todo_id, rev, p.tenant_id, `step:${r.todo_id}:${rev}`, r.case_id, r.activity_id, r.activity_name, personOf(r.user_id), r.start_date, r.end_date || r.updated_at, r.fp, r.src_text, p.binding_version, carries ? JSON.stringify({ values: sent, ...(only ? { only } : {}) }) : null, carries ? 'wait' : 'none'])
+      n++
+    }
+    const more = rows.length === limit
+    if (useDeep && !more) await c.query('update pro_sor_processes set deep_at=now() where id=$1', [p.id])
+    await c.query('commit')
+    for (const x of loose.values()) await issue({ tenant: p.tenant_id, process: p.id, key: `loose:${p.id}:${x.step}:${x.source}`, kind: 'loose', detail: x })
+    return { read: n, more }
+  } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
+}
+
+// ---------- one of them → the company's tables ----------
+// what a payload says for each table: Map(table id → Map(column id | '$row' → {raw, options, source, name}))
+export function split(item, binding) {
+  const out = new Map(), step = binding.steps.find((s) => s.id === item.step_id)
+  for (const l of binding.links.filter((x) => x.step === item.step_id)) {
+    if (l.source.startsWith('$row:')) { out.set(l.table, (out.get(l.table) || new Map()).set(l.column, { parent: l.source.slice(5) })); continue }
+    if (item.payload?.only && !item.payload.only.includes(`${l.source} ${l.table} ${l.column}`)) continue
+    if (!(l.source in (item.payload?.values || {}))) continue
+    const f = step?.fields.find((x) => x.key === l.source), m = out.get(l.table) || new Map()
+    let raw = item.payload.values[l.source]
+    if (f?.type === 'multi') raw = (Array.isArray(raw) ? raw : [raw]).map((v) => f.options?.find((o) => o.value === String(v))?.label ?? v).filter((v) => !blank(v)).join(', ')
+    // two fields of one step on one column: an empty one does not wipe the other
+    if (!m.has(l.column) || !blank(raw)) m.set(l.column, { raw, options: f?.options || null, source: l.source, name: f?.name || l.source })
+    out.set(l.table, m)
+  }
+  // (what a person filled in for a row that could not be made yet — issues.js)
+  for (const [t, cols] of Object.entries(item.payload?.extra || {})) { const m = out.get(t) || new Map(); for (const [c, raw] of Object.entries(cols)) m.set(c, { raw, options: null, name: c }); out.set(t, m) }
+  for (const [t, m] of [...out]) if ([...m.values()].every((v) => v.parent)) out.delete(t) // only its parent: this step says nothing of it
+  return out
+}
+const HAND = new Set(['hand', 'sheet', 'import', 'direct', 'merge'])
+
+export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null } = {}) {
+  const binding = await bindingOf(p, item.version), owns = await owners(conn)
+  const told = [], parts = split(item, binding), slotOf = (t, x) => (binding.tables?.[t]?.rows === 'step' ? x.todo_id : '')
+  const say = (kind, table, column, detail, row = null) => told.push({ tenant: p.tenant_id, process: p.id, case: item.case_id, kind, table, row, key: `${item.key}:${table}:${column || kind}`, detail: { column, step: item.step_name, step_id: item.step_id, at: item.ended_at, by: item.actor, ...detail } })
+  // parents before the tables that point to them
+  const order = [...parts.keys()].sort((a, b) => ([...parts.get(b).values()].some((v) => v.parent === a) ? -1 : [...parts.get(a).values()].some((v) => v.parent === b) ? 1 : 0))
+  const early = (await q(`select * from pro_sor_outbox where process_id=$1 and case_id=$2 and state='held' and seq < $3 order by seq`, [p.id, item.case_id, item.seq]))
+  const sys = quoted(DB.sysOf(conn)), held = [], joined = new Set()
+  await DB.tx(conn, { act: { via: 'step', actor: item.actor, name, at: item.ended_at, case_id: item.case_id, step_id: item.step_id, step_name: item.step_name, key: item.key } }, async (c) => {
+    const rowIn = async (tid, slot = '') => (await c.query(`select row_id from ${sys}.cases where case_id=$1 and table_id=$2 and slot=$3`, [item.case_id, tid, slot])).rows[0]?.row_id || null
+    for (const tid of order) {
+      const t = tableOf(cat, tid)
+      const labelled = [...parts.get(tid)].map(([k, v]) => v.name || k).filter((x) => !x.startsWith('name:')).slice(0, 5)
+      if (!t || t.id !== tid) { say('no_table', tid, null, { fields: labelled }); continue }
+      const o = owns.get(tid)
+      // only the main process writes a table; another one only points to its rows
+      if (!o || o.kind !== p.proc_kind || String(o.key).toLowerCase() !== String(p.proc_key).toLowerCase()) { say('not_owner', tid, null, { table: t.label, fields: labelled }); continue }
+      if (!(await c.query(`select ${sys}.receive($1, $2) as ok`, [`${item.key}:${tid}`, item.case_id])).rows[0].ok) continue
+      const slot = slotOf(tid, item)
+      let row = await rowIn(tid, slot)
+      if (row && !(await c.query(`select 1 from ${at(cat, t)} where id=$1`, [row])).rows.length) { say('row_gone', tid, null, { table: t.label, fields: labelled }, row); await c.query(`select ${sys}.received($1, $2)`, [`${item.key}:${tid}`, [tid]]); continue }
+      const say_ = [...parts.get(tid)]
+      const before = slot === '' && !row ? early.filter((e) => split(e, binding).has(tid)) : []
+      const all = new Map([...before.flatMap((e) => [...split(e, binding).get(tid)]), ...say_.filter(([k, v]) => !blank(v.raw) || v.parent || !before.length || !before.some((e) => split(e, binding).get(tid).has(k)))])
+      const vals = new Map()
+      for (const [k, v] of all) {
+        if (k === '$row') { // the step picked which row it is about (「고칠 고객」)
+          const id = valueOf({ kind: 'ref' }, v.raw)
+          if (id.ok && id.value && (await c.query(`select 1 from ${at(cat, t)} where id=$1::uuid`, [id.value])).rows.length) row = id.value
+          else if (!blank(v.raw)) say('no_row', tid, null, { name: v.name, sent: textOf(v.raw), table: t.label })
+          continue
+        }
+        const col = columnOf(t, k)
+        if (!col || col.id !== k) { say('no_column', tid, k, { name: v.name, sent: textOf(v.raw) }); continue }
+        if (v.parent) { const r = await rowIn(v.parent); if (r) vals.set(col, r); continue }
+        const got = valueOf(col, v.raw, v.options)
+        if (!got.ok) { say(col.ref ? 'no_row' : 'bad', tid, k, { name: v.name, sent: textOf(v.raw), sensitive: col.sensitive }, row); continue }
+        if (got.value !== null && col.ref) {
+          const to = tableOf(cat, col.ref.table)
+          if (!to || !(await c.query(`select 1 from ${at(cat, to)} where ${quoted(col.ref.on)}=$1::uuid`, [got.value])).rows.length) { say('no_row', tid, k, { name: v.name, sent: textOf(v.raw), sensitive: col.sensitive }, row); continue }
+        }
+        vals.set(col, got.value)
+      }
+      if (row) {
+        const { rows: [now] } = await c.query(`select ${selectList(own(t))} from ${at(cat, t)} where id=$1::uuid for update`, [row])
+        const by = new Map((await c.query(`select * from ${sys}.last_writers($1, $2)`, [tid, row])).rows.map((r) => [r.col, r]))
+        for (const [col, v] of [...vals]) {
+          const w = by.get(col.name), cur = now[col.name]
+          if (same(cur, v) || (v === null && cur !== null)) { vals.delete(col); continue }
+          // what a person wrote after this step began is not written over: both values are shown and somebody chooses
+          if (w && HAND.has(w.via) && cur !== null && new Date(w.at) > new Date(item.started_at || item.ended_at)) { say('two', tid, col.id, { name: col.label, sent: v, now: cur, sensitive: col.sensitive }, row); vals.delete(col); continue }
+          if (w && w.via === 'step' && item.ended_at && new Date(w.at) > new Date(item.ended_at)) vals.delete(col) // a step that finished earlier came later
+        }
+        await updateRow(c, cat, t, row, vals)
+      } else {
+        const need = own(t).filter((x) => x.required && x.def === null && (vals.get(x) ?? null) === null)
+        if (![...vals.values()].some((v) => v !== null)) { await c.query(`select ${sys}.received($1, $2)`, [`${item.key}:${tid}`, [tid]]); continue }
+        if (need.length) {
+          // no row yet: what is missing may come with a later step. Nothing is lost — it waits, and the key is given back
+          held.push(tid)
+          say('need', tid, null, { table: t.label, missing: need.map((x) => x.id), names: need.map((x) => x.label) })
+          continue
+        }
+        row = await insertRow(c, cat, t, vals)
+        for (const x of told) if (x.table === tid && !x.row) x.row = row // (what did not fit is asked about the row it belongs to)
+        for (const e of before) { joined.add(e); await c.query(`select ${sys}.receive($1, $2), ${sys}.received($1, $3)`, [`${e.key}:${tid}`, item.case_id, [tid]]) }
+        const title = titleOf(t), text = title && vals.get(title)
+        if (text && title.kind === 'text') {
+          const names = (await c.query(`select id::text as id, ${show(title)} as name from ${at(cat, t)} where id <> $1 and ${quoted(title.name)} is not null order by created_at desc limit 2000`, [row])).rows
+          for (const x of lookAlikes(text, names)) say('same', tid, `same:${x}`, { with: x }, row)
+        }
+      }
+      await c.query(`select ${sys}.hold_case($1, $2, $3, $4)`, [item.case_id, tid, slot, row])
+      await c.query(`select ${sys}.received($1, $2)`, [`${item.key}:${tid}`, [tid]])
+    }
+    // (told before the rows are kept: a crash in between tells again under the same key, and never loses it)
+    for (const x of told) await issue(x)
+    if (held.length) await c.query(`select ${sys}.give_back($1)`, [held.map((t) => `${item.key}:${t}`)])
+    if (hooks.beforeCommit) await hooks.beforeCommit(c)
+  })
+  if (hooks.afterCommit) await hooks.afterCommit()
+  await q(`update pro_sor_outbox set state=$4, payload=case when $4='held' then payload end, sent_at=now() where process_id=$1 and todo_id=$2 and rev=$3`, [p.id, item.todo_id, item.rev, held.length ? 'held' : 'sent'])
+  for (const e of joined) { await q(`update pro_sor_outbox set state='sent', payload=null, sent_at=now() where process_id=$1 and todo_id=$2 and rev=$3`, [p.id, e.todo_id, e.rev]); await q(`update pro_sor_issues set state='done', answered_at=now() where tenant_id=$1 and kind='need' and key like $2 and state='open'`, [p.tenant_id, `${e.key}:%`]) }
+  return { held: held.length, told: told.length }
+}
+const textOf = (v) => (v === null || v === undefined ? '' : typeof v === 'object' ? String(v.name ?? v.label ?? JSON.stringify(v)).slice(0, 500) : String(v).slice(0, 500))
+
+export async function deliver(processId, { limit = BATCH, hooks } = {}) {
+  const [p] = await q('select * from pro_sor_processes where id=$1', [processId])
+  const items = p ? await q(`select * from pro_sor_outbox where process_id=$1 and state='wait' order by seq limit $2`, [processId, limit]) : []
+  if (!items.length) return { sent: 0, more: false }
+  const conn = await DB.home(p.tenant_id)
+  if (!conn) return { sent: 0, more: false }
+  const cat = await read(conn), who = await people([...new Set(items.map((i) => i.actor).filter(Boolean))])
+  let n = 0
+  for (const i of items) {
+    await deliverOne(conn, cat, p, i, { hooks, name: i.actor ? who.get(String(i.actor))?.name || null : null }); n++
+    if (n % 20 === 0) await q('update pro_sor_processes set lease_until=now() + make_interval(secs => $2) where id=$1 and lease_by=$3', [p.id, LEASE_S, WHO])
+  }
+  return { sent: n, more: items.length === limit }
+}
+// read and send everything there is (tests, the first fill)
+export async function drain(processId, opts = {}) { let n = 0, r; do { r = await fill(processId, opts); let d; do { d = await deliver(processId, opts); n += d.sent } while (d.more) } while (r.more); return n }
+
+// after the company's tables went back in time: what was sent since and is not in its 「받은 것」 any more is sent once more, from the steps themselves
+export async function reopen(conn, tableIds = null) {
+  const list = await q(`select distinct on (o.process_id, o.todo_id) o.process_id, o.todo_id::text as todo_id, o.rev, o.key, o.step_id, o.version, t.output from pro_sor_outbox o join pro_sor_processes p on p.id=o.process_id join todolist t on t.id=o.todo_id
+    where o.tenant_id=$1 and o.state='sent' order by o.process_id, o.todo_id, o.rev desc`, [conn.tenant_id])
+  if (!list.length) return 0
+  const bindings = new Map()
+  const want = []
+  for (const x of list) {
+    const k = `${x.process_id} ${x.version}`
+    if (!bindings.has(k)) bindings.set(k, await bindingOf({ id: x.process_id }, x.version))
+    const b = bindings.get(k), step = b.steps.find((s) => s.id === x.step_id), { values } = SRC.readOutput(x.output, step?.formId)
+    const own_ = Object.fromEntries(Object.entries(values).filter(([s]) => b.links.some((l) => l.step === x.step_id && l.source === s)))
+    for (const t of split({ step_id: x.step_id, payload: { values: own_ } }, b).keys()) if (!tableIds || tableIds.includes(t)) want.push({ x, key: `${x.key}:${t}`, values: own_ })
+  }
+  const have = new Set((await DB.tx(conn, { role: 'own', readOnly: true }, (c) => c.query(`select key from ${quoted(DB.sysOf(conn))}.inbox where key = any($1)`, [want.map((w) => w.key)]))).rows.map((r) => r.key))
+  const again = new Map(want.filter((w) => !have.has(w.key)).map((w) => [`${w.x.process_id} ${w.x.todo_id}`, w]))
+  for (const w of again.values()) await q(`update pro_sor_outbox set state='wait', payload=$4 where process_id=$1 and todo_id=$2 and rev=$3 and state='sent'`, [w.x.process_id, w.x.todo_id, w.x.rev, JSON.stringify({ values: w.values })])
+  if (again.size) await q('update pro_sor_processes set next_run_at=now() where id = any($1::uuid[])', [[...new Set([...again.values()].map((w) => w.x.process_id))]])
+  return again.size
+}
+
+// ---------- the turn: any number of servers, one at a time for a process ----------
+const served = () => (config.tenantFromHeader ? null : tenants())
+export async function claim({ only = null, tenant = null } = {}) {
+  const list = tenant ? [tenant] : served()
+  const [r] = await q(`update pro_sor_processes set lease_by=$1, lease_until=now() + make_interval(secs => $2) where id = (
+      select id from pro_sor_processes where ($3::text[] is null or tenant_id = any($3)) and state='on' and binding_version > 0 and next_run_at <= now() and (lease_until is null or lease_until < now()) and ($4::uuid is null or id=$4)
+      order by next_run_at limit 1 for update skip locked) returning *`, [WHO, LEASE_S, list, only])
+  return r || null
+}
+const release = (p, { next, error = null }) => q(`update pro_sor_processes set lease_by=null, lease_until=null, next_run_at = now() + make_interval(secs => $3), tries = case when $4::text is null then 0 else tries + 1 end, last_error=$4 where id=$1 and lease_by=$2`, [p.id, WHO, next, error])
+export const missing = (e) => ['42P01', '42703'].includes(e?.code)
+export async function tick({ max = 20, only = null, tenant = null } = {}) {
+  let n = 0
+  for (let i = 0; i < max; i++) {
+    const p = await claim({ only, tenant }).catch((e) => { if (missing(e)) return null; throw e })
+    if (!p) break
+    n += await withTenant(p.tenant_id, () => turn(p))
+  }
+  return n
+}
+async function turn(p) {
+  try {
+    const t0 = Date.now(), r = await fill(p.id)
+    // looking costs one pass over the work items (they have no index by process): a quiet one waits sixty times what its look took
+    const quiet = Math.min(600, Math.max(IDLE_S, Math.round((Date.now() - t0) * 60 / 1000)))
+    const d = await deliver(p.id)
+    if (!p.def_checked_at || Date.now() - new Date(p.def_checked_at).getTime() > DEF_MIN * 60_000) await (await import('./bind.js')).checkDefinition(p)
+    await release(p, { next: r.more || d.more ? 0 : r.read || d.sent ? BUSY_S : quiet })
+    return d.sent
+  } catch (e) {
+    console.warn('[company data] steps', p.id, e.message)
+    await release(p, { next: Math.min(600, 5 * 2 ** Math.min(p.tries, 7)), error: String(e.message).slice(0, 300) }).catch(() => {})
+    return 0
+  }
+}
+// somebody looks: its next turn comes at once
+export const nudge = (id) => q('update pro_sor_processes set next_run_at=least(next_run_at, now()) where id=$1', [id]).catch(() => {})
+
+// once a day for a company: a set of its tables, the old copies cleared, and what a restored database is missing sent again
+let dayAt = 0
+export async function days() {
+  if (Date.now() - dayAt < 30 * 60_000) return
+  dayAt = Date.now()
+  const list = served(), CH = await import('./change.js')
+  for (const conn of await q(`select * from pro_sor_connections where kind <> 'outside' and state='on' and ($1::text[] is null or tenant_id = any($1))`, [list]).catch((e) => { if (missing(e)) return []; throw e })) {
+    await withTenant(conn.tenant_id, async () => { await CH.daily(conn); await CH.prune(conn); await reopen(conn) }).catch((e) => console.warn('[company data] daily', conn.id, e.message))
+  }
+}
+// PRO_SOR_TICK_MS: how often a server looks for a process whose turn has come (5000; 0: this server does not)
+export const tickMs = () => Number(process.env.PRO_SOR_TICK_MS ?? 5000)
+export const start = () => every(tickMs(), async () => { await tick(); await days() }, { first: Math.min(3000, tickMs()) })
