@@ -8,7 +8,7 @@
 
 - 갈래 A(곧바로 구현 · 스펙 · 설계는 구현 뒤 역으로). PO 요청이라 proposal 승인 없음. 「확인할 것」은 추천안으로 정해 design 「위임 판단」 · 「PO 가 고를 것」에 적음.
 - 가지는 origin/main 559ad1e3 에서 갈라짐.
-- 결정은 design.md D1~D15(별도 D-MMDD-NN 없음). D8~D15 는 12-26 피드백 넷의 답이고, change 셋이 함께 읽는 설계는 integrated-design.md 에 있음. 앞 change `process-board-map-bpmn` 의 D2(지도 보드에 「＋ 신청」 없음)를 D1 이, D4 의 「진행」을 D3 이 바꿈.
+- 결정은 design.md D1~D16(별도 D-MMDD-NN 없음). D8~D15 는 12-26 피드백 넷의 답이고, change 셋이 함께 읽는 설계는 integrated-design.md 에 있음. 앞 change `process-board-map-bpmn` 의 D2(지도 보드에 「＋ 신청」 없음)를 D1 이, D4 의 「진행」을 D3 이 바꿈.
 - 운영 SQL · 설정 없음(deploy.json 없음).
 
 ## 확인할 것의 답
@@ -141,3 +141,4 @@
 - 영상 · 2026-12-26 12:20 · 만드는 중 · 에이전트가 녹화
 - 검증 · 2026-12-26 12:48 · 단계 A+B · 통과 (verify.md)
 - 검증 · 2026-12-26 17:14 · 단계 A+B · 고칠 것 2 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 (verify.md)
+- 검증 · 2026-12-26 17:25 · 단계 A+B · 통과 (verify.md)
