@@ -36,7 +36,7 @@ export function definitionOf(spec, { agents = {} } = {}) {
     const agent = agents[s.role] || null
     return { id: s.id, name: s.name, role: s.role, tool: `formHandler:${formIdOf(spec, s)}`, type: 'userTask', agent, skills: [], process: spec.pid, duration: 1, agentMode: agent ? 'complete' : 'none', orchestration: agent ? 'deepagents' : null,
       inputData: [], outputData: [s.name], properties: '{}', attachments: [], checkpoints: s.checkpoints || [], description: s.text, instruction: s.instruction || '', attachedEvents: [], customProperties: [],
-      ...(s.doc ? { outputs: [{ name: s.doc.name, format: s.doc.format, key: s.doc.key }] } : {}) }
+      ...(s.doc ? { outputs: [{ name: s.doc.name, format: s.doc.format, key: s.doc.key, ...(s.doc.auto ? { auto: true } : {}) }] } : {}) }
   })
   const sequences = [seq('start', spec.steps[0].id)], gateways = []
   for (const s of spec.steps) {
@@ -60,7 +60,7 @@ export const formsOf = (spec) => spec.steps.map((s) => ({ id: formIdOf(spec, s),
 // case is 「거부」, or 「마치기」 when it is the usual one: `p` says which.
 const y = (v) => (/[:#[\]{}"'\n]|^\s|\s$|^-|^$/.test(String(v)) ? JSON.stringify(String(v)) : String(v))
 export function taskMd(step) {
-  const outs = [...(step.fields || []).map((f) => ({ name: f.text, key: f.key, type: f.type, ...(f.options ? { options: f.options.map((o) => (Array.isArray(o) ? o[1] : o)) } : {}) })), ...(step.doc ? [{ name: step.doc.name, key: step.doc.key, format: step.doc.format }] : [])]
+  const outs = [...(step.fields || []).map((f) => ({ name: f.text, key: f.key, type: f.type, ...(f.options ? { options: f.options.map((o) => (Array.isArray(o) ? o[1] : o)) } : {}) })), ...(step.doc ? [{ name: step.doc.name, key: step.doc.key, format: step.doc.format, ...(step.doc.auto ? { auto: true } : {}) }] : [])]
   // (lane: own + runner: person — a person's step stays a person's when the process is taken in (자동): its draft is Lite's, as in the definition)
   return ['---', `role: ${y(step.role)}`, 'runner: person', 'lane: own', ...(outs.length ? ['outputs:', ...outs.map((o) => `  - name: ${y(o.name)}\n${Object.entries(o).filter(([k]) => k !== 'name').map(([k, v]) => `    ${k}: ${Array.isArray(v) ? `[${v.join(', ')}]` : y(v)}`).join('\n')}`)] : []),
     ...(step.checkpoints?.length ? ['checkpoints:', ...step.checkpoints.map((c) => `  - ${y(c)}`)] : []), '---', [step.text, step.instruction].filter(Boolean).join('\n\n')].join('\n')

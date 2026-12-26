@@ -91,6 +91,9 @@ import { teamRoutes } from './routes/team.js'
 // 프로세스 보드 — a Lite process's cases as a kanban: requests, the card's conversation, approvals (change process-kanban-sales-example)
 import { boardRoutes } from './routes/boards.js'
 import { exampleRoutes } from './routes/examples.js'
+// the drafts of a step's file: PowerPoint and video (Word is boards/deliverable.js's own), and the ones written as the step opens
+import './lib/drafts/index.js'
+import { startAutoDrafts } from './lib/drafts/auto.js'
 // 자리 비움 대신 답 — 설정 · 미리 보기 · 기록 · 정정 (routes/away.js, lib/awayReply/)
 import { awayRoutes } from './routes/away.js'
 // 상시 상황인식 — 안드로이드 앱이 휴대폰 안에서 판단한 단서를 Home 카드로, 회사의 판단 기준을 앱에 (routes/awareness.js, lib/awareness.js)
@@ -1642,6 +1645,8 @@ const server = app.listen(config.port, async () => {
   // process records catch up with the finished steps (lib/records/catchup.js): any number of servers, one at a time per record. A test stack
   // without the background runs it by giving PRO_RECORDS_TICK_MS
   if (background || process.env.PRO_RECORDS_TICK_MS) asJob('record_sweep', () => startRecords())
+  // a step whose definition says so has its file drafted as it opens (lib/drafts/auto.js): any number of servers, one writing per step
+  if (background || process.env.PRO_DRAFT_TICK_MS) asJob('step_draft', () => startAutoDrafts())
   // projects kept in step with their owner's Google Drive, archived once over (lib/driveSyncWorker.js — PRO_DRIVE_SYNC, PRO_DRIVE_SYNC_TICK_SEC;
   // a test stack without the background starts it by giving PRO_DRIVE_SYNC_TICK_SEC)
   if (background || process.env.PRO_DRIVE_SYNC_TICK_SEC) asJob('drive_sync', () => startDriveSync(forEachTenant))

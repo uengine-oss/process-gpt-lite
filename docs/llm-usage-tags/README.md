@@ -38,6 +38,7 @@ Process GPT Lite 는 모델을 부를 때마다 그 호출이 **어디에 쓰였
 | `map_step` · `map_build` · `map_conditions` · `map_candidates` · `map_refine` · `map_mail_history` | 프로세스 지도의 단계 실행 · 다시 셈하기 · 갈림길 조건 · AI 후보 · 다듬기 · 메일 이력 읽기 | process_map |
 | `step_retry` · `step_ui` · `purchase_brief` | 멈춘 단계 다시 · 단계 화면 만들기 · 구매 결정 요약 | process |
 | `record_sweep` | 업무 기록 따라잡기 | process |
+| `step_draft` | 단계가 열릴 때 파일 초안 쓰기 | process |
 | `constraint_sweep` | 끝난 인스턴스의 병목 점검 | improve |
 | `agenda_tick` · `agenda_rooms` | 약속 알림 · 대화방의 약속 읽기 | agenda |
 | `drive_sync` · `folder_index` · `folder_steps` | 드라이브 맞추기 · 폴더 색인 · 폴더 작업 이어 하기 | knowledge |

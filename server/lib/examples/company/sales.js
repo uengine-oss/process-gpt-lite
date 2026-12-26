@@ -59,15 +59,17 @@ export default {
   objects: [
     { type: 'customer', label: '고객', icon: '🏢', per: 'shared', identity: ['name'], title: 'name', fields: [{ key: 'name', label: '고객사', type: 'text', sensitive: false }, { key: 'contact', label: '담당자 · 연락처', type: 'text', sensitive: true }, { key: 'decision_maker', label: '정하는 사람', type: 'text', sensitive: true }] },
     { type: 'deal', label: '영업기회', icon: '💼', per: 'case', identity: [], title: 'deal_name', fields: [
-      { key: 'deal_name', label: '기회 이름', type: 'text', sensitive: false }, { key: 'product', label: '제품 · 서비스', type: 'text', sensitive: false }, { key: 'amount', label: '금액', type: 'number', sensitive: true }, { key: 'expected_on', label: '예상 계약일', type: 'date', sensitive: false },
+      { key: 'deal_name', label: '기회 이름', type: 'text', sensitive: false }, { key: 'product', label: '제품 · 서비스', type: 'text', sensitive: false }, { key: 'amount', label: '금액', type: 'number', sensitive: false }, { key: 'expected_on', label: '예상 계약일', type: 'date', sensitive: false },
       { key: 'next_action', label: '다음에 할 일', type: 'text', sensitive: false }, { key: 'needs', label: '고객의 요구', type: 'longtext', sensitive: true }, { key: 'minutes_doc', label: '회의록', type: 'file', sensitive: true }, { key: 'solution', label: '제안 내용', type: 'longtext', sensitive: false },
       { key: 'delivery_plan', label: '일정', type: 'text', sensitive: false }, { key: 'proposal_deck', label: '제안서', type: 'file', sensitive: true }, { key: 'quote_items', label: '견적 품목', type: 'longtext', sensitive: true }, { key: 'terms', label: '조건', type: 'longtext', sensitive: true },
-      { key: 'quote_doc', label: '견적서', type: 'file', sensitive: true }, { key: 'approve_note', label: '승인 의견', type: 'longtext', sensitive: true }, { key: 'contract_amount', label: '계약 금액', type: 'number', sensitive: true }, { key: 'contract_on', label: '계약일', type: 'date', sensitive: false },
+      { key: 'quote_doc', label: '견적서', type: 'file', sensitive: true }, { key: 'approve_note', label: '승인 의견', type: 'longtext', sensitive: true }, { key: 'contract_amount', label: '계약 금액', type: 'number', sensitive: false }, { key: 'contract_on', label: '계약일', type: 'date', sensitive: false },
       { key: 'pay_plan', label: '지급 회차', type: 'longtext', sensitive: true }, { key: 'contract_doc', label: '계약서 초안', type: 'file', sensitive: true }, { key: 'instalment', label: '청구 회차', type: 'choice', choices: ['계약금', '중도금', '잔금'], sensitive: false },
       { key: 'bill_amount', label: '청구 금액', type: 'number', sensitive: true }, { key: 'due_on', label: '입금 기한', type: 'date', sensitive: false }, { key: 'pay_status', label: '입금 상태', type: 'choice', choices: ['받음', '예정', '연체'], sensitive: false },
-      { key: 'paid_total', label: '받은 금액', type: 'number', sensitive: true }, { key: 'invoice_doc', label: '청구 요청서', type: 'file', sensitive: true }, { key: 'care_until', label: '유지보수 끝나는 날', type: 'date', sensitive: false }, { key: 'care_note', label: '고객 상황', type: 'longtext', sensitive: true },
+      { key: 'paid_total', label: '받은 금액', type: 'number', sensitive: false }, { key: 'invoice_doc', label: '청구 요청서', type: 'file', sensitive: true }, { key: 'care_until', label: '유지보수 끝나는 날', type: 'date', sensitive: false }, { key: 'care_note', label: '고객 상황', type: 'longtext', sensitive: true },
       { key: 'renew_amount', label: '갱신 금액', type: 'number', sensitive: true }, { key: 'renew_note', label: '갱신 이야기', type: 'longtext', sensitive: true }, { key: 'lost_type', label: '실주 유형', type: 'choice', choices: LOST, sensitive: false }, { key: 'lost_why', label: '실주 까닭', type: 'longtext', sensitive: true } ] },
   ],
+  // (금액 · 계약 금액 · 받은 금액은 민감 항목이 아니다: 민감 항목의 합계는 세 건이 안 되는 묶음을 숨겨서(records/stats.js) 단계별 금액이 늘 비어 보인다. 행은
+  //  그래도 그 건에 함께한 사람만 본다. 켜는 사람이 매핑을 확인할 때 바꿀 수 있다)
   // 단계마다 계약할 확률(%): 리드 10 · 제안 30 · 협상 60 · 계약부터 100, 실주 0
   stats: (() => {
     const CHANCE = { a_lead: 10, a_meet: 10, a_propose: 30, a_quote: 60, a_approve: 60, a_contract: 100, a_collect: 100, a_care: 100, a_renew: 100 }

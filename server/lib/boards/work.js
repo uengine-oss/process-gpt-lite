@@ -407,7 +407,9 @@ async function wordsOfFile(file) {
 
 // Lite writes the draft itself — a first one (no agent, or its try stopped), or one written again from the reviewer's feedback, from the text of the
 // file as it is now (their edits included), by the writer of its format (deliverable.js writers: Word is Lite's own; another module adds its own). Kept as the step's file; nothing is handed in.
-export async function writeDocument(user, todoId, { ask = '' } = {}, deps = {}) {
+// quiet: written by itself when the step opened (lib/drafts/auto.js) — a try that fails is only logged, the next one or the person writes it.
+// A writer that takes long (write.background — a recorded video) goes on after the answer: the step says 쓰는 중 on every screen until its file is in.
+export async function writeDocument(user, todoId, { ask = '', quiet = false } = {}, deps = {}) {
   const { t, instance, work } = await openDocument(user, todoId, deps)
   const doc = work.doc
   if (doc.state === 'drafting') throw busyWriting()
@@ -420,13 +422,15 @@ export async function writeDocument(user, todoId, { ask = '' } = {}, deps = {}) 
                             and (lease_until is null or lease_until < now()) and coalesce(draft_status::text,'') not in ('STARTED','FB_REQUESTED')
                             and (coalesce(agent_orch::text,'none') like 'none%' or draft is not null or draft_status is not null) returning lease_until::text as until`, [t.id, T(), WRITE_SECONDS])
   if (!hold) throw busyWriting()
-  try { return await writeHeld(user, { t, instance, work, doc, write, ask }, deps) } finally {
-    await q(`update todolist set lease_until = null where id::text=$1 and lease_until = $2::timestamptz`, [t.id, hold.until]).catch((e) => console.warn('[work] document', e.message))
-  }
+  const writing = writeHeld(user, { t, instance, work, doc, write, ask, quiet }, deps).finally(() =>
+    q(`update todolist set lease_until = null where id::text=$1 and lease_until = $2::timestamptz`, [t.id, hold.until]).catch((e) => console.warn('[work] document', e.message)))
+  if (!write.background || quiet) return writing
+  writing.catch(() => {}) // (said in the conversation — writeHeld)
+  return { via: 'document', state: 'drafting' }
 }
 const WRITE_SECONDS = 300
 const busyWriting = () => fail(409, L('에이전트가 지금 이 문서를 쓰는 중이에요 — 끝난 뒤 해 주세요.', 'The agent is writing this document now — try when it is done.'), 'drafting')
-async function writeHeld(user, { t, instance, work, doc, write, ask }, deps) {
+async function writeHeld(user, { t, instance, work, doc, write, ask, quiet = false }, deps) {
   const words = String(ask || '').trim().slice(0, 4000)
   const S = await mod(deps, 'store', '../store.js')
   if (words) await S.addMessage(user.id, instance.threadId, 'user', 'text', { text: L(`피드백 · ${words}`, `Feedback · ${words}`) })
@@ -440,7 +444,7 @@ async function writeHeld(user, { t, instance, work, doc, write, ask }, deps) {
   } catch (e) {
     console.warn('[work] document', e.message)
     const msg = L('문서 초안을 쓰지 못했어요 — 모델에 닿지 못했거나 답이 비었어요. 지금 문서는 그대로예요. 잠시 뒤 다시 해 주세요.', "I couldn't write the draft — the model couldn't be reached or answered nothing. The document is as it was. Try again in a moment.")
-    await S.addMessage(user.id, instance.threadId, 'agent', 'text', { text: msg }).catch(() => {})
+    if (!quiet) await S.addMessage(user.id, instance.threadId, 'agent', 'text', { text: msg }).catch(() => {})
     throw fail(502, msg, 'model')
   }
   const file = fileOf(out), name = file.name

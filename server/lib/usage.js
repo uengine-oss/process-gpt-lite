@@ -50,7 +50,7 @@ export const JOBS = {
   mining_scan: 'mining', skill_step: 'mining',
   map_step: 'process_map', map_build: 'process_map', map_conditions: 'process_map', map_candidates: 'process_map', map_refine: 'process_map',
   map_mail_history: 'process_map',
-  step_retry: 'process', step_ui: 'process', purchase_brief: 'process', record_sweep: 'process',
+  step_retry: 'process', step_ui: 'process', purchase_brief: 'process', record_sweep: 'process', step_draft: 'process',
   constraint_sweep: 'improve',
   agenda_tick: 'agenda', agenda_rooms: 'agenda',
   drive_sync: 'knowledge', folder_index: 'knowledge', folder_steps: 'knowledge',
