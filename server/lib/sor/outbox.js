@@ -29,9 +29,11 @@ export async function bindingOf(p, version = p.binding_version, c = null) {
   const { rows: [b] } = await (c || pool).query('select * from pro_sor_bindings where process_id=$1 and version=$2', [p.id, version])
   return b || null
 }
+// (one that was filled in and is refused or short again is asked again; one a person left as it was stays closed)
 export async function issue(x) {
   await q(`insert into pro_sor_issues (tenant_id, process_id, key, kind, table_id, row_id, case_id, detail) values ($1,$2,$3,$4,$5,$6,$7,$8)
-    on conflict (tenant_id, key) do update set detail=excluded.detail, row_id=excluded.row_id where pro_sor_issues.state='open'`, [x.tenant || config.tenantId, x.process || null, x.key, x.kind, x.table || null, x.row || null, x.case || null, JSON.stringify(x.detail || {})])
+    on conflict (tenant_id, key) do update set detail=excluded.detail, row_id=excluded.row_id, state='open', answer=null, answered_by=null, answered_at=null
+    where pro_sor_issues.state='open' or pro_sor_issues.answer->>'take' = 'fill'`, [x.tenant || config.tenantId, x.process || null, x.key, x.kind, x.table || null, x.row || null, x.case || null, JSON.stringify(x.detail || {})])
 }
 
 // ---------- finished steps → what is to be sent ----------

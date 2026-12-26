@@ -48,5 +48,7 @@ export function mineSql(conn, table, w, alias, params) {
   return `exists (select 1 from ${quoted(DB.sysOf(conn))}.cases k where k.table_id = $${params.length - 1} and k.row_id = ${alias}.id and k.case_id = any($${params.length}::text[]))`
 }
 // the model of the company with only the tables this person may see: a plan about another one is told what it would be told of a table that isn't there
-export const visible = (w, cat, owns) => ({ ...cat, tables: cat.tables.filter((t) => over(w, t, owns.get(t.id)).sees !== 'none') })
+// (a column of theirs that points to one of those keeps that it points somewhere, not where)
+export const only = (cat, ids) => ({ ...cat, tables: cat.tables.filter((t) => ids.has(t.id)).map((t) => (t.columns.some((c) => c.ref && !ids.has(c.ref.table)) ? { ...t, columns: t.columns.map((c) => (c.ref && !ids.has(c.ref.table) ? { ...c, ref: { ...c.ref, name: null } } : c)) } : t)) })
+export const visible = (w, cat, owns) => only(cat, new Set(cat.tables.filter((t) => over(w, t, owns.get(t.id)).sees !== 'none').map((t) => t.id)))
 export const denied = (t) => err(404, t ? L(`「${t}」을(를) 볼 수 없거나 없어요.`, `"${t}" isn't there, or you can't see it.`) : L('없거나 볼 수 없는 자료예요.', "It isn't there, or you can't see it."), 'not_found')

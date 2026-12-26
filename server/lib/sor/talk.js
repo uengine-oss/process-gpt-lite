@@ -70,7 +70,7 @@ export async function view(user, conn, ops, { w = null } = {}) {
   if (!me.member) throw AC.denied()
   const asked = compile(seen, ops), p = await CH.preview(conn, ops)
   // how many rows and which values: to the ones who see every row of the tables this touches
-  if (!asked.touched.every((t) => AC.over(me, t, owns.get(t.id)).sees === 'all') || p.blocks.some((b) => !asked.blocks.includes(b)) && asked.touched.some((t) => all.tables.some((x) => !seen.tables.includes(x) && x.columns.some((c) => c.ref?.table === t.id)))) {
+  if (!asked.touched.every((t) => AC.over(me, t, owns.get(t.id)).sees === 'all') || p.blocks.some((b) => !asked.blocks.includes(b)) && asked.touched.some((t) => all.tables.some((x) => !seen.tables.some((y) => y.id === x.id) && x.columns.some((c) => c.ref?.table === t.id)))) {
     if (p.blocks.length) p.blocks = [L('지금 있는 자료 때문에 이대로는 바꿀 수 없어요. 관리하는 사람에게 물어봐 주세요.', "The data there now doesn't allow this change. Ask the ones who manage it.")]
     if (p.losses.length) p.losses = [{ text: L('사라지는 값이 있을 수 있어요. 관리하는 사람이 확인하고 정해요.', 'Some values may go away. The ones who manage it will check and decide.'), n: null, table: null, column: null }]
   }

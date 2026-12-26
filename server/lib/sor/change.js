@@ -97,7 +97,7 @@ export async function apply(conn, ops, { user, token = null, id = crypto.randomU
         const after = await read(conn, c)
         const ids = [...new Set([...plan.touched.map((t) => t.id), ...plan.done.map((d) => d.table)])]
         const pick = (x) => ids.map((i) => tableOf(x, i)).filter((t, i) => t && t.id === ids[i]).map(structureOf)
-        const result = { done: plan.done.map((d) => d.text), losses: losses.map((l) => l.plain), backups: backups.map((b) => ({ table: b.table, rows: b.rows, bytes: Number(b.bytes) })) }
+        const result = { done: plan.done.map((d) => d.text), about: plan.done.map((d) => d.about || null), losses: losses.map((l) => l.plain), backups: backups.map((b) => ({ table: b.table, rows: b.rows, bytes: Number(b.bytes) })) }
         await c.query(`insert into ${sys}.structure (id, actor, actor_name, ops, before, after, result, log_seq) values ($1,$2,$3,$4,$5,$6,$7,$8)`, [id, user?.id || null, user?.name || null, JSON.stringify(forRecord(ops)), JSON.stringify(pick(cat)), JSON.stringify(pick(after)), JSON.stringify(result), seq])
         return { id, before: cat, after, done: plan.done, losses, result, tables: ids }
       })
@@ -149,8 +149,8 @@ export async function undo(conn, id, { user, values = false, token = null, dry =
         for (const t of ch.after.filter((x) => !ch.before.some((y) => y.id === x.id))) {
           const n = touched.find((x) => x.id === t.id)
           if (!n) continue
-          const used = cat.tables.filter((x) => x.id !== n.id && !(ch.after.some((y) => y.id === x.id) && !ch.before.some((y) => y.id === x.id))).flatMap((x) => x.columns.filter((y) => y.ref?.table === n.id && !(ch.after.find((z) => z.id === x.id)?.columns.some((z) => z.id === y.id) && !ch.before.find((z) => z.id === x.id)?.columns.some((z) => z.id === y.id))).map((y) => `${x.label} · ${y.label}`))
-          if (used.length) throw err(422, L(`「${n.label}」을(를) 그 뒤에 이은 곳이 있어서 되돌릴 수 없어요: ${used.join(', ')}`, `"${n.label}" has been linked since (${used.join(', ')}), so it can't be undone.`), 'blocked')
+          const used = cat.tables.filter((x) => x.id !== n.id && !(ch.after.some((y) => y.id === x.id) && !ch.before.some((y) => y.id === x.id))).flatMap((x) => x.columns.filter((y) => y.ref?.table === n.id && !(ch.after.find((z) => z.id === x.id)?.columns.some((z) => z.id === y.id) && !ch.before.find((z) => z.id === x.id)?.columns.some((z) => z.id === y.id))).map((y) => ({ table: x.id, text: `${x.label} · ${y.label}` })))
+          if (used.length) throw err(422, L(`「${n.label}」을(를) 그 뒤에 이은 곳이 있어서 되돌릴 수 없어요: ${used.map((x) => x.text).join(', ')}`, `"${n.label}" has been linked since (${used.map((x) => x.text).join(', ')}), so it can't be undone.`), 'blocked', { near: used.map((x) => x.table) })
           lose(await count(`select count(*)::int as n from ${at(cat, n)}`), `「${n.label}」과(와) 그동안 들어온 행이 사라져요.`, `"${n.label}" and the rows that came in go away.`)
           later.push(async () => { await c.query(`drop table ${at(cat, n)} cascade`) }); said.push(L(`「${n.label}」 테이블을 없앴어요`, `Removed the table "${n.label}"`))
         }

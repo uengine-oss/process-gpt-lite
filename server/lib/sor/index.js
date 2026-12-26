@@ -70,9 +70,10 @@ async function applied(user, conn, ops, more) {
     let known = []
     try { known = seen.tables.length === cat.tables.length ? e.plan : compile(seen, ops).blocks } catch {}
     const said = e.plan.filter((x) => known.includes(x))
-    throw err(422, said.length ? said.join(' ') : L('지금 있는 자료 때문에 이대로는 바꿀 수 없어요. 관리하는 사람에게 물어봐 주세요.', "The data there now doesn't allow this change. Ask the ones who manage it."), 'blocked')
+    throw err(422, said.length ? said.join(' ') : askThem(), 'blocked')
   }
 }
+const askThem = () => L('지금 있는 자료 때문에 이대로는 바꿀 수 없어요. 관리하는 사람에게 물어봐 주세요.', "The data there now doesn't allow this change. Ask the ones who manage it.")
 export async function recordChange(user, conn, ops, { token = null, said = null, asked = null } = {}) {
   await OUT.assertFar(ops)
   const r = await applied(user, conn, ops, { token })
@@ -95,18 +96,20 @@ export async function suggest(user, { connection, ops, said = null }) {
   const plan = compile(AC.visible(w, cat, owns), ops)
   await OUT.assertFar(ops)
   if ( plan.touched.some((t) => AC.over(w, t, owns.get(t.id)).sees === 'none')) throw AC.denied()
-  const [r] = await q(`insert into pro_sor_changes (tenant_id, connection_id, state, said, ops, tables, result, asked_by) values ($1,$2,'asked',$3,$4,$5,$6,$7) returning id`, [T(), conn.id, said ? String(said).slice(0, 2000) : null, JSON.stringify(ops), [...new Set([...plan.done.map((d) => d.table), ...plan.touched.map((t) => t.id)])], JSON.stringify({ done: plan.done.map((d) => d.text) }), user.id])
+  const [r] = await q(`insert into pro_sor_changes (tenant_id, connection_id, state, said, ops, tables, result, asked_by) values ($1,$2,'asked',$3,$4,$5,$6,$7) returning id`, [T(), conn.id, said ? String(said).slice(0, 2000) : null, JSON.stringify(ops), [...new Set([...plan.done.map((d) => d.table), ...plan.touched.map((t) => t.id)])], JSON.stringify({ done: plan.done.map((d) => d.text), about: plan.done.map((d) => d.about || null) }), user.id])
   return { id: r.id }
 }
 export async function changes(user, { state = null } = {}, given = {}) {
   const w = given.w || await AC.who(user), rows = await q(`select c.*, n.kind as conn_kind from pro_sor_changes c join pro_sor_connections n on n.id=c.connection_id where c.tenant_id=$1 and ($2::text is null or c.state=$2) order by c.created_at desc limit 100`, [T(), state])
   if (!rows.length) return []
   const cats = new Map(), names = await namesOf([...new Set(rows.flatMap((r) => [r.asked_by, r.decided_by]).filter(Boolean))]), out = []
+  // (a table a line is about besides its own — what it points to — is told of only to the ones who may see it)
+  const known = (x, id) => { const t = x.cat && tableOf(x.cat, id); return w.admin || (!!t && AC.over(w, t, x.owns.get(id)).sees !== 'none') }
   for (const r of rows) {
     if (!cats.has(r.connection_id)) { const conn = await DB.connection(r.connection_id); cats.set(r.connection_id, { conn, cat: await read(conn).catch(() => null), owns: await AC.owners(conn), kept: new Set((await CH.backups(conn).catch(() => [])).map((b) => b.change_id)) }) }
-    const x = cats.get(r.connection_id), may = !!x.cat && ((w.admin || (r.tables.length > 0 && r.tables.every((id) => { const t = tableOf(x.cat, id); return !!t && AC.over(w, t, x.owns.get(id)).manage }))) && (r.state !== 'asked' || TK.mayChange(w, x.cat, x.owns, r.ops)))
+    const x = cats.get(r.connection_id), may = !!x.cat && ((w.admin || (r.tables.length > 0 && r.tables.every((id) => { const t = tableOf(x.cat, id); return !!t && AC.over(w, t, x.owns.get(id)).manage }))) && (r.state !== 'asked' || (TK.mayChange(w, x.cat, x.owns, r.ops) && (r.result?.about || []).every((to) => !to || known(x, to)))))
     if (!may && r.asked_by !== user.id) continue
-    out.push({ id: r.id, connection: r.connection_id, state: r.state, kind: r.kind, said: r.said, done: r.result?.done || [], losses: may ? r.result?.losses || [] : [], notes: r.result?.notes || [], by: names[r.asked_by] || null, decided: names[r.decided_by] || null, at: r.decided_at || r.created_at, may, undo: may && r.state === 'applied' && r.kind === 'change' && (x.kept.has(r.id) || !r.result?.backups?.length) })
+    out.push({ id: r.id, connection: r.connection_id, state: r.state, kind: r.kind, said: r.said, done: (r.result?.done || []).map((line, i) => { const to = r.result?.about?.[i]; return !to || known(x, to) ? line : L('다른 테이블과 이어요', 'Link it to another table') }), losses: may ? r.result?.losses || [] : [], notes: r.result?.notes || [], by: names[r.asked_by] || null, decided: names[r.decided_by] || null, at: r.decided_at || r.created_at, may, undo: may && r.state === 'applied' && r.kind === 'change' && (x.kept.has(r.id) || !r.result?.backups?.length) })
   }
   return out
 }
@@ -124,14 +127,18 @@ export async function decide(user, id, { yes, token = null }) {
   const conn = await DB.connection(r.connection_id), done = await applied(user, conn, r.ops, { token, id })
   await q(`update pro_sor_changes set state='applied', decided_by=$2, decided_at=now(), result=$3, tables=$4, ops=$5 where id=$1`, [id, user.id, JSON.stringify(done.result), done.tables, JSON.stringify(CH.forRecord(r.ops))])
   await q('delete from pro_sor_owners where connection_id=$1 and not (table_id = any($2))', [conn.id, done.after.tables.map((t) => t.id)])
-  return { ok: true, ...done.result }
+  return { ok: true, losses: done.result.losses, backups: done.result.backups }
 }
 export async function undo(user, id, { values = false, token = null, dry = false } = {}) {
   const one = (await changes(user)).find((c) => c.id === id)
   if (!one?.may) throw AC.denied()
   if (!one.undo) throw err(410, L('이 변경은 되돌릴 수 없어요. 이미 되돌렸거나 백업의 보관 기한이 지났어요.', "This change can't be undone: it was already, or its backup is past its keeping."), 'gone')
   const conn = await DB.connection(one.connection), had = await q('select * from pro_sor_owners where connection_id=$1', [conn.id])
-  const r = await CH.undo(conn, id, { user, values, token, dry })
+  const r = await CH.undo(conn, id, { user, values, token, dry }).catch(async (e) => {
+    if (!e.near) throw e
+    const seen = new Set(AC.visible(await AC.who(user), await read(conn), await AC.owners(conn)).tables.map((t) => t.id))
+    throw e.near.every((t) => seen.has(t)) ? err(422, e.message, 'blocked') : err(422, askThem(), 'blocked')
+  })
   const said = { done: r.done.map((d) => d.text), losses: r.losses.map((l) => l.text), notes: r.notes }
   if (dry) return { ...said, token: r.token }
   await q(`insert into pro_sor_changes (id, tenant_id, connection_id, state, kind, of, ops, tables, result, asked_by, decided_by, decided_at) values ($1,$2,$3,'applied',$4,$5,'[]',$6,$7,$8,$8,now())`, [r.id, T(), conn.id, values ? 'restore' : 'undo', id, r.tables, JSON.stringify(said), user.id])

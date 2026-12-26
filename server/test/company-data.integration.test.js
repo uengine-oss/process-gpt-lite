@@ -336,6 +336,11 @@ t('DB 에서 더한 규칙에 걸린 건은 확인할 것으로 가고, 뒤의 �
     assert.equal(bad.column.label, '원인'); assert.deepEqual([need.missing.map((x) => x.id), need.was], [['i-title'], { 'i-title': '하나뿐' }])
     await S.issues.answer(P.ops, need.id, { take: 'fill', vals: { 'i-title': '둘째 것' } }); await OB.drain(on.incident.id)
     assert.deepEqual([(await rowOf(b)).title, (await rowOf(b)).level], ['둘째 것', 'high'])
+    // (what was filled in is refused as well: it is asked again, with what was refused now)
+    const g = await W.start(D.incident, { people: [P.ops] }); await W.step(g, D.incident, 'report', { title: '하나뿐', level: 'low' }, { by: P.ops, startedAgo: 9, endedAgo: 8 }); await OB.drain(on.incident.id)
+    const asked = async () => (await S.issues.list(P.ops)).find((x) => x.kind === 'need' && x.refused); await S.issues.answer(P.ops, (await asked()).id, { take: 'fill', vals: { 'i-title': '둘째 것' } }); await OB.drain(on.incident.id)
+    assert.deepEqual((await asked()).was, { 'i-title': '둘째 것' }); await S.issues.answer(P.ops, (await asked()).id, { take: 'fill', vals: { 'i-title': '셋째 것' } }); await OB.drain(on.incident.id)
+    assert.equal((await rowOf(g)).title, '셋째 것'); assert.equal(await asked(), undefined)
     // (refused as it was, then made by a later step: the question goes, and so does the value it held)
     const d = await W.start(D.incident, { people: [P.ops] }); await W.step(d, D.incident, 'report', { title: '하나뿐', level: 'low' }, { by: P.ops, startedAgo: 9, endedAgo: 8 }); await OB.drain(on.incident.id)
     const held = () => q(`select state, detail from pro_sor_issues where case_id=$1 and kind='need'`, [d]); assert.equal((await held())[0].detail.was['i-title'], '하나뿐')
@@ -490,6 +495,13 @@ t('담당자의 설정 · 제안 · 거절 글 · 엑셀도 볼 수 없는 테�
   assert.ok(!says(await S.binding(P.ops, on.incident.id))); assert.ok(!says(await S.propose(P.ops, { kind: 'def', key: D.incident }))); assert.ok(says(await S.propose(P.boss, { kind: 'def', key: D.incident })))
   await assert.rejects(S.apply(P.ops, { ops: [{ op: 'drop_table', table: mineT }] }), (e) => e.status === 422 && !says(e.message) && !says(e.plan))
   await assert.rejects(S.apply(P.boss, { ops: [{ op: 'drop_table', table: mineT }] }), (e) => e.status === 422 && says(e.message))
+  // the record of changes, and undoing: a line that names what a table points to is for the ones who may see that one
+  await S.apply(P.boss, { ops: [{ op: 'add_relation', table: mineT, to: hidden, label: '윗선' }] })
+  assert.ok(!says(await S.changes(P.ops))); assert.ok(says(await S.changes(P.boss)))
+  const lent = await S.propose(P.ops, { kind: 'def', key: D.incident }), at = lent.after.tables.find((x) => x.id === mineT).columns.find((c) => c.label === '윗선'); assert.equal(at.ref.name, null)
+  let sent = ''; await S.talk.talk(P.ops, { text: '몇 개야?' }, { chatFn: async (_, body) => { sent += body; return { kind: 'say', say: '네' } } }); assert.ok(sent.includes('윗선') && !sent.includes(`x_${hidden.slice(2)}`), '모델에도 보내지 않는다')
+  const made = (await S.changes(P.boss)).find((c) => c.undo && c.done[0]?.includes('내가 맡은 표') && c.done[0].includes('만들어요'))
+  await assert.rejects(S.undo(P.ops, made.id, { dry: true }), (e) => e.status === 422 && !says(e.message) && !says({ ...e })); await assert.rejects(S.undo(P.boss, made.id, { dry: true }), (e) => says(e.message))
   // a reference whose row is named by a sensitive column: not in the file, and told as left out
   await S.apply(P.boss, { ops: [{ op: 'set_column', table: hidden, column: 'zx', sensitive: true }, { op: 'set_table', table: hidden, title: 'zx' }, { op: 'add_relation', table: mineT, to: hidden, label: '담당 임원' }] })
   const boss = (await add(hidden, { zx: '홍가람' })).id, col = (await CAT.read(conn)).tables.find((x) => x.id === mineT).columns.find((c) => c.label === '담당 임원').id

@@ -72,10 +72,13 @@ export async function answer(user, id, { take, value = null, vals = null, into =
     if (miss.length) throw err(422, L(`「${miss.map((c) => c.label).join(' · ')}」을(를) 채워 주세요.`, `Fill in "${miss.map((c) => c.label).join(' · ')}".`), 'required')
     await R.assertRefs(user, { conn, cat, t, w: await AC.who(user) }, m)
     const key = raw.key.split(':').slice(0, 3).join(':')
-    const r = await q(`update pro_sor_outbox set state='wait', payload=jsonb_set(coalesce(payload, '{}'), '{extra}', coalesce(payload->'extra', '{}') || $3::jsonb) where process_id=$1 and key=$2 and state='held' returning process_id`, [raw.process_id, key, JSON.stringify({ [t.id]: Object.fromEntries([...m].map(([c, v]) => [c.id, v])) })])
-    if (!r.length) throw err(409, L('그사이 다른 단계가 채워 넣었어요.', 'A later step filled it in meanwhile.'), 'handled')
+    // (together: the step goes again and the question closes — a value refused once more asks again, outbox.js issue)
+    const [r] = await q(`with o as (update pro_sor_outbox set state='wait', payload=jsonb_set(coalesce(payload, '{}'), '{extra}', coalesce(payload->'extra', '{}') || $3::jsonb) where process_id=$1 and key=$2 and state='held' returning process_id),
+        i as (update pro_sor_issues set state='done', answer='{"take":"fill"}', answered_by=$5, answered_at=now(), detail=detail - 'sent' - 'now' - 'was' where id=$4 and state='open' and exists (select 1 from o) returning id)
+      select (select count(*) from o)::int as sent, (select count(*) from i)::int as closed`, [raw.process_id, key, JSON.stringify({ [t.id]: Object.fromEntries([...m].map(([c, v]) => [c.id, v])) }), id, user.id])
+    if (!r.sent) throw err(409, L('그사이 다른 단계가 채워 넣었어요.', 'A later step filled it in meanwhile.'), 'handled')
     await nudge(raw.process_id)
-    return done()
+    return { ok: true }
   }
   if (mine.kind === 'same' && take === 'apart') return done()
   if (mine.kind === 'same' && take === 'merge') {

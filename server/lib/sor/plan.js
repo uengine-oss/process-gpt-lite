@@ -158,7 +158,7 @@ export function compile(cat0, ops, { newId = () => crypto.randomUUID(), now = 0 
     if (op === 'add_relation') {
       const to = table(raw.to)
       const c = addColumn({ label: raw.label || to.label, name: raw.name, ref: to.id, ref_label: L(`${t.label}의 ${line(raw.label, 40) || to.label}`, `${line(raw.label, 40) || to.label} of ${t.label}`), required: raw.required, sensitive: raw.sensitive })
-      note(`「${t.label}」을(를) 「${to.label}」에 이어요`, `Link "${t.label}" to "${to.label}"`, { column: c.id }); continue
+      note(`「${t.label}」을(를) 「${to.label}」에 이어요`, `Link "${t.label}" to "${to.label}"`, { column: c.id, about: to.id }); continue
     }
     if (op === 'set_table') {
       if (raw.label !== undefined) { const l = line(raw.label, 60); if (!l || cat.tables.some((x) => x !== t && x.label === l)) throw bad('테이블의 이름이 비었거나 이미 있어요.', "The table's name is empty or already used."); t.label = l }

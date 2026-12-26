@@ -163,10 +163,10 @@ export async function propose(user, { kind, key }, deps = {}) {
   }
   if (!p) p = plain(name, steps, cat)
   const ops = fresh(cat, p.ops)
-  const after = { ...(ops.length ? compile(cat, ops).after : cat) }
+  let after = ops.length ? compile(cat, ops).after : cat
   // (the tables there already, as far as this person may see them)
-  const seen = new Set(AC.visible(w, cat, await AC.owners(conn)).tables.map((t) => t.id)), had_ = new Set(cat.tables.map((t) => t.id))
-  after.tables = after.tables.filter((t) => !had_.has(t.id) || seen.has(t.id))
+  const seen = new Set(AC.visible(w, cat, await AC.owners(conn)).tables.map((t) => t.id)), there = new Set(cat.tables.map((t) => t.id))
+  after = AC.only(after, new Set(after.tables.map((t) => t.id).filter((x) => !there.has(x) || seen.has(x))))
   return { name, kind, key, steps: snapshot(steps), ...p, ops, source, after, on: !!had?.binding_version, version: had?.binding_version || 0 }
 }
 // (what a pack or an earlier try already made is not made again)
