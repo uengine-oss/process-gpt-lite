@@ -28,11 +28,15 @@ export const isSensitive = (f) => f?.sensitive !== false
 export function normalize(raw, steps, { strict = true } = {}) {
   const bad = (m) => { if (strict) throw err(400, m, 'mapping'); return null }
   const stepBy = new Map(steps.map((s) => [s.id, s]))
+  const over = (n, max, what) => { if (n > max) bad(L(`${what[0]}은(는) ${max}개까지예요(지금 ${n}개). 나누거나 빼 주세요.`, `At most ${max} ${what[1]} (now ${n}). Split them or take some out.`)) }
+  over((Array.isArray(raw?.objects) ? raw.objects : []).length, LIMITS.objects, ['업무 대상', 'business objects'])
+  over((Array.isArray(raw?.stats) ? raw.stats : []).length, LIMITS.stats, ['통계', 'statistics'])
   const objects = []
   const types = new Set()
   for (const o of (Array.isArray(raw?.objects) ? raw.objects : []).slice(0, LIMITS.objects)) {
     const type = String(o?.type || '')
     if (!KEY.test(type) || types.has(type)) { bad(L('업무 대상의 이름이 겹치거나 올바르지 않아요.', 'A business object is named twice or its key is not valid.')); continue }
+    over((Array.isArray(o.fields) ? o.fields : []).length, LIMITS.fields, [`「${text(o.label || type, 40)}」의 항목`, `fields in "${text(o.label || type, 40)}"`])
     const fields = [], keys = new Set(), labels = new Set(['_id'])
     for (const f of (Array.isArray(o.fields) ? o.fields : []).slice(0, LIMITS.fields)) {
       const key = String(f?.key || '')

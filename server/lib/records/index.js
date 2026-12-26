@@ -219,6 +219,12 @@ export async function confirmMapping(user, id, { mapping: raw, version }) {
   await AC.assertSetUp(user, rec.proc_kind, rec.proc_key)
   const { steps } = await SRC.stepsOf(rec.proc_kind, rec.proc_key)
   const m = MP.normalize(raw, steps)
+  // an item told to be not sensitive is shown to the whole team there: the same people who may widen the records
+  const shownNow = (x) => new Set(x.objects.flatMap((o) => o.fields.filter((f) => f.sensitive === false).map((f) => `${o.type} ${f.key}`)))
+  if (rec.visibility === 'team') {
+    const was = shownNow((await ST.mappingOf(null, rec)).mapping)
+    if ([...shownNow(m)].some((k) => !was.has(k))) await assertWiden(user, rec.proc_kind, rec.proc_key)
+  }
   await ensureFolder(rec, user)
   let removed = []
   await ST.change(rec.id, async (s) => {
@@ -364,10 +370,18 @@ export async function erase(user, id, objectId, { fields = null } = {}) {
   })
   // sheets opened earlier were copied to storage under keys of their own: those copies go too
   const dir = `pgpt-pro/records/${id}`
-  const { data: files } = await admin.storage.from('files').list(dir, { limit: 1000 }).catch(() => ({ data: [] }))
-  if (files?.length) await admin.storage.from('files').remove(files.map((f) => `${dir}/${f.name}`)).catch(() => {})
+  let copies = true
+  try {
+    for (let i = 0; i < 50; i++) {
+      const { data: files, error } = await admin.storage.from('files').list(dir, { limit: 1000 })
+      if (error) throw error
+      if (!files.length) break
+      const gone = await admin.storage.from('files').remove(files.map((f) => `${dir}/${f.name}`))
+      if (gone.error) throw gone.error
+    }
+  } catch (e) { copies = false; console.warn('[records] erase copies', e.message) }
   await after(id)
-  return { ok: true, stays: ['todolist', 'folder_history', 'downloads'] }
+  return { ok: true, copies, stays: ['todolist', 'folder_history', 'downloads'] }
 }
 
 // ---------- 확인할 것 ----------

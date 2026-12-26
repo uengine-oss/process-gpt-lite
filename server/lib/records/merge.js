@@ -4,9 +4,9 @@
 import { same } from './fold.js'
 
 // rows: [{id: string|null, vals}] · given: the ids the file was made with · editable(id) → may this person change it?
-// → {edits: [{id, vals}], conflicts: [{id, vals, base}], adds: [{vals}], removes: [id], removeConflicts: [id], refused: [{id, why}], cells}
+// → {edits: [{id, vals}], conflicts: [{id, vals, base}], adds: [{vals}], removes: [id], refused: [{id, why}], cells}
 export function threeWay({ fields, rows, given, base, now, baseSeq, editable = () => true }) {
-  const out = { edits: [], conflicts: [], adds: [], removes: [], removeConflicts: [], refused: [] }
+  const out = { edits: [], conflicts: [], adds: [], removes: [], refused: [] }
   const seen = new Set()
   // a copied row carries the id of the one it was copied from: the one nearest to what was there is the row, the others are new
   const byId = new Map()
@@ -47,13 +47,12 @@ export function threeWay({ fields, rows, given, base, now, baseSeq, editable = (
     const n = now.get(id)
     if (!n?.active) continue
     if (!editable(id)) { out.refused.push({ id, why: 'permission' }); continue }
-    // taken out of the sheet while the record went on with it: a person looks first
-    const moved = Object.entries(n.meta || {}).some(([f, m]) => fields.includes(f) && m.seq > baseSeq && !same(n.vals[f] ?? '', base.get(id)?.vals?.[f] ?? ''))
-    ;(moved ? out.removeConflicts : out.removes).push(id)
+    // a row that is gone from the sheet is not a decision (a filter, a paste over it): a person says whether the record goes
+    out.removes.push(id)
   }
   const cells = (list) => list.reduce((a, x) => a + Object.keys(x.vals).length, 0)
-  out.applied = cells(out.edits) + cells(out.adds) + out.removes.length
-  out.waiting = cells(out.conflicts) + out.removeConflicts.length
+  out.applied = cells(out.edits) + cells(out.adds)
+  out.waiting = cells(out.conflicts) + out.removes.length
   return out
 }
 

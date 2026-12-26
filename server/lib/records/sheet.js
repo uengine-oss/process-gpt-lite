@@ -131,8 +131,7 @@ export async function take(s, type, book, { user = null, hash, editable, seen = 
   }
   for (const x of r.conflicts) await put('conflict', x.id, { what: direct ? 'file' : 'sheet' }, x.vals, x.base)
   for (const x of r.adds) { const id = crypto.randomUUID(); await put('add', id, { similar: await renamed(s, object, id, x.vals) }, x.vals) }
-  for (const id of r.removes) await put(direct ? 'conflict' : 'remove', id, direct ? { remove: true, what: 'file' } : {})
-  for (const id of r.removeConflicts) await put('conflict', id, { remove: true, what: direct ? 'file' : 'sheet' })
+  for (const id of r.removes) await put('conflict', id, { remove: true, what: direct ? 'file' : 'sheet' })
   const title = (id) => !seen(id) ? '' : String(MP.flat(now.get(id)?.vals[object.title]) || '').slice(0, 40)
   return { applied: direct ? 0 : r.applied, waiting: r.waiting + (direct ? r.applied : 0), refused: r.refused.map((x) => ({ why: x.why, title: title(x.id) })) }
 }
@@ -233,7 +232,16 @@ export async function bytesFor(user, rec, type) {
   const rows = now.rows.filter((r) => ids.has(r.id))
   return { buf: await build({ recordId: rec.id, type, seq: now.seq, version: now.version, object: now.object, rows }), seq: now.seq, count: rows.length, object: now.object }
 }
+// (the copies opened earlier: the editor has long read them after a day — cleared as the next one is opened)
+const DAY = 24 * 3600_000
+async function clearCopies(rec) {
+  const dir = `pgpt-pro/records/${rec.id}`
+  const { data } = await admin.storage.from('files').list(dir, { limit: 200, sortBy: { column: 'created_at', order: 'asc' } })
+  const old = (data || []).filter((f) => f.created_at && Date.now() - new Date(f.created_at).getTime() > DAY)
+  if (old.length) await admin.storage.from('files').remove(old.map((f) => `${dir}/${f.name}`))
+}
 export async function open(user, rec, type) {
+  clearCopies(rec).catch((e) => console.warn('[records] copies', e.message))
   const b = await bytesFor(user, rec, type)
   return { url: await upload(rec, b.buf), name: `${rec.title} · ${b.object.label}.xlsx`.replace(/[\\/:*?"<>|]+/g, ' '), seq: b.seq, count: b.count, hidden: b.object.fields.filter((f) => MP.isSensitive(f)).map((f) => f.label) }
 }

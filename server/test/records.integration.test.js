@@ -266,7 +266,11 @@ test('REC-I-08 saving Excel while the records change: cell by cell, never the wh
     ws.eachRow((r) => { r.values = [] }); all.forEach((v, i) => { ws.getRow(i + 1).values = v })
     const buf = Buffer.from(await wb.xlsx.writeBuffer())
     const r = await SH.saveBytes(GARAM, await rec(), 'deal', buf)
-    assert.deepEqual([r.applied, r.waiting, r.refused], [1 + 3 + 1, 1, []])
+    assert.deepEqual([r.applied, r.waiting, r.refused], [1 + 3, 1 + 1, []])
+    // the row deleted in the sheet waits for a person: gone only when they say so
+    assert.equal((await objs(id, 'deal')).length, 4)
+    const [rm] = (await RC.issues(GARAM, id)).filter((i) => i.kind === 'remove')
+    await RC.resolve(GARAM, id, { key: rm.key, take: 'remove' })
     const now = (await objs(id, 'deal')).map((o) => [o.vals.amount, o.vals.chance ?? null]).sort((a, b) => a[0] - b[0])
     assert.deepEqual(now, [[150, 50], [222, 90], [333, null]])
     const [x] = (await RC.issues(HAYUN, id)).filter((i) => i.kind === 'conflict')
@@ -333,6 +337,15 @@ test('REC-I-09 who may do what is decided on the server and in the database', op
   await code(RC.enable(GARAM, { ...ask, key: free, visibility: 'team' }), 403)
   const { id: f } = await RC.enable(GARAM, { ...ask, key: free })
   assert.equal((await RC.get(GARAM, f)).can.manage, false)
+  // … nor tell, while the team sees the records, that a sensitive item is not one: that shows it to everybody
+  await RC.settings(W.admin, f, { visibility: 'team' })
+  const bare = clone(MAPPING); bare.objects[1].fields[1].sensitive = false
+  await code(RC.confirmMapping(GARAM, f, { mapping: bare, version: 1 }), 403, 'forbidden')
+  assert.equal((await RC.confirmMapping(GARAM, f, { mapping: MAPPING, version: 1 })).version, 2)
+  assert.equal((await RC.confirmMapping(W.admin, f, { mapping: bare, version: 2 })).version, 3)
+  // more than the limit is refused, not cut
+  const many = clone(MAPPING); for (let i = 0; i < 41; i++) many.objects[0].fields.push({ key: `x${i}`, label: `항목 ${i}`, type: 'text' })
+  await code(RC.confirmMapping(W.admin, f, { mapping: many, version: 3 }), 400, 'mapping')
 })
 
 test('REC-I-10 a changed definition is told; the confirmed links go on; a new field waits and is read once linked', opt, async () => {

@@ -61,8 +61,8 @@ async function remove() {
 async function erase() {
   busy.value = true; err.value = ''
   try {
-    await call(`/records/${props.rec.id}/rows/${open.value._id}/erase`, { method: 'POST', body: eraseAll.value ? {} : { fields: pick.value } })
-    note.value = '값을 지웠어요. 언제 무엇을 지웠는지만 남아요.'; close(); await load(); emit('changed')
+    const r = await call(`/records/${props.rec.id}/rows/${open.value._id}/erase`, { method: 'POST', body: eraseAll.value ? {} : { fields: pick.value } })
+    note.value = r.copies ? '값을 지웠어요. 언제 무엇을 지웠는지만 남아요.' : '값을 지웠지만, 예전에 엑셀로 연 사본을 다 지우지 못했어요. 잠시 뒤 한 번 더 지워 주세요.'; close(); await load(); emit('changed')
   } catch (e) { err.value = e.message } finally { busy.value = false }
 }
 const KIND = { step: '단계가 끝남', edit: '고침', add: '새로 적음', remove: '뺌', conflict: '확인할 것으로 감', resolve: '고른 값', merge: '합침', differ: '다른 대상이라고 함', erase: '값을 지움', restore: '되살림', dismiss: '지금 값을 그대로 둠' }

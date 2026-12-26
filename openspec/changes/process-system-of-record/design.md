@@ -14,6 +14,11 @@
   - DB 단계: `panel_data.app_*` 표 + RLS + 열 권한 + 가린 보기(view). 여러 대에서 안전하다. **고침의 이력은 남지 않는다.**
   - 이벤트형 앱: 사람이 넣는 기록만 있다. 바깥에서 온 일의 「한 번만」 · 순서 · 고침 충돌 · 다시 만들기가 없다.
 
+## Goals / Non-Goals
+
+- Goals: 옮겨 적지 않아도 쌓이는 기록 · 다시 만들 수 있는 상태 · 여러 서버와 여러 사람이 함께 써도 잃지 않는 고침 · 프로세스마다의 통계.
+- Non-Goals: 보드의 원천이 되는 것 · 다른 회사 시스템과의 동기화 · 함께 쓰는 표를 바꾸는 것 · 예제 세 가지(company-process-examples).
+
 ## 구조
 
 ```mermaid
@@ -48,6 +53,77 @@ flowchart LR
   Y -->|저장| G[세 값 견주기 merge.js] --> E
 ```
 
+```mermaid
+classDiagram
+  class pro_records {
+    proc_kind
+    proc_key
+    store
+    visibility
+    mapping_version
+    folded_seq
+    lease_until
+  }
+  class pro_record_mappings {
+    version
+    mapping
+    steps
+    confirmed_by
+  }
+  class pro_record_sources {
+    todo_id
+    src_at
+    fp
+    mapping_version
+  }
+  class pro_record_events {
+    seq
+    key
+    kind
+    at
+    actor
+    case_id
+    step_id
+    rev
+  }
+  class pro_record_event_data {
+    object_id
+    vals
+    base
+    bad
+  }
+  class pro_record_objects {
+    type
+    vals
+    meta
+    cases
+    active
+  }
+  class pro_record_issues {
+    key
+    kind
+    detail
+  }
+  class pro_record_sheets {
+    seq
+    sha
+    lease_until
+  }
+  class pro_panel_apps {
+    record_id
+    record_type
+    tier
+  }
+  pro_records "1" --> "*" pro_record_mappings : 판
+  pro_records "1" --> "*" pro_record_sources : 읽은 단계
+  pro_records "1" --> "*" pro_record_events : 덧붙이기만
+  pro_record_events "1" --> "*" pro_record_event_data : 값 · 지울 수 있음
+  pro_records "1" --> "*" pro_record_objects : 접은 상태
+  pro_records "1" --> "*" pro_record_issues : 확인할 것
+  pro_records "1" --> "*" pro_panel_apps : 표 · 엑셀
+  pro_panel_apps "1" --> "0..1" pro_record_sheets : 담은 순번
+```
+
 ## 순서 — 단계가 끝나고, 그사이 사람이 시트를 저장한다
 
 ```mermaid
@@ -61,10 +137,18 @@ sequenceDiagram
   W->>DB: 단계 끝남 (todolist)
   A->>DB: 맡기 (skip locked + 기한)
   A->>DB: 한 묶음: 기록 줄 잠금 → 접수표 · 이벤트 42 · 상태 · 표
+  alt 묶음 도중에 서버 가가 죽음
+    DB-->>DB: 아무것도 남지 않음
+    B->>DB: 기한이 지나 맡고 같은 단계를 한 번 반영
+  end
   U->>B: 저장 (바탕 41)
-  B->>DB: 기록 줄 잠금 → 41 의 값 · 지금 값 · 보낸 값을 칸마다 견줌
-  B->>DB: 이벤트 43 (나만 고친 칸) · 44 (겹친 칸 → 확인할 것)
-  B-->>U: N칸 반영 · M칸 확인 필요 + 새 시트
+  alt 머리글이나 _id 가 바뀐 시트
+    B-->>U: 받지 않음 · 다시 열기
+  else 읽을 수 있는 시트
+    B->>DB: 기록 줄 잠금 → 41 의 값 · 지금 값 · 보낸 값을 칸마다 견줌
+    B->>DB: 이벤트 43 (나만 고친 칸) · 44 (겹친 칸 · 사라진 줄 → 확인할 것)
+    B-->>U: N칸 반영 · M칸 확인 필요 + 새 시트
+  end
 ```
 
 ## 배치
@@ -102,12 +186,18 @@ flowchart TB
 - 기록 하나에는 한 번에 한 묶음만 쓴다. 다른 기록은 서로 기다리지 않는다.
 - 맡은 서버가 죽으면 기한이 지나 다른 서버가 잇고, key 덕분에 두 번 반영되지 않는다.
 - 연결을 확인할 때는 판 번호를 견줘 먼저 확인한 사람의 것을 덮지 않는다.
+- 상한: 업무 대상 4 · 항목 40 · 통계 20(넘으면 거절) · 한 묶음에 단계 200개 · 화면 한 쪽 100줄 · 확인할 것 500개. 목록은 볼 수 있는 줄을 서버가 다 읽은 뒤 쪽을 나눈다 — 한 기록이 수만 줄이 되면 DB 에서 나누도록 고쳐야 한다.
+- 설정은 `PRO_RECORDS_TICK_MS` 하나(기본 5000 · 0 은 끔, `server/.env.example`).
 
 ## 재사용한 것
 
 패널 앱(`pro_panel_apps` · `panel_data.app_*` · RLS · 가린 보기 · 홈 카드), `OfficeEditorFrame`, 지식 폴더와 그 이력, `lib/enums.js` 의 취소 · 상태 규칙, `team.canAssign` · `isAdmin`, 보드의 `mapBoards`. 표와 이력 화면은 새로 썼다: `PanelAppCard` 는 홈의 작은 카드라 이력 · 확인할 것 · 건 잇기를 담을 자리가 없다.
 
+「프로세스 개선」(`lib/improve/analyze.js`)도 단계 시간과 갈래를 셈하지만 쓰지 않았다. 그쪽은 등록된 정의의 인스턴스만 읽고, 단계 시간을 앞 단계가 끝난 때부터 잰다(기다린 시간 포함). 여기는 두 엔진의 건을 함께 셈하고, 보는 사람의 범위와 지운 값을 따르며, 일이 온 때부터 잰다. 그래서 같은 프로세스라도 두 화면의 단계 시간이 다를 수 있다. 화면의 설명에 무엇부터 무엇까지인지 적었다.
+
 ## 통합 설계와 다른 점
+
+- **입구가 아직 없다**: 보드에 링크를 더하지 않기로 해, 지금은 주소 `/records` 로만 연다. 보드의 링크는 `records.linkFor`(I3)로 #332 쪽에서 붙인다. 병합 순서를 정할 때 함께 정해야 한다.
 
 - 표(`panel_data.app_*`)에 사람이 바로 쓰는 길은 거뒀다. 고침은 모두 서버가 이벤트로 받는다. 초안의 「직접 고침 잡기」 트리거는 필요 없어 뺐다.
 - 「팀 전체」로 넓히는 것은 관리자나 정의에 적힌 담당자만 한다. 담당자가 비어 있는 정의는 누구나 `canAssign` 이라, 그것만으로는 모두에게 보이게 할 수 없게 했다.
@@ -118,7 +208,7 @@ flowchart TB
 ## Risks
 
 - **따라잡기의 값**: `todolist` 에 `proc_def_id` 색인이 없어 한 번 볼 때 표를 차례로 읽는다. 로컬에서 표 1,000줄에 약 1.2ms(20만 줄 0.24초, 60만 줄 0.8초). 간격을 본 시간에 맞춰 늘리지만, 크게 자라면 색인을 더하는 결정이 필요하다.
-- **올려 둔 시트**: 편집기가 받을 수 있게, 연 시트를 앱의 다른 문서처럼 추측할 수 없는 주소에 올린다. 주소를 아는 사람은 로그인 없이 받을 수 있다. 민감한 항목은 들어 있지 않다. 값을 지울 때 지난 사본도 지운다.
+- **연 시트의 사본**: 편집기가 받을 수 있게 앱의 다른 문서와 같은 방식으로 올린다. 민감한 항목은 들어 있지 않다. 하루 지난 사본은 다음에 열 때, 모든 사본은 값을 지울 때 치운다. 못 치우면 화면이 말한다.
 - 시트를 저장하면 파일을 새로 만들어, 사람이 준 색 · 열 너비 같은 서식은 남지 않는다.
 - 날짜와 시각 항목은 날짜만 남긴다.
 - 영어 화면에서도 항목 · 통계의 이름은 켠 사람이 정한 말 그대로다.
@@ -131,3 +221,8 @@ flowchart TB
 
 - SQL `server/sql/095_process_records.sql`(더하기만, 여러 번 돌려도 됨) · 확인 `server/sql/verify/095_process_records.sql`. 돌리지 않은 회사에서는 업무 기록만 「준비 중」이고 나머지는 그대로다.
 - 되돌리기: 앱만 앞 판으로 돌리면 된다. 표는 남아도 쓰이지 않는다.
+
+## 결과
+
+- 좋은 점: 엔진을 고치지 않고 모든 끝난 단계가 쌓인다. 표 · 엑셀 · 통계가 틀어지면 다시 만든다. 충돌이 조용히 사라지지 않는다.
+- 치르는 값: 표 10개가 늘고, 서버마다 주기적으로 `todolist` 를 읽는다. 값이 산출물과 기록 두 곳에 있어 지우기도 두 곳에서 해야 한다.

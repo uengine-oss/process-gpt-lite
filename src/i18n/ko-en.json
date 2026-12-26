@@ -5696,7 +5696,8 @@
   "이어진 건": "Linked cases",
   "어떻게 이 값이 됐나": "How it came to this",
   "다시 읽음": "read again",
-  "달마다의 수를 보이는 막대그래프 — 「표로 보기」에 숫자가 있어요": "Bar chart of numbers by month — “Show as tables” has the figures"
+  "달마다의 수를 보이는 막대그래프 — 「표로 보기」에 숫자가 있어요": "Bar chart of numbers by month — “Show as tables” has the figures",
+  "값을 지웠지만, 예전에 엑셀로 연 사본을 다 지우지 못했어요. 잠시 뒤 한 번 더 지워 주세요.": "Values erased, but some copies opened as Excel earlier could not be deleted. Erase once more in a moment."
  },
  "patterns": [
   [

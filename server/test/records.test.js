@@ -126,7 +126,7 @@ test('REC-U-06 a saved sheet against the record: separate cells both stay, the s
   assert.deepEqual(r.conflicts, [{ id: B, vals: { amount: 7 }, base: { amount: 5 } }]); assert.equal(r.waiting, 1)
   r = run([{ id: A, vals: { amount: 1, due: 'x' } }, { id: A, vals: { amount: 9, due: 'z' } }, { id: null, vals: { amount: 3, due: '' } }])
   assert.equal(r.adds.length, 2) // a copied row and a new one
-  assert.deepEqual(r.removeConflicts, [B]) // taken out while the record went on with it
+  assert.deepEqual(r.removes, [B]); assert.equal(r.waiting, 1) // a row gone from the sheet waits for a person
   assert.equal(run([{ id: A, vals: { amount: 2, due: 'x' } }, { id: B, vals: { amount: 5 } }], { editable: () => false }).refused[0].why, 'permission')
   now.get(A).meta.amount = { seq: 9, erased: true }; delete now.get(A).vals.amount
   assert.equal(run([{ id: A, vals: { amount: 1, due: 'x' } }, { id: B, vals: { amount: 5 } }], { base: new Map([[A, obj({ due: 'x' })], [B, obj({ amount: 5 })]]) }).edits.length, 0)
