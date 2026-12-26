@@ -18,7 +18,7 @@ description: 프로젝트 방의 「목표」(목표 · KPI · 관점별 단계�
 | 해결책 | 요구 · 결과물 |
 | 일하는 방식 | 일 · 팀 · 일하는 법 |
 
-줄의 단계 이름은 `rules.json` 의 `wires` 표에 있다(회사가 고친다). 핵심 이해관계자의 만족처럼 이 프로젝트에만 있는 줄은 `maxCustomWires` 개까지 더하고,
+줄의 단계 이름은 `rules.json` 의 `wires` 표에서 온다(회사가 고친다 — 아래 「남기는 것」). 핵심 이해관계자의 만족처럼 이 프로젝트에만 있는 줄은 `maxCustomWires` 개까지 더하고,
 단계 이름(3~6개)을 모델이 쓴다. 단계마다 체크 포인트 2~3개를 이 프로젝트의 말로 쓴다. 줄의 단계 = 아래에서부터 체크가 모두 확인된 단계의 수.
 
 ## 절차
@@ -49,7 +49,16 @@ description: 프로젝트 방의 「목표」(목표 · KPI · 관점별 단계�
 지나지 않고 끝나지 않은 마일스톤 가운데 이를 단계(`targets`)가 있는 첫 번째를 본다. 줄마다 갖춤 · 남음 · 멈춤 — 멈춤은 모자란 줄의 체크가
 `stuckDays` 일 동안 바뀌지 않은 것이다(날짜 계산).
 
+## 부르는 횟수
+
+`rules.json` 의 `limits` 가 사람별 · 회사별 상한이다: 바깥 찾기는 한 사람이 한 시간에 10번 · 회사가 하루에 40번, 질문과 초안은 한 사람이 한 시간에 10번(둘을 합쳐),
+스킬 추천은 한 사람이 한 시간에 30번. 넘으면 언제 다시 할 수 있는지 알리고 부르지 않는다. 세는 곳은 `pro_project_call_log` 라 서버가 여럿이어도 같다.
+
 ## 남기는 것
 
-방의 메시지 행(`role system`, `kind note`, `content.projectGoals`). 가장 최근 행이 현재 목표이고 `keepRows` 개까지 바뀐 기록으로 남는다.
+테이블에 남긴다(`server/sql/096_project_goals.sql`, 설계 `openspec/changes/project-goals-alignment/data-model.md`). 목표는 `pro_project_goals`, 줄 · 단계 · 체크는
+`pro_project_alphas` · `_alpha_states` · `_checkpoints`, 확인 · 제안 · 체크 풀기는 더하기만 하는 `pro_project_check_events`, 이해관계자는 `pro_project_stakeholders`,
+바뀐 기록은 `pro_project_changes` 다. 화면은 바뀐 기록을 `keepRows` 개까지 보여 준다.
+이 파일의 `wires` 표는 씨앗이다. 서버는 `pro_methods` 의 가장 새 판을 읽는다. 회사가 표를 바꾸면 그 회사의 새 판이 생기고, 이미 정한 프로젝트의 단계는 바뀌지 않는다.
+이해관계자의 이름은 사람이 적었을 때만 남긴다. 모델은 역할만 쓴다.
 방의 주인과 함께하는 사람은 읽을 수 있고, 주인만 고치고 확인할 수 있다.

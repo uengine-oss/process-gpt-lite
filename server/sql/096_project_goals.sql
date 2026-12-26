@@ -29,6 +29,7 @@ create table if not exists pro_projects (
   principles_ready_at    timestamptz,
   milestones_ready_at    timestamptz,
   goals_ready_at         timestamptz,
+  goals_fill_until       timestamptz,                           -- 어느 서버가 목표 초안을 찾는 중(그때까지). 프로젝트마다 한 번에 하나
   created_at             timestamptz not null default now(),
   constraint pro_projects_kind check (kind in ('project', 'project_trash')),
   constraint pro_projects_thread foreign key (id, kind) references pro_threads (id, kind) on update cascade on delete cascade
@@ -54,6 +55,7 @@ create table if not exists pro_methods (
   version     int  not null,                                    -- 고치면 새 판(행)
   skill_name  text,
   source      text not null,
+  seed        text,                                             -- 심은 표의 해시(server/lib/projectMethods.js) — 같은 표를 두 번 심지 않는다
   created_at  timestamptz not null default now(),
   constraint pro_methods_kind check (kind in ('kernel', 'practice')),
   constraint pro_methods_source check (source in ('bundled', 'company')),
@@ -160,6 +162,7 @@ create table if not exists pro_project_checkpoints (
   ord                     int  not null,
   text                    text not null,
   written_by_kind         text not null,
+  created_at              timestamptz not null default now(),   -- 판정이 아직 없는 체크가 언제부터 기다렸는지(「멈춤」의 날짜 계산)
   retired_at              timestamptz,                          -- 뺀 체크. 지우지 않는다(기록이 가리킨다)
   constraint pro_project_checkpoints_by check (written_by_kind in ('assistant', 'person'))
 );
@@ -251,7 +254,7 @@ create table if not exists pro_project_kpis (
   direction     text not null,
   base_value    numeric,
   base_on       date,
-  target_value  numeric not null,
+  target_value  numeric,                                        -- 재는 것은 정했는데 목표값은 아직일 수 있다
   target_on     date,
   constraint pro_project_kpis_direction check (direction in ('up', 'down')),
   constraint pro_project_kpis_goal unique (goal_id)
@@ -318,6 +321,9 @@ create table if not exists pro_project_principles (
   site             text,                                        -- site · how · task 는 habit 일 때
   how              text,
   task             text,
+  why              text,                                        -- why · applies_when · modified_at: 「왜」 · 「언제」 · 「고친 때」 (server/lib/habitWhy.js)
+  applies_when     text,
+  modified_at      timestamptz,
   by_kind          text not null,
   by_user          uuid,
   from_message_id  uuid references pro_messages (id) on delete set null,
@@ -340,6 +346,9 @@ create table if not exists pro_project_tools (
   kind        text,                                             -- 목록은 server/lib/projectNote.js KINDS
   ref         text,
   how         text,
+  why         text,                                             -- 원칙의 습관과 같은 세 칸
+  applies_when text,
+  modified_at timestamptz,
   pinned      boolean not null default false,
   ord         int not null default 0,
   removed_at  timestamptz

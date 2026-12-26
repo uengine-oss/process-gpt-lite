@@ -6,7 +6,7 @@ import * as PG from '../lib/projectGoals.js'
 
 const send = (res, p) => p.then((x) => res.json(x)).catch((e) => {
   if (!e.status) console.warn('[goals]', e.stack || e.message)
-  res.status(e.status || 500).json({ error: e.message, ...(e.code ? { code: e.code } : {}) })
+  res.status(e.status || 500).json({ error: e.message, ...(e.code ? { code: e.code } : {}), ...(e.retryAfter ? { retryAfter: e.retryAfter } : {}) })
 })
 
 export function projectGoalRoutes(auth) {
@@ -22,10 +22,16 @@ export function projectGoalRoutes(auth) {
   r.post(`${at}/checks/:check`, auth, (req, res) => send(res, PG.checkAction(req.user.id, req.params.id, req.params.check, req.body?.action)))
   // {action: confirm · reject} — a proposed current value
   r.post(`${at}/kpi/:goal`, auth, (req, res) => send(res, PG.kpiAction(req.user.id, req.params.id, req.params.goal, req.body?.action)))
-  // {rowId} · {chipId}
+  // {role, name?, key?, wants?} — who has to be satisfied; a name only as a person writes it
+  r.post(`${at}/stakeholders`, auth, (req, res) => send(res, PG.stakeholder(req.user.id, req.params.id, null, req.body || {})))
+  r.patch(`${at}/stakeholders/:who`, auth, (req, res) => send(res, PG.stakeholder(req.user.id, req.params.id, req.params.who, req.body || {})))
+  r.delete(`${at}/stakeholders/:who`, auth, (req, res) => send(res, PG.stakeholder(req.user.id, req.params.id, req.params.who, null)))
+  // {rowId} (a change's id) · {chipId}
   r.post(`${at}/revert`, auth, (req, res) => send(res, PG.revert(req.user.id, req.params.id, req.body || {})))
   r.post(`${at}/wires/:wire/skills`, auth, (req, res) => send(res, PG.wireSkills(req.user, req.params.id, req.params.wire)))
   // {query} — the words that go out, as the person saw them
   r.post(`${at}/wires/:wire/skills/outside`, auth, (req, res) => send(res, PG.wireSkillsOutside(req.user, req.params.id, req.params.wire, req.body || {})))
+  // {origin: 'company', skill} · {origin: 'outside', slug, license?} — the owner put this skill to use on the wire
+  r.post(`${at}/wires/:wire/practices`, auth, (req, res) => send(res, PG.practice(req.user, req.params.id, req.params.wire, req.body || {})))
   return r
 }

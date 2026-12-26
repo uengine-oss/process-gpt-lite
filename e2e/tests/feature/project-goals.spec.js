@@ -13,6 +13,8 @@
 //   F-PGO-10 대화에서 찾은 초안: 「살펴보기」 → 확인 전에는 아무것도 정해지지 않음
 //   F-PGO-11 영문판: 패널 · 펼친 화면에 한국어 화면 글자가 남지 않음
 //   F-PGO-12 넓은 화면(1728×1117): 오른쪽 목록의 원칙과 마일스톤 사이 · 낮은 화면(1440×800)에서는 한 줄로 접혀 「3 갖춤 · 3 남음 · 1 멈춤」
+//   F-PGO-13 만족시켜야 할 사람: 인터뷰가 역할만 남김(이름 없음) → 주인이 이름을 적고 · 더하고 · 뺌, 함께하는 사람은 읽기만
+//   F-PGO-14 부르는 횟수를 넘으면 언제 다시 할 수 있는지 말함(바깥 찾기 · 인터뷰) · 근거의 메시지를 지우면 「근거가 지워졌어요」, 체크는 그대로
 // 자기 스택(lib/localStack.js: 회사 project-goals-ui 의 BFF + Vite, 8790 · 5190 부터 빈 포트)을 띄우고 지운다.
 // 대역(진짜가 아닌 것): 모델(질문 · 초안 · 제안 · 순위의 답을 이 파일이 정함) · 판정 서버 · deepagents · 바깥 스킬 목록과 SKILL.md(lib/goalsOutside.mjs) ·
 // GitHub(server/test/fixtures/fakeGithub.mjs). 진짜: BFF · DB · Vite · 화면 · 폴더 가져오기(git). 사람 · 회사는 지어낸 이름이다.
@@ -63,6 +65,7 @@ const DRAFT = {
   ],
   wires: Object.fromEntries(Object.entries(LEVELS).map(([k, levels]) => [k, { about: '', levels }])),
   custom: null,
+  stakeholders: [{ role: '구매팀장', name: '모델이 적은 이름', key: true, wants: '회신이 하루 안에 나가는 것' }, { role: '영업팀과 생산팀', wants: '계속 쓸 만한 것' }],
   targets: [{ milestone: 'k1', levels: { opportunity: 3, stakeholders: 4, requirements: 4, result: 3, work: 3, team: 3, way: 3 } }, { milestone: 'k2', levels: { opportunity: 5, stakeholders: 6, requirements: 6, result: 5, work: 5, team: 4, way: 4 } }],
   evidence: [
     { wire: 'stakeholders', level: 1, check: 1, from: 'm2', quote: '결정은 구매팀장이 하고', confidence: 0.95 }, { wire: 'stakeholders', level: 1, check: 2, from: 'm2', quote: '실제로 쓰는 사람은 영업팀과 생산팀이에요', confidence: 0.9 },
@@ -134,12 +137,11 @@ let S, GH, HY, HR, PRJ, FOUND, TMP
 const outLog = () => (fs.existsSync(path.join(TMP, 'out.log')) ? fs.readFileSync(path.join(TMP, 'out.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [])
 
 async function project(title, texts) {
-  const [{ id }] = await S.q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning id`, [HY.id, title])
+  const [{ id }] = await S.q(`with t as (insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning id, kind) insert into pro_projects(id,kind,tenant_id) select id, kind, $3 from t returning id`, [HY.id, title, TENANT])
   const ids = []
   for (const text of texts) ids.push((await S.q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,'user','text',$2,clock_timestamp()) returning id`, [id, { text }]))[0].id)
-  const now = new Date().toISOString()
-  await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'system','note',$2)`, [id, { projectMilestones: { v: 1, editedBy: 'person', updatedAt: now, upTo: ids.at(-1), items: [
-    { id: M1, title: '시범 운영 시작', date: D(17), kind: 'due', by: 'person', pinned: true, at: now }, { id: M2, title: '넓힐지 정하는 보고', date: D(62), kind: 'due', by: 'person', pinned: true, at: now }] } }])
+  for (const [key, name, date] of [[M1, '시범 운영 시작', D(17)], [M2, '넓힐지 정하는 보고', D(62)]]) await S.q(`insert into pro_project_milestones(tenant_id, project_id, legacy_key, title, starts_on, kind, pinned, created_by_kind) values ($1,$2,$3,$4,$5,'due',true,'person')`, [TENANT, id, key, name, date])
+  await S.q('update pro_projects set milestones_ready_at = now(), milestones_read_up_to = $2 where id=$1', [id, ids.at(-1) || null])
   return id
 }
 test.beforeAll(async ({ browser }) => {
@@ -198,7 +200,7 @@ test.afterAll(async () => {
   if (S) {
     fs.mkdirSync(path.join(REPO, 'e2e/reports'), { recursive: true })
     fs.writeFileSync(path.join(REPO, 'e2e/reports', `bff-${TENANT}.log`), S.logs.join(''))
-    await S.q('delete from pro_project_members where tenant_id=$1', [TENANT]).catch(() => {})
+    for (const t of ['pro_project_members', 'pro_project_call_log']) await S.q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch(() => {})
     for (const p of [HY, HR].filter(Boolean)) {
       await S.q('delete from pro_messages where thread_id in (select id from pro_threads where user_id=$1)', [p.id]).catch(() => {})
       for (const t of ['pro_threads', 'pro_actions', 'pro_profile']) await S.q(`delete from ${t} where user_id=$1`, [p.id]).catch(() => {})
@@ -240,7 +242,8 @@ async function panel(p, id = PRJ) {
   return g
 }
 async function sheet(p, id = PRJ) { const g = await panel(p, id); await g.locator('[data-test="goals-open"]').click(); await expect(T(p, 'goals-abacus')).toBeVisible(); return T(p, 'goals-sheet') }
-const stored = async (id = PRJ) => (await S.q(`select content->'projectGoals' as g from pro_messages where thread_id=$1 and kind='note' and content ? 'projectGoals' order by created_at desc, id desc limit 1`, [id]))[0]?.g || null
+// what is kept, as its owner reads it (goals: none while there is only a draft)
+const stored = async (id = PRJ) => { const g = await S.api(HY.token, `/threads/${id}/goals`); return { ...g, goals: g.goals || [] } }
 const wire = (g, key) => g.wires.find((w) => w.key === key)
 const wrow = (p, title) => T(p, 'abacus-row').filter({ has: p.locator('.wn', { hasText: new RegExp(`^${title}$`) }) })
 const chk = (p, text) => T(p, 'goal-check').filter({ hasText: text })
@@ -251,23 +254,27 @@ async function weeksOn({ mail = false } = {}) {
   const g = await stored()
   const [m2] = await S.q(`select id from pro_messages where thread_id=$1 and content->>'text'=$2`, [PRJ, SAID.who])
   const reach = { opportunity: 2, stakeholders: 3, requirements: 4, result: 2, work: 3, team: 3, way: 2 }
-  for (const w of g.wires) w.levels.forEach((l, i) => l.checks.forEach((c) => {
-    for (const k of ['evidence', 'manual', 'who', 'rejected', 'reopen']) delete c[k]
-    const done = i < reach[w.key]
-    Object.assign(c, { state: done ? 'done' : 'open', at: ago(w.key === 'opportunity' ? 9 : 2), by: done ? 'person' : 'assistant', ...(done ? { manual: true, who: HY.id } : {}) })
-  }))
   const agree = wire(g, 'stakeholders').levels[3].checks
-  delete agree[0].manual
-  Object.assign(agree[0], { state: 'done', by: 'person', who: HY.id, evidence: { messageId: m2.id, text: '결정은 구매팀장이 하고' } })
-  Object.assign(agree[1], { state: 'proposed', by: 'assistant', evidence: { messageId: m2.id, text: '실제로 쓰는 사람은 영업팀과 생산팀이에요' } })
-  if (mail) Object.assign(agree[2], { state: 'proposed', by: 'assistant', evidence: { mail: '99999999-2222-4333-8444-555555555555', text: FROM_MAIL } })
-  g.goals[0].kpi.now = 2.2
-  g.change = { kind: 'edit', by: 'person', who: HY.id, at: new Date().toISOString(), text: '목표를 고쳤어요', prevId: null }
-  await S.q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,'system','note',$2,clock_timestamp())`, [PRJ, { projectGoals: g }])
+  const evidence = async (o, quote) => (await S.q(`insert into pro_project_evidence(tenant_id, project_id, source_kind, message_id, mail_owner, mail_id, quote) values ($1,$2,$3,$4,$5,$6,$7) returning id`, [TENANT, PRJ, o.mail ? 'mail' : 'message', o.message || null, o.mail ? HY.id : null, o.mail || null, quote]))[0].id
+  const judged = async (c, kind, at, evidenceId = null) => S.q(`insert into pro_project_check_events(tenant_id, checkpoint_id, kind, by_kind, by_user, evidence_id, at) values ($1,$2,$3,$4,$5,$6,$7)`, [TENANT, c.id, kind, kind === 'proposed' ? 'assistant' : 'person', kind === 'proposed' ? null : HY.id, evidenceId, at])
+  for (const w of g.wires) {
+    const at = ago(w.key === 'opportunity' ? 9 : 2), all = w.levels.flatMap((l) => l.checks).map((c) => c.id)
+    await S.q('delete from pro_project_check_events where checkpoint_id = any($1::uuid[])', [all])
+    await S.q('update pro_project_checkpoints set created_at=$2 where id = any($1::uuid[])', [all, at])
+    for (const c of w.levels.slice(0, reach[w.key]).flatMap((l) => l.checks)) await judged(c, 'checked', at)
+  }
+  await judged(agree[0], 'confirmed', ago(2), await evidence({ message: m2.id }, '결정은 구매팀장이 하고'))
+  await judged(agree[1], 'proposed', ago(2), await evidence({ message: m2.id }, '실제로 쓰는 사람은 영업팀과 생산팀이에요'))
+  if (mail) await judged(agree[2], 'proposed', ago(2), await evidence({ mail: '99999999-2222-4333-8444-555555555555' }, FROM_MAIL))
+  const [k] = await S.q('select id from pro_project_kpis where goal_id=$1', [g.goals[0].id])
+  await S.q('delete from pro_project_kpi_measures where kpi_id=$1', [k.id])
+  await S.q(`insert into pro_project_kpi_measures(tenant_id, kpi_id, value, measured_on, state, by_kind, by_user) values ($1,$2,2.2,$3,'confirmed','person',$4)`, [TENANT, k.id, TODAY, HY.id])
 }
 // WCAG 2 contrast: the text's colour against the ground it lies on
 const lum = (c) => { const l = c.map((v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2] }
 async function inkOn(p, loc) {
+  // (as it stays: not while the sheet is still coming in)
+  await loc.waitFor(); await calm(p)
   const m = (await loc.evaluate((e) => getComputedStyle(e).color)).match(/\d+(\.\d+)?/g).map(Number)
   const png = await p.screenshot({ clip: await loc.boundingBox() })
   const probe = await p.context().newPage()
@@ -322,7 +329,7 @@ test('F-PGO-01 빈 프로젝트: 질문 → 이해한 것 → 정하기 → 패�
   await expect(T(p, 'recap-found')).toContainText('근거를 찾은 체크 4개는 정한 뒤 「확인할 것」으로 보여요')
   await shot(p, 'f-pgo-01-recap')
   // nothing is kept yet
-  expect((await stored())?.goals || []).toEqual([])
+  expect((await stored()).goals).toEqual([])
   await T(p, 'recap-goal-edit').first().click()
   await T(p, 'goal-form-title').fill('견적 회신을 하루 안에 한다')
   await T(p, 'goal-form-save').click()
@@ -331,7 +338,8 @@ test('F-PGO-01 빈 프로젝트: 질문 → 이해한 것 → 정하기 → 패�
   await expect(T(p, 'goals-abacus')).toBeVisible()
   const saved = await stored()
   expect(saved.goals.map((x) => [x.title, x.by, x.milestone])).toEqual([['견적 회신을 하루 안에 한다', 'person', M1], ['구매팀장이 시범 결과를 보고 넓힐지 정한다', 'assistant', M2]])
-  expect(saved.interview.answers).toHaveLength(3)
+  const [set] = await S.q(`select detail from pro_project_changes where project_id=$1 and kind='set'`, [PRJ])
+  expect(set.detail.interview).toHaveLength(3)
   // the AI's evidence is only a proposal: no level is reached by itself
   expect(saved.wires.flatMap((w) => w.levels).flatMap((l) => l.checks).filter((c) => c.state === 'done')).toEqual([])
   await T(p, 'goals-sheet-close').click()
@@ -371,7 +379,7 @@ test('F-PGO-02 주판에서 AI 가 찾은 근거를 확인하면 단계 이름�
   await chk(p, '놓친 주문이 있다는 것을').locator('[data-test="goal-check-reject"]').click()
   await expect(chk(p, '놓친 주문이 있다는 것을')).toHaveAttribute('data-state', 'open')
   const c = wire(await stored(), 'opportunity').levels[0].checks[0]
-  expect(c.rejected).toHaveLength(1)
+  expect((await S.q('select kind from pro_project_check_events where checkpoint_id=$1 order by at', [c.id])).map((x) => x.kind)).toEqual(['proposed', 'rejected'])
   expect(c.evidence).toBeUndefined()
   expect(p.errors).toEqual([])
 })
@@ -710,5 +718,70 @@ test('F-PGO-12 넓은 화면의 오른쪽 목록: 원칙과 마일스톤 사이 
   await g2.locator('[data-test="goals-toggle"]').click()
   await expect(g2.locator('[data-test="goals-summary"]')).toHaveText('3 갖춤 · 3 남음 · 1 멈춤')
   await shot(q, 'f-pgo-12-list-folded-1440')
+  expect([...p.errors, ...q.errors]).toEqual([])
+})
+
+test('F-PGO-13 만족시켜야 할 사람: 이름은 주인이 적는다', async ({ browser }) => {
+  await weeksOn()
+  const p = await open(browser, HY, DESK)
+  await sheet(p)
+  const who = (role) => T(p, 'stakeholder').filter({ hasText: role })
+  await expect(T(p, 'stakeholder')).toHaveCount(2)
+  await expect(who('구매팀장').locator('[data-test="stakeholder-is-key"]')).toHaveText('핵심')
+  // what the model called this person was never kept
+  expect(JSON.stringify(await stored())).not.toContain('모델이 적은 이름')
+  await who('구매팀장').locator('[data-test="stakeholder-edit"]').click()
+  await T(p, 'stakeholder-name').fill('윤가람')
+  await T(p, 'stakeholder-form').scrollIntoViewIfNeeded()
+  await shot(p, 'f-pgo-13-form')
+  await T(p, 'stakeholder-save').click()
+  await expect(who('구매팀장')).toContainText('윤가람')
+  await T(p, 'stakeholder-add').click()
+  await T(p, 'stakeholder-role').fill('현장 담당')
+  await T(p, 'stakeholder-save').click()
+  await expect(T(p, 'stakeholder')).toHaveCount(3)
+  await T(p, 'goal-stakeholders').scrollIntoViewIfNeeded()
+  await shot(p, 'f-pgo-13-stakeholders')
+  await who('현장 담당').locator('[data-test="stakeholder-edit"]').click()
+  await T(p, 'stakeholder-remove').click()
+  await expect(T(p, 'stakeholder')).toHaveCount(2)
+  const m = await open(browser, HR, PHONE)
+  await sheet(m)
+  await expect(T(m, 'stakeholder')).toHaveCount(2)
+  await expect(T(m, 'stakeholder-edit')).toHaveCount(0)
+  await expect(T(m, 'stakeholder-add')).toHaveCount(0)
+  await noSideScroll(m)
+  expect([...p.errors, ...m.errors]).toEqual([])
+})
+
+test('F-PGO-14 횟수를 넘으면 언제 다시 할 수 있는지 · 지워진 근거', async ({ browser }) => {
+  await weeksOn()
+  const used = (kind) => S.q(`insert into pro_project_call_log(tenant_id, user_id, kind, at) select $1, $2, $3, now() - interval '20 minutes' from generate_series(1, 10)`, [TENANT, HY.id, kind])
+  const p = await open(browser, HY, DESK)
+  await sheet(p)
+  await wrow(p, '기회').click()
+  await T(p, 'goal-skills-find').click()
+  await T(p, 'goal-outside').click()
+  await used('outside')
+  const before = outLog().length
+  await T(p, 'goal-words-send').click()
+  await expect(T(p, 'goal-skills-error')).toHaveText('한 시간에 10번까지 할 수 있어요. 40분 뒤에 다시 해 주세요.')
+  expect(outLog()).toHaveLength(before)
+  await T(p, 'goal-skills-error').scrollIntoViewIfNeeded()
+  await shot(p, 'f-pgo-14-limit')
+  const other = await project('한도 확인', [])
+  await used('interview')
+  const q = await open(browser, HY, DESK)
+  const g = await panel(q, other)
+  await g.locator('[data-test="goals-start"]').click()
+  await expect(T(q, 'goals-fail')).toContainText('한 시간에 10번까지 할 수 있어요. 40분 뒤에')
+  // where it was said is deleted: the confirmed check stands and says so
+  await S.q(`delete from pro_messages where thread_id=$1 and content->>'text'=$2`, [PRJ, SAID.who])
+  await sheet(p)
+  await wrow(p, '이해관계자').click()
+  await expect(chk(p, '시범 범위(부품 3종)에 동의')).toHaveAttribute('data-state', 'done')
+  await expect(chk(p, '시범 범위(부품 3종)에 동의').locator('[data-test="goal-check-gone"]')).toHaveText('근거가 지워졌어요')
+  await expect(T(p, 'goals-sheet')).not.toContainText('결정은 구매팀장이 하고')
+  await shot(p, 'f-pgo-14-gone')
   expect([...p.errors, ...q.errors]).toEqual([])
 })

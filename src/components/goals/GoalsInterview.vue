@@ -100,6 +100,8 @@ const title = computed(() => (at.value === 'recap' ? '이렇게 이해했어요'
         </template>
         <GoalForm v-if="editing === 'new'" :milestones="milestones" ok="더하기" @save="saveGoal" @cancel="editing = null" />
         <button v-else-if="(draft.goals?.length || 0) < max" class="b press add" data-test="recap-goal-add" @click="editing = 'new'"><Icon name="plus" :size="13" />목표 더하기</button>
+        <template v-if="draft.stakeholders?.length"><h4>만족시켜야 할 사람</h4>
+          <p class="note" data-test="recap-stakeholders"><span data-no-i18n>{{ draft.stakeholders.map((h) => `${h.role}${h.key ? (en ? ' (decides)' : '(핵심)') : ''}`).join(', ') }}</span></p></template>
         <h4>지금 어디까지 왔나요</h4>
         <p v-if="found" class="note" data-test="recap-found"><span aria-hidden="true">✦</span><span data-no-i18n>{{ en ? `Evidence found: ${found}. Each shows as “to confirm” once you set the goals, and a level moves only when you confirm.` : `근거를 찾은 체크 ${found}개는 정한 뒤 「확인할 것」으로 보여요. 하나씩 확인해야 단계가 올라가요.` }}</span></p>
         <dl class="ws"><div v-for="w in wires" :key="w.id" class="wr" data-test="recap-wire"><dt data-no-i18n><small>{{ viewName(w.view, en) }}</small>{{ w.title }}</dt>

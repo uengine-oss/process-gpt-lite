@@ -64,6 +64,8 @@ const topicReload = {}
 const forkReload = {}
 // a project's goals asked for: threadId → how many times (a late answer never lies over a newer one — loadGoals)
 const goalsAsk = {}
+// (the change chips of a room put on screen together ask once: threadId -> the ids asked for in this moment)
+const changesAsk = {}
 
 // the open document's sheet answers here before the document is replaced or closed (setOfficeDoc)
 let officeLeave = null
@@ -127,6 +129,9 @@ export const useApp = defineStore('app', {
     goals: {},
     goalsTick: {},
     goalsOpen: null,
+    // what the project change chips say (ProjectChangeChip.vue — server lib/projectStore.js): change id -> {subject, text, reverted, revertable, …},
+    // null when it cannot be read
+    changes: {},
     // threadId -> the project's plan as its owner reads it (GET /threads/:id/note — ProjectNote.vue loads it), null when it cannot be read
     // (another person's room: 404): the files' pile shows it beside the files, 「산출물 · 원칙」 (ArtifactStack.vue · ArtifactList.vue)
     plans: {},
@@ -716,6 +721,22 @@ export const useApp = defineStore('app', {
     revertMilestone(threadId, body) { return api(`/threads/${threadId}/milestones/revert`, { method: 'POST', body }) },
     // 「마일스톤 보기」: the panel (the right column, or the pile's box) shows them
     showMilestones(threadId) { this.milestonesFocus = { threadId, at: Date.now() } },
+    // the words of a change chip, read with those of the other chips asking now (at most 200 a request — the server's limit)
+    readChange(threadId, id) {
+      if (changesAsk[threadId]) { changesAsk[threadId].add(id); return }
+      const asked = (changesAsk[threadId] = new Set([id]))
+      setTimeout(async () => {
+        delete changesAsk[threadId]
+        const ids = [...asked]
+        for (let i = 0; i < ids.length; i += 200) {
+          const part = ids.slice(i, i + 200)
+          const r = await api(`/threads/${threadId}/project-changes?ids=${part.join(',')}`).catch(() => null)
+          const by = new Map((r?.changes || []).map((x) => [x.id, x]))
+          // (no answer just now: what was read before stays)
+          this.changes = { ...this.changes, ...Object.fromEntries(part.map((x) => [x, by.get(x) || (r ? null : this.changes[x] || null)])) }
+        }
+      }, 30)
+    },
     // 프로젝트 목표(server lib/projectGoals.js): read; every change answers with the same shape, kept as it comes. (A read that began before a
     // change went out is older than the change's answer: dropped — the server's event reads once more.)
     async loadGoals(threadId) {
@@ -735,11 +756,15 @@ export const useApp = defineStore('app', {
     // action: confirm · reject (the AI's proposal) · check · uncheck (by hand)
     goalCheck(threadId, checkId, action) { return this.goalsChange(threadId, `/checks/${encodeURIComponent(checkId)}`, 'POST', { action }) },
     goalKpi(threadId, goalId, action) { return this.goalsChange(threadId, `/kpi/${encodeURIComponent(goalId)}`, 'POST', { action }) },
+    // (who: null — a new one; body: null — taken out)
+    goalStakeholder(threadId, who, body) { return this.goalsChange(threadId, `/stakeholders${who ? `/${encodeURIComponent(who)}` : ''}`, who ? (body ? 'PATCH' : 'DELETE') : 'POST', body || undefined) },
     revertGoals(threadId, body) { return this.goalsChange(threadId, '/revert', 'POST', body) },
     // (these three change nothing: the questions, a first set to look over, the skills for a wire)
     goalsInterview(threadId) { return api(`/threads/${threadId}/goals/interview`, { method: 'POST', body: {} }) },
     goalsDraft(threadId, answers) { return api(`/threads/${threadId}/goals/draft`, { method: 'POST', body: { answers } }) },
     goalSkills(threadId, wireId) { return api(`/threads/${threadId}/goals/wires/${encodeURIComponent(wireId)}/skills`, { method: 'POST', body: {} }) },
+    // (kept for the record only: that it could not be kept stops nothing)
+    goalPractice(threadId, wireId, body) { return api(`/threads/${threadId}/goals/wires/${encodeURIComponent(wireId)}/practices`, { method: 'POST', body }).catch(() => null) },
     goalSkillsOutside(threadId, wireId, query) { return api(`/threads/${threadId}/goals/wires/${encodeURIComponent(wireId)}/skills/outside`, { method: 'POST', body: { query } }) },
     // 「목표 보기」 · 「전체 보기」: the sheet (App.vue), on a wire when one was pressed
     showGoals(threadId, { view = 'sheet', wire = null } = {}) { this.goalsOpen = { threadId, view, wire } },

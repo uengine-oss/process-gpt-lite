@@ -62,7 +62,7 @@ test.beforeAll(async ({ browser }) => {
   for (const p of [GARAM, HAYUN, DOHYUN]) await S.join(p)
   await S.api(GARAM.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } })
   // the room: its principles, two milestones, three people (one invited, not answered), 36 files over the last days
-  ;[{ id: PRJ }] = await S.q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning id`, [GARAM.id, TITLE])
+  ;[{ id: PRJ }] = await S.q(`with t as (insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning id, kind) insert into pro_projects(id,kind,tenant_id) select id, kind, $3 from t returning id`, [GARAM.id, TITLE, TENANT])
   await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'user','text',$2)`, [PRJ, { text: '라인1 · 라인2 점검 자료를 정리해 줘' }])
   await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'system','note',$2)`, [PRJ, { projectNote: { ...PLAN, editedBy: 'assistant' } }])
   const ms = [{ title: '1차 점검 보고서 납품', date: DAY(10), kind: 'due' }, { title: '라인2 개선안 검토', date: DAY(13), end: DAY(15), kind: 'event' }]

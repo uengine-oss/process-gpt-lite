@@ -36,6 +36,7 @@ async function find() {
   try { got.value = await app.goalSkills(id, props.row.id); words.value = got.value.query || ''; step.value = 'company' } catch (e) { err.value = e.message || '스킬을 찾지 못했어요. 잠시 뒤 다시 해 주세요.' } finally { busy.value = '' }
 }
 async function use(c) {
+  if (canEdit.value) app.goalPractice(id, props.row.id, { origin: 'company', skill: c.name })
   const text = trySkill(c, got.value?.need, en)
   close()
   const to = `/projects/${id}`
@@ -64,12 +65,14 @@ const importOf = (c) => imports.value[c.url] || null
 const setImport = (url, v) => { imports.value = { ...imports.value, [url]: { ...(imports.value[url] || {}), ...v } } }
 const timers = new Set()
 onBeforeUnmount(() => { for (const t of timers) clearTimeout(t) })
+// (the skill the owner brought in for this wire: said when it starts, and again when its commit is known)
+const tell = (slug, license) => app.goalPractice(id, props.row.id, { origin: 'outside', slug, license: license || '' })
 function follow(url, slug, tries = 0) {
   const t = setTimeout(async () => {
     timers.delete(t)
     const f = await F.get(slug).catch(() => null)
     if (f?.origin?.state === 'failed') return setImport(url, { state: 'failed', error: f.origin.error || '' })
-    if (f?.origin && !f.origin.running) return setImport(url, { state: 'done' })
+    if (f?.origin && !f.origin.running) { tell(slug); return setImport(url, { state: 'done' }) }
     if (tries < 400) follow(url, slug, tries + 1)
   }, 1500)
   timers.add(t)
@@ -82,6 +85,7 @@ async function take() {
     // (subfolder: most skills are one folder of a repository — only that folder comes, with the repository's licence file)
     const f = await F.githubImport({ url: c.import?.url || c.url, name: c.name, description: c.description || '', mode: 'snapshot', type: 'auto', subfolder: !!c.import?.subfolder })
     setImport(c.url, { state: 'going', slug: f.slug, error: '' })
+    tell(f.slug, c.license)
     follow(c.url, f.slug)
     ask.value = null
   } catch (e) { importErr.value = e.message || '가져오지 못했어요' } finally { busy.value = '' }

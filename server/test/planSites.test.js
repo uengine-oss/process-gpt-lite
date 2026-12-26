@@ -83,6 +83,11 @@ test('PS-U-01 계획의 브라우저 스킬 → 그 스킬의 호스트 — 로�
 
 // ---------- the database ----------
 async function room(userId, kind = 'project') {
+  if (kind === 'project') {
+    const p = await (await import('../lib/projectStore.js')).createProject({ userId, title: '링크 슬라이드 팟캐스트' })
+    await q('update pro_threads set conversation_id=$2 where id=$1', [p.id, `conv-ps-${crypto.randomUUID()}`])
+    return p.id
+  }
   const [t] = await q(`insert into pro_threads(user_id,kind,title,conversation_id) values ($1,$2,'링크 슬라이드 팟캐스트',$3) returning id`, [userId, kind, `conv-ps-${crypto.randomUUID()}`])
   return t.id
 }

@@ -25,7 +25,7 @@ import { q } from './supa.js'
 import { config } from '../config.js'
 import { L } from './lang.js'
 import { browserSkills } from './browserSkills.js'
-import { normalize } from './projectNote.js'
+import { inShape, planRow, plansOf } from './projectNoteStore.js'
 import { readEntries, changeEntries } from './browserHabitsOwn.js'
 import { usesWhy, fieldsOf } from './habitWhy.js'
 
@@ -53,12 +53,10 @@ async function sourcesOf(userId, { query = q } = {}) {
   const hit = cache.get(key)
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.data
   const [projects, used] = await Promise.all([
-    query(`with p as (select id, title from pro_threads where user_id=$1 and kind='project' order by updated_at desc nulls last limit $2)
-      select distinct on (p.id) p.id, p.title, m.content->'projectNote' as note from p join pro_messages m on m.thread_id = p.id
-      where m.kind='note' and jsonb_typeof(m.content->'projectNote') = 'object' order by p.id, m.created_at desc, m.id desc`, [userId, LIMITS.projects]),
+    plansOf(userId, { limit: LIMITS.projects, run: query }),
     usedOf(userId, query),
   ])
-  const data = { projects: projects.map((r) => ({ id: String(r.id), title: clean(r.title, 80), note: r.note })), used: used.map((r) => ({ skill: String(r.skill), thread: String(r.thread), n: Number(r.n) || 0 })) }
+  const data = { projects: projects.map((r) => ({ id: String(r.thread), title: clean(r.title, 80), note: r.raw })), used: used.map((r) => ({ skill: String(r.skill), thread: String(r.thread), n: Number(r.n) || 0 })) }
   cache.set(key, { at: Date.now(), data })
   if (cache.size > 5000) cache.delete(cache.keys().next().value)
   return data
@@ -72,8 +70,6 @@ const USED = (members) => `select m.content->>'skill' as skill, m.thread_id as t
   group by 1, 2`
 const usedOf = (userId, query) => query(USED(true), [userId, LIMITS.days])
   .catch((e) => (e?.code === '42P01' ? query(USED(false), [userId, LIMITS.days]) : Promise.reject(e)))
-// a stored plan as the plan module reads it — its tools' refs as they were checked when written (an agent skill's name is no browser skill)
-const noteOf = (raw) => normalize(raw, { refs: new Set((Array.isArray(raw?.tools) ? raw.tools : []).map((t) => clean(t?.ref, 80)).filter(Boolean)) })
 
 // The person's ways and their other projects' habits, from what is there (pure — the sources and the off marks given).
 // except: the room the turn is in (its own principles are given as they are, never as 「another project's」)
@@ -88,7 +84,7 @@ export function waysFrom({ projects = [], used = [] } = {}, { except = null, off
   const habits = []
   for (const p of projects) {
     if (except && p.id === String(except)) continue
-    const n = noteOf(p.note)
+    const n = inShape(p.note)
     for (const t of n.tools) {
       if (!t.ref || !WAY_KINDS.includes(t.kind)) continue
       // (a browser skill no longer on this server is no way any more)
@@ -138,9 +134,8 @@ async function offsOf(userId, { query = q } = {}) {
 }
 // the habit lines this room's own principles took back (its latest plan's habitsOff — whoever owns the room)
 async function takenBackHere(userId, threadId, query) {
-  const [row] = await query(`select content->'projectNote'->'habitsOff' as off from pro_messages where thread_id=$1 and kind='note'
-    and jsonb_typeof(content->'projectNote') = 'object' order by created_at desc, id desc limit 1`, [threadId]).catch(() => [])
-  return (Array.isArray(row?.off) ? row.off : []).filter((x) => x?.site && x?.text).map((x) => ({ site: bare(x.site), text: clean(x.text, LIMITS.line) }))
+  const off = (await planRow(threadId, { run: query }).catch(() => null))?.raw?.habitsOff
+  return (Array.isArray(off) ? off : []).filter((x) => x?.site && x?.text).map((x) => ({ site: bare(x.site), text: clean(x.text, LIMITS.line) }))
 }
 
 // Settings › 습관 (「다른 프로젝트에서 익힌 내 방식」): every way and habit, on or off. → { kept, ways, habits }

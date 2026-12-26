@@ -11,6 +11,7 @@ import WireBeads from './goals/WireBeads.vue'
 import WireDetail from './goals/WireDetail.vue'
 import GoalForm from './goals/GoalForm.vue'
 import GoalLine from './goals/GoalLine.vue'
+import Stakeholders from './goals/Stakeholders.vue'
 import GoalsInterview from './goals/GoalsInterview.vue'
 import { provideGoals } from './goals/ctx.js'
 import { useApp } from '../stores/app.js'
@@ -98,6 +99,7 @@ const revert = (h) => run(`h:${h.id}`, () => app.revertGoals(threadId, { rowId: 
         </template>
         <GoalForm v-if="editing === 'new'" :milestones="milestones" :busy="!!busy" ok="더하기" @save="saveGoal" @cancel="editing = null" />
         <button v-else-if="canEdit && s.goals.length < max" class="b press add" data-test="goal-add" @click="editing = 'new'; err = ''"><Icon name="plus" :size="13" />목표 더하기</button>
+        <Stakeholders />
         <p v-if="!canEdit" class="note ro" data-test="goals-readonly">주인이 확인하고 고쳐요. 읽기만 할 수 있어요.</p>
 
         <details v-if="s.history?.length" class="hs" data-test="goals-history"><summary>바뀐 기록</summary>

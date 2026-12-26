@@ -124,7 +124,7 @@ test.beforeAll(async ({ browser }) => {
   GR = await person(`pro-rt-${TENANT}-b@uengine.org`, '윤가람')
   // (the test clock is for administrators of the company only)
   await S.q('update users set is_admin=true where id=$1 and tenant_id=$2', [HY.id, TENANT])
-  ;[{ id: PRJ }] = await S.q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning id`, [HY.id, '가나정밀 부산 2공장 설비 설치'])
+  ;[{ id: PRJ }] = await S.q(`with t as (insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning id, kind) insert into pro_projects(id,kind,tenant_id) select id, kind, $3 from t returning id`, [HY.id, '가나정밀 부산 2공장 설비 설치', TENANT])
   await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'user','text',$2)`, [PRJ, { text: '부산 2공장 설비 설치 일정과 준비물을 이 프로젝트에서 챙겨요.' }])
   await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'system','note',$2)`, [PRJ, { projectMilestones: { v: 1, items: [
     { id: 'a1b2c3d4', title: '설치 완료 보고서 제출', date: D(20), kind: 'due', by: 'person', pinned: true, at: new Date().toISOString(), createdBy: HY.id },

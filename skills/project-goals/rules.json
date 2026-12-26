@@ -15,6 +15,7 @@
   "keepRows": 20,
   "maxGoals": 5,
   "maxCustomWires": 2,
+  "maxStakeholders": 8,
   "checksPerLevel": 3,
   "customLevels": [3, 6],
   "titleMax": 80,
@@ -28,6 +29,11 @@
   "outsideShow": 4,
   "bodies": 5,
   "bodyChars": 6000,
+  "limits": {
+    "outside": { "kinds": ["outside"], "person": { "n": 10, "minutes": 60 }, "company": { "n": 40, "minutes": 1440 } },
+    "questions": { "kinds": ["interview", "draft"], "person": { "n": 10, "minutes": 60 } },
+    "skills": { "kinds": ["skills"], "person": { "n": 30, "minutes": 60 } }
+  },
   "sources": ["github"],
   "trustedOwners": ["anthropics"],
   "licenses": ["MIT", "MIT License", "Apache-2.0", "Apache License 2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "CC0-1.0", "CC-BY-4.0", "0BSD", "Unlicense"],

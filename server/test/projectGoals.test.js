@@ -200,7 +200,7 @@ test('PG-U-10 되돌리기', () => {
   const added = G.patchOf(gone, d0)
   assert.deepEqual(G.undoOn(d0, added).doc, gone, '더한 것은 빠진다')
   assert.equal(G.undoOn(gone, added).n, 0)
-  assert.deepEqual([G.canRevert({ kind: 'set' }, true), G.canRevert({ kind: 'set' }, false), G.canRevert({ kind: 'edit', patch: [{}] }, false), G.canRevert({ kind: 'fill' }, true), G.canRevert({ kind: 'edit', reverted: true }, true)], [true, false, true, false, false])
+  assert.deepEqual([G.canRevert({ kind: 'set', revertable: true }, true), G.canRevert({ kind: 'set', revertable: true }, false), G.canRevert({ kind: 'edit', revertable: true }, false), G.canRevert({ kind: 'fill', revertable: false }, true), G.canRevert({ kind: 'edit', revertable: false }, true)], [true, false, true, false, false])
 })
 
 test('PG-U-11 보이는 것', () => {

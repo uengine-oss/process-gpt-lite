@@ -121,7 +121,7 @@ export function goalFrom(f, was = null, at = new Date().toISOString()) {
 }
 // what PUT /goals takes back: the document alone, without what the server derived for the screen
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]))
-export const docOf = (s) => ({ goals: list(s?.goals), wires: list(s?.wires).map((w) => pick(w, ['id', 'key', 'view', 'title', 'about', 'levels'])), targets: isObj(s?.targets) ? s.targets : {} })
+export const docOf = (s) => ({ goals: list(s?.goals), wires: list(s?.wires).map((w) => pick(w, ['id', 'key', 'view', 'title', 'about', 'parent', 'levels'])), targets: isObj(s?.targets) ? s.targets : {}, ...(list(s?.stakeholders).length ? { stakeholders: s.stakeholders } : {}) })
 export const withGoal = (doc, g) => ({ ...doc, goals: doc.goals.some((x) => x.id === g.id) ? doc.goals.map((x) => (x.id === g.id ? g : x)) : [...doc.goals, g] })
 export const withoutGoal = (doc, id) => ({ ...doc, goals: doc.goals.filter((g) => g.id !== id) })
 export const isEmpty = (s) => !s || !!s.empty || (!list(s.goals).length && !list(s.wires).length)

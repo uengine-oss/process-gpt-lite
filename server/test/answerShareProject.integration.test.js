@@ -468,10 +468,12 @@ test('AP-U-06 「만들기」(템플릿): 작업 공간 · 계획 · 첫 문서 
   assert.equal(note.note.intent, '1차 교육 3일 과정의 교안을 만든다', '카드에서 고친 목적')
   assert.deepEqual(note.note.deliverables.map((x) => x.text), ['일차별 교안'], '뺀 것은 들어가지 않음')
   assert.deepEqual(note.note.decisions, [{ text: '채팅의 조사에서 이어 온 일' }, { text: '출처: 받은 메일 「1차 교육 과정 요청드립니다」 · 이준호', pinned: true }])
-  assert.equal(note.change.kind, 'backfill')
+  const [filled] = await PN.historyOf(pid)
+  assert.equal(filled.id, note.id)
+  assert.equal(filled.kind, 'backfill')
   // the project's room: the plan's chip, 「채팅에서 이어 온 프로젝트예요」, the first document
   const inProject = await msgs(pid)
-  assert.ok(inProject.some((m) => m.kind === 'chip' && m.content.planChange?.backfill))
+  assert.ok(inProject.some((m) => m.kind === 'chip' && m.content.projectChange?.changeId === note.id))
   const from = inProject.find((m) => m.kind === 'chip' && m.content.fromChat)
   assert.equal(from.content.fromChat.conversationId, 'conv-ap-1')
   const doc = inProject.find((m) => m.kind === 'file')
@@ -670,7 +672,7 @@ test('AP-U-07c 느린 「만들기」와 그 사이 이어받기 → 프로젝�
     const pid = takeover.project.id
     const inP = await msgs(pid)
     assert.equal(inP.filter((m) => m.kind === 'chip' && m.content.fromChat).length, 1, `${at}: 원래 대화 칩 하나`)
-    assert.equal(inP.filter((m) => m.kind === 'chip' && m.content.planChange?.backfill).length, 1, `${at}: 계획 칩 하나`)
+    assert.equal(inP.filter((m) => m.kind === 'chip' && m.content.projectChange).length, 1, `${at}: 계획 칩 하나`)
     assert.equal((await q(`select count(*)::int n from pro_messages where thread_id=$1 and kind='chip' and content->'project'->>'id' = $2`, [t.id, pid]))[0].n, 1, `${at}: 옮겼어요 한 줄`)
     const [now] = await q('select content from pro_messages where id=$1', [c.id])
     assert.equal(now.content.state, 'made')

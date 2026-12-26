@@ -59,7 +59,7 @@ async function act(c, action) {
         </template>
         <template v-else-if="c.state === 'done'">
           <small class="by"><span data-no-i18n data-test="goal-check-by">{{ byOf(c) }}</span>
-            <button v-if="c.evidence?.text || c.evidence?.ownerOnly" class="ln" :aria-expanded="shown === c.id" data-test="goal-check-evidence" @click="shown = shown === c.id ? null : c.id">근거</button>
+            <button v-if="c.evidence?.text || c.evidence?.ownerOnly" class="ln" :aria-expanded="shown === c.id" data-test="goal-check-evidence" @click="shown = shown === c.id ? null : c.id">근거</button><span v-else-if="c.gone" data-test="goal-check-gone">근거가 지워졌어요</span>
             <button v-if="canEdit" class="ln" :disabled="!!busy" data-test="goal-check-uncheck" @click="act(c, 'uncheck')">체크 풀기</button></small>
           <p v-if="shown === c.id && c.evidence.ownerOnly" class="quote own" data-test="goal-check-owner-mail"><Icon name="mail" :size="13" /><span>메일에서 찾은 근거 — 주인만 열 수 있어요</span></p>
           <blockquote v-else-if="shown === c.id" class="quote"><span data-no-i18n data-test="goal-check-quote">“{{ c.evidence.text }}”</span>

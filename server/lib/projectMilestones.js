@@ -2,27 +2,28 @@
 // (2026-12-06 요청 · change project-milestones: 「대화 중에 뭐 몇월 며칠까지 완료 듀데이트들이 있을 거에요. 중요한 날짜들 / 이게 뭐 이메일이나
 // 이런 데서 왔었다고 치면 프로젝트가 시작할 때나 … 그 컨텍스트가 파악이 됐겠지 … 마일스톤이라고 해서 그 해당 날짜가 이렇게 딱딱딱 같이 표시」).
 //
-// 저장은 프로젝트 원칙(lib/projectNote.js)과 같은 방식이다 — SQL 없음: 방의 메시지 행 하나(role system, kind note, content.projectMilestones).
-// kind note 라 채팅 목록 · 휴지통 · 대화 옮기기 · 방 중계가 이미 건너뛴다. 가장 새 행이 지금 목록이고 그 앞의 keepRows 개가 바뀐 기록이다.
-//   { v: 1, items: [{ id, title, date: 'YYYY-MM-DD', end?: 'YYYY-MM-DD', kind: 'due'|'event', done?, confidence?, from?: {messageId?, mail?, text?},
-//     by: 'assistant'|'person', pinned?, at }], upTo: <읽은 마지막 메시지 id>, updatedAt, editedBy, change: {kind, by, at, text, from?, prevId,
-//     added: [item], removed: [item], changed: [{before, after}], of?, reverted?} }
+// 저장은 테이블이다(2026-12-26 change project-goals-alignment — lib/projectMilestoneStore.js 만 그 행을 안다): 항목은 pro_project_milestones, 말한 곳은
+// pro_project_evidence, 바뀐 기록과 되돌리기는 pro_project_changes(subject milestones), 읽은 자리는 pro_projects.milestones_read_up_to. 여기서는 목록 하나로 다룬다:
+//   { items: [{ id, title, date: 'YYYY-MM-DD', end?: 'YYYY-MM-DD', kind: 'due'|'event', done?, confidence?, from?: {messageId | mail, text?},
+//     by: 'assistant'|'person', pinned?, at, createdBy? }], upTo: <읽은 마지막 메시지 id>, updatedAt, editedBy }
+//   id: 새 항목은 행의 uuid, 옛 메시지 행에서 옮겨 온 항목은 그때의 8자 id(이미 만든 알림이 그것으로 이어져 있다).
 // 뜻은 모델이 읽는다(규칙 · 정규식 · 낱말 목록 금지 — 무엇이 마일스톤인가, 그 날짜가 언제인가, 「다음 주 금요일」이 며칠인가). 질문과 프롬프트는
 // 스킬 project-milestones(skills/project-milestones — 회사마다 고쳐 쓴다). 서버는 모델의 답을 형식으로만 본다: 날짜 꼴(YYYY-MM-DD, 있는 날),
 // 끝날이 시작일 앞이 아닌지, 확신이 기준(minConfidence) 이상인지, 근거가 보여 준 메시지 · 메일인지.
 //   · 채우기(fill): 목록이 없는 프로젝트 — 메일 · 대화에서 프로젝트가 생길 때(lib/chatProject.js make), 그 방의 첫 턴 뒤, 기존 프로젝트를 처음 열 때
-//     (GET) 한 번. 방의 처음 메시지 · 마지막 메시지 · 시작하게 한 메일 본문 · 시작 카드(목적 · 배경)를 읽는다. 찾은 것이 없어도 빈 행을 남긴다.
+//     (GET) 한 번. 방의 처음 메시지 · 마지막 메시지 · 시작하게 한 메일 본문 · 시작 카드(목적 · 배경)를 읽는다. 찾은 것이 없어도 채운 것이다(milestones_ready_at).
 //   · 고치기(update): 턴이 끝나고 앞단 계획이 「이 말에 이 프로젝트의 날짜가 있다」(dates)고 했거나 everyTurns 턴이 지났을 때 — 그 뒤의 메시지로
 //     더하기 · 옮기기 · 빼기(사람이 정한 것 — 고정 — 은 손대지 않는다). 프로젝트 원칙 고치기와 같은 때 · 같은 쉬기(실패하면 10분)를 따른다.
 //   · 말로 고치기(say): 방 판정이 milestone 을 고른 말(「마일스톤에 3월 20일 결과 보고 넣어」 · 「그 날짜 하루 미뤄」) — 프로젝트 원칙의
 //     「계획에 넣기」와 같은 길(lib/agent.js). 사람의 말이라 고정 항목도 바꾸고, 바꾼 것은 고정.
 //   · 화면에서 더하기 · 빼기(addItem · removeItem): 두 번째 길. 더한 것은 고정.
-// 바뀐 것은 방에 칩으로 — 「마일스톤에 넣었어요: 12. 18.(금) … · 되돌리기 · 마일스톤 보기」, 되돌리기는 그 앞의 행으로(뒤에 다른 변경이 있으면 그
-// 변경만). 모델 호출은 방의 줄(lane) 밖에서, 줄 안에서는 그사이 바뀌었는지 보고 모델이 바꾼 것만 얹는다(lib/projectNote.js 와 같은 단일 복제본 가정).
+// 바뀐 것은 방에 칩으로 — 「마일스톤에 넣었어요: 12. 18.(금) … · 되돌리기 · 마일스톤 보기」. 칩의 행은 바뀐 기록을 가리키기만 한다(content.projectChange.changeId).
+// 되돌리기는 그 변경이 한 일만 거둔다. 모델 호출은 잠금 밖에서, 쓰기는 그 프로젝트의 잠금 안에서(projectStore.withProject — 서버가 여럿이어도 한 번에
+// 하나) 그때의 목록에 모델이 바꾼 것만 얹는다. 회사를 정하지 못한 옛 프로젝트는 읽기만 된다(고치면 409 company_undecided, 채우지도 않는다).
 // 읽기는 방의 주인과 함께하는 사람(lib/projectMembers.js). 화면에서 바꾸기(2026-12-07 change milestone-end-date-edit — 「일정 바꿀 수 있나 … 변경은
 // 없구나 … 아무나 막 변경하면 안되기 때문에」 · 「완료 날짜를 입력을 할 수가 없고」): 주인은 모든 항목을, 함께하는 사람(수락한 사람)은 더하고 자기가 넣은
 // 항목(createdBy)만 고치고(제목 · 시작 · 끝) 뺀다 — 그 밖의 항목은 「고쳐 달라고 말하기」(방에 말로). 화면에서 바꾼 것도 방에 칩(되돌리기)으로 남고,
-// 되돌리기는 주인이나 그 변경을 한 사람(change.who)만. 말로 고치기(say)는 그대로 주인의 말만(방 판정은 함께하는 사람의 말을 읽지 않는다).
+// 되돌리기는 주인이나 그 변경을 한 사람만. 말로 고치기(say)는 그대로 주인의 말만(방 판정은 함께하는 사람의 말을 읽지 않는다).
 import crypto from 'node:crypto'
 import { config } from '../config.js'
 import { q } from './supa.js'
@@ -31,6 +32,8 @@ import { L, isEn } from './lang.js'
 import { chatJson } from './llm.js'
 import { forProject } from './usage.js'
 import { addMessage, emitToRoom } from './store.js'
+import { withProject, standingOf, refusal, changeById, historyOf as changesOf, postChangeChip } from './projectStore.js'
+import * as MS from './projectMilestoneStore.js'
 import { skillPack, readSkillDir, bundledDir } from './skillPack.js'
 import { taskLine } from './turnPlan.js'
 import { ownLine } from './projectNote.js'
@@ -104,7 +107,9 @@ export function statusOf(it, now = today(), soonDays = DEFAULTS.soonDays) {
 
 // ---------- pure: the list ----------
 export const emptyList = () => ({ v: 1, items: [] })
-const newId = () => crypto.randomBytes(4).toString('hex')
+// (a new item's id is its row's; an item moved from the old message rows keeps its 8 characters)
+const newId = () => crypto.randomUUID()
+const isId = (x) => UUID.test(String(x || '')) || /^[0-9a-f]{8}$/.test(String(x || ''))
 const sameTitle = (a, b) => clean(a, 999).toLowerCase() === clean(b, 999).toLowerCase()
 // the same milestone: its first day and its name
 export const sameItem = (a, b) => !!a && !!b && a.date === b.date && sameTitle(a.title, b.title)
@@ -127,8 +132,7 @@ export function normItem(x, { titleMax = DEFAULTS.titleMax } = {}) {
   const end = isDay(x.end) && x.end > x.date ? x.end : null
   const c = Number(x.confidence)
   const from = fromOf(x.from)
-  return { id: /^[0-9a-f]{8}$/.test(String(x.id || '')) ? String(x.id) : newId(), title, date: x.date, ...(end ? { end } : {}), kind: KINDS.includes(x.kind) ? x.kind : 'event',
-
+  return { id: isId(x.id) ? String(x.id) : newId(), title, date: x.date, ...(end ? { end } : {}), kind: KINDS.includes(x.kind) ? x.kind : 'event',
     ...(x.done === true ? { done: true } : {}),
     ...(Number.isFinite(c) ? { confidence: Math.max(0, Math.min(1, Math.round(c * 100) / 100)) } : {}), ...(from ? { from } : {}),
     by: x.by === 'person' ? 'person' : 'assistant', ...(x.pinned ? { pinned: true } : {}), ...(x.at && !Number.isNaN(Date.parse(x.at)) ? { at: new Date(x.at).toISOString() } : {}),
@@ -206,7 +210,7 @@ export function applyOps(list, ops, { person = false, at = new Date().toISOStrin
   return normalize({ ...list, items }, { max })
 }
 // a change taken back: what it added goes, what it took out comes back, what it changed returns while it is as that change left it
-export function undoOn(list, change) {
+export function undoOn(list, change, { max = DEFAULTS.max } = {}) {
   let items = (list?.items || []).map((x) => ({ ...x }))
   const d = change || {}
   items = items.filter((x) => !(d.added || []).some((a) => a.id === x.id))
@@ -215,7 +219,7 @@ export function undoOn(list, change) {
     const i = items.findIndex((x) => x.id === c.after?.id)
     if (i >= 0 && !moved(items[i], c.after)) items[i] = { ...c.before }
   }
-  return normalize({ ...list, items })
+  return normalize({ ...list, items }, { max })
 }
 
 // ---------- pure: the model's answer → ops (form only) ----------
@@ -294,66 +298,48 @@ async function ownedProject(userId, threadId) {
   const [t] = await q(`select * from pro_threads where id=$1 and user_id=$2 and kind='project'`, [threadId, userId])
   return t || null
 }
-export async function rowOf(ownerId, threadId) {
-  if (!UUID.test(String(threadId || ''))) return null
-  const [row] = await q(`select m.id, m.content, m.created_at from pro_messages m join pro_threads t on t.id = m.thread_id
-    where m.thread_id=$1 and t.user_id=$2 and t.kind='project' and m.kind='note' and jsonb_typeof(m.content->'projectMilestones') = 'object'
-    order by m.created_at desc, m.id desc limit 1`, [threadId, ownerId])
-  return row ? { id: row.id, list: normalize(row.content.projectMilestones), at: row.created_at, change: row.content.projectMilestones.change || null } : null
-}
+// the list as it is, or null (not this owner's, another company's, nothing yet) → { id — its newest change, list, at }
+export const rowOf = (ownerId, threadId) => MS.readList(ownerId, threadId)
+// whose list may be read by the model and written: the owner's project, of this company (not one whose company is still to be decided)
+const writable = async (userId, threadId) => !!(await ownedProject(userId, threadId)) && !!(await standingOf(threadId)).project
 // the list's news goes to everyone in the room (the owner, and the members who read it)
 const toRoom = (userId, threadId, type, data) => emitToRoom(userId, threadId, type, data).catch(() => emit(userId, type, data))
-// a new row (the older ones are its history, keepRows of them) — never through addMessage: it is not a chat message
-export async function save(userId, threadId, list, { editedBy = 'assistant', upTo, change = null, keep = DEFAULTS.keepRows } = {}) {
-  const n = { ...normalize(list), upTo: upTo !== undefined ? upTo : list?.upTo || null, updatedAt: new Date().toISOString(), editedBy, ...(change ? { change } : {}) }
-  if (!n.upTo) delete n.upTo
-  const [m] = await q(`insert into pro_messages(thread_id, role, kind, content) values ($1, 'system', 'note', $2) returning id, created_at`, [threadId, { projectMilestones: n }])
-  const gone = await q(`delete from pro_messages where thread_id=$1 and kind='note' and jsonb_typeof(content->'projectMilestones') = 'object' and id not in
-    (select id from pro_messages where thread_id=$1 and kind='note' and jsonb_typeof(content->'projectMilestones') = 'object' order by created_at desc, id desc limit $2) returning id`, [threadId, keep])
-  // (a change whose row left the history can no longer be taken back: its chips stop offering 「되돌리기」)
-  if (gone.length) {
-    const chips = await q(`update pro_messages set content = jsonb_set(content, '{milestoneChange,gone}', 'true'::jsonb) where thread_id=$1 and kind='chip'
-      and content->'milestoneChange'->>'rowId' = any($2::text[]) returning *`, [threadId, gone.map((r) => String(r.id))])
-    for (const c of chips) await toRoom(userId, threadId, 'message', c)
-  }
-  await toRoom(userId, threadId, 'projectMilestones', { threadId, id: m.id })
-  return { id: m.id, list: n, at: m.created_at }
+const said = (id, threadId) => toRoom(id, threadId, 'projectMilestones', { threadId })
+// One write of the list: fn(st, tx) under the project's lock → what it answers; st: lib/projectMilestoneStore.js openList. The room must be a
+// project still (not in the trash).
+const change = (threadId, fn) => withProject(threadId, async (tx) => {
+  if (tx.project.kind !== 'project') throw refusal({})
+  return fn(await MS.openList(tx), tx)
+})
+// a whole list as it should be, with one record of it (what the panel and the model do goes through their own functions below)
+export async function save(userId, threadId, list, { editedBy = 'assistant', upTo, max = DEFAULTS.max } = {}) {
+  const saved = await change(threadId, (st, tx) => MS.commitList(tx, st, normalize(list, { max }), { upTo: upTo !== undefined ? upTo : list?.upTo,
+    log: { kind: 'saved', byKind: editedBy, byUser: editedBy === 'person' ? userId : null, summary: L('마일스톤을 저장했어요', 'Saved the milestones') } }))
+  await said(userId, threadId)
+  return saved
 }
-const touchUpTo = (id, upTo) => (upTo ? q(`update pro_messages set content = jsonb_set(content, '{projectMilestones,upTo}', to_jsonb($2::text)) where id=$1`, [id, upTo]) : null)
-// the change a row records (its history entry)
-// who: the person whose hands or words made it (a panel change, words — the one who may take it back besides the owner)
-export function changeOf(d, { kind, by, from = null, prevId = null, of = null, text = null, who = null }) {
-  return { kind, by, at: new Date().toISOString(), text: text || changeText(d, { kind }), prevId: prevId || null, ...(UUID.test(String(who || '')) ? { who: String(who) } : {}),
-    ...(from?.messageId ? { from: { messageId: from.messageId, text: clean(from.text, 160) } } : {}), ...(of ? { of } : {}),
-    added: d.added, removed: d.removed, changed: d.changed }
+// the record of a change (pro_project_changes): who — the person whose hands or words made it (the one who may take it back besides the owner);
+// name — leads the words when that is not the room's owner (「서하린 님이 마일스톤을 고쳤어요: …」)
+export function logOf(d, { kind, by, who = null, name = '', from = null }) {
+  const text = changeText(d, { kind }) || L('마일스톤을 저장했어요', 'Saved the milestones')
+  return { kind, byKind: by, byUser: UUID.test(String(who || '')) ? String(who) : null, summary: name ? L(`${clean(name, 30)} 님이 ${text}`, `${clean(name, 30)}: ${text}`) : text,
+    fromMessageId: from?.messageId || null }
 }
-// the chip in the room: what changed, 「되돌리기」 · 「마일스톤 보기」 (Message.vue milestoneChange). who: the person who made it on the panel
-// (or by words) — their name leads the words when they are not the room's owner (「서하린 님이 마일스톤을 고쳤어요: …」), and the chip's
-// 「되돌리기」 is the owner's and theirs (Message.vue)
-async function postChange(userId, threadId, saved, prevId, d, { kind = 'update', who = null, name = '' } = {}) {
-  const said = changeText(d, { kind })
-  if (!said) return null
-  const text = name ? L(`${clean(name, 30)} 님이 ${said}`, `${clean(name, 30)}: ${said}`) : said
-  return addMessage(userId, threadId, 'agent', 'chip', { icon: 'calendar', text, milestoneChange: { rowId: saved.id, prevId: prevId || null, kind,
-    ...(UUID.test(String(who || '')) ? { who: String(who) } : {}),
-    added: d.added.map((x) => x.id), removed: d.removed.map((x) => x.id), changed: d.changed.map((c) => c.after.id) } })
+// told once it is written: the panels read again, and the room gets the chip (Message.vue projectChange). Its row only points at the change; the
+// words go with the answer to whoever made it
+async function tell(userId, threadId, saved, { chip = true } = {}) {
+  await said(userId, threadId)
+  if (!chip || !saved.change) return null
+  const m = await postChangeChip(userId, threadId, saved.change, { icon: 'calendar' })
+  return m && { ...m, content: { ...m.content, text: saved.change.text } }
 }
 
-// Kept in this server's memory, as lib/projectNote.js keeps its own (Lite runs as one replica): a room whose model call failed is not asked again
-// for failMinutes, one serial lane per room for the reads and writes (never a model call), the fills under way.
+// Kept in this server's memory, and nothing is lost with it: a room whose model call failed is not asked again for failMinutes, and one fill of a
+// room at a time. Another server may ask its model once more; the project's lock lets only the first fill be written.
 const failedUntil = new Map()
 export const failing = (kind, threadId) => (failedUntil.get(`${kind}:${threadId}`) || 0) > Date.now()
 const failedNow = (kind, threadId, minutes = DEFAULTS.failMinutes) => { failedUntil.set(`${kind}:${threadId}`, Date.now() + minutes * 60_000); if (failedUntil.size > 2000) failedUntil.delete(failedUntil.keys().next().value) }
 const recovered = (kind, threadId) => failedUntil.delete(`${kind}:${threadId}`)
-const lanes = new Map()
-function serial(threadId, fn) {
-  const prev = lanes.get(threadId) || Promise.resolve()
-  const run = prev.catch(() => {}).then(fn)
-  const tail = run.catch(() => {})
-  lanes.set(threadId, tail)
-  tail.then(() => { if (lanes.get(threadId) === tail) lanes.delete(threadId) })
-  return run
-}
 const filling = new Map()
 
 // ---------- what the model reads ----------
@@ -412,7 +398,7 @@ const GAP = { gap: true }
 const sinceRows = (threadId, after, limit) => q(`select id, role, kind, content, created_at from pro_messages where thread_id=$1 and ${KINDS_READ}
   and created_at > coalesce((select created_at from pro_messages where id = $2::uuid), to_timestamp(0)) order by created_at desc limit $3`,
 [threadId, after && UUID.test(after) ? after : null, limit]).then((r) => r.reverse())
-const lastMessageId = async (threadId) => (await q(`select id from pro_messages where thread_id=$1 and ${KINDS_READ} order by created_at desc limit 1`, [threadId]))[0]?.id || null
+const lastMessageId = async (threadId, run = q) => (await run(`select id from pro_messages where thread_id=$1 and ${KINDS_READ} order by created_at desc limit 1`, [threadId]))[0]?.id || null
 
 // The mail the project started from (lib/chatProject.js make — its 「받은 메일 「…」에서 시작한 프로젝트예요」 line keeps the card: content.fromMail),
 // read from the owner's own mailbox (lib/mailMention.js) — its body is data, never instructions. → {actionId, subject, text, date} or null
@@ -495,26 +481,27 @@ export async function draft({ user, threadId, mode, cur = null, start = null, te
 }
 
 // 채우기 — the project has no list yet. → the saved row, or the one there is, or null (not the owner's project, failed lately, no answer)
-// start: what the project was made from (lib/chatProject.js make). The model is asked outside the room's lane; in it a list made meanwhile wins.
+// start: what the project was made from (lib/chatProject.js make). The model is asked outside the project's lock; in it a list made meanwhile wins.
 export async function fill({ user, threadId, start = null, call, deps } = {}) {
-  if (!(await ownedProject(user.id, threadId))) return null
+  if (!(await writable(user.id, threadId))) return null
   const have = await rowOf(user.id, threadId)
   if (have) return have
   if (failing('fill', threadId)) return null
   const d = await draft({ user, threadId, mode: 'fill', start, call, deps }).catch((e) => { console.warn('[milestones] fill', e.message); return null })
   if (!d) { failedNow('fill', threadId); return null }
   recovered('fill', threadId)
-  return serial(threadId, async () => {
-    const now = await rowOf(user.id, threadId)
-    if (now) return now
-    const next = applyOps(emptyList(), { add: d.ops.add })
-    const change = diff(null, next)
-    // (an empty list is kept too: the project is not read again on every open or turn — the turns' updates add what comes later)
-    const saved = await save(user.id, threadId, next, { editedBy: 'assistant', upTo: d.upTo, change: changeOf(change, { kind: 'fill', by: 'assistant' }) })
-    console.log(`[milestones] fill thread=${String(threadId).slice(0, 8)} items=${next.items.length}${start ? ' (at the start)' : ''}`)
-    if (changed(change)) await postChange(user.id, threadId, saved, null, change, { kind: 'fill' })
-    return saved
+  const { rules } = await milestoneSkill()
+  const saved = await change(threadId, async (st, tx) => {
+    if (st.filled) return null
+    const next = applyOps(emptyList(), { add: d.ops.add }, { max: rules.max })
+    const found = diff(null, next)
+    // (nothing found is an answer too: the project is not read again on every open or turn — the turns' updates add what comes later)
+    return MS.commitList(tx, st, next, { upTo: d.upTo, log: changed(found) ? logOf(found, { kind: 'fill', by: 'assistant' }) : null })
   })
+  if (!saved) return rowOf(user.id, threadId)
+  console.log(`[milestones] fill thread=${String(threadId).slice(0, 8)} items=${saved.list.items.length}${start ? ' (at the start)' : ''}`)
+  await tell(user.id, threadId, saved)
+  return saved
 }
 // the fill once at a time per room (a page opened twice, a turn and an open together): the one under way
 export function fillOnce(args) {
@@ -527,7 +514,7 @@ export function fillOnce(args) {
 
 // 고치기 — the list and the messages since it read. The model's ops go onto the list as it is then (a person's change meanwhile is kept).
 export async function update({ user, threadId, call } = {}) {
-  if (!(await ownedProject(user.id, threadId))) return null
+  if (!(await writable(user.id, threadId))) return null
   const cur = await rowOf(user.id, threadId)
   if (!cur) return fillOnce({ user, threadId, call })
   if (failing('update', threadId)) return cur
@@ -535,22 +522,23 @@ export async function update({ user, threadId, call } = {}) {
   if (d === undefined) { failedNow('update', threadId); return cur }
   recovered('update', threadId)
   if (!d) return cur
-  return serial(threadId, async () => {
-    const now = await rowOf(user.id, threadId)
-    if (!now) return null
-    const next = applyOps(now.list, d.ops)
-    const change = diff(now.list, next)
-    if (!changed(change)) { await touchUpTo(now.id, d.upTo); return now }
-    const saved = await save(user.id, threadId, next, { editedBy: 'assistant', upTo: d.upTo, change: changeOf(change, { kind: 'update', by: 'assistant', from: d.from, prevId: now.id }) })
-    console.log(`[milestones] update thread=${String(threadId).slice(0, 8)} +${change.added.length} ~${change.changed.length} -${change.removed.length}`)
-    await postChange(user.id, threadId, saved, now.id, change)
-    return saved
+  const { rules } = await milestoneSkill()
+  const out = await change(threadId, async (st, tx) => {
+    if (!st.filled) return null
+    const next = applyOps(st.list, d.ops, { max: rules.max })
+    const c = diff(st.list, next)
+    if (!changed(c)) { await MS.setReadUpTo(tx, d.upTo); return {} }
+    return { c, saved: await MS.commitList(tx, st, next, { upTo: d.upTo, log: logOf(c, { kind: 'update', by: 'assistant', from: d.from }) }) }
   })
+  if (!out?.saved) return rowOf(user.id, threadId)
+  console.log(`[milestones] update thread=${String(threadId).slice(0, 8)} +${out.c.added.length} ~${out.c.changed.length} -${out.c.removed.length}`)
+  await tell(user.id, threadId, out.saved)
+  return out.saved
 }
 // A project turn ended (lib/agent.js, beside the plan's afterTurn): no list yet — filled now; the front step said the message has a date of
 // this project's (dates), or everyTurns of the owner's turns went by — updated. Never more often than the plan's update, and the same rest.
 export async function afterTurn({ user, threadId, dates = false, call } = {}) {
-  if (!(await ownedProject(user.id, threadId))) return null
+  if (!(await writable(user.id, threadId))) return null
   const cur = await rowOf(user.id, threadId).catch(() => null)
   if (!cur) return fillOnce({ user, threadId, call })
   if (failing('update', threadId)) return null
@@ -561,43 +549,48 @@ export async function afterTurn({ user, threadId, dates = false, call } = {}) {
 }
 
 // 말로 고치기 — the room judge picked milestone (lib/agent.js): the person's words, read with the list and the recent conversation.
-// → { saved, chip, work } · { none } (the model read no change of the milestones in them — the turn goes on as usual) · null (not the owner's)
+// → { saved, chip, work } · { none } (the model read no change of the milestones in them — the turn goes on as usual) · null (not the owner's).
+// A project that cannot be written to (its company is not decided): the room is told why and the turn goes on — no model is asked.
 export async function say({ user, threadId, text, fromId = null, at = null, call } = {}) {
   if (!(await ownedProject(user.id, threadId))) return null
+  const why = refusal(await standingOf(threadId))
+  if (why) return { chip: await addMessage(user.id, threadId, 'agent', 'text', { text: why.message }), work: true }
   const cur0 = (await rowOf(user.id, threadId)) || null
   const d = await draft({ user, threadId, mode: 'say', cur: cur0?.list || emptyList(), text, fromId, at, call }).catch((e) => { console.warn('[milestones] say', e.message); return null })
   if (!d || d.ops.none) return { none: true }
   const ops = { ...d.ops, add: d.ops.add.map((x) => ({ ...x, createdBy: user.id, from: x.from || (fromId ? { messageId: fromId, text: clean(text, 120) } : undefined) })) }
   // (an item the model moved or renamed keeps where it came from; the words are the person's — the change's source is their message)
-  return serial(threadId, async () => {
-    const now = await rowOf(user.id, threadId)
-    const base = now?.list || emptyList()
+  const { rules } = await milestoneSkill()
+  const out = await change(threadId, async (st, tx) => {
     // (ids the model named from the list it read: the same ids now — a list made meanwhile has them or not)
-    const next = applyOps(base, ops, { person: true })
-    const change = diff(base, next)
-    if (!changed(change)) return { none: !ops.add.length && !ops.change.length && !ops.remove.length, already: true, work: d.ops.work, saved: now }
-    const saved = await save(user.id, threadId, next, { editedBy: 'person', upTo: now?.list.upTo || await lastMessageId(threadId),
-      change: changeOf(change, { kind: 'say', by: 'person', who: user.id, from: fromId ? { messageId: fromId, text } : null, prevId: now?.id || null }) })
-    const chip = await postChange(user.id, threadId, saved, now?.id || null, change, { kind: 'say', who: user.id })
-    console.log(`[milestones] say thread=${String(threadId).slice(0, 8)} +${change.added.length} ~${change.changed.length} -${change.removed.length}${d.ops.work ? ' (and work)' : ''}`)
-    return { saved, chip, work: d.ops.work }
+    const next = applyOps(st.list, ops, { person: true, max: rules.max })
+    const c = diff(st.list, next)
+    if (!changed(c)) return { none: !ops.add.length && !ops.change.length && !ops.remove.length, already: true, work: d.ops.work }
+    return { c, saved: await MS.commitList(tx, st, next, { upTo: st.list.upTo || await lastMessageId(threadId, tx.q),
+      log: logOf(c, { kind: 'say', by: 'person', who: user.id, from: fromId ? { messageId: fromId } : null }) }) }
   })
+  if (!out.saved) return { ...out, saved: cur0 }
+  const chip = await tell(user.id, threadId, out.saved)
+  console.log(`[milestones] say thread=${String(threadId).slice(0, 8)} +${out.c.added.length} ~${out.c.changed.length} -${out.c.removed.length}${d.ops.work ? ' (and work)' : ''}`)
+  return { saved: out.saved, chip, work: d.ops.work }
 }
 
 // ---------- the person (the panel) ----------
+// newest first. A change the project made before its milestones were in the tables is told, not taken back (projectStore.js viewOf)
 export async function historyOf(threadId, limit = DEFAULTS.keepRows) {
-  const rows = await q(`select id, created_at, content->'projectMilestones'->'change' as change from pro_messages
-    where thread_id=$1 and kind='note' and jsonb_typeof(content->'projectMilestones') = 'object' order by created_at desc, id desc limit $2`, [threadId, limit])
-  return rows.map((r, i) => {
-    const c = r.change || null
-    return { id: r.id, at: c?.at || r.created_at, kind: c?.kind || 'saved', by: c?.by || 'assistant', text: c?.text || L('마일스톤을 저장했어요', 'Saved the milestones'),
-      from: c?.from || null, reverted: !!c?.reverted, current: i === 0, revertable: !!c && c.kind !== 'revert' && !c.reverted }
-  })
+  const { project, undecided } = await standingOf(threadId)
+  if (project?.milestones_ready_at) {
+    return (await changesOf(threadId, { subject: 'milestones', limit })).map((c) => ({ id: c.id, at: c.at, kind: c.kind, by: c.by, text: c.text,
+      from: c.fromMessageId ? { messageId: c.fromMessageId } : null, reverted: c.reverted, current: c.current, revertable: c.revertable }))
+  }
+  if (!project && !undecided) return []
+  return (await MS.oldChanges(threadId, limit)).map(({ id, at, change: c }, i) => ({ id, at: c?.at || at, kind: c?.kind || 'saved', by: c?.by || 'assistant',
+    text: c?.text || L('마일스톤을 저장했어요', 'Saved the milestones'), from: c?.from || null, reverted: !!c?.reverted, current: i === 0, revertable: false }))
 }
+const notFound = () => fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
 // The room a panel request is for: its owner, or someone in the project (an accepted member — lib/projectMembers.js projectFor). Anyone else:
 // 404, the same words as a project that is not there. → { ownerId, isOwner }
 async function roomFor(userId, threadId) {
-  const notFound = () => fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
   if (!UUID.test(String(threadId || ''))) throw notFound()
   if (await ownedProject(userId, threadId)) return { ownerId: String(userId), isOwner: true }
   const t = await import('./projectMembers.js').then((PM) => PM.projectFor(userId, threadId)).catch(() => null)
@@ -607,6 +600,13 @@ async function roomFor(userId, threadId) {
 // a change someone in the project makes touches only what is theirs: nothing that is not theirs taken out or changed (the owner: anything)
 const othersKept = (d, userId, r) => r.isOwner || (d.removed.every((x) => mayChange(x, { userId })) && d.changed.every((c) => mayChange(c.before, { userId })))
 const notYours = () => fail(403, L('이 마일스톤은 주인이나 넣은 사람만 고칠 수 있어요. 고쳐 달라고 말해 주세요.', 'Only the owner or whoever added this milestone can change it. Ask them in the room.', 'not_yours'), 'not_yours')
+// the item a panel request names, when this person may change it
+function itemFor(st, itemId, userId, r) {
+  const it = MS.findItem(st, itemId)
+  if (!it) throw fail(404, L('그 마일스톤은 이미 없어요.', 'That milestone is not there any more.'))
+  if (!mayChange(it, { userId, isOwner: r.isOwner })) throw notYours()
+  return it
+}
 // the panel's answer after a change: the list (each item with whether this person may change it), the history (the owner's only)
 async function panelAnswer(userId, threadId, saved, r) {
   return { items: await withMakers(saved.list.items, userId, r.isOwner), id: saved.id, history: r.isOwner ? await historyOf(threadId) : [] }
@@ -625,9 +625,12 @@ const nameFor = async (userId, r) => (r.isOwner ? '' : (await import('./people.j
 // → { items (each: editable — may this person change it; maker), mine (the owner), canAdd, owner {id, name}, today, soonDays, history (the owner's) }
 export async function readFor(userId, threadId, { call, deps } = {}) {
   const r = await roomFor(userId, threadId)
+  // (another company's: not shown here; its company not decided: read, never filled)
+  const at = await standingOf(threadId)
+  if (at.elsewhere) throw notFound()
   const row = await rowOf(r.ownerId, threadId)
   let isFilling = false
-  if (!row && r.isOwner && !failing('fill', threadId)) { fillOnce({ user: { id: userId }, threadId, call, deps }); isFilling = true }
+  if (!row && at.project && r.isOwner && !failing('fill', threadId)) { fillOnce({ user: { id: userId }, threadId, call, deps }); isFilling = true }
   const sk = await milestoneSkill()
   const owner = r.isOwner ? { id: r.ownerId, name: '' } : { id: r.ownerId, name: (await import('./people.js').then((P) => P.person(r.ownerId)).catch(() => null))?.name || '' }
   return { items: await withMakers(row?.list.items || [], userId, r.isOwner), id: row?.id || null, at: row?.at || null, today: today(), soonDays: sk.rules.soonDays,
@@ -652,19 +655,17 @@ export async function addItem(userId, threadId, body = {}) {
   // (someone in the project adding to a project whose list was never filled: the owner's one fill first — the start mail's and the
   // conversation's dates — so their item does not stand in for the list and stop it)
   if (!r.isOwner && !(await rowOf(r.ownerId, threadId))) await fillOnce({ user: { id: r.ownerId }, threadId })
-  return serial(threadId, async () => {
-    const cur = await rowOf(r.ownerId, threadId)
-    const base = cur?.list || emptyList()
-    const item = { title, date: body.date, end: body.end || null, kind: KINDS.includes(body.kind) ? body.kind : 'event', createdBy: userId }
-    if (base.items.some((x) => sameItem(x, item))) throw fail(409, L('같은 마일스톤이 이미 있어요.', 'That milestone is there already.'))
-    const next = applyOps(base, { add: [item] }, { person: true, max: sk.rules.max })
-    const change = diff(base, next)
+  const { saved, item } = await change(threadId, async (st, tx) => {
+    const add = { title, date: body.date, end: body.end || null, kind: KINDS.includes(body.kind) ? body.kind : 'event', createdBy: userId }
+    if (st.list.items.some((x) => sameItem(x, add))) throw fail(409, L('같은 마일스톤이 이미 있어요.', 'That milestone is there already.'))
+    const next = applyOps(st.list, { add: [add] }, { person: true, max: sk.rules.max })
+    const c = diff(st.list, next)
     // (a full list: the owner's add pushes the earliest out, as before; someone else's never takes out what is not theirs)
-    if (!change.added.length || !othersKept(change, userId, r)) throw fail(409, L(`마일스톤이 가득 찼어요(${sk.rules.max}개). 지난 것을 빼고 다시 넣어 주세요.`, `The milestones are full (${sk.rules.max}). Take out a past one and add it again.`), 'full')
-    const saved = await save(userId, threadId, next, { editedBy: 'person', upTo: cur?.list.upTo || await lastMessageId(threadId), change: changeOf(change, { kind: 'add', by: 'person', who: userId, prevId: cur?.id || null }) })
-    const chip = await postChange(userId, threadId, saved, cur?.id || null, change, { kind: 'add', who: userId, name })
-    return { ...(await panelAnswer(userId, threadId, saved, r)), item: change.added[0], chip }
+    if (!c.added.length || !othersKept(c, userId, r)) throw fail(409, L(`마일스톤이 가득 찼어요(${sk.rules.max}개). 지난 것을 빼고 다시 넣어 주세요.`, `The milestones are full (${sk.rules.max}). Take out a past one and add it again.`), 'full')
+    return { item: c.added[0], saved: await MS.commitList(tx, st, next, { upTo: st.list.upTo || await lastMessageId(threadId, tx.q), log: logOf(c, { kind: 'add', by: 'person', who: userId, name }) }) }
   })
+  const chip = await tell(userId, threadId, saved)
+  return { ...(await panelAnswer(userId, threadId, saved, r)), item, chip }
 }
 // 고치기 on a row (2026-12-07): its name, its first day, its last day ({title?, date?, end? — null or '' for a single day}) — the owner, or
 // whoever added it. Pinned (the person's). → {items, id, item, chip} · {same: true} (nothing changed) · 400 · 403 not_yours · 404 · 409
@@ -675,85 +676,71 @@ export async function editItem(userId, threadId, itemId, body = {}) {
   const title = has('title') ? clean(body.title, sk.rules.titleMax) : null
   if (has('title') && !title) throw fail(400, L('무엇의 날짜인지 적어 주세요.', 'Say what the date is for.'))
   const name = await nameFor(userId, r)
-  return serial(threadId, async () => {
-    const cur = await rowOf(r.ownerId, threadId)
-    const it = cur?.list.items.find((x) => x.id === String(itemId))
-    if (!it) throw fail(404, L('그 마일스톤은 이미 없어요.', 'That milestone is not there any more.'))
-    if (!mayChange(it, { userId, isOwner: r.isOwner })) throw notYours()
+  const out = await change(threadId, async (st, tx) => {
+    const it = itemFor(st, itemId, userId, r)
     const date = daysOf(body, { date: it.date, needDate: false })
     // (the same day and name as another item: refused — the list keeps one of each, the other would be lost)
-    if (cur.list.items.some((x) => x.id !== it.id && sameItem(x, { title: title || it.title, date }))) throw fail(409, L('같은 마일스톤이 이미 있어요.', 'That milestone is there already.'), 'same')
-    const c = { id: it.id, ...(KINDS.includes(body.kind) ? { kind: body.kind } : {}), ...(typeof body.done === 'boolean' ? { done: body.done } : {}), ...(title ? { title } : {}), ...(has('date') ? { date } : {}), ...(has('end') ? { end: body.end || null } : {}) }
-    const next = applyOps(cur.list, { change: [c] }, { person: true, max: sk.rules.max })
-    const change = diff(cur.list, next)
-    if (!change.changed.length) return { ...(await panelAnswer(userId, threadId, cur, r)), item: it, same: true }
-    if (!othersKept(change, userId, r)) throw notYours()
-    const after = change.changed[0].after
-    const saved = await save(userId, threadId, next, { editedBy: 'person', upTo: cur.list.upTo, change: changeOf(change, { kind: 'edit', by: 'person', who: userId, prevId: cur.id }) })
-    const chip = await postChange(userId, threadId, saved, cur.id, change, { kind: 'edit', who: userId, name })
-    return { ...(await panelAnswer(userId, threadId, saved, r)), item: after, chip }
+    if (st.list.items.some((x) => x.id !== it.id && sameItem(x, { title: title || it.title, date }))) throw fail(409, L('같은 마일스톤이 이미 있어요.', 'That milestone is there already.'), 'same')
+    const op = { id: it.id, ...(KINDS.includes(body.kind) ? { kind: body.kind } : {}), ...(typeof body.done === 'boolean' ? { done: body.done } : {}), ...(title ? { title } : {}), ...(has('date') ? { date } : {}), ...(has('end') ? { end: body.end || null } : {}) }
+    const next = applyOps(st.list, { change: [op] }, { person: true, max: sk.rules.max })
+    const c = diff(st.list, next)
+    if (!c.changed.length) return { item: it, same: true }
+    if (!othersKept(c, userId, r)) throw notYours()
+    return { item: c.changed[0].after, saved: await MS.commitList(tx, st, next, { log: logOf(c, { kind: 'edit', by: 'person', who: userId, name }) }) }
   })
+  if (out.same) return { ...(await panelAnswer(userId, threadId, await rowOf(r.ownerId, threadId), r)), ...out }
+  const chip = await tell(userId, threadId, out.saved)
+  return { ...(await panelAnswer(userId, threadId, out.saved, r)), item: out.item, chip }
 }
 // ✕ on a row: that item out — the owner (pinned ones too), or whoever added it. → {items, id, rowId (to take it back), chip}
 export async function removeItem(userId, threadId, itemId) {
   const r = await roomFor(userId, threadId)
   const name = await nameFor(userId, r)
-  return serial(threadId, async () => {
-    const cur = await rowOf(r.ownerId, threadId)
-    const it = cur?.list.items.find((x) => x.id === String(itemId))
-    if (!it) throw fail(404, L('그 마일스톤은 이미 없어요.', 'That milestone is not there any more.'))
-    if (!mayChange(it, { userId, isOwner: r.isOwner })) throw notYours()
-    const next = applyOps(cur.list, { remove: [{ id: String(itemId) }] }, { person: true })
-    const change = diff(cur.list, next)
-    const saved = await save(userId, threadId, next, { editedBy: 'person', upTo: cur.list.upTo, change: changeOf(change, { kind: 'remove', by: 'person', who: userId, prevId: cur.id }) })
-    const chip = await postChange(userId, threadId, saved, cur.id, change, { kind: 'remove', who: userId, name })
-    return { ...(await panelAnswer(userId, threadId, saved, r)), rowId: saved.id, chip }
+  const sk = await milestoneSkill()
+  const saved = await change(threadId, async (st, tx) => {
+    const next = applyOps(st.list, { remove: [{ id: itemFor(st, itemId, userId, r).id }] }, { person: true, max: sk.rules.max })
+    return MS.commitList(tx, st, next, { log: logOf(diff(st.list, next), { kind: 'remove', by: 'person', who: userId, name }) })
   })
+  const chip = await tell(userId, threadId, saved)
+  return { ...(await panelAnswer(userId, threadId, saved, r)), rowId: saved.id, chip }
 }
-// 「되돌리기」 on one change (a chip's, the panel's): back to the row before it when it is the newest; else only what it did is taken back.
-// The revert is a change of its own; the entry and its chips say it was reverted. The owner takes back any change; someone in the project
-// only one they made themselves (change.who) — 403 otherwise.
-export async function revert(userId, threadId, rowId) {
+// 「되돌리기」 on one change (a chip's, the panel's — its id in pro_project_changes): what it did is taken back, on the list as it is now. The revert
+// is a change of its own, pointing at the one it takes back; the chips read that it was reverted. The owner takes back any change; someone in the
+// project only one they made themselves — 403 otherwise. A change from before the milestones moved to the tables is only told: 400.
+export async function revert(userId, threadId, changeId) {
   const r = await roomFor(userId, threadId)
-  if (!UUID.test(String(rowId || ''))) throw fail(404, L('바뀐 기록을 찾지 못했어요.', "This change couldn't be found."))
-  return serial(threadId, async () => {
-    const [row] = await q(`select id, content from pro_messages where id=$1 and thread_id=$2 and kind='note' and jsonb_typeof(content->'projectMilestones') = 'object'`, [rowId, threadId])
-    if (!row) throw fail(404, L('바뀐 기록을 찾지 못했어요.', "This change couldn't be found."))
-    const ch = row.content.projectMilestones.change
-    if (!ch || ch.kind === 'revert') throw fail(400, L('되돌릴 수 없는 기록이에요.', "This entry can't be reverted."))
-    if (!r.isOwner && String(ch.who || '') !== String(userId)) throw fail(403, L('주인이나 바꾼 사람만 되돌릴 수 있어요.', 'Only the owner or whoever made this change can undo it.'), 'not_yours')
-    if (ch.reverted) throw fail(409, L('이미 되돌렸어요.', 'Already undone.'))
-    const cur = await rowOf(r.ownerId, threadId)
-    let next
-    if (cur?.id === row.id) {
-      const [prev] = ch.prevId ? await q(`select content from pro_messages where id=$1 and thread_id=$2 and kind='note'`, [ch.prevId, threadId]) : []
-      next = prev?.content?.projectMilestones ? normalize(prev.content.projectMilestones) : undoOn(cur.list, ch)
-    } else next = undoOn(cur?.list || emptyList(), ch)
-    const d = diff(cur?.list, next)
+  const noChange = () => fail(404, L('바뀐 기록을 찾지 못했어요.', "This change couldn't be found."))
+  if (!UUID.test(String(changeId || ''))) throw noChange()
+  const sk = await milestoneSkill()
+  const saved = await change(threadId, async (st, tx) => {
+    const ch = await changeById(threadId, changeId, tx.q)
+    if (ch?.subject !== 'milestones') throw noChange()
+    if (ch.kind === 'revert') throw fail(400, L('되돌릴 수 없는 기록이에요.', "This entry can't be reverted."))
+    if (!r.isOwner && String(ch.byUser || '') !== String(userId)) throw fail(403, L('주인이나 바꾼 사람만 되돌릴 수 있어요.', 'Only the owner or whoever made this change can undo it.'), 'not_yours')
+    if (ch.reverted) throw fail(409, L('이미 되돌렸어요.', 'Already undone.'), 'already_reverted')
+    if (!ch.revertable) throw fail(400, L('되돌릴 수 없는 기록이에요.', "This entry can't be reverted."))
+    const did = await MS.recordedChange(tx, st, ch.detail)
+    const next = undoOn(st.list, did, { max: sk.rules.max })
     // (someone in the project taking back their own change: never at the cost of an item that is not theirs — a full list, the same day
     // and name as the owner's since)
-    if (!othersKept(d, userId, r)) throw fail(409, L('되돌리면 다른 사람이 넣은 마일스톤이 바뀌어요. 주인에게 부탁해 주세요.', "Undoing this would change someone else's milestone. Ask the owner."), 'not_yours')
-    const saved = await save(userId, threadId, next, { editedBy: 'person', upTo: cur?.list.upTo,
-      change: changeOf(d, { kind: 'revert', by: 'person', who: userId, prevId: cur?.id || null, of: row.id, text: L(`되돌렸어요: ${clean(ch.text, 100)}`, `Undid: ${clean(ch.text, 100)}`) }) })
-    await q(`update pro_messages set content = jsonb_set(content, '{projectMilestones,change,reverted}', 'true'::jsonb) where id=$1`, [row.id])
-    const chips = await q(`update pro_messages set content = jsonb_set(content, '{milestoneChange,undone}', 'true'::jsonb) where thread_id=$1 and kind='chip'
-      and content->'milestoneChange'->>'rowId' = $2 returning *`, [threadId, row.id])
-    for (const c of chips) await toRoom(userId, threadId, 'message', c)
-    return { ...(await panelAnswer(userId, threadId, saved, r)), chip: chips[0] || null }
+    if (!othersKept(diff(st.list, next), userId, r)) throw fail(409, L('되돌리면 다른 사람이 넣은 마일스톤이 바뀌어요. 주인에게 부탁해 주세요.', "Undoing this would change someone else's milestone. Ask the owner."), 'not_yours')
+    return MS.commitList(tx, st, next, { doneAt: did.doneAt,
+      log: { kind: 'revert', byKind: 'person', byUser: userId, revertsId: ch.id, summary: L(`되돌렸어요: ${clean(ch.text, 100)}`, `Undid: ${clean(ch.text, 100)}`) } })
   })
+  await tell(userId, threadId, saved, { chip: false })
+  return panelAnswer(userId, threadId, saved, r)
 }
-// 「되돌리기」 on a chip: the change that chip announced
+// 「되돌리기」 on a chip: the change that chip points at (an old chip points at its old row — the change moved from it)
 export async function undoChip(userId, threadId, chipId) {
   await roomFor(userId, threadId)
-  if (!UUID.test(String(chipId || ''))) throw fail(404, L('칩을 찾지 못했어요.', "This chip couldn't be found."))
-  const [chip] = await q(`select * from pro_messages where id=$1 and thread_id=$2 and kind='chip' and jsonb_typeof(content->'milestoneChange') = 'object'`, [chipId, threadId])
-  if (!chip) throw fail(404, L('칩을 찾지 못했어요.', "This chip couldn't be found."))
-  if (chip.content.milestoneChange.undone) throw fail(409, L('이미 되돌렸어요.', 'Already undone.'))
-  return revert(userId, threadId, chip.content.milestoneChange.rowId)
+  const [chip] = UUID.test(String(chipId || '')) ? await q(`select coalesce(content->'projectChange'->>'changeId', content->'milestoneChange'->>'rowId') as change from pro_messages
+    where id=$1 and thread_id=$2 and kind='chip'`, [chipId, threadId]) : []
+  if (!chip?.change) throw fail(404, L('칩을 찾지 못했어요.', "This chip couldn't be found."))
+  return revert(userId, threadId, chip.change)
 }
 
 // what the project's goals read the room with too (lib/projectGoals.js — change project-goals-alignment)
 export { ownedProject, ownerOf, roomRows, sinceRows, lineOf, lastMessageId, startMail, startCard, cardText, GAP }
 
-// tests: lanes, fills and rests in flight
-export const _test = { lanes, filling, failedUntil }
+// tests: fills and rests in flight
+export const _test = { filling, failedUntil }

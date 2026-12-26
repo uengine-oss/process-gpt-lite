@@ -87,7 +87,7 @@ const LONG_PLAN = {
 }
 async function seedRoom(title, n, { plan = LONG_PLAN } = {}) {
   await S.q(`delete from pro_threads where user_id=$1 and kind='project' and title=$2`, [GARAM.id, title])
-  const [{ id }] = await S.q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning id`, [GARAM.id, title])
+  const [{ id }] = await S.q(`with t as (insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning *), p as (insert into pro_projects(id, kind, tenant_id) select id, kind, '${TENANT}' from t) select id from t`, [GARAM.id, title])
   await S.q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,'user','text',$2, now() - interval '40 minutes')`, [id, { text: '라인별 점검 자료를 정리해 줘' }])
   if (plan) {
     await S.q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,'system','note',$2, now() - interval '35 minutes')`, [id,
