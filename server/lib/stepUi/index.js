@@ -26,6 +26,7 @@ import { plainSurface, plainIdOf, isPlain } from './plain.js'
 import { holds } from '../boards/permits.js'
 import { fileIn, fileOf, knownFormat, typeOf, uploadedBy, wantedOf } from '../boards/deliverable.js'
 import { listedOutputs, typedValues } from './fields.js'
+import * as RF from './refs.js'
 
 const T = () => config.tenantId
 const err = (status, message) => Object.assign(new Error(message), { status })
@@ -56,7 +57,7 @@ function draftOf(t, formId) {
 // (its words only — a file the reviewer edits does not make the screen again)
 const wordsOf = (draft) => Object.entries(draft || {}).filter(([, v]) => typeof v === 'string' && v.trim())
 // what a screen was made from: the draft's words, the step's ways and what it fills in — any of them changed: made again
-const basisOf = (draft, ctx) => crypto.createHash('sha1').update(JSON.stringify([wordsOf(draft), ctx.mode, ctx.W.ways.map((w) => [w.event, w.kind, w.cond || '']), (ctx.form?.fields || []).map((f) => f.key), ctx.listed.map((f) => [f.key, f.type, (f.options || []).map((o) => o.value)])])).digest('hex').slice(0, 16)
+const basisOf = (draft, ctx) => crypto.createHash('sha1').update(JSON.stringify([wordsOf(draft), ctx.mode, ctx.W.ways.map((w) => [w.event, w.kind, w.cond || '']), (ctx.form?.fields || []).map((f) => f.key), ctx.listed.map((f) => [f.key, f.type, (f.options || []).map((o) => o.value)]), ...(ctx.refs.length ? [ctx.refs.map((r) => r.key)] : [])])).digest('hex').slice(0, 16)
 // the person the step is for (a draft step lists the agent first)
 function personOf(t, act) {
   return String(t.user_id || '').split(',').map((x) => x.trim()).filter((x) => x && x !== act?.agent)[0] || null
@@ -83,8 +84,14 @@ async function sameSplits(t) {
 // Everything the screen of a step stands on, on either engine:
 //   {act, formId, form, mode: 'full' (the screen's own fields) | 'form' (the step's own form stays), listed: the items its definition lists
 //    (fields.js — [] none: the model makes the fields), fields: the plain screen's, W: ways.js, s}
-// mapWays: the map's ways read otherwise (tests) · fresh: read the ways again (a hand-in)
-export async function contextOf(t, { fresh = false, mapWays = null } = {}) {
+// mapWays: the map's ways read otherwise (tests) · fresh: read the ways again (a hand-in) · me: who looks (the picked fields — refs.js; none: whose step it is)
+//  refs: the fields picked from a table of the company's, drawn by the host · free: the definition lists nothing, the model makes the fields
+export async function contextOf(t, { me = null, ...o } = {}) {
+  const own = me ? null : personOf(t, null), who = me || (own && /^[0-9a-f-]{36}$/i.test(own) ? { id: own } : null)
+  const [ctx, refs] = await Promise.all([readContext(t, o), who ? RF.refsOf(who, t) : {}])
+  return RF.split(ctx, refs)
+}
+async function readContext(t, { fresh = false, mapWays = null } = {}) {
   const map = isMapInst(t.proc_inst_id)
   const s = await stepOf(t).catch(() => null)
   if (map) {
@@ -146,12 +153,13 @@ export async function inputOf(t, ctx, draft, R, lang) {
     ways: W.ways.map((w) => ({ event: w.event, label: w.label, ...(w.toName ? { goes_to: w.toName } : {}), ...(w.cond ? { condition: cut(w.cond, 300) } : {}),
       ...(['reject', 'finish'].includes(w.kind) ? { ends_the_case: true } : {}), ...(w.needsReason ? { host_asks_why: true } : {}) })),
     // the step's own form, drawn by the host above this screen
-    ...(ctx.mode === 'form' ? { form: (ctx.form?.fields || []).filter((f) => f.key !== W.field).map((f) => f.text || f.key) } : {}),
+    // (and the fields picked from the company's tables: the host's too — refs.js)
+    ...(ctx.mode === 'form' ? { form: (ctx.form?.fields || []).filter((f) => f.key !== W.field).map((f) => f.text || f.key) } : ctx.refs.length ? { form: ctx.refs.map((r) => r.name) } : {}),
     ...(file ? { file: { name: file.name, format: file.format } } : {}),
   }
 }
 
-const worthMaking = (ctx) => ctx.mode === 'full' || ctx.W.ways.length > 1
+const worthMaking = (ctx) => (ctx.mode === 'full' && !ctx.refOnly) || ctx.W.ways.length > 1
 
 // Make (or make again) the screen of a work item. → 'ready' | 'fallback' | 'making' (someone else is on it) | null (not for this step)
 export async function ensure(todoId, { redo = false, chatFn, odds } = {}) {
@@ -186,7 +194,7 @@ export async function ensure(todoId, { redo = false, chatFn, odds } = {}) {
     const input = await inputOf(t, mine, draft, R, lang)
     const { makeSurface } = await import('./generate.js')
     const judge = odds || (R.secretCheck === false ? null : (await import('../decide.js')).oddsOf)
-    const out = await asUser(person, () => makeSurface(input, { surfaceId: surfaceIdOf(t.id), R, ways: mine.W.ways, fields: mine.listed, formOnly: mine.mode === 'form', ...(chatFn ? { chatFn } : {}), odds: judge }), (await import('../usage.js')).jobOf('step_ui'))
+    const out = await asUser(person, () => makeSurface(input, { surfaceId: surfaceIdOf(t.id), R, ways: mine.W.ways, fields: mine.listed, formOnly: mine.mode === 'form' || mine.refOnly, ...(chatFn ? { chatFn } : {}), odds: judge }), (await import('../usage.js')).jobOf('step_ui'))
     const status = out.msg ? 'ready' : 'fallback'
     await q(`update pro_step_ui set status=$2, surface=$3, lang=$4, model=$5, tries=$6, ms=$7, errors=$8, updated_at=now() where todo_id=$1`,
       [t.id, status, out.msg, lang, out.model || null, out.tries || 0, out.ms || null, out.errors?.length ? JSON.stringify(out.errors) : null])
@@ -221,13 +229,13 @@ export function soon(todoId, opts = {}) {
 // me (when someone looks): may — who may take the decision and each narrowed way · locked — the buttons this person may not press, computed now and
 // never kept with the screen (lib/boards/wayRoles.js)
 export async function viewFor(t, { me = null, ...o } = {}) {
-  const v = await screenOf(t, { ...o, may: o.may ?? (!me || holds(me, t)) })
+  const v = await screenOf(t, { ...o, me, may: o.may ?? (!me || holds(me, t)) })
   if (!me || !v.uiPlain) return v
   const WR = await import('../boards/wayRoles.js')
   const m = await WR.mayDecide(me, t, { ways: v.ways, role: v.role, ...(o.holder === undefined ? {} : { holder: o.holder }) })
   return { ...v, may: m.may, locked: WR.lockedOf([v.uiPlain, v.ui], m) }
 }
-async function screenOf(t, { forms = false, may = true, mapWays = null, values = null, ctx: given = null } = {}) {
+async function screenOf(t, { forms = false, may = true, mapWays = null, values = null, ctx: given = null, me = null } = {}) {
   if (!eligible(t)) return {}
   const [row] = await q('select status, surface, lang, basis, updated_at, extract(epoch from now() - updated_at)::int as age from pro_step_ui where todo_id=$1', [t.id])
   const closed = CLOSED.includes(String(t.status))
@@ -239,10 +247,10 @@ async function screenOf(t, { forms = false, may = true, mapWays = null, values =
     return row?.status === 'ready' && row.surface?.createSurface?.components?.some((c) => c.value) ? { ui: row.surface, uiState: 'ready', uiLang: row.lang, uiValues: vals?.a2ui?.form || vals || null } : {}
   }
   if (String(t.status) !== 'IN_PROGRESS' && isMapInst(t.proc_inst_id)) return {}
-  const ctx = given || await contextOf(t, { mapWays })
+  const ctx = given || await contextOf(t, { mapWays, me })
   if (ctx.mode === 'form' && !forms) return {}
   const draft = draftOf(t, ctx.formId)
-  const base = { uiPlain: plainOf(t, ctx, values || draft || {}), uiMode: ctx.mode, role: ctx.act?.role || '', formId: ctx.formId, ways: ctx.W.ways, waysFailed: ctx.failed, fields: ctx.listed, waysAfter: ctx.W.after || [], waysSure: ctx.W.sure, wayField: ctx.W.field || null }
+  const base = { uiPlain: plainOf(t, ctx, values || draft || {}), uiMode: ctx.mode, role: ctx.act?.role || '', formId: ctx.formId, ways: ctx.W.ways, waysFailed: ctx.failed, fields: ctx.listed, refs: ctx.refs.map((r) => RF.asField(r, r)), waysAfter: ctx.W.after || [], waysSure: ctx.W.sure, wayField: ctx.W.field || null }
   if (ctx.failed) return base
   if (!worthMaking(ctx)) return base
   const R = await settings()
@@ -283,18 +291,21 @@ export async function handIn({ me, todo, ctx, values, a2ui, reason = '' }) {
   const given = values && typeof values === 'object' && !Array.isArray(values) ? values : {}
   // (every way on hands the step in: its fields are checked whichever button the screen made its main one; a rejection asks only why)
   const read = readSubmit(surface, { values: given, action }, { maxValueChars: R.maxValueChars || 8000 }, { all: !['reject', 'back'].includes(way.kind) })
+  // (what was picked from the company's tables: read again, its name the table's; a step refused with a rejection asks only why)
+  const picked = ['reject', 'back'].includes(way.kind) ? {} : await RF.pickedOf(me, ctx.refs, given)
   const ticks = new Set(checkpointsOf(ctx.act))
   const ticked = Array.isArray(given.checkpointsChecked) ? given.checkpointsChecked.filter((x) => ticks.has(x)) : []
   // what was pressed, beside the values (D9 · 계약 I1): the way as the server knows it · form: what the screen's own components held, to show it again
-  const free = ctx.mode === 'full' && !ctx.listed.length
+  const free = ctx.free
   const { actId } = ctx.map ? await import('../ontology/run.js') : {}
   const record = { a2ui: { event: read.button.name, button: read.button.label, way: WY.wayRecord(ctx.W, way, actId), at: new Date().toISOString(),
     surfaceId: surface.createSurface.surfaceId, sourceComponentId: read.button.id, ...(ctx.mode === 'full' && !(free && plain) ? { form: read.values } : {}) } }
   // the step's items by the definition's keys · the fields a model made up only as words (result · extra) — never as items (D10)
   const lang = row?.lang || asked()
-  const words = ctx.mode === 'form' ? given : free && plain ? read.values
-    : { ...(free ? { extra: extraOf(surface, read.values, lang) } : typedValues(ctx.listed, read.values)), result: resultText(surface, read.values, read.button, lang) }
-  return { way, values: { ...words, ...(ticked.length ? { checkpointsChecked: ticked } : {}), ...record } }
+  const said = [...RF.linesOf(ctx.refs, picked), resultText(surface, read.values, read.button, lang)].filter(Boolean).join('\n')
+  const words = ctx.mode === 'form' ? Object.fromEntries(Object.entries(given).filter(([k]) => !ctx.refs.some((r) => r.key === k))) : free && plain ? read.values
+    : { ...(free ? { extra: extraOf(surface, read.values, lang) } : typedValues(ctx.listed, read.values)), result: said }
+  return { way, values: { ...words, ...picked, ...(ticked.length ? { checkpointsChecked: ticked } : {}), ...record } }
 }
 
 // The step's own file goes on with the hand-in: the one kept on the server (its draft — the reviewer's saved edits are there, work.js

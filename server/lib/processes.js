@@ -318,7 +318,9 @@ export async function getTodo(todoId, { ui = null, me = null } = {}) {
   const vals = t.draft || t.output || {}
   const values = form ? (vals[form.id] || vals) : vals.defaultform || vals[step?.formId] || {}
   const screen = ui ? await import('./stepUi/index.js').then((U) => U.viewFor(t, { forms: ui !== false, values, me })).catch((e) => { console.warn('[step-ui] view', e.message); return {} }) : {}
-  return { todo: t, step, form, instName: inst ? labelOf(inst, def) : def?.name, values, ...screen }
+  // (its form as this person fills it: a field that points to a row of the company's tables is picked — lib/stepUi/refs.js)
+  const RF = me && form && !['DONE', 'SUBMITTED', 'CANCELLED'].includes(String(t.status)) ? await import('./stepUi/refs.js') : null
+  return { todo: t, step, form: RF ? RF.withRefs(form, await RF.refsOf(me, t)) : form, instName: inst ? labelOf(inst, def) : def?.name, values, ...screen }
 }
 
 // Same lookup order as the process-gpt frontend's getRawDefinition({type:'bpmn'}):

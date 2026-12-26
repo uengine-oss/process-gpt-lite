@@ -208,6 +208,18 @@ PO 가 운영에서 지도 프로세스의 건 하나를 접수에서 다음 단
 
 - 다시 시도는 건을 볼 수 있는 사람, 다시 진행은 그 건에 참여한 사람 · 그 단계의 사람 · 관리자다. 이 change 전과 같다.
 
+### D16 고르는 칸 — 다른 테이블의 행은 찾아서 고른다
+
+회사 자료(`process-system-of-record`)가 생기면서 「고객」처럼 다른 테이블의 행을 가리키는 칸이 생겼다. 이름을 글로 적으면 같은 고객이 여럿으로 갈라진다. 그래서 그런 칸은 찾아서 고르고, 없으면 그 자리에서 등록한다.
+
+- 어느 칸이 고르는 칸인지는 회사 자료가 말한다(`lib/sor` 의 `refsFor` — 계약 I5, 그 change 의 `pack.md`). Lite 의 정의에는 새 칸이 없다. 이 change 는 `stepUi/refs.js` 한 곳에서만 묻는다. 회사 자료가 없는 설치에는 그런 칸이 하나도 없고 화면은 전과 같다.
+- 그리는 것은 호스트다(`RefField.vue`). 모델이 만드는 화면에는 넣지 않고 그 위에 `screen.refs` 로 그린다. 누가 어떤 행을 볼 수 있는지는 볼 때마다 서버가 정하고, 회사의 고객 목록이 모델에 갈 까닭이 없기 때문이다. 모델은 그 칸의 이름만 안다(같은 것을 또 묻지 않게). A2UI 카탈로그에 고르는 부품을 더하는 안은 이 까닭으로 버렸다.
+- 값은 `{id, name}` 이다. 낼 때 서버가 다시 읽어, 지금 있고 이 사람이 볼 수 있는 행이 아니면 422 로 거절한다. 이름은 보낸 것이 아니라 테이블의 것을 남긴다. 시작 · 화면으로 내기 · 화면 없이 내기가 같은 확인을 지난다.
+- 글로 적은 이름은 받지 않는다. 비슷한 이름을 서버가 골라 주면 틀린 고객에 묶일 수 있다. 에이전트가 초안에 적은 이름은 「…이라고 적혀 있어요」로 보이고 사람이 고른다.
+- 회사 자료를 읽지 못하면 단계는 그대로 열리지만, 이미 고른 값은 확인 없이 받지 않고 503 으로 다시 내 달라고 한다.
+- 「＋ 새로 등록하기」는 그 테이블을 관리하는 프로세스의 시작 창(`RequestSheet`)을 그 자리에 연다. 등록하는 건이 행을 만들면 저절로 골라지고, 적던 다른 칸은 그대로다. 등록이 여러 단계면 끝날 때까지 되묻는다(처음 1분은 2초, 그 뒤 10초마다). 창을 닫으면 되묻지 않고, 나중에 찾아서 고르면 된다.
+- 적을 것이 모두 고르는 칸이고 길이 하나인 단계는 맞춘 화면을 만들지 않는다. 모델이 할 일이 없다.
+
 ### 통합 설계와 다른 점
 
 | 통합 설계 | 실제 | 까닭 |
@@ -225,8 +237,8 @@ PO 가 운영에서 지도 프로세스의 건 하나를 접수에서 다음 단
 - 화면: `boardFrom.cardPage` · `BoardColumnList` · `WorkPanel` 의 단추 줄 · `LocalRunCard`.
 - 단계의 화면: `stepUi` · `A2uiSurface` · `FormCard` · `pro_step_ui`. 문서: `OfficeEditorFrame` · `stepdoc.js` · 있는 파일 저장. 활동: `events` · `AgentActivity` 의 목록 · `stepRetry.failures`. 권한: `canSeeInstance` · `team.roleMap` · `bpm_proc_inst.role_bindings`.
 - 새 모듈
-  - 서버: `ontology/decision.js` · `stepUi/{ways,cond,plain,fields}.js` · `boards/{permits,wayRoles,deliverable,activity,whoCan}.js`.
-  - 화면: `board/{stepRuns.js,StepScreen,StepDocument,StepActivity,PermitHelp}.vue` · `AgentActivityList.vue`(나눔).
+  - 서버: `ontology/decision.js` · `stepUi/{ways,cond,plain,fields,refs}.js` · `boards/{permits,wayRoles,deliverable,activity,whoCan}.js`.
+  - 화면: `board/{stepRuns.js,StepScreen,StepDocument,StepActivity,PermitHelp,RefField}.vue` · `data/RefPick.vue`(회사 자료 화면과 같은 부품) · `AgentActivityList.vue`(나눔).
   - 예제: `server/scripts/replyReviewDemo.mjs` — 「부품 문의 답변(가상)」. 워드 단계 · 모든 길에 식 · 역할로 좁힌 길 하나. 두 엔진에서 같다. 개발 · 시험용이고 제품이 부르지 않는다.
 
 ## 여러 사용자 · 여러 대일 때

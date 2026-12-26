@@ -20,7 +20,9 @@ export function processRoutes(auth) {
   r.get('/processes', auth, async (req, res) => res.json(await proc.listDefinitions(req.query.q)))
   r.get('/processes/:id', auth, async (req, res) => {
     const d = await proc.getDefinition(req.params.id)
-    return d ? res.json(d) : res.status(404).end()
+    if (!d) return res.status(404).end()
+    const RF = await import('../lib/stepUi/refs.js')
+    res.json(d.startForm ? { ...d, startForm: RF.withRefs(d.startForm, await RF.startRefs(req.user, d)) } : d)
   })
   r.get('/processes/:id/bpmn', auth, async (req, res) => {
     const xml = await proc.getBpmn(req.params.id)
@@ -35,7 +37,7 @@ export function processRoutes(auth) {
       // (lib/boards/projects.js — change process-board-first-workitem-view)
       const project = await import('../lib/boards/projects.js').then((PJ) => PJ.linkStarted(req.user, { instId: out?.instId, projectId: req.body.projectId, messageId: req.body.messageId })).catch(() => null)
       res.json(project ? { ...out, project } : out)
-    } catch (e) { console.warn('[start]', e.message); res.status(500).json({ error: e.message }) }
+    } catch (e) { console.warn('[start]', e.message); res.status(e.status || 500).json({ error: e.message, ...(e.code && e.status ? { code: e.code } : {}) }) }
   })
 
   r.get('/instances', auth, async (req, res) => res.json(await proc.listInstances({ userEmail: req.user.email, userId: req.user.id, status: req.query.status })))

@@ -39,6 +39,7 @@ export async function startProcess({ me, defId, values, messageId, roles: picked
   const first = def.steps.find((s) => s.kind === 'human' || s.kind === 'agent')
   if (!first) throw new Error('process has no activities')
   const formId = first.formId || 'defaultform'
+  values = await (await import('./stepUi/refs.js')).checkedStart(me, def, values || {})
 
   // Human roles go to the teammate assigned to them (Settings → 팀·역할); a role nobody holds
   // goes to whoever started the process — the person who set the work up owns it by default.
@@ -98,11 +99,14 @@ export async function submitTodo({ me, todoId, values, messageId, a2ui = null, d
   const map = M.isMapInst(t.proc_inst_id)
   // what the step's screen stands on now: its ways (the map reads them once more where it takes one), its form, the file it leaves. Through the step's input screen the action is
   // read against that screen — only its keys, checked, with the text the next steps read; without it the values go as they come
-  const ctx = UI.eligible(t) ? await UI.contextOf(t) : null
+  const ctx = UI.eligible(t) ? await UI.contextOf(t, { me }) : null
+  if (ctx && !behalf) (await import('./stepUi/refs.js')).unchecked(ctx.refsFailed, values)
   const via = a2ui ? await UI.handIn({ me, todo: t, ctx: ctx || {}, values, a2ui, reason: decision?.reason || '' }) : null
   const { assertWay } = await import('./boards/wayRoles.js')
   const formId = ctx?.formId || d.form?.id || d.step?.formId || 'defaultform'
   let out = via?.values || values || {}
+  // (picked fields handed in without the screen: looked at the same way — an agent's own hand-in goes as it is, what fits nowhere is asked about in the company's data)
+  if (!via && ctx && !behalf) out = await (await import('./stepUi/refs.js')).checked(me, ctx.refs, out)
   if (map) {
     // a way pressed on the screen, or named by the caller — checked against the map again where it is taken (submitPerson)
     if (!behalf && ctx?.failed) throw Object.assign(new Error(L('갈래를 읽지 못했어요 — 잠시 뒤 다시 내 주세요.', "The ways out couldn't be read — hand it in again in a moment.")), { status: 503, code: 'ways' })

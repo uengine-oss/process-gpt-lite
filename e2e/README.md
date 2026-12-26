@@ -6016,6 +6016,7 @@ cd server && node --test test/board-case-flow.test.js                           
 cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/board-case-flow.integration.test.js          # CF-I-01~14 (DB)
 cd server && node --test test/board-case-flow-fields.test.js                                                                     # CF-K-01~09
 cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/board-case-flow-screen.integration.test.js   # CF-A · S · D · P · W (DB)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/board-case-flow-refs.integration.test.js     # CF-R-01~05 고르는 칸 (DB)
 cd e2e && ~/.claude/tools/lite/reclock.sh run pbcf -- npx playwright test --project=feature tests/feature/process-board-case-flow.spec.js --workers=1   # F-PCF-01~08
 cd e2e && ~/.claude/tools/lite/reclock.sh run pbss -- npx playwright test --project=feature tests/feature/process-board-step-screen.spec.js --workers=1 # F-PSS-01~07
 ```
@@ -6043,6 +6044,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pbss -- npx playwright test --proj
 | 가는 곳은 확실할 때만(모든 길에 식 · 판이 같음) · 화면이 말한 길 = 엔진이 셈한 길 | 설계 D9 | CF-K-05 · CF-S-02 · F-PSS-01 | 단위 · DB · feature | ✅(엔진은 대역) |
 | 스냅샷 정의로 도는 건의 갈래 단추 — 결정이 값으로 가고 식 하나만 참 | 설계 D9 | CF-I-14 | DB | ✅(엔진은 대역) |
 | 길마다 역할로 좁힘 · 꺼진 단추를 누르면 도움말 · 직접 보내면 403 · 저장된 화면에는 권한 없음 | 피드백 06:59 | CF-K-06 · CF-S-03 · 05 · 06 · F-PSS-02 · 04 | 단위 · DB · feature | ✅ |
+| 다른 테이블의 행은 찾아서 고름 · 낼 때 서버가 다시 확인 · 그 자리에서 등록 | 설계 D16 | CF-R-01~05 (진짜 회사 자료와는 F-PSR-09~10) | DB · feature | ✅(회사 자료는 대역) |
 | 「누가 할 수 있나요?」 — 휴대폰 시트 · 키보드만 · 영어 · 대화의 `who_can` | 피드백 06:59 | F-PSS-02 · 03 · CF-W-01 · CF-K-09 | feature · DB | ✅ |
 | 문서 단계 — 워드 초안 쓰기 → 편집기에서 고침 → 서버의 파일로 냄 · 최대화 · 쓰는 중 · 멈춤 · 쓰는 이 없음 · 영상은 재생기 | 피드백 06:55 | CF-D-01 · 02 · CF-K-07 · F-PSS-01 · 05 | DB · 단위 · feature | ✅(모델은 대역, 편집기는 실제) |
 | 에이전트가 하는 일 — 사실 먼저, 모델 요약은 30초에 한 번 · 접힌 목록 | 피드백 07:21 | CF-P-01 · CF-K-08 · F-PSS-06 | DB · 단위 · feature | ✅(모델은 대역) |

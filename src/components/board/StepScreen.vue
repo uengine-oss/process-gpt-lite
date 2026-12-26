@@ -29,7 +29,9 @@ const formRef = ref(null), surf = ref(null)
 const ways = computed(() => props.screen.ways || [])
 const wayOf = (e) => ways.value.find((w) => w.event === e) || null
 // the form's fields without the choice — the choice is the buttons (screen.wayField)
-const fields = computed(() => (props.screen.uiMode === 'form' ? (props.form?.fields || []).filter((f) => f.key !== props.screen.wayField) : []))
+// (fields picked from the company's tables — screen.refs, server stepUi/refs.js: drawn here, above the screen, whoever made it)
+const refs = computed(() => props.screen.refs || [])
+const fields = computed(() => (props.screen.uiMode === 'form' ? (props.form?.fields || []).filter((f) => f.key !== props.screen.wayField).map((f) => refs.value.find((r) => r.key === f.key) || f) : refs.value))
 const lone = computed(() => ways.value.length === 1 && ways.value[0].value === undefined)
 
 // ---------- which screen, and what is typed on it ----------

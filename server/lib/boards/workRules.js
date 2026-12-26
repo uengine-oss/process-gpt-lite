@@ -180,8 +180,9 @@ export function historyOf(todos = [], forms = {}, { exclude = null, textMax = 60
       if (v == null || v === '' || META.has(key)) return null
       const f = fileOf(v)
       if (f) return { key, label, kind: 'file', file: f }
-      if (typeof v === 'object') return null
-      const s = String(v)
+      // (a row picked from the company's tables: by its name)
+      if (typeof v === 'object' && !(v.id && typeof v.name === 'string')) return null
+      const s = typeof v === 'object' ? v.name : String(v)
       return { key, label, kind: 'text', text: s.slice(0, textMax), cut: s.length > textMax }
     }
     // (a choice by its words)

@@ -6,6 +6,9 @@ import { api } from '../api.js'
 import { useApp } from '../stores/app.js'
 import { inApp, openOutput } from '../artifacts.js'
 import DownloadButton from './DownloadButton.vue'
+import { defineAsyncComponent } from 'vue'
+// a field that points to a row of the company's tables ({type: 'ref', ref}) — picked, never typed (change process-board-case-flow D16)
+const RefField = defineAsyncComponent(() => import('./board/RefField.vue'))
 
 // Renders a process-gpt form (form_def.fields_json) as a glass card.
 // fields: [{key, text, type, items?: [{value: label}], readonly?}]
@@ -58,7 +61,8 @@ async function upload(f, e) {
     <div v-for="f in fields" :key="f.key" class="field" :class="`t-${kind(f.type)}`" :data-field="f.key">
       <label>{{ f.text || f.key }}</label>
 
-      <div v-if="kind(f.type) === 'report'" class="report md" :class="{ edit: !ro(f) }">
+      <RefField v-if="f.ref" v-model="model[f.key]" :field="f" :readonly="ro(f)" />
+      <div v-else-if="kind(f.type) === 'report'" class="report md" :class="{ edit: !ro(f) }">
         <div v-if="ro(f)" v-html="md(model[f.key])" />
         <textarea v-else v-model="model[f.key]" rows="5" placeholder="마크다운으로 작성" />
       </div>
