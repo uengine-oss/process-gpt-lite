@@ -225,7 +225,7 @@ export async function erase(user, connId, tableId, id, { columns = null } = {}) 
     await c.query(`update ${at(a.cat, a.t)} set ${cols.map((x) => `${quoted(x.name)} = null`).join(', ')} where id = $1::uuid`, [id])
     // the same columns under the names they had before, sensitive columns that are gone, and names no record explains. Rows a person said were
     // this one and joined to it (issues.js mergeRows) are the same person
-    const then = await namesThen(c, a.conn, a.t), goes = (x) => !x || chosen.has(x.id) || (x.sensitive && !then.here(x.id))
+    const then = await namesThen(c, a.conn, a.t), all = new Set(chosen), goes = (x) => { const yes = !x || chosen.has(x.id) || (x.sensitive && !then.here(x.id)); if (yes && x) all.add(x.id); return yes }
     const { rows: joined } = await c.query(`with recursive same(id) as (select $2::uuid union select split_part(a.key, ':', 2)::uuid from same s join ${sys}.acts a on a.via = 'merge' and a.step_id = $1 and split_part(a.key, ':', 3) = s.id::text) select id::text as id from same`, [a.t.id, id])
     const ids = joined.map((x) => x.id)
     for (const r of (await c.query(`select seq::text as seq, array(select jsonb_object_keys(coalesce(old, '{}') || coalesce(new, '{}'))) as keys from ${sys}.log where table_id = $1 and row_id = any($2::uuid[]) and (old is not null or new is not null)`, [a.t.id, ids])).rows) {
@@ -235,7 +235,7 @@ export async function erase(user, connId, tableId, id, { columns = null } = {}) 
     const { rows } = await c.query(`select copy, structure->'columns' as cols, log_seq::text as seq from ${sys}.backups where table_id = $1`, [a.t.id])
     for (const r of rows) { const has = r.cols.filter((x) => !x.system && goes(then.known(x, r.seq))); if (has.length) await c.query(`update ${sys}.${quoted(r.copy)} set ${has.map((x) => `${quoted(x.name)} = null`).join(', ')} where id = any($1::uuid[])`, [ids]) }
     // (a step sent once more after a restore still has them: outbox.js leaves these cells empty for what ended before)
-    await c.query(`insert into ${sys}.erased (table_id, row_id, col) select $1, r, k from unnest($2::uuid[]) r, unnest($3::text[]) k on conflict (table_id, row_id, col) do update set at = clock_timestamp()`, [a.t.id, ids, [...chosen]])
+    await c.query(`insert into ${sys}.erased (table_id, row_id, col) select $1, r, k from unnest($2::uuid[]) r, unnest($3::text[]) k on conflict (table_id, row_id, col) do update set at = clock_timestamp()`, [a.t.id, ids, [...all]])
     gone = ids
     return rows.length
   })

@@ -120,6 +120,8 @@ export async function mergeRows(user, conn, cat, t, { keep, gone }) {
     for (const x of cat.tables) for (const col of own(x).filter((y) => y.ref?.table === t.id)) await c.query(`update ${at(cat, x)} set ${quoted(col.name)}=$1::uuid where ${quoted(col.name)}=$2::uuid`, [keep, gone])
     await c.query(`update ${at(cat, t)} k set ${own(t).map((x) => `${quoted(x.name)} = coalesce(k.${quoted(x.name)}, g.${quoted(x.name)})`).join(', ')} from ${at(cat, t)} g where k.id=$1::uuid and g.id=$2::uuid`, [keep, gone])
     await c.query(`update ${sys}.cases set row_id=$1::uuid where table_id=$3 and row_id=$2::uuid`, [keep, gone, t.id])
+    // (what was erased of the one that goes was asked for the same person)
+    await c.query(`insert into ${sys}.erased (table_id, row_id, col, at) select table_id, $1::uuid, col, at from ${sys}.erased where table_id=$3 and row_id=$2::uuid on conflict (table_id, row_id, col) do update set at = greatest(erased.at, excluded.at)`, [keep, gone, t.id])
     await c.query(`delete from ${at(cat, t)} where id=$1::uuid`, [gone])
   }).catch((e) => { throw R.explain(e, t) })
 }
