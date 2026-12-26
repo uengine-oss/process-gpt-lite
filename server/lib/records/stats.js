@@ -109,7 +109,8 @@ export function own({ stats, mapping, objects, events, cases, now, names = {}, o
   for (const e of latest(events)) { come(e.case_id, e.step_id); last.set(e.case_id, e) }
   // a weight by the step a case is at: a finished one keeps its last step's, one ended with a reason counts nothing
   const chanceOf = (x, w) => { const c = x.cases.filter((id) => stateOf.get(id) !== 'cancelled').at(-1); const e = last.get(c), at = nowStep.get(c); return at ? w[at] || 0 : e && e.body?.way?.kind !== 'reject' ? w[e.step_id] || 0 : 0 }
-  const doer = new Map(); for (const e of latest(events)) if (e.actor) doer.set(e.case_id, e.actor)
+  const doerOf = (step) => { const m = new Map(); for (const e of latest(events)) if (e.actor && (!step || e.step_id === step)) m.set(e.case_id, e.actor); return m }
+  const doer = doerOf()
   for (const s of stats || []) {
     if (s.kind === 'repeat') {
       const per = new Map(); for (const e of latest(events)) if (e.step_id === s.step && stateOf.get(e.case_id) !== 'cancelled') per.set(e.case_id, (per.get(e.case_id) || 0) + 1)
@@ -148,6 +149,7 @@ export function own({ stats, mapping, objects, events, cases, now, names = {}, o
     }
     const byField = f(s.by)
     if (byField && isSensitive(byField) && all.some((x) => !open.has(x.id))) { out.push({ ...base, sealed: true }); continue }
+    const whose = s.owner_step ? doerOf(s.owner_step) : doer
     const groups = new Map()
     const add = (k, label, x) => { const g = groups.get(k) || { key: k, label, list: [] }; g.list.push(x); groups.set(k, g) }
     for (const x of all) {
@@ -155,7 +157,7 @@ export function own({ stats, mapping, objects, events, cases, now, names = {}, o
         const c = x.cases.filter((id) => stateOf.get(id) !== 'cancelled').at(-1)
         const st = nowOf.get(c), label = st || (stateOf.get(c) === 'done' || stateOf.get(c) === 'ended_early' ? L('끝남', 'Finished') : L('(기다리는 단계 없음)', '(no step waiting)'))
         add(label, label, x)
-      } else if (s.by === '$owner') { const who = [...x.cases].reverse().map((id) => doer.get(id)).find(Boolean) || ''; add(who, names[who] || L('(맡은 사람 없음)', '(nobody)'), x) }
+      } else if (s.by === '$owner') { const who = [...x.cases].reverse().map((id) => whose.get(id)).find(Boolean) || ''; add(who, names[who] || L('(맡은 사람 없음)', '(nobody)'), x) }
       else {
         const v = flat(x.vals[s.by])
         const parts = byField.type === 'choice' ? splitChoices(byField, v) || [v] : v === '' ? [] : [v]

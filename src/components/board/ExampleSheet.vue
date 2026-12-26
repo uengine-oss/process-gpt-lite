@@ -82,7 +82,7 @@ const back = () => { pick.value = null; err.value = '' }
           <fieldset><legend>역할마다 누가 맡나요</legend>
             <label v-for="r in pick.roles" :key="r.name" class="rl"><span class="rn"><b>{{ r.name }}</b><small>{{ r.hint }}</small></span>
               <select v-model="f.roles[r.name]" :aria-label="r.name" data-testid="example-role" :data-role="r.name">
-                <option value="">고르기</option>
+                <option value="">골라 주세요</option>
                 <option v-for="p in d.people" :key="p.id" :value="p.id" data-no-i18n>{{ p.name }}</option>
                 <optgroup v-if="r.agent && f.engine === 'def' && d.agents.length" label="에이전트"><option v-for="a in d.agents" :key="a.id" :value="a.id" data-no-i18n>{{ a.name }}</option></optgroup>
               </select></label>
@@ -106,7 +106,7 @@ const back = () => { pick.value = null; err.value = '' }
 
 <style scoped>
 .veil { position: fixed; inset: 0; z-index: 60; background: rgba(0 0 0 / .28); display: flex; justify-content: flex-end; }
-.sheet { width: min(520px, 100vw); height: 100%; box-sizing: border-box; background: var(--regular-solid-bg); color: var(--text-primary); box-shadow: var(--shadow-card); display: flex; flex-direction: column; padding: 22px 22px 0; overflow-y: auto; }
+.sheet { --sheet: #fff; width: min(520px, 100vw); height: 100%; box-sizing: border-box; background: var(--sheet); color: var(--text-primary); box-shadow: var(--shadow-card); display: flex; flex-direction: column; padding: 22px 22px 0; overflow-y: auto; }
 header { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; }
 h2 { margin: 0; font-size: 22px; font-weight: 500; letter-spacing: -0.02em; }
 .nm { margin-top: 10px; }
@@ -146,8 +146,9 @@ li small { display: block; }
 i { font-style: normal; }
 .dots i + i::before { content: ' · '; white-space: pre; }
 .err { margin: 10px 0; color: var(--color-error, #e5484d); font-size: 13.5px; }
-footer { position: sticky; bottom: 0; margin: auto -22px 0; padding: 14px 22px 18px; background: var(--regular-solid-bg); border-top: 1px solid var(--hairline); display: flex; }
+footer { position: sticky; bottom: 0; margin: auto -22px 0; padding: 14px 22px 18px; background: var(--sheet); border-top: 1px solid var(--hairline); display: flex; }
 .b { flex: 1; height: 44px; border-radius: 22px; font-size: 15px; background: var(--ink); color: var(--ink-inverse); }
 .b:disabled { opacity: .4; }
 @media (max-width: 640px) { .sheet { padding: 18px 16px 0; } footer { margin: auto -16px 0; padding: 12px 16px 16px; } }
+[data-theme="dark"] .sheet { --sheet: #1d1d1f; }
 </style>

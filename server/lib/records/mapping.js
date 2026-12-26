@@ -117,10 +117,10 @@ export function normalizeStats(raw, objects, steps) {
   }
   return out
 }
-// what a statistic is counted over: only what reached a step, only what has a value, and a weight by the step the case is at
+// what a statistic is counted over: only what reached a step, only what has a value, a weight by the step the case is at, and whose it is (who did that step — not whoever has it now)
 function narrowed(s, o, steps, kind) {
   const weights = kind === 'sum' && s.step_weights && typeof s.step_weights === 'object' ? Object.fromEntries(Object.entries(s.step_weights).filter(([k, v]) => steps.some((x) => x.id === k) && Number.isFinite(Number(v))).map(([k, v]) => [k, Math.min(100, Math.max(0, Number(v)))])) : {}
-  return { ...(steps.some((x) => x.id === s.reached) ? { reached: s.reached } : {}), ...(o.fields.some((x) => x.key === s.only) ? { only: s.only } : {}), ...(Object.keys(weights).length ? { step_weights: weights } : {}) }
+  return { ...(steps.some((x) => x.id === s.reached) ? { reached: s.reached } : {}), ...(o.fields.some((x) => x.key === s.only) ? { only: s.only } : {}), ...(Object.keys(weights).length ? { step_weights: weights } : {}), ...(s.by === '$owner' && steps.some((x) => x.id === s.owner_step) ? { owner_step: s.owner_step } : {}) }
 }
 function statLabel(kind, o, f, by, weight) {
   const byName = by === '$step' ? L('지금 단계', 'current step') : by === '$owner' ? L('맡은 사람', 'person') : o.fields.find((x) => x.key === by)?.label

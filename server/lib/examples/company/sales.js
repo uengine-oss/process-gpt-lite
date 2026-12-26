@@ -70,6 +70,7 @@ export default {
   ],
   // (금액 · 계약 금액 · 받은 금액은 민감 항목이 아니다: 민감 항목의 합계는 세 건이 안 되는 묶음을 숨겨서(records/stats.js) 단계별 금액이 늘 비어 보인다. 행은
   //  그래도 그 건에 함께한 사람만 본다. 켜는 사람이 매핑을 확인할 때 바꿀 수 있다)
+  // 담당별은 리드를 등록한 영업 담당으로 묶는다 — 수금 단계에 있다고 경영지원의 실적이 되지 않는다
   // 단계마다 계약할 확률(%): 리드 10 · 제안 30 · 협상 60 · 계약부터 100, 실주 0
   stats: (() => {
     const CHANCE = { a_lead: 10, a_meet: 10, a_propose: 30, a_quote: 60, a_approve: 60, a_contract: 100, a_collect: 100, a_care: 100, a_renew: 100 }
@@ -78,7 +79,7 @@ export default {
     return [
       { kind: 'count', object: 'deal', by: '$step', label: '단계별 영업기회 수' }, { ...amount, by: '$step', label: '단계별 금액' }, { ...amount, by: '$step', step_weights: CHANCE, label: '단계별 확률을 반영한 금액' },
       { ...amount, step_weights: OPEN, label: '진행 중인 기회 금액(리드 · 제안 · 협상)' }, { ...amount, step_weights: CHANCE, label: '확률을 반영한 금액' },
-      { kind: 'count', object: 'deal', by: '$owner', label: '담당별 영업기회 수' }, { ...amount, by: '$owner', label: '담당별 금액' }, { ...amount, by: '$owner', step_weights: CHANCE, label: '담당별 확률을 반영한 금액' },
+      { kind: 'count', object: 'deal', by: '$owner', owner_step: 'a_lead', label: '담당별 영업기회 수' }, { ...amount, by: '$owner', owner_step: 'a_lead', label: '담당별 금액' }, { ...amount, by: '$owner', owner_step: 'a_lead', step_weights: CHANCE, label: '담당별 확률을 반영한 금액' },
       { kind: 'sum', object: 'deal', field: 'contract_amount', label: '계약 금액 합계' }, { kind: 'sum', object: 'deal', field: 'paid_total', label: '받은 금액 합계' }, { kind: 'by_period', object: 'deal', field: 'due_on', label: '달마다 입금 기한이 오는 건' },
       { kind: 'count', object: 'deal', by: 'pay_status', reached: 'a_contract', label: '입금 상태' }, { kind: 'count', object: 'deal', by: 'lost_type', only: 'lost_type', label: '실주 유형' }, { kind: 'by_period', object: 'deal', field: 'expected_on', label: '달마다 예상 계약' },
     ]

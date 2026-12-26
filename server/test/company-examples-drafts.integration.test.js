@@ -190,6 +190,8 @@ test('CPE-S-01 보기용 건에서 업무 기록과 통계가 나온다 · 치�
   // the team lead is in every case: the amounts, by stage and with each stage's chance (74 백만 × 100% + 32 × 30% + 18 × 60%, 실주 0)
   const sales = await own(people[1], SALES)
   assert.deepEqual(groups(sales.get('단계별 금액')), { '수금': 74000000, '협상 · 견적': 18000000, '고객 제안': 32000000, '고객 상담': null, '끝남': 25000000 })
+  // whose deal it is = who registered it: the one at 수금 is not counted as the finance person's
+  assert.deepEqual(Object.values(groups(sales.get('담당별 금액'))), [149000000])
   assert.equal(sales.get('진행 중인 기회 금액(리드 · 제안 · 협상)').value, 50000000); assert.equal(Math.round(sales.get('확률을 반영한 금액').value), 94400000)
   assert.deepEqual([sales.get('계약 금액 합계').value, sales.get('받은 금액 합계').value, groups(sales.get('입금 상태')), groups(sales.get('실주 유형'))], [74000000, 22200000, { '받음': 1 }, { '예산 없음': 1 }])
   const fac = await own(people[1], FACTORY)

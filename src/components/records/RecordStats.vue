@@ -50,12 +50,6 @@ const table = ref(false)
         </div>
 
         <div class="grid">
-          <section v-for="w in s.ways" :key="w.step" class="card" data-testid="record-ways"><h3>{{ `「${w.name}」 다음에 어디로 갔나` }}</h3>
-            <p class="cap"><span>{{ `길을 고른 ${w.total}번 가운데 각 길의 비율` }}</span><span v-if="w.none">{{ ` · 고른 길이 남지 않은 ${w.none}번은 뺐어요` }}</span></p>
-            <BarRows :rows="w.options.map((x) => ({ label: x.label, value: x.share, text: `${Math.round(x.share)}% (${x.n}번)` }))" :max="100" :table="table" /></section>
-          <section v-if="steps.length" class="card"><h3>단계마다 걸린 시간</h3><p class="cap">일이 온 때부터 끝낸 때까지, 가운데 값</p><BarRows :rows="steps" :table="table" /></section>
-          <section v-if="reach.length" class="card"><h3>지금 기다리는 단계</h3><p class="cap">{{ `진행 중인 ${s.cases.running}건이 지금 있는 곳` }}</p><BarRows :rows="reach" :table="table" /></section>
-          <section v-if="s.months.length > 1" class="card"><h3>달마다 시작하고 끝난 건</h3><p class="cap">건 수</p><MonthBars :months="s.months" :series="[{ key: 'started', label: '시작' }, { key: 'ended', label: '끝남' }]" :table="table" /></section>
           <section v-for="o in ways" :key="o.id" class="card" data-testid="record-own"><h3 data-no-i18n>{{ o.label }}</h3>
             <p class="cap">{{ o.by === 'week' ? `최근 12주 동안 고른 길 ${o.of}번 · 주는 월요일부터` : `최근 14일 동안 고른 길 ${o.of}번` }}</p>
             <WayBars v-if="o.periods.length" :periods="o.periods" :series="o.series" :table="table" /><p v-else class="cap">아직 고른 길이 없어요</p></section>
@@ -63,6 +57,12 @@ const table = ref(false)
             <p class="cap"><span data-no-i18n>{{ o.object }}</span> <span>{{ `${o.of ?? o.months.reduce((a, m) => a + m.n, 0)}개` }}</span><span v-if="o.guarded">{{ ` · 민감한 항목이라 ${s.k}건이 안 되는 묶음은 가려요` }}</span></p>
             <MonthBars v-if="o.months" :months="o.months" :series="[{ key: 'n', label: '개수' }]" :table="table" />
             <BarRows v-else :rows="rowsOf(o)" :table="table" /><p v-if="o.more" class="cap">{{ `그 밖에 ${o.more}개가 더 있어요` }}</p></section>
+          <section v-for="w in s.ways" :key="w.step" class="card" data-testid="record-ways"><h3>{{ `「${w.name}」 다음에 어디로 갔나` }}</h3>
+            <p class="cap"><span>{{ `길을 고른 ${w.total}번 가운데 각 길의 비율` }}</span><span v-if="w.none">{{ ` · 고른 길이 남지 않은 ${w.none}번은 뺐어요` }}</span></p>
+            <BarRows :rows="w.options.map((x) => ({ label: x.label, value: x.share, text: `${Math.round(x.share)}% (${x.n}번)` }))" :max="100" :table="table" /></section>
+          <section v-if="steps.length" class="card"><h3>단계마다 걸린 시간</h3><p class="cap">일이 온 때부터 끝낸 때까지, 가운데 값</p><BarRows :rows="steps" :table="table" /></section>
+          <section v-if="reach.length" class="card"><h3>지금 기다리는 단계</h3><p class="cap">{{ `진행 중인 ${s.cases.running}건이 지금 있는 곳` }}</p><BarRows :rows="reach" :table="table" /></section>
+          <section v-if="s.months.length > 1" class="card"><h3>달마다 시작하고 끝난 건</h3><p class="cap">건 수</p><MonthBars :months="s.months" :series="[{ key: 'started', label: '시작' }, { key: 'ended', label: '끝남' }]" :table="table" /></section>
         </div>
         <p class="note">취소한 건은 빼고 셈해요. 통계 항목은 「연결」에서 고를 수 있어요.</p>
       </template>
