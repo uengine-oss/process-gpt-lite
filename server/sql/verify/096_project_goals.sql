@@ -1,5 +1,5 @@
 -- 096_project_goals 적용 확인(읽기만) — 빠졌거나, 권한이 남았거나, 자식 행의 회사가 부모와 다르면 raise exception.
--- 끝의 표: 행이 없는 프로젝트 방의 수. 적용 직후에는 0 이 아니다 — server/scripts/project-backfill.mjs 를 돌린 뒤에는 unlisted 가 0 이어야 한다.
+-- 결과 표를 내지 않는다(배포 도구는 행이 없는 결과만 통과로 본다). 행이 없는 프로젝트 방의 수는 backfill 뒤 project-orphans.mjs 로 본다.
 do $$
 declare
   t text; r text; n bigint; p text[];
@@ -54,7 +54,3 @@ begin
     if n > 0 then raise exception '096_project_goals: % rows of % belong to another company than their %', n, p[1], p[3]; end if;
   end loop;
 end $$;
-select count(*)::int as project_rooms, count(*) filter (where p.id is null)::int as without_row,
-  count(*) filter (where p.id is null and i.project_id is null)::int as unlisted, count(*) filter (where p.id is null and i.project_id is not null)::int as undecided
-from pro_threads t left join pro_projects p on p.id = t.id left join pro_project_backfill_issues i on i.project_id = t.id
-where t.kind in ('project', 'project_trash');

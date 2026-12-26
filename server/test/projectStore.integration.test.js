@@ -151,7 +151,7 @@ test('PST-I-03 서버만 닿는다: RLS · 권한 · 확인 질의, SQL 은 여�
     await c.query(`begin; ${sql}; commit`)
     assert.equal(await count(), n)
     const out = await c.query(await sqlFile('verify/096_project_goals.sql'))
-    assert.deepEqual(Object.keys([].concat(out).at(-1).rows[0]), ['project_rooms', 'without_row', 'unlisted', 'undecided'])
+    assert.deepEqual([].concat(out).flatMap((r) => r.rows), []) // 배포 도구는 행이 없는 결과만 통과로 본다
   } finally { await c.query('rollback').catch(() => {}); c.release() }
 })
 
@@ -384,5 +384,6 @@ test('PST-I-10 점검: 회사가 어긋난 행을 찾는다', { skip }, async ()
   } finally { await c.query('rollback'); c.release() }
   const r = await run(process.execPath, ['scripts/project-orphans.mjs'], { cwd: server, env: process.env }).catch((e) => e)
   const { counts } = JSON.parse(r.stdout.trim().split('\n').at(-1))
+  assert.deepEqual(Object.keys(counts), ['project_rooms', 'without_row', 'unlisted', 'undecided'])
   assert.equal(counts.without_row, counts.unlisted + counts.undecided)
 })

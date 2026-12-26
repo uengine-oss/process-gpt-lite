@@ -142,7 +142,7 @@ erDiagram
 
 - 프로젝트를 만드는 자리는 다섯이다: `server/index.js`, `lib/chatProject.js`, `lib/team/shares.js`, `lib/folders/templates.js`, `routes/team.js`. 모두 함수 하나(`lib/projectStore.js` 의 `createProject`)를 부른다. 이 함수는 한 문장(CTE)으로 `pro_threads` 와 `pro_projects` 를 함께 넣는다. 회사는 그 요청의 회사(`config.tenantId`)다.
 - 코드 시험(PST-U-01 · PST-U-02)이 `insert into pro_threads` 에 `'project'` 를 직접 쓰는 곳이 그 함수 밖에 없는지 본다.
-- 점검 질의(`server/sql/verify/096…`)가 「프로젝트 방인데 `pro_projects` 행이 없는 것」을 센다. 시험과 배포 뒤 확인에 쓴다.
+- 점검 스크립트(`server/scripts/project-orphans.mjs`)가 「프로젝트 방인데 `pro_projects` 행이 없는 것」을 센다. 시험과 배포 뒤 확인에 쓴다. 확인 질의(`server/sql/verify/096…`)는 빠진 것이 있으면 실패할 뿐 결과 표를 내지 않는다(배포 도구가 행 없는 결과만 통과로 본다).
 - DB 트리거로 강제하지 않는다: 배포 때 SQL 이 먼저 적용되고 옛 서버가 잠깐 도는 동안 프로젝트 만들기가 실패하게 되기 때문이다.
 
 **기존 프로젝트의 회사 정하기**(운영의 `pro_threads` 에는 회사 값이 없다)
@@ -481,7 +481,7 @@ erDiagram
 | `project-backfill.mjs` | 기존 프로젝트에 회사를 정해 `pro_projects` 행을 만든다. 못 정하면 목록에 적는다 |
 | `project-assign-tenant.mjs <project> <tenant>` | 목록에 남은 프로젝트의 회사를 사람이 정한다. 그 뒤 옮기기 둘을 `--project` 로 돌린다 |
 | `project-move-principles.mjs` · `project-move-milestones.mjs` | 옛 행의 원칙 · 마일스톤을 테이블로 옮긴다 |
-| `project-orphans.mjs` | 점검 질의를 돌린다. 행도 없고 목록에도 없는 프로젝트가 있으면 1로 끝난다 |
+| `project-orphans.mjs` | 확인 질의를 돌리고, 행이 없는 프로젝트 방을 직접 센다. 행도 없고 목록에도 없는 프로젝트가 있으면 1로 끝난다 |
 | `project-export-principles.mjs` · `project-export-milestones.mjs` | 되돌릴 때: 테이블의 지금 값을 옛 꼴의 행 하나로 내보낸다. 마일스톤 알림의 연결도 맞춘다 |
 | `project-purge-principles.mjs` · `project-purge-milestone-notes.mjs` | 옛 행을 지운다. 옮긴 지 30일이 지났고 빠짐없이 옮겨졌을 때만 지운다 |
 
