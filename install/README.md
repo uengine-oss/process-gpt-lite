@@ -62,6 +62,23 @@ lite에 넣지 않은 것과 이유:
 | 모두 지우기(볼륨·데이터·이미지·.env) | `./install.sh --uninstall --purge` |
 | 상태·로그 | `docker compose ps`, `docker compose logs -f server deepagents` |
 
+### 업그레이드 뒤 한 번 — 프로젝트 원칙 · 마일스톤을 테이블로 옮기기
+
+프로젝트의 원칙 · 마일스톤 · 목표는 `pro_project_*` 테이블에 둔다(SQL 096). 096 보다 앞선 판에서 올라왔다면 `./install.sh --upgrade` 뒤에 아래를 차례로 한 번 돌린다. 모두 여러 번 돌려도 같은 결과이고, `--dry-run` 을 붙이면 개수만 보여 준다. 돌리기 전에도 서버는 뜬다 — 옮기지 않은 프로젝트는 옛 자리에서 읽고, 처음 고칠 때 그 프로젝트만 옮긴다. 다만 프로젝트 행(1번)이 없는 동안에는 기존 프로젝트를 읽기만 할 수 있다.
+
+```bash
+docker compose exec server node scripts/project-seed-methods.mjs      # 관점 · 줄 · 단계의 기본판
+docker compose exec server node scripts/project-backfill.mjs          # 기존 프로젝트의 프로젝트 행(회사가 확실할 때만)
+docker compose exec server node scripts/project-orphans.mjs           # 회사를 정하지 못한 프로젝트 목록
+docker compose exec server node scripts/project-assign-tenant.mjs <프로젝트 id> <회사>   # 사람이 정해 줄 때
+docker compose exec server node scripts/project-move-principles.mjs
+docker compose exec server node scripts/project-move-milestones.mjs
+```
+
+- 회사를 정하지 못한 프로젝트는 사라지지 않고 읽기 전용으로 남는다. 짐작으로 채우지 않는다.
+- 되돌리기: 새 서버를 멈추고 `project-export-principles.mjs` · `project-export-milestones.mjs` 로 옛 자리에 내보낸 뒤 옛 판을 올린다.
+- 옛 행 지우기(`project-purge-principles.mjs` · `project-purge-milestone-notes.mjs`)는 저절로 돌지 않는다. 옮긴 지 30일이 지난 뒤, 스크립트 머리말의 확인 질의를 본 사람이 돌린다.
+
 `.env`는 처음 실행할 때 만들어지고(권한 0600) 비밀 값(JWT 비밀키와 그 키로 서명한 anon/service 키, DB 비밀번호, 보관함 KEK, cron 비밀값)이 자동으로 채워집니다. 비밀 값은 화면이나 로그에 찍지 않습니다. 업그레이드해도 그대로 유지됩니다.
 
 ## 구성
