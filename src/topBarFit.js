@@ -1,4 +1,4 @@
-// The top bar's tab pill (components/TopBar.vue — 채팅 · 프로젝트 · 팀 · 폴더 · 프로세스) and the bar's buttons on its row: Home (and a folded
+// The top bar's tab pill (components/TopBar.vue — 채팅 · 프로젝트 · 팀 · 지식 · 프로세스 · 데이터) and the bar's buttons on its row: Home (and a folded
 // list's 「≡ 프로젝트」, views/MainView.vue .lbtn) at the left, 메시지 · 검색 · 프로필 at the right. The pill sat over the chat's middle and knew
 // nothing of the buttons: on a tablet held upright (768) or sideways (800) 「프로세스」 lay half under 「메시지」, whose button is drawn over
 // the pill, so a finger on the tab's middle opened the messenger (2026-12-09 — F-LLT-03 had to press the tab's left end; spec
@@ -10,7 +10,7 @@
 //   3. else — its tabs wider than the room — the room's width, and it scrolls sideways like the phone's pill (2026-11-18 rule: a full pill
 //      nav scrolls, the last tab cut to say "slide", never squeezed labels).
 // A phone's bar (≤ 760, src/viewport.js narrow) keeps its own CSS place (72px in from each side), which is this rule with its two round
-// buttons. Measured (design.md): Korean needs at most step 2 from 761px up; English needs step 3 from 761 to 815px (854px while the bar's search
+// buttons. Measured (design.md): Korean needs at most step 2 from 761px up; English needs step 3 from 761 to 887px (815px before 「데이터」 was added at the end, change process-system-of-record; 854px while the bar's search
 // was a 「Search」 word pill — a round magnifier since change landscape-search-icon; 828px before 「Folders」 became 「Knowledge」, change folders-to-knowledge).
 
 /** the air between the pill and a button beside it (Home → 「≡ 프로젝트」 is 8px too; src/appWindow.js rowFits uses the same) */

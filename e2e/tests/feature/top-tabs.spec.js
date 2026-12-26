@@ -1,4 +1,4 @@
-// 위쪽 메뉴 — 「루틴」을 「프로세스」로, 맨 뒤로 (스펙 openspec/specs/top-tabs 「위쪽 메뉴는 채팅 · 프로젝트 · 팀 · 폴더 · 프로세스 순서다」,
+// 위쪽 메뉴 — 「루틴」을 「프로세스」로, 맨 뒤로 (스펙 openspec/specs/top-tabs 「위쪽 메뉴는 채팅 · 프로젝트 · 팀 · 지식 · 프로세스 · 데이터 순서다」,
 // 화면 TopBar.vue). 2026-11-28 사용자: 「그리고 루틴은 "프로세스" 로 바꾸고 맨 뒤 메뉴로 옮겨... 메뉴 순서는 채팅-프로젝트-팀-폴더-프로세스」.
 // 「루틴」 탭은 이미 회사 프로세스 지도(지도가 없는 회사는 진행 중인 일 목록)를 열고 있었다 — 이름이 하는 일을 따라간다.
 //   F-NAV-01 PC 1280(밝은): 채팅 · 프로젝트 · 팀 · 폴더 · 프로세스, 「루틴」 없음 · 「프로세스」를 누르면 지도(또는 목록)가 열리고 그 탭이 켜짐 ·
@@ -8,6 +8,7 @@
 //   F-NAV-03 영어 화면: Chat · Projects · Team · Folders · Processes(「팀」도 영어로)
 //   F-NAV-04 「프로세스」가 여는 화면의 제목도 「프로세스」(2026-11-30 사용자: 「프로세스 메뉴 클릭시에 루틴이라고 나오는 페이지 타이틀도 프로세스로
 //            변경해야.」) — 목록의 제목 · 빈 목록 안내에 「루틴」이 없다(왼쪽 칸 이름은 DL-U-05 · F-DL-03), PC 1280 · 휴대폰 390
+//   F-NAV-05 「데이터」(2026-12-27 PO 「데이터라는 메뉴 … 일단 맨 끝에 둔다」)는 맨 끝이고, 그 화면을 열 수 없는 사람에게는 없다(그때 /data 에서는 「프로세스」가 켜짐)
 // 자기 스택(lib/localStack.js: 회사 top-tabs-ui 의 BFF + Vite, 8861 · 5261 부터 빈 포트)을 띄우고 지운다. 모델 · 지도 저장소는 부르지 않는다
 // (PRO_ONTOLOGY_BOLT_URL= — 지도 없는 회사: 「프로세스」는 목록으로). 사람은 지어낸 것이다(정하윤).
 //   cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/top-tabs.spec.js
@@ -15,6 +16,7 @@ import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { startStack, REPO } from '../../lib/localStack.js'
+import { dataTab } from '../../lib/dataTab.js'
 
 const TENANT = 'top-tabs-ui'
 const NOWHERE = 'http://127.0.0.1:9'
@@ -53,8 +55,9 @@ test.afterAll(async () => {
   await S.stop()
 })
 
-async function open(browser, opts, { theme = 'light', lang = 'ko' } = {}) {
+async function open(browser, opts, { theme = 'light', lang = 'ko', data = true } = {}) {
   const ctx = await browser.newContext({ ...opts, baseURL: S.web })
+  await dataTab(ctx, data)
   await ctx.addInitScript(([s, th, lg]) => {
     if (window.top !== window) return
     localStorage.setItem('pgpt-pro-session', s)
@@ -74,12 +77,12 @@ const proc = (p) => nav(p).locator('button[data-tab="routine"]')
 const calm = (p) => p.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming?.().iterations !== Infinity).map((a) => a.finished.catch(() => {}))), new Promise((ok) => setTimeout(ok, 1500))]))
 async function shot(p, name) { await calm(p); await p.screenshot({ path: path.join(SHOTS, `${name}.png`) }) }
 
-test('F-NAV-01 PC 1280(밝은): 채팅 · 프로젝트 · 팀 · 폴더 · 프로세스 — 「프로세스」는 회사 프로세스(지도 · 진행 중인 일)를 열고 켜진다', async ({ browser }) => {
+test('F-NAV-01 PC 1280(밝은): 채팅 · 프로젝트 · 팀 · 지식 · 프로세스 · 데이터 — 「프로세스」는 회사 프로세스(지도 · 진행 중인 일)를 열고 켜진다', async ({ browser }) => {
   const p = await open(browser, PC)
   await p.goto('/chat')
   await expect(nav(p)).toBeVisible({ timeout: 30000 })
-  await expect.poll(() => labels(p)).toEqual(['채팅', '프로젝트', '팀', '지식', '프로세스'])
-  expect(await ids(p)).toEqual(['chat', 'project', 'team', 'folders', 'routine'])
+  await expect.poll(() => labels(p)).toEqual(['채팅', '프로젝트', '팀', '지식', '프로세스', '데이터'])
+  expect(await ids(p)).toEqual(['chat', 'project', 'team', 'folders', 'routine', 'data'])
   await expect(nav(p).getByText('루틴', { exact: true })).toHaveCount(0)
   await shot(p, 'f-nav-01-pc-chat')
   await proc(p).click()
@@ -105,13 +108,13 @@ test('F-NAV-01 PC 1280(밝은): 채팅 · 프로젝트 · 팀 · 폴더 · 프�
   await p.context().close()
 })
 
-test('F-NAV-02 휴대폰 390(어두운): 홈 · 채팅 · 프로젝트 · 팀 · 폴더 · 프로세스 — 「프로세스」를 누르면 알약 안으로 들어와 켜진다', async ({ browser }) => {
+test('F-NAV-02 휴대폰 390(어두운): 홈 · 채팅 · 프로젝트 · 팀 · 지식 · 프로세스 · 데이터 — 「프로세스」를 누르면 알약 안으로 들어와 켜진다', async ({ browser }) => {
   const p = await open(browser, PHONE, { theme: 'dark' })
   await p.goto('/chat')
   await expect(nav(p)).toBeVisible({ timeout: 30000 })
-  await expect.poll(() => labels(p)).toEqual(['홈', '채팅', '프로젝트', '팀', '지식', '프로세스'])
+  await expect.poll(() => labels(p)).toEqual(['홈', '채팅', '프로젝트', '팀', '지식', '프로세스', '데이터'])
   expect(await p.evaluate(() => document.documentElement.dataset.theme)).toBe('dark')
-  // six tabs do not fit 390: the pill slides (2026-11-18 rule) rather than squeezing the labels
+  // seven tabs do not fit 390: the pill slides (2026-11-18 rule) rather than squeezing the labels
   expect(await nav(p).evaluate((el) => el.scrollWidth > el.clientWidth + 8)).toBe(true)
   await shot(p, 'f-nav-02-phone-chat')
   // a full pill scrolls sideways (2026-11-18 design rule) — the last tab is reached by scrolling, not squeezed
@@ -132,14 +135,14 @@ test('F-NAV-02 휴대폰 390(어두운): 홈 · 채팅 · 프로젝트 · 팀 ·
   await p.context().close()
 })
 
-test('F-NAV-03 영어 화면: Chat · Projects · Team · Knowledge · Processes(「팀」도 영어로 · 「지식」은 예전 「폴더」)', async ({ browser }) => {
+test('F-NAV-03 영어 화면: Chat · Projects · Team · Knowledge · Processes · Data(「팀」도 영어로 · 「지식」은 예전 「폴더」)', async ({ browser }) => {
   await S.api(HY.token, '/me/lang', { method: 'PUT', body: { lang: 'en' } })
   try {
     const p = await open(browser, PC, { lang: 'en' })
     await p.goto('/chat')
     await expect(nav(p)).toBeVisible({ timeout: 30000 })
-    await expect.poll(() => labels(p), { timeout: 15000 }).toEqual(['Chat', 'Projects', 'Team', 'Knowledge', 'Processes'])
-    expect(await ids(p)).toEqual(['chat', 'project', 'team', 'folders', 'routine'])
+    await expect.poll(() => labels(p), { timeout: 15000 }).toEqual(['Chat', 'Projects', 'Team', 'Knowledge', 'Processes', 'Data'])
+    expect(await ids(p)).toEqual(['chat', 'project', 'team', 'folders', 'routine', 'data'])
     await shot(p, 'f-nav-03-pc-english')
     expect(p.errors).toEqual([])
     await p.context().close()
@@ -163,6 +166,19 @@ test('F-NAV-04 「프로세스」가 여는 화면의 제목도 「프로세스�
     await expect(list.getByText('루틴')).toHaveCount(0)
     await expect(list.getByText('아직 진행한 프로세스가 없어요', { exact: false })).toBeVisible()
     await shot(p, `f-nav-04-${name}-process-title`)
+    expect(p.errors).toEqual([])
+    await p.context().close()
+  }
+})
+
+test('F-NAV-05 「데이터」는 맨 끝 — 그 화면을 열 수 없는 사람의 메뉴에는 없고, 주소로 열면 「프로세스」가 켜진다', async ({ browser }) => {
+  for (const opts of [PC, PHONE]) {
+    const p = await open(browser, opts, { data: false })
+    await p.goto('/chat')
+    await expect.poll(() => ids(p), { timeout: 30000 }).toEqual([...(opts === PHONE ? ['home'] : []), 'chat', 'project', 'team', 'folders', 'routine'])
+    await p.goto('/data')
+    await expect(proc(p)).toHaveClass(/\bon\b/, { timeout: 15000 })
+    await expect(nav(p).locator('button[data-tab="data"]')).toHaveCount(0)
     expect(p.errors).toEqual([])
     await p.context().close()
   }

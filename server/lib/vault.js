@@ -112,6 +112,11 @@ async function dekFor(userId) {
 
 // ---------- items ----------
 const aadOf = (userId, kind, site) => `item:${userId}:${kind}:${site}`
+// One secret kept beside the thing it belongs to (a company's database address — lib/sor/db.js), under a data key of its own: ownerId is the
+// row's id, so rotating the keyring covers it like everybody's
+export async function sealFor(ownerId, text, purpose) { const { dek, version } = await dekFor(ownerId); return `v${version}.${seal(dek, Buffer.from(text), `${purpose}:${ownerId}`)}` }
+export async function openFor(ownerId, blob, purpose) { const { dek } = await dekFor(ownerId); return open(dek, String(blob).replace(/^v\d+\./, ''), `${purpose}:${ownerId}`).toString('utf8') }
+
 export const normSite = (s) => String(s || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0]
 const digits = (s) => String(s || '').replace(/\D/g, '')
 

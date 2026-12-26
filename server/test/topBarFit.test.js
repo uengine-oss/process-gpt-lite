@@ -13,12 +13,13 @@ import { rowOf, rowFits } from '../../src/appWindow.js'
 // Korean and 88px in English, became the round magnifier, 48px): Korean 212, English 243 (measured in a browser,
 // openspec/changes/landscape-search-icon/e2e/results/lsi-02-widths.txt)
 const LANG = {
-  ko: { want: 373, group: 212, tabs: [['채팅', 66], ['프로젝트', 92], ['팀', 52], ['지식', 66], ['프로세스', 92]], msg: 96 },
+  // (「데이터」 79 · 「Data」 72 at the end since 2026-12-27, change process-system-of-record — measured by F-HTO-00, hto-measure-after.json)
+  ko: { want: 452, group: 212, tabs: [['채팅', 66], ['프로젝트', 92], ['팀', 52], ['지식', 66], ['프로세스', 92], ['데이터', 79]], msg: 96 },
   // the Korean bar measured before change header-tabs-no-overlap (HTO-U-01 — the 「검색」 word pill then)
   ko_before: { want: 373, group: 230, tabs: [['채팅', 66], ['프로젝트', 92], ['팀', 52], ['지식', 66], ['프로세스', 92]], msg: 96 },
   // (the English tabs since change folders-to-knowledge, 2026-12-10: 「Folders」 became 「Knowledge」, 26px wider — measured in a browser,
   // openspec/changes/folders-to-knowledge/e2e/results/f-knw-05-tab-widths.json)
-  en: { want: 477, group: 243, tabs: [['Chat', 73], ['Projects', 96], ['Team', 77], ['Knowledge', 116], ['Processes', 111]], msg: 126 },
+  en: { want: 549, group: 243, tabs: [['Chat', 73], ['Projects', 96], ['Team', 77], ['Knowledge', 116], ['Processes', 111], ['Data', 72]], msg: 126 },
   // the English tabs measured before change header-tabs-no-overlap (HTO-U-01 — the rule before it, with the tabs of that day)
   en_before: { want: 451, group: 282, tabs: [['Chat', 72], ['Projects', 96], ['Team', 77], ['Folders', 91], ['Processes', 110]], msg: 126 },
 }
@@ -30,7 +31,7 @@ const boundsAt = (W, lang, lefts = [HOME]) => segBounds({ bar: { left: 0, right:
 const before = (W, lang, center = W / 2) => ({ left: center - LANG[lang].want / 2, right: center + LANG[lang].want / 2 })
 const after = (W, lang, center = W / 2, lefts) => segPlace({ center, ...boundsAt(W, lang, lefts), want: LANG[lang].want })
 const cross = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left))
-// the 「프로세스」 tab's box: the pill's last tab (2px in from its right end, when the pill shows all of it)
+// the last tab's box (「데이터」; 「프로세스」 before 2026-12-27) (2px in from its right end, when the pill shows all of it)
 const lastTab = (pill, lang) => ({ left: pill.right - 2 - LANG[lang].tabs.at(-1)[1], right: pill.right - 2 })
 
 test('HTO-U-01 고치기 전 규칙 — 가운데에만 두면 한국어는 761~864, 영문은 761~1046 에서 알약이 「메시지」 밑에 든다(측정과 같다)', () => {
@@ -59,24 +60,24 @@ test('HTO-U-02 고친 규칙 — 761~2400 의 모든 폭 × 한 · 영: 알약�
       else assert.equal(p.w, LANG[lang].want, `${lang} ${W}: 다 보임`)
     }
   }
-  // Korean slides at most (never scrolls from 761 up); English scrolls only where its tabs are wider than the room: 761~815 (761~854 with the
+  // Korean slides at most (never scrolls from 761 up); English scrolls only where its tabs are wider than the room: 761~887 (761~815 before 「Data」; 761~854 with the
   // 「Search」 word pill, before change landscape-search-icon; 761~828 with 「Folders」 — 「Knowledge」 is 26px wider, change folders-to-knowledge)
   assert.deepEqual(scrolls.ko, [])
-  assert.deepEqual([scrolls.en[0], scrolls.en.at(-1), scrolls.en.length], [761, 815, 55])
+  assert.deepEqual([scrolls.en[0], scrolls.en.at(-1), scrolls.en.length], [761, 887, 127])
 })
 
-test('HTO-U-03 사용자 상황(한국어 768 세로 · 800 가로) — 알약이 왼쪽으로 비켜 다 보이고, 「프로세스」는 「메시지」 앞에서 끝난다', () => {
+test('HTO-U-03 사용자 상황(한국어 768 세로 · 800 가로) — 알약이 왼쪽으로 비켜 다 보이고, 마지막 탭은 「메시지」 앞에서 끝난다', () => {
   for (const W of [768, 800]) {
     const p = after(W, 'ko')
     assert.equal(p.scroll, false)
-    assert.equal(p.w, 373)
+    assert.equal(p.w, 452)
     // slid left by what it overlapped plus the gap: its right end 8px before 「메시지」
     assert.equal(p.right, msgAt(W, 'ko').left - SEG_GAP)
     assert.ok(p.left < before(W, 'ko').left, `${W}: 왼쪽으로`)
     assert.ok(p.left > HOME.right + SEG_GAP, `${W}: Home 과 떨어짐`)
     assert.equal(cross(lastTab(p, 'ko'), msgAt(W, 'ko')), 0)
   }
-  // English 768: the room (390) is narrower than the tabs (477): the room's width, scrolling, the last tab cut but shown
+  // English 768: the room (429) is narrower than the tabs (549): the room's width, scrolling, 「Processes」 cut but shown (「Data」 is past the edge)
   const e = after(768, 'en')
   assert.equal(e.scroll, true)
   assert.equal(e.w, boundsAt(768, 'en').to - boundsAt(768, 'en').from)
@@ -85,22 +86,22 @@ test('HTO-U-03 사용자 상황(한국어 768 세로 · 800 가로) — 알약�
   assert.ok(e.w - firstFour > 8 && e.w - firstFour < LANG.en.tabs[4][1], `Processes 가 ${e.w - firstFour}px 보임`)
 })
 
-test('HTO-U-04 회귀 — 가운데에 8px 띄우고 들어가는 곳은 그대로(한국어 845~2400, 영문 1011~2400 — 검색 돋보기로 오른쪽 묶음이 좁아짐(전에는 881 · 1089), 넓은 화면의 왼쪽 칸 옆 가운데), 맞닿는 곳은 8px 까지만 비킨다', () => {
+test('HTO-U-04 회귀 — 가운데에 8px 띄우고 들어가는 곳은 그대로(한국어 924~2400, 영문 1083~2400 — 「데이터」가 생기기 전에는 845 · 1011, 넓은 화면의 왼쪽 칸 옆 가운데), 맞닿는 곳은 8px 까지만 비킨다', () => {
   for (const lang of ['ko', 'en']) {
-    for (let W = lang === 'ko' ? 845 : 1011; W <= 2400; W++) {
+    for (let W = lang === 'ko' ? 924 : 1083; W <= 2400; W++) {
       const p = after(W, lang)
       const b = before(W, lang)
       assert.ok(Math.abs(p.left - b.left) < 1e-9 && Math.abs(p.right - b.right) < 1e-9 && !p.scroll, `${lang} ${W}`)
     }
-    // where it does not cross 「메시지」 but touches it (ko 829~844, en 995~1010): it moves left only to keep the 8px
-    for (let W = lang === 'ko' ? 829 : 995; W < (lang === 'ko' ? 845 : 1011); W++) {
+    // where it does not cross 「메시지」 but touches it (ko 908~923, en 1067~1082): it moves left only to keep the 8px
+    for (let W = lang === 'ko' ? 908 : 1067; W < (lang === 'ko' ? 924 : 1083); W++) {
       const shift = before(W, lang).left - after(W, lang).left
       assert.ok(shift > 0 && shift <= SEG_GAP, `${lang} ${W}: ${shift}px`)
     }
   }
   // 1440 with Home's column (420px) beside the chat: the pill over the chat's middle (MainView chatCenter), as before
   const c = 420 + (1440 - 420) / 2
-  assert.deepEqual(after(1440, 'ko', c), { left: c - 186.5, right: c + 186.5, w: 373, scroll: false })
+  assert.deepEqual(after(1440, 'ko', c), { left: c - 226, right: c + 226, w: 452, scroll: false })
 })
 
 test('HTO-U-05 접힌 목록 단추(「≡ 프로젝트」, 72px 에서 시작)도 왼쪽 단추 — 알약은 그 오른쪽 8px 부터', () => {
