@@ -8,7 +8,7 @@ import path from 'node:path'
 import { startStack, REPO } from '../../lib/localStack.js'
 
 const HERE = fs.existsSync(path.join(REPO, 'src/components/board/RefField.vue')) && fs.existsSync(path.join(REPO, 'server/lib/sor/index.js')) && fs.existsSync(path.join(REPO, 'e2e/lib/fakeCompletion.js'))
-const TENANT = 'sor-test-refs'
+const TENANT = 'sor-test-ui' // (one server config per worker: the same company as company-data.spec.js)
 process.env.PRO_TENANT_ID = TENANT; process.env.PRO_BACKGROUND = '0'
 test.describe.configure({ mode: 'serial', timeout: 180_000 })
 test.skip(!HERE, '고르는 칸(process-board-case-flow D16)이 아직 없는 코드')
@@ -52,7 +52,7 @@ test.afterAll(async () => {
   fs.mkdirSync(path.join(REPO, 'e2e/reports'), { recursive: true }); fs.writeFileSync(path.join(REPO, 'e2e/reports', `bff-${TENANT}.log`), S.logs.join(''))
   const ids = [SEO, GARAM].filter(Boolean).map((p) => p.id)
   await W?.clean(); await S.q('delete from auth.users where id::text = any($1)', [ids]).catch(() => {})
-  await S.stop(); await FC?.close(); await W?.pool.end().catch(() => {})
+  await S.stop(); await FC?.close();
 })
 async function open(browser, who, opts, url) {
   const ctx = await browser.newContext({ ...opts, baseURL: S.web, colorScheme: 'light' })

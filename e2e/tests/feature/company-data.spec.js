@@ -58,7 +58,7 @@ test.afterAll(async () => {
   const ids = [SEO, GARAM].filter(Boolean).map((p) => p.id)
   await W?.clean(); await S.q('drop schema if exists sor_ui_far cascade').catch(() => {})
   await S.q('delete from auth.users where id::text = any($1)', [ids]).catch(() => {})
-  await S.stop(); model.close(); await W?.pool.end().catch(() => {})
+  await S.stop(); model.close();
 })
 async function open(browser, who, opts, url, { theme = 'light', lang = 'ko' } = {}) {
   const ctx = await browser.newContext({ ...opts, baseURL: S.web, colorScheme: theme })
