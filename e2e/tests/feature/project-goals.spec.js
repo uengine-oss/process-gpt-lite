@@ -4,9 +4,9 @@
 //   F-PGO-02 펼친 화면: 관점 셋 · 줄 일곱의 주판, AI 가 찾은 근거를 「확인」하면 단계 이름이 바뀜 · 「아니에요」는 그 제안을 거둠
 //   F-PGO-03 직접 체크 · 체크 풀기 · 바뀐 기록의 되돌리기 · 목표 고치기
 //   F-PGO-04 대화 한 번 뒤 방에 칩 「목표 · 확인할 것 …」 → 「목표 보기」 → 지금 값 확인 · 근거의 메시지로 감 · 「체크를 풀까요?」
-//   F-PGO-05 함께하는 사람: 다 읽지만 확인 · 고치기 · 바깥 찾기 없음, 서버도 403
+//   F-PGO-05 함께하는 사람: 읽지만(메일에서 옮긴 구절은 빼고 「주인만 열 수 있어요」) 확인 · 고치기 · 바깥 찾기 없음, 서버도 403
 //   F-PGO-06 멈춘 줄: 회사 스킬 「써 보기」(입력창에만) → 바깥에 보낼 말 확인 · 이름은 거절 · 고친 말만 나감 → 라이선스 없는 것은 못 가져옴 →
-//            확인 대화상자 → 저장소의 그 폴더만 가져옴
+//            확인 대화상자(공개 범위는 구성원, 처음에는 나뿐) → 저장소의 파일만 가져옴
 //   F-PGO-07 자판만으로: 더미 → 전체 보기 → 화살표 → 확인 → Escape, 초점이 돌아옴
 //   F-PGO-08 휴대폰 390(밝은): 패널 · 줄 아래 펼침 · 옆으로 넘치지 않음
 //   F-PGO-09 밤 테마(PC · 휴대폰): 글이 배경보다 또렷함
@@ -115,15 +115,15 @@ function answerLlm(b) {
 }
 
 // ---- the outside directory's skills and the GitHub they are in ----
-const REPO_OUT = 'example-org/agent-skills'
+const REPO_OUT = 'example-org/value-one-pager'
 const SKILL_MD = '---\nname: value-one-pager\ndescription: Write a one-page value case\n---\n# One pager\n\n1. Name the problem.\n2. Put the numbers next to it.\n'
 const OUTSIDE = {
-  skills: [
-    { name: 'value-one-pager', author: 'example-org', description: '이득을 숫자로 적어 한 장으로 정리해요 <img src=x onerror="window.__pwned=1">', license: 'MIT', licenseSource: 'repository', githubUrl: `https://github.com/${REPO_OUT}/tree/main/skills/value-one-pager`, updatedAt: '1764547200', stars: 3 },
-    { name: 'pitch-writer', author: 'someone', description: '설득하는 글을 써요', license: null, githubUrl: 'https://github.com/someone/pitch-writer', updatedAt: '1764547200', stars: 9000 },
-    { name: 'deck-helper', author: 'third-org', description: '발표 자료를 만들어요', license: 'Proprietary', githubUrl: 'https://github.com/third-org/deck-helper', updatedAt: '1764547200', stars: 10 },
+  repos: [
+    { name: 'value-one-pager', owner: { login: 'example-org' }, description: '이득을 숫자로 적어 한 장으로 정리해요 <img src=x onerror="window.__pwned=1">', license: { spdx_id: 'MIT' }, html_url: `https://github.com/${REPO_OUT}`, pushed_at: '2026-12-01T00:00:00Z', stargazers_count: 3 },
+    { name: 'pitch-writer', owner: { login: 'someone' }, description: '설득하는 글을 써요', license: null, html_url: 'https://github.com/someone/pitch-writer', pushed_at: '2026-12-01T00:00:00Z', stargazers_count: 9000 },
+    { name: 'deck-helper', owner: { login: 'third-org' }, description: '발표 자료를 만들어요', license: { spdx_id: 'AGPL-3.0' }, html_url: 'https://github.com/third-org/deck-helper', pushed_at: '2026-12-01T00:00:00Z', stargazers_count: 10 },
   ],
-  raw: { [`/${REPO_OUT}/main/skills/value-one-pager/SKILL.md`]: SKILL_MD },
+  raw: { [`/${REPO_OUT}/HEAD/SKILL.md`]: SKILL_MD },
 }
 
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms))
@@ -169,7 +169,7 @@ test.beforeAll(async ({ browser }) => {
     res.end()
   }))
   GH = await startFakeGithub({ port: freePort(8975, 10) })
-  GH.repo(REPO_OUT, { description: 'sample skills', files: { 'README.md': '# skills\n', LICENSE: 'MIT License\n', 'skills/value-one-pager/SKILL.md': SKILL_MD, 'skills/value-one-pager/template.md': '# 한 장 자료\n', 'skills/other/SKILL.md': '---\nname: other\ndescription: other\n---\n' } })
+  GH.repo(REPO_OUT, { description: 'a sample skill', files: { 'README.md': '# value-one-pager\n', LICENSE: 'MIT License\n', 'SKILL.md': SKILL_MD, 'template.md': '# 한 장 자료\n' } })
   S = await startStack({ tenant: TENANT, apiFrom: PORTS[0], webFrom: PORTS[1], env: {
     PRO_LLM_BASE_URL: `http://127.0.0.1:${llmPort}/v1`, PRO_LLM_API_KEY: 'fake', PRO_LLM_KEYS: 'off',
     PRO_LLM_MODEL: 'main-fake', PRO_LLM_FAST_MODEL: 'fast-fake', PRO_LLM_FRONT_MODEL: 'front-fake', PRO_LLM_ODDS_MODEL: 'fast-fake',
@@ -245,7 +245,9 @@ const wire = (g, key) => g.wires.find((w) => w.key === key)
 const wrow = (p, title) => T(p, 'abacus-row').filter({ has: p.locator('.wn', { hasText: new RegExp(`^${title}$`) }) })
 const chk = (p, text) => T(p, 'goal-check').filter({ hasText: text })
 // the project some weeks on, put into the database directly: levels reached and when (the days a wire stood still cannot be waited for here)
-async function weeksOn() {
+// mail: one more check found in the mail the project started from
+const FROM_MAIL = '납기는 1월 말까지로 부탁드려요'
+async function weeksOn({ mail = false } = {}) {
   const g = await stored()
   const [m2] = await S.q(`select id from pro_messages where thread_id=$1 and content->>'text'=$2`, [PRJ, SAID.who])
   const reach = { opportunity: 2, stakeholders: 3, requirements: 4, result: 2, work: 3, team: 3, way: 2 }
@@ -258,6 +260,7 @@ async function weeksOn() {
   delete agree[0].manual
   Object.assign(agree[0], { state: 'done', by: 'person', who: HY.id, evidence: { messageId: m2.id, text: '결정은 구매팀장이 하고' } })
   Object.assign(agree[1], { state: 'proposed', by: 'assistant', evidence: { messageId: m2.id, text: '실제로 쓰는 사람은 영업팀과 생산팀이에요' } })
+  if (mail) Object.assign(agree[2], { state: 'proposed', by: 'assistant', evidence: { mail: '99999999-2222-4333-8444-555555555555', text: FROM_MAIL } })
   g.goals[0].kpi.now = 2.2
   g.change = { kind: 'edit', by: 'person', who: HY.id, at: new Date().toISOString(), text: '목표를 고쳤어요', prevId: null }
   await S.q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,'system','note',$2,clock_timestamp())`, [PRJ, { projectGoals: g }])
@@ -310,6 +313,13 @@ test('F-PGO-01 빈 프로젝트: 질문 → 이해한 것 → 정하기 → 패�
   expect(calls.draft.at(-1)).toContain('건너뜀')
   await expect(T(p, 'recap-goal')).toHaveCount(2)
   await expect(T(p, 'recap-wire')).toHaveCount(7)
+  // what was found is said as what confirming would bring, not as reached — and where it goes
+  const rw = (name) => T(p, 'recap-wire').filter({ has: p.locator('dt', { hasText: new RegExp(`${name}$`) }) })
+  await expect(rw('이해관계자')).toContainText('첫 단계 전')
+  await expect(rw('이해관계자').locator('[data-test="recap-if"]')).toHaveText('✦ 확인하면 1단계 「누구인지 앎」')
+  await expect(rw('기회')).toContainText('확인할 것 1개')
+  await expect(rw('기회').locator('[data-test="recap-if"]')).toHaveCount(0)
+  await expect(T(p, 'recap-found')).toContainText('근거를 찾은 체크 4개는 정한 뒤 「확인할 것」으로 보여요')
   await shot(p, 'f-pgo-01-recap')
   // nothing is kept yet
   expect((await stored())?.goals || []).toEqual([])
@@ -450,7 +460,7 @@ test('F-PGO-04 대화 뒤의 칩 → 지금 값 확인 · 근거로 가기 · �
 })
 
 test('F-PGO-05 함께하는 사람은 읽기만', async ({ browser }) => {
-  await weeksOn()
+  await weeksOn({ mail: true })
   const p = await open(browser, HR, DESK)
   const g = await panel(p)
   await expect(g).toHaveAttribute('data-owner', '0')
@@ -458,6 +468,12 @@ test('F-PGO-05 함께하는 사람은 읽기만', async ({ browser }) => {
   await g.locator('[data-test="goals-open"]').click()
   await wrow(p, '이해관계자').click()
   await expect(chk(p, '영업팀과 구매팀이')).toContainText('주인이 확인해요')
+  // words from the mail are its owner's: said whose, never shown — what was said in the room is quoted as ever
+  await expect(chk(p, '구매팀장이 걱정하는 점마다').locator('[data-test="goal-check-owner-mail"]')).toHaveText('메일에서 찾은 근거 — 주인만 열 수 있어요')
+  await expect(chk(p, '영업팀과 구매팀이').locator('[data-test="goal-check-quote"]')).toBeVisible()
+  await expect(T(p, 'goals-sheet')).not.toContainText(FROM_MAIL)
+  expect(JSON.stringify(await S.api(HR.token, `/threads/${PRJ}/goals`))).not.toContain(FROM_MAIL)
+  expect(JSON.stringify(await S.api(HY.token, `/threads/${PRJ}/goals`))).toContain(FROM_MAIL)
   await expect(T(p, 'goals-readonly')).toBeVisible()
   for (const x of ['goal-check-confirm', 'goal-check-reject', 'goal-check-check', 'goal-check-uncheck', 'goal-edit', 'goal-add', 'goals-revert']) await expect(T(p, x), x).toHaveCount(0)
   await shot(p, 'f-pgo-05-member')
@@ -500,8 +516,8 @@ test('F-PGO-06 멈춘 줄: 회사 스킬 → 바깥에 보낼 말 확인 → 후
   await T(p, 'goal-words-send').click()
   await expect(T(p, 'goal-sent')).toHaveText('one pager value case')
   const went = outLog()
-  expect(went[0]).toEqual({ url: 'https://skillsmp.com/api/v1/skills/search?q=one%20pager%20value%20case', method: 'GET', headers: ['Accept', 'User-Agent'], body: null })
-  expect(went.slice(1).every((x) => x.url.startsWith('https://raw.githubusercontent.com/example-org/agent-skills/main/skills/value-one-pager/SKILL.md'))).toBe(true)
+  expect(went[0]).toEqual({ url: 'https://api.github.com/search/repositories?per_page=20&q=one%20pager%20value%20case%20topic%3Aagent-skills', method: 'GET', headers: ['Accept', 'User-Agent'], body: null })
+  expect(went.slice(1).map((x) => x.url)).toEqual(['https://raw.githubusercontent.com/example-org/value-one-pager/HEAD/SKILL.md'])
   const cand = (name) => T(p, 'goal-outside-skill').filter({ has: p.locator('b', { hasText: new RegExp(`^${name}$`) }) })
   await expect(T(p, 'goal-outside-skill')).toHaveCount(3)
   // a stranger's markup is only text
@@ -518,6 +534,7 @@ test('F-PGO-06 멈춘 줄: 회사 스킬 → 바깥에 보낼 말 확인 → 후
   // the confirmation: Escape closes only it, and nothing was brought in
   await cand('value-one-pager').locator('[data-test="goal-import"]').click()
   await expect(T(p, 'goal-import-sheet')).toContainText('MIT')
+  await expect(T(p, 'goal-import-sheet')).toContainText('공개 범위는 「구성원」이고, 처음 구성원은 나뿐이에요')
   await shot(p, 'f-pgo-06-import-confirm')
   await p.keyboard.press('Escape')
   await expect(T(p, 'goal-import-sheet')).toHaveCount(0)
@@ -529,14 +546,19 @@ test('F-PGO-06 멈춘 줄: 회사 스킬 → 바깥에 보낼 말 확인 → 후
   await expect(T(p, 'goal-import-done')).toBeVisible({ timeout: 60_000 })
   await shot(p, 'f-pgo-06-imported')
   const [f] = await got()
-  expect(f.settings.origin).toMatchObject({ full: REPO_OUT, dir: 'skills/value-one-pager', state: 'done' })
+  expect(f.settings.origin).toMatchObject({ full: REPO_OUT, state: 'done' })
   const names = fs.readdirSync(f.repo_path).filter((x) => x !== '.git').sort()
-  expect(names, '그 폴더와 저장소의 라이선스만 온다').toEqual(['LICENSE', 'SKILL.md', 'template.md'])
-  // nobody else sees it until its owner shares it
-  const theirs = await S.api(HR.token, '/folders')
-  expect((theirs.folders || theirs).some((x) => x.slug === f.slug)).toBe(false)
+  expect(names).toEqual(['LICENSE', 'README.md', 'SKILL.md', 'template.md'])
+  // what the dialog said: a skill open to its members, who are its importer alone — nobody else can open it
+  expect([f.kind, f.settings.skill_audience]).toEqual(['skill', 'members'])
+  expect((await S.q('select principal_id, role from pro_folder_members where folder_id=$1', [f.id]))).toEqual([{ principal_id: HY.id, role: 'owner' }])
+  expect((await S.api(HR.token, `/folders/${f.slug}`).catch((x) => x)).status).toBe(403)
   await T(p, 'goal-import-done').click()
   await expect(p).toHaveURL(new RegExp(`/folders/${f.slug}$`))
+  // a member added sees it (the dialog's other half), and gone again for the tests after this one
+  await S.api(HY.token, `/folders/${f.slug}/members`, { method: 'POST', body: { id: HR.id, role: 'runner' } })
+  await S.api(HR.token, `/folders/${f.slug}`)   // (throws when refused)
+  await S.q(`delete from pro_folder_members where folder_id=$1 and principal_id=$2`, [f.id, HR.id])
   // 「써 보기」: into the composer, not sent
   const n = async () => (await S.q(`select count(*)::int as n from pro_messages where thread_id=$1 and role='user'`, [PRJ]))[0].n
   const before = await n()

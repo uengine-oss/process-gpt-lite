@@ -90,7 +90,7 @@ const revert = (h) => run(`h:${h.id}`, () => app.revertGoals(threadId, { rowId: 
           <div v-else class="gr" data-test="goal" :data-id="g.id">
             <div class="g1"><GoalLine :goal="g" :milestones="milestones" /><button v-if="canEdit" class="ln ed" data-test="goal-edit" @click="editing = g.id; err = ''"><span>고치기</span><span class="sr" data-no-i18n>{{ g.title }}</span></button></div>
             <div v-if="kpiAsks(g)" class="kp" data-test="goal-kpi-ask">
-              <p class="quote"><b data-no-i18n>{{ en ? `Is it ${kpiText(g.kpi.proposed.now, g.kpi.unit)} now?` : `지금은 ${kpiText(g.kpi.proposed.now, g.kpi.unit)}인가요?` }}</b><span v-if="g.kpi.proposed.evidence?.text" class="q" data-no-i18n>“{{ g.kpi.proposed.evidence.text }}”</span>
+              <p class="quote"><b data-no-i18n>{{ en ? `Is it ${kpiText(g.kpi.proposed.now, g.kpi.unit)} now?` : `지금은 ${kpiText(g.kpi.proposed.now, g.kpi.unit)}인가요?` }}</b><span v-if="g.kpi.proposed.evidence?.text" class="q" data-no-i18n>“{{ g.kpi.proposed.evidence.text }}”</span><span v-else-if="g.kpi.proposed.evidence?.ownerOnly" class="q" data-test="goal-kpi-owner-mail">메일에서 찾은 근거 — 주인만 열 수 있어요</span>
                 <button v-if="canGo(g.kpi.proposed.evidence)" class="ln" @click="go(g.kpi.proposed.evidence)">말한 곳 보기</button></p>
               <div class="acts"><template v-if="canEdit"><button class="b press" :disabled="!!busy" data-test="goal-kpi-reject" @click="kpi(g, 'reject')">아니에요</button><button class="b go press" :disabled="!!busy" data-test="goal-kpi-confirm" @click="kpi(g, 'confirm')">확인</button></template><small v-else class="q">주인이 확인해요</small></div>
             </div>

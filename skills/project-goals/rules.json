@@ -28,7 +28,7 @@
   "outsideShow": 4,
   "bodies": 5,
   "bodyChars": 6000,
-  "sources": ["skillsmp", "github"],
+  "sources": ["github"],
   "trustedOwners": ["anthropics"],
   "licenses": ["MIT", "MIT License", "Apache-2.0", "Apache License 2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "CC0-1.0", "CC-BY-4.0", "0BSD", "Unlicense"],
   "interview": [

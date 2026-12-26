@@ -5,7 +5,8 @@
 //   3 what the outside directory has: words of strangers — shown as plain text, where it comes from, its licence; one without a licence is
 //     only opened on GitHub
 //   4 「가져오기」 → a confirmation → the app's own 「GitHub 주소로 폴더 만들기」 (POST /folders/github, one snapshot, its type decided by its
-//     content — server lib/folders/gitImport.js): the files come in, nothing runs, and it is this person's alone until they share it
+//     content — server lib/folders/gitImport.js): the files come in, nothing runs, its audience is its members (구성원), who are this person
+//     alone until they add someone; the whole company is a separate step (「전사에 공유」)
 import { computed, onBeforeUnmount, ref } from 'vue'
 import Icon from '../Icon.vue'
 import SheetShell from './SheetShell.vue'
@@ -143,7 +144,7 @@ function openSkill(slug) { close(); router.push(`/folders/${slug}`) }
         <dt>라이선스</dt><dd data-no-i18n>{{ ask.license }}</dd>
       </dl>
       <p class="note warn"><Icon name="alert" :size="13" />회사에서 확인하지 않은 바깥 자료예요.</p>
-      <p class="note"><Icon name="lock" :size="13" />스크립트는 실행하지 않고 파일만 가져와요. 가져온 것은 나만 볼 수 있고, 공유는 따로 해요.</p>
+      <p class="note"><Icon name="lock" :size="13" />스크립트는 실행하지 않고 파일만 가져와요. 공개 범위는 「구성원」이고, 처음 구성원은 나뿐이에요. 내가 구성원을 더하면 그 사람도 보고, 권한에 따라 쓸 수 있어요. 회사 전체 공유는 따로 해요.</p>
       <p v-if="importErr" class="bad" role="alert" data-test="goal-import-error">{{ importErr }}</p>
       <template #foot><span class="fsp" /><button class="b lg press" :disabled="!!busy" data-test="goal-import-cancel" @click="ask = null">취소</button><button class="b lg go press" :disabled="!!busy" data-test="goal-import-ok" @click="take"><span v-if="busy" class="spin" />{{ busy ? '보내는 중…' : '가져오기' }}</button></template>
     </SheetShell>

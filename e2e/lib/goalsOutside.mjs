@@ -1,7 +1,7 @@
 // Loaded into a test's own BFF before it starts (NODE_OPTIONS=--import=<this file>): the outside skill directories of 「프로젝트 목표」
 // (server lib/skillFinder.js) answered from a file instead of the internet. Every request that would have left is written down
 // (GOALS_OUTSIDE_LOG, one JSON a line: url, header names) — the test reads what really went out.
-//   GOALS_OUTSIDE_FILE: {skills: [skillsmp.com's own shape], raw: {<raw.githubusercontent.com path>: text}, status?}
+//   GOALS_OUTSIDE_FILE: {repos: [items of GitHub's repository search], raw: {<raw.githubusercontent.com path>: text}, status?}
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -17,8 +17,8 @@ if (file) {
     const u = new URL(url)
     fs.appendFileSync(log, `${JSON.stringify({ url: u.href, method: init.method || 'GET', headers: Object.keys(init.headers || {}), body: init.body ?? null })}\n`)
     const x = JSON.parse(fs.readFileSync(file, 'utf8'))
-    if (u.hostname === SF.HOSTS.skillsmp) return new Response(JSON.stringify({ success: true, data: { skills: x.skills } }), { status: x.status || 200 })
+    if (u.hostname === SF.HOSTS.github) return new Response(JSON.stringify({ items: x.repos }), { status: x.status || 200 })
     if (u.hostname === SF.HOSTS.raw) { const t = x.raw[decodeURIComponent(u.pathname)]; return new Response(t ?? 'not found', { status: t === undefined ? 404 : 200 }) }
-    return new Response(JSON.stringify({ items: [] }), { status: 200 })
+    return new Response('no stand-in for this host', { status: 500 })
   }
 }

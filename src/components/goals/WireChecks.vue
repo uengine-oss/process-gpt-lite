@@ -1,6 +1,6 @@
 <script setup>
 // The checkpoints of a level: confirmed (who, and where it was said) · found by the AI (its words quoted — the owner's 「확인」 · 「아니에요」) ·
-// not yet (the owner's 「직접 체크」). A confirmed one the owner can take back; one the AI thinks no longer holds asks the same way.
+// not yet (the owner's 「직접 체크」). Found in the mail the project started from: its words are the owner's only (the server leaves them out). A confirmed one the owner can take back; one the AI thinks no longer holds asks the same way.
 import { ref } from 'vue'
 import Icon from '../Icon.vue'
 import { useGoals } from './ctx.js'
@@ -43,6 +43,7 @@ async function act(c, action) {
           <p v-if="kind(c) === 'back'" class="note warn"><Icon name="alert" :size="13" />이제는 아닐 수도 있어요</p>
           <blockquote v-if="evOf(c)?.text" class="quote"><span data-no-i18n data-test="goal-check-quote">“{{ evOf(c).text }}”</span>
             <button v-if="canGo(evOf(c))" class="ln src" data-test="goal-check-where" @click="go(evOf(c))"><Icon :name="evOf(c).mail ? 'mail' : 'chat'" :size="12" />{{ whereOf(evOf(c)) }}</button><small v-else class="src" data-no-i18n>{{ whereOf(evOf(c)) }}</small></blockquote>
+          <p v-else-if="evOf(c)?.ownerOnly" class="quote own" data-test="goal-check-owner-mail"><Icon name="mail" :size="13" /><span>메일에서 찾은 근거 — 주인만 열 수 있어요</span></p>
           <div class="acts">
             <small class="q">{{ !canEdit ? 'AI가 찾은 근거예요. 주인이 확인해요' : kind(c) === 'back' ? 'AI가 찾은 근거예요. 체크를 풀까요?' : 'AI가 찾은 근거예요. 맞나요?' }}</small>
             <!-- (one that may hold no more: the server's confirm takes the check off, its reject keeps it) -->
@@ -58,9 +59,10 @@ async function act(c, action) {
         </template>
         <template v-else-if="c.state === 'done'">
           <small class="by"><span data-no-i18n data-test="goal-check-by">{{ byOf(c) }}</span>
-            <button v-if="c.evidence?.text" class="ln" :aria-expanded="shown === c.id" data-test="goal-check-evidence" @click="shown = shown === c.id ? null : c.id">근거</button>
+            <button v-if="c.evidence?.text || c.evidence?.ownerOnly" class="ln" :aria-expanded="shown === c.id" data-test="goal-check-evidence" @click="shown = shown === c.id ? null : c.id">근거</button>
             <button v-if="canEdit" class="ln" :disabled="!!busy" data-test="goal-check-uncheck" @click="act(c, 'uncheck')">체크 풀기</button></small>
-          <blockquote v-if="shown === c.id" class="quote"><span data-no-i18n data-test="goal-check-quote">“{{ c.evidence.text }}”</span>
+          <p v-if="shown === c.id && c.evidence.ownerOnly" class="quote own" data-test="goal-check-owner-mail"><Icon name="mail" :size="13" /><span>메일에서 찾은 근거 — 주인만 열 수 있어요</span></p>
+          <blockquote v-else-if="shown === c.id" class="quote"><span data-no-i18n data-test="goal-check-quote">“{{ c.evidence.text }}”</span>
             <button v-if="canGo(c.evidence)" class="ln src" data-test="goal-check-where" @click="go(c.evidence)"><Icon :name="c.evidence.mail ? 'mail' : 'chat'" :size="12" />{{ whereOf(c.evidence) }}</button></blockquote>
         </template>
         <small v-else class="by"><span>아직 근거가 없어요</span><button v-if="canEdit" class="ln" :disabled="!!busy" data-test="goal-check-check" @click="act(c, 'check')">직접 체크</button></small>
@@ -79,5 +81,7 @@ async function act(c, action) {
 .ct { margin: 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
 .by { display: flex; align-items: center; flex-wrap: wrap; gap: 0 10px; margin-top: 1px; font-size: 12.5px; color: var(--g-soft); }
 .q { flex: 1 1 150px; font-size: 12.5px; color: var(--g-soft); }
+.own { display: flex; align-items: center; gap: 6px; }
+.own svg { flex: none; }
 .src { display: flex; width: fit-content; margin-top: 2px; font-size: 12.5px; }
 </style>

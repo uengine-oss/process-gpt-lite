@@ -97,7 +97,8 @@ export function candidate(x, { trustedOwners = [], licenses = [] } = {}) {
     ...(sub ? { subfolder: true } : {}) }
 }
 export const ADAPTERS = {
-  // GET /api/v1/skills/search?q= (no sign-in; 10 a minute, 50 a day — checked 2026-12-26)
+  // GET /api/v1/skills/search?q= (no sign-in; 10 a minute, 50 a day — checked 2026-12-26). Not among the bundled sources: its terms of use
+  // could not be verified — a company adds it in its own copy of the skill (skills/project-goals/SKILL.md)
   skillsmp: {
     label: 'skillsmp.com',
     url: (query) => `https://${HOSTS.skillsmp}/api/v1/skills/search?q=${encodeURIComponent(query)}`,

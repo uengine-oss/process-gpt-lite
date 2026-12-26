@@ -1,6 +1,6 @@
 // 프로젝트 목표의 화면 계산(src/goals.js — change project-goals-alignment): 패널(ProjectGoals.vue)과 전체 시트(ProjectGoalsSheet.vue)가 보이는 줄의
 // 단계 · 알 · 갖춤/남음/멈춤 · 세는 말 · 숫자 · 고친 문서. 서버 · DB · 화면 없이.
-//   GOU-U-01 단계 = 아래부터 이어서 다 확인된 단계 수(제안은 세지 않음), 초안은 제안까지 세어 「찾은 단계」
+//   GOU-U-01 단계 = 아래부터 이어서 다 확인된 단계 수(제안은 세지 않음), 초안에서 찾은 것은 「확인하면 N단계」로만 말함(이룬 것으로 보이지 않음)
 //   GOU-U-02 줄: 알(이룸 · 고리) · 상태 · 남은 단계 — 다음 마일스톤이 바라지 않는 줄은 none
 //   GOU-U-03 남은 줄은 멈춘 것 먼저, 띠는 갖춤 → 남음 → 멈춤, 줄 하나에 한 칸
 //   GOU-U-04 세는 말: 0 은 빼고, 접은 머리는 짧게, 영어 · 어디에도 퍼센트가 없다
@@ -28,6 +28,10 @@ test('GOU-U-01 단계는 아래부터 이어서 다 확인된 단계 수', () =>
   assert.equal(G.nextOf(OPP).name, '가치를 확인함')
   assert.equal(G.levelOf(STK), 1)
   assert.equal(G.foundLevel(STK), 3)
+  assert.equal(G.ifConfirmed(STK), '확인하면 3단계 「함께 참여함」')
+  assert.equal(G.ifConfirmed(STK, true), 'Level 3, “함께 참여함”, once confirmed')
+  assert.equal(G.ifConfirmed({ ...STK, level: 3 }), '')
+  assert.deepEqual([G.ifConfirmed(OPP), G.ifConfirmed(REQ)], ['', ''], '한 단계를 다 채우지 못하면 말하지 않는다')
   assert.equal(G.levelOf(REQ), 0)
   // (the server's own count wins; a level with no checkpoint is never climbed by itself)
   assert.equal(G.levelOf({ ...OPP, level: 1 }), 1)

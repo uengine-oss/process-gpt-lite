@@ -182,6 +182,15 @@ export function viewSet(set, R, en = isEn()) {
   }
 }
 
+// What the people in the project who are not its owner get: the mail it started from opens for its owner only, so words quoted from it are the
+// owner's too — each piece of evidence that points at a mail, wherever it lies, goes without them and says whose it is (ownerOnly)
+export function forMember(x) {
+  if (Array.isArray(x)) return x.map(forMember)
+  if (!isObj(x)) return x
+  if (x.mail) return { mail: x.mail, ownerOnly: true }
+  return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, forMember(v)]))
+}
+
 // ---------- pure: changes ----------
 const find = (doc, checkId) => {
   for (const wire of doc.wires) for (const level of wire.levels) { const check = level.checks.find((c) => c.id === checkId); if (check) return { wire, level, check } }
@@ -536,7 +545,8 @@ async function stateFor(r, threadId, extra = {}) {
   const base = { id: row?.id || null, at: row?.at || null, canEdit: r.isOwner, milestones, views: arr(R.views).map((v) => ({ key: v.key, title: say(v) })), rules: { stuckDays: R.stuckDays, maxGoals: R.maxGoals }, outside: SF.outsideOn(), ...extra }
   const draft = r.isOwner && row?.doc.draft ? { draft: viewSet(row.doc.draft, R) } : {}
   if (!row || isEmpty(row.doc)) return { empty: true, ...base, ...draft }
-  return { ...base, ...viewSet(row.doc, R), next: nextOf(row.doc, items, { today, stuckDays: R.stuckDays }), ...draft, history: await historyOf(threadId, R.keepRows) }
+  const set = viewSet(row.doc, R)
+  return { ...base, ...(r.isOwner ? set : forMember(set)), next: nextOf(row.doc, items, { today, stuckDays: R.stuckDays }), ...draft, history: await historyOf(threadId, R.keepRows) }
 }
 export async function readFor(userId, threadId, { call } = {}) {
   const r = await roomFor(userId, threadId)

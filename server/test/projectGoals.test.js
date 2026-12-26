@@ -10,6 +10,7 @@
 //   PG-U-09 모델의 고치기 답: 보여 준 번호 · 확신 기준 · 숫자만
 //   PG-U-10 되돌리기: 그 변경만, 그 뒤에 바뀐 것은 그대로 — 저장을 거쳐 열쇠 순서가 바뀐 JSON 이어도
 //   PG-U-11 보이는 것: 퍼센트 없음, 읽는 사람의 언어로 단계 이름, 아니라고 한 근거는 내보내지 않음
+//   PG-U-13 함께하는 사람에게: 메일을 가리키는 근거는 어디에 있든 구절 없이 ownerOnly, 메시지의 근거는 그대로, 받은 것은 바꾸지 않음
 //   PG-U-12 판단 코드에 낱말 규칙이 없고 프롬프트는 스킬 파일에 한국어 · 영어로, 인터뷰 답
 //   cd server && node --test test/projectGoals.test.js
 import test, { after } from 'node:test'
@@ -211,6 +212,18 @@ test('PG-U-11 보이는 것', () => {
   assert.deepEqual([en.wires[0].title, en.wires[0].nextLevel.name, en.wires.at(-1).title], ['Opportunity', 'Identified', '결정권자의 만족'])
   const text = JSON.stringify(ko)
   assert.ok(!text.includes('rejected') && !text.includes('%') && !text.includes('percent') && !text.includes('progress'))
+})
+
+test('PG-U-13 함께하는 사람에게 메일의 구절은 가지 않는다', () => {
+  const mail = { mail: MAIL, text: '메일의 구절' }
+  const d = doc({ goals: [{ id: id(95), title: 'g', from: mail, kpi: { name: 'k', now: 3, nowAt: OLD, nowFrom: mail, proposed: { now: 2, evidence: mail } } }],
+    wires: [wire(96, 'work', [ck('done', { manual: undefined, evidence: mail }), ck('done', { evidence: ev(), reopen: { evidence: mail, at: OLD } })], [ck('proposed', { evidence: mail }), ck('proposed')])] })
+  const v = G.viewSet(d, R), before = structuredClone(v), m = G.forMember(v), kept = { mail: MAIL, ownerOnly: true }
+  assert.deepEqual(v, before)
+  assert.ok(!JSON.stringify(m).includes('메일의 구절'))
+  const [l1, l2] = m.wires[0].levels
+  assert.deepEqual([m.goals[0].from, m.goals[0].kpi.nowFrom, m.goals[0].kpi.proposed.evidence, l1.checks[0].evidence, l1.checks[1].reopen.evidence, l2.checks[0].evidence], Array(6).fill(kept))
+  assert.deepEqual([l1.checks[1].evidence, l2.checks[1].evidence, m.goals[0].kpi.now, m.wires[0].level, m.wires[0].proposed], [ev(), ev(), 3, 1, 3])
 })
 
 test('PG-U-12 규칙은 스킬에, 판단은 모델에', async () => {

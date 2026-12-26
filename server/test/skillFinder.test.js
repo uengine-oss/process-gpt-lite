@@ -1,6 +1,7 @@
 // 스킬 찾기(lib/skillFinder.js) — 네트워크 · DB · 모델 없이(fetch 와 이름 풀이는 대역).  change project-goals-alignment
 //   SF-U-01 새어 나감 막기: 프로젝트 이름 · 회사 · 함께하는 사람의 이름 · 아이디 · 메일이 글자 그대로 들면 400 private_words, 빈 말 · 80자 넘는 말 400
 //   SF-U-02 나가는 요청: 정해 둔 곳에 GET 하나 · 검색어 그대로 · 쿠키 · id 없음 · 3xx 를 따르지 않음 · 내부 주소로 풀리면 부르지 않음
+//   SF-U-07 기본으로 묻는 곳은 GitHub 저장소 검색뿐 — skillsmp 는 회사가 제 스킬에 더했을 때만
 //   SF-U-03 skillsmp 답 읽기: 이름 · 설명 · 라이선스 · 출처 · 고친 날, 별은 읽지 않음, 믿는 주인은 표시만
 //   SF-U-04 라이선스: 없으면 no_license, 목록에 없는 것은 license_check, GitHub 이 아니면 not_github, SKILL.md 가 없으면 no_skill_md
 //   SF-U-05 실패: 429 · 시간 넘김 · JSON 아님 · 너무 큼 · 끊김 — 던지지 않고 까닭을 남기고 다음 곳에 묻는다
@@ -13,6 +14,8 @@ import fs from 'node:fs'
 const SF = await import('../lib/skillFinder.js')
 const { pool } = await import('../lib/supa.js')
 const R = JSON.parse(fs.readFileSync(new URL('../../skills/project-goals/rules.json', import.meta.url), 'utf8'))
+// a company that added the directory to its own copy of the skill (the bundled sources are GitHub's search alone)
+const BOTH = { ...R, sources: ['skillsmp', 'github'] }
 after(async () => { SF.TEST.fetch = null; SF.TEST.lookup = null; await pool.end().catch(() => {}) })
 let seen = []
 const json = (v, init = {}) => new Response(typeof v === 'string' ? v : JSON.stringify(v), init)
@@ -34,7 +37,7 @@ test('SF-U-01 새어 나감 막기', () => {
 
 test('SF-U-02 나가는 요청', async () => {
   stand((u) => (u.hostname === 'skillsmp.com' ? json(list(skill())) : json('# Interview')))
-  const r = await SF.searchOutside('customer & interview', R)
+  const r = await SF.searchOutside('customer & interview', BOTH)
   assert.equal(r.source, 'skillsmp.com')
   assert.equal(seen[0].url, 'https://skillsmp.com/api/v1/skills/search?q=customer%20%26%20interview')
   assert.equal(seen[1].url, 'https://raw.githubusercontent.com/gana-lab/skills/main/skills/stakeholder-interview/SKILL.md')
@@ -42,7 +45,7 @@ test('SF-U-02 나가는 요청', async () => {
     assert.deepEqual(Object.keys(s.opts.headers).sort(), ['Accept', 'User-Agent'])
     assert.deepEqual([s.opts.method, s.opts.redirect, s.opts.credentials, s.opts.body], ['GET', 'manual', 'omit', undefined])
   }
-  await SF.searchOutside('customer & interview', R)
+  await SF.searchOutside('customer & interview', BOTH)
   assert.equal(seen.filter((s) => s.url.includes('skillsmp')).length, 1, '같은 말을 곧 다시 찾으면 디렉터리의 하루 한도를 쓰지 않는다')
   for (const bad of ['http://skillsmp.com/x', 'https://evil.example/x', 'https://skillsmp.com:8443/x', 'https://u:p@skillsmp.com/x']) await assert.rejects(SF.get(bad), (e) => e.outside === 'unavailable', bad)
   // a redirect is not followed, and a name that resolves inside is not asked
@@ -52,14 +55,14 @@ test('SF-U-02 나가는 요청', async () => {
   assert.equal(seen.length, 1)
   const { forgetResolved } = await import('../lib/privateNet.js')
   forgetResolved(); seen = []; SF.TEST.lookup = async () => [{ address: '10.0.0.5' }]
-  assert.equal((await SF.searchOutside('two', R)).failed.code, 'unavailable')
+  assert.equal((await SF.searchOutside('two', BOTH)).failed.code, 'unavailable')
   assert.equal(seen.length, 0)
   forgetResolved()
 })
 
 test('SF-U-03 skillsmp 의 답', async () => {
   stand((u) => (u.hostname === 'skillsmp.com' ? json(list(skill(), skill(), skill({ name: 'pdf', githubUrl: 'https://github.com/anthropics/skills/tree/main/skills/pdf' }), { nothing: 1 }, null)) : json('body')))
-  const { candidates: [a, b, ...rest] } = await SF.searchOutside('interview', R)
+  const { candidates: [a, b, ...rest] } = await SF.searchOutside('interview', BOTH)
   assert.equal(rest.length, 0, '같은 것 · 이름 없는 것은 뺀다')
   assert.deepEqual(a, { name: 'stakeholder-interview', description: 'Plan and run interviews', url: 'https://github.com/gana-lab/skills/tree/main/skills/stakeholder-interview', owner: 'gana-lab', repo: 'gana-lab/skills',
     ref: 'main/skills/stakeholder-interview', license: 'MIT', licenseSource: 'repo', updatedAt: new Date(1766700000000).toISOString(), trusted: false, importable: true, subfolder: true, body: 'body' })
@@ -102,8 +105,15 @@ test('SF-U-05 실패해도 던지지 않는다', async () => {
   // the next directory is asked, and what the first refused is still said
   SF._reset()
   stand((u) => (u.hostname === 'skillsmp.com' ? json('', { status: 429 }) : u.hostname === 'api.github.com' ? json({ items: [{ name: 'kit', html_url: 'https://github.com/a/kit', license: { spdx_id: 'MIT' } }] }) : json('body')))
-  const r = await SF.searchOutside('q', R)
+  const r = await SF.searchOutside('q', BOTH)
   assert.deepEqual([r.source, r.candidates.length, r.failed], ['github.com', 1, undefined])
+})
+
+test('SF-U-07 기본으로 묻는 곳은 GitHub 저장소 검색뿐', async () => {
+  assert.deepEqual(R.sources, ['github'])
+  stand((u) => (u.hostname === 'api.github.com' ? json({ items: [] }) : json(list(skill()))))
+  assert.deepEqual(await SF.searchOutside('interview', R), { source: null, candidates: [] })
+  assert.deepEqual(seen.map((s) => new URL(s.url).hostname), ['api.github.com'], '얻은 것이 없어도 다른 디렉터리에 묻지 않는다')
 })
 
 test('SF-U-06 바깥 글은 자료로만 · 순위 답은 꼴만', () => {

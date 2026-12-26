@@ -8,7 +8,7 @@ import SheetShell from './SheetShell.vue'
 import GoalForm from './GoalForm.vue'
 import GoalLine from './GoalLine.vue'
 import { useGoals } from './ctx.js'
-import { VIEWS, viewName, foundLevel, levelName, asksOf, withGoal, withoutGoal, docOf } from '../../goals.js'
+import { VIEWS, viewName, ifConfirmed, levelName, asksOf, withGoal, withoutGoal, docOf } from '../../goals.js'
 
 const props = defineProps({ draft: { type: Object, default: null } })
 const emit = defineEmits(['done', 'close'])
@@ -101,9 +101,9 @@ const title = computed(() => (at.value === 'recap' ? '이렇게 이해했어요'
         <GoalForm v-if="editing === 'new'" :milestones="milestones" ok="더하기" @save="saveGoal" @cancel="editing = null" />
         <button v-else-if="(draft.goals?.length || 0) < max" class="b press add" data-test="recap-goal-add" @click="editing = 'new'"><Icon name="plus" :size="13" />목표 더하기</button>
         <h4>지금 어디까지 왔나요</h4>
-        <p v-if="found" class="note" data-test="recap-found"><span aria-hidden="true">✦</span><span data-no-i18n>{{ en ? `I found evidence for ${found} checkpoints. You confirm them one by one after this; the levels move then.` : `근거를 찾은 체크가 ${found}개 있어요. 정한 뒤 하나씩 확인하면 단계가 올라가요.` }}</span></p>
+        <p v-if="found" class="note" data-test="recap-found"><span aria-hidden="true">✦</span><span data-no-i18n>{{ en ? `Evidence found: ${found}. Each shows as “to confirm” once you set the goals, and a level moves only when you confirm.` : `근거를 찾은 체크 ${found}개는 정한 뒤 「확인할 것」으로 보여요. 하나씩 확인해야 단계가 올라가요.` }}</span></p>
         <dl class="ws"><div v-for="w in wires" :key="w.id" class="wr" data-test="recap-wire"><dt data-no-i18n><small>{{ viewName(w.view, en) }}</small>{{ w.title }}</dt>
-          <dd><span v-if="foundLevel(w)" data-no-i18n>{{ levelName(w, foundLevel(w)) }}</span><span v-else class="no">첫 단계 전</span><small v-if="asksOf(w)" class="fa" data-no-i18n>✦ {{ en ? `${asksOf(w)} to confirm` : `확인할 것 ${asksOf(w)}개` }}</small></dd></div></dl>
+          <dd><span v-if="levelName(w)" data-no-i18n>{{ levelName(w) }}</span><span v-else class="no">첫 단계 전</span><small v-if="ifConfirmed(w)" class="fa" data-no-i18n data-test="recap-if">✦ {{ ifConfirmed(w, en) }}</small><small v-else-if="asksOf(w)" class="fa" data-no-i18n>✦ {{ en ? `${asksOf(w)} to confirm` : `확인할 것 ${asksOf(w)}개` }}</small></dd></div></dl>
       </template>
     </div>
     <template #foot>

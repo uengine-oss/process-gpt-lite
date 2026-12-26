@@ -19,6 +19,11 @@ export const levelOf = (w) => (Number.isInteger(w?.level) ? w.level : climbed(w,
 // what a draft's evidence would reach once the person confirms it (a draft holds proposed checks, never done ones)
 export const foundLevel = (w) => climbed(w, ['done', 'proposed'])
 export const levelName = (w, n = levelOf(w)) => list(w?.levels)[n - 1]?.name || ''
+// said of a draft's wire: where the owner's confirming would bring it — 「확인하면 1단계 「누구인지 앎」」, never as reached; '' when it stays
+export function ifConfirmed(w, en = false) {
+  const n = foundLevel(w)
+  return n > levelOf(w) ? (en ? `Level ${n}, “${levelName(w, n)}”, once confirmed` : `확인하면 ${n}단계 「${levelName(w, n)}」`) : ''
+}
 export const nextOf = (w) => list(w?.levels)[levelOf(w)] || null
 // the checkpoints below the next level (already climbed), and those above it that hold an AI proposal already
 export const pastChecks = (w) => list(w?.levels).slice(0, levelOf(w)).flatMap((l) => list(l.checks))
