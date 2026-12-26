@@ -108,7 +108,8 @@ export function compile(conn, cat, p, w, sees) {
   }
   const secret = parts(p).filter((x) => { const m = sees.get(x.table.id); return (x.column.sensitive || x.to?.sensitive || x.steps.some((c) => c.sensitive)) && !m?.open })
   // what is hidden must not be found by asking: no filter, no group by a sensitive column, and no filter at all beside a sensitive number
-  if (secret.some((x) => p.where.includes(x) || p.group.includes(x) || x === p.currency) || (secret.length && p.where.length)) throw err(403, L('민감한 칸이 들어 있어서 이렇게는 볼 수 없어요. 관리하는 사람에게 물어봐 주세요.', "This includes a sensitive column, so it can't be shown this way. Ask its managers."), 'sensitive')
+  // (nor a sensitive number of the rows it points to: three rows here may all point to the same one there)
+  if (secret.some((x) => x.steps.length || p.where.includes(x) || p.group.includes(x) || x === p.currency) || (secret.length && p.where.length)) throw err(403, L('민감한 칸이 들어 있어서 이렇게는 볼 수 없어요. 관리하는 사람에게 물어봐 주세요.', "This includes a sensitive column, so it can't be shown this way. Ask its managers."), 'sensitive')
   for (const x of parts(p)) for (const c of x.steps) if (c.sensitive && !sees.get(p.table.id)?.open) throw err(403, L('민감한 칸이 들어 있어서 이렇게는 볼 수 없어요. 관리하는 사람에게 물어봐 주세요.', "This includes a sensitive column, so it can't be shown this way. Ask its managers."), 'sensitive')
   const time = (c, x) => (c.kind === 'datetime' ? `(${x}${c.type === 'timestamp without time zone' ? '' : " at time zone 'Asia/Seoul'"})` : `${x}::timestamp`)
   const add = (v) => { params.push(v); return params.length }

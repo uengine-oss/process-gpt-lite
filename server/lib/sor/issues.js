@@ -10,7 +10,7 @@ import * as DB from './db.js'
 import * as AC from './access.js'
 import * as R from './rows.js'
 import { read, tableOf, columnOf, own, titleOf, at, show, selectList } from './catalog.js'
-import { err, quoted, valueOf, UUID } from './types.js'
+import { err, quoted, valueOf, same, UUID } from './types.js'
 import { nudge } from './outbox.js'
 
 const T = () => config.tenantId
@@ -64,7 +64,15 @@ export async function answer(user, id, { take, value = null, vals = null, into =
     let row = raw.row_id
     if (!row) row = (await DB.tx(conn, { readOnly: true }, (x) => x.query(`select row_id from ${quoted(DB.sysOf(conn))}.cases where case_id=$1 and table_id=$2 order by at desc limit 1`, [raw.case_id, t.id]))).rows[0]?.row_id
     if (!row) throw err(422, L('아직 만들어진 행이 없어요. 꼭 채울 칸부터 채워 주세요.', 'There is no row yet. Fill in what is required first.'), 'no_row')
-    await DB.tx(conn, { act }, (x) => R.updateRow(x, cat, t, row, new Map([[c, got.value]]))).catch((e) => { throw R.explain(e, t) })
+    // (of two values, the one there may have changed once more since it was shown: it is not written over unseen)
+    let now
+    await DB.tx(conn, { act }, async (x) => {
+      if (mine.kind === 'two') { now = (await x.query(`select ${selectList([c])} from ${at(cat, t)} where id=$1::uuid for update`, [row])).rows[0]?.[c.name] ?? null; if (!same(now, raw.detail.now ?? null)) throw err(409, L('그사이 이 칸이 또 바뀌었어요. 지금 값을 보고 다시 골라 주세요.', 'It changed once more meanwhile. See what it is now and choose again.'), 'changed') }
+      await R.updateRow(x, cat, t, row, new Map([[c, got.value]]))
+    }).catch(async (e) => {
+      if (e.code === 'changed') await q(`update pro_sor_issues set detail = jsonb_set(detail, '{now}', $2::jsonb) where id=$1 and state='open'`, [id, JSON.stringify(now)])
+      throw R.explain(e, t)
+    })
     return done()
   }
   if (mine.kind === 'need' && take === 'fill') {

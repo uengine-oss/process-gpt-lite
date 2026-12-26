@@ -543,3 +543,30 @@ t('찾기 · 저장한 통계 · 이음 확인도 가려진 것을 알려 주지
   assert.equal(await why(hidden), await why('x_not_there'))
   assert.equal((await S.refsFor(P.guest, { kind: 'def', key: D.incident, step: 'report' })).customer.table, null); await assert.rejects(S.assertPicked(P.sales, hidden, c.id), (e) => e.status === 422 && e.code === 'reference')
 })
+t('이음을 확인하며 남의 테이블에 행을 만들지 못하고, 관계 너머의 민감한 숫자는 보이지 않는다', async () => {
+  const mineT = await shelf('이름이 적힌 표', [{ id: 'na', label: '업체' }]); await add(mineT, { na: '몰래 산업' }); await S.setOwner(P.boss, mineT, { kind: 'def', key: D.incident })
+  const before = (await S.rows.list(P.boss, null, 't-customer')).total, bind = await S.binding(P.ops, on.incident.id)
+  await assert.rejects(S.confirm(P.ops, { kind: 'def', key: D.incident, ops: [{ op: 'merge_text', table: mineT, column: 'na', into: 't-customer', matches: [{ text: '몰래 산업', row: null }], label: '이은 업체' }], links: bind.links, tables: bind.tables, owns: [], ignored: [], queries: [] }), (e) => e.status === 403)
+  assert.equal((await S.rows.list(P.boss, null, 't-customer')).total, before)
+  await S.apply(P.boss, { ops: [{ op: 'add_column', table: 't-customer', column: { id: 'c-credit', label: '신용', kind: 'number', sensitive: true } }] })
+  try {
+    const c = await customer('하나뿐인 고객'); await S.rows.edit(P.boss, null, 't-customer', c.id, { vals: { 'c-credit': 77 }, was: {} })
+    for (let i = 0; i < 4; i++) await W.run(D.incident, 'report', { customer: c.id, title: `건 ${i}`, level: 'low' }, { by: P.ops }); await OB.drain(on.incident.id)
+    const plan = { table: 't-incident', measures: [{ op: 'max', path: ['i-customer'], column: 'c-credit' }], group: [{ column: 'i-customer' }] }
+    await assert.rejects(S.stats.run(P.other, null, plan), (e) => e.status === 403); assert.ok(JSON.stringify((await S.stats.run(P.boss, null, plan)).rows).includes('77'))
+  } finally { const x = await S.preview(P.boss, { ops: [{ op: 'drop_column', table: 't-customer', column: 'c-credit' }] }); await S.apply(P.boss, { ops: [{ op: 'drop_column', table: 't-customer', column: 'c-credit' }], token: x.token }) }
+})
+t('닫은 「확인할 것」은 저절로 다시 열리지 않고, 보는 사이 또 바뀐 값은 덮지 않는다', async () => {
+  await S.setOwner(P.boss, 't-incident', { kind: 'def', key: D.sales })
+  try {
+    const i = await W.run(D.incident, 'report', { title: '주인이 바뀐 때', level: 'low' }, { by: P.ops }); await OB.drain(on.incident.id)
+    const of = async () => (await q(`select id, state, answer from pro_sor_issues where case_id=$1 and kind='not_owner'`, [i])); const [x] = await of(); await S.issues.answer(P.boss, x.id, { take: 'keep' })
+    await OB.reopen(conn); await OB.drain(on.incident.id, { deep: true }); assert.deepEqual((await of()).map((r) => [r.state, r.answer.take]), [['done', 'keep']])
+  } finally { await S.setOwner(P.boss, 't-incident', { kind: 'def', key: D.incident }) }
+  const c = await customer('겹친 고객'), [{ id: todo }] = await q(`select id::text as id from todolist where proc_inst_id=$1`, [c.inst])
+  await S.rows.edit(P.sales, null, 't-customer', c.id, { vals: { 'c-name': '사람이 고친 이름' }, was: { 'c-name': '겹친 고객' } })
+  await q(`update todolist set output=$2, updated_at=now() where id::text=$1`, [todo, JSON.stringify({ [`${D.customer}_register_form`]: { name: '단계가 다시 낸 이름', grade: 'normal' } })]); await OB.drain(on.customer.id, { deep: true })
+  const two = (await S.issues.list(P.sales)).find((x) => x.kind === 'two' && x.row === c.id); assert.ok(two); await S.rows.edit(P.sales, null, 't-customer', c.id, { vals: { 'c-name': '또 고친 이름' }, was: {} })
+  await assert.rejects(S.issues.answer(P.sales, two.id, { take: 'sent' }), (e) => e.status === 409); assert.equal((await row('t-customer', c.id))['c-name'], '또 고친 이름')
+  assert.equal((await S.issues.list(P.sales)).find((x) => x.id === two.id).now, '또 고친 이름'); await S.issues.answer(P.sales, two.id, { take: 'sent' }); assert.equal((await row('t-customer', c.id))['c-name'], '단계가 다시 낸 이름')
+})
