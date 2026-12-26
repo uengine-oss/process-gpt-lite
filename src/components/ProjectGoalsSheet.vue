@@ -69,7 +69,6 @@ const revert = (h) => run(`h:${h.id}`, () => app.revertGoals(threadId, { rowId: 
   <GoalsInterview v-if="asking && s" :draft="draft" @done="app.goalsOpen = { threadId, view: 'sheet', wire: null }" @close="close" />
   <SheetShell v-else title="목표" lead="퍼센트가 아니라, 무엇까지 갖췄는지로 봐요" :w="1000" @close="close">
     <p v-if="!s" class="note" role="status"><span class="spin" />불러오고 있어요…</p>
-    <p v-else-if="isEmpty(s) && s.blocked" class="note" data-no-i18n data-test="goals-sheet-blocked">{{ s.blocked }}</p>
     <p v-else-if="isEmpty(s)" class="note" data-test="goals-sheet-empty">아직 정한 목표가 없어요.</p>
     <div v-else ref="body" class="a2">
       <p class="sr" role="status" aria-live="polite" data-test="goals-said" data-no-i18n>{{ said }}</p>
@@ -101,7 +100,7 @@ const revert = (h) => run(`h:${h.id}`, () => app.revertGoals(threadId, { rowId: 
         <GoalForm v-if="editing === 'new'" :milestones="milestones" :busy="!!busy" ok="더하기" @save="saveGoal" @cancel="editing = null" />
         <button v-else-if="canEdit && s.goals.length < max" class="b press add" data-test="goal-add" @click="editing = 'new'; err = ''"><Icon name="plus" :size="13" />목표 더하기</button>
         <Stakeholders />
-        <p v-if="!canEdit" class="note ro" data-test="goals-readonly"><span v-if="s.blocked" data-no-i18n>{{ s.blocked }}</span><span v-else>주인이 확인하고 고쳐요. 읽기만 할 수 있어요.</span></p>
+        <p v-if="!canEdit" class="note ro" data-test="goals-readonly">주인이 확인하고 고쳐요. 읽기만 할 수 있어요.</p>
 
         <details v-if="s.history?.length" class="hs" data-test="goals-history"><summary>바뀐 기록</summary>
           <ol><li v-for="h in s.history" :key="h.id" data-test="goals-history-item"><div><span class="hw">{{ h.by === 'assistant' ? 'AI' : '사람' }}</span> <time :datetime="h.at" data-no-i18n>{{ when(h.at) }}</time><p data-no-i18n>{{ h.text }}</p></div>

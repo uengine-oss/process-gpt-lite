@@ -30,8 +30,8 @@ test("PST-U-01 createProject 밖에서 'project' 방을 바로 넣는 코드가 
   assert.ok(all.length > 200)
   const found = all.flatMap((f) => inserts(read(f)).filter((s) => /'project'/.test(s)).map(() => f))
   assert.deepEqual(found, ['lib/projectStore.js'])
-  // (nor its other half: a pro_projects row is made there and by the backfill only)
-  assert.deepEqual(all.filter((f) => /insert\s+into\s+(?:public\.)?pro_projects\b/i.test(read(f))).sort(), ['lib/projectBackfill.js', 'lib/projectStore.js'])
+  // (nor its other half: a pro_projects row — an old project's too — is made there only)
+  assert.deepEqual(all.filter((f) => /insert\s+into\s+(?:public\.)?pro_projects\b/i.test(read(f))), ['lib/projectStore.js'])
 })
 
 test('PST-U-02 만드는 자리 다섯이 createProject 를 부른다', () => {
@@ -52,9 +52,9 @@ test('PST-U-03 회사는 확실할 때만: 하나뿐인 회사 · 한곳을 가�
 
 test('PST-U-04 고칠 수 없는 까닭', () => {
   assert.equal(PS.refusal({ project: {} }), null)
-  assert.deepEqual([PS.refusal({ undecided: true }), PS.refusal({ elsewhere: true }), PS.refusal({})].map((e) => [e.status, e.code]), [[409, 'company_undecided'], [404, undefined], [404, undefined]])
+  assert.equal(PS.refusal({ old: true }), null, '행이 없는 옛 프로젝트는 막지 않는다 — 처음 고칠 때 만든다')
+  assert.deepEqual([PS.refusal({ elsewhere: true }), PS.refusal({})].map((e) => [e.status, e.code, e.message]), Array(2).fill([404, undefined, '프로젝트를 찾지 못했어요.']))
   assert.deepEqual([PS.movedChange().status, PS.movedChange().code], [409, 'moved_change'])
-  assert.match(PS.refusal({ undecided: true }).message, /회사를 정해야 고칠 수 있어요/)
 })
 
 test('PST-U-05 SQL 096 의 테이블은 모두 잠그는 목록에 있고 회사가 있다', () => {

@@ -281,7 +281,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
           </div>
           <div class="pbody"><ProjectPlanView :data="plan" /></div>
           <div class="pfoot">
-            <button class="pedit press" data-test="pile-plan-edit" @click="editPlan">{{ plan.readOnlyWhy ? '원칙 보기' : planEmpty ? '직접 적기' : '고치기 · 바뀐 기록' }}</button>
+            <button class="pedit press" data-test="pile-plan-edit" @click="editPlan">{{ planEmpty ? '직접 적기' : '고치기 · 바뀐 기록' }}</button>
           </div>
         </template>
         <template v-else>

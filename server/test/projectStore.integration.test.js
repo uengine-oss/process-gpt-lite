@@ -4,7 +4,7 @@
 //   PST-I-02 만드는 자리: createProject(회사 · 한 문장 · share_ref 는 한 번) · 채팅에서 만들기 · 받은 일의 방(키트로 시작은 templateFolders.test.js TF-U-05,
 //            새 프로젝트 화면은 new-project-fast.test.js, 결과 모으기 routes/team.js 는 projectStore.test.js 의 코드 시험)
 //   PST-I-03 RLS 와 권한: 새 테이블 · 뷰 어디에도 anon · authenticated 가 닿지 않고, 확인 질의가 통과함 · 여러 번 돌려도 됨
-//   PST-I-04 회사 격리: 다른 회사에서는 프로젝트 · 기록이 보이지 않고 고칠 수 없음, 회사를 정하지 못한 것은 409 company_undecided
+//   PST-I-04 회사 격리: 다른 회사에서는 프로젝트 · 기록이 보이지 않고 고칠 수 없음(행이 없는 옛 것은 projectOldFirstChange.integration.test.js)
 //   PST-I-05 이관: 확실하면 행, 아니면 목록 · 두 번째는 아무것도 바꾸지 않음 · dry-run 은 세기만 · 사람이 회사를 정함
 //   PST-I-06 잠금: 다른 프로세스 둘이 함께 써도 하나씩 · 휴지통과 서로 물리지 않음 · 던지면 모두 되돌아감
 //   PST-I-07 바뀐 기록 · 되돌리기 한 번 · 근거는 이 방의 것 하나 · 메시지가 지워지면 근거와 인용도 · 칩은 가리키기만, 라우트가 답함
@@ -172,8 +172,7 @@ test('PST-I-04 회사 격리', { skip }, async () => {
   assert.equal(await PS.changeById(other.id, c.id), null, '다른 프로젝트의 기록은 그 프로젝트에서만')
   const old = await oldRoom(u)
   assert.equal(await PS.projectOf(old.id), null)
-  assert.deepEqual(await PS.standingOf(old.id), { undecided: true })
-  await assert.rejects(PS.withProject(old.id, () => {}), (e) => e.status === 409 && e.code === 'company_undecided')
+  assert.deepEqual(await PS.standingOf(old.id), { old: true })
   const chat = await oldRoom(u, '채팅', 'chat')
   assert.deepEqual(await PS.standingOf(chat.id), {})
   for (const id of [chat.id, crypto.randomUUID(), 'x']) await assert.rejects(PS.withProject(id, () => {}), (e) => e.status === 404)
@@ -352,10 +351,10 @@ test('PST-I-09 pro_current_milestones 는 열 그대로, 옮기기 전과 뒤가
   assert.deepEqual(before.map((r) => r.source), [{ project: p.id, milestone: 'a1b2c3d4', type: 'event', date: '2027-01-12', end: null, title: '시범 운영 시작' },
     { project: p.id, milestone: 'b1b2c3d4', type: 'due', date: '2027-02-20', end: '2027-02-26', title: '보고' }])
   assert.deepEqual(before[0].people.sort(), [u.id, m.id].sort())
-  // 옮김: 항목과 표시를 한 트랜잭션에
+  // 옮김: 처음 고칠 때
   const put = (tx, x) => tx.q(`insert into pro_project_milestones(tenant_id, project_id, legacy_key, title, starts_on, ends_on, kind, done_at, created_by_kind) values ($1,$2,$3,$4,$5,$6,$7,$8,'assistant') returning id`,
     [tx.tenantId, tx.threadId, x.id, x.title, x.date, x.end || null, x.kind, x.done ? new Date() : null])
-  await PS.withProject(p.id, async (tx) => { for (const x of items) await put(tx, x); await tx.q('update pro_projects set milestones_ready_at=now() where id=$1', [tx.threadId]) })
+  await PS.withProject(p.id, () => {})
   assert.deepEqual(await see(p.id), before, '알림이 보는 줄은 한 글자도 바뀌지 않는다')
   const [fresh] = await PS.withProject(p.id, (tx) => put(tx, { title: '새 항목', date: '2027-03-01', kind: 'due' }))
   assert.equal((await see(p.id)).at(-1).source.milestone, fresh.id)
@@ -365,7 +364,7 @@ test('PST-I-09 pro_current_milestones 는 열 그대로, 옮기기 전과 뒤가
   await assert.rejects(PS.withProject(p.id, (tx) => put(tx, { title: '거꾸로', date: '2027-01-12', end: '2027-01-12', kind: 'event' })), code('23514'))
   await RT.trashProject(u, p.id)
   assert.deepEqual(await see(p.id), [])
-  // 두 회사에 있는 사람: 프로젝트의 회사에서만. 회사를 정하지 못한 옛 프로젝트는 지금처럼
+  // 두 회사에 있는 사람: 프로젝트의 회사에서만. 행이 없는 옛 프로젝트는 처음 고칠 때까지 지금처럼
   const mine = await PS.createProject({ userId: both.id, title: '한 회사의 것' }), old = await oldRoom(both)
   await note(mine.id); await note(old.id)
   assert.deepEqual([...new Set((await see(mine.id)).map((r) => r.tenant_id))], [TENANT])

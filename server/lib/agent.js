@@ -3229,13 +3229,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       }
       return null
     }
-    const r = await PN.addPrinciple({ user, threadId, text: c.x, to: c.to, replaces: c.r || null, from: userMsgId ? { messageId: userMsgId, text: asked } : null }).catch(async (e) => {
-      // (its company not decided, or another one — lib/projectStore.js refusal: nothing went in, and the room says so once)
-      if (e.status !== 409 || memberToldOnce) throw e
-      memberToldOnce = true
-      await addMessage(user.id, threadId, 'agent', 'text', { text: L(`원칙에 넣지 못했어요. ${e.message}`, `This was not added to the principles. ${e.message}`) })
-      return null
-    })
+    const r = await PN.addPrinciple({ user, threadId, text: c.x, to: c.to, replaces: c.r || null, from: userMsgId ? { messageId: userMsgId, text: asked } : null })
     if (!r) return null
     // (that list is full and every item in it is pinned: nothing is dropped — the person picks one to replace)
     if (r.full) await addMessage(user.id, threadId, 'agent', 'text', { text: fullText(r), planFull: { to: r.to, item: r.item, items: r.items, from: r.from || null, state: 'pending' } })
