@@ -12,6 +12,9 @@
 //   CF-S-06 만들어 둔 화면에는 권한이 없다: 같은 화면을 두 사람이 보면 꺼진 단추만 다르다
 //   CF-D-01 문서: 초안 쓰기 → 준비됨 → 고친 사본 → 서버에 둔 파일이 제출에 간다(화면이 보낸 주소가 아니라)
 //   CF-D-02 쓰는 이가 없는 꼴: 그렇게 말하고 올린 파일을 받는다 · 다른 자리의 파일은 받지 않는다 · 쓰는 이를 더하면 쓴다
+//   CF-D-03 내는 파일: 서버에 둔 것 · 내가 올린 것만, 다른 주소는 400
+//   CF-D-04 초안은 한 번에 하나: 쓰는 중은 모든 화면에, 둘째는 409, 끝나거나 못 쓰면 풀린다
+//   CF-S-07 (bpm) 함께 내면 하나만 엔진에 간다 · 엔진이 받지 못했으면 다시 낸다 · CF-S-08 값만 내도 지금 있는 보기만
 //   CF-P-01 진행 중 활동: 사실 · 모델 요약 · 30초에 한 번 · 새 활동이 없으면 묻지 않음 · 볼 수 없는 사람 403
 //   CF-W-01 「누가 할 수 있어?」: 화면과 같은 이름 · 까닭 · 다음 할 일
 // 사람 · 회사는 지어낸 것(가나정밀 — 윤가람: 영업 담당, 정하윤: 영업 팀장, 도윤서: 다른 팀, 한서윤: 관리자).
@@ -344,6 +347,64 @@ test('CF-D-02 쓰는 이가 없는 꼴은 올린 파일을 받는다 · 쓰는 �
     assert.deepEqual([got.todo.id, got.ask, got.step.name], [e.todoId, '', X.STEP])
     assert.equal((await workOf(GARAM, e.inst)).doc.file.name, 'made.webm')
   } finally { await q('update proc_def set definition=$1 where id=$2 and tenant_id=$3', [X.DEFINITION, X.PID, TENANT]) }
+})
+
+test('CF-D-03 내는 파일은 서버에 둔 것이거나 내가 올린 것이다 — 다른 주소는 받지 않는다', LIMIT, async () => {
+  const c = await seed()
+  const send = (reply_doc) => call(GARAM, 'POST', `/todos/${c.todoId}/submit`, { values: { decision: 'go', reply_doc } })
+  for (const f of [{ url: 'https://files.example.test/other.docx', name: 'x.docx' }, { url: FILE(HAYUN, 'a.docx'), name: 'a.docx' }, { url: FILE(GARAM, `../${HAYUN.id}/a.docx`), name: 'a.docx' }, 'https://files.example.test/other.docx', { url: 'javascript:alert(1)' }]) {
+    const r = await send(f)
+    assert.deepEqual([r.status, r.body.code ?? 'not_uploaded'], [400, 'not_uploaded'], JSON.stringify(f))
+  }
+  assert.equal((await row(c.todoId)).status, 'IN_PROGRESS')
+  const ok = await send({ url: FILE(GARAM, 'mine.docx'), name: '답변.docx', path: 'https://files.example.test/other.docx' })
+  assert.equal(ok.status, 200, JSON.stringify(ok.body))
+  assert.deepEqual((await row(c.todoId)).output[X.FORM.review].reply_doc, { url: FILE(GARAM, 'mine.docx'), name: '답변.docx' })
+})
+
+test('CF-D-04 초안은 한 번에 하나만 쓴다 — 쓰는 동안은 어느 화면에서나 쓰는 중이고, 못 쓰면 풀린다', LIMIT, async () => {
+  const c = await seed()
+  let go, times = 0
+  const wait = new Promise((ok) => { go = ok })
+  const llm = { chatJson: async () => { times++; await wait; return { title: '답변', summary: '답했어요.', text: '# 답변\n\n단가는 개당 4,000원이에요.' } } }
+  const deps = { llm, office: { publishBuffer: async (o, name) => ({ url: FILE(GARAM, 'one.docx'), name }) } }
+  const first = W.writeDocument(GARAM, c.todoId, {}, deps)
+  while (!times) await new Promise((ok) => setTimeout(ok, 20))
+  const w = await workOf(GARAM, c.inst)
+  assert.deepEqual([w.doc.state, w.drafting], ['drafting', true])
+  assert.equal((await workOf(SEO, c.inst)).doc.state, 'drafting')
+  assert.equal((await call(GARAM, 'GET', `/todos/${c.todoId}`)).body.doc.state, 'drafting', '채팅의 할 일 카드도')
+  await code(W.writeDocument(GARAM, c.todoId, {}, deps), 'drafting')
+  go()
+  await first
+  assert.equal(times, 1)
+  assert.deepEqual([(await workOf(GARAM, c.inst)).doc.state, (await row(c.todoId)).lease_until], ['ready', null])
+  await code(W.writeDocument(GARAM, c.todoId, { ask: '짧게' }, { ...deps, llm: { chatJson: async () => { throw new Error('away') } } }), 'model')
+  assert.equal((await workOf(GARAM, c.inst)).doc.state, 'ready')
+  assert.equal((await row(c.todoId)).lease_until, null)
+})
+
+test('CF-S-07 (bpm) 두 화면에서 함께 내면 하나만 엔진에 간다 — 엔진이 받지 못했으면 다시 낼 수 있다', LIMIT, async () => {
+  const c = await seed()
+  const w = await workOf(GARAM, c.inst)
+  const url = config.completionUrl
+  config.completionUrl = 'http://127.0.0.1:9'
+  await assert.rejects(E.submitTodo({ me: GARAM, todoId: c.todoId, values: { decision: 'go' } }))
+  config.completionUrl = url
+  assert.equal((await row(c.todoId)).status, 'IN_PROGRESS')
+  const both = await Promise.all([['답변 보내기', ''], ['거부', '만들지 않는 규격이에요']].map(([b, reason]) => call(GARAM, 'POST', `/todos/${c.todoId}/submit`, { values: VALUES, ...press(w, b, { reason }) })))
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 409], JSON.stringify(both))
+  assert.equal(fc.calls.filter((x) => x.task_id === c.todoId).length, 1)
+  assert.equal((await row(c.todoId)).output[X.FORM.review].decision, both[0].status === 200 ? 'go' : 'reject')
+  assert.equal((await q('select count(*)::int as n from todolist where proc_inst_id=$1', [c.inst]))[0].n, both[0].status === 200 ? 3 : 2)
+})
+
+test('CF-S-08 (bpm) 값만 내도 지금 있는 보기만 받는다', LIMIT, async () => {
+  const c = await seed()
+  const no = () => code(E.submitTodo({ me: GARAM, todoId: c.todoId, values: { decision: 'approve_all' } }), 'no_way')
+  assert.equal((await no()).status, 409)
+  await choiceOnly(no)
+  assert.equal((await row(c.todoId)).status, 'IN_PROGRESS')
 })
 
 test('CF-P-01 진행 중 활동: 사실이 먼저, 모델 요약은 보고 있을 때 30초에 한 번', LIMIT, async () => {

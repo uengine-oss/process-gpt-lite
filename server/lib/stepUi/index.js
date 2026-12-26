@@ -24,7 +24,7 @@ import { L, lang as asked } from '../lang.js'
 import * as WY from './ways.js'
 import { plainSurface, plainIdOf, isPlain } from './plain.js'
 import { holds } from '../boards/permits.js'
-import { fileIn, knownFormat, wantedOf } from '../boards/deliverable.js'
+import { fileIn, fileOf, knownFormat, typeOf, uploadedBy, wantedOf } from '../boards/deliverable.js'
 import { listedOutputs, typedValues } from './fields.js'
 
 const T = () => config.tenantId
@@ -295,10 +295,28 @@ export async function handIn({ me, todo, ctx, values, a2ui, reason = '' }) {
 }
 
 // The step's own file goes on with the hand-in: the one kept on the server (its draft — the reviewer's saved edits are there, work.js
-// keepDocument), not an address the page sends
-export function withFile(todo, ctx, values) {
+// keepDocument), not an address the page sends. Any other file among the values is one the draft already holds, or one this person uploaded (a
+// form's file field, the chat's card); an address of anywhere else is refused. me: null — the engine's own hand-in, with values of its own.
+export function withFile(todo, ctx, values, me = null) {
   const d = draftOf(todo, ctx.formId) || {}
   const want = wantedOf({ step: ctx.act, form: ctx.form })
-  const kept = fileIn(want, d)
-  return kept ? { ...values, [want?.key || kept.at]: { ...d[kept.at], ...kept.file } } : values
+  const kept = fileIn(want, d), at = kept ? want?.key || kept.at : null
+  const out = { ...values }
+  if (me) {
+    const fields = new Set([want?.key, ...(ctx.form?.fields || []).filter((f) => typeOf(f) === 'file').map((f) => f.key)].filter(Boolean))
+    const had = [d, todo.output?.[ctx.formId] || {}].flatMap((x) => Object.values(x)).flat().map((x) => fileOf(x)?.url).filter(Boolean)
+    const own = (v) => {
+      const f = fileOf(v)
+      if (f && had.includes(f.url)) return v
+      if (!f || !uploadedBy(me, f.url)) throw Object.assign(new Error(L('내가 올린 파일만 넣을 수 있어요.', 'Only a file you uploaded can be used.')), { status: 400, code: 'not_uploaded' })
+      return { ...f, ...(v.size ? { size: Number(v.size) || 0 } : {}), ...(v.type ? { type: String(v.type).slice(0, 200) } : {}) }
+    }
+    for (const [k, v] of Object.entries(out)) {
+      if (k === at || v == null || v === '') continue
+      const list = Array.isArray(v) ? v : [v]
+      if (list.length && (fields.has(k) || list.some((x) => fileOf(x)))) out[k] = Array.isArray(v) ? v.map(own) : own(v)
+    }
+  }
+  if (kept) out[at] = { ...d[kept.at], ...kept.file }
+  return out
 }

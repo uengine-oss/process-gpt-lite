@@ -22,7 +22,7 @@ import { isMapSnapshot } from '../ontology/classic.js'
 import { allowed, explainMay, holds, holdersIn, whyNot } from './permits.js'
 import { adminsOf } from './wayRoles.js'
 import { whoText } from './whoCan.js'
-import { deliverableOf, extOf, fileOf, showAs, writerOf } from './deliverable.js'
+import { deliverableOf, extOf, fileOf, showAs, uploadedBy, writerOf } from './deliverable.js'
 
 const T = () => config.tenantId
 export class WorkError extends Error {
@@ -44,6 +44,9 @@ const TODO_SQL = `select t.id::text as id, t.proc_inst_id, t.activity_id from to
 // an agent's step is running while a worker holds it (lib/processes.js agentRunning — the instance page's 「실행 중」)
 const running = (t) => !!t?.agent_orch && !['DONE', 'CANCELLED'].includes(t.status) &&
   (t.draft_status === 'STARTED' || !!t.consumer || (t.lease_until && new Date(t.lease_until) > new Date()))
+
+// Lite writes the step's document now (writeDocument): held on the work item itself until then, so every server and every screen knows
+const writing = (t) => !!t && !['DONE', 'SUBMITTED', 'CANCELLED'].includes(String(t.status)) && !!t.lease_until && new Date(t.lease_until) > new Date()
 
 async function held(ids, deps) {
   if (!ids.length) return new Set()
@@ -158,11 +161,11 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
   const agentWrites = !isMap && W.agentWrites(t)
   // the agent writes the step's draft now: a new draft not taken yet, a worker on it, or a 「피드백 보내기」 waiting for the worker (FB_REQUESTED);
   // a map step's: while its worker is on it
-  const drafting = !!t && isMine && W.agentWrites(t) && (running(t) || (!isMap && (t.draft_status === 'FB_REQUESTED' || (!t.draft && !t.draft_status && String(t.status) === 'IN_PROGRESS'))))
+  const drafting = !!t && isMine && (writing(t) || W.agentWrites(t) && (running(t) || (!isMap && (t.draft_status === 'FB_REQUESTED' || (!t.draft && !t.draft_status && String(t.status) === 'IN_PROGRESS')))))
   // the file the step leaves (deliverable.js): what is there of it now — the draft's (the reviewer's saved edits are in it), or what was handed in
   const closedStep = !!t && ['DONE', 'SUBMITTED'].includes(String(t.status))
   const unwritten = !!t && W.agentWrites(t) && !t.draft && !t.draft_status && String(t.status) === 'IN_PROGRESS'
-  const doc = t ? deliverableOf({ step, form, values, drafting: !closedStep && (drafting || running(t) || unwritten), failed: String(t.draft_status || '') === 'FAILED' }) : null
+  const doc = t ? deliverableOf({ step, form, values, drafting: !closedStep && (drafting || running(t) || writing(t) || unwritten), failed: String(t.draft_status || '') === 'FAILED' }) : null
   // who may do what here (permits.js — the server's own refusals read the same table), with the names behind it: for this person, read now
   const offered = [...W.offeredFor(reason.code, { admin, cancelled: !!reason.cancelled, map: isMap, release: !!release?.ready })]
   if (screen.uiPlain || waysFailed) offered.push('decide')
@@ -189,7 +192,7 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
       ...base,
       state: isMine ? 'mine' : 'view', may, offered, screen, doc,
       step: { id: step.id, name: step.name, kind: step.kind, role: step.role || '', description: step.description || '', instruction: step.instruction || '' },
-      formId: screen.formId || form?.id || step.formId || 'defaultform', heldBy: t?.user_id ?? null, agentBusy: running(t),
+      formId: screen.formId || form?.id || step.formId || 'defaultform', heldBy: t?.user_id ?? null, agentBusy: running(t) || writing(t),
       todoId: t ? String(t.id) : null, todoStatus: t?.status || null, agentMode: t?.agent_mode || null,
       reason, actions: W.actionsFor(reason.code, { admin, involved, cancelled: !!reason.cancelled, map: isMap, release: !!(release?.ready && release.mayControl) }),
       ...(release ? { release } : {}),
@@ -377,8 +380,7 @@ export async function keepDocument(user, todoId, { url = '', name = '', uploaded
   const { t, work } = await openDocument(user, todoId, deps)
   const now = work.doc.file
   if (uploaded) {
-    const mine = (() => { try { const u = new URL(String(url)); return u.origin === new URL(config.supabaseUrl).origin && u.pathname.startsWith(`/storage/v1/object/public/files/${T()}/pgpt-pro/${user.id}/`) } catch { return false } })()
-    if (!mine) throw fail(400, L('내가 올린 파일만 넣을 수 있어요.', 'Only a file you uploaded can be used.'), 'not_uploaded')
+    if (!uploadedBy(user, url)) throw fail(400, L('내가 올린 파일만 넣을 수 있어요.', 'Only a file you uploaded can be used.'), 'not_uploaded')
     const file = { name: String(name || '').trim().slice(0, 200) || fileOf({ url }).name, url: String(url) }
     await keepOnDraft(t, work, user, { [work.doc.key]: file, documentVersions: versionsWith(work, user) })
     return { file }
@@ -409,10 +411,22 @@ async function wordsOfFile(file) {
 export async function writeDocument(user, todoId, { ask = '' } = {}, deps = {}) {
   const { t, instance, work } = await openDocument(user, todoId, deps)
   const doc = work.doc
-  if (doc.state === 'drafting' && work.agentBusy) throw fail(409, L('에이전트가 지금 이 문서를 쓰는 중이에요 — 끝난 뒤 해 주세요.', 'The agent is writing this document now — try when it is done.'), 'drafting')
+  if (doc.state === 'drafting' && work.agentBusy) throw busyWriting()
   // (a format nobody writes here says so — deliverable.js registerWriter; a file field without a format gets a Word file)
   const write = writerOf(doc.format || 'docx')
   if (!write) throw fail(409, L('이 형식은 에이전트가 초안을 쓰지 않아요 — 파일을 올려 주세요.', "The agent doesn't write drafts in this format — upload the file."), 'format')
+  // One writing at a time per work item, on every server: held on its own row, for as long as a writing may take (a server that stopped halfway lets
+  // it go by itself). An agent's worker that has the step is not disturbed.
+  const [hold] = await q(`update todolist set lease_until = now() + make_interval(secs => $3) where id::text=$1 and tenant_id=$2 and status::text not in ('DONE','SUBMITTED','CANCELLED')
+                            and (lease_until is null or lease_until < now()) and coalesce(draft_status::text,'') <> 'STARTED' returning lease_until::text as until`, [t.id, T(), WRITE_SECONDS])
+  if (!hold) throw busyWriting()
+  try { return await writeHeld(user, { t, instance, work, doc, write, ask }, deps) } finally {
+    await q(`update todolist set lease_until = null where id::text=$1 and lease_until = $2::timestamptz`, [t.id, hold.until]).catch((e) => console.warn('[work] document', e.message))
+  }
+}
+const WRITE_SECONDS = 300
+const busyWriting = () => fail(409, L('에이전트가 지금 이 문서를 쓰는 중이에요 — 끝난 뒤 해 주세요.', 'The agent is writing this document now — try when it is done.'), 'drafting')
+async function writeHeld(user, { t, instance, work, doc, write, ask }, deps) {
   const words = String(ask || '').trim().slice(0, 4000)
   const S = await mod(deps, 'store', '../store.js')
   if (words) await S.addMessage(user.id, instance.threadId, 'user', 'text', { text: L(`피드백 · ${words}`, `Feedback · ${words}`) })

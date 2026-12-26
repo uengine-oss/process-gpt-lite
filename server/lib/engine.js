@@ -3,7 +3,7 @@
 // deepagents picks up agent steps (status IN_PROGRESS).
 import crypto from 'node:crypto'
 import { config } from '../config.js'
-import { q } from './supa.js'
+import { pool, q } from './supa.js'
 import { emit } from './bus.js'
 import { updateMessage } from './store.js'
 import { getDefinition, getTodo } from './processes.js'
@@ -17,13 +17,14 @@ import { labelOf, retitleThreads } from './instanceName.js'
 // (lib/instanceName.js labelOf). (Before change instance-name-ai, English mode rewrote a Korean name here by a Hangul regex into
 // 「<process> · <the first short form value>」 — gone: no rule decides what a name means.)
 
-async function complete(input) {
+async function complete(input, { ms = null } = {}) {
   const res = await fetch(`${config.completionUrl}/complete`, {
     method: 'POST',
     // completion takes the tenant from the first label of X-Forwarded-Host, not from input.tenant_id
     // (process-gpt main.py; a host with 'localhost' in it is the localhost tenant)
     headers: { 'Content-Type': 'application/json', 'X-Forwarded-Host': `${config.tenantId}.process-gpt.local` },
     body: JSON.stringify({ input: { ...input, tenant_id: config.tenantId } }),
+    ...(ms ? { signal: AbortSignal.timeout(ms) } : {}),
   })
   const text = await res.text()
   if (!res.ok) throw new Error(`completion ${res.status}: ${text.slice(0, 200)}`)
@@ -107,25 +108,30 @@ export async function submitTodo({ me, todoId, values, messageId, a2ui = null, d
     const way = via?.way.to ? { to: via.way.to, reason: decision?.reason || '' } : decision
     // (a way narrowed to a role is its people's only — asked of the way named, or that one be named)
     if (!behalf && ctx?.W) await assertWay(me, t, ctx.W.ways, way?.to ? ctx.W.ways.find((w) => w.to === way.to) || { event: null } : null)
-    await M.submitPerson({ me, todo: t, payload: { [formId]: ctx ? UI.withFile(t, ctx, out) : out }, decision: way })
+    await M.submitPerson({ me, todo: t, payload: { [formId]: ctx ? UI.withFile(t, ctx, out, behalf ? null : me) : out }, decision: way })
     if (messageId) await updateMessage(me.id, messageId, { state: 'submitted' })
     emit(me.id, 'process', { instId: t.proc_inst_id, type: 'submitted' })
     return { ok: true }
   }
   const W = ctx?.W
+  let rejected = null
   if (W?.source === 'form') {
     // Process GPT's engine reads the choice from the form's own field. A snapshot's decision (「진행」 · 「거부」 — run.js contractOf) must be there and
     // one of its ways: with none its split would quietly take the default
     if (decision?.to && !W.pair) throw refuseWay()
     const named = decision?.to ? W.ways.find((w) => w.to === decision.to || w.toName === decision.to || (decision.to === '__end__' && ['reject', 'finish'].includes(w.kind))) : null
-    if (decision?.to && !named) throw refuseWay()
+    if (decision?.to && !named) { if (W.pair) WY.takeWay(W, { event: '' }); throw refuseWay() }
     const picked = via?.way || (named ? WY.takeWay(W, { event: named.event, reason: decision.reason }) : W.pair && !behalf ? WY.takeWay(W, { value: out[W.field], reason: decision?.reason || out[WY.DECISION_WHY] }) : null)
+    // (a choice of its form is one it has now, handed in without the screen too)
+    if (!behalf && !picked && String(out[W.field] ?? '')) WY.takeWay(W, { value: out[W.field] })
     if (!behalf) await assertWay(me, t, W.ways, picked || W.ways.find((w) => w.value !== undefined && w.value === String(out[W.field] ?? '')) || null)
+    if (W.pair && picked?.kind === 'reject') rejected = picked.reason || ''
     if (picked) out = { ...out, [W.field]: picked.value, ...(W.pair && picked.reason ? { [WY.DECISION_WHY]: picked.reason } : {}) }
   } else if (decision?.to) throw refuseWay()
-  await complete({
+  const handing = ctx ? UI.withFile(t, ctx, out, behalf ? null : me) : out
+  await handOnce(t, () => complete({
     answer: '',
-    form_values: { [formId]: ctx ? UI.withFile(t, ctx, out) : out },
+    form_values: { [formId]: handing },
     process_instance_id: t.proc_inst_id,
     process_definition_id: t.proc_def_id,
     activity_id: t.activity_id,
@@ -134,11 +140,31 @@ export async function submitTodo({ me, todoId, values, messageId, a2ui = null, d
     version_tag: t.version_tag || 'major',
     version: t.version || null,
     email: me.email,
-  })
+  }, { ms: HAND_IN_MS }))
+  // (a 「거부」 on a case the company's map runs through this engine is kept as on one it runs itself: the case's history and the decision ledger)
+  if (rejected !== null) await (await import('./ontology/run.js')).keepRejected(me, t, rejected).catch((e) => console.warn('[process] rejected', e.message))
   if (messageId) await updateMessage(me.id, messageId, { state: 'submitted' })
   emit(me.id, 'process', { instId: t.proc_inst_id, type: 'submitted' })
   watchInstance(me, t.proc_inst_id)
   return { ok: true }
+}
+// A work item goes to the engine once, whichever server and screen it is handed in from: under a lock of its own (let go when this ends, or when the
+// server does), its state read once more there — the engine marks it SUBMITTED before it answers, so the one that comes after finds it over.
+const HAND_IN_MS = 60_000 // (the engine only takes it down before it answers; the lock's connection is not held longer than this)
+async function handOnce(t, hand) {
+  const over = (m) => Object.assign(new Error(m), { status: 409, code: 'closed' })
+  const c = await pool.connect()
+  try {
+    await c.query('begin')
+    const { rows: [l] } = await c.query('select pg_try_advisory_xact_lock(hashtext($1)) as ok', [`pgl-hand-in:${t.id}`])
+    if (!l.ok) throw over(L('이 단계를 다른 화면에서 지금 내고 있어요 — 화면을 다시 읽어 주세요.', 'This step is being handed in from another screen — read the screen again.'))
+    const { rows: [now] } = await c.query('select status::text as status from todolist where id::text=$1', [String(t.id)])
+    if (!now || ['DONE', 'SUBMITTED', 'CANCELLED'].includes(now.status)) throw over(L('이미 닫힌 단계예요.', 'This step is already over.'))
+    return await hand()
+  } finally {
+    await c.query('rollback').catch(() => {})
+    c.release()
+  }
 }
 // (Process GPT's engine takes no chosen way of its own: it reads the split's conditions against the values — a way it can't be told is refused, not dropped)
 const refuseWay = () => Object.assign(new Error(L('이 프로세스의 갈림길은 낸 값으로 정해져요 — 길을 따로 고를 수 없어요.', "This process's split is decided by the values handed in — a way can't be chosen here.")), { status: 400, code: 'no_way' })

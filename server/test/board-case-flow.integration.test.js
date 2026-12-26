@@ -12,6 +12,8 @@
 //   CF-I-10 사안에 따라 꼭: 이 건의 금액 규칙이 맞으면 그 단계를 돌아가는 길이 단추에서 빠지고 서버도 거절한다 · 맞지 않는 건은 그대로
 //   CF-I-11 「프로세스 정의로」 시작한 건(엔진 대역): 「＋ 신규」의 첫 단계가 바로 열린다 · 시작 카드로 시작한 건은 기다린다
 //   CF-I-14 「프로세스 정의로」 도는 건의 갈림길: 스냅샷의 양식에 결정이 있고, 길마다 그 값을 셈하는 식이 있다 · 고른 길이 엔진에 값으로 간다
+//   CF-I-15 「프로세스 정의로」 도는 건도 꼭 하는 단계 앞에서 거부할 수 있다 · 돌아가는 길은 없다
+//   CF-I-16 「프로세스 정의로」 도는 건의 거부: 건의 기록 · 결정 원장 · 시작한 사람의 알림
 //   CF-I-13 두 화면에서 함께 결정: 하나만 남고 늦은 쪽은 409
 //   CF-I-12 갈래를 읽지 못하면 읽지 못했다고 하고 낼 것을 주지 않는다
 // 사람 · 회사는 지어낸 것(가나정밀 — 윤가람: 영업, 도윤서: 설계, 정하윤: 구성원, 한서윤: 관리자).
@@ -381,10 +383,9 @@ test('CF-I-11 「프로세스 정의로」 도는 건도 「＋ 신규」의 첫
   assert.equal((await go(false)).gate.act, 'wait')
 })
 
-test('CF-I-14 「프로세스 정의로」 도는 건의 갈림길도 정의의 길이 단추로 — 고른 길이 값으로 엔진에 간다', LIMIT, async () => {
-  await people()
+// a case of the snapshot definition, moved on to 검토 by the engine
+async function bpmAtReview() {
   const R = await import('../lib/ontology/run.js')
-  const { evalCond, scopeOf } = await import('../lib/stepUi/cond.js')
   const r = await R.startCase(GARAM, { procKey: PROC, entry: '요청 접수', body: '회의실 의자 12개', engine: 'bpm', typed: true })
   const c = await caseRow(r.caseId), inst = r.instId
   // the engine moved it on to 검토
@@ -392,6 +393,13 @@ test('CF-I-14 「프로세스 정의로」 도는 건의 갈림길도 정의의 
   await q(`insert into todolist (id, tenant_id, user_id, username, proc_inst_id, root_proc_inst_id, proc_def_id, activity_id, activity_name, status, start_date)
            values (gen_random_uuid(),$1,$2,'윤가람',$3,$3,$4,$5,'검토','IN_PROGRESS',now() at time zone 'Asia/Seoul')`, [TENANT, GARAM.id, inst, first.proc_def_id, actId('검토')])
   await q('update bpm_proc_inst set current_activity_ids=$2 where proc_inst_id=$1', [inst, [actId('검토')]])
+  return { c, inst, first }
+}
+test('CF-I-14 「프로세스 정의로」 도는 건의 갈림길도 정의의 길이 단추로 — 고른 길이 값으로 엔진에 간다', LIMIT, async () => {
+  await people()
+  const R = await import('../lib/ontology/run.js')
+  const { evalCond, scopeOf } = await import('../lib/stepUi/cond.js')
+  const { c, inst, first } = await bpmAtReview()
   const w = await workOf(GARAM, c)
   assert.equal(w.state, 'mine', w.reason.code)
   assert.deepEqual(w.screen.ways.map((x) => [x.label, x.kind, x.toName, !!x.needsReason]), [['진행 · 구매 처리', 'go', '구매 처리', false], ['진행 · 간이 처리', 'go', '간이 처리', false], ['거부', 'reject', null, true]])
@@ -411,6 +419,42 @@ test('CF-I-14 「프로세스 정의로」 도는 건의 갈림길도 정의의 
   assert.deepEqual([v.result, v.decision], ['소액이에요', '진행 · 간이 처리'])
   // (rejecting needs a reason: neither a Home card's button nor the board's batch offers it)
   assert.equal((await import('../lib/notify.js')).choicesOf(w.form), null)
+})
+
+test('CF-I-15 「프로세스 정의로」 도는 건도 꼭 하는 단계 앞에서 거부할 수 있고, 돌아가는 길은 없다', LIMIT, async () => {
+  await people()
+  const EC = await import('../lib/ontology/edgecond.js')
+  const R = await import('../lib/ontology/run.js')
+  const e = EC.entryEdgesOf(await R.procGraph(PROC)).find((x) => x.task === '구매 처리')
+  await q(`insert into pro_edge_conditions (tenant_id, proc_key, event, task, requirement, rules, cleared, by_user) values ($1,$2,$3,$4,'required','[]',false,'시험')`, [TENANT, PROC, e.event, e.task])
+  try {
+    const r = await R.startCase(GARAM, { procKey: PROC, entry: '요청 접수', body: '회의실 의자 12개', engine: 'bpm', typed: true })
+    const [t] = await q('select proc_def_id from todolist where proc_inst_id=$1 limit 1', [r.instId])
+    const [d] = await q('select definition from proc_def where id=$1 and tenant_id=$2', [t.proc_def_id, TENANT])
+    const ways = d.definition.sequences.map((x) => ({ to: x.target, ...(typeof x.properties === 'string' ? JSON.parse(x.properties) : x.properties || {}) })).filter((x) => x.conditionFunction)
+    assert.deepEqual(ways.map((x) => [x.to, x.way, !!x.default]), [[actId('구매 처리'), 'go', true], ['end', 'reject', false]])
+  } finally { await q('delete from pro_edge_conditions where tenant_id=$1', [TENANT]) }
+})
+
+test('CF-I-16 「프로세스 정의로」 도는 건의 거부도 건의 기록 · 결정 원장 · 시작한 사람의 알림에 남는다', LIMIT, async () => {
+  await people()
+  const R = await import('../lib/ontology/run.js')
+  const { c, inst } = await bpmAtReview()
+  const w = await workOf(GARAM, c), why = '재고가 있어요'
+  await code(E.submitTodo({ me: GARAM, todoId: w.todoId, values: {}, decision: { to: '없는 단계' } }), 'no_way')
+  await E.submitTodo({ me: GARAM, todoId: w.todoId, values: {}, decision: { to: '__end__', reason: why } })
+  const last = (await caseRow(c.id)).history.at(-1)
+  assert.deepEqual([last.task, last.state, last.reason, last.by], ['검토', 'rejected', why, GARAM.id])
+  const [n] = await q(`select count(*)::int as n from pro_policy_decisions where tenant_id=$1 and action_kind='ontology.reject' and subject like $2`, [TENANT, `%${why}%`])
+  assert.equal(n.n, 1)
+  // the engine ends the case
+  await q(`update todolist set status='DONE', end_date=now() at time zone 'Asia/Seoul' where proc_inst_id=$1 and status::text='IN_PROGRESS'`, [inst])
+  await q(`update bpm_proc_inst set status='COMPLETED', current_activity_ids='{}', end_date=now() at time zone 'Asia/Seoul' where proc_inst_id=$1`, [inst])
+  await R.checkCases()
+  assert.equal((await caseRow(c.id)).status, 'done')
+  assert.deepEqual((await workOf(GARAM, c)).reason.rejected, { step: '검토', why })
+  const [chip] = await q(`select content from pro_messages where kind='chip' and content->>'caseId'=$1 order by created_at desc limit 1`, [c.id])
+  assert.match(chip.content.text, /^거부로 끝남/)
 })
 
 test('CF-I-12 갈래를 읽지 못하면 그렇다고 한다', LIMIT, async () => {

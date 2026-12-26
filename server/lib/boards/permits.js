@@ -43,9 +43,6 @@ const NOT = {
   linked: () => L('지금 묶인 프로젝트에 들어가 있는 사람만 풀거나 옮길 수 있어요.', 'Only people in the project it is on now can take it off or move it.'),
 }
 export const whyNot = (action) => NOT[RULES[action]?.[0]]?.() || L('이 일을 할 권한이 없어요.', "You can't do this.")
-export function assertMay(action, is) {
-  if (!allowed(action, is)) throw Object.assign(new Error(whyNot(action)), { status: 403, code: 'not_allowed' })
-}
 
 const AS = {
   holder: () => L('이 단계를 맡은 사람', 'has this step'), starter: () => L('이 건을 시작한 사람', 'started this case'), admin: () => L('관리자', 'administrator'),

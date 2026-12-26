@@ -142,7 +142,7 @@ export async function agentId() {
 }
 
 // (what a snapshot's contract looks like: a new word here makes new snapshots; a case that runs keeps the one it started on)
-const CONTRACT = 'decide2'
+const CONTRACT = 'decide3'
 // the snapshot's process definition contract (process-gpt's generation contract, saved with its own save path)
 // lanes: the lanes of the case it is made for (lanes.js freezeLanes — who does each role's steps, its agents in order, its template folders);
 // none (null): every step as its definition says, as before. A step its lane decides stays in its role's lane, the lane's agent on it.
@@ -168,12 +168,17 @@ export async function contractOf(view, entry, theta, { starterRole = '담당자'
   // the way they chose is the one the case takes. An agent's own step keeps its conditions in words (the engine's model reads them).
   const decides = new Map() // task → decision.js optionsOf
   const beside = new Set(nodes.flatMap((k) => parallelPair(view.edges, flows, k)?.targets || []))
+  // (every way out, those around a pinned · 꼭 step too: a rejection and sending it back stay a person's there — decision.js, as the map's own cases)
+  const all = unfold(view, entry, theta, { around: true }).flows
   for (const k of nodes) {
-    const outs = flows.filter((f) => f.from === k)
+    const kept = flows.filter((f) => f.from === k)
+    const outs = [...kept, ...all.filter((f) => f.from === k && !f.synthetic && (f.to === END || nodes.includes(f.to)) && !kept.some((x) => x.to === f.to)).map((f) => ({ ...f, around: true }))]
     if (outs.length < 2 || beside.has(k) || parallelPair(view.edges, flows, k)) continue
     if (stepPlan(defs.get(k), laneFor(lanes, laneRoleOf(view.tasks.get(k)), defs.get(k)), { adopted: draft }).kind === 'agent') continue
     const options = optionsOf(outs, { texts: new Map([...texts].filter(([x]) => x.startsWith(`${k}\u0000`)).map(([x, v]) => [x.split('\u0000')[1], v])),
       done: new Set(nodes.filter((n) => n !== k && isUpstream(flows, n, k) && nodes.indexOf(n) < nodes.indexOf(k))) })
+    // (the way the split takes when the person takes it: beside the ones the map keeps)
+    if (options) flows.push(...outs.filter((f) => f.around && options.some((o) => o.to === f.to)))
     if (options) decides.set(k, options.map((o) => ({ ...o, value: o.label.replace(/['"<>\\]/g, ' ').replace(/\s+/g, ' ').trim() })))
   }
   const agentNodes = new Set()
@@ -232,9 +237,9 @@ export async function contractOf(view, entry, theta, { starterRole = '담당자'
       continue
     }
     const outs = flows.filter((f) => f.from === x)
-    if (outs.length === 1) { seq(node(x), node(outs[0].to)); continue }
+    if (outs.length === 1 && !decides.has(x)) { seq(node(x), node(outs[0].to)); continue }
     const g = `g_${node(x)}`
-    const best = [...outs].sort((a, b) => b.p - a.p)[0]
+    const best = outs.filter((f) => !f.around).sort((a, b) => b.p - a.p)[0]
     const conds = outs.filter((f) => condOf(f))
     elements.push({ elementType: 'Gateway', id: g, name: outs.some((f) => /금액\(amount\)/.test(f.cond || '')) ? '금액 기준' : conds.length ? `${x} 뒤 갈림` : `${x} 다음`, role: laneOf(node(x)), type: 'ExclusiveGateway', gateWayType: 'bpmn:exclusiveGateway' })
     seq(node(x), g)
@@ -910,15 +915,35 @@ export async function moveByPerson(me, id, { task, reason = '', confirm = false 
   return r
 }
 
-// a running case whose current instance has finished: ask the habit question once
+// A person's 「거부」 on a case of a snapshot (engine.js submitTodo, once Process GPT's engine has taken it): the same line in the case's history and in
+// the decision ledger as on a case the map runs itself (mapengine.js completeCase) — nothing for an instance no case of the map runs in
+export async function keepRejected(me, todo, reason) {
+  const [c] = await q(`update pro_po_cases set history = coalesce(history, '[]'::jsonb) || $3::jsonb, updated_at=now() where tenant_id=$1 and instances[array_length(instances,1)]=$2 returning id`,
+    [T(), todo.proc_inst_id, JSON.stringify([{ task: todo.activity_name, state: 'rejected', at: new Date().toISOString(), reason, by: String(me.id) }])])
+  if (!c) return false
+  await ledger(me, 'ontology.reject', `「${todo.activity_name}」에서 거부: ${reason}`.slice(0, 500), { instance: todo.proc_inst_id, task: todo.activity_name, reason })
+  return true
+}
+
+// a running case whose current instance has finished: ask the habit question once — one a person rejected is over, and its owner hears so
 const asked = new Set()
-async function checkCases() {
-  const rows = await q(`select c.id, c.started_by, c.instances, i.status from pro_po_cases c join bpm_proc_inst i on i.proc_inst_id = c.instances[array_length(c.instances,1)]
+export async function checkCases() {
+  const rows = await q(`select c.id, c.started_by, c.instances, c.history, i.status from pro_po_cases c join bpm_proc_inst i on i.proc_inst_id = c.instances[array_length(c.instances,1)]
                         where c.tenant_id=$1 and c.status='running' and i.status::text='COMPLETED' and c.updated_at > now() - interval '2 days' limit 5`, [T()])
   for (const r of rows) {
     const k = `${r.id}:${r.instances.length}`
     if (asked.has(k)) continue
     asked.add(k)
+    if ((Array.isArray(r.history) ? r.history : []).at(-1)?.state === 'rejected') {
+      const [d] = await q(`update pro_po_cases set status='done', updated_at=now() where id=$1 and status='running' returning id`, [r.id])
+      if (!d || !r.started_by) continue
+      const { asUser } = await import('../lang.js')
+      const { caseNameOf } = await import('./mapengine.js')
+      const text = await asUser(r.started_by, async () => `${L('거부로 끝남', 'Rejected')} · ${await caseNameOf(r)}`)
+      await addMessage(r.started_by, (await mainThread(r.started_by)).id, 'agent', 'chip', { icon: 'check', text, instId: r.instances[0], caseId: r.id })
+      emit(r.started_by, 'ontology', { caseId: r.id, done: true })
+      continue
+    }
     const h = await habitFor(r.id).catch(() => null)
     if (!h) { await q(`update pro_po_cases set status='done', updated_at=now() where id=$1`, [r.id]); continue }
     const t = await mainThread(r.started_by)

@@ -5,6 +5,7 @@
 //   2. 양식의 파일 칸  form field {key, type: 'file', format?: 'pptx'}        (Process GPT 디자이너의 file-field)
 // 여는 법은 꼴이 정한다(KINDS): 문서 · 표 · 발표자료 · 한글은 이음오피스 편집기, 영상 · 소리는 재생기, 그림은 그림, 그 밖은 내려받기. 새 꼴은 이 표에
 // 한 줄이면 된다. 초안을 만드는 쪽은 상관하지 않는다: 누가 만들든 단계의 초안 · 결과에 {url, name} (또는 에이전트 실행기의 {path, name}) 이면 된다.
+import { config } from '../../config.js'
 import { editable, extOf } from '../office.js'
 import { bindable } from '../stepUi/fields.js'
 
@@ -17,7 +18,7 @@ export const formatOf = (x) => String(x || '').trim().toLowerCase().replace(/^\.
 // (formats with no viewer here: taken and downloaded)
 const PLAIN_FILES = ['pdf', 'hwp', 'zip', 'csv', 'txt', 'md', 'dwg', 'svg', 'json']
 export const knownFormat = (f) => showAs(`x.${formatOf(f)}`) !== 'file' || PLAIN_FILES.includes(formatOf(f))
-const typeOf = (f) => String(f?.type || '').replace(/-field$/, '')
+export const typeOf = (f) => String(f?.type || '').replace(/-field$/, '')
 
 // the keys Lite's own steps leave a file under (run.js · stepdoc.js · mining/worker.js)
 export const FILE_KEYS = ['document', 'quote', 'proposal']
@@ -30,6 +31,11 @@ export function fileOf(v) {
   let name = typeof v.name === 'string' && v.name ? v.name : ''
   if (!name) { try { name = decodeURIComponent(new URL(url).pathname.split('/').pop() || '') } catch { /* no name */ } }
   return { url, name: name || 'file' }
+}
+
+// a file this person put in this company's store themselves (POST /files: files/<company>/pgpt-pro/<their id>/…)
+export function uploadedBy(user, url) {
+  try { const u = new URL(String(url)); return u.origin === new URL(config.supabaseUrl).origin && u.pathname.startsWith(`/storage/v1/object/public/files/${config.tenantId}/pgpt-pro/${user.id}/`) } catch { return false }
 }
 
 // What file this step leaves → {format, name, key} | null (it leaves none)
@@ -71,6 +77,6 @@ export function deliverableOf({ step, form, values = {}, drafting = false, faile
 }
 // the same for a work item read by itself (GET /todos/:id — the chat's card): d — processes.js getTodo's
 export function docOfTodo({ todo: t, step, form, values }) {
-  const st = String(t.draft_status || ''), agent = !!t.agent_orch && !String(t.agent_orch).startsWith('none')
-  return deliverableOf({ step, form, values, drafting: agent && (['STARTED', 'FB_REQUESTED'].includes(st) || (!t.draft && !st)), failed: st === 'FAILED' })
+  const st = String(t.draft_status || ''), writing = !!t.lease_until && new Date(t.lease_until) > new Date(), agent = !!t.agent_orch && !String(t.agent_orch).startsWith('none')
+  return deliverableOf({ step, form, values, drafting: writing || agent && (['STARTED', 'FB_REQUESTED'].includes(st) || (!t.draft && !st)), failed: st === 'FAILED' })
 }

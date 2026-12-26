@@ -68,6 +68,8 @@ async function load() {
     waitedFrom ||= Date.now()
     if (Date.now() - waitedFrom < (d.uiWait || 60) * 1000) timer = setTimeout(() => load().catch(() => {}), 1500)
   }
+  // (the step's document is being written: it opens here when it is there)
+  if (d.doc?.state === 'drafting' && !sent.value && alive) timer = setTimeout(() => load().catch(() => {}), 4000)
 }
 onMounted(() => load().catch((e) => { missing.value = e.status === 403 ? '이 할 일을 볼 권한이 없어요.' : e.status === 404 ? '이 할 일은 더 이상 없어요.' : '할 일을 읽지 못했어요.' }))
 onBeforeUnmount(() => { alive = false; clearTimeout(timer) })
@@ -109,7 +111,7 @@ async function submit(values, a2ui = null, reason = '', way = null) {
     <OntoCheckpoints ref="listEl" v-model="checked" :items="items" :check="check" :blocked="blocked" />
     <StepDocument v-if="data.doc" ref="docEl" :doc="data.doc" :todo-id="data.todo.id" :may="data.may?.document" class="outs-top" @changed="load()" @help="(a) => help?.open(a)" />
     <template v-if="data.uiPlain && !plain">
-      <StepScreen :screen="data" :form="data.form" :values="data.values" :busy="busy" :view-only="!mine" card :title="data.todo.activity_name" :subtitle="data.instName"
+      <StepScreen :screen="data" :form="data.form" :values="data.values" :busy="busy" :view-only="!mine" :off="mine && data.doc?.state === 'drafting' ? '에이전트가 초안을 다 쓰면 결정할 수 있어요.' : ''" card :title="data.todo.activity_name" :subtitle="data.instName"
         @submit="(e) => submit(e.values, e.a2ui, e.reason, e.way)" @help="(a) => help?.open(a)" @failed="plain = true" />
       <p v-if="!mine && data.may?.decide?.why" class="hint" data-no-i18n data-test="todo-not-mine">{{ data.may.decide.why }}</p>
       <PermitHelp v-if="!mine || data.locked?.length" ref="help" :may="data.may || {}" class="help" />
