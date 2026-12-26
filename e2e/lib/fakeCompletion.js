@@ -28,7 +28,7 @@ export async function startFakeCompletion({ q, port = 0, naming = null, nameDela
       out = r?.ok ? await r.json().catch(() => null) : null
       out = out || { name: '', generated: false }
     } else {
-      const vals = Object.values(ask.source || {}).map((v) => String(v ?? '').trim()).filter(Boolean).slice(0, 2)
+      const vals = Object.values(ask.source || {}).map((v) => String((v && typeof v === 'object' ? v.name : v) ?? '').trim()).filter(Boolean).slice(0, 2)
       out = vals.length ? { name: `${ask.process_name} · ${vals.join(' ')}`, generated: true } : { name: '', generated: false }
     }
     names.push({ ...ask, answer: out })

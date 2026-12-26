@@ -484,7 +484,7 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
         </ul>
         <p v-if="note" class="note" role="status" data-testid="work-note">{{ note }}</p>
         <p v-if="blocked" class="err" data-testid="work-blocked">완료 기준을 모두 체크해야 낼 수 있어요.</p>
-        <p v-if="err" class="err" role="alert" data-testid="work-error">{{ err }}</p>
+        <p v-if="err" class="err" role="alert" data-testid="work-error" @vue:mounted="({ el }) => el.scrollIntoView({ block: 'center', behavior: 'smooth' })">{{ err }}</p>
       </section>
       <div class="divider">{{ mine && opened ? '이 단계의 출력에 대해 에이전트와 이야기해요' : '이 프로세스에 대해 물어보세요' }}</div>
     </template>

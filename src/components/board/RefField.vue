@@ -58,5 +58,5 @@ onBeforeUnmount(() => { clearTimeout(timer); wait.value = null })
 <style scoped>
 .rf { min-width: 0; } .rf :deep(.rp > .v) { border: 0; border-radius: 22px; min-height: 44px; padding: 10px 16px; font-size: 15px; align-items: center; } .rf :deep(.rp > input) { width: 100%; box-sizing: border-box; height: 44px; border: 0; outline: 0; border-radius: 22px; padding: 0 16px; background: var(--field-bg); color: var(--text-primary); font-size: 15px; box-shadow: 0 0 0 1.5px var(--text-primary) inset; }
 .v { font-size: 15px; padding-left: 6px; color: var(--text-primary); } .n { margin: 6px 6px 0; font-size: 13px; line-height: 1.5; color: var(--text-secondary); } .n a { color: var(--text-primary); } .bad { color: var(--color-error, #e5484d); }
-.add { font-size: 14.5px; font-weight: 500; } .add small { color: var(--text-secondary); font-weight: 400; margin-left: 6px; }
+.add { display: block; width: 100%; padding: 10px 12px; text-align: left; font-size: 14.5px; font-weight: 500; border-top: 1px solid var(--hairline); } .add small { color: var(--text-secondary); font-weight: 400; margin-left: 6px; }
 </style>
