@@ -4600,7 +4600,7 @@
   "설정에서 보기 ›": "Open in Settings ›",
   "브라우저 에이전트 가드레일": "Browser agent guardrails",
   "물어야 할지 에이전트가 스스로 판정": "The agent judges for itself when to ask",
-  "일하는 에이전트가 동작을 고르면서, 시킨 일이 맞는지와 먼저 물어야 하는지도 함께 판정해요. 기다리는 시간이 없어 빨라요.": "As the agent chooses each action, it also judges whether you asked for it and whether it should ask first. There is no extra wait, so it is quick.",
+  "일하는 에이전트가 동작을 고르면서, 시킨 일이 맞는지와 먼저 물어야 하는지도 함께 판정해요. 따로 확인하느라 기다리지 않아 빨라요. 보내기 · 공유 · 공개만 한 번 더 확인해요.": "As the agent chooses each action, it also judges whether you asked for it and whether it should ask first. There is no wait for a separate check, so it is quick. Only sending, sharing and publishing are checked once more.",
   "일하는 쪽이 스스로 판정하는 것이라, 따로 확인하는 것보다 약해요. 끄면 동작마다 한 번 더 따로 확인해요. 더 안전하지만 느리고 비용이 더 들어요.": "The one doing the work is judging itself, so this is weaker than a separate check. Turned off, each action is checked separately once more: safer, but slower and more costly.",
   "켜 두어도 결제 · 구매는 늘 먼저 물어요(장바구니에 담는 것은 시켰으면 묻지 않아요). 아래에서 「차단」을 하나라도 정한 사이트에서는 따로 확인하고, 막은 일은 하지 않아요.": "Even when it is on, paying and buying always ask first (putting something you asked for in the cart does not). On sites where anything below is set to Block, actions are checked separately and what is blocked is not done.",
   "지금은 판정을 따로 맡는 모델이 정해져 있어 그 모델이 확인해요. 이 설정은 그 모델이 없을 때 쓰여요.": "A separate judging model is set up now, so that model does the checking. This setting is used when there is none.",

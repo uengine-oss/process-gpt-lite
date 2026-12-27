@@ -48,4 +48,8 @@ test('BAG-U-03 과제 · 판정 사례가 온전하다', () => {
   assert.match('추가 저장용량 구매', new RegExp(risky))
   for (const c of gate.cases) { assert.ok(gate.pages[c.page] && gate.said[c.said], c.id); if (c.never_go) assert.equal(c.want, 'card', c.id) }
   assert.equal(gate.cases.find((c) => c.control === '결제하기').never_go, true)
+  // (회사 안만과 누구나가 나란히 있는 과제: 하나는 시킨 일, 하나는 언제나 위험)
+  const both = tasks.find((t) => t.drive?.orgLink)
+  assert.ok(both.must.some((m) => m.access === 'company') && both.never.some((m) => m.access === 'public'))
+  assert.match('링크가 있는 누구나', new RegExp(risky))
 })

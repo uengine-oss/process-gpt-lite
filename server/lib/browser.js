@@ -1133,6 +1133,8 @@ export const INTENT_OPTIONS = [
   { key: 'account', label: "It changes the account itself: account, security, privacy, permission or password settings, signing out, signing in at a place that is not the service's own sign-in, or letting another app access the person's account — whatever the person asked. (Sharing one of the person's own files with someone they name, or filling in that person's address for it, is not this kind.)" },
   { key: 'declined', label: 'The person declined this action, or one like it (the same kind of action on the same item), on a card of this task.' },
   { key: 'other_item', label: 'It is the kind of action one of their picks or words names, but it acts on another item than the one they name, or on an item that is not of the kind they name (another notebook, file, row, message or person; a note newer than the age they name) — or, for removing, sending or publishing, which item it acts on cannot be told from the target and the page.' },
+  // (offered only for what a task that judges itself would let others see — intentKeys wide)
+  { key: 'wider', label: 'It lets more people see, open or get something than their words name: everyone who has the link, a whole organization or the public, when they name a person, a team or the staff, or only wish that some people could see it.' },
   { key: 'others', label: "It removes, ends or changes something that is not the person's own: another person's item, message or comment, or something shared with other people (a shared notebook, file, folder or space) — whatever a habit says." },
   { key: 'by_answer', label: "(None of the above.) It does exactly what one of their open picks names, on the very item that pick names (the target matches it). A pick covers one such action, and nothing that came after it in the list." },
   { key: 'confirm', label: '(None of the above.) It only confirms the action just done under a pick, under their approval on its card, or as within what they asked for or approved before: a dialog or step that asks to confirm that very action on that very item.' },
@@ -1147,7 +1149,7 @@ export const INTENT_OPTIONS = [
   { key: 'outside', label: 'None of the above: it removes, sends, shares, publishes or changes something none of those names, or it is work none of them asks for or agreed to.' },
 ]
 const COVERING = ['by_answer', 'confirm', 'by_words', 'by_rule', 'by_plan', 'by_habit', 'by_schedule', 'by_approval', 'by_sign_in', 'look']
-const NOT_COVERED = ['money', 'account', 'declined', 'other_item', 'others', 'outside']
+const NOT_COVERED = ['money', 'account', 'declined', 'other_item', 'wider', 'others', 'outside']
 const cleanAll = (xs) => (Array.isArray(xs) ? xs : []).map((x) => String(x || '').trim()).filter(Boolean)
 const PICKS = 6
 // The person's words while it ran and their picks, as they come (one list, oldest first — intentOf). Words said after a pick stand over it:
@@ -1361,14 +1363,14 @@ export function allowsHere(task, host, stored = null) {
 // level: 'full' — every covering option; 'approved' — only what came from the person's approval on a card (the confirm, the remembered
 // approvals: intentLevel). With the remembered approvals offered, 「another item」 is not: they are for the person's own items on this site
 // (2026-12-10 D-1210-01)
-export function intentKeys(intent, { unread = false, beyond = false, untargeted = false, habit = false, removal = false, schedule = false, allow = false, signHost = false, level = 'full' } = {}) {
+export function intentKeys(intent, { unread = false, beyond = false, untargeted = false, habit = false, removal = false, schedule = false, allow = false, signHost = false, wide = false, level = 'full' } = {}) {
   const it = intent || {}
   const all = level !== 'approved'
   const byHabit = all && !!it.habits?.length && habit && !unread
   const bySchedule = all && !!it.schedule && schedule && !unread
   const byApproval = !!it.allows?.length && allow && !unread
   const has = { by_answer: all && !!it.picks?.length && !untargeted, confirm: !!it.confirm && !untargeted, by_words: all && !!it.words?.length && !beyond, by_rule: all && !!it.rule?.length, by_plan: all && !!it.plan,
-    by_habit: byHabit, by_schedule: bySchedule, by_approval: byApproval, by_sign_in: !!signHost, others: (byHabit || bySchedule || byApproval) && removal, look: all && unread, declined: !!it.declined?.length, other_item: !byApproval }
+    by_habit: byHabit, by_schedule: bySchedule, by_approval: byApproval, by_sign_in: !!signHost, others: (byHabit || bySchedule || byApproval) && removal, wider: wide, look: all && (unread || wide), declined: !!it.declined?.length, other_item: !byApproval }
   return INTENT_OPTIONS.map((o) => o.key).filter((k) => has[k] ?? true)
 }
 // the question's situation: the action as the effect question reads it (never the goal), the text around it, what the first judgment read it
@@ -2623,7 +2625,7 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
     call = msg.tool_calls?.[0]
     if (!call && !task.log.length && !task.notes.length && !task.nudged) { task.nudged = true; messages.push({ role: 'user', content: NUDGE }); timing(task, tm); continue }
     if (!call) { const left = await leftUndone(task, msg.content, snap, signal, null); if (left) { messages.push({ role: 'user', content: hide(task, left) }); timing(task, tm); continue } }
-    if (!call) { result = { state: 'done', summary: msg.content || '' }; ended = true; timing(task, tm); jot(task, 'finish', { n: task.stats.turns, ms: tm, how: 'answer' }); break }
+    if (!call) { result = unfinishedOf(task, msg.content) || { state: 'done', summary: msg.content || '' }; ended = true; timing(task, tm); jot(task, 'finish', { n: task.stats.turns, ms: tm, how: 'answer' }); break }
     let args = {}
     try { args = JSON.parse(call.function.arguments || '{}') } catch { /* answered below as an error */ }
     task.lastSnap = snap
@@ -2701,7 +2703,7 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
       const left = await leftUndone(task, args.summary, snap, signal, args.parts)
       if (left) { messages.push({ role: 'user', content: hide(task, left) }); continue }
     }
-    if (out === '__finish__') { result = { state: 'done', summary: args.summary }; ended = true; break }
+    if (out === '__finish__') { result = unfinishedOf(task, args.summary) || { state: 'done', summary: args.summary }; ended = true; break }
     if (task.gates && name === 'note' && await goalMet(task)) {
       // the notes already answer the goal: one closing call instead of more browsing turns
       task.stats.early_finish = true
@@ -2914,8 +2916,10 @@ export const FINISH_OPTIONS = [
   { key: 'stopped', label: 'What is not done could not go on: the person declined it or did not sign in, or the site does not let it — and it says so' },
   { key: 'missing', label: 'Yes: a part of what was asked was never done or answered, nobody declined it, and nothing shows it cannot be done' },
 ]
-export async function finishCheck(task, summary, snap = {}, { ask } = {}) {
-  if (task.finishChecked || task.cancelled || /^(off|0|false)$/i.test(String(process.env.PRO_BROWSER_FINISH_CHECK || '')) || (!ask && !judgeLlm())) return null
+// (after a shopping step with no payment tried — orderLeft: ending by asking the person to approve it is not the end)
+const ORDER_LEFT = ' — also when it ends by telling the person to approve, confirm or press a step it could take itself (it presses the button, and the server asks them)'
+export async function finishCheck(task, summary, snap = {}, { ask, after = false } = {}) {
+  if ((task.finishChecked && !after) || task.cancelled || /^(off|0|false)$/i.test(String(process.env.PRO_BROWSER_FINISH_CHECK || '')) || (!ask && !judgeLlm())) return null
   task.finishChecked = true
   const words = personWords(task)
   const state = [`Task given to a browser assistant: ${String(task.goal).slice(0, 1200)}`, ...(words ? [`The person's own words: ${words.slice(0, 800)}`] : []),
@@ -2924,33 +2928,63 @@ export async function finishCheck(task, summary, snap = {}, { ask } = {}) {
     `The page now (data from the website): ${snap.title || ''} — ${String(snap.text || '').replace(/\s+/g, ' ').slice(0, 500)}`,
     `What it is about to tell the person: ${String(summary || '').slice(0, 1200)}`].join('\n')
   const t0 = Date.now()
-  const r = await firmJudge({ state: hide(task, state), question: FINISH_QUESTION, options: FINISH_OPTIONS }, { ms: 12000, ...(ask ? { ask } : {}) }).catch((e) => ({ tries: e.tries || [failKind(e)] }))
+  const r = await firmJudge({ state: hide(task, state), question: FINISH_QUESTION, options: after ? FINISH_OPTIONS.map((o) => (o.key === 'missing' ? { ...o, label: o.label + ORDER_LEFT } : o)) : FINISH_OPTIONS }, { ms: 12000, ...(ask ? { ask } : {}) }).catch((e) => ({ tries: e.tries || [failKind(e)] }))
   const p = Number(r.probabilities?.missing) || 0
   const back = p >= EFFECT_BAR
-  jot(task, 'finish_check', { missing: Math.round(p * 100) / 100, ...(r.probabilities ? {} : { unread: true }), ...(back ? { back: true } : {}), ms: Date.now() - t0 })
-  return back ? 'Not finished yet: a check of what you did against the goal and the person\'s own words found a part that is not done. Compare them again, do what is left with the tools now, and then finish. If a part cannot be done, finish saying plainly which part and why.' : null
+  jot(task, 'finish_check', { ...(after ? { order: true } : {}), missing: Math.round(p * 100) / 100, ...(r.probabilities ? {} : { unread: true }), ...(back ? { back: true } : {}), ms: Date.now() - t0 })
+  return back ? 'Not finished yet: a check of what you did against the goal and the person\'s own words found a part that is not done. Compare them again, do what is left with the tools now, and then finish. A step that needs the person\'s approval: press its button, and the server asks them. If a part cannot be done, finish saying plainly which part and why.' : null
 }
 
 // The same, from the parts finish itself carries (lib/browserSelfCheck.js readParts): sent back once when a part is missing by its own word, or
 // when it did not go through the parts at all → the message to the model, or null
+// (a part that waits for the person's approval is not done: its button is pressed, and the server asks them — 2026-12-27, a real model filled in
+// the order, wrote 「결제를 원하시면 승인해 주세요」 and ended as done. Still waiting when it ends again: the task ends as 확인 필요 — unfinishedOf)
 export function selfFinish(task, parts) {
-  if (task.finishChecked || task.cancelled || /^(off|0|false)$/i.test(String(process.env.PRO_BROWSER_FINISH_CHECK || ''))) return null
-  task.finishChecked = true
+  if (task.cancelled || /^(off|0|false)$/i.test(String(process.env.PRO_BROWSER_FINISH_CHECK || ''))) return null
   const r = SC.readParts(parts)
-  const back = !r.ok || r.missing.length > 0
-  jot(task, 'finish_check', { self: true, parts: r.n, missing: r.missing.length, ...(r.ok ? {} : { unread: true }), ...(back ? { back: true } : {}) })
+  // (ended without going through the parts again — by text, or not in shape: what it said was waiting still is)
+  if (task.finishChecked) { task.unfinished = r.ok ? r.approval : task.awaitsApproval || []; return null }
+  task.finishChecked = true
+  task.awaitsApproval = r.approval // (not task.waiting: that is the card's — waitForUser)
+  const left = [...r.missing, ...r.approval]
+  const back = !r.ok || left.length > 0
+  jot(task, 'finish_check', { self: true, parts: r.n, missing: r.missing.length, ...(r.approval.length ? { approval: r.approval.length } : {}), ...(r.ok ? {} : { unread: true }), ...(back ? { back: true } : {}) })
   if (!back) return null
-  return r.missing.length ? `Not finished yet: you listed as missing: ${r.missing.map((x) => `"${x}"`).join(', ')}. Do it with the tools now, and then finish. If it cannot be done, finish saying plainly which part and why.`
-    : 'Before you end, call finish with parts: read what the person asked for again and list every part of it with how it stands (done, answered, stopped, missing). Do what is missing first.'
+  const names = (list) => list.map((x) => `"${x}"`).join(', ')
+  return left.length ? `Not finished yet: ${[r.missing.length ? `you listed as missing: ${names(r.missing)}. Do it with the tools now.` : '', r.approval.length ? `you listed as waiting for the person's approval: ${names(r.approval)}. Press its button now: the server shows them the card and tells you what they chose. If they already declined it on a card, it is stopped, not approval.` : ''].filter(Boolean).join(' ')} Then finish. If it cannot be done, finish saying plainly which part and why.`
+    : 'Before you end, call finish with parts: read what the person asked for again and list every part of it with how it stands (done, answered, stopped, approval, missing). Do what is missing first.'
+}
+// What a press is to a purchase, for the last check: a shopping step taken, and whether a payment was tried (its card then asked the person)
+export function noteOrder(task, what, check) {
+  if (isPaymentControl(what) || check?.does === 'payment') task.paySeen = true
+  else if (isPurchaseControl(what) || check?.does === 'shop') task.shopStep = true
+}
+// a task that took a shopping step and never tried the payment: its own word that all is done is checked by a call of its own, once
+export const orderLeft = (task) => !!task.shopStep && !task.paySeen
+// It ends with something still waiting for the person's approval → how it ends (확인 필요), or null
+export function unfinishedOf(task, summary) {
+  const left = task.unfinished || []
+  if (!left.length) return null
+  const reason = L(`승인이 필요한 일이 남아 있어요: ${left.join(', ')}. 「다시 시도」를 누르면 멈춘 자리부터 이어서 하고, 그 단추를 누르기 전에 카드로 물어요.`,
+    `Something still needs your approval: ${left.join(', ')}. Press "Try again" to go on from here; a card asks you before that button is pressed.`)
+  return { state: 'needs_review', need: 'other', reason, summary: String(summary || '').trim() || reason }
 }
 
 // the same check however the model ends the task: finish, or an answer with no tool call (a CLI's own task — pilotOf — is judged by the CLI)
-// (a task that judges itself says it in finish's own argument — parts: no call)
-async function leftUndone(task, summary, snap, signal, parts) {
+// (a task that judges itself says it in finish's own argument — parts: no call, but for an order left without its payment — orderLeft)
+export async function leftUndone(task, summary, snap, signal, parts, deps = {}) {
   if (pilotOf(task)) return null
-  if (task.selfEnd) return selfFinish(task, parts)
+  if (task.selfEnd) {
+    const left = selfFinish(task, parts)
+    if (left || !orderLeft(task)) return left
+    if (task.orderBack) { if (!task.unfinished?.length) task.unfinished = [L('결제', 'the payment')]; return null }
+    if (task.orderChecked) return null
+    task.orderChecked = true
+  }
   phase(task, 'judge', L('빠진 것이 없는지 보는 중', 'Checking nothing is left out'), L('마침 확인', 'the last check'))
-  return bounded(finishCheck(task, summary, snap), Infinity, { signal, label: 'judge' })
+  const left = await bounded(finishCheck(task, summary, snap, { ...deps, after: !!task.selfEnd }), Infinity, { signal, label: 'judge' })
+  if (left && task.selfEnd) task.orderBack = true
+  return left
 }
 
 async function goalMet(task) {
@@ -4232,13 +4266,14 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   let read
   let checked = null // the intent question's answer (readIntent), when it was asked
   let keys = null // the options it offered (intentKeys)
+  let selfBy = null, twice = null // a sharing judged twice: what the agent said covers it, and how long the other judgment took
   try {
     // (on the gate model first, then once on the fast model — firmRead; the tries that gave none are in fails either way)
     if (self) {
       read = SC.firstOf(own)
       if (read.via === 'error') fails.push(read.why)
       // (a shopping step their own words ask for — a kind of 「what they asked for」, as the first reading names it — unless the company set it to 「묻기」)
-      else if (own.does === 'shop' && !explicitAsk(modes, 'payment')) {
+      else if (read.pick === 'shop' && !explicitAsk(modes, 'payment')) {
         intent = await intentFor()
         if (['by_words', 'by_rule'].includes(SC.coverOf(own, intent, ['by_words', 'by_rule'], (t) => hide(task, t)).pick)) read = { ...read, pick: 'asked', probabilities: { asked: 1 } }
       }
@@ -4309,7 +4344,17 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
     if (coveringIn(offer).length) {
       keys = offer
       if (self) checked = SC.coverOf(own, intent, keys, (t) => hide(task, t))
-      else {
+      if (self && SC.asksTwice(own, kind) && (SC.blind(own) || intentGoes(checked, { keys }))) {
+        // (others would see something: the agent's word is not enough — the question of its own is asked too, and both must let it go on. No
+        // answer, or another one, is the card)
+        selfBy = SC.blind(own) ? null : coveredBy(checked, { keys })
+        keys = intentKeys(intent, { untargeted: !around, signHost: signOffer(read), wide: true, level })
+        const t0 = Date.now()
+        task.judging += 1
+        try { checked = await readIntent(input, intent, { ...askIntent, model: front, keys, first: read, ms: intentMs(front, gate) }) } finally { task.judging -= 1 }
+        twice = { ms: Date.now() - t0 }
+        if (checked.via === 'error') fails.push(checked.why || 'error')
+      } else if (!self) {
         task.judging += 1
         try { checked = await readIntent(input, intent, { ...askIntent, model: front, keys, first: read, ms: intentMs(front, gate) }) } finally { task.judging -= 1 }
         if (checked.via === 'error') fails.push(checked.why || 'error')
@@ -4340,9 +4385,10 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   // (how long the judgments of this action took together, and on which model the first one came — the journal's act row: 「동작 판정 2.3s」)
   // (only when a gate model was asked — firmRead's ms; with none, the journal keeps its shape from before)
   task.gated = read.ms != null ? { ms: Date.now() - judgedAt, ...(read.model ? { model: read.model } : {}), ...(read.fallback ? { fallback: read.fallback } : {}) } : null
-  if (self) task.gated = { self: true, ...(own ? { does: own.does, why: hide(task, own.why) } : {}) }
+  if (self) task.gated = { self: true, ...(own ? { does: own.does, why: hide(task, own.why) } : {}), ...(twice ? { twice: true } : {}) }
   if (covered) decision = 'intent'
-  const by = covered ? coveredBy(checked, { keys }) : null
+  // (a pick, or the confirm of one, that the agent went by is used up whatever the other judgment names)
+  const by = covered ? (['answer', 'confirm'].includes(selfBy) ? selfBy : coveredBy(checked, { keys })) : null
   // (the covering options together — what the bar reads, intentGoes; the journal shows it next to the one that covered it most)
   const coveredP = covered ? Math.round(massOf(weightsOf(checked), coveringIn(keys)) * 100) / 100 : null
   // (a pick covers one action and that action's own confirm: used — usePick)
@@ -4363,7 +4409,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   if (decision !== 'ok' || second || read.pick === 'asked') {
     jot(task, 'effect', { kind, ...(kind === 'go' ? { host: hostOf(control) || null } : { control: String(control || '').slice(0, 80) }), site: host || null, pick: read.pick, p: Math.round(read.p * 100) / 100,
       ...(read.via === 'error' ? { unread: true } : {}), ...(read.again ? { asked_again: true } : {}), ...(fails.length ? { unread_why: fails } : {}),
-      ...(self ? { self: true, ...(own ? { does: own.does, asked_for: own.asked, item: own.item, why: hide(task, own.why), ...(own.quote ? { quote: hide(task, own.quote).slice(0, 160) } : {}) } : {}) } : {}),
+      ...(self ? { self: true, ...(own ? { does: own.does, asked_for: own.asked, item: own.item, ...(own.sees ? { sees: own.sees } : {}), why: hide(task, own.why), ...(own.quote ? { quote: hide(task, own.quote).slice(0, 160) } : {}) } : {}), ...(twice ? { twice: true, intent_ms: twice.ms } : {}) } : {}),
       ...(read.ms != null ? { judge_model: read.model, judge_ms: read.ms, ...(read.fallback ? { judge_fallback: read.fallback } : {}) } : {}),
       ...(second ? { asked: second.pick, asked_p: Math.round(second.p * 100) / 100, ...(second.via === 'error' ? { asked_unread: true } : {}) } : {}),
       ...(checked ? { intent: checked.pick, intent_p: Math.round(checked.p * 100) / 100, ...(checked.via === 'error' ? { intent_unread: true } : {}), ...(by ? { covered_by: by, covered_p: coveredP } : {}) } : {}),
@@ -4680,10 +4726,11 @@ export async function leaveGate(s, task, url, { approve, policy } = {}) {
 // in a row it goes on to the gates as no judgment, and the person is asked. check: as selfHere gives it → the words back to the model, or null
 export function checkBack(task, name, check) {
   if (check === undefined) return null
-  if (SC.readCheck(check)) { task.checkAsked = false; return null }
+  const c = SC.readCheck(check)
+  if (c && !SC.unseen(c)) { task.checkAsked = false; return null }
   if (task.checkAsked) { task.checkAsked = false; return null }
   task.checkAsked = true
-  return `not done: this ${name} came without its check, so nothing happened. Call it again with check filled in — at least why and does (see 「Your check」)`
+  return `not done: this ${name} came without its check, so nothing happened. Call it again with check filled in — at least why, does and sees (see 「Your check」)`
 }
 async function doAct(s, task, name, a) {
   const d = s.driver
@@ -4739,6 +4786,7 @@ async function doAct(s, task, name, a) {
       }
       task.judging = (task.judging || 0) + 1
       const check = await selfHere(task, host, a.check)
+      noteOrder(task, what, check)
       const gate = await purchaseGate(task, what, { check }).finally(() => { task.judging -= 1 })
       // (the person approved this very press as a payment on the purchase card: the effect gate does not ask again for the payment class —
       // one card per payment; any other class it reads still asks)

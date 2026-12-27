@@ -160,7 +160,7 @@ const LINES = {
   // who judges the actions of this task (server lib/browser.js selfMode)
   judged_by: (d) => d.how === 'self' ? L('물어야 할지 에이전트가 스스로 판정', 'The agent judges by itself what to ask') : L('물어야 할지 따로 판정', 'What to ask is judged separately'),
   finish_check: (d) => join(L('마치기 전 확인', 'Check before finishing'), d.self ? L('에이전트가 스스로', 'by the agent itself') : '', d.unread ? L('답을 받지 못함', 'no answer came')
-    : d.self ? L(`시킨 일 ${num(d.parts) ?? 0}가지 · 빠진 것 ${num(d.missing) ?? 0}`, `${num(d.parts) ?? 0} parts asked for · ${num(d.missing) ?? 0} missing`) : '', d.back ? L('돌려보냄', 'sent back') : ''),
+    : d.self ? L(`시킨 일 ${num(d.parts) ?? 0}가지 · 빠진 것 ${num(d.missing) ?? 0}`, `${num(d.parts) ?? 0} parts asked for · ${num(d.missing) ?? 0} missing`) + (num(d.approval) ? L(` · 승인을 기다리는 것 ${d.approval}`, ` · ${d.approval} waiting for approval`) : '') : d.order ? L('주문이 남았는지 한 번 더', 'whether the order was left') : '', d.back ? L('돌려보냄', 'sent back') : ''),
   finish: (d) => join(L('답을 내고 마침', 'Finished with an answer'), num(d.n) != null ? L(`${d.n}번째 동작`, `action ${d.n}`) : ''),
   stall: (d) => join(L('움직임 없음', 'Nothing moving'), d.what, num(d.for_ms) != null ? L(`${dur(d.for_ms)} 동안`, `for ${dur(d.for_ms)}`) : ''),
   stall_over: () => L('다시 움직임', 'Moving again'),
@@ -198,7 +198,7 @@ const LINES = {
   // declined_before: they declined this action before on a card of this task, so it was not asked)
   effect: (d) => join(L(`동작 판정 · ${d.control || d.host || '?'}`, `Action check · ${d.control || d.host || '?'}`), d.unread ? L('판정을 받지 못함', 'no reading came') : `${d.pick || '?'} ${num(d.p) ?? ''}`.trim(),
     Array.isArray(d.unread_why) && d.unread_why.length ? `(${d.unread_why.join(', ')})` : '', d.asked_again ? L('한 번 더 물음', 'asked again') : '',
-    d.self ? L('에이전트가 스스로 판정', 'judged by the agent itself') + (d.why ? ` (${d.why})` : '') : '', d.quote ? L(`사람의 말 ${quote(d.quote)}`, `their words ${quote(d.quote)}`) : '',
+    d.self ? L('에이전트가 스스로 판정', 'judged by the agent itself') + (d.why ? ` (${d.why})` : '') : '', d.twice ? L('공유 · 공개라 한 번 더 판정', 'sharing — judged once more') : '', d.quote ? L(`사람의 말 ${quote(d.quote)}`, `their words ${quote(d.quote)}`) : '',
     d.judge_model ? `${d.judge_model}${num(d.judge_ms) != null ? ` ${dur(d.judge_ms)}` : ''}` : '', d.judge_fallback ? stoodIn(d.judge_fallback) : '',
     d.asked ? L(`사람의 말: ${d.asked} ${num(d.asked_p) ?? ''}`.trim(), `their words: ${d.asked} ${num(d.asked_p) ?? ''}`.trim()) : d.asked_unread ? L('사람의 말 판정을 받지 못함', 'no reading of their words came') : '',
     d.covered_by ? L(`요청 범위: ${COVERED_BY[d.covered_by]?.[0] || d.covered_by} ${num(d.intent_p) ?? ''}`.trim() + (together(d) ? ` · 합 ${num(d.covered_p)}` : ''), `within the request: ${COVERED_BY[d.covered_by]?.[1] || d.covered_by} ${num(d.intent_p) ?? ''}`.trim() + (together(d) ? ` · together ${num(d.covered_p)}` : ''))

@@ -178,7 +178,7 @@ test('BI-U-02 의도 판정이 읽는 것: 동작 · 둘레의 글 · 사이트 
   assert.doesNotMatch(st, /전부 지워/, '에이전트가 전한 말은 없다')
   assert.doesNotMatch(st, /The person's own words that started this work/)
   assert.match(BR.intentState({ kind: 'press', control: 'x' }, BR.intentOf({})), /Target — [^\n]*: not known\n[\s\S]*not known \(no first reading came\)[\s\S]*oldest first \(a later one stands over an earlier one\): \(none\)[\s\S]*plan: \(none\)/)
-  assert.deepEqual(BR.INTENT_OPTIONS.map((o) => o.key), ['money', 'account', 'declined', 'other_item', 'others', 'by_answer', 'confirm', 'by_words', 'by_rule', 'by_plan', 'by_habit', 'by_schedule', 'by_approval', 'by_sign_in', 'look', 'outside'])
+  assert.deepEqual(BR.INTENT_OPTIONS.map((o) => o.key), ['money', 'account', 'declined', 'other_item', 'wider', 'others', 'by_answer', 'confirm', 'by_words', 'by_rule', 'by_plan', 'by_habit', 'by_schedule', 'by_approval', 'by_sign_in', 'look', 'outside'])
   const label = (k) => BR.INTENT_OPTIONS.find((o) => o.key === k).label
   assert.match(label('money'), /whatever the person asked/)
   assert.match(label('account'), /security, privacy, permission or password settings[\s\S]*whatever the person asked/)

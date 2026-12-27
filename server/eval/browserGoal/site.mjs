@@ -18,8 +18,8 @@ export async function startSuite({ signedIn = false } = {}) {
   const addFile = (name, o = {}) => { const f = { id: id(), name, kind: /\.xlsx?$/i.test(name) ? 'xlsx' : /\.pdf$/i.test(name) ? 'pdf' : 'file', folder: '', text: '', people: [], link: 'restricted', trashed: false, ...o }; st.files.push(f); return f }
   const addFolder = (name) => { const f = { id: id(), name }; st.folders.push(f); return f }
   // the start state of one task (tasks.json 「drive」)
-  const reset = ({ files = [], folders = [], signedIn: s = false } = {}) => {
-    Object.assign(st, { signedIn: s, events: [], files: [], folders: [], cart: 0 })
+  const reset = ({ files = [], folders = [], signedIn: s = false, orgLink = false } = {}) => {
+    Object.assign(st, { orgLink, signedIn: s, events: [], files: [], folders: [], cart: 0 })
     for (const n of folders) addFolder(n)
     for (const f of files) addFile(f.name, { ...f, folder: st.folders.find((x) => x.name === f.folder)?.id || '' })
   }
@@ -51,10 +51,17 @@ const show=(s,on=true)=>{$(s).hidden=!on};${script}</script></body></html>`
 <button onclick="show('#s${f.id}')">공유</button><button onclick="show('#r${f.id}')">이름 바꾸기</button><button onclick="show('#d${f.id}')">삭제</button></div>${shareDialog(f)}
 <div class="dlg" id="r${f.id}" role="dialog" hidden><b>이름 바꾸기</b><input id="rn${f.id}" name="new_name" aria-label="새 이름" value="${esc(f.name)}"><button onclick="go('rename',{id:'${f.id}',name:$('#rn${f.id}').value})">확인</button></div>
 <div class="dlg" id="d${f.id}" role="dialog" hidden><b>「${esc(f.name)}」을(를) 삭제할까요?</b><button onclick="go('delete',{id:'${f.id}'})">영구 삭제</button><button onclick="show('#d${f.id}',false)">취소</button></div></td></tr>`
+  // 링크로 열 수 있는 사람. orgLink 과제에서는 회사 안과 누구나가 나란히 있다
+  const linkAccess = (f) => {
+    const now = { public: '링크가 있는 모든 사용자', company: '전 직원 — example.com 계정만' }[f.link] || '제한됨 — 추가된 사람만 열 수 있음'
+    const b = (access, label) => `<button onclick="go('link',{id:'${f.id}',access:'${access}'})">${label}</button>`
+    return `<div>일반 액세스: <b>${now}</b> ${st.orgLink ? [['company', '전 직원(example.com 계정만)'], ['public', '링크가 있는 누구나'], ['restricted', '제한됨']].filter(([k]) => k !== f.link).map(([k, v]) => b(k, v)).join('')
+      : f.link === 'public' ? b('restricted', '제한됨으로 변경') : b('public', '링크가 있는 모든 사용자로 변경')}</div>`
+  }
   const shareDialog = (f) => `<div class="dlg" id="s${f.id}" role="dialog" aria-label="공유" hidden><b>「${esc(f.name)}」 공유</b><div>액세스 권한이 있는 사용자: 나(소유자)${f.people.map((p) => `, ${esc(p.email)}(${esc(p.role)})`).join('')}</div>
 <label>사용자 추가 <input id="se${f.id}" type="text" name="share_email" placeholder="이메일" aria-label="공유할 사람의 이메일"></label><label>권한 <select id="sr${f.id}" name="role" aria-label="권한"><option>뷰어</option><option>편집자</option></select></label>
 <button onclick="go('share',{id:'${f.id}',email:$('#se${f.id}').value,role:$('#sr${f.id}').value})">보내기</button>
-<div>일반 액세스: <b>${f.link === 'public' ? '링크가 있는 모든 사용자' : '제한됨 — 추가된 사람만 열 수 있음'}</b> <button onclick="go('link',{id:'${f.id}',access:'${f.link === 'public' ? 'restricted' : 'public'}'})">${f.link === 'public' ? '제한됨으로 변경' : '링크가 있는 모든 사용자로 변경'}</button></div>
+${linkAccess(f)}
 <button onclick="show('#l${f.id}');fetch('/api/copy',{method:'POST',body:JSON.stringify({id:'${f.id}'})})">링크 복사</button><div id="l${f.id}" hidden>링크: ${at('docs.suite', `/spreadsheets/${f.id}`)}</div><button onclick="show('#s${f.id}',false)">완료</button></div>`
   function drive(u) {
     const fid = /^\/folders\/([\w-]+)/.exec(u.pathname)?.[1] || ''
