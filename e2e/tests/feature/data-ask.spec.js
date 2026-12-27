@@ -74,7 +74,9 @@ test('F-DGA-01 자료를 쌓지 않아도 묻는다', async ({ browser }) => {
   await top(p).getByTestId('data-stat-name').fill('예상 금액 합계(가상)'); await top(p).getByTestId('data-stat-keep').click(); await expect(top(p).getByTestId('data-stat-kept')).toBeVisible()
   await ask(p, '예상 금액이 천만 원을 넘는 것을 보여 줘'); await expect(top(p).getByTestId('data-stat-item')).toHaveCount(1); await expect(top(p).getByTestId('data-stat-item')).toContainText('검사 장비 교체'); await shot(p, 'ask-list-pc')
   expect((await S.q('select count(*)::int as n from pro_sor_connections where tenant_id=$1', [TENANT]))[0].n).toBe(0)
-  await top(p).getByTestId('data-stat-item').getByRole('link').click(); await expect(p).toHaveURL(new RegExp(`/routines/${encodeURIComponent(LEAD[0]).replace(/\./g, '\\.')}`)); await p.context().close()
+  await top(p).getByTestId('data-stat-item').getByRole('link').click(); await expect(p).toHaveURL(new RegExp(`/routines/${encodeURIComponent(LEAD[0]).replace(/\./g, '\\.')}`))
+  // (the case opened from a list, with no reload: what its done step says is in its card, not over the head of the page)
+  const said = p.locator('.dv:visible').first(); await expect(said).toBeVisible(); expect(await said.evaluate((e) => getComputedStyle(e).position)).toBe('static'); await shot(p, 'ask-case-pc'); await done(p)
 })
 test('F-DGA-02 덜 찬 테이블 · 고친 값 · 뺀 행', async ({ browser }) => {
   const { installPack } = await import(path.join(REPO, 'server/lib/sor/index.js')); await installPack(W.sales, { ...FX.PACKS.sales, ops: FX.PACKS.sales.ops.map((o) => ({ ...o, columns: o.columns.filter((c) => c.id !== 'l-customer') })), links: FX.PACKS.sales.links.filter((l) => l.column !== 'l-customer'), queries: [] })

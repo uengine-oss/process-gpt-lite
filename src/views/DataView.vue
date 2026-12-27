@@ -55,7 +55,7 @@ const other = computed(() => (m.value?.places || []).filter((p) => p.kind === 'o
 </script>
 
 <template>
-  <div class="dv"><TopBar />
+  <div class="dataview"><TopBar />
     <div class="page scroll"><div class="in">
       <DataRow v-if="row" :id="table" :key="`${table} ${row}`" :row="row" @changed="load" />
       <DataRows v-else-if="table" :id="table" ref="rows" :small="narrow" :info="here" :from="keeper" @links="box = { kind: 'setup', process: $event }" @edit="box = { kind: 'table', table: here }" @changed="load" />

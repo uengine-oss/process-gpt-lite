@@ -162,7 +162,7 @@ test('F-PSR-08 휴대폰 · 어둡게 · 영어', async ({ browser }) => {
   const d = await open(browser, SEO, PHONE, '/data', { theme: 'dark' }); await expect(node(d, 'customers')).toBeVisible(); await shot(d, 'h8-map-phone-dark'); await done(d)
   const e = await open(browser, SEO, WIDE, '/data', { lang: 'en' }); await expect(node(e, 'customers')).toBeVisible(); await e.waitForTimeout(1500)
   // the app's own words are all in English: what is left in Korean is the company's data (data-no-i18n)
-  const left = () => e.evaluate(() => { const out = [], w = document.createTreeWalker(document.querySelector('.dv'), NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) if (/[가-힣]/.test(n.data) && !n.parentElement.closest('[data-no-i18n], script, style') && n.parentElement.getClientRects().length) out.push(n.data.trim()); return [...new Set(out)] })
+  const left = () => e.evaluate(() => { const out = [], w = document.createTreeWalker(document.querySelector('.dataview'), NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) if (/[가-힣]/.test(n.data) && !n.parentElement.closest('[data-no-i18n], script, style') && n.parentElement.getClientRects().length) out.push(n.data.trim()); return [...new Set(out)] })
   for (const u of ['/data', '/data?tab=stats', '/data?tab=issues', '/data?tab=changes', '/data/t-customer', `/data/t-customer/${CUST['가나정밀'].id}`]) { await e.goto(u); await e.waitForTimeout(1800); if (u === '/data') await shot(e, 'h9-map-pc-en'); expect.soft(await left(), u).toEqual([]) }
   await done(e)
 })

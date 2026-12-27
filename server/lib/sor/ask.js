@@ -13,7 +13,11 @@ import { forModel } from './bind.js'
 import { NEEDS } from './calc.js'
 import { err } from './types.js'
 
-export const LIMITS = { text: 2000, history: 8, tries: 3, input: 60_000, picked: 6, outsideMs: 3000 }
+// One plan is a short object chosen from names it is given: it is written with little thinking, as the other short readings are (browser.js PLAN_CALL —
+// behind the company's model proxy only a call under 2,048 tokens runs so). Thinking at length took 20~45 seconds of the first measuring (record.md).
+// A plan cut off at the limit is asked for once more with room, still with little thinking
+export const PLAN_CALL = { effort: 'low', maxTokens: 1800 }, ROOM = 6000
+export const LIMITS = { text: 2000, history: 8, tries: 3, input: 60_000, picked: 6, outsideMs: 3000, modelMs: 45_000 }
 const PLAN = `plan 의 꼴(다른 key 를 쓰지 않는다. 필요 없는 key 는 뺀다):
 {"table":"cases|steps|테이블의 id","measures":[{"op":"count"} 또는 {"op":"sum|avg|min|max", 칸} 또는 {"op":"duration","column":"시작 날짜 칸","to":"끝 날짜 칸"}],
  "group":[{칸,"by":"day|week|month|quarter|year"}],"where":[{칸,"op":"is|is_not|contains|gt|gte|lt|lte|empty|filled|last_days|this_month|this_year","value":값}],
@@ -93,7 +97,8 @@ export async function ask(user, { text, scope = null, history = [], about = null
   const spent = { model_ms: 0, model_calls: 0 }, stop = () => { if (deps.signal?.aborted) throw err(499, L('그만뒀어요.', 'Stopped.'), 'gone') }
   const model = async (prompt, body) => {
     const from = Date.now(); spent.model_calls++
-    try { return prune(await (deps.chatFn || chatJson)(prompt, JSON.stringify(body), { temperature: 0, timeoutMs: 45_000, ...(deps.signal ? { signal: deps.signal } : {}) })) } catch (e) { stop(); console.warn('[company data] ask', e.message); throw err(503, L('지금은 말을 알아듣지 못해요. 잠시 뒤에 다시 물어봐 주세요.', "I can't read questions right now. Try again shortly."), 'model') } finally { spent.model_ms += Date.now() - from }
+    const call = (more) => (deps.chatFn || chatJson)(prompt, JSON.stringify(body), { temperature: 0, ...PLAN_CALL, ...more, timeoutMs: Math.max(1000, LIMITS.modelMs - (Date.now() - from)), ...(deps.signal ? { signal: deps.signal } : {}) })
+    try { return prune(await call().catch((e) => { stop(); if (e.llm !== 'cut') throw e; spent.model_calls++; return call({ maxTokens: ROOM }) })) } catch (e) { stop(); console.warn('[company data] ask', e.message); throw err(503, L('지금은 말을 알아듣지 못해요. 잠시 뒤에 다시 물어봐 주세요.', "I can't read questions right now. Try again shortly."), 'model') } finally { spent.model_ms += Date.now() - from }
   }
   const f = await facts(user, w), today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
   stop()
@@ -112,6 +117,8 @@ export async function ask(user, { text, scope = null, history = [], about = null
   for (let i = 0; i < LIMITS.tries; i++) {
     raw = await model(PROMPT, { ...body, ...(why ? { your_last_answer: raw, what_was_wrong: why } : {}) })
     stop()
+    // (a plan handed over without its wrapping is the plan)
+    if (raw && !raw.plan && typeof raw.table === 'string') { const { system, ...plan } = raw; raw = { plan, ...(system ? { system } : {}) } }
     if (raw?.plan) {
       const system = raw.system ? f.systems.get(String(raw.system)) : null, plan = spelled(raw.plan, f.names), connection = system?.id || null
       if (raw.system && !system) { why = `그런 시스템이 없다: ${String(raw.system).slice(0, 40)}`; continue }
@@ -133,7 +140,12 @@ export async function ask(user, { text, scope = null, history = [], about = null
       asked = true; why = '그 칸들에는 수 · 날짜 · 고른 것이 적혀 있어 읽을 글이 없다. 식으로 되면 plan 으로, 되는 식이 없으면 missing 으로 답한다'
     } else if (raw?.missing) return cannot(raw.missing)
     else if (raw?.none) return say(L('회사의 건과 자료로는 답할 수 없는 물음이에요.', "This can't be answered from the company's cases and data."))
-    else { const words = String(raw?.ask || raw?.say || '').trim().slice(0, 600); return say(words || L('무엇을 셀지 조금 더 적어 주세요.', 'Tell me a little more about what to count.')) }
+    else {
+      const words = String(raw?.ask || raw?.say || '').trim().slice(0, 600)
+      if (words) return say(words)
+      // (none of the five: what was asked is not unclear, the answer is — so it is not the person who is asked again)
+      why = '정한 다섯 꼴(plan · read · missing · ask · none) 가운데 하나가 아니다'
+    }
   }
   return say(L(`물은 것을 셀 수 있는 조건으로 바꾸지 못했어요. 조금 다르게 물어봐 주세요.`, "I couldn't turn this into something to count. Try asking a little differently."))
   function cannot(op) { return say(L('아직 할 수 없는 계산이에요. 더하기 · 평균 · 구간 · 날수처럼 다른 셈으로는 답할 수 있어요.', "This calculation can't be done yet. Totals, averages, ranges and days between dates can."), { missing_op: NEEDS.includes(op) ? op : 'other' }) }

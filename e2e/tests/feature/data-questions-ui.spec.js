@@ -97,7 +97,7 @@ async function open(browser, opts, url, { who = SEO, theme = 'light', lang = 'ko
   await p.goto(url); return p
 }
 const shot = async (p, n) => { await p.waitForTimeout(500); await p.screenshot({ path: path.join(SHOTS, `${n}.png`) }) }
-const fits = (p) => p.evaluate(() => { const g = document.querySelector('.dv .page'); return document.scrollingElement.scrollWidth <= window.innerWidth + 1 && g.scrollWidth <= g.clientWidth + 1 })
+const fits = (p) => p.evaluate(() => { const g = document.querySelector('.dataview .page'); return document.scrollingElement.scrollWidth <= window.innerWidth + 1 && g.scrollWidth <= g.clientWidth + 1 })
 const done = async (p) => { expect(p.errors).toEqual([]); expect(await fits(p)).toBe(true); await p.context().close() }
 const ask = async (p, t) => { await p.getByTestId('data-question').fill(t); await p.getByTestId('data-question').press('Enter') }
 const answer = (p) => p.getByTestId('data-questions').getByTestId('data-answer')
@@ -191,7 +191,7 @@ test('F-DGU-06 휴대폰 · 접이식 · 어둡게 · 영어', async ({ browser 
     const sound = async (at) => {
       expect.soft(await fits(p), `${name} ${at}: 넘침`).toBe(true)
       if (opts.isMobile) expect.soft(await p.evaluate(() => [...document.querySelectorAll('[data-testid="data-questions"] :is(button, input, a), [data-testid="data-stats"] :is(button, a)')].map((e) => [e.innerText || e.getAttribute('aria-label'), Math.round(e.getBoundingClientRect().height)]).filter((x) => x[1] < 40)), `${name} ${at}: 누를 곳`).toEqual([])
-      if (look.lang === 'en') expect.soft(await p.evaluate(() => { const w = document.createTreeWalker(document.querySelector('.dv .page'), NodeFilter.SHOW_TEXT), out = []; for (let n; (n = w.nextNode());) if (/[가-힣]/.test(n.data) && !n.parentElement.closest('[data-no-i18n]')) out.push(n.data.trim()); for (const e of document.querySelectorAll('.dv .page :is([aria-label], [placeholder], [title])')) for (const a of ['aria-label', 'placeholder', 'title']) if (/[가-힣]/.test((e.getAttribute(a) || '').replace(/“.*”/, '')) && !e.closest('[data-no-i18n]')) out.push(e.getAttribute(a)); return out }), `${name} ${at}: 한국어`).toEqual([])
+      if (look.lang === 'en') expect.soft(await p.evaluate(() => { const w = document.createTreeWalker(document.querySelector('.dataview .page'), NodeFilter.SHOW_TEXT), out = []; for (let n; (n = w.nextNode());) if (/[가-힣]/.test(n.data) && !n.parentElement.closest('[data-no-i18n]')) out.push(n.data.trim()); for (const e of document.querySelectorAll('.dataview .page :is([aria-label], [placeholder], [title])')) for (const a of ['aria-label', 'placeholder', 'title']) if (/[가-힣]/.test((e.getAttribute(a) || '').replace(/“.*”/, '')) && !e.closest('[data-no-i18n]')) out.push(e.getAttribute(a)); return out }), `${name} ${at}: 한국어`).toEqual([])
     }
     await expect(p.getByTestId('data-stat-first').first()).toBeVisible(); await expect(p.getByTestId('data-answer-phase')).toHaveCount(0); await sound('통계'); await shot(p, `20-stats-${name}`)
     await ask(p, '요청 금액을 모두 더하면 얼마야?'); await expect(answer(p).getByTestId('data-stat-number')).toBeVisible(); await p.getByTestId('data-stat-out').first().click(); await sound('답'); await shot(p, `21-answer-${name}`)

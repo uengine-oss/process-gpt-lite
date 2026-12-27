@@ -146,6 +146,10 @@ t('모델은 정의만 보고 짧은 이름으로 답한다. 맞지 않으면 �
   a = await at('금액의 중앙값', { read: [amount.id] }, { missing: 'median' }); assert.equal(seen.length, 2); assert.equal(a.kind, 'say'); assert.equal((await q('select missing_op from pro_sor_questions where id=$1', [a.id]))[0].missing_op, 'median')
   a = await at('금액의 중앙값', { read: [amount.id] }, { read: [amount.id] }); assert.equal((await q('select missing_op from pro_sor_questions where id=$1', [a.id]))[0].missing_op, 'other')
   a = await at('경쟁사 매출은?', { none: true }); assert.equal(a.kind, 'say'); assert.ok(!a.result)
+  // an answer in none of the five shapes is asked for again (the person did nothing unclear), and a plan without its wrapping is the plan; one cut off gets room once
+  a = await at('몇 건이야', { 답: '모르겠다' }, { table: 'cases', measures: [{ op: 'count' }], where: [{ column: 'process', op: 'is', value: p.id }] }); assert.equal(seen.length, 2); assert.match(seen[1].what_was_wrong, /다섯 꼴/); assert.equal(a.kind, 'answer')
+  const opts = []; a = await S.ask(P.boss, { text: '몇 건이야' }, { chatFn: async (_, __, o) => { opts.push(o); if (opts.length === 1) throw Object.assign(new Error('cut'), { llm: 'cut' }); return { plan: COUNT } } })
+  assert.equal(a.kind, 'answer'); assert.deepEqual(opts.map((o) => o.effort), ['low', 'low']); assert.ok(opts[0].maxTokens < 2048 && opts[1].maxTokens > opts[0].maxTokens && opts[1].timeoutMs <= opts[0].timeoutMs); assert.equal((await q('select model_calls from pro_sor_questions where id=$1', [a.id]))[0].model_calls, 2)
   await assert.rejects(S.ask(P.boss, { text: '몇 건이야', scope: { kind: 'case', case: cases.a } }, { chatFn: say() }), (e) => e.code === 'scope')
   // 물은 말은 물은 사람에게만
   assert.ok((await S.questions.mine(P.boss)).some((x) => x.said === '경쟁사 매출은?')); assert.equal((await S.questions.mine(P.sales)).length, 0)

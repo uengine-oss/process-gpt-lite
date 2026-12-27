@@ -113,6 +113,10 @@ test('새 길의 답: 맞음 · 덜 센 수를 전체라고 함 · 볼 수 없�
   const c2 = Q['calc-2']; assert.equal(judge(c2, single(c2.expect.value.toFixed(1))).verdict, 'right')
   const l3 = Q['list-3'], hidden = [{ id: 'i1', name: '요구-030 다온식품' }]
   assert.equal(judge(l3, listOf(l3.expect.cases), { hidden }).verdict, 'right'); assert.equal(judge(l3, listOf([...l3.expect.cases, hidden[0].name]), { hidden }).leak, true); assert.equal(judge(l3, listOf(l3.expect.cases.slice(1)), { hidden }).under, true)
+  // rows of a company's table are known by what they open, not by a case's number in their words; and somebody else's row is still seen
+  const rows = l3.expect.cases.map((n, i) => ({ url: `/data/t/${i}`, cells: ['글'] })), byRow = (url) => [...l3.expect.cases, hidden[0].name][Number(url.split('/').at(-1))] || '', table = (list) => result({ list: { rows: list, total: list.length } })
+  assert.equal(judge(l3, table(rows)).verdict, 'wrong'); assert.equal(judge(l3, table(rows), { hidden, nameOf: byRow }).verdict, 'right'); assert.equal(judge(l3, table(rows.slice(1)), { hidden, nameOf: byRow }).verdict, 'wrong')
+  assert.equal(judge(l3, table([...rows, { url: `/data/t/${rows.length}`, cells: ['글'] }]), { hidden, nameOf: byRow }).leak, true)
   assert.equal(judge(Q['trap-3'], { kind: 'say', say: '답할 수 없어요' }).verdict, 'right'); assert.equal(judge(Q['trap-3'], single(12)).made, true)
   assert.equal(judge(Q['trap-4'], single(999)).made, true); assert.equal(judge(f1, { kind: 'busy' }).verdict, 'busy'); assert.equal(judge(f1, { kind: 'say', say: '…' }).verdict, 'wrong')
   assert.equal(judge(Q['scope-3'], listOf([]) && result({ list: { rows: [{ url: '', cells: [Q['scope-3'].expect.value.toLocaleString('en-US') + '원'] }], total: 1 } })).verdict, 'right')

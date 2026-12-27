@@ -33,5 +33,5 @@ const BUSY = '지금은 함께 묻는 것이 많아 아직 세지 못했어요'
 .ac { min-width: 0; } .nm { display: block; font-size: 15.5px; font-weight: 600; margin-bottom: 6px; overflow-wrap: anywhere; }
 .ln { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14.5px; line-height: 1.5; } .ln > span { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; color: var(--text-secondary); }
 .tx { margin: 0; font-size: 15px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; } .bad, .ln > .bad { color: var(--color-error); } p.bad { margin: 6px 0 0; font-size: 13.5px; }
-.kp { display: flex; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--hairline); } .dv .kp input { flex: 1; width: auto; min-width: 0; max-width: 340px; } .kp .b { min-height: 40px !important; } .ok { margin: 10px 0 0 !important; }
+.kp { display: flex; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--hairline); } .dataview .kp input { flex: 1; width: auto; min-width: 0; max-width: 340px; } .kp .b { min-height: 40px !important; } .ok { margin: 10px 0 0 !important; }
 </style>

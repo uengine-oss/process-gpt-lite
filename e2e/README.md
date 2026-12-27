@@ -6251,5 +6251,6 @@ cd server && node eval/dataQuestions/measure.mjs --after --dry --runs 1 --bundle
 | 내가 물은 것: 나만 봄 · 다시 묻기 · 지우기 · 90일 | DG-18 | `data-shelf` · F-DGU-03 | DB · feature | ✅ |
 | 정답이 있는 질문 28개 가운데 묶음 1의 18개 | D11 | `measure.mjs --dry` · `data-questions-company` | DB | ✅(대본 모델) |
 | 여러 사람이 함께 물을 때 보드의 응답 | D5 | `load.mjs` | 재기 | ✅(한 컴퓨터) |
+| 계획이 잘림 · 감싸지 않은 계획 · 정한 꼴이 아닌 답은 사람에게 되묻지 않고 다시 받음 | D14 | `data-ask` 11 | DB | ✅(모델은 대역) |
 | 720 · 390 · 어둡게 · 영어 | — | F-DGU-06 · F-DGA-03 | feature | ✅ |
-| 실제 모델의 정답률 · 시간 · 토큰 | D11 · D13 | `measure.mjs --before` · `--after` | 남은 일 | ✗ |
+| 실제 모델의 정답률 · 시간 · 토큰 | D11 · D13 | `measure.mjs --after` | 재기 | ✗ 첫 번째 54번 중 42번(78%) · 절반 7.8초. 고친 뒤 다시 재지 않음(record.md) |
