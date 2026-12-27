@@ -32,6 +32,8 @@ import { convOf as convsOf, convRows, asideOf } from '../convOf.js'
 
 // the room 새 프로젝트 is making (newProject): resolves to its id, or null
 let draftJob = Promise.resolve(null)
+// 「더 높은 모델로」: the reading of the ladder under way (loadRaise)
+let raiseJob = null
 // messages not taken yet (src/sendQueue.js): the attempt under way (id → its AbortController), the rooms whose queue is being worked,
 // and the composer's attachment chips each one took (id → chips — given back as they were)
 const inFlight = new Map()
@@ -157,6 +159,7 @@ export const useApp = defineStore('app', {
     frames: {},                // taskId -> {data,url}
     clicks: {},                // taskId -> {x,y,w,h,kind,n}: where the browser agent is about to click (the live screen's ripple)
     takeover: null,            // task id whose full view opens with 직접 제어 already on (직접 로그인)
+    raise: null,               // 「더 높은 모델로」: the company's ladder as this person may climb it (server routes/raise.js GET /api/raise); null: not read yet
     draftProject: null,        // 새 프로젝트 sent, its room still being made: {tmp, id} — the chat shows the message meanwhile
     notice: null,              // a short line over the composer: {text, tone?} (새 프로젝트 could not be made, the text is back in the box; tone 'ok': a done move)
     moved: null,               // the last move of a conversation into a project or back (server lib/conversationMove.js): MainView follows it
@@ -428,6 +431,35 @@ export const useApp = defineStore('app', {
       const next = applyTurnEvent(all, type, d, endedTurns)
       if (next !== all) this.turns = { ...this.turns, [d.threadId]: next }
       if (type === 'turn.end' && this.turnPanel === d.turnId) this.turnPanel = null
+      // (pressed while the answer was coming: nothing was raised — the answer's own button does it)
+      if (type === 'turn.raise' && d.state === 'late') this.raiseLate()
+    },
+    // ---- 「더 높은 모델로」 (components/RaiseButton.vue, src/raise.js) ----
+    raiseLate() { this.notice = { text: isEnglish ? 'The answer just arrived. You can raise it from the answer.' : '방금 답이 나왔어요. 더 높은 모델로 하려면 그 답에서 눌러 주세요.', tone: 'ok' } },
+    // (read once when the first button is about to show, and again after a raise or a change of the company's settings)
+    loadRaise(again = false) {
+      if (!again && (this.raise || raiseJob)) return raiseJob
+      raiseJob = api('/raise').then((r) => { this.raise = r }, () => {}).finally(() => { raiseJob = null })
+      return raiseJob
+    },
+    patchRaise(threadId, turnId, r) {
+      const t = this.turns[threadId]?.[turnId]
+      if (t) this.turns = { ...this.turns, [threadId]: { ...this.turns[threadId], [turnId]: { ...t, raise: { ...(t.raise?.rung ? { rung: t.raise.rung } : {}), ...r } } } }
+    },
+    // a raise of a turn, followed until it goes on: the turn may run on another server, whose events do not reach this page
+    async followRaise(threadId, turnId, id) {
+      this.patchRaise(threadId, turnId, { state: 'raising', id })
+      if (!id) return
+      for (let i = 0; i < 400; i++) {
+        await new Promise((ok) => setTimeout(ok, 2000))
+        const t = this.turns[threadId]?.[turnId]
+        if (!t || (t.raise?.id && t.raise.id !== id) || t.raise?.state === 'ready') return
+        const r = await api(`/raise/${id}`).catch(() => null)
+        if (!r) continue
+        if (r.state === 'choosing' && t.raise?.state !== 'choosing' && !t.raise?.chosen) this.patchRaise(threadId, turnId, { state: 'choosing', id, to: r.to, tools: r.tools })
+        else if (r.state === 'running' || r.state === 'done' || r.state === 'failed' || r.state === 'stopped') return this.loadTurns(threadId)
+        else if (r.state === 'closed') { if (r.reason === 'late') this.raiseLate(); return this.loadTurns(threadId) }
+      }
     },
     // the local CLI agent runs on now (Home cards) and one run's newest card (a push, or what a steer answered)
     async loadLocalActive() {
@@ -768,9 +800,10 @@ export const useApp = defineStore('app', {
     // (who: null — a new one; body: null — taken out)
     goalStakeholder(threadId, who, body) { return this.goalsChange(threadId, `/stakeholders${who ? `/${encodeURIComponent(who)}` : ''}`, who ? (body ? 'PATCH' : 'DELETE') : 'POST', body || undefined) },
     revertGoals(threadId, body) { return this.goalsChange(threadId, '/revert', 'POST', body) },
-    // (these three change nothing: the questions, a first set to look over, the skills for a wire)
-    goalsInterview(threadId) { return api(`/threads/${threadId}/goals/interview`, { method: 'POST', body: {} }) },
-    goalsDraft(threadId, answers) { return api(`/threads/${threadId}/goals/draft`, { method: 'POST', body: { answers } }) },
+    // (these change nothing: a first set to look over, the skills for a wire)
+    // 「목표 정하기」: the reading goes on behind (server lib/projectGoalJobs.js) — put in (or the one there is), and how it goes → its job or null
+    startGoalsJob(threadId, body = { kind: 'start' }) { return api(`/threads/${threadId}/goals/job`, { method: 'POST', body }).then((r) => r.job) },
+    goalsJob(threadId) { return api(`/threads/${threadId}/goals/job`).then((r) => r.job) },
     goalSkills(threadId, wireId) { return api(`/threads/${threadId}/goals/wires/${encodeURIComponent(wireId)}/skills`, { method: 'POST', body: {} }) },
     // (kept for the record only: that it could not be kept stops nothing)
     goalPractice(threadId, wireId, body) { return api(`/threads/${threadId}/goals/wires/${encodeURIComponent(wireId)}/practices`, { method: 'POST', body }).catch(() => null) },

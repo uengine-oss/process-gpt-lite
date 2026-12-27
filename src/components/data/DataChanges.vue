@@ -2,7 +2,9 @@
 // 바뀐 기록: 테이블을 누가 왜 어떻게 바꿨는지, 되돌리기, 다른 사람이 제안한 것 정하기
 import { ref, onMounted } from 'vue'
 import DataPlan from './DataPlan.vue'
+import DataKeeping from './DataKeeping.vue'
 import { call, when } from './dataApi.js'
+defineProps({ admin: Boolean })
 const emit = defineEmits(['changed'])
 const list = ref(null), err = ref(''), open = ref(null), back = ref(null), values = ref(false), sure = ref(false), busy = ref(false), said = ref(null)
 async function load() { try { list.value = await call('/data/changes'); err.value = '' } catch (e) { err.value = e.message } }
@@ -14,7 +16,7 @@ async function undo() { busy.value = true; err.value = ''; try { const r = await
 const KIND = { change: '바꿈', undo: '되돌림', restore: '그때 값으로 되돌림' }, STATE = { asked: '제안', refused: '받지 않음', undone: '되돌렸음' }
 </script>
 <template>
-  <div data-testid="data-changes"><p v-if="err" class="say bad" role="alert" data-no-i18n>{{ err }}</p>
+  <div data-testid="data-changes"><DataKeeping v-if="admin" /><p v-if="err" class="say bad" role="alert" data-no-i18n>{{ err }}</p>
     <div v-if="said" class="say" role="status"><b>되돌렸어요.</b><ul><li v-for="x in [...said.done, ...said.notes]" :key="x" data-no-i18n>{{ x }}</li></ul><span v-if="said.again">{{ `그동안 끝난 단계 ${said.again}개의 값을 다시 넣고 있어요.` }}</span></div>
     <div v-if="list && !list.length" class="empty"><b>아직 바꾼 것이 없어요</b>테이블을 바꾸면 여기에 남고, 30일 안에는 되돌릴 수 있어요.</div>
     <article v-for="c in list || []" :key="c.id" class="card ch" data-testid="data-change" :data-state="c.state"><p class="h"><span class="tag">{{ STATE[c.state] || KIND[c.kind] }}</span> <b v-for="(d, i) in c.done.slice(0, 4)" :key="i" data-no-i18n>{{ d }}</b><span v-if="c.done.length > 4">{{ `외 ${c.done.length - 4}가지` }}</span></p>

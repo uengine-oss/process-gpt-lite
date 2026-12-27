@@ -12,6 +12,12 @@ import { runBrowserTask, runningIn, waitingIn, activeIn, activeAllIn, answerWait
 import * as BQ from './browserQueue.js'
 import * as AB from './agentBrowser.js'
 import * as WE from './webEvidence.js'
+import * as RR from './raise/run.js'
+import * as RO2 from './raise/outward.js'
+import { raiseOn } from './raise/ladder.js'
+import { check as mayRaise } from './raise/access.js'
+import { handoverNote } from './raise/handover.js'
+import { modelTicket } from './raise/ticket.js'
 import { createSchedule, nextRun, cronAfter, dueAt, listSchedules } from './scheduler.js'
 import { createMission, createProcessSchedule, listSkills, workspaceHostPath, runMission } from './missions.js'
 import { telegramIntent, pickSchedule, recentScheduleIds, channelsOf } from './scheduleIntent.js'
@@ -487,6 +493,9 @@ export function runTurn(args) {
       if (turn.gone) return null
       return await addMessage(args.user.id, args.threadId, 'agent', 'text', { text: `(${stoppedText()})`, stopped: true, ...TP.saved(turn, 'stopped') })
     } finally {
+      // (a raise of this turn that never came to its own end — a failure before the higher model ran)
+      if (turn.raise?.row) await RR.end(turn.raise.row, 'failed', { reason: 'broken', counted: false })
+      if (turn.raisedRow) await RR.end(turn.raisedRow, 'failed', { reason: 'broken', ...(turn.raiseStarted ? {} : { counted: false }) })
       TP.end(turn, state)
       // (작업 폴더 · 버전 — lib/workFolder.js startNote: a turn that never reached the agent — a browser task, an action, the repeat card — stops
       // its reading; a taken one is over already)
@@ -850,7 +859,7 @@ export async function taskWordsOf(userId, threadId, text) {
   console.log(`[local-agents] words in a room with a browser task: ${onActive ? `for the task (${r.activeRead.pick})` : onEnded ? `go on with the task (${r.endedRead.pick})` : 'for the picked agent'} thread=${String(threadId).slice(0, 8)}`)
   return onActive || onEnded ? r : null
 }
-async function handleTurn({ user, session, retry, disconnect, threadId, text, context, onDelta, files, conversation, noFolder, fresh, habitId, openDoc, refs, again = false, composed = false, clientId = null, handback = null, answers = null, applying = null, skillFork = null, noPc = false, taskRead = null, deeper = null }) {
+async function handleTurn({ user, session, retry, disconnect, threadId, text, context, onDelta, files, conversation, noFolder, fresh, habitId, openDoc, refs, again = false, composed = false, clientId = null, handback = null, answers = null, applying = null, skillFork = null, noPc = false, taskRead = null, deeper = null, raise = null }) {
   const userId = user.id
   // a room this person can no longer reach (a shared project they left or were taken out of, or whose owner is off the team) gets nothing of
   // theirs — not their line, not a router's reading: a server-started turn (a handback, a queued follow-up, a habit's routine) reaches here
@@ -880,6 +889,26 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
     } finally {
       if (claimed) await setThreadStatus(userId, threadId, null)
     }
+  }
+  // 「더 높은 모델로」 on an answer (routes/raise.js — change raise-model-and-learn): the person's own earlier message is done again by a higher
+  // model, in the same conversation, with what was already done told and the outside tools held back. No message of theirs is written; nothing
+  // else reads the words (they are not new)
+  if (raise) {
+    const store = turnCtx.getStore()
+    const was = raise.said.content || {}
+    const words = String(was.text || '')
+    if (room0.kind === 'project') setUsage({ project: String(room0.id || threadId) })
+    store.turn.raisedRow = raise.row
+    Object.assign(store, { userMsgId: raise.said.id, fresh: true, said: words, typed: '', again: true, composed: !!was.composed, project: room0.kind === 'project' })
+    // (an answer that stopped to ask: raised instead of answered — its question is over)
+    if (raise.msg.content?.ask) { const m = await HR.markAnswered(raise.msg.id, 'raised'); if (m) emit(userId, 'message', m) }
+    const its = (Array.isArray(was.files) ? was.files : []).filter((f) => f?.url).slice(0, 10)
+    if (its.length) attached.set(slot(userId, threadId), its)
+    TP.begin({ turn: store.turn, userId, threadId, msgId: raise.said.id, text: words, files: its, open: null })
+    store.folderRead = WF.startNote({ threadId, request: words, plan: WF.planOf(TP.viewOf(store.turn)), signal: store.turn.abort.signal })
+    console.log(`[raise] answer ${String(raise.msg.id).slice(0, 8)} → ${raise.raised.key} thread=${String(threadId).slice(0, 8)}`)
+    return delegate({ user, session, threadId, onDelta, pin: { conversationId: raise.conv, title: raise.msg.content?.context?.title || '' }, raised: raise.raised, base: words,
+      text: words + handoverNote({ finished: true, note: raise.raised.note, out: raise.raised.out, locked: raise.raised.lock, unchecked: !!raise.msg.content?.plan?.unchecked }) })
   }
   // a project room's turn: its model calls — and the agent's (lib/agentMeta.js labelMeta) — count under the project too (lib/usage.js)
   if (room0.kind === 'project') setUsage({ project: String(room0.id || threadId) })
@@ -2548,8 +2577,11 @@ export function fillDocTurn({ user, session, threadId, text, file, conv, title =
 // agent reads, and stops if a tool they leave out starts anyway (a second check: the agent service applies the lists itself).
 // schedule: the scheduled task this turn runs ({id, trigger, by?} — lib/missions.js): a browser task its agent asks for finds the schedule's
 // sign-in permission by it, and by (the person's typed 「run it now」) makes that run theirs (lib/agentBrowser.js startTask)
+// raised: a higher model does this run, or the usual one goes on after a raise (lib/raise — {up, key, name, model, from, lock: tools held back,
+// out: what was done outside, row, finished: from an answer already given})
+// base: the request without what an earlier hand-over added to it (set by delegate itself)
 // modelRetry: this is the once-more of a run that ended on a passing failure of the agent's model (lib/modelErrors.js — set by delegate itself)
-export async function delegate({ user, session, threadId, text, onDelta, silent, mode, divider, quietIfUnchanged, hwpxTemplateUrl, fileTag, pin: given = null, background = false, privateFiles = null, narrow = false, files: handed = null, hide = null, schedule = null, modelRetry = null }) {
+export async function delegate({ user, session, threadId, text, onDelta, silent, mode, divider, quietIfUnchanged, hwpxTemplateUrl, fileTag, pin: given = null, background = false, privateFiles = null, narrow = false, files: handed = null, hide = null, schedule = null, modelRetry = null, raised = null }) {
   // (the call as it came — sent once more, with the note, when the agent's model fails on the way: below, after the stream)
   const args0 = arguments[0]
   // (nothing is sent, and nothing written, with lists the agent would cut short)
@@ -2814,14 +2846,32 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     // 한 번 더, 다른 길로 (lib/modelErrors.js — change person-habits-across-projects): the run ended on a passing failure of the agent's model.
     // The same turn sends the request once more — to the same conversation, with the note — after this attempt is wholly over (its stream,
     // its idle watch, its folder work); the turn is the next call's again (it takes it over as runTurn's), and ends once, after it
-    if (!out?.modelRetry) return out
+    // 「더 높은 모델로」 while it worked (or a raise that could not start: the usual model goes on): the same turn, the same conversation
+    if (!out?.modelRetry && !out?.raiseTo) return out
     lease?.()
     lease = null
     if (adopted) store.adopted = false
-    const r = out.modelRetry
-    return await delegate({ ...args0, text: r.text, files: r.files, pin: r.pin, modelRetry: { kind: r.kind, ...r.made } })
+    const r = out.modelRetry || out.raiseTo
+    return await delegate({ ...args0, text: r.text, files: r.files, pin: r.pin, modelRetry: { kind: r.kind, ...r.made }, raised: r.raised === undefined ? raised : r.raised, ...(out.raiseTo ? { base: args0.base ?? args0.text } : {}) })
   } finally { lease?.(); if (!turn.finished) turn.finish() }
 
+  // the model a raised run asked its question on, when it is still there and the person may still use it; otherwise the usual one goes on, the
+  // same tools held back
+  async function resumedRaise(r) {
+    const run = await rungAgain(r)
+    return { ...run, lock: Array.isArray(r.lock) ? r.lock : [], out: Array.isArray(r.out) ? r.out : [], ...(run.up && r.finished ? { finished: true } : {}), ...(r.of ? { of: r.of } : {}), ...(r.fellBack ? { fellBack: true } : {}) }
+  }
+  // a rung of the ladder taken up again: the model it stands for now. The lowest one, or one that is gone or no longer this person's: the usual
+  // model, named as what it is
+  async function rungAgain(r) {
+    const ok = r.rung && await mayRaise({ user, threadId, to: r.rung, external: true }).catch((e) => { if (e.code !== 'rung') console.warn('[raise] resume', e.message); return null })
+    return ok ? { up: true, id: r.id, key: ok.rung.key, name: ok.rung.name, model: ok.rung.model, from: r.from ? { key: r.from } : ok.from } : { up: false }
+  }
+  // (what the card says while this attempt gets ready; retriedOnce: the model server's failure was already answered with one more try)
+  function preparingNow() {
+    if (raised?.up) return { text: L(`${raised.name} 모델로 ${raised.finished ? '다시 하는' : '이어 하는'} 중`, raised.finished ? `Doing it again with ${raised.name}` : `Going on with ${raised.name}`) }
+    return modelRetry && modelRetry.kind !== 'raise' ? { text: ME.retryingText() } : {}
+  }
   async function runDelegated() {
   // the main chat now stands in that conversation, so an unsure next message stays there too —
   // except a shared folder's run room: that room is one variation's work, finished with this turn
@@ -2843,7 +2893,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   }
   await setThreadStatus(user.id, threadId, 'working')
   // (sent once more after the model failed: the card keeps saying so until the agent works again)
-  TP.stage(turn, 'preparing', modelRetry ? { text: ME.retryingText() } : {})
+  TP.stage(turn, 'preparing', preparingNow())
   // tools that need no account (CADCraft) are bound once per user per server start
   if (!hubBound.has(user.id)) { hubBound.add(user.id); await ensureHubBinding(user.id, config.tenantId).catch(() => {}) }
   // the ArtCraft apps this message asks for list their tools to the agent (mcp/craft.js)
@@ -3003,7 +3053,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   try {
     const msg = await streamTurn()
     // (sent once more — the agent's model failed on the way: delegate does it, after this attempt's folder work below)
-    if (msg?.modelRetry) return msg
+    if (msg?.modelRetry || msg?.raiseTo) return msg
     // the document's editor changed nothing although the agent edited (every edit call failed or changed nothing): the
     // answer says so plainly instead of the agent's 「맞췄어요」 (lib/officeEdits.js — the editor's own report)
     const edits = live?.app === 'ieumoffice' ? editsSince(user.id, editsFrom) : []
@@ -3139,7 +3189,12 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     // (an agent service that cannot limit the turn's tools: that reason — sending again does not help)
     return addMessage(user.id, threadId, 'agent', 'text', { text: e?.code === 'tools_unsupported' ? e.message : FOLLOW_CONV_TEXT(), failed: true, silent, ...convTag() })
   }
-  ownHidden = sendHide ? hiddenLists(sendHide) : null
+  // (an answer to a question a raised run asked goes on with that model, its tools still held back — when the person may still use it)
+  if (resume?.raise && !raised) raised = await resumedRaise(resume.raise)
+  // (tools held back because their work is already done outside: added to this request's lists only — the turn is not a narrowed one)
+  const lock = raised?.lock || []
+  const lists = lock.length ? { ...(sendHide || {}), tools: [...(sendHide?.tools || []), ...lock] } : sendHide
+  ownHidden = lists ? hiddenLists(lists) : null
   if (ownHidden?.over) {
     console.warn(`[delegate] hidden lists too long (${ownHidden.tools.length} tools, ${ownHidden.servers.length} servers) — not sent`)
     await setThreadStatus(user.id, threadId, idleStatus())
@@ -3147,6 +3202,11 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   }
   // the request, through the context router (viaRouter) or straight to the agent (sentConv: the conversation a straight one went to)
   let sentConv = null
+  // (this run's own cut: a raise ends the stream without stopping the turn — lib/raise/run.js stopRun)
+  const cut = new AbortController()
+  // the signed note for the higher model, and the tag its spending is found by (only on raised runs — spec llm-usage-tags)
+  const withRaise = (meta, up, conv) => (!up?.up ? meta : { ...meta, model_ticket: modelTicket({ model: up.model, user: user.id, tenant: config.tenantId, conv }),
+    llm_tags: [...(meta.llm_tags || []), ...(up.id ? [`run:${up.id}`] : [])] })
   const request = async (viaRouter) => {
     // attachments are indexed for the conversation they go to (lib/attachments.js), so a new
     // conversation gets its id here — the SDK keeps a conversation_id it is given. The router's
@@ -3154,7 +3214,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     let conv = turn.conv || pin?.conversationId || thread?.conversation_id || null
     // (a scheduled run too: deepagents keeps the history of a chat sent without one under one shared key,
     // so every such first turn would carry all the earlier ones — 270k tokens and other people's runs)
-    if (!conv && !viaRouter && (uploads.length || divider)) conv = crypto.randomUUID().replace(/-/g, '')
+    if (!conv && !viaRouter && (uploads.length || divider || raised?.up)) conv = crypto.randomUUID().replace(/-/g, '')
     if (!viaRouter) sentConv = conv
     const sent = conv && !viaRouter ? await indexForRoom(uploads, conv) : uploads
     // the answer to the agent's question resumes its run (lib/hitlResume.js): run_state and the person's own words, to the conversation that
@@ -3163,7 +3223,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     if (resume && !resumed) console.warn(`[hitl] not resumed: the request goes ${viaRouter ? 'through the router' : 'to another conversation'} thread=${String(threadId).slice(0, 8)}`)
     sentResume = !!resumed
     return () => fetch(`${viaRouter ? config.contextRouterUrl : config.deepagentsUrl}/chat/stream`, {
-      signal: AbortSignal.any([idle.signal, turn.abort.signal]),
+      signal: AbortSignal.any([idle.signal, turn.abort.signal, cut.signal]),
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, 'X-Tenant-Id': config.tenantId, ...llmKeys.agentHeaders(llmAuth) },
       body: JSON.stringify({
@@ -3174,13 +3234,13 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         files: chatFiles(sent.filter((f) => !f.shot)),
         user_uid: user.id, user_email: user.email, user_name: user.name, user_jwt: session.access_token,
         conversation_id: conv, stream: true,
-        metadata: agentMetadata({ client: 'pgpt-pro', style: isEn() ? 'English, concise, first person. Use a markdown "# Title" first line only for long structured documents.' : 'Korean 해요체, concise. Use a markdown "# 제목" first line only for long structured documents.',
+        metadata: withRaise(agentMetadata({ client: 'pgpt-pro', style: isEn() ? 'English, concise, first person. Use a markdown "# Title" first line only for long structured documents.' : 'Korean 해요체, concise. Use a markdown "# 제목" first line only for long structured documents.',
           // (the language in every mode: a message that is only a link has none of its own — design turnplan §1.5)
           language: isEn() ? 'en' : 'ko',
           // (the company's tools a person's turn must not use — its shared-account mail — and this turn's own (hide): lib/agentMeta.js,
           // added last by agentMetadata)
           ...(viaRouter ? { auto_route: true, route_text: text, agent: 'deepagents', ...(facts?.contexts?.length ? { contexts: facts.contexts } : {}) } : {}),
-          ...(resumed || {}) }, sendHide),
+          ...(resumed || {}) }, lists), raised, conv),
       }),
     })
   }
@@ -3195,13 +3255,25 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     const m = await HR.markAnswered(resume.id, userMsgId)
     if (m) emit(user.id, 'message', m)
   }
-  TP.stage(turn, 'preparing', modelRetry ? { text: ME.retryingText() } : {})
+  TP.stage(turn, 'preparing', preparingNow())
   // the token this run was handed stays good for Lite's own tools while the run lives (lib/agentTokens.js — 2026-12-01: a token with
   // minutes left made the browser's waits fail mid-run); the run journal (lib/runJournal.js) keeps how the run went
   const unhand = AGT.hand(session?.access_token, { user, authUser: session?.authUser || null, alive: () => !turn.finished, conv: () => (turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : null) })
   const jot = (kind, data = {}) => J.note({ userId: user.id, threadId, conv: turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : null, source: 'agent', kind, data })
   jot('start', { token_left_s: J.tokenLeft(session?.access_token), ...(routed ? { routed: true } : {}), ...(sentResume ? { resumed: true } : {}), ...(mode && mode !== 'chat' ? { mode } : {}) })
   const openTools = [] // tool calls started and not answered yet: [{tool, at}]
+  // 「더 높은 모델로」 (lib/raise/run.js): an agent turn of the person's own request, in a company that turned it on. Not a routine, a scheduled or
+  // background run, skill authoring, a narrowed turn, a folder's run room, nor the last try after a raise that failed
+  const ladder = adopted && userMsgId && !store?.auto && !store?.habitId && mode !== 'skill' && !silent && !divider && !background && !narrow && !hide && !pin?.folder && !pin?.agent
+    ? await raiseOn(config.tenantId).catch(() => null) : null
+  turn.ran = modelRetry?.ran || []
+  // (a run without the note is the usual model's, whatever this turn was raised to before)
+  turn.rung = raised?.up ? raised.key : (!raised && turn.rung) || ladder?.rungs[0]?.key || null
+  let unwatch = () => {}
+  if (ladder) {
+    unwatch = RR.watch(turn, () => RR.stopRun({ turn, openTools, cut, stop: () => askStop(session, turn.conv) }))
+    TP.raise(turn, { state: 'ready', rung: turn.rung })
+  }
   let streamOk = false
   const reader = res.body.getReader()
   const dec = new TextDecoder()
@@ -3212,6 +3284,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // the agent's run ended on its model's failure (lib/modelErrors.js agentErrorOf — {kind, status, cls}): plain words for the person, the
   // details in the journal (masked), and a passing one sent once more (change person-habits-across-projects)
   let modelFail = null, failText = ''
+  const retriedOnce = !!modelRetry && modelRetry.kind !== 'raise'
   let openAt = 0
   // keeping to the request and the plan the person was shown (lib/planGuard.js): when the work goes off in a way that matters — what a
   // step needs is not there and it goes on without it, or it does the work another way than asked — the run stops and the person is asked
@@ -3293,7 +3366,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // (the guard stops looking however the stream ends — an idle abort or a broken connection too: review #132 2nd pass)
   try {
   for (;;) {
-    const { done, value } = await reader.read()
+    const { done, value } = await reader.read().catch((e) => { if (turn.raise?.cutAt && !turn.abort.signal.aborted && !idle.signal.aborted) return { done: true }; throw e })
     if (done) break
     alive()
     buf += dec.decode(value, { stream: true })
@@ -3323,6 +3396,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         // (never a fork's conversation: the project's room stays in its own — lib/projectForks.js)
         if (!thread?.conversation_id && !pin?.folder && !background && !narrow && !forkRule) await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, j.conversation_id])
       }
+      if (raised?.up && (j.type === 'tool_start' || (j.type === 'token' && j.content))) turn.raiseStarted = true
       if (j.type === 'token' && j.content) { all += j.content; segs.token(j.content); partial = segs.answer() }
       // a tool is being called: the text before it was on the way, not the answer — unless the call is bookkeeping (the to-do
       // list, a think step): then the text goes on (review 11-25 #2)
@@ -3384,7 +3458,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         // the next model call may write for a long while with nothing to stream: the live line counts from here
         if (j.type === 'tool_end') TP.stage(turn, 'working', { text: TP.nextStepText(), detail: 'after_tool' })
         if (!TP.bookkeeping(tool)) guard?.result(raw, tool)
-        if (j.type === 'tool_end' && !TP.bookkeeping(tool)) {
+        if (j.type === 'tool_end') { const e = turn.ran.find((x) => !x.done && x.tool === tool); if (e) e.done = true }
+        if (j.type === 'tool_end' && !RO2.ownNote(tool)) {
           const i = openTools.findIndex((x) => x.tool === tool)
           const was = i >= 0 ? openTools.splice(i, 1)[0] : null
           jot('tool_end', { tool, ...(was ? { ms: Date.now() - was.at } : {}), ...J.outputShape(raw, parseToolOutput) })
@@ -3404,7 +3479,10 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         }
         usedTools.add(tool)
         inputs.set(tool, j.input ?? null)
-        if (!TP.bookkeeping(tool)) { openTools.push({ tool, at: Date.now() }); jot('tool', { tool }) }
+        const ranNow = RO2.ranEntry(tool, j)
+        turn.ran.push(ranNow)
+        if (turn.raisedRow) RR.noteTools(turn.raisedRow, RO2.unsettled([ranNow]).map((x) => x.tool))
+        if (!RO2.ownNote(tool)) { openTools.push({ tool, at: Date.now() }); jot('tool', { tool }) }
         const entry = trail.add(tool, j.input, toolPhase(tool))
         if (!TP.bookkeeping(tool)) guard?.tool(entry || { tool, phase: toolPhase(tool) })
         for (const p of workspacePaths(j.input)) seen.add(p)
@@ -3424,9 +3502,9 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         if (/turn cancelled/i.test(why)) cancelled = true
         // (never the error as it came — the gateway's own words, its addresses, the model group: 2026-12-19 recording — but what kind of failure
         // it was, in plain words; the first one decides)
-        else if (!modelFail) { modelFail = ME.agentErrorOf(why); errors += `\n\n(${ME.personText(modelFail, { retried: !!modelRetry })})`; failText = ME.personText(modelFail, { retried: !!modelRetry }) }
+        else if (!modelFail) { modelFail = ME.agentErrorOf(why); errors += `\n\n(${ME.personText(modelFail, { retried: retriedOnce })})`; failText = ME.personText(modelFail, { retried: retriedOnce }) }
         const e = cancelled ? null : ME.agentErrorOf(why)
-        jot('error', { error: ME.masked(why, 200), ...(e ? { kind: e.kind, ...(e.status ? { status: e.status } : {}), ...(e.cls ? { error_class: e.cls } : {}) } : {}), ...(cancelled ? { cancelled: true } : {}), ...(modelRetry ? { retried: true } : {}) })
+        jot('error', { error: ME.masked(why, 200), ...(e ? { kind: e.kind, ...(e.status ? { status: e.status } : {}), ...(e.cls ? { error_class: e.cls } : {}) } : {}), ...(cancelled ? { cancelled: true } : {}), ...(retriedOnce ? { retried: true } : {}) })
         if (e) console.warn(`[delegate] the agent's run ended on an error (${e.kind}${e.status ? ` ${e.status}` : ''}${e.cls ? ` ${e.cls}` : ''}): ${ME.masked(why, 160)} thread=${String(threadId).slice(0, 8)}`)
       }
     }
@@ -3436,6 +3514,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     // (the stream ended: a guard reading still on its way goes to the end check — it never stops a finished turn: review #132-1)
     guard?.close()
     unhand()
+    unwatch()
+    if (turn.raise) turn.raise.ended = true
     // tool calls the agent service started and never answered (deepagents sends no event for a call that failed — the model gets the
     // error, this server does not): the journal says which, and for how long they were open
     if (openTools.length) jot('tool_unanswered', { tools: openTools.map((x) => ({ tool: x.tool, open_ms: Date.now() - x.at })).slice(0, 20) })
@@ -3448,13 +3528,58 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   let body = `${mode === 'skill' ? all : TP.finalAnswer(hitl || doneText, segs).text}${errors}`.trim()
   // (the model's failure is the whole answer: its plain words, not wrapped as an aside — the video's find, 12-20)
   if (failText && body === `(${failText})`) body = failText
-  const ended = cancelled || turn.stopped
+  // 「더 높은 모델로」 pressed while it worked: the run was cut for it (or failed by itself on the way) — what was done outside is settled with the
+  // person, and the same turn goes on with the higher model, or with the usual one. An answer that came first stands: the raise is closed
+  const pressed = turn.raise
+  const cutForRaise = !!pressed?.cutAt && !turn.stopped && !hitl
+  let raiseClosed = ''
+  if (pressed && !cutForRaise && !(modelFail && !turn.stopped)) {
+    turn.raise = null
+    await RR.end(pressed.row, turn.stopped ? 'stopped' : 'closed', { reason: turn.stopped ? 'stopped' : 'late', counted: false })
+    if (!turn.stopped) TP.raise(turn, { state: 'late' })
+  } else if (pressed && !(await goneNow())) {
+    retract?.()
+    const open = TP.viewOf(turn)?.open
+    if (open?.text) TP.note(turn, open.text)
+    await setThreadStatus(user.id, threadId, 'working')
+    const waits = AB.runningOf(turn)
+    const next = await RR.settle({ turn, user, threadId, ran: turn.ran, before: raised?.out || [], hide: sendHide, browser: waits > 0 })
+    turn.raise = null
+    if (next.go === 'up' || next.go === 'stay') {
+      const conv = turn.conv && !String(turn.conv).startsWith('none:') ? String(turn.conv) : null
+      const up = next.go === 'up'
+      if (up) { turn.raisedRow = next.row; turn.raiseStarted = false }
+      if (next.text) TP.note(turn, next.text)
+      console.log(`[raise] ${up ? `→ ${next.rung.key}` : 'the usual model goes on'} · ${next.out.length} outside · ${next.locked.length} held back thread=${String(threadId).slice(0, 8)}`)
+      jot('raise', { go: next.go, outside: next.out.length, locked: next.locked.length })
+      return { raiseTo: { kind: 'raise', files: uploads,
+        text: `${args0.base ?? args0.text}${handoverNote({ up, note: next.note, out: next.out, locked: next.locked, browser: waits > 0, files: files.map((f) => f.name).filter(Boolean) })}`,
+        pin: args0.pin?.conversationId ? args0.pin : conv ? { conversationId: conv, title: pin?.title || '' } : null,
+        // (stay: whoever was doing it goes on — the usual model, or the one an earlier raise gave it)
+        raised: up ? { up: true, id: next.row.run_id, key: next.rung.key, name: next.rung.name, model: next.rung.model, from: { key: next.from.key }, lock: next.locked, out: next.out, ...(raised?.of ? { of: raised.of } : {}) }
+          : { ...(raised || { up: false, from: { key: turn.rung } }), lock: next.locked, out: next.out },
+        made: { files, written: [...written], toolDocs, ran: [] } } }
+    }
+    if (next.go === 'close') raiseClosed = next.why
+    if (raiseClosed) { turn.ran = []; modelFail = null; errors = ''; failText = ''; body = TP.finalAnswer(null, segs).text.trim() || partial.trim(); raised = { ...(raised || { up: false, from: { key: turn.rung } }), out: next.out } }
+    await setThreadStatus(user.id, threadId, idleStatus())
+  }
+  const ended = (cancelled && !cutForRaise) || turn.stopped || !!raiseClosed
   // 한 번 더, 다른 길로 (lib/modelErrors.js — change person-habits-across-projects): the run ended on a passing failure of the agent's model (the
   // gateway's 5xx, the GPU out of memory, too busy, too slow, too long) and nothing else ended it — sent once more to the same conversation, the
   // request with a note to go on another way (not the same large call again; the person's usual way where there is one). Only once: a failure
   // of that one is the answer, in plain words. The same turn goes on (its card says so); what this attempt wrote so far is not shown
   // (handed up as { modelRetry } — delegate sends it once this attempt's folder work is done: runDelegated's finally)
-  if (modelFail && ME.passing(modelFail) && !ended && !hitl && !modelRetry && mode !== 'skill' && !skillDraft && !workDir && !(await goneNow())) {
+  // (work a person raised: what this attempt did outside is held back from the next one too — lib/raise, spec raise-model RM-33; too much to hold
+  // back: it is not sent again)
+  const holdBack = async () => {
+    const did = await RO2.outwardOf(turn.ran), out = RO2.mergeOutward(raised.out, did)
+    const lock = [...new Set([...(raised.lock || []), ...did.map((o) => o.tool)])]
+    return hiddenLists({ ...(sendHide || {}), tools: [...(sendHide?.tools || []), ...lock] }).over ? null : { ...raised, lock, out }
+  }
+  const mayRetry = modelFail && ME.passing(modelFail) && !ended && !hitl && !retriedOnce && mode !== 'skill' && !skillDraft && !workDir && !(await goneNow())
+  const held = mayRetry && raised ? await holdBack() : null
+  if (mayRetry && (!raised || held)) {
     jot('model_retry', { kind: modelFail.kind, ...(modelFail.status ? { status: modelFail.status } : {}) })
     console.warn(`[delegate] the agent's model failed (${modelFail.kind}) — sending the request once more, another way thread=${String(threadId).slice(0, 8)}`)
     // (what the first attempt was writing is no answer: the draft goes, and its open line becomes a note — the live line says it is sent again)
@@ -3463,10 +3588,28 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     if (open?.text) TP.note(turn, open.text)
     TP.stage(turn, 'working', { text: ME.retryingText() })
     const conv = turn.conv && !String(turn.conv).startsWith('none:') ? String(turn.conv) : null
-    return { modelRetry: { kind: modelFail.kind, text: `${text}\n\n${ME.retryNote(modelFail)}`, files: uploads,
+    return { modelRetry: { kind: modelFail.kind, text: `${text}\n\n${ME.retryNote(modelFail)}${held?.out.length ? handoverNote({ up: false, out: held.out, locked: held.lock }) : ''}`, files: uploads, ...(held ? { raised: held } : {}),
       pin: args0.pin?.conversationId ? args0.pin : conv ? { conversationId: conv, title: pin?.title || '' } : null,
       // (what the first attempt wrote stays this turn's output — its cards come with the answer)
-      made: { files, written: [...written], toolDocs } } }
+      made: { files, written: [...written], toolDocs, ran: turn.ran } } }
+  }
+  // the higher model could not do it (it failed twice, or was refused): what it was raised from goes on with the work, once — an answer already
+  // given just stays (spec raise-model RM-12)
+  if (raised?.up && !raised.fellBack && modelFail && !ended && !hitl) {
+    if (turn.raisedRow) { await RR.end(turn.raisedRow, 'failed', { reason: modelFail.kind, ...(turn.raiseStarted ? {} : { counted: false }) }); turn.raisedRow = null }
+    if (raised.finished) body = `${ME.personText(modelFail, { retried: retriedOnce })} ${L('앞 답은 그대로 있어요.', 'The earlier answer is still there.')}`
+    else {
+      const out = RO2.mergeOutward(raised.out, await RO2.outwardOf(turn.ran))
+      const locked = [...new Set([...raised.lock, ...out.map((o) => o.tool)])]
+      if (!hiddenLists({ ...(sendHide || {}), tools: [...(sendHide?.tools || []), ...locked] }).over) {
+        retract?.()
+        TP.note(turn, L('올리지 못해 하던 모델로 이어 할게요.', "The raise didn't work, so the earlier model goes on."))
+        const conv = turn.conv && !String(turn.conv).startsWith('none:') ? String(turn.conv) : null
+        return { raiseTo: { kind: 'raise_failed', files: uploads, text: `${args0.base ?? args0.text}${handoverNote({ up: false, out, locked, files: files.map((f) => f.name).filter(Boolean) })}`,
+          pin: args0.pin?.conversationId ? args0.pin : conv ? { conversationId: conv, title: pin?.title || '' } : null,
+          raised: { ...(await rungAgain({ id: raised.id, rung: raised.from?.key })), fellBack: true, lock: locked, out, ...(raised.of ? { of: raised.of } : {}) }, made: { files, written: [...written], toolDocs, ran: [] } } }
+      }
+    }
   }
   jot('end', { ms: Date.now() - started, state: ended ? (turn.stoppedBy === 'guard' ? 'guard' : 'stopped') : hitl ? 'asked' : 'done', tools: steps, ...(errors ? { errors: true } : {}), chars: body.length })
   // a turn that wrote a process definition ends with its draft card, not a skill card for a skill
@@ -3488,7 +3631,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // (stopped by the guard to ask — lib/planGuard.js: the question is the answer; what the agent had written so far is kept, not shown)
   const offPlan = ended && !turn.reason && turn.stoppedBy === 'guard' ? turn.guard || null : null
   const partialText = ended && (turn.reason || offPlan) ? body.slice(0, 4000) : ''
-  if (offPlan) body = PG.askText(offPlan)
+  if (raiseClosed) body = [body, raiseClosed].filter(Boolean).join('\n\n')
+  else if (offPlan) body = PG.askText(offPlan)
   else if (ended && turn.stoppedBy === 'follow') body = `(${FOLLOW_CONV_TEXT(true)})`
   else if (ended) body = turn.reason || [body, `(${turn.stoppedBy === 'tool' ? HELD_TOOL_TEXT(turn.heldTool) : turn.stopped ? stoppedText() : supersededText()})`].filter(Boolean).join('\n\n')
   // (stopped: what the answer keeps of the plan is taken now and its card and pill go — the file checks and cards below, and the project's
@@ -3573,16 +3717,30 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // (by: whose turn asked — in a room several people share only that person's answer resumes it: lib/hitlResume.js)
   const resumeOf = hitl && !ended && asks ? HR.askResume(asks, { conv: turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : null,
     request: resume ? resume.request : asked, qa: resume ? HR.qaAfter(resume, turn.said) : [], by: user.id }) : {}
+  // (a raised run that stopped to ask: its answer goes on with the same model, the same tools held back)
+  if (resumeOf.conv && (raised?.up || raised?.lock?.length)) resumeOf.raise = { id: raised.id || null, rung: raised.up ? raised.key : null, from: raised.from?.key || null, lock: raised.lock, out: raised.out, ...(raised.finished ? { finished: true } : {}), ...(raised.of ? { of: String(raised.of) } : {}), ...(raised.fellBack ? { fellBack: true } : {}) }
+  // 「더 높은 모델로」 under this answer: which rung did it, who asked and for what; the outside tools by name until they are read (below)
+  const mightBeOut = ladder && turn.rung ? RO2.mergeOutward(raised?.out, RO2.unsettled(turn.ran).map((x) => ({ tool: x.tool, state: 'unknown' }))) : []
+  const failedRaise = !!raised?.finished && !!modelFail
+  const raiseMeta = ladder && turn.rung ? { raise: { rung: failedRaise ? raised.from.key : turn.rung, by: String(user.id), said: String(userMsgId), out: mightBeOut,
+    ...(raised?.up && !failedRaise ? { up: raised.from?.key || true, who: String(user.name || user.email || '').slice(0, 60) } : {}), ...(raised?.of && !failedRaise ? { of: String(raised.of) } : {}), ...(raised?.fellBack ? { fellBack: true } : {}), ...(modelFail && !ended ? { trouble: true } : {}) } } : {}
   // what the browser tasks this turn read kept for the answer — cards under it (lib/agentBrowser.js evidenceOfTurn, change web-answer-evidence);
   // not under a turn stopped, replaced or asking the person (there the words are not an answer of the research)
   const evidence = !ended && !asks ? AB.evidenceOfTurn({ userId: user.id, turn, conv: convNow, since: started }) : null
   const msg = await addMessage(user.id, threadId, 'agent', kind, { text: body, silent, ...(evidence ? { evidence } : {}), ...(asks ? { ask: { question: asks.question, options: asks.options, ...(asks.quick ? { quick: true } : {}), ...(asks.refusal ? { refusal: asks.refusal } : {}), ...resumeOf } } : {}), ...(work.length ? { work } : {}), ...(context ? { context } : {}), ...(convNow ? { conv: convNow } : {}), ...(refer?.refer_id ? { refer_id: refer.refer_id } : {}),
     // (the question this answer resumed — lib/hitlResume.js)
     ...(resume ? { resumes: resume.id } : {}),
+    ...raiseMeta, ...(failedRaise ? { failed: true } : {}),
     ...(stoppedPlan || TP.saved(turn, offPlan || (hitl && !ended) ? 'asked' : ended ? 'stopped' : 'done', body, { guard: offPlan, checking })),
     ...(offPlan ? { guard: { kind: offPlan.kind, step: offPlan.step, what: offPlan.what, stopped: true }, partial: partialText } : {}),
     ...(editedDoc ? { openDoc: { file: String(live.file).slice(0, 200), app: live.app, ...(page?.msgId ? { msgId: page.msgId } : {}), ...(page?.url ? { url: page.url } : {}) } } : {}),
-    ...(ended && !offPlan ? { stopped: true, ...(turn.stopped && !turn.reason ? {} : { superseded: true }), ...(turn.reason ? { replaced: true, partial: partialText } : {}) } : {}) })
+    ...(ended && !offPlan ? { stopped: true, ...((turn.stopped && !turn.reason) || raiseClosed ? {} : { superseded: true }), ...(turn.reason ? { replaced: true, partial: partialText } : {}) } : {}) })
+  if (turn.raisedRow) { await RR.end(turn.raisedRow, ended ? 'stopped' : modelFail ? 'failed' : 'done', { ...(turn.raiseStarted ? {} : { counted: false }) }); turn.raisedRow = null }
+  // (read once the answer is out, so a raise from it does not wait: which of the tools really left something outside)
+  if (msg && raiseMeta.raise && RO2.unsettled(turn.ran).length) {
+    const before = raised?.out || []
+    RO2.outwardOf(turn.ran).then((o) => updateMessage(user.id, msg.id, { raise: { ...raiseMeta.raise, out: RO2.mergeOutward(before, o) } })).catch((e) => console.warn('[raise] outward', e.message))
+  }
   const settling = checking && msg ? settlePlan(user, threadId, msg, guard, body, { silent }).catch((e) => { console.warn('[plan-guard] settle', e.message); return null }) : null
   // the conversation's row: a project's sub-topic under the project (routed, or the view narrowed to it), else the main chat's
   if (topicRouted || (pin && !pin.folder && thread?.kind === 'project')) {

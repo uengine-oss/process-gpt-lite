@@ -401,6 +401,15 @@ export function stage(turn, name, { text, detail } = {}) {
   if (!v.ended) watchStep(v)
 }
 
+// 「더 높은 모델로」 (lib/raise/run.js — change raise-model-and-learn): whether this turn can be raised now and where a raise stands —
+// {state: 'ready' | 'raising' | 'choosing' | 'late', rung, id?, to?, tools?}
+export function raise(turn, r) {
+  const v = viewOf(turn)
+  if (!v || v.ended) return
+  v.raise = { ...(v.raise?.rung ? { rung: v.raise.rung } : {}), ...r }
+  send(v, 'turn.raise', v.raise)
+}
+
 // deepagents plan_todos (the write_todos list, the whole list every time) → [{id, text, state}]
 export function todosOf(list) {
   if (!Array.isArray(list)) return []
@@ -593,11 +602,13 @@ export async function planBlock(turn, { ask = true } = {}) {
 }
 
 // the live state of this person's turns in a thread (the page opened mid-turn)
+// the messages of a room whose turn here has not learned its conversation yet, whoever sent them (routes/raise.js)
+export const untold = (threadId) => [...views.values()].filter((v) => v.threadId === threadId && !v.ended && v.msgId && !v.turn.conv).map((v) => String(v.msgId))
 export function snapshot(userId, threadId) {
   return [...views.values()].filter((v) => v.userId === userId && v.threadId === threadId && !v.ended).map((v) => ({
     ...base(v), msgId: v.msgId, startedAt: v.startedAt, lastAt: v.lastAt, planState: held(v) ? 'reading' : v.planState,
     plan: v.plan && !held(v) ? { understood: v.plan.understood, steps: v.plan.steps, tier: v.plan.tier, certainty: v.plan.certainty, source: v.plan.source, alternatives: [] } : null,
-    handler: v.handler, stage: v.stage, todos: v.todos, steps: v.steps.slice(-KEEP_STEPS), notes: v.notes, open: v.open, longStep: v.longStep || null,
+    handler: v.handler, stage: v.stage, todos: v.todos, steps: v.steps.slice(-KEEP_STEPS), notes: v.notes, open: v.open, longStep: v.longStep || null, raise: v.raise || null,
   }))
 }
 

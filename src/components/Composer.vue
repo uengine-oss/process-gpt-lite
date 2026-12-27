@@ -503,9 +503,10 @@ defineExpose({ focus: () => ta.value?.focus() })
               </optgroup>
             </select>
             <template v-if="retryJob">
-              <span>이번 글만 사용 · 로컬부터 · 실제 작업은 실행하지 않아요.</span>
+              <span>이번 글만 사용 · 낮은 등급부터 · 실제 작업은 실행하지 않아요.</span>
               <label v-if="retryPolicy.external"><input type="checkbox" v-model="retryExternal" :disabled="!text.trim()">
-                검증 실패 시 이번 글을 외부 모델에 보내기 (비용 발생 가능)</label>
+                <template v-if="retryPolicy.externalFirst">첫 모델부터 이번 글을 회사 밖 모델에 보내기 (비용 발생 가능)</template><template v-else>검증 실패 시 이번 글을 외부 모델에 보내기 (비용 발생 가능)</template>
+                <small v-if="retryPolicy.providers?.length" data-no-i18n>{{ retryPolicy.providers.join(' · ') }}</small></label>
             </template>
           </div>
         </template>

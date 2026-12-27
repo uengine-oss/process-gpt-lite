@@ -1020,6 +1020,9 @@ export function stopTasksOf(turn, { cancel = null } = {}) {
   return n
 }
 
+// how many browser tasks the agent started, or waits on, in this turn are still under way (a raise leaves them running — lib/raise/run.js)
+export const runningOf = (turn) => [...tasks.values()].filter((rec) => !rec.result && !rec.stopped && (rec.turn === turn || rec.followers?.has(turn))).length
+
 // the task ended: its result kept for the agent; the conversation stays 「working」 while the agent's turn goes on (the task clears it);
 // a result the agent never read goes back to it once its turn is over (handback). The call's token is let go here.
 function ended(rec, r) {

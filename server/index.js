@@ -17,6 +17,7 @@ import { turnRoutes } from './lib/turnPlan.js'
 import { projectNoteRoutes } from './routes/projectNote.js'
 import { projectMilestoneRoutes } from './routes/projectMilestones.js'
 import { projectGoalRoutes } from './routes/projectGoals.js'
+import { startGoalJobs } from './lib/projectGoalJobs.js'
 import { projectChangeRoutes } from './routes/projectChanges.js'
 import { createProject } from './lib/projectStore.js'
 import { driveSyncRoutes } from './routes/driveSync.js'
@@ -61,6 +62,10 @@ import { retryForChat } from './lib/modelRetryRuns.js'
 import { policyOf as retryPolicyOf, stepAllowed } from './lib/modelRetry.js'
 import * as retrySettings from './lib/modelRetrySettings.js'
 import { modelRetryRoutes } from './routes/modelRetry.js'
+import { raiseRoutes } from './routes/raise.js'
+import * as raiseLadder from './lib/raise/ladder.js'
+import { probeModel } from './lib/raise/probe.js'
+import { sweep as sweepRaises } from './lib/raise/run.js'
 import { show as showSkillFile } from './lib/folders/git.js'
 import * as mail from './lib/mail.js'
 import { reviewFor, recordReview } from './lib/review.js'
@@ -823,7 +828,7 @@ app.use('/api', turnRoutes(auth, { thread: PM.projectFor }))
 app.use('/api', projectNoteRoutes(auth))
 // 프로젝트 마일스톤(lib/projectMilestones.js): GET · POST /threads/:id/milestones, PATCH · DELETE /threads/:id/milestones/:item, POST /threads/:id/milestones/revert
 app.use('/api', projectMilestoneRoutes(auth))
-// 프로젝트 목표(lib/projectGoals.js): GET · PUT /threads/:id/goals, POST …/{interview, draft, checks/:check, kpi/:goal, revert, wires/:wire/skills, wires/:wire/skills/outside}
+// 프로젝트 목표(lib/projectGoals.js): GET · PUT /threads/:id/goals, GET · POST …/job, POST …/{checks/:check, kpi/:goal, revert, wires/:wire/skills, wires/:wire/skills/outside}
 app.use('/api', projectGoalRoutes(auth))
 // what a project's chips say (content.projectChange = { changeId } — lib/projectStore.js)
 app.use('/api', projectChangeRoutes(auth))
@@ -1284,7 +1289,13 @@ app.post('/api/cron/fire', async (req, res) => {
 const modelRetryDeps = {
   tenant: () => config.tenantId, q, call: chat,
   settings: (tenant) => retrySettings.settingsOf(q, tenant),
-  saveSettings: (tenant, input, by) => retrySettings.saveSettings(q, tenant, input, by),
+  // (with 「더 높은 모델로」 on, each rung is really tried through the agent before it is kept — lib/raise/ladder.js, change raise-model-and-learn)
+  saveSettings: async (tenant, input, by, req) => {
+    const s = await retrySettings.saveSettings(q, tenant, input, by, { verify: (next, was) => raiseLadder.verifySteps(next, was, { probe: (model) => probeModel({ user: req.user, session: req.session, model }) }) })
+    raiseLadder.forgetOn(tenant)
+    return s
+  },
+  adminView: raiseLadder.adminView,
   isAdmin: (user) => team.isAdmin(user),
   async modelAllowed(tenant, userId, step) {
     return stepAllowed(step, await retrySettings.seatTiersOf(tenant, userId))
@@ -1299,6 +1310,20 @@ const modelRetryDeps = {
   },
 }
 app.use(modelRetryRoutes(auth, modelRetryDeps))
+// 「더 높은 모델로」 (change raise-model-and-learn): a turn under way or the last answer, given to a higher rung of the company's ladder
+app.use(raiseRoutes(auth, {
+  room: async (user, id) => { const t = await PM.projectFor(user.id, id); return t && t.kind !== 'project_trash' ? t : null },
+  async start({ user, session, threadId, row, raise }) {
+    try { return await runTurn({ user, session, threadId, text: '', raise: { ...raise, row } }) } catch (e) {
+      console.error('[raise]', e.message)
+      await setThreadStatus(user.id, threadId, null).catch(() => {})
+      const limit = ['quota_exceeded', 'rate_limited', 'model_not_allowed'].includes(e.code)
+      await addMessage(user.id, threadId, 'agent', 'text', { text: `${limit ? e.message : L('더 높은 모델로 올리지 못했어요.', "Couldn't raise it to a higher model.")} ${L('앞 답은 그대로 있어요.', 'The earlier answer is still there.')}`,
+        failed: true, conv: raise.conv, raise: { ...raise.msg.content.raise } }).catch(() => {})
+    }
+  },
+}))
+repeatEvery(30_000, () => sweepRaises(), { first: 5000 })
 
 // ---------- missions (scheduled skills) ----------
 const ownSchedule = async (req) => (await q('select * from pro_schedules where id=$1 and user_id=$2', [req.params.id, req.user.id]))[0]
@@ -1674,6 +1699,8 @@ const server = app.listen(config.port, async () => {
   if (pdfPageWorkerOn()) asJob('pdf_pages', () => startPdfPageWorker())
   // …and the videos people attach (lib/videoReadJobs.js), the same way
   if (videoReadWorkerOn()) asJob('video_read', () => startVideoReadWorker())
+  // the reading and the first draft of a project's goals (lib/projectGoalJobs.js): any number of servers, one at a time per project
+  startGoalJobs()
   // this server still holds the cards of its browser tasks under way: said every beat, with what each has done so far (lib/browserLease.js)
   repeatEvery(browserLease.LIMITS().beatMs, () => browser.beat(), { first: browserLease.LIMITS().beatMs })
   // (a development or test server sweeps the cards nobody holds too when asked — its own company's people only: PRO_BROWSER_SWEEP=1, e2e

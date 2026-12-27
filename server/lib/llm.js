@@ -78,7 +78,7 @@ async function post(payload, signal, singleAttempt = false) {
     const text = await res.text()
     // (or a call running at the same time already learned it: the same refusal, nothing new, and it is worth one more try)
     if (!singleAttempt && tries < 6 && (learn(payload.model, res.status, text) || JSON.stringify(adapt(payload)) !== asked)) continue
-    throw new Error(`LLM ${res.status}: ${text.slice(0, 300)}`)
+    throw Object.assign(new Error(`LLM ${res.status}: ${text.slice(0, 300)}`), { llm: 'refused' })
   }
 }
 
@@ -148,12 +148,14 @@ export async function firstTokenTop({ prompt, model, timeoutMs = 4000 }) {
   return { model: m, top: first?.top_logprobs?.length ? first.top_logprobs : null }
 }
 
+// (what went wrong is on the error as llm: 'refused' — the endpoint's own error · 'cut' — its token limit · 'unread' — empty or not JSON;
+// out of time: the name TimeoutError)
 export async function chatJson(system, user, opts = {}) {
   const msg = await chat({ messages: [{ role: 'system', content: system }, { role: 'user', content: user }], json: true, ...opts })
   // a cut-off or empty answer says so, instead of JSON.parse's "Unexpected end of JSON input"
-  if (!String(msg.content || '').trim()) throw new Error(msg.finish === 'length' ? 'the model used up its token limit before answering' : 'the model gave an empty answer')
+  if (!String(msg.content || '').trim()) throw Object.assign(new Error(msg.finish === 'length' ? 'the model used up its token limit before answering' : 'the model gave an empty answer'), { llm: msg.finish === 'length' ? 'cut' : 'unread' })
   try { return JSON.parse(msg.content) } catch (e) {
-    throw new Error(msg.finish === 'length' ? 'the model\'s answer was cut off at its token limit' : `the model's answer is not JSON (${e.message})`)
+    throw Object.assign(new Error(msg.finish === 'length' ? 'the model\'s answer was cut off at its token limit' : `the model's answer is not JSON (${e.message})`), { llm: msg.finish === 'length' ? 'cut' : 'unread' })
   }
 }
 

@@ -954,6 +954,16 @@ export async function editNote(userId, threadId, body) {
   const is = r.put ? await told(userId, threadId, r.put) : r.is
   return { note: is.note, id: is.id, at: is.at, merged: r.merged, conflict: r.conflict, history: await historyOf(threadId) }
 }
+// The purpose alone, as the person confirmed it with the project's goals (lib/projectGoals.js put — in its transaction, so that neither is kept
+// without the other). was: the purpose they had been shown; another one there by now is not written over silently — 409 with it, to press again on.
+export async function writeIntent(tx, userId, intent, { was, upTo = null } = {}) {
+  const cur = await ST.openPlan(tx), now = cur?.note.intent || ''
+  if (same(now, intent)) return null
+  if (was !== undefined && !same(now, was)) throw Object.assign(fail(409, L(`그사이 프로젝트 원칙의 목적이 「${now || '빈칸'}」(으)로 바뀌었어요. 적은 목적으로 바꾸려면 「이대로 정하기」를 한 번 더 눌러 주세요.`, `The purpose in the project's principles changed meanwhile to "${now || '(empty)'}". To put yours in its place, press "Set these goals" once more.`)), { code: 'purpose_changed', purpose: now })
+  const next = markEdited(normalize({ ...(cur?.note || emptyNote()), intent }), cur?.note)
+  return ST.writePlan(tx, cur, next, { upTo: cur?.note.upTo || upTo, change: changeOf(diff(cur?.note, next), { kind: 'edit', by: 'person' }), user: userId })
+}
+export const tellPlan = told
 // 「되돌리기」 on one entry of the history (and on a change chip): the plan goes back to the one before that change when it is the newest;
 // when later changes came after it, only what that change did is taken back. The revert is a change of its own in the history, and the entry and
 // its chips say it was taken back. (design P2: 「the note returns to its previous row」; 2026-11-27: every change can be reverted)

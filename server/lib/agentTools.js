@@ -101,6 +101,8 @@ const namesOf = (body) => new Set((Array.isArray(body) ? body : body?.servers ||
 // allowed_tools · hidden_tool_servers · hidden_tools; none from a service that does not say)
 const commonOf = (body) => Object.assign(namesOf(body), {
   capabilities: (Array.isArray(body?.capabilities) ? body.capabilities : []).filter((c) => typeof c === 'string' && c),
+  // (the model it runs on and the ones it may be asked for — change raise-model-and-learn; null from a service that does not say)
+  models: body?.models && typeof body.models.current === 'string' && Array.isArray(body.models.allowed) ? body.models : null,
 })
 
 async function getJson(url, { headers = {}, timeout }) {
@@ -189,10 +191,20 @@ export function agentToolsChecker({
     const names = new Set([...Object.keys(own), ...(unread ? [] : commonNames)].filter((n) => !off(n)))
     return { names: [...names].sort(), known: !unread, capabilities: unread ? [] : [...(commonNames.capabilities || [])] }
   }
-  return { forTenant, serverNames, forget: () => { cache.clear(); common = null } }
+  // Which models the agent service takes a signed ticket for (lib/raise): {on, current, allowed}. on: it says it reads one (capability
+  // `model_ticket`). A list that could not be read throws — not known is not 「it does not」
+  async function models({ fresh = false } = {}) {
+    if (fresh) common = null
+    const c = await commonNow()
+    if (c === UNREAD) throw new Error('the agent service did not answer')
+    const on = c instanceof Set && c.capabilities.includes('model_ticket') && !!c.models
+    return { on, current: on ? c.models.current : null, allowed: on ? c.models.allowed.filter((x) => typeof x === 'string') : [] }
+  }
+  return { forTenant, serverNames, models, forget: () => { cache.clear(); common = null } }
 }
 
 export const agentTools = agentToolsChecker()
+export const serviceModels = (o) => agentTools.models(o)
 // the tool servers this company's agent loads (the checker's serverNames) — tests give their own checker
 export const attachedServers = (tenant, { checker = agentTools } = {}) => checker.serverNames(tenant)
 
