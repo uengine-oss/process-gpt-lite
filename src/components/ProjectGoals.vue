@@ -32,6 +32,7 @@ const next = computed(() => s.value?.next?.milestone || null)
 const counts = computed(() => s.value?.next?.counts || countsOf(rows.value))
 const asks = computed(() => asksCount(s.value))
 const today = computed(() => s.value?.today)
+const jobNow = computed(() => ({ queued: 'going', running: 'going', done: 'done', failed: 'failed' })[s.value?.job?.status] || '')
 const day = computed(() => msDay(next.value, { today: today.value, en }))
 const badge = computed(() => msBadge(next.value, { today: today.value, en }))
 const folded = computed(() => foldedOf('goals', { chosen: app.panelFolds.chosen, auto: props.place === 'list' ? app.panelAuto : [] }))
@@ -55,9 +56,11 @@ function show(o = {}) { app.showGoals(id.value, o); emit('go') }
     <div v-show="!folded" :id="bodyId" class="pbody" data-test="goals-body">
       <!-- nothing set yet -->
       <template v-if="empty">
-        <template v-if="owner && s.draft">
+        <!-- 「목표 정하기」 goes on behind, also with its window closed (server lib/projectGoalJobs.js) -->
+        <button v-if="owner && jobNow && !(jobNow === 'failed' && s.draft)" class="found press" aria-haspopup="dialog" data-test="goals-job" :data-status="s.job.status" @click="show({ view: 'interview' })"><span v-if="jobNow === 'going'" class="spin" aria-hidden="true" /><Icon v-else-if="jobNow === 'failed'" name="alert" :size="14" /><span v-else class="spark" aria-hidden="true">✦</span><span class="ft" role="status">{{ { going: '목표 초안을 준비하고 있어요…', failed: '목표 초안을 만들지 못했어요', done: '목표 초안이 준비됐어요' }[jobNow] }}</span><b>{{ { going: '보기', failed: '까닭 보기', done: '살펴보기' }[jobNow] }}</b></button>
+        <template v-else-if="owner && s.draft">
           <button class="found press" aria-haspopup="dialog" data-test="goals-draft" @click="show({ view: typeof s.draft === 'object' ? 'draft' : 'interview' })"><span class="spark" aria-hidden="true">✦</span><span class="ft">대화에서 목표 초안을 찾았어요</span><b>살펴보기</b></button>
-          <button class="ln own" aria-haspopup="dialog" data-test="goals-start" @click="show({ view: 'interview' })">질문에 답하며 정하기</button>
+          <button class="ln own" aria-haspopup="dialog" data-test="goals-start" @click="show({ view: 'interview' })">처음부터 정하기</button>
         </template>
         <template v-else>
           <p v-if="s.filling" class="none" role="status" data-test="goals-filling">대화에서 목표를 찾고 있어요…</p>
