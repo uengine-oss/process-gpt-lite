@@ -122,8 +122,8 @@ test('연결이 없는 정의(건)도 저장되고 목록과 그 사람의 보�
 })
 t('2.5초를 넘긴 때를 최근 열 번까지 적는다', async () => {
   const { id } = await SV.save(P.boss, { name: '느린 것', plan: BY_LEVEL })
-  await SV.slowOnce(id, 2500); assert.deepEqual((await row(id)).slow, [])
-  for (let i = 1; i <= 12; i++) await SV.slowOnce(id, 2600 + i)
+  await SV.slowOnce(id, (await row(id)).plan, 2500); assert.deepEqual((await row(id)).slow, [])
+  for (let i = 1; i <= 12; i++) await SV.slowOnce(id, (await row(id)).plan, 2600 + i)
   assert.deepEqual((await row(id)).slow.map((x) => x.ms), Array.from({ length: 10 }, (_, i) => 2603 + i))
 })
 

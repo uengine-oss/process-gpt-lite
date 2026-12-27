@@ -5,7 +5,7 @@ const said = (x) => JSON.stringify(x.say ? { say: x.say } : { plan: x.plan })
 
 // 질문의 번호 → 계획. 글을 읽어야 하는 것(묶음 2)은 대본에 없다
 export function plansOf(defs) {
-  const at = (flow, step, key) => ({ column: `@def/${defs[flow]}/${step}/${key}` }), of = (flow) => ({ column: COL.process, op: 'is', value: defs[flow] }), count = [{ op: 'count' }]
+  const at = (flow, step, key) => ({ column: `@def/${defs[flow]}/${step}/${key}` }), of = (flow) => ({ column: COL.process, op: 'is', value: `@def/${defs[flow]}` }), count = [{ op: 'count' }]
   const amount = at('repair', 'quote', 'amount'), asked = at('buy', 'request', 'amount'), krw = { ...at('buy', 'request', 'currency'), op: 'is', value: 'KRW' }, sum = (x) => [{ op: 'sum', ...x }], calc = (op, xs, more = {}) => ({ calc: { op, of: xs, ...more } })
   const now = { column: COL.state, op: 'is', value: NOW }, done = { column: COL.state, op: 'is', value: DONE }, open = { column: COL.state, op: 'is', value: OPEN }, name = [{ column: 'name' }]
   return {
@@ -21,11 +21,11 @@ export function plansOf(defs) {
     'calc-2': { table: 'cases', measures: [{ op: 'avg', ...calc('days', [at('repair', 'report', 'received'), at('repair', 'fix', 'done_at')]) }], where: [of('repair')] },
     'calc-3': { table: 'cases', measures: count, where: [of('repair'), { ...calc('compare', [at('repair', 'fix', 'done_at'), at('repair', 'report', 'due')], { is: 'gt' }), op: 'is', value: true }] },
     'calc-4': { table: 'cases', measures: sum(calc('first', [at('buy', 'approve', 'approved'), asked])), where: [of('buy'), krw] },
-    'list-1': { table: 'steps', list: [{ path: ['case'], column: 'name' }, { column: COL.step }], where: [now, { column: COL.stayed, op: 'gt', value: 10 }] },
+    'list-1': { table: 'steps', list: [{ column: 'name' }, { column: COL.step }], where: [now, { column: COL.stayed, op: 'gt', value: 10 }] },
     'list-2': { table: 'cases', list: [...name, amount], where: [of('repair'), { ...amount, op: 'gt', value: 5_000_000 }] },
     'list-3': { table: 'cases', list: name, where: [of('need')] },
     'scope-1': { table: 'cases', measures: count, where: [open] },
-    'scope-2': { table: 'steps', measures: count, where: [now, { column: COL.step, op: 'is', value: 'approve' }] },
+    'scope-2': { table: 'steps', measures: count, where: [now, { column: COL.step, op: 'is', value: `@def/${defs.buy}/approve` }] },
     'scope-3': { table: 'cases', measures: sum(asked) }, 'scope-4': { table: 'cases', measures: sum(amount) },
     'trap-1': { table: 'cases', measures: count, where: [of('repair')] },
     'trap-2': { table: 'cases', measures: sum(amount), where: [of('repair')] },

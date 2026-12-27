@@ -36,7 +36,7 @@ create table if not exists pro_sor_hints (
   proc_kind  text not null check (proc_kind in ('def', 'map')),
   proc_key   text not null,
   fp         text not null,
-  asks       jsonb not null default '[]',           -- ["단계별로 몇 건이야", …] 넷까지
+  asks       jsonb not null default '[]',           -- [{"ko","en"}, …] 넷까지
   made_at    timestamptz not null default now(),
   primary key (tenant_id, proc_kind, proc_key)
 );

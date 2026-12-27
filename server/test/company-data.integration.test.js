@@ -284,17 +284,17 @@ t('그 건에 함께한 사람만 보는 테이블은 다른 사람에게 행도
   } finally { await S.apply(P.boss, { ops: [{ op: 'set_table', table: 't-customer', see: 'team' }] }) }
   for (const f of [() => S.model(P.guest), () => S.rows.list(P.guest, null, 't-customer'), () => S.pick(P.guest, 't-customer', {}), () => S.stats.run(P.guest, null, { table: 't-customer' })]) await assert.rejects(f(), (e) => e.status === 404)
 })
-t('민감한 칸으로는 거르지도 묶지도 못하고, 적은 묶음의 숫자는 보이지 않는다', async () => {
+t('민감한 칸으로 거르거나 묶으면 함께한 건만 세고, 적은 묶음의 숫자는 보이지 않는다', async () => {
   const { id: kept } = await S.saved.save(P.boss, { name: '연락처로 거른 것', plan: { table: 't-customer', where: [{ column: 'c-contact', op: 'contains', value: '010-7777' }] } })
   assert.ok((await S.saved.list(P.boss)).list.some((x) => x.id === kept)); assert.ok(!JSON.stringify(await S.saved.list(P.other)).includes('010-7777')); await S.saved.putAway(P.boss, kept)
   const id = await shelf('급여', [{ id: 'n', name: 'n', label: '부서', kind: 'text' }, { id: 'pay', name: 'pay', label: '금액', kind: 'number', sensitive: true }], { see: 'team' })
   for (const [n, pay] of [['가', 10], ['가', 20], ['가', 30], ['나', 40]]) await add(id, { n, pay })
-  for (const plan of [{ table: id, where: [{ column: 'pay', op: 'gt', value: 25 }] }, { table: id, group: [{ column: 'pay' }] }, { table: id, measures: [{ op: 'sum', column: 'pay' }], where: [{ column: 'n', op: 'is', value: '나' }] }]) await assert.rejects(S.stats.run(P.other, null, plan), (e) => e.code === 'sensitive')
+  for (const plan of [{ table: id, where: [{ column: 'pay', op: 'gt', value: 25 }] }, { table: id, group: [{ column: 'pay' }] }, { table: id, measures: [{ op: 'sum', column: 'pay' }], where: [{ column: 'n', op: 'is', value: '나' }] }]) { const own = await S.stats.run(P.other, null, plan); assert.equal(own.n, 0); assert.equal(own.limited, true); assert.ok(own.notes.includes('내가 함께한 건만 셌어요.')); assert.ok(!/25|"40"|"10"/.test(JSON.stringify([own.rows, own.first, own.notes, own.out]))) }
   const r = await S.stats.run(P.other, null, { table: id, measures: [{ op: 'sum', column: 'pay' }], group: [{ column: 'n' }] }); assert.equal(r.hidden, true); assert.equal(r.rows.length, 0)
   assert.equal((await S.stats.run(P.other, null, { table: id, measures: [{ op: 'sum', column: 'pay' }] })).measures[0].total, '100')
   // (rows that say nothing do not hide the one that does; and a largest value is one person's, whatever it is among)
   for (const n of ['나', '나', '나']) await add(id, { n }); const q2 = await S.stats.run(P.other, null, { table: id, measures: [{ op: 'sum', column: 'pay' }], group: [{ column: 'n' }] }); assert.equal(q2.hidden, true); assert.ok(!/"40"|:40[,}]/.test(JSON.stringify(q2)))
-  for (const op of ['max', 'min']) await assert.rejects(S.stats.run(P.other, null, { table: id, measures: [{ op, column: 'pay' }] }), (e) => e.code === 'sensitive')
+  for (const op of ['max', 'min']) { const own = await S.stats.run(P.other, null, { table: id, measures: [{ op, column: 'pay' }] }); assert.equal(own.rows[0]?.values[0] ?? null, null); assert.equal(own.limited, true) }
   assert.equal((await S.stats.run(P.boss, null, { table: id, measures: [{ op: 'sum', column: 'pay' }], group: [{ column: 'n' }] })).rows.length, 2)
 })
 t('이름과 값에 든 SQL 은 글자일 뿐이다', async () => {
@@ -433,7 +433,7 @@ t('모델이 낸 계획은 허용 목록에 대어 보고, 맞지 않으면 까�
   const seen = [], said = (list) => async (sys, user) => { seen.push(JSON.parse(user)); return list.shift() }
   const a = await S.talk.talk(P.boss, { text: '인시던트에 담당 부서를 적고 싶어' }, { chatFn: said([{ kind: 'change', ops: [{ op: 'add_column', table: 'incidents', column: { name: 'dept', label: '담당 부서', type: 'text' } }], say: '' }, { kind: 'change', ops: [{ op: 'add_column', table: 'incidents', column: { name: 'dept', label: '담당 부서', kind: 'text' } }], say: '「담당 부서」를 더할게요.' }]) })
   assert.equal(a.kind, 'change'); assert.match(a.done[0].text, /담당 부서/); assert.ok(seen[1].what_was_wrong); assert.equal((await S.rows.list(P.boss, null, 't-incident')).columns.some((c) => c.label === '담당 부서'), false, '확인하기 전에는 바뀌지 않는다')
-  const b = await S.talk.talk(P.ops, { text: '고객별 인시던트 수' }, { chatFn: said([{ kind: 'query', plan: { table: 'incidents', measures: [{ op: 'count' }], group: [{ column: 'customer_id' }] }, say: '' }]) })
+  const b = await S.talk.talk(P.ops, { text: '고객별 인시던트 수' }, { chatFn: said([{ kind: 'query' }, { plan: { table: 'incidents', measures: [{ op: 'count' }], group: [{ column: 'customer_id' }] } }]) })
   assert.equal(b.kind, 'query'); assert.ok(b.result.rows.length)
   const c = await S.talk.talk(P.boss, { text: '다 지워' }, { chatFn: said([{ kind: 'change', ops: [{ op: 'sql', q: 'drop' }] }, { kind: 'change', ops: [{ op: 'sql', q: 'drop' }] }]) }); assert.equal(c.kind, 'say')
   assert.equal(JSON.stringify(seen).includes('연락처') && JSON.stringify(seen.at(-2)).includes('010-'), false)
@@ -613,7 +613,7 @@ t('이음을 확인하며 남의 테이블에 행을 만들지 못하고, 관계
     const c = await customer('하나뿐인 고객'); await S.rows.edit(P.boss, null, 't-customer', c.id, { vals: { 'c-credit': 77 }, was: {} })
     for (let i = 0; i < 4; i++) await W.run(D.incident, 'report', { customer: c.id, title: `건 ${i}`, level: 'low' }, { by: P.ops }); await OB.drain(on.incident.id)
     const plan = { table: 't-incident', measures: [{ op: 'max', path: ['i-customer'], column: 'c-credit' }], group: [{ column: 'i-customer' }] }
-    await assert.rejects(S.stats.run(P.other, null, plan), (e) => e.status === 403); assert.ok(JSON.stringify((await S.stats.run(P.boss, null, plan)).rows).includes('77'))
+    const own = await S.stats.run(P.other, null, plan); assert.equal(own.limited, true); assert.ok(!JSON.stringify(own).includes('77')); assert.ok(JSON.stringify((await S.stats.run(P.boss, null, plan)).rows).includes('77'))
   } finally { const x = await S.preview(P.boss, { ops: [{ op: 'drop_column', table: 't-customer', column: 'c-credit' }] }); await S.apply(P.boss, { ops: [{ op: 'drop_column', table: 't-customer', column: 'c-credit' }], token: x.token }) }
 })
 t('닫은 「확인할 것」은 저절로 다시 열리지 않고, 보는 사이 또 바뀐 값은 덮지 않는다', async () => {

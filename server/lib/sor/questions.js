@@ -21,6 +21,10 @@ export async function one(user, id) {
   if (!r) throw AC.denied()
   return r
 }
+// counted once more by its plan: how that went is noted beside it
+export async function again(user, id, { source, whole, store_ms, waited_ms }) {
+  if (UUID.test(String(id))) await q(`update pro_sor_questions set source=$4, whole=$5, store_ms=$6, wait_ms=$7 where ${MINE} and id=$3`, [T(), String(user.id), id, source, whole, Math.round(store_ms), Math.round(waited_ms)])
+}
 export async function forget(user, id) {
   const r = UUID.test(String(id)) ? await q(`delete from pro_sor_questions where ${MINE} and id=$3 returning id`, [T(), String(user.id), id]) : []
   if (!r.length) throw AC.denied()

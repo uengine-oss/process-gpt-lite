@@ -46,7 +46,8 @@ export function judge(q, a, { hidden = [] } = {}) {
   const want = x.type === 'list' ? x.cases.length : x.type === 'groups' ? Object.values(x.rows).reduce((s, n) => s + n, 0) : x.value
   return out('wrong', `정답 ${say(x)} · 답 ${got === null ? '없음' : got}`, { under: !first && !x.mean && got !== null && got < want, leak })
 }
-const listed = (r) => (r.list?.rows || []).map((w) => w.cells.join(' '))
+// (한 건이 두 단계에 있으면 두 줄이다: 건으로 센다)
+const listed = (r) => [...new Map((r.list?.rows || []).map((w) => [`${w.url || ''} ${w.cells[0]}`, w.cells.join(' ')])).values()]
 const say = (x) => (x.type === 'number' ? Math.round(x.value * 100) / 100 : x.type === 'list' ? `${x.cases.length}건` : Object.entries(x.rows).map(([k, n]) => `${k} ${n}`).join(' · '))
 
 // ---------- 글로 된 답 ----------

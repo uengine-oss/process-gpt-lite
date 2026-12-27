@@ -10,6 +10,22 @@ export function sorRoutes(auth) {
     if (!res.headersSent) res.status(e.status || 500).json({ error: e.status ? e.message : L('지금은 처리하지 못했어요. 잠시 뒤에 다시 해 주세요.', "This couldn't be done now. Try again shortly."), ...(e.code && e.status ? { code: e.code } : {}), ...(e.clash ? { clash: e.clash } : {}), ...(e.problems ? { problems: e.problems } : {}), ...(e.token ? { token: e.token } : {}) })
   }
   const h = (fn) => async (req, res) => { try { await S.assertReady(); res.json(await fn(req)) } catch (e) { fail(req, res, e) } }
+  // an answer that comes as it is made: one JSON a line ({phase} … {answer} | {error, code}). It stops when the screen goes away
+  const flow = (fn) => async (req, res) => {
+    const gone = new AbortController(), line = (x) => { if (!res.writableEnded && !gone.signal.aborted) res.write(`${JSON.stringify(x)}\n`) }
+    res.on('close', () => { if (!res.writableEnded) gone.abort() })
+    try {
+      await S.assertReady()
+      res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' }); res.flushHeaders()
+      let last = null
+      line({ answer: await fn(req, { signal: gone.signal, live: (phase) => { if (phase !== last) line({ phase: last = phase }) } }) })
+    } catch (e) {
+      if (gone.signal.aborted) return
+      if (!res.headersSent) return fail(req, res, e)
+      if (!e.status) console.warn('[company data]', req.method, req.path, e.code || '', e.message)
+      line({ error: e.status ? e.message : L('지금은 처리하지 못했어요. 잠시 뒤에 다시 해 주세요.', "This couldn't be done now. Try again shortly."), ...(e.code && e.status ? { code: e.code } : {}) })
+    } finally { if (res.headersSent && !res.writableEnded) res.end() }
+  }
   const me = (q) => ({ id: q.user.id, name: q.user.name, email: q.user.email, jwt: q.session.access_token })
   const b = (q) => q.body || {}, c = (q) => (typeof q.query.c === 'string' && q.query.c ? q.query.c : null)
   const file = express.raw({ type: () => true, limit: '20mb' })
@@ -53,7 +69,9 @@ r.get('/data/changes', auth, h((q) => S.changes(me(q))))
   r.get('/data/issues', auth, h((q) => S.issues.list(me(q), { process: q.query.process || null, table: q.query.table || null })))
   r.post('/data/issues/:id', auth, h((q) => S.issues.answer(me(q), q.params.id, b(q))))
   // statistics
-  r.post('/data/stats/run', auth, h((q) => S.stats.run(me(q), b(q).connection || null, b(q).plan)))
+  r.post('/data/ask', auth, flow((q, on) => S.ask(me(q), { text: b(q).text, scope: b(q).scope, history: b(q).history, about: b(q).about }, on)))
+  const again = (q, on) => S.stats.again(me(q), { plan: b(q).plan, connection: b(q).connection || null, question: b(q).question || null, saved: b(q).saved || null }, on)
+  r.post('/data/stats/run', auth, (q, res) => (String(q.headers.accept || '').includes('application/x-ndjson') ? flow(again)(q, res) : h(async () => { const a = await again(q, {}); if (a.kind === 'busy') throw Object.assign(new Error(a.message), { status: 503, code: 'busy' }); return a.result })(q, res)))
   r.get('/data/stats', auth, h((q) => S.saved.list(me(q))))
   r.post('/data/stats', auth, h((q) => S.saved.save(me(q), { name: b(q).name, plan: b(q).plan, connection: b(q).connection || null })))
   r.delete('/data/stats/:id', auth, h((q) => S.saved.putAway(me(q), q.params.id)))

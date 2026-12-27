@@ -17,6 +17,7 @@ import * as HI from './hints.js'
 import * as QU from './questions.js'
 import * as I from './issues.js'
 import * as TK from './talk.js'
+import { ask } from './ask.js'
 import * as OUT from './outside.js'
 import * as SH from './sheet.js'
 import * as OB from './outbox.js'
@@ -287,4 +288,4 @@ export async function madeBy(user, { case: caseId, table }) {
   const row = (await DB.tx(a.conn, { readOnly: true }, (c) => c.query(`select row_id::text as id from ${quoted(DB.sysOf(a.conn))}.cases where case_id=$1 and table_id=$2 order by at desc limit 1`, [String(caseId), a.t.id]))).rows[0]
   return row ? { row: (await R.pick(user, null, table, { ids: [row.id] }, { w: a.w, cat: a.cat })).rows[0] || null } : { row: null }
 }
-export { R as rows, S as stats, SV as saved, HI as hints, QU as questions, I as issues, TK as talk, OUT as outside, SH as sheet, CH as change_, DB as db }
+export { ask, R as rows, S as stats, SV as saved, HI as hints, QU as questions, I as issues, TK as talk, OUT as outside, SH as sheet, CH as change_, DB as db }

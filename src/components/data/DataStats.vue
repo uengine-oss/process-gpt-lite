@@ -17,7 +17,7 @@ async function load() {
 const queue = []
 let going = 0
 function fill() {
-  for (const s of shown.value) if (s.plan && !runs.value[s.id]) { const c = counting(); c.hold({ plan: s.plan, connection: s.connection ?? null }); runs.value = { ...runs.value, [s.id]: c }; queue.push(c) }
+  for (const s of shown.value) if (s.plan && !runs.value[s.id]) { const c = counting(); c.hold({ plan: s.plan, connection: s.connection ?? null, saved: s.id }); runs.value = { ...runs.value, [s.id]: c }; queue.push(c) }
   next()
 }
 function next() {

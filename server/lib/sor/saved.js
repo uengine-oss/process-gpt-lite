@@ -52,8 +52,7 @@ async function tidy(rows, catOf) {
 const CLOSED = ['choice', 'checkbox', 'date', 'datetime']
 const words = (x) => !!x && typeof x === 'object' && (typeof x.value === 'string' || Object.values(x).some(words))
 // what somebody wrote to filter by, or in a calculation, may be a value of a case that isn't theirs
-const typed = (p, plan) => p.where.some((x) => x.value !== undefined && !CLOSED.includes(x.column?.kind)) || ['measures', 'group', 'where', 'list'].some((k) => (plan[k] || []).some((x) => words(x.calc)))
-const partsOf = (p) => [...p.measures, ...p.group, ...p.where, ...(p.list || [])].filter((x) => x.column)
+const typed = (p, plan, closed = CLOSED) => p.where.some((x) => x.value !== undefined && !closed.includes(x.column?.kind)) || ['measures', 'group', 'where', 'list'].some((k) => (plan[k] || []).some((x) => words(x.calc)))
 const virtual = (id) => String(id).startsWith('@')
 
 async function open(user) {
@@ -74,8 +73,9 @@ async function open(user) {
       const p = Q.check(cat, s.plan), tables = Q.tablesOf(p), real = tables.filter((id) => !virtual(id))
       if (real.some((id) => over(id).sees === 'none')) return null
       if (!mine) {
-        // (one this person could not run — it filters or groups by a column hidden from them — is not listed: its plan has the values in it)
-        if (conn) { try { Q.compile(conn, cat, p, w, new Map(cat.tables.map((t) => [t.id, AC.over(w, t, owns.get(t.id))]))) } catch { return null } } else if (partsOf(p).some((x) => x.table && !virtual(x.table.id) && x.column.sensitive && !over(x.table.id).open)) return null
+        // (one that goes by a column hidden from them has the hidden values in its plan. Without one it may be listed: they count their own cases with it)
+        const seen = new Map(p.table.virtual ? cat.tables.map((t) => [t.id, t.virtual ? { sees: 'all', open: true } : over(t.id)]) : cat.tables.map((t) => [t.id, over(t.id)]))
+        try { if (Q.narrow(conn, p, seen) !== seen && typed(p, s.plan, [])) return null } catch { return null }
         if ((!conn || real.some((id) => over(id).sees === 'case')) && typed(p, s.plan)) return null
       }
       return { ...at, plan: s.plan, connection: conn?.id || null, table: p.table.id, explain: Q.explain(cat, p) }
@@ -147,7 +147,7 @@ export async function sweep() {
   await q('delete from pro_sor_questions where created_at < now() - make_interval(days => $1)', [DAYS.questions])
 }
 // a saved one took longer than 2.5 seconds in the store: the last ten times (design D5)
-export async function slowOnce(id, ms) {
+export async function slowOnce(id, plan, ms) {
   if (!(ms > SLOW.ms)) return
-  await q(`update pro_sor_queries set slow = (select jsonb_agg(x order by n) from (select x, n from jsonb_array_elements(slow || $3::jsonb) with ordinality e(x, n) order by n desc limit ${SLOW.times}) l) where id::text=$1 and tenant_id=$2`, [String(id), T(), JSON.stringify([{ at: new Date().toISOString(), ms: Math.round(ms) }])])
+  await q(`update pro_sor_queries set slow = (select jsonb_agg(x order by n) from (select x, n from jsonb_array_elements(slow || $3::jsonb) with ordinality e(x, n) order by n desc limit ${SLOW.times}) l) where id::text=$1 and tenant_id=$2 and plan=$4::jsonb`, [String(id), T(), JSON.stringify([{ at: new Date().toISOString(), ms: Math.round(ms) }]), JSON.stringify(plan)])
 }
