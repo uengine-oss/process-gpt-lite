@@ -100,6 +100,10 @@ test('MT-I-02 다른 회사의 실행은 보이지 않는다', T, async () => {
   assert.equal(await MT.readRun(boss, rows[0].run_id), null)
   assert.ok(!(await MT.listRuns(boss, { limit: 100 })).runs.some((r) => r.id === rows[0].run_id))
   await withTenant(B, async () => assert.equal((await MT.listRuns(boss, {})).runs.length, 1))
+  // what one company turns off stays on in the other
+  await withTenant(B, () => MT.saveSettings(boss, { enabled: false }))
+  assert.equal((await MT.readSettings(boss)).enabled, true)
+  await withTenant(B, () => MT.saveSettings(boss, { enabled: true }))
 })
 
 test('MT-I-03 본문은 켠 본인의 실행만, 본인에게만', T, async () => {

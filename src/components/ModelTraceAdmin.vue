@@ -34,7 +34,7 @@ const saveDays = () => { const n = Math.round(Number(days.value)); if (n >= 1 &&
         </div>
         <button v-if="s.server" class="switch" :class="{ on: s.enabled }" role="switch" :aria-checked="s.enabled" aria-label="모델 사용 기록 남기기" data-test="mt-admin-enabled" :disabled="busy" @click="save({ enabled: !s.enabled })"><i /></button>
       </div>
-      <div v-if="s.server && s.enabled" class="li">
+      <div v-if="s.server && (s.enabled || s.body.on)" class="li">
         <div class="main"><b>내 실행에서 주고받은 글 남기기</b>
           <small>내가 시킨 일에서 모델이 받은 글과 답을 함께 남겨요. 이 글은 나만 볼 수 있고, 다른 사람의 글은 관리자도 볼 수 없어요. 메일 · 브라우저 · 회의 · 첨부 파일 · 회사 데이터를 다룰 때는 켜도 주고받은 글을 남기지 않아요. 끄면 남겨 둔 글을 바로 지워요.</small>
           <label v-if="s.body.on" class="day">보관 <input v-model.number="days" class="in num" type="number" min="1" :max="s.body.max" aria-label="주고받은 글 보관 기한(일)" data-test="mt-admin-days" :disabled="busy" @change="saveDays" /> 일</label>

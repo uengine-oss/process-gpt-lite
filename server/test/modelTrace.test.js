@@ -9,10 +9,12 @@
 //   MT-U-08 흘려받는 답도 쓴 토큰이 남는다
 //   MT-U-10 폴더 작업을 맡긴 것도 한 칸
 //   MT-U-11 다시 물은 판정은 앞 호출을 가리킨다
+//   MT-U-12 테이블이 없을 때 · MT-U-13 다시 물은 브라우저 판정
 //   MT-U-09 맡긴 일을 사람이 멈추면 오류로 세지 않는다
 import test, { afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import express from 'express'
 import Ajv from 'ajv'
 import addFormats from 'ajv-formats'
 
@@ -24,6 +26,9 @@ const { chat, chatJson, chatStream } = await import('../lib/llm.js')
 const MT = await import('../lib/modelTrace.js')
 const { bodyFor, NO_BODY } = await import('../lib/modelTraceBody.js')
 const U = await import('../lib/usage.js')
+const { hedgedRead, readEffect } = await import('../lib/browser.js')
+const { quickPool } = await import('../lib/supa.js')
+const { modelTraceRoutes } = await import('../routes/modelTrace.js')
 const { firmJudge } = await import('../lib/judge.js')
 const { config } = await import('../config.js')
 
@@ -209,6 +214,34 @@ test('MT-U-11 판정을 다시 물으면 한 단계 아래에 서고 앞 호출�
   const [st] = trace.spans.filter((s) => s.kind === 'step'), calls = trace.spans.filter((s) => s.kind === 'call')
   assert.deepEqual(calls.map((s) => s.parent_span_id), [st.span_id, st.span_id])
   assert.deepEqual(calls[1].links, [{ span_id: calls[0].span_id, rel: 'retry_of' }])
+})
+
+test('MT-U-12 테이블이 아직 없으면 그렇다고 답하고, 일은 그대로 된다', async () => {
+  const missing = Object.assign(new Error('relation "pro_model_runs" does not exist'), { code: '42P01' })
+  const app = express()
+  app.use(modelTraceRoutes((req, res, next) => { req.user = { id: 'u' }; next() }, { isAdmin: async () => true, lib: { readSettings: async () => { throw missing }, listRuns: async () => { throw missing } } }))
+  const s = app.listen(0); await new Promise((r) => s.once('listening', r))
+  try {
+    for (const p of ['settings', 'runs']) { const r = await real(`http://127.0.0.1:${s.address().port}/api/admin/model-trace/${p}`); assert.deepEqual([r.status, (await r.json()).code], [503, 'not-ready']) }
+  } finally { s.close() }
+  const was = quickPool.query, warn = console.warn
+  quickPool.query = async () => { throw missing }; console.warn = () => {}
+  answers(() => ({}))
+  MT._test.reset(); MT.start()
+  try {
+    assert.equal((await chat(user('말'))).content, 'ok')
+    await MT.flush()
+    assert.equal((await chat(user('말'))).content, 'ok')
+    assert.equal(MT._test.pending().length, 0) // nothing piles up while they are missing
+  } finally { quickPool.query = was; console.warn = warn; MT._test.reset() }
+})
+
+test('MT-U-13 브라우저 판정을 다시 물으면 앞 호출을 가리킨다', async () => {
+  let n = 0
+  answers(() => (n++ ? { content: JSON.stringify({ key: 'look', confidence: 0.9 }) } : { content: '읽을 수 없는 답' }))
+  const { trace } = await MT.capture('판정', () => hedgedRead(readEffect, { kind: 'press', control: '보기', site: 'a.test', said: ['보여 줘'] }, {}, 3000))
+  follows(trace)
+  assert.deepEqual(trace.spans[1].links, [{ span_id: trace.spans[0].span_id, rel: 'retry_of' }])
 })
 
 test('MT-U-07 켜지 않은 프로세스는 남기지 않는다', async () => {
