@@ -30,6 +30,8 @@ export function applyTurnEvent(all, type, d, ended, now = Date.now()) {
   else if (type === 'turn.plan') Object.assign(next, { planState: 'planned', handler: d.handler || null,
     plan: { understood: d.understood, steps: d.steps || [], tier: d.tier, certainty: d.certainty, source: d.source, alternatives: d.alternatives || [] } })
   else if (type === 'turn.stage') next.stage = { stage: d.stage, text: d.text, ...(d.detail ? { detail: d.detail } : {}), at: d.at }
+  // 「더 높은 모델로」: whether this turn can be raised now, and where a raise stands (server lib/turnPlan.js raise)
+  else if (type === 'turn.raise') { const { turnId: _t, threadId: _h, conversationId: _c, at: _a, ...r } = d; next.raise = r }
   else if (type === 'turn.todos') next.todos = d.todos || []
   else if (type === 'turn.step') {
     const i = next.steps.findIndex((x) => (d.key && x.key === d.key) || x.seq === d.seq)

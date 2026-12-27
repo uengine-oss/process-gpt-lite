@@ -29,6 +29,7 @@ Object.assign(process.env, { PRO_BACKGROUND: '0', PRO_TENANT_ID: TENANT, PRO_TEN
 const { config } = await import('../config.js')
 const { q, pool } = await import('../lib/supa.js')
 const PG = await import('../lib/projectGoals.js')
+const J = await import('../lib/projectGoalJobs.js')
 const PMS = await import('../lib/projectMilestones.js')
 const PN = await import('../lib/projectNote.js')
 const SF = await import('../lib/skillFinder.js')
@@ -89,6 +90,7 @@ const { subscribe } = await import('../lib/bus.js')
 const users = [], closers = []
 after(async () => {
   for (const c of closers) c()
+  await J._test.idle().catch(() => {})
   await Promise.allSettled([...PG._test.filling.values(), ...PMS._test.filling.values()])
   globalThis.fetch = real; SF.TEST.fetch = null; SF.TEST.lookup = null
   if (db) {
@@ -165,11 +167,17 @@ async function goaled(u, title) {
   const m1 = await said(tid, 'user', '지금은 견적에 10일이 걸려요. 3일 안에 내고 싶어요.')
   await PMS.addItem(u.id, tid, { title: '시범 보고', date: D(14) })
   script.draft.push(drafted())
-  const d = await call(u, 'POST', `${tid}/goals/draft`, { answers: [{ id: 'goal', q: '무엇이 이루어져야 하나요?', text: '견적을 3일 안에' }, { id: 'way', skipped: true }] })
+  const d = await worked(u, tid, { kind: 'draft', answers: [{ id: 'goal', q: '무엇이 이루어져야 하나요?', text: '견적을 3일 안에' }, { id: 'way', skipped: true }] })
   assert.equal(d.status, 200, d.text)
-  const p = await call(u, 'PUT', `${tid}/goals`, { doc: d.body.draft, baseId: null, interview: { answers: [{ id: 'goal', q: '무엇이?', text: '견적을 3일 안에' }] } })
+  const p = await call(u, 'PUT', `${tid}/goals`, { doc: d.body.job.result.draft, baseId: null, interview: { answers: [{ id: 'goal', q: '무엇이?', text: '견적을 3일 안에' }] } })
   assert.equal(p.status, 200, p.text)
-  return { tid, m1, draft: d.body.draft, state: p.body }
+  return { tid, m1, draft: d.body.job.result.draft, state: p.body }
+}
+// 「목표 정하기」 goes on behind: put in, then looked at until it is over → { status, text, body } with the job
+async function worked(u, tid, body) {
+  const r = await call(u, 'POST', `${tid}/goals/job`, body)
+  if (r.status !== 200) return r
+  return until(async () => { const x = await call(u, 'GET', `${tid}/goals/job`); return ['done', 'failed'].includes(x.body.job?.status) && x })
 }
 const W = (s, key) => s.wires.find((w) => w.key === key)
 
@@ -180,24 +188,24 @@ test('PG-I-01 인터뷰 → 초안 → 확인', { skip }, async () => {
   const m1 = await said(tid, 'user', '지금은 견적에 10일이 걸려요. 3일 안에 내고 싶어요.')
   await PMS.addItem(me.id, tid, { title: '시범 보고', date: D(14) })
   script.interview.push({ questions: R.interview.map((t) => ({ id: t.id, text: `${t.id}?`, ...(t.id === 'goal' ? { suggestion: '견적을 3일 안에', from: 'm1', quote: '3일 안에 내고 싶어요' } : {}) })) })
-  const i = await call(me, 'POST', `${tid}/goals/interview`)
+  const i = await worked(me, tid, { kind: 'start' })
   assert.equal(i.status, 200, i.text)
-  assert.deepEqual(i.body.questions.map((x) => x.id), ['goal', 'decider', 'milestone', 'way'])
-  assert.deepEqual(i.body.questions[0].evidence, { messageId: m1, text: '3일 안에 내고 싶어요' })
+  assert.deepEqual(i.body.job.result.questions.map((x) => x.id), ['goal', 'decider', 'milestone', 'way'])
+  assert.deepEqual(i.body.job.result.questions[0].evidence, { messageId: m1, text: '3일 안에 내고 싶어요' })
   assert.ok(read.interview.at(-1).includes(`k1 · ${D(14)} · 시범 보고`), '마일스톤을 읽는다')
   script.draft.push(drafted())
-  const d = await call(me, 'POST', `${tid}/goals/draft`, { answers: [{ id: 'goal', q: '무엇이 이루어져야 하나요?', text: '견적을 3일 안에' }, { id: 'way', skipped: true }] })
+  const d = await worked(me, tid, { kind: 'draft', answers: [{ id: 'goal', q: '무엇이 이루어져야 하나요?', text: '견적을 3일 안에' }, { id: 'way', skipped: true }] })
   assert.equal(d.status, 200, d.text)
   assert.ok(read.draft.at(-1).includes('무엇이 이루어져야 하나요?\n  → 견적을 3일 안에') && read.draft.at(-1).includes('(건너뜀)'))
   assert.equal(await rows(tid), 0, '아직 아무것도 저장하지 않았다')
   // evidence from another room is refused
   const other = await room(me, '다른 프로젝트'), theirs = await said(other, 'user', '다른 말')
-  const forged = structuredClone(d.body.draft)
+  const forged = structuredClone(d.body.job.result.draft)
   W(forged, 'work').levels[0].checks[0] = { ...W(forged, 'work').levels[0].checks[0], state: 'proposed', evidence: { messageId: theirs, text: 'x' } }
   const f = await call(me, 'PUT', `${tid}/goals`, { doc: forged, baseId: null })
   assert.deepEqual([f.status, f.body.code], [400, 'bad_evidence'])
   const e0 = events.length
-  const p = await call(me, 'PUT', `${tid}/goals`, { doc: d.body.draft, baseId: null, interview: { answers: [{ id: 'goal', q: '무엇이?', text: '견적을 3일 안에' }] } })
+  const p = await call(me, 'PUT', `${tid}/goals`, { doc: d.body.job.result.draft, baseId: null, interview: { answers: [{ id: 'goal', q: '무엇이?', text: '견적을 3일 안에' }] } })
   assert.equal(p.status, 200, p.text)
   assert.ok(await until(() => events.slice(e0).some((e) => e.type === 'projectGoals' && e.data.threadId === tid && e.data.id === p.body.id)), '방 소식')
   const g = await call(me, 'GET', `${tid}/goals`)
@@ -235,7 +243,7 @@ test('PG-I-03 함께하는 사람은 읽기만, 모르는 사람은 404', { skip
   const g = await call(mate, 'GET', `${A.tid}/goals`)
   assert.deepEqual([g.status, g.body.canEdit, g.body.goals.length], [200, false, 1])
   const w = g.body.wires[0], c = w.levels[0].checks[0].id
-  const writes = [['PUT', '', { doc: { goals: [], wires: [], targets: {} }, baseId: g.body.id }], ['POST', '/interview'], ['POST', '/draft', { answers: [] }], ['POST', `/checks/${c}`, { action: 'check' }], ['POST', `/kpi/${g.body.goals[0].id}`, { action: 'confirm' }],
+  const writes = [['PUT', '', { doc: { goals: [], wires: [], targets: {} }, baseId: g.body.id }], ['POST', '/job', { kind: 'start' }], ['POST', '/job', { kind: 'draft', answers: [] }], ['GET', '/job'], ['POST', `/checks/${c}`, { action: 'check' }], ['POST', `/kpi/${g.body.goals[0].id}`, { action: 'confirm' }],
     ['POST', '/revert', { rowId: g.body.id }], ['POST', `/wires/${w.id}/skills/outside`, { query: 'x' }]]
   for (const [m, p, b] of writes) { const r = await call(mate, m, `${A.tid}/goals${p}`, b); assert.deepEqual([r.status, r.body.code], [403, 'not_owner'], p) }
   for (const [m, p, b] of [['GET', ''], ...writes, ['POST', `/wires/${w.id}/skills`]]) assert.equal((await call(stranger, m, `${A.tid}/goals${p}`, b)).status, 404, p)
@@ -476,7 +484,7 @@ test('PG-I-10 메일에서 옮긴 구절은 주인에게만', { skip }, async ()
   await q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'user','text',$2)`, [tid, { text: '이 메일로 시작해요', fromMail: { actionId } }])
   await q(`insert into pro_project_members(thread_id, user_id, state, invited_by, tenant_id) values ($1,$2,'accepted',$3,$4)`, [tid, mate.id, me.id, TENANT])
   script.draft.push(drafted())
-  const doc = (await call(me, 'POST', `${tid}/goals/draft`, { answers: [] })).body.draft
+  const doc = (await worked(me, tid, { kind: 'draft', answers: [] })).body.job.result.draft
   const mail = { mail: actionId, text: SECRET }
   Object.assign(W(doc, 'team').levels[0].checks[0], { state: 'proposed', evidence: mail })
   Object.assign(W(doc, 'way').levels[0].checks[0], { state: 'proposed', evidence: mail })

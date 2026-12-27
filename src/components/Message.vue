@@ -14,6 +14,8 @@ import SkillForkAskCard from './skills/SkillForkAskCard.vue'
 import Icon from './Icon.vue'
 import TaskCard from './TaskCard.vue'
 import RunJournal from './RunJournal.vue'
+// 「더 높은 모델로」 under the last answer of a conversation (change raise-model-and-learn)
+import RaiseButton from './RaiseButton.vue'
 import VaultCard from './VaultCard.vue'
 import PolicyCard from './PolicyCard.vue'
 import BriefCard from './BriefCard.vue'
@@ -89,7 +91,8 @@ import ProjectChangeChip from './ProjectChangeChip.vue'
 
 // narrowed: the chat shows one conversation (or a project one sub-topic) — the bar over the list already names it
 // pin: this is the running browser task card that stays in view (ChatColumn: the newest running one only)
-const props = defineProps({ msg: Object, narrowed: Boolean, pin: Boolean })
+// raisable: the person may give this answer's work to a higher model (src/raise.js raisable — ChatColumn)
+const props = defineProps({ msg: Object, narrowed: Boolean, pin: Boolean, raisable: Boolean })
 const emit = defineEmits(['connect'])
 const openFile = () => openArtifact(app, router, props.msg)
 const dragCard = (e) => startDrag(e, [cardItem(props.msg)])
@@ -216,6 +219,14 @@ const workLine = computed(() => {
   const steps = work.value.reduce((n, w) => n + (w.n || 1), 0)
   const where = workHosts.value.length ? ` · 조회한 곳 ${workHosts.value.slice(0, 2).join(', ')}${workHosts.value.length > 2 ? ` 외 ${workHosts.value.length - 2}곳` : ''}` : ''
   return `어떻게 했나요 · ${steps}단계${where}`
+})
+// who raised it, and which level did it (「높은 모델이 했어요 · 윤가람 님이 올렸어요」)
+const raisedLine = computed(() => {
+  const r = c.value.raise
+  if (!r?.up && !r?.fellBack) return ''
+  if (r.fellBack) return isEnglish ? "The raise didn't work — the earlier model finished it" : '올리지 못해 하던 모델이 끝냈어요'
+  const name = (app.raise?.rungs || []).find((x) => x.key === r.rung)?.name || (isEnglish ? 'A higher model' : '더 높은 모델')
+  return isEnglish ? `Done by ${name}${r.who ? ` · raised by ${r.who}` : ''}` : `「${name}」 등급이 했어요${r.who ? ` · ${r.who} 님이 올렸어요` : ''}`
 })
 const workWhere = (w) => [w.hosts?.join(', '), w.query && `「${w.query}」`, w.file].filter(Boolean).join(' · ')
 // the plan this answer worked to (server lib/turnPlan.js saved) and the interim notes: over the answer (components/PlanFold.vue)
@@ -488,11 +499,15 @@ onMounted(async () => {
       <ul v-if="c.checks?.length" class="checks" data-testid="onto-checks">
         <li v-for="(x, i) in c.checks" :key="i" :class="x.ok === true ? 'ok' : x.ok === false ? 'no' : 'na'" :title="x.note"><b>{{ x.ok === true ? '✓' : x.ok === false ? '✗' : '?' }}</b><span>{{ x.checkpoint }}</span></li>
       </ul>
-      <div v-if="workLine" class="work" :class="{ open: workOpen }" data-test="work-trail">
-        <button class="wl press" :aria-expanded="workOpen" @click="workOpen = !workOpen">{{ workLine }} <span class="car">{{ workOpen ? '▴' : '▾' }}</span></button>
-        <ol v-if="workOpen">
-          <li v-for="(w, i) in work" :key="i"><b>{{ w.phase || w.tool }}</b><template v-if="w.n > 1"> ×{{ w.n }}</template><small v-if="workWhere(w)">{{ workWhere(w) }}</small></li>
-        </ol>
+      <small v-if="raisedLine" class="raised" data-no-i18n data-test="raised-by">{{ raisedLine }}</small>
+      <div v-if="workLine || raisable" class="wrow">
+        <div v-if="workLine" class="work" :class="{ open: workOpen }" data-test="work-trail">
+          <button class="wl press" :aria-expanded="workOpen" @click="workOpen = !workOpen">{{ workLine }} <span class="car">{{ workOpen ? '▴' : '▾' }}</span></button>
+          <ol v-if="workOpen">
+            <li v-for="(w, i) in work" :key="i"><b>{{ w.phase || w.tool }}</b><template v-if="w.n > 1"> ×{{ w.n }}</template><small v-if="workWhere(w)">{{ workWhere(w) }}</small></li>
+          </ol>
+        </div>
+        <RaiseButton v-if="raisable" :msg="msg" />
       </div>
       <div v-if="hasDetail" class="work taskdetail" :class="{ open: didOpen }" data-testid="task-detail">
         <button class="wl press" :aria-expanded="didOpen" data-testid="task-detail-toggle" @click="didOpen = !didOpen">자세히 · {{ did.length }}단계 <span class="car">{{ didOpen ? '▴' : '▾' }}</span></button>
@@ -839,11 +854,15 @@ onMounted(async () => {
     <!-- 팀 맥락 공유: 관계있지만 아직 볼 수 없는 팀원의 맥락(답 아래 요청 후보) -->
     <ReferChips v-if="msg.role === 'agent' && c.refer_id" part="requestable" :refer-id="c.refer_id" :thread="msg.thread_id" />
     <!-- a document answer's trail too (its card is above; the text answer has it under its bubble) -->
-    <div v-if="workLine && msg.kind === 'doc'" class="work" :class="{ open: workOpen }" data-test="work-trail">
-      <button class="wl press" :aria-expanded="workOpen" @click="workOpen = !workOpen">{{ workLine }} <span class="car">{{ workOpen ? '▴' : '▾' }}</span></button>
-      <ol v-if="workOpen">
-        <li v-for="(w, i) in work" :key="i"><b>{{ w.phase || w.tool }}</b><template v-if="w.n > 1"> ×{{ w.n }}</template><small v-if="workWhere(w)">{{ workWhere(w) }}</small></li>
-      </ol>
+    <small v-if="raisedLine && msg.kind === 'doc'" class="raised" data-no-i18n data-test="raised-by">{{ raisedLine }}</small>
+    <div v-if="(workLine || raisable) && msg.kind === 'doc'" class="wrow">
+      <div v-if="workLine" class="work" :class="{ open: workOpen }" data-test="work-trail">
+        <button class="wl press" :aria-expanded="workOpen" @click="workOpen = !workOpen">{{ workLine }} <span class="car">{{ workOpen ? '▴' : '▾' }}</span></button>
+        <ol v-if="workOpen">
+          <li v-for="(w, i) in work" :key="i"><b>{{ w.phase || w.tool }}</b><template v-if="w.n > 1"> ×{{ w.n }}</template><small v-if="workWhere(w)">{{ workWhere(w) }}</small></li>
+        </ol>
+      </div>
+      <RaiseButton v-if="raisable" :msg="msg" />
     </div>
     <p v-if="msg.kind === 'doc' && sharedTo" class="ashared" data-test="answer-shared"><Icon name="check" :size="12" /><span>{{ sharedLine }}</span>
       <button class="alink press" data-test="answer-shared-open" @click="openRoom(sharedTo.room)">방 열기</button></p>
@@ -886,6 +905,10 @@ onMounted(async () => {
 .queue { display: block; text-align: right; font-size: 12.5px; color: var(--text-tertiary); margin: 4px 8px 0 0; }
 .to-agent { display: block; text-align: right; font-size: 12px; color: var(--text-secondary); margin: 4px 8px 0 0; }
 .via { display: block; font-size: 12px; color: var(--text-secondary); margin: 0 0 4px 6px; }
+/* the answer's trail and, beside it, 「더 높은 모델로」 (under it when there is no room, or when the button is an offer) */
+.wrow { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; max-width: 100%; }
+.wrow .work { margin-top: 0; min-width: 0; } .wrow .work.open { flex-basis: 100%; }
+.raised { display: block; margin: 5px 8px 0; font-size: 12.5px; line-height: 1.45; color: var(--text-secondary); overflow-wrap: anywhere; }
 .work { max-width: min(424px, 100%); margin-top: 4px; font-size: 12.5px; color: var(--text-secondary); }
 .work .wl { text-align: left; padding: 4px 8px; border-radius: 10px; color: var(--text-secondary); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
 .work .car { font-size: 10px; }

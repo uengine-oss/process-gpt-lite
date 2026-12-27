@@ -1,4 +1,5 @@
-// 단계별 모델 전환의 회사 설정 (change model-retry-skill-learning, 12-17 사용자 결정 — 사람별 환경 변수 대신 회사 · 요금제 설정):
+// 단계별 모델 전환의 회사 설정 (change model-retry-skill-learning, 12-17 사용자 결정 — 사람별 환경 변수 대신 회사 · 요금제 설정;
+// change raise-model-and-learn — 네 단계 대신 회사가 정하는 등급 사다리와 「더 높은 모델로」 켜기 · 하루 횟수, sql/100):
 //   - 회사(테넌트)마다 한 행(sql/090 pro_model_retry_settings, 행이 없으면 꺼짐). 관리자가 설정 › 시스템 설정에서 켜고, 네 단계(로컬 프렌티스 ·
 //     중간 모델 · Claude Haiku · Claude Opus)의 모델 별칭 · 1회 최대 비용 · 켜기를 정한다. Opus 는 비용이 커서 기본 꺼짐(modelRetry.js STEPS).
 //   - 요금제: 사람의 좌석이 그 단계의 모델 등급(lib/plans/catalog.js fast · standard · pro)을 가져야 부른다 — 단계마다 부르기 직전에 다시 읽는다.
@@ -13,11 +14,14 @@ const tableError = () => Object.assign(new Error('단계별 모델 전환 설정
 
 // the company's settings (checked; the defaults — off — when there is no row or no table)
 export async function settingsOf(q, tenant) {
-  const [r] = await q(`select enabled, steps, budget, retention_days from pro_model_retry_settings where tenant_id=$1`, [String(tenant)])
+  const [r] = await q(`select enabled, steps, budget, retention_days, raise_enabled, raise_day_limit from pro_model_retry_settings where tenant_id=$1`, [String(tenant)])
+    // (a database without sql/100 yet: the step-by-step answers as before, raising off)
+    .catch((e) => { if (e?.code !== '42703') throw e; return q(`select enabled, steps, budget, retention_days from pro_model_retry_settings where tenant_id=$1`, [String(tenant)]) })
     .catch((e) => { if (missingTable(e)) return []; throw e })
   if (!r) return structuredClone(DEFAULTS)
   try {
-    return checkSettings({ enabled: r.enabled, steps: r.steps, budget: r.budget, retentionDays: r.retention_days })
+    return checkSettings({ enabled: r.enabled, steps: r.steps, budget: r.budget, retentionDays: r.retention_days,
+      raise: { enabled: r.raise_enabled === true, dayLimit: r.raise_day_limit ?? undefined } })
   } catch {
     // (a row an older server wrote that no longer checks: off, never a half-read policy)
     return { ...structuredClone(DEFAULTS), retentionDays: r.retention_days || RETENTION_DAYS }
@@ -25,16 +29,22 @@ export async function settingsOf(q, tenant) {
 }
 
 // an administrator's change (checked first; a wrong value is a 400 with the reason)
-export async function saveSettings(q, tenant, input, by) {
-  const s = checkSettings(input)
+// verify (lib/raise/ladder.js verifySteps): the rungs against the gateway's models and, for raising, one real try of each — its marks are kept
+export async function saveSettings(q, tenant, input, by, { verify = null } = {}) {
+  // (whether a rung was tried is this server's to say, never the page's)
+  const steps = (Array.isArray(input?.steps) ? input.steps : []).map((x) => (x && typeof x === 'object' ? { ...x, tested: undefined } : x))
+  let s = checkSettings({ ...input, steps })
+  if (verify) s = { ...s, steps: await verify(s, await settingsOf(q, tenant)) }
   try {
-    await q(`insert into pro_model_retry_settings (tenant_id, enabled, steps, budget, retention_days, updated_by, updated_at)
-             values ($1,$2,$3::jsonb,$4,$5,$6,now())
+    await q(`insert into pro_model_retry_settings (tenant_id, enabled, steps, budget, retention_days, updated_by, raise_enabled, raise_day_limit, updated_at)
+             values ($1,$2,$3::jsonb,$4,$5,$6,$7,$8,now())
              on conflict (tenant_id) do update set enabled=excluded.enabled, steps=excluded.steps, budget=excluded.budget,
-               retention_days=excluded.retention_days, updated_by=excluded.updated_by, updated_at=now()`,
-    [String(tenant), s.enabled, JSON.stringify(s.steps), s.budget, s.retentionDays, by || null])
+               retention_days=excluded.retention_days, updated_by=excluded.updated_by,
+               raise_enabled=excluded.raise_enabled, raise_day_limit=excluded.raise_day_limit, updated_at=now()`,
+    [String(tenant), s.enabled, JSON.stringify(s.steps), s.budget, s.retentionDays, by || null, s.raise.enabled, s.raise.dayLimit])
   } catch (e) {
     if (missingTable(e)) throw tableError()
+    if (e?.code === '42703') throw Object.assign(new Error('등급 설정을 저장할 칸이 없어요 — server/sql/100_raise_model.sql 을 먼저 실행해 주세요.'), { status: 503 })
     throw e
   }
   return s

@@ -454,7 +454,8 @@ test('숨길 도구 · 서버: 기본값에 운영자가 더하고 「-이름」
   assert.deepEqual(m.hidden_tool_servers.sort(), ['gmail-mcp', 'other-mailbox'])
   for (const f of ['../lib/agent.js', '../lib/missions.js', '../lib/folders/runner.js']) {
     const src = await fs.promises.readFile(new URL(f, import.meta.url), 'utf8')
-    assert.match(src, /metadata: agentMetadata\(/, `${f} 의 /chat/stream 요청은 agentMetadata 로`)
+    // (withRaise: the same metadata, with the higher model's ticket and more tools held back — change raise-model-and-learn)
+    assert.match(src, /metadata: (?:withRaise\()?agentMetadata\(/, `${f} 의 /chat/stream 요청은 agentMetadata 로`)
   }
 })
 
