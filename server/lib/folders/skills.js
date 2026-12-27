@@ -404,8 +404,9 @@ export async function privateSkillFor(user, text) {
   // (a way learned from a raise is offered to the model instead — lib/learned/ways.js: only its own `/<name>` call finds it here)
   // (not one that is off — ways.js offCalled says so to the person)
   const { all: learned, off } = mine.length ? await learnedOf(user.id) : { all: new Set(), off: new Set() }
-  const hit = mine.find((r) => !off.has(r.skill_name) && (t.includes(`/${r.skill_name}`) || (!learned.has(r.skill_name) && /스킬|skill/i.test(t) && (t.includes(r.skill_name) || t.includes(r.skill_name.replace(/-/g, ' '))))))
-  if (!hit) return null
+  // (the longest name first: `/정산-월말` is not `/정산`)
+  const hit = mine.sort((a, b) => b.skill_name.length - a.skill_name.length).find((r) => (t.includes(`/${r.skill_name}`) || (!learned.has(r.skill_name) && /스킬|skill/i.test(t) && (t.includes(r.skill_name) || t.includes(r.skill_name.replace(/-/g, ' '))))))
+  if (!hit || off.has(hit.skill_name)) return null
   const f = await skillFolder(hit.skill_name)
   if (f) await materialize(f)
   return { name: hit.skill_name, path: `${privateContainer(user.id, hit.skill_name)}/SKILL.md`, folder: f, learned: learned.has(hit.skill_name) }

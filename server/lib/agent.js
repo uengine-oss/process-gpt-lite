@@ -3046,8 +3046,10 @@ export async function delegate({ user, session, threadId, text, onDelta, calledW
   }
   // 배운 방식 (change learn-from-raised-model): the ways this person kept from raised work, by name and description — the model chooses. Not for a
   // higher model's own run: it works its own way, and that is what is learned
-  const wayNote = !raised?.up && !raised?.fellBack && SF.noteApplies({ silent, narrow, folderPin: !!pin?.folder, personTurn: !!(adopted && store?.userMsgId), scheduleId: divider?.scheduleId || null })
-    ? await LW.turnNote(user, { called: calledWay }).catch((e) => { console.warn('[learned] note', e.message); return null }) : null
+  // (a scheduled run gets a learned way only when its words call it by `/<name>`: no one checks how it went, so it could never be made to rest)
+  const scheduled = !!divider?.scheduleId
+  const wayNote = !(scheduled && !calledWay) && !raised?.up && !raised?.fellBack && SF.noteApplies({ silent, narrow, folderPin: !!pin?.folder, personTurn: !!(adopted && store?.userMsgId), scheduleId: divider?.scheduleId || null })
+    ? await LW.turnNote(user, { called: calledWay, only: scheduled }).catch((e) => { console.warn('[learned] note', e.message); return null }) : null
   if (wayNote?.text) { text += wayNote.text; turn.wayRun ||= crypto.randomUUID(); console.log(`[learned] turn may use ${wayNote.ways.length} way(s) thread=${String(threadId).slice(0, 8)}`) }
   // (the forks this turn read — folder_read with line 'my-fork' among its tool calls: a structural signal, never the words)
   const forkRead = new Set()
@@ -3477,8 +3479,8 @@ export async function delegate({ user, session, threadId, text, onDelta, calledW
         if (!TP.bookkeeping(tool)) guard?.result(raw, tool)
         if (j.type === 'tool_end') {
           const e = turn.ran.find((x) => !x.done && x.tool === tool); if (e) e.done = true
-          const way = !turn.way && LW.wayRead(wayNote?.ways, tool, inputs.get(tool), raw)
-          if (way) { turn.way = { skill: way.skill, run: turn.wayRun }; await LW.begin({ way, run: turn.wayRun, user, threadId }).catch((x) => console.warn('[learned] run', x.message)) }
+          const way = !turn.way && !scheduled && LW.wayRead(wayNote?.ways, tool, inputs.get(tool), raw)
+          if (way) { turn.way = { skill: way.skill, run: turn.wayRun, by: String(user.id) }; await LW.begin({ way, run: turn.wayRun, user, threadId }).catch((x) => console.warn('[learned] run', x.message)) }
         }
         if (j.type === 'tool_end' && !RO2.ownNote(tool)) {
           const i = openTools.findIndex((x) => x.tool === tool)

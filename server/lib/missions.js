@@ -258,7 +258,8 @@ async function runPromptSchedule(s, run, { threadId: asked, manual = false, trig
   const { delegate } = await import('./agent.js')
   // (in its own conversation; the agent's history of it starts afresh every few runs — ownConversations.scheduleAgentConversation)
   const agentConv = own ? scheduleAgentConversation(own.conversationId, await runNumber(s)) : null
-  const msg = await delegate({ user, session, threadId, text, divider: { text: s.name, scheduleId: s.id, ...aside(own, { named: true }) }, quietIfUnchanged: !reminder && !manual,
+  const { calledWay, words } = await import('./learned/ways.js').then((LW) => LW.calledIn(user, s.prompt)).catch(() => ({ calledWay: null, words: '' }))
+  const msg = await delegate({ user, session, threadId, text: text + words, calledWay, divider: { text: s.name, scheduleId: s.id, ...aside(own, { named: true }) }, quietIfUnchanged: !reminder && !manual,
     schedule: { id: s.id, trigger, ...(by ? { by } : {}) },
     ...(own ? { pin: { ...pinOf(own), agent: agentConv }, background: true } : {}) })
   // listed in the chat's 대화 once it has something to show (a run that found nothing new posts nothing and does not move it up)

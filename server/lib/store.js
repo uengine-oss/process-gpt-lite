@@ -28,10 +28,10 @@ async function fanout(userId, threadId, type, data) {
 }
 export { fanout as emitToRoom }
 
-// 배우기의 물음과 배운 방식의 이름 (change learn-from-raised-model): only for the person whose work it was (content.raise.by)
+// 배우기의 물음과 배운 방식의 이름 (change learn-from-raised-model): only for the person whose work it was (content.way.by, else content.raise.by)
 const LEARN_BITS = ['learn', 'learned', 'way', 'wayNotice']
 export function ownBits(m, viewerId) {
-  if (!m?.content || !LEARN_BITS.some((k) => k in m.content) || String(m.content.raise?.by || '') === String(viewerId)) return m
+  if (!m?.content || !LEARN_BITS.some((k) => k in m.content) || String(m.content.way?.by || m.content.raise?.by || '') === String(viewerId)) return m
   return { ...m, content: Object.fromEntries(Object.entries(m.content).filter(([k]) => !LEARN_BITS.includes(k))) }
 }
 

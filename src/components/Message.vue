@@ -232,7 +232,7 @@ const raisedLine = computed(() => {
   return isEnglish ? `Done by ${name}${r.who ? ` · raised by ${r.who}` : ''}` : `「${name}」 등급이 했어요${r.who ? ` · ${r.who} 님이 올렸어요` : ''}`
 })
 // (only the person whose work it is sees what was learned from it, or that their own way did it)
-const learns = computed(() => props.msg.role === 'agent' && !!(c.value.learn || c.value.way || c.value.wayNotice) && !!app.me?.user?.id && String(c.value.raise?.by) === String(app.me.user.id))
+const learns = computed(() => props.msg.role === 'agent' && !!(c.value.learn || c.value.way || c.value.wayNotice) && !!app.me?.user?.id && String(c.value.way?.by || c.value.raise?.by) === String(app.me.user.id))
 const raiseEl = ref(null)
 const workWhere = (w) => [w.hosts?.join(', '), w.query && `「${w.query}」`, w.file].filter(Boolean).join(' · ')
 // the plan this answer worked to (server lib/turnPlan.js saved) and the interim notes: over the answer (components/PlanFold.vue)

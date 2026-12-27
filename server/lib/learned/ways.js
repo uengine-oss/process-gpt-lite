@@ -37,8 +37,8 @@ const patchMsg = async (userId, id, patch, when = 'true') => {
 
 // ---------- a turn ----------
 // The person's ways offered to the agent's model by name and description, the latest used or learned first; the model chooses. called: the one called by
-// `/<name>` (also when it rests). → {text, ways: [{skill, slug, version}]}
-export async function turnNote(user, { called = null } = {}) {
+// `/<name>` (also when it rests). One the person follows a fork of is read from the fork, and such a run is not counted. → {text, ways: [{skill, slug, version}]}
+export async function turnNote(user, { called = null, only = false } = {}) {
   const none = { text: '', ways: [] }
   if (!user?.id || !(await learnOn())) return none
   const rows = await q(`select w.skill, w.version, f.slug, f.description from pro_learned_ways w
@@ -46,7 +46,10 @@ export async function turnNote(user, { called = null } = {}) {
       join pro_folders f on f.tenant_id=w.tenant_id and f.kind='skill' and f.settings->>'skill_name'=w.skill and ${S.notTrashed('f')}
       where w.tenant_id=$1 and w.user_id=$2 and w.removed_at is null and (not w.paused or w.skill=$3)
       order by (w.skill = coalesce($3,'')) desc, coalesce(w.last_used_at, w.created_at) desc limit $4`, [T(), String(user.id), called, IN_TURN])
-  return rows.length ? { text: noteOf(rows, called), ways: rows.map(({ skill, slug, version }) => ({ skill, slug, version })) } : none
+  if (only) rows.splice(0, rows.length, ...rows.filter((r) => r.skill === called))
+  const forks = new Set(rows.length ? (await SF.inUse(user, { max: 50 }).catch(() => [])).map((f) => f.skill) : [])
+  for (const r of rows) r.line = forks.has(r.skill) ? SF.LINE : null
+  return rows.length ? { text: noteOf(rows, called), ways: rows.filter((r) => !r.line).map(({ skill, slug, version }) => ({ skill, slug, version })) } : none
 }
 // a way called by `/<name>` that is not to be used: put away, or the company has learning off → its name and why
 export async function offCalled(user, text) {
@@ -58,9 +61,17 @@ export async function offCalled(user, text) {
   const on = await learnOn()
   return on && !hit.removed_at ? null : { skill: hit.skill, why: on ? L('거둔 방식이에요', 'it was removed') : L('회사가 배운 방식을 켜지 않았어요', 'the company has learned ways turned off') }
 }
+// a scheduled task written in words that calls a way by `/<name>` → {calledWay} to hand it, or words that say why it is not used
+export async function calledIn(user, text) {
+  const own = String(text || '').includes('/') ? await SK.privateSkillFor(user, text).catch(() => null) : null
+  const off = own ? null : await offCalled(user, text)
+  if (off) return { calledWay: null, words: L(`\n\n(배운 방식 '${off.skill}' 은(는) 지금 쓰지 않아요 — ${off.why}. 그 방식 없이 처리하고, 답의 첫 줄에 이 까닭을 적어 주세요)`, `\n\n(The learned way '${off.skill}' is not in use — ${off.why}. Do this without it, and say so in the first line of the answer)`) }
+  return { calledWay: own?.learned ? own.name : null, words: '' }
+}
 // the words the model gets (eval/learnedWays measures these same words)
 export function noteOf(rows, called = null) {
-  const lines = rows.map((r) => L(`- '${r.skill}': ${r.description} — folder_read 도구로 folder "${r.slug}", path "SKILL.md"`, `- '${r.skill}': ${r.description} — folder_read tool, folder "${r.slug}", path "SKILL.md"`))
+  const line = (r) => r.line ? `line "${r.line}", ` : ''
+  const lines = rows.map((r) => L(`- '${r.skill}': ${r.description} — folder_read 도구로 folder "${r.slug}", ${line(r)}path "SKILL.md"`, `- '${r.skill}': ${r.description} — folder_read tool, folder "${r.slug}", ${line(r)}path "SKILL.md"`))
   const head = L('[배운 방식] 이 사람이 전에 배워 둔 일하는 순서예요. 이번 요청이 설명과 같은 종류의 일일 때만 먼저 읽고 그 순서로 하세요. 낱말만 비슷하면 쓰지 마세요. 순서만 알려 주는 글이라 도구 권한 · 승인 · 프로젝트 원칙 · 이번 요청의 말이 늘 앞서요:',
     '[Learned ways] Ways of working this person kept earlier. Only when this request is the same kind of job as a description, read that one first and work in its order. Do not use one because some words look alike. They only say the order of work: tool permissions, approvals, the principles of the project and the words of this request always come first:')
   const hit = called && rows.some((r) => r.skill === called) ? `\n${L(`사람이 '${called}' 을(를) 불렀어요 — 이것을 읽고 하세요.`, `The person called '${called}' — read and use this one.`)}` : ''
@@ -119,7 +130,7 @@ export async function raisedFrom(way) {
   return fresh ? finish({ run: way.run, skill: way.skill, state: 'missed', from: ['running', 'watching', 'unknown'] }) : null
 }
 async function noticeDone(user, msgId, skill, what) {
-  const [x] = await q(`update pro_messages set content = jsonb_set(content, '{wayNotice,done}', to_jsonb($3::text)) where id=$1 and content->'wayNotice'->>'skill'=$2 and content->'raise'->>'by'=$4 returning *`, [msgId, skill, what, String(user.id)])
+  const [x] = await q(`update pro_messages set content = jsonb_set(content, '{wayNotice,done}', to_jsonb($3::text)) where id=$1 and content->'wayNotice'->>'skill'=$2 and coalesce(content->'way'->>'by', content->'raise'->>'by')=$4 returning *`, [msgId, skill, what, String(user.id)])
   if (x) emit(user.id, 'message', x)
 }
 export const notice = (userId, msgId, skill, kind) => patchMsg(userId, msgId, { wayNotice: { skill, kind } })

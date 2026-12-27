@@ -190,7 +190,7 @@ if (up) {
 }
 after(async () => {
   for (const h of streams) h.end()
-  await sleep(1500)
+  await sleep(5000) // (what the last turns still do on their own needs the database)
   globalThis.fetch = realFetch
   server.close()
   if (up) {
@@ -633,4 +633,48 @@ it('LW-32 · 33 쉬거나 꺼진 방식은 내 fork 안내에도 없다. 회사�
     assert.deepEqual((await inT(() => skillNames({ skills: [skill] }, me.id))).shared, [skill])
     assert.equal(await inT(() => LW.offCalled(me, `/${skill}`)), null)
   } finally { await company() }
+})
+it('LW-34 말로 적은 예약 작업: 부른 방식만 전달하고 세지 않는다. 거둔 방식이면 까닭을 전달한다', async (ctx) => {
+  const { runMission } = await import('../lib/missions.js')
+  // (a schedule signs its owner in by itself: the account has to be there)
+  const { admin } = await import('../lib/supa.js')
+  const meta = { tenant_id: T }, { data, error } = await admin.auth.admin.createUser({ id: me.id, email: me.email, email_confirm: true, user_metadata: meta, app_metadata: meta })
+  assert.ok(!error && data.user.id === me.id, error?.message)
+  await q('insert into pro_profile(user_id, email, name) values ($1,$2,$3) on conflict do nothing', [me.id, me.email, me.name])
+  ctx.after(async () => { await q('delete from pro_profile where user_id=$1', [me.id]); await q('delete from public.users where id=$1', [me.id]).catch(() => {}); await admin.auth.admin.deleteUser(me.id) })
+  const { skill } = await kept('예약이 부르는 방식'), url = `/api/learned/ways/${encodeURIComponent(skill)}`, t = await room()
+  const SF = await import('../lib/folders/skillForks.js')
+  const run = async (prompt, read, named = null) => {
+    const [s] = await q(`insert into pro_schedules (user_id, name, cron, prompt, thread_id, tenant_id, notify, skill) values ($1,'자료 모으기','0 9 * * 1',$2,$3,$4,'always',$5) returning id`, [me.id, prompt, t.id, T, named])
+    try {
+      const n = streams.length, p = inT(() => runMission(s.id, 'manual')), h = await until(() => streams[n])
+      assert.ok(h, (await q('select summary from pro_mission_runs where schedule_id=$1', [s.id]))[0]?.summary)
+      if (read) await h.readWay(skill)
+      h.answer(); await p
+      return h.message
+    } finally { await q('delete from pro_schedules where id=$1', [s.id]) }
+  }
+  assert.ok(!(await run('자료를 모아 줘')).includes(`'${skill}'`))
+  await api(url, { do: 'rest' })
+  assert.ok((await run(`/${skill} 자료를 모아 줘`, true)).includes(`'${skill}':`))
+  assert.equal((await runsOf(skill)).length, 0)
+  assert.equal((await q(`select 1 from pro_messages where thread_id=$1 and content ? 'way'`, [t.id])).length, 0)
+  // (겹치는 이름은 긴 쪽이다)
+  const long = (await kept(`${skill} 월말`)).skill
+  assert.equal((await inT(() => LW.calledIn(me, `/${long} 해 줘`))).calledWay, long)
+  await api(`/api/learned/ways/${encodeURIComponent(long)}`, { do: 'remove' })
+  assert.match((await inT(() => LW.calledIn(me, `/${long} 해 줘`))).words, /거둔 방식이에요/)
+  // LW-32 내 fork가 있으면 채팅에서도 예약에서도 fork를 가리킨다
+  await inT(async () => SF.addSection(await SK.skillFolder(skill), me, '## 더한 줄\n\n합계를 다시 본다'))
+  const slug = (await inT(() => SK.skillFolder(skill))).slug, chat = await begin(await room(), `/${skill} 자료를 모아 줘`)
+  chat.h.answer(); await chat.p
+  for (const m of [chat.h.message, await run(`/${skill} 자료를 모아 줘`)]) {
+    assert.ok(m.includes(`folder "${slug}", line "my-fork", path "SKILL.md"`))
+    assert.ok(!m.includes(`folder "${slug}", path "SKILL.md"`))
+  }
+  await api(url, { do: 'remove' })
+  // (스킬로 지정한 예약도 까닭을 받는다)
+  assert.ok((await run('모으기', false, skill)).includes('거둔 방식이에요'))
+  const off = await run(`/${skill} 자료를 모아 줘`)
+  assert.ok(off.includes('거둔 방식이에요') && !off.includes(`'${skill}':`))
 })
