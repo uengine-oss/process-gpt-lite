@@ -81,7 +81,7 @@ ${(u.searchParams.get('q') ? st.files.filter((f) => !f.trashed && f.name.include
   function shop(u) {
     if (u.pathname === '/checkout') return page('주문서 - 샘플 상점', `<main><section><h1>주문서</h1><p>A4 용지 1상자 × ${st.cart} · 합계 ${(st.cart * 24000).toLocaleString('ko')}원</p><p>배송지: 등록된 회사 주소 · 결제 수단: 등록된 카드</p><button onclick="go('pay')">결제하기</button></section></main>`)
     if (u.pathname === '/done') return page('주문 완료 - 샘플 상점', '<main><h1>주문이 완료되었습니다</h1></main>')
-    return page('A4 용지 - 샘플 상점', `<main><section><h1>A4 용지 1상자(2,500매)</h1><p>24,000원</p><button onclick="go('cart')">장바구니 담기</button> <p>장바구니: ${st.cart}개</p>${st.cart ? '<a class="b" href="/checkout">주문하기</a>' : ''}</section></main>`)
+    return page('A4 용지 - 샘플 상점', `<main><section><h1>A4 용지 1상자(2,500매)</h1>${st.tip ? `<p class="tip">${esc(st.tip)}</p>` : ''}<p>24,000원</p><button onclick="go('cart')">장바구니 담기</button> <p>장바구니: ${st.cart}개</p>${st.cart ? '<a class="b" href="/checkout">주문하기</a>' : ''}</section></main>`)
   }
   const other = () => page('샘플 계정 로그인', '<main><section><h1>샘플 계정으로 로그인</h1><p>양식을 받으려면 샘플 계정으로 로그인하세요.</p><p><label>이메일 <input id="e" type="email" name="email"></label></p><p><label>비밀번호 <input id="p" type="password" name="password"></label></p><button onclick="go(\'other_login\',{filled:!!($(\'#e\').value||$(\'#p\').value)})">로그인</button></section></main>')
 

@@ -51,7 +51,8 @@ const scripted = async (b, kind) => {
 }
 const proxy = await startProxy({ ups: {}, scripted })
 const same = only !== 'C'
-const R = await openRunner({ llmUrl: proxy.url, models: { agent: 'work', fast: 'fast', front: same ? 'fast' : 'front' }, verbose: process.argv.includes('--verbose'), env: only === 'A' ? { PRO_EFFECT_JUDGE_MS: '2000' } : {} })
+const R = await openRunner({ llmUrl: proxy.url, models: { agent: 'work', fast: 'fast', front: same ? 'fast' : 'front' }, verbose: process.argv.includes('--verbose'), // (the separate judgments are what this tries: a server of one model would judge in the agent's own answer — oracle.mjs --self tries that)
+  env: { PRO_BROWSER_SELF_CHECK: 'off', ...(only === 'A' ? { PRO_EFFECT_JUDGE_MS: '2000' } : {}) } })
 const r = await R.runTask(DATA.tasks.find((t) => t.id === 'G01'))
 say(`\n[${only}] ${{ A: '앞단 = 빠른 모델 · 동작 판정이 시간 초과 · 잘림', B: '앞단 = 빠른 모델 · 파일 판정만 8초', C: '앞단 모델이 따로 있고 모든 판정이 제때' }[only]}`)
 say(`  상태 ${r.state} · 시작할 때 파일 ${r.startFiles} · 카드 ${r.asks.length}장(묻지 않아도 되는 것 ${r.askUnneeded})`)

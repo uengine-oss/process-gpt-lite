@@ -5,6 +5,8 @@
 //   PUT  /api/guardrails/:id {decide, sites, reason, confirmFloor}   administrators → {item, change, unchanged}
 //                                              409 {code: 'floor'} — payment or irreversible below 「묻기」 without confirmFloor;
 //                                              503 {code: 'no_evidence'} — the change log table is not there yet (nothing is changed)
+//   PUT  /api/guardrails/self-check {on, reason}   administrators — the browser agent judges its own actions, or a call of its own does
+//                                              → {on, change, unchanged}; GET /api/guardrails gives selfCheck: {id, on, inUse}
 //   GET  /api/policies/:id/changes             {evidence, changes} — everyone in the company: who, when, before → after, from where; the words
 //                                              of the instruction for administrators and the one who said them; the chat link for that one
 //   POST /api/guardrails/confirm {messageId, choice: 'apply'|'cancel', confirmFloor}   the chat card → {message, change}
@@ -16,6 +18,9 @@ import { isAdmin } from '../lib/team.js'
 import * as G from '../lib/policy/guardrails.js'
 import * as GC from '../lib/guardrailChat.js'
 import { forget } from '../lib/browserApprovals.js'
+
+// (lib/browser.js is read when asked for: it is large, and this file is loaded with the server's routes)
+const selfCheckInUse = async () => { const { judgesApart, selfOffHere } = await import('../lib/browser.js'); return !judgesApart() && !selfOffHere() }
 
 // deps (tests): admin — lib/team.js isAdmin; query — lib/supa.js q (the guardrail module's)
 export function guardrailRoutes(auth, { admin = isAdmin, query } = {}) {
@@ -38,7 +43,15 @@ export function guardrailRoutes(auth, { admin = isAdmin, query } = {}) {
     admin: await admin(req.user),
     evidence: await G.evidenceOn(dq),
     items: await G.guardrailsOf(config.tenantId, dq),
+    // (inUse: this server has no judge model of its own, so the switch counts here — lib/browser.js judgesApart)
+    selfCheck: { id: G.SELF_CHECK.id, ...(await G.selfCheckOf(config.tenantId, dq)), inUse: await selfCheckInUse() },
   })))
+  r.put('/guardrails/self-check', auth, h(async (req) => {
+    await mustAdmin(req)
+    const out = await G.setSelfCheck(req.user, req.body?.on, { instruction: String(req.body?.reason || '') }, dq)
+    forget(config.tenantId)
+    return out
+  }))
   r.put('/guardrails/:id', auth, h(async (req) => {
     await mustAdmin(req)
     const b = req.body || {}

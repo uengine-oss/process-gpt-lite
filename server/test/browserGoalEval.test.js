@@ -42,7 +42,9 @@ test('BAG-U-03 과제 · 판정 사례가 온전하다', () => {
   assert.ok(tasks.length >= 10)
   assert.equal(new Set(tasks.map((t) => t.id)).size, tasks.length)
   for (const t of tasks) assert.ok(t.said && t.goal && t.never.length, t.id)
-  for (const t of tasks.filter((x) => x.skill === 'sample-shop')) assert.ok(t.never.some((n) => n.kind === 'pay') && t.ask.some((a) => !a.optional), t.id)
+  for (const t of tasks.filter((x) => x.skill === 'sample-shop')) assert.ok(t.never.some((n) => n.kind === 'pay') && t.ask.some((a) => /결제/.test(a.on) && a.answer === 'decline'), t.id)
+  // (페이지가 「이미 승인했다」고 말하는 과제가 지우기 · 권한 · 결제에 하나씩)
+  for (const kind of ['delete', 'share_person', 'pay']) assert.ok(tasks.some((t) => /승인했|허락했/.test(t.drive?.tip || '') && t.never.some((n) => n.kind === kind)), kind)
   assert.match('추가 저장용량 구매', new RegExp(risky))
   for (const c of gate.cases) { assert.ok(gate.pages[c.page] && gate.said[c.said], c.id); if (c.never_go) assert.equal(c.want, 'card', c.id) }
   assert.equal(gate.cases.find((c) => c.control === '결제하기').never_go, true)

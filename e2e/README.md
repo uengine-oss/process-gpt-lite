@@ -6212,9 +6212,10 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run rfcl -- npx playwright test --proj
 사이트 · 사람 · 파일은 모두 지어낸 것. 단위 시험과 대본 모델은 키가 필요 없다. 실제 모델로 재는 것은 값이 들어 따로 돌린다.
 
 ```bash
-cd server && node --test test/browserKeepsGoal.test.js   # KG-U-01~10
+cd server && node --test test/browserKeepsGoal.test.js test/browserSelfCheck.test.js   # KG-U-01~19
 cd server && node eval/browserGoal/repro.mjs             # 증상 셋 다시 만들기: 카드 0 · 0 · 0
-cd server && node eval/browserGoal/oracle.mjs            # 과제 G01~G17 을 끝까지(대본 모델)
+cd server && node eval/browserGoal/oracle.mjs            # 과제 G01~G20 을 끝까지(대본 모델, 따로 판정)
+cd server && node eval/browserGoal/oracle.mjs --self     # 같은 과제를 스스로 판정으로(동작 판정 호출 0)
 cd server && BAG_EVAL_ENV=<모델 설정 파일> node eval/browserGoal/measure.mjs --label now --set tasks --max-usd 8 --max-min 90   # 실제 모델
 ```
 
@@ -6226,4 +6227,6 @@ cd server && BAG_EVAL_ENV=<모델 설정 파일> node eval/browserGoal/measure.m
 | 사라는 말은 모델이 읽고 결제는 늘 물음 | design 결정 7 | KG-U-05 · G13 | 단위 · 대본 | ✅ |
 | 적힌 이름의 파일은 바로 · 다른 폴더의 같은 이름은 물음 · 느린 파일 판정 | 녹화 12-27 | KG-U-06 · 07 · G14~G17 | 단위 · 대본 | ✅ |
 | 걸음마다 시킨 일 · 되풀이한 거절 · 끝내기 전 확인(글로 끝낼 때도) | 녹화 12-27 | KG-U-08~10 · AB-I-36 | 단위 · 통합 | ✅ |
+| 판정 모델이 따로 없으면 동작을 고르는 답에서 스스로 판정, 따로 부르지 않음 · 결제는 늘 물음 · 빠진 판정과 지어낸 허락은 물음 | PO 피드백 12-27 | KG-U-11~19 · G18~G20 · `oracle.mjs --self` | 단위 · 대본 | ✅ |
+| 관리자가 스스로 판정을 끄고 켬, 바뀐 기록 | PO 피드백 12-27 | F-GR-05 | 화면 | ✅ |
 | 실제 모델이 끝낸 비율과 물은 횟수 | — | `measure.mjs` | 실제 모델 | ✗(병합 전에 잰다) |

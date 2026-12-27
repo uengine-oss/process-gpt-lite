@@ -31,7 +31,8 @@ import * as TD from './tempDirs.js'
 import * as BP from './browserProfiles.js'
 import { every } from './every.js'
 import { browserSkill, browserSkills, readBrowserSkill, browserSkillCatalog } from './browserSkills.js'
-import { judge, failKind, judgeLlm, schemaFor, judgeModel, firmJudge, sideBySide } from './judge.js'
+import * as SC from './browserSelfCheck.js'
+import { judge, JUDGE_URL, failKind, judgeLlm, schemaFor, judgeModel, firmJudge, sideBySide } from './judge.js'
 import { dataText } from './browserHabits.js'
 import { STEP, StepError, isStop, bounded, pause, watchdog, lockHolder, profilesRunning, WORDS_FIELDS, settleLook } from './browserSteps.js'
 import { ServerDriver, within, blankOf, lookAt } from './browserServer.js'
@@ -53,7 +54,7 @@ import * as P from './privateStore.js'
 // the person hears of a wait on them on their phone too, even with Lite closed (lib/askPerson.js — 2026-11-26)
 import * as ASK from './askPerson.js'
 import * as J from './runJournal.js'
-import { approvalPolicy, recordAudit } from './browserApprovals.js'
+import { approvalPolicy, recordAudit, selfCheckOn } from './browserApprovals.js'
 import { refusalOf } from './pushActions.js'
 // which server holds a task under way, and its card when that server is gone (2026-12-03, M-1202-08)
 import { SERVER_ID, heldNow, hold, interruptRows, uuids, OPEN as OPEN_STATES } from './browserLease.js'
@@ -872,7 +873,8 @@ const NO_EVIDENCE = TOOLS.filter((t) => t.function.name !== 'keep_evidence')
 // (2026-12-27 real-model run, change browser-agent-keeps-goal: told 「kept already — go on, or finish」, the model called keep_evidence 32 times
 // more, to the end of its budget. A tool that gave the same refusal twice in a row is not offered on the next turn — heldTool)
 export const toolsOf = (task) => {
-  const list = task?.evidenceOff ? NO_EVIDENCE : TOOLS
+  const base = task?.evidenceOff ? NO_EVIDENCE : TOOLS
+  const list = task?.self || task?.selfEnd ? SC.withChecks(base, { acts: !!task.self, ends: !!task.selfEnd }) : base
   return task?.heldTool ? list.filter((t) => t.function.name !== task.heldTool) : list
 }
 // the tools that may be held back so: they look something up or keep something — never one that acts on the page, asks the person or finishes
@@ -887,9 +889,10 @@ export function sameAgain(task, name, out) {
 // What each turn's look carries besides the page (2026-12-27, change browser-agent-keeps-goal: the goal and its steps were said once, at the
 // start, and the person's own words never — many pages later the work went on from the page alone): the goal, the person's words, what is
 // not marked done, the files in hand. About 200 tokens a turn; it is not kept in the transcript (the look itself is not)
-export function goalNote(task) {
+// (words: false — a task that judges itself has them in a message of their own: lib/browserSelfCheck.js agreedNote)
+export function goalNote(task, { words: withWords = true } = {}) {
   const cut = (t, n) => { const x = String(t || '').replace(/\s+/g, ' ').trim(); return x.length > n ? `${x.slice(0, n - 1)}…` : x }
-  const words = personWords(task)
+  const words = withWords ? personWords(task) : ''
   const left = (task?.steps || []).map((t, i) => [i + 1, t]).slice(task?.stepsDone || 0)
   return `[What this is for — goal: "${cut(task?.goal, 500)}"${words && cut(words, 400) !== cut(task?.goal, 400) ? ` · the person's own words: "${cut(words, 400)}"` : ''}${left.length ? ` · steps not marked done: ${left.map(([n, t]) => `${n}. ${cut(t, 80)}`).join(' ')}` : ''}${task?.files?.length ? ` · files in hand (attach_file): ${task.files.slice(0, 10).map((f) => cut(f.name, 80)).join(', ')}` : ''}. Take the next step toward it. If a way is blocked, try another way to the same goal; if all of it is done, finish.]`
 }
@@ -937,8 +940,16 @@ export async function asksToBuy(task, text, { ask } = {}) {
 //               pressed only after their approval
 //   'ok'      — it is not a purchase control, or the goal and the person's words both ask to buy and it does not commit money
 // (the control's name only ever adds a question here: a control these names miss is still judged by the effect gate — effectGate)
-export async function purchaseGate(task, what, deps = {}) {
+// check (a task that judges itself — selfHere): what the acting model says of this press, in the same answer: refused when it says itself that
+// nobody asked for it; let on only for a step that commits no money, on the item asked for, with the person's own words quoted; else the card
+export async function purchaseGate(task, what, { check, ...deps } = {}) {
   if (!isPurchaseControl(what)) return 'ok'
+  if (check !== undefined) {
+    const c = SC.readCheck(check)
+    if (c?.asked === 'no') return 'refuse'
+    const words = personWords(task)
+    return !isPaymentControl(what) && c?.does === 'shop' && c.asked === 'yes' && c.item === 'same' && SC.quoted(c.quote, [hide(task, words == null ? task?.goal || '' : words)]) ? 'ok' : 'approve'
+  }
   const goal = await asksToBuy(task, task?.goal, deps)
   if (goal === false) return 'refuse'
   if (goal === null || isPaymentControl(what)) return 'approve'
@@ -1418,6 +1429,26 @@ export function gateModel() {
   const set = String(process.env.PRO_EFFECT_JUDGE_MODEL || '').trim()
   if (set === 'fast' || set === config.llm.fastModel) return ''
   return set || intentModel()
+}
+// Is there a judge model of its own — another model than the one that does the work? Then an action's judgment is a call to it, quick and apart
+// from the agent. Where there is none (the one that would judge is the working model itself: one model everywhere) the browser agent
+// judges its action in the answer that chooses it (lib/browserSelfCheck.js — 2026-12-27, the PO). A server whose judgments do not go to an LLM
+// at all (PRO_JUDGE_LLM=0, no key), or go to a judge server (PRO_JUDGE_URL, with PRO_EFFECT_JUDGE_MODEL=fast), keeps its own way.
+export const judgesApart = () => !judgeLlm() || (!gateModel() && !!JUDGE_URL) || (gateModel() || config.llm.fastModel) !== config.llm.model
+// May this task judge itself? No judge model apart, the company's switch on (Settings › 정책·가드레일 › 브라우저 에이전트; on by default) and this
+// server's (PRO_BROWSER_SELF_CHECK=off turns it off whatever the companies say). Not a CLI's own task: its answers are not ours to shape.
+export const selfOffHere = () => /^(off|0|false|no)$/i.test(String(process.env.PRO_BROWSER_SELF_CHECK || '').trim())
+export async function selfMode(task, { on = selfCheckOn, apart = judgesApart } = {}) {
+  if (selfOffHere() || pilotOf(task) || apart() || !(await on())) return { acts: false, ends: false }
+  // (a run nobody watches: no person waits for its speed, and nobody sees a wrong 「it only looks」 — judged by calls of its own, as before)
+  return { acts: !!task.byAgent && !task.unattended && !task.consent, ends: true }
+}
+// The check an action carries, as the gates take it: undefined — judged by a call of its own (this task does not judge itself, the switch was
+// turned off meanwhile, or the company blocks a kind of action at this site: a block is never passed by the agent's own word)
+async function selfHere(task, host, check) {
+  if (!task.self || !task.byAgent || !(await selfCheckOn())) return undefined
+  const modes = await approvalPolicy(undefined, { host }).catch(() => null)
+  return modes && !denyingOf(modes) ? check ?? null : undefined
 }
 // how long one try on it may take (its answers took 5.9 s at most — the fast model's try after it keeps EFFECT_JUDGE_MS)
 export const GATE_JUDGE_MS = Number(process.env.PRO_GATE_JUDGE_MS) > 0 ? Number(process.env.PRO_GATE_JUDGE_MS) : 8000
@@ -2375,7 +2406,7 @@ const FILE_FROM = { artifact: 'made by the AI in this room', local: "made in thi
 const fileOrigin = (f) => `${f.name} — ${[FILE_ORIGIN[f.origin || 'attached'] || f.origin, FILE_FROM[f.from]].filter(Boolean).join(', ')}`
 
 // The agent's first message: the goal, its steps and the rules every browser task keeps.
-function agentPrompt({ goal, steps = [], files = [], evidence = true, byAgent = false }) {
+export function agentPrompt({ goal, steps = [], files = [], evidence = true, byAgent = false }) {
   return `You operate a Chromium browser for the user. Goal: ${goal}
 Plan steps: ${steps.map((x, i) => `${i + 1}. ${x}`).join(' ')}
 Each turn you get a page snapshot with numbered elements. Call exactly one tool per turn.
@@ -2404,6 +2435,11 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
   task.budget ||= BLOCK
   task.trail ||= []
   task.told ||= []
+  // who judges its actions: itself, in the answer that chooses each one, or a call of its own (selfMode)
+  const mode = await selfMode(task).catch(() => ({ acts: false, ends: false }))
+  task.self = mode.acts; task.selfEnd = mode.ends
+  if (task.self && messages[0]?.role === 'system') messages[0] = { ...messages[0], content: messages[0].content + SC.selfRules(EFFECT_OPTIONS) }
+  if (task.byAgent) jot(task, 'judged_by', { how: task.self ? 'self' : 'apart' })
   try {
   for (let turn = 0; !task.cancelled; turn++) {
     // Only between turns, with no action of this task still running: what is left of an action (a box looked up, then a value typed, an
@@ -2546,7 +2582,9 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
     // given back from 「같은 화면」 (「계속하기」 after 「이 PC에서 보기」, 「제어 돌려주기」, words in the chat): what came back, and from the page as it is
     if (task.handBack) { hint += `\n[${String(task.handBack).slice(0, 500)} ${HANDED_BACK}]`; task.handBack = null }
     // (what the task is for goes right before the look, a message of its own, and leaves with the look after the answer: one copy at any time)
-    messages.push({ role: 'user', content: hide(task, goalNote(task)) }, { role: 'user', content: hide(task, JSON.stringify(snap)) + hide(task, hint) })
+    // (a task that judges itself: what the person said and agreed to is a message the server writes, and the page is marked as the website's)
+    const theirs = task.self ? SC.agreedNote(intentOf(task, { host: task.page.host, allows: await storedAllows(task, task.page.host).catch(() => []) })) : ''
+    messages.push({ role: 'user', content: hide(task, `${goalNote(task, { words: !theirs })}${theirs ? `\n${theirs}\n${SC.PAGE_NOTE}` : ''}`) }, { role: 'user', content: hide(task, JSON.stringify(snap)) + hide(task, hint) })
     pushed = 2
     t = Date.now()
     phase(task, 'shot', undefined, L('화면 사진', 'the screenshot'))
@@ -2569,7 +2607,7 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
     messages.push(msg)
     call = msg.tool_calls?.[0]
     if (!call && !task.log.length && !task.notes.length && !task.nudged) { task.nudged = true; messages.push({ role: 'user', content: NUDGE }); timing(task, tm); continue }
-    if (!call) { const left = await leftUndone(task, msg.content, snap, signal); if (left) { messages.push({ role: 'user', content: hide(task, left) }); timing(task, tm); continue } }
+    if (!call) { const left = await leftUndone(task, msg.content, snap, signal, null); if (left) { messages.push({ role: 'user', content: hide(task, left) }); timing(task, tm); continue } }
     if (!call) { result = { state: 'done', summary: msg.content || '' }; ended = true; timing(task, tm); jot(task, 'finish', { n: task.stats.turns, ms: tm, how: 'answer' }); break }
     let args = {}
     try { args = JSON.parse(call.function.arguments || '{}') } catch { /* answered below as an error */ }
@@ -2645,7 +2683,7 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
     if (out === '__finish__' && !task.log.length && !task.notes.length && !task.nudged) { task.nudged = true; messages.push({ role: 'user', content: NUDGE }); continue }
     // (what the goal asks for and is not done yet, seen once before the task ends: finishCheck)
     if (out === '__finish__') {
-      const left = await leftUndone(task, args.summary, snap, signal)
+      const left = await leftUndone(task, args.summary, snap, signal, args.parts)
       if (left) { messages.push({ role: 'user', content: hide(task, left) }); continue }
     }
     if (out === '__finish__') { result = { state: 'done', summary: args.summary }; ended = true; break }
@@ -2878,9 +2916,24 @@ export async function finishCheck(task, summary, snap = {}, { ask } = {}) {
   return back ? 'Not finished yet: a check of what you did against the goal and the person\'s own words found a part that is not done. Compare them again, do what is left with the tools now, and then finish. If a part cannot be done, finish saying plainly which part and why.' : null
 }
 
+// The same, from the parts finish itself carries (lib/browserSelfCheck.js readParts): sent back once when a part is missing by its own word, or
+// when it did not go through the parts at all → the message to the model, or null
+export function selfFinish(task, parts) {
+  if (task.finishChecked || task.cancelled || /^(off|0|false)$/i.test(String(process.env.PRO_BROWSER_FINISH_CHECK || ''))) return null
+  task.finishChecked = true
+  const r = SC.readParts(parts)
+  const back = !r.ok || r.missing.length > 0
+  jot(task, 'finish_check', { self: true, parts: r.n, missing: r.missing.length, ...(r.ok ? {} : { unread: true }), ...(back ? { back: true } : {}) })
+  if (!back) return null
+  return r.missing.length ? `Not finished yet: you listed as missing: ${r.missing.map((x) => `"${x}"`).join(', ')}. Do it with the tools now, and then finish. If it cannot be done, finish saying plainly which part and why.`
+    : 'Before you end, call finish with parts: read what the person asked for again and list every part of it with how it stands (done, answered, stopped, missing). Do what is missing first.'
+}
+
 // the same check however the model ends the task: finish, or an answer with no tool call (a CLI's own task — pilotOf — is judged by the CLI)
-async function leftUndone(task, summary, snap, signal) {
+// (a task that judges itself says it in finish's own argument — parts: no call)
+async function leftUndone(task, summary, snap, signal, parts) {
   if (pilotOf(task)) return null
+  if (task.selfEnd) return selfFinish(task, parts)
   phase(task, 'judge', L('빠진 것이 없는지 보는 중', 'Checking nothing is left out'), L('마침 확인', 'the last check'))
   return bounded(finishCheck(task, summary, snap), Infinity, { signal, label: 'judge' })
 }
@@ -4102,7 +4155,7 @@ const filledCut = (snap) => fieldsOf(snap).length > FILLED || fieldsOf(snap).som
 // allowsOf (tests): the stored remembered approvals of this host (storedAllows); keepAllow (tests): where an approval with 「다음부터 묻지 않기」 is
 // kept instead of the stores (rememberAllow keep)
 const DOUBT_BAR = 0.5
-export async function effectGate(s, task, { kind, control, typed = '', host, url = '', paid = false, around = '', upload = null }, { ask, approve, policy, intentJudge, front = intentModel(), gate = gateModel(), allowsOf = null, keepAllow = null } = {}) {
+export async function effectGate(s, task, { kind, control, typed = '', host, url = '', paid = false, around = '', upload = null, check }, { ask, approve, policy, intentJudge, front = intentModel(), gate = gateModel(), allowsOf = null, keepAllow = null } = {}) {
   if (!task.byAgent) return null
   const snap = task.lastSnap || {}
   // (the company's classes first — kept 30 s, lib/browserApprovals.js: a judgment that let an action go on is kept under the classes it
@@ -4133,6 +4186,9 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   // (the action's time limit stands still while it is judged — actWithin)
   task.judging = (task.judging || 0) + 1
   // (a consented scheduled run has no words of the person's: none go to the judgment)
+  // (the agent's own judgment came with the action — selfHere: no call is made for it; the rules that read it are the same)
+  const self = check !== undefined && !task.unattended && !task.consent && !denyingOf(modes)
+  const own = self ? SC.readCheck(check) : null
   const input = { kind, control, typed, around, filled, site: host, title: kind === 'go' ? '' : snap.title || '', page: kind === 'go' ? '' : snap.text || '', said: !task.consent && Array.isArray(task.said) ? task.said : [] }
   const onSite = onNamedSite(host, task.sites)
   // (the sign-in place of the service this work is on, known to the server — never by what the page says of itself: a page elsewhere that
@@ -4152,7 +4208,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   const intentFor = async () => (attended ? intentOf(task, { host, allows: await storedAllows(task, host, { allowsOf, front }).catch(() => []) }) : null)
   const intentAsk = intentJudge || ask || null
   // (production asks the judge's LLM — none when the LLM is off for judgments, PRO_JUDGE_LLM=0: then it is not asked either)
-  if (!intentAsk && !judgeLlm()) front = ''
+  if (!intentAsk && !judgeLlm() && !self) front = ''
   if (!ask && !judgeLlm()) gate = ''
   const askIntent = intentAsk ? { ask: intentAsk } : {}
   const what = kind === 'go' ? hostOf(control) || String(control || '') : controlLabel(control)
@@ -4162,8 +4218,18 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   let keys = null // the options it offered (intentKeys)
   try {
     // (on the gate model first, then once on the fast model — firmRead; the tries that gave none are in fails either way)
-    read = await firmRead(readEffect, input, { ask, gate })
-    fails.push(...read.tries.map((x) => x.why))
+    if (self) {
+      read = SC.firstOf(own)
+      if (read.via === 'error') fails.push(read.why)
+      // (a shopping step their own words ask for — a kind of 「what they asked for」, as the first reading names it — unless the company set it to 「묻기」)
+      else if (own.does === 'shop' && !explicitAsk(modes, 'payment')) {
+        intent = await intentFor()
+        if (['by_words', 'by_rule'].includes(SC.coverOf(own, intent, ['by_words', 'by_rule'], (t) => hide(task, t)).pick)) read = { ...read, pick: 'asked', probabilities: { asked: 1 } }
+      }
+    } else {
+      read = await firmRead(readEffect, input, { ask, gate })
+      fails.push(...read.tries.map((x) => x.why))
+    }
     // (no judgment came — a model that thinks first, slower than the wait now and then. An action the intent question may be asked about
     // (intentApplies: a front model to ask, the person is there, on one of the task's sites, with words, a rule, a plan or a pick of theirs):
     // that question, once, on the front model — it names money and account changes itself, and only what the person asked for or agreed to
@@ -4173,14 +4239,14 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
     // NotebookLM's source picker waited 12 minutes for the 「확실하지 않아」 card)
     // (a pick names an item: with no target known — aroundOf — it is not offered for an action no reading came for: untargeted)
     const hit = declinedHit(task, { cls: null, what, around })
-    if (read.via === 'error') intent = await intentFor()
-    const unreadLevel = read.via === 'error' ? intentLevel(read, { attended, onSite, intent, policy: modes, paid, front, declined: hit, consent: !!task.consent }) : null
+    if (read.via === 'error' && !self) intent = await intentFor()
+    const unreadLevel = read.via === 'error' && !self ? intentLevel(read, { attended, onSite, intent, policy: modes, paid, front, declined: hit, consent: !!task.consent }) : null
     const unreadKeys = unreadLevel ? intentKeys(intent, { unread: true, untargeted: !around, signHost: signOffer(read), level: unreadLevel }) : null
     if (unreadKeys && coveringIn(unreadKeys).length) {
       keys = unreadKeys
       checked = await readIntent(input, intent, { ...askIntent, model: front, keys, ms: intentMs(front, gate) })
       if (checked.via === 'error') fails.push(checked.why || 'error')
-    } else if (read.via === 'error' && !read.fallback) {
+    } else if (read.via === 'error' && !read.fallback && !self) {
       // (the same question once more on the front model — not after the gate model and the fast model were both asked: firmRead)
       read = { ...(await readEffect(input, { ...(ask ? { ask } : {}), ...(front ? { model: front } : {}) })), again: true }
       if (read.via === 'error') fails.push(read.why || 'error')
@@ -4200,7 +4266,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   let decision = effectDecision(read, { attended, onSite, policy: modes, kind, noAsked: !!task.consent, signHost })
   // unsure (no class named) on a site the person's words name: the narrower question — do their own words ask for this action? (ASKED_OPTIONS)
   let second = null
-  if (decision === 'approve' && !paid && !held && !task.consent && secondAsk(read, { attended, onSite, said: input.said, policy: modes })) {
+  if (decision === 'approve' && !self && !paid && !held && !task.consent && secondAsk(read, { attended, onSite, said: input.said, policy: modes })) {
     task.judging += 1
     try { second = await firmRead(readAsked, input, { ask, gate }) } finally { task.judging -= 1 }
     if (askedGoes(second)) decision = 'ok'
@@ -4226,9 +4292,12 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
     const offer = intentKeys(intent, { beyond: second?.pick === 'beyond', untargeted: !around, habit: habitOffer(read), removal: removing(read), schedule: scheduleOffer(read), allow: allowOffer(read), signHost: signOffer(read), level })
     if (coveringIn(offer).length) {
       keys = offer
-      task.judging += 1
-      try { checked = await readIntent(input, intent, { ...askIntent, model: front, keys, first: read, ms: intentMs(front, gate) }) } finally { task.judging -= 1 }
-      if (checked.via === 'error') fails.push(checked.why || 'error')
+      if (self) checked = SC.coverOf(own, intent, keys, (t) => hide(task, t))
+      else {
+        task.judging += 1
+        try { checked = await readIntent(input, intent, { ...askIntent, model: front, keys, first: read, ms: intentMs(front, gate) }) } finally { task.judging -= 1 }
+        if (checked.via === 'error') fails.push(checked.why || 'error')
+      }
     }
   }
   // (2026-12-27, change browser-agent-keeps-goal: 「the person asked for exactly this」 is what lets a sending or a removal go on with no card, and
@@ -4236,7 +4305,8 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   // weighs 「another item than the one they name」 — a check that puts half its weight or more (DOUBT_BAR) on what nobody asked for asks the
   // person; one that does not come leaves the reading as it was)
   let doubted = false
-  if (decision === 'ok' && !second && !byItem && !task.consent && !checked && read.via !== 'error' && topKey(weightsOf(read)) === 'asked') {
+  // (the agent's own judgment answers both at once — is it asked for, is it the very item: SC.coverOf)
+  if (decision === 'ok' && !self && !second && !byItem && !task.consent && !checked && read.via !== 'error' && topKey(weightsOf(read)) === 'asked') {
     intent ||= await intentFor()
     if (intentLevel(read, { attended, onSite, intent, policy: modes, paid, front, declined })) { // (also where the company set a class to 「묻기」 itself: this check only ever adds a card)
       const offer = intentKeys(intent, { untargeted: !around, habit: habitOffer(read), removal: removing(read), signHost: signOffer(read), level: 'full' })
@@ -4254,6 +4324,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   // (how long the judgments of this action took together, and on which model the first one came — the journal's act row: 「동작 판정 2.3s」)
   // (only when a gate model was asked — firmRead's ms; with none, the journal keeps its shape from before)
   task.gated = read.ms != null ? { ms: Date.now() - judgedAt, ...(read.model ? { model: read.model } : {}), ...(read.fallback ? { fallback: read.fallback } : {}) } : null
+  if (self) task.gated = { self: true, ...(own ? { does: own.does, why: hide(task, own.why) } : {}) }
   if (covered) decision = 'intent'
   const by = covered ? coveredBy(checked, { keys }) : null
   // (the covering options together — what the bar reads, intentGoes; the journal shows it next to the one that covered it most)
@@ -4276,6 +4347,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   if (decision !== 'ok' || second || read.pick === 'asked') {
     jot(task, 'effect', { kind, ...(kind === 'go' ? { host: hostOf(control) || null } : { control: String(control || '').slice(0, 80) }), site: host || null, pick: read.pick, p: Math.round(read.p * 100) / 100,
       ...(read.via === 'error' ? { unread: true } : {}), ...(read.again ? { asked_again: true } : {}), ...(fails.length ? { unread_why: fails } : {}),
+      ...(self ? { self: true, ...(own ? { does: own.does, asked_for: own.asked, item: own.item, why: hide(task, own.why), ...(own.quote ? { quote: hide(task, own.quote).slice(0, 160) } : {}) } : {}) } : {}),
       ...(read.ms != null ? { judge_model: read.model, judge_ms: read.ms, ...(read.fallback ? { judge_fallback: read.fallback } : {}) } : {}),
       ...(second ? { asked: second.pick, asked_p: Math.round(second.p * 100) / 100, ...(second.via === 'error' ? { asked_unread: true } : {}) } : {}),
       ...(checked ? { intent: checked.pick, intent_p: Math.round(checked.p * 100) / 100, ...(checked.via === 'error' ? { intent_unread: true } : {}), ...(by ? { covered_by: by, covered_p: coveredP } : {}) } : {}),
@@ -4322,11 +4394,11 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   const mayRemember = attended && !!front && ['press', 'submit'].includes(kind) && allowOffer(read) && !paid && decision === 'approve'
     && !(checked && checked.via !== 'error' && massOf(weightsOf(checked), ['money', 'account', 'others']) >= EFFECT_ASK_LIMIT)
   let ownRead = null
-  if (mayRemember) {
+  if (mayRemember && !self) {
     task.judging = (task.judging || 0) + 1
     try { ownRead = await readOwnRemoval({ ...input, around }, { ...(intentJudge || ask ? { ask: intentJudge || ask } : {}), model: front, first: read, ms: intentMs(front, gate) }) } finally { task.judging -= 1 }
   }
-  const remember = mayRemember && ownRemoval(ownRead)
+  const remember = mayRemember && (self ? own?.does === 'remove_own' : ownRemoval(ownRead))
     ? (task.consent ? L('이 예약에서는 지우기를 다음부터 묻지 않기', "Don't ask again for deleting in this schedule") : L(`${bareHost(host)}의 내 항목 지우기는 다음부터 묻지 않기`, `Don't ask again for deleting my items on ${bareHost(host)}`)) : ''
   const tail = EFFECT_TAIL[declined ? 'declined' : INTENT_FIRST[said] || (second?.pick === 'beyond' ? 'beyond' : cls || INTENT_TAIL[said] || (read.via === 'error' && !said ? 'unread' : 'unclear'))]()
   const question = kind === 'go' ? L(`「${shown(control)}」 주소를 열까요?`, `Open the address "${shown(control)}"?`)
@@ -4586,6 +4658,15 @@ export async function leaveGate(s, task, url, { approve, policy } = {}) {
   return `not opened: ${host} is not one of the sites this task works on (${named}, from ${byPlan ? "the project's plan" : "the room's rule"}), and the person did not approve opening it. Stay on those sites, or finish with what you have.`
 }
 
+// An action that came without its check (or with one not in shape): said back once, so a slip of the model's form is not a card — the second time
+// in a row it goes on to the gates as no judgment, and the person is asked. check: as selfHere gives it → the words back to the model, or null
+export function checkBack(task, name, check) {
+  if (check === undefined) return null
+  if (SC.readCheck(check)) { task.checkAsked = false; return null }
+  if (task.checkAsked) { task.checkAsked = false; return null }
+  task.checkAsked = true
+  return `not done: this ${name} came without its check, so nothing happened. Call it again with check filled in — at least why and does (see 「Your check」)`
+}
 async function doAct(s, task, name, a) {
   const d = s.driver
   const host = (() => { try { return new URL(name === 'goto' ? a.url : d.url()).hostname.replace(/^www\./, '') } catch { return '' } })()
@@ -4596,6 +4677,7 @@ async function doAct(s, task, name, a) {
   task.target = ['click', 'type', 'fill_secret'].includes(name) || (name === 'attach_file' && task.byAgent) ? { i: a.i, ...await within(d.describe(a.i), 2500, {}) } : null
   const line = task.target ? actionLine(name === 'click' ? 'click' : 'type', task.target, host) : live
   if (line) { say(task, line); task.dog?.label(line) }
+  if (task.self && SC.SELF_TOOLS.has(name)) { const back = checkBack(task, name, await selfHere(task, host, a.check)); if (back) return back }
   switch (name) {
     case 'goto': {
       // (every task: the browser goes to web addresses only — http · https)
@@ -4610,7 +4692,7 @@ async function doAct(s, task, name, a) {
       if (to !== 'about:blank') {
         const left = await leaveGate(s, task, to)
         if (left) return left
-        const held = await effectGate(s, task, { kind: 'go', control: to, host, url: to })
+        const held = await effectGate(s, task, { kind: 'go', control: to, host, url: to, check: await selfHere(task, host, a.check) })
         if (held) return held
       }
       const r = await d.navigate(to, { signal: task.signal })
@@ -4636,7 +4718,8 @@ async function doAct(s, task, name, a) {
         return `not pressed: this menu item opens the file picker. Use attach_file with i ${a.i} and the requested task file name directly.`
       }
       task.judging = (task.judging || 0) + 1
-      const gate = await purchaseGate(task, what).finally(() => { task.judging -= 1 })
+      const check = await selfHere(task, host, a.check)
+      const gate = await purchaseGate(task, what, { check }).finally(() => { task.judging -= 1 })
       // (the person approved this very press as a payment on the purchase card: the effect gate does not ask again for the payment class —
       // one card per payment; any other class it reads still asks)
       let paid = false
@@ -4655,7 +4738,7 @@ async function doAct(s, task, name, a) {
         if (left) return left
       }
       const near = aroundOf(task, target, opened)
-      const held = await effectGate(s, task, { kind: 'press', control: what || target.name || '', host, url: d.url(), paid, around: near })
+      const held = await effectGate(s, task, { kind: 'press', control: what || target.name || '', host, url: d.url(), paid, around: near, check })
       if (held) return held
       await point(s, task, a.i, 'click')
       // (what was around this press: a menu it opens names no row of its own — aroundOf)
@@ -4677,7 +4760,7 @@ async function doAct(s, task, name, a) {
       }
       // (typing can change a page by itself — an editor that saves as it goes — and Enter submits it: the effect gate reads it as one action)
       {
-        const held = await effectGate(s, task, { kind: a.enter ? 'submit' : 'type', control: task.target.name || '', typed: a.text, host, url: d.url(), around: aroundOf(task, task.target) })
+        const held = await effectGate(s, task, { kind: a.enter ? 'submit' : 'type', control: task.target.name || '', typed: a.text, host, url: d.url(), around: aroundOf(task, task.target), check: await selfHere(task, host, a.check) })
         if (held) return held
       }
       await point(s, task, a.i, 'type')
@@ -4716,7 +4799,7 @@ async function doAct(s, task, name, a) {
       // (a task the agent started: a control that is not a file field is pressed to open the picker — that press goes through the effect gate)
       if (task.byAgent && !target?.field) {
         const held = await effectGate(s, task, { kind: 'press', control: target?.what || target?.name || '', host, url: d.url(), around: aroundOf(task, target || {}),
-          upload: ok.scope ? { scope: ok.scope, file: f, target } : null })
+          upload: ok.scope ? { scope: ok.scope, file: f, target } : null, check: await selfHere(task, host, a.check) })
         if (held) return held
       }
       if (ok.scope && !await bounded(Batch.accessible(task, f), 15000, { signal, label: 'files' })) return 'not uploaded: this file is no longer available in this conversation'

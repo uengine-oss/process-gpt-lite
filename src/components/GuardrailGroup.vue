@@ -7,15 +7,12 @@
 // (administrators, and the one who said them) and the chat message it was said in (that person only). Payment and what cannot be undone go
 // below 「묻기」 only after one more confirmation. focus: a policy id to open (?g= — an administrator's notice of a change asked for).
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { api } from '../api.js'
 import { isEnglish } from '../i18n/lang.js'
+import GuardrailHistory from './GuardrailHistory.vue'
 
 const props = defineProps({ focus: { type: String, default: '' } })
-const router = useRouter()
-const loc = isEnglish ? 'en-US' : 'ko-KR'
 const pick = (pair) => (Array.isArray(pair) ? pair[isEnglish ? 1 : 0] : pair)
-const at = (t) => (t ? new Date(t).toLocaleString(loc, { month: 'long', day: 'numeric', weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '')
 
 const DEC = { allow: '허용', allow_audit: '기록', require_approval: '묻기', deny: '차단' }
 const DEC_HINT = { allow: '묻지 않고 해요', allow_audit: '묻지 않고 하고 결정 원장에 남겨요', require_approval: '작업 카드에서 먼저 물어요', deny: '하지 않아요' }
@@ -30,6 +27,19 @@ const editing = ref('')
 const form = ref({ decide: 'require_approval', sites: '', reason: '', confirm: false })
 const busy = ref(false)
 const err = ref('')
+// the browser agent judges its own actions where the server has no judge model apart (server lib/browserSelfCheck.js — 2026-12-27): on by default
+const self = ref(null) // {id, on, inUse}
+const selfBusy = ref(false)
+const selfErr = ref('')
+async function flipSelf() {
+  if (selfBusy.value || !self.value) return
+  selfBusy.value = true; selfErr.value = ''
+  try {
+    await api('/guardrails/self-check', { method: 'PUT', body: { on: !self.value.on } })
+    await load()
+    if (history.value[self.value.id]) await openHistory(self.value, { force: true })
+  } catch (e) { selfErr.value = e.message } finally { selfBusy.value = false }
+}
 const history = ref({}) // policy id → {evidence, changes} | 'loading' | {error}
 
 async function load() {
@@ -37,6 +47,7 @@ async function load() {
   try {
     const r = await api('/guardrails')
     items.value = r.items || []
+    self.value = r.selfCheck || null
     admin.value = !!r.admin
     evidence.value = r.evidence !== false
   } catch (e) { loadErr.value = e.message }
@@ -72,8 +83,6 @@ async function openHistory(it, { force = false } = {}) {
   history.value[it.id] = 'loading'
   try { history.value[it.id] = await api(`/policies/${it.id}/changes`) } catch (e) { history.value[it.id] = { error: e.message } }
 }
-const words = (s) => (s ? `${DEC[s.decide] || (s.enabled === false ? '꺼짐' : s.enabled === true ? '켜짐' : '—')}` : '—')
-const siteWords = (s) => (s?.sites?.length ? s.sites.join(' · ') : '')
 
 onMounted(async () => {
   await load()
@@ -96,6 +105,22 @@ watch(() => props.focus, (id) => { if (id) focusOn(id) })
     <p v-if="loadErr" class="err">{{ loadErr }}</p>
     <p v-if="!evidence" class="warn" data-testid="guardrails-no-evidence">변경 기록 테이블이 아직 없어 가드레일을 바꿀 수 없어요. 바꾼 사람 · 시각 · 지시한 말을 증거로 남길 수 있을 때 바꿔요. 관리자가 server/sql/075_guardrail_changes.sql 을 실행하면 켜져요.</p>
     <p v-if="!admin && items.length" class="hint ro">가드레일은 회사 관리자만 바꿀 수 있어요. 바꿀 일이 있으면 관리자에게 알려 주세요.</p>
+    <div v-if="self" class="list glass selfc" data-testid="self-check">
+      <div class="gi">
+        <div class="head">
+          <b class="ttl grow">물어야 할지 에이전트가 스스로 판정</b>
+          <button v-if="admin" class="switch" :class="{ on: self.on }" role="switch" :aria-checked="self.on" aria-label="물어야 할지 에이전트가 스스로 판정" :disabled="selfBusy || !evidence" data-testid="self-check-switch" @click="flipSelf"><i /></button>
+          <span v-else class="chip" data-testid="self-check-state">{{ self.on ? '켜짐' : '꺼짐' }}</span>
+        </div>
+        <small class="ex">일하는 에이전트가 동작을 고르면서, 시킨 일이 맞는지와 먼저 물어야 하는지도 함께 판정해요. 기다리는 시간이 없어 빨라요.</small>
+        <small class="ex">일하는 쪽이 스스로 판정하는 것이라, 따로 확인하는 것보다 약해요. 끄면 동작마다 한 번 더 따로 확인해요. 더 안전하지만 느리고 비용이 더 들어요.</small>
+        <small class="ex">켜 두어도 결제 · 구매는 늘 먼저 물어요. 아래에서 「차단」을 하나라도 정한 사이트에서는 따로 확인하고, 막은 일은 하지 않아요.</small>
+        <small v-if="!self.inUse" class="ex note" data-testid="self-check-unused">지금은 판정을 따로 맡는 모델이 정해져 있어 그 모델이 확인해요. 이 설정은 그 모델이 없을 때 쓰여요.</small>
+        <p v-if="selfErr" class="err" data-testid="self-check-error">{{ selfErr }}</p>
+        <div class="acts"><button class="lnk" data-testid="self-check-history" @click="openHistory(self)">변경 기록</button></div>
+        <GuardrailHistory v-if="history[self.id]" :history="history[self.id]" />
+      </div>
+    </div>
     <div v-if="items.length" class="list glass">
       <div v-for="it in items" :key="it.id" class="gi" :class="{ open: editing === it.id }" :data-guardrail="it.key">
         <div class="head">
@@ -149,26 +174,7 @@ watch(() => props.focus, (id) => { if (id) focusOn(id) })
           </div>
         </div>
 
-        <!-- the change history -->
-        <div v-if="history[it.id]" class="hist" data-testid="guardrail-history">
-          <small v-if="history[it.id] === 'loading'" class="muted">불러오는 중</small>
-          <small v-else-if="history[it.id].error" class="err">{{ history[it.id].error }}</small>
-          <small v-else-if="!history[it.id].evidence" class="muted">변경 기록 테이블이 아직 없어요.</small>
-          <small v-else-if="!history[it.id].changes.length" class="muted">아직 바꾼 적이 없어요. 기본값 그대로예요.</small>
-          <ol v-else>
-            <li v-for="c in history[it.id].changes" :key="c.id" data-testid="guardrail-change">
-              <div class="who"><b data-no-i18n>{{ c.actor?.name || '—' }}</b> <span class="when">{{ at(c.at) }}</span> <span class="via" :class="c.via">{{ c.via === 'chat' ? '채팅' : '화면' }}</span></div>
-              <div class="chg">
-                <span class="chip" :class="c.before?.decide">{{ words(c.before) }}</span><span v-if="siteWords(c.before)" class="sw" data-no-i18n>{{ siteWords(c.before) }}</span>
-                <span class="arrow">→</span>
-                <span class="chip" :class="c.after?.decide">{{ words(c.after) }}</span><span v-if="siteWords(c.after)" class="sw" data-no-i18n>{{ siteWords(c.after) }}</span>
-              </div>
-              <q v-if="c.instruction" class="said" data-no-i18n data-testid="guardrail-change-said">{{ c.instruction }}</q>
-              <small v-else-if="c.fromChat && !('instruction' in c)" class="muted">채팅에서 지시했어요. 지시한 말은 관리자만 볼 수 있어요.</small>
-              <button v-if="c.link" class="lnk" data-testid="guardrail-change-link" @click="router.push(c.link)">지시한 메시지 보기 ›</button>
-            </li>
-          </ol>
-        </div>
+        <GuardrailHistory v-if="history[it.id]" :history="history[it.id]" />
       </div>
     </div>
   </section>
@@ -183,6 +189,14 @@ watch(() => props.focus, (id) => { if (id) focusOn(id) })
 .err { color: var(--color-error); font-size: 13px; margin: 4px 0; }
 .muted { color: var(--text-tertiary); font-size: 12.5px; }
 .list { border-radius: 20px; overflow: hidden; }
+.selfc { flex: none; margin-bottom: 12px; }
+.grow { flex: 1; }
+.note { color: var(--text-tertiary); }
+.switch { position: relative; flex: none; width: 52px; height: 30px; border: 0; border-radius: 9999px; background: var(--field-bg); transition: background-color .25s; cursor: pointer; }
+.switch::after { content: ''; position: absolute; inset: -7px 0; }
+.switch i { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0 0 0 / .25); transition: left .25s var(--spring); }
+.switch.on { background: var(--ink); } .switch.on i { left: 25px; }
+.switch:disabled { opacity: .5; cursor: default; }
 .gi { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-bottom: 1px solid var(--hairline); scroll-margin-top: 90px; min-width: 0; }
 .gi:last-child { border-bottom: 0; }
 .head { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -221,19 +235,6 @@ watch(() => props.focus, (id) => { if (id) focusOn(id) })
 .chk input { width: 18px; height: 18px; }
 .row { display: flex; justify-content: flex-end; gap: 8px; }
 
-.hist { margin-top: 8px; padding: 10px 12px; border-radius: 14px; background: var(--field-bg); }
-.hist ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.hist li { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; min-width: 0; }
-.hist li .lnk { align-self: flex-start; font-size: 12.5px; }
-.who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.who b { font-weight: 500; }
-.when { color: var(--text-tertiary); }
-.via { font-size: 11.5px; padding: 0 7px; border-radius: 8px; background: var(--cell-bg, rgba(127 127 127 / .12)); color: var(--text-secondary); }
-.via.chat { color: var(--color-info); }
-.chg { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
-.chg .sw { color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
-.chg .arrow { color: var(--text-tertiary); }
-.said { display: block; padding: 6px 10px; border-left: 3px solid var(--hairline); color: var(--text-primary); font-size: 13px; line-height: 1.45; quotes: '「' '」'; overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .decs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

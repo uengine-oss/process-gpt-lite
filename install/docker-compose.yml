@@ -383,6 +383,7 @@ services:
       PRO_BROWSER_GATES: ${BROWSER_GATES:-off}
       # off = no check for a part left undone before a browser task ends; how long a sign-in page may take to go on after the person signed in (ms)
       PRO_BROWSER_FINISH_CHECK: ${BROWSER_FINISH_CHECK:-on}
+      PRO_BROWSER_SELF_CHECK: ${BROWSER_SELF_CHECK:-}
       PRO_LOGIN_GRACE_MS: ${LOGIN_GRACE_MS:-4000}
       # a browser task that has not moved for this long (ms) shows 「기다리는 중 · … 다시 시도 · 그만두기」 on its card (README 「브라우저 작업 — 「기다리는 중」 카드가 뜨는 때」)
       PRO_BROWSER_STALL_MS: ${BROWSER_STALL_MS:-600000}

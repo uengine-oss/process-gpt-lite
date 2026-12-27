@@ -15,6 +15,8 @@
 //         item's history: 채팅, her words, 「지시한 메시지 보기」 → her message in the chat
 // F-GR-04 윤태호 (390): the same words → 「가드레일은 회사 관리자만 바꿀 수 있어요」 and 「관리자에게 부탁하기」 → 정하윤 gets a notice; nothing
 //         changed. His settings are read only, and the history shows who and when but not her words
+// F-GR-05 (change browser-agent-keeps-goal) 「물어야 할지 에이전트가 스스로 판정」: 켜진 채로 시작 · 정하윤(1280)이 끄고 다시 켜면 변경 기록 두 줄 ·
+//         390 밝은 · 어두운 화면에서 옆으로 넘치지 않음 · 윤태호는 읽기만
 // It starts its own stack (lib/localStack.js: a BFF in tenant guardrails-e2e and Vite, on free ports from 8850 · 5250; PRO_SCENARIOS=off as
 // in production — the 정책·가드레일 tab is there anyway). The local database needs server/sql/075_guardrail_changes.sql.
 //   cd e2e && npx playwright test --project=feature tests/feature/guardrails.spec.js
@@ -246,4 +248,41 @@ test('F-GR-04 윤태호(390): 같은 말 → 「관리자만 바꿀 수 있어�
   await shot(p, 'gr04-readonly-390')
   expect(p.errors).toEqual([])
   await p.context().close()
+})
+
+test('F-GR-05 에이전트가 스스로 판정: 켜진 채로 시작하고, 관리자가 끄고 켜면 변경 기록에 남는다 · 휴대폰 · 읽기만', async ({ browser }) => {
+  await S.q('delete from pro_policies where tenant_id=$1 and id=$2', [S.tenant, 'browser-self-check'])
+  const p = await page(browser, HY)
+  await p.goto('/settings/policies')
+  const c = p.getByTestId('self-check'), sw = c.getByTestId('self-check-switch')
+  await expect(sw).toHaveAttribute('aria-checked', 'true')
+  await expect(c).toContainText('따로 확인하는 것보다 약해요')
+  await expect(c).toContainText('결제 · 구매는 늘 먼저 물어요')
+  await expect(c.getByTestId('self-check-unused')).toHaveCount(0)
+  await shot(p, 'gr05-self-check-1280')
+  await c.getByTestId('self-check-history').click()
+  await expect(c.getByTestId('guardrail-history')).toContainText('기본값 그대로예요')
+  await sw.click()
+  await expect(sw).toHaveAttribute('aria-checked', 'false')
+  await expect(c.getByTestId('guardrail-change')).toHaveCount(1)
+  await expect(c.getByTestId('guardrail-change')).toContainText('꺼짐')
+  await sw.click()
+  await expect(sw).toHaveAttribute('aria-checked', 'true')
+  await expect(c.getByTestId('guardrail-change')).toHaveCount(2)
+  expect((await changes('browser-self-check')).map((x) => [x.actor_name, x.before.enabled, x.after.enabled])).toEqual([['정하윤', true, false], ['정하윤', false, true]])
+  expect(p.errors).toEqual([])
+  await p.context().close()
+  for (const dark of [false, true]) {
+    const m = await page(browser, HY, { phone: true, dark })
+    await m.goto('/settings/policies')
+    await expect(m.getByTestId('self-check-switch')).toBeVisible()
+    expect(await noOverflow(m)).toBe(true)
+    await shot(m, `gr05-self-check-390${dark ? '-dark' : ''}`)
+    await m.context().close()
+  }
+  const t = await page(browser, TH, { phone: true })
+  await t.goto('/settings/policies')
+  await expect(t.getByTestId('self-check-state')).toHaveText('켜짐')
+  await expect(t.getByTestId('self-check-switch')).toHaveCount(0)
+  await t.context().close()
 })
