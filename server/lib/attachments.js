@@ -15,9 +15,11 @@ import { L } from './lang.js'
 import * as P from './privateStore.js'
 import { isTiffBytes, tiffToPngs, pageName, reasonOf, AGENT_PAGES } from './tiff.js'
 import { speechFormat } from './fileSniff.js'
+import { isUpload, linkFor } from './bigUpload.js'
 import { lastPart, uploadOf, uploadPath, plainName } from './fileNames.js'
 
-const MAX = 50 * 1024 * 1024
+// (a longer recording or video goes up in parts and stays private: lib/bigUpload.js — change video-attachment-upload)
+export const PLAIN_MAX = 50 * 1024 * 1024
 // memento's chat attachment policy (ingest.py save_to_storage, room_id set): other types are kept
 // in storage and passed by address only
 const INDEXED = new Set(['pdf', 'hwp', 'hwpx', 'doc', 'docx', 'pptx', 'txt', 'xlsx'])
@@ -37,35 +39,42 @@ export const attachmentType = (type, media) => (media && GENERIC.has(String(type
 
 // pages: a TIFF's pages as pictures for the agent (the AI chat's attachments — POST /api/attachments; a file sent in the messenger is not
 // given to an agent from here)
-export async function saveAttachment(user, rawName, type, buf, { pages = false } = {}) {
+// id: the upload's own (lib/bigUpload.js — put together twice at once, it is still one file)
+export async function saveAttachment(user, rawName, type, buf, { pages = false, id = null } = {}) {
   if (!buf?.length) throw Object.assign(new Error('empty'), { status: 400 })
-  if (buf.length > MAX) throw Object.assign(new Error('too large'), { status: 413 })
+  if (buf.length > PLAIN_MAX) throw Object.assign(new Error('too large'), { status: 413 })
   // a recording or a video the browser gave no type for (an .m4a without a known name, a phone's share with none): the type its bytes show —
   // what the agent's turn is told to transcribe with the server (speechHint)
   type = attachmentType(type, await speechFormat(buf))
   const name = safeName(rawName)
-  const id = crypto.randomUUID()
+  const again = !!id
+  id ||= crypto.randomUUID()
   const ext = name.includes('.') ? name.split('.').pop().toLowerCase() : 'bin'
   // storage keys must be ASCII; the name the user sees travels with the card
   const key = `pgpt-pro/${user.id}/att/${id}.${ext.replace(/[^a-z0-9]/g, '') || 'bin'}`
-  const { error } = await admin.storage.from('files').upload(key, buf, { contentType: type || 'application/octet-stream', upsert: false })
+  const { error } = await admin.storage.from('files').upload(key, buf, { contentType: type || 'application/octet-stream', upsert: again })
   if (error) throw error
   const out = { name, size: buf.length, type: type || '', key, url: `${config.supabaseUrl}/storage/v1/object/public/files/${key}` }
-  const rel = `/workspace/uploads/${user.id}/${id}/${name}`
-  const root = await workspaceHostPath('/workspace').catch(() => null)
-  let host = null
-  if (root) {
-    // deepagents keeps one workspace per tenant (its /workspace is <root>/<tenant>): a tenant whose first run has not made it yet
-    // would get the file in the shared root, where its sandbox never looks
-    const shared = path.join(PGPT_ROOT, 'services', 'deepagents', 'workspace')
-    if (await fs.stat(shared).then((x) => x.isDirectory(), () => false)) await fs.mkdir(path.join(shared, config.tenantId), { recursive: true }).catch(() => {})
-    host = path.join(root, rel.slice('/workspace'.length))
-    await fs.mkdir(path.dirname(host), { recursive: true })
-    await fs.writeFile(host, buf)
-    out.path = rel
+  const spot = await workspaceSpot(user, id, name)
+  if (spot) {
+    await fs.writeFile(spot.host, buf)
+    out.path = spot.rel
   }
-  if (pages && isTiffBytes(buf)) Object.assign(out, await tiffPages(user, id, name, buf, host ? { host: path.dirname(host), rel: path.posix.dirname(rel) } : null))
+  if (pages && isTiffBytes(buf)) Object.assign(out, await tiffPages(user, id, name, buf, spot ? { host: path.dirname(spot.host), rel: path.posix.dirname(spot.rel) } : null))
   return out
+}
+// Where an upload goes in the agent's workspace when that is on this machine (its folder made) → {host, rel}, else null
+export async function workspaceSpot(user, id, name) {
+  const root = await workspaceHostPath('/workspace').catch(() => null)
+  if (!root) return null
+  // deepagents keeps one workspace per tenant (its /workspace is <root>/<tenant>): a tenant whose first run has not made it yet
+  // would get the file in the shared root, where its sandbox never looks
+  const shared = path.join(PGPT_ROOT, 'services', 'deepagents', 'workspace')
+  if (await fs.stat(shared).then((x) => x.isDirectory(), () => false)) await fs.mkdir(path.join(shared, config.tenantId), { recursive: true }).catch(() => {})
+  const rel = `/workspace/uploads/${user.id}/${id}/${name}`
+  const host = path.join(root, rel.slice('/workspace'.length))
+  await fs.mkdir(path.dirname(host), { recursive: true })
+  return { host, rel }
 }
 
 // A TIFF (a fax — 2026-11-25 「tif 파일을 웹에서 못 열어보나?」): its pages as PNG pictures, so a model that reads pictures can read the fax
@@ -202,8 +211,9 @@ export const speechFiles = (files) => (files || []).filter((f) => /^(audio|video
 // has its line, and a company can switch it off): 'wired' — the tool and the value to give it; 'not_wired' — no transcription here yet, never
 // a tool it does not have, never a model of its own, and what the person can do instead; 'unknown' (the check did not answer) — the value
 // for the tool if it has it, else the same as not wired
+// (read: a video the server read for this turn already — its words and screens stand in the message: lib/videoRead.js)
 export function speechHint(files, { state = 'wired' } = {}) {
-  const list = speechFiles(files)
+  const list = speechFiles(files).filter((f) => !f.read)
   if (!list.length) return ''
   if (state === 'unknown') {
     const each = list.map((f) => `「${f.name}」 file: "${f.url || f.path}"`).join(', ')
@@ -216,8 +226,10 @@ export function speechHint(files, { state = 'wired' } = {}) {
       `\n\n(Recording / video attached — ${names}. Speech-to-text is not connected for this workspace yet. Do not install or download a speech model (whisper etc.) in the sandbox. If the person wants the speech as text, tell them right away that it cannot be transcribed here for now, and offer what they can do: say the content with the composer's microphone (dictation), or ask an administrator to connect the transcription tool (pgpt-models).)`)
   }
   const each = list.map((f) => `「${f.name}」 file: "${f.url || f.path}"`).join(', ')
-  return L(`\n\n(녹음 · 영상 첨부 — ${each}. 말을 글로 옮겨야 하면 transcribe_audio 도구에 이 file 값을 그대로 주세요. 서버의 받아쓰기가 사람의 주 언어로 옮깁니다. 샌드박스에 음성 인식 모델(whisper 등)을 설치하거나 내려받지 마세요.)`,
-    `\n\n(Recording / video attached — ${each}. To turn its speech into text, give this file value to the transcribe_audio tool as it is; the server's transcription writes it in the person's main language. Do not install or download a speech model (whisper etc.) in the sandbox.)`)
+  const seen = list.some((f) => /^video\//i.test(String(f.type)))
+    ? [' 영상에서 무엇을 말하고 보여 주는지(「여기」 · 「이 화면」이 무엇인지) 알아야 하면 read_video 도구에 같은 file 값을 주세요 — 말한 시각과 그때의 화면을 함께 읽어 알려 줍니다.', ' To know what a video says and shows (what "here" or "this screen" is), give the same file value to the read_video tool: it reads the words with their times and the screens they were said over.'] : ['', '']
+  return L(`\n\n(녹음 · 영상 첨부 — ${each}. 말을 글로 옮겨야 하면 transcribe_audio 도구에 이 file 값을 그대로 주세요. 서버의 받아쓰기가 사람의 주 언어로 옮깁니다.${seen[0]} 샌드박스에 음성 인식 모델(whisper 등)을 설치하거나 내려받지 마세요.)`,
+    `\n\n(Recording / video attached — ${each}. To turn its speech into text, give this file value to the transcribe_audio tool as it is; the server's transcription writes it in the person's main language.${seen[1]} Do not install or download a speech model (whisper etc.) in the sandbox.)`)
 }
 
 // The files a page sends with a chat message are only ever this person's own uploads (POST /api/attachments: the files bucket's
@@ -232,7 +244,14 @@ export function pageFiles(userId, files) {
     } catch { return false }
   }
   const all = Array.isArray(files) ? files : []
-  const kept = all.filter((f) => f && typeof f === 'object' && mine(f.url))
+  // (a long video kept in its parts — lib/bigUpload.js: only the upload's id is taken from the page, looked up under this person; the address
+  // is signed again here, so one that waited in the page is good)
+  const kept = all.map((f) => {
+    if (!f || typeof f !== 'object') return null
+    if (f.video == null) return mine(f.url) ? f : null
+    if (!isUpload(f.video) || !/^(video|audio)\//i.test(String(f.type || ''))) return null
+    return { name: String(f.name || 'video').slice(0, 160), size: Number(f.size) || 0, type: String(f.type), video: String(f.video).toLowerCase(), url: linkFor(userId, f.video), ...(f.path ? { path: f.path } : {}) }
+  }).filter(Boolean)
   if (kept.length !== all.length) console.warn(`[attachments] ${all.length - kept.length} file(s) from the page were not this person's uploads — left out user=${String(userId).slice(0, 8)}`)
   return kept
 }

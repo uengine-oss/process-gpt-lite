@@ -53,7 +53,8 @@ export async function cardsFor(user, msgIds = []) {
     const person = row.content?.private?.key ? privateOwnerOf(row.content) : null
     let ok
     // (a card of a file in a project's folder: every person of the project opens it — read where it is, with their own access to that folder)
-    if (!person && row.content?.projectFile && !mine) ok = await inRoom(String(row.thread_id))
+    // (…and a long video someone put in the room: it has no address of its own to play from — the room's people ask for one here)
+    if (!person && (row.content?.projectFile || row.content?.video?.upload) && !mine) ok = await inRoom(String(row.thread_id))
     else if (!person) ok = mine
     else if (person !== String(user.id).toLowerCase()) ok = false
     else ok = mine || (await inRoom(String(row.thread_id)))
@@ -89,6 +90,8 @@ export async function openFileCard(user, msgId, { preferRoom = false } = {}) {
     throw err(410, L('이 파일은 프로젝트 지식에서 지워졌어요(또는 옮겨졌어요).', 'This file was deleted from the project knowledge (or moved).'))
   }
   if (c.url) return c
+  // a long video kept in its parts (lib/bigUpload.js): this server's address, signed for this opening — never stored
+  if (c.video?.upload) return { ...c, url: `/api${(await import('./bigUpload.js')).pathFor(c.video.owner, c.video.upload)}` }
   // (a card whose own copy went once a shared folder held the same content — lib/storageCopies.js: that content from the folder, with this
   // person's own access to it, read only (officeDocOf: a folder that is not editable); never kept on the card)
   const filed = c.copyGone?.why === 'filed' ? c.filing?.filed : null
@@ -160,7 +163,8 @@ async function projectFileAt(user, m, c) {
 // 않는다」, change artifacts-download-all): the card a person may open (row — cardsFor), its content found the way openFileCard finds it, in
 // the same order — a project folder's file where its line has it now, else the card's own copy; a storage object (the card's address, a
 // private card's key); a shared folder's file for a card whose copy went once that folder held it (that person's access to the folder);
-// the workspace (on this machine) or the room's storage → {kind: 'git', repo, sha} | {kind: 'storage', bucket, key} | {kind: 'file', path},
+// the workspace (on this machine) or the room's storage → {kind: 'git', repo, sha} | {kind: 'storage', bucket, key} | {kind: 'file', path} |
+// {kind: 'parts', owner, upload} (a long video — lib/bigUpload.js),
 // or null (not readable now — gone, another site's address)
 export async function cardSource(user, row) {
   const c = row?.content || {}
@@ -170,6 +174,7 @@ export async function cardSource(user, row) {
     if (at) return { kind: 'git', repo: at.folder.repo_path, sha: at.file.sha }
   }
   if (c.url) { const o = P.objectOfUrl(c.url); return o ? { kind: 'storage', ...o } : null }
+  if (c.video?.upload) return { kind: 'parts', owner: c.video.owner, upload: c.video.upload }
   const filed = c.copyGone?.why === 'filed' ? c.filing?.filed : null
   if (filed?.slug && filed?.blob) {
     const trashed = await (await import('./folders/trash.js')).filedBlobFromTrash(filed, user).catch(() => null)

@@ -84,6 +84,7 @@ import { topicPath } from '../projectTopics.js'
 import { officeEditorFor, craftMissing } from '../officeEditor.js'
 import { kindOf, kindLabel, cardKind, openArtifact, openHint, viewHint, mediaKindOf, sawShare } from '../artifacts.js'
 import { parseReplies } from '../replies.js'
+import { BASE } from '../base.js'
 // a file card is dragged like any file of the app (src/fileDrag.js): a messenger conversation (a link or a share), a folder, the composer
 import { startDrag, cardItem, wordsWho } from '../fileDrag.js'
 // a mail's attachment this message was about: opened again where it belongs (src/mailAttach.js)
@@ -395,7 +396,7 @@ function onWordsKey(e) {
 // made by the agent, sent by a teammate — not one opened from a folder) is offered a folder: the judge is asked once the card is on screen,
 // the card shows a dot while it waits.
 const fileRow = ref(null)
-const canFile = computed(() => props.msg.kind === 'file' && !!(c.value.url || c.value.path) && !c.value.folder)
+const canFile = computed(() => props.msg.kind === 'file' && !!(c.value.url || c.value.path || c.value.video) && !c.value.folder)
 const filing = props.msg.kind === 'file' ? useFiling(() => (canFile.value ? { messageId: props.msg.id } : null), () => c.value.filing, () => fileRow.value) : null
 const fileMenu = ref(null)
 const openFileMenu = (from = null) => { closeHint(); fileMenu.value = { from: from ? markRaw(from) : null } }
@@ -422,8 +423,12 @@ const sharedLine = computed(() => {
 const openRoom = (id) => team.openMessenger(id)
 onMounted(async () => {
   if (menuHere.value) claimHint(props.msg.id)
-  if (!media.value || c.value.url || (!c.value.path && !c.value.copyGone)) return
-  try { resolved.value = (await api(`/messages/${encodeURIComponent(props.msg.id)}/open-file`, { method: 'POST' }))?.url || '' } catch (e) { mediaErr.value = `${media.value === 'image' ? '미리 볼' : '재생할'} 파일을 가져오지 못했어요 · ${e.message}` }
+  if (!media.value || c.value.url || (!c.value.path && !c.value.copyGone && !c.value.video)) return
+  try {
+    resolved.value = (await api(`/messages/${encodeURIComponent(props.msg.id)}/open-file`, { method: 'POST' }))?.url || ''
+    // (a long video: this server's own address — lib/bigUpload.js)
+    if (resolved.value.startsWith('/api/')) resolved.value = BASE + resolved.value
+  } catch (e) { mediaErr.value = `${media.value === 'image' ? '미리 볼' : '재생할'} 파일을 가져오지 못했어요 · ${e.message}` }
 })
 </script>
 

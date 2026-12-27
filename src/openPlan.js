@@ -39,7 +39,8 @@ export function openPlan(c, { craftMissing = () => false, edit = false, generate
   // (a private card — a mail's attachment, its edit — is opened by a short-lived signed address the server makes: fetch it first)
   // (…and a card whose own copy was removed: the server opens the same content from the shared folder that holds it, or says why not —
   // lib/storageCopies.js)
-  if (!f.url && (loose(f.path) || f.private?.key || f.copyGone)) return { how: 'fetch' }
+  // (…and a long video kept in its parts: its address is signed for this opening — server lib/bigUpload.js)
+  if (!f.url && (loose(f.path) || f.private?.key || f.copyGone || f.video?.upload)) return { how: 'fetch' }
   // (…and a file of a project's folder: what that path holds now there — server lib/fileCards.js; `opened` once the server answered)
   if (f.projectFile && !f.opened) return { how: 'fetch' }
   const editor = officeEditorFor(f.name || f.url)
