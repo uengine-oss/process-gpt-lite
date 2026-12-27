@@ -241,8 +241,8 @@ export async function save(user, msgId, given = {}, { ask } = {}) {
     await back('saved', { skill, body: null, description: null, marks: [] })
     await setLearn(user, m, ['draft', 'offer'], 'saved')
     await patchMsg(user.id, m.id, { learned: { skill, kind: d.kind } })
-    // (the notice on the answer this one was raised from asks no more)
-    if (d.kind === 'again' && m.content.raise.of) await noticeDone(user, m.content.raise.of, skill, 'again')
+    // (the notice on this answer, or on the one it was raised from, asks no more)
+    if (d.kind === 'again') for (const id of [m.id, m.content.raise.of].filter(Boolean)) await noticeDone(user, id, skill, 'again')
     return { skill }
   } catch (e) {
     await back('ready')

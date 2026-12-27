@@ -442,3 +442,35 @@ it('LW-20 일하는 중에 올리면 배운 방식은 못 함이고, 낮은 모�
   assert.deepEqual([fin.content.learn.kind, fin.content.learn.below], ['again', ['folder_read', 'read_file']])
   assert.equal(fin.content.way, undefined)
 })
+
+it('LW-21 회사가 배우기를 켜지 않았으면 묻지도, 배운 방식을 전달하지도 않는다. 올리기는 그대로 된다', async () => {
+  const { skill } = await kept('꺼진 회사의 방식')
+  try {
+    await company({ learn: false })
+    const t = await room(), { m, h } = await raisedAnswer(t)
+    assert.equal(h.model, 'mid')
+    assert.equal(m.content.learn, undefined)
+    const a = await begin(t, `/${skill} 이 표도 합쳐 줘`)
+    assert.ok(!a.h.message.includes('[배운 방식]'))
+    a.h.answer(); await a.p
+    assert.equal((await runsOf(skill)).length, 0)
+    const l = await api('/api/learned/ways')
+    assert.equal(l.on, false)
+    assert.ok(l.ways.some((w) => w.skill === skill))
+  } finally { await company() }
+})
+it('LW-22 두 번 이어 못 한 뒤 고른 것은 그 답에 남는다. 남의 답에는 남길 수 없다. 버린 초안은 지워진다', async () => {
+  const { skill } = await kept('두 번 못 한 방식'), t = await room(), url = `/api/learned/ways/${encodeURIComponent(skill)}`
+  await used(t, 'missed', skill)
+  const m = await used(t, 'missed', skill)
+  assert.deepEqual(m.content.wayNotice, { skill, kind: 'twice' })
+  assert.equal((await api(url, { do: 'rest', msgId: m.id }, 'other')).status, 404)
+  assert.equal((await msg(m.id)).content.wayNotice.done, undefined)
+  await api(url, { do: 'keep', msgId: m.id })
+  assert.equal((await msg(m.id)).content.wayNotice.done, 'keep')
+  assert.equal((await wayOf(skill)).paused, false)
+  const x = await raisedAnswer(await room())
+  await drafted(x.m.id)
+  assert.equal((await api(learnUrl(x.m.id), { answer: 'no' })).state, 'declined')
+  assert.equal((await q('select 1 from pro_learned_drafts where tenant_id=$1 and msg_id=$2', [T, x.m.id])).length, 0)
+})

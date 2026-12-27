@@ -6206,3 +6206,19 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run rfcl -- npx playwright test --proj
 | 옛 집을 서버가 올림 · 하루의 차례 · 지난날의 표 꺼내기 · 관리자만 · 회사가 가진 DB | design D4 · D7 · D8 | KB-08~11 | DB | ✅ |
 | 접이식 720 · 휴대폰 390 · 어둡게 · 영어 | — | F-RFC-03 | feature | ✅ |
 | 실제 자료로 열나흘 | — | — | 남은 일 | ✗ |
+
+### 218. 높은 모델이 해낸 방식 배우기 — 묻기 · 거른 초안 · 다음 일에 쓰기 · 앞뒤 보기 · 쉬게 하기 (변경 `openspec/changes/learn-from-raised-model`(ADR `design.md`), 스펙 `learned-ways`)
+
+자기 스택(`lib/raiseStack.js` — BFF 8968 · Vite 5368부터 빈 포트, 대역 게이트웨이 8966 · 대역 에이전트 서비스 8967, 회사 `learn-ui`)과 개발 DB(SQL 100 · 101)를 쓴다. 에이전트와 모델은 대역이다.
+
+| 무엇을 | 근거 | 시험 | 단계 | 상태 |
+|---|---|---|---|---|
+| 휴대폰 390: 배워 두기 → 남은 고객 이름을 고쳐야 저장 → 다음 일은 평소 모델이 그 방식으로 → 설정 › 스킬 | 녹화 12-27 | F-LW-01 · `learned.integration` | feature · DB | ✅(모델 · 에이전트는 대역) |
+| 휴대폰 390 밤: 확인하지 못한 답은 맞는지 먼저 묻기 · 초안 실패 뒤 다시 · 새로 고쳐도 초안 그대로 · 버리면 지워짐 | design | F-LW-02 · LW-22 | feature · DB | ✅ |
+| PC 1280: 이어서 두 번 못 하면 세 갈래 → 다시 배워 2판 → 앞뒤 비용 · 1판으로 · 쉬게 · 거두기 · 되살리기 | design | F-LW-03 · LW-11 · 12 · 17 | feature · DB | ✅ |
+| 관리자 스위치는 꺼진 채로 시작, 꺼지면 묻지도 쓰지도 않음 · 관리자는 합계만 | design | F-LW-04 · LW-15 · 21 | feature · DB | ✅ |
+| 영어 화면 · 키보드만으로 저장 | design | F-LW-05 | feature | ✅ |
+| 고객 내용 · 비밀값을 심은 30건이 깨끗한 초안으로 나오지 않음 · 도구가 돌려준 글은 재료에 없음 | design | `learnedDraft.test.js` | 단위 | ✅(읽어서 거르는 모델은 대역) |
+| 다른 사람에게 가지 않음 · 파일을 돌려받은 실행만 셈 · 세 번 해낸 뒤 공유 한 번 · 회사 스킬은 내 fork에 · 일하는 중 올린 일 | design | LW-05 · 08 · 18 · 19 · 20 | DB | ✅ |
+| 실행마다의 비용(`run:` 꼬리표) | design | `learnedCost.integration` | DB(LiteLLM 표는 임시 표) | ✅ |
+| 실제 모델로 배운 뒤 나아지는지 | design | `server/eval/learnedWays/bench.mjs` | 남은 일(tasks 3.6) — 채점기와 판정은 `learnedBench.test.js` | ✗ |

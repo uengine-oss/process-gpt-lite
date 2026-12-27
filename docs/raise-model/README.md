@@ -36,17 +36,44 @@
 - 모델이 게이트웨이에서 사라지면 「쓸 수 없음」으로 보이고 그 등급은 건너뛴다.
 - 하루 횟수는 한 사람에 1~100번이고 기본은 10번이다. 시작하지 못한 올리기는 세지 않는다.
 
+## 해낸 방식 배우기
+
+높은 모델이 해낸 순서를 적어 두고, 다음 같은 일은 평소 모델이 그 순서로 하게 한다. 처음에는 꺼져 있다.
+
+**쓰는 법**
+
+1. 올린 답이 잘 끝나면 답 아래에 「이 방식을 배워 둘까요?」가 한 번 보인다. 다 됐는지 확인하지 못한 답이면 맞는지부터 묻는다.
+2. **배워 두기**를 누르면 언제 쓰는지와 순서를 적은 초안이 나온다. 이 일에만 있는 내용(고객 · 사람 이름, 금액, 파일 이름, 연락처, 비밀값)이 남아 있으면 그 자리가 표시되고, 바꿀 때까지 저장할 수 없다. 저장할 때 한 번 더 살핀다.
+3. 다음에 같은 종류의 일을 시키면 모델이 스스로 알아보고 쓴다. 답에 「배운 방식 「<이름>」대로 했어요」가 보인다. 꼭 쓰게 하려면 `/<이름>`으로 부른다.
+4. 설정 › 스킬 › **배운 방식**에서 횟수와 앞뒤 비용, 이전 판을 보고, 쉬게 하거나 거두거나 되살린다. 결과는 하루 동안 다시 올리지 않아야 「해냄」이 된다. 확인하지 못한 것은 「모름」으로 따로 센다.
+5. 이어서 두 번 못 하면 다시 배울지 묻고, 세 번이면 저절로 쉰다. 세 번 해내면 회사에 공유할지 한 번 묻는다. 공유하기 전에는 나만 쓴다.
+
+회사 스킬에서 막힌 일이면 새 방식을 만들지 않고 그 스킬의 내 fork 끝에 보탤 점을 적는다.
+
+**켜기**
+
+| 차례 | 어디에 | 무엇을 |
+|---|---|---|
+| 1 | 위의 올리기 | 먼저 켜져 있어야 한다 |
+| 2 | 데이터베이스 | `server/sql/101_learned_ways.sql`, 확인은 `server/sql/verify/101_learned_ways.sql` |
+| 3 | 켜기 전 확인 | 실제 모델로 앞뒤를 잰다: `cd server && node eval/learnedWays/bench.mjs --plan --low <낮은 모델> --high <높은 모델>`이 횟수와 어림 비용을 보인다. 돌리는 법과 네 기준은 그 파일의 첫머리와 설계에 있다. 아직 하지 않은 시험이다 |
+| 4 | Lite 화면 | 설정 → 시스템 설정 → 단계별 모델 전환에서 **해낸 방식 배우기**를 켠다. 관리자에게는 회사의 합계만 보이고 누가 무엇을 배웠는지는 보이지 않는다 |
+
+비용의 앞뒤는 게이트웨이 사용 기록을 읽는 설치에서만 보인다. 아니면 「모름」이다.
+
 ## 남는 것과 남지 않는 것
 
 - 기록(`pro_model_retry`): 누가, 언제, 어느 방에서, 어느 등급에서 어느 등급으로, 어떻게 끝났는지, 바깥에 한 도구의 이름. 요청 글, 답, 파일 내용은 넣지 않는다. 적은 아쉬운 점은 다른 서버가 이어받을 때까지만 두고 지운다. 보관 기한은 단계별 모델 전환과 같다(기본 90일).
 - 허락(`pro_model_consents`): 사람, 방, 제공자마다 하나. 방을 지우면 함께 지워진다.
-- 비용은 올린 사람의 사용량으로 센다. 올린 실행의 게이트웨이 기록에는 `run:<올리기 id>` 꼬리표가 붙는다.
+- 배운 방식: 글은 본인의 스킬 폴더에만 있다. `pro_learned_ways`에는 판 · 쉼 · 횟수만, `pro_learned_drafts`에는 저장하기 전 초안만 둔다. 초안은 저장하거나 버리면 비우고, 그냥 두면 보관 기한 뒤 지운다.
+- 비용은 올린 사람의 사용량으로 센다. 올린 실행과 배운 방식을 전달한 실행의 게이트웨이 기록에는 `run:<실행 id>` 꼬리표가 붙는다.
 
 ## 시험
 
 ```sh
 cd server && node --test --test-concurrency=1 test/raise.test.js test/raiseView.test.js test/raise.integration.test.js
-cd e2e && ~/.claude/tools/lite/reclock.sh run raise-model -- npx playwright test --project=feature --workers=1 tests/feature/raise-model.spec.js
+cd server && node --test --test-concurrency=1 test/learnedDraft.test.js test/learnedBench.test.js test/learnedCost.integration.test.js test/learned.integration.test.js
+cd e2e && ~/.claude/tools/lite/reclock.sh run raise-model -- npx playwright test --project=feature --workers=1 tests/feature/raise-model.spec.js tests/feature/learned-ways.spec.js
 ```
 
-실제 모델은 부르지 않는다. 에이전트 서비스와 게이트웨이는 대역이고, 개발 데이터베이스에 SQL 100이 있어야 한다.
+실제 모델은 부르지 않는다. 에이전트 서비스와 게이트웨이는 대역이고, 개발 데이터베이스에 SQL 100 · 101이 있어야 한다.

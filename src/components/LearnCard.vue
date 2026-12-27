@@ -80,6 +80,8 @@ onBeforeUnmount(() => { gone = true; clearTimeout(timer) })
 // ---- the way that did this answer ----
 const openWay = (name) => router.push({ path: '/settings/skills', query: { way: name } })
 const note = computed(() => c.value.wayNotice || null)
+// (this very answer already offers the way's next version: the card below does it)
+const offers = computed(() => !!learn.value && !learn.value.cannot && state.value !== 'declined')
 const did = ref('')
 const done = computed(() => did.value || note.value?.done || '')
 const act = (what) => run(async () => { await api(`/learned/ways/${encodeURIComponent(note.value.skill)}`, { method: 'POST', body: { do: what, msgId: props.msg.id } }); did.value = what })
@@ -97,7 +99,7 @@ const act = (what) => run(async () => { await api(`/learned/ways/${encodeURIComp
       <p v-else-if="done === 'keep'">{{ T(`「${note.skill}」 방식을 그대로 뒀어요. 한 번 더 못 하면 저절로 쉬어요.`, `“${note.skill}” stays on. One more miss and it rests by itself.`) }}</p>
       <p v-else><b>{{ T(`「${note.skill}」 방식이 이어서 두 번 해내지 못했어요.`, `“${note.skill}” failed twice in a row.`) }}</b> {{ T('어떻게 할까요?', 'What should we do?') }}</p>
       <div v-if="note.kind === 'paused' ? !done : !done" class="acts">
-        <button v-if="again" class="act main press" :disabled="busy" data-testid="way-again" @click="emit('again')">{{ T('높은 모델로 다시 배우기', 'Learn again with a higher model') }}</button>
+        <button v-if="again && !offers" class="act main press" :disabled="busy" data-testid="way-again" @click="emit('again')">{{ T('높은 모델로 다시 배우기', 'Learn again with a higher model') }}</button>
         <button v-if="note.kind === 'twice'" class="act press" :disabled="busy" data-testid="way-rest" @click="act('rest')">{{ T('쉬게 하기', 'Let it rest') }}</button>
         <button v-if="note.kind === 'twice'" class="act press" :disabled="busy" data-testid="way-keep" @click="act('keep')">{{ T('그대로 두기', 'Leave it') }}</button>
         <button v-if="note.kind === 'paused'" class="act press" data-testid="way-open" @click="openWay(note.skill)">{{ T('배운 방식 보기', 'See the way') }}</button>
