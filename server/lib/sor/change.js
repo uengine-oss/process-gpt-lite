@@ -14,7 +14,7 @@ import { kept } from './kept.js'
 import { mark, marks, way, rowsSql } from './past.js'
 import { err, quoted, literal, isNumeric } from './types.js'
 
-export const KEEP = { days: 30, changes: 20, daily: 7, bytes: () => Number(process.env.PRO_SOR_BACKUP_MAX_MB || 2048) * 1024 * 1024 }
+export const KEEP = { days: 30, changes: 20, daily: 7, past: 7, bytes: () => Number(process.env.PRO_SOR_BACKUP_MAX_MB || 2048) * 1024 * 1024 }
 const sha = (x) => crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex')
 const example = (list, col) => { const eg = (list || []).filter((x) => x !== null).slice(0, 3).map((x) => String(x).slice(0, 30)); return eg.length && !col?.sensitive ? L(` (예: ${eg.join(', ')})`, ` (e.g. ${eg.join(', ')})`) : '' }
 const structureOf = (t) => ({ id: t.id, name: t.name, label: t.label, desc: t.desc, see: t.see, roles: t.roles, title: t.title, key: t.key, rows: t.rows, columns: t.columns, indexes: t.indexes, checks: t.checks, logged: t.logged })
@@ -270,8 +270,8 @@ export async function prune(conn, keep = {}) {
   return DB.tx(conn, OPTS, async (c) => {
     const sys = quoted(DB.sysOf(conn))
     const { rows } = await c.query(`select change_id, kind, min(at) as at, sum(bytes)::bigint::text as bytes, array_agg(copy) as copies from ${sys}.backups group by change_id, kind order by min(at) desc`)
-    const sets = { daily: rows.filter((r) => r.kind === 'daily'), change: rows.filter((r) => r.kind !== 'daily') }
-    const gone = new Set([...sets.daily.slice(k.daily), ...sets.change.filter((r, i) => i >= k.changes && Date.now() - new Date(r.at).getTime() > k.days * 86400_000)])
+    const sets = { daily: rows.filter((r) => r.kind === 'daily'), change: rows.filter((r) => !['daily', 'past'].includes(r.kind)) }
+    const gone = new Set([...rows.filter((r) => r.kind === 'past' && Date.now() - new Date(r.at).getTime() > k.past * 86400_000), ...sets.daily.slice(k.daily), ...sets.change.filter((r, i) => i >= k.changes && Date.now() - new Date(r.at).getTime() > k.days * 86400_000)])
     let bytes = rows.filter((r) => !gone.has(r)).reduce((a, r) => a + Number(r.bytes), 0)
     const over = []
     for (const r of [...rows].reverse()) { if (bytes <= k.bytes) break; if (gone.has(r) || r === rows[0]) continue; gone.add(r); over.push(r); bytes -= Number(r.bytes) }
@@ -283,8 +283,8 @@ export async function backups(conn) {
   return DB.tx(conn, { role: 'own', readOnly: true }, async (c) => (await c.query(`select change_id, kind, min(at) as at, count(*)::int as tables, sum(rows)::int as rows, sum(bytes)::bigint::text as bytes, array_agg(table_id) as ids from ${quoted(DB.sysOf(conn))}.backups group by change_id, kind order by min(at) desc limit 100`)).rows)
 }
 // a day of the past as tables, made from the log (or, where the log does not reach, the kept set). They lie beside the other copies: what is erased is
-// erased in them too, and they go when their keeping is over → [{table, label, copy, rows, from}] | {why}
-export async function past(conn, { mark: id, tables = null }) {
+// erased in them too, and they go after a week. Who took them is noted (checks, kind 'past') → [{table, label, copy, rows, from}] | {why}
+export async function past(conn, { mark: id, tables = null, by = null }) {
   return DB.tx(conn, { ...OPTS, snapshot: true }, async (c) => {
     const sys = quoted(DB.sysOf(conn)), [m] = await marks(c, conn, 'id = $1', [id]), out = [], change = crypto.randomUUID()
     if (!m) throw err(404, L('그런 날이 없어요.', 'There is no such day.'), 'not_found')
@@ -298,6 +298,7 @@ export async function past(conn, { mark: id, tables = null }) {
       await c.query(`create table ${sys}.${quoted(copy)} as ${rowsSql(conn, m, t, w)}`)
       const { rows: [b] } = await c.query(`insert into ${sys}.backups (change_id, kind, table_id, table_name, copy, rows, bytes, structure, log_seq) select $1, 'past', $2, $3, $4, (select count(*) from ${sys}.${quoted(copy)}), pg_total_relation_size(${literal(`${sys}.${quoted(copy)}`)}::regclass), $5, $6 returning rows::int as rows`,
         [change, t.id, t.name, copy, JSON.stringify({ id: t.id, name: t.name, label: t.label, columns: t.columns }), m.seq])
+      await c.query(`insert into ${sys}.checks (kind, mark_id, table_id, label, result, why, rows) values ('past', $1, $2, $3, 'taken', $4, $5)`, [m.id, t.id, t.label, by, b.rows])
       out.push({ table: t.id, label: t.label, copy, rows: b.rows, from: w.from })
     }
     return out

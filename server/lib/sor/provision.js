@@ -64,7 +64,7 @@ create table if not exists ${sys}.bases (
 create table if not exists ${sys}.base_parts (base_id uuid not null references ${sys}.bases(id) on delete cascade, key text not null, data bytea not null, primary key (base_id, key));
 create table if not exists ${sys}.checks (
   id bigint generated always as identity primary key, at timestamptz not null default clock_timestamp(), kind text not null, mark_id uuid, table_id text not null, label text not null,
-  result text not null, why text, rows bigint, wrong bigint, detail jsonb, slices int not null default 1, ms int not null default 0);
+  result text not null, why text, rows bigint, wrong bigint, detail jsonb, slices int not null default 1, part int not null default 0, ms int not null default 0);
 create index if not exists checks_at on ${sys}.checks (at);
 grant select on ${sys}.cases to ${app};
 

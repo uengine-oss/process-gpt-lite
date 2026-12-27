@@ -82,6 +82,8 @@ t('KB-06 큰 표는 나누어 보고, 시간이 다 되면 늦었다고 적고 �
   const was = CK.LIMIT.rows; CK.LIMIT.rows = 300
   try {
     const r = (await CK.look(conn, { now: true })).find((k) => k.table === x.id); assert.equal(r.result, 'same'); assert.equal(r.slices, 3); assert.ok(r.rows > 200 && r.rows < 400, String(r.rows))
+    // whatever days it is looked at, the shares come round one after another
+    const parts = [r.part]; for (let k = 0; k < 2; k++) parts.push((await CK.look(conn, { now: true })).find((z) => z.table === x.id).part); assert.deepEqual(parts.sort(), [0, 1, 2])
     // the shares together are the whole table, each row once
     let n = 0; const [m] = await own((c) => PA.marks(c, conn, `copied and id in (select change_id from ${$('$sys')}.backups where table_id = $1)`, [x.id])), y = m.shape.find((z) => z.id === x.id), [b] = await sql('select copy from $sys.backups where change_id=$1 and table_id=$2', [m.id, x.id])
     for (let k = 0; k < 3; k++) n += await own(async (c) => { const slice = { of: 3, n: k }, z = await PA.compare(c, y, PA.rowsSql(conn, m, y, await PA.way(c, conn, m, y), { slice }), $(`$sys."${b.copy}"`), { slice }); assert.equal(z.wrong, 0); return z.rows })
@@ -93,16 +95,16 @@ t('KB-06 큰 표는 나누어 보고, 시간이 다 되면 늦었다고 적고 �
 t('KB-07 설정을 켜고, 열나흘 모든 표가 맞고, 기준 사본도 맞아야 사본을 멈춘다. 있던 사본은 지우지 않고, 어긋나면 다시 뜬다', async () => {
   await sql('delete from $sys.checks'); await BA.take(conn); await day(); await sql(`update $sys.erased set at = now() - interval '1 hour'`)
   const [{ shape }] = await sql('select shape from $sys.marks order by at desc limit 1')
-  const seen = (ago, kind = 'day', result = 'same', of = 1) => sql(`insert into $sys.checks (at, kind, table_id, label, result, slices) select now() - make_interval(days => $1), $2, x->>'id', x->>'label', $3, $4 from jsonb_array_elements($5::jsonb) x`, [ago, kind, result, of, JSON.stringify(shape)])
+  const seen = (ago, kind = 'day', result = 'same', list = shape) => sql(`insert into $sys.checks (at, kind, table_id, label, result) select now() - make_interval(days => $1), $2, x->>'id', x->>'label', $3 from jsonb_array_elements($4::jsonb) x`, [ago, kind, result, JSON.stringify(list)])
   for (let i = 0; i < 13; i++) await seen(i)
   let s = await CK.state(conn); assert.deepEqual([s.ok, s.days], [false, 13]); await seen(13); assert.equal((await CK.state(conn)).ok, false, '이레 전의 표와 기준 사본을 아직 견주지 않았다')
-  await seen(1, 'week'); await seen(2, 'base'); s = await CK.state(conn); assert.deepEqual([s.ok, s.days, s.unseen], [true, 14, []])
+  await seen(1, 'week', 'same', shape.slice(1)); await seen(2, 'base', 'same', shape.slice(1)); assert.deepEqual((await CK.state(conn)).unseen.map((x) => x.id), [shape[0].id], '테이블마다 본다'); await seen(1, 'week', 'same', [shape[0]]); await seen(16, 'base', 'same', [shape[0]]); assert.equal((await CK.state(conn)).ok, false, '기준 사본은 최근에 견준 것이어야 한다'); await seen(2, 'base', 'same', [shape[0]]); s = await CK.state(conn); assert.deepEqual([s.ok, s.days, s.unseen], [true, 14, []])
   assert.equal(await CK.copies(conn), true, '설정의 기본은 끔이다'); process.env.PRO_SOR_DAILY_STOP = '1'
   try {
     assert.equal(await CK.copies(conn), false)
     const n = (await sql(`select count(*)::int as n from $sys.backups where kind='daily'`))[0].n; await CH.daily(conn, { copies: false, now: true }); assert.equal((await sql(`select count(*)::int as n from $sys.backups where kind='daily'`))[0].n, n)
-    // (a table looked at in 20 parts has been seen whole only after 20 days)
-    await sql('update $sys.checks set slices = 20 where table_id = $1', [shape[0].id]); s = await CK.state(conn); assert.equal(s.ok, false); assert.deepEqual(s.unseen.map((x) => x.id), [shape[0].id]); await sql('update $sys.checks set slices = 1')
+    // (a table looked at in 7 shares, five of them again and again: days enough, never whole)
+    await sql('update $sys.checks set slices = 7, part = id % 5 where table_id = $1', [shape[0].id]); s = await CK.state(conn); assert.equal(s.ok, false); assert.deepEqual(s.unseen.map((x) => x.id), [shape[0].id]); await sql('update $sys.checks set slices = 1, part = 0')
     await seen(0, 'day', 'late'); assert.equal((await CK.state(conn)).ok, true, '늦은 것은 어긋난 것이 아니다')
     await sql(`insert into $sys.checks (kind, table_id, label, result, wrong) values ('base', $1, '표', 'different', 1)`, [shape[0].id]); s = await CK.state(conn); assert.deepEqual([s.ok, s.days, s.different.length], [false, 0, 1]); assert.equal(await CK.copies(conn), true)
   } finally { delete process.env.PRO_SOR_DAILY_STOP; await sql('delete from $sys.checks') }
@@ -121,7 +123,7 @@ t('KB-08 이 변경 앞에 만든 집은 스스로 올라오고, 하루의 차�
 })
 t('KB-09 지난날의 표를 꺼내면 다른 사본 곁에 놓이고, 개인정보를 지우면 거기서도 지워진다', async () => {
   const x = await shelf(), a = await add(x, { a: '가', n: 1, p: '010-1' }), b = await add(x, { a: '나', p: '010-2' }), d = await day(); await edit(x, a, { n: 9, p: '010-3' }); await S.rows.remove(boss, null, x.id, b)
-  const [r] = await CH.past(conn, { mark: d, tables: [x.id] }); assert.deepEqual([r.rows, r.from], [2, 'now'])
+  const [r] = await CH.past(conn, { mark: d, tables: [x.id], by: 'operator' }); assert.equal((await sql(`select why from $sys.checks where kind='past'`))[0].why, 'operator'); assert.equal((await CK.state(conn)).unreachable.length, 0); assert.deepEqual([r.rows, r.from], [2, 'now'])
   const got = () => sql(`select a, n::int as n, p from $sys."${r.copy}" order by a`); assert.deepEqual(await got(), [{ a: '가', n: 1, p: '010-1' }, { a: '나', n: null, p: '010-2' }])
   await S.rows.erase(boss, null, x.id, a, { columns: ['p'] }); assert.deepEqual((await got()).map((z) => z.p), [null, '010-2'])
   assert.equal((await S.changes(boss)).filter((c) => c.kind === 'past').length, 0)
@@ -131,7 +133,7 @@ t('KB-10 준비 상태는 관리자만 본다', async () => {
   const other = await W.person('김가상', 'k'); await assert.rejects(S.keeping(other), (e) => e.status === 403 || e.status === 404)
 })
 t('KB-11 회사가 가진 DB 가 집이면 기준 사본도 그 DB 안에만 있다', async () => {
-  const x = await shelf(), a = await add(x, { a: '가', n: 3, p: '010-9' }); await sql(`delete from $sys.erased`); await BA.discard(await own((c) => BA.forget(c, conn))); assert.deepEqual(await objects(), [])
+  const x = await shelf(), a = await add(x, { a: '가', n: 3, p: '010-9' }); await sql(`delete from $sys.erased`); await own((c) => BA.forget(c, conn)); await BA.discard([{ place: 'files', parts: [{ keys: await objects() }] }])
   process.env.PRO_SOR_PRIVATE_HOSTS = '1'
   const d = config.db, mine = { ...conn, kind: 'own', secret: await DB.seal(conn.id, { host: d.host, port: d.port, user: d.user, password: d.password, database: d.database }) }
   try {

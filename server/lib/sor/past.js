@@ -52,7 +52,7 @@ export async function way(c, conn, m, t, { now = null, base = null, all = null }
     const { rows: [r] } = await c.query(`select exists (select 1 from ${sys}.log l where l.table_id = $1 and l.op = 'T' and ${after(from)}${to ? ` and not ${after(to)}` : ''}) as cut`, [t.id])
     return r.cut
   }
-  const seen = all || await marks(c, conn)
+  const seen = all || await marks(c, conn, 'at >= $1::timestamptz', [new Date(Math.min(new Date(m.at), base ? new Date(base.mark.at) : Infinity))])
   // on every day between, the same columns, and the log kept → null, or what was not so
   const moved = (from, to) => { for (const x of seen) if (Number(x.us) > Number(from) && (!to || Number(x.us) < Number(to))) { const y = x.shape.find((z) => z.id === t.id); if (!y || y.oid !== t.oid || !holds(y.columns, t.columns, true)) return 'structure'; if (!y.logged) return 'off' } return null }
   if (!t.logged) return { why: 'off' }

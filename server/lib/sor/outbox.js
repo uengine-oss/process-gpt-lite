@@ -364,8 +364,8 @@ export async function days() {
       if ((await q(`update pro_sor_connections set looked_at=now() where id=$1 and (looked_at is null or looked_at < now() - interval '20 hours') returning id`, [conn.id])).length) await reopen(conn)
     }).catch((e) => console.warn('[company data] daily', conn.id, e.message))
   }
-  // (looking a made day over and the kept set take minutes: the steps waiting for their turn do not wait for them)
-  keeping ||= (async () => { for (const conn of homes) await CK.turn(conn).catch((e) => console.warn('[company data] looking over', conn.id, e.message)) })().finally(() => { keeping = null })
+  // (looking a made day over and the kept set take minutes: the steps waiting for their turn do not wait for them. One company at a time, 25 minutes in all: the rest are for the next round)
+  keeping ||= (async () => { const until = Date.now() + 25 * 60_000; for (const conn of homes) if (Date.now() < until) await CK.turn(conn).catch((e) => console.warn('[company data] looking over', conn.id, e.message)) })().finally(() => { keeping = null })
 }
 let keeping = null
 export const kept = () => keeping
