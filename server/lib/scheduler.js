@@ -109,9 +109,15 @@ export async function createSchedule({ userId, name, cron, prompt, threadId, not
     [userId, name, cron, prompt, threadId, notify, once ? { once: true } : {}, config.tenantId])
   // (the minute ticker needs no pg_cron job; the map's timer event is made all the same)
   if (config.cronMode === 'server') { ontoTimer(s.id); return s }
-  const jobBase = `pro_${s.id.slice(0, 8)}`
+  const names = await cronJobs(s.id, cron)
+  await q('update pro_schedules set job_name=$2 where id=$1', [s.id, names.join(',')])
+  ontoTimer(s.id)
+  return { ...s, job_name: names.join(',') }
+}
+async function cronJobs(id, cron) {
+  const jobBase = `pro_${id.slice(0, 8)}`
   const url = `${config.cronCallbackBase}/api/cron/fire`
-  const body = JSON.stringify({ id: s.id, secret: config.cronSecret })
+  const body = JSON.stringify({ id, secret: config.cronSecret })
   const names = []
   for (const [i, gmt] of kstToGmt(cron).entries()) {
     const job = `${jobBase}_${i}`
@@ -119,9 +125,22 @@ export async function createSchedule({ userId, name, cron, prompt, threadId, not
       `select net.http_post(url := '${url}', body := '${body}'::jsonb, headers := '{"Content-Type":"application/json"}'::jsonb)`])
     names.push(job)
   }
-  await q('update pro_schedules set job_name=$2 where id=$1', [s.id, names.join(',')])
+  return names
+}
+
+// Another time for a task that stays the same task (lib/teamJobs — a subscriber's request its provider accepted): only while it is still at
+// `from`, so two answers at once leave one. cron.schedule under a name already there replaces that job; a job no longer needed goes.
+// → the row, or null (changed or deleted meanwhile)
+export async function changeCron(userId, id, cron, from) {
+  const [s] = await q('update pro_schedules set cron=$3 where id=$1 and user_id=$2 and cron=$4 returning *', [id, userId, cron, from])
+  if (!s) return null
+  if (config.cronMode !== 'server') {
+    const names = await cronJobs(s.id, cron)
+    for (const job of (s.job_name || '').split(',').filter((x) => x && !names.includes(x))) await q('select cron.unschedule($1)', [job]).catch(() => {})
+    await q('update pro_schedules set job_name=$2 where id=$1', [s.id, names.join(',')])
+  }
   ontoTimer(s.id)
-  return { ...s, job_name: names.join(',') }
+  return s
 }
 
 export async function deleteSchedule(userId, id) {

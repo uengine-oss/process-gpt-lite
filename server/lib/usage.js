@@ -27,7 +27,7 @@ const AREAS = {
   'panel-apps': 'panel_app', missions: 'mission', schedules: 'mission', cron: 'mission', 'schedule-logins': 'mission', telegram: 'mission',
   skills: 'skill', 'skill-drafts': 'skill', 'model-retry': 'skill',
   mail: 'mail', 'mail-out': 'mail', drafts: 'mail', meetings: 'meeting', dictation: 'speech',
-  team: 'team', 'team-activity': 'team', away: 'team', people: 'team',
+  team: 'team', 'team-activity': 'team', 'team-jobs': 'mission', away: 'team', people: 'team',
   reviews: 'process', roles: 'process', processes: 'process', instances: 'process', todos: 'process', events: 'process', decisions: 'process',
   agentic: 'process', scenarios: 'process', purchase: 'process', release: 'process', 'handover-intents': 'process',
   workroom: 'workroom', folders: 'knowledge', files: 'knowledge', filing: 'knowledge', 'share-links': 'knowledge', zip: 'knowledge',
@@ -42,7 +42,7 @@ export const featureOf = (path) => AREAS[String(path || '').split('/')[2]] || 'o
 // fixed words (operator docs: docs/llm-usage-tags/README.md). asJob(kind, fn) runs fn as that work; timers it starts keep the labels.
 export const JOBS = {
   mail_poll: 'mail', mail_draft: 'mail',
-  schedule_run: 'mission',
+  schedule_run: 'mission', job_match: 'mission', job_share_check: 'mission',
   away_reply: 'team', ask_teammate: 'team', team_feed: 'team',
   push_answer: 'chat', pdf_pages: 'chat', video_read: 'chat', goals_draft: 'chat',
   browser_step: 'browser',
@@ -72,7 +72,7 @@ const ID = /^[A-Za-z0-9-]{1,64}$/
 const TENANT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 const ok = (re, v) => (v != null && re.test(String(v)) ? String(v) : '')
 
-// The labels of a call made now: tags feature:<area> · job:<kind> · project:<room id> · tenant:<company id> · user:<person id> (user:system
+// The labels of a call made now: tags feature:<area> · job:<kind> · project:<room id> · schedule:<scheduled task id> · tenant:<company id> · user:<person id> (user:system
 // when the work is no one's — the company's own, as lib/llmKeys.js SYSTEM, or the value is no person id). LiteLLM keeps each tag's tokens
 // and spend a day (LiteLLM_DailyTagSpend) and every call's tags (LiteLLM_SpendLogs.request_tags).
 // The person is a tag, not LiteLLM's end user (2026-12-13 사용자 결정(채팅) — design.md 결정 2): production's one virtual key is shared
@@ -82,9 +82,11 @@ export const NO_ONE = 'system'
 export function labels() {
   const u = usage()
   const tags = [`feature:${ok(WORD, u.feature) || 'other'}`]
-  const job = ok(WORD, u.job), project = ok(ID, u.project), tenant = ok(TENANT, config.tenantId)
+  const job = ok(WORD, u.job), project = ok(ID, u.project), schedule = ok(ID, u.schedule), tenant = ok(TENANT, config.tenantId)
   if (job) tags.push(`job:${job}`)
   if (project) tags.push(`project:${project}`)
+  // (which scheduled task a run is of: what one run of it cost — lib/teamJobs/cost.js)
+  if (schedule) tags.push(`schedule:${schedule}`)
   if (tenant) tags.push(`tenant:${tenant}`)
   tags.push(`user:${ok(ID, u.userId) || NO_ONE}`)
   return { tags }

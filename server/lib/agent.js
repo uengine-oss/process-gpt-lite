@@ -2949,7 +2949,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     ? await HR.pendingAsk({ threadId, conv: convFor, except: userMsgId, by: user.id }).catch((e) => { console.warn('[hitl] pending', e.message); return null }) : null
   // (answered from a card's buttons: that card's question only — not a newer one asked since)
   if (resume && tapped && resume.id !== tapped.id) resume = null
-  if (resume && pin && !pin.folder && ['schedule', 'brief', 'mail'].includes(pin.kind) && await HR.asideSince({ threadId, conv: pin.conversationId, askId: resume.id }).catch(() => true)) {
+  if (resume && pin && !pin.folder && ['schedule', 'brief', 'mail', 'subscription'].includes(pin.kind) && await HR.asideSince({ threadId, conv: pin.conversationId, askId: resume.id }).catch(() => true)) {
     console.log(`[hitl] not resumed: something came into the conversation since the question thread=${String(threadId).slice(0, 8)}`)
     resume = null
   }
@@ -3038,7 +3038,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   const forkRead = new Set()
   // the person asking inside a conversation of its own (a scheduled task's, the briefs', a mail's): what came into it that the agent never
   // saw goes before what they said (lib/ownConversations.js ownExcerpt — review 11-25 #8)
-  if (pin && !background && !pin.folder && ['schedule', 'brief', 'mail'].includes(pin.kind)) {
+  if (pin && !background && !pin.folder && ['schedule', 'brief', 'mail', 'subscription'].includes(pin.kind)) {
     const seen = await ownExcerpt(user.id, threadId, pin.conversationId).catch(() => '')
     if (seen) text = `${seen}\n\n${text}`
   }

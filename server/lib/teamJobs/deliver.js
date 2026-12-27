@@ -1,0 +1,131 @@
+// 정기 작업의 결과를 구독자에게 보낸다. 실행이 끝난 서버가 바로 보내고, 그때 못 보낸 것은 스위퍼가 하루 안에 보낸다.
+// 한 실행은 한 구독에 한 번만 간다: 전달 줄(pro_job_deliveries 의 기본 키)과 구독자의 메시지를 한 트랜잭션에 넣는다 — 서버 둘이 같이 해도 하나만 남는다.
+import { q, pool, eachTenant } from '../supa.js'
+import { asUser, L } from '../lang.js'
+import { mainThread, emitToRoom } from '../store.js'
+import { notifyUser } from '../notify.js'
+import { listOwn, subscriptionConversationId, scheduleConversationId, aside } from '../ownConversations.js'
+import { orgOf, personName } from '../context/org.js'
+import * as S from './store.js'
+import * as SV from './service.js'
+import { personalTools, wouldHaveRun, clip } from './rules.js'
+import { measure } from './cost.js'
+
+const FILES = 10, FILE_MB = 30
+
+// 그 실행이 올린 결과 파일의 사본을 받는 사람 것으로 만든다. 비공개 카드(메일 첨부 등)와 지금 읽을 수 없는 파일은 뺀다 — 원본 주소 · 경로는 주지 않는다
+async function filesOf(run, provider) {
+  const conv = run.content?.context?.conversationId || run.content?.conv
+  if (!conv) return []
+  const rows = await q(`select id, content from pro_messages where thread_id = $1 and role = 'agent' and kind = 'file' and created_at between $2 and $3::timestamptz + interval '1 minute'
+      and (content->'context'->>'conversationId' = $4 or content->>'conv' = $4) order by created_at limit ${FILES}`, [run.thread_id, run.started_at, run.finished_at, conv])
+  const open = rows.filter((r) => !r.content?.private && !r.content?.copyGone)
+  if (!open.length) return []
+  const [FC, AZ] = await Promise.all([import('../fileCards.js'), import('../artifactsZip.js')])
+  const cards = await FC.cardsFor({ id: provider }, open.map((r) => r.id))
+  const out = []
+  for (const r of open) {
+    try {
+      const src = await FC.cardSource({ id: provider }, cards.get(String(r.id).toLowerCase()))
+      const size = src && await AZ.sizeOf(src)
+      if (!size || size > FILE_MB * 1048576) continue
+      const parts = []
+      for await (const c of await AZ.openOf(src, size)) parts.push(Buffer.from(c))
+      out.push({ name: String(r.content.name || 'file'), type: r.content.type, buf: Buffer.concat(parts) })
+    } catch (e) { console.warn('[team-jobs] file', e.message) }
+  }
+  return out
+}
+async function copyTo(userId, files) {
+  const { publishBuffer } = await import('../office.js')
+  const out = []
+  for (const f of files) {
+    try { const p = await publishBuffer(userId, f.name, f.buf); out.push({ name: f.name, url: p.url, ext: p.ext, ...(f.type ? { type: f.type } : {}) }) } catch (e) { console.warn('[team-jobs] file copy', e.message) }
+  }
+  return out
+}
+
+async function sendOne({ h, x, run, text, files, name }) {
+  const conv = { conversationId: subscriptionConversationId(h.id, x.user_id), title: h.title, kind: 'subscription' }
+  const [had] = await q('select 1 from pro_job_deliveries where run_id = $1 and sub_id = $2', [run.id, x.id])
+  if (had) return false
+  const copies = await copyTo(x.user_id, files)
+  // 구독자가 멈춘 자기 작업이 지난번에 센 뒤로 돌았을 때에만 한 번 아낀 것으로 센다
+  let saved = false
+  if (x.paused_schedule) {
+    const [mine] = await q('select cron from pro_schedules where id = $1 and user_id::text = $2 and coalesce(paused, false)', [x.paused_schedule, x.user_id])
+    const [last] = await q('select max(run_from) as at from pro_job_deliveries where sub_id = $1 and saved', [x.id])
+    saved = !!mine && wouldHaveRun(mine.cron, last?.at || x.created_at, run.started_at)
+  }
+  const thread = (await mainThread(x.user_id)).id
+  const c = await pool.connect()
+  let sent = null
+  try {
+    await c.query('begin')
+    // (구독이 그사이 끝났으면 보내지 않는다: 이 줄을 잡은 채로 넣는다)
+    const live = (await c.query('select 1 from pro_job_subs s join pro_job_shares h on h.id = s.share_id where s.id = $1 and s.ended_at is null and h.state = \'on\' for share of s, h', [x.id])).rows.length
+    const won = live && (await c.query(`insert into pro_job_deliveries (run_id, sub_id, share_id, tenant_id, saved, run_from, run_to) values ($1, $2, $3, $4, $5, $6, $7) on conflict do nothing returning run_id`,
+      [run.id, x.id, h.id, S.T(), saved, run.started_at, run.finished_at])).rows.length
+    if (won) {
+      const put = async (role, kind, content, i) => (await c.query(`insert into pro_messages (thread_id, role, kind, content, created_at) values ($1, $2, $3, $4, clock_timestamp() + ($5 || ' milliseconds')::interval) returning *`, [thread, role, kind, content, i])).rows[0]
+      const tag = aside(conv)
+      sent = [await put('system', 'divider', { text: h.title, ...aside(conv, { named: true }) }, 0),
+        await put('agent', 'text', { text, subscription: { share: h.id, provider: name }, ...tag }, 1)]
+      for (const f of copies) sent.push(await put('agent', 'file', { ...f, ...tag }, sent.length))
+      await c.query('update pro_job_deliveries set message_id = $3 where run_id = $1 and sub_id = $2', [run.id, x.id, sent[1].id])
+      await c.query('update pro_threads set updated_at = now() where id = $1', [thread])
+    }
+    await c.query('commit')
+  } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
+  if (!sent) return false
+  for (const m of sent) await emitToRoom(x.user_id, thread, 'message', m)
+  await listOwn(x.user_id, conv, L(`${name}님이 제공하는 정기 작업`, `A scheduled task ${name} provides`), text).catch((e) => console.warn('[team-jobs] list', e.message))
+  // 홈에는 작업마다 최신 결과 하나만 남긴다
+  const url = SV.subUrl(h.id, x.user_id)
+  await q(`update notifications set is_checked = true where tenant_id = $1 and user_id = $2 and url = $3 and type = 'job_result' and coalesce(is_checked, false) = false`, [S.T(), x.user_id, url])
+  await notifyUser(x.user_id, { type: 'job_result', title: h.title, text: clip(text, 300), url })
+  return true
+}
+
+/** 이 실행의 결과를 지금 구독자들에게 보낸다 → 보낸 수. 권한은 보낼 때마다 다시 본다 */
+export async function deliver(scheduleId, runId) {
+  const had = await S.shareOf(scheduleId)
+  if (!had) return 0
+  const h = await SV.settle(had.id)
+  if (!h) return 0
+  const [run] = await S.resultsOf(scheduleId, { since: h.created_at, runId })
+  if (!run) return 0
+  if (personalTools(S.toolsOf(run), await SV.personalNames()).length) { await SV.hold(h, 'personal'); return 0 }
+  const text = SV.clean(run.content?.text)
+  const subs = (await S.subsOf([h.id])).filter((x) => new Date(x.created_at) <= new Date(run.finished_at || run.started_at))
+  if (!text || !subs.length) return 0
+  const org = await orgOf(S.T())
+  const files = await filesOf(run, h.user_id)
+  let n = 0
+  for (const x of subs) {
+    if (!SV.canSee({ org, id: x.user_id }, h)) continue
+    try { if (await asUser(x.user_id, () => sendOne({ h, x, run, text, files, name: personName(org, h.user_id) }))) n++ } catch (e) { console.warn('[team-jobs] deliver', e.message) }
+  }
+  return n
+}
+
+// 정해진 때의 실행이 끝난 뒤(lib/missions.js): 보내고, 비슷한 일이 있는지 본다
+export async function afterRun(scheduleId, runId) {
+  await deliver(scheduleId, runId)
+  const [run] = await S.resultsOf(scheduleId, { since: new Date(0), runId })
+  if (run) await (await import('./offers.js')).look(scheduleId)
+}
+
+// 하루 안에 보내지 못한 것, 바뀐 사정, 비용
+export async function sweep() {
+  for (const { id } of await q(`select id from pro_job_shares where tenant_id = $1 and state <> 'ended'`, [S.T()])) await SV.settle(id).catch((e) => console.warn('[team-jobs] settle', e.message))
+  const late = await q(`select distinct r.id, r.schedule_id, r.started_at from pro_job_shares h join pro_mission_runs r on r.schedule_id = h.schedule_id and r.status = 'done' and r.trigger in ('cron', 'retry') and r.result ? 'said'
+        and r.started_at >= h.created_at and r.finished_at between now() - interval '1 day' and now() - interval '1 minute'
+      join pro_job_subs x on x.share_id = h.id and x.ended_at is null and x.created_at <= r.finished_at
+      where h.tenant_id = $1 and h.state = 'on' and not exists (select 1 from pro_job_deliveries d where d.run_id = r.id and d.sub_id = x.id) order by r.started_at limit 50`, [S.T()])
+  for (const r of late) await deliver(r.schedule_id, r.id).catch((e) => console.warn('[team-jobs] late', e.message))
+}
+export async function sweepAll() {
+  await eachTenant(() => sweep().catch((e) => console.warn('[team-jobs] sweep', e.message)))
+  await measure().catch((e) => console.warn('[team-jobs] cost', e.message))
+}
