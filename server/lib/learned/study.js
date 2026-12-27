@@ -182,7 +182,7 @@ const free = (n, ways) => { let x = n; for (let i = 2; ways.some((w) => w.skill 
 // → {out: ready | blocked | skip, why, kind, skill, fields, marks, decided, checked, fresh, alike}
 //   why of a skip: none (covered or a one-off) · enough (the way as it is does it) · link · full · broken · over · no_fork
 export async function study({ job, known, have, used = { kind: 'new' }, read, forks = true, name = (x) => x }, { ask = chatJson, model, beat = () => {} } = {}) {
-  const m = meter(ask), ways = have.ways || [], room = ways.length < LIMITS.live
+  const m = meter(ask), ways = have.ways || [], room = ways.filter((w) => !w.paused).length < LIMITS.live
   beat({ step: 'case' })
   const fresh = await makeCase(job, { known, ask: m.ask })
   const end = (o) => ({ marks: [], alike: [], ...o, fresh, calls: m.calls })

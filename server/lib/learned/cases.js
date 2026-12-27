@@ -5,7 +5,7 @@
 // Whose: a case is its person's alone — no other person's reading, test or screen gets it, also after the way itself was shared. It goes with the
 // answer it was taken from (foreign key); the way stays, but with no case left its text is not rewritten any more (study.js 「untested」).
 import { config } from '../../config.js'
-import { q } from '../supa.js'
+import { pool, q } from '../supa.js'
 import { L } from '../lang.js'
 import * as SK from '../folders/skills.js'
 import * as SF from '../folders/skillForks.js'
@@ -22,16 +22,33 @@ const T = () => config.tenantId
 export const KEEP = { apart: 20, seen: 4 } // cases with no way read at once · cases a way already handled, kept with it to test with
 
 // the ways of a person that are in use: private, not resting, not put away → rows {skill, version, links, slug, description, repo_path, default_branch}
-export const liveWays = (userId) => q(`select w.skill, w.version, w.links, w.last_used_at, f.slug, f.description, f.repo_path, f.default_branch from pro_learned_ways w
+// also: one that may be resting (the way a job was done with, being learned again)
+export const liveWays = (userId, also = null) => q(`select w.skill, w.version, w.links, w.paused, w.last_used_at, f.slug, f.description, f.repo_path, f.default_branch from pro_learned_ways w
     join pro_skill_visibility v on v.tenant_id=w.tenant_id and v.skill_name=w.skill and v.visibility='private' and v.author_id::text=w.user_id
     join pro_folders f on f.tenant_id=w.tenant_id and f.kind='skill' and f.settings->>'skill_name'=w.skill and ${S.notTrashed('f')}
-    where w.tenant_id=$1 and w.user_id=$2 and w.removed_at is null and not w.paused order by w.created_at`, [T(), String(userId)])
+    where w.tenant_id=$1 and w.user_id=$2 and w.removed_at is null and (not w.paused or w.skill=$3) order by w.created_at`, [T(), String(userId), also])
+// One more way in use — made, turned on, brought back: counted and changed with the person's others held out meanwhile, so that two at once, on two
+// servers, don't both pass the last place. → what change(client) returned, or null when there is no place
+export async function takePlace(userId, skill, change) {
+  const c = await pool.connect()
+  try {
+    await c.query('begin')
+    await c.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [`learned:${T()}:${userId}`])
+    const { rows: [{ n }] } = await c.query(`select count(*)::int as n from pro_learned_ways w left join pro_skill_visibility v on v.tenant_id=w.tenant_id and v.skill_name=w.skill
+      where w.tenant_id=$1 and w.user_id=$2 and w.skill<>$3 and w.removed_at is null and not w.paused and coalesce(v.visibility, 'private')='private'
+      and not exists (select 1 from pro_folders f where f.tenant_id=w.tenant_id and f.kind='skill' and f.settings->>'skill_name'=w.skill and not (${S.notTrashed('f')}))`, [T(), String(userId), skill])
+    if (n >= ST.LIMITS.live) { await c.query('rollback'); return null }
+    const r = await change(c)
+    await c.query('commit')
+    return { r }
+  } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
+}
 const caseOf = (r) => ({ id: r.id, skill: r.skill, situation: r.situation, must: r.must, solved: r.solved, hidden: r.hidden, base: r.base, at: r.created_at })
 export const casesOf = async (userId, skill = null) => (await q(`select * from pro_learned_cases where tenant_id=$1 and user_id=$2 and ($3::text is null or skill=$3) order by created_at`, [T(), String(userId), skill])).map(caseOf)
 // everything the decision reads, only what this person sees → study.js have. (light: no company, habit or process — for the test of a changed text)
-export async function haveOf(user, { except = null, light = false } = {}) {
-  const [rows, all] = await Promise.all([liveWays(user.id), casesOf(user.id)]), cases = all.filter((c) => c.id !== except)
-  const ways = await Promise.all(rows.map(async (w) => ({ skill: w.skill, version: w.version, links: w.links, ...D.fieldsFrom((await G.show(w.repo_path, w.default_branch, 'SKILL.md')).toString('utf8')), cases: cases.filter((c) => c.skill === w.skill) })))
+export async function haveOf(user, { except = null, light = false, also = null } = {}) {
+  const [rows, all] = await Promise.all([liveWays(user.id, also), casesOf(user.id)]), cases = all.filter((c) => c.id !== except)
+  const ways = await Promise.all(rows.map(async (w) => ({ skill: w.skill, version: w.version, links: w.links, paused: w.paused, ...D.fieldsFrom((await G.show(w.repo_path, w.default_branch, 'SKILL.md')).toString('utf8')), cases: cases.filter((c) => c.skill === w.skill) })))
   const mine = new Set((await q('select skill from pro_learned_ways where tenant_id=$1 and user_id=$2', [T(), String(user.id)])).map((r) => r.skill))
   const have = { ways, apart: cases.filter((c) => !c.skill).slice(-KEEP.apart), ofCompany: cases.filter((c) => c.skill && !ways.some((w) => w.skill === c.skill)) }
   if (light) return have
@@ -97,9 +114,10 @@ export const findPairs = () => q(`insert into pro_learned_links (tenant_id, user
       join pro_learned_ways y on y.tenant_id=r.tenant_id and y.skill=s.skill and y.user_id=r.user_id and y.removed_at is null and not y.paused and y.links is null
     where r.tenant_id=$1 and not exists (select 1 from pro_learned_ways g where g.tenant_id=r.tenant_id and g.user_id=r.user_id and g.removed_at is null and g.links @> array[r.skill, s.skill])
     group by 1,2,3,4 having count(distinct r.run_id) >= ${ST.LIMITS.together} on conflict do nothing`, [T()])
-// one to work on, for one server; one whose server went away is taken again, twice at most
-export const claimLink = async () => (await q(`update pro_learned_links set state='making', tries=tries+1, updated_at=now() where id = (select id from pro_learned_links
-    where tenant_id=$1 and tries < 3 and (state='found' or (state='making' and updated_at < now() - interval '10 minutes')) order by created_at limit 1 for update skip locked) returning *`, [T()]))[0] || null
+// one to work on, for one server; one whose server went away is taken again, twice at most. One of a person with no learning left today waits,
+// and does not hold up the others
+export const claimLink = async (limit) => (await q(`update pro_learned_links set state='making', tries=tries+1, updated_at=now() where id = (select id from pro_learned_links l
+    where tenant_id=$1 and not exists (select 1 from pro_learned_days d where d.tenant_id=l.tenant_id and d.day=current_date and (d.jobs >= $2 or coalesce((d.people->>l.user_id)::int, 0) >= $3)) and tries < 3 and (state='found' or (state='making' and updated_at < now() - interval '10 minutes')) order by created_at limit 1 for update skip locked) returning *`, [T(), limit, shareOf(limit)]))[0] || null
 export const setLink = async (id, from, set) => {
   const cols = Object.keys(set)
   return (await q(`update pro_learned_links set updated_at=now()${cols.map((k, i) => `, ${k}=$${i + 4}${k === 'checked' ? '::jsonb' : ''}`).join('')} where tenant_id=$1 and id=$2 and state=$3 returning *`, [T(), id, from, ...cols.map((k) => (k === 'checked' ? JSON.stringify(set[k]) : set[k]))]))[0] || null

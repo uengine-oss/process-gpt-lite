@@ -567,6 +567,13 @@ it('LW-23 쓰는 방식이 상한만큼이면 모두 안내에 있고, 더 배�
     assert.deepEqual([(await msg(m.id)).content.learn.state, (await msg(m.id)).content.learn.why], ['noted', 'full'])
     const back = await api(`/api/learned/ways/${encodeURIComponent(mine[0])}`, { do: 'resume' })
     assert.deepEqual([back.status, back.code], [409, 'full'])
+    // LW-64 이전 버전으로 돌아가도 쉬는 방식은 쉰 채이고, 마지막 한 자리에 둘이 동시에 와도 하나만 든다
+    const v = await api(`/api/learned/ways/${encodeURIComponent(mine[0])}`, { do: 'version', v: 1 })
+    assert.deepEqual([v.version, v.paused], [1, true], JSON.stringify(v))
+    ST.LIMITS.live = 11
+    const two = await Promise.all(mine.slice(0, 4).map((x) => api(`/api/learned/ways/${encodeURIComponent(x)}`, { do: 'resume' })))
+    assert.equal(two.filter((x) => x.paused === false).length, 1)
+    assert.equal(two.filter((x) => x.code === 'full').length, 3)
   } finally {
     ST.LIMITS.live = 500
     await q('update pro_learned_ways set removed_at=now() where tenant_id=$1 and skill = any($2)', [T, old])
@@ -809,6 +816,22 @@ it('LW-59 같은 방식을 동시에 저장하면 하나만 되고, 진 쪽은 �
   assert.equal((await api(url, { do: 'version', v: 1 })).status, 200)
   assert.ok(!(await textOf(skill)).includes('갈래 다'))
   assert.deepEqual([(await wayOf(skill)).version, (await wayOf(skill)).writing], [1, null])
+})
+it('LW-63 세 번 못 해 쉬는 방식을 다시 배우면 새 방식을 늘리지 않고 그 방식을 고치며, 저장할 때 다시 켜진다', async () => {
+  const { skill } = await kept('쉬다가 다시 배우는 방식'), t = await room()
+  let m
+  for (let i = 0; i < 3; i++) m = await used(t, 'missed', skill)
+  assert.deepEqual([m.content.wayNotice.kind, (await wayOf(skill)).paused], ['paused', true])
+  const n = (await q('select count(*)::int as n from pro_learned_ways where tenant_id=$1', [T]))[0].n, r = await raise(t, m)
+  assert.deepEqual([r.m.content.learn.kind, r.m.content.learn.skill], ['again', skill])
+  W.situation = `${skill} 일을 하는데 머리글이 두 줄이다`; W.draft = () => ({ ...GOOD, name: '무시', steps: ['머리글을 한 줄로 합친다', '붙인다'] })
+  const d = await drafted(r.m.id)
+  assert.deepEqual([d.state, d.kind, d.name], ['ready', 'again', skill], JSON.stringify(d))
+  assert.equal((await wayOf(skill)).paused, true, '저장하기 전에는 쉰다')
+  assert.equal((await api(learnUrl(r.m.id, '/save'), d)).status, 200)
+  const w = await wayOf(skill)
+  assert.deepEqual([w.paused, w.failures, w.version, (await q('select count(*)::int as n from pro_learned_ways where tenant_id=$1', [T]))[0].n], [false, 0, 2, n])
+  assert.match(await textOf(skill), /머리글을 한 줄로/)
 })
 it('LW-60 고친 글이 폴더에만 쓰이고 멈추면, 다시 저장할 때 이어서 끝낸다', async () => {
   const { skill } = await kept('쓰다가 멈춘 방식'), a = await added(skill, ['하나로 모은다', '갈래 가를 본다'])

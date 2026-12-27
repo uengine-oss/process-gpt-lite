@@ -74,7 +74,7 @@ watch(() => route.query.way, follow)
 </script>
 
 <template>
-  <section v-if="ways.length || loose.length" class="ways" data-no-i18n data-testid="learned-ways">
+  <section v-if="ways.length || loose.length || data?.today?.mine" class="ways" data-no-i18n data-testid="learned-ways">
     <h3>{{ T('배운 방식', 'Learned ways') }} <small>{{ live.length }}</small></h3>
     <p class="cap">{{ T(`더 높은 모델이 해낸 일에서 배운 일하는 순서예요. 켜 두고 쓰는 방식은 ${data.today.live}개까지예요. 아래 사용 횟수는 최근 ${data.days}일 동안의 기록이에요.`, `Steps kept from work a higher model finished. Up to ${data.today.live} can be in use. Counts are for the last ${data.days} days.`) }}</p>
     <p v-if="!data.on" class="cap" data-testid="ways-off">{{ T('회사 관리자가 배우기 기능을 꺼 두었어요. 목록은 볼 수 있지만 배운 방식은 쓰지 않아요.', 'Your company has turned learning off, so they are not used now.') }}</p>
