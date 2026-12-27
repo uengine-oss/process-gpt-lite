@@ -58,7 +58,8 @@ export async function offCalled(user, text) {
   if (!user?.id || !String(text || '').includes('/')) return null
   const rows = await q(`select w.skill, w.removed_at from pro_learned_ways w join pro_skill_visibility v on v.tenant_id=w.tenant_id and v.skill_name=w.skill and v.visibility='private'
     where w.tenant_id=$1 and w.user_id=$2`, [T(), String(user.id)]).catch(() => [])
-  const hit = rows.filter((r) => text.includes(`/${r.skill}`)).sort((a, b) => b.skill.length - a.skill.length)[0]
+  const [name] = rows.length ? await SK.calledSkills(text, rows.map((r) => r.skill)) : []
+  const hit = rows.find((r) => r.skill === name)
   if (!hit) return null
   const on = await learnOn()
   return on && !hit.removed_at ? null : { skill: hit.skill, why: on ? L('거둔 방식이에요', 'it was removed') : L('회사가 배운 방식을 켜지 않았어요', 'the company has learned ways turned off') }

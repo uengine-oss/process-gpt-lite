@@ -397,6 +397,15 @@ export async function learnedOf(userId) {
   const names = (l) => new Set(l.map((r) => r.skill))
   return { all: names(rows), off: names(rows.filter((r) => !on || r.removed_at)), resting: names(rows.filter((r) => r.paused)) }
 }
+// which of these names the text calls by `/<name>`, the longest first. `/견적서-정리` calls that skill, not 「견적서」: a name ends there (no
+// letter of a skill name goes on), and no other skill of the company with a longer name that starts the same is the one called
+export async function calledSkills(text, names) {
+  const t = String(text || ''), ends = (n) => { for (let i = t.indexOf(`/${n}`); i >= 0; i = t.indexOf(`/${n}`, i + 1)) if (!/[\w-]/.test(t[i + 1 + n.length] || '')) return true; return false }
+  const hit = names.filter(ends).sort((a, b) => b.length - a.length)
+  if (!hit.length) return []
+  const all = (await q(`select settings->>'skill_name' as n from pro_folders f where tenant_id=$1 and kind='skill' and strpos($2, '/' || (settings->>'skill_name')) > 0 and ${S.notTrashed('f')}`, [T(), t]).catch(() => [])).map((r) => r.n)
+  return hit.filter((n) => ![...all, ...hit].some((x) => x !== n && x.startsWith(n)))
+}
 // a private skill the author names in chat ("/이름" or the name itself): where their run reads it
 export async function privateSkillFor(user, text) {
   const mine = await q(`select skill_name from pro_skill_visibility where tenant_id=$1 and author_id=$2 and visibility='private'`, [T(), user.id])
@@ -405,7 +414,8 @@ export async function privateSkillFor(user, text) {
   // (not one that is off — ways.js offCalled says so to the person)
   const { all: learned, off } = mine.length ? await learnedOf(user.id) : { all: new Set(), off: new Set() }
   // (the longest name first: `/정산-월말` is not `/정산`)
-  const hit = mine.sort((a, b) => b.skill_name.length - a.skill_name.length).find((r) => (t.includes(`/${r.skill_name}`) || (!learned.has(r.skill_name) && /스킬|skill/i.test(t) && (t.includes(r.skill_name) || t.includes(r.skill_name.replace(/-/g, ' '))))))
+  const called = await calledSkills(t, mine.map((r) => r.skill_name))
+  const hit = mine.find((r) => r.skill_name === called[0]) || mine.sort((a, b) => b.skill_name.length - a.skill_name.length).find((r) => !learned.has(r.skill_name) && /스킬|skill/i.test(t) && (t.includes(r.skill_name) || t.includes(r.skill_name.replace(/-/g, ' '))))
   if (!hit || off.has(hit.skill_name)) return null
   const f = await skillFolder(hit.skill_name)
   if (f) await materialize(f)

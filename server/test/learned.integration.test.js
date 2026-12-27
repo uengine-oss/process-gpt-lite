@@ -200,6 +200,8 @@ after(async () => {
   }
   await fsp.rm(ROOT, { recursive: true, force: true })
   await pool.end()
+  // (a turn's later work — a digest 20 s on — finds no database any more: it waits, and does not fail the file)
+  pool.query = pool.connect = () => new Promise(() => {})
   await (await import('../lib/ontology/store.js')).closeOntology().catch(() => {})
 })
 
@@ -461,11 +463,11 @@ it('LW-20 일하는 중에 올리면 배운 방식은 못 함이고, 낮은 모�
 })
 it('LW-35 이름으로 부른 방식도 일하는 중에 올리면 높은 모델에 가지 않는다. 내 fork가 있어도 같다', async () => {
   const SF = await import('../lib/folders/skillForks.js')
-  const { skill } = await kept('부르고 올리기')
+  const { skill } = await kept('부르고 올리기'), { slug } = await inT(() => SK.skillFolder(skill))
   for (const fork of [false, true]) {
     if (fork) await inT(async () => SF.addSection(await SK.skillFolder(skill), me, '## 더한 줄\n\n합계를 다시 본다'))
     const t = await room(), a = await begin(t, `/${skill} 표를 합쳐 줘`)
-    assert.ok(a.h.message.includes(`'${skill}' 로 처리`) && a.h.message.includes('line "my-fork"') === fork)
+    assert.ok(a.h.message.includes(`'${skill}' 로 처리`) && a.h.message.includes(`folder "${slug}", line "my-fork"`) === fork)
     const view = await until(() => TP.snapshot(me.id, t.id).find((v) => v.raise?.state === 'ready')), n = streams.length
     assert.equal((await api(`/api/threads/${t.id}/raise`, { turnId: view.turnId, from: 'low' })).status, 202)
     const h = await until(() => streams[n])
@@ -664,6 +666,22 @@ it('LW-32 · 33 쉬거나 꺼진 방식은 내 fork 안내에도 없다. 회사�
     assert.deepEqual((await inT(() => skillNames({ skills: [skill] }, me.id))).shared, [skill])
     assert.equal(await inT(() => LW.offCalled(me, `/${skill}`)), null)
   } finally { await company() }
+})
+it('LW-36 거둔 방식과 앞부분이 같은 회사 스킬을 부르면 회사 스킬 그대로다', async () => {
+  const { skillGiven } = await import('../lib/missions.js')
+  const { skill } = await kept('견적서'), firm = (await kept('견적서 정리')).skill, joined = (await kept('견적서정리')).skill
+  await q(`update pro_skill_visibility set visibility='tenant' where tenant_id=$1 and skill_name = any($2)`, [T, [firm, joined]])
+  await q('delete from pro_learned_ways where tenant_id=$1 and skill = any($2)', [T, [firm, joined]])
+  await api(`/api/learned/ways/${encodeURIComponent(skill)}`, { do: 'remove' })
+  for (const name of [firm, joined]) {
+    assert.ok(name.startsWith(skill) && name !== skill)
+    assert.deepEqual(await inT(() => LW.calledIn(me, `/${name} 해 줘`)), { calledWay: null, words: '' })
+    assert.deepEqual(await inT(() => skillGiven(me, name, false)), { own: null, offWay: null, gitSkills: null })
+    const t = await room(), a = await begin(t, `/${name} 해 줘`)
+    assert.ok(a.h.message.includes(`/${name}`) && !a.h.message.includes('거둔 방식이에요'))
+    a.h.answer(); await a.p
+  }
+  assert.match((await inT(() => LW.calledIn(me, `/${skill}로 해 줘`))).words, /거둔 방식이에요/)
 })
 it('LW-34 말로 적은 예약 작업: 부른 방식만 전달하고 세지 않는다. 거둔 방식이면 까닭을 전달한다', async (ctx) => {
   const { runMission } = await import('../lib/missions.js')
