@@ -49,6 +49,9 @@ async function replay(c) {
       const [r] = rec.splice(k, 1)
       if (r.error) throw Object.assign(new Error(r.error === 'timeout' || /timeout/.test(r.error) ? 'judge took over 15000 ms' : r.error), r.error.startsWith('timeout') ? { name: 'TimeoutError' } : {})
       // (an answer recorded for options the code no longer offers, or without one it offers now, is not this code's answer)
+      // (recorded before signing in had a kind of its own — 2026-12-27, browser-agent-keeps-goal: no step here is one, so it weighs nothing;
+      // the next eval/browserGate/live.mjs --record replaces it)
+      if (q === 'first' && !('sign_in' in r.p)) r.p = { ...r.p, sign_in: 0 }
       assert.deepEqual(Object.keys(r.p).sort(), [...keys].sort(), `${c.id} step ${i + 1}: ${q} offers other options than were recorded — record again`)
       return { probabilities: r.p, via: 'llm', model: x.model || 'recorded' }
     }

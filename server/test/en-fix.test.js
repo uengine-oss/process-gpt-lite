@@ -10,6 +10,7 @@
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
+import { buys } from './buyJudge.mjs'
 // (this test's made-up sites run on this machine: the server's browser may open them — lib/privateNet.js)
 process.env.PRO_BROWSER_PRIVATE_ALLOW ??= '127.0.0.1,localhost'
 
@@ -123,13 +124,13 @@ test('panel design: low reasoning effort and room for the thinking on top of the
   assert.ok(seen[1].max_tokens >= 1000, 'the kind call is not capped at 60 tokens')
 })
 
-test('browser: purchase controls and buying goals; "주문 내역" / "My orders" only show orders', () => {
+test('browser: purchase controls and buying goals; "주문 내역" / "My orders" only show orders', async () => {
   for (const t of ['다시 주문하기', 'Order again', 'Reorder', 'Buy again', 'Add to cart', '89,000원 결제하기', 'Pay ₩89,000', 'Place order', 'Checkout']) assert.equal(B.isPurchaseControl(t), true, t)
   for (const t of ['주문 내역', 'My orders', 'Order history', '결제 내역', '로그인', 'Sign in', '확인', 'Verify']) assert.equal(B.isPurchaseControl(t), false, t)
   for (const t of ['89,000원 결제하기', 'Pay ₩89,000', 'Place order']) assert.equal(B.isPaymentControl(t), true, t)
   assert.equal(B.isPaymentControl('Order again'), false)
-  for (const g of ['테스트 상점에서 무선 이어폰을 결제해줘', '테스트 상점에서 한 번 더 결제해줘', '이어폰 주문해 줘', 'Buy the wireless earbuds', 'Reorder my last order', 'Pay for the earbuds']) assert.equal(B.asksToBuy(g), true, g)
-  for (const g of ['테스트 상점에 로그인해서 최근 주문을 알려줘', 'Sign in to the test shop and tell me my latest order', 'Check my order status']) assert.equal(B.asksToBuy(g), false, g)
+  for (const g of ['테스트 상점에서 무선 이어폰을 결제해줘', '테스트 상점에서 한 번 더 결제해줘', '이어폰 주문해 줘', 'Buy the wireless earbuds', 'Reorder my last order', 'Pay for the earbuds']) assert.equal(await buys(B, g), true, g)
+  for (const g of ['테스트 상점에 로그인해서 최근 주문을 알려줘', 'Sign in to the test shop and tell me my latest order', 'Check my order status']) assert.equal(await buys(B, g), false, g)
 })
 
 test('browser summary: always a result first — a refused purchase is listed apart, an empty account gets a plain sentence', () => {

@@ -220,7 +220,7 @@ test('PS-U-06 카드의 이름은 누를 것의 첫 줄 — 파일 행 안의 �
   assert.doesNotMatch(cards[0], /미리보기/)
 })
 
-test('PS-U-07 동작 판정이 오지 않으면 다른 모델에 한 번 — 기본은 앞단 모델이 먼저 · 빠른 모델이 받침(2026-12-04), 예전 방식(PRO_EFFECT_JUDGE_MODEL=fast)은 둘째 시도가 앞단 모델에 · 앞단 모델이 빠른 모델과 같으면 모델을 따로 주지 않는다', async () => {
+test('PS-U-07 동작 판정이 오지 않으면 다른 모델에 한 번 — 기본은 앞단 모델이 먼저 · 빠른 모델이 받침(2026-12-04), 예전 방식(PRO_EFFECT_JUDGE_MODEL=fast)은 둘째 시도가 앞단 모델에 · 앞단 모델이 빠른 모델과 같으면 일하는 모델이 판정한다', async () => {
   const saved = process.env.PRO_LLM_FRONT_MODEL
   try {
     process.env.PRO_LLM_FRONT_MODEL = 'front-model-test'
@@ -229,18 +229,18 @@ test('PS-U-07 동작 판정이 오지 않으면 다른 모델에 한 번 — 기
     const task = { id: 't', byAgent: true, unattended: false, said: ['노트북에 넣어 줘'], sites: NB, stats: {}, notes: [], lastSnap: { title: 'NotebookLM', text: '' } }
     const cards = []
     assert.equal(await BR.effectGate(null, task, { kind: 'press', control: '파일 행', host: 'notebooklm.google.com', url: 'https://notebooklm.google.com/' }, { ask, approve: async (x) => { cards.push(x); return 'approved: do it now' }, policy: {} }), null)
-    assert.deepEqual({ asked, cards: cards.length }, { asked: ['front-model-test', '(judge)'], cards: 0 }, '앞단 모델이 먼저, 답이 없으면 빠른 모델(판정기)')
+    assert.deepEqual({ asked, cards: cards.length }, { asked: ['front-model-test', 'front-model-test'], cards: 0 }, '앞단 모델이 먼저, 바로 실패하면 같은 모델에 한 번 더(browser-late-menu-flicker)')
     // (the way before 2026-12-04 — PRO_EFFECT_JUDGE_MODEL=fast: the fast model first, the front model for the second try)
     process.env.PRO_EFFECT_JUDGE_MODEL = 'fast'
     asked.length = 0
     assert.equal(await BR.effectGate(null, { ...task, effectOk: null, stats: {} }, { kind: 'press', control: '셋째 행', host: 'notebooklm.google.com', url: 'https://notebooklm.google.com/' }, { ask, approve: async () => 'approved: do it now', policy: {} }), null)
     assert.deepEqual(asked, ['(judge)', 'front-model-test'])
     delete process.env.PRO_EFFECT_JUDGE_MODEL
-    // (the front model is the fast one: the same question once more, no model of its own)
+    // (the front model is the fast one: the model that does the work judges — never off because two roles have one name; 2026-12-27)
     process.env.PRO_LLM_FRONT_MODEL = config.llm.fastModel
     asked.length = 0
     await BR.effectGate(null, { ...task, effectOk: null, stats: {} }, { kind: 'press', control: '다른 행', host: 'notebooklm.google.com', url: 'https://notebooklm.google.com/' }, { ask, approve: async () => 'approved: do it now', policy: {} })
-    assert.deepEqual(asked, ['(judge)', '(judge)'])
+    assert.deepEqual(asked, [config.llm.model, config.llm.model])
   } finally { delete process.env.PRO_EFFECT_JUDGE_MODEL; if (saved === undefined) delete process.env.PRO_LLM_FRONT_MODEL; else process.env.PRO_LLM_FRONT_MODEL = saved }
 })
 

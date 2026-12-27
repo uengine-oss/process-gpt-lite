@@ -39,7 +39,7 @@ const judge = await new Promise((r) => {
       if (keys.includes('irreversible')) {
         effects.push({ control, state })
         p = /공유/.test(control) ? { send: 0.92 } : /주문/.test(control) ? { shop: 0.92 } : { look: 0.9 }
-      } else p = keys.includes('login_needed') ? { ok: 1 } : keys.includes('none') ? { none: 1 } : keys.includes('new') ? { new: 1 } : { [keys.at(-1) || 'other']: 1 }
+      } else p = keys.includes('buy') ? { buy: /주문해/.test(state) ? 1 : 0, no: /주문해/.test(state) ? 0 : 1 } : keys.includes('login_needed') ? { ok: 1 } : keys.includes('none') ? { none: 1 } : keys.includes('new') ? { new: 1 } : { [keys.at(-1) || 'other']: 1 }
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ probabilities: p, model: 'scripted' }))
     })
   })
