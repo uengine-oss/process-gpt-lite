@@ -160,6 +160,17 @@ test('LW-47 따로 둔 사례가 같은 일로 다시 오면 함께 일반화한
   assert.deepEqual([r.out, r.alike.length, have.apart.length, have.ways[0].cases.length], ['ready', 1, 0, 2])
   assert.ok(allHold(have))
 })
+test('LW-67 따로 둔 사례가 많아도 한 방식의 글은 여덟 건까지에서 쓰고 나머지는 따로 남는다. 회사 스킬은 최근 여덟 건으로 확인한다', async () => {
+  const have = blank()
+  have.apart = Array.from({ length: 12 }, (_, i) => ({ id: `k${i}`, situation: '정산 일', must: [`[조건${i}] 한다`], solved: { steps: [`[조건${i}]`], stuck: [] }, hidden: false }))
+  const r = await learn(have, world({ decide: () => ({ do: 'new', to: [], alike: have.apart.map((_, i) => `K${i + 1}`), why: '' }), write: () => form('정산', ['합계', 5, 6, 7, 8, 9, 10, 11].map((x) => (x === '합계' ? x : `조건${x}`))) }), '정산', ['합계'])
+  assert.equal(r.out, 'ready', JSON.stringify(r))
+  assert.deepEqual([r.alike.length, have.ways[0].cases.length, have.apart.length], [7, 8, 5])
+  const co = { ...blank(), company: [{ skill: '회사-정산', description: '정산 일을 할 때' }], companyText: '연다', ofCompany: Array.from({ length: 30 }, (_, i) => ({ id: `f${i}`, skill: '회사-정산', situation: '정산 일', must: ['연다'], solved: {}, hidden: false })) }
+  const w = world({ decide: () => ({ do: 'add', to: ['C1'], alike: [], why: '' }) }), f = await learn(co, w, '정산', ['합계'], { kind: 'fork', skill: '회사-정산' })
+  assert.deepEqual([f.out, f.kind], ['ready', 'fork'], JSON.stringify(f))
+  assert.ok(f.calls < 50, String(f.calls))
+})
 test('LW-48 한 번에 부르는 모델 호출은 상한을 넘지 않고, 넘기 전에 멈추면 아무것도 바뀌지 않는다', async () => {
   const have = blank(), w = world()
   for (const x of ['가가', '나나', '다다', '라라']) await learn(have, w, '정산', [x])

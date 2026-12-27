@@ -167,6 +167,8 @@ const told = (g) => [...g.broken.filter((b) => !b.hidden).map((b) => (b.kind ===
   ...(g.broken.some((b) => b.hidden) ? [`${g.broken.filter((b) => b.hidden).length} case(s) you were not shown got worse: the text has become too narrow, or lost a step it had.`] : [])]
 // The cases held back from the writer: those the way already handled without a change (never shown to any writer), then others by a fixed order,
 // until two in five are. With one or two earlier cases all are shown.
+// (a company skill's cases are never let go for being many: the latest ones are what a new section is tested on)
+const ofSkill = (have, skill) => (have.ofCompany || []).filter((c) => c.skill === skill).slice(-LIMITS.cases)
 export function holdBack(cases) {
   const n = Math.floor(cases.length * LIMITS.held), out = new Set(cases.filter((c) => c.hidden).map((c) => c.id))
   for (const c of [...cases].sort((a, b) => sha(a.id).localeCompare(sha(b.id)))) if (out.size < n) out.add(c.id)
@@ -216,7 +218,7 @@ export async function study({ job, known, have, used = { kind: 'new' }, read, fo
     // a company skill: what is added goes to this person's fork (and from there to its owner as a candidate, spec skill-lifecycle)
     if (decided.do === 'add' && target.type === 'skill') {
       if (!forks) return end({ out: 'skip', why: 'no_fork', decided })
-      const before = await read(target.skill), cases = holdBack((have.ofCompany || []).filter((c) => c.skill === target.skill))
+      const before = await read(target.skill), cases = holdBack(ofSkill(have, target.skill))
       return end(await settle('fork', target.skill, { before, cases: cases.filter((c) => !c.hidden) }, (after) => gate({ target: target.skill, before: { body: before }, after: { body: `${before}\n\n${after.body}` }, cases, fresh }, opts)))
     }
     let split = null
@@ -235,7 +237,8 @@ export async function study({ job, known, have, used = { kind: 'new' }, read, fo
       split = { from: w.skill, why: r.why, checked: r.checked }
     }
     const beside = split && ways.find((x) => x.skill === split.from)
-    const apart = decided.alike, held = holdBack(apart)
+    // (with this one, no more than a way's text is written from; the rest stay apart)
+    const apart = decided.alike.slice(-(LIMITS.cases - 1)), held = holdBack(apart)
     const r = await settle('new', null, { apart: held.filter((c) => !c.hidden), ...(beside ? { besides: `${beside.skill} — ${beside.description}` } : {}) }, (after, called) => gate({ target: called, after, cases: held, fresh, ways }, opts))
     return end({ ...r, alike: r.out === 'skip' ? [] : apart.map((c) => c.id), decided: split ? { ...decided, split: { from: split.from, why: split.why } } : decided, checked: r.checked || split?.checked })
   } catch (e) {
@@ -246,7 +249,7 @@ export async function study({ job, known, have, used = { kind: 'new' }, read, fo
 // the person changed the text: the same gate over what they wrote
 export async function recheck({ kind, skill, fields, fresh, have, alike = [], before = null }, { ask = chatJson, model, beat } = {}) {
   const m = meter(ask), opts = { ask: m.ask, model, beat }, w = have.ways.find((x) => x.skill === skill)
-  const g = kind === 'fork' ? await gate({ target: skill, before: { body: before }, after: { body: `${before}\n\n${fields.body}` }, cases: holdBack((have.ofCompany || []).filter((c) => c.skill === skill)), fresh }, opts)
+  const g = kind === 'fork' ? await gate({ target: skill, before: { body: before }, after: { body: `${before}\n\n${fields.body}` }, cases: holdBack(ofSkill(have, skill)), fresh }, opts)
     : kind === 'again' ? await gate({ target: skill, before: w, after: fields, cases: holdBack(w.cases), fresh, ways: have.ways }, opts)
       : await gate({ target: skill, after: fields, cases: holdBack(have.apart.filter((c) => alike.includes(c.id))), fresh, ways: have.ways }, opts)
   return { ...g, sha: sha(fields.description, fields.body), calls: m.calls }

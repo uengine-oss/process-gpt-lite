@@ -535,14 +535,14 @@ it('LW-21 회사가 배우기를 켜지 않았으면 묻지도, 배운 방식을
     assert.equal((await runsOf(skill)).length, 0)
     // LW-66 끄기 전에 나온 물음과 초안: 모델을 부르지 않고 까닭을 보인다
     await company()
-    W = W0(); W.draft = () => ({ ...GOOD, name: `끈 뒤 저장 ${crypto.randomBytes(2).toString('hex')}` })
+    W = W0(); W.draft = () => ({ ...GOOD, name: '끈 뒤 저장' })
     const asked = (await raisedAnswer(await room())).m, made = (await raisedAnswer(await room())).m, d = await drafted(made.id)
     await company({ learn: false })
     W.calls = []
     const no = [await api(learnUrl(asked.id, '/draft'), {}), await api(learnUrl(made.id, '/save'), d)]
     assert.deepEqual(no.map((x) => [x.status, x.code]), [[409, 'learn_off'], [409, 'learn_off']])
     assert.equal(W.calls.length, 0)
-    assert.equal((await api(learnUrl(made.id, '/draft'))).state, 'ready', '초안은 남는다')
+    assert.equal((await api(learnUrl(made.id, '/draft'))).state, 'ready', JSON.stringify([d, (await msg(made.id)).content.learn]))
     const l = await api('/api/learned/ways')
     assert.equal(l.on, false)
     assert.ok(l.ways.some((w) => w.skill === skill))
