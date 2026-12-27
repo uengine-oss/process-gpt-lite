@@ -124,6 +124,12 @@ test('F-LW-02 390px 밤 화면 · 맞는지 먼저 묻기, 초안 실패, 괜찮
   await p.reload() // 초안은 그대로 있다
   await p.locator('.seg button').nth(1).click()
   await expect(p.getByTestId('learn-body')).toHaveValue(/겹친 행/, { timeout: 20_000 })
+  // 저장하다 서버가 멈췄다: 고친 초안이 다시 열리고 저장할 수 있다(LW-28)
+  await W.S.q(`update pro_learned_drafts set state='saving', body = body || E'\\n내가 고친 줄', updated_at = now() - interval '5 minutes' where tenant_id='learn-ui'`)
+  await p.reload()
+  await p.locator('.seg button').nth(1).click()
+  await expect(p.getByTestId('learn-body')).toHaveValue(/내가 고친 줄/, { timeout: 20_000 })
+  await expect(p.getByTestId('learn-save')).toBeEnabled()
   await p.getByTestId('learn-drop').click()
   await expect(card).toHaveCount(0)
   expect((await W.S.q(`select 1 from pro_learned_drafts where tenant_id='learn-ui'`)).length).toBe(0)

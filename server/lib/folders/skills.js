@@ -393,8 +393,12 @@ export async function privateSkillFor(user, text) {
   const mine = await q(`select skill_name from pro_skill_visibility where tenant_id=$1 and author_id=$2 and visibility='private'`, [T(), user.id])
   const t = String(text || '')
   // (a way learned from a raise is offered to the model instead — lib/learned/ways.js: only its own `/<name>` call finds it here)
-  const learned = new Set(mine.length ? (await q('select skill from pro_learned_ways where tenant_id=$1 and user_id=$2', [T(), String(user.id)]).catch(() => [])).map((r) => r.skill) : [])
-  const hit = mine.find((r) => t.includes(`/${r.skill_name}`) || (!learned.has(r.skill_name) && /스킬|skill/i.test(t) && (t.includes(r.skill_name) || t.includes(r.skill_name.replace(/-/g, ' ')))))
+  const ways = mine.length ? await q('select skill, removed_at from pro_learned_ways where tenant_id=$1 and user_id=$2', [T(), String(user.id)]).catch(() => []) : []
+  const learned = new Set(ways.map((r) => r.skill))
+  // (not one put away, and none while the company has learning off — ways.js offCalled says so to the person)
+  const on = ways.length > 0 && !!(await (await import('../raise/ladder.js')).raiseOn(T()).catch(() => null))?.learn
+  const off = new Set(ways.filter((r) => !on || r.removed_at).map((r) => r.skill))
+  const hit = mine.find((r) => !off.has(r.skill_name) && (t.includes(`/${r.skill_name}`) || (!learned.has(r.skill_name) && /스킬|skill/i.test(t) && (t.includes(r.skill_name) || t.includes(r.skill_name.replace(/-/g, ' '))))))
   if (!hit) return null
   const f = await skillFolder(hit.skill_name)
   if (f) await materialize(f)

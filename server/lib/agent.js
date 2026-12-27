@@ -1405,6 +1405,10 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
   // first good run the chat asks once more whether to share it
   // (attached files go along: the skill's run reads them like any other turn's attachments)
   const ownSkill = !generationPending(threadId) ? await privateSkillFor(user, text).catch(() => null) : null
+  const offWay = !ownSkill && !generationPending(threadId) ? await LW.offCalled(user, text).catch(() => null) : null
+  if (offWay) {
+    return delegate({ user, session, threadId, onDelta, text: `${text.replace(`/${offWay.skill}`, '').trim() || text}\n\n${L(`(배운 방식 '${offWay.skill}' 은(는) 지금 쓰지 않아요 — ${offWay.why}. 그 방식 없이 처리하고, 답의 첫 줄에 이 까닭을 알려 주세요)`, `(The learned way '${offWay.skill}' is not in use — ${offWay.why}. Do this without it, and say so in the first line of the answer)`)}` })
+  }
   if (ownSkill) {
     // (the author's own fork of it, in use: the fork is what they follow — read through folder_read, wherever the agent runs)
     const ownFork = (await SF.inUse(user, { max: 50 }).catch(() => [])).find((f) => f.skill === ownSkill.name)

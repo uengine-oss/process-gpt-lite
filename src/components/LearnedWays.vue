@@ -73,7 +73,7 @@ watch(() => route.query.way, follow)
             <template v-if="known(w) >= ENOUGH">
               <p><b>{{ T(`결과를 아는 ${known(w)}번 가운데 ${w.did}번 해냈어요`, `Done in ${w.did} of ${known(w)} runs with a known result`) }}</b></p>
               <dl><div><dt>{{ T('배우기 전 · 높은 모델 1번', 'Before · one run, higher model') }}</dt><dd>{{ usd(w.before) }}</dd></div><div><dt>{{ T('배운 뒤 · 1번 평균', 'Since · average run') }}</dt><dd>{{ usd(w.after) }}</dd></div></dl>
-              <p class="fine">{{ T('배우기 전 비용은 배운 그 한 번의 비용이에요. 일마다 크기가 달라 꼭 맞는 비교는 아니에요.', 'The cost before is of the one run it was learned from. Jobs differ in size, so this is not an exact comparison.') }}</p>
+              <p class="fine">{{ T('배우기 전 비용은 배운 그 한 번의 비용이에요. 그 앞에서 평소 모델이 쓴 비용은 빠져 있어, 아낀 비용은 실제보다 적게 보일 수 있어요. 일마다 크기도 달라요.', 'The cost before is of the one run it was learned from. What the usual model spent before it is left out, so the saving may look smaller than it is. Jobs differ in size, too.') }}</p>
             </template>
             <p v-else class="fine">{{ T(`결과를 아는 일이 ${ENOUGH}번이 되면 앞뒤를 견줘 보여 드려요. 지금은 ${known(w)}번이에요.`, `Before and after are compared once ${ENOUGH} results are known. Now: ${known(w)}.`) }}</p>
           </div>

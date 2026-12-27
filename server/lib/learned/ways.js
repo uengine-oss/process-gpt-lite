@@ -24,7 +24,7 @@ import * as D from './draft.js'
 
 const T = () => config.tenantId
 export const IN_TURN = 10, REST_AT = 3, ASK_AT = 2, SHARE_AT = 3, WATCH = "interval '24 hours'"
-const STUCK_MS = 150_000, TRIES = 20 // (drafting and saving one answer's way call models: at most so many times)
+const STUCK_MS = 240_000, TRIES = 20 // (drafting and saving one answer's way call models: at most so many times)
 const err = (status, message, code, data = {}) => Object.assign(new Error(message), { status, code, data })
 export const learnOn = async () => !!(await raiseOn(T()))?.learn
 
@@ -47,6 +47,16 @@ export async function turnNote(user, { called = null } = {}) {
       where w.tenant_id=$1 and w.user_id=$2 and w.removed_at is null and (not w.paused or w.skill=$3)
       order by (w.skill = coalesce($3,'')) desc, coalesce(w.last_used_at, w.created_at) desc limit $4`, [T(), String(user.id), called, IN_TURN])
   return rows.length ? { text: noteOf(rows, called), ways: rows.map(({ skill, slug, version }) => ({ skill, slug, version })) } : none
+}
+// a way called by `/<name>` that is not to be used: put away, or the company has learning off → its name and why
+export async function offCalled(user, text) {
+  if (!user?.id || !String(text || '').includes('/')) return null
+  const rows = await q(`select w.skill, w.removed_at from pro_learned_ways w join pro_skill_visibility v on v.tenant_id=w.tenant_id and v.skill_name=w.skill and v.visibility='private'
+    where w.tenant_id=$1 and w.user_id=$2`, [T(), String(user.id)]).catch(() => [])
+  const hit = rows.filter((r) => text.includes(`/${r.skill}`)).sort((a, b) => b.skill.length - a.skill.length)[0]
+  if (!hit) return null
+  const on = await learnOn()
+  return on && !hit.removed_at ? null : { skill: hit.skill, why: on ? L('거둔 방식이에요', 'it was removed') : L('회사가 배운 방식을 켜지 않았어요', 'the company has learned ways turned off') }
 }
 // the words the model gets (eval/learnedWays measures these same words)
 export function noteOf(rows, called = null) {
@@ -172,7 +182,8 @@ export async function answer(user, msgId, said) {
   return { state: (x || m).content.learn.state }
 }
 
-const seenDraft = (d) => d && ({ state: ['making', 'saving'].includes(d.state) && Date.now() - new Date(d.updated_at) > STUCK_MS ? 'failed' : d.state, kind: d.kind, skill: d.skill, name: d.name, description: d.description, body: d.body, marks: d.marks })
+// (the server went away: a draft half made is failed, one half saved is still here as the person left it — to be saved again)
+const seenDraft = (d) => d && ({ state: ['making', 'saving'].includes(d.state) && Date.now() - new Date(d.updated_at) > STUCK_MS ? (d.state === 'saving' ? 'ready' : 'failed') : d.state, kind: d.kind, skill: d.skill, name: d.name, description: d.description, body: d.body, marks: d.marks })
 export async function draftOf(user, msgId) {
   const [d] = await q('select * from pro_learned_drafts where tenant_id=$1 and msg_id=$2 and user_id=$3', [T(), msgId, String(user.id)])
   return seenDraft(d) || null
@@ -180,7 +191,7 @@ export async function draftOf(user, msgId) {
 const setDraft = async (msgId, user, from, set) => {
   const cols = Object.keys(set)
   const [d] = await q(`update pro_learned_drafts set updated_at=now()${['making', 'saving'].includes(set.state) ? ', tries = tries + 1' : ''}${cols.map((k, i) => `, ${k}=$${i + 5}${k === 'marks' ? '::jsonb' : ''}`).join('')}
-    where tenant_id=$1 and msg_id=$2 and user_id=$3 and (state = any($4) or (state in ('making','saving') and updated_at < now() - interval '${STUCK_MS / 1000} seconds')) returning *`,
+    where tenant_id=$1 and msg_id=$2 and user_id=$3 and (state = any($4) or (state='${set.state === 'saving' || from.includes('saving') ? 'saving' : 'making'}' and updated_at < now() - interval '${STUCK_MS / 1000} seconds')) returning *`,
   [T(), msgId, String(user.id), from, ...cols.map((k) => (k === 'marks' ? JSON.stringify(set[k]) : set[k]))])
   return d || null
 }
@@ -206,7 +217,7 @@ export async function makeDraft(user, msgId, { ask } = {}) {
   const m = await owned(user, msgId), l = m.content.learn
   if (l.cannot) throw err(409, L('이 서버에서는 내 fork 를 쓸 수 없어 회사 스킬에 고칠 점을 저장하지 못해요.', 'Forks are not available on this server, so changes to a company skill cannot be kept.'), 'no_fork')
   if (!['offer', 'draft'].includes(l.state)) throw err(409, L('이미 정했어요.', 'Already decided.'), 'decided')
-  const [made] = await q(`insert into pro_learned_drafts (tenant_id,msg_id,user_id,kind,skill,state,run_id) values ($1,$2,$3,$4,$5,'making',$6) on conflict do nothing returning *`,
+  const [made] = await q(`insert into pro_learned_drafts (tenant_id,msg_id,user_id,kind,skill,state,run_id,tries) values ($1,$2,$3,$4,$5,'making',$6,1) on conflict do nothing returning *`,
     [T(), msgId, String(user.id), l.kind, l.skill || null, m.content.raise.run || null])
   if (!made) await spent(msgId, user)
   const d = made || await setDraft(msgId, user, ['failed'], { state: 'making' })
@@ -230,6 +241,8 @@ export async function save(user, msgId, given = {}, { ask } = {}) {
   if (!had) throw err(404, L('초안이 없어요.', 'There is no draft.'), 'none')
   if (!fields.name) throw err(400, L('이름은 글자와 숫자로 적어 주세요(띄어쓰기는 -로 바뀌어요).', 'Use letters and digits for the name (spaces become -).'), 'name')
   if (!fields.body || (had.kind !== 'fork' && !fields.description)) throw err(400, L('언제 쓰는지와 순서를 적어 주세요.', 'Say when to use it and the steps.'), 'empty')
+  // (a save cut short may have made it already, under the name it had then: this answer goes on with that one)
+  if (had.kind === 'new') { const [w] = await q('select skill from pro_learned_ways where tenant_id=$1 and user_id=$2 and msg_id=$3', [T(), String(user.id), msgId]); if (w) fields.name = w.skill }
   await spent(msgId, user)
   const d = await setDraft(msgId, user, ['ready', 'blocked'], { ...fields, state: 'saving' })
   if (!d) throw err(409, L('저장하는 중이에요.', 'It is being saved.'), 'busy')
@@ -303,8 +316,9 @@ async function keepAgain(user, d, fields) {
   const w = await rowOf(d.skill, user.id)
   if (!w) throw err(404, L('배운 방식을 찾지 못했어요.', "Couldn't find that way."), 'none')
   const f = await writeWay(user, d.skill, D.markdown({ ...fields, name: d.skill }))
-  const v = Math.max(w.version, ...w.versions.map((x) => x.v)) + 1
-  await q(`update pro_learned_ways set version=$3, versions = versions || $4::jsonb, paused=false, failures=0, since=now() where tenant_id=$1 and skill=$2`, [T(), d.skill, v, JSON.stringify([await versionRow(f, v, d.run_id)])])
+  // (a save cut short after it wrote its version: the same run's version goes on, not one more)
+  const had = d.run_id && w.versions.find((x) => x.run === d.run_id), v = had?.v || Math.max(w.version, ...w.versions.map((x) => x.v)) + 1
+  await q(`update pro_learned_ways set version=$3, versions = (select coalesce(jsonb_agg(x), '[]'::jsonb) from jsonb_array_elements(versions) x where (x->>'v')::int <> $3) || $4::jsonb, paused=false, failures=0, since=now() where tenant_id=$1 and skill=$2`, [T(), d.skill, v, JSON.stringify([await versionRow(f, v, d.run_id)])])
   return d.skill
 }
 async function keepInFork(user, d, fields) {
