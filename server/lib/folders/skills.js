@@ -136,10 +136,15 @@ export async function ensureSkillFolder(name, { fromDir, author, cards = true } 
 
 // a skill's name as its folder name is matched (case, '-' '_' and spaces aside)
 export const nameKey = (n) => String(n || '').normalize('NFC').toLowerCase().replace(/[\s_-]+/g, '-')
-// the skills a person can see in the folder screen: shared ones, and their own private ones
-export async function listSkills(user) {
+// the names installed for the company: the skill folders on disk and tenant_skills (a skill folder's row comes when it is first opened)
+async function companyNames() {
   const names = new Set((await fs.readdir(path.dirname(installedDir('x'))).catch(() => [])).filter((n) => !n.startsWith('.')))
   for (const r of await q('select skill_name from tenant_skills where tenant_id=$1', [T()])) names.add(r.skill_name)
+  return names
+}
+// the skills a person can see in the folder screen: shared ones, and their own private ones
+export async function listSkills(user) {
+  const names = await companyNames()
   const vis = await q('select * from pro_skill_visibility where tenant_id=$1', [T()])
   for (const v of vis) names.add(v.skill_name)
   const folders = new Map((await q(`select f.*, (select count(*) from pro_folder_variations v where v.folder_id=f.id and v.status in ('open','ready','conflicted'))::int as live
@@ -404,6 +409,7 @@ export async function calledSkills(text, names) {
   const hit = names.filter(ends).sort((a, b) => b.length - a.length)
   if (!hit.length) return []
   const all = (await q(`select settings->>'skill_name' as n from pro_folders f where tenant_id=$1 and kind='skill' and strpos($2, '/' || (settings->>'skill_name')) > 0 and ${S.notTrashed('f')}`, [T(), t]).catch(() => [])).map((r) => r.n)
+  for (const n of await companyNames().catch(() => [])) if (t.includes(`/${n}`)) all.push(n)
   return hit.filter((n) => ![...all, ...hit].some((x) => x !== n && x.startsWith(n)))
 }
 // a private skill the author names in chat ("/이름" or the name itself): where their run reads it

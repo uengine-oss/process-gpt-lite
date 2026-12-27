@@ -368,8 +368,10 @@ export function inScheduleTenant(s, fn) {
 export async function skillGiven(user, skill, cli) {
   // (a learned way that is put away, or off for the company: whichever agent runs it does without it and says so)
   const offWay = await import('./learned/ways.js').then((LW) => LW.offCalled(user, `/${skill}`)).catch(() => null)
-  if (offWay) return { own: null, offWay, gitSkills: null }
-  const own = cli ? null : await privateSkillFor(user, `/${skill}`).catch(() => null)
+  if (offWay?.skill === skill) return { own: null, offWay, gitSkills: null }
+  // (by its whole name: one whose name only starts the same is another skill)
+  const mine = cli ? null : await privateSkillFor(user, `/${skill}`).catch(() => null)
+  const own = mine?.name === skill ? mine : null
   // cli-agent installs only the skills of its own skill folders (SKILLS_DIRS: one tenant's, set when it
   // starts), and a private skill's copy is in deepagents' workspace: the run takes this tenant's skill —
   // private or shared — from its skill folder's repository instead (cli-agent's git_skills), and only it

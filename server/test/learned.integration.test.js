@@ -195,7 +195,7 @@ after(async () => {
   server.close()
   if (up) {
     if (threads.length) await q('delete from pro_threads where id = any($1)', [threads])
-    for (const t of ['pro_model_retry', 'pro_model_retry_settings', 'pro_model_consents', 'pro_learned_ways', 'pro_learned_drafts', 'pro_skill_visibility', 'pro_billing_usage', 'pro_folders', 'users']) await q(`delete from ${t} where tenant_id=$1`, [T]).catch((e) => console.log('cleanup', t, e.message))
+    for (const t of ['pro_model_retry', 'pro_model_retry_settings', 'pro_model_consents', 'pro_learned_ways', 'pro_learned_drafts', 'pro_skill_visibility', 'pro_billing_usage', 'pro_folders', 'tenant_skills', 'users']) await q(`delete from ${t} where tenant_id=$1`, [T]).catch((e) => console.log('cleanup', t, e.message))
     await q('delete from tenants where id=$1', [T]).catch(() => {})
   }
   await fsp.rm(ROOT, { recursive: true, force: true })
@@ -673,7 +673,10 @@ it('LW-36 거둔 방식과 앞부분이 같은 회사 스킬을 부르면 회사
   await q(`update pro_skill_visibility set visibility='tenant' where tenant_id=$1 and skill_name = any($2)`, [T, [firm, joined]])
   await q('delete from pro_learned_ways where tenant_id=$1 and skill = any($2)', [T, [firm, joined]])
   await api(`/api/learned/ways/${encodeURIComponent(skill)}`, { do: 'remove' })
-  for (const name of [firm, joined]) {
+  // (설치만 되어 폴더 행이 아직 없는 회사 스킬)
+  const bare = '견적서검토'
+  await q('insert into tenant_skills (tenant_id, skill_name, owner_id) values ($1,$2,$3)', [T, bare, me.id])
+  for (const name of [firm, joined, bare]) {
     assert.ok(name.startsWith(skill) && name !== skill)
     assert.deepEqual(await inT(() => LW.calledIn(me, `/${name} 해 줘`)), { calledWay: null, words: '' })
     assert.deepEqual(await inT(() => skillGiven(me, name, false)), { own: null, offWay: null, gitSkills: null })
@@ -682,6 +685,17 @@ it('LW-36 거둔 방식과 앞부분이 같은 회사 스킬을 부르면 회사
     a.h.answer(); await a.p
   }
   assert.match((await inT(() => LW.calledIn(me, `/${skill}로 해 줘`))).words, /거둔 방식이에요/)
+})
+it('LW-37 「구성원」에게 연 방식을 거두면 배운 사람의 안내에서만 빠진다', async () => {
+  const { skill } = await kept('구성원에게 연 방식'), f = await inT(() => SK.skillFolder(skill))
+  await q(`update pro_folders set settings = settings || '{"skill_audience":"members"}' where id=$1`, [f.id])
+  await q(`insert into pro_folder_members (folder_id, principal_type, principal_id, role, added_by) values ($1,'user',$2,'runner',$3)`, [f.id, other.id, me.id])
+  const mine = () => inT(async () => (await LW.turnNote(me)).ways.some((w) => w.skill === skill))
+  assert.equal(await mine(), true)
+  await api(`/api/learned/ways/${encodeURIComponent(skill)}`, { do: 'remove' })
+  assert.equal(await mine(), false)
+  assert.ok((await inT(() => SK.memberSkillsNote(other))).skills.some((s) => s.name === skill))
+  assert.ok(!(await inT(() => SK.memberSkillsNote(me))).skills.some((s) => s.name === skill))
 })
 it('LW-34 말로 적은 예약 작업: 부른 방식만 전달하고 세지 않는다. 거둔 방식이면 까닭을 전달한다', async (ctx) => {
   const { runMission } = await import('../lib/missions.js')
