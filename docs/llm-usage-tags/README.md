@@ -32,6 +32,7 @@ Process GPT Lite 는 모델을 부를 때마다 그 호출이 **어디에 쓰였
 | `team_feed` | 대화방 새 글 지켜보기(팀 도움) | team |
 | `push_answer` | 알림의 답 단추로 이어 가는 턴 | chat |
 | `pdf_pages` | 그림으로 된 PDF 쪽 읽기(작업 파드 포함) | chat |
+| `video_read` | 첨부 영상 읽기(작업 파드 포함) | chat |
 | `goals_draft` | 프로젝트 「목표 정하기」의 첫 읽기와 정리 | chat |
 | `browser_step` | 브라우저가 하는 프로세스 단계 | browser |
 | `local_agent_step` · `pc_screen_read` | 내 PC 에이전트 단계 · PC 화면 읽기 판정 | local_agent |

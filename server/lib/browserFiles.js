@@ -51,7 +51,7 @@ function cardCandidate(m, user) {
   // (a 「내 PC」 run's card — lib/localAgents/chat.js fileCards: its published copy, by its address or private key)
   // (at: when the card came — two files of one name in a conversation, a person's upload and the AI's new versions of it, are told apart
   // by it: lib/officeOpen.js versions)
-  return { id: `card:${m.id}`, name, size: Number(c.size) || 0, ...(m.created_at ? { at: new Date(m.created_at).toISOString() } : {}), from: m.role === 'user' ? 'chat' : c.mailAtt || c.gmailAtt ? 'mail' : c.localRun ? 'local' : 'artifact', src: { card: m.id, path: c.path || '', url: c.url || '', key: c.key || '', ...(c.private?.key ? { private: c.private.key } : {}),
+  return { id: `card:${m.id}`, name, size: Number(c.size) || 0, ...(m.created_at ? { at: new Date(m.created_at).toISOString() } : {}), from: m.role === 'user' ? 'chat' : c.mailAtt || c.gmailAtt ? 'mail' : c.localRun ? 'local' : 'artifact', src: { card: m.id, path: c.path || '', url: c.url || '', key: c.key || '', ...(c.private?.key ? { private: c.private.key } : {}), ...(c.video?.upload ? { video: c.video } : {}),
     ...(c.localRun?.path ? { local: { folder: String(c.localRun.folder || ''), path: String(c.localRun.path) } } : {}) } }
 }
 
@@ -274,7 +274,7 @@ const FILE_JUDGE_MS = 12000
 // A candidate as one of the task's files (what attach_file uses): where its bytes are, never a public address for a page
 export function asTaskFile(c) {
   return { name: c.name, cid: c.id, ...(c.size ? { size: c.size } : {}), from: c.from, ...(c.src?.private ? { private: { key: c.src.private } } : {}), ...(c.src?.path ? { path: c.src.path } : {}), ...(c.src?.key ? { key: c.src.key } : {}), ...(c.src?.url ? { url: c.src.url } : {}),
-    ...(c.src?.stream ? { stream: c.src.stream } : {}),
+    ...(c.src?.stream ? { stream: c.src.stream } : {}), ...(c.src?.video ? { video: c.src.video } : {}),
     ...(c.src?.slug ? { folder: { slug: c.src.slug, path: c.src.path } } : {}), ...(c.src?.share ? { share: c.src.share } : {}) }
 }
 // The bytes of a folder file or a share, read as the person (the room's own cards go by their workspace path or storage key —

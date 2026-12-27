@@ -5268,6 +5268,14 @@ export async function localCopy(f, userId = null) {
     await fs.promises.writeFile(file, (await P.bytes(f.private.key)).buf, { mode: 0o600 })
     return { file, done: () => TD.dropTemp(dir) }
   }
+  // a long video kept in its parts (lib/bigUpload.js): a card's {owner, upload}, or this turn's own attachment (the upload's id)
+  const video = typeof f.video === 'string' ? { owner: userId, upload: f.video } : f.video
+  if (video?.upload && video.owner) {
+    const dir = await TD.makeTemp('pro-attach-')
+    const file = path.join(dir, path.basename(String(f.name || 'file')) || 'file')
+    try { await (await import('./bigUpload.js')).toFile(video.owner, video.upload, file) } catch (e) { await TD.dropTemp(dir); throw e }
+    return { file, done: () => TD.dropTemp(dir) }
+  }
   // a folder's file or a teammate's share: read as the person, into a private temporary folder
   const own = userId && (f.folder || f.share) ? await BF.bytesOf({ id: userId }, f) : null
   if (own) {

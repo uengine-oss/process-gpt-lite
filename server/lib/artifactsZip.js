@@ -119,6 +119,7 @@ export async function sizeOf(src) {
     const n = r?.ok ? Number(r.headers.get('content-length')) : NaN
     return Number.isFinite(n) && n >= 0 ? n : null
   }
+  if (src.kind === 'parts') return (await import('./bigUpload.js')).about(src.owner, src.upload).then((x) => x.size, () => null)
   if (src.kind === 'file') {
     const st = await fsp.lstat(src.path).catch(() => null)
     return st?.isFile() ? st.size : null
@@ -166,6 +167,7 @@ function storageStream(bucket, key, size, range = null) {
 export async function openOf(src, size, range = null) {
   if (src.kind === 'git') return gitStream(src.repo, src.sha, size, range)
   if (src.kind === 'storage') return storageStream(src.bucket, src.key, size, range)
+  if (src.kind === 'parts') return (await import('./bigUpload.js')).stream(src.owner, src.upload, size, range)
   const SE = await import('./folders/seats.js')
   return range ? SE.lazyFile(src.path, range.end + 1, range.start) : SE.lazyFile(src.path, size)
 }

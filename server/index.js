@@ -23,6 +23,7 @@ import { createProject } from './lib/projectStore.js'
 import { driveSyncRoutes } from './routes/driveSync.js'
 import { startDriveSync } from './lib/driveSyncWorker.js'
 import { startPdfPageWorker, workerOn as pdfPageWorkerOn } from './lib/pdfPageJobs.js'
+import { startVideoReadWorker, workerOn as videoReadWorkerOn } from './lib/videoReadJobs.js'
 // 프로젝트를 여럿이(lib/projectMembers.js): a project's owner and the members who accepted open its room — the chat stays its owner's
 import { projectMemberRoutes } from './routes/projectMembers.js'
 import * as PM from './lib/projectMembers.js'
@@ -138,6 +139,8 @@ import { telegramRoutes } from './routes/telegram.js'
 import { mailReplyRoutes } from './routes/mailReply.js'
 import { mailOutRoutes } from './routes/mailOut.js'
 import { mailAttachmentRoutes } from './routes/mailAttachments.js'
+import { attachPartRoutes } from './routes/attachParts.js'
+import { attachmentFits } from './lib/bigUpload.js'
 // a ZIP opened as a folder — a mail's attachment, a file card, a shared folder's file (routes/zip.js, lib/zipFolder.js)
 import { zipRoutes } from './routes/zip.js'
 // a view's files as one zip (「모두 내려받기」) and one file of it — read where they are (routes/artifacts.js, lib/artifactsZip.js)
@@ -188,7 +191,7 @@ import * as team from './lib/team.js'
 import * as workroom from './lib/workroom.js'
 import { roomSeat } from './lib/folders/rooms.js'
 import { startSeatSweep } from './lib/folders/seats.js'
-import { saveAttachment, pageFiles } from './lib/attachments.js'
+import { saveAttachment, pageFiles, PLAIN_MAX } from './lib/attachments.js'
 import { openStream } from './lib/sse.js'
 import { resolveLang, withLang, rememberLang, saveLang, L, isEn, asUser } from './lib/lang.js'
 import * as gconnect from './lib/googleConnect.js'
@@ -674,6 +677,8 @@ app.use('/api', mailOutRoutes(auth))
 // a mail's attachments: opened where they belong (IeumOffice · the viewer · a download) from a private copy, never a public address
 // (routes/mailAttachments.js)
 app.use('/api', mailAttachmentRoutes(auth))
+// a chat attachment sent in parts, and a long video kept in them (lib/bigUpload.js)
+app.use('/api', attachPartRoutes(auth))
 // a ZIP as a folder: its list (the central directory only), one file inside opened where it belongs — the original's access, checked again
 app.use('/api', zipRoutes(auth))
 // 「모두 내려받기」 · a file menu's 「내려받기」: each card checked as opening it, nothing published for it
@@ -901,7 +906,9 @@ app.get('/api/threads/:id/messages', auth, async (req, res) => {
 })
 // A file attached in chat (raw body, name in X-File-Name): saved where the agent can read it and
 // in storage for the card and the editor.
-app.post('/api/attachments', auth, express.raw({ type: () => true, limit: '50mb' }), async (req, res) => {
+// (a body that says it is over the limit is refused before it is read: express.raw answers its 413 only once the whole body has come —
+// 2026-12-27, a 99 MB screen recording was sent to its end before the page heard no. The page sends anything over 4 MB in parts: routes/attachParts.js)
+app.post('/api/attachments', auth, attachmentFits, express.raw({ type: () => true, limit: PLAIN_MAX }), async (req, res) => {
   try {
     res.json(await saveAttachment(req.user, decodeURIComponent(req.headers['x-file-name'] || 'file'), req.headers['content-type'], req.body, { pages: true }))
   } catch (e) { res.status(e.status || 500).json({ error: e.message }) }
@@ -933,6 +940,8 @@ app.post('/api/threads/:id/messages', auth, async (req, res) => {
   // nothing to send: no words, no file, no dragged file (a composer that once cleared a chip still being checked sent this — PR #45 review)
   const has = (x) => Array.isArray(x) && x.length > 0
   if (!String(req.body?.text ?? '').trim() && !has(req.body?.files) && !has(req.body?.refs)) return res.status(400).json({ error: L('보낼 말이나 파일이 없어요.', 'There is nothing to send.') })
+  // an attachment that is not here (never up, or not this person's) stops the message: the agent is never asked without it, unsaid
+  if (has(req.body?.files) && pageFiles(req.user.id, req.body.files).length !== req.body.files.length) return res.status(400).json({ error: L('첨부 파일 가운데 올라오지 않은 것이 있어 보내지 않았어요. 다시 붙여서 보내 주세요.', 'An attached file has not been uploaded, so nothing was sent. Attach it again and send.') })
   // the page's own id for this message (lib/sendOnce.js): a message sent again after a lost answer is taken once
   const clientId = SO.validId(req.body?.clientId)
   if (clientId && !(await SO.claim(t.id, clientId))) { const { send, end } = openStream(res); send('done', { duplicate: true }); return end() }
@@ -1688,6 +1697,8 @@ const server = app.listen(config.port, async () => {
   // picture-PDF page reads (lib/pdfPageJobs.js — change agent-ocr-transcribe): a single install takes its own jobs in this process; in production the
   // work pods do (server/workers/pdfPages.js, KEDA) and this server only puts them in — PRO_PDF_PAGES_WORKER=off. (A test stack too: its jobs.)
   if (pdfPageWorkerOn()) asJob('pdf_pages', () => startPdfPageWorker())
+  // …and the videos people attach (lib/videoReadJobs.js), the same way
+  if (videoReadWorkerOn()) asJob('video_read', () => startVideoReadWorker())
   // the reading and the first draft of a project's goals (lib/projectGoalJobs.js): any number of servers, one at a time per project
   startGoalJobs()
   // this server still holds the cards of its browser tasks under way: said every beat, with what each has done so far (lib/browserLease.js)
