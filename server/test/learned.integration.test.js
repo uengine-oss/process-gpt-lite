@@ -992,6 +992,66 @@ it('LW-51 · 57 두 방식을 세 번 함께 읽으면 상위 방식을 한 번 
   await inT(() => LW.sweep()); await inT(() => LW.tieNext())
   assert.equal(W.calls.filter((c) => c.key === 'tie').length, 1)
 })
+it('LW-68 하루는 설치의 시간대로 센다: 자정을 넘기면 횟수와 호출 수가 새로 시작한다', async () => {
+  const C = await import('../lib/learned/cases.js'), { dayOf } = await import('../lib/raise/store.js'), who = 'day-person'
+  const days = ['2020-03-01T14:59:00Z', '2020-03-01T15:00:00Z'].map((x) => dayOf(new Date(x), 'Asia/Seoul'))
+  assert.deepEqual(days, ['2020-03-01', '2020-03-02'])
+  try {
+    await inT(async () => {
+      for (const [day, yes] of [[days[0], [true, true, false]], [days[1], [true, true, false]]]) for (const ok of yes) assert.equal(await C.takeDay(6, who, day), ok, day)
+      await C.spentCalls(7, days[1])
+      assert.deepEqual([await C.today(who, days[0]), await C.today(who, days[1])], [{ jobs: 2, calls: 0, mine: 2 }, { jobs: 2, calls: 7, mine: 2 }])
+      // 날짜를 주지 않으면 올리기와 같은 오늘이다(데이터베이스의 날짜가 아니다)
+      const was = await C.today(who)
+      assert.equal(await C.takeDay(500, who), true)
+      assert.equal((await C.today(who, dayOf())).mine, was.mine + 1)
+    })
+  } finally { await q('delete from pro_learned_days where tenant_id=$1', [T]) }
+})
+it('LW-69 상위 방식을 저장하다 멈췄다: 다시 제안하고, 이미 만들어졌으면 그 방식으로 끝낸다', async () => {
+  const a = (await kept('멈춘 짝 하나')).skill, b = (await kept('멈춘 짝 둘')).skill, name = '멈춘-안내', [x, y] = [a, b].sort()
+  const [l] = await q(`insert into pro_learned_links (tenant_id, user_id, a, b, state, name, description, body, updated_at) values ($1,$2,$3,$4,'saved',$5,'언제','1. 고른다', now()) returning id`, [T, me.id, x, y, name])
+  const state = async () => (await q('select state, skill from pro_learned_links where id=$1', [l.id]))[0]
+  const late = () => q(`update pro_learned_links set state='saved', skill=null, updated_at=now() - interval '11 minutes' where id=$1`, [l.id])
+  // 행만 만들고 멈췄다
+  await q('insert into pro_learned_ways (tenant_id, skill, user_id, links) values ($1,$2,$3,$4)', [T, name, me.id, [x, y]])
+  await inT(() => LW.sweep())
+  assert.deepEqual(await state(), { state: 'saved', skill: null }, '저장하는 중일 수 있어 10분은 기다린다')
+  await late(); await inT(() => LW.sweep())
+  assert.deepEqual(await state(), { state: 'ready', skill: null })
+  assert.equal((await api(`/api/learned/links/${l.id}`, { keep: true })).skill, name, '만들던 것을 이어서 끝낸다')
+  assert.deepEqual([(await wayOf(name)).versions.length, (await q(`select 1 from pro_learned_ways where tenant_id=$1 and links = $2`, [T, [x, y]])).length], [1, 1])
+  // 방식은 다 만들었는데 제안에 적지 못했다
+  await late(); await inT(() => LW.sweep())
+  assert.deepEqual(await state(), { state: 'saved', skill: name })
+})
+it('LW-70 저장하며 다시 확인하는 사이 다른 방식이 생기면 저장하지 않고, 다시 저장하면 그 방식까지 넣어 확인한다', async () => {
+  const { skill } = await kept('함께 저장하는 방식'), a = await added(skill, ['하나로 모은다', '갈래 가를 본다'])
+  const { m } = await raisedAnswer(await room())
+  W = W0(); W.draft = () => ({ ...GOOD, name: '그사이 생긴 방식' })
+  const d = await drafted(m.id), was = await textOf(skill), pick = W.pick
+  assert.equal(d.kind, 'new')
+  // 고친 글이라 다시 확인한다. 확인하는 모델이 답하기 전에 다른 초안이 저장된다
+  let once
+  const edited = { ...a.d, body: `${a.d.body}\n- 고친 줄` }, slow = globalThis.fetch
+  globalThis.fetch = async (url, o = {}) => { if (!once && String(url).startsWith(config.llm.baseUrl) && String(o.body).includes('You choose which way')) { once = api(learnUrl(m.id, '/save'), d); await once } return slow(url, o) }
+  let r
+  try { r = await api(learnUrl(a.m.id, '/save'), edited) } finally { globalThis.fetch = slow }
+  assert.equal((await once).status, 200)
+  assert.deepEqual([r.status, r.code, await textOf(skill)], [409, 'list', was], JSON.stringify(r))
+  W = W0(); W.pick = pick
+  assert.equal((await api(learnUrl(a.m.id, '/save'), edited)).status, 200)
+  assert.ok(W.calls.some((c) => c.key === 'pick' && c.user.includes('그사이-생긴-방식')))
+})
+it('LW-71 프로젝트의 원칙에 배운 방식이 적혀 있어도 다른 프로젝트의 「내 방식」으로 권하지 않는다. 회사에 공유하면 회사 스킬이라 권한다', async () => {
+  const PW = await import('../lib/personWays.js'), { skill } = await kept('원칙에 적힌 방식'), note = { thread_id: crypto.randomUUID(), title: '가', here: true, old: { id: crypto.randomUUID(), at: new Date().toISOString(), note: { tools: [{ name: '모으기', kind: 'agent_skill', ref: skill, how: '모은다' }, { name: '회사 것', kind: 'agent_skill', ref: '회사-스킬', how: '쓴다' }] } } }
+  const query = async (sql, args) => (sql.includes('pro_learned_ways') ? q(sql, args) : sql.includes("m.kind='task'") ? [] : sql.includes('pro_profile') ? [] : [note])
+  const names = async () => { inT(() => PW.forget(me.id)); return (await inT(() => PW.list(me.id, { query }))).ways.map((w) => w.skill) }
+  assert.deepEqual(await names(), ['회사-스킬'])
+  await q(`update pro_skill_visibility set visibility='tenant' where tenant_id=$1 and skill_name=$2`, [T, skill])
+  assert.deepEqual((await names()).sort(), ['회사-스킬', skill].sort())
+  inT(() => PW.forget(me.id))
+})
 it('LW-34 말로 적은 예약 작업: 부른 방식만 전달하고 세지 않는다. 거둔 방식이면 까닭을 전달한다', async (ctx) => {
   const { runMission } = await import('../lib/missions.js')
   // (a schedule signs its owner in by itself: the account has to be there)

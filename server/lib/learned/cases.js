@@ -15,6 +15,7 @@ import { companySkills } from '../skillFinder.js'
 import { listHabits, whenText } from '../followups.js'
 import { listDefinitions } from '../processes.js'
 import * as PW from '../personWays.js'
+import { dayOf } from '../raise/store.js'
 import * as D from './draft.js'
 import * as ST from './study.js'
 
@@ -92,14 +93,15 @@ export const dropCase = async (user, id) => (await q('delete from pro_learned_ca
 // ---------- how much a day ----------
 // one person at most a third of the company's day, so that one can't use it all up
 export const shareOf = (limit) => Math.max(1, Math.ceil(limit / ST.LIMITS.share))
+// (the day is the install's calendar — raising's too, PRO_TZ — not the database's)
 // one conditional row for the company and the day: however many servers ask at once, no more than the limit (and the person's share) gets a yes
-export async function takeDay(limit, userId) {
-  const [r] = await q(`insert into pro_learned_days as d (tenant_id, day, jobs, people) values ($1, current_date, 1, jsonb_build_object($3::text, 1)) on conflict (tenant_id, day)
-    do update set jobs = d.jobs + 1, people = d.people || jsonb_build_object($3::text, coalesce((d.people->>$3)::int, 0) + 1) where d.jobs < $2 and coalesce((d.people->>$3)::int, 0) < $4 returning jobs`, [T(), limit, String(userId), shareOf(limit)])
+export async function takeDay(limit, userId, day = dayOf()) {
+  const [r] = await q(`insert into pro_learned_days as d (tenant_id, day, jobs, people) values ($1, $5::date, 1, jsonb_build_object($3::text, 1)) on conflict (tenant_id, day)
+    do update set jobs = d.jobs + 1, people = d.people || jsonb_build_object($3::text, coalesce((d.people->>$3)::int, 0) + 1) where d.jobs < $2 and coalesce((d.people->>$3)::int, 0) < $4 returning jobs`, [T(), limit, String(userId), shareOf(limit), day])
   return !!r
 }
-export const spentCalls = (n) => q('update pro_learned_days set calls = calls + $2 where tenant_id=$1 and day=current_date', [T(), n || 0])
-export const today = async (userId = null) => (await q('select jobs, calls, coalesce((people->>$2)::int, 0) as mine from pro_learned_days where tenant_id=$1 and day=current_date', [T(), String(userId || '')]))[0] || { jobs: 0, calls: 0, mine: 0 }
+export const spentCalls = (n, day = dayOf()) => q('insert into pro_learned_days as d (tenant_id, day, calls) values ($1, $3::date, $2) on conflict (tenant_id, day) do update set calls = d.calls + excluded.calls', [T(), n || 0, day])
+export const today = async (userId = null, day = dayOf()) => (await q('select jobs, calls, coalesce((people->>$2)::int, 0) as mine from pro_learned_days where tenant_id=$1 and day=$3::date', [T(), String(userId || ''), day]))[0] || { jobs: 0, calls: 0, mine: 0 }
 
 // ---------- opened together ----------
 export const noteRead = (user, run, skill) => q('insert into pro_learned_reads (tenant_id, user_id, run_id, skill) values ($1,$2,$3,$4) on conflict do nothing', [T(), String(user.id), run, skill])
@@ -118,10 +120,10 @@ export const findPairs = () => q(`insert into pro_learned_links (tenant_id, user
     group by 1,2,3,4 having count(distinct r.run_id) >= ${ST.LIMITS.together} on conflict do nothing`, [T()])
 // one to work on, for one server; one whose server went away is taken again, twice at most. One of a person with no learning left today waits,
 // and does not hold up the others; so does one with a way resting, or with no place left for a guide
-export const claimLink = async (limit) => (await q(`update pro_learned_links set state='making', tries=tries+1, updated_at=now() where id = (select id from pro_learned_links l
-    where tenant_id=$1 and not exists (select 1 from pro_learned_days d where d.tenant_id=l.tenant_id and d.day=current_date and (d.jobs >= $2 or coalesce((d.people->>l.user_id)::int, 0) >= $3))
+export const claimLink = async (limit, day = dayOf()) => (await q(`update pro_learned_links set state='making', tries=tries+1, updated_at=now() where id = (select id from pro_learned_links l
+    where tenant_id=$1 and not exists (select 1 from pro_learned_days d where d.tenant_id=l.tenant_id and d.day=$5::date and (d.jobs >= $2 or coalesce((d.people->>l.user_id)::int, 0) >= $3))
     and (select count(*) from pro_learned_ways w where w.tenant_id=l.tenant_id and w.user_id=l.user_id and w.skill in (l.a, l.b) and w.removed_at is null and not w.paused) = 2
-    and (select count(*) from pro_learned_ways w where w.tenant_id=l.tenant_id and w.user_id=l.user_id and w.removed_at is null and not w.paused) < $4 and tries < 3 and (state='found' or (state='making' and updated_at < now() - interval '10 minutes')) order by created_at limit 1 for update skip locked) returning *`, [T(), limit, shareOf(limit), ST.LIMITS.live]))[0] || null
+    and (select count(*) from pro_learned_ways w where w.tenant_id=l.tenant_id and w.user_id=l.user_id and w.removed_at is null and not w.paused) < $4 and tries < 3 and (state='found' or (state='making' and updated_at < now() - interval '10 minutes')) order by created_at limit 1 for update skip locked) returning *`, [T(), limit, shareOf(limit), ST.LIMITS.live, day]))[0] || null
 export const setLink = async (id, from, set) => {
   const cols = Object.keys(set)
   return (await q(`update pro_learned_links set updated_at=now()${cols.map((k, i) => `, ${k}=$${i + 4}${k === 'checked' ? '::jsonb' : ''}`).join('')} where tenant_id=$1 and id=$2 and state=$3 returning *`, [T(), id, from, ...cols.map((k) => (k === 'checked' ? JSON.stringify(set[k]) : set[k]))]))[0] || null
@@ -135,5 +137,9 @@ export async function sweep() {
   await q(`delete from pro_learned_cases c where c.tenant_id=$1 and ((not exists (select 1 from pro_learned_ways w where w.tenant_id=c.tenant_id and w.skill=c.skill and w.user_id=c.user_id) and ${old('c.created_at')}) or exists (select 1 from pro_learned_ways w where w.tenant_id=c.tenant_id and w.skill=c.skill and w.user_id=c.user_id and w.removed_at is not null and ${old('w.removed_at')}))`, [T()])
   await q(`delete from pro_learned_days where tenant_id=$1 and ${old('day')}`, [T()])
   await q(`update pro_learned_links set state='expired', name=null, description=null, body=null, why=null, checked=null where tenant_id=$1 and state in ('ready','failed') and ${old('updated_at')}`, [T()])
+  // (a guide whose keeping was cut short: it is there already, or it is offered again — keepNew goes on with a half-made one)
+  await q(`update pro_learned_links l set updated_at=now(), skill=g.skill, state=case when g.skill is null then 'ready' else 'saved' end
+    from pro_learned_links x left join pro_learned_ways g on g.tenant_id=x.tenant_id and g.user_id=x.user_id and g.links = array[x.a, x.b] and g.versions <> '[]'::jsonb
+    where l.id=x.id and x.tenant_id=$1 and x.state='saved' and x.skill is null and x.updated_at < now() - interval '10 minutes'`, [T()])
   await findPairs()
 }

@@ -36,6 +36,7 @@ Process GPT Lite 는 모델을 부를 때마다 그 호출이 **어디에 쓰였
 | `goals_draft` | 프로젝트 「목표 정하기」의 첫 읽기와 정리 | chat |
 | `browser_step` | 브라우저가 하는 프로세스 단계 | browser |
 | `local_agent_step` · `pc_screen_read` | 내 PC 에이전트 단계 · PC 화면 읽기 판정 | local_agent |
+| `learn_way` | 올린 답에서 배우기 한 번(초안 만들기 · 저장하며 다시 확인) · 상위 방식 살펴보기 | skill |
 | `mining_scan` · `skill_step` | 메일 마이닝 · 스킬 단계 | mining |
 | `map_step` · `map_build` · `map_conditions` · `map_candidates` · `map_refine` · `map_mail_history` | 프로세스 지도의 단계 실행 · 다시 셈하기 · 갈림길 조건 · AI 후보 · 다듬기 · 메일 이력 읽기 | process_map |
 | `step_retry` · `step_ui` · `purchase_brief` | 멈춘 단계 다시 · 단계 화면 만들기 · 구매 결정 요약 | process |

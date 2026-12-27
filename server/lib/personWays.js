@@ -52,11 +52,13 @@ async function sourcesOf(userId, { query = q } = {}) {
   const key = `${T()}:${userId}`
   const hit = cache.get(key)
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.data
-  const [projects, used] = await Promise.all([
+  const [projects, used, learned] = await Promise.all([
     plansOf(userId, { limit: LIMITS.projects, run: query }),
     usedOf(userId, query),
+    // (a private way learned from a raised answer is told of only by lib/learned — also when a project's principles list it; before sql/101: none)
+    query(`select w.skill from pro_learned_ways w join pro_skill_visibility v on v.tenant_id=w.tenant_id and v.skill_name=w.skill and v.visibility='private' where w.tenant_id=$1 and w.user_id=$2`, [T(), String(userId)]).catch(() => []),
   ])
-  const data = { projects: projects.map((r) => ({ id: String(r.thread), title: clean(r.title, 80), note: r.raw })), used: used.map((r) => ({ skill: String(r.skill), thread: String(r.thread), n: Number(r.n) || 0 })) }
+  const data = { projects: projects.map((r) => ({ id: String(r.thread), title: clean(r.title, 80), note: r.raw })), used: used.map((r) => ({ skill: String(r.skill), thread: String(r.thread), n: Number(r.n) || 0 })), learned: learned.map((r) => String(r.skill)) }
   cache.set(key, { at: Date.now(), data })
   if (cache.size > 5000) cache.delete(cache.keys().next().value)
   return data
@@ -74,7 +76,7 @@ const usedOf = (userId, query) => query(USED(true), [userId, LIMITS.days])
 // The person's ways and their other projects' habits, from what is there (pure — the sources and the off marks given).
 // except: the room the turn is in (its own principles are given as they are, never as 「another project's」)
 // → { ways: [{skill, kind, label, hows, from: [{id, title}], projects, uses, all}], habits: [{site, text, from: {id, title}, all}] }
-export function waysFrom({ projects = [], used = [] } = {}, { except = null, offs = [], skills = browserSkills() } = {}) {
+export function waysFrom({ projects = [], used = [], learned = [] } = {}, { except = null, offs = [], skills = browserSkills() } = {}) {
   const browser = new Map(skills.map((s) => [s.name, s]))
   const by = new Map()
   const way = (skill, kind) => {
@@ -89,6 +91,7 @@ export function waysFrom({ projects = [], used = [] } = {}, { except = null, off
       if (!t.ref || !WAY_KINDS.includes(t.kind)) continue
       // (a browser skill no longer on this server is no way any more)
       if (t.kind === 'browser_skill' && !browser.has(t.ref)) continue
+      if (t.kind === 'agent_skill' && learned.includes(t.ref)) continue
       const w = way(t.ref, t.kind)
       const how = clean(t.how || t.name, LIMITS.line)
       if (how && !w.hows.some((h) => same(h, how))) w.hows.push(how)

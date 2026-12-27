@@ -260,6 +260,7 @@ const writingErr = () => err(409, L('다른 곳에서 이 방식을 저장하고
 const wayName = (s) => skillName(s) || skillName(String(s).replace(/[^\p{L}\p{N}_ -]+/gu, ' ').trim()) || L('새-방식', 'new-way')
 const fullErr = () => err(409, L(`쓰는 방식이 한도인 ${ST.LIMITS.live}개에 이르렀어요. 설정 › 스킬에서 쓰지 않는 방식을 쉬게 하거나 거둔 뒤 다시 해 주세요.`, `You already have ${ST.LIMITS.live} ways in use. Rest or remove one in Settings › Skills first.`), 'full')
 // the ways as they were when a text was tested: another way kept, changed or put away since, and the test says nothing any more
+const othersSha = (ways, skill) => listSha(ways.filter((w) => w.skill !== skill))
 const listSha = (ways) => ST.sha(...ways.map((w) => [w.skill, w.description, w.body].join('\n')).sort())
 const waySha = (ways, skill) => { const w = ways.find((x) => x.skill === skill); return w ? ST.sha(w.description, w.body) : null }
 
@@ -378,6 +379,8 @@ export async function save(user, msgId, given = {}, { ask } = {}) {
       await C.spentCalls(g.calls)
       checked = { ...g, ...(checked.rested ? { rested: true } : {}), alike: checked.alike, calls: (checked.calls || 0) + g.calls, list: listSha(have.ways), way: co ? coSha : waySha(have.ways, d.skill) }
       if (g.broken.length) throw await no(err(409, L('고친 글로는 전에 되던 일이 안 돼요. 아래를 보고 다시 고쳐 주세요.', 'With this text something that worked before no longer does. See below and change it again.'), 'broken', { broken: g.broken.map(({ kind, texts }) => ({ kind, texts })) }), 'ready', { checked })
+      // (another way kept while this was tested: which one is opened was tested without it)
+      if (d.kind !== 'fork' && othersSha((await C.haveOf(user, { light: true })).ways, d.skill) !== othersSha(have.ways.filter((w) => !w.paused), d.skill)) throw err(409, L('확인하는 사이 다른 방식이 바뀌었어요. 다시 저장하면 바뀐 방식까지 넣어 확인해요.', 'Another way changed while this was tested. Save again to test with it.'), 'list')
       await setDraft(msgId, user, ['saving'], { checked })
     }
   } catch (e) {
@@ -411,7 +414,7 @@ const versionRow = async (f, v, run) => ({ v, sha: await G.head(f.repo_path, f.d
 // it is kept only when the folder holds the text)
 async function keepNew(user, { msgId, run = null, links = null }, fields) {
   const taken = () => err(409, L(`「${fields.name}」 이름의 스킬이 이미 있어요. 다른 이름을 적어 주세요.`, `A skill named '${fields.name}' already exists. Choose another name.`), 'taken')
-  const was = await rowOf(fields.name, user.id), mine = !!was && !!msgId && String(was.msg_id) === String(msgId), vis = await SK.visibility(fields.name)
+  const was = await rowOf(fields.name, user.id), mine = !!was && (msgId ? String(was.msg_id) === String(msgId) : !!links && !was.versions.length && !was.removed_at && String(was.links) === String(links)), vis = await SK.visibility(fields.name)
   if (vis && !mine) throw taken()
   if (!mine) {
     const at = await C.takePlace(user.id, fields.name, (c) => c.query('insert into pro_learned_ways (tenant_id, skill, user_id, msg_id, links) values ($1,$2,$3,$4,$5) on conflict (tenant_id, skill) do nothing returning skill', [T(), fields.name, String(user.id), msgId, links]))
