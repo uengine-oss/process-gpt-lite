@@ -277,9 +277,9 @@ export async function prune(conn, keep = {}) {
     const sets = { daily: rows.filter((r) => r.kind === 'daily'), change: rows.filter((r) => !['daily', 'past'].includes(r.kind)) }
     const gone = new Set([...rows.filter((r) => r.kind === 'past' && Date.now() - new Date(r.at).getTime() > k.past * 86400_000), ...sets.daily.slice(k.daily), ...sets.change.filter((r, i) => i >= k.changes && Date.now() - new Date(r.at).getTime() > k.days * 86400_000)])
     let bytes = rows.filter((r) => !gone.has(r)).reduce((a, r) => a + Number(r.bytes), 0)
-    const over = []
+    const over = [], newest = rows.find((r) => r.kind !== 'past')
     for (const r of [...rows].reverse().sort((a, b) => (b.kind === 'past') - (a.kind === 'past'))) { // (what an operator took out goes before what an undo needs)
-      if (bytes <= k.bytes) break; if (gone.has(r) || r === rows[0]) continue; gone.add(r); over.push(r); bytes -= Number(r.bytes) }
+      if (bytes <= k.bytes) break; if (gone.has(r) || r === newest) continue; gone.add(r); over.push(r); bytes -= Number(r.bytes) }
     for (const r of gone) { for (const x of r.copies) await c.query(`drop table if exists ${sys}.${quoted(x)}`); await c.query(`delete from ${sys}.backups where copy = any($1)`, [r.copies]) }
     return { deleted: gone.size, over: over.length, bytes }
   })

@@ -130,6 +130,10 @@ t('KB-09 지난날의 표를 꺼내면 다른 사본 곁에 놓이고, 개인정
   const got = () => sql(`select a, n::int as n, p from $sys."${r.copy}" order by a`); assert.deepEqual(await got(), [{ a: '가', n: 1, p: '010-1' }, { a: '나', n: null, p: '010-2' }])
   await S.rows.erase(boss, null, x.id, a, { columns: ['p'] }); assert.deepEqual((await got()).map((z) => z.p), [null, '010-2'])
   assert.equal((await S.changes(boss)).filter((c) => c.kind === 'past').length, 0)
+  // over the limit: what was just taken out goes first, though it is the newest; no copy an undo needs goes for it
+  const sets = async () => (await CH.backups(conn)).map((z) => z.change_id).sort(), bytes = async () => (await CH.backups(conn)).reduce((s, z) => s + Number(z.bytes), 0)
+  await CH.prune(conn, { past: 0, bytes: Infinity }); const had = await sets(); await CH.past(conn, { mark: d, tables: [x.id], by: 'operator' }); assert.equal((await sets()).length, had.length + 1)
+  assert.equal((await CH.prune(conn, { bytes: await bytes() - 1 })).over, 1); assert.deepEqual(await sets(), had)
 })
 t('KB-10 준비 상태는 관리자만 본다', async () => {
   const s = await S.keeping(boss); assert.equal(s.need, 14); assert.ok(s.copies.sets >= 1)
