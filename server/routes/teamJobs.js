@@ -4,6 +4,7 @@
 //   GET    /api/team-jobs/schedules/:id                   내 예약의 상태: {share} 또는 {share: null, can, why}
 //   POST   /api/team-jobs/shares {scheduleId, reach, title, about}   공유하기 · PATCH …/:id · POST …/:id/resume · DELETE …/:id
 //   POST   /api/team-jobs/shares/:id/subscription {pauseSchedule}    구독 · DELETE {resumeMine}
+//   POST   /api/team-jobs/shares/:id/resume-mine          구독하면서 멈춘 내 작업만 다시 켜기(구독은 그대로)
 //   POST   /api/team-jobs/shares/:id/asks {cron}          주기 변경 요청 · POST /api/team-jobs/asks/:id {accept}
 //   GET    /api/team-jobs/offers/:id · DELETE             제안 카드 · 다시 묻지 않기
 import express from 'express'
@@ -27,6 +28,7 @@ export function teamJobsRoutes(auth) {
   r.delete('/team-jobs/shares/:id', auth, h((req) => SV.stop(req.user, req.params.id)))
   r.post('/team-jobs/shares/:id/subscription', auth, h((req) => SV.subscribe(req.user, req.params.id, req.body || {})))
   r.delete('/team-jobs/shares/:id/subscription', auth, h((req) => SV.unsubscribe(req.user, req.params.id, req.body || {})))
+  r.post('/team-jobs/shares/:id/resume-mine', auth, h((req) => SV.resumeMine(req.user, req.params.id)))
   r.post('/team-jobs/shares/:id/asks', auth, h((req) => SV.ask(req.user, req.params.id, req.body || {})))
   r.post('/team-jobs/asks/:id', auth, h((req) => SV.decide(req.user, req.params.id, req.body || {})))
   r.get('/team-jobs/offers/:id', auth, h((req) => O.oneOffer(req.user, req.params.id)))

@@ -1,6 +1,7 @@
 // 정기 작업의 결과를 구독자에게 보낸다. 실행이 끝난 서버가 바로 보내고, 그때 못 보낸 것은 스위퍼가 하루 안에 보낸다.
 // 한 실행은 한 구독에 한 번만 간다: 전달 줄(pro_job_deliveries 의 기본 키)과 구독자의 메시지를 한 트랜잭션에 넣는다 — 서버 둘이 같이 해도 하나만 남는다.
 import { q, pool, eachTenant } from '../supa.js'
+import { emit } from '../bus.js'
 import { asUser, L } from '../lang.js'
 import { mainThread, emitToRoom } from '../store.js'
 import { notifyUser } from '../notify.js'
@@ -80,6 +81,7 @@ async function sendOne({ h, x, run, text, files, name }) {
   if (!sent) return false
   for (const m of sent) await emitToRoom(x.user_id, thread, 'message', m)
   await listOwn(x.user_id, conv, L(`${name}님이 제공하는 정기 작업`, `A scheduled task ${name} provides`), text).catch((e) => console.warn('[team-jobs] list', e.message))
+  emit(x.user_id, 'team-jobs', {})
   // 홈에는 작업마다 최신 결과 하나만 남긴다
   const url = SV.subUrl(h.id, x.user_id)
   await q(`update notifications set is_checked = true where tenant_id = $1 and user_id = $2 and url = $3 and type = 'job_result' and coalesce(is_checked, false) = false`, [S.T(), x.user_id, url])

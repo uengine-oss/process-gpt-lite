@@ -14,9 +14,9 @@ export const shares = ({ live = true } = {}) => q(`${SHARE} where h.tenant_id = 
 export const shareById = async (id) => (isId(id) ? (await q(`${SHARE} where h.tenant_id = $1 and h.id = $2`, [T(), id]))[0] || null : null)
 export const shareOf = async (scheduleId) => (isId(scheduleId) ? (await q(`${SHARE} where h.tenant_id = $1 and h.schedule_id = $2 and h.state <> 'ended'`, [T(), scheduleId]))[0] || null : null)
 export const ownSchedule = async (userId, id) => (isId(id) ? (await q(`select * from pro_schedules where id = $1 and user_id::text = $2 and coalesce(tenant_id, $3) = $3`, [id, String(userId), T()]))[0] || null : null)
-export const subsOf = (shareIds) => (shareIds.length ? q(`select * from pro_job_subs where tenant_id = $1 and share_id = any($2::uuid[]) and ended_at is null order by created_at`, [T(), shareIds]) : [])
-export const deliveriesOf = (shareIds) => (shareIds.length ? q(`select share_id, saved, cost_usd, at from pro_job_deliveries where tenant_id = $1 and share_id = any($2::uuid[])`, [T(), shareIds]) : [])
-export const asksOf = (shareIds) => (shareIds.length ? q(`select * from pro_job_asks where tenant_id = $1 and share_id = any($2::uuid[]) and state = 'asked' order by created_at`, [T(), shareIds]) : [])
+export const subsOf = async (shareIds) => (shareIds.length ? q(`select * from pro_job_subs where tenant_id = $1 and share_id = any($2::uuid[]) and ended_at is null order by created_at`, [T(), shareIds]) : [])
+export const deliveriesOf = async (shareIds) => (shareIds.length ? q(`select share_id, saved, cost_usd, at from pro_job_deliveries where tenant_id = $1 and share_id = any($2::uuid[])`, [T(), shareIds]) : [])
+export const asksOf = async (shareIds) => (shareIds.length ? q(`select * from pro_job_asks where tenant_id = $1 and share_id = any($2::uuid[]) and state = 'asked' order by created_at`, [T(), shareIds]) : [])
 
 // 결과가 가는 방: 메인 채팅이면 'chat', 프로젝트 등 다른 방이면 그 종류(나눌 수 없다)
 export async function roomOf(s) {

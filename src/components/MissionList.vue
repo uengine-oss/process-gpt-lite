@@ -1,9 +1,13 @@
 <script setup>
-import { ref, onMounted, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, watch } from 'vue'
 import { safeMarkdown } from '../safeMarkdown.js'
 import Icon from './Icon.vue'
 import { api } from '../api.js'
 import { useApp } from '../stores/app.js'
+// 팀과 공유 (change team-shared-jobs, server lib/teamJobs)
+import ShareJobSheet from './teamjobs/ShareJobSheet.vue'
+import { cronText } from './teamjobs/cron.js'
+import { REACH, stateOf } from './teamjobs/words.js'
 import { useRouter, useRoute } from 'vue-router'
 
 // 예약된 작업: hark's scheduled-task list + detail (status, schedule, previous runs, run now).
@@ -39,6 +43,53 @@ async function loginDo(path) {
   loginBusy.value = true
   loginErr.value = ''
   try { await api(`/schedules/${open.value.id}/login${path}`, { method: 'POST', body: path ? {} : { answer: 'grant' } }); await loadLogins() } catch (e) { loginErr.value = e.message } finally { loginBusy.value = false }
+}
+// 팀과 공유: 이 작업을 나누고 있는지, 아니면 나눌 수 있는지와 그 까닭 — 서버가 말한다(GET /team-jobs/schedules/:id)
+const job = ref(null)
+const jobErr = ref('')
+const sharing = ref(false)
+const jobState = computed(() => (job.value?.share ? stateOf(job.value.share)?.text || '공유 중' : ''))
+let jobSeq = 0
+async function loadJob() {
+  const id = open.value?.id
+  if (!id) return null
+  const my = ++jobSeq
+  try {
+    const r = await api(`/team-jobs/schedules/${encodeURIComponent(id)}`)
+    if (my === jobSeq) { job.value = r; jobErr.value = '' }
+    return r
+  } catch (e) {
+    if (my === jobSeq) { job.value = null; jobErr.value = e.message }
+    return null
+  }
+}
+watch(() => open.value?.id, () => { job.value = null; jobErr.value = ''; sharing.value = false; asking.value = null; loadJob() })
+watch(() => app.teamJobsTick, loadJob)
+const toTeam = () => router.push({ path: '/team-activity', query: { job: job.value.share.id } })
+// 일시정지 · 삭제는 구독자에게 알림이 간다: 구독자가 있으면 먼저 묻는다. 누른 때의 수를 다시 읽고, 읽지 못하면 수 없이 묻는다
+const asking = ref(null) // {what: 'pause' | 'remove', n: 구독자 수 | null}
+const checking = ref(false)
+const askEl = ref(null)
+async function askFirst(what, go) {
+  if (checking.value) return
+  const id = open.value.id
+  checking.value = true
+  const r = await loadJob()
+  checking.value = false
+  if (open.value?.id !== id) return
+  const n = r ? r.share?.give?.subscribers || 0 : null
+  // (제공자가 확인하기를 기다리는 공유는 이미 멈춰 있어 일시정지로 새 알림이 가지 않는다)
+  if (n === 0 || (what === 'pause' && r?.share?.state === 'held')) return go()
+  asking.value = { what, n }
+  // (일시정지는 위쪽에서 누른다: 묻는 자리가 화면 안으로 오게)
+  nextTick(() => askEl.value?.focus())
+}
+const pressPause = () => (open.value.paused ? togglePause() : askFirst('pause', togglePause))
+const pressRemove = () => askFirst('remove', remove)
+function answerAsk() {
+  const { what } = asking.value
+  asking.value = null
+  return what === 'pause' ? togglePause() : remove()
 }
 async function load() {
   items.value = await api('/schedules')
@@ -79,6 +130,7 @@ async function togglePause() {
   const r = await api(`/missions/${open.value.id}/pause`, { method: 'POST', body: { paused: !open.value.paused } })
   open.value = { ...open.value, paused: r.paused }
   load()
+  loadJob()
 }
 // results to the person's Telegram bot too (state.channels; connecting the bot is Settings › 연결)
 const toTelegram = (s) => (s?.state?.channels || []).includes('telegram')
@@ -131,7 +183,7 @@ async function remove() {
     <h2>{{ open.name }}</h2>
     <div class="list glass">
       <div class="row"><span>상태</span>
-        <button v-if="managed(open)" class="switch" :class="{ on: !open.paused }" role="switch" :aria-checked="!open.paused" :aria-label="open.paused ? '다시 시작' : '일시정지'" @click="togglePause"><i /></button>
+        <button v-if="managed(open)" class="switch" :class="{ on: !open.paused }" role="switch" :aria-checked="!open.paused" :aria-label="open.paused ? '다시 시작' : '일시정지'" :disabled="checking" data-testid="mission-pause" @click="pressPause"><i /></button>
         <b v-else>{{ open.paused ? '일시정지' : '활성' }}</b>
       </div>
       <div class="row"><span>일정</span><b>Custom schedule ({{ open.cron }})<small class="next">다음 실행 {{ nextText(open) }}</small></b></div>
@@ -169,11 +221,41 @@ async function remove() {
       </div>
       <p v-if="loginErr" class="lnote lerr" role="alert">{{ loginErr }}</p>
     </div>
+    <!-- 팀과 공유: 나누고 있으면 범위 · 구독자 · 상태, 아니면 공유하기 또는 공유할 수 없는 까닭 -->
+    <div v-if="job || jobErr" class="list glass share" data-testid="mission-share" :data-state="job?.share ? job.share.state : job?.can ? 'can' : job ? 'cannot' : 'error'">
+      <h3>팀과 공유</h3>
+      <template v-if="job?.share">
+        <div class="row"><span>공유 범위</span><b data-testid="mission-share-reach">{{ REACH[job.share.reach] || job.share.reach }}</b></div>
+        <div class="row"><span>구독자</span><b data-testid="mission-share-subs">{{ `${job.share.give?.subscribers || 0}명` }}</b></div>
+        <div v-if="job.share.cron" class="row"><span>실행 주기</span><b data-no-i18n>{{ cronText(job.share.cron) }}</b></div>
+        <div class="row"><span>공유 상태</span><b data-testid="mission-share-state">{{ jobState }}</b></div>
+        <div class="lacts"><button class="pill-btn" data-testid="mission-share-open" @click="toTeam">팀 화면에서 보기</button></div>
+      </template>
+      <template v-else-if="job?.can">
+        <p class="lnote">결과를 팀원이 구독해 받아 볼 수 있어요. 작업은 지금처럼 내 에이전트가 실행해요.</p>
+        <div class="lacts"><button class="pill-btn" data-testid="mission-share-start" @click="sharing = true">공유하기</button></div>
+      </template>
+      <p v-else-if="job" class="lnote last" data-testid="mission-share-why">{{ job.why }}</p>
+      <template v-else>
+        <p class="lnote lerr" role="alert">{{ jobErr }}</p>
+        <div class="lacts"><button class="pill-btn" data-testid="mission-share-retry" @click="loadJob">다시 시도</button></div>
+      </template>
+    </div>
+    <ShareJobSheet v-if="sharing" :schedule-id="String(open.id)" @close="sharing = false" @shared="loadJob" />
+    <!-- 일시정지 · 삭제 전에: 구독자에게 알림이 간다 -->
+    <div v-if="asking" ref="askEl" class="list glass share ask" role="alertdialog" tabindex="-1" @keydown.esc.stop="asking = null" aria-labelledby="mission-ask-says" data-testid="mission-ask" :data-what="asking.what">
+      <p id="mission-ask-says" class="lnote says">{{ asking.n === null ? '구독자를 확인하지 못했어요. 구독자가 있으면 알림이 가요.' : `구독자 ${asking.n}명에게 알림이 가요.` }}</p>
+      <p class="lnote">{{ asking.what === 'pause' ? '다시 켤 때까지 구독자에게 새 결과가 가지 않아요.' : '삭제하면 공유도 끝나요. 구독자가 받은 결과는 남아 있어요.' }}</p>
+      <div class="lacts">
+        <button class="pill-btn" data-testid="mission-ask-no" @click="asking = null">취소</button>
+        <button class="pill-btn" :class="{ danger: asking.what === 'remove' }" data-testid="mission-ask-yes" @click="answerAsk">{{ asking.what === 'pause' ? '일시정지' : '삭제' }}</button>
+      </div>
+    </div>
     <div v-if="managed(open)" class="actions">
       <button class="dark-btn" @click="runNow">지금 실행</button>
-      <button class="pill-btn danger" @click="remove">삭제</button>
+      <button class="pill-btn danger" :disabled="checking" data-testid="mission-remove" @click="pressRemove">삭제</button>
     </div>
-    <button v-else class="pill-btn danger" @click="remove">삭제</button>
+    <button v-else class="pill-btn danger" :disabled="checking" @click="pressRemove">삭제</button>
 
     <template v-if="managed(open)">
       <p class="cap">이전 실행</p>
@@ -235,10 +317,14 @@ h2 { font-size: 26px; font-weight: 500; margin: 0 0 16px; letter-spacing: -0.02e
 .created { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-secondary); }
 .created div { display: flex; align-items: center; gap: 6px; }
 .tag.key { display: inline-flex; align-items: center; gap: 3px; }
-.login .lnote { margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--text-secondary); word-break: keep-all; overflow-wrap: anywhere; }
+:is(.login, .share) .lnote { margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--text-secondary); word-break: keep-all; overflow-wrap: anywhere; }
 .login .lpol { color: var(--text-primary); font-weight: 500; }
 .login .lcap { color: var(--text-primary); }
-.login .lerr { color: var(--color-error); }
-.login .lacts { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 0 14px; flex-wrap: wrap; }
+:is(.login, .share) .lerr { color: var(--color-error); }
+:is(.login, .share) .lacts { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 0 14px; flex-wrap: wrap; }
 .login .row b { min-width: 0; overflow-wrap: anywhere; }
+.share.ask:focus { outline: 0; }
+.share h3 { margin: 14px 0 0; font-size: 15px; font-weight: 500; }
+.share .lnote.last { margin-bottom: 14px; }
+.share .lnote.says { margin-top: 14px; font-size: 15px; font-weight: 500; color: var(--text-primary); }
 </style>

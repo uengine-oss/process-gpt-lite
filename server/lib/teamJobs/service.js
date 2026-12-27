@@ -78,6 +78,7 @@ function giveOf(c) {
 async function shareOut(v, h, { subs, rows, asks, full = false }) {
   const mine = h.user_id === v.id
   const own = subs.find((x) => x.user_id === v.id)
+  const kept = own?.paused_schedule ? await S.ownSchedule(v.id, own.paused_schedule) : null
   const live = h.state === 'on' && h.s
   const [run] = live ? await S.resultsOf(h.schedule_id, { since: h.created_at, limit: 1 }) : []
   const [last] = live ? await q('select status from pro_mission_runs where schedule_id = $1 order by started_at desc limit 1', [h.schedule_id]) : []
@@ -88,7 +89,7 @@ async function shareOut(v, h, { subs, rows, asks, full = false }) {
     local: h.s?.agent?.orch === 'cliagents', last: await resultOut(run, { full }),
     give: giveOf(contribution({ subscribers: subs.length, rows })),
     ...(mine ? { schedule_id: h.schedule_id, subscribers: subs.map((x) => ({ id: x.user_id, name: personName(v.org, x.user_id) })) } : {}),
-    subscribed: own ? { since: iso(own.created_at), paused_schedule: own.paused_schedule, url: subUrl(h.id, v.id) } : null,
+    subscribed: own ? { since: iso(own.created_at), paused_schedule: kept?.paused ? kept.id : null, paused_name: kept?.paused ? kept.name : null, url: subUrl(h.id, v.id) } : null,
     asks: asks.filter((a) => mine || a.user_id === v.id).map((a) => ({ id: a.id, cron: a.cron, at: iso(a.created_at), mine: a.user_id === v.id, name: personName(v.org, a.user_id) })),
   }
 }
@@ -187,7 +188,8 @@ export async function resume(me, id, { call } = {}) {
   const s = await S.ownSchedule(me.id, h.schedule_id)
   const why = await eligible(s, { check: true, call })
   if (why) throw refuse(why)
-  await q(`update pro_job_shares set state = 'on', reason = null, fp = $2 where id = $1 and state = 'held'`, [id, fingerprint(s)])
+  const [won] = await q(`update pro_job_shares set state = 'on', reason = null, fp = $2 where id = $1 and state = 'held' returning id`, [id, fingerprint(s)])
+  if (won) await news(h, await S.subsOf([h.id]), 'back')
   return detail(me, id)
 }
 export async function stop(me, id) {
@@ -212,6 +214,16 @@ export async function subscribe(me, id, { pauseSchedule = null } = {}) {
   await q(`update pro_job_offers set state = 'done' where tenant_id = $1 and user_id = $2 and other_key = any($3::text[]) and state = 'shown'`, [S.T(), v.id, [`share:${h.id}`, `schedule:${h.schedule_id}`]])
   emit(h.user_id, 'team-jobs', {}); emit(v.id, 'team-jobs', {})
   return detail(me, id)
+}
+// 구독은 그대로 두고 내 작업만 다시 켠다(제공자가 멈췄거나 확인하는 동안에도 내 일이 비지 않게)
+export async function resumeMine(me, id) {
+  if (!S.isId(id)) throw gone()
+  const [x] = await q(`select * from pro_job_subs where tenant_id = $1 and share_id = $2 and user_id = $3 and paused_schedule is not null order by (ended_at is null) desc, created_at desc limit 1`, [S.T(), id, String(me.id)])
+  if (!x) throw gone()
+  const resumed = await turnOn(me.id, x.paused_schedule)
+  await q('update pro_job_subs set paused_schedule = null where id = $1', [x.id])
+  emit(String(me.id), 'team-jobs', {})
+  return { ok: true, resumed }
 }
 const turnOn = async (userId, scheduleId) => {
   if (!scheduleId) return false
@@ -249,6 +261,7 @@ export async function ask(me, id, { cron } = {}) {
   await q(`insert into pro_job_asks (tenant_id, share_id, user_id, cron) values ($1, $2, $3, $4) on conflict (share_id, user_id) where state = 'asked' do update set cron = excluded.cron, created_at = now()`, [S.T(), h.id, v.id, want])
   await tell(h.user_id, () => ({ type: 'job_ask', title: L(`주기 변경 요청 · ${h.title}`, `Schedule change request · ${h.title}`),
     text: L(`${personName(v.org, v.id)}님이 실행 주기를 바꿔 달라고 요청했어요.`, `${personName(v.org, v.id)} asked to change how often it runs.`), url: shareUrl(h.id) }))
+  emit(h.user_id, 'team-jobs', {})
   return detail(me, id)
 }
 export async function decide(me, askId, { accept } = {}) {
@@ -265,6 +278,7 @@ export async function decide(me, askId, { accept } = {}) {
   }
   const v = await viewerOf(me)
   const subs = await S.subsOf([h.id])
+  for (const x of subs) emit(x.user_id, 'team-jobs', {})
   for (const x of accept ? subs : subs.filter((y) => y.user_id === a.user_id)) {
     if (!canSee({ org: v.org, id: x.user_id }, h)) continue
     await tell(x.user_id, () => ({ type: 'job_news', title: h.title, text: accept ? L('실행 주기가 바뀌었어요. 이제 새 주기로 결과를 받아요.', 'The schedule changed. You now get results on the new schedule.')
@@ -284,7 +298,7 @@ const NEWS = {
   back: (h) => L(`「${h.title}」이(가) 다시 실행돼요.`, `"${h.title}" is running again.`),
 }
 async function news(h, subs, kind) {
-  for (const x of subs) await tell(x.user_id, () => ({ type: 'job_news', title: h.title, text: NEWS[kind](h, x), url: TEAM_URL }))
+  for (const x of subs) { emit(x.user_id, 'team-jobs', {}); await tell(x.user_id, () => ({ type: 'job_news', title: h.title, text: NEWS[kind](h, x), url: TEAM_URL })) }
 }
 // 나누기를 끝낸다: 살아 있던 구독도 함께 끝난다. 상태를 바꾼 쪽만 알린다
 async function end(h, reason) {
@@ -297,6 +311,7 @@ async function end(h, reason) {
 }
 export async function hold(h, reason) {
   if (!(await S.setState(h.id, ['on'], 'held', reason))) return false
+  emit(h.user_id, 'team-jobs', {})
   await tell(h.user_id, () => ({ type: 'job_news', title: L(`공유를 멈췄어요 · ${h.title}`, `Sharing paused · ${h.title}`), text: reason === 'changed'
     ? L('작업 내용이 바뀌었어요. 팀 화면에서 확인하면 다시 공유해요.', 'The task changed. Check it in Team to share it again.')
     : L('이번 실행이 개인 계정의 자료를 읽어 결과를 보내지 않았어요. 팀 화면에서 확인해 주세요.', 'This run read data from your personal account, so its result was not sent. Check it in Team.'), url: shareUrl(h.id) }))
