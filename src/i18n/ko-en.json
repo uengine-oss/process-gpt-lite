@@ -2174,7 +2174,7 @@
   "정책": "Policies",
   "시험해 보기": "Try it",
   "결정 원장": "Decision ledger",
-  "에이전트가 결과가 남는 일(메일 보내기, 결제, 배포 …)을 하기 전에 아래 정책으로 판단해요. 여러 정책이 걸리면 가장 엄격한 결과를 따르고, 판단은 규칙으로만 해요 — AI 모델이 승인 여부를 정하지 않아요.": "Before an agent does something with consequences (sending mail, paying, releasing …), these policies decide. When several apply, the strictest wins, and only rules decide — no AI model decides whether something needs approval.",
+  "에이전트가 결과가 남는 일(메일 보내기, 결제, 배포 …)을 하기 전에 아래 정책으로 판단해요. 여러 정책이 걸리면 가장 엄격한 결과를 따르고, 판단은 규칙으로만 해요 — AI 모델이 승인 여부를 정하지 않아요. 브라우저 에이전트가 웹 화면에서 하는 동작만 달라요. 화면을 보고 정해야 해서 AI 모델이 판정하고, 아래 「브라우저 에이전트」 설정을 따라요.": "Before an agent does something with consequences (sending mail, paying, releasing …), these policies decide. When several apply, the strictest wins, and only rules decide — no AI model decides whether something needs approval. The one exception is what the browser agent does on web pages: that has to be read from the page, so an AI model judges it, following the “Browser agent” settings below.",
   "정책 켜기·끄기는 관리자만 할 수 있어요. 바꿀 일이 있으면 관리자에게 알려 주세요.": "Only administrators can turn policies on or off. Tell an administrator if one should change.",
   "승인·예외": "Approves / exceptions",
   "담당 없음 → 관리자": "No one assigned → administrators",

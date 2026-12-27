@@ -29,6 +29,14 @@
 - 화면 시험(PC 1280 · 휴대폰 390): `browser-intent` · `delete-intent-approve-once` · `chat-approval-memory` · `scheduled-login-consent` 28개 통과, `agent-browser` 15개 통과.
 - 통과하지 못한 화면 시험 둘(F-AB-10 휴대폰, F-PCB-01)은 고치기 전 코드에서도 같은 자리에서 실패한다. 이 change가 만든 것이 아니라 그대로 두었다. `agent-browser`의 F-AB-11 · 12와 `pc-browser`의 나머지는 앞의 실패 때문에 돌지 않았다.
 
+PO 피드백을 반영한 뒤(2026-12-27 저녁, #344가 들어온 main 위에서) 다시 확인한 것
+
+- 단위 · 통합: 새 `server/test/browserSelfCheck.test.js` 10개 통과. 브라우저 · 가드레일 · 판정 시험을 main과 파일마다 견주었다. 남은 실패는 모두 main에서도 실패한다: `browser-local` 2, `browser-long-work` 1(스킬로 맡긴 일), `browser-restart` 4, `browser-tasks` 2, `browser-replaces-turn` 1, `planSites` PS-U-03.
+- 화면 시험 전체: 지난번에 #344 병합 뒤 못 돌린 것까지 브라우저에 걸리는 파일을 모두 돌려 새로 깨진 것이 없다. 새 F-GR-05(관리자 스위치, PC 1280 · 휴대폰 390)와 지난번에 돌지 못한 F-AB-11 · 12도 통과했다.
+- 통과하지 못한 화면 시험 넷(F-AB-10 휴대폰, F-PCB-01, F-PCB-02, F-BDN-01)은 main에서도 실패한다. F-BDN-01은 이 기계의 문서 편집기 서버가 토큰을 받지 않아서다. 이 change가 만든 것이 아니라 그대로 두었다.
+- 사고 기록과 같은 조건의 과제: 물어보는 카드 0장으로 끝난다.
+- 영상과 사진을 찍은 뒤에 설정 화면 머리글 한 줄을 고쳤다. 「AI 모델이 승인 여부를 정하지 않아요」가 브라우저 작업에는 맞지 않아, 브라우저 동작은 AI 모델이 판정한다고 덧붙였다. 영상에는 고치기 전 머리글이 나온다.
+
 ## 실제 모델로 다시 잰 것
 
 2026-12-27에 오케스트레이터가 고친 코드를 회사 모델 하나로 모든 역할을 맡겨 돌렸다(지금 운영과 같은 구성). **과제마다 한 번씩 돌린 값이다.** 모델의 답은 돌릴 때마다 달라질 수 있다.
@@ -95,7 +103,7 @@ BAG_EVAL_ENV=<모델 설정 파일> node eval/browserGoal/measure.mjs --label se
 | 승인 버튼을 보내기 바로 전에 시도 | 승인 관문이 카드보다 먼저 그 판정을 읽는다. 맞으면 카드 없이, 아니거나 모르면 카드 |
 | 설정에서 끌 수 있게, 기본은 켬 | 설정 › 정책·가드레일 › 브라우저 에이전트의 「물어야 할지 에이전트가 스스로 판정」 |
 
-다른 change와 겹치는 곳(2026-12-27 20:30 확인): PR #347은 `src/i18n/ko-en.json`만 겹치고 다른 줄이다. 오래된 PR #6은 `server/lib/browser.js` · `judge.js`도 고치므로 뒤에 합치는 쪽이 맞춰야 한다.
+다른 change와 겹치는 곳(2026-12-27 21:00 확인): PR #347 · #82는 `src/i18n/ko-en.json`과 `CHANGELOG.md` · `e2e/README.md`가 겹친다. PR #339는 `ko-en.json` · `CHANGELOG.md` · `e2e/README.md` · `server/test/browser-long-work.test.js`가 겹친다. 동작을 정하는 코드는 겹치지 않는다. 오래된 PR #6은 `server/lib/browser.js` · `judge.js`도 고치므로 뒤에 합치는 쪽이 맞춰야 한다.
 
 ### 스펙 확인 기록
 
@@ -142,6 +150,7 @@ BAG_EVAL_ENV=<모델 설정 파일> node eval/browserGoal/measure.mjs --label se
 - 대역: 모델의 답(정해 둔 대본), 바깥 에이전트, 샘플 드라이브와 상점. Lite 화면과 서버, 브라우저, 승인 관문, 파일 찾기는 이 change의 코드다. 두 영상과 설명 글에서도 밝혔다.
 - 화면 사진: `openspec/specs/agent-browser/e2e/results/kg-*.png` 21장. 카드 없이 끝난 근무표, 스스로 판정이 남은 작업 기록, 견적서 둘, 페이지가 승인했다고 말하는 화면, 결제 승인, 관리자 설정(켬 · 끔)을 PC 1280, 휴대폰 390, 밤 테마로 찍었다. 데모와 같은 시나리오를 화면마다 처음부터 끝까지 돌려 카드가 뜨지 않는 것과 결제되지 않는 것을 확인했다.
 - 제작 파일 삭제 · 2026-12-27 18:24 · 8곳 · 133MB
+- 제작 파일 삭제 · 2026-12-27 20:38 · 7곳 · 143MB
 - 검증 · 2026-12-27 18:27 · 단계 A+B · 통과 · 원칙 11개 · 어긋남 P8(초안) (verify.md)
 
 
