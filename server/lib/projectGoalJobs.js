@@ -3,6 +3,9 @@
 // 사람에게 닿지 않았다(「서버가 응답하지 못했어요」). 답이 오는 중에 창을 닫으면 처음부터였다.
 // 방식은 그림 PDF 의 쪽 읽기(lib/pdfPageJobs.js, 086)와 같다: 행 하나가 일 하나(098), for update skip locked 로 집고, 임대를 늘리며 일하고, 임대가 끝나면
 // 다른 서버가 한 번 더 집는다. 넣은 서버가 곧바로 집으므로 기다림은 없다. 여러 서버여도 프로젝트마다 살아 있는 일은 하나(부분 유일 색인).
+// 정리(draft)는 뼈대와 줄로 나눠 받는다(change goals-draft-in-parts). 받은 것은 그때마다 result.parts 에 두어, 서버가 멈추면 다른 서버가 받은 줄 다음부터 잇는다. 줄 몇 개를
+// 끝내 받지 못해도 일은 끝난 것이고(result.missing), 주인이 그 줄만 다시 부탁하면 같은 행이 다시 돈다(result.redo) — 그동안에도 초안은 그대로 보인다.
+// 실패한 호출마다 까닭(어느 호출 · 한도 · 쓴 토큰 · 생각 토큰 · 끝난 까닭)을 progress.fails 와 서버 기록에 남긴다. 화면에는 보내지 않는다. 글은 남기지 않는다.
 // 결과는 목표가 아니라 이 주인에게만 보이는 초안이다. 정하면 지우고, 그러지 않아도 keepHours 뒤 지운다. 옮긴 구절의 메시지가 그사이 지워졌으면 읽을 때 빼고 행에서도 지운다.
 import os from 'node:os'
 import crypto from 'node:crypto'
@@ -17,11 +20,13 @@ import { slots } from './slots.js'
 import { countCall } from './projectCalls.js'
 import * as PG from './projectGoals.js'
 import * as S from './projectGoalStart.js'
+import { asker } from './projectGoalParts.js'
 
 // (running at once: on this server · for one person · for one company, on every server — the rest wait their turn in the table)
-export const JOBS = { parallel: 6, perPerson: 2, perCompany: 12, tickMs: 2000, leaseMs: 60_000, beatMs: 15_000, keepHours: 24, retryMs: 30_000, lookMs: 300_000 }
+export const JOBS = { parallel: 6, perPerson: 2, perCompany: 12, tickMs: 2000, leaseMs: 60_000, beatMs: 15_000, keepHours: 24, lookMs: 300_000 }
 const WORKER = `${os.hostname()}:${process.pid}:${crypto.randomBytes(3).toString('hex')}`
 const LIVE = `status in ('queued','running')`
+const isLive = (j) => ['queued', 'running'].includes(j?.status)
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
 const fail = (status, message, code) => Object.assign(new Error(message), { status, code })
 const noTable = (e) => { if (e.code === '42P01') throw fail(503, L('아직 준비하는 중이에요. 잠시 뒤 다시 해 주세요.', 'This is still being set up. Try again in a moment.'), 'not_ready'); throw e }
@@ -56,13 +61,17 @@ async function stillThere(job, threadId) {
   const gone = at.filter((s) => !have.has(s.id))
   if (gone.length) {
     for (const s of gone) { delete s.at[s.k]; if (s.at.state === 'proposed') s.at.state = 'open' }
-    // (only while it is as it was read: a work that ended meanwhile keeps its result, and is looked at the next time)
-    await q('update pro_project_goal_jobs set result=$2, input=$3 where id=$1 and status=$4', [job.id, job.result, job.input, job.status])
+    // (only while it is as it was read: a work that ended meanwhile keeps its result, and is looked at the next time; one under way is writing its own)
+    if (!isLive(job)) await q('update pro_project_goal_jobs set result=$2, input=$3 where id=$1 and status=$4', [job.id, job.result, job.input, job.status])
   }
   return job
 }
-const view = async (j) => { if (!j) return null; const { rules: R } = await PG.goalsSkill(); return { id: j.id, kind: j.kind, status: j.status, progress: j.progress, seconds: Math.max(0, Math.round((Date.now() - new Date(j.created_at)) / 1000)),
-  ...(j.kind === 'draft' ? { input: { ...j.input, first: S.shown(j.input.first, R) } } : {}), ...(j.status === 'done' ? { result: S.shown(j.result, R) } : {}), ...(j.status === 'failed' ? { error: { code: j.error, text: (WHY[j.error] || WHY.server)() } } : {}) } }
+const view = async (j) => {
+  if (!j) return null
+  const { rules: R } = await PG.goalsSkill(), { fails: _, ...progress } = j.progress || {}
+  return { id: j.id, kind: j.kind, status: j.status, progress, seconds: Math.max(0, Math.round((Date.now() - new Date(j.created_at)) / 1000)),
+    ...(j.kind === 'draft' ? { input: { ...j.input, first: S.shown(j.input.first, R) } } : {}), ...(j.status === 'done' || j.result?.draft ? { result: S.shown(j.result, R) } : {}), ...(j.status === 'failed' ? { error: { code: j.error, text: (WHY[j.error] || WHY.server)() } } : {}) }
+}
 export async function read(userId, threadId) {
   await PG.roomFor(userId, threadId, { change: true })
   const j = await latest(threadId).catch(noTable)
@@ -74,29 +83,47 @@ export const forget = (threadId) => q('delete from pro_project_goal_jobs where p
 
 // the work under way is another one than this set to be put in order — the project being read again, or another set, on another device: not taken for it, and said
 function otherWork(now, set) {
-  if (!['queued', 'running'].includes(now?.status)) return
+  if (!isLive(now)) return
   if (now.kind === 'start') throw fail(409, L('다른 화면에서 자료를 다시 읽고 있어요. 적은 것은 그대로 있으니, 잠시 뒤 다시 해 주세요.', 'It is being read again on another screen. What you wrote is still here — try again in a moment.'), 'busy')
   const { first: _, ...input } = now.input
   if (!isDeepStrictEqual(set, input)) throw fail(409, L('다른 화면에서 목표를 정리하고 있어요. 적은 것은 그대로 있으니, 잠시 뒤 다시 해 주세요.', 'Another screen is putting the goals in order. What you wrote is still here — try again in a moment.'), 'busy')
 }
 
-// body: {kind: 'start', fresh?} — the one there is (under way or done) unless fresh · {kind: 'draft', purpose, goals, answers} — what the owner confirmed
+// body: {kind: 'start', fresh?} — the one there is (under way or done) unless fresh · {kind: 'draft', purpose, goals, answers} — what the owner confirmed ·
+// {kind: 'redo', wires: [id]} — the lines of the draft there is that did not come
 export async function enqueue(userId, threadId, body = {}) {
   await PG.roomFor(userId, threadId, { change: true })
   const kind = body.kind === 'draft' ? 'draft' : 'start'
   const now = await latest(threadId).catch(noTable)
   const { rules: R } = await PG.goalsSkill()
+  if (body.kind === 'redo') return again(threadId, now, body, R)
+  // (lines being asked for again hold up nothing: a new set, or the project read anew, takes their place)
+  const redoing = isLive(now) && !!now.result?.redo, busy = isLive(now) && !redoing
   const theirs = kind === 'draft' ? JSON.parse(JSON.stringify(S.confirmedOf(body, R))) : null
-  if (theirs) otherWork(now, theirs)
-  if (now && (['queued', 'running'].includes(now.status) || (kind === 'start' && now.status === 'done' && body.fresh !== true))) return { job: await view(await stillThere(now, threadId)) }
+  if (theirs && busy) otherWork(now, theirs)
+  if (now && (busy || (kind === 'start' && now.status !== 'failed' && body.fresh !== true))) return { job: await view(await stillThere(now, threadId)) }
   await countCall({ userId, group: 'questions', kind: kind === 'start' ? 'interview' : 'draft', limits: R.limits })
   // (first: the screen the person confirmed — 「이전」 goes back to it, also after the window was closed)
   const input = kind === 'draft' ? { ...theirs, first: now?.kind === 'start' ? now.result : now?.input?.first || null } : {}
-  if (now) await q(`delete from pro_project_goal_jobs where project_id=$1 and tenant_id=$2 and not ${LIVE}`, [threadId, config.tenantId])
+  if (now) await q(`delete from pro_project_goal_jobs where project_id=$1 and tenant_id=$2 and (not ${LIVE} or id=$3)`, [threadId, config.tenantId, redoing ? now.id : null])
   const put = await q(`insert into pro_project_goal_jobs (tenant_id, project_id, user_id, kind, lang, input) values ($1,$2,$3,$4,$5,$6) on conflict (project_id) where ${LIVE} do nothing returning id`,
     [config.tenantId, threadId, userId, kind, lang(), input])
   if (!put.length && theirs) otherWork(await latest(threadId), theirs)   // (another device was a moment sooner)
   await take().catch(() => {})
+  return { job: await view(await latest(threadId)) }
+}
+
+// Asked again for lines that did not come: the same row goes round once more. Not counted among the person's own (they pressed 「목표 정하기」 once), but each
+// line only so many times (rules parts.redos). Pressed while one is under way, or with nothing left to ask: how it stands
+async function again(threadId, now, body, R) {
+  if (!now?.result?.draft) throw fail(409, L('초안이 이미 없어요. 창을 닫고 다시 열어 주세요.', 'That draft is not there any more. Close this and open it again.'), 'gone')
+  const { redos = {}, missing = [] } = now.result
+  const redo = missing.filter((id) => (Array.isArray(body.wires) ? body.wires : []).includes(id) && (redos[id] || 0) < R.parts.redos)
+  if (!isLive(now) && redo.length) {
+    await q(`update pro_project_goal_jobs set status='queued', attempts=0, worker=null, finished_at=null, progress='{}', result=$3 where id=$1 and tenant_id=$2 and status='done'`,
+      [now.id, config.tenantId, { ...now.result, redo, redos: { ...redos, ...Object.fromEntries(redo.map((id) => [id, (redos[id] || 0) + 1])) } }])
+    await take().catch(() => {})
+  }
   return { job: await view(await latest(threadId)) }
 }
 
@@ -114,43 +141,48 @@ async function claim(tenants) {
           and (select count(*) from run where run.tenant_id=j.tenant_id and run.user_id=j.user_id) < $4 and (select count(*) from run where run.tenant_id=j.tenant_id) < $5
           order by j.created_at limit 1 for update of j skip locked)
       update pro_project_goal_jobs j set status='running', worker=$2, lease_until=now() + make_interval(secs => $3), attempts=attempts + 1, started_at=coalesce(started_at, now())
-      from c where j.id = c.id returning j.id::text as id, j.tenant_id, j.project_id::text as project_id, j.user_id::text as user_id, j.kind, j.lang, j.input`, [tenants, WORKER, JOBS.leaseMs / 1000, JOBS.perPerson, JOBS.perCompany])
+      from c where j.id = c.id returning j.id::text as id, j.tenant_id, j.project_id::text as project_id, j.user_id::text as user_id, j.kind, j.lang, j.input, j.result`, [tenants, WORKER, JOBS.leaseMs / 1000, JOBS.perPerson, JOBS.perCompany])
     await c.query('commit')
     return rows[0] || null
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
 }
 const mine = (id, set, params = []) => q(`update pro_project_goal_jobs set ${set} where id=$1 and worker=$2 and status='running' returning id`, [id, WORKER, ...params])
 
-async function work(job, { call: ask, deps }) {
-  let t0 = Date.now()
-  const call = (...a) => { t0 = Date.now(); return ask(...a) }   // (how quickly it failed: from when the model was asked)
-  const sk = await PG.goalsSkill()
-  const user = { id: job.user_id }, step = (p) => mine(job.id, 'progress=$3', [p]).catch(() => {})
-  const go = () => S[job.kind]({ user, threadId: job.project_id, sk, call, step, input: job.input, deps })
-  let r
-  // (a model that refused or garbled its answer quickly is asked once more; one that ran out of time is not — the person decides)
-  try { r = await go(); if (!r) throw unread() } catch (e) {
-    if (['timeout', 'server'].includes(codeOf(e)) || Date.now() - t0 > JOBS.retryMs) throw e
-    console.warn('[goals] once more:', codeOf(e))
-    r = await go()
+async function work(job, { call, deps }) {
+  const sk = await PG.goalsSkill(), { calls } = sk.rules.parts
+  const was = job.result?.redo ? job.result : null, parts = (!was && job.result?.parts) || null
+  // (its row is gone — the goals were set, the project deleted — or another server has it: no more calls are made for it)
+  let mineStill = true
+  const put = (set, params) => mine(job.id, set, params).then((r) => { mineStill = r.length > 0 }, () => {})
+  const say = asker({ sk, call, max: was ? calls.redo * was.redo.length : calls[job.kind], used: parts?.calls || 0, alive: () => mineStill })
+  const step = (p) => put('progress=$3', [{ ...p, ...(say.fails.length ? { fails: say.fails } : {}) }])
+  // (one after another: an older one never lands on a newer)
+  let last = Promise.resolve()
+  const save = (x) => { const now = JSON.stringify({ parts: { ...x, calls: say.used() } }); last = last.then(() => put('result=$3', [now])); return last }
+  const o = { user: { id: job.user_id }, threadId: job.project_id, sk, say, step, input: job.input, deps }
+  try {
+    const r = await (was ? S.redo({ ...o, was }) : S[job.kind]({ ...o, parts, save }))
     if (!r) throw unread()
-  }
-  return r
+    return r
+  } finally { job.calls = say.used(); job.fails = say.fails }
 }
 async function run(job, o) {
   const beat = setInterval(() => mine(job.id, 'lease_until=now() + make_interval(secs => $3)', [JOBS.leaseMs / 1000]).catch(() => {}), JOBS.beatMs)
   const t0 = Date.now()
   const { withTenant } = await import('./tenant.js')
   const call = o.call || forProject(job.project_id, chatJson)
+  const kept = () => ({ ...(job.fails?.length ? { fails: job.fails } : {}) })
   // (in the job's company, as the owner, in the language it was asked in; counted under the project, as the other goal calls are)
   await withTenant(job.tenant_id, () => asUser(job.user_id, () => withLang(job.lang, async () => {
-    let error = null
-    try { await mine(job.id, `status='done', finished_at=now(), lease_until=null, result=$3`, [await work(job, { call, deps: o.deps })]) } catch (e) {
+    let error = null, r = null
+    const done = (x) => { const { redo: _, ...result } = r = x; return mine(job.id, `status='done', finished_at=now(), lease_until=null, result=$3, progress=$4`, [result, kept()]) }
+    try { await done(await work(job, { call, deps: o.deps })) } catch (e) {
       error = codeOf(e)
       console.warn(`[goals] job ${job.id.slice(0, 8)} ${job.kind} failed ${error}: ${String(e.message).slice(0, 120)}`)
-      await mine(job.id, `status='failed', finished_at=now(), lease_until=null, error=$3`, [error]).catch(() => {})
+      // (asked again for some lines: the draft there was stands)
+      await (job.result?.redo ? done(job.result) : mine(job.id, `status='failed', finished_at=now(), lease_until=null, result=null, error=$3, progress=$4`, [error, kept()])).catch(() => {})
     }
-    console.log(`[goals] job ${job.id.slice(0, 8)} ${job.kind} ${error || 'done'} ${Date.now() - t0} ms`)
+    console.log(`[goals] job ${job.id.slice(0, 8)} ${job.result?.redo ? 'redo' : job.kind} ${error || 'done'}${r?.missing?.length ? ` missing=${r.missing.length}` : ''} calls=${job.calls || 0} ${Date.now() - t0} ms`)
     emit(job.user_id, 'projectGoals', { threadId: job.project_id })
   }), jobOf('goals_draft'))).finally(() => clearInterval(beat))
 }
@@ -159,7 +191,8 @@ async function sweep(tenants) {
   if (Date.now() - swept < 60_000) return
   swept = Date.now()
   const ours = '($1::text[] is null or tenant_id = any($1::text[]))'
-  await q(`update pro_project_goal_jobs set status='failed', error='lease', finished_at=now(), lease_until=null where ${ours} and status='running' and lease_until <= now() and attempts >= 2`, [tenants])
+  await q(`update pro_project_goal_jobs set status=case when result ? 'draft' then 'done' else 'failed' end, error=case when result ? 'draft' then null else 'lease' end,
+    result=case when result ? 'draft' then result - 'redo' end, finished_at=now(), lease_until=null where ${ours} and status='running' and lease_until <= now() and attempts >= 2`, [tenants])
   await q(`delete from pro_project_goal_jobs where ${ours} and status in ('done','failed') and finished_at < now() - make_interval(hours => $2)`, [tenants, JOBS.keepHours])
   // (words of a message deleted since go here too, when no one opens the draft again)
   if (Date.now() - looked < JOBS.lookMs) return

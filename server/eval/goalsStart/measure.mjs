@@ -1,13 +1,15 @@
 // 「목표 정하기」의 첫 결과까지 — a made-up project with much said in it (room.mjs), the real path (request → job → the first screen), a real model.
 //   . <env of a throwaway database>; node eval/goalsStart/measure.mjs [--model claude-sonnet-5-5] [--effort high] [--runs 3] [--draft] [--show] [--plain (no principles, no milestones)] [--room training|chores (messages only)]
-// The model is the `claude` command line of whoever runs it (claudeModel.mjs) — no key is read. What it makes in the database it takes away.
+// The model is the `claude` command line of whoever runs it (claudeModel.mjs) — no key is read. --model fake: none is asked (fakeModel.mjs) — only how many
+// calls there are and how much is sent, in characters; nothing is spent. What it makes in the database it takes away.
 import crypto from 'node:crypto'
 import { startClaudeModel } from './claudeModel.mjs'
+import { startFakeModel } from './fakeModel.mjs'
 import { seed, NOTE, MILESTONES, ROOMS } from './room.mjs'
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]?.startsWith('--') || !process.argv[i + 1] ? true : process.argv[i + 1] }
 const T = `goals-eval-${crypto.randomBytes(3).toString('hex')}`
-const M = await startClaudeModel({ model: arg('model', 'claude-sonnet-5-5'), effort: arg('effort', 'high') })
+const M = arg('model') === 'fake' ? await startFakeModel() : await startClaudeModel({ model: arg('model', 'claude-sonnet-5-5'), effort: arg('effort', 'high') })
 Object.assign(process.env, { PRO_BACKGROUND: '0', PRO_TENANT_ID: T, PRO_TENANT_HOSTS: '', PRO_ONTOLOGY_BOLT_URL: '', PRO_LLM_BASE_URL: M.url, PRO_LLM_API_KEY: 'none', PRO_LLM_KEYS: 'off', PRO_LLM_MODEL: 'm', PRO_LLM_FAST_MODEL: 'm', PRO_LLM_FRONT_MODEL: 'm' })
 const { q, admin, pool } = await import('../../lib/supa.js')
 const J = await import('../../lib/projectGoalJobs.js'), PN = await import('../../lib/projectNote.js'), PMS = await import('../../lib/projectMilestones.js')
@@ -21,12 +23,13 @@ const room = await seed({ q, admin, userId: id, ...(other ? { n: other.length, f
 if (!plain) await PN.editNote(id, room.threadId, { note: { ...PN.emptyNote(), ...NOTE } })
 if (!plain) for (const [d, title] of MILESTONES) await PMS.addItem(id, room.threadId, { title, date: PMS.addDays(PMS.today(), d) })
 const go = async (body) => {
-  const t0 = Date.now()
+  const t0 = Date.now(), n = M.log.length
   let { job } = await J.enqueue(id, room.threadId, body)
   const asked = Date.now() - t0
   while (['queued', 'running'].includes(job.status)) { await sleep(100); ({ job } = await J.read(id, room.threadId)) }
-  const call = M.log.at(-1) || {}
-  console.log(JSON.stringify({ kind: job.kind, status: job.status, requestMs: asked, seconds: +((Date.now() - t0) / 1000).toFixed(1), modelSeconds: +(call.ms / 1000).toFixed(1), inTokens: call.in, outTokens: call.out, read: job.result?.read, purpose: job.result?.purpose, goals: job.result?.goals?.map((g) => g.title), error: job.error?.code }))
+  const calls = M.log.slice(n), sum = (k) => calls.reduce((a, c) => a + (c[k] || 0), 0)
+  console.log(JSON.stringify({ kind: job.kind, status: job.status, requestMs: asked, seconds: +((Date.now() - t0) / 1000).toFixed(1), calls: calls.length, longestSeconds: +(Math.max(0, ...calls.map((c) => c.ms)) / 1000).toFixed(1), inChars: sum('inChars'), inTokens: sum('in'), outTokens: sum('out'), usd: +sum('usd').toFixed(3), cutOff: calls.filter((c) => c.over).length, missing: job.result?.missing?.length, read: job.result?.read, purpose: job.result?.purpose, goals: job.result?.goals?.map((g) => g.title), error: job.error?.code }))
+  if (arg('each')) for (const c of calls) console.log(JSON.stringify(c))
   return job
 }
 try {
