@@ -2823,9 +2823,14 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // the model a raised run asked its question on, when it is still there and the person may still use it; otherwise the usual one goes on, the
   // same tools held back
   async function resumedRaise(r) {
-    const keep = { lock: Array.isArray(r.lock) ? r.lock : [], out: Array.isArray(r.out) ? r.out : [] }
-    const ok = r.rung && await mayRaise({ user, threadId, from: r.from, to: r.rung, external: true }).catch((e) => { console.warn('[raise] resume', e.message); return null })
-    return ok ? { up: true, id: r.id, key: ok.rung.key, name: ok.rung.name, model: ok.rung.model, from: ok.from, ...keep } : { up: false, from: { key: r.from }, ...keep }
+    const run = await rungAgain(r)
+    return { ...run, lock: Array.isArray(r.lock) ? r.lock : [], out: Array.isArray(r.out) ? r.out : [], ...(run.up && r.finished ? { finished: true } : {}), ...(r.of ? { of: r.of } : {}), ...(r.fellBack ? { fellBack: true } : {}) }
+  }
+  // a rung of the ladder taken up again: the model it stands for now. The lowest one, or one that is gone or no longer this person's: the usual
+  // model, named as what it is
+  async function rungAgain(r) {
+    const ok = r.rung && await mayRaise({ user, threadId, to: r.rung, external: true }).catch((e) => { if (e.code !== 'rung') console.warn('[raise] resume', e.message); return null })
+    return ok ? { up: true, id: r.id, key: ok.rung.key, name: ok.rung.name, model: ok.rung.model, from: r.from ? { key: r.from } : ok.from } : { up: false }
   }
   // (what the card says while this attempt gets ready; retriedOnce: the model server's failure was already answered with one more try)
   function preparingNow() {
@@ -3227,7 +3232,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   const ladder = adopted && userMsgId && !store?.auto && !store?.habitId && mode !== 'skill' && !silent && !divider && !background && !narrow && !hide && !pin?.folder && !pin?.agent
     ? await raiseOn(config.tenantId).catch(() => null) : null
   turn.ran = modelRetry?.ran || []
-  turn.rung = raised?.up ? raised.key : raised?.from?.key || turn.rung || ladder?.rungs[0]?.key || null
+  // (a run without the note is the usual model's, whatever this turn was raised to before)
+  turn.rung = raised?.up ? raised.key : (!raised && turn.rung) || ladder?.rungs[0]?.key || null
   let unwatch = () => {}
   if (ladder) {
     unwatch = RR.watch(turn, () => RR.stopRun({ turn, openTools, cut, stop: () => askStop(session, turn.conv) }))
@@ -3529,7 +3535,16 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // request with a note to go on another way (not the same large call again; the person's usual way where there is one). Only once: a failure
   // of that one is the answer, in plain words. The same turn goes on (its card says so); what this attempt wrote so far is not shown
   // (handed up as { modelRetry } — delegate sends it once this attempt's folder work is done: runDelegated's finally)
-  if (modelFail && ME.passing(modelFail) && !ended && !hitl && !retriedOnce && mode !== 'skill' && !skillDraft && !workDir && !(await goneNow())) {
+  // (work a person raised: what this attempt did outside is held back from the next one too — lib/raise, spec raise-model RM-33; too much to hold
+  // back: it is not sent again)
+  const holdBack = async () => {
+    const did = await RO2.outwardOf(turn.ran), out = RO2.mergeOutward(raised.out, did)
+    const lock = [...new Set([...(raised.lock || []), ...did.map((o) => o.tool)])]
+    return hiddenLists({ ...(sendHide || {}), tools: [...(sendHide?.tools || []), ...lock] }).over ? null : { ...raised, lock, out }
+  }
+  const mayRetry = modelFail && ME.passing(modelFail) && !ended && !hitl && !retriedOnce && mode !== 'skill' && !skillDraft && !workDir && !(await goneNow())
+  const held = mayRetry && raised ? await holdBack() : null
+  if (mayRetry && (!raised || held)) {
     jot('model_retry', { kind: modelFail.kind, ...(modelFail.status ? { status: modelFail.status } : {}) })
     console.warn(`[delegate] the agent's model failed (${modelFail.kind}) — sending the request once more, another way thread=${String(threadId).slice(0, 8)}`)
     // (what the first attempt was writing is no answer: the draft goes, and its open line becomes a note — the live line says it is sent again)
@@ -3538,14 +3553,14 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     if (open?.text) TP.note(turn, open.text)
     TP.stage(turn, 'working', { text: ME.retryingText() })
     const conv = turn.conv && !String(turn.conv).startsWith('none:') ? String(turn.conv) : null
-    return { modelRetry: { kind: modelFail.kind, text: `${text}\n\n${ME.retryNote(modelFail)}`, files: uploads,
+    return { modelRetry: { kind: modelFail.kind, text: `${text}\n\n${ME.retryNote(modelFail)}${held?.out.length ? handoverNote({ up: false, out: held.out, locked: held.lock }) : ''}`, files: uploads, ...(held ? { raised: held } : {}),
       pin: args0.pin?.conversationId ? args0.pin : conv ? { conversationId: conv, title: pin?.title || '' } : null,
       // (what the first attempt wrote stays this turn's output — its cards come with the answer)
       made: { files, written: [...written], toolDocs, ran: turn.ran } } }
   }
   // the higher model could not do it (it failed twice, or was refused): what it was raised from goes on with the work, once — an answer already
   // given just stays (spec raise-model RM-12)
-  if (raised?.up && modelFail && !ended && !hitl) {
+  if (raised?.up && !raised.fellBack && modelFail && !ended && !hitl) {
     if (turn.raisedRow) { await RR.end(turn.raisedRow, 'failed', { reason: modelFail.kind, ...(turn.raiseStarted ? {} : { counted: false }) }); turn.raisedRow = null }
     if (raised.finished) body = `${ME.personText(modelFail, { retried: retriedOnce })} ${L('앞 답은 그대로 있어요.', 'The earlier answer is still there.')}`
     else {
@@ -3557,7 +3572,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         const conv = turn.conv && !String(turn.conv).startsWith('none:') ? String(turn.conv) : null
         return { raiseTo: { kind: 'raise_failed', files: uploads, text: `${args0.base ?? args0.text}${handoverNote({ up: false, out, locked, files: files.map((f) => f.name).filter(Boolean) })}`,
           pin: args0.pin?.conversationId ? args0.pin : conv ? { conversationId: conv, title: pin?.title || '' } : null,
-          raised: { up: false, fellBack: true, from: raised.from, lock: locked, out, ...(raised.of ? { of: raised.of } : {}) }, made: { files, written: [...written], toolDocs, ran: [] } } }
+          raised: { ...(await rungAgain({ id: raised.id, rung: raised.from?.key })), fellBack: true, lock: locked, out, ...(raised.of ? { of: raised.of } : {}) }, made: { files, written: [...written], toolDocs, ran: [] } } }
       }
     }
   }
@@ -3668,7 +3683,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   const resumeOf = hitl && !ended && asks ? HR.askResume(asks, { conv: turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : null,
     request: resume ? resume.request : asked, qa: resume ? HR.qaAfter(resume, turn.said) : [], by: user.id }) : {}
   // (a raised run that stopped to ask: its answer goes on with the same model, the same tools held back)
-  if (resumeOf.conv && (raised?.up || raised?.lock?.length)) resumeOf.raise = { id: raised.id || null, rung: raised.up ? raised.key : null, from: raised.from?.key || null, lock: raised.lock, out: raised.out }
+  if (resumeOf.conv && (raised?.up || raised?.lock?.length)) resumeOf.raise = { id: raised.id || null, rung: raised.up ? raised.key : null, from: raised.from?.key || null, lock: raised.lock, out: raised.out, ...(raised.finished ? { finished: true } : {}), ...(raised.of ? { of: String(raised.of) } : {}), ...(raised.fellBack ? { fellBack: true } : {}) }
   // 「더 높은 모델로」 under this answer: which rung did it, who asked and for what; the outside tools by name until they are read (below)
   const mightBeOut = ladder && turn.rung ? RO2.mergeOutward(raised?.out, RO2.unsettled(turn.ran).map((x) => ({ tool: x.tool, state: 'unknown' }))) : []
   const failedRaise = !!raised?.finished && !!modelFail

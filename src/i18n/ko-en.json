@@ -6057,6 +6057,7 @@
   "모델 등급": "Model levels",
   "낮은 등급부터 높은 등급 차례로 두세요. 단가가 비싸다고 늘 더 잘하는 것은 아니에요.": "Order them from low to high. A dearer model is not always a better one.",
   "에이전트가 평소 쓰는 모델:": "The agent usually uses:",
+  "고급 모델 등급은 꺼진 채로 시작해요. 쓰려면 위의 단추로 켜 주세요.": "The top plan tier starts turned off. Turn it on with the switch above to use it.",
   "아직 정한 등급이 없어 이 설치의 모델로 먼저 채워 봤어요. 저장해야 적용돼요.": "No levels are set yet, so this install's models are filled in. Nothing applies until you save.",
   "게이트웨이의 모델 목록을 읽지 못했어요. 모델 별칭을 직접 적어 주세요.": "Could not read the gateway's model list. Type the model aliases.",
   "등급 이름": "Level name",

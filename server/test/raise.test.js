@@ -94,6 +94,13 @@ test('이어받기 글: 한 일 · 막은 도구 · 아쉬운 점 · 돌고 있�
   assert.match(handoverNote({ finished: true, unchecked: true }), /실패했다는 뜻은 아니에요/)
   assert.doesNotMatch(handoverNote({ up: false }), /더 높은 모델/)
 })
+test('고급 모델 등급은 관리자가 켜기 전에는 꺼져 있고 부르지 않는다', () => {
+  const steps = [{ key: 'a', name: '빠른', model: 'low', tier: 'pro' }, { key: 'b', name: '중간', model: 'mid', tier: 'standard' }, { key: 'c', name: '높은', model: 'high', tier: 'pro' }]
+  const read = (over = {}) => checkSettings({ ...DEFAULTS, raise: { enabled: true, dayLimit: 10 }, steps: steps.map((x, i) => (i === 2 ? { ...x, ...over } : x)) }).steps.map((x) => x.on)
+  assert.deepEqual(read(), [true, true, false])
+  assert.deepEqual(read({ on: true }), [true, true, true])
+  assert.deepEqual(read({ on: false }), [true, true, false])
+})
 test('하루는 설치의 시간대로 바뀐다', () => {
   const at = new Date('2026-12-27T14:30:00Z') // 서울 23:30
   assert.equal(dayOf(at, 'Asia/Seoul'), '2026-12-27')

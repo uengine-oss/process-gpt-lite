@@ -104,7 +104,8 @@ function rungsOf(raw, bad) {
     if (!/^[a-z0-9-]{1,40}$/.test(key)) throw bad('등급을 다시 열어 고쳐 주세요.')
     if (g.tier != null && g.tier !== '' && !TIERS.includes(g.tier)) throw bad(`${name}의 모델 등급을 확인해 주세요.`)
     return { key, name, model: g.model, tier: g.tier || null, external: g.external !== false, provider: String(g.provider || '').trim().slice(0, 40),
-      maxCost: g.maxCost ?? 0, on: g.on !== false, tested: typeof g.tested === 'string' ? g.tested : null }
+      // (the top plan tier is off until the administrator turns it on)
+      maxCost: g.maxCost ?? 0, on: typeof g.on === 'boolean' ? g.on : !i || g.tier !== 'pro', tested: typeof g.tested === 'string' ? g.tested : null }
   })
 }
 

@@ -206,6 +206,11 @@ test('F-RM-04 관리자가 등급을 정한다 · 모자란 것이 있으면 까
   const third = adm.locator('[data-kind="mr-step"]').nth(2)
   await third.locator('[data-test="mr-step-name"]').fill('높은')
   await third.locator('[data-field="model"]').selectOption('top-model')
+  // 고급 등급은 관리자가 켜기 전에는 꺼져 있다
+  const onOff = third.getByRole('switch', { name: '이 등급 켜기' })
+  await expect(onOff).toHaveAttribute('aria-checked', 'false')
+  await expect(third.locator('[data-test="mr-step-off"]')).toBeVisible()
+  await onOff.click()
   await adm.locator('[data-kind="mr-step"]').nth(0).locator('[data-field="external"]').uncheck()
   await adm.locator('[data-test="mr-admin-day"]').fill('20')
   await adm.locator('[data-test="mr-admin-save"]').click()

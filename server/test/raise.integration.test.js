@@ -101,12 +101,12 @@ async function company(over) { await saveSettings(q, T, ladder(over), null); lad
 // two servers of the page's API: the same process (the turn's own), and one that does not know the turn (server B)
 const app = express()
 app.use(express.json())
-const auth = (req, _res, next) => { req.user = req.get('x-user') === 'other' ? other : me; req.session = session; tenantStore.run({ tenant: T }, next) }
+const auth = (req, _res, next) => { req.user = req.get('x-user') === 'other' ? other : me; req.session = session; tenantStore.run({ tenant: req.get('x-company') || T }, next) }
 app.use(raiseRoutes(auth, { room: (u, id) => turnThread(u.id, id), start: ({ user, session: s, threadId, row, raise }) => runTurn({ user, session: s, threadId, text: '', raise: { ...raise, row } }), takeMs: 1500 }))
 const server = http.createServer(app).listen(0, '127.0.0.1')
 await new Promise((r) => server.once('listening', r))
 const base = `http://127.0.0.1:${server.address().port}`
-const api = async (path, body, who = 'me') => { const r = await realFetch(base + path, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'x-user': who }, ...(body ? { body: JSON.stringify(body) } : {}) }); return { status: r.status, ...(await r.json().catch(() => ({}))) } }
+const api = async (path, body, who = 'me', company = T) => { const r = await realFetch(base + path, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'x-user': who, 'x-company': company }, ...(body ? { body: JSON.stringify(body) } : {}) }); return { status: r.status, ...(await r.json().catch(() => ({}))) } }
 
 const threads = []
 async function room(kind = 'chat', owner = me) {
@@ -344,6 +344,108 @@ it('RM-12 올린 등급이 두 번 실패하면 하던 모델이 한 번 잇고,
   await sleep(200)
   assert.equal(streams.length, n + 1)
   assert.equal(await S.usedToday(T, me.id), 0)
+})
+
+it('RM-31 두 번 올린 뒤 실패하면 바로 앞에 하던 등급이 한 번만 잇고, 답에 실제로 한 등급이 적힌다', async () => {
+  const t = await room()
+  await S.consent(T, me.id, t.id, 'OpenAI')
+  for (const again of [false, true]) {
+    const a = await begin(t)
+    const n = streams.length
+    await api(`/api/threads/${t.id}/raise`, { turnId: a.view.turnId })
+    const mid = await nextStream(n)
+    assert.equal(mid.model, 'mid')
+    assert.ok(await until(() => TP.snapshot(me.id, t.id).find((v) => v.raise?.state === 'ready' && v.raise.rung === 'mid')))
+    const r = await api(`/api/threads/${t.id}/raise`, { turnId: a.view.turnId })
+    assert.equal(r.to, 'high')
+    const high = await nextStream(n + 1)
+    assert.equal(high.model, 'high')
+    high.fail('Error code: 403 - PermissionDeniedError')
+    const back = await nextStream(n + 2)
+    assert.equal(back.model, 'mid')
+    if (again) back.fail('Error code: 403 - PermissionDeniedError')
+    else back.answer('중간 모델이 끝냈어요.')
+    const m = await a.p
+    assert.equal(m.content.raise.rung, 'mid')
+    assert.equal(m.content.raise.fellBack, true)
+    assert.equal((await record(r.id)).state, 'failed')
+    await sleep(200)
+    assert.equal(streams.length, n + 3) // 더 아래로 내려가며 되풀이하지 않는다
+  }
+})
+
+it('다른 회사에서는 올리기 기록을 읽지도 고르지도 못하고, 그 회사의 하루 횟수에도 세지 않는다', async () => {
+  const t = await room()
+  const { row } = await S.claim({ tenant: T, userId: me.id, threadId: t.id, target: crypto.randomUUID(), conv: t.conv, from: 'low', to: 'mid', limit: 50 })
+  await q(`update pro_model_retry set state='choosing' where run_id=$1`, [row.run_id])
+  assert.equal((await api(`/api/raise/${row.run_id}`)).state, 'choosing')
+  assert.equal((await api(`/api/raise/${row.run_id}`, null, 'me', `${T}-b`)).status, 404)
+  assert.notEqual((await api(`/api/raise/${row.run_id}/choice`, { choice: 'keep' }, 'me', `${T}-b`)).status, 200)
+  assert.equal((await record(row.run_id)).choice, null)
+  assert.equal(await S.usedToday(`${T}-b`, me.id), 0)
+})
+
+it('RM-32 올린 실행이 묻고 답을 받은 뒤 실패해도 바로 앞 등급이 잇고, 끝난 답에서 올린 것이면 앞 답을 둔다', async () => {
+  const t = await room()
+  await S.consent(T, me.id, t.id, 'OpenAI')
+  const asks = (h) => { h.push({ type: 'done', content: JSON.stringify({ type: 'human_input_required', question: '어느 팀인가요?', options: ['영업', '개발'], run_state: { tool_name: 'request_human_input', checkpoint_thread_id: h.conv } }) }); h.end() }
+  const reply = () => tenantStore.run({ tenant: T }, () => runTurn({ user: me, session, threadId: t.id, text: '영업' }))
+  // 일하는 중: 낮은 → 중간 → 높은, 높은이 묻는다
+  const a = await begin(t)
+  let n = streams.length
+  await api(`/api/threads/${t.id}/raise`, { turnId: a.view.turnId })
+  await nextStream(n)
+  assert.ok(await until(() => TP.snapshot(me.id, t.id).find((v) => v.raise?.state === 'ready' && v.raise.rung === 'mid')))
+  await api(`/api/threads/${t.id}/raise`, { turnId: a.view.turnId })
+  asks(await nextStream(n + 1))
+  assert.equal((await a.p).content.ask.raise.rung, 'high')
+  let p = reply()
+  const high = await nextStream(n + 2)
+  assert.equal(high.model, 'high')
+  high.fail('Error code: 403 - PermissionDeniedError')
+  const back = await nextStream(n + 3)
+  assert.equal(back.model, 'mid')
+  back.answer('중간 모델이 끝냈어요.')
+  const m = await p
+  assert.deepEqual([m.content.raise.rung, m.content.raise.fellBack], ['mid', true])
+  // 끝난 답에서 올린 것이 묻고, 답을 받은 뒤 실패한다
+  n = streams.length
+  assert.equal((await api(`/api/threads/${t.id}/raise`, { msgId: m.id })).status, 202)
+  const again = await nextStream(n)
+  assert.equal(again.model, 'high')
+  asks(again)
+  assert.ok(await until(async () => (await answers(t.id)).at(-1).content.ask))
+  await until(() => !TP.snapshot(me.id, t.id).length)
+  p = reply()
+  ;(await nextStream(n + 1)).fail('Error code: 403 - PermissionDeniedError')
+  const said = await p
+  assert.match(said.content.text, /앞 답은 그대로 있어요/)
+  assert.equal(said.content.raise.rung, 'mid')
+  await sleep(200)
+  assert.equal(streams.length, n + 2)
+})
+
+it('RM-33 올린 등급이 바깥에 일을 하고 오류로 끝나면, 한 번 더 할 때와 하던 등급이 이을 때 그 도구를 잠근다', async () => {
+  const t = await room()
+  await S.consent(T, me.id, t.id, 'OpenAI')
+  const a = await begin(t)
+  const n = streams.length
+  await api(`/api/threads/${t.id}/raise`, { turnId: a.view.turnId })
+  const first = await nextStream(n)
+  assert.ok(!first.hidden.includes('calendar_create_event'))
+  first.tool('calendar_create_event', { title: '회의' }, { connectors: ['calendar'] })()
+  await sleep(50)
+  first.fail('Error code: 500 - InternalServerError')
+  const second = await nextStream(n + 1)
+  assert.equal(second.model, 'mid')
+  assert.ok(second.hidden.includes('calendar_create_event'))
+  assert.match(second.body.message, /calendar_create_event — 끝났어요/)
+  second.fail('Error code: 500 - InternalServerError')
+  const back = await nextStream(n + 2)
+  assert.equal(back.model, 'low')
+  assert.ok(back.hidden.includes('calendar_create_event'))
+  back.answer('했어요.')
+  assert.ok((await a.p).content.raise.out.some((o) => o.tool === 'calendar_create_event'))
 })
 
 it('RM-13 · 14 · 15 · 22 권한과 횟수: 좌석 밖 403, 하루 횟수, 남의 일, 읽지 못함 — 하던 일은 그대로', async () => {

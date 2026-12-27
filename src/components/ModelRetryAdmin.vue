@@ -40,14 +40,14 @@ function fill(s) {
   // (never chosen: this install's own models are proposed — nothing is on until the administrator saves)
   suggested.value = !form.steps.some((x) => x.model) && (s.suggest || []).length >= 2
   if (suggested.value) {
-    form.steps = s.suggest.slice(0, 3).map((id, i) => ({ key: newKey(), name: ['빠른', '중간', '높은'][i], model: id, tier: ['', 'standard', 'pro'][i], external: true, provider: modelOf(id)?.provider || '', cost: 0, on: true }))
+    form.steps = s.suggest.slice(0, 3).map((id, i) => ({ key: newKey(), name: ['빠른', '중간', '높은'][i], model: id, tier: ['', 'standard', 'pro'][i], external: true, provider: modelOf(id)?.provider || '', cost: 0, on: i < 2 }))
   }
 }
 onMounted(async () => {
   try { fill(await api('/admin/model-retry')); loaded.value = true } catch { err.value = '설정을 불러오지 못했어요.' }
 })
 function add() {
-  form.steps.push({ key: newKey(), name: '', model: '', tier: 'pro', external: true, provider: '', cost: 0, on: true })
+  form.steps.push({ key: newKey(), name: '', model: '', tier: 'pro', external: true, provider: '', cost: 0, on: false })
 }
 function move(i, by) {
   const [x] = form.steps.splice(i, 1)
@@ -55,6 +55,8 @@ function move(i, by) {
   form.steps[0].on = true
 }
 function take(i) { form.steps.splice(i, 1); if (form.steps[0]) form.steps[0].on = true }
+// (the top plan tier costs the most: it is off until the administrator turns it on)
+function tiered(s, i) { if (i && s.tier === 'pro') s.on = false }
 function picked(s) { const p = modelOf(s.model)?.provider; if (p && !s.provider) s.provider = p; s.tested = null }
 const canAdd = computed(() => form.steps.length < 6)
 
@@ -109,7 +111,7 @@ async function save() {
             <option v-for="m in models" :key="m.id" :value="m.id" data-no-i18n>{{ m.id }}</option>
           </select>
           <input v-else v-model.trim="s.model" class="in" aria-label="모델" placeholder="게이트웨이 모델 별칭" :data-test="`mr-step-${s.key}-model`" />
-          <select v-model="s.tier" class="in tiersel" aria-label="요금제 모델 등급" data-field="tier">
+          <select v-model="s.tier" class="in tiersel" aria-label="요금제 모델 등급" data-field="tier" @change="tiered(s, i)">
             <option value="">모든 요금제</option><option value="fast">빠른 모델 등급</option><option value="standard">표준 모델 등급</option><option value="pro">고급 모델 등급</option>
           </select>
         </div>
@@ -118,6 +120,7 @@ async function save() {
           <input v-if="s.external" v-model.trim="s.provider" class="in prov" maxlength="40" placeholder="제공자 이름" aria-label="제공자 이름" data-field="provider" />
           <label v-if="form.enabled && s.external" class="cost">1회 최대 <input v-model.number="s.cost" class="in num" type="number" min="0" step="0.0001" aria-label="1회 최대 비용(달러)" :data-test="`mr-step-${s.key}-cost`" /> 달러</label>
         </div>
+        <p v-if="!s.on && s.tier === 'pro'" class="fine" data-test="mr-step-off">고급 모델 등급은 꺼진 채로 시작해요. 쓰려면 위의 단추로 켜 주세요.</p>
         <p v-if="gone(s)" class="bad" data-test="mr-step-gone">쓸 수 없음 · 게이트웨이 목록에 없는 모델이에요. 이 등급은 건너뛰어요.</p>
         <p v-else-if="form.raise && notAgent(s)" class="bad" data-test="mr-step-not-agent">쓸 수 없음 · 에이전트 서비스가 허용하지 않은 모델이에요. 이 등급은 건너뛰어요.</p>
         <p v-else-if="s.tested" class="fine" data-test="mr-step-tested"><Icon name="check" :size="13" /> 에이전트로 써 봤어요</p>

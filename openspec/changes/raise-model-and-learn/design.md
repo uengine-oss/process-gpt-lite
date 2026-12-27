@@ -109,6 +109,7 @@
 
 이어받기 글에는 원래 요청, 한 일의 목록(됨 · 결과 모름), 만든 파일, 아쉬운 점이 들어간다. 앞의 방향이 틀렸을 수 있으니 먼저 살피고 다르게 해도 된다고 적는다. 「확인 못 함」은 실패라고 적지 않는다.
 
+- 켜기 전에 실제 모델로 볼 것: 제공자 사이 이어받기와, 바깥에 남는 일인지 읽는 판정(tasks 0.3).
 - 고르지 않은 안: 처음부터 새 대화로 하기(바깥 일이 겹치고 비용이 두 배), 실행 중 모델만 바꾸기(에이전트 서비스의 실행 상태를 고쳐야 하고 제공자마다 도구 기록의 꼴이 다름).
 
 끝난 답에서 올린 답은 글이 흘러나오지 않고 진행 카드가 보이다가 다 된 답으로 온다. 앞 답이 아래에 접혀 있는 동안 두 답이 섞여 보이지 않게 하려는 것이다. 턴과 화면이 다른 서버에 있으면 화면은 올리기의 상태를 2초마다 읽어 따라간다.
@@ -194,7 +195,7 @@ classDiagram
     runTurn(raise)
   }
   class RaiseModel {
-    <<module lib/raise>>
+    <<module 새로 · server/lib/raise>>
     ladderFor()
     check()
     claim()
@@ -208,6 +209,10 @@ classDiagram
     <<module 사다리로 넓힘>>
     settingsOf()
     seatTiersOf()
+  }
+  class ModelRetry {
+    <<module 있음 · 더함>>
+    checkSettings()
     stepAllowed()
   }
   class LearnedWays {
@@ -222,12 +227,14 @@ classDiagram
     memberSkillsNote()
   }
   class pro_model_retry_settings {
-    <<table 있음>>
+    <<table 있음 · 칸 더함>>
     tenant_id
     steps
+    raise_enabled
+    raise_day_limit
   }
   class pro_model_consents {
-    <<table>>
+    <<table 새로>>
     tenant_id
     user_id
     thread_id
@@ -250,6 +257,7 @@ classDiagram
     skill
   }
   RaiseModel --> ModelRetrySettings : 등급과 좌석
+  RaiseModel --> ModelRetry : 이 좌석이 쓸 수 있는 등급인지
   RaiseModel --> Agent : 멈추고 이어 보냄
   RaiseModel --> pro_model_retry : 선점과 결과
   ModelRetrySettings --> pro_model_retry_settings
@@ -259,6 +267,13 @@ classDiagram
   RaiseModel --> pro_model_consents : 제공자별 허락
   Agent --> Skills : 턴에 스킬 안내
 ```
+
+무엇이 어디에 있고 무엇을 새로 만들었는지 보는 그림이다. 단추를 누르면 `RaiseModel`이 등급과 권한을 확인하고, `Agent`의 실행을 멈춘 뒤 같은 대화로 다시 보낸다. 올리기를 `Agent`에서 떼어 둔 까닭은 회사가 꺼 두면 턴이 예전 길 그대로 가게 하기 위해서다.
+
+- **기존**: `Skills`(`saveDraftPrivate`, `memberSkillsNote`). 묶음 1은 부르지 않는다.
+- **기존에 더함**: `Agent`(`server/lib/agent.js`의 `delegate`와 `runTurn`이 올린 실행을 받는다), `ModelRetrySettings`(`server/lib/modelRetrySettings.js`, 등급 2~6개), `ModelRetry`(`server/lib/modelRetry.js`), 표 `pro_model_retry_settings`(`raise_enabled`, `raise_day_limit`)와 `pro_model_retry`(올리기 하나가 `job='raise'`인 행 하나).
+- **새로**: `RaiseModel`(`server/lib/raise/`의 파일 여덟 개. 그림의 함수는 대표만 적었다), 표 `pro_model_consents`.
+- **아직 없음**: `LearnedWays`, `pro_learned_ways`와 거기로 이어지는 선은 묶음 2 · 3에서 만든다.
 
 ```mermaid
 sequenceDiagram
@@ -297,9 +312,9 @@ sequenceDiagram
     D->>G: 다음 등급의 모델 · run 꼬리표
     alt 모델 오류
       D-->>A: 오류
-      A->>D: 올린 등급으로 한 번 더
+      A->>D: 올린 등급으로 한 번 더(그 실행이 바깥에 한 일도 잠금)
       D-->>A: 또 오류
-      A->>D: 하던 모델로 이어 하기
+      A->>D: 하던 등급으로 이어 하기(같은 도구 잠금)
       A-->>P: 올리지 못했다는 안내
     else 해냄
       D-->>A: 답
@@ -308,6 +323,14 @@ sequenceDiagram
     end
   end
 ```
+
+일하는 중에 눌렀을 때의 흐름이다. 요청을 받은 서버 B는 적기만 하고, 멈추고 다시 보내는 일은 턴을 가진 서버 A만 한다. 두 서버가 함께 보내면 바깥일이 겹치기 때문이다. 끝난 답에서 누르면 멈출 것이 없으므로 받은 서버가 바로 보낸다.
+
+- **실패 길**: 올릴 수 없으면 하던 일에 손대지 않고 까닭만 보인다. 고르지 않은 채 10분이 지나거나 같은 대화에 새 메시지가 오면 닫는다. 지나가는 모델 오류는 한 번 더 해 보고, 거절 오류는 바로 넘어간다. 그다음 바로 앞에 하던 등급이 한 번만 잇는다. 주인 서버가 사라지면 다시 보내지 않고 다시 올리는 단추를 보인다.
+- **기존**: 데이터베이스, 모델 게이트웨이, 앞 실행을 멈추는 길(`/chat/stop`), 도구 잠그기(`hidden_tools`).
+- **기존에 더함**: Lite 서버의 턴 처리(`server/lib/agent.js`), 에이전트 서비스(서명한 등급 표 `model_ticket`과 허용 목록 확인).
+- **새로**: 올리기 주소(`server/routes/raise.js`), 선점 · 멈춤 · 고르기(`server/lib/raise/run.js`, `store.js`), 바깥에 한 일 판정(`outward.js`), 이어받기 글(`handover.js`), 등급 표(`ticket.js`), `run:` 꼬리표.
+- **아직 없음**: 답 뒤에 배워 둘지 묻기는 묶음 2다.
 
 묶음 2(배우기)의 흐름이다. 아직 코드에 없다.
 
@@ -340,6 +363,13 @@ sequenceDiagram
   end
 ```
 
+올려서 해낸 방법을 나만 쓰는 스킬로 남기고, 다음에 같은 일이 오면 시작 등급이 그것을 읽고 하는 흐름이다. 사람이 초안 전문을 보고 저장해야만 남는다. 고객 내용이 섞여 들어갈 수 있기 때문이다.
+
+- **실패 길**: 비밀값이나 고객 내용이 걸리거나 거르기 자체가 실패하면 저장을 막는다. 배운 방식이 세 번 이어 못 하면 쉬게 하고 알린다.
+- **기존**: 모델, 스킬 폴더와 비공개 저장(`saveDraftPrivate`), 데이터베이스.
+- **기존에 더할 것**: 턴에 붙이는 스킬 안내(`memberSkillsNote`), 표 `pro_model_retry`의 해냄 · 못 함 기록.
+- **새로 만들 것(아직 없음)**: 초안 · 거르기 · 쉬게 하기(`LearnedWays`)와 표 `pro_learned_ways`.
+
 ```mermaid
 flowchart LR
   subgraph 앱[Lite 앱 파드 · 여러 대]
@@ -359,7 +389,13 @@ flowchart LR
   G --> X[회사 안 모델 · OpenAI · Claude]
 ```
 
-새 파드나 서비스는 없다. 두 서비스에 같은 서명 비밀을, 에이전트 서비스에 허용 모델 목록을 더한다. 내보내는 차례는 SQL → 에이전트 서비스 → Lite → 관리자가 사다리 저장이다. 되돌릴 때는 회사 설정을 끄면 단추가 사라진다.
+어느 프로그램이 어디로 부르는지 보는 그림이다. 사람이 고른 모델은 Lite가 서명한 등급 표로만 에이전트 서비스에 간다. 화면이나 프롬프트가 모델 이름을 마음대로 바꾸지 못하게 하기 위해서다. 비밀이 없거나 에이전트 서비스가 옛 판이면 단추가 없고, 턴은 예전대로 돈다.
+
+- **기존**: LiteLLM 게이트웨이, 회사 안 모델 · OpenAI · Claude, 그 사이의 선.
+- **기존에 더함**: Lite 앱 파드(Node 서버), 에이전트 서비스 파드(등급 표와 허용 목록 확인), Postgres(SQL 100).
+- **새로**: Lite에서 에이전트 서비스로 가는 서명한 등급 표. 새 파드나 서비스는 없다.
+
+두 서비스에 같은 서명 비밀을, 에이전트 서비스에 허용 모델 목록을 더한다. 내보내는 차례는 SQL → 에이전트 서비스 → Lite → 관리자가 사다리 저장이다. 되돌릴 때는 회사 설정을 끄면 단추가 사라진다.
 
 ## 여러 사용자 · 여러 대일 때
 
@@ -372,7 +408,7 @@ flowchart LR
   |---|---|---|
   | 올리기의 진행 · 등급 · 결과 · 사람을 기다림 | `pro_model_retry`에 칸 더함 | 보관 기한 |
   | 잠근 도구, 질문에 답한 뒤 이을 등급 | 같은 행(대화로 찾음) | 새 메시지가 오면 쓰지 않음, 보관 기한 |
-  | 방 · 사람 · 제공자별 허락 | 새 테이블 `pro_model_consents` | 방을 지울 때 |
+  | 방 · 사람 · 제공자별 허락 | 새 테이블 `pro_model_consents` | 방을 지울 때. 따로 거두는 화면은 없다. 사람이 누를 때만 나가고, 회사 전체로 막으려면 관리자가 등급을 끈다 |
   | 배운 방식의 쉼, 이어진 실패 수, 판, 배우기 전 비용 | 새 테이블 `pro_learned_ways`(스킬마다 한 행) | 스킬을 완전히 지울 때 |
   | 아쉬운 점 | 이어받기 글. 다른 서버가 받은 요청이면 기록 행에 잠시 | 턴의 주인 서버가 가져가거나 올리기가 닫히면 바로 |
 

@@ -168,7 +168,8 @@ test('F-MR-03 관리자가 회사 설정에서 켜고 단계를 정함 → 기�
     if (cost) await step.getByLabel('1회 최대 비용(달러)').fill(cost)
     else await step.locator('[data-field="external"]').uncheck()
   }
-  await steps.nth(3).getByRole('switch', { name: '이 등급 켜기' }).click()
+  // (a level added is the top plan tier's, off until the administrator turns it on: the third is, the dearest stays off)
+  await steps.nth(2).getByRole('switch', { name: '이 등급 켜기' }).click()
   await admin.locator('[data-test="mr-admin-save"]').click()
   await expect(admin.locator('[data-test="mr-admin-note"]')).toContainText('저장했어요', { timeout: 20_000 })
   await steps.first().scrollIntoViewIfNeeded()
