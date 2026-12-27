@@ -40,7 +40,7 @@ test('F-KTD-01 비어 있던 테이블이 기다리는 건을 말하고, 서버�
   await expect(p.getByTestId('data-rows-waits')).toContainText('3건이 아직 들어오지 못했어요.'); await expect(p.getByTestId('data-rows-waits')).toContainText('「제목」'); await expect(p.getByTestId('data-row')).toHaveCount(0); await shot(p, 'a2-waits-table-1280')
   await K.letGo(first.id)
   await expect(p.getByTestId('data-row')).toHaveCount(4); await expect(p.getByTestId('data-row').filter({ hasText: '모니터 요청' })).toContainText('모니터 두 대')
-  await expect(p.getByTestId('data-rows-waits')).toHaveCount(0, { timeout: 25_000 }); await shot(p, 'a3-rows-1280')
+  await expect(p.getByTestId('data-rows-waits')).toHaveCount(0, { timeout: 5_000 }); await shot(p, 'a3-rows-1280')
   await p.goto('/data'); await expect(node).toBeVisible(); await expect(p.getByText('단계나 칸이 바뀌었어요')).toHaveCount(0); await expect(p.getByTestId('data-node-waits')).toHaveCount(0); await expect(p.getByTestId('data-tab-issues')).toHaveText('확인할 것'); await shot(p, 'a4-map-clean-1280')
   // a new case, started on the board: its row comes in by itself, named by the case
   await p.goto(`/boards/map/${encodeURIComponent('p:ktd-a')}`); await p.getByTestId('board-request-open').click(); const sheet = p.getByTestId('board-request'); await sheet.locator('textarea, input[type=text]').first().fill('화이트보드 둘, 회의실에 둘 것'); await sheet.getByRole('button', { name: '시작하기', exact: true }).click(); await expect(p.getByTestId('work-panel')).toBeVisible({ timeout: 60_000 })

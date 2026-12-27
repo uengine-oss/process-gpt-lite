@@ -22,10 +22,11 @@ onMounted(load)
 // an empty table a process fills: looked at again every few seconds, so the first row shows by itself (a step just handed in takes a moment to
 // come in); and whenever the person comes back to this window. Not while they are adding, searching or in the sheet
 const quiet = () => !document.hidden && !busy.value && !add.value && !sheet.value && !bring.value && !search.value.trim()
-const seen = () => { if (quiet()) load() }, tick = setInterval(() => { if (props.from && d.value && !d.value.rows.length && quiet()) load() }, 4000)
+const seen = () => { if (quiet()) load() }, tick = setInterval(() => { if (props.from && d.value && !d.value.rows.length && quiet()) load().then(() => { if (d.value?.rows.length) emit('changed') }) }, 4000)
 document.addEventListener('visibilitychange', seen)
 onBeforeUnmount(() => { clearInterval(tick); document.removeEventListener('visibilitychange', seen) })
 let t = null
+watch(() => waits.value?.n, () => { if (d.value && quiet()) load() }) // the band and the rows change together
 watch(search, () => { clearTimeout(t); t = setTimeout(() => { page.value = 0; load() }, 220) })
 watch(() => [props.id, route.query.c, route.query.by, route.query.of], () => { d.value = null; open.value = false; page.value = 0; sort.value = { by: null, dir: 'asc' }; load() })
 const by = (x) => { sort.value = sort.value.by === x.id ? { by: x.id, dir: sort.value.dir === 'asc' ? 'desc' : 'asc' } : { by: x.id, dir: 'asc' }; page.value = 0; load() }
