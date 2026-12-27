@@ -17,7 +17,7 @@ import path from 'node:path'
 import { startStack, REPO } from '../../lib/localStack.js'
 
 test.describe.configure({ mode: 'serial' })
-const SHOTS = path.join(REPO, 'openspec/changes/model-retry-skill-learning/e2e/results/live')
+const SHOTS = path.join(REPO, 'e2e/reports/model-retry-live')
 const DESK = { viewport: { width: 1280, height: 860 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }
 const NOWHERE = 'http://127.0.0.1:9'
