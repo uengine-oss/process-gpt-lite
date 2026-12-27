@@ -3,6 +3,7 @@
 //                        o_ + sha1(name) 앞 8자 — 뜻을 읽지 않고, 같은 이름이면 늘 같은 key
 //   I1 끝난 단계의 값     todolist.output[<formId>] = {<key>: 값, result, extra?, <파일 key>: {url, name}, a2ui: {event, button, way: {kind, toId, toName}, at}}
 //                        없는 칸은 없는 대로 둔다(옛 건 · Process GPT 본판에서 낸 건)
+//   칸이 없는 단계      화면이 받는 글 하나(result)가 그 단계의 칸이다. 글도 값이므로 쌓는다(change start-fills-first-step)
 // 이름의 뜻으로 고르지 않는다. 종류(type)와 key 만 본다.
 import crypto from 'node:crypto'
 import { config } from '../../config.js'
@@ -57,7 +58,11 @@ function fieldOf({ key, name, type, options, format, table }) {
 }
 const formIdOf = (a) => (String(a?.tool || '').startsWith('formHandler:') ? a.tool.slice('formHandler:'.length) : null)
 
-// one step's fields: its form's, else the outputs its definition names
+// a definition the company's process map made for the cases it runs (lib/ontology/run.js contractOf): never what data is kept for (snapshots.js)
+export const isSnapshot = (kind, key) => kind === 'def' && String(key || '').toLowerCase().startsWith('onto_')
+// the case's own name, as a source of its first step: a table of written texts needs something its rows can be told apart by
+export const CASE = '$case'
+// one step's fields: its form's, else the outputs its definition names, else the one text the step hands in
 export function fieldsOfStep(act, form) {
   const seen = new Set()
   const take = (list) => list.filter((f) => f.key && !seen.has(f.key) && seen.add(f.key))
@@ -65,9 +70,13 @@ export function fieldsOfStep(act, form) {
   // (a form of the one free field 「result」 is no form: the outputs name what the step leaves)
   if (own.some((f) => f.key !== 'result')) return own
   seen.clear()
-  return take((Array.isArray(act?.outputs) ? act.outputs : []).filter((o) => o && typeof o === 'object' && !Array.isArray(o) && (String(o.name || '').trim() || String(o.key || '').trim())).map((o) => fieldOf({ key: outputKey(o), name: String(o.name || '').trim() || String(o.key).trim(), type: o.type, options: o.options || o.items, format: o.format, table: o.table })))
+  const listed = take((Array.isArray(act?.outputs) ? act.outputs : []).filter((o) => o && typeof o === 'object' && !Array.isArray(o) && (String(o.name || '').trim() || String(o.key || '').trim())).map((o) => fieldOf({ key: outputKey(o), name: String(o.name || '').trim() || String(o.key).trim(), type: o.type, options: o.options || o.items, format: o.format, table: o.table })))
+  if (listed.length) return listed
+  return own.length ? own : [{ key: 'result', name: act?.name ? L(`${act.name} 결과`, `${act.name} result`) : L('결과', 'Result'), type: 'longtext' }]
 }
 
+// a first step that hands in one text: the case's name is beside it
+export const withCase = (fields, first) => (first && fields.length === 1 && fields[0].key === 'result' ? [{ key: CASE, name: L('건 이름', 'Case name'), type: 'text' }, ...fields] : fields)
 // the steps of a process with their fields, as its definition says now: [{id, name, role, formId, fields}]
 export async function stepsOf(kind, key, deps = {}) {
   // (a package being installed: its steps are known before its process is there for anybody — lib/packages/install.js)
@@ -76,13 +85,13 @@ export async function stepsOf(kind, key, deps = {}) {
     const MB = deps.mapBoard || await import('../boards/mapBoard.js')
     const { taskDefinition } = await import('../ontology/taskdef.js')
     const { view, walks, actId } = await MB.mapDefinition(key)
-    const ids = [...new Set(walks.flat())]
+    const ids = [...new Set(walks.flat())], first = new Set(walks.map((w) => w[0]))
     const steps = []
     for (const k of ids) {
       const t = view.tasks.get(k)
       if (!t) continue
       const d = await taskDefinition(t.key, t)
-      steps.push({ id: actId(t.key), name: t.key, role: t.role || '', formId: `onto-map_${actId(t.key)}_form`, fields: fieldsOfStep(d, null) })
+      steps.push({ id: actId(t.key), name: t.key, role: t.role || '', formId: `onto-map_${actId(t.key)}_form`, fields: withCase(fieldsOfStep({ ...d, name: t.key }, null), first.has(k)) })
     }
     return { name: view.proc.name || key, steps }
   }
@@ -95,7 +104,7 @@ export async function stepsOf(kind, key, deps = {}) {
   for (const s of def.steps.filter((x) => ['human', 'agent'].includes(x.kind))) {
     const a = acts.get(String(s.id)) || {}
     const formId = s.formId || formIdOf(a)
-    steps.push({ id: String(s.id), name: s.name, role: s.role || '', formId, fields: fieldsOfStep(a, formId ? await P.getForm(formId) : null) })
+    steps.push({ id: String(s.id), name: s.name, role: s.role || '', formId, fields: withCase(fieldsOfStep({ ...a, name: s.name }, formId ? await P.getForm(formId) : null), !steps.length) })
   }
   return { name: def.name, steps }
 }
@@ -132,10 +141,13 @@ export async function changedSteps(c, p, { limit, deep = false }) {
   const done = `t.tenant_id = $1 and t.status::text = 'DONE' and t.output is not null and ${notCancelledSql('t.')}`
   const order = 'order by t.end_date nulls last, t.id limit $6'
   if (map) {
-    return (await c.query(`with k as materialized (select p.id::text as case_id, u.inst from pro_po_cases p cross join lateral unnest(p.instances) u(inst) where p.tenant_id = $1 and p.bundle = $2)
-      select ${cols}, k.case_id from k join todolist t on t.proc_inst_id = k.inst ${last} where ${done} and coalesce(t.activity_id,'') <> 'intake' and ${moved} and ${since} ${order}`,
+    // (began: this case's 「요청 접수」 was sent under an earlier linking of the process — lib/sor/snapshots.js)
+    return (await c.query(`with k as materialized (select p.id::text as case_id, u.inst, coalesce(nullif(p.request->>'subject', ''), (select i.proc_inst_name from bpm_proc_inst i where i.proc_inst_id = p.instances[1] limit 1)) as case_name
+        from pro_po_cases p cross join lateral unnest(p.instances) u(inst) where p.tenant_id = $1 and p.bundle = $2),
+      b as materialized (select distinct o.case_id from pro_sor_outbox o where o.tenant_id = $1 and o.step_id = 'intake' and o.state = 'sent')
+      select ${cols}, k.case_id, k.case_name, exists (select 1 from b where b.case_id = k.case_id) as began from k join todolist t on t.proc_inst_id = k.inst ${last} where ${done} and coalesce(t.activity_id,'') <> 'intake' and ${moved} and ${since} ${order}`,
     [p.tenant_id, p.proc_key, p.id, p.binding_version, p.since, limit])).rows
   }
-  return (await c.query(`select ${cols}, t.proc_inst_id as case_id from todolist t ${last} where ${done} and t.proc_def_id = any($2) and ${moved} and ${since} ${order}`,
+  return (await c.query(`select ${cols}, t.proc_inst_id as case_id, (select i.proc_inst_name from bpm_proc_inst i where i.proc_inst_id = t.proc_inst_id limit 1) as case_name from todolist t ${last} where ${done} and t.proc_def_id = any($2) and ${moved} and ${since} ${order}`,
     [p.tenant_id, [...new Set([p.proc_key, p.proc_key.toLowerCase()])], p.id, p.binding_version, p.since, limit])).rows
 }

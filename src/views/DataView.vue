@@ -47,6 +47,8 @@ let quiet = null
 const edited = (r) => { box.value = null; said.value = r?.suggested ? '제안을 보냈어요. 관리하는 사람이 정하면 바뀌어요.' : r?.applied ? '바꿨어요. 「바뀐 기록」에서 되돌릴 수 있어요.' : ''; clearTimeout(quiet); if (said.value) quiet = setTimeout(() => (said.value = ''), 7000); load(); rows.value?.load?.() }
 const setUp = (r) => { if (!r?.stay) box.value = null; load(); if (route.query.process) router.replace('/data') }
 function links(x) { const p = m.value?.processes.find((y) => y.name === x.process && y.manage); if (p) box.value = { kind: 'setup', process: p.id } }
+// the process that fills the table on the screen
+const keeper = computed(() => { const o = here.value?.main; return o ? m.value.processes.find((p) => p.kind === o.kind && p.key.toLowerCase() === o.key.toLowerCase()) || null : null })
 const other = computed(() => (m.value?.places || []).filter((p) => p.kind === 'outside'))
 </script>
 
@@ -54,7 +56,7 @@ const other = computed(() => (m.value?.places || []).filter((p) => p.kind === 'o
   <div class="dv"><TopBar />
     <div class="page scroll"><div class="in">
       <DataRow v-if="row" :id="table" :key="`${table} ${row}`" :row="row" @changed="load" />
-      <DataRows v-else-if="table" :id="table" ref="rows" :small="narrow" :info="here" @edit="box = { kind: 'table', table: here }" @changed="load" />
+      <DataRows v-else-if="table" :id="table" ref="rows" :small="narrow" :info="here" :from="keeper" @links="box = { kind: 'setup', process: $event }" @edit="box = { kind: 'table', table: here }" @changed="load" />
       <template v-else>
         <div class="head"><router-link class="back" to="/boards" aria-label="프로세스 보드로">‹</router-link><div class="tt"><h1>데이터</h1><p class="sub">프로세스의 단계가 끝날 때마다 쌓이는 회사의 자료예요.</p></div>
           <button v-if="narrow && any" class="b main press" data-testid="data-ask" @click="talkOpen = true">말로 하기</button>
@@ -63,6 +65,7 @@ const other = computed(() => (m.value?.places || []).filter((p) => p.kind === 'o
         <nav v-if="m" class="tabs" role="tablist" aria-label="회사 자료"><button role="tab" :aria-selected="tab === 'map'" :class="{ on: tab === 'map' }" data-testid="data-tab-map" @click="go('map')">테이블</button><button role="tab" :aria-selected="tab === 'stats'" :class="{ on: tab === 'stats' }" data-testid="data-tab-stats" @click="go('stats')">통계</button><button role="tab" :aria-selected="tab === 'issues'" :class="{ on: tab === 'issues' }" data-testid="data-tab-issues" @click="go('issues')">확인할 것<i v-if="m.waiting" data-no-i18n>{{ m.waiting }}</i></button><button role="tab" :aria-selected="tab === 'changes'" :class="{ on: tab === 'changes' }" data-testid="data-tab-changes" @click="go('changes')">바뀐 기록<i v-if="m.asked" data-no-i18n>{{ m.asked }}</i></button></nav>
         <template v-if="m && tab === 'map'">
           <p v-for="p in m.processes.filter((x) => x.changed && x.manage)" :key="p.id" class="say warn">「<span data-no-i18n>{{ p.name }}</span>」의 단계나 칸이 바뀌었어요. <button class="lk" @click="box = { kind: 'setup', process: p.id }">이음 확인하기</button></p>
+          <p v-for="p in m.processes.filter((x) => x.idle && !x.changed && x.manage)" :key="`idle ${p.id}`" class="say warn" data-testid="data-idle">「<span data-no-i18n>{{ p.name }}</span>」에서 끝난 단계의 값이 테이블에 들어오지 않고 있어요. <button class="lk" @click="box = { kind: 'setup', process: p.id }">이음 확인하기</button></p>
           <p v-for="p in m.places.filter((x) => x.problem)" :key="p.connection" class="say warn"><b data-no-i18n>{{ p.name }}</b> — <span data-no-i18n>{{ p.problem }}</span></p>
           <div v-if="!any && !after" class="empty"><b>{{ m.keeps ? '아직 테이블이 없어요' : '볼 수 있는 테이블이 아직 없어요' }}</b>{{ m.keeps ? '프로세스를 하나 골라 자료를 쌓기 시작하면, 단계에서 적는 값에 맞는 테이블을 제안해 드려요.' : '관리자나 프로세스 담당자가 자료를 쌓기 시작하면 여기에 보여요.' }}<br /><button v-if="m.keeps" class="b main press" style="margin-top:14px" data-testid="data-first" @click="box = { kind: 'setup' }">프로세스의 자료 쌓기</button></div>
           <div v-else class="mp" :class="{ nr: narrow }">

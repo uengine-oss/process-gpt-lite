@@ -19,6 +19,7 @@ import { compile } from './plan.js'
 import { ensureHome } from './provision.js'
 import { KINDS, err, quoted, isText } from './types.js'
 import { nudge, issue } from './outbox.js'
+import { realOf } from './snapshots.js'
 
 const T = () => config.tenantId
 const line = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
@@ -26,6 +27,7 @@ export const LIMITS = { tables: 6, links: 200 }
 
 // a process key → which engine it runs on: a registered definition, else a process of the company map
 export async function kindOf(key) {
+  if (SRC.isSnapshot('def', key)) return realOf('def', String(key))
   const [d] = await q('select id from proc_def where tenant_id=$1 and lower(id)=lower($2) and coalesce(isdeleted,false)=false limit 1', [T(), String(key)])
   return d ? { kind: 'def', key: d.id } : { kind: 'map', key: String(key) }
 }
@@ -41,14 +43,16 @@ export function plain(name, steps, cat) {
   for (let i = 2; cat.tables.some((t) => t.label === label); i++) label = `${line(name, 56)} ${i}`
   for (const s of steps) for (const f of s.fields) {
     const kind = f.type === 'ref' ? `ref ${f.table}` : colOf(f).kind
-    let c = by.get(`${f.key} ${kind}`)
+    // (the one text of a step is that step's own: the same key in another step is another text)
+    const same = f.key === 'result' ? `${s.id} result` : `${f.key} ${kind}`
+    let c = by.get(same)
     if (!c) {
       if (columns.length >= 60) continue
       const to = f.type === 'ref' && tableOf(cat, f.table)
       let l = line(f.name, 56) || f.key
       for (let i = 2; columns.some((x) => x.label === l); i++) l = `${line(f.name, 52)} ${i}`
       c = { id: crypto.randomUUID(), label: l, ...(to ? { ref: to.id } : colOf(f)), sensitive: !to && f.type !== 'choice' && !['number', 'money', 'date', 'datetime', 'checkbox'].includes(f.type) }
-      by.set(`${f.key} ${kind}`, c); columns.push(c)
+      by.set(same, c); columns.push(c)
     }
     links.push({ step: s.id, source: f.key, table, column: c.id })
   }
@@ -68,6 +72,7 @@ const PROMPT = `너는 회사의 업무 자료를 실제 데이터베이스 테�
 - existing 의 main 이 이 프로세스가 아니면 그 테이블의 열에는 잇지 않는다. 그 테이블은 다른 프로세스가 관리한다.
 - rows: 건 하나에 행 하나면 case, 같은 단계를 여러 번 하면서 할 때마다 행이 생기면(수금 회차처럼) step. step 인 테이블에는 case 테이블을 가리키는 ref 열을 둔다(ref.table 에 그 key).
 - 칸의 종류는 주어진 type 을 따른다. type 이 글이어도 금액 · 날짜를 적는 칸이면 그 종류로 정해도 된다. 주어지지 않은 step · source 를 만들지 않는다. 모든 칸은 links 나 ignored 에 한 번 이상 있어야 한다.
+- source 가 result 인 칸은 그 단계가 남긴 글 하나 전체다. 단계마다 다른 글이므로 단계마다 열을 따로 두고, 열 이름은 그 단계에서 무엇을 적었는지로 짓는다. source 가 $case 인 칸은 건의 이름이다 — 이름으로 보일 열이 따로 없으면 그 열을 title 로 한다.
 - 여러 단계에서 같은 것을 다시 적거나 고치는 칸은 하나의 열로 잇는다.
 - sensitive: 사람을 알아볼 수 있는 정보(이름 · 연락처 · 주소 · 식별 번호), 급여 · 건강처럼 알려지면 곤란한 정보, 그런 내용이 섞일 수 있는 긴 글이면 true. 확실하지 않으면 true. 회사 이름은 사람의 정보가 아니다.
 - see: 회사 사람 누구나 골라 쓸 대상(고객사 · 제품)이면 team, 그 건에 함께한 사람만 볼 것이면 case.
@@ -149,17 +154,18 @@ export function fromModel(raw, steps, cat, { kind, key, owns = new Map() }) {
 export const packOf = async (key) => (await q('select pack from pro_sor_packs where tenant_id=$1 and lower(proc_key)=lower($2)', [T(), String(key)]))[0]?.pack || null
 export async function propose(user, { kind, key }, deps = {}) {
   const w = await AC.who(user); AC.assertKeeps(w, kind, key)
+  ;({ kind, key } = await realOf(kind, key)); AC.assertKeeps(w, kind, key)
   const { name, steps } = await SRC.stepsOf(kind, key, deps)
   if (!steps.some((s) => s.fields.length)) throw err(422, L('이 프로세스의 단계에는 정의된 칸이 없어요. 단계의 양식이나 「남길 것」에 칸을 적으면 자료를 쌓을 수 있어요.', "No step of this process names a field. Add fields to its steps' forms or outputs to keep data."), 'no_fields')
   const conn = await ensureHome(user), cat = await read(conn), pack = await packOf(key), had = await processOf(kind, key)
-  let p = null, source = 'plain'
+  let p = null, source = 'plain', short = null
   if (pack) { try { p = check(cat, steps, { ...pack, asks: [] }, { lax: true }); source = 'pack' } catch (e) { console.warn('[company data] pack', e.message) } }
   if (!p) {
     try {
       const known = AC.visible(w, cat, await AC.owners(conn)), input = { process: { name, key }, steps: steps.filter((s) => s.fields.length).map((s) => ({ step: s.id, name: s.name, role: s.role, fields: s.fields.map((f) => ({ source: f.key, name: f.name, type: f.type, ...(f.options ? { options: f.options.map((o) => o.label).slice(0, 20) } : {}), ...(f.table && tableOf(known, f.table) ? { picks_from: tableOf(known, f.table).name } : {}) })) })), existing: await forModel(user, conn, cat, w) }
-      const raw = await (deps.chatFn || chatJson)(PROMPT, JSON.stringify(input), { temperature: 0.1, timeoutMs: 60_000 })
+      const raw = await (deps.chatFn || chatJson)(PROMPT, JSON.stringify(input), { temperature: 0.1, timeoutMs: 45_000 })
       p = fromModel(raw, steps, cat, { kind, key, owns: await AC.owners(conn) }); compile(cat, p.ops.length ? p.ops : [{ op: 'set_table', table: p.links[0].table }]); source = 'model'
-    } catch (e) { console.warn('[company data] proposal without the model:', e.message); p = null }
+    } catch (e) { console.warn('[company data] proposal without the model:', e.message); p = null; short = e.code === 'model' || e.status === 422 ? 'answer' : 'late' }
   }
   if (!p) p = plain(name, steps, cat)
   const ops = fresh(cat, p.ops)
@@ -167,7 +173,7 @@ export async function propose(user, { kind, key }, deps = {}) {
   // (the tables there already, as far as this person may see them)
   const seen = new Set(AC.visible(w, cat, await AC.owners(conn)).tables.map((t) => t.id)), there = new Set(cat.tables.map((t) => t.id))
   after = AC.only(after, new Set(after.tables.map((t) => t.id).filter((x) => !there.has(x) || seen.has(x))))
-  return { name, kind, key, steps: snapshot(steps), ...p, ops, source, after, on: !!had?.binding_version, version: had?.binding_version || 0 }
+  return { name, kind, key, steps: snapshot(steps), ...p, ops, source, short, after, on: !!had?.binding_version, version: had?.binding_version || 0 }
 }
 // (what a pack or an earlier try already made is not made again)
 export const fresh = (cat, ops) => (ops || []).filter((o) => !(o.op === 'add_table' && cat.tables.some((t) => t.id === o.id)) && !(o.op === 'add_column' && tableOf(cat, o.table)?.columns.some((c) => c.id === o.column?.id)))
@@ -196,6 +202,7 @@ export function check(cat, steps, { ops = [], links = [], tables = {}, owns = []
 }
 export async function confirm(user, { kind, key, ops, links, tables, owns, ignored, queries, backfill = true, version = null }, deps = {}) {
   const w = await AC.who(user); AC.assertKeeps(w, kind, key)
+  ;({ kind, key } = await realOf(kind, key)); AC.assertKeeps(w, kind, key)
   const { name, steps } = await SRC.stepsOf(kind, key, deps)
   const conn = await ensureHome(user), kept = await AC.owners(conn), cat = await read(conn), seen = AC.visible(w, cat, kept), given = { ops, links, tables, owns, ignored, queries }
   // held to the tables this person may see: another one is told of as one that isn't there. Only what the installed pack itself says may point
@@ -231,7 +238,7 @@ export async function confirm(user, { kind, key, ops, links, tables, owns, ignor
     ;({ rows: [proc] } = await c.query('select * from pro_sor_processes where id=$1 for update', [proc.id]))
     if (version !== null && Number(version) !== proc.binding_version) throw err(409, L('다른 사람이 먼저 바꿨어요. 다시 열어서 확인해 주세요.', 'Someone else changed it first. Open it again.'), 'changed')
     // (under the lock of this process: of two who confirm at once, only the first makes its tables)
-    if (p.ops.length) { const { recordChange } = await import('./index.js'); await recordChange(user, conn, p.ops, { said: L(`「${name}」의 자료를 쌓기 시작함`, `Started keeping the data of "${name}"`) }) }
+    if (p.ops.length) { const { recordChange } = await import('./index.js'); await recordChange(user, conn, p.ops, { said: proc.binding_version ? L(`「${name}」의 단계에 맞춰 칸을 더함`, `Added columns for the steps of "${name}"`) : L(`「${name}」의 자료를 쌓기 시작함`, `Started keeping the data of "${name}"`) }) }
     const v = proc.binding_version + 1
     await c.query('insert into pro_sor_bindings (process_id, version, links, tables, ignored, steps, confirmed_by) values ($1,$2,$3,$4,$5,$6,$7)', [proc.id, v, JSON.stringify(p.links), JSON.stringify(p.tables), JSON.stringify(p.ignored), JSON.stringify(snapshot(steps)), user.id])
     for (const t of p.owns) {
@@ -259,7 +266,8 @@ export function changeOf(was, now, links) {
 export async function checkDefinition(p) {
   const [b] = await q('select * from pro_sor_bindings where process_id=$1 and version=$2', [p.id, p.binding_version])
   let change = null
-  try { change = changeOf(b?.steps, snapshot((await SRC.stepsOf(p.proc_kind, p.proc_key)).steps), b?.links) } catch (e) { change = e.status === 404 ? { missing: true } : p.def_change }
+  if (SRC.isSnapshot(p.proc_kind, p.proc_key)) change = { missing: true } // (nobody knows whose definition it was: a person links the process again)
+  else try { change = changeOf(b?.steps, snapshot((await SRC.stepsOf(p.proc_kind, p.proc_key)).steps), b?.links) } catch (e) { change = e.status === 404 ? { missing: true } : p.def_change }
   await q('update pro_sor_processes set def_change=$2, def_checked_at=now() where id=$1', [p.id, change ? JSON.stringify(change) : null])
   return change
 }
