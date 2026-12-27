@@ -9,33 +9,38 @@ import { listOwn, subscriptionConversationId, scheduleConversationId, aside } fr
 import { orgOf, personName } from '../context/org.js'
 import * as S from './store.js'
 import * as SV from './service.js'
-import { personalTools, wouldHaveRun, clip } from './rules.js'
+import { personalTools, wouldHaveRun, brief } from './rules.js'
 import { measure } from './cost.js'
 
-const FILES = 10, FILE_MB = 30
+// 결과 파일의 한도: 앱 서버가 메모리에 한 벌만 올리고(구독자에게는 차례로 사본을 만든다) 넘는 것은 빼고 받는 사람에게 알린다
+export const FILES = 10, FILE_MB = 30, ALL_MB = 60, MB = 1048576
 
-// 그 실행이 올린 결과 파일의 사본을 받는 사람 것으로 만든다. 비공개 카드(메일 첨부 등)와 지금 읽을 수 없는 파일은 뺀다 — 원본 주소 · 경로는 주지 않는다
+// 그 실행이 올린 결과 파일의 사본을 받는 사람 것으로 만든다. 비공개 카드(메일 첨부 등)는 있다는 것도
+// 알리지 않고 뺀다 — 원본 주소 · 경로는 주지 않는다. → {files, left: 한도를 넘거나 읽지 못해 뺀 수}
 async function filesOf(run, provider) {
   const conv = run.content?.context?.conversationId || run.content?.conv
-  if (!conv) return []
+  if (!conv) return { files: [], left: 0 }
   const rows = await q(`select id, content from pro_messages where thread_id = $1 and role = 'agent' and kind = 'file' and created_at between $2 and $3::timestamptz + interval '1 minute'
-      and (content->'context'->>'conversationId' = $4 or content->>'conv' = $4) order by created_at limit ${FILES}`, [run.thread_id, run.started_at, run.finished_at, conv])
+      and (content->'context'->>'conversationId' = $4 or content->>'conv' = $4) order by created_at limit 200`, [run.thread_id, run.started_at, run.finished_at, conv])
   const open = rows.filter((r) => !r.content?.private && !r.content?.copyGone)
-  if (!open.length) return []
+  if (!open.length) return { files: [], left: 0 }
   const [FC, AZ] = await Promise.all([import('../fileCards.js'), import('../artifactsZip.js')])
   const cards = await FC.cardsFor({ id: provider }, open.map((r) => r.id))
   const out = []
+  let room = ALL_MB * MB
   for (const r of open) {
+    if (out.length >= FILES) break
     try {
       const src = await FC.cardSource({ id: provider }, cards.get(String(r.id).toLowerCase()))
       const size = src && await AZ.sizeOf(src)
-      if (!size || size > FILE_MB * 1048576) continue
+      if (!size || size > Math.min(FILE_MB * MB, room)) continue
       const parts = []
       for await (const c of await AZ.openOf(src, size)) parts.push(Buffer.from(c))
       out.push({ name: String(r.content.name || 'file'), type: r.content.type, buf: Buffer.concat(parts) })
+      room -= size
     } catch (e) { console.warn('[team-jobs] file', e.message) }
   }
-  return out
+  return { files: out, left: open.length - out.length }
 }
 async function copyTo(userId, files) {
   const { publishBuffer } = await import('../office.js')
@@ -46,11 +51,13 @@ async function copyTo(userId, files) {
   return out
 }
 
-async function sendOne({ h, x, run, text, files, name }) {
+async function sendOne({ h, x, run, text, files, left, name }) {
   const conv = { conversationId: subscriptionConversationId(h.id, x.user_id), title: h.title, kind: 'subscription' }
   const [had] = await q('select 1 from pro_job_deliveries where run_id = $1 and sub_id = $2', [run.id, x.id])
   if (had) return false
   const copies = await copyTo(x.user_id, files)
+  const lost = left + files.length - copies.length
+  const body = lost ? `${text}\n\n${L(`결과 파일 ${lost}개는 한도(최대 ${FILES}개, 파일 하나당 ${FILE_MB}MB, 전체 ${ALL_MB}MB)를 넘었거나 파일을 읽지 못해 보내지 못했어요. 필요하면 이 작업을 공유한 ${name}님에게 파일을 보내 달라고 요청해 주세요.`, `Result files not sent: ${lost}. They were over the limit (${FILES} files, ${FILE_MB} MB each, ${ALL_MB} MB in all) or could not be read. If you need them, ask ${name}, who shares this task.`)}` : text
   // 구독자가 멈춘 자기 작업이 지난번에 센 뒤로 돌았을 때에만 한 번 아낀 것으로 센다
   let saved = false
   if (x.paused_schedule) {
@@ -71,7 +78,7 @@ async function sendOne({ h, x, run, text, files, name }) {
       const put = async (role, kind, content, i) => (await c.query(`insert into pro_messages (thread_id, role, kind, content, created_at) values ($1, $2, $3, $4, clock_timestamp() + ($5 || ' milliseconds')::interval) returning *`, [thread, role, kind, content, i])).rows[0]
       const tag = aside(conv)
       sent = [await put('system', 'divider', { text: h.title, ...aside(conv, { named: true }) }, 0),
-        await put('agent', 'text', { text, subscription: { share: h.id, provider: name }, ...tag }, 1)]
+        await put('agent', 'text', { text: body, subscription: { share: h.id, provider: name }, ...tag }, 1)]
       for (const f of copies) sent.push(await put('agent', 'file', { ...f, ...tag }, sent.length))
       await c.query('update pro_job_deliveries set message_id = $3 where run_id = $1 and sub_id = $2', [run.id, x.id, sent[1].id])
       await c.query('update pro_threads set updated_at = now() where id = $1', [thread])
@@ -85,7 +92,7 @@ async function sendOne({ h, x, run, text, files, name }) {
   // 홈에는 작업마다 최신 결과 하나만 남긴다
   const url = SV.subUrl(h.id, x.user_id)
   await q(`update notifications set is_checked = true where tenant_id = $1 and user_id = $2 and url = $3 and type = 'job_result' and coalesce(is_checked, false) = false`, [S.T(), x.user_id, url])
-  await notifyUser(x.user_id, { type: 'job_result', title: h.title, text: clip(text, 300), url })
+  await notifyUser(x.user_id, { type: 'job_result', title: h.title, text: brief(text, 300), url })
   return true
 }
 
@@ -95,18 +102,18 @@ export async function deliver(scheduleId, runId) {
   if (!had) return 0
   const h = await SV.settle(had.id)
   if (!h) return 0
-  const [run] = await S.resultsOf(scheduleId, { since: h.created_at, runId })
+  const [run] = await S.resultsOf(scheduleId, { since: h.open_from, runId })
   if (!run) return 0
   if (personalTools(S.toolsOf(run), await SV.personalNames()).length) { await SV.hold(h, 'personal'); return 0 }
   const text = SV.clean(run.content?.text)
   const subs = (await S.subsOf([h.id])).filter((x) => new Date(x.created_at) <= new Date(run.finished_at || run.started_at))
   if (!text || !subs.length) return 0
   const org = await orgOf(S.T())
-  const files = await filesOf(run, h.user_id)
+  const { files, left } = await filesOf(run, h.user_id)
   let n = 0
   for (const x of subs) {
     if (!SV.canSee({ org, id: x.user_id }, h)) continue
-    try { if (await asUser(x.user_id, () => sendOne({ h, x, run, text, files, name: personName(org, h.user_id) }))) n++ } catch (e) { console.warn('[team-jobs] deliver', e.message) }
+    try { if (await asUser(x.user_id, () => sendOne({ h, x, run, text, files, left, name: personName(org, h.user_id) }))) n++ } catch (e) { console.warn('[team-jobs] deliver', e.message) }
   }
   return n
 }
@@ -122,12 +129,18 @@ export async function afterRun(scheduleId, runId) {
 export async function sweep() {
   for (const { id } of await q(`select id from pro_job_shares where tenant_id = $1 and state <> 'ended'`, [S.T()])) await SV.settle(id).catch((e) => console.warn('[team-jobs] settle', e.message))
   const late = await q(`select distinct r.id, r.schedule_id, r.started_at from pro_job_shares h join pro_mission_runs r on r.schedule_id = h.schedule_id and r.status = 'done' and r.trigger in ('cron', 'retry') and r.result ? 'said'
-        and r.started_at >= h.created_at and r.finished_at between now() - interval '1 day' and now() - interval '1 minute'
+        and r.started_at >= h.open_from and r.finished_at between now() - interval '1 day' and now() - interval '1 minute'
       join pro_job_subs x on x.share_id = h.id and x.ended_at is null and x.created_at <= r.finished_at
       where h.tenant_id = $1 and h.state = 'on' and not exists (select 1 from pro_job_deliveries d where d.run_id = r.id and d.sub_id = x.id) order by r.started_at limit 50`, [S.T()])
   for (const r of late) await deliver(r.schedule_id, r.id).catch((e) => console.warn('[team-jobs] late', e.message))
 }
+// 판정의 답과 하루 수는 다시 쓰지 않을 만큼 지나면 지운다(전달 기록은 기여의 근거라 공유와 함께 남는다)
+export async function tidy() {
+  await q(`delete from pro_job_matches where at < now() - interval '180 days'`)
+  await q(`delete from pro_job_judge_days where day < current_date - 30`)
+}
 export async function sweepAll() {
   await eachTenant(() => sweep().catch((e) => console.warn('[team-jobs] sweep', e.message)))
+  await tidy().catch((e) => console.warn('[team-jobs] tidy', e.message))
   await measure().catch((e) => console.warn('[team-jobs] cost', e.message))
 }

@@ -4,7 +4,7 @@
 //   맥락을 누르면 시간순 보기(「원문 보기」 = 참고 요청), 장·관리자는 「조직도 보기」, 오른쪽에 「비슷한 주제를 하는 사람」,
 //   「다른 사람 눈으로 내 카드 보기」. /team-activity?scope=department&view=org 로 바로 열 수 있다.
 //   카드 보기의 맨 위는 팀 보드(함께 쓰는 정기 작업 — change team-shared-jobs, components/teamjobs). ?job=<id> 는 그 작업 자세히를 연다.
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TopBar from '../components/TopBar.vue'
 import PersonCard from '../components/context/activity/PersonCard.vue'
@@ -14,7 +14,8 @@ import OverlapPanel from '../components/context/activity/OverlapPanel.vue'
 import MeAsSheet from '../components/context/activity/MeAsSheet.vue'
 import TeamBoard from '../components/teamjobs/TeamBoard.vue'
 import JobSheet from '../components/teamjobs/JobSheet.vue'
-import { api } from '../api.js'
+import { api, events } from '../api.js'
+import { useApp } from '../stores/app.js'
 import { stamp } from '../components/context/activity/fmt.js'
 
 const route = useRoute()
@@ -39,7 +40,14 @@ function setScope(s) { scope.value = s; view.value = 'cards'; sync(); load() }
 function showOrg() { view.value = view.value === 'org' ? 'cards' : 'org'; sync(); if (view.value === 'org') loadOrg() }
 const sync = () => router.replace({ query: { ...(jobId.value ? { job: jobId.value } : {}), ...(scope.value !== 'team' ? { scope: scope.value } : {}), ...(view.value === 'org' ? { view: 'org' } : {}) } })
 function reloadAll() { load(); if (view.value === 'org') loadOrg() }
-onMounted(() => { load(); if (view.value === 'org') loadOrg() })
+const app = useApp()
+let off = null
+onMounted(() => {
+  load(); if (view.value === 'org') loadOrg()
+  // 이 화면을 먼저 열면(채팅을 거치지 않으면) app 저장소가 아직 이벤트를 듣지 않는다: 새 결과 · 주기 변경을 여기서 듣는다
+  off = events((t) => { if (t === 'reconnect' || (t === 'team-jobs' && !app.booted)) app.teamJobsTick++ })
+})
+onBeforeUnmount(() => off?.())
 watch(() => route.query.scope, (s) => { if (s && s !== scope.value && SCOPES.some((x) => x.id === s)) { scope.value = s; load() } })
 // 열린 작업은 주소가 정한다(?job=): 알림의 링크로도 열리고, 휴대폰의 뒤로 가기로 닫힌다
 const board = ref(null), gives = ref({})

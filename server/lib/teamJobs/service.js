@@ -4,7 +4,7 @@
 //   · 구독자에게 가는 것은 결과 글과 결과 파일뿐이다. 할 일 원문 · 다른 대화 · 로그인 · 경로는 가지 않는다(clean).
 //   · 새 엔진도 실행 기록도 없다: 있던 예약이 한 번 돌고, 그 결과를 읽어 나눈다(deliver.js).
 import { config } from '../../config.js'
-import { q } from '../supa.js'
+import { q, pool } from '../supa.js'
 import { L, asUser } from '../lang.js'
 import { notifyUser } from '../notify.js'
 import { emit } from '../bus.js'
@@ -32,6 +32,7 @@ export const WHY = {
   project: () => L('결과를 프로젝트에 올리는 작업이라 여기서는 공유할 수 없어요. 프로젝트 구성원은 그곳에서 결과를 볼 수 있어요.', "This task posts to a project, so it can't be shared here."),
   account: () => L('내 계정으로 사이트에 로그인하는 작업이라 나만 볼 자료가 결과에 섞일 수 있어 공유할 수 없어요.', "This task signs in with your account, so it can't be shared."),
   personal: () => L('메일·일정 같은 개인 자료를 읽는 작업으로 보여 공유할 수 없어요.', "This task seems to read your personal account or data, so it can't be shared."),
+  used: () => L('최근 다섯 번 실행 중 내 메일이나 연결한 개인 계정의 자료를 읽은 적이 있어 공유할 수 없어요. 개인 자료를 읽지 않도록 작업을 고친 뒤 다섯 번 실행하고 다시 시도해 주세요.', "One of the last five runs read your mail or another personal account, so this task can't be shared. Change the task so it doesn't, let it run five times, then try again."),
   unchecked: () => L('개인 자료를 읽는 작업인지 지금 확인하지 못해 공유하지 않았어요. 잠시 뒤에 다시 눌러 주세요.', "We couldn't check whether this task reads personal data, so it wasn't shared. Try again in a moment."),
   paused: () => L('일시정지한 작업이에요. 다시 시작한 뒤에 공유해 주세요.', 'This task is paused. Turn it back on, then share it.'),
 }
@@ -52,7 +53,7 @@ export async function eligible(s, { check = false, call } = {}) {
   const why = whyNot(s, { room: await S.roomOf(s) }) || (s.paused ? 'paused' : null)
   if (why) return why
   const runs = await q(`select r.result, m.content from pro_mission_runs r left join pro_messages m on m.id::text = r.result->>'said' where r.schedule_id = $1 order by r.started_at desc limit 5`, [s.id])
-  if (personalTools(runs.flatMap(S.toolsOf), await personalNames()).length) return 'personal'
+  if (personalTools(runs.flatMap(S.toolsOf), await personalNames()).length) return 'used'
   if (!check) return null
   const p = await J.isPersonal(s.user_id, { name: s.name, work: workOf(s), params: s.skill ? { skill: s.skill, ...s.params } : s.params }, { call })
   return p === null ? 'unchecked' : p ? 'personal' : null
@@ -80,7 +81,7 @@ async function shareOut(v, h, { subs, rows, asks, full = false }) {
   const own = subs.find((x) => x.user_id === v.id)
   const kept = own?.paused_schedule ? await S.ownSchedule(v.id, own.paused_schedule) : null
   const live = h.state === 'on' && h.s
-  const [run] = live ? await S.resultsOf(h.schedule_id, { since: h.created_at, limit: 1 }) : []
+  const [run] = live ? await S.resultsOf(h.schedule_id, { since: h.open_from, limit: 1 }) : []
   const [last] = live ? await q('select status from pro_mission_runs where schedule_id = $1 order by started_at desc limit 1', [h.schedule_id]) : []
   return {
     id: h.id, title: h.title, about: h.about, reach: h.reach, state: h.state, reason: h.reason || null, since: iso(h.created_at), mine,
@@ -130,12 +131,12 @@ async function seen(me, id) {
 export async function detail(me, id) {
   const { v, h } = await seen(me, id)
   const [out] = await withRows(v, [h], { full: true })
-  const runs = h.state === 'on' && h.s ? await S.resultsOf(h.schedule_id, { since: h.created_at, limit: 5 }) : []
+  const runs = h.state === 'on' && h.s ? await S.resultsOf(h.schedule_id, { since: h.open_from, limit: 5 }) : []
   out.results = (await Promise.all(runs.map((r) => resultOut(r, { full: true })))).filter(Boolean)
   // 구독하면서 멈출 수 있는 내 예약(돌고 있는 것) — 판정이 같은 일이라고 한 것이 먼저
   if (!out.mine) {
     const mine = (await q(`select id, name, cron from pro_schedules where user_id::text = $1 and coalesce(tenant_id, $2) = $2 and not coalesce(paused, false) and process_id is null and not (coalesce(state, '{}'::jsonb) ? 'once') order by created_at desc`, [v.id, S.T()]))
-    const like = new Set((await q(`select schedule_id::text as id from pro_job_offers where tenant_id = $1 and user_id = $2 and other_key = any($3::text[])`, [S.T(), v.id, [`share:${h.id}`, `schedule:${h.schedule_id}`]])).map((r) => r.id))
+    const like = new Set((await q(`select schedule_id::text as id from pro_job_offers where tenant_id = $1 and user_id = $2 and other_key = $3`, [S.T(), v.id, String(h.schedule_id)])).map((r) => r.id))
     out.my_tasks = mine.map((s) => ({ id: s.id, name: s.name, cron: s.cron, like: like.has(String(s.id)) })).sort((a, b) => Number(b.like) - Number(a.like))
   }
   return out
@@ -181,14 +182,14 @@ export async function edit(me, id, { reach, title, about } = {}) {
   changed((await viewerOf(me)).org)
   return detail(me, id)
 }
-// 멈춘 나누기를 다시: 바뀐 내용으로 다시 확인한다
+// 멈춘 나누기를 다시: 바뀐 내용으로 다시 확인한다. 이제부터 시작하는 실행만 나간다(멈춘 동안의 결과는 확인받은 적이 없다)
 export async function resume(me, id, { call } = {}) {
   const h = await ownShare(me, id)
   if (!h.s) throw gone()
   const s = await S.ownSchedule(me.id, h.schedule_id)
   const why = await eligible(s, { check: true, call })
   if (why) throw refuse(why)
-  const [won] = await q(`update pro_job_shares set state = 'on', reason = null, fp = $2 where id = $1 and state = 'held' returning id`, [id, fingerprint(s)])
+  const [won] = await q(`update pro_job_shares set state = 'on', reason = null, fp = $2, open_from = now() where id = $1 and state = 'held' returning id`, [id, fingerprint(s)])
   if (won) await news(h, await S.subsOf([h.id]), 'back')
   return detail(me, id)
 }
@@ -198,6 +199,10 @@ export async function stop(me, id) {
   return { ok: true }
 }
 
+async function together(fn) {
+  const c = await pool.connect()
+  try { await c.query('begin'); const r = await fn(c); await c.query('commit'); return r } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
+}
 // ── 구독 ──────────────────────────────────────────────────────────────
 export async function subscribe(me, id, { pauseSchedule = null } = {}) {
   const { v, h } = await seen(me, id)
@@ -205,13 +210,17 @@ export async function subscribe(me, id, { pauseSchedule = null } = {}) {
   if (h.state !== 'on') throw new JobError(409, 'held', L('공유한 사람의 확인이 끝나면 구독할 수 있어요. 확인이 끝난 뒤 다시 시도해 주세요.', "You can subscribe once the person who shares it has checked it. Try again after that."))
   let mine = null
   if (pauseSchedule) { mine = await S.ownSchedule(v.id, pauseSchedule); if (!mine) throw gone() }
-  await q(`insert into pro_job_subs (tenant_id, share_id, user_id) values ($1, $2, $3) on conflict (share_id, user_id) where ended_at is null do nothing`, [S.T(), h.id, v.id])
-  if (mine) {
+  // 구독과 내 작업 멈춤은 함께 되거나 함께 안 된다: 멈추기만 하고 끝나면 「다시 시작」할 자리가 없다
+  const stopped = await together(async (c) => {
+    await c.query(`insert into pro_job_subs (tenant_id, share_id, user_id) values ($1, $2, $3) on conflict (share_id, user_id) where ended_at is null do nothing`, [S.T(), h.id, v.id])
+    if (!mine) return false
     // (이미 멈춰 둔 작업은 이 구독이 멈춘 것이 아니다 — 끊을 때 다시 켜지 않고, 아낀 것으로도 세지 않는다)
-    const [p] = await q('update pro_schedules set paused = true where id = $1 and user_id::text = $2 and not coalesce(paused, false) returning id', [mine.id, v.id])
-    if (p) { await q('update pro_job_subs set paused_schedule = $3 where share_id = $1 and user_id = $2 and ended_at is null', [h.id, v.id, mine.id]); ontoTimer(mine.id); await settleOfSchedule(mine.id) }
-  }
-  await q(`update pro_job_offers set state = 'done' where tenant_id = $1 and user_id = $2 and other_key = any($3::text[]) and state = 'shown'`, [S.T(), v.id, [`share:${h.id}`, `schedule:${h.schedule_id}`]])
+    const p = (await c.query('update pro_schedules set paused = true where id = $1 and user_id::text = $2 and not coalesce(paused, false) returning id', [mine.id, v.id])).rows[0]
+    if (p) await c.query('update pro_job_subs set paused_schedule = $3 where share_id = $1 and user_id = $2 and ended_at is null', [h.id, v.id, mine.id])
+    return !!p
+  })
+  if (stopped) { ontoTimer(mine.id); await settleOfSchedule(mine.id) }
+  await q(`update pro_job_offers set state = 'done' where tenant_id = $1 and user_id = $2 and other_key = $3 and state = 'shown'`, [S.T(), v.id, String(h.schedule_id)])
   emit(h.user_id, 'team-jobs', {}); emit(v.id, 'team-jobs', {})
   return detail(me, id)
 }
@@ -270,12 +279,12 @@ export async function decide(me, askId, { accept } = {}) {
   if (!a) throw gone()
   const h = await ownShare(me, a.share_id)
   if (!h.s) throw gone()
-  const [won] = await q(`update pro_job_asks set state = $2, decided_at = now() where id = $1 and state = 'asked' returning id`, [a.id, accept ? 'accepted' : 'declined'])
-  if (!won) throw new JobError(409, 'answered', L('다른 화면에서 이미 답한 요청이에요. 다시 열어 확인해 주세요.', 'This request was already answered.'))
-  if (accept && !(await changeCron(me.id, h.schedule_id, a.cron, h.s.cron))) {
-    await q(`update pro_job_asks set state = 'asked', decided_at = null where id = $1`, [a.id]).catch(() => {})
-    throw new JobError(409, 'moved', L('그사이 작업이 바뀌었어요. 다시 열어 주세요.', 'The task changed meanwhile. Open it again.'))
-  }
+  // 요청 줄을 잡은 채 주기를 바꾸고 답을 적는다. 사이에 서버가 죽으면 요청이 남고, 다시 수락하면 이미 바뀐 주기는 그대로 둔다
+  await together(async (c) => {
+    const won = (await c.query(`update pro_job_asks set state = $2, decided_at = now() where id = $1 and state = 'asked' returning id`, [a.id, accept ? 'accepted' : 'declined'])).rows.length
+    if (!won) throw new JobError(409, 'answered', L('다른 화면에서 이미 답한 요청이에요. 다시 열어 확인해 주세요.', 'This request was already answered.'))
+    if (accept && h.s.cron !== a.cron && !(await changeCron(me.id, h.schedule_id, a.cron, h.s.cron))) throw new JobError(409, 'moved', L('그사이 작업이 바뀌었어요. 다시 열어 주세요.', 'The task changed meanwhile. Open it again.'))
+  })
   const v = await viewerOf(me)
   const subs = await S.subsOf([h.id])
   for (const x of subs) emit(x.user_id, 'team-jobs', {})

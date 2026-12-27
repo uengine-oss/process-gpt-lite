@@ -126,6 +126,7 @@ test('F-TJ-02 구독하면 다음 결과가 홈과 내 대화로 온다', async 
   await p.goto('/')
   const card = p.locator('[data-test=notice-card]').filter({ hasText: '아침 음원 순위' })
   await expect(card).toBeVisible()
+  await expect(card).not.toContainText('|')
   await shot(p, '02-pc-home')
   await card.getByRole('button', { name: '결과 보기' }).click()
   await expect(p).toHaveURL(/\/chat\/c\/sub-/)

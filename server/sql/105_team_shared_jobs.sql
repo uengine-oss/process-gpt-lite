@@ -15,6 +15,7 @@ create table if not exists pro_job_shares (
   state        text not null default 'on' check (state in ('on', 'held', 'ended')),
   reason       text,                               -- held · ended 의 까닭(정해진 낱말)
   told_paused  boolean not null default false,     -- 구독자에게 알린 멈춤 상태
+  open_from    timestamptz not null default now(), -- 이 뒤에 시작한 실행의 결과만 보인다. 멈췄다가 다시 나누면 그때로 옮긴다(멈춘 동안의 결과는 나가지 않는다)
   created_at   timestamptz not null default now(),
   ended_at     timestamptz
 );
@@ -90,7 +91,7 @@ create table if not exists pro_job_offers (
   user_id      text not null,
   schedule_id  uuid not null,
   kind         text not null check (kind in ('subscribe', 'share')),
-  other_key    text not null,                      -- 'share:<id>' · 'schedule:<id>'
+  other_key    text not null,                      -- 상대의 예약 id. 「공유할까요」와 「구독할까요」가 같은 키라, 한쪽을 거절하면 다른 쪽도 묻지 않는다
   state        text not null default 'shown' check (state in ('shown', 'dismissed', 'done')),
   message_id   uuid,
   created_at   timestamptz not null default now(),

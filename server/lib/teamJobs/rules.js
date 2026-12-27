@@ -27,6 +27,8 @@ export const personalTools = (used, names) => [...new Set((used || []).filter(Bo
 
 const squash = (s) => String(s || '').replace(/\s+/g, ' ').trim()
 export const clip = (s, n) => { const t = squash(s); return t.length > n ? `${t.slice(0, n - 1)}…` : t }
+// 글자 그대로 보이는 자리(홈 카드 · 휴대폰 알림)의 짧은 글: 표의 선 같은 마크다운 기호를 걷는다(화면의 카드는 src/components/teamjobs/words.js preview)
+export const brief = (s, n) => clip(String(s || '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*`#|>]+|-{3,}/g, ' '), n)
 // 견준 글의 지문(내용은 남기지 않는다)
 export const textFp = (s) => crypto.createHash('sha256').update(squash(s)).digest('hex').slice(0, 24)
 

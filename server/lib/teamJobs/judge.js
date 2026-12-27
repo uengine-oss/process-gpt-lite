@@ -10,8 +10,8 @@ import { vectors, cosine, embeddingsOn } from '../context/embed.js'
 import { clip } from './rules.js'
 
 export const SKILL = 'shared-job'
-export const DEFAULTS = { candidates: 5, candidatesPlain: 20, minSimilar: 0.55, perPersonDay: 10, perCompanyDay: 200, timeoutMs: 15000, textChars: 600 }
-export async function pack() { const s = await skillPack(SKILL); return { ...s, rules: { ...DEFAULTS, ...s.rules } } }
+// 상한과 기준 숫자는 skills/shared-job/rules.json 한 곳에만 있다(회사 판이 뺀 것은 기본 판의 값)
+export const pack = () => skillPack(SKILL)
 const T = () => config.tenantId
 
 const SAME = { name: 'same_job', schema: { type: 'object', additionalProperties: false, required: ['same'], properties: { same: { type: 'array', items: { type: 'integer' } } } } }

@@ -17,18 +17,22 @@ import { whyNot, textFp } from './rules.js'
 
 const textOfShare = (h) => [h.title, h.about].filter(Boolean).join('\n')
 
-// 내가 볼 수 있는 팀원의 정기 작업: 나누는 것(먼저)과, 대화가 보이는 것
-async function others(me, s) {
-  const v = await SV.viewerOf(me)
+// 내가 볼 수 있고 아직 구독하지 않은, 나누는 작업. 제안의 키는 상대의 예약이다(나누기 전의 제안과 같은 키)
+async function sharedJobs(v) {
   const live = (await S.shares()).filter((h) => h.state === 'on' && h.s && h.user_id !== v.id && SV.canSee(v, h))
   const mine = await S.subsOf(live.map((h) => h.id)).then((r) => new Set(r.filter((x) => x.user_id === v.id).map((x) => x.share_id)))
-  const out = live.filter((h) => !mine.has(h.id)).map((h) => ({ kind: 'subscribe', key: `share:${h.id}`, share: h.id, owner: h.user_id, title: h.title, text: textOfShare(h) }))
+  return { live, open: live.filter((h) => !mine.has(h.id)).map((h) => ({ kind: 'subscribe', key: String(h.schedule_id), share: h.id, owner: h.user_id, title: h.title, text: textOfShare(h) })).filter((o) => o.text) }
+}
+// 팀원의 정기 작업: 나누는 것(먼저)과, 대화가 보이는 것
+async function others(me) {
+  const v = await SV.viewerOf(me)
+  const { live, open: out } = await sharedJobs(v)
   const shared = new Set(live.map((h) => String(h.schedule_id)))
   const rows = await q(`select id, user_id::text as owner, thread_id, state, params, process_id, name from pro_schedules where coalesce(tenant_id, $1) = $1 and user_id::text <> $2 and not coalesce(paused, false) and process_id is null`, [S.T(), v.id])
   const byConv = new Map(rows.filter((r) => !shared.has(String(r.id)) && !whyNot(r) && v.org.people.has(r.owner)).map((r) => [scheduleConversationId(r.id), r]))
   if (byConv.size) for (const c of await contextsFor(await contextViewer(me), { owners: [...new Set([...byConv.values()].map((r) => r.owner))] })) {
     const r = byConv.get(c.id)
-    if (r && r.owner === c.owner) out.push({ kind: 'share', key: `schedule:${r.id}`, owner: r.owner, title: c.title, text: overlapText(c) })
+    if (r && r.owner === c.owner) out.push({ kind: 'share', key: String(r.id), owner: r.owner, title: c.title, text: overlapText(c) })
   }
   return out.filter((o) => o.text)
 }
@@ -38,10 +42,11 @@ export async function look(scheduleId, { call, embed } = {}) {
   if (!s || s.paused || whyNot(s, { room: await S.roomOf(s) })) return null
   const me = { id: String(s.user_id) }
   if (await S.shareOf(s.id)) return null
-  const list = await others(me, s)
+  const list = await others(me)
   if (!list.length) return null
   const told = await q(`select other_key, state from pro_job_offers where tenant_id = $1 and user_id = $2 and schedule_id = $3`, [S.T(), me.id, s.id])
-  if (told.some((o) => o.state === 'shown')) return null
+  // (한 번에 하나만 묻는다. 상대가 더는 보이지 않는 카드는 세지 않는다)
+  if (told.some((t) => t.state === 'shown' && list.some((o) => o.key === t.other_key))) return null
   const fresh = list.filter((o) => !told.some((t) => t.other_key === o.key))
   if (!fresh.length) return null
   const mine = [s.name, workOf(s)].filter(Boolean).join('\n')
@@ -83,17 +88,13 @@ async function out(me, o, ctx) {
   const s = await S.ownSchedule(me.id, o.schedule_id)
   const base = { id: o.id, kind: o.kind, state: o.state, schedule: s ? { id: s.id, name: s.name } : null }
   if (!s) return { ...base, state: 'gone' }
-  if (o.kind === 'subscribe') {
-    const h = await S.shareById(o.other_key.slice('share:'.length))
-    if (!h || h.state !== 'on' || !h.s || !SV.canSee(ctx.v, h)) return { ...base, state: 'gone' }
-    return { ...base, share: h.id, other: { name: personName(ctx.v.org, h.user_id), title: h.title, cron: h.s.cron } }
-  }
-  const id = o.other_key.slice('schedule:'.length)
-  // 그사이 상대가 먼저 나누기 시작했으면 구독을 권한다
+  const id = o.other_key
+  // 상대가 나누고 있으면(그사이 먼저 나누기 시작했어도) 구독을 권한다
   const taken = await S.shareOf(id)
   if (taken && taken.state === 'on' && taken.s && SV.canSee(ctx.v, taken)) {
     return { ...base, kind: 'subscribe', share: taken.id, other: { name: personName(ctx.v.org, taken.user_id), title: taken.title, cron: taken.s.cron } }
   }
+  if (o.kind === 'subscribe') return { ...base, state: 'gone' }
   const [r] = await q('select user_id::text as owner from pro_schedules where id::text = $1 and coalesce(tenant_id, $2) = $2', [id, S.T()])
   const c = r && (await contextsFor(await ctx.vc(), { owners: [r.owner] })).find((x) => x.id === scheduleConversationId(id))
   return c ? { ...base, other: { name: c.owner_name, title: c.title } } : { ...base, state: 'gone' }
@@ -113,7 +114,7 @@ export async function dismiss(me, id) {
   return oneOffer(me, id)
 }
 
-// 채팅에서 되풀이한 요청의 후보(lib/context/repeat.js): 내가 볼 수 있고 아직 구독하지 않은, 나누는 작업
+// 채팅에서 되풀이한 요청의 후보(lib/context/repeat.js). 채팅 턴마다 부르므로 나누는 작업만 읽는다
 export async function jobUnits(me) {
-  return (await others(me, null).catch((e) => { console.warn('[team-jobs] units', e.message); return [] })).filter((o) => o.kind === 'subscribe')
+  return (await sharedJobs(await SV.viewerOf(me))).open
 }

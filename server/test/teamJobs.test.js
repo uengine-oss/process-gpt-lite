@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import * as R from '../lib/teamJobs/rules.js'
 import * as J from '../lib/teamJobs/judge.js'
 import { jobUnit, shortlist, hitOut } from '../lib/context/repeat.js'
+import { readSkillDir, bundledDir } from '../lib/skillPack.js'
 
 const rel = (o) => ({ member: true, self: false, sameTeam: false, sameDept: false, lead: null, admin: false, ...o })
 test('TJ-U-01 범위: 팀 · 부서 · 회사, 조직도 밖은 언제나 아니다 — 장이나 관리자라고 더 보지 않는다', () => {
@@ -45,7 +46,8 @@ test('TJ-U-06 기여: 재지 못한 비용은 0 으로 넣지 않고 따로 센�
   const c = R.contribution({ subscribers: 3, rows: [{ saved: true, cost_usd: 0.2 }, { saved: true, cost_usd: null }, { saved: false, cost_usd: 9 }] })
   assert.deepEqual(c, { subscribers: 3, delivered: 3, saved_runs: 2, saved_usd: 0.2, unmeasured: 1 })
 })
-const skill = { rules: J.DEFAULTS, prompts: { same: 'S', personal: 'P' } }
+const { rules } = readSkillDir(bundledDir(J.SKILL))
+const skill = { rules, prompts: { same: 'S', personal: 'P' } }
 test('TJ-U-07 판정: 모델이 답하지 못하면 모르는 것으로 두고(남기지 않는다), 후보에 없는 번호는 버린다', async () => {
   const cands = [{ text: 'a' }, { text: 'b' }]
   assert.deepEqual([...await J.sameJobs('u', 'm', cands, { skill, call: async () => ({ same: [2, 7, 0] }) })], [1])
@@ -57,9 +59,13 @@ test('TJ-U-07 판정: 모델이 답하지 못하면 모르는 것으로 두고(�
 test('TJ-U-08 좁히기: 임베딩은 후보만 줄이고, 없거나 멈추면 정한 수까지 그대로 견준다', async () => {
   const others = Array.from({ length: 30 }, (_, i) => ({ text: String(i) }))
   const near = async (xs) => xs.map((x, i) => (i === 0 || Number(x) < 7 ? [1, 0] : [0, 1]))
-  assert.equal((await J.narrow('m', others, J.DEFAULTS, { embed: near })).length, J.DEFAULTS.candidates)
-  assert.equal((await J.narrow('m', others, J.DEFAULTS, { embed: null })).length, J.DEFAULTS.candidatesPlain)
-  assert.equal((await J.narrow('m', others, J.DEFAULTS, { embed: async () => { throw new Error('down') } })).length, J.DEFAULTS.candidatesPlain)
+  assert.equal((await J.narrow('m', others, rules, { embed: near })).length, rules.candidates)
+  assert.equal((await J.narrow('m', others, rules, { embed: null })).length, rules.candidatesPlain)
+  assert.equal((await J.narrow('m', others, rules, { embed: async () => { throw new Error('down') } })).length, rules.candidatesPlain)
+})
+test('TJ-U-10 홈 카드의 글에는 표의 선과 마크다운 기호가 없다', () => {
+  assert.equal(R.brief('**오늘**\n\n| 순위 | 곡 |\n|---|---|\n| 1 | [새벽 산책](https://x.test/a) |', 300), '오늘 순위 곡 1 새벽 산책')
+  assert.equal(R.brief('가'.repeat(400), 300).length, 300)
 })
 test('TJ-U-09 같은 요청 카드: 나누는 작업은 답 보기 · 요청하기 없이 구독할 것만 나간다', () => {
   const u = { ...jobUnit({ share: 's1', title: '음원 순위', owner: 'a', owner_name: '가', text: '음원 순위', at: new Date() }), score: 0.7 }
