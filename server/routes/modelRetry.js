@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chatJob, markdown, policyOf, validJob, STEPS } from '../lib/modelRetry.js'
+import { chatJob, markdown, policyOf, validJob } from '../lib/modelRetry.js'
 import { executeRetry, fingerprint, key, validId } from '../lib/modelRetryRuns.js'
 
 // deps: tenant() · q · save(user, dir, name) (the private skill store) · settings(tenant) → the company's settings (lib/modelRetrySettings.js)
@@ -20,18 +20,19 @@ export function modelRetryRoutes(auth, deps) {
   }]
   // 설정 › 시스템 설정 › 단계별 모델 전환 (company administrators): on/off, the four steps, the cost cap of a run, how long records stay
   const adminOnly = async (req, res, next) => ((await deps.isAdmin(req.user).catch(() => false)) ? next() : res.status(403).json({ error: '회사 관리자만 바꿀 수 있어요.' }))
-  const shown = s => ({ ...s, steps: s.steps.map((x, i) => ({ ...x, name: STEPS[i].name, tier: STEPS[i].tier })) })
+  // (with what the administrator chooses from — the gateway's models — and what raising still lacks: lib/raise/ladder.js adminView)
+  const shown = async s => ({ ...s, ...(deps.adminView ? await deps.adminView(s) : {}) })
   router.get('/api/admin/model-retry', auth, adminOnly, async (req, res, next) => {
     res.set('Cache-Control', 'no-store')
-    try { res.json(shown(await deps.settings(tenant()))) } catch (e) { next(e) }
+    try { res.json(await shown(await deps.settings(tenant()))) } catch (e) { next(e) }
   })
   router.put('/api/admin/model-retry', auth, adminOnly, async (req, res) => {
-    try { res.json(shown(await deps.saveSettings(tenant(), req.body, req.user.id))) }
+    try { res.json(await shown(await deps.saveSettings(tenant(), req.body, req.user.id, req))) }
     catch (e) { res.status(e.status || 500).json({ error: e.status ? e.message : '설정을 저장하지 못했어요.' }) }
   })
   router.get(base, access, (req, res) => {
     const p = req.retryPolicy
-    res.json({ enabled: !!p, external: p?.external === true && p.limit > 1 && !!p.models[1] })
+    res.json({ enabled: !!p, external: p?.external === true, providers: p?.providers || [], externalFirst: !!p?.externalFirst })
   })
   router.post(base + '/:id', access, async (req, res) => {
     const id = req.params.id.toLowerCase()

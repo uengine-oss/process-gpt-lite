@@ -26,6 +26,9 @@ import { pinnedTaskId } from '../pinnedTask.js'
 import { placeFollowups, placedUnder } from '../localFollowup.js'
 import { stepRunPast } from './board/stepRuns.js'
 import { answeredInline } from '../inlineAnswer.js'
+// 「더 높은 모델로」 (change raise-model-and-learn): the answers it can be pressed on, the earlier answers that fold, where a raised turn's card stands
+import { raisable, raisedOver, cardPlace } from '../raise.js'
+import { isEnglish } from '../i18n/lang.js'
 
 // asideRoom: (foot) → how high over the bottom what the #aside slot shows floats over the list (the files' pile above the composer —
 // MainView, src/artifactScope.js pileRoom), or nothing
@@ -78,7 +81,19 @@ const browsing = computed(() => list.value.some((m) => m.kind === 'task' && ['ru
 const turnsHere = computed(() => app.viewTurns)
 const liveTurn = computed(() => turnsHere.value[turnsHere.value.length - 1] || null)
 const listed = computed(() => new Set(list.value.map((m) => m.id)))
-const cardsUnder = (id) => turnsHere.value.filter((t) => t.msgId === id)
+const cardAt = computed(() => new Map(turnsHere.value.map((t) => [t.turnId, cardPlace(list.value, t.msgId)])))
+const cardsUnder = (id) => turnsHere.value.filter((t) => cardAt.value.get(t.turnId) === id)
+// (only when an answer here was made while the company had it on: the ladder is read once then — components/RaiseButton.vue)
+const canRaise = computed(() => (list.value.some((m) => m.content?.raise) ? raisable(app.messages[app.activeId] || list.value, app.me?.user?.id, Object.values(app.turns[app.activeId] || {})) : new Set()))
+const overs = computed(() => raisedOver(list.value))
+const foldedBy = (m) => m.content?.raise && overs.value.has(m.id)
+const rungName = (m) => (app.raise?.rungs || []).find((x) => x.key === m.content?.raise?.rung)?.name || ''
+const foldLine = (m) => { const n = rungName(m); return isEnglish ? (n ? `Answer of ${n}` : 'Earlier answer') : n ? `「${n}」의 답` : '앞 모델의 답' }
+// (an administrator changed the company's levels: ModelRetryAdmin.vue)
+const onLevels = () => { app.loadRaise(true) }
+onMounted(() => window.addEventListener('pgl:model-retry-changed', onLevels))
+onBeforeUnmount(() => window.removeEventListener('pgl:model-retry-changed', onLevels))
+watch(() => overs.value.size > 0, (on) => { if (on) app.loadRaise() }, { immediate: true })
 // (a turn whose message is not on screen yet — it is being saved — goes above the draft)
 const loose = computed(() => turnsHere.value.filter((t) => !t.msgId || !listed.value.has(t.msgId)))
 // one clock for the cards, the panel and the pill while something runs
@@ -405,7 +420,12 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
             <summary><span>{{ `지난 단계 「${m.content?.activity || ''}」의 로컬 실행` }}</span><span data-no-i18n> · {{ m.content?.text }}</span></summary>
             <Message :msg="m" />
           </details>
-          <Message v-else-if="!runs.member.has(m.id)" :msg="m" :narrowed="!!narrowed" :pin="m.id === pinnedTask" :class="{ 'srj-hit': hitRows.has(m.id), 'srj-now': nowRow === m.id }" @connect="emit('connect')" />
+          <!-- (another answer took its place — raised to a higher model: kept, folded) -->
+          <details v-else-if="foldedBy(m)" class="pastrun" data-testid="raised-over" :data-id="m.id">
+            <summary data-no-i18n>{{ foldLine(m) }}</summary>
+            <Message :msg="m" />
+          </details>
+          <Message v-else-if="!runs.member.has(m.id)" :msg="m" :raisable="canRaise.has(m.id)" :narrowed="!!narrowed" :pin="m.id === pinnedTask" :class="{ 'srj-hit': hitRows.has(m.id), 'srj-now': nowRow === m.id }" @connect="emit('connect')" />
           <div v-if="seen(m)" class="seen">··· 읽음</div>
           <TurnPlanCard v-for="t in cardsUnder(m.id)" :key="t.turnId" :turn="t" :now="now" @details="app.turnPanel = $event" />
         </template>

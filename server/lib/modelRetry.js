@@ -1,4 +1,7 @@
 // Only text transformations and read-only chat. Never replay a turn, accept tools, or put provider/user text in a skill.
+// The company's steps are a ladder of 2 to 6 rungs from low to high ({key, name, model, tier, external, provider, maxCost, on} — change
+// raise-model-and-learn): local, OpenAI and Claude models in one order, named by the administrator. Settings kept before that had four fixed
+// steps ({key, model, maxCost, on}) and still read as those four:
 // The four steps a company may turn on (설정 › 시스템 설정 › 단계별 모델 전환, administrators — lib/modelRetrySettings.js). model: the
 // gateway alias the administrator names; maxCost: its guaranteed upper charge for one bounded request (micro-USD); tier: the plan's
 // model tier a person's seat must have for the step (lib/plans/catalog.js fast · standard · pro; the local step needs none). Opus is
@@ -11,8 +14,12 @@ export const STEPS = [
 ]
 export const tiers = STEPS.map(s => s.name)
 export const RETENTION_DAYS = 90
+export const MIN_RUNGS = 2, MAX_RUNGS = 6
+export const DAY_LIMIT = 10
+export const TIERS = ['fast', 'standard', 'pro']
 export const DEFAULTS = { enabled: false, budget: 6000, retentionDays: RETENTION_DAYS,
-  steps: STEPS.map(s => ({ key: s.key, model: '', maxCost: s.maxCost, on: s.on })) }
+  raise: { enabled: false, dayLimit: DAY_LIMIT },
+  steps: STEPS.map((s, i) => ({ key: s.key, name: s.name, model: '', tier: s.tier, external: i > 0, provider: '', maxCost: s.maxCost, on: s.on })) }
 const jobs = { key: '핵심 문장', action: '할 일', decision: '결정 사항' }
 // Stable, server-owned recipes. A model can never supply a new instruction or a skill name.
 const tasks = {
@@ -53,25 +60,53 @@ export function checkSettings(raw) {
   const retentionDays = r.retentionDays ?? RETENTION_DAYS
   if (!Number.isSafeInteger(budget) || budget < 0 || budget > 1e9) throw bad('한 번 실행의 비용 한도를 확인해 주세요.')
   if (!Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 3650) throw bad('보관 기한은 1일에서 3,650일 사이예요.')
-  const given = Array.isArray(r.steps) ? r.steps : []
-  const ids = new Set()
-  const steps = STEPS.map((d, i) => {
-    const g = given.find(x => x?.key === d.key) || {}
+  const dayLimit = r.raise?.dayLimit ?? DAY_LIMIT
+  if (!Number.isInteger(dayLimit) || dayLimit < 1 || dayLimit > 100) throw bad('하루 횟수는 1번에서 100번 사이예요.')
+  const enabled = r.enabled === true
+  const raise = { enabled: r.raise?.enabled === true, dayLimit }
+  const ids = new Set(), keys = new Set()
+  const steps = rungsOf(r.steps, bad).map((g, i) => {
     const model = typeof g.model === 'string' ? g.model.trim() : ''
-    // (the local step is the start of every run: it cannot be turned off, only the feature as a whole)
-    const on = i === 0 || (typeof g.on === 'boolean' ? g.on : d.on)
-    const maxCost = g.maxCost ?? d.maxCost
-    if (model.length > 120 || /\s/.test(model)) throw bad(`${d.name}의 모델 이름을 확인해 주세요.`)
-    if (!Number.isSafeInteger(maxCost) || maxCost < 0 || maxCost > 1e9 || (i && on && model && !maxCost)) throw bad(`${d.name}의 1회 최대 비용을 확인해 주세요.`)
+    // (the first rung is the start of every run: it cannot be turned off, only the feature as a whole)
+    const on = i === 0 || g.on
+    const maxCost = g.maxCost
+    if (keys.has(g.key)) throw bad('등급이 겹쳤어요. 다시 열어 고쳐 주세요.')
+    keys.add(g.key)
+    if (model.length > 120 || /\s/.test(model)) throw bad(`${g.name}의 모델 이름을 확인해 주세요.`)
+    // (the cost cap of one request is the step-by-step answers' — raising a run is bounded by the plan and the day's count)
+    if (!Number.isSafeInteger(maxCost) || maxCost < 0 || maxCost > 1e9 || (enabled && i && on && model && g.external && !maxCost)) throw bad(`${g.name}의 1회 최대 비용을 확인해 주세요.`)
     if (on && model) {
       if (ids.has(model)) throw bad('단계마다 다른 모델을 골라 주세요.')
       ids.add(model)
     }
-    return { key: d.key, model, maxCost, on }
+    return { key: g.key, name: g.name, model, tier: g.tier, external: g.external, provider: g.provider, maxCost, on, ...(g.tested && model ? { tested: g.tested } : {}) }
   })
-  const enabled = r.enabled === true
-  if (enabled && !steps[0].model) throw bad('로컬 프렌티스 모델을 먼저 적어 주세요.')
-  return { enabled, budget, retentionDays, steps }
+  if ((enabled || raise.enabled) && !steps[0].model) throw bad(`${steps[0].name} 모델을 먼저 적어 주세요.`)
+  if (raise.enabled && steps.filter(x => x.on && x.model).length < MIN_RUNGS) throw bad('올릴 수 있으려면 모델을 고른 등급이 둘 이상이어야 해요.')
+  return { enabled, budget, retentionDays, raise, steps }
+}
+
+// The steps as given → rungs of one shape. No step with a name: the four fixed steps of before (the first is the company's own model, the
+// others leave it).
+function rungsOf(raw, bad) {
+  const given = (Array.isArray(raw) ? raw : []).filter(x => x && typeof x === 'object')
+  if (!given.some(x => typeof x.name === 'string')) {
+    return STEPS.map((d, i) => {
+      const g = given.find(x => x.key === d.key) || {}
+      return { key: d.key, name: d.name, model: g.model, tier: d.tier, external: i > 0, provider: '', maxCost: g.maxCost ?? d.maxCost, on: typeof g.on === 'boolean' ? g.on : d.on }
+    })
+  }
+  if (given.length < MIN_RUNGS || given.length > MAX_RUNGS) throw bad(`등급은 ${MIN_RUNGS}개에서 ${MAX_RUNGS}개까지예요.`)
+  return given.map((g, i) => {
+    const name = String(g.name || '').replace(/\s+/g, ' ').trim()
+    if (!name || name.length > 30) throw bad(`${i + 1}번째 등급의 이름을 30자 안으로 적어 주세요.`)
+    const key = String(g.key || '')
+    if (!/^[a-z0-9-]{1,40}$/.test(key)) throw bad('등급을 다시 열어 고쳐 주세요.')
+    if (g.tier != null && g.tier !== '' && !TIERS.includes(g.tier)) throw bad(`${name}의 모델 등급을 확인해 주세요.`)
+    return { key, name, model: g.model, tier: g.tier || null, external: g.external !== false, provider: String(g.provider || '').trim().slice(0, 40),
+      // (the top plan tier is off until the administrator turns it on)
+      maxCost: g.maxCost ?? 0, on: typeof g.on === 'boolean' ? g.on : !i || g.tier !== 'pro', tested: typeof g.tested === 'string' ? g.tested : null }
+  })
 }
 
 // The company's settings → what one run may do: the steps turned on that name a model, in order (a step turned off is skipped, not a
@@ -81,9 +116,10 @@ export function policyOf(settings) {
   try { s = checkSettings(settings) } catch { return null }
   if (!s.enabled) return null
   const models = s.steps.map((x, i) => ({ ...x, i })).filter(x => x.on && x.model)
-    .map(x => ({ id: x.model, local: x.i === 0, maxCost: x.maxCost, name: STEPS[x.i].name, tier: STEPS[x.i].tier }))
-  if (!models[0]?.local) return null
-  return { models, budget: s.budget, limit: models.length, external: models.length > 1 }
+    .map(x => ({ id: x.model, local: !x.external, maxCost: x.maxCost, name: x.name, tier: x.tier, provider: x.provider }))
+  if (models[0]?.id !== s.steps[0].model) return null
+  return { models, budget: s.budget, limit: models.length, external: models.some(m => !m.local),
+    providers: [...new Set(models.filter(m => !m.local).map(m => m.provider || m.name))], externalFirst: !models[0].local }
 }
 
 // May this person's seat use the step? The plan's tiers of their seat (null: no plans on this install — every step).
@@ -138,7 +174,8 @@ export async function runSteps({ job, text, external, signal, policy, call, lear
   for (let i = 0; i < policy.limit; i++) {
     if (signal.aborted) return stop('사용자 중단')
     const model = policy.models[i]
-    if (!model || (i && !(policy.external === true && external === true))) return stop('다음 모델 또는 외부 전달 미허용')
+    // (a rung outside the company — the first one too — only with this message's consent)
+    if (!model || (!model.local && !(policy.external === true && external === true))) return stop(i || !model ? '다음 모델 또는 외부 전달 미허용' : '회사 밖 모델에 전달하는 데 동의가 필요해요')
     if (model.maxCost > remaining) return stop('비용 한도')
     remaining -= model.maxCost
     const method = i || learned || 0

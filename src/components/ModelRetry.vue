@@ -56,7 +56,8 @@ async function decide(decision) {
         </select>
         <textarea v-model="text" maxlength="4000" rows="3" aria-label="분석할 글" placeholder="개인정보와 비밀값을 뺀 글을 넣어 주세요." />
         <label v-if="policy.external"><input v-model="external" type="checkbox" />
-          이번에만 로컬 검증 실패 시 입력한 글을 허용된 외부 모델에 전달합니다. 비용이 발생할 수 있어요.
+          <template v-if="policy.externalFirst">이번에만 입력한 글을 첫 모델부터 회사 밖 모델에 전달합니다. 비용이 발생할 수 있어요.</template><template v-else>이번에만 낮은 등급의 검증 실패 시 입력한 글을 허용된 외부 모델에 전달합니다. 비용이 발생할 수 있어요.</template>
+          <small v-if="policy.providers?.length" data-no-i18n>{{ policy.providers.join(' · ') }}</small>
         </label>
         <button class="primary" :disabled="!text.trim()">추출하기</button>
       </fieldset>

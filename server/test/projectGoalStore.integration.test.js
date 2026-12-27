@@ -36,6 +36,7 @@ const { q, pool } = await import('../lib/supa.js')
 const { withTenant } = await import('../lib/tenant.js')
 const PS = await import('../lib/projectStore.js')
 const PG = await import('../lib/projectGoals.js')
+const J = await import('../lib/projectGoalJobs.js')
 const PGS = await import('../lib/projectGoalStore.js')
 const PM = await import('../lib/projectMethods.js')
 const PMS = await import('../lib/projectMilestones.js')
@@ -79,11 +80,17 @@ const drafted = (o = {}) => ({ goals: [{ title: '견적을 3일 안에 낸다', 
   targets: [{ milestone: 'k1', levels: { opportunity: 1, team: 2 } }], evidence: [{ wire: 'opportunity', level: 1, check: 1, from: 'm1', quote: '견적에 10일이 걸려요', confidence: 0.9 }], ...o })
 const CUSTOM = { title: '공장장의 만족', view: 'customer', about: '결정하는 분', levels: [{ name: '알고 있음', checks: ['공장장이 이야기를 들었어요'] }, { name: '써 봤음', checks: ['공장장이 써 봤어요'] }, { name: '만족함', checks: ['공장장이 좋다고 했어요'] }] }
 const model = (answer) => { const f = async (...a) => { f.calls.push(a); return typeof answer === 'function' ? answer(...a) : answer }; f.calls = []; return f }
+// 「목표 정하기」, whose work goes on behind: put in, waited for → its result
+async function worked(userId, tid, body, call) {
+  J._test.set({ call })
+  await J.enqueue(userId, tid, body)
+  for (;;) { const { job } = await J.read(userId, tid); if (['done', 'failed'].includes(job.status)) { await J._test.idle(); return job.result } await new Promise((r) => setTimeout(r, 20)) }
+}
 // a project with a milestone and confirmed goals
 async function goaled(u, o = {}) {
   const tid = await project(u), m1 = await said(tid, '지금은 견적에 10일이 걸려요. 3일 안에 내고 싶어요.')
   await PMS.addItem(u.id, tid, { title: '시범 보고', date: D(14) })
-  const d = await PG.draft(u.id, tid, { answers: [] }, { call: model(drafted(o)) })
+  const d = await worked(u.id, tid, { kind: 'draft', answers: [] }, model(drafted(o)))
   return { tid, m1, state: await PG.put(u.id, tid, { doc: d.draft, baseId: null }) }
 }
 const W = (s, key) => s.wires.find((w) => w.key === key)
@@ -220,19 +227,19 @@ test('PGS-I-04 두 서버: 채우기는 하나, 상한은 함께', { skip }, asy
   await PG.fill({ user: u, threadId: t2, call: none })
   assert.equal(none.calls.length, 1)
   // the count is the company's table: four here and six there leave room for none, anywhere
-  const v = await person('윤가람'), t3 = await project(v)
+  const v = await person('윤가람'), t3 = await project(v), t4 = await project(v)
   const questions = JSON.stringify({ questions: R.interview.map((x) => ({ id: x.id, text: 'x?' })) })
-  const ask = (n) => `let ok = 0; let last = null; for (let i = 0; i < ${n}; i++) { try { await G.interview('${v.id}', '${t3}', { call: async () => (${questions}) }); ok += 1 } catch (e) { last = [e.status, e.code] } } return [ok, last]`
+  const ask = (n, t) => `const J = await import('./lib/projectGoalJobs.js'); J._test.set({ call: async () => (${questions}) }); let ok = 0; let last = null; for (let i = 0; i < ${n}; i++) { try { await J.enqueue('${v.id}', '${t}', { kind: 'start', fresh: true }); while (!['done', 'failed'].includes((await J.read('${v.id}', '${t}')).job.status)) await new Promise((r) => setTimeout(r, 20)); await J._test.idle(); ok += 1 } catch (e) { last = [e.status, e.code] } } return [ok, last]`
   const cap = R.limits.questions.person.n
-  const both = await Promise.all([other(ask(cap - 2)), other(ask(cap - 2))])
+  const both = await Promise.all([other(ask(cap - 2, t3)), other(ask(cap - 2, t4))])
   assert.equal(both.reduce((a, [n]) => a + n, 0), cap)
   assert.ok(both.some(([, last]) => last?.join() === '429,limit'))
   // (drafting is counted with the questions; another person is not held back)
-  const e = await PG.draft(v.id, t3, { answers: [] }, { call: none }).catch((x) => x)
+  const e = await worked(v.id, t3, { kind: 'draft', answers: [] }, none).catch((x) => x)
   assert.deepEqual([e.status, e.code, e.retryAfter > 3500 && e.retryAfter <= 3600], [429, 'limit', true])
   assert.equal(e.message, '한 시간에 10번까지 할 수 있어요. 약 1시간 뒤에 다시 해 주세요.')
   assert.equal(none.calls.length, 1, '막힌 부름은 모델에 가지 않는다')
-  assert.equal((await PG.interview(u.id, t2, { call: model({ questions: [{ id: 'goal', text: 'x?' }] }) })).questions.length, 1)
+  assert.equal((await worked(u.id, t2, { kind: 'start' }, model({ questions: [{ id: 'goal', text: 'x?' }] }))).questions.length, 1)
 })
 
 test('PGS-I-05 바깥 찾기의 상한', { skip }, async () => {
@@ -311,7 +318,7 @@ test('PGS-I-07 이해관계자의 이름은 사람만 적는다', { skip }, asyn
   // after the interview
   const tid = await project(u)
   await said(tid, '견적에 10일이 걸려요')
-  const d = (await PG.draft(u.id, tid, { answers: [{ id: 'decider', q: '누가 결정하나요?', text: '한서준 공장장' }] }, { call: model(drafted({ custom: CUSTOM, stakeholders: people })) })).draft
+  const d = (await worked(u.id, tid, { kind: 'draft', answers: [{ id: 'decider', q: '누가 결정하나요?', text: '한서준 공장장' }] }, model(drafted({ custom: CUSTOM, stakeholders: people })))).draft
   assert.ok(d.stakeholders.every((h) => !('name' in h)))
   let s = await PG.put(u.id, tid, { doc: d, baseId: null })
   const boss = s.stakeholders.find((h) => h.key), own = W(s, 'custom')
