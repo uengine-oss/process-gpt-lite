@@ -406,11 +406,11 @@ it('LW-12 · 17 다시 배우면 새 판의 횟수는 0부터이고, 이전 판�
   const c = await begin(t, `/${skill} 이 표도 합쳐 줘`)
   assert.ok(c.h.message.includes('거둔 방식이에요') && !c.h.message.includes(`'${skill}':`) && !c.h.message.includes(`'${skill}' 로 처리`))
   c.h.answer(); await c.p
-  // (새 판을 적은 뒤 서버가 멈췄다가 다시 저장해도 판이 하나 더 생기지 않는다)
+  // (새 판을 적은 뒤 서버가 멈췄다가 다시 저장해도 판이 하나 더 생기지 않고, 그사이 사람이 돌아간 판도 그대로다)
   await q(`update pro_learned_drafts set state='saving', body=$3, description=$4, updated_at=now() - interval '5 minutes' where tenant_id=$1 and msg_id=$2`, [T, r.m.id, d.body, d.description])
   assert.equal((await api(learnUrl(r.m.id, '/save'), d)).status, 200)
   const again = await wayOf(skill)
-  assert.deepEqual([again.version, again.versions.map((x) => x.v)], [2, [1, 2]])
+  assert.deepEqual([again.version, again.versions.map((x) => x.v)], [1, [1, 2]])
   await api(url, { do: 'version', v: 1 })
   await api(url, { do: 'restore' })
   assert.ok((await inT(() => LW.turnNote(me))).text.includes(skill))
@@ -780,6 +780,69 @@ it('LW-53 같은 방식의 초안 둘: 먼저 저장한 것을 나중 것이 덮
   assert.match(await textOf(skill), /갈래 가를 본다/)
   assert.equal((await api(learnUrl(b.m.id, '/draft'))).state, 'failed')
 })
+it('LW-59 같은 방식을 동시에 저장하면 하나만 되고, 진 쪽은 덮지 않고 다시 만들게 한다. 되돌리기도 겹치지 않는다', async () => {
+  for (let i = 0; i < 3; i++) {
+    const { skill } = await kept(`동시에 고치는 방식 ${i}`)
+    const a = await added(skill, ['하나로 모은다', '갈래 가를 본다'])
+    W = W0()
+    const b = await added(skill, ['하나로 모은다', '갈래 나를 본다'])
+    W = W0()
+    const rs = await Promise.all([[a, '가'], [b, '나']].map(([x, k]) => api(learnUrl(x.m.id, '/save'), { ...x.d, body: `${x.d.body}\n- 고친 줄 ${k}` })))
+    assert.deepEqual(rs.map((r) => r.status).sort(), [200, 409], JSON.stringify(rs))
+    const won = rs[0].status === 200 ? '가' : '나', lost = won === '가' ? '나' : '가', no = rs.find((r) => r.status === 409), w = await wayOf(skill), text = await textOf(skill)
+    assert.ok(['moved', 'writing'].includes(no.code), no.code)
+    assert.ok(text.includes(`고친 줄 ${won}`) && !text.includes(`고친 줄 ${lost}`))
+    assert.deepEqual([w.version, w.versions.length, w.writing, w.writing_at], [2, 2, null, null])
+    // 진 쪽이 다시 저장해도 덮지 않는다
+    const again = await api(learnUrl((won === '가' ? b : a).m.id, '/save'), (won === '가' ? b : a).d)
+    assert.notEqual(again.status, 200)
+    assert.equal(await textOf(skill), text)
+  }
+  // 다른 서버가 쓰는 중이면 되돌리지 않는다. 그 서버가 멈춘 지 오래면 된다
+  const { skill } = await kept('되돌리는 방식'), c = await added(skill, ['하나로 모은다', '갈래 다를 본다']), url = `/api/learned/ways/${encodeURIComponent(skill)}`
+  W = W0()
+  assert.equal((await api(learnUrl(c.m.id, '/save'), c.d)).status, 200)
+  await q(`update pro_learned_ways set writing='{"by":"someone"}', writing_at=now() where tenant_id=$1 and skill=$2`, [T, skill])
+  const busy = await api(url, { do: 'version', v: 1 })
+  assert.deepEqual([busy.status, busy.code, (await wayOf(skill)).version], [409, 'writing', 2])
+  await q(`update pro_learned_ways set writing_at=now() - interval '10 minutes' where tenant_id=$1 and skill=$2`, [T, skill])
+  assert.equal((await api(url, { do: 'version', v: 1 })).status, 200)
+  assert.ok(!(await textOf(skill)).includes('갈래 다'))
+  assert.deepEqual([(await wayOf(skill)).version, (await wayOf(skill)).writing], [1, null])
+})
+it('LW-60 고친 글이 폴더에만 쓰이고 멈추면, 다시 저장할 때 이어서 끝낸다', async () => {
+  const { skill } = await kept('쓰다가 멈춘 방식'), a = await added(skill, ['하나로 모은다', '갈래 가를 본다'])
+  W = W0()
+  const before = await wayOf(skill)
+  assert.equal((await api(learnUrl(a.m.id, '/save'), a.d)).status, 200)
+  const text = await textOf(skill)
+  // 폴더에는 새 글이 있고, 데이터베이스에는 아직 적지 못한 때로 되돌린다
+  const [d] = await q('select checked, body from pro_learned_drafts where tenant_id=$1 and msg_id=$2', [T, a.m.id])
+  await q(`update pro_learned_ways set version=1, versions=$3::jsonb, writing=$4::jsonb, writing_at=null where tenant_id=$1 and skill=$2`, [T, skill, JSON.stringify(before.versions), JSON.stringify({ by: a.m.id, sha: ST.sha(a.d.description, a.d.body) })])
+  await q(`update pro_learned_drafts set state='ready', body=$3, description=$4 where tenant_id=$1 and msg_id=$2`, [T, a.m.id, a.d.body, a.d.description])
+  await q(`update pro_messages set content = jsonb_set(content, '{learn,state}', '"draft"') where id=$1`, [a.m.id])
+  assert.ok(d)
+  const r = await api(learnUrl(a.m.id, '/save'), a.d), w = await wayOf(skill)
+  assert.deepEqual([r.status, w.version, w.versions.length, w.writing], [200, 2, 2, null], JSON.stringify(r))
+  assert.equal(await textOf(skill), text)
+})
+it('LW-61 방식에 들지 않은 사례도 본인이 보고 지운다. 이미 있는 배운 방식을 가리키면 그 방식의 확인용 사례로 남는다', async () => {
+  const { skill } = await kept('이미 있는 방식')
+  W = W0(); W.decide = (user) => ({ do: 'none', to: [[...user.matchAll(/^- (W\d+) "([^"]*)":/gm)].find((x) => x[2] === skill)[1]], alike: [], why: '이 방식에 있어요' })
+  const { m } = await raisedAnswer(await room())
+  assert.equal((await drafted(m.id)).state, 'skip')
+  assert.deepEqual((await casesOf(skill)).map((c) => c.hidden), [false, true])
+  await q('delete from pro_learned_cases where tenant_id=$1 and (skill is null or skill=$2)', [T, '회사 스킬 하나'])
+  await q(`insert into pro_learned_cases (tenant_id, user_id, skill, situation, must) values ($1,$2,null,'따로 남긴 부탁','["조건"]'), ($1,$2,'회사 스킬 하나','회사 스킬의 부탁','["조건"]'), ($1,$3,null,'남의 부탁','["조건"]')`, [T, me.id, other.id])
+  const { loose } = await api('/api/learned/ways'), seen = loose.map((c) => c.situation)
+  assert.ok(seen.includes('따로 남긴 부탁') && seen.includes('회사 스킬의 부탁') && !seen.includes('남의 부탁'))
+  const id = loose.find((c) => c.situation === '따로 남긴 부탁').id, del = (who) => realFetch(`http://127.0.0.1:${server.address().port}/api/learned/cases/${id}`, { method: 'DELETE', headers: { 'x-user': who } }).then((r) => r.status)
+  assert.deepEqual([await del('other'), await del('me')], [404, 200])
+  await q(`update pro_learned_cases set created_at = now() - interval '100 days' where tenant_id=$1 and skill='회사 스킬 하나'`, [T])
+  await inT(() => LW.sweep())
+  assert.equal((await casesOf('회사 스킬 하나')).length, 0)
+  assert.equal((await casesOf(skill)).length, 2, '방식의 사례는 남는다')
+})
 it('LW-54 판단은 본인이 볼 수 있는 것만 읽는다. 남의 비공개 스킬 · 습관 · 사례는 어느 글에도 없다', async () => {
   const mine = await kept('내 사례가 있는 방식')
   await q(`insert into pro_followups (tenant_id, user_id, event_cls, action) values ($1,$2,'sheet','내 습관대로 팀에 알리기'), ($1,$3,'sheet','남의 습관대로 보내기')`, [T, me.id, other.id])
@@ -819,11 +882,11 @@ it('LW-55 답을 지우면 그 사례도 지워지고 방식의 글은 남는다
   const left = (await q(`select situation from pro_learned_cases where tenant_id=$1 and skill is null and situation like '%따로 둔 사례'`, [T])).map((r) => r.situation)
   assert.deepEqual(left, ['새 따로 둔 사례'])
 })
-it('LW-56 회사의 하루 횟수: 동시에 눌러도 상한만큼만 돌고, 넘으면 모델을 부르지 않는다', async () => {
+it('LW-56 · 62 하루 횟수: 동시에 눌러도 회사와 한 사람의 상한만큼만 돌고, 넘으면 모델을 부르지 않는다', async () => {
   const ms = []
   for (let i = 0; i < 3; i++) ms.push((await raisedAnswer(await room())).m)
   await q('delete from pro_learned_days where tenant_id=$1', [T])
-  await company({ learnDay: 2 })
+  await company({ learnDay: 6 }) // 한 사람은 그 3분의 1, 두 번까지
   try {
     W.draft = () => ({ ...GOOD, name: `하루 ${crypto.randomBytes(2).toString('hex')}` }); W.calls = []
     const rs = await Promise.all(ms.map((m) => api(learnUrl(m.id, '/draft'), {})))
@@ -833,8 +896,16 @@ it('LW-56 회사의 하루 횟수: 동시에 눌러도 상한만큼만 돌고, �
     const no = ms[rs.findIndex((r) => r.status === 429)]
     assert.equal((await msg(no.id)).content.learn.state, 'offer', '내일 다시 누를 수 있다')
     const { today } = await api('/api/learned/ways')
-    assert.deepEqual([today.jobs, today.limit, today.each], [2, 2, ST.LIMITS.calls])
+    assert.deepEqual([today.jobs, today.limit, today.mine, today.share, today.each], [2, 6, 2, 2, ST.LIMITS.calls])
     assert.ok(today.calls > 0)
+    assert.match(rs.find((r) => r.status === 429).error, /한 사람이 배울 수 있는 2번/)
+    // 다른 사람 셋이 두 번씩 더 눌러도 회사는 여섯 번까지다
+    const { takeDay } = await import('../lib/learned/cases.js')
+    const more = await inT(() => Promise.all(['가', '나', '다', '가', '나', '다', '가'].map((x) => takeDay(6, x))))
+    assert.equal(more.filter(Boolean).length, 4)
+    const [day] = await q('select jobs, people from pro_learned_days where tenant_id=$1', [T])
+    assert.equal(day.jobs, 6)
+    assert.ok(Object.values(day.people).every((n) => n <= 2))
   } finally { await company(); await q('delete from pro_learned_days where tenant_id=$1', [T]) }
 })
 it('LW-51 · 57 두 방식을 세 번 함께 읽으면 상위 방식을 한 번 제안한다. 저장하면 둘 앞에 서고, 하나가 쉬면 빠진다', async () => {

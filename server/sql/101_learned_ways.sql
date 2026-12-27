@@ -45,6 +45,9 @@ alter table pro_learned_drafts add column if not exists spend_run text;         
 alter table pro_learned_drafts enable row level security;
 revoke all on pro_learned_drafts from public, anon, authenticated;
 
+-- 글을 쓰는 자리: 폴더의 글을 바꾸는 저장 하나가 차지한다 {by, sha}. 때가 비었거나 오래되었으면 다른 저장이 차지할 수 있다
+alter table pro_learned_ways add column if not exists writing jsonb;
+alter table pro_learned_ways add column if not exists writing_at timestamptz;
 alter table pro_learned_ways add column if not exists links text[];                        -- 상위 방식: 이어 주는 방식들의 이름
 
 -- 사례(원본): 스킬 본문은 여기 있는 사례들에서 다시 써진다. 고객 내용을 거른 글만 담고 본인만 쓴다. 그 답을 지우면 함께 지워진다
@@ -80,7 +83,7 @@ revoke all on pro_learned_reads from public, anon, authenticated;
 create table if not exists pro_learned_links (
   id uuid primary key default gen_random_uuid(),
   tenant_id text not null, user_id text not null, a text not null, b text not null,
-  state text not null default 'found',                -- found · making · ready · none · failed · declined · saved
+  state text not null default 'found',                -- found · making · ready · none · failed · declined · saved · expired(답이 없어 글을 지움 — 다시 제안하지 않게 짝만 남김)
   name text, description text, body text, why text, times integer, checked jsonb, skill text,
   tries integer not null default 0,
   created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
@@ -94,6 +97,7 @@ create table if not exists pro_learned_days (
   tenant_id text not null, day date not null, jobs integer not null default 0, calls integer not null default 0,
   primary key (tenant_id, day)
 );
+alter table pro_learned_days add column if not exists people jsonb not null default '{}'::jsonb;  -- 사람마다 몇 번 {user_id: n}
 alter table pro_learned_days enable row level security;
 revoke all on pro_learned_days from public, anon, authenticated;
 alter table pro_model_retry_settings add column if not exists learn_day_limit integer not null default 30;

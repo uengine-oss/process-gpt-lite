@@ -21,6 +21,7 @@ const err = ref('')
 const removed = ref(false)
 const ways = computed(() => data.value?.ways || [])
 const live = computed(() => ways.value.filter((w) => !w.removed))
+const loose = computed(() => data.value?.loose || [])
 const away = computed(() => ways.value.filter((w) => w.removed))
 const usd = (v) => (v == null ? T('비용 모름', 'unknown') : `$${v < 0.01 ? v.toFixed(4) : v.toFixed(2)}`)
 const known = (w) => w.did + w.missed
@@ -36,7 +37,7 @@ const readCases = async (w) => { cases.value = null; try { cases.value = await a
 async function forget(w, k) {
   if (busy.value) return
   busy.value = true; err.value = ''
-  try { await api(`/learned/cases/${k.id}`, { method: 'DELETE' }); await Promise.all([readCases(w), load()]) } catch (e) { err.value = e.message } finally { busy.value = false }
+  try { await api(`/learned/cases/${k.id}`, { method: 'DELETE' }); await Promise.all([w && readCases(w), load()]) } catch (e) { err.value = e.message } finally { busy.value = false }
 }
 const linkErr = ref('')
 async function tie(l, keep) {
@@ -73,11 +74,11 @@ watch(() => route.query.way, follow)
 </script>
 
 <template>
-  <section v-if="ways.length" class="ways" data-no-i18n data-testid="learned-ways">
+  <section v-if="ways.length || loose.length" class="ways" data-no-i18n data-testid="learned-ways">
     <h3>{{ T('배운 방식', 'Learned ways') }} <small>{{ live.length }}</small></h3>
     <p class="cap">{{ T(`더 높은 모델이 해낸 일에서 배운 일하는 순서예요. 켜 두고 쓰는 방식은 ${data.today.live}개까지예요. 아래 사용 횟수는 최근 ${data.days}일 동안의 기록이에요.`, `Steps kept from work a higher model finished. Up to ${data.today.live} can be in use. Counts are for the last ${data.days} days.`) }}</p>
     <p v-if="!data.on" class="cap" data-testid="ways-off">{{ T('회사 관리자가 배우기 기능을 꺼 두었어요. 목록은 볼 수 있지만 배운 방식은 쓰지 않아요.', 'Your company has turned learning off, so they are not used now.') }}</p>
-    <p v-if="data.on" class="cap" data-testid="ways-today">{{ T(`회사 전체가 오늘 ${data.today.jobs}번 배웠어요(하루 최대 ${data.today.limit}번) · 한 번 배울 때 모델에 최대 ${data.today.each}번 맡겨요`, `Learnings in your company today: ${data.today.jobs}/${data.today.limit} · up to ${data.today.each} model calls each.`) }}</p>
+    <p v-if="data.on" class="cap" data-testid="ways-today">{{ T(`오늘 나는 ${data.today.mine}번(하루 최대 ${data.today.share}번), 회사 전체는 ${data.today.jobs}번(하루 최대 ${data.today.limit}번) 배웠어요 · 한 번 배울 때 모델에 최대 ${data.today.each}번 맡겨요`, `Learnings today: you ${data.today.mine}/${data.today.share}, your company ${data.today.jobs}/${data.today.limit} · up to ${data.today.each} model calls each.`) }}</p>
     <article v-for="l in data.links" :key="l.id" class="tie glass" data-testid="way-link">
       <p><b>{{ T(`「${l.a}」 · 「${l.b}」 두 방식을 함께 쓴 일이 있어요`, `“${l.a}” and “${l.b}” have been used together`) }}</b></p>
       <p>{{ T('두 방식 중 언제 무엇을 쓸지 정하는 ‘방식 선택 안내’를 저장할까요? 두 방식의 내용은 바뀌지 않아요.', 'Keep a guide for which to use when? The text of both stays the same.') }}</p>
@@ -129,6 +130,12 @@ watch(() => route.query.way, follow)
       </article>
       <p v-if="!live.length && !removed" class="none">{{ T('쓰고 있는 배운 방식이 없어요.', 'No ways in use.') }}</p>
     </div>
+    <details v-if="loose.length" class="cases loose" data-testid="loose-cases">
+      <summary>{{ T(`배운 방식에 넣지 않은 사례 ${loose.length}건`, `${loose.length} case(s) kept outside your ways`) }}</summary>
+      <p class="fine">{{ T(`배운 방식을 바꾸지 않은 일과 회사 스킬의 내 fork에 더한 일이에요. 나만 볼 수 있어요. 다음에 비슷한 일을 배울 때 함께 살펴봐요. ${data.days}일이 지나면 지워져요.`, `Jobs that changed no way, or went into your fork of a company skill. Only you can see them; they are read when a similar job is learned, and deleted after ${data.days} days.`) }}</p>
+      <ul><li v-for="k in loose" :key="k.id" data-testid="loose-case"><span>{{ k.situation }}<small>{{ k.skill ? T(`회사 스킬 「${k.skill}」 · `, `Company skill “${k.skill}” · `) : '' }}{{ T('지켜야 할 조건', 'Must hold') }}: {{ k.must.join(' · ') }}</small></span><button class="act press" :disabled="busy" :aria-label="T(`사례 지우기: ${k.situation}`, `Delete case: ${k.situation}`)" data-testid="loose-case-drop" @click="forget(null, k)">{{ T('지우기', 'Delete') }}</button></li></ul>
+      <p v-if="err && !open" class="err" role="alert">{{ err }}</p>
+    </details>
     <button v-if="away.length" class="more press" :aria-expanded="removed" data-testid="ways-removed" @click="removed = !removed">{{ removed ? T('거둔 방식 접기', 'Hide removed') : T(`거둔 방식 ${away.length}개 보기`, `Show ${away.length} removed`) }}</button>
   </section>
 </template>

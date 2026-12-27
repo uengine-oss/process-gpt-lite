@@ -102,7 +102,7 @@ async function save() {
           <small v-if="learnedLine && (learned.before != null || learned.after != null)" data-no-i18n>{{ isEnglish ? 'Average cost of one run: higher model' : '한 번에 든 평균 비용 — 배우기 전 더 높은 모델' }} {{ cents(learned.before) }} · {{ isEnglish ? 'since learning' : '배운 뒤 평소 모델' }} {{ cents(learned.after) }}</small></div>
         <button class="switch" :class="{ on: form.learn }" role="switch" :aria-checked="form.learn" aria-label="해낸 방식 배우기" data-test="mr-admin-learn" @click="form.learn = !form.learn"><i /></button>
       </div>
-      <div v-if="form.raise && form.learn" class="li"><label class="day">회사 전체가 하루에 배울 수 있는 횟수 <input v-model.number="form.learnDay" class="in num" type="number" min="1" max="500" aria-label="회사 전체가 하루에 배울 수 있는 횟수" data-test="mr-admin-learn-day" /> 번</label></div>
+      <div v-if="form.raise && form.learn" class="li"><label class="day">회사 전체가 하루에 배울 수 있는 횟수 <input v-model.number="form.learnDay" class="in num" type="number" min="1" max="500" aria-label="회사 전체가 하루에 배울 수 있는 횟수" data-test="mr-admin-learn-day" /> 번</label> <small data-no-i18n>{{ isEnglish ? `One person: up to ${Math.max(1, Math.ceil((form.learnDay || 1) / 3))} a day` : `한 사람당 하루 ${Math.max(1, Math.ceil((form.learnDay || 1) / 3))}번까지예요` }}</small></div>
       <ul v-if="lacks.length" class="lacks" data-test="mr-admin-lacks"><li v-for="x in lacks" :key="x" :data-lack="x"><Icon name="alert" :size="14" /><span>{{ LACKS[x] }}</span></li></ul>
 
       <div class="li col">

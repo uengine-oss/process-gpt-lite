@@ -20,7 +20,7 @@ import * as D from './draft.js'
 const { line, list } = D
 // live: ways of one person in use — the same number a turn is told of, so none is ever out of the model's sight · cases: of one way that its text was written from ·
 // calls: model calls of one learning · held: the part of the earlier cases the writer does not see · look: company skills and processes read
-export const LIMITS = { live: 20, cases: 8, calls: 100, held: 0.4, look: 240, chunk: 60, atOnce: 4, together: 3 }
+export const LIMITS = { live: 20, cases: 8, calls: 100, held: 0.4, look: 240, chunk: 60, atOnce: 4, together: 3, share: 3 }
 export const sha = (...xs) => crypto.createHash('sha256').update(xs.map((x) => String(x || '').trim()).join('\n\u0000')).digest('hex').slice(0, 16)
 const over = () => Object.assign(new Error('the calls of this learning are used up'), { learn: 'over' })
 // one learning's model calls, counted; the one over the limit is never made

@@ -248,7 +248,13 @@ async function jobOf(user, m) {
 // the usual model (the ladder's first rung) is the one that tries a text on the cases: it is the one that will work by it
 const trier = async () => (await raiseOn(T()).catch(() => null))?.rungs?.[0]?.model || config.llm.model
 export const dayLimit = async () => (await raiseOn(T()).catch(() => null))?.learnDay || 30
-const dayOver = (n) => err(429, L(`오늘 회사 전체가 배울 수 있는 ${n}번을 다 썼어요. 내일 다시 눌러 주세요.`, `Your company has used its ${n} learnings for today. Try again tomorrow.`), 'day')
+async function dayOver(n, user) {
+  const each = C.shareOf(n), { mine } = await C.today(user.id)
+  return err(429, mine >= each ? L(`오늘 한 사람이 배울 수 있는 ${each}번을 다 썼어요. 내일 다시 눌러 주세요.`, `You have used your ${each} learnings for today. Try again tomorrow.`)
+    : L(`오늘 회사 전체가 배울 수 있는 ${n}번을 다 썼어요. 내일 다시 눌러 주세요.`, `Your company has used its ${n} learnings for today. Try again tomorrow.`), 'day')
+}
+const movedErr = () => err(409, L('초안을 만드는 사이 다른 곳에서 이 방식이 바뀌었어요. 지금 저장하면 바뀐 내용이 사라져요. 바뀐 내용을 반영하도록 초안을 다시 만들어 주세요.', 'This way changed meanwhile. Make the draft again from the changed text, so nothing earlier is lost.'), 'moved')
+const writingErr = () => err(409, L('다른 곳에서 이 방식을 저장하고 있어요. 잠시 뒤에 다시 해 주세요.', 'This way is being saved elsewhere. Try again in a moment.'), 'writing')
 const wayName = (s) => skillName(s) || skillName(String(s).replace(/[^\p{L}\p{N}_ -]+/gu, ' ').trim()) || L('새-방식', 'new-way')
 const fullErr = () => err(409, L(`쓰는 방식이 한도인 ${ST.LIMITS.live}개에 이르렀어요. 설정 › 스킬에서 쓰지 않는 방식을 쉬게 하거나 거둔 뒤 다시 해 주세요.`, `You already have ${ST.LIMITS.live} ways in use. Rest or remove one in Settings › Skills first.`), 'full')
 // the ways as they were when a text was tested: another way kept, changed or put away since, and the test says nothing any more
@@ -267,9 +273,9 @@ export async function makeDraft(user, msgId, { ask } = {}) {
   const d = made || await setDraft(msgId, user, ['failed'], { state: 'making', doing: null })
   if (!d) return { state: (await draftOf(user, msgId))?.state || 'making', done: Promise.resolve() }
   const limit = await dayLimit()
-  if (!(await C.takeDay(limit))) {
+  if (!(await C.takeDay(limit, user.id))) {
     await q(made ? `delete from pro_learned_drafts where tenant_id=$1 and msg_id=$2` : `update pro_learned_drafts set state='failed' where tenant_id=$1 and msg_id=$2`, [T(), msgId])
-    throw dayOver(limit)
+    throw await dayOver(limit, user)
   }
   await setLearn(user, m, ['offer'], 'draft')
   return { state: 'making', done: learnFrom(user, m, { ask }) }
@@ -288,7 +294,11 @@ async function learnFrom(user, m, { ask } = {}) {
     if (r.out === 'skip') {
       // nothing is kept as a way: the case stays with the way that handled it, or by itself for when the same kind of job comes again
       if (r.why === 'enough') await C.keepSeen(user, c.id, r.skill, { sha: ST.sha(r.have.ways.find((w) => w.skill === r.skill).body), ok: r.checked.base.fresh })
-      else if (r.why === 'none' && r.decided.to.length) await C.dropCase(user, c.id)
+      else if (r.why === 'none' && r.decided.to.length) {
+        // (one of the person's ways is said to cover it: kept there to test with, not yet tried. A company skill, habit or process has no use for it)
+        const at = r.decided.to.find((x) => x.type === 'way')
+        await (at ? C.keepSeen(user, c.id, at.skill, null) : C.dropCase(user, c.id))
+      }
       if (r.why === 'link') await C.found(user.id, ...r.decided.to.map((x) => x.skill), 1)
       // (the draft may have been put away while this went on: then its case goes too)
       if (!(await setDraft(m.id, user, ['making'], { state: 'skip', decided, checked: { ...r.checked, calls: r.calls } }))) return C.dropCase(user, c.id)
@@ -329,22 +339,26 @@ export async function save(user, msgId, given = {}, { ask } = {}) {
     throw await no(err(503, L('고객 정보가 남았는지 확인하지 못해 저장하지 않았어요. 다시 저장해 주세요.', "Couldn't check whether customer details are left, so it was not saved. Save again."), 'unchecked'))
   }
   if (marks.length) throw await no(err(409, L('표시한 곳을 고친 뒤 저장해 주세요.', 'Change the marked places, then save.'), 'marks', { marks }), 'blocked', { marks })
-  let checked = d.checked || {}
+  let checked = d.checked || {}, tested = null // (tested: the way's own text, as it was when the new one was tested against it)
   try {
     // (made by a save that was cut short: it was tested then)
     const made = d.kind === 'fork' ? null : await rowOf(d.kind === 'new' ? fields.name : d.skill, user.id)
-    const goOn = !!made && (d.kind === 'new' ? String(made.msg_id) === String(msgId) : !!d.run_id && made.versions.some((x) => x.run === d.run_id))
-    const have = await C.haveOf(user, { except: d.case_id, light: true }), fresh = (await C.casesOf(user.id)).find((c) => c.id === d.case_id)
+    const have = await C.haveOf(user, { except: d.case_id, light: true })
+    tested = waySha(have.ways, d.skill)
+    // (this answer's own text is in the folder already, only the row was never written)
+    const half = d.kind === 'again' && !!tested && made?.writing?.by === String(msgId) && made.writing.sha === tested
+    const goOn = !!made && (d.kind === 'new' ? String(made.msg_id) === String(msgId) : (!!d.run_id && made.versions.some((x) => x.run === d.run_id)) || (half && tested === ST.sha(fields.description, fields.body)))
+    const fresh = (await C.casesOf(user.id)).find((c) => c.id === d.case_id)
     if (!fresh) throw err(409, L('이 초안의 바탕이 된 사례를 지워서 저장할 수 없어요.', 'The case this draft came from was deleted, so it cannot be saved.'), 'gone')
     if (d.kind === 'new' && !goOn && have.ways.length >= ST.LIMITS.live) throw fullErr()
-    if (d.kind === 'again' && !goOn && checked.way !== undefined && waySha(have.ways, d.skill) !== checked.way) {
+    if (d.kind === 'again' && !goOn && !half && checked.way !== undefined && tested !== checked.way) {
       if (!have.ways.some((w) => w.skill === d.skill)) throw err(409, L('초안을 만드는 사이 이 방식을 쉬게 했거나 거두었어요. 쉬는 방식은 다시 켜고, 거둔 방식은 되살린 뒤 저장해 주세요.', 'This way was rested or removed meanwhile. Turn it on again, then save.'), 'off')
-      throw err(409, L('초안을 만드는 사이 다른 곳에서 이 방식이 바뀌었어요. 지금 저장하면 바뀐 내용이 사라져요. 바뀐 내용을 반영하도록 초안을 다시 만들어 주세요.', 'This way changed meanwhile. Make the draft again from the changed text, so nothing earlier is lost.'), 'moved')
+      throw movedErr()
     }
     const same = checked.sha === ST.sha(fields.description, fields.body) && !checked.broken?.length && (d.kind === 'fork' || goOn || checked.list === listSha(have.ways))
     if (!same && !goOn) {
       const limit = await dayLimit()
-      if (!(await C.takeDay(limit))) throw dayOver(limit)
+      if (!(await C.takeDay(limit, user.id))) throw await dayOver(limit, user)
       const beat = (doing) => setDraft(msgId, user, ['saving'], { doing }).catch(() => {})
       const g = await asJob('learn_way', async () => ST.recheck({ kind: d.kind, skill: d.kind === 'new' ? fields.name : d.skill, fields, fresh, have, alike: checked.alike || [], before: d.kind === 'fork' ? await C.skillText(user, d.skill) : null }, { ask, model: await trier(), beat }), { userId: user.id, run: d.spend_run || undefined })
       await C.spentCalls(g.calls)
@@ -359,7 +373,7 @@ export async function save(user, msgId, given = {}, { ask } = {}) {
     throw await no(err(503, L('모델이 답하지 않아 이전 사례가 새 순서로도 되는지 확인하지 못했어요. 저장하지 않았으니 다시 저장해 주세요.', "Couldn't test the earlier cases, so it was not saved. Save again."), 'untested'))
   }
   try {
-    const skill = d.kind === 'fork' ? await keepInFork(user, d, fields) : d.kind === 'again' ? await keepAgain(user, d, fields) : await keepNew(user, { msgId: m.id, run: d.run_id }, fields)
+    const skill = d.kind === 'fork' ? await keepInFork(user, d, fields) : d.kind === 'again' ? await keepAgain(user, d, msgId, fields, tested) : await keepNew(user, { msgId: m.id, run: d.run_id }, fields)
     await C.settleCases(user, skill, [d.case_id, ...(checked.alike || [])].filter(Boolean), { body: fields.body, base: d.kind === 'fork' ? {} : checked.base, fresh: d.case_id })
     await back('saved', { skill, body: null, description: null, marks: [], doing: null, checked: { cases: checked.cases, hidden: checked.hidden, calls: checked.calls } })
     await setLearn(user, m, ['draft', 'offer'], 'saved')
@@ -368,7 +382,7 @@ export async function save(user, msgId, given = {}, { ask } = {}) {
     if (d.kind === 'again') for (const id of [m.id, m.content.raise.of].filter(Boolean)) await noticeDone(user, id, skill, 'again')
     return { skill, kind: d.kind }
   } catch (e) {
-    if (e.status) throw await no(e)
+    if (e.status) throw await no(e, e.code === 'moved' ? 'failed' : 'ready')
     console.warn('[learned] save', String(e.message).slice(0, 160))
     throw await no(err(500, L('저장하지 못했어요. 초안은 그대로 있어요. 다시 저장해 주세요.', "Couldn't save it. The draft is still here. Save again."), 'failed'))
   }
@@ -413,13 +427,40 @@ async function writeWay(user, skill, md) {
   await SK.materialize(f)
   return f
 }
-async function keepAgain(user, d, fields) {
-  const w = await rowOf(d.skill, user.id)
-  if (!w) throw err(404, L('배운 방식을 찾지 못했어요.', "Couldn't find that way."), 'none')
-  const f = await writeWay(user, d.skill, D.markdown({ ...fields, name: d.skill }))
-  // (a save cut short after it wrote its version: the same run's version goes on, not one more)
-  const had = d.run_id && w.versions.find((x) => x.run === d.run_id), v = had?.v || Math.max(w.version, ...w.versions.map((x) => x.v)) + 1
-  await q(`update pro_learned_ways set version=$3, versions = (select coalesce(jsonb_agg(x), '[]'::jsonb) from jsonb_array_elements(versions) x where (x->>'v')::int <> $3) || $4::jsonb, paused=false, failures=0, since=now() where tenant_id=$1 and skill=$2`, [T(), d.skill, v, JSON.stringify([await versionRow(f, v, d.run_id)])])
+// The text of a way is changed by one at a time, on whichever server: the writer takes the way's row, looks once more at the text it is about to
+// replace, writes the folder, then the row. What it writes is noted first, so that one cut short between the two can go on. → what fn returned
+async function writing(user, skill, by, fn) {
+  const [w] = await q(`update pro_learned_ways set writing = case when writing->>'by'=$4 then writing else jsonb_build_object('by', $4::text) end, writing_at=now()
+    where tenant_id=$1 and skill=$2 and user_id=$3 and removed_at is null and (writing is null or writing->>'by'=$4 or writing_at is null or writing_at < now() - interval '${STUCK_MS / 1000} seconds') returning *`, [T(), skill, String(user.id), by])
+  if (!w) throw (await rowOf(skill, user.id))?.removed_at ? err(409, L('거둔 방식이에요. 되살린 뒤 다시 해 주세요.', 'This way was removed. Restore it first.'), 'off') : writingErr()
+  try {
+    const f = await SK.skillFolder(skill)
+    if (!f) throw err(404, L('배운 방식의 파일을 찾지 못했어요.', "Couldn't find this way's file."), 'none')
+    return await fn(w, f, async (md) => {
+      const [still] = await q(`update pro_learned_ways set writing = jsonb_build_object('by', $3::text, 'sha', $4::text), writing_at=now() where tenant_id=$1 and skill=$2 and writing->>'by'=$3 returning skill`, [T(), skill, by, textSha(md)])
+      if (!still) throw writingErr()
+      return writeWay(user, skill, md)
+    })
+  } catch (e) {
+    await q(`update pro_learned_ways set writing_at=null where tenant_id=$1 and skill=$2 and writing->>'by'=$3`, [T(), skill, by]).catch(() => {}) // (another may go; the note stays)
+    throw e
+  }
+}
+const textSha = (md) => { const x = D.fieldsFrom(String(md)); return ST.sha(x.description, x.body) }
+const readWay = async (f, at = f.default_branch) => (await G.show(f.repo_path, at, 'SKILL.md')).toString('utf8')
+// tested: the text the new one was tested against — another in its place by now, and nothing is written
+async function keepAgain(user, d, msgId, fields, tested) {
+  const by = String(msgId), md = D.markdown({ ...fields, name: d.skill }), had = await rowOf(d.skill, user.id)
+  if (!had) throw err(404, L('배운 방식을 찾지 못했어요.', "Couldn't find that way."), 'none')
+  if (d.run_id && had.versions.some((x) => x.run === d.run_id)) return d.skill // (cut short after its version was written: it is kept, whatever came after)
+  await writing(user, d.skill, by, async (w, f, write) => {
+    const now = textSha(await readWay(f))
+    if (now !== textSha(md) && now !== tested) throw movedErr()
+    await write(md)
+    const v = Math.max(w.version, ...w.versions.map((x) => x.v)) + 1
+    const [x] = await q(`update pro_learned_ways set version=$3, versions = versions || $4::jsonb, paused = paused and not $6, failures=0, since=now(), writing=null, writing_at=null where tenant_id=$1 and skill=$2 and writing->>'by'=$5 returning skill`, [T(), d.skill, v, JSON.stringify([await versionRow(f, v, d.run_id)]), by, w.paused])
+    if (!x) throw writingErr()
+  })
   return d.skill
 }
 async function keepInFork(user, d, fields) {
@@ -462,10 +503,12 @@ export async function act(user, skill, what, v = null, msgId = null) {
   const set = { rest: 'paused=true', resume: 'paused=false, failures=0, since=now(), removed_at=null', remove: 'removed_at=now()', restore: 'removed_at=null' }[what]
   if (set) await q(`update pro_learned_ways set ${set} where tenant_id=$1 and skill=$2`, [T(), skill])
   else if (what === 'keep') { /* as it is */ } else if (what === 'version') {
-    const old = w.versions.find((x) => x.v === Number(v)), f = await SK.skillFolder(skill)
-    if (!old?.sha || !f) throw err(404, L('해당 버전을 찾지 못했어요.', "Couldn't find that version."), 'none')
-    await writeWay(user, skill, (await G.show(f.repo_path, old.sha, 'SKILL.md')).toString('utf8'))
-    await q('update pro_learned_ways set version=$3, paused=false, failures=0, since=now() where tenant_id=$1 and skill=$2', [T(), skill, old.v])
+    const old = w.versions.find((x) => x.v === Number(v)), by = `back:${crypto.randomUUID()}`
+    if (!old?.sha) throw err(404, L('해당 버전을 찾지 못했어요.', "Couldn't find that version."), 'none')
+    await writing(user, skill, by, async (_w, f, write) => {
+      await write(await readWay(f, old.sha))
+      await q(`update pro_learned_ways set version=$3, paused=false, failures=0, since=now(), writing=null, writing_at=null where tenant_id=$1 and skill=$2 and writing->>'by'=$4`, [T(), skill, old.v, by])
+    })
   } else throw err(400, L('요청을 알아보지 못했어요.', 'Unknown request.'))
   if (msgId) await noticeDone(user, msgId, skill, what)
   return (await listWays(user)).find((x) => x.skill === skill)
@@ -483,6 +526,11 @@ export async function wayCases(user, skill) {
   if (!(await rowOf(skill, user.id))) throw err(404, L('배운 방식을 찾지 못했어요.', "Couldn't find that way."), 'none')
   return (await C.casesOf(user.id, skill)).map(({ id, situation, must, solved, hidden, at }) => ({ id, situation, must, solved, hidden, at }))
 }
+// the person's cases that no way of theirs holds: put aside, or gone into their fork of a company skill
+export async function looseCases(user) {
+  const mine = new Set((await q('select skill from pro_learned_ways where tenant_id=$1 and user_id=$2', [T(), String(user.id)])).map((r) => r.skill))
+  return (await C.casesOf(user.id)).filter((c) => !c.skill || !mine.has(c.skill)).map(({ id, skill, situation, must, at }) => ({ id, skill, situation, must, at }))
+}
 export async function dropCase(user, id) {
   if (!(await C.dropCase(user, id))) throw err(404, L('사례를 찾지 못했어요.', "Couldn't find that case."), 'none')
   return { ok: true }
@@ -495,7 +543,7 @@ export async function tieNext({ ask } = {}) {
   if (!(await learnOn())) return null
   const r = await C.claimLink()
   if (!r) return null
-  if (!(await C.takeDay(await dayLimit()))) { await C.setLink(r.id, 'making', { state: 'found', tries: r.tries - 1 }); return null }
+  if (!(await C.takeDay(await dayLimit(), r.user_id))) { await C.setLink(r.id, 'making', { state: 'found', tries: r.tries - 1 }); return null }
   try {
     const [u] = await q('select id::text, username as name, email from users where tenant_id=$1 and id::text=$2', [T(), r.user_id])
     const user = u || { id: r.user_id }, run = crypto.randomUUID()
@@ -531,4 +579,7 @@ export async function answerLink(user, id, keep) {
     return { state: 'saved', skill }
   } catch (e) { await C.setLink(id, 'saved', { state: 'ready' }); throw e }
 }
-export const usage = async () => ({ ...(await C.today()), limit: await dayLimit(), each: ST.LIMITS.calls, live: ST.LIMITS.live })
+export async function usage(user = null) {
+  const { mine, ...now } = await C.today(user?.id), limit = await dayLimit()
+  return { ...now, limit, each: ST.LIMITS.calls, live: ST.LIMITS.live, ...(user ? { mine, share: C.shareOf(limit) } : {}) }
+}

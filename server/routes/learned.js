@@ -34,7 +34,7 @@ export function learnedRoutes(auth, { isAdmin, retentionDays = async () => 90, a
     let t
     return Promise.race([done, new Promise((ok) => { t = setTimeout(() => ok({ state: 'saving' }), saveMs) })]).finally(() => clearTimeout(t))
   }))
-  r.get('/api/learned/ways', auth, h(async (req) => ({ on: await W.learnOn(), days: await retentionDays(), ways: await W.listWays(req.user), links: await W.listLinks(req.user), today: await W.usage() })))
+  r.get('/api/learned/ways', auth, h(async (req) => ({ on: await W.learnOn(), days: await retentionDays(), ways: await W.listWays(req.user), links: await W.listLinks(req.user), loose: await W.looseCases(req.user), today: await W.usage(req.user) })))
   r.get('/api/learned/ways/:skill/cases', auth, h((req) => W.wayCases(req.user, req.params.skill)))
   const id = (req) => { if (!UUID.test(req.params.id)) throw Object.assign(new Error('not found'), { status: 404 }); return req.params.id }
   r.delete('/api/learned/cases/:id', auth, h((req) => W.dropCase(req.user, id(req))))

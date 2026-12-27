@@ -71,13 +71,16 @@ export async function settleCases(user, skill, ids, { body, base = {}, fresh = n
 export const dropCase = async (user, id) => (await q('delete from pro_learned_cases where tenant_id=$1 and user_id=$2 and id=$3 returning id', [T(), String(user.id), id])).length > 0
 
 // ---------- how much a day ----------
-// one conditional row for the company and the day: however many servers ask at once, no more than the limit gets a yes
-export async function takeDay(limit) {
-  const [r] = await q(`insert into pro_learned_days (tenant_id, day, jobs) values ($1, current_date, 1) on conflict (tenant_id, day) do update set jobs = pro_learned_days.jobs + 1 where pro_learned_days.jobs < $2 returning jobs`, [T(), limit])
+// one person at most a third of the company's day, so that one can't use it all up
+export const shareOf = (limit) => Math.max(1, Math.ceil(limit / ST.LIMITS.share))
+// one conditional row for the company and the day: however many servers ask at once, no more than the limit (and the person's share) gets a yes
+export async function takeDay(limit, userId) {
+  const [r] = await q(`insert into pro_learned_days as d (tenant_id, day, jobs, people) values ($1, current_date, 1, jsonb_build_object($3::text, 1)) on conflict (tenant_id, day)
+    do update set jobs = d.jobs + 1, people = d.people || jsonb_build_object($3::text, coalesce((d.people->>$3)::int, 0) + 1) where d.jobs < $2 and coalesce((d.people->>$3)::int, 0) < $4 returning jobs`, [T(), limit, String(userId), shareOf(limit)])
   return !!r
 }
 export const spentCalls = (n) => q('update pro_learned_days set calls = calls + $2 where tenant_id=$1 and day=current_date', [T(), n || 0])
-export const today = async () => (await q('select jobs, calls from pro_learned_days where tenant_id=$1 and day=current_date', [T()]))[0] || { jobs: 0, calls: 0 }
+export const today = async (userId = null) => (await q('select jobs, calls, coalesce((people->>$2)::int, 0) as mine from pro_learned_days where tenant_id=$1 and day=current_date', [T(), String(userId || '')]))[0] || { jobs: 0, calls: 0, mine: 0 }
 
 // ---------- opened together ----------
 export const noteRead = (user, run, skill) => q('insert into pro_learned_reads (tenant_id, user_id, run_id, skill) values ($1,$2,$3,$4) on conflict do nothing', [T(), String(user.id), run, skill])
@@ -102,11 +105,13 @@ export const setLink = async (id, from, set) => {
   return (await q(`update pro_learned_links set updated_at=now()${cols.map((k, i) => `, ${k}=$${i + 4}${k === 'checked' ? '::jsonb' : ''}`).join('')} where tenant_id=$1 and id=$2 and state=$3 returning *`, [T(), id, from, ...cols.map((k) => (k === 'checked' ? JSON.stringify(set[k]) : set[k]))]))[0] || null
 }
 
-// (one company) what has outlived the records' keeping: reads, cases no way took, cases of a way put away that long ago, guides never answered
+// (one company) what has outlived the records' keeping: reads, the days' counts, cases no way took or that went to a company skill, cases of a way put
+// away that long ago, and the words of guides never answered (the pair stays, so it is not proposed again)
 export async function sweep() {
   const old = (at) => `${at} < now() - make_interval(days => coalesce((select retention_days from pro_model_retry_settings where tenant_id=$1), 90))`
   await q(`delete from pro_learned_reads where tenant_id=$1 and ${old('created_at')}`, [T()])
-  await q(`delete from pro_learned_cases c where c.tenant_id=$1 and ((c.skill is null and ${old('c.created_at')}) or exists (select 1 from pro_learned_ways w where w.tenant_id=c.tenant_id and w.skill=c.skill and w.user_id=c.user_id and w.removed_at is not null and ${old('w.removed_at')}))`, [T()])
-  await q(`delete from pro_learned_links where tenant_id=$1 and state in ('ready','failed') and ${old('updated_at')}`, [T()])
+  await q(`delete from pro_learned_cases c where c.tenant_id=$1 and ((not exists (select 1 from pro_learned_ways w where w.tenant_id=c.tenant_id and w.skill=c.skill and w.user_id=c.user_id) and ${old('c.created_at')}) or exists (select 1 from pro_learned_ways w where w.tenant_id=c.tenant_id and w.skill=c.skill and w.user_id=c.user_id and w.removed_at is not null and ${old('w.removed_at')}))`, [T()])
+  await q(`delete from pro_learned_days where tenant_id=$1 and ${old('day')}`, [T()])
+  await q(`update pro_learned_links set state='expired', name=null, description=null, body=null, why=null, checked=null where tenant_id=$1 and state in ('ready','failed') and ${old('updated_at')}`, [T()])
   await findPairs()
 }
