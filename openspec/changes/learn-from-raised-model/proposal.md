@@ -33,6 +33,7 @@
 ### Modified Capabilities
 
 - `folder-skills`: 「등록한 스킬은 실행에서 쓰인다」에 배운 방식의 예외를 더한다.
+- `local-agents`: 담당자 컴퓨터에 보내는 비공개 스킬에서 쓰지 않는 배운 방식을 뺀다.
 - `llm-usage-tags`: `run` 꼬리표를 배운 방식을 전달한 실행에도 단다.
 - `model-retry-skill-learning`: 관리자 설정에 「해낸 방식 배우기」를 더하고, 24시간이 지나지 않은 실행은 정리에서 남긴다.
 

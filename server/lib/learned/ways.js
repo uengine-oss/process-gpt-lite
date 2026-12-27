@@ -178,7 +178,7 @@ export async function answer(user, msgId, said) {
   const m = await owned(user, msgId)
   const x = said === 'good' ? await setLearn(user, m, ['ask'], 'offer') : await setLearn(user, m, ['ask', 'offer', 'draft'], 'declined')
   // (a draft put away goes with it — one being saved stays)
-  if (x && said !== 'good') await q(`delete from pro_learned_drafts where tenant_id=$1 and msg_id=$2 and user_id=$3 and state <> 'saving'`, [T(), msgId, String(user.id)])
+  if (x && said !== 'good') await q(`delete from pro_learned_drafts where tenant_id=$1 and msg_id=$2 and user_id=$3 and (state <> 'saving' or updated_at < now() - interval '${STUCK_MS / 1000} seconds')`, [T(), msgId, String(user.id)])
   return { state: (x || m).content.learn.state }
 }
 

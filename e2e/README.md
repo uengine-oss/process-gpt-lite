@@ -6220,6 +6220,6 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run rfcl -- npx playwright test --proj
 | 영어 화면 · 키보드만으로 저장 | design | F-LW-05 | feature | ✅ |
 | 고객 내용 · 비밀값을 심은 30건이 깨끗한 초안으로 나오지 않음 · 도구가 돌려준 글은 재료에 없음 | design | `learnedDraft.test.js` | 단위 | ✅(읽어서 거르는 모델은 대역) |
 | 다른 사람에게 가지 않음 · 파일을 돌려받은 실행만 셈 · 세 번 해낸 뒤 공유 한 번 · 회사 스킬은 내 fork에 · 일하는 중 올린 일 | design | LW-05 · 08 · 18 · 19 · 20 | DB | ✅ |
-| 막 배운 방식은 열한 개째여도 전달 · 프로젝트의 다른 구성원에게 물음과 방식 이름이 가지 않음 · 폴더에 쓰지 못하면 초안이 남고 다시 저장 · 한 답에서 스무 번 · 다른 회사 | spec-check 12-27 | LW-23~28 | DB | ✅ |
+| 막 배운 방식은 열한 개째여도 전달 · 프로젝트의 다른 구성원에게 물음과 방식 이름이 가지 않음 · 폴더에 쓰지 못하면 초안이 남고 다시 저장 · 한 답에서 스무 번 · 다른 회사 | spec-check 12-27 | LW-23~31 | DB | ✅ |
 | 실행마다의 비용(`run:` 꼬리표) | design | `learnedCost.integration` | DB(LiteLLM 표는 임시 표) | ✅ |
 | 실제 모델로 배운 뒤 나아지는지 | design | `server/eval/learnedWays/bench.mjs` | 남은 일(tasks 3.6) — 채점기와 판정은 `learnedBench.test.js` | ✗ |

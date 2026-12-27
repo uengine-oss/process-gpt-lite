@@ -586,3 +586,32 @@ it('LW-28 저장하다 서버가 멈추면 고친 초안이 다시 열리고, �
   assert.equal((await api(learnUrl(m.id, '/save'), { ...mine, name: '다른 이름으로' })).skill, '멈춘-저장')
   assert.equal((await q('select 1 from pro_learned_ways where tenant_id=$1 and msg_id=$2', [T, m.id])).length, 1)
 })
+it('LW-29 · 30 담당자 컴퓨터에는 쓰는 방식만 보내고, 예약 작업이 거둔 방식을 부르면 까닭만 전달한다', async () => {
+  const { skillNames } = await import('../lib/localAgents/steps.js')
+  const a = (await kept('내 PC에서 쓰는 방식')).skill, b = (await kept('내 PC에서 쉬는 방식')).skill, url = `/api/learned/ways/${encodeURIComponent(b)}`
+  await api(url, { do: 'rest' })
+  const sent = async (act = {}) => { const { shared, own } = await inT(() => skillNames(act, me.id)); return [a, b].map((x) => shared.includes(x) || own.includes(x)) }
+  assert.deepEqual(await sent(), [true, false])
+  assert.deepEqual(await sent({ skills: [b] }), [true, true])
+  await api(url, { do: 'remove' })
+  assert.deepEqual(await sent({ skills: [b] }), [true, false])
+  await company({ learn: false })
+  try { assert.deepEqual(await sent({ skills: [a] }), [false, false]) } finally { await company() }
+  // 예약 작업: 회사 에이전트도 CLI 에이전트도 거둔 방식의 글을 받지 않고 까닭을 받는다
+  const { skillGiven } = await import('../lib/missions.js')
+  for (const cli of [false, true]) {
+    assert.deepEqual(await inT(() => skillGiven(me, b, cli)), { own: null, offWay: { skill: b, why: '거둔 방식이에요' }, gitSkills: null })
+    const on = await inT(() => skillGiven(me, a, cli))
+    assert.ok(!on.offWay && (cli ? on.gitSkills[a] : on.own.path))
+  }
+})
+it('LW-31 프로젝트가 고른 배운 방식은 쉬거나 거두면 안내에서 빠지고, 다시 켜면 돌아온다', async () => {
+  const TF = await import('../lib/folders/threadFolders.js')
+  const { skill } = await kept('프로젝트가 고른 방식'), url = `/api/learned/ways/${encodeURIComponent(skill)}`
+  const t = await room('project', '고른 방'), [th] = await q('select * from pro_threads where id=$1', [t.id])
+  await inT(async () => TF.linkStart(me, th, { refs: [await SK.skillFolder(skill)] }))
+  const told = async () => { const { p, h } = await begin(t); h.answer(); await p; return h.message.split('[이 프로젝트가 고른 스킬]')[1]?.includes(`'${skill}'`) || false }
+  assert.equal(await told(), true)
+  await api(url, { do: 'rest' }); assert.equal(await told(), false)
+  await api(url, { do: 'resume' }); assert.equal(await told(), true)
+})

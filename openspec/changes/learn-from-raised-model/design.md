@@ -2,7 +2,7 @@
 
 - 상태 — 채택(2026-12-27) · 구현됨 · PR #347 · 앞선 PR #345(「더 높은 모델로」)는 2026-12-27에 병합됨 · 회사 스위치는 꺼진 채로 나감
 - 결정 기록 D-1227-02 · 2026-12-27
-- 스펙 [learned-ways](specs/learned-ways/spec.md) · [model-retry-skill-learning 수정](specs/model-retry-skill-learning/spec.md) · [llm-usage-tags 수정](specs/llm-usage-tags/spec.md) · [folder-skills 수정](specs/folder-skills/spec.md)
+- 스펙 [learned-ways](specs/learned-ways/spec.md) · [model-retry-skill-learning 수정](specs/model-retry-skill-learning/spec.md) · [llm-usage-tags 수정](specs/llm-usage-tags/spec.md) · [folder-skills 수정](specs/folder-skills/spec.md) · [local-agents 수정](specs/local-agents/spec.md)
 - 설계 노트 이 문서 · 할 일 [tasks.md](tasks.md)
 - 변경 lite/learn-from-raised-model · 앞선 판 lite/raise-model-and-learn(배우기 설계를 여기서 승인받음) · lite/model-retry-skill-learning
 
@@ -86,7 +86,7 @@ PR #345는 사람이 단추를 눌러 하던 일을 더 높은 모델에 맡기�
 
 ### 3. 알아보기는 스킬 안내에 덧붙이고 모델이 고른다
 
-본인의 배운 방식을 열 개까지 이름과 설명으로 알려 준다. 마지막으로 쓴 때가 늦은 것부터이고, 아직 쓰지 않은 것은 배운 때로 본다. 그래야 방금 배운 방식이 빠지지 않는다. 모델이 맞다고 보면 `folder_read`로 그 파일을 읽는다. 에이전트 서비스가 다른 기계에서 돌 수 있어 디스크 사본 대신 서버에 물어 읽게 한다. 파일을 실제로 돌려받은 실행만 쓴 것으로 센다. 요청 글의 말로 비공개 스킬을 찾는 기존 길에서는 배운 방식을 뺀다. 「○○ 스킬로」라고 말해도 모델이 안내에서 고르고, `/<이름>`으로 부르면 쉬는 방식도 그 한 번은 쓴다. 거둔 방식이거나 회사가 스위치를 껐으면 불러도 쓰지 않고, 까닭만 에이전트에 전달한다. 올린 실행에는 배운 방식을 주지 않는다.
+본인의 배운 방식을 열 개까지 이름과 설명으로 알려 준다. 마지막으로 쓴 때가 늦은 것부터이고, 아직 쓰지 않은 것은 배운 때로 본다. 그래야 방금 배운 방식이 빠지지 않는다. 모델이 맞다고 보면 `folder_read`로 그 파일을 읽는다. 에이전트 서비스가 다른 기계에서 돌 수 있어 디스크 사본 대신 서버에 물어 읽게 한다. 파일을 실제로 돌려받은 실행만 쓴 것으로 센다. 요청 글의 말로 비공개 스킬을 찾는 기존 길에서는 배운 방식을 뺀다. 「○○ 스킬로」라고 말해도 모델이 안내에서 고르고, `/<이름>`으로 부르면 쉬는 방식도 그 한 번은 쓴다. 거둔 방식이거나 회사가 스위치를 껐으면 불러도 쓰지 않고, 까닭만 에이전트에 전달한다. 프로젝트가 고른 스킬의 안내, 예약 작업, 담당자 컴퓨터의 단계도 같은 규칙(`skills.js` `learnedOf()`)을 따른다. 예약 작업과 담당자 컴퓨터의 단계는 끝 확인이 없어 쓴 횟수에 세지 않는다. 올린 실행에는 배운 방식을 주지 않는다.
 
 - 고르지 않은 안: 과제 유형을 미리 정하고 맞추기(새 일을 못 알아봄), 임베딩 검색(지금 개수에서는 필요 없음), 정규식.
 
@@ -133,6 +133,7 @@ PR #345는 사람이 단추를 눌러 하던 일을 더 높은 모델에 맡기�
 - `model-retry-skill-learning`: 기록 정리에서 24시간이 지나지 않은 실행을 남긴다(요구 하나 수정). 단계별 답변의 네 문장 배우기는 그대로 돈다.
 - `llm-usage-tags`: `run` 꼬리표를 배운 방식을 전달한 실행에도 단다(요구 하나 수정).
 - `folder-skills`: 비공개 스킬을 요청 글의 말로 찾는 길에서 배운 방식을 뺀다(요구 하나 수정).
+- `local-agents`: 담당자 컴퓨터의 단계에 보내는 비공개 스킬에서, 거둔 방식과 쉬는 방식, 꺼진 회사의 방식을 뺀다(요구 하나 수정).
 - `skill-lifecycle` · `knowledge-types`: 내 fork, 공유, 구성원 스킬 안내를 다시 쓰고 바꾸지 않는다.
 - 없어지는 요구사항은 없다.
 
@@ -270,7 +271,7 @@ classDiagram
 그림에 되풀이되는 `tenant_id`는 회사, `user_id`는 사람, `skill`은 스킬 이름이다.
 
 - **흐름과 관계**: 올린 답이 끝나면 `Agent`가 `offer()`를 불러 묻는다. 사람이 누르면 `LearnedRoutes`를 거쳐 `Draft`가 초안을 만들고 `pro_learned_drafts`에 둔다. 저장하면 `Skills`가 폴더에 쓰고 `pro_learned_ways`에 한 행이 생긴다. 회사 스킬에서 막힌 일이면 대신 `SkillForks`에 보탤 점을 적는다. 다음 턴부터 `Agent`가 안내를 붙이고, 쓴 실행을 `pro_model_retry`에 적는다. 비용은 `Meter`가 따로 모아 둔 `pro_billing_usage`에서 읽는다.
-- **왜 이렇게**: 방식의 글은 폴더(git)에만 두어 사본이 어긋나지 않게 했다. 표에는 상태와 숫자만 둔다. 스위치(`learn_enabled`)가 꺼져 있으면 `Agent`가 아무것도 부르지 않는다.
+- **왜 이렇게**: 방식의 글은 폴더(git)에만 두어 사본이 어긋나지 않게 했다. 표에는 상태와 숫자만 둔다. 스위치(`learn_enabled`)가 꺼져 있으면 `Agent`가 방식을 넘기지 않고, 이름으로 부른 때에만 까닭을 알린다.
 
 ### 배우고 저장하기
 
@@ -413,6 +414,6 @@ sequenceDiagram
 ## 결과
 
 - 달라진 것: 올린 답에서 배운 순서를 다음 같은 일에 평소 모델이 쓴다. 스위치를 켠 회사에서만 그렇다.
-- 시험: LW-01~28과 DA-UT-02 · 03(`server/test/learned.integration.test.js` · `learnedCost.integration.test.js`), 화면 F-LW-01~05. LW-07은 실제 모델이 있어야 해서 할 일 3.6에서 잰다.
+- 시험: LW-01~31과 DA-UT-02 · 03(`server/test/learned.integration.test.js` · `learnedCost.integration.test.js`), 화면 F-LW-01~05. LW-07은 실제 모델이 있어야 해서 할 일 3.6에서 잰다.
 - 켜기 전에 볼 것: 앞뒤 시험의 네 기준(할 일 3.6).
 - 켠 뒤 지켜볼 것: 관리자 합계의 해냄 · 못 함 · 모름과 평균 비용, 저절로 쉰 방식의 수. 못 함이 해냄보다 많으면 스위치를 끈다.
