@@ -83,6 +83,7 @@ import { resolveProcess, brief as improveBrief } from './improve/service.js'
 import { L, isEn, locale, langInstruction, langOf, withLang, wordless } from './lang.js'
 import { sendMail, demoFiles } from './scenarios/mail.js'
 import * as TP from './turnPlan.js'
+import * as VR from './videoRead.js'
 import * as SA from './shortAnswer.js'
 import * as QA from './quickAnswer.js'
 import * as PG from './planGuard.js'
@@ -939,7 +940,7 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
     if (st && pointed?.handed?.length) st.mailAtts = { threadId, handed: pointed.handed }
   }
   // what the person typed, before an empty message with files gets its words — a bare link or file hands over work (review PR #105 #9)
-  const bare = wordless(text)
+  let bare = wordless(text)
   // (their own words, as typed: a message of files or references only has none — lib/agentBrowser.js reads these, never words put in for them)
   const typed = String(text || '').trim()
   // is this an administrator's change of the company's guardrails? (the judge — lib/guardrailChat.js; read once, only when a shortcut asks)
@@ -972,7 +973,7 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
   const deep = deeper && !again && !composed && !habitId && !handback && !files.length && !pointed?.shown?.length
     ? await QA.takeDeeper({ userId, threadId, msgId: String(deeper) }).catch((e) => { console.warn('[quick-answer] deeper', e.message); return null }) : null
   const said = again ? ((await q(`select id, coalesce((content->>'typed')::boolean, false) as "typedBy" from pro_messages where thread_id=$1 and role='user' and content->>'text'=$2 order by created_at desc limit 1`, [threadId, text]))[0] || { id: null, typedBy: false })
-    : await addMessage(userId, threadId, 'user', 'text', { text, ...(files.length ? { files } : {}), ...(deep ? { deeper: { from: String(deep.id) } } : {}), ...(pointed?.shown?.length ? { refs: pointed.shown } : {}), ...(fresh && !habitId ? { fresh: true } : {}), ...(habitId ? { fromHabit: true } : {}), ...(topicConv ? { conv: topicConv } : {}),
+    : await addMessage(userId, threadId, 'user', 'text', { text, ...(files.length ? { files: files.map(VR.cardFile(userId)) } : {}), ...(deep ? { deeper: { from: String(deep.id) } } : {}), ...(pointed?.shown?.length ? { refs: pointed.shown } : {}), ...(fresh && !habitId ? { fresh: true } : {}), ...(habitId ? { fromHabit: true } : {}), ...(topicConv ? { conv: topicConv } : {}),
       // (the page's id for it — lib/sendOnce.js: the same message sent again is taken once)
       ...(clientId ? { clientId: String(clientId) } : {}),
       // (words the server composed, not typed by the person — the plan's updates read them as context only: lib/projectNote.js)
@@ -993,7 +994,40 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
   // the plan card (lib/turnPlan.js): turn.start now, what was understood and the steps within a few seconds, beside this path
   // (with the document open beside the chat — 2026-12-07 the plan never knew a PDF was open, planned to check the editor's PDF features
   // and the agent, told to follow it, went to a browser)
-  TP.begin({ turn: store?.turn, userId, threadId, msgId: said.id, text: deep ? QA.deeperText(deep) : text, files: [...files, ...(pointed?.shown || [])], open: planOpen(openForTurn(doc, liveOpen(userId))) })
+  // a message of a video and no words (lib/videoRead.js, change video-attachment-upload): what is asked is in the video. Its words and the
+  // screens they were said over are read first, and the request made of them is this turn's — for the plan, the router and the agent alike
+  const watch = !typed && !again && !composed && !habitId && !handback && !deep && !answers && !pointed?.shown?.length && VR.videosOf(files).length ? Promise.withResolvers() : null
+  TP.begin({ turn: store?.turn, userId, threadId, msgId: said.id, text: watch ? watch.promise : deep ? QA.deeperText(deep) : text, files: [...files, ...(pointed?.shown || [])], open: planOpen(openForTurn(doc, liveOpen(userId))) })
+  const fileCards = async () => { for (const f of files) await addMessage(userId, threadId, 'user', 'file', { ...VR.cardFile(userId)(f), attached: true }) }
+  let shots = []
+  if (watch) {
+    // (its card first: reading takes a minute or so, and the video stands in the chat meanwhile)
+    await fileCards()
+    let r = null
+    try {
+      r = await VR.wordsOfVideo(user, files, { signal: store?.turn?.abort.signal, onStage: (t) => TP.stage(store?.turn, 'watching', { text: t }) })
+    } catch (e) { checkpoint(store?.turn); throw e } finally { watch.resolve(r?.text || null) }
+    checkpoint(store?.turn)
+    if (r.ask) {
+      // nothing to go on with: said so, and the video waits here for the person's next words (askedAbout below)
+      TP.answeredHere(store?.turn, { kind: 'action', label: L('영상 읽기', 'Reading the video') })
+      noAgentTurn({ kind: 'action', label: L('영상 읽기', 'Reading the video') })
+      onDelta?.(r.ask)
+      return addMessage(userId, threadId, 'agent', 'text', { text: r.ask, askedAbout: files.map(VR.cardFile(userId)) })
+    }
+    text = r.text
+    bare = false
+    shots = r.shots
+    context = [context, r.context].filter(Boolean).join('\n\n')
+    files = files.map((f, i) => (i === files.findIndex((x) => VR.videosOf([x]).length) ? { ...f, read: true } : f))
+    if (store) store.said = text
+    await addMessage(userId, threadId, 'agent', 'text', { text: r.note, note: true })
+    TP.stage(store?.turn, 'routing')
+  } else if (typed && !again && !composed && !habitId && !handback && !files.length) {
+    // the words that say what to do with a video this chat just asked about: they go with that video
+    files = await VR.askedAbout(user, threadId, said.id).catch((e) => { console.warn('[video-read] asked', e.message); return [] })
+    if (files.length) shots = null
+  }
   // 작업 폴더 · 버전(lib/workFolder.js): read from here, beside the plan, the router and the turn's preparation — delegate tells it where the
   // turn works and takes the note with the plan block (a turn that never reaches the agent leaves it)
   if (store?.turn) store.folderRead = WF.startNote({ threadId, request: text, plan: WF.planOf(TP.viewOf(store.turn)), signal: store.turn.abort.signal })
@@ -1150,7 +1184,8 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
   // do it, and the card says so (2026-12-12 change carry-on-not-stall: 「요청을 읽는 중」 stood through every judgment in a row, 4 s with three
   // judgments of 1.2 s in a project room, and read as a stop)
   if (activeRead || endedRead) TP.stage(store?.turn, 'routing')
-  for (const f of files) await addMessage(userId, threadId, 'user', 'file', { name: f.name, url: f.url, path: f.path, attached: true })
+  // (a video read above has its card; so does one this chat asked about before)
+  if (!watch && shots) await fileCards()
   if (files.length) {
     // 회사 프로세스 지도(lib/ontology/events.js): a file someone attaches is an event too — the processes it is the work of are offered
     // (never started for them); it stands in for the chat request's offer of this turn
@@ -1158,7 +1193,7 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
       if (store) store.fileEvent = true
       import('./ontology/events.js').then((m) => m.onFile({ user, threadId, files, said: text })).catch((e) => console.warn('[ontology] file event', e.message))
     }
-    attached.set(slot(userId, threadId), files)
+    attached.set(slot(userId, threadId), [...files, ...(shots || [])])
     // the router only needs to know there are files; a question about them is the agent's job
     context = [context, L(`(첨부: ${files.map((f) => f.name).join(', ')})`, `(attached: ${files.map((f) => f.name).join(', ')})`)].filter(Boolean).join('\n\n')
   }
@@ -3195,8 +3230,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         // English mode: the language instruction goes last, after what the person said and the hints
         // (no connector or market hints for a narrowed turn, nor for one given its own tools: those read the request's words and name tools
         // the turn may not have)
-        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow || sendHide ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl, craftApps) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv, { uploadsHere, readTool }) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + (dateNote ? `\n\n${dateNote}` : '') + langInstruction({ said: asked }) + inputImages(sent), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
-        files: chatFiles(sent),
+        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow || sendHide ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl, craftApps) + liveHint(live) + attachmentHint(sent.filter((f) => !f.shot)) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv, { uploadsHere, readTool }) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + (dateNote ? `\n\n${dateNote}` : '') + langInstruction({ said: asked }) + inputImages(sent), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
+        files: chatFiles(sent.filter((f) => !f.shot)),
         user_uid: user.id, user_email: user.email, user_name: user.name, user_jwt: session.access_token,
         conversation_id: conv, stream: true,
         metadata: withRaise(agentMetadata({ client: 'pgpt-pro', style: isEn() ? 'English, concise, first person. Use a markdown "# Title" first line only for long structured documents.' : 'Korean 해요체, concise. Use a markdown "# 제목" first line only for long structured documents.',

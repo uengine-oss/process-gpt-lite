@@ -7,16 +7,20 @@
 // On SIGTERM it stops claiming and waits for its jobs under way (up to PRO_PDF_PAGES_GRACE_MS, 25 s); one left behind is taken again by
 // another pod when its lease runs out.
 import { startPdfPageWorker, stopPdfPageWorker, WORKER_ID } from '../lib/pdfPageJobs.js'
+import { podReads, startVideoReadWorker, stopVideoReadWorker } from '../lib/videoReadJobs.js'
 import { pool } from '../lib/supa.js'
 
 startPdfPageWorker({ keepAlive: true })
+// …and the videos people attach (lib/videoReadJobs.js, server/sql/099): the same pods, if speech-to-text is set here (PRO_TRANSCRIBE_*)
+if (podReads()) startVideoReadWorker({ keepAlive: true })
 let ending = false
 for (const sig of ['SIGTERM', 'SIGINT']) {
   process.on(sig, async () => {
     if (ending) return
     ending = true
-    const left = await stopPdfPageWorker({ graceMs: Number(process.env.PRO_PDF_PAGES_GRACE_MS || 25_000) })
-    console.log(`[pdf-pages] worker ${WORKER_ID} stopped — ${left.all} job(s) left to their lease`)
+    const graceMs = Number(process.env.PRO_PDF_PAGES_GRACE_MS || 25_000)
+    const [left, videos] = await Promise.all([stopPdfPageWorker({ graceMs }), stopVideoReadWorker({ graceMs })])
+    console.log(`[pdf-pages] worker ${WORKER_ID} stopped — ${left.all + videos.all} job(s) left to their lease`)
     await pool.end().catch(() => {})
     process.exit(0)
   })
