@@ -42,7 +42,10 @@ export function imageType(buf) {
 export const LOOK = (why) => L(`이 그림에 보이는 것을 글로 옮겨라. 글자와 숫자는 보이는 그대로 빠짐없이 적고, 표는 마크다운 표로 옮겨라. 마지막 줄에 어떤 그림인지 한 줄로 적어라. 보이지 않는 것은 지어내지 마라.${why ? `\n\n(이 그림을 읽는 까닭: ${cut(why, 300)})` : ''}`,
   `Write out what this picture shows. Copy every word and number exactly as it appears, and tables as Markdown tables. On the last line, say in one line what kind of picture it is. Do not invent anything that is not visible.${why ? `\n\n(Why it is being read: ${cut(why, 300)})` : ''}`)
 
+const speechNote = (video) => L('녹음 · 영상 파일이에요. 말을 글로 옮기려면 transcribe_audio 도구의 file 에 이 file 값을 그대로 주세요.', 'A recording or a video. To turn its speech into text, give this file value to the transcribe_audio tool as it is.')
+  + (video ? L(' 영상에서 무엇을 보며 말하는지까지 알아야 하면 read_video 도구에 같은 값을 주세요.', ' To know what is on the screen as it is said, give the same value to the read_video tool.') : '')
 const real = {
+  about: async (owner, id) => (await import('./bigUpload.js')).about(owner, id),
   // every file of the room (browserFiles.js fileCandidates — all: by where its bytes are, no cap), and the lookup by identity over it
   list: async (user, threadId) => (await import('./browserFiles.js')).fileCandidates(user, threadId, { all: true }),
   files: async (user, threadId, names, o) => (await import('./browserFiles.js')).namedFiles(user, threadId, names, o),
@@ -78,10 +81,11 @@ async function readBytes(base, c, buf, d, why, pages = '', who = '-') {
     return { ...base, kind: 'image', text: '', unreadable: true,
       note: L('그림을 읽는 모델이 지금 답하지 않았어요. 잠시 뒤 다시 부르거나, 사람에게 그림의 내용을 물어보세요.', "The model that reads pictures didn't answer just now. Call again in a moment, or ask the person what the picture says.") }
   }
-  if (await d.speech(buf).catch(() => null)) {
+  const heard = await d.speech(buf).catch(() => null)
+  if (heard) {
     const file = c.src?.url || c.src?.path || ''
     return { ...base, kind: 'speech', text: '', ...(file ? { file } : {}),
-      note: L('녹음 · 영상 파일이에요. 말을 글로 옮기려면 transcribe_audio 도구의 file 에 이 file 값을 그대로 주세요.', 'A recording or a video. To turn its speech into text, give this file value to the transcribe_audio tool as it is.') }
+      note: speechNote(heard.kind === 'video') }
   }
   const ext = await d.kind(c.name, buf)
   if (ext) {
@@ -137,6 +141,17 @@ export async function readChatFile(user, args = {}, ctx = {}, deps = {}) {
       "No file of that name in this conversation's room. Give the name or card exactly as 「[이 방의 최근 결과물]」 shows it. If it still isn't there, ask the person to attach it again.") }
   if (!ownRoomPath(c, at.room)) return { name, found: false, note: L('이 대화의 파일이 아니에요.', 'Not a file of this conversation.') }
   const base = { name: c.name, from: c.from, ...(c.src?.card ? { card: String(c.src.card) } : {}) }
+  // a long recording kept in its parts (lib/bigUpload.js — change video-attachment-upload): not read whole here; the tools that read it take its
+  // address, which only the one who sent it can use
+  const long = c.src?.video
+  if (long?.upload && long.owner) {
+    const B = await import('./bigUpload.js')
+    const about = await d.about(long.owner, long.upload).catch(() => null)
+    if (!about) return { ...base, text: '', unreadable: true, note: L('이 파일의 저장된 사본을 읽지 못했어요. 사람에게 그 파일을 다시 올려 달라고 하세요.', "This file's stored copy couldn't be read. Ask the person to attach it again.") }
+    if (String(long.owner).toLowerCase() !== String(user.id).toLowerCase()) return { ...base, kind: 'speech', size: about.size, text: '',
+      note: L('다른 구성원이 올린 긴 영상이라 도구로 읽을 수 없어요. 올린 사람이 이 대화에서 부탁하거나, 필요한 부분을 글로 알려 달라고 하세요.', 'A long video another member sent: the tools cannot read it. Ask the one who sent it to ask here, or to write down what matters.') }
+    return { ...base, kind: 'speech', size: about.size, text: '', file: B.linkFor(long.owner, long.upload), note: speechNote(/^video\//i.test(about.type)) }
+  }
   let copy = null
   try {
     try { copy = await d.copy({ ...await d.task(c), ...(c.from === 'artifact' ? { origin: 'agent' } : {}) }, user.id) } catch (e) {
