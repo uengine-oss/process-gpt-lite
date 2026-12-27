@@ -33,6 +33,10 @@ import { step } from './modelTrace.js'
 
 const num = (name, d) => { const raw = process.env[name]; const v = Number(raw); return raw !== undefined && raw !== '' && Number.isFinite(v) && v >= 0 ? v : d }
 // (read each time: a test sets them)
+// whether the column is there (server/sql/104): asked until it is, then never again
+let traceThere = false
+const hasTrace = async () => traceThere || (traceThere = await q("select 1 from information_schema.columns where table_schema = current_schema() and table_name = 'pro_pdf_page_jobs' and column_name = 'trace'").then((r) => r.length > 0, () => false))
+
 export const JOBS = () => ({
   perPerson: num('PRO_PDF_PAGES_PER_PERSON', 2),
   perCompany: num('PRO_PDF_PAGES_PER_COMPANY', 4),
@@ -96,11 +100,11 @@ export async function enqueue(userId, buf, { total, pages = '', why = '' } = {})
   const okey = objectKey(T(), id)
   await P.put(okey, buf, 'application/pdf')
   try {
-    const [row] = await q(`insert into pro_pdf_page_jobs (id, tenant_id, user_id, job_key, total, pages, why, lang, object_key)
-                           values ($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict (tenant_id, job_key) where ${LIVE} do nothing returning *`,
-    [id, T(), userId, key, Number(total) || 1, spec, String(why || '').slice(0, 300), lang(), okey])
-    // (the run this read is part of, for the record of calls — lib/modelTrace.js; without the column, server/sql/104, it is a run of its own)
-    if (row && carryRun()) q('update pro_pdf_page_jobs set trace=$2 where id=$1', [id, carryRun()]).catch(() => {})
+    // (trace: the run this read is part of, for the record of calls — lib/modelTrace.js; without the column, server/sql/104, it is a run of its own)
+    const trace = (await hasTrace()) ? carryRun() : null
+    const [row] = await q(`insert into pro_pdf_page_jobs (id, tenant_id, user_id, job_key, total, pages, why, lang, object_key${trace ? ', trace' : ''})
+                           values ($1,$2,$3,$4,$5,$6,$7,$8,$9${trace ? ',$10' : ''}) on conflict (tenant_id, job_key) where ${LIVE} do nothing returning *`,
+    [id, T(), userId, key, Number(total) || 1, spec, String(why || '').slice(0, 300), lang(), okey, ...(trace ? [trace] : [])])
     if (row) return row
     // (the same read was put in meanwhile — by another screen or server: that one)
     await dropObject(okey)

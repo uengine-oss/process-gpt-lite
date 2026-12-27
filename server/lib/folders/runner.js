@@ -6,13 +6,16 @@ import { config } from '../../config.js'
 import { agentMetadata } from '../agentMeta.js'
 import { L, isEn, langInstruction } from '../lang.js'
 import { refusal } from '../agent.js'
+import { handed } from '../modelTrace.js'
 
 export const RULES = '이 폴더 안의 파일만 읽고 고치세요. git 명령(commit, checkout, merge 등)은 쓰지 마세요 — 바뀐 내용은 시스템이 변형에 커밋합니다. 새 파일을 만들 때도 이 폴더 안에 두세요.'
 export const RULES_EN = 'Read and change only the files in this folder. Do not use git commands (commit, checkout, merge …) — the system commits the changes to the variation. Put any new file in this folder too.'
 export const rules = () => L(RULES, RULES_EN)
 
 // signal: stops waiting (a verification's deadline); the agent's own turn is left to deepagents
-export async function runAgent({ jwt, user, conversationId, message, onText, signal }) {
+// (one node of the run's record of model calls — lib/modelTrace.js)
+export const runAgent = (a) => handed('deepagents', (failed) => askAgent(a, failed), a.signal)
+async function askAgent({ jwt, user, conversationId, message, onText, signal }, failed) {
   const res = await fetch(`${config.deepagentsUrl}/chat/stream`, {
     method: 'POST',
     signal,
@@ -40,6 +43,7 @@ export async function runAgent({ jwt, user, conversationId, message, onText, sig
       let j
       try { j = JSON.parse(line.slice(5)) } catch { continue }
       if (j.type === 'token' && j.content) { out += j.content; onText?.(j.content) }
+      if (j.type === 'error') failed()
       if (j.type === 'error') out += L(`\n(오류: ${j.message || j.error || ''})`, `\n(error: ${j.message || j.error || ''})`)
     }
   }

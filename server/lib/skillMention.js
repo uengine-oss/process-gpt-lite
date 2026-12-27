@@ -8,7 +8,7 @@
 // Started beside the turn's other readings (lib/agent.js handleTurn, next to lib/craftIntent.js begin) and awaited where the turn decides.
 import { judge } from './judge.js'
 import { L } from './lang.js'
-import { fromSkill } from './modelTrace.js'
+import { fromSkill, step } from './modelTrace.js'
 
 export const SKILL_PACK = 'skill-refine-request'
 const DEFAULTS = { enabled: true, maxSkills: 24, textChars: 1500, minSkill: 0.6, minKind: 0.7, timeoutMs: 4000, waitMs: 6000, maxForksInTurn: 10, maxRuns: 20 }
@@ -108,7 +108,7 @@ export function begin(store, { user, text, ask = judge }) {
     const picked = pickSkills(all.map((s) => ({ name: s.name, description: s.folder?.description || '' })), { forks, max: rules.maxSkills })
     // (a skill without a folder yet: its installed SKILL.md's description — skillForks.js describe)
     const skills = await Promise.all(picked.map(async (s) => ({ ...s, description: await SF.describe(s.name, s.description).catch(() => s.description) })))
-    return readSkillMention({ text, skills, ask, rules, prompts, source })
+    return step('skill-refine-request', () => readSkillMention({ text, skills, ask, rules, prompts, source }))
   })().catch((e) => ({ kind: 'none', skill: null, p: 0, by: 'none', via: '', ms: 0, error: cap(e?.message || e, 80) }))
   const m = { said: text, read }
   if (store) store.skillMention = m

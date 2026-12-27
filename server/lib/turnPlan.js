@@ -16,7 +16,7 @@ import { normMain, langName, nativeName } from './mainLang.js'
 import { history, getThread } from './store.js'
 import { q } from './supa.js'
 import { withoutFollow } from './followConv.js'
-import { named } from './modelTrace.js'
+import { named, step as traced } from './modelTrace.js'
 
 // the front call's limit, and when the fast model is asked too (the front model errored or has not answered yet)
 export const FRONT_MS = Number(process.env.PRO_FRONT_PLAN_MS) || 4000
@@ -161,7 +161,8 @@ export function readPlan(content) {
 // The front call: the front model first; if it errors, or has not answered by hedgeMs, the same call on the fast model — the first
 // plan to come back within limitMs wins (the other is aborted). → {understood, steps, tier, certainty, model, ms, hedge} or null.
 // (with no front model of its own — the default — a slow call is not asked twice; an error is retried once)
-export function frontPlan({ text, files = [], hist = [], tasks = [], project = false, note = '', open = null, ways = '', signal, front = config.llm.frontModel, fast = config.llm.fastModel,
+export const frontPlan = (a = {}) => traced('turn/front', () => askFront(a))
+function askFront({ text, files = [], hist = [], tasks = [], project = false, note = '', open = null, ways = '', signal, front = config.llm.frontModel, fast = config.llm.fastModel,
   limitMs = FRONT_MS, hedgeMs = HEDGE_MS, call = chat } = {}) {
   const t0 = Date.now()
   const messages = frontMessages({ text, files, hist, tasks, project, note, open, ways })

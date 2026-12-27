@@ -193,6 +193,21 @@ test('MT-I-06 적기가 실패해도 일은 되고 값은 나중에 들어간다
   MT._test.reset(); MT.start()
 })
 
+test('MT-I-06b 적은 결과를 받지 못해 같은 묶음을 다시 적어도 한 번만 센다', T, async () => {
+  const was = quickPool.query
+  let lost = false
+  quickPool.query = async (sql, p) => { const r = await was.call(quickPool, sql, p); if (!lost && /pro_model_spans/.test(sql)) { lost = true; throw Object.assign(new Error('connection reset'), { code: 'ECONNRESET' }) } return r }
+  try {
+    await work(boss, null, () => say('한 번'))
+    await MT.flush()
+    assert.ok(lost)
+    assert.equal(MT._test.pending().length, 1)
+    MT._test.retry(); await MT.flush()
+  } finally { quickPool.query = was }
+  const [r] = (await MT.listRuns(boss, { limit: 1 })).runs
+  assert.deepEqual([r.calls, r.usage.input_tokens], [1, 10])
+})
+
 test('MT-I-07 두 서버가 함께 지워도 한 번', T, async () => {
   const old = id().replaceAll('-', '')
   await q(`insert into pro_model_runs (tenant_id, run_id, feature, started_at, ended_at) values ($1,$2,'chat', now() - interval '40 days', now() - interval '40 days')`, [A, old])
@@ -230,5 +245,10 @@ test('MT-I-08 관리자만 읽고, 내려받은 JSON 은 형식을 지킨다', T
     assert.equal((await get('/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: { on: true, days: 99 } }) })).status, 400)
     me = plain
     for (const p of ['/settings', '/prompts', '/runs', `/runs/${runs[0].id}`]) assert.equal((await get(p)).status, 403, p)
+    const before = await q('select days, since from pro_model_trace_people where user_id=$1', [plain.id])
+    const off = { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: false, body: { on: true, days: 2 } }) }
+    assert.equal((await get('/settings', off)).status, 403)
+    assert.equal((await MT.readSettings(boss)).enabled, true)
+    assert.deepEqual(await q('select days, since from pro_model_trace_people where user_id=$1', [plain.id]), before)
   } finally { s.close() }
 })

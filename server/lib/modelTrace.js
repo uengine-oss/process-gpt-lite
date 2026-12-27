@@ -173,6 +173,17 @@ export function agent(name) {
   return (ok = true, why) => { if (over) return; over = true; push({ ...where, id, kind: 'agent', name, status: ok && !why ? 'ok' : 'error', at, ms: Date.now() - at, attrs: defined({ 'gen_ai.operation.name': 'invoke_agent', 'error.type': why }) }) }
 }
 
+// fn's work handed to the agent service, as one node: it failed when fn threw or told failed() so (a stream that ended with an error in it).
+// signal: what stops it — a deadline is a time-out, anything else a stop
+export async function handed(name, fn, signal) {
+  const end = agent(name)
+  let bad = false
+  try { const v = await fn(() => { bad = true }); end(!bad); return v } catch (e) {
+    end(false, signal?.aborted ? (signal.reason?.name === 'TimeoutError' ? 'timeout' : 'aborted') : e?.name === 'TimeoutError' ? 'timeout' : undefined)
+    throw e
+  }
+}
+
 // ---------- to the database, behind the answers ----------
 let buffer = [], timer = null, flushing = null, missingUntil = 0, backoffUntil = 0, warned = false
 const full = new Map()    // `${tenant}|${day}` → calls kept that day, as the database last said
@@ -342,9 +353,9 @@ export async function saveSettings(user, { enabled, body } = {}) {
   if (body?.on && (!Number.isInteger(days) || days < 1 || days > bodyMax())) throw wrong(`body.days must be 1 to ${bodyMax()}`)
   if (enabled !== undefined) await q(`insert into pro_model_trace_settings (tenant_id, enabled, updated_by) values ($1,$2,$3) on conflict (tenant_id) do update set enabled=excluded.enabled, updated_by=excluded.updated_by, updated_at=now()`, [t, enabled, id])
   if (body?.on) {
-    await q(`insert into pro_model_trace_people (tenant_id, user_id, days) values ($1,$2,$3) on conflict (tenant_id, user_id) do update set days=excluded.days`, [t, id, days])
-    // (fewer days: what is there already goes that much sooner; more days never brings back time already promised)
-    await q(`update pro_model_bodies set expires_at = least(expires_at, at + make_interval(days => $3)) where tenant_id=$1 and user_id=$2`, [t, id, days])
+    // (fewer days: what is there already goes that much sooner; more days never brings back time already promised — both or neither)
+    await q(`with p as (insert into pro_model_trace_people (tenant_id, user_id, days) values ($1,$2,$3) on conflict (tenant_id, user_id) do update set days=excluded.days)
+      update pro_model_bodies set expires_at = least(expires_at, at + make_interval(days => $3::int)) where tenant_id=$1 and user_id=$2`, [t, id, days])
   } else if (body) {
     // turned off: what was kept goes with it, both or neither
     await q(`with off as (delete from pro_model_trace_people where tenant_id=$1 and user_id=$2) update pro_model_bodies set body=null where tenant_id=$1 and user_id=$2`, [t, id])

@@ -6,9 +6,11 @@ import { agentMetadata } from '../agentMeta.js'
 import * as llmKeys from '../llmKeys.js'
 import * as ME from '../modelErrors.js'
 import { modelTicket } from './ticket.js'
+import { handed } from '../modelTrace.js'
 
 export const PROBE_MS = 90_000
-export async function probeModel({ user, session, model, ms = PROBE_MS }) {
+export const probeModel = (a) => handed('deepagents', async (failed) => { const r = await probe(a); if (!r.ok) failed(); return r })
+async function probe({ user, session, model, ms = PROBE_MS }) {
   const auth = await llmKeys.admit()
   const conv = crypto.randomUUID().replace(/-/g, '')
   const res = await fetch(`${config.deepagentsUrl}/chat/stream`, {

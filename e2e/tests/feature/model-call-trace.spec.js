@@ -1,9 +1,9 @@
 // 모델 호출 기록 화면 (change model-call-trace, 스펙 model-call-trace). 자기 스택(lib/raiseStack.js)의 대역 모델과 에이전트 — 실제 모델은 부르지 않는다.
-//   F-MT-01 1280px 앞단 계획이 한도에서 끊긴 채팅: 목록에 「답이 끊김」, 나무와 막대, 끊긴 호출이 먼저 보이고 한도와 쓴 양 · 없는 본문의 까닭
-//   F-MT-02 1280px 내 실행의 본문을 켜면 내 말만 든 호출의 본문이 보이고, 끄면 지워진다 · 다른 사람의 실행은 값만, 이름도 없음
-//   F-MT-03 1280px 두 실행 비교 · JSON 내려받기는 화면과 같은 실행
-//   F-MT-04 390px 밤 화면: 목록 → 실행 → 뒤로, 옆으로 넘치지 않고 단추는 손가락 크기
-//   F-MT-05 관리자가 아니면 자리도 답도 없다 · 영어 화면에 한글이 남지 않는다
+//   F-MCT-01 1280px 앞단 계획이 한도에서 끊긴 채팅: 목록에 「답이 끊김」, 나무와 막대, 끊긴 호출이 먼저 보이고 한도와 쓴 양 · 없는 본문의 까닭
+//   F-MCT-02 1280px 내 실행의 본문을 켜면 내 말만 든 호출의 본문이 보이고, 끄면 지워진다 · 다른 사람의 실행은 값만, 이름도 없음
+//   F-MCT-03 1280px 두 실행 비교 · JSON 내려받기는 화면과 같은 실행
+//   F-MCT-04 390px 밤 화면: 목록 → 실행 → 뒤로, 옆으로 넘치지 않고 단추는 손가락 크기
+//   F-MCT-05 관리자가 아니면 자리도 답도 없다 · 영어 화면에 한글이 남지 않는다
 //   cd e2e && npx playwright test --project=feature tests/feature/model-call-trace.spec.js
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
@@ -48,7 +48,7 @@ const shot = async (p, name) => { await calm(p); await p.screenshot({ path: path
 const wide = async (p) => expect(await p.evaluate(() => Math.max(document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll('.mt .detail, .mt .runs')].map((e) => e.scrollWidth - e.clientWidth)))).toBeLessThanOrEqual(0)
 async function record(p) { await t(p, 'mt-admin-open').click(); await t(p, 'mt-view').waitFor(); await t(p, 'mt-run').first().waitFor() }
 
-test('F-MT-01 1280px · 답이 끊긴 호출이 한눈에 보인다', async ({ browser }) => {
+test('F-MCT-01 1280px · 답이 끊긴 호출이 한눈에 보인다', async ({ browser }) => {
   test.setTimeout(120_000)
   cut = true; await say(W.A, '올린 자료 세 개를 표 하나로 정리해 줘'); cut = false
   await say(W.A, '이번에는 표를 고쳐서 문서로 만들어 줘')
@@ -84,7 +84,7 @@ test('F-MT-01 1280px · 답이 끊긴 호출이 한눈에 보인다', async ({ b
   await p.context().close()
 })
 
-test('F-MT-02 1280px · 본문은 켠 사람의 실행만, 그 사람에게만', async ({ browser }) => {
+test('F-MCT-02 1280px · 본문은 켠 사람의 실행만, 그 사람에게만', async ({ browser }) => {
   test.setTimeout(120_000)
   const p = await open(browser, DESK)
   await t(p, 'mt-admin-body').click()
@@ -115,7 +115,7 @@ test('F-MT-02 1280px · 본문은 켠 사람의 실행만, 그 사람에게만',
   await p.context().close()
 })
 
-test('F-MT-03 1280px · 두 실행 비교와 JSON', async ({ browser }) => {
+test('F-MCT-03 1280px · 두 실행 비교와 JSON', async ({ browser }) => {
   test.setTimeout(120_000)
   const p = await open(browser, DESK)
   await record(p)
@@ -135,7 +135,7 @@ test('F-MT-03 1280px · 두 실행 비교와 JSON', async ({ browser }) => {
   await p.context().close()
 })
 
-test('F-MT-04 390px 밤 화면', async ({ browser }) => {
+test('F-MCT-04 390px 밤 화면', async ({ browser }) => {
   test.setTimeout(120_000)
   const p = await open(browser, PHONE, { theme: 'dark' })
   await t(p, 'mt-admin').scrollIntoViewIfNeeded(); await shot(p, '06-휴대폰-설정')
@@ -151,7 +151,7 @@ test('F-MT-04 390px 밤 화면', async ({ browser }) => {
   await p.context().close()
 })
 
-test('F-MT-05 관리자만 · 영어 화면', async ({ browser }) => {
+test('F-MCT-05 관리자만 · 영어 화면', async ({ browser }) => {
   test.setTimeout(120_000)
   const p = await open(browser, DESK, { who: C })
   await p.getByText('시스템 설정').first().waitFor(); await calm(p)

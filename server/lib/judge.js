@@ -12,7 +12,7 @@
 // with the line as `say`.
 import { config } from '../config.js'
 import { chatJson } from './llm.js'
-import { named } from './modelTrace.js'
+import { named, step } from './modelTrace.js'
 
 export const JUDGE_URL = process.env.PRO_JUDGE_URL ?? 'http://127.0.0.1:8896/judge'
 const SERVER_MS = Number(process.env.PRO_ASSIST_JUDGE_TIMEOUT_MS || 5000)
@@ -104,7 +104,7 @@ export function answerSchema(options, { all = false, say = false } = {}) {
     properties: { key: { type: 'string', enum: keys }, confidence: { type: 'number' }, ...(say ? { say: { type: 'string' } } : {}) } } }
 }
 
-async function viaLlm({ state, question, options, say = '', timeoutMs = LLM_MS, model = '', all = false, tokens = 0, prompt, words }) {
+async function viaLlm({ state, question, options, say = '', timeoutMs = LLM_MS, model = '', all = false, tokens = 0, prompt, words, retryOf }) {
   const list = options.map((o) => `- ${o.key}: ${o.label}`).join('\n')
   const m = model || config.llm.fastModel
   // (how it was asked — the run journal: 'schema' the answer's JSON schema, 'json' a JSON answer read from the text)
@@ -116,7 +116,7 @@ async function viaLlm({ state, question, options, say = '', timeoutMs = LLM_MS, 
       + 'Be strict: put weight on an option only as far as the situation clearly is that; when unsure, spread it.'
     const system = ask(options.map((o) => `"${o.key}": <0..1>`).join(', '))
     const j = await chatJson(system, `${state}\n\nQuestion: ${question}\nOptions:\n${list}`,
-      { model: m, temperature: 0, timeoutMs, maxTokens: tokens || tokensFor(model), effort: 'low', ...schema, prompt: prompt || named('judge/weigh', ask('{{options}}')), words })
+      { model: m, temperature: 0, timeoutMs, maxTokens: tokens || tokensFor(model), effort: 'low', ...schema, prompt: prompt || named('judge/weigh', ask('{{options}}')), words, retryOf })
     return { probabilities: allOf(options, j), model: m, via: 'llm', form }
   }
   const system = 'You classify one remark for an assistant. Read the situation, then pick exactly one option key. '
@@ -124,7 +124,7 @@ async function viaLlm({ state, question, options, say = '', timeoutMs = LLM_MS, 
       : 'Answer JSON only: {"key": "<one option key>", "confidence": <0..1, how sure you are>}. ')
     + 'Be strict: pick an option only when the remark clearly is that; when unsure, give a low confidence.'
   const j = await chatJson(system, `${state}\n\nQuestion: ${question}\nOptions:\n${list}${say ? `\n\nsay: ${say}` : ''}`,
-    { model: m, temperature: 0, timeoutMs, maxTokens: tokens || tokensFor(model), effort: 'low', ...schema, prompt: prompt || named('judge/pick', system), words })
+    { model: m, temperature: 0, timeoutMs, maxTokens: tokens || tokensFor(model), effort: 'low', ...schema, prompt: prompt || named('judge/pick', system), words, retryOf })
   return { probabilities: spread(options, String(j.key || ''), j.confidence), model: m, via: 'llm', form,
     ...(say ? { say: String(j.say || '').replace(/\s+/g, ' ').trim().slice(0, 240) || null } : {}) }
 }
@@ -136,7 +136,7 @@ async function viaLlm({ state, question, options, say = '', timeoutMs = LLM_MS, 
 // all: a weight on every option (allOf above) — the LLM only
 // prompt · words: which prompt the question is, for the record of calls (lib/modelTrace.js); none: the judge's own instructions
 // tokens: this judgment's own token budget on the LLM (the intent question's — lib/browser.js INTENT_TOKENS); none, tokensFor(model)
-export async function judge({ state, question, options, timeoutMs = 0, say = '', model = '', all = false, tokens = 0, prompt, words }) {
+export async function judge({ state, question, options, timeoutMs = 0, say = '', model = '', all = false, tokens = 0, prompt, words, retryOf }) {
   const t0 = Date.now()
   if (JUDGE_URL && !say && !model && !all && Date.now() > downUntil) {
     try { return { ...(await viaServer({ state, question, options, ...(timeoutMs ? { timeoutMs } : {}) })), ms: Date.now() - t0 } } catch (e) {
@@ -145,13 +145,13 @@ export async function judge({ state, question, options, timeoutMs = 0, say = '',
     }
   }
   if (!LLM_ON) throw new Error('no judge')
-  return { ...(await viaLlm({ state, question, options, say, all, ...(timeoutMs ? { timeoutMs } : {}), ...(model ? { model } : {}), ...(tokens ? { tokens } : {}), prompt, words })), ms: Date.now() - t0 }
+  return { ...(await viaLlm({ state, question, options, say, all, ...(timeoutMs ? { timeoutMs } : {}), ...(model ? { model } : {}), ...(tokens ? { tokens } : {}), prompt, words, retryOf })), ms: Date.now() - t0 }
 }
 
 // Two tries of one question, side by side: the second is asked when the first has not answered after hedgeMs, or at once when it failed; the first
 // answer to come wins. tries: [first, second] (functions — the same ask twice, or the second in another form); an answer ok() says no to is a try
 // that failed. → { value } or { errors: [each failure, in the order they came] } (hedgeMs 0: the second only after the
-// first failed; together: all at once). The one way this server asks twice (lib/browser.js hedgedRead, firmJudge below).
+// first failed; together: all at once). A try is given the failure it follows, if any. The one way this server asks twice (lib/browser.js hedgedRead, firmJudge below).
 export function sideBySide(tries, { hedgeMs = 3500, ok = () => true, together = false } = {}) {
   const errors = []
   return new Promise((resolve) => {
@@ -160,9 +160,9 @@ export function sideBySide(tries, { hedgeMs = 3500, ok = () => true, together = 
     const failed = (e) => { open--; errors.push(e); if (over) return; if (started < tries.length) { clearTimeout(timer); go() } else if (!open) done({ errors }) }
     const go = () => {
       if (over || started >= tries.length) return
-      const f = tries[started++]
+      const f = tries[started++], after = errors.at(-1)
       open++
-      Promise.resolve().then(f).then((r) => { if (ok(r)) done({ value: r, errors }); else failed(r) }, failed)
+      Promise.resolve().then(() => f(after)).then((r) => { if (ok(r)) done({ value: r, errors }); else failed(r) }, failed)
     }
     go()
     if (together) while (started < tries.length) go()
@@ -175,7 +175,7 @@ export function sideBySide(tries, { hedgeMs = 3500, ok = () => true, together = 
 // → judge's answer, with tries (why a try gave none); throws the first error when both fail
 export async function firmJudge(q, { ask = judge, ms = 15000, hedgeMs = 3500 } = {}) {
   const model = judgeModel()
-  const r = await sideBySide([() => ask({ ...q, timeoutMs: ms, ...(judgeLlm() && model ? { model, all: true } : {}) }), () => ask({ ...q, timeoutMs: ms, tokens: 4096 })], { hedgeMs })
+  const r = await step('judge/firm', () => sideBySide([() => ask({ ...q, timeoutMs: ms, ...(judgeLlm() && model ? { model, all: true } : {}) }), (e) => ask({ ...q, timeoutMs: ms, tokens: 4096, ...(e?.call ? { retryOf: e.call } : {}) })], { hedgeMs }))
   const tries = r.errors.map(failKind)
   if (!r.value) throw Object.assign(r.errors[0], { tries })
   return { ...r.value, tries }

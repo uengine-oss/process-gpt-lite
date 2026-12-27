@@ -7,6 +7,8 @@
 //   MT-U-06 일을 넘길 때의 표식은 이어지고, 틀린 표식은 새 실행이 된다
 //   MT-U-07 켜지 않은 프로세스는 아무것도 하지 않는다
 //   MT-U-08 흘려받는 답도 쓴 토큰이 남는다
+//   MT-U-10 폴더 작업을 맡긴 것도 한 칸
+//   MT-U-11 다시 물은 판정은 앞 호출을 가리킨다
 //   MT-U-09 맡긴 일을 사람이 멈추면 오류로 세지 않는다
 import test, { afterEach } from 'node:test'
 import assert from 'node:assert/strict'
@@ -16,10 +18,13 @@ import addFormats from 'ajv-formats'
 
 process.env.PRO_TENANT_FROM_HEADER ||= ''
 process.env.PRO_LLM_BASE_URL = 'http://llm.test/v1'
+process.env.PRO_LLM_API_KEY ||= 'test-key'
+process.env.PRO_JUDGE_URL = ''
 const { chat, chatJson, chatStream } = await import('../lib/llm.js')
 const MT = await import('../lib/modelTrace.js')
 const { bodyFor, NO_BODY } = await import('../lib/modelTraceBody.js')
 const U = await import('../lib/usage.js')
+const { firmJudge } = await import('../lib/judge.js')
 const { config } = await import('../config.js')
 
 const real = globalThis.fetch
@@ -175,6 +180,35 @@ test('MT-U-09 맡긴 일: 사람이 멈추면 멈춤이고, 응답이 없거나 
     follows(trace)
     assert.deepEqual([trace.spans[0].status, trace.spans[0].attributes['error.type'], trace.run.errors], [status, type, errors])
   }
+})
+
+test('MT-U-10 폴더 작업을 맡긴 것도 한 칸이고, 흐름 속의 오류와 기한 넘김을 가른다', async () => {
+  const { runAgent } = await import('../lib/folders/runner.js')
+  const was = globalThis.fetch
+  const one = async (lines, signal) => {
+    globalThis.fetch = async (url, init) => { if (init.signal?.aborted) throw init.signal.reason; return new Response(lines.map((l) => `data: ${JSON.stringify(l)}\n`).join('')) }
+    const { trace } = await MT.capture('맡김', () => runAgent({ jwt: 'j', user: { id: 'u' }, conversationId: 'c', message: '고쳐 줘', signal }))
+    follows(trace)
+    assert.ok(!JSON.stringify(trace).includes('고쳐 줘'))
+    return trace.spans.map((s) => [s.kind, s.status, s.attributes['error.type']])
+  }
+  try {
+    assert.deepEqual(await one([{ type: 'token', content: '했어요' }]), [['agent', 'ok', undefined]])
+    assert.deepEqual(await one([{ type: 'error', message: 'x' }]), [['agent', 'error', undefined]])
+    assert.deepEqual(await one([], AbortSignal.abort()), [['agent', 'error', 'aborted']])
+    assert.deepEqual(await one([], AbortSignal.abort(new DOMException('t', 'TimeoutError'))), [['agent', 'error', 'timeout']])
+  } finally { globalThis.fetch = was }
+})
+
+test('MT-U-11 판정을 다시 물으면 한 단계 아래에 서고 앞 호출을 가리킨다', async () => {
+  let n = 0
+  answers((b) => (n++ ? { content: JSON.stringify({ key: 'a', confidence: 0.9 }) } : { content: '읽을 수 없는 답' }))
+  const { value, trace } = await MT.capture('판정', () => firmJudge({ state: '상황', question: '무엇?', options: [{ key: 'a', label: '가' }, { key: 'b', label: '나' }] }))
+  follows(trace)
+  assert.equal(value.probabilities.a, 0.9)
+  const [st] = trace.spans.filter((s) => s.kind === 'step'), calls = trace.spans.filter((s) => s.kind === 'call')
+  assert.deepEqual(calls.map((s) => s.parent_span_id), [st.span_id, st.span_id])
+  assert.deepEqual(calls[1].links, [{ span_id: calls[0].span_id, rel: 'retry_of' }])
 })
 
 test('MT-U-07 켜지 않은 프로세스는 남기지 않는다', async () => {
