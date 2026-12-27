@@ -5,6 +5,7 @@
 // bottom sheet (85 %), closed by pulling it down, by its ✕ or by the pill.
 import { computed, ref } from 'vue'
 import Icon from './Icon.vue'
+import RaiseButton from './RaiseButton.vue'
 import { narrow } from '../viewport.js'
 import { dur, elapsed, idle, stepsOf, stepText, liveLine, longStepOf, overText } from '../turnView.js'
 
@@ -78,6 +79,7 @@ function up() { if (!from) return; from = null; if (pull.value > 90) emit('close
           <p v-else class="empty">아직 없어요</p>
         </section>
       </div>
+      <RaiseButton v-if="t.raise" class="rz" :turn="t" />
       <footer class="ft">
         <button class="stop press" data-testid="turn-panel-stop" :disabled="stopping" @click="emit('stop')"><span class="sq" />{{ stopping ? '멈추는 중' : '멈추기' }}</button>
       </footer>
@@ -113,6 +115,7 @@ h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: .02em; 
 .did li::before { content: ''; position: absolute; left: 0; top: .6em; width: 5px; height: 5px; border-radius: 50%; background: var(--text-tertiary); }
 .notes li { color: var(--text-secondary); font-size: 13px; padding: 6px 10px; border-radius: 10px; background: var(--cell-bg); overflow-wrap: anywhere; }
 .notes li.open { opacity: .7; }
+.rz { flex: none; margin: 4px 18px 10px; }
 .ft { flex: none; display: flex; justify-content: flex-end; padding: 8px 14px 12px; border-top: 1px solid var(--hairline); }
 .stop { height: 38px; padding: 0 16px 0 14px; border-radius: 19px; display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--hairline); background: var(--button-bg); font-size: 14px; color: var(--text-primary); }
 .stop .sq { width: 10px; height: 10px; border-radius: 2px; background: currentColor; }

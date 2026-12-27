@@ -60,6 +60,10 @@ import { retryForChat } from './lib/modelRetryRuns.js'
 import { policyOf as retryPolicyOf, stepAllowed } from './lib/modelRetry.js'
 import * as retrySettings from './lib/modelRetrySettings.js'
 import { modelRetryRoutes } from './routes/modelRetry.js'
+import { raiseRoutes } from './routes/raise.js'
+import * as raiseLadder from './lib/raise/ladder.js'
+import { probeModel } from './lib/raise/probe.js'
+import { sweep as sweepRaises } from './lib/raise/run.js'
 import { show as showSkillFile } from './lib/folders/git.js'
 import * as mail from './lib/mail.js'
 import { reviewFor, recordReview } from './lib/review.js'
@@ -1275,7 +1279,13 @@ app.post('/api/cron/fire', async (req, res) => {
 const modelRetryDeps = {
   tenant: () => config.tenantId, q, call: chat,
   settings: (tenant) => retrySettings.settingsOf(q, tenant),
-  saveSettings: (tenant, input, by) => retrySettings.saveSettings(q, tenant, input, by),
+  // (with 「더 높은 모델로」 on, each rung is really tried through the agent before it is kept — lib/raise/ladder.js, change raise-model-and-learn)
+  saveSettings: async (tenant, input, by, req) => {
+    const s = await retrySettings.saveSettings(q, tenant, input, by, { verify: (next, was) => raiseLadder.verifySteps(next, was, { probe: (model) => probeModel({ user: req.user, session: req.session, model }) }) })
+    raiseLadder.forgetOn(tenant)
+    return s
+  },
+  adminView: raiseLadder.adminView,
   isAdmin: (user) => team.isAdmin(user),
   async modelAllowed(tenant, userId, step) {
     return stepAllowed(step, await retrySettings.seatTiersOf(tenant, userId))
@@ -1290,6 +1300,20 @@ const modelRetryDeps = {
   },
 }
 app.use(modelRetryRoutes(auth, modelRetryDeps))
+// 「더 높은 모델로」 (change raise-model-and-learn): a turn under way or the last answer, given to a higher rung of the company's ladder
+app.use(raiseRoutes(auth, {
+  room: async (user, id) => { const t = await PM.projectFor(user.id, id); return t && t.kind !== 'project_trash' ? t : null },
+  async start({ user, session, threadId, row, raise }) {
+    try { return await runTurn({ user, session, threadId, text: '', raise: { ...raise, row } }) } catch (e) {
+      console.error('[raise]', e.message)
+      await setThreadStatus(user.id, threadId, null).catch(() => {})
+      const limit = ['quota_exceeded', 'rate_limited', 'model_not_allowed'].includes(e.code)
+      await addMessage(user.id, threadId, 'agent', 'text', { text: `${limit ? e.message : L('더 높은 모델로 올리지 못했어요.', "Couldn't raise it to a higher model.")} ${L('앞 답은 그대로 있어요.', 'The earlier answer is still there.')}`,
+        failed: true, conv: raise.conv, raise: { ...raise.msg.content.raise } }).catch(() => {})
+    }
+  },
+}))
+repeatEvery(30_000, () => sweepRaises(), { first: 5000 })
 
 // ---------- missions (scheduled skills) ----------
 const ownSchedule = async (req) => (await q('select * from pro_schedules where id=$1 and user_id=$2', [req.params.id, req.user.id]))[0]

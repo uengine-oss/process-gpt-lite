@@ -100,6 +100,8 @@ const ofRow = (row) => ({
   id: row.id, conv: row.content.ask.conv, run_state: row.content.ask.run_state, question: String(row.content.ask.question || ''),
   request: String(row.content.ask.request || ''), qa: qaOf(row.content.ask.qa), plan: row.content.plan || null, work: Array.isArray(row.content.work) ? row.content.work : [],
   title: String(row.content.context?.title || ''), at: row.created_at,
+  // (the question of a run a higher model does: its answer goes on there, with the same tools held back — lib/raise)
+  raise: row.content.ask.raise || null,
 })
 
 // how far back a thread is read for a waiting question (its newest messages — as lib/routeContexts.js turnFacts reads them)
