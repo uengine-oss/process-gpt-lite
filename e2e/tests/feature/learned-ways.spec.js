@@ -5,6 +5,8 @@
 //   F-LW-03 1280px 이어서 두 번 못 하면 세 갈래 → 다시 배우기로 2판 → 설정 › 스킬에서 앞뒤 비용 · 판 · 쉬게 · 거두기
 //   F-LW-04 관리자 스위치(기본 꺼짐)와 합계, 끄면 묻지도 쓰지도 않음
 //   F-LW-05 영어 화면 · 키보드만으로 저장
+//   F-LW-06 390px 앞선 사례가 안 되면 바꾸지 않고 까닭을 보임 · 이미 되는 일은 사례로만 · 사례 보기와 지우기
+//   F-LW-07 1280px 자주 함께 쓰는 두 방식 → 상위 방식 제안 → 만들기
 //   cd e2e && npx playwright test --project=feature tests/feature/learned-ways.spec.js
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
@@ -23,7 +25,7 @@ const learnOn = (learn = true) => W.save({ raise: { enabled: true, dayLimit: 50,
 test.beforeAll(async () => { test.setTimeout(240_000); fs.mkdirSync(SHOTS, { recursive: true }); W = await startRaise({ tenant: 'learn-ui', slug: 'learn-ui', llmPort: 8966, agentPort: 8967, apiFrom: 8968, webFrom: 5368 }) })
 test.afterAll(async () => { if (W) { fs.mkdirSync(path.join(REPO, 'e2e/reports'), { recursive: true }); fs.writeFileSync(path.join(REPO, 'e2e/reports/bff-learn-ui.log'), W.S.logs.join('')); await W.S.q(`delete from pro_billing_usage where tenant_id='learn-ui'`); await W.stop() } })
 test.beforeEach(async () => {
-  Object.assign(W, { check: 'done', draft: GOOD, left: [] })
+  Object.assign(W, { check: 'done', draft: GOOD, left: [], situation: null, decide: null, mark: null, pick: null, tie: null }); W.learnCalls.length = 0
   await W.clear()
   await W.S.q(`delete from pro_folders where tenant_id='learn-ui' and kind='skill'`); await W.S.q(`delete from pro_skill_visibility where tenant_id='learn-ui'`)
   await learnOn()
@@ -79,6 +81,7 @@ test('F-LW-01 390px · 배워 두기 → 남은 고객 내용 고치기 → 다�
   await expect(p.getByTestId('learn-marks')).toContainText('1곳', { timeout: 20_000 })
   await expect(p.getByTestId('learn-marks')).toContainText('고객 이름')
   await expect(p.getByTestId('learn-save')).toBeDisabled()
+  await expect(p.getByTestId('learn-what')).toContainText('새 방식')
   await fits(p); await shot(p, 'lw-01-phone-marks', card)
   await p.locator('[data-caught]').click()
   expect(await p.getByTestId('learn-body').evaluate((e) => e.value.slice(e.selectionStart, e.selectionEnd))).toBe('새벽별물산')
@@ -157,7 +160,11 @@ test('F-LW-03 1280px · 이어서 두 번 못 하면 세 갈래, 다시 배우�
   await Promise.race([yes.waitFor({ timeout: 6000 }), p.getByTestId('turn-card').waitFor({ timeout: 6000 })]).catch(() => {})
   if (await yes.isVisible()) await yes.click()
   await expect(card.last()).toContainText('고쳐 둘까요', { timeout: 30_000 })
+  W.situation = '여러 시트 모으기 일인데 머리글이 두 줄이다'
   await p.getByTestId('learn-make').last().click()
+  await expect(p.getByTestId('learn-what').last()).toContainText(`「${WAY}」 방식에 더해요`, { timeout: 20_000 })
+  await expect(p.getByTestId('learn-tested').last()).toContainText('앞선 사례 1건')
+  await shot(p, 'lw-03-desk-tested', card.last())
   await p.getByTestId('learn-save').last().click({ timeout: 20_000 })
   await expect(p.getByTestId('learn-saved')).toHaveCount(2, { timeout: 20_000 })
   await expect(notice).toHaveAttribute('data-done', 'again')
@@ -209,6 +216,7 @@ test('F-LW-04 관리자 스위치는 꺼진 채로 시작하고, 꺼져 있으�
   await a.locator('[data-test="mr-admin-save"]').click()
   await expect(a.locator('[data-test="mr-admin-note"]')).toBeVisible({ timeout: 40_000 })
   await expect(sw).toHaveAttribute('aria-checked', 'true')
+  await expect(a.locator('[data-test="mr-admin-learn-day"]')).toHaveValue('30')
   expect((await W.S.api(W.A.token, '/learned/ways')).on).toBe(true)
   await sw.evaluate((e) => e.scrollIntoView({ block: 'center' }))
   await shot(a, 'lw-04-desk-admin')
@@ -230,6 +238,80 @@ test('F-LW-05 영어 화면 · 키보드만으로 배워 두고 저장', async (
   await shot(p, 'lw-05-english-draft', card)
   await p.keyboard.press('Enter')
   await expect(p.getByTestId('learn-saved')).toContainText('Learned', { timeout: 20_000 })
+  expect(p.errors).toEqual([])
+  await p.context().close()
+})
+
+// 배운 방식 하나를 저장까지
+async function learned(p, name, text) {
+  W.draft = { ...GOOD, name }
+  await raised(p, text)
+  await p.getByTestId('learn-make').last().click({ timeout: 20_000 })
+  await p.getByTestId('learn-save').last().click({ timeout: 20_000 })
+  await expect(p.getByTestId('learn-saved').last()).toContainText(name.replace(/ /g, '-'), { timeout: 20_000 })
+}
+const toWay = (_user, ways) => ({ do: 'add', to: [ways.find((x) => x[2] === WAY)[1]], alike: [], why: '같은 종류의 일이에요.' })
+test('F-LW-06 390px · 앞선 사례가 안 되면 바꾸지 않는다. 이미 되는 일은 사례로만 남고, 사례는 보고 지울 수 있다', async ({ browser }) => {
+  test.setTimeout(200_000)
+  const p = await open(browser, PHONE)
+  await learned(p, GOOD.name)
+  const was = (await W.S.api(W.A.token, `/learned/ways/${encodeURIComponent(WAY)}`)).body
+  // 새 사례만 보고 다시 쓴 글: 겹친 행을 빼는 순서가 사라진다
+  W.situation = '여러 시트 모으기 일인데 단위가 다르다'; W.decide = toWay
+  W.caseOver = { must: ['단위를 맞춘다'] }
+  W.draft = { ...GOOD, steps: ['단위를 맞춘다', '표를 붙인다'], check: [], stuck: [] }
+  const words = { '열 이름을': '열 이름', '겹친 행을': '겹친 행', '단위를': '단위를 맞춘다' }
+  W.mark = (must, plan) => Object.entries(words).every(([k, x]) => !must.includes(k) || plan.includes(x))
+  await raised(p, '단위가 다른 시트 둘을 하나로 모아 줘')
+  await p.getByTestId('learn-make').last().click({ timeout: 20_000 })
+  const note = p.getByTestId('learn-noted').last()
+  await expect(note).toHaveAttribute('data-why', 'broken', { timeout: 40_000 })
+  await fits(p); await shot(p, 'lw-06-phone-broken', note)
+  expect((await W.S.api(W.A.token, `/learned/ways/${encodeURIComponent(WAY)}`)).body).toBe(was)
+  // 이미 되는 일
+  W.caseOver = null; W.situation = '여러 시트 모으기 일을 다섯 장으로'; W.draft = GOOD
+  await raised(p, '시트 다섯 장을 모아 줘')
+  await p.getByTestId('learn-make').last().click({ timeout: 20_000 })
+  await expect(p.getByTestId('learn-noted').last()).toHaveAttribute('data-why', 'enough', { timeout: 40_000 })
+  await shot(p, 'lw-06-phone-enough', p.getByTestId('learn-noted').last())
+  expect(W.learnCalls.filter((c) => c.key === 'case').length).toBe(3)
+  await p.locator('[data-testid="learn-card"]').last().locator('.link').click()
+  await p.getByTestId('way-cases').locator('summary').click({ timeout: 10_000 })
+  await expect(p.getByTestId('way-case')).toHaveCount(2)
+  await expect(p.getByTestId('way-case').last()).toContainText('확인에만 씀')
+  await expect(p.getByTestId('ways-today')).toContainText('3/30')
+  await fits(p, '[data-testid="learned-ways"]'); await shot(p, 'lw-06-phone-cases', p.getByTestId('way-cases'))
+  await p.getByTestId('way-case-drop').last().click()
+  await expect(p.getByTestId('way-case')).toHaveCount(1)
+  expect(p.errors).toEqual([])
+  await p.context().close()
+})
+test('F-LW-07 1280px · 자주 함께 쓰는 두 방식에 상위 방식을 제안하고, 만들면 목록에 선다', async ({ browser }) => {
+  test.setTimeout(260_000)
+  const p = await open(browser, DESK)
+  await learned(p, '여러 시트 모으기'); await learned(p, '표로 그림 그리기', '표로 막대 그림을 그려 줘')
+  W.script = async (h) => { await h.way(WAY); await h.way('표로-그림-그리기'); await h.answer('모아서 그렸어요.') }
+  for (let i = 0; i < 3; i++) { await say(p, `이번 달 시트를 모아 그림까지 그려 줘 ${i + 1}`); await expect(p.getByTestId('turn-card')).toHaveCount(0, { timeout: 30_000 }) }
+  W.tie = () => ({ do: 'link', why: '모은 표로 곧바로 그림을 그리는 일이 잦아요.', name: '표 다루기', when: '흩어진 표를 모으거나 표로 그림을 그릴 때', rules: [`표가 여러 장이면 → '${WAY}'`, "표 하나로 그림만 필요하면 → '표로-그림-그리기'", `둘 다면 → '${WAY}' 다음에 '표로-그림-그리기'`] })
+  // 정리가 도는 때(5분마다)를 기다리지 않는다: 같은 서버 코드를 이 회사로 한 번 부른다
+  await W.tidy()
+  await p.reload(); await box(p).waitFor()
+  await expect(p.getByTestId('way-notice').last()).toHaveAttribute('data-kind', 'link', { timeout: 20_000 })
+  await shot(p, 'lw-07-desk-notice', p.getByTestId('way-notice').last())
+  await p.getByTestId('link-open').last().click()
+  const l = p.getByTestId('way-link')
+  await expect(l).toContainText('자주 함께 써요', { timeout: 15_000 })
+  await expect(p.getByTestId('way-link-text')).toContainText('다음에')
+  await shot(p, 'lw-07-desk-link', l)
+  await p.getByTestId('way-link-keep').click()
+  await expect(l).toHaveCount(0, { timeout: 20_000 })
+  await expect(p.locator('[data-way="표-다루기"] [data-testid="way-status"]')).toContainText('상위 방식')
+  await shot(p, 'lw-07-desk-kept', p.locator('[data-way="표-다루기"]'))
+  W.script = async (h) => { await h.way('표-다루기'); await h.way(WAY); await h.answer('모았어요.') }
+  await p.goto('/chat'); await box(p).waitFor()
+  const h = await say(p, '시트만 모아 줘')
+  expect(h.message.indexOf("'표-다루기'")).toBeLessThan(h.message.indexOf(`'${WAY}'`))
+  await expect(p.getByTestId('way-used').last()).toContainText(WAY, { timeout: 20_000 })
   expect(p.errors).toEqual([])
   await p.context().close()
 })

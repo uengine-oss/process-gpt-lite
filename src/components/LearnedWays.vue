@@ -1,6 +1,7 @@
 <script setup>
 // 설정 › 스킬 › 배운 방식 (change learn-from-raised-model, spec learned-ways — server routes/learned.js): the ways this person kept, how often
-// each was used and did it, what a run cost with the higher model and since, its text and versions, and rest · turn on · remove · restore.
+// each was used and did it, what a run cost with the higher model and since, its text and versions, the
+// cases its text is written from, rest · turn on · remove · restore, and a guide suggested above two ways that go together.
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import Icon from './Icon.vue'
@@ -24,15 +25,29 @@ const away = computed(() => ways.value.filter((w) => w.removed))
 const usd = (v) => (v == null ? T('모름', 'unknown') : `$${v < 0.01 ? v.toFixed(4) : v.toFixed(2)}`)
 const known = (w) => w.did + w.missed
 const counts = (w) => (w.used ? [T(`${w.used}번 씀`, `used ${w.used}×`), T(`해냄 ${w.did}`, `done ${w.did}`), T(`못 함 ${w.missed}`, `missed ${w.missed}`), w.unknown ? T(`모름 ${w.unknown}`, `unknown ${w.unknown}`) : '', w.watching ? T(`하루 지켜보는 중 ${w.watching}`, `being watched ${w.watching}`) : ''].filter(Boolean).join(' · ') : T('아직 쓰지 않았어요', 'Not used yet'))
-const status = (w) => (w.shared ? T('회사에 공유함', 'Shared with the company') : w.paused ? T('쉬는 중', 'Resting') : '')
+const status = (w) => (w.shared ? T('회사에 공유함', 'Shared with the company') : w.links ? T('상위 방식', 'Guide') : w.audience === 'members' ? T('구성원과 함께 씀', 'Shared with members') : w.paused ? T('쉬는 중', 'Resting') : '')
 
 async function load() {
   try { data.value = await api('/learned/ways') } catch { data.value = null }
   emit('names', ways.value.map((w) => w.skill))
 }
+const cases = ref(null)
+const readCases = async (w) => { cases.value = null; try { cases.value = await api(`/learned/ways/${encodeURIComponent(w.skill)}/cases`) } catch { cases.value = [] } }
+async function forget(w, k) {
+  if (busy.value) return
+  busy.value = true; err.value = ''
+  try { await api(`/learned/cases/${k.id}`, { method: 'DELETE' }); await Promise.all([readCases(w), load()]) } catch (e) { err.value = e.message } finally { busy.value = false }
+}
+const linkErr = ref('')
+async function tie(l, keep) {
+  if (busy.value) return
+  busy.value = true; linkErr.value = ''
+  try { const r = await api(`/learned/links/${l.id}`, { method: 'POST', body: { keep } }); await load(); if (r.skill) { const w = ways.value.find((x) => x.skill === r.skill); if (w && open.value !== w.skill) show(w) } } catch (e) { linkErr.value = e.message } finally { busy.value = false }
+}
 async function show(w, v = null) {
   err.value = ''
   if (!v && open.value === w.skill) { open.value = ''; return }
+  if (open.value !== w.skill) { cases.value = null; if (w.cases) readCases(w) }
   open.value = w.skill; seen.value = v || w.version; text.value = null
   try { text.value = await api(`/learned/ways/${encodeURIComponent(w.skill)}${v ? `?v=${v}` : ''}`) } catch (e) { err.value = e.message }
 }
@@ -60,8 +75,21 @@ watch(() => route.query.way, follow)
 <template>
   <section v-if="ways.length" class="ways" data-no-i18n data-testid="learned-ways">
     <h3>{{ T('배운 방식', 'Learned ways') }} <small>{{ live.length }}</small></h3>
-    <p class="cap">{{ T(`높은 모델이 해낸 일에서 적어 둔 순서예요. 나만 써요. 아래 횟수는 지난 ${data.days}일이에요.`, `Steps kept from work a higher model finished. Only you use them. Counts are for the last ${data.days} days.`) }}</p>
+    <p class="cap">{{ T(`높은 모델이 해낸 일에서 적어 둔 순서예요. 쓰는 방식은 ${data.today.live}개까지예요. 아래 횟수는 지난 ${data.days}일이에요.`, `Steps kept from work a higher model finished. Up to ${data.today.live} can be in use. Counts are for the last ${data.days} days.`) }}</p>
     <p v-if="!data.on" class="cap" data-testid="ways-off">{{ T('회사에서 배우기를 꺼 두어 지금은 쓰지 않아요.', 'Your company has turned learning off, so they are not used now.') }}</p>
+    <p v-if="data.on" class="cap" data-testid="ways-today">{{ T(`오늘 회사에서 배운 횟수 ${data.today.jobs}/${data.today.limit}번 · 한 번에 모델을 ${data.today.each}번까지 불러요.`, `Learnings in your company today: ${data.today.jobs}/${data.today.limit} · up to ${data.today.each} model calls each.`) }}</p>
+    <article v-for="l in data.links" :key="l.id" class="tie glass" data-testid="way-link">
+      <p><b>{{ T(`「${l.a}」 · 「${l.b}」 두 방식을 자주 함께 써요`, `“${l.a}” and “${l.b}” often go together`) }}</b></p>
+      <p>{{ T('언제 무엇을 쓸지 정하는 상위 방식을 만들어 둘까요? 두 방식의 글은 바뀌지 않아요.', 'Keep a guide for which to use when? The text of both stays the same.') }}</p>
+      <p v-if="l.why" class="fine">{{ l.why }}</p>
+      <pre data-testid="way-link-text">{{ l.name }}
+{{ l.description }}
+
+{{ l.body }}</pre>
+      <p class="fine">{{ T(`내 방식들의 사례 ${l.checked?.cases || 0}건이 맞는 방식으로 이어지는지 확인했어요.`, `Checked that ${l.checked?.cases || 0} case(s) still lead to the right way.`) }}</p>
+      <div class="acts"><button class="act main press" :disabled="busy" data-testid="way-link-keep" @click="tie(l, true)">{{ T('만들기', 'Keep it') }}</button><button class="act press" :disabled="busy" data-testid="way-link-no" @click="tie(l, false)">{{ T('괜찮아요', 'No thanks') }}</button></div>
+      <p v-if="linkErr" class="err" role="alert">{{ linkErr }}</p>
+    </article>
     <div class="list glass">
       <article v-for="w in [...live, ...(removed ? away : [])]" :key="w.skill" :data-way="w.skill" :data-paused="w.paused" :data-removed="w.removed" data-testid="way">
         <button class="top press" :aria-expanded="open === w.skill" @click="show(w)">
@@ -81,6 +109,12 @@ watch(() => route.query.way, follow)
             <button v-for="v in w.versions" :key="v.v" class="chip press" :aria-pressed="seen === v.v" :data-testid="`way-v${v.v}`" @click="show(w, v.v)">{{ T(`${v.v}판`, `v${v.v}`) }}{{ v.v === w.version ? T(' · 쓰는 중', ' · in use') : '' }}</button>
           </div>
           <pre v-if="text" data-testid="way-text">{{ text.body }}</pre>
+          <details v-if="w.cases" class="cases" data-testid="way-cases">
+            <summary>{{ T(`이 방식이 나온 사례 ${w.cases}건`, `${w.cases} case(s) behind this way`) }}</summary>
+            <p class="fine">{{ T('나만 볼 수 있어요. 글을 고칠 때마다 이 사례들이 모두 되는지 확인해요. 답을 지우면 그 사례도 지워져요.', 'Only you can see them. Every change is checked against all of them. Deleting the answer deletes its case.') }}</p>
+            <ul><li v-for="k in cases || []" :key="k.id" data-testid="way-case"><span>{{ k.situation }}<small>{{ T('되어야 하는 것', 'Must hold') }}: {{ k.must.join(' · ') }}{{ k.hidden ? T(' · 확인에만 씀', ' · for checking only') : '' }}</small></span><button class="act press" :disabled="busy" :aria-label="T(`사례 지우기: ${k.situation}`, `Delete case: ${k.situation}`)" data-testid="way-case-drop" @click="forget(w, k)">{{ T('지우기', 'Delete') }}</button></li></ul>
+          </details>
+          <p v-if="w.links" class="fine">{{ T(`「${w.links.join('」 · 「')}」 가운데 언제 무엇을 쓸지 정해요. 하나라도 쉬면 이 안내도 쓰지 않아요.`, `Decides between ${w.links.join(' and ')}. Not used while either rests.`) }}</p>
           <div v-if="!w.shared" class="acts">
             <template v-if="w.removed"><button class="act main press" :disabled="busy" data-testid="way-restore" @click="act(w, 'restore')">{{ T('되살리기', 'Restore') }}</button></template>
             <template v-else>
@@ -121,9 +155,12 @@ dt { font-size: 12.5px; color: var(--text-secondary); } dd { margin: 0; font-siz
 pre { margin: 12px 0 0; padding: 14px; max-height: 320px; overflow: auto; border-radius: 14px; background: var(--cell-bg); font: inherit; font-size: 13.5px; white-space: pre-wrap; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .act { min-height: 44px; padding: 8px 16px; border-radius: 22px; font-size: 14px; color: var(--text-primary); background: var(--button-bg); border: 1px solid var(--hairline); }
-.act.main { background: var(--ink); color: var(--ink-inverse); border-color: transparent; } .act:disabled { opacity: .45; }
+.act.main { flex: none; background: var(--ink); color: var(--ink-inverse); border-color: transparent; } .act:disabled { opacity: .45; }
+summary { min-height: 44px; display: list-item; line-height: 44px; cursor: pointer; } .cases { margin-top: 8px; }
+.cases ul { list-style: none; margin: 6px 0 0; padding: 0; } .cases li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--hairline); } .cases li span { flex: 1; min-width: 0; } .cases small { display: block; font-size: 12.5px; color: var(--text-secondary); } .cases .act { flex: none; }
+.tie { border-radius: 24px; padding: 16px 22px; margin-bottom: 12px; font-size: 14px; line-height: 1.5; } .tie p { margin: 0 0 4px; }
 .more { min-height: 44px; padding: 0 4px; font-size: 14px; color: var(--text-secondary); text-decoration: underline; text-underline-offset: 3px; }
 .none { padding: 16px 0; margin: 0; color: var(--text-secondary); } .err { color: var(--color-error); margin-top: 8px !important; }
-button:focus-visible { outline: 2px solid var(--color-info); outline-offset: 1px; }
+button:focus-visible, summary:focus-visible { outline: 2px solid var(--color-info); outline-offset: 1px; }
 @media (max-width: 480px) { .list { padding: 4px 16px; } }
 </style>

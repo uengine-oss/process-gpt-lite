@@ -204,7 +204,7 @@ const GUIDE = { do: 'link', why: '둘을 늘 이어서 써요', name: '표 다�
 test('LW-51 (다) 함께 불리는 두 방식에 상위 방식을 제안한다. 어느 하나로 이끌지 못하거나 다른 방식의 일을 빼앗으면 내지 않는다', async () => {
   const ways = two(), [a, b] = ways
   const ok = await ST.tie({ a, b, ways, times: 3, known: {} }, { ask: world({ tie: () => GUIDE }).ask })
-  assert.deepEqual([ok.out, ok.fields.name, ok.checked.cases], ['ready', '표 다루기', 5])
+  assert.deepEqual([ok.out, ok.fields.name, ok.checked.cases], ['ready', '표 다루기', 3])
   assert.match(ok.fields.body, /'모으기'[\s\S]*'그리기'/)
   assert.equal((await ST.tie({ a, b, ways, times: 3, known: {} }, { ask: world().ask })).out, 'none')
   const w = world({ tie: () => GUIDE }), steal = async (s, u) => { const r = await w.ask(s, u); return s.startsWith('You choose') && u.includes('\\u0000guide') ? { open: r.open.map(() => 'W4') } : r }

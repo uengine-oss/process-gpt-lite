@@ -272,7 +272,7 @@ export async function tie({ a, b, ways, times, known }, { ask = chatJson } = {})
     const others = ways.flatMap((w) => (w.cases || []).map((c) => ({ ...c, own: w.skill }))), top = '\u0000guide'
     const [inside, was, now] = await Promise.all([pick([rule(a), rule(b)], both, m.ask), pick(ways, others, m.ask), pick([...ways, { skill: top, description: fields.description }], others, m.ask)])
     const lost = [...both.filter((c, k) => inside[k] !== c.own), ...others.filter((c, k) => was[k] === c.own && now[k] !== c.own && !(now[k] === top && [a.skill, b.skill].includes(c.own)))]
-    if (!lost.length) return { out: 'ready', why: line(j.why, 200), fields, checked: { cases: both.length + others.length }, calls: m.calls }
+    if (!lost.length) return { out: 'ready', why: line(j.why, 200), fields, checked: { cases: others.length }, calls: m.calls }
     bad = 'Your last guide was tested, and some earlier cases were led to the wrong way. Draw the line by what the job needs.'
   }
   return { out: 'none', why: '', failed: true, calls: m.calls }
