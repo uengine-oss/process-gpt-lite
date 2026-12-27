@@ -1,8 +1,10 @@
+import { reactive } from 'vue'
 import { defineStore } from 'pinia'
 import { picksBody } from '../projectPick.js'
 import { runner as localRunner, startDesktopRunner, disconnectThis } from '../localRunner.js'
-import { api, stream, events, auth, uploadAttachment, sessionUser } from '../api.js'
-import { newId, retryable, backoff, why, retryWindow, loadUnsent, saveUnsent, forgetAllUnsent, ATTEMPT_MS } from '../sendQueue.js'
+import { api, stream, events, auth, sessionUser } from '../api.js'
+import { newId, retryable, backoff, why, clip, retryWindow, loadUnsent, saveUnsent, forgetAllUnsent, ATTEMPT_MS } from '../sendQueue.js'
+import { attachFile, dropUpload, forgetUpload } from '../attachUpload.js'
 import { BASE } from '../base.js'
 import { forgetPlaces } from '../shareTarget.js'
 import { syncLang, isEnglish } from '../i18n/lang.js'
@@ -87,6 +89,13 @@ const newOpening = () => globalThis.crypto?.randomUUID?.() || `${Date.now().toSt
 
 // an attachment's upload, to stop it (not in the store's state: an AbortController is no data to watch)
 const abortOf = new Map()
+const fileOf = new Map()   // a chip's file while it is not up (attachUpload.js)
+// a chip taken away: its upload stops, and what went up of it is removed
+function stopChip(a) { if (a.state === 'uploading') abortOf.get(a.id)?.abort(); else if (a.state === 'error') forgetUpload(a); abortOf.delete(a.id); fileOf.delete(a.id) }
+const FILES_GONE = '화면을 새로 열어 올리던 파일이 멈췄어요 · 파일을 다시 붙여 주세요(올라간 데부터 이어 올려요)'
+// a kept message's files as chips again; one that never went up says it has to be attached again
+const chipsOf = (u) => [...(u.files || []).map((f) => ({ id: newId(), name: f.name || '파일', size: f.size || 0, state: 'ready', result: f, error: '', job: Promise.resolve(f) })),
+  ...(u.waits || []).map((f) => ({ id: newId(), name: f.name || '파일', size: f.size || 0, state: 'error', result: null, error: '파일을 다시 붙여 주세요', fixed: true, lost: true, job: Promise.resolve() }))]
 
 // reads started early (prefetch) — taken once by the open that needs them
 const pre = new Map()
@@ -380,7 +389,7 @@ export const useApp = defineStore('app', {
       this.me = await api('/me')
       syncLang(this.me)
       // messages a reload or a sign-in left before the server took them: kept, and asked again where they were being
-      this.unsent = loadUnsent(this.me?.user?.id).map((u) => (u.state === 'sending' ? { ...u, state: 'retrying', tries: Math.max(1, u.tries || 0) } : u))
+      this.unsent = loadUnsent(this.me?.user?.id).map((u) => (u.waits?.length ? { ...u, state: 'failed', error: FILES_GONE } : u.state === 'sending' ? { ...u, state: 'retrying', tries: Math.max(1, u.tries || 0) } : u))
       for (const t of new Set(this.unsent.filter((u) => u.state !== 'failed').map((u) => u.threadId))) this.runUnsent(t)
       // in the desktop app: this computer's CLI agents run this person's local steps (src/localRunner.js)
       startDesktopRunner(this.me).catch(() => {})
@@ -968,21 +977,38 @@ export const useApp = defineStore('app', {
     // extra: marks on each (share: the id of a share from another app — components/ShareArrival.vue takes those back for 「다른 곳에」)
     addAttachments(list, extra = {}) {
       for (const file of [...list].slice(0, 10)) {
-        const a = { id: crypto.randomUUID(), name: file.name, size: file.size, state: 'uploading', result: null, error: '', ...extra }
+        // (attached again after the page was opened again: it takes the place of the one that says so, and goes on from its parts)
+        this.attachments = this.attachments.filter((x) => !(x.lost && x.name === file.name && x.size === file.size))
+        // (reactive: it goes on saying how far it is after a message took it — send)
+        const a = reactive({ id: crypto.randomUUID(), name: file.name, size: file.size, state: 'uploading', sent: 0, wait: '', result: null, error: '', ...extra })
+        fileOf.set(a.id, file)
         this.attachments.push(a)
-        // (taken away before it is up — its ×, or a share put somewhere else: the upload stops)
-        const ctl = typeof AbortController === 'function' ? new AbortController() : null
-        abortOf.set(a.id, ctl)
-        a.job = uploadAttachment(file, { signal: ctl?.signal })
-          .then((r) => { const x = this.attachments.find((y) => y.id === a.id); if (x) { x.state = 'ready'; x.result = r } })
-          .catch((e) => { const x = this.attachments.find((y) => y.id === a.id); if (x) { x.state = 'error'; x.error = e.message } })
-          .finally(() => abortOf.delete(a.id))
+        this.uploadChip(a)
       }
     },
-    removeAttachment(id) { this.dropAttachments((a) => a.id === id) },
+    // its upload (src/attachUpload.js); again after a failure (「다시」), it goes on with what the server has
+    // (taken away before it is up — its ×, or a share put somewhere else: the upload stops)
+    uploadChip(a) {
+      const file = fileOf.get(a.id)
+      if (!file) return
+      const ctl = new AbortController()
+      abortOf.set(a.id, ctl)
+      Object.assign(a, { state: 'uploading', wait: '', error: '', fixed: false })
+      a.job = attachFile(file, { signal: ctl.signal, onProgress: (p) => { a.sent = p.sent; a.wait = p.wait } })
+        .then((r) => { a.state = 'ready'; a.result = r; a.wait = ''; fileOf.delete(a.id) })
+        // (fixed: asking again would not change it — over the limit, refused)
+        .catch((e) => { a.state = 'error'; a.wait = ''; a.error = e.message; a.fixed = !!e.final || (e.status >= 400 && e.status < 500) })
+        .finally(() => { if (abortOf.get(a.id) === ctl) abortOf.delete(a.id) })
+    },
+    removeAttachment(id) {
+      // (a long video that is up and not sent: what is kept of it goes too — the server keeps one a message shows)
+      const up = this.attachments.find((a) => a.id === id)?.result?.video
+      this.dropAttachments((a) => a.id === id)
+      if (up) dropUpload(up)
+    },
     // the chips that match go, and their uploads still going stop
     dropAttachments(match) {
-      for (const a of this.attachments.filter(match)) { if (a.state === 'uploading') abortOf.get(a.id)?.abort(); abortOf.delete(a.id) }
+      for (const a of this.attachments.filter(match)) stopChip(a)
       this.attachments = this.attachments.filter((a) => !match(a))
     },
     // dropped files of the app → chips at once, then what each one is (or why it cannot be used) from the server
@@ -1069,8 +1095,10 @@ export const useApp = defineStore('app', {
       if (!attachments) this.attachments = []
       // files dragged onto the composer: only what the composer gave this message (opts.refs, takeFileRefs)
       const refs = Array.isArray(opts.refs) ? opts.refs : []
-      await Promise.all(pending.map((a) => a.job))
+      // (what is not up yet: the message waits for it in the unsent list, said over the box, and is sent once by itself when all of it is up —
+      // runUnsent. One that cannot go up keeps the message here: it is never sent without a file the person attached, unsaid)
       const files = pending.filter((a) => a.result).map((a) => a.result)
+      const waits = pending.filter((a) => !a.result).map((a) => ({ name: a.name, size: a.size }))
       // asked from inside one conversation's view: it continues that conversation — and inside one sub-topic of a project, that
       // sub-topic (server lib/projectTopics.js: the router is not asked)
       const conv = this.convFilter && threadId === this.mainThread?.id ? this.convList.find((c) => c.id === this.convFilter) : null
@@ -1094,10 +1122,11 @@ export const useApp = defineStore('app', {
       const back = takenBack.get(`${key}\n${text}`)
       takenBack.delete(`${key}\n${text}`)
       const again = back && Date.now() - back.at < TAKEN_BACK_MS ? back.id : null
-      const entry = { id: again || newId(), ...(opts.modelRetry ? { modelRetry: opts.modelRetry } : {}), threadId, key, conv: conversation || null, text, context, files, refs, openDoc, agent, fresh: !!opts.fresh, ...(opts.noPc ? { noPc: true } : {}), ...(opts.answers ? { answers: String(opts.answers) } : {}), ...(opts.deeper ? { deeper: String(opts.deeper) } : {}), at: Date.now(), tries: 0 }
+      const entry = { id: again || newId(), ...(opts.modelRetry ? { modelRetry: opts.modelRetry } : {}), threadId, key, conv: conversation || null, text, context, files, ...(waits.length ? { waits } : {}), refs, openDoc, agent, fresh: !!opts.fresh, ...(opts.noPc ? { noPc: true } : {}), ...(opts.answers ? { answers: String(opts.answers) } : {}), ...(opts.deeper ? { deeper: String(opts.deeper) } : {}), at: Date.now(), tries: 0 }
       tookChips.set(entry.id, pending)
       // behind a message of this room not taken yet: it waits its turn (the server answers them in the order they reach it)
       if (this.unsent.some((u) => u.threadId === threadId && u.state !== 'failed')) { this.keepUnsent({ ...entry, state: 'waiting' }); this.runUnsent(threadId); return }
+      if (waits.length) { this.keepUnsent({ ...entry, state: 'uploading' }); this.runUnsent(threadId); return }
       // kept from the first try on (state 'sending' — no line for it): a reload while the first try hangs (a gateway may take 15 – 100 s to
       // give up) does not lose it; at the next start it is sent again under its name
       this.keepUnsent({ ...entry, state: 'sending' })
@@ -1166,12 +1195,13 @@ export const useApp = defineStore('app', {
           if (!u) break
           // (the room's first message still on its first try — send() has it: the ones behind it wait)
           if (u.state === 'sending' && inFlight.has(u.id)) { await sleep(300); continue }
+          if (u.waits?.length) { await this.waitUploads(u); continue }
           if (Date.now() - (u.at || 0) > retryWindow()) { this.failUnsent(u, null, u.error); continue }
           if (u.tries) { u.state = 'retrying'; this.saveUnsent(); await sleep(backoff(u.tries)) }
           // (taken back or put aside meanwhile)
           const now = this.unsent.find((x) => x.id === u.id && x.state !== 'failed')
           if (!now) continue
-          now.state = 'retrying'
+          now.state = now.tries || now.state !== 'sending' ? 'retrying' : 'sending'
           const r = await this.trySend(now)
           if (r.accepted) { tookChips.delete(now.id); continue }
           if (!this.unsent.some((x) => x.id === now.id)) continue
@@ -1181,6 +1211,27 @@ export const useApp = defineStore('app', {
         }
       } finally { working.delete(threadId) }
     },
+    // a message whose files are still going up (send): until all are up — then it is sent, once — or one of them fails
+    async waitUploads(u) {
+      if (u.state !== 'uploading') this.patchUnsent(u.id, { state: 'uploading' })
+      const chips = tookChips.get(u.id) || []
+      const here = () => this.unsent.some((x) => x.id === u.id && x.state === 'uploading')
+      while (here() && chips.some((a) => a.state === 'uploading')) await sleep(200)
+      if (!here()) return
+      const bad = chips.find((a) => !a.result)
+      if (bad || !chips.length) { this.failUnsent(this.unsent.find((x) => x.id === u.id), null, bad ? `첨부 파일을 올리지 못했어요(${clip(bad.name, 24)}) · ${bad.error}` : FILES_GONE); return }
+      // (the time to ask again counts from here — for what waited behind it in this room too)
+      this.unsent = this.unsent.map((x) => (x.id === u.id ? { ...x, files: chips.map((a) => a.result), waits: undefined, state: 'sending', tries: 0, at: Date.now() }
+        : x.threadId === u.threadId && x.state === 'waiting' ? { ...x, at: Date.now() } : x))
+      this.saveUnsent()
+    },
+    // how far a waiting message's files are → {sent, size, wait}
+    unsentUpload(id) {
+      const chips = tookChips.get(id) || []
+      return { sent: chips.reduce((n, a) => n + (a.result ? a.size : a.sent || 0), 0), size: chips.reduce((n, a) => n + a.size, 0), wait: chips.find((a) => a.wait)?.wait || '' }
+    },
+    // can 「다시 보내기」 do it: not when a file it needs is not on this page any more (a reload), or would be refused again
+    canRetryUnsent(u) { return !u.waits?.length || !!tookChips.get(u.id)?.every((a) => a.result || !a.fixed) },
     // Sent from a page still open on a conversation that has since moved into a project (409 moved — server lib/conversationMove.js): not a
     // failure to keep here — the page goes to the project's conversation with the words back in its composer (MainView, this.followPlace)
     // (PR #125 review 10)
@@ -1193,7 +1244,7 @@ export const useApp = defineStore('app', {
       const chips = []
       const refs = []
       for (const x of list) {
-        chips.push(...(tookChips.get(x.id) || (x.files || []).map((f) => ({ id: newId(), name: f.name || '파일', size: f.size || 0, state: 'ready', result: f, error: '', job: Promise.resolve(f) }))))
+        chips.push(...(tookChips.get(x.id) || chipsOf(x)))
         refs.push(...(x.refs || []))
         tookChips.delete(x.id)
       }
@@ -1232,7 +1283,7 @@ export const useApp = defineStore('app', {
       this.saveUnsent()
       this.dropLocalCopy(u)
       takenBack.set(`${u.key}\n${u.text}`, { id: u.id, at: Date.now() })
-      const chips = tookChips.get(id) || (u.files || []).map((f) => ({ id: newId(), name: f.name || '파일', size: f.size || 0, state: 'ready', result: f, error: '', job: Promise.resolve(f) }))
+      const chips = tookChips.get(id) || chipsOf(u)
       tookChips.delete(id)
       if (chips.length) this.attachments = [...this.attachments, ...chips.filter((a) => !this.attachments.some((b) => b.id === a.id))]
       if (u.refs?.length) this.addFileRefs(u.refs)
@@ -1242,11 +1293,13 @@ export const useApp = defineStore('app', {
     retryUnsent(id) {
       const u = this.unsent.find((x) => x.id === id)
       if (!u) return
-      this.patchUnsent(id, { state: 'retrying', tries: 0, at: Date.now(), error: '' })
+      // (files that did not go up: they go on from where they were cut, and the message waits for them again)
+      if (u.waits?.length) for (const a of tookChips.get(id) || []) if (a.state === 'error') this.uploadChip(a)
+      this.patchUnsent(id, { state: u.waits?.length ? 'uploading' : 'retrying', tries: 0, at: Date.now(), error: '' })
       this.runUnsent(u.threadId)
     },
     // 지우기: the message is let go (its words are not kept anywhere any more)
-    forgetUnsent(id) { tookChips.delete(id); this.dropUnsent(id) },
+    forgetUnsent(id) { for (const a of tookChips.get(id) || []) stopChip(a); tookChips.delete(id); this.dropUnsent(id) },
     // the key of the conversation the composer writes into now (as send() works it out): a message kept for it is given back here only
     composerKey(threadId = this.activeId) {
       const conv = this.convFilter && threadId === this.mainThread?.id ? this.convFilter

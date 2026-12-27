@@ -277,6 +277,10 @@ const kb = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)}MB` : `${Math.max(1
 // an empty box by itself (said once); a box with words in it is never written over — its line keeps the message until the person picks.
 const lines = computed(() => (props.overlay ? [] : app.unsent.filter((u) => u.threadId === app.activeId && u.state !== 'sending')))
 const backNote = ref('')
+// how far a file has gone up — a chip's, or a waiting message's files together (src/attachUpload.js)
+const pct = (x) => Math.min(99, Math.floor(((x.sent || 0) / Math.max(1, x.size)) * 100))
+const goes = (x) => (x.wait === 'offline' ? `인터넷 연결을 기다려요 · ${pct(x)}%` : x.wait === 'retry' ? `끊긴 데부터 다시 잇는 중 · ${pct(x)}%`
+  : x.size && x.sent >= x.size ? '마무리하는 중…' : x.size > 4 * 1048576 ? `${pct(x)}% · ${kb(x.sent || 0)} / ${kb(x.size)}` : '올리는 중…')
 function intoBox(id) {
   const back = app.takeBackUnsent(id)
   if (!back?.text) return
@@ -303,6 +307,9 @@ async function submit() {
   const v = text.value.trim() || (app.panelMode ? suggestions[si.value].t : '')
   const fchip = folderChips.value[0]
   if (!v && !app.attachments.length && !app.fileRefs.some((r) => !r.error) && !fchip) return
+  // a file that did not go up: said, and nothing is sent without it — the person tries it again or takes it off
+  // (words to a person picked with @ carry no attachment: they go, and the chip stays)
+  if (app.attachments.some((a) => a.state === 'error') && !tm.chips.value.length) { app.notice = { text: '올리지 못한 첨부가 있어 보내지 않았어요. 「다시」를 누르거나 ×로 뺀 뒤 보내 주세요.' }; return }
   if (retryJob.value) {
     if (!retryHere.value || !retryPolicy.value?.enabled || !v || v.length > 4000 || fchip || app.attachments.length
       || app.fileRefs.length || tm.chips.value.length || app.mentions.length || app.docSelChip || app.officeDoc) {
@@ -405,12 +412,13 @@ defineExpose({ focus: () => ta.value?.focus() })
     <p v-for="u in lines" :key="u.id" class="sendissue" :class="u.state" role="status" data-test="send-issue" :data-state="u.state" :data-id="u.id">
       <Icon :name="u.state === 'failed' ? 'alert' : 'refresh'" :size="14" />
       <span v-if="u.state === 'retrying'" class="shimmer-text">서버가 잠시 응답하지 않아 다시 보내는 중이에요 · {{ u.tries }}번째</span>
+      <span v-else-if="u.state === 'uploading'" data-test="send-waits-upload"><span>첨부를 다 올리면 저절로 보내요</span> · <span>{{ goes(app.unsentUpload(u.id)) }}</span></span>
       <span v-else-if="u.state === 'waiting'">앞의 메시지를 보낸 뒤 보내요</span>
       <span v-else>보내지 못했어요 — {{ u.error }}</span>
-      <span class="said">「{{ clipText(u.text) }}」</span>
+      <span v-if="u.text" class="said">「{{ clipText(u.text) }}」</span>
       <span class="acts">
         <template v-if="u.state === 'failed'">
-          <button class="press" data-test="send-issue-retry" @click="app.retryUnsent(u.id)">다시 보내기</button>
+          <button v-if="app.canRetryUnsent(u)" class="press" data-test="send-issue-retry" @click="app.retryUnsent(u.id)">다시 보내기</button>
           <button class="press" data-test="send-issue-take" @click="intoBox(u.id)">입력창에 넣기</button>
           <button class="press" data-test="send-issue-forget" @click="app.forgetUnsent(u.id)">지우기</button>
         </template>
@@ -436,8 +444,10 @@ defineExpose({ focus: () => ta.value?.focus() })
     <div v-if="app.attachments.length" class="atts">
       <span v-for="a in app.attachments" :key="a.id" class="att glass-thin" :class="a.state" data-test="chat-attachment" :data-file="a.name" :data-state="a.state">
         <Icon name="doc" :size="14" /> <b>{{ a.name }}</b>
-        <small>{{ a.state === 'uploading' ? '올리는 중…' : a.state === 'error' ? a.error : kb(a.size) }}</small>
+        <small data-test="chat-attachment-state">{{ a.state === 'uploading' ? goes(a) : a.state === 'error' ? a.error : kb(a.size) }}</small>
+        <button v-if="a.state === 'error' && !a.fixed" class="again press" data-test="chat-attachment-again" @click="app.uploadChip(a)">다시</button>
         <button class="x" aria-label="빼기" @click="app.removeAttachment(a.id)">×</button>
+        <i v-if="a.state === 'uploading' && a.size > 4 * 1048576" class="bar" role="progressbar" :aria-valuenow="pct(a)" aria-valuemin="0" aria-valuemax="100" :style="{ width: `${pct(a)}%` }" />
       </span>
     </div>
     <!-- files dragged in: what the next message is about (refused ones say why) -->
@@ -587,10 +597,15 @@ textarea::placeholder { color: var(--text-secondary); transition: opacity .3s; }
 .label { position: absolute; bottom: 62px; left: 0; right: 0; text-align: center; font-size: 17px; color: var(--text-secondary); }
 .icons { display: flex; padding: 12px 0 12px 12px; }
 .atts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
-.att { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 32px; padding: 0 6px 0 12px; border-radius: 16px; font-size: 13px; color: var(--text-primary); }
+.att { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 32px; padding: 0 6px 0 12px; border-radius: 16px; font-size: 13px; color: var(--text-primary); }
 .att b { font-weight: 500; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .att small { color: var(--text-secondary); }
-.att.uploading small { color: #2a78d6; } .att.error small { color: #c62828; }
+.att > :deep(svg), .att .x { flex: none; }
+.att small { min-width: 0; font-variant-numeric: tabular-nums; }
+.att.uploading small { color: #2a78d6; } .att.error small { color: #c62828; padding: 6px 0; line-height: 1.4; }
+.att.error b { flex: 0 1 auto; min-width: 60px; }
+.att .bar { position: absolute; left: 0; bottom: 0; height: 2px; background: #2a78d6; transition: width .3s linear; }
+.att .again { flex: none; height: 24px; padding: 0 10px; border-radius: 9999px; font-size: 12px; color: var(--text-primary); border: 1px solid var(--hairline); }
 .att .x { width: 22px; height: 22px; border-radius: 11px; color: var(--text-secondary); font-size: 16px; line-height: 20px; }
 .frefs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
 .fref { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; height: 34px; padding: 0 6px 0 4px; border-radius: 17px; font-size: 13px; color: var(--text-primary);

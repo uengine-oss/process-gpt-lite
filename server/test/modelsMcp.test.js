@@ -92,13 +92,13 @@ test('TA-M-01 pgpt-models 는 기본 도구이고, 첫 도구는 transcribe_audi
   assert.deepEqual(LITE_TOOL_SERVERS.find((t) => t.key === 'models'), { key: 'models', paths: ['models'], server: 'pgpt-models' })
   const r = await rpc('tools/list', {})
   const tools = r.result.tools
-  assert.deepEqual(tools.map((t) => t.name), ['transcribe_audio'])
+  assert.deepEqual(tools.map((t) => t.name), ['transcribe_audio', 'read_video'])
   const t = tools[0]
   assert.match(t.description, /설치하거나 내려받지 마세요/)
   assert.match(t.description, /「첨부 파일」/)
   assert.deepEqual(Object.keys(t.inputSchema.properties).sort(), ['file', 'folder', 'language', 'path'])
   // the table more kinds go into: what it is, LiteLLM's path, the settings that point at it (the existing ones), whether it is set up
-  assert.deepEqual(M.MODEL_KINDS.map((k) => [k.kind, k.endpoint, k.tool.name]), [['transcription', '/audio/transcriptions', 'transcribe_audio']])
+  assert.deepEqual(M.MODEL_KINDS.map((k) => [k.kind, k.endpoint, k.tool.name]), [['transcription', '/audio/transcriptions', 'transcribe_audio'], ['video', '/chat/completions', 'read_video']])
   assert.deepEqual(M.MODEL_KINDS[0].settings, ['PRO_TRANSCRIBE_BASE_URL', 'PRO_TRANSCRIBE_API_KEY', 'PRO_TRANSCRIBE_MODEL', 'PRO_TRANSCRIBE_FALLBACK_MODEL'])
   assert.equal(M.MODEL_KINDS[0].ready(), true)
 })

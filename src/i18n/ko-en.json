@@ -6026,7 +6026,6 @@
   "그대로 내기": "Hand it in as it is",
   "내용이 바뀌었어요 — 결정 단추를 다시 누르면 새 내용으로 확인해요.": "The content changed — press the decision again to check the new words.",
   "내용을 적어 주세요 — 적은 내용이 첫 단계의 결과가 돼요.": "Write something — it becomes the result of the first step.",
-  "첫 단계는 에이전트가 해요. 적은 내용을 읽고 시작해요.": "An agent does the first step. It reads what you write and starts.",
   "첫 단계에 적을 내용이에요. 시작하면 첫 단계가 이 내용을 담고 열려요.": "This is for the first step. It opens with what you write here.",
   "적은 내용이 첫 단계의 결과가 돼요. 시작하면 바로 다음 단계로 넘어가요.": "What you write becomes the result of the first step. Starting moves the case straight to the next one.",
   "낼 때 AI가 확인해요 — 직접 체크해도 돼요": "AI checks these when you hand it in — you can tick them yourself too",
@@ -6046,9 +6045,25 @@
   "— 아직 어느 건도 지나지 않았어요.": "— no case has passed here yet.",
   "이은 단계": "Linked step",
   "건이 지나간 단계": "Steps cases passed",
-  "」에서 끝난 단계의 값이 테이블에 들어오지 않고 있어요.": "” has finished steps whose values are not reaching a table."
+  "」에서 끝난 단계의 값이 테이블에 들어오지 않고 있어요.": "” has finished steps whose values are not reaching a table.",
+  "마무리하는 중…": "Finishing…",
+  "빈 파일이라 올릴 수 없어요": "It's an empty file, so it can't be uploaded",
+  "첨부를 다 올리면 저절로 보내요": "Sends by itself once the attachment is up",
+  "올리지 못한 첨부가 있어 보내지 않았어요. 「다시」를 누르거나 ×로 뺀 뒤 보내 주세요.": "Not sent: an attachment didn't upload. Press “Again” or take it off with ×, then send.",
+  "연결이 자꾸 끊겨 멈췄어요": "Stopped: the connection kept dropping",
+  "로그인이 끝났어요. 다시 로그인해 주세요": "Your sign-in ended. Please sign in again",
+  "파일을 다시 붙여 주세요": "Attach the file again",
+  "화면을 새로 열어 올리던 파일이 멈췄어요 · 파일을 다시 붙여 주세요(올라간 데부터 이어 올려요)": "The upload stopped when the page was opened again · attach the file again (it goes on from where it was)"
  },
  "patterns": [
+  [
+   "{0}MB예요. 영상 · 녹음은 300MB까지 올릴 수 있어요(휴대폰 화면 녹화로 8~13분). 나누어 녹화하거나 짧게 잘라 주세요",
+   "{0} MB. Videos and recordings can be up to 300 MB (8–13 minutes of phone screen recording). Record it in pieces or trim it"
+  ],
+  [
+   "{0}MB예요. 저장소가 파일 하나로 받는 크기라서 문서 · 사진은 50MB까지 올릴 수 있어요",
+   "{0} MB. Documents and photos can be up to 50 MB, the size storage takes as one file"
+  ],
   [
    "{0} 전에 버렸어요. 앞 단계 산출물은 볼 수 있지만, 다시 진행 · 피드백은 하지 않아요.",
    "Discarded {0} ago. You can still see the earlier steps’ outputs, but it is not moved on and takes no feedback."
@@ -6074,8 +6089,20 @@
    "Waiting for “{0}”, running alongside."
   ],
   [
+   "첨부 파일을 올리지 못했어요({0}) · {1}",
+   "The attachment didn't upload ({0}) · {1}"
+  ],
+  [
    "{0} 전 · 아래 출력에 채워 두었어요",
    "{0} ago · filled into the output below"
+  ],
+  [
+   "끊긴 데부터 다시 잇는 중 · {0}%",
+   "Reconnecting from where it was cut · {0}%"
+  ],
+  [
+   "인터넷 연결을 기다려요 · {0}%",
+   "Waiting for the internet · {0}%"
   ],
   [
    "「{0}」으로 내기 → 다음 단계",
@@ -13519,6 +13546,11 @@
    ".dv",
    "되돌리는 중…",
    "Undoing…"
+  ],
+  [
+   ".att",
+   "다시",
+   "Again"
   ]
  ],
  "따로 관리되는 폴더 · 링크 · git 제어 파일": "Folders managed on their own · links · git control files",

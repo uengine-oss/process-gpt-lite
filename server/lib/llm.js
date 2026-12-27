@@ -128,6 +128,8 @@ export async function chat({ messages, tools, toolChoice, model, json, schema, t
   // why the answer ended ("length" = cut off at max_tokens — a reasoning model counts its thinking in
   // it), for callers that parse it
   Object.defineProperty(msg, 'finish', { value: data.choices[0].finish_reason || null, enumerable: false })
+  // what it cost (prompt_tokens · completion_tokens), for a caller that keeps an eye on it (lib/videoRead.js)
+  Object.defineProperty(msg, 'usage', { value: data.usage || null, enumerable: false })
   return msg
 }
 

@@ -266,7 +266,10 @@ export function begin({ turn, userId, threadId, msgId, text, files = [], open = 
   return v
 }
 
+// (text may still be on its way — a message of a video only: lib/videoRead.js; null: there is nothing to plan)
 async function runFront(v, text, files, open = null) {
+  text = await text
+  if (!text || v.ended) return null
   const [rows, tasks, room] = await Promise.all([history(v.threadId, 6).catch(() => []), taskCards(v.threadId), projectPlanOf(v)])
   // (the message itself is the last row: it is given as the message now; the rows written for a mail follow-up's turn stay that
   // conversation's own — lib/followConv.js withoutFollow)
