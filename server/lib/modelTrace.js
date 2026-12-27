@@ -329,10 +329,10 @@ async function writeWords(rows) {
     for (const k of prompts.keys()) seenPrompts.set(k, today)
   }
   const bodies = rows.filter((s) => s.kept?.until && s.body).map((s) => ({ t: s.tenant, r: s.run, s: s.id, u: s.user, h: String(s.thread), at: new Date(s.at).toISOString(), e: new Date(s.kept.until).toISOString(), b: JSON.stringify(bodyDoc(s.body)) }))
-  // (only where the person still has it on, the room is still there and nothing was deleted in it since the call began)
+  // (only where the person still has it on — as it is now, not as remembered —, the room is still there and nothing was deleted in it since the call began)
   if (bodies.length) await qQuick(`insert into pro_model_bodies (tenant_id, run_id, span_id, user_id, thread_id, at, expires_at, body)
-    select x.t, x.r, x.s, x.u, x.h, x.at, x.e, x.b from jsonb_to_recordset($1::jsonb) as x(t text, r text, s text, u text, h text, at timestamptz, e timestamptz, b text)
-    join pro_model_trace_people p on p.tenant_id = x.t and p.user_id = x.u where exists (select 1 from pro_threads h where h.id::text = x.h)
+    select x.t, x.r, x.s, x.u, x.h, x.at, least(x.e, x.at + p.days * interval '1 day'), x.b from jsonb_to_recordset($1::jsonb) as x(t text, r text, s text, u text, h text, at timestamptz, e timestamptz, b text)
+    join pro_model_trace_people p on p.tenant_id = x.t and p.user_id = x.u and p.since <= x.at and ${ADMIN} where exists (select 1 from pro_threads h where h.id::text = x.h)
       and not exists (select 1 from pro_model_trace_sweeps w where w.kind = 'room:' || x.h and w.at >= x.at) on conflict do nothing`, [JSON.stringify(bodies)])
 }
 

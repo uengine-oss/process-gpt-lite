@@ -138,6 +138,23 @@ revoke all on function pro_model_bodies_left() from public;
 drop trigger if exists pro_model_bodies_left on pro_messages;
 create trigger pro_model_bodies_left after update of thread_id on pro_messages for each row
   when (old.thread_id is distinct from new.thread_id and old.role = 'user') execute function pro_model_bodies_left();
+-- 프로젝트는 메시지를 옮기지 않고 방의 종류만 바꿔 휴지통으로 간다(lib/roomTrash.js).
+create or replace function pro_model_bodies_trashed() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  begin
+    update pro_model_bodies set body = null where body is not null and thread_id = new.id::text;
+    if exists (select 1 from pro_model_trace_people) then
+      insert into pro_model_trace_sweeps (kind, at) values ('room:' || new.id, clock_timestamp()) on conflict (kind) do update set at = excluded.at;
+    end if;
+  exception when others then
+    raise warning 'pro_model_bodies_trashed: %', sqlerrm;
+  end;
+  return null;
+end $$;
+revoke all on function pro_model_bodies_trashed() from public;
+drop trigger if exists pro_model_bodies_trashed on pro_threads;
+create trigger pro_model_bodies_trashed after update of kind on pro_threads for each row
+  when (old.kind is distinct from new.kind and new.kind = 'project_trash') execute function pro_model_bodies_trashed();
 
 do $$
 declare t text;
