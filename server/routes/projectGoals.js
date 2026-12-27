@@ -7,7 +7,7 @@ import * as J from '../lib/projectGoalJobs.js'
 
 const send = (res, p) => p.then((x) => res.json(x)).catch((e) => {
   if (!e.status) console.warn('[goals]', e.stack || e.message)
-  res.status(e.status || 500).json({ error: e.message, ...(e.code ? { code: e.code } : {}), ...(e.retryAfter ? { retryAfter: e.retryAfter } : {}) })
+  res.status(e.status || 500).json({ error: e.message, ...(e.code ? { code: e.code } : {}), ...(e.retryAfter ? { retryAfter: e.retryAfter } : {}), ...(typeof e.purpose === 'string' ? { purpose: e.purpose } : {}) })
 })
 
 export function projectGoalRoutes(auth) {

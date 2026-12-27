@@ -24,6 +24,24 @@
 - 첫 화면이 질문이 아니라 채워진 초안이다: 목적 · 목표 · 성공 기준마다 어디서 가져왔는지 붙는다. 근거가 없는 것은 비워 두고 그것만 묻는다.
 - 대화뿐 아니라 산출물, 프로젝트 원칙, 마일스톤도 읽는다. 사람이 확인하기 전에는 저장하지 않는다.
 
+- **BREAKING**: 화면이 부르던 `POST /api/threads/:id/goals/interview` · `/goals/draft` 를 없애고 `POST · GET /api/threads/:id/goals/job` 으로 바꾼다. 열려 있던 옛 화면은 새로 고쳐야 한다.
+- 목표와 함께 적는 목적은 프로젝트 원칙에 저장한다. 그사이 바뀐 목적은 말없이 덮어쓰지 않는다.
+
+## Capabilities
+
+### Modified Capabilities
+
+- `project-goals`: 첫 화면(채운 초안) · 뒤에서 이어지는 읽기와 쓰기 · 실패의 까닭 · 차례 · 읽는 범위
+- `project-room`: 프로젝트 원칙의 목적은 「목표 정하기」에서도 저장됨
+- `llm-usage-tags`: 일 이름에 `goals_draft` 를 더함
+
+## Impact
+
+- API: 위의 `goals/job`, `PUT /api/threads/:id/goals` 에 `purposeWas` 와 409 `purpose_changed`
+- 화면: 「목표 정하기」 창, 프로젝트 패널의 「목표」
+- 운영: SQL `098_project_goal_jobs.sql` 이 먼저. 스킬 `project-goals` 에 첫 초안의 프롬프트와 한도가 늘어남
+- 모델 호출: 전과 같이 두 번(빠른 실패 때 한 번 더). 새 환경 변수 없음
+
 ## 범위 밖
 
 - 목표의 구조나 목표 맞추기 판단을 바꾸는 일

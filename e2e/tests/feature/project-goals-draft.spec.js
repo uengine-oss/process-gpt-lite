@@ -5,6 +5,7 @@
 //   F-PGO-17 실패: 까닭을 말하고 「다시 하기」로 이어짐
 //   F-PGO-18 창을 닫고 새로 고쳐도 이어짐: 패널에 「준비하고 있어요」 → 「준비됐어요」 → 그대로 열림, 적던 글도 남음(같은 화면 안에서)
 //   F-PGO-19 휴대폰 390 · 밤 테마 · 영어: 옆으로 넘치지 않음 · 한국어 화면 글자가 남지 않음
+//   F-PGO-20 차례를 기다림(한 사람은 동시에 둘) · 확인하는 사이 원칙의 목적이 바뀜: 덮어쓰지 않고 알린 뒤 다시 누르면 저장
 // 자기 스택(lib/localStack.js)과 그 앞의 대역 앞단: FRONT_MS 안에 답이 시작되지 않으면 504, 서버의 502 는 몸을 제 오류 페이지로 바꾼다(실제 앞단이 하는 일, 시간만 짧게).
 // 대역: 앞단 · 모델 · deepagents. 진짜: BFF · DB · 저장소의 파일 읽기 · Vite · 화면. 자료는 server/eval/goalsStart/room.mjs 의 지어낸 프로젝트.
 //   cd e2e && ~/.claude/tools/lite/reclock.sh run goals-draft -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-goals-draft.spec.js
@@ -37,10 +38,10 @@ const ask4 = () => ({ questions: ['goal', 'decider', 'milestone', 'way'].map((id
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms))
 async function answer(b) {
   const [sys = '', user = ''] = (b.messages || []).map((m) => (typeof m.content === 'string' ? m.content : ''))
-  const kind = [['start', '한 프로젝트에 쌓인 자료를 읽고', first], ['start', 'Read the material gathered in one project', first], ['draft', '인터뷰에서 한 답을 읽고', draft], ['interview', '프로젝트 주인에게 물을 질문', ask4]].find(([, w]) => sys.includes(w))
+  const kind = [['start', '한 프로젝트에 쌓인 자료를 읽고', first], ['start', 'Read what has piled up in one project', first], ['draft', '인터뷰에서 한 답을 읽고', draft], ['draft', "Read a project's material and the owner's interview answers", draft], ['interview', '프로젝트 주인에게 물을 질문', ask4]].find(([, w]) => sys.includes(w))
   if (!kind) return b.response_format ? '{"found": false}' : 'OK'
   model.calls.push(kind[0])
-  await sleep(model.ms)
+  for (const t = Date.now(); Date.now() - t < model.ms;) await sleep(50)   // (made shorter meanwhile: it answers then)
   if (model.fail > 0) { model.fail -= 1; return null }
   return JSON.stringify(kind[2](user))
 }
@@ -91,7 +92,8 @@ test.beforeAll(async ({ browser }) => {
   await w.locator('[data-test="chat-composer"]').first().waitFor({ timeout: 300_000 }).catch(() => {})
   await w.context().close()
 })
-test.beforeEach(() => { Object.assign(model, { ms: 0, fail: 0 }) })
+// (one person's ten an hour is another test's: PGS-I-04 — here each starts from none)
+test.beforeEach(async () => { Object.assign(model, { ms: 0, fail: 0 }); await S.q('delete from pro_project_call_log where tenant_id=$1', [TENANT]) })
 test.afterAll(async () => {
   for (const s of servers) { s.closeAllConnections?.(); await new Promise((ok) => s.close(ok)) }
   if (!S) return
@@ -166,6 +168,11 @@ test('F-PGO-16 모델이 오래 걸려도 근거가 붙은 첫 초안이 온다 
   await shot(p, 'f-pgo-16-recap')
   await T(p, 'goals-prev').click()
   await expect(T(p, 'first-purpose-text')).toHaveValue('고객이 하루 안에 견적을 받게 한다')
+  // changed once more, and the window closed: still there
+  await T(p, 'first-ask-text').last().fill('매주 월요일에 봐요')
+  await p.keyboard.press('Escape')
+  await (await group(p)).locator('[data-test="goals-job"]').click()
+  await expect(T(p, 'first-ask-text').last()).toHaveValue('매주 월요일에 봐요')
   await T(p, 'goals-make').click()
   await expect(T(p, 'recap-goal')).toHaveCount(3, { timeout: 30_000 })
   await T(p, 'goals-keep').click()
@@ -182,6 +189,22 @@ test('F-PGO-17 실패하면 까닭을 말하고 다시 할 수 있다', async ({
   await expect(T(p, 'goals-fail')).toHaveText('AI가 지금 답하지 못했어요.')
   await shot(p, 'f-pgo-17-fail')
   model.fail = 0
+  await T(p, 'goals-again').click()
+  await expect(T(p, 'first-goal')).toHaveCount(3)
+  // it fails with the window closed: the panel says so, and opened it says why — not read again unasked
+  Object.assign(model, { ms: 1500, fail: 9 })
+  await T(p, 'goals-reread').click()
+  await expect(T(p, 'goals-wait')).toBeVisible()
+  await T(p, 'goals-stop').click()
+  const job = (await group(p)).locator('[data-test="goals-job"]')
+  await expect(job).toHaveAttribute('data-status', 'failed', { timeout: 30_000 })
+  await expect(job).toContainText('목표 초안을 만들지 못했어요')
+  await shot(p, 'f-pgo-17-closed')
+  const n = model.calls.length
+  await job.click()
+  await expect(T(p, 'goals-fail')).toHaveText('AI가 지금 답하지 못했어요.')
+  expect(model.calls.length).toBe(n)
+  Object.assign(model, { ms: 0, fail: 0 })
   await T(p, 'goals-again').click()
   await expect(T(p, 'first-goal')).toHaveCount(3)
   // the putting in order fails too: what was written stays
@@ -215,6 +238,13 @@ test('F-PGO-18 창을 닫고 새로 고쳐도 이어진다', async ({ browser })
   await expect(T(p, 'goals-first')).toHaveCount(0)
   await (await group(p)).locator('[data-test="goals-job"]').click()
   await expect(T(p, 'first-ask-text').last()).toHaveValue('매주 봐요')
+  // read again, refused: what was written is still here
+  await p.route('**/goals/job', (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: '한 시간에 10번까지 할 수 있어요.', code: 'limit' }) }) : r.continue()))
+  await T(p, 'goals-reread').click()
+  await expect(T(p, 'goals-fail')).toContainText('한 시간에 10번까지')
+  await p.unroute('**/goals/job')
+  await T(p, 'goals-again').click()
+  await expect(T(p, 'first-ask-text').last()).toHaveValue('매주 봐요')
   // read again: asked anew
   await T(p, 'goals-reread').click()
   await expect(T(p, 'goals-wait')).toBeVisible()
@@ -246,5 +276,45 @@ test('F-PGO-19 휴대폰 · 밤 테마 · 영어', async ({ browser }) => {
   expect(left).toEqual([])
   await expect(T(en, 'goals-source').first()).toContainText('From the chat')
   await shot(en, 'f-pgo-19-english')
+  // (the parts' names too, read in Korean before: not among the project's own words)
+  expect(await T(en, 'first-ask').locator('h4').allTextContents()).toEqual(expect.not.arrayContaining([expect.stringMatching(/[가-힣]/)]))
+  // read anew in English: the English prompt's own answer comes through
+  const n = model.calls.length
+  await T(en, 'goals-reread').click()
+  await expect.poll(() => model.calls.length).toBe(n + 1)
+  await expect(T(en, 'first-goal')).toHaveCount(3)
+  // put in order in English, looked over in Korean
+  await T(en, 'goals-make').click()
+  await expect(T(en, 'recap-goal')).toHaveCount(3)
+  expect((await T(en, 'recap-wire').locator('dt').allTextContents()).join()).not.toMatch(/[가-힣]/)
+  await d.reload()
+  await (await panel(d, id)).locator('[data-test="goals-job"]').click()
+  await expect(T(d, 'recap-wire').first().locator('dt')).toHaveText(/[가-힣]/)
   expect([...p.errors, ...d.errors, ...en.errors]).toEqual([])
+})
+
+test('F-PGO-20 차례를 기다린다 · 그사이 바뀐 목적은 알린 뒤에 바꾼다', async ({ browser }) => {
+  const [a, b, id] = [await room('먼저 읽는 하나'), await room('먼저 읽는 둘'), await room('셋째 프로젝트')], p = await open(browser, DESK)
+  await S.api(OWNER.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } })   // (the English screen before this one kept its own)
+  model.ms = 90_000   // (until the turn has been seen)
+  for (const x of [a, b]) await S.api(OWNER.token, `/threads/${x}/goals/job`, { method: 'POST', body: { kind: 'start' } })
+  await begin(await panel(p, id))
+  await expect(T(p, 'goals-step')).toHaveText(['차례를 기다리고 있어요. 앞의 초안이 끝나면 시작해요'])
+  await shot(p, 'f-pgo-20-turn')
+  model.ms = 0
+  await expect(T(p, 'first-goal')).toHaveCount(3, { timeout: 40_000 })
+  await T(p, 'goals-make').click()
+  await expect(T(p, 'recap-goal')).toHaveCount(3, { timeout: 30_000 })
+  await expect(T(p, 'recap-shown-only')).toHaveCount(0)
+  const intent = async () => (await S.api(OWNER.token, `/threads/${id}/note`)).note.intent
+  await S.api(OWNER.token, `/threads/${id}/note`, { method: 'PUT', body: { note: { intent: '다른 화면에서 고친 목적' } } })
+  await T(p, 'goals-keep').click()
+  await expect(T(p, 'goals-save-error')).toContainText('「다른 화면에서 고친 목적」')
+  await shot(p, 'f-pgo-20-purpose')
+  expect((await goals(id)).goals || []).toEqual([])
+  expect(await intent()).toBe('다른 화면에서 고친 목적')
+  await T(p, 'goals-keep').click()
+  await expect(T(p, 'goals-abacus')).toBeVisible()
+  expect(await intent()).toBe('고객이 견적을 기다리지 않게 한다')
+  expect(p.errors).toEqual([])
 })

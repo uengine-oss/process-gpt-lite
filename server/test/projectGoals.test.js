@@ -244,3 +244,12 @@ test('PG-U-12 규칙은 스킬에, 판단은 모델에', async () => {
   assert.ok(a[1].q.includes('팀이 어떻게 일할지'))
   assert.equal(PMS.isDay(PMS.today()), true)
 })
+
+test('PG-U-16 첫 초안이 읽는 파일: 대화의 파일과 폴더의 파일을 함께 새것부터, 이름마다 가장 새것 하나', async () => {
+  const { newestFiles } = await import('../lib/projectGoalStart.js'), day = (n) => new Date(Date.UTC(2026, 11, n)).toISOString()
+  const old = Array.from({ length: 12 }, (_, i) => ({ name: `가${i}.md`, from: 'folder', mtime: day(1) }))
+  const got = newestFiles([{ name: '계획.docx', from: 'artifact', at: day(5), id: 'card' }, { name: '회의.md', from: 'artifact', at: day(3) }, { name: '남의 것.md', from: 'share' }, ...old,
+    { name: '계획.docx', from: 'folder', mtime: day(9), id: 'folder' }, { name: '하.md', from: 'folder', mtime: day(8) }])
+  assert.deepEqual(got.slice(0, 3).map((c) => c.id || c.name), ['folder', '하.md', '회의.md'])
+  assert.equal(got.length, 15)
+})

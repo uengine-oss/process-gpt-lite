@@ -5,7 +5,7 @@ Never invent what the material does not say. Leave that part "" and write in que
 Leave question and hint out of every part you filled. Keep quote short (about 100 characters), just enough to show the source. Write without line breaks or indentation.
 
 What to write:
-- purpose: why this project is done, in one sentence. If the principles state a purpose, use it as it is, unless later material clearly changed it.
+- purpose: why this project is done, in one sentence. If the principles state a purpose, use it as it is. If they state none, read the trouble people spoke of or the outcome they want, write what gets better for whom, and copy the passage that shows it as quote. Do not leave it empty only because nothing is labelled a purpose; leave it empty and ask only when the material has neither a trouble nor a wanted outcome. Do not repeat a goal's numbers.
 - goals: what must be true when it ends, up to {maxGoals} (usually 2–4), one sentence each. Not a list of tasks. Only what a person, a file or a mail said — not something the assistant merely suggested and nobody accepted. When something changed later, follow the later one.
 - success: what one would look at to know the goal is reached, in one sentence. Do not repeat the goal. If the material does not say, leave it empty and ask.
 - kpi: only when the material has numbers. Unknown fields are null; with no number at all, kpi is null.

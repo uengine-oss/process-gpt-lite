@@ -1,9 +1,9 @@
 // 「목표 정하기」의 첫 결과까지 — a made-up project with much said in it (room.mjs), the real path (request → job → the first screen), a real model.
-//   . <env of a throwaway database>; node eval/goalsStart/measure.mjs [--model claude-sonnet-5-5] [--effort high] [--runs 3] [--draft] [--show]
+//   . <env of a throwaway database>; node eval/goalsStart/measure.mjs [--model claude-sonnet-5-5] [--effort high] [--runs 3] [--draft] [--show] [--plain (no principles, no milestones)] [--room training|chores (messages only)]
 // The model is the `claude` command line of whoever runs it (claudeModel.mjs) — no key is read. What it makes in the database it takes away.
 import crypto from 'node:crypto'
 import { startClaudeModel } from './claudeModel.mjs'
-import { seed, NOTE, MILESTONES } from './room.mjs'
+import { seed, NOTE, MILESTONES, ROOMS } from './room.mjs'
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]?.startsWith('--') || !process.argv[i + 1] ? true : process.argv[i + 1] }
 const T = `goals-eval-${crypto.randomBytes(3).toString('hex')}`
@@ -16,16 +16,17 @@ const id = crypto.randomUUID()
 await (await import('../../lib/tenant.js')).ensureTenantRow(T)
 await q('insert into users (id, email, username, tenant_id) values ($1,$2,$3,$4)', [id, `pro-ge-${id.slice(0, 8)}@lite.example`, '윤가람', T])
 await q('insert into pro_team_members (tenant_id, user_id, added_by) values ($1,$2,$2) on conflict do nothing', [T, id])
-const room = await seed({ q, admin, userId: id })
-await PN.editNote(id, room.threadId, { note: { ...PN.emptyNote(), ...NOTE } })
-for (const [d, title] of MILESTONES) await PMS.addItem(id, room.threadId, { title, date: PMS.addDays(PMS.today(), d) })
+const other = ROOMS[arg('room')], plain = other || arg('plain')
+const room = await seed({ q, admin, userId: id, ...(other ? { n: other.length, first: other, withFiles: false, title: '새 프로젝트' } : {}) })
+if (!plain) await PN.editNote(id, room.threadId, { note: { ...PN.emptyNote(), ...NOTE } })
+if (!plain) for (const [d, title] of MILESTONES) await PMS.addItem(id, room.threadId, { title, date: PMS.addDays(PMS.today(), d) })
 const go = async (body) => {
   const t0 = Date.now()
   let { job } = await J.enqueue(id, room.threadId, body)
   const asked = Date.now() - t0
   while (['queued', 'running'].includes(job.status)) { await sleep(100); ({ job } = await J.read(id, room.threadId)) }
   const call = M.log.at(-1) || {}
-  console.log(JSON.stringify({ kind: job.kind, status: job.status, requestMs: asked, seconds: +((Date.now() - t0) / 1000).toFixed(1), modelSeconds: +(call.ms / 1000).toFixed(1), inTokens: call.in, outTokens: call.out, read: job.result?.read, error: job.error?.code }))
+  console.log(JSON.stringify({ kind: job.kind, status: job.status, requestMs: asked, seconds: +((Date.now() - t0) / 1000).toFixed(1), modelSeconds: +(call.ms / 1000).toFixed(1), inTokens: call.in, outTokens: call.out, read: job.result?.read, purpose: job.result?.purpose, goals: job.result?.goals?.map((g) => g.title), error: job.error?.code }))
   return job
 }
 try {

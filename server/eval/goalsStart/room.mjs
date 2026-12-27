@@ -18,8 +18,13 @@ const ASKS = ['단가표에서 지난달과 달라진 품목을 뽑아 줘', '�
 const PARTS = ['브래킷', '베어링 하우징', '플랜지', '커버', '스페이서', '기어 축']
 const long = (i, n) => { let s = `요청하신 ${ASKS[i % ASKS.length].replace(/ 줘$/, '')} 일을 마쳤습니다.\n`; for (let k = 0; s.length < n; k++) s += `- ${PARTS[(i + k) % PARTS.length]} ${100 + ((i * 37 + k * 53) % 900)}번: 문의 ${1 + ((i + k) % 6)}건, 접수 ${8 + (k % 9)}시, 도면 ${k % 3 ? '있음' : '없음'}, 담당 부서 확인 ${k % 4 ? '끝남' : '기다림'}, 메모 「${['재질을 다시 물었음', '수량이 바뀜', '납기 확인 중', '포장 방법을 물어봄'][k % 4]}」\n`; return s.slice(0, n) }
 // n: how many messages the room has
-export function messages(n = 160) {
-  const out = FIRST.map(([role, text]) => ({ role, text }))
+// (other rooms, to see that the prompt is not fitted to the one above: another trade, whose why is said but not called a purpose · small jobs only, no why at all)
+export const ROOMS = {
+  training: [['user', '신입이 들어올 때마다 선임이 일주일씩 붙어서 같은 설명을 되풀이해요. 그동안 선임 일이 밀립니다.'], ['agent', '되풀이하는 설명을 먼저 모아 보겠습니다.'], ['user', '다음 달 입사자부터는 첫 주에 혼자 보고 따라 할 수 있는 자료가 있었으면 해요.'], ['agent', '설비 켜기, 점검표 쓰기, 보고 올리기의 순서로 나눌게요.'], ['user', '설비 켜기부터 해 주세요. 사진을 많이 넣어 주세요.']],
+  chores: [['user', '이 표의 줄 간격을 좁혀 줘'], ['agent', '줄 간격을 좁혔습니다.'], ['user', '둘째 열을 가운데로 맞춰 줘'], ['agent', '가운데로 맞췄습니다.'], ['user', '글꼴을 한 단계 키워 줘'], ['agent', '키웠습니다.']],
+}
+export function messages(n = 160, first = FIRST) {
+  const out = first.map(([role, text]) => ({ role, text }))
   for (let i = out.length; i < n; i++) out.push(i % 2 ? { role: 'agent', text: long(i, 700 + ((i * 311) % 2100)) } : { role: 'user', text: `${ASKS[(i / 2) % ASKS.length]}. ${PARTS[i % PARTS.length]} 쪽부터 부탁해요.` })
   return out
 }
@@ -40,9 +45,9 @@ const FILES = [
 export const files = () => Promise.all(FILES.map(async ([name, lines]) => ({ name, buf: name.endsWith('.docx') ? await docx(lines) : Buffer.from(lines.join('\n')), type: name.endsWith('.docx') ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'text/plain' })))
 
 // The room in the database, its files in the storage → { threadId, keys }. n · withFiles: a smaller one
-export async function seed({ q, admin, userId, n = 160, withFiles = true, title = TITLE }) {
+export async function seed({ q, admin, userId, n = 160, withFiles = true, title = TITLE, first = FIRST }) {
   const [{ id: threadId }] = await q(`insert into pro_threads (user_id, kind, title) values ($1,'project',$2) returning id::text`, [userId, title])
-  const list = messages(n), t0 = Date.now() - n * 3600_000
+  const list = messages(n, first), t0 = Date.now() - n * 3600_000
   for (const [i, m] of list.entries()) await q(`insert into pro_messages (thread_id, role, kind, content, created_at) values ($1,$2,'text',$3,$4)`, [threadId, m.role, { text: m.text }, new Date(t0 + i * 3600_000)])
   const keys = []
   for (const [i, f] of (withFiles ? await files() : []).entries()) {

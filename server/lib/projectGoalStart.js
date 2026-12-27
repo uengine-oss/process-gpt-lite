@@ -39,11 +39,15 @@ async function fileText(c, userId) {
     return ext ? (await I.extract(`file.${ext}`, buf)).text : ''
   } finally { await copy.done?.() }
 }
+// the project's files, newest first — the cards of the chat and the files of its folder together — one per name; what a teammate shared with this
+// person is theirs, not this project's
+export function newestFiles(list) {
+  const at = (c) => Date.parse(c.at || c.mtime || '') || 0, names = new Set()
+  return list.filter((c) => c.from !== 'share').sort((a, b) => at(b) - at(a)).filter((c) => !names.has(c.name) && names.add(c.name))
+}
 async function fileBlock(user, threadId, lim, refs, step, read = fileText) {
   const { fileCandidates } = await import('./browserFiles.js')
-  const names = new Set()
-  // (one per name — the newest; what a teammate shared with this person is theirs, not this project's)
-  const all = (await fileCandidates({ id: user.id }, threadId, { all: true })).filter((c) => c.from !== 'share' && !names.has(c.name) && names.add(c.name))
+  const all = newestFiles(await fileCandidates({ id: user.id }, threadId, { all: true }))
   const list = all.filter((c) => TEXT.has(c.kind) && c.size <= lim.fileMb * 1024 * 1024).slice(0, lim.files)
   const texts = new Array(list.length).fill('')
   let done = 0, i = 0
@@ -130,7 +134,7 @@ export async function start({ user, threadId, sk, call, step, deps }) {
   const j = await ask(limits(sk, R.start.timeoutMs), call, thin ? 'interview' : 'start', m.blocks)
   if (thin) { const questions = readInterview(j, R, m.refs); return questions.length ? { mode: 'ask', questions, read: m.seen } : null }
   const first = readStart(j, R, m.refs)
-  return first && { mode: 'first', ...first, read: m.seen }
+  return first && { mode: 'first', ...first, purposeWas: m.intent, read: m.seen }
 }
 const limits = (sk, timeoutMs, maxTokens = sk.rules.start.maxTokens) => ({ ...sk, rules: { ...sk.rules, timeoutMs, maxTokens } })
 export async function draft({ user, threadId, sk, call, step, input, deps }) {
@@ -149,5 +153,12 @@ export async function draft({ user, threadId, sk, call, step, input, deps }) {
   const d = readDraft(j, R, m)
   if (!d) return null
   goals.forEach((g, i) => { if (d.goals[i]) Object.assign(d.goals[i], g.from ? { from: g.from } : {}, g.milestone ? { milestone: g.milestone } : {}, { by: g.by }) })
-  return { draft: viewSet(await nameless(d, user.id, threadId), R), read: m.seen }
+  // (kept as goals are kept; the names of the lines and levels are the table's, put on when it is read — shown)
+  return { draft: await nameless(d, user.id, threadId), read: m.seen }
+}
+// a kept result as its reader sees it: the names of the parts, the lines and the levels in the language it is read in
+export function shown(result, R) {
+  if (result?.draft) return { ...result, draft: viewSet(result.draft, R) }
+  const name = (a) => { const t = arr(R.interview).find((x) => x.id === a.id); return L(t?.label?.ko, t?.label?.en) || a.label || a.id }
+  return result?.asks ? { ...result, asks: result.asks.map((a) => ({ ...a, label: name(a) })) } : result
 }

@@ -141,7 +141,7 @@ export const repoOf = (u) => { const h = githubUrl(u); return h ? new URL(h).pat
 // a field: its words, what it was read from and the words it had then — once the person changed them, the source is no longer said to be theirs
 export const field = (x = {}) => ({ text: x.text || '', was: x.text || '', evidence: x.evidence || null, question: x.question || '' })
 export const sourceNow = (f) => (f?.evidence && f.text.trim() === f.was ? f.evidence : null)
-export const firstForm = (r) => ({ purpose: field(r?.purpose), goals: list(r?.goals).map((g) => ({ goal: { id: g.id, title: g.title, ...(g.kpi ? { kpi: g.kpi } : {}) }, was: g.title, evidence: g.evidence || null, success: field(g.success) })),
+export const firstForm = (r) => ({ purposeWas: r?.purposeWas, purpose: field(r?.purpose), goals: list(r?.goals).map((g) => ({ goal: { id: g.id, title: g.title, ...(g.kpi ? { kpi: g.kpi } : {}) }, was: g.title, evidence: g.evidence || null, success: field(g.success) })),
   asks: list(r?.asks).map((a) => ({ id: a.id, label: a.label, hint: a.hint || '', ...field(a) })) })
 // what is sent to be put in order: only what the person has in front of them
 export const confirmedForm = (f) => ({ purpose: f.purpose.text.trim(),
@@ -157,12 +157,15 @@ export function backToForm(first, input) {
   for (const a of f.asks) a.text = list(input.answers).find((x) => x.id === a.id)?.a || ''
   return f
 }
+// what stays with a goal once it is set: the room's messages and files, and the mail (the others are shown here only)
+export const staysWith = (e) => !!(e?.messageId || e?.mail)
 const FROM = { message: ['대화에서', 'From the chat'], file: ['파일에서', 'From a file'], mail: ['받은 메일에서', 'From a received mail'], principles: ['프로젝트 원칙에서', "From the project's principles"], topic: ['대화 주제 요약에서', "From a topic's summary"], milestone: ['마일스톤에서', 'From a milestone'], card: ['시작 카드에서', 'From the start card'] }
 export const sourceText = (e, en = false) => `${(FROM[e?.kind] || ['프로젝트 자료에서', "From the project's material"])[en ? 1 : 0]}${e?.name ? ` · ${e.name}` : ''}`
 // what is being read, a line a step: done · now · next
 export function readingSteps(job, en = false) {
   const p = job?.progress || {}, at = { chat: 0, files: 1, write: 2 }[p.step] ?? 0
   const read = p.step === 'write'
+  if (job?.status === 'queued') return [{ text: en ? 'Waiting for its turn — others are being read' : '차례를 기다리고 있어요. 앞의 초안이 끝나면 시작해요', state: 'now' }]
   const lines = [
     read ? (en ? `Read ${p.messages} messages${p.topics ? ` · ${p.topics} topic summaries` : ''}` : `대화 ${p.messages}개${p.topics ? ` · 주제 요약 ${p.topics}개` : ''}를 읽었어요`) : (en ? 'Reading the chat, principles and milestones' : '대화 · 원칙 · 마일스톤을 읽고 있어요'),
     read ? (en ? (p.files ? `Read ${p.files} files` : 'No files to read') : p.files ? `산출물 ${p.files}개를 읽었어요` : '읽을 산출물은 없어요') : p.step === 'files' ? (en ? `Reading files ${p.file}/${p.files} · ${p.name}` : `산출물 ${p.file}/${p.files} · ${p.name}`) : (en ? 'Files' : '산출물 읽기'),

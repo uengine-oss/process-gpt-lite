@@ -129,6 +129,7 @@ test('GOU-U-10 채워진 첫 화면', () => {
   const f = G.firstForm(first)
   assert.deepEqual([G.sourceNow(f.purpose), f.goals[0].success.question, f.goals[0].success.was], [ev, '무엇을 보면?', ''])
   f.purpose.text = '고친 까닭'
+  assert.equal(G.firstForm({ ...first, purposeWas: '전' }).purposeWas, '전')
   assert.equal(G.sourceNow(f.purpose), null, '사람이 고친 말에는 그 근거를 붙이지 않는다')
   f.goals[0].goal = { ...f.goals[0].goal, title: '고친 하나', by: 'person' }
   f.goals[0].success.text = ' 열 건 가운데 여덟 '
@@ -143,4 +144,6 @@ test('GOU-U-10 채워진 첫 화면', () => {
   const at = (progress) => G.readingSteps({ kind: 'start', progress }).map((x) => x.state)
   assert.deepEqual([at({}), at({ step: 'files', files: 9, file: 3, name: 'x' }), at({ step: 'write', messages: 30, files: 9 })], [['now', 'next', 'next'], ['done', 'now', 'next'], ['done', 'done', 'now']])
   assert.equal(G.readingSteps({ progress: { step: 'files', files: 9, file: 3, name: '계획.docx' } })[1].text, '산출물 3/9 · 계획.docx')
+  assert.deepEqual(G.readingSteps({ kind: 'start', status: 'queued', progress: {} }).map((x) => x.text), ['차례를 기다리고 있어요. 앞의 초안이 끝나면 시작해요'])
+  assert.deepEqual([ev, { mail: 'a' }, { kind: 'file', key: 'k' }, { kind: 'note' }].map(G.staysWith), [true, true, false, false], '정한 뒤에도 남는 근거')
 })

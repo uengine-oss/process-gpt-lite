@@ -5505,7 +5505,6 @@
   "이 프로젝트의 목표": "This project's goals",
   "목표": "Goals",
   "대화에서 목표 초안을 찾았어요": "I found draft goals in the conversation",
-  "질문에 답하며 정하기": "Set them by answering questions",
   "만족시켜야 할 사람": "People to satisfy",
   "이름 · 선택": "Name · optional",
   "바라는 것 · 선택": "What they want · optional",
@@ -6053,7 +6052,11 @@
   "창을 닫아도 계속 준비해요. 다시 열면 이어서 볼 수 있어요.": "You can close this window — it keeps going, and is here when you come back.",
   "성공 기준": "Reached when",
   "단계로 정리하기": "Lay out the steps",
-  "초안을 만들지 못했어요. 다시 해 주세요.": "The draft couldn't be made. Try again."
+  "초안을 만들지 못했어요. 다시 해 주세요.": "The draft couldn't be made. Try again.",
+  "처음부터 정하기": "Start over",
+  "정한 뒤에는 대화 · 메일 · 대화방 파일의 근거만 목표와 함께 남아요.": "Once set, only sources from the chat, its files and the mail stay with a goal.",
+  "목표 초안을 만들지 못했어요": "Couldn't draft the goals",
+  "까닭 보기": "See why"
  },
  "patterns": [
   [

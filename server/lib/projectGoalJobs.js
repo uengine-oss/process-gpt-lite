@@ -6,8 +6,9 @@
 // 결과는 목표가 아니라 이 주인에게만 보이는 초안이다. 정하면 지우고, 그러지 않아도 keepHours 뒤 지운다. 옮긴 구절의 메시지가 그사이 지워졌으면 읽을 때 빼고 행에서도 지운다.
 import os from 'node:os'
 import crypto from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { config } from '../config.js'
-import { q } from './supa.js'
+import { q, pool } from './supa.js'
 import { emit } from './bus.js'
 import { L, lang, withLang, asUser } from './lang.js'
 import { chatJson } from './llm.js'
@@ -17,7 +18,8 @@ import { countCall } from './projectCalls.js'
 import * as PG from './projectGoals.js'
 import * as S from './projectGoalStart.js'
 
-export const JOBS = { parallel: 6, tickMs: 2000, leaseMs: 60_000, beatMs: 15_000, keepHours: 24, retryMs: 30_000, lookMs: 300_000 }
+// (running at once: on this server · for one person · for one company, on every server — the rest wait their turn in the table)
+export const JOBS = { parallel: 6, perPerson: 2, perCompany: 12, tickMs: 2000, leaseMs: 60_000, beatMs: 15_000, keepHours: 24, retryMs: 30_000, lookMs: 300_000 }
 const WORKER = `${os.hostname()}:${process.pid}:${crypto.randomBytes(3).toString('hex')}`
 const LIVE = `status in ('queued','running')`
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -33,8 +35,9 @@ const WHY = {
   lease: () => L('자료를 읽던 서버가 멈췄어요.', 'The server that was reading stopped.'),
   server: () => L('읽는 중에 문제가 생겼어요.', 'Something went wrong while reading.'),
 }
-export const codeOf = (e) => (e?.name === 'TimeoutError' || e?.name === 'AbortError' ? 'timeout' : /^the model's answer was cut off|used up its token limit/.test(e?.message) ? 'cut'
-  : /^the model/.test(e?.message) ? 'unread' : /^LLM \d|fetch failed/.test(e?.message) ? 'model' : 'server')
+// (told by what the error is — its name, and what lib/llm.js wrote on it — never by its words; fetch itself failing is a TypeError with its cause)
+export const codeOf = (e) => (['TimeoutError', 'AbortError'].includes(e?.name) ? 'timeout' : { cut: 'cut', unread: 'unread', refused: 'model' }[e?.llm] || (e?.name === 'TypeError' && e.cause ? 'model' : 'server'))
+const unread = () => Object.assign(new Error('the model gave no usable answer'), { llm: 'unread' })
 
 // ---------- the owner's side ----------
 const COLS = 'id::text as id, kind, status, input, progress, result, error, created_at, started_at'
@@ -53,59 +56,84 @@ async function stillThere(job, threadId) {
   const gone = at.filter((s) => !have.has(s.id))
   if (gone.length) {
     for (const s of gone) { delete s.at[s.k]; if (s.at.state === 'proposed') s.at.state = 'open' }
-    await q('update pro_project_goal_jobs set result=$2, input=$3 where id=$1', [job.id, job.result, job.input])
+    // (only while it is as it was read: a work that ended meanwhile keeps its result, and is looked at the next time)
+    await q('update pro_project_goal_jobs set result=$2, input=$3 where id=$1 and status=$4', [job.id, job.result, job.input, job.status])
   }
   return job
 }
-const view = (j) => j && { id: j.id, kind: j.kind, status: j.status, progress: j.progress, seconds: Math.max(0, Math.round((Date.now() - new Date(j.created_at)) / 1000)),
-  ...(j.kind === 'draft' ? { input: j.input } : {}), ...(j.status === 'done' ? { result: j.result } : {}), ...(j.status === 'failed' ? { error: { code: j.error, text: (WHY[j.error] || WHY.server)() } } : {}) }
+const view = async (j) => { if (!j) return null; const { rules: R } = await PG.goalsSkill(); return { id: j.id, kind: j.kind, status: j.status, progress: j.progress, seconds: Math.max(0, Math.round((Date.now() - new Date(j.created_at)) / 1000)),
+  ...(j.kind === 'draft' ? { input: { ...j.input, first: S.shown(j.input.first, R) } } : {}), ...(j.status === 'done' ? { result: S.shown(j.result, R) } : {}), ...(j.status === 'failed' ? { error: { code: j.error, text: (WHY[j.error] || WHY.server)() } } : {}) } }
 export async function read(userId, threadId) {
   await PG.roomFor(userId, threadId, { change: true })
   const j = await latest(threadId).catch(noTable)
-  return { job: view(j && await stillThere(j, threadId)) }
+  return { job: await view(j && await stillThere(j, threadId)) }
 }
 // what the panel says of it: { kind, status } — null when there is none (or the table is not there yet)
 export const brief = (threadId) => latest(threadId).then((j) => j && { kind: j.kind, status: j.status }, () => null)
 export const forget = (threadId) => q('delete from pro_project_goal_jobs where project_id=$1 and tenant_id=$2', [threadId, config.tenantId]).catch(() => {})
+
+// the work under way is another one than this set to be put in order — the project being read again, or another set, on another device: not taken for it, and said
+function otherWork(now, set) {
+  if (!['queued', 'running'].includes(now?.status)) return
+  if (now.kind === 'start') throw fail(409, L('다른 화면에서 자료를 다시 읽고 있어요. 적은 것은 그대로 있으니, 잠시 뒤 다시 해 주세요.', 'It is being read again on another screen. What you wrote is still here — try again in a moment.'), 'busy')
+  const { first: _, ...input } = now.input
+  if (!isDeepStrictEqual(set, input)) throw fail(409, L('다른 화면에서 목표를 정리하고 있어요. 적은 것은 그대로 있으니, 잠시 뒤 다시 해 주세요.', 'Another screen is putting the goals in order. What you wrote is still here — try again in a moment.'), 'busy')
+}
 
 // body: {kind: 'start', fresh?} — the one there is (under way or done) unless fresh · {kind: 'draft', purpose, goals, answers} — what the owner confirmed
 export async function enqueue(userId, threadId, body = {}) {
   await PG.roomFor(userId, threadId, { change: true })
   const kind = body.kind === 'draft' ? 'draft' : 'start'
   const now = await latest(threadId).catch(noTable)
-  if (now && (['queued', 'running'].includes(now.status) || (kind === 'start' && now.status === 'done' && body.fresh !== true))) return { job: view(await stillThere(now, threadId)) }
   const { rules: R } = await PG.goalsSkill()
+  const theirs = kind === 'draft' ? JSON.parse(JSON.stringify(S.confirmedOf(body, R))) : null
+  if (theirs) otherWork(now, theirs)
+  if (now && (['queued', 'running'].includes(now.status) || (kind === 'start' && now.status === 'done' && body.fresh !== true))) return { job: await view(await stillThere(now, threadId)) }
   await countCall({ userId, group: 'questions', kind: kind === 'start' ? 'interview' : 'draft', limits: R.limits })
   // (first: the screen the person confirmed — 「이전」 goes back to it, also after the window was closed)
-  const input = kind === 'draft' ? { ...S.confirmedOf(body, R), first: now?.kind === 'start' ? now.result : now?.input?.first || null } : {}
+  const input = kind === 'draft' ? { ...theirs, first: now?.kind === 'start' ? now.result : now?.input?.first || null } : {}
   if (now) await q(`delete from pro_project_goal_jobs where project_id=$1 and tenant_id=$2 and not ${LIVE}`, [threadId, config.tenantId])
-  await q(`insert into pro_project_goal_jobs (tenant_id, project_id, user_id, kind, lang, input) values ($1,$2,$3,$4,$5,$6) on conflict (project_id) where ${LIVE} do nothing`,
+  const put = await q(`insert into pro_project_goal_jobs (tenant_id, project_id, user_id, kind, lang, input) values ($1,$2,$3,$4,$5,$6) on conflict (project_id) where ${LIVE} do nothing returning id`,
     [config.tenantId, threadId, userId, kind, lang(), input])
-  tick().catch(() => {})
-  return { job: view(await latest(threadId)) }
+  if (!put.length && theirs) otherWork(await latest(threadId), theirs)   // (another device was a moment sooner)
+  await take().catch(() => {})
+  return { job: await view(await latest(threadId)) }
 }
 
 // ---------- the worker ----------
 // the companies this server takes work of (as pdfPageJobs.js): null — all of them, behind the gateway
 const served = async () => (config.tenantFromHeader ? null : (await import('./tenant.js')).tenants())
-const claim = async (tenants) => (await q(`with c as (select id from pro_project_goal_jobs where (status='queued' or (status='running' and lease_until <= now() and attempts < 2))
-    and ($1::text[] is null or tenant_id = any($1::text[])) order by created_at limit 1 for update skip locked)
-  update pro_project_goal_jobs j set status='running', worker=$2, lease_until=now() + make_interval(secs => $3), attempts=attempts + 1, started_at=coalesce(started_at, now())
-  from c where j.id = c.id returning j.id::text as id, j.tenant_id, j.project_id::text as project_id, j.user_id::text as user_id, j.kind, j.lang, j.input`, [tenants, WORKER, JOBS.leaseMs / 1000]))[0] || null
+// one job, under the claim lock (as pdfPageJobs.js: so that the caps hold across servers): the oldest whose person and company have a place
+async function claim(tenants) {
+  const c = await pool.connect()
+  try {
+    await c.query('begin')
+    await c.query(`select pg_advisory_xact_lock(hashtext('pgl-project-goals-claim'))`)
+    const { rows } = await c.query(`with run as (select tenant_id, user_id from pro_project_goal_jobs where status='running' and lease_until > now()),
+        c as (select j.id from pro_project_goal_jobs j where (j.status='queued' or (j.status='running' and j.lease_until <= now() and j.attempts < 2)) and ($1::text[] is null or j.tenant_id = any($1::text[]))
+          and (select count(*) from run where run.tenant_id=j.tenant_id and run.user_id=j.user_id) < $4 and (select count(*) from run where run.tenant_id=j.tenant_id) < $5
+          order by j.created_at limit 1 for update of j skip locked)
+      update pro_project_goal_jobs j set status='running', worker=$2, lease_until=now() + make_interval(secs => $3), attempts=attempts + 1, started_at=coalesce(started_at, now())
+      from c where j.id = c.id returning j.id::text as id, j.tenant_id, j.project_id::text as project_id, j.user_id::text as user_id, j.kind, j.lang, j.input`, [tenants, WORKER, JOBS.leaseMs / 1000, JOBS.perPerson, JOBS.perCompany])
+    await c.query('commit')
+    return rows[0] || null
+  } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
+}
 const mine = (id, set, params = []) => q(`update pro_project_goal_jobs set ${set} where id=$1 and worker=$2 and status='running' returning id`, [id, WORKER, ...params])
 
-async function work(job, { call, deps }) {
+async function work(job, { call: ask, deps }) {
+  let t0 = Date.now()
+  const call = (...a) => { t0 = Date.now(); return ask(...a) }   // (how quickly it failed: from when the model was asked)
   const sk = await PG.goalsSkill()
   const user = { id: job.user_id }, step = (p) => mine(job.id, 'progress=$3', [p]).catch(() => {})
   const go = () => S[job.kind]({ user, threadId: job.project_id, sk, call, step, input: job.input, deps })
-  const t0 = Date.now()
   let r
   // (a model that refused or garbled its answer quickly is asked once more; one that ran out of time is not — the person decides)
-  try { r = await go(); if (!r) throw new Error('the model gave no usable answer') } catch (e) {
+  try { r = await go(); if (!r) throw unread() } catch (e) {
     if (['timeout', 'server'].includes(codeOf(e)) || Date.now() - t0 > JOBS.retryMs) throw e
     console.warn('[goals] once more:', codeOf(e))
     r = await go()
-    if (!r) throw new Error('the model gave no usable answer')
+    if (!r) throw unread()
   }
   return r
 }
@@ -136,12 +164,15 @@ async function sweep(tenants) {
   // (words of a message deleted since go here too, when no one opens the draft again)
   if (Date.now() - looked < JOBS.lookMs) return
   looked = Date.now()
-  for (const j of await q(`select id::text as id, project_id::text as project_id, input, result from pro_project_goal_jobs where ${ours} and status in ('done','failed') order by finished_at limit 500`, [tenants])) await stillThere(j, j.project_id)
+  for (let after = '00000000-0000-0000-0000-000000000000', list; after; after = list.at(-1)?.id) {
+    list = await q(`select id::text as id, project_id::text as project_id, status, input, result from pro_project_goal_jobs where ${ours} and status in ('done','failed') and id > $2 order by id limit 200`, [tenants, after])
+    for (const j of list) await stillThere(j, j.project_id)
+  }
 }
 const places = slots(), running = new Set()
 let opts = {}
-export async function tick() {
-  const tenants = await served()
+async function take(all) {
+  const tenants = all === undefined ? await served() : all
   for (;;) {
     const place = places.take('goals', { perUser: Infinity, atOnce: JOBS.parallel })
     if (place.refused) break
@@ -150,11 +181,12 @@ export async function tick() {
     const p = run(job, opts).catch((e) => console.warn('[goals] job', e.message)).finally(() => { place.release(); running.delete(p) })
     running.add(p)
   }
-  await sweep(tenants)
 }
+// (the looking over is the timer's: a request never waits for it)
+export async function tick() { const tenants = await served(); await take(tenants); await sweep(tenants) }
 let timer = null
 export function startGoalJobs() {
   timer ||= setInterval(() => tick().catch((e) => { if (e.code !== '42P01') console.warn('[goals] jobs', String(e.message).slice(0, 120)) }), JOBS.tickMs)
   timer.unref?.()
 }
-export const _test = { set: (o) => { opts = o }, idle: async () => { while (running.size) await Promise.all(running) }, sweep: () => { swept = looked = 0; return served().then(sweep) } }
+export const _test = { tick: () => tick(), set: (o) => { opts = o }, idle: async () => { while (running.size) await Promise.all(running) }, sweep: () => { swept = looked = 0; return served().then(sweep) } }

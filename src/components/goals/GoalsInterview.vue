@@ -15,7 +15,7 @@ import GoalForm from './GoalForm.vue'
 import GoalLine from './GoalLine.vue'
 import SourceLine from './SourceLine.vue'
 import { useGoals } from './ctx.js'
-import { VIEWS, viewName, ifConfirmed, levelName, asksOf, withGoal, withoutGoal, docOf, field, firstForm, backToForm, confirmedForm, sourceNow, readingSteps } from '../../goals.js'
+import { VIEWS, viewName, ifConfirmed, levelName, asksOf, withGoal, withoutGoal, docOf, field, firstForm, backToForm, confirmedForm, sourceNow, staysWith, readingSteps } from '../../goals.js'
 
 const props = defineProps({ draft: { type: Object, default: null } })
 const emit = defineEmits(['done', 'close'])
@@ -55,9 +55,9 @@ function show(j) {
   if (!j) return fail('start', '초안을 만들지 못했어요. 다시 해 주세요.')
   if (['queued', 'running'].includes(j.status)) { at.value = j.kind === 'draft' ? 'make' : 'load'; clearTimeout(timer); timer = setTimeout(look, POLL); return }
   if (j.status === 'failed') return fail(j.kind === 'draft' ? 'make' : 'start', j.error?.text || '초안을 만들지 못했어요. 다시 해 주세요.')
-  if (j.kind === 'draft') { draft.value = j.result.draft; at.value = 'recap'; return }
-  fill(j.result)
   const mine = kept.get(id)
+  // (changed again after it was put in order, and closed: those words are what the person comes back to)
+  if (j.kind === 'draft') { draft.value = j.result.draft; at.value = 'recap'; if (mine?.job !== j.id) return } else fill(j.result)
   if (mine?.job === j.id) { form.value = mine.form; answers.value = mine.answers; i.value = mine.i }
   at.value = form.value ? 'first' : 'q'
   if (at.value === 'q') focusText()
@@ -67,18 +67,20 @@ async function look() {
   try { const j = await app.goalsJob(id); misses = 0; show(j) } catch (e) { if (gone) return; if (++misses > 8) fail('look', e.message); else timer = setTimeout(look, POLL * 2) }
 }
 async function begin(fresh = false) {
+  // (「다시 읽기」 that is refused — the hour's count, the line: what there was is still here)
+  if (fresh && job.value?.id && job.value.status === 'done') kept.set(id, { job: job.value.id, form: form.value, answers: answers.value, i: i.value })
   at.value = 'load'; err.value = ''; job.value = null
-  if (fresh) kept.delete(id)
   try {
     const now = fresh ? null : await app.goalsJob(id)
     if (now?.kind === 'draft') fill(now.input?.first, now.input)
-    show(now && !(now.kind === 'start' && now.status === 'failed') ? now : await app.startGoalsJob(id, { kind: 'start', ...(fresh ? { fresh: true } : {}) }))
+    // (one that failed while the window was closed says why; read again only when asked)
+    show(now || await app.startGoalsJob(id, { kind: 'start', ...(fresh ? { fresh: true } : {}) }).then((j) => { kept.delete(id); return j }))
   } catch (e) { fail('start', e.message || '초안을 만들지 못했어요. 다시 해 주세요.') }
 }
 if (!props.draft) begin()
 onBeforeUnmount(() => {
   gone = true; clearTimeout(timer)
-  if (['first', 'q'].includes(at.value) && job.value?.kind === 'start') kept.set(id, { job: job.value.id, form: form.value, answers: answers.value, i: i.value })
+  if (['first', 'q'].includes(at.value) && job.value?.id) kept.set(id, { job: job.value.id, form: form.value, answers: answers.value, i: i.value })
   // (the panel says how it goes from here)
   if (job.value) app.loadGoals(id)
 })
@@ -102,12 +104,15 @@ const editGoal = ref(null)       // a goal's id, 'new', or null
 const putGoal = (row, g) => { if (row) row.goal = { ...g, id: row.goal.id }; else form.value.goals.push({ goal: g, was: '', evidence: null, success: field() }); editGoal.value = null }
 const dropGoal = (row) => { form.value.goals = form.value.goals.filter((x) => x !== row); editGoal.value = null }
 const enough = computed(() => !!form.value && (form.value.goals.length > 0 || form.value.asks.some((a) => a.id === 'goal' && a.text.trim())))
+const shownOnly = computed(() => !!form.value?.goals.some((g) => g.evidence && g.goal.title === g.was && !staysWith(g.evidence)))
 const blanks = computed(() => (form.value ? [form.value.purpose, ...form.value.goals.map((g) => g.success), ...form.value.asks].filter((f) => !f.was).length : 0))
 async function make() {
+  // (the work there was, till the new one is taken: refused, what was written is still kept by it)
+  const was = job.value
   at.value = 'make'; err.value = ''; job.value = { kind: 'draft', progress: {} }
-  try { show(await app.startGoalsJob(id, { kind: 'draft', ...(form.value ? confirmedForm(form.value) : { answers: said() }) })) } catch (e) { fail('make', e.message || '목표를 정리하지 못했어요. 답은 그대로 있어요.') }
+  try { show(await app.startGoalsJob(id, { kind: 'draft', ...(form.value ? confirmedForm(form.value) : { answers: said() }) })) } catch (e) { job.value = was; fail('make', e.message || '목표를 정리하지 못했어요. 답은 그대로 있어요.') }
 }
-const again = () => (failed.value === 'make' ? make() : begin())
+const again = () => (failed.value === 'make' ? make() : begin(job.value?.status === 'failed'))
 
 // ---- the looking over ----
 const editing = ref(null)        // a goal's id, 'new', or null
@@ -121,11 +126,12 @@ async function keep() {
     const f = form.value && confirmedForm(form.value)
     const said1 = f ? [...f.goals.filter((g) => g.success).map((g, n) => ({ id: `success${n + 1}`, q: g.title, text: g.success })), ...f.answers] : said()
     const interview = said1.length ? { interview: { answers: said1.filter((a) => a.text).slice(0, 8).map((a) => ({ id: a.id, q: a.q, a: a.text })) } } : {}
-    await app.saveGoals(id, { doc: docOf(draft.value), baseId: s.value?.id || null, ...interview, ...(f?.purpose ? { purpose: f.purpose } : {}) })
+    await app.saveGoals(id, { doc: docOf(draft.value), baseId: s.value?.id || null, ...interview, ...(f?.purpose ? { purpose: f.purpose, ...(form.value.purposeWas === undefined ? {} : { purposeWas: form.value.purposeWas }) } : {}) })
     kept.delete(id); job.value = null
     emit('done')
   } catch (e) {
-    if (e.status === 409) { await app.loadGoals(id); err.value = '그사이 목표가 바뀌었어요. 확인하고 다시 눌러 주세요.' } else err.value = e.message || '저장하지 못했어요. 다시 눌러 주세요.'
+    // (the purpose was changed elsewhere meanwhile: said with what it is now — pressed again, it is this one that is meant)
+    if (e.code === 'purpose_changed') { form.value.purposeWas = e.purpose; err.value = e.message } else if (e.status === 409) { await app.loadGoals(id); err.value = '그사이 목표가 바뀌었어요. 확인하고 다시 눌러 주세요.' } else err.value = e.message || '저장하지 못했어요. 다시 눌러 주세요.'
   } finally { saving.value = false }
 }
 const from = (ev) => (ev?.mail ? '받은 메일에서' : canGo(ev) ? '대화에서' : '')
@@ -179,6 +185,7 @@ const title = computed(() => (at.value === 'recap' ? '이렇게 이해했어요'
         </template>
         <GoalForm v-if="editing === 'new'" :milestones="milestones" ok="더하기" @save="saveGoal" @cancel="editing = null" />
         <button v-else-if="(draft.goals?.length || 0) < max" class="b press add" data-test="recap-goal-add" @click="editing = 'new'"><Icon name="plus" :size="13" />목표 더하기</button>
+        <p v-if="shownOnly" class="note" data-test="recap-shown-only">정한 뒤에는 대화 · 메일 · 대화방 파일의 근거만 목표와 함께 남아요.</p>
         <template v-if="draft.stakeholders?.length"><h4>만족시켜야 할 사람</h4>
           <p class="note" data-test="recap-stakeholders"><span data-no-i18n>{{ draft.stakeholders.map((h) => `${h.role}${h.key ? (en ? ' (decides)' : '(핵심)') : ''}`).join(', ') }}</span></p></template>
         <h4>지금 어디까지 왔나요</h4>

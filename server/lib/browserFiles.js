@@ -75,7 +75,7 @@ export async function fileCandidates(user, threadId, { deps = {}, all = false } 
     try {
       const { folder } = await folders.access(link.slug, user, 'viewer')
       for (const f of (await folders.tree(folder, 'main')).filter((x) => x.kind !== 'tree' && x.kind !== 'dir').slice(0, all ? undefined : 60)) {
-        add({ id: `folder:${link.slug}:${f.path}`, name: path.posix.basename(f.path), size: Number(f.size) || 0, from: 'folder', src: { slug: link.slug, path: f.path } })
+        add({ id: `folder:${link.slug}:${f.path}`, name: path.posix.basename(f.path), size: Number(f.size) || 0, ...(f.mtime ? { mtime: new Date(f.mtime).toISOString() } : {}), from: 'folder', src: { slug: link.slug, path: f.path } })
       }
     } catch { /* not a member: not offered */ }
   }

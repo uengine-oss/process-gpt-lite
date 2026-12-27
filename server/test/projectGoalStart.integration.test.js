@@ -6,6 +6,8 @@
 //   PG-J-05 확인한 것 → 줄 · 단계: 목표의 말 · 근거 · 마일스톤 그대로 · 정하면 목적은 원칙에 · 일거리는 사라짐
 //   PG-J-06 옮긴 메시지가 지워지면 그 구절도 사라진다 · 하루 뒤에는 결과를 지운다
 //   PG-J-07 자료가 거의 없으면 질문으로 시작한다 · 모르는 사람 · 함께하는 사람은 못 한다
+//   PG-J-08 그사이 바뀐 목적은 말없이 덮어쓰지 않는다 · 목표를 저장하지 못하면 목적도 그대로
+//   PG-J-09 한 사람 · 한 회사가 동시에 하는 수 · 넘으면 차례를 기다린다 · 다시 읽는 중에는 정리를 받지 않고 알린다
 // Run: cd server && node --test --test-concurrency=1 --test-timeout=120000 test/projectGoalStart.integration.test.js  (needs the local Supabase)
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -148,12 +150,12 @@ test('PG-J-03 실패하면 까닭을 말하고 다시 할 수 있다', { skip },
   let j = await over(me, tid)
   assert.deepEqual([j.error.code, j.error.text, asked.length - n], ['timeout', '읽을 내용이 많거나 AI에 요청이 몰려 제때 답하지 못했어요.', 1], '시간을 넘긴 것은 저절로 다시 부르지 않는다')
   n = asked.length
-  says = () => { throw new Error('LLM 500 upstream') }
+  says = () => { throw Object.assign(new Error('timeout, not JSON, cut off — the words are not looked at'), { llm: 'refused' }) }
   await put(me, tid)
   j = await over(me, tid)
   assert.deepEqual([j.error.code, asked.length - n], ['model', 2], '빠른 실패는 한 번 더')
   let k = 0
-  says = () => { k += 1; if (k === 1) throw new Error("the model's answer is not JSON (x)"); return FIRST }
+  says = () => { k += 1; if (k === 1) throw Object.assign(new Error('x'), { llm: 'unread' }); return FIRST }
   await put(me, tid)
   assert.equal((await over(me, tid)).status, 'done')
 })
@@ -187,6 +189,11 @@ test('PG-J-05 확인한 목표를 그대로 두고 정리한다 · 정하면 목
   const d = j.result.draft
   assert.deepEqual(d.goals.map((g) => g.title), ['사람이 고친 목표', '사람이 더한 목표'], '모델이 바꿔 쓴 말은 쓰지 않는다')
   assert.deepEqual([d.goals[0].from.messageId, d.goals[0].kpi.target, !!d.goals[0].milestone, d.goals[1].by], [m1, 1, true, 'person'])
+  const { withLang } = await import('../lib/lang.js')
+  for (const l of ['ko', 'en']) {
+    const { job } = await withLang(l, () => J.read(me.id, tid)), w = R.wires[0]
+    assert.deepEqual([job.result.draft.wires.find((x) => x.id === w.key || x.key === w.key || x.title === w[l])?.title, job.input.first.asks[0].label], [w[l], R.interview.find((x) => x.id === 'decider').label[l]], '줄과 칸의 이름은 읽는 사람의 언어로')
+  }
   assert.deepEqual([j.input.first.goals.length, j.input.goals[0].title], [2, '사람이 고친 목표'], '창을 닫았다 열어도 「이전」으로 갈 수 있다')
   const p = await http(me, 'PUT', `${tid}/goals`, { doc: d, baseId: null, purpose: j.input.purpose })
   assert.equal(p.status, 200, JSON.stringify(p.body))
@@ -220,4 +227,68 @@ test('PG-J-07 자료가 거의 없으면 질문으로 시작한다 · 주인만'
   await q(`insert into pro_project_members(thread_id, user_id, state, invited_by, tenant_id) values ($1,$2,'accepted',$3,$4)`, [tid, mate.id, me.id, TENANT])
   for (const [u, status] of [[mate, 403], [stranger, 404]]) for (const m of ['POST', 'GET']) assert.equal((await http(u, m, `${tid}/goals/job`, m === 'POST' ? { kind: 'start' } : undefined)).status, status)
   assert.equal((await http(mate, 'GET', `${tid}/goals`)).body.job, undefined, '함께하는 사람의 패널에는 없다')
+})
+
+test('PG-J-08 그사이 바뀐 목적은 말없이 덮어쓰지 않는다 · 목표를 저장하지 못하면 목적도 그대로', { skip }, async () => {
+  const { me } = await setup(), { tid } = await filled(me)
+  const intent = async () => (await PN.noteRow(me.id, tid))?.note.intent || ''
+  says = (mode) => (mode === 'draft' ? DRAFT : FIRST)
+  await put(me, tid)
+  const { result } = await over(me, tid)
+  await put(me, tid, { kind: 'draft', purpose: '회신을 빠르게 한다', goals: [{ title: '견적을 하루 안에 회신한다' }] })
+  const doc = (await over(me, tid)).result.draft
+  assert.equal(result.purposeWas, '', '읽을 때의 목적이 함께 온다')
+  // on another screen meanwhile, in the principles
+  await PS.withProject(tid, (tx) => PN.writeIntent(tx, me.id, '다른 화면에서 고친 목적'))
+  const body = { doc, baseId: null, purpose: '회신을 빠르게 한다', purposeWas: result.purposeWas }
+  let r = await http(me, 'PUT', `${tid}/goals`, body)
+  assert.deepEqual([r.status, r.body.code, r.body.purpose], [409, 'purpose_changed', '다른 화면에서 고친 목적'])
+  assert.ok(r.body.error.includes('다른 화면에서 고친 목적'))
+  assert.equal((await http(me, 'GET', `${tid}/goals`)).body.empty, true, '목표도 저장하지 않는다')
+  assert.equal((await look(me, tid)).status, 'done', '초안은 그대로')
+  // the goals can't be kept (evidence that is not this project's): the purpose is not written either
+  r = await http(me, 'PUT', `${tid}/goals`, { ...body, purposeWas: r.body.purpose, doc: { ...doc, goals: [{ ...doc.goals[0], from: { messageId: crypto.randomUUID(), text: 'x' } }] } })
+  assert.deepEqual([r.status, r.body.code], [400, 'bad_evidence'])
+  assert.equal(await intent(), '다른 화면에서 고친 목적')
+  // pressed again, having been told
+  r = await http(me, 'PUT', `${tid}/goals`, { ...body, purposeWas: '다른 화면에서 고친 목적' })
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  assert.equal(await intent(), '회신을 빠르게 한다')
+  r = await http(me, 'PUT', `${tid}/goals`, { ...body, baseId: null, purpose: '늦게 온 목적' })
+  assert.deepEqual([r.status, r.body.code, await intent()], [409, 'stale', '회신을 빠르게 한다'])
+})
+
+test('PG-J-09 한 사람 · 한 회사가 동시에 하는 수 · 넘으면 차례를 기다린다 · 다시 읽는 중에는 정리를 받지 않고 알린다', { skip }, async () => {
+  const { me, mate } = await setup()
+  const tids = []
+  for (let i = 0; i < 3; i++) tids.push((await filled(me)).tid)
+  const other = (await filled(mate)).tid
+  let go; const held = new Promise((r) => { go = r })
+  says = async (mode) => { await held; return mode === 'draft' ? DRAFT : FIRST }
+  const most = J.JOBS.perCompany
+  try {
+    for (const t of tids) await put(me, t)
+    assert.deepEqual(await Promise.all(tids.map(async (t) => (await look(me, t)).status)), ['running', 'running', 'queued'], '한 사람은 둘까지')
+    J.JOBS.perCompany = 2
+    assert.equal((await put(mate, other)).body.job.status, 'queued', '회사의 자리가 찼다')
+    J.JOBS.perCompany = most
+    await J._test.tick()
+    assert.equal((await look(mate, other)).status, 'running', '다른 사람은 먼저 온 이의 셋째를 기다리지 않는다')
+    const r = await http(me, 'POST', `${tids[0]}/goals/job`, { kind: 'draft', purpose: '적은 목적', goals: [{ title: '적은 목표' }] })
+    assert.deepEqual([r.status, r.body.code], [409, 'busy'])
+    assert.equal((await look(me, tids[0])).kind, 'start')
+  } finally { J.JOBS.perCompany = most; go() }
+  for (const t of tids.slice(0, 2)) await over(me, t)
+  await J._test.tick()
+  assert.equal((await over(me, tids[2])).status, 'done', '자리가 나면 이어서 한다')
+  await over(mate, other)
+  // the same press again is the same work; another set from another device is not taken for it
+  let end; const slow = new Promise((ok) => { end = ok })
+  says = async () => { await slow; return DRAFT }
+  const mineNow = { kind: 'draft', purpose: '적은 목적', goals: [{ title: '적은 목표' }], answers: [] }
+  const one = (await put(me, tids[0], mineNow)).body.job.id
+  assert.equal((await put(me, tids[0], mineNow)).body.job.id, one)
+  const two = await http(me, 'POST', `${tids[0]}/goals/job`, { ...mineNow, goals: [{ title: '다른 기기의 목표' }] })
+  assert.deepEqual([two.status, two.body.code], [409, 'busy'])
+  end(); await over(me, tids[0])
 })
