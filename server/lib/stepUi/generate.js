@@ -94,6 +94,7 @@ export async function makeSurface(input, { surfaceId, R = {}, chatFn = chat, odd
   let lastRaw = '' // the last refused answer's start (the eval script; not stored)
   let fresh = false // this try asks afresh after an answer that was not one JSON message
   const maxTries = 1 + Math.max(0, Number(R.retries ?? 1))
+  let before = null // the call this try asks again (the record of calls — lib/modelTrace.js)
   while (tries < maxTries) {
     tries++
     let msg = null, raw = '', unreadable = false
@@ -103,7 +104,8 @@ export async function makeSurface(input, { surfaceId, R = {}, chatFn = chat, odd
       // frentis-ai-model; the prompt asks for JSON only and the answer is parsed here)
       // (asked again after an answer that was not JSON: a little warmer — at 0.2 the same broken answer came back word for word)
       const m = await chatFn({ messages, json: R.jsonMode === true, temperature: fresh ? (R.retryTemperature ?? 0.6) : 0.2, timeoutMs: R.timeoutMs || 45000, model, maxTokens: R.maxTokens || 6000,
-        ...(R.effort ? { effort: R.effort } : {}), ...(R.think === false ? { think: false } : {}) })
+        ...(R.effort ? { effort: R.effort } : {}), ...(R.think === false ? { think: false } : {}), ...(before ? { retryOf: before } : {}) })
+      before = m.call
       raw = String(m.content || '')
       if (m.finish === 'length') throw new Error(`the answer was cut off at the token limit (${raw.length} characters)`)
       msg = normalize(parse(raw), { surfaceId })

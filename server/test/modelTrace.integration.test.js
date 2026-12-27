@@ -247,6 +247,7 @@ test('MT-I-08 관리자만 읽고, 내려받은 JSON 은 형식을 지킨다', T
     assert.equal((await (await get('/settings')).json()).body.max, 14)
     assert.equal((await get('/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: { on: true, days: 15 } }) })).status, 400)
     assert.equal((await get('/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: { on: true, days: 99 } }) })).status, 400)
+    assert.equal((await get('/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: true, body: { on: false } }) })).status, 400) // one at a time
     me = plain
     for (const p of ['/settings', '/prompts', '/runs', `/runs/${runs[0].id}`]) assert.equal((await get(p)).status, 403, p)
     const before = await q('select days, since from pro_model_trace_people where user_id=$1', [plain.id])

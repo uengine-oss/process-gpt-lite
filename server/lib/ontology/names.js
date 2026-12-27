@@ -39,11 +39,11 @@ export async function resolveLabels(items, { known = [], keep = true, timeoutMs 
   for (let i = 0; i < left.length; i += 10) {
     const part = left.slice(i, i + 10)
     let ans = null
-    for (let tries = 0; tries < most && !ans; tries++) {
+    for (let tries = 0, before; tries < most && !ans; tries++) {
       try {
-        const r = await askPrompt('name-labels', JSON.stringify({ known_tasks: [...names], items: part.map((x, n) => ({ i: n, text: maskPii(clean(x.raw)).slice(0, 600), ...(x.hint ? { hint: x.hint } : {}) })) }), { timeoutMs, temperature: 0 })
+        const r = await askPrompt('name-labels', JSON.stringify({ known_tasks: [...names], items: part.map((x, n) => ({ i: n, text: maskPii(clean(x.raw)).slice(0, 600), ...(x.hint ? { hint: x.hint } : {}) })) }), { timeoutMs, temperature: 0, ...(before ? { retryOf: before } : {}) })
         ans = Array.isArray(r?.items) ? r.items : null
-      } catch (e) { console.warn('[ontology] names', e.message) }
+      } catch (e) { before = e?.call; console.warn('[ontology] names', e.message) }
     }
     // the model did not answer: nothing is decided (and nothing cached) — the next build asks again
     if (!ans) continue
@@ -84,11 +84,11 @@ export async function nameHabits(actions) {
   for (let i = 0; i < left.length; i += 10) {
     const part = left.slice(i, i + 10)
     let ans = null
-    for (let tries = 0; tries < 2 && !ans; tries++) {
+    for (let tries = 0, before; tries < 2 && !ans; tries++) {
       try {
-        const r = await askPrompt('name-habits', JSON.stringify({ known: [...known], items: part.map((a, n) => ({ i: n, text: maskPii(a).slice(0, 300) })) }), { timeoutMs: 60000, temperature: 0 })
+        const r = await askPrompt('name-habits', JSON.stringify({ known: [...known], items: part.map((a, n) => ({ i: n, text: maskPii(a).slice(0, 300) })) }), { timeoutMs: 60000, temperature: 0, ...(before ? { retryOf: before } : {}) })
         ans = Array.isArray(r?.items) ? r.items : null
-      } catch (e) { console.warn('[ontology] habit names', e.message) }
+      } catch (e) { before = e?.call; console.warn('[ontology] habit names', e.message) }
     }
     if (!ans) continue
     for (let n = 0; n < part.length; n++) {

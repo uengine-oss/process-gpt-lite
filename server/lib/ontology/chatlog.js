@@ -170,10 +170,10 @@ export async function runChatHistory(me, jobId, name, buf) {
     const msgs = w.ms.map((m, i) => ({ i, time: kst(m.at).slice(11, 16), from: m.from, text: maskPii(String(m.text)).slice(0, R.textChars || 500) }))
     // a slow answer is asked once more (the model gateway under four readers at once)
     let r = null
-    for (let tries = 0; tries < 2 && !r; tries++) {
+    for (let tries = 0, before; tries < 2 && !r; tries++) {
       try {
-        r = await askPrompt('read-chat', JSON.stringify({ date: w.day, known_tasks: [...known].slice(-80), known_subjects: subjects.slice(-40), messages: msgs }), { timeoutMs: R.timeoutMs || 240000, temperature: 0 })
-      } catch (e) { console.warn('[ontology] read chat', e.message) }
+        r = await askPrompt('read-chat', JSON.stringify({ date: w.day, known_tasks: [...known].slice(-80), known_subjects: subjects.slice(-40), messages: msgs }), { timeoutMs: R.timeoutMs || 240000, temperature: 0, ...(before ? { retryOf: before } : {}) })
+      } catch (e) { before = e?.call; console.warn('[ontology] read chat', e.message) }
     }
     if (!r) unread++
     for (const x of r?.items || []) {

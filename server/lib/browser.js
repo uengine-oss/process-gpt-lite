@@ -1520,7 +1520,7 @@ export async function firmRead(read, input, { ask, gate = gateModel() } = {}) {
   if (first.via !== 'error') return { ...first, model: gate, ms: Date.now() - t0, tries: [] }
   const tries = [{ model: gate, why: first.why || 'error' }]
   const backups = backupsOf(gate)
-  const { i, r: again, errors } = await firstOf(backups.map((b) => async () => read(input, { ...base, ...(b.tokens ? { tokens: b.tokens } : {}), ...(b.name ? { model: b.model, all: true } : {}) })))
+  const { i, r: again, errors } = await firstOf(backups.map((b) => async () => read(input, { ...base, ...(b.tokens ? { tokens: b.tokens } : {}), ...(b.name ? { model: b.model, all: true } : {}), ...(first.call ? { retryOf: first.call } : {}) })))
   if (again.via === 'error') tries.push(...errors.map((x, k) => ({ model: backups[k].model, why: x?.why || 'error' })))
   return { ...again, model: backups[i].model, ms: Date.now() - t0, tries, fallback: backups[i].name ? 'working' : 'fast' }
 }

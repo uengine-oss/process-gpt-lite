@@ -348,6 +348,7 @@ export async function readSettings(user) {
 const wrong = (m) => Object.assign(new Error(m), { status: 400 })
 export async function saveSettings(user, { enabled, body } = {}) {
   const t = config.tenantId, id = String(user.id), days = Number(body?.days ?? Math.min(BODY_DAYS, bodyMax()))
+  if (enabled !== undefined && body !== undefined) throw wrong('enabled or body, one at a time') // (each is one statement: a change is whole or not there)
   if (enabled !== undefined && typeof enabled !== 'boolean') throw wrong('enabled must be true or false')
   if (body !== undefined && typeof body?.on !== 'boolean') throw wrong('body.on must be true or false')
   if (body?.on && (!Number.isInteger(days) || days < 1 || days > bodyMax())) throw wrong(`body.days must be 1 to ${bodyMax()}`)
