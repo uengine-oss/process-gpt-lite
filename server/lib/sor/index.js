@@ -72,7 +72,13 @@ export async function model(user) {
   const use = await used(procs)
   const homeTables = new Set(out.places.filter((p) => p.kind !== 'outside').flatMap((p) => p.tables.map((t) => t.id)))
   out.processes = procs.filter((p) => AC.keeps(w, p.proc_kind, p.proc_key) || p.links.some((l) => homeTables.has(l.table))).map((p) => ({ id: p.id, kind: p.proc_kind, key: p.proc_key, name: p.title, state: p.state, changed: !!p.def_change, idle: p.state === 'on' && !!use.get(p.id)?.idle, done: use.get(p.id)?.done || 0, manage: AC.keeps(w, p.proc_kind, p.proc_key), tables: [...new Set(p.links.map((l) => l.table))].filter((t) => homeTables.has(t)) }))
-  out.waiting = out.home ? (await I.list(user, {}, { w })).length : 0
+  const ask = out.home ? await I.list(user, {}, { w }) : []
+  out.waiting = ask.length
+  // (a table that cases wait for says so itself: how many, and for which columns)
+  for (const p of out.places) if (p.kind !== 'outside') for (const t of p.tables) {
+    const mine = ask.filter((x) => x.kind === 'need' && x.table?.id === t.id)
+    if (mine.length) t.waits = { n: new Set(mine.map((x) => x.case || x.id)).size, for: [...new Set(mine.flatMap((x) => (x.missing || []).map((c) => c.label)))] }
+  }
   out.asked = (await changes(user, { state: 'asked' }, { w })).length
   out.keeps = w.admin || w.defs.size > 0
   return out

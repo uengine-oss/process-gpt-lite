@@ -31,7 +31,7 @@ const tables = computed(() => [...made.value.map((o) => ({ id: o.id, label: o.la
 const name = (id) => made.value.find((o) => o.id === id)?.label || (p.value?.all || []).find((t) => t.id === id)?.label || ''
 const refOf = (c) => (typeof c.ref === 'object' ? c.ref?.table : c.ref)
 const at = (s, f) => p.value.links.filter((l) => l.step === s.id && l.source === f.key)
-const val = (s, f) => { const l = at(s, f)[0]; return l ? `${l.table} ${l.column}` : p.value.ignored.some((x) => x.step === s.id && x.source === f.key) ? '-' : '' }
+const val = (s, f) => { const l = at(s, f)[0]; return l ? `${l.table} ${l.column}` : f.optional || p.value.ignored.some((x) => x.step === s.id && x.source === f.key) ? '-' : '' }
 function put(s, f, v) {
   p.value.links = p.value.links.filter((l) => !(l.step === s.id && l.source === f.key)); p.value.ignored = p.value.ignored.filter((x) => !(x.step === s.id && x.source === f.key))
   if (p.value.was) { const on = new Set(p.value.links.map((l) => l.column)); p.value.ops = p.value.ops.filter((o) => o.op !== 'add_column' || on.has(o.column.id)) } // (a new column no field goes into is not made)
