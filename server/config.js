@@ -144,6 +144,9 @@ export const config = {
   },
   // LiteLLM budgets as the quota (lib/llmKeys.js): PRO_LLM_KEYS=litellm sends each call with the person's key
   // in their company (LiteLLM team pgpt-<tenant>), PRO_LLM_BASE_URL being that LiteLLM; off: PRO_LLM_API_KEY
+  // the shared secret of the signed note that lets the agent service run one request on a higher model (lib/raise/ticket.js — the same value as
+  // that service's MODEL_TICKET_SECRET, 32 characters or more). Unset: no 「더 높은 모델로」
+  agentModelSecret: get('PRO_AGENT_MODEL_SECRET', ''),
   llmKeys: {
     mode: get('PRO_LLM_KEYS', 'off'),
     adminUrl: get('PRO_LITELLM_URL', ''),
