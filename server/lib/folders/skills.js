@@ -392,11 +392,13 @@ export async function keepPrivate(folder, user) {
 export async function privateSkillFor(user, text) {
   const mine = await q(`select skill_name from pro_skill_visibility where tenant_id=$1 and author_id=$2 and visibility='private'`, [T(), user.id])
   const t = String(text || '')
-  const hit = mine.find((r) => t.includes(`/${r.skill_name}`) || (/스킬|skill/i.test(t) && (t.includes(r.skill_name) || t.includes(r.skill_name.replace(/-/g, ' ')))))
+  // (a way learned from a raise is offered to the model instead — lib/learned/ways.js: only its own `/<name>` call finds it here)
+  const learned = new Set(mine.length ? (await q('select skill from pro_learned_ways where tenant_id=$1 and user_id=$2', [T(), String(user.id)]).catch(() => [])).map((r) => r.skill) : [])
+  const hit = mine.find((r) => t.includes(`/${r.skill_name}`) || (!learned.has(r.skill_name) && /스킬|skill/i.test(t) && (t.includes(r.skill_name) || t.includes(r.skill_name.replace(/-/g, ' ')))))
   if (!hit) return null
   const f = await skillFolder(hit.skill_name)
   if (f) await materialize(f)
-  return { name: hit.skill_name, path: `${privateContainer(user.id, hit.skill_name)}/SKILL.md`, folder: f }
+  return { name: hit.skill_name, path: `${privateContainer(user.id, hit.skill_name)}/SKILL.md`, folder: f, learned: learned.has(hit.skill_name) }
 }
 
 // ---------- 반영 요청 (resource_pull_requests) ----------

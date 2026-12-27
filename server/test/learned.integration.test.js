@@ -1,0 +1,444 @@
+// 배운 방식을 실제 턴으로 (change learn-from-raised-model, spec learned-ways LW-01~LW-18): lib/agent.js runTurn → delegate, routes/raise.js · learned.js,
+// 실제 DB 와 git. 에이전트 서비스와 모델은 이 파일이 흉내 낸다(fetch 를 바꿔 끼움). folder_read 만은 진짜 MCP 도구를 부른다. 회사는 무작위 id 이고 사람 ·
+// 고객 이름은 지어낸 것이다. 데이터베이스가 없으면 건너뜀. 끝나면 만든 것을 지운다.
+//   cd server && node --test --test-concurrency=1 test/learned.integration.test.js
+import test, { after, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
+import fsp from 'node:fs/promises'
+import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import express from 'express'
+const stamp = crypto.randomBytes(3).toString('hex')
+const T = `learn-${stamp}`
+const ROOT = await fsp.mkdtemp(path.join(os.tmpdir(), 'pgl-learn-'))
+await fsp.mkdir(path.join(ROOT, 'pgpt', 'services'), { recursive: true })
+const { config } = await import('../config.js')
+Object.assign(config, { defaultTenantId: T, agentModelSecret: 's'.repeat(40), contextRouterUrl: '', foldersRoot: path.join(ROOT, 'folders') })
+process.env.PRO_PLAN_GUARD = 'on'
+const { tenantStore } = await import('../lib/tenantStore.js')
+const { q, pool } = await import('../lib/supa.js')
+const up = await q('select 1 from pro_learned_ways limit 1').then(() => true, () => false)
+const it = (name, fn) => test(name, { skip: up ? false : 'no database (or sql/101 not applied)' }, fn)
+const realFetch = globalThis.fetch, enc = new TextEncoder()
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } })
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const until = async (fn, ms = 12000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v || Date.now() > end) return v; await sleep(25) } }
+const inT = (fn) => tenantStore.run({ tenant: T }, fn)
+
+const STEPS = ['시트 읽기', '하나로 모으기']
+const GOOD = { name: '여러 시트 모으기', when: '여러 사람이 준 시트를 하나로 모을 때. 요약만 바라면 쓰지 않는다.', steps: ['각 시트의 열 이름을 먼저 맞춘다', '행을 이어 붙이고 겹친 행을 뺀다'], tools: ['read_file'], check: ['행 수의 합이 맞는지 본다'], stuck: ['열 이름이 다르면 멈춘다 → 뜻이 같은 열끼리 먼저 짝짓는다'] }
+const W0 = () => ({ check: 'done', drafts: [], draft: () => GOOD, left: () => [], judge: true, prompts: [] })
+let W = W0()
+const reply = (content) => json({ choices: [{ message: { content: typeof content === 'string' ? content : JSON.stringify(content) }, finish_reason: 'stop' }] })
+const llm = async (b) => {
+  const sys = String(b.messages?.[0]?.content || ''), user = String(b.messages?.[1]?.content || '')
+  if (sys.includes('what you understood and how the work will go')) return reply({ understood: '시트를 하나로 모을게요.', steps: STEPS, tier: 'standard', certainty: 'sure' })
+  if (sys.includes("You watch an assistant's work")) return W.check === 'none' ? json({ error: { message: 'x' } }, 500) : reply({ off: false, kind: 'none', confidence: 0.1, steps: STEPS.map((_, i) => ({ n: i + 1, state: W.check === 'missed' && i ? 'missed' : 'done', why: '' })) })
+  if (sys.includes('list of tool calls an assistant made')) return reply({ calls: [...user.matchAll(/^(\d+)\. tool: (\S+)/gm)].map((m) => ({ n: Number(m[1]), outward: false })) })
+  if (sys.startsWith('A higher model finished a job')) { W.prompts.push({ sys, user }); return reply(W.draft(W.drafts.push(user))) }
+  if (sys.startsWith('You check a reusable work procedure')) return W.judge ? reply({ left: W.left(user.split('PROCEDURE:\n')[1]) }) : json({ error: { message: 'x' } }, 500)
+  if (b.tools) return reply('DELEGATE')
+  return reply(b.response_format ? '{}' : 'OK')
+}
+const streams = []
+const { callTool } = await import('../mcp/folders.js')
+globalThis.fetch = async (url, opts = {}) => {
+  const u = String(url)
+  if (u.startsWith(config.llm.baseUrl)) {
+    if (u.endsWith('/models')) return json({ data: ['low', 'mid'].map((id) => ({ id })) })
+    if (u.endsWith('/model/info')) return json({ data: ['low', 'mid'].map((m, i) => ({ model_name: m, model_info: { input_cost_per_token: 5 ** i, output_cost_per_token: 5 ** i } })) })
+    return llm(opts.body ? JSON.parse(opts.body) : {})
+  }
+  if (u.startsWith(config.deepagentsUrl)) {
+    if (u.endsWith('/mcp/common')) return json({ mcpServers: {}, capabilities: ['hidden_tools', 'model_ticket'], models: { current: 'low', allowed: ['low', 'mid'] } })
+    const body = opts.body ? JSON.parse(opts.body) : {}
+    if (u.endsWith('/chat/stop')) { const h = streams.find((s) => s.conv === body.conversation_id && !s.closed); if (h) { h.push({ type: 'error', error: 'turn cancelled' }); h.end() } return json({ stopped: !!h }) }
+    if (u.endsWith('/chat/stream')) {
+      let ctl
+      const ticket = body.metadata?.model_ticket
+      const h = { body, conv: body.conversation_id || `lw-${crypto.randomBytes(6).toString('hex')}`, closed: false, message: String(body.message), model: ticket ? JSON.parse(Buffer.from(ticket.split('.')[0], 'base64url')).model : 'low', tags: body.metadata?.llm_tags || [] }
+      const rs = new ReadableStream({ start(c) { ctl = c } })
+      h.push = (data, event = 'message') => { if (!h.closed) ctl.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)) }
+      h.end = () => { if (!h.closed) { h.closed = true; ctl.close() } }
+      h.tool = (tool, input = {}, output = 'ok') => { h.push({ type: 'tool_start', tool, input }); h.push({ type: 'tool_end', tool, output }) }
+      h.answer = (text = '다 모았어요.') => { h.push({ type: 'token', content: text }); h.push({ type: 'done', content: text }); h.end() }
+      h.fail = (error) => { h.push({ type: 'error', error }); h.end() }
+      // (the agent reads the way it was told of, with the real tool)
+      h.readWay = async (skill = '') => {
+        const slug = new RegExp(`'${skill || '[^\']+'}': .*folder "([^"]+)", path "SKILL.md"`).exec(h.message)?.[1]
+        const input = { folder: slug, path: 'SKILL.md' }
+        const out = await inT(() => callTool(me, 'folder_read', input)).catch((e) => ({ content: [{ type: 'text', text: e.message }] }))
+        h.tool('folder_read', input, out.content[0].text)
+        return out.content[0].text
+      }
+      opts.signal?.addEventListener('abort', () => { if (!h.closed) { h.closed = true; ctl.error(Object.assign(new Error('aborted'), { name: 'AbortError' })) } })
+      streams.push(h)
+      h.push({ conversation_id: h.conv }, 'metadata')
+      return new Response(rs, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+    }
+    return json({})
+  }
+  return realFetch(url, opts)
+}
+const { runTurn } = await import('../lib/agent.js')
+const { raiseRoutes } = await import('../routes/raise.js')
+const { learnedRoutes } = await import('../routes/learned.js')
+const { saveSettings } = await import('../lib/modelRetrySettings.js')
+const ladderMod = await import('../lib/raise/ladder.js')
+const LW = await import('../lib/learned/ways.js')
+const SK = await import('../lib/folders/skills.js')
+const G = await import('../lib/folders/git.js')
+const TP = await import('../lib/turnPlan.js')
+const { agentTools } = await import('../lib/agentTools.js')
+const { turnThread } = await import('../lib/projectMembers.js')
+
+const person = (n) => ({ id: crypto.randomUUID(), email: `pro-rt-learn-${stamp}-${crypto.randomBytes(2).toString('hex')}@uengine.org`, name: n })
+const me = person('윤가람'), other = person('정하윤')
+const session = { access_token: 'test-token' }
+async function company(raise = {}) {
+  await saveSettings(q, T, { enabled: false, raise: { enabled: true, dayLimit: 100, learn: true, ...raise }, steps: [['low', '빠른', 'fast'], ['mid', '높은', 'standard']].map(([key, name, tier]) => ({ key, name, model: key, tier, external: false, maxCost: 0, on: true })) }, null)
+  ladderMod.forgetOn(T); ladderMod.forgetModels(); agentTools.forget()
+}
+const app = express()
+app.use(express.json())
+const auth = (req, _res, next) => { req.user = req.get('x-user') === 'other' ? other : me; req.session = session; inT(next) }
+app.use(raiseRoutes(auth, { room: (u, id) => turnThread(u.id, id), start: ({ user, session: s, threadId, row, raise }) => runTurn({ user, session: s, threadId, text: '', raise: { ...raise, row } }), takeMs: 1500 }))
+app.use(learnedRoutes(auth, { isAdmin: async (u) => u.id === other.id }))
+const server = http.createServer(app).listen(0, '127.0.0.1')
+await new Promise((r) => server.once('listening', r))
+const api = async (p, body, who = 'me') => { const r = await realFetch(`http://127.0.0.1:${server.address().port}${p}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'x-user': who }, ...(body ? { body: JSON.stringify(body) } : {}) }); return { status: r.status, ...(await r.json().catch(() => ({}))) } }
+
+const threads = []
+async function room(kind = 'chat', title = '시험', owner = me) {
+  const [t] = await q(`insert into pro_threads(user_id,kind,title,conversation_id) values ($1,$2,$3,$4) returning id`, [owner.id, kind, title, `lw-${crypto.randomBytes(6).toString('hex')}`])
+  threads.push(t.id)
+  return t
+}
+const answers = (tid) => q(`select * from pro_messages where thread_id=$1 and role='agent' and kind in ('text','doc') order by created_at`, [tid])
+const msg = async (id) => (await q('select * from pro_messages where id=$1', [id]))[0]
+const runsOf = (skill) => q(`select * from pro_model_retry where tenant_id=$1 and job='way' and skill=$2 order by created_at`, [T, skill])
+const wayOf = async (skill) => (await q('select * from pro_learned_ways where tenant_id=$1 and skill=$2', [T, skill]))[0]
+async function begin(t, text = '받은 시트들을 하나로 모아 줘', who = me) {
+  const n = streams.length
+  const p = inT(() => runTurn({ user: who, session, threadId: t.id, text }))
+  const h = await until(() => streams[n])
+  assert.ok(h, 'the agent was called')
+  return { p, h }
+}
+// a low answer that did not do it, then raised and done by the higher model → the raised answer, its end check read
+async function raisedAnswer(t, { text, check = 'done', tools = [['read_file', { file_path: '/workspace/a.xlsx' }], ['write_file', { file_path: '/workspace/all.xlsx' }]] } = {}) {
+  W.check = 'missed'
+  const a = await begin(t, text)
+  a.h.answer('자료를 찾지 못했어요.')
+  const low = await a.p
+  await until(async () => !(await msg(low.id)).content.plan?.checking)
+  return raise(t, low, { check, tools })
+}
+async function raise(t, low, { check = 'done', tools = [['read_file', {}]] } = {}) {
+  W.check = check
+  const n = streams.length, had = (await answers(t.id)).length
+  const r = await api(`/api/threads/${t.id}/raise`, { msgId: low.id })
+  assert.equal(r.status, 202, JSON.stringify(r))
+  const h = await until(() => streams[n])
+  assert.equal(h.model, 'mid')
+  for (const [tool, input] of tools) h.tool(tool, input)
+  h.answer('시트를 하나로 모았어요.')
+  await until(async () => (await answers(t.id)).length > had)
+  const m = (await answers(t.id)).at(-1)
+  await until(async () => !(await msg(m.id)).content.plan?.checking)
+  await sleep(120)
+  return { m: await msg(m.id), h, low, run: r.id }
+}
+const learnUrl = (id, x = '') => `/api/learned/answers/${id}${x}`
+async function drafted(id) {
+  const r = await api(learnUrl(id, '/draft'), {})
+  assert.equal(r.status, 200, JSON.stringify(r))
+  return until(async () => { const d = await api(learnUrl(id, '/draft')); return d.state !== 'making' ? d : null })
+}
+// a kept way, by the whole path
+async function kept(name) {
+  const t = await room()
+  W.draft = () => ({ ...GOOD, name })
+  const { m, run } = await raisedAnswer(t)
+  const d = await drafted(m.id)
+  assert.equal(d.state, 'ready', JSON.stringify(d))
+  const s = await api(learnUrl(m.id, '/save'), d)
+  assert.equal(s.status, 200, JSON.stringify(s))
+  return { skill: s.skill, m, t, run }
+}
+// one job that used the way, ending as said
+async function used(t, end, skill) {
+  W.check = end
+  const a = await begin(t, '다른 사람들이 준 표도 합쳐 줘')
+  await a.h.readWay(skill)
+  a.h.answer()
+  const m = await a.p
+  await until(async () => !(await msg(m.id)).content.plan?.checking)
+  await sleep(120)
+  return msg(m.id)
+}
+
+beforeEach(() => { W = W0() })
+if (up) {
+  await q('insert into tenants (id) values ($1) on conflict do nothing', [T])
+  for (const u of [me, other]) await q('insert into users (id, email, username, tenant_id) values ($1,$2,$3,$4)', [u.id, u.email, u.name, T])
+  await company()
+}
+after(async () => {
+  for (const h of streams) h.end()
+  await sleep(1500)
+  globalThis.fetch = realFetch
+  server.close()
+  if (up) {
+    if (threads.length) await q('delete from pro_threads where id = any($1)', [threads])
+    for (const t of ['pro_model_retry', 'pro_model_retry_settings', 'pro_model_consents', 'pro_learned_ways', 'pro_learned_drafts', 'pro_skill_visibility', 'pro_billing_usage', 'pro_folders', 'users']) await q(`delete from ${t} where tenant_id=$1`, [T]).catch((e) => console.log('cleanup', t, e.message))
+    await q('delete from tenants where id=$1', [T]).catch(() => {})
+  }
+  await fsp.rm(ROOT, { recursive: true, force: true })
+  await pool.end()
+  await (await import('../lib/ontology/store.js')).closeOntology().catch(() => {})
+})
+
+it('LW-01 · 03 해낸 뒤 한 번 묻고, 아니요면 아무것도 저장하지 않는다. 올리지 않은 답 · 못 한 답 · 도구를 쓰지 않은 답에는 묻지 않는다', async () => {
+  const t = await room()
+  const { m, low, run } = await raisedAnswer(t)
+  assert.equal((await msg(low.id)).content.learn, undefined)
+  assert.deepEqual([m.content.learn.state, m.content.learn.kind, m.content.learn.tools, m.content.raise.run], ['offer', 'new', ['read_file', 'write_file'], run])
+  assert.equal((await api(learnUrl(m.id), { answer: 'no' }, 'other')).status, 404)
+  assert.equal((await api(learnUrl(m.id), { answer: 'no' })).state, 'declined')
+  assert.equal((await api(learnUrl(m.id, '/draft'), {})).code, 'decided')
+  assert.equal((await q('select 1 from pro_learned_drafts where msg_id=$1', [m.id])).length, 0)
+  assert.equal((await raisedAnswer(await room(), { check: 'missed' })).m.content.learn, undefined)
+  assert.equal((await raisedAnswer(await room(), { tools: [] })).m.content.learn, undefined)
+  await company({ learn: false })
+  assert.equal((await raisedAnswer(await room())).m.content.learn, undefined)
+  await company()
+})
+
+it('LW-02 확인하지 못한 답은 먼저 잘 됐는지 묻는다', async () => {
+  const a = (await raisedAnswer(await room(), { check: 'none' })).m
+  assert.equal(a.content.learn.state, 'ask')
+  assert.equal((await api(learnUrl(a.id, '/draft'), {})).status, 409)
+  assert.equal((await api(learnUrl(a.id), { answer: 'good' })).state, 'offer')
+  const b = (await raisedAnswer(await room(), { check: 'none' })).m
+  assert.equal((await api(learnUrl(b.id), { answer: 'no' })).state, 'declined')
+  assert.equal((await api(learnUrl(b.id), { answer: 'good' })).state, 'declined')
+})
+
+it('LW-04 · 13 초안에 이름 · 금액 · 파일 · 비밀값이 남으면 저장하지 못한다. 고치면 저장된다. 거르기가 답하지 못해도 저장하지 않는다', async () => {
+  const t = await room('project', '가온상사 정산')
+  await q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'agent','file',$2)`, [t.id, { name: '12월매출정리본.xlsx' }])
+  const key = `sk-${'proj'}-${'A1b2'.repeat(10)}`
+  W.draft = () => ({ ...GOOD, name: '거래처 정산', steps: ['정하윤 님의 12월매출정리본.xlsx 를 연다', '가온상사 정산 방의 1,250,000원을 뺀다', `키 ${key} 로 부른다`, '새벽별물산 표를 붙인다'] })
+  W.left = (text) => (text.includes('새벽별물산') ? [{ text: '새벽별물산', why: 'customer' }] : [])
+  const { m } = await raisedAnswer(t, { text: '새벽별물산 표를 모아 줘' })
+  const d = await drafted(m.id)
+  assert.equal(d.state, 'blocked')
+  assert.equal(W.drafts.length, 2, 'drafted once more')
+  assert.match(W.prompts[1].sys, /새벽별물산/)
+  for (const x of ['정하윤', '12월매출정리본', '가온상사 정산', '1,250,000', key, '새벽별물산']) assert.ok(d.marks.some((k) => k.text.includes(x)), x)
+  const no = await api(learnUrl(m.id, '/save'), d)
+  assert.deepEqual([no.status, no.code], [409, 'marks'])
+  assert.equal(await SKvis('거래처-정산'), null)
+  const clean = { ...d, body: '## 순서\n\n1. 거래처 표의 열을 맞춘다\n2. 행을 이어 붙인다' }
+  W.judge = false
+  assert.equal((await api(learnUrl(m.id, '/save'), clean)).code, 'unchecked')
+  assert.equal(await SKvis('거래처-정산'), null)
+  W.judge = true
+  const [a, b] = await Promise.all([api(learnUrl(m.id, '/save'), clean), api(learnUrl(m.id, '/save'), clean)])
+  assert.ok([a, b].some((x) => x.status === 200), JSON.stringify([a, b]))
+  assert.equal((await q(`select 1 from pro_folders where tenant_id=$1 and kind='skill' and settings->>'skill_name'='거래처-정산'`, [T])).length, 1)
+  const [row] = await q('select * from pro_learned_drafts where msg_id=$1', [m.id])
+  assert.deepEqual([row.state, row.body, row.marks], ['saved', null, []])
+  // 초안을 만들지 못하면 다시 해 볼 수 있다
+  const f = (await raisedAnswer(await room())).m
+  W.draft = () => ({ name: '빈' })
+  assert.equal((await drafted(f.id)).state, 'failed')
+  W.draft = () => GOOD
+  assert.equal((await drafted(f.id)).state, 'ready')
+})
+const SKvis = (name) => inT(() => SK.visibility(name))
+
+it('LW-14 같은 이름이면 덮어쓰지 않고 다른 이름을 적게 한다', async () => {
+  const a = await kept('겹치는 이름')
+  const m = (await raisedAnswer(await room())).m
+  W.draft = () => ({ ...GOOD, name: '겹치는 이름' })
+  const d = await drafted(m.id)
+  const r = await api(learnUrl(m.id, '/save'), d)
+  assert.deepEqual([r.status, r.code], [409, 'taken'])
+  assert.equal((await api(learnUrl(m.id, '/draft'))).state, 'ready')
+  assert.equal((await api(learnUrl(m.id, '/save'), { ...d, name: '다른 이름' })).skill, '다른-이름')
+  assert.equal((await wayOf(a.skill)).version, 1)
+})
+
+it('LW-05 · 06 · 08 · DA-UT-02 다음 일에 시작 등급이 읽고 한다. 읽은 실행만 세고, 다른 사람에게는 가지 않는다', async () => {
+  const { skill } = await kept('표 합치기')
+  const t = await room()
+  W.check = 'done'
+  const a = await begin(t, '사람마다 준 표를 합쳐 줘')
+  assert.equal(a.h.model, 'low')
+  assert.ok(a.h.message.includes(`'${skill}'`))
+  assert.match(await a.h.readWay(skill), /각 시트의 열 이름을 먼저 맞춘다/)
+  a.h.answer()
+  const m = await a.p
+  const run = m.content.way.run
+  assert.equal(m.content.way.skill, skill)
+  assert.ok(a.h.tags.includes(`run:${run}`))
+  const w = await until(async () => (await runsOf(skill)).find((r) => r.state === 'watching'))
+  assert.deepEqual([w.run_id, w.version, w.target], [run, 1, m.id])
+  assert.ok(!JSON.stringify(w).includes('합쳐'))
+  // 읽지 않은 실행 · 읽지 못한 실행은 쓴 것이 아니다
+  const b = await begin(t, '이 표를 요약해 줘')
+  b.h.answer('요약이에요.')
+  assert.equal((await b.p).content.way, undefined)
+  const c = await begin(t, '또 합쳐 줘')
+  c.h.tool('folder_read', { folder: /folder "([^"]+)"/.exec(c.h.message)[1], path: 'SKILL.md' }, '저장소가 답하지 않아요')
+  c.h.answer()
+  assert.equal((await c.p).content.way, undefined)
+  assert.equal((await runsOf(skill)).length, 1)
+  // 다른 사람
+  const o = await begin(await room('chat', '시험', other), '표를 합쳐 줘', other)
+  assert.ok(!o.h.message.includes(skill))
+  assert.ok(!o.h.tags.some((x) => x.startsWith('run:')))
+  const slug = (await q(`select slug from pro_folders where tenant_id=$1 and settings->>'skill_name'=$2`, [T, skill]))[0].slug
+  assert.ok(!String((await inT(() => callTool(other, 'folder_read', { folder: slug, path: 'SKILL.md' })).catch((e) => ({ content: [{ text: e.message }] }))).content[0].text).includes('열 이름'))
+  assert.equal((await api(`/api/learned/ways/${encodeURIComponent(skill)}`, null, 'other')).status, 404)
+  o.h.answer(); await o.p
+})
+
+it('LW-09 · 10 · 15 앞뒤의 횟수와 비용을 본다. 관리자는 합계만 본다', async () => {
+  const { skill, run } = await kept('앞뒤 보기')
+  await q(`insert into pro_billing_usage(request_id,tenant_id,run_id,cost_usd,at) values ($1,$2,$3,0.10,now()),($4,$2,$3,0.05,now())`, [`a-${stamp}`, T, run, `b-${stamp}`])
+  const put = async (state, usd) => { const id = crypto.randomUUID(); await q(`insert into pro_model_retry(tenant_id,user_id,run_id,job,state,skill,version) values ($1,$2,$3,'way',$4,$5,1)`, [T, me.id, id, state, skill]); if (usd) await q(`insert into pro_billing_usage(request_id,tenant_id,run_id,cost_usd,at) values ($1,$2,$3,$4,now())`, [id, T, id, usd]) }
+  for (const [s, usd] of [['did', 0.02], ['did', 0.04], ['did'], ['did'], ['did'], ['did'], ['missed'], ['unknown']]) await put(s, usd)
+  const w = (await api('/api/learned/ways')).ways.find((x) => x.skill === skill)
+  assert.deepEqual([w.did, w.missed, w.unknown, w.used], [6, 1, 1, 8])
+  assert.ok(Math.abs(w.before - 0.15) < 1e-9 && Math.abs(w.after - 0.03) < 1e-9)
+  assert.equal((await api('/api/admin/learned')).status, 403)
+  const all = await api('/api/admin/learned', null, 'other')
+  assert.ok(all.did >= 6 && all.ways >= 1)
+  assert.ok(!JSON.stringify(all).includes(skill) && !JSON.stringify(all).includes(me.id))
+})
+
+it('LW-11 · 16 답을 올리면 못 함이다. 두 번에 묻고 세 번에 쉬며, 부르면 쉬는 것도 쓴다', async () => {
+  const { skill } = await kept('쉬는 방식')
+  const t = await room()
+  let m = await used(t, 'missed', skill)
+  assert.equal(m.content.wayNotice, undefined)
+  // 다 했다고 했지만 사람이 올렸다 → 못 함, 새 답 아래에서 묻는다
+  m = await used(t, 'done', skill)
+  assert.equal((await runsOf(skill)).at(-1).state, 'watching')
+  const up2 = await raise(t, m)
+  assert.equal((await runsOf(skill)).at(-1).state, 'missed')
+  assert.deepEqual(up2.m.content.wayNotice, { skill, kind: 'twice' })
+  assert.deepEqual([up2.m.content.learn.kind, up2.m.content.learn.skill], ['again', skill])
+  assert.ok(!up2.h.message.includes('[배운 방식]'))
+  // 확인하지 못한 것은 넣지도 끊지도 않는다
+  assert.equal((await used(t, 'none', skill)).content.wayNotice, undefined)
+  m = await used(t, 'missed', skill)
+  assert.deepEqual(m.content.wayNotice, { skill, kind: 'paused' })
+  assert.equal((await wayOf(skill)).paused, true)
+  const n = await begin(t, '표를 합쳐 줘')
+  assert.ok(!n.h.message.includes(`'${skill}'`))
+  n.h.answer(); await n.p
+  const c = await begin(t, `/${skill} 이 표들로 해 줘`)
+  assert.match(c.h.message, new RegExp(`'${skill}'`))
+  c.h.answer(); await c.p
+  // 말로만 부르면(「○○ 스킬로」) 쉬는 방식은 가지 않는다
+  const s = await begin(t, `${skill} 스킬로 해 줘`)
+  assert.ok(!s.h.message.includes('path "SKILL.md"') || !s.h.message.includes(`'${skill}': `))
+  s.h.answer(); await s.p
+  const back = await api(`/api/learned/ways/${encodeURIComponent(skill)}`, { do: 'resume' })
+  assert.deepEqual([back.paused, back.failures], [false, 0])
+  assert.equal((await used(t, 'missed', skill)).content.wayNotice, undefined)
+  assert.equal((await wayOf(skill)).paused, false)
+})
+
+it('LW-12 · 17 다시 배우면 새 판의 횟수는 0부터이고, 이전 판으로 돌아갈 수 있다. 거두면 가지 않고 되살릴 수 있다', async () => {
+  const { skill } = await kept('판이 둘')
+  const t = await room()
+  const m = await used(t, 'missed', skill)
+  const r = await raise(t, m)
+  W.draft = () => ({ ...GOOD, name: '무시', steps: ['열 이름의 짝을 표로 만든다', '짝대로 행을 붙인다'] })
+  const d = await drafted(r.m.id)
+  assert.deepEqual([d.kind, d.name], ['again', skill])
+  assert.match(W.drafts.at(-1), /각 시트의 열 이름을 먼저 맞춘다/)
+  assert.equal((await api(learnUrl(r.m.id, '/save'), d)).status, 200)
+  let w = (await api('/api/learned/ways')).ways.find((x) => x.skill === skill)
+  assert.deepEqual([w.version, w.used, w.versions.length, w.versions[0].missed], [2, 0, 2, 1])
+  const url = `/api/learned/ways/${encodeURIComponent(skill)}`
+  assert.match((await api(url)).body, /짝을 표로/)
+  assert.match((await api(`${url}?v=1`)).body, /열 이름을 먼저 맞춘다/)
+  w = await api(url, { do: 'version', v: 1 })
+  assert.deepEqual([w.version, w.missed], [1, 1])
+  assert.match((await api(url)).body, /열 이름을 먼저 맞춘다/)
+  await api(url, { do: 'remove' })
+  assert.ok(!(await inT(() => LW.turnNote(me))).text.includes(skill))
+  await api(url, { do: 'restore' })
+  assert.ok((await inT(() => LW.turnNote(me))).text.includes(skill))
+})
+
+it('LW-18 하루가 지나야 해냄이고, 세 번 해내면 본인 채팅에서 공유를 한 번 묻는다. 말로 한 번 썼다고 묻지 않는다', async () => {
+  const { skill } = await kept('공유 묻기')
+  const main = (await q(`select id from pro_threads where user_id=$1 and kind='chat' order by created_at limit 1`, [me.id]))[0].id
+  const asks = () => q(`select 1 from pro_messages where thread_id=$1 and kind='skill_share' and content->>'skill'=$2`, [main, skill])
+  const t = await room()
+  for (let i = 0; i < 3; i++) await used(t, 'done', skill)
+  await inT(() => LW.sweep())
+  assert.ok((await runsOf(skill)).every((r) => r.state === 'watching'))
+  assert.equal((await asks()).length, 0)
+  await q(`update pro_model_retry set created_at = now() - interval '25 hours' where tenant_id=$1 and skill=$2`, [T, skill])
+  // (보관 기한이 더 짧아도 지켜보는 중인 것은 지우지 않는다)
+  const { sweepExpired } = await import('../lib/modelRetrySettings.js')
+  await q('update pro_model_retry_settings set retention_days=1 where tenant_id=$1', [T])
+  await sweepExpired(q)
+  await q('update pro_model_retry_settings set retention_days=90 where tenant_id=$1', [T])
+  assert.equal((await runsOf(skill)).length, 3)
+  await Promise.all([inT(() => LW.sweep()), inT(() => LW.sweep())])
+  assert.ok((await runsOf(skill)).every((r) => r.state === 'did'))
+  assert.equal((await asks()).length, 1)
+  // 하루가 지난 답을 올려도 해냄은 그대로다
+  assert.equal(await inT(async () => LW.raisedFrom({ skill, run: (await runsOf(skill))[0].run_id })), null)
+  assert.equal((await runsOf(skill))[0].state, 'did')
+})
+
+it('LW-19 회사 스킬로 한 일은 그 스킬의 내 fork 에 고칠 점을 담는다', async () => {
+  const name = `회사-정산-${stamp}`
+  const dir = path.join(ROOT, 'co'); await fsp.mkdir(dir, { recursive: true })
+  await fsp.writeFile(path.join(dir, 'SKILL.md'), `---\nname: ${name}\ndescription: 정산\n---\n\n1. 표를 연다\n`)
+  await q(`insert into pro_skill_visibility (tenant_id, skill_name, visibility, author_id) values ($1,$2,'tenant',$3)`, [T, name, other.id])
+  const f = await inT(() => SK.ensureSkillFolder(name, { fromDir: dir, author: other, cards: false }))
+  const t = await room()
+  const { m } = await raisedAnswer(t, { tools: [['read_file', { file_path: `/skills/${T}/local/${name}/SKILL.md` }], ['write_file', {}]] })
+  assert.deepEqual([m.content.learn.kind, m.content.learn.skill], ['fork', name])
+  const d = await drafted(m.id)
+  assert.equal(d.state, 'ready', JSON.stringify(d))
+  const r = await api(learnUrl(m.id, '/save'), d)
+  assert.equal(r.status, 200, JSON.stringify(r))
+  const [v] = await q(`select * from pro_folder_variations where folder_id=$1 and holder_id=$2`, [f.id, me.id])
+  assert.match((await G.show(f.repo_path, v.branch, 'SKILL.md')).toString(), /1\. 표를 연다[\s\S]*높은 모델이 해낸 방식[\s\S]*열 이름을 먼저/)
+  assert.ok(!(await G.show(f.repo_path, 'main', 'SKILL.md')).toString().includes('높은 모델'))
+  assert.equal(await wayOf(name), undefined)
+})
+
+it('LW-20 일하는 중에 올리면 배운 방식은 못 함이고, 낮은 모델이 쓴 도구도 재료가 된다', async () => {
+  const { skill } = await kept('도중 올리기')
+  const t = await room()
+  const a = await begin(t, '표를 합쳐 줘')
+  await a.h.readWay(skill)
+  a.h.tool('read_file', { file_path: '/workspace/x.xlsx' })
+  const view = await until(() => TP.snapshot(me.id, t.id).find((v) => v.raise?.state === 'ready'))
+  await until(async () => (await runsOf(skill)).length)
+  const n = streams.length
+  assert.equal((await api(`/api/threads/${t.id}/raise`, { turnId: view.turnId, from: 'low' })).status, 202)
+  const h = await until(() => streams[n])
+  assert.equal((await runsOf(skill))[0].state, 'missed')
+  W.check = 'done'
+  h.tool('write_file', {}); h.answer()
+  const m = await a.p
+  const fin = await until(async () => { const x = await msg(m.id); return x.content.learn ? x : null })
+  assert.deepEqual([fin.content.learn.kind, fin.content.learn.below], ['again', ['folder_read', 'read_file']])
+  assert.equal(fin.content.way, undefined)
+})

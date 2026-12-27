@@ -1,0 +1,335 @@
+// Ways of working learned from raised work (change learn-from-raised-model, spec learned-ways · sql/101): a way is a private skill of the
+// person who kept it (its text is in the skill's folder, git) with a row here for how it is doing. Each run that really read one is a
+// pro_model_retry row (job 'way'), with no word of what was asked:
+//   running → watching (the end check says every step was done) → did (a day passed and the person did not raise that answer)
+//                                                     ↘ missed (a step was not done, the run failed, or the person raised it)
+//           → unknown (the end could not be checked, stopped, or it asked the person)
+// Three missed in a row and the way rests. Every step is a conditional update, so any server may do it and only one does.
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import crypto from 'node:crypto'
+import { config } from '../../config.js'
+import { q } from '../supa.js'
+import { L } from '../lang.js'
+import { emit } from '../bus.js'
+import * as SK from '../folders/skills.js'
+import * as SF from '../folders/skillForks.js'
+import * as S from '../folders/service.js'
+import * as G from '../folders/git.js'
+import { skillName } from '../skills.js'
+import { ownNote } from '../raise/outward.js'
+import { raiseOn } from '../raise/ladder.js'
+import * as D from './draft.js'
+
+const T = () => config.tenantId
+export const IN_TURN = 10, REST_AT = 3, ASK_AT = 2, SHARE_AT = 3, WATCH = "interval '24 hours'"
+const STUCK_MS = 150_000
+const err = (status, message, code, data = {}) => Object.assign(new Error(message), { status, code, data })
+export const learnOn = async () => !!(await raiseOn(T()))?.learn
+
+const rowOf = async (skill, userId) => (await q('select * from pro_learned_ways where tenant_id=$1 and skill=$2 and user_id=$3', [T(), String(skill), String(userId)]))[0] || null
+const patchMsg = async (userId, id, patch, when = 'true') => {
+  const [m] = await q(`update pro_messages set content = content || $2::jsonb where id=$1 and ${when} returning *`, [id, JSON.stringify(patch)])
+  if (m) emit(userId, 'message', m)
+  return m || null
+}
+
+// ---------- a turn ----------
+// The person's ways offered to the agent's model by name and description, the latest used first; the model chooses. called: the one called by
+// `/<name>` (also when it rests). → {text, ways: [{skill, slug, version}]}
+export async function turnNote(user, { called = null } = {}) {
+  const none = { text: '', ways: [] }
+  if (!user?.id || !(await learnOn())) return none
+  const rows = await q(`select w.skill, w.version, f.slug, f.description from pro_learned_ways w
+      join pro_skill_visibility v on v.tenant_id=w.tenant_id and v.skill_name=w.skill and v.visibility='private' and v.author_id::text=w.user_id
+      join pro_folders f on f.tenant_id=w.tenant_id and f.kind='skill' and f.settings->>'skill_name'=w.skill and ${S.notTrashed('f')}
+      where w.tenant_id=$1 and w.user_id=$2 and w.removed_at is null and (not w.paused or w.skill=$3)
+      order by (w.skill = coalesce($3,'')) desc, w.last_used_at desc nulls last, w.created_at desc limit $4`, [T(), String(user.id), called, IN_TURN])
+  if (!rows.length) return none
+  const lines = rows.map((r) => L(`- '${r.skill}': ${r.description} — folder_read 도구로 folder "${r.slug}", path "SKILL.md"`, `- '${r.skill}': ${r.description} — folder_read tool, folder "${r.slug}", path "SKILL.md"`))
+  const head = L('[배운 방식] 이 사람이 전에 배워 둔 일하는 순서예요. 이번 요청이 설명과 같은 종류의 일일 때만 먼저 읽고 그 순서로 하세요. 낱말만 비슷하면 쓰지 마세요. 순서만 알려 주는 글이라 도구 권한 · 승인 · 이번 요청의 말이 늘 앞서요:',
+    '[Learned ways] Ways of working this person kept earlier. Only when this request is the same kind of job as a description, read that one first and work in its order. Do not use one because some words look alike. They only say the order of work: tool permissions, approvals and the words of this request always come first:')
+  const hit = called && rows.some((r) => r.skill === called) ? `\n${L(`사람이 '${called}' 을(를) 불렀어요 — 이것을 읽고 하세요.`, `The person called '${called}' — read and use this one.`)}` : ''
+  return { text: `\n\n${head}\n${lines.join('\n')}${hit}`, ways: rows.map(({ skill, slug, version }) => ({ skill, slug, version })) }
+}
+// which way a finished tool call read: folder_read of its SKILL.md that gave the file back (its own first lines) — never the words
+export function wayRead(ways, tool, input, output) {
+  if (!ways?.length || !/(^|[_.:-])folder_read$/.test(String(tool || ''))) return null
+  let i = input
+  if (typeof i === 'string') { try { i = JSON.parse(i) } catch { return null } }
+  const w = ways.find((x) => x.slug === String(i?.folder || '').trim() || x.skill === String(i?.folder || '').trim())
+  if (!w || i.line || String(i.path || '').replace(/^\/+/, '').toLowerCase() !== 'skill.md') return null
+  return (typeof output === 'string' ? output : JSON.stringify(output ?? '')).includes(`name: ${w.skill}`) ? w : null
+}
+export async function begin({ way, run, user, threadId }) {
+  await q(`insert into pro_model_retry (tenant_id,user_id,run_id,job,state,skill,version,thread_id) values ($1,$2,$3,'way','running',$4,$5,$6) on conflict do nothing`,
+    [T(), String(user.id), run, way.skill, way.version, threadId])
+  await q('update pro_learned_ways set last_used_at=now() where tenant_id=$1 and skill=$2', [T(), way.skill])
+}
+
+// how a run went, from its answer: a step not done (or done another way) is a miss; not checked is not known
+export function outcomeOf({ content, checked = false, failed = false, ended = false, asked = false }) {
+  if (failed) return 'missed'
+  if (ended || asked) return 'unknown'
+  const p = content?.plan
+  if (Array.isArray(p?.steps) && checked && !p.unchecked && !p.checking && p.steps.length) return p.steps.every((s) => s.state === 'done') ? 'watching' : 'missed'
+  return 'unknown'
+}
+const move = async (run, from, to, msgId = null) => (await q(`update pro_model_retry set state=$4, beat_at=now(), target=coalesce($5, target) where tenant_id=$1 and run_id=$2 and job='way' and state = any($3) returning *`, [T(), run, from, to, msgId]))[0] || null
+
+// the misses in a row since the way was made, changed or turned on again: a run still watched, or done, ends the row; one not known does not count
+export function inARow(states) {
+  let n = 0
+  for (const s of states) { if (s === 'missed') n++; else if (s === 'did' || s === 'watching') break }
+  return n
+}
+// → 'twice' · 'paused' when this just became so (one caller hears it), else null
+export async function judge(skill) {
+  const [w] = await q('select * from pro_learned_ways where tenant_id=$1 and skill=$2', [T(), skill])
+  if (!w) return null
+  const rows = await q(`select state from pro_model_retry where tenant_id=$1 and skill=$2 and job='way' and version=$3 and created_at >= $4 order by created_at desc limit 50`, [T(), skill, w.version, w.since])
+  const n = inARow(rows.map((r) => r.state))
+  const [now] = await q(`update pro_learned_ways set failures=$3, paused = paused or $3 >= ${REST_AT} where tenant_id=$1 and skill=$2 and version=$4 and failures <> $3 returning failures`, [T(), skill, n, w.version])
+  if (!now || n < w.failures || w.paused) return null
+  return n >= REST_AT ? 'paused' : n === ASK_AT ? 'twice' : null
+}
+// a run is over → what to say of its way under the answer
+export async function finish({ run, skill, state, msgId = null, from = ['running'] }) {
+  const r = await move(run, from, state, msgId)
+  return r && state === 'missed' ? judge(skill) : null
+}
+// the person raised the answer a way made: it was not good enough — within its day
+export async function raisedFrom(way) {
+  if (!way?.run) return null
+  const [fresh] = await q(`select 1 from pro_model_retry where tenant_id=$1 and run_id=$2 and job='way' and created_at > now() - ${WATCH}`, [T(), way.run])
+  return fresh ? finish({ run: way.run, skill: way.skill, state: 'missed', from: ['running', 'watching', 'unknown'] }) : null
+}
+export const notice = (userId, msgId, skill, kind) => patchMsg(userId, msgId, { wayNotice: { skill, kind } })
+
+// (one company) runs whose day has passed: done and never raised → did (and after three, sharing is asked once, in the person's own chat); a run
+// whose server went away → not known; what is left of a skill or a draft no one kept goes
+export async function sweep() {
+  const did = await q(`update pro_model_retry set state='did' where tenant_id=$1 and job='way' and state='watching' and created_at < now() - ${WATCH} returning user_id, skill, version`, [T()])
+  await q(`update pro_model_retry set state='unknown' where tenant_id=$1 and job='way' and state='running' and created_at < now() - ${WATCH}`, [T()])
+  await q(`delete from pro_learned_ways w where w.tenant_id=$1 and w.created_at < now() - interval '1 hour' and not exists (select 1 from pro_skill_visibility v where v.tenant_id=w.tenant_id and v.skill_name=w.skill)`, [T()])
+  await q(`delete from pro_learned_drafts where tenant_id=$1 and updated_at < now() - make_interval(days => coalesce((select retention_days from pro_model_retry_settings where tenant_id=$1), 90))`, [T()])
+  for (const k of new Set(did.map((r) => JSON.stringify([r.user_id, r.skill, r.version])))) await afterDid(...JSON.parse(k)).catch((e) => console.warn('[learned] did', e.message))
+}
+export async function afterDid(userId, skill, version) {
+  await judge(skill)
+  const [{ n }] = await q(`select count(*)::int as n from pro_model_retry where tenant_id=$1 and skill=$2 and job='way' and version=$3 and state='did'`, [T(), skill, version])
+  if (n < SHARE_AT || !(await rowOf(skill, userId))) return null
+  const [main] = await q(`select id from pro_threads where user_id::text=$1 and kind='chat' order by created_at limit 1`, [String(userId)])
+  return main ? SK.askShareAfterUse({ id: userId }, main.id, skill) : null
+}
+
+// ---------- asking to learn ----------
+const names = (ran = []) => ran.map((r) => r.tool).filter((t) => t && !ownNote(t)).filter((t, i, a) => t !== a[i - 1]).slice(0, 40)
+export const toolsOf = names
+// a skill of the company the run read: its SKILL.md by path (the installed copies are under …/skills/…/<name>/SKILL.md)
+export async function companySkillOf(ran = []) {
+  for (const r of ran) {
+    const m = /\/skills\/(?:[^"'\s]*\/)?([^/"'\s]+)\/SKILL\.md/.exec(String(r.input || ''))
+    if (m && !String(r.input).includes('/.pro-skills/') && (await SK.visibility(m[1]).catch(() => null))?.visibility === 'tenant') return m[1]
+  }
+  return null
+}
+// after a raised answer: ask once whether to keep how it was done. checked: the end check came back
+export async function offer({ user, msg, checked, ran, below = [], was = null }) {
+  const tools = names(ran)
+  if (!msg || !tools.length || !(await learnOn())) return null
+  const o = outcomeOf({ content: msg.content, checked })
+  if (o === 'missed') return null
+  const known = was && await rowOf(was, user.id)
+  const mine = known && !known.removed_at && (await SK.visibility(was))?.visibility === 'private'
+  const company = mine ? null : (known && !mine && !known.removed_at ? was : await companySkillOf(ran))
+  const kind = mine ? 'again' : company ? 'fork' : 'new'
+  return patchMsg(user.id, msg.id, { learn: { state: o === 'watching' ? 'offer' : 'ask', kind, ...(mine || company ? { skill: mine ? was : company } : {}), tools, below,
+    ...(kind === 'fork' && !(await SF.ready()) ? { cannot: true } : {}) } }, "not (content ? 'learn')")
+}
+async function owned(user, msgId) {
+  const [m] = await q(`select * from pro_messages where id=$1 and role='agent' and content->'raise'->>'by'=$2 and content ? 'learn'`, [msgId, String(user.id)])
+  if (!m) throw err(404, L('배울 수 있는 답이 아니에요.', 'There is nothing to learn from this answer.'), 'none')
+  return m
+}
+const setLearn = (user, m, from, to) => q(`update pro_messages set content = jsonb_set(content, '{learn,state}', to_jsonb($2::text)) where id=$1 and content->'learn'->>'state' = any($3) returning *`, [m.id, to, from])
+  .then(([x]) => { if (x) emit(user.id, 'message', x); return x || null })
+export async function answer(user, msgId, said) {
+  const m = await owned(user, msgId)
+  const x = said === 'good' ? await setLearn(user, m, ['ask'], 'offer') : await setLearn(user, m, ['ask', 'offer'], 'declined')
+  return { state: (x || m).content.learn.state }
+}
+
+const seenDraft = (d) => d && ({ state: ['making', 'saving'].includes(d.state) && Date.now() - new Date(d.updated_at) > STUCK_MS ? 'failed' : d.state, kind: d.kind, skill: d.skill, name: d.name, description: d.description, body: d.body, marks: d.marks })
+export async function draftOf(user, msgId) {
+  const [d] = await q('select * from pro_learned_drafts where tenant_id=$1 and msg_id=$2 and user_id=$3', [T(), msgId, String(user.id)])
+  return seenDraft(d) || null
+}
+const setDraft = async (msgId, user, from, set) => {
+  const cols = Object.keys(set)
+  const [d] = await q(`update pro_learned_drafts set updated_at=now()${cols.map((k, i) => `, ${k}=$${i + 5}${k === 'marks' ? '::jsonb' : ''}`).join('')}
+    where tenant_id=$1 and msg_id=$2 and user_id=$3 and (state = any($4) or (state in ('making','saving') and updated_at < now() - interval '${STUCK_MS / 1000} seconds')) returning *`,
+  [T(), msgId, String(user.id), from, ...cols.map((k) => (k === 'marks' ? JSON.stringify(set[k]) : set[k]))])
+  return d || null
+}
+// what the draft is made from, and the names it must not carry
+async function jobOf(user, m, kind, skill) {
+  const c = m.content, [said] = await q('select content from pro_messages where id=$1', [c.raise.said])
+  const [low] = c.raise.of ? await q('select content from pro_messages where id=$1 and thread_id=$2', [c.raise.of, m.thread_id]) : []
+  const [room] = await q('select title, kind from pro_threads where id=$1', [m.thread_id])
+  const files = (await q(`select distinct content->>'name' as n from pro_messages where thread_id=$1 and kind='file' and content->>'name' is not null limit 300`, [m.thread_id])).map((r) => r.n)
+  const people = (await q('select username, email from users where tenant_id=$1 and not coalesce(is_agent, false)', [T()])).flatMap((u) => [u.username, u.email])
+  const f = kind === 'again' ? await SK.skillFolder(skill) : null
+  const [co] = await q('select id from tenants where id=$1', [T()]).catch(() => [])
+  return { known: { people: [...people, user.name, user.email], places: [room?.kind === 'project' ? room.title : '', co?.id], files: [...files, ...(said?.content?.files || []).map((x) => x?.name)].filter(Boolean) },
+    job: { request: said?.content?.text || '', understood: c.plan?.understood || '', steps: c.plan?.steps || [], tools: c.learn.tools || [], below: c.learn.below || [],
+      stuck: (low?.content?.plan?.steps || []).filter((s) => s.state !== 'done'), before: f ? (await G.show(f.repo_path, f.default_branch, 'SKILL.md')).toString('utf8') : null } }
+}
+// 배워 두기 → the draft is being made; once, whoever presses and however often. done: when it is ready (for a caller that waits)
+export async function makeDraft(user, msgId, { ask } = {}) {
+  const m = await owned(user, msgId), l = m.content.learn
+  if (l.cannot) throw err(409, L('이 서버에서는 내 fork 를 쓸 수 없어 회사 스킬에 고칠 점을 저장하지 못해요.', 'Forks are not available on this server, so changes to a company skill cannot be kept.'), 'no_fork')
+  if (!['offer', 'draft'].includes(l.state)) throw err(409, L('이미 정했어요.', 'Already decided.'), 'decided')
+  const [made] = await q(`insert into pro_learned_drafts (tenant_id,msg_id,user_id,kind,skill,state,run_id) values ($1,$2,$3,$4,$5,'making',$6) on conflict do nothing returning *`,
+    [T(), msgId, String(user.id), l.kind, l.skill || null, m.content.raise.run || null])
+  const d = made || await setDraft(msgId, user, ['failed'], { state: 'making' })
+  if (!d) return { state: (await draftOf(user, msgId))?.state || 'making', done: Promise.resolve() }
+  await setLearn(user, m, ['offer'], 'draft')
+  const done = (async () => {
+    const { job, known } = await jobOf(user, m, d.kind, d.skill)
+    const { fields, marks } = await D.draft(job, { kind: d.kind, known, ...(ask ? { ask } : {}) })
+    await setDraft(msgId, user, ['making'], { ...fields, name: d.kind === 'new' ? skillName(fields.name) || skillName(fields.name.replace(/[^\p{L}\p{N}_ -]+/gu, ' ').trim()) || '' : d.skill, marks, state: marks.length ? 'blocked' : 'ready' })
+  })().catch(async (e) => { console.warn('[learned] draft', String(e.message).slice(0, 160)); await setDraft(msgId, user, ['making'], { state: 'failed' }).catch(() => {}) })
+  return { state: 'making', done }
+}
+
+// Keeping it: what the person sends is screened again, whole — edited or not. Nothing is kept while something is caught or the check did not
+// answer. → {skill}
+export async function save(user, msgId, given = {}, { ask } = {}) {
+  const m = await owned(user, msgId)
+  const [had] = await q('select * from pro_learned_drafts where tenant_id=$1 and msg_id=$2 and user_id=$3', [T(), msgId, String(user.id)])
+  if (had?.state === 'saved') return { skill: had.skill, already: true }
+  const fields = { name: had?.kind === 'new' ? skillName(given.name) : had?.skill, description: String(given.description || '').replace(/\s+/g, ' ').trim().slice(0, 200), body: String(given.body || '').trim().slice(0, 20_000) }
+  if (!had) throw err(404, L('초안이 없어요.', 'There is no draft.'), 'none')
+  if (!fields.name) throw err(400, L('이름은 글자와 숫자로 적어 주세요(띄어쓰기는 -로 바뀌어요).', 'Use letters and digits for the name (spaces become -).'), 'name')
+  if (!fields.body || (had.kind !== 'fork' && !fields.description)) throw err(400, L('언제 쓰는지와 순서를 적어 주세요.', 'Say when to use it and the steps.'), 'empty')
+  const d = await setDraft(msgId, user, ['ready', 'blocked'], { ...fields, state: 'saving' })
+  if (!d) throw err(409, L('저장하는 중이에요.', 'It is being saved.'), 'busy')
+  const back = (state, set = {}) => setDraft(msgId, user, ['saving'], { state, ...set })
+  let marks
+  try {
+    const { job, known } = await jobOf(user, m, d.kind, d.skill)
+    marks = await D.screen(D.fieldsText(d.kind === 'fork' ? { body: fields.body } : fields), { known, source: D.sourceOf(job), ...(ask ? { ask } : {}) })
+  } catch (e) {
+    console.warn('[learned] screen', String(e.message).slice(0, 160))
+    await back('ready')
+    throw err(503, L('고객 내용이 남았는지 확인하지 못해 저장하지 않았어요. 다시 저장해 주세요.', "Couldn't check whether customer details are left, so it was not saved. Save again."), 'unchecked')
+  }
+  if (marks.length) { await back('blocked', { marks }); throw err(409, L('표시한 곳을 고친 뒤 저장해 주세요.', 'Change the marked places, then save.'), 'marks', { marks }) }
+  try {
+    const skill = d.kind === 'fork' ? await keepInFork(user, d, fields) : d.kind === 'again' ? await keepAgain(user, d, fields) : await keepNew(user, m, d, fields)
+    await back('saved', { skill, body: null, description: null, marks: [] })
+    await setLearn(user, m, ['draft', 'offer'], 'saved')
+    await patchMsg(user.id, m.id, { learned: { skill, kind: d.kind } })
+    return { skill }
+  } catch (e) {
+    await back('ready')
+    if (e.status) throw e
+    console.warn('[learned] save', String(e.message).slice(0, 160))
+    throw err(500, L('저장하지 못했어요. 초안은 그대로 있어요. 다시 저장해 주세요.', "Couldn't save it. The draft is still here. Save again."), 'failed')
+  }
+}
+const costOf = async (runs) => {
+  const ids = [...new Set(runs.filter(Boolean))]
+  if (!ids.length) return new Map()
+  return new Map((await q('select run_id, sum(cost_usd)::float8 as usd from pro_billing_usage where tenant_id=$1 and run_id = any($2) group by 1', [T(), ids]).catch(() => [])).map((r) => [r.run_id, r.usd]))
+}
+const versionRow = async (f, v, run) => ({ v, sha: await G.head(f.repo_path, f.default_branch), run: run || null, cost: (await costOf([run])).get(run) ?? null, at: new Date().toISOString() })
+async function keepNew(user, m, d, fields) {
+  const mine = await rowOf(fields.name, user.id)
+  // (saved before, by a server that went away right after: the same one)
+  if (await SK.visibility(fields.name)) {
+    if (mine && String(mine.msg_id) === String(m.id)) return fields.name
+    throw err(409, L(`'${fields.name}' 이름의 스킬이 이미 있어요. 다른 이름을 적어 주세요.`, `A skill named '${fields.name}' already exists. Choose another name.`), 'taken')
+  }
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'learned-way-'))
+  const [row] = await q('insert into pro_learned_ways (tenant_id, skill, user_id, msg_id) values ($1,$2,$3,$4) on conflict (tenant_id, skill) do nothing returning skill', [T(), fields.name, String(user.id), m.id])
+  if (!row && !(mine && String(mine.msg_id) === String(m.id))) throw err(409, L('같은 이름이 이미 있어요. 다른 이름을 적어 주세요.', 'That name is taken. Choose another.'), 'taken')
+  try {
+    await fs.writeFile(path.join(dir, 'SKILL.md'), D.markdown(fields), { mode: 0o600 })
+    const f = await SK.saveDraftPrivate(user, dir, fields.name, { cards: false })
+    await q('update pro_learned_ways set versions=$3::jsonb where tenant_id=$1 and skill=$2', [T(), fields.name, JSON.stringify([await versionRow(f, 1, d.run_id)])])
+    return fields.name
+  } catch (e) {
+    await q('delete from pro_learned_ways where tenant_id=$1 and skill=$2 and not exists (select 1 from pro_skill_visibility v where v.tenant_id=$1 and v.skill_name=$2)', [T(), fields.name]).catch(() => {})
+    throw e
+  } finally { await fs.rm(dir, { recursive: true, force: true }) }
+}
+async function writeWay(user, skill, md) {
+  const f = await SK.skillFolder(skill)
+  if (!f) throw err(404, L('배운 방식의 파일을 찾지 못했어요.', "Couldn't find this way's file."), 'none')
+  await S.upload(f, user, 'SKILL.md', Buffer.from(md, 'utf8'))
+  await q('update pro_folders set description=$2 where id=$1', [f.id, D.fieldsFrom(md).description.slice(0, 160)])
+  await SK.materialize(f)
+  return f
+}
+async function keepAgain(user, d, fields) {
+  const w = await rowOf(d.skill, user.id)
+  if (!w) throw err(404, L('배운 방식을 찾지 못했어요.', "Couldn't find that way."), 'none')
+  const f = await writeWay(user, d.skill, D.markdown({ ...fields, name: d.skill }))
+  const v = Math.max(w.version, ...w.versions.map((x) => x.v)) + 1
+  await q(`update pro_learned_ways set version=$3, versions = versions || $4::jsonb, paused=false, failures=0, since=now() where tenant_id=$1 and skill=$2`, [T(), d.skill, v, JSON.stringify([await versionRow(f, v, d.run_id)])])
+  return d.skill
+}
+async function keepInFork(user, d, fields) {
+  const f = await SK.ensureSkillFolder(d.skill)
+  if (!(await SK.runAccess(f, user))) throw err(403, L('이 스킬은 지금 쓸 수 없어요.', "This skill can't be used right now."), 'no_access')
+  await SF.addSection(f, user, `## ${L('높은 모델이 해낸 방식', 'How a higher model did it')}\n\n${fields.body.replace(/^## /gm, '### ')}`)
+  return d.skill
+}
+
+// ---------- 배운 뒤 (설정 › 스킬) ----------
+const tally = (rows) => { const n = { did: 0, missed: 0, unknown: 0, watching: 0 }; for (const r of rows) n[r.state === 'running' ? 'watching' : r.state] !== undefined && n[r.state === 'running' ? 'watching' : r.state]++; return { ...n, used: rows.length } }
+const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null)
+async function shown(w, runs, costs, vis) {
+  const of = (v) => runs.filter((r) => r.skill === w.skill && r.version === v.v)
+  const versions = w.versions.map((v) => ({ v: v.v, at: v.at, ...tally(of(v)), before: v.cost ?? costs.get(v.run) ?? null, after: mean(of(v).map((r) => costs.get(r.run_id)).filter((x) => x != null)) }))
+  return { skill: w.skill, version: w.version, paused: w.paused, failures: w.failures, removed: !!w.removed_at, shared: vis?.visibility === 'tenant', ...(versions.find((v) => v.v === w.version) || tally([])), versions }
+}
+const runsOf = (where, args) => q(`select run_id, skill, version, state from pro_model_retry where tenant_id=$1 and job='way' and ${where}`, args)
+export async function listWays(user) {
+  const ways = await q(`select w.*, f.slug, f.description, v.visibility from pro_learned_ways w join pro_skill_visibility v on v.tenant_id=w.tenant_id and v.skill_name=w.skill
+    left join pro_folders f on f.tenant_id=w.tenant_id and f.kind='skill' and f.settings->>'skill_name'=w.skill where w.tenant_id=$1 and w.user_id=$2 order by w.last_used_at desc nulls last, w.created_at desc`, [T(), String(user.id)])
+  const runs = await runsOf('user_id=$2', [T(), String(user.id)])
+  const costs = await costOf([...runs.map((r) => r.run_id), ...ways.flatMap((w) => w.versions.filter((v) => v.cost == null).map((v) => v.run))])
+  return Promise.all(ways.map(async (w) => ({ ...(await shown(w, runs, costs, w)), slug: w.slug, description: w.description })))
+}
+export async function wayText(user, skill, v = null) {
+  const w = await rowOf(skill, user.id), f = w && await SK.skillFolder(skill)
+  if (!f) throw err(404, L('배운 방식을 찾지 못했어요.', "Couldn't find that way."), 'none')
+  const sha = v ? w.versions.find((x) => x.v === Number(v))?.sha : f.default_branch
+  if (!sha) throw err(404, L('그 판을 찾지 못했어요.', "Couldn't find that version."), 'none')
+  return D.fieldsFrom((await G.show(f.repo_path, sha, 'SKILL.md')).toString('utf8'))
+}
+export async function act(user, skill, what, v = null) {
+  const w = await rowOf(skill, user.id)
+  if (!w) throw err(404, L('배운 방식을 찾지 못했어요.', "Couldn't find that way."), 'none')
+  if ((await SK.visibility(skill))?.visibility === 'tenant') throw err(409, L('회사에 공유한 스킬이에요. 스킬 화면에서 고쳐 주세요.', 'This is shared with the company. Change it on its skill page.'), 'shared')
+  const set = { rest: 'paused=true', resume: 'paused=false, failures=0, since=now(), removed_at=null', remove: 'removed_at=now()', restore: 'removed_at=null' }[what]
+  if (set) await q(`update pro_learned_ways set ${set} where tenant_id=$1 and skill=$2`, [T(), skill])
+  else if (what === 'version') {
+    const old = w.versions.find((x) => x.v === Number(v)), f = await SK.skillFolder(skill)
+    if (!old?.sha || !f) throw err(404, L('그 판을 찾지 못했어요.', "Couldn't find that version."), 'none')
+    await writeWay(user, skill, (await G.show(f.repo_path, old.sha, 'SKILL.md')).toString('utf8'))
+    await q('update pro_learned_ways set version=$3, paused=false, failures=0, since=now() where tenant_id=$1 and skill=$2', [T(), skill, old.v])
+  } else throw err(400, L('알 수 없는 요청이에요.', 'Unknown request.'))
+  return (await listWays(user)).find((x) => x.skill === skill)
+}
+// the company's sums, with nothing of who or what
+export async function totals() {
+  const [{ n }] = await q('select count(*)::int as n from pro_learned_ways where tenant_id=$1 and removed_at is null', [T()])
+  const runs = await runsOf('true', [T()]), ways = await q('select versions from pro_learned_ways where tenant_id=$1', [T()])
+  const vs = ways.flatMap((w) => w.versions), costs = await costOf([...runs.map((r) => r.run_id), ...vs.map((v) => v.run)])
+  return { ways: n, ...tally(runs), before: mean(vs.map((v) => v.cost ?? costs.get(v.run)).filter((x) => x != null)), after: mean(runs.map((r) => costs.get(r.run_id)).filter((x) => x != null)) }
+}

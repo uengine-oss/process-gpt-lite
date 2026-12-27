@@ -61,7 +61,7 @@ export function ladderFrom({ settings: s, gateway, service, seatTiers = null }) 
     return { key: x.key, name: x.name, model: x.model, tier: x.tier, external: x.external, provider: x.external ? x.provider || x.name : '',
       cost: base && price ? price / base : null, locked: !stepAllowed(x, seatTiers) }
   })
-  return { on: s.raise?.enabled === true && !lacks.length, enabled: s.raise?.enabled === true, lacks, rungs, dayLimit: s.raise?.dayLimit, retentionDays: s.retentionDays }
+  return { on: s.raise?.enabled === true && !lacks.length, learn: s.raise?.learn === true, enabled: s.raise?.enabled === true, lacks, rungs, dayLimit: s.raise?.dayLimit, retentionDays: s.retentionDays }
 }
 
 // → the ladder; a seat that cannot be read throws (the caller then raises nothing — RM-22)

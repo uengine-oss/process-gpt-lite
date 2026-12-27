@@ -61,6 +61,8 @@ import { policyOf as retryPolicyOf, stepAllowed } from './lib/modelRetry.js'
 import * as retrySettings from './lib/modelRetrySettings.js'
 import { modelRetryRoutes } from './routes/modelRetry.js'
 import { raiseRoutes } from './routes/raise.js'
+import { learnedRoutes } from './routes/learned.js'
+import * as learnedWays from './lib/learned/ways.js'
 import * as raiseLadder from './lib/raise/ladder.js'
 import { probeModel } from './lib/raise/probe.js'
 import { sweep as sweepRaises } from './lib/raise/run.js'
@@ -1300,6 +1302,8 @@ const modelRetryDeps = {
   },
 }
 app.use(modelRetryRoutes(auth, modelRetryDeps))
+// 배운 방식 (change learn-from-raised-model): how a higher model did it, kept by the person for the usual one
+app.use(learnedRoutes(auth, { isAdmin: (user) => team.isAdmin(user), retentionDays: async () => (await retrySettings.settingsOf(q, config.tenantId)).retentionDays }))
 // 「더 높은 모델로」 (change raise-model-and-learn): a turn under way or the last answer, given to a higher rung of the company's ladder
 app.use(raiseRoutes(auth, {
   room: async (user, id) => { const t = await PM.projectFor(user.id, id); return t && t.kind !== 'project_trash' ? t : null },
@@ -1314,6 +1318,8 @@ app.use(raiseRoutes(auth, {
   },
 }))
 repeatEvery(30_000, () => sweepRaises(), { first: 5000 })
+// (learned ways whose day passed without a raise: done — and after three, 「회사에 공유할까요?」 once, in the company of each)
+repeatEvery(5 * 60_000, () => forEachTenant(() => learnedWays.sweep()), { first: 20_000 })
 
 // ---------- missions (scheduled skills) ----------
 const ownSchedule = async (req) => (await q('select * from pro_schedules where id=$1 and user_id=$2', [req.params.id, req.user.id]))[0]

@@ -67,6 +67,7 @@ import { objectOfUrl } from './privateStore.js'
 import { urlName } from './hidePaths.js'
 import { ensureHubBinding } from '../mcp/connectors.js'
 import { folderFor, isFolderRoom, startChatWork, finishChatWork } from './folders/work.js'
+import * as LW from './learned/ways.js'
 import { privateSkillFor, askShareAfterUse, ensureSkillFolder, runAccess as skillRunAccess, memberSkillsNote, markTold } from './folders/skills.js'
 // 스킬의 「내 fork」(change skill-fork-lifecycle): the reading of 「다듬어」 words, a person's forks in their turns
 import * as SM from './skillMention.js'
@@ -898,6 +899,9 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
     const words = String(was.text || '')
     if (room0.kind === 'project') setUsage({ project: String(room0.id || threadId) })
     store.turn.raisedRow = raise.row
+    // (an answer done a learned way was not good enough: lib/learned/ways.js — said under the new answer)
+    store.turn.wasWay = raise.msg.content?.way?.skill || (raise.msg.content?.learn?.kind === 'again' ? raise.msg.content.learn.skill : null)
+    store.turn.wayNotice = await LW.raisedFrom(raise.msg.content?.way).then((kind) => kind && { skill: raise.msg.content.way.skill, kind }).catch((e) => { console.warn('[learned] raised', e.message); return null })
     Object.assign(store, { userMsgId: raise.said.id, fresh: true, said: words, typed: '', again: true, composed: !!was.composed, project: room0.kind === 'project' })
     // (an answer that stopped to ask: raised instead of answered — its question is over)
     if (raise.msg.content?.ask) { const m = await HR.markAnswered(raise.msg.id, 'raised'); if (m) emit(userId, 'message', m) }
@@ -1404,9 +1408,10 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
   if (ownSkill) {
     // (the author's own fork of it, in use: the fork is what they follow — read through folder_read, wherever the agent runs)
     const ownFork = (await SF.inUse(user, { max: 50 }).catch(() => [])).find((f) => f.skill === ownSkill.name)
-    const where = ownFork ? L(`folder_read 도구로 내 fork 를 읽으세요 — folder "${ownFork.slug}", line "${SF.LINE}", path "SKILL.md"`, `read my fork with the folder_read tool — folder "${ownFork.slug}", line "${SF.LINE}", path "SKILL.md"`) : ownSkill.path
-    const msg = await delegate({ user, session, threadId, onDelta, text: `${text.replace(`/${ownSkill.name}`, '').trim() || text}\n\n${L(`(내 스킬 '${ownSkill.name}' 로 처리하세요. 아직 공유하지 않은 개인 스킬이라 설치 목록에는 없어요 — 이 문서를 읽고 그 절차대로 하세요: ${where}, 같은 폴더의 파일도 참고)`, `(Handle this with my skill '${ownSkill.name}'. It is a personal skill not shared yet, so it is not in the installed list — read this document and follow its procedure: ${where}, and see the files in the same folder)`)}` })
-    if (msg && !msg.content?.stopped && msg.content?.text !== EMPTY_TEXT && msg.content?.text !== EMPTY_TEXT_EN && !/오류|실패|\(error:/i.test(msg.content?.text || '')) await askShareAfterUse(user, threadId, ownSkill.name).catch(() => {})
+    const where = ownSkill.learned && ownSkill.folder && !ownFork ? L(`folder_read 도구로 읽으세요 — folder "${ownSkill.folder.slug}", path "SKILL.md"`, `read it with the folder_read tool — folder "${ownSkill.folder.slug}", path "SKILL.md"`) : ownFork ? L(`folder_read 도구로 내 fork 를 읽으세요 — folder "${ownFork.slug}", line "${SF.LINE}", path "SKILL.md"`, `read my fork with the folder_read tool — folder "${ownFork.slug}", line "${SF.LINE}", path "SKILL.md"`) : ownSkill.path
+    const msg = await delegate({ user, session, threadId, onDelta, ...(ownSkill.learned ? { calledWay: ownSkill.name } : {}), text: `${text.replace(`/${ownSkill.name}`, '').trim() || text}\n\n${L(`(내 스킬 '${ownSkill.name}' 로 처리하세요. 아직 공유하지 않은 개인 스킬이라 설치 목록에는 없어요 — 이 문서를 읽고 그 절차대로 하세요: ${where}, 같은 폴더의 파일도 참고)`, `(Handle this with my skill '${ownSkill.name}'. It is a personal skill not shared yet, so it is not in the installed list — read this document and follow its procedure: ${where}, and see the files in the same folder)`)}` })
+    // (a learned way is offered to the company after three jobs done, not one: lib/learned/ways.js afterDid)
+    if (msg && !ownSkill.learned && !msg.content?.stopped && msg.content?.text !== EMPTY_TEXT && msg.content?.text !== EMPTY_TEXT_EN && !/오류|실패|\(error:/i.test(msg.content?.text || '')) await askShareAfterUse(user, threadId, ownSkill.name).catch(() => {})
     return msg
   }
   // (A task already on a schedule asked to run now — 「곧바로 하나 정도 한번 실행해 봐」, 2026-11-21 phone review — is the router model's
@@ -2544,9 +2549,10 @@ export function fillDocTurn({ user, session, threadId, text, file, conv, title =
 // sign-in permission by it, and by (the person's typed 「run it now」) makes that run theirs (lib/agentBrowser.js startTask)
 // raised: a higher model does this run, or the usual one goes on after a raise (lib/raise — {up, key, name, model, from, lock: tools held back,
 // out: what was done outside, row, finished: from an answer already given})
+// calledWay: the learned way called by `/<name>` (lib/learned/ways.js turnNote)
 // base: the request without what an earlier hand-over added to it (set by delegate itself)
 // modelRetry: this is the once-more of a run that ended on a passing failure of the agent's model (lib/modelErrors.js — set by delegate itself)
-export async function delegate({ user, session, threadId, text, onDelta, silent, mode, divider, quietIfUnchanged, hwpxTemplateUrl, fileTag, pin: given = null, background = false, privateFiles = null, narrow = false, files: handed = null, hide = null, schedule = null, modelRetry = null, raised = null }) {
+export async function delegate({ user, session, threadId, text, onDelta, calledWay = null, silent, mode, divider, quietIfUnchanged, hwpxTemplateUrl, fileTag, pin: given = null, background = false, privateFiles = null, narrow = false, files: handed = null, hide = null, schedule = null, modelRetry = null, raised = null }) {
   // (the call as it came — sent once more, with the note, when the agent's model fails on the way: below, after the stream)
   const args0 = arguments[0]
   // (nothing is sent, and nothing written, with lists the agent would cut short)
@@ -2999,6 +3005,11 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         .then(() => markTold(s.slug, user.id)).catch((e) => console.warn('[skills] runs-off note', e.message))
     }
   }
+  // 배운 방식 (change learn-from-raised-model): the ways this person kept from raised work, by name and description — the model chooses. Not for a
+  // higher model's own run: it works its own way, and that is what is learned
+  const wayNote = !raised?.up && !raised?.fellBack && SF.noteApplies({ silent, narrow, folderPin: !!pin?.folder, personTurn: !!(adopted && store?.userMsgId), scheduleId: divider?.scheduleId || null })
+    ? await LW.turnNote(user, { called: calledWay }).catch((e) => { console.warn('[learned] note', e.message); return null }) : null
+  if (wayNote?.text) { text += wayNote.text; turn.wayRun ||= crypto.randomUUID(); console.log(`[learned] turn may use ${wayNote.ways.length} way(s) thread=${String(threadId).slice(0, 8)}`) }
   // (the forks this turn read — folder_read with line 'my-fork' among its tool calls: a structural signal, never the words)
   const forkRead = new Set()
   // the person asking inside a conversation of its own (a scheduled task's, the briefs', a mail's): what came into it that the agent never
@@ -3172,6 +3183,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // the signed note for the higher model, and the tag its spending is found by (only on raised runs — spec llm-usage-tags)
   const withRaise = (meta, up, conv) => (!up?.up ? meta : { ...meta, model_ticket: modelTicket({ model: up.model, user: user.id, tenant: config.tenantId, conv }),
     llm_tags: [...(meta.llm_tags || []), ...(up.id ? [`run:${up.id}`] : [])] })
+  // (the same tag on a run that was offered the person's learned ways — how much it cost is weighed against the raised one: spec learned-ways)
+  const withWay = (meta) => (wayNote?.text ? { ...meta, llm_tags: [...(meta.llm_tags || []), `run:${turn.wayRun}`] } : meta)
   const request = async (viaRouter) => {
     // attachments are indexed for the conversation they go to (lib/attachments.js), so a new
     // conversation gets its id here — the SDK keeps a conversation_id it is given. The router's
@@ -3199,13 +3212,13 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         files: chatFiles(sent),
         user_uid: user.id, user_email: user.email, user_name: user.name, user_jwt: session.access_token,
         conversation_id: conv, stream: true,
-        metadata: withRaise(agentMetadata({ client: 'pgpt-pro', style: isEn() ? 'English, concise, first person. Use a markdown "# Title" first line only for long structured documents.' : 'Korean 해요체, concise. Use a markdown "# 제목" first line only for long structured documents.',
+        metadata: withWay(withRaise(agentMetadata({ client: 'pgpt-pro', style: isEn() ? 'English, concise, first person. Use a markdown "# Title" first line only for long structured documents.' : 'Korean 해요체, concise. Use a markdown "# 제목" first line only for long structured documents.',
           // (the language in every mode: a message that is only a link has none of its own — design turnplan §1.5)
           language: isEn() ? 'en' : 'ko',
           // (the company's tools a person's turn must not use — its shared-account mail — and this turn's own (hide): lib/agentMeta.js,
           // added last by agentMetadata)
           ...(viaRouter ? { auto_route: true, route_text: text, agent: 'deepagents', ...(facts?.contexts?.length ? { contexts: facts.contexts } : {}) } : {}),
-          ...(resumed || {}) }, lists), raised, conv),
+          ...(resumed || {}) }, lists), raised, conv)),
       }),
     })
   }
@@ -3423,7 +3436,11 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         // the next model call may write for a long while with nothing to stream: the live line counts from here
         if (j.type === 'tool_end') TP.stage(turn, 'working', { text: TP.nextStepText(), detail: 'after_tool' })
         if (!TP.bookkeeping(tool)) guard?.result(raw, tool)
-        if (j.type === 'tool_end') { const e = turn.ran.find((x) => !x.done && x.tool === tool); if (e) e.done = true }
+        if (j.type === 'tool_end') {
+          const e = turn.ran.find((x) => !x.done && x.tool === tool); if (e) e.done = true
+          const way = !turn.way && LW.wayRead(wayNote?.ways, tool, inputs.get(tool), raw)
+          if (way) { turn.way = { skill: way.skill, run: turn.wayRun }; await LW.begin({ way, run: turn.wayRun, user, threadId }).catch((x) => console.warn('[learned] run', x.message)) }
+        }
         if (j.type === 'tool_end' && !RO2.ownNote(tool)) {
           const i = openTools.findIndex((x) => x.tool === tool)
           const was = i >= 0 ? openTools.splice(i, 1)[0] : null
@@ -3513,7 +3530,16 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     if (next.go === 'up' || next.go === 'stay') {
       const conv = turn.conv && !String(turn.conv).startsWith('none:') ? String(turn.conv) : null
       const up = next.go === 'up'
-      if (up) { turn.raisedRow = next.row; turn.raiseStarted = false }
+      if (up) {
+        turn.raisedRow = next.row; turn.raiseStarted = false
+        turn.below = [...(turn.below || []), ...LW.toolsOf(turn.ran)].slice(0, 40)
+        // (raised while it worked a learned way: that way did not do it)
+        if (turn.way) {
+          const { skill, run } = turn.way
+          turn.wasWay = skill; turn.way = null
+          turn.wayNotice = await LW.finish({ run, skill, state: 'missed' }).then((kind) => kind && { skill, kind }).catch((e) => { console.warn('[learned] raised', e.message); return null })
+        }
+      }
       if (next.text) TP.note(turn, next.text)
       console.log(`[raise] ${up ? `→ ${next.rung.key}` : 'the usual model goes on'} · ${next.out.length} outside · ${next.locked.length} held back thread=${String(threadId).slice(0, 8)}`)
       jot('raise', { go: next.go, outside: next.out.length, locked: next.locked.length })
@@ -3688,14 +3714,14 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   const mightBeOut = ladder && turn.rung ? RO2.mergeOutward(raised?.out, RO2.unsettled(turn.ran).map((x) => ({ tool: x.tool, state: 'unknown' }))) : []
   const failedRaise = !!raised?.finished && !!modelFail
   const raiseMeta = ladder && turn.rung ? { raise: { rung: failedRaise ? raised.from.key : turn.rung, by: String(user.id), said: String(userMsgId), out: mightBeOut,
-    ...(raised?.up && !failedRaise ? { up: raised.from?.key || true, who: String(user.name || user.email || '').slice(0, 60) } : {}), ...(raised?.of && !failedRaise ? { of: String(raised.of) } : {}), ...(raised?.fellBack ? { fellBack: true } : {}), ...(modelFail && !ended ? { trouble: true } : {}) } } : {}
+    ...(raised?.up && !failedRaise ? { ...(raised.id ? { run: String(raised.id) } : {}), up: raised.from?.key || true, who: String(user.name || user.email || '').slice(0, 60) } : {}), ...(raised?.of && !failedRaise ? { of: String(raised.of) } : {}), ...(raised?.fellBack ? { fellBack: true } : {}), ...(modelFail && !ended ? { trouble: true } : {}) } } : {}
   // what the browser tasks this turn read kept for the answer — cards under it (lib/agentBrowser.js evidenceOfTurn, change web-answer-evidence);
   // not under a turn stopped, replaced or asking the person (there the words are not an answer of the research)
   const evidence = !ended && !asks ? AB.evidenceOfTurn({ userId: user.id, turn, conv: convNow, since: started }) : null
   const msg = await addMessage(user.id, threadId, 'agent', kind, { text: body, silent, ...(evidence ? { evidence } : {}), ...(asks ? { ask: { question: asks.question, options: asks.options, ...(asks.quick ? { quick: true } : {}), ...(asks.refusal ? { refusal: asks.refusal } : {}), ...resumeOf } } : {}), ...(work.length ? { work } : {}), ...(context ? { context } : {}), ...(convNow ? { conv: convNow } : {}), ...(refer?.refer_id ? { refer_id: refer.refer_id } : {}),
     // (the question this answer resumed — lib/hitlResume.js)
     ...(resume ? { resumes: resume.id } : {}),
-    ...raiseMeta, ...(failedRaise ? { failed: true } : {}),
+    ...raiseMeta, ...(failedRaise ? { failed: true } : {}), ...(turn.way ? { way: turn.way } : {}), ...(turn.wayNotice ? { wayNotice: turn.wayNotice } : {}),
     ...(stoppedPlan || TP.saved(turn, offPlan || (hitl && !ended) ? 'asked' : ended ? 'stopped' : 'done', body, { guard: offPlan, checking })),
     ...(offPlan ? { guard: { kind: offPlan.kind, step: offPlan.step, what: offPlan.what, stopped: true }, partial: partialText } : {}),
     ...(editedDoc ? { openDoc: { file: String(live.file).slice(0, 200), app: live.app, ...(page?.msgId ? { msgId: page.msgId } : {}), ...(page?.url ? { url: page.url } : {}) } } : {}),
@@ -3707,6 +3733,18 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     RO2.outwardOf(turn.ran).then((o) => updateMessage(user.id, msg.id, { raise: { ...raiseMeta.raise, out: RO2.mergeOutward(before, o) } })).catch((e) => console.warn('[raise] outward', e.message))
   }
   const settling = checking && msg ? settlePlan(user, threadId, msg, guard, body, { silent }).catch((e) => { console.warn('[plan-guard] settle', e.message); return null }) : null
+  // how a run of a learned way went, and whether to keep how a higher model did it: read once the end check is back (lib/learned/ways.js)
+  if (msg && (turn.way || (raised?.up && !failedRaise))) {
+    const way = turn.way, ran = turn.ran, o = { failed: !!modelFail && !ended, ended, asked: !!asks }
+    Promise.resolve(settling || msg).then(async (m) => {
+      const content = (m || msg).content, checked = !!settling && !!m
+      if (way) {
+        const kind = await LW.finish({ ...way, state: LW.outcomeOf({ content, checked, ...o }), msgId: msg.id })
+        if (kind) await LW.notice(user.id, msg.id, way.skill, kind)
+      }
+      if (raised?.up && ladder?.learn && !ended && !asks && !modelFail) await LW.offer({ user, msg: m || msg, checked, ran, below: turn.below || [], was: turn.wasWay })
+    }).catch((e) => console.warn('[learned] end', e.message))
+  }
   // the conversation's row: a project's sub-topic under the project (routed, or the view narrowed to it), else the main chat's
   if (topicRouted || (pin && !pin.folder && thread?.kind === 'project')) {
     await PT.fileTopic(user, { id: threadId }, topicRouted ? routing : { conversation_id: pin.conversationId, context: { title: pin.title } }, asked, body)

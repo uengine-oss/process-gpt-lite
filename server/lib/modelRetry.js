@@ -18,7 +18,7 @@ export const MIN_RUNGS = 2, MAX_RUNGS = 6
 export const DAY_LIMIT = 10
 export const TIERS = ['fast', 'standard', 'pro']
 export const DEFAULTS = { enabled: false, budget: 6000, retentionDays: RETENTION_DAYS,
-  raise: { enabled: false, dayLimit: DAY_LIMIT },
+  raise: { enabled: false, dayLimit: DAY_LIMIT, learn: false },
   steps: STEPS.map((s, i) => ({ key: s.key, name: s.name, model: '', tier: s.tier, external: i > 0, provider: '', maxCost: s.maxCost, on: s.on })) }
 const jobs = { key: '핵심 문장', action: '할 일', decision: '결정 사항' }
 // Stable, server-owned recipes. A model can never supply a new instruction or a skill name.
@@ -63,7 +63,7 @@ export function checkSettings(raw) {
   const dayLimit = r.raise?.dayLimit ?? DAY_LIMIT
   if (!Number.isInteger(dayLimit) || dayLimit < 1 || dayLimit > 100) throw bad('하루 횟수는 1번에서 100번 사이예요.')
   const enabled = r.enabled === true
-  const raise = { enabled: r.raise?.enabled === true, dayLimit }
+  const raise = { enabled: r.raise?.enabled === true, dayLimit, learn: r.raise?.learn === true }
   const ids = new Set(), keys = new Set()
   const steps = rungsOf(r.steps, bad).map((g, i) => {
     const model = typeof g.model === 'string' ? g.model.trim() : ''
