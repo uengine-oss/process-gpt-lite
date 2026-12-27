@@ -10,10 +10,12 @@ import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
 import { api } from '../api.js'
 import { isEnglish } from '../i18n/lang.js'
+import { useApp } from '../stores/app.js'
 
 const props = defineProps({ msg: Object, again: Boolean })
 const emit = defineEmits(['again'])
 const router = useRouter()
+const app = useApp()
 const T = (ko, en) => (isEnglish ? en : ko)
 const c = computed(() => props.msg.content || {})
 const learn = computed(() => c.value.learn || null)
@@ -21,6 +23,8 @@ const here = ref('') // the state this card moved to before the message came bac
 const state = computed(() => here.value || learn.value?.state || '')
 watch(() => learn.value?.state, () => { here.value = '' })
 const kind = computed(() => draft.value?.kind || c.value.learned?.kind || learn.value?.kind || 'new')
+// (the company turned learning off after this answer: nothing is asked any more. A draft already made stays to be read)
+const off = computed(() => !!app.raise && !app.raise.unread && !app.raise.learn)
 const at = computed(() => `/learned/answers/${props.msg.id}`)
 const busy = ref(false)
 const err = ref('')
@@ -144,7 +148,7 @@ const act = (what) => run(async () => { await api(`/learned/ways/${encodeURIComp
       </div>
     </section>
 
-    <section v-if="learn && state && state !== 'declined'" ref="box" class="card" role="group" :aria-label="T('배워 두기', 'Learn this')" data-testid="learn-card" :data-state="state" :data-draft="draft?.state || ''">
+    <section v-if="learn && state && state !== 'declined' && !(off && ['ask', 'offer'].includes(state))" ref="box" class="card" role="group" :aria-label="T('배워 두기', 'Learn this')" data-testid="learn-card" :data-state="state" :data-draft="draft?.state || ''">
       <template v-if="learn.cannot && state !== 'saved'">
         <p>{{ T(`회사 스킬 「${learn.skill}」에서 막힌 일이에요. 지금 사용하는 환경에서는 내 fork를 만들 수 없어 고칠 점을 저장하지 못해요.`, `This got stuck in the company skill “${learn.skill}”. Forks are not available on this server, so changes can't be kept.`) }}</p>
       </template>

@@ -457,6 +457,22 @@ it('LW-19 회사 스킬로 한 일은 그 스킬의 내 fork 에 고칠 점을 �
   assert.match((await G.show(f.repo_path, v.branch, 'SKILL.md')).toString(), /1\. 표를 연다[\s\S]*높은 모델이 해낸 방식[\s\S]*열 이름을 먼저/)
   assert.ok(!(await G.show(f.repo_path, 'main', 'SKILL.md')).toString().includes('높은 모델'))
   assert.equal(await wayOf(name), undefined)
+  // LW-65 같은 스킬의 초안 둘: 하나를 저장해 fork가 바뀌면, 나중 것은 바뀐 글로 다시 확인한 뒤에만 더한다
+  const tools = [['read_file', { file_path: `/skills/${T}/local/${name}/SKILL.md` }], ['write_file', {}]]
+  const two = []
+  for (const k of ['가', '나']) { const x = await raisedAnswer(await room(), { tools }); W.draft = () => ({ ...GOOD, name: '무시', steps: [`갈래 ${k}를 본다`, '붙인다'] }); W.situation = `${name} 갈래 ${k}`; two.push({ m: x.m, d: await drafted(x.m.id) }) }
+  assert.deepEqual(two.map((x) => [x.d.state, x.d.kind]), [['ready', 'fork'], ['ready', 'fork']])
+  assert.equal((await api(learnUrl(two[0].m.id, '/save'), two[0].d)).status, 200)
+  W = W0(); W.calls = []; W.mark = () => false
+  const text = async () => (await G.show(f.repo_path, v.branch, 'SKILL.md')).toString(), was = await text()
+  const bad = await api(learnUrl(two[1].m.id, '/save'), two[1].d)
+  assert.ok(W.calls.some((c) => c.key === 'try' && c.user.includes('갈래 가를')), '먼저 더한 글로 확인한다')
+  assert.deepEqual([bad.status, bad.code, await text()], [409, 'broken', was], JSON.stringify(bad))
+  W = W0()
+  assert.equal((await api(learnUrl(two[1].m.id, '/save'), two[1].d)).status, 200)
+  assert.match(await text(), /갈래 가를[\s\S]*갈래 나를/)
+  // 확인한 뒤 쓰기 직전에 바뀐 fork에는 더하지 않는다
+  await assert.rejects(inT(async () => (await import('../lib/folders/skillForks.js')).addSection(f, me, '## 다른 글', { expect: '옛 글' })), (e) => e.code === 'changed')
 })
 
 it('LW-20 일하는 중에 올리면 배운 방식은 못 함이고, 낮은 모델이 쓴 도구도 재료가 된다', async () => {
@@ -517,6 +533,16 @@ it('LW-21 회사가 배우기를 켜지 않았으면 묻지도, 배운 방식을
     assert.ok(a.h.message.includes('켜지 않았어요'))
     a.h.answer(); await a.p
     assert.equal((await runsOf(skill)).length, 0)
+    // LW-66 끄기 전에 나온 물음과 초안: 모델을 부르지 않고 까닭을 보인다
+    await company()
+    W = W0(); W.draft = () => ({ ...GOOD, name: `끈 뒤 저장 ${crypto.randomBytes(2).toString('hex')}` })
+    const asked = (await raisedAnswer(await room())).m, made = (await raisedAnswer(await room())).m, d = await drafted(made.id)
+    await company({ learn: false })
+    W.calls = []
+    const no = [await api(learnUrl(asked.id, '/draft'), {}), await api(learnUrl(made.id, '/save'), d)]
+    assert.deepEqual(no.map((x) => [x.status, x.code]), [[409, 'learn_off'], [409, 'learn_off']])
+    assert.equal(W.calls.length, 0)
+    assert.equal((await api(learnUrl(made.id, '/draft'))).state, 'ready', '초안은 남는다')
     const l = await api('/api/learned/ways')
     assert.equal(l.on, false)
     assert.ok(l.ways.some((w) => w.skill === skill))

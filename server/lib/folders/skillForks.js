@@ -239,7 +239,8 @@ async function mergeMainIn(folder, v, main) {
 }
 // A section put at the end of the person's fork's SKILL.md (what raising taught about a company skill — lib/learned/ways.js), without a working
 // copy: under the variation's disk lease as syncMain, never while a run holds the fork's files. → the fork; 409 while it is busy
-export async function addSection(folder, user, text) {
+// expect: the fork's text this section was tested with — another by now, and nothing is added
+export async function addSection(folder, user, text, { expect = null } = {}) {
   const { v } = await forkFor(folder, user)
   const busy = () => err(409, L('지금 이 스킬의 내 fork 를 고치는 중이에요. 잠시 뒤에 다시 저장해 주세요.', 'Your fork of this skill is being edited. Save again in a moment.'), 'busy')
   const SE = await import('./seats.js')
@@ -251,6 +252,7 @@ export async function addSection(folder, user, text) {
     if (!at) throw err(404, L('스킬의 SKILL.md 를 찾지 못했어요.', "Couldn't find the skill's SKILL.md."))
     const was = (await G.show(repo, head, at)).toString('utf8')
     if (was.includes(text)) return now
+    if (expect !== null && was !== expect) throw err(409, L('그사이 이 스킬의 내 fork가 바뀌었어요. 다시 저장하면 바뀐 글로 한 번 더 확인해요.', 'Your fork of this skill changed meanwhile. Save again to test it with the changed text.'), 'changed')
     const blob = (await G.git(repo, ['hash-object', '-w', '--stdin'], { input: `${was.trimEnd()}\n\n${text.trim()}\n` })).trim()
     const commit = await commitEntries(repo, { parent: head, entries: [{ path: at, blob, mode: (await entryOf(repo, head, at))?.mode || '100644' }],
       message: L('높은 모델이 해낸 방식을 더함', 'Add how a higher model did it'), who: { name: user.name, email: user.email } })

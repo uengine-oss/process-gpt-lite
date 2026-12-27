@@ -64,8 +64,10 @@ export async function skillText(user, skill) {
   const f = await SK.ensureSkillFolder(skill)
   if (!f || !(await SK.runAccess(f, user))) throw Object.assign(new Error(L('이 스킬은 지금 쓸 수 없어요.', "This skill can't be used right now.")), { status: 403, code: 'no_access' })
   const fork = (await SF.inUse(user, { max: 50 })).find((x) => x.skill === skill)
-  return (await G.show(f.repo_path, fork?.branch || f.default_branch, 'SKILL.md')).toString('utf8')
+  return { text: (await G.show(f.repo_path, fork?.branch || f.default_branch, 'SKILL.md')).toString('utf8'), fork: !!fork }
 }
+// (what a text for a company skill was tested against: the skill as this person follows it, and their cases of it)
+export const forkSha = (text, have, skill) => ST.sha(text, ...(have.ofCompany || []).filter((c) => c.skill === skill).map((c) => c.id).sort())
 
 // ---------- the cases ----------
 export async function putCase(user, msgId, c) {
@@ -115,9 +117,11 @@ export const findPairs = () => q(`insert into pro_learned_links (tenant_id, user
     where r.tenant_id=$1 and not exists (select 1 from pro_learned_ways g where g.tenant_id=r.tenant_id and g.user_id=r.user_id and g.removed_at is null and g.links @> array[r.skill, s.skill])
     group by 1,2,3,4 having count(distinct r.run_id) >= ${ST.LIMITS.together} on conflict do nothing`, [T()])
 // one to work on, for one server; one whose server went away is taken again, twice at most. One of a person with no learning left today waits,
-// and does not hold up the others
+// and does not hold up the others; so does one with a way resting, or with no place left for a guide
 export const claimLink = async (limit) => (await q(`update pro_learned_links set state='making', tries=tries+1, updated_at=now() where id = (select id from pro_learned_links l
-    where tenant_id=$1 and not exists (select 1 from pro_learned_days d where d.tenant_id=l.tenant_id and d.day=current_date and (d.jobs >= $2 or coalesce((d.people->>l.user_id)::int, 0) >= $3)) and tries < 3 and (state='found' or (state='making' and updated_at < now() - interval '10 minutes')) order by created_at limit 1 for update skip locked) returning *`, [T(), limit, shareOf(limit)]))[0] || null
+    where tenant_id=$1 and not exists (select 1 from pro_learned_days d where d.tenant_id=l.tenant_id and d.day=current_date and (d.jobs >= $2 or coalesce((d.people->>l.user_id)::int, 0) >= $3))
+    and (select count(*) from pro_learned_ways w where w.tenant_id=l.tenant_id and w.user_id=l.user_id and w.skill in (l.a, l.b) and w.removed_at is null and not w.paused) = 2
+    and (select count(*) from pro_learned_ways w where w.tenant_id=l.tenant_id and w.user_id=l.user_id and w.removed_at is null and not w.paused) < $4 and tries < 3 and (state='found' or (state='making' and updated_at < now() - interval '10 minutes')) order by created_at limit 1 for update skip locked) returning *`, [T(), limit, shareOf(limit), ST.LIMITS.live]))[0] || null
 export const setLink = async (id, from, set) => {
   const cols = Object.keys(set)
   return (await q(`update pro_learned_links set updated_at=now()${cols.map((k, i) => `, ${k}=$${i + 4}${k === 'checked' ? '::jsonb' : ''}`).join('')} where tenant_id=$1 and id=$2 and state=$3 returning *`, [T(), id, from, ...cols.map((k) => (k === 'checked' ? JSON.stringify(set[k]) : set[k]))]))[0] || null
