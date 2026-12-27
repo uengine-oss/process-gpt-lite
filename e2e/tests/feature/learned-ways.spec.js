@@ -308,6 +308,8 @@ test('F-LW-07 1280px · 자주 함께 쓰는 두 방식에 상위 방식을 제�
   const l = p.getByTestId('way-link')
   await expect(l).toContainText('함께 쓴 일이 있어요', { timeout: 15_000 })
   await expect(p.getByTestId('way-link-text')).toContainText('다음에')
+  await expect(p.getByTestId('way-link-keep')).toBeInViewport()
+  await expect(p.getByTestId('way-text')).toHaveCount(0)
   await shot(p, 'lw-07-desk-link', l)
   await p.getByTestId('way-link-keep').click()
   await expect(l).toHaveCount(0, { timeout: 20_000 })

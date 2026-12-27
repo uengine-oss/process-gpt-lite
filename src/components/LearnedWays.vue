@@ -62,6 +62,12 @@ async function act(w, what, v = null) {
   } catch (e) { err.value = e.message } finally { busy.value = false }
 }
 async function follow() {
+  // (from a guide's notice: to the suggestion itself, while it is still there)
+  if (route.query.link && data.value?.links?.some((l) => l.id === route.query.link)) {
+    await nextTick()
+    document.querySelector(`[data-link="${CSS.escape(route.query.link)}"]`)?.scrollIntoView({ block: 'center' })
+    return
+  }
   const w = ways.value.find((x) => x.skill === route.query.way)
   if (!w) return
   if (w.removed) removed.value = true
@@ -70,7 +76,7 @@ async function follow() {
   document.querySelector(`[data-way="${CSS.escape(w.skill)}"]`)?.scrollIntoView({ block: 'center' })
 }
 onMounted(async () => { await load(); follow() })
-watch(() => route.query.way, follow)
+watch(() => [route.query.way, route.query.link], follow)
 </script>
 
 <template>
@@ -79,7 +85,7 @@ watch(() => route.query.way, follow)
     <p class="cap">{{ T(`더 높은 모델이 해낸 일에서 배운 일하는 순서예요. 켜 두고 쓰는 방식은 ${data.today.live}개까지예요. 아래 사용 횟수는 최근 ${data.days}일 동안의 기록이에요.`, `Steps kept from work a higher model finished. Up to ${data.today.live} can be in use. Counts are for the last ${data.days} days.`) }}</p>
     <p v-if="!data.on" class="cap" data-testid="ways-off">{{ T('회사 관리자가 배우기 기능을 꺼 두었어요. 목록은 볼 수 있지만 배운 방식은 쓰지 않아요.', 'Your company has turned learning off, so they are not used now.') }}</p>
     <p v-if="data.on" class="cap" data-testid="ways-today">{{ T(`오늘 나는 ${data.today.mine}번(하루 최대 ${data.today.share}번), 회사 전체는 ${data.today.jobs}번(하루 최대 ${data.today.limit}번) 배웠어요 · 한 번 배울 때 모델에 최대 ${data.today.each}번 맡겨요`, `Learnings today: you ${data.today.mine}/${data.today.share}, your company ${data.today.jobs}/${data.today.limit} · up to ${data.today.each} model calls each.`) }}</p>
-    <article v-for="l in data.links" :key="l.id" class="tie glass" data-testid="way-link">
+    <article v-for="l in data.links" :key="l.id" class="tie glass" :data-link="l.id" data-testid="way-link">
       <p><b>{{ T(`「${l.a}」 · 「${l.b}」 두 방식을 함께 쓴 일이 있어요`, `“${l.a}” and “${l.b}” have been used together`) }}</b></p>
       <p>{{ T('두 방식 중 언제 무엇을 쓸지 정하는 ‘방식 선택 안내’를 저장할까요? 두 방식의 내용은 바뀌지 않아요.', 'Keep a guide for which to use when? The text of both stays the same.') }}</p>
       <p v-if="l.why" class="fine">{{ l.why }}</p>

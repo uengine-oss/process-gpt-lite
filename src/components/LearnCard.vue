@@ -116,7 +116,7 @@ onMounted(() => { if (state.value === 'draft') look() })
 onBeforeUnmount(() => { gone = true; clearTimeout(timer) })
 
 // ---- the way that did this answer ----
-const openWay = (name) => router.push({ path: '/settings/skills', query: { way: name } })
+const openWay = (name, link = null) => router.push({ path: '/settings/skills', query: { way: name, ...(link ? { link } : {}) } })
 const note = computed(() => c.value.wayNotice || null)
 // (this very answer already offers the way's next version: the card below does it)
 const offers = computed(() => !!learn.value && !learn.value.cannot && state.value !== 'declined')
@@ -132,7 +132,7 @@ const act = (what) => run(async () => { await api(`/learned/ways/${encodeURIComp
     <section v-if="note" class="card" role="group" :aria-label="T('배운 방식 안내', 'About this learned way')" data-testid="way-notice" :data-kind="note.kind" :data-done="done">
       <template v-if="note.kind === 'link'">
         <p><b>{{ T(`「${note.skill}」 · 「${note.with}」 두 방식을 함께 쓴 일이 있어요.`, `“${note.skill}” and “${note.with}” have been used together.`) }}</b> {{ T('두 방식 중 언제 무엇을 쓸지 정하는 ‘방식 선택 안내’ 초안을 살펴보세요. 아직 저장하지 않았어요.', 'A guide for which to use when is ready to look at.') }}</p>
-        <div class="acts"><button class="act main press" data-testid="link-open" @click="openWay(note.skill)">{{ T('제안 보기', 'See it') }}</button></div>
+        <div class="acts"><button class="act main press" data-testid="link-open" @click="openWay(note.skill, note.link)">{{ T('제안 보기', 'See it') }}</button></div>
       </template>
       <p v-else-if="done === 'again'">{{ T(`「${note.skill}」 방식을 고쳐 새 버전으로 저장했어요.`, `“${note.skill}” has a new version.`) }}</p>
       <p v-else-if="note.kind === 'paused' && done !== 'resume'"><b>{{ T(`「${note.skill}」 방식을 자동으로 쉬게 했어요. 지운 것은 아니에요.`, `“${note.skill}” is resting now.`) }}</b> {{ T('이 방식으로 한 일이 세 번 연속 실패했어요. 직접 다시 켤 때까지 쓰지 않아요.', 'It failed three times in a row. It is not used until you turn it on again.') }}</p>
