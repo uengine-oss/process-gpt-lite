@@ -188,11 +188,16 @@ test('MT-I-05 회사가 끄면 남지 않고, 하루 상한 뒤에는 실패만 
   try {
     await work(boss, null, () => say('하나')); await MT.flush()
     answer = (b) => ({ finish: b.messages[0].content === '끊김' ? 'length' : 'stop' })
-    await work(boss, null, () => say('둘')); await MT.flush()
+    // (written in one batch with a call that is kept, and again after the database was away: still counted once; a step is no call)
+    await work(boss, null, () => MT.step('묶음', () => say('둘'))); await work(boss, null, () => say('끊김'))
+    const query = quickPool.query, warn = console.warn
+    quickPool.query = async (sql, p) => { if (/pro_model_spans/.test(sql)) throw Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' }); return query.call(quickPool, sql, p) }; console.warn = () => {}
+    try { await MT.flush() } finally { quickPool.query = query; console.warn = warn }
+    MT._test.retry(); await MT.flush()
     await work(boss, null, () => say('끊김')); await MT.flush()
     await work(boss, null, () => say('셋')); await MT.flush()
     const s = await MT.readSettings(boss)
-    assert.ok(s.droppedToday >= 1, JSON.stringify(s))
+    assert.equal(s.droppedToday, 2, JSON.stringify(s))
     assert.equal((await MT.listRuns(boss, { limit: 1 })).runs[0].status, 'cut')
   } finally { delete process.env.PRO_MODEL_TRACE_DAY_MAX; answer = () => ({}) }
 })

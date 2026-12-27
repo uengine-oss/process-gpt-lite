@@ -274,21 +274,16 @@ export async function flush() {
 }
 
 async function write(batch) {
-  const rows = [], { perDay } = LIMITS()
+  const rows = [], left = new Map(), { perDay } = LIMITS()
   for (const s of batch) {
     const set = await settingsOf(s.tenant)
     if (!set.enabled) continue
     const day = `${s.tenant}|${dayOf(s.at)}`
-    if (perDay && (full.get(day) || 0) >= (s.status === 'ok' ? perDay : perDay * 2)) { dropped.set(day, (dropped.get(day) || 0) + 1); continue }
+    if (perDay && (full.get(day) || 0) >= (s.status === 'ok' ? perDay : perDay * 2)) { if (s.kind !== 'step') left.set(day, (left.get(day) || 0) + 1); continue }
     if (s.kept?.why === 'off') { s.kept = bodyFor(s.lost ? { ...s, body: { sent: [] } } : s, set.people.get(s.user)); if (s.lost && s.kept.until) s.kept = { why: 'lost' } }
     rows.push(s)
   }
-  for (const [key, n] of dropped) {
-    const i = key.lastIndexOf('|')
-    await qQuick(`insert into pro_model_trace_days (tenant_id, day, dropped) values ($1,$2,$3) on conflict (tenant_id, day) do update set dropped = pro_model_trace_days.dropped + excluded.dropped`, [key.slice(0, i), key.slice(i + 1), n])
-    dropped.delete(key)
-  }
-  if (!rows.length) return 0
+  if (!rows.length) { await writeDropped(left); return 0 }
   const data = rows.map((s) => ({ t: s.tenant, r: s.run, s: s.id, p: s.parent, u: s.user, f: s.feature, j: s.job, k: s.kind, n: clean(s.name).slice(0, 120), st: s.status, at: new Date(s.at).toISOString(), ms: s.ms,
     a: { ...s.attrs, ...(s.kept ? { 'pgpt.body': s.kept.until ? 'kept' : s.kept.why } : {}) }, l: s.links }))
   // One statement: the calls, and what the runs and the day add up to from the calls that were new — a batch written twice (the answer lost on its
@@ -311,8 +306,21 @@ async function write(batch) {
   if (full.size > 2000) full.clear()
   for (const d of days) full.set(`${d.tenant_id}|${d.day}`, Number(d.calls))
   // Past here the calls are kept: words that cannot be written now are given up, never a reason to write the calls again.
+  await writeDropped(left)
   try { await writeWords(rows) } catch (e) { console.warn('[model-trace] words', String(e?.message || e).slice(0, 120)) }
   return rows.length
+}
+
+// how many were left out: added up once their batch is done with, and waiting for the next write when it cannot be written now
+async function writeDropped(left) {
+  for (const [k, n] of left) dropped.set(k, (dropped.get(k) || 0) + n)
+  try {
+    for (const [key, n] of dropped) {
+      const i = key.lastIndexOf('|')
+      await qQuick(`insert into pro_model_trace_days (tenant_id, day, dropped) values ($1,$2,$3) on conflict (tenant_id, day) do update set dropped = pro_model_trace_days.dropped + excluded.dropped`, [key.slice(0, i), key.slice(i + 1), n])
+      dropped.delete(key)
+    }
+  } catch (e) { console.warn('[model-trace] days', String(e?.message || e).slice(0, 120)) }
 }
 
 async function writeWords(rows) {
