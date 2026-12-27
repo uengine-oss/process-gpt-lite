@@ -1,0 +1,158 @@
+// 모델 호출 기록 (change model-call-trace) — DB 와 진짜 모델 없이. 스펙 openspec/changes/model-call-trace/specs/model-call-trace.
+//   MT-U-01 나란한 호출은 저마다 자기 단계 아래에 서고, 두 일이 섞이지 않는다
+//   MT-U-02 내보낸 기록은 docs/model-call-trace/format.schema.json 을 지킨다(끊긴 답 · 다시 부름 · 읽지 못한 답 포함)
+//   MT-U-03 한 실행은 회사나 사람을 섞지 않는다
+//   MT-U-04 비밀값은 지운다 · 그림은 종류와 크기만
+//   MT-U-05 본문은 스스로 밝힌 이름 있는 호출만, 뺀 기능과 도구가 가져온 글이 섞인 호출은 밝혀도 남기지 않는다
+//   MT-U-06 일을 넘길 때의 표식은 이어지고, 틀린 표식은 새 실행이 된다
+//   MT-U-07 켜지 않은 프로세스는 아무것도 하지 않는다
+import test, { afterEach } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import Ajv from 'ajv'
+import addFormats from 'ajv-formats'
+
+process.env.PRO_TENANT_FROM_HEADER ||= ''
+process.env.PRO_LLM_BASE_URL = 'http://llm.test/v1'
+const { chat, chatJson } = await import('../lib/llm.js')
+const MT = await import('../lib/modelTrace.js')
+const { bodyFor, NO_BODY } = await import('../lib/modelTraceBody.js')
+const U = await import('../lib/usage.js')
+const { config } = await import('../config.js')
+
+const real = globalThis.fetch
+afterEach(() => { globalThis.fetch = real })
+// answers by the last message's words: {content, finish, wait, status}
+const answers = (fn) => { globalThis.fetch = async (url, init) => {
+  const b = JSON.parse(init.body), a = fn(b) || {}
+  if (a.wait) await new Promise((r) => setTimeout(r, a.wait))
+  if (a.status) return new Response(a.content || 'no', { status: a.status })
+  return Response.json({ model: b.model, choices: [{ message: { role: 'assistant', content: a.content ?? 'ok' }, finish_reason: a.finish || 'stop' }], usage: { prompt_tokens: 12, completion_tokens: 5, completion_tokens_details: { reasoning_tokens: 2 } } })
+} }
+const said = (b) => b.messages.at(-1).content
+const user = (content) => ({ messages: [{ role: 'user', content }] })
+const schema = JSON.parse(fs.readFileSync(new URL('../../docs/model-call-trace/format.schema.json', import.meta.url), 'utf8'))
+const ajv = new Ajv({ allErrors: true, strict: false }); addFormats(ajv)
+const valid = ajv.compile(schema)
+const follows = (doc) => assert.ok(valid(doc), JSON.stringify(valid.errors, null, 1))
+
+test('MT-U-01 나란한 호출은 자기 단계 아래에 선다', async () => {
+  answers((b) => ({ content: said(b), wait: said(b).endsWith('1') ? 25 : 2 }))
+  const work = (n) => MT.capture(`일 ${n}`, () => Promise.all(['a', 'b', 'c'].map((s) => MT.step(`${n}-${s}`, () => Promise.all([1, 2].map((i) => chat({ ...user(`${n}-${s}-${i}`), prompt: MT.named(`${n}/${s}`, `틀 ${s}`), words: true })))))))
+  const [x, y] = await Promise.all([work('x'), work('y')])
+  assert.notEqual(x.trace.run.id, y.trace.run.id)
+  for (const [n, { trace }] of [['x', x], ['y', y]]) {
+    assert.equal(trace.run.calls, 6)
+    const steps = new Map(trace.spans.filter((s) => s.kind === 'step').map((s) => [s.span_id, s.name]))
+    assert.equal(steps.size, 3)
+    for (const c of trace.spans.filter((s) => s.kind === 'call')) {
+      const text = c.body['gen_ai.input.messages'][0].parts[0].content
+      assert.equal(steps.get(c.parent_span_id), text.slice(0, 3))
+      assert.ok(text.startsWith(n))
+    }
+  }
+})
+
+test('MT-U-02 내보낸 기록은 형식을 지킨다', async () => {
+  let n = 0
+  answers((b) => (said(b) === '끊김' ? { content: '{"steps": [', finish: 'length' } : said(b) === '못 읽음' ? { content: '여기 있어요' } : said(b) === '막힘' ? { status: 500, content: 'down' } : { content: `{"n":${++n}}` }))
+  const { trace, value } = await MT.capture('네 가지', async () => {
+    const first = await chatJson('틀', '끊김', { maxTokens: 50, prompt: MT.named('demo/plan', '틀') }).catch((e) => e)
+    assert.equal(first.llm, 'cut')
+    const again = await chatJson('틀', '다시', { maxTokens: 200, prompt: MT.named('demo/plan', '틀'), retryOf: first.call })
+    await chatJson('틀', '못 읽음').catch(() => {})
+    await chat({ ...user('막힘'), timeoutMs: 3000 }).catch(() => {})
+    MT.agent('deepagents')(true)
+    return again
+  }, { source: 'eval' })
+  assert.deepEqual(value, { n: 1 })
+  follows(trace)
+  const calls = trace.spans.filter((s) => s.kind === 'call')
+  assert.deepEqual(calls.map((c) => c.status), ['cut', 'ok', 'error', 'error'])
+  assert.deepEqual(calls[1].links, [{ span_id: calls[0].span_id, rel: 'retry_of' }])
+  assert.equal(calls[0].attributes['gen_ai.request.max_tokens'], 50)
+  assert.equal(calls[0].attributes['gen_ai.usage.reasoning.output_tokens'], 2)
+  assert.equal(calls[2].attributes['error.type'], 'unread')
+  assert.equal(calls[3].attributes['pgpt.error.status'], 500)
+  assert.equal(trace.run.cuts, 1)
+  assert.equal(Object.keys(trace.prompts).length, 1)
+  follows(JSON.parse(fs.readFileSync(new URL('../../docs/model-call-trace/example.json', import.meta.url), 'utf8')))
+})
+
+test('MT-U-03 한 실행은 회사나 사람을 섞지 않는다', async () => {
+  answers(() => ({}))
+  MT._test.reset(); MT.start()
+  const was = config.tenantId
+  try {
+    await U.withRun(async () => {
+      for (const userId of ['a', 'b']) await U.withUsage({ ...U.usage(), userId }, () => chat(user('말')))
+    })
+    const [one, two] = MT._test.pending()
+    assert.notEqual(one.run, two.run)
+    assert.deepEqual([one.user, two.user], ['a', 'b'])
+    assert.ok(one.tenant === two.tenant)
+  } finally { assert.equal(config.tenantId, was); MT._test.reset() }
+})
+
+test('MT-U-04 비밀값은 지우고 그림은 종류와 크기만', async () => {
+  answers(() => ({ content: '비밀번호는 hunter22 입니다' }))
+  const secrets = ['sk-abcdefghijklmnopqrstuvwx1234', 'AKIAABCDEFGHIJKLMNOP', 'password: hunter22', '"api_key":"zzzz9999"', '4111 1111 1111 1111', 'https://a.test/x?token=abcdef123456&q=1']
+  const { trace } = await MT.capture('비밀', () => chat({ messages: [{ role: 'user', content: [{ type: 'text', text: secrets.join('\n') }, { type: 'image_url', image_url: { url: `data:image/png;base64,${'A'.repeat(4000)}` } }] }], prompt: MT.named('a/b', 't'), words: true }))
+  follows(trace)
+  const text = JSON.stringify(trace)
+  for (const s of ['abcdefghijklmnopqrstuvwx1234', 'AKIAABCDEFGHIJKLMNOP', 'hunter22', 'zzzz9999', '4111 1111', 'abcdef123456', 'AAAAAAAA']) assert.ok(!text.includes(s), s)
+  assert.deepEqual(trace.spans[0].body['gen_ai.input.messages'][0].parts[1], { type: 'media', media_type: 'image/png', bytes: 3000 })
+})
+
+test('MT-U-05 본문은 스스로 밝힌 호출만', () => {
+  const at = Date.now(), person = { days: 7, since: at - 1000 }
+  const call = (more = {}) => ({ at, mayKeep: true, prompt: { name: 'a/b' }, thread: 't', feature: 'chat', job: null, body: { sent: [{ role: 'user', parts: [{ type: 'text', content: '말' }] }] }, ...more })
+  assert.equal(bodyFor(call(), person).until, at + 7 * 86400_000)
+  assert.equal(bodyFor(call(), null).why, 'off')
+  assert.equal(bodyFor(call({ at: at - 5000 }), person).why, 'off') // before it was turned on
+  assert.equal(bodyFor(call({ mayKeep: false }), person).why, 'excluded')
+  assert.equal(bodyFor(call({ mayKeep: undefined }), person).why, 'excluded') // a new feature that says nothing
+  assert.equal(bodyFor(call({ prompt: null }), person).why, 'excluded')
+  assert.equal(bodyFor(call({ thread: null }), person).why, 'excluded')
+  for (const feature of NO_BODY.features) assert.equal(bodyFor(call({ feature }), person).why, 'excluded', feature)
+  for (const job of NO_BODY.jobs) assert.equal(bodyFor(call({ job }), person).why, 'excluded', job)
+  for (const f of ['browser', 'mail', 'meeting', 'speech', 'local_agent']) assert.ok(NO_BODY.features.has(f), f)
+  for (const j of ['browser_step', 'agent_tool', 'pdf_pages', 'video_read', 'company_data', 'mail_draft']) assert.ok(NO_BODY.jobs.has(j), j)
+  // what a tool brought, repeated in a later call's messages
+  const tool = { role: 'tool', parts: [{ type: 'tool_call_response', id: '1', response: '메일 글' }] }, asked = { role: 'assistant', parts: [{ type: 'tool_call', id: '1', name: 'mail_read', arguments: '{}' }] }
+  for (const m of [tool, asked]) assert.equal(bodyFor(call({ body: { sent: [m, ...call().body.sent] } }), person).why, 'excluded')
+  assert.equal(bodyFor(call({ job: 'goals_draft' }), person).until, at + 86400_000)
+})
+
+test('MT-U-05b 도구가 가져온 글이 섞인 호출의 말은 기억에도 두지 않는다', async () => {
+  answers(() => ({}))
+  MT._test.reset(); MT.start()
+  try {
+    await U.withUsage({ userId: 'a', feature: 'chat', thread: 't', run: U.newRun() }, async () => {
+      const o = { prompt: MT.named('a/b', 't'), words: true }
+      await chat({ messages: [{ role: 'assistant', content: null, tool_calls: [{ id: '1', type: 'function', function: { name: 'mail_read', arguments: '{}' } }] }, { role: 'tool', tool_call_id: '1', content: '메일 글' }], ...o })
+      await chat({ ...user('내 말'), ...o })
+      await chat(user('밝히지 않은 말'))
+    })
+    assert.deepEqual(MT._test.pending().map((s) => [s.kept.why, !!s.body]), [['excluded', false], ['off', true], ['excluded', false]])
+  } finally { MT._test.reset() }
+})
+
+test('MT-U-06 넘긴 표식은 이어지고 틀린 표식은 새 실행이 된다', async () => {
+  await U.withRun(async () => {
+    const back = U.carriedRun(U.carryRun())
+    assert.equal(back.id, U.currentRun().id)
+    assert.equal(back.span, 'ab'.repeat(8))
+  }, { ...U.newRun(), span: 'ab'.repeat(8) })
+  for (const bad of [null, '', 'x', '00-1-2-01', `01-${'a'.repeat(32)}-${'b'.repeat(16)}-01`, `00-${'z'.repeat(32)}-${'b'.repeat(16)}-01`]) assert.match(U.carriedRun(bad).id, /^[0-9a-f]{32}$/)
+  assert.equal(await U.withRun(() => U.currentRun(), { ...U.newRun(), at: Date.now() - 7 * 3600_000 }), null)
+})
+
+test('MT-U-07 켜지 않은 프로세스는 남기지 않는다', async () => {
+  answers(() => ({}))
+  MT._test.reset()
+  await chat(user('말'))
+  assert.equal(MT._test.pending().length, 0)
+  process.env.PRO_MODEL_TRACE = 'off'
+  try { MT.start(); await chat(user('말')); assert.equal(MT._test.pending().length, 0) } finally { delete process.env.PRO_MODEL_TRACE; MT._test.reset() }
+})

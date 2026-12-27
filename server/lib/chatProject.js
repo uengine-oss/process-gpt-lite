@@ -31,6 +31,7 @@ import * as AS from './answerShare.js'
 // which conversation each message belongs to, as the page files them (src/convOf.js · src/projectTopics.js)
 import * as CV from './conversations.js'
 import * as DC from './dayCalendar.js'
+import { fromSkill } from './modelTrace.js'
 
 export const SKILL = 'chat-to-project'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -318,13 +319,13 @@ export async function offer(user, { threadId, messageId = null, said = '', title
     ].filter(Boolean).join('\n\n')
     const call = deps.call || chatJson
     const draftAsk = call(promptOf(sk, 'draft'), `${material}\n\n${L('업무 키트', 'Work kits')}:\n${options.map((o) => `- key ${o.key}: ${o.label}`).join('\n') || L('(없음)', '(none)')}`,
-      { model: R.model || config.llm.frontModel, temperature: 0, maxTokens: R.draftMaxTokens, effort: 'low', timeoutMs: R.draftTimeoutMs })
+      { model: R.model || config.llm.frontModel, temperature: 0, maxTokens: R.draftMaxTokens, effort: 'low', timeoutMs: R.draftTimeoutMs, prompt: fromSkill(sk, isEn() && sk.prompts?.['draft-en'] ? 'draft-en' : 'draft') })
       .catch((e) => { console.warn('[chat-project] draft', e.message); return null })
     // (no template: no question — the card shows no row of recommendations; the JSON fallback keeps the skill's limit too)
     const T = R.templates
     const judged = options.length
       ? chooseSome(material, promptOf(sk, 'pick-template'), [...options, { key: 'none', label: L('어느 업무 키트도 이 일과 맞지 않는다', 'None of these work kits fits this work') }],
-        { ...(deps.odds ? { odds: deps.odds } : {}), ...(deps.json ? { json: deps.json } : {}), answerJson: sk.prompts['answer-many-json'], timeoutMs: T.timeoutMs, jsonTimeoutMs: T.timeoutMs, max: T.max, min: T.minP })
+        { ...(deps.odds ? { odds: deps.odds } : {}), ...(deps.json ? { json: deps.json } : {}), prompt: fromSkill(sk, isEn() && sk.prompts?.['pick-template-en'] ? 'pick-template-en' : 'pick-template'), answerJson: sk.prompts['answer-many-json'], timeoutMs: T.timeoutMs, jsonTimeoutMs: T.timeoutMs, max: T.max, min: T.minP })
         .catch((e) => { console.warn('[chat-project] judge', e.message); return null })
       : Promise.resolve(null)
     const [j, picked] = await Promise.all([draftAsk, judged])

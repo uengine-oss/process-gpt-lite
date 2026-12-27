@@ -4,11 +4,10 @@
 // so the map can be looked at as it was on a past day; later builds write today's.
 import { config } from '../../config.js'
 import { q } from '../supa.js'
-import { chatJson } from '../llm.js'
 import { resolveLabels, consolidate, nameHabits } from './names.js'
 import { cypher, readGraph } from './store.js'
 import { timerHabits, writeTimers, minedTimers } from './timers.js'
-import { prompt } from './discovery.js'
+import { askPrompt } from './discovery.js'
 import { sayer } from './feed.js'
 import { toCases, graphOf, clusterCases, autoValues, bandOf, summaryTheta, staleness, outTimesOf, pickHalfLife, learnThreshold, END, DAY } from './stats.js'
 import { structureOf, clsOf, routinesOf, artifactEvent, CLS_KO } from './structure.js'
@@ -145,7 +144,7 @@ export async function loadEvents({ until, ask = true } = {}) {
 // prompt: the process-discovery skill's prompts/name-process.md
 async function nameProcess(tasks, entry) {
   try {
-    const r = await chatJson(await prompt('name-process'), JSON.stringify({ steps: tasks, starts_with: entry }), { timeoutMs: 30000, temperature: 0 })
+    const r = await askPrompt('name-process', JSON.stringify({ steps: tasks, starts_with: entry }), { timeoutMs: 30000, temperature: 0 })
     if (r?.name) return { name: String(r.name).slice(0, 30), summary: String(r.summary || '') }
   } catch (e) { console.warn('[ontology] proc name', e.message) }
   return { name: `${entry} 흐름`, summary: '' }
@@ -385,7 +384,7 @@ async function describeTasks(st, meta) {
   if (!want.length) return
   const ctx = want.map((t) => ({ name: t.key, role: t.role, before: [...st.g.edges.values()].filter((e) => e.to === t.key).sort((a, b) => b.n - a.n)[0]?.from || null,
     after: [...st.g.edges.values()].filter((e) => e.from === t.key && e.to !== END).sort((a, b) => b.n - a.n)[0]?.to || null }))
-  const r = await chatJson(await prompt('describe-tasks'), JSON.stringify(ctx), { temperature: 0, timeoutMs: 90000 })
+  const r = await askPrompt('describe-tasks', JSON.stringify(ctx), { temperature: 0, timeoutMs: 90000 })
   const rows = (r?.items || []).filter((x) => want.some((t) => t.key === x.name) && x.description).map((x) => ({ key: x.name, description: String(x.description).slice(0, 80) }))
   if (rows.length) await cypher('UNWIND $rows AS r MATCH (t:Task {key:r.key}) SET t.description=r.description', { rows }, { actor: meta.actor, reason: '일 설명' })
 }

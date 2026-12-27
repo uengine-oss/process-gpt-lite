@@ -203,14 +203,13 @@ const excelDay = (iso) => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.UTC(
 async function fillXlsx({ owner, threadId, prev, status, extra = '', template, step = '' }) {
   const fsp = await import('node:fs/promises')
   const path = await import('node:path')
-  const { chatJson } = await import('../llm.js')
-  const { prompt } = await import('../ontology/discovery.js')
+  const { askPrompt } = await import('../ontology/discovery.js')
   const { workspaceHostPath } = await import('../missions.js')
   const { publish } = await import('../office.js')
   const { zip, sheets } = await xlsxSheets(await fsp.readFile(template.path))
   const cells = sheets.flatMap((sh) => sh.cells.map((c) => ({ sheet: sh.name, ...c })))
   status(L(`회사 양식 「${template.name}」의 칸 ${cells.length}개를 이 건으로 채우는 중`, `Filling ${cells.length} cells of the company form ${template.name}`))
-  const r = await chatJson(await prompt('fill-form'), JSON.stringify({ form: template.name, step, case: { subject: prev.subject || '', body: String(prev.body || '').slice(0, 3000), customer: prev.customer || '' },
+  const r = await askPrompt('fill-form', JSON.stringify({ form: template.name, step, case: { subject: prev.subject || '', body: String(prev.body || '').slice(0, 3000), customer: prev.customer || '' },
     definition: extra.slice(0, 3000), cells: cells.slice(0, 600) }), { timeoutMs: 180000, temperature: 0 })
   const formula = new Set(cells.filter((c) => c.value.startsWith('=')).map((c) => `${c.sheet}!${c.cell}`))
   let changed = 0

@@ -9,7 +9,7 @@ import { config } from '../../config.js'
 import { q } from '../supa.js'
 import { maskPii } from '../policy/pii.js'
 import { readGraph } from './store.js'
-import { prompt, rules as skillRules, discoverySkill } from './discovery.js'
+import { prompt, promptTag, rules as skillRules, discoverySkill } from './discovery.js'
 import { ledger } from './review.js'
 import { judge } from './judge.js'
 
@@ -109,7 +109,7 @@ export async function judgeCandidates({ say = async () => {}, all = false } = {}
     const input = part.map((t, i) => ({ i, name: t.name, role: t.role, n: t.n, monthly: t.monthly, people: t.people, acts: t.acts, files: t.files, schedule: t.schedule || undefined, prev: t.prev, next: t.next, said: t.said, human_rule: humanByRule(t, H).map((x) => x.key) }))
     let r = null, model = ''
     for (let tries = 0; tries < 2 && !r; tries++) {
-      try { ({ r, model } = await judge(await prompt('ai-candidates'), JSON.stringify({ skills, human_kinds: kinds.map((k) => ({ key: k.key, name: k.name, why: k.why })), items: input }), R)) } catch (e) { console.warn('[ontology] candidates', e.message) }
+      try { ({ r, model } = await judge(await prompt('ai-candidates'), JSON.stringify({ skills, human_kinds: kinds.map((k) => ({ key: k.key, name: k.name, why: k.why })), items: input }), { ...R, prompt: await promptTag('ai-candidates') })) } catch (e) { console.warn('[ontology] candidates', e.message) }
     }
     const rows = []
     for (const x of r?.items || []) {

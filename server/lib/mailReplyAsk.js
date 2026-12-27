@@ -19,6 +19,7 @@ import { checkSurface } from './stepUi/validate.js'
 import { cleanSome, inputsOf } from './stepUi/values.js'
 import { screenWords } from './stepUi/generate.js'
 import { DEFAULT_TZ } from './calendarEvent.js'
+import { fromSkill } from './modelTrace.js'
 
 export const SKILL = 'mail-reply'
 export const TYPES = ['choice', 'multi', 'text', 'longtext', 'number', 'date']
@@ -135,7 +136,7 @@ const draftOf = (r) => {
 // The draft (prompts/draft.md): input {me, card, mail, attachments, known, decided?} → {subject, body}
 export async function writeDraft(input, { sk, chatFn = chatJson } = {}) {
   sk ||= await replySkill()
-  const r = await chatFn(sk.prompts.draft, JSON.stringify(input), { timeoutMs: sk.rules.timeoutMs })
+  const r = await chatFn(sk.prompts.draft, JSON.stringify(input), { timeoutMs: sk.rules.timeoutMs, prompt: fromSkill(sk, 'draft') })
   const d = draftOf(r)
   if (!d) throw fail(502, 'no draft')
   return d
@@ -148,7 +149,7 @@ export async function planReply(input, { id, sk, chatFn = chatJson, odds = choos
   sk ||= await replySkill()
   const R = sk.rules
   if (!R.enabled) return { draft: await writeDraft(input, { sk, chatFn }), why: 'off' }
-  const r = await chatFn(planPrompt(sk), JSON.stringify(input), { timeoutMs: R.timeoutMs })
+  const r = await chatFn(planPrompt(sk), JSON.stringify(input), { timeoutMs: R.timeoutMs, prompt: fromSkill(sk, 'plan') })
   const shaped = r?.ask ? shapeAsk(r, R) : null
   if (shaped) {
     const surface = askSurface({ id, intro: shaped.intro, questions: shaped.questions, words: wordsOf(R, input.lang) })
@@ -185,7 +186,7 @@ export async function readSpeech(ask, said, { sk, chatFn = chatJson, lang = 'ko'
   if (!words) throw fail(400, lang === 'en' ? 'Say or write your answer first.' : '먼저 말하거나 적어 주세요.')
   const questions = (ask?.questions || []).map((q) => ({ key: q.key, label: q.label, type: q.type, ...(q.options ? { options: q.options } : {}) }))
   if (!questions.length || !ask?.surface) throw fail(409, lang === 'en' ? 'There is nothing to answer.' : '답할 질문이 없어요.', 'no_ask')
-  const r = await chatFn(sk.prompts.speech, JSON.stringify({ lang, today, intro: ask.intro || '', questions, said: words }), { timeoutMs: R.speechTimeoutMs, temperature: 0 })
+  const r = await chatFn(sk.prompts.speech, JSON.stringify({ lang, today, intro: ask.intro || '', questions, said: words }), { timeoutMs: R.speechTimeoutMs, temperature: 0, prompt: fromSkill(sk, 'speech') })
   const given = r?.values && typeof r.values === 'object' && !Array.isArray(r.values) ? r.values : {}
   const mapped = {}
   for (const q of ask.questions) {

@@ -26,6 +26,7 @@ import { skillPack } from './skillPack.js'
 import { isReplyCard, originalOf, formatAddress } from './mailReply.js'
 import * as E from './calendarEvent.js'
 import * as DC from './dayCalendar.js'
+import { fromSkill } from './modelTrace.js'
 
 export const SKILL = 'mail-card-actions'
 export const KINDS = ['calendar', 'reply', 'task']
@@ -75,7 +76,7 @@ export const kindState = (a) => [L('메일 카드:', 'The mail card:'),
 // → {kind, p, by: 'logprob'|'json', model, unsure?} or null (the model could not be read)
 export async function decideKind(a, { judges = {}, skill } = {}) {
   const sk = skill || await cardSkill()
-  const r = await choose(kindState(a), sk.prompts['choose-kind'], kindOptions(), { ...judges, answerJson: sk.prompts['answer-json'], timeoutMs: sk.rules.timeoutMs })
+  const r = await choose(kindState(a), sk.prompts['choose-kind'], kindOptions(), { ...judges, answerJson: sk.prompts['answer-json'], timeoutMs: sk.rules.timeoutMs, prompt: fromSkill(sk, 'choose-kind') })
   if (!r) return null
   const sure = r.confidence >= (sk.rules.minConfidence ?? 0.6)
   return { kind: sure ? r.choice : 'task', p: r.confidence, by: r.strategy, model: r.model || null, ...(sure ? {} : { unsure: r.choice }), skill: sk.version }
@@ -136,7 +137,7 @@ export async function readEvent({ card, mail, tz, now = new Date() }, { skill, j
       : { from: card.source?.from || '', subject: card.source?.subject || '', text: '' },
   }
   let raw = null, why = null
-  try { raw = await json(sk.prompts['read-event'], JSON.stringify(input), { timeoutMs: 45000, temperature: 0 }) } catch (e) { why = e.message }
+  try { raw = await json(sk.prompts['read-event'], JSON.stringify(input), { timeoutMs: 45000, temperature: 0, prompt: fromSkill(sk, 'read-event') }) } catch (e) { why = e.message }
   const usable = raw && typeof raw === 'object' && !Array.isArray(raw)
   const ev = E.normalizeEvent(usable ? raw : {}, { tz: zone, now, fallbackTitle: input.mail.subject || card.text, defaultDurationMin: sk.rules.defaultDurationMin })
   return { ...ev, read: usable ? 'model' : 'failed', ...(why ? { why: why.slice(0, 200) } : {}), at: new Date().toISOString(), skill: sk.version }

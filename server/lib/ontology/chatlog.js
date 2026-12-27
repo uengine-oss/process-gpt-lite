@@ -9,9 +9,8 @@
 import crypto from 'node:crypto'
 import { config } from '../../config.js'
 import { q } from '../supa.js'
-import { chatJson } from '../llm.js'
 import { maskPii } from '../policy/pii.js'
-import { prompt, rules as skillRules } from './discovery.js'
+import { rules as skillRules, askPrompt } from './discovery.js'
 import { sayer } from './feed.js'
 import { emit } from '../bus.js'
 
@@ -173,7 +172,7 @@ export async function runChatHistory(me, jobId, name, buf) {
     let r = null
     for (let tries = 0; tries < 2 && !r; tries++) {
       try {
-        r = await chatJson(await prompt('read-chat'), JSON.stringify({ date: w.day, known_tasks: [...known].slice(-80), known_subjects: subjects.slice(-40), messages: msgs }), { timeoutMs: R.timeoutMs || 240000, temperature: 0 })
+        r = await askPrompt('read-chat', JSON.stringify({ date: w.day, known_tasks: [...known].slice(-80), known_subjects: subjects.slice(-40), messages: msgs }), { timeoutMs: R.timeoutMs || 240000, temperature: 0 })
       } catch (e) { console.warn('[ontology] read chat', e.message) }
     }
     if (!r) unread++

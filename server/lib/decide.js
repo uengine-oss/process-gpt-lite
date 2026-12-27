@@ -62,11 +62,12 @@ export function oddsFromTop(top, options) {
 // limit shorter than the default is that caller's impatience, not an outage: the others keep reading.
 export const ODDS_MS = 8000
 export const TURN_ODDS_MS = Number(process.env.PRO_TURN_ODDS_MS) || 3000
-export async function oddsOf(state, question, options, { timeoutMs = ODDS_MS } = {}) {
+// prompt · words: for the record of calls (lib/modelTrace.js) — which prompt the question is
+export async function oddsOf(state, question, options, { timeoutMs = ODDS_MS, prompt, words } = {}) {
   if (Date.now() < unusableUntil) return null
   const t = Date.now()
   try {
-    const { model, top } = await firstTokenTop({ prompt: optionPrompt(state, question, options), timeoutMs })
+    const { model, top } = await firstTokenTop({ prompt: optionPrompt(state, question, options), timeoutMs, named: prompt, words })
     const probabilities = oddsFromTop(top, options)
     if (!probabilities) {
       unusableUntil = Date.now() + RETRY_NO_ODDS_MS
@@ -92,12 +93,12 @@ export async function oddsOf(state, question, options, { timeoutMs = ODDS_MS } =
 // JSON (answerJson says how). → {choice, probabilities, confidence, strategy: 'logprob'|'json', model} or null when nothing could be read.
 // (folder filing — lib/folders/filing.js; what a mail card is for — lib/mailCard.js)
 // jsonTimeoutMs: how long the JSON answer may take (a reading on a chat turn's path waits less — lib/folders/threadFolders.js)
-export async function choose(state, question, options, { odds = oddsOf, json = chatJson, answerJson, timeoutMs = 8000, jsonTimeoutMs = 30000 } = {}) {
-  const r = await odds(state, question, options, { timeoutMs }).catch(() => null)
+export async function choose(state, question, options, { odds = oddsOf, json = chatJson, answerJson, timeoutMs = 8000, jsonTimeoutMs = 30000, prompt, words } = {}) {
+  const r = await odds(state, question, options, { timeoutMs, ...(prompt ? { prompt, words } : {}) }).catch(() => null)
   if (r?.probabilities) return { choice: r.choice, probabilities: r.probabilities, confidence: r.confidence, strategy: 'logprob', model: r.model || null }
   try {
     const j = await json(`${question}\n${answerJson || 'JSON {"choice": "<letter>", "confidence": 0-1} only.'}`,
-      `${state}\n\n${options.map((o, i) => `${LETTERS[i]}) ${o.label}`).join('\n')}`, { timeoutMs: jsonTimeoutMs, temperature: 0 })
+      `${state}\n\n${options.map((o, i) => `${LETTERS[i]}) ${o.label}`).join('\n')}`, { timeoutMs: jsonTimeoutMs, temperature: 0, ...(prompt ? { prompt, words } : {}) })
     const i = LETTERS.indexOf(String(j?.choice || '').trim().toUpperCase().slice(0, 1))
     if (i < 0 || i >= options.length) return null
     const p = Math.max(0, Math.min(1, Number(j.confidence)))
@@ -111,15 +112,15 @@ export async function choose(state, question, options, { odds = oddsOf, json = c
 // says how ({"choices": [{"choice": "<letter>", "confidence": 0-1}]}). → {picks: [{key, p}], probabilities, strategy: 'logprob'|'json',
 // model} or null when nothing could be read. (a mail's follow-up actions — lib/mailFollow.js)
 // jsonTimeoutMs: how long the JSON answer may take (a caller with its own limit — lib/chatProject.js — passes it; 30 s otherwise)
-export async function chooseSome(state, question, options, { odds = oddsOf, json = chatJson, answerJson, timeoutMs = 8000, jsonTimeoutMs = 30000, max = 3, min = 0.15 } = {}) {
-  const r = await odds(state, question, options, { timeoutMs }).catch(() => null)
+export async function chooseSome(state, question, options, { odds = oddsOf, json = chatJson, answerJson, timeoutMs = 8000, jsonTimeoutMs = 30000, max = 3, min = 0.15, prompt, words } = {}) {
+  const r = await odds(state, question, options, { timeoutMs, ...(prompt ? { prompt, words } : {}) }).catch(() => null)
   if (r?.probabilities) {
     const picks = Object.entries(r.probabilities).filter(([, p]) => p >= min).sort((a, b) => b[1] - a[1]).slice(0, max).map(([key, p]) => ({ key, p }))
     return { picks, probabilities: r.probabilities, strategy: 'logprob', model: r.model || null }
   }
   try {
     const j = await json(`${question}\n${answerJson || 'JSON {"choices": [{"choice": "<letter>", "confidence": 0-1}]} only, the best first.'}`,
-      `${state}\n\n${options.map((o, i) => `${LETTERS[i]}) ${o.label}`).join('\n')}`, { timeoutMs: jsonTimeoutMs, temperature: 0 })
+      `${state}\n\n${options.map((o, i) => `${LETTERS[i]}) ${o.label}`).join('\n')}`, { timeoutMs: jsonTimeoutMs, temperature: 0, ...(prompt ? { prompt, words } : {}) })
     const list = Array.isArray(j?.choices) ? j.choices : j?.choice ? [j] : null
     if (!list) return null
     const picks = []

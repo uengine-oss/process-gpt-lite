@@ -28,6 +28,7 @@ import * as T from './meetings/transcribe.js'
 import { speechFormat } from './fileSniff.js'
 import { ffmpegBin, DEMUXER } from './speechFile.js'
 import { mainLangOf } from './mainLang.js'
+import { named } from './modelTrace.js'
 
 const num = (name, d) => { const v = Number(process.env[name]); return process.env[name] && Number.isFinite(v) && v > 0 ? v : d }
 export const LIMITS = () => ({
@@ -289,7 +290,7 @@ export async function readVideo(user, f, { onStage = () => {}, deps = {}, signal
     signal?.throwIfAborted()
     onStage(L('영상에서 시킨 일을 파악하는 중', 'Working out what the video asks for'))
     const name = String(f.name || 'video').slice(0, 120)
-    const msg = await d.chat({ messages: [{ role: 'system', content: SYSTEM() }, { role: 'user', content: contentOf({ name, seconds: total, said: heard.said, shots, gaps }) }],
+    const msg = await d.chat({ prompt: named('video/describe', SYSTEM()), messages: [{ role: 'system', content: SYSTEM() }, { role: 'user', content: contentOf({ name, seconds: total, said: heard.said, shots, gaps }) }],
       schema: SCHEMA, temperature: 0, maxTokens: 4000, effort: 'low', signal, timeoutMs: Math.max(20_000, deadline - Date.now()) })
     const a = JSON.parse(msg.content)
     const picks = [...new Set((a.shots || []).filter((n) => shots[n - 1]))].slice(0, 4)

@@ -18,7 +18,7 @@ import { q } from '../supa.js'
 import { maskPii } from '../policy/pii.js'
 import { cypher, readGraph } from './store.js'
 import { END } from './stats.js'
-import { prompt, rules as skillRules } from './discovery.js'
+import { prompt, promptTag, rules as skillRules } from './discovery.js'
 import { judge } from './judge.js'
 import { ledger } from './review.js'
 import { L } from '../lang.js'
@@ -381,7 +381,7 @@ export async function planEdit(me, { proc: procKey = '', scope = null, words = '
   const input = await modelInput({ kind, proc: ctx?.proc, view: ctx?.view, range, words: said, answer: clean(answer).slice(0, 300), roles, company: companyByN, runners, requirements, R,
     material: first, materials: all.length > 1 || (all.length && !first) ? all : null })
   const m = masker(await peopleOf(roles), null)
-  const { r, model } = await judge(await prompt('edit-map'), m.mask(JSON.stringify(input)), { judge: R.judge, timeoutMs: R.timeoutMs })
+  const { r, model } = await judge(await prompt('edit-map'), m.mask(JSON.stringify(input)), { judge: R.judge, timeoutMs: R.timeoutMs, prompt: await promptTag('edit-map') })
   const out = m.unmask(r || {})
   const raw = Array.isArray(out.ops) ? out.ops : []
   const checked = await checkOps({ kind, raw, found: ctx?.found || null, cs: ctx?.cs || [], view: ctx?.view || null, range, company, R, match: modelMatch })

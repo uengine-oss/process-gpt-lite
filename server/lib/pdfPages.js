@@ -75,9 +75,10 @@ const real = {
   draw: drawPages,
   ask: async (pics, why) => {
     const { chat } = await import('./llm.js')
+    const { named } = await import('./modelTrace.js')
     const content = [{ type: 'text', text: LOOK_PAGES(why) }]
     for (const p of pics) content.push({ type: 'text', text: header(p.n) }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${p.jpg.toString('base64')}` } })
-    const msg = await chat({ messages: [{ role: 'user', content }], maxTokens: 6000, effort: 'low', temperature: 0, timeoutMs: PDF_PAGES.askMs })
+    const msg = await chat({ messages: [{ role: 'user', content }], maxTokens: 6000, effort: 'low', temperature: 0, timeoutMs: PDF_PAGES.askMs, prompt: named('pdf/read-pages', LOOK_PAGES('')) })
     return String(msg?.content || '').trim()
   },
 }

@@ -108,6 +108,7 @@ import * as CP from './chatProject.js'
 import * as PM from './projectMining.js'
 import { WHO_CAN } from './boards/whoCan.js'
 import { oddsOf, TURN_ODDS_MS } from './decide.js'
+import { agent as agentCall, named } from './modelTrace.js'
 
 // Files attached to the turn being handled, picked up by the deepagents call that answers it.
 // (both kept per person and room — slot: in a project several people share, one person's files or view never go with another's turn)
@@ -457,6 +458,7 @@ export function runTurn(args) {
   return withUsage({}, () => turnCtx.run({ turn, userMsgId: null, adopted: false, auto: !!args.auto, onRetract: args.onRetract || null, source: args.source || null, handback: args.handback || null }, async () => {
     // (the view ends however the turn does — a failure to write the 「멈췄어요」 message must not leave a card running for good)
     let state = 'failed'
+    setUsage({ thread: String(args.threadId) }) // (the room its model calls are about — lib/modelTraceBody.js)
     try {
       const m = await handleTurn(args)
       state = m?.content?.stopped ? 'stopped' : m?.content?.plan?.state === 'asked' ? 'asked' : 'done'
@@ -1925,8 +1927,8 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
   const model = config.llm.fastModel
   routerStats.calls++
   const fallback = (why) => { routerStats.fallbacks++; console.warn(`[router] model=${model} ${why} after ${Date.now() - t0} ms (hints ${hintMs} ms) → delegate · ${routerCounts()}`); return null }
-  const ask = (ms, tokens = ROUTER_TOKENS) => call({
-      model,
+  const ask = (ms, tokens = ROUTER_TOKENS, retryOf) => call({
+      model, prompt: named('router/turn', isEn() ? PERSONA_EN : PERSONA), retryOf,
       temperature: 0,
       // (a cap: a routing answer is a tool call or one word — send_mail's body is the longest argument; ROUTER_RETRY_TOKENS on the second ask)
       maxTokens: tokens, timeoutMs: ms, signal,
@@ -1954,7 +1956,7 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
     if (!w.want) return fallback(`gave no answer in ${limitMs} ms (no tool needed: ${w.via}${w.p != null ? ` ${w.p.toFixed(2)}` : ''})`)
     routerStats.retried++
     console.warn(`[router] model=${model} gave no answer in ${limitMs} ms; the message needs a tool (${w.via}${w.p != null ? ` ${w.p.toFixed(2)}` : ''}) — asking again for up to ${retryMs} ms`)
-    try { route = await ask(retryMs, ROUTER_RETRY_TOKENS); routerStats.answeredOnRetry++ } catch (e2) {
+    try { route = await ask(retryMs, ROUTER_RETRY_TOKENS, e.call); routerStats.answeredOnRetry++ } catch (e2) {
       if (signal?.aborted) return null
       if (isTimeout(e2)) return fallback(`gave no answer again in ${retryMs} ms`)
       routerStats.errors++
@@ -3051,7 +3053,10 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     return m
   }
   try {
-    const msg = await streamTurn()
+    // (one node of this turn's record; what the agent service asks its models stays with it — lib/modelTrace.js)
+    const called = agentCall('deepagents')
+    let msg
+    try { msg = await streamTurn(); called(!!msg && !msg.modelRetry && msg.kind !== 'error') } catch (e) { called(false); throw e }
     // (sent once more — the agent's model failed on the way: delegate does it, after this attempt's folder work below)
     if (msg?.modelRetry || msg?.raiseTo) return msg
     // the document's editor changed nothing although the agent edited (every edit call failed or changed nothing): the

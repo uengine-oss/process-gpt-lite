@@ -4,6 +4,7 @@
 // so LiteLLM keeps tokens and spend per feature, job, project, company and person, whether or not PRO_LLM_KEYS is on.
 // lib/llmKeys.js also charges the call to the person when PRO_LLM_KEYS=litellm.
 import { AsyncLocalStorage } from 'node:async_hooks'
+import crypto from 'node:crypto'
 import { config } from '../config.js'
 
 const store = new AsyncLocalStorage()
@@ -16,6 +17,33 @@ export const withUsage = (ctx, fn) => store.run({ ...usage(), ...given(ctx) }, f
 export function setUsage(ctx) {
   const s = store.getStore()
   if (s) Object.assign(s, given(ctx))
+}
+
+// ---- one piece of work, and the calls made in it (change model-call-trace) ----
+// run: {id, span} — the run every model call made from here belongs to, and the step they are under (null: the run itself). It lives in the same
+// context as the labels, so it follows whatever the work awaits, side by side or in turn. A run begins where a piece of work begins: a request
+// (index.js auth), work done for a person outside one (asUser in lib/lang.js), a job claimed from a table. A timer has none — its context lives as
+// long as the server, and everything it ever did would read as one run; a call with no run is kept as a run of its own (lib/modelTrace.js).
+const HEX32 = /^[0-9a-f]{32}$/, HEX16 = /^[0-9a-f]{16}$/
+export const newSpanId = () => crypto.randomBytes(8).toString('hex')
+export const newRun = () => ({ id: crypto.randomBytes(16).toString('hex'), span: null, at: Date.now() })
+// (a timer a request started keeps that request's context for good: past this age it is no longer that request's work)
+const RUN_AGE_MS = 6 * 3600_000
+export function currentRun() {
+  const r = usage().run
+  return r && Date.now() - r.at < RUN_AGE_MS ? r : null
+}
+export const withRun = (fn, run = newRun()) => store.run({ ...usage(), run }, fn)
+// The run handed to another process with a job (a column of the job's row, never a request's header): W3C traceparent, or null outside a run
+export function carryRun() {
+  const r = currentRun()
+  return r ? `00-${r.id}-${r.span || '0'.repeat(16)}-01` : null
+}
+// …and picked up there: the run it names, or a new one when it names none
+export function carriedRun(text) {
+  const [v, id, span] = String(text || '').split('-')
+  if (v !== '00' || !HEX32.test(id || '') || !HEX16.test(span || '')) return newRun()
+  return { id, span: /^0+$/.test(span) ? null : span, at: Date.now() }
 }
 
 // the feature a request's model calls count under, from its path (/api/<area>/…)
@@ -36,6 +64,8 @@ const AREAS = {
   agenda: 'agenda', alarms: 'agenda', 'local-agents': 'local_agent', 'pc-proposals': 'local_agent', strategy: 'strategy',
   policies: 'policy', guardrails: 'policy', data: 'process',
 }
+// the room a request is about (/api/threads/<id>/…): what the model is shown of it goes when a message of it is deleted (lib/modelTrace.js)
+export const threadOf = (path) => /^\/api\/threads\/([0-9a-f-]{36})(?:\/|$)/i.exec(String(path || ''))?.[1]
 export const featureOf = (path) => AREAS[String(path || '').split('/')[2]] || 'other'
 
 // Work nobody asked for just now (a timer, a queue, a worker), by kind → the feature it counts under. One list, so the names stay

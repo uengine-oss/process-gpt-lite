@@ -23,6 +23,7 @@ import * as TPL from './templates.js'
 import * as SE from './seats.js'
 // a project's own folder (made when none was chosen) — its earlier outputs, its room's turns landing in main (folders/projectFolder.js)
 import * as PF from './projectFolder.js'
+import { fromSkill } from '../modelTrace.js'
 
 const T = () => config.tenantId
 const err = (status, message) => Object.assign(new Error(message), { status })
@@ -93,7 +94,7 @@ export async function readFolderEdit({ folder, text, judges = {} }) {
     { key: 'other', label: L('그 밖의 일 — 메일 · 메시지 보내기, 붙여 넣은 글로 하는 일, 질문, 지식과 상관없는 작성', 'Something else — sending a mail or message, work on pasted text, a question, writing unrelated to the knowledge') },
     { key: 'edit', label: L('이 지식의 파일을 고치는 일 — 지식의 문서를 고치기 · 지우기 · 추가하기', "Changing this knowledge's files — editing, deleting or adding the knowledge's documents") },
   ]
-  const d = await choose(state, sk.prompts['is-folder-edit'], options, { ...judges, answerJson: sk.prompts['answer-json'], timeoutMs: r.timeoutMs || 4000, jsonTimeoutMs: r.jsonTimeoutMs || 6000 })
+  const d = await choose(state, sk.prompts['is-folder-edit'], options, { ...judges, answerJson: sk.prompts['answer-json'], timeoutMs: r.timeoutMs || 4000, jsonTimeoutMs: r.jsonTimeoutMs || 6000, prompt: fromSkill(sk, 'is-folder-edit'), words: true })
   if (!d) return null
   const other = d.probabilities?.other ?? (d.choice === 'other' ? d.confidence : 1 - (d.confidence ?? 0))
   return { edit: !(other >= (r.minOther ?? 0.6)), p: Number(other.toFixed(3)), by: d.strategy, model: d.model || null }

@@ -578,7 +578,7 @@ async function definitionText(name, act) {
 export const ONTO_SKILLS = {
   // work: the instance's work folder (lib/mailWork.js stepContext) — every mail of the work so far and what the earlier steps left in it
   async 'doc-draft'({ row, act, kind = 'document', work = null }) {
-    const { prompt, rules: skillRules } = await import('./discovery.js')
+    const { askPrompt, rules: skillRules } = await import('./discovery.js')
     const R = (await skillRules()).runMode?.draft || {}
     const RM = await import('./runmode.js')
     const c = await RM.caseOfInstance(row.proc_inst_id)
@@ -592,7 +592,7 @@ export const ONTO_SKILLS = {
       earlier: earlier.slice(-4).map((x) => ({ step: x.task, text: String(x.text || '').slice(0, 1200) })),
       ...(work ? { work: { folder: work.folder.name, mails: work.mails.map((m) => ({ n: m.n, date: m.date, from: m.from, subject: m.subject, attachments: m.attachments, text: m.text })),
         outputs: work.outputs.map((o) => ({ path: o.path, ...(o.text ? { text: o.text } : {}) })) } } : {}) }
-    const r = await chatJson(await prompt('draft-step'), JSON.stringify(input), { temperature: 0.2, timeoutMs: R.timeoutMs || 120000 })
+    const r = await askPrompt('draft-step', JSON.stringify(input), { temperature: 0.2, timeoutMs: R.timeoutMs || 120000 })
     const text = String(r.text || '').slice(0, 6000)
     const values = { result: text, title: String(r.title || row.activity_name).slice(0, 120), summary: String(r.summary || '').slice(0, 200) }
     if (kind === 'message') values.mail = { to: intake.sender || c?.trigger?.from || '', subject: String(r.subject || `Re: ${intake.subject || ''}`).slice(0, 200), body: text }

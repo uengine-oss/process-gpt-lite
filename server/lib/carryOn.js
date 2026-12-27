@@ -6,6 +6,7 @@
 // sending) goes through its own approval as before — the first deletion still asks once.
 import { judge } from './judge.js'
 import { L, isEn } from './lang.js'
+import { fromSkill } from './modelTrace.js'
 
 export const PACK = 'carry-on'
 const DEFAULTS = { enabled: true, minPick: 0.7, timeoutMs: 6000, maxWords: 8, textChars: 400, planChars: 1200, maxOptions: 6 }
@@ -13,7 +14,7 @@ const DEFAULTS = { enabled: true, minPick: 0.7, timeoutMs: 6000, maxWords: 8, te
 export async function rulesOf() {
   const { skillPack } = await import('./skillPack.js')
   const sk = await skillPack(PACK).catch(() => null)
-  return { rules: { ...DEFAULTS, ...(sk?.rules || {}) }, prompts: sk?.prompts || {} }
+  return { name: sk?.name, source: sk?.source, rules: { ...DEFAULTS, ...(sk?.rules || {}) }, prompts: sk?.prompts || {} }
 }
 
 const cap = (t, n) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
@@ -59,7 +60,7 @@ export async function chooseByContext({ title = '', goal = '', words = [], plan 
   const P = pack.prompts || {}
   const q = (isEn() ? P['choose-en'] : P.choose) || L('작업이 물으려는 질문에 사람이 이미 한 말 · 목표 · 원칙이 답을 정했나? 정했으면 그 보기, 아니면 ask.', 'Did what the person already said, the goal or the principles decide the answer to the question? That option if so, else ask.')
   try {
-    const r = await ask({ state: chooseState({ title, goal, words, plan, question, options: list }, R), question: q, options: chooseOptions(list), timeoutMs: R.timeoutMs })
+    const r = await ask({ state: chooseState({ title, goal, words, plan, question, options: list }, R), question: q, options: chooseOptions(list), timeoutMs: R.timeoutMs, prompt: fromSkill(pack, isEn() && P['choose-en'] ? 'choose-en' : 'choose', { name: PACK, template: q }) })
     const i = choosePick(r?.probabilities, list.length, { bar: R.minPick })
     const p = i != null ? Number(r.probabilities[`o${i}`]) || 0 : Number(r?.probabilities?.ask) || 0
     return { index: i, label: i != null ? list[i] : '', p: Math.round(p * 100) / 100, by: 'judge', via: r?.via || '', ms: Date.now() - t0 }

@@ -67,10 +67,11 @@ export async function saveLang(userId, l) {
 // labels: what the work's model calls count under ({feature, job, project} — lib/usage.js); none keeps the caller's
 export async function asUser(userId, fn, labels = {}) {
   const { asTenantOf } = await import('./tenant.js')
-  const { withUsage } = await import('./usage.js')
+  const { withUsage, currentRun, newRun } = await import('./usage.js')
   const l = await langOf(userId)
   // and their model calls are theirs (lib/llmKeys.js), labelled for LiteLLM (lib/usage.js labels)
-  return asTenantOf(userId, () => withLang(l, () => withUsage({ ...labels, userId }, fn)))
+  // (…and one run of calls, unless this is already part of one — lib/usage.js)
+  return asTenantOf(userId, () => withLang(l, () => withUsage({ run: currentRun() || newRun(), ...labels, userId }, fn)))
 }
 
 // What every model call is told in English mode. The prompts of this app (and of the agents' skills)

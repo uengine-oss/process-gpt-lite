@@ -17,9 +17,10 @@
 import crypto from 'node:crypto'
 import WebSocket from 'ws'
 import { openaiKey, openaiBase } from '../openai.js'
-import { labelsWith, usageHeaders } from '../usage.js'
+import { labelsWith, usageHeaders, withUsage } from '../usage.js'
 import * as P from './pcm.js'
 import { langName } from '../mainLang.js'
+import { begin } from '../modelTrace.js'
 
 export const enabled = () => process.env.PRO_INTERP !== '0' && !!openaiKey()
 export const voiceOn = () => enabled() && process.env.PRO_INTERP_VOICE !== '0'
@@ -205,10 +206,16 @@ const VOICES = ['alloy', 'coral', 'echo', 'sage', 'ash', 'shimmer', 'verse', 'ma
 const voiceFor = (speakerId) => VOICES[parseInt(crypto.createHash('md5').update(String(speakerId)).digest('hex').slice(0, 6), 16) % VOICES.length]
 async function chain(meetingId, speakerId, lang, text, piece) {
   if (!text) return
+  await withUsage({ feature: 'meeting', userId: String(speakerId) }, async () => {
+    const call = begin({ op: 'text_to_speech', model: TTS_MODEL(), input: Math.min(1200, text.length) })
+    try { await speak(meetingId, speakerId, lang, text, piece); call.end() } catch (e) { call.fail(e); throw e }
+  })
+}
+async function speak(meetingId, speakerId, lang, text, piece) {
   const t0 = Date.now()
   const r = await fetch(`${openaiBase()}/audio/speech`, {
     method: 'POST', signal: AbortSignal.timeout(30000),
-    headers: { Authorization: `Bearer ${openaiKey()}`, 'Content-Type': 'application/json', ...usageHeaders(labelsWith({ feature: 'meeting', userId: String(speakerId) })) },
+    headers: { Authorization: `Bearer ${openaiKey()}`, 'Content-Type': 'application/json', ...usageHeaders() },
     body: JSON.stringify({ model: TTS_MODEL(), voice: voiceFor(speakerId), input: text.slice(0, 1200), response_format: 'pcm',
       instructions: `You are a meeting interpreter speaking ${langName(lang)}. Say it naturally and a little quickly, in the first person, like the speaker would.` }),
   })

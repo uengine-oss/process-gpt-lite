@@ -15,6 +15,7 @@ import { lang, L } from '../lang.js'
 import { transcribeKey as apiKey } from '../openai.js'
 import { usageHeaders } from '../usage.js'
 import { normMain } from '../mainLang.js'
+import { begin } from '../modelTrace.js'
 
 const BASE = () => (process.env.PRO_TRANSCRIBE_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '')
 const MODEL = () => process.env.PRO_TRANSCRIBE_MODEL || 'gpt-4o-mini-transcribe'
@@ -38,6 +39,10 @@ async function ask(model, buf, { type = 'audio/wav', language = 'ko', prompt = '
   form.append('response_format', 'json')
   if (prompt) form.append('prompt', prompt.slice(0, 600))
   // (labelled for LiteLLM like every model call — lib/usage.js; a form has no tags field: headers only)
+  const call = begin({ op: 'speech_to_text', model })
+  try { const j = await post(form, ms); call.end({ usage: { prompt_tokens: j.usage?.input_tokens, completion_tokens: j.usage?.output_tokens } }); return j } catch (e) { call.fail(e); throw e }
+}
+async function post(form, ms) {
   const r = await fetch(`${BASE()}/audio/transcriptions`, { method: 'POST', headers: { Authorization: `Bearer ${apiKey()}`, ...usageHeaders() }, body: form, signal: AbortSignal.timeout(ms) })
   if (!r.ok) throw Object.assign(new Error(`transcription ${r.status}: ${(await r.text()).slice(0, 200)}`), { status: 502, http: r.status })
   return r.json()

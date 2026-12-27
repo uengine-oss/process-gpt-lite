@@ -14,7 +14,7 @@ import os from 'node:os'
 import { config } from '../config.js'
 import { q, pool } from './supa.js'
 import { L, lang, withLang, asUser } from './lang.js'
-import { jobOf } from './usage.js'
+import { carriedRun, carryRun, jobOf } from './usage.js'
 import { slots } from './slots.js'
 import { transcribeConfigured } from './meetings/transcribe.js'
 import * as V from './videoRead.js'
@@ -71,7 +71,7 @@ export async function enqueue(user, src, name) {
     const { rows: [{ all }] } = await c.query(`select count(*)::int as all from pro_video_read_jobs where ${LIVE}`)
     if (all >= J.queue) throw fail('busy', L('지금 읽을 영상이 많이 밀려 있어요. 잠시 뒤 다시 해 주세요.', 'Many videos are waiting to be read right now. Try again in a while.'), 429)
     row = (await c.query(`insert into pro_video_read_jobs (tenant_id, user_id, job_key, source, lang) values ($1,$2,$3,$4,$5)
-                         on conflict (tenant_id, job_key) where ${LIVE} do nothing returning *`, [T(), user.id, key, { ...src, name }, lang()])).rows[0]
+                         on conflict (tenant_id, job_key) where ${LIVE} do nothing returning *`, [T(), user.id, key, { ...src, name, trace: carryRun() || undefined }, lang()])).rows[0]
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
   return row || await live() || enqueue(user, src, name)
@@ -140,7 +140,7 @@ export async function runJob(job, { read = V.readVideo } = {}) {
   try {
     const { withTenant } = await import('./tenant.js')
     const result = await withTenant(job.tenant_id, () => asUser(job.user_id, () => withLang(job.lang || 'ko', () => read({ id: job.user_id }, job.source,
-      { onStage: (t) => mine('stage=$3', [t]).catch(() => {}) })), jobOf('video_read')))
+      { onStage: (t) => mine('stage=$3', [t]).catch(() => {}) })), { ...jobOf('video_read'), run: carriedRun(job.source?.trace) }))
     await mine(`status='done', result=$3, finished_at=now(), lease_until=null`, [result])
     return { done: true }
   } catch (e) {

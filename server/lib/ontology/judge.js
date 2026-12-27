@@ -37,6 +37,6 @@ export async function judge(system, user, R) {
       if (J.fallback !== 'gateway') throw e
     }
   }
-  return { r: await chatJson(system, user, { timeoutMs: R.timeoutMs || 180000, temperature: 0 }), model: config.llm.model }
+  return { r: await chatJson(system, user, { timeoutMs: R.timeoutMs || 180000, temperature: 0, prompt: R.prompt }), model: config.llm.model }
 }
 

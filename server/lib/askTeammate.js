@@ -38,6 +38,7 @@ import { checkSurface } from './stepUi/validate.js'
 import { readSubmit } from './stepUi/values.js'
 import { notifyUser } from './notify.js'
 import { withTenant, watchedTenants } from './tenant.js'
+import { fromSkill } from './modelTrace.js'
 
 export const SKILL = 'ask-teammate'
 const T = () => config.tenantId
@@ -433,12 +434,12 @@ export async function readReply(ask, text, { judges = {}, chatFn = chatJson, ski
     { key: 'unknown', label: L('모름 — 모른다 · 줄 수 없다 · 다른 사람에게 물어보라고 한다', "Doesn't know — can't give it, or says to ask someone else") },
     { key: 'other', label: L('다른 말 — 인사 · 확인 · 나중에 주겠다 · 상관없는 이야기', 'Something else — a greeting, an acknowledgement, later, unrelated') },
   ]
-  const r = await choose(state, sk.prompts['read-answer'], options, { ...judges, answerJson: sk.prompts['answer-json'], timeoutMs: R.timeoutMs })
+  const r = await choose(state, sk.prompts['read-answer'], options, { ...judges, answerJson: sk.prompts['answer-json'], timeoutMs: R.timeoutMs, prompt: fromSkill(sk, 'read-answer') })
   const p = r?.confidence ?? null, by = r?.strategy || null
   if (!r || r.choice === 'other' || p < R.minConfidence) return { kind: 'other', p, by }
   if (r.choice === 'unknown') return { kind: 'unknown', note: keep(said, sk.rules.valueChars), p, by }
   const j = await chatFn(sk.prompts.extract, JSON.stringify({ request: ask.reason, items: (ask.fields || []).map(({ key, label }) => ({ key, label })), message: said }),
-    { timeoutMs: 30000, temperature: 0 }).catch((e) => { console.warn('[ask-teammate] extract', e.message); return null })
+    { timeoutMs: 30000, temperature: 0, prompt: fromSkill(sk, 'extract') }).catch((e) => { console.warn('[ask-teammate] extract', e.message); return null })
   const values = cleanValues(ask.fields, j?.values, sk.rules.valueChars)
   if (!Object.keys(values).length) return { kind: 'other', p, by, empty: true }
   return { kind: 'answer', values, note: keep(j?.note, sk.rules.valueChars), p, by }
@@ -602,7 +603,7 @@ export async function fillText(text, fields, values, { skill = null, chatFn = ch
     const sk = skill || await askSkill()
     const R = { ...DEFAULTS, ...sk.rules }
     const j = await chatFn(sk.prompts.fill, JSON.stringify({ text: out.slice(0, R.fill.textChars), items: rest.map((f) => ({ label: f.label, value: values[f.key] })) }),
-      { timeoutMs: R.fill.timeoutMs, temperature: 0 }).catch((e) => { console.warn('[ask-teammate] fill', e.message); return null })
+      { timeoutMs: R.fill.timeoutMs, temperature: 0, prompt: fromSkill(sk, 'fill') }).catch((e) => { console.warn('[ask-teammate] fill', e.message); return null })
     // (a piece already edited → what it became: a second edit of the same line — one blank each, both written against the draft as it was —
     // goes onto what the first one made, when its own change is still there once)
     const became = new Map()

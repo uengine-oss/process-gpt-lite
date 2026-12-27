@@ -14,7 +14,7 @@ import { q } from '../supa.js'
 import { chatJson } from '../llm.js'
 import { oddsOf } from '../decide.js'
 import { maskPii } from '../policy/pii.js'
-import { prompt, rules as skillRules, discoverySkill } from './discovery.js'
+import { prompt, rules as skillRules, discoverySkill, askPrompt } from './discovery.js'
 
 const T = () => config.tenantId
 const sha = (s, n = 12) => crypto.createHash('sha1').update(String(s)).digest('hex').slice(0, n)
@@ -154,7 +154,7 @@ export async function linkCases({ say = async () => {}, companyDomains = [] } = 
     let r = null
     for (let tries = 0; tries < 2 && !r; tries++) {
       try {
-        r = await chatJson(await prompt('link-cases'), JSON.stringify({ known_streams: [...streams].slice(-80).map(([name, purpose]) => ({ name, purpose })), cases: input }), { timeoutMs: R.timeoutMs || 180000, temperature: 0 })
+        r = await askPrompt('link-cases', JSON.stringify({ known_streams: [...streams].slice(-80).map(([name, purpose]) => ({ name, purpose })), cases: input }), { timeoutMs: R.timeoutMs || 180000, temperature: 0 })
       } catch (e) { console.warn('[ontology] link cases', e.message) }
     }
     for (const s of r?.streams || []) if (clean(s.name)) streams.set(clean(s.name).slice(0, 60), clean(s.purpose).slice(0, 60))

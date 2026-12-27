@@ -5,10 +5,9 @@
 // Also decides whose work it was: a request ("평면도 좀 그려 주세요") is the receiver's task, a delivery or a report
 // ("평면도 공유해요") the sender's.
 import crypto from 'node:crypto'
-import { prompt } from './discovery.js'
+import { askPrompt } from './discovery.js'
 import { config } from '../../config.js'
 import { q } from '../supa.js'
-import { chatJson } from '../llm.js'
 import { maskPii } from '../policy/pii.js'
 
 const T = () => config.tenantId
@@ -42,7 +41,7 @@ export async function resolveLabels(items, { known = [], keep = true, timeoutMs 
     let ans = null
     for (let tries = 0; tries < most && !ans; tries++) {
       try {
-        const r = await chatJson(await prompt('name-labels'), JSON.stringify({ known_tasks: [...names], items: part.map((x, n) => ({ i: n, text: maskPii(clean(x.raw)).slice(0, 600), ...(x.hint ? { hint: x.hint } : {}) })) }), { timeoutMs, temperature: 0 })
+        const r = await askPrompt('name-labels', JSON.stringify({ known_tasks: [...names], items: part.map((x, n) => ({ i: n, text: maskPii(clean(x.raw)).slice(0, 600), ...(x.hint ? { hint: x.hint } : {}) })) }), { timeoutMs, temperature: 0 })
         ans = Array.isArray(r?.items) ? r.items : null
       } catch (e) { console.warn('[ontology] names', e.message) }
     }
@@ -87,7 +86,7 @@ export async function nameHabits(actions) {
     let ans = null
     for (let tries = 0; tries < 2 && !ans; tries++) {
       try {
-        const r = await chatJson(await prompt('name-habits'), JSON.stringify({ known: [...known], items: part.map((a, n) => ({ i: n, text: maskPii(a).slice(0, 300) })) }), { timeoutMs: 60000, temperature: 0 })
+        const r = await askPrompt('name-habits', JSON.stringify({ known: [...known], items: part.map((a, n) => ({ i: n, text: maskPii(a).slice(0, 300) })) }), { timeoutMs: 60000, temperature: 0 })
         ans = Array.isArray(r?.items) ? r.items : null
       } catch (e) { console.warn('[ontology] habit names', e.message) }
     }
@@ -120,7 +119,7 @@ export async function consolidate(list = []) {
   if (list.length < 2) return []
   let groups = []
   try {
-    const r = await chatJson(await prompt('merge-names'), JSON.stringify(list), { temperature: 0, timeoutMs: 120000 })
+    const r = await askPrompt('merge-names', JSON.stringify(list), { temperature: 0, timeoutMs: 120000 })
     groups = Array.isArray(r?.groups) ? r.groups : []
   } catch (e) { console.warn('[ontology] consolidate', e.message); return [] }
   const count = new Map(list.map((x) => [x.name, x.count]))
