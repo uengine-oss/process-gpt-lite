@@ -2863,7 +2863,7 @@ export async function delegate({ user, session, threadId, text, onDelta, calledW
     lease = null
     if (adopted) store.adopted = false
     const r = out.modelRetry || out.raiseTo
-    return await delegate({ ...args0, text: r.text, files: r.files, pin: r.pin, modelRetry: { kind: r.kind, ...r.made }, raised: r.raised === undefined ? raised : r.raised, ...(out.raiseTo ? { base: args0.base ?? args0.text } : {}) })
+    return await delegate({ ...args0, text: r.text, files: r.files, pin: r.pin, modelRetry: { kind: r.kind, ...r.made }, raised: r.raised === undefined ? raised : r.raised, base: args0.base ?? args0.text })
   } finally { lease?.(); if (!turn.finished) turn.finish() }
 
   // the model a raised run asked its question on, when it is still there and the person may still use it; otherwise the usual one goes on, the
@@ -3622,7 +3622,7 @@ export async function delegate({ user, session, threadId, text, onDelta, calledW
     if (open?.text) TP.note(turn, open.text)
     TP.stage(turn, 'working', { text: ME.retryingText() })
     const conv = turn.conv && !String(turn.conv).startsWith('none:') ? String(turn.conv) : null
-    return { modelRetry: { kind: modelFail.kind, text: `${text}\n\n${ME.retryNote(modelFail)}${held?.out.length ? handoverNote({ up: false, out: held.out, locked: held.lock }) : ''}`, files: uploads, ...(held ? { raised: held } : {}),
+    return { modelRetry: { kind: modelFail.kind, text: `${wayNote?.text ? text.split(wayNote.text).join('') : text}\n\n${ME.retryNote(modelFail)}${held?.out.length ? handoverNote({ up: false, out: held.out, locked: held.lock }) : ''}`, files: uploads, ...(held ? { raised: held } : {}),
       pin: args0.pin?.conversationId ? args0.pin : conv ? { conversationId: conv, title: pin?.title || '' } : null,
       // (what the first attempt wrote stays this turn's output — its cards come with the answer)
       made: { files, written: [...written], toolDocs, ran: turn.ran } } }

@@ -472,6 +472,18 @@ it('LW-35 이름으로 부른 방식도 일하는 중에 올리면 높은 모델
     assert.ok(h.model === 'mid' && h.message.includes('표를 합쳐 줘') && !h.message.includes(skill) && !h.message.includes('[배운 방식]'))
     W.check = 'done'; h.answer(); await a.p
   }
+  // (모델 오류로 한 번 더 보낸 뒤에 올려도 같다)
+  for (const ask of ['표를 합쳐 줘', `/${skill} 표를 합쳐 줘`]) {
+    const t = await room(), a = await begin(t, ask), k = streams.length
+    a.h.fail('Error code: 500 - InternalServerError')
+    const again = await until(() => streams[k])
+    assert.ok(again.model === 'low' && again.message.split('[배운 방식]').length === 2)
+    const view = await until(() => TP.snapshot(me.id, t.id).find((v) => v.raise?.state === 'ready')), n = streams.length
+    assert.equal((await api(`/api/threads/${t.id}/raise`, { turnId: view.turnId, from: 'low' })).status, 202)
+    const h = await until(() => streams[n])
+    assert.ok(h.model === 'mid' && h.message.includes('표를 합쳐 줘') && !h.message.includes(skill) && !h.message.includes('[배운 방식]'))
+    W.check = 'done'; h.answer(); await a.p
+  }
 })
 
 it('LW-21 회사가 배우기를 켜지 않았으면 묻지도, 배운 방식을 전달하지도 않는다. 올리기는 그대로 된다', async () => {
