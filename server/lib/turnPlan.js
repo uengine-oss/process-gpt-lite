@@ -599,6 +599,8 @@ export async function planBlock(turn, { ask = true } = {}) {
 }
 
 // the live state of this person's turns in a thread (the page opened mid-turn)
+// the messages of a room whose turn here has not learned its conversation yet, whoever sent them (routes/raise.js)
+export const untold = (threadId) => [...views.values()].filter((v) => v.threadId === threadId && !v.ended && v.msgId && !v.turn.conv).map((v) => String(v.msgId))
 export function snapshot(userId, threadId) {
   return [...views.values()].filter((v) => v.userId === userId && v.threadId === threadId && !v.ended).map((v) => ({
     ...base(v), msgId: v.msgId, startedAt: v.startedAt, lastAt: v.lastAt, planState: held(v) ? 'reading' : v.planState,

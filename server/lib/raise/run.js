@@ -47,7 +47,10 @@ export async function poke(row) {
   const { turn } = e
   const mine = String(turn.userId) === String(row.user_id) && String(turn.threadId) === String(row.thread_id) && turn.rung === row.from_rung
   if (!mine || turn.raise || turn.stopped || turn.finished) { await S.move(row, ['asked'], 'closed', { reason: mine ? 'late' : 'stale', counted: false, note: null }); return true }
-  const taken = await S.move(row, ['asked'], 'taken', { note: null })
+  // (which conversation and message it is about is known here, not to the server that wrote it: kept, so a raise lost with this server can be
+  // raised again from its place — sweep)
+  const conv = turn.conv && !String(turn.conv).startsWith('none:') ? String(turn.conv) : null
+  const taken = await S.move(row, ['asked'], 'taken', { note: null, conv: conv || row.conv, said_id: turn.msgId || row.said_id })
   if (!taken) return true
   hold(taken)
   turn.raise = { row: taken, note: String(row.note || '').slice(0, 1000), cutAt: 0 }

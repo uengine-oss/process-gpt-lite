@@ -21,8 +21,10 @@ test('단추는 대화마다 마지막 답, 내가 시킨 일, 아무것도 돌�
   assert.deepEqual([...raisable(ms, 'me', [{ conversationId: 'A' }])], ['b1'])
   assert.deepEqual([...raisable(ms, 'me', [{ msgId: 'u2' }])], ['a2'])
   assert.deepEqual([...raisable([...ms, user('u3', 'A')], 'me')], ['b1'])
-  // 어느 대화로 갈지 아직 모르는 새 메시지: 모두 감춘다
-  assert.deepEqual([...raisable([...ms, user('u4')], 'me')], [])
+  // 어느 대화로 갈지 아직 찾는 중인 새 메시지: 모두 감춘다. 에이전트 없이 처리돼 끝내 대화가 없는 메시지는 감추지 않는다 (RM-30)
+  assert.deepEqual([...raisable([...ms, user('u4')], 'me', [{ msgId: 'u4' }])], [])
+  assert.deepEqual([...raisable([...ms, user('u4')], 'me', [{ msgId: 'u4', conversationId: 'A' }])], ['b1'])
+  assert.deepEqual([...raisable([...ms, user('u4')], 'me')], ['a2', 'b1'])
   // 올리기를 켜기 전의 답
   assert.deepEqual([...raisable([user('u1', 'A'), ans('a1', 'A')], 'me')], [])
   assert.deepEqual([...raisedOver(ms)], [['a1', 'a2']])

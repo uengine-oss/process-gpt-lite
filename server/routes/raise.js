@@ -11,6 +11,7 @@ import { L } from '../lib/lang.js'
 import { hiddenLists } from '../lib/agentMeta.js'
 import * as S from '../lib/raise/store.js'
 import * as RR from '../lib/raise/run.js'
+import { untold } from '../lib/turnPlan.js'
 import { ladderFor } from '../lib/raise/ladder.js'
 import { check, RaiseError, overText } from '../lib/raise/access.js'
 
@@ -26,9 +27,11 @@ export async function answerToRaise({ userId, threadId, msgId }) {
   const conv = String(m.content.conv || '')
   const [said] = await q(`select * from pro_messages where id=$1 and thread_id=$2 and role='user'`, [String(r.said), threadId])
   if (!conv || !said) throw new RaiseError(404, 'none', L('올릴 수 있는 답이 아니에요.', 'This answer cannot be raised.'))
-  // (a message whose conversation is not known yet may be this one's: it counts)
-  const [later] = await q(`select 1 from pro_messages where thread_id=$1 and created_at > $2 and id <> $3 and coalesce(content->>'conv', $4) = $4
-      and (role='user' or (role='agent' and kind in ('text','doc') and content ? 'raise')) limit 1`, [threadId, m.created_at, m.id, conv])
+  // (a message whose conversation is not known yet may be this one's: it counts while its turn is finding out, or when it has only just come —
+  // that turn may be another server's. One answered without an agent never gets a conversation: it does not take the button away for good)
+  const [later] = await q(`select 1 from pro_messages where thread_id=$1 and created_at > $2 and id <> $3
+      and (content->>'conv' = $4 or (content->>'conv' is null and (role='agent' or id::text = any($5) or created_at > now() - make_interval(secs => $6))))
+      and (role='user' or (role='agent' and kind in ('text','doc') and content ? 'raise')) limit 1`, [threadId, m.created_at, m.id, conv, untold(threadId), S.UNTOLD_MS / 1000])
   if (later) throw new RaiseError(409, 'not_last', L('이 대화의 마지막 답에서만 올릴 수 있어요.', 'Only the last answer of a conversation can be raised.'))
   return { msg: m, said, conv }
 }

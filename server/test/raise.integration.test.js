@@ -83,6 +83,7 @@ const { runTurn, stopTurns } = await import('../lib/agent.js')
 const { saveSettings } = await import('../lib/modelRetrySettings.js')
 const { raiseRoutes } = await import('../routes/raise.js')
 const S = await import('../lib/raise/store.js')
+const { raisable } = await import('../../src/raise.js')
 const RR = await import('../lib/raise/run.js')
 const ladderMod = await import('../lib/raise/ladder.js')
 const { agentTools } = await import('../lib/agentTools.js')
@@ -451,6 +452,52 @@ it('RM-19 서버가 사라진 올리기는 저절로 다시 보내지 않고 알
   assert.ok(h.hidden.includes('calendar_create_event'))
   h.answer('다시 했어요.')
   await until(async () => (await answers(t.id)).at(-1).content.text === '다시 했어요.')
+})
+
+it('RM-29 다른 서버가 받은 올리기도 주인 서버가 사라진 뒤 그 자리에서 다시 올릴 수 있다', async () => {
+  const t = await room()
+  await S.consent(T, me.id, t.id, 'OpenAI')
+  const a = await begin(t)
+  // 받은 서버는 이 턴의 대화도 메시지도 모른다
+  const { row } = await S.claim({ tenant: T, userId: me.id, threadId: t.id, target: a.view.turnId, from: 'low', to: 'mid', limit: 50 })
+  assert.deepEqual([row.conv, row.said_id], [null, null])
+  const h = await nextStream(streams.length)
+  h.answer('했어요.')
+  const m = await a.p
+  const kept = await record(row.run_id)
+  assert.deepEqual([kept.conv, String(kept.said_id)], [m.content.conv, String(m.content.raise.said)])
+  // 주인 서버가 하던 중에 사라졌다
+  await q(`update pro_model_retry set state='taken', beat_at=now() - interval '2 minutes' where run_id=$1`, [row.run_id])
+  await RR.sweep()
+  const lost = (await answers(t.id)).at(-1)
+  assert.equal(lost.content.raiseLost, true)
+  assert.deepEqual([...raisable(await rows(t.id), me.id)], [lost.id])
+  const n = streams.length
+  assert.equal((await api(`/api/threads/${t.id}/raise`, { msgId: lost.id, choice: 'keep' })).status, 202)
+  ;(await nextStream(n)).answer('다시 했어요.')
+  assert.ok(await until(async () => (await answers(t.id)).at(-1).content.text === '다시 했어요.'))
+})
+
+it('RM-30 에이전트 없이 처리된 다른 사람의 메시지는 마지막 답의 단추를 없애지 않는다', async () => {
+  const t = await room('project')
+  await S.consent(T, me.id, t.id, 'OpenAI')
+  const put = async (role, content, ago) => (await q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,$2,'text',$3,now() - make_interval(secs => $4)) returning *`, [t.id, role, content, ago]))[0]
+  const said = await put('user', { text: '해 줘', conv: t.conv, by: { id: me.id } }, 90)
+  const ans = await put('agent', { text: '했어요.', conv: t.conv, raise: { rung: 'low', by: me.id, said: said.id, out: [] } }, 80)
+  // 다른 하위 대화의 메시지, 그리고 끝내 대화가 정해지지 않은 메시지(작업 카드에 말로 답함)
+  await put('user', { text: '다른 일', conv: 'rm-another', by: { id: other.id } }, 70)
+  await put('user', { text: '그건 이렇게 해 줘', by: { id: other.id } }, 60)
+  assert.deepEqual([...raisable(await rows(t.id), me.id)], [ans.id])
+  // 막 온 메시지는 어느 대화로 갈지 아직 모른다
+  const fresh = await put('user', { text: '하나 더', by: { id: other.id } }, 0)
+  assert.equal((await api(`/api/threads/${t.id}/raise`, { msgId: ans.id })).code, 'not_last')
+  await q('delete from pro_messages where id=$1', [fresh.id])
+  const n = streams.length
+  assert.equal((await api(`/api/threads/${t.id}/raise`, { msgId: ans.id })).status, 202)
+  ;(await nextStream(n)).answer('다시 했어요.')
+  assert.ok(await until(async () => (await answers(t.id)).at(-1).content.text === '다시 했어요.'))
+  // 같은 대화에 새 메시지가 오면 앞 답에서는 올리지 못한다
+  assert.equal((await api(`/api/threads/${t.id}/raise`, { msgId: ans.id })).code, 'not_last')
 })
 
 it('질문으로 멈춘 올린 실행: 답한 뒤에도 올린 등급과 막은 도구가 이어진다', async () => {

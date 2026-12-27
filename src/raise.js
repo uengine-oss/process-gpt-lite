@@ -18,18 +18,19 @@ export function dearer(from, to) {
 }
 
 // the answers that can be raised from: this person's, the last word of their conversation, nothing of that conversation under way
-// (as server routes/raise.js answerToRaise; a message whose conversation is not known yet may be any one's)
+// (as server routes/raise.js answerToRaise; a message whose turn is still finding its conversation may be any one's — one that never got a
+// conversation was answered without an agent, and stands in no one's way)
 export function raisable(messages, me, turns = []) {
-  const out = new Set(), seen = new Set(), busy = new Set(), saids = new Set()
+  const out = new Set(), seen = new Set(), busy = new Set(), saids = new Set(), untold = new Set()
   if (!me) return out
-  for (const t of turns) { if (t.conversationId) busy.add(String(t.conversationId)); if (t.msgId) saids.add(String(t.msgId)) }
+  for (const t of turns) { if (t.conversationId) busy.add(String(t.conversationId)); if (t.msgId) (t.conversationId ? saids : untold).add(String(t.msgId)) }
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i], c = m.content || {}, conv = c.conv ? String(c.conv) : null
     const answer = m.role === 'agent' && (m.kind === 'text' || m.kind === 'doc') && !!c.raise
-    if (answer && conv && !seen.has(conv) && !busy.has(conv) && !saids.has(String(c.raise.said)) && String(c.raise.by) === String(me)) out.add(m.id)
+    if (answer && conv && !seen.has(conv) && !busy.has(conv) && !saids.has(String(c.raise.said)) && !untold.has(String(c.raise.said)) && String(c.raise.by) === String(me)) out.add(m.id)
     if (m.role !== 'user' && !answer) continue
-    if (!conv) break
-    seen.add(conv)
+    if (conv) seen.add(conv)
+    else if (answer || untold.has(String(m.id))) break
   }
   return out
 }
