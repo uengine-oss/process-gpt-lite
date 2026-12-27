@@ -65,7 +65,8 @@ after(async () => {
   MT._test.reset()
   await pool.end(); await quickPool.end()
 })
-const work = (u, thread, fn) => U.withUsage({ userId: u.id, feature: 'chat', thread, run: U.newRun() }, fn)
+// (a moment after each: the newest run is told by its start, to the millisecond)
+const work = async (u, thread, fn) => { const v = await U.withUsage({ userId: u.id, feature: 'chat', thread, run: U.newRun() }, fn); await new Promise((r) => setTimeout(r, 3)); return v }
 const own = { prompt: MT.named('demo/ask', '틀 {{말}}'), words: true }
 const say = (text, more = {}) => chat({ messages: [{ role: 'user', content: text }], ...more })
 const lastRun = async (u = boss) => MT.readRun(u, (await MT.listRuns(u, {})).runs[0].id)
