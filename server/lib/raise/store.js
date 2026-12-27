@@ -1,4 +1,4 @@
-// The records of raising (sql/098 — pro_model_retry rows with job='raise', pro_model_consents). Every server reads and writes the same rows;
+// The records of raising (sql/100 — pro_model_retry rows with job='raise', pro_model_consents). Every server reads and writes the same rows;
 // nothing said, answered or made is kept in them.
 //   asked → taken (its turn's own server has it) → choosing (the person is asked) → running (the higher model works) → done · failed · closed · stopped
 import crypto from 'node:crypto'

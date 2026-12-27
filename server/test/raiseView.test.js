@@ -42,3 +42,12 @@ test('turn.raise 사건이 카드의 상태가 된다', () => {
   all = applyTurnEvent(all, 'turn.raise', { turnId: 't', threadId: 'h', at: 2, state: 'choosing', rung: 'a', id: 'r', to: 'b', tools: [{ tool: 'x', state: 'done' }] }, new Map(), 6)
   assert.equal(all.t.raise.tools.length, 1)
 })
+
+// (12-27: the page did not listen for turn.raise, so the button on work under way came only after a reload — F-RM-02)
+test('화면은 turnState 가 읽는 turn.* 사건을 모두 듣는다', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const [state, api] = await Promise.all(['turnState', 'api'].map((f) => readFile(new URL(`../../src/${f}.js`, import.meta.url), 'utf8')))
+  const reads = [...new Set([...state.matchAll(/type === '(turn\.\w+)'/g)].map((m) => m[1]))]
+  assert.ok(reads.includes('turn.raise'))
+  assert.deepEqual(reads.filter((x) => !api.includes(`'${x}',`)), [])
+})

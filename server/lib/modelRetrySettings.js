@@ -1,5 +1,5 @@
 // 단계별 모델 전환의 회사 설정 (change model-retry-skill-learning, 12-17 사용자 결정 — 사람별 환경 변수 대신 회사 · 요금제 설정;
-// change raise-model-and-learn — 네 단계 대신 회사가 정하는 등급 사다리와 「더 높은 모델로」 켜기 · 하루 횟수, sql/098):
+// change raise-model-and-learn — 네 단계 대신 회사가 정하는 등급 사다리와 「더 높은 모델로」 켜기 · 하루 횟수, sql/100):
 //   - 회사(테넌트)마다 한 행(sql/090 pro_model_retry_settings, 행이 없으면 꺼짐). 관리자가 설정 › 시스템 설정에서 켜고, 네 단계(로컬 프렌티스 ·
 //     중간 모델 · Claude Haiku · Claude Opus)의 모델 별칭 · 1회 최대 비용 · 켜기를 정한다. Opus 는 비용이 커서 기본 꺼짐(modelRetry.js STEPS).
 //   - 요금제: 사람의 좌석이 그 단계의 모델 등급(lib/plans/catalog.js fast · standard · pro)을 가져야 부른다 — 단계마다 부르기 직전에 다시 읽는다.
@@ -15,7 +15,7 @@ const tableError = () => Object.assign(new Error('단계별 모델 전환 설정
 // the company's settings (checked; the defaults — off — when there is no row or no table)
 export async function settingsOf(q, tenant) {
   const [r] = await q(`select enabled, steps, budget, retention_days, raise_enabled, raise_day_limit from pro_model_retry_settings where tenant_id=$1`, [String(tenant)])
-    // (a database without sql/098 yet: the step-by-step answers as before, raising off)
+    // (a database without sql/100 yet: the step-by-step answers as before, raising off)
     .catch((e) => { if (e?.code !== '42703') throw e; return q(`select enabled, steps, budget, retention_days from pro_model_retry_settings where tenant_id=$1`, [String(tenant)]) })
     .catch((e) => { if (missingTable(e)) return []; throw e })
   if (!r) return structuredClone(DEFAULTS)
@@ -44,7 +44,7 @@ export async function saveSettings(q, tenant, input, by, { verify = null } = {})
     [String(tenant), s.enabled, JSON.stringify(s.steps), s.budget, s.retentionDays, by || null, s.raise.enabled, s.raise.dayLimit])
   } catch (e) {
     if (missingTable(e)) throw tableError()
-    if (e?.code === '42703') throw Object.assign(new Error('등급 설정을 저장할 칸이 없어요 — server/sql/098_raise_model.sql 을 먼저 실행해 주세요.'), { status: 503 })
+    if (e?.code === '42703') throw Object.assign(new Error('등급 설정을 저장할 칸이 없어요 — server/sql/100_raise_model.sql 을 먼저 실행해 주세요.'), { status: 503 })
     throw e
   }
   return s

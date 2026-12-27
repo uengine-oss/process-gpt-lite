@@ -18,7 +18,7 @@ process.env.PRO_PLAN_GUARD = 'off'
 const { q, pool } = await import('../lib/supa.js')
 
 const up = await q('select 1 from pro_model_consents limit 1').then(() => true, () => false)
-const it = (name, fn) => test(name, { skip: up ? false : 'no database (or sql/098 not applied)' }, fn)
+const it = (name, fn) => test(name, { skip: up ? false : 'no database (or sql/100 not applied)' }, fn)
 const realFetch = globalThis.fetch
 const enc = new TextEncoder()
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } })

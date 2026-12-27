@@ -1,6 +1,6 @@
 # ADR: 그 자리에서 더 높은 모델로 올리고, 해낸 방식을 배워 낮은 모델이 해낸다
 
-- 상태 — 승인(2026-12-27) · 묶음 1 구현 중
+- 상태 — 승인(2026-12-27) · 묶음 1 구현됨 · 묶음 2 · 3은 아직
 - 결정 기록 D-1227-01 · 2026-12-27
 - 스펙 [raise-model](specs/raise-model/spec.md) · [learned-ways](specs/learned-ways/spec.md) · [model-retry-skill-learning 수정](specs/model-retry-skill-learning/spec.md) · [llm-usage-tags 수정](specs/llm-usage-tags/spec.md) · [agent-browser 수정](specs/agent-browser/spec.md)
 - 설계 노트 이 문서 · 할 일 [tasks.md](tasks.md)
@@ -111,13 +111,15 @@
 
 - 고르지 않은 안: 처음부터 새 대화로 하기(바깥 일이 겹치고 비용이 두 배), 실행 중 모델만 바꾸기(에이전트 서비스의 실행 상태를 고쳐야 하고 제공자마다 도구 기록의 꼴이 다름).
 
+끝난 답에서 올린 답은 글이 흘러나오지 않고 진행 카드가 보이다가 다 된 답으로 온다. 앞 답이 아래에 접혀 있는 동안 두 답이 섞여 보이지 않게 하려는 것이다. 턴과 화면이 다른 서버에 있으면 화면은 올리기의 상태를 2초마다 읽어 따라간다.
+
 ### 2. 바깥 일은 도구를 잠가 막는다
 
 「다시 하지 마라」는 글만으로는 막지 못한다. 앞 실행이 바깥에 남는 일을 한 도구는 올린 실행의 숨길 도구 목록에 넣는다. 에이전트 서비스가 이미 이 목록을 강제한다. 목록은 50개까지이므로 넘으면 올리지 않고 까닭을 보인다. 이 목록에는 회사가 감춘 도구도 든다.
 
 확인은 앞 실행이 멈춘 뒤 한 번만 한다. 누를 때 미리 물으면 30초 사이에 끝난 일이 빠지기 때문이다. 기다리는 동안(10분까지) 그 턴은 살아 있다. 턴이 끝난 것으로 보이면 그사이 끝난 브라우저 작업이 하던 모델의 새 턴을 시작시키기 때문이다. 고른 것은 데이터베이스에 적고 턴의 주인 서버가 읽는다. 하던 모델로 돌아갈 때도 같은 도구를 잠근다.
 
-도구의 성질은 에이전트 서비스가 도구를 부를 때 함께 알리는 읽기 전용 표시(`tool_start`의 `read_only`)를 먼저 믿는다. 없으면 분류 모델이 도구 설명과 부른 기록을 읽고, 답이 없으면 바깥 일로 친다. 도구 이름의 낱말로 정하지 않는다. 폴더에 파일 쓰기는 판이 남으므로 잠그지 않는다. 「보낼 메일」 카드는 사람이 눌러야 나가므로 잠그지 않고, 새 카드가 오면 앞 카드를 닫는다.
+도구의 성질은 에이전트 서비스가 도구를 부를 때 함께 알리는 읽기 전용 표시(`tool_start`의 `read_only`)를 먼저 믿는다. 없으면 분류 모델이 도구의 이름 · 어느 연결의 것인지 · 부른 기록을 읽고, 답이 없으면 바깥 일로 친다. 도구 이름의 낱말로 정하지 않는다. 폴더에 파일 쓰기는 판이 남으므로 잠그지 않는다. 「보낼 메일」 카드는 사람이 눌러야 나가므로 잠그지 않고, 새 카드가 오면 앞 카드를 닫는다.
 
 - 고르지 않은 안: 도구 호출마다 중복 방지 열쇠를 붙이기(바깥 서비스가 대부분 받지 않음), 잠그지 않고 글로만 지시하기.
 
@@ -133,7 +135,7 @@
 
 요청에 모델 이름만 실으면 서비스에 직접 닿는 호출자가 아무 모델이나 고를 수 있다. Lite 서버가 권한을 확인한 뒤 모델 · 사람 · 회사 · 대화 · 만료(5분)를 담아 서명한 표를 보낸다. 서비스는 서명과 자기 허용 목록을 둘 다 확인한다. 표가 있는데 틀리면 기본 모델로 돌리지 않고 거절한다. 표가 없으면 지금과 같다. 고른 모델은 그 실행의 하위 에이전트에도 적용한다. 서비스는 이 기능을 받는다는 것을 기존 기능 알림에 싣고, 알림이 없으면 Lite는 단추를 감춘다.
 
-새 설정은 셋이다. Lite의 `PRO_AGENT_MODEL_SECRET`(기본 빈 값 = 단추 없음)은 `server/.env.example`과 설치 설명서에, 에이전트 서비스의 `MODEL_TICKET_SECRET`과 `MODEL_ALLOW_LIST`(기본 빈 값 = 표를 받지 않음)는 그 저장소의 설정 예시에 적는다. 앞의 둘은 같은 값이다. 저장소에 값을 두지 않는다.
+새 설정은 넷이다. Lite의 `PRO_AGENT_MODEL_SECRET`(기본 빈 값 = 단추 없음)은 `server/.env.example`과 설치 설명서에, 에이전트 서비스의 `MODEL_TICKET_SECRET`과 `MODEL_ALLOW_LIST`(기본 빈 값 = 표를 받지 않음), `MODEL_RESPONSES_LIST`(허용한 모델 가운데 Responses API로 불러야 하는 것, 기본 빈 값)는 그 저장소의 설정 예시에 적는다. 앞의 둘은 같은 값이다. 저장소에 값을 두지 않는다.
 
 - 고르지 않은 안: 등급마다 에이전트 서비스를 따로 띄우기(파드가 등급 수만큼 늘고 대화 상태를 나눠야 함), 서명 없이 허용 목록만(요금제 확인을 돌아갈 수 있음).
 
@@ -182,28 +184,34 @@
 
 ## 그림
 
-구현 전이라 **「새로」라고 적은 것은 아직 코드에 없다.** 구현 뒤 실제에 맞춘다.
+묶음 1은 코드에 있다. **「묶음 2 · 3」이라고 적은 것은 아직 코드에 없다.**
 
 ```mermaid
 classDiagram
   class Agent {
     <<module 있음>>
-    delegate(modelRetry)
-    stopTurn()
+    delegate(raised)
+    runTurn(raise)
   }
   class RaiseModel {
-    <<module 새로>>
+    <<module lib/raise>>
+    ladderFor()
+    check()
     claim()
-    handover()
-    outwardTools()
+    settle()
+    outwardOf()
+    handoverNote()
+    modelTicket()
+    sweep()
   }
   class ModelRetrySettings {
-    <<module 있음 · 사다리로 넓힘>>
+    <<module 사다리로 넓힘>>
+    settingsOf()
     seatTiersOf()
     stepAllowed()
   }
   class LearnedWays {
-    <<module 새로>>
+    <<module 묶음 2 · 3>>
     draft()
     screen()
     outcome()
@@ -219,14 +227,14 @@ classDiagram
     steps
   }
   class pro_model_consents {
-    <<table 새로>>
+    <<table>>
     tenant_id
     user_id
     thread_id
     provider
   }
   class pro_learned_ways {
-    <<table 새로>>
+    <<table 묶음 2 · 3>>
     tenant_id
     user_id
     skill
@@ -260,7 +268,7 @@ sequenceDiagram
   participant A as Lite 서버 A(턴의 주인)
   participant D as 에이전트 서비스
   participant G as 모델 게이트웨이
-  P->>B: 더 높은 모델로(새로)
+  P->>B: 더 높은 모델로
   B->>B: 본인 · 좌석 · 사용량 · 하루 횟수 확인
   alt 올릴 수 없음
     B-->>P: 까닭 · 하던 일은 계속
@@ -281,7 +289,8 @@ sequenceDiagram
     opt 바깥에 한 일 또는 결과 모름
       A->>DB: 사람을 기다림
       A-->>P: 이어 하기 · 다시 쓰게 하기 · 올리지 않기
-      P->>A: 고름(올리지 않기면 하던 모델로 이어 하고 끝)
+      P->>DB: 고름(어느 서버로 와도)
+      A->>DB: 읽음(올리지 않기면 하던 모델로 이어 하고 끝)
     end
     A->>D: 같은 대화 · 이어받기 글 · 등급 표 · 잠근 도구
     D->>D: 서명과 허용 목록 확인
@@ -295,10 +304,12 @@ sequenceDiagram
     else 해냄
       D-->>A: 답
       A->>DB: 결과
-      A-->>P: 답 · 이 방식을 배워 둘까요
+      A-->>P: 답(배워 둘지 묻기는 묶음 2)
     end
   end
 ```
+
+묶음 2(배우기)의 흐름이다. 아직 코드에 없다.
 
 ```mermaid
 sequenceDiagram
@@ -335,13 +346,13 @@ flowchart LR
     S[Node 서버]
   end
   subgraph 에이전트[에이전트 서비스 파드]
-    D[deepagents<br/>새로: 등급 표 확인]
+    D[deepagents<br/>등급 표와 허용 목록 확인]
   end
   subgraph 게이트웨이
     G[LiteLLM]
   end
   DB[(Postgres)]
-  S -->|서명한 등급 표 새로| D
+  S -->|서명한 등급 표| D
   S --> DB
   D --> G
   S --> G
@@ -361,7 +372,7 @@ flowchart LR
   |---|---|---|
   | 올리기의 진행 · 등급 · 결과 · 사람을 기다림 | `pro_model_retry`에 칸 더함 | 보관 기한 |
   | 잠근 도구, 질문에 답한 뒤 이을 등급 | 같은 행(대화로 찾음) | 새 메시지가 오면 쓰지 않음, 보관 기한 |
-  | 방 · 사람 · 제공자별 허락 | 새 테이블 `pro_model_consents` | 방을 지울 때, 사람이 거둘 때 |
+  | 방 · 사람 · 제공자별 허락 | 새 테이블 `pro_model_consents` | 방을 지울 때 |
   | 배운 방식의 쉼, 이어진 실패 수, 판, 배우기 전 비용 | 새 테이블 `pro_learned_ways`(스킬마다 한 행) | 스킬을 완전히 지울 때 |
   | 아쉬운 점 | 저장하지 않고 이어받기 글에만 | 바로 |
 

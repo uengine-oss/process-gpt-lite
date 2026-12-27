@@ -1,0 +1,276 @@
+// 「더 높은 모델로」 화면 (change raise-model-and-learn, 스펙 raise-model): 끝난 답 · 일하는 중 · 회사 밖 확인 · 바깥에 한 일 · 사다리 고르기 ·
+// 관리자의 등급 설정. 자기 스택(lib/raiseStack.js)의 대역 에이전트와 모델을 쓴다 — 실제 모델은 부르지 않는다.
+//   F-RM-01 390px 끝난 답에서 한 번 눌러 올리기(회사 밖 한 번 확인) → 2초 안에 카드, 앞 답은 접힘, 다시 올릴 때 다른 제공자는 새로 묻기, 맨 위
+//   F-RM-02 390px 밤 화면 · 일하는 중 올리기 → 바깥에 한 일을 보고 「한 일은 두고 이어 하기」 → 답 하나, 일정 하나
+//   F-RM-03 1280px 「확인 못 함」 답에는 권하는 글, 잘 끝난 답에는 작은 단추만 · 키보드로 사다리에서 골라 아쉬운 점 적기
+//   F-RM-04 1280px · 390px 관리자가 등급을 정한다: 써 보기 뒤 저장, 목록에 없는 모델, 옛 에이전트 서비스면 까닭과 단추 없음
+//   F-RM-05 요금제에 없는 등급 · 횟수를 다 쓴 사람 · 영어 화면
+//   cd e2e && npx playwright test --project=feature tests/feature/raise-model.spec.js
+import { test, expect } from '@playwright/test'
+import fs from 'node:fs'
+import path from 'node:path'
+import { REPO } from '../../lib/localStack.js'
+import { startRaise, sleep, STEPS } from '../../lib/raiseStack.js'
+
+test.describe.configure({ mode: 'default' })
+const SHOTS = path.join(REPO, 'openspec/specs/raise-model/e2e/results')
+const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR' }
+const DESK = { viewport: { width: 1280, height: 860 }, locale: 'ko-KR' }
+let W
+test.beforeAll(async () => { test.setTimeout(240_000); fs.mkdirSync(SHOTS, { recursive: true }); W = await startRaise({ tenant: 'raise-ui', slug: 'raise-ui' }); await W.save() })
+test.afterAll(async () => { if (W) { fs.mkdirSync(path.join(REPO, 'e2e/reports'), { recursive: true }); fs.writeFileSync(path.join(REPO, 'e2e/reports/bff-raise-ui.log'), W.S.logs.join('')); await W.stop() } })
+test.beforeEach(async () => { W.check = 'done'; W.capable = true; await W.clear() })
+
+async function open(browser, opts, { who = W.A, theme = 'light', lang = 'ko', at = '/chat', before = null } = {}) {
+  const ctx = await browser.newContext({ ...opts, baseURL: W.S.web })
+  await ctx.addInitScript(([s, t, l]) => {
+    if (window.top !== window) return
+    localStorage.setItem('pgpt-pro-session', s); localStorage.setItem('pgpt-pro-theme', t); localStorage.setItem('pgl-lang', l)
+  }, [JSON.stringify(who.session), theme, lang])
+  const p = await ctx.newPage()
+  p.errors = []
+  p.on('pageerror', (e) => p.errors.push(String(e?.message || e)))
+  await before?.(p)
+  await p.goto(at)
+  if (at === '/chat' && opts.viewport.width <= 760) await p.locator('.seg button').nth(1).click()
+  if (at === '/chat') await box(p).waitFor()
+  return p
+}
+const box = (p) => p.locator('.col > .foot [data-test="chat-composer"] textarea').first()
+async function say(p, text = '올린 자료 세 개를 표 하나로 정리해 줘') { const n = W.runs.length; await box(p).fill(text); await box(p).press('Enter'); await expect.poll(() => W.runs.length, { timeout: 20_000 }).toBe(n + 1); return W.runs[n] }
+const calm = (p) => p.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming?.().iterations !== Infinity).map((a) => a.finished.catch(() => {}))), new Promise((ok) => setTimeout(ok, 1500))]))
+const shot = async (p, name) => {
+  await calm(p)
+  await p.screenshot({ path: path.join(SHOTS, `${name}.png`) })
+}
+// (every button here is big enough for a finger, and nothing runs off the side)
+const fits = async (p) => {
+  await calm(p)
+  const bad = await p.evaluate(() => [...document.querySelectorAll('[data-testid="raise"] button, [data-testid="raise-sheet"] button, [data-testid="raise-sheet"] .rung')].map((b) => ({ t: b.textContent.trim(), r: b.getBoundingClientRect() }))
+    .filter((x) => x.r.width < 43.5 || x.r.height < 43.5 || x.r.left < 0 || x.r.right > innerWidth + 0.5).map((x) => `${x.t} ${x.r.width}x${x.r.height}`))
+  expect(bad).toEqual([])
+  expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+}
+const work = (text) => async (h) => { h.todo(0); await h.tool('read_file', { path: '자료.xlsx' }, { ms: 200 }); h.todo(3); await h.answer(text) }
+
+test('F-RM-01 390px · 끝난 답에서 한 번 눌러 다음 등급에 맡긴다', async ({ browser }) => {
+  test.setTimeout(120_000)
+  W.script = work('자료 두 개만 찾았어요. 나머지는 찾지 못했어요.')
+  const p = await open(browser, PHONE)
+  await say(p)
+  const go = p.getByTestId('raise-go')
+  await expect(go).toBeVisible({ timeout: 20_000 })
+  await expect(go).toContainText('빠른 → 중간')
+  await expect(go).toContainText('약 5배')
+  await fits(p)
+  await shot(p, 'rm-01-phone-answer')
+  await go.click()
+  await expect(p.getByTestId('raise-external')).toContainText('OpenAI')
+  await fits(p)
+  await shot(p, 'rm-01-phone-external')
+  expect(W.runs.length).toBe(1)
+  // 보내지 않으면 아무 일도 없다
+  await p.getByTestId('raise-external-no').click()
+  await sleep(300)
+  expect(W.runs.length).toBe(1)
+  await go.click()
+  W.script = async (h) => { h.todo(1); await sleep(1500); await h.answer('자료 세 개를 표 하나로 정리했어요.') }
+  const t0 = Date.now()
+  await p.getByTestId('raise-external-yes').click()
+  await expect(p.getByTestId('turn-card')).toBeVisible({ timeout: 2000 })
+  console.log(`[F-RM-01] pressed → card ${Date.now() - t0} ms`)
+  await expect(p.getByText('자료 세 개를 표 하나로 정리했어요.')).toBeVisible({ timeout: 20_000 })
+  expect(W.runs[1].model).toBe('mid-model')
+  await expect(p.getByTestId('raised-over')).toContainText('「빠른」의 답')
+  await expect(p.getByTestId('raised-over').locator('summary')).toBeVisible()
+  await expect(p.locator('[data-test="raised-by"]')).toContainText('「중간」 등급이 했어요 · 윤가람 님이 올렸어요')
+  expect(await p.locator('.row.user, .row.me, [data-role="user"]').count()).toBeLessThanOrEqual(1)
+  await expect(p.getByTestId('raise-go')).toHaveCount(1)
+  await shot(p, 'rm-01-phone-raised')
+  // 다른 제공자는 새로 묻는다 (RM-23), 그다음은 맨 위
+  await p.getByTestId('raise-go').click()
+  await expect(p.getByTestId('raise-external')).toContainText('Claude')
+  await p.getByTestId('raise-external-yes').click()
+  await expect(p.getByTestId('raise-top')).toContainText('가장 높은 모델이 한 답이에요', { timeout: 20_000 })
+  await expect(p.getByTestId('raise-go')).toHaveCount(0)
+  await fits(p)
+  await p.getByTestId('raise-again').click()
+  await expect(p.getByTestId('raise-sheet-go')).toBeDisabled()
+  await p.getByTestId('raise-note').fill('합계 줄도 넣어 주세요')
+  await p.getByTestId('raise-sheet-go').click()
+  await expect.poll(() => W.runs.length).toBe(4)
+  expect(W.runs[3].message).toContain('합계 줄도 넣어 주세요')
+  await expect(p.getByTestId('raise-top')).toBeVisible({ timeout: 20_000 })
+  await p.reload()
+  await p.locator('.seg button').nth(1).click()
+  await expect(p.getByTestId('raised-over')).toHaveCount(3)
+  await expect(p.getByTestId('raise-top')).toBeVisible()
+  expect(p.errors).toEqual([])
+  await p.context().close()
+})
+
+test('F-RM-02 390px 밤 화면 · 일하는 중에 올리면 바깥에 한 일을 보고 이어 한다', async ({ browser }) => {
+  test.setTimeout(120_000)
+  W.script = async (h) => { h.todo(1); await h.tool('calendar_create_event', { title: '검토 회의' }, { outside: true, connectors: ['calendar'] }); h.todo(2); for (let i = 0; i < 200 && !h.closed; i++) await sleep(200) }
+  const p = await open(browser, PHONE, { theme: 'dark' })
+  await say(p, '검토 회의 일정을 만들고 회의 자료를 문서로 만들어 줘')
+  await expect(p.getByTestId('raise-now')).toContainText('빠른', { timeout: 15_000 })
+  await expect.poll(() => W.world.length).toBe(1)
+  await sleep(800)
+  await fits(p)
+  await shot(p, 'rm-02-phone-dark-working')
+  const two = await open(browser, DESK)
+  await expect(two.getByTestId('raise-go')).toBeVisible({ timeout: 15_000 })
+  await p.getByTestId('raise-go').click()
+  W.script = async (h) => { h.todo(2); if (!h.hidden.includes('calendar_create_event')) W.world.push({ tool: 'calendar_create_event' }); await sleep(1200); await h.answer('회의 자료를 문서로 만들었어요. 일정은 이미 만들어 둔 것을 그대로 두었어요.') }
+  const t0 = Date.now()
+  await p.getByTestId('raise-external-yes').click()
+  await expect(p.getByTestId('raise-going').or(p.getByTestId('raise-choosing'))).toBeVisible({ timeout: 2000 })
+  console.log(`[F-RM-02] pressed → raising ${Date.now() - t0} ms`)
+  await expect(p.getByTestId('raise-choosing')).toContainText('calendar create event', { timeout: 15_000 })
+  await expect(two.getByTestId('raise-choosing')).toBeVisible()
+  await fits(p)
+  await shot(p, 'rm-02-phone-dark-choosing')
+  await two.close()
+  await p.reload()
+  await p.locator('.seg button').nth(1).click()
+  await expect(p.getByTestId('raise-choosing')).toBeVisible({ timeout: 15_000 })
+  await p.getByTestId('raise-keep').click()
+  await expect(p.getByText('회의 자료를 문서로 만들었어요.')).toBeVisible({ timeout: 20_000 })
+  expect(W.world.length).toBe(1)
+  expect(W.runs[1].model).toBe('mid-model')
+  expect(W.runs[1].conv).toBe(W.runs[0].conv)
+  await expect(p.getByTestId('raised-over')).toHaveCount(0)
+  await expect(p.locator('[data-test="raised-by"]')).toHaveCount(1)
+  // 그 답에서 또 올리면 이미 바깥에 한 일을 먼저 보인다
+  await p.getByTestId('raise-go').click()
+  await p.getByTestId('raise-external-yes').click()
+  await expect(p.getByTestId('raise-sheet')).toHaveAttribute('data-view', 'outward')
+  await fits(p)
+  await p.getByTestId('raise-ask-stay').click()
+  expect(W.runs.length).toBe(2)
+  expect(p.errors).toEqual([])
+  await p.context().close()
+})
+
+test('F-RM-03 1280px · 확인하지 못한 답에는 권하고, 잘 끝난 답에는 작은 단추만 — 키보드로 골라 아쉬운 점을 적는다', async ({ browser }) => {
+  test.setTimeout(120_000)
+  W.script = work('표로 정리했어요.')
+  const p = await open(browser, DESK)
+  await say(p)
+  await expect(p.getByTestId('raise-go')).toBeVisible({ timeout: 20_000 })
+  await expect(p.getByTestId('raise-ask')).toHaveCount(0)
+  await shot(p, 'rm-03-pc-done')
+  W.check = 'none'
+  await W.clear()
+  await p.reload()
+  await say(p)
+  await expect(p.getByTestId('raise-ask')).toContainText('실패했다는 뜻은 아니에요', { timeout: 20_000 })
+  await expect(p.getByTestId('raise-ask')).toContainText('더 높은 모델로 다시 해 볼까요?')
+  await sleep(1500)
+  expect(W.runs.length).toBe(1) // 저절로 다시 돌지 않는다
+  await shot(p, 'rm-03-pc-unchecked')
+  await p.getByTestId('raise-pick').focus()
+  await p.keyboard.press('Enter')
+  await expect(p.getByTestId('raise-sheet')).toBeVisible()
+  await expect(p.getByTestId('raise-rung-0')).toContainText('지금')
+  await p.keyboard.press('ArrowDown') // 중간 → 높은
+  await p.keyboard.press('Tab')
+  await p.keyboard.type('합계가 빠졌어요')
+  await shot(p, 'rm-03-pc-ladder')
+  await p.keyboard.press('Escape')
+  await expect(p.getByTestId('raise-sheet')).toHaveCount(0)
+  await expect(p.getByTestId('raise-pick')).toBeFocused()
+  await p.keyboard.press('Enter')
+  await p.getByTestId('raise-rung-2').click()
+  await p.getByTestId('raise-sheet-go').click()
+  await p.getByTestId('raise-external-yes').click()
+  await expect.poll(() => W.runs.length).toBe(2)
+  expect(W.runs[1].model).toBe('top-model')
+  expect(W.runs[1].message).toContain('합계가 빠졌어요')
+  expect(p.errors).toEqual([])
+  await p.context().close()
+})
+
+test('F-RM-04 관리자가 등급을 정한다 · 모자란 것이 있으면 까닭을 보이고 단추는 없다', async ({ browser }) => {
+  test.setTimeout(150_000)
+  await W.S.q('delete from pro_model_retry_settings where tenant_id=$1', ['raise-ui'])
+  const p = await open(browser, DESK, { who: W.B, at: '/settings/system' })
+  const adm = p.locator('[data-test="mr-admin"]')
+  await adm.waitFor({ timeout: 20_000 })
+  await adm.scrollIntoViewIfNeeded()
+  await expect(adm.locator('[data-test="mr-admin-suggested"]')).toBeVisible()
+  await expect(adm.locator('[data-kind="mr-step"]')).toHaveCount(2)
+  await adm.locator('[data-test="mr-admin-raise"]').click()
+  await adm.locator('[data-test="mr-admin-add"]').click()
+  const third = adm.locator('[data-kind="mr-step"]').nth(2)
+  await third.locator('[data-test="mr-step-name"]').fill('높은')
+  await third.locator('[data-field="model"]').selectOption('top-model')
+  await adm.locator('[data-kind="mr-step"]').nth(0).locator('[data-field="external"]').uncheck()
+  await adm.locator('[data-test="mr-admin-day"]').fill('20')
+  await adm.locator('[data-test="mr-admin-save"]').click()
+  await expect(adm.locator('[data-test="mr-admin-note"]')).toBeVisible({ timeout: 30_000 })
+  await expect(adm.locator('[data-test="mr-step-tested"]')).toHaveCount(3)
+  await shot(p, 'rm-04-pc-admin')
+  const s = await W.S.api(W.B.token, '/admin/model-retry')
+  expect(s.steps.map((x) => x.model)).toEqual(['local-small', 'mid-model', 'top-model'])
+  expect(s.raise).toEqual({ enabled: true, dayLimit: 20 })
+  expect((await W.S.api(W.A.token, '/raise')).rungs.map((r) => r.name)).toEqual(['빠른', '중간', '높은'])
+  // 게이트웨이에 없는 모델은 저장되지 않는다
+  await expect(W.save({ steps: [...STEPS.slice(0, 2), { ...STEPS[2], model: 'no-such-model' }] })).rejects.toThrow(/게이트웨이 목록에 없어요/)
+  // 이미 저장한 모델이 사라졌으면 「쓸 수 없음」
+  await W.S.q(`update pro_model_retry_settings set steps = jsonb_set(steps, '{2,model}', '"gone-model"') where tenant_id=$1`, ['raise-ui'])
+  const ph = await open(browser, { ...PHONE, viewport: { width: 390, height: 844 } }, { who: W.B, at: '/settings/system', theme: 'dark' })
+  const a2 = ph.locator('[data-test="mr-admin"]')
+  await a2.waitFor({ timeout: 20_000 })
+  await expect(a2.locator('[data-test="mr-step-gone"]')).toBeVisible()
+  await a2.locator('[data-kind="mr-step"]').nth(2).scrollIntoViewIfNeeded()
+  await shot(ph, 'rm-04-phone-dark-admin')
+  expect(await ph.evaluate(() => { const a = document.querySelector('[data-test="mr-admin"]'); return a.scrollWidth - a.clientWidth })).toBeLessThanOrEqual(0)
+  await ph.context().close()
+  await p.context().close()
+  await W.save()
+})
+
+test('F-RM-05 옛 에이전트 서비스 · 요금제에 없는 등급 · 다 쓴 횟수 · 영어 화면', async ({ browser }) => {
+  test.setTimeout(150_000)
+  W.script = work('표로 정리했어요.')
+  const real = async (p, patch) => p.route('**/api/raise', async (r) => { const x = await r.fetch(); return r.fulfill({ response: x, json: patch(await x.json()) }) })
+  const p = await open(browser, PHONE, { before: (x) => real(x, (j) => ({ ...j, rungs: j.rungs.map((g, i) => ({ ...g, locked: i > 0 })) })) })
+  await say(p)
+  await expect(p.getByTestId('raise-locked')).toContainText('지금 요금제에 없는 등급', { timeout: 20_000 })
+  await fits(p)
+  await shot(p, 'rm-05-phone-locked')
+  await p.context().close()
+  const o = await open(browser, PHONE, { before: (x) => real(x, (j) => ({ ...j, left: 0 })) })
+  await expect(o.getByTestId('raise-over')).toContainText('오늘 올릴 수 있는 횟수를 다 썼어요', { timeout: 20_000 })
+  await expect(o.getByTestId('raise-go')).toHaveCount(0)
+  await o.context().close()
+  const en = await open(browser, PHONE, { lang: 'en' })
+  await expect(en.getByTestId('raise-go')).toContainText('Higher model', { timeout: 20_000 })
+  await expect(en.getByTestId('raise-go')).toContainText('about 5× the cost')
+  await en.getByTestId('raise-pick').click()
+  const left = await en.getByTestId('raise-sheet').evaluate((el) => { const c = el.cloneNode(true); c.querySelectorAll('.n').forEach((x) => x.remove()); return /[가-힣]/.test(c.textContent) })
+  expect(left).toBe(false)
+  await fits(en)
+  await shot(en, 'rm-05-phone-english')
+  await en.getByTestId('raise-sheet').press('Escape')
+  await en.context().close()
+  await W.S.api(W.A.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } })
+})
+
+test('F-RM-06 에이전트 서비스가 옛 판이면 단추가 없다 (RM-08)', async ({ browser }) => {
+  test.setTimeout(120_000)
+  W.script = work('표로 정리했어요.')
+  W.capable = false
+  await sleep(61_000) // (기능 알림은 1분 동안 기억한다)
+  const p = await open(browser, DESK)
+  await say(p)
+  await expect(p.getByText('표로 정리했어요.')).toBeVisible({ timeout: 20_000 })
+  await sleep(1000)
+  await expect(p.getByTestId('raise')).toHaveCount(0)
+  await p.context().close()
+  const a = await open(browser, DESK, { who: W.B, at: '/settings/system' })
+  await expect(a.locator('[data-lack="service"]')).toBeVisible({ timeout: 20_000 })
+  await a.context().close()
+})
