@@ -1,6 +1,7 @@
 // 회사 자료의 집 만들기: 회사 스키마 · 계정 둘 · 기록 장치(data-architecture.md 2 · 3절). 지금 Supabase 안이든 회사의 Postgres 안이든 같은 SQL 이다.
 //   <s>        회사의 테이블들                주인: 구조 계정 <s>_own. 자료 계정 <s>_app 은 행만 읽고 쓴다
 //   <s>_sys    acts(누가 · 왜) · log(바뀐 기록) · inbox(받은 단계) · cases(건 ↔ 행) · structure(구조 변경) · backups + 백업 사본
+//              marks(날마다의 표시) · bases + base_parts(기준 사본) · checks(견준 결과) — past.js · base.js · check.js
 // 트리거는 주인의 것이고 덧붙이기만 한다. 자료 계정은 끄지도 지우지도 못한다. 최고 관리자는 끌 수 있다 — 그때는 화면이 말한다(catalog.js logged).
 import { config } from '../../config.js'
 import { q } from '../supa.js'
@@ -8,6 +9,8 @@ import { L } from './say.js'
 import { quoted, literal } from './types.js'
 import * as DB from './db.js'
 
+// what a home is made of, as a number: one made by an earlier version is brought up by the server itself (upgrade)
+export const HOME = 'sor 2'
 export function homeSql(schema) {
   const s = quoted(schema), sys = quoted(`${schema}_sys`), own = quoted(`${schema}_own`), app = quoted(`${schema}_app`)
   const path = `set search_path = pg_catalog, ${sys}, pg_temp`
@@ -45,6 +48,22 @@ create table if not exists ${sys}.backups (
   id uuid primary key default gen_random_uuid(), change_id uuid, kind text not null, at timestamptz not null default clock_timestamp(), table_id text not null, table_name text not null,
   copy text not null, rows bigint not null, bytes bigint not null, structure jsonb not null, log_seq bigint not null);
 create index if not exists backups_at on ${sys}.backups (at);
+-- a day of the past is made from the log (past.js). What that takes of a home: which transaction wrote each line (one still open when a day was marked
+-- has a lower number and comes in after it), the days themselves, the one kept set, and what the daily look found. No values are in marks or checks
+alter table ${sys}.log add column if not exists xid xid8 not null default pg_current_xact_id();
+alter table ${sys}.structure add column if not exists xid xid8 not null default pg_current_xact_id();
+alter table ${sys}.backups add column if not exists xid xid8 not null default pg_current_xact_id();
+create table if not exists ${sys}.marks (
+  id uuid primary key default gen_random_uuid(), at timestamptz not null default clock_timestamp(), seq bigint not null, low bigint not null, snap pg_snapshot not null default pg_current_snapshot(),
+  shape jsonb not null, copied boolean not null default false, looked_at timestamptz, looked_done timestamptz);
+create index if not exists marks_at on ${sys}.marks (at);
+create table if not exists ${sys}.bases (
+  id uuid primary key, at timestamptz not null default clock_timestamp(), mark_id uuid not null references ${sys}.marks(id), place text not null, secret text, parts jsonb not null, rows bigint not null, bytes bigint not null, looked_at timestamptz);
+create table if not exists ${sys}.base_parts (base_id uuid not null references ${sys}.bases(id) on delete cascade, key text not null, data bytea not null, primary key (base_id, key));
+create table if not exists ${sys}.checks (
+  id bigint generated always as identity primary key, at timestamptz not null default clock_timestamp(), kind text not null, mark_id uuid, table_id text not null, label text not null,
+  result text not null, why text, rows bigint, wrong bigint, detail jsonb, slices int not null default 1, ms int not null default 0);
+create index if not exists checks_at on ${sys}.checks (at);
 grant select on ${sys}.cases to ${app};
 
 -- the act of this transaction, said once by the server. Nobody else may call it
@@ -56,22 +75,24 @@ begin
   return r;
 end $f$;
 -- what changed, in the same transaction: one statement → one insert into the log. Only the columns that changed are kept
+-- (the empty columns are left out; what is empty inside a column's own value is that value's)
+create or replace function ${sys}.filled(j jsonb) returns jsonb language sql immutable ${path} as $f$ select coalesce(jsonb_object_agg(e.key, e.value) filter (where e.value <> 'null'::jsonb), '{}') from jsonb_each(j) e $f$;
 create or replace function ${sys}.track_insert() returns trigger language plpgsql security definer ${path} as $f$
 begin
   insert into log (table_id, table_name, row_id, op, new, act)
-  select tg_argv[0], tg_table_name, (to_jsonb(n.*)->>'id')::uuid, 'I', jsonb_strip_nulls(to_jsonb(n.*) - 'id' - 'created_at' - 'updated_at'), (select max(id) from acts where xid = pg_current_xact_id()) from new_rows n;
+  select tg_argv[0], tg_table_name, (to_jsonb(n.*)->>'id')::uuid, 'I', ${sys}.filled(to_jsonb(n.*) - 'id' - 'created_at' - 'updated_at'), (select max(id) from acts where xid = pg_current_xact_id()) from new_rows n;
   return null;
 end $f$;
 create or replace function ${sys}.track_delete() returns trigger language plpgsql security definer ${path} as $f$
 begin
   insert into log (table_id, table_name, row_id, op, old, act)
-  select tg_argv[0], tg_table_name, (to_jsonb(o.*)->>'id')::uuid, 'D', jsonb_strip_nulls(to_jsonb(o.*) - 'id' - 'updated_at'), (select max(id) from acts where xid = pg_current_xact_id()) from old_rows o;
+  select tg_argv[0], tg_table_name, (to_jsonb(o.*)->>'id')::uuid, 'D', ${sys}.filled(to_jsonb(o.*) - 'id' - 'updated_at'), (select max(id) from acts where xid = pg_current_xact_id()) from old_rows o;
   return null;
 end $f$;
 create or replace function ${sys}.track_update() returns trigger language plpgsql security definer ${path} as $f$
 begin
   insert into log (table_id, table_name, row_id, op, old, new, act)
-  select tg_argv[0], tg_table_name, coalesce(p.id, b.id), case when p.id is null then 'D'::"char" when b.id is null then 'I'::"char" else 'U'::"char" end, d.old, d.new, (select max(id) from acts where xid = pg_current_xact_id())
+  select tg_argv[0], tg_table_name, coalesce(p.id, b.id), case when p.id is null then 'I'::"char" when b.id is null then 'D'::"char" else 'U'::"char" end, d.old, d.new, (select max(id) from acts where xid = pg_current_xact_id())
   from (select (to_jsonb(o.*)->>'id')::uuid as id, to_jsonb(o.*) - 'id' - 'updated_at' - 'created_at' as j from old_rows o) p
   full join (select (to_jsonb(n.*)->>'id')::uuid as id, to_jsonb(n.*) - 'id' - 'updated_at' - 'created_at' as j from new_rows n) b on b.id = p.id
   cross join lateral (select jsonb_object_agg(k, p.j->k) as old, jsonb_object_agg(k, b.j->k) as new
@@ -124,6 +145,7 @@ exception when others then return null; end $f$;
 create or replace function ${sys}.as_bool(v text) returns boolean language sql immutable ${path} as $f$
   select case when lower(btrim(v)) = any (array['true','1','y','yes','예','o','참']) then true when lower(btrim(v)) = any (array['false','0','n','no','아니오','아니요','x','거짓']) then false end $f$;
 
+comment on schema ${sys} is ${literal(HOME)};
 revoke all on all functions in schema ${sys} from public;
 grant execute on function ${sys}.receive(text, text), ${sys}.received(text, text[]), ${sys}.give_back(text[]), ${sys}.hold_case(text, text, text, uuid), ${sys}.last_writers(text, uuid), ${sys}.shapes(text), ${sys}.erased_of(text, uuid) to ${app};
 reset role;
@@ -140,6 +162,13 @@ export function trackSql(schema, table, tableId) {
 export const TRIGGERS = ['sor_touch', 'sor_insert', 'sor_update', 'sor_delete', 'sor_truncate']
 
 export async function build(conn) { return DB.tx(conn, { role: null, statementMs: 30_000, lockMs: 5000 }, (c) => c.query(homeSql(conn.schema_name))) }
+// a home made before this version: the same SQL once more — it only adds. It waits for nobody long: one that is busy is asked again at the next turn
+export async function upgrade(conn) {
+  const at = () => DB.tx(conn, { role: null, readOnly: true }, (c) => c.query(`select obj_description(oid, 'pg_namespace') as v from pg_namespace where nspname = $1`, [DB.sysOf(conn)])).then((r) => r.rows[0]?.v || null)
+  if (await at() === HOME) return false
+  await DB.patient(() => DB.tx(conn, { role: null, statementMs: 60_000 }, async (c) => { await c.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [`sor-home:${conn.schema_name}`]); await c.query(homeSql(conn.schema_name)) }))
+  return true
+}
 // the company's home, made the first time it is needed (two servers at once: one row, the same SQL)
 export async function ensureHome(user, tenant = config.tenantId) {
   const had = await DB.home(tenant)

@@ -229,7 +229,7 @@ export async function erase(user, connId, tableId, id, { columns = null } = {}) 
     const { rows: joined } = await c.query(`with recursive same(id) as (select $2::uuid union select split_part(a.key, ':', 2)::uuid from same s join ${sys}.acts a on a.via = 'merge' and a.step_id = $1 and split_part(a.key, ':', 3) = s.id::text) select id::text as id from same`, [a.t.id, id])
     const ids = joined.map((x) => x.id)
     for (const r of (await c.query(`select seq::text as seq, array(select jsonb_object_keys(coalesce(old, '{}') || coalesce(new, '{}'))) as keys from ${sys}.log where table_id = $1 and row_id = any($2::uuid[]) and (old is not null or new is not null)`, [a.t.id, ids])).rows) {
-      const keys = r.keys.filter((k) => goes(then.column(k, r.seq)))
+      const keys = r.keys.filter((k) => k !== 'created_at' && goes(then.column(k, r.seq))) // (when the row was made is nobody's value: a table of that day needs it)
       if (keys.length) await c.query(`update ${sys}.log set old = nullif(old - $2::text[], '{}'), new = nullif(new - $2::text[], '{}') where seq = $1`, [r.seq, keys])
     }
     const { rows } = await c.query(`select copy, structure->'columns' as cols, log_seq::text as seq from ${sys}.backups where table_id = $1`, [a.t.id])

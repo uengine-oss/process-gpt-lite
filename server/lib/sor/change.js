@@ -9,6 +9,7 @@ import * as DB from './db.js'
 import { read, own, tableOf, at, tableComment, columnComment } from './catalog.js'
 import { compile } from './plan.js'
 import { trackSql } from './provision.js'
+import { mark } from './past.js'
 import { err, quoted, literal, isNumeric } from './types.js'
 
 export const KEEP = { days: 30, changes: 20, daily: 7, bytes: () => Number(process.env.PRO_SOR_BACKUP_MAX_MB || 2048) * 1024 * 1024 }
@@ -35,7 +36,7 @@ async function run(c, cat, plan) {
   }
   return found
 }
-async function backUp(c, conn, cat, tables, { change = null, kind }) {
+async function backUp(c, conn, cat, tables, { change = null, kind }) { // (locked before by a change: every line up to seq is in the copy)
   const sys = quoted(DB.sysOf(conn)), out = []
   const { rows: [{ seq }] } = await c.query(`select coalesce(max(seq), 0)::text as seq from ${sys}.log`)
   for (const t of tables) {
@@ -245,16 +246,21 @@ export async function undo(conn, id, { user, values = false, token = null, dry =
 // ---------- keeping ----------
 // one set of every table a day, taken when something changed since the last. Kept in the company's own schema beside the tables: it brings back a
 // mistake, not a lost database (that is the database's own backup)
-export async function daily(conn) {
+// (every table and the day's mark are read at one moment. copies: false — the day is marked and no set is taken: check.js says when that may be)
+export async function daily(conn, { copies = true, now = false } = {}) {
   if (conn.kind === 'outside') return null
-  return DB.tx(conn, OPTS, async (c) => {
+  return DB.tx(conn, { ...OPTS, snapshot: true }, async (c) => {
     const sys = quoted(DB.sysOf(conn))
     if (!(await c.query('select pg_try_advisory_xact_lock(hashtextextended($1, 0)) as ok', [`sor-daily:${conn.schema_name}`])).rows[0].ok) return null
-    const { rows: [last] } = await c.query(`select (select max(at) from ${sys}.backups where kind = 'daily') as at, (select coalesce(max(log_seq), -1)::text from ${sys}.backups where kind = 'daily') as seq, (select coalesce(max(seq), 0)::text from ${sys}.log) as now`)
-    if (last.at && (Date.now() - new Date(last.at).getTime() < 20 * 3600_000 || last.seq === last.now)) return { made: 0 }
+    // (a day that was marked without a set counts as well, unless sets are to be taken again)
+    const { rows: [last] } = await c.query(`select greatest(b.at, m.at) as at, greatest(b.seq, m.seq, -1)::text as seq, (select coalesce(max(seq), 0)::text from ${sys}.log) as now
+      from (select max(at) as at, max(log_seq) as seq from ${sys}.backups where kind = 'daily') b, (select max(at) as at, max(seq) as seq from ${sys}.marks where not $1 and not copied) m`, [copies])
+    if (!now && last.at && (Date.now() - new Date(last.at).getTime() < 20 * 3600_000 || last.seq === last.now)) return { made: 0 }
+    const day = await mark(c, conn, { copied: copies })
+    if (!copies) return { made: 0, marked: day.id }
     const cat = await read(conn, c)
-    const { backups } = await backUp(c, conn, cat, cat.tables, { kind: 'daily', change: crypto.randomUUID() })
-    return { made: backups.length, bytes: backups.reduce((a, b) => a + Number(b.bytes), 0) }
+    const { backups } = await backUp(c, conn, cat, cat.tables, { kind: 'daily', change: day.id })
+    return { made: backups.length, marked: day.id, bytes: backups.reduce((a, b) => a + Number(b.bytes), 0) }
   })
 }
 export async function prune(conn, keep = {}) {
