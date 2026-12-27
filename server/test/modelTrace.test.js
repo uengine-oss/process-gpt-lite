@@ -6,6 +6,8 @@
 //   MT-U-05 본문은 스스로 밝힌 이름 있는 호출만, 뺀 기능과 도구가 가져온 글이 섞인 호출은 밝혀도 남기지 않는다
 //   MT-U-06 일을 넘길 때의 표식은 이어지고, 틀린 표식은 새 실행이 된다
 //   MT-U-07 켜지 않은 프로세스는 아무것도 하지 않는다
+//   MT-U-08 흘려받는 답도 쓴 토큰이 남는다
+//   MT-U-09 맡긴 일을 사람이 멈추면 오류로 세지 않는다
 import test, { afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -14,7 +16,7 @@ import addFormats from 'ajv-formats'
 
 process.env.PRO_TENANT_FROM_HEADER ||= ''
 process.env.PRO_LLM_BASE_URL = 'http://llm.test/v1'
-const { chat, chatJson } = await import('../lib/llm.js')
+const { chat, chatJson, chatStream } = await import('../lib/llm.js')
 const MT = await import('../lib/modelTrace.js')
 const { bodyFor, NO_BODY } = await import('../lib/modelTraceBody.js')
 const U = await import('../lib/usage.js')
@@ -96,11 +98,11 @@ test('MT-U-03 한 실행은 회사나 사람을 섞지 않는다', async () => {
 
 test('MT-U-04 비밀값은 지우고 그림은 종류와 크기만', async () => {
   answers(() => ({ content: '비밀번호는 hunter22 입니다' }))
-  const secrets = ['sk-abcdefghijklmnopqrstuvwx1234', 'AKIAABCDEFGHIJKLMNOP', 'password: hunter22', '"api_key":"zzzz9999"', '4111 1111 1111 1111', 'https://a.test/x?token=abcdef123456&q=1']
+  const secrets = [`GOCSPX-${'q'.repeat(28)}`, '-----BEGIN PRIVATE KEY-----\nMIIEcutoffkey', 'sk-abcdefghijklmnopqrstuvwx1234', 'AKIAABCDEFGHIJKLMNOP', 'password: hunter22', '"api_key":"zzzz9999"', '4111 1111 1111 1111', 'https://a.test/x?token=abcdef123456&q=1']
   const { trace } = await MT.capture('비밀', () => chat({ messages: [{ role: 'user', content: [{ type: 'text', text: secrets.join('\n') }, { type: 'image_url', image_url: { url: `data:image/png;base64,${'A'.repeat(4000)}` } }] }], prompt: MT.named('a/b', 't'), words: true }))
   follows(trace)
   const text = JSON.stringify(trace)
-  for (const s of ['abcdefghijklmnopqrstuvwx1234', 'AKIAABCDEFGHIJKLMNOP', 'hunter22', 'zzzz9999', '4111 1111', 'abcdef123456', 'AAAAAAAA']) assert.ok(!text.includes(s), s)
+  for (const s of ['abcdefghijklmnopqrstuvwx1234', 'AKIAABCDEFGHIJKLMNOP', 'hunter22', 'zzzz9999', '4111 1111', 'abcdef123456', 'AAAAAAAA', 'qqqqqqqq']) assert.ok(!text.includes(s), s)
   assert.deepEqual(trace.spans[0].body['gen_ai.input.messages'][0].parts[1], { type: 'media', media_type: 'image/png', bytes: 3000 })
 })
 
@@ -146,6 +148,33 @@ test('MT-U-06 넘긴 표식은 이어지고 틀린 표식은 새 실행이 된�
   }, { ...U.newRun(), span: 'ab'.repeat(8) })
   for (const bad of [null, '', 'x', '00-1-2-01', `01-${'a'.repeat(32)}-${'b'.repeat(16)}-01`, `00-${'z'.repeat(32)}-${'b'.repeat(16)}-01`]) assert.match(U.carriedRun(bad).id, /^[0-9a-f]{32}$/)
   assert.equal(await U.withRun(() => U.currentRun(), { ...U.newRun(), at: Date.now() - 7 * 3600_000 }), null)
+})
+
+test('MT-U-08 흘려받는 답도 쓴 토큰과 끊긴 까닭이 남고, 토큰을 세어 주지 않는 곳에는 그 말을 빼고 다시 묻는다', async () => {
+  const was = globalThis.fetch, seen = []
+  globalThis.fetch = async (url, init) => {
+    const b = JSON.parse(init.body); seen.push(b)
+    if (b.model === 'plain-stream' && b.stream_options) return new Response('{"error":"Unrecognized request argument supplied: stream_options"}', { status: 400 })
+    const lines = [{ choices: [{ delta: { content: '반쯤' } }] }, { choices: [{ delta: {}, finish_reason: 'length' }] }, ...(b.stream_options ? [{ choices: [], usage: { prompt_tokens: 7, completion_tokens: 90, completion_tokens_details: { reasoning_tokens: 60 } } }] : [])]
+    return new Response(`${lines.map((l) => `data: ${JSON.stringify(l)}\n\n`).join('')}data: [DONE]\n\n`)
+  }
+  try {
+    for (const model of ['counts-stream', 'plain-stream']) {
+      const { value, trace } = await MT.capture('흘려받기', () => chatStream({ ...user('말'), model, maxTokens: 90 }))
+      follows(trace)
+      const a = trace.spans[0].attributes
+      assert.deepEqual([value.content, trace.spans[0].status, a['gen_ai.usage.output_tokens'], a['gen_ai.usage.reasoning.output_tokens']], ['반쯤', 'cut', ...(model === 'counts-stream' ? [90, 60] : [undefined, undefined])])
+    }
+    assert.equal(seen.at(-1).stream_options, undefined)
+  } finally { globalThis.fetch = was }
+})
+
+test('MT-U-09 맡긴 일: 사람이 멈추면 멈춤이고, 응답이 없거나 실패하면 오류다', async () => {
+  for (const [args, status, type, errors] of [[[true], 'ok', undefined, 0], [[false, 'aborted'], 'error', 'aborted', 0], [[true, 'aborted'], 'error', 'aborted', 0], [[false, 'timeout'], 'error', 'timeout', 1], [[false], 'error', undefined, 1]]) {
+    const { trace } = await MT.capture('맡김', async () => MT.agent('deepagents')(...args))
+    follows(trace)
+    assert.deepEqual([trace.spans[0].status, trace.spans[0].attributes['error.type'], trace.run.errors], [status, type, errors])
+  }
 })
 
 test('MT-U-07 켜지 않은 프로세스는 남기지 않는다', async () => {

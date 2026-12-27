@@ -220,8 +220,15 @@ test('MT-I-08 관리자만 읽고, 내려받은 JSON 은 형식을 지킨다', T
     const ok = ajv.compile(JSON.parse(fs.readFileSync(new URL('../../docs/model-call-trace/format.schema.json', import.meta.url), 'utf8')))
     assert.ok(ok(await r.json()), JSON.stringify(ok.errors))
     assert.equal((await get('/runs/nothing')).status, 404)
+    // looked for by the prompt's name
+    assert.ok((await (await get('/prompts')).json()).names.includes('demo/json'))
+    const by = await (await get('/runs?prompt=demo%2Fjson')).json()
+    assert.deepEqual([by.runs.length, by.runs[0].id], [1, runs[0].id])
+    // the words never outlive the values of their run
+    assert.equal((await (await get('/settings')).json()).body.max, 14)
+    assert.equal((await get('/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: { on: true, days: 15 } }) })).status, 400)
     assert.equal((await get('/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: { on: true, days: 99 } }) })).status, 400)
     me = plain
-    for (const p of ['/settings', '/runs', `/runs/${runs[0].id}`]) assert.equal((await get(p)).status, 403, p)
+    for (const p of ['/settings', '/prompts', '/runs', `/runs/${runs[0].id}`]) assert.equal((await get(p)).status, 403, p)
   } finally { s.close() }
 })

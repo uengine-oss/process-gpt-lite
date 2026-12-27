@@ -111,11 +111,12 @@ async function viaLlm({ state, question, options, say = '', timeoutMs = LLM_MS, 
   const form = schemaFor(model) ? 'schema' : 'json'
   const schema = form === 'schema' ? { schema: answerSchema(options, { all, say: !!say }) } : {}
   if (all) {
-    const system = 'You weigh one situation for an assistant. Read it, then give every option key a probability that it is the right one. '
-      + `Answer JSON only: {"probabilities": {${options.map((o) => `"${o.key}": <0..1>`).join(', ')}}} — every option key once, adding up to 1. `
+    const ask = (keys) => 'You weigh one situation for an assistant. Read it, then give every option key a probability that it is the right one. '
+      + `Answer JSON only: {"probabilities": {${keys}}} — every option key once, adding up to 1. `
       + 'Be strict: put weight on an option only as far as the situation clearly is that; when unsure, spread it.'
+    const system = ask(options.map((o) => `"${o.key}": <0..1>`).join(', '))
     const j = await chatJson(system, `${state}\n\nQuestion: ${question}\nOptions:\n${list}`,
-      { model: m, temperature: 0, timeoutMs, maxTokens: tokens || tokensFor(model), effort: 'low', ...schema, prompt: prompt || named('judge/weigh', system), words })
+      { model: m, temperature: 0, timeoutMs, maxTokens: tokens || tokensFor(model), effort: 'low', ...schema, prompt: prompt || named('judge/weigh', ask('{{options}}')), words })
     return { probabilities: allOf(options, j), model: m, via: 'llm', form }
   }
   const system = 'You classify one remark for an assistant. Read the situation, then pick exactly one option key. '

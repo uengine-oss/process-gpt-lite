@@ -141,7 +141,7 @@ export async function ruleAction(arg) {
   const { text, note = null, recent = [] } = typeof arg === 'string' ? { text: arg } : (arg || {})
   const ctx = [note ? noteText(note) : '', recent.length ? `${L('최근 대화(오래된 것부터)', 'Recent conversation (oldest first)')}:\n${recent.join('\n')}` : ''].filter(Boolean).join('\n\n')
   const said = ctx ? `${L('정한 말', 'What the person said')}: ${cap(text)}\n\n${ctx}` : cap(text)
-  const j = await chatJson(ruleActionPrompt(), said, { model: config.llm.fastModel, temperature: 0, maxTokens: 1500, effort: 'low', timeoutMs: 30_000, prompt: named('room-rule/action', ruleActionPrompt()) })
+  const j = await chatJson(ruleActionPrompt(), said, { model: config.llm.fastModel, temperature: 0, maxTokens: 1500, effort: 'low', timeoutMs: 30_000, prompt: named('room-rule/action', ruleActionPrompt('{{skills}}')) })
     .catch((e) => { console.warn('[room rule] action', e.message); return null })
   const skill = typeof j?.skill === 'string' && browserSkill(j.skill.trim()) ? j.skill.trim() : ''
   return { action: (typeof j?.action === 'string' && cap(j.action)) || cap(text), skill }

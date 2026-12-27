@@ -1,5 +1,5 @@
 // 모델 호출 기록 (change model-call-trace, lib/modelTrace.js): 설정 › 시스템 설정, the company's administrators only.
-// GET/PUT …/settings · GET …/runs?feature&job&prompt&status&from&to&before&limit · GET …/runs/:id[?bodies=0][&download=1]
+// GET/PUT …/settings · GET …/prompts · GET …/runs?feature&job&prompt&status&from&to&before&limit · GET …/runs/:id[?bodies=0][&download=1]
 import { Router } from 'express'
 import * as MT from '../lib/modelTrace.js'
 import { L } from '../lib/lang.js'
@@ -23,6 +23,7 @@ export function modelTraceRoutes(auth, { isAdmin, lib = MT }) {
   }
   router.get(`${base}/settings`, auth, adminOnly, answer(async (req, res) => res.json(await lib.readSettings(req.user))))
   router.put(`${base}/settings`, auth, adminOnly, answer(async (req, res) => res.json(await lib.saveSettings(req.user, req.body || {}))))
+  router.get(`${base}/prompts`, auth, adminOnly, answer(async (req, res) => res.json({ names: await lib.promptNames() })))
   router.get(`${base}/runs`, auth, adminOnly, answer(async (req, res) => {
     const one = Object.fromEntries(['feature', 'job', 'prompt', 'status', 'from', 'to', 'before', 'limit'].filter((k) => typeof req.query[k] === 'string').map((k) => [k, req.query[k]]))
     res.json(await lib.listRuns(req.user, one))

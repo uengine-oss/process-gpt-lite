@@ -19,7 +19,8 @@ const BODY = { off: '당시에는 주고받은 글을 남기는 설정이 꺼져
 const FIELDS = { version: '지시문 버전', model: '모델', limit: '답 길이 한도', effort: '생각 깊이', temperature: '온도', status: '결과' }
 const ROLES = { system: '모델에 보낸 지시문', developer: '모델에 보낸 지시문', user: '모델에 보낸 내용', assistant: '모델', tool: '도구' }
 
-const filter = ref({ feature: '', hours: 24, status: '' })
+const filter = ref({ feature: '', prompt: '', hours: 24, status: '' })
+const names = ref([])
 const runs = ref([]), next = ref(null), loading = ref(false), err = ref('')
 const doc = ref(null), picked = ref(null), opening = ref('')
 const pairing = ref(false), other = ref(null)
@@ -31,6 +32,7 @@ async function load(more = false) {
   loading.value = true; err.value = ''
   const f = filter.value, p = new URLSearchParams({ limit: '50' })
   if (f.feature) p.set('feature', f.feature)
+  if (f.prompt) p.set('prompt', f.prompt)
   if (f.status) p.set('status', f.status)
   if (Number(f.hours)) p.set('from', new Date(Date.now() - f.hours * 3600_000).toISOString())
   if (more && next.value) p.set('before', next.value)
@@ -72,7 +74,7 @@ const value = (s, f) => (f === 'status' ? label(s) : attr(s, { version: 'gen_ai.
 const media = (s) => (attr(s, 'pgpt.input.media') || []).map((m) => `${m.type} ${m.bytes >= 1048576 ? `${(m.bytes / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(m.bytes / 1024))}KB`}`).join(' · ')
 
 function esc(e) { if (e.key !== 'Escape') return; e.stopPropagation(); if (doc.value) back(); else emit('close') }
-onMounted(() => { load(); box.value?.focus() })
+onMounted(() => { load(); box.value?.focus(); api('/admin/model-trace/prompts').then((r) => { names.value = r.names }).catch(() => {}) })
 onBeforeUnmount(() => { asked++ })
 </script>
 
@@ -89,6 +91,7 @@ onBeforeUnmount(() => { asked++ })
         <section class="runs" aria-label="실행 목록">
           <div class="filters">
             <select v-model="filter.feature" class="in" aria-label="기능" data-test="mt-feature" @change="load()"><option value="">모든 기능</option><option v-for="(t, k) in FEATURES" :key="k" :value="k">{{ t }}</option></select>
+            <select v-if="names.length" v-model="filter.prompt" class="in" aria-label="지시문" data-test="mt-prompt" @change="load()"><option value="">모든 지시문</option><option v-for="t in names" :key="t" :value="t" data-no-i18n>{{ t }}</option></select>
             <select v-model="filter.hours" class="in" aria-label="기간" data-test="mt-hours" @change="load()"><option v-for="(t, k) in HOURS" :key="k" :value="Number(k)">{{ t }}</option></select>
             <select v-model="filter.status" class="in" aria-label="결과" data-test="mt-status" @change="load()"><option v-for="(t, k) in RESULTS" :key="k" :value="k">{{ t }}</option></select>
           </div>
@@ -104,7 +107,7 @@ onBeforeUnmount(() => { asked++ })
               </button>
             </li>
           </ul>
-          <p v-if="!runs.length && !loading && !err" class="empty" data-test="mt-empty">고른 조건에 맞는 기록이 없어요. 기능 · 기간 · 결과를 바꿔 보세요.</p>
+          <p v-if="!runs.length && !loading && !err" class="empty" data-test="mt-empty">고른 조건에 맞는 기록이 없어요. 조건을 바꿔 보세요.</p>
           <button v-if="next" class="more press" :disabled="loading" data-test="mt-more" @click="load(true)">더 보기</button>
           <p v-if="loading && !runs.length" class="empty">불러오는 중…</p>
         </section>
@@ -198,8 +201,8 @@ h2 { flex: 1; margin: 0; font-size: 18px; font-weight: 550; }
 .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); }
 .runs, .detail { min-height: 0; overflow-y: auto; padding: 14px 18px 40px; }
 .runs { border-right: 1px solid var(--hairline); }
-.filters { display: flex; gap: 6px; align-items: center; margin-bottom: 10px; }
-.in { flex: 1 1 0; min-width: 0; height: 40px; border-radius: 12px; border: 1px solid var(--hairline); outline: 0; padding: 0 6px; background: var(--cell-bg); font-size: 14px; color: inherit; appearance: auto; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+.in { flex: 1 1 calc(50% - 3px); min-width: 0; height: 40px; border-radius: 12px; border: 1px solid var(--hairline); outline: 0; padding: 0 6px; background: var(--cell-bg); font-size: 14px; color: inherit; appearance: auto; }
 ul, ol { list-style: none; margin: 0; padding: 0; }
 .run { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 11px 12px; border-radius: 14px; border: 1px solid transparent; }
 .run:hover { background: var(--button-bg); } .run.on { background: var(--cell-bg); border-color: var(--hairline); } .run.busy { opacity: .6; }

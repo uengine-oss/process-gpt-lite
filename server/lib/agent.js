@@ -3056,7 +3056,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     // (one node of this turn's record; what the agent service asks its models stays with it — lib/modelTrace.js)
     const called = agentCall('deepagents')
     let msg
-    try { msg = await streamTurn(); called(!!msg && !msg.modelRetry && msg.kind !== 'error') } catch (e) { called(false); throw e }
+    try { msg = await streamTurn(); called(!!msg && !msg.modelRetry && msg.kind !== 'error', turn.stopped || turn.abort.signal.aborted ? 'aborted' : undefined) } catch (e) {
+      called(false, turn.stopped || turn.abort.signal.aborted ? 'aborted' : idle.signal.aborted ? 'timeout' : undefined); throw e }
     // (sent once more — the agent's model failed on the way: delegate does it, after this attempt's folder work below)
     if (msg?.modelRetry || msg?.raiseTo) return msg
     // the document's editor changed nothing although the agent edited (every edit call failed or changed nothing): the

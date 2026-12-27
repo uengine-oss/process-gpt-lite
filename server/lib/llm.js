@@ -21,7 +21,7 @@ function trace(messages) {
 
 // Reasoning models refuse some chat/completions parameters (temperature other than 1, max_tokens,
 // tools while reasoning). What a model refused is learned from its 400 and left out from then on.
-const quirks = new Map() // model → { noTemperature, completionTokens, noReasoning, noEffort, noTemplateKwargs, topLogprobs, minTokens, noSchema }
+const quirks = new Map() // model → { noTemperature, completionTokens, noReasoning, noEffort, noTemplateKwargs, topLogprobs, minTokens, noSchema, noStreamUsage }
 function adapt(payload) {
   const q = quirks.get(payload.model) || {}
   const b = { ...payload }
@@ -33,6 +33,7 @@ function adapt(payload) {
   if (q.noReasoning && b.tools) b.reasoning_effort = 'none'
   if (q.noEffort) delete b.reasoning_effort
   if (q.noTemplateKwargs) delete b.chat_template_kwargs
+  if (q.noStreamUsage) delete b.stream_options
   if (q.topLogprobs && b.top_logprobs > q.topLogprobs) b.top_logprobs = q.topLogprobs
   return b
 }
@@ -57,6 +58,8 @@ function learn(model, status, text) {
   if (top) q.topLogprobs = Number(top[1])
   // an endpoint that does not take a JSON schema (response_format json_schema) refuses it by name
   if (/json_schema/.test(text)) q.noSchema = true
+  // an endpoint that does not count a streamed answer's tokens refuses the argument by name
+  if (/stream_options|include_usage/.test(text)) q.noStreamUsage = true
   quirks.set(model, q)
   return JSON.stringify(q) !== before
 }
@@ -192,17 +195,17 @@ export async function chatStream({ messages, tools, model, onDelta, signal, maxT
   trace(messages)
   const call = begin({ model: model || config.llm.model, messages, maxTokens, temperature, effort, stream: true, prompt, body: words, retryOf })
   const res = await post({
-    model: model || config.llm.model, messages, stream: true, temperature,
+    model: model || config.llm.model, messages, stream: true, stream_options: { include_usage: true }, temperature,
     ...(tools?.length ? { tools, tool_choice: 'auto' } : {}),
     ...(maxTokens ? { max_tokens: maxTokens } : {}),
     ...(effort ? { reasoning_effort: effort } : {}),
   }, signal, false, call)
-  try { const r = await readStream(res, onDelta); call.end({ finish: r.finish, content: r.content, toolCalls: r.tool_calls, attempts: res.attempts }); return r } catch (e) { call.fail(e, { attempts: res.attempts }); throw withCall(e, call) }
+  try { const r = await readStream(res, onDelta); call.end({ finish: r.finish, usage: r.usage, content: r.content, toolCalls: r.tool_calls, attempts: res.attempts }); return r } catch (e) { call.fail(e, { attempts: res.attempts }); throw withCall(e, call) }
 }
 async function readStream(res, onDelta) {
   const reader = res.body.getReader()
   const dec = new TextDecoder()
-  let buf = '', content = '', finish = null
+  let buf = '', content = '', finish = null, usage = null
   const calls = []
   for (;;) {
     const { done, value } = await reader.read()
@@ -214,7 +217,8 @@ async function readStream(res, onDelta) {
       if (!line.startsWith('data:')) continue
       const payload = line.slice(5).trim()
       if (payload === '[DONE]') continue
-      const choice = JSON.parse(payload).choices?.[0]
+      const chunk = JSON.parse(payload), choice = chunk.choices?.[0]
+      if (chunk.usage) usage = chunk.usage // (the last piece, with no choice of its own)
       if (choice?.finish_reason) finish = choice.finish_reason
       const delta = choice?.delta
       if (!delta) continue
@@ -227,5 +231,5 @@ async function readStream(res, onDelta) {
       }
     }
   }
-  return { content, tool_calls: calls.filter(Boolean), finish }
+  return { content, tool_calls: calls.filter(Boolean), finish, usage }
 }

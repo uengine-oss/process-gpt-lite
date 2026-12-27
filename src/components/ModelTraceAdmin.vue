@@ -19,7 +19,7 @@ async function save(body) {
   busy.value = true; err.value = ''
   try { fill(await api('/admin/model-trace/settings', { method: 'PUT', body })) } catch (e) { err.value = e?.message || '설정을 저장하지 못했어요.'; days.value = s.value.body.days } finally { busy.value = false }
 }
-const saveDays = () => { const n = Math.round(Number(days.value)); if (n >= 1 && n <= 30) save({ body: { on: true, days: n } }); else days.value = s.value.body.days }
+const saveDays = () => { const n = Math.round(Number(days.value)); if (n >= 1 && n <= s.value.body.max) save({ body: { on: true, days: n } }); else days.value = s.value.body.days }
 </script>
 
 <template>
@@ -37,7 +37,7 @@ const saveDays = () => { const n = Math.round(Number(days.value)); if (n >= 1 &&
       <div v-if="s.server && s.enabled" class="li">
         <div class="main"><b>내 실행에서 주고받은 글 남기기</b>
           <small>내가 시킨 일에서 모델이 받은 글과 답을 함께 남겨요. 이 글은 나만 볼 수 있고, 다른 사람의 글은 관리자도 볼 수 없어요. 메일 · 브라우저 · 회의 · 첨부 파일 · 회사 데이터를 다룰 때는 켜도 주고받은 글을 남기지 않아요. 끄면 남겨 둔 글을 바로 지워요.</small>
-          <label v-if="s.body.on" class="day">보관 <input v-model.number="days" class="in num" type="number" min="1" max="30" aria-label="주고받은 글 보관 기한(일)" data-test="mt-admin-days" :disabled="busy" @change="saveDays" /> 일</label>
+          <label v-if="s.body.on" class="day">보관 <input v-model.number="days" class="in num" type="number" min="1" :max="s.body.max" aria-label="주고받은 글 보관 기한(일)" data-test="mt-admin-days" :disabled="busy" @change="saveDays" /> 일</label>
         </div>
         <button class="switch" :class="{ on: s.body.on }" role="switch" :aria-checked="s.body.on" aria-label="내 실행에서 주고받은 글 남기기" data-test="mt-admin-body" :disabled="busy" @click="save({ body: { on: !s.body.on, days: s.body.days } })"><i /></button>
       </div>

@@ -59,7 +59,7 @@ const best = (p = {}, keys) => keys.slice().sort((a, b) => (Number(p[b]) || 0) -
 
 // → {kind: 'refine'|'mention'|'none', skill: name|null, p, by: 'judge'|'none'|'off', via, ms, error?}
 //   skills: [{name, description}] the person may run (already picked — pickSkills); ask: the judgment (tests give theirs)
-export async function readSkillMention({ text, skills = [], ask = judge, rules = null, prompts = null }) {
+export async function readSkillMention({ text, skills = [], ask = judge, rules = null, prompts = null, source = undefined }) {
   const t0 = Date.now()
   const R = rules || DEFAULTS
   if (R.enabled === false) return { kind: 'none', skill: null, p: 0, by: 'off', via: '', ms: 0 }
@@ -100,7 +100,7 @@ export function begin(store, { user, text, ask = judge }) {
   const read = (async () => {
     const SF = await import('./folders/skillForks.js')
     if (!(await SF.ready())) return { kind: 'none', skill: null, p: 0, by: 'off', via: '', ms: 0, error: 'fork feature off' }
-    const { rules, prompts } = await rulesOf()
+    const { rules, prompts, source } = await rulesOf()
     if (rules.enabled === false) return { kind: 'none', skill: null, p: 0, by: 'off', via: '', ms: 0 }
     const SK = await import('./folders/skills.js')
     const all = await SK.listSkills(user).catch(() => [])
@@ -108,7 +108,7 @@ export function begin(store, { user, text, ask = judge }) {
     const picked = pickSkills(all.map((s) => ({ name: s.name, description: s.folder?.description || '' })), { forks, max: rules.maxSkills })
     // (a skill without a folder yet: its installed SKILL.md's description — skillForks.js describe)
     const skills = await Promise.all(picked.map(async (s) => ({ ...s, description: await SF.describe(s.name, s.description).catch(() => s.description) })))
-    return readSkillMention({ text, skills, ask, rules, prompts })
+    return readSkillMention({ text, skills, ask, rules, prompts, source })
   })().catch((e) => ({ kind: 'none', skill: null, p: 0, by: 'none', via: '', ms: 0, error: cap(e?.message || e, 80) }))
   const m = { said: text, read }
   if (store) store.skillMention = m

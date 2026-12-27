@@ -17,6 +17,7 @@ import { usage, currentRun, newRun, newSpanId, withRun } from './usage.js'
 import { bodyFor } from './modelTraceBody.js'
 import { maskToken } from './runJournal.js'
 import { maskUrl } from './urlTokens.js'
+import { maskShapes } from './folders/secrets.js'
 
 const num = (k, d) => { const v = process.env[k]; return v === undefined || v === '' || !Number.isFinite(Number(v)) ? d : Math.max(0, Number(v)) }
 export const LIMITS = () => ({
@@ -26,6 +27,8 @@ export const LIMITS = () => ({
   perDay: num('PRO_MODEL_TRACE_DAY_MAX', 200_000),
 })
 export const BODY_DAYS = 7
+// (never longer than the values: a run whose values are gone cannot be opened)
+const bodyMax = () => Math.min(30, LIMITS().days)
 const BODY_CHARS = 60_000 // of one call, sent and answered each: past it the middle goes
 const FLUSH_MS = 2000
 const BATCH = 100
@@ -34,17 +37,18 @@ const BACKOFF_MS = 15_000
 const SPANS_SHOWN = 1000
 
 // ---------- what is taken out ----------
+// (known keys and tokens by their shape: lib/folders/secrets.js maskShapes, the one list. Here is what a list of shapes cannot know.)
 const PATTERNS = [
-  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[masked]'],
-  [/\b(AKIA|ASIA)[0-9A-Z]{16}\b/g, '[masked]'],
-  [/\bAIza[\w-]{30,}/g, '[masked]'],
-  [/\b(github_pat_|glpat-|ya29\.|1\/\/0|hf_|npm_)[\w.-]{12,}/g, '[masked]'],
+  // Google's access and refresh tokens, which are not among the shapes
+  [/(?:\bya29\.|\b1\/\/0)[\w.-]{12,}/g, '[masked]'],
   // a name that says it is a secret, then its value: password: x · "api_key":"x" · 비밀번호는 x
-  [/((?:pass(?:word|wd|code)|pwd|secret|(?:access|refresh|id|auth)[_-]?token|api[_-]?key|client[_-]?secret|authorization|cookie)\\?["']?\s*[:=]\s*\\?["']?)(?!\[masked\])[^\s"'\\,;}<]{4,}/gi, '$1[masked]'],
-  [/((?:비밀번호|비번|암호|인증번호|인증 코드)\s*(?:는|은|:|=)\s*)(?!\[masked\])[^\s"'\\,;}<]{4,}/g, '$1[masked]'],
+  [/((?:pass(?:word|wd|code)|pwd|secret|(?:access|refresh|id|auth)[_-]?token|api[_-]?key|client[_-]?secret|authorization|cookie)\\?["']?\s*[:=]\s*\\?["']?)(?!\[(?:masked|가림))[^\s"'\\,;}<]{4,}/gi, '$1[masked]'],
+  [/((?:비밀번호|비번|암호|인증번호|인증 코드)\s*(?:는|은|:|=)\s*)(?!\[(?:masked|가림))[^\s"'\\,;}<]{4,}/g, '$1[masked]'],
   // a card number: four groups of four
   [/\b\d{4}[ -]\d{4}[ -]\d{4}[ -]\d{4}\b/g, '[masked]'],
 ]
+// a private key cut off before its end line (maskShapes takes a whole one, and of this only its first line)
+const CUT_KEY = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----(?![\s\S]*-----END )[\s\S]*$/
 const URLS = /\b[a-z][a-z0-9+.-]{1,14}:\/\/[^\s"'<>\\)]+/gi
 // this server's own secrets, whatever they look like
 const own = () => [config.llm?.apiKey, config.llmKeys?.adminKey, config.llmKeys?.secret, config.serviceKey, config.anonKey, config.db?.password, config.cronSecret, config.agentModelSecret,
@@ -52,7 +56,7 @@ const own = () => [config.llm?.apiKey, config.llmKeys?.adminKey, config.llmKeys?
 export function clean(text) {
   let s = String(text ?? '').replace(/\u0000/g, '')
   for (const k of own()) if (s.includes(k)) s = s.split(k).join('[masked]')
-  s = maskToken(s.replace(URLS, (u) => maskUrl(u)))
+  s = maskToken(maskShapes(s.replace(CUT_KEY, '[masked]').replace(URLS, (u) => maskUrl(u))).text)
   for (const [re, to] of PATTERNS) s = s.replace(re, to)
   return s
 }
@@ -88,7 +92,7 @@ function errorType(e) {
   if (e?.name === 'TimeoutError') return 'timeout'
   if (e?.name === 'AbortError') return 'aborted'
   if (e?.name === 'QuotaError' || e?.status === 429) return 'refused'
-  if (e?.cause?.code || /fetch failed/i.test(String(e?.message || ''))) return 'network'
+  if (e?.cause?.code || (e?.name === 'TypeError' && e?.cause)) return 'network'
   return 'error'
 }
 const WORD = /^[a-z][a-z0-9_]{0,39}$/
@@ -161,12 +165,12 @@ export async function step(name, fn) {
   const done = (status) => push({ ...where, id, kind: 'step', name, status, at, ms: Date.now() - at, attrs: {} })
   try { const v = await withRun(fn, { ...run, span: id }); done('ok'); return v } catch (e) { done('error'); throw e }
 }
-// Work handed to the agent service → end(ok). What it asks its models stays with that service.
+// Work handed to the agent service → end(ok, why: a fixed word — aborted · timeout). What it asks its models stays with that service.
 export function agent(name) {
   if (!listening()) return () => {}
   const id = newSpanId(), at = Date.now(), where = place()
   let over = false
-  return (ok = true) => { if (over) return; over = true; push({ ...where, id, kind: 'agent', name, status: ok ? 'ok' : 'error', at, ms: Date.now() - at, attrs: { 'gen_ai.operation.name': 'invoke_agent' } }) }
+  return (ok = true, why) => { if (over) return; over = true; push({ ...where, id, kind: 'agent', name, status: ok && !why ? 'ok' : 'error', at, ms: Date.now() - at, attrs: defined({ 'gen_ai.operation.name': 'invoke_agent', 'error.type': why }) }) }
 }
 
 // ---------- to the database, behind the answers ----------
@@ -198,7 +202,7 @@ async function settingsOf(tenant) {
   if (hit && Date.now() - hit.at < 30_000) return hit
   const [row] = await qQuick(`select coalesce((select enabled from pro_model_trace_settings where tenant_id=$1), true) as enabled,
     coalesce((select json_agg(json_build_object('id', p.user_id, 'days', p.days, 'since', p.since)) from pro_model_trace_people p where p.tenant_id=$1 and ${ADMIN}), '[]'::json) as people`, [tenant])
-  const v = { at: Date.now(), enabled: row.enabled, people: new Map(row.people.map((p) => [p.id, { days: p.days, since: Date.parse(p.since) }])) }
+  const v = { at: Date.now(), enabled: row.enabled, people: new Map(row.people.map((p) => [p.id, { days: Math.min(p.days, bodyMax()), since: Date.parse(p.since) }])) }
   if (settings.size > 500) settings.clear()
   settings.set(tenant, v)
   return v
@@ -328,23 +332,22 @@ export async function readSettings(user) {
   const [r] = await q(`select coalesce((select enabled from pro_model_trace_settings where tenant_id=$1), true) as enabled,
     (select days from pro_model_trace_people where tenant_id=$1 and user_id=$2) as days,
     coalesce((select dropped from pro_model_trace_days where tenant_id=$1 and day=(now() at time zone 'UTC')::date), 0)::int as dropped`, [config.tenantId, String(user.id)])
-  return { server: LIMITS().on, enabled: r.enabled, days: LIMITS().days, body: { on: r.days != null, days: r.days ?? BODY_DAYS }, droppedToday: r.dropped }
+  return { server: LIMITS().on, enabled: r.enabled, days: LIMITS().days, body: { on: r.days != null, days: Math.min(r.days ?? BODY_DAYS, bodyMax()), max: bodyMax() }, droppedToday: r.dropped }
 }
 const wrong = (m) => Object.assign(new Error(m), { status: 400 })
 export async function saveSettings(user, { enabled, body } = {}) {
-  const t = config.tenantId, id = String(user.id), days = Number(body?.days ?? BODY_DAYS)
+  const t = config.tenantId, id = String(user.id), days = Number(body?.days ?? Math.min(BODY_DAYS, bodyMax()))
   if (enabled !== undefined && typeof enabled !== 'boolean') throw wrong('enabled must be true or false')
   if (body !== undefined && typeof body?.on !== 'boolean') throw wrong('body.on must be true or false')
-  if (body?.on && (!Number.isInteger(days) || days < 1 || days > 30)) throw wrong('body.days must be 1 to 30')
+  if (body?.on && (!Number.isInteger(days) || days < 1 || days > bodyMax())) throw wrong(`body.days must be 1 to ${bodyMax()}`)
   if (enabled !== undefined) await q(`insert into pro_model_trace_settings (tenant_id, enabled, updated_by) values ($1,$2,$3) on conflict (tenant_id) do update set enabled=excluded.enabled, updated_by=excluded.updated_by, updated_at=now()`, [t, enabled, id])
   if (body?.on) {
     await q(`insert into pro_model_trace_people (tenant_id, user_id, days) values ($1,$2,$3) on conflict (tenant_id, user_id) do update set days=excluded.days`, [t, id, days])
     // (fewer days: what is there already goes that much sooner; more days never brings back time already promised)
     await q(`update pro_model_bodies set expires_at = least(expires_at, at + make_interval(days => $3)) where tenant_id=$1 and user_id=$2`, [t, id, days])
   } else if (body) {
-    // turned off: what was kept goes at once
-    await q(`delete from pro_model_trace_people where tenant_id=$1 and user_id=$2`, [t, id])
-    await q(`update pro_model_bodies set body=null where tenant_id=$1 and user_id=$2`, [t, id])
+    // turned off: what was kept goes with it, both or neither
+    await q(`with off as (delete from pro_model_trace_people where tenant_id=$1 and user_id=$2) update pro_model_bodies set body=null where tenant_id=$1 and user_id=$2`, [t, id])
   }
   settings.delete(t)
   return readSettings(user)
@@ -356,6 +359,9 @@ const when = (v) => { const t = Date.parse(v); return Number.isNaN(t) ? null : i
 const runOf = (r) => ({ id: r.run_id, source: 'app', feature: r.feature, ...(r.job ? { job: r.job } : {}), start_time: iso(r.started_at), duration_ms: Math.max(0, new Date(r.ended_at) - new Date(r.started_at)),
   status: r.errors > 0 ? 'error' : r.cuts > 0 ? 'cut' : 'ok', calls: r.calls, errors: r.errors, cuts: r.cuts,
   usage: { input_tokens: Number(r.input_tokens), output_tokens: Number(r.output_tokens), reasoning_output_tokens: Number(r.reasoning_tokens) } })
+
+// the prompts a run can be looked for by
+export const promptNames = async () => (await q('select distinct name from pro_model_prompts where tenant_id=$1 order by name limit 500', [config.tenantId])).map((r) => r.name)
 
 // f: {feature, job, prompt, status: failed (either) · cut · error, from, to, before (the page before's next), limit} → {runs, next}
 export async function listRuns(user, f = {}) {
