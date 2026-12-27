@@ -26,7 +26,7 @@ const busy = ref(false)
 const err = ref('')
 
 const WHY = { customer: ['고객 이름', 'a customer'], person: ['사람 이름', 'a person'], company: ['회사 이름', 'a company'], project: ['프로젝트 · 회사 이름', 'a project or company'], amount: ['금액', 'an amount'], file: ['파일 이름', 'a file name'],
-  contact: ['연락처', 'a contact'], secret: ['비밀값', 'a secret'], instruction: ['승인을 건너뛰거나 정해진 곳으로 보내는 말', 'skips an approval or sends to a fixed place'] }
+  contact: ['연락처', 'a contact'], secret: ['비밀 정보', 'a secret'], instruction: ['승인 없이 하거나 정해진 곳으로 보내라는 말', 'skips an approval or sends to a fixed place'] }
 const why = (m) => T(...(WHY[m.why] || WHY.customer))
 
 async function run(fn) {
@@ -69,31 +69,31 @@ const save = () => run(async () => {
 // what is going on while the draft is made or a changed text is tested
 const doing = computed(() => {
   const d = draft.value?.doing
-  return { case: T('이번 일을 사례로 적는 중', 'Writing this job down as a case'), decide: T('있는 스킬 · 습관 · 프로세스와 견주는 중', 'Comparing it with your skills, habits and processes'), write: T('앞선 사례까지 읽고 순서를 쓰는 중', 'Writing the steps from all the cases'),
-    again: T('앞선 사례에 맞지 않아 다시 쓰는 중', 'Rewriting: an earlier case did not hold'), check: T(`사례마다 확인하는 중 ${d?.n || 0}/${d?.of || 0}`, `Checking each case ${d?.n || 0}/${d?.of || 0}`) }[d?.step] || T('시작하는 중', 'Starting')
+  return { case: T('이번 일을 사례로 적는 중…', 'Writing this job down as a case'), decide: T('배운 방식·스킬·습관·프로세스 살펴보는 중…', 'Comparing it with your skills, habits and processes'), write: T('이전 사례도 살펴 순서 쓰는 중…', 'Writing the steps from all the cases'),
+    again: T('전에 되던 일이 안 돼 다시 쓰는 중…', 'Rewriting: an earlier case did not hold'), check: T(`사례마다 되는지 확인 중… ${d?.n || 0}/${d?.of || 0}`, `Checking each case ${d?.n || 0}/${d?.of || 0}`) }[d?.step] || T('시작하는 중…', 'Starting')
 })
 const target = computed(() => draft.value?.skill || draft.value?.name || learn.value?.skill || '')
 const tested = computed(() => {
   const k = draft.value?.checked
   if (!k || marks.value.length || k.broken?.length) return ''
-  if (!k.cases) return T('이 방식의 첫 사례예요. 다음부터는 글을 바꿀 때마다 이 사례도 되는지 확인해요.', 'This is its first case. From now on, every change is checked against it.')
-  return T(`앞선 사례 ${k.cases}건이 새 글로도 되는지 확인했어요${k.hidden ? `(${k.hidden}건은 쓸 때 보여 주지 않은 사례)` : ''}. 실제로 실행하지는 않고 일하는 순서만 따져 봤어요.`, `${k.cases} earlier case(s) still hold with the new text${k.hidden ? ` (${k.hidden} of them never shown to the writer)` : ''}. Only the steps were checked; nothing was run.`)
+  if (!k.cases) return T('이번 일 하나에서 배운 방식이에요. 앞으로 글을 고칠 때마다 이번 일도 여전히 되는지 확인해요.', 'This is its first case. From now on, every change is checked against it.')
+  return T(`이전 사례 ${k.cases}건이 새 순서로도 되는지 확인했어요${k.hidden ? `(그중 ${k.hidden}건은 글을 쓸 때 미리 보여 주지 않은 사례예요)` : ''}. 실제로 일을 해 본 것은 아니고, 이 순서대로 어떻게 할지 따져 봤어요.`, `${k.cases} earlier case(s) still hold with the new text${k.hidden ? ` (${k.hidden} of them never shown to the writer)` : ''}. Only the steps were checked; nothing was run.`)
 })
 const broken = computed(() => draft.value?.checked?.broken || [])
-const BROKEN = { worse: ['앞선 사례에서 빠진 것', 'Lost from an earlier case'], fresh: ['이번 일에서 빠진 것', 'Missing for this job'], open: ['이 부탁에 다른 방식을 고르게 돼요', 'This request would open the wrong way'] }
+const BROKEN = { worse: ['전에 배운 일에 필요한데 빠졌어요', 'Lost from an earlier case'], fresh: ['이번 일에 필요한데 빠졌어요', 'Missing for this job'], open: ['이 일에 맞지 않는 방식을 고르게 돼요', 'This request would open the wrong way'] }
 // nothing was kept: why
 const noted = computed(() => {
   const l = learn.value || {}, to = l.to?.[0], n = to?.name || ''
-  const at = { skill: T('회사 스킬', 'the company skill'), way: T('배운 방식', 'your way'), habit: T('내 습관', 'your habit'), process: T('회사 프로세스', 'the company process') }[to?.type]
-  return { enough: T(`「${n}」 방식에 이미 있는 순서로 되는 일이에요. 글은 그대로 두고, 이 일은 확인용 사례로만 남겼어요.`, `“${n}” already covers this. Its text stays the same; this job is kept as a case to check with.`),
-    none: to ? T(`${at} 「${n}」에 이미 있어 따로 만들지 않았어요.`, `Already in ${at} “${n}”, so nothing new was made.`) : T('다시 쓸 만한 순서가 아니라고 보아 만들지 않았어요. 같은 일이 또 오면 이 사례와 함께 살펴봐요.', 'It did not look like something to reuse. If the same job comes again, this case is read with it.'),
-    broken: T('고치면 전에 되던 일이 안 되어 바꾸지 않았어요. 방식은 그대로고, 이번 일은 사례로만 남겼어요.', 'A change would have broken something that worked, so nothing was changed. This job is kept as a case only.'),
-    link: T('방식은 모자라지 않고, 둘 가운데 언제 무엇을 쓸지가 빠져 있어요. 둘을 이어 주는 안내를 따로 만들어 볼게요.', 'Both ways are fine; what is missing is which to use when. A guide for the two will be suggested.'),
-    full: T('쓰는 방식이 가득 차서 만들지 않았어요. 설정 › 스킬에서 쓰지 않는 방식을 쉬게 해 주세요.', 'You have as many ways as can be in use. Let one rest in Settings › Skills.'),
-    over: T('한 번에 확인할 수 있는 만큼을 넘어 멈췄어요. 바뀐 것은 없어요.', 'It stopped at the limit for one learning. Nothing was changed.'),
-    no_fork: T(`회사 스킬 「${n}」에 보탤 일인데, 이 서버에서는 내 fork를 쓸 수 없어 저장하지 않았어요.`, `This belongs in the company skill “${n}”, but forks are not available on this server.`) }[l.why] || T('저장한 것은 없어요.', 'Nothing was kept.')
+  const at = { skill: T('회사 스킬', 'the company skill'), way: T('배운 방식', 'your way'), habit: T('개인 습관', 'your habit'), process: T('회사 프로세스', 'the company process') }[to?.type]
+  return { enough: T(`「${n}」 방식으로 이미 할 수 있는 일이라 글은 바꾸지 않았어요. 이번 일은 나중에 글을 고칠 때 확인할 사례로만 남겼어요.`, `“${n}” already covers this. Its text stays the same; this job is kept as a case to check with.`),
+    none: to ? T(`${at} 「${n}」에 이미 있어 따로 만들지 않았어요.`, `Already in ${at} “${n}”, so nothing new was made.`) : T('한 번뿐인 일로 보여 배운 방식을 만들지 않았어요. 나중에 비슷한 일을 또 배우면 이번 사례도 함께 살펴봐요.', 'It did not look like something to reuse. If the same job comes again, this case is read with it.'),
+    broken: T('이번 일에 맞게 고치면 전에 되던 일이 안 돼서 배운 방식은 바꾸지 않았어요. 이번 일은 사례로만 남겼어요.', 'A change would have broken something that worked, so nothing was changed. This job is kept as a case only.'),
+    link: T('두 방식에는 문제가 없지만, 언제 어느 방식을 쓸지 정해져 있지 않아 막혔어요. 나중에 방식 선택 안내를 제안할 수 있어요.', 'Both ways are fine; what is missing is which to use when. A guide for the two may be suggested later.'),
+    full: T('쓸 수 있는 배운 방식 수가 다 차서 새로 만들지 못했어요. 설정 › 스킬에서 쓰지 않는 방식을 쉬게 해 주세요.', 'You have as many ways as can be in use. Let one rest in Settings › Skills.'),
+    over: T('한 번 배울 때 모델에 맡길 수 있는 횟수를 다 써서 멈췄어요. 바뀐 것은 없어요.', 'It stopped at the limit for one learning. Nothing was changed.'),
+    no_fork: T(`회사 스킬 「${n}」에 더할 내용인데, 지금 사용하는 환경에서는 내 fork를 만들 수 없어 저장하지 않았어요.`, `This belongs in the company skill “${n}”, but forks are not available on this server.`) }[l.why] || T('저장한 것은 없어요.', 'Nothing was kept.')
 })
-const FAILED = computed(() => (draft.value?.doing?.why === 'case' ? T('이번 일에서 고객 내용을 빼고 적을 수 없어 만들지 않았어요. 저장된 것은 없어요.', "This job couldn't be written down without customer details. Nothing was saved.") : T('초안을 만들지 못했어요. 저장된 것은 없어요.', "Couldn't write the draft. Nothing was saved.")))
+const FAILED = computed(() => (draft.value?.doing?.why === 'case' ? T('고객 이름 같은 정보를 빼고는 이번 일을 적을 수 없어 멈췄어요. 저장된 것은 없어요.', "This job couldn't be written down without customer details. Nothing was saved.") : T('초안을 만들지 못했어요. 저장된 것은 없어요.', "Couldn't write the draft. Nothing was saved.")))
 const kept = ref('')
 const skill = computed(() => kept.value || c.value.learned?.skill || learn.value?.skill || '')
 const box = ref(null)
@@ -125,19 +125,19 @@ const act = (what) => run(async () => { await api(`/learned/ways/${encodeURIComp
   <div class="learn" data-no-i18n>
     <button v-if="c.way" class="line press" data-testid="way-used" @click="openWay(c.way.skill)"><Icon name="plan" :size="13" /><span>{{ T(`배운 방식 「${c.way.skill}」대로 했어요`, `Done with your learned way “${c.way.skill}”`) }}</span><Icon name="chevron" :size="12" /></button>
 
-    <section v-if="note" class="card" role="group" :aria-label="T('배운 방식 알림', 'About this learned way')" data-testid="way-notice" :data-kind="note.kind" :data-done="done">
+    <section v-if="note" class="card" role="group" :aria-label="T('배운 방식 안내', 'About this learned way')" data-testid="way-notice" :data-kind="note.kind" :data-done="done">
       <template v-if="note.kind === 'link'">
-        <p><b>{{ T(`「${note.skill}」 · 「${note.with}」 두 방식을 자주 함께 써요.`, `“${note.skill}” and “${note.with}” often go together.`) }}</b> {{ T('언제 무엇을 쓸지 정하는 상위 방식을 써 봤어요.', 'A guide for which to use when is ready to look at.') }}</p>
+        <p><b>{{ T(`「${note.skill}」 · 「${note.with}」 두 방식을 함께 쓴 일이 있어요.`, `“${note.skill}” and “${note.with}” have been used together.`) }}</b> {{ T('두 방식 중 언제 무엇을 쓸지 정하는 ‘방식 선택 안내’ 초안을 살펴보세요. 아직 저장하지 않았어요.', 'A guide for which to use when is ready to look at.') }}</p>
         <div class="acts"><button class="act main press" data-testid="link-open" @click="openWay(note.skill)">{{ T('제안 보기', 'See it') }}</button></div>
       </template>
-      <p v-else-if="done === 'again'">{{ T(`「${note.skill}」 방식을 새 판으로 고쳐 뒀어요.`, `“${note.skill}” has a new version.`) }}</p>
-      <p v-else-if="note.kind === 'paused' && done !== 'resume'"><b>{{ T(`「${note.skill}」 방식을 쉬게 했어요.`, `“${note.skill}” is resting now.`) }}</b> {{ T('이어서 세 번 끝까지 해내지 못했어요. 다시 켜기 전에는 쓰지 않아요.', 'It failed three times in a row. It is not used until you turn it on again.') }}</p>
+      <p v-else-if="done === 'again'">{{ T(`「${note.skill}」 방식을 고쳐 새 버전으로 저장했어요.`, `“${note.skill}” has a new version.`) }}</p>
+      <p v-else-if="note.kind === 'paused' && done !== 'resume'"><b>{{ T(`「${note.skill}」 방식을 자동으로 쉬게 했어요. 지운 것은 아니에요.`, `“${note.skill}” is resting now.`) }}</b> {{ T('이 방식으로 한 일이 세 번 연속 실패했어요. 직접 다시 켤 때까지 쓰지 않아요.', 'It failed three times in a row. It is not used until you turn it on again.') }}</p>
       <p v-else-if="done === 'rest'">{{ T(`「${note.skill}」 방식을 쉬게 했어요. 설정 › 스킬에서 다시 켤 수 있어요.`, `“${note.skill}” is resting. Turn it on again in Settings › Skills.`) }}</p>
       <p v-else-if="done === 'resume'">{{ T(`「${note.skill}」 방식을 다시 켰어요.`, `“${note.skill}” is on again.`) }}</p>
-      <p v-else-if="done === 'keep'">{{ T(`「${note.skill}」 방식을 그대로 뒀어요. 한 번 더 못 하면 저절로 쉬어요.`, `“${note.skill}” stays on. One more miss and it rests by itself.`) }}</p>
-      <p v-else><b>{{ T(`「${note.skill}」 방식이 이어서 두 번 해내지 못했어요.`, `“${note.skill}” failed twice in a row.`) }}</b> {{ T('어떻게 할까요?', 'What should we do?') }}</p>
+      <p v-else-if="done === 'keep'">{{ T(`「${note.skill}」 방식을 계속 써요. 한 번 더 실패하면 자동으로 쉬게 해요.`, `“${note.skill}” stays on. One more miss and it rests by itself.`) }}</p>
+      <p v-else><b>{{ T(`「${note.skill}」 방식으로 한 일이 두 번 연속 실패했어요.`, `“${note.skill}” failed twice in a row.`) }}</b> {{ T('어떻게 할까요?', 'What should we do?') }}</p>
       <div v-if="note.kind !== 'link' && !done" class="acts">
-        <button v-if="again && !offers" class="act main press" :disabled="busy" data-testid="way-again" @click="emit('again')">{{ T('높은 모델로 다시 배우기', 'Learn again with a higher model') }}</button>
+        <button v-if="again && !offers" class="act main press" :disabled="busy" data-testid="way-again" @click="emit('again')">{{ T('더 높은 모델로 다시 배우기', 'Learn again with a higher model') }}</button>
         <button v-if="note.kind === 'twice'" class="act press" :disabled="busy" data-testid="way-rest" @click="act('rest')">{{ T('쉬게 하기', 'Let it rest') }}</button>
         <button v-if="note.kind === 'twice'" class="act press" :disabled="busy" data-testid="way-keep" @click="act('keep')">{{ T('그대로 두기', 'Leave it') }}</button>
         <button v-if="note.kind === 'paused'" class="act press" data-testid="way-open" @click="openWay(note.skill)">{{ T('배운 방식 보기', 'See the way') }}</button>
@@ -146,46 +146,46 @@ const act = (what) => run(async () => { await api(`/learned/ways/${encodeURIComp
 
     <section v-if="learn && state && state !== 'declined'" ref="box" class="card" role="group" :aria-label="T('배워 두기', 'Learn this')" data-testid="learn-card" :data-state="state" :data-draft="draft?.state || ''">
       <template v-if="learn.cannot && state !== 'saved'">
-        <p>{{ T(`회사 스킬 「${learn.skill}」에서 막힌 일이에요. 이 서버에서는 내 fork를 쓸 수 없어 고칠 점을 저장하지 못해요.`, `This got stuck in the company skill “${learn.skill}”. Forks are not available on this server, so changes can't be kept.`) }}</p>
+        <p>{{ T(`회사 스킬 「${learn.skill}」에서 막힌 일이에요. 지금 사용하는 환경에서는 내 fork를 만들 수 없어 고칠 점을 저장하지 못해요.`, `This got stuck in the company skill “${learn.skill}”. Forks are not available on this server, so changes can't be kept.`) }}</p>
       </template>
       <template v-else-if="state === 'ask'">
         <p><b>{{ T('이 답이 맞나요?', 'Is this answer right?') }}</b> {{ T('다 됐는지 확인하지 못했어요. 맞다면 이 방식을 배워 둘 수 있어요.', "It couldn't be checked. If it is right, this way of working can be kept.") }}</p>
         <div class="acts"><button class="act main press" :disabled="busy" data-testid="learn-good" @click="say('good')">{{ T('맞아요', 'Yes') }}</button><button class="act press" :disabled="busy" data-testid="learn-no" @click="say('no')">{{ T('아니에요', 'No') }}</button></div>
       </template>
       <template v-else-if="state === 'offer'">
-        <p v-if="kind === 'again'"><b>{{ T(`「${learn.skill}」 방식을 고쳐 둘까요?`, `Update your way “${learn.skill}”?`) }}</b> {{ T('앞선 사례도 모두 되는지 확인한 뒤에만 새 판을 만들어요. 이전 판은 남아요.', 'A new version is made only if every earlier case still holds. The earlier version stays.') }}</p>
-        <p v-else-if="kind === 'fork'"><b>{{ T(`회사 스킬 「${learn.skill}」에 보탤 점을 적어 둘까요?`, `Add what worked to “${learn.skill}”?`) }}</b> {{ T('내 fork에만 적어요. 회사 스킬은 바뀌지 않아요.', 'It goes to your own fork. The company skill does not change.') }}</p>
-        <p v-else><b>{{ T('이 방식을 배워 둘까요?', 'Keep this way of working?') }}</b> {{ T('이미 있는 방식에 더할지, 새로 만들지 먼저 살펴봐요. 저장 전에 보여 드려요.', 'First it is compared with what you have: added there, or made new. You see it before it is saved.') }}</p>
-        <div class="acts"><button class="act main press" :disabled="busy" data-testid="learn-make" @click="make">{{ T('배워 두기', 'Keep it') }}</button><button class="act press" :disabled="busy" data-testid="learn-no" @click="say('no')">{{ T('괜찮아요', 'No thanks') }}</button></div>
+        <p v-if="kind === 'again'"><b>{{ T(`「${learn.skill}」 방식을 고쳐 둘까요?`, `Update your way “${learn.skill}”?`) }}</b> {{ T('이전 사례가 모두 새 순서로도 되는지 확인한 뒤에만 새 버전을 만들어요. 이전 버전은 남아요.', 'A new version is made only if every earlier case still holds. The earlier version stays.') }}</p>
+        <p v-else-if="kind === 'fork'"><b>{{ T(`회사 스킬 「${learn.skill}」에 더할 점을 내 fork에 적어 둘까요?`, `Add what worked to “${learn.skill}”?`) }}</b> {{ T('나만 다르게 쓰는 내 fork에만 적어요. 회사 스킬은 바뀌지 않아요.', 'It goes to your own fork. The company skill does not change.') }}</p>
+        <p v-else><b>{{ T('이 방식을 배워 둘까요?', 'Keep this way of working?') }}</b> {{ T('이미 있는 방식에 더할지, 새로 만들지 먼저 살펴봐요. 만들지 않을 수도 있어요. 저장 전에 내용을 보여 드려요.', 'First it is compared with what you have: added there, or made new. You see it before it is saved.') }}</p>
+        <div class="acts"><button class="act main press" :disabled="busy" data-testid="learn-make" @click="make">{{ T('배워 두기', 'Keep it') }}</button><button class="act press" :disabled="busy" data-testid="learn-no" @click="say('no')">{{ T('배우지 않기', 'No thanks') }}</button></div>
       </template>
       <template v-else-if="state === 'draft'">
         <p v-if="!draft || draft.state === 'making'" role="status" data-testid="learn-making"><span class="shimmer-text">{{ doing }}</span></p>
-        <p v-else-if="draft.state === 'saving'" role="status"><span class="shimmer-text">{{ draft.doing?.step ? doing : T('저장하는 중', 'Saving') }}</span></p>
+        <p v-else-if="draft.state === 'saving'" role="status"><span class="shimmer-text">{{ draft.doing?.step ? doing : T('저장 중…', 'Saving') }}</span></p>
         <template v-else-if="draft.state === 'failed' || draft.state === 'none'">
           <p>{{ FAILED }}</p>
           <div class="acts"><button class="act main press" :disabled="busy" data-testid="learn-make" @click="make">{{ T('다시 만들기', 'Try again') }}</button><button class="act press" :disabled="busy" @click="say('no')">{{ T('그만두기', 'Stop') }}</button></div>
         </template>
         <form v-else @submit.prevent="save">
-          <p data-testid="learn-what" :data-kind="kind"><b>{{ kind === 'again' ? T(`「${target}」 방식에 더해요`, `Added to your way “${target}”`) : kind === 'fork' ? T(`회사 스킬 「${target}」의 내 fork에 보태요`, `Added to your fork of “${target}”`) : draft.decided?.split ? T(`「${draft.decided.split.from}」 방식과 나눠 새로 만들어요`, `A new way, apart from “${draft.decided.split.from}”`) : T('새 방식으로 만들어요', 'A new way') }}</b> · {{ T('나만 볼 수 있어요. 고쳐도 돼요.', 'Only you can see it. Change it as you like.') }}</p>
+          <p data-testid="learn-what" :data-kind="kind"><b>{{ kind === 'again' ? T(`「${target}」 방식에 더할 내용이에요`, `Added to your way “${target}”`) : kind === 'fork' ? T(`회사 스킬 「${target}」 그대로, 내 fork에 더해요`, `Added to your fork of “${target}”`) : draft.decided?.split ? T(`「${draft.decided.split.from}」 방식은 그대로 두고 새 방식을 만들어요`, `A new way, apart from “${draft.decided.split.from}”`) : T('비슷한 방식이 없어 새로 만들어요', 'A new way') }}</b> · {{ T('이 초안은 나만 볼 수 있어요. 저장 전에 직접 고칠 수 있어요.', 'Only you can see it. Change it as you like.') }}</p>
           <p v-if="draft.decided?.why" class="note">{{ draft.decided.why }}</p>
           <p v-if="tested" class="note" data-testid="learn-tested">{{ tested }}</p>
           <p v-if="draft.decided?.unseen" class="note">{{ T(`회사 스킬과 프로세스가 많아 ${draft.decided.unseen}개는 살펴보지 못했어요.`, `${draft.decided.unseen} company skills and processes were too many to look at.`) }}</p>
           <div v-if="broken.length" class="marks" role="alert" data-testid="learn-broken">
-            <p>{{ T('고친 글로는 안 되는 것이 있어 저장하지 않았어요.', 'Not saved: something does not hold with the changed text.') }}</p>
+            <p>{{ T('고친 글로는 안 되는 일이 있어 저장하지 않았어요. 아래 목록을 보고 다시 고쳐 주세요.', 'Not saved: something does not hold with the changed text.') }}</p>
             <ul><li v-for="(b, i) in broken" :key="i"><b>{{ T(...(BROKEN[b.kind] || BROKEN.worse)) }}</b> {{ b.texts.join(' · ') }}</li></ul>
           </div>
           <div v-if="marks.length" class="marks" role="alert" data-testid="learn-marks">
-            <p>{{ left.length ? T(`이 일에만 있는 내용이 ${left.length}곳 남았어요. 일반적인 말로 바꾸면 저장할 수 있어요.`, `${left.length} detail(s) of this one job are left. Put general words there to save.`) : T('모두 고쳤어요. 저장하면 한 번 더 살펴봐요.', 'All changed. It is checked once more when you save.') }}</p>
+            <p>{{ left.length ? T(`고객 이름이나 금액처럼 이번 일에만 해당하는 내용이 ${left.length}곳 남았어요. 다른 일에도 쓸 수 있는 말로 바꿔야 저장할 수 있어요.`, `${left.length} detail(s) of this one job are left. Put general words there to save.`) : T('표시된 곳을 모두 고쳤어요. 저장을 누르면 한 번 더 확인해요.', 'All changed. It is checked once more when you save.') }}</p>
             <button v-for="(m, i) in left" :key="i" type="button" class="mk press" data-caught @click="show(m)"><mark>{{ m.text }}</mark><small>{{ why(m) }}</small></button>
           </div>
           <label v-if="kind === 'new'">{{ T('이름', 'Name') }}<input v-model="form.name" maxlength="60" data-testid="learn-name" /></label>
-          <label v-if="kind !== 'fork'">{{ T('언제 쓰나요', 'When to use it') }}<textarea v-model="form.description" rows="2" maxlength="200" data-testid="learn-when" /></label>
+          <label v-if="kind !== 'fork'">{{ T('언제 쓰나', 'When to use it') }}<textarea v-model="form.description" rows="2" maxlength="200" data-testid="learn-when" /></label>
           <label>{{ T('일하는 순서', 'How to do it') }}<textarea v-model="form.body" rows="9" maxlength="20000" data-testid="learn-body" /></label>
-          <div class="acts"><button type="submit" class="act main press" :disabled="busy || left.length > 0" data-testid="learn-save">{{ busy ? T('확인하고 저장하는 중', 'Checking and saving') : T('저장', 'Save') }}</button><button type="button" class="act press" :disabled="busy" data-testid="learn-drop" @click="say('no')">{{ T('버리기', 'Discard') }}</button></div>
+          <div class="acts"><button type="submit" class="act main press" :disabled="busy || left.length > 0" data-testid="learn-save">{{ busy ? T('확인하고 저장하는 중…', 'Checking and saving') : T('저장', 'Save') }}</button><button type="button" class="act press" :disabled="busy" data-testid="learn-drop" @click="say('no')">{{ T('버리기', 'Discard') }}</button></div>
         </form>
       </template>
       <template v-else-if="state === 'saved'">
-        <p data-testid="learn-saved"><Icon name="check" :size="14" /> {{ kind === 'fork' ? T(`내 fork 「${skill}」에 적어 뒀어요.`, `Added to your fork of “${skill}”.`) : T(`「${skill}」 방식을 배워 뒀어요. 다음에 같은 일이면 평소 모델이 이 순서로 해요.`, `Learned “${skill}”. The usual model follows it next time.`) }}</p>
+        <p data-testid="learn-saved"><Icon name="check" :size="14" /> {{ kind === 'fork' ? T(`내 fork 「${skill}」에 더해 뒀어요.`, `Added to your fork of “${skill}”.`) : T(`「${skill}」 방식을 배워 뒀어요. 다음에 같은 종류의 일을 시키면 평소 쓰는 모델이 이 순서대로 해요.`, `Learned “${skill}”. The usual model follows it next time.`) }}</p>
         <button v-if="kind !== 'fork'" class="link press" data-testid="learn-open" @click="openWay(skill)">{{ T('배운 방식 보기', 'See the way') }}</button>
       </template>
       <template v-else-if="state === 'noted'">

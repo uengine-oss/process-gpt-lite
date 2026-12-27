@@ -50,7 +50,7 @@ const learnedLine = computed(() => {
   const x = learned.value
   if (!x?.ways) return ''
   const en = `Last ${x.days} days · ${x.ways} learned way(s) · used ${x.used}×, done ${x.did} · missed ${x.missed} · unknown ${x.unknown}${x.watching ? ` · being watched ${x.watching}` : ''}`
-  return isEnglish ? en : `지난 ${x.days}일 · 배운 방식 ${x.ways}개 · ${x.used}번 쓰였고 ${x.did}번 해냈어요 · 못 함 ${x.missed}번 · 모름 ${x.unknown}번${x.watching ? ` · 하루 지켜보는 중 ${x.watching}번` : ''}`
+  return isEnglish ? en : `지난 ${x.days}일 회사 전체 · 배운 방식 ${x.ways}개 · 쓴 횟수 ${x.used}번 · 해냄 ${x.did}번 · 못 함 ${x.missed}번 · 미확인 ${x.unknown}번${x.watching ? ` · 하루 관찰 ${x.watching}번` : ''}`
 })
 const cents = (v) => (v == null ? (isEnglish ? 'unknown' : '모름') : `$${v < 0.01 ? v.toFixed(4) : v.toFixed(2)}`)
 onMounted(async () => {
@@ -97,12 +97,12 @@ async function save() {
       </div>
       <div v-if="form.raise" class="li"><label class="day">한 사람이 하루에 올릴 수 있는 횟수 <input v-model.number="form.dayLimit" class="in num" type="number" min="1" max="100" aria-label="하루 횟수" data-test="mr-admin-day" /> 번</label></div>
       <div v-if="form.raise" class="li">
-        <div class="main"><b>해낸 방식 배우기</b><small>높은 모델이 해낸 뒤 본인에게 물어 일하는 순서만 적어 둬요. 있는 방식에 먼저 더하고, 앞선 사례가 하나라도 안 되면 바꾸지 않아요. 고객 내용이 남으면 저장하지 않아요.</small>
+        <div class="main"><b>해낸 방식 배우기</b><small>더 높은 모델이 일을 해내면 일을 시킨 사람에게 배워 둘지 물어요. 일하는 순서만 남기고, 새로 만들기보다 이미 있는 방식에 더하는 것을 먼저 살펴봐요. 전에 되던 일이 하나라도 안 되면 바꾸지 않아요. 고객 정보가 남아 있으면 저장하지 않아요.</small>
           <small v-if="learnedLine" data-no-i18n data-test="mr-admin-learned">{{ learnedLine }}</small>
-          <small v-if="learnedLine && (learned.before != null || learned.after != null)" data-no-i18n>{{ isEnglish ? 'Average cost of one run: higher model' : '한 번에 든 비용의 평균: 높은 모델' }} {{ cents(learned.before) }} · {{ isEnglish ? 'since learning' : '배운 뒤' }} {{ cents(learned.after) }}</small></div>
+          <small v-if="learnedLine && (learned.before != null || learned.after != null)" data-no-i18n>{{ isEnglish ? 'Average cost of one run: higher model' : '한 번에 든 평균 비용 — 배우기 전 더 높은 모델' }} {{ cents(learned.before) }} · {{ isEnglish ? 'since learning' : '배운 뒤 평소 모델' }} {{ cents(learned.after) }}</small></div>
         <button class="switch" :class="{ on: form.learn }" role="switch" :aria-checked="form.learn" aria-label="해낸 방식 배우기" data-test="mr-admin-learn" @click="form.learn = !form.learn"><i /></button>
       </div>
-      <div v-if="form.raise && form.learn" class="li"><label class="day">회사 전체가 하루에 배울 수 있는 횟수 <input v-model.number="form.learnDay" class="in num" type="number" min="1" max="500" aria-label="하루에 배우는 횟수" data-test="mr-admin-learn-day" /> 번</label></div>
+      <div v-if="form.raise && form.learn" class="li"><label class="day">회사 전체가 하루에 배울 수 있는 횟수 <input v-model.number="form.learnDay" class="in num" type="number" min="1" max="500" aria-label="회사 전체가 하루에 배울 수 있는 횟수" data-test="mr-admin-learn-day" /> 번</label></div>
       <ul v-if="lacks.length" class="lacks" data-test="mr-admin-lacks"><li v-for="x in lacks" :key="x" :data-lack="x"><Icon name="alert" :size="14" /><span>{{ LACKS[x] }}</span></li></ul>
 
       <div class="li col">

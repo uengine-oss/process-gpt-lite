@@ -22,10 +22,10 @@ const removed = ref(false)
 const ways = computed(() => data.value?.ways || [])
 const live = computed(() => ways.value.filter((w) => !w.removed))
 const away = computed(() => ways.value.filter((w) => w.removed))
-const usd = (v) => (v == null ? T('모름', 'unknown') : `$${v < 0.01 ? v.toFixed(4) : v.toFixed(2)}`)
+const usd = (v) => (v == null ? T('비용 모름', 'unknown') : `$${v < 0.01 ? v.toFixed(4) : v.toFixed(2)}`)
 const known = (w) => w.did + w.missed
-const counts = (w) => (w.used ? [T(`${w.used}번 씀`, `used ${w.used}×`), T(`해냄 ${w.did}`, `done ${w.did}`), T(`못 함 ${w.missed}`, `missed ${w.missed}`), w.unknown ? T(`모름 ${w.unknown}`, `unknown ${w.unknown}`) : '', w.watching ? T(`하루 지켜보는 중 ${w.watching}`, `being watched ${w.watching}`) : ''].filter(Boolean).join(' · ') : T('아직 쓰지 않았어요', 'Not used yet'))
-const status = (w) => (w.shared ? T('회사에 공유함', 'Shared with the company') : w.links ? T('상위 방식', 'Guide') : w.audience === 'members' ? T('구성원과 함께 씀', 'Shared with members') : w.paused ? T('쉬는 중', 'Resting') : '')
+const counts = (w) => (w.used ? [T(`${w.used}번 씀`, `used ${w.used}×`), T(`해냄 ${w.did}`, `done ${w.did}`), T(`못 함 ${w.missed}`, `missed ${w.missed}`), w.unknown ? T(`미확인 ${w.unknown}`, `unknown ${w.unknown}`) : '', w.watching ? T(`하루 관찰 ${w.watching}`, `being watched ${w.watching}`) : ''].filter(Boolean).join(' · ') : T('아직 안 씀', 'Not used yet'))
+const status = (w) => (w.shared ? T('회사 전체에 공유', 'Shared with the company') : w.links ? T('방식 선택 안내', 'Guide') : w.audience === 'members' ? T('고른 구성원만', 'Shared with members') : w.paused ? T('쉬는 중', 'Resting') : '')
 
 async function load() {
   try { data.value = await api('/learned/ways') } catch { data.value = null }
@@ -75,19 +75,19 @@ watch(() => route.query.way, follow)
 <template>
   <section v-if="ways.length" class="ways" data-no-i18n data-testid="learned-ways">
     <h3>{{ T('배운 방식', 'Learned ways') }} <small>{{ live.length }}</small></h3>
-    <p class="cap">{{ T(`높은 모델이 해낸 일에서 적어 둔 순서예요. 쓰는 방식은 ${data.today.live}개까지예요. 아래 횟수는 지난 ${data.days}일이에요.`, `Steps kept from work a higher model finished. Up to ${data.today.live} can be in use. Counts are for the last ${data.days} days.`) }}</p>
-    <p v-if="!data.on" class="cap" data-testid="ways-off">{{ T('회사에서 배우기를 꺼 두어 지금은 쓰지 않아요.', 'Your company has turned learning off, so they are not used now.') }}</p>
-    <p v-if="data.on" class="cap" data-testid="ways-today">{{ T(`오늘 회사에서 배운 횟수 ${data.today.jobs}/${data.today.limit}번 · 한 번에 모델을 ${data.today.each}번까지 불러요.`, `Learnings in your company today: ${data.today.jobs}/${data.today.limit} · up to ${data.today.each} model calls each.`) }}</p>
+    <p class="cap">{{ T(`더 높은 모델이 해낸 일에서 배운 일하는 순서예요. 켜 두고 쓰는 방식은 ${data.today.live}개까지예요. 아래 사용 횟수는 최근 ${data.days}일 동안의 기록이에요.`, `Steps kept from work a higher model finished. Up to ${data.today.live} can be in use. Counts are for the last ${data.days} days.`) }}</p>
+    <p v-if="!data.on" class="cap" data-testid="ways-off">{{ T('회사 관리자가 배우기 기능을 꺼 두었어요. 목록은 볼 수 있지만 배운 방식은 쓰지 않아요.', 'Your company has turned learning off, so they are not used now.') }}</p>
+    <p v-if="data.on" class="cap" data-testid="ways-today">{{ T(`회사 전체가 오늘 ${data.today.jobs}번 배웠어요(하루 최대 ${data.today.limit}번) · 한 번 배울 때 모델에 최대 ${data.today.each}번 맡겨요`, `Learnings in your company today: ${data.today.jobs}/${data.today.limit} · up to ${data.today.each} model calls each.`) }}</p>
     <article v-for="l in data.links" :key="l.id" class="tie glass" data-testid="way-link">
-      <p><b>{{ T(`「${l.a}」 · 「${l.b}」 두 방식을 자주 함께 써요`, `“${l.a}” and “${l.b}” often go together`) }}</b></p>
-      <p>{{ T('언제 무엇을 쓸지 정하는 상위 방식을 만들어 둘까요? 두 방식의 글은 바뀌지 않아요.', 'Keep a guide for which to use when? The text of both stays the same.') }}</p>
+      <p><b>{{ T(`「${l.a}」 · 「${l.b}」 두 방식을 함께 쓴 일이 있어요`, `“${l.a}” and “${l.b}” have been used together`) }}</b></p>
+      <p>{{ T('두 방식 중 언제 무엇을 쓸지 정하는 ‘방식 선택 안내’를 저장할까요? 두 방식의 내용은 바뀌지 않아요.', 'Keep a guide for which to use when? The text of both stays the same.') }}</p>
       <p v-if="l.why" class="fine">{{ l.why }}</p>
       <pre data-testid="way-link-text">{{ l.name }}
 {{ l.description }}
 
 {{ l.body }}</pre>
-      <p class="fine">{{ T(`내 방식들의 사례 ${l.checked?.cases || 0}건이 맞는 방식으로 이어지는지 확인했어요.`, `Checked that ${l.checked?.cases || 0} case(s) still lead to the right way.`) }}</p>
-      <div class="acts"><button class="act main press" :disabled="busy" data-testid="way-link-keep" @click="tie(l, true)">{{ T('만들기', 'Keep it') }}</button><button class="act press" :disabled="busy" data-testid="way-link-no" @click="tie(l, false)">{{ T('괜찮아요', 'No thanks') }}</button></div>
+      <p class="fine">{{ T(`이 안내를 더해도 이전 사례 ${l.checked?.cases || 0}건에 알맞은 방식을 고르는지 확인했어요.`, `Checked that ${l.checked?.cases || 0} case(s) still lead to the right way.`) }}</p>
+      <div class="acts"><button class="act main press" :disabled="busy" data-testid="way-link-keep" @click="tie(l, true)">{{ T('저장', 'Save') }}</button><button class="act press" :disabled="busy" data-testid="way-link-no" @click="tie(l, false)">{{ T('저장 안 하고 제안 끄기', "Don't keep, stop suggesting") }}</button></div>
       <p v-if="linkErr" class="err" role="alert">{{ linkErr }}</p>
     </article>
     <div class="list glass">
@@ -100,25 +100,25 @@ watch(() => route.query.way, follow)
           <div class="effect" data-testid="way-effect">
             <template v-if="known(w) >= ENOUGH">
               <p><b>{{ T(`결과를 아는 ${known(w)}번 가운데 ${w.did}번 해냈어요`, `Done in ${w.did} of ${known(w)} runs with a known result`) }}</b></p>
-              <dl><div><dt>{{ T('배우기 전 · 높은 모델 1번', 'Before · one run, higher model') }}</dt><dd>{{ usd(w.before) }}</dd></div><div><dt>{{ T('배운 뒤 · 1번 평균', 'Since · average run') }}</dt><dd>{{ usd(w.after) }}</dd></div></dl>
-              <p class="fine">{{ T('배우기 전 비용은 배운 그 한 번의 비용이에요. 그 앞에서 평소 모델이 쓴 비용은 빠져 있어, 아낀 비용은 실제보다 적게 보일 수 있어요. 일마다 크기도 달라요.', 'The cost before is of the one run it was learned from. What the usual model spent before it is left out, so the saving may look smaller than it is. Jobs differ in size, too.') }}</p>
+              <dl><div><dt>{{ T('배우기 전 비용 · 더 높은 모델 1번', 'Before · one run, higher model') }}</dt><dd>{{ usd(w.before) }}</dd></div><div><dt>{{ T('배운 뒤 비용 · 평소 모델 1번 평균', 'Since · average run') }}</dt><dd>{{ usd(w.after) }}</dd></div></dl>
+              <p class="fine">{{ T('배우기 전 비용은 더 높은 모델이 그 일을 한 번 해낸 비용이에요. 그전에 평소 모델이 시도한 비용은 빠져 있어, 아낀 비용은 실제보다 적게 보일 수 있어요. 일마다 규모도 달라요.', 'The cost before is of the one run it was learned from. What the usual model spent before it is left out, so the saving may look smaller than it is. Jobs differ in size, too.') }}</p>
             </template>
-            <p v-else class="fine">{{ T(`결과를 아는 일이 ${ENOUGH}번이 되면 앞뒤를 견줘 보여 드려요. 지금은 ${known(w)}번이에요.`, `Before and after are compared once ${ENOUGH} results are known. Now: ${known(w)}.`) }}</p>
+            <p v-else class="fine">{{ T(`결과를 아는 일이 ${ENOUGH}번이 되면 배우기 전과 후를 비교해 보여 드려요. 지금은 ${known(w)}번이에요.`, `Before and after are compared once ${ENOUGH} results are known. Now: ${known(w)}.`) }}</p>
           </div>
-          <div v-if="w.versions.length > 1" class="vers" role="group" :aria-label="T('판', 'Versions')">
-            <button v-for="v in w.versions" :key="v.v" class="chip press" :aria-pressed="seen === v.v" :data-testid="`way-v${v.v}`" @click="show(w, v.v)">{{ T(`${v.v}판`, `v${v.v}`) }}{{ v.v === w.version ? T(' · 쓰는 중', ' · in use') : '' }}</button>
+          <div v-if="w.versions.length > 1" class="vers" role="group" :aria-label="T('버전 고르기', 'Versions')">
+            <button v-for="v in w.versions" :key="v.v" class="chip press" :aria-pressed="seen === v.v" :data-testid="`way-v${v.v}`" @click="show(w, v.v)">{{ T(`버전 ${v.v}`, `v${v.v}`) }}{{ v.v === w.version ? T(' · 쓰는 중', ' · in use') : '' }}</button>
           </div>
           <pre v-if="text" data-testid="way-text">{{ text.body }}</pre>
           <details v-if="w.cases" class="cases" data-testid="way-cases">
-            <summary>{{ T(`이 방식이 나온 사례 ${w.cases}건`, `${w.cases} case(s) behind this way`) }}</summary>
-            <p class="fine">{{ T('나만 볼 수 있어요. 글을 고칠 때마다 이 사례들이 모두 되는지 확인해요. 답을 지우면 그 사례도 지워져요.', 'Only you can see them. Every change is checked against all of them. Deleting the answer deletes its case.') }}</p>
-            <ul><li v-for="k in cases || []" :key="k.id" data-testid="way-case"><span>{{ k.situation }}<small>{{ T('되어야 하는 것', 'Must hold') }}: {{ k.must.join(' · ') }}{{ k.hidden ? T(' · 확인에만 씀', ' · for checking only') : '' }}</small></span><button class="act press" :disabled="busy" :aria-label="T(`사례 지우기: ${k.situation}`, `Delete case: ${k.situation}`)" data-testid="way-case-drop" @click="forget(w, k)">{{ T('지우기', 'Delete') }}</button></li></ul>
+            <summary>{{ T(`이 방식의 바탕이 된 사례 ${w.cases}건`, `${w.cases} case(s) behind this way`) }}</summary>
+            <p class="fine">{{ T('이 사례들은 나만 볼 수 있어요. 방식의 글을 고칠 때마다 이전 사례가 모두 새 순서로도 되는지 확인해요. 채팅에서 원래 답을 지우면 해당 사례도 지워져요.', 'Only you can see them. Every change is checked against all of them. Deleting the answer deletes its case.') }}</p>
+            <ul><li v-for="k in cases || []" :key="k.id" data-testid="way-case"><span>{{ k.situation }}<small>{{ T('지켜야 할 조건', 'Must hold') }}: {{ k.must.join(' · ') }}{{ k.hidden ? T(' · 확인에만 씀', ' · for checking only') : '' }}</small></span><button class="act press" :disabled="busy" :aria-label="T(`사례 지우기: ${k.situation}`, `Delete case: ${k.situation}`)" data-testid="way-case-drop" @click="forget(w, k)">{{ T('지우기', 'Delete') }}</button></li></ul>
           </details>
-          <p v-if="w.links" class="fine">{{ T(`「${w.links.join('」 · 「')}」 가운데 언제 무엇을 쓸지 정해요. 하나라도 쉬면 이 안내도 쓰지 않아요.`, `Decides between ${w.links.join(' and ')}. Not used while either rests.`) }}</p>
+          <p v-if="w.links" class="fine">{{ T(`「${w.links.join('」 · 「')}」 두 방식 중 언제 무엇을 쓸지 정하는 안내예요. 하나라도 쉬게 하면 이 안내도 쓰지 않아요.`, `Decides between ${w.links.join(' and ')}. Not used while either rests.`) }}</p>
           <div v-if="!w.shared" class="acts">
             <template v-if="w.removed"><button class="act main press" :disabled="busy" data-testid="way-restore" @click="act(w, 'restore')">{{ T('되살리기', 'Restore') }}</button></template>
             <template v-else>
-              <button v-if="seen !== w.version" class="act main press" :disabled="busy" data-testid="way-use" @click="act(w, 'version', seen)">{{ T(`${seen}판으로 되돌리기`, `Go back to v${seen}`) }}</button>
+              <button v-if="seen !== w.version" class="act main press" :disabled="busy" data-testid="way-use" @click="act(w, 'version', seen)">{{ T(`${seen}번째 버전 쓰기`, `Go back to v${seen}`) }}</button>
               <button v-if="w.paused" class="act main press" :disabled="busy" data-testid="way-resume" @click="act(w, 'resume')">{{ T('다시 켜기', 'Turn on') }}</button>
               <button v-else class="act press" :disabled="busy" data-testid="way-rest" @click="act(w, 'rest')">{{ T('쉬게 하기', 'Let it rest') }}</button>
               <button class="act press" :disabled="busy" data-testid="way-remove" @click="act(w, 'remove')">{{ T('거두기', 'Remove') }}</button>
@@ -127,7 +127,7 @@ watch(() => route.query.way, follow)
           <p v-if="err" class="err" role="alert">{{ err }}</p>
         </div>
       </article>
-      <p v-if="!live.length && !removed" class="none">{{ T('쓰는 방식이 없어요.', 'No ways in use.') }}</p>
+      <p v-if="!live.length && !removed" class="none">{{ T('쓰고 있는 배운 방식이 없어요.', 'No ways in use.') }}</p>
     </div>
     <button v-if="away.length" class="more press" :aria-expanded="removed" data-testid="ways-removed" @click="removed = !removed">{{ removed ? T('거둔 방식 접기', 'Hide removed') : T(`거둔 방식 ${away.length}개 보기`, `Show ${away.length} removed`) }}</button>
   </section>

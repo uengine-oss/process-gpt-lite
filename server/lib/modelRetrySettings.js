@@ -48,7 +48,7 @@ export async function saveSettings(q, tenant, input, by, { verify = null } = {})
   }
   await q(`update pro_model_retry_settings set learn_enabled=$2, learn_day_limit=$3 where tenant_id=$1 and (learn_enabled, learn_day_limit) is distinct from ($2, $3)`, [String(tenant), s.raise.learn, s.raise.learnDay]).catch((e) => {
     if (e?.code !== '42703') throw e
-    if (s.raise.learn) throw Object.assign(new Error('배우기를 저장할 칸이 없어요 — server/sql/101_learned_ways.sql 을 먼저 실행해 주세요.'), { status: 503 })
+    if (s.raise.learn) throw Object.assign(new Error('이 기능에 필요한 테이블과 열이 아직 없어요. 설치 담당자에게 server/sql/101_learned_ways.sql 실행을 요청해 주세요.'), { status: 503 })
   })
   return s
 }

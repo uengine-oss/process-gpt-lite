@@ -194,7 +194,7 @@ test('LW-50 회귀에서 도구를 주지 않는다: 모델 호출에 도구가 
   assert.ok(opts.every((o) => !o?.tools))
   assert.ok(w.prompts.filter((p) => p.k === 'try').every((p) => p.sys.includes('Do not do it')))
 })
-test('사례에 고객 내용이 남으면 사례도 방식도 만들지 않는다', async () => {
+test('LW-58 사례에 고객 내용이 남으면 사례도 방식도 만들지 않는다', async () => {
   const w = world(), ask = (s, u, o) => (s.startsWith('You check a reusable') ? Promise.resolve({ left: [{ text: '새벽별물산', why: 'customer' }] }) : w.ask(s, u, o))
   await assert.rejects(learn(blank(), { ask }, '정산', ['합계']), { learn: 'case' })
 })

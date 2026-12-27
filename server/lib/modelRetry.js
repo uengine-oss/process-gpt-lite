@@ -64,7 +64,7 @@ export function checkSettings(raw) {
   const dayLimit = r.raise?.dayLimit ?? DAY_LIMIT
   if (!Number.isInteger(dayLimit) || dayLimit < 1 || dayLimit > 100) throw bad('하루 횟수는 1번에서 100번 사이예요.')
   const learnDay = r.raise?.learnDay ?? LEARN_DAY
-  if (!Number.isInteger(learnDay) || learnDay < 1 || learnDay > 500) throw bad('하루에 배우는 횟수는 1번에서 500번 사이예요.')
+  if (!Number.isInteger(learnDay) || learnDay < 1 || learnDay > 500) throw bad('하루에 배울 수 있는 횟수를 1에서 500 사이로 적어 주세요.')
   const enabled = r.enabled === true
   const raise = { enabled: r.raise?.enabled === true, dayLimit, learn: r.raise?.learn === true, learnDay }
   const ids = new Set(), keys = new Set()

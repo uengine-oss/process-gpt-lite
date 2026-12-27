@@ -1,12 +1,12 @@
 // 배운 방식 화면 (change learn-from-raised-model, 스펙 learned-ways): 묻기 · 초안 고치기 · 저장 · 다음 일에 쓰기 · 두 번 못 함 · 설정 › 스킬 · 관리자.
 // 자기 스택(lib/raiseStack.js)의 대역 에이전트와 모델을 쓴다 — 실제 모델은 부르지 않는다. 사람 · 거래처 이름은 지어낸 것이다.
 //   F-LW-01 390px 올린 답 아래에서 배워 두기 → 남은 고객 내용을 고쳐야 저장 → 다음 일은 평소 모델이 그 방식으로
-//   F-LW-02 390px 밤 화면 · 확인하지 못한 답은 맞는지 먼저 묻기 · 초안 실패는 다시 만들기 · 괜찮아요
+//   F-LW-02 390px 밤 화면 · 확인하지 못한 답은 맞는지 먼저 묻기 · 초안 실패는 다시 만들기 · 배우지 않기
 //   F-LW-03 1280px 이어서 두 번 못 하면 세 갈래 → 다시 배우기로 2판 → 설정 › 스킬에서 앞뒤 비용 · 판 · 쉬게 · 거두기
 //   F-LW-04 관리자 스위치(기본 꺼짐)와 합계, 끄면 묻지도 쓰지도 않음
 //   F-LW-05 영어 화면 · 키보드만으로 저장
 //   F-LW-06 390px 앞선 사례가 안 되면 바꾸지 않고 까닭을 보임 · 이미 되는 일은 사례로만 · 사례 보기와 지우기
-//   F-LW-07 1280px 자주 함께 쓰는 두 방식 → 상위 방식 제안 → 만들기
+//   F-LW-07 1280px 자주 함께 쓰는 두 방식 → 상위 방식(방식 선택 안내) 제안 → 저장
 //   cd e2e && npx playwright test --project=feature tests/feature/learned-ways.spec.js
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
@@ -18,7 +18,7 @@ test.describe.configure({ mode: 'default' })
 const SHOTS = path.join(REPO, 'openspec/specs/learned-ways/e2e/results')
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR' }
 const DESK = { viewport: { width: 1280, height: 860 }, locale: 'ko-KR' }
-const GOOD = { name: '여러 시트 모으기', when: '여러 사람이 준 시트를 표 하나로 모을 때', steps: ['시트마다 열 이름을 먼저 맞춘다', '행을 이어 붙이고 겹친 행을 뺀다', '합계를 다시 낸다'], tools: ['read_file'], check: ['행 수의 합이 맞는지 본다'], stuck: ['열 이름이 다르면 멈춘다 → 뜻이 같은 열끼리 먼저 잇는다'] }
+const GOOD = { name: '여러 시트 모으기', when: '여러 사람이 준 시트를 테이블 하나로 모을 때', steps: ['시트마다 열 이름을 먼저 맞춘다', '행을 이어 붙이고 겹친 행을 뺀다', '합계를 다시 낸다'], tools: ['read_file'], check: ['행 수의 합이 맞는지 본다'], stuck: ['열 이름이 다르면 멈춘다 → 뜻이 같은 열끼리 먼저 잇는다'] }
 const WAY = '여러-시트-모으기'
 let W
 const learnOn = (learn = true) => W.save({ raise: { enabled: true, dayLimit: 50, learn } })
@@ -81,13 +81,13 @@ test('F-LW-01 390px · 배워 두기 → 남은 고객 내용 고치기 → 다�
   await expect(p.getByTestId('learn-marks')).toContainText('1곳', { timeout: 20_000 })
   await expect(p.getByTestId('learn-marks')).toContainText('고객 이름')
   await expect(p.getByTestId('learn-save')).toBeDisabled()
-  await expect(p.getByTestId('learn-what')).toContainText('새 방식')
+  await expect(p.getByTestId('learn-what')).toContainText('새로 만들어요')
   await fits(p); await shot(p, 'lw-01-phone-marks', card)
   await p.locator('[data-caught]').click()
   expect(await p.getByTestId('learn-body').evaluate((e) => e.value.slice(e.selectionStart, e.selectionEnd))).toBe('새벽별물산')
   const body = p.getByTestId('learn-body')
   await body.fill((await body.inputValue()).replace('새벽별물산 시트', '시트'))
-  await expect(p.getByTestId('learn-marks')).toContainText('모두 고쳤어요')
+  await expect(p.getByTestId('learn-marks')).toContainText('표시된 곳을 모두 고쳤어요')
   await p.getByTestId('learn-save').click()
   await expect(p.getByTestId('learn-saved')).toContainText(WAY, { timeout: 20_000 })
   await fits(p); await shot(p, 'lw-01-phone-saved', card)
@@ -107,7 +107,7 @@ test('F-LW-01 390px · 배워 두기 → 남은 고객 내용 고치기 → 다�
   await p.context().close()
 })
 
-test('F-LW-02 390px 밤 화면 · 맞는지 먼저 묻기, 초안 실패, 괜찮아요', async ({ browser }) => {
+test('F-LW-02 390px 밤 화면 · 맞는지 먼저 묻기, 초안 실패, 배우지 않기', async ({ browser }) => {
   test.setTimeout(150_000)
   const p = await open(browser, PHONE, { theme: 'dark' }), card = p.getByTestId('learn-card')
   W.check = 'none'
@@ -162,8 +162,8 @@ test('F-LW-03 1280px · 이어서 두 번 못 하면 세 갈래, 다시 배우�
   await expect(card.last()).toContainText('고쳐 둘까요', { timeout: 30_000 })
   W.situation = '여러 시트 모으기 일인데 머리글이 두 줄이다'
   await p.getByTestId('learn-make').last().click()
-  await expect(p.getByTestId('learn-what').last()).toContainText(`「${WAY}」 방식에 더해요`, { timeout: 20_000 })
-  await expect(p.getByTestId('learn-tested').last()).toContainText('앞선 사례 1건')
+  await expect(p.getByTestId('learn-what').last()).toContainText(`「${WAY}」 방식에 더할 내용`, { timeout: 20_000 })
+  await expect(p.getByTestId('learn-tested').last()).toContainText('이전 사례 1건')
   await shot(p, 'lw-03-desk-tested', card.last())
   await p.getByTestId('learn-save').last().click({ timeout: 20_000 })
   await expect(p.getByTestId('learn-saved')).toHaveCount(2, { timeout: 20_000 })
@@ -286,7 +286,7 @@ test('F-LW-06 390px · 앞선 사례가 안 되면 바꾸지 않는다. 이미 �
   expect(p.errors).toEqual([])
   await p.context().close()
 })
-test('F-LW-07 1280px · 자주 함께 쓰는 두 방식에 상위 방식을 제안하고, 만들면 목록에 선다', async ({ browser }) => {
+test('F-LW-07 1280px · 자주 함께 쓰는 두 방식에 상위 방식을 제안하고, 저장하면 목록에 선다', async ({ browser }) => {
   test.setTimeout(260_000)
   const p = await open(browser, DESK)
   await learned(p, '여러 시트 모으기'); await learned(p, '표로 그림 그리기', '표로 막대 그림을 그려 줘')
@@ -300,12 +300,12 @@ test('F-LW-07 1280px · 자주 함께 쓰는 두 방식에 상위 방식을 제�
   await shot(p, 'lw-07-desk-notice', p.getByTestId('way-notice').last())
   await p.getByTestId('link-open').last().click()
   const l = p.getByTestId('way-link')
-  await expect(l).toContainText('자주 함께 써요', { timeout: 15_000 })
+  await expect(l).toContainText('함께 쓴 일이 있어요', { timeout: 15_000 })
   await expect(p.getByTestId('way-link-text')).toContainText('다음에')
   await shot(p, 'lw-07-desk-link', l)
   await p.getByTestId('way-link-keep').click()
   await expect(l).toHaveCount(0, { timeout: 20_000 })
-  await expect(p.locator('[data-way="표-다루기"] [data-testid="way-status"]')).toContainText('상위 방식')
+  await expect(p.locator('[data-way="표-다루기"] [data-testid="way-status"]')).toContainText('방식 선택 안내')
   await shot(p, 'lw-07-desk-kept', p.locator('[data-way="표-다루기"]'))
   W.script = async (h) => { await h.way('표-다루기'); await h.way(WAY); await h.answer('모았어요.') }
   await p.goto('/chat'); await box(p).waitFor()

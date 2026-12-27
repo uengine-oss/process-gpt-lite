@@ -263,7 +263,7 @@ export async function tie({ a, b, ways, times, known }, { ask = chatJson } = {})
       'none, when they only happen to meet and each description already says enough. Do not repeat their steps in the guide. General words only: no name of a customer, person, company, project or file.', bad, DATA,
       `Write in ${lang()}. Answer with JSON only: {"do":"link|none","why":"<one short sentence for the person>","name":"<2-4 words>","when":"<one sentence: the kind of job where one of the two is needed>","rules":["<what to look at> → '<name of the way>'"]}`].filter(Boolean).join('\n'), `Opened in the same job ${times} times.\n\nA ${show(a)}\n\nB ${show(b)}`, { model: config.llm.model, temperature: 0, maxTokens: 900, timeoutMs: 60_000 })
     if (j?.do === 'none') return { out: 'none', why: line(j.why, 200), calls: m.calls }
-    const rules = list(j?.rules, 8, 300), fields = { name: line(j?.name, 40), description: line(j?.when, 200), body: `## ${isEn() ? 'Which one, when' : '언제 무엇을 쓰나'}\n\n${rules.map((r) => `- ${r}`).join('\n')}` }
+    const rules = list(j?.rules, 8, 300), fields = { name: line(j?.name, 40), description: line(j?.when, 200), body: `## ${isEn() ? 'Which one, when' : '언제 어떤 방식을 쓰나'}\n\n${rules.map((r) => `- ${r}`).join('\n')}` }
     if (!fields.name || !fields.description || rules.length < 2 || ![a, b].every((w) => rules.some((r) => r.includes(w.skill)))) { bad = 'Your last answer was not whole: a rule must name each of the two ways.'; continue }
     if ((await D.screen(D.fieldsText(fields), { known, source: '', ask: m.ask })).length) { bad = 'Your last answer named something of one job. Use general words.'; continue }
     // which of the two, by the guide alone; and among all the ways, by description

@@ -657,7 +657,7 @@ it('LW-29 · 30 담당자 컴퓨터에는 쓰는 방식만 보내고, 예약 작
   // 예약 작업: 회사 에이전트도 CLI 에이전트도 거둔 방식의 글을 받지 않고 까닭을 받는다
   const { skillGiven } = await import('../lib/missions.js')
   for (const cli of [false, true]) {
-    assert.deepEqual(await inT(() => skillGiven(me, b, cli)), { own: null, offWay: { skill: b, why: '거둔 방식이에요' }, gitSkills: null })
+    assert.deepEqual(await inT(() => skillGiven(me, b, cli)), { own: null, offWay: { skill: b, why: '직접 거둔 방식이에요' }, gitSkills: null })
     const on = await inT(() => skillGiven(me, a, cli))
     assert.ok(!on.offWay && (cli ? on.gitSkills[a] : on.own.path))
   }
@@ -676,7 +676,7 @@ it('LW-31 · 35 프로젝트가 고른 배운 방식은 「배운 방식」 안�
   const { low } = await raisedAnswer(t, { tools: [['read_file', {}]] }), up = streams.at(-1)
   assert.ok(low && up.model === 'mid' && !up.message.includes(`'${skill}'`))
 })
-it('LW-32 · 33 쉬거나 꺼진 방식은 내 fork 안내에도 없다. 회사에 공유한 뒤에는 회사 스킬로 그대로 쓰인다', async () => {
+it('LW-32 · 33 · SFL-U-20 쉬거나 꺼진 방식은 내 fork 안내에도 없다. 회사에 공유한 뒤에는 회사 스킬로 그대로 쓰인다', async () => {
   const SF = await import('../lib/folders/skillForks.js'), { skillNames } = await import('../lib/localAgents/steps.js')
   const { skill } = await kept('다듬은 방식'), url = `/api/learned/ways/${encodeURIComponent(skill)}`
   await inT(async () => SF.addSection(await SK.skillFolder(skill), me, '## 더한 줄\n\n합계를 다시 본다'))

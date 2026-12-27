@@ -70,7 +70,7 @@ export async function offCalled(user, text) {
   const hit = rows.find((r) => r.skill === name)
   if (!hit) return null
   const on = await learnOn()
-  return on && !hit.removed_at ? null : { skill: hit.skill, why: on ? L('거둔 방식이에요', 'it was removed') : L('회사가 배운 방식을 켜지 않았어요', 'the company has learned ways turned off') }
+  return on && !hit.removed_at ? null : { skill: hit.skill, why: on ? L('직접 거둔 방식이에요', 'it was removed') : L('회사 관리자가 배우기 기능을 켜지 않았어요', 'the company has learned ways turned off') }
 }
 // a scheduled task written in words that calls a way by `/<name>` → {calledWay} to hand it, or words that say why it is not used
 export async function calledIn(user, text) {
@@ -197,7 +197,7 @@ async function owned(user, msgId) {
   // (the raise it came from is a row of this company: the answer of another company's room is none of it)
   const [m] = await q(`select m.* from pro_messages m where m.id=$1 and m.role='agent' and m.content->'raise'->>'by'=$2 and m.content ? 'learn'
     and exists (select 1 from pro_model_retry r where r.tenant_id=$3 and r.job='raise' and r.run_id::text = m.content->'raise'->>'run')`, [msgId, String(user.id), T()])
-  if (!m) throw err(404, L('배울 수 있는 답이 아니에요.', 'There is nothing to learn from this answer.'), 'none')
+  if (!m) throw err(404, L('이 답에서 배워 둘 내용이 없어요.', 'There is nothing to learn from this answer.'), 'none')
   return m
 }
 const setLearn = (user, m, from, to) => q(`update pro_messages set content = jsonb_set(content, '{learn,state}', to_jsonb($2::text)) where id=$1 and content->'learn'->>'state' = any($3) returning *`, [m.id, to, from])
@@ -231,7 +231,7 @@ const setDraft = async (msgId, user, from, set) => {
 }
 async function spent(msgId, user) {
   const [d] = await q('select tries from pro_learned_drafts where tenant_id=$1 and msg_id=$2 and user_id=$3', [T(), msgId, String(user.id)])
-  if (d?.tries >= TRIES) throw err(429, L('이 답에서는 더 시도할 수 없어요. 초안을 버리거나 다른 답에서 배워 주세요.', 'No more tries for this answer. Discard the draft, or learn from another answer.'), 'tries')
+  if (d?.tries >= TRIES) throw err(429, L(`이 답에서 초안 만들기와 저장을 합쳐 ${TRIES}번 모두 시도했어요. 더 시도하려면 다른 답에서 배워 주세요.`, 'No more tries for this answer. Discard the draft, or learn from another answer.'), 'tries')
 }
 // what the draft is made from, and the names it must not carry
 async function jobOf(user, m) {
@@ -248,9 +248,9 @@ async function jobOf(user, m) {
 // the usual model (the ladder's first rung) is the one that tries a text on the cases: it is the one that will work by it
 const trier = async () => (await raiseOn(T()).catch(() => null))?.rungs?.[0]?.model || config.llm.model
 export const dayLimit = async () => (await raiseOn(T()).catch(() => null))?.learnDay || 30
-const dayOver = (n) => err(429, L(`오늘은 회사에서 배우기를 ${n}번 다 썼어요. 내일 다시 눌러 주세요.`, `Your company has used its ${n} learnings for today. Try again tomorrow.`), 'day')
+const dayOver = (n) => err(429, L(`오늘 회사 전체가 배울 수 있는 ${n}번을 다 썼어요. 내일 다시 눌러 주세요.`, `Your company has used its ${n} learnings for today. Try again tomorrow.`), 'day')
 const wayName = (s) => skillName(s) || skillName(String(s).replace(/[^\p{L}\p{N}_ -]+/gu, ' ').trim()) || L('새-방식', 'new-way')
-const fullErr = () => err(409, L(`쓰는 방식이 ${ST.LIMITS.live}개로 가득 찼어요. 설정 › 스킬에서 쓰지 않는 방식을 쉬게 하거나 거둔 뒤에 해 주세요.`, `You already have ${ST.LIMITS.live} ways in use. Rest or remove one in Settings › Skills first.`), 'full')
+const fullErr = () => err(409, L(`쓰는 방식이 한도인 ${ST.LIMITS.live}개에 이르렀어요. 설정 › 스킬에서 쓰지 않는 방식을 쉬게 하거나 거둔 뒤 다시 해 주세요.`, `You already have ${ST.LIMITS.live} ways in use. Rest or remove one in Settings › Skills first.`), 'full')
 // the ways as they were when a text was tested: another way kept, changed or put away since, and the test says nothing any more
 const listSha = (ways) => ST.sha(...ways.map((w) => [w.skill, w.description, w.body].join('\n')).sort())
 const waySha = (ways, skill) => { const w = ways.find((x) => x.skill === skill); return w ? ST.sha(w.description, w.body) : null }
@@ -259,8 +259,8 @@ const waySha = (ways, skill) => { const w = ways.find((x) => x.skill === skill);
 // ready (for a caller that waits)
 export async function makeDraft(user, msgId, { ask } = {}) {
   const m = await owned(user, msgId), l = m.content.learn
-  if (l.cannot) throw err(409, L('이 서버에서는 내 fork 를 쓸 수 없어 회사 스킬에 고칠 점을 저장하지 못해요.', 'Forks are not available on this server, so changes to a company skill cannot be kept.'), 'no_fork')
-  if (!['offer', 'draft'].includes(l.state)) throw err(409, L('이미 정했어요.', 'Already decided.'), 'decided')
+  if (l.cannot) throw err(409, L('지금 사용하는 환경에서는 내 fork를 쓸 수 없어 회사 스킬에 더할 내용을 저장하지 못해요.', 'Forks are not available on this server, so changes to a company skill cannot be kept.'), 'no_fork')
+  if (!['offer', 'draft'].includes(l.state)) throw err(409, L('이미 저장했거나 배우지 않기로 한 답이에요.', 'Already decided.'), 'decided')
   const [made] = await q(`insert into pro_learned_drafts (tenant_id,msg_id,user_id,kind,skill,state,run_id,tries) values ($1,$2,$3,$4,$5,'making',$6,1) on conflict do nothing returning *`,
     [T(), msgId, String(user.id), l.kind, l.skill || null, m.content.raise.run || null])
   if (!made) await spent(msgId, user)
@@ -310,8 +310,8 @@ export async function save(user, msgId, given = {}, { ask } = {}) {
   if (had?.state === 'saved') return { skill: had.skill, already: true }
   const fields = { name: had?.kind === 'new' ? skillName(given.name) : had?.skill, description: String(given.description || '').replace(/\s+/g, ' ').trim().slice(0, 200), body: String(given.body || '').trim().slice(0, 20_000) }
   if (!had || had.state === 'skip') throw err(404, L('초안이 없어요.', 'There is no draft.'), 'none')
-  if (!fields.name) throw err(400, L('이름은 글자와 숫자로 적어 주세요(띄어쓰기는 -로 바뀌어요).', 'Use letters and digits for the name (spaces become -).'), 'name')
-  if (!fields.body || (had.kind !== 'fork' && !fields.description)) throw err(400, L('언제 쓰는지와 순서를 적어 주세요.', 'Say when to use it and the steps.'), 'empty')
+  if (!fields.name) throw err(400, L('이름은 글자와 숫자로 적어 주세요. 띄어쓰기는 자동으로 -로 바뀌어요.', 'Use letters and digits for the name (spaces become -).'), 'name')
+  if (!fields.body || (had.kind !== 'fork' && !fields.description)) throw err(400, L('언제 쓰는지와 일하는 순서를 적어 주세요.', 'Say when to use it and the steps.'), 'empty')
   // (a save cut short may have made it already, under the name it had then: this answer goes on with that one)
   if (had.kind === 'new') { const [w] = await q('select skill from pro_learned_ways where tenant_id=$1 and user_id=$2 and msg_id=$3', [T(), String(user.id), msgId]); if (w) fields.name = w.skill }
   await spent(msgId, user)
@@ -326,7 +326,7 @@ export async function save(user, msgId, given = {}, { ask } = {}) {
     marks = await D.screen(D.fieldsText(d.kind === 'fork' ? { body: fields.body } : fields), { known, source: D.sourceOf(job), ...(ask ? { ask } : {}) })
   } catch (e) {
     console.warn('[learned] screen', String(e.message).slice(0, 160))
-    throw await no(err(503, L('고객 내용이 남았는지 확인하지 못해 저장하지 않았어요. 다시 저장해 주세요.', "Couldn't check whether customer details are left, so it was not saved. Save again."), 'unchecked'))
+    throw await no(err(503, L('고객 정보가 남았는지 확인하지 못해 저장하지 않았어요. 다시 저장해 주세요.', "Couldn't check whether customer details are left, so it was not saved. Save again."), 'unchecked'))
   }
   if (marks.length) throw await no(err(409, L('표시한 곳을 고친 뒤 저장해 주세요.', 'Change the marked places, then save.'), 'marks', { marks }), 'blocked', { marks })
   let checked = d.checked || {}
@@ -335,11 +335,11 @@ export async function save(user, msgId, given = {}, { ask } = {}) {
     const made = d.kind === 'fork' ? null : await rowOf(d.kind === 'new' ? fields.name : d.skill, user.id)
     const goOn = !!made && (d.kind === 'new' ? String(made.msg_id) === String(msgId) : !!d.run_id && made.versions.some((x) => x.run === d.run_id))
     const have = await C.haveOf(user, { except: d.case_id, light: true }), fresh = (await C.casesOf(user.id)).find((c) => c.id === d.case_id)
-    if (!fresh) throw err(409, L('이 초안이 나온 사례가 지워져 저장할 수 없어요.', 'The case this draft came from was deleted, so it cannot be saved.'), 'gone')
+    if (!fresh) throw err(409, L('이 초안의 바탕이 된 사례를 지워서 저장할 수 없어요.', 'The case this draft came from was deleted, so it cannot be saved.'), 'gone')
     if (d.kind === 'new' && !goOn && have.ways.length >= ST.LIMITS.live) throw fullErr()
     if (d.kind === 'again' && !goOn && checked.way !== undefined && waySha(have.ways, d.skill) !== checked.way) {
-      if (!have.ways.some((w) => w.skill === d.skill)) throw err(409, L('그사이 이 방식을 쉬게 했거나 거두었어요. 다시 켠 뒤 저장해 주세요.', 'This way was rested or removed meanwhile. Turn it on again, then save.'), 'off')
-      throw err(409, L('그사이 이 방식이 바뀌었어요. 바뀐 글에서 다시 써야 앞의 것이 지워지지 않아요. 초안을 다시 만들어 주세요.', 'This way changed meanwhile. Make the draft again from the changed text, so nothing earlier is lost.'), 'moved')
+      if (!have.ways.some((w) => w.skill === d.skill)) throw err(409, L('초안을 만드는 사이 이 방식을 쉬게 했거나 거두었어요. 쉬는 방식은 다시 켜고, 거둔 방식은 되살린 뒤 저장해 주세요.', 'This way was rested or removed meanwhile. Turn it on again, then save.'), 'off')
+      throw err(409, L('초안을 만드는 사이 다른 곳에서 이 방식이 바뀌었어요. 지금 저장하면 바뀐 내용이 사라져요. 바뀐 내용을 반영하도록 초안을 다시 만들어 주세요.', 'This way changed meanwhile. Make the draft again from the changed text, so nothing earlier is lost.'), 'moved')
     }
     const same = checked.sha === ST.sha(fields.description, fields.body) && !checked.broken?.length && (d.kind === 'fork' || goOn || checked.list === listSha(have.ways))
     if (!same && !goOn) {
@@ -356,7 +356,7 @@ export async function save(user, msgId, given = {}, { ask } = {}) {
     if (e.code === 'broken') throw e
     if (e.status) throw await no(e, e.code === 'moved' ? 'failed' : 'ready')
     console.warn('[learned] test', String(e.message).slice(0, 160))
-    throw await no(err(503, L('앞선 사례가 그대로 되는지 확인하지 못해 저장하지 않았어요. 다시 저장해 주세요.', "Couldn't test the earlier cases, so it was not saved. Save again."), 'untested'))
+    throw await no(err(503, L('모델이 답하지 않아 이전 사례가 새 순서로도 되는지 확인하지 못했어요. 저장하지 않았으니 다시 저장해 주세요.', "Couldn't test the earlier cases, so it was not saved. Save again."), 'untested'))
   }
   try {
     const skill = d.kind === 'fork' ? await keepInFork(user, d, fields) : d.kind === 'again' ? await keepAgain(user, d, fields) : await keepNew(user, { msgId: m.id, run: d.run_id }, fields)
@@ -382,7 +382,7 @@ const versionRow = async (f, v, run) => ({ v, sha: await G.head(f.repo_path, f.d
 // (a server that went away half way, or a folder that could not be written, leaves a row or two: the same answer's save goes on from there —
 // it is kept only when the folder holds the text)
 async function keepNew(user, { msgId, run = null, links = null }, fields) {
-  const taken = () => err(409, L(`'${fields.name}' 이름의 스킬이 이미 있어요. 다른 이름을 적어 주세요.`, `A skill named '${fields.name}' already exists. Choose another name.`), 'taken')
+  const taken = () => err(409, L(`「${fields.name}」 이름의 스킬이 이미 있어요. 다른 이름을 적어 주세요.`, `A skill named '${fields.name}' already exists. Choose another name.`), 'taken')
   const was = await rowOf(fields.name, user.id), mine = !!was && !!msgId && String(was.msg_id) === String(msgId), vis = await SK.visibility(fields.name)
   if (vis && !mine) throw taken()
   const [row] = await q('insert into pro_learned_ways (tenant_id, skill, user_id, msg_id, links) values ($1,$2,$3,$4,$5) on conflict (tenant_id, skill) do nothing returning skill', [T(), fields.name, String(user.id), msgId, links])
@@ -425,7 +425,7 @@ async function keepAgain(user, d, fields) {
 async function keepInFork(user, d, fields) {
   const f = await SK.ensureSkillFolder(d.skill)
   if (!(await SK.runAccess(f, user))) throw err(403, L('이 스킬은 지금 쓸 수 없어요.', "This skill can't be used right now."), 'no_access')
-  await SF.addSection(f, user, `## ${L('높은 모델이 해낸 방식', 'How a higher model did it')}\n\n${fields.body.replace(/^## /gm, '### ')}`)
+  await SF.addSection(f, user, `## ${L('더 높은 모델이 해낸 방식', 'How a higher model did it')}\n\n${fields.body.replace(/^## /gm, '### ')}`)
   return d.skill
 }
 
@@ -450,23 +450,23 @@ export async function wayText(user, skill, v = null) {
   const w = await rowOf(skill, user.id), f = w && await SK.skillFolder(skill)
   if (!f) throw err(404, L('배운 방식을 찾지 못했어요.', "Couldn't find that way."), 'none')
   const sha = v ? w.versions.find((x) => x.v === Number(v))?.sha : f.default_branch
-  if (!sha) throw err(404, L('그 판을 찾지 못했어요.', "Couldn't find that version."), 'none')
+  if (!sha) throw err(404, L('해당 버전을 찾지 못했어요.', "Couldn't find that version."), 'none')
   return D.fieldsFrom((await G.show(f.repo_path, sha, 'SKILL.md')).toString('utf8'))
 }
 // msgId: said on the notice under an answer (둘째 못 함) — the notice keeps what was chosen. keep: leave the way as it is
 export async function act(user, skill, what, v = null, msgId = null) {
   const w = await rowOf(skill, user.id)
   if (!w) throw err(404, L('배운 방식을 찾지 못했어요.', "Couldn't find that way."), 'none')
-  if ((await SK.visibility(skill))?.visibility === 'tenant') throw err(409, L('회사에 공유한 스킬이에요. 스킬 화면에서 고쳐 주세요.', 'This is shared with the company. Change it on its skill page.'), 'shared')
+  if ((await SK.visibility(skill))?.visibility === 'tenant') throw err(409, L('회사에 공유한 스킬은 여기서 고칠 수 없어요. 스킬 화면에서 고쳐 주세요.', 'This is shared with the company. Change it on its skill page.'), 'shared')
   if ((what === 'resume' || (what === 'restore' && !w.paused)) && (await C.liveWays(user.id)).filter((x) => x.skill !== skill).length >= ST.LIMITS.live) throw fullErr()
   const set = { rest: 'paused=true', resume: 'paused=false, failures=0, since=now(), removed_at=null', remove: 'removed_at=now()', restore: 'removed_at=null' }[what]
   if (set) await q(`update pro_learned_ways set ${set} where tenant_id=$1 and skill=$2`, [T(), skill])
   else if (what === 'keep') { /* as it is */ } else if (what === 'version') {
     const old = w.versions.find((x) => x.v === Number(v)), f = await SK.skillFolder(skill)
-    if (!old?.sha || !f) throw err(404, L('그 판을 찾지 못했어요.', "Couldn't find that version."), 'none')
+    if (!old?.sha || !f) throw err(404, L('해당 버전을 찾지 못했어요.', "Couldn't find that version."), 'none')
     await writeWay(user, skill, (await G.show(f.repo_path, old.sha, 'SKILL.md')).toString('utf8'))
     await q('update pro_learned_ways set version=$3, paused=false, failures=0, since=now() where tenant_id=$1 and skill=$2', [T(), skill, old.v])
-  } else throw err(400, L('알 수 없는 요청이에요.', 'Unknown request.'))
+  } else throw err(400, L('요청을 알아보지 못했어요.', 'Unknown request.'))
   if (msgId) await noticeDone(user, msgId, skill, what)
   return (await listWays(user)).find((x) => x.skill === skill)
 }
@@ -518,9 +518,9 @@ export async function answerLink(user, id, keep) {
   if (!r || !['ready', 'saved', 'declined'].includes(r.state)) throw err(404, L('제안을 찾지 못했어요.', "Couldn't find that suggestion."), 'none')
   if (r.state !== 'ready') return { state: r.state, skill: r.skill }
   if (!keep) { await C.setLink(id, 'ready', { state: 'declined' }); return { state: 'declined' } }
-  if (!(await learnOn())) throw err(409, L('회사가 배운 방식을 켜지 않았어요.', 'The company has learned ways turned off.'), 'learn_off')
+  if (!(await learnOn())) throw err(409, L('회사에서 배우기 기능을 꺼 두었어요.', 'The company has learned ways turned off.'), 'learn_off')
   const live = await C.liveWays(user.id)
-  if (![r.a, r.b].every((x) => live.some((w) => w.skill === x))) throw err(409, L('두 방식 가운데 하나가 쉬고 있거나 거두어졌어요. 다시 켠 뒤 저장해 주세요.', 'One of the two ways is resting or removed. Turn it on again, then save.'), 'off')
+  if (![r.a, r.b].every((x) => live.some((w) => w.skill === x))) throw err(409, L('두 방식 중 하나가 쉬고 있거나 거두어졌어요. 쉬는 방식은 다시 켜고, 거둔 방식은 되살린 뒤 저장해 주세요.', 'One of the two ways is resting or removed. Turn it on again, then save.'), 'off')
   if (live.length >= ST.LIMITS.live) throw fullErr()
   // (claimed first: two presses keep one)
   if (!(await C.setLink(id, 'ready', { state: 'saved' }))) return answerLink(user, id, keep)
