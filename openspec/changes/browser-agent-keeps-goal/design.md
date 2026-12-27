@@ -4,7 +4,7 @@
 - 결정 기록: 따로 받은 D- 번호 없음. PO 요청과 승인(2026-12-27, proposal.md), PO가 볼 결정(record.md)
 - 스펙: `openspec/specs/agent-browser` 「시킨 일의 로그인은 …」 · 「브라우저 작업은 매 차례 시킨 일을 다시 읽는다」 · 「사라는 말인지는 모델이 읽는다」 외 5개, `openspec/specs/browser-handoff` 3개, `openspec/specs/guardrails` 1개
 - 설계 노트: 없음(이 문서)
-- PR: (올린 뒤 적음)
+- PR: https://github.com/uengine-oss/process-gpt-lite/pull/346
 - 작업 보드: lite/browser-agent-keeps-goal
 
 ## 2분 요약
