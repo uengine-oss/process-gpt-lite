@@ -28,7 +28,9 @@ const llm = http.createServer((req, res) => {
       const goal = /Goal: (.*)/.exec(body.messages[0].content)?.[1] || ''
       const s = scripts[goal]
       const move = s.moves[Math.min(s.i++, s.moves.length - 1)]
-      const [name, args] = typeof move === 'function' ? move() : move
+      const [name, given] = typeof move === 'function' ? move() : move
+      // (one model for the work and its judgments: finish says itself how each part of the goal stands — lib/browserSelfCheck.js)
+      const args = name === 'finish' ? { parts: [{ part: goal || '-', state: 'done' }], ...given } : given
       message = name === 'text' ? { role: 'assistant', content: args }
         : { role: 'assistant', content: null, tool_calls: [{ id: 'call_' + crypto.randomUUID().slice(0, 8), type: 'function', function: { name, arguments: JSON.stringify(args) } }] }
     }

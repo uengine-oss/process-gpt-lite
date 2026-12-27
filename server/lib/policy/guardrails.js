@@ -40,7 +40,13 @@ export const ID = Object.fromEntries(ITEMS.map((i) => [i.key, i.id]))
 const byId = new Map(ITEMS.map((i) => [i.id, i]))
 const byKey = new Map(ITEMS.map((i) => [i.key, i]))
 export const itemOf = (idOrKey) => byId.get(String(idOrKey)) || byKey.get(String(idOrKey)) || null
-export const isGuardrail = (id) => byId.has(String(id))
+// Not an item but how the items are read (2026-12-27, change browser-agent-keeps-goal, the PO): where the server has no judge model of its own,
+// the browser agent judges its action in the answer that chooses it (lib/browserSelfCheck.js) — a switch, on by default. Its row is kept as the
+// others are (pro_policies, its class never one an action has), so its changes have the same evidence; no row: on.
+export const SELF_CHECK = Object.freeze({ id: 'browser-self-check', category: 'security', scope: { action: ['browser.approval'] }, when: { '==': [{ var: 'class' }, 'self_check'] }, decide: 'allow',
+  title: ['브라우저 작업: 에이전트가 스스로 판정', 'Browser tasks: the agent judges its own actions'],
+  explain: ['따로 판정하는 모델이 없을 때, 브라우저 에이전트가 동작을 고르는 답에서 물어야 하는 일인지도 함께 판정합니다. 빠르지만 따로 확인하는 것보다 약합니다.', 'Where there is no separate judge model, the browser agent also judges whether an action needs asking, in the answer that chooses it. Quick, but weaker than a separate check.'] })
+export const isGuardrail = (id) => byId.has(String(id)) || String(id) === SELF_CHECK.id
 export const catalogSpec = (id) => CATALOG.find((s) => s.id === id) || null
 // the decision a policy of the catalog has (the default of an item), or null for one that is not the catalog's
 export const defaultOf = (id) => catalogSpec(id)?.decide || null
@@ -149,6 +155,31 @@ export async function guardrailsOf(tenant = config.tenantId, { query = q } = {})
     const row = rowFor(item, rows)
     const spec = catalogSpec(item.id)
     return { ...standing(item, row), title: spec.title, explain: spec.explain, label: item.label, ...(row?.inherited ? { inherited: 'send' } : {}) }
+  })
+}
+
+// the switch as it stands → {on}
+export async function selfCheckOf(tenant = config.tenantId, { query = q } = {}) {
+  const [r] = await query('select enabled from pro_policies where tenant_id=$1 and id=$2', [String(tenant), SELF_CHECK.id])
+  return { on: r?.enabled !== false }
+}
+// An administrator turns it on or off: the row and its evidence in one statement, under the same lock as the items → {on, change, unchanged}
+export async function setSelfCheck(me, on, { instruction = '' } = {}, { query = q, tenant = config.tenantId } = {}) {
+  if (typeof on !== 'boolean') throw fail(400, 'on: true | false')
+  if (!(await evidenceOn({ query }))) throw fail(503, NO_EVIDENCE(), { code: 'no_evidence' })
+  const name = String(me?.name || '').trim() || String(me?.email || '').split('@')[0] || null
+  const run = query === q ? (fn) => inTransaction(String(tenant), fn) : (fn) => fn(query)
+  return run(async (tq) => {
+    const was = (await selfCheckOf(tenant, { query: tq })).on
+    if (was === on) return { on, change: null, unchanged: true }
+    const [r] = await tq(`with up as (
+        insert into pro_policies(tenant_id, id, spec, enabled, updated_by) values ($1,$2,$3,$4,$5)
+        on conflict (tenant_id, id) do update set spec=$3, enabled=$4, version=pro_policies.version+1, updated_by=$5, updated_at=now()
+        returning id)
+      insert into pro_guardrail_changes(tenant_id, policy_id, before, after, scope, actor_id, actor_name, via, instruction, created_at)
+      select $1, up.id, $6, $7, '[]', $5, $8, 'settings', $9, clock_timestamp() from up returning id, created_at`,
+    [String(tenant), SELF_CHECK.id, SELF_CHECK, on, me?.id || null, { enabled: was }, { enabled: on }, name, String(instruction || '').slice(0, 4000)])
+    return { on, change: { id: r.id, at: r.created_at, before: { enabled: was }, after: { enabled: on }, via: 'settings' }, unchanged: false }
   })
 }
 

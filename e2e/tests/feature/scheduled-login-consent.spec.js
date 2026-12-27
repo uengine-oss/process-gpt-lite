@@ -332,7 +332,7 @@ test('F-SLC-01 노트 정리 예약을 만들면 동의 카드 — 「허락」 
   const card = loginCard(p)
   await expect(card).toBeVisible({ timeout: 30_000 })
   await expect(card.locator('[data-test="login-ask-text"]')).toContainText(`「${NAME}」 예약은 내 계정으로 노트 서비스(notes.localhost)에 로그인해야 해요`)
-  await expect(card.locator('[data-test="login-ask-scope"]')).toContainText('지우기 · 보내기 · 게시 · 결제는 그때마다 승인 카드')
+  await expect(card.locator('[data-test="login-ask-scope"]')).toContainText('지우기는 이 예약의 할 일이 시키거나 한 번 승인하면 저절로, 보내기 · 게시 · 결제는 그때마다 승인 카드')
   await expect(card.locator('[data-test="login-ask-until"]')).toHaveText('허락하면 90일 동안')
   await expect(card.locator('[data-test="login-ask-policy"]')).toHaveCount(0)
   await card.scrollIntoViewIfNeeded()
