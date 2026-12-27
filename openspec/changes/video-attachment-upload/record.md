@@ -34,6 +34,8 @@
 ## 시험
 - 서버: `videoAttachment` 16건(VA-S-01~16) 통과. 관련 묶음(받아쓰기 · 대화방 파일 읽기 · 내 PC 에이전트 · 설정 설명) 통과.
 - 화면: F-VAU-01~07 통과. 관련 회귀 — 폴더에 놓기 · 공유로 받기 · 그림 PDF 와 받아쓰기 27건, 못 보낸 메시지(F-SR) 10건 통과.
+- 서버 시험 전체(이 맥, 4,700여 건)를 고치기 전 트리와 견줌: 새 트리에서만 실패한 것은 8건. 그 파일 6개를 지금의 main 과 나란히 다시 돌리니 결과가 같다(5개는 모두 통과, `start-first-step` 은 main 에서도 같은 4건 실패). 이 맥에서는 고치기 전 트리도 253건 실패한다.
+- 전체 실행에서 뺀 것: `agentBrowser.integration`. 끝나지 않아 멈춘 것: `templateFolders` · `browser-replaces-turn`(고치기 전 트리에서도 끝나지 않는다).
 - 대역: 모델 · 에이전트 · 받아쓰기의 답. 올리기 · 저장 · 장면 고르기 · 일거리 표는 실제로 돌았다.
 - 사진: `openspec/specs/chat-video-attachment/e2e/results/`
 
@@ -43,3 +45,8 @@
 - 일부 공개. 데모 1분 24초 · 구현 설명 1분 56초. 원본 폴더는 `pgpt-pro/demo/product/video-attachment-upload-demo-ko/` 와 `pgpt-pro/demo/explain/`(올린 뒤 삭제).
 - 실제 앱을 로컬 시험 서버에서 찍었다. 받아쓰기 · 모델 · 에이전트의 답은 정해 둔 대역이다. 오른쪽의 큰 그림은 같은 녹화의 입력창 · 답 부분을 키운 것이다.
 - 대표 화면: `openspec/specs/chat-video-attachment/e2e/results/video-attachment-upload-frame-01~04.webp`
+- 제작 파일 삭제 · 2026-12-27 15:19 · 지운 곳 8곳 · 86MB
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-27 15:25
