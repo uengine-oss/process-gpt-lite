@@ -2,10 +2,12 @@
 // 확인할 것: 단계가 적은 값 가운데 테이블에 그대로 넣지 못한 것. 버린 값은 없다 — 사람이 정하면 들어간다
 import { ref, onMounted } from 'vue'
 import DataField from './DataField.vue'
-import { call, shown, ours, when } from './dataApi.js'
+import { call, q, shown, ours, when } from './dataApi.js'
+// table: only what this table waits for, shown on its own page (DataRows)
+const props = defineProps({ table: { type: String, default: null } })
 const emit = defineEmits(['changed', 'links'])
 const list = ref(null), err = ref(''), vals = ref({}), busy = ref(null)
-async function load() { try { list.value = await call('/data/issues'); for (const x of list.value) if (x.refused && !vals.value[x.id]) vals.value[x.id] = { ...x.was }; err.value = '' } catch (e) { err.value = e.message } }
+async function load() { try { list.value = (await call(`/data/issues${q({ table: props.table })}`)).filter((x) => !props.table || x.kind === 'need'); for (const x of list.value) if (x.refused && !vals.value[x.id]) vals.value[x.id] = { ...x.was }; err.value = '' } catch (e) { err.value = e.message } }
 onMounted(load)
 async function put(x, body) { busy.value = x.id; err.value = ''; try { await call(`/data/issues/${x.id}`, { method: 'POST', body }); await load(); emit('changed') } catch (e) { err.value = e.message } finally { busy.value = null } }
 const SAY = { two: '사람이 고친 값과 단계의 값이 달라요', bad: '그 칸에 넣을 수 없는 값이에요', no_row: '가리키는 행을 찾지 못했어요', need: '꼭 채울 칸이 비어서 아직 만들지 못했어요', same: '같은 것일까요?', loose: '단계가 적은 값을 넣을 칸이 정해지지 않았어요', no_column: '값을 넣던 칸이 없어졌어요', no_table: '값을 넣던 테이블이 없어졌어요', not_owner: '이 테이블은 다른 프로세스가 관리하게 됐어요', row_gone: '이 건의 행이 지워져 있어요' }
@@ -15,10 +17,10 @@ const text = (x, v) => (x.column ? shown({ ...x.column, kind: x.column.kind === 
 </script>
 <template>
   <div data-testid="data-issues"><p v-if="err" class="say bad" role="alert" data-no-i18n>{{ err }}</p>
-    <div v-if="list && !list.length" class="empty"><b>확인할 것이 없어요</b>단계가 적은 값이 모두 테이블에 들어갔어요.</div>
+    <div v-if="list && !list.length && !table" class="empty"><b>확인할 것이 없어요</b>단계가 적은 값이 모두 테이블에 들어갔어요.</div>
     <article v-for="x in list || []" :key="x.id" class="card is" data-testid="data-issue" :data-kind="x.kind">
       <p class="h"><b>{{ x.refused ? '테이블의 규칙에 맞지 않아서 아직 만들지 못했어요' : SAY[x.kind] }}</b></p>
-      <p class="sub"><template v-if="x.table"><span data-no-i18n>{{ x.table.label }}</span></template><template v-if="x.about"> · <router-link :to="`/data/${encodeURIComponent(x.table.id)}/${x.about.id}`" data-no-i18n>{{ x.about.title }}</router-link></template><template v-if="x.process"> · <span data-no-i18n>{{ x.process }}</span></template><template v-if="x.step"> · <span data-no-i18n>{{ x.step }}</span></template><template v-if="x.who"> · <span data-no-i18n>{{ x.who }}</span></template> · <time data-no-i18n>{{ when(x.at) }}</time></p>
+      <p v-if="x.of" class="v" data-no-i18n>{{ x.of }}</p><p class="sub"><template v-if="x.table"><span data-no-i18n>{{ x.table.label }}</span></template><template v-if="x.about"> · <router-link :to="`/data/${encodeURIComponent(x.table.id)}/${x.about.id}`" data-no-i18n>{{ x.about.title }}</router-link></template><template v-if="x.process"> · <span data-no-i18n>{{ x.process }}</span></template><template v-if="x.step"> · <span data-no-i18n>{{ x.step }}</span></template><template v-if="x.who"> · <span data-no-i18n>{{ x.who }}</span></template> · <time data-no-i18n>{{ when(x.at) }}</time></p>
       <template v-if="x.kind === 'same'"><div class="vs"><div v-for="r in [x.about, x.other]" :key="r.id" class="o"><b data-no-i18n>{{ r.title }}</b><small v-for="c in r.cells" :key="c.label" data-no-i18n>{{ c.label }} {{ c.value }}{{ c.unit ? ` ${c.unit}` : '' }}</small><button class="b sm press" :disabled="!!busy" data-testid="data-issue-merge" @click="put(x, { take: 'merge', into: r.id })">같아요 — 이쪽으로 합치기</button></div></div><button class="b sm press" :disabled="!!busy" data-testid="data-issue-apart" @click="put(x, { take: 'apart' })">다른 것이에요</button></template>
       <template v-else-if="x.kind === 'two'"><div class="vs"><div class="o"><small>사람이 고친 지금 값</small><b :data-no-i18n="ours(x.column, x.now) || null">{{ text(x, x.now) }}</b><button class="b sm press" :disabled="!!busy" @click="put(x, { take: 'keep' })">그대로 두기</button></div><div class="o"><small>단계가 적은 값</small><b :data-no-i18n="ours(x.column, x.sent) || null">{{ text(x, x.sent) }}</b><button class="b sm press" :disabled="!!busy" data-testid="data-issue-sent" @click="put(x, { take: 'sent' })">이 값으로 바꾸기</button></div></div></template>
       <template v-else-if="['bad', 'no_row'].includes(x.kind) && x.column"><p class="v"><span data-no-i18n>{{ x.column.label }}</span>: 「<span data-no-i18n>{{ x.sent }}</span>」</p><div class="fx"><DataField :c="col(x.column)" :model-value="vals[x.id]?.v ?? null" :name="vals[x.id]?.n || ''" @update:model-value="put2(x, 'v', $event)" @name="put2(x, 'n', $event)" /><button class="b sm main press" :disabled="!!busy || (vals[x.id]?.v ?? null) === null" data-testid="data-issue-value" @click="put(x, { take: 'value', value: vals[x.id].v })">이 값으로 넣기</button><button class="b sm press" :disabled="!!busy" @click="put(x, { take: 'keep' })">그대로 두기</button></div></template>
