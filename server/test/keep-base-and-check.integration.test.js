@@ -1,7 +1,7 @@
 // 기준 사본 한 벌과 날마다 견주기(change restore-from-change-log)를 실제 DB 와 저장소로.
 //   KB-01 뜨고 되읽기 · 잠금   KB-02 기록이 끊긴 날을 메움(앞으로 · 뒤로)   KB-03 개인정보를 지우면 버림   KB-04 넘치면 남기지 않음
 //   KB-05 견주기: 같음 · 다름 · 알림 · 값은 남지 않음   KB-06 한도 · 나눠 보기 · 서버 둘   KB-07 사본을 멈추는 기준   KB-08 옛 집 올리기와 하루의 차례
-//   KB-09 지난날의 표 꺼내기   KB-10 관리자만   KB-11 회사가 가진 DB
+//   KB-09 지난날의 표 꺼내기   KB-10 관리자만   KB-11 회사가 가진 DB   KB-12 뜨는 사이의 지우기
 // 이 시험만의 회사를 만들고 만든 것만 지운다. Run: node --test --experimental-test-module-mocks test/keep-base-and-check.integration.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -143,4 +143,25 @@ t('KB-11 회사가 가진 DB 가 집이면 기준 사본도 그 DB 안에만 있
     const r = await BA.take(mine); assert.ok(r.rows >= 1); assert.deepEqual(await objects(), []); assert.ok((await sql('select count(*)::int as n from $sys.base_parts'))[0].n >= 1); assert.equal((await latest()).secret, null)
     await edit(x, a, { n: 4 }); assert.ok((await CK.lookBase(mine)).every((k) => k.result === 'same')); await S.rows.erase(boss, null, x.id, a, { columns: ['p'] }); assert.equal((await sql('select count(*)::int as n from $sys.base_parts'))[0].n, 0)
   } finally { await DB.forgetPool(conn.id); delete process.env.PRO_SOR_PRIVATE_HOSTS }
+})
+t('KB-12 사본을 뜨는 일과 개인정보를 지우는 일이 겹쳐도 지운 값은 어느 사본에도 남지 않는다', async () => {
+  const x = await shelf(), wait = (ms) => new Promise((r) => setTimeout(r, ms)), left = async () => { let n = 0; for (const b of await sql(`select copy from $sys.backups where table_id=$1`, [x.id])) n += (await sql(`select count(p)::int as n from $sys."${b.copy}"`))[0].n; return n }
+  // a set is being taken when the erasing begins: held open just before it ends by a table it has still to read
+  const a = await add(x, { a: '가', p: '010-1' }), last = await shelf(), c = await pool.connect()
+  try {
+    await c.query('begin'); await c.query($(`lock table $co.${last.name} in access exclusive mode`))
+    const set = DB.tx(conn, { role: 'own', snapshot: true, lockMs: 10_000 }, async (k) => { await k.query($('lock table $sys.erased in share mode')); await k.query($(`create table $sys.b_overlap as table $co.${x.name}`)); await k.query($(`select 1 from $co.${last.name}`)); await k.query($(`insert into $sys.backups (change_id, kind, table_id, table_name, copy, rows, bytes, structure, log_seq) select gen_random_uuid(), 'daily', table_id, table_name, 'b_overlap', 1, 1, structure, log_seq from $sys.backups where table_id = $1 union all select gen_random_uuid(), 'daily', $1, '${x.name}', 'b_overlap', 1, 1, jsonb_build_object('columns', jsonb_build_array(jsonb_build_object('id','p','name','p'))), 0 limit 1`), [x.id]) })
+    await wait(300); const gone = S.rows.erase(boss, null, x.id, a, { columns: ['p'] }); await wait(300); await c.query('rollback'); await set; await gone
+  } finally { c.release() }
+  assert.equal(await left(), 0); await sql(`delete from $sys.backups where copy='b_overlap'`); await sql('drop table $sys.b_overlap')
+  // an erasing is under way when the set begins: the set's moment comes after it
+  const b = await add(x, { a: '나', p: '010-2' }), e = await pool.connect()
+  try {
+    await e.query('begin'); await e.query($('lock table $sys.erased in row exclusive mode')); const set = CH.daily(conn, { now: true }); await wait(200)
+    await e.query($(`update $co.${x.name} set p = null where id=$1`), [b]); await e.query('commit'); assert.ok((await set).marked)
+  } finally { e.release() }
+  assert.equal(await left(), 0)
+  // the real two at once, again and again
+  for (let i = 0; i < 6; i++) { const r = await add(x, { a: `행 ${i}`, p: `010-${i}` }); await Promise.all([CH.daily(conn, { now: true }), wait(i * 6).then(() => S.rows.erase(boss, null, x.id, r, { columns: ['p'] })), i % 2 ? BA.take(conn) : null]); assert.equal(await left(), 0) }
+  await BA.dropStale(conn); assert.equal(await latest(), null)
 })

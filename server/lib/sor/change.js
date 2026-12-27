@@ -249,9 +249,13 @@ export async function undo(conn, id, { user, values = false, token = null, dry =
 // one set of every table a day, taken when something changed since the last. Kept in the company's own schema beside the tables: it brings back a
 // mistake, not a lost database (that is the database's own backup)
 // (every table and the day's mark are read at one moment. copies: false — the day is marked and no set is taken: check.js says when that may be)
+// a set read as of one moment and an erasing do not overlap: the first waits here, before its moment is chosen (a lock asked for first takes no snapshot),
+// and rows.js erase waits for the set, which it then sees and empties too
+const apart = (c, conn) => c.query(`lock table ${quoted(DB.sysOf(conn))}.erased in share mode`)
 export async function daily(conn, { copies = true, now = false } = {}) {
   if (conn.kind === 'outside') return null
-  return DB.tx(conn, { ...OPTS, snapshot: true }, async (c) => {
+  return DB.patient(() => DB.tx(conn, { ...OPTS, snapshot: true }, async (c) => {
+    await apart(c, conn)
     const sys = quoted(DB.sysOf(conn))
     if (!(await c.query('select pg_try_advisory_xact_lock(hashtextextended($1, 0)) as ok', [`sor-daily:${conn.schema_name}`])).rows[0].ok) return null
     // (a day that was marked without a set counts as well, unless sets are to be taken again)
@@ -263,7 +267,7 @@ export async function daily(conn, { copies = true, now = false } = {}) {
     const cat = await read(conn, c)
     const { backups } = await backUp(c, conn, cat, cat.tables.filter(kept), { kind: 'daily', change: day.id })
     return { made: backups.length, marked: day.id, bytes: backups.reduce((a, b) => a + Number(b.bytes), 0) }
-  })
+  }))
 }
 export async function prune(conn, keep = {}) {
   const k = { ...KEEP, bytes: KEEP.bytes(), ...keep }
@@ -274,7 +278,8 @@ export async function prune(conn, keep = {}) {
     const gone = new Set([...rows.filter((r) => r.kind === 'past' && Date.now() - new Date(r.at).getTime() > k.past * 86400_000), ...sets.daily.slice(k.daily), ...sets.change.filter((r, i) => i >= k.changes && Date.now() - new Date(r.at).getTime() > k.days * 86400_000)])
     let bytes = rows.filter((r) => !gone.has(r)).reduce((a, r) => a + Number(r.bytes), 0)
     const over = []
-    for (const r of [...rows].reverse()) { if (bytes <= k.bytes) break; if (gone.has(r) || r === rows[0]) continue; gone.add(r); over.push(r); bytes -= Number(r.bytes) }
+    for (const r of [...rows].reverse().sort((a, b) => (b.kind === 'past') - (a.kind === 'past'))) { // (what an operator took out goes before what an undo needs)
+      if (bytes <= k.bytes) break; if (gone.has(r) || r === rows[0]) continue; gone.add(r); over.push(r); bytes -= Number(r.bytes) }
     for (const r of gone) { for (const x of r.copies) await c.query(`drop table if exists ${sys}.${quoted(x)}`); await c.query(`delete from ${sys}.backups where copy = any($1)`, [r.copies]) }
     return { deleted: gone.size, over: over.length, bytes }
   })
@@ -285,7 +290,8 @@ export async function backups(conn) {
 // a day of the past as tables, made from the log (or, where the log does not reach, the kept set). They lie beside the other copies: what is erased is
 // erased in them too, and they go after a week. Who took them is noted (checks, kind 'past') → [{table, label, copy, rows, from}] | {why}
 export async function past(conn, { mark: id, tables = null, by = null }) {
-  return DB.tx(conn, { ...OPTS, snapshot: true }, async (c) => {
+  return DB.patient(() => DB.tx(conn, { ...OPTS, snapshot: true }, async (c) => {
+    await apart(c, conn)
     const sys = quoted(DB.sysOf(conn)), [m] = await marks(c, conn, 'id = $1', [id]), out = [], change = crypto.randomUUID()
     if (!m) throw err(404, L('그런 날이 없어요.', 'There is no such day.'), 'not_found')
     const list = m.shape.filter((t) => !tables || tables.includes(t.id)), ways = new Map()
@@ -302,5 +308,5 @@ export async function past(conn, { mark: id, tables = null, by = null }) {
       out.push({ table: t.id, label: t.label, copy, rows: b.rows, from: w.from })
     }
     return out
-  })
+  }))
 }

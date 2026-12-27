@@ -6177,7 +6177,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run sff -- npx playwright test --proje
 
 ```bash
 cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/restore-from-log.integration.test.js       # RL-01~09 (DB)
-cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/keep-base-and-check.integration.test.js   # KB-01~11 (DB · 저장소)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/keep-base-and-check.integration.test.js   # KB-01~12 (DB · 저장소)
 cd e2e && ~/.claude/tools/lite/reclock.sh run rfcl -- npx playwright test --project=feature tests/feature/restore-from-change-log.spec.js --workers=1   # F-RFC-01~03
 ```
 
@@ -6185,7 +6185,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run rfcl -- npx playwright test --proj
 |---|---|---|---|---|
 | 구조가 바뀐 날 · 지운 개인정보 · 합치기 · 시트와 SQL · 이레 · 다시 되돌리기 | design D1 · D3 | RL-01~08 | DB | ✅ |
 | 만들 수 없으면 까닭 · 기준 사본이 메움 | design D2 | RL-09 · KB-02 | DB | ✅ |
-| 기준 사본의 암호화 · 비공개 · 개인정보를 지우면 버림 · 한도 | design D4 | KB-01 · 03 · 04 | DB · 저장소 | ✅ |
+| 기준 사본의 암호화 · 비공개 · 개인정보를 지우면 버림 · 한도 | design D4 | KB-01 · 03 · 04 · 12 | DB · 저장소 | ✅ |
 | 날마다 견주기 · 알림 하나 · 나누어 보기 · 서버 둘 | design D5 | KB-05 · 06 · F-RFC-02 | DB · feature | ✅ |
 | 사본을 멈추는 기준 · 어긋나면 다시 · 있던 사본은 그대로 | design D6 | KB-07 · F-RFC-01 | DB · feature | ✅ |
 | 옛 집을 서버가 올림 · 하루의 차례 · 지난날의 표 꺼내기 · 관리자만 · 회사가 가진 DB | design D4 · D7 · D8 | KB-08~11 | DB | ✅ |

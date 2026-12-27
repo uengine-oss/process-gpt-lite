@@ -80,7 +80,11 @@ export async function take(conn, { ms = KEEP.ms, max = KEEP.bytes() } = {}) {
     })
     if (out) await discard(out.old).catch((e) => console.warn('[company data] old kept set', e.message))
     return out && { rows: out.rows, bytes: out.bytes, raw: out.raw }
-  } catch (e) { if (sent.length) await discard([{ place: 'files', parts: [{ keys: sent }] }]).catch(() => {}); throw e }
+  } catch (e) {
+    if (sent.length) await discard([{ place: 'files', parts: [{ keys: sent }] }]).catch(() => {})
+    if (e.code === '40001') return null // (somebody's data was erased meanwhile, and the last set with it: this one goes too, and the next turn takes another)
+    throw e
+  }
 }
 // what is there now is not to be kept: somebody's data was erased while or after it was read
 export async function dropStale(conn) {

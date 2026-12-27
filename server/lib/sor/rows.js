@@ -221,7 +221,9 @@ export async function erase(user, connId, tableId, id, { columns = null } = {}) 
   if (cols.some((c) => c.required)) throw err(422, L(`꼭 채우는 칸은 비울 수 없어요: ${cols.filter((c) => c.required).map((c) => c.label).join(', ')}. 행을 지우거나 다른 말로 고쳐 주세요.`, `Required columns can't be emptied: ${cols.filter((c) => c.required).map((c) => c.label).join(', ')}. Delete the row or write something else.`), 'required')
   const sys = quoted(DB.sysOf(a.conn)), chosen = new Set(cols.map((c) => c.id))
   let gone = [id], base = []
-  const copies = await DB.tx(a.conn, { role: 'own', act: act(user, { via: 'erase' }), statementMs: 60_000 }, async (c) => {
+  const copies = await DB.patient(() => DB.tx(a.conn, { role: 'own', act: act(user, { via: 'erase' }), statementMs: 60_000, lockMs: 5000 }, async (c) => {
+    // (not while a set of the tables is being taken: it would hold what is erased here and nobody would know — change.js apart)
+    await c.query(`lock table ${sys}.erased in row exclusive mode`)
     await mayEdit(c, a, id)
     await c.query(`update ${at(a.cat, a.t)} set ${cols.map((x) => `${quoted(x.name)} = null`).join(', ')} where id = $1::uuid`, [id])
     // the same columns under the names they had before, sensitive columns that are gone, and names no record explains. Rows a person said were
@@ -240,7 +242,7 @@ export async function erase(user, connId, tableId, id, { columns = null } = {}) 
     base = await BA.forget(c, a.conn)
     gone = ids
     return rows.length
-  })
+  }))
   await BA.discard(base).catch((e) => console.warn('[company data] erased kept set', e.message))
   await q(`update pro_sor_issues set detail = detail - 'sent' - 'now' - 'was', state='done' where table_id=$1 and row_id = any($2::uuid[])`, [a.t.id, gone])
   return { erased: cols.map((c) => c.label), copies, left: [L('단계의 산출물과 그 건의 대화', "The step's own output and that case's chat"), L('내려받거나 연 엑셀 파일', 'Excel files already downloaded or opened')] }
