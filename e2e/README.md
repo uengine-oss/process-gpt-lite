@@ -6170,3 +6170,24 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run sff -- npx playwright test --proje
 | 단계가 하나뿐인 프로세스 · 시작하다 서버가 멈춤 | 독립 검증 | SF-S-09 | DB | ✅ |
 | 접이식 720 · 휴대폰 390 · 어둡게 · 영어 | — | F-SFF-06 | feature | ✅ |
 | 실제 모델의 판단 · 실제 completion 으로 끝까지 · 운영의 옛 이음 | — | — | 남은 일 | ✗ |
+
+### 217. 지난날의 표를 변경 기록으로 만들어 하루 사본과 견주기 (변경 `openspec/changes/restore-from-change-log`(ADR `design.md`), 스펙 델타 `company-data`)
+
+자기 스택(회사 `sor-test-rfcl`), 모델은 부르지 않는다. DB 와 Supabase 의 값은 214절처럼 셸 환경 변수로 넘긴다(기준 사본은 비공개 저장소까지 쓴다). 회사 · 사람은 모두 지어낸 것. 날짜가 지나는 것은 앞선 날의 결과를 적어 넣어 앞당긴다.
+
+```bash
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/restore-from-log.integration.test.js       # RL-01~09 (DB)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/keep-base-and-check.integration.test.js   # KB-01~12 (DB · 저장소)
+cd e2e && ~/.claude/tools/lite/reclock.sh run rfcl -- npx playwright test --project=feature tests/feature/restore-from-change-log.spec.js --workers=1   # F-RFC-01~03
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 구조가 바뀐 날 · 지운 개인정보 · 합치기 · 시트와 SQL · 이레 · 다시 되돌리기 | design D1 · D3 | RL-01~08 | DB | ✅ |
+| 만들 수 없으면 까닭 · 기준 사본이 메움 | design D2 | RL-09 · KB-02 | DB | ✅ |
+| 기준 사본의 암호화 · 비공개 · 개인정보를 지우면 버림 · 한도 | design D4 | KB-01 · 03 · 04 · 12 | DB · 저장소 | ✅ |
+| 날마다 견주기 · 알림 하나 · 나누어 보기 · 서버 둘 | design D5 | KB-05 · 06 · F-RFC-02 | DB · feature | ✅ |
+| 사본을 멈추는 기준 · 어긋나면 다시 · 있던 사본은 그대로 | design D6 | KB-07 · F-RFC-01 | DB · feature | ✅ |
+| 옛 집을 서버가 올림 · 하루의 차례 · 지난날의 표 꺼내기 · 관리자만 · 회사가 가진 DB | design D4 · D7 · D8 | KB-08~11 | DB | ✅ |
+| 접이식 720 · 휴대폰 390 · 어둡게 · 영어 | — | F-RFC-03 | feature | ✅ |
+| 실제 자료로 열나흘 | — | — | 남은 일 | ✗ |
