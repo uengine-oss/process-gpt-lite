@@ -16,6 +16,7 @@ import { normMain, langName, nativeName } from './mainLang.js'
 import { history, getThread } from './store.js'
 import { q } from './supa.js'
 import { withoutFollow } from './followConv.js'
+import { named } from './modelTrace.js'
 
 // the front call's limit, and when the fast model is asked too (the front model errored or has not answered yet)
 export const FRONT_MS = Number(process.env.PRO_FRONT_PLAN_MS) || 4000
@@ -175,28 +176,30 @@ export function frontPlan({ text, files = [], hist = [], tasks = [], project = f
       for (const ac of runs) ac.abort()
       resolve(v)
     }
-    const launch = (model) => {
+    // (the prompt as it is with nothing filled in, for the record of calls; asked again after an error: which call this one follows)
+    const prompt = named('turn/plan', frontMessages({ text: '' })[0].content)
+    const launch = (model, retryOf) => {
       const ac = new AbortController()
       runs.push(ac)
       pending++
-      Promise.resolve().then(() => call({ model, messages, temperature: 0, json: true, think: false, maxTokens: 400, timeoutMs: limitMs, signal: AbortSignal.any([deadline, ac.signal]) }))
+      Promise.resolve().then(() => call({ model, messages, temperature: 0, json: true, think: false, maxTokens: 400, timeoutMs: limitMs, prompt, retryOf, signal: AbortSignal.any([deadline, ac.signal]) }))
         .then((m) => {
           const plan = readPlan(m?.content)
-          if (!plan) throw new Error('the answer is not a plan')
+          if (!plan) throw Object.assign(new Error('the answer is not a plan'), { call: m?.call })
           finish({ ...plan, model, ms: Date.now() - t0, hedge: hedged })
         })
         .catch((e) => {
           pending--
           if (done) return
           if (!deadline.aborted) console.warn(`[turn-plan] ${model} ${String(e.message || e).slice(0, 120)}`)
-          if (!hedged) hedge('error')
+          if (!hedged) hedge('error', e.call)
           else if (!pending) finish(null)
         })
     }
-    const hedge = (why) => {
+    const hedge = (why, call) => {
       if (hedged || done) return
       hedged = why
-      if (fast && (fast !== front || why === 'error')) launch(fast)
+      if (fast && (fast !== front || why === 'error')) launch(fast, call)
       else if (!pending) finish(null)
     }
     if (deadline.aborted) return finish(null)

@@ -26,6 +26,7 @@ import BackgroundAdmin from './BackgroundAdmin.vue'
 import IllustrationTiles from './IllustrationTiles.vue'
 import BrowserApprovalAdmin from './BrowserApprovalAdmin.vue'
 import ModelRetryAdmin from './ModelRetryAdmin.vue'
+import ModelTraceAdmin from './ModelTraceAdmin.vue'
 import InstallNudge from './InstallNudge.vue'
 import LocalAgentsSettings from './LocalAgentsSettings.vue'
 import PersonAvatar from './PersonAvatar.vue'
@@ -425,6 +426,8 @@ const simLabel = computed(() => (sky.simHour == null ? '실시간' : `${Math.flo
         <BrowserApprovalAdmin v-if="app.me?.admin" />
         <!-- administrators: 단계별 모델 전환 — on/off, the four steps, a run's cost cap, how long run records stay (server lib/modelRetrySettings.js) -->
         <ModelRetryAdmin v-if="app.me?.admin" />
+        <!-- administrators: 모델 호출 기록 — which calls a piece of work made, and why one failed (server lib/modelTrace.js) -->
+        <ModelTraceAdmin v-if="app.me?.admin" />
       </template>
 
       <!-- security -->

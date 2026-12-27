@@ -10,12 +10,12 @@ export function modelTraceRoutes(auth, { isAdmin, lib = MT }) {
   const adminOnly = async (req, res, next) => {
     res.set('Cache-Control', 'no-store')
     if (await isAdmin(req.user).catch(() => false)) return next()
-    res.status(403).json({ error: L('회사 관리자만 볼 수 있어요.', 'Only company administrators can see this.') })
+    res.status(403).json({ error: L('회사 관리자만 볼 수 있어요. 회사 관리자에게 문의해 주세요.', 'Only company administrators can see this.') })
   }
   // (without its tables yet — server/sql/104 — the screen says so instead of failing)
   const answer = (fn) => async (req, res) => {
     try { await fn(req, res) } catch (e) {
-      if (e?.code === '42P01') return res.status(503).json({ code: 'not-ready', error: L('모델 호출 기록을 담을 테이블이 아직 없어요.', 'The tables for the record of model calls are not there yet.') })
+      if (e?.code === '42P01') return res.status(503).json({ code: 'not-ready', error: L('기록을 저장할 테이블이 아직 준비되지 않았어요. 운영 담당자에게 알려 주세요.', 'The tables for the record of model calls are not there yet.') })
       if (e?.status) return res.status(e.status).json({ error: e.message })
       console.warn('[model-trace]', String(e?.message || e).slice(0, 160))
       res.status(500).json({ error: L('모델 호출 기록을 처리하지 못했어요.', 'The record of model calls could not be handled.') })
@@ -29,7 +29,7 @@ export function modelTraceRoutes(auth, { isAdmin, lib = MT }) {
   }))
   router.get(`${base}/runs/:id`, auth, adminOnly, answer(async (req, res) => {
     const doc = await lib.readRun(req.user, req.params.id, { bodies: req.query.bodies !== '0' })
-    if (!doc) return res.status(404).json({ error: L('기록이 없어요. 보관 기간이 지났을 수 있어요.', 'There is no such record. It may be past the days it is kept.') })
+    if (!doc) return res.status(404).json({ error: L('기록이 없어요. 보관 기한이 지났을 수 있어요. 다른 실행을 골라 주세요.', 'There is no such record. It may be past the days it is kept.') })
     if (req.query.download === '1') res.set('Content-Disposition', `attachment; filename="model-trace-${req.params.id.slice(0, 12)}.json"`)
     res.json(doc)
   }))

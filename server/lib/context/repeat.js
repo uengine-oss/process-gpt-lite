@@ -12,6 +12,7 @@ import { chatJson } from '../llm.js'
 import { vectors, cosine, embeddingsOn } from './embed.js'
 import { viewerOf, contextsFor, contextView, ContextError } from './items.js'
 import { atLeast } from './visibility.js'
+import { named } from '../modelTrace.js'
 
 export const PARAMS = { retryMin: 30, turnBar: 0.8, contextBar: 0.6, maxTurns: 4, maxContexts: 2, maxHits: 2, judgeMs: Number(process.env.PRO_REPEAT_JUDGE_MS || 2500), timeoutMs: Number(process.env.PRO_REPEAT_TIMEOUT_MS || 4000) }
 const T = () => config.tenantId
@@ -78,7 +79,7 @@ JSON {"same": [번호], "stale": [번호]} 만 답한다.`
 
 export async function judge(message, cands, now = new Date()) {
   const lines = cands.map((c, i) => `${i + 1}. [${ago(c.at, now)}] ${c.kind === 'turn' ? `요청: ${short(c.prompt, 240)}` : `맥락: ${short(c.text, 400)} (이 맥락에서 이미 한 일)`}`)
-  return withTimeout(chatJson(JUDGE_SYS, `지금(${now.toISOString().slice(0, 10)}) 요청: ${short(message, 600)}\n\n이전 기록:\n${lines.join('\n')}`, { maxTokens: 60, temperature: 0, think: false, timeoutMs: PARAMS.judgeMs }).catch(() => null), PARAMS.judgeMs)
+  return withTimeout(chatJson(JUDGE_SYS, `지금(${now.toISOString().slice(0, 10)}) 요청: ${short(message, 600)}\n\n이전 기록:\n${lines.join('\n')}`, { maxTokens: 60, prompt: named('context/repeat', JUDGE_SYS), temperature: 0, think: false, timeoutMs: PARAMS.judgeMs }).catch(() => null), PARAMS.judgeMs)
 }
 
 // 주인별 메인 채팅 턴(요청 → 답)을 맥락별로 한 번에(items.turnsOf 와 같은 짝짓기, 대화 id 와 함께)

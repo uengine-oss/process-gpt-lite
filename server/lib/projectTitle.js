@@ -13,6 +13,7 @@ import { emit } from './bus.js'
 import { L, isEn } from './lang.js'
 import { config } from '../config.js'
 import { chatJson } from './llm.js'
+import { named } from './modelTrace.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const fail = (status, message, code) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) })
@@ -92,7 +93,7 @@ export async function fromFirstWords({ user, thread, text, messageId = null } = 
   const sk = deps.skill || await CP.projectSkill().catch(() => null)
   const prompt = (isEn() && sk?.prompts?.['title-from-words-en']) || (!isEn() && sk?.prompts?.['title-from-words']) || PROMPT[isEn() ? 'en' : 'ko']
   const call = deps.call || chatJson
-  const j = await call(prompt, material, { model: config.llm.frontModel, temperature: 0, maxTokens: 300, effort: 'low', timeoutMs: LIMITS.timeoutMs })
+  const j = await call(prompt, material, { model: config.llm.frontModel, temperature: 0, maxTokens: 300, effort: 'low', timeoutMs: LIMITS.timeoutMs, prompt: named('chat-to-project/title-from-words', prompt) })
     .catch((e) => { console.warn('[project-title] model', e.message); return null })
   const title = cleanTitle(j?.title)
   const tries = (Number(ta.tries) || 0) + 1

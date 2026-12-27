@@ -36,10 +36,12 @@ export async function startRaise({ tenant, llmPort = 8956, agentPort = 8957, api
   servers.push(await listen(http.createServer(async (req, res) => {
     if (req.url.endsWith('/models')) return json(res, { data: STEPS.map((s) => ({ id: s.model })) })
     if (req.url.endsWith('/model/info')) return json(res, { data: STEPS.map((s, i) => ({ model_name: s.model, model_info: { input_cost_per_token: 5 ** i / 1e6, output_cost_per_token: 5 ** i / 1e6, litellm_provider: ['', 'OpenAI', 'Claude'][i] } })) })
-    const r = llm(await bodyOf(req))
+    const asked = await bodyOf(req)
+    // (a spec's own answer to one call: {content, finish, delay, usage})
+    const r = W.llm?.(asked) || llm(asked)
     if (r.delay) await sleep(r.delay)
     if (r.status) return json(res, { error: { message: 'stand-in: no answer' } }, r.status)
-    json(res, r.body || { choices: [{ message: { role: 'assistant', content: r.content }, finish_reason: 'stop' }] })
+    json(res, r.body || { choices: [{ message: { role: 'assistant', content: r.content }, finish_reason: r.finish || 'stop' }], ...(r.usage ? { usage: r.usage } : {}) })
   }), llmPort))
   servers.push(await listen(http.createServer(async (req, res) => {
     if (req.url.startsWith('/mcp/common')) return json(res, { mcpServers: {}, capabilities: ['hidden_tools', ...(W.capable ? ['model_ticket'] : [])], ...(W.capable ? { models: { current: STEPS[0].model, allowed: STEPS.map((s) => s.model) } } : {}) })

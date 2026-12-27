@@ -284,7 +284,7 @@ async function write(batch) {
     fresh as (select x.* from x join put on put.tenant_id = x.t and put.run_id = x.r and put.span_id = x.s),
     runs as (insert into pro_model_runs as m (tenant_id, run_id, user_id, feature, job, prompts, started_at, ended_at, calls, errors, cuts, input_tokens, output_tokens, reasoning_tokens)
       select t, r, max(u), min(f), max(j), coalesce(array_agg(distinct a->>'gen_ai.prompt.name') filter (where a ? 'gen_ai.prompt.name'), '{}'), min(at), max(at + ms * interval '1 millisecond'),
-        count(*) filter (where k = 'call'), count(*) filter (where k <> 'step' and st = 'error'), count(*) filter (where st = 'cut'),
+        count(*) filter (where k = 'call'), count(*) filter (where k <> 'step' and st = 'error' and a->>'error.type' is distinct from 'aborted'), count(*) filter (where st = 'cut'),
         coalesce(sum((a->>'gen_ai.usage.input_tokens')::bigint), 0), coalesce(sum((a->>'gen_ai.usage.output_tokens')::bigint), 0), coalesce(sum((a->>'gen_ai.usage.reasoning.output_tokens')::bigint), 0)
       from fresh group by t, r order by t, r
       on conflict (tenant_id, run_id) do update set started_at = least(m.started_at, excluded.started_at), ended_at = greatest(m.ended_at, excluded.ended_at),
@@ -416,7 +416,7 @@ export async function capture(name, fn, { source = 'test' } = {}) {
   await sinks.run(list, () => withRun(async () => { try { value = await fn() } catch (e) { error = e } }, run))
   list.sort((a, b) => a.at - b.at)
   const calls = list.filter((s) => s.kind === 'call'), sum = (k) => calls.reduce((n, s) => n + (s.attrs[k] || 0), 0), one = calls[0] || list[0]
-  const errors = list.filter((s) => s.kind !== 'step' && s.status === 'error').length, cuts = calls.filter((s) => s.status === 'cut').length
+  const errors = list.filter((s) => s.kind !== 'step' && s.status === 'error' && s.attrs['error.type'] !== 'aborted').length, cuts = calls.filter((s) => s.status === 'cut').length
   const from = list[0]?.at ?? run.at, to = Math.max(from, ...list.map((s) => s.at + s.ms))
   const trace = documentOf({ id: run.id, source, name, feature: one?.feature || 'other', ...(one?.job ? { job: one.job } : {}), start_time: iso(from), duration_ms: to - from, status: errors ? 'error' : cuts ? 'cut' : 'ok', calls: calls.length, errors, cuts,
     usage: { input_tokens: sum('gen_ai.usage.input_tokens'), output_tokens: sum('gen_ai.usage.output_tokens'), reasoning_output_tokens: sum('gen_ai.usage.reasoning.output_tokens') } },

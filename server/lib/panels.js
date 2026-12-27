@@ -13,6 +13,7 @@ import { isEn } from './lang.js'
 import { sheetRefIn, createSheetPanel } from './sheetPanels/service.js'
 import { revisionSheet } from './sheetPanels/binding.js'
 import { SHEET_RUNTIME } from './sheetPanels/prompt.js'
+import { named } from './modelTrace.js'
 
 const SYSTEM = `You build small Home "panels" (mini-apps) for a personal work assistant UI.
 Return JSON: {"title": "짧은 한국어 제목", "icon": "single emoji", "html": "...", "script": "...", "data": {...}}
@@ -51,7 +52,7 @@ export async function generatePanel({ userId, description, loginEmail = '' }) {
   // never a panel made up without it
   const ref = sheetRefIn(description)
   if (ref) return (await createSheetPanel({ userId, description, ref, loginEmail })).panel
-  const spec = await chatJson(system(), description)
+  const spec = await chatJson(system(), description, { prompt: named('panel/make', system()) })
   const [p] = await q(
     `insert into pro_panels(user_id,title,icon,spec,data) values ($1,$2,$3,$4,$5) returning *`,
     [userId, spec.title, spec.icon, { html: spec.html, script: spec.script, description }, spec.data || {}])
@@ -66,7 +67,7 @@ export async function revisePanel({ userId, id, instruction }) {
   // its columns as letters, roles and types only, and not its title: none of the sheet's own words — the code reads them at run time)
   const sheet = p.spec?.source?.kind === 'gsheet'
   const current = sheet ? { html: p.spec.html, script: p.spec.script, sheet: revisionSheet(p.spec.source) } : { title: p.title, icon: p.icon, html: p.spec.html, script: p.spec.script, data: p.data }
-  const spec = await chatJson(sheet ? `${system()}\n${SHEET_RUNTIME}` : system(), `Current panel JSON:\n${JSON.stringify(current)}\n\nChange request: ${instruction}`)
+  const spec = await chatJson(sheet ? `${system()}\n${SHEET_RUNTIME}` : system(), `Current panel JSON:\n${JSON.stringify(current)}\n\nChange request: ${instruction}`, { prompt: named('panel/change', sheet ? `${system()}\n${SHEET_RUNTIME}` : system()) })
   const [n] = await q(`update pro_panels set title=$3, icon=$4, spec=$5, updated_at=now() where id=$1 and user_id=$2 returning *`,
     [id, userId, sheet ? p.title : spec.title, sheet ? p.icon : spec.icon, { ...p.spec, html: spec.html, script: spec.script }])
   emit(userId, 'panel', n)

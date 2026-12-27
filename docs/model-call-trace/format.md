@@ -27,7 +27,7 @@
 | `feature` · `job` | 사용량 꼬리표와 같은 낱말. `job` 은 뒤에서 도는 일만 |
 | `start_time` · `duration_ms` | 첫 마디의 시작(ISO 8601, UTC) · 마지막 마디의 끝까지 |
 | `status` | `error` 오류로 끝난 호출이 있음 · `cut` 답이 끊긴 호출이 있음 · `ok` 둘 다 없음. 앞의 것이 이깁니다 |
-| `calls` · `errors` · `cuts` | 모델 호출 수 · 오류 수 · 끊긴 수 |
+| `calls` · `errors` · `cuts` | 모델 호출 수 · 오류 수 · 끊긴 수. 사람이나 서버가 멈춘 호출(`error.type` 이 `aborted`)은 오류로 세지 않습니다 |
 | `usage` | `input_tokens` · `output_tokens` · `reasoning_output_tokens` 의 합. 제공자가 알려 준 것만 |
 
 `status` 는 호출의 결과입니다. 끊긴 호출을 다시 불러 일이 끝까지 됐어도 `cut` 입니다.
