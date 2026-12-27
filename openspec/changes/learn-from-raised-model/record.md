@@ -98,8 +98,8 @@
 
 에이전트와 모델은 대역이고, 화면과 서버는 이 가지의 실제 Lite다. 횟수와 비용 숫자는 화면을 보이려고 넣은 기록이다.
 
-- 데모(1:41): https://youtu.be/SsEHKL4WvgA
-- 구현 설명(2:05): https://youtu.be/oqSCwzA-F28
+- 데모(2:08): https://youtu.be/6wmZ16812oY · 이전 버전: https://youtu.be/SsEHKL4WvgA
+- 구현 설명(1:59): https://youtu.be/H8bnyIOTkS4 · 이전 버전: https://youtu.be/oqSCwzA-F28
 - 제작 파일 삭제 · 2026-12-27 19:31 · 14곳 · 92MB
 - 검증 · 2026-12-27 19:34 · 단계 A+B · 통과 · 원칙 11개 · 어긋남 P1(초안) (verify.md)
 
