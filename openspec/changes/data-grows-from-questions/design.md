@@ -678,6 +678,73 @@ flowchart TD
 
 **왜 이렇게.** 판단이 한곳에 있어야 물을 때와 채울 때의 값이 같다. 비싼 방법은 다른 길이 없을 때만 쓴다.
 
+### D14 묻는 길의 약속 (묶음 1)
+
+화면과 서버, 그 뒤의 묶음이 함께 쓰는 꼴이다. 실제 코드의 이름으로 적는다.
+
+| 파일 | 하는 일 |
+|---|---|
+| `server/lib/sor/ask.js` | `ask(user, {text, scope, history, about}, deps)`: 말 → 조회 계획(모델 한 번, 맞지 않으면 한 번 더) → `stats.run` → 물은 말 적기 |
+| `server/lib/sor/stats.js` | `run(user, connection, plan, {live, signal, question})`: 물음 · 말로 하기 · 저장한 통계가 모두 지나는 한 곳. 견주고, 자리를 잡고, 세고, 답의 글을 만든다 |
+| `server/lib/sor/query.js` | 계획의 검사 · SQL · 말로 적기. 회사 테이블과 「건」 · 「단계」를 같은 꼴로 다룬다 |
+| `server/lib/sor/origin.js` | 원본: 「건」 · 「단계」의 모양과, 원본의 값을 꺼내는 SQL 하나(`valueSql`, D10 의 약속 2) |
+| `server/lib/sor/coverage.js` | 견주기(D2): 칸마다 모자란 것 · 뺀 것 · 고친 값을 찾아 조회에 넘긴다 |
+| `server/lib/sor/calc.js` | 정해진 연산 여섯(D13)의 검사 · SQL · 말 |
+| `server/lib/sor/turns.js` | 함께 도는 수(사람 2 · 회사 3 · 서버 4 · 전체 8)와 기다리기 |
+| `server/lib/sor/saved.js` | 저장한 통계의 목록 · 저장 · 치우기 · 되살리기 · 30일 뒤 지우기 |
+| `server/lib/sor/hints.js` · `questions.js` | 물어볼 만한 것 · 내가 물은 것 |
+
+**주소**
+
+| 주소 | 하는 일 |
+|---|---|
+| `POST /api/data/ask` `{text, scope?, history?, about?}` | 묻기. 답은 한 줄에 JSON 하나씩 흘러온다(`application/x-ndjson`): `{"phase":"plan"}` → `{"phase":"wait"}`(자리를 1초 넘게 기다릴 때만) → `{"phase":"count"}` → `{"answer": 답}` 또는 `{"error":"글","code":"…"}`. 연결을 끊으면 그만둔다 |
+| `POST /api/data/stats/run` `{plan, connection?, question?}` | 적어 둔 계획으로 다시 세기. 모델을 부르지 않는다. `Accept: application/x-ndjson` 이면 위와 같이 흘리고, 아니면 결과만 JSON 으로 준다 |
+| `GET /api/data/stats` | `{list: [통계], away: [치운 통계 + put_away_at · by_me]}` |
+| `POST /api/data/stats` `{name, plan, connection?}` | 저장. `kind` · `key` 는 받지 않는다 |
+| `DELETE /api/data/stats/:id` · `POST /api/data/stats/:id/back` | 치우기 · 되살리기. 만든 사람과 관리자만 |
+| `GET /api/data/hints?process=<자료를 쌓는 프로세스의 id>` | `{asks: [{text, process}]}`. `process` 가 있으면 그 프로세스의 것만 |
+| `GET /api/data/questions` · `DELETE /api/data/questions/:id` · `DELETE /api/data/questions` | 내가 물은 것 `{list: [{id, said, at, plan, connection, source, whole}]}` · 하나 · 모두 지우기 |
+
+**답** `{kind, said, id, result?, say?, plan?, connection?}`
+
+- `kind`: `answer`(숫자나 목록) · `say`(되묻기 · 답할 수 없음. 숫자가 없다) · `busy`(10초를 기다려도 자리가 없음. `plan` · `connection` 으로 다시 센다). `id` 는 `pro_sor_questions` 의 번호다.
+- `result` 는 지금의 통계 결과에 다음을 더한 것이다.
+
+| 이름 | 뜻 |
+|---|---|
+| `first` | 답의 첫 줄에 꼭 와야 하는 말(「10건 가운데 8건으로 셌어요」 · 「아직 들어오지 않은 것이 있을 수 있어요」). 다 셌으면 `null` |
+| `whole` | 다 셌는가. `false` 면 `first` 가 있다. 알 수 없으면(보이지 않는 건이 모자람) `null` |
+| `source` | `state`(프로세스의 지금 상태) · `step`(단계에 적힌 값) · `table`(회사 테이블) · `outside`(연결한 시스템) |
+| `from` | 어디서 찾았는지의 말(「프로세스의 지금 상태에서 셌어요」) |
+| `how` | 계산한 법의 말. 계산이 없으면 `null` |
+| `cases` | 「단계」처럼 한 건이 여러 줄이 되는 물음에서 모두 몇 건인지. 아니면 `null` |
+| `out` | `{n, cases: [{id, name, url}]}` 사람이 뺀 것. 없으면 `null`. 볼 수 있는 건만, 20개까지 |
+| `list` | 목록을 청했을 때 `{columns: [{label, kind, unit?}], rows: [{url, cells: [글 또는 null]}], total}`. 이때 `measures` · `rows` 는 비어 있다 |
+| `waited_ms` · `store_ms` | 자리를 기다린 시간 · 저장소의 시간 |
+
+나머지(`title` · `explain` · `plan` · `chart` · `measures` · `groups` · `rows` · `n` · `notes` · `limited` · `hidden`)는 지금 그대로다.
+
+**계획에 더한 것**
+
+- `table` 에 `cases`(건) · `steps`(단계)를 쓸 수 있다. 번호는 `@cases` · `@steps` 이고 연결이 없다(`connection: null`).
+- 단계의 칸은 `@def/<프로세스>/<단계>/<칸>`(지도의 프로세스는 `@map/…`)으로 부른다. 저장할 때 칸의 종류를 함께 적는다(`kind`). 테이블 이름이나 JSON 의 길은 적지 않는다(D10 의 약속 1).
+- 「건」에서 회사 테이블의 열은 `path: ["<테이블 번호>", …]` 로 따라간다. 그 건이 만든 행이다.
+- `list: [{path?, column} | {calc}]` 가 있으면 행 목록이고 `measures` · `group` 을 함께 쓰지 않는다. 50행까지다.
+- `measures` · `group` · `where` · `list` 의 칸 자리에 `column` 대신 `calc` 를 둘 수 있다.
+
+**`calc`** 는 안으로 겹치는 식이다. 잎은 `{path?, column}` · `{value: 수나 글}` · `{today: true}`.
+
+| 식 | 나오는 종류 |
+|---|---|
+| `{op: "add" \| "sub" \| "mul" \| "div", of: [식, 식]}` | 수 · 금액 |
+| `{op: "band", of: 식, edges: [수, …]}` | 고르기(「100만 원 아래」 …) |
+| `{op: "days", of: [시작, 끝]}` | 수(날) |
+| `{op: "part", of: 식, unit: "weekday" \| "month" \| "quarter" \| "year"}` | 고르기 |
+| `{op: "map", of: 고르기 칸, to: {"급함": ["high", "urgent"]}}` | 고르기. 짝이 없으면 「그 밖」 |
+| `{op: "compare", of: [식, 식], is: "gt" \| "gte" \| "lt" \| "lte" \| "eq"}` | 예/아니오 |
+| `{op: "first", of: [식, 식, …]}` | 앞의 것과 같은 종류 |
+
 ## 그림
 
 이 문서의 그림은 상자마다 이름 앞에 셋 가운데 하나를 적었다. 기준은 2026-12-27 의 main 이다. 색을 보지 않아도 가릴 수 있다.
