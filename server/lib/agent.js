@@ -1448,7 +1448,8 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
     // (the author's own fork of it, in use: the fork is what they follow — read through folder_read, wherever the agent runs)
     const ownFork = (await SF.inUse(user, { max: 50 }).catch(() => [])).find((f) => f.skill === ownSkill.name)
     const where = ownSkill.learned && ownSkill.folder && !ownFork ? L(`folder_read 도구로 읽으세요 — folder "${ownSkill.folder.slug}", path "SKILL.md"`, `read it with the folder_read tool — folder "${ownSkill.folder.slug}", path "SKILL.md"`) : ownFork ? L(`folder_read 도구로 내 fork 를 읽으세요 — folder "${ownFork.slug}", line "${SF.LINE}", path "SKILL.md"`, `read my fork with the folder_read tool — folder "${ownFork.slug}", line "${SF.LINE}", path "SKILL.md"`) : ownSkill.path
-    const msg = await delegate({ user, session, threadId, onDelta, ...(ownSkill.learned ? { calledWay: ownSkill.name } : {}), text: `${text.replace(`/${ownSkill.name}`, '').trim() || text}\n\n${L(`(내 스킬 '${ownSkill.name}' 로 처리하세요. 아직 공유하지 않은 개인 스킬이라 설치 목록에는 없어요 — 이 문서를 읽고 그 절차대로 하세요: ${where}, 같은 폴더의 파일도 참고)`, `(Handle this with my skill '${ownSkill.name}'. It is a personal skill not shared yet, so it is not in the installed list — read this document and follow its procedure: ${where}, and see the files in the same folder)`)}` })
+    // (base: raised while it works, the higher model is not told of the learned way — it works its own)
+    const msg = await delegate({ user, session, threadId, onDelta, ...(ownSkill.learned ? { calledWay: ownSkill.name, base: text.replace(`/${ownSkill.name}`, '').trim() || text } : {}), text: `${text.replace(`/${ownSkill.name}`, '').trim() || text}\n\n${L(`(내 스킬 '${ownSkill.name}' 로 처리하세요. 아직 공유하지 않은 개인 스킬이라 설치 목록에는 없어요 — 이 문서를 읽고 그 절차대로 하세요: ${where}, 같은 폴더의 파일도 참고)`, `(Handle this with my skill '${ownSkill.name}'. It is a personal skill not shared yet, so it is not in the installed list — read this document and follow its procedure: ${where}, and see the files in the same folder)`)}` })
     // (a learned way is offered to the company after three jobs done, not one: lib/learned/ways.js afterDid)
     if (msg && !ownSkill.learned && !msg.content?.stopped && msg.content?.text !== EMPTY_TEXT && msg.content?.text !== EMPTY_TEXT_EN && !/오류|실패|\(error:/i.test(msg.content?.text || '')) await askShareAfterUse(user, threadId, ownSkill.name).catch(() => {})
     return msg
@@ -3048,7 +3049,7 @@ export async function delegate({ user, session, threadId, text, onDelta, calledW
   // higher model's own run: it works its own way, and that is what is learned
   // (a scheduled run gets a learned way only when its words call it by `/<name>`: no one checks how it went, so it could never be made to rest)
   const scheduled = !!divider?.scheduleId
-  const wayNote = !(scheduled && !calledWay) && !raised?.up && !raised?.fellBack && SF.noteApplies({ silent, narrow, folderPin: !!pin?.folder, personTurn: !!(adopted && store?.userMsgId), scheduleId: divider?.scheduleId || null })
+  const wayNote = !(scheduled && !calledWay) && !raised?.up && !raised?.fellBack && !resume?.raise && SF.noteApplies({ silent, narrow, folderPin: !!pin?.folder, personTurn: !!(adopted && store?.userMsgId), scheduleId: divider?.scheduleId || null })
     ? await LW.turnNote(user, { called: calledWay, only: scheduled, folderId: projectWork?.folder?.id || null }).catch((e) => { console.warn('[learned] note', e.message); return null }) : null
   if (wayNote?.text) { text += wayNote.text; turn.wayRun ||= crypto.randomUUID(); console.log(`[learned] turn may use ${wayNote.ways.length} way(s) thread=${String(threadId).slice(0, 8)}`) }
   // (the forks this turn read — folder_read with line 'my-fork' among its tool calls: a structural signal, never the words)

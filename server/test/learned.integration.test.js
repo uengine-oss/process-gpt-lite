@@ -459,6 +459,20 @@ it('LW-20 일하는 중에 올리면 배운 방식은 못 함이고, 낮은 모�
   assert.deepEqual([fin.content.learn.kind, fin.content.learn.below], ['again', ['folder_read', 'read_file']])
   assert.equal(fin.content.way, undefined)
 })
+it('LW-35 이름으로 부른 방식도 일하는 중에 올리면 높은 모델에 가지 않는다. 내 fork가 있어도 같다', async () => {
+  const SF = await import('../lib/folders/skillForks.js')
+  const { skill } = await kept('부르고 올리기')
+  for (const fork of [false, true]) {
+    if (fork) await inT(async () => SF.addSection(await SK.skillFolder(skill), me, '## 더한 줄\n\n합계를 다시 본다'))
+    const t = await room(), a = await begin(t, `/${skill} 표를 합쳐 줘`)
+    assert.ok(a.h.message.includes(`'${skill}' 로 처리`) && a.h.message.includes('line "my-fork"') === fork)
+    const view = await until(() => TP.snapshot(me.id, t.id).find((v) => v.raise?.state === 'ready')), n = streams.length
+    assert.equal((await api(`/api/threads/${t.id}/raise`, { turnId: view.turnId, from: 'low' })).status, 202)
+    const h = await until(() => streams[n])
+    assert.ok(h.model === 'mid' && h.message.includes('표를 합쳐 줘') && !h.message.includes(skill) && !h.message.includes('[배운 방식]'))
+    W.check = 'done'; h.answer(); await a.p
+  }
+})
 
 it('LW-21 회사가 배우기를 켜지 않았으면 묻지도, 배운 방식을 전달하지도 않는다. 올리기는 그대로 된다', async () => {
   const { skill } = await kept('꺼진 회사의 방식')

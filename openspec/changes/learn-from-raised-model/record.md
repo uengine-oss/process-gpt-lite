@@ -39,7 +39,7 @@
 
 ## 시험 결과
 
-- 서버: `learned.integration` 23 · `learnedDraft` 7 · `learnedCost.integration` 1 · `learnedBench` 2, 모두 통과. 데이터베이스와 git은 실제이고 에이전트 서비스와 모델은 대역이다.
+- 서버: `learned.integration` 24 · `learnedDraft` 7 · `learnedCost.integration` 1 · `learnedBench` 2, 모두 통과. 데이터베이스와 git은 실제이고 에이전트 서비스와 모델은 대역이다.
 - main을 합친 뒤 관련 회귀(내 fork · 담당자 컴퓨터 · 프로젝트 폴더 · 모델 올리기 · 예약 · 말): `ownConversations.integration` SO-I-10 하나만 실패하고, main에서도 똑같이 실패한다.
 - SQL 101: 개발 데이터베이스에 두 번 이어 넣어 오류가 없었고 `server/sql/verify/101_learned_ways.sql`이 통과했다. 빈 스키마에도 023 · 090 · 100 뒤에 101을 두 번 이어 넣어 오류가 없었다(한 트랜잭션에서 하고 되돌림. `pro_threads` · `pro_messages`는 id만 있는 테이블로 대신했다).
 - 화면: F-LW-01~05와 F-RM-01~06 통과(390px · 1280px · 밤 화면 · 키보드 · 영어). 사진은 `openspec/specs/learned-ways/e2e/results/`.
@@ -52,3 +52,4 @@
 - 검증 · 2026-12-27 18:32 · 단계 A+B · 고칠 것 2 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 · 원칙 11개 · 어긋남 P1(초안) (verify.md)
 - 검증 · 2026-12-27 18:51 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 · 원칙 11개 · 어긋남 P1(초안) (verify.md)
 - 검증 · 2026-12-27 18:54 · 단계 A+B · 고칠 것 2 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 · 원칙 11개 · 어긋남 P1(초안) (verify.md)
+- 검증 · 2026-12-27 19:03 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 · 원칙 11개 · 어긋남 P1(초안) (verify.md)
